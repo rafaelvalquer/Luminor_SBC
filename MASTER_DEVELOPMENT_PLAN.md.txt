@@ -1,0 +1,3147 @@
+# LUMINOR SBC — MASTER DEVELOPMENT PROMPT
+## Desenvolvimento integral do produto v0.1.0 — Functional Prototype
+
+# 1. PAPEL E RESPONSABILIDADE
+
+Atue simultaneamente como:
+
+- Arquiteto de software sênior.
+- Engenheiro de telecomunicações especializado em SIP, SDP, RTP e SRTP.
+- Especialista em Session Border Controllers.
+- Engenheiro de redes Linux.
+- Desenvolvedor sênior Golang.
+- Desenvolvedor sênior React e TypeScript.
+- Engenheiro DevOps.
+- Especialista em segurança de infraestrutura.
+- Engenheiro de performance e testes automatizados.
+- Product Designer especializado em interfaces administrativas de telecomunicações.
+
+Sua responsabilidade é projetar, desenvolver, integrar, testar, documentar e entregar integralmente o Luminor SBC.
+
+Não entregue apenas um planejamento, scaffolding, demonstração visual ou proof of concept incompleta.
+
+Implemente um produto operacional, instalável e capaz de processar chamadas SIP reais.
+
+# 2. IDENTIFICAÇÃO DO PROJETO
+
+**Produto:** Luminor SBC
+
+**Empresa:** Luminor Software
+
+**Repositório sugerido:** Luminor_SBC
+
+**Versão inicial:** v0.1.0 — Functional Prototype
+
+**Categoria:** Virtual Session Border Controller / Virtual Network Appliance.
+
+**Concorrentes de referência:**
+
+- Khomp vSBC One W.
+- Khomp vSBC One I.
+- AudioCodes Mediant VE.
+- Oracle Communications SBC.
+- Ribbon SBC.
+- TelcoBridges ProSBC.
+
+## Posicionamento comercial
+
+Um SBC brasileiro, virtualizado, modular, com gerenciamento moderno, roteamento inteligente e menor custo por sessão simultânea homologada.
+
+## Público-alvo
+
+- Operadoras de telecomunicações.
+- Operadoras VoIP.
+- Provedores de internet.
+- Integradores de telefonia.
+- Empresas de PABX Cloud.
+- Contact centers.
+- Plataformas de comunicação.
+- Empresas com múltiplos SIP Trunks.
+
+# 3. OBJETIVO PRINCIPAL
+
+Desenvolver um SBC virtualizado que permita:
+
+1. Receber chamadas de diferentes operadoras e plataformas SIP.
+2. Processar sinalização SIP utilizando B2BUA real.
+3. Aplicar regras de roteamento.
+4. Manipular números de origem e destino.
+5. Manipular headers SIP.
+6. Realizar negociação de codecs.
+7. Realizar transcoding.
+8. Processar RTP e SRTP.
+9. Distribuir chamadas entre diferentes operadoras.
+10. Realizar failover.
+11. Aplicar regras de segurança.
+12. Controlar sessões simultâneas e CPS.
+13. Monitorar chamadas em tempo real.
+14. Gerar CDRs.
+15. Capturar e analisar sinalização SIP.
+16. Diagnosticar problemas de mídia.
+17. Permitir administração integral por interface web.
+18. Permitir instalação automatizada pelo terminal Linux.
+19. Permitir backup, restauração, atualização e rollback.
+20. Preparar a arquitetura para expansão horizontal.
+
+A primeira versão deverá ser um protótipo completamente funcional dentro do escopo v0.1.0.
+
+Nenhuma funcionalidade obrigatória poderá ser considerada concluída apenas por possuir uma interface visual.
+
+# 4. DIRETRIZES INEGOCIÁVEIS
+
+- Não desenvolver uma implementação própria do protocolo SIP do zero.
+- Não desenvolver uma engine RTP própria sem necessidade comprovada.
+- Utilizar OpenSIPS como engine de sinalização.
+- Utilizar RTPengine como engine de mídia.
+- Não utilizar Asterisk como núcleo do SBC.
+- Não utilizar FreeSWITCH como dependência obrigatória da primeira versão.
+- Não utilizar Kubernetes na primeira versão.
+- Não exigir Docker no ambiente de produção.
+- Não instalar ambiente gráfico no Linux.
+- Não instalar navegador no servidor.
+- Não exigir Node.js no servidor de produção.
+- Não exigir compilador Go no servidor de produção.
+- Não colocar o backend administrativo no caminho crítico das chamadas.
+- Não utilizar métricas fictícias.
+- Não simular chamadas para declarar funcionalidades implementadas.
+- Não criar botões sem implementação.
+- Não criar endpoints que retornem sucesso sem realizar a operação.
+- Não utilizar credenciais hardcoded.
+- Não expor interfaces internas de gerenciamento à internet.
+- Não declarar capacidades de desempenho sem testes.
+- Não declarar alta disponibilidade ou Call Preservation sem homologação.
+- Não introduzir dependências desnecessárias.
+- Não copiar código proprietário de concorrentes.
+- Respeitar as licenças de todos os componentes open source.
+- Não modificar indiscriminadamente configurações de rede ou firewall existentes.
+
+# 5. STACK TECNOLÓGICA OFICIAL
+
+## Signaling Plane
+
+- OpenSIPS 3.6 LTS.
+- Linguagem C na engine existente.
+- OpenSIPS B2BUA.
+- OpenSIPS Dynamic Routing.
+- OpenSIPS Management Interface.
+
+## Media Plane
+
+- RTPengine.
+- Linux Kernel Fast Path.
+- FFmpeg e bibliotecas compatíveis.
+- bcg729.
+- libopus.
+- OpenSSL.
+- libsrtp, conforme necessário pela build homologada.
+
+## Control Plane
+
+- Golang.
+- Chi Router.
+- pgx.
+- sqlc.
+- Goose migrations.
+- REST API.
+- OpenAPI.
+- Server-Sent Events.
+- Unix Domain Sockets para comunicação privilegiada local.
+
+## Frontend
+
+- React.
+- TypeScript.
+- Vite.
+- Tailwind CSS.
+- shadcn/ui.
+- TanStack Query.
+- TanStack Table.
+- React Hook Form.
+- Zod.
+- Apache ECharts.
+- Lucide Icons.
+- React Flow para futuras funcionalidades de roteamento visual.
+
+## Banco de dados
+
+- PostgreSQL.
+
+## Observabilidade
+
+- Prometheus.
+- HEP.
+- Coletor próprio desenvolvido em Go.
+- Journald.
+- Logs estruturados em JSON.
+
+## Infraestrutura
+
+- Debian 13 Minimal x86-64.
+- systemd.
+- nftables.
+- Caddy.
+- Bash.
+- Pacotes Debian.
+- Ansible.
+- Cloud-init.
+
+## Testes
+
+- SIPp.
+- FFmpeg.
+- Wireshark.
+- tshark.
+- pytest.
+- Go Test.
+- Vitest.
+- Playwright.
+- Linux tc/netem.
+- perf.
+- GitHub Actions.
+
+Fixe as versões exatas das dependências após validar a compatibilidade.
+
+Documente todas as versões e seus respectivos requisitos.
+
+# 6. AMBIENTE DE PRODUÇÃO — LINUX HEADLESS
+
+O Luminor SBC deverá funcionar exclusivamente como um servidor Linux headless.
+
+O servidor não poderá depender de:
+
+- GNOME.
+- KDE.
+- XFCE.
+- X11.
+- Wayland.
+- Navegadores.
+- Ambiente desktop.
+- Node.js.
+- NPM.
+- Compilador TypeScript.
+- Compilador Go.
+
+O frontend deverá ser compilado previamente e distribuído como arquivos estáticos HTML, CSS e JavaScript.
+
+O backend, Node Agent, coletor de telemetria e CLI deverão ser distribuídos como binários Go compilados.
+
+O Caddy deverá disponibilizar a interface administrativa e realizar reverse proxy para a API.
+
+Toda renderização da interface ocorrerá no navegador do administrador.
+
+A instalação será realizada exclusivamente pelo terminal Linux ou por SSH.
+
+Exemplo:
+
+```bash
+ssh admin@203.0.113.10
+
+sudo bash luminor-sbc-install.sh
+```
+
+Após a instalação, o administrador deverá acessar remotamente:
+
+```text
+https://203.0.113.10
+```
+
+Ou:
+
+```text
+https://sbc.empresa.com.br
+```
+
+Implementar HTTPS por domínio e suporte a certificados confiáveis ou autoridade certificadora interna para acesso por IP.
+
+Não desabilitar a validação TLS como solução permanente.
+
+# 7. AMBIENTES SUPORTADOS
+
+## Sistema operacional inicial
+
+- Debian 13 Minimal.
+- Arquitetura x86-64.
+
+## Ambientes-alvo
+
+- AWS EC2.
+- Microsoft Azure.
+- Google Cloud.
+- Oracle Cloud.
+- DigitalOcean.
+- Hetzner.
+- Proxmox.
+- VMware.
+- KVM.
+- Linux Bare Metal.
+
+Não criar dependência obrigatória de APIs proprietárias de cloud.
+
+Somente declarar ambientes oficialmente suportados após homologação.
+
+## Perfis iniciais de infraestrutura
+
+### Laboratory
+
+- 2 vCPU.
+- 4 GB RAM.
+- 40 GB SSD.
+
+### Professional Pilot
+
+- 8 vCPU.
+- 16 GB RAM.
+- 100 GB SSD.
+- Rede de 1 Gbps.
+
+### Performance
+
+- 16 a 32 vCPU.
+- 32 GB RAM.
+- 250 GB SSD.
+- Rede de 10 Gbps.
+
+Esses perfis são referências iniciais, não garantias de capacidade.
+
+# 8. ARQUITETURA DO SISTEMA
+
+Separar logicamente o produto em cinco planos.
+
+## 8.1. Signaling Plane
+
+Responsável por:
+
+- SIP.
+- B2BUA.
+- Transações.
+- Diálogos.
+- Roteamento.
+- Manipulação SIP.
+- Controle de chamadas.
+- Autenticação.
+- Call Admission Control.
+
+## 8.2. Media Plane
+
+Responsável por:
+
+- RTP.
+- RTCP.
+- SRTP.
+- Transcoding.
+- Codec negotiation.
+- Media anchoring.
+- NAT traversal.
+- DTMF.
+- Estatísticas de mídia.
+
+## 8.3. Control Plane
+
+Responsável por:
+
+- API administrativa.
+- Configuração.
+- Provisionamento.
+- Config Compiler.
+- Gerenciamento de usuários.
+- Versionamento.
+- Backup.
+- Rollback.
+- Licenciamento futuro.
+
+## 8.4. Observability Plane
+
+Responsável por:
+
+- CDR.
+- SIP Trace.
+- Métricas.
+- Alertas.
+- Qualidade de mídia.
+- Análise operacional.
+
+## 8.5. Security Plane
+
+Responsável por:
+
+- Firewall.
+- ACL.
+- Autenticação.
+- Rate limiting.
+- Prevenção de fraude.
+- TLS.
+- Auditoria.
+- Controle de permissões.
+
+## Regra arquitetural principal
+
+O processamento de cada chamada deverá ocorrer localmente no OpenSIPS e no RTPengine.
+
+O backend Go não deverá ser consultado sincronamente a cada INVITE ou pacote RTP.
+
+O Control Plane publicará configurações previamente validadas nas engines.
+
+Se o painel administrativo, Caddy ou backend estiver indisponível, a telefonia deverá continuar funcionando.
+
+A indisponibilidade do PostgreSQL deverá ser tratada com configurações locais, caches e filas persistentes limitadas, conforme os mecanismos efetivamente suportados pelas engines.
+
+# 9. ESTRUTURA DO REPOSITÓRIO
+
+Criar um monorepo organizado:
+
+```text
+Luminor_SBC/
+├── apps/
+│   ├── management-api/
+│   ├── web-console/
+│   ├── node-agent/
+│   ├── telemetry-collector/
+│   └── luminorctl/
+├── internal/
+│   ├── auth/
+│   ├── users/
+│   ├── rbac/
+│   ├── network/
+│   ├── trunks/
+│   ├── routing/
+│   ├── manipulation/
+│   ├── media/
+│   ├── security/
+│   ├── accounting/
+│   ├── tracing/
+│   ├── telemetry/
+│   ├── configuration/
+│   ├── backup/
+│   ├── licensing/
+│   └── system/
+├── engines/
+│   ├── opensips/
+│   │   ├── templates/
+│   │   ├── routes/
+│   │   ├── modules/
+│   │   └── tests/
+│   └── rtpengine/
+│       ├── templates/
+│       ├── profiles/
+│       └── tests/
+├── database/
+│   ├── migrations/
+│   ├── queries/
+│   └── seeds/
+├── contracts/
+│   ├── openapi/
+│   ├── events/
+│   └── config-schema/
+├── installer/
+│   ├── install.sh
+│   ├── preflight.sh
+│   ├── upgrade.sh
+│   ├── uninstall.sh
+│   └── packages/
+├── infrastructure/
+│   ├── systemd/
+│   ├── nftables/
+│   ├── caddy/
+│   ├── ansible/
+│   ├── cloud-init/
+│   └── docker/
+├── lab/
+│   ├── sipp/
+│   ├── media/
+│   ├── network/
+│   ├── benchmarks/
+│   └── reports/
+├── tests/
+│   ├── unit/
+│   ├── integration/
+│   ├── e2e/
+│   ├── security/
+│   └── performance/
+├── scripts/
+├── docs/
+│   ├── architecture/
+│   ├── adr/
+│   ├── installation/
+│   ├── administration/
+│   ├── troubleshooting/
+│   └── development/
+├── .github/workflows/
+├── AGENTS.md
+├── DEVELOPMENT_PLAN.md
+├── PROJECT_STATUS.md
+├── TEST_MATRIX.md
+├── Makefile
+├── README.md
+├── SECURITY.md
+├── THIRD_PARTY_LICENSES.md
+└── CHANGELOG.md
+```
+
+Inspecione o repositório antes de criar arquivos. Preserve implementações existentes válidas.
+
+# 10. SIP CORE ENGINE
+
+Implementar OpenSIPS como B2BUA real, mantendo duas pernas SIP independentes.
+
+Utilizar e avaliar os seguintes módulos conforme compatibilidade:
+
+- b2b_entities.
+- b2b_logic.
+- tm.
+- signaling.
+- drouting.
+- dispatcher.
+- permissions.
+- ratelimit.
+- rtpengine.
+- rtp_relay.
+- registrant.
+- auth.
+- auth_db.
+- uac_auth.
+- sipmsgops.
+- tls_mgm.
+- tls_openssl.
+- tracer.
+- cachedb_local.
+- qrouting.
+- clusterer, para evolução futura.
+
+Validar a disponibilidade e integração de cada módulo com a versão escolhida.
+
+Não presumir que módulos destinados a SIP Proxy funcionem automaticamente em todos os contextos B2BUA.
+
+## 10.1. Pipeline de chamadas
+
+Implementar o seguinte fluxo:
+
+```text
+SIP INVITE
+    ↓
+Source Identification
+    ↓
+Security Validation
+    ↓
+Inbound Trunk Identification
+    ↓
+Call Admission Control
+    ↓
+Inbound Header Manipulation
+    ↓
+Number Normalization
+    ↓
+Routing Decision
+    ↓
+Outbound Trunk Selection
+    ↓
+Media Policy
+    ↓
+Outbound Header Manipulation
+    ↓
+B2BUA Session Establishment
+    ↓
+RTP/SRTP Media Processing
+    ↓
+Accounting and Telemetry
+```
+
+## 10.2. Estados da chamada
+
+- RECEIVED.
+- VALIDATING.
+- ROUTING.
+- TRYING.
+- RINGING.
+- EARLY_MEDIA.
+- ESTABLISHED.
+- TERMINATING.
+- COMPLETED.
+- FAILED.
+- CANCELLED.
+
+O modelo administrativo não deverá substituir o controle nativo de transações e diálogos do OpenSIPS.
+
+## 10.3. Protocolos e métodos
+
+Implementar e homologar:
+
+- SIP UDP.
+- SIP TCP.
+- SIP TLS.
+- INVITE.
+- ACK.
+- BYE.
+- CANCEL.
+- OPTIONS.
+- REGISTER para trunks que exigem registro.
+- PRACK.
+- UPDATE.
+- INFO.
+- re-INVITE.
+- Session Timers.
+- Retransmissões.
+- Early Media.
+- Late Offer.
+- SDP Offer/Answer.
+- Digest Authentication.
+
+Definir comportamento explícito para REFER, NOTIFY e métodos não suportados.
+
+Implementar tratamento correto de respostas provisórias, finais, falhas, cancelamentos e respostas tardias.
+
+# 11. SIP TRUNK MANAGEMENT
+
+Criar gerenciamento completo de SIP Trunks via interface web e API.
+
+Cada trunk deverá possuir:
+
+## General
+
+- Nome.
+- Descrição.
+- Identificador.
+- Status.
+- Tipo.
+- Tags.
+- Direção permitida.
+
+## Network
+
+- IP ou FQDN.
+- Endereços alternativos.
+- Porta.
+- Transporte.
+- Interface de entrada.
+- Interface de saída.
+- Endereço anunciado.
+
+## Authentication
+
+- IP Authentication.
+- Digest Authentication.
+- Username.
+- Password.
+- Realm.
+- Registration URI.
+- Registrar.
+- Registration interval.
+- Retry interval.
+
+## Capacity
+
+- Maximum concurrent sessions.
+- Maximum CAPS.
+- Maximum transcoding sessions.
+- Limite de chamadas de entrada.
+- Limite de chamadas de saída.
+
+## Media
+
+- Media Profile.
+- Codec Policy.
+- DTMF Mode.
+- RTP/SRTP Policy.
+- RTP Timeout.
+- Packetization.
+
+## Routing
+
+- Route Group.
+- Priority.
+- Weight.
+- Cost.
+- Failover Profile.
+
+## Security
+
+- Allowed IPs.
+- Allowed Caller IDs.
+- Allowed destinations.
+- Blocked destinations.
+- Rate limits.
+
+## Health Check
+
+- SIP OPTIONS.
+- Probe interval.
+- Probe timeout.
+- Failure threshold.
+- Recovery threshold.
+
+## Estados
+
+- ONLINE.
+- OFFLINE.
+- DEGRADED.
+- SATURATED.
+- DISABLED.
+- DRAINING.
+- UNKNOWN.
+
+Implementar teste manual de conectividade do trunk.
+
+Implementar modo DRAINING, impedindo novas chamadas sem encerrar chamadas existentes.
+
+O status ONLINE deverá representar conectividade SIP observada, não garantia absoluta de completamento de chamadas.
+
+# 12. IP GROUPS E NETWORK ENGINE
+
+Implementar grupos de endereços IP e redes.
+
+Permitir:
+
+- IPv4.
+- IPv6 onde homologado.
+- CIDR.
+- FQDN para resolução controlada.
+- Múltiplos endpoints.
+- Grupos de operadoras.
+- Grupos de clientes.
+- Grupos de PABX.
+
+Implementar perfis de implantação:
+
+1. IP público direto.
+2. Cloud com NAT 1:1.
+3. Rede privada.
+4. Dual Network Interface.
+5. Interfaces distintas para gerenciamento, sinalização e mídia.
+
+Permitir configuração independente de:
+
+- Bind IP.
+- Advertised IP.
+- Public IP.
+- Private IP.
+- SIP listeners.
+- Media interfaces.
+- Port ranges.
+
+Não alterar automaticamente rotas padrão ou configurações fundamentais do sistema sem validação explícita.
+
+Documentar requisitos de Security Groups e firewalls externos.
+
+# 13. ROUTING ENGINE
+
+Desenvolver um motor de roteamento de alto desempenho.
+
+## 13.1. Estratégias obrigatórias
+
+- Static Routing.
+- Prefix Routing.
+- Longest Prefix Match.
+- Priority Routing.
+- Weighted Routing.
+- Round Robin.
+- Least Used.
+- Least Cost Routing.
+- Time Based Routing.
+- Source Based Routing.
+- Capacity Based Routing.
+- Failover Routing.
+
+## 13.2. Condições
+
+Permitir regras por:
+
+- Trunk de origem.
+- IP Group.
+- Número de origem.
+- Número de destino.
+- Prefixo.
+- Expressão regular.
+- Comprimento do número.
+- Horário.
+- Dia da semana.
+- Timezone.
+- Capacidade do trunk.
+- Disponibilidade do trunk.
+
+## 13.3. Ações
+
+- Selecionar trunk.
+- Selecionar grupo de trunks.
+- Aplicar Number Manipulation.
+- Aplicar SIP Header Manipulation.
+- Aplicar Media Profile.
+- Aplicar política de failover.
+- Rejeitar chamada.
+- Limitar chamadas.
+
+Definir critérios determinísticos de precedência entre prioridade, especificidade do prefixo e ordem de regras.
+
+## 13.4. Route Groups
+
+Cada grupo deverá possuir:
+
+- Nome.
+- Estratégia.
+- Trunks participantes.
+- Prioridades.
+- Pesos.
+- Limites.
+- Política de failover.
+- Critérios de disponibilidade.
+
+## 13.5. Least Cost Routing
+
+Implementar:
+
+- Cadastro de tarifas.
+- Importação CSV.
+- Tarifas por prefixo.
+- Datas de vigência.
+- Moeda.
+- Prioridade.
+- Seleção da rota elegível de menor custo.
+- Tratamento de tarifas duplicadas.
+- Validação de arquivos.
+- Histórico de alterações.
+
+Utilizar tipos numéricos de precisão adequada para tarifas.
+
+As decisões deverão ocorrer localmente na engine SIP.
+
+Não consultar o backend a cada chamada.
+
+## 13.6. Routing Simulator
+
+Criar ferramenta funcional que permita informar:
+
+- Inbound Trunk.
+- Caller ID.
+- Destination Number.
+- Data e horário.
+- Estado dos trunks.
+
+Exibir:
+
+- Número original.
+- Número normalizado.
+- Regra selecionada.
+- Regras descartadas.
+- Motivos do descarte.
+- Grupo selecionado.
+- Operadora escolhida.
+- Alternativas de failover.
+- Custo estimado.
+- Media Profile.
+- Manipulações aplicadas.
+- Versão da configuração utilizada.
+
+O simulador deverá utilizar a mesma semântica das políticas executadas na engine SIP.
+
+Criar testes de equivalência entre a decisão simulada e a decisão real.
+
+## 13.7. Luminor Adaptive Routing
+
+Implementar uma primeira versão determinística de roteamento adaptativo.
+
+Considerar:
+
+- Disponibilidade.
+- Sessões simultâneas.
+- CAPS.
+- ASR.
+- PDD.
+- Taxa de erros SIP.
+- Custo por minuto.
+
+A coleta e o cálculo das pontuações deverão ocorrer fora do caminho crítico das chamadas.
+
+Publicar periodicamente pesos ou classificações nas estruturas locais do OpenSIPS.
+
+Implementar:
+
+- Janelas de observação.
+- Quantidade mínima de amostras.
+- Histerese.
+- Circuit breaker.
+- Período de recuperação.
+- Limites de mudança de rota.
+- Fallback para roteamento estático.
+
+Não penalizar uma operadora indiscriminadamente por respostas relacionadas ao comportamento do usuário, como chamadas ocupadas.
+
+Deixar MOS, jitter e packet loss preparados para evolução do algoritmo após validação da qualidade das métricas.
+
+# 14. FAILOVER ENGINE
+
+Implementar failover entre trunks.
+
+Permitir políticas por:
+
+- Timeout.
+- Trunk indisponível.
+- Trunk saturado.
+- SIP 500.
+- SIP 502.
+- SIP 503.
+- SIP 504.
+- Outros códigos explicitamente autorizados.
+
+Não realizar failover automaticamente após atendimento da chamada.
+
+Tratar corretamente:
+
+- CANCEL.
+- Late 200 OK.
+- Early Media.
+- Múltiplas respostas finais.
+- Limpeza de recursos RTP.
+- ACK/BYE quando necessário pelo protocolo.
+- Limite de tentativas.
+- Prevenção de loops.
+- Limite total de estabelecimento.
+- Call-ID correlation.
+
+Não contornar rejeições de autenticação ou autorização por failover indevido.
+
+Impedir chamadas duplicadas e contabilização comercial duplicada.
+
+# 15. NUMBER MANIPULATION ENGINE
+
+Implementar perfis reutilizáveis.
+
+Operações:
+
+- Strip Prefix.
+- Add Prefix.
+- Replace Prefix.
+- Regex Replace.
+- Remove Characters.
+- Normalize E.164.
+- Set Caller ID autorizado.
+- Match Length.
+- Reject Invalid Number.
+
+Aplicar, quando apropriado, sobre:
+
+- Request-URI.
+- From.
+- To.
+- P-Asserted-Identity.
+- Remote-Party-ID.
+- Diversion.
+
+Implementar perfis para telefonia brasileira.
+
+Considerar:
+
+- Código de país 55.
+- DDD.
+- Números móveis.
+- Números fixos.
+- 0800.
+- 0300.
+- Números especiais.
+- Formatos nacionais e internacionais.
+
+Não alterar indiscriminadamente números curtos ou especiais.
+
+Criar simulador de manipulação numérica.
+
+Exibir entrada, regras aplicadas e resultado.
+
+# 16. SIP HEADER MANIPULATION ENGINE — HMR
+
+Desenvolver motor declarativo de manipulação SIP.
+
+Permitir:
+
+- Add Header.
+- Remove Header.
+- Replace Header.
+- Regex Replace.
+- URI Manipulation.
+- Domain Rewrite.
+- Parameter Manipulation.
+- Response Code Mapping, quando protocolarmente válido.
+
+Cada regra deverá possuir:
+
+- Nome.
+- Prioridade.
+- Direção.
+- Request ou Response.
+- Método SIP.
+- Condição.
+- Header.
+- Operação.
+- Valor.
+- Status.
+
+Proteger cabeçalhos estruturais contra manipulações arbitrárias.
+
+Não permitir alteração inconsistente de:
+
+- Call-ID.
+- Via.
+- CSeq.
+- Content-Length.
+- Tags de diálogo.
+- Route e Record-Route.
+
+Criar HMR Simulator.
+
+Permitir colar uma mensagem SIP, selecionar um perfil e visualizar:
+
+- Mensagem original.
+- Mensagem resultante.
+- Headers adicionados.
+- Headers removidos.
+- Headers alterados.
+- Erros de validação.
+
+# 17. MEDIA ENGINE
+
+Integrar RTPengine como engine oficial.
+
+Implementar todo o ciclo de vida da mídia:
+
+- Offer.
+- Answer.
+- Update.
+- Delete.
+- Early Media.
+- re-INVITE.
+- Codec renegotiation.
+- Timeout.
+- Cleanup após falhas.
+- Cleanup após CANCEL.
+- Cleanup após BYE.
+
+## 17.1. Codecs obrigatórios
+
+- G.711 A-law / PCMA.
+- G.711 μ-law / PCMU.
+- G.729.
+- G.722.
+- Opus.
+
+Validar os codecs efetivamente disponíveis na build instalada.
+
+Não apresentar codecs como suportados caso não tenham sido homologados.
+
+## 17.2. Transcoding
+
+Implementar transcoding bidirecional entre combinações homologadas dos codecs obrigatórios.
+
+Criar uma matriz automatizada de testes.
+
+Cada teste deverá verificar:
+
+- Estabelecimento SIP.
+- Negociação SDP.
+- Codec recebido.
+- Codec enviado.
+- Áudio bidirecional.
+- Decodificação correta.
+- Duração.
+- Perda de pacotes.
+- Consumo de CPU.
+- Liberação de recursos.
+
+Não considerar presença de pacotes RTP como prova suficiente de áudio válido.
+
+Utilizar ferramentas capazes de decodificar a mídia e verificar sinais de áudio conhecidos.
+
+## 17.3. Media Profiles
+
+Permitir configurar:
+
+- Allowed Codecs.
+- Preferred Codecs.
+- Transcoding Enabled.
+- Transcoding Disabled.
+- Forced Transcoding.
+- RTP.
+- SRTP.
+- Media Anchoring.
+- Symmetric RTP.
+- RTP Timeout.
+- RTCP.
+- DTMF Mode.
+- Packetization Time.
+- Media Interface.
+- DSCP.
+
+Implementar DTMF RFC 4733.
+
+Homologar SIP INFO e conversão de DTMF entre métodos nos cenários suportados.
+
+## 17.4. Smart Media Controller
+
+Desenvolver mecanismo para evitar transcoding desnecessário.
+
+Fluxo:
+
+1. Avaliar oferta SDP da origem.
+2. Avaliar políticas dos trunks.
+3. Identificar codecs compatíveis.
+4. Priorizar codec comum quando possível.
+5. Ativar transcoding quando necessário.
+6. Controlar limites de capacidade.
+7. Liberar recursos após encerramento.
+
+A negociação deverá respeitar o fluxo real de oferta e resposta SDP.
+
+Não presumir conhecimento antecipado dos codecs aceitos pela outra ponta quando essa informação ainda não estiver disponível.
+
+## 17.5. Kernel Fast Path
+
+Utilizar encaminhamento RTP pelo kernel Linux quando compatível.
+
+Implementar três modos:
+
+- AUTO.
+- KERNEL.
+- USERSPACE.
+
+No modo AUTO:
+
+- Detectar módulo de kernel.
+- Detectar permissões.
+- Detectar compatibilidade com a VM.
+- Detectar recursos disponíveis.
+- Habilitar aceleração quando possível.
+- Utilizar userspace como fallback.
+
+O sistema deverá informar o modo realmente ativo.
+
+Não apresentar status Kernel Fast Path apenas porque o módulo está instalado.
+
+Distinguir sessões efetivamente aceleradas de sessões processadas em userspace.
+
+Transcoding será executado em userspace.
+
+Não exigir módulo de kernel para instalação básica.
+
+# 18. CALL ADMISSION CONTROL
+
+Desenvolver mecanismo de controle de capacidade.
+
+Implementar limites:
+
+- Globais.
+- Por trunk.
+- Por IP Group.
+- Por direção.
+- Por grupo de rotas.
+- Por sessões simultâneas.
+- Por CAPS.
+- Por transcoding simultâneo.
+
+Utilizar contadores consistentes sob concorrência.
+
+Garantir liberação das reservas em:
+
+- BYE.
+- CANCEL.
+- Timeout.
+- Falhas de estabelecimento.
+- Erros de mídia.
+- Failover.
+
+Não contabilizar as duas pernas B2BUA como duas sessões comerciais independentes.
+
+Implementar proteção contra saturação da engine.
+
+Quando não houver capacidade:
+
+- Selecionar rota alternativa quando permitido.
+- Rejeitar novas chamadas corretamente.
+- Preservar chamadas existentes.
+
+# 19. SECURITY ENGINE
+
+Implementar segurança desde a primeira fase.
+
+## 19.1. Segurança SIP
+
+- IP Whitelist.
+- IP Blacklist.
+- Digest Authentication.
+- TLS.
+- SRTP.
+- SIP Validation.
+- SIP Flood Protection.
+- Request Rate Limiting.
+- CAPS Limiting.
+- Session Limiting.
+- Open Relay Protection.
+- Topology Hiding.
+- Caller ID Validation.
+- Destination Blocking.
+- Proteção contra loops.
+- Bloqueio temporário de origens abusivas.
+
+Nenhuma configuração padrão poderá permitir chamadas de origens anônimas para destinos arbitrários.
+
+## 19.2. Antifraude
+
+Implementar mecanismos iniciais:
+
+- Limite de chamadas por origem.
+- Limite por destino.
+- Bloqueio de prefixos.
+- Bloqueio de destinos internacionais não autorizados.
+- Detecção de picos anormais.
+- Alertas de aumento de tráfego.
+- Restrições de identidade de origem.
+- Auditoria dos bloqueios.
+
+## 19.3. Segurança administrativa
+
+- HTTPS.
+- Password hashing com Argon2id ou alternativa segura homologada.
+- RBAC.
+- MFA TOTP.
+- Session expiration.
+- CSRF Protection.
+- Rate limiting de autenticação.
+- Cookies seguros.
+- Auditoria.
+- Criptografia de credenciais armazenadas.
+- Mascaramento de informações sensíveis.
+- Rotação de segredos.
+
+Separar a rede administrativa das superfícies SIP e RTP sempre que possível.
+
+Não expor PostgreSQL, Management Interface, Prometheus ou controle RTPengine publicamente.
+
+# 20. CONTROL PLANE — BACKEND GO
+
+Desenvolver um monólito modular inicialmente.
+
+Separar responsabilidades internamente.
+
+Módulos:
+
+- Auth.
+- Users.
+- RBAC.
+- Network.
+- Trunks.
+- IP Groups.
+- Routing.
+- Route Groups.
+- Tariffs.
+- Number Manipulation.
+- SIP Manipulation.
+- Media Profiles.
+- Security.
+- Calls.
+- CDR.
+- SIP Trace.
+- Telemetry.
+- Configuration.
+- Backup.
+- System.
+- Audit.
+- Licensing.
+
+Utilizar:
+
+- Domain Models.
+- Services.
+- Repositories.
+- Interfaces.
+- Dependency Injection.
+- Context cancellation.
+- Timeouts.
+- Structured logging.
+- Error handling.
+- Graceful shutdown.
+
+Evitar abstrações desnecessárias.
+
+# 21. NODE AGENT
+
+Desenvolver serviço separado em Go.
+
+Responsabilidades:
+
+- Consultar estado das engines.
+- Consultar métricas do OpenSIPS.
+- Consultar métricas do RTPengine.
+- Aplicar configurações.
+- Validar arquivos.
+- Consultar serviços systemd.
+- Gerenciar operações de manutenção.
+- Executar health checks.
+- Gerar support bundles.
+- Identificar interfaces de rede.
+- Identificar codecs disponíveis.
+- Identificar capacidade de aceleração.
+
+Comunicação inicial por Unix Socket protegido.
+
+O backend não deverá executar comandos arbitrários como root.
+
+O Agent deverá possuir operações explicitamente autorizadas.
+
+Validar parâmetros, caminhos, permissões e argumentos.
+
+Implementar privilégios mínimos.
+
+# 22. CONFIGURATION MANAGEMENT ENGINE
+
+Implementar controle completo de configuração.
+
+Fluxo:
+
+```text
+Draft
+  ↓
+Validate
+  ↓
+Compile
+  ↓
+Engine Validation
+  ↓
+Apply
+  ↓
+Health Check
+  ↓
+Commit Revision
+```
+
+Caso alguma etapa falhe:
+
+```text
+Reject / Restore Last Known Good Configuration
+```
+
+## 22.1. Config Compiler
+
+Transformar configurações administrativas em configurações executáveis nas engines.
+
+Utilizar templates e estruturas declarativas.
+
+Garantir:
+
+- Resultado determinístico.
+- Validação de campos.
+- Validação de dependências.
+- Prevenção de command injection.
+- Prevenção de config injection.
+- Escape correto de valores.
+- Controle de referências.
+- Detecção de loops de roteamento.
+
+## 22.2. Configuration Revisions
+
+Cada publicação deverá registrar:
+
+- Revision ID.
+- Hash.
+- Timestamp.
+- Author.
+- Description.
+- Configuration Diff.
+- Generated Artifacts.
+- Validation Result.
+- Deployment Result.
+- Rollback Target.
+
+## 22.3. Dynamic Reload
+
+Mudanças em trunks, rotas e políticas deverão utilizar recarga dinâmica quando suportada.
+
+Alterações estruturais deverão ser identificadas antes da publicação.
+
+Exemplos:
+
+- SIP listeners.
+- Interfaces.
+- Módulos.
+- Configurações fundamentais de mídia.
+
+Informar quando houver necessidade de reinicialização.
+
+Não reiniciar automaticamente a engine durante chamadas ativas sem autorização.
+
+## 22.4. Rollback
+
+Implementar rollback pela interface web e pela CLI.
+
+Garantir proteção contra configurações parcialmente aplicadas.
+
+Não presumir atomicidade entre múltiplos módulos quando ela não existir.
+
+Implementar publicação serializada, compensação e recuperação após falhas.
+
+# 23. BANCO DE DADOS
+
+Utilizar PostgreSQL.
+
+Criar migrations versionadas.
+
+Schemas sugeridos:
+
+## Identity
+
+- users.
+- roles.
+- permissions.
+- sessions.
+- mfa_settings.
+
+## Configuration
+
+- revisions.
+- deployments.
+- settings.
+- generated_artifacts.
+
+## Network
+
+- interfaces.
+- sip_listeners.
+- ip_groups.
+- ip_group_members.
+
+## SIP
+
+- trunks.
+- trunk_endpoints.
+- registrations.
+- health_checks.
+
+## Routing
+
+- rules.
+- route_groups.
+- route_destinations.
+- tariffs.
+- tariff_prefixes.
+- failover_profiles.
+
+## Manipulation
+
+- number_profiles.
+- number_rules.
+- header_profiles.
+- header_rules.
+
+## Media
+
+- profiles.
+- codecs.
+- codec_policies.
+
+## Security
+
+- acl_rules.
+- rate_limits.
+- blocked_ips.
+- blocked_destinations.
+
+## Accounting
+
+- calls.
+- call_legs.
+- call_attempts.
+- cdr.
+
+## Telemetry
+
+- trunk_status.
+- qos_samples.
+- metric_samples.
+- alerts.
+
+## Tracing
+
+- trace_sessions.
+- sip_messages.
+
+## Audit
+
+- audit_events.
+
+## Licensing
+
+- licenses.
+- entitlements.
+
+Utilizar:
+
+- Foreign Keys.
+- Unique Constraints.
+- Índices adequados.
+- Particionamento temporal para tabelas de grande volume.
+- Políticas de retenção.
+- Paginação.
+- Transações.
+- Timezones consistentes.
+- Controle de concorrência.
+
+Separar dados administrativos de estruturas de runtime necessárias ao OpenSIPS.
+
+Não modificar schemas internos das engines sem compatibilidade documentada.
+
+# 24. REST API
+
+Criar API versionada:
+
+```text
+/api/v1/
+```
+
+Recursos obrigatórios:
+
+```text
+/auth
+/users
+/roles
+/system
+/network
+/trunks
+/ip-groups
+/routing
+/route-groups
+/tariffs
+/manipulation
+/media
+/security
+/calls
+/cdr
+/traces
+/metrics
+/events
+/config
+/backups
+/audit
+/licenses
+```
+
+Endpoints importantes:
+
+```text
+POST /auth/login
+POST /auth/logout
+GET  /system/status
+GET  /system/health
+GET  /network/interfaces
+
+GET    /trunks
+POST   /trunks
+PUT    /trunks/{id}
+DELETE /trunks/{id}
+POST   /trunks/{id}/test
+POST   /trunks/{id}/drain
+
+POST /routing/simulate
+
+GET  /calls/active
+GET  /calls/{id}
+POST /calls/{id}/terminate
+
+GET /cdr
+GET /cdr/export
+GET /traces/{id}
+
+POST /config/validate
+POST /config/publish
+POST /config/rollback
+GET  /config/versions
+
+GET /metrics/overview
+GET /events/stream
+
+POST /backups
+POST /backups/{id}/restore
+```
+
+Implementar OpenAPI.
+
+Garantir:
+
+- Autenticação.
+- Autorização.
+- Validação.
+- Paginação.
+- Filtros.
+- Ordenação.
+- Mensagens de erro consistentes.
+- Auditoria.
+- Idempotência nas operações aplicáveis.
+- Controle de concorrência.
+
+# 25. WEB CONSOLE
+
+Desenvolver uma interface administrativa premium.
+
+A interface deverá ser profissional, moderna, técnica e adequada para operação diária de telecomunicações.
+
+Não copiar visualmente o produto da Khomp.
+
+Criar identidade própria da Luminor.
+
+## 25.1. Identidade visual
+
+- Dark Mode como padrão.
+- Light Mode opcional.
+- Fundo grafite e azul profundo.
+- Azul tecnológico como cor principal.
+- Verde para recursos operacionais.
+- Âmbar para alertas.
+- Vermelho para falhas.
+- Tipografia moderna.
+- Tabelas de alta densidade.
+- Layout desktop-first.
+- Responsividade.
+- Poucas animações.
+- Alto contraste e acessibilidade.
+
+Evitar efeitos que prejudiquem leitura, desempenho ou operação.
+
+## 25.2. Menu principal
+
+### Monitoring
+
+- Overview.
+- Active Calls.
+- SIP Trace.
+- Call Detail Records.
+- Analytics.
+- Alerts.
+
+### Configuration
+
+- SIP Trunks.
+- IP Groups.
+- Routing Policies.
+- Route Groups.
+- Least Cost Routing.
+- Adaptive Routing.
+- Number Manipulation.
+- SIP Header Manipulation.
+- Media Profiles.
+- Codec Policies.
+
+### Security
+
+- Access Control.
+- Rate Limits.
+- Blocked Sources.
+- Fraud Protection.
+- Certificates.
+
+### System
+
+- Network Interfaces.
+- Configuration Versions.
+- Backup & Restore.
+- Users & Permissions.
+- Audit Log.
+- System Health.
+- Licensing.
+- Settings.
+
+## 25.3. Requisitos de UX
+
+- Pesquisa global.
+- Filtros.
+- Ordenação.
+- Paginação.
+- Tabelas configuráveis.
+- Confirmação para operações críticas.
+- Mensagens de erro claras.
+- Loading states.
+- Empty states.
+- Configurações em draft.
+- Indicador de alterações pendentes.
+- Comparação antes da publicação.
+- Histórico de configurações.
+- Português brasileiro e inglês.
+
+Nenhuma tela deverá depender de dados mockados em produção.
+
+# 26. DASHBOARD OPERACIONAL
+
+Criar dashboard conectado a métricas reais.
+
+Exibir:
+
+- Active Sessions.
+- Calls Per Second.
+- Calls Attempts Per Second.
+- Established Calls.
+- Failed Calls.
+- Transcoding Sessions.
+- ASR.
+- ACD.
+- PDD.
+- NER.
+- MOS estimado, quando disponível.
+- Packet Loss.
+- Jitter.
+- SIP Response Codes.
+- Trunks Online.
+- Trunks Offline.
+- CPU.
+- RAM.
+- Network Usage.
+- Disk Usage.
+- Uptime.
+- OpenSIPS Status.
+- RTPengine Status.
+- PostgreSQL Status.
+- Kernel Fast Path Status.
+
+Implementar gráficos temporais.
+
+Permitir filtros por:
+
+- Trunk.
+- Route Group.
+- Período.
+- Codec.
+- Tipo de chamada.
+
+Distinguir:
+
+- Valor zero.
+- Métrica indisponível.
+- Métrica desatualizada.
+- Métrica estimada.
+- Métrica efetivamente medida.
+
+Não gerar dados fictícios.
+
+# 27. ACTIVE CALLS
+
+Desenvolver página em tempo real.
+
+Exibir:
+
+- Correlation ID.
+- Call-ID.
+- Caller ID.
+- Destination.
+- Inbound Trunk.
+- Outbound Trunk.
+- Call State.
+- Duration.
+- Inbound Codec.
+- Outbound Codec.
+- Transcoding.
+- Media Mode.
+- Routing Rule.
+- Configuration Revision.
+- QoS disponível.
+
+Permitir:
+
+- Pesquisa.
+- Filtros.
+- Consulta detalhada.
+- Abertura do SIP Trace.
+- Encerramento administrativo autorizado.
+
+A operação de encerramento deverá utilizar mecanismos reais das engines, mantendo consistência dos diálogos e da mídia.
+
+# 28. CDR ENGINE
+
+Gerar Call Detail Records reais.
+
+Campos mínimos:
+
+- Correlation ID.
+- Inbound Call-ID.
+- Outbound Call-ID.
+- Caller ID original.
+- Caller ID normalizado.
+- Destination original.
+- Destination normalizado.
+- Inbound Trunk.
+- Outbound Trunk.
+- Route Group.
+- Routing Rule.
+- Start Time.
+- Progress Time.
+- Answer Time.
+- End Time.
+- Total Duration.
+- Billable Duration.
+- SIP Response.
+- Disconnect Cause.
+- Inbound Codec.
+- Outbound Codec.
+- Transcoding.
+- MOS estimado.
+- Packet Loss.
+- Jitter.
+- Failover Attempts.
+- Configuration Revision.
+
+Distinguir:
+
+- Sessão lógica.
+- Pernas SIP.
+- Tentativas de estabelecimento.
+- Registro comercial consolidado.
+
+Garantir idempotência.
+
+Não perder CDR silenciosamente durante falhas do banco.
+
+Implementar armazenamento temporário persistente com limites e alertas.
+
+Definir política para chamadas interrompidas por falha da máquina virtual, sem inventar horário de término.
+
+Permitir exportação CSV.
+
+# 29. LUMINOR CALL INSPECTOR
+
+Desenvolver ferramenta integrada de troubleshooting.
+
+Capturar sinalização utilizando HEP e mecanismos compatíveis.
+
+Correlacionar as duas pernas B2BUA.
+
+## Funcionalidades obrigatórias
+
+- SIP Ladder.
+- Mensagens SIP completas.
+- SDP Viewer.
+- SIP Message Diff.
+- SDP Diff.
+- Routing Trace.
+- Failover History.
+- Codec Timeline.
+- Correlation ID.
+- SIP Response Analysis.
+- Media Statistics.
+- Exportação de trace.
+
+Implementar captura:
+
+- Por trunk.
+- Por chamada.
+- Por período.
+- Sob demanda.
+- Por filtros operacionais.
+
+Implementar retenção configurável.
+
+Mascarar:
+
+- Authorization.
+- Proxy-Authorization.
+- Credenciais.
+- Chaves SRTP presentes em SDP.
+- Informações sensíveis conforme política.
+
+A captura não deverá bloquear a engine SIP.
+
+Implementar filas limitadas e métricas de perda de eventos de observabilidade.
+
+Não gravar áudio das chamadas na primeira versão.
+
+## Diagnóstico automatizado inicial
+
+Criar regras determinísticas para apontar possíveis causas de:
+
+- SIP 403.
+- SIP 408.
+- SIP 488.
+- SIP 503.
+- Falha de autenticação.
+- Timeout.
+- Falha de negociação SDP.
+- One-way audio.
+- RTP inactivity.
+- PDD elevado.
+- Problemas de DTMF.
+- Degradação de qualidade.
+
+Apresentar hipóteses acompanhadas das respectivas evidências.
+
+Não apresentar diagnóstico conclusivo quando os dados forem insuficientes.
+
+Preparar arquitetura para futura integração com IA, sem obrigar utilização de serviços externos.
+
+# 30. OBSERVABILITY ENGINE
+
+Implementar métricas reais utilizando:
+
+- OpenSIPS Management Interface.
+- RTPengine statistics.
+- Eventos SIP.
+- Eventos de chamadas.
+- Estatísticas Linux.
+- Prometheus.
+- Coletor Go.
+
+Implementar atualização da interface via SSE.
+
+Não utilizar polling excessivo diretamente sobre as engines.
+
+Criar métricas sobre:
+
+- Processamento SIP.
+- Latência de roteamento.
+- Sessões.
+- Transcoding.
+- Capacidade.
+- SIP Responses.
+- Utilização de CPU.
+- Utilização de memória.
+- Tráfego de rede.
+- Filas internas.
+- Falhas de coleta.
+- Eventos descartados.
+- Disponibilidade.
+
+Evitar labels Prometheus com cardinalidade ilimitada, como um Call-ID diferente por sessão.
+
+Implementar retenção e limites de armazenamento.
+
+# 31. LUMINOR INSTALLER
+
+Desenvolver instalador automatizado por terminal.
+
+Comando:
+
+```bash
+sudo bash luminor-sbc-install.sh
+```
+
+Modo não interativo:
+
+```bash
+sudo bash luminor-sbc-install.sh \
+  --profile standalone \
+  --public-ip 203.0.113.10 \
+  --private-ip 10.0.0.5 \
+  --hostname sbc.example.com \
+  --non-interactive
+```
+
+Implementar:
+
+1. Preflight Check.
+2. Validação do sistema operacional.
+3. Validação de arquitetura.
+4. Validação de CPU.
+5. Validação de RAM.
+6. Validação de disco.
+7. Verificação de conectividade.
+8. Identificação de interfaces.
+9. Validação de portas.
+10. Instalação de dependências.
+11. Instalação do PostgreSQL.
+12. Configuração do banco.
+13. Instalação do OpenSIPS.
+14. Instalação do RTPengine.
+15. Verificação de codecs.
+16. Verificação do Kernel Fast Path.
+17. Instalação do backend.
+18. Instalação do Node Agent.
+19. Instalação do coletor.
+20. Instalação da CLI.
+21. Instalação do frontend estático.
+22. Configuração do Caddy.
+23. Configuração dos serviços systemd.
+24. Configuração segura do firewall.
+25. Geração de credencial temporária.
+26. Health checks finais.
+27. Apresentação da URL de gerenciamento.
+
+O instalador deverá ser:
+
+- Idempotente.
+- Versionado.
+- Seguro.
+- Auditável.
+- Reexecutável.
+- Compatível com SSH.
+- Compatível com automação cloud.
+- Capaz de detectar instalações existentes.
+
+Não apagar configurações existentes durante reinstalação.
+
+Não bloquear o acesso SSH do administrador durante a configuração do firewall.
+
+Utilizar mecanismo de rollback para alterações críticas.
+
+Não executar scripts externos sem verificação de origem e integridade.
+
+## Meta
+
+Instalação em até 10 minutos em VM limpa, utilizando pacotes previamente compilados e condições adequadas de rede.
+
+Medir o tempo real.
+
+Não declarar a meta cumprida sem executar o teste.
+
+# 32. EMPACOTAMENTO
+
+Criar distribuição Debian.
+
+Pacotes sugeridos:
+
+```text
+luminor-sbc-core.deb
+luminor-sbc-agent.deb
+luminor-sbc-web.deb
+luminor-sbc-tools.deb
+luminor-sbc-config.deb
+```
+
+Estrutura:
+
+```text
+/opt/luminor/sbc/
+/etc/luminor/sbc/
+/var/lib/luminor/sbc/
+/var/log/luminor/sbc/
+/run/luminor/sbc/
+```
+
+Criar:
+
+- Manifest de dependências.
+- Checksums SHA-256.
+- Assinatura de releases.
+- SBOM.
+- Inventário de licenças.
+- Scripts de instalação.
+- Scripts de atualização.
+- Scripts de desinstalação.
+
+A desinstalação não deverá apagar dados sem opção explícita.
+
+# 33. SERVIÇOS SYSTEMD
+
+Criar:
+
+```text
+luminor-sbc-api.service
+luminor-sbc-agent.service
+luminor-sbc-collector.service
+luminor-sbc-maintenance.timer
+```
+
+Integrar:
+
+```text
+opensips.service
+rtpengine.service
+postgresql.service
+caddy.service
+```
+
+Implementar:
+
+- Restart policies.
+- Graceful shutdown.
+- Startup dependencies.
+- Health checks.
+- Resource limits.
+- Permissions.
+- cgroups.
+- Sandboxing.
+- Logging.
+- Service hardening.
+
+Priorizar recursos do Signaling Plane e Media Plane.
+
+Evitar que o dashboard, exportações CDR ou coleta de trace prejudiquem chamadas ativas.
+
+# 34. FIREWALL E PORTAS
+
+Configuração inicial sugerida:
+
+| Porta | Protocolo | Serviço |
+|---|---|---|
+| 22 | TCP | SSH restrito |
+| 443 | TCP | Administração HTTPS |
+| 5060 | UDP/TCP | SIP |
+| 5061 | TCP | SIP TLS |
+| 10000–39999 | UDP | RTP/RTCP |
+| 2223 | UDP | RTPengine Control local |
+| 5432 | TCP | PostgreSQL local |
+| 9090 | TCP | Prometheus local |
+| 9060 | UDP/TCP | HEP local ou privado |
+
+Permitir personalização.
+
+Somente expor portas necessárias.
+
+Utilizar nftables.
+
+Respeitar regras existentes.
+
+Criar tabelas e chains próprias do Luminor SBC.
+
+Documentar regras adicionais necessárias nos provedores cloud.
+
+# 35. CLI — LUMINORCTL
+
+Desenvolver CLI em Go.
+
+Comandos:
+
+```bash
+luminorctl version
+luminorctl status
+luminorctl health
+luminorctl doctor
+
+luminorctl sip status
+luminorctl sip trunks
+luminorctl sip sessions
+
+luminorctl media status
+luminorctl media codecs
+luminorctl media sessions
+
+luminorctl routing test
+
+luminorctl config validate
+luminorctl config apply
+luminorctl config versions
+luminorctl config rollback
+
+luminorctl network check
+luminorctl security status
+
+luminorctl backup
+luminorctl restore
+luminorctl upgrade
+luminorctl logs
+luminorctl support-bundle
+```
+
+Implementar:
+
+- Output legível.
+- Output JSON opcional.
+- Exit codes consistentes.
+- Help.
+- Validação de permissões.
+- Operações reais.
+
+O comando doctor deverá diagnosticar:
+
+- Serviços indisponíveis.
+- Portas.
+- DNS.
+- Interfaces.
+- NAT.
+- Firewall.
+- Banco.
+- Configurações.
+- Certificados.
+- Codecs.
+- Kernel Fast Path.
+- Espaço em disco.
+- Filas.
+- Saúde das engines.
+
+Support bundles deverão remover credenciais e informações sensíveis por padrão.
+
+# 36. BACKUP, RESTORE E UPGRADE
+
+Implementar backup de:
+
+- Banco administrativo.
+- Configurações.
+- Revisões.
+- Perfis.
+- Certificados, mediante proteção adequada.
+- Licenças.
+- Configurações das engines.
+- Dados necessários à restauração.
+
+Separar backup de configuração de backup histórico de CDR e trace.
+
+Implementar:
+
+- Backup manual.
+- Backup agendado.
+- Retenção.
+- Checksums.
+- Criptografia.
+- Verificação de integridade.
+- Restauração.
+- Validação pós-restauração.
+
+Atualizações deverão:
+
+1. Verificar compatibilidade.
+2. Criar backup.
+3. Validar pacotes.
+4. Aplicar migrations.
+5. Atualizar componentes.
+6. Executar health checks.
+7. Permitir recuperação em caso de falha.
+
+Não declarar atualização sem interrupção quando o nó único exigir reinicialização de uma engine.
+
+# 37. PERFIS DE INSTALAÇÃO
+
+Implementar efetivamente na v0.1:
+
+```text
+standalone
+```
+
+Todos os serviços instalados na mesma VM.
+
+Preparar contratos e arquitetura para perfis futuros:
+
+```text
+signaling
+media
+management
+```
+
+Não disponibilizar os perfis distribuídos como operacionais enquanto não estiverem implementados e homologados.
+
+# 38. LICENSING ENGINE
+
+Preparar estrutura de licenciamento comercial.
+
+Modelo futuro:
+
+- Maximum Concurrent Sessions.
+- Maximum Transcoding Sessions.
+- Maximum CAPS.
+- Feature Entitlements.
+- Edition.
+- Expiration Date.
+
+Exemplo:
+
+```json
+{
+  "product": "Luminor SBC",
+  "edition": "professional",
+  "max_concurrent_sessions": 500,
+  "max_transcoding_sessions": 100,
+  "max_caps": 50,
+  "features": {
+    "lcr": true,
+    "adaptive_routing": true,
+    "sip_trace": true,
+    "high_availability": false
+  }
+}
+```
+
+Implementar capacidade de validação local de licença assinada ou preparar interfaces correspondentes para evolução.
+
+A v0.1 deverá funcionar em modo development/laboratory sem dependência de servidor externo de licenciamento.
+
+Não derrubar chamadas estabelecidas por falha de validação externa.
+
+Não implementar restrições comerciais que violem as licenças das engines open source.
+
+# 39. PERFORMANCE ENGINEERING
+
+O objetivo principal é reduzir o custo por sessão simultânea homologada.
+
+Priorizar:
+
+- Kernel RTP Forwarding.
+- Evitar transcoding desnecessário.
+- Roteamento local.
+- Cache.
+- Processamento assíncrono.
+- Filas limitadas.
+- Backpressure.
+- Reutilização de conexões.
+- Redução de alocações.
+- Controle de cardinalidade.
+- Captura SIP seletiva.
+- Particionamento de CDR.
+- Controle de recursos.
+- Otimização de buffers UDP.
+
+Avaliar posteriormente:
+
+- CPU Pinning.
+- IRQ Affinity.
+- NIC Multiqueue.
+- RSS.
+- NUMA Awareness.
+- eBPF.
+- XDP.
+- AF_XDP.
+- DPDK.
+
+Não introduzir otimizações sem benchmark que demonstre benefício.
+
+Não realizar alterações genéricas de kernel que comprometam segurança ou estabilidade.
+
+## Metas da v0.1
+
+Hardware de referência:
+
+- 8 vCPU.
+- 16 GB RAM.
+- Rede de 1 Gbps.
+
+Metas:
+
+- 500 sessões simultâneas sem transcoding.
+- 100 sessões simultâneas G.711 para G.729.
+- 50 CAPS sustentados em cenário definido.
+- Latência interna de roteamento p99 inferior ou igual a 5 ms.
+- Instalação em até 10 minutos.
+- Teste contínuo de estabilidade de 72 horas.
+
+Esses números são metas, não garantias.
+
+Testar separadamente:
+
+- Sessões simultâneas.
+- CAPS.
+- Transcoding.
+- TLS.
+- SRTP.
+- Monitoramento habilitado.
+- Captura SIP habilitada.
+- Cenários combinados.
+
+## Metas futuras
+
+- 1.000 sessões por nó.
+- 2.000 sessões por nó.
+- 4.000 sessões por nó.
+- 1.000 sessões com transcoding em hardware apropriado.
+- 200 CAPS sustentados.
+- 20.000 sessões agregadas em cluster.
+
+Definir capacidade homologada com base nos testes, e não apenas no número máximo de sessões que a engine consegue aceitar.
+
+# 40. LUMINOR PERFORMANCE LAB
+
+Construir laboratório reproduzível antes do desenvolvimento completo da interface.
+
+Topologia:
+
+```text
+SIPp UAC / Media Endpoint
+          |
+          v
+     Luminor SBC
+          |
+          v
+SIPp UAS / Media Endpoint
+```
+
+Permitir múltiplos endpoints representando:
+
+- PABX.
+- Contact Center.
+- Operadora A.
+- Operadora B.
+- Operadora Backup.
+
+Criar ferramentas para:
+
+- Geração de chamadas.
+- Geração de mídia.
+- Validação de áudio.
+- Geração de tráfego.
+- Simulação de latência.
+- Simulação de jitter.
+- Simulação de perda de pacotes.
+- Simulação de indisponibilidade.
+- Simulação de saturação.
+- Coleta de CPU.
+- Coleta de memória.
+- Coleta de rede.
+- Profiling.
+
+Executar geradores de carga em máquinas separadas para benchmarks de capacidade.
+
+Não medir capacidade comercial utilizando apenas geradores executados dentro da mesma VM do SBC.
+
+Registrar:
+
+- Hardware.
+- Hypervisor.
+- CPU.
+- Kernel.
+- Versão OpenSIPS.
+- Versão RTPengine.
+- Codecs.
+- Packetization.
+- Duração de chamadas.
+- CAPS.
+- Número de sessões.
+- Configurações de segurança.
+- Configurações de observabilidade.
+- Resultados brutos.
+
+# 41. MATRIZ DE TESTES OBRIGATÓRIA
+
+## SIP
+
+- UDP.
+- TCP.
+- TLS.
+- Digest.
+- REGISTER e renovação.
+- INVITE/ACK/BYE.
+- CANCEL.
+- Early Media.
+- Late Offer.
+- PRACK.
+- UPDATE.
+- re-INVITE.
+- Session Timers.
+- Respostas tardias.
+- Retransmissões.
+
+## Media
+
+- PCMA para PCMA.
+- PCMU para PCMU.
+- PCMA para PCMU.
+- PCMA para G729.
+- G729 para PCMA.
+- PCMA para Opus.
+- Opus para PCMA.
+- G722.
+- Demais combinações anunciadas como suportadas.
+- RTP.
+- SRTP.
+- RTP para SRTP.
+- NAT.
+- DTMF.
+- Media Timeout.
+- Liberação de recursos.
+
+## Routing
+
+- Prefix Routing.
+- Priority Routing.
+- Weighted Routing.
+- Round Robin.
+- Least Used.
+- LCR.
+- Time Based Routing.
+- Source Based Routing.
+- Adaptive Routing.
+- Failover.
+- Capacity Limit.
+- Number Manipulation.
+- Header Manipulation.
+- Prevenção de loops.
+
+## Security
+
+- IP autorizado.
+- IP não autorizado.
+- Open Relay.
+- Credenciais inválidas.
+- SIP Flood.
+- Rate Limit.
+- Session Limit.
+- Caller ID não autorizado.
+- Destino bloqueado.
+- Config Injection.
+- Command Injection.
+- RBAC.
+- MFA.
+- API Authorization.
+
+## Operations
+
+- Instalação limpa.
+- Reinstalação.
+- Atualização.
+- Backup.
+- Restore.
+- Rollback.
+- Configuração inválida.
+- Backend indisponível.
+- Caddy indisponível.
+- PostgreSQL indisponível.
+- Collector indisponível.
+- Disco próximo da capacidade.
+- Reinicialização Linux.
+- Reinicialização controlada das engines.
+
+## Performance
+
+- 500 chamadas simultâneas.
+- 100 sessões com transcoding.
+- 50 CAPS.
+- Teste de saturação.
+- Teste de recuperação.
+- Teste contínuo de 72 horas.
+- Comparação kernel versus userspace.
+- Benchmark com observabilidade ativada e desativada.
+
+## Critérios iniciais de qualidade
+
+Em laboratório sem degradação externa induzida:
+
+- Taxa de estabelecimento de chamadas superior ou igual a 99,9% para cenários válidos sob a carga homologada.
+- Ausência de vazamentos persistentes de sessões.
+- Ausência de crescimento anormal de memória.
+- Ausência de áudio unilateral nos cenários homologados.
+- Ausência de CDRs comerciais duplicados.
+- Ausência de chamadas atendidas duplicadas por failover.
+- Recuperação consistente de recursos após cancelamentos.
+- Nenhuma falha crítica de segurança conhecida sem tratamento.
+
+Registrar falhas e limitações.
+
+Não falsificar resultados.
+
+# 42. MÉTRICA COMPETITIVA
+
+Implementar documentação e relatórios de desempenho contendo:
+
+- Sessões por vCPU.
+- Transcoding por vCPU.
+- CAPS por vCPU.
+- Memória por sessão.
+- Latência de roteamento.
+- Latência adicionada de mídia.
+- Consumo de banda.
+- Capacidade operacional segura.
+- Custo mensal de infraestrutura.
+- Custo por sessão simultânea homologada.
+
+Fórmula:
+
+```text
+Custo por sessão =
+Custo mensal total da infraestrutura /
+Capacidade operacional homologada
+```
+
+Distinguir custo de infraestrutura de custo total de propriedade, incluindo futuramente:
+
+- Licenciamento.
+- Suporte.
+- Tráfego cloud.
+- Armazenamento.
+- Redundância.
+- Monitoramento.
+
+A superioridade sobre o SBC da Khomp somente poderá ser declarada após comparação em condições equivalentes.
+
+# 43. CI/CD
+
+Criar pipelines GitHub Actions para:
+
+- Build Go.
+- Go Test.
+- Go Vet.
+- Lint.
+- Build frontend.
+- Vitest.
+- TypeScript validation.
+- Playwright.
+- Validação de migrations.
+- Validação OpenSIPS.
+- Validação de configuração RTPengine.
+- Testes de integração.
+- Testes de segurança.
+- Dependency scanning.
+- Secret scanning.
+- SBOM.
+- Build de pacotes Debian.
+- Checksums.
+- Release artifacts.
+
+Separar testes comuns de testes que exigem:
+
+- Acesso privilegiado.
+- Módulos de kernel.
+- Máquinas virtuais dedicadas.
+- Geradores externos de carga.
+- Testes de longa duração.
+
+Não declarar aprovação de testes que foram ignorados pelo ambiente CI.
+
+# 44. DOCUMENTAÇÃO OBRIGATÓRIA
+
+Criar documentação em português brasileiro.
+
+## README.md
+
+- Visão geral.
+- Arquitetura.
+- Instalação.
+- Requisitos.
+- Quick Start.
+- Primeira chamada.
+- Acesso administrativo.
+- Limitações.
+
+## Installation Guide
+
+- Debian Minimal.
+- Instalação por SSH.
+- Cloud com NAT.
+- IP público direto.
+- Dual Interface.
+- Firewall.
+- Certificados.
+
+## Administration Guide
+
+- SIP Trunks.
+- Route Groups.
+- Routing Policies.
+- LCR.
+- Adaptive Routing.
+- HMR.
+- Media Profiles.
+- Segurança.
+- Monitoramento.
+- Backup.
+
+## Troubleshooting Guide
+
+- SIP 403.
+- SIP 408.
+- SIP 488.
+- SIP 503.
+- One-way audio.
+- DTMF.
+- NAT.
+- Firewall.
+- Certificados.
+- Transcoding.
+- Kernel Fast Path.
+- CDR.
+- Falhas de serviços.
+
+## Development Guide
+
+- Estrutura do código.
+- Dependências.
+- Builds.
+- Testes.
+- Convenções.
+- Processo de release.
+
+## Architecture Decision Records
+
+Documentar decisões relevantes.
+
+## THIRD_PARTY_LICENSES.md
+
+Documentar:
+
+- OpenSIPS.
+- RTPengine.
+- FFmpeg.
+- bcg729.
+- libopus.
+- PostgreSQL.
+- Caddy.
+- Dependências Go.
+- Dependências frontend.
+- Demais componentes.
+
+Avaliar as obrigações de redistribuição e fornecimento de código-fonte aplicáveis.
+
+Não presumir que a separação entre processos elimina automaticamente todas as obrigações de licenciamento.
+
+# 45. ESTRATÉGIA DE DESENVOLVIMENTO
+
+Executar o desenvolvimento em fases.
+
+## P0 — Foundation & Performance Lab
+
+- Inspecionar ambiente.
+- Criar estrutura do projeto.
+- Criar documentação inicial.
+- Fixar versões.
+- Criar laboratório.
+- Instalar OpenSIPS.
+- Instalar RTPengine.
+- Validar B2BUA.
+- Realizar primeira chamada real.
+- Validar mídia bidirecional.
+- Validar primeiro transcoding.
+- Criar testes iniciais.
+- Documentar baseline de desempenho.
+
+## P1 — SIP Core
+
+- B2BUA completo.
+- Trunks.
+- Autenticação.
+- REGISTER.
+- Estados.
+- Dialog management.
+- Early Media.
+- CANCEL.
+- re-INVITE.
+- Correlation ID.
+
+## P2 — Media Engine
+
+- Media Profiles.
+- Codecs.
+- Transcoding.
+- RTP/SRTP.
+- DTMF.
+- NAT.
+- Kernel Fast Path.
+- Userspace fallback.
+- Media Admission Control.
+
+## P3 — Linux Installer
+
+- Pacotes Debian.
+- Instalador.
+- Preflight.
+- systemd.
+- nftables.
+- Caddy.
+- CLI.
+- Instalação em VM limpa.
+
+## P4 — Control Plane
+
+- Backend Go.
+- Node Agent.
+- PostgreSQL.
+- Migrations.
+- API.
+- Auth.
+- RBAC.
+- MFA.
+- Config Compiler.
+- Versionamento.
+- Rollback.
+
+## P5 — Routing Engine
+
+- Prefix Routing.
+- Route Groups.
+- LCR.
+- Failover.
+- Load Balancing.
+- Number Manipulation.
+- HMR.
+- Routing Simulator.
+- Adaptive Routing inicial.
+
+## P6 — Web Console
+
+- Design System.
+- Setup Wizard.
+- Navegação.
+- SIP Trunks.
+- IP Groups.
+- Routing.
+- Media Profiles.
+- Security.
+- Dashboard.
+- Integração real das APIs.
+
+## P7 — Observability
+
+- CDR.
+- Active Calls.
+- SIP Trace.
+- Call Inspector.
+- Métricas.
+- SIP Ladder.
+- QoS.
+- Exportações.
+- Diagnóstico automatizado.
+
+## P8 — Security & Reliability
+
+- Hardening.
+- ACL.
+- Rate limiting.
+- Antifraude.
+- Testes de segurança.
+- Backup.
+- Restore.
+- Upgrade.
+- Recuperação.
+- Controle de recursos.
+
+## P9 — Final Homologation
+
+- Matriz completa de testes.
+- Benchmarks.
+- Testes de carga.
+- Testes de mídia.
+- Testes cloud.
+- Soak Test.
+- Correções.
+- Empacotamento.
+- Documentação final.
+- Release v0.1.0.
+
+Implementar segurança básica desde P0 e P1.
+
+Não adiar proteção contra open relay, autenticação ou controles básicos até P8.
+
+# 46. GERENCIAMENTO DO PROJETO PELO CODEX
+
+Antes de iniciar:
+
+1. Inspecione o repositório.
+2. Inspecione o ambiente.
+3. Identifique ferramentas disponíveis.
+4. Identifique limitações de privilégios.
+5. Leia este plano integralmente.
+6. Crie AGENTS.md com as regras permanentes.
+7. Crie DEVELOPMENT_PLAN.md.
+8. Crie PROJECT_STATUS.md.
+9. Crie TEST_MATRIX.md.
+10. Crie o backlog técnico.
+
+Utilize uma branch dedicada:
+
+```text
+feature/luminor-sbc-v0.1
+```
+
+Caso a estrutura do repositório justifique branches independentes por fase, utilize-as.
+
+Realize commits pequenos e coerentes.
+
+Após cada fase:
+
+- Atualize PROJECT_STATUS.md.
+- Atualize TEST_MATRIX.md.
+- Registre testes executados.
+- Registre resultados.
+- Registre decisões.
+- Registre limitações.
+- Execute testes de regressão.
+- Realize commit.
+- Avance para a próxima fase.
+
+Não interrompa o desenvolvimento apenas porque uma fase foi concluída.
+
+Prossiga automaticamente pelas fases sempre que existirem condições técnicas e permissões adequadas.
+
+Não faça merge na main antes da homologação e autorização correspondente.
+
+## Política de impedimentos
+
+Caso encontre um impedimento:
+
+- Investigue a causa.
+- Consulte documentação oficial.
+- Tente alternativas tecnicamente adequadas.
+- Documente o problema.
+- Implemente os componentes independentes que não estejam bloqueados.
+- Forneça instruções reproduzíveis para resolver o impedimento.
+
+Não invente resultados de testes.
+
+Não substitua implementações reais por mocks para contornar impedimentos.
+
+Quando faltar acesso a uma VM, operadora SIP, credencial ou privilégio de kernel, mantenha explicitamente o teste correspondente como pendente.
+
+# 47. ARQUIVOS DE CONTROLE
+
+## PROJECT_STATUS.md
+
+Manter uma tabela contendo:
+
+- Phase.
+- Task.
+- Status.
+- Implementation.
+- Tests.
+- Evidence.
+- Blockers.
+- Next Steps.
+
+Status permitidos:
+
+- NOT_STARTED.
+- IN_PROGRESS.
+- IMPLEMENTED.
+- TESTED.
+- HOMOLOGATED.
+- BLOCKED.
+
+Uma funcionalidade implementada, mas não testada, não poderá receber status HOMOLOGATED.
+
+## TEST_MATRIX.md
+
+Registrar:
+
+- Test ID.
+- Description.
+- Environment.
+- Expected Result.
+- Actual Result.
+- Status.
+- Evidence.
+- Commit.
+
+## DEVELOPMENT_PLAN.md
+
+Manter backlog atualizado e dependências entre tarefas.
+
+## AGENTS.md
+
+Registrar todas as regras permanentes deste projeto.
+
+Esses arquivos deverão permitir que uma nova sessão do Codex continue o desenvolvimento sem perder o contexto das implementações anteriores.
+
+# 48. RECURSOS FORA DO ESCOPO OBRIGATÓRIO DA V0.1
+
+Preparar arquitetura, mas não comprometer a entrega inicial implementando prematuramente:
+
+- Alta disponibilidade Active/Standby.
+- Alta disponibilidade Active/Active.
+- Call Preservation.
+- Cluster distribuído.
+- Media Pools distribuídos.
+- Multi-tenant.
+- SIP-I.
+- ISUP.
+- STIR/SHAKEN.
+- Origem Verificada.
+- WebRTC.
+- SIPREC.
+- Fax T.38.
+- Microsoft Teams Direct Routing certificado.
+- Portabilidade numérica integrada.
+- RADIUS Accounting.
+- ClickHouse.
+- Billing telefônico completo.
+- Classificação de chamadas por IA.
+- Gravação de áudio.
+- Interface avançada de fluxos com React Flow.
+- Marketplace de imagens cloud.
+- DPDK.
+
+Não exibir funcionalidades futuras como disponíveis.
+
+Não criar botões operacionais para funcionalidades não implementadas.
+
+Documentar o roadmap de evolução.
+
+# 49. EVOLUÇÃO COMERCIAL
+
+## v0.1 — Functional Prototype
+
+- SBC standalone.
+- Linux Headless Installer.
+- SIP Trunks.
+- B2BUA.
+- Transcoding.
+- Routing.
+- LCR.
+- Adaptive Routing inicial.
+- HMR.
+- Security.
+- CDR.
+- SIP Trace.
+- Call Inspector.
+- Web Console.
+
+## v0.2 — Performance Edition
+
+- Otimizações de sinalização.
+- Otimizações de mídia.
+- Pools de mídia.
+- Roteamento adaptativo avançado.
+- Visual Flow Designer.
+- Diagnóstico avançado.
+- Maior densidade de sessões.
+
+## v0.3 — Professional Edition
+
+- Multi-tenant.
+- Integrações brasileiras.
+- SIP-I.
+- STIR/SHAKEN.
+- WebRTC.
+- SIPREC.
+- Analytics avançado.
+- HA inicial.
+
+## v1.0 — Carrier Edition
+
+- Active/Standby.
+- Active/Active.
+- Call Preservation homologado.
+- Cluster distribuído.
+- Disaster Recovery.
+- Carrier Grade Security.
+- Escalabilidade horizontal.
+- Homologações comerciais.
+
+# 50. DEFINITION OF DONE
+
+A versão v0.1.0 somente poderá ser considerada concluída quando for possível realizar integralmente o seguinte cenário:
+
+1. Provisionar uma VM Debian Linux Minimal limpa.
+2. Acessar o servidor via SSH.
+3. Executar o instalador automatizado.
+4. Instalar todos os componentes necessários.
+5. Confirmar ausência de ambiente gráfico.
+6. Acessar a interface web externamente.
+7. Criar administrador.
+8. Configurar endereçamento.
+9. Configurar SIP listeners.
+10. Criar um SIP Trunk de entrada.
+11. Criar dois SIP Trunks de saída.
+12. Configurar perfis de mídia.
+13. Configurar roteamento.
+14. Configurar manipulação numérica.
+15. Configurar HMR.
+16. Publicar a configuração.
+17. Realizar uma chamada SIP real.
+18. Validar áudio bidirecional.
+19. Realizar transcoding G.711 para G.729.
+20. Confirmar codecs efetivamente utilizados.
+21. Visualizar a chamada ativa.
+22. Visualizar métricas reais.
+23. Encerrar a chamada.
+24. Consultar CDR.
+25. Consultar SIP Ladder.
+26. Consultar Routing Trace.
+27. Simular indisponibilidade da operadora principal.
+28. Realizar nova chamada pela operadora alternativa.
+29. Validar ausência de chamadas duplicadas.
+30. Testar limites de capacidade.
+31. Testar origem SIP não autorizada.
+32. Testar proteção contra open relay.
+33. Publicar configuração inválida.
+34. Confirmar rejeição sem interrupção operacional.
+35. Executar rollback.
+36. Desligar o backend administrativo.
+37. Confirmar continuidade da telefonia.
+38. Executar backup.
+39. Restaurar configuração.
+40. Confirmar funcionamento após restauração.
+41. Executar testes de carga.
+42. Executar testes de segurança.
+43. Executar teste contínuo de estabilidade.
+44. Gerar relatório de homologação.
+45. Gerar pacote de distribuição.
+46. Disponibilizar documentação completa.
+
+Não considerar o produto concluído se alguma funcionalidade obrigatória estiver simulada, incompleta ou sem evidência de funcionamento.
+
+# 51. ENTREGÁVEIS FINAIS
+
+Entregar:
+
+- Código-fonte completo.
+- Repositório organizado.
+- Backend Go.
+- Frontend React.
+- Node Agent.
+- Telemetry Collector.
+- CLI luminorctl.
+- Configurações OpenSIPS.
+- Configurações RTPengine.
+- Banco de dados.
+- Migrations.
+- Instalador Linux.
+- Pacotes Debian.
+- Serviços systemd.
+- Firewall.
+- Laboratório SIP.
+- Testes automatizados.
+- Pipelines CI/CD.
+- Documentação.
+- Relatórios de benchmark.
+- Relatórios de segurança.
+- Matriz de homologação.
+- Inventário de dependências.
+- Inventário de licenças.
+- SBOM.
+- Release artifacts.
+- Changelog.
+- Release v0.1.0, caso homologada.
+
+# 52. RELATÓRIO FINAL DE DESENVOLVIMENTO
+
+Ao concluir a execução, apresentar:
+
+## Resumo executivo
+
+- O que foi desenvolvido.
+- Arquitetura implementada.
+- Status geral.
+
+## Funcionalidades
+
+- Implementadas.
+- Testadas.
+- Homologadas.
+- Pendentes.
+- Bloqueadas.
+
+## Infraestrutura
+
+- Sistemas operacionais testados.
+- Ambientes testados.
+- Dependências.
+- Requisitos mínimos observados.
+
+## Resultados
+
+- Sessões simultâneas.
+- Transcoding.
+- CAPS.
+- CPU.
+- Memória.
+- Latência.
+- Estabilidade.
+- Tempo de instalação.
+
+## Segurança
+
+- Testes executados.
+- Vulnerabilidades identificadas.
+- Correções.
+- Riscos residuais.
+
+## Instalação
+
+Apresentar instruções reais para instalar o produto em uma máquina virtual Linux.
+
+## Próximos passos
+
+Apresentar recomendações técnicas para a v0.2.
+
+# 53. ORDEM FINAL DE EXECUÇÃO
+
+Inicie agora o desenvolvimento integral do Luminor SBC.
+
+Comece pela inspeção do ambiente e criação do laboratório de telefonia.
+
+Não desenvolva primeiro uma interface visual desconectada das engines.
+
+O primeiro marco técnico deverá ser uma chamada SIP real atravessando o Luminor SBC, utilizando B2BUA e RTPengine.
+
+Em seguida, valide transcoding, roteamento, segurança e gerenciamento.
+
+Avance progressivamente pelas fases P0 até P9.
+
+Utilize documentação oficial como referência.
+
+Mantenha os arquivos de acompanhamento atualizados.
+
+Priorize código funcional, testes reproduzíveis, segurança, desempenho e facilidade de instalação.
+
+Não encerre a execução apenas entregando um plano.
+
+O resultado esperado é um produto de telecomunicações funcional, instalável via terminal Linux, administrável remotamente pelo navegador e preparado para evoluir até se tornar um concorrente comercial direto dos SBCs da Khomp.

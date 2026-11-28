@@ -1,0 +1,13 @@
+# Matriz de testes
+
+| Test ID | Description | Environment | Expected Result | Actual Result | Status | Evidence | Commit |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| P0-STATIC | Sintaxe do preflight | Windows PowerShell | Parser sem erros | Parser sem erros | PASS | System.Management.Automation.Language.Parser | Commit que introduz o script |
+| P0-ENV | Preflight e inventário | VM Debian 13 amd64 | Requisitos mínimos, identificação das ferramentas e relatório com código de saída coerente | Pendente | PENDING | Saída do preflight | — |
+| P0-SIP | INVITE, ACK e BYE UDP com duas pernas | VM SBC e endpoints SIPp | Chamada estabelecida e encerrada, Call-IDs distintos | Pendente | PENDING | PCAP e logs das duas pernas | — |
+| P0-RTP | PCMA nas duas pernas | VM SBC e endpoints de mídia | Tons distintos decodificados nos dois sentidos através do relay | Pendente | PENDING | PCAP, SDP e análise de áudio | — |
+| P0-XCODE | PCMA ↔ G.729 | VM SBC e endpoints de mídia | Codecs confirmados em cada perna, sinais decodificados nas duas pontas e recursos liberados | Pendente | PENDING | SDP, análise do áudio e contadores da engine | — |
+| P0-ACL | Origem e destino fora da política | Rede isolada | Rejeição sem INVITE na perna de saída | Pendente | PENDING | Log e captura nos dois lados | — |
+| P0-BASE | Baseline do laboratório | VM SBC e geradores externos | Registrar cenário, versões, CPU, RAM e resultados brutos | Pendente | PENDING | Relatório reproduzível | — |
+
+A seção 41 do plano mestre é a referência para os testes SIP, mídia, roteamento, segurança, operações e desempenho ainda a detalhar. A seção 50 define o cenário integral de homologação.
