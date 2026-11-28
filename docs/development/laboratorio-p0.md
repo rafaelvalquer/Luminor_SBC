@@ -83,23 +83,12 @@ python3 lab/sipp/check-sip-dialogs.py luminor-p0.pcap
 tshark -r luminor-p0.pcap -Y sip -T fields \
   -e ip.src -e ip.dst -e sip.Call-ID -e sip.CSeq.method -e sip.Status-Code
 
-set -o pipefail
-for endpoint in uac uas; do
-  case "$endpoint" in
-    uac) ip=192.168.56.10; port=21000 ;;
-    uas) ip=192.168.56.30; port=22000 ;;
-  esac
-  tshark -r "p0-$endpoint.pcap" -d "udp.port==$port,rtp" \
-    -Y "ip.src == 192.168.56.20 && ip.dst == $ip && udp.dstport == $port && rtp.p_type == 8" \
-    -T fields -e rtp.payload |
-    python3 -c 'import sys; sys.stdout.buffer.write(bytes.fromhex(sys.stdin.read().replace(":", "")))' \
-    > "received-$port.alaw" || exit 1
-  ffmpeg -y -f alaw -ar 8000 -ac 1 -i "received-$port.alaw" -c:a pcm_s16le "received-$port.wav" || exit 1
-done
-python3 lab/sipp/check-pcma-tones.py received-21000.wav received-22000.wav
+python3 lab/sipp/extract-pcma.py p0-uac.pcap received-21000.wav --endpoint 192.168.56.10 --port 21000 &&
+  python3 lab/sipp/extract-pcma.py p0-uas.pcap received-22000.wav --endpoint 192.168.56.30 --port 22000 &&
+  python3 lab/sipp/check-pcma-tones.py received-21000.wav received-22000.wav
 ```
 
-O verificador exige de 3,6 a 4,2 segundos em cada WAV e presença dominante do tom esperado em pelo menos 90% das janelas analisadas. Espera-se 880 Hz no UAC (21000) e 440 Hz no UAS (22000). O processo retorna zero quando os dois lados passam. Confira também os endereços e as portas no SDP e o delete no controle NG após BYE.
+O extrator aceita um fluxo PCMA por captura, reordena pelo timestamp RTP, conta duplicatas e preenche lacunas internas com silêncio. Guarde as contagens junto aos WAVs. O verificador exige de 3,6 a 4,2 segundos em cada WAV e presença dominante do tom esperado em pelo menos 90% das janelas analisadas. Espera-se 880 Hz no UAC (21000) e 440 Hz no UAS (22000). O processo retorna zero quando os dois lados passam. Confira também os endereços e as portas no SDP e o delete no controle NG após BYE.
 
 Critérios de evidência para a primeira chamada:
 
