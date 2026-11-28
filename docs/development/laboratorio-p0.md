@@ -35,7 +35,18 @@ Nos endpoints Debian 13, instale `sip-tester ffmpeg tcpdump` via APT e registre 
 
 Use o mesmo checkout nos três hosts. Em instalação nova, clone a branch com `git clone --branch feature/luminor-sbc-v0.1 https://github.com/rafaelvalquer/Luminor_SBC.git` ou copie os arquivos do commit do teste quando ele estiver apenas localmente.
 
-Antes de iniciar, confirme que os serviços padrão dos pacotes não ocupam os listeners deste laboratório. Use a máquina dedicada para a execução em primeiro plano. A partir da raiz do repositório, localize os módulos empacotados e valide a configuração, então inicie as engines em terminais separados:
+Antes de iniciar, confirme que os serviços padrão dos pacotes não ocupam os listeners deste laboratório. Na VM dedicada, o launcher usa a configuração renderizada, executa `opensips -C`, inicia as engines em ordem, confirma os listeners UDP e guarda logs. A partir da raiz do repositório:
+
+```bash
+python3 lab/render-p0.py --uac 192.168.56.10 --sbc 192.168.56.20 --uas 192.168.56.30 \
+  --out /tmp/luminor-p0-config
+module_file=$(find /usr/lib -name b2b_logic.so -print -quit)
+test -n "$module_file" || exit 1
+python3 lab/run-p0-sbc.py --config-dir /tmp/luminor-p0-config \
+  --module-dir "${module_file%/*}" --logs /tmp/luminor-p0-logs
+```
+
+As pastas indicadas devem ser novas. Aguarde a mensagem com os dois listeners e deixe o launcher aberto durante a chamada. Use Ctrl+C para terminar os processos iniciados por ele. Em caso de falha, preserve `opensips-check.log`, `opensips.log` e `rtpengine.log`, conforme estiverem disponíveis. Como alternativa para diagnóstico, inicie as engines em terminais separados:
 
 ```bash
 # Terminal RTPengine

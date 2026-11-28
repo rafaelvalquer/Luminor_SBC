@@ -1,0 +1,120 @@
+"""Start the P0 SBC in a private lab and keep the engine logs."""
+
+import argparse
+from contextlib import ExitStack
+from ipaddress import IPv4Address
+import os
+from pathlib import Path
+import re
+import signal
+import subprocess
+import sys
+import time
+
+
+def udp_listeners():
+    output = subprocess.check_output(["ss", "-H", "-lun"], text=True, timeout=5)
+    return {line.split()[-2] for line in output.splitlines() if line.strip()}
+
+
+def wait_for_listener(process, address, name):
+    deadline = time.monotonic() + 15
+    while time.monotonic() < deadline:
+        if process.poll() is not None:
+            raise RuntimeError(f"{name} exited with status {process.returncode}; inspect its log")
+        if address in udp_listeners():
+            return
+        time.sleep(0.25)
+    raise RuntimeError(f"{name} did not open {address}; inspect its log")
+
+
+def stop_group(process):
+    try:
+        os.killpg(process.pid, signal.SIGTERM)
+    except ProcessLookupError:
+        pass
+    try:
+        process.wait(timeout=5)
+    except subprocess.TimeoutExpired:
+        try:
+            os.killpg(process.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+        process.wait()
+
+
+def start_engine(stack, command, log):
+    with log.open("xb") as output:
+        process = subprocess.Popen(command, stdout=output, stderr=subprocess.STDOUT, start_new_session=True)
+    stack.callback(stop_group, process)
+    return process
+
+
+def stop_requested(_signum, _frame):
+    raise KeyboardInterrupt
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--config-dir", type=Path, required=True, help="output directory of render-p0.py")
+    parser.add_argument("--module-dir", type=Path, required=True, help="directory containing b2b_logic.so")
+    parser.add_argument("--logs", type=Path, required=True, help="new directory for logs")
+    args = parser.parse_args()
+    if sys.platform != "linux":
+        parser.error("run this launcher on the Linux SBC")
+
+    signal.signal(signal.SIGTERM, stop_requested)
+    try:
+        topology = (args.config_dir / "topology.env").read_text(encoding="utf-8")
+        values = dict(line.split("=", 1) for line in topology.splitlines() if line.strip())
+        sbc = IPv4Address(values["P0_SBC"])
+        sip = f"{sbc}:5060"
+        ng = "127.0.0.1:2223"
+        listeners = udp_listeners()
+        for expected in (sip, ng):
+            port = expected.rsplit(":", 1)[1]
+            occupied = {expected, f"0.0.0.0:{port}", f"*:{port}", f"[::]:{port}"}
+            if occupied & listeners:
+                raise ValueError(f"UDP port is already in use for {expected}")
+
+        modules = args.module_dir.resolve(strict=True)
+        if not re.fullmatch(r"/[A-Za-z0-9_./+ -]+", str(modules)):
+            raise ValueError("unsupported module directory path")
+        if not (modules / "b2b_logic.so").is_file():
+            raise ValueError("b2b_logic.so not found in the module directory")
+
+        config = (args.config_dir / "opensips.cfg").read_text(encoding="utf-8")
+        media_config = (args.config_dir / "rtpengine.conf").resolve(strict=True)
+        args.logs.mkdir(mode=0o700)
+        runtime_config = (args.logs / "opensips-runtime.cfg").resolve()
+        with runtime_config.open("x", encoding="utf-8") as output:
+            output.write(f'mpath="{modules}/"\n{config}')
+        with (args.logs / "opensips-check.log").open("xb") as output:
+            subprocess.run(
+                ["opensips", "-C", "-f", str(runtime_config)],
+                stdout=output, stderr=subprocess.STDOUT, timeout=30, check=True,
+            )
+
+        with ExitStack() as engines:
+            media = start_engine(
+                engines, ["rtpengine", f"--config-file={media_config}", "--foreground", "--log-stderr"],
+                args.logs / "rtpengine.log",
+            )
+            wait_for_listener(media, ng, "RTPengine")
+            signaling = start_engine(
+                engines, ["opensips", "-F", "-f", str(runtime_config)],
+                args.logs / "opensips.log",
+            )
+            wait_for_listener(signaling, sip, "OpenSIPS")
+            print(f"Listeners available: SIP {sip}, RTPengine NG {ng}. Press Ctrl+C to stop.", flush=True)
+            while media.poll() is None and signaling.poll() is None:
+                time.sleep(0.5)
+            raise RuntimeError(f"engine exited: OpenSIPS={signaling.poll()}, RTPengine={media.poll()}")
+    except KeyboardInterrupt:
+        return 0
+    except (KeyError, OSError, ValueError, subprocess.SubprocessError, RuntimeError) as exc:
+        parser.exit(1, f"FAIL: {exc}\n")
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
