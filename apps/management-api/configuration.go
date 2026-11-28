@@ -161,6 +161,24 @@ func registerConfiguration(router chi.Router, client *http.Client, identity auth
 	})
 
 	read := router.With(requirePermission(identity, "config:read"))
+	read.Get("/api/v1/config/deployments/{id}", func(w http.ResponseWriter, r *http.Request) {
+		id, err := strconv.ParseInt(chi.URLParam(r, "id"), 10, 64)
+		if err != nil || id <= 0 {
+			jsonResponse(w, http.StatusBadRequest, map[string]string{"error": "invalid deployment ID"})
+			return
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+		defer cancel()
+		deployment, err := store.GetDeployment(ctx, id)
+		switch {
+		case errors.Is(err, configuration.ErrNotFound):
+			jsonResponse(w, http.StatusNotFound, map[string]string{"error": "deployment not found"})
+		case err != nil:
+			jsonResponse(w, http.StatusServiceUnavailable, map[string]string{"error": "deployment storage unavailable"})
+		default:
+			jsonResponse(w, http.StatusOK, deployment)
+		}
+	})
 	read.Get("/api/v1/config/versions/{id}/compare", func(w http.ResponseWriter, r *http.Request) {
 		targetID, targetErr := strconv.ParseInt(chi.URLParam(r, "id"), 10, 64)
 		baseID, baseErr := strconv.ParseInt(r.URL.Query().Get("base"), 10, 64)
