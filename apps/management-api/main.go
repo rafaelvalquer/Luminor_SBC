@@ -1,0 +1,202 @@
+package main
+
+import (
+	"context"
+	"crypto/sha256"
+	"crypto/subtle"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"log/slog"
+	"net"
+	"net/http"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"strings"
+	"syscall"
+	"time"
+
+	"github.com/go-chi/chi/v5"
+	"github.com/rafaelvalquer/Luminor_SBC/internal/media"
+	"github.com/rafaelvalquer/Luminor_SBC/internal/system"
+)
+
+const listenAddress = "127.0.0.1:8080"
+const maxAgentResponse = 128 << 10
+
+func tokenHash(path string) ([32]byte, error) {
+	var zero [32]byte
+	file, err := os.Open(path)
+	if err != nil {
+		return zero, err
+	}
+	defer file.Close()
+	raw, err := io.ReadAll(io.LimitReader(file, 256))
+	if err != nil {
+		return zero, err
+	}
+	token := strings.TrimSpace(string(raw))
+	decoded, err := base64.RawURLEncoding.Strict().DecodeString(token)
+	if err != nil || len(decoded) != 32 || len(raw) >= 256 {
+		return zero, errors.New("API token file must contain a 32-byte token encoded as unpadded base64url")
+	}
+	return sha256.Sum256([]byte(token)), nil
+}
+
+func jsonResponse(w http.ResponseWriter, status int, data any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(data)
+}
+
+func requireToken(expected [32]byte) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			scheme, rawToken, found := strings.Cut(r.Header.Get("Authorization"), " ")
+			actual := sha256.Sum256([]byte(rawToken))
+			if !found || !strings.EqualFold(scheme, "Bearer") ||
+				subtle.ConstantTimeCompare(expected[:], actual[:]) != 1 {
+				w.Header().Set("WWW-Authenticate", `Bearer realm="Luminor SBC"`)
+				jsonResponse(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
+				return
+			}
+			next.ServeHTTP(w, r)
+		})
+	}
+}
+
+func agentRequest(ctx context.Context, client *http.Client, path string, dest any) (int, error) {
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://localhost"+path, nil)
+	if err != nil {
+		return 0, err
+	}
+	response, err := client.Do(request)
+	if err != nil {
+		return 0, err
+	}
+	defer response.Body.Close()
+	if response.StatusCode != http.StatusOK && response.StatusCode != http.StatusServiceUnavailable {
+		return 0, fmt.Errorf("unexpected agent HTTP status: %d", response.StatusCode)
+	}
+	body, err := io.ReadAll(io.LimitReader(response.Body, maxAgentResponse+1))
+	if err != nil {
+		return 0, err
+	}
+	if len(body) > maxAgentResponse {
+		return 0, errors.New("agent response exceeded the allowed size")
+	}
+	if err := json.Unmarshal(body, dest); err != nil {
+		return 0, err
+	}
+	return response.StatusCode, nil
+}
+
+func routes(client *http.Client, credential [32]byte) http.Handler {
+	router := chi.NewRouter()
+	router.Use(requireToken(credential))
+	engineReport := func(requireHealthy bool) http.HandlerFunc {
+		return func(w http.ResponseWriter, r *http.Request) {
+			var report system.Report
+			agentStatus, err := agentRequest(r.Context(), client, "/v1/health", &report)
+			if err != nil || report.Healthy == nil || len(report.Units) != 2 ||
+				*report.Healthy != (agentStatus == http.StatusOK) {
+				jsonResponse(w, http.StatusServiceUnavailable, map[string]string{"error": "engine status unavailable"})
+				return
+			}
+			status := http.StatusOK
+			if requireHealthy && !*report.Healthy {
+				status = http.StatusServiceUnavailable
+			}
+			jsonResponse(w, status, report)
+		}
+	}
+	router.Get("/api/v1/system/status", engineReport(false))
+	router.Get("/api/v1/system/health", engineReport(true))
+	router.Get("/api/v1/media/sessions", func(w http.ResponseWriter, r *http.Request) {
+		var sessions media.SessionList
+		status, err := agentRequest(r.Context(), client, "/v1/media/sessions", &sessions)
+		if err != nil || status != http.StatusOK || sessions.Calls == nil {
+			jsonResponse(w, http.StatusServiceUnavailable, map[string]string{"error": "media sessions unavailable"})
+			return
+		}
+		jsonResponse(w, http.StatusOK, sessions)
+	})
+	return router
+}
+
+func serve(ctx context.Context, socket string, credential [32]byte) error {
+	transport := &http.Transport{
+		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+			return (&net.Dialer{Timeout: time.Second}).DialContext(ctx, "unix", socket)
+		},
+		MaxConnsPerHost:  8,
+		IdleConnTimeout: 10 * time.Second,
+	}
+	defer transport.CloseIdleConnections()
+	client := &http.Client{
+		Transport: transport,
+		Timeout:   5 * time.Second,
+		CheckRedirect: func(*http.Request, []*http.Request) error {
+			return http.ErrUseLastResponse
+		},
+	}
+	listener, err := net.Listen("tcp4", listenAddress)
+	if err != nil {
+		return err
+	}
+	defer listener.Close()
+	server := &http.Server{
+		Handler:           routes(client, credential),
+		ReadHeaderTimeout: 2 * time.Second,
+		ReadTimeout:       4 * time.Second,
+		WriteTimeout:      7 * time.Second,
+		IdleTimeout:       15 * time.Second,
+		MaxHeaderBytes:    8 << 10,
+	}
+	done := make(chan error, 1)
+	go func() { done <- server.Serve(listener) }()
+	slog.Info("management API listening", "address", listenAddress)
+	select {
+	case err := <-done:
+		return err
+	case <-ctx.Done():
+		shutdown, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		if err := server.Shutdown(shutdown); err != nil {
+			_ = server.Close()
+			return err
+		}
+		if err := <-done; !errors.Is(err, http.ErrServerClosed) {
+			return err
+		}
+		return nil
+	}
+}
+
+func main() {
+	credential := ""
+	if directory := os.Getenv("CREDENTIALS_DIRECTORY"); directory != "" {
+		credential = filepath.Join(directory, "api_token")
+	}
+	tokenPath := flag.String("token-file", credential, "path to the API service token file")
+	socket := flag.String("agent-socket", "/run/luminor-sbc-agent/control.sock", "node agent Unix socket")
+	flag.Parse()
+	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stderr, nil)))
+	hash, err := tokenHash(*tokenPath)
+	if err != nil {
+		slog.Error("could not load API service token", "error", err)
+		os.Exit(1)
+	}
+	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer cancel()
+	if err := serve(ctx, *socket, hash); err != nil {
+		slog.Error("management API stopped", "error", err)
+		os.Exit(1)
+	}
+}

@@ -29,6 +29,7 @@
 | P3 | Firewall de sinalização e mídia | IMPLEMENTED | Gerador de tabela nftables com listas distintas de peers e restrição ao IP local | P3-NFT pendente | Gerador e guia Debian | Execução de testes adiada | Validar sintaxe e fluxo autorizado na bancada |
 | P3 | CLI de diagnóstico das engines | IMPLEMENTED | `luminorctl` em Go consulta systemd e o controle NG, com saída texto e JSON | P3-CLI pendente | Fonte Go e guia de build | Compilação e execução adiadas | Construir para Linux amd64 e validar unidades e sessões |
 | P4 | Node Agent de diagnóstico | IMPLEMENTED | Serviço Go expõe saúde das engines e sessões de mídia por socket Unix local | P4-AGENT pendente | Fonte, unidade systemd e guia | Compilação e execução adiadas | Validar permissões, disponibilidade e encerramento |
+| P4 | API local de diagnóstico | IMPLEMENTED | Chi em loopback, autenticação por token operacional e consultas reais ao Node Agent | P4-API pending | Fonte, unidade systemd e guia | Compilação e execução adiadas | Verificar autorização e falhas do agente, depois integrar usuários e RBAC |
 | P5–P9 | Backlog | NOT_STARTED | `DEVELOPMENT_PLAN.md` | Matriz inicial | Pendente | Dependências por fase | Avançar a partir do laboratório |
 
 Ambiente de desenvolvimento observado em 28/11/2026: Windows NT 10.0.19045, `ssh.exe` disponível, Git 2.56.1.windows.1 invocado por caminho absoluto e repositório inicializado. Plano fornecido como `MASTER_DEVELOPMENT_PLAN.md.txt`.

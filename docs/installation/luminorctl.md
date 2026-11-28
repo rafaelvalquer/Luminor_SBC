@@ -1,6 +1,6 @@
 # luminorctl
 
-Compile em um host de build com Go 1.23 ou compatível. Na raiz do monorepo:
+Compile em um host de build com Go 1.24 ou compatível. Na raiz do monorepo:
 
 ```bash
 GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -trimpath \

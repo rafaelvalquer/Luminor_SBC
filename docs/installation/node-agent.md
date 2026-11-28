@@ -2,7 +2,7 @@
 
 O Node Agent consulta somente as unidades do OpenSIPS e do RTPengine e o controle NG local. Ele oferece `GET /v1/health` e `GET /v1/media/sessions` por HTTP sobre socket Unix. A saúde retorna 200 quando as duas unidades estão ativas e o RTPengine responde, ou 503 quando essas condições falham.
 
-No host de build, gere o binário:
+No host de build com Go 1.24 ou compatível, gere o binário:
 
 ```bash
 GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -trimpath \

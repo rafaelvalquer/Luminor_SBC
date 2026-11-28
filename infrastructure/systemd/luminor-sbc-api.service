@@ -1,0 +1,25 @@
+[Unit]
+Description=Luminor SBC management API
+Wants=luminor-sbc-agent.service
+After=luminor-sbc-agent.service
+
+[Service]
+Type=exec
+DynamicUser=yes
+SupplementaryGroups=luminor-control
+LoadCredential=api_token:/etc/luminor/sbc/api-token
+ExecStart=/opt/luminor/sbc/bin/luminor-management-api
+Restart=on-failure
+RestartSec=3s
+TimeoutStopSec=10s
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+RestrictAddressFamilies=AF_UNIX AF_INET
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target
