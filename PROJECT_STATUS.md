@@ -2,9 +2,10 @@
 
 | Phase | Task | Status | Implementation | Tests | Evidence | Blockers | Next Steps |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| P0 | Continuidade | IMPLEMENTED | AGENTS, backlog, estado e matriz | Inspeção do workspace | Arquivos na raiz | — | Versionar na branch dedicada |
+| P0 | Continuidade | IMPLEMENTED | AGENTS, backlog, estado e matriz | Inspeção do workspace e do log Git | Commit `063294c` na branch dedicada | — | Atualizar a cada etapa |
 | P0 | Preflight do laboratório | IMPLEMENTED | `lab/preflight.ps1` por SSH | P0-STATIC aprovado, P0-ENV pendente | Parser do PowerShell | VM sem destino SSH fornecido | Executar na VM e guardar a saída |
-| P0 | Engines e primeira chamada | IN_PROGRESS | Preparação de ambiente | P0-SIP, P0-RTP, P0-XCODE | Pendente | VM Debian 13 amd64 pendente | Validar engines, configurar B2BUA e medir mídia |
+| P0 | Engines e primeira chamada | IN_PROGRESS | OpenSIPS B2BUA com rota fixa, RTPengine em userspace e par SIPp PCMA | P0-XML aprovado, P0-CFG, P0-SIP, P0-RTP e P0-ACL pendentes | Configurações em `engines/`, cenários em `lab/sipp/` e guia em `docs/development/` | VM Debian 13 amd64 sem destino SSH fornecido | Validar configuração nas engines, executar a chamada e verificar sinalização e mídia |
+| P0 | Transcoding e baseline | NOT_STARTED | Critérios descritos no guia | P0-XCODE e P0-BASE pendentes | Pendente | Depende da primeira chamada e da build com G.729 | Preparar variante de codec e coletar medições |
 | P1–P9 | Backlog | NOT_STARTED | `DEVELOPMENT_PLAN.md` | Matriz inicial | Pendente | Dependências por fase | Avançar a partir do laboratório |
 
 Ambiente de desenvolvimento observado em 28/11/2026: Windows NT 10.0.19045, `ssh.exe` disponível, Git 2.56.1.windows.1 invocado por caminho absoluto e repositório inicializado. Plano fornecido como `MASTER_DEVELOPMENT_PLAN.md.txt`.
