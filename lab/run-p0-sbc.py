@@ -11,6 +11,8 @@ import subprocess
 import sys
 import time
 
+import rtpengine_ng
+
 
 def udp_listeners():
     output = subprocess.check_output(["ss", "-H", "-lun"], text=True, timeout=5)
@@ -26,6 +28,19 @@ def wait_for_listener(process, address, name):
             return
         time.sleep(0.25)
     raise RuntimeError(f"{name} did not open {address}; inspect its log")
+
+
+def wait_for_media(process):
+    deadline = time.monotonic() + 15
+    while time.monotonic() < deadline:
+        if process.poll() is not None:
+            raise RuntimeError(f"RTPengine exited with status {process.returncode}; inspect its log")
+        try:
+            rtpengine_ng.request("ping")
+            return
+        except (OSError, ValueError):
+            time.sleep(0.25)
+    raise RuntimeError("RTPengine did not answer the NG ping; inspect its log")
 
 
 def stop_group(process):
@@ -69,7 +84,7 @@ def main():
         values = dict(line.split("=", 1) for line in topology.splitlines() if line.strip())
         sbc = IPv4Address(values["P0_SBC"])
         sip = f"{sbc}:5060"
-        ng = "127.0.0.1:2223"
+        ng = f"{rtpengine_ng.NG_HOST}:{rtpengine_ng.NG_PORT}"
         listeners = udp_listeners()
         for expected in (sip, ng):
             port = expected.rsplit(":", 1)[1]
@@ -100,7 +115,7 @@ def main():
                 engines, ["rtpengine", f"--config-file={media_config}", "--foreground", "--log-stderr"],
                 args.logs / "rtpengine.log",
             )
-            wait_for_listener(media, ng, "RTPengine")
+            wait_for_media(media)
             signaling = start_engine(
                 engines, ["opensips", "-F", "-f", str(runtime_config)],
                 args.logs / "opensips.log",

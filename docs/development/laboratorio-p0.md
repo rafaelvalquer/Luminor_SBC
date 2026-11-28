@@ -94,6 +94,19 @@ sipp 192.168.56.20:5060 -sf p0-uac.xml -i 192.168.56.10 -p 5060 \
 
 Confirme uma chamada bem-sucedida em cada execução SIPp. Encerre a captura e guarde o PCAP, logs e resultados brutos fora do repositório.
 
+No SBC, registre as sessões do RTPengine pelo controle NG local. Antes da chamada, espere uma lista vazia. Durante a pausa entre ACK e BYE, registre o identificador da sessão ativa. Depois do 200 ao BYE, a lista deve voltar a ficar vazia, pois o perfil P0 usa `delete-delay = 0`.
+
+```bash
+python3 lab/rtpengine_ng.py ping
+python3 lab/rtpengine_ng.py list > /tmp/p0-sessions-before.json
+# Execute durante a pausa da chamada.
+python3 lab/rtpengine_ng.py list > /tmp/p0-sessions-active.json
+# Execute após o 200 ao BYE.
+python3 lab/rtpengine_ng.py list > /tmp/p0-sessions-after.json
+```
+
+O launcher aguarda a resposta `pong` antes de iniciar o OpenSIPS. Guarde os três JSONs com as capturas. A listagem é limitada a 64 entradas e corresponde às sessões de mídia, cujos identificadores podem diferir dos Call-IDs SIP. [Protocolo NG do RTPengine 12.5](https://github.com/sipwise/rtpengine/blob/mr12.5/docs/ng_control_protocol.md)
+
 ## Verificar a captura
 
 ```bash
