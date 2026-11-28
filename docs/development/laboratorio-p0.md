@@ -110,8 +110,41 @@ Critérios de evidência para a primeira chamada:
 - Rodar o preflight remoto, a validação `opensips -C` e conferir os listeners dos dois processos.
 - Executar a chamada PCMA, confirmar dois Call-IDs, decodificar os dois tons e verificar a limpeza após BYE.
 - Para o teste de ACL, execute o UAC a partir de um IP privado da bancada diferente de `192.168.56.10` e verifique 403. A partir da origem autorizada, use uma cópia do cenário com destino diferente de 7000 e verifique 404. Em ambos os casos confirme na captura que o SBC não enviou INVITE ao UAS.
-- Confirmar suporte G.729 com `rtpengine --codecs`, preparar a variante PCMA ↔ G.729 e executar a validação de transcoding. O cenário versionado usa PCMA nas duas pontas.
+- Executar a variante PCMA ↔ G.729 e guardar as evidências abaixo.
 - Registrar CPU, RAM, versões, parâmetros de carga e resultados brutos após o teste funcional.
+
+## Variante PCMA ↔ G.729
+
+Depois da chamada PCMA, confirme com `rtpengine --codecs` que a build instalada oferece codificação e decodificação G.729. Gere um diretório separado para a variante e use suas configurações nos comandos de inicialização:
+
+```bash
+python3 lab/render-p0.py --uac 192.168.56.10 --sbc 192.168.56.20 --uas 192.168.56.30 \
+  --media g729 --out /tmp/luminor-p0-g729
+```
+
+O perfil solicita ao RTPengine que mantenha PCMA disponível para o UAC e ofereça G.729 ao UAS. O controle NG continua em loopback. No **UAS de laboratório**, instale `build-essential libbcg729-dev`, abra `lab/sipp`, gere o tom e inicie o cenário G.729:
+
+```bash
+cc -Wall -Wextra -O2 make-g729-tone.c -o /tmp/luminor-make-g729-tone -lbcg729 -lm
+/tmp/luminor-make-g729-tone > uas.g729
+sipp -sf p0-uas-g729.xml -i 192.168.56.30 -p 5060 -mi 192.168.56.30 \
+  -min_rtp_port 22000 -max_rtp_port 22001 \
+  -m 1 -l 1 -trace_msg -trace_err -timeout 30s -timeout_error
+```
+
+Use o mesmo cenário PCMA no UAC e salve as novas capturas com nomes próprios. Confirme no SDP e no RTP os payloads PCMA 8 na perna do UAC e G.729 18 na perna do UAS. Para o PCMA recebido pelo UAC use o extrator do cenário anterior. Para o G.729 recebido pelo UAS, confira primeiro na captura que há um único SSRC, com sequência contínua e sem duplicatas. Então extraia os frames e decodifique:
+
+```bash
+set -o pipefail
+tshark -r p0-g729-uas.pcap -d 'udp.port==22000,rtp' \
+  -Y 'ip.src == 192.168.56.20 && ip.dst == 192.168.56.30 && udp.dstport == 22000 && rtp.p_type == 18' \
+  -T fields -e rtp.payload |
+  python3 -c 'import sys; sys.stdout.buffer.write(bytes.fromhex(sys.stdin.read().replace(":", "")))' \
+  > received-22000.g729 &&
+  ffmpeg -f g729 -i received-22000.g729 -c:a pcm_s16le received-22000.wav
+```
+
+Valide os tons decodificados, 880 Hz no UAC e 440 Hz no UAS, com `check-pcma-tones.py`. Registre duração, perda, codecs, consumo de CPU e limpeza após BYE. A variante requer confirmação na build da bancada. [Flags RTPengine 12.5](https://github.com/sipwise/rtpengine/blob/mr12.5/daemon/call_interfaces.c) · [bcg729](https://github.com/BelledonneCommunications/bcg729)
 
 ## Coletar o baseline de recursos
 

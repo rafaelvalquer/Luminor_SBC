@@ -18,6 +18,8 @@ ENGINE_TEMPLATES = {
     "opensips.cfg": ROOT / "engines/opensips/templates/p0.cfg",
     "rtpengine.conf": ROOT / "engines/rtpengine/templates/p0.conf",
 }
+PCMA_RELAY = '$rtp_relay = "replace-origin replace-session-connection";'
+G729_RELAY = '$rtp_relay = "replace-origin replace-session-connection codec-mask-PCMA codec-transcode-G729";'
 
 
 def main():
@@ -25,6 +27,7 @@ def main():
     for role in DEFAULT_ADDRESSES.values():
         parser.add_argument(f"--{role}", required=True, type=IPv4Address)
     parser.add_argument("--out", required=True, type=Path, help="new directory for generated files")
+    parser.add_argument("--media", choices=("pcma", "g729"), default="pcma")
     args = parser.parse_args()
     addresses = {role: getattr(args, role) for role in DEFAULT_ADDRESSES.values()}
     if len(set(addresses.values())) != len(addresses):
@@ -41,12 +44,18 @@ def main():
             name: ADDRESS_PATTERN.sub(substitute, template.read_text(encoding="utf-8"))
             for name, template in ENGINE_TEMPLATES.items()
         }
+        if args.media == "g729":
+            opensips = files["opensips.cfg"]
+            if opensips.count(PCMA_RELAY) != 1:
+                raise ValueError("could not identify the caller media policy in the OpenSIPS template")
+            files["opensips.cfg"] = opensips.replace(PCMA_RELAY, G729_RELAY, 1)
         files["topology.env"] = "".join(f"P0_{role.upper()}={address}\n" for role, address in addresses.items())
+        files["topology.env"] += f"P0_MEDIA={args.media}\n"
         args.out.mkdir()
         for name, content in files.items():
             with (args.out / name).open("x", encoding="utf-8", newline="\n") as output:
                 output.write(content)
-    except OSError as exc:
+    except (OSError, ValueError) as exc:
         parser.exit(1, f"FAIL: {exc}\n")
     print(f"Generated opensips.cfg, rtpengine.conf and topology.env in {args.out}")
 
