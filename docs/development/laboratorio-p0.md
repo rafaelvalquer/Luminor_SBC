@@ -14,6 +14,14 @@ Substitua `admin@sbc-lab` pelo seu destino. O script consulta o sistema, a arqui
 
 Use uma rede privada isolada, sem NAT. Os arquivos do laboratório usam UAC `192.168.56.10`, SBC `192.168.56.20` e UAS `192.168.56.30`. Se a rede for diferente, ajuste os endereços nos dois arquivos de engine e nos comandos abaixo. Permita UDP 5060 entre os participantes, UDP 20000–20199 com destino ao SBC, UDP 21000 no UAC e UDP 22000 no UAS. Restrinja essas portas aos participantes. Mantenha o controle NG em `127.0.0.1:2223`.
 
+Para uma topologia diferente, gere os dois arquivos com os mesmos endereços em uma pasta nova:
+
+```bash
+python3 lab/render-p0.py --uac 10.10.50.10 --sbc 10.10.50.20 --uas 10.10.50.30 --out /tmp/luminor-p0
+```
+
+Use os arquivos gerados no lugar dos modelos de engine nos comandos de inicialização. O arquivo `topology.env` registra os IPs usados. Informe os mesmos IPs nos comandos SIPp e nos verificadores via `--uac`, `--sbc` e `--uas` para a sinalização e via `--sbc` e `--endpoint` para a mídia. As portas e o destino SIP 7000 permanecem os da bancada.
+
 Na VM SBC, configure o [repositório APT oficial do OpenSIPS](https://apt.opensips.org/packages.html?os=trixie) para **Trixie, série 3.6 releases**, com a chave indicada pelo fornecedor. Confirme a origem e a série do candidato antes de instalar:
 
 ```bash

@@ -10,6 +10,7 @@
 | P0 | Verificação da sinalização | IMPLEMENTED | `lab/sipp/check-sip-dialogs.py` confirma transações e Call-IDs nas duas pernas | P0-SIP-CHECK aprovado, P0-SIP pendente | Registros de referência aceitos, ausência de 200 ao BYE rejeitada | Captura real indisponível | Executar com o PCAP da VM |
 | P0 | Extração de áudio PCMA | TESTED | `lab/sipp/extract-pcma.py` gera WAV a partir de uma captura por ponta | P0-RTP-EXTRACT aprovado com dados de referência | Reordenação, duplicatas, lacunas e rollover verificados | Integração com tshark e PCAP real pendente | Rodar na bancada Debian |
 | P0 | Regressão local dos utilitários de captura | TESTED | Suíte reproduzível em `lab/sipp/test_capture_tools.py` | P0-OFFLINE aprovado | Quatro testes locais passaram | — | Reexecutar ao alterar os utilitários |
+| P0 | Configuração da topologia privada | IMPLEMENTED | `lab/render-p0.py` gera as configurações das duas engines e registra os IPs usados | P0-TOPOLOGY pendente | Gerador e guia de execução | Execução de testes adiada | Validar a geração e carregar as configurações na bancada |
 | P1–P9 | Backlog | NOT_STARTED | `DEVELOPMENT_PLAN.md` | Matriz inicial | Pendente | Dependências por fase | Avançar a partir do laboratório |
 
 Ambiente de desenvolvimento observado em 28/11/2026: Windows NT 10.0.19045, `ssh.exe` disponível, Git 2.56.1.windows.1 invocado por caminho absoluto e repositório inicializado. Plano fornecido como `MASTER_DEVELOPMENT_PLAN.md.txt`.

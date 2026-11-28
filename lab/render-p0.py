@@ -1,0 +1,55 @@
+"""Render the P0 engine configuration for three private IPv4 addresses."""
+
+import argparse
+import re
+from ipaddress import IPv4Address, IPv4Network
+from pathlib import Path
+
+
+ROOT = Path(__file__).resolve().parents[1]
+PRIVATE_NETWORKS = tuple(map(IPv4Network, ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")))
+DEFAULT_ADDRESSES = {
+    "192.168.56.10": "uac",
+    "192.168.56.20": "sbc",
+    "192.168.56.30": "uas",
+}
+ADDRESS_PATTERN = re.compile(r"(?<![\d.])(?:192\.168\.56\.(?:10|20|30))(?![\d.])")
+ENGINE_TEMPLATES = {
+    "opensips.cfg": ROOT / "engines/opensips/templates/p0.cfg",
+    "rtpengine.conf": ROOT / "engines/rtpengine/templates/p0.conf",
+}
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    for role in DEFAULT_ADDRESSES.values():
+        parser.add_argument(f"--{role}", required=True, type=IPv4Address)
+    parser.add_argument("--out", required=True, type=Path, help="new directory for generated files")
+    args = parser.parse_args()
+    addresses = {role: getattr(args, role) for role in DEFAULT_ADDRESSES.values()}
+    if len(set(addresses.values())) != len(addresses):
+        parser.error("UAC, SBC and UAS addresses must be distinct")
+    for role, address in addresses.items():
+        if not any(address in network for network in PRIVATE_NETWORKS):
+            parser.error(f"{role.upper()} address must be in an RFC 1918 private network")
+
+    def substitute(match):
+        return str(addresses[DEFAULT_ADDRESSES[match.group()]])
+
+    try:
+        files = {
+            name: ADDRESS_PATTERN.sub(substitute, template.read_text(encoding="utf-8"))
+            for name, template in ENGINE_TEMPLATES.items()
+        }
+        files["topology.env"] = "".join(f"P0_{role.upper()}={address}\n" for role, address in addresses.items())
+        args.out.mkdir()
+        for name, content in files.items():
+            with (args.out / name).open("x", encoding="utf-8", newline="\n") as output:
+                output.write(content)
+    except OSError as exc:
+        parser.exit(1, f"FAIL: {exc}\n")
+    print(f"Generated opensips.cfg, rtpengine.conf and topology.env in {args.out}")
+
+
+if __name__ == "__main__":
+    main()
