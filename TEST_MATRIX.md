@@ -28,5 +28,6 @@
 | P2-SRTP | Perfis RTP ↔ SDES e SDES ↔ SDES | VM Debian 13 e endpoints TLS/SRTP | Transportes previstos por perna, áudio bidirecional, rejeição de negociação incompatível e liberação da sessão | Execução adiada | PENDING | Logs SIP/SDP sem chaves, análise de áudio e respostas NG | — |
 | P2-CODECS | Política de codecs e telephone-event | VM Debian 13 e endpoints com ofertas SDP distintas | Oferta filtrada e ordenada, 488 sem codec permitido, preservação ou remoção de telephone-event conforme perfil | Execução adiada | PENDING | SDP das duas pernas e áudio PCMA/PCMU | — |
 | P2-RTP-LIMITS | Limite de sessões e expiração no relay | VM Debian 13 e dois pares de chamadas | Segunda sessão recusada pelo relay no limite, sessão ativa preservada e recursos liberados após timeout ou BYE | Execução adiada | PENDING | Respostas NG, contadores por fluxo e PCAP | — |
+| P3-PREFLIGHT | Pré-requisitos da instalação standalone | VM Debian 13 e ambiente incompatível | Aprovar VM limpa, detectar IP não atribuído, porta ocupada, recursos insuficientes e instalação existente | Execução adiada | PENDING | Saída de `installer/preflight.sh` e códigos de saída | — |
 
 A seção 41 do plano mestre é a referência para os testes SIP, mídia, roteamento, segurança, operações e desempenho ainda a detalhar. A seção 50 define o cenário integral de homologação.

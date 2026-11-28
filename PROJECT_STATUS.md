@@ -23,6 +23,7 @@
 | P2 | Perfis de transporte de mídia | IMPLEMENTED | Perfis reutilizáveis por rota com RTP e SRTP SDES por perna, TLS exigido para SDES | P2-SRTP pendente | Compilador e guia de mídia | Execução de testes adiada | Confirmar negociação, áudio, limpeza e reação a incompatibilidade |
 | P2 | Política de codecs | IMPLEMENTED | Lista e preferência por perfil, 488 na oferta inicial sem codec permitido e controle de telephone-event | P2-CODECS pendente | Compilador e guia de mídia | Execução de testes adiada | Verificar filtragem, ordenação e mídia na bancada |
 | P2 | Limites do relay e contadores | IMPLEMENTED | Limite de sessões RTPengine, timeouts e consulta NG resumida por fluxo | P2-RTP-LIMITS pendente | Gerador, sonda e guia P2 | Execução de testes adiada | Medir saturação, expiração e comportamento SIP correspondente |
-| P3–P9 | Backlog | NOT_STARTED | `DEVELOPMENT_PLAN.md` | Matriz inicial | Pendente | Dependências por fase | Avançar a partir do laboratório |
+| P3 | Preflight local do instalador standalone | IMPLEMENTED | Verifica Debian, arquitetura, recursos, interface, rota, portas e instalação existente | P3-PREFLIGHT pendente | Script e guia de instalação | Execução de testes adiada | Validar em VM limpa e integrar ao instalador |
+| P4–P9 | Backlog | NOT_STARTED | `DEVELOPMENT_PLAN.md` | Matriz inicial | Pendente | Dependências por fase | Avançar a partir do laboratório |
 
 Ambiente de desenvolvimento observado em 28/11/2026: Windows NT 10.0.19045, `ssh.exe` disponível, Git 2.56.1.windows.1 invocado por caminho absoluto e repositório inicializado. Plano fornecido como `MASTER_DEVELOPMENT_PLAN.md.txt`.
