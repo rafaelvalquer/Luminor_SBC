@@ -20,5 +20,6 @@
 | P0-BASE | Baseline do laboratório | VM SBC e geradores externos | Registrar cenário, versões, CPU, RAM e resultados brutos | Pendente | PENDING | Relatório reproduzível | — |
 | P0-BASE-COLLECT | Coleta local de baseline | VM Debian 13 com sysstat | Gerar inventário, amostras de CPU/RAM das engines, CPU/RAM/rede da VM e registrar falhas de coleta | Execução adiada | PENDING | `run.txt`, `host-sar.txt` e `engines-pidstat.txt` | — |
 | P1-TRUNKS | Compilar e aplicar rotas de dois trunks de saída | VM Debian 13 e três endpoints SIPp | Discagem chega ao trunk previsto, origem divergente recebe 403 e rota ausente recebe 404 sem saída | Execução adiada | PENDING | Configuração renderizada, log do OpenSIPS e PCAP | — |
+| P1-SIGNALING-GUARDS | OPTIONS, Max-Forwards e correlação B2BUA | VM Debian 13 e endpoints SIPp | OPTIONS local autorizado retorna 200, INVITE com Max-Forwards zero retorna 483 e INVITE válido gera Call-ID independente com header de correlação | Execução adiada | PENDING | PCAP das duas pernas e logs de sinalização | — |
 
 A seção 41 do plano mestre é a referência para os testes SIP, mídia, roteamento, segurança, operações e desempenho ainda a detalhar. A seção 50 define o cenário integral de homologação.

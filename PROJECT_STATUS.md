@@ -15,6 +15,7 @@
 | P0 | Inicialização da bancada | IMPLEMENTED | `lab/run-p0-sbc.py` valida o OpenSIPS, inicia as engines, verifica listeners e coleta logs | P0-LAUNCH pendente | Launcher e procedimento no guia | Execução de testes adiada | Executar na VM e verificar inicialização, falha e encerramento |
 | P0 | Estado das sessões de mídia | IMPLEMENTED | Sonda NG local confirma resposta do RTPengine e lista sessões para evidência de limpeza | P0-NG pendente | `lab/rtpengine_ng.py` e guia | Execução de testes adiada | Guardar a listagem antes, durante e depois da chamada |
 | P1 | Trunks estáticos por IP e porta | IMPLEMENTED | Compilador de perfil com origens autorizadas, destinos fixos e rotas exatas no OpenSIPS | P1-TRUNKS pendente | Perfil de exemplo e guia P1 | Execução de testes adiada | Validar duas saídas na bancada e avançar Digest e REGISTER |
+| P1 | Sondagem SIP, limite de saltos e correlação | IMPLEMENTED | Resposta local a OPTIONS autorizado, rejeição de INVITE com Max-Forwards zero e header de correlação de laboratório | P1-SIGNALING-GUARDS pendente | Política gerada e guia P1 | Execução de testes adiada | Verificar respostas e cabeçalhos no PCAP da bancada |
 | P2–P9 | Backlog | NOT_STARTED | `DEVELOPMENT_PLAN.md` | Matriz inicial | Pendente | Dependências por fase | Avançar a partir do laboratório |
 
 Ambiente de desenvolvimento observado em 28/11/2026: Windows NT 10.0.19045, `ssh.exe` disponível, Git 2.56.1.windows.1 invocado por caminho absoluto e repositório inicializado. Plano fornecido como `MASTER_DEVELOPMENT_PLAN.md.txt`.

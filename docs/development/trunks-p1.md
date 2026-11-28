@@ -16,4 +16,12 @@ Execute o launcher do [laboratório P0](laboratorio-p0.md) com `--config-dir /tm
 
 Valide no PCAP que o INVITE para 7000 chega apenas a `192.168.56.30` e o INVITE para 7001 apenas a `192.168.56.31`. A origem com porta ou IP diferente recebe 403. Um número sem rota ou Request-URI de outro host recebe 404. Nos casos rejeitados, confirme que nenhuma perna de saída foi criada.
 
+## Sondagem e correlação
+
+- Envie `OPTIONS` fora de diálogo a partir do IP e da porta do trunk de entrada. Para o IP do SBC, espere 200 local e nenhum encaminhamento. A origem divergente recebe 403 e o destino de outro host recebe 404.
+- Repita um INVITE autorizado com `Max-Forwards: 0`. Espere 483 e nenhuma perna de saída. O perfil verifica o valor antes da criação do diálogo e deixa o decremento normal para o B2BUA.
+- Compare os INVITEs de uma chamada bem-sucedida. O INVITE gerado tem Call-ID próprio e o header `X-Luminor-Inbound-Call-ID` deve carregar o Call-ID de entrada. Essa exposição é para a bancada privada. O mecanismo de correlação de produção ainda deve usar um identificador opaco.
+
+Referências do OpenSIPS 3.6: [MAXFWD](https://docs.opensips.org/manual/3-6/modules/maxfwd/) e [B2B Logic](https://docs.opensips.org/manual/3-6/modules/b2b_logic/).
+
 O compilador trata IPv4 privado, UDP e correspondência exata de números. Digest, REGISTER, TLS, failover e gerenciamento pela API são etapas posteriores.

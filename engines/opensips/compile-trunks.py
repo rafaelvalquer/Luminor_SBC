@@ -78,7 +78,11 @@ def render_routes(rows, trunks, listener):
 
     lines = [f'if ($rd != "{listener}") {{',
              '    send_reply(404, "Unknown Trunk Destination");', "    exit;", "}",
-             "t_check_trans();"]
+             "t_check_trans();",
+             "if (is_maxfwd_lt(1)) {",
+             '    send_reply(483, "Too Many Hops");', "    exit;", "}",
+             "if ($retcode == -3) {",
+             '    send_reply(400, "Invalid Max-Forwards");', "    exit;", "}"]
     for index, ((source, number), uri) in enumerate(sorted(routes.items())):
         qualifier = "if" if index == 0 else "else if"
         lines.extend(
@@ -110,8 +114,20 @@ def compile_profile(profile, config):
             ingress.extend([f'if ($si == "{ip}" && $sp == {port}) {{',
                             f'    $var(ingress_trunk) = "{name}";', "}"])
     ingress.extend(['if ($var(ingress_trunk) == "") {',
-                    '    send_reply(403, "Forbidden");', "    exit;", "}"])
+                    '    send_reply(403, "Forbidden");', "    exit;", "}",
+                    'if (is_method("OPTIONS") && !has_totag()) {',
+                    f'    if ($rd == "{listener}") {{',
+                    '        send_reply(200, "OK");',
+                    "    } else {",
+                    '        send_reply(404, "Unknown Trunk Destination");',
+                    "    }",
+                    "    exit;", "}"])
     config = config.replace("socket=udp:192.168.56.20:5060", f"socket=udp:{listener}:5060", 1)
+    config = config.replace('loadmodule "sipmsgops.so"\n',
+                            'loadmodule "sipmsgops.so"\nloadmodule "maxfwd.so"\n', 1)
+    config = config.replace('modparam("b2b_logic", "db_mode", 0)\n',
+                            'modparam("b2b_logic", "db_mode", 0)\n'
+                            'modparam("b2b_logic", "init_callid_hdr", "X-Luminor-Inbound-Call-ID")\n', 1)
     config = replace_policy(config, "ingress", ingress)
     return replace_policy(config, "destination", destinations)
 
