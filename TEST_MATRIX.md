@@ -37,5 +37,6 @@
 | P4-API | API local autenticada e integrada ao agente | Host de build e VM Debian 13 | 401 sem token válido, diagnóstico real com token válido, 503 se o agente ficar indisponível | Execução adiada | PENDING | Respostas HTTP e logs dos serviços | — |
 | P4-IDENTITY | Migrar banco e criar administrador inicial | Host de build e PostgreSQL dedicado na VM | Papéis criados, primeiro administrador e auditoria gravados em transação, nova criação recusada e senha em Argon2id | Execução adiada | PENDING | Status do Goose, registros contados e código de saída | — |
 | P4-AUTH | Login, logout, expiração e permissões | VM Debian 13 com PostgreSQL, API e agente | Login válido cria sessão; senha inválida, sessão expirada e revogada retornam 401; viewer recebe 403 em mídia | Execução adiada | PENDING | Respostas HTTP e auditoria login/logout, sem credenciais | — |
+| P4-USERS | Criar e listar usuários e consultar papéis | VM Debian 13 com PostgreSQL e API | Administrador cria viewer, duplicata retorna 409, paginação retorna usuários sem hash e viewer recebe 403 | Execução adiada | PENDING | Respostas HTTP e evento user.create com ator e alvo | — |
 
 A seção 41 do plano mestre é a referência para os testes SIP, mídia, roteamento, segurança, operações e desempenho ainda a detalhar. A seção 50 define o cenário integral de homologação.

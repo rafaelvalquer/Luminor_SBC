@@ -32,6 +32,7 @@
 | P4 | API local de diagnóstico | IMPLEMENTED | Chi em loopback, sessões autenticadas e consultas reais ao Node Agent | P4-API pendente | Fonte, unidade systemd e guia | Compilação e execução adiadas | Verificar autorização e falhas do agente |
 | P4 | Identidade PostgreSQL e primeiro administrador | IMPLEMENTED | Migração Goose com papéis, usuários, sessões e auditoria; bootstrap transacional com Argon2id | P4-IDENTITY pendente | SQL, binário de bootstrap e guia | Compilação e execução adiadas | Aplicar migração e integrar login, RBAC e sessões à API |
 | P4 | Login, logout e RBAC de diagnóstico | IMPLEMENTED | Argon2id, sessões revogáveis com expiração, auditoria e permissão por operação | P4-AUTH pendente | Serviço Go, PostgreSQL e guia | Compilação e execução adiadas | Validar papéis e sessões, depois integrar MFA e gestão de usuários |
+| P4 | Provisionamento e listagem de usuários | IMPLEMENTED | API cria contas com Argon2id e auditoria, lista usuários por cursor e lista papéis | P4-USERS pendente | Serviço Go, migração de auditoria e guia | Compilação e execução adiadas | Confirmar criação, conflitos e restrição a administradores |
 | P5–P9 | Backlog | NOT_STARTED | `DEVELOPMENT_PLAN.md` | Matriz inicial | Pendente | Dependências por fase | Avançar a partir do laboratório |
 
 Ambiente de desenvolvimento observado em 28/11/2026: Windows NT 10.0.19045, `ssh.exe` disponível, Git 2.56.1.windows.1 invocado por caminho absoluto e repositório inicializado. Plano fornecido como `MASTER_DEVELOPMENT_PLAN.md.txt`.

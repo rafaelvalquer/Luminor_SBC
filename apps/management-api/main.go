@@ -28,6 +28,8 @@ import (
 const listenAddress = "127.0.0.1:8080"
 const maxAgentResponse = 128 << 10
 
+type principalKey struct{}
+
 func jsonResponse(w http.ResponseWriter, status int, data any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "no-store")
@@ -60,13 +62,13 @@ func requirePermission(store auth.Store, permission string) func(http.Handler) h
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
-			_, err := store.Authorize(ctx, bearerToken(r), permission)
+			principal, err := store.Authorize(ctx, bearerToken(r), permission)
 			cancel()
 			if err != nil {
 				authError(w, err)
 				return
 			}
-			next.ServeHTTP(w, r)
+			next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), principalKey{}, principal)))
 		})
 	}
 }
@@ -147,6 +149,7 @@ func agentRequest(ctx context.Context, client *http.Client, path string, dest an
 
 func routes(client *http.Client, store auth.Store) http.Handler {
 	router := chi.NewRouter()
+	registerUsers(router.With(requirePermission(store, "users:manage")), store)
 	router.Post("/api/v1/auth/login", loginHandler(store))
 	router.With(requirePermission(store, "")).Post("/api/v1/auth/logout", func(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
