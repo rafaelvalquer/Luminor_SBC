@@ -105,4 +105,8 @@ Critérios de evidência para a primeira chamada:
 - Confirmar suporte G.729 com `rtpengine --codecs`, preparar a variante PCMA ↔ G.729 e executar a validação de transcoding. O cenário versionado usa PCMA nas duas pontas.
 - Registrar CPU, RAM, versões, parâmetros de carga e resultados brutos após o teste funcional.
 
+## Regressão local
+
+Na raiz do projeto, execute `python3 -B lab/sipp/test_capture_tools.py -v`. A suíte usa a biblioteca padrão do Python e dados de referência para exercitar a reconstrução RTP, a validação SIP e a análise dos tons. Use resultados de PCAP da bancada para P0-SIP e P0-RTP.
+
 Referências: [OpenSIPS B2B Logic](https://docs.opensips.org/manual/3-6/modules/b2b_logic/), [OpenSIPS RTP Relay](https://docs.opensips.org/manual/3-6/modules/rtp_relay/), [RTPengine](https://rtpengine.readthedocs.io/en/latest/rtpengine.html) e [SIPp](https://sipp.readthedocs.io/en/latest/media.html).
