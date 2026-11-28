@@ -45,3 +45,22 @@ O compilador reconhece `PCMA`, `PCMU`, `G729`, `G722` e `opus`. Os nomes são ex
 Este perfil negocia um codec comum sem adicionar um codec ausente da oferta. A variante de transcoding da P0 continua disponível no [guia do laboratório](laboratorio-p0.md). O suporte efetivo de cada codec depende da build e da validação na bancada.
 
 Para a validação, ofereça PCMU, PCMA e um codec fora da lista e verifique no SDP de saída que somente os permitidos aparecem e PCMA vem primeiro. Repita com apenas um codec fora da lista e espere 488 antes da criação da perna de saída. Confirme a preservação ou remoção de `telephone-event` com os dois valores do perfil. A aplicação da política a novas ofertas dentro do diálogo ainda precisa ser verificada. [Operações de SDP do OpenSIPS](https://docs.opensips.org/manual/3-6/modules/sipmsgops/)
+
+## Limites e contadores do relay
+
+Para uma execução dedicada, configure um limite baixo e timeouts explícitos no RTPengine:
+
+```bash
+python3 lab/render-p0.py --uac 192.168.56.10 --sbc 192.168.56.20 --uas 192.168.56.30 \
+  --out /tmp/luminor-p2-limits --max-media-sessions 1 --rtp-timeout 15 --offer-timeout 20
+```
+
+Os limites atuam na engine de mídia. Verifique separadamente a resposta SIP, a preservação da primeira chamada e a limpeza B2BUA quando o relay estiver saturado ou quando expirar uma sessão. O timeout de mídia não implica que o diálogo SIP tenha sido encerrado.
+
+Durante a chamada, descubra o identificador com `python3 lab/rtpengine_ng.py list` e use:
+
+```bash
+python3 lab/rtpengine_ng.py query ID_DA_SESSAO
+```
+
+O resumo exibe protocolo, porta local, pacotes, bytes, erros e o indicador de encaminhamento em kernel por fluxo, quando informado pela engine. Contadores ausentes aparecem como `null`. O launcher atual usa userspace. Registre uma consulta durante a chamada, verifique que a primeira sessão continua ativa ao tentar uma segunda e acompanhe a remoção após BYE ou inatividade. [Parâmetros do RTPengine 12.5](https://rtpengine.readthedocs.io/en/mr12.5/rtpengine.html) · [Consulta NG](https://github.com/sipwise/rtpengine/blob/mr12.5/docs/ng_control_protocol.md#query-message)
