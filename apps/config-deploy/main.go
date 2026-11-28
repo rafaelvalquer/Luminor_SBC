@@ -127,7 +127,7 @@ func apply(store configuration.Store, operation configuration.Deployment, module
 		return "failed", errors.New("recorded validation is no longer current")
 	}
 	if !changed {
-		if err := exec.CommandContext(ctx, "/usr/bin/systemctl", "is-active", "--quiet", signalingUnit).Run(); err != nil {
+		if err := signalingReady(ctx, next); err != nil {
 			return "failed", errors.New("signaling service is unavailable")
 		}
 		return "applied", nil
@@ -146,7 +146,7 @@ func apply(store configuration.Store, operation configuration.Deployment, module
 	if err := os.Rename(file, activeConfig); err != nil {
 		return "failed", err
 	}
-	if err := activate(); err == nil {
+	if err := activate(next); err == nil {
 		return "applied", nil
 	}
 	if err := restore(previous, mode); err != nil {
@@ -210,7 +210,7 @@ func restore(previous []byte, mode os.FileMode) error {
 	if err := os.Rename(file, activeConfig); err != nil {
 		return err
 	}
-	return activate()
+	return activate(previous)
 }
 
 func validate(ctx context.Context, draft configuration.Draft) error {
@@ -286,7 +286,7 @@ func syncConfigDirectory() error {
 	return dir.Sync()
 }
 
-func activate() error {
+func activate(config []byte) error {
 	if err := syncConfigDirectory(); err != nil {
 		return err
 	}
@@ -295,5 +295,5 @@ func activate() error {
 	if err := exec.CommandContext(ctx, "/usr/bin/systemctl", "restart", signalingUnit).Run(); err != nil {
 		return err
 	}
-	return exec.CommandContext(ctx, "/usr/bin/systemctl", "is-active", "--quiet", signalingUnit).Run()
+	return signalingReady(ctx, config)
 }

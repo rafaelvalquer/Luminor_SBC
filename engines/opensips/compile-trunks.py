@@ -309,9 +309,19 @@ def compile_profile(profile, config):
         raise ValueError("TLS trunks and the top-level TLS settings must be configured together")
     config = config.replace("socket=udp:192.168.56.20:5060",
                             "\n".join(f"socket={transport}:{listener}:{SIP_PORTS[transport]}"
-                                      for transport in transports), 1)
+                                      for transport in transports) + "\nsocket=udp:127.0.0.1:15060", 1)
+    config = config.replace("route {\n", """route {
+    if ($socket_in(ip) == "127.0.0.1" && $socket_in(port) == 15060) {
+        if ($si == "127.0.0.1" && is_method("OPTIONS") && !has_totag()) {
+            send_reply(200, "OK");
+        } else {
+            send_reply(403, "Forbidden");
+        }
+        exit;
+    }
+""", 1)
     modules = ["tls_openssl", "tls_mgm"] if "tls" in transports else []
-    modules.extend(f"proto_{transport}" for transport in transports)
+    modules.extend(f"proto_{transport}" for transport in sorted(set(transports) | {"udp"}))
     config = config.replace('loadmodule "proto_udp.so"',
                             "\n".join(f'loadmodule "{name}.so"' for name in modules), 1)
     if "tls" in transports:
@@ -347,7 +357,8 @@ def main():
         profile = json.loads(args.profile.read_text(encoding="utf-8"))
         config = compile_profile(profile, TEMPLATE.read_text(encoding="utf-8"))
         if args.register:
-            if 'loadmodule "proto_udp.so"' not in config:
+            if not any(line.startswith("socket=udp:") and line != "socket=udp:127.0.0.1:15060"
+                       for line in config.splitlines()):
                 raise ValueError("the P1 registrant profile requires UDP")
             config = config.replace(
                 'loadmodule "b2b_entities.so"\n',
