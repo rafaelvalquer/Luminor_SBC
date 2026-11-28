@@ -113,6 +113,17 @@ Critérios de evidência para a primeira chamada:
 - Confirmar suporte G.729 com `rtpengine --codecs`, preparar a variante PCMA ↔ G.729 e executar a validação de transcoding. O cenário versionado usa PCMA nas duas pontas.
 - Registrar CPU, RAM, versões, parâmetros de carga e resultados brutos após o teste funcional.
 
+## Coletar o baseline de recursos
+
+Na VM SBC, instale `sysstat` e `python3`. Com as duas engines iniciadas, execute na raiz do repositório:
+
+```bash
+python3 lab/collect-p0.py --out /tmp/p0-idle --scenario idle --count 30
+python3 lab/collect-p0.py --out /tmp/p0-pcma --scenario pcma-1call --count 30
+```
+
+Na segunda coleta, aguarde o aviso de início da amostragem, então dispare a chamada a partir do UAC. O coletor registra versões de pacotes, kernel, CPU, virtualização, listeners, interfaces e os relatórios brutos do `sar` e `pidstat`. Confira se o segundo contém amostras de ambos os processos. Anexe versão do checkout, configuração da bancada, codecs e packetização observados, duração, logs SIPp e PCAPs. O resultado é um baseline funcional. A capacidade exige a campanha de benchmarks com geradores externos.
+
 ## Regressão local
 
 Na raiz do projeto, execute `python3 -B lab/sipp/test_capture_tools.py -v`. A suíte usa a biblioteca padrão do Python e dados de referência para exercitar a reconstrução RTP, a validação SIP e a análise dos tons. Use resultados de PCAP da bancada para P0-SIP e P0-RTP.

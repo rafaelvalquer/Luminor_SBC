@@ -16,5 +16,6 @@
 | P0-XCODE | PCMA ↔ G.729 | VM SBC e endpoints de mídia | Codecs confirmados em cada perna, sinais decodificados nas duas pontas e recursos liberados | Pendente | PENDING | SDP, análise do áudio e contadores da engine | — |
 | P0-ACL | Origem e destino fora da política | Rede isolada | Rejeição sem INVITE na perna de saída | Pendente | PENDING | Log e captura nos dois lados | — |
 | P0-BASE | Baseline do laboratório | VM SBC e geradores externos | Registrar cenário, versões, CPU, RAM e resultados brutos | Pendente | PENDING | Relatório reproduzível | — |
+| P0-BASE-COLLECT | Coleta local de baseline | VM Debian 13 com sysstat | Gerar inventário, amostras de CPU/RAM das engines, CPU/RAM/rede da VM e registrar falhas de coleta | Execução adiada | PENDING | `run.txt`, `host-sar.txt` e `engines-pidstat.txt` | — |
 
 A seção 41 do plano mestre é a referência para os testes SIP, mídia, roteamento, segurança, operações e desempenho ainda a detalhar. A seção 50 define o cenário integral de homologação.
