@@ -7,57 +7,14 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"os/exec"
 	"strings"
 	"time"
 
 	"github.com/rafaelvalquer/Luminor_SBC/internal/media"
+	"github.com/rafaelvalquer/Luminor_SBC/internal/system"
 )
 
 var version = "development"
-
-const signalingUnit = "luminor-sbc-signaling.service"
-const mediaUnit = "luminor-sbc-media.service"
-
-type unitStatus struct {
-	Unit   string `json:"unit"`
-	Load   string `json:"load_state,omitempty"`
-	Active string `json:"active_state,omitempty"`
-	Sub    string `json:"sub_state,omitempty"`
-	Error  string `json:"error,omitempty"`
-}
-
-type statusReport struct {
-	Units    []unitStatus `json:"units"`
-	NG       string       `json:"rtpengine_ng,omitempty"`
-	Healthy  *bool        `json:"healthy,omitempty"`
-}
-
-func inspectUnit(ctx context.Context, unit string) unitStatus {
-	status := unitStatus{Unit: unit}
-	command := exec.CommandContext(ctx, "/usr/bin/systemctl", "show",
-		"--property=LoadState,ActiveState,SubState", "--", unit)
-	output, err := command.Output()
-	if err != nil {
-		status.Error = err.Error()
-		return status
-	}
-	for _, line := range strings.Split(string(output), "\n") {
-		key, value, _ := strings.Cut(line, "=")
-		switch key {
-		case "LoadState":
-			status.Load = value
-		case "ActiveState":
-			status.Active = value
-		case "SubState":
-			status.Sub = value
-		}
-	}
-	if status.Load == "" || status.Active == "" {
-		status.Error = "systemd returned incomplete unit status"
-	}
-	return status
-}
 
 func writeJSON(out io.Writer, value any) error {
 	encoder := json.NewEncoder(out)
@@ -92,13 +49,13 @@ func run(args []string, out, errOut io.Writer) int {
 		}
 		return 0
 	case "status":
-		return showStatus(ctx, out, errOut, *jsonOutput, false, signalingUnit, mediaUnit)
+		return showStatus(ctx, out, errOut, *jsonOutput, false, system.SignalingUnit, system.MediaUnit)
 	case "health":
-		return showStatus(ctx, out, errOut, *jsonOutput, true, signalingUnit, mediaUnit)
+		return showStatus(ctx, out, errOut, *jsonOutput, true, system.SignalingUnit, system.MediaUnit)
 	case "sip status":
-		return showStatus(ctx, out, errOut, *jsonOutput, false, signalingUnit)
+		return showStatus(ctx, out, errOut, *jsonOutput, false, system.SignalingUnit)
 	case "media status":
-		return showStatus(ctx, out, errOut, *jsonOutput, true, mediaUnit)
+		return showStatus(ctx, out, errOut, *jsonOutput, true, system.MediaUnit)
 	case "media sessions":
 		sessions, err := media.List(ctx)
 		if err != nil {
@@ -127,22 +84,7 @@ func run(args []string, out, errOut io.Writer) int {
 }
 
 func showStatus(ctx context.Context, out, errOut io.Writer, asJSON, health bool, units ...string) int {
-	report := statusReport{}
-	queryOK, healthy := true, true
-	for _, unit := range units {
-		status := inspectUnit(ctx, unit)
-		report.Units = append(report.Units, status)
-		queryOK = queryOK && status.Error == ""
-		healthy = healthy && status.Error == "" && status.Load == "loaded" && status.Active == "active"
-	}
-	if health {
-		report.NG = "pong"
-		if err := media.Ping(ctx); err != nil {
-			report.NG = err.Error()
-			healthy = false
-		}
-		report.Healthy = &healthy
-	}
+	report, ok := system.Inspect(ctx, health, units...)
 	if asJSON {
 		if err := writeJSON(out, report); err != nil {
 			fmt.Fprintln(errOut, err)
@@ -157,10 +99,10 @@ func showStatus(ctx context.Context, out, errOut io.Writer, asJSON, health bool,
 			}
 		}
 		if report.Healthy != nil {
-			fmt.Fprintf(out, "RTPengine NG: %s\nHealthy: %t\n", report.NG, healthy)
+			fmt.Fprintf(out, "RTPengine NG: %s\nHealthy: %t\n", report.NG, *report.Healthy)
 		}
 	}
-	if !queryOK || (health && !healthy) {
+	if !ok {
 		return 1
 	}
 	return 0

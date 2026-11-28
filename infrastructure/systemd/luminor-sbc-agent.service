@@ -1,0 +1,24 @@
+[Unit]
+Description=Luminor SBC local node agent
+
+[Service]
+Type=exec
+User=luminor-agent
+Group=luminor-control
+RuntimeDirectory=luminor-sbc-agent
+RuntimeDirectoryMode=0750
+ExecStart=/opt/luminor/sbc/bin/luminor-node-agent
+Restart=on-failure
+RestartSec=3s
+TimeoutStopSec=10s
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_NETLINK
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

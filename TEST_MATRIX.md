@@ -33,5 +33,6 @@
 | P3-INSTALL-ENGINES | Instalação e reexecução pelo script | VM Debian 13 com dependências e portas livres | Instalar pacote correto e duas configurações, preservar a mesma instalação e recusar hash, versão ou configuração divergente | Execução adiada | PENDING | Saída do instalador, status systemd e hashes dos arquivos locais | — |
 | P3-NFT | Firewall dedicado do SBC | VM Debian 13 com nftables e peers isolados | Verificação de sintaxe, chamada autorizada com mídia, origem fora da lista bloqueada e SSH acessível | Execução adiada | PENDING | Tabela nftables, contadores e evidência da chamada | — |
 | P3-CLI | CLI local de diagnóstico em Go | Host de build e VM Debian 13 | Binário Linux amd64, diagnóstico real, JSON consistente, falha com engine indisponível e mudança da lista durante chamada | Execução adiada | PENDING | Saída de status, health e listagem NG | — |
+| P4-AGENT | Saúde e sessões pelo socket local do Node Agent | Host de build e VM Debian 13 | 200 com engines ativas, 503 em falha, sessão visível durante chamada e acesso negado a usuário fora do grupo | Execução adiada | PENDING | Respostas HTTP, modo do socket e logs systemd | — |
 
 A seção 41 do plano mestre é a referência para os testes SIP, mídia, roteamento, segurança, operações e desempenho ainda a detalhar. A seção 50 define o cenário integral de homologação.
