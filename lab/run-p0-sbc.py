@@ -15,7 +15,7 @@ import rtpengine_ng
 
 
 def listeners_for(transport):
-    options = {"udp": "-lun", "tcp": "-ltn"}
+    options = {"udp": "-lun", "tcp": "-ltn", "tls": "-ltn"}
     output = subprocess.check_output(["ss", "-H", options[transport]], text=True, timeout=5)
     return {line.split()[-2] for line in output.splitlines() if line.strip()}
 
@@ -87,9 +87,9 @@ def main():
         ng = f"{rtpengine_ng.NG_HOST}:{rtpengine_ng.NG_PORT}"
         config = (args.config_dir / "opensips.cfg").read_text(encoding="utf-8")
         sip = [
-            (transport, f"{sbc}:5060")
-            for transport in ("udp", "tcp")
-            if f"socket={transport}:{sbc}:5060" in config.splitlines()
+            (transport, f"{sbc}:{port}")
+            for transport, port in (("udp", 5060), ("tcp", 5060), ("tls", 5061))
+            if f"socket={transport}:{sbc}:{port}" in config.splitlines()
         ]
         if not sip:
             raise ValueError("no SIP listener matching topology.env in opensips.cfg")

@@ -63,4 +63,21 @@ O campo opcional `transport` de cada trunk aceita `udp` ou `tcp`. Para a variant
 
 Compile o perfil e inicie o launcher pelo procedimento anterior. Use os cenários PCMA com `-t t1` nas duas execuções SIPp, permita TCP 5060 entre os participantes e preserve as portas UDP de RTP. No SBC, acrescente `tcp port 5060` ao filtro de captura SIP. Verifique as duas pernas em TCP, os dois Call-IDs e a mídia UDP. A tentativa por UDP no perfil exclusivamente TCP não deve abrir uma perna de saída. Para repetir o caso REGISTER, mantenha pelo menos um trunk UDP no perfil. [Módulo PROTO_TCP](https://docs.opensips.org/manual/3-6/modules/proto_tcp/) · [Variáveis de socket](https://docs.opensips.org/manual/3-6/script-corevar/)
 
-O compilador trata IPv4 privado, UDP ou TCP e correspondência exata de números. Digest em INVITE de saída, TLS, interconexão entre transportes, failover e gerenciamento pela API são etapas posteriores.
+## SIP sobre TLS mútuo
+
+Para a variante TLS, use `"transport": "tls"` nas duas pontas de cada rota. A porta de sinalização do SBC é TCP 5061. Configure os trunks de saída com a porta TLS efetiva do endpoint e acrescente ao perfil:
+
+```json
+"tls": {
+  "certificate": "/etc/luminor-lab/tls/sbc.pem",
+  "private_key": "/etc/luminor-lab/tls/sbc-key.pem",
+  "ingress_ca": "/etc/luminor-lab/tls/ingress-ca.pem",
+  "egress_ca": "/etc/luminor-lab/tls/egress-ca.pem"
+}
+```
+
+Disponibilize os módulos `tls_openssl`, `tls_mgm` e `proto_tls` da instalação OpenSIPS 3.6. Use certificados da bancada e restrinja a leitura da chave ao usuário do launcher. O certificado do SBC precisa ser apropriado tanto para servidor como para cliente TLS. A CA de ingresso deve emitir somente para os clientes previstos, e a CA de egresso somente para os destinos da bancada. O perfil valida a cadeia de certificados, exige certificado de cliente no ingresso e restringe o egresso aos sockets dos trunks configurados. Essa política de CA privada e endereços fixos ainda precisa de verificação de identidade por nome para implantação com operadoras públicas.
+
+No Debian 13, execute o launcher e confirme TLS 1.2 ou 1.3 com um cliente que valide o certificado do SBC e apresente seu próprio certificado. Use endpoints SIP com verificação de pares configurada para os dois sentidos. Realize uma chamada PCMA e confirme a sinalização nos logs dos endpoints e o áudio nas capturas RTP. Na bancada isolada, repita o handshake sem certificado de cliente, com CA não confiável e com destino TLS cujo certificado não pertence à CA de egresso. Cada variante inválida deve falhar sem completar a chamada. [TLS_MGM](https://docs.opensips.org/manual/3-6/modules/tls_mgm/) · [PROTO_TLS](https://docs.opensips.org/manual/3-6/modules/proto_tls/)
+
+O compilador trata IPv4 privado, UDP, TCP ou TLS e correspondência exata de números. Digest em INVITE de saída, interconexão entre transportes, failover e gerenciamento pela API são etapas posteriores.

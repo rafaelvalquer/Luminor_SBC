@@ -9,6 +9,7 @@ import re
 
 TEMPLATE = Path(__file__).resolve().parent / "templates" / "p0.cfg"
 PRIVATE_NETWORKS = tuple(map(IPv4Network, ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")))
+SIP_PORTS = {"udp": 5060, "tcp": 5060, "tls": 5061}
 
 
 def require_fields(data, required):
@@ -46,8 +47,8 @@ def read_trunks(rows, listener):
         port = row["port"]
         direction = row["direction"]
         transport = row.get("transport", "udp")
-        if transport not in ("udp", "tcp"):
-            raise ValueError(f"{name}: transport must be udp or tcp")
+        if not isinstance(transport, str) or transport not in SIP_PORTS:
+            raise ValueError(f"{name}: transport must be udp, tcp or tls")
         if "digest" in row:
             if direction != "inbound":
                 raise ValueError(f"{name}: Digest is supported only on inbound trunks")
@@ -126,8 +127,9 @@ def render_routes(rows, trunks, listener, digest):
         _, ip, port, transport = trunks[destination]
         if transport != trunks[source][3]:
             raise ValueError(f"route for {source} and {number} must keep the same SIP transport")
+        scheme = "sips" if transport == "tls" else "sip"
         suffix = ";transport=tcp" if transport == "tcp" else ""
-        routes[key] = f"sip:{number}@{ip}:{port}{suffix}"
+        routes[key] = f"{scheme}:{number}@{ip}:{port}{suffix}"
 
     lines = [f'if ($rd != "{listener}") {{',
              '    send_reply(404, "Unknown Trunk Destination");', "    exit;", "}",
@@ -157,8 +159,40 @@ def replace_policy(config, label, lines):
     return before + start + "".join(f"    {line}\n" for line in lines) + end + after
 
 
+def tls_parameters(settings, listener, trunks):
+    require_fields(settings, ("certificate", "private_key", "ingress_ca", "egress_ca"))
+    for path in settings.values():
+        if not isinstance(path, str) or not re.fullmatch(r"/[A-Za-z0-9_/.-]+\.pem", path):
+            raise ValueError("TLS files must be absolute PEM paths without shell or script characters")
+    destinations = sorted({f"{ip}:{port}" for direction, ip, port, transport in trunks.values()
+                           if direction == "outbound" and transport == "tls"})
+    if not destinations:
+        raise ValueError("TLS profile requires an outbound TLS trunk")
+    lines = []
+    for side, name, sockets, ca in (
+        ("server", "p1_ingress", f"{listener}:5061", settings["ingress_ca"]),
+        ("client", "p1_egress", ", ".join(destinations), settings["egress_ca"]),
+    ):
+        values = {
+            f"{side}_domain": name,
+            "match_ip_address": f"[{name}]{sockets}",
+            "certificate": f"[{name}]{settings['certificate']}",
+            "private_key": f"[{name}]{settings['private_key']}",
+            "ca_list": f"[{name}]{ca}",
+            "tls_method": f"[{name}]TLSv1_2-TLSv1_3",
+            "verify_cert": f"[{name}]1",
+        }
+        if side == "server":
+            values["require_cert"] = f"[{name}]1"
+        lines.extend(f'modparam("tls_mgm", "{key}", "{value}")' for key, value in values.items())
+    return "\n".join(lines) + "\n"
+
+
 def compile_profile(profile, config):
-    require_fields(profile, ("listener", "trunks", "routes"))
+    fields = ("listener", "trunks", "routes")
+    if isinstance(profile, dict) and "tls" in profile:
+        fields += ("tls",)
+    require_fields(profile, fields)
     listener = address(profile["listener"])
     trunks, digest = read_trunks(profile["trunks"], listener)
     destinations = render_routes(profile["routes"], trunks, listener, digest)
@@ -178,10 +212,19 @@ def compile_profile(profile, config):
                     "    }",
                     "    exit;", "}"])
     transports = sorted({transport for _, _, _, transport in trunks.values()})
+    if ("tls" in transports) != ("tls" in profile):
+        raise ValueError("TLS trunks and the top-level TLS settings must be configured together")
     config = config.replace("socket=udp:192.168.56.20:5060",
-                            "\n".join(f"socket={transport}:{listener}:5060" for transport in transports), 1)
+                            "\n".join(f"socket={transport}:{listener}:{SIP_PORTS[transport]}"
+                                      for transport in transports), 1)
+    modules = ["tls_openssl", "tls_mgm"] if "tls" in transports else []
+    modules.extend(f"proto_{transport}" for transport in transports)
     config = config.replace('loadmodule "proto_udp.so"',
-                            "\n".join(f'loadmodule "proto_{transport}.so"' for transport in transports), 1)
+                            "\n".join(f'loadmodule "{name}.so"' for name in modules), 1)
+    if "tls" in transports:
+        config = config.replace('modparam("b2b_entities", "db_mode", 0)\n',
+                                tls_parameters(profile["tls"], listener, trunks)
+                                + 'modparam("b2b_entities", "db_mode", 0)\n', 1)
     config = config.replace('loadmodule "sipmsgops.so"\n',
                             'loadmodule "sipmsgops.so"\nloadmodule "maxfwd.so"\n', 1)
     config = config.replace('modparam("b2b_logic", "db_mode", 0)\n',

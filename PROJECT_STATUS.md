@@ -19,6 +19,7 @@
 | P1 | Digest no ingresso | IMPLEMENTED | Perfil por trunk com desafio SHA-256 e senha fornecida ao OpenSIPS em runtime | P1-DIGEST-IN pendente | Compilador e guia P1 | Execução de testes adiada | Verificar credenciais válidas, inválidas e ausentes na bancada |
 | P1 | REGISTER de saída | IMPLEMENTED | Perfil opcional carrega registros de PostgreSQL local via uac_registrant e script de provisionamento | P1-REGISTER pendente | Compilador, SQL e guia P1 | Execução de testes adiada | Confirmar registro autenticado, renovação e comportamento em falha |
 | P1 | SIP sobre TCP | IMPLEMENTED | Transporte por trunk, listeners gerados, política de origem e cenários PCMA ajustados | P1-TCP pendente | Compilador, launcher e guia P1 | Execução de testes adiada | Verificar as duas pernas TCP e a mídia UDP |
+| P1 | SIP sobre TLS mútuo | IMPLEMENTED | Listener 5061, CAs de laboratório por direção, TLS 1.2/1.3 e destino SIPS por trunk | P1-TLS pendente | Compilador, launcher e guia P1 | Execução de testes adiada | Confirmar handshakes, validação de cadeia e áudio |
 | P2–P9 | Backlog | NOT_STARTED | `DEVELOPMENT_PLAN.md` | Matriz inicial | Pendente | Dependências por fase | Avançar a partir do laboratório |
 
 Ambiente de desenvolvimento observado em 28/11/2026: Windows NT 10.0.19045, `ssh.exe` disponível, Git 2.56.1.windows.1 invocado por caminho absoluto e repositório inicializado. Plano fornecido como `MASTER_DEVELOPMENT_PLAN.md.txt`.
