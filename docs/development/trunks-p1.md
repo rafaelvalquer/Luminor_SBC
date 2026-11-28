@@ -1,0 +1,19 @@
+# Trunks estáticos da P1
+
+O perfil de laboratório usa o endereço e a porta de origem para identificar um trunk de entrada. Para cada trunk de entrada, somente números com rota explícita são encaminhados. O destino é reconstruído com o endereço estático e a porta do trunk de saída. As decisões ocorrem dentro do OpenSIPS.
+
+Na bancada Debian 13, gere primeiro a configuração P0 para obter o RTPengine e o inventário da topologia. Compile o perfil P1 em um arquivo novo e use o resultado como `opensips.cfg` do launcher:
+
+```bash
+python3 lab/render-p0.py --uac 192.168.56.10 --sbc 192.168.56.20 --uas 192.168.56.30 \
+  --out /tmp/luminor-p1
+python3 engines/opensips/compile-trunks.py engines/opensips/templates/p1-trunks.example.json \
+  --out /tmp/luminor-p1/opensips-p1.cfg
+mv /tmp/luminor-p1/opensips-p1.cfg /tmp/luminor-p1/opensips.cfg
+```
+
+Execute o launcher do [laboratório P0](laboratorio-p0.md) com `--config-dir /tmp/luminor-p1` e uma pasta de logs nova. A rota 7000 usa o cenário existente. Para a rota 7001, use cópias dos cenários SIPp com o destino 7001 e execute o UAS em `192.168.56.31:5060`. Permita UDP entre esse participante e o SBC na rede privada.
+
+Valide no PCAP que o INVITE para 7000 chega apenas a `192.168.56.30` e o INVITE para 7001 apenas a `192.168.56.31`. A origem com porta ou IP diferente recebe 403. Um número sem rota ou Request-URI de outro host recebe 404. Nos casos rejeitados, confirme que nenhuma perna de saída foi criada.
+
+O compilador trata IPv4 privado, UDP e correspondência exata de números. Digest, REGISTER, TLS, failover e gerenciamento pela API são etapas posteriores.

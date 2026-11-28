@@ -1,0 +1,12 @@
+{
+  "listener": "192.168.56.20",
+  "trunks": [
+    {"id": "pbx", "direction": "inbound", "address": "192.168.56.10", "port": 5060},
+    {"id": "operator_a", "direction": "outbound", "address": "192.168.56.30", "port": 5060},
+    {"id": "operator_b", "direction": "outbound", "address": "192.168.56.31", "port": 5060}
+  ],
+  "routes": [
+    {"inbound": "pbx", "outbound": "operator_a", "number": "7000"},
+    {"inbound": "pbx", "outbound": "operator_b", "number": "7001"}
+  ]
+}
