@@ -4,6 +4,7 @@ import argparse
 import json
 import secrets
 import socket
+import time
 
 
 NG_HOST = "127.0.0.1"
@@ -70,15 +71,23 @@ def request(command, call_id=None):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--wait", type=int, default=0, help="retry ping for at most this many seconds")
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("ping")
     commands.add_parser("list")
     commands.add_parser("query").add_argument("call_id")
     args = parser.parse_args()
-    try:
-        print(json.dumps(request(args.command, getattr(args, "call_id", None)), indent=2))
-    except (OSError, ValueError) as exc:
-        parser.exit(1, f"FAIL: {exc}\n")
+    if not 0 <= args.wait <= 60 or (args.wait and args.command != "ping"):
+        parser.error("--wait must be between 0 and 60 seconds and can only be used with ping")
+    deadline = time.monotonic() + args.wait
+    while True:
+        try:
+            print(json.dumps(request(args.command, getattr(args, "call_id", None)), indent=2))
+            break
+        except (OSError, ValueError) as exc:
+            if time.monotonic() >= deadline:
+                parser.exit(1, f"FAIL: {exc}\n")
+            time.sleep(0.25)
 
 
 if __name__ == "__main__":

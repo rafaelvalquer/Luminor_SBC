@@ -1,0 +1,26 @@
+[Unit]
+Description=Luminor SBC RTPengine media plane
+Wants=network-online.target
+After=network-online.target
+ConditionPathExists=/etc/luminor/sbc/rtpengine.conf
+
+[Service]
+Type=exec
+DynamicUser=yes
+ExecStart=/usr/bin/rtpengine --config-file=/etc/luminor/sbc/rtpengine.conf --foreground --log-stderr --table=-1
+ExecStartPost=/usr/bin/python3 -B /usr/lib/luminor/sbc/rtpengine_ng.py --wait 15 ping
+Restart=on-failure
+RestartSec=3s
+TimeoutStartSec=25s
+TimeoutStopSec=15s
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

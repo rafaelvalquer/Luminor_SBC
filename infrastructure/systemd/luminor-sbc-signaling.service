@@ -1,0 +1,28 @@
+[Unit]
+Description=Luminor SBC OpenSIPS signaling plane
+Requires=luminor-sbc-media.service
+After=luminor-sbc-media.service
+ConditionPathExists=/etc/luminor/sbc/opensips.cfg
+ConditionPathExists=/etc/luminor/sbc/rtpengine.conf
+
+[Service]
+Type=exec
+DynamicUser=yes
+EnvironmentFile=-/etc/luminor/sbc/signaling.env
+ExecStartPre=/usr/sbin/opensips -C -f /etc/luminor/sbc/opensips.cfg
+ExecStart=/usr/sbin/opensips -F -f /etc/luminor/sbc/opensips.cfg
+Restart=on-failure
+RestartSec=3s
+TimeoutStartSec=30s
+TimeoutStopSec=15s
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target
