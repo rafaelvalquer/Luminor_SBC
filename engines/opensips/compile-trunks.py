@@ -31,14 +31,31 @@ def read_trunks(rows, listener):
     trunks = {}
     inbound = set()
     outbound = set()
+    digest = {}
     for row in rows:
-        require_fields(row, ("id", "direction", "address", "port"))
+        fields = ("id", "direction", "address", "port")
+        if isinstance(row, dict) and "digest" in row:
+            fields += ("digest",)
+        require_fields(row, fields)
         name = row["id"]
         if not isinstance(name, str) or not re.fullmatch(r"[a-z][a-z0-9_-]{0,31}", name) or name in trunks:
             raise ValueError("trunk IDs must be unique lowercase identifiers")
         ip = address(row["address"])
         port = row["port"]
         direction = row["direction"]
+        if "digest" in row:
+            if direction != "inbound":
+                raise ValueError(f"{name}: Digest is supported only on inbound trunks")
+            settings = row["digest"]
+            require_fields(settings, ("username", "realm", "secret_env"))
+            for field in ("username", "realm"):
+                value = settings[field]
+                if not isinstance(value, str) or not re.fullmatch(r"[A-Za-z0-9_.-]{1,64}", value):
+                    raise ValueError(f"{name}: invalid Digest {field}")
+            secret_env = settings["secret_env"]
+            if not isinstance(secret_env, str) or not re.fullmatch(r"LUMINOR_SIP_[A-Z0-9_]{1,64}", secret_env):
+                raise ValueError(f"{name}: Digest secret_env requires a LUMINOR_SIP_ variable")
+            digest[name] = settings
         if type(port) is not int or not 1024 <= port <= 65535:
             raise ValueError(f"{name}: expected an unprivileged UDP port")
         if ip == listener:
@@ -54,10 +71,38 @@ def read_trunks(rows, listener):
         trunks[name] = (direction, ip, port)
     if inbound & outbound:
         raise ValueError("inbound and outbound addresses overlap")
-    return trunks
+    return trunks, digest
 
 
-def render_routes(rows, trunks, listener):
+def render_digest_policies(digest):
+    lines = []
+    for trunk, settings in sorted(digest.items()):
+        username, realm, secret_env = (settings[key] for key in ("username", "realm", "secret_env"))
+        lines.extend([
+            f'if ($var(ingress_trunk) == "{trunk}") {{',
+            f'    $var(digest_username) = "{username}";',
+            f"    $var(digest_password) = $env({secret_env});",
+            '    if ($var(digest_password) == NULL || $var(digest_password) == "") {',
+            '        send_reply(503, "Trunk Authentication Unavailable");',
+            "        exit;",
+            "    }",
+            f'    if (!pv_proxy_authorize("{realm}")) {{',
+            '        $var(digest_password) = "";',
+            f'        proxy_challenge("{realm}", "auth", "SHA-256");',
+            "        exit;",
+            "    }",
+            '    $var(digest_password) = "";',
+            '    if ($(auth.alg{s.tolower}) != "sha-256" || $adu != $ru) {',
+            '        send_reply(403, "Unsupported Digest Credentials");',
+            "        exit;",
+            "    }",
+            "    consume_credentials();",
+            "}",
+        ])
+    return lines
+
+
+def render_routes(rows, trunks, listener, digest):
     if not isinstance(rows, list) or not rows:
         raise ValueError("routes must be a non-empty list")
     routes = {}
@@ -83,6 +128,7 @@ def render_routes(rows, trunks, listener):
              '    send_reply(483, "Too Many Hops");', "    exit;", "}",
              "if ($retcode == -3) {",
              '    send_reply(400, "Invalid Max-Forwards");', "    exit;", "}"]
+    lines.extend(render_digest_policies(digest))
     for index, ((source, number), uri) in enumerate(sorted(routes.items())):
         qualifier = "if" if index == 0 else "else if"
         lines.extend(
@@ -106,8 +152,8 @@ def replace_policy(config, label, lines):
 def compile_profile(profile, config):
     require_fields(profile, ("listener", "trunks", "routes"))
     listener = address(profile["listener"])
-    trunks = read_trunks(profile["trunks"], listener)
-    destinations = render_routes(profile["routes"], trunks, listener)
+    trunks, digest = read_trunks(profile["trunks"], listener)
+    destinations = render_routes(profile["routes"], trunks, listener, digest)
     ingress = ['$var(ingress_trunk) = "";']
     for name, (direction, ip, port) in sorted(trunks.items()):
         if direction == "inbound":
@@ -128,6 +174,14 @@ def compile_profile(profile, config):
     config = config.replace('modparam("b2b_logic", "db_mode", 0)\n',
                             'modparam("b2b_logic", "db_mode", 0)\n'
                             'modparam("b2b_logic", "init_callid_hdr", "X-Luminor-Inbound-Call-ID")\n', 1)
+    if digest:
+        config = config.replace('loadmodule "maxfwd.so"\n',
+                                'loadmodule "maxfwd.so"\nloadmodule "cfgutils.so"\nloadmodule "auth.so"\n', 1)
+        config = config.replace('modparam("b2b_entities", "db_mode", 0)\n',
+                                'modparam("auth", "username_spec", "$var(digest_username)")\n'
+                                'modparam("auth", "password_spec", "$var(digest_password)")\n'
+                                'modparam("auth", "calculate_ha1", 1)\n'
+                                'modparam("b2b_entities", "db_mode", 0)\n', 1)
     config = replace_policy(config, "ingress", ingress)
     return replace_policy(config, "destination", destinations)
 
