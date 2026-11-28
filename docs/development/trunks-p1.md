@@ -40,4 +40,21 @@ No SBC, forneça uma senha exclusiva da bancada no ambiente do launcher. Em Bash
 
 Na VM, verifique 407 com desafio SHA-256 para a primeira tentativa, sem INVITE de saída. Repita com a senha correta e confirme que só então a perna de saída é criada e que o INVITE gerado não carrega `Proxy-Authorization`. Repita com senha incorreta e verifique ausência de perna de saída. Sem a variável configurada, espere 503. Use um cliente de teste com SHA-256 disponível. [Módulo AUTH do OpenSIPS 3.6](https://docs.opensips.org/manual/3-6/modules/auth/) · [Variáveis do módulo CFGUTILS](https://docs.opensips.org/manual/3-6/modules/cfgutils/)
 
-O compilador trata IPv4 privado, UDP e correspondência exata de números. Digest de saída, REGISTER, TLS, failover e gerenciamento pela API são etapas posteriores.
+## REGISTER de saída no laboratório
+
+A opção `--register` ativa o módulo nativo `uac_registrant` e usa PostgreSQL local apenas para carregar os registros. Use um banco dedicado chamado `luminor_registrant`. Aplique, uma vez e nessa ordem, os arquivos `standard-create.sql` e `registrant-create.sql` fornecidos pela **mesma versão 3.6 do OpenSIPS instalada**. Conceda à função PostgreSQL `luminor_registrant` leitura das tabelas `version` e `registrant`. Use outra função para provisionar os registros. Mantenha PostgreSQL em loopback para esta bancada.
+
+Exporte `LUMINOR_REG_REGISTRAR` com a URI do registrador privado, `LUMINOR_REG_AOR` com o endereço de registro, `LUMINOR_REG_CONTACT` com o contato no SBC, `LUMINOR_REG_USERNAME` com o usuário e `LUMINOR_REG_EXPIRY` com o intervalo em segundos, entre 60 e 3600. Forneça `LUMINOR_REG_PASSWORD` por entrada protegida e limpe a variável após a carga. A senha fica armazenada no banco do laboratório, portanto restrinja também acesso a backups e logs SQL.
+
+```bash
+read -rs LUMINOR_REG_PASSWORD
+export LUMINOR_REG_PASSWORD
+psql -X -d luminor_registrant -f engines/opensips/upsert-registrant.sql
+unset LUMINOR_REG_PASSWORD
+python3 engines/opensips/compile-trunks.py engines/opensips/templates/p1-trunks.example.json \
+  --register --out /tmp/luminor-p1/opensips-registrant.cfg
+```
+
+Use um arquivo de senha libpq com permissão 0600 para a função de leitura do OpenSIPS, via `PGPASSFILE`, e utilize o arquivo gerado como `opensips.cfg` no launcher. Nesta variante, o PostgreSQL precisa estar acessível na inicialização. Verifique no PCAP o REGISTER inicial, o desafio do registrador, a nova tentativa autenticada, a resposta 200 e uma renovação antes de expirar. Em uma execução separada, valide a resposta a uma senha inválida com um registrador isolado. [Módulo UAC Registrant](https://docs.opensips.org/manual/3-6/modules/uac_registrant/) · [Schema PostgreSQL do módulo](https://github.com/OpenSIPS/opensips/blob/3.6/scripts/postgres/registrant-create.sql)
+
+O compilador trata IPv4 privado, UDP e correspondência exata de números. Digest em INVITE de saída, TLS, failover e gerenciamento pela API são etapas posteriores.

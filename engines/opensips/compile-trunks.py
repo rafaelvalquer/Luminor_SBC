@@ -190,10 +190,25 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("profile", type=Path)
     parser.add_argument("--out", required=True, type=Path, help="new OpenSIPS configuration file")
+    parser.add_argument("--register", action="store_true", help="enable the local P1 registrant database")
     args = parser.parse_args()
     try:
         profile = json.loads(args.profile.read_text(encoding="utf-8"))
         config = compile_profile(profile, TEMPLATE.read_text(encoding="utf-8"))
+        if args.register:
+            config = config.replace(
+                'loadmodule "b2b_entities.so"\n',
+                'loadmodule "db_postgres.so"\nloadmodule "uac_auth.so"\n'
+                'loadmodule "uac_registrant.so"\nloadmodule "b2b_entities.so"\n',
+                1,
+            )
+            config = config.replace(
+                'modparam("b2b_entities", "db_mode", 0)\n',
+                'modparam("uac_registrant", "db_url", '
+                '"postgres://luminor_registrant@127.0.0.1/luminor_registrant")\n'
+                'modparam("b2b_entities", "db_mode", 0)\n',
+                1,
+            )
         with args.out.open("x", encoding="utf-8", newline="\n") as output:
             output.write(config)
     except (OSError, ValueError) as exc:
