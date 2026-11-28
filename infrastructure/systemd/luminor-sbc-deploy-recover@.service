@@ -1,0 +1,15 @@
+[Unit]
+Description=Luminor SBC restore the previous OpenSIPS configuration for deployment %i
+
+[Service]
+Type=oneshot
+LoadCredential=postgres-dsn:/etc/luminor/sbc/deploy-postgres-dsn
+EnvironmentFile=/etc/luminor/sbc/agent.env
+ExecStart=/opt/luminor/sbc/bin/luminor-config-deploy recover %i
+TimeoutStartSec=90s
+ProtectSystem=strict
+ReadWritePaths=/etc/luminor/sbc
+ProtectHome=yes
+PrivateTmp=yes
+NoNewPrivileges=yes
+UMask=0077

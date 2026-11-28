@@ -90,6 +90,22 @@ func (s Store) DeploymentApprovalCurrent(ctx context.Context, deployment Deploym
 	return approved, err
 }
 
+func (s Store) RecordDeploymentRecovery(ctx context.Context, id int64) error {
+	row, err := s.Pool.Exec(ctx, `
+		WITH recovered AS (
+			UPDATE luminor.configuration_deployments
+			SET status = 'failed', finished_at = CURRENT_TIMESTAMP
+			WHERE id = $1 AND status IN ('applying', 'recovery_required')
+			RETURNING revision_id, operation
+		)
+		INSERT INTO luminor.audit_events (event_type, configuration_revision_id)
+		SELECT 'config.' || operation || '.restored_locally', revision_id FROM recovered`, id)
+	if err == nil && row.RowsAffected() != 1 {
+		return ErrDeploymentState
+	}
+	return err
+}
+
 func (s Store) RequestDeployment(ctx context.Context, revision, actor int64, operation string, restart bool) (Deployment, error) {
 	var deployment Deployment
 	tx, err := s.Pool.Begin(ctx)

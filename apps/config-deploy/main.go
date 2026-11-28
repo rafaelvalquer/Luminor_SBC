@@ -16,7 +16,9 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -35,6 +37,17 @@ func main() {
 }
 
 func run() error {
+	var recoveryID int64
+	if len(os.Args) != 1 {
+		if len(os.Args) != 3 || os.Args[1] != "recover" {
+			return errors.New("usage: luminor-config-deploy [recover ID]")
+		}
+		id, err := strconv.ParseInt(os.Args[2], 10, 64)
+		if err != nil || id <= 0 {
+			return errors.New("invalid recovery operation ID")
+		}
+		recoveryID = id
+	}
 	dir := os.Getenv("LUMINOR_OPENSIPS_MODULE_DIR")
 	if !modulePath.MatchString(dir) {
 		return errors.New("OpenSIPS module directory is required")
@@ -52,6 +65,17 @@ func run() error {
 	}
 	defer pool.Close()
 	store := configuration.Store{Pool: pool}
+	lock, err := os.OpenFile(activeConfig+".deployment-lock", os.O_CREATE|os.O_RDWR, 0600)
+	if err != nil {
+		return err
+	}
+	defer lock.Close()
+	if err := syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+		return fmt.Errorf("cannot lock local deployment: %w", err)
+	}
+	if recoveryID != 0 {
+		return recoverDeployment(ctx, store, recoveryID, modules)
+	}
 	operation, err := store.ClaimDeployment(ctx)
 	if errors.Is(err, configuration.ErrNotFound) {
 		return nil
@@ -113,8 +137,7 @@ func apply(store configuration.Store, operation configuration.Deployment, module
 		return "failed", err
 	}
 	defer os.Remove(backup)
-	backupPath := fmt.Sprintf("%s.before-%d", activeConfig, operation.ID)
-	if err := os.Link(backup, backupPath); err != nil {
+	if err := os.Link(backup, backupPath(operation.ID)); err != nil {
 		return "failed", errors.New("could not preserve the previous configuration")
 	}
 	if err := syncConfigDirectory(); err != nil {
@@ -126,18 +149,68 @@ func apply(store configuration.Store, operation configuration.Deployment, module
 	if err := activate(); err == nil {
 		return "applied", nil
 	}
-	restored, err := stagedConfig(previous, mode)
-	if err != nil {
-		return "recovery_required", err
-	}
-	defer os.Remove(restored)
-	if err := os.Rename(restored, activeConfig); err != nil {
-		return "recovery_required", err
-	}
-	if err := activate(); err != nil {
+	if err := restore(previous, mode); err != nil {
 		return "recovery_required", err
 	}
 	return "failed", errors.New("activation failed and the previous configuration was restored")
+}
+
+func backupPath(id int64) string {
+	return fmt.Sprintf("%s.before-%d", activeConfig, id)
+}
+
+func recoverDeployment(ctx context.Context, store configuration.Store, id int64, modules []byte) error {
+	operation, err := store.GetDeployment(ctx, id)
+	if err != nil || (operation.Status != "applying" && operation.Status != "recovery_required") {
+		return errors.New("operation is unavailable or does not require recovery")
+	}
+	path := backupPath(id)
+	info, err := os.Lstat(path)
+	if err != nil || !info.Mode().IsRegular() || info.Mode().Perm() != 0600 ||
+		info.Size() <= 0 || info.Size() > configuration.MaxArtifactBytes+4096 {
+		return errors.New("previous configuration backup is unavailable or invalid")
+	}
+	previous, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	if operation.PreviousRevisionID != nil {
+		base, err := store.Get(ctx, *operation.PreviousRevisionID)
+		if err != nil || !bytes.Equal(previous, append(bytes.Clone(modules), base.OpenSIPS...)) {
+			return errors.New("backup differs from the previous published revision")
+		}
+	}
+	current, mode, err := readActiveConfig()
+	if err != nil {
+		return err
+	}
+	if !bytes.Equal(current, previous) {
+		target, err := store.Get(ctx, operation.RevisionID)
+		if err != nil || !bytes.Equal(current, append(bytes.Clone(modules), target.OpenSIPS...)) {
+			return errors.New("active configuration differs from both known versions")
+		}
+	}
+	if err := restore(previous, mode); err != nil {
+		return err
+	}
+	finish, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := store.RecordDeploymentRecovery(finish, id); err != nil {
+		return fmt.Errorf("deployment %d: previous configuration restored but database reconciliation failed", id)
+	}
+	return nil
+}
+
+func restore(previous []byte, mode os.FileMode) error {
+	file, err := stagedConfig(previous, mode)
+	if err != nil {
+		return err
+	}
+	defer os.Remove(file)
+	if err := os.Rename(file, activeConfig); err != nil {
+		return err
+	}
+	return activate()
 }
 
 func validate(ctx context.Context, draft configuration.Draft) error {
