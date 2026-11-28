@@ -46,6 +46,9 @@ func compileDraft(ctx context.Context, client *http.Client, profile []byte) (str
 
 func registerConfiguration(router chi.Router, client *http.Client, identity auth.Store) {
 	store := configuration.Store{Pool: identity.Pool}
+	deploy := router.With(requirePermission(identity, "config:deploy"))
+	deploy.Post("/api/v1/config/publish", requestDeployment(store, "publish"))
+	deploy.Post("/api/v1/config/rollback", requestDeployment(store, "rollback"))
 	write := router.With(requirePermission(identity, "config:write"))
 	write.Post("/api/v1/config/drafts", func(w http.ResponseWriter, r *http.Request) {
 		user, ok := r.Context().Value(principalKey{}).(auth.Principal)
@@ -234,4 +237,35 @@ func registerConfiguration(router chi.Router, client *http.Client, identity auth
 			jsonResponse(w, http.StatusOK, draft)
 		}
 	})
+}
+
+func requestDeployment(store configuration.Store, operation string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		user, ok := r.Context().Value(principalKey{}).(auth.Principal)
+		if !ok {
+			authError(w, auth.ErrUnauthorized)
+			return
+		}
+		var input struct {
+			RevisionID        int64 `json:"revision_id"`
+			RestartAuthorized bool  `json:"restart_authorized"`
+		}
+		decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096))
+		decoder.DisallowUnknownFields()
+		if err := decoder.Decode(&input); err != nil || input.RevisionID <= 0 || decoder.Decode(&struct{}{}) != io.EOF {
+			jsonResponse(w, http.StatusBadRequest, map[string]string{"error": "invalid deployment request"})
+			return
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+		defer cancel()
+		deployment, err := store.RequestDeployment(ctx, input.RevisionID, user.ID, operation, input.RestartAuthorized)
+		switch {
+		case errors.Is(err, configuration.ErrDeploymentUnavailable):
+			jsonResponse(w, http.StatusConflict, map[string]string{"error": err.Error()})
+		case err != nil:
+			jsonResponse(w, http.StatusServiceUnavailable, map[string]string{"error": "deployment storage unavailable"})
+		default:
+			jsonResponse(w, http.StatusAccepted, deployment)
+		}
+	}
 }
