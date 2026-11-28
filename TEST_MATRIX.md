@@ -26,5 +26,6 @@
 | P1-TCP | Chamada B2BUA por TCP | VM Debian 13 e endpoints SIPp | Sinalização TCP nas duas pernas, Call-IDs distintos e áudio bidirecional PCMA via RTP UDP | Execução adiada | PENDING | Listeners, PCAP das duas pernas e análise de áudio | — |
 | P1-TLS | Chamada por TLS mútuo e casos de certificado inválido | VM Debian 13, PKI de laboratório e endpoints SIP TLS | TLS 1.2/1.3, validação dos certificados, chamada com áudio e rejeição de certificado ausente ou não confiável | Execução adiada | PENDING | Negociação TLS, logs SIP dos endpoints e análise de áudio | — |
 | P2-SRTP | Perfis RTP ↔ SDES e SDES ↔ SDES | VM Debian 13 e endpoints TLS/SRTP | Transportes previstos por perna, áudio bidirecional, rejeição de negociação incompatível e liberação da sessão | Execução adiada | PENDING | Logs SIP/SDP sem chaves, análise de áudio e respostas NG | — |
+| P2-CODECS | Política de codecs e telephone-event | VM Debian 13 e endpoints com ofertas SDP distintas | Oferta filtrada e ordenada, 488 sem codec permitido, preservação ou remoção de telephone-event conforme perfil | Execução adiada | PENDING | SDP das duas pernas e áudio PCMA/PCMU | — |
 
 A seção 41 do plano mestre é a referência para os testes SIP, mídia, roteamento, segurança, operações e desempenho ainda a detalhar. A seção 50 define o cenário integral de homologação.

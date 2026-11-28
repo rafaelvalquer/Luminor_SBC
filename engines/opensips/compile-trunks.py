@@ -1,6 +1,7 @@
 """Compile a private SIP trunk profile into the OpenSIPS B2BUA lab config."""
 
 import argparse
+from dataclasses import dataclass
 from ipaddress import IPv4Address, IPv4Network
 import json
 from pathlib import Path
@@ -11,6 +12,20 @@ TEMPLATE = Path(__file__).resolve().parent / "templates" / "p0.cfg"
 PRIVATE_NETWORKS = tuple(map(IPv4Network, ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")))
 SIP_PORTS = {"udp": 5060, "tcp": 5060, "tls": 5061}
 MEDIA_TYPES = {"rtp": "RTP/AVP", "sdes": "RTP/SAVP"}
+AUDIO_CODECS = ("PCMA", "PCMU", "G729", "G722", "opus")
+
+
+@dataclass(frozen=True)
+class MediaProfile:
+    caller: str
+    callee: str
+    allowed: tuple[str, ...]
+    preferred: tuple[str, ...]
+    telephone_event: bool
+
+    @property
+    def uses_sdes(self):
+        return "sdes" in (self.caller, self.callee)
 
 
 def require_fields(data, required):
@@ -136,7 +151,7 @@ def render_routes(rows, trunks, listener, digest, profiles):
         media = row.get("media_profile", "")
         if "media_profile" in row and (not isinstance(media, str) or media not in profiles):
             raise ValueError(f"route for {source} and {number} references an unknown media profile")
-        if media and "sdes" in profiles[media] and transport != "tls":
+        if media and profiles[media].uses_sdes and transport != "tls":
             raise ValueError(f"route for {source} and {number} requires TLS to protect SDES keys")
         routes[key] = (f"{scheme}:{number}@{ip}:{port}{suffix}", media)
 
@@ -197,6 +212,14 @@ def tls_parameters(settings, listener, trunks):
     return "\n".join(lines) + "\n"
 
 
+def read_codec_list(profile, field, values):
+    if (not isinstance(values, list)
+            or any(not isinstance(codec, str) or codec not in AUDIO_CODECS for codec in values)
+            or len(values) != len(set(values))):
+        raise ValueError(f"{profile}: {field} must list distinct supported audio codec names")
+    return tuple(values)
+
+
 def read_media_profiles(settings):
     if not isinstance(settings, dict):
         raise ValueError("media_profiles must be an object keyed by profile name")
@@ -204,24 +227,53 @@ def read_media_profiles(settings):
     for name, entry in settings.items():
         if not re.fullmatch(r"[a-z][a-z0-9_-]{0,31}", name):
             raise ValueError("media profile names must be lowercase identifiers")
-        require_fields(entry, ("caller", "callee"))
+        optional = ("allowed_codecs", "preferred_codecs", "telephone_event")
+        fields = ("caller", "callee")
+        if isinstance(entry, dict):
+            fields += tuple(field for field in optional if field in entry)
+        require_fields(entry, fields)
         legs = (entry["caller"], entry["callee"])
         if any(not isinstance(mode, str) or mode not in MEDIA_TYPES for mode in legs):
             raise ValueError(f"{name}: media transport must be rtp or sdes")
-        profiles[name] = legs
+        allowed = read_codec_list(name, "allowed_codecs", entry.get("allowed_codecs", []))
+        preferred = read_codec_list(name, "preferred_codecs", entry.get("preferred_codecs", []))
+        if "allowed_codecs" in entry and not allowed:
+            raise ValueError(f"{name}: allowed_codecs must be non-empty when supplied")
+        if not set(preferred).issubset(allowed):
+            raise ValueError(f"{name}: preferred_codecs must be included in allowed_codecs")
+        telephone_event = entry.get("telephone_event", True)
+        if type(telephone_event) is not bool:
+            raise ValueError(f"{name}: telephone_event must be true or false")
+        profiles[name] = MediaProfile(*legs, allowed, preferred, telephone_event)
     return profiles
 
 
 def render_media_profiles(profiles):
     lines = []
-    for name, (caller, callee) in sorted(profiles.items()):
+    for name, profile in sorted(profiles.items()):
         lines.extend([
             f'    if ($var(media_profile) == "{name}") {{',
-            f'        $rtp_relay(type) = "{MEDIA_TYPES[caller]}";',
-            f'        $rtp_relay_peer(type) = "{MEDIA_TYPES[callee]}";',
+            f'        $rtp_relay(type) = "{MEDIA_TYPES[profile.caller]}";',
+            f'        $rtp_relay_peer(type) = "{MEDIA_TYPES[profile.callee]}";',
         ])
-        if "sdes" in (caller, callee):
-            lines.append('        $rtp_relay_ctx(flags) = "DTLS=off";')
+        flags = ["DTLS=off"] if profile.uses_sdes else []
+        if profile.allowed:
+            checks = " || ".join(f'codec_exists("{codec}")' for codec in profile.allowed)
+            lines.extend([
+                f'        if (!stream_exists("^audio$") || !({checks})) {{',
+                '            send_reply(488, "No Supported Audio Codec");',
+                "            exit;",
+                "        }",
+            ])
+            flags.append("codec-strip-all")
+            flags.extend(f"codec-except-{codec}" for codec in profile.allowed)
+            if profile.telephone_event:
+                flags.append("codec-except-telephone-event")
+            flags.extend(f"codec-offer-{codec}" for codec in profile.preferred)
+        elif not profile.telephone_event:
+            flags.append("codec-strip-telephone-event")
+        if flags:
+            lines.append(f'        $rtp_relay_ctx(flags) = "{" ".join(flags)}";')
         lines.append("    }")
     return "".join(f"{line}\n" for line in lines)
 

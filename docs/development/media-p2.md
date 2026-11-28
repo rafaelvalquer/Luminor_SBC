@@ -25,3 +25,23 @@ Use o perfil TLS mútuo do [guia da P1](trunks-p1.md). Acrescente o objeto `medi
 4. Repita com um endpoint de saída que só ofereça RTP e confirme se a rota SDES rejeita a negociação incompatível. Confira ainda o encerramento por BYE e a liberação da sessão com a sonda NG.
 
 [OpenSIPS RTP Relay](https://docs.opensips.org/manual/3-6/modules/rtp_relay/) · [Protocolo de controle do RTPengine](https://github.com/sipwise/rtpengine/blob/mr12.5/docs/ng_control_protocol.md)
+
+## Lista e preferência de codecs
+
+Um perfil pode limitar a oferta de áudio aos codecs configurados e preferir um subconjunto na ordem indicada:
+
+```json
+"g711": {
+  "caller": "rtp",
+  "callee": "rtp",
+  "allowed_codecs": ["PCMA", "PCMU"],
+  "preferred_codecs": ["PCMA"],
+  "telephone_event": true
+}
+```
+
+O compilador reconhece `PCMA`, `PCMU`, `G729`, `G722` e `opus`. Os nomes são exatos e as listas rejeitam duplicatas. Uma rota com lista de codecs exige SDP de áudio no primeiro INVITE e retorna 488 se a oferta inicial não contiver nenhum codec permitido. O RTPengine filtra a oferta e ordena os codecs presentes. O perfil preserva `telephone-event` por padrão quando oferecido. Defina `false` para removê-lo da oferta.
+
+Este perfil negocia um codec comum sem adicionar um codec ausente da oferta. A variante de transcoding da P0 continua disponível no [guia do laboratório](laboratorio-p0.md). O suporte efetivo de cada codec depende da build e da validação na bancada.
+
+Para a validação, ofereça PCMU, PCMA e um codec fora da lista e verifique no SDP de saída que somente os permitidos aparecem e PCMA vem primeiro. Repita com apenas um codec fora da lista e espere 488 antes da criação da perna de saída. Confirme a preservação ou remoção de `telephone-event` com os dois valores do perfil. A aplicação da política a novas ofertas dentro do diálogo ainda precisa ser verificada. [Operações de SDP do OpenSIPS](https://docs.opensips.org/manual/3-6/modules/sipmsgops/)
