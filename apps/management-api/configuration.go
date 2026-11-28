@@ -158,6 +158,30 @@ func registerConfiguration(router chi.Router, client *http.Client, identity auth
 	})
 
 	read := router.With(requirePermission(identity, "config:read"))
+	read.Get("/api/v1/config/versions/{id}/compare", func(w http.ResponseWriter, r *http.Request) {
+		targetID, targetErr := strconv.ParseInt(chi.URLParam(r, "id"), 10, 64)
+		baseID, baseErr := strconv.ParseInt(r.URL.Query().Get("base"), 10, 64)
+		if targetErr != nil || baseErr != nil || targetID <= 0 || baseID <= 0 {
+			jsonResponse(w, http.StatusBadRequest, map[string]string{"error": "invalid revision ID"})
+			return
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+		defer cancel()
+		base, err := store.Get(ctx, baseID)
+		if err == nil {
+			var target configuration.Draft
+			target, err = store.Get(ctx, targetID)
+			if err == nil {
+				jsonResponse(w, http.StatusOK, configuration.Compare(base, target))
+				return
+			}
+		}
+		if errors.Is(err, configuration.ErrNotFound) {
+			jsonResponse(w, http.StatusNotFound, map[string]string{"error": "revision not found"})
+			return
+		}
+		jsonResponse(w, http.StatusServiceUnavailable, map[string]string{"error": "draft storage unavailable"})
+	})
 	read.Get("/api/v1/config/versions/{id}/validations", func(w http.ResponseWriter, r *http.Request) {
 		id, err := strconv.ParseInt(chi.URLParam(r, "id"), 10, 64)
 		if err != nil || id <= 0 {
