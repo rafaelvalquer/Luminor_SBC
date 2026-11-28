@@ -14,7 +14,18 @@ Substitua `admin@sbc-lab` pelo seu destino. O script consulta o sistema, a arqui
 
 Use uma rede privada isolada, sem NAT. Os arquivos do laboratório usam UAC `192.168.56.10`, SBC `192.168.56.20` e UAS `192.168.56.30`. Se a rede for diferente, ajuste os endereços nos dois arquivos de engine e nos comandos abaixo. Permita UDP 5060 entre os participantes, UDP 20000–20199 com destino ao SBC, UDP 21000 no UAC e UDP 22000 no UAS. Restrinja essas portas aos participantes. Mantenha o controle NG em `127.0.0.1:2223`.
 
-Na VM SBC, instale OpenSIPS 3.6 LTS e o módulo RTPengine de um repositório OpenSIPS autenticado para Debian 13, além de `rtpengine-daemon` e `tcpdump`. Nos endpoints, instale `sip-tester` e `ffmpeg`. Na máquina que analisa a captura, instale `tshark`, `ffmpeg` e `python3`. Registre versões exatas com `dpkg-query -W opensips opensips-rtpengine-module rtpengine-daemon` no SBC e `dpkg-query -W sip-tester ffmpeg` nas pontas. Verifique `sipp -v` e o suporte a streaming na build.
+Na VM SBC, configure o [repositório APT oficial do OpenSIPS](https://apt.opensips.org/packages.html?os=trixie) para **Trixie, série 3.6 releases**, com a chave indicada pelo fornecedor. Confirme a origem e a série do candidato antes de instalar:
+
+```bash
+sudo apt update
+apt-cache policy opensips opensips-rtpengine-module rtpengine-daemon
+sudo apt install opensips opensips-rtpengine-module rtpengine-daemon tcpdump
+dpkg-query -W opensips opensips-rtpengine-module rtpengine-daemon
+```
+
+Nos endpoints Debian 13, instale `sip-tester ffmpeg tcpdump` via APT e registre as versões com `dpkg-query -W sip-tester ffmpeg`. Os cenários usam SIPp 3.7.3, com o placeholder `[rtpstream_audio_port]` para anunciar a porta realmente aberta pelo streaming. Na máquina de análise, instale `tshark ffmpeg python3`.
+
+Use o mesmo checkout nos três hosts. Em instalação nova, clone a branch com `git clone --branch feature/luminor-sbc-v0.1 https://github.com/rafaelvalquer/Luminor_SBC.git` ou copie os arquivos do commit do teste quando ele estiver apenas localmente.
 
 Antes de iniciar, confirme que os serviços padrão dos pacotes não ocupam os listeners deste laboratório. Use a máquina dedicada para a execução em primeiro plano. A partir da raiz do repositório, localize os módulos empacotados e valide a configuração, então inicie as engines em terminais separados:
 
@@ -42,11 +53,14 @@ sudo tcpdump -ni any -s 0 -w /tmp/luminor-p0.pcap \
 
 ## Executar uma chamada
 
+Inicie uma captura em cada endpoint antes de rodar o SIPp. No UAC use `sudo tcpdump -ni any -s 0 -w /tmp/p0-uac.pcap 'udp dst port 21000'`. No UAS use `sudo tcpdump -ni any -s 0 -w /tmp/p0-uas.pcap 'udp dst port 22000'`. As capturas nas pontas confirmam chegada dos pacotes, além da saída observada no SBC.
+
 No UAS, a partir do diretório `lab/sipp`:
 
 ```bash
 ffmpeg -y -f lavfi -i 'sine=frequency=880:sample_rate=8000:duration=4' -ac 1 -f alaw uas.alaw
-sipp -sf p0-uas.xml -i 192.168.56.30 -p 5060 -mi 192.168.56.30 -mp 22000 \
+sipp -sf p0-uas.xml -i 192.168.56.30 -p 5060 -mi 192.168.56.30 \
+  -min_rtp_port 22000 -max_rtp_port 22001 \
   -m 1 -l 1 -trace_msg -trace_err -timeout 30s -timeout_error
 ```
 
@@ -55,7 +69,8 @@ No UAC, também em `lab/sipp`:
 ```bash
 ffmpeg -y -f lavfi -i 'sine=frequency=440:sample_rate=8000:duration=4' -ac 1 -f alaw uac.alaw
 sipp 192.168.56.20:5060 -sf p0-uac.xml -i 192.168.56.10 -p 5060 \
-  -mi 192.168.56.10 -mp 21000 -m 1 -l 1 -trace_msg -trace_err -timeout 30s -timeout_error
+  -mi 192.168.56.10 -min_rtp_port 21000 -max_rtp_port 21001 \
+  -m 1 -l 1 -trace_msg -trace_err -timeout 30s -timeout_error
 ```
 
 Confirme uma chamada bem-sucedida em cada execução SIPp. Encerre a captura e guarde o PCAP, logs e resultados brutos fora do repositório.
@@ -66,17 +81,23 @@ Confirme uma chamada bem-sucedida em cada execução SIPp. Encerre a captura e g
 tshark -r luminor-p0.pcap -Y sip -T fields \
   -e ip.src -e ip.dst -e sip.Call-ID -e sip.CSeq.method -e sip.Status-Code
 
-for port in 21000 22000; do
-  tshark -r luminor-p0.pcap -d "udp.port==$port,rtp" \
-    -Y "ip.src == 192.168.56.20 && udp.dstport == $port && rtp.p_type == 8" \
+set -o pipefail
+for endpoint in uac uas; do
+  case "$endpoint" in
+    uac) ip=192.168.56.10; port=21000 ;;
+    uas) ip=192.168.56.30; port=22000 ;;
+  esac
+  tshark -r "p0-$endpoint.pcap" -d "udp.port==$port,rtp" \
+    -Y "ip.src == 192.168.56.20 && ip.dst == $ip && udp.dstport == $port && rtp.p_type == 8" \
     -T fields -e rtp.payload |
     python3 -c 'import sys; sys.stdout.buffer.write(bytes.fromhex(sys.stdin.read().replace(":", "")))' \
-    > "received-$port.alaw"
-  ffmpeg -y -f alaw -ar 8000 -ac 1 -i "received-$port.alaw" "received-$port.wav"
+    > "received-$port.alaw" || exit 1
+  ffmpeg -y -f alaw -ar 8000 -ac 1 -i "received-$port.alaw" -c:a pcm_s16le "received-$port.wav" || exit 1
 done
+python3 lab/sipp/check-pcma-tones.py received-21000.wav received-22000.wav
 ```
 
-Confira que os WAVs contêm aproximadamente quatro segundos de áudio. Verifique o pico espectral no áudio decodificado, 880 Hz no UAC (21000) e 440 Hz no UAS (22000). O PCAP precisa mostrar os endereços e portas anunciados no SDP e confirmar que ambos os destinos receberam mídia do SBC. Verifique o delete no controle NG e a liberação de recursos após BYE.
+O verificador exige de 3,6 a 4,2 segundos em cada WAV e presença dominante do tom esperado em pelo menos 90% das janelas analisadas. Espera-se 880 Hz no UAC (21000) e 440 Hz no UAS (22000). O processo retorna zero quando os dois lados passam. Confira também os endereços e as portas no SDP e o delete no controle NG após BYE.
 
 Critérios de evidência para a primeira chamada:
 

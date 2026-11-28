@@ -17,7 +17,7 @@ o=sipp 1 1 IN IP4 [media_ip]
 s=Luminor P0
 c=IN IP4 [media_ip]
 t=0 0
-m=audio [media_port] RTP/AVP 8
+m=audio [rtpstream_audio_port] RTP/AVP 8
 a=rtpmap:8 PCMA/8000
 a=sendrecv
   ]]></send>

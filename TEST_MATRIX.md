@@ -8,6 +8,7 @@
 | P0-CFG | Configuração e listeners das engines | VM Debian 13 amd64 | `opensips -C` aprovado, OpenSIPS em UDP 5060 no IP de laboratório e RTPengine NG em loopback | Pendente | PENDING | Saída de validação, logs e `ss -lunp` | — |
 | P0-SIP | INVITE, ACK e BYE UDP com duas pernas | VM SBC e endpoints SIPp | Chamada estabelecida e encerrada, Call-IDs distintos | Pendente | PENDING | PCAP e logs das duas pernas | — |
 | P0-RTP | PCMA nas duas pernas | VM SBC e endpoints de mídia | Tons distintos decodificados nos dois sentidos através do relay | Pendente | PENDING | PCAP, SDP e análise de áudio | — |
+| P0-RTP-CHECK | Verificador de tom nos WAVs decodificados | Máquina de análise com Python 3 | Código 0 com 880 Hz no UAC e 440 Hz no UAS, erro em caso de sinal ausente ou trocado | Pendente de execução | PENDING | `lab/sipp/check-pcma-tones.py` e saída do processo | — |
 | P0-XCODE | PCMA ↔ G.729 | VM SBC e endpoints de mídia | Codecs confirmados em cada perna, sinais decodificados nas duas pontas e recursos liberados | Pendente | PENDING | SDP, análise do áudio e contadores da engine | — |
 | P0-ACL | Origem e destino fora da política | Rede isolada | Rejeição sem INVITE na perna de saída | Pendente | PENDING | Log e captura nos dois lados | — |
 | P0-BASE | Baseline do laboratório | VM SBC e geradores externos | Registrar cenário, versões, CPU, RAM e resultados brutos | Pendente | PENDING | Relatório reproduzível | — |
