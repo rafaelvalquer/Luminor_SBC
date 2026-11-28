@@ -8,6 +8,7 @@ Type=exec
 DynamicUser=yes
 SupplementaryGroups=luminor-control
 LoadCredential=db_url:/etc/luminor/sbc/api-db-url
+LoadCredential=totp_key:/etc/luminor/sbc/totp-key
 ExecStart=/opt/luminor/sbc/bin/luminor-management-api
 Restart=on-failure
 RestartSec=3s

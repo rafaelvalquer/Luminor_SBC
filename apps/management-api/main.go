@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -101,6 +102,7 @@ func loginHandler(store auth.Store) http.HandlerFunc {
 		var input struct {
 			Username string `json:"username"`
 			Password string `json:"password"`
+			OTP      string `json:"otp,omitempty"`
 		}
 		decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096))
 		decoder.DisallowUnknownFields()
@@ -112,7 +114,7 @@ func loginHandler(store auth.Store) http.HandlerFunc {
 		defer clear(password)
 		ctx, cancel := context.WithTimeout(r.Context(), 4*time.Second)
 		defer cancel()
-		login, err := store.Login(ctx, input.Username, password)
+		login, err := store.Login(ctx, input.Username, password, input.OTP)
 		if err != nil {
 			authError(w, err)
 			return
@@ -150,6 +152,7 @@ func agentRequest(ctx context.Context, client *http.Client, path string, dest an
 func routes(client *http.Client, store auth.Store) http.Handler {
 	router := chi.NewRouter()
 	registerUsers(router.With(requirePermission(store, "users:manage")), store)
+	registerTOTP(router.With(requirePermission(store, "")), store)
 	router.Post("/api/v1/auth/login", loginHandler(store))
 	router.With(requirePermission(store, "")).Post("/api/v1/auth/logout", func(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
@@ -243,16 +246,36 @@ func serve(ctx context.Context, socket string, store auth.Store) error {
 
 func main() {
 	credential := ""
+	totpCredential := ""
 	if directory := os.Getenv("CREDENTIALS_DIRECTORY"); directory != "" {
 		credential = filepath.Join(directory, "db_url")
+		totpCredential = filepath.Join(directory, "totp_key")
 	}
 	dbPath := flag.String("db-url-file", credential, "path to the PostgreSQL connection string file")
+	totpPath := flag.String("totp-key-file", totpCredential, "path to the hex-encoded TOTP encryption key")
 	socket := flag.String("agent-socket", "/run/luminor-sbc-agent/control.sock", "node agent Unix socket")
 	flag.Parse()
 	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stderr, nil)))
 	raw, err := os.ReadFile(*dbPath)
 	if err != nil || strings.TrimSpace(string(raw)) == "" {
 		slog.Error("could not load PostgreSQL configuration")
+		os.Exit(1)
+	}
+	keyText, err := os.ReadFile(*totpPath)
+	if err != nil {
+		slog.Error("could not load TOTP encryption key")
+		os.Exit(1)
+	}
+	key, err := hex.DecodeString(strings.TrimSpace(string(keyText)))
+	clear(keyText)
+	if err != nil {
+		slog.Error("invalid TOTP encryption key encoding")
+		os.Exit(1)
+	}
+	totp, err := auth.NewTOTP(key)
+	clear(key)
+	if err != nil {
+		slog.Error("invalid TOTP encryption key", "error", err)
 		os.Exit(1)
 	}
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -270,7 +293,7 @@ func main() {
 		os.Exit(1)
 	}
 	defer pool.Close()
-	if err := serve(ctx, *socket, auth.Store{Pool: pool}); err != nil {
+	if err := serve(ctx, *socket, auth.Store{Pool: pool, TOTP: totp}); err != nil {
 		slog.Error("management API stopped", "error", err)
 		os.Exit(1)
 	}

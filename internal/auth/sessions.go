@@ -32,6 +32,7 @@ type Login struct {
 
 type Store struct {
 	Pool *pgxpool.Pool
+	TOTP *TOTP
 }
 
 func tokenDigest(token string) ([32]byte, error) {
@@ -46,7 +47,7 @@ func tokenDigest(token string) ([32]byte, error) {
 	return sha256.Sum256([]byte(token)), nil
 }
 
-func (s Store) Login(ctx context.Context, username string, password []byte) (Login, error) {
+func (s Store) Login(ctx context.Context, username string, password []byte, otp string) (Login, error) {
 	var login Login
 	if !usernamePattern.MatchString(username) || len(password) == 0 || len(password) > MaxPasswordBytes {
 		return login, ErrUnauthorized
@@ -74,7 +75,37 @@ func (s Store) Login(ctx context.Context, username string, password []byte) (Log
 	defer clear(secret[:])
 	token := base64.RawURLEncoding.EncodeToString(secret[:])
 	digest := sha256.Sum256([]byte(token))
-	err = s.Pool.QueryRow(ctx, `
+	tx, err := s.Pool.Begin(ctx)
+	if err != nil {
+		return login, err
+	}
+	defer tx.Rollback(context.Background())
+	if err := lockIdentity(ctx, tx, login.User.ID); err != nil {
+		return login, err
+	}
+	var sealed []byte
+	var lastStep int64
+	err = tx.QueryRow(ctx, `
+		SELECT sealed_secret, last_step FROM luminor.user_totp
+		WHERE user_id = $1 AND enabled_at IS NOT NULL`, login.User.ID).Scan(&sealed, &lastStep)
+	if err == nil {
+		step, verifyErr := s.TOTP.verify(login.User.ID, sealed, otp, lastStep, time.Now())
+		if verifyErr != nil {
+			return login, verifyErr
+		}
+		result, updateErr := tx.Exec(ctx, `
+			UPDATE luminor.user_totp SET last_step = $2 WHERE user_id = $1 AND last_step < $2`,
+			login.User.ID, step)
+		if updateErr != nil {
+			return login, updateErr
+		}
+		if result.RowsAffected() != 1 {
+			return login, ErrUnauthorized
+		}
+	} else if !errors.Is(err, pgx.ErrNoRows) {
+		return login, err
+	}
+	err = tx.QueryRow(ctx, `
 		WITH created AS (
 			INSERT INTO luminor.sessions (token_hash, user_id, expires_at)
 			SELECT $1, id, CURRENT_TIMESTAMP + INTERVAL '8 hours'
@@ -89,6 +120,9 @@ func (s Store) Login(ctx context.Context, username string, password []byte) (Log
 		return login, ErrUnauthorized
 	}
 	if err != nil {
+		return login, err
+	}
+	if err := tx.Commit(ctx); err != nil {
 		return login, err
 	}
 	login.Token = token

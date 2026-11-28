@@ -11,7 +11,7 @@ Na VM Debian 13, instale o binário em `/opt/luminor/sbc/bin/luminor-management-
 
 Prepare o [banco de identidade](identity-postgresql.md) e o primeiro administrador. Grave a configuração de conexão da função PostgreSQL da API em `/etc/luminor/sbc/api-db-url`, com permissão 0600 e acesso restrito a root. O systemd entrega o valor ao processo por `LoadCredential`. Para execução manual, informe `-db-url-file`. A credencial de operação anterior deixa de ser aceita.
 
-Use uma função PostgreSQL separada da função de migração. Ela precisa de `CONNECT` no banco, `USAGE` no schema `luminor`, `SELECT` em `users`, `roles`, `role_permissions` e `sessions`, `INSERT` em `sessions` e `audit_events`, `INSERT (username, password_hash, role_name)` em `users` e `UPDATE (revoked_at)` em `sessions`.
+Use uma função PostgreSQL separada da função de migração. Ela precisa de `CONNECT` no banco, `USAGE` no schema `luminor`, `SELECT` em `users`, `roles`, `role_permissions`, `sessions` e `user_totp`, `INSERT` em `sessions`, `audit_events` e `user_totp`, `INSERT (username, password_hash, role_name)` em `users`, `UPDATE (revoked_at)` em `sessions` e `UPDATE` em `user_totp`.
 
 Envie `{"username":"admin","password":"..."}` em `POST /api/v1/auth/login` usando um cliente que leia a senha por entrada protegida. O retorno inclui `access_token` e `expires_at`. Use o token em `Authorization: Bearer`. A sessão expira em oito horas, armazena no PostgreSQL somente o hash do token e pode ser revogada por `POST /api/v1/auth/logout`. O login limita a taxa e a quantidade de verificações Argon2 concorrentes no processo.
 
@@ -19,4 +19,18 @@ Envie `{"username":"admin","password":"..."}` em `POST /api/v1/auth/login` usand
 
 Com um token de administrador, `GET /api/v1/roles` lista papéis e permissões. `GET /api/v1/users?limit=25` lista usuários sem verificadores de senha. Se houver `next_after` na resposta, informe o valor no parâmetro `after` da próxima consulta. `POST /api/v1/users` recebe um objeto com `username`, `role` e `password`. A senha é enviada pela mesma via protegida do login. O retorno 201 identifica o usuário criado e 409 indica nome duplicado. A criação é gravada junto com o evento de auditoria. As três operações exigem `users:manage`.
 
-Valide o login, a revogação, a criação de usuários, os papéis e os códigos HTTP na VM. A integração com MFA, a edição de contas e a interface web ainda estão pendentes. [Chi Router 5.5.0](https://github.com/go-chi/chi/releases/tag/v5.5.0)
+## MFA por TOTP
+
+Aplique a migração de TOTP e crie `/etc/luminor/sbc/totp-key` com 32 bytes aleatórios codificados em hexadecimal. O comando abaixo cria o arquivo com permissão 0600 e recusa sobrescrita:
+
+```bash
+sudo bash -c 'umask 077; set -C; openssl rand -hex 32 > /etc/luminor/sbc/totp-key'
+```
+
+O systemd entrega a chave por `LoadCredential`. Para execução manual, use `-totp-key-file`. Guarde a chave em backup protegido separado do banco. O serviço precisa da mesma chave para verificar contas já inscritas.
+
+1. Com uma sessão autenticada, envie a senha atual a `POST /api/v1/auth/totp/setup`. Importe a URI recebida em um aplicativo autenticador. Ela contém um segredo e deve permanecer privada.
+2. Envie `{"otp":"123456"}`, substituindo pelo código do aplicativo, a `POST /api/v1/auth/totp/confirm` dentro de dez minutos. Após cinco códigos inválidos, reinicie o cadastro. A confirmação ativa TOTP e revoga todas as sessões daquele usuário.
+3. Faça login novamente com usuário, senha e o próximo código no campo `otp`. O servidor aceita uma janela de 30 segundos antes e depois da atual e recusa a reutilização de um código já aceito.
+
+Valide o login, a revogação, a criação de usuários, os papéis e os códigos HTTP na VM. Para MFA, inclua a rejeição de código inválido, a repetição de código aceito e a revogação das sessões anteriores. A recuperação de MFA, a edição de contas e a interface web continuam pendentes. [Chi Router 5.5.0](https://github.com/go-chi/chi/releases/tag/v5.5.0) · [RFC 6238](https://www.rfc-editor.org/rfc/rfc6238)
