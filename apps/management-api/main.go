@@ -2,9 +2,6 @@ package main
 
 import (
 	"context"
-	"crypto/sha256"
-	"crypto/subtle"
-	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -17,35 +14,19 @@ import (
 	"os/signal"
 	"path/filepath"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/rafaelvalquer/Luminor_SBC/internal/auth"
 	"github.com/rafaelvalquer/Luminor_SBC/internal/media"
 	"github.com/rafaelvalquer/Luminor_SBC/internal/system"
 )
 
 const listenAddress = "127.0.0.1:8080"
 const maxAgentResponse = 128 << 10
-
-func tokenHash(path string) ([32]byte, error) {
-	var zero [32]byte
-	file, err := os.Open(path)
-	if err != nil {
-		return zero, err
-	}
-	defer file.Close()
-	raw, err := io.ReadAll(io.LimitReader(file, 256))
-	if err != nil {
-		return zero, err
-	}
-	token := strings.TrimSpace(string(raw))
-	decoded, err := base64.RawURLEncoding.Strict().DecodeString(token)
-	if err != nil || len(decoded) != 32 || len(raw) >= 256 {
-		return zero, errors.New("API token file must contain a 32-byte token encoded as unpadded base64url")
-	}
-	return sha256.Sum256([]byte(token)), nil
-}
 
 func jsonResponse(w http.ResponseWriter, status int, data any) {
 	w.Header().Set("Content-Type", "application/json")
@@ -55,19 +36,86 @@ func jsonResponse(w http.ResponseWriter, status int, data any) {
 	_ = json.NewEncoder(w).Encode(data)
 }
 
-func requireToken(expected [32]byte) func(http.Handler) http.Handler {
+func bearerToken(r *http.Request) string {
+	scheme, token, found := strings.Cut(r.Header.Get("Authorization"), " ")
+	if !found || !strings.EqualFold(scheme, "Bearer") {
+		return ""
+	}
+	return token
+}
+
+func authError(w http.ResponseWriter, err error) {
+	switch {
+	case errors.Is(err, auth.ErrUnauthorized):
+		w.Header().Set("WWW-Authenticate", `Bearer realm="Luminor SBC"`)
+		jsonResponse(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
+	case errors.Is(err, auth.ErrForbidden):
+		jsonResponse(w, http.StatusForbidden, map[string]string{"error": "forbidden"})
+	default:
+		jsonResponse(w, http.StatusServiceUnavailable, map[string]string{"error": "identity service unavailable"})
+	}
+}
+
+func requirePermission(store auth.Store, permission string) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			scheme, rawToken, found := strings.Cut(r.Header.Get("Authorization"), " ")
-			actual := sha256.Sum256([]byte(rawToken))
-			if !found || !strings.EqualFold(scheme, "Bearer") ||
-				subtle.ConstantTimeCompare(expected[:], actual[:]) != 1 {
-				w.Header().Set("WWW-Authenticate", `Bearer realm="Luminor SBC"`)
-				jsonResponse(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
+			ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+			_, err := store.Authorize(ctx, bearerToken(r), permission)
+			cancel()
+			if err != nil {
+				authError(w, err)
 				return
 			}
 			next.ServeHTTP(w, r)
 		})
+	}
+}
+
+func loginHandler(store auth.Store) http.HandlerFunc {
+	var mu sync.Mutex
+	var next time.Time
+	active := make(chan struct{}, 2)
+	return func(w http.ResponseWriter, r *http.Request) {
+		now := time.Now()
+		mu.Lock()
+		limited := now.Before(next)
+		if !limited {
+			next = now.Add(250 * time.Millisecond)
+		}
+		mu.Unlock()
+		if !limited {
+			select {
+			case active <- struct{}{}:
+				defer func() { <-active }()
+			default:
+				limited = true
+			}
+		}
+		if limited {
+			w.Header().Set("Retry-After", "1")
+			jsonResponse(w, http.StatusTooManyRequests, map[string]string{"error": "login rate limit exceeded"})
+			return
+		}
+		var input struct {
+			Username string `json:"username"`
+			Password string `json:"password"`
+		}
+		decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096))
+		decoder.DisallowUnknownFields()
+		if err := decoder.Decode(&input); err != nil || decoder.Decode(&struct{}{}) != io.EOF {
+			jsonResponse(w, http.StatusBadRequest, map[string]string{"error": "invalid login request"})
+			return
+		}
+		password := []byte(input.Password)
+		defer clear(password)
+		ctx, cancel := context.WithTimeout(r.Context(), 4*time.Second)
+		defer cancel()
+		login, err := store.Login(ctx, input.Username, password)
+		if err != nil {
+			authError(w, err)
+			return
+		}
+		jsonResponse(w, http.StatusOK, login)
 	}
 }
 
@@ -97,9 +145,19 @@ func agentRequest(ctx context.Context, client *http.Client, path string, dest an
 	return response.StatusCode, nil
 }
 
-func routes(client *http.Client, credential [32]byte) http.Handler {
+func routes(client *http.Client, store auth.Store) http.Handler {
 	router := chi.NewRouter()
-	router.Use(requireToken(credential))
+	router.Post("/api/v1/auth/login", loginHandler(store))
+	router.With(requirePermission(store, "")).Post("/api/v1/auth/logout", func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+		defer cancel()
+		if err := store.Revoke(ctx, bearerToken(r)); err != nil {
+			authError(w, err)
+			return
+		}
+		w.Header().Set("Cache-Control", "no-store")
+		w.WriteHeader(http.StatusNoContent)
+	})
 	engineReport := func(requireHealthy bool) http.HandlerFunc {
 		return func(w http.ResponseWriter, r *http.Request) {
 			var report system.Report
@@ -116,9 +174,10 @@ func routes(client *http.Client, credential [32]byte) http.Handler {
 			jsonResponse(w, status, report)
 		}
 	}
-	router.Get("/api/v1/system/status", engineReport(false))
-	router.Get("/api/v1/system/health", engineReport(true))
-	router.Get("/api/v1/media/sessions", func(w http.ResponseWriter, r *http.Request) {
+	systemRead := router.With(requirePermission(store, "system:read"))
+	systemRead.Get("/api/v1/system/status", engineReport(false))
+	systemRead.Get("/api/v1/system/health", engineReport(true))
+	router.With(requirePermission(store, "media:read")).Get("/api/v1/media/sessions", func(w http.ResponseWriter, r *http.Request) {
 		var sessions media.SessionList
 		status, err := agentRequest(r.Context(), client, "/v1/media/sessions", &sessions)
 		if err != nil || status != http.StatusOK || sessions.Calls == nil {
@@ -130,7 +189,7 @@ func routes(client *http.Client, credential [32]byte) http.Handler {
 	return router
 }
 
-func serve(ctx context.Context, socket string, credential [32]byte) error {
+func serve(ctx context.Context, socket string, store auth.Store) error {
 	transport := &http.Transport{
 		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
 			return (&net.Dialer{Timeout: time.Second}).DialContext(ctx, "unix", socket)
@@ -152,7 +211,7 @@ func serve(ctx context.Context, socket string, credential [32]byte) error {
 	}
 	defer listener.Close()
 	server := &http.Server{
-		Handler:           routes(client, credential),
+		Handler:           routes(client, store),
 		ReadHeaderTimeout: 2 * time.Second,
 		ReadTimeout:       4 * time.Second,
 		WriteTimeout:      7 * time.Second,
@@ -182,20 +241,33 @@ func serve(ctx context.Context, socket string, credential [32]byte) error {
 func main() {
 	credential := ""
 	if directory := os.Getenv("CREDENTIALS_DIRECTORY"); directory != "" {
-		credential = filepath.Join(directory, "api_token")
+		credential = filepath.Join(directory, "db_url")
 	}
-	tokenPath := flag.String("token-file", credential, "path to the API service token file")
+	dbPath := flag.String("db-url-file", credential, "path to the PostgreSQL connection string file")
 	socket := flag.String("agent-socket", "/run/luminor-sbc-agent/control.sock", "node agent Unix socket")
 	flag.Parse()
 	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stderr, nil)))
-	hash, err := tokenHash(*tokenPath)
-	if err != nil {
-		slog.Error("could not load API service token", "error", err)
+	raw, err := os.ReadFile(*dbPath)
+	if err != nil || strings.TrimSpace(string(raw)) == "" {
+		slog.Error("could not load PostgreSQL configuration")
 		os.Exit(1)
 	}
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
-	if err := serve(ctx, *socket, hash); err != nil {
+	config, err := pgxpool.ParseConfig(strings.TrimSpace(string(raw)))
+	clear(raw)
+	if err != nil {
+		slog.Error("invalid PostgreSQL configuration")
+		os.Exit(1)
+	}
+	config.MaxConns = 8
+	pool, err := pgxpool.NewWithConfig(ctx, config)
+	if err != nil {
+		slog.Error("could not initialize PostgreSQL connection pool")
+		os.Exit(1)
+	}
+	defer pool.Close()
+	if err := serve(ctx, *socket, auth.Store{Pool: pool}); err != nil {
 		slog.Error("management API stopped", "error", err)
 		os.Exit(1)
 	}

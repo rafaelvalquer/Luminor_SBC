@@ -26,4 +26,4 @@ unset bootstrap_password
 
 O comando recebe a senha pela entrada padrão e armazena um verificador Argon2id com salt aleatório. Use uma senha exclusiva de 15 a 256 bytes. A criação e o registro de auditoria usam a mesma transação e o comando recusa uma segunda criação depois que houver qualquer conta no banco.
 
-Na validação futura, confirme que a migração cria os papéis admin, operator e viewer e que a primeira execução insere uma conta e um evento de auditoria. Repita a execução para verificar a recusa e confirme a integridade das linhas existentes. O login da API e o uso das sessões serão integrados separadamente. [pgx 5.7.6](https://github.com/jackc/pgx/tree/v5.7.6)
+Na validação futura, confirme que a migração cria os papéis admin, operator e viewer e que a primeira execução insere uma conta e um evento de auditoria. Repita a execução para verificar a recusa e confirme a integridade das linhas existentes. Em seguida, configure a [API administrativa](management-api.md) para usar o banco de identidade. [pgx 5.7.6](https://github.com/jackc/pgx/tree/v5.7.6)
