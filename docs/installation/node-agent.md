@@ -23,4 +23,8 @@ Repita a consulta de saúde com uma engine indisponível e verifique 503. Confir
 - `engines/opensips/compile-trunks.py` → `/opt/luminor/sbc/lib/opensips/compile-trunks.py`
 - `engines/opensips/templates/p0.cfg` → `/opt/luminor/sbc/lib/opensips/templates/p0.cfg`
 
-O agente recebe somente um perfil JSON nessa operação. Ele compila o perfil em um diretório temporário e retorna o artefato. A publicação dos arquivos ativos e a execução de validação pelo próprio OpenSIPS continuam pendentes.
+O agente recebe um perfil JSON nessa operação, compila o perfil em um diretório temporário e retorna o artefato.
+
+## Validação de configuração OpenSIPS
+
+Defina `LUMINOR_OPENSIPS_MODULE_DIR` em `/etc/luminor/sbc/agent.env` com o caminho absoluto da pasta de módulos da instalação. O usuário do agente precisa ler os módulos e executar `/usr/sbin/opensips`. A rota local `POST /v1/config/validate` recompila o perfil e compara seu artefato com `X-Luminor-Artifact-SHA256` antes de executar `opensips -C` em um diretório temporário privado.

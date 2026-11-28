@@ -7,6 +7,7 @@ User=luminor-agent
 Group=luminor-control
 RuntimeDirectory=luminor-sbc-agent
 RuntimeDirectoryMode=0750
+EnvironmentFile=-/etc/luminor/sbc/agent.env
 ExecStart=/opt/luminor/sbc/bin/luminor-node-agent
 Restart=on-failure
 RestartSec=3s

@@ -101,7 +101,78 @@ func registerConfiguration(router chi.Router, client *http.Client, identity auth
 		jsonResponse(w, http.StatusCreated, revision)
 	})
 
+	write.Post("/api/v1/config/validate", func(w http.ResponseWriter, r *http.Request) {
+		user, ok := r.Context().Value(principalKey{}).(auth.Principal)
+		if !ok {
+			authError(w, auth.ErrUnauthorized)
+			return
+		}
+		var input struct {
+			RevisionID int64 `json:"revision_id"`
+		}
+		decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096))
+		decoder.DisallowUnknownFields()
+		if err := decoder.Decode(&input); err != nil || input.RevisionID <= 0 || decoder.Decode(&struct{}{}) != io.EOF {
+			jsonResponse(w, http.StatusBadRequest, map[string]string{"error": "invalid revision ID"})
+			return
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+		draft, err := store.Get(ctx, input.RevisionID)
+		cancel()
+		if errors.Is(err, configuration.ErrNotFound) {
+			jsonResponse(w, http.StatusNotFound, map[string]string{"error": "revision not found"})
+			return
+		}
+		if err != nil {
+			jsonResponse(w, http.StatusServiceUnavailable, map[string]string{"error": "draft storage unavailable"})
+			return
+		}
+		request, err := http.NewRequestWithContext(r.Context(), http.MethodPost,
+			"http://localhost/v1/config/validate", bytes.NewReader(draft.Profile))
+		if err != nil {
+			jsonResponse(w, http.StatusInternalServerError, map[string]string{"error": "validation request unavailable"})
+			return
+		}
+		request.Header.Set("Content-Type", "application/json")
+		request.Header.Set("X-Luminor-Artifact-SHA256", draft.OpenSIPSSHA256)
+		result, status := "unavailable", http.StatusServiceUnavailable
+		if response, err := client.Do(request); err == nil {
+			response.Body.Close()
+			switch response.StatusCode {
+			case http.StatusOK:
+				result, status = "approved", http.StatusOK
+			case http.StatusUnprocessableEntity:
+				result, status = "rejected", http.StatusUnprocessableEntity
+			case http.StatusConflict:
+				result, status = "artifact_changed", http.StatusConflict
+			}
+		}
+		ctx, cancel = context.WithTimeout(context.WithoutCancel(r.Context()), 2*time.Second)
+		defer cancel()
+		entry, err := store.RecordValidation(ctx, input.RevisionID, user.ID, result)
+		if err != nil {
+			jsonResponse(w, http.StatusServiceUnavailable, map[string]string{"error": "validation storage unavailable"})
+			return
+		}
+		jsonResponse(w, status, entry)
+	})
+
 	read := router.With(requirePermission(identity, "config:read"))
+	read.Get("/api/v1/config/versions/{id}/validations", func(w http.ResponseWriter, r *http.Request) {
+		id, err := strconv.ParseInt(chi.URLParam(r, "id"), 10, 64)
+		if err != nil || id <= 0 {
+			jsonResponse(w, http.StatusBadRequest, map[string]string{"error": "invalid revision ID"})
+			return
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+		defer cancel()
+		entries, err := store.Validations(ctx, id)
+		if err != nil {
+			jsonResponse(w, http.StatusServiceUnavailable, map[string]string{"error": "validation storage unavailable"})
+			return
+		}
+		jsonResponse(w, http.StatusOK, entries)
+	})
 	read.Get("/api/v1/config/versions", func(w http.ResponseWriter, r *http.Request) {
 		var before int64
 		if r.URL.Query().Has("before") {

@@ -221,7 +221,7 @@ func serve(ctx context.Context, socket string, store auth.Store) error {
 		Handler:           routes(client, store),
 		ReadHeaderTimeout: 2 * time.Second,
 		ReadTimeout:       4 * time.Second,
-		WriteTimeout:      7 * time.Second,
+		WriteTimeout:      10 * time.Second,
 		IdleTimeout:       15 * time.Second,
 		MaxHeaderBytes:    8 << 10,
 	}
