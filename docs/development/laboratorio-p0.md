@@ -78,6 +78,8 @@ Confirme uma chamada bem-sucedida em cada execução SIPp. Encerre a captura e g
 ## Verificar a captura
 
 ```bash
+python3 lab/sipp/check-sip-dialogs.py luminor-p0.pcap
+
 tshark -r luminor-p0.pcap -Y sip -T fields \
   -e ip.src -e ip.dst -e sip.Call-ID -e sip.CSeq.method -e sip.Status-Code
 
