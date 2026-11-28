@@ -26,4 +26,17 @@ sudo journalctl -u luminor-sbc-media.service -u luminor-sbc-signaling.service --
 
 O serviço SIP aguarda a sonda NG do RTPengine e valida seu arquivo com `opensips -C`. A mídia é iniciada em userspace. Na validação, confirme os dois serviços ativos, execute a chamada PCMA, verifique áudio e consulte os logs. Ao remover o pacote, pare as duas unidades antes de desinstalar. Os arquivos colocados manualmente em `/etc/luminor/sbc/` ficam fora do conteúdo do pacote.
 
+## Instalar pelo script da P3
+
+Na VM, instale previamente as dependências Debian indicadas acima e deixe livres as portas das engines. Prepare um diretório com `opensips.cfg` e `rtpengine.conf` de laboratório, incluindo o `mpath` correto. Use um SHA-256 obtido de uma fonte confiável e separada do arquivo que será instalado.
+
+```bash
+sudo bash installer/install.sh --profile standalone --non-interactive \
+  --package /tmp/luminor-config-deb/luminor-sbc-config_0.1.0~dev1_all.deb \
+  --sha256 "$EXPECTED_SHA256" --config-dir /tmp/luminor-p0-config \
+  --private-ip 192.168.56.20 --start
+```
+
+O script verifica o pacote, executa o preflight na primeira configuração e instala as duas configurações juntas. Uma segunda execução com a mesma versão e o mesmo conteúdo preserva os arquivos. Se a configuração local divergir ou a versão instalada for outra, o script encerra sem substituí-las. `--start` pede inicialização imediata, sem habilitar os serviços no boot. O script instala somente o pacote de configuração das engines. A instalação de dependências, a atualização de versões e os demais componentes do produto ainda exigem seus próprios fluxos.
+
 [APT do OpenSIPS](https://apt.opensips.org/) · [Arquivos do pacote RTPengine no Debian 13](https://packages.debian.org/trixie/amd64/rtpengine-daemon/filelist)

@@ -25,6 +25,7 @@
 | P2 | Limites do relay e contadores | IMPLEMENTED | Limite de sessões RTPengine, timeouts e consulta NG resumida por fluxo | P2-RTP-LIMITS pendente | Gerador, sonda e guia P2 | Execução de testes adiada | Medir saturação, expiração e comportamento SIP correspondente |
 | P3 | Preflight local do instalador standalone | IMPLEMENTED | Verifica Debian, arquitetura, recursos, interface, rota, portas e instalação existente | P3-PREFLIGHT pendente | Script e guia de instalação | Execução de testes adiada | Validar em VM limpa e integrar ao instalador |
 | P3 | Pacote de configuração das engines | IMPLEMENTED | Builder Debian com SHA-256, unidades systemd, exemplos e sonda NG | P3-CONFIG-DEB pendente | Builder, unidades e guia Debian | Execução de testes adiada | Construir e instalar na VM, iniciar serviços e repetir a chamada |
+| P3 | Instalação standalone das engines | IMPLEMENTED | Script confere hash, integra preflight, instala configurações juntas e preserva instalações existentes | P3-INSTALL-ENGINES pendente | Script e guia Debian | Execução de testes adiada | Validar instalação, repetição e falhas na VM |
 | P4–P9 | Backlog | NOT_STARTED | `DEVELOPMENT_PLAN.md` | Matriz inicial | Pendente | Dependências por fase | Avançar a partir do laboratório |
 
 Ambiente de desenvolvimento observado em 28/11/2026: Windows NT 10.0.19045, `ssh.exe` disponível, Git 2.56.1.windows.1 invocado por caminho absoluto e repositório inicializado. Plano fornecido como `MASTER_DEVELOPMENT_PLAN.md.txt`.
