@@ -10,6 +10,7 @@ import re
 TEMPLATE = Path(__file__).resolve().parent / "templates" / "p0.cfg"
 PRIVATE_NETWORKS = tuple(map(IPv4Network, ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")))
 SIP_PORTS = {"udp": 5060, "tcp": 5060, "tls": 5061}
+MEDIA_TYPES = {"rtp": "RTP/AVP", "sdes": "RTP/SAVP"}
 
 
 def require_fields(data, required):
@@ -108,12 +109,15 @@ def render_digest_policies(digest):
     return lines
 
 
-def render_routes(rows, trunks, listener, digest):
+def render_routes(rows, trunks, listener, digest, profiles):
     if not isinstance(rows, list) or not rows:
         raise ValueError("routes must be a non-empty list")
     routes = {}
     for row in rows:
-        require_fields(row, ("inbound", "outbound", "number"))
+        fields = ("inbound", "outbound", "number")
+        if isinstance(row, dict) and "media_profile" in row:
+            fields += ("media_profile",)
+        require_fields(row, fields)
         source, destination, number = (row[key] for key in ("inbound", "outbound", "number"))
         if not isinstance(source, str) or source not in trunks or trunks[source][0] != "inbound":
             raise ValueError("route must reference a configured inbound trunk")
@@ -129,7 +133,12 @@ def render_routes(rows, trunks, listener, digest):
             raise ValueError(f"route for {source} and {number} must keep the same SIP transport")
         scheme = "sips" if transport == "tls" else "sip"
         suffix = ";transport=tcp" if transport == "tcp" else ""
-        routes[key] = f"{scheme}:{number}@{ip}:{port}{suffix}"
+        media = row.get("media_profile", "")
+        if "media_profile" in row and (not isinstance(media, str) or media not in profiles):
+            raise ValueError(f"route for {source} and {number} references an unknown media profile")
+        if media and "sdes" in profiles[media] and transport != "tls":
+            raise ValueError(f"route for {source} and {number} requires TLS to protect SDES keys")
+        routes[key] = (f"{scheme}:{number}@{ip}:{port}{suffix}", media)
 
     lines = [f'if ($rd != "{listener}") {{',
              '    send_reply(404, "Unknown Trunk Destination");', "    exit;", "}",
@@ -139,11 +148,11 @@ def render_routes(rows, trunks, listener, digest):
              "if ($retcode == -3) {",
              '    send_reply(400, "Invalid Max-Forwards");', "    exit;", "}"]
     lines.extend(render_digest_policies(digest))
-    for index, ((source, number), uri) in enumerate(sorted(routes.items())):
+    for index, ((source, number), (uri, media)) in enumerate(sorted(routes.items())):
         qualifier = "if" if index == 0 else "else if"
         lines.extend(
             [f'{qualifier} ($var(ingress_trunk) == "{source}" && $rU == "{number}") {{',
-             f'    $ru = "{uri}";', "}"]
+             f'    $ru = "{uri}";', f'    $var(media_profile) = "{media}";', "}"]
         )
     lines.extend(["else {", '    send_reply(404, "Unknown Trunk Destination");', "    exit;", "}"])
     return lines
@@ -188,14 +197,46 @@ def tls_parameters(settings, listener, trunks):
     return "\n".join(lines) + "\n"
 
 
+def read_media_profiles(settings):
+    if not isinstance(settings, dict):
+        raise ValueError("media_profiles must be an object keyed by profile name")
+    profiles = {}
+    for name, entry in settings.items():
+        if not re.fullmatch(r"[a-z][a-z0-9_-]{0,31}", name):
+            raise ValueError("media profile names must be lowercase identifiers")
+        require_fields(entry, ("caller", "callee"))
+        legs = (entry["caller"], entry["callee"])
+        if any(not isinstance(mode, str) or mode not in MEDIA_TYPES for mode in legs):
+            raise ValueError(f"{name}: media transport must be rtp or sdes")
+        profiles[name] = legs
+    return profiles
+
+
+def render_media_profiles(profiles):
+    lines = []
+    for name, (caller, callee) in sorted(profiles.items()):
+        lines.extend([
+            f'    if ($var(media_profile) == "{name}") {{',
+            f'        $rtp_relay(type) = "{MEDIA_TYPES[caller]}";',
+            f'        $rtp_relay_peer(type) = "{MEDIA_TYPES[callee]}";',
+        ])
+        if "sdes" in (caller, callee):
+            lines.append('        $rtp_relay_ctx(flags) = "DTLS=off";')
+        lines.append("    }")
+    return "".join(f"{line}\n" for line in lines)
+
+
 def compile_profile(profile, config):
     fields = ("listener", "trunks", "routes")
     if isinstance(profile, dict) and "tls" in profile:
         fields += ("tls",)
+    if isinstance(profile, dict) and "media_profiles" in profile:
+        fields += ("media_profiles",)
     require_fields(profile, fields)
     listener = address(profile["listener"])
     trunks, digest = read_trunks(profile["trunks"], listener)
-    destinations = render_routes(profile["routes"], trunks, listener, digest)
+    profiles = read_media_profiles(profile.get("media_profiles", {}))
+    destinations = render_routes(profile["routes"], trunks, listener, digest, profiles)
     ingress = ['$var(ingress_trunk) = "";']
     for name, (direction, ip, port, transport) in sorted(trunks.items()):
         if direction == "inbound":
@@ -239,7 +280,9 @@ def compile_profile(profile, config):
                                 'modparam("auth", "calculate_ha1", 1)\n'
                                 'modparam("b2b_entities", "db_mode", 0)\n', 1)
     config = replace_policy(config, "ingress", ingress)
-    return replace_policy(config, "destination", destinations)
+    config = replace_policy(config, "destination", destinations)
+    engage = '    if (!rtp_relay_engage("rtpengine")) {'
+    return config.replace(engage, render_media_profiles(profiles) + engage, 1)
 
 
 def main():

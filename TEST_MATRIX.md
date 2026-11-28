@@ -25,5 +25,6 @@
 | P1-REGISTER | Registrar e renovar um trunk de saída | VM Debian 13, PostgreSQL local e registrador SIP isolado | REGISTER inicial, desafio, nova tentativa autenticada, 200 e renovação antes da expiração | Execução adiada | PENDING | PCAP com credenciais mascaradas, configuração gerada e logs | — |
 | P1-TCP | Chamada B2BUA por TCP | VM Debian 13 e endpoints SIPp | Sinalização TCP nas duas pernas, Call-IDs distintos e áudio bidirecional PCMA via RTP UDP | Execução adiada | PENDING | Listeners, PCAP das duas pernas e análise de áudio | — |
 | P1-TLS | Chamada por TLS mútuo e casos de certificado inválido | VM Debian 13, PKI de laboratório e endpoints SIP TLS | TLS 1.2/1.3, validação dos certificados, chamada com áudio e rejeição de certificado ausente ou não confiável | Execução adiada | PENDING | Negociação TLS, logs SIP dos endpoints e análise de áudio | — |
+| P2-SRTP | Perfis RTP ↔ SDES e SDES ↔ SDES | VM Debian 13 e endpoints TLS/SRTP | Transportes previstos por perna, áudio bidirecional, rejeição de negociação incompatível e liberação da sessão | Execução adiada | PENDING | Logs SIP/SDP sem chaves, análise de áudio e respostas NG | — |
 
 A seção 41 do plano mestre é a referência para os testes SIP, mídia, roteamento, segurança, operações e desempenho ainda a detalhar. A seção 50 define o cenário integral de homologação.
