@@ -151,6 +151,7 @@ func agentRequest(ctx context.Context, client *http.Client, path string, dest an
 
 func routes(client *http.Client, store auth.Store) http.Handler {
 	router := chi.NewRouter()
+	registerConfiguration(router, client, store)
 	registerUsers(router.With(requirePermission(store, "users:manage")), store)
 	registerTOTP(router.With(requirePermission(store, "")), store)
 	router.Post("/api/v1/auth/login", loginHandler(store))

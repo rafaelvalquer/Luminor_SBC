@@ -1,6 +1,6 @@
 # Node Agent local
 
-O Node Agent consulta somente as unidades do OpenSIPS e do RTPengine e o controle NG local. Ele oferece `GET /v1/health` e `GET /v1/media/sessions` por HTTP sobre socket Unix. A saúde retorna 200 quando as duas unidades estão ativas e o RTPengine responde, ou 503 quando essas condições falham.
+O Node Agent consulta as unidades do OpenSIPS e do RTPengine e o controle NG local. Ele oferece `GET /v1/health`, `GET /v1/media/sessions` e `POST /v1/config/compile` por HTTP sobre socket Unix. A saúde retorna 200 quando as duas unidades estão ativas e o RTPengine responde, ou 503 quando essas condições falham.
 
 No host de build com Go 1.24 ou compatível, gere o binário:
 
@@ -18,4 +18,9 @@ curl -i --unix-socket /run/luminor-sbc-agent/control.sock http://localhost/v1/he
 curl --unix-socket /run/luminor-sbc-agent/control.sock http://localhost/v1/media/sessions
 ```
 
-Repita a consulta de saúde com uma engine indisponível e verifique 503. Confirme que um usuário sem acesso ao grupo não consegue abrir o socket. O agente opera apenas com leitura nesta etapa. A API administrativa e as ações privilegiadas continuam pendentes.
+Repita a consulta de saúde com uma engine indisponível e verifique 503. Confirme que um usuário sem acesso ao grupo não consegue abrir o socket. Para montar o compilador, instale o Python 3 e copie os dois arquivos do repositório para estes caminhos, com diretórios e arquivos graváveis apenas por root:
+
+- `engines/opensips/compile-trunks.py` → `/opt/luminor/sbc/lib/opensips/compile-trunks.py`
+- `engines/opensips/templates/p0.cfg` → `/opt/luminor/sbc/lib/opensips/templates/p0.cfg`
+
+O agente recebe somente um perfil JSON nessa operação. Ele compila o perfil em um diretório temporário e retorna o artefato. A publicação dos arquivos ativos e a execução de validação pelo próprio OpenSIPS continuam pendentes.

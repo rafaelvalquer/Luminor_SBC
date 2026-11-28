@@ -39,5 +39,6 @@
 | P4-AUTH | Login, logout, expiração e permissões | VM Debian 13 com PostgreSQL, API e agente | Login válido cria sessão; senha inválida, sessão expirada e revogada retornam 401; viewer recebe 403 em mídia | Execução adiada | PENDING | Respostas HTTP e auditoria login/logout, sem credenciais | — |
 | P4-USERS | Criar e listar usuários e consultar papéis | VM Debian 13 com PostgreSQL e API | Administrador cria viewer, duplicata retorna 409, paginação retorna usuários sem hash e viewer recebe 403 | Execução adiada | PENDING | Respostas HTTP e evento user.create com ator e alvo | — |
 | P4-TOTP | Cadastro e login com segundo fator | VM Debian 13 com PostgreSQL e autenticador TOTP | Cadastro protege o segredo, confirmação revoga sessões, login exige OTP e repetição é recusada | Execução adiada | PENDING | Códigos HTTP, auditoria e estado de sessão, sem segredos | — |
+| P4-DRAFTS | Criar e consultar rascunhos compilados | VM Debian 13 com PostgreSQL, API e agente | Perfil válido gera revisão e auditoria, perfil inválido recebe 422 sem gravação, viewer recebe 403 e consultas apresentam hashes | Execução adiada | PENDING | Respostas HTTP, artefato, SHA-256 e auditoria | — |
 
 A seção 41 do plano mestre é a referência para os testes SIP, mídia, roteamento, segurança, operações e desempenho ainda a detalhar. A seção 50 define o cenário integral de homologação.

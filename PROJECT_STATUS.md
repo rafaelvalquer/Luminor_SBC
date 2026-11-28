@@ -34,6 +34,7 @@
 | P4 | Login, logout e RBAC de diagnóstico | IMPLEMENTED | Argon2id, sessões revogáveis com expiração, auditoria e permissão por operação | P4-AUTH pendente | Serviço Go, PostgreSQL e guia | Compilação e execução adiadas | Validar papéis e sessões, depois integrar MFA e gestão de usuários |
 | P4 | Provisionamento e listagem de usuários | IMPLEMENTED | API cria contas com Argon2id e auditoria, lista usuários por cursor e lista papéis | P4-USERS pendente | Serviço Go, migração de auditoria e guia | Compilação e execução adiadas | Confirmar criação, conflitos e restrição a administradores |
 | P4 | MFA por TOTP | IMPLEMENTED | Cadastro com senha atual, AES-GCM por conta, confirmação auditada e bloqueio de reutilização | P4-TOTP pendente | Migração, serviço Go e guia | Compilação e execução adiadas | Validar cadastro, revogação, repetição e gestão da chave |
+| P4 | Rascunhos e histórico de configuração | IMPLEMENTED | API compila perfil via Node Agent e grava versões imutáveis, ambos os hashes, autor e auditoria | P4-DRAFTS pendente | Migração, API e guia | Compilação e execução adiadas | Validar criação, rejeição e histórico; implementar validação nativa e publicação |
 | P5–P9 | Backlog | NOT_STARTED | `DEVELOPMENT_PLAN.md` | Matriz inicial | Pendente | Dependências por fase | Avançar a partir do laboratório |
 
 Ambiente de desenvolvimento observado em 28/11/2026: Windows NT 10.0.19045, `ssh.exe` disponível, Git 2.56.1.windows.1 invocado por caminho absoluto e repositório inicializado. Plano fornecido como `MASTER_DEVELOPMENT_PLAN.md.txt`.

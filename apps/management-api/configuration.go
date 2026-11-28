@@ -1,0 +1,142 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/go-chi/chi/v5"
+	"github.com/rafaelvalquer/Luminor_SBC/internal/auth"
+	"github.com/rafaelvalquer/Luminor_SBC/internal/configuration"
+)
+
+var errRejectedProfile = errors.New("profile rejected by compiler")
+
+func compileDraft(ctx context.Context, client *http.Client, profile []byte) (string, error) {
+	request, err := http.NewRequestWithContext(ctx, http.MethodPost,
+		"http://localhost/v1/config/compile", bytes.NewReader(profile))
+	if err != nil {
+		return "", err
+	}
+	request.Header.Set("Content-Type", "application/json")
+	response, err := client.Do(request)
+	if err != nil {
+		return "", err
+	}
+	defer response.Body.Close()
+	if response.StatusCode == http.StatusUnprocessableEntity {
+		return "", errRejectedProfile
+	}
+	if response.StatusCode != http.StatusOK {
+		return "", errors.New("compiler service unavailable")
+	}
+	data, err := io.ReadAll(io.LimitReader(response.Body, configuration.MaxArtifactBytes+1))
+	if err != nil || len(data) == 0 || len(data) > configuration.MaxArtifactBytes || !utf8.Valid(data) {
+		return "", errors.New("engine artifact unavailable")
+	}
+	return string(data), nil
+}
+
+func registerConfiguration(router chi.Router, client *http.Client, identity auth.Store) {
+	store := configuration.Store{Pool: identity.Pool}
+	write := router.With(requirePermission(identity, "config:write"))
+	write.Post("/api/v1/config/drafts", func(w http.ResponseWriter, r *http.Request) {
+		user, ok := r.Context().Value(principalKey{}).(auth.Principal)
+		if !ok {
+			authError(w, auth.ErrUnauthorized)
+			return
+		}
+		var input struct {
+			Description string          `json:"description"`
+			Profile     json.RawMessage `json:"profile"`
+		}
+		decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, configuration.MaxProfileBytes+4096))
+		decoder.DisallowUnknownFields()
+		if err := decoder.Decode(&input); err != nil || decoder.Decode(&struct{}{}) != io.EOF {
+			jsonResponse(w, http.StatusBadRequest, map[string]string{"error": "invalid draft request"})
+			return
+		}
+		description := strings.TrimSpace(input.Description)
+		if count := utf8.RuneCountInString(description); count < 1 || count > 200 ||
+			strings.ContainsRune(description, 0) || len(input.Profile) < 2 ||
+			len(input.Profile) > configuration.MaxProfileBytes || input.Profile[0] != '{' {
+			jsonResponse(w, http.StatusBadRequest, map[string]string{"error": "description and profile are required"})
+			return
+		}
+		var profile map[string]any
+		profileDecoder := json.NewDecoder(bytes.NewReader(input.Profile))
+		profileDecoder.UseNumber()
+		if err := profileDecoder.Decode(&profile); err != nil {
+			jsonResponse(w, http.StatusBadRequest, map[string]string{"error": "invalid profile"})
+			return
+		}
+		canonical, err := json.Marshal(profile)
+		if err != nil || len(canonical) > configuration.MaxProfileBytes {
+			jsonResponse(w, http.StatusBadRequest, map[string]string{"error": "invalid profile"})
+			return
+		}
+		artifact, err := compileDraft(r.Context(), client, canonical)
+		if errors.Is(err, errRejectedProfile) {
+			jsonResponse(w, http.StatusUnprocessableEntity, map[string]string{"error": err.Error()})
+			return
+		}
+		if err != nil {
+			jsonResponse(w, http.StatusServiceUnavailable, map[string]string{"error": "compiler service unavailable"})
+			return
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+		defer cancel()
+		revision, err := store.Create(ctx, user.ID, description, canonical, artifact)
+		if err != nil {
+			jsonResponse(w, http.StatusServiceUnavailable, map[string]string{"error": "draft storage unavailable"})
+			return
+		}
+		jsonResponse(w, http.StatusCreated, revision)
+	})
+
+	read := router.With(requirePermission(identity, "config:read"))
+	read.Get("/api/v1/config/versions", func(w http.ResponseWriter, r *http.Request) {
+		var before int64
+		if r.URL.Query().Has("before") {
+			var err error
+			before, err = strconv.ParseInt(r.URL.Query().Get("before"), 10, 64)
+			if err != nil || before <= 0 {
+				jsonResponse(w, http.StatusBadRequest, map[string]string{"error": "invalid before cursor"})
+				return
+			}
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+		defer cancel()
+		revisions, err := store.List(ctx, before)
+		if err != nil {
+			jsonResponse(w, http.StatusServiceUnavailable, map[string]string{"error": "draft storage unavailable"})
+			return
+		}
+		jsonResponse(w, http.StatusOK, revisions)
+	})
+	read.Get("/api/v1/config/versions/{id}", func(w http.ResponseWriter, r *http.Request) {
+		id, err := strconv.ParseInt(chi.URLParam(r, "id"), 10, 64)
+		if err != nil || id <= 0 {
+			jsonResponse(w, http.StatusBadRequest, map[string]string{"error": "invalid revision ID"})
+			return
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+		defer cancel()
+		draft, err := store.Get(ctx, id)
+		switch {
+		case errors.Is(err, configuration.ErrNotFound):
+			jsonResponse(w, http.StatusNotFound, map[string]string{"error": "revision not found"})
+		case err != nil:
+			jsonResponse(w, http.StatusServiceUnavailable, map[string]string{"error": "draft storage unavailable"})
+		default:
+			jsonResponse(w, http.StatusOK, draft)
+		}
+	})
+}

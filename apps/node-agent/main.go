@@ -26,6 +26,7 @@ func writeJSON(w http.ResponseWriter, code int, value any) {
 
 func handler() http.Handler {
 	mux := http.NewServeMux()
+	mux.HandleFunc("POST /v1/config/compile", compileProfile)
 	mux.HandleFunc("GET /v1/health", func(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithTimeout(r.Context(), 4*time.Second)
 		defer cancel()

@@ -34,3 +34,9 @@ O systemd entrega a chave por `LoadCredential`. Para execução manual, use `-to
 3. Faça login novamente com usuário, senha e o próximo código no campo `otp`. O servidor aceita uma janela de 30 segundos antes e depois da atual e recusa a reutilização de um código já aceito.
 
 Valide o login, a revogação, a criação de usuários, os papéis e os códigos HTTP na VM. Para MFA, inclua a rejeição de código inválido, a repetição de código aceito e a revogação das sessões anteriores. A recuperação de MFA, a edição de contas e a interface web continuam pendentes. [Chi Router 5.5.0](https://github.com/go-chi/chi/releases/tag/v5.5.0) · [RFC 6238](https://www.rfc-editor.org/rfc/rfc6238)
+
+## Rascunhos de configuração
+
+Aplique a migração `00004_config_drafts.sql` e conceda à conta da API `SELECT` e `INSERT` em `luminor.configuration_revisions`. Instale o compilador no [Node Agent](node-agent.md). Em `POST /api/v1/config/drafts`, envie `description` e `profile`, cujo conteúdo segue o [perfil de trunks](../development/trunks-p1.md). A operação exige `config:write`. O perfil é compilado no agente antes de ser gravado, e um perfil rejeitado recebe 422.
+
+O rascunho guarda o perfil normalizado, o texto compilado, o SHA-256 de cada um, o autor e a descrição. A gravação inclui um evento de auditoria na mesma operação. `GET /api/v1/config/versions` retorna até 50 versões por página, da mais recente à mais antiga. Para continuar, envie `before` com o menor ID da página. `GET /api/v1/config/versions/{id}` retorna o conteúdo e o artefato. As consultas exigem `config:read`. Esse fluxo prepara rascunhos sem aplicar mudanças às chamadas.
