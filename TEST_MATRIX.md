@@ -23,5 +23,6 @@
 | P1-SIGNALING-GUARDS | OPTIONS, Max-Forwards e correlação B2BUA | VM Debian 13 e endpoints SIPp | OPTIONS local autorizado retorna 200, INVITE com Max-Forwards zero retorna 483 e INVITE válido gera Call-ID independente com header de correlação | Execução adiada | PENDING | PCAP das duas pernas e logs de sinalização | — |
 | P1-DIGEST-IN | Autenticação de INVITE por trunk | VM Debian 13 e cliente SIP RFC 8760 | 407 SHA-256 sem credencial ou com senha errada, 503 sem segredo e roteamento apenas com credencial válida | Execução adiada | PENDING | PCAP com credenciais mascaradas e logs de sinalização | — |
 | P1-REGISTER | Registrar e renovar um trunk de saída | VM Debian 13, PostgreSQL local e registrador SIP isolado | REGISTER inicial, desafio, nova tentativa autenticada, 200 e renovação antes da expiração | Execução adiada | PENDING | PCAP com credenciais mascaradas, configuração gerada e logs | — |
+| P1-TCP | Chamada B2BUA por TCP | VM Debian 13 e endpoints SIPp | Sinalização TCP nas duas pernas, Call-IDs distintos e áudio bidirecional PCMA via RTP UDP | Execução adiada | PENDING | Listeners, PCAP das duas pernas e análise de áudio | — |
 
 A seção 41 do plano mestre é a referência para os testes SIP, mídia, roteamento, segurança, operações e desempenho ainda a detalhar. A seção 50 define o cenário integral de homologação.

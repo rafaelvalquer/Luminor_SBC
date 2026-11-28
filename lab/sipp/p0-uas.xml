@@ -8,7 +8,7 @@ SIP/2.0 200 OK
 [last_To:];tag=uas-[call_number]
 [last_Call-ID:]
 [last_CSeq:]
-Contact: <sip:7000@[local_ip]:[local_port]>
+Contact: <sip:7000@[local_ip]:[local_port];transport=[transport]>
 Content-Type: application/sdp
 Content-Length: [len]
 

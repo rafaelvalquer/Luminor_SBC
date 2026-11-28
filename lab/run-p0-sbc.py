@@ -14,17 +14,18 @@ import time
 import rtpengine_ng
 
 
-def udp_listeners():
-    output = subprocess.check_output(["ss", "-H", "-lun"], text=True, timeout=5)
+def listeners_for(transport):
+    options = {"udp": "-lun", "tcp": "-ltn"}
+    output = subprocess.check_output(["ss", "-H", options[transport]], text=True, timeout=5)
     return {line.split()[-2] for line in output.splitlines() if line.strip()}
 
 
-def wait_for_listener(process, address, name):
+def wait_for_listener(process, address, transport, name):
     deadline = time.monotonic() + 15
     while time.monotonic() < deadline:
         if process.poll() is not None:
             raise RuntimeError(f"{name} exited with status {process.returncode}; inspect its log")
-        if address in udp_listeners():
+        if address in listeners_for(transport):
             return
         time.sleep(0.25)
     raise RuntimeError(f"{name} did not open {address}; inspect its log")
@@ -83,14 +84,20 @@ def main():
         topology = (args.config_dir / "topology.env").read_text(encoding="utf-8")
         values = dict(line.split("=", 1) for line in topology.splitlines() if line.strip())
         sbc = IPv4Address(values["P0_SBC"])
-        sip = f"{sbc}:5060"
         ng = f"{rtpengine_ng.NG_HOST}:{rtpengine_ng.NG_PORT}"
-        listeners = udp_listeners()
-        for expected in (sip, ng):
+        config = (args.config_dir / "opensips.cfg").read_text(encoding="utf-8")
+        sip = [
+            (transport, f"{sbc}:5060")
+            for transport in ("udp", "tcp")
+            if f"socket={transport}:{sbc}:5060" in config.splitlines()
+        ]
+        if not sip:
+            raise ValueError("no SIP listener matching topology.env in opensips.cfg")
+        for transport, expected in [("udp", ng), *sip]:
             port = expected.rsplit(":", 1)[1]
             occupied = {expected, f"0.0.0.0:{port}", f"*:{port}", f"[::]:{port}"}
-            if occupied & listeners:
-                raise ValueError(f"UDP port is already in use for {expected}")
+            if occupied & listeners_for(transport):
+                raise ValueError(f"{transport.upper()} port is already in use for {expected}")
 
         modules = args.module_dir.resolve(strict=True)
         if not re.fullmatch(r"/[A-Za-z0-9_./+ -]+", str(modules)):
@@ -98,7 +105,6 @@ def main():
         if not (modules / "b2b_logic.so").is_file():
             raise ValueError("b2b_logic.so not found in the module directory")
 
-        config = (args.config_dir / "opensips.cfg").read_text(encoding="utf-8")
         media_config = (args.config_dir / "rtpengine.conf").resolve(strict=True)
         args.logs.mkdir(mode=0o700)
         runtime_config = (args.logs / "opensips-runtime.cfg").resolve()
@@ -120,8 +126,11 @@ def main():
                 engines, ["opensips", "-F", "-f", str(runtime_config)],
                 args.logs / "opensips.log",
             )
-            wait_for_listener(signaling, sip, "OpenSIPS")
-            print(f"Listeners available: SIP {sip}, RTPengine NG {ng}. Press Ctrl+C to stop.", flush=True)
+            for transport, address in sip:
+                wait_for_listener(signaling, address, transport, "OpenSIPS")
+            signaling_addresses = ", ".join(f"{transport}:{address}" for transport, address in sip)
+            print(f"Listeners available: SIP {signaling_addresses}, RTPengine NG {ng}. Press Ctrl+C to stop.",
+                  flush=True)
             while media.poll() is None and signaling.poll() is None:
                 time.sleep(0.5)
             raise RuntimeError(f"engine exited: OpenSIPS={signaling.poll()}, RTPengine={media.poll()}")

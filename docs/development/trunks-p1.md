@@ -57,4 +57,10 @@ python3 engines/opensips/compile-trunks.py engines/opensips/templates/p1-trunks.
 
 Use um arquivo de senha libpq com permissão 0600 para a função de leitura do OpenSIPS, via `PGPASSFILE`, e utilize o arquivo gerado como `opensips.cfg` no launcher. Nesta variante, o PostgreSQL precisa estar acessível na inicialização. Verifique no PCAP o REGISTER inicial, o desafio do registrador, a nova tentativa autenticada, a resposta 200 e uma renovação antes de expirar. Em uma execução separada, valide a resposta a uma senha inválida com um registrador isolado. [Módulo UAC Registrant](https://docs.opensips.org/manual/3-6/modules/uac_registrant/) · [Schema PostgreSQL do módulo](https://github.com/OpenSIPS/opensips/blob/3.6/scripts/postgres/registrant-create.sql)
 
-O compilador trata IPv4 privado, UDP e correspondência exata de números. Digest em INVITE de saída, TLS, failover e gerenciamento pela API são etapas posteriores.
+## SIP sobre TCP
+
+O campo opcional `transport` de cada trunk aceita `udp` ou `tcp`. Para a variante TCP, adicione `"transport": "tcp"` ao trunk de entrada e aos dois trunks de saída do perfil de exemplo. A porta do trunk de saída é a porta de destino. No ingresso TCP, o OpenSIPS verifica o IP e o transporte do socket, pois a porta de origem da conexão do cliente pode ser efêmera. Para UDP, a porta de origem continua obrigatória.
+
+Compile o perfil e inicie o launcher pelo procedimento anterior. Use os cenários PCMA com `-t t1` nas duas execuções SIPp, permita TCP 5060 entre os participantes e preserve as portas UDP de RTP. No SBC, acrescente `tcp port 5060` ao filtro de captura SIP. Verifique as duas pernas em TCP, os dois Call-IDs e a mídia UDP. A tentativa por UDP no perfil exclusivamente TCP não deve abrir uma perna de saída. Para repetir o caso REGISTER, mantenha pelo menos um trunk UDP no perfil. [Módulo PROTO_TCP](https://docs.opensips.org/manual/3-6/modules/proto_tcp/) · [Variáveis de socket](https://docs.opensips.org/manual/3-6/script-corevar/)
+
+O compilador trata IPv4 privado, UDP ou TCP e correspondência exata de números. Digest em INVITE de saída, TLS, interconexão entre transportes, failover e gerenciamento pela API são etapas posteriores.

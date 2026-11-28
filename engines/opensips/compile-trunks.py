@@ -1,4 +1,4 @@
-"""Compile a private UDP trunk profile into the OpenSIPS B2BUA lab config."""
+"""Compile a private SIP trunk profile into the OpenSIPS B2BUA lab config."""
 
 import argparse
 from ipaddress import IPv4Address, IPv4Network
@@ -36,6 +36,8 @@ def read_trunks(rows, listener):
         fields = ("id", "direction", "address", "port")
         if isinstance(row, dict) and "digest" in row:
             fields += ("digest",)
+        if isinstance(row, dict) and "transport" in row:
+            fields += ("transport",)
         require_fields(row, fields)
         name = row["id"]
         if not isinstance(name, str) or not re.fullmatch(r"[a-z][a-z0-9_-]{0,31}", name) or name in trunks:
@@ -43,6 +45,9 @@ def read_trunks(rows, listener):
         ip = address(row["address"])
         port = row["port"]
         direction = row["direction"]
+        transport = row.get("transport", "udp")
+        if transport not in ("udp", "tcp"):
+            raise ValueError(f"{name}: transport must be udp or tcp")
         if "digest" in row:
             if direction != "inbound":
                 raise ValueError(f"{name}: Digest is supported only on inbound trunks")
@@ -57,7 +62,7 @@ def read_trunks(rows, listener):
                 raise ValueError(f"{name}: Digest secret_env requires a LUMINOR_SIP_ variable")
             digest[name] = settings
         if type(port) is not int or not 1024 <= port <= 65535:
-            raise ValueError(f"{name}: expected an unprivileged UDP port")
+            raise ValueError(f"{name}: expected an unprivileged SIP port")
         if ip == listener:
             raise ValueError(f"{name}: trunk address overlaps the SBC listener")
         if direction == "inbound":
@@ -68,7 +73,7 @@ def read_trunks(rows, listener):
             outbound.add(ip)
         else:
             raise ValueError(f"{name}: direction must be inbound or outbound")
-        trunks[name] = (direction, ip, port)
+        trunks[name] = (direction, ip, port, transport)
     if inbound & outbound:
         raise ValueError("inbound and outbound addresses overlap")
     return trunks, digest
@@ -118,8 +123,11 @@ def render_routes(rows, trunks, listener, digest):
         key = (source, number)
         if key in routes:
             raise ValueError(f"duplicate route for {source} and {number}")
-        _, ip, port = trunks[destination]
-        routes[key] = f"sip:{number}@{ip}:{port}"
+        _, ip, port, transport = trunks[destination]
+        if transport != trunks[source][3]:
+            raise ValueError(f"route for {source} and {number} must keep the same SIP transport")
+        suffix = ";transport=tcp" if transport == "tcp" else ""
+        routes[key] = f"sip:{number}@{ip}:{port}{suffix}"
 
     lines = [f'if ($rd != "{listener}") {{',
              '    send_reply(404, "Unknown Trunk Destination");', "    exit;", "}",
@@ -155,9 +163,10 @@ def compile_profile(profile, config):
     trunks, digest = read_trunks(profile["trunks"], listener)
     destinations = render_routes(profile["routes"], trunks, listener, digest)
     ingress = ['$var(ingress_trunk) = "";']
-    for name, (direction, ip, port) in sorted(trunks.items()):
+    for name, (direction, ip, port, transport) in sorted(trunks.items()):
         if direction == "inbound":
-            ingress.extend([f'if ($si == "{ip}" && $sp == {port}) {{',
+            source_port = f" && $sp == {port}" if transport == "udp" else ""
+            ingress.extend([f'if ($si == "{ip}" && $socket_in(proto) == "{transport.upper()}"{source_port}) {{',
                             f'    $var(ingress_trunk) = "{name}";', "}"])
     ingress.extend(['if ($var(ingress_trunk) == "") {',
                     '    send_reply(403, "Forbidden");', "    exit;", "}",
@@ -168,7 +177,11 @@ def compile_profile(profile, config):
                     '        send_reply(404, "Unknown Trunk Destination");',
                     "    }",
                     "    exit;", "}"])
-    config = config.replace("socket=udp:192.168.56.20:5060", f"socket=udp:{listener}:5060", 1)
+    transports = sorted({transport for _, _, _, transport in trunks.values()})
+    config = config.replace("socket=udp:192.168.56.20:5060",
+                            "\n".join(f"socket={transport}:{listener}:5060" for transport in transports), 1)
+    config = config.replace('loadmodule "proto_udp.so"',
+                            "\n".join(f'loadmodule "proto_{transport}.so"' for transport in transports), 1)
     config = config.replace('loadmodule "sipmsgops.so"\n',
                             'loadmodule "sipmsgops.so"\nloadmodule "maxfwd.so"\n', 1)
     config = config.replace('modparam("b2b_logic", "db_mode", 0)\n',
@@ -196,6 +209,8 @@ def main():
         profile = json.loads(args.profile.read_text(encoding="utf-8"))
         config = compile_profile(profile, TEMPLATE.read_text(encoding="utf-8"))
         if args.register:
+            if 'loadmodule "proto_udp.so"' not in config:
+                raise ValueError("the P1 registrant profile requires UDP")
             config = config.replace(
                 'loadmodule "b2b_entities.so"\n',
                 'loadmodule "db_postgres.so"\nloadmodule "uac_auth.so"\n'
