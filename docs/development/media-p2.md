@@ -110,3 +110,9 @@ sudo env LUMINOR_LAB_MODULE_DIR=/var/tmp/p2-native-build/modules LUMINOR_LAB_P2_
 ```
 
 O build valida o SHA-256 da fonte e a revisão do pacote instalado. Os módulos candidatos ficam no diretório de build. O pacote oficial instalado continua com o comportamento original. A distribuição da correção e a política em renegociação seguem pendentes.
+
+### Encerramento da transação recusada
+
+A captura anterior mostrava ACK correspondente ao 503 e retransmissões posteriores. A rota principal descartava os ACKs que chegavam ao script. A rota agora entrega esses ACKs ao TM para reconhecer a transação original, sem encaminhá-los. Na repetição com os módulos candidatos, a captura mostrou um 503 seguido de um ACK e nenhuma retransmissão durante a chamada ativa. O SBC criou apenas o diálogo de saída original, que terminou com BYE e 200 pacotes por ponta. O runner confere as contagens de 503 e ACK automaticamente.
+
+Artefatos em /var/tmp/luminor-p2-ack.vXUr8L/run. SHA-256 de call.pcap igual a 94c76887559c44cef42cce76fc20d546c2ba71a23d88f3aa1a751a13204a49f8.

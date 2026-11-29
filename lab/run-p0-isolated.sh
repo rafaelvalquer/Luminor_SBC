@@ -265,4 +265,10 @@ if [[ -n $dtmf ]]; then
     grep -Eq "RTP/AVP $expected[[:space:]]*$" codec-offer.txt
     if grep -Evq "RTP/AVP $expected[[:space:]]*$" codec-offer.txt; then exit 1; fi
 fi
+if [[ -f sip-saturation.json && $sip_saturation_status == 0 ]]; then
+    tshark -r call.pcap -Y 'ip.addr == 192.168.56.41 && (sip.Status-Code == 503 || sip.Method == "ACK")' \
+        -T fields -e sip.Method -e sip.Status-Code > sip-saturation-ack.tsv
+    [[ $(grep -c $'\t503$' sip-saturation-ack.tsv) == 1 ]]
+    [[ $(grep -c $'^ACK\t' sip-saturation-ack.tsv) == 1 ]]
+fi
 exit "$sip_saturation_status"
