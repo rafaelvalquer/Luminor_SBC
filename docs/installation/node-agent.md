@@ -28,3 +28,5 @@ O agente recebe um perfil JSON nessa operação, compila o perfil em um diretór
 ## Validação de configuração OpenSIPS
 
 Defina `LUMINOR_OPENSIPS_MODULE_DIR` em `/etc/luminor/sbc/agent.env` com o caminho absoluto da pasta de módulos da instalação. O usuário do agente precisa ler os módulos e executar `/usr/sbin/opensips`. A rota local `POST /v1/config/validate` recompila o perfil e compara seu artefato com `X-Luminor-Artifact-SHA256` antes de executar `opensips -C` em um diretório temporário privado.
+
+A validação nativa utiliza o preparador em /usr/lib/luminor/sbc/opensips-runtime.sh, distribuído pelo pacote de configuração. Instale o pacote de módulos da mesma versão. O preparador valida os hashes e prioriza esses módulos, usando a mesma ordem de busca da unidade de sinalização. Arquivos ausentes ou divergentes tornam a validação indisponível.

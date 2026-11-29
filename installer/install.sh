@@ -82,10 +82,12 @@ else
     bash "$root/preflight.sh" "${preflight[@]}"
 fi
 
-for dependency in systemd opensips rtpengine-daemon python3 iproute2; do
+for dependency in systemd opensips luminor-sbc-opensips-modules rtpengine-daemon python3 iproute2; do
     state=$(dpkg-query -W -f='${db:Status-Abbrev}' "$dependency" 2>/dev/null || true)
     [[ $state == 'ii ' ]] || die "install the required Debian package first: $dependency"
 done
+[[ $(dpkg-query -W -f='${Version}' luminor-sbc-opensips-modules) == "$version" ]] ||
+    die 'install the Luminor OpenSIPS modules package with the same version as the configuration package'
 opensips_version=$(dpkg-query -W -f='${Version}' opensips)
 dpkg --compare-versions "$opensips_version" ge 3.6 &&
     dpkg --compare-versions "$opensips_version" lt '3.7~' ||

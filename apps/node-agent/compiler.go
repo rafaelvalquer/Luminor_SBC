@@ -135,10 +135,10 @@ func validateOpenSIPS(ctx context.Context, w http.ResponseWriter, directory stri
 		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "validation workspace unavailable"})
 		return
 	}
-	command := exec.CommandContext(ctx, "/usr/sbin/opensips", "-C", "-f", config)
+	command := exec.CommandContext(ctx, "/usr/lib/luminor/sbc/opensips-runtime.sh", "--check", config)
 	if err := command.Run(); err != nil {
 		var exit *exec.ExitError
-		if ctx.Err() == nil && errors.As(err, &exit) && exit.ExitCode() > 0 {
+		if ctx.Err() == nil && errors.As(err, &exit) && exit.ExitCode() > 0 && exit.ExitCode() != 69 {
 			writeJSON(w, http.StatusUnprocessableEntity, map[string]string{"error": "OpenSIPS rejected the configuration"})
 		} else {
 			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "OpenSIPS validation unavailable"})

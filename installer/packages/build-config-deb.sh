@@ -22,6 +22,7 @@ chmod 0755 "$stage"
 
 install -d -m 0755 "$stage/DEBIAN"
 install -Dm0755 "$root/installer/preflight.sh" "$stage/usr/lib/luminor/sbc/preflight.sh"
+install -Dm0755 "$root/installer/opensips-runtime.sh" "$stage/usr/lib/luminor/sbc/opensips-runtime.sh"
 install -Dm0644 "$root/lab/rtpengine_ng.py" "$stage/usr/lib/luminor/sbc/rtpengine_ng.py"
 install -Dm0644 "$root/infrastructure/nftables/render-firewall.py" "$stage/usr/lib/luminor/sbc/render-firewall.py"
 for component in media signaling; do
@@ -39,7 +40,7 @@ Architecture: all
 Section: net
 Priority: optional
 Maintainer: Luminor Software <maintainer@luminor.invalid>
-Depends: systemd, opensips (>= 3.6), opensips (<< 3.7~), rtpengine-daemon, python3, iproute2
+Depends: systemd, luminor-sbc-opensips-modules (= $version), rtpengine-daemon, python3, iproute2
 Suggests: nftables
 Description: Luminor SBC engine configuration and service units
  Optional standalone units, baseline configuration examples and preflight tooling.
