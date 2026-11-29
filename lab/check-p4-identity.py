@@ -130,7 +130,8 @@ def verify_revision(admin, viewer):
         require(active.read_bytes() == stored["opensips_config"].encode(), "executor installed different bytes")
         print("Executor applied exact artifact and passed local SIP readiness", flush=True)
         verify_rollback(admin, executor, active, revision_id, target["id"], after.encode())
-        verify_activation_failure(admin, executor, active, profile)
+        unavailable_revision = verify_activation_failure(admin, executor, active, profile)
+        verify_recovery(admin, executor, active, revision_id, unavailable_revision)
     # Simulate compiler drift in the disposable database only.
     subprocess.run(["psql", "-Xq", "-v", "ON_ERROR_STOP=1", "-v", f"revision={revision_id}"],
                    input="UPDATE luminor.configuration_revisions SET opensips_sha256=repeat('0', 64) "
@@ -177,6 +178,44 @@ def verify_activation_failure(admin, executor, active, profile):
     state = call("GET", f"config/deployments/{operation['id']}", 200, token=admin)
     require(state["status"] == "failed" and state.get("finished_at") and active.read_bytes() == original,
             "compensation did not preserve the previous active revision")
+    return revision["id"]
+
+
+def verify_recovery(admin, executor, active, original_id, unavailable_revision):
+    original = active.read_bytes()
+    operation = call("POST", "config/publish", 202,
+                     {"revision_id": unavailable_revision, "restart_authorized": True}, admin)
+    operation_id = str(operation["id"])
+    path = f"config/deployments/{operation_id}"
+    # The runner verifies that lo is the sole interface in the test namespace.
+    change_address = ["ip", "address"]
+    address = ["172.26.2.110/32", "dev", "lo"]
+    subprocess.run([*change_address, "del", *address], check=True)
+    try:
+        result = subprocess.run([executor], capture_output=True, text=True, timeout=140)
+        require(result.returncode != 0, "activation and restoration should fail without their listeners")
+        state = call("GET", path, 200, token=admin)
+        require(state["status"] == "recovery_required" and not state.get("finished_at"),
+                "failed restoration must require recovery")
+        call("POST", "config/publish", 409, {"revision_id": original_id, "restart_authorized": True}, admin)
+    finally:
+        subprocess.run([*change_address, "add", *address], check=True)
+
+    recovery = [executor, "recover", operation_id]
+    backup = active.with_name(f"{active.name}.before-{operation_id}")
+    hidden = backup.with_suffix(backup.suffix + ".lab-hidden")
+    backup.rename(hidden)
+    try:
+        result = subprocess.run(recovery, capture_output=True, text=True, timeout=90)
+        require(result.returncode != 0 and "backup is unavailable" in result.stderr,
+                "recovery must require a backup")
+    finally:
+        hidden.rename(backup)
+    subprocess.run(recovery, check=True, timeout=140)
+    state = call("GET", path, 200, token=admin)
+    require(state["status"] == "failed" and state.get("finished_at") and active.read_bytes() == original,
+            "recovery did not restore the prior revision and close the operation")
+    print("Executor restored signaling after recovery_required and verified exact artifact", flush=True)
 
 
 def verify_deployment_request(admin, viewer, revision_id, unapproved_id):

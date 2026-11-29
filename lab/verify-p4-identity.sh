@@ -127,9 +127,11 @@ grep -Fx 'config.validate.unavailable|1' "$out/audit.txt"
 if [[ $restore_active ]]; then
     grep -Fx 'config.draft.create|3' "$out/audit.txt"
     grep -Fx 'config.validate.approved|3' "$out/audit.txt"
-    grep -Fx 'config.publish.requested|4' "$out/audit.txt"
+    grep -Fx 'config.publish.requested|5' "$out/audit.txt"
     grep -Fx 'config.publish.applied|2' "$out/audit.txt"
     grep -Fx 'config.publish.failed|2' "$out/audit.txt"
+    grep -Fx 'config.publish.recovery_required|1' "$out/audit.txt"
+    grep -Fx 'config.publish.restored_locally|1' "$out/audit.txt"
     grep -Fx 'config.rollback.applied|1' "$out/audit.txt"
 else
     grep -Fx 'config.draft.create|2' "$out/audit.txt"
