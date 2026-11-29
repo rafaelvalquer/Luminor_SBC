@@ -23,6 +23,10 @@ if [[ ${3:-} != --inside ]]; then
     trap 'systemctl stop "$signaling" "$media" 2>/dev/null || true; ip netns del "$ns"' EXIT
     ip -n "$ns" link set lo up
     ip -n "$ns" addr add 172.26.2.110/32 dev lo
+    if [[ ${LUMINOR_LAB_APPLY:-} == 1 ]]; then
+        ip -n "$ns" addr add 192.168.56.10/32 dev lo
+        ip -n "$ns" addr add 192.168.56.30/32 dev lo
+    fi
     [[ $(ip -n "$ns" -o link show | wc -l) == 1 ]]
     [[ -z $(ip -n "$ns" route show default) ]]
     ip netns exec "$ns" "$BASH" "$0" "$bin" "$out" --inside
@@ -114,6 +118,9 @@ LUMINOR_LAB_AGENT_PID=$agent LUMINOR_LAB_PROFILE="$repo/engines/opensips/templat
     python3 "$repo/lab/check-p4-identity.py" | tee "$out/http-results.txt"
 wait "$agent"
 agent=
+if [[ $restore_active ]]; then
+    bash "$repo/lab/sipp/verify-published-call.sh" "$out/call"
+fi
 if [[ ! $restore_active && -x $bin/configuration-acceptance.test ]]; then
     LUMINOR_LAB_DEPLOY_DSN='postgresql://postgres@127.0.0.1/luminor_identity?sslmode=disable' \
         "$bin/configuration-acceptance.test" -test.v -test.run '^TestDeploymentTransitions$' | tee "$out/deployment-state.txt"
