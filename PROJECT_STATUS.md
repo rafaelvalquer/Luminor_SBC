@@ -1,5 +1,7 @@
 # Estado do projeto
 
+O [Adaptive Media Engine](docs/architecture/adaptive-media-engine.md) integra o plano mestre como evolução programada. A bancada Debian 13.7 respondeu por SSH, confirmou suporte a namespace de rede e está em preparação para a P0. A evolução amplia as fases posteriores e mantém a homologação da P0 como prioridade.
+
 | Phase | Task | Status | Implementation | Tests | Evidence | Blockers | Next Steps |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | P0 | Continuidade | IMPLEMENTED | AGENTS, backlog, estado e matriz | Inspeção do workspace e do log Git | Commit `063294c` na branch dedicada | — | Atualizar a cada etapa |

@@ -14,3 +14,17 @@
 | P9 | Matriz completa, testes em VM e cloud, carga, soak de 72 horas, correções e release |
 
 Os critérios de cada fase e da homologação continuam definidos no plano mestre, seções 45 e 50. As metas de carga e os requisitos de evidência estão nas seções 39–42.
+
+## Adaptive Media Engine
+
+| Fase | Incremento |
+| --- | --- |
+| P0 | Provas em laboratório isolado, mídia bidirecional, G.729 e baseline funcional. |
+| P1 | Integração SIP/SDP e renegociação das duas pernas. |
+| P2 | Seleção de caminho, políticas de segurança, reservas atômicas, CAC por recurso e liberação em BYE, CANCEL e timeout. |
+| P4 | Contratos de configuração e consulta de decisão por sessão. |
+| P6 | Media Profiles, Trunks, Route Groups e indicadores efetivos do dashboard. |
+| P7 | Call Inspector, CDR, Prometheus e CLI com decisão, uso real e fallback. |
+| P9 | Matriz de codecs, caminhos, renegociação e saturação seletiva. Benchmarks sustentados com geradores externos e análise de créditos de CPU. |
+
+Detalhamento na [especificação de arquitetura](docs/architecture/adaptive-media-engine.md).

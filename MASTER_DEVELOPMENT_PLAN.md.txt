@@ -1070,7 +1070,15 @@ Implementar DTMF RFC 4733.
 
 Homologar SIP INFO e conversão de DTMF entre métodos nos cenários suportados.
 
-## 17.4. Smart Media Controller
+## 17.4. Luminor Adaptive Media Engine
+
+O Adaptive Media Engine amplia o Smart Media Controller. A [especificação complementar](docs/architecture/adaptive-media-engine.md) integra este plano e distribui as entregas pelas fases P0, P1, P2, P4, P6, P7 e P9.
+
+Separar caminhos SIP Only/Media Bypass, Bridge no kernel ou userspace e recursos combináveis de transcoding, SRTP, DTMF e processamento adicional. Suportar AUTO e políticas explícitas para BRIDGE, KERNEL BRIDGE, USERSPACE BRIDGE, TRANSCODING, FORCED TRANSCODING, SECURE MEDIA e INTELLIGENT MEDIA.
+
+Em AUTO, decidir a partir da política, SDP, NAT e disponibilidade efetiva de recursos. Bypass permanece desabilitado por padrão. A decisão e os fallbacks preservam requisitos de segurança e ancoragem. A admissão reserva recursos atomicamente e protege sessões existentes em saturação seletiva. Registrar caminho efetivo, codecs, criptografia, reservas, renegociação e motivos de seleção, fallback ou rejeição.
+
+A P0 mantém a primeira chamada, o transcoding e o baseline como prioridades. As medições na VM Lightsail com geradores locais são evidência funcional. A capacidade comercial exige geradores externos, carga sustentada e análise de créditos de CPU. A v0.1 preserva o escopo de gravação e prepara contratos para Call Intelligence futuro.
 
 Desenvolver mecanismo para evitar transcoding desnecessário.
 
