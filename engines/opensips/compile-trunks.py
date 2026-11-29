@@ -599,8 +599,8 @@ def read_routes(rows, trunks, profiles, number_profiles, groups):
             raise ValueError(f"route for {source} and {number} references an unknown media profile")
         if media and profiles[media].uses_sdes and transport != "tls":
             raise ValueError(f"route for {source} and {number} requires TLS to protect SDES keys")
-        if group and group.failover_retries and media and profiles[media].caller == "sdes":
-            raise ValueError(f"route for {source} and {number} cannot combine inbound SDES with failover")
+        if group and group.failover_retries and media and profiles[media].caller == profiles[media].callee == "sdes":
+            raise ValueError(f"route for {source} and {number} cannot combine SDES on both legs with failover")
         number_profile = row.get("number_profile", "")
         if "number_profile" in row and (not isinstance(number_profile, str) or number_profile not in number_profiles):
             raise ValueError(f"route for {source} and {number} references an unknown number profile")
@@ -803,7 +803,8 @@ def render_failover(config, domain_proxy=False):
     codes = ' || '.join(f'($rs == {code} && $b2b_logic.ctx(failover_{code}) == "1")' for code in RETRYABLE_SIP_RESPONSES)
     config += '''
 route[luminor_failover_request] {
-    if ($b2b_logic.ctx(failover_peer_rtp_type) == "RTP/SAVP" &&
+    if (($b2b_logic.ctx(failover_peer_rtp_type) == "RTP/SAVP" ||
+        $b2b_logic.ctx(failover_rtp_type) == "RTP/SAVP") &&
         (is_method("INVITE") || (is_method("UPDATE") && $rb != NULL))) {
         b2b_send_reply(488, "Secure Media Renegotiation Unavailable");
         exit;

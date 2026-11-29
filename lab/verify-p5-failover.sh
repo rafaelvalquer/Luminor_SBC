@@ -20,6 +20,8 @@ silent=${LUMINOR_LAB_FAILOVER_SILENT:-0}
     $cancel == 0 && $early == 0 && $exhaust == 0 && ${LUMINOR_LAB_SIP_TRANSPORT:-udp} == udp ) ]]
 media=${LUMINOR_LAB_FAILOVER_MEDIA:-0}
 sdes=${LUMINOR_LAB_SDES_CALLEE:-0}
+sdes_caller=${LUMINOR_LAB_SDES_CALLER:-0}
+[[ $sdes_caller == 0 || ( $sdes_caller == 1 && $sdes == 0 && $media == 0 && ${LUMINOR_LAB_SIP_TRANSPORT:-udp} == tls ) ]]
 [[ $sdes == 0 || ( $sdes == 1 && ${LUMINOR_LAB_SIP_TRANSPORT:-udp} == tls && $media == 0 ) ]]
 [[ $media == 0 || ( $media == 1 && ${LUMINOR_LAB_COMPILED:-0} == 1 && $exhaust == 0 &&
     $early == 0 && $cancel == 0 && ${LUMINOR_LAB_EXPECT_BLOCK:-0} == 0 &&
@@ -91,7 +93,7 @@ fi
 compiler="$repo/engines/opensips/compile-trunks.py"
 example="$repo/engines/opensips/templates/p1-trunks.example.json"
 if [[ ${LUMINOR_LAB_COMPILED:-0} == 1 ]]; then
-    python3 - "$example" "$out/profile.json" "$retries" "$transport" "$retry_code" "$media" "$sdes" "$hmr" "$status_map" "$uri_params" "$domain" "$disabled" <<'PY'
+    python3 - "$example" "$out/profile.json" "$retries" "$transport" "$retry_code" "$media" "$sdes" "$hmr" "$status_map" "$uri_params" "$domain" "$disabled" "$sdes_caller" <<'PY'
 import json
 from pathlib import Path
 import sys
@@ -126,9 +128,10 @@ if sys.argv[6] == "1":
                   "telephone_event": False},
     }
     profile["routes"][0]["media_profile"] = "voice"
-if sys.argv[7] == "1":
+if sys.argv[7] == "1" or sys.argv[13] == "1":
+    caller, callee = ("sdes", "rtp") if sys.argv[13] == "1" else ("rtp", "sdes")
     profile["media_profiles"] = {
-        "secure": {"caller": "rtp", "callee": "sdes", "allowed_codecs": ["PCMA"]},
+        "secure": {"caller": caller, "callee": callee, "allowed_codecs": ["PCMA"]},
     }
     profile["routes"][0]["media_profile"] = "secure"
 if sys.argv[8] == "1":
@@ -391,6 +394,9 @@ if [[ $transport == tls ]]; then
         else
             grep -F 'PASS: authenticated and decrypted 200 PCMA packets over SRTP' "$out/call/uas.log"
         fi
+    elif [[ $sdes_caller == 1 ]]; then
+        grep -Eh '^m=audio [0-9]+ RTP/AVP 8[[:space:]]*$' "$out"/primary/*_messages.log > "$out/primary-media.txt"
+        grep -Fx 'PASS: received 200 PCMA packets over RTP/AVP' "$out/call/uas.log"
     else
         grep -Eh '^INVITE sips?:' "$out"/call/uas_*_messages.log > "$out/alternate-invite.txt"
     fi
