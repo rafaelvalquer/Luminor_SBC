@@ -2,6 +2,7 @@
 
 import base64
 from concurrent.futures import ThreadPoolExecutor
+import fcntl
 import hashlib
 import hmac
 from http.client import HTTPConnection
@@ -132,6 +133,7 @@ def verify_revision(admin, viewer):
         verify_rollback(admin, executor, active, revision_id, target["id"], after.encode())
         unavailable_revision = verify_activation_failure(admin, executor, active, profile)
         verify_recovery(admin, executor, active, revision_id, unavailable_revision)
+        verify_interrupted_executor(admin, executor, active, revision_id, unavailable_revision)
     # Simulate compiler drift in the disposable database only.
     subprocess.run(["psql", "-Xq", "-v", "ON_ERROR_STOP=1", "-v", f"revision={revision_id}"],
                    input="UPDATE luminor.configuration_revisions SET opensips_sha256=repeat('0', 64) "
@@ -211,11 +213,52 @@ def verify_recovery(admin, executor, active, original_id, unavailable_revision):
                 "recovery must require a backup")
     finally:
         hidden.rename(backup)
+    divergent = original + b"\n# External change during recovery test\n"
+    active.write_bytes(divergent)
+    try:
+        result = subprocess.run(recovery, capture_output=True, text=True, timeout=90)
+        require(result.returncode != 0 and "differs from both known versions" in result.stderr
+                and active.read_bytes() == divergent, "recovery must preserve divergent configuration")
+    finally:
+        active.write_bytes(original)
+    with active.with_name(active.name + ".deployment-lock").open("rb") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        result = subprocess.run(recovery, capture_output=True, text=True, timeout=90)
+        require(result.returncode != 0 and "cannot lock local deployment" in result.stderr,
+                "recovery must respect another executor's lock")
+    require(call("GET", path, 200, token=admin)["status"] == "recovery_required",
+            "refused recovery changed the operation")
     subprocess.run(recovery, check=True, timeout=140)
     state = call("GET", path, 200, token=admin)
     require(state["status"] == "failed" and state.get("finished_at") and active.read_bytes() == original,
             "recovery did not restore the prior revision and close the operation")
     print("Executor restored signaling after recovery_required and verified exact artifact", flush=True)
+
+
+def verify_interrupted_executor(admin, executor, active, original_id, unavailable_revision):
+    original = active.read_bytes()
+    operation = call("POST", "config/publish", 202,
+                     {"revision_id": unavailable_revision, "restart_authorized": True}, admin)
+    operation_id = str(operation["id"])
+    path = f"config/deployments/{operation_id}"
+    with subprocess.Popen([executor]) as worker:
+        try:
+            deadline = time.monotonic() + 5
+            while active.read_bytes() == original and worker.poll() is None and time.monotonic() < deadline:
+                time.sleep(0.01)
+            require(active.read_bytes() != original and worker.poll() is None,
+                    "executor must still be applying after replacing the active file")
+        finally:
+            if worker.poll() is None:
+                worker.kill()
+        require(worker.wait(timeout=10) == -signal.SIGKILL, "executor did not exit by SIGKILL")
+    require(call("GET", path, 200, token=admin)["status"] == "applying", "interrupted operation lost its reservation")
+    call("POST", "config/publish", 409, {"revision_id": original_id, "restart_authorized": True}, admin)
+    subprocess.run([executor, "recover", operation_id], check=True, timeout=140)
+    state = call("GET", path, 200, token=admin)
+    require(state["status"] == "failed" and state.get("finished_at") and active.read_bytes() == original,
+            "recovery after interruption did not restore the previous configuration")
+    print("Executor recovered an applying revision after SIGKILL", flush=True)
 
 
 def verify_deployment_request(admin, viewer, revision_id, unapproved_id):
