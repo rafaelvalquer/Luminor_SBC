@@ -82,6 +82,14 @@ Execute `sudo bash lab/verify-p5-routing.sh NOVO_DIRETORIO` na VM Debian 13 com 
 
 Os JSONs, capturas, `routes.txt` e relatórios de mídia ficam em `/var/tmp/luminor-p5-routing.4yIRSF/run/` na VM.
 
+### Balanceamento ponderado
+
+Use `strategy: "weighted"` e configure `weight` entre 1 e 1000 em cada membro. O peso padrão é 1. O OpenSIPS ordena os membros por ID e usa uma faixa proporcional ao peso de cada membro para escolher um destino a partir do Call-ID de entrada. O balanceamento ocorre localmente por chamada. [Transformações do OpenSIPS 3.6](https://docs.opensips.org/manual/3-6/script-tran/)
+
+Para reproduzir uma decisão, informe o Call-ID original em `--call-id` no compilador ou em `call_id` no JSON da API de simulação. Sem Call-ID, o simulador usa trunk de entrada e número como chave de exemplo e identifica essa escolha em `balance.key_source`.
+
+Na VM Debian 13 isolada, todos os 32 INVITEs alcançaram o trunk previsto pela simulação. Com pesos 1 e 3, o conjunto de Call-IDs do teste distribuiu oito chamadas para `operator_a` e 24 para `operator_b`. O peso zero foi recusado. A API repetiu a decisão para o mesmo Call-ID e recusou um identificador com espaços. A regressão de roteamento e áudio também passou. Resultados em `/var/tmp/luminor-p5-weighted.pLhWoO/run/weighted.txt` e `/var/tmp/luminor-p5-weighted-api.Lt2aiH/run/http-results.txt` na VM.
+
 ### Manipulação de números e grupos de rota
 
 No mesmo ensaio, o perfil `national` removeu dois dígitos de 720123 e acrescentou 55. A simulação e o INVITE capturado usaram `sip:550123@192.168.56.31:5060`, no trunk de menor custo, apesar de sua prioridade numérica superior. A rota 7300 escolheu o trunk de menor prioridade numérica, apesar do custo maior. A rota 7400 desempatou pelo ID do trunk, mesmo com o vencedor listado por último. As rotas exatas preservaram os números. As seis chamadas do ensaio passaram com áudio PCMA bidirecional. O compilador recusou perfil numérico ausente, número de saída vazio e membro de grupo com transporte incompatível. Os logs, JSONs e PCAPs estão em `/var/tmp/luminor-p5-groups.WYnPvn/run/` na VM.

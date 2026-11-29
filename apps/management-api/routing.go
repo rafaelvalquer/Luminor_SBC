@@ -20,6 +20,7 @@ func simulateRouting(store configuration.Store, client *http.Client) http.Handle
 			Inbound    string `json:"inbound"`
 			Number     string `json:"number"`
 			At         string `json:"at,omitempty"`
+			CallID     string `json:"call_id,omitempty"`
 		}
 		decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096))
 		decoder.DisallowUnknownFields()
@@ -43,6 +44,9 @@ func simulateRouting(store configuration.Store, client *http.Client) http.Handle
 		query := url.Values{"inbound": {input.Inbound}, "number": {input.Number}}
 		if input.At != "" {
 			query.Set("at", input.At)
+		}
+		if input.CallID != "" {
+			query.Set("call_id", input.CallID)
 		}
 		request, err := http.NewRequestWithContext(r.Context(), http.MethodPost,
 			"http://localhost/v1/routing/simulate?"+query.Encode(), bytes.NewReader(draft.Profile))

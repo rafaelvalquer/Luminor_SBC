@@ -21,6 +21,7 @@ const compilerPath = "/opt/luminor/sbc/lib/opensips/compile-trunks.py"
 
 var simulationTrunkPattern = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,31}$`)
 var simulationNumberPattern = regexp.MustCompile(`^[0-9]{1,20}$`)
+var simulationCallIDPattern = regexp.MustCompile(`^[!-~]{1,255}$`)
 
 func compileProfile(w http.ResponseWriter, r *http.Request) {
 	compile(w, r, "compile")
@@ -37,7 +38,9 @@ func simulateProfile(w http.ResponseWriter, r *http.Request) {
 func compile(w http.ResponseWriter, r *http.Request, operation string) {
 	trunk, number := r.URL.Query().Get("inbound"), r.URL.Query().Get("number")
 	at := r.URL.Query().Get("at")
-	if operation == "simulate" && (!simulationTrunkPattern.MatchString(trunk) || !simulationNumberPattern.MatchString(number)) {
+	callID := r.URL.Query().Get("call_id")
+	if operation == "simulate" && (!simulationTrunkPattern.MatchString(trunk) || !simulationNumberPattern.MatchString(number) ||
+		(callID != "" && !simulationCallIDPattern.MatchString(callID))) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid simulation input"})
 		return
 	}
@@ -81,6 +84,9 @@ func compile(w http.ResponseWriter, r *http.Request, operation string) {
 				return
 			}
 			args = append(args, "--at", at)
+		}
+		if callID != "" {
+			args = append(args, "--call-id="+callID)
 		}
 		command = exec.CommandContext(ctx, "/usr/bin/python3", args...)
 		command.Stdout = file

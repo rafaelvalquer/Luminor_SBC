@@ -3,7 +3,7 @@
 import argparse
 from dataclasses import dataclass
 from datetime import datetime
-from hashlib import sha256
+from hashlib import md5, sha256
 from ipaddress import IPv4Address, IPv4Network
 import json
 from pathlib import Path
@@ -196,6 +196,7 @@ class GroupMember:
     cost_micros_per_minute: int
     target: str
     tariffs: tuple[Tariff, ...]
+    weight: int
 
     def eligible_tariff(self, number, instant):
         return next((tariff for tariff in self.tariffs
@@ -218,7 +219,7 @@ def read_route_groups(rows, trunks):
             raise ValueError("invalid route group ID")
         require_fields(row, ("strategy", "currency", "members"))
         strategy, currency, members = row["strategy"], row["currency"], row["members"]
-        if strategy not in ("priority", "least_cost"):
+        if strategy not in ("priority", "least_cost", "weighted"):
             raise ValueError(f"{name}: invalid route group strategy")
         if not isinstance(currency, str) or not re.fullmatch(r"[A-Z]{3}", currency):
             raise ValueError(f"{name}: currency must be a three-letter uppercase code")
@@ -231,6 +232,8 @@ def read_route_groups(rows, trunks):
             fields = ("trunk", "priority", "cost_micros_per_minute")
             if isinstance(entry, dict) and "tariffs" in entry:
                 fields += ("tariffs",)
+            if isinstance(entry, dict) and "weight" in entry:
+                fields += ("weight",)
             require_fields(entry, fields)
             trunk, priority, cost = entry["trunk"], entry["priority"], entry["cost_micros_per_minute"]
             if not isinstance(trunk, str) or trunk not in trunks or trunks[trunk][0] != "outbound":
@@ -249,11 +252,18 @@ def read_route_groups(rows, trunks):
             tariffs = read_tariffs(entry.get("tariffs", []))
             if tariffs and strategy != "least_cost":
                 raise ValueError(f"{name}: tariffs require the least_cost strategy")
-            ordered.append(GroupMember(trunk, priority, cost, f"@{ip}:{port}{suffix}", tariffs))
+            weight = entry.get("weight", 1)
+            if "weight" in entry and strategy != "weighted":
+                raise ValueError(f"{name}: weight requires the weighted strategy")
+            if type(weight) is not int or not 1 <= weight <= 1000:
+                raise ValueError(f"{name}: weight must be between 1 and 1000")
+            ordered.append(GroupMember(trunk, priority, cost, f"@{ip}:{port}{suffix}", tariffs, weight))
         if strategy == "least_cost":
             ordered.sort(key=lambda member: (member.cost_micros_per_minute, member.priority, member.trunk))
-        else:
+        elif strategy == "priority":
             ordered.sort(key=lambda member: (member.priority, member.trunk))
+        else:
+            ordered.sort(key=lambda member: member.trunk)
         groups[name] = RouteGroup(strategy, currency, tuple(ordered))
     return groups
 
@@ -358,6 +368,18 @@ def render_tariff_selection(group):
     return lines
 
 
+def render_weighted_selection(group):
+    total = sum(member.weight for member in group.members)
+    # Seven hex digits fit in OpenSIPS's signed script integer.
+    lines = [f'$var(weight_slot) = $(ci{{s.md5}}{{s.substr,0,7}}{{s.hex2dec}}) % {total};']
+    boundary = 0
+    for index, member in enumerate(group.members):
+        boundary += member.weight
+        qualifier = 'if' if index == 0 else 'else if'
+        lines.append(f'{qualifier} ($var(weight_slot) < {boundary}) {{ $var(weighted_target) = "{member.target}"; }}')
+    return lines
+
+
 def render_routes(routes, listener, digest):
     lines = [f'if ($rd != "{listener}") {{',
              '    send_reply(404, "Unknown Trunk Destination");', "    exit;", "}",
@@ -369,8 +391,13 @@ def render_routes(routes, listener, digest):
     lines.extend(render_digest_policies(digest))
     for index, route in enumerate(routes):
         qualifier = "if" if index == 0 else "else if"
-        dynamic = route.group is not None and any(member.tariffs for member in route.group.members)
-        target = '$var(tariff_target)' if dynamic else f'"{route.target}"'
+        weighted = route.group is not None and route.group.strategy == "weighted"
+        tariffed = route.group is not None and any(member.tariffs for member in route.group.members)
+        target = f'"{route.target}"'
+        if weighted:
+            target = '$var(weighted_target)'
+        elif tariffed:
+            target = '$var(tariff_target)'
         if route.prefix:
             condition = f'$rU =~ "{route.pattern}"'
             user = f'$(rU{{s.substr,{route.manipulation.strip},0}})' if route.manipulation.strip else "$rU"
@@ -378,9 +405,11 @@ def render_routes(routes, listener, digest):
         else:
             condition = f'$rU == "{route.number}"'
             number = route.manipulation.apply(route.number)
-            uri = f'"{route.scheme}:{number}" + {target}' if dynamic else f'"{route.scheme}:{number}{route.target}"'
+            uri = f'"{route.scheme}:{number}" + {target}' if (weighted or tariffed) else f'"{route.scheme}:{number}{route.target}"'
         lines.append(f'{qualifier} ($var(ingress_trunk) == "{route.inbound}" && {condition}) {{')
-        if dynamic:
+        if weighted:
+            lines.extend(f'    {line}' for line in render_weighted_selection(route.group))
+        elif tariffed:
             lines.extend(f'    {line}' for line in render_tariff_selection(route.group))
         lines.extend([f'    $ru = {uri};', f'    $var(media_profile) = "{route.media}";', "}"])
     lines.extend(["else {", '    send_reply(404, "Unknown Trunk Destination");', "    exit;", "}"])
@@ -578,7 +607,7 @@ def compile_profile(profile, config):
     return config.replace(engage, render_media_profiles(profiles) + engage, 1)
 
 
-def simulate(profile, inbound, number, instant):
+def simulate(profile, inbound, number, instant, call_id=None):
     listener, trunks, _, _, transports, routes = read_profile(profile)
     if "tls" in transports:
         tls_parameters(profile["tls"], listener, trunks)
@@ -607,7 +636,21 @@ def simulate(profile, inbound, number, instant):
             if route.group:
                 members = route.group.members
                 cost = members[0].cost_micros_per_minute
-                if any(member.tariffs for member in members):
+                if route.group.strategy == "weighted":
+                    key = call_id if call_id is not None else f"{inbound}:{number}"
+                    total = sum(member.weight for member in members)
+                    slot = int(md5(key.encode("ascii"), usedforsecurity=False).hexdigest()[:7], 16) % total
+                    boundary = 0
+                    for member in members:
+                        boundary += member.weight
+                        if slot < boundary:
+                            break
+                    cost = member.cost_micros_per_minute
+                    selected.update(outbound=member.trunk, uri=f"{route.scheme}:{normalized}{member.target}",
+                                    balance={"slot": slot, "total_weight": total, "selected_weight": member.weight,
+                                             "key_source": "call_id" if call_id is not None else "inbound_and_number"})
+                    members = (member, *(other for other in members if other != member))
+                elif any(member.tariffs for member in members):
                     eligible = [(member, member.eligible_tariff(number, instant)) for member in members]
                     pricing = [(tariff.cost if tariff else member.cost_micros_per_minute, member.priority, member.trunk,
                                 member, tariff) for member, tariff in eligible]
@@ -636,9 +679,12 @@ def main():
     mode.add_argument("--simulate", nargs=2, metavar=("INBOUND", "NUMBER"), help="explain a local routing decision")
     parser.add_argument("--register", action="store_true", help="enable the local P1 registrant database")
     parser.add_argument("--at", help="simulation time in UTC (YYYY-MM-DDTHH:MM:SSZ)")
+    parser.add_argument("--call-id", help="inbound SIP Call-ID for weighted simulations")
     args = parser.parse_args()
     if args.at is not None and not args.simulate:
         parser.error("--at requires --simulate")
+    if args.call_id is not None and (not args.simulate or not re.fullmatch(r"[!-~]{1,255}", args.call_id)):
+        parser.error("--call-id requires --simulate and 1–255 non-space ASCII characters")
     try:
         raw_profile = args.profile.read_bytes()
         profile = json.loads(raw_profile.decode("utf-8"))
@@ -647,7 +693,7 @@ def main():
             if args.register:
                 parser.error("--register requires --out")
             instant = tariff_time(args.at) if args.at is not None else int(time.time())
-            result = simulate(profile, *args.simulate, instant)
+            result = simulate(profile, *args.simulate, instant, args.call_id)
             result["profile_sha256"] = sha256(raw_profile).hexdigest()
             result["artifact_sha256"] = sha256(config.encode("utf-8")).hexdigest()
             print(json.dumps(result))

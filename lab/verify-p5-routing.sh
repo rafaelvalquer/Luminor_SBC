@@ -40,6 +40,9 @@ def tariff(prefix, start, end, cost):
 profile['route_groups']['dated'] = {'strategy': 'least_cost', 'currency': 'BRL', 'members': [
     members[0], dict(members[1], tariffs=[tariff('75', 2020, 2037, 40), tariff('751', 2020, 2037, 150),
                                         tariff('751', 2010, 2020, 20)])]}
+profile['route_groups']['weighted'] = {'strategy': 'weighted', 'currency': 'BRL', 'members': [
+    dict(members[0], weight=3), dict(members[1], weight=1),
+]}
 profile['routes'] = [
     {'inbound': 'pbx', 'outbound': 'operator_a', 'prefix': '7'},
     {'inbound': 'pbx', 'outbound': 'operator_b', 'prefix': '71'},
@@ -48,6 +51,7 @@ profile['routes'] = [
     {'inbound': 'pbx', 'route_group': 'priority', 'number': '7300'},
     {'inbound': 'pbx', 'route_group': 'tie', 'number': '7400'},
     {'inbound': 'pbx', 'route_group': 'dated', 'prefix': '75'},
+    {'inbound': 'pbx', 'route_group': 'weighted', 'number': '7600'},
 ]
 (out / 'profile.json').write_text(json.dumps(profile))
 missing = deepcopy(profile)
@@ -61,13 +65,16 @@ mixed['trunks'][2]['transport'] = 'tcp'
 mixed['routes'] = [mixed['routes'][3]]
 overlap = deepcopy(profile)
 overlap['route_groups']['dated']['members'][1]['tariffs'].append(tariff('751', 2019, 2021, 30))
+weight = deepcopy(profile)
+weight['route_groups']['weighted']['members'][0]['weight'] = 0
 for name, fixture in [('missing-profile', missing), ('empty-number', empty), ('mixed-transport', mixed),
-                      ('overlap', overlap)]:
+                      ('overlap', overlap), ('weight', weight)]:
     (out / f'{name}.json').write_text(json.dumps(fixture))
 PY
 compiler="$repo/engines/opensips/compile-trunks.py"
 for case in 'missing-profile:unknown number profile' 'empty-number:produces an empty number' \
-    'mixed-transport:all group members must keep the inbound SIP transport' 'overlap:overlapping tariff windows'; do
+    'mixed-transport:all group members must keep the inbound SIP transport' 'overlap:overlapping tariff windows' \
+    'weight:weight must be between 1 and 1000'; do
     IFS=: read -r fixture reason <<< "$case"
     if python3 "$compiler" "$out/$fixture.json" --out "$out/$fixture.cfg" > "$out/$fixture.log" 2>&1; then
         echo "Compiler accepted invalid profile: $fixture" >&2
@@ -96,6 +103,7 @@ for ((i=0; i<80; i++)); do
     sleep .1
 done
 ss -Hlun 'sport = :5060' | grep -F '192.168.56.20:5060' > /dev/null
+python3 "$repo/lab/sipp/check-p5-weighted.py" "$compiler" "$out/profile.json" | tee "$out/weighted.txt"
 artifact=$(sha256sum "$out/config/opensips.cfg" | cut -d ' ' -f1)
 for instant in 2019-12-31T23:59:59Z 2020-01-01T00:00:00Z 2037-01-01T00:00:00Z; do
     python3 "$compiler" "$out/profile.json" --simulate pbx 7512 --at "$instant" > "$out/at-$instant.json"

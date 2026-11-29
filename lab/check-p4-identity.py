@@ -90,6 +90,11 @@ def verify_revision(admin, viewer, operator):
         {"trunk": "operator_b", "priority": 20, "cost_micros_per_minute": 100},
     ]}}
     profile["routes"].append({"inbound": "pbx", "route_group": "dated", "prefix": "78"})
+    profile["route_groups"]["weighted"] = {"strategy": "weighted", "currency": "BRL", "members": [
+        {"trunk": "operator_a", "priority": 10, "cost_micros_per_minute": 200, "weight": 1},
+        {"trunk": "operator_b", "priority": 20, "cost_micros_per_minute": 100, "weight": 3},
+    ]}
+    profile["routes"].append({"inbound": "pbx", "route_group": "weighted", "number": "7600"})
     executor = os.environ.get("LUMINOR_LAB_EXECUTOR")
     if executor:
         profile["listener"] = "172.26.2.110"
@@ -130,6 +135,14 @@ def verify_revision(admin, viewer, operator):
         require(dated["decision"]["artifact_sha256"] == revision["opensips_sha256"],
                 "simulation time changed the immutable artifact")
     call("POST", "routing/simulate", 400, {**simulation, "at": "2020-01-01"}, operator)
+    weighted = {**simulation, "number": "7600", "call_id": "weighted-1@192.168.56.10"}
+    weighted_result = call("POST", "routing/simulate", 200, weighted, operator)
+    balance = weighted_result["decision"]["selected"]["balance"]
+    require(balance["key_source"] == "call_id" and balance["total_weight"] == 4,
+            "weighted simulation did not use the supplied Call-ID")
+    require(call("POST", "routing/simulate", 200, weighted, operator) == weighted_result,
+            "weighted route changed for the same Call-ID")
+    call("POST", "routing/simulate", 400, {**weighted, "call_id": "invalid call id"}, operator)
     require(call("POST", "routing/simulate", 200, {**simulation, "number": "7999"}, operator)["decision"]["selected"] is None,
             "unmatched number unexpectedly selected a route")
     call("POST", "routing/simulate", 403, simulation, viewer)
