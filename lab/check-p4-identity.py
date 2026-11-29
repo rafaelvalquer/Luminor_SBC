@@ -138,6 +138,7 @@ def verify_revision(admin, viewer):
         unavailable_revision = verify_activation_failure(admin, executor, active, profile)
         verify_recovery(admin, executor, active, revision_id, unavailable_revision)
         verify_interrupted_executor(admin, executor, active, revision_id, unavailable_revision)
+        verify_native_rejection(admin, active, profile)
     # Simulate compiler drift in the disposable database only.
     subprocess.run(["psql", "-Xq", "-v", "ON_ERROR_STOP=1", "-v", f"revision={revision_id}"],
                    input="UPDATE luminor.configuration_revisions SET opensips_sha256=repeat('0', 64) "
@@ -145,6 +146,26 @@ def verify_revision(admin, viewer):
     require(call("POST", "config/validate", 409, request, admin)["result"] == "artifact_changed",
             "expected artifact divergence")
     return revision_id
+
+
+def verify_native_rejection(admin, active, profile):
+    original = active.read_bytes()
+    template = Path("/opt/luminor/sbc/lib/opensips/templates/p0.cfg")
+    with tempfile.TemporaryDirectory(prefix="luminor-invalid-template-") as directory:
+        fixture = Path(directory) / "p0.cfg"
+        fixture.write_bytes(template.read_bytes() + b"\nloadmodule\n")
+        subprocess.run(["mount", "--bind", str(fixture), str(template)], check=True)
+        try:
+            revision = call("POST", "config/drafts", 201,
+                            {"description": "native parser rejection fixture", "profile": profile}, admin)
+            request = {"revision_id": revision["id"]}
+            require(call("POST", "config/validate", 422, request, admin)["result"] == "rejected",
+                    "OpenSIPS must reject the syntactically invalid artifact")
+            history = call("GET", f"config/versions/{revision['id']}/validations", 200, token=admin)
+            require([item["result"] for item in history] == ["rejected"], "native rejection missing from history")
+        finally:
+            subprocess.run(["umount", str(template)], check=True)
+    require(active.read_bytes() == original, "native validation changed active configuration")
 
 
 def verify_readiness_socket():

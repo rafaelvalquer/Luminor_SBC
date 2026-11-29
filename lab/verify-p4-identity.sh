@@ -29,7 +29,7 @@ if [[ ${3:-} != --inside ]]; then
     fi
     [[ $(ip -n "$ns" -o link show | wc -l) == 1 ]]
     [[ -z $(ip -n "$ns" route show default) ]]
-    ip netns exec "$ns" "$BASH" "$0" "$bin" "$out" --inside
+    ip netns exec "$ns" unshare --mount --propagation private "$BASH" "$0" "$bin" "$out" --inside
     exit 0
 fi
 [[ $(stat -Lc %i /proc/self/ns/net) == "$(stat -Lc %i "/run/netns/$ns")" ]]
@@ -131,8 +131,9 @@ grep -Fx 'config.validate.artifact_changed|1' "$out/audit.txt"
 grep -Fx 'config.validate.unavailable|1' "$out/audit.txt"
 if [[ $restore_active ]]; then
     grep -Fx 'user.create|2' "$out/audit.txt"
-    grep -Fx 'config.draft.create|3' "$out/audit.txt"
+    grep -Fx 'config.draft.create|4' "$out/audit.txt"
     grep -Fx 'config.validate.approved|3' "$out/audit.txt"
+    grep -Fx 'config.validate.rejected|1' "$out/audit.txt"
     grep -Fx 'config.publish.requested|7' "$out/audit.txt"
     grep -Fx 'config.publish.applied|2' "$out/audit.txt"
     grep -Fx 'config.publish.failed|3' "$out/audit.txt"
