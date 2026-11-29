@@ -11,6 +11,7 @@ import os
 from pathlib import Path
 import secrets
 import signal
+import socket
 import subprocess
 import time
 from urllib.parse import parse_qs, urlsplit
@@ -130,6 +131,7 @@ def verify_revision(admin, viewer):
         require(applied["status"] == "applied" and applied.get("finished_at"), "executor did not apply revision")
         require(active.read_bytes() == stored["opensips_config"].encode(), "executor installed different bytes")
         print("Executor applied exact artifact and passed local SIP readiness", flush=True)
+        verify_readiness_socket()
         verify_rollback(admin, executor, active, revision_id, target["id"], after.encode())
         unavailable_revision = verify_activation_failure(admin, executor, active, profile)
         verify_recovery(admin, executor, active, revision_id, unavailable_revision)
@@ -141,6 +143,33 @@ def verify_revision(admin, viewer):
     require(call("POST", "config/validate", 409, request, admin)["result"] == "artifact_changed",
             "expected artifact divergence")
     return revision_id
+
+
+def verify_readiness_socket():
+    listeners = subprocess.check_output(["ss", "-H", "-lun", "sport = :15060"], text=True).splitlines()
+    require(listeners and all(row.split()[3] == "127.0.0.1:15060" for row in listeners),
+            "readiness socket must bind only to loopback")
+    print("UDP 15060 listens only on 127.0.0.1", flush=True)
+    for method, status in (("OPTIONS", 200), ("MESSAGE", 403), ("OPTIONS", 403)):
+        tag = secrets.token_hex(8)
+        call_id = f"{tag}@127.0.0.1"
+        to_tag = ";tag=existing" if method == "OPTIONS" and status == 403 else ""
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as client:
+            client.settimeout(3)
+            client.bind(("127.0.0.1", 0))
+            client.connect(("127.0.0.1", 15060))
+            port = client.getsockname()[1]
+            request = (f"{method} sip:127.0.0.1:15060 SIP/2.0\r\n"
+                       f"Via: SIP/2.0/UDP 127.0.0.1:{port};branch=z9hG4bK{tag};rport\r\n"
+                       f"From: <sip:lab@127.0.0.1>;tag={tag}\r\n"
+                       f"To: <sip:127.0.0.1:15060>{to_tag}\r\n"
+                       f"Call-ID: {call_id}\r\nCSeq: 1 {method}\r\n"
+                       "Max-Forwards: 1\r\nContent-Length: 0\r\n\r\n")
+            client.send(request.encode("ascii"))
+            response = client.recv(4096).decode("ascii").split("\r\n")
+        require(response[0].startswith(f"SIP/2.0 {status} "), f"unexpected SIP status for {method}")
+        require(f"call-id: {call_id}" in [line.lower() for line in response[1:]], "SIP Call-ID mismatch")
+        print(f"Loopback {method}{' with To-tag' if to_tag else ''} -> {status}, Call-ID matched", flush=True)
 
 
 def verify_rollback(admin, executor, active, original_id, target_id, target_artifact):
