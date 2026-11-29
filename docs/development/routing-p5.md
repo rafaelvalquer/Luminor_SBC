@@ -299,3 +299,6 @@ O pacote de módulos candidatos passa a incluir `b2b_entities.so` corrigido para
 Em 29/11/2026, o cenário `LUMINOR_LAB_FAILOVER_HMR=1` confirmou 486 sem retry e 503 após esgotamento dos troncos. A captura confirmou os códigos, o cabeçalho configurado, os ACKs e a limpeza da mídia. A prévia leu a resposta original do tronco. O controle de timeout manteve áudio bidirecional e liberou a sessão. Evidências em `/var/tmp/luminor-p5-hmr-final-fixed.lBpxUz/`.
 
 O pacote de bancada 0.1.0-lab6 foi construído em /var/tmp/luminor-hmr-final-package.rzvE44/. A verificação dos quatro hashes e os ensaios 503 e SDES com os módulos extraídos passaram em /var/tmp/luminor-hmr-package-check.kcjtam/.
+
+
+As regras de resposta aceitam o campo opcional `status_codes` com até 16 códigos finais distintos de 200 a 699. O filtro é combinado com tronco, prefixo e demais condições. Na regressão de 29/11/2026 em `/var/tmp/luminor-hmr-status-final.MeGVZu/`, o 486 recebeu `X-Lab-Final: busy` e o 503 após esgotamento recebeu `X-Lab-Final: exhausted`. A prévia de cada resposta original coincidiu com o cabeçalho entregue. Ambos os chamadores confirmaram com ACK e o RTPengine ficou sem sessões.

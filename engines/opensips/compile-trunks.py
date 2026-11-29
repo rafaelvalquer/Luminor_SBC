@@ -31,6 +31,7 @@ class HeaderRule:
     match_value: str | None
     pattern: str | None
     response: bool
+    status_codes: tuple[int, ...]
 
 
 def read_header_rules(rows, trunks):
@@ -42,7 +43,7 @@ def read_header_rules(rows, trunks):
         fields = ("name", "priority", "direction", "message", "method", "inbound",
                   "prefix", "header", "operation", "value", "enabled")
         if isinstance(row, dict):
-            fields += tuple(key for key in ("match_value", "pattern") if key in row)
+            fields += tuple(key for key in ("match_value", "pattern", "status_codes") if key in row)
         require_fields(row, fields)
         name, priority, inbound = row["name"], row["priority"], row["inbound"]
         prefix, header, operation, value = row["prefix"], row["header"], row["operation"], row["value"]
@@ -77,8 +78,14 @@ def read_header_rules(rows, trunks):
                 raise ValueError("invalid header rule regex pattern")
         elif "pattern" in row:
             raise ValueError("header rule pattern requires regex_replace")
+        statuses = row.get("status_codes", [])
+        if "status_codes" in row and (
+                scope[1] != "response" or not isinstance(statuses, list) or not 1 <= len(statuses) <= 16
+                or any(type(code) is not int or not 200 <= code <= 699 for code in statuses)
+                or len(set(statuses)) != len(statuses)):
+            raise ValueError("header rule status_codes requires distinct final response codes")
         if row["enabled"]:
-            rules.append(HeaderRule(name, priority, inbound, prefix, header.lower(), operation, value, match_value, pattern, scope[1] == "response"))
+            rules.append(HeaderRule(name, priority, inbound, prefix, header.lower(), operation, value, match_value, pattern, scope[1] == "response", tuple(statuses)))
     return sorted(rules, key=lambda rule: (rule.header, rule.priority, rule.name))
 
 
@@ -92,7 +99,10 @@ def render_header_rules(rules, inbound, number):
             prefix = f' && {number} =~ "^{rule.prefix}"' if rule.prefix else ""
             match = f' && $hdr({header}) == "{rule.match_value}"' if rule.match_value is not None else ""
             pattern = f' && $hdr({header}) =~ "^{rule.pattern}$"' if rule.pattern is not None else ""
-            lines.append(f'{keyword} ({inbound} == "{rule.inbound}"{prefix}{match}{pattern}) {{')
+            status = ""
+            if rule.status_codes:
+                status = " && (" + " || ".join(f"$rs == {code}" for code in rule.status_codes) + ")"
+            lines.append(f'{keyword} ({inbound} == "{rule.inbound}"{prefix}{match}{pattern}{status}) {{')
             if rule.operation != "add":
                 lines.append(f'    remove_hf("{header}");')
             if rule.operation == "add":
@@ -116,11 +126,14 @@ def simulate_headers(profile, inbound, raw, response_number=None):
     start, *header_lines = section.split(separator)
     response = response_number is not None
     request = re.fullmatch(r"INVITE sips?:([0-9]{1,20})@[^\s]+ SIP/2\.0", start)
+    response_status = None
     if response:
         if not re.fullmatch(r"[0-9]{1,20}", response_number):
             raise ValueError("expected the original numeric SIP user")
-        if not re.fullmatch(r"SIP/2\.0 [2-6][0-9]{2}(?: .*)?", start):
+        status_line = re.fullmatch(r"SIP/2\.0 ([2-6][0-9]{2})(?: .*)?", start)
+        if status_line is None:
             raise ValueError("expected a final response to an initial INVITE")
+        response_status = int(status_line[1])
     elif request is None:
         raise ValueError("expected an initial INVITE addressed to a numeric SIP user")
 
@@ -161,6 +174,7 @@ def simulate_headers(profile, inbound, raw, response_number=None):
         before = values(header)
         rule = next((item for item in rules if item.header == header and item.inbound == inbound
                      and number.startswith(item.prefix)
+                     and (not item.status_codes or response_status in item.status_codes)
                      and (item.match_value is None or before[:1] == [item.match_value])
                      and (item.pattern is None or (before and re.fullmatch(item.pattern, before[0], re.IGNORECASE | re.ASCII)))), None)
         if rule is not None and rule.operation == "add" and before:

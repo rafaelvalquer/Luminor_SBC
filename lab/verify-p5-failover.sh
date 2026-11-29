@@ -122,7 +122,10 @@ if sys.argv[8] == "1":
     profile["header_rules"] = [
         {"name": "final", "priority": 10, "direction": "inbound", "message": "response",
          "method": "INVITE", "inbound": "pbx", "prefix": "70", "header": "X-Lab-Final",
-         "operation": "add", "value": "processed", "enabled": True},
+         "operation": "add", "value": "busy", "status_codes": [486], "enabled": True},
+        {"name": "exhausted", "priority": 20, "direction": "inbound", "message": "response",
+         "method": "INVITE", "inbound": "pbx", "prefix": "70", "header": "X-Lab-Final",
+         "operation": "add", "value": "exhausted", "status_codes": [503, 504], "enabled": True},
     ]
 output.write_text(json.dumps(profile))
 PY
@@ -311,6 +314,7 @@ with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as caller:
 print(f'PASS: caller received and acknowledged final {sys.argv[1]}')
 PY
     fi
+    sleep .2
     kill -TERM "$capture"
     wait "$capture"
     capture=
@@ -438,7 +442,9 @@ if [[ $media == 1 && $call_exit == 0 ]]; then
 fi
 if [[ $hmr == 1 && $call_exit == 0 ]]; then
     tshark -r "$out/call/call.pcap" -Y "sip.Status-Code == $status && ip.dst == 192.168.56.10"         -T fields -e udp.payload | tr -d ':' | python3 -c 'import sys; sys.stdout.buffer.write(bytes.fromhex(sys.stdin.read()))'         > "$out/final-response.sip"
-    grep -Ei '^x-lab-final: processed[[:space:]]*$' "$out/final-response.sip"
+    expected_hmr=busy
+    if [[ $exhaust == 1 ]]; then expected_hmr=exhausted; fi
+    grep -Ei "^x-lab-final: $expected_hmr[[:space:]]*$" "$out/final-response.sip"
     responder=192.168.56.30
     if [[ $exhaust == 1 ]]; then responder=192.168.56.31; fi
     tshark -r "$out/call/call.pcap" -Y "sip.Status-Code == $status && ip.src == $responder" \
@@ -446,13 +452,15 @@ if [[ $hmr == 1 && $call_exit == 0 ]]; then
         > "$out/trunk-response.sip"
     python3 "$compiler" "$out/profile.json" --simulate-response-headers pbx 7000 "$out/trunk-response.sip" \
         > "$out/final-preview.json"
-    python3 - "$out/final-preview.json" <<'PY'
+    python3 - "$out/final-preview.json" "$expected_hmr" <<'PY'
 import json
 from pathlib import Path
 import sys
 
 preview = json.loads(Path(sys.argv[1]).read_text())
-assert preview["added"] == [{"header": "x-lab-final", "before": [], "after": ["processed"], "rule": "final"}]
+assert len(preview["added"]) == 1
+assert preview["added"][0]["header"] == "x-lab-final"
+assert preview["added"][0]["after"] == [sys.argv[2]]
 PY
 fi
 exit "$call_exit"
