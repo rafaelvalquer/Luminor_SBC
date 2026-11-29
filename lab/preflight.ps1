@@ -1,6 +1,6 @@
 param(
     [Parameter(Mandatory)]
-    [ValidatePattern('^[a-zA-Z0-9_][a-zA-Z0-9_.-]*@[a-zA-Z0-9][a-zA-Z0-9.-]*$')]
+    [ValidatePattern('^(?:[a-zA-Z0-9_][a-zA-Z0-9_.-]*@)?[a-zA-Z0-9][a-zA-Z0-9.-]*$')]
     [string]$Target
 )
 
@@ -32,7 +32,7 @@ ip -brief address
 printf '\nListeners\n'
 ss -lntu
 printf '\nPacotes observados\n'
-dpkg-query -W opensips opensips-rtpengine-module rtpengine-daemon sip-tester ffmpeg tshark 2>/dev/null || true
+dpkg-query -W opensips rtpengine-daemon sip-tester ffmpeg tshark 2>/dev/null || true
 if [ "$failures" -gt 0 ]; then exit 1; fi
 '@
 

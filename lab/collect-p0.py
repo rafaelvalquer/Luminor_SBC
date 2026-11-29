@@ -12,7 +12,7 @@ INVENTORY = {
     "kernel": ["uname", "-a"],
     "cpu": ["lscpu"],
     "virtualization": ["systemd-detect-virt"],
-    "packages": ["dpkg-query", "-W", "opensips", "opensips-rtpengine-module", "rtpengine-daemon", "sysstat"],
+    "packages": ["dpkg-query", "-W", "opensips", "rtpengine-daemon", "sysstat"],
     "listeners": ["ss", "-lntu"],
     "interfaces": ["ip", "-brief", "address"],
 }

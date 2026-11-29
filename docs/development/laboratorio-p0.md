@@ -26,12 +26,23 @@ Na VM SBC, configure o [repositório APT oficial do OpenSIPS](https://apt.opensi
 
 ```bash
 sudo apt update
-apt-cache policy opensips opensips-rtpengine-module rtpengine-daemon
-sudo apt install opensips opensips-rtpengine-module rtpengine-daemon tcpdump
-dpkg-query -W opensips opensips-rtpengine-module rtpengine-daemon
+apt-cache policy opensips rtpengine-daemon
+sudo apt install opensips=3.6.10-1 rtpengine-daemon=12.5.1.31-1 tcpdump
+dpkg-query -W opensips rtpengine-daemon
 ```
 
 Nos endpoints Debian 13, instale `sip-tester ffmpeg tcpdump` via APT e registre as versões com `dpkg-query -W sip-tester ffmpeg`. Os cenários usam SIPp 3.7.3, com o placeholder `[rtpstream_audio_port]` para anunciar a porta realmente aberta pelo streaming. Na máquina de análise, instale `tshark ffmpeg python3`.
+
+Em uma VM cloud, mantenha os serviços padrão das engines mascarados antes de instalar. O pacote OpenSIPS 3.6.10-1 do repositório Trixie inclui `b2b_logic.so`, `rtp_relay.so` e `rtpengine.so`. A chave APT deve ficar restrita à entrada `signed-by` do repositório oficial.
+
+Para a verificação funcional em uma única VM, instale também `sysstat gcc libc6-dev libbcg729-dev`. A partir de um checkout confiável, execute em diretórios novos:
+
+```bash
+sudo bash lab/run-p0-isolated.sh pcma /var/tmp/luminor-p0-pcma
+sudo bash lab/run-p0-isolated.sh g729 /var/tmp/luminor-p0-g729
+```
+
+O comando cria um namespace de rede com apenas loopback, sem rota padrão, e preserva a interface e o firewall do host. As capturas e WAVs ficam nos diretórios de evidência. Para medir capacidade com geradores externos, use uma bancada privada separada.
 
 Use o mesmo checkout nos três hosts. Em instalação nova, clone a branch com `git clone --branch feature/luminor-sbc-v0.1 https://github.com/rafaelvalquer/Luminor_SBC.git` ou copie os arquivos do commit do teste quando ele estiver apenas localmente.
 
