@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Package the P2 anchoring fix separately from vendor-owned OpenSIPS files.
+# Package the media anchoring fixes separately from vendor-owned OpenSIPS files.
 set -euo pipefail
 export LC_ALL=C
 umask 022
@@ -25,6 +25,7 @@ install -m 0644 "$work/build/modules/tm.so" "$work/build/modules/rtp_relay.so" "
 install -m 0644 "$work/build/module-sha256.txt" "$doc/"
 install -m 0644 /usr/share/doc/opensips/copyright "$doc/copyright"
 install -m 0644 "$root/engines/opensips/patches/3.6.10-reject-unanchored-invite.patch" "$doc/"
+install -m 0644 "$root/engines/opensips/patches/3.6.10-anchor-b2b-retry.patch" "$doc/"
 
 cat > "$stage/DEBIAN/control" <<CONTROL
 Package: luminor-sbc-opensips-modules

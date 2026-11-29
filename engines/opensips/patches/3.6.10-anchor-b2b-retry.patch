@@ -1,0 +1,37 @@
+--- a/modules/rtp_relay/rtp_relay.c
++++ b/modules/rtp_relay/rtp_relay.c
+@@ -65,7 +65,7 @@
+ 		{CMD_PARAM_STR, fixup_rtp_relay, 0},
+ 		{CMD_PARAM_INT|CMD_PARAM_OPT, 0, 0},
+ 		{0,0,0}},
+-		REQUEST_ROUTE|FAILURE_ROUTE|BRANCH_ROUTE},
++		REQUEST_ROUTE|FAILURE_ROUTE|BRANCH_ROUTE|LOCAL_ROUTE},
+ 	{"register_rtp_relay", (cmd_function)rtp_relay_reg,
+ 		{{0,0,0}},0},
+ 	{"load_rtp_relay", (cmd_function)rtp_relay_load,
+@@ -808,10 +808,14 @@
+ 	ctx = rtp_relay_get_ctx();
+ 	if (!ctx) {
+ 		LM_ERR("could not get RTP relay ctx!\n");
++		if (route_type == LOCAL_ROUTE)
++			msg->msg_flags |= FL_TM_LOCAL_BLOCKED;
+ 		return -2;
+ 	}
+ 	RTP_RELAY_CTX_LOCK(ctx);
+ 	ret = rtp_relay_ctx_engage(msg, ctx, relay, set);
+ 	RTP_RELAY_CTX_UNLOCK(ctx);
++	if (ret < 0 && route_type == LOCAL_ROUTE)
++		msg->msg_flags |= FL_TM_LOCAL_BLOCKED;
+ 	return ret;
+ }
+--- a/modules/rtp_relay/rtp_relay_ctx.c
++++ b/modules/rtp_relay/rtp_relay_ctx.c
+@@ -699,6 +699,8 @@
+ 		sess = rtp_relay_get_sess(ctx, last_branch);
+ 		if (!sess) {
+ 			LM_ERR("unknown session\n");
++			if (p->req->REQ_METHOD == METHOD_INVITE && !get_to(p->req)->tag_value.len)
++				p->req->msg_flags |= FL_TM_LOCAL_BLOCKED;
+ 			return;
+ 		}
+ 		if (sess->legs[RTP_RELAY_CALLEE] == peer_leg) {

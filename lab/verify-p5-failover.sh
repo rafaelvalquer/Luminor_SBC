@@ -15,7 +15,7 @@ mkdir -- "$out"
 python3 "$repo/lab/render-p0.py" --uac 192.168.56.10 --sbc 192.168.56.20 --uas 192.168.56.30 --out "$out/config"
 python3 "$repo/engines/opensips/compile-trunks.py" "$repo/engines/opensips/templates/p1-trunks.example.json" \
     --out "$out/config/p5-lab.cfg"
-python3 - "$out/config" <<'PY'
+python3 - "$out/config" "${LUMINOR_LAB_REANCHOR:-0}" <<'PY'
 from pathlib import Path
 import sys
 
@@ -33,6 +33,18 @@ route[p5_lab_reply] {
         }
     }
     b2b_handle_reply();
+}
+'''
+if sys.argv[2] == '1':
+    config = config.replace('        if (b2b_client_new("alternate"',
+                            '        $b2b_logic.ctx(p5_retry_anchor) = "1";\n'
+                            '        if (b2b_client_new("alternate"', 1)
+    config += '''
+local_route {
+    if (is_method("INVITE") && !has_totag() && $b2b_logic.ctx(p5_retry_anchor) == "1") {
+        $b2b_logic.ctx(p5_retry_anchor) = NULL;
+        rtp_relay_engage("rtpengine");
+    }
 }
 '''
 (directory / 'opensips.cfg').write_text(config)
@@ -89,5 +101,17 @@ tshark -r "$out/call/call.pcap" \
 if [[ -s $out/direct-media.tsv ]]; then
     printf 'FAIL: %s packets traveled directly between the lab endpoints\n' "$(wc -l < "$out/direct-media.tsv")" >&2
     exit 1
+fi
+if [[ $call_exit == 0 ]]; then
+    python3 "$repo/lab/rtpengine_ng.py" list > "$out/sessions-after.json"
+    python3 - "$out/sessions-after.json" <<'PY'
+import json
+from pathlib import Path
+import sys
+
+if json.loads(Path(sys.argv[1]).read_text())["calls"] != []:
+    raise SystemExit('FAIL: RTPengine retained a session after BYE')
+print('PASS: no RTPengine sessions after BYE')
+PY
 fi
 exit "$call_exit"

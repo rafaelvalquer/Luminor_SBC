@@ -10,8 +10,12 @@ revision=$(/usr/sbin/opensips -V | sed -n 's/^git revision: //p')
 stock=/usr/lib/x86_64-linux-gnu/opensips/modules
 [[ -r $stock/b2b_logic.so ]]
 mkdir -m 0700 -- "$out"
-curl -fsSL --max-time 120 https://codeload.github.com/OpenSIPS/opensips/tar.gz/refs/tags/3.6.10 \
-    -o "$out/source.tar.gz"
+if [[ ${LUMINOR_OPENSIPS_SOURCE_TARBALL:-} ]]; then
+    cp -- "$LUMINOR_OPENSIPS_SOURCE_TARBALL" "$out/source.tar.gz"
+else
+    curl -fsSL --max-time 120 https://codeload.github.com/OpenSIPS/opensips/tar.gz/refs/tags/3.6.10 \
+        -o "$out/source.tar.gz"
+fi
 cd -- "$out"
 printf '%s  %s\n' 3c1efc45ba181eda6a4e65cb9fb74eb9d9b12872f29ef95ffa615b05dd83dbce source.tar.gz |
     sha256sum -c --strict
@@ -19,6 +23,7 @@ tar -xzf source.tar.gz --no-same-owner
 cd opensips-3.6.10
 printf '%s\n' "$revision" > .gitrevision
 patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-reject-unanchored-invite.patch"
+patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-anchor-b2b-retry.patch"
 if ! make -j2 modules modules='modules/tm modules/rtp_relay' > "$out/build.log" 2>&1; then
     tail -n 40 "$out/build.log" >&2
     exit 1
