@@ -27,3 +27,11 @@ unset bootstrap_password
 O comando recebe a senha pela entrada padrão e armazena um verificador Argon2id com salt aleatório. Use uma senha exclusiva de 15 a 256 bytes. A criação e o registro de auditoria usam a mesma transação e o comando recusa uma segunda criação depois que houver qualquer conta no banco.
 
 Na validação futura, confirme que a migração cria os papéis admin, operator e viewer e que a primeira execução insere uma conta e um evento de auditoria. Repita a execução para verificar a recusa e confirme a integridade das linhas existentes. Em seguida, configure a [API administrativa](management-api.md) para usar o banco de identidade. [pgx 5.7.6](https://github.com/jackc/pgx/tree/v5.7.6)
+
+## Evidência de migração, identidade e API local
+
+Na VM Debian 13.7, o Goose v3.24.3 aplicou as seis migrações em um cluster PostgreSQL 17 temporário, dentro do namespace isolado usado na P3. O bootstrap criou um administrador com Argon2id e um evento de auditoria. A segunda tentativa foi recusada. A API usou uma conta separada, com permissões limitadas no schema.
+
+A API retornou 401 sem token e com senha incorreta. Com login válido, a consulta de saúde obteve diagnóstico real do Node Agent. O socket Unix tinha modo 0660 e recusou acesso a nobody. A criação de viewer retornou 201, a duplicata retornou 409 e a listagem paginada omitiu hashes. O viewer consultou saúde, mas recebeu 403 ao consultar mídia ou usuários. A sessão expirada e o token revogado após logout retornaram 401. Depois do encerramento do agente, a API retornou 503. As credenciais e os tokens não foram impressos.
+
+Para reproduzir, compile os binários luminor-admin-bootstrap, luminor-node-agent e luminor-management-api em um diretório junto com o Goose v3.24.3. Na VM dedicada com as unidades P3 configuradas para o namespace luminor-p3-acceptance, execute `sudo bash lab/verify-p4-identity.sh DIRETORIO_DOS_BINARIOS /var/tmp/luminor-p4-novo`. Se o diretório de saída ficar dentro de outro diretório temporário, o usuário postgres precisa conseguir atravessar seus pais. Resultados em /var/tmp/luminor-p4-identity.QRZaDK/run. O cluster temporário e as engines foram encerrados ao fim do ensaio. TOTP, tráfego durante uma chamada e publicação continuam na matriz de testes.
