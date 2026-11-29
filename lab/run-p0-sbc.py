@@ -75,6 +75,7 @@ def main():
     parser.add_argument("--config-dir", type=Path, required=True, help="output directory of render-p0.py")
     parser.add_argument("--module-dir", type=Path, required=True, help="directory containing b2b_logic.so")
     parser.add_argument("--logs", type=Path, required=True, help="new directory for logs")
+    parser.add_argument("--verify-orphan-expiry", action="store_true", help="lab only: check media expiry after OpenSIPS stops")
     args = parser.parse_args()
     if sys.platform != "linux":
         parser.error("run this launcher on the Linux SBC")
@@ -133,6 +134,21 @@ def main():
                   flush=True)
             while media.poll() is None and signaling.poll() is None:
                 time.sleep(0.5)
+            if args.verify_orphan_expiry and signaling.poll() == 0 and media.poll() is None:
+                start = time.monotonic()
+                calls = rtpengine_ng.request("list")["calls"]
+                if not calls:
+                    raise RuntimeError("expected an orphaned RTPengine session after OpenSIPS stopped")
+                print(f"Orphaned sessions after OpenSIPS exit: {len(calls)}", flush=True)
+                while time.monotonic() - start < 15:
+                    if media.poll() is not None:
+                        raise RuntimeError("RTPengine exited before session expiry")
+                    if not rtpengine_ng.request("list")["calls"]:
+                        print(f"PASS: orphaned RTPengine session expired in {time.monotonic() - start:.2f} s",
+                              flush=True)
+                        return 0
+                    time.sleep(0.2)
+                raise RuntimeError("RTPengine session did not expire within 15 seconds")
             raise RuntimeError(f"engine exited: OpenSIPS={signaling.poll()}, RTPengine={media.poll()}")
     except KeyboardInterrupt:
         return 0

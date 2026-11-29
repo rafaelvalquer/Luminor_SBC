@@ -56,7 +56,15 @@ fi
 [[ $cancel == 0 || ( $cancel == 1 && $early == 0 && $exhaust == 0 && $retries == 1 && ${LUMINOR_LAB_COMPILED:-0} == 1 ) ]]
 if [[ $retries == 2 ]]; then ip addr add 192.168.56.32/32 dev lo; fi
 mkdir -- "$out"
-python3 "$repo/lab/render-p0.py" --uac 192.168.56.10 --sbc 192.168.56.20 --uas 192.168.56.30 --out "$out/config"
+orphan=${LUMINOR_LAB_ORPHAN_EXPIRY:-0}
+render_options=()
+launcher_options=()
+if [[ $orphan == 1 ]]; then
+    [[ $sdes == 1 && ${LUMINOR_LAB_REJECT_SDES_ANSWER:-0} == 0 && ${LUMINOR_LAB_SDES_REINVITE:-0} == 0 ]]
+    render_options=(--rtp-timeout 5 --silent-timeout 5)
+    launcher_options=(--verify-orphan-expiry)
+fi
+python3 "$repo/lab/render-p0.py" --uac 192.168.56.10 --sbc 192.168.56.20 --uas 192.168.56.30 --out "$out/config" "${render_options[@]}"
 if [[ $transport == tls ]]; then
     sip_port=5061
     export LUMINOR_LAB_TLS_DIR="$out/pki"
@@ -164,15 +172,15 @@ local_route {
 PY
 fi
 modules=${LUMINOR_LAB_MODULE_DIR:-/usr/lib/x86_64-linux-gnu/opensips/modules}
-engine= primary= alternate= capture= proxy=
+engine= primary= alternate= capture= proxy= call=
 cleanup() {
-    for pid in "$capture" "$proxy" "$alternate" "$primary" "$engine"; do
+    for pid in "$call" "$capture" "$proxy" "$alternate" "$primary" "$engine"; do
         if [[ $pid ]]; then kill -TERM "$pid" 2>/dev/null || true; wait "$pid" || true; fi
     done
 }
 trap cleanup EXIT
 python3 -u "$repo/lab/run-p0-sbc.py" --config-dir "$out/config" --module-dir "$modules" \
-    --logs "$out/engines" > "$out/launcher.log" 2>&1 &
+    --logs "$out/engines" "${launcher_options[@]}" > "$out/launcher.log" 2>&1 &
 engine=$!
 for ((i=0; i<80; i++)); do
     kill -0 "$engine"
@@ -297,6 +305,26 @@ PY
     kill -TERM "$capture"
     wait "$capture"
     capture=
+elif [[ $orphan == 1 ]]; then
+    bash "$repo/lab/sipp/verify-published-call.sh" "$out/call" 192.168.56.20 7000 192.168.56.31 "$scenario"         > "$out/call-results.txt" 2>&1 &
+    call=$!
+    for ((i=0; i<200; i++)); do
+        if compgen -G "$out/call/uac_*_messages.log" > /dev/null &&
+            grep -Ehq '^SIP/2.0 200 OK' "$out"/call/uac_*_messages.log; then break; fi
+        kill -0 "$call"
+        sleep .05
+    done
+    grep -Ehq '^SIP/2.0 200 OK' "$out"/call/uac_*_messages.log
+    python3 "$repo/lab/rtpengine_ng.py" list > "$out/sessions-before-term.json"
+    signaling_pid=$(pgrep -P "$engine" -x opensips)
+    kill -TERM "$signaling_pid"
+    wait "$engine"
+    engine=
+    wait "$call" || true
+    call=
+    grep -Fx 'Orphaned sessions after OpenSIPS exit: 1' "$out/launcher.log"
+    grep -F 'PASS: orphaned RTPengine session expired' "$out/launcher.log"
+    exit 0
 else
     bash "$repo/lab/sipp/verify-published-call.sh" "$out/call" 192.168.56.20 7000 192.168.56.31 "$scenario" \
         > "$out/call-results.txt" 2>&1 || call_exit=$?
