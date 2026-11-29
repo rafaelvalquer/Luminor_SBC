@@ -28,6 +28,7 @@ func run(args []string, out, errOut io.Writer) int {
 	jsonOutput := flags.Bool("json", false, "emit machine-readable output")
 	flags.Usage = func() {
 		fmt.Fprintln(errOut, "Usage: luminorctl [--json] version|status|health|sip status|media status|media sessions")
+		fmt.Fprintln(errOut, "       luminorctl [--json] config validate|apply|versions|rollback|deployment [options]")
 	}
 	if err := flags.Parse(args); err != nil {
 		if err == flag.ErrHelp {
@@ -37,6 +38,9 @@ func run(args []string, out, errOut io.Writer) int {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
 	defer cancel()
+	if flags.Arg(0) == "config" {
+		return runConfig(ctx, flags.Args()[1:], out, errOut, *jsonOutput)
+	}
 	switch strings.Join(flags.Args(), " ") {
 	case "version":
 		if *jsonOutput {
