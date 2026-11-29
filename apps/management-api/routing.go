@@ -13,20 +13,36 @@ import (
 	"github.com/rafaelvalquer/Luminor_SBC/internal/configuration"
 )
 
-func simulateRouting(store configuration.Store, client *http.Client) http.HandlerFunc {
+func simulateRouting(store configuration.Store, client *http.Client, previewHeaders bool) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
 		var input struct {
 			RevisionID int64  `json:"revision_id"`
 			Inbound    string `json:"inbound"`
 			Number     string `json:"number"`
 			At         string `json:"at,omitempty"`
 			CallID     string `json:"call_id,omitempty"`
+			Message    string `json:"message,omitempty"`
 		}
-		decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096))
+		limit := 4096
+		if previewHeaders {
+			limit = configuration.MaxSIPPreviewJSON
+		}
+		decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, int64(limit)))
 		decoder.DisallowUnknownFields()
 		if err := decoder.Decode(&input); err != nil || input.RevisionID <= 0 ||
-			input.Inbound == "" || len(input.Inbound) > 32 || input.Number == "" || len(input.Number) > 20 ||
+			input.Inbound == "" || len(input.Inbound) > 32 ||
 			decoder.Decode(&struct{}{}) != io.EOF {
+			jsonResponse(w, http.StatusBadRequest, map[string]string{"error": "invalid simulation request"})
+			return
+		}
+		if previewHeaders {
+			if len(input.Message) == 0 || len(input.Message) > configuration.MaxSIPPreviewBytes ||
+				input.Number != "" || input.At != "" || input.CallID != "" {
+				jsonResponse(w, http.StatusBadRequest, map[string]string{"error": "invalid header simulation request"})
+				return
+			}
+		} else if input.Number == "" || len(input.Number) > 20 || input.Message != "" {
 			jsonResponse(w, http.StatusBadRequest, map[string]string{"error": "invalid simulation request"})
 			return
 		}
@@ -48,8 +64,17 @@ func simulateRouting(store configuration.Store, client *http.Client) http.Handle
 		if input.CallID != "" {
 			query.Set("call_id", input.CallID)
 		}
+		path, payload := "simulate", []byte(draft.Profile)
+		if previewHeaders {
+			path = "simulate-headers"
+			payload, err = json.Marshal(configuration.HeaderSimulationInput{Profile: draft.Profile, Message: input.Message})
+			if err != nil {
+				jsonResponse(w, http.StatusInternalServerError, map[string]string{"error": "simulation request unavailable"})
+				return
+			}
+		}
 		request, err := http.NewRequestWithContext(r.Context(), http.MethodPost,
-			"http://localhost/v1/routing/simulate?"+query.Encode(), bytes.NewReader(draft.Profile))
+			"http://localhost/v1/routing/"+path+"?"+query.Encode(), bytes.NewReader(payload))
 		if err != nil {
 			jsonResponse(w, http.StatusInternalServerError, map[string]string{"error": "simulation request unavailable"})
 			return
@@ -62,19 +87,34 @@ func simulateRouting(store configuration.Store, client *http.Client) http.Handle
 		defer response.Body.Close()
 		switch response.StatusCode {
 		case http.StatusOK:
-		case http.StatusBadRequest, http.StatusUnprocessableEntity:
+		case http.StatusUnprocessableEntity:
+			if previewHeaders {
+				var validation struct {
+					Errors []string `json:"errors"`
+				}
+				if err := json.NewDecoder(io.LimitReader(response.Body, 4096)).Decode(&validation); err == nil && len(validation.Errors) != 0 {
+					jsonResponse(w, http.StatusUnprocessableEntity, validation)
+					return
+				}
+			}
+			fallthrough
+		case http.StatusBadRequest:
 			jsonResponse(w, response.StatusCode, map[string]string{"error": "simulation input or profile rejected"})
 			return
 		default:
 			jsonResponse(w, http.StatusServiceUnavailable, map[string]string{"error": "simulation service unavailable"})
 			return
 		}
-		data, err := io.ReadAll(io.LimitReader(response.Body, configuration.MaxArtifactBytes+1))
+		responseLimit := configuration.MaxArtifactBytes
+		if previewHeaders {
+			responseLimit = configuration.MaxSIPPreviewJSON
+		}
+		data, err := io.ReadAll(io.LimitReader(response.Body, int64(responseLimit)+1))
 		var hashes struct {
 			Profile  string `json:"profile_sha256"`
 			Artifact string `json:"artifact_sha256"`
 		}
-		if err != nil || len(data) > configuration.MaxArtifactBytes || json.Unmarshal(data, &hashes) != nil ||
+		if err != nil || len(data) > responseLimit || json.Unmarshal(data, &hashes) != nil ||
 			hashes.Profile == "" || hashes.Artifact == "" {
 			jsonResponse(w, http.StatusServiceUnavailable, map[string]string{"error": "simulation result unavailable"})
 			return

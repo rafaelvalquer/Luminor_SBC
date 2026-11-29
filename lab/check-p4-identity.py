@@ -18,6 +18,10 @@ import time
 from urllib.parse import parse_qs, urlsplit
 
 
+HMR_MESSAGE = ("INVITE sip:7000@192.168.56.20 SIP/2.0\r\nTo: <sip:7000@192.168.56.20>\r\n"
+               "CSeq: 1 INVITE\r\nCall-ID: hmr-lab@192.168.56.10\r\nContent-Length: 0\r\n\r\n")
+
+
 def call(method, path, expected, payload=None, token=None):
     headers = {"Content-Type": "application/json"}
     if token:
@@ -95,6 +99,10 @@ def verify_revision(admin, viewer, operator):
         {"trunk": "operator_b", "priority": 20, "cost_micros_per_minute": 100, "weight": 3},
     ]}
     profile["routes"].append({"inbound": "pbx", "route_group": "weighted", "number": "7600"})
+    profile["header_rules"] = [
+        {"name": "marker", "priority": 10, "direction": "outbound", "message": "request", "method": "INVITE",
+         "inbound": "pbx", "prefix": "7000", "header": "X-Lab-Marker", "operation": "add", "value": "SBC", "enabled": True}
+    ]
     executor = os.environ.get("LUMINOR_LAB_EXECUTOR")
     if executor:
         profile["listener"] = "172.26.2.110"
@@ -147,6 +155,20 @@ def verify_revision(admin, viewer, operator):
             "unmatched number unexpectedly selected a route")
     call("POST", "routing/simulate", 403, simulation, viewer)
     call("POST", "routing/simulate", 404, {**simulation, "revision_id": 9223372036854775807}, operator)
+    preview_request = {"revision_id": revision_id, "inbound": "pbx", "message": HMR_MESSAGE}
+    preview = call("POST", "routing/simulate-headers", 200, preview_request, operator)
+    changes = preview["decision"]
+    require(preview["revision_id"] == revision_id and changes["artifact_sha256"] == revision["opensips_sha256"]
+            and changes["profile_sha256"] == revision["profile_sha256"], "HMR preview was not bound to its revision")
+    require(changes["original"] == HMR_MESSAGE and changes["result"] ==
+            HMR_MESSAGE.replace("\r\n\r\n", "\r\nx-lab-marker: SBC\r\n\r\n"), "HMR preview altered unexpected fields")
+    require(changes["added"] == [{"header": "x-lab-marker", "before": [], "after": ["SBC"], "rule": "marker"}],
+            "HMR preview did not report the addition")
+    bad_preview = call("POST", "routing/simulate-headers", 422, {**preview_request, "message": "invalid"}, operator)
+    require(bad_preview.get("errors"), "HMR preview did not return validation details")
+    call("POST", "routing/simulate-headers", 400, {**preview_request, "message": "a" * 65536}, operator)
+    call("POST", "routing/simulate-headers", 403, preview_request, viewer)
+    call("POST", "routing/simulate-headers", 404, {**preview_request, "revision_id": 9223372036854775807}, operator)
     same = call("GET", f"{path}/compare?base={revision_id}", 200, token=admin)
     require(same["removed"] == same["added"] == [] and not same["restart_required"],
             "identical comparison requires no restart")
@@ -196,6 +218,7 @@ def verify_revision(admin, viewer, operator):
     require(call("POST", "config/validate", 409, request, admin)["result"] == "artifact_changed",
             "expected artifact divergence")
     call("POST", "routing/simulate", 409, simulation, operator)
+    call("POST", "routing/simulate-headers", 409, preview_request, operator)
     return revision_id
 
 
@@ -517,6 +540,7 @@ def main():
     require(report.get("error") == "engine status unavailable", "expected agent failure")
     call("POST", "config/validate", 503, {"revision_id": revision_id}, admin)
     call("POST", "routing/simulate", 503, {"revision_id": revision_id, "inbound": "pbx", "number": "7000"}, operator)
+    call("POST", "routing/simulate-headers", 503, {"revision_id": revision_id, "inbound": "pbx", "message": HMR_MESSAGE}, operator)
     history = call("GET", f"config/versions/{revision_id}/validations", 200, token=admin)
     require([item["result"] for item in history] == ["unavailable", "artifact_changed", "approved"],
             "unexpected validation history")

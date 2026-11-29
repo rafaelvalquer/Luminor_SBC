@@ -29,6 +29,7 @@ func handler() http.Handler {
 	mux.HandleFunc("POST /v1/config/compile", compileProfile)
 	mux.HandleFunc("POST /v1/config/validate", validateProfile)
 	mux.HandleFunc("POST /v1/routing/simulate", simulateProfile)
+	mux.HandleFunc("POST /v1/routing/simulate-headers", simulateHeaders)
 	mux.HandleFunc("GET /v1/health", func(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithTimeout(r.Context(), 4*time.Second)
 		defer cancel()

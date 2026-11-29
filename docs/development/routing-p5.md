@@ -52,6 +52,10 @@ Salve o INVITE inicial em um arquivo UTF-8 e execute `python3 engines/opensips/c
 
 Na VM Debian 13, a prévia usou as mensagens de entrada extraídas do PCAP. Os cabeçalhos de extensão do resultado coincidiram com os INVITEs de saída de `7100` e `712345`. A comparação da mensagem original com a prévia confirmou a preservação do corpo e dos campos estruturais. O simulador recusou uma resposta SIP usada como entrada. O conjunto `hmr-preview.json`, `hmr.txt` e as capturas está em `/var/tmp/luminor-p5-hmr-preview.7xiMwN/run/` na VM.
 
+Com `config:read`, envie `revision_id`, `inbound` e `message` a `POST /api/v1/routing/simulate-headers`. O campo `message` contém o INVITE inicial em UTF-8, até 65535 bytes. A resposta vincula `decision` ao ID da revisão e aos SHA-256 do perfil e do artefato. Um INVITE inválido retorna 422 com `errors`. Um pedido fora dos limites retorna 400. A resposta usa `Cache-Control: no-store` e a simulação preserva a configuração ativa.
+
+Na VM Debian 13 isolada, o operador recebeu a prévia com o cabeçalho adicionado, a mensagem original e os dois hashes. Foram confirmados 400 para mensagem acima do limite, 403 para viewer, 404 para revisão inexistente, 409 para artefato divergente, 422 com detalhes para mensagem inválida e 503 após encerrar o Node Agent. O hash ativo permaneceu igual. Os códigos e resultados de regressão estão em `/var/tmp/luminor-p5-hmr-api.WW0cWi/run/http-results.txt` na VM.
+
 ## Grupos de rota e custo estático
 
 Defina `route_groups` no perfil e use `route_group` no lugar de `outbound` nas rotas correspondentes. Cada membro deve apontar para um trunk de saída com o mesmo transporte da origem. Custos são números inteiros em milionésimos da moeda por minuto. Em `least_cost`, vence o menor custo, depois a menor prioridade numérica e, em caso de empate, o ID do trunk. Em `priority`, a menor prioridade vence, com desempate pelo ID.

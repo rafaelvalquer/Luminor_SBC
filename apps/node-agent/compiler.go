@@ -35,19 +35,43 @@ func simulateProfile(w http.ResponseWriter, r *http.Request) {
 	compile(w, r, "simulate")
 }
 
+func simulateHeaders(w http.ResponseWriter, r *http.Request) {
+	compile(w, r, "simulate-headers")
+}
+
 func compile(w http.ResponseWriter, r *http.Request, operation string) {
 	trunk, number := r.URL.Query().Get("inbound"), r.URL.Query().Get("number")
 	at := r.URL.Query().Get("at")
 	callID := r.URL.Query().Get("call_id")
+	headerPreview := operation == "simulate-headers"
+	if headerPreview && !simulationTrunkPattern.MatchString(trunk) {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid simulation input"})
+		return
+	}
 	if operation == "simulate" && (!simulationTrunkPattern.MatchString(trunk) || !simulationNumberPattern.MatchString(number) ||
 		(callID != "" && !simulationCallIDPattern.MatchString(callID))) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid simulation input"})
 		return
 	}
-	profile, err := io.ReadAll(http.MaxBytesReader(w, r.Body, configuration.MaxProfileBytes))
-	if err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid profile body"})
-		return
+	var profile []byte
+	var preview configuration.HeaderSimulationInput
+	if headerPreview {
+		decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, configuration.MaxSIPPreviewJSON))
+		decoder.DisallowUnknownFields()
+		if err := decoder.Decode(&preview); err != nil || decoder.Decode(&struct{}{}) != io.EOF ||
+			len(preview.Message) == 0 || len(preview.Message) > configuration.MaxSIPPreviewBytes ||
+			len(preview.Profile) == 0 || len(preview.Profile) > configuration.MaxProfileBytes {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid header simulation input"})
+			return
+		}
+		profile = preview.Profile
+	} else {
+		var err error
+		profile, err = io.ReadAll(http.MaxBytesReader(w, r.Body, configuration.MaxProfileBytes))
+		if err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid profile body"})
+			return
+		}
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 4*time.Second)
 	defer cancel()
@@ -68,7 +92,7 @@ func compile(w http.ResponseWriter, r *http.Request, operation string) {
 		return
 	}
 	command := exec.CommandContext(ctx, "/usr/bin/python3", "-I", compilerPath, input, "--out", output)
-	if operation == "simulate" {
+	if operation == "simulate" || headerPreview {
 		file, err := os.OpenFile(output, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
 		if err != nil {
 			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "simulation workspace unavailable"})
@@ -88,17 +112,33 @@ func compile(w http.ResponseWriter, r *http.Request, operation string) {
 		if callID != "" {
 			args = append(args, "--call-id="+callID)
 		}
+		if headerPreview {
+			messagePath := filepath.Join(directory, "message.sip")
+			if err := os.WriteFile(messagePath, []byte(preview.Message), 0600); err != nil {
+				writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "simulation workspace unavailable"})
+				return
+			}
+			args = []string{"-I", compilerPath, input, "--simulate-headers", trunk, messagePath}
+		}
 		command = exec.CommandContext(ctx, "/usr/bin/python3", args...)
 		command.Stdout = file
 	}
+	status, limit := http.StatusOK, configuration.MaxArtifactBytes
+	if headerPreview {
+		limit = configuration.MaxSIPPreviewJSON
+	}
 	if err := command.Run(); err != nil {
 		var exit *exec.ExitError
-		if ctx.Err() == nil && errors.As(err, &exit) && exit.ExitCode() == 1 {
+		rejected := ctx.Err() == nil && errors.As(err, &exit) && exit.ExitCode() == 1
+		if rejected && headerPreview {
+			status = http.StatusUnprocessableEntity
+		} else if rejected {
 			writeJSON(w, http.StatusUnprocessableEntity, map[string]string{"error": "profile rejected by compiler"})
+			return
 		} else {
 			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "compiler unavailable"})
+			return
 		}
-		return
 	}
 	file, err := os.Open(output)
 	if err != nil {
@@ -106,8 +146,8 @@ func compile(w http.ResponseWriter, r *http.Request, operation string) {
 		return
 	}
 	defer file.Close()
-	artifact, err := io.ReadAll(io.LimitReader(file, configuration.MaxArtifactBytes+1))
-	if err != nil || len(artifact) == 0 || len(artifact) > configuration.MaxArtifactBytes {
+	artifact, err := io.ReadAll(io.LimitReader(file, int64(limit)+1))
+	if err != nil || len(artifact) == 0 || len(artifact) > limit {
 		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "generated configuration unavailable"})
 		return
 	}
@@ -120,13 +160,14 @@ func compile(w http.ResponseWriter, r *http.Request, operation string) {
 		validateOpenSIPS(ctx, w, directory, artifact)
 		return
 	}
-	if operation == "simulate" {
+	if operation == "simulate" || headerPreview {
 		if !json.Valid(artifact) {
 			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "simulation result unavailable"})
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")
 		w.Header().Set("Cache-Control", "no-store")
+		w.WriteHeader(status)
 		_, _ = w.Write(artifact)
 		return
 	}
