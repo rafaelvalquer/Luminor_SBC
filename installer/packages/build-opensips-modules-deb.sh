@@ -27,6 +27,7 @@ install -m 0644 /usr/share/doc/opensips/copyright "$doc/copyright"
 install -m 0644 "$root/engines/opensips/patches/3.6.10-reject-unanchored-invite.patch" "$doc/"
 install -m 0644 "$root/engines/opensips/patches/3.6.10-anchor-b2b-retry.patch" "$doc/"
 install -m 0644 "$root/engines/opensips/patches/3.6.10-preserve-b2b-failure-reply.patch" "$doc/"
+install -m 0644 "$root/engines/opensips/patches/3.6.10-release-b2b-retry-media.patch" "$doc/"
 
 cat > "$stage/DEBIAN/control" <<CONTROL
 Package: luminor-sbc-opensips-modules

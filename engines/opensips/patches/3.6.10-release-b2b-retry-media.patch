@@ -1,0 +1,15 @@
+--- a/modules/rtp_relay/rtp_relay_ctx.c
++++ b/modules/rtp_relay/rtp_relay_ctx.c
+@@ -1801,6 +1801,12 @@
+ 		if (!rtp_sess_late(sess)) {
+ 			if (rpl == FAKED_REPLY)
+ 				info.msg = req;
++			/* Initial B2B offers use the relay tags and branch, not the SIP leg tags. */
++			if (rtp_relay_ctx_b2b(ctx) && !rtp_relay_ctx_established(ctx)) {
++				info.from_tag = &ctx->from_tag;
++				info.to_tag = &ctx->to_tag;
++				info.branch = sess->index;
++			}
+ 			rtp_relay_delete(&info, ctx, sess, type);
+ 		} else {
+ 			/* nothing to do */

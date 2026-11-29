@@ -14,9 +14,11 @@ for address in 192.168.56.{10,20,30,31}; do ip addr add "$address/32" dev lo; do
 retries=${LUMINOR_LAB_FAILOVER_RETRIES:-1}
 exhaust=${LUMINOR_LAB_FAILOVER_EXHAUST:-0}
 early=${LUMINOR_LAB_FAILOVER_EARLY:-0}
+cancel=${LUMINOR_LAB_FAILOVER_CANCEL:-0}
 [[ $retries == 1 || ( $retries == 2 && ${LUMINOR_LAB_COMPILED:-0} == 1 ) ]]
 [[ $exhaust == 0 || ( $exhaust == 1 && $retries == 1 && ${LUMINOR_LAB_COMPILED:-0} == 1 ) ]]
 [[ $early == 0 || ( $early == 1 && $exhaust == 0 && $retries == 1 && ${LUMINOR_LAB_COMPILED:-0} == 1 ) ]]
+[[ $cancel == 0 || ( $cancel == 1 && $early == 0 && $exhaust == 0 && $retries == 1 && ${LUMINOR_LAB_COMPILED:-0} == 1 ) ]]
 if [[ $retries == 2 ]]; then ip addr add 192.168.56.32/32 dev lo; fi
 mkdir -- "$out"
 python3 "$repo/lab/render-p0.py" --uac 192.168.56.10 --sbc 192.168.56.20 --uas 192.168.56.30 --out "$out/config"
@@ -116,6 +118,7 @@ status=${LUMINOR_LAB_PRIMARY_STATUS:-503}
 if [[ $retries == 2 ]]; then [[ $status == 503 && ${LUMINOR_LAB_EXPECT_BLOCK:-0} == 0 ]]; fi
 if [[ $exhaust == 1 ]]; then [[ $status == 503 && ${LUMINOR_LAB_EXPECT_BLOCK:-0} == 0 ]]; fi
 if [[ $early == 1 ]]; then [[ $status == 503 && ${LUMINOR_LAB_EXPECT_BLOCK:-0} == 0 ]]; fi
+if [[ $cancel == 1 ]]; then [[ $status == 503 && ${LUMINOR_LAB_EXPECT_BLOCK:-0} == 0 ]]; fi
 sed 's/503 Service Unavailable/486 Busy Here/' "$repo/lab/sipp/p5-failover-primary.xml" > "$out/primary/busy.xml"
 primary_scenario="$repo/lab/sipp/p5-failover-primary.xml"
 if [[ $status == 486 ]]; then primary_scenario="$out/primary/busy.xml"; fi
@@ -153,12 +156,15 @@ fi
 sleep .25
 kill -0 "$primary"
 call_exit=0
-if [[ ${LUMINOR_LAB_EXPECT_BLOCK:-0} == 1 || $status == 486 || $exhaust == 1 || $early == 1 ]]; then
+if [[ ${LUMINOR_LAB_EXPECT_BLOCK:-0} == 1 || $status == 486 || $exhaust == 1 || $early == 1 || $cancel == 1 ]]; then
     mkdir "$out/call"
     tcpdump --immediate-mode -ni lo -U -s0 -w "$out/call/call.pcap" udp > "$out/call/tcpdump.log" 2>&1 &
     capture=$!
     sleep .25
     kill -0 "$capture"
+    if [[ $cancel == 1 ]]; then
+        python3 "$repo/lab/sipp/check-p5-failover-cancel.py" > "$out/call-results.txt" 2>&1 || call_exit=$?
+    else
     python3 - "$status" "$early" <<'PY' > "$out/call-results.txt" 2>&1 || call_exit=$?
 import socket
 import sys
@@ -194,6 +200,7 @@ with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as caller:
                             'Max-Forwards: 70', 'Content-Length: 0', '', '']).encode('ascii'))
 print(f'PASS: caller received and acknowledged final {sys.argv[1]}')
 PY
+    fi
     kill -TERM "$capture"
     wait "$capture"
     capture=
