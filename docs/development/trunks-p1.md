@@ -18,6 +18,19 @@ Valide no PCAP que o INVITE para 7000 chega apenas a `192.168.56.30` e o INVITE 
 
 ## Sondagem e correlação
 
+Na VM Debian 13, repita as chamadas e as rejeições em namespaces isolados com `sudo env LUMINOR_LAB_P1_NUMBER=7000 bash lab/run-p0-isolated.sh pcma /var/tmp/luminor-p1-7000` e `sudo env LUMINOR_LAB_P1_NUMBER=7001 bash lab/run-p0-isolated.sh pcma /var/tmp/luminor-p1-7001`. Use diretórios novos.
+
+### Evidência de trunks UDP em 29/11/2026
+
+As duas chamadas completaram INVITE, ACK e BYE com Call-IDs distintos por perna. A captura mostrou um INVITE de saída para `192.168.56.30:5060` na discagem 7000 e outro para `192.168.56.31:5060` na discagem 7001. Ambos os testes receberam 200 pacotes PCMA por ponta sem lacunas ou duplicatas e confirmaram os dois tons em 20/20 janelas. A origem `192.168.56.40` recebeu 403 e o número 7999 recebeu 404, sem INVITE de saída nas capturas negativas. Artefatos em `/var/tmp/luminor-p1.o4zv9M`.
+
+| Captura | SHA-256 |
+| --- | --- |
+| `7000/call.pcap` | `b0b8915252785aef070487f4229865f2d10705611d5f747e893c4b3a6c74d6c7` |
+| `7001/call.pcap` | `a3452d87497c014e596acac727abcad099b1cf690e99466a6a84e2422c3f5442` |
+
+### Verificações pendentes
+
 - Envie `OPTIONS` fora de diálogo a partir do IP e da porta do trunk de entrada. Para o IP do SBC, espere 200 local e nenhum encaminhamento. A origem divergente recebe 403 e o destino de outro host recebe 404.
 - Repita um INVITE autorizado com `Max-Forwards: 0`. Espere 483 e nenhuma perna de saída. O perfil verifica o valor antes da criação do diálogo e deixa o decremento normal para o B2BUA.
 - Compare os INVITEs de uma chamada bem-sucedida. O INVITE gerado tem Call-ID próprio e o header `X-Luminor-Inbound-Call-ID` deve carregar o Call-ID de entrada. Essa exposição é para a bancada privada. O mecanismo de correlação de produção ainda deve usar um identificador opaco.
