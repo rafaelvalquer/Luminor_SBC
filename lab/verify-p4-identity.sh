@@ -90,6 +90,10 @@ LUMINOR_LAB_AGENT_PID=$agent LUMINOR_LAB_PROFILE="$repo/engines/opensips/templat
     python3 "$repo/lab/check-p4-identity.py" | tee "$out/http-results.txt"
 wait "$agent"
 agent=
+if [[ -x $bin/configuration-acceptance.test ]]; then
+    LUMINOR_LAB_DEPLOY_DSN='postgresql://postgres@127.0.0.1/luminor_identity?sslmode=disable' \
+        "$bin/configuration-acceptance.test" -test.v -test.run '^TestDeploymentTransitions$' | tee "$out/deployment-state.txt"
+fi
 psql -XAt -v ON_ERROR_STOP=1 -c 'SELECT event_type, count(*) FROM luminor.audit_events GROUP BY 1 ORDER BY 1' |
     tee "$out/audit.txt"
 grep -Fx 'user.create|1' "$out/audit.txt"
@@ -99,3 +103,7 @@ grep -Fx 'config.validate.approved|1' "$out/audit.txt"
 grep -Fx 'config.validate.artifact_changed|1' "$out/audit.txt"
 grep -Fx 'config.validate.unavailable|1' "$out/audit.txt"
 grep -Fx 'config.publish.requested|1' "$out/audit.txt"
+if [[ -f $out/deployment-state.txt ]]; then
+    grep -Fx 'config.publish.applying|1' "$out/audit.txt"
+    grep -Fx 'config.publish.failed|1' "$out/audit.txt"
+fi
