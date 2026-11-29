@@ -129,6 +129,7 @@ def verify_revision(admin, viewer):
         require(applied["status"] == "applied" and applied.get("finished_at"), "executor did not apply revision")
         require(active.read_bytes() == stored["opensips_config"].encode(), "executor installed different bytes")
         print("Executor applied exact artifact and passed local SIP readiness", flush=True)
+        verify_rollback(admin, executor, active, revision_id, target["id"], after.encode())
     # Simulate compiler drift in the disposable database only.
     subprocess.run(["psql", "-Xq", "-v", "ON_ERROR_STOP=1", "-v", f"revision={revision_id}"],
                    input="UPDATE luminor.configuration_revisions SET opensips_sha256=repeat('0', 64) "
@@ -136,6 +137,27 @@ def verify_revision(admin, viewer):
     require(call("POST", "config/validate", 409, request, admin)["result"] == "artifact_changed",
             "expected artifact divergence")
     return revision_id
+
+
+def verify_rollback(admin, executor, active, original_id, target_id, target_artifact):
+    original = active.read_bytes()
+    call("POST", "config/validate", 200, {"revision_id": target_id}, admin)
+    request = {"revision_id": target_id, "restart_authorized": False}
+    denied = call("POST", "config/publish", 202, request, admin)
+    result = subprocess.run([executor], capture_output=True, text=True, timeout=90)
+    require(result.returncode != 0 and "requires explicit restart authorization" in result.stderr,
+            "executor must require explicit authorization")
+    state = call("GET", f"config/deployments/{denied['id']}", 200, token=admin)
+    require(state["status"] == "failed" and active.read_bytes() == original,
+            "refused publication changed active configuration")
+    for action, revision, expected in (("publish", target_id, target_artifact), ("rollback", original_id, original)):
+        operation = call("POST", f"config/{action}", 202,
+                         {"revision_id": revision, "restart_authorized": True}, admin)
+        subprocess.run([executor], check=True, timeout=90)
+        state = call("GET", f"config/deployments/{operation['id']}", 200, token=admin)
+        require(state["status"] == "applied" and active.read_bytes() == expected,
+                f"{action} did not activate expected artifact")
+        print(f"Executor {action} activated expected artifact", flush=True)
 
 
 def verify_deployment_request(admin, viewer, revision_id, unapproved_id):

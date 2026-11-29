@@ -41,7 +41,9 @@ cleanup() {
     if [[ $restore_active ]]; then
         systemctl stop "$signaling"
         cp -a -- "$out/original-opensips.cfg" "$active"
-        if [[ -f $active.before-1 ]]; then mv -- "$active.before-1" "$out/executor-backup.cfg"; fi
+        for backup in "$active".before-*; do
+            if [[ -f $backup ]]; then mv -- "$backup" "$out/"; fi
+        done
         rmdir -- "$cleanup_socket"
     fi
     runuser -u postgres -- "$pg/pg_ctl" -D "$out/db" -m fast -w stop
@@ -79,7 +81,10 @@ printf 'postgresql://luminor_lab_api@127.0.0.1/luminor_identity?sslmode=disable\
 openssl rand -hex 32 > "$out/totp-key"
 if [[ ${LUMINOR_LAB_APPLY:-} == 1 ]]; then
     test -x "$bin/luminor-config-deploy"
-    test ! -e "$active.before-1"
+    if compgen -G "$active.before-*" > /dev/null; then
+        echo 'Existing deployment backups require a dedicated clean lab' >&2
+        exit 1
+    fi
     cleanup_socket=/run/luminor-sbc-agent
     mkdir -m 0755 -- "$cleanup_socket"
     agent_socket="$cleanup_socket/control.sock"
@@ -118,11 +123,18 @@ psql -XAt -v ON_ERROR_STOP=1 -c 'SELECT event_type, count(*) FROM luminor.audit_
 grep -Fx 'user.create|1' "$out/audit.txt"
 grep -Fx 'auth.totp.enable|1' "$out/audit.txt"
 grep -Fx 'config.draft.create|2' "$out/audit.txt"
-grep -Fx 'config.validate.approved|1' "$out/audit.txt"
 grep -Fx 'config.validate.artifact_changed|1' "$out/audit.txt"
 grep -Fx 'config.validate.unavailable|1' "$out/audit.txt"
-grep -Fx 'config.publish.requested|1' "$out/audit.txt"
-if [[ $restore_active ]]; then grep -Fx 'config.publish.applied|1' "$out/audit.txt"; fi
+if [[ $restore_active ]]; then
+    grep -Fx 'config.validate.approved|2' "$out/audit.txt"
+    grep -Fx 'config.publish.requested|3' "$out/audit.txt"
+    grep -Fx 'config.publish.applied|2' "$out/audit.txt"
+    grep -Fx 'config.publish.failed|1' "$out/audit.txt"
+    grep -Fx 'config.rollback.applied|1' "$out/audit.txt"
+else
+    grep -Fx 'config.validate.approved|1' "$out/audit.txt"
+    grep -Fx 'config.publish.requested|1' "$out/audit.txt"
+fi
 if [[ -f $out/deployment-state.txt ]]; then
     grep -Fx 'config.publish.applying|1' "$out/audit.txt"
     grep -Fx 'config.publish.failed|1' "$out/audit.txt"
