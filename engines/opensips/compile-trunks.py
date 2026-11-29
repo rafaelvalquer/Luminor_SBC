@@ -2,11 +2,13 @@
 
 import argparse
 from dataclasses import dataclass
+from datetime import datetime
 from hashlib import sha256
 from ipaddress import IPv4Address, IPv4Network
 import json
 from pathlib import Path
 import re
+import time
 
 
 TEMPLATE = Path(__file__).resolve().parent / "templates" / "p0.cfg"
@@ -152,10 +154,52 @@ def read_number_profiles(rows):
 
 
 @dataclass(frozen=True)
+class Tariff:
+    prefix: str
+    start: int
+    end: int
+    cost: int
+
+
+def tariff_time(value):
+    if not isinstance(value, str) or not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z", value):
+        raise ValueError("tariff timestamp must use YYYY-MM-DDTHH:MM:SSZ")
+    return int(datetime.fromisoformat(value).timestamp())
+
+
+def read_tariffs(rows):
+    if not isinstance(rows, list) or len(rows) > 64:
+        raise ValueError("tariffs must contain at most 64 entries per member")
+    tariffs = []
+    for row in rows:
+        require_fields(row, ("prefix", "valid_from", "valid_until", "cost_micros_per_minute"))
+        prefix, cost = row["prefix"], row["cost_micros_per_minute"]
+        if not isinstance(prefix, str) or not re.fullmatch(r"[0-9]{1,20}", prefix):
+            raise ValueError("tariff prefix must contain 1–20 ASCII digits")
+        if type(cost) is not int or not 0 <= cost <= 10**12:
+            raise ValueError("tariff cost must be a nonnegative integer in currency millionths")
+        start, end = tariff_time(row["valid_from"]), tariff_time(row["valid_until"])
+        if not 0 <= start < end:
+            raise ValueError("tariff validity window must be increasing and start after the Unix epoch")
+        tariffs.append(Tariff(prefix, start, end, cost))
+    ordered = sorted(tariffs, key=lambda tariff: (-len(tariff.prefix), tariff.prefix, tariff.start))
+    for previous, current in zip(ordered, ordered[1:]):
+        if previous.prefix == current.prefix and current.start < previous.end:
+            raise ValueError("overlapping tariff windows for the same member and prefix")
+    return tuple(ordered)
+
+
+@dataclass(frozen=True)
 class GroupMember:
     trunk: str
     priority: int
     cost_micros_per_minute: int
+    target: str
+    tariffs: tuple[Tariff, ...]
+
+    def eligible_tariff(self, number, instant):
+        return next((tariff for tariff in self.tariffs
+                     if number.startswith(tariff.prefix) and tariff.start <= instant < tariff.end), None)
 
 
 @dataclass(frozen=True)
@@ -184,7 +228,10 @@ def read_route_groups(rows, trunks):
         endpoints = set()
         ordered = []
         for entry in members:
-            require_fields(entry, ("trunk", "priority", "cost_micros_per_minute"))
+            fields = ("trunk", "priority", "cost_micros_per_minute")
+            if isinstance(entry, dict) and "tariffs" in entry:
+                fields += ("tariffs",)
+            require_fields(entry, fields)
             trunk, priority, cost = entry["trunk"], entry["priority"], entry["cost_micros_per_minute"]
             if not isinstance(trunk, str) or trunk not in trunks or trunks[trunk][0] != "outbound":
                 raise ValueError(f"{name}: group member must reference an outbound trunk")
@@ -197,7 +244,12 @@ def read_route_groups(rows, trunks):
                 raise ValueError(f"{name}: cost must be a nonnegative integer in currency millionths")
             seen.add(trunk)
             endpoints.add(endpoint)
-            ordered.append(GroupMember(trunk, priority, cost))
+            ip, port, transport = endpoint
+            suffix = ";transport=tcp" if transport == "tcp" else ""
+            tariffs = read_tariffs(entry.get("tariffs", []))
+            if tariffs and strategy != "least_cost":
+                raise ValueError(f"{name}: tariffs require the least_cost strategy")
+            ordered.append(GroupMember(trunk, priority, cost, f"@{ip}:{port}{suffix}", tariffs))
         if strategy == "least_cost":
             ordered.sort(key=lambda member: (member.cost_micros_per_minute, member.priority, member.trunk))
         else:
@@ -284,6 +336,28 @@ def read_routes(rows, trunks, profiles, number_profiles, groups):
     return [routes[key] for key in ordered]
 
 
+def render_tariff_selection(group):
+    # Compare compact ranks in OpenSIPS while preserving exact integer prices.
+    ranks = {key: rank for rank, key in enumerate(sorted({
+        (cost, member.priority, member.trunk)
+        for member in group.members
+        for cost in (member.cost_micros_per_minute, *(tariff.cost for tariff in member.tariffs))
+    }))}
+    lines = ['$var(tariff_time) = $Ts;', '$var(best_tariff) = -1;']
+    for member in group.members:
+        base = ranks[(member.cost_micros_per_minute, member.priority, member.trunk)]
+        lines.append(f'$var(tariff_rank) = {base};')
+        for i, tariff in enumerate(member.tariffs):
+            rank = ranks[(tariff.cost, member.priority, member.trunk)]
+            qualifier = "if" if i == 0 else "else if"
+            lines.append(f'{qualifier} ($rU =~ "^{tariff.prefix}" && $var(tariff_time) >= {tariff.start} && '
+                         f'$var(tariff_time) < {tariff.end}) {{ $var(tariff_rank) = {rank}; }}')
+        lines.extend(['if ($var(best_tariff) < 0 || $var(tariff_rank) < $var(best_tariff)) {',
+                      '    $var(best_tariff) = $var(tariff_rank);',
+                      f'    $var(tariff_target) = "{member.target}";', '}'])
+    return lines
+
+
 def render_routes(routes, listener, digest):
     lines = [f'if ($rd != "{listener}") {{',
              '    send_reply(404, "Unknown Trunk Destination");', "    exit;", "}",
@@ -295,17 +369,20 @@ def render_routes(routes, listener, digest):
     lines.extend(render_digest_policies(digest))
     for index, route in enumerate(routes):
         qualifier = "if" if index == 0 else "else if"
+        dynamic = route.group is not None and any(member.tariffs for member in route.group.members)
+        target = '$var(tariff_target)' if dynamic else f'"{route.target}"'
         if route.prefix:
             condition = f'$rU =~ "{route.pattern}"'
             user = f'$(rU{{s.substr,{route.manipulation.strip},0}})' if route.manipulation.strip else "$rU"
-            uri = f'"{route.scheme}:{route.manipulation.prepend}" + {user} + "{route.target}"'
+            uri = f'"{route.scheme}:{route.manipulation.prepend}" + {user} + {target}'
         else:
             condition = f'$rU == "{route.number}"'
-            uri = f'"{route.scheme}:{route.manipulation.apply(route.number)}{route.target}"'
-        lines.extend(
-            [f'{qualifier} ($var(ingress_trunk) == "{route.inbound}" && {condition}) {{',
-             f'    $ru = {uri};', f'    $var(media_profile) = "{route.media}";', "}"]
-        )
+            number = route.manipulation.apply(route.number)
+            uri = f'"{route.scheme}:{number}" + {target}' if dynamic else f'"{route.scheme}:{number}{route.target}"'
+        lines.append(f'{qualifier} ($var(ingress_trunk) == "{route.inbound}" && {condition}) {{')
+        if dynamic:
+            lines.extend(f'    {line}' for line in render_tariff_selection(route.group))
+        lines.extend([f'    $ru = {uri};', f'    $var(media_profile) = "{route.media}";', "}"])
     lines.extend(["else {", '    send_reply(404, "Unknown Trunk Destination");', "    exit;", "}"])
     return lines
 
@@ -501,7 +578,7 @@ def compile_profile(profile, config):
     return config.replace(engage, render_media_profiles(profiles) + engage, 1)
 
 
-def simulate(profile, inbound, number):
+def simulate(profile, inbound, number, instant):
     listener, trunks, _, _, transports, routes = read_profile(profile)
     if "tls" in transports:
         tls_parameters(profile["tls"], listener, trunks)
@@ -528,10 +605,23 @@ def simulate(profile, inbound, number):
                         "number_profile": route.number_profile or None,
                         "manipulation": {"strip": route.manipulation.strip, "prepend": route.manipulation.prepend}}
             if route.group:
+                members = route.group.members
+                cost = members[0].cost_micros_per_minute
+                if any(member.tariffs for member in members):
+                    eligible = [(member, member.eligible_tariff(number, instant)) for member in members]
+                    pricing = [(tariff.cost if tariff else member.cost_micros_per_minute, member.priority, member.trunk,
+                                member, tariff) for member, tariff in eligible]
+                    ordered = sorted(pricing, key=lambda row: row[:3])
+                    cost, _, trunk, member, tariff = ordered[0]
+                    selected.update(outbound=trunk, uri=f"{route.scheme}:{normalized}{member.target}")
+                    members = tuple(item[3] for item in ordered)
+                    selected["tariff"] = {"prefix": tariff.prefix, "valid_from_unix": tariff.start,
+                                          "valid_until_unix": tariff.end} if tariff else None
+                    selected["evaluated_at_unix"] = instant
                 selected["group"] = {"id": route.group_id, "strategy": route.group.strategy,
                                      "currency": route.group.currency,
-                                     "cost_micros_per_minute": route.group.members[0].cost_micros_per_minute,
-                                     "alternatives": [member.trunk for member in route.group.members[1:]]}
+                                     "cost_micros_per_minute": cost,
+                                     "alternatives": [member.trunk for member in members[1:]]}
             continue
         discarded.append({**candidate, "reason": reason})
     return {"original_number": number, "normalized_number": normalized,
@@ -545,7 +635,10 @@ def main():
     mode.add_argument("--out", type=Path, help="new OpenSIPS configuration file")
     mode.add_argument("--simulate", nargs=2, metavar=("INBOUND", "NUMBER"), help="explain a local routing decision")
     parser.add_argument("--register", action="store_true", help="enable the local P1 registrant database")
+    parser.add_argument("--at", help="simulation time in UTC (YYYY-MM-DDTHH:MM:SSZ)")
     args = parser.parse_args()
+    if args.at is not None and not args.simulate:
+        parser.error("--at requires --simulate")
     try:
         raw_profile = args.profile.read_bytes()
         profile = json.loads(raw_profile.decode("utf-8"))
@@ -553,7 +646,8 @@ def main():
         if args.simulate:
             if args.register:
                 parser.error("--register requires --out")
-            result = simulate(profile, *args.simulate)
+            instant = tariff_time(args.at) if args.at is not None else int(time.time())
+            result = simulate(profile, *args.simulate, instant)
             result["profile_sha256"] = sha256(raw_profile).hexdigest()
             result["artifact_sha256"] = sha256(config.encode("utf-8")).hexdigest()
             print(json.dumps(result))

@@ -49,6 +49,20 @@ Defina `route_groups` no perfil e use `route_group` no lugar de `outbound` nas r
 
 Na VM Debian 13, associe o grupo à rota e confirme `operadora-b` na simulação e no INVITE de saída. Troque a estratégia para `priority` em outra revisão e confirme `operadora-a`. O OpenSIPS usa a primeira escolha compilada. A lista de alternativas na simulação mostra a ordem de preferência, e a execução de failover ainda está pendente.
 
+## Tarifas por prefixo e vigência
+
+Cada membro de um grupo `least_cost` pode incluir uma lista `tariffs`. A tarifa usa a moeda do grupo, valores inteiros em milionésimos por minuto e uma janela UTC com início inclusivo e fim exclusivo. O exemplo a seguir substitui o custo base do membro para números que começam com `5511` durante a janela configurada.
+
+```json
+{"prefix":"5511","valid_from":"2026-01-01T00:00:00Z","valid_until":"2027-01-01T00:00:00Z","cost_micros_per_minute":120000}
+```
+
+Entre tarifas vigentes de um membro, vence o prefixo mais longo do número recebido. Quando nenhuma se aplica, vale o custo base do membro. Janelas sobrepostas para o mesmo membro e prefixo são recusadas. O OpenSIPS calcula a ordem localmente com a hora do INVITE e só depois aplica a reescrita de número. [Variável de tempo do OpenSIPS 3.6](https://docs.opensips.org/manual/3-6/script-corevar/#current-unix-time-stamp-in-seconds-ts)
+
+Para simular a mesma revisão em outra data, passe `--at 2026-06-01T00:00:00Z` ao compilador ou envie o campo opcional `at` no JSON de `POST /api/v1/routing/simulate`. A data da simulação preserva o hash do artefato compilado. Sem `at`, o simulador usa a hora atual.
+
+Na VM Debian 13, `7522` escolheu o trunk com a tarifa vigente de prefixo `75`. Para `7512`, o prefixo mais específico `751` elevou o custo desse trunk e a chamada seguiu pelo outro. As duas chamadas tiveram áudio PCMA bidirecional. A simulação conferiu o início inclusivo, o fim exclusivo e o retorno ao custo base. O compilador recusou janelas sobrepostas. Pela API, a simulação de `7800` mudou de trunk no fim da vigência e preservou o hash do artefato. Uma data fora do formato retornou 400. Os relatórios estão em `/var/tmp/luminor-p5-tariffs.68PSZG/run/` e `/var/tmp/luminor-p5-tariff-api.913jU5/run/` na VM.
+
 ### Equivalência com tráfego SIP
 
 Execute `sudo bash lab/verify-p5-routing.sh NOVO_DIRETORIO` na VM Debian 13 com OpenSIPS, RTPengine, SIPp, FFmpeg, tcpdump e tshark. O ensaio usa um namespace novo, com apenas loopback e sem rota padrão. Em 29/11/2026, a rota exata 7100 venceu os prefixos concorrentes, 712345 usou 71 e 765432 usou 7. Os três Request-URIs de saída preservaram os dígitos e corresponderam à simulação, cujo SHA-256 coincidiu com a configuração compilada. Cada chamada confirmou PCMA bidirecional. Origem fora da lista e número sem rota retornaram 403 e 404, sem INVITE de saída. A simulação de 8999 retornou sem destino.

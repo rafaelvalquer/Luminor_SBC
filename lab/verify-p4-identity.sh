@@ -33,6 +33,10 @@ if [[ ${3:-} != --inside ]]; then
     exit 0
 fi
 [[ $(stat -Lc %i /proc/self/ns/net) == "$(stat -Lc %i "/run/netns/$ns")" ]]
+if [[ ${LUMINOR_LAB_COMPILER:-} ]]; then
+    [[ $(stat -Lc %i /proc/self/ns/mnt) != "$(stat -Lc %i /proc/1/ns/mnt)" ]]
+    mount --bind "$(realpath -- "$LUMINOR_LAB_COMPILER")" /opt/luminor/sbc/lib/opensips/compile-trunks.py
+fi
 mkdir -m 0711 -- "$out"
 install -d -m 0700 -o postgres -g postgres "$out/db"
 runuser -u postgres -- "$pg/initdb" -D "$out/db" --auth-host=trust --auth-local=peer > "$out/initdb.log"

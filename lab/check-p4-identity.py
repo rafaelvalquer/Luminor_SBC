@@ -85,6 +85,13 @@ def verify_totp(password):
 
 def verify_revision(admin, viewer, operator):
     profile = json.loads(Path(os.environ["LUMINOR_LAB_PROFILE"]).read_text(encoding="utf-8"))
+    profile["route_groups"] = {"dated": {"strategy": "least_cost", "currency": "BRL", "members": [
+        {"trunk": "operator_a", "priority": 10, "cost_micros_per_minute": 200, "tariffs": [
+            {"prefix": "78", "valid_from": "2020-01-01T00:00:00Z", "valid_until": "2021-01-01T00:00:00Z",
+             "cost_micros_per_minute": 50}]},
+        {"trunk": "operator_b", "priority": 20, "cost_micros_per_minute": 100},
+    ]}}
+    profile["routes"].append({"inbound": "pbx", "route_group": "dated", "prefix": "78"})
     executor = os.environ.get("LUMINOR_LAB_EXECUTOR")
     if executor:
         profile["listener"] = "172.26.2.110"
@@ -108,6 +115,15 @@ def verify_revision(admin, viewer, operator):
             and decision["artifact_sha256"] == revision["opensips_sha256"], "simulation revision or hashes differ")
     require(decision["selected"]["outbound"] == "operator_a"
             and decision["selected"]["uri"] == "sip:7000@192.168.56.30:5060", "unexpected simulated route")
+    for instant, trunk, price in (("2020-01-01T00:00:00Z", "operator_a", 50),
+                                  ("2021-01-01T00:00:00Z", "operator_b", 100)):
+        dated = call("POST", "routing/simulate", 200, {**simulation, "number": "7800", "at": instant}, operator)
+        selected = dated["decision"]["selected"]
+        require(selected["outbound"] == trunk and selected["group"]["cost_micros_per_minute"] == price,
+                "simulation time selected the wrong tariff")
+        require(dated["decision"]["artifact_sha256"] == revision["opensips_sha256"],
+                "simulation time changed the immutable artifact")
+    call("POST", "routing/simulate", 400, {**simulation, "at": "2020-01-01"}, operator)
     require(call("POST", "routing/simulate", 200, {**simulation, "number": "7999"}, operator)["decision"]["selected"] is None,
             "unmatched number unexpectedly selected a route")
     call("POST", "routing/simulate", 403, simulation, viewer)

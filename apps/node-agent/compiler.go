@@ -36,6 +36,7 @@ func simulateProfile(w http.ResponseWriter, r *http.Request) {
 
 func compile(w http.ResponseWriter, r *http.Request, operation string) {
 	trunk, number := r.URL.Query().Get("inbound"), r.URL.Query().Get("number")
+	at := r.URL.Query().Get("at")
 	if operation == "simulate" && (!simulationTrunkPattern.MatchString(trunk) || !simulationNumberPattern.MatchString(number)) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid simulation input"})
 		return
@@ -71,7 +72,17 @@ func compile(w http.ResponseWriter, r *http.Request, operation string) {
 			return
 		}
 		defer file.Close()
-		command = exec.CommandContext(ctx, "/usr/bin/python3", "-I", compilerPath, input, "--simulate", trunk, number)
+		args := []string{"-I", compilerPath, input, "--simulate", trunk, number}
+		if at != "" {
+			const layout = "2006-01-02T15:04:05Z"
+			instant, parseErr := time.Parse(layout, at)
+			if parseErr != nil || instant.Format(layout) != at {
+				writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid simulation time"})
+				return
+			}
+			args = append(args, "--at", at)
+		}
+		command = exec.CommandContext(ctx, "/usr/bin/python3", args...)
 		command.Stdout = file
 	}
 	if err := command.Run(); err != nil {
