@@ -53,7 +53,7 @@ def read_header_rules(rows, trunks):
             raise ValueError("invalid header rule priority or status")
         scope = (row["direction"], row["message"], row["method"])
         if scope not in (("outbound", "request", "INVITE"), ("inbound", "response", "INVITE")):
-            raise ValueError("header rules support initial INVITE requests and successful responses")
+            raise ValueError("header rules support initial INVITE requests and final responses")
         if not isinstance(inbound, str) or inbound not in trunks or trunks[inbound][0] != "inbound":
             raise ValueError("header rule requires a configured inbound trunk")
         if not isinstance(prefix, str) or not re.fullmatch(r"[0-9]{0,20}", prefix):
@@ -119,8 +119,8 @@ def simulate_headers(profile, inbound, raw, response_number=None):
     if response:
         if not re.fullmatch(r"[0-9]{1,20}", response_number):
             raise ValueError("expected the original numeric SIP user")
-        if not re.fullmatch(r"SIP/2\.0 2[0-9]{2}(?: .*)?", start):
-            raise ValueError("expected a successful response to an initial INVITE")
+        if not re.fullmatch(r"SIP/2\.0 [2-6][0-9]{2}(?: .*)?", start):
+            raise ValueError("expected a final response to an initial INVITE")
     elif request is None:
         raise ValueError("expected an initial INVITE addressed to a numeric SIP user")
 
@@ -692,14 +692,23 @@ def render_response_hmr(config, rules):
         !b2b_init_request("luminor_hmr", , , "luminor_hmr_reply")) {''', 1)
     anchor = "route[luminor_failover_reply] {\n"
     rules = render_header_rules(rules, "$b2b_logic.ctx(hmr_inbound)", "$b2b_logic.ctx(hmr_number)")
-    policy = """    if ($rm == "INVITE" && $rs >= 200 && $rs < 300 &&
+    policy = """    if ($rm == "INVITE" && $rs >= 200 && $rs < 700 && is_present_hf("CSeq") &&
         $b2b_logic.ctx(hmr_inbound) != NULL &&
         ($b2b_logic.ctx(hmr_cseq) == NULL || $b2b_logic.ctx(hmr_cseq) == $cs) &&
         $b2b_logic.entity(key) == $(b2b_logic.entity(key)[1])) {
 """ + "".join(f"        {line}\n" for line in rules) + """        $b2b_logic.ctx(hmr_cseq) = $cs;
     }
 """
-    config = config.replace(anchor, anchor + "    route(luminor_hmr_response);\n", 1)
+    if anchor in config:
+        start = config.index(anchor) + len(anchor)
+        end = config.index("\nlocal_route {", start)
+        callback = config[start:end]
+        # Keep the final negative response untouched until the retry decision is made.
+        callback = '    if ($rs < 300) { route(luminor_hmr_response); }\n' + callback
+        callback = callback.replace("    b2b_handle_reply();\n",
+                                    "    if ($rs >= 300) { route(luminor_hmr_response); }\n"
+                                    "    b2b_handle_reply();\n", 1)
+        config = config[:start] + callback + config[end:]
     return config + """
 route[luminor_hmr_reply] {
     route(luminor_hmr_response);
@@ -995,7 +1004,7 @@ def main():
     mode.add_argument("--simulate", nargs=2, metavar=("INBOUND", "NUMBER"), help="explain a local routing decision")
     mode.add_argument("--simulate-headers", nargs=2, metavar=("INBOUND", "SIP_FILE"), help="preview initial INVITE header rules")
     mode.add_argument("--simulate-response-headers", nargs=3, metavar=("INBOUND", "NUMBER", "SIP_FILE"),
-                      help="preview header rules on an initial INVITE 2xx response")
+                      help="preview header rules on a final initial INVITE response")
     parser.add_argument("--register", action="store_true", help="enable the local P1 registrant database")
     parser.add_argument("--at", help="simulation time in UTC (YYYY-MM-DDTHH:MM:SSZ)")
     parser.add_argument("--call-id", help="inbound SIP Call-ID for weighted simulations")

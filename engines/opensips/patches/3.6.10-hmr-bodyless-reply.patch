@@ -1,0 +1,40 @@
+--- a/modules/b2b_entities/dlg.c
++++ b/modules/b2b_entities/dlg.c
+@@ -4217,12 +4217,17 @@
+ 			msg->rcv.bind_address, msg->rcv.proto, NULL, MSG_TRANS_NOVIA_FLAG );
+ 	else
+ 		obuf.s = build_res_buf_from_sip_res(msg, (unsigned int*)&obuf.len,
+-			msg->rcv.bind_address,0);
++			msg->rcv.bind_address, MSG_TRANS_NOVIA_FLAG);
+ 
+ 	if (!obuf.s) {
+ 		LM_ERR("no more shm mem\n");
+ 		return -1;
+ 	}
++
++	/* Rebuilding a B2BUA reply must not translate 503 as a proxy would. */
++	if (msg->first_line.type == SIP_REPLY)
++		memcpy(obuf.s + (msg->first_line.u.reply.status.s - msg->buf),
++			msg->first_line.u.reply.status.s, msg->first_line.u.reply.status.len);
+ 
+ 	/* temporary copy */
+ 	memcpy(&tmp, msg, sizeof(struct sip_msg));
+@@ -4264,14 +4269,13 @@
+ 	pkg_free(obuf.s);
+ 
+ 	/* reparse the message */
+-	if (parse_msg(msg->buf, msg->len, msg) != 0)
++	if (parse_msg(msg->buf, msg->len, msg) != 0) {
+ 		LM_ERR("parse_msg failed\n");
+-
+-	/* check for SDP */
+-	if (!parse_sdp(msg)) {
+-		LM_DBG("failed to parse SDP message\n");
+ 		return -1;
+ 	}
+ 
++	/* Replies without SDP can still carry rewritten extension headers. */
++	parse_sdp(msg);
++
+ 	return 1;
+ }

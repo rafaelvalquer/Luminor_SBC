@@ -181,7 +181,7 @@ def verify_revision(admin, viewer, operator):
     call("POST", "routing/simulate-headers", 403, response_request, viewer)
     call("POST", "routing/simulate-headers", 400, {**response_request, "number": "abc"}, operator)
     rejected = call("POST", "routing/simulate-headers", 422,
-                    {**response_request, "message": sip_response.replace("200 OK", "486 Busy Here")}, operator)
+                    {**response_request, "message": sip_response.replace("200 OK", "180 Ringing")}, operator)
     require(rejected.get("errors"), "response preview omitted validation details")
     bad_preview = call("POST", "routing/simulate-headers", 422, {**preview_request, "message": "invalid"}, operator)
     require(bad_preview.get("errors"), "HMR preview did not return validation details")

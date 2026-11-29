@@ -288,3 +288,14 @@ Em 29/11/2026, a aceitação com PostgreSQL e Node Agent confirmou o retorno 200
 
 
 Em 29/11/2026, a regressão em `/var/tmp/luminor-p5-hmr-response-ops.XR1xJP/` ampliou a cobertura de respostas HMR. O tronco enviou `X-Lab-Result: raw` e `X-Lab-Private-Reply: private`. O 200 entregue ao chamador continha `X-Lab-Reply: approved` e `X-Lab-Result: normalized`, com o cabeçalho privado removido. A prévia reportou as mesmas três alterações e preservou o corpo da resposta original.
+
+
+### Respostas finais de erro
+
+As regras de resposta cobrem respostas finais do INVITE inicial. Em failover, a regra sobre resposta negativa só é aplicada depois de decidir que o código será encaminhado ao chamador. A CLI e a API aceitam respostas finais e recusam provisórias.
+
+O pacote de módulos candidatos passa a incluir `b2b_entities.so` corrigido para reconstruir respostas sem SDP e preservar o código original do tronco. Atualize esse pacote antes de usar HMR em respostas finais de erro. Sem a correção, o módulo do fornecedor recusava a reconstrução de um 486 sem SDP.
+
+Em 29/11/2026, o cenário `LUMINOR_LAB_FAILOVER_HMR=1` confirmou 486 sem retry e 503 após esgotamento dos troncos. A captura confirmou os códigos, o cabeçalho configurado, os ACKs e a limpeza da mídia. A prévia leu a resposta original do tronco. O controle de timeout manteve áudio bidirecional e liberou a sessão. Evidências em `/var/tmp/luminor-p5-hmr-final-fixed.lBpxUz/`.
+
+O pacote de bancada 0.1.0-lab6 foi construído em /var/tmp/luminor-hmr-final-package.rzvE44/. A verificação dos quatro hashes e os ensaios 503 e SDES com os módulos extraídos passaram em /var/tmp/luminor-hmr-package-check.kcjtam/.
