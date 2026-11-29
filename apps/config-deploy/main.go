@@ -214,7 +214,20 @@ func restore(previous []byte, mode os.FileMode) error {
 	if err := os.Rename(file, activeConfig); err != nil {
 		return err
 	}
-	return activate(previous)
+	if err := activate(previous); err != nil {
+		// A bad revision can exhaust systemd's start budget before compensation.
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		state, queryErr := exec.CommandContext(ctx, "/usr/bin/systemctl", "show", "--property=ActiveState", "--value", signalingUnit).Output()
+		if queryErr != nil || strings.TrimSpace(string(state)) != "failed" {
+			return err
+		}
+		if resetErr := exec.CommandContext(ctx, "/usr/bin/systemctl", "reset-failed", signalingUnit).Run(); resetErr != nil {
+			return fmt.Errorf("could not clear signaling start limit for restoration: %w", resetErr)
+		}
+		return activate(previous)
+	}
+	return nil
 }
 
 func validate(ctx context.Context, draft configuration.Draft) error {

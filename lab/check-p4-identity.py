@@ -130,6 +130,7 @@ def verify_revision(admin, viewer):
         require(active.read_bytes() == stored["opensips_config"].encode(), "executor installed different bytes")
         print("Executor applied exact artifact and passed local SIP readiness", flush=True)
         verify_rollback(admin, executor, active, revision_id, target["id"], after.encode())
+        verify_activation_failure(admin, executor, active, profile)
     # Simulate compiler drift in the disposable database only.
     subprocess.run(["psql", "-Xq", "-v", "ON_ERROR_STOP=1", "-v", f"revision={revision_id}"],
                    input="UPDATE luminor.configuration_revisions SET opensips_sha256=repeat('0', 64) "
@@ -158,6 +159,24 @@ def verify_rollback(admin, executor, active, original_id, target_id, target_arti
         require(state["status"] == "applied" and active.read_bytes() == expected,
                 f"{action} did not activate expected artifact")
         print(f"Executor {action} activated expected artifact", flush=True)
+
+
+def verify_activation_failure(admin, executor, active, profile):
+    original = active.read_bytes()
+    # This private address is absent from the isolated namespace.
+    revision = call("POST", "config/drafts", 201,
+                    {"description": "listener unavailable during activation",
+                     "profile": {**profile, "listener": "192.168.56.20"}}, admin)
+    request = {"revision_id": revision["id"]}
+    call("POST", "config/validate", 200, request, admin)
+    operation = call("POST", "config/publish", 202, {**request, "restart_authorized": True}, admin)
+    result = subprocess.run([executor], capture_output=True, text=True, timeout=140)
+    print(result.stderr.strip(), flush=True)
+    require(result.returncode != 0 and "activation failed and the previous configuration was restored" in result.stderr,
+            "executor did not compensate for failed activation")
+    state = call("GET", f"config/deployments/{operation['id']}", 200, token=admin)
+    require(state["status"] == "failed" and state.get("finished_at") and active.read_bytes() == original,
+            "compensation did not preserve the previous active revision")
 
 
 def verify_deployment_request(admin, viewer, revision_id, unapproved_id):
