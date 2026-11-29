@@ -105,7 +105,7 @@ def render_header_rules(rules, inbound, number):
     return lines
 
 
-def simulate_headers(profile, inbound, raw):
+def simulate_headers(profile, inbound, raw, response_number=None):
     if len(raw) > 65535 or b"\x00" in raw:
         raise ValueError("SIP message must be UTF-8 text of at most 65535 bytes")
     original = raw.decode("utf-8")
@@ -114,8 +114,14 @@ def simulate_headers(profile, inbound, raw):
     if not boundary or "\r" in section.replace(separator, "") or "\n" in section.replace(separator, ""):
         raise ValueError("SIP message requires a consistently terminated header section")
     start, *header_lines = section.split(separator)
+    response = response_number is not None
     request = re.fullmatch(r"INVITE sips?:([0-9]{1,20})@[^\s]+ SIP/2\.0", start)
-    if request is None:
+    if response:
+        if not re.fullmatch(r"[0-9]{1,20}", response_number):
+            raise ValueError("expected the original numeric SIP user")
+        if not re.fullmatch(r"SIP/2\.0 2[0-9]{2}(?: .*)?", start):
+            raise ValueError("expected a successful response to an initial INVITE")
+    elif request is None:
         raise ValueError("expected an initial INVITE addressed to a numeric SIP user")
 
     headers = []
@@ -135,20 +141,23 @@ def simulate_headers(profile, inbound, raw):
     to_fields = values("to", "t")
     cseq = values("cseq")
     lengths = values("content-length", "l")
-    if (len(to_fields) != 1 or re.search(r";\s*tag\s*=", to_fields[0].rsplit(">", 1)[-1], re.I)
-            or len(cseq) != 1 or not re.fullmatch(r"[0-9]+[ \t]+INVITE", cseq[0])):
-        raise ValueError("expected an initial INVITE with an untagged To and INVITE CSeq")
+    to_tag = len(to_fields) == 1 and re.search(r";\s*tag\s*=", to_fields[0].rsplit(">", 1)[-1], re.I)
+    invite_cseq = len(cseq) == 1 and re.fullmatch(r"[0-9]+[ \t]+INVITE", cseq[0])
+    if len(to_fields) != 1 or bool(to_tag) != response or not invite_cseq:
+        raise ValueError("expected a tagged To and INVITE CSeq in the response" if response
+                         else "expected an initial INVITE with an untagged To and INVITE CSeq")
     if lengths and (len(lengths) != 1 or not re.fullmatch(r"[0-9]{1,5}", lengths[0])
                     or int(lengths[0]) != len(body.encode("utf-8"))):
         raise ValueError("invalid SIP Content-Length")
 
-    number = request[1]
+    number = response_number if response else request[1]
     if simulate(profile, inbound, number, int(time.time()))["selected"] is None:
         raise ValueError("INVITE has no configured destination")
     header_rules = read_profile(profile)[-1]
-    rules = [rule for rule in header_rules if not rule.response]
+    rules = [rule for rule in header_rules if rule.response == response]
+    managed_headers = {rule.header for rule in (rules if response else header_rules)}
     changes = {"added": [], "removed": [], "changed": []}
-    for header in sorted({rule.header for rule in header_rules}):
+    for header in sorted(managed_headers):
         before = values(header)
         rule = next((item for item in rules if item.header == header and item.inbound == inbound
                      and number.startswith(item.prefix)
@@ -972,6 +981,8 @@ def main():
     mode.add_argument("--out", type=Path, help="new OpenSIPS configuration file")
     mode.add_argument("--simulate", nargs=2, metavar=("INBOUND", "NUMBER"), help="explain a local routing decision")
     mode.add_argument("--simulate-headers", nargs=2, metavar=("INBOUND", "SIP_FILE"), help="preview initial INVITE header rules")
+    mode.add_argument("--simulate-response-headers", nargs=3, metavar=("INBOUND", "NUMBER", "SIP_FILE"),
+                      help="preview header rules on an initial INVITE 2xx response")
     parser.add_argument("--register", action="store_true", help="enable the local P1 registrant database")
     parser.add_argument("--at", help="simulation time in UTC (YYYY-MM-DDTHH:MM:SSZ)")
     parser.add_argument("--call-id", help="inbound SIP Call-ID for weighted simulations")
@@ -993,10 +1004,14 @@ def main():
             result["artifact_sha256"] = sha256(config.encode("utf-8")).hexdigest()
             print(json.dumps(result))
             return
-        if args.simulate_headers:
-            inbound, source = args.simulate_headers
+        if args.simulate_headers or args.simulate_response_headers:
+            if args.simulate_response_headers:
+                inbound, number, source = args.simulate_response_headers
+            else:
+                inbound, source = args.simulate_headers
+                number = None
             with Path(source).open("rb") as message:
-                result = simulate_headers(profile, inbound, message.read(65536))
+                result = simulate_headers(profile, inbound, message.read(65536), number)
             result["profile_sha256"] = sha256(raw_profile).hexdigest()
             result["artifact_sha256"] = sha256(config.encode("utf-8")).hexdigest()
             print(json.dumps(result))
@@ -1022,7 +1037,7 @@ def main():
         with args.out.open("x", encoding="utf-8", newline="\n") as output:
             output.write(config)
     except (OSError, ValueError) as exc:
-        if args.simulate_headers:
+        if args.simulate_headers or args.simulate_response_headers:
             print(json.dumps({"errors": [str(exc)]}))
             raise SystemExit(1)
         parser.exit(1, f"FAIL: {exc}\n")

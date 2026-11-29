@@ -270,6 +270,11 @@ A regressão de 29/11/2026 em `/var/tmp/luminor-p5-hmr-regex-final.k8N22x/` comp
 
 ### Cabeçalhos na resposta 2xx do INVITE
 
-O perfil aceita `direction: inbound`, `message: response` e `method: INVITE` para regras de cabeçalhos de extensão sobre respostas iniciais 2xx entregues ao chamador. O contexto B2BUA conserva o tronco e o número originais para a seleção de regras. A prévia continua disponível para INVITE inicial de saída.
+O perfil aceita `direction: inbound`, `message: response` e `method: INVITE` para regras de cabeçalhos de extensão sobre respostas iniciais 2xx entregues ao chamador. O contexto B2BUA conserva o tronco e o número originais para a seleção de regras. A CLI oferece prévia para o INVITE inicial de saída e sua resposta 2xx.
 
 Em 29/11/2026, a regressão em `/var/tmp/luminor-p5-hmr-response-final.b1WPBS/` verificou `X-Lab-Reply: approved` no 200 do INVITE entregue ao chamador. Os cenários de roteamento, áudio e prévia do INVITE também passaram. A inserção de cabeçalho foi o caso de resposta executado nesta regressão.
+
+
+Para simular a resposta, use `python3 engines/opensips/compile-trunks.py perfil.json --simulate-response-headers pbx 7100 resposta.sip`. Informe o tronco de entrada e o número do INVITE inicial. O arquivo deve conter a resposta do tronco antes da manipulação. A prévia cobre os cabeçalhos HMR e preserva o corpo recebido.
+
+Em 29/11/2026, a prévia reproduziu o cabeçalho entregue no 200 capturado nas duas pernas, preservou o corpo original e recusou uma resposta 486. A CLI de prévia do INVITE permaneceu operacional. Evidências em `/var/tmp/luminor-hmr-preview.AyOAoy/` e na captura original em `/var/tmp/luminor-p5-hmr-response-final.b1WPBS/`. A API de prévia permanece limitada ao INVITE inicial.

@@ -224,6 +224,24 @@ for number, expected in [('7100', ['x-lab-trace: caller', 'x-lab-marker: sbc', '
 PY
 tshark -r "$out/7100/call.pcap" -Y 'sip.Status-Code == 200 && sip.CSeq.method == "INVITE" && ip.dst == 192.168.56.10' \
     -T fields -e udp.payload | python3 -c 'import sys; sys.stdout.buffer.write(bytes.fromhex(sys.stdin.read().replace(chr(58), chr(32))))' | grep -i '^x-lab-reply: approved' > "$out/hmr-response.txt"
+tshark -r "$out/7100/call.pcap" -Y 'sip.Status-Code == 200 && sip.CSeq.method == "INVITE" && ip.src == 192.168.56.30' \
+    -T fields -e udp.payload | tr -d ':' | python3 -c 'import sys; sys.stdout.buffer.write(bytes.fromhex(sys.stdin.read()))' \
+    > "$out/7100/trunk-response.sip"
+python3 "$compiler" "$out/profile.json" --simulate-response-headers pbx 7100 "$out/7100/trunk-response.sip" \
+    > "$out/7100/response-preview.json"
+python3 - "$out" <<'PY'
+import json
+from pathlib import Path
+import sys
+
+out = Path(sys.argv[1])
+preview = json.loads((out / "7100/response-preview.json").read_text())
+added = [f"{entry['header']}: {value}" for entry in preview["added"] for value in entry["after"]]
+captured = (out / "hmr-response.txt").read_text().splitlines()
+assert added == captured
+assert preview["original"].partition("\r\n\r\n")[2] == preview["result"].partition("\r\n\r\n")[2]
+print("PASS: response preview matched the caller capture")
+PY
 printf 'SIP/2.0 200 OK\r\nContent-Length: 0\r\n\r\n' > "$out/not-invite.sip"
 if python3 "$compiler" "$out/profile.json" --simulate-headers pbx "$out/not-invite.sip" \
     > "$out/hmr-error.json"; then
