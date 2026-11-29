@@ -82,6 +82,9 @@ def verify_totp(password):
 
 def verify_revision(admin, viewer):
     profile = json.loads(Path(os.environ["LUMINOR_LAB_PROFILE"]).read_text(encoding="utf-8"))
+    executor = os.environ.get("LUMINOR_LAB_EXECUTOR")
+    if executor:
+        profile["listener"] = "172.26.2.110"
     payload = {"description": "isolated acceptance revision", "profile": profile}
     call("POST", "config/drafts", 403, payload, viewer)
     call("POST", "config/drafts", 422, {**payload, "profile": {"listener": "invalid"}}, admin)
@@ -118,7 +121,14 @@ def verify_revision(admin, viewer):
     call("GET", f"{target_path}/compare?base={revision_id}", 403, token=viewer)
     request = {"revision_id": revision_id}
     require(call("POST", "config/validate", 200, request, admin)["result"] == "approved", "expected approval")
-    verify_deployment_request(admin, viewer, revision_id, target["id"])
+    deployment_path = verify_deployment_request(admin, viewer, revision_id, target["id"])
+    active = Path("/etc/luminor/sbc/opensips.cfg")
+    if executor:
+        subprocess.run([executor], check=True, timeout=90)
+        applied = call("GET", deployment_path, 200, token=admin)
+        require(applied["status"] == "applied" and applied.get("finished_at"), "executor did not apply revision")
+        require(active.read_bytes() == stored["opensips_config"].encode(), "executor installed different bytes")
+        print("Executor applied exact artifact and passed local SIP readiness", flush=True)
     # Simulate compiler drift in the disposable database only.
     subprocess.run(["psql", "-Xq", "-v", "ON_ERROR_STOP=1", "-v", f"revision={revision_id}"],
                    input="UPDATE luminor.configuration_revisions SET opensips_sha256=repeat('0', 64) "
@@ -144,6 +154,7 @@ def verify_deployment_request(admin, viewer, revision_id, unapproved_id):
     path = f"config/deployments/{deployment['id']}"
     require(call("GET", path, 200, token=admin) == deployment, "deployment lookup differs from request")
     call("GET", path, 403, token=viewer)
+    return path
 
 
 def main():
@@ -171,6 +182,8 @@ def main():
     active = Path("/etc/luminor/sbc/opensips.cfg")
     active_hash = hashlib.sha256(active.read_bytes()).hexdigest()
     revision_id = verify_revision(admin, viewer)
+    if os.environ.get("LUMINOR_LAB_EXECUTOR"):
+        active_hash = hashlib.sha256(active.read_bytes()).hexdigest()
     digest = hashlib.sha256(viewer.encode()).hexdigest()
     subprocess.run(["psql", "-Xq", "-v", "ON_ERROR_STOP=1", "-v", f"digest={digest}"], check=True, text=True,
                    input="BEGIN;\nUPDATE luminor.users SET password_changed_at=now()-interval '3 min' "

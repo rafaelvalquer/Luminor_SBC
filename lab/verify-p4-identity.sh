@@ -9,6 +9,8 @@ ns=luminor-p3-acceptance
 signaling=luminor-sbc-signaling.service
 media=luminor-sbc-media.service
 pg=/usr/lib/postgresql/17/bin
+active=/etc/luminor/sbc/opensips.cfg
+agent_socket="$out/control.sock"
 for tool in goose luminor-admin-bootstrap luminor-management-api luminor-node-agent; do test -x "$bin/$tool"; done
 
 if [[ ${3:-} != --inside ]]; then
@@ -31,11 +33,17 @@ mkdir -m 0711 -- "$out"
 install -d -m 0700 -o postgres -g postgres "$out/db"
 runuser -u postgres -- "$pg/initdb" -D "$out/db" --auth-host=trust --auth-local=peer > "$out/initdb.log"
 runuser -u postgres -- "$pg/pg_ctl" -D "$out/db" -o "-h 127.0.0.1 -k $out/db" -l "$out/db/postgres.log" -w start
-api= agent=
+api= agent= restore_active= cleanup_socket=
 cleanup() {
     for pid in "$api" "$agent"; do
         if [[ -n $pid ]]; then kill -TERM "$pid" 2>/dev/null || true; wait "$pid" || true; fi
     done
+    if [[ $restore_active ]]; then
+        systemctl stop "$signaling"
+        cp -a -- "$out/original-opensips.cfg" "$active"
+        if [[ -f $active.before-1 ]]; then mv -- "$active.before-1" "$out/executor-backup.cfg"; fi
+        rmdir -- "$cleanup_socket"
+    fi
     runuser -u postgres -- "$pg/pg_ctl" -D "$out/db" -m fast -w stop
 }
 trap cleanup EXIT
@@ -69,16 +77,27 @@ GRANT SELECT, INSERT ON luminor.configuration_deployments TO luminor_lab_api;
 SQL
 printf 'postgresql://luminor_lab_api@127.0.0.1/luminor_identity?sslmode=disable\n' > "$out/db-url"
 openssl rand -hex 32 > "$out/totp-key"
+if [[ ${LUMINOR_LAB_APPLY:-} == 1 ]]; then
+    test -x "$bin/luminor-config-deploy"
+    test ! -e "$active.before-1"
+    cleanup_socket=/run/luminor-sbc-agent
+    mkdir -m 0755 -- "$cleanup_socket"
+    agent_socket="$cleanup_socket/control.sock"
+    cp -a -- "$active" "$out/original-opensips.cfg"
+    restore_active=1
+    printf 'postgresql://postgres@127.0.0.1/luminor_identity?sslmode=disable\n' > "$out/postgres-dsn"
+    export LUMINOR_LAB_EXECUTOR="$bin/luminor-config-deploy" CREDENTIALS_DIRECTORY="$out"
+fi
 systemctl start "$signaling"
-"$bin/luminor-node-agent" --socket "$out/control.sock" > "$out/agent.log" 2>&1 &
+"$bin/luminor-node-agent" --socket "$agent_socket" > "$out/agent.log" 2>&1 &
 agent=$!
-for i in $(seq 1 40); do if [[ -S $out/control.sock ]]; then break; fi; kill -0 "$agent"; sleep .1; done
-[[ $(stat -c %a "$out/control.sock") == 660 ]]
-if runuser -u nobody -- curl -fsS --unix-socket "$out/control.sock" http://localhost/v1/health; then
+for i in $(seq 1 40); do if [[ -S $agent_socket ]]; then break; fi; kill -0 "$agent"; sleep .1; done
+[[ $(stat -c %a "$agent_socket") == 660 ]]
+if runuser -u nobody -- curl -fsS --unix-socket "$agent_socket" http://localhost/v1/health; then
     echo 'Unauthorized account reached Node Agent' >&2
     exit 1
 fi
-"$bin/luminor-management-api" --agent-socket "$out/control.sock" --db-url-file "$out/db-url" \
+"$bin/luminor-management-api" --agent-socket "$agent_socket" --db-url-file "$out/db-url" \
     --totp-key-file "$out/totp-key" > "$out/api.log" 2>&1 &
 api=$!
 for i in $(seq 1 40); do
@@ -90,7 +109,7 @@ LUMINOR_LAB_AGENT_PID=$agent LUMINOR_LAB_PROFILE="$repo/engines/opensips/templat
     python3 "$repo/lab/check-p4-identity.py" | tee "$out/http-results.txt"
 wait "$agent"
 agent=
-if [[ -x $bin/configuration-acceptance.test ]]; then
+if [[ ! $restore_active && -x $bin/configuration-acceptance.test ]]; then
     LUMINOR_LAB_DEPLOY_DSN='postgresql://postgres@127.0.0.1/luminor_identity?sslmode=disable' \
         "$bin/configuration-acceptance.test" -test.v -test.run '^TestDeploymentTransitions$' | tee "$out/deployment-state.txt"
 fi
@@ -103,6 +122,7 @@ grep -Fx 'config.validate.approved|1' "$out/audit.txt"
 grep -Fx 'config.validate.artifact_changed|1' "$out/audit.txt"
 grep -Fx 'config.validate.unavailable|1' "$out/audit.txt"
 grep -Fx 'config.publish.requested|1' "$out/audit.txt"
+if [[ $restore_active ]]; then grep -Fx 'config.publish.applied|1' "$out/audit.txt"; fi
 if [[ -f $out/deployment-state.txt ]]; then
     grep -Fx 'config.publish.applying|1' "$out/audit.txt"
     grep -Fx 'config.publish.failed|1' "$out/audit.txt"
