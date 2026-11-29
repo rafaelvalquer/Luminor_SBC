@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
@@ -19,16 +20,27 @@ import (
 const compilerPath = "/opt/luminor/sbc/lib/opensips/compile-trunks.py"
 
 var moduleDirectoryPattern = regexp.MustCompile(`^/[A-Za-z0-9_/.-]+$`)
+var simulationTrunkPattern = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,31}$`)
+var simulationNumberPattern = regexp.MustCompile(`^[0-9]{1,20}$`)
 
 func compileProfile(w http.ResponseWriter, r *http.Request) {
-	compile(w, r, false)
+	compile(w, r, "compile")
 }
 
 func validateProfile(w http.ResponseWriter, r *http.Request) {
-	compile(w, r, true)
+	compile(w, r, "validate")
 }
 
-func compile(w http.ResponseWriter, r *http.Request, validate bool) {
+func simulateProfile(w http.ResponseWriter, r *http.Request) {
+	compile(w, r, "simulate")
+}
+
+func compile(w http.ResponseWriter, r *http.Request, operation string) {
+	trunk, number := r.URL.Query().Get("inbound"), r.URL.Query().Get("number")
+	if operation == "simulate" && (!simulationTrunkPattern.MatchString(trunk) || !simulationNumberPattern.MatchString(number)) {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid simulation input"})
+		return
+	}
 	profile, err := io.ReadAll(http.MaxBytesReader(w, r.Body, configuration.MaxProfileBytes))
 	if err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid profile body"})
@@ -53,6 +65,16 @@ func compile(w http.ResponseWriter, r *http.Request, validate bool) {
 		return
 	}
 	command := exec.CommandContext(ctx, "/usr/bin/python3", "-I", compilerPath, input, "--out", output)
+	if operation == "simulate" {
+		file, err := os.OpenFile(output, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+		if err != nil {
+			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "simulation workspace unavailable"})
+			return
+		}
+		defer file.Close()
+		command = exec.CommandContext(ctx, "/usr/bin/python3", "-I", compilerPath, input, "--simulate", trunk, number)
+		command.Stdout = file
+	}
 	if err := command.Run(); err != nil {
 		var exit *exec.ExitError
 		if ctx.Err() == nil && errors.As(err, &exit) && exit.ExitCode() == 1 {
@@ -73,13 +95,23 @@ func compile(w http.ResponseWriter, r *http.Request, validate bool) {
 		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "generated configuration unavailable"})
 		return
 	}
-	if validate {
+	if operation == "validate" {
 		sum := sha256.Sum256(artifact)
 		if hex.EncodeToString(sum[:]) != r.Header.Get("X-Luminor-Artifact-SHA256") {
 			writeJSON(w, http.StatusConflict, map[string]string{"error": "compiled artifact differs from draft"})
 			return
 		}
 		validateOpenSIPS(ctx, w, directory, artifact)
+		return
+	}
+	if operation == "simulate" {
+		if !json.Valid(artifact) {
+			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "simulation result unavailable"})
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("Cache-Control", "no-store")
+		_, _ = w.Write(artifact)
 		return
 	}
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")

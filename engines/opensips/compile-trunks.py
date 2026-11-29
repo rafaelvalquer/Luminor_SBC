@@ -420,14 +420,15 @@ def main():
     try:
         raw_profile = args.profile.read_bytes()
         profile = json.loads(raw_profile.decode("utf-8"))
+        config = compile_profile(profile, TEMPLATE.read_text(encoding="utf-8"))
         if args.simulate:
             if args.register:
                 parser.error("--register requires --out")
             result = simulate(profile, *args.simulate)
             result["profile_sha256"] = sha256(raw_profile).hexdigest()
+            result["artifact_sha256"] = sha256(config.encode("utf-8")).hexdigest()
             print(json.dumps(result))
             return
-        config = compile_profile(profile, TEMPLATE.read_text(encoding="utf-8"))
         if args.register:
             if not any(line.startswith("socket=udp:") and line != "socket=udp:127.0.0.1:15060"
                        for line in config.splitlines()):

@@ -161,6 +161,7 @@ func registerConfiguration(router chi.Router, client *http.Client, identity auth
 	})
 
 	read := router.With(requirePermission(identity, "config:read"))
+	read.Post("/api/v1/routing/simulate", simulateRouting(store, client))
 	read.Get("/api/v1/config/deployments/{id}", func(w http.ResponseWriter, r *http.Request) {
 		id, err := strconv.ParseInt(chi.URLParam(r, "id"), 10, 64)
 		if err != nil || id <= 0 {

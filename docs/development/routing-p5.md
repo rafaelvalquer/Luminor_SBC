@@ -17,3 +17,7 @@ Na VM Debian 13, adapte os IDs aos trunks da bancada e publique a revisão valid
 Execute `python3 engines/opensips/compile-trunks.py perfil.json --simulate pbx 551130000002` usando o perfil da revisão. O JSON inclui o SHA-256 do perfil, o número de entrada, a rota selecionada e as rotas descartadas com seus motivos. `selected: null` indica ausência de rota. A simulação atual cobre a decisão após a identificação do trunk de entrada. O compilador e o simulador usam as mesmas regras e a mesma ordem de precedência.
 
 Na VM Debian 13, repita a simulação para os quatro números do cenário e compare `selected.uri` com o Request-URI do INVITE capturado na saída. Compare `selected: null` com o 404 do número sem rota. Os resultados não incluem estado dos trunks, custo ou alternativas de failover, que dependem das próximas políticas da P5.
+
+## Simular uma revisão pela API
+
+Com `config:read`, envie `{"revision_id":12,"inbound":"pbx","number":"551130000002"}` a `POST /api/v1/routing/simulate`. A API carrega o perfil armazenado, executa a simulação pelo socket Unix do Node Agent e devolve a decisão com o ID da revisão. O resultado inclui os hashes do perfil e do artefato. Uma revisão inexistente retorna 404, divergência de hash retorna 409 e indisponibilidade do agente retorna 503. Após atualizar a API, instale também o Node Agent e o compilador da mesma versão.
