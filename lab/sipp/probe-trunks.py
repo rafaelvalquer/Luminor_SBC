@@ -1,11 +1,13 @@
 """Loopback SIP endpoints for the OPTIONS routing regression."""
 
 import argparse
+import asyncio
 from contextlib import ExitStack
 import hashlib
 from pathlib import Path
 import selectors
 import socket
+import ssl
 import uuid
 
 
@@ -42,6 +44,42 @@ def serve(directory):
                 endpoint.sendto("\r\n".join(reply).encode("ascii"), remote)
 
 
+async def serve_stream(directory, transport):
+    context = None
+    port = 5060
+    if transport == "tls":
+        pki = directory / "pki"
+        context = ssl.create_default_context(ssl.Purpose.CLIENT_AUTH, cafile=str(pki / "ca.pem"))
+        context.verify_mode = ssl.CERT_REQUIRED
+        context.load_cert_chain(pki / "uas.pem", pki / "uas-key.pem")
+        port = 5061
+
+    async def respond(reader, writer):
+        try:
+            assert writer.get_extra_info("peername")[0] == "192.168.56.20"
+            while True:
+                packet = await reader.readuntil(b"\r\n\r\n")
+                start, *fields = packet.decode("ascii").split("\r\n")
+                assert start.startswith("OPTIONS "), start
+                headers = dict(line.split(": ", 1) for line in fields if ": " in line)
+                assert headers["Content-Length"] == "0"
+                if not (directory / "respond").is_file():
+                    continue
+                reply = ["SIP/2.0 200 OK", f"Via: {headers['Via']}", f"From: {headers['From']}",
+                         f"To: {headers['To']};tag=probe", f"Call-ID: {headers['Call-ID']}",
+                         f"CSeq: {headers['CSeq']}", "Content-Length: 0", "", ""]
+                writer.write("\r\n".join(reply).encode("ascii"))
+                await writer.drain()
+                tls = writer.get_extra_info("ssl_object")
+                print(f"OPTIONS 200 over {tls.version() if tls else 'TCP'}")
+        except (asyncio.IncompleteReadError, ConnectionError):
+            pass
+        finally:
+            writer.close()
+
+    async with await asyncio.start_server(respond, "192.168.56.30", port, ssl=context):
+        await asyncio.Future()
+
 def invite(case):
     identifier = uuid.uuid4().hex
     # Use the first slot when both equal-weight members are available.
@@ -75,8 +113,12 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("mode", choices=("serve", "invite"))
     parser.add_argument("value")
+    parser.add_argument("--transport", choices=("udp", "tcp", "tls"), default="udp")
     args = parser.parse_args()
     if args.mode == "serve":
-        serve(Path(args.value))
+        if args.transport == "udp":
+            serve(Path(args.value))
+        else:
+            asyncio.run(serve_stream(Path(args.value), args.transport))
     else:
         invite(args.value)

@@ -15,7 +15,16 @@ mkdir -- "$out"
 python3 "$repo/lab/render-p0.py" --uac 192.168.56.10 --sbc 192.168.56.20 --uas 192.168.56.30 --out "$out/config"
 routing=${LUMINOR_LAB_PROBE_ROUTING:-0}
 strategy=${LUMINOR_LAB_PROBE_STRATEGY:-priority}
-python3 - "$repo/engines/opensips/templates/p1-trunks.example.json" "$routing" "$strategy" <<'PY' > "$out/profile.json"
+transport=${LUMINOR_LAB_PROBE_TRANSPORT:-udp}
+if [[ $routing == 1 && $transport != udp ]]; then
+    echo 'Routing scenarios require UDP; use stream mode for OPTIONS only.' >&2
+    exit 2
+fi
+if [[ $transport == tls ]]; then
+    mkdir "$out/pki"
+    bash "$repo/lab/generate-tls-lab-pki.sh" "$out/pki" P5-Probe-CA sbc uas > "$out/pki.log" 2>&1
+fi
+python3 - "$repo/engines/opensips/templates/p1-trunks.example.json" "$routing" "$strategy" "$transport" "$out" <<'PY' > "$out/profile.json"
 import json
 from pathlib import Path
 import sys
@@ -48,6 +57,19 @@ if sys.argv[2] == "1":
     elif strategy != "priority":
         raise ValueError(f"unknown lab strategy: {strategy}")
     profile["routes"] = [{"inbound": "pbx", "route_group": "probe", "prefix": "70"}]
+transport = sys.argv[4]
+for trunk in profile["trunks"]:
+    trunk["transport"] = transport
+    if transport == "tls":
+        trunk["port"] = 5061
+if transport == "tls":
+    pki = Path(sys.argv[5]) / "pki"
+    profile["tls"] = {
+        "certificate": str(pki / "sbc.pem"),
+        "private_key": str(pki / "sbc-key.pem"),
+        "ingress_ca": str(pki / "ca.pem"),
+        "egress_ca": str(pki / "ca.pem"),
+    }
 print(json.dumps(profile))
 PY
 python3 "$repo/engines/opensips/compile-trunks.py" "$out/profile.json" --out "$out/generated.cfg"
@@ -60,7 +82,7 @@ cleanup() {
 }
 trap cleanup EXIT
 touch "$out/respond"
-python3 -u "$repo/lab/sipp/probe-trunks.py" serve "$out" > "$out/responder.log" 2>&1 &
+python3 -u "$repo/lab/sipp/probe-trunks.py" serve "$out" --transport "$transport" > "$out/responder.log" 2>&1 &
 responder=$!
 python3 -u "$repo/lab/run-p0-sbc.py" --config-dir "$out/config" \
     --module-dir "${LUMINOR_LAB_MODULE_DIR:-/usr/lib/x86_64-linux-gnu/opensips/modules}" --logs "$out/engines" > "$out/launcher.log" 2>&1 &
