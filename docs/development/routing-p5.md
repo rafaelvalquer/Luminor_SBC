@@ -285,3 +285,6 @@ Em 29/11/2026, a prévia reproduziu o cabeçalho entregue no 200 capturado nas d
 Para simular um 2xx, envie `revision_id`, `inbound`, `number` e `message` a `POST /api/v1/routing/simulate-headers`. Informe em `number` o destinatário original do INVITE. O número deve ter de um a vinte dígitos. Quando o campo é omitido, a API continua simulando o INVITE recebido.
 
 Em 29/11/2026, a aceitação com PostgreSQL e Node Agent confirmou o retorno 200 com hashes da revisão, 400 para número inválido, 403 para viewer e 422 com detalhes para um 486. A validação da revisão pelo OpenSIPS instalado também passou. O compilador gera uma rota B2BUA de resposta HMR sem exigir a extensão de reancoragem em perfis sem failover. Evidências em `/var/tmp/luminor-hmr-api-build.pABabN/acceptance-final/` e `/var/tmp/luminor-hmr-api-routing.FxvWA8/`.
+
+
+Em 29/11/2026, a regressão em `/var/tmp/luminor-p5-hmr-response-ops.XR1xJP/` ampliou a cobertura de respostas HMR. O tronco enviou `X-Lab-Result: raw` e `X-Lab-Private-Reply: private`. O 200 entregue ao chamador continha `X-Lab-Reply: approved` e `X-Lab-Result: normalized`, com o cabeçalho privado removido. A prévia reportou as mesmas três alterações e preservou o corpo da resposta original.

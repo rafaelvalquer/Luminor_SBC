@@ -73,6 +73,12 @@ profile['header_rules'].append(dict(profile['header_rules'][0], name='regex-rout
 profile['header_rules'].append(dict(profile['header_rules'][0], name='response-add',
                                     direction='inbound', message='response',
                                     header='X-Lab-Reply', value='approved'))
+profile['header_rules'].extend([
+    dict(profile['header_rules'][-1], name='response-replace', operation='replace',
+         header='X-Lab-Result', match_value='raw', value='normalized'),
+    dict(profile['header_rules'][-1], name='response-remove', operation='remove',
+         header='X-Lab-Private-Reply', value=''),
+])
 (out / 'profile.json').write_text(json.dumps(profile))
 missing = deepcopy(profile)
 missing['routes'][3]['number_profile'] = 'missing'
@@ -132,6 +138,8 @@ python3 "$repo/lab/sipp/check-p5-weighted.py" "$compiler" "$out/profile.json" | 
 artifact=$(sha256sum "$out/config/opensips.cfg" | cut -d ' ' -f1)
 sed '/^CSeq: 1 INVITE/a X-Lab-Trace: caller\nX-Lab-Class: original\nX-Lab-Private: private\nX-Lab-Route: EXT123' \
     "$repo/lab/sipp/p0-uac.xml" > "$out/hmr-uac.xml"
+sed '0,/^\[last_CSeq:\]/{s/^\[last_CSeq:\].*$/[last_CSeq:]\nX-Lab-Result: raw\nX-Lab-Private-Reply: private/;}' \
+    "$repo/lab/sipp/p0-uas.xml" > "$out/hmr-uas.xml"
 for instant in 2019-12-31T23:59:59Z 2020-01-01T00:00:00Z 2037-01-01T00:00:00Z; do
     python3 "$compiler" "$out/profile.json" --simulate pbx 7512 --at "$instant" > "$out/at-$instant.json"
 done
@@ -154,7 +162,7 @@ for case in 7100:30:operator_a:number:7100 712345:31:operator_b:prefix:712345 76
     IFS=: read -r number octet trunk selector normalized group <<< "$case"
     target=192.168.56.$octet
     python3 "$compiler" "$out/profile.json" --simulate pbx "$number" > "$out/$number.json"
-    bash "$repo/lab/sipp/verify-published-call.sh" "$out/$number" 192.168.56.20 "$number" "$target" "$out/hmr-uac.xml"
+    bash "$repo/lab/sipp/verify-published-call.sh" "$out/$number" 192.168.56.20 "$number" "$target" "$out/hmr-uac.xml" "$out/hmr-uas.xml"
     tshark -r "$out/$number/call.pcap" -Y 'sip.Method == "INVITE" && ip.src == 192.168.56.20' \
         -T fields -e ip.dst -e sip.r-uri | sort -u > "$out/$number/invite.tsv"
     python3 - "$out" "$number" "$target" "$trunk" "$selector" "$artifact" "$normalized" "$group" <<'PY'
@@ -223,7 +231,7 @@ for number, expected in [('7100', ['x-lab-trace: caller', 'x-lab-marker: sbc', '
     print(f'{number}: {headers}')
 PY
 tshark -r "$out/7100/call.pcap" -Y 'sip.Status-Code == 200 && sip.CSeq.method == "INVITE" && ip.dst == 192.168.56.10' \
-    -T fields -e udp.payload | python3 -c 'import sys; sys.stdout.buffer.write(bytes.fromhex(sys.stdin.read().replace(chr(58), chr(32))))' | grep -i '^x-lab-reply: approved' > "$out/hmr-response.txt"
+    -T fields -e udp.payload | python3 -c 'import sys; sys.stdout.buffer.write(bytes.fromhex(sys.stdin.read().replace(chr(58), chr(32))))' | grep -Ei '^x-lab-(reply|result|private-reply):' > "$out/hmr-response.txt"
 tshark -r "$out/7100/call.pcap" -Y 'sip.Status-Code == 200 && sip.CSeq.method == "INVITE" && ip.src == 192.168.56.30' \
     -T fields -e udp.payload | tr -d ':' | python3 -c 'import sys; sys.stdout.buffer.write(bytes.fromhex(sys.stdin.read()))' \
     > "$out/7100/trunk-response.sip"
@@ -236,9 +244,15 @@ import sys
 
 out = Path(sys.argv[1])
 preview = json.loads((out / "7100/response-preview.json").read_text())
-added = [f"{entry['header']}: {value}" for entry in preview["added"] for value in entry["after"]]
 captured = (out / "hmr-response.txt").read_text().splitlines()
-assert added == captured
+expected = ["x-lab-reply: approved", "x-lab-result: normalized"]
+assert sorted(line.lower() for line in captured) == expected, captured
+assert preview["added"][0]["after"] == ["approved"]
+assert preview["changed"][0]["before"] == ["raw"]
+assert preview["changed"][0]["after"] == ["normalized"]
+assert preview["removed"][0]["before"] == ["private"]
+assert sorted(line.lower() for line in preview["result"].splitlines()
+              if line.lower().startswith("x-lab-")) == expected
 assert preview["original"].partition("\r\n\r\n")[2] == preview["result"].partition("\r\n\r\n")[2]
 print("PASS: response preview matched the caller capture")
 PY

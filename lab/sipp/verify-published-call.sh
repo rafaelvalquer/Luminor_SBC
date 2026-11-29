@@ -66,7 +66,7 @@ Content-Length: 0
 </scenario>
 XML
 fi
-cp "$scenarios/p0-uas.xml" uas.xml
+cp "${6:-$scenarios/p0-uas.xml}" uas.xml
 if [[ ${LUMINOR_LAB_SDES_DISABLED_VIDEO:-0} == 1 ]]; then
     [[ $transport == tls && ${LUMINOR_LAB_SDES_CALLEE:-0} == 1 && $reject_sdes == 0 ]]
     sdes_options=(--answer-mode disabled-video)
