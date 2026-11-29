@@ -250,3 +250,8 @@ Em 29/11/2026, o modo `LUMINOR_LAB_ORPHAN_EXPIRY=1` comprovou a expiração com 
 Em 29/11/2026, dois casos anunciaram RTP/SAVP no áudio ativo. Um omitiu `a=crypto` e o outro usou uma chave inline de comprimento esperado com caracteres fora do alfabeto Base64. O OpenSIPS devolveu 488 ao chamador, enviou ACK e BYE ao tronco e o RTPengine ficou sem sessões. O controle com chave válida autenticou 200 pacotes SRTP, manteve áudio bidirecional e liberou a sessão no BYE.
 
 Evidências em `/var/tmp/luminor-sdes-keys.pVsJdX/` na VM. Para repetir, use o cenário de failover TLS com `LUMINOR_LAB_REJECT_SDES_ANSWER=no-key` ou `bad-key`.
+
+
+### Vídeo recusado em chamada SDES
+
+Em 29/11/2026, o cenário `LUMINOR_LAB_SDES_DISABLED_VIDEO=1` confirmou que a resposta com áudio RTP/SAVP e vídeo com porta zero completa a chamada. O SDP entregue manteve `m=video 0 RTP/AVP 31`. O tronco autenticou 200 pacotes SRTP, o áudio PCMA passou nos dois sentidos e o RTPengine ficou sem sessões após BYE. A regressão com vídeo RTP ativo retornou 488. Evidências em `/var/tmp/luminor-sdes-video-regression.Brm2uS/`.

@@ -99,12 +99,13 @@ def run(address, signaling_port, sbc, answer_mode):
                 answer = re.sub(r"^a=crypto:[^\r\n]*\r\n", "", answer, flags=re.M)
             elif answer_mode == "bad-key":
                 answer = re.sub(r"inline:[A-Za-z0-9+/=]+", "inline:" + "!" * 40, answer)
-            if answer_mode == "mixed":
+            if answer_mode in ("mixed", "disabled-video"):
                 if not re.search(r"^m=video [1-9][0-9]* RTP/SAVP 31\r?$", offer, re.M):
                     raise RuntimeError("expected active SRTP video in mixed fixture")
-                answer += "m=video 22002 RTP/AVP 31\r\na=rtpmap:31 H261/90000\r\n"
+                video_port = 0 if answer_mode == "disabled-video" else 22002
+                answer += f"m=video {video_port} RTP/AVP 31\r\na=rtpmap:31 H261/90000\r\n"
             reply(connection, headers, address, answer)
-            if answer_mode != "secure":
+            if answer_mode not in ("secure", "disabled-video"):
                 print(f"Sent incompatible 200 in {answer_mode} mode", flush=True)
                 if message(stream)[0] != "ACK":
                     raise RuntimeError("expected ACK to incompatible 200")
@@ -135,6 +136,6 @@ if __name__ == "__main__":
     parser.add_argument("address")
     parser.add_argument("signaling_port", type=int)
     parser.add_argument("sbc")
-    parser.add_argument("--answer-mode", choices=("plain", "mixed", "no-key", "bad-key", "secure"), default="secure")
+    parser.add_argument("--answer-mode", choices=("plain", "mixed", "no-key", "bad-key", "secure", "disabled-video"), default="secure")
     args = parser.parse_args()
     run(args.address, args.signaling_port, args.sbc, args.answer_mode)

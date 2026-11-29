@@ -67,6 +67,11 @@ Content-Length: 0
 XML
 fi
 cp "$scenarios/p0-uas.xml" uas.xml
+if [[ ${LUMINOR_LAB_SDES_DISABLED_VIDEO:-0} == 1 ]]; then
+    [[ $transport == tls && ${LUMINOR_LAB_SDES_CALLEE:-0} == 1 && $reject_sdes == 0 ]]
+    sdes_options=(--answer-mode disabled-video)
+    sed -i -e 's/\r$//' -e '/^a=sendrecv$/a m=video 21002 RTP/AVP 31\na=rtpmap:31 H261/90000' uac.xml
+fi
 if [[ $transport == tls ]]; then
     sed -i 's/\[transport\]/TLS/g; s/\[remote_ip\]:\[remote_port\]/192.168.56.20:5061/g; s/INVITE sip:/INVITE sips:/' uac.xml
     sed -i 's/\[transport\]/TLS/g; s/\[local_port\]/5061/g' uas.xml
@@ -128,6 +133,9 @@ fi
 if [[ $transport == tls ]]; then
     if [[ ${LUMINOR_LAB_SDES_REINVITE:-0} == 1 ]]; then
         grep -Eh '^SIP/2.0 488 ' uac_*_messages.log > rejected-reinvite.txt
+    fi
+    if [[ ${LUMINOR_LAB_SDES_DISABLED_VIDEO:-0} == 1 ]]; then
+        grep -Eh '^m=video 0 RTP/AVP 31[[:space:]]*$' uac_*_messages.log > disabled-video.txt
     fi
     incoming=$(awk '/^Call-ID:/ {print $2; exit}' uac_*_messages.log | tr -d '\r')
     logs=(uas_*_messages.log)
