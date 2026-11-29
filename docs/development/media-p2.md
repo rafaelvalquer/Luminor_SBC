@@ -64,3 +64,9 @@ python3 lab/rtpengine_ng.py query ID_DA_SESSAO
 ```
 
 O resumo exibe protocolo, porta local, pacotes, bytes, erros e o indicador de encaminhamento em kernel por fluxo, quando informado pela engine. Contadores ausentes aparecem como `null`. O launcher atual usa userspace. Registre uma consulta durante a chamada, verifique que a primeira sessão continua ativa ao tentar uma segunda e acompanhe a remoção após BYE ou inatividade. [Parâmetros do RTPengine 12.5](https://rtpengine.readthedocs.io/en/mr12.5/rtpengine.html) · [Consulta NG](https://github.com/sipwise/rtpengine/blob/mr12.5/docs/ng_control_protocol.md#query-message)
+
+## Evidência inicial da política de codecs
+
+No Debian 13 com RTPengine 12.5.1.31-1, o perfil recebeu a ordem de payloads 0, 8, 9 e 101. Na saída, a variante keep ofereceu 0, 8 e 101. A variante strip ofereceu 0 e 8. As duas chamadas produziram áudio PCMA nos dois sentidos, 200 pacotes por ponta sem lacunas, e o teste com somente G.722 recebeu 488 sem INVITE de saída. O RTPengine manteve PCMU à frente de PCMA na oferta gerada, apesar de PCMA estar configurado como preferido. A ordenação continua pendente de correção.
+
+Para reproduzir, use em namespace isolado `sudo env LUMINOR_LAB_P1_NUMBER=7000 LUMINOR_LAB_P2_DTMF=keep bash lab/run-p0-isolated.sh pcma /var/tmp/p2-codecs-keep`. Repita com `LUMINOR_LAB_P2_DTMF=strip` e outro diretório. Compare as linhas SDP m=audio no PCAP. Os arquivos observados estão em /var/tmp/luminor-p2-codecs.LkIYl5.

@@ -8,6 +8,10 @@ out=${2:?use a new evidence directory}
 number=${LUMINOR_LAB_P1_NUMBER:-7000}
 uas_ip=192.168.56.30
 transport=${LUMINOR_LAB_P1_TRANSPORT:-udp}
+dtmf=${LUMINOR_LAB_P2_DTMF:-}
+if [[ -n $dtmf ]]; then
+    [[ $mode == pcma && $transport == udp && -n ${LUMINOR_LAB_P1_NUMBER:-} && ( $dtmf == keep || $dtmf == strip ) ]] || exit 2
+fi
 sipp_transport=()
 listener_flag=-lun
 capture_filter=udp
@@ -47,7 +51,7 @@ python3 lab/render-p0.py --uac 192.168.56.10 --sbc 192.168.56.20 --uas "$uas_ip"
     --media "$mode" --out "$out/config"
 cp lab/sipp/p0-*.xml "$out/"
 if [[ -n ${LUMINOR_LAB_P1_NUMBER:-} ]]; then
-    python3 - "$transport" "$out/profile.json" <<'PY'
+    python3 - "$transport" "$out/profile.json" "$dtmf" <<'PY'
 import json
 from pathlib import Path
 import sys
@@ -55,12 +59,22 @@ import sys
 profile = json.loads(Path('engines/opensips/templates/p1-trunks.example.json').read_text())
 for trunk in profile['trunks']:
     trunk['transport'] = sys.argv[1]
+if sys.argv[3]:
+    profile['media_profiles'] = {'g711': {'caller': 'rtp', 'callee': 'rtp',
+        'allowed_codecs': ['PCMA', 'PCMU'], 'preferred_codecs': ['PCMA'],
+        'telephone_event': sys.argv[3] == 'keep'}}
+    for route in profile['routes']:
+        route['media_profile'] = 'g711'
 Path(sys.argv[2]).write_text(json.dumps(profile))
 PY
     python3 engines/opensips/compile-trunks.py "$out/profile.json" \
         --out "$out/config/opensips-p1.cfg"
     mv "$out/config/opensips-p1.cfg" "$out/config/opensips.cfg"
     sed -i "s/7000/$number/g" "$out/p0-uac.xml" "$out/p0-uas.xml"
+fi
+if [[ -n $dtmf ]]; then
+    sed -i -e 's/\r$//' -e 's/RTP\/AVP 8$/RTP\/AVP 0 8 9 101/' \
+        -e '/^a=rtpmap:8 PCMA\/8000/a a=rtpmap:9 G722/8000\na=rtpmap:101 telephone-event/8000' "$out/p0-uac.xml"
 fi
 ffmpeg -v error -f lavfi -i 'sine=frequency=440:sample_rate=8000:duration=4' -ac 1 -f alaw "$out/uac.alaw"
 ffmpeg -v error -f lavfi -i 'sine=frequency=880:sample_rate=8000:duration=4' -ac 1 -f alaw "$out/uas.alaw"
@@ -148,6 +162,14 @@ PY
             -min_rtp_port 21000 -max_rtp_port 21001 -m 1 -l 1 -trace_msg -trace_err \
             -timeout 7s -timeout_error > "acl-$code.log" 2>&1
     done
+    if [[ -n $dtmf ]]; then
+        sed -e "s/7999/$number/g" -e 's/response="404"/response="488"/' \
+            -e 's/RTP\/AVP 0 8 9 101/RTP\/AVP 9/' \
+            -e '/^a=rtpmap:8 /d' -e '/^a=rtpmap:101 /d' acl-404.xml > codec-488.xml
+        sipp 192.168.56.20:5060 -sf codec-488.xml -i 192.168.56.10 -p 5060 -mi 192.168.56.10 \
+            -min_rtp_port 21000 -max_rtp_port 21001 -m 1 -l 1 -trace_msg -trace_err \
+            -timeout 7s -timeout_error > codec-488.log 2>&1
+    fi
     if [[ $transport == udp && -n ${LUMINOR_LAB_P1_NUMBER:-} ]]; then
         python3 - <<'PY' > signaling-guards.txt
 import socket
