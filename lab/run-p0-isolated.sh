@@ -11,7 +11,7 @@ transport=${LUMINOR_LAB_P1_TRANSPORT:-udp}
 dtmf=${LUMINOR_LAB_P2_DTMF:-}
 limits=()
 if [[ ${LUMINOR_LAB_P2_LIMITS:-} == 1 ]]; then
-    [[ $mode == pcma ]] || exit 2
+    [[ $mode == pcma && $transport == udp ]] || exit 2
     limits=(--max-media-sessions 1 --rtp-timeout 8 --silent-timeout 8 --offer-timeout 4)
 fi
 if [[ -n $dtmf ]]; then
@@ -46,6 +46,9 @@ mkdir -m 0700 -- "$out"
 for address in 192.168.56.10 192.168.56.20 "$uas_ip" 192.168.56.40; do
     ip address add "$address/32" dev lo
 done
+if ((${#limits[@]})) && [[ -n ${LUMINOR_LAB_P1_NUMBER:-} ]]; then
+    ip address add 192.168.56.41/32 dev lo
+fi
 ip link set lo up
 ip -brief address > "$out/interfaces.txt"
 ip route show default > "$out/default-route.txt"
@@ -56,7 +59,7 @@ python3 lab/render-p0.py --uac 192.168.56.10 --sbc 192.168.56.20 --uas "$uas_ip"
     --media "$mode" --out "$out/config" "${limits[@]}"
 cp lab/sipp/p0-*.xml "$out/"
 if [[ -n ${LUMINOR_LAB_P1_NUMBER:-} ]]; then
-    python3 - "$transport" "$out/profile.json" "$dtmf" <<'PY'
+    python3 - "$transport" "$out/profile.json" "$dtmf" "${LUMINOR_LAB_P2_LIMITS:-}" <<'PY'
 import json
 from pathlib import Path
 import sys
@@ -70,6 +73,10 @@ if sys.argv[3]:
         'telephone_event': sys.argv[3] == 'keep'}}
     for route in profile['routes']:
         route['media_profile'] = 'g711'
+if sys.argv[4] == '1':
+    profile['trunks'].append({'id': 'pbx_secondary', 'direction': 'inbound',
+        'address': '192.168.56.41', 'port': 5060, 'transport': sys.argv[1]})
+    profile['routes'] += [dict(route, inbound='pbx_secondary') for route in profile['routes']]
 Path(sys.argv[2]).write_text(json.dumps(profile))
 PY
     python3 engines/opensips/compile-trunks.py "$out/profile.json" \
@@ -139,8 +146,12 @@ caller=$!
 pids+=("$caller")
 sleep 2
 python3 "$repo/lab/rtpengine_ng.py" list > sessions-active.json
+sip_saturation_status=0
 if ((${#limits[@]})); then
     python3 "$repo/lab/check-p2-rtp-limits.py" saturated | tee relay-saturation.json
+    if [[ -n ${LUMINOR_LAB_P1_NUMBER:-} ]]; then
+        python3 "$repo/lab/check-p2-rtp-limits.py" sip-saturated --number "$number" | tee sip-saturation.json || sip_saturation_status=$?
+    fi
 fi
 wait "$caller"
 wait "$receiver"
@@ -219,7 +230,6 @@ PY
     kill -TERM "$acl_capture"
     wait "$acl_capture"
 fi
-python3 "$repo/lab/sipp/check-sip-dialogs.py" call.pcap --uas "$uas_ip" | tee dialogs.txt
 python3 "$repo/lab/sipp/extract-pcma.py" call.pcap received-uac.wav --endpoint 192.168.56.10 --port 21000 | tee extract-uac.txt
 if [[ $mode == pcma ]]; then
     python3 "$repo/lab/sipp/extract-pcma.py" call.pcap received-uas.wav --endpoint "$uas_ip" --port 22000 | tee extract-uas.txt
@@ -231,6 +241,7 @@ else
     ffmpeg -v error -f g729 -i received-uas.g729 -c:a pcm_s16le received-uas.wav
 fi
 python3 "$repo/lab/sipp/check-pcma-tones.py" received-uac.wav received-uas.wav | tee tones.txt
+python3 "$repo/lab/sipp/check-sip-dialogs.py" call.pcap --uas "$uas_ip" | tee dialogs.txt
 if [[ $mode == pcma ]]; then
     tshark -r acl.pcap -Y 'ip.src == 192.168.56.20 && sip.Method == "INVITE"' \
         -T fields -e sip.Call-ID | sort -u > acl-egress-invites.txt
@@ -250,3 +261,4 @@ if [[ -n $dtmf ]]; then
     grep -Eq "RTP/AVP $expected[[:space:]]*$" codec-offer.txt
     if grep -Evq "RTP/AVP $expected[[:space:]]*$" codec-offer.txt; then exit 1; fi
 fi
+exit "$sip_saturation_status"

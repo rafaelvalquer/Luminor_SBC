@@ -3,18 +3,66 @@
 import argparse
 import json
 import os
+import socket
 import time
 import uuid
 
 from rtpengine_ng import exchange, request
 
 
+def sip_saturation(number):
+    active = request("list")["calls"]
+    if len(active) != 1:
+        raise RuntimeError("SIP saturation test requires one active call")
+    token = uuid.uuid4().hex
+    source, target = "192.168.56.41", "192.168.56.20"
+    uri = f"sip:{number}@{target}:5060"
+    call_id = f"saturation-{token}@{source}"
+    sdp = (f"v=0\r\no=lab 1 1 IN IP4 {source}\r\ns=P2\r\nc=IN IP4 {source}\r\n"
+           "t=0 0\r\nm=audio 24000 RTP/AVP 8\r\na=rtpmap:8 PCMA/8000\r\n")
+    headers = (f"Via: SIP/2.0/UDP {source}:5060;branch=z9hG4bK{token}\r\n"
+               f"From: <sip:6100@{source}>;tag={token}\r\n")
+    invite = (f"INVITE {uri} SIP/2.0\r\n" + headers + f"To: <{uri}>\r\nCall-ID: {call_id}\r\nCSeq: 1 INVITE\r\n"
+              f"Contact: <sip:6100@{source}:5060>\r\nMax-Forwards: 70\r\nContent-Type: application/sdp\r\n"
+              f"Content-Length: {len(sdp)}\r\n\r\n" + sdp)
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as client:
+        client.bind((source, 5060))
+        client.connect((target, 5060))
+        client.send(invite.encode("ascii"))
+        deadline = time.monotonic() + 2
+        status = None
+        while (remaining := deadline - time.monotonic()) > 0:
+            client.settimeout(remaining)
+            try:
+                response = client.recv(8192).decode("ascii")
+            except TimeoutError:
+                break
+            code = int(response.split(" ", 2)[1])
+            if f"Call-ID: {call_id}\r\n" not in response or code < 200:
+                continue
+            status = code
+            if 300 <= code <= 699:
+                to = next(line for line in response.split("\r\n") if line.lower().startswith("to:"))
+                ack = (f"ACK {uri} SIP/2.0\r\n" + headers + f"{to}\r\nCall-ID: {call_id}\r\n"
+                       "CSeq: 1 ACK\r\nMax-Forwards: 70\r\nContent-Length: 0\r\n\r\n")
+                client.send(ack.encode("ascii"))
+            break
+    preserved = request("list")["calls"] == active
+    print(json.dumps({"case": "sip-saturated", "call_id": call_id, "status": status, "preserved": preserved}))
+    if status != 503 or not preserved:
+        raise RuntimeError(f"expected SIP 503 and preserved call, got status={status}, preserved={preserved}")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("scenario", choices=("saturated", "expire"))
+    parser.add_argument("scenario", choices=("saturated", "sip-saturated", "expire"))
+    parser.add_argument("--number", choices=("7000", "7001"), default="7000")
     args = parser.parse_args()
     if os.stat("/proc/self/ns/net").st_ino == os.stat("/proc/1/ns/net").st_ino:
         parser.exit(1, "Run the test only in an isolated net namespace\n")
+    if args.scenario == "sip-saturated":
+        sip_saturation(args.number)
+        return
     calls = request("list")["calls"]
     call_id = "luminor-test-" + uuid.uuid4().hex
     if args.scenario == "saturated" and len(calls) != 1:
