@@ -104,3 +104,9 @@ Na variante TCP, as duas pernas de sinalização foram confirmadas por TShark. A
 ## Evidência parcial de TLS mútuo
 
 O OpenSIPS abriu TCP 5061 no namespace isolado. Um cliente que validou o certificado do SBC e apresentou certificado próprio negociou TLS 1.3 e recebeu SIP 200 ao OPTIONS. Sem certificado de cliente, o servidor retornou o alerta TLS de certificado obrigatório. A primeira emissão da CA foi recusada pelo cliente por falta de keyUsage. Após corrigir os certificados efêmeros, ambos os casos passaram. Os logs estão em /var/tmp/luminor-p1-tls.ma5hVS. A chamada PCMA sobre TLS, a validação de egresso e o caso de CA não confiável ficam pendentes.
+
+## Evidência de Digest SHA-256
+
+No Debian 13.7 com OpenSIPS 3.6.10-1, o INVITE sem credencial e a tentativa com senha incorreta receberam 407 com desafio SHA-256 e sem tráfego no trunk de saída. Com a credencial correta, o INVITE chegou ao trunk previsto sem Proxy-Authorization. Ao reiniciar as engines com a variável de ambiente ausente, o INVITE recebeu 503 sem encaminhamento. Os resultados, a configuração e os logs estão em /var/tmp/luminor-p1-digest.q4gEE6. A execução usou senha efêmera e a evidência textual omite credenciais.
+
+Para reproduzir, configure o perfil Digest descrito acima e inicie o launcher no namespace isolado com os IPs padrão. Dentro do mesmo namespace, execute `python3 lab/sipp/check-p1-digest.py` com a mesma variável de ambiente. Reinicie o launcher sem a variável e execute o verificador com `--secret-missing`. Deixe a porta 5060 do destino livre para o verificador receber o INVITE.
