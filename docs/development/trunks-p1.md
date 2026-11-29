@@ -94,3 +94,9 @@ Disponibilize os módulos `tls_openssl`, `tls_mgm` e `proto_tls` da instalação
 No Debian 13, execute o launcher e confirme TLS 1.2 ou 1.3 com um cliente que valide o certificado do SBC e apresente seu próprio certificado. Use endpoints SIP com verificação de pares configurada para os dois sentidos. Realize uma chamada PCMA e confirme a sinalização nos logs dos endpoints e o áudio nas capturas RTP. Na bancada isolada, repita o handshake sem certificado de cliente, com CA não confiável e com destino TLS cujo certificado não pertence à CA de egresso. Cada variante inválida deve falhar sem completar a chamada. [TLS_MGM](https://docs.opensips.org/manual/3-6/modules/tls_mgm/) · [PROTO_TLS](https://docs.opensips.org/manual/3-6/modules/proto_tls/)
 
 O compilador trata IPv4 privado, UDP, TCP ou TLS e correspondência exata de números. Digest em INVITE de saída, interconexão entre transportes, failover e gerenciamento pela API são etapas posteriores.
+
+## Evidências de OPTIONS, correlação e TCP
+
+No Debian 13.7, em namespace isolado, OPTIONS autorizado retornou 200, origem não autorizada retornou 403, destino incorreto retornou 404 e INVITE com Max-Forwards zero retornou 483. A captura do INVITE de saída mostrou Call-ID próprio e X-Luminor-Inbound-Call-ID igual ao Call-ID de entrada. Arquivos brutos em /var/tmp/luminor-p1-guards.zrorz8/run.
+
+Na variante TCP, as duas pernas de sinalização foram confirmadas por TShark. A mídia UDP PCMA teve 200 pacotes por ponta, sem lacunas, com 880 Hz e 440 Hz confirmados em 20/20 janelas. Arquivos brutos em /var/tmp/luminor-p1-tcp.BItEeO/run. Para reproduzir, acrescente LUMINOR_LAB_P1_TRANSPORT=tcp à chamada do runner.

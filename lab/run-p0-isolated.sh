@@ -7,6 +7,17 @@ out=${2:?use a new evidence directory}
 [[ $mode == pcma || $mode == g729 ]] || exit 2
 number=${LUMINOR_LAB_P1_NUMBER:-7000}
 uas_ip=192.168.56.30
+transport=${LUMINOR_LAB_P1_TRANSPORT:-udp}
+sipp_transport=()
+listener_flag=-lun
+capture_filter=udp
+if [[ $transport == tcp && -n ${LUMINOR_LAB_P1_NUMBER:-} ]]; then
+    sipp_transport=(-t t1)
+    listener_flag=-ltn
+    capture_filter='udp or tcp port 5060'
+elif [[ $transport != udp ]]; then
+    exit 2
+fi
 if [[ -n ${LUMINOR_LAB_P1_NUMBER:-} ]]; then
     [[ $mode == pcma && ( $number == 7000 || $number == 7001 ) ]] || exit 2
     if [[ $number == 7001 ]]; then uas_ip=192.168.56.31; fi
@@ -36,7 +47,17 @@ python3 lab/render-p0.py --uac 192.168.56.10 --sbc 192.168.56.20 --uas "$uas_ip"
     --media "$mode" --out "$out/config"
 cp lab/sipp/p0-*.xml "$out/"
 if [[ -n ${LUMINOR_LAB_P1_NUMBER:-} ]]; then
-    python3 engines/opensips/compile-trunks.py engines/opensips/templates/p1-trunks.example.json \
+    python3 - "$transport" "$out/profile.json" <<'PY'
+import json
+from pathlib import Path
+import sys
+
+profile = json.loads(Path('engines/opensips/templates/p1-trunks.example.json').read_text())
+for trunk in profile['trunks']:
+    trunk['transport'] = sys.argv[1]
+Path(sys.argv[2]).write_text(json.dumps(profile))
+PY
+    python3 engines/opensips/compile-trunks.py "$out/profile.json" \
         --out "$out/config/opensips-p1.cfg"
     mv "$out/config/opensips-p1.cfg" "$out/config/opensips.cfg"
     sed -i "s/7000/$number/g" "$out/p0-uac.xml" "$out/p0-uas.xml"
@@ -63,19 +84,19 @@ engine=$!
 pids+=("$engine")
 for ((attempt=0; attempt<70; attempt++)); do
     kill -0 "$engine"
-    if ss -H -lun | grep -q '192.168.56.20:5060'; then break; fi
+    if ss -H "$listener_flag" | grep -q '192.168.56.20:5060'; then break; fi
     sleep .25
 done
-ss -H -lun | grep -q '192.168.56.20:5060'
+ss -H "$listener_flag" | grep -q '192.168.56.20:5060'
 python3 lab/rtpengine_ng.py list > "$out/sessions-before.json"
 if [[ $mode == pcma ]]; then
     python3 lab/collect-p0.py --out "$out/baseline-idle" --scenario idle --count 6
 fi
-tcpdump --immediate-mode -ni lo -U -s 0 -w "$out/call.pcap" udp > "$out/tcpdump.log" 2>&1 &
+tcpdump --immediate-mode -ni lo -U -s 0 -w "$out/call.pcap" "$capture_filter" > "$out/tcpdump.log" 2>&1 &
 capture=$!
 pids+=("$capture")
 cd -- "$out"
-sipp -sf "$uas" -i "$uas_ip" -p 5060 -mi "$uas_ip" \
+sipp -sf "$uas" -i "$uas_ip" -p 5060 -mi "$uas_ip" "${sipp_transport[@]}" \
     -min_rtp_port 22000 -max_rtp_port 22001 -m 1 -l 1 -trace_msg -trace_err \
     -timeout 30s -timeout_error > uas.log 2>&1 &
 receiver=$!
@@ -92,7 +113,7 @@ if [[ $mode == pcma ]]; then
     done
     grep -q '^sampling_started' baseline-pcma/run.txt
 fi
-sipp 192.168.56.20:5060 -sf p0-uac.xml -i 192.168.56.10 -p 5060 -mi 192.168.56.10 \
+sipp 192.168.56.20:5060 -sf p0-uac.xml -i 192.168.56.10 -p 5060 -mi 192.168.56.10 "${sipp_transport[@]}" \
     -min_rtp_port 21000 -max_rtp_port 21001 -m 1 -l 1 -trace_msg -trace_err \
     -timeout 30s -timeout_error > uac.log 2>&1 &
 caller=$!
@@ -107,7 +128,7 @@ kill -TERM "$capture"
 wait "$capture"
 if [[ $mode == pcma ]]; then
     wait "$baseline"
-    tcpdump --immediate-mode -ni lo -U -s 0 -w acl.pcap 'udp port 5060' > acl-tcpdump.log 2>&1 &
+    tcpdump --immediate-mode -ni lo -U -s 0 -w acl.pcap 'port 5060' > acl-tcpdump.log 2>&1 &
     acl_capture=$!
     pids+=("$acl_capture")
     sleep .25
@@ -123,10 +144,44 @@ PY
     for code in 403 404; do
         address=192.168.56.10
         if [[ $code == 403 ]]; then address=192.168.56.40; fi
-        sipp 192.168.56.20:5060 -sf "acl-$code.xml" -i "$address" -p 5060 -mi "$address" \
+        sipp 192.168.56.20:5060 -sf "acl-$code.xml" -i "$address" -p 5060 -mi "$address" "${sipp_transport[@]}" \
             -min_rtp_port 21000 -max_rtp_port 21001 -m 1 -l 1 -trace_msg -trace_err \
             -timeout 7s -timeout_error > "acl-$code.log" 2>&1
     done
+    if [[ $transport == udp && -n ${LUMINOR_LAB_P1_NUMBER:-} ]]; then
+        python3 - <<'PY' > signaling-guards.txt
+import socket
+import uuid
+
+for method, source, domain, hops, expected in (
+    ('OPTIONS', '192.168.56.10', '192.168.56.20', 70, 200),
+    ('OPTIONS', '192.168.56.40', '192.168.56.20', 70, 403),
+    ('OPTIONS', '192.168.56.10', '192.168.56.31', 70, 404),
+    ('INVITE', '192.168.56.10', '192.168.56.20', 0, 483),
+):
+    identifier = uuid.uuid4().hex
+    request = (
+        f'{method} sip:7000@{domain}:5060 SIP/2.0\r\n'
+        f'Via: SIP/2.0/UDP {source}:5060;branch=z9hG4bK{identifier}\r\n'
+        f'From: <sip:6000@{source}>;tag={identifier}\r\n'
+        f'To: <sip:7000@{domain}>\r\nCall-ID: {identifier}@{source}\r\n'
+        f'CSeq: 1 {method}\r\nMax-Forwards: {hops}\r\nContent-Length: 0\r\n\r\n'
+    )
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+        sock.bind((source, 5060))
+        sock.connect(('192.168.56.20', 5060))
+        sock.settimeout(2)
+        sock.send(request.encode('ascii'))
+        while True:
+            response = sock.recv(8192).decode('ascii')
+            status = int(response.split(' ', 2)[1])
+            if status >= 200:
+                break
+    print(f'{method} {source} -> {domain} Max-Forwards={hops}: {status}')
+    if status != expected or f'Call-ID: {identifier}@{source}\r\n' not in response:
+        raise SystemExit('Unexpected SIP response')
+PY
+    fi
     sleep .25
     kill -TERM "$acl_capture"
     wait "$acl_capture"
@@ -147,4 +202,11 @@ if [[ $mode == pcma ]]; then
     tshark -r acl.pcap -Y 'ip.src == 192.168.56.20 && sip.Method == "INVITE"' \
         -T fields -e sip.Call-ID | sort -u > acl-egress-invites.txt
     [[ ! -s acl-egress-invites.txt ]]
+fi
+if [[ -n ${LUMINOR_LAB_P1_NUMBER:-} ]]; then
+    incoming=$(tshark -r call.pcap -Y 'ip.src == 192.168.56.10 && sip.Method == "INVITE"' \
+        -T fields -e sip.Call-ID | sort -u)
+    [[ -n $incoming ]]
+    tshark -r call.pcap -Y "ip.src == 192.168.56.20 && ip.dst == $uas_ip && sip.Method == \"INVITE\"" -V > outbound-invite.txt
+    grep -F "X-Luminor-Inbound-Call-ID: $incoming" outbound-invite.txt > correlation.txt
 fi
