@@ -164,7 +164,7 @@ Evidências na VM em `/var/tmp/luminor-p5-failover-tls.esRxDB/run/` e `/var/tmp/
 
 ### Perfil de mídia com failover RTP
 
-O compilador aceita perfis RTP em grupos com failover. O OpenSIPS guarda no contexto B2BUA os tipos de mídia e as opções do RTPengine e os reaplica antes de ancorar cada perna alternativa. O perfil RTP com SDES na saída exige TLS em todas as pernas. SDES na entrada com failover permanece bloqueado pelo compilador.
+O compilador aceita perfis RTP em grupos com failover. O OpenSIPS guarda no contexto B2BUA os tipos de mídia e as opções do RTPengine e os reaplica antes de ancorar cada perna alternativa. O candidato RTP com SDES na saída exigia TLS em todas as pernas. O compilador bloqueia SDES com failover após a reprodução de uma resposta incompatível aceita.
 
 Em 29/11/2026, `LUMINOR_LAB_COMPILED=1 LUMINOR_LAB_FAILOVER_MEDIA=1` passou na VM Debian 13 com um e dois retries. O PCAP mostrou PCMA, G.722 e telephone-event na entrada e somente PCMA em todos os INVITEs de saída. Cada chamada teve 200 pacotes por sentido, quatro segundos de áudio verificado em cada ponta e nenhuma sessão residual após o BYE. Capturas, áudios e ofertas em `/var/tmp/luminor-p5-media-regression.tXOnfC/` na VM.
 
@@ -173,6 +173,13 @@ Em 29/11/2026, `LUMINOR_LAB_COMPILED=1 LUMINOR_LAB_FAILOVER_MEDIA=1` passou na V
 
 Em 29/11/2026, a primeira execução mostrou RTP/AVP na oferta do primário e do alternativo configurados com SDES. A aplicação do perfil no OpenSIPS passou a configurar a perna inicial e as alternativas na rota local, onde a perspectiva dos atributos de mídia é invertida.
 
-Na VM Debian 13, instale o pacote de laboratório `python3-pylibsrtp` e execute `lab/verify-p5-failover.sh` com `LUMINOR_LAB_COMPILED=1 LUMINOR_LAB_SIP_TRANSPORT=tls LUMINOR_LAB_SDES_CALLEE=1 LUMINOR_LAB_FAILOVER_RETRIES=2` e o diretório dos módulos candidatos. O ensaio em `/var/tmp/luminor-p5-sdes.cCiYGo/run/` mostrou dois 503, ofertas RTP/SAVP para os três destinos, autenticação de 200 pacotes SRTP no alternativo final, áudio PCMA nos dois sentidos e zero sessões no RTPengine após BYE. A regressão com perfil RTP passou em `/var/tmp/luminor-p5-sdes.16rnBa/rtp/`.
+No ensaio do candidato na VM Debian 13, foi utilizado o pacote de laboratório `python3-pylibsrtp` e o verificador `lab/verify-p5-failover.sh` com `LUMINOR_LAB_COMPILED=1 LUMINOR_LAB_SIP_TRANSPORT=tls LUMINOR_LAB_SDES_CALLEE=1 LUMINOR_LAB_FAILOVER_RETRIES=2` e o diretório dos módulos candidatos. O ensaio em `/var/tmp/luminor-p5-sdes.cCiYGo/run/` mostrou dois 503, ofertas RTP/SAVP para os três destinos, autenticação de 200 pacotes SRTP no alternativo final, áudio PCMA nos dois sentidos e zero sessões no RTPengine após BYE. A regressão com perfil RTP passou em `/var/tmp/luminor-p5-sdes.16rnBa/rtp/`.
 
 A homologação de SDES na entrada e da rejeição de uma resposta SDP incompatível continua pendente. Use os arquivos de evidência de transporte e áudio para compartilhamento. Os traces SIP privados do laboratório podem conter chaves SDES efêmeras.
+
+
+### Resposta incompatível a uma oferta SDES
+
+Em 29/11/2026, o endpoint de laboratório respondeu com um 200 contendo RTP/AVP a uma oferta RTP/SAVP. O OpenSIPS confirmou a chamada para o chamador com RTP/AVP. O endpoint recebeu ACK e BYE. A evidência está nos traces privados em `/var/tmp/luminor-p5-sdes-downgrade.CrVFTQ/run/` na VM. O endpoint aceita `--plain-answer` para reproduzir a resposta ao testar a próxima correção.
+
+O compilador recusa SDES em grupos com failover até a rejeição do SDP incompatível ser implementada. O modo `LUMINOR_LAB_COMPILED=1 LUMINOR_LAB_SIP_TRANSPORT=tls LUMINOR_LAB_SDES_CALLEE=1` verifica esse bloqueio antes de iniciar as engines.

@@ -477,8 +477,8 @@ def read_routes(rows, trunks, profiles, number_profiles, groups):
             raise ValueError(f"route for {source} and {number} references an unknown media profile")
         if media and profiles[media].uses_sdes and transport != "tls":
             raise ValueError(f"route for {source} and {number} requires TLS to protect SDES keys")
-        if group and group.failover_retries and media and profiles[media].caller == "sdes":
-            raise ValueError(f"route for {source} and {number} cannot combine inbound SDES with failover")
+        if group and group.failover_retries and media and profiles[media].uses_sdes:
+            raise ValueError(f"route for {source} and {number} cannot combine SDES with failover until incompatible answers are rejected")
         number_profile = row.get("number_profile", "")
         if "number_profile" in row and (not isinstance(number_profile, str) or number_profile not in number_profiles):
             raise ValueError(f"route for {source} and {number} references an unknown number profile")

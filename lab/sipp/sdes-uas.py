@@ -63,7 +63,7 @@ def receive_tone(media, destination, session):
     return b"".join(packets[number] for number in ordered)
 
 
-def run(address, signaling_port, sbc):
+def run(address, signaling_port, sbc, plain_answer):
     with socket.socket() as listener, socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as media:
         listener.settimeout(20)
         listener.bind((address, signaling_port))
@@ -81,6 +81,20 @@ def run(address, signaling_port, sbc):
             inbound = re.search(r"^a=crypto:(\d+) AES_CM_128_HMAC_SHA1_80 inline:([A-Za-z0-9+/=]+)", offer, re.M)
             if not ip or ip[1] != sbc or not port or not inbound:
                 raise RuntimeError("expected anchored PCMA SDES offer")
+            if plain_answer:
+                answer = "\r\n".join(("v=0", f"o=plain 1 1 IN IP4 {address}", "s=SDES lab",
+                                      f"c=IN IP4 {address}", "t=0 0", "m=audio 22000 RTP/AVP 8",
+                                      "a=rtpmap:8 PCMA/8000", ""))
+                reply(connection, headers, address, answer)
+                print("Sent incompatible 200 with RTP/AVP", flush=True)
+                if message(stream)[0] != "ACK":
+                    raise RuntimeError("expected ACK to incompatible 200")
+                method, headers, _ = message(stream)
+                if method != "BYE":
+                    raise RuntimeError("expected BYE to release incompatible dialog")
+                reply(connection, headers, address)
+                print("Incompatible dialog received ACK and BYE")
+                return
             destination = sbc, int(port[1])
             key = os.urandom(30)
             incoming = Session(Policy(base64.b64decode(inbound[2]), Policy.SSRC_ANY_INBOUND))
@@ -112,5 +126,6 @@ if __name__ == "__main__":
     parser.add_argument("address")
     parser.add_argument("signaling_port", type=int)
     parser.add_argument("sbc")
+    parser.add_argument("--plain-answer", action="store_true")
     args = parser.parse_args()
-    run(args.address, args.signaling_port, args.sbc)
+    run(args.address, args.signaling_port, args.sbc, args.plain_answer)

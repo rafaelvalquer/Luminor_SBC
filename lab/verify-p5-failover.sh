@@ -95,6 +95,15 @@ if sys.argv[7] == "1":
     profile["routes"][0]["media_profile"] = "secure"
 output.write_text(json.dumps(profile))
 PY
+    if [[ $sdes == 1 ]]; then
+        if python3 "$compiler" "$out/profile.json" --out "$out/config/p5-lab.cfg" > "$out/sdes-policy.log" 2>&1; then
+            echo 'FAIL: compiler allowed SDES with failover before downgrade prevention was verified' >&2
+            exit 1
+        fi
+        grep -F 'cannot combine SDES with failover until incompatible answers are rejected' "$out/sdes-policy.log"
+        echo 'PASS: compiler rejected the SDES failover policy before engine startup'
+        exit 0
+    fi
     python3 "$compiler" "$out/profile.json" --out "$out/config/p5-lab.cfg"
     python3 "$compiler" "$out/profile.json" --simulate pbx 7000 > "$out/simulation.json"
     python3 - "$out/simulation.json" "$retries" "$silent" <<'PY'
