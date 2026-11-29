@@ -53,8 +53,12 @@ ip link set lo up
 ip -brief address > "$out/interfaces.txt"
 ip route show default > "$out/default-route.txt"
 [[ ! -s "$out/default-route.txt" ]]
-module=$(find /usr/lib -name b2b_logic.so -print -quit)
-[[ -n $module ]]
+module_dir=${LUMINOR_LAB_MODULE_DIR:-}
+if [[ -z $module_dir ]]; then
+    module=$(find /usr/lib -name b2b_logic.so -print -quit)
+    [[ -n $module ]]
+    module_dir=${module%/*}
+fi
 python3 lab/render-p0.py --uac 192.168.56.10 --sbc 192.168.56.20 --uas "$uas_ip" \
     --media "$mode" --out "$out/config" "${limits[@]}"
 cp lab/sipp/p0-*.xml "$out/"
@@ -104,7 +108,7 @@ cleanup() {
     fi
 }
 trap cleanup EXIT
-python3 -u lab/run-p0-sbc.py --config-dir "$out/config" --module-dir "${module%/*}" \
+python3 -u lab/run-p0-sbc.py --config-dir "$out/config" --module-dir "$module_dir" \
     --logs "$out/engines" > "$out/launcher.log" 2>&1 &
 engine=$!
 pids+=("$engine")

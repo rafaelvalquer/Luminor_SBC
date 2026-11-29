@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+# Build the two patched OpenSIPS modules without altering installed packages.
+set -euo pipefail
+repo=$(cd -- "$(dirname -- "$0")/.." && pwd)
+out=$(realpath -m -- "${1:?use a new output directory}")
+version=$(dpkg-query -W -f='${Version}' opensips)
+[[ $version == 3.6.10-1 ]] || { echo "Expected OpenSIPS 3.6.10-1, got $version" >&2; exit 1; }
+revision=$(/usr/sbin/opensips -V | sed -n 's/^git revision: //p')
+[[ $revision == 777caadd07 ]] || { echo "Unexpected OpenSIPS source revision" >&2; exit 1; }
+stock=/usr/lib/x86_64-linux-gnu/opensips/modules
+[[ -r $stock/b2b_logic.so ]]
+mkdir -m 0700 -- "$out"
+curl -fsSL --max-time 120 https://codeload.github.com/OpenSIPS/opensips/tar.gz/refs/tags/3.6.10 \
+    -o "$out/source.tar.gz"
+cd -- "$out"
+printf '%s  %s\n' 3c1efc45ba181eda6a4e65cb9fb74eb9d9b12872f29ef95ffa615b05dd83dbce source.tar.gz |
+    sha256sum -c --strict
+tar -xzf source.tar.gz --no-same-owner
+cd opensips-3.6.10
+printf '%s\n' "$revision" > .gitrevision
+patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-reject-unanchored-invite.patch"
+if ! make -j2 modules modules='modules/tm modules/rtp_relay' > "$out/build.log" 2>&1; then
+    tail -n 40 "$out/build.log" >&2
+    exit 1
+fi
+mkdir -m 0700 "$out/modules"
+cp -a "$stock/." "$out/modules/"
+install -m 0644 modules/tm/tm.so modules/rtp_relay/rtp_relay.so "$out/modules/"
+(cd "$out/modules" && sha256sum tm.so rtp_relay.so) > "$out/module-sha256.txt"
+printf '%s\n' "$out/modules"

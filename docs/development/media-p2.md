@@ -93,3 +93,20 @@ Para reproduzir no Debian 13, execute `sudo env LUMINOR_LAB_P2_LIMITS=1 bash lab
 Com duas origens autorizadas, a segunda chamada atingiu o limite do relay. O log declarou Parallel session limit reached e could not engage offer. A sessão original permaneceu listada, mas a segunda origem ficou sem resposta final na janela de dois segundos. O PCAP mostrou um INVITE de saída B2BUA com o endereço e a porta de mídia originais da segunda origem, 192.168.56.41:24000. Isso viola a ancoragem obrigatória. Verificar apenas a resposta de b2b_init_request depois da chamada da função foi insuficiente e a tentativa de correção foi descartada.
 
 Para reproduzir, execute em uma bancada isolada `sudo env LUMINOR_LAB_P1_NUMBER=7000 LUMINOR_LAB_P2_LIMITS=1 bash lab/run-p0-isolated.sh pcma /var/tmp/p2-sip-cac-novo`. O teste exige resposta 503 e preservação da primeira sessão. O verificador SIP também exige apenas um diálogo de saída. Os artefatos estão em /var/tmp/luminor-p2-sip-cac.871pUK/run. SHA-256 de call.pcap igual a 259319bf4c00ac44ddfea6f5a02653e91c328da0a2ba2aa31e67eff18361da86. A regressão independente PCMA ↔ G.729 e os quatro testes de captura passaram.
+
+## Correção candidata de ancoragem obrigatória
+
+O callback B2BUA do RTP Relay realizava a oferta na preparação da mensagem local e descartava a indicação de falha. O patch para OpenSIPS 3.6.10 marca o INVITE inicial quando a oferta ao relay falha. O módulo TM descarta a transação de saída antes do envio. A rota de entrada retorna 503 quando a inicialização B2BUA falha.
+
+Na VM Debian 13, os módulos tm e rtp_relay recompilados a partir da revisão 777caadd07 foram carregados em diretório separado. No teste de saturação, a segunda origem recebeu 503 e o PCAP mostrou apenas o INVITE da primeira chamada no egresso. A primeira manteve áudio PCMA bidirecional, com 200 pacotes por ponta, e completou BYE. A regressão PCMA ↔ G.729 e os quatro testes de captura também passaram. Foram observadas retransmissões de 503 após o ACK de teste.
+
+Artefatos em /var/tmp/luminor-p2-native.FP9Tot. SHA-256 de run/call.pcap igual a 828b9bd8bb261c25dfadce2e6b948e8fb3e06432fb2d9a20b3bfbfd179d13d2a.
+
+Em um checkout confiável no Debian 13, instale gcc, libc6-dev, make, flex, bison, patch, pkgconf, libssl-dev e curl. Execute:
+
+```bash
+bash lab/build-p2-opensips-candidate.sh /var/tmp/p2-native-build
+sudo env LUMINOR_LAB_MODULE_DIR=/var/tmp/p2-native-build/modules LUMINOR_LAB_P2_LIMITS=1 LUMINOR_LAB_P1_NUMBER=7000 bash lab/run-p0-isolated.sh pcma /var/tmp/p2-native-test
+```
+
+O build valida o SHA-256 da fonte e a revisão do pacote instalado. Os módulos candidatos ficam no diretório de build. O pacote oficial instalado continua com o comportamento original. A distribuição da correção e a política em renegociação seguem pendentes.

@@ -1,0 +1,50 @@
+--- a/parser/msg_parser.h
++++ b/parser/msg_parser.h
+@@ -133,3 +133,4 @@
+ #define FL_ACK_WITH_BODY     (1<<24) /* ACK message has SDP body */
++#define FL_TM_LOCAL_BLOCKED  (1<<25) /* local request must not be transmitted */
+ 
+ /* define the # of unknown URI parameters to parse */
+--- a/modules/tm/uac.c
++++ b/modules/tm/uac.c
+@@ -215,4 +215,10 @@
+ 	set_dset_state( 1 /*enable*/);
+ 
++	if (req->msg_flags & FL_TM_LOCAL_BLOCKED) {
++		free_sip_msg(req);
++		pkg_free(req);
++		return -2;
++	}
++
+ 	/* check for changes - if none, do not regenerate the buffer */
+ 	dst_changed = 1;
+@@ -547,5 +553,11 @@
+ 	if (sroutes==NULL)
+ 		LM_BUG("running local route/t_uac, but no routes in the process\n");
+-	run_local_route( new_cell, &buf, &buf_len, dialog, &req, &buf_req);
++	if (run_local_route(new_cell, &buf, &buf_len, dialog, &req, &buf_req) == -2) {
++		request->buffer.s = buf;
++		request->buffer.len = buf_len;
++		set_avp_list(backup);
++		ret = -1;
++		goto error1;
++	}
+ 
+ 	if (request->buffer.s==NULL) {
+--- a/modules/rtp_relay/rtp_relay_ctx.c
++++ b/modules/rtp_relay/rtp_relay_ctx.c
+@@ -749,7 +749,10 @@
+-	if (!rtp_sess_late(sess) && !rtp_sess_ongoing(sess))
+-		rtp_relay_offer(&info, ctx, sess, ltype, NULL);
+-	else
+-		rtp_relay_answer(&info, ctx, sess, ltype, NULL);
++	if (!rtp_sess_late(sess) && !rtp_sess_ongoing(sess)) {
++		if (rtp_relay_offer(&info, ctx, sess, ltype, NULL) < 0 &&
++				p->req->REQ_METHOD == METHOD_INVITE && !get_to(p->req)->tag_value.len)
++			p->req->msg_flags |= FL_TM_LOCAL_BLOCKED;
++	} else {
++		rtp_relay_answer(&info, ctx, sess, ltype, NULL);
++	}
+ }
+ 
+ static void rtp_relay_b2b_new_local(struct cell* t, int type, struct tmcb_params *ps)
