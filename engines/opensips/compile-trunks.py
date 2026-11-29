@@ -152,6 +152,61 @@ def read_number_profiles(rows):
 
 
 @dataclass(frozen=True)
+class GroupMember:
+    trunk: str
+    priority: int
+    cost_micros_per_minute: int
+
+
+@dataclass(frozen=True)
+class RouteGroup:
+    strategy: str
+    currency: str
+    members: tuple[GroupMember, ...]
+
+
+def read_route_groups(rows, trunks):
+    if not isinstance(rows, dict):
+        raise ValueError("route_groups must be an object")
+    groups = {}
+    for name, row in rows.items():
+        if not re.fullmatch(r"[a-z][a-z0-9_-]{0,31}", name):
+            raise ValueError("invalid route group ID")
+        require_fields(row, ("strategy", "currency", "members"))
+        strategy, currency, members = row["strategy"], row["currency"], row["members"]
+        if strategy not in ("priority", "least_cost"):
+            raise ValueError(f"{name}: invalid route group strategy")
+        if not isinstance(currency, str) or not re.fullmatch(r"[A-Z]{3}", currency):
+            raise ValueError(f"{name}: currency must be a three-letter uppercase code")
+        if not isinstance(members, list) or not 1 <= len(members) <= 32:
+            raise ValueError(f"{name}: route group must have one to 32 members")
+        seen = set()
+        endpoints = set()
+        ordered = []
+        for entry in members:
+            require_fields(entry, ("trunk", "priority", "cost_micros_per_minute"))
+            trunk, priority, cost = entry["trunk"], entry["priority"], entry["cost_micros_per_minute"]
+            if not isinstance(trunk, str) or trunk not in trunks or trunks[trunk][0] != "outbound":
+                raise ValueError(f"{name}: group member must reference an outbound trunk")
+            endpoint = trunks[trunk][1:]
+            if trunk in seen or endpoint in endpoints:
+                raise ValueError(f"{name}: duplicate group member or endpoint")
+            if type(priority) is not int or not 0 <= priority <= 65535:
+                raise ValueError(f"{name}: priority must be between 0 and 65535")
+            if type(cost) is not int or not 0 <= cost <= 10**12:
+                raise ValueError(f"{name}: cost must be a nonnegative integer in currency millionths")
+            seen.add(trunk)
+            endpoints.add(endpoint)
+            ordered.append(GroupMember(trunk, priority, cost))
+        if strategy == "least_cost":
+            ordered.sort(key=lambda member: (member.cost_micros_per_minute, member.priority, member.trunk))
+        else:
+            ordered.sort(key=lambda member: (member.priority, member.trunk))
+        groups[name] = RouteGroup(strategy, currency, tuple(ordered))
+    return groups
+
+
+@dataclass(frozen=True)
 class Route:
     inbound: str
     outbound: str
@@ -162,30 +217,44 @@ class Route:
     media: str
     number_profile: str
     manipulation: NumberProfile
+    group_id: str
+    group: RouteGroup | None
 
     @property
     def pattern(self):
         return f"^{self.number}[0-9]{{0,{20 - len(self.number)}}}$" if self.prefix else f"^{self.number}$"
 
 
-def read_routes(rows, trunks, profiles, number_profiles):
+def read_routes(rows, trunks, profiles, number_profiles, groups):
     if not isinstance(rows, list) or not rows:
         raise ValueError("routes must be a non-empty list")
     routes = {}
     for row in rows:
         prefix = isinstance(row, dict) and "prefix" in row
         match_field = "prefix" if prefix else "number"
-        fields = ("inbound", "outbound", match_field)
+        group_field = isinstance(row, dict) and "route_group" in row
+        fields = ("inbound", "route_group" if group_field else "outbound", match_field)
         if isinstance(row, dict) and "media_profile" in row:
             fields += ("media_profile",)
         if isinstance(row, dict) and "number_profile" in row:
             fields += ("number_profile",)
         require_fields(row, fields)
-        source, destination, number = (row[key] for key in ("inbound", "outbound", match_field))
+        source, number = row["inbound"], row[match_field]
         if not isinstance(source, str) or source not in trunks or trunks[source][0] != "inbound":
             raise ValueError("route must reference a configured inbound trunk")
-        if not isinstance(destination, str) or destination not in trunks or trunks[destination][0] != "outbound":
-            raise ValueError("route must reference a configured outbound trunk")
+        group_id, group = "", None
+        if group_field:
+            group_id = row["route_group"]
+            if not isinstance(group_id, str) or group_id not in groups:
+                raise ValueError("route must reference a configured route group")
+            group = groups[group_id]
+            if any(trunks[member.trunk][3] != trunks[source][3] for member in group.members):
+                raise ValueError("all group members must keep the inbound SIP transport")
+            destination = group.members[0].trunk
+        else:
+            destination = row["outbound"]
+            if not isinstance(destination, str) or destination not in trunks or trunks[destination][0] != "outbound":
+                raise ValueError("route must reference a configured outbound trunk")
         if not isinstance(number, str) or not re.fullmatch(r"[0-9]{1,20}", number):
             raise ValueError(f"route {match_field} must contain 1–20 ASCII digits")
         key = (source, prefix, number)
@@ -210,7 +279,7 @@ def read_routes(rows, trunks, profiles, number_profiles):
         if not manipulation.apply(number):
             raise ValueError(f"route for {source} and {number} produces an empty number")
         routes[key] = Route(source, destination, number, prefix, scheme, f"@{ip}:{port}{suffix}", media,
-                            number_profile, manipulation)
+                            number_profile, manipulation, group_id, group)
     ordered = sorted(routes, key=lambda key: (key[1], -len(key[2]) if key[1] else 0, key[0], key[2]))
     return [routes[key] for key in ordered]
 
@@ -354,6 +423,8 @@ def read_profile(profile):
         fields += ("media_profiles",)
     if isinstance(profile, dict) and "number_profiles" in profile:
         fields += ("number_profiles",)
+    if isinstance(profile, dict) and "route_groups" in profile:
+        fields += ("route_groups",)
     require_fields(profile, fields)
     listener = address(profile["listener"])
     trunks, digest = read_trunks(profile["trunks"], listener)
@@ -361,7 +432,9 @@ def read_profile(profile):
     transports = sorted({transport for _, _, _, transport in trunks.values()})
     if ("tls" in transports) != ("tls" in profile):
         raise ValueError("TLS trunks and the top-level TLS settings must be configured together")
-    routes = read_routes(profile["routes"], trunks, profiles, read_number_profiles(profile.get("number_profiles", {})))
+    number_profiles = read_number_profiles(profile.get("number_profiles", {}))
+    groups = read_route_groups(profile.get("route_groups", {}), trunks)
+    routes = read_routes(profile["routes"], trunks, profiles, number_profiles, groups)
     return listener, trunks, digest, profiles, transports, routes
 
 
@@ -449,6 +522,11 @@ def simulate(profile, inbound, number):
                         "media_profile": route.media or None,
                         "number_profile": route.number_profile or None,
                         "manipulation": {"strip": route.manipulation.strip, "prepend": route.manipulation.prepend}}
+            if route.group:
+                selected["group"] = {"id": route.group_id, "strategy": route.group.strategy,
+                                     "currency": route.group.currency,
+                                     "cost_micros_per_minute": route.group.members[0].cost_micros_per_minute,
+                                     "alternatives": [member.trunk for member in route.group.members[1:]]}
             continue
         discarded.append({**candidate, "reason": reason})
     return {"original_number": number, "normalized_number": normalized,

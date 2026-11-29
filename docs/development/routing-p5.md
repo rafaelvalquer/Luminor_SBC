@@ -16,7 +16,7 @@ Na VM Debian 13, adapte os IDs aos trunks da bancada e publique a revisão valid
 
 Execute `python3 engines/opensips/compile-trunks.py perfil.json --simulate pbx 551130000002` usando o perfil da revisão. O JSON inclui o SHA-256 do perfil, o número de entrada, a rota selecionada e as rotas descartadas com seus motivos. `selected: null` indica ausência de rota. A simulação atual cobre a decisão após a identificação do trunk de entrada. O compilador e o simulador usam as mesmas regras e a mesma ordem de precedência.
 
-Na VM Debian 13, repita a simulação para os quatro números do cenário e compare `selected.uri` com o Request-URI do INVITE capturado na saída. Compare `selected: null` com o 404 do número sem rota. Os resultados não incluem estado dos trunks, custo ou alternativas de failover, que dependem das próximas políticas da P5.
+Na VM Debian 13, repita a simulação para os quatro números do cenário e compare `selected.uri` com o Request-URI do INVITE capturado na saída. Compare `selected: null` com o 404 do número sem rota.
 
 ## Simular uma revisão pela API
 
@@ -27,3 +27,24 @@ Com `config:read`, envie `{"revision_id":12,"inbound":"pbx","number":"5511300000
 Defina perfis reutilizáveis no objeto opcional `number_profiles`, por exemplo `{"nacional":{"strip":2,"prepend":"0"}}`. Adicione `"number_profile":"nacional"` à rota que deve usar o perfil. A seleção ainda usa o número recebido. Na rota selecionada, `strip` remove os primeiros dígitos e `prepend` acrescenta dígitos ao resultado, no usuário do Request-URI. Uma rota por prefixo deve preservar ao menos um dígito da entrada. Para números curtos ou especiais, configure uma rota exata sem perfil quando devam passar intactos.
 
 Na VM Debian 13, vincule `nacional` à rota de prefixo `5511`. Simule `551130000002` e confira `01130000002` no resultado e no INVITE de saída. Verifique também a rota exata sem perfil e a rejeição de um perfil que remova todos os dígitos sem substituição. A transformação de substring segue a sintaxe do [manual do OpenSIPS 3.6](https://docs.opensips.org/manual/3-6/script-tran/#ssubstroffsetlength).
+
+## Grupos de rota e custo estático
+
+Defina `route_groups` no perfil e use `route_group` no lugar de `outbound` nas rotas correspondentes. Cada membro deve apontar para um trunk de saída com o mesmo transporte da origem. Custos são números inteiros em milionésimos da moeda por minuto. Em `least_cost`, vence o menor custo, depois a menor prioridade numérica e, em caso de empate, o ID do trunk. Em `priority`, a menor prioridade vence, com desempate pelo ID.
+
+```json
+{
+  "route_groups": {
+    "nacional": {
+      "strategy": "least_cost",
+      "currency": "BRL",
+      "members": [
+        {"trunk":"operadora-a","priority":10,"cost_micros_per_minute":250000},
+        {"trunk":"operadora-b","priority":20,"cost_micros_per_minute":180000}
+      ]
+    }
+  }
+}
+```
+
+Na VM Debian 13, associe o grupo à rota e confirme `operadora-b` na simulação e no INVITE de saída. Troque a estratégia para `priority` em outra revisão e confirme `operadora-a`. O OpenSIPS usa a primeira escolha compilada. A lista de alternativas na simulação mostra a ordem de preferência, e a execução de failover ainda está pendente.
