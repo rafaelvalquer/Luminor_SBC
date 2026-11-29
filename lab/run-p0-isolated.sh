@@ -53,6 +53,39 @@ ip link set lo up
 ip -brief address > "$out/interfaces.txt"
 ip route show default > "$out/default-route.txt"
 [[ ! -s "$out/default-route.txt" ]]
+if [[ ${LUMINOR_LAB_TEST_FIREWALL:-} == 1 ]]; then
+    ip address add 192.168.56.42/32 dev lo
+    python3 infrastructure/nftables/render-firewall.py --bind 192.168.56.20 \
+        --sip-peer 192.168.56.10/32 --sip-peer "$uas_ip/32" --sip-peer 192.168.56.40/32 \
+        --media-peer 192.168.56.10/32 --media-peer "$uas_ip/32" \
+        --media-ports 20000-20199 --out "$out/firewall.nft"
+    nft add table inet luminor_lab_sentinel
+    nft --check --file "$out/firewall.nft"
+    nft --file "$out/firewall.nft"
+    nft --file "$out/firewall.nft"
+    nft list table inet luminor_lab_sentinel > "$out/firewall-sentinel.txt"
+    python3 - <<'PY'
+import socket
+
+with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as client:
+    client.bind(('192.168.56.42', 0))
+    for port in (5060, 20000):
+        client.sendto(b'Luminor firewall lab probe', ('192.168.56.20', port))
+PY
+    nft -j list table inet luminor_sbc > "$out/firewall-denied.json"
+    python3 - "$out/firewall-denied.json" <<'PY'
+import json
+from pathlib import Path
+import sys
+
+entries = json.loads(Path(sys.argv[1]).read_text())['nftables']
+counts = [expr['counter']['packets'] for entry in entries for expr in entry.get('rule', {}).get('expr', [])
+          if 'counter' in expr]
+if counts != [1, 0, 1, 0]:
+    raise SystemExit(f'Unexpected firewall counters: {counts}')
+print('PASS: unauthorized SIP and RTP dropped; other table preserved')
+PY
+fi
 module_dir=${LUMINOR_LAB_MODULE_DIR:-}
 if [[ -z $module_dir ]]; then
     module=$(find /usr/lib -name b2b_logic.so -print -quit)
