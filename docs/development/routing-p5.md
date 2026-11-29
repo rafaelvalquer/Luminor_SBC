@@ -30,6 +30,10 @@ Na VM Debian 13, vincule `nacional` à rota de prefixo `5511`. Simule `551130000
 
 ## Manipulação de cabeçalhos no INVITE inicial
 
+Uma regra pode declarar `match_value` para exigir igualdade literal e sensível a maiúsculas com o valor da primeira ocorrência do cabeçalho de extensão. A condição é avaliada junto com o tronco e o prefixo. A primeira regra aplicável por prioridade continua prevalecendo. O simulador usa a mesma condição.
+
+Em 29/11/2026, a regressão em `/var/tmp/luminor-p5-hmr-condition.PnVvoi/run/` confirmou que uma regra de prioridade maior com valor diferente foi ignorada e a regra seguinte substituiu `X-Lab-Class: original` por `verified`. A prévia coincidiu com o INVITE capturado.
+
 Use `header_rules` no perfil de configuração. As regras de requisição de saída usam o trunk de entrada e o prefixo do número original. Para cada cabeçalho, vence a regra habilitada de menor prioridade numérica, com desempate pelo nome. O prefixo vazio corresponde a qualquer número roteado.
 
 ```json

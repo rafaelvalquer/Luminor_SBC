@@ -65,6 +65,9 @@ profile['header_rules'] = [
         ('private-remove', 10, 'X-Lab-Private', 'remove', '', True),
     ]
 ]
+profile['header_rules'][2]['match_value'] = 'original'
+profile['header_rules'].append(dict(profile['header_rules'][2], name='class-nonmatching',
+                                    priority=5, match_value='different', value='unexpected'))
 (out / 'profile.json').write_text(json.dumps(profile))
 missing = deepcopy(profile)
 missing['routes'][3]['number_profile'] = 'missing'

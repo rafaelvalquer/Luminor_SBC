@@ -28,6 +28,7 @@ class HeaderRule:
     header: str
     operation: str
     value: str
+    match_value: str | None
 
 
 def read_header_rules(rows, trunks):
@@ -36,8 +37,11 @@ def read_header_rules(rows, trunks):
     rules = []
     names = set()
     for row in rows:
-        require_fields(row, ("name", "priority", "direction", "message", "method", "inbound",
-                             "prefix", "header", "operation", "value", "enabled"))
+        fields = ("name", "priority", "direction", "message", "method", "inbound",
+                  "prefix", "header", "operation", "value", "enabled")
+        if isinstance(row, dict) and "match_value" in row:
+            fields += ("match_value",)
+        require_fields(row, fields)
         name, priority, inbound = row["name"], row["priority"], row["inbound"]
         prefix, header, operation, value = row["prefix"], row["header"], row["operation"], row["value"]
         if not isinstance(name, str) or not re.fullmatch(r"[a-z][a-z0-9_-]{0,31}", name) or name in names:
@@ -59,8 +63,12 @@ def read_header_rules(rows, trunks):
         if (not isinstance(value, str) or not re.fullmatch(r"[A-Za-z0-9 ._:/@=+,;-]{0,128}", value)
                 or (operation == "remove") != (value == "")):
             raise ValueError("invalid header rule value")
+        match_value = row.get("match_value")
+        if "match_value" in row and (
+                not isinstance(match_value, str) or not re.fullmatch(r"[A-Za-z0-9._:/@=+,;-]{1,128}", match_value)):
+            raise ValueError("invalid header rule match value")
         if row["enabled"]:
-            rules.append(HeaderRule(name, priority, inbound, prefix, header.lower(), operation, value))
+            rules.append(HeaderRule(name, priority, inbound, prefix, header.lower(), operation, value, match_value))
     return sorted(rules, key=lambda rule: (rule.header, rule.priority, rule.name))
 
 
@@ -71,7 +79,8 @@ def render_header_rules(rules, headers):
         for index, rule in enumerate(candidates):
             keyword = "if" if index == 0 else "else if"
             prefix = f' && $var(hmr_number) =~ "^{rule.prefix}"' if rule.prefix else ""
-            lines.append(f'{keyword} ($var(ingress_trunk) == "{rule.inbound}"{prefix}) {{')
+            match = f' && $hdr({header}) == "{rule.match_value}"' if rule.match_value is not None else ""
+            lines.append(f'{keyword} ($var(ingress_trunk) == "{rule.inbound}"{prefix}{match}) {{')
             if rule.operation != "add":
                 lines.append(f'    remove_hf("{header}");')
             if rule.operation == "add":
@@ -127,9 +136,10 @@ def simulate_headers(profile, inbound, raw):
     rules = read_profile(profile)[-1]
     changes = {"added": [], "removed": [], "changed": []}
     for header in sorted({rule.header for rule in rules}):
-        rule = next((item for item in rules if item.header == header and item.inbound == inbound
-                     and number.startswith(item.prefix)), None)
         before = values(header)
+        rule = next((item for item in rules if item.header == header and item.inbound == inbound
+                     and number.startswith(item.prefix)
+                     and (item.match_value is None or before[:1] == [item.match_value])), None)
         if rule is not None and rule.operation == "add" and before:
             continue
         headers = [(name, lines) for name, lines in headers if name != header]
