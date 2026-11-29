@@ -31,6 +31,7 @@ install -m 0644 "$root/engines/opensips/patches/3.6.10-release-b2b-retry-media.p
 install -m 0644 "$root/engines/opensips/patches/3.6.10-reject-b2b-initial-answer.patch" "$doc/"
 install -m 0644 "$root/engines/opensips/patches/3.6.10-guard-b2b-shutdown.patch" "$doc/"
 install -m 0644 "$root/engines/opensips/patches/3.6.10-hmr-bodyless-reply.patch" "$doc/"
+install -m 0644 "$root/engines/opensips/patches/3.6.10-hmr-map-final-status.patch" "$doc/"
 
 cat > "$stage/DEBIAN/control" <<CONTROL
 Package: luminor-sbc-opensips-modules

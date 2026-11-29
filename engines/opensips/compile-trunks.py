@@ -18,6 +18,21 @@ MEDIA_TYPES = {"rtp": "RTP/AVP", "sdes": "RTP/SAVP"}
 AUDIO_CODECS = ("PCMA", "PCMU", "G729", "G722", "opus")
 RETRYABLE_SIP_RESPONSES = (408, 500, 502, 503, 504)
 
+MAPPABLE_REASONS = {500: "Server Internal Error", 502: "Bad Gateway",
+                    503: "Service Unavailable", 504: "Server Time-out"}
+
+
+def read_response_code_map(settings):
+    if not isinstance(settings, dict):
+        raise ValueError("response_code_map must be an object")
+    mappings = {}
+    for source, target in settings.items():
+        if (source not in {str(code) for code in MAPPABLE_REASONS}
+                or type(target) is not int or target not in MAPPABLE_REASONS or int(source) == target):
+            raise ValueError("response_code_map requires distinct supported 5xx codes")
+        mappings[int(source)] = target
+    return mappings
+
 
 @dataclass(frozen=True)
 class HeaderRule:
@@ -191,8 +206,13 @@ def simulate_headers(profile, inbound, raw, response_number=None):
             action = "changed" if before and after else "removed" if before else "added"
             changes[action].append({"header": header, "before": before, "after": after,
                                     "rule": rule.name if rule is not None else None})
+    status_mapping = {}
+    target = read_response_code_map(profile.get("response_code_map", {})).get(response_status)
+    if target is not None:
+        start = f"SIP/2.0 {target} {MAPPABLE_REASONS[target]}"
+        status_mapping = {"status_mapping": {"before": response_status, "after": target}}
     result = separator.join([start, *(line for _, lines in headers for line in lines)]) + boundary + body
-    return {"original": original, "result": result, **changes, "errors": []}
+    return {"original": original, "result": result, **changes, **status_mapping, "errors": []}
 
 
 @dataclass(frozen=True)
@@ -696,7 +716,7 @@ local_route {
 '''
 
 
-def render_response_hmr(config, rules):
+def render_response_hmr(config, rules, mappings):
     start = '    if (!b2b_init_request("top hiding")) {'
     context = '''    $b2b_logic.ctx(hmr_inbound) = $var(ingress_trunk);
     $b2b_logic.ctx(hmr_number) = $var(hmr_number);
@@ -717,6 +737,20 @@ def render_response_hmr(config, rules):
 """ + "".join(f"        {line}\n" for line in rules) + """        $b2b_logic.ctx(hmr_cseq) = $cs;
     }
 """
+
+    send = "    b2b_handle_reply();\n"
+    if mappings:
+        send = """    if ($rm == "INVITE" && is_present_hf("CSeq") &&
+        $b2b_logic.ctx(hmr_cseq) == $cs &&
+        $b2b_logic.entity(key) == $(b2b_logic.entity(key)[1])) {
+"""
+        for source, target in sorted(mappings.items()):
+            send += f'''        if ($rs == {source}) {{
+            b2b_handle_reply("map-{target}");
+            exit;
+        }}
+'''
+        send += "    }\n    b2b_handle_reply();\n"
     if anchor in config:
         start = config.index(anchor) + len(anchor)
         end = config.index("\nlocal_route {", start)
@@ -724,14 +758,12 @@ def render_response_hmr(config, rules):
         # Keep the final negative response untouched until the retry decision is made.
         callback = '    if ($rs < 300) { route(luminor_hmr_response); }\n' + callback
         callback = callback.replace("    b2b_handle_reply();\n",
-                                    "    if ($rs >= 300) { route(luminor_hmr_response); }\n"
-                                    "    b2b_handle_reply();\n", 1)
+                                    "    if ($rs >= 300) { route(luminor_hmr_response); }\n" + send, 1)
         config = config[:start] + callback + config[end:]
     return config + """
 route[luminor_hmr_reply] {
     route(luminor_hmr_response);
-    b2b_handle_reply();
-}
+""" + send + """}
 route[luminor_hmr_response] {
 """ + policy + "}\n"
 
@@ -858,6 +890,8 @@ def read_profile(profile):
         fields += ("route_groups",)
     if isinstance(profile, dict) and "header_rules" in profile:
         fields += ("header_rules",)
+    if isinstance(profile, dict) and "response_code_map" in profile:
+        fields += ("response_code_map",)
     require_fields(profile, fields)
     listener = address(profile["listener"])
     trunks, digest = read_trunks(profile["trunks"], listener)
@@ -876,11 +910,14 @@ def compile_profile(profile, config):
     listener, trunks, digest, profiles, transports, routes, header_rules = read_profile(profile)
     destinations = render_routes(routes, listener, digest)
     response_rules = [rule for rule in header_rules if rule.response]
+    mappings = read_response_code_map(profile.get("response_code_map", {}))
     if any(route.group and route.group.failover_retries for route in routes):
         destinations.insert(0, '$var(failover_enabled) = 0;')
         config = render_failover(config)
-    if response_rules:
-        config = render_response_hmr(config, response_rules)
+    if response_rules or mappings:
+        config = render_response_hmr(config, response_rules, mappings)
+        if not header_rules:
+            destinations.insert(0, '$var(hmr_number) = $rU;')
     if header_rules:
         headers = sorted({rule.header for rule in header_rules})
         destinations.insert(0, '$var(hmr_number) = $rU;')

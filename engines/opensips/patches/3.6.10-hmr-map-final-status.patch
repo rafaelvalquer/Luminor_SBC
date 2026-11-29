@@ -1,0 +1,48 @@
+--- a/modules/b2b_logic/b2b_logic.h
++++ b/modules/b2b_logic/b2b_logic.h
+@@ -84,6 +84,10 @@
+ #define B2BL_RPL_FLAG_PASS_CONTACT                 (1<<0)
+ #define B2BL_RPL_FLAG_REJECT_INITIAL_ANSWER        (1<<1)
+ #define B2BL_RPL_FLAG_REQUIRE_SDES_ANSWER          (1<<2)
++#define B2BL_RPL_FLAG_MAP_500                      (1<<3)
++#define B2BL_RPL_FLAG_MAP_502                      (1<<4)
++#define B2BL_RPL_FLAG_MAP_503                      (1<<5)
++#define B2BL_RPL_FLAG_MAP_504                      (1<<6)
+ 
+ /* modes to write in db */
+ #define NO_DB         0
+--- a/modules/b2b_logic/b2b_logic.c
++++ b/modules/b2b_logic/b2b_logic.c
+@@ -951,6 +951,10 @@
+ 	str_init("pass-3xx-contact"),	/* B2BL_RPL_FLAG_PASS_CONTACT */
+ 	str_init("reject-initial-answer"),
+ 	str_init("require-sdes-answer"),
++	str_init("map-500"),
++	str_init("map-502"),
++	str_init("map-503"),
++	str_init("map-504"),
+ 	STR_NULL
+ };
+ 
+--- a/modules/b2b_logic/logic.c
++++ b/modules/b2b_logic/logic.c
+@@ -803,6 +803,19 @@
+ 	rpl_data.code =statuscode;				\
+ 	rpl_data.contact =ct;				\
+ 	rpl_data.text =&msg->first_line.u.reply.reason;		\
++	if (method_value == METHOD_INVITE && statuscode >= 500 && statuscode < 600 && \
++	    entity->type == B2B_CLIENT && entity->state != B2BL_ENT_CONFIRMED && \
++	    peer->type == B2B_SERVER) { \
++		if (flags & B2BL_RPL_FLAG_MAP_500) { \
++			static str mapped_reason = str_init("Server Internal Error"); rpl_data.code = 500; rpl_data.text = &mapped_reason; \
++		} else if (flags & B2BL_RPL_FLAG_MAP_502) { \
++			static str mapped_reason = str_init("Bad Gateway"); rpl_data.code = 502; rpl_data.text = &mapped_reason; \
++		} else if (flags & B2BL_RPL_FLAG_MAP_503) { \
++			static str mapped_reason = str_init("Service Unavailable"); rpl_data.code = 503; rpl_data.text = &mapped_reason; \
++		} else if (flags & B2BL_RPL_FLAG_MAP_504) { \
++			static str mapped_reason = str_init("Server Time-out"); rpl_data.code = 504; rpl_data.text = &mapped_reason; \
++		} \
++	} \
+ 	rpl_data.body = cur_route_ctx.body->s?cur_route_ctx.body:NULL;	\
+ 	rpl_data.extra_headers =	\
+ 		cur_route_ctx.extra_headers->s?cur_route_ctx.extra_headers:NULL;\

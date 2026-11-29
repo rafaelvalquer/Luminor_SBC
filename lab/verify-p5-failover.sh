@@ -41,6 +41,12 @@ if [[ $silent == 1 ]]; then retry_code=408; fi
 hmr=${LUMINOR_LAB_FAILOVER_HMR:-0}
 [[ $hmr == 0 || ( $hmr == 1 && ${LUMINOR_LAB_COMPILED:-0} == 1 &&
     ( $status == 486 || $exhaust == 1 || $early == 1 ) && ${LUMINOR_LAB_SIP_TRANSPORT:-udp} == udp ) ]]
+status_map=${LUMINOR_LAB_FAILOVER_STATUS_MAP:-0}
+caller_status=$status
+if [[ $status_map == 1 ]]; then
+    [[ ${LUMINOR_LAB_COMPILED:-0} == 1 && $exhaust == 1 && $hmr == 0 ]]
+    caller_status=502
+fi
 transport=${LUMINOR_LAB_SIP_TRANSPORT:-udp}
 sipp_transport=()
 listener_flag=-Hlun
@@ -78,7 +84,7 @@ fi
 compiler="$repo/engines/opensips/compile-trunks.py"
 example="$repo/engines/opensips/templates/p1-trunks.example.json"
 if [[ ${LUMINOR_LAB_COMPILED:-0} == 1 ]]; then
-    python3 - "$example" "$out/profile.json" "$retries" "$transport" "$retry_code" "$media" "$sdes" "$hmr" <<'PY'
+    python3 - "$example" "$out/profile.json" "$retries" "$transport" "$retry_code" "$media" "$sdes" "$hmr" "$status_map" <<'PY'
 import json
 from pathlib import Path
 import sys
@@ -130,6 +136,8 @@ if sys.argv[8] == "1":
          "method": "INVITE", "inbound": "pbx", "prefix": "70", "header": "X-Lab-Ringing",
          "operation": "add", "value": "alerting", "status_codes": [180], "enabled": True},
     ]
+if sys.argv[9] == "1":
+    profile["response_code_map"] = {"503": 502}
 output.write_text(json.dumps(profile))
 PY
     python3 "$compiler" "$out/profile.json" --out "$out/config/p5-lab.cfg"
@@ -281,7 +289,7 @@ if [[ ${LUMINOR_LAB_EXPECT_BLOCK:-0} == 1 || $status == 486 || $exhaust == 1 || 
     if [[ $cancel == 1 ]]; then
         python3 "$repo/lab/sipp/check-p5-failover-cancel.py" > "$out/call-results.txt" 2>&1 || call_exit=$?
     else
-    python3 - "$status" "$early" <<'PY' > "$out/call-results.txt" 2>&1 || call_exit=$?
+    python3 - "$caller_status" "$early" <<'PY' > "$out/call-results.txt" 2>&1 || call_exit=$?
 import socket
 import sys
 import uuid
@@ -377,9 +385,9 @@ if [[ $transport == tls ]]; then
     diff -u <(printf '%s\n' "$expected") "$out/tls-handshakes.tsv"
     echo 'PASS: TLS connections reached the primary and configured alternates in order'
 else
-tshark -r "$out/call/call.pcap" -Y "(sip.Method == \"INVITE\" && ip.src == 192.168.56.20) || sip.Status-Code == $status" \
+tshark -r "$out/call/call.pcap" -Y "(sip.Method == \"INVITE\" && ip.src == 192.168.56.20) || sip.Status-Code == $status || sip.Status-Code == $caller_status" \
     -T fields -e ip.src -e ip.dst -e sip.Method -e sip.Status-Code > "$out/attempts.tsv"
-python3 - "$out/attempts.tsv" "${LUMINOR_LAB_EXPECT_BLOCK:-0}" "$status" "$retries" "$exhaust" "$early" "$silent" <<'PY'
+python3 - "$out/attempts.tsv" "${LUMINOR_LAB_EXPECT_BLOCK:-0}" "$status" "$retries" "$exhaust" "$early" "$silent" "$caller_status" <<'PY'
 from pathlib import Path
 import sys
 
@@ -394,13 +402,13 @@ if sys.argv[4] == '2':
     expected += ["192.168.56.20\t192.168.56.32\tINVITE\t", "192.168.56.32\t192.168.56.20\t\t503"]
 expected.append(f"192.168.56.20\t192.168.56.10\t\t{status}" if blocked else "192.168.56.20\t192.168.56.31\tINVITE\t")
 if exhausted:
-    expected += ["192.168.56.31\t192.168.56.20\t\t503", "192.168.56.20\t192.168.56.10\t\t503"]
+    expected += ["192.168.56.31\t192.168.56.20\t\t503", f"192.168.56.20\t192.168.56.10\t\t{sys.argv[8]}"]
 if rows != expected:
     raise SystemExit(f'Unexpected failover sequence: {rows}')
 if blocked:
     print(f'PASS: primary returned {status}, caller received {status}, and no alternate INVITE left OpenSIPS')
 elif exhausted:
-    print('PASS: caller received final 503 after the last alternate failed')
+    print(f'PASS: caller received final {sys.argv[8]} after the last alternate failed')
 elif sys.argv[7] == '1':
     print('PASS: a silent primary timed out before the alternate INVITE')
 else:
@@ -483,6 +491,22 @@ preview = json.loads(Path(sys.argv[1]).read_text())
 assert len(preview["added"]) == 1
 assert preview["added"][0]["header"] == "x-lab-final"
 assert preview["added"][0]["after"] == [sys.argv[2]]
+PY
+fi
+if [[ $status_map == 1 && $call_exit == 0 ]]; then
+    tshark -r "$out/call/call.pcap" -Y 'sip.Status-Code == 503 && ip.src == 192.168.56.31' \
+        -T fields -e udp.payload | tr -d ':' | python3 -c 'import sys; sys.stdout.buffer.write(bytes.fromhex(sys.stdin.read()))' \
+        > "$out/trunk-response.sip"
+    python3 "$compiler" "$out/profile.json" --simulate-response-headers pbx 7000 "$out/trunk-response.sip" \
+        > "$out/final-preview.json"
+    python3 - "$out/final-preview.json" <<'PY'
+import json
+from pathlib import Path
+import sys
+
+preview = json.loads(Path(sys.argv[1]).read_text())
+assert preview["status_mapping"] == {"before": 503, "after": 502}
+assert preview["result"].startswith("SIP/2.0 502 Bad Gateway\r\n")
 PY
 fi
 exit "$call_exit"

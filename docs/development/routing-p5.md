@@ -309,3 +309,12 @@ As regras de resposta aceitam o campo opcional `status_codes` com até 16 códig
 O campo `status_codes` aceita códigos de 101 a 699. A regra só alcança respostas provisórias quando o código consta na lista. A CLI e a API aceitam essas respostas e recusam 100 Trying. A configuração continua sujeita à política de mídia, que suprime provisórias com SDP em rotas protegidas de failover.
 
 Em 29/11/2026, a captura em `/var/tmp/luminor-p5-hmr-provisional.62TnVh/run/` confirmou `X-Lab-Ringing: alerting` no 180 e `X-Lab-Final: exhausted` no 503. O 503 chegou ao chamador sem retry após o 180 e foi confirmado com ACK. O RTPengine ficou sem sessões. A prévia da resposta original coincidiu com a captura. A aceitação em `/var/tmp/luminor-hmr-api-build.pABabN/acceptance-provisional/` confirmou regras distintas para 180 e 200 e a recusa de 100.
+
+
+### Mapeamento de falhas SIP
+
+O perfil aceita `"response_code_map": {"503": 502}` para mapear o código final do INVITE inicial na resposta entregue ao chamador. Os códigos permitidos de origem e destino são 500, 502, 503 e 504. O retry usa o código recebido do tronco. O mapeamento mantém a classe 5xx e usa a frase padrão do código de destino. A prévia inclui `status_mapping` quando há alteração. O runtime requer o módulo B2B Logic atualizado.
+
+Em 29/11/2026, o ensaio em `/var/tmp/luminor-p5-hmr-map-fixed.vvIPgK/` registrou 503 do primário, retry, outro 503 do alternativo e 502 com ACK na entrada. O RTPengine ficou sem sessões. A prévia mostrou 503 → 502. O compilador recusou origem 200 ou 486, destino 200 e mapeamento do código para si próprio em `/var/tmp/luminor-code-map-invalid.HVgs93/`.
+
+O pacote de bancada 0.1.0-lab7 foi construído e validado em /var/tmp/luminor-hmr-map-package.hUUr6D/. Seus módulos reproduziram 502 com a regra ativa e 503 com a regra ausente.
