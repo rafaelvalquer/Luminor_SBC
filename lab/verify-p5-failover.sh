@@ -11,10 +11,53 @@ fi
 [[ $(ip -o link show | wc -l) == 1 && -z $(ip route show default) ]]
 ip link set lo up
 for address in 192.168.56.{10,20,30,31}; do ip addr add "$address/32" dev lo; done
+retries=${LUMINOR_LAB_FAILOVER_RETRIES:-1}
+exhaust=${LUMINOR_LAB_FAILOVER_EXHAUST:-0}
+early=${LUMINOR_LAB_FAILOVER_EARLY:-0}
+[[ $retries == 1 || ( $retries == 2 && ${LUMINOR_LAB_COMPILED:-0} == 1 ) ]]
+[[ $exhaust == 0 || ( $exhaust == 1 && $retries == 1 && ${LUMINOR_LAB_COMPILED:-0} == 1 ) ]]
+[[ $early == 0 || ( $early == 1 && $exhaust == 0 && $retries == 1 && ${LUMINOR_LAB_COMPILED:-0} == 1 ) ]]
+if [[ $retries == 2 ]]; then ip addr add 192.168.56.32/32 dev lo; fi
 mkdir -- "$out"
 python3 "$repo/lab/render-p0.py" --uac 192.168.56.10 --sbc 192.168.56.20 --uas 192.168.56.30 --out "$out/config"
-python3 "$repo/engines/opensips/compile-trunks.py" "$repo/engines/opensips/templates/p1-trunks.example.json" \
-    --out "$out/config/p5-lab.cfg"
+compiler="$repo/engines/opensips/compile-trunks.py"
+example="$repo/engines/opensips/templates/p1-trunks.example.json"
+if [[ ${LUMINOR_LAB_COMPILED:-0} == 1 ]]; then
+    python3 - "$example" "$out/profile.json" "$retries" <<'PY'
+import json
+from pathlib import Path
+import sys
+
+example, output = map(Path, sys.argv[1:3])
+retries = int(sys.argv[3])
+profile = json.loads(example.read_text())
+profile["route_groups"] = {"resilient": {"strategy": "priority", "currency": "BRL", "members": [
+    {"trunk": "operator_a", "priority": 1, "cost_micros_per_minute": 10},
+    {"trunk": "operator_b", "priority": 3, "cost_micros_per_minute": 10},
+], "failover": {"retries": retries, "responses": [503]}}}
+if retries == 2:
+    profile["trunks"].append({"id": "operator_retry", "direction": "outbound", "address": "192.168.56.32", "port": 5060})
+    profile["route_groups"]["resilient"]["members"].append({"trunk": "operator_retry", "priority": 2,
+                                                           "cost_micros_per_minute": 10})
+profile["routes"] = [{"inbound": "pbx", "route_group": "resilient", "prefix": "70"}]
+output.write_text(json.dumps(profile))
+PY
+    python3 "$compiler" "$out/profile.json" --out "$out/config/p5-lab.cfg"
+    python3 "$compiler" "$out/profile.json" --simulate pbx 7000 > "$out/simulation.json"
+    python3 - "$out/simulation.json" "$retries" <<'PY'
+import json
+from pathlib import Path
+import sys
+
+group = json.loads(Path(sys.argv[1]).read_text())["selected"]["group"]
+retries = int(sys.argv[2])
+trunks = ["operator_b"] if retries == 1 else ["operator_retry", "operator_b"]
+if group["failover"] != {"retries": retries, "responses": [503], "trunks": trunks}:
+    raise SystemExit(f'Unexpected failover policy: {group}')
+PY
+    mv -- "$out/config/p5-lab.cfg" "$out/config/opensips.cfg"
+else
+python3 "$compiler" "$example" --out "$out/config/p5-lab.cfg"
 python3 - "$out/config" "${LUMINOR_LAB_REANCHOR:-0}" <<'PY'
 from pathlib import Path
 import sys
@@ -49,10 +92,11 @@ local_route {
 '''
 (directory / 'opensips.cfg').write_text(config)
 PY
+fi
 modules=${LUMINOR_LAB_MODULE_DIR:-/usr/lib/x86_64-linux-gnu/opensips/modules}
-engine= primary= capture=
+engine= primary= alternate= capture=
 cleanup() {
-    for pid in "$capture" "$primary" "$engine"; do
+    for pid in "$capture" "$alternate" "$primary" "$engine"; do
         if [[ $pid ]]; then kill -TERM "$pid" 2>/dev/null || true; wait "$pid" || true; fi
     done
 }
@@ -67,23 +111,57 @@ for ((i=0; i<80; i++)); do
 done
 ss -Hlun 'sport = :5060' | grep -F '192.168.56.20:5060' > /dev/null
 mkdir "$out/primary"
+status=${LUMINOR_LAB_PRIMARY_STATUS:-503}
+[[ $status == 503 || $status == 486 ]]
+if [[ $retries == 2 ]]; then [[ $status == 503 && ${LUMINOR_LAB_EXPECT_BLOCK:-0} == 0 ]]; fi
+if [[ $exhaust == 1 ]]; then [[ $status == 503 && ${LUMINOR_LAB_EXPECT_BLOCK:-0} == 0 ]]; fi
+if [[ $early == 1 ]]; then [[ $status == 503 && ${LUMINOR_LAB_EXPECT_BLOCK:-0} == 0 ]]; fi
+sed 's/503 Service Unavailable/486 Busy Here/' "$repo/lab/sipp/p5-failover-primary.xml" > "$out/primary/busy.xml"
+primary_scenario="$repo/lab/sipp/p5-failover-primary.xml"
+if [[ $status == 486 ]]; then primary_scenario="$out/primary/busy.xml"; fi
+if [[ $early == 1 ]]; then
+    python3 - "$primary_scenario" "$out/primary/early.xml" <<'PY'
+from pathlib import Path
+import sys
+
+source, output = map(Path, sys.argv[1:])
+xml = source.read_text()
+start = xml.index("  <send>")
+end = xml.index("</send>", start) + len("</send>")
+provisional = xml[start:end].replace("503 Service Unavailable", "180 Ringing")
+output.write_text(xml[:start] + provisional + '\n  <pause milliseconds="250"/>\n' + xml[start:])
+PY
+    primary_scenario="$out/primary/early.xml"
+fi
 (
     cd "$out/primary"
-    exec sipp -sf "$repo/lab/sipp/p5-failover-primary.xml" -i 192.168.56.30 -p 5060 \
+    exec sipp -sf "$primary_scenario" -i 192.168.56.30 -p 5060 \
         -m 1 -l 1 -trace_msg -timeout 20s -timeout_error > sipp.log 2>&1
 ) &
 primary=$!
+if [[ $retries == 2 || $exhaust == 1 ]]; then
+    alternate_ip=192.168.56.31
+    if [[ $retries == 2 ]]; then alternate_ip=192.168.56.32; fi
+    mkdir "$out/alternate"
+    (
+        cd "$out/alternate"
+        exec sipp -sf "$primary_scenario" -i "$alternate_ip" -p 5060 \
+            -m 1 -l 1 -trace_msg -timeout 20s -timeout_error > sipp.log 2>&1
+    ) &
+    alternate=$!
+fi
 sleep .25
 kill -0 "$primary"
 call_exit=0
-if [[ ${LUMINOR_LAB_EXPECT_BLOCK:-0} == 1 ]]; then
+if [[ ${LUMINOR_LAB_EXPECT_BLOCK:-0} == 1 || $status == 486 || $exhaust == 1 || $early == 1 ]]; then
     mkdir "$out/call"
     tcpdump --immediate-mode -ni lo -U -s0 -w "$out/call/call.pcap" udp > "$out/call/tcpdump.log" 2>&1 &
     capture=$!
     sleep .25
     kill -0 "$capture"
-    python3 - <<'PY' > "$out/call-results.txt" 2>&1 || call_exit=$?
+    python3 - "$status" "$early" <<'PY' > "$out/call-results.txt" 2>&1 || call_exit=$?
 import socket
+import sys
 import uuid
 
 identifier = uuid.uuid4().hex
@@ -99,16 +177,22 @@ with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as caller:
     caller.send('\r\n'.join([f'INVITE {uri} SIP/2.0', via, origin, target, call_id, 'CSeq: 1 INVITE',
                             'Contact: <sip:lab@192.168.56.10:5060>', 'Max-Forwards: 70',
                             'Content-Length: 0', '', '']).encode('ascii'))
+    saw_ringing = False
     while True:
         reply = caller.recv(8192).decode('ascii').split('\r\n')
-        if int(reply[0].split()[1]) >= 200:
+        code = int(reply[0].split()[1])
+        if code == 180:
+            saw_ringing = True
+        if code >= 200:
             break
-    if not reply[0].startswith('SIP/2.0 503 ') or call_id.lower() not in [line.lower() for line in reply]:
+    if sys.argv[2] == '1' and not saw_ringing:
+        raise SystemExit('FAIL: caller did not receive the provisional 180')
+    if not reply[0].startswith(f'SIP/2.0 {sys.argv[1]} ') or call_id.lower() not in [line.lower() for line in reply]:
         raise SystemExit(f'FAIL: unexpected final SIP response {reply[0]}')
     tagged_to = next(line for line in reply if line.lower().startswith('to:'))
     caller.send('\r\n'.join([f'ACK {uri} SIP/2.0', via, origin, tagged_to, call_id, 'CSeq: 1 ACK',
                             'Max-Forwards: 70', 'Content-Length: 0', '', '']).encode('ascii'))
-print('PASS: caller received and acknowledged final 503')
+print(f'PASS: caller received and acknowledged final {sys.argv[1]}')
 PY
     kill -TERM "$capture"
     wait "$capture"
@@ -119,23 +203,32 @@ else
 fi
 wait "$primary"
 primary=
+if [[ $alternate ]]; then wait "$alternate"; alternate=; fi
 cat "$out/call-results.txt"
-tshark -r "$out/call/call.pcap" -Y '(sip.Method == "INVITE" && ip.src == 192.168.56.20) || sip.Status-Code == 503' \
+tshark -r "$out/call/call.pcap" -Y "(sip.Method == \"INVITE\" && ip.src == 192.168.56.20) || sip.Status-Code == $status" \
     -T fields -e ip.src -e ip.dst -e sip.Method -e sip.Status-Code > "$out/attempts.tsv"
-python3 - "$out/attempts.tsv" "${LUMINOR_LAB_EXPECT_BLOCK:-0}" <<'PY'
+python3 - "$out/attempts.tsv" "${LUMINOR_LAB_EXPECT_BLOCK:-0}" "$status" "$retries" "$exhaust" "$early" <<'PY'
 from pathlib import Path
 import sys
 
 rows = list(dict.fromkeys(Path(sys.argv[1]).read_text().splitlines()))
-blocked = sys.argv[2] == '1'
-expected = ["192.168.56.20\t192.168.56.30\tINVITE\t", "192.168.56.30\t192.168.56.20\t\t503"]
-expected.append("192.168.56.20\t192.168.56.10\t\t503" if blocked else "192.168.56.20\t192.168.56.31\tINVITE\t")
+status = sys.argv[3]
+blocked = sys.argv[2] == '1' or status == '486' or sys.argv[6] == '1'
+exhausted = sys.argv[5] == '1'
+expected = ["192.168.56.20\t192.168.56.30\tINVITE\t", f"192.168.56.30\t192.168.56.20\t\t{status}"]
+if sys.argv[4] == '2':
+    expected += ["192.168.56.20\t192.168.56.32\tINVITE\t", "192.168.56.32\t192.168.56.20\t\t503"]
+expected.append(f"192.168.56.20\t192.168.56.10\t\t{status}" if blocked else "192.168.56.20\t192.168.56.31\tINVITE\t")
+if exhausted:
+    expected += ["192.168.56.31\t192.168.56.20\t\t503", "192.168.56.20\t192.168.56.10\t\t503"]
 if rows != expected:
     raise SystemExit(f'Unexpected failover sequence: {rows}')
 if blocked:
-    print('PASS: primary returned 503, caller received 503, and no alternate INVITE left OpenSIPS')
+    print(f'PASS: primary returned {status}, caller received {status}, and no alternate INVITE left OpenSIPS')
+elif exhausted:
+    print('PASS: caller received final 503 after the last alternate failed')
 else:
-    print('PASS: primary returned 503 and only the configured alternate received the retry')
+    print('PASS: 503 retried only the configured alternates in order')
 PY
 sha256sum "$out/call/call.pcap" > "$out/SHA256SUMS"
 tshark -r "$out/call/call.pcap" \

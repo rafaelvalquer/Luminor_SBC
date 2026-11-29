@@ -16,6 +16,7 @@ PRIVATE_NETWORKS = tuple(map(IPv4Network, ("10.0.0.0/8", "172.16.0.0/12", "192.1
 SIP_PORTS = {"udp": 5060, "tcp": 5060, "tls": 5061}
 MEDIA_TYPES = {"rtp": "RTP/AVP", "sdes": "RTP/SAVP"}
 AUDIO_CODECS = ("PCMA", "PCMU", "G729", "G722", "opus")
+RETRYABLE_SIP_RESPONSES = (408, 500, 502, 503, 504)
 
 
 @dataclass(frozen=True)
@@ -333,6 +334,8 @@ class RouteGroup:
     strategy: str
     currency: str
     members: tuple[GroupMember, ...]
+    failover_retries: int
+    failover_responses: tuple[int, ...]
 
 
 def read_route_groups(rows, trunks):
@@ -342,7 +345,10 @@ def read_route_groups(rows, trunks):
     for name, row in rows.items():
         if not re.fullmatch(r"[a-z][a-z0-9_-]{0,31}", name):
             raise ValueError("invalid route group ID")
-        require_fields(row, ("strategy", "currency", "members"))
+        fields = ("strategy", "currency", "members")
+        if isinstance(row, dict) and "failover" in row:
+            fields += ("failover",)
+        require_fields(row, fields)
         strategy, currency, members = row["strategy"], row["currency"], row["members"]
         if strategy not in ("priority", "least_cost", "weighted"):
             raise ValueError(f"{name}: invalid route group strategy")
@@ -389,7 +395,21 @@ def read_route_groups(rows, trunks):
             ordered.sort(key=lambda member: (member.priority, member.trunk))
         else:
             ordered.sort(key=lambda member: member.trunk)
-        groups[name] = RouteGroup(strategy, currency, tuple(ordered))
+        retries, responses = 0, ()
+        if "failover" in row:
+            failover = row["failover"]
+            require_fields(failover, ("retries", "responses"))
+            retries, configured_responses = failover["retries"], failover["responses"]
+            if type(retries) is not int or not 1 <= retries < len(ordered):
+                raise ValueError(f"{name}: failover retries must fit the number of alternate trunks")
+            if (not isinstance(configured_responses, list) or not configured_responses
+                    or any(type(code) is not int or code not in RETRYABLE_SIP_RESPONSES for code in configured_responses)
+                    or len(set(configured_responses)) != len(configured_responses)):
+                raise ValueError(f"{name}: invalid or duplicate failover SIP responses")
+            if strategy == "weighted" or any(member.tariffs for member in ordered):
+                raise ValueError(f"{name}: failover requires static priority or cost ordering")
+            responses = tuple(sorted(configured_responses))
+        groups[name] = RouteGroup(strategy, currency, tuple(ordered), retries, responses)
     return groups
 
 
@@ -457,6 +477,8 @@ def read_routes(rows, trunks, profiles, number_profiles, groups):
             raise ValueError(f"route for {source} and {number} references an unknown media profile")
         if media and profiles[media].uses_sdes and transport != "tls":
             raise ValueError(f"route for {source} and {number} requires TLS to protect SDES keys")
+        if group and group.failover_retries and media:
+            raise ValueError(f"route for {source} and {number} requires the default RTP policy for failover")
         number_profile = row.get("number_profile", "")
         if "number_profile" in row and (not isinstance(number_profile, str) or number_profile not in number_profiles):
             raise ValueError(f"route for {source} and {number} references an unknown number profile")
@@ -526,19 +548,74 @@ def render_routes(routes, listener, digest):
         if route.prefix:
             condition = f'$rU =~ "{route.pattern}"'
             user = f'$(rU{{s.substr,{route.manipulation.strip},0}})' if route.manipulation.strip else "$rU"
-            uri = f'"{route.scheme}:{route.manipulation.prepend}" + {user} + {target}'
+            number_uri = f'"{route.scheme}:{route.manipulation.prepend}" + {user}'
+            uri = f'{number_uri} + {target}'
         else:
             condition = f'$rU == "{route.number}"'
             number = route.manipulation.apply(route.number)
+            number_uri = f'"{route.scheme}:{number}"'
             uri = f'"{route.scheme}:{number}" + {target}' if (weighted or tariffed) else f'"{route.scheme}:{number}{route.target}"'
         lines.append(f'{qualifier} ($var(ingress_trunk) == "{route.inbound}" && {condition}) {{')
         if weighted:
             lines.extend(f'    {line}' for line in render_weighted_selection(route.group))
         elif tariffed:
             lines.extend(f'    {line}' for line in render_tariff_selection(route.group))
+        if route.group and route.group.failover_retries:
+            alternatives = route.group.members[1:1 + route.group.failover_retries]
+            queue = ' + '.join(f'{number_uri} + "{member.target}|"' for member in alternatives)
+            lines.extend([f'    $b2b_logic.ctx(failover_uris) = {queue};', '    $var(failover_enabled) = 1;'])
+            for code in route.group.failover_responses:
+                lines.append(f'    $b2b_logic.ctx(failover_{code}) = "1";')
         lines.extend([f'    $ru = {uri};', f'    $var(media_profile) = "{route.media}";', "}"])
     lines.extend(["else {", '    send_reply(404, "Unknown Trunk Destination");', "    exit;", "}"])
     return lines
+
+
+def render_failover(config):
+    start = '    if (!b2b_init_request("top hiding")) {'
+    if config.count(start) != 1:
+        raise ValueError("missing B2BUA setup in the template")
+    config = config.replace(start, '''    if ($var(failover_enabled) == 1) {
+        if (!b2b_server_new("inbound") || !b2b_client_new("primary", $ru) ||
+            !b2b_init_request("luminor_failover", , , "luminor_failover_reply")) {
+            send_reply(503, "Call Setup Unavailable");
+        }
+        exit;
+    }
+''' + start, 1)
+    codes = ' || '.join(f'($rs == {code} && $b2b_logic.ctx(failover_{code}) == "1")' for code in RETRYABLE_SIP_RESPONSES)
+    return config + '''
+route[luminor_failover_reply] {
+    if ($rm == "INVITE" && $b2b_logic.ctx(failover_uris) != NULL &&
+        $b2b_logic.entity(key) == $(b2b_logic.entity(key)[1])) {
+        if (''' + codes + ''') {
+            $var(retry_uri) = $(b2b_logic.ctx(failover_uris){s.select,0,|});
+            $var(retry_offset) = $(var(retry_uri){s.len}) + 1;
+            if ($var(retry_offset) < $(b2b_logic.ctx(failover_uris){s.len})) {
+                $b2b_logic.ctx(failover_uris) = $(b2b_logic.ctx(failover_uris){s.substr,$var(retry_offset),0});
+            } else {
+                $b2b_logic.ctx(failover_uris) = NULL;
+            }
+            $b2b_logic.ctx(failover_anchor) = "1";
+            if (b2b_client_new("alternate", $var(retry_uri)) && b2b_bridge_retry("alternate")) {
+                exit;
+            }
+            $b2b_logic.ctx(failover_anchor) = NULL;
+        }
+        if ($rs > 100) {
+            $b2b_logic.ctx(failover_uris) = NULL;
+        }
+    }
+    b2b_handle_reply();
+}
+
+local_route {
+    if (is_method("INVITE") && !has_totag() && $b2b_logic.ctx(failover_anchor) == "1") {
+        $b2b_logic.ctx(failover_anchor) = NULL;
+        rtp_relay_engage("rtpengine");
+    }
+}
+'''
 
 
 def replace_policy(config, label, lines):
@@ -680,6 +757,9 @@ def read_profile(profile):
 def compile_profile(profile, config):
     listener, trunks, digest, profiles, transports, routes, header_rules = read_profile(profile)
     destinations = render_routes(routes, listener, digest)
+    if any(route.group and route.group.failover_retries for route in routes):
+        destinations.insert(0, '$var(failover_enabled) = 0;')
+        config = render_failover(config)
     if header_rules:
         headers = sorted({rule.header for rule in header_rules})
         destinations.insert(0, '$var(hmr_number) = $rU;')
@@ -799,6 +879,11 @@ def simulate(profile, inbound, number, instant, call_id=None):
                                      "currency": route.group.currency,
                                      "cost_micros_per_minute": cost,
                                      "alternatives": [member.trunk for member in members[1:]]}
+                if route.group.failover_retries:
+                    selected["group"]["failover"] = {"responses": route.group.failover_responses,
+                                                     "retries": route.group.failover_retries,
+                                                     "trunks": [member.trunk for member in
+                                                                members[1:1 + route.group.failover_retries]]}
             continue
         discarded.append({**candidate, "reason": reason})
     return {"original_number": number, "normalized_number": normalized,
