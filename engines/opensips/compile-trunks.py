@@ -498,6 +498,7 @@ class Route:
     group_id: str
     group: RouteGroup | None
     uri_parameters: str
+    request_domain: str | None
 
     @property
     def pattern(self):
@@ -535,7 +536,17 @@ def read_routes(rows, trunks, profiles, number_profiles, groups):
             fields += ("number_profile",)
         if isinstance(row, dict) and "uri_parameters" in row:
             fields += ("uri_parameters",)
+        if isinstance(row, dict) and "request_domain" in row:
+            fields += ("request_domain",)
         require_fields(row, fields)
+        domain = row.get("request_domain")
+        if "request_domain" in row:
+            label = r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?"
+            if (not isinstance(domain, str) or len(domain) > 253
+                    or not re.fullmatch(rf"(?:{label}\.)+[a-z](?:[a-z0-9-]{{0,61}}[a-z0-9])?", domain)):
+                raise ValueError("request_domain must be a lowercase DNS hostname")
+            if group_field:
+                raise ValueError("request_domain currently requires a direct outbound trunk")
         uri_parameters = read_uri_parameters(row.get("uri_parameters", {}))
         source, number = row["inbound"], row[match_field]
         if not isinstance(source, str) or source not in trunks or trunks[source][0] != "inbound":
@@ -579,7 +590,7 @@ def read_routes(rows, trunks, profiles, number_profiles, groups):
         if not manipulation.apply(number):
             raise ValueError(f"route for {source} and {number} produces an empty number")
         routes[key] = Route(source, destination, number, prefix, scheme, f"@{ip}:{port}{suffix}", media,
-                            number_profile, manipulation, group_id, group, uri_parameters)
+                            number_profile, manipulation, group_id, group, uri_parameters, domain)
     ordered = sorted(routes, key=lambda key: (key[1], -len(key[2]) if key[1] else 0, key[0], key[2]))
     return [routes[key] for key in ordered]
 
@@ -659,6 +670,10 @@ def render_routes(routes, listener, digest):
                 lines.append(f'    $b2b_logic.ctx(failover_{code}) = "1";')
         if route.uri_parameters:
             uri += f' + "{route.uri_parameters}"'
+        if route.request_domain:
+            domain_target = route.target.replace(route.target.split(":", 1)[0], f"@{route.request_domain}", 1)
+            lines.append(f'    $du = "{route.scheme}:{route.target[1:]}";')
+            uri = f'{number_uri} + "{domain_target}{route.uri_parameters}"'
         lines.extend([f'    $ru = {uri};', f'    $var(media_profile) = "{route.media}";', "}"])
     lines.extend(["else {", '    send_reply(404, "Unknown Trunk Destination");', "    exit;", "}"])
     return lines
@@ -949,6 +964,13 @@ def compile_profile(profile, config):
         destinations.extend(f'remove_hf("{header}");' for header in headers if header not in request_headers)
         anchor = 'modparam("b2b_logic", "db_mode", 0)\n'
         config = config.replace(anchor, anchor + f'modparam("b2b_logic", "custom_headers", "{";".join(headers)}")\n', 1)
+    if any(route.request_domain for route in routes) and (response_rules or mappings):
+        config = config.replace(
+            '    if (!b2b_server_new("inbound") || !b2b_client_new("primary", $ru) ||\n'
+            '        !b2b_init_request("luminor_hmr",',
+            '    if ($du == NULL) { $du = $ru; }\n'
+            '    if (!b2b_server_new("inbound") || !b2b_client_new("primary", $ru, $du) ||\n'
+            '        !b2b_init_request("luminor_hmr",', 1)
     ingress = ['$var(ingress_trunk) = "";']
     for name, (direction, ip, port, transport) in sorted(trunks.items()):
         if direction == "inbound":
@@ -1030,6 +1052,10 @@ def simulate(profile, inbound, number, instant, call_id=None):
                         "media_profile": route.media or None,
                         "number_profile": route.number_profile or None,
                         "manipulation": {"strip": route.manipulation.strip, "prepend": route.manipulation.prepend}}
+            if route.request_domain:
+                selected["next_hop"] = f"{route.scheme}:{route.target[1:]}"
+                domain_target = route.target.replace(route.target.split(":", 1)[0], f"@{route.request_domain}", 1)
+                selected["uri"] = f"{route.scheme}:{normalized}{domain_target}{route.uri_parameters}"
             if route.group:
                 members = route.group.members
                 cost = members[0].cost_micros_per_minute

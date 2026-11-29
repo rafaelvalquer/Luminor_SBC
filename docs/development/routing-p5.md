@@ -325,3 +325,10 @@ O pacote de bancada 0.1.0-lab7 foi construído e validado em /var/tmp/luminor-hm
 Uma rota aceita até oito entradas em `uri_parameters`. O campo `user` admite `phone` ou `ip`. Extensões `x-` aceitam um valor ASCII simples ou `null` para um parâmetro sem valor. O compilador preserva o destino, a porta e o transporte do tronco configurado. Os parâmetros também são aplicados ao INVITE de retry e aparecem na URI simulada.
 
 Em 29/11/2026, as capturas e a simulação em `/var/tmp/luminor-p5-uri-parameters.5UgpTm/` coincidiram em rotas estáticas e tarifadas. O cenário `LUMINOR_LAB_FAILOVER_URI_PARAMS=1` mostrou os mesmos parâmetros no primário e no alternativo e completou a chamada com áudio bidirecional e nenhuma sessão residual em `/var/tmp/luminor-p5-uri-failover.1OB05l/`. O compilador recusou parâmetros `transport` e `maddr` e valores que contêm delimitador em `/var/tmp/luminor-uri-negative.LwkoLs/`.
+
+
+### Domínio da Request-URI com próximo salto fixo
+
+Nas rotas diretas, `request_domain` define o hostname da Request-URI. O IP privado, a porta e o transporte configurados no tronco continuam determinando o próximo salto. O simulador retorna a URI apresentada ao destino e `next_hop`. O compilador recusa porta, esquema ou parâmetros no valor de `request_domain`. Grupos de rota permanecem pendentes.
+
+Em 29/11/2026, o cenário direto em `/var/tmp/luminor-p5-domain-direct.j9pPMI/` completou uma chamada com áudio bidirecional. A captura registrou `sip:7000@voice.example.invalid:5060` enviada a `192.168.56.30`. A regressão com HMR de respostas em `/var/tmp/luminor-p5-domain.BBVHzl/` também comparou o domínio e o próximo salto com a simulação. As entradas inválidas foram recusadas em `/var/tmp/luminor-domain-negative.cYHxjl/`.

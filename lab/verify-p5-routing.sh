@@ -46,7 +46,7 @@ profile['route_groups']['weighted'] = {'strategy': 'weighted', 'currency': 'BRL'
 profile['routes'] = [
     {'inbound': 'pbx', 'outbound': 'operator_a', 'prefix': '7'},
     {'inbound': 'pbx', 'outbound': 'operator_b', 'prefix': '71'},
-    {'inbound': 'pbx', 'outbound': 'operator_a', 'number': '7100'},
+    {'inbound': 'pbx', 'outbound': 'operator_a', 'number': '7100', 'request_domain': 'voice.example.invalid'},
     {'inbound': 'pbx', 'route_group': 'cost', 'prefix': '720', 'number_profile': 'national',
      'uri_parameters': {'user': 'phone', 'x-policy': 'national', 'x-screened': None}},
     {'inbound': 'pbx', 'route_group': 'priority', 'number': '7300'},
@@ -176,7 +176,10 @@ out = Path(out)
 result = json.loads((out / f'{number}.json').read_text())
 route = result['selected']
 expected_uri = f'sip:{normalized}@{target}:5060'
-if number == '720123':
+if number == '7100':
+    expected_uri = 'sip:7100@voice.example.invalid:5060'
+    assert route["next_hop"] == f'sip:{target}:5060'
+elif number == '720123':
     expected_uri += ';user=phone;x-policy=national;x-screened'
 elif number in ('7522', '7512'):
     expected_uri += ';user=phone'
