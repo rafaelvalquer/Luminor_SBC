@@ -6,6 +6,7 @@ import hmac
 from http.client import HTTPConnection
 import json
 import os
+from pathlib import Path
 import secrets
 import signal
 import subprocess
@@ -74,6 +75,31 @@ def verify_totp(password):
     require(row.strip() == "48|t", "expected an enabled account with a sealed TOTP secret")
 
 
+def verify_revision(admin, viewer):
+    profile = json.loads(Path(os.environ["LUMINOR_LAB_PROFILE"]).read_text(encoding="utf-8"))
+    payload = {"description": "isolated acceptance revision", "profile": profile}
+    call("POST", "config/drafts", 403, payload, viewer)
+    call("POST", "config/drafts", 422, {**payload, "profile": {"listener": "invalid"}}, admin)
+    revision = call("POST", "config/drafts", 201, payload, admin)
+    revision_id = revision["id"]
+    require(call("GET", "config/versions", 200, token=admin) == [revision], "unexpected revisions")
+    path = f"config/versions/{revision_id}"
+    stored = call("GET", path, 200, token=admin)
+    require(stored["profile"] == profile, "stored profile differs")
+    canonical = json.dumps(profile, sort_keys=True, separators=(",", ":")).encode()
+    require(hashlib.sha256(canonical).hexdigest() == revision["profile_sha256"], "profile hash differs")
+    require(hashlib.sha256(stored["opensips_config"].encode()).hexdigest() == revision["opensips_sha256"],
+            "artifact hash differs")
+    request = {"revision_id": revision_id}
+    require(call("POST", "config/validate", 200, request, admin)["result"] == "approved", "expected approval")
+    # Simulate compiler drift in the disposable database only.
+    subprocess.run(["psql", "-Xq", "-v", "ON_ERROR_STOP=1", "-c",
+                    "UPDATE luminor.configuration_revisions SET opensips_sha256=repeat('0', 64)"], check=True)
+    require(call("POST", "config/validate", 409, request, admin)["result"] == "artifact_changed",
+            "expected artifact divergence")
+    return revision_id
+
+
 def main():
     admin_password = os.environ["LUMINOR_LAB_ADMIN_PASSWORD"]
     viewer_password = secrets.token_urlsafe(24)
@@ -96,6 +122,9 @@ def main():
     call("GET", "system/health", 200, token=viewer)
     call("GET", "media/sessions", 403, token=viewer)
     call("GET", "users", 403, token=viewer)
+    active = Path("/etc/luminor/sbc/opensips.cfg")
+    active_hash = hashlib.sha256(active.read_bytes()).hexdigest()
+    revision_id = verify_revision(admin, viewer)
     digest = hashlib.sha256(viewer.encode()).hexdigest()
     subprocess.run(["psql", "-Xq", "-v", "ON_ERROR_STOP=1", "-v", f"digest={digest}"], check=True, text=True,
                    input="BEGIN;\nUPDATE luminor.users SET password_changed_at=now()-interval '3 min' "
@@ -107,6 +136,12 @@ def main():
     time.sleep(0.3)
     report = call("GET", "system/health", 503, token=admin)
     require(report.get("error") == "engine status unavailable", "expected agent failure")
+    call("POST", "config/validate", 503, {"revision_id": revision_id}, admin)
+    history = call("GET", f"config/versions/{revision_id}/validations", 200, token=admin)
+    require([item["result"] for item in history] == ["unavailable", "artifact_changed", "approved"],
+            "unexpected validation history")
+    require(hashlib.sha256(active.read_bytes()).hexdigest() == active_hash, "active configuration changed")
+    print(f"Active configuration SHA-256 unchanged: {active_hash}", flush=True)
     call("POST", "auth/logout", 204, token=admin)
     call("GET", "system/health", 401, token=admin)
 

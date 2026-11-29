@@ -19,7 +19,6 @@ import (
 
 const compilerPath = "/opt/luminor/sbc/lib/opensips/compile-trunks.py"
 
-var moduleDirectoryPattern = regexp.MustCompile(`^/[A-Za-z0-9_/.-]+$`)
 var simulationTrunkPattern = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,31}$`)
 var simulationNumberPattern = regexp.MustCompile(`^[0-9]{1,20}$`)
 
@@ -120,18 +119,8 @@ func compile(w http.ResponseWriter, r *http.Request, operation string) {
 }
 
 func validateOpenSIPS(ctx context.Context, w http.ResponseWriter, directory string, artifact []byte) {
-	moduleDirectory := os.Getenv("LUMINOR_OPENSIPS_MODULE_DIR")
-	if !moduleDirectoryPattern.MatchString(moduleDirectory) {
-		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "OpenSIPS module directory unavailable"})
-		return
-	}
-	if _, err := os.Stat(filepath.Join(moduleDirectory, "b2b_logic.so")); err != nil {
-		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "OpenSIPS modules unavailable"})
-		return
-	}
 	config := filepath.Join(directory, "opensips-validation.cfg")
-	runtime := append([]byte("mpath=\""+filepath.Clean(moduleDirectory)+"/\"\n"), artifact...)
-	if err := os.WriteFile(config, runtime, 0600); err != nil {
+	if err := os.WriteFile(config, artifact, 0600); err != nil {
 		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "validation workspace unavailable"})
 		return
 	}

@@ -64,6 +64,7 @@ GRANT INSERT ON luminor.sessions, luminor.audit_events, luminor.user_totp TO lum
 GRANT INSERT (username, password_hash, role_name) ON luminor.users TO luminor_lab_api;
 GRANT UPDATE (revoked_at) ON luminor.sessions TO luminor_lab_api;
 GRANT UPDATE ON luminor.user_totp TO luminor_lab_api;
+GRANT SELECT, INSERT ON luminor.configuration_revisions, luminor.configuration_validations TO luminor_lab_api;
 SQL
 printf 'postgresql://luminor_lab_api@127.0.0.1/luminor_identity?sslmode=disable\n' > "$out/db-url"
 openssl rand -hex 32 > "$out/totp-key"
@@ -84,10 +85,15 @@ for i in $(seq 1 40); do
     kill -0 "$api"
     sleep .1
 done
-LUMINOR_LAB_AGENT_PID=$agent python3 "$repo/lab/check-p4-identity.py" | tee "$out/http-results.txt"
+LUMINOR_LAB_AGENT_PID=$agent LUMINOR_LAB_PROFILE="$repo/engines/opensips/templates/p1-trunks.example.json" \
+    python3 "$repo/lab/check-p4-identity.py" | tee "$out/http-results.txt"
 wait "$agent"
 agent=
 psql -XAt -v ON_ERROR_STOP=1 -c 'SELECT event_type, count(*) FROM luminor.audit_events GROUP BY 1 ORDER BY 1' |
     tee "$out/audit.txt"
 grep -Fx 'user.create|1' "$out/audit.txt"
 grep -Fx 'auth.totp.enable|1' "$out/audit.txt"
+grep -Fx 'config.draft.create|1' "$out/audit.txt"
+grep -Fx 'config.validate.approved|1' "$out/audit.txt"
+grep -Fx 'config.validate.artifact_changed|1' "$out/audit.txt"
+grep -Fx 'config.validate.unavailable|1' "$out/audit.txt"

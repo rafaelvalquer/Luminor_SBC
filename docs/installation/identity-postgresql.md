@@ -41,3 +41,11 @@ Para reproduzir, compile os binários luminor-admin-bootstrap, luminor-node-agen
 Em 29/11/2026, `lab/verify-p4-identity.sh` executou a regressão em namespace de rede isolado com PostgreSQL temporário. O cadastro recusou senha incorreta (401), gerou a URI de configuração (201) e confirmou o código (204). A confirmação revogou a sessão anterior (401). O login exigiu o segundo fator, aceitou um código novo (200) e recusou sua repetição (401). Outra tentativa de cadastro retornou 409. A base registrou o segredo selado com 48 bytes e um evento `auth.totp.enable`. A regressão de identidade e RBAC também passou.
 
 Os resultados ficam em `/var/tmp/luminor-p4-totp.kzh4Gu/run/http-results.txt` e `/var/tmp/luminor-p4-totp.kzh4Gu/run/audit.txt` na VM.
+
+### Rascunhos e validação de configuração
+
+Em 29/11/2026, a regressão isolada compilou os binários e empacotou o compilador de trunks com seu template. Com o PostgreSQL temporário, o administrador criou uma revisão (201), um perfil inválido retornou 422 e uma tentativa do viewer retornou 403. A consulta retornou uma única revisão, com os dois hashes SHA-256 conferidos independentemente.
+
+O OpenSIPS aprovou a revisão (200). A divergência simulada no banco temporário retornou 409 e a interrupção do Node Agent retornou 503. Os três resultados constam no histórico e na auditoria. O SHA-256 da configuração ativa permaneceu `5553bf2ef70304b8f541658f9c6d920367027b64bb2063b44df0d5a970769bd4`. A rejeição pelo parser nativo ainda precisa ser exercitada.
+
+Os registros ficam em `/var/tmp/luminor-p4-config.G7eXa6/run/http-results.txt` e `/var/tmp/luminor-p4-config.G7eXa6/run/audit.txt` na VM.
