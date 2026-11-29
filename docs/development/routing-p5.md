@@ -360,3 +360,10 @@ Em 29/11/2026, `LUMINOR_LAB_PROBE_ROUTING=1` com os módulos candidatos validou 
 A regressão de controle sem sondagem em /var/tmp/luminor-p5-probe-static.4391sO/ preservou failover, áudio bidirecional e limpeza após BYE.
 
 Em 29/11/2026, os modos `weighted` e `tariff` de `LUMINOR_LAB_PROBE_STRATEGY` passaram na VM com `LUMINOR_LAB_PROBE_ROUTING=1`. Nos dois modos, o INVITE foi entregue somente a 192.168.56.31 durante a indisponibilidade do primário e somente a 192.168.56.30 após a recuperação, para o Call-ID escolhido no caso ponderado e para a tarifa vigente no caso tarifado. Com ambos indisponíveis, o chamador recebeu 503 sem INVITE de saída. O controle por prioridade preservou o retry entre dois membros disponíveis. Evidências em `/var/tmp/luminor-probe-weighted-1795986025/`, `/var/tmp/luminor-probe-tariff-1795986023/` e `/var/tmp/luminor-probe-priority-1795986025/`.
+
+
+### SDES na entrada em rota direta
+
+Em 29/11/2026, o cenário inicial revelou que a oferta de saída continuava com RTP/SAVP. A captura privada do controle NG mostrou que o comando de oferta não incluía o campo de protocolo. O compilador passou a explicitar RTP/AVP na oferta para o tronco e RTP/SAVP na resposta para o chamador nas flags por perna do relay.
+
+Na VM Debian 13, `sudo bash lab/run-p1-tls-isolated.sh /var/tmp/luminor-sdes-ingress sdes-ingress` com os módulos candidatos confirmou dois diálogos TLS, autenticação e decifragem de 200 pacotes PCMA no chamador, 200 pacotes RTP no tronco, tons de 880 Hz e 440 Hz em todas as janelas e zero sessões após BYE. As evidências estão em `/var/tmp/luminor-p5-sdes-both.RtN9Nu/ingress/`. O controle de SDES na saída por failover também passou com 488 no re-INVITE, áudio preservado e zero sessões em `/var/tmp/luminor-p5-sdes-both.RtN9Nu/egress/`. A combinação de SDES na entrada com retry continua pendente.

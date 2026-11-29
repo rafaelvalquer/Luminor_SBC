@@ -5,7 +5,7 @@ umask 077
 repo=$(cd -- "$(dirname -- "$0")/.." && pwd)
 out=$(realpath -m -- "${1:?use a new evidence directory}")
 mode=${2:-valid}
-[[ $mode == valid || $mode == invalid-egress ]] || exit 2
+[[ $mode == valid || $mode == invalid-egress || $mode == sdes-ingress ]] || exit 2
 if [[ ${3:-} != --inside ]]; then
     exec unshare --net -- "$BASH" "$0" "$out" "$mode" --inside
 fi
@@ -22,7 +22,7 @@ bash lab/generate-tls-lab-pki.sh "$d" P1-Lab-CA sbc uac uas
 openssl req -new -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -subj /CN=untrusted \
     -days 1 -keyout "$d/untrusted-key.pem" -out "$d/untrusted.pem"
 python3 lab/render-p0.py --uac 192.168.56.10 --sbc 192.168.56.20 --uas 192.168.56.30 --out "$d/config"
-python3 - "$d" <<'PY'
+python3 - "$d" "$mode" <<'PY'
 import json
 from pathlib import Path
 import sys
@@ -37,6 +37,9 @@ profile["tls"] = {
     "ingress_ca": str(directory / "ca.pem"),
     "egress_ca": str(directory / "ca.pem"),
 }
+if sys.argv[2] == "sdes-ingress":
+    profile["media_profiles"] = {"secure": {"caller": "sdes", "callee": "rtp", "allowed_codecs": ["PCMA"]}}
+    profile["routes"][0]["media_profile"] = "secure"
 (directory / "profile.json").write_text(json.dumps(profile))
 PY
 python3 engines/opensips/compile-trunks.py "$d/profile.json" --out "$d/generated.cfg"
@@ -46,12 +49,12 @@ for i in 10 20 30; do ip addr add "192.168.56.$i/32" dev lo; done
 pids=()
 cleanup() { if (("${#pids[@]}")); then kill -TERM "${pids[@]}" 2>/dev/null || true; wait "${pids[@]}" 2>/dev/null || true; fi; }
 trap cleanup EXIT
-python3 -u lab/run-p0-sbc.py --config-dir "$d/config" --module-dir /usr/lib/x86_64-linux-gnu/opensips/modules --logs "$out/engines" >"$out/launcher.log" 2>&1 &
+python3 -u lab/run-p0-sbc.py --config-dir "$d/config" --module-dir "${LUMINOR_LAB_MODULE_DIR:-/usr/lib/x86_64-linux-gnu/opensips/modules}" --logs "$out/engines" >"$out/launcher.log" 2>&1 &
 engine=$!; pids+=("$engine")
 for i in $(seq 1 60); do grep -q 'Listeners available' "$out/launcher.log" && break; kill -0 "$engine"; sleep .25; done
 grep 'Listeners available' "$out/launcher.log"
 cd "$out"
-python3 - "$d" <<'PY' | tee ingress-negative.txt
+python3 - "$d" "$mode" <<'PY' | tee ingress-negative.txt
 from pathlib import Path
 import socket
 import ssl
@@ -75,6 +78,19 @@ for name, alerts in ((None, {"TLSV13_ALERT_CERTIFICATE_REQUIRED"}),
     else:
         raise RuntimeError(f"server did not reject {name or 'missing client certificate'}")
 PY
+tls_options=()
+if [[ $mode == invalid-egress ]]; then tls_options=(--untrusted-egress); fi
+python3 -u "$repo/lab/sipp/p1-tls-endpoints.py" "$d" "${tls_options[@]}" > tls-endpoints.log 2>&1 &
+proxy=$!; pids+=("$proxy")
+for i in $(seq 1 20); do grep -q READY tls-endpoints.log && break; kill -0 "$proxy"; sleep .1; done
+grep READY tls-endpoints.log
+if [[ $mode == sdes-ingress ]]; then
+    LUMINOR_LAB_SIP_TRANSPORT=tls LUMINOR_LAB_SDES_CALLER=1 \
+        bash "$repo/lab/sipp/verify-published-call.sh" "$out/call" 192.168.56.20
+    python3 "$repo/lab/rtpengine_ng.py" list | tee sessions-after.json
+    python3 -c 'import json, sys; result = json.load(sys.stdin); assert result["result"] == "ok" and not result["calls"]' < sessions-after.json
+    exit 0
+fi
 for peer in uac uas; do
  f=440; if [[ $peer == uas ]]; then f=880; fi
  ffmpeg -v error -f lavfi -i "sine=frequency=$f:sample_rate=8000:duration=4" -ac 1 -f alaw "$peer.alaw"
@@ -82,12 +98,6 @@ for peer in uac uas; do
 done
 sed -i 's/\[transport\]/TLS/g; s/\[remote_ip\]:\[remote_port\]/192.168.56.20:5061/g; s/INVITE sip:7000/INVITE sips:7000/' uac.xml
 sed -i 's/\[transport\]/TLS/g; s/\[local_port\]/5061/g' uas.xml
-tls_options=()
-if [[ $mode == invalid-egress ]]; then tls_options=(--untrusted-egress); fi
-python3 -u "$repo/lab/sipp/p1-tls-endpoints.py" "$d" "${tls_options[@]}" > tls-endpoints.log 2>&1 &
-proxy=$!; pids+=("$proxy")
-for i in $(seq 1 20); do grep -q READY tls-endpoints.log && break; kill -0 "$proxy"; sleep .1; done
-grep READY tls-endpoints.log
 tcpdump --immediate-mode -ni lo -U -s0 -w call.pcap 'tcp port 5061 or udp or tcp port 5070 or tcp port 5071' > tcpdump.log 2>&1 &
 capture=$!; pids+=("$capture")
 sipp -sf uas.xml -i 192.168.56.30 -p 5071 -mi 192.168.56.30 -t t1 -min_rtp_port 22000 -max_rtp_port 22001 -m 1 -l 1 -trace_msg -trace_err -timeout 25s -timeout_error > uas.log 2>&1 &

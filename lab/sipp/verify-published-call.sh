@@ -106,8 +106,10 @@ ffmpeg -v error -f lavfi -i 'sine=frequency=880:sample_rate=8000:duration=4' -ac
 tcpdump --immediate-mode -ni lo -U -s0 -w call.pcap "$capture_filter" > tcpdump.log 2>&1 &
 capture=$!
 sdes=${LUMINOR_LAB_SDES_CALLEE:-0}
-if [[ $sdes == 1 ]]; then
+sdes_caller=${LUMINOR_LAB_SDES_CALLER:-0}
+if [[ $sdes == 1 || $sdes_caller == 1 ]]; then
     [[ $transport == tls ]]
+    if [[ $sdes_caller == 1 ]]; then sdes_options=(--answer-mode rtp); fi
     python3 "$scenarios/sdes-uas.py" "$uas" "$callee_port" "$sbc" "${sdes_options[@]}" > uas.log 2>&1 &
 else
     sipp -sf uas.xml -i "$uas" -p "$callee_port" -mi "$uas" "${sipp_transport[@]}" \
@@ -116,8 +118,13 @@ fi
 callee=$!
 sleep .5
 kill -0 "$capture" "$callee"
-sipp "$sbc:$sip_port" -sf uac.xml -i 192.168.56.10 -p 5060 -mi 192.168.56.10 "${sipp_transport[@]}" \
-    -min_rtp_port 21000 -max_rtp_port 21001 -m 1 -l 1 -trace_msg -timeout 30s -timeout_error > uac.log 2>&1
+if [[ $sdes_caller == 1 ]]; then
+    [[ $transport == tls && $sdes == 0 ]]
+    python3 "$scenarios/sdes-uas.py" 192.168.56.10 "$sip_port" "$sbc" --caller > uac.log 2>&1
+else
+    sipp "$sbc:$sip_port" -sf uac.xml -i 192.168.56.10 -p 5060 -mi 192.168.56.10 "${sipp_transport[@]}" \
+        -min_rtp_port 21000 -max_rtp_port 21001 -m 1 -l 1 -trace_msg -timeout 30s -timeout_error > uac.log 2>&1
+fi
 wait "$callee"
 callee=
 kill -TERM "$capture"
@@ -137,17 +144,24 @@ if [[ $transport == tls ]]; then
     if [[ ${LUMINOR_LAB_SDES_DISABLED_VIDEO:-0} == 1 ]]; then
         grep -Eh '^m=video 0 RTP/AVP 31[[:space:]]*$' uac_*_messages.log > disabled-video.txt
     fi
-    incoming=$(awk '/^Call-ID:/ {print $2; exit}' uac_*_messages.log | tr -d '\r')
+    caller_logs=(uac_*_messages.log)
+    if [[ $sdes_caller == 1 ]]; then caller_logs=(uac.log); fi
+    incoming=$(awk '/^Call-ID:/ {print $2; exit}' "${caller_logs[@]}" | tr -d '\r')
     logs=(uas_*_messages.log)
-    if [[ $sdes == 1 ]]; then logs=(uas.log); fi
+    if [[ $sdes == 1 || $sdes_caller == 1 ]]; then logs=(uas.log); fi
     outgoing=$(awk '/^Call-ID:/ {print $2; exit}' "${logs[@]}" | tr -d '\r')
     [[ -n $incoming && $outgoing == B2B.* && $incoming != "$outgoing" ]]
     printf 'PASS: distinct TLS dialogs %s and %s\n' "$incoming" "$outgoing" | tee dialogs.txt
 else
     python3 "$scenarios/check-sip-dialogs.py" call.pcap --sbc "$sbc" --uas "$uas" | tee dialogs.txt
 fi
-python3 "$scenarios/extract-pcma.py" call.pcap received-uac.wav --sbc "$sbc" --endpoint 192.168.56.10 --port 21000
-if [[ $sdes == 1 ]]; then
+if [[ $sdes_caller == 1 ]]; then
+    grep -F "PASS: authenticated and decrypted 200 PCMA packets over SRTP" uac.log
+    ffmpeg -v error -f alaw -ar 8000 -ac 1 -i received-uac.alaw received-uac.wav
+else
+    python3 "$scenarios/extract-pcma.py" call.pcap received-uac.wav --sbc "$sbc" --endpoint 192.168.56.10 --port 21000
+fi
+if [[ $sdes == 1 || $sdes_caller == 1 ]]; then
     ffmpeg -v error -f alaw -ar 8000 -ac 1 -i received-uas.alaw received-uas.wav
 else
     python3 "$scenarios/extract-pcma.py" call.pcap received-uas.wav --sbc "$sbc" --endpoint "$uas" --port 22000
