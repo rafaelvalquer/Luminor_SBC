@@ -85,6 +85,7 @@ printf 'postgresql://luminor_lab_api@127.0.0.1/luminor_identity?sslmode=disable\
 openssl rand -hex 32 > "$out/totp-key"
 if [[ ${LUMINOR_LAB_APPLY:-} == 1 ]]; then
     test -x "$bin/luminor-config-deploy"
+    test -x "$bin/luminorctl"
     if compgen -G "$active.before-*" > /dev/null; then
         echo 'Existing deployment backups require a dedicated clean lab' >&2
         exit 1
@@ -95,7 +96,7 @@ if [[ ${LUMINOR_LAB_APPLY:-} == 1 ]]; then
     cp -a -- "$active" "$out/original-opensips.cfg"
     restore_active=1
     printf 'postgresql://postgres@127.0.0.1/luminor_identity?sslmode=disable\n' > "$out/postgres-dsn"
-    export LUMINOR_LAB_EXECUTOR="$bin/luminor-config-deploy" CREDENTIALS_DIRECTORY="$out"
+    export LUMINOR_LAB_EXECUTOR="$bin/luminor-config-deploy" LUMINOR_LAB_CLI="$bin/luminorctl" CREDENTIALS_DIRECTORY="$out"
 fi
 systemctl start "$signaling"
 "$bin/luminor-node-agent" --socket "$agent_socket" > "$out/agent.log" 2>&1 &
@@ -127,11 +128,11 @@ if [[ ! $restore_active && -x $bin/configuration-acceptance.test ]]; then
 fi
 psql -XAt -v ON_ERROR_STOP=1 -c 'SELECT event_type, count(*) FROM luminor.audit_events GROUP BY 1 ORDER BY 1' |
     tee "$out/audit.txt"
-grep -Fx 'user.create|1' "$out/audit.txt"
 grep -Fx 'auth.totp.enable|1' "$out/audit.txt"
 grep -Fx 'config.validate.artifact_changed|1' "$out/audit.txt"
 grep -Fx 'config.validate.unavailable|1' "$out/audit.txt"
 if [[ $restore_active ]]; then
+    grep -Fx 'user.create|2' "$out/audit.txt"
     grep -Fx 'config.draft.create|3' "$out/audit.txt"
     grep -Fx 'config.validate.approved|3' "$out/audit.txt"
     grep -Fx 'config.publish.requested|7' "$out/audit.txt"
@@ -141,6 +142,7 @@ if [[ $restore_active ]]; then
     grep -Fx 'config.publish.restored_locally|2' "$out/audit.txt"
     grep -Fx 'config.rollback.applied|1' "$out/audit.txt"
 else
+    grep -Fx 'user.create|1' "$out/audit.txt"
     grep -Fx 'config.draft.create|2' "$out/audit.txt"
     grep -Fx 'config.validate.approved|1' "$out/audit.txt"
     grep -Fx 'config.publish.requested|1' "$out/audit.txt"

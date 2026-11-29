@@ -13,6 +13,7 @@ import secrets
 import signal
 import socket
 import subprocess
+import tempfile
 import time
 from urllib.parse import parse_qs, urlsplit
 
@@ -217,7 +218,7 @@ def verify_readiness_timeout(admin, executor, active, target_id, artifact):
 
 def verify_rollback(admin, executor, active, original_id, target_id, target_artifact):
     original = active.read_bytes()
-    call("POST", "config/validate", 200, {"revision_id": target_id}, admin)
+    require(run_cli(admin, "validate", target_id)["result"] == "approved", "CLI validation failed")
     request = {"revision_id": target_id, "restart_authorized": False}
     denied = call("POST", "config/publish", 202, request, admin)
     result = subprocess.run([executor], capture_output=True, text=True, timeout=90)
@@ -226,14 +227,30 @@ def verify_rollback(admin, executor, active, original_id, target_id, target_arti
     state = call("GET", f"config/deployments/{denied['id']}", 200, token=admin)
     require(state["status"] == "failed" and active.read_bytes() == original,
             "refused publication changed active configuration")
-    for action, revision, expected in (("publish", target_id, target_artifact), ("rollback", original_id, original)):
-        operation = call("POST", f"config/{action}", 202,
-                         {"revision_id": revision, "restart_authorized": True}, admin)
+    for action, revision, expected in (("apply", target_id, target_artifact), ("rollback", original_id, original)):
+        operation = run_cli(admin, action, revision, ["--restart"])
+        require(operation["status"] == "pending" and operation["restart_authorized"],
+                "CLI did not queue an authorized operation")
         subprocess.run([executor], check=True, timeout=90)
-        state = call("GET", f"config/deployments/{operation['id']}", 200, token=admin)
+        state = run_cli(admin, "deployment", operation["id"])
         require(state["status"] == "applied" and active.read_bytes() == expected,
                 f"{action} did not activate expected artifact")
         print(f"Executor {action} activated expected artifact", flush=True)
+
+
+def run_cli(token, command, operation_id=None, options=(), expected=0):
+    with tempfile.NamedTemporaryFile(mode="w", encoding="ascii") as token_file:
+        token_file.write(token + "\n")
+        token_file.flush()
+        arguments = [os.environ["LUMINOR_LAB_CLI"], "--json", "config", command,
+                     "--token-file", token_file.name, *options]
+        if operation_id is not None:
+            arguments.append(str(operation_id))
+        result = subprocess.run(arguments, capture_output=True, text=True, timeout=10)
+    print(f"luminorctl config {command} -> exit {result.returncode}", flush=True)
+    require(token not in result.stdout and token not in result.stderr, "CLI printed its access token")
+    require(result.returncode == expected, f"unexpected CLI exit code for {command}")
+    return json.loads(result.stdout) if expected == 0 else None
 
 
 def verify_activation_failure(admin, executor, active, profile):
@@ -379,6 +396,14 @@ def main():
     revision_id = verify_revision(admin, viewer)
     if os.environ.get("LUMINOR_LAB_EXECUTOR"):
         active_hash = hashlib.sha256(active.read_bytes()).hexdigest()
+        password = secrets.token_urlsafe(24)
+        call("POST", "users", 201, {"username": "laboperator", "password": password, "role": "operator"}, admin)
+        operator = login("laboperator", password)
+        versions = run_cli(operator, "versions", options=["--before", str(revision_id + 1)])
+        require([item["id"] for item in versions] == [revision_id], "CLI cursor returned unexpected versions")
+        run_cli(operator, "validate", revision_id, expected=1)
+        run_cli(secrets.token_urlsafe(24), "versions", expected=1)
+        run_cli(operator, "deployment", 0, expected=2)
     digest = hashlib.sha256(viewer.encode()).hexdigest()
     subprocess.run(["psql", "-Xq", "-v", "ON_ERROR_STOP=1", "-v", f"digest={digest}"], check=True, text=True,
                    input="BEGIN;\nUPDATE luminor.users SET password_changed_at=now()-interval '3 min' "
