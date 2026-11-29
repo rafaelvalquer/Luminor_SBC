@@ -14,7 +14,8 @@ for address in 192.168.56.{10,20,30,31}; do ip addr add "$address/32" dev lo; do
 mkdir -- "$out"
 python3 "$repo/lab/render-p0.py" --uac 192.168.56.10 --sbc 192.168.56.20 --uas 192.168.56.30 --out "$out/config"
 routing=${LUMINOR_LAB_PROBE_ROUTING:-0}
-python3 - "$repo/engines/opensips/templates/p1-trunks.example.json" "$routing" <<'PY' > "$out/profile.json"
+strategy=${LUMINOR_LAB_PROBE_STRATEGY:-priority}
+python3 - "$repo/engines/opensips/templates/p1-trunks.example.json" "$routing" "$strategy" <<'PY' > "$out/profile.json"
 import json
 from pathlib import Path
 import sys
@@ -31,6 +32,21 @@ if sys.argv[2] == "1":
         ],
         "failover": {"retries": 1, "responses": [503]},
     }}
+    group = profile["route_groups"]["probe"]
+    strategy = sys.argv[3]
+    if strategy == "weighted":
+        group["strategy"] = "weighted"
+        del group["failover"]
+    elif strategy == "tariff":
+        group["strategy"] = "least_cost"
+        del group["failover"]
+        group["members"][0]["cost_micros_per_minute"] = 20
+        group["members"][0]["tariffs"] = [{
+            "prefix": "70", "valid_from": "2020-01-01T00:00:00Z",
+            "valid_until": "2037-01-01T00:00:00Z", "cost_micros_per_minute": 5,
+        }]
+    elif strategy != "priority":
+        raise ValueError(f"unknown lab strategy: {strategy}")
     profile["routes"] = [{"inbound": "pbx", "route_group": "probe", "prefix": "70"}]
 print(json.dumps(profile))
 PY
@@ -63,6 +79,8 @@ wait_count() {
 wait_count 1 'Luminor trunk probe operator_a up (200)'
 if [[ $routing == 1 ]]; then
     wait_count 1 'Luminor trunk probe operator_b up (200)'
+fi
+if [[ $routing == 1 && $strategy == priority ]]; then
     touch "$out/retry"
     python3 "$repo/lab/sipp/probe-trunks.py" invite retry
     rm -- "$out/retry"

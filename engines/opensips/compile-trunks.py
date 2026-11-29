@@ -478,8 +478,6 @@ def read_route_groups(rows, trunks):
                 disabled.append(trunk)
         if not ordered:
             raise ValueError(f"{name}: route group must have an enabled member")
-        if availability == "probe" and (strategy == "weighted" or any(member.tariffs for member in ordered)):
-            raise ValueError(f"{name}: probe-based availability requires a static ordering")
         if strategy == "least_cost":
             ordered.sort(key=lambda member: (member.cost_micros_per_minute, member.priority, member.trunk))
         elif strategy == "priority":
@@ -625,21 +623,58 @@ def render_tariff_selection(group):
         for cost in (member.cost_micros_per_minute, *(tariff.cost for tariff in member.tariffs))
     }))}
     lines = ['$var(tariff_time) = $Ts;', '$var(best_tariff) = -1;']
+    probed = group.availability == "probe"
     for member in group.members:
+        candidate = []
         base = ranks[(member.cost_micros_per_minute, member.priority, member.trunk)]
-        lines.append(f'$var(tariff_rank) = {base};')
+        candidate.append(f'$var(tariff_rank) = {base};')
         for i, tariff in enumerate(member.tariffs):
             rank = ranks[(tariff.cost, member.priority, member.trunk)]
             qualifier = "if" if i == 0 else "else if"
-            lines.append(f'{qualifier} ($rU =~ "^{tariff.prefix}" && $var(tariff_time) >= {tariff.start} && '
+            candidate.append(f'{qualifier} ($rU =~ "^{tariff.prefix}" && $var(tariff_time) >= {tariff.start} && '
                          f'$var(tariff_time) < {tariff.end}) {{ $var(tariff_rank) = {rank}; }}')
-        lines.extend(['if ($var(best_tariff) < 0 || $var(tariff_rank) < $var(best_tariff)) {',
+        candidate.extend(['if ($var(best_tariff) < 0 || $var(tariff_rank) < $var(best_tariff)) {',
                       '    $var(best_tariff) = $var(tariff_rank);',
                       f'    $var(tariff_target) = "{member.target}";', '}'])
+        if probed:
+            lines.append(f"if ($shv(probe_state_{member.trunk}) == 1) {{")
+            lines.extend(f"    {line}" for line in candidate)
+            lines.append("}")
+        else:
+            lines.extend(candidate)
+    if probed:
+        lines.extend(reject_no_healthy_trunk("$var(best_tariff) < 0"))
     return lines
 
 
+def reject_no_healthy_trunk(condition):
+    return [f"if ({condition}) {{", '    send_reply(503, "No Healthy Trunk");', "    exit;", "}"]
+
+
 def render_weighted_selection(group):
+    if group.availability == "probe":
+        lines = ["$var(weight_total) = 0;"]
+        # Keep the same eligible weights when computing the slot and boundaries.
+        for index, member in enumerate(group.members):
+            lines.extend([
+                f"$var(weight_member_{index}) = 0;",
+                f"if ($shv(probe_state_{member.trunk}) == 1) {{",
+                f"    $var(weight_member_{index}) = {member.weight};",
+                f"    $var(weight_total) = $var(weight_total) + {member.weight};",
+                "}",
+            ])
+        lines.extend(reject_no_healthy_trunk("$var(weight_total) == 0"))
+        lines.extend(['$var(weighted_target) = "";',
+                      '$var(weight_slot) = $(ci{s.md5}{s.substr,0,7}{s.hex2dec}) % $var(weight_total);'])
+        for index, member in enumerate(group.members):
+            lines.extend([
+                f"$var(weight_slot) = $var(weight_slot) - $var(weight_member_{index});",
+                'if ($var(weighted_target) == "" && $var(weight_slot) < 0) {',
+                f'    $var(weighted_target) = "{member.target}";',
+                '}',
+            ])
+        return lines
+
     total = sum(member.weight for member in group.members)
     # Seven hex digits fit in OpenSIPS's signed script integer.
     lines = [f'$var(weight_slot) = $(ci{{s.md5}}{{s.substr,0,7}}{{s.hex2dec}}) % {total};']
@@ -710,7 +745,7 @@ def render_routes(routes, listener, digest, domain_proxy=False):
             uri = f'"{route.scheme}:{number}" + {target}' if (weighted or tariffed) else f'"{route.scheme}:{number}{route.target}"'
         lines.append(f'{qualifier} ($var(ingress_trunk) == "{route.inbound}" && {condition}) {{')
         probed = route.group is not None and route.group.availability == "probe"
-        if probed:
+        if probed and not (weighted or tariffed):
             lines.extend(f"    {line}" for line in render_probe_selection(route, number_uri, domain_proxy))
         elif weighted:
             lines.extend(f'    {line}' for line in render_weighted_selection(route.group))
@@ -731,7 +766,7 @@ def render_routes(routes, listener, digest, domain_proxy=False):
                 lines.append(f'    $b2b_logic.ctx(failover_{code}) = "1";')
         if route.uri_parameters:
             uri += f' + "{route.uri_parameters}"'
-        if route.request_domain and not probed:
+        if route.request_domain and (not probed or weighted or tariffed):
             if weighted or tariffed:
                 target_var = "weighted_target" if weighted else "tariff_target"
                 lines.append(f'    $du = "{route.scheme}:" + $(var({target_var}){{s.substr,1,0}});')
@@ -740,7 +775,7 @@ def render_routes(routes, listener, digest, domain_proxy=False):
                 lines.append(f'    $du = "{route.scheme}:{route.target[1:]}";')
                 domain_target = f'"{route.domain_target(route.target)}"'
             uri = f'{number_uri} + {domain_target} + "{route.uri_parameters}"'
-        if probed:
+        if probed and not (weighted or tariffed):
             uri = f'{number_uri} + $var(healthy_target) + "{route.uri_parameters}"'
         lines.extend([f'    $ru = {uri};', f'    $var(media_profile) = "{route.media}";', "}"])
     lines.extend(["else {", '    send_reply(404, "Unknown Trunk Destination");', "    exit;", "}"])

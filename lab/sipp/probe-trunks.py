@@ -2,6 +2,7 @@
 
 import argparse
 from contextlib import ExitStack
+import hashlib
 from pathlib import Path
 import selectors
 import socket
@@ -43,6 +44,9 @@ def serve(directory):
 
 def invite(case):
     identifier = uuid.uuid4().hex
+    # Use the first slot when both equal-weight members are available.
+    while int(hashlib.md5(f"{identifier}@192.168.56.10".encode()).hexdigest()[:7], 16) % 2:
+        identifier = uuid.uuid4().hex
     uri = "sip:7000@192.168.56.20:5060"
     from_header = f"From: <sip:case-{case}@192.168.56.10>;tag={identifier}"
     via = f"Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK{identifier};rport"
