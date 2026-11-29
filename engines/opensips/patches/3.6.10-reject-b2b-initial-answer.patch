@@ -78,3 +78,107 @@
  	if (!body || !body->len)
  		return;
  	msg = ps->req;
+--- a/modules/b2b_logic/b2b_logic.h
++++ b/modules/b2b_logic/b2b_logic.h
+@@ -83,6 +83,7 @@
+ /* reply flags */
+ #define B2BL_RPL_FLAG_PASS_CONTACT                 (1<<0)
+ #define B2BL_RPL_FLAG_REJECT_INITIAL_ANSWER        (1<<1)
++#define B2BL_RPL_FLAG_REQUIRE_SDES_ANSWER          (1<<2)
+ 
+ /* modes to write in db */
+ #define NO_DB         0
+--- a/modules/b2b_logic/b2b_logic.c
++++ b/modules/b2b_logic/b2b_logic.c
+@@ -950,6 +950,7 @@
+ {
+ 	str_init("pass-3xx-contact"),	/* B2BL_RPL_FLAG_PASS_CONTACT */
+ 	str_init("reject-initial-answer"),
++	str_init("require-sdes-answer"),
+ 	STR_NULL
+ };
+ 
+--- a/modules/b2b_logic/logic.c
++++ b/modules/b2b_logic/logic.c
+@@ -46,6 +46,7 @@
+ #include "../../mem/mem.h"
+ #include "../../msg_translator.h"
+ #include "../../parser/parse_body.h"
++#include "../../parser/sdp/sdp.h"
+ #include "../b2b_entities/b2be_load.h"
+ #include "../presence/hash.h"
+ #include "../presence/utils_func.h"
+@@ -854,6 +855,60 @@
+ 	return &c->uri;
+ }
+ 
++/* Require an SDES key on each active stream, not merely somewhere in the body. */
++static int valid_sdes_answer(struct sip_msg *msg)
++{
++	sdp_info_t *sdp = parse_sdp(msg);
++	sdp_stream_cell_t *stream;
++	sdp_attr_t *attr;
++	unsigned int port;
++	int audio = 0;
++	static const str crypto = str_init("crypto");
++	static const str savp = str_init("RTP/SAVP");
++	static const str audio_media = str_init("audio");
++
++	if (!sdp || sdp->sessions_num != 1)
++		return 0;
++	for (stream = sdp->sessions->streams; stream; stream = stream->next) {
++		if (str2int(&stream->port, &port) < 0 || port > 65535)
++			return 0;
++		if (!port)
++			continue;
++		if (!str_match(&stream->transport, &savp))
++			return 0;
++		for (attr = stream->attr; attr; attr = attr->next) {
++			const char *p = attr->value.s, *end;
++			str tag;
++			unsigned int number;
++			if (!str_match(&attr->attribute, &crypto) || !p)
++				continue;
++			end = p + attr->value.len;
++			tag.s = attr->value.s;
++			while (p < end && *p >= '0' && *p <= '9')
++				p++;
++			tag.len = p - tag.s;
++			if (!tag.len || str2int(&tag, &number) < 0 || p == end || *p++ != ' ')
++				continue;
++			if (end - p < 31 || (memcmp(p, "AES_CM_128_HMAC_SHA1_80 inline:", 31) &&
++					memcmp(p, "AES_CM_128_HMAC_SHA1_32 inline:", 31)))
++				continue;
++			p += 31;
++			if (end - p != 40)
++				continue;
++			for (; p < end; p++)
++				if (!((*p >= 'A' && *p <= 'Z') || (*p >= 'a' && *p <= 'z') ||
++						(*p >= '0' && *p <= '9') || *p == '+' || *p == '/'))
++					break;
++			if (p == end)
++				break;
++		}
++		if (!attr)
++			return 0;
++		audio |= str_match(&stream->media, &audio_media);
++	}
++	return audio;
++}
++
+ int _b2b_handle_reply(struct sip_msg *msg, b2bl_tuple_t *tuple,
+ 	b2bl_entity_id_t *entity, b2bl_entity_id_t **entity_head, unsigned int flags)
+ {
+@@ -914,6 +969,12 @@
+ 		ct = get_contact_uri(msg);
+ 
+ 	peer = entity->peer;
++
++	if ((flags & B2BL_RPL_FLAG_REQUIRE_SDES_ANSWER) &&
++			method_value == METHOD_INVITE && statuscode >= 200 && statuscode < 300 &&
++			entity->type == B2B_CLIENT && entity->state != B2BL_ENT_CONFIRMED &&
++			!valid_sdes_answer(msg))
++		flags |= B2BL_RPL_FLAG_REJECT_INITIAL_ANSWER;
+ 
+ 	if (flags & B2BL_RPL_FLAG_REJECT_INITIAL_ANSWER) {
+ 		if (method_value != METHOD_INVITE || statuscode < 200 || statuscode >= 300 ||

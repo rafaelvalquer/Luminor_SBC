@@ -477,8 +477,8 @@ def read_routes(rows, trunks, profiles, number_profiles, groups):
             raise ValueError(f"route for {source} and {number} references an unknown media profile")
         if media and profiles[media].uses_sdes and transport != "tls":
             raise ValueError(f"route for {source} and {number} requires TLS to protect SDES keys")
-        if group and group.failover_retries and media and profiles[media].uses_sdes:
-            raise ValueError(f"route for {source} and {number} cannot combine SDES with failover until incompatible answers are rejected")
+        if group and group.failover_retries and media and profiles[media].caller == "sdes":
+            raise ValueError(f"route for {source} and {number} cannot combine inbound SDES with failover")
         number_profile = row.get("number_profile", "")
         if "number_profile" in row and (not isinstance(number_profile, str) or number_profile not in number_profiles):
             raise ValueError(f"route for {source} and {number} references an unknown number profile")
@@ -592,6 +592,13 @@ def render_failover(config):
     codes = ' || '.join(f'($rs == {code} && $b2b_logic.ctx(failover_{code}) == "1")' for code in RETRYABLE_SIP_RESPONSES)
     return config + '''
 route[luminor_failover_reply] {
+    if ($b2b_logic.ctx(failover_peer_rtp_type) == "RTP/SAVP") {
+        if ($rm == "INVITE" && $rs > 100 && $rs < 200 && $rb != NULL) { exit; }
+        if ($rm == "INVITE" && $rs >= 200 && $rs < 300) {
+            b2b_handle_reply("require-sdes-answer");
+            exit;
+        }
+    }
     if ($rm == "INVITE" && $b2b_logic.ctx(failover_uris) != NULL &&
         $b2b_logic.entity(key) == $(b2b_logic.entity(key)[1])) {
         if (''' + codes + ''') {

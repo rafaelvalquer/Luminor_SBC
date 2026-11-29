@@ -197,3 +197,12 @@ O candidato OpenSIPS 3.6.10 passou a aceitar `reject-initial-answer` em `b2b_han
 Na VM Debian 13, a sinalização inicialmente passou e restou uma sessão RTPengine. A segunda compilação corrigiu a limpeza. Em `/var/tmp/luminor-sdes-reject-runtime.hkhd81/negative-clean/` constam 488 no chamador, ACK e BYE no tronco e zero sessões. A chamada SDES compatível no mesmo candidato confirmou 200 pacotes autenticados, áudio bidirecional e limpeza em `positive-clean/`. O verificador do chamador aceita `LUMINOR_LAB_REJECT_SDES_ANSWER=1` para testar o retorno 488 em um cenário TLS isolado que habilite a opção experimental.
 
 A configuração publicada continua recusando SDES com failover. A regra usada no laboratório selecionou somente a resposta RTP/AVP do fixture. A validação completa de SDP por fluxo e a integração da regra na configuração publicada seguem pendentes.
+
+
+### Política SDES por fluxo no compilador
+
+Em 29/11/2026, a configuração gerada passou a exigir SDES em todos os fluxos ativos da resposta 2xx ao INVITE inicial da rota de failover com SRTP na saída. O módulo valida transporte RTP/SAVP e atributo crypto por fluxo, exige pelo menos um fluxo de áudio ativo e aceita as suítes AES_CM_128_HMAC_SHA1_80 e AES_CM_128_HMAC_SHA1_32 com chave inline de 30 bytes. Respostas provisórias com SDP são suprimidas nessa rota.
+
+Com a configuração compilada e sem edição manual da rota, o caso válido autenticou 200 pacotes SRTP, entregou áudio bidirecional e zerou as sessões após BYE. O caso RTP/AVP recebeu 488 na entrada e ACK e BYE no tronco, com zero sessões residuais. Evidências em `/var/tmp/luminor-sdp-integrated.jNH5cI/` na VM. Repita com os módulos candidatos e `LUMINOR_LAB_COMPILED=1 LUMINOR_LAB_SIP_TRANSPORT=tls LUMINOR_LAB_SDES_CALLEE=1`. Use `LUMINOR_LAB_REJECT_SDES_ANSWER=1` no caso negativo.
+
+SDES na entrada e renegociação em diálogo continuam pendentes de homologação. As seções anteriores registram o bloqueio temporário e os ensaios de desenvolvimento.
