@@ -317,7 +317,7 @@ if [[ $transport == tls ]]; then
         if [[ $retries == 2 ]]; then
             grep -Eh '^m=audio [0-9]+ RTP/SAVP 8[[:space:]]*$' "$out"/alternate/*_messages.log > "$out/intermediate-media.txt"
         fi
-        if [[ ${LUMINOR_LAB_REJECT_SDES_ANSWER:-0} == 1 ]]; then
+        if [[ ${LUMINOR_LAB_REJECT_SDES_ANSWER:-0} != 0 ]]; then
             grep -F 'Incompatible dialog received ACK and BYE' "$out/call/uas.log"
         else
             grep -F 'PASS: authenticated and decrypted 200 PCMA packets over SRTP' "$out/call/uas.log"

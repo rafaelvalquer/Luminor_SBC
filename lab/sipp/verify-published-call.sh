@@ -38,9 +38,16 @@ trap cleanup EXIT
 sed "s/7000/$number/g" "${5:-$scenarios/p0-uac.xml}" > uac.xml
 reject_sdes=${LUMINOR_LAB_REJECT_SDES_ANSWER:-0}
 sdes_options=()
-if [[ $reject_sdes == 1 ]]; then
+if [[ $reject_sdes != 0 ]]; then
     [[ $transport == tls && ${LUMINOR_LAB_SDES_CALLEE:-0} == 1 ]]
-    sdes_options=(--plain-answer)
+    case $reject_sdes in
+        1) sdes_options=(--answer-mode plain) ;;
+        mixed)
+            sdes_options=(--answer-mode mixed)
+            sed -i -e 's/\r$//' -e '/^a=sendrecv$/a m=video 21002 RTP/AVP 31\na=rtpmap:31 H261/90000' uac.xml
+            ;;
+        *) exit 2 ;;
+    esac
     sed -i '/<recv response="200" rrs=/,$d' uac.xml
     cat >> uac.xml <<'XML'
   <recv response="488" timeout="10000"/>
@@ -85,7 +92,7 @@ callee=
 kill -TERM "$capture"
 wait "$capture"
 capture=
-if [[ $reject_sdes == 1 ]]; then
+if [[ $reject_sdes != 0 ]]; then
     grep -F 'Incompatible dialog received ACK and BYE' uas.log
     grep -Eh '^SIP/2.0 488 ' uac_*_messages.log > rejected-answer.txt
     if grep -Eh '^SIP/2.0 2[0-9][0-9] ' uac_*_messages.log; then exit 1; fi

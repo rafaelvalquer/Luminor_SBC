@@ -180,7 +180,7 @@ A homologação de SDES na entrada e da rejeição de uma resposta SDP incompat�
 
 ### Resposta incompatível a uma oferta SDES
 
-Em 29/11/2026, o endpoint de laboratório respondeu com um 200 contendo RTP/AVP a uma oferta RTP/SAVP. O OpenSIPS confirmou a chamada para o chamador com RTP/AVP. O endpoint recebeu ACK e BYE. A evidência está nos traces privados em `/var/tmp/luminor-p5-sdes-downgrade.CrVFTQ/run/` na VM. O endpoint aceita `--plain-answer` para reproduzir a resposta ao testar a próxima correção.
+Em 29/11/2026, o endpoint de laboratório respondeu com um 200 contendo RTP/AVP a uma oferta RTP/SAVP. O OpenSIPS confirmou a chamada para o chamador com RTP/AVP. O endpoint recebeu ACK e BYE. A evidência está nos traces privados em `/var/tmp/luminor-p5-sdes-downgrade.CrVFTQ/run/` na VM. O endpoint aceita `--answer-mode plain` para reproduzir a resposta ao testar a próxima correção.
 
 O compilador recusa SDES em grupos com failover até a rejeição do SDP incompatível ser implementada. O modo `LUMINOR_LAB_COMPILED=1 LUMINOR_LAB_SIP_TRANSPORT=tls LUMINOR_LAB_SDES_CALLEE=1` verifica esse bloqueio antes de iniciar as engines.
 
@@ -206,3 +206,6 @@ Em 29/11/2026, a configuração gerada passou a exigir SDES em todos os fluxos a
 Com a configuração compilada e sem edição manual da rota, o caso válido autenticou 200 pacotes SRTP, entregou áudio bidirecional e zerou as sessões após BYE. O caso RTP/AVP recebeu 488 na entrada e ACK e BYE no tronco, com zero sessões residuais. Evidências em `/var/tmp/luminor-sdp-integrated.jNH5cI/` na VM. Repita com os módulos candidatos e `LUMINOR_LAB_COMPILED=1 LUMINOR_LAB_SIP_TRANSPORT=tls LUMINOR_LAB_SDES_CALLEE=1`. Use `LUMINOR_LAB_REJECT_SDES_ANSWER=1` no caso negativo.
 
 SDES na entrada e renegociação em diálogo continuam pendentes de homologação. As seções anteriores registram o bloqueio temporário e os ensaios de desenvolvimento.
+
+
+Em 29/11/2026, o teste com `LUMINOR_LAB_REJECT_SDES_ANSWER=mixed` confirmou a validação por fluxo. A oferta ao alternativo continha áudio e vídeo ativos em RTP/SAVP. O alternativo devolveu áudio RTP/SAVP com chave SDES e vídeo RTP/AVP. O chamador recebeu 488 e nenhum 2xx. O alternativo recebeu ACK e BYE e o RTPengine ficou sem sessões. Evidências em `/var/tmp/luminor-sdes-mixed.4N6BAI/run/`. As regressões com mídia válida e resposta inteiramente RTP/AVP passaram em `/var/tmp/luminor-sdes-mixed-regression.vnuj9E/`.
