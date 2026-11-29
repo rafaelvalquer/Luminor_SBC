@@ -129,18 +129,20 @@ def render_routes(rows, trunks, listener, digest, profiles):
         raise ValueError("routes must be a non-empty list")
     routes = {}
     for row in rows:
-        fields = ("inbound", "outbound", "number")
+        prefix = isinstance(row, dict) and "prefix" in row
+        match_field = "prefix" if prefix else "number"
+        fields = ("inbound", "outbound", match_field)
         if isinstance(row, dict) and "media_profile" in row:
             fields += ("media_profile",)
         require_fields(row, fields)
-        source, destination, number = (row[key] for key in ("inbound", "outbound", "number"))
+        source, destination, number = (row[key] for key in ("inbound", "outbound", match_field))
         if not isinstance(source, str) or source not in trunks or trunks[source][0] != "inbound":
             raise ValueError("route must reference a configured inbound trunk")
         if not isinstance(destination, str) or destination not in trunks or trunks[destination][0] != "outbound":
             raise ValueError("route must reference a configured outbound trunk")
         if not isinstance(number, str) or not re.fullmatch(r"[0-9]{1,20}", number):
-            raise ValueError("route number must contain 1–20 ASCII digits")
-        key = (source, number)
+            raise ValueError(f"route {match_field} must contain 1–20 ASCII digits")
+        key = (source, prefix, number)
         if key in routes:
             raise ValueError(f"duplicate route for {source} and {number}")
         _, ip, port, transport = trunks[destination]
@@ -153,7 +155,9 @@ def render_routes(rows, trunks, listener, digest, profiles):
             raise ValueError(f"route for {source} and {number} references an unknown media profile")
         if media and profiles[media].uses_sdes and transport != "tls":
             raise ValueError(f"route for {source} and {number} requires TLS to protect SDES keys")
-        routes[key] = (f"{scheme}:{number}@{ip}:{port}{suffix}", media)
+        target = f"@{ip}:{port}{suffix}"
+        uri = f'"{scheme}:" + $rU + "{target}"' if prefix else f'"{scheme}:{number}{target}"'
+        routes[key] = (uri, media)
 
     lines = [f'if ($rd != "{listener}") {{',
              '    send_reply(404, "Unknown Trunk Destination");', "    exit;", "}",
@@ -163,11 +167,16 @@ def render_routes(rows, trunks, listener, digest, profiles):
              "if ($retcode == -3) {",
              '    send_reply(400, "Invalid Max-Forwards");', "    exit;", "}"]
     lines.extend(render_digest_policies(digest))
-    for index, ((source, number), (uri, media)) in enumerate(sorted(routes.items())):
+    ordered = sorted(routes, key=lambda key: (key[1], -len(key[2]) if key[1] else 0, key[0], key[2]))
+    for index, key in enumerate(ordered):
+        source, prefix, number = key
+        uri, media = routes[key]
         qualifier = "if" if index == 0 else "else if"
+        condition = (f'$rU =~ "^{number}[0-9]{{0,{20 - len(number)}}}$"'
+                     if prefix else f'$rU == "{number}"')
         lines.extend(
-            [f'{qualifier} ($var(ingress_trunk) == "{source}" && $rU == "{number}") {{',
-             f'    $ru = "{uri}";', f'    $var(media_profile) = "{media}";', "}"]
+            [f'{qualifier} ($var(ingress_trunk) == "{source}" && {condition}) {{',
+             f'    $ru = {uri};', f'    $var(media_profile) = "{media}";', "}"]
         )
     lines.extend(["else {", '    send_reply(404, "Unknown Trunk Destination");', "    exit;", "}"])
     return lines
