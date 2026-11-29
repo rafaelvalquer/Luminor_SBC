@@ -40,7 +40,7 @@ if [[ $silent == 1 ]]; then retry_code=408; fi
 [[ $status == 503 || $status == 486 || ${LUMINOR_LAB_COMPILED:-0} == 1 ]]
 hmr=${LUMINOR_LAB_FAILOVER_HMR:-0}
 [[ $hmr == 0 || ( $hmr == 1 && ${LUMINOR_LAB_COMPILED:-0} == 1 &&
-    ( $status == 486 || $exhaust == 1 ) && ${LUMINOR_LAB_SIP_TRANSPORT:-udp} == udp ) ]]
+    ( $status == 486 || $exhaust == 1 || $early == 1 ) && ${LUMINOR_LAB_SIP_TRANSPORT:-udp} == udp ) ]]
 transport=${LUMINOR_LAB_SIP_TRANSPORT:-udp}
 sipp_transport=()
 listener_flag=-Hlun
@@ -126,6 +126,9 @@ if sys.argv[8] == "1":
         {"name": "exhausted", "priority": 20, "direction": "inbound", "message": "response",
          "method": "INVITE", "inbound": "pbx", "prefix": "70", "header": "X-Lab-Final",
          "operation": "add", "value": "exhausted", "status_codes": [503, 504], "enabled": True},
+        {"name": "ringing", "priority": 10, "direction": "inbound", "message": "response",
+         "method": "INVITE", "inbound": "pbx", "prefix": "70", "header": "X-Lab-Ringing",
+         "operation": "add", "value": "alerting", "status_codes": [180], "enabled": True},
     ]
 output.write_text(json.dumps(profile))
 PY
@@ -443,8 +446,27 @@ fi
 if [[ $hmr == 1 && $call_exit == 0 ]]; then
     tshark -r "$out/call/call.pcap" -Y "sip.Status-Code == $status && ip.dst == 192.168.56.10"         -T fields -e udp.payload | tr -d ':' | python3 -c 'import sys; sys.stdout.buffer.write(bytes.fromhex(sys.stdin.read()))'         > "$out/final-response.sip"
     expected_hmr=busy
-    if [[ $exhaust == 1 ]]; then expected_hmr=exhausted; fi
+    if [[ $exhaust == 1 || $early == 1 ]]; then expected_hmr=exhausted; fi
     grep -Ei "^x-lab-final: $expected_hmr[[:space:]]*$" "$out/final-response.sip"
+    if [[ $early == 1 ]]; then
+        for endpoint in 10 30; do
+            tshark -r "$out/call/call.pcap" -Y "sip.Status-Code == 180 && ip.addr == 192.168.56.$endpoint" \
+                -T fields -e udp.payload | tr -d ':' | python3 -c 'import sys; sys.stdout.buffer.write(bytes.fromhex(sys.stdin.read()))' \
+                > "$out/ringing-$endpoint.sip"
+        done
+        grep -Ei '^x-lab-ringing: alerting[[:space:]]*$' "$out/ringing-10.sip"
+        if grep -Ei '^x-lab-ringing:' "$out/final-response.sip"; then exit 1; fi
+        python3 "$compiler" "$out/profile.json" --simulate-response-headers pbx 7000 "$out/ringing-30.sip" \
+            > "$out/ringing-preview.json"
+        python3 - "$out/ringing-preview.json" <<'PY'
+import json
+from pathlib import Path
+import sys
+
+preview = json.loads(Path(sys.argv[1]).read_text())
+assert preview["added"] == [{"header": "x-lab-ringing", "before": [], "after": ["alerting"], "rule": "ringing"}]
+PY
+    fi
     responder=192.168.56.30
     if [[ $exhaust == 1 ]]; then responder=192.168.56.31; fi
     tshark -r "$out/call/call.pcap" -Y "sip.Status-Code == $status && ip.src == $responder" \

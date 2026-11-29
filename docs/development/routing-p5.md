@@ -302,3 +302,10 @@ O pacote de bancada 0.1.0-lab6 foi construído em /var/tmp/luminor-hmr-final-pac
 
 
 As regras de resposta aceitam o campo opcional `status_codes` com até 16 códigos finais distintos de 200 a 699. O filtro é combinado com tronco, prefixo e demais condições. Na regressão de 29/11/2026 em `/var/tmp/luminor-hmr-status-final.MeGVZu/`, o 486 recebeu `X-Lab-Final: busy` e o 503 após esgotamento recebeu `X-Lab-Final: exhausted`. A prévia de cada resposta original coincidiu com o cabeçalho entregue. Ambos os chamadores confirmaram com ACK e o RTPengine ficou sem sessões.
+
+
+### Regras explícitas para respostas provisórias
+
+O campo `status_codes` aceita códigos de 101 a 699. A regra só alcança respostas provisórias quando o código consta na lista. A CLI e a API aceitam essas respostas e recusam 100 Trying. A configuração continua sujeita à política de mídia, que suprime provisórias com SDP em rotas protegidas de failover.
+
+Em 29/11/2026, a captura em `/var/tmp/luminor-p5-hmr-provisional.62TnVh/run/` confirmou `X-Lab-Ringing: alerting` no 180 e `X-Lab-Final: exhausted` no 503. O 503 chegou ao chamador sem retry após o 180 e foi confirmado com ACK. O RTPengine ficou sem sessões. A prévia da resposta original coincidiu com a captura. A aceitação em `/var/tmp/luminor-hmr-api-build.pABabN/acceptance-provisional/` confirmou regras distintas para 180 e 200 e a recusa de 100.

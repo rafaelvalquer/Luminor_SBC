@@ -81,9 +81,9 @@ def read_header_rules(rows, trunks):
         statuses = row.get("status_codes", [])
         if "status_codes" in row and (
                 scope[1] != "response" or not isinstance(statuses, list) or not 1 <= len(statuses) <= 16
-                or any(type(code) is not int or not 200 <= code <= 699 for code in statuses)
+                or any(type(code) is not int or not 101 <= code <= 699 for code in statuses)
                 or len(set(statuses)) != len(statuses)):
-            raise ValueError("header rule status_codes requires distinct final response codes")
+            raise ValueError("header rule status_codes requires distinct non-100 response codes")
         if row["enabled"]:
             rules.append(HeaderRule(name, priority, inbound, prefix, header.lower(), operation, value, match_value, pattern, scope[1] == "response", tuple(statuses)))
     return sorted(rules, key=lambda rule: (rule.header, rule.priority, rule.name))
@@ -99,7 +99,7 @@ def render_header_rules(rules, inbound, number):
             prefix = f' && {number} =~ "^{rule.prefix}"' if rule.prefix else ""
             match = f' && $hdr({header}) == "{rule.match_value}"' if rule.match_value is not None else ""
             pattern = f' && $hdr({header}) =~ "^{rule.pattern}$"' if rule.pattern is not None else ""
-            status = ""
+            status = " && $rs >= 200" if rule.response else ""
             if rule.status_codes:
                 status = " && (" + " || ".join(f"$rs == {code}" for code in rule.status_codes) + ")"
             lines.append(f'{keyword} ({inbound} == "{rule.inbound}"{prefix}{match}{pattern}{status}) {{')
@@ -111,7 +111,8 @@ def render_header_rules(rules, inbound, number):
             elif rule.operation in ("replace", "regex_replace"):
                 lines.append(f'    append_hf("{header}: {rule.value}\\r\\n");')
             lines.append("}")
-        lines.extend(['else {', f'    remove_hf("{header}");', '}'])
+        fallback = "else if ($rs >= 200) {" if candidates[0].response else "else {"
+        lines.extend([fallback, f'    remove_hf("{header}");', '}'])
     return lines
 
 
@@ -130,9 +131,9 @@ def simulate_headers(profile, inbound, raw, response_number=None):
     if response:
         if not re.fullmatch(r"[0-9]{1,20}", response_number):
             raise ValueError("expected the original numeric SIP user")
-        status_line = re.fullmatch(r"SIP/2\.0 ([2-6][0-9]{2})(?: .*)?", start)
+        status_line = re.fullmatch(r"SIP/2\.0 (1(?:0[1-9]|[1-9][0-9])|[2-6][0-9]{2})(?: .*)?", start)
         if status_line is None:
-            raise ValueError("expected a final response to an initial INVITE")
+            raise ValueError("expected a non-100 response to an initial INVITE")
         response_status = int(status_line[1])
     elif request is None:
         raise ValueError("expected an initial INVITE addressed to a numeric SIP user")
@@ -174,9 +175,12 @@ def simulate_headers(profile, inbound, raw, response_number=None):
         before = values(header)
         rule = next((item for item in rules if item.header == header and item.inbound == inbound
                      and number.startswith(item.prefix)
-                     and (not item.status_codes or response_status in item.status_codes)
+                     and (response_status in item.status_codes if item.status_codes
+                          else response_status is None or response_status >= 200)
                      and (item.match_value is None or before[:1] == [item.match_value])
                      and (item.pattern is None or (before and re.fullmatch(item.pattern, before[0], re.IGNORECASE | re.ASCII)))), None)
+        if rule is None and response_status is not None and response_status < 200:
+            continue
         if rule is not None and rule.operation == "add" and before:
             continue
         headers = [(name, lines) for name, lines in headers if name != header]
@@ -706,7 +710,7 @@ def render_response_hmr(config, rules):
         !b2b_init_request("luminor_hmr", , , "luminor_hmr_reply")) {''', 1)
     anchor = "route[luminor_failover_reply] {\n"
     rules = render_header_rules(rules, "$b2b_logic.ctx(hmr_inbound)", "$b2b_logic.ctx(hmr_number)")
-    policy = """    if ($rm == "INVITE" && $rs >= 200 && $rs < 700 && is_present_hf("CSeq") &&
+    policy = """    if ($rm == "INVITE" && $rs > 100 && $rs < 700 && is_present_hf("CSeq") &&
         $b2b_logic.ctx(hmr_inbound) != NULL &&
         ($b2b_logic.ctx(hmr_cseq) == NULL || $b2b_logic.ctx(hmr_cseq) == $cs) &&
         $b2b_logic.entity(key) == $(b2b_logic.entity(key)[1])) {
@@ -1018,7 +1022,7 @@ def main():
     mode.add_argument("--simulate", nargs=2, metavar=("INBOUND", "NUMBER"), help="explain a local routing decision")
     mode.add_argument("--simulate-headers", nargs=2, metavar=("INBOUND", "SIP_FILE"), help="preview initial INVITE header rules")
     mode.add_argument("--simulate-response-headers", nargs=3, metavar=("INBOUND", "NUMBER", "SIP_FILE"),
-                      help="preview header rules on a final initial INVITE response")
+                      help="preview header rules on an initial INVITE response")
     parser.add_argument("--register", action="store_true", help="enable the local P1 registrant database")
     parser.add_argument("--at", help="simulation time in UTC (YYYY-MM-DDTHH:MM:SSZ)")
     parser.add_argument("--call-id", help="inbound SIP Call-ID for weighted simulations")

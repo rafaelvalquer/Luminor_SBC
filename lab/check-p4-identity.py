@@ -105,6 +105,8 @@ def verify_revision(admin, viewer, operator):
     ]
     profile["header_rules"].append({**profile["header_rules"][0], "name": "reply", "direction": "inbound",
                                     "message": "response", "header": "X-Lab-Reply", "value": "approved"})
+    profile["header_rules"].append({**profile["header_rules"][-1], "name": "ringing", "priority": 5,
+                                    "status_codes": [180], "value": "alerting"})
     executor = os.environ.get("LUMINOR_LAB_EXECUTOR")
     if executor:
         profile["listener"] = "172.26.2.110"
@@ -180,8 +182,13 @@ def verify_revision(admin, viewer, operator):
             "response preview altered unexpected fields")
     call("POST", "routing/simulate-headers", 403, response_request, viewer)
     call("POST", "routing/simulate-headers", 400, {**response_request, "number": "abc"}, operator)
+    provisional = call("POST", "routing/simulate-headers", 200,
+                       {**response_request, "message": sip_response.replace("200 OK", "180 Ringing")}, operator)
+    require(provisional["decision"]["added"] ==
+            [{"header": "x-lab-reply", "before": [], "after": ["alerting"], "rule": "ringing"}],
+            "provisional response preview chose the wrong rule")
     rejected = call("POST", "routing/simulate-headers", 422,
-                    {**response_request, "message": sip_response.replace("200 OK", "180 Ringing")}, operator)
+                    {**response_request, "message": sip_response.replace("200 OK", "100 Trying")}, operator)
     require(rejected.get("errors"), "response preview omitted validation details")
     bad_preview = call("POST", "routing/simulate-headers", 422, {**preview_request, "message": "invalid"}, operator)
     require(bad_preview.get("errors"), "HMR preview did not return validation details")
