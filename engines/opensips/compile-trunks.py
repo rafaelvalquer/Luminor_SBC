@@ -408,6 +408,7 @@ class RouteGroup:
     failover_retries: int
     failover_responses: tuple[int, ...]
     disabled_members: tuple[str, ...]
+    availability: str
 
 
 def read_route_groups(rows, trunks):
@@ -420,7 +421,12 @@ def read_route_groups(rows, trunks):
         fields = ("strategy", "currency", "members")
         if isinstance(row, dict) and "failover" in row:
             fields += ("failover",)
+        if isinstance(row, dict) and "availability" in row:
+            fields += ("availability",)
         require_fields(row, fields)
+        availability = row.get("availability", "static")
+        if availability not in ("static", "probe"):
+            raise ValueError(f"{name}: invalid route group availability policy")
         strategy, currency, members = row["strategy"], row["currency"], row["members"]
         if strategy not in ("priority", "least_cost", "weighted"):
             raise ValueError(f"{name}: invalid route group strategy")
@@ -472,6 +478,8 @@ def read_route_groups(rows, trunks):
                 disabled.append(trunk)
         if not ordered:
             raise ValueError(f"{name}: route group must have an enabled member")
+        if availability == "probe" and (strategy == "weighted" or any(member.tariffs for member in ordered)):
+            raise ValueError(f"{name}: probe-based availability requires a static ordering")
         if strategy == "least_cost":
             ordered.sort(key=lambda member: (member.cost_micros_per_minute, member.priority, member.trunk))
         elif strategy == "priority":
@@ -493,7 +501,7 @@ def read_route_groups(rows, trunks):
                 raise ValueError(f"{name}: failover requires static priority or cost ordering")
             responses = tuple(sorted(configured_responses))
         groups[name] = RouteGroup(strategy, currency, tuple(ordered), min(retries, len(ordered) - 1),
-                                  responses, tuple(sorted(disabled)))
+                                  responses, tuple(sorted(disabled)), availability)
     return groups
 
 
@@ -643,6 +651,35 @@ def render_weighted_selection(group):
     return lines
 
 
+def render_probe_selection(route, number_uri, domain_proxy):
+    lines = ['$var(healthy_target) = "";', '$var(healthy_queue) = "";', '$var(healthy_retries) = 0;']
+    for member in route.group.members:
+        target = route.domain_target(member.target) if route.request_domain else member.target
+        proxy = f"^{route.scheme}:{member.target[1:]}" if domain_proxy else ""
+        lines.extend([
+            f"if ($shv(probe_state_{member.trunk}) == 1) {{",
+            '    if ($var(healthy_target) == "") {',
+            f'        $var(healthy_target) = "{target}";',
+        ])
+        if route.request_domain:
+            lines.append(f'        $du = "{route.scheme}:{member.target[1:]}";')
+        lines.append("    }")
+        if route.group.failover_retries:
+            lines.extend([
+                f"    else if ($var(healthy_retries) < {route.group.failover_retries}) {{",
+                f'        $var(healthy_queue) = $var(healthy_queue) + {number_uri} + "{target}{route.uri_parameters}{proxy}|";',
+                "        $var(healthy_retries) = $var(healthy_retries) + 1;",
+                "    }",
+            ])
+        lines.append("}")
+    lines.extend(['if ($var(healthy_target) == "") {',
+                  '    send_reply(503, "No Healthy Trunk");', "    exit;", "}"])
+    if route.group.failover_retries:
+        lines.extend(['if ($var(healthy_retries) > 0) {',
+                      '    $b2b_logic.ctx(failover_uris) = $var(healthy_queue);', '}'])
+    return lines
+
+
 def render_routes(routes, listener, digest, domain_proxy=False):
     lines = [f'if ($rd != "{listener}") {{',
              '    send_reply(404, "Unknown Trunk Destination");', "    exit;", "}",
@@ -672,7 +709,10 @@ def render_routes(routes, listener, digest, domain_proxy=False):
             number_uri = f'"{route.scheme}:{number}"'
             uri = f'"{route.scheme}:{number}" + {target}' if (weighted or tariffed) else f'"{route.scheme}:{number}{route.target}"'
         lines.append(f'{qualifier} ($var(ingress_trunk) == "{route.inbound}" && {condition}) {{')
-        if weighted:
+        probed = route.group is not None and route.group.availability == "probe"
+        if probed:
+            lines.extend(f"    {line}" for line in render_probe_selection(route, number_uri, domain_proxy))
+        elif weighted:
             lines.extend(f'    {line}' for line in render_weighted_selection(route.group))
         elif tariffed:
             lines.extend(f'    {line}' for line in render_tariff_selection(route.group))
@@ -684,12 +724,14 @@ def render_routes(routes, listener, digest, domain_proxy=False):
                 proxy = f"^{route.scheme}:{member.target[1:]}" if domain_proxy else ""
                 entries.append(f'{number_uri} + "{target_uri}{route.uri_parameters}{proxy}|"')
             queue = ' + '.join(entries)
-            lines.extend([f'    $b2b_logic.ctx(failover_uris) = {queue};', '    $var(failover_enabled) = 1;'])
+            if not probed:
+                lines.append(f'    $b2b_logic.ctx(failover_uris) = {queue};')
+            lines.append('    $var(failover_enabled) = 1;')
             for code in route.group.failover_responses:
                 lines.append(f'    $b2b_logic.ctx(failover_{code}) = "1";')
         if route.uri_parameters:
             uri += f' + "{route.uri_parameters}"'
-        if route.request_domain:
+        if route.request_domain and not probed:
             if weighted or tariffed:
                 target_var = "weighted_target" if weighted else "tariff_target"
                 lines.append(f'    $du = "{route.scheme}:" + $(var({target_var}){{s.substr,1,0}});')
@@ -698,6 +740,8 @@ def render_routes(routes, listener, digest, domain_proxy=False):
                 lines.append(f'    $du = "{route.scheme}:{route.target[1:]}";')
                 domain_target = f'"{route.domain_target(route.target)}"'
             uri = f'{number_uri} + {domain_target} + "{route.uri_parameters}"'
+        if probed:
+            uri = f'{number_uri} + $var(healthy_target) + "{route.uri_parameters}"'
         lines.extend([f'    $ru = {uri};', f'    $var(media_profile) = "{route.media}";', "}"])
     lines.extend(["else {", '    send_reply(404, "Unknown Trunk Destination");', "    exit;", "}"])
     return lines
@@ -1037,6 +1081,12 @@ def read_profile(profile):
         raise ValueError("TLS trunks and the top-level TLS settings must be configured together")
     number_profiles = read_number_profiles(profile.get("number_profiles", {}))
     groups = read_route_groups(profile.get("route_groups", {}), trunks)
+    probe_settings = profile.get("trunk_probes", {})
+    probe_names = probe_settings.get("trunks", []) if isinstance(probe_settings, dict) else []
+    for name, group in groups.items():
+        if group.availability == "probe" and (not isinstance(probe_names, list)
+                or any(member.trunk not in probe_names for member in group.members)):
+            raise ValueError(f"{name}: probe-based availability requires probes for all enabled members")
     routes = read_routes(profile["routes"], trunks, profiles, number_profiles, groups)
     header_rules = read_header_rules(profile.get("header_rules", []), trunks)
     return listener, trunks, digest, profiles, transports, routes, header_rules
@@ -1194,6 +1244,9 @@ def simulate(profile, inbound, number, instant, call_id=None):
                                      "currency": route.group.currency,
                                      "cost_micros_per_minute": cost,
                                      "alternatives": [member.trunk for member in members[1:]]}
+                if route.group.availability == "probe":
+                    selected["group"]["availability"] = "probe"
+                    selected["group"]["runtime_health_applied"] = False
                 if route.group.disabled_members:
                     selected["group"]["disabled_members"] = route.group.disabled_members
                 if route.group.failover_retries:

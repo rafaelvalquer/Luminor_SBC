@@ -10,16 +10,28 @@ fi
 [[ $(stat -Lc %i /proc/self/ns/net) != "$(stat -Lc %i /proc/1/ns/net)" ]]
 [[ $(ip -o link show | wc -l) == 1 && -z $(ip route show default) ]]
 ip link set lo up
-for address in 192.168.56.{10,20,30}; do ip addr add "$address/32" dev lo; done
+for address in 192.168.56.{10,20,30,31}; do ip addr add "$address/32" dev lo; done
 mkdir -- "$out"
 python3 "$repo/lab/render-p0.py" --uac 192.168.56.10 --sbc 192.168.56.20 --uas 192.168.56.30 --out "$out/config"
-python3 - "$repo/engines/opensips/templates/p1-trunks.example.json" <<'PY' > "$out/profile.json"
+routing=${LUMINOR_LAB_PROBE_ROUTING:-0}
+python3 - "$repo/engines/opensips/templates/p1-trunks.example.json" "$routing" <<'PY' > "$out/profile.json"
 import json
 from pathlib import Path
 import sys
 
 profile = json.loads(Path(sys.argv[1]).read_text())
 profile["trunk_probes"] = {"interval": 5, "trunks": ["operator_a"]}
+if sys.argv[2] == "1":
+    profile["trunk_probes"]["trunks"].append("operator_b")
+    profile["route_groups"] = {"probe": {
+        "strategy": "priority", "currency": "BRL", "availability": "probe",
+        "members": [
+            {"trunk": "operator_a", "priority": 1, "cost_micros_per_minute": 10},
+            {"trunk": "operator_b", "priority": 2, "cost_micros_per_minute": 10},
+        ],
+        "failover": {"retries": 1, "responses": [503]},
+    }}
+    profile["routes"] = [{"inbound": "pbx", "route_group": "probe", "prefix": "70"}]
 print(json.dumps(profile))
 PY
 python3 "$repo/engines/opensips/compile-trunks.py" "$out/profile.json" --out "$out/generated.cfg"
@@ -32,31 +44,10 @@ cleanup() {
 }
 trap cleanup EXIT
 touch "$out/respond"
-python3 -u - "$out/respond" <<'PY' > "$out/responder.log" 2>&1 &
-from pathlib import Path
-import socket
-import sys
-
-with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as endpoint:
-    endpoint.bind(("192.168.56.30", 5060))
-    while True:
-        datagram, remote = endpoint.recvfrom(8192)
-        text = datagram.decode("ascii")
-        start, *fields = text.split("\r\n")
-        assert remote[0] == "192.168.56.20" and start.startswith("OPTIONS ")
-        if not Path(sys.argv[1]).is_file():
-            print("OPTIONS ignored")
-            continue
-        headers = dict(line.split(": ", 1) for line in fields if ": " in line)
-        reply = ["SIP/2.0 200 OK", f"Via: {headers['Via']}", f"From: {headers['From']}",
-                 f"To: {headers['To']};tag=probe", f"Call-ID: {headers['Call-ID']}",
-                 f"CSeq: {headers['CSeq']}", "Content-Length: 0", "", ""]
-        endpoint.sendto("\r\n".join(reply).encode("ascii"), remote)
-        print("OPTIONS answered")
-PY
+python3 -u "$repo/lab/sipp/probe-trunks.py" serve "$out" > "$out/responder.log" 2>&1 &
 responder=$!
 python3 -u "$repo/lab/run-p0-sbc.py" --config-dir "$out/config" \
-    --module-dir /usr/lib/x86_64-linux-gnu/opensips/modules --logs "$out/engines" > "$out/launcher.log" 2>&1 &
+    --module-dir "${LUMINOR_LAB_MODULE_DIR:-/usr/lib/x86_64-linux-gnu/opensips/modules}" --logs "$out/engines" > "$out/launcher.log" 2>&1 &
 engine=$!
 wait_count() {
     local expected=$1 needle=$2 actual
@@ -70,8 +61,32 @@ wait_count() {
     return 1
 }
 wait_count 1 'Luminor trunk probe operator_a up (200)'
+if [[ $routing == 1 ]]; then
+    wait_count 1 'Luminor trunk probe operator_b up (200)'
+    touch "$out/retry"
+    python3 "$repo/lab/sipp/probe-trunks.py" invite retry
+    rm -- "$out/retry"
+    grep -Fx 'INVITE retry 192.168.56.30' "$out/responder.log"
+    grep -Fx 'INVITE retry 192.168.56.31' "$out/responder.log"
+fi
 rm -- "$out/respond"
 wait_count 1 'Luminor trunk probe operator_a down (timeout)'
+if [[ $routing == 1 ]]; then
+    python3 "$repo/lab/sipp/probe-trunks.py" invite during
+    grep -Fx 'INVITE during 192.168.56.31' "$out/responder.log"
+    if grep -Fx 'INVITE during 192.168.56.30' "$out/responder.log"; then exit 1; fi
+fi
 touch "$out/respond"
 wait_count 2 'Luminor trunk probe operator_a up (200)'
+if [[ $routing == 1 ]]; then
+    python3 "$repo/lab/sipp/probe-trunks.py" invite recovered
+    grep -Fx 'INVITE recovered 192.168.56.30' "$out/responder.log"
+    if grep -Fx 'INVITE recovered 192.168.56.31' "$out/responder.log"; then exit 1; fi
+    touch "$out/silence-all"
+    wait_count 2 'Luminor trunk probe operator_a down (timeout)'
+    wait_count 1 'Luminor trunk probe operator_b down (timeout)'
+    python3 "$repo/lab/sipp/probe-trunks.py" invite unavailable
+    if grep -F 'INVITE unavailable ' "$out/responder.log"; then exit 1; fi
+    echo 'PASS: no healthy trunk returned 503 without an outbound INVITE'
+fi
 grep -F 'Luminor trunk probe operator_a' "$out/engines/opensips.log" | tee "$out/transitions.log"

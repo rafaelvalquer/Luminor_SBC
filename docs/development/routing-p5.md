@@ -348,4 +348,13 @@ Em 29/11/2026, o cenário `LUMINOR_LAB_FAILOVER_DISABLED=1` em `/var/tmp/luminor
 
 A configuração opcional `"trunk_probes": {"interval": 5, "trunks": ["operator_a"]}` ativa OPTIONS periódicos do OpenSIPS aos endereços privados configurados. O intervalo aceito vai de 5 a 300 segundos. O OpenSIPS correlaciona a resposta por Call-ID, endereço, porta e transporte. Um 2xx marca o tronco disponível e a ausência de sucesso por dois intervalos marca indisponibilidade. As transições são registradas no log da engine.
 
-Na VM Debian 13, `sudo bash lab/verify-p5-trunk-probes.sh /var/tmp/luminor-probe-teste` confirmou a sequência disponível → indisponível por silêncio → disponível. Evidências em `/var/tmp/luminor-trunk-probe-valid.5vLAVE/`. A seleção de rotas por estado observado e a validação das sondas TCP e TLS permanecem pendentes.
+Na VM Debian 13, `sudo bash lab/verify-p5-trunk-probes.sh /var/tmp/luminor-probe-teste` confirmou a sequência disponível → indisponível por silêncio → disponível. Evidências em `/var/tmp/luminor-trunk-probe-valid.5vLAVE/`. A seleção por estado observado está descrita abaixo. A validação das sondas TCP e TLS permanece pendente.
+
+
+### Seleção por disponibilidade observada
+
+Em grupos de ordenação estática, use `"availability": "probe"` e configure sondas para todos os membros habilitados. Apenas membros com sucesso recente entram na seleção e na fila inicial de retries. O SBC retorna 503 quando nenhum membro está saudável, inclusive antes da primeira sonda bem-sucedida. A prévia estática indica `runtime_health_applied: false`. A fila usa o estado observado na chegada do INVITE. Os grupos ponderados e com tarifas vigentes ainda usam a política estática de disponibilidade.
+
+Em 29/11/2026, `LUMINOR_LAB_PROBE_ROUTING=1` com os módulos candidatos validou retry entre membros saudáveis, desvio para o alternativo enquanto o primário estava indisponível e retorno ao primário após recuperação. Quando ambos ficaram indisponíveis, a entrada recebeu 503 sem INVITE de saída. Evidências em `/var/tmp/luminor-p5-probe-routing-final.tj1XJX/`.
+
+A regressão de controle sem sondagem em /var/tmp/luminor-p5-probe-static.4391sO/ preservou failover, áudio bidirecional e limpeza após BYE.
