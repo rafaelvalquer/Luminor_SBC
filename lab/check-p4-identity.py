@@ -1,6 +1,7 @@
 """Assert P4 identity and diagnostic behavior without writing secrets to logs."""
 
 import base64
+from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import hmac
 from http.client import HTTPConnection
@@ -24,6 +25,10 @@ def call(method, path, expected, payload=None, token=None):
         response = connection.getresponse()
         body = response.read()
         print(f"{method} {path.split('?')[0]} -> {response.status}", flush=True)
+        if isinstance(expected, tuple):
+            if response.status not in expected:
+                raise RuntimeError(f"expected HTTP {expected} for {path}, received {response.status}")
+            return response.status, json.loads(body) if body else None
         if response.status != expected:
             raise RuntimeError(f"expected HTTP {expected} for {path}, received {response.status}")
         return json.loads(body) if body else None
@@ -113,6 +118,7 @@ def verify_revision(admin, viewer):
     call("GET", f"{target_path}/compare?base={revision_id}", 403, token=viewer)
     request = {"revision_id": revision_id}
     require(call("POST", "config/validate", 200, request, admin)["result"] == "approved", "expected approval")
+    verify_deployment_request(admin, viewer, revision_id, target["id"])
     # Simulate compiler drift in the disposable database only.
     subprocess.run(["psql", "-Xq", "-v", "ON_ERROR_STOP=1", "-v", f"revision={revision_id}"],
                    input="UPDATE luminor.configuration_revisions SET opensips_sha256=repeat('0', 64) "
@@ -120,6 +126,24 @@ def verify_revision(admin, viewer):
     require(call("POST", "config/validate", 409, request, admin)["result"] == "artifact_changed",
             "expected artifact divergence")
     return revision_id
+
+
+def verify_deployment_request(admin, viewer, revision_id, unapproved_id):
+    request = {"revision_id": revision_id, "restart_authorized": True}
+    call("POST", "config/publish", 403, request, viewer)
+    call("POST", "config/publish", 409, {**request, "revision_id": unapproved_id}, admin)
+    call("POST", "config/rollback", 409, request, admin)
+    with ThreadPoolExecutor(max_workers=2) as workers:
+        jobs = [workers.submit(call, "POST", "config/publish", (202, 409), request, admin) for _ in range(2)]
+        accepted, rejected = sorted((job.result() for job in jobs), key=lambda result: result[0])
+    status, deployment = accepted
+    require(status == 202 and rejected[0] == 409, "exactly one concurrent request must be accepted")
+    require(deployment["status"] == "pending" and deployment["revision_id"] == revision_id
+            and deployment["restart_authorized"] and deployment["operation"] == "publish",
+            "incorrect persisted deployment")
+    path = f"config/deployments/{deployment['id']}"
+    require(call("GET", path, 200, token=admin) == deployment, "deployment lookup differs from request")
+    call("GET", path, 403, token=viewer)
 
 
 def main():

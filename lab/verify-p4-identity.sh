@@ -65,6 +65,7 @@ GRANT INSERT (username, password_hash, role_name) ON luminor.users TO luminor_la
 GRANT UPDATE (revoked_at) ON luminor.sessions TO luminor_lab_api;
 GRANT UPDATE ON luminor.user_totp TO luminor_lab_api;
 GRANT SELECT, INSERT ON luminor.configuration_revisions, luminor.configuration_validations TO luminor_lab_api;
+GRANT SELECT, INSERT ON luminor.configuration_deployments TO luminor_lab_api;
 SQL
 printf 'postgresql://luminor_lab_api@127.0.0.1/luminor_identity?sslmode=disable\n' > "$out/db-url"
 openssl rand -hex 32 > "$out/totp-key"
@@ -97,3 +98,4 @@ grep -Fx 'config.draft.create|2' "$out/audit.txt"
 grep -Fx 'config.validate.approved|1' "$out/audit.txt"
 grep -Fx 'config.validate.artifact_changed|1' "$out/audit.txt"
 grep -Fx 'config.validate.unavailable|1' "$out/audit.txt"
+grep -Fx 'config.publish.requested|1' "$out/audit.txt"
