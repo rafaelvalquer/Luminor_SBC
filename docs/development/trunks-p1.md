@@ -118,3 +118,14 @@ No OpenSIPS 3.6.10-1, o intervalo padrão de 100 segundos impediu carregar o reg
 Os logs brutos estão em /var/tmp/luminor-p1-register.D0Blrf. O PostgreSQL temporário encerrou ao fim do cenário. Para reproduzir no Debian 13, instale postgresql-17, opensips-postgres-module e opensips-postgres-dbschema da versão correspondente do OpenSIPS. Em um checkout confiável, execute `sudo bash lab/run-p1-register-isolated.sh /var/tmp/luminor-p1-register-novo`. O runner usa namespace sem interface externa e cluster exclusivo de teste.
 
 Na variante de chamada TLS, as tentativas nativa e TLS 1.2 do SIPp falharam no envio antes do primeiro INVITE com SSL_ERROR_WANT_READ. Os logs estão em /var/tmp/luminor-p1-tls-call.QtjsBN e /var/tmp/luminor-p1-tls-call.GrI1wg. O OPTIONS autenticado observado anteriormente permanece válido. A chamada completa e a validação de egresso continuam em aberto.
+
+## Chamada mTLS e validação de certificados nas duas direções
+
+O runner `sudo bash lab/run-p1-tls-isolated.sh /var/tmp/p1-tls-valid` cria certificados efêmeros e completa INVITE, ACK e BYE com dois diálogos SIPp. Um adaptador Python local verifica as cadeias e termina TLS nas pontas do laboratório. As duas conexões com o OpenSIPS negociaram TLS 1.3. Cada ponta recebeu 200 pacotes PCMA sem lacunas ou duplicatas, com 4,00 segundos e o tom esperado nas 20 janelas analisadas. Após o BYE, a lista do RTPengine ficou vazia.
+
+O runner também confirma recusa de cliente sem certificado e de cliente com certificado fora da CA. Com `sudo bash lab/run-p1-tls-isolated.sh /var/tmp/p1-tls-invalid invalid-egress`, o OpenSIPS recusou o certificado autoassinado do destino, com erro de verificação no log e sem entrega de INVITE ao UAS. Os adaptadores e os endpoints SIPp ficam no mesmo namespace sem interface externa.
+
+| Captura em /var/tmp/luminor-p1-mtls.QIdDW1 | SHA-256 |
+| --- | --- |
+| valid/call.pcap | ee4b0b745d4378094adb36f94dd7af9bbd7155921e637c021f760dbb7d485953 |
+| invalid-egress/call.pcap | 7e2ee1a054e793d6fc584872457c16b05a276651cf09a679e61dba96c939e933 |
