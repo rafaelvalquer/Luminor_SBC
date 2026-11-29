@@ -83,7 +83,7 @@ def verify_totp(password):
     require(row.strip() == "48|t", "expected an enabled account with a sealed TOTP secret")
 
 
-def verify_revision(admin, viewer):
+def verify_revision(admin, viewer, operator):
     profile = json.loads(Path(os.environ["LUMINOR_LAB_PROFILE"]).read_text(encoding="utf-8"))
     executor = os.environ.get("LUMINOR_LAB_EXECUTOR")
     if executor:
@@ -101,6 +101,17 @@ def verify_revision(admin, viewer):
     require(hashlib.sha256(canonical).hexdigest() == revision["profile_sha256"], "profile hash differs")
     require(hashlib.sha256(stored["opensips_config"].encode()).hexdigest() == revision["opensips_sha256"],
             "artifact hash differs")
+    simulation = {"revision_id": revision_id, "inbound": "pbx", "number": "7000"}
+    result = call("POST", "routing/simulate", 200, simulation, operator)
+    decision = result["decision"]
+    require(result["revision_id"] == revision_id and decision["profile_sha256"] == revision["profile_sha256"]
+            and decision["artifact_sha256"] == revision["opensips_sha256"], "simulation revision or hashes differ")
+    require(decision["selected"]["outbound"] == "operator_a"
+            and decision["selected"]["uri"] == "sip:7000@192.168.56.30:5060", "unexpected simulated route")
+    require(call("POST", "routing/simulate", 200, {**simulation, "number": "7999"}, operator)["decision"]["selected"] is None,
+            "unmatched number unexpectedly selected a route")
+    call("POST", "routing/simulate", 403, simulation, viewer)
+    call("POST", "routing/simulate", 404, {**simulation, "revision_id": 9223372036854775807}, operator)
     same = call("GET", f"{path}/compare?base={revision_id}", 200, token=admin)
     require(same["removed"] == same["added"] == [] and not same["restart_required"],
             "identical comparison requires no restart")
@@ -145,6 +156,7 @@ def verify_revision(admin, viewer):
                          "WHERE id=:'revision';\n", text=True, check=True)
     require(call("POST", "config/validate", 409, request, admin)["result"] == "artifact_changed",
             "expected artifact divergence")
+    call("POST", "routing/simulate", 409, simulation, operator)
     return revision_id
 
 
@@ -440,12 +452,12 @@ def main():
     call("GET", "users", 403, token=viewer)
     active = Path("/etc/luminor/sbc/opensips.cfg")
     active_hash = hashlib.sha256(active.read_bytes()).hexdigest()
-    revision_id = verify_revision(admin, viewer)
+    password = secrets.token_urlsafe(24)
+    call("POST", "users", 201, {"username": "laboperator", "password": password, "role": "operator"}, admin)
+    operator = login("laboperator", password)
+    revision_id = verify_revision(admin, viewer, operator)
     if os.environ.get("LUMINOR_LAB_EXECUTOR"):
         active_hash = hashlib.sha256(active.read_bytes()).hexdigest()
-        password = secrets.token_urlsafe(24)
-        call("POST", "users", 201, {"username": "laboperator", "password": password, "role": "operator"}, admin)
-        operator = login("laboperator", password)
         versions = run_cli(operator, "versions", options=["--before", str(revision_id + 1)])
         require([item["id"] for item in versions] == [revision_id], "CLI cursor returned unexpected versions")
         run_cli(operator, "validate", revision_id, expected=1)
@@ -465,6 +477,7 @@ def main():
     report = call("GET", "system/health", 503, token=admin)
     require(report.get("error") == "engine status unavailable", "expected agent failure")
     call("POST", "config/validate", 503, {"revision_id": revision_id}, admin)
+    call("POST", "routing/simulate", 503, {"revision_id": revision_id, "inbound": "pbx", "number": "7000"}, operator)
     history = call("GET", f"config/versions/{revision_id}/validations", 200, token=admin)
     require([item["result"] for item in history] == ["unavailable", "artifact_changed", "approved"],
             "unexpected validation history")

@@ -127,10 +127,10 @@ fi
 psql -XAt -v ON_ERROR_STOP=1 -c 'SELECT event_type, count(*) FROM luminor.audit_events GROUP BY 1 ORDER BY 1' |
     tee "$out/audit.txt"
 grep -Fx 'auth.totp.enable|1' "$out/audit.txt"
+grep -Fx 'user.create|2' "$out/audit.txt"
 grep -Fx 'config.validate.artifact_changed|1' "$out/audit.txt"
 grep -Fx 'config.validate.unavailable|1' "$out/audit.txt"
 if [[ $restore_active ]]; then
-    grep -Fx 'user.create|2' "$out/audit.txt"
     grep -Fx 'config.draft.create|4' "$out/audit.txt"
     grep -Fx 'config.validate.approved|3' "$out/audit.txt"
     grep -Fx 'config.validate.rejected|1' "$out/audit.txt"
@@ -141,7 +141,6 @@ if [[ $restore_active ]]; then
     grep -Fx 'config.publish.restored_locally|2' "$out/audit.txt"
     grep -Fx 'config.rollback.applied|1' "$out/audit.txt"
 else
-    grep -Fx 'user.create|1' "$out/audit.txt"
     grep -Fx 'config.draft.create|2' "$out/audit.txt"
     grep -Fx 'config.validate.approved|1' "$out/audit.txt"
     grep -Fx 'config.publish.requested|1' "$out/audit.txt"
