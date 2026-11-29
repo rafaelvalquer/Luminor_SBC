@@ -48,3 +48,9 @@ Defina `route_groups` no perfil e use `route_group` no lugar de `outbound` nas r
 ```
 
 Na VM Debian 13, associe o grupo à rota e confirme `operadora-b` na simulação e no INVITE de saída. Troque a estratégia para `priority` em outra revisão e confirme `operadora-a`. O OpenSIPS usa a primeira escolha compilada. A lista de alternativas na simulação mostra a ordem de preferência, e a execução de failover ainda está pendente.
+
+### Equivalência com tráfego SIP
+
+Execute `sudo bash lab/verify-p5-routing.sh NOVO_DIRETORIO` na VM Debian 13 com OpenSIPS, RTPengine, SIPp, FFmpeg, tcpdump e tshark. O ensaio usa um namespace novo, com apenas loopback e sem rota padrão. Em 29/11/2026, a rota exata 7100 venceu os prefixos concorrentes, 712345 usou 71 e 765432 usou 7. Os três Request-URIs de saída preservaram os dígitos e corresponderam à simulação, cujo SHA-256 coincidiu com a configuração compilada. Cada chamada confirmou PCMA bidirecional. Origem fora da lista e número sem rota retornaram 403 e 404, sem INVITE de saída. A simulação de 8999 retornou sem destino.
+
+Os JSONs, capturas, `routes.txt` e relatórios de mídia ficam em `/var/tmp/luminor-p5-routing.4yIRSF/run/` na VM.
