@@ -24,6 +24,20 @@ sdes=${LUMINOR_LAB_SDES_CALLEE:-0}
 [[ $media == 0 || ( $media == 1 && ${LUMINOR_LAB_COMPILED:-0} == 1 && $exhaust == 0 &&
     $early == 0 && $cancel == 0 && ${LUMINOR_LAB_EXPECT_BLOCK:-0} == 0 &&
     ${LUMINOR_LAB_PRIMARY_STATUS:-503} == 503 && ${LUMINOR_LAB_SIP_TRANSPORT:-udp} == udp ) ]]
+status=${LUMINOR_LAB_PRIMARY_STATUS:-503}
+case $status in
+    408) reason='Request Timeout' ;;
+    486) reason='Busy Here' ;;
+    500) reason='Server Internal Error' ;;
+    502) reason='Bad Gateway' ;;
+    503) reason='Service Unavailable' ;;
+    504) reason='Server Time-out' ;;
+    *) exit 2 ;;
+esac
+retry_code=$status
+if [[ $status == 486 ]]; then retry_code=503; fi
+if [[ $silent == 1 ]]; then retry_code=408; fi
+[[ $status == 503 || $status == 486 || ${LUMINOR_LAB_COMPILED:-0} == 1 ]]
 transport=${LUMINOR_LAB_SIP_TRANSPORT:-udp}
 sipp_transport=()
 listener_flag=-Hlun
@@ -53,7 +67,7 @@ fi
 compiler="$repo/engines/opensips/compile-trunks.py"
 example="$repo/engines/opensips/templates/p1-trunks.example.json"
 if [[ ${LUMINOR_LAB_COMPILED:-0} == 1 ]]; then
-    python3 - "$example" "$out/profile.json" "$retries" "$transport" "$silent" "$media" "$sdes" <<'PY'
+    python3 - "$example" "$out/profile.json" "$retries" "$transport" "$retry_code" "$media" "$sdes" <<'PY'
 import json
 from pathlib import Path
 import sys
@@ -64,7 +78,7 @@ profile = json.loads(example.read_text())
 profile["route_groups"] = {"resilient": {"strategy": "priority", "currency": "BRL", "members": [
     {"trunk": "operator_a", "priority": 1, "cost_micros_per_minute": 10},
     {"trunk": "operator_b", "priority": 3, "cost_micros_per_minute": 10},
-], "failover": {"retries": retries, "responses": [408 if sys.argv[5] == "1" else 503]}}}
+], "failover": {"retries": retries, "responses": [int(sys.argv[5])]}}}
 if retries == 2:
     profile["trunks"].append({"id": "operator_retry", "direction": "outbound", "address": "192.168.56.32", "port": 5060})
     profile["route_groups"]["resilient"]["members"].append({"trunk": "operator_retry", "priority": 2,
@@ -106,7 +120,7 @@ PY
     fi
     python3 "$compiler" "$out/profile.json" --out "$out/config/p5-lab.cfg"
     python3 "$compiler" "$out/profile.json" --simulate pbx 7000 > "$out/simulation.json"
-    python3 - "$out/simulation.json" "$retries" "$silent" <<'PY'
+    python3 - "$out/simulation.json" "$retries" "$retry_code" <<'PY'
 import json
 from pathlib import Path
 import sys
@@ -114,7 +128,7 @@ import sys
 group = json.loads(Path(sys.argv[1]).read_text())["selected"]["group"]
 retries = int(sys.argv[2])
 trunks = ["operator_b"] if retries == 1 else ["operator_retry", "operator_b"]
-if group["failover"] != {"retries": retries, "responses": [408 if sys.argv[3] == "1" else 503], "trunks": trunks}:
+if group["failover"] != {"retries": retries, "responses": [int(sys.argv[3])], "trunks": trunks}:
     raise SystemExit(f'Unexpected failover policy: {group}')
 PY
     mv -- "$out/config/p5-lab.cfg" "$out/config/opensips.cfg"
@@ -190,19 +204,19 @@ if [[ $transport == tls ]]; then
     grep -qx READY "$out/tls-endpoints.log"
 fi
 mkdir "$out/primary"
-status=${LUMINOR_LAB_PRIMARY_STATUS:-503}
-[[ $status == 503 || $status == 486 ]]
 if [[ $retries == 2 ]]; then [[ $status == 503 && ${LUMINOR_LAB_EXPECT_BLOCK:-0} == 0 ]]; fi
 if [[ $exhaust == 1 ]]; then [[ $status == 503 && ${LUMINOR_LAB_EXPECT_BLOCK:-0} == 0 ]]; fi
 if [[ $early == 1 ]]; then [[ $status == 503 && ${LUMINOR_LAB_EXPECT_BLOCK:-0} == 0 ]]; fi
 if [[ $cancel == 1 ]]; then [[ $status == 503 && ${LUMINOR_LAB_EXPECT_BLOCK:-0} == 0 ]]; fi
-sed 's/503 Service Unavailable/486 Busy Here/' "$repo/lab/sipp/p5-failover-primary.xml" > "$out/primary/busy.xml"
 primary_scenario="$repo/lab/sipp/p5-failover-primary.xml"
 if [[ $silent == 1 ]]; then
     printf '<?xml version="1.0" encoding="UTF-8"?>\n<scenario name="Silent primary"><recv request="INVITE"/><pause milliseconds="4500"/></scenario>\n' > "$out/primary/silent.xml"
     primary_scenario="$out/primary/silent.xml"
 fi
-if [[ $status == 486 ]]; then primary_scenario="$out/primary/busy.xml"; fi
+if [[ $status != 503 ]]; then
+    sed "s/503 Service Unavailable/$status $reason/" "$primary_scenario" > "$out/primary/response.xml"
+    primary_scenario="$out/primary/response.xml"
+fi
 if [[ $early == 1 ]]; then
     python3 - "$primary_scenario" "$out/primary/early.xml" <<'PY'
 from pathlib import Path
@@ -351,7 +365,7 @@ elif exhausted:
 elif sys.argv[7] == '1':
     print('PASS: a silent primary timed out before the alternate INVITE')
 else:
-    print('PASS: 503 retried only the configured alternates in order')
+    print(f'PASS: {status} retried only the configured alternates in order')
 PY
 fi
 sha256sum "$out/call/call.pcap" > "$out/SHA256SUMS"

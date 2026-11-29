@@ -183,3 +183,8 @@ A homologação de SDES na entrada e da rejeição de uma resposta SDP incompat�
 Em 29/11/2026, o endpoint de laboratório respondeu com um 200 contendo RTP/AVP a uma oferta RTP/SAVP. O OpenSIPS confirmou a chamada para o chamador com RTP/AVP. O endpoint recebeu ACK e BYE. A evidência está nos traces privados em `/var/tmp/luminor-p5-sdes-downgrade.CrVFTQ/run/` na VM. O endpoint aceita `--plain-answer` para reproduzir a resposta ao testar a próxima correção.
 
 O compilador recusa SDES em grupos com failover até a rejeição do SDP incompatível ser implementada. O modo `LUMINOR_LAB_COMPILED=1 LUMINOR_LAB_SIP_TRANSPORT=tls LUMINOR_LAB_SDES_CALLEE=1` verifica esse bloqueio antes de iniciar as engines.
+
+
+### Códigos de resposta do failover
+
+Em 29/11/2026, o cenário compilado UDP na VM Debian 13 confirmou individualmente 408 explícito, 500, 502 e 504 com `LUMINOR_LAB_PRIMARY_STATUS`. O 503 já havia sido verificado. Em cada chamada, a captura registrou a resposta do primário e um único INVITE ao alternativo configurado. O áudio PCMA passou nos dois sentidos com 200 pacotes por sentido e nenhuma sessão RTPengine residual. O 486 chegou ao chamador sem INVITE alternativo. Evidências em `/var/tmp/luminor-p5-status.RRDQ4D/` na VM.
