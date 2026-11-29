@@ -233,3 +233,10 @@ O endpoint SDES usa o pacote Debian `python3-pylibsrtp`. As engines são executa
 Em 29/11/2026, a regressão passou em `/var/tmp/luminor-sdes-handoff.sehM0y/`. O re-INVITE foi enviado 300 ms após iniciar o envio de áudio. O chamador recebeu 488, confirmou a resposta na mesma transação e encerrou com BYE. Cada ponta recebeu 200 pacotes sem lacunas, o alternativo autenticou SRTP e a consulta após BYE retornou zero sessões. A regressão UDP com filtro de codecs também passou.
 
 A pilha GDB do ensaio abortado mostrou um segfault separado durante `shutdown_opensips`, na limpeza de sessão ativa por `rtp_relay_b2b_end`. O ensaio aprovado encerrou sem esse segfault. A revisão atual recusa re-INVITE em chamadas de failover com SDES na saída. Renegociação compatível, SDES na entrada e encerramento forçado com sessão ativa permanecem pendentes.
+
+
+### Desligamento do OpenSIPS com sessão ativa
+
+Em 29/11/2026, o ensaio isolado confirmou o 200 do INVITE e uma sessão ativa na consulta NG antes de enviar SIGTERM ao processo principal do OpenSIPS. A versão anterior reproduziu o segfault durante a limpeza B2BUA. O módulo candidato marcou a desmontagem do RTP relay e pulou a chamada ao transporte já indisponível durante a destruição do contexto B2BUA. O candidato encerrou normalmente. A engine ainda registrou um aviso TLS de descritor inválido no desligamento.
+
+Evidências comparativas em `/var/tmp/luminor-shutdown-check.rHnFuz/`. A regressão em `/var/tmp/luminor-shutdown-regression.YgGp9M/` confirmou 488, áudio SRTP e liberação imediata pelo BYE em operação normal. O teste de SIGTERM acompanhou o ciclo de vida das duas engines no laboratório. A expiração da sessão com RTPengine mantido em execução ainda precisa ser medida.

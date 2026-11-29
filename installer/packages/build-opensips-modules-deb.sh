@@ -29,6 +29,7 @@ install -m 0644 "$root/engines/opensips/patches/3.6.10-anchor-b2b-retry.patch" "
 install -m 0644 "$root/engines/opensips/patches/3.6.10-preserve-b2b-failure-reply.patch" "$doc/"
 install -m 0644 "$root/engines/opensips/patches/3.6.10-release-b2b-retry-media.patch" "$doc/"
 install -m 0644 "$root/engines/opensips/patches/3.6.10-reject-b2b-initial-answer.patch" "$doc/"
+install -m 0644 "$root/engines/opensips/patches/3.6.10-guard-b2b-shutdown.patch" "$doc/"
 
 cat > "$stage/DEBIAN/control" <<CONTROL
 Package: luminor-sbc-opensips-modules

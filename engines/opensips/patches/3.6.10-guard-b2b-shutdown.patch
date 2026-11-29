@@ -1,0 +1,48 @@
+--- a/modules/rtp_relay/rtp_relay.c
++++ b/modules/rtp_relay/rtp_relay.c
+@@ -160,7 +160,7 @@
+ 	mod_preinit,
+ 	mod_init,
+ 	0,					/* reply processing */
+-	0,					/* destroy function */
++	rtp_relay_ctx_shutdown,	/* destroy function */
+ 	0,
+ 	0					/* reload confirm function */
+ };
+--- a/modules/rtp_relay/rtp_relay_ctx.h
++++ b/modules/rtp_relay/rtp_relay_ctx.h
+@@ -139,6 +139,7 @@
+ 
+ int rtp_relay_ctx_preinit(void);
+ int rtp_relay_ctx_init(void);
++void rtp_relay_ctx_shutdown(void);
+ int rtp_relay_ctx_branch(void);
+ int rtp_relay_ctx_upstream(void);
+ 
+--- a/modules/rtp_relay/rtp_relay_ctx.c
++++ b/modules/rtp_relay/rtp_relay_ctx.c
+@@ -335,6 +335,13 @@
+ 	return (t ? RTP_RELAY_GET_TM_CTX(t) : NULL);
+ }
+ 
++static int rtp_relay_shutting_down;
++
++void rtp_relay_ctx_shutdown(void)
++{
++	rtp_relay_shutting_down = 1;
++}
++
+ static void rtp_relay_b2b_end(void *param)
+ {
+ 	struct rtp_relay_ctx *ctx = param;
+@@ -342,7 +349,9 @@
+ 		return;
+ 	RTP_RELAY_CTX_LOCK(ctx);
+ 	if (rtp_relay_ctx_established(ctx)) {
+-		rtp_relay_delete_ctx(ctx, ctx->established, RTP_RELAY_CALLER);
++		/* Relay transports may already be destroyed in the attendant. */
++		if (!rtp_relay_shutting_down)
++			rtp_relay_delete_ctx(ctx, ctx->established, RTP_RELAY_CALLER);
+ 		RTP_RELAY_CTX_UNLOCK(ctx);
+ 		lock_start_write(rtp_relay_contexts_lock);
+ 		list_del(&ctx->list);
