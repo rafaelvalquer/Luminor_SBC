@@ -21,11 +21,12 @@ stage=$work/package
 modules=$stage/usr/lib/luminor/sbc/opensips/modules
 doc=$stage/usr/share/doc/luminor-sbc-opensips-modules
 install -d -m 0755 "$stage/DEBIAN" "$modules" "$doc"
-install -m 0644 "$work/build/modules/tm.so" "$work/build/modules/rtp_relay.so" "$modules/"
+install -m 0644 "$work/build/modules/tm.so" "$work/build/modules/rtp_relay.so" "$work/build/modules/b2b_logic.so" "$modules/"
 install -m 0644 "$work/build/module-sha256.txt" "$doc/"
 install -m 0644 /usr/share/doc/opensips/copyright "$doc/copyright"
 install -m 0644 "$root/engines/opensips/patches/3.6.10-reject-unanchored-invite.patch" "$doc/"
 install -m 0644 "$root/engines/opensips/patches/3.6.10-anchor-b2b-retry.patch" "$doc/"
+install -m 0644 "$root/engines/opensips/patches/3.6.10-preserve-b2b-failure-reply.patch" "$doc/"
 
 cat > "$stage/DEBIAN/control" <<CONTROL
 Package: luminor-sbc-opensips-modules
@@ -36,7 +37,7 @@ Priority: optional
 Maintainer: Luminor Software <maintainer@luminor.invalid>
 Depends: opensips (= 3.6.10-1), libc6 (>= 2.41)
 Description: Luminor SBC OpenSIPS modules for mandatory media anchoring
- Patched TM and RTP Relay modules built for OpenSIPS 3.6.10-1 on Debian 13.
+ Patched TM, RTP Relay and B2B Logic modules built for OpenSIPS 3.6.10-1 on Debian 13.
 CONTROL
 
 package="luminor-sbc-opensips-modules_${version}_amd64.deb"

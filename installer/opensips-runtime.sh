@@ -16,7 +16,7 @@ patched=${LUMINOR_PATCHED_MODULE_DIR:-/usr/lib/luminor/sbc/opensips/modules}
 manifest=${LUMINOR_MODULES_MANIFEST:-/usr/share/doc/luminor-sbc-opensips-modules/module-sha256.txt}
 stock=/usr/lib/x86_64-linux-gnu/opensips/modules
 [[ $patched =~ ^/[A-Za-z0-9_./-]+$ ]] || exit 69
-[[ -r $patched/tm.so && -r $patched/rtp_relay.so ]] || {
+[[ -r $patched/tm.so && -r $patched/rtp_relay.so && -r $patched/b2b_logic.so ]] || {
     echo 'The Luminor OpenSIPS modules are required' >&2
     exit 69
 }

@@ -52,7 +52,7 @@ bash installer/packages/build-opensips-modules-deb.sh '0.1.0~dev1' /tmp/luminor-
 (cd /tmp/luminor-modules-deb && sha256sum -c SHA256SUMS)
 ```
 
-O pacote exige OpenSIPS 3.6.10-1 e fornece `tm.so` e `rtp_relay.so` em `/usr/lib/luminor/sbc/opensips/modules`. Para repetir somente a verificação do pacote de módulos, extraia o `.deb` com `dpkg-deb -x`, copie o diretório de módulos do fornecedor para um diretório novo e sobreponha as duas bibliotecas extraídas. Informe esse diretório em `LUMINOR_LAB_MODULE_DIR` no [cenário de saturação SIP da P2](../development/media-p2.md). O pacote preserva os arquivos do fornecedor.
+O pacote exige OpenSIPS 3.6.10-1 e fornece `tm.so`, `rtp_relay.so` e `b2b_logic.so` em `/usr/lib/luminor/sbc/opensips/modules`. Atualize o pacote de configuração e o de módulos para a mesma versão. Para verificar o pacote de módulos, extraia o `.deb` com `dpkg-deb -x`, copie o diretório de módulos do fornecedor para um diretório novo e sobreponha as três bibliotecas extraídas. Informe esse diretório em `LUMINOR_LAB_MODULE_DIR` no [cenário de saturação SIP da P2](../development/media-p2.md). O pacote preserva os arquivos do fornecedor.
 
 Em 29/11/2026, o pacote 0.1.0~dev1 foi construído e extraído na VM Debian 13. O SHA-256 do pacote foi 4fbdb4c948563431f88368cf91229933ec7d64a6f4f9ffa42924a2ddf0750236. Os hashes internos conferiram. Com as duas bibliotecas extraídas, o laboratório confirmou 503/ACK para a segunda origem, um único diálogo de saída, 200 pacotes PCMA por ponta e áudio bidirecional na primeira chamada. As unidades padrão das engines permaneceram inativas. Artefatos em /var/tmp/luminor-p3-modules.kFYiiK. SHA-256 de run/call.pcap igual a f8f625d730da0f0da4d09851b4d281093b3b64469e1b8a2f3ee14f1bc285208d.
 

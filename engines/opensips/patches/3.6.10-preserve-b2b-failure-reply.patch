@@ -1,0 +1,21 @@
+--- a/modules/b2b_logic/logic.c
++++ b/modules/b2b_logic/logic.c
+@@ -717,8 +717,6 @@
+ 	str *hdrs;
+ 	struct sip_uri ct_uri;
+ 
+-	b2bl_delete_entity(entity, tuple, tuple->hash_index, 1);
+-
+ 	hdrs = b2b_scenario_hdrs(new_entity);
+ 
+ 	memset(&ci, 0, sizeof(client_info_t));
+@@ -759,6 +757,9 @@
+ 		goto error;
+ 	}
+ 
++	/* Keep the failed leg available to handle its reply if the retry could not be sent. */
++	b2bl_delete_entity(entity, tuple, tuple->hash_index, 1);
++
+ 	client_entity = b2bl_create_new_entity(B2B_CLIENT, client_id,
+ 		&new_entity->dest_uri, 0, &tuple->bridge_entities[0]->from_uri, 0,
+ 		new_entity->id.s ? &new_entity->id : NULL, hdrs,

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build the two patched OpenSIPS modules without altering installed packages.
+# Build patched OpenSIPS modules without altering installed packages.
 set -euo pipefail
 repo=$(cd -- "$(dirname -- "$0")/.." && pwd)
 out=$(realpath -m -- "${1:?use a new output directory}")
@@ -24,12 +24,13 @@ cd opensips-3.6.10
 printf '%s\n' "$revision" > .gitrevision
 patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-reject-unanchored-invite.patch"
 patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-anchor-b2b-retry.patch"
-if ! make -j2 modules modules='modules/tm modules/rtp_relay' > "$out/build.log" 2>&1; then
+patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-preserve-b2b-failure-reply.patch"
+if ! make -j2 modules modules='modules/tm modules/rtp_relay modules/b2b_logic' > "$out/build.log" 2>&1; then
     tail -n 40 "$out/build.log" >&2
     exit 1
 fi
 mkdir -m 0700 "$out/modules"
 cp -a "$stock/." "$out/modules/"
-install -m 0644 modules/tm/tm.so modules/rtp_relay/rtp_relay.so "$out/modules/"
-(cd "$out/modules" && sha256sum tm.so rtp_relay.so) > "$out/module-sha256.txt"
+install -m 0644 modules/tm/tm.so modules/rtp_relay/rtp_relay.so modules/b2b_logic/b2b_logic.so "$out/modules/"
+(cd "$out/modules" && sha256sum tm.so rtp_relay.so b2b_logic.so) > "$out/module-sha256.txt"
 printf '%s\n' "$out/modules"
