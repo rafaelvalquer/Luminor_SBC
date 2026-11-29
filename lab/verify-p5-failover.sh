@@ -52,6 +52,8 @@ uri_params=${LUMINOR_LAB_FAILOVER_URI_PARAMS:-0}
     ${LUMINOR_LAB_SIP_TRANSPORT:-udp} == udp && $status == 503 && $exhaust == 0 ) ]]
 domain=${LUMINOR_LAB_FAILOVER_DOMAIN:-0}
 [[ $domain == 0 || ( $domain == 1 && $uri_params == 1 ) ]]
+disabled=${LUMINOR_LAB_FAILOVER_DISABLED:-0}
+[[ $disabled == 0 || ( $disabled == 1 && ${LUMINOR_LAB_COMPILED:-0} == 1 && $retries == 1 ) ]]
 transport=${LUMINOR_LAB_SIP_TRANSPORT:-udp}
 sipp_transport=()
 listener_flag=-Hlun
@@ -89,7 +91,7 @@ fi
 compiler="$repo/engines/opensips/compile-trunks.py"
 example="$repo/engines/opensips/templates/p1-trunks.example.json"
 if [[ ${LUMINOR_LAB_COMPILED:-0} == 1 ]]; then
-    python3 - "$example" "$out/profile.json" "$retries" "$transport" "$retry_code" "$media" "$sdes" "$hmr" "$status_map" "$uri_params" "$domain" <<'PY'
+    python3 - "$example" "$out/profile.json" "$retries" "$transport" "$retry_code" "$media" "$sdes" "$hmr" "$status_map" "$uri_params" "$domain" "$disabled" <<'PY'
 import json
 from pathlib import Path
 import sys
@@ -147,6 +149,12 @@ if sys.argv[10] == "1":
     profile["routes"][0]["uri_parameters"] = {"user": "phone", "x-screened": None}
 if sys.argv[11] == "1":
     profile["routes"][0]["request_domain"] = "voice.example.invalid"
+if sys.argv[12] == "1":
+    profile["route_groups"]["resilient"]["failover"]["retries"] = 2
+    profile["trunks"].append({"id": "maintenance", "direction": "outbound",
+                             "address": "192.168.56.32", "port": 5060, "transport": sys.argv[4]})
+    profile["route_groups"]["resilient"]["members"].append(
+        {"trunk": "maintenance", "priority": 2, "cost_micros_per_minute": 10, "enabled": False})
 output.write_text(json.dumps(profile))
 PY
     python3 "$compiler" "$out/profile.json" --out "$out/config/p5-lab.cfg"
@@ -529,5 +537,18 @@ if [[ $uri_params == 1 && $call_exit == 0 ]]; then
         if [[ $domain == 1 ]]; then host=voice.example.invalid; fi
         grep -Fx "$address"$'\t'"sip:7000@$host:5060;user=phone;x-screened" "$out/uri-parameters.txt"
     done
+fi
+if [[ $disabled == 1 && $call_exit == 0 ]]; then
+    if grep -F '192.168.56.32' "$out/attempts.tsv"; then exit 1; fi
+    python3 - "$out/simulation.json" <<'PY'
+import json
+from pathlib import Path
+import sys
+
+group = json.loads(Path(sys.argv[1]).read_text())["selected"]["group"]
+assert group["disabled_members"] == ["maintenance"]
+assert group["failover"]["trunks"] == ["operator_b"]
+print("PASS: maintenance trunk excluded from simulation and captured failover")
+PY
 fi
 exit "$call_exit"

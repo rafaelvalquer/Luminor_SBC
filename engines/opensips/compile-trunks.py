@@ -407,6 +407,7 @@ class RouteGroup:
     members: tuple[GroupMember, ...]
     failover_retries: int
     failover_responses: tuple[int, ...]
+    disabled_members: tuple[str, ...]
 
 
 def read_route_groups(rows, trunks):
@@ -430,13 +431,19 @@ def read_route_groups(rows, trunks):
         seen = set()
         endpoints = set()
         ordered = []
+        disabled = []
         for entry in members:
             fields = ("trunk", "priority", "cost_micros_per_minute")
             if isinstance(entry, dict) and "tariffs" in entry:
                 fields += ("tariffs",)
             if isinstance(entry, dict) and "weight" in entry:
                 fields += ("weight",)
+            if isinstance(entry, dict) and "enabled" in entry:
+                fields += ("enabled",)
             require_fields(entry, fields)
+            enabled = entry.get("enabled", True)
+            if type(enabled) is not bool:
+                raise ValueError(f"{name}: group member enabled must be boolean")
             trunk, priority, cost = entry["trunk"], entry["priority"], entry["cost_micros_per_minute"]
             if not isinstance(trunk, str) or trunk not in trunks or trunks[trunk][0] != "outbound":
                 raise ValueError(f"{name}: group member must reference an outbound trunk")
@@ -459,7 +466,12 @@ def read_route_groups(rows, trunks):
                 raise ValueError(f"{name}: weight requires the weighted strategy")
             if type(weight) is not int or not 1 <= weight <= 1000:
                 raise ValueError(f"{name}: weight must be between 1 and 1000")
-            ordered.append(GroupMember(trunk, priority, cost, f"@{ip}:{port}{suffix}", tariffs, weight))
+            if enabled:
+                ordered.append(GroupMember(trunk, priority, cost, f"@{ip}:{port}{suffix}", tariffs, weight))
+            else:
+                disabled.append(trunk)
+        if not ordered:
+            raise ValueError(f"{name}: route group must have an enabled member")
         if strategy == "least_cost":
             ordered.sort(key=lambda member: (member.cost_micros_per_minute, member.priority, member.trunk))
         elif strategy == "priority":
@@ -471,7 +483,7 @@ def read_route_groups(rows, trunks):
             failover = row["failover"]
             require_fields(failover, ("retries", "responses"))
             retries, configured_responses = failover["retries"], failover["responses"]
-            if type(retries) is not int or not 1 <= retries < len(ordered):
+            if type(retries) is not int or not 1 <= retries < len(members):
                 raise ValueError(f"{name}: failover retries must fit the number of alternate trunks")
             if (not isinstance(configured_responses, list) or not configured_responses
                     or any(type(code) is not int or code not in RETRYABLE_SIP_RESPONSES for code in configured_responses)
@@ -480,7 +492,8 @@ def read_route_groups(rows, trunks):
             if strategy == "weighted" or any(member.tariffs for member in ordered):
                 raise ValueError(f"{name}: failover requires static priority or cost ordering")
             responses = tuple(sorted(configured_responses))
-        groups[name] = RouteGroup(strategy, currency, tuple(ordered), retries, responses)
+        groups[name] = RouteGroup(strategy, currency, tuple(ordered), min(retries, len(ordered) - 1),
+                                  responses, tuple(sorted(disabled)))
     return groups
 
 
@@ -1117,6 +1130,8 @@ def simulate(profile, inbound, number, instant, call_id=None):
                                      "currency": route.group.currency,
                                      "cost_micros_per_minute": cost,
                                      "alternatives": [member.trunk for member in members[1:]]}
+                if route.group.disabled_members:
+                    selected["group"]["disabled_members"] = route.group.disabled_members
                 if route.group.failover_retries:
                     selected["group"]["failover"] = {"responses": route.group.failover_responses,
                                                      "retries": route.group.failover_retries,

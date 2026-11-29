@@ -335,3 +335,10 @@ Em 29/11/2026, o cenário direto em `/var/tmp/luminor-p5-domain-direct.j9pPMI/` 
 
 
 A extensão para grupos passou em 29/11/2026. A seleção ponderada e tarifada conferiu com as capturas em `/var/tmp/luminor-group-domain-routing.7YL9bU/`. O failover com duas tentativas alternativas manteve `voice.example.invalid` na URI e encaminhou na ordem aos IPs privados 192.168.56.30, 192.168.56.32 e 192.168.56.31. A ligação final teve áudio bidirecional e nenhuma sessão residual, com evidências em `/var/tmp/luminor-group-domain-three.GE0fsH/`.
+
+
+### Manutenção de membro de grupo
+
+Um membro de grupo admite `enabled: false` para sair da seleção e da fila de failover. A prévia lista os excluídos em `disabled_members`. O teto de retries efetivos acompanha o número de alternativos habilitados e o compilador recusa grupos sem membros ativos. Perfis anteriores mantêm membros habilitados por padrão. A opção é administrativa e ainda não acompanha sondagens SIP.
+
+Em 29/11/2026, o cenário `LUMINOR_LAB_FAILOVER_DISABLED=1` em `/var/tmp/luminor-p5-maintenance-final.deq3xG/` pulou o membro de prioridade intermediária e limitou a política de dois retries a um efetivo. O tronco final completou a chamada com áudio e nenhuma sessão residual. A regressão sem a exclusão e a recusa de grupo inteiramente desativado também passaram.
