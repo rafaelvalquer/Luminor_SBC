@@ -30,6 +30,7 @@ class HeaderRule:
     value: str
     match_value: str | None
     pattern: str | None
+    response: bool
 
 
 def read_header_rules(rows, trunks):
@@ -50,8 +51,9 @@ def read_header_rules(rows, trunks):
         names.add(name)
         if type(priority) is not int or not 0 <= priority <= 65535 or type(row["enabled"]) is not bool:
             raise ValueError("invalid header rule priority or status")
-        if (row["direction"], row["message"], row["method"]) != ("outbound", "request", "INVITE"):
-            raise ValueError("header rules support outbound initial INVITE requests")
+        scope = (row["direction"], row["message"], row["method"])
+        if scope not in (("outbound", "request", "INVITE"), ("inbound", "response", "INVITE")):
+            raise ValueError("header rules support initial INVITE requests and successful responses")
         if not isinstance(inbound, str) or inbound not in trunks or trunks[inbound][0] != "inbound":
             raise ValueError("header rule requires a configured inbound trunk")
         if not isinstance(prefix, str) or not re.fullmatch(r"[0-9]{0,20}", prefix):
@@ -76,20 +78,21 @@ def read_header_rules(rows, trunks):
         elif "pattern" in row:
             raise ValueError("header rule pattern requires regex_replace")
         if row["enabled"]:
-            rules.append(HeaderRule(name, priority, inbound, prefix, header.lower(), operation, value, match_value, pattern))
+            rules.append(HeaderRule(name, priority, inbound, prefix, header.lower(), operation, value, match_value, pattern, scope[1] == "response"))
     return sorted(rules, key=lambda rule: (rule.header, rule.priority, rule.name))
 
 
-def render_header_rules(rules, headers):
+def render_header_rules(rules, inbound, number):
+    headers = sorted({rule.header for rule in rules})
     lines = []
     for header in headers:
         candidates = [rule for rule in rules if rule.header == header]
         for index, rule in enumerate(candidates):
             keyword = "if" if index == 0 else "else if"
-            prefix = f' && $var(hmr_number) =~ "^{rule.prefix}"' if rule.prefix else ""
+            prefix = f' && {number} =~ "^{rule.prefix}"' if rule.prefix else ""
             match = f' && $hdr({header}) == "{rule.match_value}"' if rule.match_value is not None else ""
             pattern = f' && $hdr({header}) =~ "^{rule.pattern}$"' if rule.pattern is not None else ""
-            lines.append(f'{keyword} ($var(ingress_trunk) == "{rule.inbound}"{prefix}{match}{pattern}) {{')
+            lines.append(f'{keyword} ({inbound} == "{rule.inbound}"{prefix}{match}{pattern}) {{')
             if rule.operation != "add":
                 lines.append(f'    remove_hf("{header}");')
             if rule.operation == "add":
@@ -142,9 +145,10 @@ def simulate_headers(profile, inbound, raw):
     number = request[1]
     if simulate(profile, inbound, number, int(time.time()))["selected"] is None:
         raise ValueError("INVITE has no configured destination")
-    rules = read_profile(profile)[-1]
+    header_rules = read_profile(profile)[-1]
+    rules = [rule for rule in header_rules if not rule.response]
     changes = {"added": [], "removed": [], "changed": []}
-    for header in sorted({rule.header for rule in rules}):
+    for header in sorted({rule.header for rule in header_rules}):
         before = values(header)
         rule = next((item for item in rules if item.header == header and item.inbound == inbound
                      and number.startswith(item.prefix)
@@ -665,6 +669,23 @@ local_route {
 '''
 
 
+def render_response_hmr(config, rules):
+    config = config.replace('if ($var(failover_enabled) == 1) {',
+                            'if ($var(failover_enabled) == 1 || $var(hmr_response_enabled) == 1) {\n'
+                            '        $b2b_logic.ctx(hmr_inbound) = $var(ingress_trunk);\n'
+                            '        $b2b_logic.ctx(hmr_number) = $var(hmr_number);', 1)
+    anchor = "route[luminor_failover_reply] {\n"
+    rules = render_header_rules(rules, "$b2b_logic.ctx(hmr_inbound)", "$b2b_logic.ctx(hmr_number)")
+    policy = """    if ($rm == "INVITE" && $rs >= 200 && $rs < 300 &&
+        $b2b_logic.ctx(hmr_inbound) != NULL &&
+        ($b2b_logic.ctx(hmr_cseq) == NULL || $b2b_logic.ctx(hmr_cseq) == $cs) &&
+        $b2b_logic.entity(key) == $(b2b_logic.entity(key)[1])) {
+""" + "".join(f"        {line}\n" for line in rules) + """        $b2b_logic.ctx(hmr_cseq) = $cs;
+    }
+"""
+    return config.replace(anchor, anchor + policy, 1)
+
+
 def replace_policy(config, label, lines):
     start = f"    # BEGIN {label} policy\n"
     end = f"    # END {label} policy\n"
@@ -804,13 +825,20 @@ def read_profile(profile):
 def compile_profile(profile, config):
     listener, trunks, digest, profiles, transports, routes, header_rules = read_profile(profile)
     destinations = render_routes(routes, listener, digest)
-    if any(route.group and route.group.failover_retries for route in routes):
+    response_rules = [rule for rule in header_rules if rule.response]
+    if response_rules or any(route.group and route.group.failover_retries for route in routes):
         destinations.insert(0, '$var(failover_enabled) = 0;')
         config = render_failover(config)
+    if response_rules:
+        destinations.insert(0, '$var(hmr_response_enabled) = 1;')
+        config = render_response_hmr(config, response_rules)
     if header_rules:
         headers = sorted({rule.header for rule in header_rules})
         destinations.insert(0, '$var(hmr_number) = $rU;')
-        destinations.extend(render_header_rules(header_rules, headers))
+        destinations.extend(render_header_rules([rule for rule in header_rules if not rule.response],
+                                               "$var(ingress_trunk)", "$var(hmr_number)"))
+        request_headers = {rule.header for rule in header_rules if not rule.response}
+        destinations.extend(f'remove_hf("{header}");' for header in headers if header not in request_headers)
         anchor = 'modparam("b2b_logic", "db_mode", 0)\n'
         config = config.replace(anchor, anchor + f'modparam("b2b_logic", "custom_headers", "{";".join(headers)}")\n', 1)
     ingress = ['$var(ingress_trunk) = "";']

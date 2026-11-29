@@ -266,3 +266,10 @@ Em 29/11/2026, o cenário `LUMINOR_LAB_SDES_DISABLED_VIDEO=1` confirmou que a re
 Use `operation: regex_replace`, `pattern: ext[0-9]+` e `value: internal` para comparar a expressão com o valor completo da primeira ocorrência de um cabeçalho de extensão. Quando a regra coincide, o SBC substitui as ocorrências por um único cabeçalho com o valor configurado. O compilador ancora o padrão e segue a comparação sem distinção de maiúsculas do OpenSIPS. O padrão aceita literais ASCII, as classes `[0-9]`, `[a-z]` e `[A-Z]` e no máximo uma repetição `+` aplicada a uma classe. A prioridade e o filtro por tronco e prefixo seguem as demais regras de HMR.
 
 A regressão de 29/11/2026 em `/var/tmp/luminor-p5-hmr-regex-final.k8N22x/` comparou a substituição de `X-Lab-Route: EXT123` por `internal` no INVITE real e na prévia do simulador.
+
+
+### Cabeçalhos na resposta 2xx do INVITE
+
+O perfil aceita `direction: inbound`, `message: response` e `method: INVITE` para regras de cabeçalhos de extensão sobre respostas iniciais 2xx entregues ao chamador. O contexto B2BUA conserva o tronco e o número originais para a seleção de regras. A prévia continua disponível para INVITE inicial de saída.
+
+Em 29/11/2026, a regressão em `/var/tmp/luminor-p5-hmr-response-final.b1WPBS/` verificou `X-Lab-Reply: approved` no 200 do INVITE entregue ao chamador. Os cenários de roteamento, áudio e prévia do INVITE também passaram. A inserção de cabeçalho foi o caso de resposta executado nesta regressão.

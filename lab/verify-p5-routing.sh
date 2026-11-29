@@ -70,6 +70,9 @@ profile['header_rules'].append(dict(profile['header_rules'][2], name='class-nonm
                                     priority=5, match_value='different', value='unexpected'))
 profile['header_rules'].append(dict(profile['header_rules'][0], name='regex-route', header='X-Lab-Route',
                                     operation='regex_replace', pattern='ext[0-9]+', value='internal'))
+profile['header_rules'].append(dict(profile['header_rules'][0], name='response-add',
+                                    direction='inbound', message='response',
+                                    header='X-Lab-Reply', value='approved'))
 (out / 'profile.json').write_text(json.dumps(profile))
 missing = deepcopy(profile)
 missing['routes'][3]['number_profile'] = 'missing'
@@ -116,7 +119,7 @@ cleanup() {
     done
 }
 trap cleanup EXIT
-python3 -u "$repo/lab/run-p0-sbc.py" --config-dir "$out/config" --module-dir "${module%/*}" \
+python3 -u "$repo/lab/run-p0-sbc.py" --config-dir "$out/config" --module-dir "${LUMINOR_LAB_MODULE_DIR:-${module%/*}}" \
     --logs "$out/engines" > "$out/launcher.log" 2>&1 &
 engine=$!
 for ((i=0; i<80; i++)); do
@@ -219,6 +222,8 @@ for number, expected in [('7100', ['x-lab-trace: caller', 'x-lab-marker: sbc', '
         raise SystemExit(f'HMR preview reported the wrong changes for {number}')
     print(f'{number}: {headers}')
 PY
+tshark -r "$out/7100/call.pcap" -Y 'sip.Status-Code == 200 && sip.CSeq.method == "INVITE" && ip.dst == 192.168.56.10' \
+    -T fields -e udp.payload | python3 -c 'import sys; sys.stdout.buffer.write(bytes.fromhex(sys.stdin.read().replace(chr(58), chr(32))))' | grep -i '^x-lab-reply: approved' > "$out/hmr-response.txt"
 printf 'SIP/2.0 200 OK\r\nContent-Length: 0\r\n\r\n' > "$out/not-invite.sip"
 if python3 "$compiler" "$out/profile.json" --simulate-headers pbx "$out/not-invite.sip" \
     > "$out/hmr-error.json"; then
