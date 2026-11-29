@@ -100,3 +100,7 @@ O compilador trata IPv4 privado, UDP, TCP ou TLS e correspondência exata de nú
 No Debian 13.7, em namespace isolado, OPTIONS autorizado retornou 200, origem não autorizada retornou 403, destino incorreto retornou 404 e INVITE com Max-Forwards zero retornou 483. A captura do INVITE de saída mostrou Call-ID próprio e X-Luminor-Inbound-Call-ID igual ao Call-ID de entrada. Arquivos brutos em /var/tmp/luminor-p1-guards.zrorz8/run.
 
 Na variante TCP, as duas pernas de sinalização foram confirmadas por TShark. A mídia UDP PCMA teve 200 pacotes por ponta, sem lacunas, com 880 Hz e 440 Hz confirmados em 20/20 janelas. Arquivos brutos em /var/tmp/luminor-p1-tcp.BItEeO/run. Para reproduzir, acrescente LUMINOR_LAB_P1_TRANSPORT=tcp à chamada do runner.
+
+## Evidência parcial de TLS mútuo
+
+O OpenSIPS abriu TCP 5061 no namespace isolado. Um cliente que validou o certificado do SBC e apresentou certificado próprio negociou TLS 1.3 e recebeu SIP 200 ao OPTIONS. Sem certificado de cliente, o servidor retornou o alerta TLS de certificado obrigatório. A primeira emissão da CA foi recusada pelo cliente por falta de keyUsage. Após corrigir os certificados efêmeros, ambos os casos passaram. Os logs estão em /var/tmp/luminor-p1-tls.ma5hVS. A chamada PCMA sobre TLS, a validação de egresso e o caso de CA não confiável ficam pendentes.
