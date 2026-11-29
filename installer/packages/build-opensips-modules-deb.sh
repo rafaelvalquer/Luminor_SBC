@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+# Package the P2 anchoring fix separately from vendor-owned OpenSIPS files.
+set -euo pipefail
+export LC_ALL=C
+umask 022
+
+if (($# != 2)) || [[ ! $1 =~ ^[0-9][A-Za-z0-9.+~-]*$ ]]; then
+    printf 'Usage: bash %s DEBIAN_VERSION NEW_OUTPUT_DIR\n' "$0" >&2
+    exit 2
+fi
+[[ $(dpkg --print-architecture) == amd64 ]] || { echo 'Build on Debian amd64' >&2; exit 1; }
+version=$1
+root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd -P)
+mkdir -- "$2"
+output=$(cd -- "$2" && pwd -P)
+work=$(mktemp -d)
+trap 'rm -rf -- "$work"' EXIT
+
+bash "$root/lab/build-p2-opensips-candidate.sh" "$work/build"
+stage=$work/package
+modules=$stage/usr/lib/luminor/sbc/opensips/modules
+doc=$stage/usr/share/doc/luminor-sbc-opensips-modules
+install -d -m 0755 "$stage/DEBIAN" "$modules" "$doc"
+install -m 0644 "$work/build/modules/tm.so" "$work/build/modules/rtp_relay.so" "$modules/"
+install -m 0644 "$work/build/module-sha256.txt" "$doc/"
+install -m 0644 /usr/share/doc/opensips/copyright "$doc/copyright"
+install -m 0644 "$root/engines/opensips/patches/3.6.10-reject-unanchored-invite.patch" "$doc/"
+
+cat > "$stage/DEBIAN/control" <<CONTROL
+Package: luminor-sbc-opensips-modules
+Version: $version
+Architecture: amd64
+Section: net
+Priority: optional
+Maintainer: Luminor Software <maintainer@luminor.invalid>
+Depends: opensips (= 3.6.10-1), libc6 (>= 2.41)
+Description: Luminor SBC OpenSIPS modules for mandatory media anchoring
+ Patched TM and RTP Relay modules built for OpenSIPS 3.6.10-1 on Debian 13.
+CONTROL
+
+package="luminor-sbc-opensips-modules_${version}_amd64.deb"
+dpkg-deb --root-owner-group --build "$stage" "$output/$package"
+(cd -- "$output" && sha256sum -- "$package" > SHA256SUMS)

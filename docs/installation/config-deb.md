@@ -40,3 +40,16 @@ sudo bash installer/install.sh --profile standalone --non-interactive \
 O script verifica o pacote, executa o preflight na primeira configuração e instala as duas configurações juntas. Uma segunda execução com a mesma versão e o mesmo conteúdo preserva os arquivos. Se a configuração local divergir ou a versão instalada for outra, o script encerra sem substituí-las. `--start` pede inicialização imediata, sem habilitar os serviços no boot. O script instala somente o pacote de configuração das engines. A instalação de dependências, a atualização de versões e os demais componentes do produto ainda exigem seus próprios fluxos.
 
 [APT do OpenSIPS](https://apt.opensips.org/) · [Arquivos do pacote RTPengine no Debian 13](https://packages.debian.org/trixie/amd64/rtpengine-daemon/filelist)
+
+## Pacote de módulos OpenSIPS corrigidos
+
+Em um host de build Debian 13 amd64 com OpenSIPS 3.6.10-1, instale gcc, libc6-dev, make, flex, bison, patch, pkgconf, libssl-dev e curl. A partir de um checkout confiável:
+
+```bash
+bash installer/packages/build-opensips-modules-deb.sh '0.1.0~dev1' /tmp/luminor-modules-deb
+(cd /tmp/luminor-modules-deb && sha256sum -c SHA256SUMS)
+```
+
+O pacote exige OpenSIPS 3.6.10-1 e fornece tm.so e rtp_relay.so em /usr/lib/luminor/sbc/opensips/modules. Para a verificação isolada, extraia o pacote com dpkg-deb -x, copie o diretório de módulos do fornecedor para um diretório novo e sobreponha as duas bibliotecas extraídas. Informe esse diretório em LUMINOR_LAB_MODULE_DIR no [cenário de saturação SIP da P2](../development/media-p2.md). O pacote preserva os arquivos do fornecedor. A seleção automática dos módulos no instalador e nas revisões publicadas continua pendente.
+
+Em 29/11/2026, o pacote 0.1.0~dev1 foi construído e extraído na VM Debian 13. O SHA-256 do pacote foi 4fbdb4c948563431f88368cf91229933ec7d64a6f4f9ffa42924a2ddf0750236. Os hashes internos conferiram. Com as duas bibliotecas extraídas, o laboratório confirmou 503/ACK para a segunda origem, um único diálogo de saída, 200 pacotes PCMA por ponta e áudio bidirecional na primeira chamada. As unidades padrão das engines permaneceram inativas. Artefatos em /var/tmp/luminor-p3-modules.kFYiiK. SHA-256 de run/call.pcap igual a f8f625d730da0f0da4d09851b4d281093b3b64469e1b8a2f3ee14f1bc285208d.
