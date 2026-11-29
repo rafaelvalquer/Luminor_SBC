@@ -403,10 +403,15 @@ def render_media_profiles(profiles):
                 "        }",
             ])
             flags.append("codec-strip-all")
-            flags.extend(f"codec-except-{codec}" for codec in profile.allowed)
+            if profile.preferred:
+                # RTPengine 12.5 keeps the original order for codecs also listed under except.
+                ordered = list(profile.preferred)
+                ordered.extend(codec for codec in profile.allowed if codec not in profile.preferred)
+                flags.extend(f"codec-offer-{codec}" for codec in ordered)
+            else:
+                flags.extend(f"codec-except-{codec}" for codec in profile.allowed)
             if profile.telephone_event:
                 flags.append("codec-except-telephone-event")
-            flags.extend(f"codec-offer-{codec}" for codec in profile.preferred)
         elif not profile.telephone_event:
             flags.append("codec-strip-telephone-event")
         if flags:

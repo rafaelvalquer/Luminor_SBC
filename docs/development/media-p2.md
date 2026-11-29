@@ -70,3 +70,14 @@ O resumo exibe protocolo, porta local, pacotes, bytes, erros e o indicador de en
 No Debian 13 com RTPengine 12.5.1.31-1, o perfil recebeu a ordem de payloads 0, 8, 9 e 101. Na saída, a variante keep ofereceu 0, 8 e 101. A variante strip ofereceu 0 e 8. As duas chamadas produziram áudio PCMA nos dois sentidos, 200 pacotes por ponta sem lacunas, e o teste com somente G.722 recebeu 488 sem INVITE de saída. O RTPengine manteve PCMU à frente de PCMA na oferta gerada, apesar de PCMA estar configurado como preferido. A ordenação continua pendente de correção.
 
 Para reproduzir, use em namespace isolado `sudo env LUMINOR_LAB_P1_NUMBER=7000 LUMINOR_LAB_P2_DTMF=keep bash lab/run-p0-isolated.sh pcma /var/tmp/p2-codecs-keep`. Repita com `LUMINOR_LAB_P2_DTMF=strip` e outro diretório. Compare as linhas SDP m=audio no PCAP. Os arquivos observados estão em /var/tmp/luminor-p2-codecs.LkIYl5.
+
+## Correção da ordem de codecs
+
+A captura NG mostrou que o compilador enviava PCMA em codec-except e também em codec-offer. No RTPengine 12.5, a combinação preservou a ordem original. O compilador agora envia uma única lista codec-offer quando há preferências, com os codecs preferidos primeiro e os demais permitidos em seguida. Perfis sem preferências mantêm codec-except.
+
+Na repetição em /var/tmp/luminor-p2-order.CdSQbV, a saída anunciou 8 0 101 em keep e 8 0 em strip. G.722 continuou ausente, a oferta com somente G.722 retornou 488 sem INVITE de saída e as duas chamadas passaram com 200 pacotes por ponta e os tons esperados. A regressão de captura passou em 4/4.
+
+| Captura | SHA-256 |
+| --- | --- |
+| keep/call.pcap | 6f7bdcc0ae6271aac36aef0a5ca8cb775afd7f39fdfc98e14909e973ab81e43e |
+| strip/call.pcap | 9c0d164764406d056d7e84979dd973f5b2d13a107024edc2b57562f6613bdd7b |

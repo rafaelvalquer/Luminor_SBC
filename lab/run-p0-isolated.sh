@@ -232,3 +232,10 @@ if [[ -n ${LUMINOR_LAB_P1_NUMBER:-} ]]; then
     tshark -r call.pcap -Y "ip.src == 192.168.56.20 && ip.dst == $uas_ip && sip.Method == \"INVITE\"" -V > outbound-invite.txt
     grep -F "X-Luminor-Inbound-Call-ID: $incoming" outbound-invite.txt > correlation.txt
 fi
+if [[ -n $dtmf ]]; then
+    expected='8 0'
+    if [[ $dtmf == keep ]]; then expected+=' 101'; fi
+    grep 'Media Description, name and address (m): audio' outbound-invite.txt > codec-offer.txt
+    grep -Eq "RTP/AVP $expected[[:space:]]*$" codec-offer.txt
+    if grep -Evq "RTP/AVP $expected[[:space:]]*$" codec-offer.txt; then exit 1; fi
+fi
