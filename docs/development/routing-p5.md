@@ -342,3 +342,10 @@ A extensão para grupos passou em 29/11/2026. A seleção ponderada e tarifada c
 Um membro de grupo admite `enabled: false` para sair da seleção e da fila de failover. A prévia lista os excluídos em `disabled_members`. O teto de retries efetivos acompanha o número de alternativos habilitados e o compilador recusa grupos sem membros ativos. Perfis anteriores mantêm membros habilitados por padrão. A opção é administrativa e ainda não acompanha sondagens SIP.
 
 Em 29/11/2026, o cenário `LUMINOR_LAB_FAILOVER_DISABLED=1` em `/var/tmp/luminor-p5-maintenance-final.deq3xG/` pulou o membro de prioridade intermediária e limitou a política de dois retries a um efetivo. O tronco final completou a chamada com áudio e nenhuma sessão residual. A regressão sem a exclusão e a recusa de grupo inteiramente desativado também passaram.
+
+
+### Sondagem local por SIP OPTIONS
+
+A configuração opcional `"trunk_probes": {"interval": 5, "trunks": ["operator_a"]}` ativa OPTIONS periódicos do OpenSIPS aos endereços privados configurados. O intervalo aceito vai de 5 a 300 segundos. O OpenSIPS correlaciona a resposta por Call-ID, endereço, porta e transporte. Um 2xx marca o tronco disponível e a ausência de sucesso por dois intervalos marca indisponibilidade. As transições são registradas no log da engine.
+
+Na VM Debian 13, `sudo bash lab/verify-p5-trunk-probes.sh /var/tmp/luminor-probe-teste` confirmou a sequência disponível → indisponível por silêncio → disponível. Evidências em `/var/tmp/luminor-trunk-probe-valid.5vLAVE/`. A seleção de rotas por estado observado e a validação das sondas TCP e TLS permanecem pendentes.

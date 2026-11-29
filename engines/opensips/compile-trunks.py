@@ -952,6 +952,66 @@ def render_media_profiles(profiles):
     return "".join(f"{line}\n" for line in lines)
 
 
+def render_trunk_probes(config, settings, listener, trunks):
+    require_fields(settings, ("interval", "trunks"))
+    interval, names = settings["interval"], settings["trunks"]
+    if type(interval) is not int or not 5 <= interval <= 300:
+        raise ValueError("trunk probe interval must be between 5 and 300 seconds")
+    if (not isinstance(names, list) or not 1 <= len(names) <= 32
+            or any(not isinstance(name, str) or name not in trunks or trunks[name][0] != "outbound" for name in names)
+            or len(set(names)) != len(names)):
+        raise ValueError("trunk probes require distinct configured outbound trunks")
+    if 'loadmodule "cfgutils.so"' not in config:
+        config = config.replace('loadmodule "maxfwd.so"', 'loadmodule "maxfwd.so"\nloadmodule "cfgutils.so"', 1)
+    anchor = 'modparam("b2b_entities", "db_mode", 0)'
+    params = []
+    timers, captures, replies = [], [], []
+    for name in sorted(names):
+        _, ip, port, transport = trunks[name]
+        scheme = "sips" if transport == "tls" else "sip"
+        suffix = ";transport=tcp" if transport == "tcp" else ""
+        target = f"{scheme}:{ip}:{port}{suffix}"
+        # IDs may contain hyphens. The shared-variable name is quoted in shvset.
+        state, last = f"$shv(probe_state_{name})", f"$shv(probe_last_{name})"
+        call_id = f"$shv(probe_call_{name})"
+        params.extend([f'modparam("cfgutils", "shvset", "probe_call_{name}=s:unset")',
+                       f'modparam("cfgutils", "shvset", "probe_state_{name}=i:0")',
+                       f'modparam("cfgutils", "shvset", "probe_last_{name}=i:0")'])
+        timers.extend([
+            f"    if ({last} == 0) {{ {last} = $Ts; }}",
+            f"    $var(probe_age) = $Ts - {last};",
+            f"    if ({state} != -1 && $var(probe_age) >= {2 * interval}) {{",
+            f"        {state} = -1;",
+            f'        xlog("L_WARN", "Luminor trunk probe {name} down (timeout)\\n");',
+            "    }",
+            f'    t_new_request("OPTIONS", "{target}", "{scheme}:health@{listener}", "{target}", , "probe:{name}");',
+        ])
+        captures.append(f'    if ($avp(uac_ctx) == "probe:{name}") {{ {call_id} = $ci; }}')
+        replies.extend([
+            f'    if ($rm == "OPTIONS" && $ci == {call_id} && $si == "{ip}" && $sp == {port} &&'
+            f' $socket_in(proto) == "{transport.upper()}") {{',
+            '        if ($rs >= 200 && $rs < 300) {',
+            f'            {last} = $Ts;',
+            f'            if ({state} != 1) {{',
+            f"                {state} = 1;",
+            f'                xlog("L_NOTICE", "Luminor trunk probe {name} up ($rs)\\n");',
+            '            }',
+            f'        }} else if ($rs >= 300 && {state} != -1) {{',
+            f'            {state} = -1;',
+            f'            xlog("L_WARN", "Luminor trunk probe {name} down ($rs)\\n");',
+            '        }',
+            '    }',
+        ])
+    config = config.replace(anchor, "\n".join(params) + "\n" + anchor, 1)
+    local = "local_route {\n"
+    capture = "\n".join(captures) + "\n"
+    if local in config:
+        config = config.replace(local, local + capture, 1)
+    else:
+        config += "\n" + local + capture + "}\n"
+    return (config + f"\ntimer_route[luminor_probe, {interval}] {{\n" + "\n".join(timers)
+            + "\n}\n\nonreply_route {\n" + "\n".join(replies) + "\n}\n")
+
 def read_profile(profile):
     fields = ("listener", "trunks", "routes")
     if isinstance(profile, dict) and "tls" in profile:
@@ -966,6 +1026,8 @@ def read_profile(profile):
         fields += ("header_rules",)
     if isinstance(profile, dict) and "response_code_map" in profile:
         fields += ("response_code_map",)
+    if isinstance(profile, dict) and "trunk_probes" in profile:
+        fields += ("trunk_probes",)
     require_fields(profile, fields)
     listener = address(profile["listener"])
     trunks, digest = read_trunks(profile["trunks"], listener)
@@ -1060,6 +1122,8 @@ def compile_profile(profile, config):
                                 'modparam("b2b_entities", "db_mode", 0)\n', 1)
     config = replace_policy(config, "ingress", ingress)
     config = replace_policy(config, "destination", destinations)
+    if "trunk_probes" in profile:
+        config = render_trunk_probes(config, profile["trunk_probes"], listener, trunks)
     engage = '    if (!rtp_relay_engage("rtpengine")) {'
     return config.replace(engage, render_media_profiles(profiles) + engage, 1)
 
