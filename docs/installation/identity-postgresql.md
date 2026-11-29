@@ -49,3 +49,5 @@ Em 29/11/2026, a regressão isolada compilou os binários e empacotou o compilad
 O OpenSIPS aprovou a revisão (200). A divergência simulada no banco temporário retornou 409 e a interrupção do Node Agent retornou 503. Os três resultados constam no histórico e na auditoria. O SHA-256 da configuração ativa permaneceu `5553bf2ef70304b8f541658f9c6d920367027b64bb2063b44df0d5a970769bd4`. A rejeição pelo parser nativo ainda precisa ser exercitada.
 
 Os registros ficam em `/var/tmp/luminor-p4-config.G7eXa6/run/http-results.txt` e `/var/tmp/luminor-p4-config.G7eXa6/run/audit.txt` na VM.
+
+Em uma segunda execução isolada, o teste comparou uma revisão consigo mesma e obteve listas vazias, sem indicação de reinício. Depois alterou o número de uma rota de 7000 para 7002 e verificou que o bloco retornado reconstruía exatamente o artefato da segunda revisão. A API indicou reinício e retornou 400 para ID inválido, 404 para revisão ausente e 403 para o papel `viewer`. A regressão de identidade e validação da configuração também passou. Os registros ficam em `/var/tmp/luminor-p4-compare.mL39pF/run/http-results.txt` e `/var/tmp/luminor-p4-compare.mL39pF/run/audit.txt` na VM.

@@ -93,7 +93,7 @@ psql -XAt -v ON_ERROR_STOP=1 -c 'SELECT event_type, count(*) FROM luminor.audit_
     tee "$out/audit.txt"
 grep -Fx 'user.create|1' "$out/audit.txt"
 grep -Fx 'auth.totp.enable|1' "$out/audit.txt"
-grep -Fx 'config.draft.create|1' "$out/audit.txt"
+grep -Fx 'config.draft.create|2' "$out/audit.txt"
 grep -Fx 'config.validate.approved|1' "$out/audit.txt"
 grep -Fx 'config.validate.artifact_changed|1' "$out/audit.txt"
 grep -Fx 'config.validate.unavailable|1' "$out/audit.txt"

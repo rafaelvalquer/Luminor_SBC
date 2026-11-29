@@ -90,11 +90,33 @@ def verify_revision(admin, viewer):
     require(hashlib.sha256(canonical).hexdigest() == revision["profile_sha256"], "profile hash differs")
     require(hashlib.sha256(stored["opensips_config"].encode()).hexdigest() == revision["opensips_sha256"],
             "artifact hash differs")
+    same = call("GET", f"{path}/compare?base={revision_id}", 200, token=admin)
+    require(same["removed"] == same["added"] == [] and not same["restart_required"],
+            "identical comparison requires no restart")
+    profile["routes"][0]["number"] = "7002"
+    target = call("POST", "config/drafts", 201, payload, admin)
+    target_path = f"config/versions/{target['id']}"
+    compare = call("GET", f"{target_path}/compare?base={revision_id}", 200, token=admin)
+    line = compare["first_changed_line"] - 1
+    before = stored["opensips_config"].split("\n")
+    removed, added = compare["removed"], compare["added"]
+    require(compare["base"] == revision and compare["target"] == target and compare["restart_required"],
+            "comparison identifies both revisions and requires restart")
+    require(line >= 0 and before[line:line + len(removed)] == removed and
+            any("7000" in item for item in removed) and any("7002" in item for item in added),
+            "comparison must show the changed dialed number")
+    after = call("GET", target_path, 200, token=admin)["opensips_config"]
+    require("\n".join(before[:line] + added + before[line + len(removed):]) == after,
+            "comparison does not reconstruct the target")
+    call("GET", f"{target_path}/compare?base=0", 400, token=admin)
+    call("GET", f"{target_path}/compare?base={target['id'] + 1}", 404, token=admin)
+    call("GET", f"{target_path}/compare?base={revision_id}", 403, token=viewer)
     request = {"revision_id": revision_id}
     require(call("POST", "config/validate", 200, request, admin)["result"] == "approved", "expected approval")
     # Simulate compiler drift in the disposable database only.
-    subprocess.run(["psql", "-Xq", "-v", "ON_ERROR_STOP=1", "-c",
-                    "UPDATE luminor.configuration_revisions SET opensips_sha256=repeat('0', 64)"], check=True)
+    subprocess.run(["psql", "-Xq", "-v", "ON_ERROR_STOP=1", "-v", f"revision={revision_id}"],
+                   input="UPDATE luminor.configuration_revisions SET opensips_sha256=repeat('0', 64) "
+                         "WHERE id=:'revision';\n", text=True, check=True)
     require(call("POST", "config/validate", 409, request, admin)["result"] == "artifact_changed",
             "expected artifact divergence")
     return revision_id
