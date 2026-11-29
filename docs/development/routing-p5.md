@@ -259,3 +259,10 @@ Evidências em `/var/tmp/luminor-sdes-keys.pVsJdX/` na VM. Para repetir, use o c
 ### Vídeo recusado em chamada SDES
 
 Em 29/11/2026, o cenário `LUMINOR_LAB_SDES_DISABLED_VIDEO=1` confirmou que a resposta com áudio RTP/SAVP e vídeo com porta zero completa a chamada. O SDP entregue manteve `m=video 0 RTP/AVP 31`. O tronco autenticou 200 pacotes SRTP, o áudio PCMA passou nos dois sentidos e o RTPengine ficou sem sessões após BYE. A regressão com vídeo RTP ativo retornou 488. Evidências em `/var/tmp/luminor-sdes-video-regression.Brm2uS/`.
+
+
+### Substituição por expressão regular no INVITE
+
+Use `operation: regex_replace`, `pattern: ext[0-9]+` e `value: internal` para comparar a expressão com o valor completo da primeira ocorrência de um cabeçalho de extensão. Quando a regra coincide, o SBC substitui as ocorrências por um único cabeçalho com o valor configurado. O compilador ancora o padrão e segue a comparação sem distinção de maiúsculas do OpenSIPS. O padrão aceita literais ASCII, as classes `[0-9]`, `[a-z]` e `[A-Z]` e no máximo uma repetição `+` aplicada a uma classe. A prioridade e o filtro por tronco e prefixo seguem as demais regras de HMR.
+
+A regressão de 29/11/2026 em `/var/tmp/luminor-p5-hmr-regex-final.k8N22x/` comparou a substituição de `X-Lab-Route: EXT123` por `internal` no INVITE real e na prévia do simulador.

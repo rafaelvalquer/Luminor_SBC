@@ -68,6 +68,8 @@ profile['header_rules'] = [
 profile['header_rules'][2]['match_value'] = 'original'
 profile['header_rules'].append(dict(profile['header_rules'][2], name='class-nonmatching',
                                     priority=5, match_value='different', value='unexpected'))
+profile['header_rules'].append(dict(profile['header_rules'][0], name='regex-route', header='X-Lab-Route',
+                                    operation='regex_replace', pattern='ext[0-9]+', value='internal'))
 (out / 'profile.json').write_text(json.dumps(profile))
 missing = deepcopy(profile)
 missing['routes'][3]['number_profile'] = 'missing'
@@ -125,7 +127,7 @@ done
 ss -Hlun 'sport = :5060' | grep -F '192.168.56.20:5060' > /dev/null
 python3 "$repo/lab/sipp/check-p5-weighted.py" "$compiler" "$out/profile.json" | tee "$out/weighted.txt"
 artifact=$(sha256sum "$out/config/opensips.cfg" | cut -d ' ' -f1)
-sed '/^CSeq: 1 INVITE/a X-Lab-Trace: caller\nX-Lab-Class: original\nX-Lab-Private: private' \
+sed '/^CSeq: 1 INVITE/a X-Lab-Trace: caller\nX-Lab-Class: original\nX-Lab-Private: private\nX-Lab-Route: EXT123' \
     "$repo/lab/sipp/p0-uac.xml" > "$out/hmr-uac.xml"
 for instant in 2019-12-31T23:59:59Z 2020-01-01T00:00:00Z 2037-01-01T00:00:00Z; do
     python3 "$compiler" "$out/profile.json" --simulate pbx 7512 --at "$instant" > "$out/at-$instant.json"
@@ -192,7 +194,7 @@ from pathlib import Path
 import sys
 
 out = Path(sys.argv[1])
-for number, expected in [('7100', ['x-lab-trace: caller', 'x-lab-marker: sbc', 'x-lab-class: verified']),
+for number, expected in [('7100', ['x-lab-trace: caller', 'x-lab-marker: sbc', 'x-lab-class: verified', 'x-lab-route: internal']),
                          ('712345', [])]:
     payload = bytes.fromhex((out / number / 'headers.hex').read_text().strip().replace(':', ''))
     lines = payload.decode('ascii').lower().split('\r\n')
@@ -210,9 +212,9 @@ for number, expected in [('7100', ['x-lab-trace: caller', 'x-lab-marker: sbc', '
     structural = lambda section: [line for line in section.split('\r\n') if not line.lower().startswith('x-lab-')]
     if structural(before) != structural(after):
         raise SystemExit(f'HMR preview changed a SIP field outside its scope for {number}')
-    expected_changes = {'added': ['x-lab-marker'], 'removed': ['x-lab-private'], 'changed': ['x-lab-class']}
+    expected_changes = {'added': ['x-lab-marker'], 'removed': ['x-lab-private'], 'changed': ['x-lab-class', 'x-lab-route']}
     if number == '712345':
-        expected_changes = {'added': [], 'removed': ['x-lab-class', 'x-lab-private', 'x-lab-trace'], 'changed': []}
+        expected_changes = {'added': [], 'removed': ['x-lab-class', 'x-lab-private', 'x-lab-route', 'x-lab-trace'], 'changed': []}
     if any([entry['header'] for entry in preview[action]] != names for action, names in expected_changes.items()):
         raise SystemExit(f'HMR preview reported the wrong changes for {number}')
     print(f'{number}: {headers}')

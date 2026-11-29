@@ -29,6 +29,7 @@ class HeaderRule:
     operation: str
     value: str
     match_value: str | None
+    pattern: str | None
 
 
 def read_header_rules(rows, trunks):
@@ -39,8 +40,8 @@ def read_header_rules(rows, trunks):
     for row in rows:
         fields = ("name", "priority", "direction", "message", "method", "inbound",
                   "prefix", "header", "operation", "value", "enabled")
-        if isinstance(row, dict) and "match_value" in row:
-            fields += ("match_value",)
+        if isinstance(row, dict):
+            fields += tuple(key for key in ("match_value", "pattern") if key in row)
         require_fields(row, fields)
         name, priority, inbound = row["name"], row["priority"], row["inbound"]
         prefix, header, operation, value = row["prefix"], row["header"], row["operation"], row["value"]
@@ -58,7 +59,7 @@ def read_header_rules(rows, trunks):
         if (not isinstance(header, str) or not re.fullmatch(r"[xX]-[A-Za-z0-9][A-Za-z0-9-]{0,47}", header)
                 or header.lower().startswith("x-luminor-")):
             raise ValueError("header rules require an extension header outside the reserved X-Luminor namespace")
-        if operation not in ("add", "remove", "replace"):
+        if operation not in ("add", "remove", "replace", "regex_replace"):
             raise ValueError("invalid header operation")
         if (not isinstance(value, str) or not re.fullmatch(r"[A-Za-z0-9 ._:/@=+,;-]{0,128}", value)
                 or (operation == "remove") != (value == "")):
@@ -67,8 +68,15 @@ def read_header_rules(rows, trunks):
         if "match_value" in row and (
                 not isinstance(match_value, str) or not re.fullmatch(r"[A-Za-z0-9._:/@=+,;-]{1,128}", match_value)):
             raise ValueError("invalid header rule match value")
+        pattern = row.get("pattern")
+        if operation == "regex_replace":
+            if (not isinstance(pattern, str) or len(pattern) > 64 or pattern.count("+") > 1
+                    or not re.fullmatch(r"(?:[A-Za-z0-9_-]|\[(?:0-9|a-z|A-Z)\]\+?)+", pattern)):
+                raise ValueError("invalid header rule regex pattern")
+        elif "pattern" in row:
+            raise ValueError("header rule pattern requires regex_replace")
         if row["enabled"]:
-            rules.append(HeaderRule(name, priority, inbound, prefix, header.lower(), operation, value, match_value))
+            rules.append(HeaderRule(name, priority, inbound, prefix, header.lower(), operation, value, match_value, pattern))
     return sorted(rules, key=lambda rule: (rule.header, rule.priority, rule.name))
 
 
@@ -80,13 +88,14 @@ def render_header_rules(rules, headers):
             keyword = "if" if index == 0 else "else if"
             prefix = f' && $var(hmr_number) =~ "^{rule.prefix}"' if rule.prefix else ""
             match = f' && $hdr({header}) == "{rule.match_value}"' if rule.match_value is not None else ""
-            lines.append(f'{keyword} ($var(ingress_trunk) == "{rule.inbound}"{prefix}{match}) {{')
+            pattern = f' && $hdr({header}) =~ "^{rule.pattern}$"' if rule.pattern is not None else ""
+            lines.append(f'{keyword} ($var(ingress_trunk) == "{rule.inbound}"{prefix}{match}{pattern}) {{')
             if rule.operation != "add":
                 lines.append(f'    remove_hf("{header}");')
             if rule.operation == "add":
                 lines.extend([f'    if (!is_present_hf("{header}")) {{',
                               f'        append_hf("{header}: {rule.value}\\r\\n");', '    }'])
-            elif rule.operation == "replace":
+            elif rule.operation in ("replace", "regex_replace"):
                 lines.append(f'    append_hf("{header}: {rule.value}\\r\\n");')
             lines.append("}")
         lines.extend(['else {', f'    remove_hf("{header}");', '}'])
@@ -139,7 +148,8 @@ def simulate_headers(profile, inbound, raw):
         before = values(header)
         rule = next((item for item in rules if item.header == header and item.inbound == inbound
                      and number.startswith(item.prefix)
-                     and (item.match_value is None or before[:1] == [item.match_value])), None)
+                     and (item.match_value is None or before[:1] == [item.match_value])
+                     and (item.pattern is None or (before and re.fullmatch(item.pattern, before[0], re.IGNORECASE | re.ASCII)))), None)
         if rule is not None and rule.operation == "add" and before:
             continue
         headers = [(name, lines) for name, lines in headers if name != header]
