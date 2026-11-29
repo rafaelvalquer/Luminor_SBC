@@ -38,7 +38,7 @@ func simulateRouting(store configuration.Store, client *http.Client, previewHead
 		}
 		if previewHeaders {
 			if len(input.Message) == 0 || len(input.Message) > configuration.MaxSIPPreviewBytes ||
-				input.Number != "" || input.At != "" || input.CallID != "" {
+				len(input.Number) > 20 || input.At != "" || input.CallID != "" {
 				jsonResponse(w, http.StatusBadRequest, map[string]string{"error": "invalid header simulation request"})
 				return
 			}

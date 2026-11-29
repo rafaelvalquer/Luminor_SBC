@@ -277,4 +277,11 @@ Em 29/11/2026, a regressão em `/var/tmp/luminor-p5-hmr-response-final.b1WPBS/` 
 
 Para simular a resposta, use `python3 engines/opensips/compile-trunks.py perfil.json --simulate-response-headers pbx 7100 resposta.sip`. Informe o tronco de entrada e o número do INVITE inicial. O arquivo deve conter a resposta do tronco antes da manipulação. A prévia cobre os cabeçalhos HMR e preserva o corpo recebido.
 
-Em 29/11/2026, a prévia reproduziu o cabeçalho entregue no 200 capturado nas duas pernas, preservou o corpo original e recusou uma resposta 486. A CLI de prévia do INVITE permaneceu operacional. Evidências em `/var/tmp/luminor-hmr-preview.AyOAoy/` e na captura original em `/var/tmp/luminor-p5-hmr-response-final.b1WPBS/`. A API de prévia permanece limitada ao INVITE inicial.
+Em 29/11/2026, a prévia reproduziu o cabeçalho entregue no 200 capturado nas duas pernas, preservou o corpo original e recusou uma resposta 486. A CLI de prévia do INVITE permaneceu operacional. Evidências em `/var/tmp/luminor-hmr-preview.AyOAoy/` e na captura original em `/var/tmp/luminor-p5-hmr-response-final.b1WPBS/`. A integração da API está descrita abaixo.
+
+
+### API da prévia de resposta
+
+Para simular um 2xx, envie `revision_id`, `inbound`, `number` e `message` a `POST /api/v1/routing/simulate-headers`. Informe em `number` o destinatário original do INVITE. O número deve ter de um a vinte dígitos. Quando o campo é omitido, a API continua simulando o INVITE recebido.
+
+Em 29/11/2026, a aceitação com PostgreSQL e Node Agent confirmou o retorno 200 com hashes da revisão, 400 para número inválido, 403 para viewer e 422 com detalhes para um 486. A validação da revisão pelo OpenSIPS instalado também passou. O compilador gera uma rota B2BUA de resposta HMR sem exigir a extensão de reancoragem em perfis sem failover. Evidências em `/var/tmp/luminor-hmr-api-build.pABabN/acceptance-final/` e `/var/tmp/luminor-hmr-api-routing.FxvWA8/`.

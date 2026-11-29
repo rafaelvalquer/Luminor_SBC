@@ -103,6 +103,8 @@ def verify_revision(admin, viewer, operator):
         {"name": "marker", "priority": 10, "direction": "outbound", "message": "request", "method": "INVITE",
          "inbound": "pbx", "prefix": "7000", "header": "X-Lab-Marker", "operation": "add", "value": "SBC", "enabled": True}
     ]
+    profile["header_rules"].append({**profile["header_rules"][0], "name": "reply", "direction": "inbound",
+                                    "message": "response", "header": "X-Lab-Reply", "value": "approved"})
     executor = os.environ.get("LUMINOR_LAB_EXECUTOR")
     if executor:
         profile["listener"] = "172.26.2.110"
@@ -164,6 +166,23 @@ def verify_revision(admin, viewer, operator):
             HMR_MESSAGE.replace("\r\n\r\n", "\r\nx-lab-marker: SBC\r\n\r\n"), "HMR preview altered unexpected fields")
     require(changes["added"] == [{"header": "x-lab-marker", "before": [], "after": ["SBC"], "rule": "marker"}],
             "HMR preview did not report the addition")
+    sip_response = ("SIP/2.0 200 OK\r\nTo: <sip:7000@example.test>;tag=lab\r\n"
+                    "CSeq: 1 INVITE\r\nContent-Length: 0\r\n\r\n")
+    response_request = {**preview_request, "number": "7000", "message": sip_response}
+    response_preview = call("POST", "routing/simulate-headers", 200, response_request, operator)
+    response_decision = response_preview["decision"]
+    require(response_preview["revision_id"] == revision_id
+            and response_decision["artifact_sha256"] == revision["opensips_sha256"]
+            and response_decision["profile_sha256"] == revision["profile_sha256"],
+            "response preview was not bound to its revision")
+    require(response_decision["original"] == sip_response and response_decision["result"] ==
+            sip_response.replace("\r\n\r\n", "\r\nx-lab-reply: approved\r\n\r\n"),
+            "response preview altered unexpected fields")
+    call("POST", "routing/simulate-headers", 403, response_request, viewer)
+    call("POST", "routing/simulate-headers", 400, {**response_request, "number": "abc"}, operator)
+    rejected = call("POST", "routing/simulate-headers", 422,
+                    {**response_request, "message": sip_response.replace("200 OK", "486 Busy Here")}, operator)
+    require(rejected.get("errors"), "response preview omitted validation details")
     bad_preview = call("POST", "routing/simulate-headers", 422, {**preview_request, "message": "invalid"}, operator)
     require(bad_preview.get("errors"), "HMR preview did not return validation details")
     call("POST", "routing/simulate-headers", 400, {**preview_request, "message": "a" * 65536}, operator)

@@ -679,10 +679,17 @@ local_route {
 
 
 def render_response_hmr(config, rules):
-    config = config.replace('if ($var(failover_enabled) == 1) {',
-                            'if ($var(failover_enabled) == 1 || $var(hmr_response_enabled) == 1) {\n'
-                            '        $b2b_logic.ctx(hmr_inbound) = $var(ingress_trunk);\n'
-                            '        $b2b_logic.ctx(hmr_number) = $var(hmr_number);', 1)
+    start = '    if (!b2b_init_request("top hiding")) {'
+    context = '''    $b2b_logic.ctx(hmr_inbound) = $var(ingress_trunk);
+    $b2b_logic.ctx(hmr_number) = $var(hmr_number);
+'''
+    failover = '    if ($var(failover_enabled) == 1) {'
+    if failover in config:
+        config = config.replace(failover, context + failover, 1)
+    else:
+        config = config.replace(start, context + start, 1)
+    config = config.replace(start, '''    if (!b2b_server_new("inbound") || !b2b_client_new("primary", $ru) ||
+        !b2b_init_request("luminor_hmr", , , "luminor_hmr_reply")) {''', 1)
     anchor = "route[luminor_failover_reply] {\n"
     rules = render_header_rules(rules, "$b2b_logic.ctx(hmr_inbound)", "$b2b_logic.ctx(hmr_number)")
     policy = """    if ($rm == "INVITE" && $rs >= 200 && $rs < 300 &&
@@ -692,7 +699,14 @@ def render_response_hmr(config, rules):
 """ + "".join(f"        {line}\n" for line in rules) + """        $b2b_logic.ctx(hmr_cseq) = $cs;
     }
 """
-    return config.replace(anchor, anchor + policy, 1)
+    config = config.replace(anchor, anchor + "    route(luminor_hmr_response);\n", 1)
+    return config + """
+route[luminor_hmr_reply] {
+    route(luminor_hmr_response);
+    b2b_handle_reply();
+}
+route[luminor_hmr_response] {
+""" + policy + "}\n"
 
 
 def replace_policy(config, label, lines):
@@ -835,11 +849,10 @@ def compile_profile(profile, config):
     listener, trunks, digest, profiles, transports, routes, header_rules = read_profile(profile)
     destinations = render_routes(routes, listener, digest)
     response_rules = [rule for rule in header_rules if rule.response]
-    if response_rules or any(route.group and route.group.failover_retries for route in routes):
+    if any(route.group and route.group.failover_retries for route in routes):
         destinations.insert(0, '$var(failover_enabled) = 0;')
         config = render_failover(config)
     if response_rules:
-        destinations.insert(0, '$var(hmr_response_enabled) = 1;')
         config = render_response_hmr(config, response_rules)
     if header_rules:
         headers = sorted({rule.header for rule in header_rules})

@@ -44,7 +44,8 @@ func compile(w http.ResponseWriter, r *http.Request, operation string) {
 	at := r.URL.Query().Get("at")
 	callID := r.URL.Query().Get("call_id")
 	headerPreview := operation == "simulate-headers"
-	if headerPreview && !simulationTrunkPattern.MatchString(trunk) {
+	if headerPreview && (!simulationTrunkPattern.MatchString(trunk) ||
+		(number != "" && !simulationNumberPattern.MatchString(number))) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid simulation input"})
 		return
 	}
@@ -119,6 +120,9 @@ func compile(w http.ResponseWriter, r *http.Request, operation string) {
 				return
 			}
 			args = []string{"-I", compilerPath, input, "--simulate-headers", trunk, messagePath}
+			if number != "" {
+				args = []string{"-I", compilerPath, input, "--simulate-response-headers", trunk, number, messagePath}
+			}
 		}
 		command = exec.CommandContext(ctx, "/usr/bin/python3", args...)
 		command.Stdout = file
