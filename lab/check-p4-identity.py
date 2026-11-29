@@ -133,6 +133,7 @@ def verify_revision(admin, viewer):
         print("Executor applied exact artifact and passed local SIP readiness", flush=True)
         verify_readiness_socket()
         verify_rollback(admin, executor, active, revision_id, target["id"], after.encode())
+        verify_readiness_timeout(admin, executor, active, target["id"], after.encode())
         unavailable_revision = verify_activation_failure(admin, executor, active, profile)
         verify_recovery(admin, executor, active, revision_id, unavailable_revision)
         verify_interrupted_executor(admin, executor, active, revision_id, unavailable_revision)
@@ -170,6 +171,48 @@ def verify_readiness_socket():
         require(response[0].startswith(f"SIP/2.0 {status} "), f"unexpected SIP status for {method}")
         require(f"call-id: {call_id}" in [line.lower() for line in response[1:]], "SIP Call-ID mismatch")
         print(f"Loopback {method}{' with To-tag' if to_tag else ''} -> {status}, Call-ID matched", flush=True)
+
+
+def verify_readiness_timeout(admin, executor, active, target_id, artifact):
+    original = active.read_bytes()
+    operation = call("POST", "config/publish", 202,
+                     {"revision_id": target_id, "restart_authorized": True}, admin)
+    unit = ["systemctl", "show", "-p", "MainPID", "--value", "luminor-sbc-signaling.service"]
+    original_pid = subprocess.check_output(unit).strip()
+    rules = """table inet luminor_lab_readiness {
+        chain probe { type filter hook input priority 0; policy accept;
+            iifname "lo" ip daddr 127.0.0.1 udp dport 15060 counter drop
+        }
+    }"""
+    subprocess.run(["nft", "-f", "-"], input=rules, text=True, check=True)
+    worker = None
+    ran_with_probe_blocked = False
+    try:
+        worker = subprocess.Popen([executor], stderr=subprocess.PIPE, text=True)
+        deadline = time.monotonic() + 12
+        while worker.poll() is None and time.monotonic() < deadline:
+            if active.read_bytes() == artifact:
+                pid = subprocess.check_output(unit).strip()
+                if pid not in (b"0", original_pid):
+                    listeners = subprocess.check_output(["ss", "-H", "-lun", "sport = :15060"], text=True)
+                    if "127.0.0.1:15060" in listeners:
+                        ran_with_probe_blocked = True
+            elif ran_with_probe_blocked and active.read_bytes() == original:
+                break
+            time.sleep(0.05)
+        counters = subprocess.check_output(["nft", "list", "table", "inet", "luminor_lab_readiness"], text=True)
+    finally:
+        subprocess.run(["nft", "delete", "table", "inet", "luminor_lab_readiness"], check=True)
+        if worker is not None:
+            _, stderr = worker.communicate(timeout=140)
+    require(ran_with_probe_blocked and "counter packets 0 " not in counters,
+            "OpenSIPS must start and receive blocked probes before compensation")
+    require(worker.returncode != 0 and "activation failed and the previous configuration was restored" in stderr,
+            "readiness timeout did not trigger compensation")
+    state = call("GET", f"config/deployments/{operation['id']}", 200, token=admin)
+    require(state["status"] == "failed" and active.read_bytes() == original,
+            "readiness compensation did not restore the active revision")
+    print("Readiness probe expired while OpenSIPS was active; executor restored previous artifact", flush=True)
 
 
 def verify_rollback(admin, executor, active, original_id, target_id, target_artifact):
