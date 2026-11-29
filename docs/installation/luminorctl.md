@@ -36,3 +36,9 @@ export LUMINOR_TOKEN_FILE=/caminho/privado/token
 ```
 
 `apply` e `rollback` registram uma solicitação. O executor no host aplica a solicitação em janela de manutenção. `--restart` concede autorização explícita de reinício do OpenSIPS. `deployment` consulta o estado pelo ID da operação. No Debian 13, confirme que um token de operador pode listar versões e recebe 403 ao solicitar publicação. Com um token de administrador, valide a revisão, registre a solicitação, execute o serviço local e confira a transição da operação.
+
+## Evidência da CLI na VM Debian 13
+
+Na VM Debian 13.7 amd64, com Go 1.24.4, `go test -mod=readonly ./...` compilou os pacotes sem arquivos de teste. O binário luminorctl foi gerado com CGO_ENABLED=0 e respondeu versão em JSON. Dentro do namespace das unidades systemd, status, sip status e media status retornaram sucesso. health retornou código 1 e healthy=false com as duas engines paradas e NG inacessível. Com as engines ativas, retornou código 0, pong e healthy=true. A chamada SIPp completou, e media sessions retornou 0, 1 e 0 sessões antes, durante e após o BYE.
+
+Os JSONs e logs SIPp estão em /var/tmp/luminor-p3-cli.tub82v. Para repetir em instalação com o namespace já configurado conforme o guia dos pacotes, execute `sudo ip netns exec NOME_DO_NAMESPACE /caminho/luminorctl --json health` e use o mesmo prefixo para media sessions. Ao fim do ensaio, as unidades foram paradas e o namespace removido.
