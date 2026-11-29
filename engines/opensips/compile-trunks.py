@@ -19,6 +19,71 @@ AUDIO_CODECS = ("PCMA", "PCMU", "G729", "G722", "opus")
 
 
 @dataclass(frozen=True)
+class HeaderRule:
+    name: str
+    priority: int
+    inbound: str
+    prefix: str
+    header: str
+    operation: str
+    value: str
+
+
+def read_header_rules(rows, trunks):
+    if not isinstance(rows, list) or len(rows) > 64:
+        raise ValueError("header_rules must contain at most 64 entries")
+    rules = []
+    names = set()
+    for row in rows:
+        require_fields(row, ("name", "priority", "direction", "message", "method", "inbound",
+                             "prefix", "header", "operation", "value", "enabled"))
+        name, priority, inbound = row["name"], row["priority"], row["inbound"]
+        prefix, header, operation, value = row["prefix"], row["header"], row["operation"], row["value"]
+        if not isinstance(name, str) or not re.fullmatch(r"[a-z][a-z0-9_-]{0,31}", name) or name in names:
+            raise ValueError("invalid or duplicate header rule name")
+        names.add(name)
+        if type(priority) is not int or not 0 <= priority <= 65535 or type(row["enabled"]) is not bool:
+            raise ValueError("invalid header rule priority or status")
+        if (row["direction"], row["message"], row["method"]) != ("outbound", "request", "INVITE"):
+            raise ValueError("header rules support outbound initial INVITE requests")
+        if not isinstance(inbound, str) or inbound not in trunks or trunks[inbound][0] != "inbound":
+            raise ValueError("header rule requires a configured inbound trunk")
+        if not isinstance(prefix, str) or not re.fullmatch(r"[0-9]{0,20}", prefix):
+            raise ValueError("invalid header rule prefix")
+        if (not isinstance(header, str) or not re.fullmatch(r"[xX]-[A-Za-z0-9][A-Za-z0-9-]{0,47}", header)
+                or header.lower().startswith("x-luminor-")):
+            raise ValueError("header rules require an extension header outside the reserved X-Luminor namespace")
+        if operation not in ("add", "remove", "replace"):
+            raise ValueError("invalid header operation")
+        if (not isinstance(value, str) or not re.fullmatch(r"[A-Za-z0-9 ._:/@=+,;-]{0,128}", value)
+                or (operation == "remove") != (value == "")):
+            raise ValueError("invalid header rule value")
+        if row["enabled"]:
+            rules.append(HeaderRule(name, priority, inbound, prefix, header.lower(), operation, value))
+    return sorted(rules, key=lambda rule: (rule.header, rule.priority, rule.name))
+
+
+def render_header_rules(rules, headers):
+    lines = []
+    for header in headers:
+        candidates = [rule for rule in rules if rule.header == header]
+        for index, rule in enumerate(candidates):
+            keyword = "if" if index == 0 else "else if"
+            prefix = f' && $var(hmr_number) =~ "^{rule.prefix}"' if rule.prefix else ""
+            lines.append(f'{keyword} ($var(ingress_trunk) == "{rule.inbound}"{prefix}) {{')
+            if rule.operation != "add":
+                lines.append(f'    remove_hf("{header}");')
+            if rule.operation == "add":
+                lines.extend([f'    if (!is_present_hf("{header}")) {{',
+                              f'        append_hf("{header}: {rule.value}\\r\\n");', '    }'])
+            elif rule.operation == "replace":
+                lines.append(f'    append_hf("{header}: {rule.value}\\r\\n");')
+            lines.append("}")
+        lines.extend(['else {', f'    remove_hf("{header}");', '}'])
+    return lines
+
+
+@dataclass(frozen=True)
 class MediaProfile:
     caller: str
     callee: str
@@ -536,6 +601,8 @@ def read_profile(profile):
         fields += ("number_profiles",)
     if isinstance(profile, dict) and "route_groups" in profile:
         fields += ("route_groups",)
+    if isinstance(profile, dict) and "header_rules" in profile:
+        fields += ("header_rules",)
     require_fields(profile, fields)
     listener = address(profile["listener"])
     trunks, digest = read_trunks(profile["trunks"], listener)
@@ -546,12 +613,19 @@ def read_profile(profile):
     number_profiles = read_number_profiles(profile.get("number_profiles", {}))
     groups = read_route_groups(profile.get("route_groups", {}), trunks)
     routes = read_routes(profile["routes"], trunks, profiles, number_profiles, groups)
-    return listener, trunks, digest, profiles, transports, routes
+    header_rules = read_header_rules(profile.get("header_rules", []), trunks)
+    return listener, trunks, digest, profiles, transports, routes, header_rules
 
 
 def compile_profile(profile, config):
-    listener, trunks, digest, profiles, transports, routes = read_profile(profile)
+    listener, trunks, digest, profiles, transports, routes, header_rules = read_profile(profile)
     destinations = render_routes(routes, listener, digest)
+    if header_rules:
+        headers = sorted({rule.header for rule in header_rules})
+        destinations.insert(0, '$var(hmr_number) = $rU;')
+        destinations.extend(render_header_rules(header_rules, headers))
+        anchor = 'modparam("b2b_logic", "db_mode", 0)\n'
+        config = config.replace(anchor, anchor + f'modparam("b2b_logic", "custom_headers", "{";".join(headers)}")\n', 1)
     ingress = ['$var(ingress_trunk) = "";']
     for name, (direction, ip, port, transport) in sorted(trunks.items()):
         if direction == "inbound":
@@ -608,7 +682,7 @@ def compile_profile(profile, config):
 
 
 def simulate(profile, inbound, number, instant, call_id=None):
-    listener, trunks, _, _, transports, routes = read_profile(profile)
+    listener, trunks, _, _, transports, routes, _ = read_profile(profile)
     if "tls" in transports:
         tls_parameters(profile["tls"], listener, trunks)
     if inbound not in trunks or trunks[inbound][0] != "inbound":

@@ -53,6 +53,18 @@ profile['routes'] = [
     {'inbound': 'pbx', 'route_group': 'dated', 'prefix': '75'},
     {'inbound': 'pbx', 'route_group': 'weighted', 'number': '7600'},
 ]
+profile['header_rules'] = [
+    dict(name=name, priority=priority, direction='outbound', message='request', method='INVITE',
+         inbound='pbx', prefix='7100', header=header, operation=operation, value=value, enabled=enabled)
+    for name, priority, header, operation, value, enabled in [
+        ('trace-add', 20, 'X-Lab-Trace', 'add', 'SBC', True),
+        ('marker-add', 20, 'X-Lab-Marker', 'add', 'SBC', True),
+        ('class-replace', 10, 'X-Lab-Class', 'replace', 'verified', True),
+        ('class-lower-priority', 20, 'X-Lab-Class', 'replace', 'lower-priority', True),
+        ('class-disabled', 1, 'X-Lab-Class', 'replace', 'disabled', False),
+        ('private-remove', 10, 'X-Lab-Private', 'remove', '', True),
+    ]
+]
 (out / 'profile.json').write_text(json.dumps(profile))
 missing = deepcopy(profile)
 missing['routes'][3]['number_profile'] = 'missing'
@@ -67,14 +79,19 @@ overlap = deepcopy(profile)
 overlap['route_groups']['dated']['members'][1]['tariffs'].append(tariff('751', 2019, 2021, 30))
 weight = deepcopy(profile)
 weight['route_groups']['weighted']['members'][0]['weight'] = 0
+protected = deepcopy(profile)
+protected['header_rules'][0]['header'] = 'Call-ID'
+injected = deepcopy(profile)
+injected['header_rules'][0]['value'] = 'value\r\nVia: SIP/2.0/UDP 192.168.56.40'
 for name, fixture in [('missing-profile', missing), ('empty-number', empty), ('mixed-transport', mixed),
-                      ('overlap', overlap), ('weight', weight)]:
+                      ('overlap', overlap), ('weight', weight), ('protected', protected), ('injected', injected)]:
     (out / f'{name}.json').write_text(json.dumps(fixture))
 PY
 compiler="$repo/engines/opensips/compile-trunks.py"
 for case in 'missing-profile:unknown number profile' 'empty-number:produces an empty number' \
     'mixed-transport:all group members must keep the inbound SIP transport' 'overlap:overlapping tariff windows' \
-    'weight:weight must be between 1 and 1000'; do
+    'weight:weight must be between 1 and 1000' 'protected:header rules require an extension header' \
+    'injected:invalid header rule value'; do
     IFS=: read -r fixture reason <<< "$case"
     if python3 "$compiler" "$out/$fixture.json" --out "$out/$fixture.cfg" > "$out/$fixture.log" 2>&1; then
         echo "Compiler accepted invalid profile: $fixture" >&2
@@ -105,6 +122,8 @@ done
 ss -Hlun 'sport = :5060' | grep -F '192.168.56.20:5060' > /dev/null
 python3 "$repo/lab/sipp/check-p5-weighted.py" "$compiler" "$out/profile.json" | tee "$out/weighted.txt"
 artifact=$(sha256sum "$out/config/opensips.cfg" | cut -d ' ' -f1)
+sed '/^CSeq: 1 INVITE/a X-Lab-Trace: caller\nX-Lab-Class: original\nX-Lab-Private: private' \
+    "$repo/lab/sipp/p0-uac.xml" > "$out/hmr-uac.xml"
 for instant in 2019-12-31T23:59:59Z 2020-01-01T00:00:00Z 2037-01-01T00:00:00Z; do
     python3 "$compiler" "$out/profile.json" --simulate pbx 7512 --at "$instant" > "$out/at-$instant.json"
 done
@@ -127,7 +146,7 @@ for case in 7100:30:operator_a:number:7100 712345:31:operator_b:prefix:712345 76
     IFS=: read -r number octet trunk selector normalized group <<< "$case"
     target=192.168.56.$octet
     python3 "$compiler" "$out/profile.json" --simulate pbx "$number" > "$out/$number.json"
-    bash "$repo/lab/sipp/verify-published-call.sh" "$out/$number" 192.168.56.20 "$number" "$target"
+    bash "$repo/lab/sipp/verify-published-call.sh" "$out/$number" 192.168.56.20 "$number" "$target" "$out/hmr-uac.xml"
     tshark -r "$out/$number/call.pcap" -Y 'sip.Method == "INVITE" && ip.src == 192.168.56.20' \
         -T fields -e ip.dst -e sip.r-uri | sort -u > "$out/$number/invite.tsv"
     python3 - "$out" "$number" "$target" "$trunk" "$selector" "$artifact" "$normalized" "$group" <<'PY'
@@ -148,6 +167,24 @@ if (result['artifact_sha256'] != sha or route['outbound'] != trunk or route['sel
 print(f'{number} -> {expected_uri} ({trunk}, {selector}{", grupo " + group if group else ""})')
 PY
 done | tee "$out/routes.txt"
+for number in 7100 712345; do
+    tshark -r "$out/$number/call.pcap" -Y 'sip.Method == "INVITE" && ip.src == 192.168.56.20' \
+        -T fields -e udp.payload | head -n 1 > "$out/$number/headers.hex"
+done
+python3 - "$out" <<'PY' | tee "$out/hmr.txt"
+from pathlib import Path
+import sys
+
+out = Path(sys.argv[1])
+for number, expected in [('7100', ['x-lab-trace: caller', 'x-lab-marker: sbc', 'x-lab-class: verified']),
+                         ('712345', [])]:
+    payload = bytes.fromhex((out / number / 'headers.hex').read_text().strip().replace(':', ''))
+    lines = payload.decode('ascii').lower().split('\r\n')
+    headers = [line for line in lines if line.startswith('x-lab-')]
+    if sorted(headers) != sorted(expected):
+        raise SystemExit(f'Unexpected outbound headers for {number}: {headers}')
+    print(f'{number}: {headers}')
+PY
 python3 "$compiler" "$out/profile.json" --simulate pbx 8999 > "$out/8999.json"
 cd -- "$out"
 python3 - "$repo" <<'PY'

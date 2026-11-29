@@ -28,6 +28,24 @@ Defina perfis reutilizáveis no objeto opcional `number_profiles`, por exemplo `
 
 Na VM Debian 13, vincule `nacional` à rota de prefixo `5511`. Simule `551130000002` e confira `01130000002` no resultado e no INVITE de saída. Verifique também a rota exata sem perfil e a rejeição de um perfil que remova todos os dígitos sem substituição. A transformação de substring segue a sintaxe do [manual do OpenSIPS 3.6](https://docs.opensips.org/manual/3-6/script-tran/#ssubstroffsetlength).
 
+## Manipulação de cabeçalhos no INVITE inicial
+
+Use `header_rules` no perfil de configuração. As regras de requisição de saída usam o trunk de entrada e o prefixo do número original. Para cada cabeçalho, vence a regra habilitada de menor prioridade numérica, com desempate pelo nome. O prefixo vazio corresponde a qualquer número roteado.
+
+```json
+{
+  "header_rules": [
+    {"name":"classificar","priority":10,"direction":"outbound","message":"request","method":"INVITE",
+     "inbound":"pbx","prefix":"55","header":"X-Tariff-Class","operation":"replace",
+     "value":"national","enabled":true}
+  ]
+}
+```
+
+`add` insere um cabeçalho ausente e preserva um valor existente. `replace` grava o valor configurado, e `remove` usa `value` vazio. Os nomes são tratados sem distinção de maiúsculas e minúsculas. As regras aceitam somente cabeçalhos de extensão `X-*` fora da faixa reservada `X-Luminor-*`, com valores literais de até 128 caracteres do conjunto aceito pelo compilador. Um INVITE inicial fora da condição tem os cabeçalhos gerenciados removidos. O cadastro também inclui os nomes gerenciados na lista de passagem do B2BUA para outros eventos de diálogo, que nesta etapa seguem o comportamento nativo do OpenSIPS. [Parâmetro custom_headers do OpenSIPS 3.6](https://docs.opensips.org/manual/3-6/modules/b2b_logic/#custom_headers-str)
+
+No ensaio SIPp, o INVITE de `7100` recebeu `X-Lab-Marker: SBC`, manteve `X-Lab-Trace: caller`, substituiu `X-Lab-Class` por `verified` e removeu `X-Lab-Private`. A regra desabilitada e a de menor precedência ficaram sem efeito. O INVITE de `712345` saiu sem os cabeçalhos gerenciados. Alteração de Call-ID e quebra de linha em valor foram recusadas na compilação. Os PCAPs e o relatório `hmr.txt` ficam em `/var/tmp/luminor-p5-hmr.8hxnxS/run/` na VM.
+
 ## Grupos de rota e custo estático
 
 Defina `route_groups` no perfil e use `route_group` no lugar de `outbound` nas rotas correspondentes. Cada membro deve apontar para um trunk de saída com o mesmo transporte da origem. Custos são números inteiros em milionésimos da moeda por minuto. Em `least_cost`, vence o menor custo, depois a menor prioridade numérica e, em caso de empate, o ID do trunk. Em `priority`, a menor prioridade vence, com desempate pelo ID.

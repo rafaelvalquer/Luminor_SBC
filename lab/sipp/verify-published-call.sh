@@ -19,7 +19,7 @@ cleanup() {
     done
 }
 trap cleanup EXIT
-sed "s/7000/$number/g" "$scenarios/p0-uac.xml" > uac.xml
+sed "s/7000/$number/g" "${5:-$scenarios/p0-uac.xml}" > uac.xml
 cp "$scenarios/p0-uas.xml" uas.xml
 ffmpeg -v error -f lavfi -i 'sine=frequency=440:sample_rate=8000:duration=4' -ac 1 -f alaw uac.alaw
 ffmpeg -v error -f lavfi -i 'sine=frequency=880:sample_rate=8000:duration=4' -ac 1 -f alaw uas.alaw
