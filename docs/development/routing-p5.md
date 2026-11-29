@@ -188,3 +188,12 @@ O compilador recusa SDES em grupos com failover até a rejeição do SDP incompa
 ### Códigos de resposta do failover
 
 Em 29/11/2026, o cenário compilado UDP na VM Debian 13 confirmou individualmente 408 explícito, 500, 502 e 504 com `LUMINOR_LAB_PRIMARY_STATUS`. O 503 já havia sido verificado. Em cada chamada, a captura registrou a resposta do primário e um único INVITE ao alternativo configurado. O áudio PCMA passou nos dois sentidos com 200 pacotes por sentido e nenhuma sessão RTPengine residual. O 486 chegou ao chamador sem INVITE alternativo. Evidências em `/var/tmp/luminor-p5-status.RRDQ4D/` na VM.
+
+
+### Encerramento de uma resposta inicial incompatível
+
+O candidato OpenSIPS 3.6.10 passou a aceitar `reject-initial-answer` em `b2b_handle_reply()` para uma resposta 2xx de INVITE inicial de um único tronco. O B2BUA envia ACK e BYE ao tronco e responde 488 ao chamador. O callback RTP libera a oferta pendente ao enviar a resposta negativa local.
+
+Na VM Debian 13, a sinalização inicialmente passou e restou uma sessão RTPengine. A segunda compilação corrigiu a limpeza. Em `/var/tmp/luminor-sdes-reject-runtime.hkhd81/negative-clean/` constam 488 no chamador, ACK e BYE no tronco e zero sessões. A chamada SDES compatível no mesmo candidato confirmou 200 pacotes autenticados, áudio bidirecional e limpeza em `positive-clean/`. O verificador do chamador aceita `LUMINOR_LAB_REJECT_SDES_ANSWER=1` para testar o retorno 488 em um cenário TLS isolado que habilite a opção experimental.
+
+A configuração publicada continua recusando SDES com failover. A regra usada no laboratório selecionou somente a resposta RTP/AVP do fixture. A validação completa de SDP por fluxo e a integração da regra na configuração publicada seguem pendentes.

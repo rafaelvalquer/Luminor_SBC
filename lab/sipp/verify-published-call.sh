@@ -36,6 +36,28 @@ cleanup() {
 }
 trap cleanup EXIT
 sed "s/7000/$number/g" "${5:-$scenarios/p0-uac.xml}" > uac.xml
+reject_sdes=${LUMINOR_LAB_REJECT_SDES_ANSWER:-0}
+sdes_options=()
+if [[ $reject_sdes == 1 ]]; then
+    [[ $transport == tls && ${LUMINOR_LAB_SDES_CALLEE:-0} == 1 ]]
+    sdes_options=(--plain-answer)
+    sed -i '/<recv response="200" rrs=/,$d' uac.xml
+    cat >> uac.xml <<'XML'
+  <recv response="488" timeout="10000"/>
+  <send><![CDATA[
+ACK sips:7000@192.168.56.20:5061 SIP/2.0
+[last_Via:]
+[last_From:]
+[last_To:]
+Call-ID: [call_id]
+CSeq: 1 ACK
+Max-Forwards: 70
+Content-Length: 0
+
+  ]]></send>
+</scenario>
+XML
+fi
 cp "$scenarios/p0-uas.xml" uas.xml
 if [[ $transport == tls ]]; then
     sed -i 's/\[transport\]/TLS/g; s/\[remote_ip\]:\[remote_port\]/192.168.56.20:5061/g; s/INVITE sip:/INVITE sips:/' uac.xml
@@ -48,7 +70,7 @@ capture=$!
 sdes=${LUMINOR_LAB_SDES_CALLEE:-0}
 if [[ $sdes == 1 ]]; then
     [[ $transport == tls ]]
-    python3 "$scenarios/sdes-uas.py" "$uas" "$callee_port" "$sbc" > uas.log 2>&1 &
+    python3 "$scenarios/sdes-uas.py" "$uas" "$callee_port" "$sbc" "${sdes_options[@]}" > uas.log 2>&1 &
 else
     sipp -sf uas.xml -i "$uas" -p "$callee_port" -mi "$uas" "${sipp_transport[@]}" \
         -min_rtp_port 22000 -max_rtp_port 22001 -m 1 -l 1 -trace_msg -timeout 30s -timeout_error > uas.log 2>&1 &
@@ -63,6 +85,13 @@ callee=
 kill -TERM "$capture"
 wait "$capture"
 capture=
+if [[ $reject_sdes == 1 ]]; then
+    grep -F 'Incompatible dialog received ACK and BYE' uas.log
+    grep -Eh '^SIP/2.0 488 ' uac_*_messages.log > rejected-answer.txt
+    if grep -Eh '^SIP/2.0 2[0-9][0-9] ' uac_*_messages.log; then exit 1; fi
+    sha256sum call.pcap > SHA256SUMS
+    exit 0
+fi
 if [[ $transport == tls ]]; then
     incoming=$(awk '/^Call-ID:/ {print $2; exit}' uac_*_messages.log | tr -d '\r')
     logs=(uas_*_messages.log)

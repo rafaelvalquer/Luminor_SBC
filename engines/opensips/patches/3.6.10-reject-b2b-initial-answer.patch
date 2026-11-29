@@ -1,0 +1,80 @@
+--- a/modules/b2b_logic/b2b_logic.h
++++ b/modules/b2b_logic/b2b_logic.h
+@@ -82,6 +82,7 @@
+ 
+ /* reply flags */
+ #define B2BL_RPL_FLAG_PASS_CONTACT                 (1<<0)
++#define B2BL_RPL_FLAG_REJECT_INITIAL_ANSWER        (1<<1)
+ 
+ /* modes to write in db */
+ #define NO_DB         0
+--- a/modules/b2b_logic/b2b_logic.c
++++ b/modules/b2b_logic/b2b_logic.c
+@@ -949,6 +949,7 @@
+ static str reply_flags[] =
+ {
+ 	str_init("pass-3xx-contact"),	/* B2BL_RPL_FLAG_PASS_CONTACT */
++	str_init("reject-initial-answer"),
+ 	STR_NULL
+ };
+ 
+--- a/modules/b2b_logic/logic.c
++++ b/modules/b2b_logic/logic.c
+@@ -913,6 +913,31 @@
+ 		ct = get_contact_uri(msg);
+ 
+ 	peer = entity->peer;
++
++	if (flags & B2BL_RPL_FLAG_REJECT_INITIAL_ANSWER) {
++		if (method_value != METHOD_INVITE || statuscode < 200 || statuscode >= 300 ||
++				entity->type != B2B_CLIENT || entity->state == B2BL_ENT_CONFIRMED ||
++				!peer || peer->type != B2B_SERVER || entity->next || entity->prev ||
++				IS_BRIDGING_STATE(tuple->state)) {
++			LM_ERR("cannot reject an answer outside a single initial INVITE leg\n");
++			goto error;
++		}
++
++		if (!entity->disconnected) {
++			ack_and_term_entity(tuple, entity, statuscode);
++			memset(&rpl_data, 0, sizeof(rpl_data));
++			rpl_data.et = peer->type;
++			rpl_data.b2b_key = &peer->key;
++			rpl_data.method = METHOD_INVITE;
++			rpl_data.code = 488;
++			rpl_data.text = &str_init("Not Acceptable Here");
++			rpl_data.dlginfo = peer->dlginfo;
++			if (b2b_api.send_reply(&rpl_data) < 0)
++				LM_ERR("failed to send 488 for rejected initial answer\n");
++			b2b_mark_todel(tuple);
++		}
++		goto done;
++	}
+ 
+ 	if (IS_BRIDGING_STATE(tuple->state)) {
+ 		LM_DBG("Received a reply [%d] while in BRIDGING scenario\n",
+--- a/modules/rtp_relay/rtp_relay_ctx.c
++++ b/modules/rtp_relay/rtp_relay_ctx.c
+@@ -383,6 +383,23 @@
+ 	struct lump_rpl *rpl_lump;
+ 	str new_body;
+ 	str *body = ps->extra1;
++
++	ctx = (*ps->param);
++	if (ps->code >= 300 && rtp_relay_ctx_b2b(ctx)) {
++		/* A local rejection can follow a successful downstream transaction.
++		 * The downstream reply callback has no failure from which to delete media. */
++		RTP_RELAY_CTX_LOCK(ctx);
++		if (!rtp_relay_ctx_established(ctx)) {
++			sess = rtp_relay_get_sess(ctx, ctx->last_branch);
++			if (sess && rtp_sess_pending(sess) && rtp_sess_ongoing(sess)) {
++				rtp_relay_delete_ctx(ctx, sess, RTP_RELAY_CALLER);
++				rtp_sess_reset_pending(sess);
++				rtp_sess_reset_ongoing(sess);
++			}
++		}
++		RTP_RELAY_CTX_UNLOCK(ctx);
++		return;
++	}
+ 	if (!body || !body->len)
+ 		return;
+ 	msg = ps->req;

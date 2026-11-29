@@ -26,6 +26,7 @@ patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-reject-unanchored-invite.
 patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-anchor-b2b-retry.patch"
 patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-preserve-b2b-failure-reply.patch"
 patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-release-b2b-retry-media.patch"
+patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-reject-b2b-initial-answer.patch"
 if ! make -j2 modules modules='modules/tm modules/rtp_relay modules/b2b_logic' > "$out/build.log" 2>&1; then
     tail -n 40 "$out/build.log" >&2
     exit 1
