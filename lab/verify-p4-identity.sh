@@ -90,3 +90,4 @@ agent=
 psql -XAt -v ON_ERROR_STOP=1 -c 'SELECT event_type, count(*) FROM luminor.audit_events GROUP BY 1 ORDER BY 1' |
     tee "$out/audit.txt"
 grep -Fx 'user.create|1' "$out/audit.txt"
+grep -Fx 'auth.totp.enable|1' "$out/audit.txt"
