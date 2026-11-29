@@ -126,6 +126,32 @@ def render_digest_policies(digest):
 
 
 @dataclass(frozen=True)
+class NumberProfile:
+    strip: int
+    prepend: str
+
+    def apply(self, number):
+        return self.prepend + number[self.strip:]
+
+
+def read_number_profiles(rows):
+    if not isinstance(rows, dict):
+        raise ValueError("number_profiles must be an object")
+    profiles = {}
+    for name, row in rows.items():
+        if not re.fullmatch(r"[a-z][a-z0-9_-]{0,31}", name):
+            raise ValueError("invalid number profile ID")
+        require_fields(row, ("strip", "prepend"))
+        strip, prepend = row["strip"], row["prepend"]
+        if type(strip) is not int or not 0 <= strip <= 20:
+            raise ValueError(f"{name}: strip must be between 0 and 20")
+        if not isinstance(prepend, str) or not re.fullmatch(r"[0-9]{0,12}", prepend):
+            raise ValueError(f"{name}: prepend must contain at most twelve digits")
+        profiles[name] = NumberProfile(strip, prepend)
+    return profiles
+
+
+@dataclass(frozen=True)
 class Route:
     inbound: str
     outbound: str
@@ -134,13 +160,15 @@ class Route:
     scheme: str
     target: str
     media: str
+    number_profile: str
+    manipulation: NumberProfile
 
     @property
     def pattern(self):
         return f"^{self.number}[0-9]{{0,{20 - len(self.number)}}}$" if self.prefix else f"^{self.number}$"
 
 
-def read_routes(rows, trunks, profiles):
+def read_routes(rows, trunks, profiles, number_profiles):
     if not isinstance(rows, list) or not rows:
         raise ValueError("routes must be a non-empty list")
     routes = {}
@@ -150,6 +178,8 @@ def read_routes(rows, trunks, profiles):
         fields = ("inbound", "outbound", match_field)
         if isinstance(row, dict) and "media_profile" in row:
             fields += ("media_profile",)
+        if isinstance(row, dict) and "number_profile" in row:
+            fields += ("number_profile",)
         require_fields(row, fields)
         source, destination, number = (row[key] for key in ("inbound", "outbound", match_field))
         if not isinstance(source, str) or source not in trunks or trunks[source][0] != "inbound":
@@ -171,7 +201,16 @@ def read_routes(rows, trunks, profiles):
             raise ValueError(f"route for {source} and {number} references an unknown media profile")
         if media and profiles[media].uses_sdes and transport != "tls":
             raise ValueError(f"route for {source} and {number} requires TLS to protect SDES keys")
-        routes[key] = Route(source, destination, number, prefix, scheme, f"@{ip}:{port}{suffix}", media)
+        number_profile = row.get("number_profile", "")
+        if "number_profile" in row and (not isinstance(number_profile, str) or number_profile not in number_profiles):
+            raise ValueError(f"route for {source} and {number} references an unknown number profile")
+        manipulation = number_profiles[number_profile] if number_profile else NumberProfile(0, "")
+        if manipulation.strip > len(number) or (prefix and manipulation.strip == len(number)):
+            raise ValueError(f"route for {source} and {number} strips too many digits")
+        if not manipulation.apply(number):
+            raise ValueError(f"route for {source} and {number} produces an empty number")
+        routes[key] = Route(source, destination, number, prefix, scheme, f"@{ip}:{port}{suffix}", media,
+                            number_profile, manipulation)
     ordered = sorted(routes, key=lambda key: (key[1], -len(key[2]) if key[1] else 0, key[0], key[2]))
     return [routes[key] for key in ordered]
 
@@ -189,10 +228,11 @@ def render_routes(routes, listener, digest):
         qualifier = "if" if index == 0 else "else if"
         if route.prefix:
             condition = f'$rU =~ "{route.pattern}"'
-            uri = f'"{route.scheme}:" + $rU + "{route.target}"'
+            user = f'$(rU{{s.substr,{route.manipulation.strip},0}})' if route.manipulation.strip else "$rU"
+            uri = f'"{route.scheme}:{route.manipulation.prepend}" + {user} + "{route.target}"'
         else:
             condition = f'$rU == "{route.number}"'
-            uri = f'"{route.scheme}:{route.number}{route.target}"'
+            uri = f'"{route.scheme}:{route.manipulation.apply(route.number)}{route.target}"'
         lines.extend(
             [f'{qualifier} ($var(ingress_trunk) == "{route.inbound}" && {condition}) {{',
              f'    $ru = {uri};', f'    $var(media_profile) = "{route.media}";', "}"]
@@ -312,6 +352,8 @@ def read_profile(profile):
         fields += ("tls",)
     if isinstance(profile, dict) and "media_profiles" in profile:
         fields += ("media_profiles",)
+    if isinstance(profile, dict) and "number_profiles" in profile:
+        fields += ("number_profiles",)
     require_fields(profile, fields)
     listener = address(profile["listener"])
     trunks, digest = read_trunks(profile["trunks"], listener)
@@ -319,7 +361,7 @@ def read_profile(profile):
     transports = sorted({transport for _, _, _, transport in trunks.values()})
     if ("tls" in transports) != ("tls" in profile):
         raise ValueError("TLS trunks and the top-level TLS settings must be configured together")
-    routes = read_routes(profile["routes"], trunks, profiles)
+    routes = read_routes(profile["routes"], trunks, profiles, read_number_profiles(profile.get("number_profiles", {})))
     return listener, trunks, digest, profiles, transports, routes
 
 
@@ -390,6 +432,7 @@ def simulate(profile, inbound, number):
     if not re.fullmatch(r"[0-9]{1,20}", number):
         raise ValueError("simulation number must contain 1–20 ASCII digits")
     selected = None
+    normalized = number
     discarded = []
     for route in routes:
         candidate = {"inbound": route.inbound, "outbound": route.outbound,
@@ -401,11 +444,14 @@ def simulate(profile, inbound, number):
         elif selected is not None:
             reason = "lower_precedence"
         else:
-            selected = {**candidate, "uri": f"{route.scheme}:{number}{route.target}",
-                        "media_profile": route.media or None}
+            normalized = route.manipulation.apply(number)
+            selected = {**candidate, "uri": f"{route.scheme}:{normalized}{route.target}",
+                        "media_profile": route.media or None,
+                        "number_profile": route.number_profile or None,
+                        "manipulation": {"strip": route.manipulation.strip, "prepend": route.manipulation.prepend}}
             continue
         discarded.append({**candidate, "reason": reason})
-    return {"original_number": number, "normalized_number": number,
+    return {"original_number": number, "normalized_number": normalized,
             "selected": selected, "discarded": discarded}
 
 

@@ -21,3 +21,9 @@ Na VM Debian 13, repita a simulação para os quatro números do cenário e comp
 ## Simular uma revisão pela API
 
 Com `config:read`, envie `{"revision_id":12,"inbound":"pbx","number":"551130000002"}` a `POST /api/v1/routing/simulate`. A API carrega o perfil armazenado, executa a simulação pelo socket Unix do Node Agent e devolve a decisão com o ID da revisão. O resultado inclui os hashes do perfil e do artefato. Uma revisão inexistente retorna 404, divergência de hash retorna 409 e indisponibilidade do agente retorna 503. Após atualizar a API, instale também o Node Agent e o compilador da mesma versão.
+
+## Manipulação do número de destino
+
+Defina perfis reutilizáveis no objeto opcional `number_profiles`, por exemplo `{"nacional":{"strip":2,"prepend":"0"}}`. Adicione `"number_profile":"nacional"` à rota que deve usar o perfil. A seleção ainda usa o número recebido. Na rota selecionada, `strip` remove os primeiros dígitos e `prepend` acrescenta dígitos ao resultado, no usuário do Request-URI. Uma rota por prefixo deve preservar ao menos um dígito da entrada. Para números curtos ou especiais, configure uma rota exata sem perfil quando devam passar intactos.
+
+Na VM Debian 13, vincule `nacional` à rota de prefixo `5511`. Simule `551130000002` e confira `01130000002` no resultado e no INVITE de saída. Verifique também a rota exata sem perfil e a rejeição de um perfil que remova todos os dígitos sem substituição. A transformação de substring segue a sintaxe do [manual do OpenSIPS 3.6](https://docs.opensips.org/manual/3-6/script-tran/#ssubstroffsetlength).
