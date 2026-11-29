@@ -18,15 +18,7 @@ cd -- "$repo"
 mkdir -- "$out"
 d=$out/pki
 mkdir -- "$d"
-openssl req -new -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -subj /CN=P1-Lab-CA \
-    -days 1 -addext 'keyUsage=critical,keyCertSign,cRLSign' -keyout "$d/ca-key.pem" -out "$d/ca.pem"
-printf 'basicConstraints=critical,CA:FALSE\nkeyUsage=critical,digitalSignature\nextendedKeyUsage=serverAuth,clientAuth\n' > "$d/extensions.cnf"
-for peer in sbc uac uas; do
-    openssl req -new -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -subj "/CN=$peer" \
-        -keyout "$d/$peer-key.pem" -out "$d/$peer.csr"
-    openssl x509 -req -in "$d/$peer.csr" -CA "$d/ca.pem" -CAkey "$d/ca-key.pem" -CAcreateserial \
-        -days 1 -extfile "$d/extensions.cnf" -out "$d/$peer.pem"
-done
+bash lab/generate-tls-lab-pki.sh "$d" P1-Lab-CA sbc uac uas
 openssl req -new -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -subj /CN=untrusted \
     -days 1 -keyout "$d/untrusted-key.pem" -out "$d/untrusted.pem"
 python3 lab/render-p0.py --uac 192.168.56.10 --sbc 192.168.56.20 --uas 192.168.56.30 --out "$d/config"

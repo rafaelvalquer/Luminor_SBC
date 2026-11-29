@@ -151,3 +151,12 @@ Com `LUMINOR_LAB_COMPILED=1 LUMINOR_LAB_SIP_TRANSPORT=tcp`, os ensaios confirmar
 ### Timeout do tronco primário UDP
 
 Em 29/11/2026, o cenário com "LUMINOR_LAB_COMPILED=1 LUMINOR_LAB_FAILOVER_SILENT=1" passou na VM Debian 13 com OpenSIPS 3.6.10 e os módulos candidatos da P5. O primário recebeu o INVITE e permaneceu em silêncio. O PCAP confirmou o INVITE ao alternativo após o timeout, com "fr_timeout" de 2 segundos configurado apenas no laboratório. Os WAVs reconstruídos registraram 4,00 s por sentido, com 880 Hz no UAC e 440 Hz no UAS em 20 de 20 janelas. Cada sentido recebeu 200 pacotes, sem duplicatas ou amostras faltantes. Após o BYE, o RTPengine ficou sem sessões. Evidências na VM em /var/tmp/luminor-p5-failover-timeout.j5THg9/run/.
+
+
+### Failover com TLS mútuo
+
+Em 29/11/2026, o laboratório Debian 13 executou `LUMINOR_LAB_COMPILED=1 LUMINOR_LAB_SIP_TRANSPORT=tls` com um e dois retries. Os endpoints Python do laboratório autenticaram os certificados em TLS 1.3 e encaminharam SIP ao SIPp por TCP no mesmo namespace. O SIPp 3.7.3 tentou enviar o INVITE diretamente por TLS 1.2 e 1.3, mas abortou com EAGAIN antes da sinalização. Os endpoints Python permitiram testar o OpenSIPS com TLS mútuo nas pernas de entrada e saída.
+
+Os traces SIPp registraram 503 do primário e do alternativo intermediário quando configurado. O PCAP registrou os handshakes TLS na ordem prevista. O alternativo final completou o diálogo com Call-ID B2B distinto. Cada sentido recebeu 200 pacotes PCMA ancorados com 4 s de áudio, sem duplicatas ou amostras faltantes. A inspeção após o BYE encontrou zero sessões residuais.
+
+Evidências na VM em `/var/tmp/luminor-p5-failover-tls.esRxDB/run/` e `/var/tmp/luminor-p5-tls-regression.STxShC/`. O segundo diretório inclui as regressões TCP da P5 e TLS da P1.

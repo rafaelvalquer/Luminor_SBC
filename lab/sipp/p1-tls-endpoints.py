@@ -2,6 +2,7 @@
 
 import argparse
 import asyncio
+from contextlib import AsyncExitStack
 from pathlib import Path
 import ssl
 
@@ -31,7 +32,7 @@ async def forward(reader, writer, host, port, **options):
         writer.close()
 
 
-async def run(directory, untrusted_egress):
+async def run(directory, untrusted_egress, egress_addresses):
     client = ssl.create_default_context(cafile=str(directory / "ca.pem"))
     client.load_cert_chain(directory / "uac.pem", directory / "uac-key.pem")
     server = ssl.create_default_context(ssl.Purpose.CLIENT_AUTH, cafile=str(directory / "ca.pem"))
@@ -43,18 +44,21 @@ async def run(directory, untrusted_egress):
         await forward(reader, writer, "192.168.56.20", 5061, ssl=client,
                       server_hostname="sbc", local_addr=("192.168.56.10", 0))
 
-    async def egress(reader, writer):
-        await forward(reader, writer, "192.168.56.30", 5071)
+    async with AsyncExitStack() as stack:
+        await stack.enter_async_context(await asyncio.start_server(ingress, "192.168.56.20", 5070))
+        for address in egress_addresses:
+            async def egress(reader, writer, destination=address):
+                await forward(reader, writer, destination, 5071)
 
-    async with await asyncio.start_server(ingress, "192.168.56.20", 5070):
-        async with await asyncio.start_server(egress, "192.168.56.30", 5061, ssl=server):
-            print("READY", flush=True)
-            await asyncio.Future()
+            await stack.enter_async_context(await asyncio.start_server(egress, address, 5061, ssl=server))
+        print("READY", flush=True)
+        await asyncio.Future()
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("certificates", type=Path)
     parser.add_argument("--untrusted-egress", action="store_true")
+    parser.add_argument("--egress", nargs="+", default=["192.168.56.30"])
     args = parser.parse_args()
-    asyncio.run(run(args.certificates, args.untrusted_egress))
+    asyncio.run(run(args.certificates, args.untrusted_egress, args.egress))

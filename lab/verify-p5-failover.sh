@@ -21,7 +21,8 @@ silent=${LUMINOR_LAB_FAILOVER_SILENT:-0}
 transport=${LUMINOR_LAB_SIP_TRANSPORT:-udp}
 sipp_transport=()
 listener_flag=-Hlun
-if [[ $transport == tcp ]]; then
+sip_port=5060
+if [[ $transport == tcp || $transport == tls ]]; then
     [[ ${LUMINOR_LAB_COMPILED:-0} == 1 && $exhaust == 0 && $early == 0 && $cancel == 0 &&
         ${LUMINOR_LAB_EXPECT_BLOCK:-0} == 0 && ${LUMINOR_LAB_PRIMARY_STATUS:-503} == 503 ]]
     sipp_transport=(-t t1)
@@ -36,6 +37,13 @@ fi
 if [[ $retries == 2 ]]; then ip addr add 192.168.56.32/32 dev lo; fi
 mkdir -- "$out"
 python3 "$repo/lab/render-p0.py" --uac 192.168.56.10 --sbc 192.168.56.20 --uas 192.168.56.30 --out "$out/config"
+if [[ $transport == tls ]]; then
+    sip_port=5061
+    export LUMINOR_LAB_TLS_DIR="$out/pki"
+    mkdir "$LUMINOR_LAB_TLS_DIR"
+    bash "$repo/lab/generate-tls-lab-pki.sh" "$LUMINOR_LAB_TLS_DIR" P5-Lab-CA sbc uac uas > "$out/pki.log" 2>&1
+    sipp_transport=(-t t1)
+fi
 compiler="$repo/engines/opensips/compile-trunks.py"
 example="$repo/engines/opensips/templates/p1-trunks.example.json"
 if [[ ${LUMINOR_LAB_COMPILED:-0} == 1 ]]; then
@@ -57,6 +65,16 @@ if retries == 2:
                                                            "cost_micros_per_minute": 10})
 for trunk in profile["trunks"]:
     trunk["transport"] = sys.argv[4]
+if sys.argv[4] == "tls":
+    directory = output.parent / "pki"
+    for trunk in profile["trunks"]:
+        trunk["port"] = 5061
+    profile["tls"] = {
+        "certificate": str(directory / "sbc.pem"),
+        "private_key": str(directory / "sbc-key.pem"),
+        "ingress_ca": str(directory / "ca.pem"),
+        "egress_ca": str(directory / "ca.pem"),
+    }
 profile["routes"] = [{"inbound": "pbx", "route_group": "resilient", "prefix": "70"}]
 output.write_text(json.dumps(profile))
 PY
@@ -115,9 +133,9 @@ local_route {
 PY
 fi
 modules=${LUMINOR_LAB_MODULE_DIR:-/usr/lib/x86_64-linux-gnu/opensips/modules}
-engine= primary= alternate= capture=
+engine= primary= alternate= capture= proxy=
 cleanup() {
-    for pid in "$capture" "$alternate" "$primary" "$engine"; do
+    for pid in "$capture" "$proxy" "$alternate" "$primary" "$engine"; do
         if [[ $pid ]]; then kill -TERM "$pid" 2>/dev/null || true; wait "$pid" || true; fi
     done
 }
@@ -127,10 +145,24 @@ python3 -u "$repo/lab/run-p0-sbc.py" --config-dir "$out/config" --module-dir "$m
 engine=$!
 for ((i=0; i<80; i++)); do
     kill -0 "$engine"
-    if ss "$listener_flag" 'sport = :5060' | grep -F '192.168.56.20:5060' > /dev/null; then break; fi
+    if ss "$listener_flag" "sport = :$sip_port" | grep -F "192.168.56.20:$sip_port" > /dev/null; then break; fi
     sleep .1
 done
-ss "$listener_flag" 'sport = :5060' | grep -F '192.168.56.20:5060' > /dev/null
+ss "$listener_flag" "sport = :$sip_port" | grep -F "192.168.56.20:$sip_port" > /dev/null
+endpoint_port=$sip_port
+if [[ $transport == tls ]]; then
+    endpoint_port=5071
+    egress=(192.168.56.30 192.168.56.31)
+    if [[ $retries == 2 ]]; then egress+=(192.168.56.32); fi
+    python3 -u "$repo/lab/sipp/p1-tls-endpoints.py" "$LUMINOR_LAB_TLS_DIR" --egress "${egress[@]}" > "$out/tls-endpoints.log" 2>&1 &
+    proxy=$!
+    for ((i=0; i<40; i++)); do
+        if grep -qx READY "$out/tls-endpoints.log"; then break; fi
+        kill -0 "$proxy"
+        sleep .1
+    done
+    grep -qx READY "$out/tls-endpoints.log"
+fi
 mkdir "$out/primary"
 status=${LUMINOR_LAB_PRIMARY_STATUS:-503}
 [[ $status == 503 || $status == 486 ]]
@@ -161,7 +193,7 @@ PY
 fi
 (
     cd "$out/primary"
-    exec sipp -sf "$primary_scenario" -i 192.168.56.30 -p 5060 "${sipp_transport[@]}" \
+    exec sipp -sf "$primary_scenario" -i 192.168.56.30 -p "$endpoint_port" "${sipp_transport[@]}" \
         -m 1 -l 1 -trace_msg -timeout 20s -timeout_error > sipp.log 2>&1
 ) &
 primary=$!
@@ -171,7 +203,7 @@ if [[ $retries == 2 || $exhaust == 1 ]]; then
     mkdir "$out/alternate"
     (
         cd "$out/alternate"
-        exec sipp -sf "$primary_scenario" -i "$alternate_ip" -p 5060 "${sipp_transport[@]}" \
+        exec sipp -sf "$primary_scenario" -i "$alternate_ip" -p "$endpoint_port" "${sipp_transport[@]}" \
             -m 1 -l 1 -trace_msg -timeout 20s -timeout_error > sipp.log 2>&1
     ) &
     alternate=$!
@@ -235,6 +267,22 @@ wait "$primary"
 primary=
 if [[ $alternate ]]; then wait "$alternate"; alternate=; fi
 cat "$out/call-results.txt"
+if [[ $transport == tls ]]; then
+    grep -Eh '^INVITE sips?:' "$out"/primary/*_messages.log > "$out/primary-invite.txt"
+    grep -Eh '^SIP/2.0 503 ' "$out"/primary/*_messages.log > "$out/primary-response.txt"
+    if [[ $retries == 2 ]]; then
+        grep -Eh '^INVITE sips?:' "$out"/alternate/*_messages.log > "$out/intermediate-invite.txt"
+        grep -Eh '^SIP/2.0 503 ' "$out"/alternate/*_messages.log > "$out/intermediate-response.txt"
+    fi
+    grep -Eh '^INVITE sips?:' "$out"/call/uas_*_messages.log > "$out/alternate-invite.txt"
+    tshark -r "$out/call/call.pcap" -Y 'tls.handshake.type == 1' \
+        -T fields -e ip.src -e ip.dst | uniq > "$out/tls-handshakes.tsv"
+    expected=$'192.168.56.10\t192.168.56.20\n192.168.56.20\t192.168.56.30'
+    if [[ $retries == 2 ]]; then expected+=$'\n192.168.56.20\t192.168.56.32'; fi
+    expected+=$'\n192.168.56.20\t192.168.56.31'
+    diff -u <(printf '%s\n' "$expected") "$out/tls-handshakes.tsv"
+    echo 'PASS: TLS connections reached the primary and configured alternates in order'
+else
 tshark -r "$out/call/call.pcap" -Y "(sip.Method == \"INVITE\" && ip.src == 192.168.56.20) || sip.Status-Code == $status" \
     -T fields -e ip.src -e ip.dst -e sip.Method -e sip.Status-Code > "$out/attempts.tsv"
 python3 - "$out/attempts.tsv" "${LUMINOR_LAB_EXPECT_BLOCK:-0}" "$status" "$retries" "$exhaust" "$early" "$silent" <<'PY'
@@ -264,6 +312,7 @@ elif sys.argv[7] == '1':
 else:
     print('PASS: 503 retried only the configured alternates in order')
 PY
+fi
 sha256sum "$out/call/call.pcap" > "$out/SHA256SUMS"
 tshark -r "$out/call/call.pcap" \
     -Y 'udp && ((ip.src == 192.168.56.10 && ip.dst == 192.168.56.31) || (ip.src == 192.168.56.31 && ip.dst == 192.168.56.10))' \
