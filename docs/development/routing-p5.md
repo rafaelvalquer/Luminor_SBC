@@ -46,6 +46,12 @@ Use `header_rules` no perfil de configuração. As regras de requisição de sa�
 
 No ensaio SIPp, o INVITE de `7100` recebeu `X-Lab-Marker: SBC`, manteve `X-Lab-Trace: caller`, substituiu `X-Lab-Class` por `verified` e removeu `X-Lab-Private`. A regra desabilitada e a de menor precedência ficaram sem efeito. O INVITE de `712345` saiu sem os cabeçalhos gerenciados. Alteração de Call-ID e quebra de linha em valor foram recusadas na compilação. Os PCAPs e o relatório `hmr.txt` ficam em `/var/tmp/luminor-p5-hmr.8hxnxS/run/` na VM.
 
+### Prévia de uma mensagem SIP
+
+Salve o INVITE inicial em um arquivo UTF-8 e execute `python3 engines/opensips/compile-trunks.py perfil.json --simulate-headers pbx invite.sip`. A saída JSON contém `original`, `result`, as listas `added`, `removed` e `changed`, e os hashes do perfil e do artefato. A prévia mostra a alteração dos cabeçalhos no INVITE recebido antes de o B2BUA gerar a nova perna. O corpo e os campos estruturais são preservados. Erros de validação aparecem em `errors`, com código de saída 1.
+
+Na VM Debian 13, a prévia usou as mensagens de entrada extraídas do PCAP. Os cabeçalhos de extensão do resultado coincidiram com os INVITEs de saída de `7100` e `712345`. A comparação da mensagem original com a prévia confirmou a preservação do corpo e dos campos estruturais. O simulador recusou uma resposta SIP usada como entrada. O conjunto `hmr-preview.json`, `hmr.txt` e as capturas está em `/var/tmp/luminor-p5-hmr-preview.7xiMwN/run/` na VM.
+
 ## Grupos de rota e custo estático
 
 Defina `route_groups` no perfil e use `route_group` no lugar de `outbound` nas rotas correspondentes. Cada membro deve apontar para um trunk de saída com o mesmo transporte da origem. Custos são números inteiros em milionésimos da moeda por minuto. Em `least_cost`, vence o menor custo, depois a menor prioridade numérica e, em caso de empate, o ID do trunk. Em `priority`, a menor prioridade vence, com desempate pelo ID.

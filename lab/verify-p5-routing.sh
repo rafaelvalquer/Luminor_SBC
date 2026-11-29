@@ -169,9 +169,22 @@ PY
 done | tee "$out/routes.txt"
 for number in 7100 712345; do
     tshark -r "$out/$number/call.pcap" -Y 'sip.Method == "INVITE" && ip.src == 192.168.56.20' \
-        -T fields -e udp.payload | head -n 1 > "$out/$number/headers.hex"
+        -T fields -e udp.payload | sed -n '1p' > "$out/$number/headers.hex"
+    tshark -r "$out/$number/call.pcap" -Y 'sip.Method == "INVITE" && ip.src == 192.168.56.10' \
+        -T fields -e udp.payload | sed -n '1p' > "$out/$number/ingress.hex"
+    python3 - "$out/$number" <<'PY'
+from pathlib import Path
+import sys
+
+folder = Path(sys.argv[1])
+payload = (folder / 'ingress.hex').read_text().strip().replace(':', '')
+(folder / 'ingress.sip').write_bytes(bytes.fromhex(payload))
+PY
+    python3 "$compiler" "$out/profile.json" --simulate-headers pbx "$out/$number/ingress.sip" \
+        > "$out/$number/hmr-preview.json"
 done
 python3 - "$out" <<'PY' | tee "$out/hmr.txt"
+import json
 from pathlib import Path
 import sys
 
@@ -183,8 +196,31 @@ for number, expected in [('7100', ['x-lab-trace: caller', 'x-lab-marker: sbc', '
     headers = [line for line in lines if line.startswith('x-lab-')]
     if sorted(headers) != sorted(expected):
         raise SystemExit(f'Unexpected outbound headers for {number}: {headers}')
+    preview = json.loads((out / number / 'hmr-preview.json').read_text())
+    original = (out / number / 'ingress.sip').read_bytes().decode('utf-8')
+    before, _, original_body = original.partition('\r\n\r\n')
+    after, _, resulting_body = preview['result'].partition('\r\n\r\n')
+    if preview['original'] != original or resulting_body != original_body or preview['errors']:
+        raise SystemExit(f'HMR preview failed to preserve the original message or the body for {number}')
+    if sorted(line.lower() for line in after.split('\r\n') if line.lower().startswith('x-lab-')) != sorted(headers):
+        raise SystemExit(f'HMR preview differs from the outbound INVITE for {number}')
+    structural = lambda section: [line for line in section.split('\r\n') if not line.lower().startswith('x-lab-')]
+    if structural(before) != structural(after):
+        raise SystemExit(f'HMR preview changed a SIP field outside its scope for {number}')
+    expected_changes = {'added': ['x-lab-marker'], 'removed': ['x-lab-private'], 'changed': ['x-lab-class']}
+    if number == '712345':
+        expected_changes = {'added': [], 'removed': ['x-lab-class', 'x-lab-private', 'x-lab-trace'], 'changed': []}
+    if any([entry['header'] for entry in preview[action]] != names for action, names in expected_changes.items()):
+        raise SystemExit(f'HMR preview reported the wrong changes for {number}')
     print(f'{number}: {headers}')
 PY
+printf 'SIP/2.0 200 OK\r\nContent-Length: 0\r\n\r\n' > "$out/not-invite.sip"
+if python3 "$compiler" "$out/profile.json" --simulate-headers pbx "$out/not-invite.sip" \
+    > "$out/hmr-error.json"; then
+    echo 'HMR preview accepted a SIP response as an initial INVITE' >&2
+    exit 1
+fi
+grep -F 'expected an initial INVITE' "$out/hmr-error.json"
 python3 "$compiler" "$out/profile.json" --simulate pbx 8999 > "$out/8999.json"
 cd -- "$out"
 python3 - "$repo" <<'PY'
