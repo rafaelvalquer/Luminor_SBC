@@ -164,6 +164,15 @@ Evidências na VM em `/var/tmp/luminor-p5-failover-tls.esRxDB/run/` e `/var/tmp/
 
 ### Perfil de mídia com failover RTP
 
-O compilador aceita perfis RTP em grupos com failover. O OpenSIPS guarda no contexto B2BUA os tipos de mídia e as opções do RTPengine e os reaplica antes de ancorar cada perna alternativa. A combinação com SDES permanece bloqueada pelo compilador enquanto faltam evidências de renegociação segura após a troca de tronco.
+O compilador aceita perfis RTP em grupos com failover. O OpenSIPS guarda no contexto B2BUA os tipos de mídia e as opções do RTPengine e os reaplica antes de ancorar cada perna alternativa. O perfil RTP com SDES na saída exige TLS em todas as pernas. SDES na entrada com failover permanece bloqueado pelo compilador.
 
 Em 29/11/2026, `LUMINOR_LAB_COMPILED=1 LUMINOR_LAB_FAILOVER_MEDIA=1` passou na VM Debian 13 com um e dois retries. O PCAP mostrou PCMA, G.722 e telephone-event na entrada e somente PCMA em todos os INVITEs de saída. Cada chamada teve 200 pacotes por sentido, quatro segundos de áudio verificado em cada ponta e nenhuma sessão residual após o BYE. Capturas, áudios e ofertas em `/var/tmp/luminor-p5-media-regression.tXOnfC/` na VM.
+
+
+### Failover RTP para SDES
+
+Em 29/11/2026, a primeira execução mostrou RTP/AVP na oferta do primário e do alternativo configurados com SDES. A aplicação do perfil no OpenSIPS passou a configurar a perna inicial e as alternativas na rota local, onde a perspectiva dos atributos de mídia é invertida.
+
+Na VM Debian 13, instale o pacote de laboratório `python3-pylibsrtp` e execute `lab/verify-p5-failover.sh` com `LUMINOR_LAB_COMPILED=1 LUMINOR_LAB_SIP_TRANSPORT=tls LUMINOR_LAB_SDES_CALLEE=1 LUMINOR_LAB_FAILOVER_RETRIES=2` e o diretório dos módulos candidatos. O ensaio em `/var/tmp/luminor-p5-sdes.cCiYGo/run/` mostrou dois 503, ofertas RTP/SAVP para os três destinos, autenticação de 200 pacotes SRTP no alternativo final, áudio PCMA nos dois sentidos e zero sessões no RTPengine após BYE. A regressão com perfil RTP passou em `/var/tmp/luminor-p5-sdes.16rnBa/rtp/`.
+
+A homologação de SDES na entrada e da rejeição de uma resposta SDP incompatível continua pendente. Use os arquivos de evidência de transporte e áudio para compartilhamento. Os traces SIP privados do laboratório podem conter chaves SDES efêmeras.

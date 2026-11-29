@@ -45,8 +45,14 @@ ffmpeg -v error -f lavfi -i 'sine=frequency=440:sample_rate=8000:duration=4' -ac
 ffmpeg -v error -f lavfi -i 'sine=frequency=880:sample_rate=8000:duration=4' -ac 1 -f alaw uas.alaw
 tcpdump --immediate-mode -ni lo -U -s0 -w call.pcap "$capture_filter" > tcpdump.log 2>&1 &
 capture=$!
-sipp -sf uas.xml -i "$uas" -p "$callee_port" -mi "$uas" "${sipp_transport[@]}" \
-    -min_rtp_port 22000 -max_rtp_port 22001 -m 1 -l 1 -trace_msg -timeout 30s -timeout_error > uas.log 2>&1 &
+sdes=${LUMINOR_LAB_SDES_CALLEE:-0}
+if [[ $sdes == 1 ]]; then
+    [[ $transport == tls ]]
+    python3 "$scenarios/sdes-uas.py" "$uas" "$callee_port" "$sbc" > uas.log 2>&1 &
+else
+    sipp -sf uas.xml -i "$uas" -p "$callee_port" -mi "$uas" "${sipp_transport[@]}" \
+        -min_rtp_port 22000 -max_rtp_port 22001 -m 1 -l 1 -trace_msg -timeout 30s -timeout_error > uas.log 2>&1 &
+fi
 callee=$!
 sleep .5
 kill -0 "$capture" "$callee"
@@ -59,13 +65,19 @@ wait "$capture"
 capture=
 if [[ $transport == tls ]]; then
     incoming=$(awk '/^Call-ID:/ {print $2; exit}' uac_*_messages.log | tr -d '\r')
-    outgoing=$(awk '/^Call-ID:/ {print $2; exit}' uas_*_messages.log | tr -d '\r')
+    logs=(uas_*_messages.log)
+    if [[ $sdes == 1 ]]; then logs=(uas.log); fi
+    outgoing=$(awk '/^Call-ID:/ {print $2; exit}' "${logs[@]}" | tr -d '\r')
     [[ -n $incoming && $outgoing == B2B.* && $incoming != "$outgoing" ]]
     printf 'PASS: distinct TLS dialogs %s and %s\n' "$incoming" "$outgoing" | tee dialogs.txt
 else
     python3 "$scenarios/check-sip-dialogs.py" call.pcap --sbc "$sbc" --uas "$uas" | tee dialogs.txt
 fi
 python3 "$scenarios/extract-pcma.py" call.pcap received-uac.wav --sbc "$sbc" --endpoint 192.168.56.10 --port 21000
-python3 "$scenarios/extract-pcma.py" call.pcap received-uas.wav --sbc "$sbc" --endpoint "$uas" --port 22000
+if [[ $sdes == 1 ]]; then
+    ffmpeg -v error -f alaw -ar 8000 -ac 1 -i received-uas.alaw received-uas.wav
+else
+    python3 "$scenarios/extract-pcma.py" call.pcap received-uas.wav --sbc "$sbc" --endpoint "$uas" --port 22000
+fi
 python3 "$scenarios/check-pcma-tones.py" received-uac.wav received-uas.wav | tee tones.txt
 sha256sum call.pcap > SHA256SUMS

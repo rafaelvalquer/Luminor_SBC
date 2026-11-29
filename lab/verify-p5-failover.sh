@@ -19,6 +19,8 @@ silent=${LUMINOR_LAB_FAILOVER_SILENT:-0}
 [[ $silent == 0 || ( $silent == 1 && ${LUMINOR_LAB_COMPILED:-0} == 1 && $retries == 1 &&
     $cancel == 0 && $early == 0 && $exhaust == 0 && ${LUMINOR_LAB_SIP_TRANSPORT:-udp} == udp ) ]]
 media=${LUMINOR_LAB_FAILOVER_MEDIA:-0}
+sdes=${LUMINOR_LAB_SDES_CALLEE:-0}
+[[ $sdes == 0 || ( $sdes == 1 && ${LUMINOR_LAB_SIP_TRANSPORT:-udp} == tls && $media == 0 ) ]]
 [[ $media == 0 || ( $media == 1 && ${LUMINOR_LAB_COMPILED:-0} == 1 && $exhaust == 0 &&
     $early == 0 && $cancel == 0 && ${LUMINOR_LAB_EXPECT_BLOCK:-0} == 0 &&
     ${LUMINOR_LAB_PRIMARY_STATUS:-503} == 503 && ${LUMINOR_LAB_SIP_TRANSPORT:-udp} == udp ) ]]
@@ -51,7 +53,7 @@ fi
 compiler="$repo/engines/opensips/compile-trunks.py"
 example="$repo/engines/opensips/templates/p1-trunks.example.json"
 if [[ ${LUMINOR_LAB_COMPILED:-0} == 1 ]]; then
-    python3 - "$example" "$out/profile.json" "$retries" "$transport" "$silent" "$media" <<'PY'
+    python3 - "$example" "$out/profile.json" "$retries" "$transport" "$silent" "$media" "$sdes" <<'PY'
 import json
 from pathlib import Path
 import sys
@@ -86,6 +88,11 @@ if sys.argv[6] == "1":
                   "telephone_event": False},
     }
     profile["routes"][0]["media_profile"] = "voice"
+if sys.argv[7] == "1":
+    profile["media_profiles"] = {
+        "secure": {"caller": "rtp", "callee": "sdes", "allowed_codecs": ["PCMA"]},
+    }
+    profile["routes"][0]["media_profile"] = "secure"
 output.write_text(json.dumps(profile))
 PY
     python3 "$compiler" "$out/profile.json" --out "$out/config/p5-lab.cfg"
@@ -291,7 +298,15 @@ if [[ $transport == tls ]]; then
         grep -Eh '^INVITE sips?:' "$out"/alternate/*_messages.log > "$out/intermediate-invite.txt"
         grep -Eh '^SIP/2.0 503 ' "$out"/alternate/*_messages.log > "$out/intermediate-response.txt"
     fi
-    grep -Eh '^INVITE sips?:' "$out"/call/uas_*_messages.log > "$out/alternate-invite.txt"
+    if [[ $sdes == 1 ]]; then
+        grep -Eh '^m=audio [0-9]+ RTP/SAVP 8[[:space:]]*$' "$out"/primary/*_messages.log > "$out/primary-media.txt"
+        if [[ $retries == 2 ]]; then
+            grep -Eh '^m=audio [0-9]+ RTP/SAVP 8[[:space:]]*$' "$out"/alternate/*_messages.log > "$out/intermediate-media.txt"
+        fi
+        grep -F 'PASS: authenticated and decrypted 200 PCMA packets over SRTP' "$out/call/uas.log"
+    else
+        grep -Eh '^INVITE sips?:' "$out"/call/uas_*_messages.log > "$out/alternate-invite.txt"
+    fi
     tshark -r "$out/call/call.pcap" -Y 'tls.handshake.type == 1' \
         -T fields -e ip.src -e ip.dst | uniq > "$out/tls-handshakes.tsv"
     expected=$'192.168.56.10\t192.168.56.20\n192.168.56.20\t192.168.56.30'
