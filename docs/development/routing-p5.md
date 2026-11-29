@@ -121,3 +121,11 @@ Na VM Debian 13 isolada, todos os 32 INVITEs alcançaram o trunk previsto pela s
 ### Manipulação de números e grupos de rota
 
 No mesmo ensaio, o perfil `national` removeu dois dígitos de 720123 e acrescentou 55. A simulação e o INVITE capturado usaram `sip:550123@192.168.56.31:5060`, no trunk de menor custo, apesar de sua prioridade numérica superior. A rota 7300 escolheu o trunk de menor prioridade numérica, apesar do custo maior. A rota 7400 desempatou pelo ID do trunk, mesmo com o vencedor listado por último. As rotas exatas preservaram os números. As seis chamadas do ensaio passaram com áudio PCMA bidirecional. O compilador recusou perfil numérico ausente, número de saída vazio e membro de grupo com transporte incompatível. Os logs, JSONs e PCAPs estão em `/var/tmp/luminor-p5-groups.WYnPvn/run/` na VM.
+
+### Ensaio isolado de failover
+
+O ensaio `sudo bash lab/verify-p5-failover.sh NOVO_DIRETORIO` gera uma configuração descartável para verificar o retry B2BUA. Informe `LUMINOR_LAB_MODULE_DIR` com um diretório contendo os módulos Luminor e os demais módulos da mesma versão do OpenSIPS para reproduzir a combinação implantada. O ensaio começa em um namespace novo com apenas loopback e sem rota padrão.
+
+No OpenSIPS 3.6.10, o cenário `top hiding` tratou o 503 internamente. Um cenário B2BUA explícito executou `b2b_bridge_retry`, encaminhou um INVITE ao trunk alternativo e completou ACK e BYE. Os módulos Luminor registraram `rtp_relay_b2b_tm_req: unknown session`. A captura mostrou 200 pacotes por direção diretamente entre os endpoints. O ensaio terminou com código 1 e a configuração experimental ficou restrita ao laboratório.
+
+Os relatórios `attempts.tsv`, `direct-media.tsv`, `call-results.txt`, o journal local da engine e o PCAP com hash estão em `/var/tmp/luminor-p5-failover-evidence.R2nXRg/run/` na VM. Para avançar, a nova tentativa precisa reservar mídia no RTPengine e recusar a chamada se a ancoragem falhar.
