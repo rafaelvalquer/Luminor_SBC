@@ -9,6 +9,11 @@ number=${LUMINOR_LAB_P1_NUMBER:-7000}
 uas_ip=192.168.56.30
 transport=${LUMINOR_LAB_P1_TRANSPORT:-udp}
 dtmf=${LUMINOR_LAB_P2_DTMF:-}
+limits=()
+if [[ ${LUMINOR_LAB_P2_LIMITS:-} == 1 ]]; then
+    [[ $mode == pcma ]] || exit 2
+    limits=(--max-media-sessions 1 --rtp-timeout 8 --silent-timeout 8 --offer-timeout 4)
+fi
 if [[ -n $dtmf ]]; then
     [[ $mode == pcma && $transport == udp && -n ${LUMINOR_LAB_P1_NUMBER:-} && ( $dtmf == keep || $dtmf == strip ) ]] || exit 2
 fi
@@ -48,7 +53,7 @@ ip route show default > "$out/default-route.txt"
 module=$(find /usr/lib -name b2b_logic.so -print -quit)
 [[ -n $module ]]
 python3 lab/render-p0.py --uac 192.168.56.10 --sbc 192.168.56.20 --uas "$uas_ip" \
-    --media "$mode" --out "$out/config"
+    --media "$mode" --out "$out/config" "${limits[@]}"
 cp lab/sipp/p0-*.xml "$out/"
 if [[ -n ${LUMINOR_LAB_P1_NUMBER:-} ]]; then
     python3 - "$transport" "$out/profile.json" "$dtmf" <<'PY'
@@ -134,12 +139,18 @@ caller=$!
 pids+=("$caller")
 sleep 2
 python3 "$repo/lab/rtpengine_ng.py" list > sessions-active.json
+if ((${#limits[@]})); then
+    python3 "$repo/lab/check-p2-rtp-limits.py" saturated | tee relay-saturation.json
+fi
 wait "$caller"
 wait "$receiver"
 python3 "$repo/lab/rtpengine_ng.py" list > sessions-after.json
 sleep .25
 kill -TERM "$capture"
 wait "$capture"
+if ((${#limits[@]})); then
+    python3 "$repo/lab/check-p2-rtp-limits.py" expire | tee relay-expiration.json
+fi
 if [[ $mode == pcma ]]; then
     wait "$baseline"
     tcpdump --immediate-mode -ni lo -U -s 0 -w acl.pcap 'port 5060' > acl-tcpdump.log 2>&1 &

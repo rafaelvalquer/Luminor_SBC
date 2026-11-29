@@ -45,6 +45,21 @@ def request(command, call_id=None):
         if not call_id or len(call_id.encode("utf-8")) > 256 or not call_id.isprintable():
             raise ValueError("query requires a printable call-id of at most 256 bytes")
         message["call-id"] = call_id
+    response = exchange(message)
+    expected = "pong" if command == "ping" else "ok"
+    if response.get("result") != expected:
+        raise ValueError(f"RTPengine NG returned an unexpected response to {command}")
+    if command == "list":
+        calls = response.get("calls")
+        if not isinstance(calls, list) or any(not isinstance(call, str) for call in calls):
+            raise ValueError("RTPengine NG did not return a valid call list")
+        return {"result": "ok", "calls": calls, "limit": LIST_LIMIT, "limit_reached": len(calls) >= LIST_LIMIT}
+    if command == "query":
+        return summarize_session(response, call_id)
+    return {"result": "pong"}
+
+
+def exchange(message):
     cookie = secrets.token_hex(12).encode("ascii")
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as connection:
         connection.settimeout(1)
@@ -56,17 +71,9 @@ def request(command, call_id=None):
     if not separator or received_cookie != cookie:
         raise ValueError("RTPengine NG reply cookie did not match")
     response = json.loads(payload)
-    expected = "pong" if command == "ping" else "ok"
-    if not isinstance(response, dict) or response.get("result") != expected:
-        raise ValueError(f"RTPengine NG returned an unexpected response to {command}")
-    if command == "list":
-        calls = response.get("calls")
-        if not isinstance(calls, list) or any(not isinstance(call, str) for call in calls):
-            raise ValueError("RTPengine NG did not return a valid call list")
-        return {"result": "ok", "calls": calls, "limit": LIST_LIMIT, "limit_reached": len(calls) >= LIST_LIMIT}
-    if command == "query":
-        return summarize_session(response, call_id)
-    return {"result": "pong"}
+    if not isinstance(response, dict):
+        raise ValueError("RTPengine NG reply did not contain a JSON object")
+    return response
 
 
 def main():

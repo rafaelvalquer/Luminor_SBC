@@ -30,6 +30,7 @@ def main():
     parser.add_argument("--media", choices=("pcma", "g729"), default="pcma")
     parser.add_argument("--max-media-sessions", type=int, help="RTPengine concurrent-session limit")
     parser.add_argument("--rtp-timeout", type=int, help="RTPengine active stream timeout in seconds")
+    parser.add_argument("--silent-timeout", type=int, help="RTPengine inactive stream timeout in seconds")
     parser.add_argument("--offer-timeout", type=int, help="RTPengine unanswered offer timeout in seconds")
     args = parser.parse_args()
     addresses = {role: getattr(args, role) for role in DEFAULT_ADDRESSES.values()}
@@ -41,6 +42,7 @@ def main():
     media_settings = {
         "max-sessions": args.max_media_sessions,
         "timeout": args.rtp_timeout,
+        "silent-timeout": args.silent_timeout,
         "offer-timeout": args.offer_timeout,
     }
     for option, value in media_settings.items():

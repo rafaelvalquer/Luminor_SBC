@@ -81,3 +81,9 @@ Na repetição em /var/tmp/luminor-p2-order.CdSQbV, a saída anunciou 8 0 101 em
 | --- | --- |
 | keep/call.pcap | 6f7bdcc0ae6271aac36aef0a5ca8cb775afd7f39fdfc98e14909e973ab81e43e |
 | strip/call.pcap | 9c0d164764406d056d7e84979dd973f5b2d13a107024edc2b57562f6613bdd7b |
+
+## Evidência de saturação e expiração no relay
+
+Em /var/tmp/luminor-p2-cac.SEjVNV/run, durante uma chamada real com limite de uma sessão, o RTPengine 12.5.1.31-1 respondeu load limit à segunda oferta NG. A sessão original continuou ativa, com contadores RTP nos dois sentidos e encaminhamento em userspace. A chamada completou BYE, com 200 pacotes e os tons esperados em cada ponta. Após o BYE, o relay aceitou outra oferta e a removeu após 9,02 segundos sem resposta.
+
+Para reproduzir no Debian 13, execute `sudo env LUMINOR_LAB_P2_LIMITS=1 bash lab/run-p0-isolated.sh pcma /var/tmp/p2-limits-novo`. Os arquivos relay-saturation.json e relay-expiration.json registram a recusa, os contadores e a expiração. Na primeira tentativa, reduzir apenas offer-timeout não expirou a oferta dentro da janela de 20 segundos. A repetição limitou também os timeouts de fluxos ativos e inativos. As três opções valem somente para este cenário. A resposta SIP a uma segunda chamada concorrente continua pendente.
