@@ -48,11 +48,10 @@ func run() error {
 		}
 		recoveryID = id
 	}
-	dir := os.Getenv("LUMINOR_OPENSIPS_MODULE_DIR")
-	if !modulePath.MatchString(dir) {
-		return errors.New("OpenSIPS module directory is required")
+	var legacyPrefix []byte
+	if dir := os.Getenv("LUMINOR_OPENSIPS_MODULE_DIR"); modulePath.MatchString(dir) {
+		legacyPrefix = []byte("mpath=\"" + filepath.Clean(dir) + "/\"\n")
 	}
-	modules := []byte("mpath=\"" + filepath.Clean(dir) + "/\"\n")
 	raw, err := os.ReadFile(filepath.Join(os.Getenv("CREDENTIALS_DIRECTORY"), "postgres-dsn"))
 	if err != nil || os.Getenv("CREDENTIALS_DIRECTORY") == "" {
 		return errors.New("deployment database credential unavailable")
@@ -74,7 +73,7 @@ func run() error {
 		return fmt.Errorf("cannot lock local deployment: %w", err)
 	}
 	if recoveryID != 0 {
-		return recoverDeployment(ctx, store, recoveryID, modules)
+		return recoverDeployment(ctx, store, recoveryID, legacyPrefix)
 	}
 	operation, err := store.ClaimDeployment(ctx)
 	if errors.Is(err, configuration.ErrNotFound) {
@@ -83,7 +82,7 @@ func run() error {
 	if err != nil {
 		return errors.New("could not reserve deployment")
 	}
-	status, applyErr := apply(store, operation, modules)
+	status, applyErr := apply(store, operation, legacyPrefix)
 	finish, stop := context.WithTimeout(context.Background(), 5*time.Second)
 	defer stop()
 	if err := store.CompleteDeployment(finish, operation.ID, status); err != nil {
@@ -92,7 +91,12 @@ func run() error {
 	return applyErr
 }
 
-func apply(store configuration.Store, operation configuration.Deployment, modules []byte) (string, error) {
+func matchesRevision(config []byte, artifact string, legacyPrefix []byte) bool {
+	return string(config) == artifact ||
+		(len(legacyPrefix) != 0 && bytes.HasPrefix(config, legacyPrefix) && string(config[len(legacyPrefix):]) == artifact)
+}
+
+func apply(store configuration.Store, operation configuration.Deployment, legacyPrefix []byte) (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	draft, err := store.Get(ctx, operation.RevisionID)
@@ -105,11 +109,11 @@ func apply(store configuration.Store, operation configuration.Deployment, module
 	}
 	if operation.PreviousRevisionID != nil {
 		base, err := store.Get(ctx, *operation.PreviousRevisionID)
-		if err != nil || !bytes.Equal(previous, append(bytes.Clone(modules), base.OpenSIPS...)) {
+		if err != nil || !matchesRevision(previous, base.OpenSIPS, legacyPrefix) {
 			return "recovery_required", errors.New("active configuration differs from the last applied revision")
 		}
 	}
-	next := append(bytes.Clone(modules), draft.OpenSIPS...)
+	next := []byte(draft.OpenSIPS)
 	changed := !bytes.Equal(next, previous)
 	if changed && !operation.RestartAuthorized {
 		return "failed", errors.New("deployment requires explicit restart authorization")
@@ -159,7 +163,7 @@ func backupPath(id int64) string {
 	return fmt.Sprintf("%s.before-%d", activeConfig, id)
 }
 
-func recoverDeployment(ctx context.Context, store configuration.Store, id int64, modules []byte) error {
+func recoverDeployment(ctx context.Context, store configuration.Store, id int64, legacyPrefix []byte) error {
 	operation, err := store.GetDeployment(ctx, id)
 	if err != nil || (operation.Status != "applying" && operation.Status != "recovery_required") {
 		return errors.New("operation is unavailable or does not require recovery")
@@ -176,7 +180,7 @@ func recoverDeployment(ctx context.Context, store configuration.Store, id int64,
 	}
 	if operation.PreviousRevisionID != nil {
 		base, err := store.Get(ctx, *operation.PreviousRevisionID)
-		if err != nil || !bytes.Equal(previous, append(bytes.Clone(modules), base.OpenSIPS...)) {
+		if err != nil || !matchesRevision(previous, base.OpenSIPS, legacyPrefix) {
 			return errors.New("backup differs from the previous published revision")
 		}
 	}
@@ -186,7 +190,7 @@ func recoverDeployment(ctx context.Context, store configuration.Store, id int64,
 	}
 	if !bytes.Equal(current, previous) {
 		target, err := store.Get(ctx, operation.RevisionID)
-		if err != nil || !bytes.Equal(current, append(bytes.Clone(modules), target.OpenSIPS...)) {
+		if err != nil || !matchesRevision(current, target.OpenSIPS, legacyPrefix) {
 			return errors.New("active configuration differs from both known versions")
 		}
 	}
