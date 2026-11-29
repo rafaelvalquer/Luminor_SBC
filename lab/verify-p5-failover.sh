@@ -47,6 +47,9 @@ if [[ $status_map == 1 ]]; then
     [[ ${LUMINOR_LAB_COMPILED:-0} == 1 && $exhaust == 1 && $hmr == 0 ]]
     caller_status=502
 fi
+uri_params=${LUMINOR_LAB_FAILOVER_URI_PARAMS:-0}
+[[ $uri_params == 0 || ( $uri_params == 1 && ${LUMINOR_LAB_COMPILED:-0} == 1 &&
+    ${LUMINOR_LAB_SIP_TRANSPORT:-udp} == udp && $status == 503 && $exhaust == 0 ) ]]
 transport=${LUMINOR_LAB_SIP_TRANSPORT:-udp}
 sipp_transport=()
 listener_flag=-Hlun
@@ -84,7 +87,7 @@ fi
 compiler="$repo/engines/opensips/compile-trunks.py"
 example="$repo/engines/opensips/templates/p1-trunks.example.json"
 if [[ ${LUMINOR_LAB_COMPILED:-0} == 1 ]]; then
-    python3 - "$example" "$out/profile.json" "$retries" "$transport" "$retry_code" "$media" "$sdes" "$hmr" "$status_map" <<'PY'
+    python3 - "$example" "$out/profile.json" "$retries" "$transport" "$retry_code" "$media" "$sdes" "$hmr" "$status_map" "$uri_params" <<'PY'
 import json
 from pathlib import Path
 import sys
@@ -138,6 +141,8 @@ if sys.argv[8] == "1":
     ]
 if sys.argv[9] == "1":
     profile["response_code_map"] = {"503": 502}
+if sys.argv[10] == "1":
+    profile["routes"][0]["uri_parameters"] = {"user": "phone", "x-screened": None}
 output.write_text(json.dumps(profile))
 PY
     python3 "$compiler" "$out/profile.json" --out "$out/config/p5-lab.cfg"
@@ -508,5 +513,11 @@ preview = json.loads(Path(sys.argv[1]).read_text())
 assert preview["status_mapping"] == {"before": 503, "after": 502}
 assert preview["result"].startswith("SIP/2.0 502 Bad Gateway\r\n")
 PY
+fi
+if [[ $uri_params == 1 && $call_exit == 0 ]]; then
+    tshark -r "$out/call/call.pcap" -Y 'sip.Method == "INVITE" && ip.src == 192.168.56.20' \
+        -T fields -e sip.r-uri > "$out/uri-parameters.txt"
+    grep -Fx 'sip:7000@192.168.56.30:5060;user=phone;x-screened' "$out/uri-parameters.txt"
+    grep -Fx 'sip:7000@192.168.56.31:5060;user=phone;x-screened' "$out/uri-parameters.txt"
 fi
 exit "$call_exit"

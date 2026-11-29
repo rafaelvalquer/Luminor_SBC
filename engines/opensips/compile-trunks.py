@@ -497,10 +497,27 @@ class Route:
     manipulation: NumberProfile
     group_id: str
     group: RouteGroup | None
+    uri_parameters: str
 
     @property
     def pattern(self):
         return f"^{self.number}[0-9]{{0,{20 - len(self.number)}}}$" if self.prefix else f"^{self.number}$"
+
+
+def read_uri_parameters(settings):
+    if not isinstance(settings, dict) or len(settings) > 8:
+        raise ValueError("uri_parameters must be an object with at most eight entries")
+    suffix = []
+    for name, value in sorted(settings.items()):
+        if name == "user":
+            if value not in ("phone", "ip"):
+                raise ValueError("URI user parameter must be phone or ip")
+        elif not re.fullmatch(r"x-[a-z0-9][a-z0-9-]{0,30}", name):
+            raise ValueError("URI parameter names must be user or a lowercase x- extension")
+        if value is not None and (not isinstance(value, str) or not re.fullmatch(r"[A-Za-z0-9._~-]{1,64}", value)):
+            raise ValueError("invalid URI parameter value")
+        suffix.append(f";{name}" if value is None else f";{name}={value}")
+    return "".join(suffix)
 
 
 def read_routes(rows, trunks, profiles, number_profiles, groups):
@@ -516,7 +533,10 @@ def read_routes(rows, trunks, profiles, number_profiles, groups):
             fields += ("media_profile",)
         if isinstance(row, dict) and "number_profile" in row:
             fields += ("number_profile",)
+        if isinstance(row, dict) and "uri_parameters" in row:
+            fields += ("uri_parameters",)
         require_fields(row, fields)
+        uri_parameters = read_uri_parameters(row.get("uri_parameters", {}))
         source, number = row["inbound"], row[match_field]
         if not isinstance(source, str) or source not in trunks or trunks[source][0] != "inbound":
             raise ValueError("route must reference a configured inbound trunk")
@@ -559,7 +579,7 @@ def read_routes(rows, trunks, profiles, number_profiles, groups):
         if not manipulation.apply(number):
             raise ValueError(f"route for {source} and {number} produces an empty number")
         routes[key] = Route(source, destination, number, prefix, scheme, f"@{ip}:{port}{suffix}", media,
-                            number_profile, manipulation, group_id, group)
+                            number_profile, manipulation, group_id, group, uri_parameters)
     ordered = sorted(routes, key=lambda key: (key[1], -len(key[2]) if key[1] else 0, key[0], key[2]))
     return [routes[key] for key in ordered]
 
@@ -633,10 +653,12 @@ def render_routes(routes, listener, digest):
             lines.extend(f'    {line}' for line in render_tariff_selection(route.group))
         if route.group and route.group.failover_retries:
             alternatives = route.group.members[1:1 + route.group.failover_retries]
-            queue = ' + '.join(f'{number_uri} + "{member.target}|"' for member in alternatives)
+            queue = ' + '.join(f'{number_uri} + "{member.target}{route.uri_parameters}|"' for member in alternatives)
             lines.extend([f'    $b2b_logic.ctx(failover_uris) = {queue};', '    $var(failover_enabled) = 1;'])
             for code in route.group.failover_responses:
                 lines.append(f'    $b2b_logic.ctx(failover_{code}) = "1";')
+        if route.uri_parameters:
+            uri += f' + "{route.uri_parameters}"'
         lines.extend([f'    $ru = {uri};', f'    $var(media_profile) = "{route.media}";', "}"])
     lines.extend(["else {", '    send_reply(404, "Unknown Trunk Destination");', "    exit;", "}"])
     return lines
@@ -1004,7 +1026,7 @@ def simulate(profile, inbound, number, instant, call_id=None):
             reason = "lower_precedence"
         else:
             normalized = route.manipulation.apply(number)
-            selected = {**candidate, "uri": f"{route.scheme}:{normalized}{route.target}",
+            selected = {**candidate, "uri": f"{route.scheme}:{normalized}{route.target}{route.uri_parameters}",
                         "media_profile": route.media or None,
                         "number_profile": route.number_profile or None,
                         "manipulation": {"strip": route.manipulation.strip, "prepend": route.manipulation.prepend}}
@@ -1021,7 +1043,7 @@ def simulate(profile, inbound, number, instant, call_id=None):
                         if slot < boundary:
                             break
                     cost = member.cost_micros_per_minute
-                    selected.update(outbound=member.trunk, uri=f"{route.scheme}:{normalized}{member.target}",
+                    selected.update(outbound=member.trunk, uri=f"{route.scheme}:{normalized}{member.target}{route.uri_parameters}",
                                     balance={"slot": slot, "total_weight": total, "selected_weight": member.weight,
                                              "key_source": "call_id" if call_id is not None else "inbound_and_number"})
                     members = (member, *(other for other in members if other != member))
@@ -1031,7 +1053,7 @@ def simulate(profile, inbound, number, instant, call_id=None):
                                 member, tariff) for member, tariff in eligible]
                     ordered = sorted(pricing, key=lambda row: row[:3])
                     cost, _, trunk, member, tariff = ordered[0]
-                    selected.update(outbound=trunk, uri=f"{route.scheme}:{normalized}{member.target}")
+                    selected.update(outbound=trunk, uri=f"{route.scheme}:{normalized}{member.target}{route.uri_parameters}")
                     members = tuple(item[3] for item in ordered)
                     selected["tariff"] = {"prefix": tariff.prefix, "valid_from_unix": tariff.start,
                                           "valid_until_unix": tariff.end} if tariff else None

@@ -318,3 +318,10 @@ O perfil aceita `"response_code_map": {"503": 502}` para mapear o código final 
 Em 29/11/2026, o ensaio em `/var/tmp/luminor-p5-hmr-map-fixed.vvIPgK/` registrou 503 do primário, retry, outro 503 do alternativo e 502 com ACK na entrada. O RTPengine ficou sem sessões. A prévia mostrou 503 → 502. O compilador recusou origem 200 ou 486, destino 200 e mapeamento do código para si próprio em `/var/tmp/luminor-code-map-invalid.HVgs93/`.
 
 O pacote de bancada 0.1.0-lab7 foi construído e validado em /var/tmp/luminor-hmr-map-package.hUUr6D/. Seus módulos reproduziram 502 com a regra ativa e 503 com a regra ausente.
+
+
+### Parâmetros da Request-URI por rota
+
+Uma rota aceita até oito entradas em `uri_parameters`. O campo `user` admite `phone` ou `ip`. Extensões `x-` aceitam um valor ASCII simples ou `null` para um parâmetro sem valor. O compilador preserva o destino, a porta e o transporte do tronco configurado. Os parâmetros também são aplicados ao INVITE de retry e aparecem na URI simulada.
+
+Em 29/11/2026, as capturas e a simulação em `/var/tmp/luminor-p5-uri-parameters.5UgpTm/` coincidiram em rotas estáticas e tarifadas. O cenário `LUMINOR_LAB_FAILOVER_URI_PARAMS=1` mostrou os mesmos parâmetros no primário e no alternativo e completou a chamada com áudio bidirecional e nenhuma sessão residual em `/var/tmp/luminor-p5-uri-failover.1OB05l/`. O compilador recusou parâmetros `transport` e `maddr` e valores que contêm delimitador em `/var/tmp/luminor-uri-negative.LwkoLs/`.

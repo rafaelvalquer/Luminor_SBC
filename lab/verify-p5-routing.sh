@@ -47,10 +47,11 @@ profile['routes'] = [
     {'inbound': 'pbx', 'outbound': 'operator_a', 'prefix': '7'},
     {'inbound': 'pbx', 'outbound': 'operator_b', 'prefix': '71'},
     {'inbound': 'pbx', 'outbound': 'operator_a', 'number': '7100'},
-    {'inbound': 'pbx', 'route_group': 'cost', 'prefix': '720', 'number_profile': 'national'},
+    {'inbound': 'pbx', 'route_group': 'cost', 'prefix': '720', 'number_profile': 'national',
+     'uri_parameters': {'user': 'phone', 'x-policy': 'national', 'x-screened': None}},
     {'inbound': 'pbx', 'route_group': 'priority', 'number': '7300'},
     {'inbound': 'pbx', 'route_group': 'tie', 'number': '7400'},
-    {'inbound': 'pbx', 'route_group': 'dated', 'prefix': '75'},
+    {'inbound': 'pbx', 'route_group': 'dated', 'prefix': '75', 'uri_parameters': {'user': 'phone'}},
     {'inbound': 'pbx', 'route_group': 'weighted', 'number': '7600'},
 ]
 profile['header_rules'] = [
@@ -175,6 +176,10 @@ out = Path(out)
 result = json.loads((out / f'{number}.json').read_text())
 route = result['selected']
 expected_uri = f'sip:{normalized}@{target}:5060'
+if number == '720123':
+    expected_uri += ';user=phone;x-policy=national;x-screened'
+elif number in ('7522', '7512'):
+    expected_uri += ';user=phone'
 invite = (out / number / 'invite.tsv').read_text().splitlines()
 if (result['artifact_sha256'] != sha or route['outbound'] != trunk or route['selector'] != selector
         or result['normalized_number'] != normalized or route['uri'] != expected_uri
