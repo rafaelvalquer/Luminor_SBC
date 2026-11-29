@@ -42,6 +42,7 @@ if [[ $reject_sdes != 0 ]]; then
     [[ $transport == tls && ${LUMINOR_LAB_SDES_CALLEE:-0} == 1 ]]
     case $reject_sdes in
         1) sdes_options=(--answer-mode plain) ;;
+        no-key|bad-key) sdes_options=(--answer-mode "$reject_sdes") ;;
         mixed)
             sdes_options=(--answer-mode mixed)
             sed -i -e 's/\r$//' -e '/^a=sendrecv$/a m=video 21002 RTP/AVP 31\na=rtpmap:31 H261/90000' uac.xml

@@ -95,6 +95,10 @@ def run(address, signaling_port, sbc, answer_mode):
                                       "a=rtpmap:8 PCMA/8000", "a=sendrecv",
                                       f"a=crypto:{inbound[1]} AES_CM_128_HMAC_SHA1_80 inline:{base64.b64encode(key).decode()}",
                                       ""))
+            if answer_mode == "no-key":
+                answer = re.sub(r"^a=crypto:[^\r\n]*\r\n", "", answer, flags=re.M)
+            elif answer_mode == "bad-key":
+                answer = re.sub(r"inline:[A-Za-z0-9+/=]+", "inline:" + "!" * 40, answer)
             if answer_mode == "mixed":
                 if not re.search(r"^m=video [1-9][0-9]* RTP/SAVP 31\r?$", offer, re.M):
                     raise RuntimeError("expected active SRTP video in mixed fixture")
@@ -131,6 +135,6 @@ if __name__ == "__main__":
     parser.add_argument("address")
     parser.add_argument("signaling_port", type=int)
     parser.add_argument("sbc")
-    parser.add_argument("--answer-mode", choices=("plain", "mixed", "secure"), default="secure")
+    parser.add_argument("--answer-mode", choices=("plain", "mixed", "no-key", "bad-key", "secure"), default="secure")
     args = parser.parse_args()
     run(args.address, args.signaling_port, args.sbc, args.answer_mode)

@@ -243,3 +243,10 @@ Evidências comparativas em `/var/tmp/luminor-shutdown-check.rHnFuz/`. A regress
 
 
 Em 29/11/2026, o modo `LUMINOR_LAB_ORPHAN_EXPIRY=1` comprovou a expiração com o RTPengine em execução após a saída do OpenSIPS. Execute com os módulos candidatos e `LUMINOR_LAB_COMPILED=1 LUMINOR_LAB_SIP_TRANSPORT=tls LUMINOR_LAB_SDES_CALLEE=1`. O modo usa timeouts de mídia de 5 s apenas na bancada. Duas execuções observaram uma sessão após a saída do OpenSIPS e nenhuma após 5,21 s. O ensaio UDP de controle confirmou áudio bidirecional e liberação por BYE. Evidências em `/var/tmp/luminor-p5-orphan.FYqb1f/` e `/var/tmp/luminor-p5-orphan-regression.z0gQRD/`.
+
+
+### Chave SDES ausente ou inválida
+
+Em 29/11/2026, dois casos anunciaram RTP/SAVP no áudio ativo. Um omitiu `a=crypto` e o outro usou uma chave inline de comprimento esperado com caracteres fora do alfabeto Base64. O OpenSIPS devolveu 488 ao chamador, enviou ACK e BYE ao tronco e o RTPengine ficou sem sessões. O controle com chave válida autenticou 200 pacotes SRTP, manteve áudio bidirecional e liberou a sessão no BYE.
+
+Evidências em `/var/tmp/luminor-sdes-keys.pVsJdX/` na VM. Para repetir, use o cenário de failover TLS com `LUMINOR_LAB_REJECT_SDES_ANSWER=no-key` ou `bad-key`.
