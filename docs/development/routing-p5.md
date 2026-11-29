@@ -54,3 +54,7 @@ Na VM Debian 13, associe o grupo à rota e confirme `operadora-b` na simulação
 Execute `sudo bash lab/verify-p5-routing.sh NOVO_DIRETORIO` na VM Debian 13 com OpenSIPS, RTPengine, SIPp, FFmpeg, tcpdump e tshark. O ensaio usa um namespace novo, com apenas loopback e sem rota padrão. Em 29/11/2026, a rota exata 7100 venceu os prefixos concorrentes, 712345 usou 71 e 765432 usou 7. Os três Request-URIs de saída preservaram os dígitos e corresponderam à simulação, cujo SHA-256 coincidiu com a configuração compilada. Cada chamada confirmou PCMA bidirecional. Origem fora da lista e número sem rota retornaram 403 e 404, sem INVITE de saída. A simulação de 8999 retornou sem destino.
 
 Os JSONs, capturas, `routes.txt` e relatórios de mídia ficam em `/var/tmp/luminor-p5-routing.4yIRSF/run/` na VM.
+
+### Manipulação de números e grupos de rota
+
+No mesmo ensaio, o perfil `national` removeu dois dígitos de 720123 e acrescentou 55. A simulação e o INVITE capturado usaram `sip:550123@192.168.56.31:5060`, no trunk de menor custo, apesar de sua prioridade numérica superior. A rota 7300 escolheu o trunk de menor prioridade numérica, apesar do custo maior. A rota 7400 desempatou pelo ID do trunk, mesmo com o vencedor listado por último. As rotas exatas preservaram os números. As seis chamadas do ensaio passaram com áudio PCMA bidirecional. O compilador recusou perfil numérico ausente, número de saída vazio e membro de grupo com transporte incompatível. Os logs, JSONs e PCAPs estão em `/var/tmp/luminor-p5-groups.WYnPvn/run/` na VM.

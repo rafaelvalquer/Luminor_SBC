@@ -14,20 +14,56 @@ for address in 192.168.56.{10,20,30,31,40}; do ip addr add "$address/32" dev lo;
 mkdir -- "$out"
 python3 "$repo/lab/render-p0.py" --uac 192.168.56.10 --sbc 192.168.56.20 --uas 192.168.56.30 --out "$out/config"
 python3 - "$repo" "$out" <<'PY'
+from copy import deepcopy
 import json
 from pathlib import Path
 import sys
 
 repo, out = map(Path, sys.argv[1:])
 profile = json.loads((repo / 'engines/opensips/templates/p1-trunks.example.json').read_text())
+profile['number_profiles'] = {'national': {'strip': 2, 'prepend': '55'}}
+members = [
+    {'trunk': 'operator_b', 'priority': 20, 'cost_micros_per_minute': 100},
+    {'trunk': 'operator_a', 'priority': 10, 'cost_micros_per_minute': 200},
+]
+profile['route_groups'] = {
+    'cost': {'strategy': 'least_cost', 'currency': 'BRL', 'members': members},
+    'priority': {'strategy': 'priority', 'currency': 'BRL', 'members': members},
+    'tie': {'strategy': 'least_cost', 'currency': 'BRL',
+            'members': [dict(member, priority=10, cost_micros_per_minute=100) for member in members]},
+}
 profile['routes'] = [
     {'inbound': 'pbx', 'outbound': 'operator_a', 'prefix': '7'},
     {'inbound': 'pbx', 'outbound': 'operator_b', 'prefix': '71'},
     {'inbound': 'pbx', 'outbound': 'operator_a', 'number': '7100'},
+    {'inbound': 'pbx', 'route_group': 'cost', 'prefix': '720', 'number_profile': 'national'},
+    {'inbound': 'pbx', 'route_group': 'priority', 'number': '7300'},
+    {'inbound': 'pbx', 'route_group': 'tie', 'number': '7400'},
 ]
 (out / 'profile.json').write_text(json.dumps(profile))
+missing = deepcopy(profile)
+missing['routes'][3]['number_profile'] = 'missing'
+empty = deepcopy(profile)
+empty['number_profiles']['national'] = {'strip': 4, 'prepend': ''}
+empty['routes'][3].pop('prefix')
+empty['routes'][3]['number'] = '7200'
+mixed = deepcopy(profile)
+mixed['trunks'][2]['transport'] = 'tcp'
+mixed['routes'] = [mixed['routes'][3]]
+for name, fixture in [('missing-profile', missing), ('empty-number', empty), ('mixed-transport', mixed)]:
+    (out / f'{name}.json').write_text(json.dumps(fixture))
 PY
 compiler="$repo/engines/opensips/compile-trunks.py"
+for case in 'missing-profile:unknown number profile' 'empty-number:produces an empty number' \
+    'mixed-transport:all group members must keep the inbound SIP transport'; do
+    IFS=: read -r fixture reason <<< "$case"
+    if python3 "$compiler" "$out/$fixture.json" --out "$out/$fixture.cfg" > "$out/$fixture.log" 2>&1; then
+        echo "Compiler accepted invalid profile: $fixture" >&2
+        exit 1
+    fi
+    grep -F "$reason" "$out/$fixture.log"
+    [[ ! -e $out/$fixture.cfg ]]
+done
 python3 "$compiler" "$out/profile.json" --out "$out/config/routing.cfg"
 mv -- "$out/config/routing.cfg" "$out/config/opensips.cfg"
 module=$(find /usr/lib -name b2b_logic.so -print -quit)
@@ -49,28 +85,30 @@ for ((i=0; i<80; i++)); do
 done
 ss -Hlun 'sport = :5060' | grep -F '192.168.56.20:5060' > /dev/null
 artifact=$(sha256sum "$out/config/opensips.cfg" | cut -d ' ' -f1)
-for case in 7100:30:operator_a:number 712345:31:operator_b:prefix 765432:30:operator_a:prefix; do
-    IFS=: read -r number octet trunk selector <<< "$case"
+for case in 7100:30:operator_a:number:7100 712345:31:operator_b:prefix:712345 765432:30:operator_a:prefix:765432 \
+    720123:31:operator_b:prefix:550123:cost 7300:30:operator_a:number:7300:priority 7400:30:operator_a:number:7400:tie; do
+    IFS=: read -r number octet trunk selector normalized group <<< "$case"
     target=192.168.56.$octet
     python3 "$compiler" "$out/profile.json" --simulate pbx "$number" > "$out/$number.json"
     bash "$repo/lab/sipp/verify-published-call.sh" "$out/$number" 192.168.56.20 "$number" "$target"
     tshark -r "$out/$number/call.pcap" -Y 'sip.Method == "INVITE" && ip.src == 192.168.56.20' \
         -T fields -e ip.dst -e sip.r-uri | sort -u > "$out/$number/invite.tsv"
-    python3 - "$out" "$number" "$target" "$trunk" "$selector" "$artifact" <<'PY'
+    python3 - "$out" "$number" "$target" "$trunk" "$selector" "$artifact" "$normalized" "$group" <<'PY'
 import json
 from pathlib import Path
 import sys
 
-out, number, target, trunk, selector, sha = sys.argv[1:]
+out, number, target, trunk, selector, sha, normalized, group = sys.argv[1:]
 out = Path(out)
 result = json.loads((out / f'{number}.json').read_text())
 route = result['selected']
-expected_uri = f'sip:{number}@{target}:5060'
+expected_uri = f'sip:{normalized}@{target}:5060'
 invite = (out / number / 'invite.tsv').read_text().splitlines()
 if (result['artifact_sha256'] != sha or route['outbound'] != trunk or route['selector'] != selector
-        or route['uri'] != expected_uri or invite != [f'{target}\t{expected_uri}']):
+        or result['normalized_number'] != normalized or route['uri'] != expected_uri
+        or (route.get('group') or {}).get('id', '') != group or invite != [f'{target}\t{expected_uri}']):
     raise SystemExit(f'Unexpected routing decision or capture for {number}: {result}, {invite}')
-print(f'{number} -> {expected_uri} ({trunk}, {selector})')
+print(f'{number} -> {expected_uri} ({trunk}, {selector}{", grupo " + group if group else ""})')
 PY
 done | tee "$out/routes.txt"
 python3 "$compiler" "$out/profile.json" --simulate pbx 8999 > "$out/8999.json"
