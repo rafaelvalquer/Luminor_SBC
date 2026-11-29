@@ -63,6 +63,19 @@ Para simular a mesma revisão em outra data, passe `--at 2026-06-01T00:00:00Z` a
 
 Na VM Debian 13, `7522` escolheu o trunk com a tarifa vigente de prefixo `75`. Para `7512`, o prefixo mais específico `751` elevou o custo desse trunk e a chamada seguiu pelo outro. As duas chamadas tiveram áudio PCMA bidirecional. A simulação conferiu o início inclusivo, o fim exclusivo e o retorno ao custo base. O compilador recusou janelas sobrepostas. Pela API, a simulação de `7800` mudou de trunk no fim da vigência e preservou o hash do artefato. Uma data fora do formato retornou 400. Os relatórios estão em `/var/tmp/luminor-p5-tariffs.68PSZG/run/` e `/var/tmp/luminor-p5-tariff-api.913jU5/run/` na VM.
 
+### Importação CSV e histórico
+
+Envie `tariff_csv` como uma string UTF-8 de até 64 KiB na mesma solicitação JSON de `POST /api/v1/config/drafts` que contém `description` e `profile`. O cabeçalho precisa seguir a ordem abaixo. O grupo `least_cost` e o trunk de saída já devem estar no perfil enviado.
+
+```csv
+route_group,trunk,prefix,valid_from,valid_until,cost_micros_per_minute
+nacional,operadora-a,5511,2026-01-01T00:00:00Z,2027-01-01T00:00:00Z,120000
+```
+
+A importação acrescenta tarifas às entradas do perfil, valida o conjunto e grava uma nova revisão somente se a compilação passar. Para substituir uma tarifa, retire a linha antiga do perfil enviado e inclua a nova. Consulte `GET /api/v1/config/versions/{id}` para recuperar as tarifas de uma revisão. A auditoria da criação identifica o autor e a revisão. A publicação segue o fluxo de validação e autorização da P4.
+
+Na VM Debian 13, o CSV válido criou uma revisão cuja tarifa apareceu no perfil persistido e alterou a decisão simulada no limite de vigência. Cabeçalho inválido, CSV vazio, membro desconhecido, tarifa duplicada e custo fracionário retornaram 422 sem criar rascunho. Uma revisão posterior com custo alterado preservou o registro anterior. A regressão e `go test ./...` passaram. Evidências em `/var/tmp/luminor-p5-tariff-csv.ZQmtEq/run/` na VM.
+
 ### Equivalência com tráfego SIP
 
 Execute `sudo bash lab/verify-p5-routing.sh NOVO_DIRETORIO` na VM Debian 13 com OpenSIPS, RTPengine, SIPp, FFmpeg, tcpdump e tshark. O ensaio usa um namespace novo, com apenas loopback e sem rota padrão. Em 29/11/2026, a rota exata 7100 venceu os prefixos concorrentes, 712345 usou 71 e 765432 usou 7. Os três Request-URIs de saída preservaram os dígitos e corresponderam à simulação, cujo SHA-256 coincidiu com a configuração compilada. Cada chamada confirmou PCMA bidirecional. Origem fora da lista e número sem rota retornaram 403 e 404, sem INVITE de saída. A simulação de 8999 retornou sem destino.

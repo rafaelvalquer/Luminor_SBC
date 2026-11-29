@@ -86,9 +86,7 @@ def verify_totp(password):
 def verify_revision(admin, viewer, operator):
     profile = json.loads(Path(os.environ["LUMINOR_LAB_PROFILE"]).read_text(encoding="utf-8"))
     profile["route_groups"] = {"dated": {"strategy": "least_cost", "currency": "BRL", "members": [
-        {"trunk": "operator_a", "priority": 10, "cost_micros_per_minute": 200, "tariffs": [
-            {"prefix": "78", "valid_from": "2020-01-01T00:00:00Z", "valid_until": "2021-01-01T00:00:00Z",
-             "cost_micros_per_minute": 50}]},
+        {"trunk": "operator_a", "priority": 10, "cost_micros_per_minute": 200},
         {"trunk": "operator_b", "priority": 20, "cost_micros_per_minute": 100},
     ]}}
     profile["routes"].append({"inbound": "pbx", "route_group": "dated", "prefix": "78"})
@@ -98,7 +96,15 @@ def verify_revision(admin, viewer, operator):
     payload = {"description": "isolated acceptance revision", "profile": profile}
     call("POST", "config/drafts", 403, payload, viewer)
     call("POST", "config/drafts", 422, {**payload, "profile": {"listener": "invalid"}}, admin)
-    revision = call("POST", "config/drafts", 201, payload, admin)
+    header = "route_group,trunk,prefix,valid_from,valid_until,cost_micros_per_minute\n"
+    row = "dated,operator_a,78,2020-01-01T00:00:00Z,2021-01-01T00:00:00Z,50\n"
+    for invalid in ("invalid,header\n", header, header + row.replace("operator_a", "unknown"),
+                    header + row + row, header + row.replace(",50\n", ",1.5\n")):
+        call("POST", "config/drafts", 422, {**payload, "tariff_csv": invalid}, admin)
+    revision = call("POST", "config/drafts", 201, {**payload, "tariff_csv": header + row}, admin)
+    profile["route_groups"]["dated"]["members"][0]["tariffs"] = [
+        {"prefix": "78", "valid_from": "2020-01-01T00:00:00Z", "valid_until": "2021-01-01T00:00:00Z",
+         "cost_micros_per_minute": 50}]
     revision_id = revision["id"]
     require(call("GET", "config/versions", 200, token=admin) == [revision], "unexpected revisions")
     path = f"config/versions/{revision_id}"
@@ -132,6 +138,7 @@ def verify_revision(admin, viewer, operator):
     require(same["removed"] == same["added"] == [] and not same["restart_required"],
             "identical comparison requires no restart")
     profile["routes"][0]["number"] = "7002"
+    profile["route_groups"]["dated"]["members"][0]["tariffs"][0]["cost_micros_per_minute"] = 60
     target = call("POST", "config/drafts", 201, payload, admin)
     target_path = f"config/versions/{target['id']}"
     compare = call("GET", f"{target_path}/compare?base={revision_id}", 200, token=admin)
@@ -146,6 +153,9 @@ def verify_revision(admin, viewer, operator):
     after = call("GET", target_path, 200, token=admin)["opensips_config"]
     require("\n".join(before[:line] + added + before[line + len(removed):]) == after,
             "comparison does not reconstruct the target")
+    previous = call("GET", path, 200, token=admin)
+    require(previous["profile"]["route_groups"]["dated"]["members"][0]["tariffs"][0]["cost_micros_per_minute"] == 50,
+            "new tariff revision rewrote its predecessor")
     call("GET", f"{target_path}/compare?base=0", 400, token=admin)
     call("GET", f"{target_path}/compare?base={target['id'] + 1}", 404, token=admin)
     call("GET", f"{target_path}/compare?base={revision_id}", 403, token=viewer)

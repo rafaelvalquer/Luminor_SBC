@@ -59,8 +59,9 @@ func registerConfiguration(router chi.Router, client *http.Client, identity auth
 		var input struct {
 			Description string          `json:"description"`
 			Profile     json.RawMessage `json:"profile"`
+			TariffCSV   *string         `json:"tariff_csv"`
 		}
-		decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, configuration.MaxProfileBytes+4096))
+		decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, configuration.MaxProfileBytes+2*maxTariffCSVBytes+4096))
 		decoder.DisallowUnknownFields()
 		if err := decoder.Decode(&input); err != nil || decoder.Decode(&struct{}{}) != io.EOF {
 			jsonResponse(w, http.StatusBadRequest, map[string]string{"error": "invalid draft request"})
@@ -79,6 +80,12 @@ func registerConfiguration(router chi.Router, client *http.Client, identity auth
 		if err := profileDecoder.Decode(&profile); err != nil {
 			jsonResponse(w, http.StatusBadRequest, map[string]string{"error": "invalid profile"})
 			return
+		}
+		if input.TariffCSV != nil {
+			if err := importTariffCSV(profile, *input.TariffCSV); err != nil {
+				jsonResponse(w, http.StatusUnprocessableEntity, map[string]string{"error": err.Error()})
+				return
+			}
 		}
 		canonical, err := json.Marshal(profile)
 		if err != nil || len(canonical) > configuration.MaxProfileBytes {
