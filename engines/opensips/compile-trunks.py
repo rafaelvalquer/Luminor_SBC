@@ -2,6 +2,7 @@
 
 import argparse
 from dataclasses import dataclass
+from hashlib import sha256
 from ipaddress import IPv4Address, IPv4Network
 import json
 from pathlib import Path
@@ -124,7 +125,22 @@ def render_digest_policies(digest):
     return lines
 
 
-def render_routes(rows, trunks, listener, digest, profiles):
+@dataclass(frozen=True)
+class Route:
+    inbound: str
+    outbound: str
+    number: str
+    prefix: bool
+    scheme: str
+    target: str
+    media: str
+
+    @property
+    def pattern(self):
+        return f"^{self.number}[0-9]{{0,{20 - len(self.number)}}}$" if self.prefix else f"^{self.number}$"
+
+
+def read_routes(rows, trunks, profiles):
     if not isinstance(rows, list) or not rows:
         raise ValueError("routes must be a non-empty list")
     routes = {}
@@ -155,10 +171,12 @@ def render_routes(rows, trunks, listener, digest, profiles):
             raise ValueError(f"route for {source} and {number} references an unknown media profile")
         if media and profiles[media].uses_sdes and transport != "tls":
             raise ValueError(f"route for {source} and {number} requires TLS to protect SDES keys")
-        target = f"@{ip}:{port}{suffix}"
-        uri = f'"{scheme}:" + $rU + "{target}"' if prefix else f'"{scheme}:{number}{target}"'
-        routes[key] = (uri, media)
+        routes[key] = Route(source, destination, number, prefix, scheme, f"@{ip}:{port}{suffix}", media)
+    ordered = sorted(routes, key=lambda key: (key[1], -len(key[2]) if key[1] else 0, key[0], key[2]))
+    return [routes[key] for key in ordered]
 
+
+def render_routes(routes, listener, digest):
     lines = [f'if ($rd != "{listener}") {{',
              '    send_reply(404, "Unknown Trunk Destination");', "    exit;", "}",
              "t_check_trans();",
@@ -167,16 +185,17 @@ def render_routes(rows, trunks, listener, digest, profiles):
              "if ($retcode == -3) {",
              '    send_reply(400, "Invalid Max-Forwards");', "    exit;", "}"]
     lines.extend(render_digest_policies(digest))
-    ordered = sorted(routes, key=lambda key: (key[1], -len(key[2]) if key[1] else 0, key[0], key[2]))
-    for index, key in enumerate(ordered):
-        source, prefix, number = key
-        uri, media = routes[key]
+    for index, route in enumerate(routes):
         qualifier = "if" if index == 0 else "else if"
-        condition = (f'$rU =~ "^{number}[0-9]{{0,{20 - len(number)}}}$"'
-                     if prefix else f'$rU == "{number}"')
+        if route.prefix:
+            condition = f'$rU =~ "{route.pattern}"'
+            uri = f'"{route.scheme}:" + $rU + "{route.target}"'
+        else:
+            condition = f'$rU == "{route.number}"'
+            uri = f'"{route.scheme}:{route.number}{route.target}"'
         lines.extend(
-            [f'{qualifier} ($var(ingress_trunk) == "{source}" && {condition}) {{',
-             f'    $ru = {uri};', f'    $var(media_profile) = "{media}";', "}"]
+            [f'{qualifier} ($var(ingress_trunk) == "{route.inbound}" && {condition}) {{',
+             f'    $ru = {uri};', f'    $var(media_profile) = "{route.media}";', "}"]
         )
     lines.extend(["else {", '    send_reply(404, "Unknown Trunk Destination");', "    exit;", "}"])
     return lines
@@ -287,7 +306,7 @@ def render_media_profiles(profiles):
     return "".join(f"{line}\n" for line in lines)
 
 
-def compile_profile(profile, config):
+def read_profile(profile):
     fields = ("listener", "trunks", "routes")
     if isinstance(profile, dict) and "tls" in profile:
         fields += ("tls",)
@@ -297,7 +316,16 @@ def compile_profile(profile, config):
     listener = address(profile["listener"])
     trunks, digest = read_trunks(profile["trunks"], listener)
     profiles = read_media_profiles(profile.get("media_profiles", {}))
-    destinations = render_routes(profile["routes"], trunks, listener, digest, profiles)
+    transports = sorted({transport for _, _, _, transport in trunks.values()})
+    if ("tls" in transports) != ("tls" in profile):
+        raise ValueError("TLS trunks and the top-level TLS settings must be configured together")
+    routes = read_routes(profile["routes"], trunks, profiles)
+    return listener, trunks, digest, profiles, transports, routes
+
+
+def compile_profile(profile, config):
+    listener, trunks, digest, profiles, transports, routes = read_profile(profile)
+    destinations = render_routes(routes, listener, digest)
     ingress = ['$var(ingress_trunk) = "";']
     for name, (direction, ip, port, transport) in sorted(trunks.items()):
         if direction == "inbound":
@@ -313,9 +341,6 @@ def compile_profile(profile, config):
                     '        send_reply(404, "Unknown Trunk Destination");',
                     "    }",
                     "    exit;", "}"])
-    transports = sorted({transport for _, _, _, transport in trunks.values()})
-    if ("tls" in transports) != ("tls" in profile):
-        raise ValueError("TLS trunks and the top-level TLS settings must be configured together")
     config = config.replace("socket=udp:192.168.56.20:5060",
                             "\n".join(f"socket={transport}:{listener}:{SIP_PORTS[transport]}"
                                       for transport in transports) + "\nsocket=udp:127.0.0.1:15060", 1)
@@ -356,14 +381,52 @@ def compile_profile(profile, config):
     return config.replace(engage, render_media_profiles(profiles) + engage, 1)
 
 
+def simulate(profile, inbound, number):
+    listener, trunks, _, _, transports, routes = read_profile(profile)
+    if "tls" in transports:
+        tls_parameters(profile["tls"], listener, trunks)
+    if inbound not in trunks or trunks[inbound][0] != "inbound":
+        raise ValueError("simulation requires a configured inbound trunk")
+    if not re.fullmatch(r"[0-9]{1,20}", number):
+        raise ValueError("simulation number must contain 1–20 ASCII digits")
+    selected = None
+    discarded = []
+    for route in routes:
+        candidate = {"inbound": route.inbound, "outbound": route.outbound,
+                     "selector": "prefix" if route.prefix else "number", "value": route.number}
+        if route.inbound != inbound:
+            reason = "inbound_mismatch"
+        elif not re.fullmatch(route.pattern, number):
+            reason = "number_mismatch"
+        elif selected is not None:
+            reason = "lower_precedence"
+        else:
+            selected = {**candidate, "uri": f"{route.scheme}:{number}{route.target}",
+                        "media_profile": route.media or None}
+            continue
+        discarded.append({**candidate, "reason": reason})
+    return {"original_number": number, "normalized_number": number,
+            "selected": selected, "discarded": discarded}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("profile", type=Path)
-    parser.add_argument("--out", required=True, type=Path, help="new OpenSIPS configuration file")
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--out", type=Path, help="new OpenSIPS configuration file")
+    mode.add_argument("--simulate", nargs=2, metavar=("INBOUND", "NUMBER"), help="explain a local routing decision")
     parser.add_argument("--register", action="store_true", help="enable the local P1 registrant database")
     args = parser.parse_args()
     try:
-        profile = json.loads(args.profile.read_text(encoding="utf-8"))
+        raw_profile = args.profile.read_bytes()
+        profile = json.loads(raw_profile.decode("utf-8"))
+        if args.simulate:
+            if args.register:
+                parser.error("--register requires --out")
+            result = simulate(profile, *args.simulate)
+            result["profile_sha256"] = sha256(raw_profile).hexdigest()
+            print(json.dumps(result))
+            return
         config = compile_profile(profile, TEMPLATE.read_text(encoding="utf-8"))
         if args.register:
             if not any(line.startswith("socket=udp:") and line != "socket=udp:127.0.0.1:15060"
