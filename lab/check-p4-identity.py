@@ -369,6 +369,32 @@ def verify_deployment_request(admin, viewer, revision_id, unapproved_id):
     return path
 
 
+def verify_active_media(admin):
+    report = call("GET", "media/sessions", 200, token=admin)
+    require(report["calls"] == [], "expected no sessions before SIPp")
+    output = Path(os.environ["LUMINOR_LAB_CALL_OUT"])
+    with subprocess.Popen(["bash", os.environ["LUMINOR_LAB_CALL_SCRIPT"], str(output)]) as scenario:
+        observed = []
+        deadline = time.monotonic() + 10
+        while scenario.poll() is None and time.monotonic() < deadline:
+            observed = call("GET", "media/sessions", 200, token=admin)["calls"]
+            if observed:
+                break
+            time.sleep(0.25)
+        require(scenario.wait(timeout=45) == 0, "SIPp call failed")
+    require(len(observed) == 1, f"unexpected active media session count: {len(observed)}")
+    relay_id = observed[0].encode("utf-8")
+    fields = subprocess.check_output(["tshark", "-r", str(output / "call.pcap"), "-Y", "udp.dstport == 2223",
+                                      "-T", "fields", "-e", "udp.payload"], text=True)
+    offer_id = b"7:call-id" + str(len(relay_id)).encode("ascii") + b":" + relay_id
+    offers = (bytes.fromhex(field.replace(":", "")) for field in fields.splitlines() if field)
+    require(any(b"7:command5:offer" in packet and offer_id in packet for packet in offers),
+            "API session identifier did not match an RTPengine offer from the capture")
+    require(call("GET", "media/sessions", 200, token=admin)["calls"] == [],
+            "expected session release after BYE")
+    print("Media API observed 0/1/0 sessions and matched the captured RTPengine offer ID", flush=True)
+
+
 def main():
     admin_password = os.environ["LUMINOR_LAB_ADMIN_PASSWORD"]
     viewer_password = secrets.token_urlsafe(24)
@@ -411,6 +437,8 @@ def main():
                          "expires_at=now()-interval '1 min' WHERE token_hash=decode(:'digest','hex');\nCOMMIT;\n")
     call("GET", "system/health", 401, token=viewer)
     verify_totp(viewer_password)
+    if os.environ.get("LUMINOR_LAB_CALL_SCRIPT"):
+        verify_active_media(admin)
     os.kill(int(os.environ["LUMINOR_LAB_AGENT_PID"]), signal.SIGTERM)
     time.sleep(0.3)
     report = call("GET", "system/health", 503, token=admin)

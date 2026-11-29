@@ -97,6 +97,7 @@ if [[ ${LUMINOR_LAB_APPLY:-} == 1 ]]; then
     restore_active=1
     printf 'postgresql://postgres@127.0.0.1/luminor_identity?sslmode=disable\n' > "$out/postgres-dsn"
     export LUMINOR_LAB_EXECUTOR="$bin/luminor-config-deploy" LUMINOR_LAB_CLI="$bin/luminorctl" CREDENTIALS_DIRECTORY="$out"
+    export LUMINOR_LAB_CALL_SCRIPT="$repo/lab/sipp/verify-published-call.sh" LUMINOR_LAB_CALL_OUT="$out/call"
 fi
 systemctl start "$signaling"
 "$bin/luminor-node-agent" --socket "$agent_socket" > "$out/agent.log" 2>&1 &
@@ -119,9 +120,6 @@ LUMINOR_LAB_AGENT_PID=$agent LUMINOR_LAB_PROFILE="$repo/engines/opensips/templat
     python3 "$repo/lab/check-p4-identity.py" | tee "$out/http-results.txt"
 wait "$agent"
 agent=
-if [[ $restore_active ]]; then
-    bash "$repo/lab/sipp/verify-published-call.sh" "$out/call"
-fi
 if [[ ! $restore_active && -x $bin/configuration-acceptance.test ]]; then
     LUMINOR_LAB_DEPLOY_DSN='postgresql://postgres@127.0.0.1/luminor_identity?sslmode=disable' \
         "$bin/configuration-acceptance.test" -test.v -test.run '^TestDeploymentTransitions$' | tee "$out/deployment-state.txt"
