@@ -214,3 +214,22 @@ Em 29/11/2026, o teste com `LUMINOR_LAB_REJECT_SDES_ANSWER=mixed` confirmou a va
 ### Re-INVITE em diálogo com SDES
 
 Em 29/11/2026, `LUMINOR_LAB_COMPILED=1 LUMINOR_LAB_SIP_TRANSPORT=tls LUMINOR_LAB_SDES_CALLEE=1 LUMINOR_LAB_SDES_REINVITE=1` estabeleceu a chamada inicial após o failover e enviou novo INVITE no mesmo diálogo. O OpenSIPS candidato enviou 100 ao chamador e encerrou com falha de segmentação antes da resposta final. A falha foi confirmada com a configuração do compilador sem mudança experimental em `/var/tmp/luminor-sdes-reinvite-baseline.YVCKdq/run/`. O cenário permanece na matriz como FAIL. O requisito ainda é rejeitar uma renegociação incompatível e manter a mídia protegida da chamada estabelecida.
+
+
+### Retomar a homologação da P5
+
+A tag de continuidade `v0.1-p5-handoff.1` reúne o código, os patches e os verificadores. Da raiz do clone, em uma VM Debian 13 amd64 com OpenSIPS 3.6.10-1 e as dependências do laboratório, execute:
+
+```bash
+work=$(mktemp -d)
+bash lab/build-p2-opensips-candidate.sh "$work/build"
+sudo env LUMINOR_LAB_MODULE_DIR="$work/build/modules" LUMINOR_LAB_COMPILED=1 \
+  LUMINOR_LAB_SIP_TRANSPORT=tls LUMINOR_LAB_SDES_CALLEE=1 \
+  LUMINOR_LAB_SDES_REINVITE=1 bash lab/verify-p5-failover.sh "$work/reinvite"
+```
+
+O endpoint SDES usa o pacote Debian `python3-pylibsrtp`. As engines são executadas no namespace de laboratório, sem instalar os módulos candidatos no sistema.
+
+Em 29/11/2026, a regressão passou em `/var/tmp/luminor-sdes-handoff.sehM0y/`. O re-INVITE foi enviado 300 ms após iniciar o envio de áudio. O chamador recebeu 488, confirmou a resposta na mesma transação e encerrou com BYE. Cada ponta recebeu 200 pacotes sem lacunas, o alternativo autenticou SRTP e a consulta após BYE retornou zero sessões. A regressão UDP com filtro de codecs também passou.
+
+A pilha GDB do ensaio abortado mostrou um segfault separado durante `shutdown_opensips`, na limpeza de sessão ativa por `rtp_relay_b2b_end`. O ensaio aprovado encerrou sem esse segfault. A revisão atual recusa re-INVITE em chamadas de failover com SDES na saída. Renegociação compatível, SDES na entrada e encerramento forçado com sessão ativa permanecem pendentes.

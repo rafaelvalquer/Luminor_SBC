@@ -86,9 +86,13 @@ invite = invite.replace(to, "[last_To:]", 1).replace("CSeq: 1 INVITE", "CSeq: 2 
 ack_start = scenario.index("  <send", end)
 ack_end = scenario.index("</send>", ack_start) + len("</send>")
 ack = scenario[ack_start:ack_end].replace("CSeq: 1 ACK", "CSeq: 2 ACK")
+via = next(line for line in ack.splitlines() if line.startswith("Via:"))
+ack = ack.replace(via, "[last_Via:]", 1)
 scenario = scenario.replace("CSeq: 2 BYE", "CSeq: 3 BYE")
-file.write_text(scenario[:ack_end] + "\n" + invite + '\n  <recv response="488" timeout="5000"/>\n'
-                + ack + scenario[ack_end:])
+media_end = scenario.index("</nop>", ack_end) + len("</nop>")
+file.write_text(scenario[:media_end] + '\n  <pause milliseconds="300"/>\n' + invite
+                + '\n  <recv response="100" optional="true"/>\n  <recv response="488" timeout="5000"/>\n'
+                + ack + scenario[media_end:])
 PY
 fi
 ffmpeg -v error -f lavfi -i 'sine=frequency=440:sample_rate=8000:duration=4' -ac 1 -f alaw uac.alaw

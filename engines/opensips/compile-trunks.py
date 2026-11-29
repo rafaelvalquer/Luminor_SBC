@@ -583,7 +583,7 @@ def render_failover(config):
             $b2b_logic.ctx(failover_anchor) = "1";
         }
         if (!b2b_server_new("inbound") || !b2b_client_new("primary", $ru) ||
-            !b2b_init_request("luminor_failover", , , "luminor_failover_reply")) {
+            !b2b_init_request("luminor_failover", , "luminor_failover_request", "luminor_failover_reply")) {
             send_reply(503, "Call Setup Unavailable");
         }
         exit;
@@ -591,6 +591,15 @@ def render_failover(config):
 ''' + start, 1)
     codes = ' || '.join(f'($rs == {code} && $b2b_logic.ctx(failover_{code}) == "1")' for code in RETRYABLE_SIP_RESPONSES)
     return config + '''
+route[luminor_failover_request] {
+    if ($b2b_logic.ctx(failover_peer_rtp_type) == "RTP/SAVP" &&
+        (is_method("INVITE") || (is_method("UPDATE") && $rb != NULL))) {
+        b2b_send_reply(488, "Secure Media Renegotiation Unavailable");
+        exit;
+    }
+    b2b_pass_request();
+}
+
 route[luminor_failover_reply] {
     if ($b2b_logic.ctx(failover_peer_rtp_type) == "RTP/SAVP") {
         if ($rm == "INVITE" && $rs > 100 && $rs < 200 && $rb != NULL) { exit; }
