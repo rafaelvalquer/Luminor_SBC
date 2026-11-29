@@ -567,6 +567,7 @@ def main():
                 'modparam("b2b_entities", "db_mode", 0)\n',
                 'modparam("uac_registrant", "db_url", '
                 '"postgres://luminor_registrant@127.0.0.1/luminor_registrant")\n'
+                'modparam("uac_registrant", "timer_interval", 10)\n'
                 'modparam("b2b_entities", "db_mode", 0)\n',
                 1,
             )
