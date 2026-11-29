@@ -29,3 +29,7 @@ Os artefatos brutos permanecem na VM em `/var/tmp/luminor-p0-pcma-03` e `/var/tm
 | `luminor-p0-g729-03/call.pcap` | `1c319f2feee074dace02e5f6346e61de49555ca54479aebb0f710b61ed1eb86f` |
 
 A campanha de capacidade com geradores externos, observação de créditos de CPU e carga sustentada permanece pendente.
+
+## Verificações adicionais do launcher e da topologia
+
+No diretório `/var/tmp/luminor-p0-checks.nVmRTH`, gerei a configuração para UAC `10.70.0.10`, SBC `10.70.0.20` e UAS `10.70.0.30`. O OpenSIPS abriu `10.70.0.20:5060` e o controle NG permaneceu em `127.0.0.1:2223`. O gerador rejeitou endereços repetidos e o endereço fora de RFC 1918 `203.0.113.10`. Uma segunda execução do launcher no mesmo namespace foi recusada com porta UDP NG ocupada. Enviei SIGTERM ao primeiro launcher, aguardei sua saída e confirmei que `ss -H -lntu` ficou vazio. Os logs e o inventário final ficaram no mesmo diretório de evidências.
