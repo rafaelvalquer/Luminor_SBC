@@ -18,6 +18,10 @@ cancel=${LUMINOR_LAB_FAILOVER_CANCEL:-0}
 silent=${LUMINOR_LAB_FAILOVER_SILENT:-0}
 [[ $silent == 0 || ( $silent == 1 && ${LUMINOR_LAB_COMPILED:-0} == 1 && $retries == 1 &&
     $cancel == 0 && $early == 0 && $exhaust == 0 && ${LUMINOR_LAB_SIP_TRANSPORT:-udp} == udp ) ]]
+media=${LUMINOR_LAB_FAILOVER_MEDIA:-0}
+[[ $media == 0 || ( $media == 1 && ${LUMINOR_LAB_COMPILED:-0} == 1 && $exhaust == 0 &&
+    $early == 0 && $cancel == 0 && ${LUMINOR_LAB_EXPECT_BLOCK:-0} == 0 &&
+    ${LUMINOR_LAB_PRIMARY_STATUS:-503} == 503 && ${LUMINOR_LAB_SIP_TRANSPORT:-udp} == udp ) ]]
 transport=${LUMINOR_LAB_SIP_TRANSPORT:-udp}
 sipp_transport=()
 listener_flag=-Hlun
@@ -47,7 +51,7 @@ fi
 compiler="$repo/engines/opensips/compile-trunks.py"
 example="$repo/engines/opensips/templates/p1-trunks.example.json"
 if [[ ${LUMINOR_LAB_COMPILED:-0} == 1 ]]; then
-    python3 - "$example" "$out/profile.json" "$retries" "$transport" "$silent" <<'PY'
+    python3 - "$example" "$out/profile.json" "$retries" "$transport" "$silent" "$media" <<'PY'
 import json
 from pathlib import Path
 import sys
@@ -76,6 +80,12 @@ if sys.argv[4] == "tls":
         "egress_ca": str(directory / "ca.pem"),
     }
 profile["routes"] = [{"inbound": "pbx", "route_group": "resilient", "prefix": "70"}]
+if sys.argv[6] == "1":
+    profile["media_profiles"] = {
+        "voice": {"caller": "rtp", "callee": "rtp", "allowed_codecs": ["PCMA"],
+                  "telephone_event": False},
+    }
+    profile["routes"][0]["media_profile"] = "voice"
 output.write_text(json.dumps(profile))
 PY
     python3 "$compiler" "$out/profile.json" --out "$out/config/p5-lab.cfg"
@@ -210,6 +220,13 @@ if [[ $retries == 2 || $exhaust == 1 ]]; then
 fi
 sleep .25
 kill -0 "$primary"
+scenario="$repo/lab/sipp/p0-uac.xml"
+if [[ $media == 1 ]]; then
+    sed -e 's/RTP\/AVP 8$/RTP\/AVP 8 9 101/' \
+        -e '/^a=rtpmap:8 /a a=rtpmap:9 G722/8000\na=rtpmap:101 telephone-event/8000' \
+        "$scenario" > "$out/media-uac.xml"
+    scenario="$out/media-uac.xml"
+fi
 call_exit=0
 if [[ ${LUMINOR_LAB_EXPECT_BLOCK:-0} == 1 || $status == 486 || $exhaust == 1 || $early == 1 || $cancel == 1 ]]; then
     mkdir "$out/call"
@@ -260,7 +277,7 @@ PY
     wait "$capture"
     capture=
 else
-    bash "$repo/lab/sipp/verify-published-call.sh" "$out/call" 192.168.56.20 7000 192.168.56.31 \
+    bash "$repo/lab/sipp/verify-published-call.sh" "$out/call" 192.168.56.20 7000 192.168.56.31 "$scenario" \
         > "$out/call-results.txt" 2>&1 || call_exit=$?
 fi
 wait "$primary"
@@ -340,5 +357,13 @@ if [[ $transport == tcp ]]; then
     grep -Fx $'192.168.56.20\t192.168.56.30' "$out/tcp-legs.tsv"
     grep -Fx $'192.168.56.20\t192.168.56.31' "$out/tcp-legs.tsv"
     if [[ $retries == 2 ]]; then grep -Fx $'192.168.56.20\t192.168.56.32' "$out/tcp-legs.tsv"; fi
+fi
+if [[ $media == 1 && $call_exit == 0 ]]; then
+    tshark -r "$out/call/call.pcap" -Y 'sip.Method == "INVITE" && sdp' \
+        -T fields -e ip.src -e ip.dst -e sdp.media.format | sed 's/ITU-T G.711 PCMA,//g' > "$out/media-offers.tsv"
+    grep -Fx $'192.168.56.10\t192.168.56.20\t8,9,101' "$out/media-offers.tsv"
+    grep -Fx $'192.168.56.20\t192.168.56.30\t8' "$out/media-offers.tsv"
+    if [[ $retries == 2 ]]; then grep -Fx $'192.168.56.20\t192.168.56.32\t8' "$out/media-offers.tsv"; fi
+    grep -Fx $'192.168.56.20\t192.168.56.31\t8' "$out/media-offers.tsv"
 fi
 exit "$call_exit"

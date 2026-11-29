@@ -477,8 +477,8 @@ def read_routes(rows, trunks, profiles, number_profiles, groups):
             raise ValueError(f"route for {source} and {number} references an unknown media profile")
         if media and profiles[media].uses_sdes and transport != "tls":
             raise ValueError(f"route for {source} and {number} requires TLS to protect SDES keys")
-        if group and group.failover_retries and media:
-            raise ValueError(f"route for {source} and {number} requires the default RTP policy for failover")
+        if group and group.failover_retries and media and profiles[media].uses_sdes:
+            raise ValueError(f"route for {source} and {number} cannot combine SDES with failover")
         number_profile = row.get("number_profile", "")
         if "number_profile" in row and (not isinstance(number_profile, str) or number_profile not in number_profiles):
             raise ValueError(f"route for {source} and {number} references an unknown number profile")
@@ -576,6 +576,11 @@ def render_failover(config):
     if config.count(start) != 1:
         raise ValueError("missing B2BUA setup in the template")
     config = config.replace(start, '''    if ($var(failover_enabled) == 1) {
+        if ($var(media_profile) != "") {
+            $b2b_logic.ctx(failover_rtp_type) = $rtp_relay(type);
+            $b2b_logic.ctx(failover_peer_rtp_type) = $rtp_relay_peer(type);
+            $b2b_logic.ctx(failover_rtp_flags) = $rtp_relay_ctx(flags);
+        }
         if (!b2b_server_new("inbound") || !b2b_client_new("primary", $ru) ||
             !b2b_init_request("luminor_failover", , , "luminor_failover_reply")) {
             send_reply(503, "Call Setup Unavailable");
@@ -612,6 +617,11 @@ route[luminor_failover_reply] {
 local_route {
     if (is_method("INVITE") && !has_totag() && $b2b_logic.ctx(failover_anchor) == "1") {
         $b2b_logic.ctx(failover_anchor) = NULL;
+        if ($b2b_logic.ctx(failover_rtp_type) != NULL) {
+            $rtp_relay(type) = $b2b_logic.ctx(failover_rtp_type);
+            $rtp_relay_peer(type) = $b2b_logic.ctx(failover_peer_rtp_type);
+            $rtp_relay_ctx(flags) = $b2b_logic.ctx(failover_rtp_flags);
+        }
         rtp_relay_engage("rtpengine");
     }
 }

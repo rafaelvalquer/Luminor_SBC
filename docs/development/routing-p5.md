@@ -160,3 +160,10 @@ Em 29/11/2026, o laboratório Debian 13 executou `LUMINOR_LAB_COMPILED=1 LUMINOR
 Os traces SIPp registraram 503 do primário e do alternativo intermediário quando configurado. O PCAP registrou os handshakes TLS na ordem prevista. O alternativo final completou o diálogo com Call-ID B2B distinto. Cada sentido recebeu 200 pacotes PCMA ancorados com 4 s de áudio, sem duplicatas ou amostras faltantes. A inspeção após o BYE encontrou zero sessões residuais.
 
 Evidências na VM em `/var/tmp/luminor-p5-failover-tls.esRxDB/run/` e `/var/tmp/luminor-p5-tls-regression.STxShC/`. O segundo diretório inclui as regressões TCP da P5 e TLS da P1.
+
+
+### Perfil de mídia com failover RTP
+
+O compilador aceita perfis RTP em grupos com failover. O OpenSIPS guarda no contexto B2BUA os tipos de mídia e as opções do RTPengine e os reaplica antes de ancorar cada perna alternativa. A combinação com SDES permanece bloqueada pelo compilador enquanto faltam evidências de renegociação segura após a troca de tronco.
+
+Em 29/11/2026, `LUMINOR_LAB_COMPILED=1 LUMINOR_LAB_FAILOVER_MEDIA=1` passou na VM Debian 13 com um e dois retries. O PCAP mostrou PCMA, G.722 e telephone-event na entrada e somente PCMA em todos os INVITEs de saída. Cada chamada teve 200 pacotes por sentido, quatro segundos de áudio verificado em cada ponta e nenhuma sessão residual após o BYE. Capturas, áudios e ofertas em `/var/tmp/luminor-p5-media-regression.tXOnfC/` na VM.
