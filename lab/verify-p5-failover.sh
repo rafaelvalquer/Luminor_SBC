@@ -50,6 +50,8 @@ fi
 uri_params=${LUMINOR_LAB_FAILOVER_URI_PARAMS:-0}
 [[ $uri_params == 0 || ( $uri_params == 1 && ${LUMINOR_LAB_COMPILED:-0} == 1 &&
     ${LUMINOR_LAB_SIP_TRANSPORT:-udp} == udp && $status == 503 && $exhaust == 0 ) ]]
+domain=${LUMINOR_LAB_FAILOVER_DOMAIN:-0}
+[[ $domain == 0 || ( $domain == 1 && $uri_params == 1 ) ]]
 transport=${LUMINOR_LAB_SIP_TRANSPORT:-udp}
 sipp_transport=()
 listener_flag=-Hlun
@@ -87,7 +89,7 @@ fi
 compiler="$repo/engines/opensips/compile-trunks.py"
 example="$repo/engines/opensips/templates/p1-trunks.example.json"
 if [[ ${LUMINOR_LAB_COMPILED:-0} == 1 ]]; then
-    python3 - "$example" "$out/profile.json" "$retries" "$transport" "$retry_code" "$media" "$sdes" "$hmr" "$status_map" "$uri_params" <<'PY'
+    python3 - "$example" "$out/profile.json" "$retries" "$transport" "$retry_code" "$media" "$sdes" "$hmr" "$status_map" "$uri_params" "$domain" <<'PY'
 import json
 from pathlib import Path
 import sys
@@ -143,6 +145,8 @@ if sys.argv[9] == "1":
     profile["response_code_map"] = {"503": 502}
 if sys.argv[10] == "1":
     profile["routes"][0]["uri_parameters"] = {"user": "phone", "x-screened": None}
+if sys.argv[11] == "1":
+    profile["routes"][0]["request_domain"] = "voice.example.invalid"
 output.write_text(json.dumps(profile))
 PY
     python3 "$compiler" "$out/profile.json" --out "$out/config/p5-lab.cfg"
@@ -516,8 +520,14 @@ PY
 fi
 if [[ $uri_params == 1 && $call_exit == 0 ]]; then
     tshark -r "$out/call/call.pcap" -Y 'sip.Method == "INVITE" && ip.src == 192.168.56.20' \
-        -T fields -e sip.r-uri > "$out/uri-parameters.txt"
-    grep -Fx 'sip:7000@192.168.56.30:5060;user=phone;x-screened' "$out/uri-parameters.txt"
-    grep -Fx 'sip:7000@192.168.56.31:5060;user=phone;x-screened' "$out/uri-parameters.txt"
+        -T fields -e ip.dst -e sip.r-uri > "$out/uri-parameters.txt"
+    octets=(30 31)
+    if [[ $retries == 2 ]]; then octets+=(32); fi
+    for octet in "${octets[@]}"; do
+        address=192.168.56.$octet
+        host=$address
+        if [[ $domain == 1 ]]; then host=voice.example.invalid; fi
+        grep -Fx "$address"$'\t'"sip:7000@$host:5060;user=phone;x-screened" "$out/uri-parameters.txt"
+    done
 fi
 exit "$call_exit"

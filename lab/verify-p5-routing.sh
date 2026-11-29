@@ -51,8 +51,8 @@ profile['routes'] = [
      'uri_parameters': {'user': 'phone', 'x-policy': 'national', 'x-screened': None}},
     {'inbound': 'pbx', 'route_group': 'priority', 'number': '7300'},
     {'inbound': 'pbx', 'route_group': 'tie', 'number': '7400'},
-    {'inbound': 'pbx', 'route_group': 'dated', 'prefix': '75', 'uri_parameters': {'user': 'phone'}},
-    {'inbound': 'pbx', 'route_group': 'weighted', 'number': '7600'},
+    {'inbound': 'pbx', 'route_group': 'dated', 'prefix': '75', 'request_domain': 'tariff.example.invalid', 'uri_parameters': {'user': 'phone'}},
+    {'inbound': 'pbx', 'route_group': 'weighted', 'number': '7600', 'request_domain': 'weighted.example.invalid'},
 ]
 profile['header_rules'] = [
     dict(name=name, priority=priority, direction='outbound', message='request', method='INVITE',
@@ -182,7 +182,8 @@ if number == '7100':
 elif number == '720123':
     expected_uri += ';user=phone;x-policy=national;x-screened'
 elif number in ('7522', '7512'):
-    expected_uri += ';user=phone'
+    expected_uri = f'sip:{normalized}@tariff.example.invalid:5060;user=phone'
+    assert route["next_hop"] == f'sip:{target}:5060'
 invite = (out / number / 'invite.tsv').read_text().splitlines()
 if (result['artifact_sha256'] != sha or route['outbound'] != trunk or route['selector'] != selector
         or result['normalized_number'] != normalized or route['uri'] != expected_uri

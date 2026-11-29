@@ -504,6 +504,9 @@ class Route:
     def pattern(self):
         return f"^{self.number}[0-9]{{0,{20 - len(self.number)}}}$" if self.prefix else f"^{self.number}$"
 
+    def domain_target(self, target):
+        return f"@{self.request_domain}:{target.split(':', 1)[1]}"
+
 
 def read_uri_parameters(settings):
     if not isinstance(settings, dict) or len(settings) > 8:
@@ -545,8 +548,6 @@ def read_routes(rows, trunks, profiles, number_profiles, groups):
             if (not isinstance(domain, str) or len(domain) > 253
                     or not re.fullmatch(rf"(?:{label}\.)+[a-z](?:[a-z0-9-]{{0,61}}[a-z0-9])?", domain)):
                 raise ValueError("request_domain must be a lowercase DNS hostname")
-            if group_field:
-                raise ValueError("request_domain currently requires a direct outbound trunk")
         uri_parameters = read_uri_parameters(row.get("uri_parameters", {}))
         source, number = row["inbound"], row[match_field]
         if not isinstance(source, str) or source not in trunks or trunks[source][0] != "inbound":
@@ -629,7 +630,7 @@ def render_weighted_selection(group):
     return lines
 
 
-def render_routes(routes, listener, digest):
+def render_routes(routes, listener, digest, domain_proxy=False):
     lines = [f'if ($rd != "{listener}") {{',
              '    send_reply(404, "Unknown Trunk Destination");', "    exit;", "}",
              "t_check_trans();",
@@ -664,22 +665,32 @@ def render_routes(routes, listener, digest):
             lines.extend(f'    {line}' for line in render_tariff_selection(route.group))
         if route.group and route.group.failover_retries:
             alternatives = route.group.members[1:1 + route.group.failover_retries]
-            queue = ' + '.join(f'{number_uri} + "{member.target}{route.uri_parameters}|"' for member in alternatives)
+            entries = []
+            for member in alternatives:
+                target_uri = route.domain_target(member.target) if route.request_domain else member.target
+                proxy = f"^{route.scheme}:{member.target[1:]}" if domain_proxy else ""
+                entries.append(f'{number_uri} + "{target_uri}{route.uri_parameters}{proxy}|"')
+            queue = ' + '.join(entries)
             lines.extend([f'    $b2b_logic.ctx(failover_uris) = {queue};', '    $var(failover_enabled) = 1;'])
             for code in route.group.failover_responses:
                 lines.append(f'    $b2b_logic.ctx(failover_{code}) = "1";')
         if route.uri_parameters:
             uri += f' + "{route.uri_parameters}"'
         if route.request_domain:
-            domain_target = route.target.replace(route.target.split(":", 1)[0], f"@{route.request_domain}", 1)
-            lines.append(f'    $du = "{route.scheme}:{route.target[1:]}";')
-            uri = f'{number_uri} + "{domain_target}{route.uri_parameters}"'
+            if weighted or tariffed:
+                target_var = "weighted_target" if weighted else "tariff_target"
+                lines.append(f'    $du = "{route.scheme}:" + $(var({target_var}){{s.substr,1,0}});')
+                domain_target = f'"@{route.request_domain}:" + $(var({target_var}){{s.select,1,:}})'
+            else:
+                lines.append(f'    $du = "{route.scheme}:{route.target[1:]}";')
+                domain_target = f'"{route.domain_target(route.target)}"'
+            uri = f'{number_uri} + {domain_target} + "{route.uri_parameters}"'
         lines.extend([f'    $ru = {uri};', f'    $var(media_profile) = "{route.media}";', "}"])
     lines.extend(["else {", '    send_reply(404, "Unknown Trunk Destination");', "    exit;", "}"])
     return lines
 
 
-def render_failover(config):
+def render_failover(config, domain_proxy=False):
     start = '    if (!b2b_init_request("top hiding")) {'
     if config.count(start) != 1:
         raise ValueError("missing B2BUA setup in the template")
@@ -698,7 +709,7 @@ def render_failover(config):
     }
 ''' + start, 1)
     codes = ' || '.join(f'($rs == {code} && $b2b_logic.ctx(failover_{code}) == "1")' for code in RETRYABLE_SIP_RESPONSES)
-    return config + '''
+    config += '''
 route[luminor_failover_request] {
     if ($b2b_logic.ctx(failover_peer_rtp_type) == "RTP/SAVP" &&
         (is_method("INVITE") || (is_method("UPDATE") && $rb != NULL))) {
@@ -751,6 +762,19 @@ local_route {
     }
 }
 '''
+
+    if domain_proxy:
+        config = config.replace('        if (!b2b_server_new("inbound") || !b2b_client_new("primary", $ru) ||',
+                                '        if ($du == NULL) { $du = $ru; }\n'
+                                '        if (!b2b_server_new("inbound") || !b2b_client_new("primary", $ru, $du) ||', 1)
+        config = config.replace('$var(retry_uri) = $(b2b_logic.ctx(failover_uris){s.select,0,|});',
+                                '$var(retry_entry) = $(b2b_logic.ctx(failover_uris){s.select,0,|});\n'
+                                '            $var(retry_uri) = $(var(retry_entry){s.select,0,^});\n'
+                                '            $var(retry_proxy) = $(var(retry_entry){s.select,1,^});', 1)
+        config = config.replace('$(var(retry_uri){s.len})', '$(var(retry_entry){s.len})', 1)
+        config = config.replace('b2b_client_new("alternate", $var(retry_uri))',
+                                'b2b_client_new("alternate", $var(retry_uri), $var(retry_proxy))', 1)
+    return config
 
 
 def render_response_hmr(config, rules, mappings):
@@ -945,12 +969,13 @@ def read_profile(profile):
 
 def compile_profile(profile, config):
     listener, trunks, digest, profiles, transports, routes, header_rules = read_profile(profile)
-    destinations = render_routes(routes, listener, digest)
+    domain_proxy = any(route.request_domain for route in routes)
+    destinations = render_routes(routes, listener, digest, domain_proxy)
     response_rules = [rule for rule in header_rules if rule.response]
     mappings = read_response_code_map(profile.get("response_code_map", {}))
     if any(route.group and route.group.failover_retries for route in routes):
         destinations.insert(0, '$var(failover_enabled) = 0;')
-        config = render_failover(config)
+        config = render_failover(config, domain_proxy)
     if response_rules or mappings:
         config = render_response_hmr(config, response_rules, mappings)
         if not header_rules:
@@ -964,7 +989,7 @@ def compile_profile(profile, config):
         destinations.extend(f'remove_hf("{header}");' for header in headers if header not in request_headers)
         anchor = 'modparam("b2b_logic", "db_mode", 0)\n'
         config = config.replace(anchor, anchor + f'modparam("b2b_logic", "custom_headers", "{";".join(headers)}")\n', 1)
-    if any(route.request_domain for route in routes) and (response_rules or mappings):
+    if domain_proxy and (response_rules or mappings):
         config = config.replace(
             '    if (!b2b_server_new("inbound") || !b2b_client_new("primary", $ru) ||\n'
             '        !b2b_init_request("luminor_hmr",',
@@ -1054,7 +1079,7 @@ def simulate(profile, inbound, number, instant, call_id=None):
                         "manipulation": {"strip": route.manipulation.strip, "prepend": route.manipulation.prepend}}
             if route.request_domain:
                 selected["next_hop"] = f"{route.scheme}:{route.target[1:]}"
-                domain_target = route.target.replace(route.target.split(":", 1)[0], f"@{route.request_domain}", 1)
+                domain_target = route.domain_target(route.target)
                 selected["uri"] = f"{route.scheme}:{normalized}{domain_target}{route.uri_parameters}"
             if route.group:
                 members = route.group.members
@@ -1084,6 +1109,10 @@ def simulate(profile, inbound, number, instant, call_id=None):
                     selected["tariff"] = {"prefix": tariff.prefix, "valid_from_unix": tariff.start,
                                           "valid_until_unix": tariff.end} if tariff else None
                     selected["evaluated_at_unix"] = instant
+                if route.request_domain:
+                    target = members[0].target
+                    selected["next_hop"] = f"{route.scheme}:{target[1:]}"
+                    selected["uri"] = f"{route.scheme}:{normalized}{route.domain_target(target)}{route.uri_parameters}"
                 selected["group"] = {"id": route.group_id, "strategy": route.group.strategy,
                                      "currency": route.group.currency,
                                      "cost_micros_per_minute": cost,

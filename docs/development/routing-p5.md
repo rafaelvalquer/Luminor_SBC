@@ -329,6 +329,9 @@ Em 29/11/2026, as capturas e a simulação em `/var/tmp/luminor-p5-uri-parameter
 
 ### Domínio da Request-URI com próximo salto fixo
 
-Nas rotas diretas, `request_domain` define o hostname da Request-URI. O IP privado, a porta e o transporte configurados no tronco continuam determinando o próximo salto. O simulador retorna a URI apresentada ao destino e `next_hop`. O compilador recusa porta, esquema ou parâmetros no valor de `request_domain`. Grupos de rota permanecem pendentes.
+Em rotas diretas e grupos, `request_domain` define o hostname da Request-URI. O IP privado, a porta e o transporte configurados no tronco continuam determinando o próximo salto. O simulador retorna a URI apresentada ao destino e `next_hop`. O compilador recusa porta, esquema ou parâmetros no valor de `request_domain`. O próximo salto acompanha o membro selecionado e é recalculado a cada tentativa de failover.
 
 Em 29/11/2026, o cenário direto em `/var/tmp/luminor-p5-domain-direct.j9pPMI/` completou uma chamada com áudio bidirecional. A captura registrou `sip:7000@voice.example.invalid:5060` enviada a `192.168.56.30`. A regressão com HMR de respostas em `/var/tmp/luminor-p5-domain.BBVHzl/` também comparou o domínio e o próximo salto com a simulação. As entradas inválidas foram recusadas em `/var/tmp/luminor-domain-negative.cYHxjl/`.
+
+
+A extensão para grupos passou em 29/11/2026. A seleção ponderada e tarifada conferiu com as capturas em `/var/tmp/luminor-group-domain-routing.7YL9bU/`. O failover com duas tentativas alternativas manteve `voice.example.invalid` na URI e encaminhou na ordem aos IPs privados 192.168.56.30, 192.168.56.32 e 192.168.56.31. A ligação final teve áudio bidirecional e nenhuma sessão residual, com evidências em `/var/tmp/luminor-group-domain-three.GE0fsH/`.
