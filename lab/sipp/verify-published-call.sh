@@ -6,6 +6,15 @@ set -euo pipefail
 sbc=${2:-172.26.2.110}
 number=${3:-7000}
 uas=${4:-192.168.56.30}
+transport=${LUMINOR_LAB_SIP_TRANSPORT:-udp}
+sipp_transport=()
+capture_filter=udp
+if [[ $transport == tcp ]]; then
+    sipp_transport=(-t t1)
+    capture_filter='udp or tcp port 5060'
+else
+    [[ $transport == udp ]]
+fi
 [[ $sbc == 172.26.2.110 || $sbc == 192.168.56.20 ]]
 [[ $uas == 192.168.56.30 || $uas == 192.168.56.31 ]]
 [[ $number =~ ^[0-9]{1,20}$ ]]
@@ -23,14 +32,14 @@ sed "s/7000/$number/g" "${5:-$scenarios/p0-uac.xml}" > uac.xml
 cp "$scenarios/p0-uas.xml" uas.xml
 ffmpeg -v error -f lavfi -i 'sine=frequency=440:sample_rate=8000:duration=4' -ac 1 -f alaw uac.alaw
 ffmpeg -v error -f lavfi -i 'sine=frequency=880:sample_rate=8000:duration=4' -ac 1 -f alaw uas.alaw
-tcpdump --immediate-mode -ni lo -U -s0 -w call.pcap udp > tcpdump.log 2>&1 &
+tcpdump --immediate-mode -ni lo -U -s0 -w call.pcap "$capture_filter" > tcpdump.log 2>&1 &
 capture=$!
-sipp -sf uas.xml -i "$uas" -p 5060 -mi "$uas" \
+sipp -sf uas.xml -i "$uas" -p 5060 -mi "$uas" "${sipp_transport[@]}" \
     -min_rtp_port 22000 -max_rtp_port 22001 -m 1 -l 1 -trace_msg -timeout 30s -timeout_error > uas.log 2>&1 &
 callee=$!
 sleep .5
 kill -0 "$capture" "$callee"
-sipp "$sbc:5060" -sf uac.xml -i 192.168.56.10 -p 5060 -mi 192.168.56.10 \
+sipp "$sbc:5060" -sf uac.xml -i 192.168.56.10 -p 5060 -mi 192.168.56.10 "${sipp_transport[@]}" \
     -min_rtp_port 21000 -max_rtp_port 21001 -m 1 -l 1 -trace_msg -timeout 30s -timeout_error > uac.log 2>&1
 wait "$callee"
 callee=

@@ -15,6 +15,17 @@ retries=${LUMINOR_LAB_FAILOVER_RETRIES:-1}
 exhaust=${LUMINOR_LAB_FAILOVER_EXHAUST:-0}
 early=${LUMINOR_LAB_FAILOVER_EARLY:-0}
 cancel=${LUMINOR_LAB_FAILOVER_CANCEL:-0}
+transport=${LUMINOR_LAB_SIP_TRANSPORT:-udp}
+sipp_transport=()
+listener_flag=-Hlun
+if [[ $transport == tcp ]]; then
+    [[ ${LUMINOR_LAB_COMPILED:-0} == 1 && $exhaust == 0 && $early == 0 && $cancel == 0 &&
+        ${LUMINOR_LAB_EXPECT_BLOCK:-0} == 0 && ${LUMINOR_LAB_PRIMARY_STATUS:-503} == 503 ]]
+    sipp_transport=(-t t1)
+    listener_flag=-Hltn
+else
+    [[ $transport == udp ]]
+fi
 [[ $retries == 1 || ( $retries == 2 && ${LUMINOR_LAB_COMPILED:-0} == 1 ) ]]
 [[ $exhaust == 0 || ( $exhaust == 1 && $retries == 1 && ${LUMINOR_LAB_COMPILED:-0} == 1 ) ]]
 [[ $early == 0 || ( $early == 1 && $exhaust == 0 && $retries == 1 && ${LUMINOR_LAB_COMPILED:-0} == 1 ) ]]
@@ -25,7 +36,7 @@ python3 "$repo/lab/render-p0.py" --uac 192.168.56.10 --sbc 192.168.56.20 --uas 1
 compiler="$repo/engines/opensips/compile-trunks.py"
 example="$repo/engines/opensips/templates/p1-trunks.example.json"
 if [[ ${LUMINOR_LAB_COMPILED:-0} == 1 ]]; then
-    python3 - "$example" "$out/profile.json" "$retries" <<'PY'
+    python3 - "$example" "$out/profile.json" "$retries" "$transport" <<'PY'
 import json
 from pathlib import Path
 import sys
@@ -41,6 +52,8 @@ if retries == 2:
     profile["trunks"].append({"id": "operator_retry", "direction": "outbound", "address": "192.168.56.32", "port": 5060})
     profile["route_groups"]["resilient"]["members"].append({"trunk": "operator_retry", "priority": 2,
                                                            "cost_micros_per_minute": 10})
+for trunk in profile["trunks"]:
+    trunk["transport"] = sys.argv[4]
 profile["routes"] = [{"inbound": "pbx", "route_group": "resilient", "prefix": "70"}]
 output.write_text(json.dumps(profile))
 PY
@@ -108,10 +121,10 @@ python3 -u "$repo/lab/run-p0-sbc.py" --config-dir "$out/config" --module-dir "$m
 engine=$!
 for ((i=0; i<80; i++)); do
     kill -0 "$engine"
-    if ss -Hlun 'sport = :5060' | grep -F '192.168.56.20:5060' > /dev/null; then break; fi
+    if ss "$listener_flag" 'sport = :5060' | grep -F '192.168.56.20:5060' > /dev/null; then break; fi
     sleep .1
 done
-ss -Hlun 'sport = :5060' | grep -F '192.168.56.20:5060' > /dev/null
+ss "$listener_flag" 'sport = :5060' | grep -F '192.168.56.20:5060' > /dev/null
 mkdir "$out/primary"
 status=${LUMINOR_LAB_PRIMARY_STATUS:-503}
 [[ $status == 503 || $status == 486 ]]
@@ -138,7 +151,7 @@ PY
 fi
 (
     cd "$out/primary"
-    exec sipp -sf "$primary_scenario" -i 192.168.56.30 -p 5060 \
+    exec sipp -sf "$primary_scenario" -i 192.168.56.30 -p 5060 "${sipp_transport[@]}" \
         -m 1 -l 1 -trace_msg -timeout 20s -timeout_error > sipp.log 2>&1
 ) &
 primary=$!
@@ -148,7 +161,7 @@ if [[ $retries == 2 || $exhaust == 1 ]]; then
     mkdir "$out/alternate"
     (
         cd "$out/alternate"
-        exec sipp -sf "$primary_scenario" -i "$alternate_ip" -p 5060 \
+        exec sipp -sf "$primary_scenario" -i "$alternate_ip" -p 5060 "${sipp_transport[@]}" \
             -m 1 -l 1 -trace_msg -timeout 20s -timeout_error > sipp.log 2>&1
     ) &
     alternate=$!
@@ -256,5 +269,13 @@ if json.loads(Path(sys.argv[1]).read_text())["calls"] != []:
     raise SystemExit('FAIL: RTPengine retained a session after call teardown')
 print('PASS: no RTPengine sessions after call teardown')
 PY
+fi
+if [[ $transport == tcp ]]; then
+    tshark -r "$out/call/call.pcap" -Y 'sip.Method == "INVITE" && tcp' -T fields -e ip.src -e ip.dst \
+        | sort -u > "$out/tcp-legs.tsv"
+    grep -Fx $'192.168.56.10\t192.168.56.20' "$out/tcp-legs.tsv"
+    grep -Fx $'192.168.56.20\t192.168.56.30' "$out/tcp-legs.tsv"
+    grep -Fx $'192.168.56.20\t192.168.56.31' "$out/tcp-legs.tsv"
+    if [[ $retries == 2 ]]; then grep -Fx $'192.168.56.20\t192.168.56.32' "$out/tcp-legs.tsv"; fi
 fi
 exit "$call_exit"
