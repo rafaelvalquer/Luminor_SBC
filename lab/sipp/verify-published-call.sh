@@ -70,6 +70,27 @@ if [[ $transport == tls ]]; then
     sed -i 's/\[transport\]/TLS/g; s/\[remote_ip\]:\[remote_port\]/192.168.56.20:5061/g; s/INVITE sip:/INVITE sips:/' uac.xml
     sed -i 's/\[transport\]/TLS/g; s/\[local_port\]/5061/g' uas.xml
 fi
+if [[ ${LUMINOR_LAB_SDES_REINVITE:-0} == 1 ]]; then
+    [[ $transport == tls && ${LUMINOR_LAB_SDES_CALLEE:-0} == 1 && $reject_sdes == 0 ]]
+    python3 - <<'PY'
+from pathlib import Path
+
+file = Path("uac.xml")
+scenario = file.read_text()
+start = scenario.index("  <send")
+end = scenario.index("</send>", start) + len("</send>")
+invite = scenario[start:end]
+invite = invite.replace(invite.splitlines()[1], "INVITE [next_url] SIP/2.0", 1)
+to = next(line for line in invite.splitlines() if line.startswith("To:"))
+invite = invite.replace(to, "[last_To:]", 1).replace("CSeq: 1 INVITE", "CSeq: 2 INVITE")
+ack_start = scenario.index("  <send", end)
+ack_end = scenario.index("</send>", ack_start) + len("</send>")
+ack = scenario[ack_start:ack_end].replace("CSeq: 1 ACK", "CSeq: 2 ACK")
+scenario = scenario.replace("CSeq: 2 BYE", "CSeq: 3 BYE")
+file.write_text(scenario[:ack_end] + "\n" + invite + '\n  <recv response="488" timeout="5000"/>\n'
+                + ack + scenario[ack_end:])
+PY
+fi
 ffmpeg -v error -f lavfi -i 'sine=frequency=440:sample_rate=8000:duration=4' -ac 1 -f alaw uac.alaw
 ffmpeg -v error -f lavfi -i 'sine=frequency=880:sample_rate=8000:duration=4' -ac 1 -f alaw uas.alaw
 tcpdump --immediate-mode -ni lo -U -s0 -w call.pcap "$capture_filter" > tcpdump.log 2>&1 &
@@ -100,6 +121,9 @@ if [[ $reject_sdes != 0 ]]; then
     exit 0
 fi
 if [[ $transport == tls ]]; then
+    if [[ ${LUMINOR_LAB_SDES_REINVITE:-0} == 1 ]]; then
+        grep -Eh '^SIP/2.0 488 ' uac_*_messages.log > rejected-reinvite.txt
+    fi
     incoming=$(awk '/^Call-ID:/ {print $2; exit}' uac_*_messages.log | tr -d '\r')
     logs=(uas_*_messages.log)
     if [[ $sdes == 1 ]]; then logs=(uas.log); fi

@@ -209,3 +209,8 @@ SDES na entrada e renegociação em diálogo continuam pendentes de homologaçã
 
 
 Em 29/11/2026, o teste com `LUMINOR_LAB_REJECT_SDES_ANSWER=mixed` confirmou a validação por fluxo. A oferta ao alternativo continha áudio e vídeo ativos em RTP/SAVP. O alternativo devolveu áudio RTP/SAVP com chave SDES e vídeo RTP/AVP. O chamador recebeu 488 e nenhum 2xx. O alternativo recebeu ACK e BYE e o RTPengine ficou sem sessões. Evidências em `/var/tmp/luminor-sdes-mixed.4N6BAI/run/`. As regressões com mídia válida e resposta inteiramente RTP/AVP passaram em `/var/tmp/luminor-sdes-mixed-regression.vnuj9E/`.
+
+
+### Re-INVITE em diálogo com SDES
+
+Em 29/11/2026, `LUMINOR_LAB_COMPILED=1 LUMINOR_LAB_SIP_TRANSPORT=tls LUMINOR_LAB_SDES_CALLEE=1 LUMINOR_LAB_SDES_REINVITE=1` estabeleceu a chamada inicial após o failover e enviou novo INVITE no mesmo diálogo. O OpenSIPS candidato enviou 100 ao chamador e encerrou com falha de segmentação antes da resposta final. A falha foi confirmada com a configuração do compilador sem mudança experimental em `/var/tmp/luminor-sdes-reinvite-baseline.YVCKdq/run/`. O cenário permanece na matriz como FAIL. O requisito ainda é rejeitar uma renegociação incompatível e manter a mídia protegida da chamada estabelecida.
