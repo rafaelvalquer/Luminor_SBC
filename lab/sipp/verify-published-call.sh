@@ -36,21 +36,25 @@ cleanup() {
 }
 trap cleanup EXIT
 sed "s/7000/$number/g" "${5:-$scenarios/p0-uac.xml}" > uac.xml
+sdes=${LUMINOR_LAB_SDES_CALLEE:-0}
+sdes_caller=${LUMINOR_LAB_SDES_CALLER:-0}
 reject_sdes=${LUMINOR_LAB_REJECT_SDES_ANSWER:-0}
 sdes_options=()
 if [[ $reject_sdes != 0 ]]; then
-    [[ $transport == tls && ${LUMINOR_LAB_SDES_CALLEE:-0} == 1 ]]
+    [[ $transport == tls && $sdes == 1 ]]
     case $reject_sdes in
         1) sdes_options=(--answer-mode plain) ;;
         no-key|bad-key) sdes_options=(--answer-mode "$reject_sdes") ;;
         mixed)
+            [[ $sdes_caller == 0 ]]
             sdes_options=(--answer-mode mixed)
             sed -i -e 's/\r$//' -e '/^a=sendrecv$/a m=video 21002 RTP/AVP 31\na=rtpmap:31 H261/90000' uac.xml
             ;;
         *) exit 2 ;;
     esac
-    sed -i '/<recv response="200" rrs=/,$d' uac.xml
-    cat >> uac.xml <<'XML'
+    if [[ $sdes_caller == 0 ]]; then
+        sed -i '/<recv response="200" rrs=/,$d' uac.xml
+        cat >> uac.xml <<'XML'
   <recv response="488" timeout="10000"/>
   <send><![CDATA[
 ACK sips:7000@192.168.56.20:5061 SIP/2.0
@@ -65,10 +69,11 @@ Content-Length: 0
   ]]></send>
 </scenario>
 XML
+    fi
 fi
 cp "${6:-$scenarios/p0-uas.xml}" uas.xml
 if [[ ${LUMINOR_LAB_SDES_DISABLED_VIDEO:-0} == 1 ]]; then
-    [[ $transport == tls && ${LUMINOR_LAB_SDES_CALLEE:-0} == 1 && $reject_sdes == 0 ]]
+    [[ $transport == tls && $sdes == 1 && $sdes_caller == 0 && $reject_sdes == 0 ]]
     sdes_options=(--answer-mode disabled-video)
     sed -i -e 's/\r$//' -e '/^a=sendrecv$/a m=video 21002 RTP/AVP 31\na=rtpmap:31 H261/90000' uac.xml
 fi
@@ -77,7 +82,7 @@ if [[ $transport == tls ]]; then
     sed -i 's/\[transport\]/TLS/g; s/\[local_port\]/5061/g' uas.xml
 fi
 if [[ ${LUMINOR_LAB_SDES_REINVITE:-0} == 1 ]]; then
-    [[ $transport == tls && ${LUMINOR_LAB_SDES_CALLEE:-0} == 1 && $reject_sdes == 0 ]]
+    [[ $transport == tls && $sdes == 1 && $sdes_caller == 0 && $reject_sdes == 0 ]]
     python3 - <<'PY'
 from pathlib import Path
 
@@ -105,11 +110,9 @@ ffmpeg -v error -f lavfi -i 'sine=frequency=440:sample_rate=8000:duration=4' -ac
 ffmpeg -v error -f lavfi -i 'sine=frequency=880:sample_rate=8000:duration=4' -ac 1 -f alaw uas.alaw
 tcpdump --immediate-mode -ni lo -U -s0 -w call.pcap "$capture_filter" > tcpdump.log 2>&1 &
 capture=$!
-sdes=${LUMINOR_LAB_SDES_CALLEE:-0}
-sdes_caller=${LUMINOR_LAB_SDES_CALLER:-0}
 if [[ $sdes == 1 || $sdes_caller == 1 ]]; then
     [[ $transport == tls ]]
-    if [[ $sdes_caller == 1 ]]; then sdes_options=(--answer-mode rtp); fi
+    if [[ $sdes == 0 ]]; then sdes_options=(--answer-mode rtp); fi
     python3 "$scenarios/sdes-uas.py" "$uas" "$callee_port" "$sbc" "${sdes_options[@]}" > uas.log 2>&1 &
 else
     sipp -sf uas.xml -i "$uas" -p "$callee_port" -mi "$uas" "${sipp_transport[@]}" \
@@ -119,8 +122,9 @@ callee=$!
 sleep .5
 kill -0 "$capture" "$callee"
 if [[ $sdes_caller == 1 ]]; then
-    [[ $transport == tls && $sdes == 0 ]]
-    python3 "$scenarios/sdes-uas.py" 192.168.56.10 "$sip_port" "$sbc" --caller > uac.log 2>&1
+    caller_options=(--caller)
+    if [[ $reject_sdes != 0 ]]; then caller_options+=(--expect-rejection); fi
+    python3 "$scenarios/sdes-uas.py" 192.168.56.10 "$sip_port" "$sbc" "${caller_options[@]}" > uac.log 2>&1
 else
     sipp "$sbc:$sip_port" -sf uac.xml -i 192.168.56.10 -p 5060 -mi 192.168.56.10 "${sipp_transport[@]}" \
         -min_rtp_port 21000 -max_rtp_port 21001 -m 1 -l 1 -trace_msg -timeout 30s -timeout_error > uac.log 2>&1
@@ -132,8 +136,12 @@ wait "$capture"
 capture=
 if [[ $reject_sdes != 0 ]]; then
     grep -F 'Incompatible dialog received ACK and BYE' uas.log
-    grep -Eh '^SIP/2.0 488 ' uac_*_messages.log > rejected-answer.txt
-    if grep -Eh '^SIP/2.0 2[0-9][0-9] ' uac_*_messages.log; then exit 1; fi
+    if [[ $sdes_caller == 1 ]]; then
+        grep -Fx 'PASS: caller received and acknowledged final 488' uac.log > rejected-answer.txt
+    else
+        grep -Eh '^SIP/2.0 488 ' uac_*_messages.log > rejected-answer.txt
+        if grep -Eh '^SIP/2.0 2[0-9][0-9] ' uac_*_messages.log; then exit 1; fi
+    fi
     sha256sum call.pcap > SHA256SUMS
     exit 0
 fi
@@ -162,6 +170,9 @@ else
     python3 "$scenarios/extract-pcma.py" call.pcap received-uac.wav --sbc "$sbc" --endpoint 192.168.56.10 --port 21000
 fi
 if [[ $sdes == 1 || $sdes_caller == 1 ]]; then
+    if [[ $sdes == 1 ]]; then
+        grep -Fx 'PASS: authenticated and decrypted 200 PCMA packets over SRTP' uas.log
+    fi
     ffmpeg -v error -f alaw -ar 8000 -ac 1 -i received-uas.alaw received-uas.wav
 else
     python3 "$scenarios/extract-pcma.py" call.pcap received-uas.wav --sbc "$sbc" --endpoint "$uas" --port 22000

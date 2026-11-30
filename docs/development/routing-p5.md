@@ -371,6 +371,33 @@ Na VM Debian 13, `sudo bash lab/run-p1-tls-isolated.sh /var/tmp/luminor-sdes-ing
 
 ### SDES na entrada com failover
 
-Em 29/11/2026, o compilador habilitou o perfil SDES na entrada e RTP na saída em grupos com retry. O B2BUA aplica o perfil ao abrir a perna alternativa. O compilador recusa failover com SDES simultâneo nas duas pernas, e o B2BUA rejeita re-INVITE e UPDATE com SDP em chamadas de failover que usam SDES.
+Em 29/11/2026, o compilador habilitou o perfil SDES na entrada e RTP na saída em grupos com retry. O B2BUA aplica o perfil ao abrir a perna alternativa e rejeita re-INVITE e UPDATE com SDP em chamadas de failover que usam SDES. O cenário abaixo verifica SDES nas duas pernas.
 
 Com os módulos candidatos, execute `sudo env LUMINOR_LAB_COMPILED=1 LUMINOR_LAB_SIP_TRANSPORT=tls LUMINOR_LAB_SDES_CALLER=1 bash lab/verify-p5-failover.sh /var/tmp/luminor-sdes-ingress-retry`. Use também `LUMINOR_LAB_FAILOVER_RETRIES=2` para duas tentativas alternativas. Ambos os casos passaram na VM Debian 13. Após 503, as conexões TLS seguiram a ordem configurada, o chamador autenticou 200 pacotes SRTP e o tronco final recebeu 200 pacotes RTP. Os tons foram confirmados e não sobrou sessão após BYE. Evidências em `/var/tmp/luminor-sdes-ingress-retry-1795986721/` e `/var/tmp/luminor-sdes-retry-final.V4X6ci/ingress/`. A regressão de re-INVITE com SDES na saída está em `/var/tmp/luminor-sdes-retry-final.V4X6ci/egress/`.
+
+### SDES nas duas pernas
+
+Em 29/11/2026, o ensaio funcional foi executado em namespace de loopback dentro do contêiner local `luminor-sbc-lab-tests-20261129`, Debian 13.7 amd64, sem rede externa. O SSH da VM configurada expirou. O contêiner usou OpenSIPS 3.6.10-1 com os quatro módulos candidatos compilados a partir do tarball conferido pelo script, RTPengine 12.5.1.31-1 e pylibsrtp 0.12.0-1.
+
+Na chamada direta e após uma e duas tentativas alternativas, os dois endpoints validaram SDP RTP/SAVP ancorado e autenticaram 200 pacotes PCMA SRTP cada. O chamador recebeu 880 Hz e o destino recebeu 440 Hz em 20/20 janelas de quatro segundos. A captura de failover confirmou a ordem dos destinos TLS após 503 e o verificador confirmou dois Call-IDs, ausência de mídia direta e zero sessões NG após BYE.
+
+```bash
+sudo env LUMINOR_LAB_MODULE_DIR="$modules" \
+  bash lab/run-p1-tls-isolated.sh /var/tmp/luminor-sdes-duplo sdes-both
+sudo env LUMINOR_LAB_MODULE_DIR="$modules" LUMINOR_LAB_COMPILED=1 \
+  LUMINOR_LAB_SIP_TRANSPORT=tls LUMINOR_LAB_SDES_CALLER=1 \
+  LUMINOR_LAB_SDES_CALLEE=1 LUMINOR_LAB_FAILOVER_RETRIES=2 \
+  bash lab/verify-p5-failover.sh /var/tmp/luminor-sdes-duplo-retry
+```
+
+Repita com `LUMINOR_LAB_FAILOVER_RETRIES=1` para uma tentativa alternativa. Use `LUMINOR_LAB_REJECT_SDES_ANSWER=1` para resposta RTP/AVP ou `LUMINOR_LAB_REJECT_SDES_ANSWER=bad-key` para chave inválida. Consulte `rejected-answer.txt`, `uas.log` e `sessions-after.json` nos casos negativos. Mantenha os artefatos brutos em diretórios de acesso restrito, pois os logs SIP de bancada podem conter chaves efêmeras.
+
+Nos dois casos negativos, o chamador confirmou 488 com ACK. O destino recebeu ACK e BYE, e a lista NG ficou vazia. Passaram também os controles PCMA por TLS e UDP, SDES apenas no ingresso em rota direta e com dois retries, recusa de resposta incompatível e recusa de re-INVITE com SDES no egresso, além dos quatro testes offline dos utilitários de captura. Renegociação compatível continua pendente.
+
+| Ensaio em `/var/tmp` do contêiner | SHA-256 de `call/call.pcap` |
+| --- | --- |
+| `luminor-p2-final-sdes-both` | `8657d9eb9bf2d29ec1af04b84f4f5af43c3e4e357d0a14fa4506ef7a6ef594b8` |
+| `luminor-p5-sdes-both-1` | `266dd2deda990090178788b46a399104b2bab100ce8c4e68ef2b7080c0189aa1` |
+| `luminor-p5-final-sdes-both-2` | `5fc2c426507b781766a6b18ef7b8ba67aa3f12334b0d3b292b1567de541dc494` |
+| `luminor-p5-final-sdes-both-plain` | `2452b849dee7fc82c1eb2b6b5ff434104e448a8feaa03dc51bfe964232688df9` |
+| `luminor-p5-final-sdes-both-bad-key` | `4a643dee5fc05b11d1b385063344bafde7a2bf025ba72053022e1a933953fa3e` |

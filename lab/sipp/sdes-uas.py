@@ -135,15 +135,16 @@ def run(address, signaling_port, sbc, answer_mode):
                   else "PASS: authenticated and decrypted 200 PCMA packets over SRTP")
 
 
-def run_caller(sbc, signaling_port):
+def run_caller(sbc, signaling_port, expect_rejection):
     address = "192.168.56.10"
     target = f"sips:7000@{sbc}:5061"
     call_id = os.urandom(16).hex() + "@" + address
     origin = f"<sips:caller@{address}>;tag=caller"
     contact = f"<sips:caller@{address}:5061>"
 
-    def send(connection, method, uri, destination, sequence, body=""):
-        branch = os.urandom(12).hex()
+    def send(connection, method, uri, destination, sequence, body="", *, branch=None):
+        if branch is None:
+            branch = os.urandom(12).hex()
         lines = [f"{method} {uri} SIP/2.0", f"Via: SIP/2.0/TLS {address}:5061;branch=z9hG4bK{branch}",
                  f"From: {origin}", f"To: {destination}", f"Call-ID: {call_id}",
                  f"CSeq: {sequence} {method}", f"Contact: {contact}", "Max-Forwards: 70"]
@@ -151,13 +152,14 @@ def run_caller(sbc, signaling_port):
             lines.append("Content-Type: application/sdp")
         lines += [f"Content-Length: {len(body)}", "", body]
         connection.sendall("\r\n".join(lines).encode("ascii"))
+        return branch
 
-    def final_response(stream):
+    def final_response(stream, expected="200"):
         status, headers, body = message(stream)
         while status.startswith("1"):
             status, headers, body = message(stream)
-        if status != "200":
-            raise RuntimeError(f"expected 200, received {status}")
+        if status != expected:
+            raise RuntimeError(f"expected {expected}, received {status}")
         return headers, body
 
     key = os.urandom(30)
@@ -169,7 +171,12 @@ def run_caller(sbc, signaling_port):
             connection.makefile("rb") as stream, socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as media:
         media.bind((address, 21000))
         media.settimeout(6)
-        send(connection, "INVITE", target, f"<{target}>", 1, offer)
+        branch = send(connection, "INVITE", target, f"<{target}>", 1, offer)
+        if expect_rejection:
+            headers, _ = final_response(stream, expected="488")
+            send(connection, "ACK", target, headers["to"], 1, branch=branch)
+            print("PASS: caller received and acknowledged final 488")
+            return
         headers, answer = final_response(stream)
         ip = re.search(r"^c=IN IP4 ([0-9.]+)\r?$", answer, re.M)
         port = re.search(r"^m=audio ([1-9][0-9]*) RTP/SAVP 8\r?$", answer, re.M)
@@ -199,8 +206,11 @@ if __name__ == "__main__":
     parser.add_argument("sbc")
     parser.add_argument("--answer-mode", choices=("plain", "mixed", "no-key", "bad-key", "secure", "disabled-video", "rtp"), default="secure")
     parser.add_argument("--caller", action="store_true")
+    parser.add_argument("--expect-rejection", action="store_true")
     args = parser.parse_args()
     if args.caller:
-        run_caller(args.sbc, args.signaling_port)
+        run_caller(args.sbc, args.signaling_port, args.expect_rejection)
     else:
+        if args.expect_rejection:
+            parser.error("--expect-rejection requires --caller")
         run(args.address, args.signaling_port, args.sbc, args.answer_mode)

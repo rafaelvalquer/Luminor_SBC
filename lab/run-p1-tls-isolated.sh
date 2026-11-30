@@ -1,11 +1,14 @@
 #!/usr/bin/env bash
-# Debian P1: place a mutually authenticated TLS session on each SIP leg.
+# Exercise mutually authenticated TLS and the SDES media profiles in Debian.
 set -euo pipefail
 umask 077
 repo=$(cd -- "$(dirname -- "$0")/.." && pwd)
 out=$(realpath -m -- "${1:?use a new evidence directory}")
 mode=${2:-valid}
-[[ $mode == valid || $mode == invalid-egress || $mode == sdes-ingress ]] || exit 2
+case $mode in
+    valid|invalid-egress|sdes-ingress|sdes-both) ;;
+    *) exit 2 ;;
+esac
 if [[ ${3:-} != --inside ]]; then
     exec unshare --net -- "$BASH" "$0" "$out" "$mode" --inside
 fi
@@ -37,8 +40,9 @@ profile["tls"] = {
     "ingress_ca": str(directory / "ca.pem"),
     "egress_ca": str(directory / "ca.pem"),
 }
-if sys.argv[2] == "sdes-ingress":
-    profile["media_profiles"] = {"secure": {"caller": "sdes", "callee": "rtp", "allowed_codecs": ["PCMA"]}}
+if sys.argv[2] in ("sdes-ingress", "sdes-both"):
+    callee = "sdes" if sys.argv[2] == "sdes-both" else "rtp"
+    profile["media_profiles"] = {"secure": {"caller": "sdes", "callee": callee, "allowed_codecs": ["PCMA"]}}
     profile["routes"][0]["media_profile"] = "secure"
 (directory / "profile.json").write_text(json.dumps(profile))
 PY
@@ -84,9 +88,17 @@ python3 -u "$repo/lab/sipp/p1-tls-endpoints.py" "$d" "${tls_options[@]}" > tls-e
 proxy=$!; pids+=("$proxy")
 for i in $(seq 1 20); do grep -q READY tls-endpoints.log && break; kill -0 "$proxy"; sleep .1; done
 grep READY tls-endpoints.log
-if [[ $mode == sdes-ingress ]]; then
-    LUMINOR_LAB_SIP_TRANSPORT=tls LUMINOR_LAB_SDES_CALLER=1 \
+if [[ $mode == sdes-ingress || $mode == sdes-both ]]; then
+    sdes_callee=0
+    if [[ $mode == sdes-both ]]; then sdes_callee=1; fi
+    LUMINOR_LAB_SIP_TRANSPORT=tls LUMINOR_LAB_SDES_CALLER=1 LUMINOR_LAB_SDES_CALLEE=$sdes_callee \
         bash "$repo/lab/sipp/verify-published-call.sh" "$out/call" 192.168.56.20
+    grep -E '^TLS TLSv1\.[23] .* -> 192\.168\.56\.20:5061$' tls-endpoints.log
+    grep -E '^TLS TLSv1\.[23] .* -> 192\.168\.56\.30:5071$' tls-endpoints.log
+    tshark -r "$out/call/call.pcap" \
+        -Y 'udp && ((ip.src == 192.168.56.10 && ip.dst == 192.168.56.30) || (ip.src == 192.168.56.30 && ip.dst == 192.168.56.10))' \
+        -T fields -e frame.number > "$out/call/direct-media.txt"
+    test ! -s "$out/call/direct-media.txt"
     python3 "$repo/lab/rtpengine_ng.py" list | tee sessions-after.json
     python3 -c 'import json, sys; result = json.load(sys.stdin); assert result["result"] == "ok" and not result["calls"]' < sessions-after.json
     exit 0
