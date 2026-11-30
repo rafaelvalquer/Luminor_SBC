@@ -416,6 +416,18 @@ Em UDP, o cenário também repete o primeiro INFO com o mesmo CSeq e o mesmo par
 | `/var/tmp/luminor-p2-info-unnegotiated-udp-4` | `9894d2c57f3fc97379a81fe6f3677373a29cf1ee01979c50645461985cc95f1a` |
 | `/var/tmp/luminor-p2-info-retransmit-2` | `69455ae61d49bba63cdfd7d451cb2c7b7702713d25f261e0bc6dd22f3d956259` |
 
+### Notificação de eventos RFC 4733 pelo RTPengine
+
+O RTPengine `12.5.1.31-1` enviou uma notificação JSON por evento completo a `127.0.0.1:41999`. Na chamada de laboratório, cada evento chegou com três relatórios finais RTP, mas gerou uma única notificação. O campo `callid` nas duas notificações coincidiu com a sessão ativa `473.0` da consulta NG. A notificação do dígito 5 trouxe `from_tag` e o IP do chamador. A do dígito 9 trouxe `to_tag` e o IP do tronco. Ambas registraram 100 ms. A captura confirmou áudio PCMA bidirecional e a consulta NG após BYE mostrou zero sessões. A emissão de SIP INFO no diálogo B2BUA a partir dessa notificação segue pendente.
+
+```bash
+sudo env LUMINOR_LAB_MODULE_DIR="$modules" LUMINOR_LAB_COLLECT_BASELINE=0 \
+  LUMINOR_LAB_P1_NUMBER=7000 LUMINOR_LAB_P2_DTMF=keep LUMINOR_LAB_P2_DTMF_NOTIFY=1 \
+  bash lab/run-p0-isolated.sh pcma /var/tmp/luminor-p2-dtmf-notify
+```
+
+O verificador lê os datagramas do PCAP e compara as notificações com a sessão NG ativa. O destino UDP é configurado apenas no namespace do ensaio. Evidências em `/var/tmp/luminor-p2-dtmf-notify-verified`. SHA-256 de `call.pcap` igual a `bb3ea54fdb2c66d4eb039eaf2fda6c4efb325ca23d2d15d0aa33f0add99137f4`.
+
 ## Evidência inicial da política de codecs
 
 No Debian 13 com RTPengine 12.5.1.31-1, o perfil recebeu a ordem de payloads 0, 8, 9 e 101. Na saída, a variante keep ofereceu 0, 8 e 101. A variante strip ofereceu 0 e 8. As duas chamadas produziram áudio PCMA nos dois sentidos, 200 pacotes por ponta sem lacunas, e o teste com somente G.722 recebeu 488 sem INVITE de saída. O RTPengine manteve PCMU à frente de PCMA na oferta gerada, apesar de PCMA estar configurado como preferido. A ordenação continua pendente de correção.

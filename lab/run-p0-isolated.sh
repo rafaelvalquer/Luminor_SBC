@@ -11,6 +11,8 @@ number=${LUMINOR_LAB_P1_NUMBER:-7000}
 uas_ip=192.168.56.30
 transport=${LUMINOR_LAB_P1_TRANSPORT:-udp}
 dtmf=${LUMINOR_LAB_P2_DTMF:-}
+dtmf_notify=${LUMINOR_LAB_P2_DTMF_NOTIFY:-0}
+[[ $dtmf_notify == 0 || ( $dtmf_notify == 1 && $dtmf == keep ) ]] || exit 2
 sip_info=${LUMINOR_LAB_P2_SIP_INFO:-0}
 if [[ $sip_info != 0 ]]; then
     [[ $mode == pcma && ( $sip_info == 1 || $sip_info == convert || $sip_info == unnegotiated ) ]] || exit 2
@@ -105,6 +107,9 @@ if [[ -z $module_dir ]]; then
 fi
 python3 lab/render-p0.py --uac 192.168.56.10 --sbc 192.168.56.20 --uas "$uas_ip" \
     --media "$mode" --out "$out/config" "${limits[@]}"
+if [[ $dtmf_notify == 1 ]]; then
+    echo 'dtmf-log-dest = 127.0.0.1:41999' >> "$out/config/rtpengine.conf"
+fi
 cp lab/sipp/p0-*.xml "$out/"
 if [[ -n ${LUMINOR_LAB_P1_NUMBER:-} ]]; then
     python3 - "$transport" "$out/profile.json" "$dtmf" "${LUMINOR_LAB_P2_LIMITS:-}" "$sip_info" <<'PY'
@@ -359,7 +364,9 @@ if [[ -n $dtmf ]]; then
 fi
 if [[ $dtmf == keep || $dtmf == probe-strip ]]; then
     python3 -c 'import json, sys; assert not json.load(sys.stdin)["calls"]' < sessions-after.json
-    python3 "$repo/lab/sipp/check-rfc4733.py" call.pcap "$dtmf" --uas "$uas_ip" | tee rfc4733.txt
+    notify_check=()
+    if [[ $dtmf_notify == 1 ]]; then notify_check=(--notification-sessions sessions-active.json); fi
+    python3 "$repo/lab/sipp/check-rfc4733.py" call.pcap "$dtmf" --uas "$uas_ip" "${notify_check[@]}" | tee rfc4733.txt
 fi
 if [[ -f sip-saturation.json && $sip_saturation_status == 0 ]]; then
     tshark -r call.pcap -Y 'ip.addr == 192.168.56.41 && (sip.Status-Code == 503 || sip.Method == "ACK")' \

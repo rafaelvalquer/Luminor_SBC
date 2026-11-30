@@ -3,6 +3,8 @@
 import argparse
 from collections import Counter, defaultdict
 from ipaddress import IPv4Address
+import json
+from pathlib import Path
 import struct
 import subprocess
 
@@ -56,13 +58,29 @@ def verify_info(capture, mode, legs, uac, sbc, uas, retransmit):
     print("PASS: no INFO requests forwarded and no extra RFC 4733 events")
 
 
+def verify_notifications(capture, sessions, uac, uas):
+    call_id, = json.loads(sessions.read_text())["calls"]
+    command = ["tshark", "-n", "-r", capture, "-Y", "ip.dst == 127.0.0.1 && udp.dstport == 41999",
+               "-T", "fields", "-e", "udp.payload"]
+    events = [json.loads(bytes.fromhex(payload)) for payload in subprocess.check_output(command, text=True).splitlines()]
+    actual = Counter((event["type"], event["callid"], event["source_tag"], event["source_ip"],
+                      event["event"], event["duration"]) for event in events)
+    expected = Counter([("DTMF", call_id, "from_tag", uac, 5, 100), ("DTMF", call_id, "to_tag", uas, 9, 100)])
+    if actual != expected:
+        raise ValueError(f"unexpected RTPengine notifications: {actual}")
+    print(f"PASS: session {call_id} emitted one loopback notification per source leg with event and duration")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("capture")
     parser.add_argument("mode", choices=("keep", "probe-strip", "convert", "unnegotiated"))
     parser.add_argument("--uas", type=IPv4Address, default=IPv4Address("192.168.56.30"))
     parser.add_argument("--retransmit", action="store_true")
+    parser.add_argument("--notification-sessions", type=Path)
     args = parser.parse_args()
+    if args.notification_sessions and args.mode != "keep":
+        parser.error("--notification-sessions requires keep mode")
     command = ["tshark", "-n", "-r", args.capture, "-Y", "rtp.p_type == 101", "-T", "fields"]
     for field in ("ip.src", "ip.dst", "rtp.seq", "rtp.timestamp", "rtp.marker", "rtp.payload"):
         command.extend(("-e", field))
@@ -94,7 +112,9 @@ def main():
                 f"{target} ({count} packets)" for target, count in forwarded if count))
         if args.mode == "probe-strip":
             print("PASS: no test events reached either destination")
-    except (OSError, subprocess.CalledProcessError, ValueError) as error:
+        if args.notification_sessions:
+            verify_notifications(args.capture, args.notification_sessions, uac, uas)
+    except (OSError, subprocess.CalledProcessError, ValueError, KeyError) as error:
         parser.exit(1, f"FAIL: {error}\n")
 
 
