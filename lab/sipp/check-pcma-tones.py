@@ -17,15 +17,21 @@ def tone_fraction(samples, frequency, energy):
     return 2 * (real**2 + imag**2) / (len(samples) * energy)
 
 
-def verify(path, frequency):
+def verify(path, frequency, silence_tail=False):
     with wave.open(path, "rb") as audio:
         if (audio.getnchannels(), audio.getsampwidth(), audio.getframerate()) != (1, 2, SAMPLE_RATE):
             raise ValueError("expected mono 8000 Hz PCM signed 16-bit WAV")
         duration = audio.getnframes() / SAMPLE_RATE
-        if not 3.6 <= duration <= 4.2:
-            raise ValueError(f"expected 3.6–4.2 s of audio, got {duration:.2f} s")
+        maximum = 4.28 if silence_tail else 4.2
+        if not 3.6 <= duration <= maximum:
+            raise ValueError(f"expected 3.6–{maximum} s of audio, got {duration:.2f} s")
         raw = audio.readframes(audio.getnframes())
     samples = [value for (value,) in struct.iter_unpack("<h", raw)]
+    if silence_tail:
+        tail = samples[4 * SAMPLE_RATE:]
+        if not tail or max(map(abs, tail)) > 16:
+            raise ValueError("expected only PCMA silence after the four-second reference tone")
+        samples = samples[:4 * SAMPLE_RATE]
     window_count = len(samples) // WINDOW
     passed = 0
     for index in range(window_count):
@@ -44,11 +50,12 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("uac_wav", help="WAV received by UAC (880 Hz)")
     parser.add_argument("uas_wav", help="WAV received by UAS (440 Hz)")
+    parser.add_argument("--silence-tail", choices=("UAC", "UAS"))
     args = parser.parse_args()
     failed = False
     for endpoint, path, frequency in (("UAC", args.uac_wav, 880), ("UAS", args.uas_wav, 440)):
         try:
-            print(f"{endpoint}: PASS {verify(path, frequency)}")
+            print(f"{endpoint}: PASS {verify(path, frequency, endpoint == args.silence_tail)}")
         except (OSError, EOFError, ValueError, wave.Error) as exc:
             failed = True
             print(f"{endpoint}: FAIL {exc}")

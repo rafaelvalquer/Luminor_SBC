@@ -224,6 +224,7 @@ class MediaProfile:
     telephone_event: bool
     sip_info_to_rtp: bool
     rtp_to_sip_info: bool
+    dtmf_info_leg: str | None
 
     @property
     def uses_sdes(self):
@@ -813,6 +814,7 @@ def render_b2b_policy(config, profiles, domain_proxy=False):
 ''' + start, 1)
     codes = ' || '.join(f'($rs == {code} && $b2b_logic.ctx(failover_{code}) == "1")' for code in RETRYABLE_SIP_RESPONSES)
     secure_media = any(profile.uses_sdes for profile in profiles.values())
+    mixed_dtmf = any(profile.dtmf_info_leg for profile in profiles.values())
     info_profiles = " || ".join(
         f'$b2b_logic.ctx(media_profile) == "{name}"'
         for name, profile in sorted(profiles.items()) if profile.sip_info_to_rtp
@@ -838,16 +840,79 @@ def render_b2b_policy(config, profiles, domain_proxy=False):
         }}
     }}
 ''' if info_profiles else ""
-    if info_profiles:
+    if mixed_dtmf:
+        info_requests += '''    if ($b2b_logic.ctx(dtmf_info_leg) != NULL) {
+        route(luminor_dtmf_dialog_leg);
+        if ((is_method("UPDATE") && $rb != NULL) ||
+            (is_method("INVITE") && !route(luminor_dtmf_leg_sdp))) {
+            b2b_send_reply(488, "Incompatible DTMF Offer");
+            exit;
+        }
+        if (is_method("INVITE") && $b2b_logic.ctx(dtmf_codec_policy) == "1") {
+            $rtp_relay_ctx(flags) = $b2b_logic.ctx(failover_rtp_flags);
+        }
+        if (is_method("INFO") && is_present_hf("Content-Type") &&
+            $(hdr(Content-Type){s.select,0,;}{s.trim}{s.tolower}) == "application/dtmf-relay") {
+            if ($var(dtmf_leg) != $b2b_logic.ctx(dtmf_info_leg)) {
+                b2b_send_reply(488, "RFC 4733 Required");
+                exit;
+            }
+            route(luminor_info_to_rtp);
+            exit;
+        }
+    }
+'''
+        info_replies += '''    if ($rm == "INVITE" && $rs >= 200 && $rs < 300 &&
+        $b2b_logic.ctx(dtmf_info_leg) != NULL) {
+        route(luminor_dtmf_dialog_leg);
+        $b2b_logic.ctx(dtmf_ready) = NULL;
+        if (route(luminor_dtmf_leg_sdp)) {
+            if ($var(dtmf_leg) != $b2b_logic.ctx(dtmf_info_leg) &&
+                $b2b_logic.ctx(dtmf_codec_policy) == "1") {
+                # Keep the RFC leg's negotiated receive payload when filtering its answer.
+                $rtp_relay_ctx(flags) = $b2b_logic.ctx(failover_rtp_flags) + " codec-except-telephone-event";
+            }
+            if ($b2b_logic.ctx(dtmf_info_leg) == "caller") {
+                $b2b_logic.ctx(dtmf_ready) = "1";
+            } else {
+                # The original caller's first NG offer creates the streams after setting the block mode.
+                $var(dtmf_policy) = "call-id=" + $b2b_logic.key + " label=" +
+                    $b2b_logic.ctx(rtp_dtmf_label) + " DTMF-security=silence delay-buffer=40";
+                if (rtpengine_block_dtmf($var(dtmf_policy))) { $b2b_logic.ctx(dtmf_ready) = "1"; }
+            }
+        }
+    }
+'''
         config += '''
-route[luminor_dtmf_sdp] {
+route[luminor_dtmf_dialog_leg] {
+    $var(dtmf_leg) = "caller";
+    if ($b2b_logic.entity(key) == $(b2b_logic.entity(key)[1])) {
+        $var(dtmf_leg) = "callee";
+    }
+}
+
+route[luminor_dtmf_leg_sdp] {
+    if (!route(luminor_dtmf_audio)) { return(-1); }
+    if ($var(dtmf_leg) == $b2b_logic.ctx(dtmf_info_leg)) {
+        if (codec_exists("telephone-event")) { return(-1); }
+    } else if (!codec_exists("telephone-event")) { return(-1); }
+    return(1);
+}
+'''
+    if info_profiles or mixed_dtmf:
+        config += '''
+route[luminor_dtmf_audio] {
     # RTPengine applies play DTMF to the call leg, including each media stream.
     if (!has_body("application/sdp") ||
         !($(rb{sdp.line,m,0}) =~ "^m=audio[[:blank:]]+[1-9][0-9]*[[:blank:]]") ||
-        $(rb{sdp.line,m,1}) != NULL ||
-        !codec_exists("telephone-event")) {
+        $(rb{sdp.line,m,1}) != NULL) {
         return(-1);
     }
+    return(1);
+}
+
+route[luminor_dtmf_sdp] {
+    if (!route(luminor_dtmf_audio) || !codec_exists("telephone-event")) { return(-1); }
     return(1);
 }
 
@@ -1097,7 +1162,8 @@ def read_media_profiles(settings):
     for name, entry in settings.items():
         if not re.fullmatch(r"[a-z][a-z0-9_-]{0,31}", name):
             raise ValueError("media profile names must be lowercase identifiers")
-        optional = ("allowed_codecs", "preferred_codecs", "telephone_event", "sip_info_to_rtp", "rtp_to_sip_info")
+        optional = ("allowed_codecs", "preferred_codecs", "telephone_event", "sip_info_to_rtp",
+                    "rtp_to_sip_info", "dtmf_info_leg")
         fields = ("caller", "callee")
         if isinstance(entry, dict):
             fields += tuple(field for field in optional if field in entry)
@@ -1124,7 +1190,13 @@ def read_media_profiles(settings):
             raise ValueError(f"{name}: rtp_to_sip_info must be true or false")
         if rtp_to_sip_info and (not telephone_event or sip_info_to_rtp):
             raise ValueError(f"{name}: rtp_to_sip_info requires telephone_event and excludes sip_info_to_rtp")
-        profiles[name] = MediaProfile(*legs, allowed, preferred, telephone_event, sip_info_to_rtp, rtp_to_sip_info)
+        dtmf_info_leg = entry.get("dtmf_info_leg")
+        if "dtmf_info_leg" in entry and dtmf_info_leg not in ("caller", "callee"):
+            raise ValueError(f"{name}: dtmf_info_leg must be caller or callee")
+        if dtmf_info_leg and (not telephone_event or sip_info_to_rtp or rtp_to_sip_info):
+            raise ValueError(f"{name}: dtmf_info_leg requires telephone_event and is a standalone conversion policy")
+        profiles[name] = MediaProfile(*legs, allowed, preferred, telephone_event,
+                                      sip_info_to_rtp, rtp_to_sip_info, dtmf_info_leg)
     return profiles
 
 
@@ -1165,7 +1237,7 @@ def render_media_profiles(profiles):
                 flags.extend(f"codec-offer-{codec}" for codec in ordered)
             else:
                 flags.extend(f"codec-except-{codec}" for codec in profile.allowed)
-            if profile.telephone_event:
+            if profile.telephone_event and not profile.dtmf_info_leg:
                 flags.append("codec-except-telephone-event")
         elif not profile.telephone_event:
             flags.append("codec-strip-telephone-event")
@@ -1177,7 +1249,34 @@ def render_media_profiles(profiles):
                 '        }',
             ])
             flags.append("inject-DTMF")
-        if profile.rtp_to_sip_info:
+        if profile.dtmf_info_leg:
+            info_leg = "$rtp_relay" if profile.dtmf_info_leg == "caller" else "$rtp_relay(peer)"
+            rtp_leg = "$rtp_relay(peer)" if profile.dtmf_info_leg == "caller" else "$rtp_relay"
+            caller_flags = "$rtp_relay"
+            callee_flags = '"replace-origin replace-session-connection"'
+            info_flags, rtp_flags = ((caller_flags, callee_flags) if profile.dtmf_info_leg == "caller"
+                                     else (callee_flags, caller_flags))
+            flags.extend(["inject-DTMF", "dtmf-log-dest=127.0.0.1:41999"])
+            if profile.allowed:
+                lines.append('        $b2b_logic.ctx(dtmf_codec_policy) = "1";')
+            lines.extend([
+                '        $var(dtmf_leg) = "caller";',
+                f'        $b2b_logic.ctx(dtmf_info_leg) = "{profile.dtmf_info_leg}";',
+                '        if (!route(luminor_dtmf_leg_sdp)) {',
+                '            send_reply(488, "Incompatible DTMF Offer");',
+                '            exit;',
+                '        }',
+                '        if (!b2b_new_rtp_dtmf_label($var(rtp_dtmf_label))) {',
+                '            send_reply(503, "DTMF Media Unavailable");',
+                '            exit;',
+                '        }',
+                '        $b2b_logic.ctx(rtp_dtmf_label) = $var(rtp_dtmf_label);',
+                f'        $rtp_relay_ctx(flags) = "{" ".join(flags)}";',
+                f'        {info_leg} = {info_flags} + " codec-transcode-telephone-event";',
+                f'        {rtp_leg} = {rtp_flags} + " codec-consume-telephone-event '
+                'block-DTMF DTMF-security=silence delay-buffer=40 label=" + $var(rtp_dtmf_label);',
+            ])
+        elif profile.rtp_to_sip_info:
             flags.extend(['block-DTMF', 'dtmf-log-dest=127.0.0.1:41999', 'label='])
             lines.extend([
                 '        if (!b2b_new_rtp_dtmf_label($var(rtp_dtmf_label))) {',
@@ -1293,14 +1392,14 @@ def compile_profile(profile, config):
     listener, trunks, digest, profiles, transports, routes, tls_flows, header_rules = read_profile(profile)
     domain_proxy = any(route.request_domain for route in routes)
     b2b_profiles = {name for name, media in profiles.items()
-                    if media.uses_sdes or media.sip_info_to_rtp or media.rtp_to_sip_info}
+                    if media.uses_sdes or media.sip_info_to_rtp or media.rtp_to_sip_info or media.dtmf_info_leg}
     destinations = render_routes(routes, listener, digest, b2b_profiles, domain_proxy)
     response_rules = [rule for rule in header_rules if rule.response]
     mappings = read_response_code_map(profile.get("response_code_map", {}))
     if b2b_profiles or any(route.group and route.group.failover_retries for route in routes):
         destinations.insert(0, '$var(b2b_policy) = 0;')
         config = render_b2b_policy(config, {name: profiles[name] for name in b2b_profiles}, domain_proxy)
-    if any(media.rtp_to_sip_info for media in profiles.values()):
+    if any(media.rtp_to_sip_info or media.dtmf_info_leg for media in profiles.values()):
         config = config.replace('loadmodule "rtpengine.so"\n',
                                 'loadmodule "rtpengine.so"\n'
                                 'modparam("rtpengine", "notification_sock", "127.0.0.1:41999")\n', 1)

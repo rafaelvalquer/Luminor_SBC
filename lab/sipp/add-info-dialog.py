@@ -77,14 +77,31 @@ def replace_once(text, old, new):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path)
-    parser.add_argument("--convert", choices=("negotiated", "unnegotiated"))
-    parser.add_argument("--from-rtp", action="store_true")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--convert", choices=("negotiated", "unnegotiated"))
+    mode.add_argument("--from-rtp", action="store_true")
+    mode.add_argument("--mixed-info-leg", choices=("caller", "callee"))
     parser.add_argument("--retransmit", action="store_true")
     args = parser.parse_args()
     if args.retransmit and args.convert != "negotiated":
         parser.error("--retransmit requires --convert negotiated")
     uac = args.directory / "p0-uac.xml"
     uas = args.directory / "p0-uas.xml"
+    if args.mixed_info_leg == "callee":
+        text = replace_once(uas.read_text(), '  <recv request="INVITE"/>', UAS_INVITE)
+        text = replace_once(text, '  <recv request="BYE" timeout="12000"/>',
+                            '  <pause milliseconds="1000"/>\n' + UAS_INFO + receive_info(5, 120, 7000)
+                            + '  <recv request="BYE" timeout="12000"/>')
+        uas.write_text(replace_once(text, "</scenario>", '  <Reference variables="4,5"/>\n</scenario>'))
+        return
+    if args.mixed_info_leg == "caller":
+        text = replace_once(uac.read_text(), '  <pause milliseconds="5500"/>',
+                            UAC_INFO + receive_info(9, 240, 7000) + '  <pause milliseconds="1300"/>')
+        text = replace_once(text, "[last_To:]\nCall-ID: [call_id]\nCSeq: 2 BYE",
+                            "To: [$6]\nCall-ID: [call_id]\nCSeq: 3 BYE")
+        text = replace_once(text, '  <recv response="200" rrs="true" timeout="10000"/>', initial_to_capture())
+        uac.write_text(replace_once(text, "</scenario>", '  <Reference variables="4,5"/>\n</scenario>'))
+        return
     if args.from_rtp:
         references = '  <Reference variables="4,5"/>\n</scenario>'
         text = replace_once(uac.read_text(), '  <pause milliseconds="5500"/>',

@@ -87,6 +87,36 @@ def check_info_from_rtp(capture, uac, sbc, uas, inbound, outbound):
         raise ValueError("expected one INFO and one matching 200 per B2BUA dialog")
 
 
+def check_mixed_info(capture, info, sbc, rtp, dialog, info_leg):
+    rows = read_signaling(capture, FIELDS + ("sip.Content-Type", "sip.msg_body"),
+                          'sip.CSeq.method == "INFO" && ip')
+    sent_digit, sent_duration, received_digit, received_duration = (
+        (5, 120, 9, 240) if info_leg == "caller" else (9, 240, 5, 120)
+    )
+    expected = []
+    for src, dst, digit, duration in (
+        (info, sbc, sent_digit, sent_duration), (sbc, info, received_digit, received_duration),
+    ):
+        requests = [row for row in rows if row[:3] == [src, dst, dialog] and not row[5]]
+        if len(requests) != 1:
+            raise ValueError(f"{src} → {dst}: expected one INFO transaction")
+        request, = requests
+        body = f"Signal={digit}\r\nDuration={duration}\r\n".encode("ascii")
+        if request[6] != "application/dtmf-relay" or bytes.fromhex(request[7].replace(":", "")) != body:
+            raise ValueError(f"{src} → {dst}: incorrect INFO body")
+        expected.extend([request[:6], [dst, src, dialog, request[3], "INFO", "200"]])
+    if sorted(row[:6] for row in rows) != sorted(expected):
+        raise ValueError("unexpected INFO or response on mixed DTMF call")
+    sdp = read_signaling(capture, ("ip.src", "ip.dst", "sip.CSeq.method", "sip.Status-Code"),
+                         'sdp.mime.type == "telephone-event" && sip.CSeq.method == "INVITE"')
+    expected_sdp = ([rtp, sbc, "INVITE", ""], [sbc, rtp, "INVITE", "200"]) if info_leg == "callee" else (
+        [sbc, rtp, "INVITE", ""], [rtp, sbc, "INVITE", "200"]
+    )
+    if sorted(sdp) != sorted(expected_sdp):
+        raise ValueError(f"unexpected telephone-event negotiation: {sdp}")
+    print(f"PASS: INFO and matching 200 only on the {info_leg} dialog, telephone-event only on the other leg")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("capture")
@@ -96,6 +126,7 @@ def main():
     info = parser.add_mutually_exclusive_group()
     info.add_argument("--verify-info", action="store_true")
     info.add_argument("--verify-info-from-rtp", action="store_true")
+    info.add_argument("--mixed-info-leg", choices=("caller", "callee"))
     args = parser.parse_args()
     if len({args.uac, args.sbc, args.uas}) != 3:
         parser.error("use three distinct IPv4 addresses")
@@ -109,6 +140,10 @@ def main():
             check_info(args.capture, str(args.uac), str(args.sbc), str(args.uas), inbound, outbound)
         if args.verify_info_from_rtp:
             check_info_from_rtp(args.capture, str(args.uac), str(args.sbc), str(args.uas), inbound, outbound)
+        if args.mixed_info_leg == "caller":
+            check_mixed_info(args.capture, str(args.uac), str(args.sbc), str(args.uas), inbound, "caller")
+        elif args.mixed_info_leg == "callee":
+            check_mixed_info(args.capture, str(args.uas), str(args.sbc), str(args.uac), outbound, "callee")
     except (OSError, subprocess.CalledProcessError, ValueError) as exc:
         print(f"FAIL: {exc}")
         return 1

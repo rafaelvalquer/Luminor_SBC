@@ -74,14 +74,18 @@ def verify_notifications(capture, sessions, uac, uas):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("capture")
-    parser.add_argument("mode", choices=("keep", "probe-strip", "convert", "unnegotiated", "to-info"))
+    parser.add_argument("mode", choices=("keep", "probe-strip", "convert", "unnegotiated", "to-info",
+                                         "mixed-caller", "mixed-callee"))
     parser.add_argument("--uas", type=IPv4Address, default=IPv4Address("192.168.56.30"))
     parser.add_argument("--retransmit", action="store_true")
     parser.add_argument("--notification-sessions", type=Path)
     args = parser.parse_args()
     if args.notification_sessions and args.mode != "keep":
         parser.error("--notification-sessions requires keep mode")
-    command = ["tshark", "-n", "-r", args.capture, "-Y", "rtp.p_type == 101", "-T", "fields"]
+    payload_filter = "rtp.p_type == 101"
+    if args.mode.startswith("mixed-"):
+        payload_filter += " || rtp.p_type == 96"
+    command = ["tshark", "-n", "-r", args.capture, "-Y", payload_filter, "-T", "fields"]
     for field in ("ip.src", "ip.dst", "rtp.seq", "rtp.timestamp", "rtp.marker", "rtp.payload"):
         command.extend(("-e", field))
     try:
@@ -94,6 +98,17 @@ def main():
         uac, sbc, uas = "192.168.56.10", "192.168.56.20", str(args.uas)
         if args.mode in ("convert", "unnegotiated"):
             verify_info(args.capture, args.mode, legs, uac, sbc, uas, args.retransmit)
+            return
+        if args.mode.startswith("mixed-"):
+            rtp, digit, duration, injected_digit, injected_duration = (
+                (uas, 9, 240, 5, 120) if args.mode == "mixed-caller" else (uac, 5, 120, 9, 240)
+            )
+            verify_event(legs.pop((rtp, sbc), []), digit, duration)
+            verify_event(legs.pop((sbc, rtp), []), injected_digit, injected_duration, 63)
+            if legs:
+                raise ValueError(f"unexpected RFC 4733 traffic on {list(legs)}")
+            print(f"PASS: RFC 4733 leg sent digit {digit} ({duration} ms) and received "
+                  f"digit {injected_digit} ({injected_duration} ms)")
             return
         forwarded = []
         for source, target, digit in ((uac, uas, 5), (uas, uac, 9)):

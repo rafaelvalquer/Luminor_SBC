@@ -22,6 +22,7 @@ def main():
     parser.add_argument("audio", type=Path)
     parser.add_argument("event", type=int, choices=range(10))
     parser.add_argument("--duration", type=int, choices=(100, 120, 240), default=100)
+    parser.add_argument("--payload", type=int, choices=range(96, 128), default=101)
     args = parser.parse_args()
     data = args.audio.read_bytes()
     if len(data) != 32000:
@@ -33,7 +34,7 @@ def main():
     for step, duration in enumerate([*range(160, samples, 160), samples, samples, samples]):
         volume = 10 if duration < samples else 0x80 | 10
         payload = struct.pack("!BBH", args.event, volume, duration)
-        dump(200 + step, packet(200 + step, 32000, 101, payload, marker=step == 0))
+        dump(200 + step, packet(200 + step, 32000, args.payload, payload, marker=step == 0))
 
 
 if __name__ == "__main__":

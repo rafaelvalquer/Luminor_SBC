@@ -440,13 +440,36 @@ sudo env LUMINOR_LAB_MODULE_DIR="$modules" LUMINOR_LAB_COLLECT_BASELINE=0 \
   bash lab/run-p0-isolated.sh pcma /var/tmp/luminor-p2-rtp-to-info
 ```
 
-Para repetir TCP, defina `LUMINOR_LAB_P1_TRANSPORT=tcp` e use outro diretório. O manifesto dos cinco módulos extraídos conferiu e o utilitário do instalador validou a configuração compilada com esses módulos. Também passaram a conversão SIP INFO → RFC 4733, o encaminhamento de ambos os métodos na mesma chamada, o failover ancorado e seis testes offline. Faltam os ensaios na VM, após renegociação e com terminais que usam métodos diferentes.
+Para repetir TCP, defina `LUMINOR_LAB_P1_TRANSPORT=tcp` e use outro diretório. O manifesto dos cinco módulos extraídos conferiu e o utilitário do instalador validou a configuração compilada com esses módulos. Também passaram a conversão SIP INFO → RFC 4733, o encaminhamento de ambos os métodos na mesma chamada, o failover ancorado e seis testes offline. Faltam os ensaios na VM e após renegociação.
 
 | Artefato em `/var/tmp/luminor-rtp-to-info-package17-final` | SHA-256 |
 | --- | --- |
 | `luminor-sbc-opensips-modules_0.1.0-lab17_amd64.deb` | `b0f302f5386b589c3044f7f2f5dbe47c741ef6fdffccfff79d8a29a8d067b87e` |
 | `reverse-udp/call.pcap` | `ec0d168d852133b17a4f068c01e071717d9b645a7db71757c6d74de4497c6727` |
 | `reverse-tcp/call.pcap` | `cca38b9eac4e1cae79a60121e34dd80f6ea832e192eb56e9e8e78f19c4047f5b` |
+
+### Métodos DTMF distintos na mesma chamada
+
+Com os módulos `lab17`, use `"dtmf_info_leg": "caller"` para SIP INFO no chamador ou `"dtmf_info_leg": "callee"` para SIP INFO no tronco. A outra perna negocia RFC 4733. O perfil usa um fluxo de áudio ativo e exige `telephone_event` habilitado. Os campos `sip_info_to_rtp` e `rtp_to_sip_info` ficam reservados aos perfis que aplicam a mesma direção de conversão nas duas pernas. No perfil misto, o B2BUA recebe ou gera SIP INFO somente no diálogo indicado e o RTPengine anuncia `telephone-event` somente à outra ponta.
+
+O RTPengine usa um buffer de 40 ms no fluxo originado pela perna RFC 4733 para silenciar o áudio correspondente ao evento consumido. No laboratório, bloquear apenas os pacotes de evento permitia que o relay sintetizasse o dígito em PCMA na perna INFO. Com o buffer e o modo de silêncio, os WAVs de destino passaram na análise dos tons de referência e o verificador confirmou silêncio após os quatro segundos de referência na perna INFO. A transcodificação pode substituir pacotes PCMA durante a injeção de um evento RTP.
+
+As quatro chamadas com perfil restrito a PCMA passaram em UDP e TCP, com a perna INFO em cada posição. Os dígitos 5 e 9 chegaram à ponta oposta com 120 e 240 ms. Cada INFO recebeu `200` local e cada evento RTP apresentou três relatórios finais. Os PCAPs mostraram os métodos apenas nas pernas configuradas. As quatro ofertas iniciais enviadas com o método contrário ao esperado receberam `488`, sem INVITE de saída. As chamadas positivas confirmaram BYE e zero sessões posteriores. As regressões dos dois modos de conversão anteriores e os seis testes offline passaram.
+
+```bash
+sudo env LUMINOR_LAB_MODULE_DIR="$modules" LUMINOR_LAB_COLLECT_BASELINE=0 \
+  LUMINOR_LAB_P1_NUMBER=7000 LUMINOR_LAB_P2_DTMF=mixed-caller \
+  bash lab/run-p0-isolated.sh pcma /var/tmp/luminor-p2-mixed-caller
+```
+
+Para testar o tronco com SIP INFO, use `LUMINOR_LAB_P2_DTMF=mixed-callee`. Para TCP, acrescente `LUMINOR_LAB_P1_TRANSPORT=tcp`. Use um diretório novo em cada execução. O cenário foi validado em rota direta RTP/AVP com Debian 13.7 amd64. A matriz mantém pendentes a renegociação, os perfis mistos com SDES ou failover e a repetição na VM.
+
+| Diretório no contêiner | SHA-256 de `call.pcap` |
+| --- | --- |
+| `/var/tmp/luminor-p2-mixed-caller-udp-9` | `02c5371d9537f421dfe4545e6d0e662fd746c5049b98f5e790c33d04e67324d2` |
+| `/var/tmp/luminor-p2-mixed-caller-tcp-9` | `7b8ce96f54931ca27c9dbe87d50ff66b2a9c77a96c92a6197bda7af3daef7b67` |
+| `/var/tmp/luminor-p2-mixed-callee-udp-9` | `a8927f451ff2905a71254beb4dfab6f7368163afc4da62742d9d329083798e95` |
+| `/var/tmp/luminor-p2-mixed-callee-tcp-9` | `2f0500864274f03f630481053d8425da7c8fa9b2fa53240be22e7ceb4a405040` |
 
 ## Evidência inicial da política de codecs
 
