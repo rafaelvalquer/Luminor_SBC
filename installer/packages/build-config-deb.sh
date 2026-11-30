@@ -27,6 +27,7 @@ compiler="$stage/opt/luminor/sbc/lib/opensips"
 install -Dm0755 "$root/engines/opensips/compile-trunks.py" "$compiler/compile-trunks.py"
 install -Dm0644 "$root/engines/opensips/templates/p0.cfg" "$compiler/templates/p0.cfg"
 install -Dm0644 "$root/lab/rtpengine_ng.py" "$stage/usr/lib/luminor/sbc/rtpengine_ng.py"
+install -Dm0644 "$root/installer/rtpengine-runtime.py" "$stage/usr/lib/luminor/sbc/rtpengine-runtime.py"
 install -Dm0644 "$root/infrastructure/nftables/render-firewall.py" "$stage/usr/lib/luminor/sbc/render-firewall.py"
 for component in media signaling; do
     unit=luminor-sbc-$component.service

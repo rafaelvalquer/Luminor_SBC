@@ -293,6 +293,24 @@ O SHA-256 do pacote `0.1.0-lab16` é `9dfabeba475ba2de9b7f28c603d2972e8f428a63cb
 | `reverse-change-sdes-ingress` | `b1ae31f2a475192ecec1a9eeabbb34fedf10953728627aeadd395a9eca65a0db` |
 | `reverse-flow-closed-sdes-both` | `8305f79d0bb2dd90e83b8d45e00bbc83e0e32c6043895c7f1966f56ace2e80c5` |
 
+## Modos de encaminhamento do RTPengine
+
+O serviço mantém `USERSPACE` como padrão. `AUTO` tenta usar uma tabela de kernel dedicada quando o processo consegue acessar o controle em `/proc/rtpengine/control` e verificar a regra IPv4 existente. Quando a tabela está ocupada ou algum requisito falta, o serviço inicia em userspace e registra o motivo. `KERNEL` exige os mesmos requisitos e impede o fallback na inicialização do RTPengine. A geração e a manutenção das regras ficam com a configuração de firewall do host. [Manual do RTPengine 12.5](https://rtpengine.readthedocs.io/en/mr12.5/rtpengine.html)
+
+A sonda NG expõe `forwarding` por fluxo RTP com tráfego. `KERNEL` indica que o último pacote observado pelo kernel é mais recente que o último pacote em userspace. `MIXED` indica que os dois caminhos registraram pacotes no mesmo segundo. Uma sessão com fluxo programado no kernel e sem evidência de pacotes acelerados pode continuar em userspace. Os campos `last_kernel_packet` e `last_user_packet` preservam a evidência disponível. A medição de capacidade segue em campanha separada.
+
+Em 30/11/2026, `AUTO` com tabela dedicada `42` caiu para userspace porque o kernel do contêiner estava sem o módulo. `USERSPACE` também completou o teste NAT. Nos dois ensaios, ambos os fluxos tiveram `last_kernel_packet=0`, tráfego PCMA verificado por tom e zero sessões após BYE. `KERNEL` recusou a inicialização antes da chamada. Um ensaio adicional do launcher empacotado, com usuário sem privilégios, recebeu `pong` em `AUTO` e preservou a saída completa do nftables antes e após a execução. Os dois testes offline cobriram tabela ocupada e a ausência de evidência de pacote acelerado. O controle SRTP com re-INVITE também passou.
+
+| Artefato em `/var/tmp/luminor-p2-forwarding-checkpoint` | SHA-256 |
+| --- | --- |
+| `package/luminor-sbc-config_0.1.0-lab16_all.deb` | `3ae39eb3609d0347e33f46ab5a6f50f73d8887df1e987b3a66f037689dd5a0c2` |
+| `AUTO/sbc.pcap` | `179e028bd22b18e80a9e3697c19245f76b9784f91480782bda1019b628ba1319` |
+| `AUTO/client.pcap` | `116aa92210102c9097efa9956a1ff928b53c24b7a5110705399079ec992b871a` |
+| `USERSPACE/sbc.pcap` | `c42a0fbb07deca533d417df13a031374c29fb2e3b9574bf7d900b644a7986987` |
+| `USERSPACE/client.pcap` | `6ef60f8502e9376465642d014620c4b0c0873b4eb7d93429a1246772ea43f644` |
+
+O teste de aceleração efetiva aguarda uma VM com o módulo disponível e permissão sobre uma tabela dedicada. O SSH da VM alvo voltou a expirar. Para verificar o critério de mídia no ambiente compatível, execute uma chamada PCMA e confronte os marcadores NG com os contadores do kernel de cada fluxo. O runner NAT aceita `LUMINOR_LAB_EXPECT_MEDIA_MODE=KERNEL` para exigir evidência de pacotes acelerados nas duas pernas.
+
 ## Lista e preferência de codecs
 
 Um perfil pode limitar a oferta de áudio aos codecs configurados e preferir um subconjunto na ordem indicada:

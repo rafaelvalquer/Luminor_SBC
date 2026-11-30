@@ -14,6 +14,9 @@ import time
 import rtpengine_ng
 
 
+ROOT = Path(__file__).resolve().parents[1]
+
+
 def listeners_for(transport):
     options = {"udp": "-lun", "tcp": "-ltn", "tls": "-ltn"}
     output = subprocess.check_output(["ss", "-H", options[transport]], text=True, timeout=5)
@@ -119,7 +122,7 @@ def main():
 
         with ExitStack() as engines:
             media = start_engine(
-                engines, ["rtpengine", f"--config-file={media_config}", "--foreground", "--log-stderr"],
+                engines, [sys.executable, "-B", str(ROOT / "installer/rtpengine-runtime.py"), str(media_config)],
                 args.logs / "rtpengine.log",
             )
             wait_for_media(media)

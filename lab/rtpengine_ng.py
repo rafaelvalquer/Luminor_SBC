@@ -22,13 +22,31 @@ def summarize_session(response, call_id):
             for stream in media.get("streams", []):
                 flags = stream.get("flags")
                 stats = stream.get("stats", {})
+                rtp = None if flags is None else "RTP" in flags
+                kernelized = None if flags is None else "kernelized" in flags and "no kernel support" not in flags
+                packets = stats.get("packets")
+                last_kernel = stream.get("last kernel packet")
+                last_user = stream.get("last user packet")
+                forwarding = None
+                if rtp and isinstance(packets, int) and packets > 0:
+                    if not kernelized:
+                        forwarding = "USERSPACE"
+                    elif isinstance(last_kernel, int) and isinstance(last_user, int):
+                        if last_kernel > last_user:
+                            forwarding = "KERNEL"
+                        elif last_user > last_kernel:
+                            forwarding = "USERSPACE"
+                        elif last_kernel > 0:
+                            forwarding = "MIXED"
                 streams.append({
                     "protocol": media.get("protocol"),
                     "local_port": stream.get("local port"),
-                    "rtp": None if flags is None else "RTP" in flags,
-                    "kernelized": (None if flags is None
-                                   else "kernelized" in flags and "no kernel support" not in flags),
-                    "packets": stats.get("packets"),
+                    "rtp": rtp,
+                    "kernelized": kernelized,
+                    "forwarding": forwarding,
+                    "last_kernel_packet": last_kernel,
+                    "last_user_packet": last_user,
+                    "packets": packets,
                     "bytes": stats.get("bytes"),
                     "errors": stats.get("errors"),
                 })

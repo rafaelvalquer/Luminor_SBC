@@ -6,7 +6,9 @@ repo=$(cd -- "$(dirname -- "$0")/.." && pwd)
 out=$(realpath -m -- "${1:?use a new evidence directory}")
 mode=${2:-rtp}
 reinvite=${LUMINOR_LAB_SDES_REINVITE:-0}
+expected_media=${LUMINOR_LAB_EXPECT_MEDIA_MODE:-USERSPACE}
 case $mode in rtp|sdes-ingress|sdes-both) ;; *) exit 2 ;; esac
+case $expected_media in USERSPACE|KERNEL) ;; *) exit 2 ;; esac
 if [[ $reinvite != 0 ]]; then
     [[ $mode != rtp && ( $reinvite == compatible-change || $reinvite == reverse || $reinvite == reverse-change ||
         $reinvite == reverse-flow-closed ) ]] || exit 2
@@ -212,13 +214,16 @@ sleep 3.5
 python3 "$repo/lab/rtpengine_ng.py" list > sessions-active.json
 call_id=$(python3 -c 'import json, sys; call, = json.load(sys.stdin)["calls"]; print(call)' < sessions-active.json)
 python3 "$repo/lab/rtpengine_ng.py" query "$call_id" > streams-active.json
-python3 - <<'PY'
+python3 - "$expected_media" <<'PY'
 import json
 from pathlib import Path
+import sys
 
 streams = [stream for stream in json.loads(Path("streams-active.json").read_text())["streams"] if stream["rtp"]]
-assert len(streams) == 2 and all(stream["kernelized"] is False and stream["packets"] > 0 for stream in streams), streams
-print("PASS: both active RTP streams are forwarding in userspace")
+mode = sys.argv[1]
+evidence = {"KERNEL", "MIXED"} if mode == "KERNEL" else {"USERSPACE"}
+assert len(streams) == 2 and all(stream["forwarding"] in evidence for stream in streams), streams
+print(f"PASS: both active RTP streams have {mode} forwarding evidence")
 PY
 wait "$calling"
 wait "$called"

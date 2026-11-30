@@ -1,0 +1,96 @@
+"""Select the RTPengine forwarding mode without changing host firewall rules."""
+
+import argparse
+from configparser import ConfigParser, Error as ConfigError
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+
+
+RTPENGINE = "/usr/bin/rtpengine"
+KERNEL_CONTROL = Path("/proc/rtpengine/control")
+
+
+def unavailable(table, chain, config):
+    try:
+        KERNEL_CONTROL.stat()
+    except FileNotFoundError:
+        return "kernel module is unavailable in this environment"
+    except PermissionError:
+        return "RTPengine kernel control is not accessible to the service"
+    if not os.access(KERNEL_CONTROL, os.W_OK):
+        return "RTPengine kernel control is not writable by the service"
+    try:
+        checked = subprocess.run(
+            [RTPENGINE, f"--config-file={config}", f"--table={table}", f"--nftables-chain={chain}",
+             "--nftables-base-chain=INPUT", "--nftables-family=ip", "--nftables-status"],
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=3,
+        )
+    except subprocess.TimeoutExpired:
+        return "nftables status did not respond"
+    if checked.returncode:
+        return "existing IPv4 RTPengine firewall rule could not be verified"
+    if (KERNEL_CONTROL.parent / str(table)).exists():
+        return f"kernel table {table} is already in use"
+    return None
+
+
+def command(config, mode):
+    settings = ConfigParser(interpolation=None, strict=False)
+    with config.open(encoding="utf-8") as stream:
+        settings.read_file(stream)
+    section = settings["rtpengine"]
+    for key in ("nftables-start", "nftables-stop", "nftables-status"):
+        if section.getboolean(key, fallback=False):
+            raise ValueError(f"{key} cannot be set on the media service")
+    if section.get("iptables-chain", "").strip():
+        raise ValueError("iptables-chain cannot be set on the media service")
+    if section.getboolean("no-fallback", fallback=False):
+        raise ValueError("select KERNEL with LUMINOR_MEDIA_MODE instead of setting no-fallback")
+    launch = [RTPENGINE, f"--config-file={config}", "--foreground", "--log-stderr", "--nftables-chain="]
+    if mode == "USERSPACE":
+        return launch + ["--table=-1"], "userspace requested"
+
+    raw_table = os.environ.get("LUMINOR_MEDIA_KERNEL_TABLE")
+    if raw_table is None:
+        if mode == "KERNEL":
+            raise ValueError("LUMINOR_MEDIA_KERNEL_TABLE must identify a dedicated table")
+        return launch + ["--table=-1"], "userspace fallback: no dedicated kernel table configured"
+    if not re.fullmatch(r"[0-9]{1,2}", raw_table) or int(raw_table) > 63:
+        raise ValueError("LUMINOR_MEDIA_KERNEL_TABLE must be between 0 and 63")
+    table = int(raw_table)
+    chain = os.environ.get("LUMINOR_MEDIA_NFT_CHAIN", "luminor_rtpengine")
+    if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]{0,31}", chain):
+        raise ValueError("LUMINOR_MEDIA_NFT_CHAIN must be a valid chain name")
+
+    reason = unavailable(table, chain, config)
+    if reason:
+        if mode == "KERNEL":
+            raise ValueError(reason)
+        return launch + ["--table=-1"], f"userspace fallback: {reason}"
+
+    launch.append(f"--table={table}")
+    if mode == "KERNEL":
+        launch.append("--no-fallback")
+    return launch, f"requesting kernel table {table}"
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("config", type=Path)
+    args = parser.parse_args()
+    mode = os.environ.get("LUMINOR_MEDIA_MODE", "USERSPACE")
+    if mode not in {"AUTO", "KERNEL", "USERSPACE"}:
+        parser.error("LUMINOR_MEDIA_MODE must be AUTO, KERNEL or USERSPACE")
+    try:
+        launch, decision = command(args.config, mode)
+        print(f"RTPengine {mode}: {decision}", file=sys.stderr, flush=True)
+        os.execv(launch[0], launch)
+    except (ConfigError, KeyError, OSError, ValueError) as error:
+        parser.exit(1, f"RTPengine {mode}: {error}\n")
+
+
+if __name__ == "__main__":
+    main()
