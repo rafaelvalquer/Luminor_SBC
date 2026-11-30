@@ -308,7 +308,7 @@ if [[ ${LUMINOR_LAB_EXPECT_BLOCK:-0} == 1 || $status == 486 || $exhaust == 1 || 
     sleep .25
     kill -0 "$capture"
     if [[ $cancel == 1 ]]; then
-        python3 "$repo/lab/sipp/check-p5-failover-cancel.py" > "$out/call-results.txt" 2>&1 || call_exit=$?
+        python3 "$repo/lab/sip_cancel.py" > "$out/call-results.txt" 2>&1 || call_exit=$?
     else
     python3 - "$caller_status" "$early" <<'PY' > "$out/call-results.txt" 2>&1 || call_exit=$?
 import socket

@@ -45,7 +45,11 @@ if [[ $sip_info == convert || $sip_info == unnegotiated ]]; then
     [[ -n ${LUMINOR_LAB_P1_NUMBER:-} && -z $dtmf ]] || exit 2
 fi
 limits=()
-if [[ ${LUMINOR_LAB_P2_LIMITS:-} == 1 ]]; then
+p2_limits=${LUMINOR_LAB_P2_LIMITS:-0}
+if [[ $p2_limits == cancel ]]; then
+    [[ $mode == pcma && $transport == udp && -n ${LUMINOR_LAB_P1_NUMBER:-} && -z $dtmf && $sip_info == 0 ]] || exit 2
+    limits=(--max-media-sessions 1 --rtp-timeout 60 --silent-timeout 60 --offer-timeout 60)
+elif [[ $p2_limits == 1 ]]; then
     [[ $mode == pcma && $transport == udp ]] || exit 2
     limits=(--max-media-sessions 1 --rtp-timeout 8 --silent-timeout 8 --offer-timeout 4)
 fi
@@ -145,7 +149,7 @@ if [[ $dtmf_notify == 1 ]]; then
 fi
 cp lab/sipp/p0-*.xml "$out/"
 if [[ -n ${LUMINOR_LAB_P1_NUMBER:-} ]]; then
-    python3 - "$transport" "$out/profile.json" "$dtmf" "${LUMINOR_LAB_P2_LIMITS:-}" "$sip_info" "$strict_payloads" <<'PY'
+    python3 - "$transport" "$out/profile.json" "$dtmf" "$p2_limits" "$sip_info" "$strict_payloads" <<'PY'
 import json
 from pathlib import Path
 import sys
@@ -172,7 +176,7 @@ if sys.argv[5] in ('convert', 'unnegotiated'):
     profile['media_profiles'] = {'dtmf': {'caller': 'rtp', 'callee': 'rtp', 'sip_info_to_rtp': True}}
     for route in profile['routes']:
         route['media_profile'] = 'dtmf'
-if sys.argv[4] == '1':
+if sys.argv[4] in ('1', 'cancel'):
     profile['trunks'].append({'id': 'pbx_secondary', 'direction': 'inbound',
         'address': '192.168.56.41', 'port': 5060, 'transport': sys.argv[1]})
     profile['routes'] += [dict(route, inbound='pbx_secondary') for route in profile['routes']]
@@ -284,6 +288,50 @@ for ((attempt=0; attempt<70; attempt++)); do
 done
 ss -H "$listener_flag" | grep -q '192.168.56.20:5060'
 python3 lab/rtpengine_ng.py list > "$out/sessions-before.json"
+if [[ $p2_limits == cancel ]]; then
+    tcpdump --immediate-mode -ni lo -U -s0 -w "$out/cancel.pcap" 'udp port 5060 or udp port 2223' \
+        > "$out/tcpdump.log" 2>&1 &
+    capture=$!
+    pids+=("$capture")
+    sleep .25
+    kill -0 "$capture"
+    python3 lab/check-p2-rtp-limits.py sip-cancel --number "$number" | tee "$out/cancel.jsonl"
+    kill -TERM "$capture"
+    wait "$capture"
+    tshark -r "$out/cancel.pcap" -Y 'udp.port == 2223' -T fields -e udp.payload |
+        python3 -c 'import json, sys
+with open(sys.argv[1]) as f:
+    _, released = map(json.loads, f)
+session = released["session"].encode()
+session_field = b"7:call-id" + str(len(session)).encode() + b":" + session
+deleted = set()
+confirmed = False
+for line in sys.stdin:
+    cookie, _, body = bytes.fromhex(line).partition(b" ")
+    if session_field in body and b"7:command6:delete" in body:
+        deleted.add(cookie)
+    elif cookie in deleted and b"6:result2:ok" in body:
+        confirmed = True
+if not confirmed:
+    raise SystemExit("missing successful NG delete for the cancelled session")
+print("PASS: captured NG delete acknowledged for the CANCEL session")' "$out/cancel.jsonl" | tee "$out/cleanup.txt"
+    tshark -r "$out/cancel.pcap" -Y 'ip.src == 192.168.56.20 && sip.Method == "INVITE"' \
+        -T fields -e sip.Call-ID | sort -u > "$out/cancel-egress.txt"
+    python3 -c 'import json, sys
+with open(sys.argv[1]) as f:
+    _, released = map(json.loads, f)
+with open(sys.argv[2]) as f:
+    assert f.read().splitlines() == [released["egress_call_id"]]
+print("PASS: only the pending INVITE reached an egress trunk")' "$out/cancel.jsonl" "$out/cancel-egress.txt"
+    LUMINOR_LAB_UAC_IP=192.168.56.41 bash "$repo/lab/sipp/verify-published-call.sh" \
+        "$out/cancel-recovery" 192.168.56.20 "$number" "$uas_ip" | tee "$out/cancel-recovery.log"
+    for peer in uac uas; do
+        grep -Fq "received-$peer.wav: 200 packets, 0 duplicates, 0 missing samples" "$out/cancel-recovery.log"
+    done
+    python3 lab/rtpengine_ng.py list | tee "$out/sessions-after.json" |
+        python3 -c 'import json, sys; assert not json.load(sys.stdin)["calls"]'
+    exit 0
+fi
 if [[ $strict_unsupported == 1 ]]; then
     cd -- "$out"
     python3 - "$number" <<'PY'

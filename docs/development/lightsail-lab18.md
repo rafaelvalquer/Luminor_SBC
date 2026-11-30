@@ -77,3 +77,19 @@ Na rota direta SDES ↔ SDES, os dois endpoints autenticaram e decifraram 200 pa
 | `p2-sdes-direct-lab18/bad-key/call/call.pcap` | `d41b0f82c3fa704b6f341861946d18fe1526d850597ab414585652e04abb0aa5` |
 | `p2-sdes-direct-lab18/offer-plain/rejected-offer.pcap` | `40d13e77caaf9b00b31993b16a15dbb58e192b77776962c3c8b8c65939a6aae8` |
 | `p2-nat-flow-closed-lab18/sbc.pcap` | `28e46aa5ba6c4642041950b23102d410df0c582fc0f53fd245ae43d91a5c7d8b` |
+
+### Liberação da vaga por CANCEL
+
+Nos destinos 7000 e 7001, um INVITE ancorado ocupou a única sessão de mídia enquanto aguardava resposta definitiva. Durante a espera, o trunk secundário recebeu 503 e confirmou com ACK. A lista NG preservou a sessão original e apenas o INVITE original saiu para um tronco.
+
+O CANCEL da sessão pendente recebeu 200. O INVITE recebeu 487, seguido de ACK nas duas pernas. A captura NG registrou `delete` com o identificador da sessão anterior e a resposta `ok` com o mesmo cookie. Nas duas execuções, a lista ficou vazia em 4 ms medidos desde o início do INVITE, com timeout de 60 s. Uma nova chamada do trunk secundário recebeu 200 pacotes PCMA sem duplicatas ou lacunas por ponta, completou BYE e voltou a deixar a lista NG vazia.
+
+Para reproduzir no checkout da bancada, use `LUMINOR_LAB_P2_LIMITS=cancel`, `LUMINOR_LAB_COLLECT_BASELINE=0` e `LUMINOR_LAB_P1_NUMBER=7000` ou `7001` com `lab/run-p0-isolated.sh pcma` e um diretório novo. Use o mesmo diretório de módulos lab18.1 da seção anterior. As licenças e as versões das engines permanecem as mesmas. A regressão de liberação por BYE e oferta ociosa e a de CANCEL após failover também passaram na Lightsail.
+
+| Captura em `~/luminor-lab/evidence/` | SHA-256 |
+| --- | --- |
+| `p2-cancel-lab18/cancel.pcap` | `e94214fbb2d32619dc11b3b9642023c50dfe7df9bae15eb0a7e1c490c91f5968` |
+| `p2-cancel-lab18/cancel-recovery/call.pcap` | `0e52b6650c6b5f23e5dcd0bac78fabfa9e2431e63bc33e198f89901f69fd4778` |
+| `p2-cancel-7001-lab18/cancel.pcap` | `446d279c695883c48b09e7bbe522c3a2e90382847f532f8e699113578f9d51f5` |
+| `p2-cancel-7001-lab18/cancel-recovery/call.pcap` | `98ea9a51a8f517a8a91a211cd8dda737f2ca4cbd0b24ab870c59bc9b3b418402` |
+| `p5-cancel-lab18-regression/call/call.pcap` | `2e83a07afc5cdec9ff15b5275df26fcb2660aa8411c008017d40017c7468a7f8` |

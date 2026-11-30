@@ -8,6 +8,7 @@ import time
 import uuid
 
 from rtpengine_ng import exchange, request
+from sip_cancel import cancel_call
 
 
 def sip_saturation(number):
@@ -53,15 +54,42 @@ def sip_saturation(number):
         raise RuntimeError(f"expected SIP 503 and preserved call, got status={status}, preserved={preserved}")
 
 
+def sip_cancel_recovery(number):
+    if request("list")["calls"]:
+        raise RuntimeError("expected no sessions before the pending INVITE")
+    occupied = []
+
+    def check_pending_capacity():
+        occupied.extend(request("list")["calls"])
+        sip_saturation(number)
+        if len(occupied) != 1 or request("list")["calls"] != occupied:
+            raise RuntimeError(f"expected one pending session during saturation: {occupied}")
+
+    start = time.monotonic()
+    callee = "192.168.56.30" if number == "7000" else "192.168.56.31"
+    egress_call = cancel_call(callee, number, check_pending_capacity)
+    deadline = time.monotonic() + 2
+    while (remaining := request("list")["calls"]) and time.monotonic() < deadline:
+        time.sleep(.05)
+    elapsed = time.monotonic() - start
+    if remaining or elapsed >= 10:
+        raise RuntimeError(f"CANCEL did not release the reserved slot promptly: {remaining} after {elapsed:.3f}s")
+    print(json.dumps({"case": "cancel-released", "session": occupied[0], "egress_call_id": egress_call,
+                      "seconds_from_invite": round(elapsed, 3), "calls": []}))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("scenario", choices=("saturated", "sip-saturated", "expire"))
+    parser.add_argument("scenario", choices=("saturated", "sip-saturated", "sip-cancel", "expire"))
     parser.add_argument("--number", choices=("7000", "7001"), default="7000")
     args = parser.parse_args()
     if os.stat("/proc/self/ns/net").st_ino == os.stat("/proc/1/ns/net").st_ino:
         parser.exit(1, "Run the test only in an isolated net namespace\n")
     if args.scenario == "sip-saturated":
         sip_saturation(args.number)
+        return
+    if args.scenario == "sip-cancel":
+        sip_cancel_recovery(args.number)
         return
     calls = request("list")["calls"]
     call_id = "luminor-test-" + uuid.uuid4().hex
