@@ -15,7 +15,7 @@ Use o perfil TLS mútuo do [guia da P1](trunks-p1.md). Acrescente o objeto `medi
 ]
 ```
 
-`rtp` solicita `RTP/AVP` e `sdes` solicita `RTP/SAVP` com SDES. Uma rota que use SDES exige TLS nas duas pernas para proteger a troca de chaves no SDP. Rotas sem `media_profile` conservam a negociação anterior. Quando o perfil exige SDES no ingresso, o OpenSIPS valida a oferta antes de reservar mídia ou abrir a perna de saída. Quando o perfil exige SDES no egresso, o B2BUA valida cada fluxo ativo da resposta inicial, inclusive em rota direta. Uma oferta ou resposta incompatível resulta em 488 para o chamador. Para chamadas com a política de validação de egresso, respostas provisórias com SDP são suprimidas, re-INVITE é recusado e UPDATE com SDP também é recusado.
+`rtp` solicita `RTP/AVP` e `sdes` solicita `RTP/SAVP` com SDES. Uma rota que use SDES exige TLS nas duas pernas para proteger a troca de chaves no SDP. Rotas sem `media_profile` conservam a negociação anterior. Quando o perfil exige SDES no ingresso, o OpenSIPS valida a oferta antes de reservar mídia ou abrir a perna de saída. Quando o perfil exige SDES no egresso, o B2BUA valida cada fluxo ativo da resposta inicial, inclusive em rota direta, e suprime respostas provisórias com SDP. Uma oferta ou resposta incompatível resulta em 488 para o chamador. O B2BUA recusa re-INVITE e UPDATE com SDP em chamadas com SDES, inclusive em rota direta com SDES apenas no ingresso.
 
 ## Evidências da bancada
 
@@ -54,6 +54,35 @@ done
 Nos cinco casos, o chamador recebeu 488 e confirmou com ACK. O PCAP não registrou tráfego com o tronco de saída, mídia do chamador ou datagramas para o controle NG durante a tentativa. A consulta posterior retornou zero sessões. Os diretórios `plain`, `no-key`, `bad-key`, `mixed` e `empty` em `/var/tmp/luminor-sdes-offer-check` do contêiner `luminor-sbc-lab-tests-20261129` contêm PCAP, `SHA256SUMS` e o resultado NG. O SHA-256 do `.deb` testado em `/var/tmp/luminor-sdes-offer-lab7` é `938bc4afe0e0fbf9177f47d358ec6f7b2456eb06eec40835a7ae597f6345b2bd`. Os hashes dos quatro módulos extraídos conferiram com o manifesto do pacote.
 
 O carregador do instalador aprovou a configuração com os módulos do `.deb`. As regressões confirmaram SDES no ingresso com RTP no egresso, SDES nas duas pernas, dois destinos alternativos após 503, recusa de resposta com chave inválida e failover em UDP. Os casos válidos completaram 200 pacotes PCMA por sentido e os tons esperados. Também passaram quatro testes offline dos utilitários de captura.
+
+### Preservação da mídia na recusa de re-INVITE
+
+O ensaio inicia a chamada e verifica quatro segundos de áudio PCMA. O chamador tenta trocar SRTP por RTP/AVP no mesmo diálogo. Depois de receber 488 e enviar ACK, as pontas trocam mais 200 pacotes por sentido. O destino verifica que o re-INVITE não chegou à sua perna. O chamador autentica SRTP novamente e os dois arquivos de áudio confirmam os tons esperados antes e depois da recusa. O BYE libera a sessão NG.
+
+No contêiner Debian 13.7 amd64 sem rede externa, esse teste passou em rota direta com SDES apenas no ingresso, rota direta com SDES nas duas pernas e rota SDES nas duas pernas com dois destinos alternativos. A rota direta que usava SDES apenas no ingresso passou a usar a mesma política B2BUA das demais rotas SDES. Para repetir o primeiro caso com os módulos do pacote `0.1.0-lab7`:
+
+```bash
+sudo env LUMINOR_LAB_MODULE_DIR="$modules" LUMINOR_LAB_SDES_REINVITE=reject-offer \
+  bash lab/run-p1-tls-isolated.sh /var/tmp/luminor-reinvite-ingress sdes-ingress
+```
+
+| Ensaio em `/var/tmp/luminor-reinvite-policy` do contêiner | SHA-256 de `call/call.pcap` |
+| --- | --- |
+| `ingress` | `d56c8ffaadcfe051fea6c9ee9590cd2ae6fd2bfbf893c02e42787e204b21d6ec` |
+| `both` | `ec8349daa2a74bfe80f0a7736bd302af9934841e74f7acafc9a27c4beff1d23a` |
+| `retry` | `043edd46e39ca0df4d6eee7d8d05ae37bf7335945f22cdc54cd661cb63536e73` |
+
+### Re-INVITE compatível e perda de ancoragem
+
+O modo de laboratório `LUMINOR_LAB_SDES_REINVITE=compatible` envia uma nova oferta RTP/SAVP no diálogo com a versão SDP incrementada. O teste exige 200 correspondente ao re-INVITE, ACK em ambas as pernas e mais 200 pacotes PCMA autenticados por ponta. A configuração publicada devolveu 488 em `/var/tmp/luminor-reinvite-compatible-baseline`.
+
+Uma configuração temporária do contêiner permitiu o re-INVITE com oferta SDES válida. O teste passou em rota direta e após dois destinos alternativos, com tons em 20/20 janelas nas duas pontas e zero sessões após BYE. Em outro ensaio da mesma cópia, a suspensão do processo RTPengine da chamada provocou timeout no controle NG. O tronco recebeu o SDP com o IP e a porta originais do chamador. A política publicada mantém a recusa de re-INVITE SDES até que o B2BUA impeça esse encaminhamento e trate respostas incompatíveis ou sem ancoragem durante a renegociação.
+
+| Ensaio em `/var/tmp` do contêiner | SHA-256 de `call/call.pcap` |
+| --- | --- |
+| `luminor-reinvite-trial/run` | `35530a08c28edd839b7cce8d1dd490bb6bb7f4b7c610334d8d7eb09e5995d6e7` |
+| `luminor-reinvite-vetted-trial/retry` | `09a36341aa5c14238d8e887188ec50ac949e1b235ae20c093953f472aa46ce4a` |
+| `luminor-reinvite-vetted-trial/relay-stop` | `de9f1f5037b36f2f763189b98e9138c59420717a2b8d6317e7f1fa9f1a46a2ba` |
 
 [OpenSIPS RTP Relay](https://docs.opensips.org/manual/3-6/modules/rtp_relay/) · [Protocolo de controle do RTPengine](https://github.com/sipwise/rtpengine/blob/mr12.5/docs/ng_control_protocol.md)
 

@@ -39,6 +39,12 @@ sed "s/7000/$number/g" "${5:-$scenarios/p0-uac.xml}" > uac.xml
 sdes=${LUMINOR_LAB_SDES_CALLEE:-0}
 sdes_caller=${LUMINOR_LAB_SDES_CALLER:-0}
 reject_sdes=${LUMINOR_LAB_REJECT_SDES_ANSWER:-0}
+reinvite=${LUMINOR_LAB_SDES_REINVITE:-0}
+if [[ $reinvite == compatible ]]; then
+    [[ $transport == tls && $sdes == 1 && $sdes_caller == 1 && $reject_sdes == 0 ]]
+elif [[ $reinvite == reject-offer ]]; then
+    [[ $transport == tls && $sdes_caller == 1 && $reject_sdes == 0 ]]
+fi
 sdes_options=()
 if [[ $reject_sdes != 0 ]]; then
     [[ $transport == tls && $sdes == 1 ]]
@@ -81,7 +87,7 @@ if [[ $transport == tls ]]; then
     sed -i 's/\[transport\]/TLS/g; s/\[remote_ip\]:\[remote_port\]/192.168.56.20:5061/g; s/INVITE sip:/INVITE sips:/' uac.xml
     sed -i 's/\[transport\]/TLS/g; s/\[local_port\]/5061/g' uas.xml
 fi
-if [[ ${LUMINOR_LAB_SDES_REINVITE:-0} == 1 ]]; then
+if [[ $reinvite == 1 ]]; then
     [[ $transport == tls && $sdes == 1 && $sdes_caller == 0 && $reject_sdes == 0 ]]
     python3 - <<'PY'
 from pathlib import Path
@@ -113,6 +119,7 @@ capture=$!
 if [[ $sdes == 1 || $sdes_caller == 1 ]]; then
     [[ $transport == tls ]]
     if [[ $sdes == 0 ]]; then sdes_options=(--answer-mode rtp); fi
+    if [[ $reinvite == compatible || $reinvite == reject-offer ]]; then sdes_options+=(--reinvite "$reinvite"); fi
     python3 "$scenarios/sdes-uas.py" "$uas" "$callee_port" "$sbc" "${sdes_options[@]}" > uas.log 2>&1 &
 else
     sipp -sf uas.xml -i "$uas" -p "$callee_port" -mi "$uas" "${sipp_transport[@]}" \
@@ -124,6 +131,7 @@ kill -0 "$capture" "$callee"
 if [[ $sdes_caller == 1 ]]; then
     caller_options=(--caller)
     if [[ $reject_sdes != 0 ]]; then caller_options+=(--expect-rejection); fi
+    if [[ $reinvite == compatible || $reinvite == reject-offer ]]; then caller_options+=(--reinvite "$reinvite"); fi
     python3 "$scenarios/sdes-uas.py" 192.168.56.10 "$sip_port" "$sbc" "${caller_options[@]}" > uac.log 2>&1
 else
     sipp "$sbc:$sip_port" -sf uac.xml -i 192.168.56.10 -p 5060 -mi 192.168.56.10 "${sipp_transport[@]}" \
@@ -146,7 +154,7 @@ if [[ $reject_sdes != 0 ]]; then
     exit 0
 fi
 if [[ $transport == tls ]]; then
-    if [[ ${LUMINOR_LAB_SDES_REINVITE:-0} == 1 ]]; then
+    if [[ $reinvite == 1 ]]; then
         grep -Eh '^SIP/2.0 488 ' uac_*_messages.log > rejected-reinvite.txt
     fi
     if [[ ${LUMINOR_LAB_SDES_DISABLED_VIDEO:-0} == 1 ]]; then
@@ -178,4 +186,16 @@ else
     python3 "$scenarios/extract-pcma.py" call.pcap received-uas.wav --sbc "$sbc" --endpoint "$uas" --port 22000
 fi
 python3 "$scenarios/check-pcma-tones.py" received-uac.wav received-uas.wav | tee tones.txt
+if [[ $reinvite == compatible ]]; then
+    grep -Fx 'PASS: caller acknowledged re-INVITE and decrypted 200 more PCMA packets' uac.log
+    grep -Fx 'PASS: destination received and acknowledged re-INVITE and decrypted 200 more PCMA packets' uas.log
+elif [[ $reinvite == reject-offer ]]; then
+    grep -Fx 'PASS: caller acknowledged rejected re-INVITE and decrypted 200 more PCMA packets' uac.log
+fi
+if [[ $reinvite == compatible || $reinvite == reject-offer ]]; then
+    for peer in uac uas; do
+        ffmpeg -v error -f alaw -ar 8000 -ac 1 -i "received-$peer-reinvite.alaw" "received-$peer-reinvite.wav"
+    done
+    python3 "$scenarios/check-pcma-tones.py" received-uac-reinvite.wav received-uas-reinvite.wav | tee tones-reinvite.txt
+fi
 sha256sum call.pcap > SHA256SUMS

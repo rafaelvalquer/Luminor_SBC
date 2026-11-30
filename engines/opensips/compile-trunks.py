@@ -713,7 +713,7 @@ def render_probe_selection(route, number_uri, domain_proxy):
     return lines
 
 
-def render_routes(routes, listener, digest, secure_egress, domain_proxy=False):
+def render_routes(routes, listener, digest, secure_profiles, domain_proxy=False):
     lines = [f'if ($rd != "{listener}") {{',
              '    send_reply(404, "Unknown Trunk Destination");', "    exit;", "}",
              "t_check_trans();",
@@ -750,7 +750,7 @@ def render_routes(routes, listener, digest, secure_egress, domain_proxy=False):
         elif tariffed:
             lines.extend(f'    {line}' for line in render_tariff_selection(route.group))
         failover = route.group and route.group.failover_retries
-        if failover or route.media in secure_egress:
+        if failover or route.media in secure_profiles:
             lines.append('    $var(b2b_policy) = 1;')
         if failover:
             alternatives = route.group.members[1:1 + route.group.failover_retries]
@@ -1143,11 +1143,11 @@ def read_profile(profile):
 def compile_profile(profile, config):
     listener, trunks, digest, profiles, transports, routes, header_rules = read_profile(profile)
     domain_proxy = any(route.request_domain for route in routes)
-    secure_egress = {name for name, media in profiles.items() if media.callee == "sdes"}
-    destinations = render_routes(routes, listener, digest, secure_egress, domain_proxy)
+    secure_profiles = {name for name, media in profiles.items() if media.uses_sdes}
+    destinations = render_routes(routes, listener, digest, secure_profiles, domain_proxy)
     response_rules = [rule for rule in header_rules if rule.response]
     mappings = read_response_code_map(profile.get("response_code_map", {}))
-    if any(route.media in secure_egress or (route.group and route.group.failover_retries) for route in routes):
+    if any(route.media in secure_profiles or (route.group and route.group.failover_retries) for route in routes):
         destinations.insert(0, '$var(b2b_policy) = 0;')
         config = render_b2b_policy(config, domain_proxy)
     if response_rules or mappings:
