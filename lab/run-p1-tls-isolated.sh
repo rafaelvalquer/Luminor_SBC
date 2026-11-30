@@ -6,16 +6,18 @@ repo=$(cd -- "$(dirname -- "$0")/.." && pwd)
 out=$(realpath -m -- "${1:?use a new evidence directory}")
 mode=${2:-valid}
 offer=${LUMINOR_LAB_SDES_OFFER:-secure}
+reinvite=${LUMINOR_LAB_SDES_REINVITE:-0}
 case $mode in
     valid|invalid-egress|sdes-ingress|sdes-both) ;;
     *) exit 2 ;;
 esac
 [[ $offer == secure || $mode == sdes-ingress || $mode == sdes-both ]] || exit 2
+[[ $reinvite != relay-timeout || ( $mode == sdes-both && $offer == secure ) ]] || exit 2
 if [[ ${3:-} != --inside ]]; then
     exec unshare --net -- "$BASH" "$0" "$out" "$mode" --inside
 fi
 if [[ $(readlink /proc/self/ns/net) == "$(readlink /proc/1/ns/net)" ]] ||
-   [[ $(ip -o link show | wc -l) != 1 ]]; then
+   [[ $(ip -o link show | wc -l) != 1 || -n $(ip route show default) ]]; then
     echo 'Lab requires a new namespace containing only loopback' >&2
     exit 1
 fi
@@ -49,6 +51,25 @@ if sys.argv[2] in ("sdes-ingress", "sdes-both"):
 (directory / "profile.json").write_text(json.dumps(profile))
 PY
 python3 engines/opensips/compile-trunks.py "$d/profile.json" --out "$d/generated.cfg"
+if [[ $reinvite == relay-timeout ]]; then
+    python3 - "$d/generated.cfg" <<'PY'
+from pathlib import Path
+import sys
+
+config = Path(sys.argv[1])
+text = config.read_text()
+guard = '(is_method("INVITE") || (is_method("UPDATE") && $rb != NULL)))'
+if text.count(guard) != 1:
+    raise SystemExit("Expected the production B2BUA request guard")
+# Expose only valid SDES re-INVITE to the native media failure path in this namespace.
+text = text.replace(guard, '((is_method("INVITE") && !b2b_has_valid_sdes()) || (is_method("UPDATE") && $rb != NULL)))')
+socket = 'modparam("rtpengine", "rtpengine_sock", "udp:127.0.0.1:2223")\n'
+if text.count(socket) != 1:
+    raise SystemExit("Expected the isolated RTPengine NG socket")
+config.write_text(text.replace(socket, socket + 'modparam("rtpengine", "rtpengine_retr", 1)\n'
+                              'modparam("rtpengine", "rtpengine_disable_tout", 1)\n'))
+PY
+fi
 mv "$d/generated.cfg" "$d/config/opensips.cfg"
 ip link set lo up
 for i in 10 20 30; do ip addr add "192.168.56.$i/32" dev lo; done
@@ -59,6 +80,10 @@ python3 -u lab/run-p0-sbc.py --config-dir "$d/config" --module-dir "${LUMINOR_LA
 engine=$!; pids+=("$engine")
 for i in $(seq 1 60); do grep -q 'Listeners available' "$out/launcher.log" && break; kill -0 "$engine"; sleep .25; done
 grep 'Listeners available' "$out/launcher.log"
+if [[ $reinvite == relay-timeout ]]; then
+    export LUMINOR_LAB_RELAY_PID=$(pgrep -P "$engine" -x rtpengine)
+    [[ $LUMINOR_LAB_RELAY_PID =~ ^[0-9]+$ ]]
+fi
 cd "$out"
 python3 - "$d" "$mode" <<'PY' | tee ingress-negative.txt
 from pathlib import Path

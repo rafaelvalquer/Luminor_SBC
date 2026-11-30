@@ -31,6 +31,7 @@ patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-guard-b2b-shutdown.patch"
 patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-hmr-bodyless-reply.patch"
 patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-hmr-map-final-status.patch"
 patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-validate-b2b-sdes-offer.patch"
+patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-reject-unanchored-reinvite.patch"
 if ! make -j2 modules modules='modules/tm modules/rtp_relay modules/b2b_logic modules/b2b_entities' > "$out/build.log" 2>&1; then
     tail -n 40 "$out/build.log" >&2
     exit 1

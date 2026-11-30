@@ -40,7 +40,7 @@ sdes=${LUMINOR_LAB_SDES_CALLEE:-0}
 sdes_caller=${LUMINOR_LAB_SDES_CALLER:-0}
 reject_sdes=${LUMINOR_LAB_REJECT_SDES_ANSWER:-0}
 reinvite=${LUMINOR_LAB_SDES_REINVITE:-0}
-if [[ $reinvite == compatible ]]; then
+if [[ $reinvite == compatible || $reinvite == relay-timeout ]]; then
     [[ $transport == tls && $sdes == 1 && $sdes_caller == 1 && $reject_sdes == 0 ]]
 elif [[ $reinvite == reject-offer ]]; then
     [[ $transport == tls && $sdes_caller == 1 && $reject_sdes == 0 ]]
@@ -119,7 +119,7 @@ capture=$!
 if [[ $sdes == 1 || $sdes_caller == 1 ]]; then
     [[ $transport == tls ]]
     if [[ $sdes == 0 ]]; then sdes_options=(--answer-mode rtp); fi
-    if [[ $reinvite == compatible || $reinvite == reject-offer ]]; then sdes_options+=(--reinvite "$reinvite"); fi
+    if [[ $reinvite != 0 && $reinvite != 1 ]]; then sdes_options+=(--reinvite "$reinvite"); fi
     python3 "$scenarios/sdes-uas.py" "$uas" "$callee_port" "$sbc" "${sdes_options[@]}" > uas.log 2>&1 &
 else
     sipp -sf uas.xml -i "$uas" -p "$callee_port" -mi "$uas" "${sipp_transport[@]}" \
@@ -131,7 +131,7 @@ kill -0 "$capture" "$callee"
 if [[ $sdes_caller == 1 ]]; then
     caller_options=(--caller)
     if [[ $reject_sdes != 0 ]]; then caller_options+=(--expect-rejection); fi
-    if [[ $reinvite == compatible || $reinvite == reject-offer ]]; then caller_options+=(--reinvite "$reinvite"); fi
+    if [[ $reinvite != 0 && $reinvite != 1 ]]; then caller_options+=(--reinvite "$reinvite"); fi
     python3 "$scenarios/sdes-uas.py" 192.168.56.10 "$sip_port" "$sbc" "${caller_options[@]}" > uac.log 2>&1
 else
     sipp "$sbc:$sip_port" -sf uac.xml -i 192.168.56.10 -p 5060 -mi 192.168.56.10 "${sipp_transport[@]}" \
@@ -191,8 +191,10 @@ if [[ $reinvite == compatible ]]; then
     grep -Fx 'PASS: destination received and acknowledged re-INVITE and decrypted 200 more PCMA packets' uas.log
 elif [[ $reinvite == reject-offer ]]; then
     grep -Fx 'PASS: caller acknowledged rejected re-INVITE and decrypted 200 more PCMA packets' uac.log
+elif [[ $reinvite == relay-timeout ]]; then
+    grep -Fx 'PASS: caller acknowledged re-INVITE 503 and decrypted 200 more PCMA packets' uac.log
 fi
-if [[ $reinvite == compatible || $reinvite == reject-offer ]]; then
+if [[ $reinvite != 0 && $reinvite != 1 ]]; then
     for peer in uac uas; do
         ffmpeg -v error -f alaw -ar 8000 -ac 1 -i "received-$peer-reinvite.alaw" "received-$peer-reinvite.wav"
     done

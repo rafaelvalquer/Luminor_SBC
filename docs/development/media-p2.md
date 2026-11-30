@@ -76,13 +76,31 @@ sudo env LUMINOR_LAB_MODULE_DIR="$modules" LUMINOR_LAB_SDES_REINVITE=reject-offe
 
 O modo de laboratório `LUMINOR_LAB_SDES_REINVITE=compatible` envia uma nova oferta RTP/SAVP no diálogo com a versão SDP incrementada. O teste exige 200 correspondente ao re-INVITE, ACK em ambas as pernas e mais 200 pacotes PCMA autenticados por ponta. A configuração publicada devolveu 488 em `/var/tmp/luminor-reinvite-compatible-baseline`.
 
-Uma configuração temporária do contêiner permitiu o re-INVITE com oferta SDES válida. O teste passou em rota direta e após dois destinos alternativos, com tons em 20/20 janelas nas duas pontas e zero sessões após BYE. Em outro ensaio da mesma cópia, a suspensão do processo RTPengine da chamada provocou timeout no controle NG. O tronco recebeu o SDP com o IP e a porta originais do chamador. A política publicada mantém a recusa de re-INVITE SDES até que o B2BUA impeça esse encaminhamento e trate respostas incompatíveis ou sem ancoragem durante a renegociação.
+Uma configuração temporária do contêiner permitiu o re-INVITE com oferta SDES válida. O teste passou em rota direta e após dois destinos alternativos, com tons em 20/20 janelas nas duas pontas e zero sessões após BYE. Em outro ensaio da mesma cópia, a suspensão do processo RTPengine da chamada provocou timeout no controle NG. O tronco recebeu o SDP com o IP e a porta originais do chamador.
 
 | Ensaio em `/var/tmp` do contêiner | SHA-256 de `call/call.pcap` |
 | --- | --- |
 | `luminor-reinvite-trial/run` | `35530a08c28edd839b7cce8d1dd490bb6bb7f4b7c610334d8d7eb09e5995d6e7` |
 | `luminor-reinvite-vetted-trial/retry` | `09a36341aa5c14238d8e887188ec50ac949e1b235ae20c093953f472aa46ce4a` |
 | `luminor-reinvite-vetted-trial/relay-stop` | `de9f1f5037b36f2f763189b98e9138c59420717a2b8d6317e7f1fa9f1a46a2ba` |
+
+#### Timeout do RTPengine durante a oferta
+
+Os módulos `0.1.0-lab8` impedem que o TM transmita um INVITE com SDP quando a sessão ancorada não pode ser localizada ou o callback do RTP Relay falha. O B2BUA devolve 503 ao originador quando o envio do re-INVITE falha entre as duas pernas estabelecidas. A política publicada mantém a recusa de re-INVITE SDES enquanto se verifica o tratamento de respostas incompatíveis, falhas de ancoragem na resposta e a preservação da sessão quando o tronco recusa a renegociação.
+
+Em 29/11/2026, o modo de laboratório `relay-timeout` suspendeu apenas o processo RTPengine do namespace de teste durante uma oferta SDES válida. Com os módulos anteriores o destino registrou um INVITE indevido. Com `lab8`, o NG confirmou timeout, o chamador recebeu 503 e enviou ACK, e o destino verificou que nenhum re-INVITE chegou. Após a retomada do processo, cada ponta autenticou 200 pacotes PCMA, confirmados pelos tons de 440 e 880 Hz em 20/20 janelas. O BYE deixou a lista NG vazia.
+
+```bash
+sudo env LUMINOR_LAB_MODULE_DIR="$modules" LUMINOR_LAB_SDES_REINVITE=relay-timeout \
+  bash lab/run-p1-tls-isolated.sh /var/tmp/luminor-reinvite-timeout sdes-both
+```
+
+| Ensaio em `/var/tmp` do contêiner | SHA-256 de `call/call.pcap` |
+| --- | --- |
+| `luminor-reinvite-lab7-timeout` | `2e4ed4a528875826c5c9126ef494ca2d9ddf1a63eb4b2477b0a5ed19becca5b0` |
+| `luminor-reinvite-lab8-timeout` | `5f7c177765b5d66c57bcfba28939721443976522fc5f53d5c399b27d213bf153` |
+
+O `.deb` em `/var/tmp/luminor-reinvite-lab8` do contêiner `luminor-sbc-lab-tests-20261129` tem SHA-256 `d77a66cf39e9b9657d7bccdfca663a60e374e43bf9c19276b3630856477f6413`. Os quatro módulos extraídos conferiram com o manifesto. Passaram a validação de configuração pelo instalador, as regressões de bloqueio de failover com 503, CANCEL, mídia em UDP e TLS, SDES em rota direta e quatro testes offline dos utilitários de captura. Com `lab8` na cópia experimental, os controles de re-INVITE válido continuaram passando em rota direta e com dois destinos alternativos. Os artefatos estão em `/var/tmp/luminor-reinvite-lab8-compatible`.
 
 [OpenSIPS RTP Relay](https://docs.opensips.org/manual/3-6/modules/rtp_relay/) · [Protocolo de controle do RTPengine](https://github.com/sipwise/rtpengine/blob/mr12.5/docs/ng_control_protocol.md)
 

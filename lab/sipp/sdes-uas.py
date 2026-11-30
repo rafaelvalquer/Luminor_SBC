@@ -2,16 +2,38 @@
 
 import argparse
 import base64
+from contextlib import contextmanager, nullcontext
 import os
 from pathlib import Path
 import re
 import select
+import signal
 import socket
 import struct
 import threading
 import time
 
 from pylibsrtp import Policy, Session
+
+
+@contextmanager
+def suspend_lab_relay():
+    pid = int(os.environ["LUMINOR_LAB_RELAY_PID"])
+    process = Path(f"/proc/{pid}")
+    namespace = Path("/proc/self/ns/net").readlink()
+    fd = os.pidfd_open(pid)
+    try:
+        if (namespace == Path("/proc/1/ns/net").readlink() or
+                namespace != (process / "ns/net").readlink() or
+                (process / "comm").read_text().strip() != "rtpengine"):
+            raise RuntimeError("expected the RTPengine process in the isolated lab namespace")
+        signal.pidfd_send_signal(fd, signal.SIGSTOP)
+        try:
+            yield
+        finally:
+            signal.pidfd_send_signal(fd, signal.SIGCONT)
+    finally:
+        os.close(fd)
 
 
 def message(stream):
@@ -151,7 +173,7 @@ def run(address, signaling_port, sbc, answer_mode, reinvite):
                 media_after = exchange_tones(media, (sbc, int(report[1])), incoming, outgoing, "uas", 200)
                 Path("received-uas-reinvite.alaw").write_bytes(media_after)
                 print("PASS: destination received and acknowledged re-INVITE and decrypted 200 more PCMA packets")
-            elif reinvite == "reject-offer":
+            elif reinvite in ("reject-offer", "relay-timeout"):
                 # Start the second burst only after the caller's next media packet arrives.
                 ready, _, _ = select.select([connection, media], [], [], 6)
                 if connection in ready:
@@ -250,15 +272,21 @@ def run_caller(sbc, signaling_port, expect_rejection, offer_mode, reinvite):
             Path("received-uac-reinvite.alaw").write_bytes(media_after)
             print("PASS: caller acknowledged re-INVITE and decrypted 200 more PCMA packets")
             bye_sequence = 3
-        elif reinvite == "reject-offer":
-            plain = re.sub(r"^a=crypto:[^\r\n]*\r\n", "", offer, flags=re.M)
-            plain = plain.replace("o=sdes 1 1 ", "o=sdes 1 2 ").replace("RTP/SAVP", "RTP/AVP")
-            branch = send(connection, "INVITE", uri, headers["to"], 2, plain)
-            reheaders, _ = final_response(stream, expected="488")
+        elif reinvite in ("reject-offer", "relay-timeout"):
+            reoffer = offer.replace("o=sdes 1 1 ", "o=sdes 1 2 ")
+            relay_timeout = reinvite == "relay-timeout"
+            if not relay_timeout:
+                reoffer = re.sub(r"^a=crypto:[^\r\n]*\r\n", "", reoffer, flags=re.M).replace("RTP/SAVP", "RTP/AVP")
+            with suspend_lab_relay() if relay_timeout else nullcontext():
+                branch = send(connection, "INVITE", uri, headers["to"], 2, reoffer)
+                reheaders, _ = final_response(stream, expected="503" if relay_timeout else "488")
+            if reheaders["call-id"] != call_id or reheaders["cseq"] != "2 INVITE":
+                raise RuntimeError("expected final response to the re-INVITE in the established dialog")
             send(connection, "ACK", uri, reheaders["to"], 2, branch=branch)
             media_after = exchange_tones(media, destination, incoming, outgoing, "uac", 200)
             Path("received-uac-reinvite.alaw").write_bytes(media_after)
-            print("PASS: caller acknowledged rejected re-INVITE and decrypted 200 more PCMA packets")
+            result = "re-INVITE 503" if relay_timeout else "rejected re-INVITE"
+            print(f"PASS: caller acknowledged {result} and decrypted 200 more PCMA packets")
             bye_sequence = 3
         send(connection, "BYE", uri, headers["to"], bye_sequence)
         final_response(stream)
@@ -273,7 +301,7 @@ if __name__ == "__main__":
     parser.add_argument("--answer-mode", choices=("plain", "mixed", "no-key", "bad-key", "secure", "disabled-video", "rtp"), default="secure")
     parser.add_argument("--caller", action="store_true")
     parser.add_argument("--expect-rejection", action="store_true")
-    parser.add_argument("--reinvite", choices=("compatible", "reject-offer"))
+    parser.add_argument("--reinvite", choices=("compatible", "reject-offer", "relay-timeout"))
     parser.add_argument("--offer-mode", choices=("secure", "plain", "no-key", "bad-key", "mixed", "empty"), default="secure")
     args = parser.parse_args()
     if args.caller:

@@ -1,0 +1,135 @@
+--- a/modules/rtp_relay/rtp_relay_ctx.c
++++ b/modules/rtp_relay/rtp_relay_ctx.c
+@@ -656,7 +656,7 @@
+ static void rtp_relay_b2b_tm_req(struct cell* t, int type, struct tmcb_params *p)
+ {
+ 	struct rtp_relay_session info;
+-	int last_branch, ltype = RTP_RELAY_CALLER;
++	int last_branch, ltype = RTP_RELAY_CALLER, anchored_invite, ret;
+ 	struct rtp_relay_sess *sess = NULL;
+ 	struct rtp_relay_leg *leg, *peer_leg;
+ 	struct rtp_relay_ctx *ctx = (*p->param);
+@@ -675,6 +675,7 @@
+ 	}
+
+ 	body = get_body_part(p->req, TYPE_APPLICATION, SUBTYPE_SDP);
++	anchored_invite = p->req->REQ_METHOD == METHOD_INVITE && body && body->len;
+ 	if (p->req->REQ_METHOD == METHOD_ACK && (!body || body->len == 0))
+ 		return;
+
+@@ -684,12 +685,12 @@
+
+ 	if (parse_headers(p->req, HDR_TO_F, 0) < 0 || !p->req->to || parse_to_header(p->req) < 0) {
+ 		LM_ERR("could not parse To header\n");
+-		return;
++		goto failed;
+ 	}
+ 	peer_leg = rtp_relay_get_peer_leg_ctx(ctx, p->req);
+ 	if (!peer_leg) {
+ 		LM_ERR("could not find a pending peer leg!\n");
+-		return;
++		goto failed;
+ 	}
+ 	/* if there is a tag, we should find the leg based on the tag */
+ 	if (get_to(p->req)->tag_value.len) {
+@@ -697,7 +698,7 @@
+ 				RTP_RELAY_ALL_BRANCHES);
+ 		if (!leg) {
+ 			LM_DBG("no leg involved\n");
+-			return;
++			goto failed;
+ 		}
+ 	} else {
+ 		leg = rtp_relay_get_leg(ctx, NULL, last_branch);
+@@ -705,7 +706,7 @@
+ 			leg = rtp_relay_new_leg(ctx, NULL, last_branch);
+ 			if (!leg) {
+ 				LM_ERR("could not create a new leg\n");
+-				return;
++				goto failed;
+ 			}
+ 		}
+ 	}
+@@ -719,6 +720,10 @@
+ 			sess = NULL;
+ 		}
+ 	}
++	if (!sess && anchored_invite && get_to(p->req)->tag_value.len) {
++		LM_ERR("no established RTP session for local re-INVITE\n");
++		goto failed;
++	}
+ 	if (!sess) {
+ 		/* check if there is an existing session with the new leg,
+ 		 * otherwise create a new one */
+@@ -727,7 +732,7 @@
+ 			LM_ERR("unknown session\n");
+ 			if (p->req->REQ_METHOD == METHOD_INVITE && !get_to(p->req)->tag_value.len)
+ 				p->req->msg_flags |= FL_TM_LOCAL_BLOCKED;
+-			return;
++			goto failed;
+ 		}
+ 		if (sess->legs[RTP_RELAY_CALLEE] == peer_leg) {
+ 			ltype = RTP_RELAY_CALLEE;
+@@ -750,7 +755,7 @@
+ 	param = shm_malloc(sizeof *param);
+ 	if (!param) {
+ 		LM_ERR("no more shm memory!\n");
+-		return;
++		goto failed;
+ 	}
+ 	RTP_RELAY_CTX_REF(ctx);
+ 	param->ctx = ctx;
+@@ -760,7 +765,7 @@
+ 				rtp_relay_b2b_tm_reply, param, rtp_relay_b2b_reply_free)!=1) {
+ 		RTP_RELAY_CTX_UNREF(ctx);
+ 		LM_ERR("cannot register new callback!\n");
+-		return;
++		goto failed;
+ 	}
+
+ 	memset(&info, 0, sizeof info);
+@@ -774,13 +779,17 @@
+
+ 	LM_RTP_DBG("sess=%p late=%d ongoing=%d index=%d\n",
+ 			sess, rtp_sess_late(sess), rtp_sess_ongoing(sess), sess->index);
+-	if (!rtp_sess_late(sess) && !rtp_sess_ongoing(sess)) {
+-		if (rtp_relay_offer(&info, ctx, sess, ltype, NULL) < 0 &&
+-				p->req->REQ_METHOD == METHOD_INVITE && !get_to(p->req)->tag_value.len)
+-			p->req->msg_flags |= FL_TM_LOCAL_BLOCKED;
+-	} else {
+-		rtp_relay_answer(&info, ctx, sess, ltype, NULL);
+-	}
++	if (!rtp_sess_late(sess) && !rtp_sess_ongoing(sess))
++		ret = rtp_relay_offer(&info, ctx, sess, ltype, NULL);
++	else
++		ret = rtp_relay_answer(&info, ctx, sess, ltype, NULL);
++	if (ret >= 0)
++		return;
++
++failed:
++	/* An INVITE for an anchored call must never carry the original SDP. */
++	if (anchored_invite)
++		p->req->msg_flags |= FL_TM_LOCAL_BLOCKED;
+ }
+
+ static void rtp_relay_b2b_new_local(struct cell* t, int type, struct tmcb_params *ps)
+--- a/modules/b2b_logic/logic.c
++++ b/modules/b2b_logic/logic.c
+@@ -1569,6 +1569,17 @@
+ 		if(b2b_api.send_request(&req_data) < 0)
+ 		{
+ 			LM_ERR("Sending request failed [%.*s]\n", peer->key.len, peer->key.s);
++			if (request_id == B2B_INVITE && entity->state == B2BL_ENT_CONFIRMED &&
++					peer->state == B2BL_ENT_CONFIRMED && !peer->next && !peer->prev) {
++				memset(&rpl_data, 0, sizeof(rpl_data));
++				PREP_RPL_DATA(entity);
++				rpl_data.method = METHOD_INVITE;
++				rpl_data.code = 503;
++				rpl_data.text = &str_init("Service Unavailable");
++				if (b2b_api.send_reply(&rpl_data) < 0)
++					LM_ERR("failed to reject unsent re-INVITE\n");
++				goto done;
++			}
+ 		}
+ 		if (request_id != B2B_ACK)
+ 			peer->flags &= ~ENTITY_FL_REPLY_RECEIVED;
