@@ -79,13 +79,23 @@ def main():
     parser.add_argument("--uas", type=IPv4Address, default=IPv4Address("192.168.56.30"))
     parser.add_argument("--retransmit", action="store_true")
     parser.add_argument("--notification-sessions", type=Path)
+    frame = parser.add_mutually_exclusive_group()
+    frame.add_argument("--through-frame", type=int)
+    frame.add_argument("--after-frame", type=int)
     args = parser.parse_args()
     if args.notification_sessions and args.mode != "keep":
         parser.error("--notification-sessions requires keep mode")
     payload_filter = "rtp.p_type == 101"
     if args.mode.startswith("mixed-"):
         payload_filter += " || rtp.p_type == 96"
-    command = ["tshark", "-n", "-r", args.capture, "-Y", payload_filter, "-T", "fields"]
+    command = ["tshark", "-n", "-r", args.capture]
+    if args.through_frame is not None or args.after_frame is not None:
+        command.extend(("-d", "udp.port==21000,rtp", "-d", "udp.port==22000,rtp"))
+        if args.through_frame is not None:
+            payload_filter = f"({payload_filter}) && frame.number <= {args.through_frame}"
+        else:
+            payload_filter = f"({payload_filter}) && frame.number > {args.after_frame}"
+    command.extend(("-Y", payload_filter, "-T", "fields"))
     for field in ("ip.src", "ip.dst", "rtp.seq", "rtp.timestamp", "rtp.marker", "rtp.payload"):
         command.extend(("-e", field))
     try:

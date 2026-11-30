@@ -14,6 +14,8 @@ deb=$(realpath -- "$5")
 sha=$6
 sbc=$7
 d=$(realpath -m -- "$8")
+services_only=${LUMINOR_LAB_P3_SERVICES_ONLY:-0}
+[[ $services_only == 0 || $services_only == 1 ]] || exit 2
 repo=$(cd -- "$(dirname -- "$0")/.." && pwd)
 cd -- "$repo"
 for digest in "$module_sha" "$media_sha" "$sha"; do [[ $digest =~ ^[[:xdigit:]]{64}$ ]] || exit 2; done
@@ -27,6 +29,8 @@ printf '%s  %s\n' "$module_sha" "$module_deb" "$media_sha" "$media_deb" "$sha" "
 [[ $(dpkg-deb -f "$media_deb" Architecture) == amd64 ]]
 for package in luminor-sbc-config luminor-sbc-opensips-modules luminor-sbc-rtpengine; do
     if [[ $(dpkg-query -W -f='${db:Status-Abbrev}' "$package" 2>/dev/null || true) == 'ii ' ]]; then
+        if [[ $services_only == 1 && $package != luminor-sbc-config &&
+            $(dpkg-query -W -f='${Version}' "$package") == "$(dpkg-deb -f "$deb" Version)" ]]; then continue; fi
         echo "This test expects a fresh VM without $package" >&2
         exit 1
     fi
@@ -55,12 +59,27 @@ systemctl daemon-reload
 dpkg -i "$module_deb" | tee "$d/modules-install.log"
 dpkg -i "$media_deb" | tee "$d/media-install.log"
 args=(--package "$deb" --sha256 "$sha" --config-dir "$d/config" --private-ip "$sbc")
-bash "$repo/installer/install.sh" "${args[@]}" | tee "$d/install.log"
+if [[ $services_only == 1 ]]; then
+    echo 'Lab services-only mode: direct package installation and namespace-bound service startup' | tee "$d/install.log"
+    dpkg -i "$deb" | tee -a "$d/install.log"
+    install -d -m 0755 /etc/luminor/sbc
+    install -m 0644 "$d/config/opensips.cfg" "$d/config/rtpengine.conf" /etc/luminor/sbc/
+    systemctl daemon-reload
+else
+    bash "$repo/installer/install.sh" "${args[@]}" | tee "$d/install.log"
+fi
 for unit in signaling media; do
  name="luminor-sbc-$unit.service"
  test "$(systemctl show "$name" -p NetworkNamespacePath --value)" = "/run/netns/$ns"
 done
-bash "$repo/installer/install.sh" "${args[@]}" --start | tee "$d/reinstall.log"
+if [[ $services_only == 1 ]]; then
+    systemctl start luminor-sbc-signaling.service
+    for unit in signaling media; do
+        systemctl is-active "luminor-sbc-$unit.service" | tee -a "$d/start.log"
+    done
+else
+    bash "$repo/installer/install.sh" "${args[@]}" --start | tee "$d/reinstall.log"
+fi
 for unit in signaling media; do
  name="luminor-sbc-$unit.service"
  pid=$(systemctl show "$name" -p MainPID --value)

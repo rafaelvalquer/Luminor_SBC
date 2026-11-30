@@ -70,11 +70,18 @@ def main():
     parser.add_argument("--sbc", type=IPv4Address, default="192.168.56.20")
     parser.add_argument("--endpoint", type=IPv4Address, required=True)
     parser.add_argument("--port", type=int, metavar="UDP_PORT", required=True)
+    frame = parser.add_mutually_exclusive_group()
+    frame.add_argument("--through-frame", type=int)
+    frame.add_argument("--after-frame", type=int)
     args = parser.parse_args()
     if not 1 <= args.port <= 65535:
         parser.error("--port must be between 1 and 65535")
     display_filter = (f"ip.src == {args.sbc} && ip.dst == {args.endpoint}"
                       f" && udp.dstport == {args.port} && rtp.p_type == 8")
+    if args.through_frame is not None:
+        display_filter += f" && frame.number <= {args.through_frame}"
+    if args.after_frame is not None:
+        display_filter += f" && frame.number > {args.after_frame}"
     try:
         rows = subprocess.check_output(
             ["tshark", "-n", "-r", args.capture, "-d", f"udp.port=={args.port},rtp",

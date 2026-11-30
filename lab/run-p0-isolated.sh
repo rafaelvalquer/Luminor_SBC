@@ -12,6 +12,8 @@ uas_ip=192.168.56.30
 transport=${LUMINOR_LAB_P1_TRANSPORT:-udp}
 dtmf=${LUMINOR_LAB_P2_DTMF:-}
 strict_payloads=${LUMINOR_LAB_P2_STRICT_PAYLOADS:-0}
+withdraw_event=${LUMINOR_LAB_P2_WITHDRAW_EVENT:-0}
+test_kernel=${LUMINOR_LAB_TEST_KERNEL:-0}
 candidate=${LUMINOR_LAB_RTPENGINE_BINARY:-}
 strict_unsupported=${LUMINOR_LAB_P2_STRICT_UNSUPPORTED:-0}
 [[ $strict_payloads == 0 ||
@@ -32,6 +34,10 @@ fi
 dtmf_notify=${LUMINOR_LAB_P2_DTMF_NOTIFY:-0}
 [[ $dtmf_notify == 0 || ( $dtmf_notify == 1 && $dtmf == keep ) ]] || exit 2
 sip_info=${LUMINOR_LAB_P2_SIP_INFO:-0}
+[[ $withdraw_event == 0 ||
+    ( $withdraw_event == 1 && $dtmf == keep && $dtmf_notify == 0 && $sip_info == 0 ) ]] || exit 2
+[[ $test_kernel == 0 ||
+    ( $test_kernel == 1 && $mode == pcma && $strict_payloads == 1 && $strict_unsupported == 0 ) ]] || exit 2
 if [[ $sip_info != 0 ]]; then
     [[ $mode == pcma && ( $sip_info == 1 || $sip_info == convert || $sip_info == unnegotiated ) ]] || exit 2
 fi
@@ -214,9 +220,14 @@ for peer in "${rtp_peers[@]}"; do
     python3 lab/sipp/make-pcma-dtmf.py "$out/$peer.alaw" "$digit" --duration "$event_duration" \
         --payload "$rtp_payload" > "$out/$peer-rtp.txt"
     text2pcap -q -t '%s.%f' -u "$port,20000" "$out/$peer-rtp.txt" "$out/$peer-rtp.pcap"
+    if [[ $withdraw_event == 1 ]]; then
+        python3 lab/sipp/make-pcma-dtmf.py "$out/$peer.alaw" "$digit" --start-packet 207 > "$out/$peer-rtp-after.txt"
+        text2pcap -q -t '%s.%f' -u "$port,20000" "$out/$peer-rtp-after.txt" "$out/$peer-rtp-after.pcap"
+    fi
     sed -i -e 's/rtpstream_audio_port/media_port/' \
         -e "s/rtp_stream=\"$peer.alaw,1,8\"/play_pcap_audio=\"$peer-rtp.pcap\"/" "$out/p0-$peer.xml"
 done
+if [[ $withdraw_event == 1 ]]; then python3 lab/sipp/add-info-dialog.py "$out" --withdraw-telephone-event; fi
 if [[ $dtmf == to-info ]]; then python3 lab/sipp/add-info-dialog.py "$out" --from-rtp; fi
 if [[ -n $mixed_info_leg ]]; then
     python3 lab/sipp/add-info-dialog.py "$out" --mixed-info-leg "$mixed_info_leg" "${reinvite[@]}"
@@ -253,6 +264,15 @@ cleanup() {
     fi
 }
 trap cleanup EXIT
+if [[ $test_kernel == 1 ]]; then
+    export LUMINOR_MEDIA_MODE=KERNEL LUMINOR_MEDIA_KERNEL_TABLE=42 LUMINOR_MEDIA_NFT_CHAIN=luminor_rtpengine
+    kernel_dir=/proc/rtpengine/$LUMINOR_MEDIA_KERNEL_TABLE
+    [[ -w /proc/rtpengine/control && ! -e $kernel_dir ]]
+    media_binary=/usr/lib/luminor/sbc/rtpengine/rtpengine
+    "${candidate:-$media_binary}" --config-file="$out/config/rtpengine.conf" --table="$LUMINOR_MEDIA_KERNEL_TABLE" \
+        --nftables-chain="$LUMINOR_MEDIA_NFT_CHAIN" --nftables-base-chain=INPUT --nftables-family=ip --nftables-start
+    nft list ruleset > "$out/kernel-firewall-before.txt"
+fi
 python3 -u lab/run-p0-sbc.py --config-dir "$out/config" --module-dir "$module_dir" \
     --logs "$out/engines" > "$out/launcher.log" 2>&1 &
 engine=$!
@@ -324,8 +344,49 @@ sipp 192.168.56.20:5060 -sf p0-uac.xml -i 192.168.56.10 -p 5060 -mi 192.168.56.1
     -timeout 30s -timeout_error > uac.log 2>&1 &
 caller=$!
 pids+=("$caller")
-sleep 2
+if [[ $test_kernel == 1 && $withdraw_event == 1 ]]; then
+    sleep 4.28
+elif [[ $test_kernel == 1 ]]; then
+    sleep 4
+else
+    sleep 2
+fi
 python3 "$repo/lab/rtpengine_ng.py" list > sessions-active.json
+if [[ $test_kernel == 1 ]]; then
+    call_id=$(python3 -c 'import json, sys; call, = json.load(sys.stdin)["calls"]; print(call)' < sessions-active.json)
+    python3 "$repo/lab/rtpengine_ng.py" query "$call_id" > streams-active.json
+    cat "$kernel_dir/list" > kernel-active.txt
+    if [[ $withdraw_event == 1 ]]; then
+        sleep 4.8
+        python3 "$repo/lab/rtpengine_ng.py" query "$call_id" > streams-after-reinvite.json
+        cat "$kernel_dir/list" > kernel-after-reinvite.txt
+    fi
+    python3 - "$withdraw_event" <<'PY'
+import json
+from pathlib import Path
+import re
+import sys
+
+def kernel_pcma(streams_file, kernel_file):
+    streams = [stream for stream in json.loads(Path(streams_file).read_text())["streams"] if stream["rtp"]]
+    assert len(streams) == 2 and all(stream["last_kernel_packet"] > 0 for stream in streams), streams
+    flows = {}
+    for block in Path(kernel_file).read_text().split("local inet4 ")[1:]:
+        address, _, stats = block.partition("\n")
+        count = re.search(r"RTP payload type\s+8:\s+\d+ bytes,\s+(\d+) packets", stats)
+        if "PT-filter" in stats and count:
+            flows[int(address.rsplit(":", 1)[1])] = int(count[1])
+    assert set(flows) == {stream["local_port"] for stream in streams} and all(flows.values()), flows
+    return flows
+
+before = kernel_pcma("streams-active.json", "kernel-active.txt")
+print(f"PASS: kernel forwarded PCMA on both filtered streams: {before}")
+if sys.argv[1] == "1":
+    after = kernel_pcma("streams-after-reinvite.json", "kernel-after-reinvite.txt")
+    assert after.keys() == before.keys() and all(after[port] > count for port, count in before.items()), after
+    print(f"PASS: kernel PCMA counters progressed after re-INVITE: {after}")
+PY
+fi
 if [[ $dtmf == to-info ]]; then
     python3 - <<'PY'
 import json
@@ -353,6 +414,10 @@ fi
 wait "$caller"
 wait "$receiver"
 python3 "$repo/lab/rtpengine_ng.py" list > sessions-after.json
+if [[ $test_kernel == 1 ]]; then
+    cat "$kernel_dir/list" > kernel-after-bye.txt
+    [[ ! -s kernel-after-bye.txt ]]
+fi
 sleep .25
 kill -TERM "$capture"
 wait "$capture"
@@ -441,9 +506,15 @@ PY
     kill -TERM "$acl_capture"
     wait "$acl_capture"
 fi
-python3 "$repo/lab/sipp/extract-pcma.py" call.pcap received-uac.wav --endpoint 192.168.56.10 --port 21000 | tee extract-uac.txt
+before=()
+if [[ $withdraw_event == 1 ]]; then
+    last_ack=$(tshark -r call.pcap -Y 'sip.Method == "ACK"' -T fields -e frame.number | tail -1)
+    [[ $last_ack =~ ^[0-9]+$ ]]
+    before=(--through-frame "$last_ack")
+fi
+python3 "$repo/lab/sipp/extract-pcma.py" call.pcap received-uac.wav --endpoint 192.168.56.10 --port 21000 "${before[@]}" | tee extract-uac.txt
 if [[ $mode == pcma ]]; then
-    python3 "$repo/lab/sipp/extract-pcma.py" call.pcap received-uas.wav --endpoint "$uas_ip" --port 22000 | tee extract-uas.txt
+    python3 "$repo/lab/sipp/extract-pcma.py" call.pcap received-uas.wav --endpoint "$uas_ip" --port 22000 "${before[@]}" | tee extract-uas.txt
 else
     tshark -r call.pcap -d udp.port==22000,rtp \
         -Y 'ip.src == 192.168.56.20 && ip.dst == 192.168.56.30 && udp.dstport == 22000 && rtp.p_type == 18' \
@@ -455,7 +526,16 @@ tone_check=()
 if [[ $mixed_info_leg == caller ]]; then tone_check=(--silence-tail UAC); fi
 if [[ $mixed_info_leg == callee ]]; then tone_check=(--silence-tail UAS); fi
 python3 "$repo/lab/sipp/check-pcma-tones.py" received-uac.wav received-uas.wav "${tone_check[@]}" | tee tones.txt
+if [[ $withdraw_event == 1 ]]; then
+    python3 "$repo/lab/sipp/extract-pcma.py" call.pcap received-uac-after.wav --endpoint 192.168.56.10 --port 21000 --after-frame "$last_ack" | tee extract-uac-after.txt
+    python3 "$repo/lab/sipp/extract-pcma.py" call.pcap received-uas-after.wav --endpoint "$uas_ip" --port 22000 --after-frame "$last_ack" | tee extract-uas-after.txt
+    python3 "$repo/lab/sipp/check-pcma-tones.py" received-uac-after.wav received-uas-after.wav | tee tones-after.txt
+    for report in extract-uac.txt extract-uas.txt extract-uac-after.txt extract-uas-after.txt; do
+        grep -Fq ': 200 packets, 0 duplicates, 0 missing samples' "$report"
+    done
+fi
 info_check=()
+if [[ $withdraw_event == 1 ]]; then info_check=(--withdraw-telephone-event); fi
 if [[ $sip_info == 1 ]]; then info_check=(--verify-info); fi
 if [[ $dtmf == to-info ]]; then info_check=(--verify-info-from-rtp); fi
 if [[ -n $mixed_info_leg ]]; then info_check=(--mixed-info-leg "$mixed_info_leg" "${reinvite[@]}"); fi
@@ -475,7 +555,7 @@ if [[ -n ${LUMINOR_LAB_P1_NUMBER:-} ]]; then
     incoming=$(tshark -r call.pcap -Y 'ip.src == 192.168.56.10 && sip.Method == "INVITE"' \
         -T fields -e sip.Call-ID | sort -u)
     [[ -n $incoming ]]
-    tshark -r call.pcap -Y "ip.src == 192.168.56.20 && ip.dst == $uas_ip && sip.Method == \"INVITE\"" -V > outbound-invite.txt
+    tshark -r call.pcap -Y "ip.src == 192.168.56.20 && ip.dst == $uas_ip && sip.Method == \"INVITE\" && !sip.to.tag" -V > outbound-invite.txt
     grep -F "X-Luminor-Inbound-Call-ID: $incoming" outbound-invite.txt > correlation.txt
 fi
 if [[ -n $dtmf && -z $mixed_info_leg ]]; then
@@ -489,16 +569,20 @@ if [[ $dtmf == keep || $dtmf == probe-strip || $dtmf == to-info ]]; then
     python3 -c 'import json, sys; assert not json.load(sys.stdin)["calls"]' < sessions-after.json
     notify_check=()
     if [[ $dtmf_notify == 1 ]]; then notify_check=(--notification-sessions sessions-active.json); fi
-    python3 "$repo/lab/sipp/check-rfc4733.py" call.pcap "$dtmf" --uas "$uas_ip" "${notify_check[@]}" | tee rfc4733.txt
+    python3 "$repo/lab/sipp/check-rfc4733.py" call.pcap "$dtmf" --uas "$uas_ip" "${notify_check[@]}" "${before[@]}" | tee rfc4733.txt
+    if [[ $withdraw_event == 1 ]]; then
+        python3 "$repo/lab/sipp/check-rfc4733.py" call.pcap probe-strip --uas "$uas_ip" --after-frame "$last_ack" 2>&1 | tee rfc4733-after.txt
+    fi
 fi
 if [[ $strict_payloads == 1 ]]; then
     tshark -r call.pcap -Y 'udp.srcport == 2223' -T fields -e udp.payload |
         python3 -c 'import sys
+expected = int(sys.argv[1])
 replies = (bytes.fromhex(line.strip()) for line in sys.stdin)
 confirmed = {reply.split(b" ", 1)[0] for reply in replies if b"15:strict-payloadsi1e" in reply}
-if len(confirmed) != 2:
-    raise SystemExit(f"Expected strict-payloads confirmation for 2 NG transactions, got {len(confirmed)}")
-print("PASS: RTPengine confirmed strict-payloads on offer and answer")' | tee strict-confirmations.txt
+if len(confirmed) != expected:
+    raise SystemExit(f"Expected strict-payloads confirmation for {expected} NG transactions, got {len(confirmed)}")
+print(f"PASS: RTPengine confirmed strict-payloads on {expected} offer/answer NG transactions")' "$((2 + 2 * withdraw_event))" | tee strict-confirmations.txt
 fi
 if [[ $dtmf == to-info ]]; then
     grep -Fq 'could not parse RTPengine notification as JSON' engines/opensips.log

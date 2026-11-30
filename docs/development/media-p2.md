@@ -309,7 +309,7 @@ Em 30/11/2026, `AUTO` com tabela dedicada `42` caiu para userspace porque o kern
 | `USERSPACE/sbc.pcap` | `c42a0fbb07deca533d417df13a031374c29fb2e3b9574bf7d900b644a7986987` |
 | `USERSPACE/client.pcap` | `6ef60f8502e9376465642d014620c4b0c0873b4eb7d93429a1246772ea43f644` |
 
-O teste de aceleração efetiva aguarda uma VM com o módulo disponível e permissão sobre uma tabela dedicada. O SSH da VM alvo voltou a expirar. Para verificar o critério de mídia no ambiente compatível, execute uma chamada PCMA e confronte os marcadores NG com os contadores do kernel de cada fluxo. O runner NAT aceita `LUMINOR_LAB_EXPECT_MEDIA_MODE=KERNEL` para exigir evidência de pacotes acelerados nas duas pernas.
+A Lightsail confirmou encaminhamento em kernel nas duas pernas desde uma oferta sem eventos e durante a retirada de PT101 por re-INVITE. O runner usa a tabela exclusiva 42 em um namespace do laboratório. A unidade distribuída continuou em userspace. A verificação com usuário dinâmico recusou KERNEL porque o controle do módulo não era gravável. Veja [resultados da Lightsail](lightsail-lab18.md).
 
 ## Lista e preferência de codecs
 

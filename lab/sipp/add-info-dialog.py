@@ -175,6 +175,31 @@ Content-Length: [len]
 """
 
 
+def withdraw_telephone_event(uac, uas):
+    for file, leg, user in ((uac, "caller", 6000), (uas, "callee", 7000)):
+        text = file.read_text()
+        start = text.index("v=0\n")
+        end = text.index("  ]]></send>", start)
+        sdp = replace_once(text[start:end], "o=sipp 1 1", "o=sipp 1 2")
+        sdp = "\n".join(line.split(" RTP/AVP ")[0] + " RTP/AVP 8" if line.startswith("m=audio ")
+                        else line for line in sdp.split("\n")
+                        if not line.startswith(("a=rtpmap:101 ", "a=fmtp:101 ")))
+        contact = f"Contact: <sip:{user}@[local_ip]:[local_port];transport=[transport]>"
+        if leg == "caller":
+            text = replace_once(text, '  <recv response="200" rrs="true" timeout="10000"/>', initial_to_capture())
+            text = replace_once(text, "[last_To:]\nCall-ID: [call_id]\nCSeq: 2 BYE",
+                                "To: [$6]\nCall-ID: [call_id]\nCSeq: 3 BYE")
+            transition = '  <pause milliseconds="4500"/>\n' + send_reinvite(leg, contact, sdp, 2, 200)
+            peer = "uac"
+        else:
+            transition = answer_reinvite(contact, sdp)
+            peer = "uas"
+        playback = f'  <nop><action><exec play_pcap_audio="{peer}-rtp.pcap"/></action></nop>\n'
+        next_playback = playback.replace("-rtp.pcap", "-rtp-after.pcap")
+        text = replace_once(text, playback, playback + transition + '  <pause milliseconds="150"/>\n' + next_playback)
+        file.write_text(text)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path)
@@ -182,6 +207,7 @@ def main():
     mode.add_argument("--convert", choices=("negotiated", "unnegotiated"))
     mode.add_argument("--from-rtp", action="store_true")
     mode.add_argument("--mixed-info-leg", choices=("caller", "callee"))
+    mode.add_argument("--withdraw-telephone-event", action="store_true")
     parser.add_argument("--retransmit", action="store_true")
     parser.add_argument("--reinvite-from", choices=("caller", "callee"))
     args = parser.parse_args()
@@ -191,6 +217,9 @@ def main():
         parser.error("--reinvite-from requires --mixed-info-leg")
     uac = args.directory / "p0-uac.xml"
     uas = args.directory / "p0-uas.xml"
+    if args.withdraw_telephone_event:
+        withdraw_telephone_event(uac, uas)
+        return
     if args.mixed_info_leg == "callee":
         text = replace_once(uas.read_text(), '  <recv request="INVITE"/>', UAS_INVITE)
         text = replace_once(text, '  <recv request="BYE" timeout="12000"/>',
