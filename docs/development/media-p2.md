@@ -230,6 +230,23 @@ Artefatos em `/var/tmp/luminor-reinvite-change-lab14` do contêiner. As capturas
 
 [OpenSIPS RTP Relay](https://docs.opensips.org/manual/3-6/modules/rtp_relay/) · [Protocolo de controle do RTPengine](https://github.com/sipwise/rtpengine/blob/mr12.5/docs/ng_control_protocol.md)
 
+## RTP simétrico atrás de NAT
+
+O ensaio usa três namespaces de rede no Debian 13.7, ligados por pares veth. O PBX anuncia `10.61.0.2:21000` no SDP e usa `192.168.56.10:41000` na interface externa do roteador após o SNAT. O SBC fica em `192.168.56.20` e o tronco em `192.168.56.30`. O roteador aceita tráfego local de retorno e encaminha somente o SIP e o intervalo RTP destinados ao SBC. O RTPengine aprende o endereço de origem a partir dos pacotes de mídia. [Manual do RTPengine 12.5](https://rtpengine.readthedocs.io/en/mr12.5/rtpengine.html)
+
+Em 30/11/2026, o OpenSIPS `3.6.10-1` com módulos `lab14` e o RTPengine `12.5.1.31-1` completaram INVITE, ACK e BYE nas duas pernas. O RTPengine devolveu 200 pacotes PCMA à porta traduzida, confirmados também no lado privado do PBX. O tronco recebeu 200 pacotes e os tons de 440 e 880 Hz foram identificados em 20 de 20 janelas. A consulta NG durante a chamada indicou dois fluxos RTP em userspace e zero erros. A lista terminou vazia após BYE.
+
+Um OPTIONS com o mesmo IP NAT na porta SIP `5062` recebeu `403`. O perfil UDP compilado continua exigindo o par IP e porta configurados para sinalização. O ensaio utiliza SNAT da sinalização para a porta autorizada `5060` e traduz separadamente a porta de mídia. O resultado cobre NAT IPv4 no ingresso para RTP/PCMA e fica pendente de repetição na VM e em cenários SRTP sobre NAT.
+
+Com `nftables`, `iproute2`, `tcpdump`, `tshark`, `ffmpeg` e `sipp` instalados no Debian, execute o ensaio como root com os módulos `lab14` extraídos.
+
+```bash
+sudo env LUMINOR_LAB_MODULE_DIR="$modules" \
+  bash lab/run-p2-nat-isolated.sh /var/tmp/luminor-p2-nat-novo
+```
+
+Artefatos em `/var/tmp/luminor-p2-nat/verified` no contêiner `luminor-sbc-lab-tests-20261129`. Os SHA-256 são `476924b80d32b61c491dc7884121210726ca123a7809aeafef4cbc1c229068e1` para `sbc.pcap` e `547f94cdc96c26493a2237ee6c366ccdf1f518893f1b29da0b3556fc965da922` para `client.pcap`. Passaram os controles de PCMA sem NAT, renegociação SDES iniciada pelo tronco e os quatro testes dos utilitários de captura.
+
 ## Lista e preferência de codecs
 
 Um perfil pode limitar a oferta de áudio aos codecs configurados e preferir um subconjunto na ordem indicada:
