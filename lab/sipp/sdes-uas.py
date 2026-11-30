@@ -9,6 +9,7 @@ import re
 import select
 import signal
 import socket
+import ssl
 import struct
 import threading
 import time
@@ -90,7 +91,8 @@ def final_response(stream, expected="200"):
     return headers, body
 
 
-def send_tone(media, destination, session, samples, first_sequence):
+def send_tone(media, destination, session, samples, first_sequence, delay):
+    time.sleep(delay)
     start = time.monotonic()
     for index in range(200):
         sequence = first_sequence + index
@@ -118,9 +120,9 @@ def receive_tone(media, destination, session):
     return b"".join(packets[number] for number in ordered)
 
 
-def exchange_tones(media, destination, incoming, outgoing, peer, first_sequence=0):
+def exchange_tones(media, destination, incoming, outgoing, peer, first_sequence=0, *, delay=0):
     samples = Path(f"{peer}.alaw").read_bytes()
-    sender = threading.Thread(target=send_tone, args=(media, destination, outgoing, samples, first_sequence))
+    sender = threading.Thread(target=send_tone, args=(media, destination, outgoing, samples, first_sequence, delay))
     sender.start()
     try:
         return receive_tone(media, destination, incoming)
@@ -150,7 +152,15 @@ def incompatible_answer(sdp, mode):
     return ""
 
 
-def run(address, signaling_port, sbc, answer_mode, reinvite):
+def tls_context(directory, name, *, server=False):
+    purpose = ssl.Purpose.CLIENT_AUTH if server else ssl.Purpose.SERVER_AUTH
+    context = ssl.create_default_context(purpose, cafile=str(directory / "ca.pem"))
+    context.verify_mode = ssl.CERT_REQUIRED
+    context.load_cert_chain(directory / f"{name}.pem", directory / f"{name}-key.pem")
+    return context
+
+
+def run(address, signaling_port, sbc, answer_mode, reinvite, tls_dir, media_delay):
     with ExitStack() as resources, socket.socket() as listener, socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as media:
         listener.settimeout(20)
         listener.bind((address, signaling_port))
@@ -158,8 +168,13 @@ def run(address, signaling_port, sbc, answer_mode, reinvite):
         media.bind((address, 22000))
         media.settimeout(6)
         connection, _ = listener.accept()
-        with connection, connection.makefile("rb") as stream:
-            connection.settimeout(10)
+        resources.enter_context(connection)
+        connection.settimeout(10)
+        if tls_dir:
+            context = tls_context(tls_dir, "uas", server=True)
+            connection = resources.enter_context(context.wrap_socket(connection, server_side=True))
+            print(f"TLS: {connection.version()} from {connection.getpeername()[0]}", flush=True)
+        with connection.makefile("rb") as stream:
             method, headers, offer = message(stream)
             if method != "INVITE":
                 raise RuntimeError("expected INVITE")
@@ -206,7 +221,7 @@ def run(address, signaling_port, sbc, answer_mode, reinvite):
                 return
             if message(stream)[0] != "ACK":
                 raise RuntimeError("expected ACK")
-            Path("received-uas.alaw").write_bytes(exchange_tones(media, destination, incoming, outgoing, "uas"))
+            Path("received-uas.alaw").write_bytes(exchange_tones(media, destination, incoming, outgoing, "uas", delay=media_delay))
             if reinvite in ("compatible", "compatible-change", *TERMINATING_REINVITES, *PEER_REJECT_MODES):
                 method, reheaders, reoffer = message(stream)
                 if method != "INVITE" or reheaders["call-id"] != headers["call-id"] or reheaders["cseq"] == headers["cseq"]:
@@ -239,7 +254,7 @@ def run(address, signaling_port, sbc, answer_mode, reinvite):
                         raise RuntimeError("expected ACK for the re-INVITE")
                 if reinvite not in TERMINATING_REINVITES:
                     next_destination = destination if peer_rejects else (sbc, int(report[1]))
-                    media_after = exchange_tones(media, next_destination, incoming, outgoing, "uas", 200)
+                    media_after = exchange_tones(media, next_destination, incoming, outgoing, "uas", 200, delay=media_delay)
                     Path("received-uas-reinvite.alaw").write_bytes(media_after)
                     if peer_rejects:
                         print("PASS: destination rejected re-INVITE, received ACK and decrypted 200 more PCMA packets")
@@ -304,8 +319,7 @@ def run(address, signaling_port, sbc, answer_mode, reinvite):
                   else "PASS: authenticated and decrypted 200 PCMA packets over SRTP")
 
 
-def run_caller(sbc, signaling_port, expect_rejection, offer_mode, reinvite, plain):
-    address = "192.168.56.10"
+def run_caller(address, sbc, signaling_port, expect_rejection, offer_mode, reinvite, plain, tls_dir):
     target = f"sips:7000@{sbc}:5061"
     call_id = os.urandom(16).hex() + "@" + address
     origin = f"<sips:caller@{address}>;tag=caller"
@@ -331,8 +345,12 @@ def run_caller(sbc, signaling_port, expect_rejection, offer_mode, reinvite, plai
         offer += "m=video 21002 RTP/AVP 31\r\na=rtpmap:31 H261/90000\r\n"
     elif offer_mode == "empty":
         offer = ""
-    with ExitStack() as resources, socket.create_connection((sbc, signaling_port), 10) as connection, \
-            connection.makefile("rb") as stream, socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as media:
+    with ExitStack() as resources, socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as media:
+        connection = resources.enter_context(socket.create_connection((sbc, signaling_port), 10))
+        if tls_dir:
+            connection = resources.enter_context(tls_context(tls_dir, "uac").wrap_socket(connection, server_hostname="sbc"))
+            print(f"TLS: {connection.version()} to {connection.getpeername()[0]}", flush=True)
+        stream = resources.enter_context(connection.makefile("rb"))
         if reinvite in (*TERMINATING_REINVITES, *REVERSE_REINVITES):
             listener = resources.enter_context(socket.socket())
             listener.settimeout(8)
@@ -478,13 +496,20 @@ if __name__ == "__main__":
     parser.add_argument("--reinvite", choices=("compatible", "compatible-change", *REVERSE_REINVITES,
                                               *LOCAL_REJECT_MODES, *TERMINATING_REINVITES, *PEER_REJECT_MODES))
     parser.add_argument("--offer-mode", choices=("secure", "plain", "no-key", "bad-key", "mixed", "empty"), default="secure")
+    parser.add_argument("--tls-dir", type=Path, help="connect directly using the lab CA and peer certificates")
+    parser.add_argument("--media-delay", type=float, default=0, help="delay the destination's RTP burst in seconds")
     args = parser.parse_args()
+    if not 0 <= args.media_delay <= 1 or (args.caller and args.media_delay):
+        parser.error("--media-delay must be between zero and one second on the destination")
+    if args.tls_dir and args.reinvite in (*TERMINATING_REINVITES, *REVERSE_REINVITES):
+        parser.error("direct TLS fixtures support caller-initiated re-INVITEs that preserve the dialog")
     if args.rtp_caller and (not args.caller or args.reinvite not in ("compatible", "reverse", *MEDIA_CHANGE_MODES) or
                             args.offer_mode != "secure" or args.expect_rejection):
         parser.error("--rtp-caller requires a compatible re-INVITE fixture")
     if args.caller:
-        run_caller(args.sbc, args.signaling_port, args.expect_rejection, args.offer_mode, args.reinvite, args.rtp_caller)
+        run_caller(args.address, args.sbc, args.signaling_port, args.expect_rejection, args.offer_mode,
+                   args.reinvite, args.rtp_caller, args.tls_dir)
     else:
         if args.expect_rejection or args.offer_mode != "secure":
             parser.error("--expect-rejection and --offer-mode require --caller")
-        run(args.address, args.signaling_port, args.sbc, args.answer_mode, args.reinvite)
+        run(args.address, args.signaling_port, args.sbc, args.answer_mode, args.reinvite, args.tls_dir, args.media_delay)

@@ -4,8 +4,12 @@ set -euo pipefail
 umask 077
 repo=$(cd -- "$(dirname -- "$0")/.." && pwd)
 out=$(realpath -m -- "${1:?use a new evidence directory}")
-if [[ ${2:-} != --inside ]]; then
-    exec unshare --mount --propagation private --mount-proc --net -- "$BASH" "$0" "$out" --inside
+mode=${2:-rtp}
+reinvite=${LUMINOR_LAB_SDES_REINVITE:-0}
+case $mode in rtp|sdes-ingress|sdes-both) ;; *) exit 2 ;; esac
+if [[ $reinvite != 0 ]]; then [[ $mode != rtp && $reinvite == compatible-change ]] || exit 2; fi
+if [[ ${3:-} != --inside ]]; then
+    exec unshare --mount --propagation private --mount-proc --net -- "$BASH" "$0" "$out" "$mode" --inside
 fi
 namespace=$(readlink /proc/self/ns/net)
 [[ $namespace != "$(readlink /proc/1/ns/net)" && $(ip -o link show | wc -l) == 1 ]]
@@ -70,19 +74,46 @@ table ip luminor_lab_nat {
         type filter hook forward priority filter; policy drop;
         ct state established accept
         iifname "nat-lan" oifname "nat-wan" ip saddr $uac ip daddr $sbc udp dport { 5060, 20000-20199 } accept
+        iifname "nat-lan" oifname "nat-wan" ip saddr $uac ip daddr $sbc tcp dport 5061 accept
     }
     chain postrouting {
         type nat hook postrouting priority srcnat; policy accept;
         oifname "nat-wan" ip saddr $uac ip daddr $sbc udp sport 21000 snat to $gateway:41000
+        oifname "nat-wan" ip saddr $uac ip daddr $sbc udp sport 21010 snat to $gateway:41010
         oifname "nat-wan" ip saddr $uac ip daddr $sbc udp sport 5060 snat to $gateway:5060
         oifname "nat-wan" ip saddr $uac ip daddr $sbc udp sport 5062 snat to $gateway:5062
+        oifname "nat-wan" ip saddr $uac ip daddr $sbc tcp dport 5061 snat to $gateway
     }
 }
 RULES
 "${router_net[@]}" "$nft" list table ip luminor_lab_nat > router-rules.txt
 
 python3 "$repo/lab/render-p0.py" --uac "$gateway" --sbc "$sbc" --uas "$uas" --out config
-python3 "$repo/engines/opensips/compile-trunks.py" "$repo/engines/opensips/templates/p1-trunks.example.json" --out compiled.cfg
+profile=$repo/engines/opensips/templates/p1-trunks.example.json
+if [[ $mode != rtp ]]; then
+    mkdir pki
+    bash "$repo/lab/generate-tls-lab-pki.sh" pki P2-NAT-Lab sbc uac uas > pki.log 2>&1
+    python3 - "$profile" "$mode" <<'PY'
+import json
+from pathlib import Path
+import sys
+
+profile = json.loads(Path(sys.argv[1]).read_text())
+for trunk in profile["trunks"]:
+    trunk.update(transport="tls", port=5061)
+pki = Path("pki").resolve()
+profile["tls"] = {
+    "certificate": str(pki / "sbc.pem"), "private_key": str(pki / "sbc-key.pem"),
+    "ingress_ca": str(pki / "ca.pem"), "egress_ca": str(pki / "ca.pem"),
+}
+callee = "sdes" if sys.argv[2] == "sdes-both" else "rtp"
+profile["media_profiles"] = {"secure": {"caller": "sdes", "callee": callee, "allowed_codecs": ["PCMA"]}}
+profile["routes"][0]["media_profile"] = "secure"
+Path("profile.json").write_text(json.dumps(profile))
+PY
+    profile=profile.json
+fi
+python3 "$repo/engines/opensips/compile-trunks.py" "$profile" --out compiled.cfg
 mv compiled.cfg config/opensips.cfg
 python3 -u "$repo/lab/run-p0-sbc.py" --config-dir config --module-dir "$modules" --logs engines > launcher.log 2>&1 &
 engine=$!; pids+=("$engine")
@@ -94,10 +125,11 @@ done
 grep 'Listeners available' launcher.log
 ffmpeg -v error -f lavfi -i 'sine=frequency=440:sample_rate=8000:duration=4' -ac 1 -f alaw uac.alaw
 ffmpeg -v error -f lavfi -i 'sine=frequency=880:sample_rate=8000:duration=4' -ac 1 -f alaw uas.alaw
-sed '/<nop><action><exec rtp_stream=/i\  <pause milliseconds="650"/>' "$scenarios/p0-uas.xml" > uas.xml
-tcpdump --immediate-mode -ni any -U -s0 -w sbc.pcap udp > sbc-capture.log 2>&1 &
+capture_filter=udp
+if [[ $mode != rtp ]]; then capture_filter='udp or tcp port 5061'; fi
+tcpdump --immediate-mode -ni any -U -s0 -w sbc.pcap "$capture_filter" > sbc-capture.log 2>&1 &
 sbc_capture=$!; pids+=("$sbc_capture")
-"${client_net[@]}" tcpdump --immediate-mode -ni pbx-lan -U -s0 -w client.pcap udp > client-capture.log 2>&1 &
+"${client_net[@]}" tcpdump --immediate-mode -ni pbx-lan -U -s0 -w client.pcap "$capture_filter" > client-capture.log 2>&1 &
 client_capture=$!; pids+=("$client_capture")
 for ((attempt=0; attempt<30; attempt++)); do
     if grep -q 'listening on' sbc-capture.log && grep -q 'listening on' client-capture.log; then break; fi
@@ -106,7 +138,8 @@ for ((attempt=0; attempt<30; attempt++)); do
 done
 grep -q 'listening on' sbc-capture.log
 grep -q 'listening on' client-capture.log
-"${client_net[@]}" python3 - "$uac" "$sbc" <<'PY' | tee acl-port.txt
+if [[ $mode == rtp ]]; then
+    "${client_net[@]}" python3 - "$uac" "$sbc" <<'PY' | tee acl-port.txt
 import socket
 import sys
 
@@ -131,13 +164,43 @@ with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as peer:
     assert response.startswith(b"SIP/2.0 403 "), response
     print("PASS: the authorized NAT address was denied on the unconfigured SIP source port")
 PY
-sipp -sf uas.xml -i "$uas" -p 5060 -mi "$uas" -min_rtp_port 22000 -max_rtp_port 22001 \
-    -m 1 -l 1 -trace_msg -timeout 20s -timeout_error > uas.log 2>&1 &
-called=$!; pids+=("$called")
-sleep .5
-"${client_net[@]}" sipp "$sbc:5060" -sf "$scenarios/p0-uac.xml" -i "$uac" -p 5060 -mi "$uac" \
-    -min_rtp_port 21000 -max_rtp_port 21001 -m 1 -l 1 -trace_msg -timeout 20s -timeout_error > uac.log 2>&1 &
-calling=$!; pids+=("$calling")
+    sed '/<nop><action><exec rtp_stream=/i\  <pause milliseconds="650"/>' "$scenarios/p0-uas.xml" > uas.xml
+    sipp -sf uas.xml -i "$uas" -p 5060 -mi "$uas" -min_rtp_port 22000 -max_rtp_port 22001 \
+        -m 1 -l 1 -trace_msg -timeout 20s -timeout_error > uas.log 2>&1 &
+    called=$!; pids+=("$called")
+    sleep .5
+    "${client_net[@]}" sipp "$sbc:5060" -sf "$scenarios/p0-uac.xml" -i "$uac" -p 5060 -mi "$uac" \
+        -min_rtp_port 21000 -max_rtp_port 21001 -m 1 -l 1 -trace_msg -timeout 20s -timeout_error > uac.log 2>&1 &
+    calling=$!; pids+=("$calling")
+else
+    "${client_net[@]}" python3 - "$sbc" <<'PY' | tee acl-cert.txt
+import socket
+import ssl
+import sys
+
+context = ssl.create_default_context(cafile="pki/ca.pem")
+try:
+    with socket.create_connection((sys.argv[1], 5061), timeout=3) as raw:
+        with context.wrap_socket(raw, server_hostname="sbc") as endpoint:
+            endpoint.recv(4096)
+except ssl.SSLError as error:
+    assert error.reason in {"TLSV13_ALERT_CERTIFICATE_REQUIRED", "SSLV3_ALERT_HANDSHAKE_FAILURE"}, error
+    print("PASS: TLS connection without a client certificate was rejected behind NAT")
+else:
+    raise RuntimeError("expected rejection without a client certificate")
+PY
+    tls_options=(--tls-dir pki)
+    if [[ $reinvite != 0 ]]; then tls_options+=(--reinvite "$reinvite"); fi
+    answer_mode=secure
+    if [[ $mode == sdes-ingress ]]; then answer_mode=rtp; fi
+    python3 -u "$scenarios/sdes-uas.py" "$uas" 5061 "$sbc" --answer-mode "$answer_mode" \
+        --media-delay .65 "${tls_options[@]}" > uas.log 2>&1 &
+    called=$!; pids+=("$called")
+    sleep .5
+    "${client_net[@]}" python3 -u "$scenarios/sdes-uas.py" "$uac" 5061 "$sbc" --caller \
+        "${tls_options[@]}" > uac.log 2>&1 &
+    calling=$!; pids+=("$calling")
+fi
 sleep 3.5
 python3 "$repo/lab/rtpengine_ng.py" list > sessions-active.json
 call_id=$(python3 -c 'import json, sys; call, = json.load(sys.stdin)["calls"]; print(call)' < sessions-active.json)
@@ -157,16 +220,45 @@ wait "$sbc_capture" "$client_capture"
 python3 "$repo/lab/rtpengine_ng.py" list > sessions-after.json
 python3 -c 'import json, sys; assert not json.load(sys.stdin)["calls"]' < sessions-after.json
 
-python3 "$scenarios/check-sip-dialogs.py" sbc.pcap --uac "$gateway" | tee dialogs.txt
-tshark -r sbc.pcap -Y "sip.Method == \"INVITE\" && ip.src == $gateway && sdp.connection_info.address == \"$uac\"" \
-    -T fields -e frame.number > private-offer.txt
+if [[ $mode == rtp ]]; then
+    python3 "$scenarios/check-sip-dialogs.py" sbc.pcap --uac "$gateway" | tee dialogs.txt
+    offer_filter="sip.Method == \"INVITE\" && ip.src == $gateway && sdp.connection_info.address == \"$uac\""
+else
+    grep -E '^TLS: TLSv1\.[23] ' uac.log uas.log
+    incoming=$(awk '/^Call-ID:/ {print $2}' uac.log)
+    outgoing=$(awk '/^Call-ID:/ {print $2}' uas.log)
+    [[ -n $incoming && $outgoing == B2B.* && $incoming != "$outgoing" ]]
+    printf 'PASS: distinct TLS dialogs %s and %s\n' "$incoming" "$outgoing" | tee dialogs.txt
+    offer_filter="udp.dstport == 2223 && udp contains \"c=IN IP4 $uac\" && udp contains \"m=audio 21000 RTP/SAVP\""
+fi
+tshark -r sbc.pcap -Y "$offer_filter" -T fields -e frame.number > private-offer.txt
 test -s private-offer.txt
 tshark -r sbc.pcap -Y "udp.srcport == 41000 && ip.src == $gateway && ip.dst == $sbc" \
     -T fields -e frame.number > translated-outgoing.txt
 [[ $(wc -l < translated-outgoing.txt) == 200 ]]
-python3 "$scenarios/extract-pcma.py" sbc.pcap returned-wan.wav --endpoint "$gateway" --port 41000
-python3 "$scenarios/extract-pcma.py" client.pcap received-uac.wav --endpoint "$uac" --port 21000 | tee extract-uac.txt
-python3 "$scenarios/extract-pcma.py" sbc.pcap received-uas.wav --endpoint "$uas" --port 22000 | tee extract-uas.txt
-for peer in uac uas; do grep -F '200 packets, 0 duplicates, 0 missing samples' "extract-$peer.txt"; done
+if [[ $mode == rtp ]]; then
+    python3 "$scenarios/extract-pcma.py" sbc.pcap returned-wan.wav --endpoint "$gateway" --port 41000
+    python3 "$scenarios/extract-pcma.py" client.pcap received-uac.wav --endpoint "$uac" --port 21000 | tee extract-uac.txt
+    python3 "$scenarios/extract-pcma.py" sbc.pcap received-uas.wav --endpoint "$uas" --port 22000 | tee extract-uas.txt
+    for peer in uac uas; do grep -F '200 packets, 0 duplicates, 0 missing samples' "extract-$peer.txt"; done
+else
+    grep -Fx 'PASS: authenticated and decrypted 200 PCMA packets over SRTP' uac.log
+    for peer in uac uas; do
+        ffmpeg -v error -f alaw -ar 8000 -ac 1 -i "received-$peer.alaw" "received-$peer.wav"
+        if [[ $reinvite == compatible-change ]]; then
+            ffmpeg -v error -f alaw -ar 8000 -ac 1 -i "received-$peer-reinvite.alaw" "received-$peer-reinvite.wav"
+        fi
+    done
+    ports=(41000)
+    if [[ $reinvite == compatible-change ]]; then ports+=(41010); fi
+    for port in "${ports[@]}"; do
+        tshark -r sbc.pcap -Y "ip.src == $sbc && ip.dst == $gateway && udp.dstport == $port && udp.length == 190" \
+            -T fields -e frame.number > "returned-$port.txt"
+        [[ $(wc -l < "returned-$port.txt") == 200 ]]
+    done
+    if [[ $reinvite == compatible-change ]]; then
+        python3 "$scenarios/check-pcma-tones.py" received-uac-reinvite.wav received-uas-reinvite.wav | tee tones-reinvite.txt
+    fi
+fi
 python3 "$scenarios/check-pcma-tones.py" received-uac.wav received-uas.wav | tee tones.txt
 sha256sum sbc.pcap client.pcap > SHA256SUMS

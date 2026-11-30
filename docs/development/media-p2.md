@@ -236,7 +236,7 @@ O ensaio usa três namespaces de rede no Debian 13.7, ligados por pares veth. O 
 
 Em 30/11/2026, o OpenSIPS `3.6.10-1` com módulos `lab14` e o RTPengine `12.5.1.31-1` completaram INVITE, ACK e BYE nas duas pernas. O RTPengine devolveu 200 pacotes PCMA à porta traduzida, confirmados também no lado privado do PBX. O tronco recebeu 200 pacotes e os tons de 440 e 880 Hz foram identificados em 20 de 20 janelas. A consulta NG durante a chamada indicou dois fluxos RTP em userspace e zero erros. A lista terminou vazia após BYE.
 
-Um OPTIONS com o mesmo IP NAT na porta SIP `5062` recebeu `403`. O perfil UDP compilado continua exigindo o par IP e porta configurados para sinalização. O ensaio utiliza SNAT da sinalização para a porta autorizada `5060` e traduz separadamente a porta de mídia. O resultado cobre NAT IPv4 no ingresso para RTP/PCMA e fica pendente de repetição na VM e em cenários SRTP sobre NAT.
+Um OPTIONS com o mesmo IP NAT na porta SIP `5062` recebeu `403`. O perfil UDP compilado continua exigindo o par IP e porta configurados para sinalização. O ensaio utiliza SNAT da sinalização para a porta autorizada `5060` e traduz separadamente a porta de mídia. A repetição desse cenário na VM segue pendente.
 
 Com `nftables`, `iproute2`, `tcpdump`, `tshark`, `ffmpeg` e `sipp` instalados no Debian, execute o ensaio como root com os módulos `lab14` extraídos.
 
@@ -246,6 +246,28 @@ sudo env LUMINOR_LAB_MODULE_DIR="$modules" \
 ```
 
 Artefatos em `/var/tmp/luminor-p2-nat/verified` no contêiner `luminor-sbc-lab-tests-20261129`. Os SHA-256 são `476924b80d32b61c491dc7884121210726ca123a7809aeafef4cbc1c229068e1` para `sbc.pcap` e `547f94cdc96c26493a2237ee6c366ccdf1f518893f1b29da0b3556fc965da922` para `client.pcap`. Passaram os controles de PCMA sem NAT, renegociação SDES iniciada pelo tronco e os quatro testes dos utilitários de captura.
+
+### TLS mútuo e SRTP através do NAT
+
+O PBX iniciou TLS 1.3 de dentro da rede privada e o SBC estabeleceu a segunda perna com o tronco por TLS mútuo. Uma tentativa atrás do mesmo NAT sem certificado de cliente foi recusada em cada execução. Com o perfil SDES só no ingresso, o PBX autenticou e decifrou 200 pacotes PCMA e o tronco recebeu 200 pacotes em RTP/AVP. Com SDES nas duas pernas, ambas as pontas autenticaram e decifraram os 200 pacotes. A captura no SBC confirmou a oferta com endereço privado e 200 pacotes SRTP de retorno pela porta `41000`.
+
+Cada perfil foi repetido com troca de chaves e portas iniciada pelo PBX. O RTPengine encaminhou mais 200 pacotes SRTP pela nova porta externa `41010`. Os tons de 440 e 880 Hz foram identificados em 20 de 20 janelas nas duas pontas antes e depois da troca. O BYE deixou zero sessões NG nos quatro ensaios. Passaram também o controle RTP atrás de NAT e a regressão com re-INVITE iniciado pelo tronco na topologia TLS sem NAT. Uma oferta iniciada pelo tronco com o PBX atrás de NAT segue pendente.
+
+Para reproduzir, instale também `python3-pylibsrtp` e OpenSSL no Debian. Use `sdes-ingress` ou `sdes-both` como segundo argumento. Execute com `LUMINOR_LAB_SDES_REINVITE=compatible-change` para testar a troca de portas e chaves.
+
+```bash
+sudo env LUMINOR_LAB_MODULE_DIR="$modules" LUMINOR_LAB_SDES_REINVITE=compatible-change \
+  bash lab/run-p2-nat-isolated.sh /var/tmp/luminor-p2-nat-sdes sdes-both
+```
+
+As capturas em `/var/tmp/luminor-p2-nat/sdes-verified` contêm chaves efêmeras da bancada no tráfego NG local. Registre os hashes ao compartilhar a evidência.
+
+| Ensaio | SHA-256 de `sbc.pcap` | SHA-256 de `client.pcap` |
+| --- | --- | --- |
+| `both` | `163343ca4893a6e5b3e979b0324be89e548d985dff05358037d86e3ae482079e` | `45e5910b03142bf3e165e13b4bd4665a130eb8783aba77aa977cfcd33c3cf2ef` |
+| `ingress` | `2599a6af1df245f0fcabd741161cc7bef319f8d19ec3ffabfc67178b5f131d8e` | `a577731da6fca591c9f39fe49ed49d4ced22ee54c715400f26d67b9bbd536ad1` |
+| `rekey` | `2e3c17f2e590dc9207404695e7b6f0067a8203885a9a1fdf9046e0775b2dbbcd` | `2f887de94150a84f6367cddf7c75960615835038459649819f861d857607d181` |
+| `rekey-ingress` | `8f7fac4e2902345e069917b1b1c0929456cfd9904b7a7629e9ee5058aef2923f` | `a07c28a4ddd49f8f7bca73ee9b54c7611b3b781f0e82d9ddb8d99d98370f7770` |
 
 ## Lista e preferência de codecs
 
