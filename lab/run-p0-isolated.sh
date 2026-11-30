@@ -17,7 +17,8 @@ if [[ ${LUMINOR_LAB_P2_LIMITS:-} == 1 ]]; then
     limits=(--max-media-sessions 1 --rtp-timeout 8 --silent-timeout 8 --offer-timeout 4)
 fi
 if [[ -n $dtmf ]]; then
-    [[ $mode == pcma && $transport == udp && -n ${LUMINOR_LAB_P1_NUMBER:-} && ( $dtmf == keep || $dtmf == strip ) ]] || exit 2
+    [[ $mode == pcma && $transport == udp && -n ${LUMINOR_LAB_P1_NUMBER:-} &&
+        ( $dtmf == keep || $dtmf == strip || $dtmf == probe-strip ) ]] || exit 2
 fi
 sipp_transport=()
 listener_flag=-lun
@@ -125,10 +126,26 @@ PY
 fi
 if [[ -n $dtmf ]]; then
     sed -i -e 's/\r$//' -e 's/RTP\/AVP 8$/RTP\/AVP 0 8 9 101/' \
-        -e '/^a=rtpmap:8 PCMA\/8000/a a=rtpmap:9 G722/8000\na=rtpmap:101 telephone-event/8000' "$out/p0-uac.xml"
+        -e '/^a=rtpmap:8 PCMA\/8000/a a=rtpmap:9 G722/8000\na=rtpmap:101 telephone-event/8000\na=fmtp:101 0-15' "$out/p0-uac.xml"
+    if [[ $dtmf == keep ]]; then
+        sed -i -e 's/\r$//' -e 's/RTP\/AVP 8$/RTP\/AVP 8 101/' \
+            -e '/^a=rtpmap:8 PCMA\/8000/a a=rtpmap:101 telephone-event/8000\na=fmtp:101 0-15' "$out/p0-uas.xml"
+    fi
 fi
 ffmpeg -v error -f lavfi -i 'sine=frequency=440:sample_rate=8000:duration=4' -ac 1 -f alaw "$out/uac.alaw"
 ffmpeg -v error -f lavfi -i 'sine=frequency=880:sample_rate=8000:duration=4' -ac 1 -f alaw "$out/uas.alaw"
+uac_pcap_port=() uas_pcap_port=()
+if [[ $dtmf == keep || $dtmf == probe-strip ]]; then
+    uac_pcap_port=(-mp 21000) uas_pcap_port=(-mp 22000)
+    for peer in uac uas; do
+        port=21000 digit=5
+        if [[ $peer == uas ]]; then port=22000 digit=9; fi
+        python3 lab/sipp/make-pcma-dtmf.py "$out/$peer.alaw" "$digit" > "$out/$peer-rtp.txt"
+        text2pcap -q -t '%s.%f' -u "$port,20000" "$out/$peer-rtp.txt" "$out/$peer-rtp.pcap"
+        sed -i -e 's/rtpstream_audio_port/media_port/' \
+            -e "s/rtp_stream=\"$peer.alaw,1,8\"/play_pcap_audio=\"$peer-rtp.pcap\"/" "$out/p0-$peer.xml"
+    done
+fi
 uas=p0-uas.xml
 if [[ $mode == g729 ]]; then
     cc -Wall -Wextra -O2 lab/sipp/make-g729-tone.c -o "$out/make-tone" -lbcg729 -lm
@@ -162,7 +179,7 @@ capture=$!
 pids+=("$capture")
 cd -- "$out"
 sipp -sf "$uas" -i "$uas_ip" -p 5060 -mi "$uas_ip" "${sipp_transport[@]}" \
-    -min_rtp_port 22000 -max_rtp_port 22001 -m 1 -l 1 -trace_msg -trace_err \
+    "${uas_pcap_port[@]}" -min_rtp_port 22000 -max_rtp_port 22001 -m 1 -l 1 -trace_msg -trace_err \
     -timeout 30s -timeout_error > uas.log 2>&1 &
 receiver=$!
 pids+=("$receiver")
@@ -179,7 +196,7 @@ if [[ $mode == pcma && $collect_baseline == 1 ]]; then
     grep -q '^sampling_started' baseline-pcma/run.txt
 fi
 sipp 192.168.56.20:5060 -sf p0-uac.xml -i 192.168.56.10 -p 5060 -mi 192.168.56.10 "${sipp_transport[@]}" \
-    -min_rtp_port 21000 -max_rtp_port 21001 -m 1 -l 1 -trace_msg -trace_err \
+    "${uac_pcap_port[@]}" -min_rtp_port 21000 -max_rtp_port 21001 -m 1 -l 1 -trace_msg -trace_err \
     -timeout 30s -timeout_error > uac.log 2>&1 &
 caller=$!
 pids+=("$caller")
@@ -228,7 +245,7 @@ PY
     if [[ -n $dtmf ]]; then
         sed -e "s/7999/$number/g" -e 's/response="404"/response="488"/' \
             -e 's/RTP\/AVP 0 8 9 101/RTP\/AVP 9/' \
-            -e '/^a=rtpmap:8 /d' -e '/^a=rtpmap:101 /d' acl-404.xml > codec-488.xml
+            -e '/^a=rtpmap:8 /d' -e '/^a=rtpmap:101 /d' -e '/^a=fmtp:101 /d' acl-404.xml > codec-488.xml
         sipp 192.168.56.20:5060 -sf codec-488.xml -i 192.168.56.10 -p 5060 -mi 192.168.56.10 \
             -min_rtp_port 21000 -max_rtp_port 21001 -m 1 -l 1 -trace_msg -trace_err \
             -timeout 7s -timeout_error > codec-488.log 2>&1
@@ -301,6 +318,10 @@ if [[ -n $dtmf ]]; then
     grep 'Media Description, name and address (m): audio' outbound-invite.txt > codec-offer.txt
     grep -Eq "RTP/AVP $expected[[:space:]]*$" codec-offer.txt
     if grep -Evq "RTP/AVP $expected[[:space:]]*$" codec-offer.txt; then exit 1; fi
+fi
+if [[ $dtmf == keep || $dtmf == probe-strip ]]; then
+    python3 -c 'import json, sys; assert not json.load(sys.stdin)["calls"]' < sessions-after.json
+    python3 "$repo/lab/sipp/check-rfc4733.py" call.pcap "$dtmf" --uas "$uas_ip" | tee rfc4733.txt
 fi
 if [[ -f sip-saturation.json && $sip_saturation_status == 0 ]]; then
     tshark -r call.pcap -Y 'ip.addr == 192.168.56.41 && (sip.Status-Code == 503 || sip.Method == "ACK")' \

@@ -350,6 +350,28 @@ python3 lab/rtpengine_ng.py query ID_DA_SESSAO
 
 O resumo exibe protocolo, porta local, pacotes, bytes, erros e o indicador de encaminhamento em kernel por fluxo, quando informado pela engine. Contadores ausentes aparecem como `null`. O launcher atual usa userspace. Registre uma consulta durante a chamada, verifique que a primeira sessão continua ativa ao tentar uma segunda e acompanhe a remoção após BYE ou inatividade. [Parâmetros do RTPengine 12.5](https://rtpengine.readthedocs.io/en/mr12.5/rtpengine.html) · [Consulta NG](https://github.com/sipwise/rtpengine/blob/mr12.5/docs/ng_control_protocol.md#query-message)
 
+## Eventos DTMF RFC 4733 nas duas pernas
+
+Em 30/11/2026, o SIPp 3.7.3 com suporte a PCAP enviou áudio PCMA e um evento `telephone-event/8000` por sentido. O chamador enviou o dígito `5` e o tronco enviou `9`. O verificador confirmou o marcador inicial, sete pacotes por evento, timestamp constante, duração final de 800 amostras e três relatórios finais. O modo `keep` entregou os dois dígitos pelo RTPengine. O áudio de 440 e 880 Hz foi confirmado nas 20 janelas por ponta e o BYE deixou zero sessões. [RFC 4733](https://www.rfc-editor.org/rfc/rfc4733.html)
+
+O modo `strip` confirmou a remoção de `telephone-event` do SDP de saída. No modo negativo `probe-strip`, os endpoints enviaram os mesmos pacotes de teste apesar da ausência do payload negociado. O relay repassou os sete pacotes em cada direção, e o verificador retornou erro após validar sinalização, áudio e encerramento. O resultado limita `telephone_event: false` à negociação SDP para essa versão. A supressão em mídia exige validar os payloads aceitos no encaminhamento RTP. Uma tentativa isolada com `codec-consume-telephone-event` e `block-dtmf` bloqueou somente o evento da perna que havia anunciado o codec.
+
+Com SIPp compilado com reprodução de PCAP e `text2pcap` disponíveis, execute no Debian com os módulos OpenSIPS do laboratório.
+
+```bash
+sudo env LUMINOR_LAB_MODULE_DIR="$modules" LUMINOR_LAB_COLLECT_BASELINE=0 \
+  LUMINOR_LAB_P1_NUMBER=7000 LUMINOR_LAB_P2_DTMF=keep \
+  bash lab/run-p0-isolated.sh pcma /var/tmp/luminor-p2-dtmf-keep
+```
+
+Repita com `probe-strip` e outro diretório para reproduzir a falha. As capturas do contêiner em `/var/tmp/luminor-p2-rfc4733/checkpoint` foram geradas com OpenSIPS `3.6.10-1`, módulos `lab16` e RTPengine `12.5.1.31-1`. Os quatro testes offline de captura passaram.
+
+| Captura | SHA-256 |
+| --- | --- |
+| `keep/call.pcap` | `7e4b350d17bcb80a6e22f709ebe5cc85826d1ab0adfa744b5683314925364ed3` |
+| `strip/call.pcap` | `8b05400f7223f29cadf4a7a8caea2e5dfa3d92f5fa29d2af5872e5bd65979529` |
+| `probe-strip/call.pcap` | `9c2cb957e1c9aa02fe8384bf2db310df7fd98ab1b20ba5296383bc160adc3e8e` |
+
 ## Evidência inicial da política de codecs
 
 No Debian 13 com RTPengine 12.5.1.31-1, o perfil recebeu a ordem de payloads 0, 8, 9 e 101. Na saída, a variante keep ofereceu 0, 8 e 101. A variante strip ofereceu 0 e 8. As duas chamadas produziram áudio PCMA nos dois sentidos, 200 pacotes por ponta sem lacunas, e o teste com somente G.722 recebeu 488 sem INVITE de saída. O RTPengine manteve PCMU à frente de PCMA na oferta gerada, apesar de PCMA estar configurado como preferido. A ordenação continua pendente de correção.
