@@ -391,6 +391,8 @@ Para repetir os controles, use outro diretório e defina `LUMINOR_LAB_P1_TRANSPO
 | `strip/call.pcap` | `5a10d493a6da53079f131a2f95cd9bf1869c99ab61d73c36bf7c041a2f9ed835` |
 | `combined/call.pcap` | `db9b21f280e90a5bc0c7e3a47c44aaafb4971ae816c0126cef38c8057fa85e93` |
 
+Em uma cópia descartável com `inject-DTMF`, o comando NG `play DTMF` encontrou a sessão B2BUA pela chave usada pelo RTP Relay. Ao selecionar `from_tag`, o RTPengine enviou o dígito `6` apenas ao tronco. A captura mostrou 160 ms, três relatórios finais e a substituição de oito pacotes PCMA durante o evento. O verificador de encaminhamento puro recusou os pacotes adicionais, como esperado naquele cenário. Esse ensaio isolou a injeção NG. O vínculo com a transação SIP INFO ainda precisa ser implementado e validado. Artefatos em `/var/tmp/luminor-p2-sip-info/injection-probe.tD7qvP`. SHA-256 da captura `c6469df332e5482f007a7d013f35338a5e9bb0e4472a4e1a0c0dbc046847b7e0`.
+
 ## Evidência inicial da política de codecs
 
 No Debian 13 com RTPengine 12.5.1.31-1, o perfil recebeu a ordem de payloads 0, 8, 9 e 101. Na saída, a variante keep ofereceu 0, 8 e 101. A variante strip ofereceu 0 e 8. As duas chamadas produziram áudio PCMA nos dois sentidos, 200 pacotes por ponta sem lacunas, e o teste com somente G.722 recebeu 488 sem INVITE de saída. O RTPengine manteve PCMU à frente de PCMA na oferta gerada, apesar de PCMA estar configurado como preferido. A ordenação continua pendente de correção.
