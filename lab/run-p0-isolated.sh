@@ -5,6 +5,8 @@ set -euo pipefail
 mode=${1:?use pcma or g729}
 out=${2:?use a new evidence directory}
 [[ $mode == pcma || $mode == g729 ]] || exit 2
+collect_baseline=${LUMINOR_LAB_COLLECT_BASELINE:-1}
+[[ $collect_baseline == 0 || $collect_baseline == 1 ]] || exit 2
 number=${LUMINOR_LAB_P1_NUMBER:-7000}
 uas_ip=192.168.56.30
 transport=${LUMINOR_LAB_P1_TRANSPORT:-udp}
@@ -152,7 +154,7 @@ for ((attempt=0; attempt<70; attempt++)); do
 done
 ss -H "$listener_flag" | grep -q '192.168.56.20:5060'
 python3 lab/rtpengine_ng.py list > "$out/sessions-before.json"
-if [[ $mode == pcma ]]; then
+if [[ $mode == pcma && $collect_baseline == 1 ]]; then
     python3 lab/collect-p0.py --out "$out/baseline-idle" --scenario idle --count 6
 fi
 tcpdump --immediate-mode -ni lo -U -s 0 -w "$out/call.pcap" "$capture_filter" > "$out/tcpdump.log" 2>&1 &
@@ -165,7 +167,7 @@ sipp -sf "$uas" -i "$uas_ip" -p 5060 -mi "$uas_ip" "${sipp_transport[@]}" \
 receiver=$!
 pids+=("$receiver")
 sleep .5
-if [[ $mode == pcma ]]; then
+if [[ $mode == pcma && $collect_baseline == 1 ]]; then
     python3 "$repo/lab/collect-p0.py" --out "$out/baseline-pcma" --scenario pcma-1call --count 8 &
     baseline=$!
     pids+=("$baseline")
@@ -199,8 +201,10 @@ wait "$capture"
 if ((${#limits[@]})); then
     python3 "$repo/lab/check-p2-rtp-limits.py" expire | tee relay-expiration.json
 fi
-if [[ $mode == pcma ]]; then
+if [[ $mode == pcma && $collect_baseline == 1 ]]; then
     wait "$baseline"
+fi
+if [[ $mode == pcma ]]; then
     tcpdump --immediate-mode -ni lo -U -s 0 -w acl.pcap 'port 5060' > acl-tcpdump.log 2>&1 &
     acl_capture=$!
     pids+=("$acl_capture")

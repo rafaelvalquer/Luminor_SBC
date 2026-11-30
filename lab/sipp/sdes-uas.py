@@ -17,7 +17,11 @@ from pylibsrtp import Policy, Session
 
 PEER_REJECT_MODES = ("peer-reject", "peer-reject-change")
 LOCAL_REJECT_MODES = ("reject-offer", "reject-codec", "relay-timeout")
-TERMINATING_REINVITES = ("answer-timeout", "answer-plain", "answer-bad-key", "answer-empty", "answer-silent", "answer-481")
+BAD_ANSWERS = ("answer-plain", "answer-bad-key", "answer-empty")
+TERMINATING_REINVITES = ("answer-timeout", *BAD_ANSWERS, "answer-silent", "answer-481")
+REVERSE_BAD_ANSWERS = tuple(f"reverse-{mode}" for mode in BAD_ANSWERS)
+REVERSE_REINVITES = ("reverse", "reverse-change", *REVERSE_BAD_ANSWERS)
+MEDIA_CHANGE_MODES = ("compatible-change", "reverse-change")
 
 
 @contextmanager
@@ -124,8 +128,30 @@ def exchange_tones(media, destination, incoming, outgoing, peer, first_sequence=
         sender.join()
 
 
+def change_media(resources, media, sdp, outgoing):
+    address, port = media.getsockname()
+    next_media = resources.enter_context(socket.socket(socket.AF_INET, socket.SOCK_DGRAM))
+    next_media.bind((address, port + 10))
+    next_media.settimeout(media.gettimeout())
+    media.close()
+    sdp = sdp.replace(f"m=audio {port} ", f"m=audio {port + 10} ")
+    if outgoing:
+        key = os.urandom(30)
+        sdp = re.sub(r"inline:[A-Za-z0-9+/=]+", f"inline:{base64.b64encode(key).decode()}", sdp)
+        outgoing = Session(Policy(key, Policy.SSRC_ANY_OUTBOUND))
+    return next_media, sdp, outgoing
+
+
+def incompatible_answer(sdp, mode):
+    if mode == "answer-plain":
+        return re.sub(r"^a=crypto:[^\r\n]*\r\n", "", sdp, flags=re.M).replace("RTP/SAVP", "RTP/AVP")
+    if mode == "answer-bad-key":
+        return re.sub(r"inline:[A-Za-z0-9+/=]+", "inline:" + "!" * 40, sdp)
+    return ""
+
+
 def run(address, signaling_port, sbc, answer_mode, reinvite):
-    with socket.socket() as listener, socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as media:
+    with ExitStack() as resources, socket.socket() as listener, socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as media:
         listener.settimeout(20)
         listener.bind((address, signaling_port))
         listener.listen(1)
@@ -181,7 +207,7 @@ def run(address, signaling_port, sbc, answer_mode, reinvite):
             if message(stream)[0] != "ACK":
                 raise RuntimeError("expected ACK")
             Path("received-uas.alaw").write_bytes(exchange_tones(media, destination, incoming, outgoing, "uas"))
-            if reinvite in ("compatible", *TERMINATING_REINVITES, *PEER_REJECT_MODES):
+            if reinvite in ("compatible", "compatible-change", *TERMINATING_REINVITES, *PEER_REJECT_MODES):
                 method, reheaders, reoffer = message(stream)
                 if method != "INVITE" or reheaders["call-id"] != headers["call-id"] or reheaders["cseq"] == headers["cseq"]:
                     raise RuntimeError("expected re-INVITE in the established dialog")
@@ -195,12 +221,10 @@ def run(address, signaling_port, sbc, answer_mode, reinvite):
                 reanswer = re.sub(r"^o=(\w+) 1 1 ", r"o=\1 1 2 ", answer, flags=re.M)
                 if rekey:
                     reanswer = reanswer.replace(f"a=crypto:{inbound[1]} ", f"a=crypto:{rekey[1]} ")
-                if reinvite == "answer-plain":
-                    reanswer = re.sub(r"^a=crypto:[^\r\n]*\r\n", "", reanswer, flags=re.M).replace("RTP/SAVP", "RTP/AVP")
-                elif reinvite == "answer-bad-key":
-                    reanswer = re.sub(r"inline:[A-Za-z0-9+/=]+", "inline:" + "!" * 40, reanswer)
-                elif reinvite == "answer-empty":
-                    reanswer = ""
+                if reinvite in BAD_ANSWERS:
+                    reanswer = incompatible_answer(reanswer, reinvite)
+                elif reinvite == "compatible-change":
+                    media, reanswer, outgoing = change_media(resources, media, reanswer, outgoing)
                 answer_timeout = reinvite == "answer-timeout"
                 if reinvite != "answer-silent":
                     with suspend_lab_relay() if answer_timeout else nullcontext():
@@ -221,27 +245,37 @@ def run(address, signaling_port, sbc, answer_mode, reinvite):
                         print("PASS: destination rejected re-INVITE, received ACK and decrypted 200 more PCMA packets")
                     else:
                         print(f"PASS: destination received and acknowledged re-INVITE and received 200 more PCMA packets over {protocol}")
-            elif reinvite == "reverse":
+            elif reinvite in REVERSE_REINVITES:
                 origin = headers["to"] + ";tag=sdes-lab"
                 target = headers["contact"].split("<", 1)[1].split(">", 1)[0]
                 contact = f"<sips:7000@{address}:5061>"
                 reoffer = re.sub(r"^o=(\w+) 1 1 ", r"o=\1 1 2 ", answer, flags=re.M)
-                send_request(connection, address, origin, contact, headers["call-id"],
-                             "INVITE", target, headers["from"], 20, reoffer)
-                reheaders, reanswer = final_response(stream)
-                report = re.search(rf"^m=audio ([1-9][0-9]*) {protocol} 8\r?$", reanswer, re.M)
-                rekey = re.search(r"^a=crypto:\d+ AES_CM_128_HMAC_SHA1_80 inline:([A-Za-z0-9+/=]+)", reanswer, re.M)
-                if (reheaders["cseq"] != "20 INVITE" or reheaders["call-id"] != headers["call-id"] or
-                        not report or bool(rekey) != bool(inbound) or f"c=IN IP4 {sbc}\r\n" not in reanswer):
-                    raise RuntimeError(f"expected anchored {protocol} answer to destination re-INVITE")
-                if rekey and rekey[1] != inbound[2]:
-                    incoming = Session(Policy(base64.b64decode(rekey[1], validate=True), Policy.SSRC_ANY_INBOUND))
-                target = reheaders["contact"].split("<", 1)[1].split(">", 1)[0]
-                send_request(connection, address, origin, contact, headers["call-id"],
-                             "ACK", target, reheaders["to"], 20)
-                after = exchange_tones(media, (sbc, int(report[1])), incoming, outgoing, "uas", 200)
-                Path("received-uas-reinvite.alaw").write_bytes(after)
-                print(f"PASS: destination initiated re-INVITE and received 200 more PCMA packets over {protocol}")
+                if reinvite == "reverse-change":
+                    media, reoffer, outgoing = change_media(resources, media, reoffer, outgoing)
+                branch = send_request(connection, address, origin, contact, headers["call-id"],
+                                      "INVITE", target, headers["from"], 20, reoffer)
+                rejected = reinvite in REVERSE_BAD_ANSWERS
+                reheaders, reanswer = final_response(stream, expected="488" if rejected else "200")
+                if reheaders["cseq"] != "20 INVITE" or reheaders["call-id"] != headers["call-id"]:
+                    raise RuntimeError("expected response to the destination's re-INVITE")
+                if rejected:
+                    if reanswer:
+                        raise RuntimeError("expected 488 without SDP")
+                    send_request(connection, address, origin, contact, headers["call-id"],
+                                 "ACK", target, reheaders["to"], 20, branch=branch)
+                else:
+                    report = re.search(rf"^m=audio ([1-9][0-9]*) {protocol} 8\r?$", reanswer, re.M)
+                    rekey = re.search(r"^a=crypto:\d+ AES_CM_128_HMAC_SHA1_80 inline:([A-Za-z0-9+/=]+)", reanswer, re.M)
+                    if not report or bool(rekey) != bool(inbound) or f"c=IN IP4 {sbc}\r\n" not in reanswer:
+                        raise RuntimeError(f"expected anchored {protocol} answer to destination re-INVITE")
+                    if rekey and rekey[1] != inbound[2]:
+                        incoming = Session(Policy(base64.b64decode(rekey[1], validate=True), Policy.SSRC_ANY_INBOUND))
+                    target = reheaders["contact"].split("<", 1)[1].split(">", 1)[0]
+                    send_request(connection, address, origin, contact, headers["call-id"],
+                                 "ACK", target, reheaders["to"], 20)
+                    after = exchange_tones(media, (sbc, int(report[1])), incoming, outgoing, "uas", 200)
+                    Path("received-uas-reinvite.alaw").write_bytes(after)
+                    print(f"PASS: destination initiated re-INVITE and received 200 more PCMA packets over {protocol}")
             elif reinvite in LOCAL_REJECT_MODES:
                 # Start the second burst only after the caller's next media packet arrives.
                 ready, _, _ = select.select([connection, media], [], [], 6)
@@ -252,17 +286,19 @@ def run(address, signaling_port, sbc, answer_mode, reinvite):
                     raise RuntimeError("media did not resume after rejection")
                 media_after = exchange_tones(media, destination, incoming, outgoing, "uas", 200)
                 Path("received-uas-reinvite.alaw").write_bytes(media_after)
-            method, headers, _ = message(stream)
+            method, bye, _ = message(stream)
             if reinvite == "answer-silent" and method == "CANCEL":
-                reply(connection, headers, address)
-                method, headers, _ = message(stream)
-            if method != "BYE":
+                reply(connection, bye, address)
+                method, bye, _ = message(stream)
+            if method != "BYE" or bye["call-id"] != headers["call-id"]:
                 raise RuntimeError("expected BYE")
-            reply(connection, headers, address)
+            reply(connection, bye, address)
             if reinvite == "answer-silent":
                 print("PASS: silent destination received BYE after re-INVITE timed out")
             elif reinvite in TERMINATING_REINVITES:
                 print("PASS: destination received ACK and BYE after the answer was rejected")
+            elif reinvite in REVERSE_BAD_ANSWERS:
+                print("PASS: destination acknowledged re-INVITE 488 without SDP and received BYE")
             print(f"Call-ID: {headers['call-id']}")
             print(f"PASS: received 200 PCMA packets over {protocol}" if answer_mode == "rtp"
                   else "PASS: authenticated and decrypted 200 PCMA packets over SRTP")
@@ -297,7 +333,7 @@ def run_caller(sbc, signaling_port, expect_rejection, offer_mode, reinvite, plai
         offer = ""
     with ExitStack() as resources, socket.create_connection((sbc, signaling_port), 10) as connection, \
             connection.makefile("rb") as stream, socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as media:
-        if reinvite in (*TERMINATING_REINVITES, "reverse"):
+        if reinvite in (*TERMINATING_REINVITES, *REVERSE_REINVITES):
             listener = resources.enter_context(socket.socket())
             listener.settimeout(8)
             listener.bind((address, 5071))
@@ -344,8 +380,11 @@ def run_caller(sbc, signaling_port, expect_rejection, offer_mode, reinvite, plai
             print("PASS: authenticated and decrypted 200 PCMA packets over SRTP")
             print(f"PASS: caller acknowledged re-INVITE {expected} without SDP and received BYE")
             return
-        if reinvite == "compatible":
-            send(connection, "INVITE", uri, headers["to"], 2, offer.replace("o=sdes 1 1 ", "o=sdes 1 2 "))
+        if reinvite in ("compatible", "compatible-change"):
+            reoffer = offer.replace("o=sdes 1 1 ", "o=sdes 1 2 ")
+            if reinvite == "compatible-change":
+                media, reoffer, outgoing = change_media(resources, media, reoffer, outgoing)
+            send(connection, "INVITE", uri, headers["to"], 2, reoffer)
             reheaders, reanswer = final_response(stream)
             rekey = re.search(r"^a=crypto:1 AES_CM_128_HMAC_SHA1_80 inline:([A-Za-z0-9+/=]+)", reanswer, re.M)
             report = re.search(rf"^m=audio ([1-9][0-9]*) {protocol} 8\r?$", reanswer, re.M)
@@ -359,7 +398,7 @@ def run_caller(sbc, signaling_port, expect_rejection, offer_mode, reinvite, plai
             Path("received-uac-reinvite.alaw").write_bytes(media_after)
             print(f"PASS: caller acknowledged re-INVITE and received 200 more PCMA packets over {protocol}")
             bye_sequence = 3
-        elif reinvite == "reverse":
+        elif reinvite in REVERSE_REINVITES:
             ready, _, _ = select.select([connection, listener], [], [], 8)
             if not ready:
                 raise RuntimeError("expected re-INVITE from destination")
@@ -379,10 +418,23 @@ def run_caller(sbc, signaling_port, expect_rejection, offer_mode, reinvite, plai
             reanswer = offer.replace("o=sdes 1 1 ", "o=sdes 1 2 ")
             if rekey:
                 reanswer = reanswer.replace("a=crypto:1 ", f"a=crypto:{rekey[1]} ")
+            if reinvite == "reverse-change":
+                media, reanswer, outgoing = change_media(resources, media, reanswer, outgoing)
+            elif reinvite in REVERSE_BAD_ANSWERS:
+                reanswer = incompatible_answer(reanswer, reinvite.removeprefix("reverse-"))
             reply(renegotiation, reheaders, address, reanswer)
             method, ack, _ = message(dialog_stream)
             if method != "ACK" or ack["call-id"] != call_id or ack["cseq"].split()[0] != reheaders["cseq"].split()[0]:
                 raise RuntimeError("expected ACK to the caller's SDP answer")
+            if reinvite in REVERSE_BAD_ANSWERS:
+                method, bye, _ = message(dialog_stream)
+                if method != "BYE" or bye["call-id"] != call_id:
+                    raise RuntimeError("expected BYE for the caller dialog")
+                reply(renegotiation, bye, address)
+                print(f"Call-ID: {call_id}")
+                print("PASS: caller received ACK and BYE after the answer was rejected")
+                print("PASS: authenticated and decrypted 200 PCMA packets over SRTP")
+                return
             after = exchange_tones(media, (sbc, int(report[1])), incoming, outgoing, "uac", 200)
             Path("received-uac-reinvite.alaw").write_bytes(after)
             print(f"PASS: caller answered destination re-INVITE and received 200 more PCMA packets over {protocol}")
@@ -423,10 +475,11 @@ if __name__ == "__main__":
     parser.add_argument("--caller", action="store_true")
     parser.add_argument("--rtp-caller", action="store_true")
     parser.add_argument("--expect-rejection", action="store_true")
-    parser.add_argument("--reinvite", choices=("compatible", "reverse", *LOCAL_REJECT_MODES, *TERMINATING_REINVITES, *PEER_REJECT_MODES))
+    parser.add_argument("--reinvite", choices=("compatible", "compatible-change", *REVERSE_REINVITES,
+                                              *LOCAL_REJECT_MODES, *TERMINATING_REINVITES, *PEER_REJECT_MODES))
     parser.add_argument("--offer-mode", choices=("secure", "plain", "no-key", "bad-key", "mixed", "empty"), default="secure")
     args = parser.parse_args()
-    if args.rtp_caller and (not args.caller or args.reinvite not in ("compatible", "reverse") or
+    if args.rtp_caller and (not args.caller or args.reinvite not in ("compatible", "reverse", *MEDIA_CHANGE_MODES) or
                             args.offer_mode != "secure" or args.expect_rejection):
         parser.error("--rtp-caller requires a compatible re-INVITE fixture")
     if args.caller:

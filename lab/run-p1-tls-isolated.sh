@@ -12,7 +12,7 @@ case $mode in
     *) exit 2 ;;
 esac
 [[ $offer == secure || $mode == sdes-ingress || $mode == sdes-both ]] || exit 2
-if [[ $reinvite == relay-timeout || $reinvite == answer-* || $reinvite == peer-reject* ]]; then
+if [[ $reinvite == relay-timeout || $reinvite == answer-* || $reinvite == reverse-answer-* || $reinvite == peer-reject* ]]; then
     [[ $mode == sdes-both && $offer == secure ]] || exit 2
 fi
 if [[ ${3:-} != --inside ]]; then
@@ -119,7 +119,7 @@ for name, alerts in ((None, {"TLSV13_ALERT_CERTIFICATE_REQUIRED"}),
 PY
 tls_options=()
 if [[ $mode == invalid-egress ]]; then tls_options=(--untrusted-egress); fi
-if [[ $reinvite == answer-* || $reinvite == reverse ]]; then tls_options=(--listen-caller); fi
+if [[ $reinvite == answer-* || $reinvite == reverse* ]]; then tls_options=(--listen-caller); fi
 python3 -u "$repo/lab/sipp/p1-tls-endpoints.py" "$d" "${tls_options[@]}" > tls-endpoints.log 2>&1 &
 proxy=$!; pids+=("$proxy")
 for i in $(seq 1 20); do grep -q READY tls-endpoints.log && break; kill -0 "$proxy"; sleep .1; done

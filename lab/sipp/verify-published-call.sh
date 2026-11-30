@@ -40,15 +40,15 @@ sdes=${LUMINOR_LAB_SDES_CALLEE:-0}
 sdes_caller=${LUMINOR_LAB_SDES_CALLER:-0}
 reject_sdes=${LUMINOR_LAB_REJECT_SDES_ANSWER:-0}
 reinvite=${LUMINOR_LAB_SDES_REINVITE:-0}
-if [[ $reinvite == relay-timeout || $reinvite == answer-* || $reinvite == peer-reject* ]]; then
+if [[ $reinvite == relay-timeout || $reinvite == answer-* || $reinvite == reverse-answer-* || $reinvite == peer-reject* ]]; then
     [[ $transport == tls && $sdes == 1 && $sdes_caller == 1 && $reject_sdes == 0 ]]
-elif [[ $reinvite == compatible || $reinvite == reverse ]]; then
+elif [[ $reinvite == compatible || $reinvite == compatible-change || $reinvite == reverse || $reinvite == reverse-change ]]; then
     [[ $transport == tls && ( $sdes == 1 || $sdes_caller == 1 ) && $reject_sdes == 0 ]]
 elif [[ $reinvite == reject-offer || $reinvite == reject-codec ]]; then
     [[ $transport == tls && $sdes_caller == 1 && $reject_sdes == 0 ]]
 fi
 python_caller=$sdes_caller
-if [[ $reinvite == compatible || $reinvite == reverse ]]; then python_caller=1; fi
+if [[ $reinvite == compatible* || $reinvite == reverse* ]]; then python_caller=1; fi
 sdes_options=()
 if [[ $reject_sdes != 0 ]]; then
     [[ $transport == tls && $sdes == 1 ]]
@@ -192,12 +192,15 @@ else
     python3 "$scenarios/extract-pcma.py" call.pcap received-uas.wav --sbc "$sbc" --endpoint "$uas" --port 22000
 fi
 python3 "$scenarios/check-pcma-tones.py" received-uac.wav received-uas.wav | tee tones.txt
-if [[ $reinvite == compatible ]]; then
+if [[ $reinvite == compatible || $reinvite == compatible-change ]]; then
     grep -F 'PASS: caller acknowledged re-INVITE and received 200 more PCMA packets' uac.log
     grep -F 'PASS: destination received and acknowledged re-INVITE and received 200 more PCMA packets' uas.log
-elif [[ $reinvite == reverse ]]; then
+elif [[ $reinvite == reverse || $reinvite == reverse-change ]]; then
     grep -F 'PASS: caller answered destination re-INVITE and received 200 more PCMA packets' uac.log
     grep -F 'PASS: destination initiated re-INVITE and received 200 more PCMA packets' uas.log
+elif [[ $reinvite == reverse-answer-* ]]; then
+    grep -Fx 'PASS: destination acknowledged re-INVITE 488 without SDP and received BYE' uas.log
+    grep -Fx 'PASS: caller received ACK and BYE after the answer was rejected' uac.log
 elif [[ $reinvite == reject-offer || $reinvite == reject-codec ]]; then
     grep -Fx 'PASS: caller acknowledged rejected re-INVITE and decrypted 200 more PCMA packets' uac.log
 elif [[ $reinvite == relay-timeout ]]; then
@@ -217,11 +220,20 @@ elif [[ $reinvite == peer-reject* ]]; then
     grep -Fx 'PASS: caller acknowledged rejected re-INVITE and decrypted 200 more PCMA packets' uac.log
     grep -Fx 'PASS: destination rejected re-INVITE, received ACK and decrypted 200 more PCMA packets' uas.log
 fi
-if [[ $reinvite != 0 && $reinvite != 1 && $reinvite != answer-* ]]; then
+if [[ $reinvite != 0 && $reinvite != 1 && $reinvite != answer-* && $reinvite != reverse-answer-* ]]; then
     for peer in uac uas; do
         ffmpeg -v error -f alaw -ar 8000 -ac 1 -i "received-$peer-reinvite.alaw" "received-$peer-reinvite.wav"
     done
     python3 "$scenarios/check-pcma-tones.py" received-uac-reinvite.wav received-uas-reinvite.wav | tee tones-reinvite.txt
+fi
+if [[ $reinvite == compatible-change || $reinvite == reverse-change ]]; then
+    for endpoint in 192.168.56.10:21010 "$uas":22010; do
+        address=${endpoint%:*} port=${endpoint##*:}
+        tshark -r call.pcap -Y "ip.src == $sbc && ip.dst == $address && udp.dstport == $port" \
+            -T fields -e frame.number > "media-$port.txt"
+        [[ $(wc -l < "media-$port.txt") -ge 200 ]]
+    done
+    echo 'PASS: RTPengine sent at least 200 packets to each newly negotiated port'
 fi
 if [[ $reinvite == peer-reject-change ]]; then
     tshark -r call.pcap -Y 'udp.dstport == 2223 && udp contains "m=audio 21010 RTP/SAVP"' \
@@ -231,7 +243,7 @@ if [[ $reinvite == peer-reject-change ]]; then
     [[ -s tentative-sdp.txt && $(tail -1 confirmed-sdp.txt) -gt $(tail -1 tentative-sdp.txt) ]]
     echo 'PASS: RTPengine received the tentative port and then the confirmed port again'
 fi
-if [[ $reinvite == answer-* && $reinvite != answer-timeout ]]; then
+if [[ ( $reinvite == answer-* && $reinvite != answer-timeout ) || $reinvite == reverse-answer-* ]]; then
     tshark -r call.pcap -Y 'udp.dstport == 2223 && udp contains "7:command6:answer"' \
         -T fields -e frame.number > ng-answers.txt
     [[ $(wc -l < ng-answers.txt) == 1 ]]

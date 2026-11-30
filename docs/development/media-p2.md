@@ -195,6 +195,39 @@ O pacote candidato e os artefatos estão em `/var/tmp/luminor-reinvite-lab14` no
 
 O re-INVITE também foi aceito após duas retentativas de tronco com SDES nas duas pernas. Passaram as regressões de 488 com oferta incompatível ou resposta incompatível, restauração de mídia após recusa do tronco, timeout do RTPengine durante oferta e resposta, SIP 408 e 481, failover UDP e CANCEL. A repetição na VM segue pendente. A tentativa de acesso SSH em 30/11/2026 expirou.
 
+#### Troca de porta e chave e resposta incompatível ao tronco
+
+Com os mesmos módulos `0.1.0-lab14` e a configuração gerada, `compatible-change` e `reverse-change` trocaram as portas de 21000 e 22000 para 21010 e 22010. A oferta e a resposta também geraram novas chaves nas pernas SDES. Os endpoints fecharam os sockets antigos. O PCAP confirmou pelo menos 200 pacotes do SBC para cada porta nova, e os endpoints autenticaram e decifraram os pacotes nas pernas SRTP. Os tons ficaram presentes em 20 de 20 janelas antes e depois da troca. O BYE zerou a lista NG nos seis casos, cobrindo os perfis SDES duplo e SDES somente no ingresso ou no egresso.
+
+Nos modos `reverse-answer-plain`, `reverse-answer-bad-key` e `reverse-answer-empty`, o tronco iniciou o re-INVITE e o chamador aceitou com RTP/AVP, com chave SDES inválida ou sem SDP. O tronco recebeu 488 sem SDP e enviou ACK. O B2BUA enviou ACK ao `200` incompatível e BYE às duas pontas. Em cada captura, o RTPengine recebeu somente a resposta NG da chamada inicial e terminou com zero sessões.
+
+```bash
+for profile in sdes-both sdes-ingress sdes-egress; do
+  for mode in compatible-change reverse-change; do
+    sudo env LUMINOR_LAB_MODULE_DIR="$modules" LUMINOR_LAB_SDES_REINVITE="$mode" \
+      bash lab/run-p1-tls-isolated.sh "/var/tmp/luminor-$mode-$profile" "$profile"
+  done
+done
+for mode in reverse-answer-plain reverse-answer-bad-key reverse-answer-empty; do
+  sudo env LUMINOR_LAB_MODULE_DIR="$modules" LUMINOR_LAB_SDES_REINVITE="$mode" \
+    bash lab/run-p1-tls-isolated.sh "/var/tmp/luminor-$mode" sdes-both
+done
+```
+
+Artefatos em `/var/tmp/luminor-reinvite-change-lab14` do contêiner. As capturas têm os seguintes hashes SHA-256.
+
+| Ensaio | `call/call.pcap` |
+| --- | --- |
+| `compatible-change-sdes-both` | `774036669f51eaf58cdc17af5c5ce61a66b9a9a03f6439a568c1747e4862829f` |
+| `compatible-change-sdes-ingress` | `5d3f93509d276b4be40846c9bb722d5cd6dec3ae68c2a4cb47ec7c08fb580011` |
+| `compatible-change-sdes-egress` | `55a60958210c91f1bf27282365dd2c98efe4da4f0d78860477ce3f6ee39b6528` |
+| `reverse-change-sdes-both` | `d04ff4954767a43abe7970e5abc62ec4c5325d6eb04f1d10f27c4f229369e0e8` |
+| `reverse-change-sdes-ingress` | `6f3e3d1f613f6fbf7d649469462973e0cc094cfe8f6a3ea6d986d3e6c8a29a9d` |
+| `reverse-change-sdes-egress` | `9a540ec20c31e9361945a9773a25d7cb21d50106dbe64ce102a9be3d3caf1a6b` |
+| `reverse-answer-plain-sdes-both` | `fee2f48d4cf4ef6992d613319270fb6b141146772c5efa1397bdd74da3c1a1a5` |
+| `reverse-answer-bad-key-sdes-both` | `05039b8b1d8b3aceea39205a0dcecf15c40ae2121b324b8fb2bcd2d740e390ed` |
+| `reverse-answer-empty-sdes-both` | `edd574d03f01a88d0febeea4de94a9bfc8f97b7f246366b344944c055ea0cf2d` |
+
 [OpenSIPS RTP Relay](https://docs.opensips.org/manual/3-6/modules/rtp_relay/) · [Protocolo de controle do RTPengine](https://github.com/sipwise/rtpengine/blob/mr12.5/docs/ng_control_protocol.md)
 
 ## Lista e preferência de codecs
@@ -287,3 +320,7 @@ O build valida o SHA-256 da fonte e a revisão do pacote instalado. Os módulos 
 A captura anterior mostrava ACK correspondente ao 503 e retransmissões posteriores. A rota principal descartava os ACKs que chegavam ao script. A rota agora entrega esses ACKs ao TM para reconhecer a transação original, sem encaminhá-los. Na repetição com os módulos candidatos, a captura mostrou um 503 seguido de um ACK e nenhuma retransmissão durante a chamada ativa. O SBC criou apenas o diálogo de saída original, que terminou com BYE e 200 pacotes por ponta. O runner confere as contagens de 503 e ACK automaticamente.
 
 Artefatos em /var/tmp/luminor-p2-ack.vXUr8L/run. SHA-256 de call.pcap igual a 94c76887559c44cef42cce76fc20d546c2ba71a23d88f3aa1a751a13204a49f8.
+
+Em 30/11/2026, o pacote `lab14` repetiu esse controle no contêiner Debian 13.7. Com `LUMINOR_LAB_COLLECT_BASELINE=0`, o runner executa os testes funcionais de áudio, ACL e saturação sem iniciar o coletor que exige `sysstat`. Houve um 503 e um ACK, a primeira chamada manteve 200 pacotes PCMA por ponta e a lista NG terminou vazia. SHA-256 de `/var/tmp/luminor-reinvite-change-lab14/cac/call.pcap` igual a `a38ba567c0be5eaa2bef42661cbe8d55f7837a987b50d0317d973ad121d4da1a`.
+
+A regressão PCMA ↔ G.729 também passou com `lab14`, com os dois tons em 20 de 20 janelas. O ensaio usou os cabeçalhos de `libbcg729-dev` `1.1.1-3+deb13u1` extraídos do `.deb` verificado e a biblioteca já presente no Debian. SHA-256 de `/var/tmp/luminor-reinvite-change-lab14/g729-complete/call.pcap` igual a `b2773d1c72e4f050a13c698025db61082a6cd68870a930fcb38bac6c4d428d42`.
