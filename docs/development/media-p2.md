@@ -372,6 +372,25 @@ Repita com `probe-strip` e outro diretório para reproduzir a falha. As capturas
 | `strip/call.pcap` | `8b05400f7223f29cadf4a7a8caea2e5dfa3d92f5fa29d2af5872e5bd65979529` |
 | `probe-strip/call.pcap` | `9c2cb957e1c9aa02fe8384bf2db310df7fd98ab1b20ba5296383bc160adc3e8e` |
 
+### DTMF em SIP INFO
+
+O B2BUA encaminhou o formato de compatibilidade `application/dtmf-relay` em diálogos estabelecidos. O chamador enviou `Signal=5` com `Duration=120` e o tronco enviou `Signal=9` com `Duration=240`. Nas capturas UDP e TCP, cada INFO manteve corpo e Content-Type através do SBC e recebeu `200` com o Call-ID e o CSeq da perna correspondente. O cenário UDP com `telephone-event` removido do SDP também entregou ambos os INFO. As chamadas preservaram os tons PCMA de 440 e 880 Hz e terminaram com zero sessões NG. A conversão entre SIP INFO e eventos RTP segue pendente.
+
+```bash
+sudo env LUMINOR_LAB_MODULE_DIR="$modules" LUMINOR_LAB_COLLECT_BASELINE=0 \
+  LUMINOR_LAB_P1_NUMBER=7000 LUMINOR_LAB_P2_SIP_INFO=1 \
+  bash lab/run-p0-isolated.sh pcma /var/tmp/luminor-p2-info
+```
+
+Para repetir os controles, use outro diretório e defina `LUMINOR_LAB_P1_TRANSPORT=tcp` ou `LUMINOR_LAB_P2_DTMF=strip`. Com `LUMINOR_LAB_P2_DTMF=keep`, a mesma chamada também entregou os dois eventos RFC 4733 na mídia. Os artefatos ficam em `/var/tmp/luminor-p2-sip-info` no contêiner Debian 13.7 amd64 com OpenSIPS `3.6.10-1`, módulos `lab16`, RTPengine `12.5.1.31-1` e SIPp `3.7.3`.
+
+| Captura | SHA-256 |
+| --- | --- |
+| `udp/call.pcap` | `2a8c54af9e50c62895ae08b845b6a752ecc636b054d736687b3bc2f6540a259b` |
+| `tcp/call.pcap` | `0eab2dcdccdad3b98dcff828a39bba4e869028da21b86fb51d2d8083690055cf` |
+| `strip/call.pcap` | `5a10d493a6da53079f131a2f95cd9bf1869c99ab61d73c36bf7c041a2f9ed835` |
+| `combined/call.pcap` | `db9b21f280e90a5bc0c7e3a47c44aaafb4971ae816c0126cef38c8057fa85e93` |
+
 ## Evidência inicial da política de codecs
 
 No Debian 13 com RTPengine 12.5.1.31-1, o perfil recebeu a ordem de payloads 0, 8, 9 e 101. Na saída, a variante keep ofereceu 0, 8 e 101. A variante strip ofereceu 0 e 8. As duas chamadas produziram áudio PCMA nos dois sentidos, 200 pacotes por ponta sem lacunas, e o teste com somente G.722 recebeu 488 sem INVITE de saída. O RTPengine manteve PCMU à frente de PCMA na oferta gerada, apesar de PCMA estar configurado como preferido. A ordenação continua pendente de correção.

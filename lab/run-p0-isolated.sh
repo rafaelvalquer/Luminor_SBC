@@ -11,6 +11,8 @@ number=${LUMINOR_LAB_P1_NUMBER:-7000}
 uas_ip=192.168.56.30
 transport=${LUMINOR_LAB_P1_TRANSPORT:-udp}
 dtmf=${LUMINOR_LAB_P2_DTMF:-}
+sip_info=${LUMINOR_LAB_P2_SIP_INFO:-0}
+if [[ $sip_info != 0 ]]; then [[ $sip_info == 1 && $mode == pcma ]] || exit 2; fi
 limits=()
 if [[ ${LUMINOR_LAB_P2_LIMITS:-} == 1 ]]; then
     [[ $mode == pcma && $transport == udp ]] || exit 2
@@ -146,6 +148,7 @@ if [[ $dtmf == keep || $dtmf == probe-strip ]]; then
             -e "s/rtp_stream=\"$peer.alaw,1,8\"/play_pcap_audio=\"$peer-rtp.pcap\"/" "$out/p0-$peer.xml"
     done
 fi
+if [[ $sip_info == 1 ]]; then python3 lab/sipp/add-info-dialog.py "$out"; fi
 uas=p0-uas.xml
 if [[ $mode == g729 ]]; then
     cc -Wall -Wextra -O2 lab/sipp/make-g729-tone.c -o "$out/make-tone" -lbcg729 -lm
@@ -299,7 +302,12 @@ else
     ffmpeg -v error -f g729 -i received-uas.g729 -c:a pcm_s16le received-uas.wav
 fi
 python3 "$repo/lab/sipp/check-pcma-tones.py" received-uac.wav received-uas.wav | tee tones.txt
-python3 "$repo/lab/sipp/check-sip-dialogs.py" call.pcap --uas "$uas_ip" | tee dialogs.txt
+info_check=()
+if [[ $sip_info == 1 ]]; then info_check=(--verify-info); fi
+python3 "$repo/lab/sipp/check-sip-dialogs.py" call.pcap --uas "$uas_ip" "${info_check[@]}" | tee dialogs.txt
+if [[ $sip_info == 1 ]]; then
+    python3 -c 'import json, sys; assert not json.load(sys.stdin)["calls"]' < sessions-after.json
+fi
 if [[ $mode == pcma ]]; then
     tshark -r acl.pcap -Y 'ip.src == 192.168.56.20 && sip.Method == "INVITE"' \
         -T fields -e sip.Call-ID | sort -u > acl-egress-invites.txt

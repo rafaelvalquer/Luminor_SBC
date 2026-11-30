@@ -9,9 +9,9 @@ from ipaddress import IPv4Address
 FIELDS = ("ip.src", "ip.dst", "sip.Call-ID", "sip.CSeq.seq", "sip.CSeq.method", "sip.Status-Code")
 
 
-def read_signaling(capture):
-    command = ["tshark", "-n", "-r", capture, "-Y", "sip && ip", "-T", "fields"]
-    for field in FIELDS:
+def read_signaling(capture, fields=FIELDS, display_filter="sip && ip"):
+    command = ["tshark", "-n", "-r", capture, "-Y", display_filter, "-T", "fields"]
+    for field in fields:
         command.extend(("-e", field))
     command.extend(("-E", "occurrence=f", "-E", "quote=d"))
     output = subprocess.check_output(command, text=True, encoding="utf-8")
@@ -45,12 +45,36 @@ def check_leg(rows, caller, callee):
     raise ValueError(f"{caller} → {callee}: missing BYE and matching 200")
 
 
+def check_info(capture, uac, sbc, uas, inbound, outbound):
+    rows = read_signaling(capture, FIELDS + ("sip.Content-Type", "sip.msg_body"),
+                          'sip.CSeq.method == "INFO" && ip')
+    for origin, relay, target, first, second, digit, duration in (
+        (uac, sbc, uas, inbound, outbound, 5, 120),
+        (uas, sbc, uac, outbound, inbound, 9, 240),
+    ):
+        for sender, recipient, dialog in ((origin, relay, first), (relay, target, second)):
+            # A retransmission may repeat the same CSeq and body.
+            requests = {(seq, content_type, bytes.fromhex(body.replace(":", "")))
+                        for src, dst, call_id, seq, _, status, content_type, body in rows
+                        if (src, dst, call_id) == (sender, recipient, dialog) and not status}
+            expected = f"Signal={digit}\r\nDuration={duration}\r\n".encode("ascii")
+            if len(requests) != 1:
+                raise ValueError(f"{sender} → {recipient}: expected one INFO transaction for digit {digit}")
+            (seq, content_type, body), = requests
+            if not seq or content_type != "application/dtmf-relay" or body != expected:
+                raise ValueError(f"{sender} → {recipient}: wrong INFO body for digit {digit}")
+            if not any(row[:6] == [recipient, sender, dialog, seq, "INFO", "200"] for row in rows):
+                raise ValueError(f"{sender} → {recipient}: missing matching 200 for digit {digit}")
+        print(f"PASS: SIP INFO {digit}, {duration} ms, {origin} → {target} with 200 on both dialogs")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("capture")
     parser.add_argument("--uac", type=IPv4Address, default="192.168.56.10")
     parser.add_argument("--sbc", type=IPv4Address, default="192.168.56.20")
     parser.add_argument("--uas", type=IPv4Address, default="192.168.56.30")
+    parser.add_argument("--verify-info", action="store_true")
     args = parser.parse_args()
     if len({args.uac, args.sbc, args.uas}) != 3:
         parser.error("use three distinct IPv4 addresses")
@@ -60,6 +84,8 @@ def main():
         outbound = check_leg(rows, str(args.sbc), str(args.uas))
         if inbound == outbound:
             raise ValueError("expected distinct SIP Call-IDs")
+        if args.verify_info:
+            check_info(args.capture, str(args.uac), str(args.sbc), str(args.uas), inbound, outbound)
     except (OSError, subprocess.CalledProcessError, ValueError) as exc:
         print(f"FAIL: {exc}")
         return 1
