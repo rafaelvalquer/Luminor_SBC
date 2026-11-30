@@ -12,7 +12,12 @@ uas_ip=192.168.56.30
 transport=${LUMINOR_LAB_P1_TRANSPORT:-udp}
 dtmf=${LUMINOR_LAB_P2_DTMF:-}
 sip_info=${LUMINOR_LAB_P2_SIP_INFO:-0}
-if [[ $sip_info != 0 ]]; then [[ $sip_info == 1 && $mode == pcma ]] || exit 2; fi
+if [[ $sip_info != 0 ]]; then
+    [[ $mode == pcma && ( $sip_info == 1 || $sip_info == convert || $sip_info == unnegotiated ) ]] || exit 2
+fi
+if [[ $sip_info == convert || $sip_info == unnegotiated ]]; then
+    [[ -n ${LUMINOR_LAB_P1_NUMBER:-} && -z $dtmf ]] || exit 2
+fi
 limits=()
 if [[ ${LUMINOR_LAB_P2_LIMITS:-} == 1 ]]; then
     [[ $mode == pcma && $transport == udp ]] || exit 2
@@ -101,7 +106,7 @@ python3 lab/render-p0.py --uac 192.168.56.10 --sbc 192.168.56.20 --uas "$uas_ip"
     --media "$mode" --out "$out/config" "${limits[@]}"
 cp lab/sipp/p0-*.xml "$out/"
 if [[ -n ${LUMINOR_LAB_P1_NUMBER:-} ]]; then
-    python3 - "$transport" "$out/profile.json" "$dtmf" "${LUMINOR_LAB_P2_LIMITS:-}" <<'PY'
+    python3 - "$transport" "$out/profile.json" "$dtmf" "${LUMINOR_LAB_P2_LIMITS:-}" "$sip_info" <<'PY'
 import json
 from pathlib import Path
 import sys
@@ -115,6 +120,10 @@ if sys.argv[3]:
         'telephone_event': sys.argv[3] == 'keep'}}
     for route in profile['routes']:
         route['media_profile'] = 'g711'
+if sys.argv[5] in ('convert', 'unnegotiated'):
+    profile['media_profiles'] = {'dtmf': {'caller': 'rtp', 'callee': 'rtp', 'sip_info_to_rtp': True}}
+    for route in profile['routes']:
+        route['media_profile'] = 'dtmf'
 if sys.argv[4] == '1':
     profile['trunks'].append({'id': 'pbx_secondary', 'direction': 'inbound',
         'address': '192.168.56.41', 'port': 5060, 'transport': sys.argv[1]})
@@ -149,6 +158,18 @@ if [[ $dtmf == keep || $dtmf == probe-strip ]]; then
     done
 fi
 if [[ $sip_info == 1 ]]; then python3 lab/sipp/add-info-dialog.py "$out"; fi
+if [[ $sip_info == convert || $sip_info == unnegotiated ]]; then
+    sdp_fixtures=("$out/p0-uac.xml")
+    conversion=unnegotiated
+    if [[ $sip_info == convert ]]; then
+        sdp_fixtures+=("$out/p0-uas.xml")
+        conversion=negotiated
+    fi
+    sed -i -e 's/\r$//' -e 's/RTP\/AVP 8$/RTP\/AVP 8 101/' \
+        -e '/^a=rtpmap:8 PCMA\/8000/a a=rtpmap:101 telephone-event/8000\na=fmtp:101 0-15' \
+        "${sdp_fixtures[@]}"
+    python3 lab/sipp/add-info-dialog.py "$out" --convert "$conversion"
+fi
 uas=p0-uas.xml
 if [[ $mode == g729 ]]; then
     cc -Wall -Wextra -O2 lab/sipp/make-g729-tone.c -o "$out/make-tone" -lbcg729 -lm
@@ -305,8 +326,11 @@ python3 "$repo/lab/sipp/check-pcma-tones.py" received-uac.wav received-uas.wav |
 info_check=()
 if [[ $sip_info == 1 ]]; then info_check=(--verify-info); fi
 python3 "$repo/lab/sipp/check-sip-dialogs.py" call.pcap --uas "$uas_ip" "${info_check[@]}" | tee dialogs.txt
-if [[ $sip_info == 1 ]]; then
+if [[ $sip_info != 0 ]]; then
     python3 -c 'import json, sys; assert not json.load(sys.stdin)["calls"]' < sessions-after.json
+fi
+if [[ $sip_info == convert || $sip_info == unnegotiated ]]; then
+    python3 "$repo/lab/sipp/check-rfc4733.py" call.pcap "$sip_info" --uas "$uas_ip" | tee rfc4733.txt
 fi
 if [[ $mode == pcma ]]; then
     tshark -r acl.pcap -Y 'ip.src == 192.168.56.20 && sip.Method == "INVITE"' \

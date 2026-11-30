@@ -222,6 +222,7 @@ class MediaProfile:
     allowed: tuple[str, ...]
     preferred: tuple[str, ...]
     telephone_event: bool
+    sip_info_to_rtp: bool
 
     @property
     def uses_sdes(self):
@@ -721,7 +722,7 @@ def render_probe_selection(route, number_uri, domain_proxy):
     return lines
 
 
-def render_routes(routes, listener, digest, secure_profiles, domain_proxy=False):
+def render_routes(routes, listener, digest, b2b_profiles, domain_proxy=False):
     lines = [f'if ($rd != "{listener}") {{',
              '    send_reply(404, "Unknown Trunk Destination");', "    exit;", "}",
              "t_check_trans();",
@@ -758,7 +759,7 @@ def render_routes(routes, listener, digest, secure_profiles, domain_proxy=False)
         elif tariffed:
             lines.extend(f'    {line}' for line in render_tariff_selection(route.group))
         failover = route.group and route.group.failover_retries
-        if failover or route.media in secure_profiles:
+        if failover or route.media in b2b_profiles:
             lines.append('    $var(b2b_policy) = 1;')
         if failover:
             alternatives = route.group.members[1:1 + route.group.failover_retries]
@@ -810,6 +811,73 @@ def render_b2b_policy(config, profiles, domain_proxy=False):
     }
 ''' + start, 1)
     codes = ' || '.join(f'($rs == {code} && $b2b_logic.ctx(failover_{code}) == "1")' for code in RETRYABLE_SIP_RESPONSES)
+    secure_media = any(profile.uses_sdes for profile in profiles.values())
+    info_profiles = " || ".join(
+        f'$b2b_logic.ctx(media_profile) == "{name}"'
+        for name, profile in sorted(profiles.items()) if profile.sip_info_to_rtp
+    )
+    info_requests = f'''    if ({info_profiles}) {{
+        if ((is_method("UPDATE") && $rb != NULL) ||
+            (is_method("INVITE") && !route(luminor_dtmf_sdp))) {{
+            b2b_send_reply(488, "Incompatible DTMF Offer");
+            exit;
+        }}
+        if (is_method("INFO") && is_present_hf("Content-Type") &&
+            $(hdr(Content-Type){{s.select,0,;}}{{s.trim}}{{s.tolower}}) == "application/dtmf-relay") {{
+            route(luminor_info_to_rtp);
+            exit;
+        }}
+    }}
+''' if info_profiles else ""
+    info_replies = f'''    if ($rm == "INVITE" && $rs >= 200 && $rs < 300 && ({info_profiles})) {{
+        if (route(luminor_dtmf_sdp)) {{
+            $b2b_logic.ctx(dtmf_ready) = "1";
+        }} else {{
+            $b2b_logic.ctx(dtmf_ready) = NULL;
+        }}
+    }}
+''' if info_profiles else ""
+    if info_profiles:
+        config += '''
+route[luminor_dtmf_sdp] {
+    # RTPengine applies play DTMF to the call leg, including each media stream.
+    if (!has_body("application/sdp") ||
+        !($(rb{sdp.line,m,0}) =~ "^m=audio[[:blank:]]+[1-9][0-9]*[[:blank:]]") ||
+        $(rb{sdp.line,m,1}) != NULL ||
+        !codec_exists("telephone-event")) {
+        return(-1);
+    }
+    return(1);
+}
+
+route[luminor_info_to_rtp] {
+    if ($rb == NULL || !($rb =~ "^[[:space:]]*Signal[[:blank:]]*=[[:blank:]]*[0-9*#A-D][[:space:]]+Duration[[:blank:]]*=[[:blank:]]*[0-9]{3,4}[[:space:]]*$")) {
+        b2b_send_reply(400, "Invalid DTMF Body");
+        exit;
+    }
+    $var(dtmf_duration) = $(rb{s.select,2,=}{s.trim}{s.int});
+    if ($var(dtmf_duration) < 100 || $var(dtmf_duration) > 5000) {
+        b2b_send_reply(400, "Invalid DTMF Duration");
+        exit;
+    }
+    if ($b2b_logic.ctx(dtmf_ready) != "1") {
+        b2b_send_reply(488, "Telephone Event Not Negotiated");
+        exit;
+    }
+    $var(dtmf_source) = "from_tag";
+    if ($b2b_logic.entity(key) == $(b2b_logic.entity(key)[1])) {
+        $var(dtmf_source) = "to_tag";
+    }
+    $var(dtmf_digit) = $(rb{s.select,1,=}{s.trim}{s.substr,0,1});
+    $var(dtmf_flags) = "call-id=" + $b2b_logic.key + " from-tag=" + $var(dtmf_source) +
+        " duration=" + $var(dtmf_duration);
+    if (!rtpengine_play_dtmf($var(dtmf_digit), $var(dtmf_flags))) {
+        b2b_send_reply(503, "DTMF Media Unavailable");
+        exit;
+    }
+    b2b_send_reply(200, "OK");
+}
+'''
     codec_checks = "".join(
         f'''            if ($b2b_logic.ctx(media_profile) == "{name}" &&
                 !({" || ".join(f'codec_exists("{codec}")' for codec in profile.allowed)})) {{
@@ -833,7 +901,7 @@ def render_b2b_policy(config, profiles, domain_proxy=False):
             }
 ''' + codec_checks + '''        }
     }
-''' if profiles else ""
+''' if secure_media else ""
     reply_checks = '''    route(luminor_secure_media_leg);
     if ($rm == "INVITE" && $var(leg_media) != NULL) {
         if ($rs > 100 && $rs < 200 && $rb != NULL) { exit; }
@@ -846,8 +914,8 @@ def render_b2b_policy(config, profiles, domain_proxy=False):
             exit;
         }
     }
-''' if profiles else ""
-    if profiles:
+''' if secure_media else ""
+    if secure_media:
         config += '''
 route[luminor_secure_media_leg] {
     $var(leg_media) = NULL;
@@ -863,11 +931,11 @@ route[luminor_secure_media_leg] {
 '''
     config += '''
 route[luminor_failover_request] {
-''' + request_checks + '''    b2b_pass_request();
+''' + info_requests + request_checks + '''    b2b_pass_request();
 }
 
 route[luminor_failover_reply] {
-''' + reply_checks + '''    if ($rm == "INVITE" && $b2b_logic.ctx(failover_uris) != NULL &&
+''' + info_replies + reply_checks + '''    if ($rm == "INVITE" && $b2b_logic.ctx(failover_uris) != NULL &&
         $b2b_logic.entity(key) == $(b2b_logic.entity(key)[1])) {
         if (''' + codes + ''') {
             $var(retry_uri) = $(b2b_logic.ctx(failover_uris){s.select,0,|});
@@ -1028,7 +1096,7 @@ def read_media_profiles(settings):
     for name, entry in settings.items():
         if not re.fullmatch(r"[a-z][a-z0-9_-]{0,31}", name):
             raise ValueError("media profile names must be lowercase identifiers")
-        optional = ("allowed_codecs", "preferred_codecs", "telephone_event")
+        optional = ("allowed_codecs", "preferred_codecs", "telephone_event", "sip_info_to_rtp")
         fields = ("caller", "callee")
         if isinstance(entry, dict):
             fields += tuple(field for field in optional if field in entry)
@@ -1045,7 +1113,12 @@ def read_media_profiles(settings):
         telephone_event = entry.get("telephone_event", True)
         if type(telephone_event) is not bool:
             raise ValueError(f"{name}: telephone_event must be true or false")
-        profiles[name] = MediaProfile(*legs, allowed, preferred, telephone_event)
+        sip_info_to_rtp = entry.get("sip_info_to_rtp", False)
+        if type(sip_info_to_rtp) is not bool:
+            raise ValueError(f"{name}: sip_info_to_rtp must be true or false")
+        if sip_info_to_rtp and not telephone_event:
+            raise ValueError(f"{name}: sip_info_to_rtp requires telephone_event")
+        profiles[name] = MediaProfile(*legs, allowed, preferred, telephone_event, sip_info_to_rtp)
     return profiles
 
 
@@ -1090,6 +1163,14 @@ def render_media_profiles(profiles):
                 flags.append("codec-except-telephone-event")
         elif not profile.telephone_event:
             flags.append("codec-strip-telephone-event")
+        if profile.sip_info_to_rtp:
+            lines.extend([
+                '        if (!route(luminor_dtmf_sdp)) {',
+                '            send_reply(488, "Telephone Event Offer Required");',
+                '            exit;',
+                '        }',
+            ])
+            flags.append("inject-DTMF")
         if flags:
             lines.append(f'        $rtp_relay_ctx(flags) = "{" ".join(flags)}";')
         lines.append("    }")
@@ -1195,13 +1276,13 @@ def read_profile(profile):
 def compile_profile(profile, config):
     listener, trunks, digest, profiles, transports, routes, tls_flows, header_rules = read_profile(profile)
     domain_proxy = any(route.request_domain for route in routes)
-    secure_profiles = {name for name, media in profiles.items() if media.uses_sdes}
-    destinations = render_routes(routes, listener, digest, secure_profiles, domain_proxy)
+    b2b_profiles = {name for name, media in profiles.items() if media.uses_sdes or media.sip_info_to_rtp}
+    destinations = render_routes(routes, listener, digest, b2b_profiles, domain_proxy)
     response_rules = [rule for rule in header_rules if rule.response]
     mappings = read_response_code_map(profile.get("response_code_map", {}))
-    if any(route.media in secure_profiles or (route.group and route.group.failover_retries) for route in routes):
+    if b2b_profiles or any(route.group and route.group.failover_retries for route in routes):
         destinations.insert(0, '$var(b2b_policy) = 0;')
-        config = render_b2b_policy(config, {name: profiles[name] for name in secure_profiles}, domain_proxy)
+        config = render_b2b_policy(config, {name: profiles[name] for name in b2b_profiles}, domain_proxy)
     if response_rules or mappings:
         config = render_response_hmr(config, response_rules, mappings)
         if not header_rules:

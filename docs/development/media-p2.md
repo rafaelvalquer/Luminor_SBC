@@ -374,7 +374,7 @@ Repita com `probe-strip` e outro diretório para reproduzir a falha. As capturas
 
 ### DTMF em SIP INFO
 
-O B2BUA encaminhou o formato de compatibilidade `application/dtmf-relay` em diálogos estabelecidos. O chamador enviou `Signal=5` com `Duration=120` e o tronco enviou `Signal=9` com `Duration=240`. Nas capturas UDP e TCP, cada INFO manteve corpo e Content-Type através do SBC e recebeu `200` com o Call-ID e o CSeq da perna correspondente. O cenário UDP com `telephone-event` removido do SDP também entregou ambos os INFO. As chamadas preservaram os tons PCMA de 440 e 880 Hz e terminaram com zero sessões NG. A conversão entre SIP INFO e eventos RTP segue pendente.
+O B2BUA encaminhou o formato de compatibilidade `application/dtmf-relay` em diálogos estabelecidos. O chamador enviou `Signal=5` com `Duration=120` e o tronco enviou `Signal=9` com `Duration=240`. Nas capturas UDP e TCP, cada INFO manteve corpo e Content-Type através do SBC e recebeu `200` com o Call-ID e o CSeq da perna correspondente. O cenário UDP com `telephone-event` removido do SDP também entregou ambos os INFO. As chamadas preservaram os tons PCMA de 440 e 880 Hz e terminaram com zero sessões NG.
 
 ```bash
 sudo env LUMINOR_LAB_MODULE_DIR="$modules" LUMINOR_LAB_COLLECT_BASELINE=0 \
@@ -391,7 +391,29 @@ Para repetir os controles, use outro diretório e defina `LUMINOR_LAB_P1_TRANSPO
 | `strip/call.pcap` | `5a10d493a6da53079f131a2f95cd9bf1869c99ab61d73c36bf7c041a2f9ed835` |
 | `combined/call.pcap` | `db9b21f280e90a5bc0c7e3a47c44aaafb4971ae816c0126cef38c8057fa85e93` |
 
-Em uma cópia descartável com `inject-DTMF`, o comando NG `play DTMF` encontrou a sessão B2BUA pela chave usada pelo RTP Relay. Ao selecionar `from_tag`, o RTPengine enviou o dígito `6` apenas ao tronco. A captura mostrou 160 ms, três relatórios finais e a substituição de oito pacotes PCMA durante o evento. O verificador de encaminhamento puro recusou os pacotes adicionais, como esperado naquele cenário. Esse ensaio isolou a injeção NG. O vínculo com a transação SIP INFO ainda precisa ser implementado e validado. Artefatos em `/var/tmp/luminor-p2-sip-info/injection-probe.tD7qvP`. SHA-256 da captura `c6469df332e5482f007a7d013f35338a5e9bb0e4472a4e1a0c0dbc046847b7e0`.
+Em uma cópia descartável com `inject-DTMF`, o comando NG `play DTMF` encontrou a sessão B2BUA pela chave usada pelo RTP Relay. Ao selecionar `from_tag`, o RTPengine enviou o dígito `6` apenas ao tronco. A captura mostrou 160 ms, três relatórios finais e a substituição de oito pacotes PCMA durante o evento. Artefatos em `/var/tmp/luminor-p2-sip-info/injection-probe.tD7qvP`. SHA-256 da captura `c6469df332e5482f007a7d013f35338a5e9bb0e4472a4e1a0c0dbc046847b7e0`.
+
+### Conversão de SIP INFO para RFC 4733
+
+Ative `"sip_info_to_rtp": true` no perfil de mídia associado à rota. O padrão é `false`. A conversão exige `telephone_event` habilitado e um único fluxo de áudio com `telephone-event` na oferta e na resposta. O RTPengine executa a injeção em userspace. O B2BUA exige esse formato nas ofertas INVITE e recusa UPDATE com SDP no perfil de conversão. Após uma resposta 2xx sem o evento, a chamada pode seguir com áudio e o B2BUA recusa a conversão com `488`.
+
+O B2BUA trata localmente o INFO `application/dtmf-relay`. Ele valida um dígito entre 0–9, `*`, `#` e A–D e uma duração inteira entre 100 e 5000 ms. Ele envia `400` para corpo inválido, `503` se a injeção falhar e `200` quando o RTPengine aceitar o comando. A mídia transporta o evento para a perna oposta à origem. Outros tipos de INFO seguem o encaminhamento normal do diálogo.
+
+Em Debian 13.7 amd64 com OpenSIPS `3.6.10-1`, módulos `lab16`, RTPengine `12.5.1.31-1` e SIPp `3.7.3`, o chamador recebeu `200` pelo INFO do dígito 5 e o tronco recebeu `200` pelo do dígito 9, em UDP e TCP. A perna oposta recebeu respectivamente 120 e 240 ms, com um marcador de início e três relatórios finais por dígito. O INFO com 5001 ms recebeu `400`. Nenhum INFO saiu do SBC nesses ensaios. O evento substituiu seis pacotes PCMA na direção do tronco e doze na direção do chamador. Na variante com resposta sem `telephone-event`, ambos os INFO receberam `488`, a captura mostrou zero eventos RTP e o verificador confirmou os tons em todas as janelas, com 200 pacotes PCMA por destino. Todos os ensaios confirmaram dois diálogos SIP, BYE e zero sessões NG ao final.
+
+```bash
+sudo env LUMINOR_LAB_MODULE_DIR="$modules" LUMINOR_LAB_COLLECT_BASELINE=0 \
+  LUMINOR_LAB_P1_NUMBER=7000 LUMINOR_LAB_P2_SIP_INFO=convert \
+  bash lab/run-p0-isolated.sh pcma /var/tmp/luminor-p2-info-convert
+```
+
+Para repetir TCP, defina `LUMINOR_LAB_P1_TRANSPORT=tcp` e use outro diretório. Para o controle com resposta sem evento, use `LUMINOR_LAB_P2_SIP_INFO=unnegotiated`. Ainda faltam o teste sob renegociação, a conversão RFC 4733 → SIP INFO e a execução na VM.
+
+| Diretório no contêiner | SHA-256 de `call.pcap` |
+| --- | --- |
+| `/var/tmp/luminor-p2-info-convert-udp-4` | `8ef6cfa36dc189602103e9140f4450cb6c89766597bf7f02ff534fac69b98ac1` |
+| `/var/tmp/luminor-p2-info-convert-tcp-4` | `723d18e731188b9322017d52312eb5a5303a831afbc27d609d39875d810cbd69` |
+| `/var/tmp/luminor-p2-info-unnegotiated-udp-4` | `9894d2c57f3fc97379a81fe6f3677373a29cf1ee01979c50645461985cc95f1a` |
 
 ## Evidência inicial da política de codecs
 
