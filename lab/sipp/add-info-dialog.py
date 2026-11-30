@@ -78,7 +78,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path)
     parser.add_argument("--convert", choices=("negotiated", "unnegotiated"))
+    parser.add_argument("--retransmit", action="store_true")
     args = parser.parse_args()
+    if args.retransmit and args.convert != "negotiated":
+        parser.error("--retransmit requires --convert negotiated")
     uac = args.directory / "p0-uac.xml"
     uas = args.directory / "p0-uas.xml"
     inbound = "" if args.convert else receive_info(9, 240)
@@ -91,6 +94,10 @@ def main():
     elif args.convert == "negotiated":
         malformed = UAC_INFO.split("\n", 1)[1].replace("CSeq: 2 INFO", "CSeq: 3 INFO")
         malformed = malformed.replace("Duration=120", "Duration=5001")
+        if args.retransmit:
+            uac_info = uac_info.replace("[branch]", "z9hG4bK-info-[call_number]")
+            duplicate = uac_info.split("\n", 1)[1]
+            uac_info += duplicate.replace('<send retrans="500">', "<send>")
         uac_info += malformed.replace('<recv response="200"', '<recv response="400"')
         bye_cseq = 4
     text = replace_once(uac.read_text(), '  <pause milliseconds="5500"/>',

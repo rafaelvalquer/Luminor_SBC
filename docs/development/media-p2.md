@@ -407,13 +407,14 @@ sudo env LUMINOR_LAB_MODULE_DIR="$modules" LUMINOR_LAB_COLLECT_BASELINE=0 \
   bash lab/run-p0-isolated.sh pcma /var/tmp/luminor-p2-info-convert
 ```
 
-Para repetir TCP, defina `LUMINOR_LAB_P1_TRANSPORT=tcp` e use outro diretório. Para o controle com resposta sem evento, use `LUMINOR_LAB_P2_SIP_INFO=unnegotiated`. Ainda faltam o teste sob renegociação, a conversão RFC 4733 → SIP INFO e a execução na VM.
+Em UDP, o cenário também repete o primeiro INFO com o mesmo CSeq e o mesmo parâmetro `branch` do Via. A captura registrou dois pedidos e dois `200` para a mesma transação, com um único evento de 120 ms no tronco. Para repetir TCP, defina `LUMINOR_LAB_P1_TRANSPORT=tcp` e use outro diretório. Para o controle com resposta sem evento, use `LUMINOR_LAB_P2_SIP_INFO=unnegotiated`. Ainda faltam o teste sob renegociação, a conversão RFC 4733 → SIP INFO e a execução na VM.
 
 | Diretório no contêiner | SHA-256 de `call.pcap` |
 | --- | --- |
 | `/var/tmp/luminor-p2-info-convert-udp-4` | `8ef6cfa36dc189602103e9140f4450cb6c89766597bf7f02ff534fac69b98ac1` |
 | `/var/tmp/luminor-p2-info-convert-tcp-4` | `723d18e731188b9322017d52312eb5a5303a831afbc27d609d39875d810cbd69` |
 | `/var/tmp/luminor-p2-info-unnegotiated-udp-4` | `9894d2c57f3fc97379a81fe6f3677373a29cf1ee01979c50645461985cc95f1a` |
+| `/var/tmp/luminor-p2-info-retransmit-2` | `69455ae61d49bba63cdfd7d451cb2c7b7702713d25f261e0bc6dd22f3d956259` |
 
 ## Evidência inicial da política de codecs
 

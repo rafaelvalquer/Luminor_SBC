@@ -28,6 +28,7 @@ if [[ -n $dtmf ]]; then
         ( $dtmf == keep || $dtmf == strip || $dtmf == probe-strip ) ]] || exit 2
 fi
 sipp_transport=()
+uac_retransmission=()
 listener_flag=-lun
 capture_filter=udp
 if [[ $transport == tcp && -n ${LUMINOR_LAB_P1_NUMBER:-} ]]; then
@@ -160,15 +161,20 @@ fi
 if [[ $sip_info == 1 ]]; then python3 lab/sipp/add-info-dialog.py "$out"; fi
 if [[ $sip_info == convert || $sip_info == unnegotiated ]]; then
     sdp_fixtures=("$out/p0-uac.xml")
+    info_retransmission=()
     conversion=unnegotiated
     if [[ $sip_info == convert ]]; then
         sdp_fixtures+=("$out/p0-uas.xml")
         conversion=negotiated
+        if [[ $transport == udp ]]; then
+            info_retransmission=(--retransmit)
+            uac_retransmission=(-nr)
+        fi
     fi
     sed -i -e 's/\r$//' -e 's/RTP\/AVP 8$/RTP\/AVP 8 101/' \
         -e '/^a=rtpmap:8 PCMA\/8000/a a=rtpmap:101 telephone-event/8000\na=fmtp:101 0-15' \
         "${sdp_fixtures[@]}"
-    python3 lab/sipp/add-info-dialog.py "$out" --convert "$conversion"
+    python3 lab/sipp/add-info-dialog.py "$out" --convert "$conversion" "${info_retransmission[@]}"
 fi
 uas=p0-uas.xml
 if [[ $mode == g729 ]]; then
@@ -220,7 +226,7 @@ if [[ $mode == pcma && $collect_baseline == 1 ]]; then
     grep -q '^sampling_started' baseline-pcma/run.txt
 fi
 sipp 192.168.56.20:5060 -sf p0-uac.xml -i 192.168.56.10 -p 5060 -mi 192.168.56.10 "${sipp_transport[@]}" \
-    "${uac_pcap_port[@]}" -min_rtp_port 21000 -max_rtp_port 21001 -m 1 -l 1 -trace_msg -trace_err \
+    "${uac_pcap_port[@]}" "${uac_retransmission[@]}" -min_rtp_port 21000 -max_rtp_port 21001 -m 1 -l 1 -trace_msg -trace_err \
     -timeout 30s -timeout_error > uac.log 2>&1 &
 caller=$!
 pids+=("$caller")
@@ -330,7 +336,7 @@ if [[ $sip_info != 0 ]]; then
     python3 -c 'import json, sys; assert not json.load(sys.stdin)["calls"]' < sessions-after.json
 fi
 if [[ $sip_info == convert || $sip_info == unnegotiated ]]; then
-    python3 "$repo/lab/sipp/check-rfc4733.py" call.pcap "$sip_info" --uas "$uas_ip" | tee rfc4733.txt
+    python3 "$repo/lab/sipp/check-rfc4733.py" call.pcap "$sip_info" --uas "$uas_ip" "${info_retransmission[@]}" | tee rfc4733.txt
 fi
 if [[ $mode == pcma ]]; then
     tshark -r acl.pcap -Y 'ip.src == 192.168.56.20 && sip.Method == "INVITE"' \

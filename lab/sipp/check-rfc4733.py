@@ -19,9 +19,9 @@ def verify_event(packets, digit, milliseconds=100, volume=10):
             raise ValueError(f"digit {digit}: unexpected event, duration, marker or sequence at packet {index + 1}")
 
 
-def verify_info(capture, mode, legs, uac, sbc, uas):
+def verify_info(capture, mode, legs, uac, sbc, uas, retransmit):
     command = ["tshark", "-n", "-r", capture, "-Y", 'sip.CSeq.method == "INFO"', "-T", "fields"]
-    for field in ("ip.src", "ip.dst", "sip.CSeq.seq", "sip.Method", "sip.Status-Code"):
+    for field in ("ip.src", "ip.dst", "sip.CSeq.seq", "sip.Method", "sip.Status-Code", "sip.Via.branch"):
         command.extend(("-e", field))
     transactions = [(uac, "2"), (uas, "10")]
     expected = Counter()
@@ -31,7 +31,11 @@ def verify_info(capture, mode, legs, uac, sbc, uas):
     if mode == "convert":
         expected[(uac, sbc, "3", "INFO", "")] += 1
         expected[(sbc, uac, "3", "", "400")] += 1
-    actual = Counter(tuple(line.split("\t")) for line in subprocess.check_output(command, text=True).splitlines())
+    if retransmit:
+        expected[(uac, sbc, "2", "INFO", "")] += 1
+        expected[(sbc, uac, "2", "", "200")] += 1
+    rows = [line.split("\t") for line in subprocess.check_output(command, text=True).splitlines()]
+    actual = Counter(tuple(row[:-1]) for row in rows)
     if actual != expected:
         raise ValueError(f"unexpected SIP INFO transactions: {actual}")
     if mode == "convert":
@@ -39,6 +43,12 @@ def verify_info(capture, mode, legs, uac, sbc, uas):
         verify_event(legs.pop((sbc, uac), []), 9, 240, 63)
         print("PASS: local 200 responses and RFC 4733 digits 5 (120 ms) and 9 (240 ms) with three final reports each")
         print("PASS: invalid duration received local 400")
+        if retransmit:
+            branches = {branch for src, dst, seq, _, _, branch in rows
+                        if seq == "2" and (src, dst) in ((uac, sbc), (sbc, uac))}
+            if len(branches) != 1 or "" in branches:
+                raise ValueError(f"unexpected INFO retransmission branches: {branches}")
+            print("PASS: duplicate UDP transaction received 200 and emitted only one RTP event")
     else:
         print("PASS: both INFO requests received local 488 with no negotiated telephone-event")
     if legs:
@@ -51,6 +61,7 @@ def main():
     parser.add_argument("capture")
     parser.add_argument("mode", choices=("keep", "probe-strip", "convert", "unnegotiated"))
     parser.add_argument("--uas", type=IPv4Address, default=IPv4Address("192.168.56.30"))
+    parser.add_argument("--retransmit", action="store_true")
     args = parser.parse_args()
     command = ["tshark", "-n", "-r", args.capture, "-Y", "rtp.p_type == 101", "-T", "fields"]
     for field in ("ip.src", "ip.dst", "rtp.seq", "rtp.timestamp", "rtp.marker", "rtp.payload"):
@@ -64,7 +75,7 @@ def main():
 
         uac, sbc, uas = "192.168.56.10", "192.168.56.20", str(args.uas)
         if args.mode in ("convert", "unnegotiated"):
-            verify_info(args.capture, args.mode, legs, uac, sbc, uas)
+            verify_info(args.capture, args.mode, legs, uac, sbc, uas, args.retransmit)
             return
         forwarded = []
         for source, target, digit in ((uac, uas, 5), (uas, uac, 9)):
