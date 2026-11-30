@@ -21,7 +21,7 @@ LOCAL_REJECT_MODES = ("reject-offer", "reject-codec", "relay-timeout")
 BAD_ANSWERS = ("answer-plain", "answer-bad-key", "answer-empty")
 TERMINATING_REINVITES = ("answer-timeout", *BAD_ANSWERS, "answer-silent", "answer-481")
 REVERSE_BAD_ANSWERS = tuple(f"reverse-{mode}" for mode in BAD_ANSWERS)
-REVERSE_REINVITES = ("reverse", "reverse-change", *REVERSE_BAD_ANSWERS)
+REVERSE_REINVITES = ("reverse", "reverse-change", "reverse-flow-closed", *REVERSE_BAD_ANSWERS)
 MEDIA_CHANGE_MODES = ("compatible-change", "reverse-change")
 
 
@@ -267,17 +267,30 @@ def run(address, signaling_port, sbc, answer_mode, reinvite, tls_dir, media_dela
                 reoffer = re.sub(r"^o=(\w+) 1 1 ", r"o=\1 1 2 ", answer, flags=re.M)
                 if reinvite == "reverse-change":
                     media, reoffer, outgoing = change_media(resources, media, reoffer, outgoing)
+                flow_closed = reinvite == "reverse-flow-closed"
+                if flow_closed:
+                    for _ in range(60):
+                        if Path("caller-flow-closed.txt").exists():
+                            break
+                        time.sleep(.05)
+                    else:
+                        raise RuntimeError("caller did not close its TLS connection")
+                    time.sleep(.25)
                 branch = send_request(connection, address, origin, contact, headers["call-id"],
                                       "INVITE", target, headers["from"], 20, reoffer)
-                rejected = reinvite in REVERSE_BAD_ANSWERS
-                reheaders, reanswer = final_response(stream, expected="488" if rejected else "200")
+                expected = "503" if flow_closed else "488" if reinvite in REVERSE_BAD_ANSWERS else "200"
+                reheaders, reanswer = final_response(stream, expected=expected)
                 if reheaders["cseq"] != "20 INVITE" or reheaders["call-id"] != headers["call-id"]:
                     raise RuntimeError("expected response to the destination's re-INVITE")
-                if rejected:
+                if expected != "200":
                     if reanswer:
-                        raise RuntimeError("expected 488 without SDP")
+                        raise RuntimeError(f"expected {expected} without SDP")
                     send_request(connection, address, origin, contact, headers["call-id"],
                                  "ACK", target, reheaders["to"], 20, branch=branch)
+                    if flow_closed:
+                        print(f"Call-ID: {headers['call-id']}")
+                        print("PASS: destination acknowledged 503 without SDP after the pinned TLS flow closed")
+                        return
                 else:
                     report = re.search(rf"^m=audio ([1-9][0-9]*) {protocol} 8\r?$", reanswer, re.M)
                     rekey = re.search(r"^a=crypto:\d+ AES_CM_128_HMAC_SHA1_80 inline:([A-Za-z0-9+/=]+)", reanswer, re.M)
@@ -288,7 +301,7 @@ def run(address, signaling_port, sbc, answer_mode, reinvite, tls_dir, media_dela
                     target = reheaders["contact"].split("<", 1)[1].split(">", 1)[0]
                     send_request(connection, address, origin, contact, headers["call-id"],
                                  "ACK", target, reheaders["to"], 20)
-                    after = exchange_tones(media, (sbc, int(report[1])), incoming, outgoing, "uas", 200)
+                    after = exchange_tones(media, (sbc, int(report[1])), incoming, outgoing, "uas", 200, delay=media_delay)
                     Path("received-uas-reinvite.alaw").write_bytes(after)
                     print(f"PASS: destination initiated re-INVITE and received 200 more PCMA packets over {protocol}")
             elif reinvite in LOCAL_REJECT_MODES:
@@ -351,7 +364,8 @@ def run_caller(address, sbc, signaling_port, expect_rejection, offer_mode, reinv
             connection = resources.enter_context(tls_context(tls_dir, "uac").wrap_socket(connection, server_hostname="sbc"))
             print(f"TLS: {connection.version()} to {connection.getpeername()[0]}", flush=True)
         stream = resources.enter_context(connection.makefile("rb"))
-        if reinvite in (*TERMINATING_REINVITES, *REVERSE_REINVITES):
+        listener = None
+        if not tls_dir and reinvite in (*TERMINATING_REINVITES, *REVERSE_REINVITES):
             listener = resources.enter_context(socket.socket())
             listener.settimeout(8)
             listener.bind((address, 5071))
@@ -376,6 +390,27 @@ def run_caller(address, sbc, signaling_port, expect_rejection, offer_mode, reinv
         uri = headers["contact"].split("<", 1)[1].split(">", 1)[0]
         send(connection, "ACK", uri, headers["to"], 1)
         Path("received-uac.alaw").write_bytes(exchange_tones(media, destination, incoming, outgoing, "uac"))
+        if reinvite == "reverse-flow-closed":
+            raw = resources.enter_context(socket.create_connection((sbc, signaling_port), 3))
+            alternate = resources.enter_context(tls_context(tls_dir, "uac").wrap_socket(raw, server_hostname="sbc"))
+            alternate_stream = resources.enter_context(alternate.makefile("rb"))
+            send(alternate, "BYE", uri, headers["to"], 9)
+            denial, body = final_response(alternate_stream, expected="481")
+            if denial["call-id"] != call_id or denial["cseq"] != "9 BYE" or body:
+                raise RuntimeError("expected 481 for the established dialog on the alternate TLS connection")
+            stream.close()
+            connection.shutdown(socket.SHUT_RDWR)
+            connection.close()
+            Path("caller-flow-closed.txt").touch()
+            alternate.settimeout(2)
+            try:
+                received = alternate.recv(4096)
+            except TimeoutError:
+                print(f"Call-ID: {call_id}")
+                print("PASS: authenticated and decrypted 200 PCMA packets over SRTP")
+                print("PASS: alternate TLS connection rejected the dialog and received no fallback request")
+                return
+            raise RuntimeError(f"unexpected data or close on alternate TLS connection ({len(received)} bytes)")
         bye_sequence = 2
         if reinvite in TERMINATING_REINVITES:
             reoffer = offer.replace("o=sdes 1 1 ", "o=sdes 1 2 ")
@@ -417,7 +452,8 @@ def run_caller(address, sbc, signaling_port, expect_rejection, offer_mode, reinv
             print(f"PASS: caller acknowledged re-INVITE and received 200 more PCMA packets over {protocol}")
             bye_sequence = 3
         elif reinvite in REVERSE_REINVITES:
-            ready, _, _ = select.select([connection, listener], [], [], 8)
+            sockets = [connection, listener] if listener else [connection]
+            ready, _, _ = select.select(sockets, [], [], 8)
             if not ready:
                 raise RuntimeError("expected re-INVITE from destination")
             renegotiation, dialog_stream = connection, stream
@@ -501,8 +537,10 @@ if __name__ == "__main__":
     args = parser.parse_args()
     if not 0 <= args.media_delay <= 1 or (args.caller and args.media_delay):
         parser.error("--media-delay must be between zero and one second on the destination")
-    if args.tls_dir and args.reinvite in (*TERMINATING_REINVITES, *REVERSE_REINVITES):
-        parser.error("direct TLS fixtures support caller-initiated re-INVITEs that preserve the dialog")
+    if args.tls_dir and args.reinvite in TERMINATING_REINVITES:
+        parser.error("direct TLS fixtures do not exercise caller-initiated terminations")
+    if args.reinvite == "reverse-flow-closed" and not args.tls_dir:
+        parser.error("reverse-flow-closed requires direct TLS")
     if args.rtp_caller and (not args.caller or args.reinvite not in ("compatible", "reverse", *MEDIA_CHANGE_MODES) or
                             args.offer_mode != "secure" or args.expect_rejection):
         parser.error("--rtp-caller requires a compatible re-INVITE fixture")

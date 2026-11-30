@@ -105,6 +105,12 @@ Na variante TCP, as duas pernas de sinalização foram confirmadas por TShark. A
 
 O OpenSIPS abriu TCP 5061 no namespace isolado. Um cliente que validou o certificado do SBC e apresentou certificado próprio negociou TLS 1.3 e recebeu SIP 200 ao OPTIONS. Sem certificado de cliente, o servidor retornou o alerta TLS de certificado obrigatório. A primeira emissão da CA foi recusada pelo cliente por falta de keyUsage. Após corrigir os certificados efêmeros, ambos os casos passaram. Os logs estão em /var/tmp/luminor-p1-tls.ma5hVS. A chamada PCMA sobre TLS, a validação de egresso e o caso de CA não confiável ficam pendentes.
 
+### Retorno pelo fluxo TLS de um PBX atrás de NAT
+
+Para um PBX conectado diretamente ao SBC por TLS mútuo, acrescente `"reuse_tls_flow": true` ao trunk `inbound`. Use como `address` o IP observado pelo SBC após a tradução. O compilador aceita a opção apenas em trunks TLS de ingresso. Ela exige os módulos OpenSIPS com `b2b_pin_tls_flow()` e INVITEs de ingresso sem `Record-Route`.
+
+O PBX mantém a conexão TLS aberta durante o diálogo. O SBC envia os pedidos destinados a esse diálogo pelo identificador da conexão autenticada, mesmo quando o Contact contém o endereço privado do PBX. Uma conexão nova forma outro fluxo. O vínculo fica em memória durante a vida do diálogo local. [Evidências da P2](media-p2.md#oferta-do-tronco-para-pbx-atrás-de-nat)
+
 ## Evidência de Digest SHA-256
 
 No Debian 13.7 com OpenSIPS 3.6.10-1, o INVITE sem credencial e a tentativa com senha incorreta receberam 407 com desafio SHA-256 e sem tráfego no trunk de saída. Com a credencial correta, o INVITE chegou ao trunk previsto sem Proxy-Authorization. Ao reiniciar as engines com a variável de ambiente ausente, o INVITE recebeu 503 sem encaminhamento. Os resultados, a configuração e os logs estão em /var/tmp/luminor-p1-digest.q4gEE6. A execução usou senha efêmera e a evidência textual omite credenciais.

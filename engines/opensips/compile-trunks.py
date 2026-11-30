@@ -249,12 +249,15 @@ def read_trunks(rows, listener):
     inbound = set()
     outbound = set()
     digest = {}
+    tls_flows = set()
     for row in rows:
         fields = ("id", "direction", "address", "port")
         if isinstance(row, dict) and "digest" in row:
             fields += ("digest",)
         if isinstance(row, dict) and "transport" in row:
             fields += ("transport",)
+        if isinstance(row, dict) and "reuse_tls_flow" in row:
+            fields += ("reuse_tls_flow",)
         require_fields(row, fields)
         name = row["id"]
         if not isinstance(name, str) or not re.fullmatch(r"[a-z][a-z0-9_-]{0,31}", name) or name in trunks:
@@ -265,6 +268,11 @@ def read_trunks(rows, listener):
         transport = row.get("transport", "udp")
         if not isinstance(transport, str) or transport not in SIP_PORTS:
             raise ValueError(f"{name}: transport must be udp, tcp or tls")
+        if "reuse_tls_flow" in row:
+            if direction != "inbound" or transport != "tls" or type(row["reuse_tls_flow"]) is not bool:
+                raise ValueError(f"{name}: reuse_tls_flow requires an inbound TLS trunk and a Boolean value")
+            if row["reuse_tls_flow"]:
+                tls_flows.add(name)
         if "digest" in row:
             if direction != "inbound":
                 raise ValueError(f"{name}: Digest is supported only on inbound trunks")
@@ -293,7 +301,7 @@ def read_trunks(rows, listener):
         trunks[name] = (direction, ip, port, transport)
     if inbound & outbound:
         raise ValueError("inbound and outbound addresses overlap")
-    return trunks, digest
+    return trunks, digest, tls_flows
 
 
 def render_digest_policies(digest):
@@ -1166,7 +1174,7 @@ def read_profile(profile):
         fields += ("trunk_probes",)
     require_fields(profile, fields)
     listener = address(profile["listener"])
-    trunks, digest = read_trunks(profile["trunks"], listener)
+    trunks, digest, tls_flows = read_trunks(profile["trunks"], listener)
     profiles = read_media_profiles(profile.get("media_profiles", {}))
     transports = sorted({transport for _, _, _, transport in trunks.values()})
     if ("tls" in transports) != ("tls" in profile):
@@ -1181,11 +1189,11 @@ def read_profile(profile):
             raise ValueError(f"{name}: probe-based availability requires probes for all enabled members")
     routes = read_routes(profile["routes"], trunks, profiles, number_profiles, groups)
     header_rules = read_header_rules(profile.get("header_rules", []), trunks)
-    return listener, trunks, digest, profiles, transports, routes, header_rules
+    return listener, trunks, digest, profiles, transports, routes, tls_flows, header_rules
 
 
 def compile_profile(profile, config):
-    listener, trunks, digest, profiles, transports, routes, header_rules = read_profile(profile)
+    listener, trunks, digest, profiles, transports, routes, tls_flows, header_rules = read_profile(profile)
     domain_proxy = any(route.request_domain for route in routes)
     secure_profiles = {name for name, media in profiles.items() if media.uses_sdes}
     destinations = render_routes(routes, listener, digest, secure_profiles, domain_proxy)
@@ -1198,6 +1206,14 @@ def compile_profile(profile, config):
         config = render_response_hmr(config, response_rules, mappings)
         if not header_rules:
             destinations.insert(0, '$var(hmr_number) = $rU;')
+    if tls_flows:
+        condition = " || ".join(f'$var(ingress_trunk) == "{name}"' for name in sorted(tls_flows))
+        destinations.extend([
+            f'if (({condition}) && !b2b_pin_tls_flow()) {{',
+            '    send_reply(403, "Direct TLS Flow Required");',
+            '    exit;',
+            '}',
+        ])
     if header_rules:
         headers = sorted({rule.header for rule in header_rules})
         destinations.insert(0, '$var(hmr_number) = $rU;')
@@ -1272,7 +1288,7 @@ def compile_profile(profile, config):
 
 
 def simulate(profile, inbound, number, instant, call_id=None):
-    listener, trunks, _, _, transports, routes, _ = read_profile(profile)
+    listener, trunks, _, _, transports, routes, _, _ = read_profile(profile)
     if "tls" in transports:
         tls_parameters(profile["tls"], listener, trunks)
     if inbound not in trunks or trunks[inbound][0] != "inbound":

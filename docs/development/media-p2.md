@@ -251,7 +251,7 @@ Artefatos em `/var/tmp/luminor-p2-nat/verified` no contêiner `luminor-sbc-lab-t
 
 O PBX iniciou TLS 1.3 de dentro da rede privada e o SBC estabeleceu a segunda perna com o tronco por TLS mútuo. Uma tentativa atrás do mesmo NAT sem certificado de cliente foi recusada em cada execução. Com o perfil SDES só no ingresso, o PBX autenticou e decifrou 200 pacotes PCMA e o tronco recebeu 200 pacotes em RTP/AVP. Com SDES nas duas pernas, ambas as pontas autenticaram e decifraram os 200 pacotes. A captura no SBC confirmou a oferta com endereço privado e 200 pacotes SRTP de retorno pela porta `41000`.
 
-Cada perfil foi repetido com troca de chaves e portas iniciada pelo PBX. O RTPengine encaminhou mais 200 pacotes SRTP pela nova porta externa `41010`. Os tons de 440 e 880 Hz foram identificados em 20 de 20 janelas nas duas pontas antes e depois da troca. O BYE deixou zero sessões NG nos quatro ensaios. Passaram também o controle RTP atrás de NAT e a regressão com re-INVITE iniciado pelo tronco na topologia TLS sem NAT. Uma oferta iniciada pelo tronco com o PBX atrás de NAT segue pendente.
+Cada perfil foi repetido com troca de chaves e portas iniciada pelo PBX. O RTPengine encaminhou mais 200 pacotes SRTP pela nova porta externa `41010`. Os tons de 440 e 880 Hz foram identificados em 20 de 20 janelas nas duas pontas antes e depois da troca. O BYE deixou zero sessões NG nos quatro ensaios. Passaram também o controle RTP atrás de NAT e a regressão com re-INVITE iniciado pelo tronco na topologia TLS sem NAT.
 
 Para reproduzir, instale também `python3-pylibsrtp` e OpenSSL no Debian. Use `sdes-ingress` ou `sdes-both` como segundo argumento. Execute com `LUMINOR_LAB_SDES_REINVITE=compatible-change` para testar a troca de portas e chaves.
 
@@ -271,9 +271,27 @@ As capturas em `/var/tmp/luminor-p2-nat/sdes-verified` contêm chaves efêmeras 
 
 #### Oferta do tronco para PBX atrás de NAT
 
-Uma cópia temporária do ensaio executou `reverse` com TLS direto e SDES nas duas pernas. A chamada inicial teve áudio. Durante a renegociação, o OpenSIPS tentou abrir TLS para o Contact privado do PBX, `10.61.0.2:5061`. O log registrou `Network is unreachable` e o PBX ficou sem receber o re-INVITE. A topologia mantém a conexão TLS de ingresso durante o diálogo e permite retorno pelo estado do NAT. O fluxo de sinalização precisa usar essa conexão para alcançar o PBX.
+Com os módulos anteriores, a chamada inicial teve áudio. Durante a renegociação, o OpenSIPS tentou abrir TLS para o Contact privado do PBX, `10.61.0.2:5061`. O log registrou `Network is unreachable` e o PBX ficou sem receber o re-INVITE.
 
 O controle está em `/var/tmp/luminor-p2-nat/reverse-probe.9U6HLk/evidence` no contêiner. O SHA-256 de `sbc.pcap` é `867ea974aa220c9532592b8326ec7d35de8f96a2ace7402b90ccf650ac8ea154` e o de `client.pcap` é `8ac123ae4acabe65324b346834133f8fbb67e791bc2d74e8cf1555b80825d2cc`.
+
+Com `reuse_tls_flow` no trunk de ingresso e os módulos `lab16`, o PBX recebeu o re-INVITE pela conexão TLS que já havia aberto. O laboratório confirmou 200/ACK e 200 pacotes PCMA por sentido antes e depois da renegociação. Os perfis com SDES só no ingresso e nas duas pernas também completaram a troca de chaves e o retorno da mídia pela porta `41010`. O BYE encerrou as duas pernas e o RTPengine ficou sem sessões.
+
+No teste de fechamento, o PBX abriu outra conexão com o mesmo certificado e IP traduzido. O SBC respondeu `481` a um BYE desse diálogo pela conexão alternativa. Após o PBX fechar o fluxo original, o tronco recebeu `503` sem SDP para seu re-INVITE e enviou ACK. A conexão alternativa ficou aberta e não recebeu o pedido. O RTPengine recebeu apenas a oferta inicial. A sessão de mídia expirou com os timeouts reduzidos do ensaio.
+
+```bash
+sudo env LUMINOR_LAB_MODULE_DIR="$modules" LUMINOR_LAB_SDES_REINVITE=reverse-change \
+  bash lab/run-p2-nat-isolated.sh /var/tmp/luminor-nat-tls-reverse sdes-both
+```
+
+O SHA-256 do pacote `0.1.0-lab16` é `9dfabeba475ba2de9b7f28c603d2972e8f428a63cba06936c523f26b63641cf7`. Os quatro módulos extraídos conferiram com o manifesto. Os artefatos estão em `/var/tmp/luminor-nat-tls-lab16/evidence`. Passaram as regressões de RTP/UDP atrás de NAT, re-INVITE iniciado pelo PBX atrás de NAT, re-INVITE TLS sem a opção e os quatro testes offline.
+
+| Ensaio | SHA-256 de `sbc.pcap` |
+| --- | --- |
+| `reverse-sdes-both` | `f7259537dc479ec7acb6c8ff46dd655d9dab36eece3fb9e085b9d75d05222ed0` |
+| `reverse-change-sdes-both` | `a8d5f5710214c9e2cb26c7dda0815a1b3e53e4f6ff80fd9b3071c75235d8793d` |
+| `reverse-change-sdes-ingress` | `b1ae31f2a475192ecec1a9eeabbb34fedf10953728627aeadd395a9eca65a0db` |
+| `reverse-flow-closed-sdes-both` | `8305f79d0bb2dd90e83b8d45e00bbc83e0e32c6043895c7f1966f56ace2e80c5` |
 
 ## Lista e preferência de codecs
 

@@ -1,0 +1,293 @@
+--- a/forward.h
++++ b/forward.h
+@@ -138,9 +138,13 @@
+ 	}
+ 
+ 	if (protos[proto].tran.send(send_sock, out_buff.s, out_buff.len, to, id)<0){
+-		get_su_info(to, ip, port);
+-		LM_ERR("send() to %s:%hu for proto %s/%d failed\n",
++		if (to) {
++			get_su_info(to, ip, port);
++			LM_ERR("send() to %s:%hu for proto %s/%d failed\n",
+ 				ip, port, proto2a(proto),proto);
++		} else {
++			LM_ERR("send() on connection %u for proto %s failed\n", id, proto2a(proto));
++		}
+ 		goto error;
+ 	}
+ 
+--- a/modules/b2b_entities/b2b_entities.c
++++ b/modules/b2b_entities/b2b_entities.c
+@@ -96,7 +96,17 @@
+ uac_auth_api_t uac_auth_api;
+ 
+ /** Exported functions */
++static int b2b_pin_tls_flow(struct sip_msg *msg)
++{
++	if (msg->rcv.proto != PROTO_TLS || !msg->rcv.proto_reserved1 ||
++			parse_headers(msg, HDR_EOH_F, 0) < 0 || msg->record_route)
++		return -1;
++	msg->msg_flags |= FL_B2B_PIN_TLS_FLOW;
++	return 1;
++}
++
+ static const cmd_export_t cmds[] = {
++	{"b2b_pin_tls_flow", (cmd_function)b2b_pin_tls_flow, {{0,0,0}}, REQUEST_ROUTE},
+ 	{"ua_session_server_init", (cmd_function)b2b_ua_server_init, {
+ 		{CMD_PARAM_VAR|CMD_PARAM_OPT, 0, 0},
+ 		{CMD_PARAM_STR|CMD_PARAM_OPT|CMD_PARAM_FIX_NULL,
+--- a/modules/b2b_entities/dlg.c
++++ b/modules/b2b_entities/dlg.c
+@@ -473,6 +473,8 @@
+ 	new_dlg->last_invite_cseq = dlg->last_invite_cseq;
+ 	new_dlg->db_flag          = dlg->db_flag;
+ 	new_dlg->send_sock        = dlg->send_sock;
++	new_dlg->tls_flow_id      = dlg->tls_flow_id;
++	new_dlg->tls_flow_peer    = dlg->tls_flow_peer;
+ 
+ 	return new_dlg;
+ }
+@@ -1072,6 +1074,15 @@
+ 		}
+ 	}
+ 
++	if (dlg->tls_flow_id && (msg->rcv.proto != PROTO_TLS ||
++			msg->rcv.proto_reserved1 != dlg->tls_flow_id)) {
++		str reason = str_init("Call/Transaction Does Not Exist");
++
++		B2BE_LOCK_RELEASE(table, hash_index);
++		if (method_value != METHOD_ACK)
++			tmb.t_reply(msg, 481, &reason);
++		return SCB_DROP_MSG;
++	}
+ 	ctx = b2b_get_context();
+ 	if (!ctx) {
+ 		LM_ERR("Failed to get b2b context\n");
+@@ -1731,6 +1742,10 @@
+ 	}
+ 
+ 	dlg.send_sock = msg->rcv.bind_address;
++	if (!init_dlg && (msg->msg_flags & FL_B2B_PIN_TLS_FLOW)) {
++		dlg.tls_flow_id = msg->rcv.proto_reserved1;
++		dlg.tls_flow_peer = msg->rcv.src_su;
++	}
+ 	if(init_dlg) /* called on reply */
+ 		dlg.contact[CALLER_LEG]=*local_contact;
+ 	else
+@@ -2396,7 +2411,7 @@
+ 	}
+ 	else
+ 	{
+-		td->T_flags = T_NO_AUTOACK_FLAG|T_PASS_PROVISIONAL_FLAG;
++		td->T_flags |= T_NO_AUTOACK_FLAG|T_PASS_PROVISIONAL_FLAG;
+ 		result= tmb.t_request_within
+ 			(method,            /* method*/
+ 			ehdr,               /* extra headers*/
+--- a/modules/b2b_entities/dlg.h
++++ b/modules/b2b_entities/dlg.h
+@@ -111,6 +111,8 @@
+ 	struct cell*         cancel_tm_tran;
+ 	dlg_leg_t*           legs;
+ 	const struct socket_info*  send_sock;
++	unsigned int tls_flow_id;
++	union sockaddr_union tls_flow_peer;
+ 	unsigned int         last_reply_code;
+ 	int                  db_flag;
+ 	int                  replicated;
+--- a/modules/b2b_entities/server.c
++++ b/modules/b2b_entities/server.c
+@@ -163,6 +163,11 @@
+ 	}
+ 	td->state= DLG_CONFIRMED ;
+ 	td->send_sock = dlg->send_sock;
++	if (dlg->tls_flow_id) {
++		td->T_flags |= T_PIN_TLS_FLOW_FLAG | T_NO_DNS_FAILOVER_FLAG;
++		td->tls_flow_id = dlg->tls_flow_id;
++		td->forced_to_su = dlg->tls_flow_peer;
++	}
+ 
+ 	return td;
+ error:
+--- a/modules/tm/dlg.h
++++ b/modules/tm/dlg.h
+@@ -112,6 +112,7 @@
+ 	const struct socket_info* pref_sock;  /* preffered sock, if no proto conflict */
+ 	unsigned short mf_enforced; /* if Max-Forward is to be enforced */
+ 	unsigned short mf_value;    /* the Mx-Forward values, if enforced */
++	unsigned int tls_flow_id;   /* uses existing amd64 alignment padding */
+ 	void *dialog_ctx;       /* backpointer to dialog ctx */
+ 	struct usr_avp *avps;
+ 	t_uac_cb *t_created_cb;
+--- a/modules/tm/h_table.h
++++ b/modules/tm/h_table.h
+@@ -206,6 +206,7 @@
+ #define T_CANCEL_REASON_FLAG    (1<<9)
+ /* transaction must accept multiple 200 OK (different branches)  */
+ #define T_MULTI_200OK_FLAG      (1<<10)
++#define T_PIN_TLS_FLOW_FLAG     (1<<11)
+ 
+ /* transaction UAC's flags */
+ /* is the UAC pending for CANCEL ?  */
+--- a/modules/tm/t_funcs.c
++++ b/modules/tm/t_funcs.c
+@@ -64,9 +64,17 @@
+ #endif
+ 					void* ctx)
+ {
+-	if (buf && len && rb )
+-		return msg_send( rb->dst.send_sock, rb->dst.proto, &rb->dst.to,
+-				         rb->dst.proto_reserved1, buf, len, ctx);
++	if (buf && len && rb ) {
++		union sockaddr_union *to = &rb->dst.to;
++
++		if (rb->my_T && (rb->my_T->flags & T_PIN_TLS_FLOW_FLAG)) {
++			if (!rb->dst.proto_reserved1 || !rb->dst.send_sock || rb->dst.proto != PROTO_TLS)
++				return -1;
++			to = NULL; /* Lookup by connection ID only. */
++		}
++		return msg_send(rb->dst.send_sock, rb->dst.proto, to,
++			rb->dst.proto_reserved1, buf, len, ctx);
++	}
+ 	else {
+ #ifdef EXTRA_DEBUG
+ 		LM_CRIT("sending an empty buffer from %s: %s (%d)\n",file,
+--- a/modules/tm/uac.c
++++ b/modules/tm/uac.c
+@@ -57,6 +57,7 @@
+ #include "../../dset.h"
+ #include "../../data_lump.h"
+ #include "../../parser/parse_methods.h"
++#include "../../net/net_tcp.h"
+ 
+ #include "ut.h"
+ #include "h_table.h"
+@@ -426,8 +427,9 @@
+ 	int buf_len;
+ 	int ret, flags;
+ 	unsigned int hi, method_id;
+-	struct proxy_l *proxy;
++	struct proxy_l *proxy = NULL;
+ 	struct tm_callback *it;
++	int pin_tls = dialog->T_flags & T_PIN_TLS_FLOW_FLAG;
+ 
+ 	ret=-1;
+ 
+@@ -443,6 +445,29 @@
+ 	LM_DBG("next_hop=<%.*s>\n",dialog->hooks.next_hop->len,
+ 			dialog->hooks.next_hop->s);
+ 
++	if (pin_tls) {
++		struct tcp_connection *flow;
++		int connected;
++
++		if (!dialog->tls_flow_id || !dialog->send_sock ||
++				dialog->send_sock->proto != PROTO_TLS ||
++				dialog->forced_to_su.s.sa_family == AF_UNSPEC)
++			goto error_out;
++		if (tcp_conn_get(dialog->tls_flow_id, NULL, 0, PROTO_NONE,
++				NULL, &flow, NULL, NULL) <= 0 || !flow) {
++			LM_WARN("pinned TLS flow %u is unavailable\n", dialog->tls_flow_id);
++			goto error_out;
++		}
++		connected = flow->state == S_CONN_OK && flow->type == PROTO_TLS &&
++			flow->rcv.bind_address == dialog->send_sock &&
++			su_cmp(&flow->rcv.src_su, &dialog->forced_to_su);
++		tcp_conn_release(flow, 0);
++		if (!connected)
++			goto error_out;
++		to_su = dialog->forced_to_su;
++		goto build_transaction;
++	}
++
+ 	/* calculate the socket corresponding to next hop ; here we take
+ 	 * into consideration the protocol forced by the "send_sock" */
+ 	proxy = uri2proxy( dialog->hooks.next_hop,
+@@ -480,6 +505,7 @@
+ 	LM_DBG("sending socket is %.*s \n",
+ 		dialog->send_sock->name.len,dialog->send_sock->name.s);
+ 
++build_transaction:
+ 	/* ***** Create TRANSACTION and all related  ***** */
+ 	new_cell = build_cell( NULL/*msg*/, 1/*full UAS clone*/);
+ 	if (!new_cell) {
+@@ -584,7 +610,7 @@
+ 	 * NOTE: while running the local route, the DNS proxy may be set
+ 	 *   if a different one is needed (due destination change), so 
+ 	 *   we clone it here ONLY if not set */
+-	if (!disable_dns_failover && new_cell->uac[0].proxy==NULL) {
++	if (proxy && !disable_dns_failover && new_cell->uac[0].proxy==NULL) {
+ 		new_cell->uac[0].proxy = shm_clone_proxy( proxy, 1/*do_free*/);
+ 		if (new_cell->uac[0].proxy==NULL)
+ 			LM_ERR("failed to store DNS info -> no DNS based failover\n");
+@@ -596,6 +622,13 @@
+ 
+ 	new_cell->nr_of_outgoings++;
+ 
++	if (pin_tls) {
++		request->dst.to = dialog->forced_to_su;
++		request->dst.send_sock = dialog->send_sock;
++		request->dst.proto = PROTO_TLS;
++		request->dst.proto_reserved1 = dialog->tls_flow_id;
++	}
++
+ 	if(last_localT) {
+ 		*last_localT = new_cell;
+ 		REF_UNSAFE(new_cell);
+@@ -609,6 +642,21 @@
+ 		LM_ERR("attempt to send to '%.*s' failed\n",
+ 			dialog->hooks.next_hop->len,
+ 			dialog->hooks.next_hop->s);
++		if (pin_tls) {
++			if (last_localT) {
++				*last_localT = NULL;
++				UNREF_UNSAFE(new_cell);
++			}
++			reset_bavp_list();
++			tcp_no_new_conn = 0;
++			if (req) {
++				free_sip_msg(req);
++				pkg_free(req);
++				if (buf_req) shm_free(buf_req);
++			}
++			set_avp_list(backup);
++			goto error1;
++		}
+ 	}
+ 	reset_bavp_list();
+ 
+@@ -638,8 +686,10 @@
+ 	}
+ 
+ 	set_avp_list( backup );
+-	free_proxy( proxy );
+-	pkg_free( proxy );
++	if (proxy) {
++		free_proxy(proxy);
++		pkg_free(proxy);
++	}
+ 
+ 	return 1;
+ 
+@@ -659,8 +709,10 @@
+ 			}
+ 	free_cell(new_cell);
+ error3:
+-	free_proxy( proxy );
+-	pkg_free( proxy );
++	if (proxy) {
++		free_proxy(proxy);
++		pkg_free(proxy);
++	}
+ error_out:
+ 	return ret;
+ }
+--- a/parser/msg_parser.h
++++ b/parser/msg_parser.h
+@@ -133,6 +133,7 @@
+ #define FL_ACK_WITH_BODY     (1<<24) /* ACK message has SDP body */
+ #define FL_TM_LOCAL_BLOCKED  (1<<25) /* local request must not be transmitted */
+ #define FL_TM_LOCAL_ANSWER_BLOCKED (1<<26) /* local answer failed media anchoring */
++#define FL_B2B_PIN_TLS_FLOW  (1<<27) /* bind a B2B server dialog to this TLS connection */
+ 
+ /* define the # of unknown URI parameters to parse */
+ #define URI_MAX_U_PARAMS 10

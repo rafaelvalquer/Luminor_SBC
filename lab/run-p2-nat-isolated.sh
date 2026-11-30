@@ -7,7 +7,10 @@ out=$(realpath -m -- "${1:?use a new evidence directory}")
 mode=${2:-rtp}
 reinvite=${LUMINOR_LAB_SDES_REINVITE:-0}
 case $mode in rtp|sdes-ingress|sdes-both) ;; *) exit 2 ;; esac
-if [[ $reinvite != 0 ]]; then [[ $mode != rtp && $reinvite == compatible-change ]] || exit 2; fi
+if [[ $reinvite != 0 ]]; then
+    [[ $mode != rtp && ( $reinvite == compatible-change || $reinvite == reverse || $reinvite == reverse-change ||
+        $reinvite == reverse-flow-closed ) ]] || exit 2
+fi
 if [[ ${3:-} != --inside ]]; then
     exec unshare --mount --propagation private --mount-proc --net -- "$BASH" "$0" "$out" "$mode" --inside
 fi
@@ -88,7 +91,9 @@ table ip luminor_lab_nat {
 RULES
 "${router_net[@]}" "$nft" list table ip luminor_lab_nat > router-rules.txt
 
-python3 "$repo/lab/render-p0.py" --uac "$gateway" --sbc "$sbc" --uas "$uas" --out config
+render_options=()
+if [[ $reinvite == reverse-flow-closed ]]; then render_options=(--rtp-timeout 5 --silent-timeout 5); fi
+python3 "$repo/lab/render-p0.py" --uac "$gateway" --sbc "$sbc" --uas "$uas" --out config "${render_options[@]}"
 profile=$repo/engines/opensips/templates/p1-trunks.example.json
 if [[ $mode != rtp ]]; then
     mkdir pki
@@ -101,6 +106,8 @@ import sys
 profile = json.loads(Path(sys.argv[1]).read_text())
 for trunk in profile["trunks"]:
     trunk.update(transport="tls", port=5061)
+    if trunk["direction"] == "inbound":
+        trunk["reuse_tls_flow"] = True
 pki = Path("pki").resolve()
 profile["tls"] = {
     "certificate": str(pki / "sbc.pem"), "private_key": str(pki / "sbc-key.pem"),
@@ -217,6 +224,13 @@ wait "$calling"
 wait "$called"
 kill -TERM "$sbc_capture" "$client_capture"
 wait "$sbc_capture" "$client_capture"
+if [[ $reinvite == reverse-flow-closed ]]; then
+    for ((attempt=0; attempt<24; attempt++)); do
+        python3 "$repo/lab/rtpengine_ng.py" list > sessions-wait.json
+        if python3 -c 'import json, sys; sys.exit(bool(json.load(sys.stdin)["calls"]))' < sessions-wait.json; then break; fi
+        sleep .5
+    done
+fi
 python3 "$repo/lab/rtpengine_ng.py" list > sessions-after.json
 python3 -c 'import json, sys; assert not json.load(sys.stdin)["calls"]' < sessions-after.json
 
@@ -235,7 +249,9 @@ tshark -r sbc.pcap -Y "$offer_filter" -T fields -e frame.number > private-offer.
 test -s private-offer.txt
 tshark -r sbc.pcap -Y "udp.srcport == 41000 && ip.src == $gateway && ip.dst == $sbc" \
     -T fields -e frame.number > translated-outgoing.txt
-[[ $(wc -l < translated-outgoing.txt) == 200 ]]
+expected=200
+if [[ $reinvite == reverse ]]; then expected=400; fi
+[[ $(wc -l < translated-outgoing.txt) == "$expected" ]]
 if [[ $mode == rtp ]]; then
     python3 "$scenarios/extract-pcma.py" sbc.pcap returned-wan.wav --endpoint "$gateway" --port 41000
     python3 "$scenarios/extract-pcma.py" client.pcap received-uac.wav --endpoint "$uac" --port 21000 | tee extract-uac.txt
@@ -245,18 +261,24 @@ else
     grep -Fx 'PASS: authenticated and decrypted 200 PCMA packets over SRTP' uac.log
     for peer in uac uas; do
         ffmpeg -v error -f alaw -ar 8000 -ac 1 -i "received-$peer.alaw" "received-$peer.wav"
-        if [[ $reinvite == compatible-change ]]; then
+        if [[ $reinvite != 0 && $reinvite != reverse-flow-closed ]]; then
             ffmpeg -v error -f alaw -ar 8000 -ac 1 -i "received-$peer-reinvite.alaw" "received-$peer-reinvite.wav"
         fi
     done
     ports=(41000)
-    if [[ $reinvite == compatible-change ]]; then ports+=(41010); fi
+    if [[ $reinvite == *-change ]]; then ports+=(41010); fi
     for port in "${ports[@]}"; do
         tshark -r sbc.pcap -Y "ip.src == $sbc && ip.dst == $gateway && udp.dstport == $port && udp.length == 190" \
             -T fields -e frame.number > "returned-$port.txt"
-        [[ $(wc -l < "returned-$port.txt") == 200 ]]
+        expected=200
+        if [[ $reinvite == reverse ]]; then expected=400; fi
+        [[ $(wc -l < "returned-$port.txt") == "$expected" ]]
     done
-    if [[ $reinvite == compatible-change ]]; then
+    if [[ $reinvite == reverse-flow-closed ]]; then
+        grep -Fx 'PASS: alternate TLS connection rejected the dialog and received no fallback request' uac.log
+        grep -Fx 'PASS: destination acknowledged 503 without SDP after the pinned TLS flow closed' uas.log
+        [[ $(wc -l < private-offer.txt) == 1 ]]
+    elif [[ $reinvite != 0 ]]; then
         python3 "$scenarios/check-pcma-tones.py" received-uac-reinvite.wav received-uas-reinvite.wav | tee tones-reinvite.txt
     fi
 fi
