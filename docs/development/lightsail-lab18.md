@@ -93,3 +93,18 @@ Para reproduzir no checkout da bancada, use `LUMINOR_LAB_P2_LIMITS=cancel`, `LUM
 | `p2-cancel-7001-lab18/cancel.pcap` | `446d279c695883c48b09e7bbe522c3a2e90382847f532f8e699113578f9d51f5` |
 | `p2-cancel-7001-lab18/cancel-recovery/call.pcap` | `98ea9a51a8f517a8a91a211cd8dda737f2ca4cbd0b24ab870c59bc9b3b418402` |
 | `p5-cancel-lab18-regression/call/call.pcap` | `2e83a07afc5cdec9ff15b5275df26fcb2660aa8411c008017d40017c7468a7f8` |
+
+### CAPS por trunk de ingresso
+
+O compilador habilitou o módulo nativo `ratelimit.so` do OpenSIPS 3.6.10-1 com dois CAPS para cada um dos dois trunks. Nas rotas 7000 e 7001, o trunk primário enviou dois INVITEs idênticos da primeira transação e um segundo INVITE distinto. As duas transações distintas passaram com apenas dois INVITEs de egresso. A terceira tentativa distinta recebeu 503 local, com ACK. O trunk secundário criou uma perna de saída na mesma janela e a lista NG voltou a ficar vazia após as respostas 486 dos destinos de teste.
+
+Após a janela, uma chamada do trunk primário completou com 200 pacotes PCMA sem lacunas nem duplicatas nos dois sentidos. As ACLs continuaram a rejeitar origem e destino inválidos. Com um CAPS configurado, o failover também entregou mídia pelo tronco alternativo e o cenário de CANCEL durante retry liberou a sessão NG. O teste usa os binários lab18.1 instalados e o compilador atualizado a partir do checkout.
+
+| Captura em `~/luminor-lab/evidence/` | SHA-256 |
+| --- | --- |
+| `p2-caps-lab18/caps.pcap` | `636bc88590b754163ce9ae57f87d0b50d5eb0aacef75a915f5b0d55267d0bd8e` |
+| `p2-caps-7001-lab18/caps.pcap` | `76813f4d0cc4d0bd0ee57269e5b76fe82f6751f04159cadb49bd07eb3bfa973f` |
+| `p2-caps-failover-lab18/call/call.pcap` | `0f21179dbd22f487991c6eab8192e0628aae7c62fac5e777d968e2cd2dc09263` |
+| `p2-caps-failover-cancel-lab18/call/call.pcap` | `2846b23e96ac748dea27b3fc172dd4763d2153da58f7ebf6eadd15d376f2648e` |
+
+Para reproduzir, use `LUMINOR_LAB_P2_CAPS=1`, `LUMINOR_LAB_P1_NUMBER=7000` ou `7001`, `LUMINOR_LAB_COLLECT_BASELINE=0` e os módulos lab18.1 com `lab/run-p0-isolated.sh pcma`, dentro da fila exclusiva. [Configuração por trunk](trunks-p1.md#limite-de-tentativas-por-trunk)

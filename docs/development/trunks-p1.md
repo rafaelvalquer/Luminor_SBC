@@ -20,6 +20,12 @@ Valide no PCAP que o INVITE para 7000 chega apenas a `192.168.56.30` e o INVITE 
 
 Na VM Debian 13, repita as chamadas e as rejeições em namespaces isolados com `sudo env LUMINOR_LAB_P1_NUMBER=7000 bash lab/run-p0-isolated.sh pcma /var/tmp/luminor-p1-7000` e `sudo env LUMINOR_LAB_P1_NUMBER=7001 bash lab/run-p0-isolated.sh pcma /var/tmp/luminor-p1-7001`. Use diretórios novos.
 
+### Limite de tentativas por trunk
+
+Defina `"max_caps": 25` no objeto do trunk `inbound` para limitar suas tentativas de chamada por segundo. O valor deve ser um inteiro positivo. Trunks sem o campo operam sem esse limite. O compilador habilita o módulo `ratelimit` apenas em perfis que o usam. O OpenSIPS mantém um contador local por trunk em uma janela aproximada de um segundo com slots de 100 ms.
+
+A política conta INVITEs iniciais de trunks identificados e autenticados quando aplicável, com rota e perfil de mídia válidos. O TM reconhece retransmissões antes de debitar o contador. O excesso recebe 503 antes de criar a perna de saída ou reservar mídia. A tentativa recusada conta no seu próprio trunk. Chamadas estabelecidas e retries internos do B2BUA seguem o fluxo existente. [RATELIMIT do OpenSIPS 3.6](https://docs.opensips.org/manual/3-6/modules/ratelimit/) · [Transações TM](https://docs.opensips.org/manual/3-6/modules/tm/)
+
 ### Evidência de trunks UDP em 29/11/2026
 
 As duas chamadas completaram INVITE, ACK e BYE com Call-IDs distintos por perna. A captura mostrou um INVITE de saída para `192.168.56.30:5060` na discagem 7000 e outro para `192.168.56.31:5060` na discagem 7001. Ambos os testes receberam 200 pacotes PCMA por ponta sem lacunas ou duplicatas e confirmaram os dois tons em 20/20 janelas. A origem `192.168.56.40` recebeu 403 e o número 7999 recebeu 404, sem INVITE de saída nas capturas negativas. Artefatos em `/var/tmp/luminor-p1.o4zv9M`.

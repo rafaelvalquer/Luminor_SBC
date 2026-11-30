@@ -254,6 +254,7 @@ def read_trunks(rows, listener):
     outbound = set()
     digest = {}
     tls_flows = set()
+    caps = {}
     for row in rows:
         fields = ("id", "direction", "address", "port")
         if isinstance(row, dict) and "digest" in row:
@@ -262,6 +263,8 @@ def read_trunks(rows, listener):
             fields += ("transport",)
         if isinstance(row, dict) and "reuse_tls_flow" in row:
             fields += ("reuse_tls_flow",)
+        if isinstance(row, dict) and "max_caps" in row:
+            fields += ("max_caps",)
         require_fields(row, fields)
         name = row["id"]
         if not isinstance(name, str) or not re.fullmatch(r"[a-z][a-z0-9_-]{0,31}", name) or name in trunks:
@@ -277,6 +280,11 @@ def read_trunks(rows, listener):
                 raise ValueError(f"{name}: reuse_tls_flow requires an inbound TLS trunk and a Boolean value")
             if row["reuse_tls_flow"]:
                 tls_flows.add(name)
+        if "max_caps" in row:
+            limit = row["max_caps"]
+            if direction != "inbound" or type(limit) is not int or not 1 <= limit <= 2147483647:
+                raise ValueError(f"{name}: max_caps requires an inbound trunk and a positive signed 32-bit integer")
+            caps[name] = limit
         if "digest" in row:
             if direction != "inbound":
                 raise ValueError(f"{name}: Digest is supported only on inbound trunks")
@@ -305,7 +313,7 @@ def read_trunks(rows, listener):
         trunks[name] = (direction, ip, port, transport)
     if inbound & outbound:
         raise ValueError("inbound and outbound addresses overlap")
-    return trunks, digest, tls_flows
+    return trunks, digest, tls_flows, caps
 
 
 def render_digest_policies(digest):
@@ -1376,7 +1384,7 @@ def read_profile(profile):
         fields += ("trunk_probes",)
     require_fields(profile, fields)
     listener = address(profile["listener"])
-    trunks, digest, tls_flows = read_trunks(profile["trunks"], listener)
+    trunks, digest, tls_flows, caps = read_trunks(profile["trunks"], listener)
     profiles = read_media_profiles(profile.get("media_profiles", {}))
     transports = sorted({transport for _, _, _, transport in trunks.values()})
     if ("tls" in transports) != ("tls" in profile):
@@ -1391,11 +1399,11 @@ def read_profile(profile):
             raise ValueError(f"{name}: probe-based availability requires probes for all enabled members")
     routes = read_routes(profile["routes"], trunks, profiles, number_profiles, groups)
     header_rules = read_header_rules(profile.get("header_rules", []), trunks)
-    return listener, trunks, digest, profiles, transports, routes, tls_flows, header_rules
+    return listener, trunks, digest, profiles, transports, routes, tls_flows, caps, header_rules
 
 
 def compile_profile(profile, config):
-    listener, trunks, digest, profiles, transports, routes, tls_flows, header_rules = read_profile(profile)
+    listener, trunks, digest, profiles, transports, routes, tls_flows, caps, header_rules = read_profile(profile)
     domain_proxy = any(route.request_domain for route in routes)
     b2b_profiles = {name for name, media in profiles.items()
                     if media.uses_sdes or media.sip_info_to_rtp or media.rtp_to_sip_info or media.dtmf_info_leg}
@@ -1501,11 +1509,33 @@ event_route[E_RTPENGINE_NOTIFICATION] {
     if "trunk_probes" in profile:
         config = render_trunk_probes(config, profile["trunk_probes"], listener, trunks)
     engage = '    if (!rtp_relay_engage("rtpengine")) {'
-    return config.replace(engage, render_media_profiles(profiles) + engage, 1)
+    admission = []
+    if caps:
+        config = config.replace('loadmodule "maxfwd.so"\n',
+                                'loadmodule "maxfwd.so"\nloadmodule "ratelimit.so"\n', 1)
+        config = config.replace('modparam("b2b_entities", "db_mode", 0)\n',
+                                'modparam("ratelimit", "window_size", 1)\n'
+                                'modparam("ratelimit", "slot_period", 100)\n'
+                                'modparam("b2b_entities", "db_mode", 0)\n', 1)
+        for trunk, limit in sorted(caps.items()):
+            admission.extend([
+                f'    if ($var(ingress_trunk) == "{trunk}") {{',
+                '        if (!t_newtran()) {',
+                '            send_reply(500, "Transaction Setup Unavailable");',
+                '            exit;',
+                '        }',
+                f'        if (!rl_check("luminor_ingress_{trunk}", {limit}, "SBT")) {{',
+                '            t_reply(503, "Trunk Call Rate Exceeded");',
+                '            exit;',
+                '        }',
+                '    }',
+            ])
+    return config.replace(engage, render_media_profiles(profiles) +
+                          "".join(line + "\n" for line in admission) + engage, 1)
 
 
 def simulate(profile, inbound, number, instant, call_id=None):
-    listener, trunks, _, _, transports, routes, _, _ = read_profile(profile)
+    listener, trunks, _, _, transports, routes, _, _, _ = read_profile(profile)
     if "tls" in transports:
         tls_parameters(profile["tls"], listener, trunks)
     if inbound not in trunks or trunks[inbound][0] != "inbound":
