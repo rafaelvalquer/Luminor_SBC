@@ -96,8 +96,8 @@
 +			(p->rpl == FAKED_REPLY || p->rpl->REPLY_STATUS >= 300)) {
 +		/* The dialog stays active. Restore any media changed by the offer. */
 +		if (ctx->b2b_proposed.len) {
-+			if (rtp_relay_b2b_restore(ctx, rpl->sess,
-+					p->rpl == FAKED_REPLY ? p->req : p->rpl) < 0)
++			if (p->rpl != FAKED_REPLY && p->rpl->REPLY_STATUS != 408 && p->rpl->REPLY_STATUS != 481 &&
++					rtp_relay_b2b_restore(ctx, rpl->sess, p->rpl) < 0)
 +				LM_ERR("could not restore B2B media after rejected re-INVITE\n");
 +			shm_free(ctx->b2b_proposed.s);
 +			ctx->b2b_proposed = (str) STR_NULL;

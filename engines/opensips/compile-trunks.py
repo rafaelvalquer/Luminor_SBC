@@ -813,7 +813,10 @@ route[luminor_failover_request] {
 }
 
 route[luminor_failover_reply] {
-    if ($b2b_logic.ctx(failover_peer_rtp_type) == "RTP/SAVP") {
+    if (($b2b_logic.ctx(failover_peer_rtp_type) == "RTP/SAVP" &&
+         $b2b_logic.entity(key) == $(b2b_logic.entity(key)[1])) ||
+        ($b2b_logic.ctx(failover_rtp_type) == "RTP/SAVP" &&
+         $b2b_logic.entity(key) == $(b2b_logic.entity(key)[0]))) {
         if ($rm == "INVITE" && $rs > 100 && $rs < 200 && $rb != NULL) { exit; }
         if ($rm == "INVITE" && $rs >= 200 && $rs < 300) {
             b2b_handle_reply("require-sdes-answer");

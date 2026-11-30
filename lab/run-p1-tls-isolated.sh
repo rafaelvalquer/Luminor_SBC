@@ -12,7 +12,7 @@ case $mode in
     *) exit 2 ;;
 esac
 [[ $offer == secure || $mode == sdes-ingress || $mode == sdes-both ]] || exit 2
-if [[ $reinvite == relay-timeout || $reinvite == answer-timeout || $reinvite == peer-reject* ]]; then
+if [[ $reinvite == relay-timeout || $reinvite == answer-* || $reinvite == peer-reject* ]]; then
     [[ $mode == sdes-both && $offer == secure ]] || exit 2
 fi
 if [[ ${3:-} != --inside ]]; then
@@ -55,7 +55,7 @@ if sys.argv[2] in ("sdes-ingress", "sdes-both"):
 (directory / "profile.json").write_text(json.dumps(profile))
 PY
 python3 engines/opensips/compile-trunks.py "$d/profile.json" --out "$d/generated.cfg"
-if [[ $reinvite == relay-timeout || $reinvite == answer-timeout || $reinvite == peer-reject* ]]; then
+if [[ $reinvite == relay-timeout || $reinvite == answer-* || $reinvite == peer-reject* ]]; then
     python3 - "$d/generated.cfg" "$reinvite" <<'PY'
 from pathlib import Path
 import sys
@@ -67,7 +67,12 @@ if text.count(guard) != 1:
     raise SystemExit("Expected the production B2BUA request guard")
 # Expose only valid SDES re-INVITE to the native media failure path in this namespace.
 text = text.replace(guard, '((is_method("INVITE") && !b2b_has_valid_sdes()) || (is_method("UPDATE") && $rb != NULL)))')
-if sys.argv[2].startswith("peer-reject"):
+if sys.argv[2] == "answer-silent":
+    module = 'modparam("b2b_entities", "db_mode", 0)\n'
+    if text.count(module) != 1:
+        raise SystemExit("Expected the isolated b2b_entities module parameters")
+    text = text.replace(module, 'modparam("tm", "fr_timeout", 2)\n' + module)
+if sys.argv[2] not in ("relay-timeout", "answer-timeout"):
     config.write_text(text)
     sys.exit(0)
 socket = 'modparam("rtpengine", "rtpengine_sock", "udp:127.0.0.1:2223")\n'
@@ -118,7 +123,7 @@ for name, alerts in ((None, {"TLSV13_ALERT_CERTIFICATE_REQUIRED"}),
 PY
 tls_options=()
 if [[ $mode == invalid-egress ]]; then tls_options=(--untrusted-egress); fi
-if [[ $reinvite == answer-timeout ]]; then tls_options=(--listen-caller); fi
+if [[ $reinvite == answer-* ]]; then tls_options=(--listen-caller); fi
 python3 -u "$repo/lab/sipp/p1-tls-endpoints.py" "$d" "${tls_options[@]}" > tls-endpoints.log 2>&1 &
 proxy=$!; pids+=("$proxy")
 for i in $(seq 1 20); do grep -q READY tls-endpoints.log && break; kill -0 "$proxy"; sleep .1; done

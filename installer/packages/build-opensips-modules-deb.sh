@@ -36,6 +36,7 @@ install -m 0644 "$root/engines/opensips/patches/3.6.10-validate-b2b-sdes-offer.p
 install -m 0644 "$root/engines/opensips/patches/3.6.10-reject-unanchored-reinvite.patch" "$doc/"
 install -m 0644 "$root/engines/opensips/patches/3.6.10-reject-unanchored-reinvite-answer.patch" "$doc/"
 install -m 0644 "$root/engines/opensips/patches/3.6.10-preserve-b2b-media-on-reinvite-reject.patch" "$doc/"
+install -m 0644 "$root/engines/opensips/patches/3.6.10-reject-incompatible-reinvite-answer.patch" "$doc/"
 
 cat > "$stage/DEBIAN/control" <<CONTROL
 Package: luminor-sbc-opensips-modules

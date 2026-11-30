@@ -1,0 +1,72 @@
+--- a/modules/b2b_logic/logic.c
++++ b/modules/b2b_logic/logic.c
+@@ -943,7 +943,7 @@
+ {
+ 	str method;
+ 	b2bl_entity_id_t *peer, *e, *ent;
+-	int statuscode;
++	int statuscode, reject_renegotiation = 0;
+ 	int ret;
+ 	unsigned int method_value;
+ 	b2bl_cback_f cbf = NULL;
+@@ -1001,16 +1001,22 @@
+
+ 	if ((flags & B2BL_RPL_FLAG_REQUIRE_SDES_ANSWER) &&
+ 			method_value == METHOD_INVITE && statuscode >= 200 && statuscode < 300 &&
+-			entity->type == B2B_CLIENT && entity->state != B2BL_ENT_CONFIRMED &&
+-			!valid_sdes(msg))
+-		flags |= B2BL_RPL_FLAG_REJECT_INITIAL_ANSWER;
+-
+-	if (flags & B2BL_RPL_FLAG_REJECT_INITIAL_ANSWER) {
++			(entity->type == B2B_CLIENT || entity->state == B2BL_ENT_CONFIRMED) &&
++			!valid_sdes(msg)) {
++		if (entity->state == B2BL_ENT_CONFIRMED)
++			reject_renegotiation = 1;
++		else
++			flags |= B2BL_RPL_FLAG_REJECT_INITIAL_ANSWER;
++	}
++
++	if (reject_renegotiation || (flags & B2BL_RPL_FLAG_REJECT_INITIAL_ANSWER)) {
+ 		if (method_value != METHOD_INVITE || statuscode < 200 || statuscode >= 300 ||
+-				entity->type != B2B_CLIENT || entity->state == B2BL_ENT_CONFIRMED ||
+-				!peer || peer->type != B2B_SERVER || entity->next || entity->prev ||
+-				IS_BRIDGING_STATE(tuple->state)) {
+-			LM_ERR("cannot reject an answer outside a single initial INVITE leg\n");
++				!peer || entity->next || entity->prev || IS_BRIDGING_STATE(tuple->state) ||
++				(reject_renegotiation ?
++					peer->state != B2BL_ENT_CONFIRMED || peer->next || peer->prev :
++					entity->type != B2B_CLIENT || entity->state == B2BL_ENT_CONFIRMED ||
++					peer->type != B2B_SERVER)) {
++			LM_ERR("cannot reject the SDP answer for this B2B dialog\n");
+ 			goto error;
+ 		}
+
+@@ -1024,7 +1030,9 @@
+ 			rpl_data.text = &str_init("Not Acceptable Here");
+ 			rpl_data.dlginfo = peer->dlginfo;
+ 			if (b2b_api.send_reply(&rpl_data) < 0)
+-				LM_ERR("failed to send 488 for rejected initial answer\n");
++				LM_ERR("failed to send 488 for rejected SDP answer\n");
++			if (reject_renegotiation)
++				b2b_end_dialog(peer, tuple, tuple->hash_index);
+ 			b2b_mark_todel(tuple);
+ 		}
+ 		goto done;
+@@ -1339,12 +1347,12 @@
+ 				tuple->bridge_flags &= ~B2BL_BR_FLAG_PENDING_SDP;
+ 			}
+
+-			/* if reINVITE and 481 or 408 reply */
+ 			SEND_REPLY_TO_PEER_OR_GOTO_DONE;
+-			if(statuscode==481 || statuscode==408)
+-			{
+-				LM_DBG("Received terminate dialog reply for reINVITE\n");
+-				tuple->lifetime = 30 + get_ticks();
++			if (statuscode == 481 || statuscode == 408) {
++				/* The peer dialog may be gone or may have applied the offer. */
++				b2b_end_dialog(entity, tuple, tuple->hash_index);
++				b2b_end_dialog(peer, tuple, tuple->hash_index);
++				b2b_mark_todel(tuple);
+ 			}
+ 		}
+ 		break;

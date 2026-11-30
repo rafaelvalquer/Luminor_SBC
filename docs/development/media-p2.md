@@ -123,7 +123,7 @@ Em 30/11/2026, a cópia experimental em `/var/tmp/luminor-reinvite-rejected-by-p
 
 O pacote `0.1.0-lab10` conserva o contexto de mídia estabelecido ao receber um 488 de renegociação. O OpenSIPS mantém em memória o SDP confirmado de cada perna e reaplica ao RTPengine a última oferta e resposta aceitas. O compilador usa `port-latching` para manter as portas locais SDES durante a troca. O RTPengine `12.5.1.31-1` da bancada respondeu `Unrecognized command` a uma consulta de rollback NG. [Protocolo NG da versão 12.5.1.31](https://raw.githubusercontent.com/sipwise/rtpengine/mr12.5.1.31/docs/ng_control_protocol.md)
 
-Com `lab10`, o 488 chegou ao chamador e houve ACK nas duas pernas. No cenário que ofereceu outra porta e outra chave, o PCAP confirmou que o RTPengine recebeu a porta proposta e depois a porta original novamente. Os endpoints autenticaram 200 pacotes PCMA por sentido com as chaves anteriores. O BYE deixou zero sessões NG e o OpenSIPS encerrou sem falha no cenário direto. A repetição experimental após dois retries preservou a mídia e passou na consulta NG. A configuração publicada ainda recusa re-INVITE SDES. Falta validar uma resposta 2xx com SDP incompatível e tratar timeout do tronco com alteração de mídia.
+Com `lab10`, o 488 chegou ao chamador e houve ACK nas duas pernas. No cenário que ofereceu outra porta e outra chave, o PCAP confirmou que o RTPengine recebeu a porta proposta e depois a porta original novamente. Os endpoints autenticaram 200 pacotes PCMA por sentido com as chaves anteriores. O BYE deixou zero sessões NG e o OpenSIPS encerrou sem falha no cenário direto. A repetição experimental após dois retries preservou a mídia e passou na consulta NG.
 
 ```bash
 sudo env LUMINOR_LAB_MODULE_DIR="$modules" LUMINOR_LAB_SDES_REINVITE=peer-reject-change \
@@ -139,6 +139,33 @@ Para a oferta com porta e chave equivalentes, use o modo `peer-reject`. O PCAP c
 | `luminor-reinvite-lab10-failover/peer-reject-change` | `a79352ea558c52925271e05442cf08021b8ed52897e02bf940d66dadd69d78c7` |
 
 O pacote em `/var/tmp/luminor-reinvite-lab10-verified` tem SHA-256 `82d40cc4f0af59d98eb89a6bdf2c38145e1a909fe0416ffb15b81b423ff19644`. Os quatro módulos extraídos conferiram com o manifesto. Passaram o controle de re-INVITE compatível após dois retries, os timeouts de ancoragem da oferta e da resposta, a recusa de chave inválida na resposta inicial, CANCEL, failover UDP, validação pelo instalador e quatro testes offline de captura.
+
+#### Resposta 2xx incompatível e timeout do tronco
+
+No contêiner Debian 13.7 amd64 sem rede externa, `lab10` repassou 200 ao chamador quando o tronco respondeu ao re-INVITE com RTP/AVP. Com `lab11`, a validação de SDES segue a política da perna que respondeu. RTP/AVP, chave inválida e 200 sem SDP resultaram em 488 sem SDP com ACK do chamador. O tronco recebeu ACK para seu 200, as duas pontas receberam BYE e a lista NG ficou vazia. As capturas confirmaram que o RTPengine recebeu apenas a resposta de mídia da chamada inicial.
+
+Quando o chamador ofertou uma nova porta e o tronco ficou em silêncio, o chamador recebeu 408 sem SDP e confirmou com ACK. Outro ensaio confirmou o encaminhamento de 481 sem SDP, com ACK nas duas pernas. Nos dois casos, o B2BUA enviou BYE às duas pontas, nenhuma resposta de renegociação chegou ao RTPengine e a lista NG ficou vazia. O encerramento segue a recomendação para transações em diálogo. [RFC 3261, seção 12.2.1.2](https://www.rfc-editor.org/rfc/rfc3261.html#section-12.2.1.2)
+
+```bash
+for mode in answer-plain answer-bad-key answer-empty answer-silent answer-481; do
+  sudo env LUMINOR_LAB_MODULE_DIR="$modules" LUMINOR_LAB_SDES_REINVITE="$mode" \
+    bash lab/run-p1-tls-isolated.sh "/var/tmp/luminor-reinvite-$mode" sdes-both
+done
+```
+
+O pacote `0.1.0-lab11` está em `/var/tmp/luminor-reinvite-lab11-final` do contêiner `luminor-sbc-lab-tests-20261129`. O SHA-256 é `89e9b662cb4a746642d4a639bc624bce13cdc71fa213947bdc55061655611f92` e os quatro hashes de módulos conferiram. Os artefatos estão em `/var/tmp/luminor-reinvite-lab11-tests`.
+
+| Ensaio | SHA-256 de `call/call.pcap` |
+| --- | --- |
+| `answer-plain` | `560c7c9da5358a59562401b64f8ebb83d05d7d5587b273fc94dc4bd4c4bd20ac` |
+| `answer-bad-key` | `963cbe6f8b813e18fc1e009b7406e36c79b16e9e6039bd08c558190594b54ef0` |
+| `answer-empty` | `14783318ad8901d51ffee13c2f862a2d24b5ff2137028aac3da73624c62364a7` |
+| `answer-silent` | `2ce33a12f2e8abf08781a5122210e11f5187fba24a92e53567f005c5ed84195a` |
+| `answer-481` | `b4e1f4e55173e3b8defdb5714e4a676fff7f363c5017dc68c48950e20c249e5a` |
+
+Os ensaios de regressão confirmaram o restabelecimento da mídia após 488, o encerramento das duas pernas quando o RTPengine excedeu o tempo de resposta, a rejeição de chave inválida na chamada inicial, failover UDP e TLS com duas retentativas e CANCEL.
+
+Os modos acima habilitam a passagem da oferta válida somente na configuração temporária da bancada. A configuração publicada ainda recusa re-INVITE SDES. A aceitação de ofertas válidas no fluxo publicado precisa preservar a política de mídia nas duas direções e exigir os módulos com as proteções de oferta e resposta.
 
 [OpenSIPS RTP Relay](https://docs.opensips.org/manual/3-6/modules/rtp_relay/) · [Protocolo de controle do RTPengine](https://github.com/sipwise/rtpengine/blob/mr12.5/docs/ng_control_protocol.md)
 

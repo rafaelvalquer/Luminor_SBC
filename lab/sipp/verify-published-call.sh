@@ -40,7 +40,7 @@ sdes=${LUMINOR_LAB_SDES_CALLEE:-0}
 sdes_caller=${LUMINOR_LAB_SDES_CALLER:-0}
 reject_sdes=${LUMINOR_LAB_REJECT_SDES_ANSWER:-0}
 reinvite=${LUMINOR_LAB_SDES_REINVITE:-0}
-if [[ $reinvite == compatible || $reinvite == relay-timeout || $reinvite == answer-timeout || $reinvite == peer-reject* ]]; then
+if [[ $reinvite == compatible || $reinvite == relay-timeout || $reinvite == answer-* || $reinvite == peer-reject* ]]; then
     [[ $transport == tls && $sdes == 1 && $sdes_caller == 1 && $reject_sdes == 0 ]]
 elif [[ $reinvite == reject-offer ]]; then
     [[ $transport == tls && $sdes_caller == 1 && $reject_sdes == 0 ]]
@@ -193,14 +193,22 @@ elif [[ $reinvite == reject-offer ]]; then
     grep -Fx 'PASS: caller acknowledged rejected re-INVITE and decrypted 200 more PCMA packets' uac.log
 elif [[ $reinvite == relay-timeout ]]; then
     grep -Fx 'PASS: caller acknowledged re-INVITE 503 and decrypted 200 more PCMA packets' uac.log
-elif [[ $reinvite == answer-timeout ]]; then
-    grep -Fx 'PASS: caller acknowledged re-INVITE 503 without SDP and received BYE' uac.log
-    grep -Fx 'PASS: destination received ACK and BYE after answer anchoring failed' uas.log
+elif [[ $reinvite == answer-* ]]; then
+    expected=488
+    if [[ $reinvite == answer-timeout ]]; then expected=503; fi
+    if [[ $reinvite == answer-silent ]]; then expected=408; fi
+    if [[ $reinvite == answer-481 ]]; then expected=481; fi
+    grep -Fx "PASS: caller acknowledged re-INVITE $expected without SDP and received BYE" uac.log
+    if [[ $reinvite == answer-silent ]]; then
+        grep -Fx 'PASS: silent destination received BYE after re-INVITE timed out' uas.log
+    else
+        grep -Fx 'PASS: destination received ACK and BYE after the answer was rejected' uas.log
+    fi
 elif [[ $reinvite == peer-reject* ]]; then
     grep -Fx 'PASS: caller acknowledged rejected re-INVITE and decrypted 200 more PCMA packets' uac.log
     grep -Fx 'PASS: destination rejected re-INVITE, received ACK and decrypted 200 more PCMA packets' uas.log
 fi
-if [[ $reinvite != 0 && $reinvite != 1 && $reinvite != answer-timeout ]]; then
+if [[ $reinvite != 0 && $reinvite != 1 && $reinvite != answer-* ]]; then
     for peer in uac uas; do
         ffmpeg -v error -f alaw -ar 8000 -ac 1 -i "received-$peer-reinvite.alaw" "received-$peer-reinvite.wav"
     done
@@ -213,5 +221,11 @@ if [[ $reinvite == peer-reject-change ]]; then
         -T fields -e frame.number > confirmed-sdp.txt
     [[ -s tentative-sdp.txt && $(tail -1 confirmed-sdp.txt) -gt $(tail -1 tentative-sdp.txt) ]]
     echo 'PASS: RTPengine received the tentative port and then the confirmed port again'
+fi
+if [[ $reinvite == answer-* && $reinvite != answer-timeout ]]; then
+    tshark -r call.pcap -Y 'udp.dstport == 2223 && udp contains "7:command6:answer"' \
+        -T fields -e frame.number > ng-answers.txt
+    [[ $(wc -l < ng-answers.txt) == 1 ]]
+    echo 'PASS: no renegotiation answer was applied to RTPengine'
 fi
 sha256sum call.pcap > SHA256SUMS
