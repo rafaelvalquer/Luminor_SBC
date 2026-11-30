@@ -713,7 +713,7 @@ def render_probe_selection(route, number_uri, domain_proxy):
     return lines
 
 
-def render_routes(routes, listener, digest, domain_proxy=False):
+def render_routes(routes, listener, digest, secure_egress, domain_proxy=False):
     lines = [f'if ($rd != "{listener}") {{',
              '    send_reply(404, "Unknown Trunk Destination");', "    exit;", "}",
              "t_check_trans();",
@@ -749,7 +749,10 @@ def render_routes(routes, listener, digest, domain_proxy=False):
             lines.extend(f'    {line}' for line in render_weighted_selection(route.group))
         elif tariffed:
             lines.extend(f'    {line}' for line in render_tariff_selection(route.group))
-        if route.group and route.group.failover_retries:
+        failover = route.group and route.group.failover_retries
+        if failover or route.media in secure_egress:
+            lines.append('    $var(b2b_policy) = 1;')
+        if failover:
             alternatives = route.group.members[1:1 + route.group.failover_retries]
             entries = []
             for member in alternatives:
@@ -759,7 +762,6 @@ def render_routes(routes, listener, digest, domain_proxy=False):
             queue = ' + '.join(entries)
             if not probed:
                 lines.append(f'    $b2b_logic.ctx(failover_uris) = {queue};')
-            lines.append('    $var(failover_enabled) = 1;')
             for code in route.group.failover_responses:
                 lines.append(f'    $b2b_logic.ctx(failover_{code}) = "1";')
         if route.uri_parameters:
@@ -780,11 +782,11 @@ def render_routes(routes, listener, digest, domain_proxy=False):
     return lines
 
 
-def render_failover(config, domain_proxy=False):
+def render_b2b_policy(config, domain_proxy=False):
     start = '    if (!b2b_init_request("top hiding")) {'
     if config.count(start) != 1:
         raise ValueError("missing B2BUA setup in the template")
-    config = config.replace(start, '''    if ($var(failover_enabled) == 1) {
+    config = config.replace(start, '''    if ($var(b2b_policy) == 1) {
         if ($var(media_profile) != "") {
             $b2b_logic.ctx(failover_rtp_type) = $rtp_relay(type);
             $b2b_logic.ctx(failover_peer_rtp_type) = $rtp_relay_peer(type);
@@ -873,9 +875,9 @@ def render_response_hmr(config, rules, mappings):
     context = '''    $b2b_logic.ctx(hmr_inbound) = $var(ingress_trunk);
     $b2b_logic.ctx(hmr_number) = $var(hmr_number);
 '''
-    failover = '    if ($var(failover_enabled) == 1) {'
-    if failover in config:
-        config = config.replace(failover, context + failover, 1)
+    policy_route = '    if ($var(b2b_policy) == 1) {'
+    if policy_route in config:
+        config = config.replace(policy_route, context + policy_route, 1)
     else:
         config = config.replace(start, context + start, 1)
     config = config.replace(start, '''    if (!b2b_server_new("inbound") || !b2b_client_new("primary", $ru) ||
@@ -1134,12 +1136,13 @@ def read_profile(profile):
 def compile_profile(profile, config):
     listener, trunks, digest, profiles, transports, routes, header_rules = read_profile(profile)
     domain_proxy = any(route.request_domain for route in routes)
-    destinations = render_routes(routes, listener, digest, domain_proxy)
+    secure_egress = {name for name, media in profiles.items() if media.callee == "sdes"}
+    destinations = render_routes(routes, listener, digest, secure_egress, domain_proxy)
     response_rules = [rule for rule in header_rules if rule.response]
     mappings = read_response_code_map(profile.get("response_code_map", {}))
-    if any(route.group and route.group.failover_retries for route in routes):
-        destinations.insert(0, '$var(failover_enabled) = 0;')
-        config = render_failover(config, domain_proxy)
+    if any(route.media in secure_egress or (route.group and route.group.failover_retries) for route in routes):
+        destinations.insert(0, '$var(b2b_policy) = 0;')
+        config = render_b2b_policy(config, domain_proxy)
     if response_rules or mappings:
         config = render_response_hmr(config, response_rules, mappings)
         if not header_rules:

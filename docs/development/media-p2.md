@@ -15,7 +15,7 @@ Use o perfil TLS mútuo do [guia da P1](trunks-p1.md). Acrescente o objeto `medi
 ]
 ```
 
-`rtp` solicita `RTP/AVP` e `sdes` solicita `RTP/SAVP` com SDES. Uma rota que use SDES exige TLS nas duas pernas para proteger a troca de chaves no SDP. Rotas sem `media_profile` conservam a negociação anterior. Os modos controlam a negociação com o RTPengine. A reação a respostas incompatíveis e a ausência de downgrade precisam de validação na bancada.
+`rtp` solicita `RTP/AVP` e `sdes` solicita `RTP/SAVP` com SDES. Uma rota que use SDES exige TLS nas duas pernas para proteger a troca de chaves no SDP. Rotas sem `media_profile` conservam a negociação anterior. Quando o perfil exige SDES no egresso, o B2BUA valida cada fluxo ativo da resposta inicial, inclusive em rota direta. Uma resposta incompatível resulta em 488 para o chamador. A política suprime respostas provisórias com SDP. Durante a chamada, recusa re-INVITE e recusa UPDATE quando contém SDP.
 
 ## Evidências da bancada
 
@@ -23,6 +23,20 @@ Use o perfil TLS mútuo do [guia da P1](trunks-p1.md). Acrescente o objeto `medi
 2. Disque 7000 com PCMA e confirme RTP na perna de entrada e SRTP na perna de saída. Disque 7001 e confirme SRTP nas duas pernas.
 3. Gere tons diferentes e valide o áudio decodificado em ambos os endpoints. Para a perna SRTP, use áudio recebido pelo cliente ou uma captura decodificada na bancada com chave temporária. Remova chaves do material compartilhado.
 4. Repita com um endpoint de saída que só ofereça RTP e confirme se a rota SDES rejeita a negociação incompatível. Confira ainda o encerramento por BYE e a liberação da sessão com a sonda NG.
+
+### Recusa de resposta incompatível em rota direta
+
+Em 29/11/2026, a primeira chamada de controle recebeu 200 com o tronco em RTP/AVP apesar de o perfil exigir SDES. O compilador passou a usar a validação B2BUA da resposta inicial para todas as rotas que exigem SDES no egresso. No contêiner Debian 13.7 amd64 usado no [ensaio SDES](routing-p5.md#sdes-nas-duas-pernas), RTP/AVP e chave SDES inválida passaram a resultar em 488 com ACK no chamador, ACK e BYE no tronco e zero sessões NG. O controle com chaves válidas preservou dois diálogos TLS, áudio PCMA autenticado nas duas pernas e limpeza por BYE.
+
+Com os módulos candidatos, execute `sudo env LUMINOR_LAB_MODULE_DIR="$modules" LUMINOR_LAB_REJECT_SDES_ANSWER=1 bash lab/run-p1-tls-isolated.sh /var/tmp/luminor-direto-rtp sdes-both`. Para repetir com chave inválida, use `LUMINOR_LAB_REJECT_SDES_ANSWER=bad-key` e outro diretório.
+
+| Ensaio em `/var/tmp` do contêiner | SHA-256 de `call/call.pcap` |
+| --- | --- |
+| `luminor-p2-direct-plain` | `a0b73b29730be2d1652f957f19cf4f2b6afc27e51f55bc9186a7cb90a4951a97` |
+| `luminor-p2-direct-bad-key` | `57ee50d3f413c631a3267ca2aa1802079522fcf29f3dc5df9e00d9cabe9c0baa` |
+| `luminor-p2-direct-success` | `d29509fa6adc19b93056d9b27da312222b720c8004d49b697d469e861f4c067d` |
+
+Passaram as regressões de SDES apenas no ingresso, SDES duplo com dois retries, preservação do cabeçalho configurado na resposta 486, mapeamento de 503 para 502 após esgotar alternativas e os quatro testes offline dos utilitários de captura.
 
 [OpenSIPS RTP Relay](https://docs.opensips.org/manual/3-6/modules/rtp_relay/) · [Protocolo de controle do RTPengine](https://github.com/sipwise/rtpengine/blob/mr12.5/docs/ng_control_protocol.md)
 
