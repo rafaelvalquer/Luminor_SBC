@@ -56,3 +56,24 @@ O verificador `lab/verify-p3-kernel-systemd.sh` extraiu o pacote de configuraç�
 A repetição em `evidence/kernel-systemd-lab19-verified/` confirmou as quatro extrações sem perdas nem duplicatas. O PCAP KERNEL dessa execução tem SHA-256 `78d721893d11fbb48bf20f26ea00f2f8a4ae0799d6975e563616ec0dd701beda`. O `nft list ruleset` listou a regra com aviso de decodificação do alvo XT. Os contadores do módulo e a consulta NG registraram o encaminhamento.
 
 O teste de mídia em kernel complementa a filtragem estrita validada no runner lab18.1. A validação da instalação completa continua sujeita aos requisitos de produção do plano mestre.
+
+## Admissão SIP e SDES direto
+
+Com os módulos OpenSIPS e o RTPengine Luminor lab18.1 na Lightsail, o ensaio `P2-SIP-CAC-RECOVERY` manteve o limite global de uma sessão. O trunk secundário recebeu um único 503 e enviou ACK para o mesmo Call-ID e CSeq. O único INVITE no egresso pertencia à chamada original, que completou BYE com 200 pacotes PCMA em cada ponta e os tons esperados. O controle NG devolveu `load limit` durante a saturação.
+
+O mesmo trunk secundário iniciou uma nova chamada após o BYE. O PCAP registrou dois diálogos correlacionados pelo cabeçalho `X-Luminor-Inbound-Call-ID`, ACK e BYE, 200 pacotes PCMA sem duplicatas ou lacunas por ponta e os tons em 20/20 janelas. A lista NG ficou vazia. O relay também aceitou uma nova oferta NG e a removeu em 8,02 s sem resposta. O teste cobre o limite global de sessões de mídia.
+
+Para reproduzir, rode na bancada isolada `sudo env LUMINOR_LAB_COLLECT_BASELINE=0 LUMINOR_LAB_MODULE_DIR="$HOME/luminor-lab/modules" LUMINOR_LAB_P2_LIMITS=1 LUMINOR_LAB_P1_NUMBER=7000 bash lab/run-p0-isolated.sh pcma /var/tmp/p2-cac-recovery`. Os arquivos `sip-saturation-ack.tsv`, `sip-saturation-outbound.txt` e `cac-recovery/correlation.txt` registram a ordem do 503 e ACK, a única perna de saída antes da liberação e a correlação bem-sucedida depois.
+
+Na rota direta SDES ↔ SDES, os dois endpoints autenticaram e decifraram 200 pacotes PCMA cada sobre SRTP. A oferta com RTP no ingresso e SDES no egresso também completou com os tons esperados. Uma oferta RTP/AVP no ingresso com SDES obrigatório recebeu 488 e ACK, sem tráfego de saída ou sessão NG. Em dois outros casos negativos, a resposta de saída com RTP/AVP ou chave inválida gerou 488 com ACK no chamador, ACK e BYE no tronco e lista NG vazia. Com NAT e o fluxo TLS original encerrado, a conexão alternativa recebeu 481 e não recebeu a oferta. O tronco confirmou o 503 sem SDP, e a sessão NG expirou.
+
+| Captura em `~/luminor-lab/evidence/` | SHA-256 |
+| --- | --- |
+| `p2-cac-recovery-lab18/call.pcap` | `7e994b52f4ec1b947d62727d0065cd2cfa1ed115f1f5ed77a9a5895f39df2561` |
+| `p2-cac-recovery-lab18/cac-recovery/call.pcap` | `63ebd3880f164840347b4e537d3c8d9905d42818107b57cab0fcd3887ae6408f` |
+| `p2-sdes-direct-lab18/valid/call/call.pcap` | `98c764249e989bbc12c80d7c151a2e2ae4c876b560fcf1f0504e1596a2fac12c` |
+| `p2-sdes-direct-lab18/rtp-sdes/call/call.pcap` | `a7fdd29082b08943dafead89a6646c5f6b5ddf58cdbffc5b1f6234278776c62c` |
+| `p2-sdes-direct-lab18/plain/call/call.pcap` | `b56524325922985a3b3d17ef0a6a069f623235e3caef31b9a7d68f27ccd0ff4e` |
+| `p2-sdes-direct-lab18/bad-key/call/call.pcap` | `d41b0f82c3fa704b6f341861946d18fe1526d850597ab414585652e04abb0aa5` |
+| `p2-sdes-direct-lab18/offer-plain/rejected-offer.pcap` | `40d13e77caaf9b00b31993b16a15dbb58e192b77776962c3c8b8c65939a6aae8` |
+| `p2-nat-flow-closed-lab18/sbc.pcap` | `28e46aa5ba6c4642041950b23102d410df0c582fc0f53fd245ae43d91a5c7d8b` |

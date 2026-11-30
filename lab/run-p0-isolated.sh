@@ -422,6 +422,16 @@ sleep .25
 kill -TERM "$capture"
 wait "$capture"
 if ((${#limits[@]})); then
+    if [[ -f sip-saturation.json && $sip_saturation_status == 0 && -z $dtmf && $sip_info == 0 ]]; then
+        python3 -c 'import json, sys; assert not json.load(sys.stdin)["calls"]' < sessions-after.json
+        LUMINOR_LAB_UAC_IP=192.168.56.41 bash "$repo/lab/sipp/verify-published-call.sh" \
+            "$out/cac-recovery" 192.168.56.20 "$number" "$uas_ip" | tee cac-recovery.log
+        for peer in uac uas; do
+            grep -Fq "received-$peer.wav: 200 packets, 0 duplicates, 0 missing samples" cac-recovery.log
+        done
+        python3 "$repo/lab/rtpengine_ng.py" list > cac-recovery-sessions-after.json
+        python3 -c 'import json, sys; assert not json.load(sys.stdin)["calls"]' < cac-recovery-sessions-after.json
+    fi
     python3 "$repo/lab/check-p2-rtp-limits.py" expire | tee relay-expiration.json
 fi
 if [[ $mode == pcma && $collect_baseline == 1 ]]; then
@@ -593,9 +603,21 @@ if [[ -n $mixed_info_leg ]]; then
     python3 "$repo/lab/sipp/check-rfc4733.py" call.pcap "$dtmf" --uas "$uas_ip" | tee rfc4733.txt
 fi
 if [[ -f sip-saturation.json && $sip_saturation_status == 0 ]]; then
-    tshark -r call.pcap -Y 'ip.addr == 192.168.56.41 && (sip.Status-Code == 503 || sip.Method == "ACK")' \
+    rejected=$(python3 -c 'import json, sys; print(json.load(sys.stdin)["call_id"])' < sip-saturation.json)
+    tshark -r call.pcap -Y "sip.Call-ID == \"$rejected\" && sip.CSeq.seq == 1 && \
+        ((ip.src == 192.168.56.20 && ip.dst == 192.168.56.41 && sip.Status-Code == 503 && sip.CSeq.method == \"INVITE\") || \
+        (ip.src == 192.168.56.41 && ip.dst == 192.168.56.20 && sip.Method == \"ACK\"))" \
         -T fields -e sip.Method -e sip.Status-Code > sip-saturation-ack.tsv
-    [[ $(grep -c $'\t503$' sip-saturation-ack.tsv) == 1 ]]
-    [[ $(grep -c $'^ACK\t' sip-saturation-ack.tsv) == 1 ]]
+    printf '\t503\nACK\t\n' | diff -u - sip-saturation-ack.tsv
+    tshark -r call.pcap -Y 'ip.src == 192.168.56.20 && sip.Method == "INVITE" && !sip.to.tag' \
+        -T fields -e sip.Call-ID | sort -u > sip-saturation-outbound.txt
+    [[ $(wc -l < sip-saturation-outbound.txt) == 1 ]]
+    if [[ -d cac-recovery ]]; then
+        recovered=$(tshark -r cac-recovery/call.pcap -Y 'ip.src == 192.168.56.41 && sip.Method == "INVITE"' \
+            -T fields -e sip.Call-ID | sort -u)
+        [[ -n $recovered && $recovered != "$rejected" ]]
+        tshark -r cac-recovery/call.pcap -Y 'ip.src == 192.168.56.20 && sip.Method == "INVITE"' -V |
+            grep -F "X-Luminor-Inbound-Call-ID: $recovered" > cac-recovery/correlation.txt
+    fi
 fi
 exit "$sip_saturation_status"

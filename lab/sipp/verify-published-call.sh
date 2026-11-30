@@ -6,7 +6,9 @@ set -euo pipefail
 sbc=${2:-172.26.2.110}
 number=${3:-7000}
 uas=${4:-192.168.56.30}
+uac=${LUMINOR_LAB_UAC_IP:-192.168.56.10}
 transport=${LUMINOR_LAB_SIP_TRANSPORT:-udp}
+[[ $uac == 192.168.56.10 || ( $uac == 192.168.56.41 && $transport == udp ) ]]
 sipp_transport=()
 capture_filter=udp
 sip_port=5060
@@ -140,7 +142,7 @@ if [[ $python_caller == 1 ]]; then
     if [[ $reinvite != 0 && $reinvite != 1 ]]; then caller_options+=(--reinvite "$reinvite"); fi
     python3 "$scenarios/sdes-uas.py" 192.168.56.10 "$sip_port" "$sbc" "${caller_options[@]}" > uac.log 2>&1
 else
-    sipp "$sbc:$sip_port" -sf uac.xml -i 192.168.56.10 -p 5060 -mi 192.168.56.10 "${sipp_transport[@]}" \
+    sipp "$sbc:$sip_port" -sf uac.xml -i "$uac" -p 5060 -mi "$uac" "${sipp_transport[@]}" \
         -min_rtp_port 21000 -max_rtp_port 21001 -m 1 -l 1 -trace_msg -timeout 30s -timeout_error > uac.log 2>&1
 fi
 wait "$callee"
@@ -175,13 +177,13 @@ if [[ $transport == tls ]]; then
     [[ -n $incoming && $outgoing == B2B.* && $incoming != "$outgoing" ]]
     printf 'PASS: distinct TLS dialogs %s and %s\n' "$incoming" "$outgoing" | tee dialogs.txt
 else
-    python3 "$scenarios/check-sip-dialogs.py" call.pcap --sbc "$sbc" --uas "$uas" | tee dialogs.txt
+    python3 "$scenarios/check-sip-dialogs.py" call.pcap --uac "$uac" --sbc "$sbc" --uas "$uas" | tee dialogs.txt
 fi
 if [[ $python_caller == 1 ]]; then
     if [[ $sdes_caller == 1 ]]; then grep -F 'PASS: authenticated and decrypted 200 PCMA packets over SRTP' uac.log; fi
     ffmpeg -v error -f alaw -ar 8000 -ac 1 -i received-uac.alaw received-uac.wav
 else
-    python3 "$scenarios/extract-pcma.py" call.pcap received-uac.wav --sbc "$sbc" --endpoint 192.168.56.10 --port 21000
+    python3 "$scenarios/extract-pcma.py" call.pcap received-uac.wav --sbc "$sbc" --endpoint "$uac" --port 21000
 fi
 if [[ $sdes == 1 || $sdes_caller == 1 ]]; then
     if [[ $sdes == 1 ]]; then
