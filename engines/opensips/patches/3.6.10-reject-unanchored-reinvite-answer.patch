@@ -1,0 +1,217 @@
+--- a/parser/msg_parser.h
++++ b/parser/msg_parser.h
+@@ -132,6 +132,7 @@
+                                       * tracing was enabled */
+ #define FL_ACK_WITH_BODY     (1<<24) /* ACK message has SDP body */
+ #define FL_TM_LOCAL_BLOCKED  (1<<25) /* local request must not be transmitted */
++#define FL_TM_LOCAL_ANSWER_BLOCKED (1<<26) /* local answer failed media anchoring */
+
+ /* define the # of unknown URI parameters to parse */
+ #define URI_MAX_U_PARAMS 10
+--- a/modules/tm/t_reply.h
++++ b/modules/tm/t_reply.h
+@@ -26,6 +26,9 @@
+ #include "../../tags.h"
+
+ #include "h_table.h"
++
++/* The 2xx was suppressed because its media answer could not be anchored. */
++#define TM_REPLY_MEDIA_REJECTED 2
+
+
+ extern int restart_fr_on_each_reply;
+--- a/modules/tm/t_reply.c
++++ b/modules/tm/t_reply.c
+@@ -1827,7 +1827,7 @@
+ 	struct lump_rpl *hdr_lump;
+ 	struct lump_rpl *body_lump;
+ 	str  rpl;
+-	int  ret;
++	int  ret, media_rejected = 0;
+ 	struct bookmark bm;
+ 	struct sip_msg* p_msg = trans->uas.request;
+ 	str to_tag_rpl= {0, 0};
+@@ -1863,10 +1863,30 @@
+ 	} else {
+ 		body_lump = 0;
+ 	}
++	p_msg->msg_flags &= ~FL_TM_LOCAL_ANSWER_BLOCKED;
+ 	if (has_tran_tmcbs(trans, TMCB_LOCAL_RESPONSE)) {
+ 		set_extra_tmcb_params(body, NULL);
+ 		run_trans_callbacks(TMCB_LOCAL_RESPONSE,
+ 			trans, p_msg, 0, code);
++	}
++
++	if (p_msg->msg_flags & FL_TM_LOCAL_ANSWER_BLOCKED) {
++		static str unavailable = str_init("Service Unavailable");
++
++		p_msg->msg_flags &= ~FL_TM_LOCAL_ANSWER_BLOCKED;
++		if (hdr_lump) {
++			unlink_lump_rpl(p_msg, hdr_lump);
++			free_lump_rpl(hdr_lump);
++			hdr_lump = NULL;
++		}
++		if (body_lump) {
++			unlink_lump_rpl(p_msg, body_lump);
++			free_lump_rpl(body_lump);
++			body_lump = NULL;
++		}
++		code = 503;
++		text = &unavailable;
++		media_rejected = 1;
+ 	}
+
+ 	if(to_tag && to_tag->len) {
+@@ -1912,7 +1932,7 @@
+ 	if (lock_replies)
+ 		UNLOCK_REPLIES( trans );
+
+-	return ret;
++	return media_rejected ? TM_REPLY_MEDIA_REJECTED : ret;
+ error_1:
+ 	if ( hdr_lump ) {
+ 		unlink_lump_rpl( p_msg, hdr_lump);
+@@ -1921,8 +1941,8 @@
+ error:
+ 	if (lock_replies)
+ 		UNLOCK_REPLIES( trans );
+-	return -1;
++	return media_rejected ? TM_REPLY_MEDIA_REJECTED : -1;
+ }
+
+
+ int w_t_reply_body(struct sip_msg* msg, unsigned int* code, str *text,
+--- a/modules/b2b_entities/dlg.c
++++ b/modules/b2b_entities/dlg.c
+@@ -1779,7 +1779,7 @@
+ 	struct cell* tm_tran;
+ 	struct sip_msg* msg;
+ 	char buffer[BUF_LEN];
+-	int len;
++	int len, reply_result;
+ 	char* p;
+ 	str ehdr;
+ 	b2b_table table;
+@@ -2020,7 +2020,8 @@
+ 	ehdr.s = buffer;
+
+ 	/* send reply */
+-	if(tmb.t_reply_with_body(tm_tran, code, rpl_data->text, rpl_data->body, &ehdr, to_tag) < 0)
++	reply_result = tmb.t_reply_with_body(tm_tran, code, rpl_data->text, rpl_data->body, &ehdr, to_tag);
++	if (reply_result < 0)
+ 	{
+ 		LM_ERR("failed to send reply with tm\n");
+ 		goto error;
+@@ -2038,7 +2039,7 @@
+ 	{
+ 		LM_DBG("code not >= 200\n");
+ 	}
+-	return 0;
++	return reply_result == TM_REPLY_MEDIA_REJECTED ? reply_result : 0;
+
+ error:
+ 	if(code >= 200)
+--- a/modules/b2b_logic/logic.c
++++ b/modules/b2b_logic/logic.c
+@@ -48,6 +48,7 @@
+ #include "../../parser/parse_body.h"
+ #include "../../parser/sdp/sdp.h"
+ #include "../b2b_entities/b2be_load.h"
++#include "../tm/t_reply.h"
+ #include "../presence/hash.h"
+ #include "../presence/utils_func.h"
+ #include "../../lib/csv.h"
+@@ -793,6 +794,9 @@
+ error:
+ 	return -1;
+ }
++
++static int ack_and_term_entity(b2bl_tuple_t *tuple, b2bl_entity_id_t *entity,
++	unsigned int statuscode);
+
+ #define SEND_REPLY_TO_PEER_OR_GOTO_DONE				\
+ do{								\
+@@ -820,7 +824,14 @@
+ 	rpl_data.extra_headers =	\
+ 		cur_route_ctx.extra_headers->s?cur_route_ctx.extra_headers:NULL;\
+ 	rpl_data.dlginfo =peer->dlginfo;			\
+-	if(b2b_api.send_reply(&rpl_data) < 0)			\
++	ret = b2b_api.send_reply(&rpl_data); \
++	if (ret == TM_REPLY_MEDIA_REJECTED) { \
++		ack_and_term_entity(tuple, entity, statuscode); \
++		b2b_end_dialog(peer, tuple, tuple->hash_index); \
++		b2b_mark_todel(tuple); \
++		goto done; \
++	} \
++	if (ret < 0) \
+ 	{							\
+ 		LM_ERR("Sending reply failed - %d, [%.*s]\n",	\
+ 			statuscode, peer->key.len, peer->key.s);\
+--- a/modules/rtp_relay/rtp_relay_ctx.c
++++ b/modules/rtp_relay/rtp_relay_ctx.c
+@@ -383,7 +383,7 @@
+ 	 * body that may be present in the reply - and we are only interested
+ 	 * in replies that contain a body
+ 	 */
+-	int ltype, ret;
++	int ltype, ret, protect_answer;
+ 	struct sip_msg *msg;
+ 	struct rtp_relay_leg *leg;
+ 	struct rtp_relay_ctx *ctx;
+@@ -415,24 +415,26 @@
+ 	rpl_lump = get_lump_rpl(msg, LUMP_RPL_BODY);
+ 	if (!rpl_lump)
+ 		return;
+-	ctx = (*ps->param);
+ 	if (!rtp_relay_ctx_b2b(ctx))
+ 		return;
++	protect_answer = msg->REQ_METHOD == METHOD_INVITE && ps->code >= 200 && ps->code < 300 &&
++		msg->to && get_to(msg) && get_to(msg)->tag_value.len;
++	RTP_RELAY_CTX_LOCK(ctx);
+ 	if (parse_headers(msg, HDR_FROM_F, 0) < 0 || !msg->from ||
+ 			parse_from_header(msg) < 0 || !get_from(msg)->tag_value.len) {
+ 		LM_ERR("bad request or missing From header\n");
+-		return;
++		goto failed;
+ 	}
+ 	leg = rtp_relay_get_leg(ctx, &get_from(msg)->tag_value,
+ 			RTP_RELAY_ALL_BRANCHES);
+ 	if (!leg) {
+ 		LM_DBG("leg not involved in the contxext\n");
+-		goto release;
++		goto failed;
+ 	}
+ 	sess = rtp_relay_get_sess(ctx, ctx->last_branch);
+ 	if (!sess) {
+ 		LM_DBG("leg not involved in the session\n");
+-		goto release;
++		goto failed;
+ 	}
+ 	if (sess->legs[RTP_RELAY_CALLER] == leg) {
+ 		ltype = RTP_RELAY_CALLEE;
+@@ -440,7 +442,7 @@
+ 		ltype = RTP_RELAY_CALLER;
+ 	} else {
+ 		LM_DBG("leg not part of the session\n");
+-		goto release;
++		goto failed;
+ 	}
+ 	memset(&info, 0, sizeof info);
+ 	info.body = body;
+@@ -459,10 +461,13 @@
+ 				LUMP_RPL_NODUP);
+ 		if (!rtp_sess_success(sess) && ps->code >= 200)
+ 			rtp_relay_sess_b2b_success(ctx, sess);
+-	} else {
+-		LM_DBG("could not engage rtp relay on reply!\n");
+-	}
+-release:
++		RTP_RELAY_CTX_UNLOCK(ctx);
++		return;
++	}
++	LM_ERR("could not anchor local SIP answer\n");
++failed:
++	if (protect_answer)
++		msg->msg_flags |= FL_TM_LOCAL_ANSWER_BLOCKED;
+ 	RTP_RELAY_CTX_UNLOCK(ctx);
+ }

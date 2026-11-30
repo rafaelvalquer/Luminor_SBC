@@ -86,7 +86,7 @@ Uma configuração temporária do contêiner permitiu o re-INVITE com oferta SDE
 
 #### Timeout do RTPengine durante a oferta
 
-Os módulos `0.1.0-lab8` impedem que o TM transmita um INVITE com SDP quando a sessão ancorada não pode ser localizada ou o callback do RTP Relay falha. O B2BUA devolve 503 ao originador quando o envio do re-INVITE falha entre as duas pernas estabelecidas. A política publicada mantém a recusa de re-INVITE SDES enquanto se verifica o tratamento de respostas incompatíveis, falhas de ancoragem na resposta e a preservação da sessão quando o tronco recusa a renegociação.
+Os módulos `0.1.0-lab8` impedem que o TM transmita um INVITE com SDP quando a sessão ancorada não pode ser localizada ou o callback do RTP Relay falha. O B2BUA devolve 503 ao originador quando o envio do re-INVITE falha entre as duas pernas estabelecidas.
 
 Em 29/11/2026, o modo de laboratório `relay-timeout` suspendeu apenas o processo RTPengine do namespace de teste durante uma oferta SDES válida. Com os módulos anteriores o destino registrou um INVITE indevido. Com `lab8`, o NG confirmou timeout, o chamador recebeu 503 e enviou ACK, e o destino verificou que nenhum re-INVITE chegou. Após a retomada do processo, cada ponta autenticou 200 pacotes PCMA, confirmados pelos tons de 440 e 880 Hz em 20/20 janelas. O BYE deixou a lista NG vazia.
 
@@ -101,6 +101,25 @@ sudo env LUMINOR_LAB_MODULE_DIR="$modules" LUMINOR_LAB_SDES_REINVITE=relay-timeo
 | `luminor-reinvite-lab8-timeout` | `5f7c177765b5d66c57bcfba28939721443976522fc5f53d5c399b27d213bf153` |
 
 O `.deb` em `/var/tmp/luminor-reinvite-lab8` do contêiner `luminor-sbc-lab-tests-20261129` tem SHA-256 `d77a66cf39e9b9657d7bccdfca663a60e374e43bf9c19276b3630856477f6413`. Os quatro módulos extraídos conferiram com o manifesto. Passaram a validação de configuração pelo instalador, as regressões de bloqueio de failover com 503, CANCEL, mídia em UDP e TLS, SDES em rota direta e quatro testes offline dos utilitários de captura. Com `lab8` na cópia experimental, os controles de re-INVITE válido continuaram passando em rota direta e com dois destinos alternativos. Os artefatos estão em `/var/tmp/luminor-reinvite-lab8-compatible`.
+
+#### Timeout do RTPengine durante a resposta
+
+O pacote `0.1.0-lab9` suprime o 2xx quando a ancoragem de uma resposta com SDP falha no re-INVITE. O TM envia 503 sem SDP. O B2BUA confirma o 2xx do tronco com ACK e envia BYE nas duas pernas. O compilador gera um domínio cliente TLS de retorno limitado aos endereços e portas dos trunks TLS de ingresso. As conexões de retorno verificam o certificado com a CA de ingresso.
+
+No contêiner Debian 13.7 amd64 sem rede externa, o pacote `lab8` deixou chegar um 200 ao chamador após o timeout do RTPengine durante a resposta. Com `lab9`, o chamador recebeu 503 sem SDP e enviou ACK. As duas pontas receberam BYE e responderam 200. A tentativa de remoção encontrou o proxy indisponível e o RTPengine liberou a sessão por expiração usando os timeouts de cinco segundos do ensaio. A consulta NG confirmou zero sessões. A duração de expiração em produção depende dos parâmetros do RTPengine.
+
+```bash
+sudo env LUMINOR_LAB_MODULE_DIR="$modules" LUMINOR_LAB_SDES_REINVITE=answer-timeout \
+  bash lab/run-p1-tls-isolated.sh /var/tmp/luminor-reinvite-answer-timeout sdes-both
+```
+
+O `.deb` validado está em `/var/tmp/luminor-reinvite-lab9-verified` do contêiner `luminor-sbc-lab-tests-20261129`. Seu SHA-256 é `26934d50e2dc79729408910a9f4c920bf422eb8dcde32b71e1f3939495cc0a11`. Os quatro módulos extraídos conferiram com o manifesto. O controle `lab8` está em `/var/tmp/luminor-reinvite-lab8-answer-timeout`, com SHA-256 `504eba2c270984904f3e9198ee93d10546fe22e77ca9a9ee2e58ec25f70953a3` no PCAP. O PCAP de `lab9` em `/var/tmp/luminor-reinvite-lab9-verified-calls/answer` tem SHA-256 `0bb4281d69945b4e12699832a83cd8918af92aa1f664efa1a98207e8c2e163b4`.
+
+Passaram as regressões de timeout da oferta, recusa de oferta em diálogo, certificado inválido, resposta inicial SDES com chave inválida, failover em TLS e UDP, CANCEL, validação pelo instalador e quatro testes offline de captura.
+
+#### Recusa de renegociação pelo tronco
+
+Em 30/11/2026, a cópia experimental em `/var/tmp/luminor-reinvite-rejected-by-peer/direct` repassou o 488 do tronco e entregou mais 200 pacotes PCMA autenticados por sentido. Após BYE, a consulta NG ainda mostrou uma sessão e o OpenSIPS registrou uma falha de segmentação no encerramento. SHA-256 do PCAP `3190fef07d7d8c0d9c8ca15d3cf54f5ce4fb5f57f89c12dbdd8014c341041d9b`. A configuração publicada mantém a recusa de re-INVITE SDES enquanto se corrige o ciclo de vida nesse caso e se valida a recusa de uma resposta SDP incompatível.
 
 [OpenSIPS RTP Relay](https://docs.opensips.org/manual/3-6/modules/rtp_relay/) · [Protocolo de controle do RTPengine](https://github.com/sipwise/rtpengine/blob/mr12.5/docs/ng_control_protocol.md)
 

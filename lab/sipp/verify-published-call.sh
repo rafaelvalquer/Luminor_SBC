@@ -40,7 +40,7 @@ sdes=${LUMINOR_LAB_SDES_CALLEE:-0}
 sdes_caller=${LUMINOR_LAB_SDES_CALLER:-0}
 reject_sdes=${LUMINOR_LAB_REJECT_SDES_ANSWER:-0}
 reinvite=${LUMINOR_LAB_SDES_REINVITE:-0}
-if [[ $reinvite == compatible || $reinvite == relay-timeout ]]; then
+if [[ $reinvite == compatible || $reinvite == relay-timeout || $reinvite == answer-timeout ]]; then
     [[ $transport == tls && $sdes == 1 && $sdes_caller == 1 && $reject_sdes == 0 ]]
 elif [[ $reinvite == reject-offer ]]; then
     [[ $transport == tls && $sdes_caller == 1 && $reject_sdes == 0 ]]
@@ -193,8 +193,11 @@ elif [[ $reinvite == reject-offer ]]; then
     grep -Fx 'PASS: caller acknowledged rejected re-INVITE and decrypted 200 more PCMA packets' uac.log
 elif [[ $reinvite == relay-timeout ]]; then
     grep -Fx 'PASS: caller acknowledged re-INVITE 503 and decrypted 200 more PCMA packets' uac.log
+elif [[ $reinvite == answer-timeout ]]; then
+    grep -Fx 'PASS: caller acknowledged re-INVITE 503 without SDP and received BYE' uac.log
+    grep -Fx 'PASS: destination received ACK and BYE after answer anchoring failed' uas.log
 fi
-if [[ $reinvite != 0 && $reinvite != 1 ]]; then
+if [[ $reinvite == compatible || $reinvite == reject-offer || $reinvite == relay-timeout ]]; then
     for peer in uac uas; do
         ffmpeg -v error -f alaw -ar 8000 -ac 1 -i "received-$peer-reinvite.alaw" "received-$peer-reinvite.wav"
     done

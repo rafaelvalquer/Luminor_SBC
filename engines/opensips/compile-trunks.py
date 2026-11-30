@@ -939,13 +939,18 @@ def tls_parameters(settings, listener, trunks):
             raise ValueError("TLS files must be absolute PEM paths without shell or script characters")
     destinations = sorted({f"{ip}:{port}" for direction, ip, port, transport in trunks.values()
                            if direction == "outbound" and transport == "tls"})
+    return_peers = sorted({f"{ip}:{port}" for direction, ip, port, transport in trunks.values()
+                           if direction == "inbound" and transport == "tls"})
     if not destinations:
         raise ValueError("TLS profile requires an outbound TLS trunk")
     lines = []
-    for side, name, sockets, ca in (
+    domains = [
         ("server", "p1_ingress", f"{listener}:5061", settings["ingress_ca"]),
         ("client", "p1_egress", ", ".join(destinations), settings["egress_ca"]),
-    ):
+    ]
+    if return_peers:
+        domains.append(("client", "p1_ingress_return", ", ".join(return_peers), settings["ingress_ca"]))
+    for side, name, sockets, ca in domains:
         values = {
             f"{side}_domain": name,
             "match_ip_address": f"[{name}]{sockets}",

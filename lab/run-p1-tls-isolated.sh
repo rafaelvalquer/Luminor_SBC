@@ -12,7 +12,9 @@ case $mode in
     *) exit 2 ;;
 esac
 [[ $offer == secure || $mode == sdes-ingress || $mode == sdes-both ]] || exit 2
-[[ $reinvite != relay-timeout || ( $mode == sdes-both && $offer == secure ) ]] || exit 2
+if [[ $reinvite == relay-timeout || $reinvite == answer-timeout ]]; then
+    [[ $mode == sdes-both && $offer == secure ]] || exit 2
+fi
 if [[ ${3:-} != --inside ]]; then
     exec unshare --net -- "$BASH" "$0" "$out" "$mode" --inside
 fi
@@ -28,7 +30,9 @@ mkdir -- "$d"
 bash lab/generate-tls-lab-pki.sh "$d" P1-Lab-CA sbc uac uas
 openssl req -new -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -subj /CN=untrusted \
     -days 1 -keyout "$d/untrusted-key.pem" -out "$d/untrusted.pem"
-python3 lab/render-p0.py --uac 192.168.56.10 --sbc 192.168.56.20 --uas 192.168.56.30 --out "$d/config"
+render_options=()
+if [[ $reinvite == answer-timeout ]]; then render_options=(--rtp-timeout 5 --silent-timeout 5); fi
+python3 lab/render-p0.py --uac 192.168.56.10 --sbc 192.168.56.20 --uas 192.168.56.30 --out "$d/config" "${render_options[@]}"
 python3 - "$d" "$mode" <<'PY'
 import json
 from pathlib import Path
@@ -51,7 +55,7 @@ if sys.argv[2] in ("sdes-ingress", "sdes-both"):
 (directory / "profile.json").write_text(json.dumps(profile))
 PY
 python3 engines/opensips/compile-trunks.py "$d/profile.json" --out "$d/generated.cfg"
-if [[ $reinvite == relay-timeout ]]; then
+if [[ $reinvite == relay-timeout || $reinvite == answer-timeout ]]; then
     python3 - "$d/generated.cfg" <<'PY'
 from pathlib import Path
 import sys
@@ -80,7 +84,7 @@ python3 -u lab/run-p0-sbc.py --config-dir "$d/config" --module-dir "${LUMINOR_LA
 engine=$!; pids+=("$engine")
 for i in $(seq 1 60); do grep -q 'Listeners available' "$out/launcher.log" && break; kill -0 "$engine"; sleep .25; done
 grep 'Listeners available' "$out/launcher.log"
-if [[ $reinvite == relay-timeout ]]; then
+if [[ $reinvite == relay-timeout || $reinvite == answer-timeout ]]; then
     export LUMINOR_LAB_RELAY_PID=$(pgrep -P "$engine" -x rtpengine)
     [[ $LUMINOR_LAB_RELAY_PID =~ ^[0-9]+$ ]]
 fi
@@ -111,6 +115,7 @@ for name, alerts in ((None, {"TLSV13_ALERT_CERTIFICATE_REQUIRED"}),
 PY
 tls_options=()
 if [[ $mode == invalid-egress ]]; then tls_options=(--untrusted-egress); fi
+if [[ $reinvite == answer-timeout ]]; then tls_options=(--listen-caller); fi
 python3 -u "$repo/lab/sipp/p1-tls-endpoints.py" "$d" "${tls_options[@]}" > tls-endpoints.log 2>&1 &
 proxy=$!; pids+=("$proxy")
 for i in $(seq 1 20); do grep -q READY tls-endpoints.log && break; kill -0 "$proxy"; sleep .1; done
@@ -143,6 +148,13 @@ if [[ $mode == sdes-ingress || $mode == sdes-both ]]; then
         -Y 'udp && ((ip.src == 192.168.56.10 && ip.dst == 192.168.56.30) || (ip.src == 192.168.56.30 && ip.dst == 192.168.56.10))' \
         -T fields -e frame.number > "$out/call/direct-media.txt"
     test ! -s "$out/call/direct-media.txt"
+    if [[ $reinvite == answer-timeout ]]; then
+        for i in $(seq 1 24); do
+            python3 "$repo/lab/rtpengine_ng.py" list > sessions-wait.json
+            if python3 -c 'import json, sys; sys.exit(bool(json.load(sys.stdin)["calls"]))' < sessions-wait.json; then break; fi
+            sleep .5
+        done
+    fi
     python3 "$repo/lab/rtpengine_ng.py" list | tee sessions-after.json
     python3 -c 'import json, sys; result = json.load(sys.stdin); assert result["result"] == "ok" and not result["calls"]' < sessions-after.json
     exit 0

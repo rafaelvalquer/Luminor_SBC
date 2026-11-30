@@ -32,13 +32,14 @@ async def forward(reader, writer, host, port, **options):
         writer.close()
 
 
-async def run(directory, untrusted_egress, egress_addresses):
+async def run(directory, untrusted_egress, egress_addresses, listen_caller):
     client = ssl.create_default_context(cafile=str(directory / "ca.pem"))
     client.load_cert_chain(directory / "uac.pem", directory / "uac-key.pem")
-    server = ssl.create_default_context(ssl.Purpose.CLIENT_AUTH, cafile=str(directory / "ca.pem"))
-    server.verify_mode = ssl.CERT_REQUIRED
-    name = "untrusted" if untrusted_egress else "uas"
-    server.load_cert_chain(directory / f"{name}.pem", directory / f"{name}-key.pem")
+    def server_context(name):
+        server = ssl.create_default_context(ssl.Purpose.CLIENT_AUTH, cafile=str(directory / "ca.pem"))
+        server.verify_mode = ssl.CERT_REQUIRED
+        server.load_cert_chain(directory / f"{name}.pem", directory / f"{name}-key.pem")
+        return server
 
     async def ingress(reader, writer):
         await forward(reader, writer, "192.168.56.20", 5061, ssl=client,
@@ -46,11 +47,15 @@ async def run(directory, untrusted_egress, egress_addresses):
 
     async with AsyncExitStack() as stack:
         await stack.enter_async_context(await asyncio.start_server(ingress, "192.168.56.20", 5070))
-        for address in egress_addresses:
+        server = server_context("untrusted" if untrusted_egress else "uas")
+        listeners = [(address, server) for address in egress_addresses]
+        if listen_caller:
+            listeners.append(("192.168.56.10", server_context("uac")))
+        for address, context in listeners:
             async def egress(reader, writer, destination=address):
                 await forward(reader, writer, destination, 5071)
 
-            await stack.enter_async_context(await asyncio.start_server(egress, address, 5061, ssl=server))
+            await stack.enter_async_context(await asyncio.start_server(egress, address, 5061, ssl=context))
         print("READY", flush=True)
         await asyncio.Future()
 
@@ -59,6 +64,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("certificates", type=Path)
     parser.add_argument("--untrusted-egress", action="store_true")
+    parser.add_argument("--listen-caller", action="store_true")
     parser.add_argument("--egress", nargs="+", default=["192.168.56.30"])
     args = parser.parse_args()
-    asyncio.run(run(args.certificates, args.untrusted_egress, args.egress))
+    asyncio.run(run(args.certificates, args.untrusted_egress, args.egress, args.listen_caller))
