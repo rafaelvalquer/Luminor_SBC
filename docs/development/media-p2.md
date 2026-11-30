@@ -269,6 +269,12 @@ As capturas em `/var/tmp/luminor-p2-nat/sdes-verified` contêm chaves efêmeras 
 | `rekey` | `2e3c17f2e590dc9207404695e7b6f0067a8203885a9a1fdf9046e0775b2dbbcd` | `2f887de94150a84f6367cddf7c75960615835038459649819f861d857607d181` |
 | `rekey-ingress` | `8f7fac4e2902345e069917b1b1c0929456cfd9904b7a7629e9ee5058aef2923f` | `a07c28a4ddd49f8f7bca73ee9b54c7611b3b781f0e82d9ddb8d99d98370f7770` |
 
+#### Oferta do tronco para PBX atrás de NAT
+
+Uma cópia temporária do ensaio executou `reverse` com TLS direto e SDES nas duas pernas. A chamada inicial teve áudio. Durante a renegociação, o OpenSIPS tentou abrir TLS para o Contact privado do PBX, `10.61.0.2:5061`. O log registrou `Network is unreachable` e o PBX ficou sem receber o re-INVITE. A topologia mantém a conexão TLS de ingresso durante o diálogo e permite retorno pelo estado do NAT. O fluxo de sinalização precisa usar essa conexão para alcançar o PBX.
+
+O controle está em `/var/tmp/luminor-p2-nat/reverse-probe.9U6HLk/evidence` no contêiner. O SHA-256 de `sbc.pcap` é `867ea974aa220c9532592b8326ec7d35de8f96a2ace7402b90ccf650ac8ea154` e o de `client.pcap` é `8ac123ae4acabe65324b346834133f8fbb67e791bc2d74e8cf1555b80825d2cc`.
+
 ## Lista e preferência de codecs
 
 Um perfil pode limitar a oferta de áudio aos codecs configurados e preferir um subconjunto na ordem indicada:
