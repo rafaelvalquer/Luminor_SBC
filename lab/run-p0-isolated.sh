@@ -11,6 +11,10 @@ number=${LUMINOR_LAB_P1_NUMBER:-7000}
 uas_ip=192.168.56.30
 transport=${LUMINOR_LAB_P1_TRANSPORT:-udp}
 dtmf=${LUMINOR_LAB_P2_DTMF:-}
+strict_payloads=${LUMINOR_LAB_P2_STRICT_PAYLOADS:-0}
+candidate=${LUMINOR_LAB_RTPENGINE_BINARY:-}
+[[ $strict_payloads == 0 ||
+    ( $strict_payloads == 1 && -n $candidate && ( $dtmf == keep || $dtmf == probe-strip ) ) ]] || exit 2
 mixed_info_leg=
 reinvite_from=${LUMINOR_LAB_P2_DTMF_REINVITE_FROM:-}
 case "$dtmf" in
@@ -59,7 +63,14 @@ fi
 out=$(realpath -m -- "$out")
 repo=$(cd -- "$(dirname -- "$0")/.." && pwd)
 if [[ ${3:-} != --inside ]]; then
+    if [[ -n $candidate ]]; then
+        exec unshare --net --mount --propagation private -- "$BASH" "$0" "$mode" "$out" --inside
+    fi
     exec unshare --net -- "$BASH" "$0" "$mode" "$out" --inside
+fi
+if [[ -n $candidate ]]; then
+    [[ $(readlink /proc/self/ns/mnt) != "$(readlink /proc/1/ns/mnt)" && -x $candidate ]] || exit 2
+    mount --bind -- "$(realpath -e -- "$candidate")" /usr/bin/rtpengine
 fi
 if [[ $(readlink /proc/self/ns/net) == "$(readlink /proc/1/ns/net)" ]] ||
    [[ $(ip -o link show | wc -l) != 1 ]]; then
@@ -158,6 +169,11 @@ PY
     python3 engines/opensips/compile-trunks.py "$out/profile.json" \
         --out "$out/config/opensips-p1.cfg"
     mv "$out/config/opensips-p1.cfg" "$out/config/opensips.cfg"
+    if [[ $strict_payloads == 1 ]]; then
+        sed -i -E 's/(\$rtp_relay_ctx\(flags\) = ")codec-strip-all/\1strict-payloads codec-strip-all/' \
+            "$out/config/opensips.cfg"
+        grep -Fq 'strict-payloads codec-strip-all' "$out/config/opensips.cfg"
+    fi
     sed -i "s/7000/$number/g" "$out/p0-uac.xml" "$out/p0-uas.xml"
 fi
 if [[ -n $dtmf && -z $mixed_info_leg ]]; then

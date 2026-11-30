@@ -1,0 +1,155 @@
+--- a/include/call.h
++++ b/include/call.h
+@@ -261,6 +261,7 @@
+ #define CALL_FLAG_BLOCK_MEDIA			0x10000000
+ #define CALL_FLAG_SILENCE_MEDIA			0x20000000
+ #define CALL_FLAG_NO_REC_DB			0x40000000
++#define CALL_FLAG_STRICT_PAYLOADS		0x80000000
+ 
+ /* access macros */
+ #define SP_ISSET(p, f)		bf_isset(&(p)->sp_flags, SP_FLAG_ ## f)
+--- a/include/call_interfaces.h
++++ b/include/call_interfaces.h
+@@ -230,6 +230,7 @@
+ 	             sdes_prefer:1,
+ 	             drop_traffic_start:1,
+ 	             drop_traffic_stop:1,
++	             strict_payloads:1,
+ 	             passthrough_on:1,
+ 	             passthrough_off:1,
+ 		     block_short:1,
+--- a/daemon/call_interfaces.c
++++ b/daemon/call_interfaces.c
+@@ -1027,6 +1027,9 @@
+ 		case CSH_LOOKUP("block-dtmf"):
+ 		case CSH_LOOKUP("block-DTMF"):
+ 			out->block_dtmf = 1;
++			break;
++		case CSH_LOOKUP("strict-payloads"):
++			out->strict_payloads = 1;
+ 			break;
+ 		case CSH_LOOKUP("block-egress"):
+ 			out->block_egress = 1;
+@@ -2289,6 +2292,8 @@
+ 
+ 	if (flags.block_dtmf)
+ 		call_set_dtmf_block(call, monologues[0], &flags);
++	if (flags.strict_payloads)
++		CALL_SET(call, STRICT_PAYLOADS);
+ 
+ 	/* offer/answer model processing */
+ 	if ((ret = monologue_offer_answer(monologues, &streams, &flags)) == 0) {
+--- a/daemon/media_socket.c
++++ b/daemon/media_socket.c
+@@ -1512,8 +1512,11 @@
+ 		}
+ 	}
+ 
++	bool strict_payloads = CALL_ISSET(call, STRICT_PAYLOADS);
+ 	if (proto_is_rtp(media->protocol)) {
+ 		reti->rtp = 1;
++		/* A payload not eligible for kernel forwarding is checked in userspace. */
++		reti->pt_filter = strict_payloads;
+ 		reti->ssrc_req = 1;
+ 		if (!MEDIA_ISSET(media, TRANSCODING)) {
+ 			reti->rtcp_fw = 1;
+@@ -1531,11 +1534,19 @@
+ 		*payload_types = g_hash_table_get_values(stream->rtp_stats);
+ 		*payload_types = g_list_sort(*payload_types, __rtp_stats_pt_sort);
+ 		for (l = *payload_types; l; ) {
++			rs = l->data;
++			/* Stream statistics retain payload types removed by a new SDP. */
++			if (strict_payloads && !t_hash_table_lookup(media->codecs.codecs,
++					GUINT_TO_POINTER(rs->payload_type))) {
++				GList *next = l->next;
++				*payload_types = g_list_delete_link(*payload_types, l);
++				l = next;
++				continue;
++			}
+ 			if (reti->num_payload_types >= G_N_ELEMENTS(reti->pt_stats)) {
+ 				ilog(LOG_WARNING | LOG_FLAG_LIMIT, "Too many RTP payload types for kernel module");
+ 				break;
+ 			}
+-			rs = l->data;
+ 			// only add payload types that are passthrough for all sinks
+ 			bool can_kernelize = true;
+ 			for (__auto_type k = sinks->head; k; k = k->next) {
+@@ -2139,33 +2150,28 @@
+ }
+ 
+ 
+-static void media_packet_rtp_in(struct packet_handler_ctx *phc)
++static bool media_packet_rtp_in(struct packet_handler_ctx *phc)
+ {
+ 	phc->payload_type = -1;
+ 
+ 	if (G_UNLIKELY(!phc->mp.media))
+-		return;
++		return true;
+ 	if (G_UNLIKELY(!proto_is_rtp(phc->mp.media->protocol)))
+-		return;
++		return true;
+ 
+ 	const char *unkern = NULL;
+ 
+ 	if (G_LIKELY(!phc->rtcp && !rtp_payload(&phc->mp.rtp, &phc->mp.payload, &phc->s))) {
+-		unkern = __stream_ssrc_in(phc->in_srtp, phc->mp.rtp->ssrc, &phc->mp.ssrc_in,
+-				phc->mp.media->monologue->ssrc_hash);
+-
+-		// check the payload type
+-		// XXX redundant between SSRC handling and codec_handler stuff -> combine
+ 		phc->payload_type = (phc->mp.rtp->m_pt & 0x7f);
+-		if (G_LIKELY(phc->mp.ssrc_in))
+-			payload_tracker_add(&phc->mp.ssrc_in->tracker, phc->payload_type);
++		bool rejected = CALL_ISSET(phc->mp.call, STRICT_PAYLOADS) &&
++				!t_hash_table_lookup(phc->mp.media->codecs.codecs, GUINT_TO_POINTER(phc->payload_type));
+ 
+ 		// XXX yet another hash table per payload type -> combine
+ 		struct rtp_stats *rtp_s = g_atomic_pointer_get(&phc->mp.stream->rtp_stats_cache);
+ 		if (G_UNLIKELY(!rtp_s) || G_UNLIKELY(rtp_s->payload_type != phc->payload_type))
+ 			rtp_s = g_hash_table_lookup(phc->mp.stream->rtp_stats,
+ 					GUINT_TO_POINTER(phc->payload_type));
+-		if (!rtp_s) {
++		if (!rtp_s || rejected) {
+ 			ilog(LOG_WARNING | LOG_FLAG_LIMIT,
+ 					"RTP packet with unknown payload type %u received from %s%s%s",
+ 					phc->payload_type,
+@@ -2173,12 +2179,18 @@
+ 			atomic64_inc_na(&phc->mp.stream->stats_in->errors);
+ 			atomic64_inc_na(&phc->mp.sfd->local_intf->stats->in.errors);
+ 			RTPE_STATS_INC(errors_user);
++			if (rejected)
++				return false;
+ 		}
+ 		else {
+ 			atomic64_inc(&rtp_s->packets);
+ 			atomic64_add(&rtp_s->bytes, phc->s.len);
+ 			g_atomic_pointer_set(&phc->mp.stream->rtp_stats_cache, rtp_s);
+ 		}
++		unkern = __stream_ssrc_in(phc->in_srtp, phc->mp.rtp->ssrc, &phc->mp.ssrc_in,
++				phc->mp.media->monologue->ssrc_hash);
++		if (G_LIKELY(phc->mp.ssrc_in))
++			payload_tracker_add(&phc->mp.ssrc_in->tracker, phc->payload_type);
+ 	}
+ 	else if (phc->rtcp && !rtcp_payload(&phc->mp.rtcp, NULL, &phc->s)) {
+ 		unkern = __stream_ssrc_in(phc->in_srtp, phc->mp.rtcp->ssrc, &phc->mp.ssrc_in,
+@@ -2187,6 +2199,7 @@
+ 
+ 	if (unkern)
+ 		phc->unkernelize = unkern;
++	return true;
+ }
+ static void media_packet_rtp_out(struct packet_handler_ctx *phc, struct sink_handler *sh)
+ {
+@@ -2672,8 +2685,9 @@
+ 	if (!is_blackhole)
+ 		is_blackhole = !phc->rtcp && !MEDIA_ISSET(phc->mp.media, RECV);
+ 
+-	// this set payload_type, ssrc_in, and mp payloads
+-	media_packet_rtp_in(phc);
++	// this sets payload_type, ssrc_in, and mp payloads
++	if (!media_packet_rtp_in(phc))
++		goto drop;
+ 
+ 	if (phc->mp.rtp)
+ 		ilog(LOG_DEBUG, "Handling packet: remote %s%s%s (expected: %s%s%s) -> local %s "

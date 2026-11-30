@@ -354,7 +354,7 @@ O resumo exibe protocolo, porta local, pacotes, bytes, erros e o indicador de en
 
 Em 30/11/2026, o SIPp 3.7.3 com suporte a PCAP enviou áudio PCMA e um evento `telephone-event/8000` por sentido. O chamador enviou o dígito `5` e o tronco enviou `9`. O verificador confirmou o marcador inicial, sete pacotes por evento, timestamp constante, duração final de 800 amostras e três relatórios finais. O modo `keep` entregou os dois dígitos pelo RTPengine. O áudio de 440 e 880 Hz foi confirmado nas 20 janelas por ponta e o BYE deixou zero sessões. [RFC 4733](https://www.rfc-editor.org/rfc/rfc4733.html)
 
-O modo `strip` confirmou a remoção de `telephone-event` do SDP de saída. No modo negativo `probe-strip`, os endpoints enviaram os mesmos pacotes de teste apesar da ausência do payload negociado. O relay repassou os sete pacotes em cada direção, e o verificador retornou erro após validar sinalização, áudio e encerramento. O resultado limita `telephone_event: false` à negociação SDP para essa versão. A supressão em mídia exige validar os payloads aceitos no encaminhamento RTP. Uma tentativa isolada com `codec-consume-telephone-event` e `block-dtmf` bloqueou somente o evento da perna que havia anunciado o codec.
+O modo `strip` confirmou a remoção de `telephone-event` do SDP de saída. No modo negativo `probe-strip`, os endpoints enviaram os mesmos pacotes de teste apesar da ausência do payload negociado. O daemon padrão repassou os sete pacotes em cada direção, e o verificador retornou erro após validar sinalização, áudio e encerramento. Nesse daemon, `telephone_event: false` aplica a política ao SDP. Uma tentativa com `codec-consume-telephone-event` e `block-dtmf` bloqueou somente o evento da perna que havia anunciado o codec. A seção de filtragem estrita registra a validação do candidato.
 
 Com SIPp compilado com reprodução de PCAP e `text2pcap` disponíveis, execute no Debian com os módulos OpenSIPS do laboratório.
 
@@ -498,6 +498,36 @@ Para iniciar a renegociação no chamador, use `LUMINOR_LAB_P2_DTMF_REINVITE_FRO
 | `/var/tmp/luminor-p2-dtmf-reinvite-caller-callee-tcp-3` | `7e78d4a4576c41dd0119c724a75d4575df921d27ca187d0ed72f3ff6a6c5abbc` |
 | `/var/tmp/luminor-p2-dtmf-reinvite-callee-caller-tcp-3` | `dc8db534a65e0830247dc1d8b19ef98efe9619f33f2da29b68eabf25d4bb48f0` |
 | `/var/tmp/luminor-p2-dtmf-reinvite-callee-callee-tcp-3` | `40e298a7b16b2e4e713408dce93967781181d199cd066a0f4c22e2d558ac6212` |
+
+### Filtragem estrita de payload RTP
+
+O candidato do RTPengine 12.5.1.31 implementa a flag NG `strict-payloads` para a sessão. No caminho userspace, o daemon consulta os codecs vigentes de cada fluxo antes de contabilizar o pacote como recebido ou encaminhá-lo. O mapa de estatísticas mantém os payloads retirados por renegociação para preservar os contadores, por isso ele não autoriza o encaminhamento. Para a configuração de kernel, o candidato preenche a lista com os payloads vigentes elegíveis e usa a flag `pt_filter` existente para devolver os demais ao userspace. A ABI do módulo foi preservada. O percurso em kernel ainda precisa de validação experimental na VM.
+
+Com o daemon Debian `12.5.1.31-1` de referência, o PCAP mostrou sete pacotes PT 101 encaminhados em cada sentido apesar da remoção de `telephone-event` do SDP. Com o candidato e a flag ativa, as duas pontas ainda enviaram sete pacotes cada, mas o relay registrou PT 101 desconhecido e nenhum evento chegou ao par. Cada ponta recebeu 200 pacotes de áudio PCMA, sem lacunas, e os tons passaram em todas as 20 janelas. No controle com o evento negociado, os dígitos 5 e 9 de 100 ms passaram nos dois sentidos. Passaram também as regressões DTMF misto e PCMA ↔ G.729 no candidato sem a flag. As chamadas terminaram por BYE com zero sessões nas consultas NG.
+
+O builder requer Debian amd64, o daemon padrão `12.5.1.31-1` e a fonte original da mesma versão. O arquivo original tem SHA-256 `c9f867e2211b34737621d029d187c6cddec030e36dddc5276d575a18b3221d4f`. A fonte do daemon traz a licença GNU GPL versão 3. O ensaio só substitui o executável dentro de um namespace de montagem privado, preservando o pacote Debian instalado.
+
+As dependências de compilação usadas no Debian foram `build-essential`, `pkg-config`, `gperf`, `libglib2.0-dev`, `libssl-dev`, `libevent-dev`, `libpcre2-dev`, `zlib1g-dev`, `libcurl4-openssl-dev`, `libjson-glib-dev`, `libwebsockets-dev`, `libnftnl-dev`, `libmnl-dev`, `libiptc-dev`, `libxtables-dev`, `libpcap-dev`, `libhiredis-dev`, `libavcodec-dev`, `libavformat-dev`, `libavutil-dev`, `libswresample-dev`, `libavfilter-dev`, `libspandsp-dev`, `libopus-dev`, `default-libmysqlclient-dev`, `libbcg729-dev`, `libmosquitto-dev` e `liburing-dev`.
+
+```bash
+bash lab/build-p2-rtpengine-candidate.sh "$archive" /var/tmp/rtpengine-strict-build
+sudo env LUMINOR_LAB_MODULE_DIR="$modules" LUMINOR_LAB_COLLECT_BASELINE=0 \
+  LUMINOR_LAB_RTPENGINE_BINARY=/var/tmp/rtpengine-strict-build/rtpengine \
+  LUMINOR_LAB_P1_NUMBER=7000 LUMINOR_LAB_P2_DTMF=probe-strip \
+  LUMINOR_LAB_P2_STRICT_PAYLOADS=1 \
+  bash lab/run-p0-isolated.sh pcma /var/tmp/rtpengine-strict-drop
+```
+
+Para o controle positivo, use `LUMINOR_LAB_P2_DTMF=keep` e outro diretório. A flag faz parte da configuração de laboratório. A integração com o instalador e com o compilador de perfis ainda precisa garantir que um daemon sem suporte recuse sessões que exijam a política. A bancada não expôs `/proc/rtpengine/control`, e a VM continuou sem resposta SSH.
+
+| Artefato no contêiner | SHA-256 |
+| --- | --- |
+| `/var/tmp/rtpengine-strict-payloads-candidate` | `91b3f4ec1020879a100e4a8ffddc416a8ef67e8384e303c181dc5f29fc5da161` |
+| `/var/tmp/luminor-p2-strict-control-1/call.pcap` | `c681fcdebd7d6dc9837cf324aaeb6e90b5f0fb2e672e7e97f79a88b99d1a0f08` |
+| `/var/tmp/luminor-p2-strict-drop-2/call.pcap` | `bcfa1c9fa1e5dd32b818248d2f78c8479e68a3f5c94c5b3fc0548a72e8882c57` |
+| `/var/tmp/luminor-p2-strict-keep-2/call.pcap` | `5f6e94c7e37291bde21840b66ec29a87621157987dfd760780af62b891f4860c` |
+| `/var/tmp/luminor-p2-strict-mixed-1/call.pcap` | `391b9bd4bae43b67619b2e91967d72192c473c321aee9cc79cb2cf18d3d5bb7a` |
+| `/var/tmp/luminor-p2-strict-g729-2/call.pcap` | `7406c13d4cf31c68e1313b371224e6c795ea7a61d90da2d372f9c88e7ea41d5b` |
 
 ## Evidência inicial da política de codecs
 
