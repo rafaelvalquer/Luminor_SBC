@@ -21,7 +21,7 @@ stage=$work/package
 modules=$stage/usr/lib/luminor/sbc/opensips/modules
 doc=$stage/usr/share/doc/luminor-sbc-opensips-modules
 install -d -m 0755 "$stage/DEBIAN" "$modules" "$doc"
-install -m 0644 "$work/build/modules/tm.so" "$work/build/modules/rtp_relay.so" "$work/build/modules/b2b_logic.so" "$work/build/modules/b2b_entities.so" "$modules/"
+install -m 0644 "$work/build/modules/tm.so" "$work/build/modules/rtp_relay.so" "$work/build/modules/b2b_logic.so" "$work/build/modules/b2b_entities.so" "$work/build/modules/rtpengine.so" "$modules/"
 install -m 0644 "$work/build/module-sha256.txt" "$doc/"
 install -m 0644 /usr/share/doc/opensips/copyright "$doc/copyright"
 install -m 0644 "$root/engines/opensips/patches/3.6.10-reject-unanchored-invite.patch" "$doc/"
@@ -40,6 +40,8 @@ install -m 0644 "$root/engines/opensips/patches/3.6.10-reject-incompatible-reinv
 install -m 0644 "$root/engines/opensips/patches/3.6.10-enforce-b2b-reinvite-transport.patch" "$doc/"
 install -m 0644 "$root/engines/opensips/patches/3.6.10-select-b2b-reinvite-leg.patch" "$doc/"
 install -m 0644 "$root/engines/opensips/patches/3.6.10-pin-b2b-ingress-tls-flow.patch" "$doc/"
+install -m 0644 "$root/engines/opensips/patches/3.6.10-send-b2b-rtp-dtmf-info.patch" "$doc/"
+install -m 0644 "$root/engines/opensips/patches/3.6.10-validate-rtpengine-notification-json.patch" "$doc/"
 
 cat > "$stage/DEBIAN/control" <<CONTROL
 Package: luminor-sbc-opensips-modules

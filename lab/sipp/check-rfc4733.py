@@ -74,7 +74,7 @@ def verify_notifications(capture, sessions, uac, uas):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("capture")
-    parser.add_argument("mode", choices=("keep", "probe-strip", "convert", "unnegotiated"))
+    parser.add_argument("mode", choices=("keep", "probe-strip", "convert", "unnegotiated", "to-info"))
     parser.add_argument("--uas", type=IPv4Address, default=IPv4Address("192.168.56.30"))
     parser.add_argument("--retransmit", action="store_true")
     parser.add_argument("--notification-sessions", type=Path)
@@ -97,8 +97,9 @@ def main():
             return
         forwarded = []
         for source, target, digit in ((uac, uas, 5), (uas, uac, 9)):
-            verify_event(legs[source, sbc], digit)
-            print(f"PASS: source {source} emitted digit {digit} with 100 ms duration and three final reports")
+            duration = {5: 120, 9: 240}[digit] if args.mode == "to-info" else 100
+            verify_event(legs[source, sbc], digit, duration)
+            print(f"PASS: source {source} emitted digit {digit} with {duration} ms duration and three final reports")
             received = legs[sbc, target]
             if args.mode == "keep":
                 verify_event(received, digit)
@@ -110,7 +111,7 @@ def main():
         if any(count for _, count in forwarded):
             raise ValueError("disabled telephone-event was forwarded to " + ", ".join(
                 f"{target} ({count} packets)" for target, count in forwarded if count))
-        if args.mode == "probe-strip":
+        if args.mode in ("probe-strip", "to-info"):
             print("PASS: no test events reached either destination")
         if args.notification_sessions:
             verify_notifications(args.capture, args.notification_sessions, uac, uas)

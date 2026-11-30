@@ -48,8 +48,8 @@ UAS_INVITE = """  <recv request="INVITE">
   </recv>"""
 
 
-def receive_info(digit, duration):
-    return f"""  <recv request="INFO" timeout="4000">
+def receive_info(digit, duration, timeout=4000):
+    return f"""  <recv request="INFO" timeout="{timeout}">
     <action>
       <ereg regexp="application/dtmf-relay" search_in="hdr" header="Content-Type:" check_it="true" assign_to="4"/>
       <ereg regexp="Signal={digit}[[:space:]]+Duration={duration}[[:space:]]*$" search_in="body" check_it="true" assign_to="5"/>
@@ -78,12 +78,27 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path)
     parser.add_argument("--convert", choices=("negotiated", "unnegotiated"))
+    parser.add_argument("--from-rtp", action="store_true")
     parser.add_argument("--retransmit", action="store_true")
     args = parser.parse_args()
     if args.retransmit and args.convert != "negotiated":
         parser.error("--retransmit requires --convert negotiated")
     uac = args.directory / "p0-uac.xml"
     uas = args.directory / "p0-uas.xml"
+    if args.from_rtp:
+        references = '  <Reference variables="4,5"/>\n</scenario>'
+        text = replace_once(uac.read_text(), '  <pause milliseconds="5500"/>',
+                            receive_info(9, 240, 7000) + '  <pause milliseconds="1300"/>')
+        # The INFO's From identifies the remote leg after receiving that request.
+        text = replace_once(text, "[last_To:]\nCall-ID: [call_id]\nCSeq: 2 BYE",
+                            "To: [$6]\nCall-ID: [call_id]\nCSeq: 2 BYE")
+        text = replace_once(text, '  <recv response="200" rrs="true" timeout="10000"/>',
+                            initial_to_capture())
+        uac.write_text(replace_once(text, "</scenario>", references))
+        text = replace_once(uas.read_text(), '  <recv request="BYE" timeout="12000"/>',
+                            receive_info(5, 120, 7000) + '  <recv request="BYE" timeout="12000"/>')
+        uas.write_text(replace_once(text, "</scenario>", references))
+        return
     inbound = "" if args.convert else receive_info(9, 240)
     outbound = '  <pause milliseconds="1800"/>\n' if args.convert else receive_info(5, 120)
     uac_info, uas_info = UAC_INFO, UAS_INFO
@@ -106,18 +121,21 @@ def main():
     # The last received message on this endpoint is now a request in the reverse direction.
     text = replace_once(text, f"[last_To:]\nCall-ID: [call_id]\nCSeq: {bye_cseq} BYE",
                         f"To: [$6]\nCall-ID: [call_id]\nCSeq: {bye_cseq} BYE")
-    text = replace_once(text, '  <recv response="200" rrs="true" timeout="10000"/>',
-                        '''  <recv response="200" rrs="true" timeout="10000">
-    <action>
-      <ereg regexp="&lt;[^&gt;]+&gt;;tag=[^;[:space:]]+" search_in="hdr" header="To:" check_it="true" assign_to="6"/>
-    </action>
-  </recv>''')
+    text = replace_once(text, '  <recv response="200" rrs="true" timeout="10000"/>', initial_to_capture())
     references = "</scenario>" if args.convert else '  <Reference variables="4,5"/>\n</scenario>'
     uac.write_text(replace_once(text, "</scenario>", references))
     text = replace_once(uas.read_text(), '  <recv request="INVITE"/>', UAS_INVITE)
     text = replace_once(text, '  <recv request="BYE" timeout="12000"/>',
                         outbound + uas_info + '  <recv request="BYE" timeout="12000"/>')
     uas.write_text(replace_once(text, "</scenario>", references))
+
+
+def initial_to_capture():
+    return '''  <recv response="200" rrs="true" timeout="10000">
+    <action>
+      <ereg regexp="&lt;[^&gt;]+&gt;;tag=[^;[:space:]]+" search_in="hdr" header="To:" check_it="true" assign_to="6"/>
+    </action>
+  </recv>'''
 
 
 if __name__ == "__main__":

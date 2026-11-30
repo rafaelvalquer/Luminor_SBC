@@ -26,8 +26,9 @@ if [[ ${LUMINOR_LAB_P2_LIMITS:-} == 1 ]]; then
     limits=(--max-media-sessions 1 --rtp-timeout 8 --silent-timeout 8 --offer-timeout 4)
 fi
 if [[ -n $dtmf ]]; then
-    [[ $mode == pcma && $transport == udp && -n ${LUMINOR_LAB_P1_NUMBER:-} &&
-        ( $dtmf == keep || $dtmf == strip || $dtmf == probe-strip ) ]] || exit 2
+    [[ $mode == pcma && -n ${LUMINOR_LAB_P1_NUMBER:-} &&
+        ( ( $transport == udp && ( $dtmf == keep || $dtmf == strip || $dtmf == probe-strip ) ) ||
+          ( $dtmf == to-info && $sip_info == 0 ) ) ]] || exit 2
 fi
 sipp_transport=()
 uac_retransmission=()
@@ -123,7 +124,9 @@ for trunk in profile['trunks']:
 if sys.argv[3]:
     profile['media_profiles'] = {'g711': {'caller': 'rtp', 'callee': 'rtp',
         'allowed_codecs': ['PCMA', 'PCMU'], 'preferred_codecs': ['PCMA'],
-        'telephone_event': sys.argv[3] == 'keep'}}
+        'telephone_event': sys.argv[3] in ('keep', 'to-info')}}
+    if sys.argv[3] == 'to-info':
+        profile['media_profiles']['g711']['rtp_to_sip_info'] = True
     for route in profile['routes']:
         route['media_profile'] = 'g711'
 if sys.argv[5] in ('convert', 'unnegotiated'):
@@ -144,7 +147,7 @@ fi
 if [[ -n $dtmf ]]; then
     sed -i -e 's/\r$//' -e 's/RTP\/AVP 8$/RTP\/AVP 0 8 9 101/' \
         -e '/^a=rtpmap:8 PCMA\/8000/a a=rtpmap:9 G722/8000\na=rtpmap:101 telephone-event/8000\na=fmtp:101 0-15' "$out/p0-uac.xml"
-    if [[ $dtmf == keep ]]; then
+    if [[ $dtmf == keep || $dtmf == to-info ]]; then
         sed -i -e 's/\r$//' -e 's/RTP\/AVP 8$/RTP\/AVP 8 101/' \
             -e '/^a=rtpmap:8 PCMA\/8000/a a=rtpmap:101 telephone-event/8000\na=fmtp:101 0-15' "$out/p0-uas.xml"
     fi
@@ -152,17 +155,22 @@ fi
 ffmpeg -v error -f lavfi -i 'sine=frequency=440:sample_rate=8000:duration=4' -ac 1 -f alaw "$out/uac.alaw"
 ffmpeg -v error -f lavfi -i 'sine=frequency=880:sample_rate=8000:duration=4' -ac 1 -f alaw "$out/uas.alaw"
 uac_pcap_port=() uas_pcap_port=()
-if [[ $dtmf == keep || $dtmf == probe-strip ]]; then
+if [[ $dtmf == keep || $dtmf == probe-strip || $dtmf == to-info ]]; then
     uac_pcap_port=(-mp 21000) uas_pcap_port=(-mp 22000)
     for peer in uac uas; do
-        port=21000 digit=5
+        port=21000 digit=5 duration=100
         if [[ $peer == uas ]]; then port=22000 digit=9; fi
-        python3 lab/sipp/make-pcma-dtmf.py "$out/$peer.alaw" "$digit" > "$out/$peer-rtp.txt"
+        if [[ $dtmf == to-info ]]; then
+            duration=120
+            if [[ $peer == uas ]]; then duration=240; fi
+        fi
+        python3 lab/sipp/make-pcma-dtmf.py "$out/$peer.alaw" "$digit" --duration "$duration" > "$out/$peer-rtp.txt"
         text2pcap -q -t '%s.%f' -u "$port,20000" "$out/$peer-rtp.txt" "$out/$peer-rtp.pcap"
         sed -i -e 's/rtpstream_audio_port/media_port/' \
             -e "s/rtp_stream=\"$peer.alaw,1,8\"/play_pcap_audio=\"$peer-rtp.pcap\"/" "$out/p0-$peer.xml"
     done
 fi
+if [[ $dtmf == to-info ]]; then python3 lab/sipp/add-info-dialog.py "$out" --from-rtp; fi
 if [[ $sip_info == 1 ]]; then python3 lab/sipp/add-info-dialog.py "$out"; fi
 if [[ $sip_info == convert || $sip_info == unnegotiated ]]; then
     sdp_fixtures=("$out/p0-uac.xml")
@@ -237,6 +245,23 @@ caller=$!
 pids+=("$caller")
 sleep 2
 python3 "$repo/lab/rtpengine_ng.py" list > sessions-active.json
+if [[ $dtmf == to-info ]]; then
+    python3 - <<'PY'
+import json
+import socket
+from pathlib import Path
+
+call_id, = json.loads(Path("sessions-active.json").read_text())["calls"]
+with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as client:
+    target = ("127.0.0.1", 41999)
+    client.sendto(b'{"type":', target)
+    client.sendto(b'[]', target)
+    client.sendto(json.dumps({
+        "type": "DTMF", "callid": call_id, "source_tag": "from_tag",
+        "source_label": "a" * 32, "event": 1, "duration": 100,
+    }).encode(), target)
+PY
+fi
 sip_saturation_status=0
 if ((${#limits[@]})); then
     python3 "$repo/lab/check-p2-rtp-limits.py" saturated | tee relay-saturation.json
@@ -281,7 +306,7 @@ PY
         sed -e "s/7999/$number/g" -e 's/response="404"/response="488"/' \
             -e 's/RTP\/AVP 0 8 9 101/RTP\/AVP 9/' \
             -e '/^a=rtpmap:8 /d' -e '/^a=rtpmap:101 /d' -e '/^a=fmtp:101 /d' acl-404.xml > codec-488.xml
-        sipp 192.168.56.20:5060 -sf codec-488.xml -i 192.168.56.10 -p 5060 -mi 192.168.56.10 \
+        sipp 192.168.56.20:5060 -sf codec-488.xml -i 192.168.56.10 -p 5060 -mi 192.168.56.10 "${sipp_transport[@]}" \
             -min_rtp_port 21000 -max_rtp_port 21001 -m 1 -l 1 -trace_msg -trace_err \
             -timeout 7s -timeout_error > codec-488.log 2>&1
     fi
@@ -336,6 +361,7 @@ fi
 python3 "$repo/lab/sipp/check-pcma-tones.py" received-uac.wav received-uas.wav | tee tones.txt
 info_check=()
 if [[ $sip_info == 1 ]]; then info_check=(--verify-info); fi
+if [[ $dtmf == to-info ]]; then info_check=(--verify-info-from-rtp); fi
 python3 "$repo/lab/sipp/check-sip-dialogs.py" call.pcap --uas "$uas_ip" "${info_check[@]}" | tee dialogs.txt
 if [[ $sip_info != 0 ]]; then
     python3 -c 'import json, sys; assert not json.load(sys.stdin)["calls"]' < sessions-after.json
@@ -357,16 +383,20 @@ if [[ -n ${LUMINOR_LAB_P1_NUMBER:-} ]]; then
 fi
 if [[ -n $dtmf ]]; then
     expected='8 0'
-    if [[ $dtmf == keep ]]; then expected+=' 101'; fi
+    if [[ $dtmf == keep || $dtmf == to-info ]]; then expected+=' 101'; fi
     grep 'Media Description, name and address (m): audio' outbound-invite.txt > codec-offer.txt
     grep -Eq "RTP/AVP $expected[[:space:]]*$" codec-offer.txt
     if grep -Evq "RTP/AVP $expected[[:space:]]*$" codec-offer.txt; then exit 1; fi
 fi
-if [[ $dtmf == keep || $dtmf == probe-strip ]]; then
+if [[ $dtmf == keep || $dtmf == probe-strip || $dtmf == to-info ]]; then
     python3 -c 'import json, sys; assert not json.load(sys.stdin)["calls"]' < sessions-after.json
     notify_check=()
     if [[ $dtmf_notify == 1 ]]; then notify_check=(--notification-sessions sessions-active.json); fi
     python3 "$repo/lab/sipp/check-rfc4733.py" call.pcap "$dtmf" --uas "$uas_ip" "${notify_check[@]}" | tee rfc4733.txt
+fi
+if [[ $dtmf == to-info ]]; then
+    grep -Fq 'could not parse RTPengine notification as JSON' engines/opensips.log
+    grep -Fq 'json is not an object' engines/opensips.log
 fi
 if [[ -f sip-saturation.json && $sip_saturation_status == 0 ]]; then
     tshark -r call.pcap -Y 'ip.addr == 192.168.56.41 && (sip.Status-Code == 503 || sip.Method == "ACK")' \

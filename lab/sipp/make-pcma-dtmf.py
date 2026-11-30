@@ -21,6 +21,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("audio", type=Path)
     parser.add_argument("event", type=int, choices=range(10))
+    parser.add_argument("--duration", type=int, choices=(100, 120, 240), default=100)
     args = parser.parse_args()
     data = args.audio.read_bytes()
     if len(data) != 32000:
@@ -28,8 +29,9 @@ def main():
     for index in range(200):
         offset = index * 160
         dump(index, packet(index, offset, 8, data[offset:offset + 160]))
-    for step, duration in enumerate((160, 320, 480, 640, 800, 800, 800)):
-        volume = 10 if step < 4 else 0x80 | 10
+    samples = args.duration * 8
+    for step, duration in enumerate([*range(160, samples, 160), samples, samples, samples]):
+        volume = 10 if duration < samples else 0x80 | 10
         payload = struct.pack("!BBH", args.event, volume, duration)
         dump(200 + step, packet(200 + step, 32000, 101, payload, marker=step == 0))
 

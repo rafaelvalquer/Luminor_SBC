@@ -68,13 +68,34 @@ def check_info(capture, uac, sbc, uas, inbound, outbound):
         print(f"PASS: SIP INFO {digit}, {duration} ms, {origin} → {target} with 200 on both dialogs")
 
 
+def check_info_from_rtp(capture, uac, sbc, uas, inbound, outbound):
+    rows = read_signaling(capture, FIELDS + ("sip.Content-Type", "sip.msg_body"),
+                          'sip.CSeq.method == "INFO" && ip')
+    expected = []
+    for target, call_id, digit, duration in ((uac, inbound, 9, 240), (uas, outbound, 5, 120)):
+        body = f"Signal={digit}\r\nDuration={duration}\r\n".encode("ascii")
+        requests = [row for row in rows
+                    if row[:3] == [sbc, target, call_id] and not row[5]]
+        if len(requests) != 1:
+            raise ValueError(f"{sbc} → {target}: expected one locally generated INFO for digit {digit}")
+        request, = requests
+        if request[6] != "application/dtmf-relay" or bytes.fromhex(request[7].replace(":", "")) != body:
+            raise ValueError(f"{sbc} → {target}: incorrect generated INFO body")
+        expected.extend([request[:6], [target, sbc, call_id, request[3], "INFO", "200"]])
+        print(f"PASS: SIP INFO digit {digit} ({duration} ms) on dialog {call_id} to {target}")
+    if sorted(row[:6] for row in rows) != sorted(expected):
+        raise ValueError("expected one INFO and one matching 200 per B2BUA dialog")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("capture")
     parser.add_argument("--uac", type=IPv4Address, default="192.168.56.10")
     parser.add_argument("--sbc", type=IPv4Address, default="192.168.56.20")
     parser.add_argument("--uas", type=IPv4Address, default="192.168.56.30")
-    parser.add_argument("--verify-info", action="store_true")
+    info = parser.add_mutually_exclusive_group()
+    info.add_argument("--verify-info", action="store_true")
+    info.add_argument("--verify-info-from-rtp", action="store_true")
     args = parser.parse_args()
     if len({args.uac, args.sbc, args.uas}) != 3:
         parser.error("use three distinct IPv4 addresses")
@@ -86,6 +107,8 @@ def main():
             raise ValueError("expected distinct SIP Call-IDs")
         if args.verify_info:
             check_info(args.capture, str(args.uac), str(args.sbc), str(args.uas), inbound, outbound)
+        if args.verify_info_from_rtp:
+            check_info_from_rtp(args.capture, str(args.uac), str(args.sbc), str(args.uas), inbound, outbound)
     except (OSError, subprocess.CalledProcessError, ValueError) as exc:
         print(f"FAIL: {exc}")
         return 1

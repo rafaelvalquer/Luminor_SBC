@@ -1,0 +1,133 @@
+--- a/modules/b2b_logic/b2b_logic.c
++++ b/modules/b2b_logic/b2b_logic.c
+@@ -29,6 +29,7 @@
+ #include <stdio.h>
+ #include <string.h>
+ #include <stdlib.h>
++#include <unistd.h>
+ 
+ #include "../../sr_module.h"
+ #include "../../dprint.h"
+@@ -198,9 +199,45 @@
+ unsigned int ent_term_interval;
+ struct b2b_term_timer *ent_term_timer;
+ 
++#define RTP_DTMF_LABEL_LEN 32
++
++static int b2bl_new_rtp_dtmf_label(struct sip_msg *msg, pv_spec_t *out)
++{
++	static const char hex[] = "0123456789abcdef";
++	unsigned char entropy[RTP_DTMF_LABEL_LEN / 2];
++	char label[RTP_DTMF_LABEL_LEN];
++	pv_value_t value = {.flags = PV_VAL_STR, .rs = {label, sizeof(label)}};
++	size_t i;
++
++	if (getentropy(entropy, sizeof(entropy)) < 0) {
++		LM_ERR("could not generate an RTP DTMF correlation label\n");
++		return -1;
++	}
++	for (i = 0; i < sizeof(entropy); i++) {
++		label[i * 2] = hex[entropy[i] >> 4];
++		label[i * 2 + 1] = hex[entropy[i] & 15];
++	}
++	return pv_set_value(msg, out, 0, &value) == 0 ? 1 : -1;
++}
++
++static int b2bl_send_rtp_dtmf(struct sip_msg *msg, str *key, str *tag,
++		str *label, int *event, int *duration);
++
+ static const cmd_export_t cmds[]=
+ {
++	{"b2b_new_rtp_dtmf_label", (cmd_function)b2bl_new_rtp_dtmf_label, {
++		{CMD_PARAM_VAR, 0, 0},
++		{0, 0, 0}},
++		REQUEST_ROUTE},
++	{"b2b_send_rtp_dtmf", (cmd_function)b2bl_send_rtp_dtmf, {
++		{CMD_PARAM_STR, 0, 0},
++		{CMD_PARAM_STR, 0, 0},
++		{CMD_PARAM_STR, 0, 0},
++		{CMD_PARAM_INT, 0, 0},
++		{CMD_PARAM_INT, 0, 0},
++		{0, 0, 0}},
++		EVENT_ROUTE},
+ 	{"b2b_has_valid_rtp", (cmd_function)b2b_has_valid_rtp, {{0,0,0}},
+ 		REQUEST_ROUTE},
+ 	{"b2b_has_valid_sdes", (cmd_function)b2b_has_valid_sdes, {{0,0,0}},
+ 		REQUEST_ROUTE},
+@@ -1947,5 +1984,76 @@
+ }
+ 
++static int b2bl_send_rtp_dtmf(struct sip_msg *msg, str *key, str *tag,
++		str *label, int *event, int *duration)
++{
++	static const char digits[] = "0123456789*#ABCD";
++	static const str label_name = str_init("rtp_dtmf_label");
++	static str method = str_init("INFO");
++	static str headers = str_init("Content-Type: application/dtmf-relay\r\n");
++	char key_buf[MAX_B2BL_KEY], body_buf[64];
++	str safe_key = {key_buf, key->len};
++	str body = {body_buf, 0}, expected_label = {NULL, 0};
++	unsigned int hash_index, local_index, target_index;
++	b2bl_tuple_t *tuple;
++	b2bl_entity_id_t *caller, *callee, *target;
++	b2b_req_data_t req_data = {0};
++	int rc = -1;
++
++	if (key->len <= 0 || key->len >= sizeof(key_buf) || label->len != RTP_DTMF_LABEL_LEN ||
++			*event < 0 || *event >= sizeof(digits) - 1 || *duration <= 0)
++		return -1;
++	if (tag->len == 8 && memcmp(tag->s, "from_tag", 8) == 0)
++		target_index = 1;
++	else if (tag->len == 6 && memcmp(tag->s, "to_tag", 6) == 0)
++		target_index = 0;
++	else
++		return -1;
++
++	memcpy(key_buf, key->s, key->len);
++	key_buf[key->len] = '\0';
++	if (b2bl_parse_key(&safe_key, &hash_index, &local_index) < 0 ||
++			hash_index >= b2bl_hsize)
++		return -1;
++
++	B2BL_LOCK_GET(hash_index);
++	tuple = b2bl_search_tuple_safe(hash_index, local_index);
++	if (!tuple || tuple->to_del || tuple->state != B2B_BRIDGED_STATE ||
++			tuple->key->len != key->len ||
++			memcmp(tuple->key->s, key->s, key->len) != 0)
++		goto done;
++
++	caller = tuple->bridge_entities[0];
++	callee = tuple->bridge_entities[1];
++	if (!caller || !callee || tuple->bridge_entities[2] ||
++			caller->type != B2B_SERVER || callee->type != B2B_CLIENT ||
++			caller->state != B2BL_ENT_CONFIRMED || callee->state != B2BL_ENT_CONFIRMED ||
++			caller->peer != callee || callee->peer != caller)
++		goto done;
++
++	/* Match the label of this call, even if a prior tuple used the same key. */
++	if (fetch_ctx_value(tuple->vals, &label_name, &expected_label) != 0 ||
++			expected_label.len != label->len ||
++			memcmp(expected_label.s, label->s, label->len) != 0)
++		goto done;
++
++	target = tuple->bridge_entities[target_index];
++	body.len = snprintf(body_buf, sizeof(body_buf), "Signal=%c\r\nDuration=%d\r\n",
++			digits[*event], *duration);
++	PREP_REQ_DATA(target);
++	req_data.method = &method;
++	req_data.extra_headers = &headers;
++	req_data.body = &body;
++	/* Its response belongs to this local transaction, not the other SIP leg. */
++	req_data.no_cb = 1;
++	rc = b2b_api.send_request(&req_data) < 0 ? -1 : 1;
++
++done:
++	if (expected_label.s)
++		pkg_free(expected_label.s);
++	B2BL_LOCK_RELEASE(hash_index);
++	return rc;
++}
++
+ int store_ctx_value(struct b2b_ctx_val **vals, str *name, str *new_val)
+ {
+ 	struct b2b_ctx_val *v = NULL;

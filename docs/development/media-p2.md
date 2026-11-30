@@ -407,7 +407,7 @@ sudo env LUMINOR_LAB_MODULE_DIR="$modules" LUMINOR_LAB_COLLECT_BASELINE=0 \
   bash lab/run-p0-isolated.sh pcma /var/tmp/luminor-p2-info-convert
 ```
 
-Em UDP, o cenário também repete o primeiro INFO com o mesmo CSeq e o mesmo parâmetro `branch` do Via. A captura registrou dois pedidos e dois `200` para a mesma transação, com um único evento de 120 ms no tronco. Para repetir TCP, defina `LUMINOR_LAB_P1_TRANSPORT=tcp` e use outro diretório. Para o controle com resposta sem evento, use `LUMINOR_LAB_P2_SIP_INFO=unnegotiated`. Ainda faltam o teste sob renegociação, a conversão RFC 4733 → SIP INFO e a execução na VM.
+Em UDP, o cenário também repete o primeiro INFO com o mesmo CSeq e o mesmo parâmetro `branch` do Via. A captura registrou dois pedidos e dois `200` para a mesma transação, com um único evento de 120 ms no tronco. Para repetir TCP, defina `LUMINOR_LAB_P1_TRANSPORT=tcp` e use outro diretório. Para o controle com resposta sem evento, use `LUMINOR_LAB_P2_SIP_INFO=unnegotiated`. Ainda faltam o teste sob renegociação e a execução na VM.
 
 | Diretório no contêiner | SHA-256 de `call.pcap` |
 | --- | --- |
@@ -418,7 +418,7 @@ Em UDP, o cenário também repete o primeiro INFO com o mesmo CSeq e o mesmo par
 
 ### Notificação de eventos RFC 4733 pelo RTPengine
 
-O RTPengine `12.5.1.31-1` enviou uma notificação JSON por evento completo a `127.0.0.1:41999`. Na chamada de laboratório, cada evento chegou com três relatórios finais RTP, mas gerou uma única notificação. O campo `callid` nas duas notificações coincidiu com a sessão ativa `473.0` da consulta NG. A notificação do dígito 5 trouxe `from_tag` e o IP do chamador. A do dígito 9 trouxe `to_tag` e o IP do tronco. Ambas registraram 100 ms. A captura confirmou áudio PCMA bidirecional e a consulta NG após BYE mostrou zero sessões. A emissão de SIP INFO no diálogo B2BUA a partir dessa notificação segue pendente.
+O RTPengine `12.5.1.31-1` enviou uma notificação JSON por evento completo a `127.0.0.1:41999`. Na chamada de laboratório, cada evento chegou com três relatórios finais RTP, mas gerou uma única notificação. O campo `callid` nas duas notificações coincidiu com a sessão ativa `473.0` da consulta NG. A notificação do dígito 5 trouxe `from_tag` e o IP do chamador. A do dígito 9 trouxe `to_tag` e o IP do tronco. Ambas registraram 100 ms. A captura confirmou áudio PCMA bidirecional e a consulta NG após BYE mostrou zero sessões.
 
 ```bash
 sudo env LUMINOR_LAB_MODULE_DIR="$modules" LUMINOR_LAB_COLLECT_BASELINE=0 \
@@ -427,6 +427,26 @@ sudo env LUMINOR_LAB_MODULE_DIR="$modules" LUMINOR_LAB_COLLECT_BASELINE=0 \
 ```
 
 O verificador lê os datagramas do PCAP e compara as notificações com a sessão NG ativa. O destino UDP é configurado apenas no namespace do ensaio. Evidências em `/var/tmp/luminor-p2-dtmf-notify-verified`. SHA-256 de `call.pcap` igual a `bb3ea54fdb2c66d4eb039eaf2fda6c4efb325ca23d2d15d0aa33f0add99137f4`.
+
+### Conversão de RFC 4733 para SIP INFO
+
+Com o pacote de módulos `0.1.0-lab17` e o RTPengine `12.5.1.31-1`, configure `"rtp_to_sip_info": true` no perfil de mídia. O padrão é `false`. O perfil exige `telephone_event` habilitado e aceita uma direção de conversão por vez. A configuração manda o RTPengine bloquear a passagem dos eventos RFC 4733 e notificar o OpenSIPS pelo loopback. O B2BUA consulta a sessão pelo identificador NG, confere um rótulo aleatório por chamada e envia `application/dtmf-relay` no diálogo oposto. As respostas aos INFO gerados encerram as respectivas transações locais.
+
+No Debian 13.7 amd64, o SIPp enviou o dígito 5 com 120 ms do chamador e o dígito 9 com 240 ms do tronco, com três relatórios finais por evento. Em UDP e TCP, a captura mostrou exatamente um INFO por evento, com o Call-ID da perna de destino, o corpo esperado e um `200` com o mesmo CSeq. Nenhum pacote de evento RTP chegou aos destinos. Cada ponta recebeu 200 pacotes PCMA com o tom correto em todas as janelas. Após o BYE, a consulta NG mostrou zero sessões. Quando o ensaio enviou pelo loopback JSON inválido, um valor que não era objeto e uma notificação com a sessão ativa mas rótulo incorreto, os únicos INFO observados continuaram sendo os dos eventos reais.
+
+```bash
+sudo env LUMINOR_LAB_MODULE_DIR="$modules" LUMINOR_LAB_COLLECT_BASELINE=0 \
+  LUMINOR_LAB_P1_NUMBER=7000 LUMINOR_LAB_P2_DTMF=to-info \
+  bash lab/run-p0-isolated.sh pcma /var/tmp/luminor-p2-rtp-to-info
+```
+
+Para repetir TCP, defina `LUMINOR_LAB_P1_TRANSPORT=tcp` e use outro diretório. O manifesto dos cinco módulos extraídos conferiu e o utilitário do instalador validou a configuração compilada com esses módulos. Também passaram a conversão SIP INFO → RFC 4733, o encaminhamento de ambos os métodos na mesma chamada, o failover ancorado e seis testes offline. Faltam os ensaios na VM, após renegociação e com terminais que usam métodos diferentes.
+
+| Artefato em `/var/tmp/luminor-rtp-to-info-package17-final` | SHA-256 |
+| --- | --- |
+| `luminor-sbc-opensips-modules_0.1.0-lab17_amd64.deb` | `b0f302f5386b589c3044f7f2f5dbe47c741ef6fdffccfff79d8a29a8d067b87e` |
+| `reverse-udp/call.pcap` | `ec0d168d852133b17a4f068c01e071717d9b645a7db71757c6d74de4497c6727` |
+| `reverse-tcp/call.pcap` | `cca38b9eac4e1cae79a60121e34dd80f6ea832e192eb56e9e8e78f19c4047f5b` |
 
 ## Evidência inicial da política de codecs
 

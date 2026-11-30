@@ -1,0 +1,37 @@
+--- a/modules/rtpengine/rtpengine.c
++++ b/modules/rtpengine/rtpengine.c
+@@ -4786,15 +4786,15 @@
+ 	char *buf = (char *)p;
+ 
+-	jparams = cJSON_Parse(buf);
++	jparams = cJSON_ParseWithOpts(buf, NULL, 1);
+ 	shm_free(p);
+ 	if (!jparams) {
+-		LM_ERR("could not parse json notification %s\n", buf);
++		LM_ERR("could not parse RTPengine notification as JSON\n");
+ 		return;
+ 	}
+ 
+ 	if (!(jparams->type &cJSON_Object)) {
+ 		LM_ERR("json is not an object\n");
+-		return;
++		goto end;
+ 	}
+ 
+ 	if (!(eparams = evi_get_params())) {
+@@ -4864,14 +4864,12 @@
+ 
+ 	p = shm_malloc(ret + 1);
+ 	if (!p) {
+-		/* coverity[string_null] - false positive CID #211356 */
+-		LM_ERR("could not allocate %d for buffer %.*s\n", ret, ret, buffer);
++		LM_ERR("could not allocate %d bytes for notification\n", ret + 1);
+ 		return -1;
+ 	}
+ 	memcpy(p, buffer, ret);
+ 	p[ret] = '\0';
+ 
+-	LM_INFO("dispatching buffer: %s\n", p);
+ 	if (ipc_dispatch_rpc(rtpengine_raise_event, p) < 0) {
+ 		LM_ERR("could not dispatch notification job!\n");
+ 		shm_free(p);

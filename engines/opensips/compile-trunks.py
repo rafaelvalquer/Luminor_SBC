@@ -223,6 +223,7 @@ class MediaProfile:
     preferred: tuple[str, ...]
     telephone_event: bool
     sip_info_to_rtp: bool
+    rtp_to_sip_info: bool
 
     @property
     def uses_sdes(self):
@@ -1096,7 +1097,7 @@ def read_media_profiles(settings):
     for name, entry in settings.items():
         if not re.fullmatch(r"[a-z][a-z0-9_-]{0,31}", name):
             raise ValueError("media profile names must be lowercase identifiers")
-        optional = ("allowed_codecs", "preferred_codecs", "telephone_event", "sip_info_to_rtp")
+        optional = ("allowed_codecs", "preferred_codecs", "telephone_event", "sip_info_to_rtp", "rtp_to_sip_info")
         fields = ("caller", "callee")
         if isinstance(entry, dict):
             fields += tuple(field for field in optional if field in entry)
@@ -1118,7 +1119,12 @@ def read_media_profiles(settings):
             raise ValueError(f"{name}: sip_info_to_rtp must be true or false")
         if sip_info_to_rtp and not telephone_event:
             raise ValueError(f"{name}: sip_info_to_rtp requires telephone_event")
-        profiles[name] = MediaProfile(*legs, allowed, preferred, telephone_event, sip_info_to_rtp)
+        rtp_to_sip_info = entry.get("rtp_to_sip_info", False)
+        if type(rtp_to_sip_info) is not bool:
+            raise ValueError(f"{name}: rtp_to_sip_info must be true or false")
+        if rtp_to_sip_info and (not telephone_event or sip_info_to_rtp):
+            raise ValueError(f"{name}: rtp_to_sip_info requires telephone_event and excludes sip_info_to_rtp")
+        profiles[name] = MediaProfile(*legs, allowed, preferred, telephone_event, sip_info_to_rtp, rtp_to_sip_info)
     return profiles
 
 
@@ -1171,7 +1177,17 @@ def render_media_profiles(profiles):
                 '        }',
             ])
             flags.append("inject-DTMF")
-        if flags:
+        if profile.rtp_to_sip_info:
+            flags.extend(['block-DTMF', 'dtmf-log-dest=127.0.0.1:41999', 'label='])
+            lines.extend([
+                '        if (!b2b_new_rtp_dtmf_label($var(rtp_dtmf_label))) {',
+                '            send_reply(503, "DTMF Media Unavailable");',
+                '            exit;',
+                '        }',
+                '        $b2b_logic.ctx(rtp_dtmf_label) = $var(rtp_dtmf_label);',
+                f'        $rtp_relay_ctx(flags) = "{" ".join(flags)}" + $var(rtp_dtmf_label);',
+            ])
+        elif flags:
             lines.append(f'        $rtp_relay_ctx(flags) = "{" ".join(flags)}";')
         lines.append("    }")
     return "".join(f"{line}\n" for line in lines)
@@ -1276,13 +1292,28 @@ def read_profile(profile):
 def compile_profile(profile, config):
     listener, trunks, digest, profiles, transports, routes, tls_flows, header_rules = read_profile(profile)
     domain_proxy = any(route.request_domain for route in routes)
-    b2b_profiles = {name for name, media in profiles.items() if media.uses_sdes or media.sip_info_to_rtp}
+    b2b_profiles = {name for name, media in profiles.items()
+                    if media.uses_sdes or media.sip_info_to_rtp or media.rtp_to_sip_info}
     destinations = render_routes(routes, listener, digest, b2b_profiles, domain_proxy)
     response_rules = [rule for rule in header_rules if rule.response]
     mappings = read_response_code_map(profile.get("response_code_map", {}))
     if b2b_profiles or any(route.group and route.group.failover_retries for route in routes):
         destinations.insert(0, '$var(b2b_policy) = 0;')
         config = render_b2b_policy(config, {name: profiles[name] for name in b2b_profiles}, domain_proxy)
+    if any(media.rtp_to_sip_info for media in profiles.values()):
+        config = config.replace('loadmodule "rtpengine.so"\n',
+                                'loadmodule "rtpengine.so"\n'
+                                'modparam("rtpengine", "notification_sock", "127.0.0.1:41999")\n', 1)
+        config += '''
+event_route[E_RTPENGINE_NOTIFICATION] {
+    if ($param(type) == "DTMF" && $param(callid) != NULL &&
+        $param(source_tag) != NULL && $param(source_label) != NULL &&
+        $param(event) != NULL && $param(duration) != NULL) {
+        b2b_send_rtp_dtmf($param(callid), $param(source_tag), $param(source_label),
+            $param(event), $param(duration));
+    }
+}
+'''
     if response_rules or mappings:
         config = render_response_hmr(config, response_rules, mappings)
         if not header_rules:
