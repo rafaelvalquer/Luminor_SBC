@@ -309,7 +309,7 @@ Em 30/11/2026, `AUTO` com tabela dedicada `42` caiu para userspace porque o kern
 | `USERSPACE/sbc.pcap` | `c42a0fbb07deca533d417df13a031374c29fb2e3b9574bf7d900b644a7986987` |
 | `USERSPACE/client.pcap` | `6ef60f8502e9376465642d014620c4b0c0873b4eb7d93429a1246772ea43f644` |
 
-A Lightsail confirmou encaminhamento em kernel nas duas pernas desde uma oferta sem eventos e durante a retirada de PT101 por re-INVITE. O runner usa a tabela exclusiva 42 em um namespace do laboratório. A unidade distribuída continuou em userspace. A verificação com usuário dinâmico recusou KERNEL porque o controle do módulo não era gravável. Veja [resultados da Lightsail](lightsail-lab18.md).
+A Lightsail confirmou encaminhamento em kernel nas duas pernas desde uma oferta sem eventos e durante a retirada de PT101 por re-INVITE. O runner usa a tabela exclusiva 42 em um namespace do laboratório. O exemplo opt-in do pacote lab19 também confirmou encaminhamento pela unidade systemd, com usuário dinâmico e sem capabilities no daemon. [Resultados da Lightsail](lightsail-lab18.md)
 
 ## Lista e preferência de codecs
 

@@ -36,6 +36,7 @@ done
 examples="$stage/usr/share/luminor/sbc/examples"
 install -Dm0644 "$root/engines/opensips/templates/p0.cfg" "$examples/opensips.cfg"
 install -Dm0644 "$root/engines/rtpengine/templates/p0.conf" "$examples/rtpengine.conf"
+install -Dm0644 "$root/infrastructure/systemd/kernel-media.conf" "$examples/kernel-media.conf"
 
 cat > "$stage/DEBIAN/control" <<CONTROL
 Package: luminor-sbc-config
@@ -44,7 +45,7 @@ Architecture: all
 Section: net
 Priority: optional
 Maintainer: Luminor Software <maintainer@luminor.invalid>
-Depends: systemd, luminor-sbc-opensips-modules (= $version), luminor-sbc-rtpengine (= $version), python3, iproute2
+Depends: systemd, luminor-sbc-opensips-modules (= $version), luminor-sbc-rtpengine (= $version), python3, iproute2, util-linux
 Suggests: nftables
 Description: Luminor SBC engine configuration and service units
  Optional standalone units, baseline configuration examples and preflight tooling.

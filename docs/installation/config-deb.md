@@ -22,9 +22,13 @@ sudo apt install ./luminor-sbc-config_0.1.0~dev1_all.deb \
 
 O pacote deixa os exemplos em `/usr/share/luminor/sbc/examples/`. Prepare a configuração com os endereços da bancada e coloque os arquivos em `/etc/luminor/sbc/opensips.cfg` e `/etc/luminor/sbc/rtpengine.conf`. Use os nomes relativos `tm.so` e `rtp_relay.so` nas diretivas `loadmodule`, como nos exemplos. O serviço prepara o arquivo de execução em `/run/luminor-sbc-signaling`, após verificar os hashes e priorizar os módulos corrigidos. Use configurações legíveis pelos serviços e mantenha segredos fora dos exemplos. Para o primeiro ciclo, use o perfil PCMA sem Digest ou TLS. Os perfis com credenciais e certificados ainda precisam de validação sob as unidades systemd.
 
-Por padrão, o serviço de mídia inicia em `USERSPACE`. Em uma VM com kernel compatível, configure `LUMINOR_MEDIA_MODE=AUTO` ou `LUMINOR_MEDIA_MODE=KERNEL` e `LUMINOR_MEDIA_KERNEL_TABLE` em um drop-in de `luminor-sbc-media.service`. Use um número de `0` a `63` reservado para esta instância. O processo precisa de permissão para o controle do módulo e para consultar a regra nftables existente. A configuração padrão do serviço executa com usuário dinâmico e sem capacidades adicionais.
+Por padrão, a unidade permanece em `USERSPACE`, com usuário dinâmico e sem capabilities. Para ativar KERNEL ou AUTO no Debian 13 com módulo compatível, copie o exemplo para `/etc/systemd/system/luminor-sbc-media.service.d/kernel-media.conf` e ajuste os valores antes de reiniciar as unidades.
 
-Provisione a regra IPv4 para a tabela escolhida na política de firewall existente, após os controles de origem e porta. A cadeia verificada usa `luminor_rtpengine` por padrão e pode ser indicada por `LUMINOR_MEDIA_NFT_CHAIN`. Confira também o número de tabela configurado na regra. A verificação do RTPengine inspeciona a presença do alvo e do salto. A confirmação de aceleração vem dos marcadores NG de pacotes reais. [Ensaios da P2](../development/media-p2.md#modos-de-encaminhamento-do-rtpengine)
+- Reserve um ID de 0 a 63 por host, inclusive entre namespaces. O exemplo usa 42. Confirme que nenhum outro processo pode reivindicar esse ID.
+- Confira o grupo e a permissão de escrita em `/proc/rtpengine/control`. O exemplo usa o grupo `rtpengine` fornecido pelo pacote Debian. Esse acesso permite controlar tabelas do módulo, por isso deve ficar restrito ao serviço.
+- Provisione a regra IPv4 na política de firewall existente após os controles de origem e porta. Use o mesmo ID no alvo da regra e em `LUMINOR_MEDIA_KERNEL_TABLE`. A cadeia padrão é `luminor_rtpengine` e pode ser indicada por `LUMINOR_MEDIA_NFT_CHAIN`. A consulta nativa verifica a presença do alvo e do salto. O operador precisa verificar o ID configurado na regra.
+
+O exemplo dá `CAP_NET_ADMIN` à inicialização para consultar nftables. A sonda de prontidão e a execução do daemon descartam capabilities ambientais e herdáveis, com `NoNewPrivileges` ativo. O grupo suplementar permanece para operar o módulo. Confirme a aceleração com contadores de pacotes por fluxo e marcadores NG. [Ensaio systemd na Lightsail](../development/lightsail-lab18.md#encaminhamento-em-kernel-sob-systemd)
 
 ```bash
 sudo systemctl daemon-reload
@@ -32,7 +36,7 @@ sudo systemctl start luminor-sbc-signaling.service
 sudo journalctl -u luminor-sbc-media.service -u luminor-sbc-signaling.service --no-pager
 ```
 
-O serviço SIP aguarda a sonda NG do RTPengine e valida seu arquivo com `opensips -C`. A mídia é iniciada em userspace. Na validação, confirme os dois serviços ativos, execute a chamada PCMA, verifique áudio e consulte os logs. Ao remover o pacote, pare as duas unidades antes de desinstalar. Os arquivos colocados manualmente em `/etc/luminor/sbc/` ficam fora do conteúdo do pacote.
+O serviço SIP aguarda a sonda NG do RTPengine e valida seu arquivo com `opensips -C`. Na validação, confirme os dois serviços ativos, execute uma chamada PCMA, verifique áudio e consulte os logs. Ao remover o pacote, pare as duas unidades antes de desinstalar. Os arquivos colocados manualmente em `/etc/luminor/sbc/` ficam fora do conteúdo do pacote.
 
 ## Instalar pelo script da P3
 

@@ -106,7 +106,10 @@ def main():
     try:
         launch, decision = command(args.config, mode)
         print(f"RTPengine {mode}: {decision}", file=sys.stderr, flush=True)
-        os.execv(launch[0], launch)
+        # The nftables check can need CAP_NET_ADMIN. Do not pass it to the
+        # unprivileged daemon as an ambient or inheritable capability.
+        os.execv("/usr/bin/setpriv", ["setpriv", "--ambient-caps=-all", "--inh-caps=-all",
+                                     "--no-new-privs", "--", *launch])
     except (ConfigError, KeyError, OSError, ValueError) as error:
         parser.exit(1, f"RTPengine {mode}: {error}\n")
 

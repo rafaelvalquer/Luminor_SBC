@@ -8,7 +8,7 @@ ConditionPathExists=/etc/luminor/sbc/rtpengine.conf
 Type=exec
 DynamicUser=yes
 ExecStart=/usr/bin/python3 -B /usr/lib/luminor/sbc/rtpengine-runtime.py /etc/luminor/sbc/rtpengine.conf
-ExecStartPost=/usr/bin/python3 -B /usr/lib/luminor/sbc/rtpengine_ng.py --wait 15 ping
+ExecStartPost=/usr/bin/setpriv --ambient-caps=-all --inh-caps=-all --no-new-privs -- /usr/bin/python3 -B /usr/lib/luminor/sbc/rtpengine_ng.py --wait 15 ping
 Restart=on-failure
 RestartSec=3s
 TimeoutStartSec=25s

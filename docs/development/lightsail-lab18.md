@@ -22,7 +22,7 @@ sudo env LUMINOR_LAB_COLLECT_BASELINE=0 LUMINOR_LAB_P1_NUMBER=7000 \
 
 ## Systemd e demais regressões
 
-O instalador standalone recusou os 939 MiB pelo mínimo de 3.800 MiB de RAM utilizável. O modo de bancada `LUMINOR_LAB_P3_SERVICES_ONLY=1` instalou diretamente o pacote de configuração verificado e iniciou as duas unidades via systemd com `NetworkNamespacePath`. Cada processo usou o namespace dedicado e o PID de mídia executou o daemon Luminor. Uma chamada em userspace completou INVITE, ACK e BYE com 200 pacotes PCMA sem lacunas por ponta. O ensaio desligou as unidades. Uma unidade transitória com `DynamicUser=yes` e capabilities vazias recusou KERNEL porque `/proc/rtpengine/control` não era gravável. A validação desse modo continua pendente sob systemd.
+O instalador standalone recusou os 939 MiB pelo mínimo de 3.800 MiB de RAM utilizável. O modo de bancada `LUMINOR_LAB_P3_SERVICES_ONLY=1` instalou diretamente o pacote de configuração verificado e iniciou as duas unidades via systemd com `NetworkNamespacePath`. Cada processo usou o namespace dedicado e o PID de mídia executou o daemon Luminor. Uma chamada em userspace completou INVITE, ACK e BYE com 200 pacotes PCMA sem lacunas por ponta. O ensaio desligou as unidades. Uma unidade transitória com `DynamicUser=yes` e capabilities vazias recusou KERNEL porque `/proc/rtpengine/control` não era gravável.
 
 A fila também aprovou SIP/TLS 1.3, RTP simétrico atrás de NAT, SDES atrás de NAT com re-INVITE do tronco e mudança de porta e chaves, conversão PCMA ↔ G.729, DTMF misto com re-INVITE e failover com reancoragem. O primeiro ensaio SDES parou sem o pacote `python3-pylibsrtp` e a primeira tentativa G.729 parou sem o comando `cc`. Os dois foram repetidos com as dependências instaladas.
 
@@ -36,3 +36,23 @@ A fila também aprovou SIP/TLS 1.3, RTP simétrico atrás de NAT, SDES atrás de
 | `p3-services-lab18.1/call/call.pcap` | `c4eed357aef41eac2e3a0b5b5dc38e6049e6163d13b1e4d9fe2a94ffddcbe51b` |
 
 Os contadores e os resultados por cenário ficam junto aos PCAPs. O controle negativo do contêiner está em `/var/tmp/luminor-dtmf-withdraw-control/`, com PCAP SHA-256 `45d6ef440cf099c2521094b3f9fe226cfbddfd1271e4967214b54df890230ef9`.
+
+## Encaminhamento em kernel sob systemd
+
+No Debian 13.7, o grupo `rtpengine` permitiu escrever em `/proc/rtpengine/control`. A consulta nftables só passou com `CAP_NET_ADMIN`. O pacote de configuração lab19 distribui um drop-in opt-in para a consulta. O inicializador e a linha de prontidão usam `setpriv` para descartar as capabilities ambientais e herdáveis antes de executar o daemon e a sonda NG.
+
+O verificador `lab/verify-p3-kernel-systemd.sh` extraiu o pacote de configuração lab19 e executou sua unidade com o daemon instalado lab18.1 em um namespace sem rota padrão. O pacote instalado e a configuração persistente da VM foram preservados.
+
+- Sem regra no namespace, KERNEL recusou a inicialização. AUTO completou a chamada em userspace.
+- Com a regra IPv4 e tabela 42, a unidade iniciou em KERNEL. Durante a chamada, a tabela mostrou 198 pacotes PCMA por fluxo e os marcadores NG registraram pacotes do kernel nas duas pernas. Cada ponta recebeu 200 pacotes PCMA sem lacunas no PCAP completo e os dois tons passaram.
+- O processo manteve UID dinâmico, o grupo suplementar `rtpengine`, `NoNewPrivs=1` e `CapInh`, `CapPrm`, `CapEff` e `CapAmb` zeradas. A lista NG e os fluxos ficaram vazios após BYE. A tabela foi liberada ao parar o serviço e as regras permaneceram idênticas, exceto pelos contadores.
+
+| Artefato | SHA-256 |
+| --- | --- |
+| `packages/luminor-sbc-config_0.1.0-lab19_all.deb` | `476883c66b991a62ef31a638fcbbd03353b856923202dd9e14f74ce22ada1fd2` |
+| `evidence/kernel-systemd-lab19/AUTO-call/call.pcap` | `e069981e1320a175cbc21e68f77212f25d024816f1d4d61caef57149bc7f742f` |
+| `evidence/kernel-systemd-lab19/KERNEL-call/call.pcap` | `ab13011c23fbc3b3d9f25c01cc0fba266fbdda142fdd35f65b99b770af4822f9` |
+
+A repetição em `evidence/kernel-systemd-lab19-verified/` confirmou as quatro extrações sem perdas nem duplicatas. O PCAP KERNEL dessa execução tem SHA-256 `78d721893d11fbb48bf20f26ea00f2f8a4ae0799d6975e563616ec0dd701beda`. O `nft list ruleset` listou a regra com aviso de decodificação do alvo XT. Os contadores do módulo e a consulta NG registraram o encaminhamento.
+
+O teste de mídia em kernel complementa a filtragem estrita validada no runner lab18.1. A validação da instalação completa continua sujeita aos requisitos de produção do plano mestre.
