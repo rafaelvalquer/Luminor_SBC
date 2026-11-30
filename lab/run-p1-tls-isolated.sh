@@ -12,7 +12,7 @@ case $mode in
     *) exit 2 ;;
 esac
 [[ $offer == secure || $mode == sdes-ingress || $mode == sdes-both ]] || exit 2
-if [[ $reinvite == relay-timeout || $reinvite == answer-timeout ]]; then
+if [[ $reinvite == relay-timeout || $reinvite == answer-timeout || $reinvite == peer-reject* ]]; then
     [[ $mode == sdes-both && $offer == secure ]] || exit 2
 fi
 if [[ ${3:-} != --inside ]]; then
@@ -55,8 +55,8 @@ if sys.argv[2] in ("sdes-ingress", "sdes-both"):
 (directory / "profile.json").write_text(json.dumps(profile))
 PY
 python3 engines/opensips/compile-trunks.py "$d/profile.json" --out "$d/generated.cfg"
-if [[ $reinvite == relay-timeout || $reinvite == answer-timeout ]]; then
-    python3 - "$d/generated.cfg" <<'PY'
+if [[ $reinvite == relay-timeout || $reinvite == answer-timeout || $reinvite == peer-reject* ]]; then
+    python3 - "$d/generated.cfg" "$reinvite" <<'PY'
 from pathlib import Path
 import sys
 
@@ -67,6 +67,9 @@ if text.count(guard) != 1:
     raise SystemExit("Expected the production B2BUA request guard")
 # Expose only valid SDES re-INVITE to the native media failure path in this namespace.
 text = text.replace(guard, '((is_method("INVITE") && !b2b_has_valid_sdes()) || (is_method("UPDATE") && $rb != NULL)))')
+if sys.argv[2].startswith("peer-reject"):
+    config.write_text(text)
+    sys.exit(0)
 socket = 'modparam("rtpengine", "rtpengine_sock", "udp:127.0.0.1:2223")\n'
 if text.count(socket) != 1:
     raise SystemExit("Expected the isolated RTPengine NG socket")
@@ -157,6 +160,17 @@ if [[ $mode == sdes-ingress || $mode == sdes-both ]]; then
     fi
     python3 "$repo/lab/rtpengine_ng.py" list | tee sessions-after.json
     python3 -c 'import json, sys; result = json.load(sys.stdin); assert result["result"] == "ok" and not result["calls"]' < sessions-after.json
+    if [[ $reinvite == peer-reject* ]]; then
+        kill -0 "$engine"
+        kill -TERM "$engine"
+        wait "$engine"
+        pids=("$proxy")
+        if grep -Eiq 'segfault|segmentation fault|signal 11' engines/opensips.log; then
+            echo 'FAIL: OpenSIPS crashed during the call or shutdown' >&2
+            exit 1
+        fi
+        echo 'PASS: OpenSIPS stopped without a segmentation fault'
+    fi
     exit 0
 fi
 for peer in uac uas; do

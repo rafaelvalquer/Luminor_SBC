@@ -1022,7 +1022,7 @@ def render_media_profiles(profiles):
                 '            exit;',
                 '        }',
             ])
-        flags = ["DTLS=off"] if profile.uses_sdes else []
+        flags = ["DTLS=off", "port-latching"] if profile.uses_sdes else []
         if profile.allowed:
             checks = " || ".join(f'codec_exists("{codec}")' for codec in profile.allowed)
             lines.extend([

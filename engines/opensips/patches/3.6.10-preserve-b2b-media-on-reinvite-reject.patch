@@ -1,0 +1,138 @@
+--- a/modules/rtp_relay/rtp_relay_ctx.h
++++ b/modules/rtp_relay/rtp_relay_ctx.h
+@@ -120,6 +120,9 @@
+ 	unsigned dlg_id, dlg_entry;
+ 	str dlg_callid, from_tag, to_tag;
+ 	str flags, delete;
++	/* SDPs from the last successful B2B exchange and its tentative successor. */
++	str b2b_sdp[2], b2b_proposed;
++	int b2b_offer_leg, b2b_proposed_leg;
+ 	gen_lock_t lock;
+ 	unsigned int state;
+ 	struct rtp_relay_sess *established;
+--- a/modules/rtp_relay/rtp_relay_ctx.c
++++ b/modules/rtp_relay/rtp_relay_ctx.c
+@@ -277,6 +277,12 @@
+ 		shm_free(ctx->flags.s);
+ 	if (ctx->delete.s)
+ 		shm_free(ctx->delete.s);
++	if (ctx->b2b_sdp[RTP_RELAY_CALLER].s)
++		shm_free(ctx->b2b_sdp[RTP_RELAY_CALLER].s);
++	if (ctx->b2b_sdp[RTP_RELAY_CALLEE].s)
++		shm_free(ctx->b2b_sdp[RTP_RELAY_CALLEE].s);
++	if (ctx->b2b_proposed.s)
++		shm_free(ctx->b2b_proposed.s);
+
+ 	list_for_each_safe(it, safe, &ctx->sessions)
+ 		rtp_relay_ctx_free_sess(ctx, list_entry(it, struct rtp_relay_sess, list));
+@@ -457,6 +463,22 @@
+ 		ret = rtp_relay_answer(&info, ctx, sess, ltype, &new_body);
+ 	if (ret > 0) {
+ 		/* all good - we need to replace the body lump now */
++		if (ctx->b2b_proposed.len && ps->code >= 200 && ps->code < 300 &&
++				ltype == RTP_RELAY_PEER(ctx->b2b_proposed_leg)) {
++			if (shm_str_sync(&ctx->b2b_sdp[ltype], body) < 0) {
++				LM_ERR("could not retain confirmed B2B SDP\n");
++				if (protect_answer) {
++					pkg_free(new_body.s);
++					goto failed;
++				}
++			} else {
++				if (ctx->b2b_sdp[ctx->b2b_proposed_leg].s)
++					shm_free(ctx->b2b_sdp[ctx->b2b_proposed_leg].s);
++				ctx->b2b_sdp[ctx->b2b_proposed_leg] = ctx->b2b_proposed;
++				ctx->b2b_proposed = (str) STR_NULL;
++				ctx->b2b_offer_leg = ctx->b2b_proposed_leg;
++			}
++		}
+ 		replace_lump_rpl(rpl_lump, new_body.s, new_body.len,
+ 				LUMP_RPL_NODUP);
+ 		if (!rtp_sess_success(sess) && ps->code >= 200)
+@@ -652,10 +674,61 @@
+ 	shm_free(param);
+ }
+
++/* Restore the last accepted media on relays without a native rollback. */
++static int rtp_relay_b2b_restore(struct rtp_relay_ctx *ctx,
++		struct rtp_relay_sess *sess, struct sip_msg *msg)
++{
++	int leg = ctx->b2b_offer_leg;
++	str buffer = STR_NULL;
++	struct rtp_relay_session info = {
++		.msg = msg,
++		.branch = sess->index,
++	};
++	int ret;
++
++	if (!msg || !ctx->b2b_sdp[leg].len || !ctx->b2b_sdp[RTP_RELAY_PEER(leg)].len)
++		return -1;
++	info.body = &ctx->b2b_sdp[leg];
++	ret = rtp_relay_offer(&info, ctx, sess, leg, &buffer);
++	if (buffer.s)
++		pkg_free(buffer.s);
++	if (ret < 0)
++		return ret;
++
++	buffer = (str) STR_NULL;
++	info = (struct rtp_relay_session) {
++		.msg = msg,
++		.branch = sess->index,
++		.body = &ctx->b2b_sdp[RTP_RELAY_PEER(leg)],
++	};
++	ret = rtp_relay_answer(&info, ctx, sess, RTP_RELAY_PEER(leg), &buffer);
++	if (buffer.s)
++		pkg_free(buffer.s);
++	return ret;
++}
++
+ static void rtp_relay_b2b_tm_reply(struct cell* t, int type, struct tmcb_params *p)
+ {
+ 	struct rtp_relay_b2b_reply *rpl = (*p->param);
+-	handle_rtp_relay_ctx_leg_reply(rpl->ctx, p->rpl, NULL, rpl->sess, rpl->type);
++	struct rtp_relay_ctx *ctx = rpl->ctx;
++
++	RTP_RELAY_CTX_LOCK(ctx);
++	if (ctx->established == rpl->sess &&
++			(p->rpl == FAKED_REPLY || p->rpl->REPLY_STATUS >= 300)) {
++		/* The dialog stays active. Restore any media changed by the offer. */
++		if (ctx->b2b_proposed.len) {
++			if (rtp_relay_b2b_restore(ctx, rpl->sess,
++					p->rpl == FAKED_REPLY ? p->req : p->rpl) < 0)
++				LM_ERR("could not restore B2B media after rejected re-INVITE\n");
++			shm_free(ctx->b2b_proposed.s);
++			ctx->b2b_proposed = (str) STR_NULL;
++		}
++		rtp_sess_reset_ongoing(rpl->sess);
++		rtp_sess_reset_late(rpl->sess);
++	} else {
++		handle_rtp_relay_ctx_leg_reply(ctx, p->rpl, p->req, rpl->sess, rpl->type);
++	}
++	RTP_RELAY_CTX_UNLOCK(ctx);
+ }
+
+ static void rtp_relay_b2b_tm_req(struct cell* t, int type, struct tmcb_params *p)
+@@ -784,10 +857,23 @@
+
+ 	LM_RTP_DBG("sess=%p late=%d ongoing=%d index=%d\n",
+ 			sess, rtp_sess_late(sess), rtp_sess_ongoing(sess), sess->index);
+-	if (!rtp_sess_late(sess) && !rtp_sess_ongoing(sess))
++	RTP_RELAY_CTX_LOCK(ctx);
++	if (!rtp_sess_late(sess) && !rtp_sess_ongoing(sess)) {
++		if (shm_str_sync(&ctx->b2b_proposed, body) < 0) {
++			LM_ERR("could not retain tentative B2B SDP\n");
++			RTP_RELAY_CTX_UNLOCK(ctx);
++			goto failed;
++		}
++		ctx->b2b_proposed_leg = ltype;
+ 		ret = rtp_relay_offer(&info, ctx, sess, ltype, NULL);
+-	else
++		if (ret < 0) {
++			shm_free(ctx->b2b_proposed.s);
++			ctx->b2b_proposed = (str) STR_NULL;
++		}
++	} else {
+ 		ret = rtp_relay_answer(&info, ctx, sess, ltype, NULL);
++	}
++	RTP_RELAY_CTX_UNLOCK(ctx);
+ 	if (ret >= 0)
+ 		return;

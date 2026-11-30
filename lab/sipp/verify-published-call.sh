@@ -40,7 +40,7 @@ sdes=${LUMINOR_LAB_SDES_CALLEE:-0}
 sdes_caller=${LUMINOR_LAB_SDES_CALLER:-0}
 reject_sdes=${LUMINOR_LAB_REJECT_SDES_ANSWER:-0}
 reinvite=${LUMINOR_LAB_SDES_REINVITE:-0}
-if [[ $reinvite == compatible || $reinvite == relay-timeout || $reinvite == answer-timeout ]]; then
+if [[ $reinvite == compatible || $reinvite == relay-timeout || $reinvite == answer-timeout || $reinvite == peer-reject* ]]; then
     [[ $transport == tls && $sdes == 1 && $sdes_caller == 1 && $reject_sdes == 0 ]]
 elif [[ $reinvite == reject-offer ]]; then
     [[ $transport == tls && $sdes_caller == 1 && $reject_sdes == 0 ]]
@@ -196,11 +196,22 @@ elif [[ $reinvite == relay-timeout ]]; then
 elif [[ $reinvite == answer-timeout ]]; then
     grep -Fx 'PASS: caller acknowledged re-INVITE 503 without SDP and received BYE' uac.log
     grep -Fx 'PASS: destination received ACK and BYE after answer anchoring failed' uas.log
+elif [[ $reinvite == peer-reject* ]]; then
+    grep -Fx 'PASS: caller acknowledged rejected re-INVITE and decrypted 200 more PCMA packets' uac.log
+    grep -Fx 'PASS: destination rejected re-INVITE, received ACK and decrypted 200 more PCMA packets' uas.log
 fi
-if [[ $reinvite == compatible || $reinvite == reject-offer || $reinvite == relay-timeout ]]; then
+if [[ $reinvite != 0 && $reinvite != 1 && $reinvite != answer-timeout ]]; then
     for peer in uac uas; do
         ffmpeg -v error -f alaw -ar 8000 -ac 1 -i "received-$peer-reinvite.alaw" "received-$peer-reinvite.wav"
     done
     python3 "$scenarios/check-pcma-tones.py" received-uac-reinvite.wav received-uas-reinvite.wav | tee tones-reinvite.txt
+fi
+if [[ $reinvite == peer-reject-change ]]; then
+    tshark -r call.pcap -Y 'udp.dstport == 2223 && udp contains "m=audio 21010 RTP/SAVP"' \
+        -T fields -e frame.number > tentative-sdp.txt
+    tshark -r call.pcap -Y 'udp.dstport == 2223 && udp contains "m=audio 21000 RTP/SAVP"' \
+        -T fields -e frame.number > confirmed-sdp.txt
+    [[ -s tentative-sdp.txt && $(tail -1 confirmed-sdp.txt) -gt $(tail -1 tentative-sdp.txt) ]]
+    echo 'PASS: RTPengine received the tentative port and then the confirmed port again'
 fi
 sha256sum call.pcap > SHA256SUMS

@@ -35,6 +35,7 @@ install -m 0644 "$root/engines/opensips/patches/3.6.10-hmr-map-final-status.patc
 install -m 0644 "$root/engines/opensips/patches/3.6.10-validate-b2b-sdes-offer.patch" "$doc/"
 install -m 0644 "$root/engines/opensips/patches/3.6.10-reject-unanchored-reinvite.patch" "$doc/"
 install -m 0644 "$root/engines/opensips/patches/3.6.10-reject-unanchored-reinvite-answer.patch" "$doc/"
+install -m 0644 "$root/engines/opensips/patches/3.6.10-preserve-b2b-media-on-reinvite-reject.patch" "$doc/"
 
 cat > "$stage/DEBIAN/control" <<CONTROL
 Package: luminor-sbc-opensips-modules

@@ -119,7 +119,26 @@ Passaram as regressões de timeout da oferta, recusa de oferta em diálogo, cert
 
 #### Recusa de renegociação pelo tronco
 
-Em 30/11/2026, a cópia experimental em `/var/tmp/luminor-reinvite-rejected-by-peer/direct` repassou o 488 do tronco e entregou mais 200 pacotes PCMA autenticados por sentido. Após BYE, a consulta NG ainda mostrou uma sessão e o OpenSIPS registrou uma falha de segmentação no encerramento. SHA-256 do PCAP `3190fef07d7d8c0d9c8ca15d3cf54f5ce4fb5f57f89c12dbdd8014c341041d9b`. A configuração publicada mantém a recusa de re-INVITE SDES enquanto se corrige o ciclo de vida nesse caso e se valida a recusa de uma resposta SDP incompatível.
+Em 30/11/2026, a cópia experimental em `/var/tmp/luminor-reinvite-rejected-by-peer/direct` repassou o 488 do tronco e entregou mais 200 pacotes PCMA autenticados por sentido. Após BYE, a consulta NG ainda mostrou uma sessão e o OpenSIPS registrou uma falha de segmentação no encerramento. SHA-256 do PCAP `3190fef07d7d8c0d9c8ca15d3cf54f5ce4fb5f57f89c12dbdd8014c341041d9b`.
+
+O pacote `0.1.0-lab10` conserva o contexto de mídia estabelecido ao receber um 488 de renegociação. O OpenSIPS mantém em memória o SDP confirmado de cada perna e reaplica ao RTPengine a última oferta e resposta aceitas. O compilador usa `port-latching` para manter as portas locais SDES durante a troca. O RTPengine `12.5.1.31-1` da bancada respondeu `Unrecognized command` a uma consulta de rollback NG. [Protocolo NG da versão 12.5.1.31](https://raw.githubusercontent.com/sipwise/rtpengine/mr12.5.1.31/docs/ng_control_protocol.md)
+
+Com `lab10`, o 488 chegou ao chamador e houve ACK nas duas pernas. No cenário que ofereceu outra porta e outra chave, o PCAP confirmou que o RTPengine recebeu a porta proposta e depois a porta original novamente. Os endpoints autenticaram 200 pacotes PCMA por sentido com as chaves anteriores. O BYE deixou zero sessões NG e o OpenSIPS encerrou sem falha no cenário direto. A repetição experimental após dois retries preservou a mídia e passou na consulta NG. A configuração publicada ainda recusa re-INVITE SDES. Falta validar uma resposta 2xx com SDP incompatível e tratar timeout do tronco com alteração de mídia.
+
+```bash
+sudo env LUMINOR_LAB_MODULE_DIR="$modules" LUMINOR_LAB_SDES_REINVITE=peer-reject-change \
+  bash lab/run-p1-tls-isolated.sh /var/tmp/luminor-peer-reject-change sdes-both
+```
+
+Para a oferta com porta e chave equivalentes, use o modo `peer-reject`. O PCAP com o controle NG pode conter SDP e chaves efêmeras. Os artefatos da bancada ficaram em diretório restrito no contêiner `luminor-sbc-lab-tests-20261129`.
+
+| Ensaio em `/var/tmp` do contêiner | SHA-256 de `call/call.pcap` |
+| --- | --- |
+| `luminor-reinvite-lab10-calls/peer-reject` | `12cdc9c6cca6b67e4c6190dcbfcdde1bbaee3311cd9120d4021af6bb14ffa569` |
+| `luminor-reinvite-lab10-calls/peer-reject-change` | `d6dfcb5c7eebc7400a3cd342e4b429a33c3b5724b42c1bfac3608f13d125c6d7` |
+| `luminor-reinvite-lab10-failover/peer-reject-change` | `a79352ea558c52925271e05442cf08021b8ed52897e02bf940d66dadd69d78c7` |
+
+O pacote em `/var/tmp/luminor-reinvite-lab10-verified` tem SHA-256 `82d40cc4f0af59d98eb89a6bdf2c38145e1a909fe0416ffb15b81b423ff19644`. Os quatro módulos extraídos conferiram com o manifesto. Passaram o controle de re-INVITE compatível após dois retries, os timeouts de ancoragem da oferta e da resposta, a recusa de chave inválida na resposta inicial, CANCEL, failover UDP, validação pelo instalador e quatro testes offline de captura.
 
 [OpenSIPS RTP Relay](https://docs.opensips.org/manual/3-6/modules/rtp_relay/) · [Protocolo de controle do RTPengine](https://github.com/sipwise/rtpengine/blob/mr12.5/docs/ng_control_protocol.md)
 

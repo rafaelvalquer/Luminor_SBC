@@ -15,6 +15,8 @@ import time
 
 from pylibsrtp import Policy, Session
 
+PEER_REJECT_MODES = ("peer-reject", "peer-reject-change")
+
 
 @contextmanager
 def suspend_lab_relay():
@@ -47,11 +49,11 @@ def message(stream):
     return start.split()[1 if start.startswith("SIP/2.0 ") else 0], headers, stream.read(int(headers.get("content-length", "0"))).decode("ascii")
 
 
-def reply(connection, headers, address, body=""):
+def reply(connection, headers, address, body="", *, status="200 OK"):
     to = headers["to"]
     if ";tag=" not in to:
         to += ";tag=sdes-lab"
-    lines = ["SIP/2.0 200 OK", f"Via: {headers['via']}", f"From: {headers['from']}",
+    lines = [f"SIP/2.0 {status}", f"Via: {headers['via']}", f"From: {headers['from']}",
              f"To: {to}", f"Call-ID: {headers['call-id']}", f"CSeq: {headers['cseq']}",
              f"Contact: <sips:7000@{address}:5061>"]
     if body:
@@ -155,7 +157,7 @@ def run(address, signaling_port, sbc, answer_mode, reinvite):
             if message(stream)[0] != "ACK":
                 raise RuntimeError("expected ACK")
             Path("received-uas.alaw").write_bytes(exchange_tones(media, destination, incoming, outgoing, "uas"))
-            if reinvite in ("compatible", "answer-timeout"):
+            if reinvite in ("compatible", "answer-timeout", *PEER_REJECT_MODES):
                 method, reheaders, reoffer = message(stream)
                 if method != "INVITE" or reheaders["call-id"] != headers["call-id"] or reheaders["cseq"] == headers["cseq"]:
                     raise RuntimeError("expected re-INVITE in the established dialog")
@@ -163,19 +165,27 @@ def run(address, signaling_port, sbc, answer_mode, reinvite):
                 report = re.search(r"^m=audio ([1-9][0-9]*) RTP/SAVP 8\r?$", reoffer, re.M)
                 if not rekey or not report or f"c=IN IP4 {sbc}\r\n" not in reoffer:
                     raise RuntimeError("expected anchored PCMA/SRTP re-offer")
-                if rekey[2] != inbound[2]:
+                peer_rejects = reinvite in PEER_REJECT_MODES
+                if not peer_rejects and rekey[2] != inbound[2]:
                     incoming = Session(Policy(base64.b64decode(rekey[2], validate=True), Policy.SSRC_ANY_INBOUND))
                 reanswer = answer.replace("o=sdes 1 1 ", "o=sdes 1 2 ").replace(f"a=crypto:{inbound[1]} ", f"a=crypto:{rekey[1]} ")
                 answer_timeout = reinvite == "answer-timeout"
                 with suspend_lab_relay() if answer_timeout else nullcontext():
-                    reply(connection, reheaders, address, reanswer)
+                    if peer_rejects:
+                        reply(connection, reheaders, address, status="488 Not Acceptable Here")
+                    else:
+                        reply(connection, reheaders, address, reanswer)
                     method, ack, _ = message(stream)
                 if method != "ACK" or ack["cseq"].split()[0] != reheaders["cseq"].split()[0]:
                     raise RuntimeError("expected ACK for the re-INVITE")
                 if not answer_timeout:
-                    media_after = exchange_tones(media, (sbc, int(report[1])), incoming, outgoing, "uas", 200)
+                    next_destination = destination if peer_rejects else (sbc, int(report[1]))
+                    media_after = exchange_tones(media, next_destination, incoming, outgoing, "uas", 200)
                     Path("received-uas-reinvite.alaw").write_bytes(media_after)
-                    print("PASS: destination received and acknowledged re-INVITE and decrypted 200 more PCMA packets")
+                    if peer_rejects:
+                        print("PASS: destination rejected re-INVITE, received ACK and decrypted 200 more PCMA packets")
+                    else:
+                        print("PASS: destination received and acknowledged re-INVITE and decrypted 200 more PCMA packets")
             elif reinvite in ("reject-offer", "relay-timeout"):
                 # Start the second burst only after the caller's next media packet arrives.
                 ready, _, _ = select.select([connection, media], [], [], 6)
@@ -300,15 +310,19 @@ def run_caller(sbc, signaling_port, expect_rejection, offer_mode, reinvite):
             Path("received-uac-reinvite.alaw").write_bytes(media_after)
             print("PASS: caller acknowledged re-INVITE and decrypted 200 more PCMA packets")
             bye_sequence = 3
-        elif reinvite in ("reject-offer", "relay-timeout"):
+        elif reinvite in ("reject-offer", "relay-timeout", *PEER_REJECT_MODES):
             reoffer = offer.replace("o=sdes 1 1 ", "o=sdes 1 2 ")
             relay_timeout = reinvite == "relay-timeout"
-            if not relay_timeout:
+            if reinvite == "reject-offer":
                 reoffer = re.sub(r"^a=crypto:[^\r\n]*\r\n", "", reoffer, flags=re.M).replace("RTP/SAVP", "RTP/AVP")
+            elif reinvite == "peer-reject-change":
+                new_key = base64.b64encode(os.urandom(30)).decode()
+                reoffer = re.sub(r"inline:[A-Za-z0-9+/=]+", f"inline:{new_key}", reoffer)
+                reoffer = reoffer.replace("m=audio 21000 ", "m=audio 21010 ")
             with suspend_lab_relay() if relay_timeout else nullcontext():
                 branch = send(connection, "INVITE", uri, headers["to"], 2, reoffer)
-                reheaders, _ = final_response(stream, expected="503" if relay_timeout else "488")
-            if reheaders["call-id"] != call_id or reheaders["cseq"] != "2 INVITE":
+                reheaders, reanswer = final_response(stream, expected="503" if relay_timeout else "488")
+            if reheaders["call-id"] != call_id or reheaders["cseq"] != "2 INVITE" or reanswer:
                 raise RuntimeError("expected final response to the re-INVITE in the established dialog")
             send(connection, "ACK", uri, reheaders["to"], 2, branch=branch)
             media_after = exchange_tones(media, destination, incoming, outgoing, "uac", 200)
@@ -329,7 +343,7 @@ if __name__ == "__main__":
     parser.add_argument("--answer-mode", choices=("plain", "mixed", "no-key", "bad-key", "secure", "disabled-video", "rtp"), default="secure")
     parser.add_argument("--caller", action="store_true")
     parser.add_argument("--expect-rejection", action="store_true")
-    parser.add_argument("--reinvite", choices=("compatible", "reject-offer", "relay-timeout", "answer-timeout"))
+    parser.add_argument("--reinvite", choices=("compatible", "reject-offer", "relay-timeout", "answer-timeout", *PEER_REJECT_MODES))
     parser.add_argument("--offer-mode", choices=("secure", "plain", "no-key", "bad-key", "mixed", "empty"), default="secure")
     args = parser.parse_args()
     if args.caller:
