@@ -13,7 +13,13 @@ case "$mode" in
 esac
 
 patched=${LUMINOR_PATCHED_MODULE_DIR:-/usr/lib/luminor/sbc/opensips/modules}
-manifest=${LUMINOR_MODULES_MANIFEST:-/usr/share/doc/luminor-sbc-opensips-modules/module-sha256.txt}
+manifest=${LUMINOR_MODULES_MANIFEST:-}
+if [[ -z $manifest ]]; then
+    manifest=$patched/module-sha256.txt
+    if [[ ! -e $manifest ]]; then
+        manifest=/usr/share/doc/luminor-sbc-opensips-modules/module-sha256.txt
+    fi
+fi
 stock=/usr/lib/x86_64-linux-gnu/opensips/modules
 [[ $patched =~ ^/[A-Za-z0-9_./-]+$ ]] || exit 69
 [[ -r $patched/tm.so && -r $patched/rtp_relay.so && -r $patched/b2b_logic.so ]] || {

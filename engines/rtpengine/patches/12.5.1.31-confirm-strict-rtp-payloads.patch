@@ -1,0 +1,11 @@
+--- a/daemon/call_interfaces.c
++++ b/daemon/call_interfaces.c
+@@ -2336,6 +2336,8 @@
+ 
+ 	if (chopper->output->len)
+ 		bencode_dictionary_add_string_len(output, "sdp", chopper->output->str, chopper->output->len);
++	if (flags.strict_payloads)
++		bencode_dictionary_add_integer(output, "strict-payloads", 1);
+ 
+ 	errstr = NULL;
+ out:

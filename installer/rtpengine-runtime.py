@@ -2,6 +2,7 @@
 
 import argparse
 from configparser import ConfigParser, Error as ConfigError
+from hashlib import file_digest
 import os
 from pathlib import Path
 import re
@@ -10,10 +11,27 @@ import sys
 
 
 RTPENGINE = "/usr/bin/rtpengine"
+LUMINOR_RTPENGINE = Path("/usr/lib/luminor/sbc/rtpengine/rtpengine")
+LUMINOR_RTPENGINE_MANIFEST = LUMINOR_RTPENGINE.with_name("SHA256SUMS")
 KERNEL_CONTROL = Path("/proc/rtpengine/control")
 
 
-def unavailable(table, chain, config):
+def media_binary():
+    binary, manifest = LUMINOR_RTPENGINE, LUMINOR_RTPENGINE_MANIFEST
+    if not any(path.exists() or path.is_symlink() for path in (binary, manifest)):
+        return RTPENGINE
+    fields = manifest.read_text(encoding="ascii").split()
+    if len(fields) != 2 or fields[1] != binary.name or not re.fullmatch(r"[0-9a-f]{64}", fields[0]):
+        raise ValueError("invalid Luminor RTPengine checksum manifest")
+    with binary.open("rb") as stream:
+        if file_digest(stream, "sha256").hexdigest() != fields[0]:
+            raise ValueError("Luminor RTPengine checksum did not match")
+    if not os.access(binary, os.X_OK):
+        raise ValueError("Luminor RTPengine is not executable")
+    return str(binary)
+
+
+def unavailable(binary, table, chain, config):
     try:
         KERNEL_CONTROL.stat()
     except FileNotFoundError:
@@ -24,7 +42,7 @@ def unavailable(table, chain, config):
         return "RTPengine kernel control is not writable by the service"
     try:
         checked = subprocess.run(
-            [RTPENGINE, f"--config-file={config}", f"--table={table}", f"--nftables-chain={chain}",
+            [binary, f"--config-file={config}", f"--table={table}", f"--nftables-chain={chain}",
              "--nftables-base-chain=INPUT", "--nftables-family=ip", "--nftables-status"],
             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=3,
         )
@@ -49,7 +67,8 @@ def command(config, mode):
         raise ValueError("iptables-chain cannot be set on the media service")
     if section.getboolean("no-fallback", fallback=False):
         raise ValueError("select KERNEL with LUMINOR_MEDIA_MODE instead of setting no-fallback")
-    launch = [RTPENGINE, f"--config-file={config}", "--foreground", "--log-stderr", "--nftables-chain="]
+    binary = media_binary()
+    launch = [binary, f"--config-file={config}", "--foreground", "--log-stderr", "--nftables-chain="]
     if mode == "USERSPACE":
         return launch + ["--table=-1"], "userspace requested"
 
@@ -65,7 +84,7 @@ def command(config, mode):
     if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]{0,31}", chain):
         raise ValueError("LUMINOR_MEDIA_NFT_CHAIN must be a valid chain name")
 
-    reason = unavailable(table, chain, config)
+    reason = unavailable(binary, table, chain, config)
     if reason:
         if mode == "KERNEL":
             raise ValueError(reason)

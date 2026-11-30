@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+# Package the Luminor daemon separately from the vendor-owned RTPengine files.
+set -euo pipefail
+export LC_ALL=C
+umask 022
+
+if (($# != 3)) || [[ ! $1 =~ ^[0-9][A-Za-z0-9.+~-]*$ ]]; then
+    printf 'Usage: bash %s DEBIAN_VERSION SOURCE_ARCHIVE NEW_OUTPUT_DIR\n' "$0" >&2
+    exit 2
+fi
+version=$1
+root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd -P)
+archive=$(realpath -e -- "$2")
+mkdir -- "$3"
+output=$(cd -- "$3" && pwd -P)
+work=$(mktemp -d)
+trap 'rm -rf -- "$work"' EXIT
+
+bash "$root/lab/build-p2-rtpengine-candidate.sh" "$archive" "$work/build"
+stage=$work/package
+binary=$stage/usr/lib/luminor/sbc/rtpengine/rtpengine
+doc=$stage/usr/share/doc/luminor-sbc-rtpengine
+install -d -m 0755 "$stage/DEBIAN" "$doc"
+install -Dm0755 "$work/build/rtpengine" "$binary"
+install -m 0644 "$work/build/SHA256SUMS" "${binary%/*}/SHA256SUMS"
+install -m 0644 "$work/build/source/LICENSE" "$doc/LICENSE"
+install -m 0644 "$root/engines/rtpengine/patches/12.5.1.31-"*.patch "$doc/"
+
+cd -- "$work"
+mkdir debian
+printf 'Source: luminor-sbc-rtpengine\n\nPackage: luminor-sbc-rtpengine\nArchitecture: amd64\n' > debian/control
+libraries=$(dpkg-shlibdeps -O -e"$binary" | sed -n 's/^shlibs:Depends=//p')
+[[ -n $libraries ]] || { echo 'RTPengine library dependency list is empty' >&2; exit 1; }
+cat > "$stage/DEBIAN/control" <<CONTROL
+Package: luminor-sbc-rtpengine
+Version: $version
+Architecture: amd64
+Section: net
+Priority: optional
+Maintainer: Luminor Software <maintainer@luminor.invalid>
+Depends: rtpengine-daemon (= 12.5.1.31-1), $libraries
+Description: RTPengine daemon with negotiated payload filtering for Luminor SBC
+ The daemon and patches are installed separately from the Debian RTPengine.
+CONTROL
+
+package="luminor-sbc-rtpengine_${version}_amd64.deb"
+dpkg-deb --root-owner-group --build "$stage" "$output/$package"
+(cd -- "$output" && sha256sum -- "$package" > SHA256SUMS)

@@ -44,7 +44,7 @@ Architecture: all
 Section: net
 Priority: optional
 Maintainer: Luminor Software <maintainer@luminor.invalid>
-Depends: systemd, luminor-sbc-opensips-modules (= $version), rtpengine-daemon, python3, iproute2
+Depends: systemd, luminor-sbc-opensips-modules (= $version), luminor-sbc-rtpengine (= $version), python3, iproute2
 Suggests: nftables
 Description: Luminor SBC engine configuration and service units
  Optional standalone units, baseline configuration examples and preflight tooling.

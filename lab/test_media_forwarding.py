@@ -1,5 +1,6 @@
 """Check forwarding decisions that require kernel support unavailable in some labs."""
 
+import hashlib
 import importlib.util
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -16,6 +17,25 @@ spec.loader.exec_module(runtime)
 
 
 class MediaForwardingTest(unittest.TestCase):
+    def test_luminor_daemon_requires_its_manifest_and_matching_hash(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            daemon = root / "rtpengine"
+            manifest = root / "SHA256SUMS"
+            with patch.object(runtime, "LUMINOR_RTPENGINE", daemon), \
+                    patch.object(runtime, "LUMINOR_RTPENGINE_MANIFEST", manifest):
+                self.assertEqual(runtime.media_binary(), runtime.RTPENGINE)
+                daemon.write_bytes(b"candidate daemon")
+                daemon.chmod(0o755)
+                with self.assertRaises(FileNotFoundError):
+                    runtime.media_binary()
+                digest = hashlib.sha256(daemon.read_bytes()).hexdigest()
+                manifest.write_text(f"{digest}  rtpengine\n", encoding="ascii")
+                self.assertEqual(runtime.media_binary(), str(daemon))
+                daemon.write_bytes(b"damaged package")
+                with self.assertRaisesRegex(ValueError, "checksum did not match"):
+                    runtime.media_binary()
+
     def test_occupied_table_falls_back_or_fails(self):
         with TemporaryDirectory() as directory:
             root = Path(directory)

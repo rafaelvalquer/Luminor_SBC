@@ -2,25 +2,30 @@
 # Dedicated Debian VM only. Install packages and test units in a loopback-only namespace.
 set -euo pipefail
 umask 077
-if (($# != 6 || EUID != 0)); then
-    echo 'Usage: sudo bash lab/verify-p3-systemd.sh MODULE_DEB MODULE_SHA CONFIG_DEB CONFIG_SHA HOST_PRIVATE_IP NEW_EVIDENCE_DIR' >&2
+if (($# != 8 || EUID != 0)); then
+    echo 'Usage: sudo bash lab/verify-p3-systemd.sh MODULE_DEB MODULE_SHA RTPENGINE_DEB RTPENGINE_SHA CONFIG_DEB CONFIG_SHA HOST_PRIVATE_IP NEW_EVIDENCE_DIR' >&2
     exit 2
 fi
 module_deb=$(realpath -- "$1")
 module_sha=$2
-deb=$(realpath -- "$3")
-sha=$4
-sbc=$5
-d=$(realpath -m -- "$6")
+media_deb=$(realpath -- "$3")
+media_sha=$4
+deb=$(realpath -- "$5")
+sha=$6
+sbc=$7
+d=$(realpath -m -- "$8")
 repo=$(cd -- "$(dirname -- "$0")/.." && pwd)
 cd -- "$repo"
-for digest in "$module_sha" "$sha"; do [[ $digest =~ ^[[:xdigit:]]{64}$ ]] || exit 2; done
-printf '%s  %s\n' "$module_sha" "$module_deb" "$sha" "$deb" | sha256sum --check --strict
+for digest in "$module_sha" "$media_sha" "$sha"; do [[ $digest =~ ^[[:xdigit:]]{64}$ ]] || exit 2; done
+printf '%s  %s\n' "$module_sha" "$module_deb" "$media_sha" "$media_deb" "$sha" "$deb" | sha256sum --check --strict
 [[ $(dpkg-deb -f "$module_deb" Package) == luminor-sbc-opensips-modules ]]
+[[ $(dpkg-deb -f "$media_deb" Package) == luminor-sbc-rtpengine ]]
 [[ $(dpkg-deb -f "$deb" Package) == luminor-sbc-config ]]
 [[ $(dpkg-deb -f "$deb" Version) == "$(dpkg-deb -f "$module_deb" Version)" ]]
+[[ $(dpkg-deb -f "$deb" Version) == "$(dpkg-deb -f "$media_deb" Version)" ]]
 [[ $(dpkg-deb -f "$module_deb" Architecture) == amd64 ]]
-for package in luminor-sbc-config luminor-sbc-opensips-modules; do
+[[ $(dpkg-deb -f "$media_deb" Architecture) == amd64 ]]
+for package in luminor-sbc-config luminor-sbc-opensips-modules luminor-sbc-rtpengine; do
     if [[ $(dpkg-query -W -f='${db:Status-Abbrev}' "$package" 2>/dev/null || true) == 'ii ' ]]; then
         echo "This test expects a fresh VM without $package" >&2
         exit 1
@@ -48,6 +53,7 @@ for unit in signaling media; do
 done
 systemctl daemon-reload
 dpkg -i "$module_deb" | tee "$d/modules-install.log"
+dpkg -i "$media_deb" | tee "$d/media-install.log"
 args=(--package "$deb" --sha256 "$sha" --config-dir "$d/config" --private-ip "$sbc")
 bash "$repo/installer/install.sh" "${args[@]}" | tee "$d/install.log"
 for unit in signaling media; do
@@ -59,6 +65,9 @@ for unit in signaling media; do
  name="luminor-sbc-$unit.service"
  pid=$(systemctl show "$name" -p MainPID --value)
  test "$(stat -Lc %i "/proc/$pid/ns/net")" = "$(stat -Lc %i "/run/netns/$ns")"
+    if [[ $unit == media ]]; then
+        test "$(readlink -f "/proc/$pid/exe")" = /usr/lib/luminor/sbc/rtpengine/rtpengine
+    fi
  printf '%s %s\n' "$name" "$pid"
 done
 ip netns exec "$ns" ss -H -lntu | tee "$d/listeners-isolated.txt"

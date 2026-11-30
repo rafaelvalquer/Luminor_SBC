@@ -1,0 +1,65 @@
+--- a/modules/rtpengine/rtpengine.c
++++ b/modules/rtpengine/rtpengine.c
+@@ -206,6 +206,7 @@
+ 
+ struct ng_flags_parse {
+ 	int via, to, packetize, transport, directional, no_from_tag;
++	int strict_payloads;
+ 	bencode_item_t *dict, *flags, *direction, *replace, *rtcp_mux;
+ 	str call_id, from_tag, to_tag, received_from;
+ 	str viabranch;
+@@ -2480,6 +2481,8 @@
+ 
+ 		/* we got here if we didn't match something specific */
+ 		if (!val.s) {
++			if (str_eq(&key, "strict-payloads"))
++				ng_flags->strict_payloads = 1;
+ 			bitem = bencode_str(bencode_item_buffer(ng_flags->flags), &key);
+ 			if (!bitem) {
+ 				err = "no more memory for list value";
+@@ -2832,6 +2835,29 @@
+ 	if (flags_nt.s)
+ 		pkg_free(flags_nt.s);
+ 	return -1;
++}
++
++static void rtpe_delete_unconfirmed_offer(bencode_buffer_t *bencbuf,
++		struct rtpe_node *node, struct ng_flags_parse *flags)
++{
++	bencode_item_t *cleanup = bencode_dictionary(bencbuf);
++	str branch;
++	int reply_len;
++
++	if (!cleanup ||
++			!bencode_dictionary_add_string(cleanup, "command", "delete") ||
++			!bencode_dictionary_add_str(cleanup, "call-id", &flags->call_id) ||
++			!bencode_dictionary_add_str(cleanup, "from-tag", &flags->from_tag) ||
++			!bencode_dictionary_add_integer(cleanup, "delete-delay", 0)) {
++		LM_ERR("could not encode cleanup after missing strict-payloads confirmation\n");
++		return;
++	}
++	if (bencode_dictionary_get_str(flags->dict, "via-branch", &branch) &&
++			!bencode_dictionary_add_str(cleanup, "via-branch", &branch)) {
++		LM_ERR("could not encode cleanup branch after missing strict-payloads confirmation\n");
++		return;
++	}
++	send_rtpe_command(node, cleanup, &reply_len);
+ }
+ 
+ static bencode_item_t *rtpe_function_call(bencode_buffer_t *bencbuf, struct sip_msg *msg,
+@@ -2914,6 +2940,15 @@
+ 			/*** process reply ***/
+ 			resp = bencode_decode_expect(bencbuf, cp, ret, BENCODE_DICTIONARY);
+ 			if (resp) {
++				if (ng_flags.strict_payloads && (op == OP_OFFER || op == OP_ANSWER) &&
++						!bencode_dictionary_get_strcmp(resp, "result", "ok") &&
++						bencode_dictionary_get_integer(resp, "strict-payloads", 0) != 1) {
++					if (op == OP_OFFER)
++						rtpe_delete_unconfirmed_offer(bencbuf, node, &ng_flags);
++					err = "RTPengine did not confirm strict-payloads";
++					RTPE_STOP_READ();
++					goto error;
++				}
+ 				if (!bencode_dictionary_get_strcmp(resp, "result", "error")) {
+ 					if (!bencode_dictionary_get_str(resp, "error-reason", &error)) {
+ 						LM_ERR("proxy return error but didn't give an error reason: %.*s\n", ret, cp);

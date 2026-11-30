@@ -14,8 +14,10 @@ Na VM Debian 13 amd64 dedicada, configure o APT oficial da série OpenSIPS 3.6. 
 cd /tmp/luminor-config-deb
 sha256sum -c SHA256SUMS
 (cd /tmp/luminor-modules-deb && sha256sum -c SHA256SUMS)
+(cd /tmp/luminor-rtpengine-deb && sha256sum -c SHA256SUMS)
 sudo apt install ./luminor-sbc-config_0.1.0~dev1_all.deb \
-  /tmp/luminor-modules-deb/luminor-sbc-opensips-modules_0.1.0~dev1_amd64.deb
+  /tmp/luminor-modules-deb/luminor-sbc-opensips-modules_0.1.0~dev1_amd64.deb \
+  /tmp/luminor-rtpengine-deb/luminor-sbc-rtpengine_0.1.0~dev1_amd64.deb
 ```
 
 O pacote deixa os exemplos em `/usr/share/luminor/sbc/examples/`. Prepare a configuração com os endereços da bancada e coloque os arquivos em `/etc/luminor/sbc/opensips.cfg` e `/etc/luminor/sbc/rtpengine.conf`. Use os nomes relativos `tm.so` e `rtp_relay.so` nas diretivas `loadmodule`, como nos exemplos. O serviço prepara o arquivo de execução em `/run/luminor-sbc-signaling`, após verificar os hashes e priorizar os módulos corrigidos. Use configurações legíveis pelos serviços e mantenha segredos fora dos exemplos. Para o primeiro ciclo, use o perfil PCMA sem Digest ou TLS. Os perfis com credenciais e certificados ainda precisam de validação sob as unidades systemd.
@@ -34,7 +36,7 @@ O serviço SIP aguarda a sonda NG do RTPengine e valida seu arquivo com `opensip
 
 ## Instalar pelo script da P3
 
-Na VM, instale previamente as dependências Debian indicadas acima, incluindo o pacote de módulos da mesma versão, e deixe livres as portas das engines. Prepare um diretório com `opensips.cfg` e `rtpengine.conf` de laboratório. O caminho para os módulos é preparado pelo serviço. Use um SHA-256 obtido de uma fonte confiável e separada do arquivo que será instalado.
+Na VM, instale previamente as dependências Debian indicadas acima, incluindo os pacotes de módulos e de RTPengine Luminor da mesma versão, e deixe livres as portas das engines. Prepare um diretório com `opensips.cfg` e `rtpengine.conf` de laboratório. O caminho para os módulos é preparado pelo serviço. Use um SHA-256 obtido de uma fonte confiável e separada do arquivo que será instalado.
 
 ```bash
 sudo bash installer/install.sh --profile standalone --non-interactive \
@@ -56,15 +58,28 @@ bash installer/packages/build-opensips-modules-deb.sh '0.1.0~dev1' /tmp/luminor-
 (cd /tmp/luminor-modules-deb && sha256sum -c SHA256SUMS)
 ```
 
-O pacote exige OpenSIPS 3.6.10-1 e fornece `tm.so`, `rtp_relay.so` e `b2b_logic.so` em `/usr/lib/luminor/sbc/opensips/modules`. Atualize o pacote de configuração e o de módulos para a mesma versão. Para verificar o pacote de módulos, extraia o `.deb` com `dpkg-deb -x`, copie o diretório de módulos do fornecedor para um diretório novo e sobreponha as três bibliotecas extraídas. Informe esse diretório em `LUMINOR_LAB_MODULE_DIR` no [cenário de saturação SIP da P2](../development/media-p2.md). O pacote preserva os arquivos do fornecedor.
+O pacote exige OpenSIPS 3.6.10-1 e fornece `tm.so`, `rtp_relay.so`, `b2b_logic.so`, `b2b_entities.so` e `rtpengine.so` em `/usr/lib/luminor/sbc/opensips/modules`. Atualize os três pacotes Luminor para a mesma versão. Para verificar o pacote de módulos, extraia o `.deb` com `dpkg-deb -x`, copie o diretório de módulos do fornecedor para um diretório novo e sobreponha as cinco bibliotecas extraídas. Informe esse diretório em `LUMINOR_LAB_MODULE_DIR` no cenário de saturação SIP da P2. O pacote preserva os arquivos do fornecedor. [Ensaios de mídia da P2](../development/media-p2.md)
 
 Em 29/11/2026, o pacote 0.1.0~dev1 foi construído e extraído na VM Debian 13. O SHA-256 do pacote foi 4fbdb4c948563431f88368cf91229933ec7d64a6f4f9ffa42924a2ddf0750236. Os hashes internos conferiram. Com as duas bibliotecas extraídas, o laboratório confirmou 503/ACK para a segunda origem, um único diálogo de saída, 200 pacotes PCMA por ponta e áudio bidirecional na primeira chamada. As unidades padrão das engines permaneceram inativas. Artefatos em /var/tmp/luminor-p3-modules.kFYiiK. SHA-256 de run/call.pcap igual a f8f625d730da0f0da4d09851b4d281093b3b64469e1b8a2f3ee14f1bc285208d.
 
 A verificação seguinte, em /var/tmp/luminor-p3-runtime.4cCUtD, extraiu os pacotes e executou o mesmo preparador usado pela unidade systemd. Simulações de biblioteca ausente e checksum divergente retornaram 69. Com os arquivos íntegros, opensips -C passou, o OpenSIPS abriu 192.168.56.20:5060 apenas no namespace de teste e /proc confirmou os caminhos dos dois módulos Luminor. Uma comparação confirmou que o original foi preservado atrás das duas diretivas mpath do arquivo de execução. O teste não executou dpkg -i nem ativou unidades no namespace principal.
 
+## Pacote do RTPengine Luminor
+
+No Debian 13 amd64, prepare as dependências de compilação e a fonte original 12.5.1.31. O builder verifica o arquivo-fonte e usa `dpkg-shlibdeps` para registrar as dependências do binário. [Requisitos e hash da fonte](../development/media-p2.md#filtragem-estrita-de-payload-rtp)
+
+```bash
+bash installer/packages/build-rtpengine-deb.sh 0.1.0~dev1 "$archive" /tmp/luminor-rtpengine-deb
+(cd /tmp/luminor-rtpengine-deb && sha256sum -c SHA256SUMS)
+```
+
+O pacote depende do daemon Debian `12.5.1.31-1` e instala o executável Luminor em `/usr/lib/luminor/sbc/rtpengine/rtpengine`. O inicializador confere o manifesto instalado junto ao binário antes de usá-lo, inclusive na verificação de encaminhamento em kernel. As configurações e os arquivos do fornecedor são preservados.
+
+Em um perfil de mídia, `telephone_event: false` ativa a filtragem de payload RTP por padrão. Para perfis com `telephone_event: true`, habilite `strict_rtp_payloads: true` quando precisar da mesma política. O compilador aceita `strict_rtp_payloads: false` para manter apenas a política SDP em configurações legadas. Quando a filtragem é exigida, o OpenSIPS só usa o SDP devolvido por um RTPengine que confirme `strict-payloads` na resposta NG.
+
 ## Evidência de instalação completa em 29/11/2026
 
-O runner `lab/verify-p3-systemd.sh` recebe os dois pacotes, seus SHA-256, o IPv4 privado do host e um diretório novo de evidências. Execute como root em uma VM Debian 13 dedicada sem instalação Luminor. Ele instala os pacotes, cria um namespace só com loopback e configura o systemd para ativar as engines exclusivamente nesse namespace. Ao sair, para os serviços e remove o namespace. Os pacotes, a configuração de laboratório e os drop-ins permanecem. Com o namespace ausente, as unidades ficam inativas e não têm caminho para iniciar na rede principal.
+O runner `lab/verify-p3-systemd.sh` recebe os pacotes de módulos OpenSIPS, RTPengine e configuração, cada um seguido do respectivo SHA-256. Os últimos argumentos são o IPv4 privado do host e um diretório novo de evidências. Execute como root em uma VM Debian 13 dedicada sem instalação Luminor. Ele instala os pacotes, cria um namespace só com loopback e configura o systemd para ativar as engines exclusivamente nesse namespace. Ao sair, para os serviços e remove o namespace. Os pacotes, a configuração de laboratório e os drop-ins permanecem. Com o namespace ausente, as unidades ficam inativas.
 
 No Debian 13.7, a primeira execução do instalador passou no preflight e a reexecução iniciou as duas unidades. O identificador de namespace em /proc confirmou o isolamento de ambos os processos. A chamada SIPp completou com dois Call-IDs, 200 pacotes sem lacunas por ponta e os dois tons aprovados em 20/20 janelas. O host principal ficou sem listeners SIP, NG ou RTP nas portas do laboratório.
 

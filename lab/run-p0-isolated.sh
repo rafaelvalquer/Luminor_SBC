@@ -13,8 +13,11 @@ transport=${LUMINOR_LAB_P1_TRANSPORT:-udp}
 dtmf=${LUMINOR_LAB_P2_DTMF:-}
 strict_payloads=${LUMINOR_LAB_P2_STRICT_PAYLOADS:-0}
 candidate=${LUMINOR_LAB_RTPENGINE_BINARY:-}
+strict_unsupported=${LUMINOR_LAB_P2_STRICT_UNSUPPORTED:-0}
 [[ $strict_payloads == 0 ||
-    ( $strict_payloads == 1 && -n $candidate && ( $dtmf == keep || $dtmf == probe-strip ) ) ]] || exit 2
+    ( $strict_payloads == 1 && ( $dtmf == keep || $dtmf == probe-strip ) ) ]] || exit 2
+[[ $strict_unsupported == 0 ||
+    ( $strict_unsupported == 1 && $strict_payloads == 1 && $dtmf == probe-strip && -z $candidate ) ]] || exit 2
 mixed_info_leg=
 reinvite_from=${LUMINOR_LAB_P2_DTMF_REINVITE_FROM:-}
 case "$dtmf" in
@@ -43,6 +46,7 @@ fi
 if [[ -n $dtmf ]]; then
     [[ $mode == pcma && -n ${LUMINOR_LAB_P1_NUMBER:-} &&
         ( ( $transport == udp && ( $dtmf == keep || $dtmf == strip || $dtmf == probe-strip ) ) ||
+          ( $transport == tcp && $strict_payloads == 1 ) ||
           ( ( $dtmf == to-info || -n $mixed_info_leg ) && $sip_info == 0 ) ) ]] || exit 2
 fi
 sipp_transport=()
@@ -135,7 +139,7 @@ if [[ $dtmf_notify == 1 ]]; then
 fi
 cp lab/sipp/p0-*.xml "$out/"
 if [[ -n ${LUMINOR_LAB_P1_NUMBER:-} ]]; then
-    python3 - "$transport" "$out/profile.json" "$dtmf" "${LUMINOR_LAB_P2_LIMITS:-}" "$sip_info" <<'PY'
+    python3 - "$transport" "$out/profile.json" "$dtmf" "${LUMINOR_LAB_P2_LIMITS:-}" "$sip_info" "$strict_payloads" <<'PY'
 import json
 from pathlib import Path
 import sys
@@ -152,6 +156,8 @@ elif sys.argv[3]:
     profile['media_profiles'] = {'g711': {'caller': 'rtp', 'callee': 'rtp',
         'allowed_codecs': ['PCMA', 'PCMU'], 'preferred_codecs': ['PCMA'],
         'telephone_event': sys.argv[3] in ('keep', 'to-info')}}
+    if sys.argv[6] == '0' or sys.argv[3] == 'keep':
+        profile['media_profiles']['g711']['strict_rtp_payloads'] = sys.argv[6] == '1'
     if sys.argv[3] == 'to-info':
         profile['media_profiles']['g711']['rtp_to_sip_info'] = True
     for route in profile['routes']:
@@ -169,11 +175,6 @@ PY
     python3 engines/opensips/compile-trunks.py "$out/profile.json" \
         --out "$out/config/opensips-p1.cfg"
     mv "$out/config/opensips-p1.cfg" "$out/config/opensips.cfg"
-    if [[ $strict_payloads == 1 ]]; then
-        sed -i -E 's/(\$rtp_relay_ctx\(flags\) = ")codec-strip-all/\1strict-payloads codec-strip-all/' \
-            "$out/config/opensips.cfg"
-        grep -Fq 'strict-payloads codec-strip-all' "$out/config/opensips.cfg"
-    fi
     sed -i "s/7000/$number/g" "$out/p0-uac.xml" "$out/p0-uas.xml"
 fi
 if [[ -n $dtmf && -z $mixed_info_leg ]]; then
@@ -263,6 +264,37 @@ for ((attempt=0; attempt<70; attempt++)); do
 done
 ss -H "$listener_flag" | grep -q '192.168.56.20:5060'
 python3 lab/rtpengine_ng.py list > "$out/sessions-before.json"
+if [[ $strict_unsupported == 1 ]]; then
+    cd -- "$out"
+    python3 - "$number" <<'PY'
+from pathlib import Path
+import sys
+
+fixture = Path("p0-uac.xml").read_text()
+invite = fixture.split("</send>", 1)[0] + "</send>"
+ack = fixture.split('  <recv response="200" rrs="true" timeout="10000"/>', 1)[1].split("</send>", 1)[0] + "</send>"
+ack = ack.replace("ACK [next_url]", f"ACK sip:{sys.argv[1]}@[remote_ip]:[remote_port]")
+scenario = invite + '\n  <recv response="100" optional="true"/>\n  <recv response="503" timeout="5000"/>' + ack
+Path("strict-503.xml").write_text(scenario.replace("[branch]", "z9hG4bK-strict-[call_number]") + "\n</scenario>\n")
+PY
+    tcpdump --immediate-mode -ni lo -U -s 0 -w call.pcap 'port 5060 or udp port 2223' > tcpdump.log 2>&1 &
+    capture=$!
+    pids+=("$capture")
+    sleep .25
+    sipp 192.168.56.20:5060 -sf strict-503.xml -i 192.168.56.10 -p 5060 -mi 192.168.56.10 "${sipp_transport[@]}" \
+        -min_rtp_port 21000 -max_rtp_port 21001 -m 1 -l 1 -trace_msg -trace_err \
+        -timeout 7s -timeout_error > strict-503.log 2>&1
+    python3 "$repo/lab/rtpengine_ng.py" list > sessions-after.json
+    kill -TERM "$capture"
+    wait "$capture"
+    tshark -r call.pcap -Y 'ip.src == 192.168.56.20 && sip.Method == "INVITE"' \
+        -T fields -e sip.Call-ID > strict-egress-invites.txt
+    [[ ! -s strict-egress-invites.txt ]]
+    python3 -c 'import json, sys; assert not json.load(sys.stdin)["calls"]' < sessions-after.json
+    grep -Fq 'RTPengine did not confirm strict-payloads' engines/opensips.log
+    echo 'PASS: caller received 503, no trunk INVITE and zero media sessions'
+    exit 0
+fi
 if [[ $mode == pcma && $collect_baseline == 1 ]]; then
     python3 lab/collect-p0.py --out "$out/baseline-idle" --scenario idle --count 6
 fi
@@ -458,6 +490,15 @@ if [[ $dtmf == keep || $dtmf == probe-strip || $dtmf == to-info ]]; then
     notify_check=()
     if [[ $dtmf_notify == 1 ]]; then notify_check=(--notification-sessions sessions-active.json); fi
     python3 "$repo/lab/sipp/check-rfc4733.py" call.pcap "$dtmf" --uas "$uas_ip" "${notify_check[@]}" | tee rfc4733.txt
+fi
+if [[ $strict_payloads == 1 ]]; then
+    tshark -r call.pcap -Y 'udp.srcport == 2223' -T fields -e udp.payload |
+        python3 -c 'import sys
+replies = (bytes.fromhex(line.strip()) for line in sys.stdin)
+confirmed = {reply.split(b" ", 1)[0] for reply in replies if b"15:strict-payloadsi1e" in reply}
+if len(confirmed) != 2:
+    raise SystemExit(f"Expected strict-payloads confirmation for 2 NG transactions, got {len(confirmed)}")
+print("PASS: RTPengine confirmed strict-payloads on offer and answer")' | tee strict-confirmations.txt
 fi
 if [[ $dtmf == to-info ]]; then
     grep -Fq 'could not parse RTPengine notification as JSON' engines/opensips.log

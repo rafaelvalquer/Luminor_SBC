@@ -518,7 +518,7 @@ sudo env LUMINOR_LAB_MODULE_DIR="$modules" LUMINOR_LAB_COLLECT_BASELINE=0 \
   bash lab/run-p0-isolated.sh pcma /var/tmp/rtpengine-strict-drop
 ```
 
-Para o controle positivo, use `LUMINOR_LAB_P2_DTMF=keep` e outro diretório. A flag faz parte da configuração de laboratório. A integração com o instalador e com o compilador de perfis ainda precisa garantir que um daemon sem suporte recuse sessões que exijam a política. A bancada não expôs `/proc/rtpengine/control`, e a VM continuou sem resposta SSH.
+Para o controle positivo, use `LUMINOR_LAB_P2_DTMF=keep` e outro diretório. O ensaio original substituiu o binário padrão apenas no namespace de montagem. A seção seguinte registra a execução com os pacotes instalados e a confirmação obrigatória.
 
 | Artefato no contêiner | SHA-256 |
 | --- | --- |
@@ -528,6 +528,31 @@ Para o controle positivo, use `LUMINOR_LAB_P2_DTMF=keep` e outro diretório. A f
 | `/var/tmp/luminor-p2-strict-keep-2/call.pcap` | `5f6e94c7e37291bde21840b66ec29a87621157987dfd760780af62b891f4860c` |
 | `/var/tmp/luminor-p2-strict-mixed-1/call.pcap` | `391b9bd4bae43b67619b2e91967d72192c473c321aee9cc79cb2cf18d3d5bb7a` |
 | `/var/tmp/luminor-p2-strict-g729-2/call.pcap` | `7406c13d4cf31c68e1313b371224e6c795ea7a61d90da2d372f9c88e7ea41d5b` |
+
+### Instalação e confirmação da filtragem estrita
+
+O conjunto Debian `0.1.0-lab18.1` instala o daemon Luminor em `/usr/lib/luminor/sbc/rtpengine/rtpengine`. A unidade de mídia usa o mesmo inicializador validado na bancada, que verifica o SHA-256 antes da execução. O OpenSIPS verifica o manifesto dos módulos antes de carregar a configuração. Ambos os manifestos ficam junto aos binários e permaneceram disponíveis na instalação com a exclusão de `/usr/share/doc` ativa. O hash do executável Debian em `/usr/bin/rtpengine` permaneceu o mesmo. [Instalação e configuração](../installation/config-deb.md#pacote-do-rtpengine-luminor)
+
+Com os três pacotes configurados por `dpkg` no contêiner Debian 13.7 sem rede externa, `systemd-analyze verify` aprovou os arquivos das unidades e o compilador instalado reproduziu a configuração da bancada byte a byte. O verificador de configuração do OpenSIPS aprovou o resultado. Uma cópia do manifesto com hash inválido, montada em namespace isolado, impediu a inicialização do RTPengine. Durante as quatro chamadas UDP e TCP, `/proc` confirmou o daemon Luminor em execução.
+
+O perfil com `telephone_event: false` ativou o filtro por padrão. As respostas NG da oferta e da resposta SDP confirmaram `strict-payloads`. As duas pontas enviaram sete pacotes PT 101 sem negociação e nenhum chegou ao destino. Cada ponta recebeu 200 pacotes PCMA sem lacunas e o BYE deixou zero sessões NG. No controle com `telephone_event: true` e `strict_rtp_payloads: true`, os dígitos negociados de 100 ms continuaram chegando nos dois sentidos. O failover com mídia ancorada também passou.
+
+Com o RTPengine Debian de referência e o perfil estrito, o OpenSIPS descartou a resposta SDP sem confirmação, pediu a remoção da mídia e respondeu `503` ao chamador. As capturas UDP e TCP confirmaram ausência de INVITE ao tronco, e a lista NG ficou vazia. Sem exigir a política, o mesmo daemon completou a chamada de controle com DTMF negociado.
+
+Para executar os controles no laboratório, use `LUMINOR_LAB_P2_STRICT_PAYLOADS=1` e `LUMINOR_LAB_P2_DTMF=probe-strip` ou `keep`. O inicializador seleciona o binário instalado pelo pacote. Para o controle com o daemon Debian, use o módulo OpenSIPS atualizado em um ambiente de laboratório sem o pacote de mídia Luminor e acrescente `LUMINOR_LAB_P2_STRICT_UNSUPPORTED=1` ao caso `probe-strip`. A bancada não tinha `/proc/rtpengine/control`. Faltam a chamada executada pelas unidades systemd na VM, a retirada de payload após re-INVITE e a comprovação do caminho em kernel.
+
+| Pacote ou captura | SHA-256 |
+| --- | --- |
+| `luminor-sbc-config_0.1.0-lab18.1_all.deb` | `92415aac556861fffeeec39be46073ee9b633af913c42fdea44cbb8bc54ef26d` |
+| `luminor-sbc-opensips-modules_0.1.0-lab18.1_amd64.deb` | `4ea92d96918b81487d4cdc9862421059bfa7a05fdb78f8d53ecf1a3d1c6bba18` |
+| `luminor-sbc-rtpengine_0.1.0-lab18.1_amd64.deb` | `ed99c71cf7a2411f4283e146d39c88d4deec80bd4e478fb170ae6231f1adfa17` |
+| `/var/tmp/luminor-strict-installed-drop-udp/call.pcap` | `3dfb01244ec6e2565f16fcd8ddaef017d4035c33c1e671ef3c85371a133a0cb7` |
+| `/var/tmp/luminor-strict-installed-drop-tcp/call.pcap` | `f75e86e18fff11cafbfe3ff8299a4d61f3b70088a3e3a6b79265a91d6ea353c7` |
+| `/var/tmp/luminor-strict-installed-keep-udp/call.pcap` | `4e9a26aae45b4c6675156149e4a1b724b77a67dff54225e5c70d589130c48e7d` |
+| `/var/tmp/luminor-strict-installed-keep-tcp/call.pcap` | `4770fc7f4311bced9f3030350195168b6d8a4b4a534a5761295e6e1f67749839` |
+| `/var/tmp/luminor-strict-no-ack-lab18/call.pcap` | `1e553596accee78e66b04dd105a7ec6bba6e1fcf4c058374df74f0c7a7cf388a` |
+| `/var/tmp/luminor-strict-no-ack-final-tcp/call.pcap` | `67a3c8b7cfda493a2121584fd0a8eed40aa4b1968994aa18d748087781a9f78c` |
+| `/var/tmp/luminor-strict-installed-failover/call/call.pcap` | `42977a0a5e7262031928963e07c95f7b8063b351d8dbf9e9a8cf5af23a5304bc` |
 
 ## Evidência inicial da política de codecs
 

@@ -222,6 +222,7 @@ class MediaProfile:
     allowed: tuple[str, ...]
     preferred: tuple[str, ...]
     telephone_event: bool
+    strict_rtp_payloads: bool
     sip_info_to_rtp: bool
     rtp_to_sip_info: bool
     dtmf_info_leg: str | None
@@ -1162,7 +1163,7 @@ def read_media_profiles(settings):
     for name, entry in settings.items():
         if not re.fullmatch(r"[a-z][a-z0-9_-]{0,31}", name):
             raise ValueError("media profile names must be lowercase identifiers")
-        optional = ("allowed_codecs", "preferred_codecs", "telephone_event", "sip_info_to_rtp",
+        optional = ("allowed_codecs", "preferred_codecs", "telephone_event", "strict_rtp_payloads", "sip_info_to_rtp",
                     "rtp_to_sip_info", "dtmf_info_leg")
         fields = ("caller", "callee")
         if isinstance(entry, dict):
@@ -1180,6 +1181,9 @@ def read_media_profiles(settings):
         telephone_event = entry.get("telephone_event", True)
         if type(telephone_event) is not bool:
             raise ValueError(f"{name}: telephone_event must be true or false")
+        strict_rtp_payloads = entry.get("strict_rtp_payloads", not telephone_event)
+        if type(strict_rtp_payloads) is not bool:
+            raise ValueError(f"{name}: strict_rtp_payloads must be true or false")
         sip_info_to_rtp = entry.get("sip_info_to_rtp", False)
         if type(sip_info_to_rtp) is not bool:
             raise ValueError(f"{name}: sip_info_to_rtp must be true or false")
@@ -1195,7 +1199,7 @@ def read_media_profiles(settings):
             raise ValueError(f"{name}: dtmf_info_leg must be caller or callee")
         if dtmf_info_leg and (not telephone_event or sip_info_to_rtp or rtp_to_sip_info):
             raise ValueError(f"{name}: dtmf_info_leg requires telephone_event and is a standalone conversion policy")
-        profiles[name] = MediaProfile(*legs, allowed, preferred, telephone_event,
+        profiles[name] = MediaProfile(*legs, allowed, preferred, telephone_event, strict_rtp_payloads,
                                       sip_info_to_rtp, rtp_to_sip_info, dtmf_info_leg)
     return profiles
 
@@ -1241,6 +1245,8 @@ def render_media_profiles(profiles):
                 flags.append("codec-except-telephone-event")
         elif not profile.telephone_event:
             flags.append("codec-strip-telephone-event")
+        if profile.strict_rtp_payloads:
+            flags.append("strict-payloads")
         if profile.sip_info_to_rtp:
             lines.extend([
                 '        if (!route(luminor_dtmf_sdp)) {',
