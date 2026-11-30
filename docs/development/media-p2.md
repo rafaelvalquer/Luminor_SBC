@@ -15,7 +15,7 @@ Use o perfil TLS mútuo do [guia da P1](trunks-p1.md). Acrescente o objeto `medi
 ]
 ```
 
-`rtp` solicita `RTP/AVP` e `sdes` solicita `RTP/SAVP` com SDES. Uma rota que use SDES exige TLS nas duas pernas para proteger a troca de chaves no SDP. Rotas sem `media_profile` conservam a negociação anterior. Quando o perfil exige SDES no ingresso, o OpenSIPS valida a oferta antes de reservar mídia ou abrir a perna de saída. Quando o perfil exige SDES no egresso, o B2BUA valida cada fluxo ativo da resposta inicial, inclusive em rota direta, e suprime respostas provisórias com SDP. Uma oferta ou resposta incompatível resulta em 488 para o chamador. O B2BUA recusa re-INVITE e UPDATE com SDP em chamadas com SDES, inclusive em rota direta com SDES apenas no ingresso.
+`rtp` solicita `RTP/AVP` e `sdes` solicita `RTP/SAVP` com SDES. Uma rota que use SDES exige TLS nas duas pernas para proteger a troca de chaves no SDP. Rotas sem `media_profile` conservam a negociação anterior. Quando o perfil exige SDES no ingresso, o OpenSIPS valida a oferta antes de reservar mídia ou abrir a perna de saída. Em rotas com SDES, o B2BUA valida o transporte de cada fluxo ativo da resposta inicial no egresso e suprime respostas provisórias com SDP. Após o estabelecimento, cada ponta pode iniciar re-INVITE com SDP compatível com o transporte da sua perna e a lista de codecs do perfil. Ofertas incompatíveis recebem 488. Re-INVITE sem SDP e UPDATE com SDP recebem 488 nas chamadas com SDES.
 
 ## Evidências da bancada
 
@@ -165,7 +165,35 @@ O pacote `0.1.0-lab11` está em `/var/tmp/luminor-reinvite-lab11-final` do cont�
 
 Os ensaios de regressão confirmaram o restabelecimento da mídia após 488, o encerramento das duas pernas quando o RTPengine excedeu o tempo de resposta, a rejeição de chave inválida na chamada inicial, failover UDP e TLS com duas retentativas e CANCEL.
 
-Os modos acima habilitam a passagem da oferta válida somente na configuração temporária da bancada. A configuração publicada ainda recusa re-INVITE SDES. A aceitação de ofertas válidas no fluxo publicado precisa preservar a política de mídia nas duas direções e exigir os módulos com as proteções de oferta e resposta.
+#### Aceitação na configuração gerada
+
+O compilador passou a aplicar a política de oferta da perna que inicia o re-INVITE e a política de resposta da perna que devolve o 2xx. O callback de oferta do RTP Relay identifica a perna destinatária pela tag `To` do diálogo estabelecido. Assim, uma oferta do tronco volta ao chamador pela sessão ancorada. O carregador do instalador aceitou a configuração com os módulos do pacote `0.1.0-lab14` e recusou os do `lab11`, que ainda careciam do validador RTP da perna.
+
+No contêiner Debian 13.7 amd64 sem rede externa, os dois sentidos foram exercitados com SRTP nas duas pernas, só no ingresso e só no egresso. Os seis ensaios usaram a configuração gerada diretamente pelo compilador, completaram 200/ACK, preservaram o transporte de cada perna e receberam 200 pacotes PCMA por sentido antes e depois do re-INVITE. Os tons de 440 e 880 Hz foram identificados em 20 de 20 janelas de áudio, e o BYE zerou a lista NG. Uma oferta SDES contendo apenas PCMU recebeu 488 no perfil restrito a PCMA e preservou o áudio estabelecido.
+
+```bash
+for profile in sdes-both sdes-ingress sdes-egress; do
+  for mode in compatible reverse; do
+    sudo env LUMINOR_LAB_MODULE_DIR="$modules" LUMINOR_LAB_SDES_REINVITE="$mode" \
+      bash lab/run-p1-tls-isolated.sh "/var/tmp/luminor-$mode-$profile" "$profile"
+  done
+done
+```
+
+O pacote candidato e os artefatos estão em `/var/tmp/luminor-reinvite-lab14` no contêiner `luminor-sbc-lab-tests-20261129`. O SHA-256 do `.deb` é `a4cf7497059d33a12cb7a84d81adcd1ae833808f8fc0d537dd7c451c312fbfd8`. Os hashes dos quatro módulos extraídos conferiram com o manifesto.
+
+| Ensaio em `evidence/` | SHA-256 de `call/call.pcap` |
+| --- | --- |
+| `compatible-sdes-both` | `3e8436bab55cd7eda6521261417b3062e241e6130786b7b0ce527d09c5c35d11` |
+| `compatible-sdes-ingress` | `49c96c2bd66dc68fe2d483b1c4e78567c8f62ea5941c0e22e54590245a68ac62` |
+| `compatible-sdes-egress` | `3635b6675d7f3babc67deb405d639c8e6abc718e73f0f97de8b186bc80920595` |
+| `reverse-sdes-both` | `650cafef5b0029b88e56b25ddcd56c412a44dd68cf3308f4004cb59c663ae47f` |
+| `reverse-sdes-ingress` | `870cdf7b7c0d43245ce0ff154b1c1ee6e910dd1523a01c2c87e71ffb2ed42f28` |
+| `reverse-sdes-egress` | `caba4b57b5f7c9cb3884b430aa25d037a456edd64c3bb779d05dc4f95e34cbe4` |
+| `reject-codec` | `7d45d544e58c69b723eda25eba9442ebc20a78e7dbaad11466769db6651f4e92` |
+| `failover-sdes` | `21077bfc1b9d5bab51eb40228253d73867db467de36ed767c50e1eaeef46b767` |
+
+O re-INVITE também foi aceito após duas retentativas de tronco com SDES nas duas pernas. Passaram as regressões de 488 com oferta incompatível ou resposta incompatível, restauração de mídia após recusa do tronco, timeout do RTPengine durante oferta e resposta, SIP 408 e 481, failover UDP e CANCEL. A repetição na VM segue pendente. A tentativa de acesso SSH em 30/11/2026 expirou.
 
 [OpenSIPS RTP Relay](https://docs.opensips.org/manual/3-6/modules/rtp_relay/) · [Protocolo de controle do RTPengine](https://github.com/sipwise/rtpengine/blob/mr12.5/docs/ng_control_protocol.md)
 
@@ -187,7 +215,7 @@ O compilador reconhece `PCMA`, `PCMU`, `G729`, `G722` e `opus`. Os nomes são ex
 
 Este perfil negocia um codec comum sem adicionar um codec ausente da oferta. A variante de transcoding da P0 continua disponível no [guia do laboratório](laboratorio-p0.md). O suporte efetivo de cada codec depende da build e da validação na bancada.
 
-Para a validação, ofereça PCMU, PCMA e um codec fora da lista e verifique no SDP de saída que somente os permitidos aparecem e PCMA vem primeiro. Repita com apenas um codec fora da lista e espere 488 antes da criação da perna de saída. Confirme a preservação ou remoção de `telephone-event` com os dois valores do perfil. A aplicação da política a novas ofertas dentro do diálogo ainda precisa ser verificada. [Operações de SDP do OpenSIPS](https://docs.opensips.org/manual/3-6/modules/sipmsgops/)
+Para a validação, ofereça PCMU, PCMA e um codec fora da lista e verifique no SDP de saída que somente os permitidos aparecem e PCMA vem primeiro. Repita com apenas um codec fora da lista e espere 488 antes da criação da perna de saída. Confirme a preservação ou remoção de `telephone-event` com os dois valores do perfil. A recusa de uma oferta sem codec permitido dentro de um diálogo SDES foi confirmada na bancada. [Operações de SDP do OpenSIPS](https://docs.opensips.org/manual/3-6/modules/sipmsgops/)
 
 ## Limites e contadores do relay
 

@@ -40,11 +40,15 @@ sdes=${LUMINOR_LAB_SDES_CALLEE:-0}
 sdes_caller=${LUMINOR_LAB_SDES_CALLER:-0}
 reject_sdes=${LUMINOR_LAB_REJECT_SDES_ANSWER:-0}
 reinvite=${LUMINOR_LAB_SDES_REINVITE:-0}
-if [[ $reinvite == compatible || $reinvite == relay-timeout || $reinvite == answer-* || $reinvite == peer-reject* ]]; then
+if [[ $reinvite == relay-timeout || $reinvite == answer-* || $reinvite == peer-reject* ]]; then
     [[ $transport == tls && $sdes == 1 && $sdes_caller == 1 && $reject_sdes == 0 ]]
-elif [[ $reinvite == reject-offer ]]; then
+elif [[ $reinvite == compatible || $reinvite == reverse ]]; then
+    [[ $transport == tls && ( $sdes == 1 || $sdes_caller == 1 ) && $reject_sdes == 0 ]]
+elif [[ $reinvite == reject-offer || $reinvite == reject-codec ]]; then
     [[ $transport == tls && $sdes_caller == 1 && $reject_sdes == 0 ]]
 fi
+python_caller=$sdes_caller
+if [[ $reinvite == compatible || $reinvite == reverse ]]; then python_caller=1; fi
 sdes_options=()
 if [[ $reject_sdes != 0 ]]; then
     [[ $transport == tls && $sdes == 1 ]]
@@ -100,6 +104,7 @@ invite = scenario[start:end]
 invite = invite.replace(invite.splitlines()[1], "INVITE [next_url] SIP/2.0", 1)
 to = next(line for line in invite.splitlines() if line.startswith("To:"))
 invite = invite.replace(to, "[last_To:]", 1).replace("CSeq: 1 INVITE", "CSeq: 2 INVITE")
+invite = invite.replace("RTP/AVP", "RTP/SAVP")
 ack_start = scenario.index("  <send", end)
 ack_end = scenario.index("</send>", ack_start) + len("</send>")
 ack = scenario[ack_start:ack_end].replace("CSeq: 1 ACK", "CSeq: 2 ACK")
@@ -128,8 +133,9 @@ fi
 callee=$!
 sleep .5
 kill -0 "$capture" "$callee"
-if [[ $sdes_caller == 1 ]]; then
+if [[ $python_caller == 1 ]]; then
     caller_options=(--caller)
+    if [[ $sdes_caller == 0 ]]; then caller_options+=(--rtp-caller); fi
     if [[ $reject_sdes != 0 ]]; then caller_options+=(--expect-rejection); fi
     if [[ $reinvite != 0 && $reinvite != 1 ]]; then caller_options+=(--reinvite "$reinvite"); fi
     python3 "$scenarios/sdes-uas.py" 192.168.56.10 "$sip_port" "$sbc" "${caller_options[@]}" > uac.log 2>&1
@@ -161,7 +167,7 @@ if [[ $transport == tls ]]; then
         grep -Eh '^m=video 0 RTP/AVP 31[[:space:]]*$' uac_*_messages.log > disabled-video.txt
     fi
     caller_logs=(uac_*_messages.log)
-    if [[ $sdes_caller == 1 ]]; then caller_logs=(uac.log); fi
+    if [[ $python_caller == 1 ]]; then caller_logs=(uac.log); fi
     incoming=$(awk '/^Call-ID:/ {print $2; exit}' "${caller_logs[@]}" | tr -d '\r')
     logs=(uas_*_messages.log)
     if [[ $sdes == 1 || $sdes_caller == 1 ]]; then logs=(uas.log); fi
@@ -171,8 +177,8 @@ if [[ $transport == tls ]]; then
 else
     python3 "$scenarios/check-sip-dialogs.py" call.pcap --sbc "$sbc" --uas "$uas" | tee dialogs.txt
 fi
-if [[ $sdes_caller == 1 ]]; then
-    grep -F "PASS: authenticated and decrypted 200 PCMA packets over SRTP" uac.log
+if [[ $python_caller == 1 ]]; then
+    if [[ $sdes_caller == 1 ]]; then grep -F 'PASS: authenticated and decrypted 200 PCMA packets over SRTP' uac.log; fi
     ffmpeg -v error -f alaw -ar 8000 -ac 1 -i received-uac.alaw received-uac.wav
 else
     python3 "$scenarios/extract-pcma.py" call.pcap received-uac.wav --sbc "$sbc" --endpoint 192.168.56.10 --port 21000
@@ -187,9 +193,12 @@ else
 fi
 python3 "$scenarios/check-pcma-tones.py" received-uac.wav received-uas.wav | tee tones.txt
 if [[ $reinvite == compatible ]]; then
-    grep -Fx 'PASS: caller acknowledged re-INVITE and decrypted 200 more PCMA packets' uac.log
-    grep -Fx 'PASS: destination received and acknowledged re-INVITE and decrypted 200 more PCMA packets' uas.log
-elif [[ $reinvite == reject-offer ]]; then
+    grep -F 'PASS: caller acknowledged re-INVITE and received 200 more PCMA packets' uac.log
+    grep -F 'PASS: destination received and acknowledged re-INVITE and received 200 more PCMA packets' uas.log
+elif [[ $reinvite == reverse ]]; then
+    grep -F 'PASS: caller answered destination re-INVITE and received 200 more PCMA packets' uac.log
+    grep -F 'PASS: destination initiated re-INVITE and received 200 more PCMA packets' uas.log
+elif [[ $reinvite == reject-offer || $reinvite == reject-codec ]]; then
     grep -Fx 'PASS: caller acknowledged rejected re-INVITE and decrypted 200 more PCMA packets' uac.log
 elif [[ $reinvite == relay-timeout ]]; then
     grep -Fx 'PASS: caller acknowledged re-INVITE 503 and decrypted 200 more PCMA packets' uac.log

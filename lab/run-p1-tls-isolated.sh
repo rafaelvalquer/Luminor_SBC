@@ -8,7 +8,7 @@ mode=${2:-valid}
 offer=${LUMINOR_LAB_SDES_OFFER:-secure}
 reinvite=${LUMINOR_LAB_SDES_REINVITE:-0}
 case $mode in
-    valid|invalid-egress|sdes-ingress|sdes-both) ;;
+    valid|invalid-egress|sdes-ingress|sdes-egress|sdes-both) ;;
     *) exit 2 ;;
 esac
 [[ $offer == secure || $mode == sdes-ingress || $mode == sdes-both ]] || exit 2
@@ -48,25 +48,21 @@ profile["tls"] = {
     "ingress_ca": str(directory / "ca.pem"),
     "egress_ca": str(directory / "ca.pem"),
 }
-if sys.argv[2] in ("sdes-ingress", "sdes-both"):
-    callee = "sdes" if sys.argv[2] == "sdes-both" else "rtp"
-    profile["media_profiles"] = {"secure": {"caller": "sdes", "callee": callee, "allowed_codecs": ["PCMA"]}}
+if sys.argv[2].startswith("sdes-"):
+    caller = "rtp" if sys.argv[2] == "sdes-egress" else "sdes"
+    callee = "rtp" if sys.argv[2] == "sdes-ingress" else "sdes"
+    profile["media_profiles"] = {"secure": {"caller": caller, "callee": callee, "allowed_codecs": ["PCMA"]}}
     profile["routes"][0]["media_profile"] = "secure"
 (directory / "profile.json").write_text(json.dumps(profile))
 PY
 python3 engines/opensips/compile-trunks.py "$d/profile.json" --out "$d/generated.cfg"
-if [[ $reinvite == relay-timeout || $reinvite == answer-* || $reinvite == peer-reject* ]]; then
+if [[ $reinvite == relay-timeout || $reinvite == answer-timeout || $reinvite == answer-silent ]]; then
     python3 - "$d/generated.cfg" "$reinvite" <<'PY'
 from pathlib import Path
 import sys
 
 config = Path(sys.argv[1])
 text = config.read_text()
-guard = '(is_method("INVITE") || (is_method("UPDATE") && $rb != NULL)))'
-if text.count(guard) != 1:
-    raise SystemExit("Expected the production B2BUA request guard")
-# Expose only valid SDES re-INVITE to the native media failure path in this namespace.
-text = text.replace(guard, '((is_method("INVITE") && !b2b_has_valid_sdes()) || (is_method("UPDATE") && $rb != NULL)))')
 if sys.argv[2] == "answer-silent":
     module = 'modparam("b2b_entities", "db_mode", 0)\n'
     if text.count(module) != 1:
@@ -123,7 +119,7 @@ for name, alerts in ((None, {"TLSV13_ALERT_CERTIFICATE_REQUIRED"}),
 PY
 tls_options=()
 if [[ $mode == invalid-egress ]]; then tls_options=(--untrusted-egress); fi
-if [[ $reinvite == answer-* ]]; then tls_options=(--listen-caller); fi
+if [[ $reinvite == answer-* || $reinvite == reverse ]]; then tls_options=(--listen-caller); fi
 python3 -u "$repo/lab/sipp/p1-tls-endpoints.py" "$d" "${tls_options[@]}" > tls-endpoints.log 2>&1 &
 proxy=$!; pids+=("$proxy")
 for i in $(seq 1 20); do grep -q READY tls-endpoints.log && break; kill -0 "$proxy"; sleep .1; done
@@ -145,10 +141,11 @@ if [[ $offer != secure ]]; then
     sha256sum rejected-offer.pcap > SHA256SUMS
     exit 0
 fi
-if [[ $mode == sdes-ingress || $mode == sdes-both ]]; then
-    sdes_callee=0
-    if [[ $mode == sdes-both ]]; then sdes_callee=1; fi
-    LUMINOR_LAB_SIP_TRANSPORT=tls LUMINOR_LAB_SDES_CALLER=1 LUMINOR_LAB_SDES_CALLEE=$sdes_callee \
+if [[ $mode == sdes-* ]]; then
+    sdes_caller=1 sdes_callee=1
+    if [[ $mode == sdes-egress ]]; then sdes_caller=0; fi
+    if [[ $mode == sdes-ingress ]]; then sdes_callee=0; fi
+    LUMINOR_LAB_SIP_TRANSPORT=tls LUMINOR_LAB_SDES_CALLER=$sdes_caller LUMINOR_LAB_SDES_CALLEE=$sdes_callee \
         bash "$repo/lab/sipp/verify-published-call.sh" "$out/call" 192.168.56.20
     grep -E '^TLS TLSv1\.[23] .* -> 192\.168\.56\.20:5061$' tls-endpoints.log
     grep -E '^TLS TLSv1\.[23] .* -> 192\.168\.56\.30:5071$' tls-endpoints.log

@@ -782,12 +782,13 @@ def render_routes(routes, listener, digest, secure_profiles, domain_proxy=False)
     return lines
 
 
-def render_b2b_policy(config, domain_proxy=False):
+def render_b2b_policy(config, profiles, domain_proxy=False):
     start = '    if (!b2b_init_request("top hiding")) {'
     if config.count(start) != 1:
         raise ValueError("missing B2BUA setup in the template")
     config = config.replace(start, '''    if ($var(b2b_policy) == 1) {
         if ($var(media_profile) != "") {
+            $b2b_logic.ctx(media_profile) = $var(media_profile);
             $b2b_logic.ctx(failover_rtp_type) = $rtp_relay(type);
             $b2b_logic.ctx(failover_peer_rtp_type) = $rtp_relay_peer(type);
             $b2b_logic.ctx(failover_rtp_flags) = $rtp_relay_ctx(flags);
@@ -801,29 +802,64 @@ def render_b2b_policy(config, domain_proxy=False):
     }
 ''' + start, 1)
     codes = ' || '.join(f'($rs == {code} && $b2b_logic.ctx(failover_{code}) == "1")' for code in RETRYABLE_SIP_RESPONSES)
-    config += '''
-route[luminor_failover_request] {
-    if (($b2b_logic.ctx(failover_peer_rtp_type) == "RTP/SAVP" ||
-        $b2b_logic.ctx(failover_rtp_type) == "RTP/SAVP") &&
-        (is_method("INVITE") || (is_method("UPDATE") && $rb != NULL))) {
-        b2b_send_reply(488, "Secure Media Renegotiation Unavailable");
-        exit;
+    codec_checks = "".join(
+        f'''            if ($b2b_logic.ctx(media_profile) == "{name}" &&
+                !({" || ".join(f'codec_exists("{codec}")' for codec in profile.allowed)})) {{
+                b2b_send_reply(488, "No Supported Audio Codec");
+                exit;
+            }}
+'''
+        for name, profile in sorted(profiles.items()) if profile.uses_sdes and profile.allowed
+    )
+    request_checks = '''    route(luminor_secure_media_leg);
+    if ($var(leg_media) != NULL) {
+        if (is_method("UPDATE") && $rb != NULL) {
+            b2b_send_reply(488, "Secure Media Renegotiation Unavailable");
+            exit;
+        }
+        if (is_method("INVITE")) {
+            if (($var(leg_media) == "RTP/SAVP" && !b2b_has_valid_sdes()) ||
+                ($var(leg_media) == "RTP/AVP" && !b2b_has_valid_rtp())) {
+                b2b_send_reply(488, "Incompatible Media Offer");
+                exit;
+            }
+''' + codec_checks + '''        }
     }
-    b2b_pass_request();
-}
-
-route[luminor_failover_reply] {
-    if (($b2b_logic.ctx(failover_peer_rtp_type) == "RTP/SAVP" &&
-         $b2b_logic.entity(key) == $(b2b_logic.entity(key)[1])) ||
-        ($b2b_logic.ctx(failover_rtp_type) == "RTP/SAVP" &&
-         $b2b_logic.entity(key) == $(b2b_logic.entity(key)[0]))) {
-        if ($rm == "INVITE" && $rs > 100 && $rs < 200 && $rb != NULL) { exit; }
-        if ($rm == "INVITE" && $rs >= 200 && $rs < 300) {
-            b2b_handle_reply("require-sdes-answer");
+''' if profiles else ""
+    reply_checks = '''    route(luminor_secure_media_leg);
+    if ($rm == "INVITE" && $var(leg_media) != NULL) {
+        if ($rs > 100 && $rs < 200 && $rb != NULL) { exit; }
+        if ($rs >= 200 && $rs < 300) {
+            if ($var(leg_media) == "RTP/SAVP") {
+                b2b_handle_reply("require-sdes-answer");
+            } else {
+                b2b_handle_reply("require-rtp-answer");
+            }
             exit;
         }
     }
-    if ($rm == "INVITE" && $b2b_logic.ctx(failover_uris) != NULL &&
+''' if profiles else ""
+    if profiles:
+        config += '''
+route[luminor_secure_media_leg] {
+    $var(leg_media) = NULL;
+    if ($b2b_logic.ctx(failover_rtp_type) == "RTP/SAVP" ||
+        $b2b_logic.ctx(failover_peer_rtp_type) == "RTP/SAVP") {
+        if ($b2b_logic.entity(key) == $(b2b_logic.entity(key)[0])) {
+            $var(leg_media) = $b2b_logic.ctx(failover_rtp_type);
+        } else if ($b2b_logic.entity(key) == $(b2b_logic.entity(key)[1])) {
+            $var(leg_media) = $b2b_logic.ctx(failover_peer_rtp_type);
+        }
+    }
+}
+'''
+    config += '''
+route[luminor_failover_request] {
+''' + request_checks + '''    b2b_pass_request();
+}
+
+route[luminor_failover_reply] {
+''' + reply_checks + '''    if ($rm == "INVITE" && $b2b_logic.ctx(failover_uris) != NULL &&
         $b2b_logic.entity(key) == $(b2b_logic.entity(key)[1])) {
         if (''' + codes + ''') {
             $var(retry_uri) = $(b2b_logic.ctx(failover_uris){s.select,0,|});
@@ -1157,7 +1193,7 @@ def compile_profile(profile, config):
     mappings = read_response_code_map(profile.get("response_code_map", {}))
     if any(route.media in secure_profiles or (route.group and route.group.failover_retries) for route in routes):
         destinations.insert(0, '$var(b2b_policy) = 0;')
-        config = render_b2b_policy(config, domain_proxy)
+        config = render_b2b_policy(config, {name: profiles[name] for name in secure_profiles}, domain_proxy)
     if response_rules or mappings:
         config = render_response_hmr(config, response_rules, mappings)
         if not header_rules:

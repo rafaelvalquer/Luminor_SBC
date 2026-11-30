@@ -1,0 +1,35 @@
+--- a/modules/rtp_relay/rtp_relay_ctx.c
++++ b/modules/rtp_relay/rtp_relay_ctx.c
+@@ -761,6 +761,24 @@
+ 		LM_ERR("could not parse To header\n");
+ 		goto failed;
+ 	}
++	if (anchored_invite && ctx->established && get_to(p->req)->tag_value.len) {
++		str *tag = &get_to(p->req)->tag_value;
++
++		/* The outgoing To tag identifies the recipient. Its peer is
++		 * the offerer in either direction of the established dialog. */
++		sess = ctx->established;
++		if (sess->legs[RTP_RELAY_CALLEE] &&
++				str_match(&sess->legs[RTP_RELAY_CALLEE]->tag, tag)) {
++			ltype = RTP_RELAY_CALLER;
++		} else if (sess->legs[RTP_RELAY_CALLER] &&
++				str_match(&sess->legs[RTP_RELAY_CALLER]->tag, tag)) {
++			ltype = RTP_RELAY_CALLEE;
++		} else {
++			LM_ERR("no established RTP leg for local re-INVITE\n");
++			goto failed;
++		}
++		goto session_selected;
++	}
+ 	peer_leg = rtp_relay_get_peer_leg_ctx(ctx, p->req);
+ 	if (!peer_leg) {
+ 		LM_ERR("could not find a pending peer leg!\n");
+@@ -819,6 +837,7 @@
+ 		}
+ 	}
+ 
++session_selected:
+ 	/* force the to&from tags */
+ 	if (!ctx->from_tag.len) {
+ 		/* to-tag is always the B2B key */

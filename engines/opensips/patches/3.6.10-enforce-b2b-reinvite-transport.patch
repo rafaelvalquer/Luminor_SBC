@@ -1,0 +1,105 @@
+--- a/modules/b2b_logic/b2b_logic.c
++++ b/modules/b2b_logic/b2b_logic.c
+@@ -200,6 +200,8 @@
+ 
+ static const cmd_export_t cmds[]=
+ {
++	{"b2b_has_valid_rtp", (cmd_function)b2b_has_valid_rtp, {{0,0,0}},
++		REQUEST_ROUTE},
+ 	{"b2b_has_valid_sdes", (cmd_function)b2b_has_valid_sdes, {{0,0,0}},
+ 		REQUEST_ROUTE},
+ 	{"b2b_init_request", (cmd_function)b2bl_script_init_request, {
+@@ -957,6 +959,7 @@
+ 	str_init("map-502"),
+ 	str_init("map-503"),
+ 	str_init("map-504"),
++	str_init("require-rtp-answer"),
+ 	STR_NULL
+ };
+ 
+--- a/modules/b2b_logic/b2b_logic.h
++++ b/modules/b2b_logic/b2b_logic.h
+@@ -88,6 +88,7 @@
+ #define B2BL_RPL_FLAG_MAP_502                      (1<<4)
+ #define B2BL_RPL_FLAG_MAP_503                      (1<<5)
+ #define B2BL_RPL_FLAG_MAP_504                      (1<<6)
++#define B2BL_RPL_FLAG_REQUIRE_RTP_ANSWER           (1<<7)
+ 
+ /* modes to write in db */
+ #define NO_DB         0
+@@ -246,6 +247,7 @@
+ void b2bl_db_init(void);
+ 
+ int b2b_has_valid_sdes(struct sip_msg *msg);
++int b2b_has_valid_rtp(struct sip_msg *msg);
+ 
+ int b2b_get_local_contact(struct sip_msg *msg, str *from_uri, str *local_contact);
+ 
+--- a/modules/b2b_logic/logic.c
++++ b/modules/b2b_logic/logic.c
+@@ -879,8 +879,8 @@
+ 	return &c->uri;
+ }
+ 
+-/* Require an SDES key on each active stream, not merely somewhere in the body. */
+-static int valid_sdes(struct sip_msg *msg)
++/* Check every active stream against the leg's transport policy. */
++static int valid_media_transport(struct sip_msg *msg, int secure)
+ {
+ 	sdp_info_t *sdp = parse_sdp(msg);
+ 	sdp_stream_cell_t *stream;
+@@ -889,6 +889,7 @@
+ 	int audio = 0;
+ 	static const str crypto = str_init("crypto");
+ 	static const str savp = str_init("RTP/SAVP");
++	static const str avp = str_init("RTP/AVP");
+ 	static const str audio_media = str_init("audio");
+ 
+ 	if (!sdp || sdp->sessions_num != 1)
+@@ -898,8 +899,11 @@
+ 			return 0;
+ 		if (!port)
+ 			continue;
+-		if (!str_match(&stream->transport, &savp))
++		if (!str_match(&stream->transport, secure ? &savp : &avp))
+ 			return 0;
++		audio |= str_match(&stream->media, &audio_media);
++		if (!secure)
++			continue;
+ 		for (attr = stream->attr; attr; attr = attr->next) {
+ 			const char *p = attr->value.s, *end;
+ 			str tag;
+@@ -928,14 +932,18 @@
+ 		}
+ 		if (!attr)
+ 			return 0;
+-		audio |= str_match(&stream->media, &audio_media);
+ 	}
+ 	return audio;
+ }
+ 
+ int b2b_has_valid_sdes(struct sip_msg *msg)
+ {
+-	return valid_sdes(msg) ? 1 : -1;
++	return valid_media_transport(msg, 1) ? 1 : -1;
++}
++
++int b2b_has_valid_rtp(struct sip_msg *msg)
++{
++	return valid_media_transport(msg, 0) ? 1 : -1;
+ }
+ 
+ int _b2b_handle_reply(struct sip_msg *msg, b2bl_tuple_t *tuple,
+@@ -999,10 +1007,10 @@
+ 
+ 	peer = entity->peer;
+ 
+-	if ((flags & B2BL_RPL_FLAG_REQUIRE_SDES_ANSWER) &&
++	if ((flags & (B2BL_RPL_FLAG_REQUIRE_SDES_ANSWER | B2BL_RPL_FLAG_REQUIRE_RTP_ANSWER)) &&
+ 			method_value == METHOD_INVITE && statuscode >= 200 && statuscode < 300 &&
+ 			(entity->type == B2B_CLIENT || entity->state == B2BL_ENT_CONFIRMED) &&
+-			!valid_sdes(msg)) {
++			!valid_media_transport(msg, flags & B2BL_RPL_FLAG_REQUIRE_SDES_ANSWER)) {
+ 		if (entity->state == B2BL_ENT_CONFIRMED)
+ 			reject_renegotiation = 1;
+ 		else

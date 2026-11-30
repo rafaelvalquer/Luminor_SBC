@@ -392,7 +392,7 @@ sudo env LUMINOR_LAB_MODULE_DIR="$modules" LUMINOR_LAB_COMPILED=1 \
 
 Repita com `LUMINOR_LAB_FAILOVER_RETRIES=1` para uma tentativa alternativa. Use `LUMINOR_LAB_REJECT_SDES_ANSWER=1` para resposta RTP/AVP ou `LUMINOR_LAB_REJECT_SDES_ANSWER=bad-key` para chave inválida. Consulte `rejected-answer.txt`, `uas.log` e `sessions-after.json` nos casos negativos. Mantenha os artefatos brutos em diretórios de acesso restrito, pois os logs SIP de bancada podem conter chaves efêmeras.
 
-Nos dois casos negativos, o chamador confirmou 488 com ACK. O destino recebeu ACK e BYE, e a lista NG ficou vazia. Passaram também os controles PCMA por TLS e UDP, SDES apenas no ingresso em rota direta e com dois retries, recusa de resposta incompatível e recusa de re-INVITE com SDES no egresso, além dos quatro testes offline dos utilitários de captura. Renegociação compatível continua pendente.
+Nos dois casos negativos, o chamador confirmou 488 com ACK. O destino recebeu ACK e BYE, e a lista NG ficou vazia. Passaram também os controles PCMA por TLS e UDP, SDES apenas no ingresso em rota direta e com dois retries, recusa de resposta incompatível e recusa de re-INVITE com SDES no egresso, além dos quatro testes offline dos utilitários de captura. O pacote seguinte confirmou o re-INVITE compatível após duas retentativas. [Ensaio P2](media-p2.md#aceitação-na-configuração-gerada)
 
 | Ensaio em `/var/tmp` do contêiner | SHA-256 de `call/call.pcap` |
 | --- | --- |
