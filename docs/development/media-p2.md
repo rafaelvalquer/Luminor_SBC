@@ -15,7 +15,7 @@ Use o perfil TLS mútuo do [guia da P1](trunks-p1.md). Acrescente o objeto `medi
 ]
 ```
 
-`rtp` solicita `RTP/AVP` e `sdes` solicita `RTP/SAVP` com SDES. Uma rota que use SDES exige TLS nas duas pernas para proteger a troca de chaves no SDP. Rotas sem `media_profile` conservam a negociação anterior. Quando o perfil exige SDES no egresso, o B2BUA valida cada fluxo ativo da resposta inicial, inclusive em rota direta. Uma resposta incompatível resulta em 488 para o chamador. A política suprime respostas provisórias com SDP. Durante a chamada, recusa re-INVITE e recusa UPDATE quando contém SDP.
+`rtp` solicita `RTP/AVP` e `sdes` solicita `RTP/SAVP` com SDES. Uma rota que use SDES exige TLS nas duas pernas para proteger a troca de chaves no SDP. Rotas sem `media_profile` conservam a negociação anterior. Quando o perfil exige SDES no ingresso, o OpenSIPS valida a oferta antes de reservar mídia ou abrir a perna de saída. Quando o perfil exige SDES no egresso, o B2BUA valida cada fluxo ativo da resposta inicial, inclusive em rota direta. Uma oferta ou resposta incompatível resulta em 488 para o chamador. Para chamadas com a política de validação de egresso, respostas provisórias com SDP são suprimidas, re-INVITE é recusado e UPDATE com SDP também é recusado.
 
 ## Evidências da bancada
 
@@ -37,6 +37,23 @@ Com os módulos candidatos, execute `sudo env LUMINOR_LAB_MODULE_DIR="$modules" 
 | `luminor-p2-direct-success` | `d29509fa6adc19b93056d9b27da312222b720c8004d49b697d469e861f4c067d` |
 
 Passaram as regressões de SDES apenas no ingresso, SDES duplo com dois retries, preservação do cabeçalho configurado na resposta 486, mapeamento de 503 para 502 após esgotar alternativas e os quatro testes offline dos utilitários de captura.
+
+### Recusa de oferta incompatível no ingresso
+
+Em 29/11/2026, no contêiner Debian 13.7 amd64 sem rede externa, o controle anterior à correção tentou abrir uma conexão com o tronco de saída após receber RTP/AVP em uma rota que exigia SDES. A correção reutiliza o validador do B2BUA para exigir RTP/SAVP e chave SDES em cada fluxo ativo da oferta, incluindo pelo menos um fluxo de áudio. A recusa ocorre antes do RTPengine. Instale um pacote de módulos que exporte `b2b_has_valid_sdes()` antes de aplicar a nova configuração em rotas com SDES no ingresso.
+
+Para reproduzir, use os módulos extraídos do pacote `0.1.0-lab7` com o OpenSIPS 3.6.10-1 e diretórios de saída distintos.
+
+```bash
+for variant in plain no-key bad-key mixed empty; do
+  sudo env LUMINOR_LAB_MODULE_DIR="$modules" LUMINOR_LAB_SDES_OFFER="$variant" \
+    bash lab/run-p1-tls-isolated.sh "/var/tmp/luminor-sdes-offer-$variant" sdes-ingress
+done
+```
+
+Nos cinco casos, o chamador recebeu 488 e confirmou com ACK. O PCAP não registrou tráfego com o tronco de saída, mídia do chamador ou datagramas para o controle NG durante a tentativa. A consulta posterior retornou zero sessões. Os diretórios `plain`, `no-key`, `bad-key`, `mixed` e `empty` em `/var/tmp/luminor-sdes-offer-check` do contêiner `luminor-sbc-lab-tests-20261129` contêm PCAP, `SHA256SUMS` e o resultado NG. O SHA-256 do `.deb` testado em `/var/tmp/luminor-sdes-offer-lab7` é `938bc4afe0e0fbf9177f47d358ec6f7b2456eb06eec40835a7ae597f6345b2bd`. Os hashes dos quatro módulos extraídos conferiram com o manifesto do pacote.
+
+O carregador do instalador aprovou a configuração com os módulos do `.deb`. As regressões confirmaram SDES no ingresso com RTP no egresso, SDES nas duas pernas, dois destinos alternativos após 503, recusa de resposta com chave inválida e failover em UDP. Os casos válidos completaram 200 pacotes PCMA por sentido e os tons esperados. Também passaram quatro testes offline dos utilitários de captura.
 
 [OpenSIPS RTP Relay](https://docs.opensips.org/manual/3-6/modules/rtp_relay/) · [Protocolo de controle do RTPengine](https://github.com/sipwise/rtpengine/blob/mr12.5/docs/ng_control_protocol.md)
 

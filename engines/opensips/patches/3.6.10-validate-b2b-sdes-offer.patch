@@ -1,0 +1,54 @@
+--- a/modules/b2b_logic/b2b_logic.h
++++ b/modules/b2b_logic/b2b_logic.h
+@@ -245,6 +245,8 @@
+ 		str *logic_key, void* param, int flags);
+ void b2bl_db_init(void);
+
++int b2b_has_valid_sdes(struct sip_msg *msg);
++
+ int b2b_get_local_contact(struct sip_msg *msg, str *from_uri, str *local_contact);
+
+ void new_ent_ctx_destroy(void *e);
+--- a/modules/b2b_logic/b2b_logic.c
++++ b/modules/b2b_logic/b2b_logic.c
+@@ -200,6 +200,8 @@
+
+ static const cmd_export_t cmds[]=
+ {
++	{"b2b_has_valid_sdes", (cmd_function)b2b_has_valid_sdes, {{0,0,0}},
++		REQUEST_ROUTE},
+ 	{"b2b_init_request", (cmd_function)b2bl_script_init_request, {
+ 		{CMD_PARAM_STR, fixup_init_id, 0},
+ 		{CMD_PARAM_STR|CMD_PARAM_OPT|CMD_PARAM_FIX_NULL,
+--- a/modules/b2b_logic/logic.c
++++ b/modules/b2b_logic/logic.c
+@@ -869,7 +869,7 @@
+ }
+
+ /* Require an SDES key on each active stream, not merely somewhere in the body. */
+-static int valid_sdes_answer(struct sip_msg *msg)
++static int valid_sdes(struct sip_msg *msg)
+ {
+ 	sdp_info_t *sdp = parse_sdp(msg);
+ 	sdp_stream_cell_t *stream;
+@@ -922,6 +922,11 @@
+ 	return audio;
+ }
+
++int b2b_has_valid_sdes(struct sip_msg *msg)
++{
++	return valid_sdes(msg) ? 1 : -1;
++}
++
+ int _b2b_handle_reply(struct sip_msg *msg, b2bl_tuple_t *tuple,
+ 	b2bl_entity_id_t *entity, b2bl_entity_id_t **entity_head, unsigned int flags)
+ {
+@@ -986,7 +991,7 @@
+ 	if ((flags & B2BL_RPL_FLAG_REQUIRE_SDES_ANSWER) &&
+ 			method_value == METHOD_INVITE && statuscode >= 200 && statuscode < 300 &&
+ 			entity->type == B2B_CLIENT && entity->state != B2BL_ENT_CONFIRMED &&
+-			!valid_sdes_answer(msg))
++			!valid_sdes(msg))
+ 		flags |= B2BL_RPL_FLAG_REJECT_INITIAL_ANSWER;
+
+ 	if (flags & B2BL_RPL_FLAG_REJECT_INITIAL_ANSWER) {

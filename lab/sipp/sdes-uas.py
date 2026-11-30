@@ -135,7 +135,7 @@ def run(address, signaling_port, sbc, answer_mode):
                   else "PASS: authenticated and decrypted 200 PCMA packets over SRTP")
 
 
-def run_caller(sbc, signaling_port, expect_rejection):
+def run_caller(sbc, signaling_port, expect_rejection, offer_mode):
     address = "192.168.56.10"
     target = f"sips:7000@{sbc}:5061"
     call_id = os.urandom(16).hex() + "@" + address
@@ -167,12 +167,22 @@ def run_caller(sbc, signaling_port, expect_rejection):
                          f"c=IN IP4 {address}", "t=0 0", "m=audio 21000 RTP/SAVP 8",
                          "a=rtpmap:8 PCMA/8000", "a=sendrecv",
                          f"a=crypto:1 AES_CM_128_HMAC_SHA1_80 inline:{base64.b64encode(key).decode()}", ""))
+    if offer_mode in ("plain", "no-key"):
+        offer = re.sub(r"^a=crypto:[^\r\n]*\r\n", "", offer, flags=re.M)
+        if offer_mode == "plain":
+            offer = offer.replace("RTP/SAVP", "RTP/AVP")
+    elif offer_mode == "bad-key":
+        offer = re.sub(r"inline:[A-Za-z0-9+/=]+", "inline:" + "!" * 40, offer)
+    elif offer_mode == "mixed":
+        offer += "m=video 21002 RTP/AVP 31\r\na=rtpmap:31 H261/90000\r\n"
+    elif offer_mode == "empty":
+        offer = ""
     with socket.create_connection((sbc, signaling_port), 10) as connection, \
             connection.makefile("rb") as stream, socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as media:
         media.bind((address, 21000))
         media.settimeout(6)
         branch = send(connection, "INVITE", target, f"<{target}>", 1, offer)
-        if expect_rejection:
+        if expect_rejection or offer_mode != "secure":
             headers, _ = final_response(stream, expected="488")
             send(connection, "ACK", target, headers["to"], 1, branch=branch)
             print("PASS: caller received and acknowledged final 488")
@@ -207,10 +217,11 @@ if __name__ == "__main__":
     parser.add_argument("--answer-mode", choices=("plain", "mixed", "no-key", "bad-key", "secure", "disabled-video", "rtp"), default="secure")
     parser.add_argument("--caller", action="store_true")
     parser.add_argument("--expect-rejection", action="store_true")
+    parser.add_argument("--offer-mode", choices=("secure", "plain", "no-key", "bad-key", "mixed", "empty"), default="secure")
     args = parser.parse_args()
     if args.caller:
-        run_caller(args.sbc, args.signaling_port, args.expect_rejection)
+        run_caller(args.sbc, args.signaling_port, args.expect_rejection, args.offer_mode)
     else:
-        if args.expect_rejection:
-            parser.error("--expect-rejection requires --caller")
+        if args.expect_rejection or args.offer_mode != "secure":
+            parser.error("--expect-rejection and --offer-mode require --caller")
         run(args.address, args.signaling_port, args.sbc, args.answer_mode)

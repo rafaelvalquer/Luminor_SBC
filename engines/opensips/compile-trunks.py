@@ -1010,6 +1010,13 @@ def render_media_profiles(profiles):
                 '        $rtp_relay = "replace-origin replace-session-connection RTP/AVP";',
                 '        $rtp_relay_peer = "replace-origin replace-session-connection RTP/SAVP";',
             ])
+        if profile.caller == "sdes":
+            lines.extend([
+                '        if (!b2b_has_valid_sdes()) {',
+                '            send_reply(488, "SDES Required");',
+                '            exit;',
+                '        }',
+            ])
         flags = ["DTLS=off"] if profile.uses_sdes else []
         if profile.allowed:
             checks = " || ".join(f'codec_exists("{codec}")' for codec in profile.allowed)

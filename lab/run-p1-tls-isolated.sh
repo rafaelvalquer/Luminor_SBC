@@ -5,10 +5,12 @@ umask 077
 repo=$(cd -- "$(dirname -- "$0")/.." && pwd)
 out=$(realpath -m -- "${1:?use a new evidence directory}")
 mode=${2:-valid}
+offer=${LUMINOR_LAB_SDES_OFFER:-secure}
 case $mode in
     valid|invalid-egress|sdes-ingress|sdes-both) ;;
     *) exit 2 ;;
 esac
+[[ $offer == secure || $mode == sdes-ingress || $mode == sdes-both ]] || exit 2
 if [[ ${3:-} != --inside ]]; then
     exec unshare --net -- "$BASH" "$0" "$out" "$mode" --inside
 fi
@@ -88,6 +90,23 @@ python3 -u "$repo/lab/sipp/p1-tls-endpoints.py" "$d" "${tls_options[@]}" > tls-e
 proxy=$!; pids+=("$proxy")
 for i in $(seq 1 20); do grep -q READY tls-endpoints.log && break; kill -0 "$proxy"; sleep .1; done
 grep READY tls-endpoints.log
+if [[ $offer != secure ]]; then
+    tcpdump --immediate-mode -ni lo -U -s0 -w rejected-offer.pcap 'tcp port 5061 or udp' > tcpdump.log 2>&1 &
+    capture=$!; pids+=("$capture")
+    for i in $(seq 1 30); do grep -q 'listening on' tcpdump.log && break; kill -0 "$capture"; sleep .1; done
+    grep -q 'listening on' tcpdump.log
+    python3 "$repo/lab/sipp/sdes-uas.py" 192.168.56.10 5070 192.168.56.20 --caller --offer-mode "$offer" | tee rejected-offer.log
+    kill -TERM "$capture"; wait "$capture"
+    unset 'pids[-1]'
+    tshark -r rejected-offer.pcap \
+        -Y 'ip.addr == 192.168.56.30 || (udp && ip.addr == 192.168.56.10) || udp.dstport == 2223' \
+        -T fields -e frame.number > unexpected-traffic.txt
+    test ! -s unexpected-traffic.txt
+    python3 "$repo/lab/rtpengine_ng.py" list | tee sessions-after.json
+    python3 -c 'import json, sys; result = json.load(sys.stdin); assert result["result"] == "ok" and not result["calls"]' < sessions-after.json
+    sha256sum rejected-offer.pcap > SHA256SUMS
+    exit 0
+fi
 if [[ $mode == sdes-ingress || $mode == sdes-both ]]; then
     sdes_callee=0
     if [[ $mode == sdes-both ]]; then sdes_callee=1; fi
