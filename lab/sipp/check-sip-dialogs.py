@@ -18,26 +18,37 @@ def read_signaling(capture, fields=FIELDS, display_filter="sip && ip"):
     return list(csv.reader(output.splitlines(), delimiter="\t"))
 
 
-def check_leg(rows, caller, callee):
+def check_leg(rows, caller, callee, reinvite_origin=None, rejected_seq=None):
     messages = [
         (src == caller, call_id, seq, method, status)
         for src, dst, call_id, seq, method, status in rows
         if call_id and ((src, dst) == (caller, callee) or (src, dst) == (callee, caller))
     ]
-    invites = {(call_id, seq) for forward, call_id, seq, method, status in messages
-               if forward and seq and method == "INVITE" and not status}
-    if len(invites) != 1:
-        raise ValueError(f"{caller} → {callee}: expected one initial INVITE, got {len(invites)}")
-    (call_id, invite_seq), = invites
-    required = [(True, call_id, invite_seq, "INVITE", ""),
-                (False, call_id, invite_seq, "INVITE", "200"),
-                (True, call_id, invite_seq, "ACK", "")]
+    invites = list(dict.fromkeys((forward, call_id, seq) for forward, call_id, seq, method, status in messages
+                                 if seq and method == "INVITE" and not status and
+                                 (forward or reinvite_origin is not None)))
+    if not invites or not invites[0][0]:
+        raise ValueError(f"{caller} → {callee}: missing initial INVITE")
+    _, call_id, _ = invites[0]
+    if reinvite_origin is None:
+        if len(invites) != 1:
+            raise ValueError(f"{caller} → {callee}: expected one initial INVITE, got {len(invites)}")
+    else:
+        forward = reinvite_origin == caller
+        if (len(invites) != 2 + bool(rejected_seq) or
+                any(invite[:2] != (forward, call_id) for invite in invites[1:]) or
+                (rejected_seq and invites[1][2] != rejected_seq)):
+            raise ValueError(f"{caller} ↔ {callee}: unexpected re-INVITE transactions on {call_id}")
     cursor = 0
-    for step in required:
-        try:
-            cursor = messages.index(step, cursor) + 1
-        except ValueError:
-            raise ValueError(f"{caller} → {callee}: missing {step[4] or 'request'} {step[3]}") from None
+    for index, (forward, dialog, seq) in enumerate(invites):
+        status = "488" if rejected_seq and index == 1 else "200"
+        for step in ((forward, dialog, seq, "INVITE", ""),
+                     (not forward, dialog, seq, "INVITE", status),
+                     (forward, dialog, seq, "ACK", "")):
+            try:
+                cursor = messages.index(step, cursor) + 1
+            except ValueError:
+                raise ValueError(f"{caller} ↔ {callee}: missing {step[4] or 'request'} {step[3]}") from None
     for index, (forward, leg_id, seq, method, status) in enumerate(messages[cursor:], start=cursor):
         if leg_id == call_id and seq and method == "BYE" and not status:
             if (not forward, call_id, seq, "BYE", "200") in messages[index + 1:]:
@@ -87,7 +98,7 @@ def check_info_from_rtp(capture, uac, sbc, uas, inbound, outbound):
         raise ValueError("expected one INFO and one matching 200 per B2BUA dialog")
 
 
-def check_mixed_info(capture, info, sbc, rtp, dialog, info_leg):
+def check_mixed_info(capture, info, sbc, rtp, dialog, info_leg, reinvite_from=None):
     rows = read_signaling(capture, FIELDS + ("sip.Content-Type", "sip.msg_body"),
                           'sip.CSeq.method == "INFO" && ip')
     sent_digit, sent_duration, received_digit, received_duration = (
@@ -108,13 +119,36 @@ def check_mixed_info(capture, info, sbc, rtp, dialog, info_leg):
     if sorted(row[:6] for row in rows) != sorted(expected):
         raise ValueError("unexpected INFO or response on mixed DTMF call")
     sdp = read_signaling(capture, ("ip.src", "ip.dst", "sip.CSeq.method", "sip.Status-Code"),
-                         'sdp.mime.type == "telephone-event" && sip.CSeq.method == "INVITE"')
-    expected_sdp = ([rtp, sbc, "INVITE", ""], [sbc, rtp, "INVITE", "200"]) if info_leg == "callee" else (
+                         'sdp.mime.type == "telephone-event" && sip.CSeq.method == "INVITE" && sdp.media.port != 27000')
+    expected_sdp = [[rtp, sbc, "INVITE", ""], [sbc, rtp, "INVITE", "200"]] if info_leg == "callee" else [
         [sbc, rtp, "INVITE", ""], [rtp, sbc, "INVITE", "200"]
-    )
+    ]
+    if reinvite_from:
+        source, destination = (sbc, rtp) if reinvite_from == info_leg else (rtp, sbc)
+        expected_sdp.extend([[source, destination, "INVITE", ""], [destination, source, "INVITE", "200"]])
     if sorted(sdp) != sorted(expected_sdp):
         raise ValueError(f"unexpected telephone-event negotiation: {sdp}")
     print(f"PASS: INFO and matching 200 only on the {info_leg} dialog, telephone-event only on the other leg")
+
+
+def check_reinvite_media(capture, uac, sbc, uas, initiator):
+    ports = read_signaling(capture, ("ip.src", "ip.dst", "sdp.media.port"),
+                           'sdp && sip.CSeq.method == "INVITE"')
+    for endpoint, old, new in ((uac, "25000", "21000"), (uas, "26000", "22000")):
+        advertised = [port for src, dst, port in ports if src == endpoint and dst == sbc]
+        expected = [old, "27000", new] if endpoint == initiator else [old, new]
+        if advertised != expected:
+            raise ValueError(f"{endpoint}: expected SDP ports {expected}, got {advertised}")
+    timeline = read_signaling(capture, ("sip.Method", "sip.CSeq.method", "rtp.p_type"),
+                              'sip.Method == "ACK" || sip.CSeq.method == "INFO" || rtp')
+    last_ack = max(index for index, row in enumerate(timeline) if row[0] == "ACK")
+    if any(method == "INFO" or payload for _, method, payload in timeline[:last_ack]):
+        raise ValueError("expected mixed DTMF and RTP to start after the re-INVITE ACK")
+    stale = read_signaling(capture, ("udp.dstport",), "udp.dstport in {25000, 26000, 27000}")
+    if stale:
+        raise ValueError(f"media reached old or rejected ports: {stale}")
+    print("PASS: incompatible re-INVITE rejected locally with 488 and ACK")
+    print("PASS: compatible re-INVITE and ACK on both dialogs before DTMF, media ports changed to 21000 and 22000")
 
 
 def main():
@@ -127,13 +161,19 @@ def main():
     info.add_argument("--verify-info", action="store_true")
     info.add_argument("--verify-info-from-rtp", action="store_true")
     info.add_argument("--mixed-info-leg", choices=("caller", "callee"))
+    parser.add_argument("--reinvite-from", choices=("caller", "callee"))
     args = parser.parse_args()
     if len({args.uac, args.sbc, args.uas}) != 3:
         parser.error("use three distinct IPv4 addresses")
+    if args.reinvite_from and not args.mixed_info_leg:
+        parser.error("--reinvite-from requires --mixed-info-leg")
     try:
         rows = read_signaling(args.capture)
-        inbound = check_leg(rows, str(args.uac), str(args.sbc))
-        outbound = check_leg(rows, str(args.sbc), str(args.uas))
+        uac, sbc, uas = str(args.uac), str(args.sbc), str(args.uas)
+        origins = {"caller": (uac, sbc), "callee": (sbc, uas)}
+        ingress_origin, egress_origin = origins.get(args.reinvite_from, (None, None))
+        inbound = check_leg(rows, uac, sbc, ingress_origin, "2" if args.reinvite_from == "caller" else None)
+        outbound = check_leg(rows, sbc, uas, egress_origin, "8" if args.reinvite_from == "callee" else None)
         if inbound == outbound:
             raise ValueError("expected distinct SIP Call-IDs")
         if args.verify_info:
@@ -141,9 +181,11 @@ def main():
         if args.verify_info_from_rtp:
             check_info_from_rtp(args.capture, str(args.uac), str(args.sbc), str(args.uas), inbound, outbound)
         if args.mixed_info_leg == "caller":
-            check_mixed_info(args.capture, str(args.uac), str(args.sbc), str(args.uas), inbound, "caller")
+            check_mixed_info(args.capture, uac, sbc, uas, inbound, "caller", args.reinvite_from)
         elif args.mixed_info_leg == "callee":
-            check_mixed_info(args.capture, str(args.uas), str(args.sbc), str(args.uac), outbound, "callee")
+            check_mixed_info(args.capture, uas, sbc, uac, outbound, "callee", args.reinvite_from)
+        if args.reinvite_from:
+            check_reinvite_media(args.capture, uac, sbc, uas, uac if args.reinvite_from == "caller" else uas)
     except (OSError, subprocess.CalledProcessError, ValueError) as exc:
         print(f"FAIL: {exc}")
         return 1

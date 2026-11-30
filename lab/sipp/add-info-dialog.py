@@ -74,6 +74,107 @@ def replace_once(text, old, new):
     return text.replace(old, new, 1)
 
 
+def add_reinvite(uac, uas, info_leg, initiator):
+    caller = uac.read_text()
+    callee = uas.read_text()
+    if info_leg == "callee":
+        caller = replace_once(caller, '  <recv response="200" rrs="true" timeout="10000"/>', initial_to_capture())
+        caller = replace_once(caller, "[last_To:]\nCall-ID: [call_id]\nCSeq: 2 BYE",
+                              "To: [$6]\nCall-ID: [call_id]\nCSeq: 2 BYE")
+    else:
+        caller = replace_once(caller, "[last_To:]\nCall-ID: [call_id]\nCSeq: 2 INFO",
+                              "To: [$6]\nCall-ID: [call_id]\nCSeq: 2 INFO")
+    if initiator == "caller":
+        caller = replace_once(caller, "CSeq: 3 BYE", "CSeq: 5 BYE") if info_leg == "caller" else (
+            replace_once(caller, "CSeq: 2 BYE", "CSeq: 4 BYE")
+        )
+        if info_leg == "caller":
+            caller = replace_once(caller, "CSeq: 2 INFO", "CSeq: 4 INFO")
+    elif info_leg == "caller":
+        callee = replace_once(callee, '  <recv request="INVITE"/>', UAS_INVITE)
+
+    for file, text, leg, ip_user, old_port in (
+        (uac, caller, "caller", 6000, 25000),
+        (uas, callee, "callee", 7000, 26000),
+    ):
+        start = text.index("v=0\n")
+        end = text.index("  ]]></send>", start)
+        original_sdp = text[start:end]
+        next_sdp = replace_once(original_sdp, "o=sipp 1 1", "o=sipp 1 2")
+        old_sdp = original_sdp.replace("[rtpstream_audio_port]", str(old_port)).replace("[media_port]", str(old_port))
+        text = replace_once(text, original_sdp, old_sdp)
+        contact = f"Contact: <sip:{ip_user}@[local_ip]:[local_port];transport=[transport]>"
+        if leg == initiator:
+            rejected_sdp = next_sdp.replace("[rtpstream_audio_port]", "27000").replace("[media_port]", "27000")
+            if leg == info_leg:
+                rejected_sdp = replace_once(rejected_sdp, "RTP/AVP 8\n", "RTP/AVP 8 101\na=rtpmap:101 telephone-event/8000\n")
+            else:
+                rejected_sdp = "\n".join(line.split(" RTP/AVP ")[0] + " RTP/AVP 8" if line.startswith("m=audio ")
+                                         else line for line in rejected_sdp.split("\n")
+                                         if "telephone-event" not in line and not line.startswith("a=fmtp:"))
+            seq = 3 if leg == "caller" else 9
+            transition = ('  <pause milliseconds="250"/>\n' +
+                          send_reinvite(leg, contact, rejected_sdp, seq - 1, 488) +
+                          send_reinvite(leg, contact, next_sdp, seq, 200))
+        else:
+            transition = answer_reinvite(contact, next_sdp)
+        media = text.index("  <nop><action><exec ")
+        file.write_text(text[:media] + transition + text[media:])
+
+
+def send_reinvite(leg, contact, sdp, seq, status):
+    if leg == "caller":
+        destination = "[next_url]"
+        dialog_headers = "From: <sip:6000@[local_ip]>;tag=uac-[call_number]\nTo: [$6]"
+    else:
+        destination = "[$3]"
+        dialog_headers = "From: [$2];tag=uas-[call_number]\nTo: [$1]"
+    branch = "[branch]" if status == 200 else "z9hG4bK-rejected-[call_number]"
+    return f"""  <send retrans="500"><![CDATA[
+INVITE {destination} SIP/2.0
+Via: SIP/2.0/[transport] [local_ip]:[local_port];branch={branch}
+{dialog_headers}
+Call-ID: [call_id]
+CSeq: {seq} INVITE
+{contact}
+Max-Forwards: 70
+Content-Type: application/sdp
+Content-Length: [len]
+
+{sdp}  ]]></send>
+  <recv response="100" optional="true"/>
+  <recv response="{status}" timeout="5000"/>
+  <send><![CDATA[
+ACK {destination} SIP/2.0
+Via: SIP/2.0/[transport] [local_ip]:[local_port];branch={branch}
+{dialog_headers}
+Call-ID: [call_id]
+CSeq: {seq} ACK
+Max-Forwards: 70
+Content-Length: 0
+
+  ]]></send>
+"""
+
+
+def answer_reinvite(contact, sdp):
+    return f"""  <recv request="INVITE" timeout="5000"/>
+  <send retrans="500"><![CDATA[
+SIP/2.0 200 OK
+[last_Via:]
+[last_From:]
+[last_To:]
+[last_Call-ID:]
+[last_CSeq:]
+{contact}
+Content-Type: application/sdp
+Content-Length: [len]
+
+{sdp}  ]]></send>
+  <recv request="ACK" timeout="5000"/>
+"""
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path)
@@ -82,9 +183,12 @@ def main():
     mode.add_argument("--from-rtp", action="store_true")
     mode.add_argument("--mixed-info-leg", choices=("caller", "callee"))
     parser.add_argument("--retransmit", action="store_true")
+    parser.add_argument("--reinvite-from", choices=("caller", "callee"))
     args = parser.parse_args()
     if args.retransmit and args.convert != "negotiated":
         parser.error("--retransmit requires --convert negotiated")
+    if args.reinvite_from and not args.mixed_info_leg:
+        parser.error("--reinvite-from requires --mixed-info-leg")
     uac = args.directory / "p0-uac.xml"
     uas = args.directory / "p0-uas.xml"
     if args.mixed_info_leg == "callee":
@@ -93,6 +197,8 @@ def main():
                             '  <pause milliseconds="1000"/>\n' + UAS_INFO + receive_info(5, 120, 7000)
                             + '  <recv request="BYE" timeout="12000"/>')
         uas.write_text(replace_once(text, "</scenario>", '  <Reference variables="4,5"/>\n</scenario>'))
+        if args.reinvite_from:
+            add_reinvite(uac, uas, args.mixed_info_leg, args.reinvite_from)
         return
     if args.mixed_info_leg == "caller":
         text = replace_once(uac.read_text(), '  <pause milliseconds="5500"/>',
@@ -101,6 +207,8 @@ def main():
                             "To: [$6]\nCall-ID: [call_id]\nCSeq: 3 BYE")
         text = replace_once(text, '  <recv response="200" rrs="true" timeout="10000"/>', initial_to_capture())
         uac.write_text(replace_once(text, "</scenario>", '  <Reference variables="4,5"/>\n</scenario>'))
+        if args.reinvite_from:
+            add_reinvite(uac, uas, args.mixed_info_leg, args.reinvite_from)
         return
     if args.from_rtp:
         references = '  <Reference variables="4,5"/>\n</scenario>'

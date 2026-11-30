@@ -12,10 +12,16 @@ uas_ip=192.168.56.30
 transport=${LUMINOR_LAB_P1_TRANSPORT:-udp}
 dtmf=${LUMINOR_LAB_P2_DTMF:-}
 mixed_info_leg=
+reinvite_from=${LUMINOR_LAB_P2_DTMF_REINVITE_FROM:-}
 case "$dtmf" in
     mixed-caller) mixed_info_leg=caller ;;
     mixed-callee) mixed_info_leg=callee ;;
 esac
+reinvite=()
+if [[ -n $reinvite_from ]]; then
+    [[ -n $mixed_info_leg && ( $reinvite_from == caller || $reinvite_from == callee ) ]] || exit 2
+    reinvite=(--reinvite-from "$reinvite_from")
+fi
 dtmf_notify=${LUMINOR_LAB_P2_DTMF_NOTIFY:-0}
 [[ $dtmf_notify == 0 || ( $dtmf_notify == 1 && $dtmf == keep ) ]] || exit 2
 sip_info=${LUMINOR_LAB_P2_SIP_INFO:-0}
@@ -196,7 +202,7 @@ for peer in "${rtp_peers[@]}"; do
 done
 if [[ $dtmf == to-info ]]; then python3 lab/sipp/add-info-dialog.py "$out" --from-rtp; fi
 if [[ -n $mixed_info_leg ]]; then
-    python3 lab/sipp/add-info-dialog.py "$out" --mixed-info-leg "$mixed_info_leg"
+    python3 lab/sipp/add-info-dialog.py "$out" --mixed-info-leg "$mixed_info_leg" "${reinvite[@]}"
 fi
 if [[ $sip_info == 1 ]]; then python3 lab/sipp/add-info-dialog.py "$out"; fi
 if [[ $sip_info == convert || $sip_info == unnegotiated ]]; then
@@ -404,7 +410,7 @@ python3 "$repo/lab/sipp/check-pcma-tones.py" received-uac.wav received-uas.wav "
 info_check=()
 if [[ $sip_info == 1 ]]; then info_check=(--verify-info); fi
 if [[ $dtmf == to-info ]]; then info_check=(--verify-info-from-rtp); fi
-if [[ -n $mixed_info_leg ]]; then info_check=(--mixed-info-leg "$mixed_info_leg"); fi
+if [[ -n $mixed_info_leg ]]; then info_check=(--mixed-info-leg "$mixed_info_leg" "${reinvite[@]}"); fi
 python3 "$repo/lab/sipp/check-sip-dialogs.py" call.pcap --uas "$uas_ip" "${info_check[@]}" | tee dialogs.txt
 if [[ $sip_info != 0 ]]; then
     python3 -c 'import json, sys; assert not json.load(sys.stdin)["calls"]' < sessions-after.json

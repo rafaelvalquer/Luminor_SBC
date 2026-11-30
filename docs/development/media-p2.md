@@ -462,7 +462,7 @@ sudo env LUMINOR_LAB_MODULE_DIR="$modules" LUMINOR_LAB_COLLECT_BASELINE=0 \
   bash lab/run-p0-isolated.sh pcma /var/tmp/luminor-p2-mixed-caller
 ```
 
-Para testar o tronco com SIP INFO, use `LUMINOR_LAB_P2_DTMF=mixed-callee`. Para TCP, acrescente `LUMINOR_LAB_P1_TRANSPORT=tcp`. Use um diretório novo em cada execução. O cenário foi validado em rota direta RTP/AVP com Debian 13.7 amd64. A matriz mantém pendentes a renegociação, os perfis mistos com SDES ou failover e a repetição na VM.
+Para testar o tronco com SIP INFO, use `LUMINOR_LAB_P2_DTMF=mixed-callee`. Para TCP, acrescente `LUMINOR_LAB_P1_TRANSPORT=tcp`. Use um diretório novo em cada execução. O cenário foi validado em rota direta RTP/AVP com Debian 13.7 amd64. A matriz mantém pendentes os perfis mistos com SDES ou failover e a repetição na VM.
 
 | Diretório no contêiner | SHA-256 de `call.pcap` |
 | --- | --- |
@@ -470,6 +470,34 @@ Para testar o tronco com SIP INFO, use `LUMINOR_LAB_P2_DTMF=mixed-callee`. Para 
 | `/var/tmp/luminor-p2-mixed-caller-tcp-9` | `7b8ce96f54931ca27c9dbe87d50ff66b2a9c77a96c92a6197bda7af3daef7b67` |
 | `/var/tmp/luminor-p2-mixed-callee-udp-9` | `a8927f451ff2905a71254beb4dfab6f7368163afc4da62742d9d329083798e95` |
 | `/var/tmp/luminor-p2-mixed-callee-tcp-9` | `2f0500864274f03f630481053d8425da7c8fa9b2fa53240be22e7ceb4a405040` |
+
+### Renegociação no perfil DTMF misto
+
+Em rota direta RTP/AVP, o chamador e o tronco puderam iniciar a renegociação, com SIP INFO em qualquer uma das duas pernas. Foram oito chamadas com OpenSIPS lab17, RTPengine 12.5.1.31-1 e SIPp no Debian 13.7 amd64, quatro sobre UDP e quatro sobre TCP.
+
+Nas oito chamadas, o primeiro re-INVITE propôs o método DTMF contrário ao configurado para a perna. Recebeu `488` e ACK no diálogo de origem, sem INVITE no diálogo oposto. O re-INVITE seguinte manteve o método configurado, alterou a versão de origem do SDP e trocou as portas anunciadas pelos terminais de 25000 e 26000 para 21000 e 22000. A captura registrou `200` e ACK em ambos os diálogos. O ensaio iniciou os fluxos RTP após essa troca e confirmou que nenhum datagrama de mídia foi enviado às portas iniciais ou à porta 27000 da oferta recusada.
+
+Nas novas portas, os dígitos 5 e 9 chegaram ao destino com 120 e 240 ms. O teste confirmou SIP INFO e `200` apenas no diálogo configurado para INFO, e `telephone-event` e eventos RTP apenas na outra perna. Os tons PCMA e o silêncio que substituiu o evento na perna INFO passaram na análise dos WAVs. Todas as chamadas terminaram por BYE e a consulta NG mostrou zero sessões. A validação preservou a configuração e os módulos instalados. Ainda faltam ensaios com mídia em andamento durante a troca, SDES, failover e repetição na VM.
+
+```bash
+sudo env LUMINOR_LAB_MODULE_DIR="$modules" LUMINOR_LAB_COLLECT_BASELINE=0 \
+  LUMINOR_LAB_P1_NUMBER=7000 LUMINOR_LAB_P2_DTMF=mixed-caller \
+  LUMINOR_LAB_P2_DTMF_REINVITE_FROM=callee \
+  bash lab/run-p0-isolated.sh pcma /var/tmp/luminor-p2-dtmf-reinvite
+```
+
+Para iniciar a renegociação no chamador, use `LUMINOR_LAB_P2_DTMF_REINVITE_FROM=caller`. Para configurar INFO no tronco, use `LUMINOR_LAB_P2_DTMF=mixed-callee`. Para TCP, acrescente `LUMINOR_LAB_P1_TRANSPORT=tcp`.
+
+| Diretório no contêiner | SHA-256 de `call.pcap` |
+| --- | --- |
+| `/var/tmp/luminor-p2-dtmf-reinvite-caller-caller-udp-2` | `9847b4963971ccd818864d2f2cc11bfb2a0edaa9f60ccbb9fc089e82c0f7c17e` |
+| `/var/tmp/luminor-p2-dtmf-reinvite-caller-callee-udp-2` | `3d520809f6b77ecbae4dbf743e10d20ae09f2e66c20cbcc1a6b261323d8c7a93` |
+| `/var/tmp/luminor-p2-dtmf-reinvite-callee-caller-udp-2` | `f5147b64660732723733b6120c74a2135ec2673be289b95d23abfe204fc1ceb1` |
+| `/var/tmp/luminor-p2-dtmf-reinvite-callee-callee-udp-2` | `443213799dea11871951d706f1da2692641051d8ee90cc8fe3252ecfaef9850f` |
+| `/var/tmp/luminor-p2-dtmf-reinvite-caller-caller-tcp-3` | `278a02167f84a592809083f3f3db044a0f815f4b83ffb0efba9dd6d00ae6f06d` |
+| `/var/tmp/luminor-p2-dtmf-reinvite-caller-callee-tcp-3` | `7e78d4a4576c41dd0119c724a75d4575df921d27ca187d0ed72f3ff6a6c5abbc` |
+| `/var/tmp/luminor-p2-dtmf-reinvite-callee-caller-tcp-3` | `dc8db534a65e0830247dc1d8b19ef98efe9619f33f2da29b68eabf25d4bb48f0` |
+| `/var/tmp/luminor-p2-dtmf-reinvite-callee-callee-tcp-3` | `40e298a7b16b2e4e713408dce93967781181d199cd066a0f4c22e2d558ac6212` |
 
 ## Evidência inicial da política de codecs
 
