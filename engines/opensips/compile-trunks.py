@@ -370,17 +370,81 @@ def render_digest_policies(digest):
 
 
 @dataclass(frozen=True)
+class NumberRegexReplacement:
+    pattern: str
+    replacement: str
+
+    def apply(self, number):
+        match = re.fullmatch(self.pattern, number)
+        if match is None:
+            return number
+        return re.sub(r"\$([1-9])", lambda reference: match[int(reference[1])], self.replacement)
+
+    def engine_replacement(self):
+        return self.replacement.replace("$", "\\")
+
+
+NUMBER_REGEX_ATOM = r"[0-9]+|\[0-9\](?:\{[1-9][0-9]?(?:,[1-9][0-9]?)?\})?"
+NUMBER_REGEX_TOKEN = re.compile(rf"\(({NUMBER_REGEX_ATOM})\)|({NUMBER_REGEX_ATOM})")
+
+
+def read_number_regex_replacement(row):
+    require_fields(row, ("pattern", "replacement"))
+    pattern, replacement = row["pattern"], row["replacement"]
+    if not isinstance(pattern, str) or not 3 <= len(pattern) <= 160 or pattern[0] != "^" or pattern[-1] != "$":
+        raise ValueError("regex_replace.pattern requires an anchored digit expression")
+    body = pattern[1:-1]
+    tokens = list(NUMBER_REGEX_TOKEN.finditer(body))
+    if "".join(token[0] for token in tokens) != body:
+        raise ValueError("regex_replace.pattern supports digits, digit classes and unnested capture groups")
+    captures = []
+    input_maximum = variable_widths = 0
+    for token in tokens:
+        atom = token[1] or token[2]
+        if atom.startswith("["):
+            lower, _, upper = atom.removeprefix("[0-9]").strip("{}").partition(",")
+            minimum = int(lower or "1")
+            maximum = int(upper or lower or "1")
+        else:
+            minimum = maximum = len(atom)
+        if minimum > maximum:
+            raise ValueError("regex_replace.pattern has an inverted range")
+        variable_widths += minimum != maximum
+        input_maximum += maximum
+        if token[1]:
+            captures.append(maximum)
+    if input_maximum > 20 or variable_widths > 1 or len(captures) > 9:
+        raise ValueError("regex_replace.pattern exceeds 20 digits, one variable-width atom or nine captures")
+    if not isinstance(replacement, str) or not re.fullmatch(r"(?:[0-9]|\$[1-9]){1,20}", replacement):
+        raise ValueError("regex_replace.replacement requires digits and references $1 through $9")
+    parts = re.findall(r"\$[1-9]|[0-9]", replacement)
+    references = [int(part[1]) for part in parts if part.startswith("$")]
+    if any(index > len(captures) for index in references):
+        raise ValueError("regex_replace.replacement references an undefined capture")
+    if len(parts) - len(references) + sum(captures[index - 1] for index in references) > 20:
+        raise ValueError("regex_replace.replacement may exceed 20 digits")
+    return NumberRegexReplacement(pattern, replacement)
+
+
+@dataclass(frozen=True)
 class NumberProfile:
     strip: int
     prepend: str
     match_prefix: str = ""
+    regex_replacement: NumberRegexReplacement | None = None
 
     def apply(self, number):
+        if self.regex_replacement:
+            return self.regex_replacement.apply(number)
         if self.match_prefix and not number.startswith(self.match_prefix):
             return number
         return self.prepend + number[self.strip:]
 
     def describe(self, number):
+        if self.regex_replacement:
+            rule = self.regex_replacement
+            return {"regex_replace": {"pattern": rule.pattern, "replacement": rule.replacement},
+                    "applied": re.fullmatch(rule.pattern, number) is not None}
         if not self.match_prefix:
             return {"strip": self.strip, "prepend": self.prepend}
         return {"replace_prefix": {"from": self.match_prefix, "to": self.prepend},
@@ -394,6 +458,10 @@ def read_number_profiles(rows):
     for name, row in rows.items():
         if not re.fullmatch(r"[a-z][a-z0-9_-]{0,31}", name):
             raise ValueError("invalid number profile ID")
+        if isinstance(row, dict) and "regex_replace" in row:
+            require_fields(row, ("regex_replace",))
+            profiles[name] = NumberProfile(0, "", regex_replacement=read_number_regex_replacement(row["regex_replace"]))
+            continue
         if isinstance(row, dict) and "replace_prefix" in row:
             require_fields(row, ("replace_prefix",))
             replacement = row["replace_prefix"]
@@ -898,7 +966,7 @@ def render_routes(routes, listener, digest, b2b_profiles, domain_proxy, session_
             target = '$var(tariff_target)'
         if route.selector != "number":
             condition = f'$rU =~ "{route.pattern}"'
-            if route.manipulation.match_prefix:
+            if route.manipulation.match_prefix or route.manipulation.regex_replacement:
                 number_uri = f'"{route.scheme}:" + $var(normalized_number)'
             else:
                 user = f'$(rU{{s.substr,{route.manipulation.strip},0}})' if route.manipulation.strip else "$rU"
@@ -910,7 +978,17 @@ def render_routes(routes, listener, digest, b2b_profiles, domain_proxy, session_
             number_uri = f'"{route.scheme}:{number}"'
             uri = f'"{route.scheme}:{number}" + {target}' if (weighted or tariffed) else f'"{route.scheme}:{number}{route.target}"'
         lines.append(f'{qualifier} ($var(ingress_trunk) == "{route.inbound}" && {condition}) {{')
-        if route.selector != "number" and route.manipulation.match_prefix:
+        regex_rule = route.manipulation.regex_replacement
+        if route.selector != "number" and regex_rule:
+            expression = json.dumps(f"/{regex_rule.pattern}/{regex_rule.engine_replacement()}/")
+            lines.extend([
+                '    $var(normalized_number) = $rU;',
+                f'    if ($rU =~ "{regex_rule.pattern}") {{',
+                f'        $var(number_substitution) = {expression};',
+                '        $var(normalized_number) = $(rU{re.subst,$var(number_substitution)});',
+                '    }',
+            ])
+        elif route.selector != "number" and route.manipulation.match_prefix:
             source = route.manipulation.match_prefix
             destination = route.manipulation.prepend
             lines.extend([

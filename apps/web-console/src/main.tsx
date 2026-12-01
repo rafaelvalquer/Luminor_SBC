@@ -250,6 +250,12 @@ function RouteSimulator({ token, expire }: Access) {
                     <code>{decision.selected.manipulation.replace_prefix.from} → {decision.selected.manipulation.replace_prefix.to}</code>
                   ) : <>Prefixo <code>{decision.selected.manipulation.replace_prefix.from}</code> ausente</>}</dd></div>
                 )}
+                {decision.selected.manipulation?.regex_replace && (
+                  <div><dt>Substituição por regex</dt><dd>
+                    <code>{decision.selected.manipulation.regex_replace.pattern} → {decision.selected.manipulation.regex_replace.replacement}</code>
+                    {!decision.selected.manipulation.applied && <span> (sem correspondência)</span>}
+                  </dd></div>
+                )}
                 <div><dt>Trunk de saída</dt><dd>{decision.selected.outbound}</dd></div>
                 <div><dt>Destino SIP</dt><dd><code>{decision.selected.uri}</code></dd></div>
                 {decision.selected.call_direction && <div><dt>Direção comercial</dt><dd>{decision.selected.call_direction}</dd></div>}

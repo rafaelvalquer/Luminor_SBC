@@ -38,7 +38,11 @@ export type Simulation = {
       outbound: string;
       uri: string;
       call_direction?: string;
-      manipulation?: { replace_prefix?: { from: string; to: string }; applied?: boolean };
+      manipulation?: {
+        replace_prefix?: { from: string; to: string };
+        regex_replace?: { pattern: string; replacement: string };
+        applied?: boolean;
+      };
     } | null;
     discarded: { outbound: string; reason: string }[];
   };

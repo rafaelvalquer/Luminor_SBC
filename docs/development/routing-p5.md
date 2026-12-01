@@ -26,6 +26,12 @@ Com `config:read`, envie `{"revision_id":12,"inbound":"pbx","number":"5511300000
 
 Defina perfis reutilizáveis no objeto opcional `number_profiles`, por exemplo `{"nacional":{"strip":2,"prepend":"0"}}`. Adicione `"number_profile":"nacional"` à rota que deve usar o perfil. A seleção ainda usa o número recebido. Na rota selecionada, `strip` remove os primeiros dígitos e `prepend` acrescenta dígitos ao resultado, no usuário do Request-URI. Uma rota por prefixo deve preservar ao menos um dígito da entrada. Para números curtos ou especiais, configure uma rota exata sem perfil quando devam passar intactos.
 
+### Substituição por regex
+
+Em `number_profiles`, declare `"reordena": {"regex_replace": {"pattern": "^78([0-9]{2})([0-9]{3,4})$", "replacement": "$20$1"}}` e referencie o perfil na rota. O padrão usa `^` e `$`, dígitos ASCII, classes `[0-9]` e capturas sem aninhamento. Classes aceitam contagem exata `{n}` ou intervalo `{m,n}`. O padrão admite até nove capturas e um elemento de comprimento variável, para que as posições dos grupos sejam determinísticas no OpenSIPS e em Python. A entrada e a saída têm no máximo 20 dígitos.
+
+A substituição admite dígitos literais e referências `$1` a `$9`. No exemplo, `$20` é o grupo 2 seguido do dígito literal `0`. Assim `7812345` sai como `345012` e `78123456` sai como `3456012`. Sem correspondência, o número permanece intacto. A regra atua no usuário do Request-URI depois da seleção da rota. O simulador e o console exibem a expressão, a substituição e o resultado.
+
 ### Substituição de prefixo
 
 Declare `"troca-nacional": {"replace_prefix": {"from": "771", "to": "55"}}` em `number_profiles` e referencie o perfil na rota. `from` aceita de 1 a 20 dígitos ASCII e `to` de 1 a 12. Cada perfil define `replace_prefix` ou o par `strip` e `prepend`.

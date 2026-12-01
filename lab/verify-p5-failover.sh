@@ -64,6 +64,8 @@ domain=${LUMINOR_LAB_FAILOVER_DOMAIN:-0}
 [[ $domain == 0 || ( $domain == 1 && $uri_params == 1 ) ]]
 replace_prefix=${LUMINOR_LAB_FAILOVER_REPLACE_PREFIX:-0}
 [[ $replace_prefix == 0 || ( $replace_prefix == 1 && $uri_params == 1 ) ]]
+regex_replace=${LUMINOR_LAB_FAILOVER_REGEX_REPLACE:-0}
+[[ $regex_replace == 0 || ( $regex_replace == 1 && $uri_params == 1 && $replace_prefix == 0 ) ]]
 disabled=${LUMINOR_LAB_FAILOVER_DISABLED:-0}
 [[ $disabled == 0 || ( $disabled == 1 && ${LUMINOR_LAB_COMPILED:-0} == 1 && $retries == 1 ) ]]
 transport=${LUMINOR_LAB_SIP_TRANSPORT:-udp}
@@ -110,7 +112,7 @@ if [[ ${LUMINOR_LAB_COMPILED:-0} == 1 ]]; then
     python3 - "$example" "$out/profile.json" "$retries" "$transport" "$retry_code" "$media" "$sdes" \
         "$hmr" "$status_map" "$uri_params" "$domain" "$disabled" "$sdes_caller" "${LUMINOR_LAB_P2_CAPS:-0}" \
         "${LUMINOR_LAB_P2_TRUNK_SESSIONS:-0}" "${LUMINOR_LAB_P2_GLOBAL_CAPS:-0}" "${LUMINOR_LAB_P2_ROUTE_GROUP_CAPS:-0}" \
-        "${LUMINOR_LAB_P2_ROUTE_GROUP_SESSIONS:-0}" "${LUMINOR_LAB_P2_DIRECTION:-0}" "$replace_prefix" <<'PY'
+        "${LUMINOR_LAB_P2_ROUTE_GROUP_SESSIONS:-0}" "${LUMINOR_LAB_P2_DIRECTION:-0}" "$replace_prefix" "$regex_replace" <<'PY'
 import json
 from pathlib import Path
 import sys
@@ -185,6 +187,9 @@ if sys.argv[11] == "1":
     profile["routes"][0]["request_domain"] = "voice.example.invalid"
 if sys.argv[20] == "1":
     profile["number_profiles"] = {"replace": {"replace_prefix": {"from": "70", "to": "55"}}}
+    profile["routes"][0]["number_profile"] = "replace"
+if sys.argv[21] == "1":
+    profile["number_profiles"] = {"replace": {"regex_replace": {"pattern": "^70([0-9]{2})$", "replacement": "55$1"}}}
     profile["routes"][0]["number_profile"] = "replace"
 if sys.argv[12] == "1":
     profile["route_groups"]["resilient"]["failover"]["retries"] = 2
@@ -624,7 +629,7 @@ if [[ $uri_params == 1 && $call_exit == 0 ]]; then
     octets=(30 31)
     if [[ $retries == 2 ]]; then octets+=(32); fi
     expected_number=7000
-    if [[ $replace_prefix == 1 ]]; then expected_number=5500; fi
+    if [[ $replace_prefix == 1 || $regex_replace == 1 ]]; then expected_number=5500; fi
     python3 - "$out/simulation.json" "$expected_number" <<'PY'
 import json
 from pathlib import Path

@@ -25,6 +25,7 @@ profile['number_profiles'] = {
     'national': {'strip': 2, 'prepend': '55'},
     'strip-ddi': {'strip': 2, 'prepend': ''},
     'replace-national': {'replace_prefix': {'from': '771', 'to': '55'}},
+    'regex-national': {'regex_replace': {'pattern': r'^78([0-9]{2})([0-9]{3,4})$', 'replacement': '$20$1'}},
 }
 members = [
     {'trunk': 'operator_b', 'priority': 20, 'cost_micros_per_minute': 100},
@@ -80,6 +81,8 @@ max_only_index = len(profile['routes']) - 1
 profile['routes'] += [
     {'inbound': 'pbx', 'route_group': 'cost', 'prefix': '77', 'number_profile': 'replace-national'},
     {'inbound': 'pbx', 'outbound': 'operator_a', 'number': '77111', 'number_profile': 'replace-national'},
+    {'inbound': 'pbx', 'route_group': 'cost', 'prefix': '78', 'number_profile': 'regex-national'},
+    {'inbound': 'pbx', 'outbound': 'operator_a', 'number': '7898765', 'number_profile': 'regex-national'},
 ]
 profile['header_rules'] = [
     dict(name=name, priority=priority, direction='outbound', message='request', method='INVITE',
@@ -162,6 +165,16 @@ invalid_destination = deepcopy(profile)
 invalid_destination['number_profiles']['replace-national']['replace_prefix']['to'] = '55@invalid'
 mixed_number_profile = deepcopy(profile)
 mixed_number_profile['number_profiles']['replace-national']['strip'] = 3
+for name, settings in (
+    ('regex-unanchored', {'pattern': '78([0-9]{2})'}),
+    ('regex-ambiguous', {'pattern': '^78([0-9]{1,2})([0-9]{3,4})$'}),
+    ('regex-nested', {'pattern': '^78(([0-9]{2}))$'}),
+    ('regex-undefined', {'replacement': '$3'}),
+    ('regex-too-long', {'replacement': '$2$2$2$2$2$2'}),
+):
+    invalid = deepcopy(profile)
+    invalid['number_profiles']['regex-national']['regex_replace'].update(settings)
+    (out / f'{name}.json').write_text(json.dumps(invalid))
 for name, fixture in [('missing-profile', missing), ('empty-number', empty), ('mixed-transport', mixed),
                       ('overlap', overlap), ('weight', weight), ('protected', protected), ('injected', injected),
                       ('bad-length', bad_length), ('bad-regex', bad_regex), ('duplicate-selector', duplicate_selector),
@@ -192,7 +205,10 @@ for case in 'missing-profile:unknown number profile' 'empty-number:produces an e
     'mixed-length:number_length cannot be combined' 'duplicate-bounds:duplicate route' \
     'strip-at-minimum:strips too many digits' 'non-prefix-bounds:expected exactly these fields' \
     'empty-source:replace_prefix.from must contain' 'invalid-destination:replace_prefix.to must contain' \
-    'mixed-number-profile:expected exactly these fields: replace_prefix'; do
+    'mixed-number-profile:expected exactly these fields: replace_prefix' \
+    'regex-unanchored:requires an anchored digit expression' 'regex-ambiguous:one variable-width atom' \
+    'regex-nested:unnested capture groups' 'regex-undefined:references an undefined capture' \
+    'regex-too-long:may exceed 20 digits'; do
     IFS=: read -r fixture reason <<< "$case"
     if python3 "$compiler" "$out/$fixture.json" --out "$out/$fixture.cfg" > "$out/$fixture.log" 2>&1; then
         echo "Compiler accepted invalid profile: $fixture" >&2
@@ -243,7 +259,9 @@ for instant, trunk, price in [('2019-12-31T23:59:59Z', 'operator_a', 20),
     if route['outbound'] != trunk or route['group']['cost_micros_per_minute'] != price:
         raise SystemExit(f'Wrong tariff at {instant}: {route}')
 PY
-for case in 7100:30:operator_a:number:7100 712345:31:operator_b:prefix:712345 765432:30:operator_a:prefix:765432 \
+for case in 7812345:31:operator_b:prefix:345012:cost 78123456:31:operator_b:prefix:3456012:cost \
+    781234:31:operator_b:prefix:781234:cost 7898765:30:operator_a:number:765098 \
+    7100:30:operator_a:number:7100 712345:31:operator_b:prefix:712345 765432:30:operator_a:prefix:765432 \
     720123:31:operator_b:prefix:550123:cost 7300:30:operator_a:number:7300:priority 7400:30:operator_a:number:7400:tie \
     7522:30:operator_a:prefix:7522:dated 7512:31:operator_b:prefix:7512:dated \
     551132451234:30:operator_a:prefix:1132451234::12 55113245123:31:operator_b:prefix:55113245123 \
@@ -304,6 +322,9 @@ if number == '5623456':
 if number in ('771234', '771', '77234', '77111'):
     assert route['manipulation'] == {'replace_prefix': {'from': '771', 'to': '55'},
                                      'applied': number != '77234'}, route
+if number in ('7812345', '78123456', '781234', '7898765'):
+    assert route['manipulation'] == {'regex_replace': {'pattern': '^78([0-9]{2})([0-9]{3,4})$',
+                                                       'replacement': '$20$1'}, 'applied': number != '781234'}, route
 print(f'{number} -> {expected_uri} ({trunk}, {selector}{", grupo " + group if group else ""})')
 PY
 done | tee "$out/routes.txt"
