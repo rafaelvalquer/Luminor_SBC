@@ -39,3 +39,64 @@ class RoutingCompilerTest(unittest.TestCase):
             self.assertEqual(result.returncode, 1)
             self.assertIn(b"requires a configured inbound trunk", result.stderr)
             self.assertFalse(artifact.exists())
+
+    def test_caller_id_policy_checks_identity_after_digest_and_before_admission(self):
+        profile = json.loads(EXAMPLE.read_text(encoding="utf-8"))
+        profile["trunks"][0].update(
+            caller_id={"allowed": ["5511", "+5512"], "replacement": "5511"},
+            digest={"username": "pbx", "realm": "lab.invalid", "secret_env": "LUMINOR_SIP_PBX"},
+            max_caps=5,
+            max_sessions=5,
+        )
+        profile["trunks"].append({
+            "id": "plain", "direction": "inbound", "address": "192.168.56.11", "port": 5060,
+        })
+        profile["routes"].append({"inbound": "plain", "outbound": "operator_a", "number": "7000"})
+        with TemporaryDirectory() as folder:
+            source = Path(folder) / "profile.json"
+            artifact = Path(folder) / "opensips.cfg"
+            source.write_text(json.dumps(profile), encoding="utf-8")
+            subprocess.run([sys.executable, COMPILER, source, "--out", artifact], check=True)
+            config = artifact.read_text(encoding="utf-8")
+        self.assertIn('modparam("b2b_logic", "b2bl_from_spec_param", "$var(caller_id_from)")', config)
+        self.assertIn('b2b_init_request("top hiding")', config)
+        extension = config.index('if (list_hdr_has_option("Proxy-Require", "privacy") || list_hdr_has_option("Require", "privacy"))')
+        guard = config.index('if (is_present_hf("Privacy")')
+        decision = config.index('switch ($fU)')
+        assignment = config.index('$var(caller_id_from) = "<sip:5511@192.168.56.20>";')
+        self.assertTrue(config.index('$var(caller_id_from) = 0;') < config.index('consume_credentials()') < extension)
+        self.assertLess(extension, guard)
+        self.assertTrue(guard < decision < assignment < config.index('rl_check('))
+        self.assertLess(config.index('b2b_reserve_session('), config.index('rtp_relay_engage('))
+        self.assertLess(assignment, config.index('b2b_reserve_session('))
+        self.assertIn('if ($var(ingress_trunk) == "pbx") {\n        if (list_hdr_has_option(', config)
+        self.assertIn('case "+5512":\n        case "5511":', config)
+        self.assertIn('send_reply(500, "Privacy Service Unavailable");', config)
+        self.assertIn('send_reply(403, "Caller ID Not Allowed");', config)
+
+    def test_caller_id_rejects_invalid_profile_without_writing_artifact(self):
+        cases = [
+            (0, {"allowed": []}, b"caller_id.allowed"),
+            (0, {"allowed": ["5511", "5511"]}, b"caller_id.allowed"),
+            (0, {"allowed": ["+" + "1" * 16]}, b"caller_id.allowed"),
+            (0, {"allowed": ["+５５"]}, b"caller_id.allowed"),
+            (0, {"allowed": [5511]}, b"caller_id.allowed"),
+            (0, {"allowed": ["5511;user=phone"]}, b"caller_id.allowed"),
+            (0, {"allowed": [str(number) for number in range(65)]}, b"caller_id.allowed"),
+            (0, {"allowed": ["5511"], "replacement": "+5511"}, b"caller_id.replacement"),
+            (0, {"allowed": ["5511"], "replacement": None}, b"caller_id.replacement"),
+            (0, {"allowed": ["5511"], "domain": "lab.invalid"}, b"expected exactly these fields"),
+            (1, {"allowed": ["5511"]}, b"only on inbound trunks"),
+        ]
+        with TemporaryDirectory() as folder:
+            source = Path(folder) / "profile.json"
+            artifact = Path(folder) / "opensips.cfg"
+            for trunk, policy, diagnostic in cases:
+                with self.subTest(trunk=trunk, policy=policy):
+                    profile = json.loads(EXAMPLE.read_text(encoding="utf-8"))
+                    profile["trunks"][trunk]["caller_id"] = policy
+                    source.write_text(json.dumps(profile), encoding="utf-8")
+                    result = subprocess.run([sys.executable, COMPILER, source, "--out", artifact], capture_output=True)
+                    self.assertEqual(result.returncode, 1)
+                    self.assertIn(diagnostic, result.stderr)
+                    self.assertFalse(artifact.exists())

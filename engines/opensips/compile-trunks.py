@@ -14,6 +14,7 @@ import time
 TEMPLATE = Path(__file__).resolve().parent / "templates" / "p0.cfg"
 PRIVATE_NETWORKS = tuple(map(IPv4Network, ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")))
 SIP_PORTS = {"udp": 5060, "tcp": 5060, "tls": 5061}
+CALLER_ID_NUMBER = re.compile(r"\+?[0-9]{1,15}")
 NUMBER_SEPARATORS = "-.()"
 FORMATTED_NUMBER_PATTERN = r"[+(0-9][-.()0-9]{0,39}"
 BR_AREA_CODE = r"(1[1-9]|2[12478]|3[1-57-8]|4[1-9]|5[1345]|6[1-9]|7[134579]|8[1-9]|9[1-9])"
@@ -253,6 +254,28 @@ def address(value):
     return str(ip)
 
 
+@dataclass(frozen=True)
+class CallerIDPolicy:
+    allowed: tuple[str, ...]
+    replacement: str | None
+
+
+def read_caller_id_policy(name, settings):
+    fields = ("allowed",)
+    if isinstance(settings, dict) and "replacement" in settings:
+        fields += ("replacement",)
+    require_fields(settings, fields)
+    allowed = settings["allowed"]
+    if (not isinstance(allowed, list) or not 1 <= len(allowed) <= 64
+            or any(not isinstance(number, str) or not CALLER_ID_NUMBER.fullmatch(number) for number in allowed)
+            or len(set(allowed)) != len(allowed)):
+        raise ValueError(f"{name}: caller_id.allowed requires 1 to 64 distinct numeric caller IDs")
+    replacement = settings.get("replacement")
+    if "replacement" in settings and replacement not in allowed:
+        raise ValueError(f"{name}: caller_id.replacement must belong to caller_id.allowed")
+    return CallerIDPolicy(tuple(sorted(allowed)), replacement)
+
+
 def read_trunks(rows, listener):
     if not isinstance(rows, list) or not rows:
         raise ValueError("trunks must be a non-empty list")
@@ -260,6 +283,7 @@ def read_trunks(rows, listener):
     inbound = set()
     outbound = set()
     digest = {}
+    caller_id = {}
     tls_flows = set()
     caps = {}
     session_limits = {}
@@ -272,7 +296,7 @@ def read_trunks(rows, listener):
         if isinstance(row, dict) and "reuse_tls_flow" in row:
             fields += ("reuse_tls_flow",)
         if isinstance(row, dict):
-            fields += tuple(field for field in ("max_caps", "max_sessions") if field in row)
+            fields += tuple(field for field in ("max_caps", "max_sessions", "caller_id") if field in row)
         require_fields(row, fields)
         name = row["id"]
         if not isinstance(name, str) or not re.fullmatch(r"[a-z][a-z0-9_-]{0,31}", name) or name in trunks:
@@ -307,6 +331,10 @@ def read_trunks(rows, listener):
             if not isinstance(secret_env, str) or not re.fullmatch(r"LUMINOR_SIP_[A-Z0-9_]{1,64}", secret_env):
                 raise ValueError(f"{name}: Digest secret_env requires a LUMINOR_SIP_ variable")
             digest[name] = settings
+        if "caller_id" in row:
+            if direction != "inbound":
+                raise ValueError(f"{name}: caller_id is supported only on inbound trunks")
+            caller_id[name] = read_caller_id_policy(name, row["caller_id"])
         if type(port) is not int or not 1024 <= port <= 65535:
             raise ValueError(f"{name}: expected an unprivileged SIP port")
         if ip == listener:
@@ -322,7 +350,7 @@ def read_trunks(rows, listener):
         trunks[name] = (direction, ip, port, transport)
     if inbound & outbound:
         raise ValueError("inbound and outbound addresses overlap")
-    return trunks, digest, tls_flows, caps, session_limits
+    return trunks, digest, tls_flows, caps, session_limits, caller_id
 
 
 def read_ip_group_limits(settings, trunks):
@@ -372,6 +400,42 @@ def render_digest_policies(digest):
             "    }",
             "    consume_credentials();",
             "}",
+        ])
+    return lines
+
+
+def render_caller_id_policies(policies, listener):
+    lines = []
+    for trunk, policy in sorted(policies.items()):
+        if policy.replacement is None:
+            from_body = f'"<sip:" + $fU + "@{listener}>"'
+        else:
+            from_body = f'"<sip:{policy.replacement}@{listener}>"'
+        lines.extend([
+            f'if ($var(ingress_trunk) == "{trunk}") {{',
+            '    if (list_hdr_has_option("Proxy-Require", "privacy") || list_hdr_has_option("Require", "privacy")) {',
+            r'        append_to_reply("Unsupported: privacy\r\n");',
+            '        send_reply(420, "Bad Extension");',
+            '        exit;',
+            '    }',
+            '    if (is_present_hf("Privacy") && ($hdrcnt(Privacy) != 1 ||',
+            '        $(hdr(Privacy){s.trim}{s.tolower}) != "none")) {',
+            '        send_reply(500, "Privacy Service Unavailable");',
+            '        exit;',
+            '    }',
+            '    if ($hdrcnt(From) != 1 || $fU == NULL) {',
+            '        send_reply(400, "Invalid Caller ID");',
+            '        exit;',
+            '    }',
+            '    switch ($fU) {',
+            *(f'    case "{number}":' for number in policy.allowed),
+            f'        $var(caller_id_from) = {from_body};',
+            '        break;',
+            '    default:',
+            '        send_reply(403, "Caller ID Not Allowed");',
+            '        exit;',
+            '    }',
+            '}',
         ])
     return lines
 
@@ -1020,7 +1084,7 @@ def render_e164_normalization(trunk, policy, capture_hmr):
     return lines
 
 
-def render_routes(routes, listener, digest, b2b_profiles, domain_proxy, session_policies, direction_caps,
+def render_routes(routes, listener, digest, caller_id, b2b_profiles, domain_proxy, session_policies, direction_caps,
                   number_normalization, capture_hmr):
     lines = [f'if ($rd != "{listener}") {{',
              '    send_reply(404, "Unknown Trunk Destination");', "    exit;", "}",
@@ -1030,6 +1094,7 @@ def render_routes(routes, listener, digest, b2b_profiles, domain_proxy, session_
              "if ($retcode == -3) {",
              '    send_reply(400, "Invalid Max-Forwards");', "    exit;", "}"]
     lines.extend(render_digest_policies(digest))
+    lines.extend(render_caller_id_policies(caller_id, listener))
     lines.extend(render_number_normalization(number_normalization, capture_hmr))
     if any(route.group and route.group.max_caps for route in routes):
         lines.append('$var(route_group_max_caps) = 0;')
@@ -1766,7 +1831,7 @@ def read_profile(profile):
     if "global_max_caps" in profile and (type(global_caps) is not int or not 1 <= global_caps <= 2147483647):
         raise ValueError("global_max_caps requires a positive signed 32-bit integer")
     listener = address(profile["listener"])
-    trunks, digest, tls_flows, caps, session_limits = read_trunks(profile["trunks"], listener)
+    trunks, digest, tls_flows, caps, session_limits, caller_id = read_trunks(profile["trunks"], listener)
     group_limits = read_ip_group_limits(profile.get("ip_groups", {}), trunks)
     profiles = read_media_profiles(profile.get("media_profiles", {}))
     transports = sorted({transport for _, _, _, transport in trunks.values()})
@@ -1784,7 +1849,7 @@ def read_profile(profile):
     direction_limits = read_direction_limits(profile.get("direction_limits", {}))
     routes = read_routes(profile["routes"], trunks, profiles, number_profiles, groups, direction_limits)
     header_rules = read_header_rules(profile.get("header_rules", []), trunks)
-    return (listener, trunks, digest, profiles, transports, routes, tls_flows, caps,
+    return (listener, trunks, digest, caller_id, profiles, transports, routes, tls_flows, caps,
             session_limits, group_limits, global_caps, direction_limits, number_normalization, header_rules)
 
 
@@ -1833,7 +1898,7 @@ def session_admission_policies(routes, session_limits, group_limits, direction_l
 
 
 def compile_profile(profile, config):
-    (listener, trunks, digest, profiles, transports, routes, tls_flows,
+    (listener, trunks, digest, caller_id, profiles, transports, routes, tls_flows,
      caps, session_limits, group_limits, global_caps, direction_limits, number_normalization, header_rules) = read_profile(profile)
     domain_proxy = any(route.request_domain for route in routes)
     b2b_profiles = {name for name, media in profiles.items()
@@ -1843,7 +1908,7 @@ def compile_profile(profile, config):
         routes, session_limits, group_limits, direction_limits)
     response_rules = [rule for rule in header_rules if rule.response]
     mappings = read_response_code_map(profile.get("response_code_map", {}))
-    destinations = render_routes(routes, listener, digest, b2b_profiles, domain_proxy, route_policies, direction_caps,
+    destinations = render_routes(routes, listener, digest, caller_id, b2b_profiles, domain_proxy, route_policies, direction_caps,
                                  number_normalization, bool(header_rules or mappings))
     if b2b_profiles or any(route.group and route.group.failover_retries for route in routes):
         destinations.insert(0, '$var(b2b_policy) = 0;')
@@ -1939,6 +2004,11 @@ event_route[E_RTPENGINE_NOTIFICATION] {
                                 'modparam("auth", "password_spec", "$var(digest_password)")\n'
                                 'modparam("auth", "calculate_ha1", 1)\n'
                                 'modparam("b2b_entities", "db_mode", 0)\n', 1)
+    if caller_id:
+        destinations.insert(0, '$var(caller_id_from) = 0;')
+        anchor = 'modparam("b2b_logic", "db_mode", 0)\n'
+        config = config.replace(anchor, anchor +
+                                'modparam("b2b_logic", "b2bl_from_spec_param", "$var(caller_id_from)")\n', 1)
     config = replace_policy(config, "ingress", ingress)
     config = replace_policy(config, "destination", destinations)
     if "trunk_probes" in profile:
@@ -2019,7 +2089,7 @@ event_route[E_RTPENGINE_NOTIFICATION] {
 
 
 def simulate(profile, inbound, number, instant, call_id=None):
-    listener, trunks, _, _, transports, routes, *_, number_normalization, _ = read_profile(profile)
+    listener, trunks, _, _, _, transports, routes, *_, number_normalization, _ = read_profile(profile)
     if "tls" in transports:
         tls_parameters(profile["tls"], listener, trunks)
     if inbound not in trunks or trunks[inbound][0] != "inbound":

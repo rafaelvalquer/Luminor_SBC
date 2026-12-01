@@ -504,3 +504,13 @@ Nos dois casos negativos, o chamador confirmou 488 com ACK. O destino recebeu AC
 | `luminor-p5-final-sdes-both-2` | `5fc2c426507b781766a6b18ef7b8ba67aa3f12334b0d3b292b1567de541dc494` |
 | `luminor-p5-final-sdes-both-plain` | `2452b849dee7fc82c1eb2b6b5ff434104e448a8feaa03dc51bfe964232688df9` |
 | `luminor-p5-final-sdes-both-bad-key` | `4a643dee5fc05b11d1b385063344bafde7a2bf025ba72053022e1a933953fa3e` |
+
+## Caller ID autorizado por trunk
+
+Acrescente a política ao objeto do trunk de ingresso. Por exemplo, `"caller_id": {"allowed": ["+551132451234", "7001"], "replacement": "+551132451234"}` autoriza os dois usuários e usa o primeiro na saída. Omita `replacement` para preservar o usuário autorizado. O domínio de saída é o IPv4 do listener. A política atua no `From` do INVITE inicial depois de Digest, quando habilitado. [Contrato e respostas SIP](../architecture/sip-caller-id.md)
+
+No Debian 13.7 amd64, sem rede externa, o OpenSIPS 3.6.10-1 (`777caadd07`) aceitou as configurações com 64 identidades, Digest e admissão ativa pelo parser `opensips -C`, em rota direta, HMR e failover. O teste de chamada UDP com um worker e um slot de sessão confirmou `From` e tags por perna, ACK/BYE, entrega de payloads PCMA e zero sessões finais no RTPengine 12.5.1.31-1. No retry após 503, a identidade persistiu. Um trunk sem política no mesmo worker manteve o comportamento anterior. A regressão offline verificou os mesmos 3.079 bytes do perfil legado.
+
+Os casos de Digest inválido, From anônimo ou fora da lista, Privacy critical, Privacy duplicado e a extensão `privacy` em `Require` e `Proxy-Require` terminaram sem INVITE de saída nem sessão NG. A revisão Astra High verificou o armazenamento da URI, a limpeza da variável e os cabeçalhos de identidade copiados pelo B2BUA. A comparação da lista no worker tem no máximo 64 valores. A medição de custo em carga e a verificação TLS/SRTP com o pacote instalado na Lightsail permanecem pendentes.
+
+As evidências de 01/12/2026, incluindo perfis e executor local, estão em `.worktrees/alpha-release-artifacts/p5-caller-id-20261201`, no workspace. O SHA-256 do `b2b_logic.so` é `2f983b9d4525b4f02b0704932eef34008d366137a328b72dac6ef83eb3c5bf6e`, o de `traffic.pcap` é `40e6423a95a439d2300a96f5c00678aa48f10dd69962c17f288895cbe7393c1f` e o de `result.log` é `796e85194f5b92fdc2d685b89f1531b540ca1c1f00085b7c51f7b959b0d8245d`. Para repetir o ensaio, rode `bash /evidence/reproduce.sh` na imagem local `luminor-sbc-lab:candidate-20261129`, com rede desativada, `NET_ADMIN` e mounts somente leitura da revisão em `/repo` e das evidências em `/evidence`. Na regressão do workspace integrado, passaram 7 testes em `lab` e 4 em `lab/sipp`.
