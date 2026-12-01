@@ -1,6 +1,6 @@
 --- a/modules/b2b_logic/b2b_logic.c
 +++ b/modules/b2b_logic/b2b_logic.c
-@@ -52,6 +52,152 @@
+@@ -52,6 +52,155 @@
  #include "bridging.h"
 
  #define TABLE_VERSION 5
@@ -34,16 +34,19 @@
 +}
 +
 +static int b2bl_reserve_session(struct sip_msg *msg, int *bucket, int *limit,
-+	int *second_bucket, int *second_limit, int *third_bucket, int *third_limit)
++	int *second_bucket, int *second_limit, int *third_bucket, int *third_limit,
++	int *fourth_bucket, int *fourth_limit)
 +{
 +	struct cac_reservation *reservation;
-+	int *buckets[] = {bucket, second_bucket, third_bucket};
-+	int *limits[] = {limit, second_limit, third_limit};
-+	int count = third_bucket ? 3 : second_bucket ? 2 : 1;
++	int *buckets[] = {bucket, second_bucket, third_bucket, fourth_bucket};
++	int *limits[] = {limit, second_limit, third_limit, fourth_limit};
++	int count = fourth_bucket ? 4 : third_bucket ? 3 : second_bucket ? 2 : 1;
 +	int i, j;
 +
 +	if (!cac_counts || (second_bucket == NULL) != (second_limit == NULL) ||
 +	    (third_bucket == NULL) != (third_limit == NULL) ||
++	    (fourth_bucket == NULL) != (fourth_limit == NULL) ||
++	    (fourth_bucket && !third_bucket) ||
 +	    (third_bucket && !second_bucket) ||
 +	    msg->first_line.type != SIP_REQUEST ||
 +	    msg->first_line.u.request.method_value != METHOD_INVITE ||
@@ -153,7 +156,7 @@
 
  /** Functions declarations */
  static int mod_init(void);
-@@ -284,6 +430,12 @@
+@@ -284,6 +433,13 @@
  		{CMD_PARAM_STR|CMD_PARAM_OPT, fixup_bridge_request_flags, 0},
  		{0,0,0}},
  		REQUEST_ROUTE},
@@ -161,12 +164,13 @@
 +		{{CMD_PARAM_INT,0,0}, {CMD_PARAM_INT,0,0},
 +		 {CMD_PARAM_INT|CMD_PARAM_OPT,0,0}, {CMD_PARAM_INT|CMD_PARAM_OPT,0,0},
 +		 {CMD_PARAM_INT|CMD_PARAM_OPT,0,0}, {CMD_PARAM_INT|CMD_PARAM_OPT,0,0},
++		 {CMD_PARAM_INT|CMD_PARAM_OPT,0,0}, {CMD_PARAM_INT|CMD_PARAM_OPT,0,0},
 +		 {0,0,0}}, REQUEST_ROUTE},
 +	{"b2b_abort_session", (cmd_function)b2bl_abort_session, {{0,0,0}}, REQUEST_ROUTE},
  	{"b2b_logic_bind", (cmd_function)b2b_logic_bind, {{0,0,0}}, 0},
  	{0,0,{{0,0,0}},0}
  };
-@@ -291,6 +443,7 @@
+@@ -291,6 +447,7 @@
  /** Exported parameters */
  static const param_export_t params[]=
  {
@@ -174,7 +178,7 @@
  	{"hash_size",       INT_PARAM,                &b2bl_hsize                },
  	{"cleanup_period",  INT_PARAM,                &b2b_clean_period          },
  	{"update_period",   INT_PARAM,                &b2b_update_period         },
-@@ -717,7 +870,7 @@
+@@ -717,7 +874,7 @@
  	new_ent_1_ctx_idx = context_register_ptr(CONTEXT_GLOBAL, new_ent_ctx_destroy);
  	new_ent_2_ctx_idx = context_register_ptr(CONTEXT_GLOBAL, new_ent_ctx_destroy);
 
@@ -183,7 +187,7 @@
  }
 
  static int init_entities_term_timer(void)
-@@ -870,6 +1023,12 @@
+@@ -870,6 +1027,12 @@
  		destroy_entities_term_timer();
 
  	destroy_b2bl_htable();

@@ -574,6 +574,7 @@ class Route:
     group: RouteGroup | None
     uri_parameters: str
     request_domain: str | None
+    call_direction: str | None
 
     @property
     def pattern(self):
@@ -599,7 +600,19 @@ def read_uri_parameters(settings):
     return "".join(suffix)
 
 
-def read_routes(rows, trunks, profiles, number_profiles, groups):
+def read_direction_limits(settings):
+    if not isinstance(settings, dict) or settings.keys() - {"inbound", "outbound"}:
+        raise ValueError("direction_limits must be an object keyed by inbound or outbound")
+    for direction, limits in settings.items():
+        if not isinstance(limits, dict) or not limits or limits.keys() - {"max_caps", "max_sessions"}:
+            raise ValueError(f"{direction}: direction limits require max_caps or max_sessions")
+        for setting, limit in limits.items():
+            if type(limit) is not int or not 1 <= limit <= 2147483647:
+                raise ValueError(f"{direction}: {setting} requires a positive signed 32-bit integer")
+    return settings
+
+
+def read_routes(rows, trunks, profiles, number_profiles, groups, direction_limits):
     if not isinstance(rows, list) or not rows:
         raise ValueError("routes must be a non-empty list")
     routes = {}
@@ -616,7 +629,12 @@ def read_routes(rows, trunks, profiles, number_profiles, groups):
             fields += ("uri_parameters",)
         if isinstance(row, dict) and "request_domain" in row:
             fields += ("request_domain",)
+        if isinstance(row, dict) and "call_direction" in row:
+            fields += ("call_direction",)
         require_fields(row, fields)
+        direction = row.get("call_direction")
+        if ("call_direction" in row or direction_limits) and direction not in ("inbound", "outbound"):
+            raise ValueError("routes require call_direction inbound or outbound when directional limits are configured")
         domain = row.get("request_domain")
         if "request_domain" in row:
             label = r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?"
@@ -664,7 +682,7 @@ def read_routes(rows, trunks, profiles, number_profiles, groups):
         if not manipulation.apply(number):
             raise ValueError(f"route for {source} and {number} produces an empty number")
         routes[key] = Route(source, destination, number, prefix, scheme, f"@{ip}:{port}{suffix}", media,
-                            number_profile, manipulation, group_id, group, uri_parameters, domain)
+                            number_profile, manipulation, group_id, group, uri_parameters, domain, direction)
     ordered = sorted(routes, key=lambda key: (key[1], -len(key[2]) if key[1] else 0, key[0], key[2]))
     return [routes[key] for key in ordered]
 
@@ -769,7 +787,7 @@ def render_probe_selection(route, number_uri, domain_proxy):
     return lines
 
 
-def render_routes(routes, listener, digest, b2b_profiles, domain_proxy, route_buckets):
+def render_routes(routes, listener, digest, b2b_profiles, domain_proxy, session_policies, direction_caps):
     lines = [f'if ($rd != "{listener}") {{',
              '    send_reply(404, "Unknown Trunk Destination");', "    exit;", "}",
              "t_check_trans();",
@@ -780,8 +798,10 @@ def render_routes(routes, listener, digest, b2b_profiles, domain_proxy, route_bu
     lines.extend(render_digest_policies(digest))
     if any(route.group and route.group.max_caps for route in routes):
         lines.append('$var(route_group_max_caps) = 0;')
-    if route_buckets:
-        lines.append('$var(route_group_max_sessions) = 0;')
+    if direction_caps:
+        lines.append('$var(admission_direction) = "";')
+    if session_policies:
+        lines.append('$var(session_policy) = 0;')
     for index, route in enumerate(routes):
         qualifier = "if" if index == 0 else "else if"
         weighted = route.group is not None and route.group.strategy == "weighted"
@@ -805,9 +825,10 @@ def render_routes(routes, listener, digest, b2b_profiles, domain_proxy, route_bu
         if route.group and route.group.max_caps:
             lines.extend([f'    $var(route_group_max_caps) = {route.group.max_caps};',
                           f'    $var(route_group_pipe) = "luminor_route_group_{route.group_id}";'])
-        if route.group_id in route_buckets:
-            lines.extend([f'    $var(route_group_max_sessions) = {route.group.max_sessions};',
-                          f'    $var(route_group_session_bucket) = {route_buckets[route.group_id]};'])
+        if route.call_direction in direction_caps:
+            lines.append(f'    $var(admission_direction) = "{route.call_direction}";')
+        if index in session_policies:
+            lines.append(f'    $var(session_policy) = {session_policies[index]};')
         probed = route.group is not None and route.group.availability == "probe"
         if probed and not (weighted or tariffed):
             lines.extend(f"    {line}" for line in render_probe_selection(route, number_uri, domain_proxy))
@@ -1432,6 +1453,8 @@ def read_profile(profile):
         fields += ("ip_groups",)
     if isinstance(profile, dict) and "global_max_caps" in profile:
         fields += ("global_max_caps",)
+    if isinstance(profile, dict) and "direction_limits" in profile:
+        fields += ("direction_limits",)
     require_fields(profile, fields)
     global_caps = profile.get("global_max_caps")
     if "global_max_caps" in profile and (type(global_caps) is not int or not 1 <= global_caps <= 2147483647):
@@ -1451,10 +1474,11 @@ def read_profile(profile):
         if group.availability == "probe" and (not isinstance(probe_names, list)
                 or any(member.trunk not in probe_names for member in group.members)):
             raise ValueError(f"{name}: probe-based availability requires probes for all enabled members")
-    routes = read_routes(profile["routes"], trunks, profiles, number_profiles, groups)
+    direction_limits = read_direction_limits(profile.get("direction_limits", {}))
+    routes = read_routes(profile["routes"], trunks, profiles, number_profiles, groups, direction_limits)
     header_rules = read_header_rules(profile.get("header_rules", []), trunks)
     return (listener, trunks, digest, profiles, transports, routes, tls_flows, caps,
-            session_limits, group_limits, global_caps, header_rules)
+            session_limits, group_limits, global_caps, direction_limits, header_rules)
 
 
 def render_session_reservation(quotas, indent):
@@ -1470,19 +1494,47 @@ def render_session_reservation(quotas, indent):
     return [indent + line for line in lines]
 
 
-def compile_profile(profile, config):
-    (listener, trunks, digest, profiles, transports, routes, tls_flows,
-     caps, session_limits, group_limits, global_caps, header_rules) = read_profile(profile)
-    domain_proxy = any(route.request_domain for route in routes)
-    b2b_profiles = {name for name, media in profiles.items()
-                    if media.uses_sdes or media.sip_info_to_rtp or media.rtp_to_sip_info or media.dtmf_info_leg}
+def session_admission_policies(routes, session_limits, group_limits, direction_limits):
     buckets = {trunk: index for index, trunk in enumerate(sorted(session_limits))}
     group_buckets = {name: index for index, name in enumerate(
         sorted({name for name, _ in group_limits.values()}), start=len(buckets))}
     route_buckets = {name: index for index, name in enumerate(
         sorted({route.group_id for route in routes if route.group and route.group.max_sessions}),
         start=len(buckets) + len(group_buckets))}
-    destinations = render_routes(routes, listener, digest, b2b_profiles, domain_proxy, route_buckets)
+    used_directions = {route.call_direction for route in routes}
+    direction_buckets = {name: index for index, name in enumerate(
+        sorted(name for name, limits in direction_limits.items()
+               if name in used_directions and "max_sessions" in limits),
+        start=len(buckets) + len(group_buckets) + len(route_buckets))}
+    policy_numbers, route_policies = {}, {}
+    for index, route in enumerate(routes):
+        quotas = []
+        if route.inbound in buckets:
+            quotas.append((buckets[route.inbound], session_limits[route.inbound], 'Trunk'))
+        if route.inbound in group_limits:
+            name, limit = group_limits[route.inbound]
+            quotas.append((group_buckets[name], limit, 'IP Group'))
+        if route.group_id in route_buckets:
+            quotas.append((route_buckets[route.group_id], route.group.max_sessions, 'Route Group'))
+        if route.call_direction in direction_buckets:
+            direction = route.call_direction
+            quotas.append((direction_buckets[direction], direction_limits[direction]["max_sessions"], 'Direction'))
+        if quotas:
+            route_policies[index] = policy_numbers.setdefault(tuple(quotas), len(policy_numbers) + 1)
+    count = len(buckets) + len(group_buckets) + len(route_buckets) + len(direction_buckets)
+    return count, route_policies, policy_numbers
+
+
+def compile_profile(profile, config):
+    (listener, trunks, digest, profiles, transports, routes, tls_flows,
+     caps, session_limits, group_limits, global_caps, direction_limits, header_rules) = read_profile(profile)
+    domain_proxy = any(route.request_domain for route in routes)
+    b2b_profiles = {name for name, media in profiles.items()
+                    if media.uses_sdes or media.sip_info_to_rtp or media.rtp_to_sip_info or media.dtmf_info_leg}
+    direction_caps = {name: limits["max_caps"] for name, limits in direction_limits.items() if "max_caps" in limits}
+    bucket_count, route_policies, policies = session_admission_policies(
+        routes, session_limits, group_limits, direction_limits)
+    destinations = render_routes(routes, listener, digest, b2b_profiles, domain_proxy, route_policies, direction_caps)
     response_rules = [rule for rule in header_rules if rule.response]
     mappings = read_response_code_map(profile.get("response_code_map", {}))
     if b2b_profiles or any(route.group and route.group.failover_retries for route in routes):
@@ -1586,27 +1638,26 @@ event_route[E_RTPENGINE_NOTIFICATION] {
     engage = '    if (!rtp_relay_engage("rtpengine")) {'
     admission = []
     route_group_caps = any(route.group and route.group.max_caps for route in routes)
-    if caps or global_caps or route_group_caps:
+    if caps or global_caps or route_group_caps or direction_caps:
         config = config.replace('loadmodule "maxfwd.so"\n',
                                 'loadmodule "maxfwd.so"\nloadmodule "ratelimit.so"\n', 1)
         config = config.replace('modparam("b2b_entities", "db_mode", 0)\n',
                                 'modparam("ratelimit", "window_size", 1)\n'
                                 'modparam("ratelimit", "slot_period", 100)\n'
                                 'modparam("b2b_entities", "db_mode", 0)\n', 1)
-    bucket_count = len(buckets) + len(group_buckets) + len(route_buckets)
-    if bucket_count:
+    if policies:
         config = config.replace('modparam("b2b_logic", "db_mode", 0)\n',
                                 'modparam("b2b_logic", "db_mode", 0)\n'
                                 f'modparam("b2b_logic", "local_session_buckets", {bucket_count})\n', 1)
         config = re.sub(r'(?m)^( +)(send_reply\(503, "(?:Media Relay|Call Setup) Unavailable"\);)',
                         r'\1b2b_abort_session();\n\1\2', config)
-    limited_trunks = sorted(caps.keys() | buckets.keys() | group_limits.keys())
-    limited_conditions = [f'$var(ingress_trunk) == "{name}"' for name in limited_trunks]
+    limited_conditions = [f'$var(ingress_trunk) == "{name}"' for name in sorted(caps)]
     if route_group_caps:
         limited_conditions.append('$var(route_group_max_caps) > 0')
-    route_limit_selected = '$var(route_group_max_sessions) > 0'
-    if route_buckets:
-        limited_conditions.append(route_limit_selected)
+    if direction_caps:
+        limited_conditions.append('$var(admission_direction) != ""')
+    if policies:
+        limited_conditions.append('$var(session_policy) > 0')
     if global_caps or limited_conditions:
         match_admission = '' if global_caps else f'({" || ".join(limited_conditions)}) && '
         admission.extend([
@@ -1629,6 +1680,13 @@ event_route[E_RTPENGINE_NOTIFICATION] {
             '        exit;',
             '    }',
         ])
+    for direction, limit in sorted(direction_caps.items()):
+        admission.extend([
+            f'    if ($var(admission_direction) == "{direction}" && !rl_check("luminor_direction_{direction}", {limit}, "SBT")) {{',
+            '        t_reply(503, "Direction Call Rate Exceeded");',
+            '        exit;',
+            '    }',
+        ])
     if global_caps:
         admission.extend([
             f'    if (!rl_check("luminor_global_ingress", {global_caps}, "SBT")) {{',
@@ -1636,34 +1694,14 @@ event_route[E_RTPENGINE_NOTIFICATION] {
             '        exit;',
             '    }',
         ])
-    route_quota = ('$var(route_group_session_bucket)', '$var(route_group_max_sessions)', 'Route Group')
-    session_trunks = sorted(buckets.keys() | group_limits.keys())
-    for index, trunk in enumerate(session_trunks):
-        quotas = []
-        if trunk in buckets:
-            quotas.append((buckets[trunk], session_limits[trunk], 'Trunk'))
-        if trunk in group_limits:
-            name, limit = group_limits[trunk]
-            quotas.append((group_buckets[name], limit, 'IP Group'))
-        qualifier = 'else if' if index else 'if'
-        admission.append(f'    {qualifier} ($var(ingress_trunk) == "{trunk}") {{')
-        if route_buckets:
-            admission.append(f'        if ({route_limit_selected}) {{')
-            admission.extend(render_session_reservation(quotas + [route_quota], '            '))
-            admission.append('        } else {')
-            admission.extend(render_session_reservation(quotas, '            '))
-            admission.append('        }')
-        else:
-            admission.extend(render_session_reservation(quotas, '        '))
-        admission.append('    }')
-    if route_buckets:
-        qualifier = 'else if' if session_trunks else 'if'
-        admission.append(f'    {qualifier} ({route_limit_selected}) {{')
-        admission.extend(render_session_reservation([route_quota], '        '))
+    for quotas, policy in policies.items():
+        qualifier = 'if' if policy == 1 else 'else if'
+        admission.append(f'    {qualifier} ($var(session_policy) == {policy}) {{')
+        admission.extend(render_session_reservation(quotas, '        '))
         admission.append('    }')
     if global_caps or limited_conditions:
         admission.append(f'    if ({match_admission}t_was_cancelled()) {{')
-        if bucket_count:
+        if policies:
             admission.append('        b2b_abort_session();')
         admission.extend(['        t_reply(487, "Request Terminated");', '        exit;', '    }'])
     return config.replace(engage, render_media_profiles(profiles) +
@@ -1696,6 +1734,8 @@ def simulate(profile, inbound, number, instant, call_id=None):
                         "media_profile": route.media or None,
                         "number_profile": route.number_profile or None,
                         "manipulation": {"strip": route.manipulation.strip, "prepend": route.manipulation.prepend}}
+            if route.call_direction:
+                selected["call_direction"] = route.call_direction
             if route.request_domain:
                 selected["next_hop"] = f"{route.scheme}:{route.target[1:]}"
                 domain_target = route.domain_target(route.target)

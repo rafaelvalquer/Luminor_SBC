@@ -141,7 +141,8 @@ def cancel_call(callee_ip, number="7000", before_cancel=None):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--check-session-capacity", nargs="?", const="Trunk", choices=("Trunk", "Route Group"))
+    parser.add_argument("--check-session-capacity", nargs="?", const="Trunk",
+                        choices=("Trunk", "Route Group", "Direction"))
     args = parser.parse_args()
     before_cancel = None
     if args.check_session_capacity:

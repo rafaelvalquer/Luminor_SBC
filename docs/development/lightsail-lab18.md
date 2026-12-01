@@ -230,3 +230,23 @@ Para reproduzir, use `LUMINOR_LAB_P2_ROUTE_GROUP_SESSIONS=1`, `LUMINOR_LAB_P1_NU
 | `7000/call.pcap` | `77fe6edeb15d118b3171c426c989a81761d08113603ee0560b70e82d6b71d50e` |
 | `7001/call.pcap` | `79a380037e2d3a9cc1cf32eba88c7396113657487ba8c8f6ba4ae7f1c7346549` |
 | `failover/call/call.pcap` | `8d70f037b96efa9b22724daccee7c1dad52c1113054c56fd0e3683a2ac2b17f4` |
+
+### CAC por direção da chamada
+
+O OpenSIPS 3.6.10-1 lab24 aplica os limites de CAPS e sessões à direção comercial declarada na rota. O compilador reúne as quotas da rota em uma única política, e o B2BUA verifica até quatro contadores sob o mesmo lock. O código fixado suporta os oito argumentos usados para os quatro pares de índice e limite. O pacote foi compilado em contêiner, com fonte `777caadd07`, e extraído na VM após verificação por SHA-256 `2179700c2efc4021cbb379b404f1993d1a2ae472652dd66f16ce2f2a150fde3e`. O manifesto confirmou os cinco módulos.
+
+Em 7000, a quarta quota recusou outro trunk com `503 Direction Session Capacity Unavailable`. A direção oposta abriu uma sessão no mesmo grupo de rotas e, após o 486, o trunk anteriormente recusado abriu uma sessão na direção oposta. Na disputa por uma vaga entre dois trunks da mesma direção, o laboratório observou um INVITE de saída e uma sessão NG. Em 7001, dois INVITEs únicos da mesma direção foram admitidos apesar da retransmissão do primeiro. O próximo recebeu `503 Direction Call Rate Exceeded`, enquanto a outra direção admitiu a chamada na mesma janela. As recuperações após a janela e após o encerramento entregaram 200 pacotes PCMA por ponta, com a lista NG vazia após BYE.
+
+A rodada de failover confirmou que a vaga por direção permaneceu ocupada durante o retry. Um novo INVITE recebeu 503 local e ACK. O CANCEL chegou ao alternativo, produziu 200 e 487 no ingresso e deixou a lista NG vazia. As regressões de quota por grupo de rotas e de CAPS global com quotas de ingresso também passaram na VM. O laboratório manteve a rota padrão e as regras nftables e iptables. A tentativa inicial de transferência teve timeout no SSH e a repetição completou após o acesso voltar.
+
+No contêiner Debian 13.7, com RTPengine Debian 12.5.1.31-1, passaram os dois casos por direção, IP Group, grupo de rotas, CAPS global e failover. O invólucro PowerShell enviado ao Bash retornou erro ao ler um CR residual após a última suíte. Uma inspeção posterior confirmou os resultados individuais, as capturas e a limpeza de NG.
+
+Para repetir na Lightsail com RTPengine lab18.1, use `LUMINOR_LAB_P2_DIRECTION=sessions` com a rota 7000 ou `LUMINOR_LAB_P2_DIRECTION=caps` com a rota 7001 e os módulos lab24 em `lab/run-p0-isolated.sh pcma`. Para failover, use `sessions`, `LUMINOR_LAB_COMPILED=1`, `LUMINOR_LAB_REANCHOR=1` e `LUMINOR_LAB_FAILOVER_CANCEL=1` em `lab/verify-p5-failover.sh`. Os artefatos de contêiner estão em `/var/tmp/luminor-cac-lab24/evidence/`.
+
+| Captura em `~/luminor-lab/evidence/direction-lab24/` | SHA-256 |
+| --- | --- |
+| `sessions-7000/direction-sessions.pcap` | `fbf01e85949f1c65337a38dfb3cf814f88abeda16ff2dba45fd555320d5b4616` |
+| `caps-7001/direction-caps.pcap` | `b760a55316a2b880d84cd5f9ef145c92badb95e772bb4cfb08f016945218bd91` |
+| `sessions-7000/call.pcap` | `f02cc722b9f748b42d3b6b67ead16c703663a24919ffcf16d200f485d5da4741` |
+| `caps-7001/call.pcap` | `6d170c258713d66b809d3ee84f64ffda963918bdfc2e489fa8d83ebf23361c17` |
+| `failover/call/call.pcap` | `9409573a3509f1af59261ebe90e40b50a9a2afbaf4dfe8011dcaac21af594b2f` |

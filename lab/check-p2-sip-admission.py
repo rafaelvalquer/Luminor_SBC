@@ -141,6 +141,54 @@ def check_route_group_sessions(primary, secondary, independent, callee, other_ca
                       "route_group_readmitted_after_486": True, "parallel_admissions": 1}))
 
 
+def check_direction(primary, secondary, callee, other_callee, number, independent):
+    start = time.monotonic()
+    first = invite(number, primary.getsockname()[0])
+    first_pending = start_call(primary, callee, first, retransmit=True)
+    original, = request("list")["calls"]
+    reason = "Direction Session Capacity Unavailable" if independent else "Direction Call Rate Exceeded"
+    if not independent:
+        admitted(secondary, callee, invite(number, secondary.getsockname()[0]))
+    denied = invite(number, secondary.getsockname()[0])
+    secondary.send(denied[0])
+    finish(secondary, denied, 503, reason)
+    if independent:
+        admitted(independent, callee, invite(number, independent.getsockname()[0]))
+        if request("list")["calls"] != [original]:
+            raise RuntimeError("another direction using the same route group disturbed the active call")
+    other_number = "7001" if number == "7000" else "7000"
+    other = invite(other_number, secondary.getsockname()[0])
+    other_pending = start_call(secondary, other_callee, other)
+    simultaneous = request("list")["calls"]
+    if len(simultaneous) != 2 or original not in simultaneous:
+        raise RuntimeError("direction rejection consumed a slot in another quota")
+    elapsed = time.monotonic() - start
+    if not independent and elapsed >= .8:
+        raise RuntimeError(f"direction admission did not complete within one CAPS window ({elapsed:.3f}s)")
+    end_busy(secondary, other_callee, other, other_pending)
+    end_busy(primary, callee, first, first_pending)
+    if independent:
+        contenders = [(caller, invite(number, caller.getsockname()[0])) for caller in (primary, secondary)]
+        for caller, attempt in contenders:
+            caller.send(attempt[0])
+        pending = callee.recvfrom(8192)
+        correlated = reply_fields(pending[0]).get("x-luminor-inbound-call-id")
+        winner, = [entry for entry in contenders
+                   if entry[1][3].replace("Call-ID", "X-Luminor-Inbound-Call-ID") == correlated]
+        loser, = [entry for entry in contenders if entry != winner]
+        check_anchored(pending[0], winner[1])
+        finish(*loser, 503, reason)
+        if len(request("list")["calls"]) != 1:
+            raise RuntimeError("competing directions did not result in exactly one admission")
+        end_busy(winner[0], callee, winner[1], pending)
+    if request("list")["calls"]:
+        raise RuntimeError("direction test left media sessions")
+    print(json.dumps({"rejection_reason": reason, "concurrent_directions": 2,
+                      "same_group_other_direction_admitted": independent is not None,
+                      "parallel_admissions_in_same_direction": 1 if independent else None,
+                      "elapsed_s": round(elapsed, 3)}))
+
+
 def check_sessions(primary, secondary, callee, number, addresses):
     first = invite(number, addresses[0])
     first_pending = start_call(primary, callee, first, retransmit=True)
@@ -286,6 +334,7 @@ def main():
     case.add_argument("--global-caps", choices=("1", "mixed"))
     case.add_argument("--route-group-caps", action="store_true")
     case.add_argument("--route-group-sessions", action="store_true")
+    case.add_argument("--direction", choices=("caps", "sessions"))
     args = parser.parse_args()
     if os.stat("/proc/self/ns/net").st_ino == os.stat("/proc/1/ns/net").st_ino:
         parser.exit(1, "run the test only in an isolated network namespace\n")
@@ -319,15 +368,19 @@ def main():
         if args.global_caps:
             check_global_caps(primary, secondary, callee, args.number, args.global_caps == "mixed")
             return
-        if args.route_group_caps or args.route_group_sessions:
+        if args.route_group_caps or args.route_group_sessions or args.direction:
             other_callee = stack.enter_context(socket.socket(socket.AF_INET, socket.SOCK_DGRAM))
             other_callee.bind(("192.168.56.31" if args.number == "7000" else "192.168.56.30", 5060))
             other_callee.settimeout(2)
-            if args.route_group_sessions:
+            independent = None
+            if args.route_group_sessions or args.direction == "sessions":
                 independent = stack.enter_context(socket.socket(socket.AF_INET, socket.SOCK_DGRAM))
                 independent.bind(("192.168.56.43", 5060))
                 independent.settimeout(2)
                 independent.connect(SBC)
+            if args.direction:
+                check_direction(primary, secondary, callee, other_callee, args.number, independent)
+            elif args.route_group_sessions:
                 check_route_group_sessions(primary, secondary, independent, callee, other_callee, args.number)
             else:
                 check_route_group_caps(primary, secondary, callee, other_callee, args.number)

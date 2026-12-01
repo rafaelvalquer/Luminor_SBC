@@ -30,7 +30,7 @@ A política conta INVITEs iniciais de trunks identificados e autenticados quando
 
 Use `"global_max_caps": 100` na raiz do perfil. O valor é opcional e aceita inteiros de 1 a 2147483647. O contador é compartilhado pelos workers e pelos trunks desta instância OpenSIPS. O excesso recebe `503 Global Call Rate Exceeded` antes de reservar sessão ou oferecer mídia.
 
-Quando os limites coexistem, o compilador verifica o CAPS do trunk, o CAPS do grupo de rotas selecionado e o CAPS global, nessa ordem. Uma tentativa admitida por um contador permanece nele mesmo se um limite posterior recusar a chamada. A janela global também conta tentativas que depois encontram a quota de sessões cheia. A janela mede tentativas únicas em ingresso, inclusive quando o estabelecimento falha, e o B2BUA pode usar alternativas dentro da tentativa já admitida.
+Quando os limites coexistem, o compilador verifica o CAPS do trunk, do grupo de rotas selecionado, da direção e da instância, nessa ordem. Uma tentativa admitida por um contador permanece nele mesmo se um limite posterior recusar a chamada. A janela global também conta tentativas que depois encontram a quota de sessões cheia. A janela mede tentativas únicas em ingresso, inclusive quando o estabelecimento falha, e o B2BUA pode usar alternativas dentro da tentativa já admitida.
 
 ### Limite de tentativas por grupo de rotas
 
@@ -42,7 +42,13 @@ O excesso gera `503 Route Group Call Rate Exceeded` antes da reserva de sessão,
 
 Defina `"max_sessions": 50` no objeto do grupo dentro de `route_groups`. O limite é opcional e aceita inteiros de 1 a 2147483647. A simulação mostra a quota do grupo selecionado. Os trunks que usam o mesmo grupo compartilham as vagas, e uma rota direta segue as quotas aplicáveis ao seu ingresso.
 
-O módulo `b2b_logic.so` Luminor lab23 reserva, em uma única operação, as vagas exigidas pelo trunk de ingresso, pelo IP Group e pelo grupo de rotas. Se algum contador estiver cheio, o SBC responde 503 com o motivo da quota atingida e mantém todos os contadores intactos. Uma chamada usa uma vaga por quota aplicável, incluindo durante um retry dentro do grupo. A quota é local à instância do OpenSIPS.
+O módulo `b2b_logic.so` Luminor lab23 ou posterior reserva, em uma única operação, as vagas exigidas pelo trunk de ingresso, pelo IP Group e pelo grupo de rotas. Se algum contador estiver cheio, o SBC responde 503 com o motivo da quota atingida e mantém todos os contadores intactos. Uma chamada usa uma vaga por quota aplicável, incluindo durante um retry dentro do grupo. A quota é local à instância do OpenSIPS.
+
+### Limites por direção da chamada
+
+Use `direction_limits` na raiz do perfil. As chaves são `inbound` e `outbound`. Configure `max_caps`, `max_sessions` ou ambos por direção, com inteiros de 1 a 2147483647. Quando houver um limite por direção, cada rota deve declarar `"call_direction": "inbound"` ou `"call_direction": "outbound"`. A rota classifica o sentido comercial da chamada. Os campos de direção de trunk continuam a identificar a perna de ingresso ou de egresso. Uma direção sem limites próprios segue os demais limites aplicáveis. A simulação mostra a direção da rota selecionada.
+
+O excesso recebe `503 Direction Call Rate Exceeded` ou `503 Direction Session Capacity Unavailable`, conforme o limite atingido. A quota de sessões usa o módulo Luminor lab24 ou posterior e integra a mesma reserva atômica do trunk, do IP Group e do grupo de rotas. A direção escolhida na admissão continua válida durante retry.
 
 ### Limite de sessões simultâneas por trunk
 

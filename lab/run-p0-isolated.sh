@@ -50,6 +50,7 @@ p2_caps=${LUMINOR_LAB_P2_CAPS:-0}
 p2_global_caps=${LUMINOR_LAB_P2_GLOBAL_CAPS:-0}
 p2_route_caps=${LUMINOR_LAB_P2_ROUTE_GROUP_CAPS:-0}
 p2_route_sessions=${LUMINOR_LAB_P2_ROUTE_GROUP_SESSIONS:-0}
+p2_direction=${LUMINOR_LAB_P2_DIRECTION:-0}
 p2_route_check=0
 if [[ $p2_route_caps == 1 ]]; then p2_route_check=caps; fi
 if [[ $p2_route_sessions == 1 ]]; then
@@ -58,6 +59,11 @@ if [[ $p2_route_sessions == 1 ]]; then
 fi
 [[ $p2_route_caps == 0 || $p2_route_caps == 1 ]] || exit 2
 [[ $p2_route_sessions == 0 || $p2_route_sessions == 1 ]] || exit 2
+[[ $p2_direction == 0 || $p2_direction == caps || $p2_direction == sessions ]] || exit 2
+if [[ $p2_direction != 0 ]]; then
+    [[ $p2_route_check == 0 ]] || exit 2
+    p2_route_check="direction-$p2_direction"
+fi
 p2_sessions=${LUMINOR_LAB_P2_TRUNK_SESSIONS:-0}
 p2_group_slots=${LUMINOR_LAB_P2_IP_GROUP_SLOTS:-0}
 if [[ $p2_global_caps != 0 ]]; then
@@ -149,7 +155,9 @@ if [[ $p2_route_check != 0 ]]; then
     if [[ $number == 7001 ]]; then other_ip=192.168.56.30; fi
     ip address add "$other_ip/32" dev lo
 fi
-if [[ $p2_group_slots != 0 || $p2_route_sessions == 1 ]]; then ip address add 192.168.56.43/32 dev lo; fi
+if [[ $p2_group_slots != 0 || $p2_route_sessions == 1 || $p2_direction == sessions ]]; then
+    ip address add 192.168.56.43/32 dev lo
+fi
 ip link set lo up
 ip -brief address > "$out/interfaces.txt"
 ip route show default > "$out/default-route.txt"
@@ -249,10 +257,10 @@ if sys.argv[10] != '0':
         primary.update(max_caps=1, max_sessions=1)
         profile['ip_groups'] = {'site_a': {'members': ['pbx', 'pbx_secondary'], 'max_sessions': 2}}
 if sys.argv[11] != '0':
-    quota = 'max_caps' if sys.argv[11] == 'caps' else 'max_sessions'
-    if quota == 'max_caps':
+    mode = sys.argv[11]
+    if mode == 'caps':
         profile['global_max_caps'] = 3
-    else:
+    if mode in ('sessions', 'direction-sessions'):
         profile['ip_groups'] = {'site_a': {'members': ['pbx', 'pbx_secondary'], 'max_sessions': 2}}
         for trunk in profile['trunks']:
             if trunk['direction'] == 'inbound':
@@ -264,11 +272,25 @@ if sys.argv[11] != '0':
     groups = profile['route_groups'] = {}
     for route in profile['routes']:
         trunk = route.pop('outbound')
-        groups[trunk] = {'strategy': 'priority', 'currency': 'BRL', quota: 1,
+        groups[trunk] = {'strategy': 'priority', 'currency': 'BRL',
                          'members': [{'trunk': trunk, 'priority': 1, 'cost_micros_per_minute': 10}]}
         route['route_group'] = trunk
-    direct = 'operator_b' if sys.argv[12] == '7000' else 'operator_a'
-    profile['routes'].append({'inbound': 'pbx_secondary', 'number': '7998', 'outbound': direct})
+    for group in groups.values():
+        if mode == 'caps':
+            group['max_caps'] = 1
+        if mode in ('sessions', 'direction-sessions'):
+            group['max_sessions'] = 2 if mode == 'direction-sessions' else 1
+    if mode.startswith('direction-'):
+        quota = 'max_caps' if mode == 'direction-caps' else 'max_sessions'
+        profile['direction_limits'] = {key: {quota: 1} for key in ('inbound', 'outbound')}
+        if mode == 'direction-caps':
+            profile['direction_limits']['inbound'][quota] = 2
+        for route in profile['routes']:
+            incoming = route['number'] == sys.argv[12] and route['inbound'] != 'pbx_independent'
+            route['call_direction'] = 'inbound' if incoming else 'outbound'
+    else:
+        direct = 'operator_b' if sys.argv[12] == '7000' else 'operator_a'
+        profile['routes'].append({'inbound': 'pbx_secondary', 'number': '7998', 'outbound': direct})
 if sys.argv[9] != '0':
     profile['ip_groups'] = {'site_a': {'members': ['pbx', 'pbx_secondary'], 'max_sessions': int(sys.argv[9])}}
     profile['trunks'].append({'id': 'pbx_independent', 'direction': 'inbound',
@@ -417,6 +439,11 @@ if [[ $p2_caps == 1 || $p2_global_caps != 0 || $p2_route_check != 0 || ( $p2_ses
         admission=route-group-sessions
         check_options=(--route-group-sessions)
         egress_count=4
+    elif [[ $p2_direction != 0 ]]; then
+        admission="direction-$p2_direction"
+        check_options=(--direction "$p2_direction")
+        egress_count=3
+        if [[ $p2_direction == sessions ]]; then egress_count=4; fi
     elif [[ $p2_early_cancel == 1 ]]; then
         admission=early-cancel
         check_options=(--early-cancel)
@@ -445,7 +472,7 @@ if [[ $p2_caps == 1 || $p2_global_caps != 0 || $p2_route_check != 0 || ( $p2_ses
             -T fields -e frame.number > "$out/$admission-offers.txt"
         [[ $(wc -l < "$out/$admission-offers.txt") == "$egress_count" ]]
     fi
-    if [[ $p2_caps == 1 || $p2_global_caps != 0 || $p2_route_caps == 1 ]]; then sleep 1.1; fi
+    if [[ $p2_caps == 1 || $p2_global_caps != 0 || $p2_route_caps == 1 || $p2_direction == caps ]]; then sleep 1.1; fi
 fi
 if [[ $p2_limits == cancel ]]; then
     tcpdump --immediate-mode -ni lo -U -s0 -w "$out/cancel.pcap" 'udp port 5060 or udp port 2223' \
