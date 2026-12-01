@@ -312,7 +312,9 @@ if [[ ${LUMINOR_LAB_EXPECT_BLOCK:-0} == 1 || $status == 486 || $exhaust == 1 || 
     sleep .25
     kill -0 "$capture"
     if [[ $cancel == 1 ]]; then
-        python3 "$repo/lab/sip_cancel.py" > "$out/call-results.txt" 2>&1 || call_exit=$?
+        quota_check=()
+        if [[ ${LUMINOR_LAB_P2_TRUNK_SESSIONS:-0} == 1 ]]; then quota_check=(--check-session-capacity); fi
+        python3 "$repo/lab/sip_cancel.py" "${quota_check[@]}" > "$out/call-results.txt" 2>&1 || call_exit=$?
     else
     python3 - "$caller_status" "$early" <<'PY' > "$out/call-results.txt" 2>&1 || call_exit=$?
 import socket
@@ -416,7 +418,21 @@ if [[ $transport == tls ]]; then
     diff -u <(printf '%s\n' "$expected") "$out/tls-handshakes.tsv"
     echo 'PASS: TLS connections reached the primary and configured alternates in order'
 else
-tshark -r "$out/call/call.pcap" -Y "(sip.Method == \"INVITE\" && ip.src == 192.168.56.20) || sip.Status-Code == $status || sip.Status-Code == $caller_status" \
+status_filter="sip.Status-Code == $status || sip.Status-Code == $caller_status"
+if [[ $cancel == 1 && ${LUMINOR_LAB_P2_TRUNK_SESSIONS:-0} == 1 ]]; then
+    denied=$(sed -n 's/^quota_rejected_call_id=//p' "$out/call-results.txt")
+    [[ $denied =~ ^[a-f0-9]{32}@192\.168\.56\.10$ ]]
+    tshark -r "$out/call/call.pcap" -Y "sip.Call-ID == \"$denied\" && sip.CSeq.seq == 1 && \
+        ((ip.src == 192.168.56.20 && ip.dst == 192.168.56.10 && sip.Status-Code == 503 && sip.CSeq.method == \"INVITE\") || \
+        (ip.src == 192.168.56.10 && ip.dst == 192.168.56.20 && sip.Method == \"ACK\"))" \
+        -T fields -e sip.Method -e sip.Status-Code > "$out/retry-quota-ack.tsv"
+    printf '\t503\nACK\t\n' | diff -u - "$out/retry-quota-ack.tsv"
+    tshark -r "$out/call/call.pcap" -Y "ip.src == 192.168.56.20 && sip.Method == \"INVITE\" && \
+        udp contains \"X-Luminor-Inbound-Call-ID: $denied\"" -T fields -e sip.Call-ID > "$out/retry-quota-egress.txt"
+    [[ ! -s $out/retry-quota-egress.txt ]]
+    status_filter="($status_filter) && sip.Call-ID != \"$denied\""
+fi
+tshark -r "$out/call/call.pcap" -Y "(sip.Method == \"INVITE\" && ip.src == 192.168.56.20) || ($status_filter)" \
     -T fields -e ip.src -e ip.dst -e sip.Method -e sip.Status-Code > "$out/attempts.tsv"
 python3 - "$out/attempts.tsv" "${LUMINOR_LAB_EXPECT_BLOCK:-0}" "$status" "$retries" "$exhaust" "$early" "$silent" "$caller_status" <<'PY'
 from pathlib import Path

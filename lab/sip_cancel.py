@@ -1,7 +1,10 @@
 """Exercise CANCEL on two B2BUA dialogs in an isolated SIP lab."""
 
+import argparse
 import socket
 import uuid
+
+from rtpengine_ng import request
 
 
 SBC = ("192.168.56.20", 5060)
@@ -22,6 +25,48 @@ def answer(endpoint, packet, address, status, tag=False):
     to = fields["to"] + (";tag=lab-callee" if tag and ";tag=" not in fields["to"] else "")
     endpoint.sendto(wire([f"SIP/2.0 {status}", fields["via"], fields["from"], to, fields["call-id"], fields["cseq"]]),
                     address)
+
+
+def invite(number, source):
+    token = uuid.uuid4().hex
+    uri = f"sip:{number}@{SBC[0]}:{SBC[1]}"
+    headers = [
+        f"Via: SIP/2.0/UDP {source}:5060;branch=z9hG4bK{token};rport",
+        f"From: <sip:lab@{source}>;tag={token}",
+        f"Call-ID: {token}@{source}",
+        "Max-Forwards: 70",
+    ]
+    body = (f"v=0\r\no=lab 1 1 IN IP4 {source}\r\ns=CAPS\r\nc=IN IP4 {source}\r\n"
+            "t=0 0\r\nm=audio 21000 RTP/AVP 8\r\na=rtpmap:8 PCMA/8000\r\n")
+    packet = wire([f"INVITE {uri} SIP/2.0", *headers, f"To: <{uri}>", "CSeq: 1 INVITE",
+                   f"Contact: <sip:lab@{source}:5060>", "Content-Type: application/sdp"], body)
+    return packet, headers, uri, headers[2]
+
+
+def finish(caller, attempt, expected, reason=""):
+    _, headers, uri, call_id = attempt
+    while True:
+        reply = caller.recv(8192)
+        fields = reply_fields(reply)
+        code = int(reply.split(b" ", 2)[1])
+        if fields.get("call-id") == call_id and fields.get("cseq") == "CSeq: 1 INVITE" and code >= 200:
+            break
+    if code != expected or (reason and reply.split(b"\r\n", 1)[0] != f"SIP/2.0 {expected} {reason}".encode()):
+        raise RuntimeError(f"{call_id}: expected {expected}, got {reply.splitlines()[0]!r}")
+    caller.send(wire([f"ACK {uri} SIP/2.0", *headers, fields["to"], "CSeq: 1 ACK"]))
+
+
+def check_session_capacity(caller):
+    active = request("list")["calls"]
+    if len(active) != 1:
+        raise RuntimeError(f"expected one anchored failover session: {active}")
+    denied = invite("7000", CALLER[0])
+    caller.send(denied[0])
+    finish(caller, denied, 503, "Trunk Session Capacity Unavailable")
+    if request("list")["calls"] != active:
+        raise RuntimeError("quota rejection disturbed the active failover session")
+    print(f"quota_rejected_call_id={denied[3].split(': ', 1)[1]}")
+    print(f"PASS: pending retry retained the trunk slot and media session {active[0]}", flush=True)
 
 
 def cancel_call(callee_ip, number="7000", before_cancel=None):
@@ -49,7 +94,7 @@ def cancel_call(callee_ip, number="7000", before_cancel=None):
         if not provisional.startswith(b"SIP/2.0 1") or reply_fields(provisional)["call-id"] != call_id:
             raise RuntimeError("expected a provisional response for the pending INVITE")
         if before_cancel is not None:
-            before_cancel()
+            before_cancel(caller)
         caller.send(wire([f"CANCEL {uri} SIP/2.0", via, source, original_to, call_id, "CSeq: 1 CANCEL", "Max-Forwards: 70"]))
         for _ in range(8):
             pending, peer = callee.recvfrom(8192)
@@ -95,5 +140,8 @@ def cancel_call(callee_ip, number="7000", before_cancel=None):
 
 
 if __name__ == "__main__":
-    cancel_call("192.168.56.31")
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--check-session-capacity", action="store_true")
+    args = parser.parse_args()
+    cancel_call("192.168.56.31", before_cancel=check_session_capacity if args.check_session_capacity else None)
     print("PASS: CANCEL reached alternate; caller received 200 for CANCEL and 487 for INVITE")

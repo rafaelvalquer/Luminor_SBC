@@ -48,6 +48,12 @@ limits=()
 p2_limits=${LUMINOR_LAB_P2_LIMITS:-0}
 p2_caps=${LUMINOR_LAB_P2_CAPS:-0}
 p2_sessions=${LUMINOR_LAB_P2_TRUNK_SESSIONS:-0}
+p2_session_timeout=0
+if [[ $p2_sessions == timeout ]]; then
+    [[ $p2_limits == 0 ]] || exit 2
+    p2_sessions=1
+    p2_session_timeout=1
+fi
 if [[ $p2_sessions == 1 ]]; then
     [[ $mode == pcma && $transport == udp && -n ${LUMINOR_LAB_P1_NUMBER:-} && -z $dtmf &&
         $sip_info == 0 && $p2_caps == 0 && ( $p2_limits == 0 || $p2_limits == cancel ) ]] || exit 2
@@ -151,8 +157,12 @@ if [[ -z $module_dir ]]; then
     [[ -n $module ]]
     module_dir=${module%/*}
 fi
+media_options=("${limits[@]}")
+if [[ $p2_session_timeout == 1 ]]; then
+    media_options+=(--rtp-timeout 60 --silent-timeout 60 --offer-timeout 60)
+fi
 python3 lab/render-p0.py --uac 192.168.56.10 --sbc 192.168.56.20 --uas "$uas_ip" \
-    --media "$mode" --out "$out/config" "${limits[@]}"
+    --media "$mode" --out "$out/config" "${media_options[@]}"
 if [[ $dtmf_notify == 1 ]]; then
     echo 'dtmf-log-dest = 127.0.0.1:41999' >> "$out/config/rtpengine.conf"
 fi
@@ -200,6 +210,9 @@ PY
     python3 engines/opensips/compile-trunks.py "$out/profile.json" \
         --out "$out/config/opensips-p1.cfg"
     mv "$out/config/opensips-p1.cfg" "$out/config/opensips.cfg"
+    if [[ $p2_session_timeout == 1 ]]; then
+        sed -i '/^modparam("b2b_entities", "db_mode"/i modparam("tm", "fr_timeout", 2)' "$out/config/opensips.cfg"
+    fi
     sed -i "s/7000/$number/g" "$out/p0-uac.xml" "$out/p0-uas.xml"
 fi
 if [[ -n $dtmf && -z $mixed_info_leg ]]; then
@@ -312,6 +325,11 @@ if [[ $p2_caps == 1 || ( $p2_sessions == 1 && $p2_limits == 0 ) ]]; then
         check_options=(--sessions)
         egress_count=5
     fi
+    if [[ $p2_session_timeout == 1 ]]; then
+        admission=trunk-timeout
+        check_options=(--timeout)
+        egress_count=1
+    fi
     tcpdump --immediate-mode -ni lo -U -s0 -w "$out/$admission.pcap" 'udp port 5060 or udp port 2223' \
         > "$out/$admission-tcpdump.log" 2>&1 &
     admission_capture=$!
@@ -323,8 +341,8 @@ if [[ $p2_caps == 1 || ( $p2_sessions == 1 && $p2_limits == 0 ) ]]; then
     wait "$admission_capture"
     tshark -r "$out/$admission.pcap" -Y 'ip.src == 192.168.56.20 && sip.Method == "INVITE"' \
         -T fields -e sip.Call-ID > "$out/$admission-egress.txt"
-    [[ $(wc -l < "$out/$admission-egress.txt") == "$egress_count" &&
-        $(sort -u "$out/$admission-egress.txt" | wc -l) == "$egress_count" ]]
+    [[ $(sort -u "$out/$admission-egress.txt" | wc -l) == "$egress_count" ]]
+    [[ $p2_session_timeout == 1 || $(wc -l < "$out/$admission-egress.txt") == "$egress_count" ]]
     if [[ $p2_caps == 1 ]]; then sleep 1.1; fi
 fi
 if [[ $p2_limits == cancel ]]; then

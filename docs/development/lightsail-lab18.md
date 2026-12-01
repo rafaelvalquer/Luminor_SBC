@@ -121,7 +121,7 @@ O build usa OpenSIPS 3.6.10-1, revisão `777caadd07`, com verificação da fonte
 
 Para repetir com os módulos extraídos, use `LUMINOR_LAB_P2_TRUNK_SESSIONS=1` e `LUMINOR_LAB_P1_NUMBER=7001` com `lab/run-p0-isolated.sh pcma`. Acrescente `LUMINOR_LAB_P2_LIMITS=cancel` para combinar a quota por trunk com o limite global de uma sessão no relay e testar a recusa de oferta.
 
-Com lab21.2, dois trunks ocuparam uma vaga cada. A tentativa excedente no primeiro trunk recebeu 503 sem INVITE de saída. Em uma rajada de dois INVITEs distintos do mesmo trunk, só um foi ancorado. Um 486 final liberou as vagas para ambos. As chamadas após BYE, CANCEL e falha NG tiveram 200 pacotes PCMA íntegros por ponta. O failover completou pelo alternativo com `max_caps` e `max_sessions` ativos. A regressão CAPS também passou. A suíte ainda deixa em aberto o timeout da quota, o CANCEL antes da ancoragem e a prova de ocupação da vaga durante o retry.
+Com lab21.2, dois trunks ocuparam uma vaga cada. A tentativa excedente no primeiro trunk recebeu 503 sem INVITE de saída. Em uma rajada de dois INVITEs distintos do mesmo trunk, só um foi ancorado. Um 486 final liberou as vagas para ambos. As chamadas após BYE, CANCEL e falha NG tiveram 200 pacotes PCMA íntegros por ponta. O failover completou pelo alternativo com `max_caps` e `max_sessions` ativos. A regressão CAPS também passou.
 
 | Captura em `~/luminor-lab/evidence/trunk-cac-lab21.2-suite/` | SHA-256 |
 | --- | --- |
@@ -131,3 +131,17 @@ Com lab21.2, dois trunks ocuparam uma vaga cada. A tentativa excedente no primei
 | `cancel/failed-offer-recovery/call.pcap` | `8dedcd5b0f11113b9fded9d3b0af76b7285220e2da696ded29b32fddeaa26db0` |
 | `failover/call/call.pcap` | `b322b19d19dd8f199ddbec134d4f8d727d60969c4b6732a62bbed826d8eb1fb3` |
 | `caps/caps.pcap` | `fb937d1c483f11d68cd9e9845c91e1d50bd2af96a833cce12149c999d852e361` |
+
+#### Timeout e retry com quota por trunk
+
+Com uma vaga por trunk, o destino silencioso manteve a oferta ancorada até o timeout SIP. Antes do timeout, a segunda tentativa recebeu 503 local. O primeiro INVITE terminou com 408 e ACK. O NG ficou vazio em 1,473 s medidos desde o INVITE, com os timeouts de mídia em 60 s. O mesmo trunk completou a chamada seguinte com 200 pacotes PCMA por ponta e encerrou com BYE.
+
+No ensaio de failover, o primário devolveu 503. Depois que o INVITE ancorado chegou ao alternativo, uma nova tentativa do mesmo trunk recebeu `503 Trunk Session Capacity Unavailable` e enviou ACK para o mesmo Call-ID e CSeq. O PCAP não mostrou tentativa de saída correlacionada a esse Call-ID. A sessão NG do alternativo permaneceu até o CANCEL, que recebeu 200 e resultou em 487 e ACK para o INVITE pendente. A lista NG ficou vazia após o CANCEL. A suíte de regressão também aprovou o CANCEL direto e o limite de CAPS. O CANCEL antes da ancoragem segue pendente.
+
+Para repetir o timeout, use `LUMINOR_LAB_P2_TRUNK_SESSIONS=timeout` e `LUMINOR_LAB_P1_NUMBER=7000` com `lab/run-p0-isolated.sh pcma`. Para repetir a retenção, use `LUMINOR_LAB_P2_TRUNK_SESSIONS=1`, `LUMINOR_LAB_COMPILED=1`, `LUMINOR_LAB_REANCHOR=1` e `LUMINOR_LAB_FAILOVER_CANCEL=1` com `lab/verify-p5-failover.sh`. Ambos usam os módulos lab21.2 extraídos e a fila exclusiva da Lightsail.
+
+| Captura em `~/luminor-lab/evidence/trunk-cac-lifecycle-verified/` | SHA-256 |
+| --- | --- |
+| `timeout/trunk-timeout.pcap` | `ac889fe6ade2ab53dd17a4a48f8faa8921c451a3e229873802e63bf28004430e` |
+| `timeout/call.pcap` | `b34c151390237cc28544434ec253111ddebbb3ebe4c0862cb1feb961e8f241ff` |
+| `retry-slot/call/call.pcap` | `61aeda1df255680a74bbc42c73f13b7bad5c1f690259de1228c6a26cd2735401` |

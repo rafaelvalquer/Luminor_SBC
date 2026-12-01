@@ -6,39 +6,9 @@ import json
 import os
 import socket
 import time
-import uuid
 
 from rtpengine_ng import request
-from sip_cancel import SBC, answer, reply_fields, wire
-
-
-def invite(number, source):
-    token = uuid.uuid4().hex
-    uri = f"sip:{number}@{SBC[0]}:{SBC[1]}"
-    headers = [
-        f"Via: SIP/2.0/UDP {source}:5060;branch=z9hG4bK{token};rport",
-        f"From: <sip:lab@{source}>;tag={token}",
-        f"Call-ID: {token}@{source}",
-        "Max-Forwards: 70",
-    ]
-    body = (f"v=0\r\no=lab 1 1 IN IP4 {source}\r\ns=CAPS\r\nc=IN IP4 {source}\r\n"
-            "t=0 0\r\nm=audio 21000 RTP/AVP 8\r\na=rtpmap:8 PCMA/8000\r\n")
-    packet = wire([f"INVITE {uri} SIP/2.0", *headers, f"To: <{uri}>", "CSeq: 1 INVITE",
-                   f"Contact: <sip:lab@{source}:5060>", "Content-Type: application/sdp"], body)
-    return packet, headers, uri, headers[2]
-
-
-def finish(caller, attempt, expected, reason=""):
-    _, headers, uri, call_id = attempt
-    while True:
-        reply = caller.recv(8192)
-        fields = reply_fields(reply)
-        code = int(reply.split(b" ", 2)[1])
-        if fields.get("call-id") == call_id and code >= 200:
-            break
-    if code != expected or (reason and reply.split(b"\r\n", 1)[0] != f"SIP/2.0 {expected} {reason}".encode()):
-        raise RuntimeError(f"{call_id}: expected {expected}, got {reply.splitlines()[0]!r}")
-    caller.send(wire([f"ACK {uri} SIP/2.0", *headers, fields["to"], "CSeq: 1 ACK"]))
+from sip_cancel import SBC, answer, finish, invite, reply_fields
 
 
 def start_call(caller, callee, attempt, retransmit=False):
@@ -111,10 +81,27 @@ def check_sessions(primary, secondary, callee, number, addresses):
                       "both_recovered_after_486": True, "same_trunk_parallel_admitted": 1}))
 
 
+def check_timeout(caller, callee, number, caller_ip):
+    start = time.monotonic()
+    pending = invite(number, caller_ip)
+    start_call(caller, callee, pending)
+    active, = request("list")["calls"]
+    denied = invite(number, caller_ip)
+    caller.send(denied[0])
+    finish(caller, denied, 503, "Trunk Session Capacity Unavailable")
+    finish(caller, pending, 408)
+    elapsed = time.monotonic() - start
+    if elapsed >= 10 or request("list")["calls"]:
+        raise RuntimeError("SIP timeout did not release the active media session promptly")
+    print(json.dumps({"session": active, "sip_timeout_s": round(elapsed, 3), "calls_after_timeout": []}))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("number", choices=("7000", "7001"))
-    parser.add_argument("--sessions", action="store_true")
+    case = parser.add_mutually_exclusive_group()
+    case.add_argument("--sessions", action="store_true")
+    case.add_argument("--timeout", action="store_true")
     args = parser.parse_args()
     if os.stat("/proc/self/ns/net").st_ino == os.stat("/proc/1/ns/net").st_ino:
         parser.exit(1, "run the test only in an isolated network namespace\n")
@@ -124,11 +111,14 @@ def main():
         for address in addresses:
             endpoint = stack.enter_context(socket.socket(socket.AF_INET, socket.SOCK_DGRAM))
             endpoint.bind((address, 5060))
-            endpoint.settimeout(2)
+            endpoint.settimeout(5 if args.timeout else 2)
             sockets.append(endpoint)
         primary, secondary, callee = sockets
         primary.connect(SBC)
         secondary.connect(SBC)
+        if args.timeout:
+            check_timeout(primary, callee, args.number, addresses[0])
+            return
         if args.sessions:
             check_sessions(primary, secondary, callee, args.number, addresses)
             return

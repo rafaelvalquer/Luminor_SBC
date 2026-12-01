@@ -59,7 +59,7 @@ def sip_cancel_recovery(number):
         raise RuntimeError("expected no sessions before the pending INVITE")
     occupied = []
 
-    def check_pending_capacity():
+    def check_pending_capacity(_caller):
         occupied.extend(request("list")["calls"])
         sip_saturation(number)
         if len(occupied) != 1 or request("list")["calls"] != occupied:
