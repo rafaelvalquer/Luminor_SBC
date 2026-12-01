@@ -32,6 +32,12 @@ Em `number_profiles`, declare `"reordena": {"regex_replace": {"pattern": "^78([0
 
 A substituição admite dígitos literais e referências `$1` a `$9`. No exemplo, `$20` é o grupo 2 seguido do dígito literal `0`. Assim `7812345` sai como `345012` e `78123456` sai como `3456012`. Sem correspondência, o número permanece intacto. A regra atua no usuário do Request-URI depois da seleção da rota. O simulador e o console exibem a expressão, a substituição e o resultado.
 
+O ensaio de failover em contêiner Debian 13.7 com OpenSIPS 3.6.10 e módulos lab26 usou `LUMINOR_LAB_COMPILED=1 LUMINOR_LAB_FAILOVER_URI_PARAMS=1 LUMINOR_LAB_FAILOVER_REGEX_REPLACE=1`. O primário respondeu 503 e o INVITE ao alternativo preservou `5500`, a mesma numeração prevista pelo simulador e capturada na primeira tentativa. Houve 200 PCMA íntegros em cada ponta e a lista NG ficou vazia no encerramento. A captura está em `/var/tmp/luminor-p5-regex-failover-lab26-20261201/call/call.pcap`, SHA-256 `c05517bbf51bdc7253f5ab9e2c4fdc5834eff1306043a189c81431f00b9cc0b3`.
+
+Em 01/12/2026, a suíte `lab/verify-p5-routing.sh` passou em contêiner Debian 13.7, com evidências em `/var/tmp/luminor-p5-regex-replace-20261201`. Entre os 30 casos, as capturas confirmaram as duas larguras de grupo, a preservação de `781234` sem correspondência e a reescrita de uma rota exata `7898765 → 765098`. A configuração do perfil anterior foi comparada byte a byte e manteve o SHA-256 `1f40433ac8aabfe6ddd8c09e7d73c5aa02cad6b6bdf38692b6747066162fe5a8`.
+
+Na Lightsail Debian 13.8, OpenSIPS 3.6.10-1 e SIPp 3.7.3, a mesma suíte confirmou 30 chamadas, 200 pacotes PCMA íntegros por ponta, 32 decisões ponderadas e 26 rejeições de perfis. O console retomou com HTTP 200 sob a trava da fila. Rota padrão, interfaces, firewall, listeners, namespaces e estados das engines conferiram após a retomada. Os registros estão em `~/luminor-lab/p5-regex-replace-20261201/`. `result/routes.txt` tem SHA-256 `647e801dbe3ad712dc0206cfb094ec0ad10e65068472561409ada82d0981b764`, e `result/7812345/call.pcap` tem SHA-256 `8a4b67f7ae8f8044914a8576305fa5fa2b665ae5172dc20930956737246b9b16`.
+
 ### Substituição de prefixo
 
 Declare `"troca-nacional": {"replace_prefix": {"from": "771", "to": "55"}}` em `number_profiles` e referencie o perfil na rota. `from` aceita de 1 a 20 dígitos ASCII e `to` de 1 a 12. Cada perfil define `replace_prefix` ou o par `strip` e `prepend`.

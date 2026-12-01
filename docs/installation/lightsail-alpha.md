@@ -99,3 +99,9 @@ A revisão de demonstração `#2` passou pelo parser. A API encaminhou `56234` p
 A revisão `20b98b6` adicionou a substituição de prefixo ao simulador. O bundle tem SHA-256 `957a55e8f7d01179f5ca50a9bc28128f70493c9ce06da5887c44244a7bd35358`. O schema ficou na versão 7, conta e credenciais conferiram, e a API continuou a simular as revisões `#1` e `#2`. O catálogo do backup foi validado com `pg_restore --list`.
 
 Na revisão de demonstração `#3`, com ingresso `pbx`, a API confirmou `771234 → 55234`, `771 → 55` e a preservação de `77234`. Pelo túnel SSH, o Chrome exibiu a regra `771 → 55` no primeiro caso e indicou a ausência do prefixo em `77234`. Login, inventário IPv4 e IPv6 e revogação após logout também passaram. O rascunho passou pelo parser e ficou sem publicação nas engines. O registro remoto está em `~/luminor-lab/alpha-releases/update-20b98b6/update.log`.
+
+### Atualização para `c14591a`
+
+O bundle publicado tem SHA-256 `2ea691f36e175549fa97dfec11f7dae717ab24232cfe733765c747312e33b6a4`. A API voltou com HTTP 200, e o schema 7, a conta e as credenciais foram preservados. As revisões `#1`, `#2` e `#3` continuaram a simular pelo mesmo contrato. O catálogo do backup foi lido com `pg_restore --list`.
+
+No rascunho `#4`, a API confirmou `7812345 → 345012`, `78123456 → 3456012` e a preservação de `781234`. O Chrome via túnel mostrou a expressão aplicada e indicou o caso sem correspondência. Login, inventário IPv4 e IPv6 e revogação após logout passaram. O rascunho foi validado pelo parser, e as configurações das engines permaneceram iguais. O registro remoto está em `~/luminor-lab/alpha-releases/update-c14591a/update.log`.
