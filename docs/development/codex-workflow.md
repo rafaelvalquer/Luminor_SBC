@@ -21,6 +21,8 @@ A configuração em [`.codex/config.toml`](../../.codex/config.toml) permite at�
 
 O Codex carrega os perfis de [`.codex/agents/`](../../.codex/agents/) e as skills de [`.agents/skills/`](../../.agents/skills/) em um projeto confiável. Para pedir uma skill explicitamente, use o nome com `$`, por exemplo `$pcap-analysis`. Abra uma nova sessão no projeto para carregar a configuração de subagentes após a atualização. [Subagentes personalizados](https://learn.chatgpt.com/docs/agent-configuration/subagents#custom-agents) · [Descoberta de skills](https://learn.chatgpt.com/docs/build-skills#where-codex-loads-local-skills)
 
+Na validação com `codex-cli 0.171.0-alpha.13.2` no Windows, `codex debug prompt-input` incluiu os 12 perfis no contexto inicial. O app-server retornou as 14 skills locais em `skills/list` e o limite efetivo de quatro subagentes em `config/read`. O catálogo de `codex debug models` confirmou que `gpt-6.2-astra` oferece esforço `high`, usado pelos perfis de SIP, mídia, kernel e segurança.
+
 ## Fila da Lightsail
 
 O Lead designa um executor por vez para o host `luminor-sbc-lab`. Cada suíte remota usa a mesma trava durante toda a execução. O exemplo assume um script já transferido, que abre seus próprios namespaces e ainda não adquire a trava internamente.
