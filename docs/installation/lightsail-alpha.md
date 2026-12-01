@@ -125,3 +125,9 @@ O bundle de `67fd4469d1eeab60b77c2175687cb3b35f0d5007` tem SHA-256 `e28dec055483
 A comparação agregada de estado foi inconclusiva e incluía dados voláteis de duração dos endereços. O instalador confirmou a preservação de interfaces, rota padrão, estado e hashes das engines. Em verificação independente, a rota e as regras de nftables e iptables conferiram com o baseline E.164. A credencial existente autenticou no Chrome pelo túnel. O catálogo do backup anterior listou usuários e revisões. A restauração completa permanece na matriz.
 
 HTTP, login, inventário IPv4 e IPv6, histórico, validação e simulação passaram. O Chrome confirmou `pbx / 7000 → operator_a` na revisão de demonstração `#7` e HTTP 401 para o token revogado após logout. A consulta administrativa refletiu a indisponibilidade das engines durante o ensaio. O catálogo está em `~/luminor-lab/packages/alpha-67fd4469d1eeab60b77c2175687cb3b35f0d5007/backup-catalog.txt`.
+
+### Atualização HMR para 6be1872
+
+O bundle de `6be187202fad6e4805dbb2adc75f459c61176577` tem SHA-256 `24860404fb7f87ef02aa57ebec00037ba887983fe4001f145ce72d2d9451587d`. A atualização sob o bloqueio da fila preservou o schema 7. O instalador verificou o estado e os hashes das engines, confirmou os serviços ativos e obteve HTTP 200 em `127.0.0.1:8080`. O PostgreSQL continuou disponível por socket Unix. A leitura do catálogo do backup anterior foi aprovada.
+
+No Chrome pelo túnel, a revisão existente `#8` mostrou a prévia de INVITE e de resposta, a troca 503 → 502 e a mensagem de erro 422 no formulário. O logout revogou o token. A API também confirmou a correspondência dos hashes de perfil e artefato com o rascunho persistido. O catálogo está em `~/luminor-lab/packages/alpha-6be187202fad6e4805dbb2adc75f459c61176577/backup-catalog.txt`.
