@@ -234,7 +234,7 @@ function RouteSimulator({ token, expire }: Access) {
         <fieldset disabled={pending} className="simulation">
           <label>Revisão<input name="revision_id" inputMode="numeric" pattern="[1-9][0-9]*" maxLength={16} required /></label>
           <label>Trunk de ingresso<input name="inbound" pattern={"[a-z][a-z0-9_\\-]*"} maxLength={32} required /></label>
-          <label>Número recebido<input name="number" inputMode="numeric" pattern="[0-9]{1,20}" maxLength={20} required /></label>
+          <label>Número recebido<input name="number" inputMode="tel" maxLength={40} required /></label>
           <button className="primary" type="submit">{pending ? "Simulando…" : "Simular"}</button>
         </fieldset>
       </form>
@@ -245,6 +245,9 @@ function RouteSimulator({ token, expire }: Access) {
             {decision.selected ? (
               <dl className="decision">
                 <div><dt>Numeração</dt><dd><code>{decision.original_number} → {decision.normalized_number}</code></dd></div>
+                {decision.ingress_normalization && decision.original_number !== decision.ingress_normalization.number && (
+                  <div><dt>Após remover separadores</dt><dd><code>{decision.ingress_normalization.number}</code></dd></div>
+                )}
                 {decision.selected.manipulation?.replace_prefix && (
                   <div><dt>Substituição de prefixo</dt><dd>{decision.selected.manipulation.applied ? (
                     <code>{decision.selected.manipulation.replace_prefix.from} → {decision.selected.manipulation.replace_prefix.to}</code>

@@ -14,6 +14,8 @@ import time
 TEMPLATE = Path(__file__).resolve().parent / "templates" / "p0.cfg"
 PRIVATE_NETWORKS = tuple(map(IPv4Network, ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")))
 SIP_PORTS = {"udp": 5060, "tcp": 5060, "tls": 5061}
+NUMBER_SEPARATORS = "-.()"
+FORMATTED_NUMBER_PATTERN = r"[(0-9][-.()0-9]{0,39}"
 MEDIA_TYPES = {"rtp": "RTP/AVP", "sdes": "RTP/SAVP"}
 AUDIO_CODECS = ("PCMA", "PCMU", "G729", "G722", "opus")
 RETRYABLE_SIP_RESPONSES = (408, 500, 502, 503, 504)
@@ -141,10 +143,10 @@ def simulate_headers(profile, inbound, raw, response_number=None):
         raise ValueError("SIP message requires a consistently terminated header section")
     start, *header_lines = section.split(separator)
     response = response_number is not None
-    request = re.fullmatch(r"INVITE sips?:([0-9]{1,20})@[^\s]+ SIP/2\.0", start)
+    request = re.fullmatch(rf"INVITE sips?:({FORMATTED_NUMBER_PATTERN})@[^\s]+ SIP/2\.0", start)
     response_status = None
     if response:
-        if not re.fullmatch(r"[0-9]{1,20}", response_number):
+        if not re.fullmatch(FORMATTED_NUMBER_PATTERN, response_number):
             raise ValueError("expected the original numeric SIP user")
         status_line = re.fullmatch(r"SIP/2\.0 (1(?:0[1-9]|[1-9][0-9])|[2-6][0-9]{2})(?: .*)?", start)
         if status_line is None:
@@ -180,8 +182,10 @@ def simulate_headers(profile, inbound, raw, response_number=None):
         raise ValueError("invalid SIP Content-Length")
 
     number = response_number if response else request[1]
-    if simulate(profile, inbound, number, int(time.time()))["selected"] is None:
+    decision = simulate(profile, inbound, number, int(time.time()))
+    if decision["selected"] is None:
         raise ValueError("INVITE has no configured destination")
+    number = decision.get("ingress_normalization", {}).get("number", number)
     header_rules = read_profile(profile)[-1]
     rules = [rule for rule in header_rules if rule.response == response]
     managed_headers = {rule.header for rule in (rules if response else header_rules)}
@@ -940,7 +944,27 @@ def render_probe_selection(route, number_uri, domain_proxy):
     return lines
 
 
-def render_routes(routes, listener, digest, b2b_profiles, domain_proxy, session_policies, direction_caps):
+def render_number_normalization(policies, capture_hmr):
+    lines = []
+    for trunk, separators in sorted(policies.items()):
+        lines.extend([
+            f'if ($var(ingress_trunk) == "{trunk}") {{',
+            f'    if (!($rU =~ "^[{separators}0-9]{{1,40}}$") || !($rU =~ "^[(0-9]") || !($rU =~ "[0-9]")) {{',
+            '        send_reply(400, "Invalid Called Number");', '        exit;', '    }',
+            f'    $var(ingress_number_substitution) = "/[{separators}]//g";',
+            '    $var(ingress_digits) = $(rU{re.subst,$var(ingress_number_substitution)});',
+            '    if (!($var(ingress_digits) =~ "^[0-9]{1,20}$")) {',
+            '        send_reply(400, "Invalid Called Number");', '        exit;', '    }',
+            '    $rU = $var(ingress_digits);',
+        ])
+        if capture_hmr:
+            lines.append('    $var(hmr_number) = $rU;')
+        lines.append('}')
+    return lines
+
+
+def render_routes(routes, listener, digest, b2b_profiles, domain_proxy, session_policies, direction_caps,
+                  number_normalization, capture_hmr):
     lines = [f'if ($rd != "{listener}") {{',
              '    send_reply(404, "Unknown Trunk Destination");', "    exit;", "}",
              "t_check_trans();",
@@ -949,6 +973,7 @@ def render_routes(routes, listener, digest, b2b_profiles, domain_proxy, session_
              "if ($retcode == -3) {",
              '    send_reply(400, "Invalid Max-Forwards");', "    exit;", "}"]
     lines.extend(render_digest_policies(digest))
+    lines.extend(render_number_normalization(number_normalization, capture_hmr))
     if any(route.group and route.group.max_caps for route in routes):
         lines.append('$var(route_group_max_caps) = 0;')
     if direction_caps:
@@ -1610,6 +1635,22 @@ def render_trunk_probes(config, settings, listener, trunks):
     return (config + f"\ntimer_route[luminor_probe, {interval}] {{\n" + "\n".join(timers)
             + "\n}\n\nonreply_route {\n" + "\n".join(replies) + "\n}\n")
 
+def read_number_normalization(policies, trunks):
+    if not isinstance(policies, dict):
+        raise ValueError("ingress_number_normalization must be an object")
+    result = {}
+    for trunk, policy in policies.items():
+        if trunk not in trunks or trunks[trunk][0] != "inbound":
+            raise ValueError("ingress_number_normalization requires a configured inbound trunk")
+        require_fields(policy, ("remove_characters",))
+        separators = policy["remove_characters"]
+        if (not isinstance(separators, str) or not re.fullmatch(r"[-.()]{1,4}", separators)
+                or len(separators) != len(set(separators))):
+            raise ValueError("remove_characters requires distinct visual separators from -.()")
+        result[trunk] = "".join(character for character in NUMBER_SEPARATORS if character in separators)
+    return result
+
+
 def read_profile(profile):
     fields = ("listener", "trunks", "routes")
     if isinstance(profile, dict) and "tls" in profile:
@@ -1618,6 +1659,8 @@ def read_profile(profile):
         fields += ("media_profiles",)
     if isinstance(profile, dict) and "number_profiles" in profile:
         fields += ("number_profiles",)
+    if isinstance(profile, dict) and "ingress_number_normalization" in profile:
+        fields += ("ingress_number_normalization",)
     if isinstance(profile, dict) and "route_groups" in profile:
         fields += ("route_groups",)
     if isinstance(profile, dict) and "header_rules" in profile:
@@ -1644,6 +1687,7 @@ def read_profile(profile):
     if ("tls" in transports) != ("tls" in profile):
         raise ValueError("TLS trunks and the top-level TLS settings must be configured together")
     number_profiles = read_number_profiles(profile.get("number_profiles", {}))
+    number_normalization = read_number_normalization(profile.get("ingress_number_normalization", {}), trunks)
     groups = read_route_groups(profile.get("route_groups", {}), trunks)
     probe_settings = profile.get("trunk_probes", {})
     probe_names = probe_settings.get("trunks", []) if isinstance(probe_settings, dict) else []
@@ -1655,7 +1699,7 @@ def read_profile(profile):
     routes = read_routes(profile["routes"], trunks, profiles, number_profiles, groups, direction_limits)
     header_rules = read_header_rules(profile.get("header_rules", []), trunks)
     return (listener, trunks, digest, profiles, transports, routes, tls_flows, caps,
-            session_limits, group_limits, global_caps, direction_limits, header_rules)
+            session_limits, group_limits, global_caps, direction_limits, number_normalization, header_rules)
 
 
 def render_session_reservation(quotas, indent):
@@ -1704,16 +1748,17 @@ def session_admission_policies(routes, session_limits, group_limits, direction_l
 
 def compile_profile(profile, config):
     (listener, trunks, digest, profiles, transports, routes, tls_flows,
-     caps, session_limits, group_limits, global_caps, direction_limits, header_rules) = read_profile(profile)
+     caps, session_limits, group_limits, global_caps, direction_limits, number_normalization, header_rules) = read_profile(profile)
     domain_proxy = any(route.request_domain for route in routes)
     b2b_profiles = {name for name, media in profiles.items()
                     if media.uses_sdes or media.sip_info_to_rtp or media.rtp_to_sip_info or media.dtmf_info_leg}
     direction_caps = {name: limits["max_caps"] for name, limits in direction_limits.items() if "max_caps" in limits}
     bucket_count, route_policies, policies = session_admission_policies(
         routes, session_limits, group_limits, direction_limits)
-    destinations = render_routes(routes, listener, digest, b2b_profiles, domain_proxy, route_policies, direction_caps)
     response_rules = [rule for rule in header_rules if rule.response]
     mappings = read_response_code_map(profile.get("response_code_map", {}))
+    destinations = render_routes(routes, listener, digest, b2b_profiles, domain_proxy, route_policies, direction_caps,
+                                 number_normalization, bool(header_rules or mappings))
     if b2b_profiles or any(route.group and route.group.failover_retries for route in routes):
         destinations.insert(0, '$var(b2b_policy) = 0;')
         config = render_b2b_policy(config, {name: profiles[name] for name in b2b_profiles}, domain_proxy)
@@ -1888,11 +1933,17 @@ event_route[E_RTPENGINE_NOTIFICATION] {
 
 
 def simulate(profile, inbound, number, instant, call_id=None):
-    listener, trunks, _, _, transports, routes, *_ = read_profile(profile)
+    listener, trunks, _, _, transports, routes, *_, number_normalization, _ = read_profile(profile)
     if "tls" in transports:
         tls_parameters(profile["tls"], listener, trunks)
     if inbound not in trunks or trunks[inbound][0] != "inbound":
         raise ValueError("simulation requires a configured inbound trunk")
+    original_number = number
+    separators = number_normalization.get(inbound)
+    if separators:
+        if not re.fullmatch(FORMATTED_NUMBER_PATTERN, number):
+            raise ValueError("invalid formatted SIP user")
+        number = number.translate(str.maketrans("", "", separators))
     if not re.fullmatch(r"[0-9]{1,20}", number):
         raise ValueError("simulation number must contain 1–20 ASCII digits")
     selected = None
@@ -1981,8 +2032,11 @@ def simulate(profile, inbound, number, instant, call_id=None):
                                                                 members[1:1 + route.group.failover_retries]]}
             continue
         discarded.append({**candidate, "reason": reason})
-    return {"original_number": number, "normalized_number": normalized,
-            "selected": selected, "discarded": discarded}
+    result = {"original_number": original_number, "normalized_number": normalized,
+              "selected": selected, "discarded": discarded}
+    if separators:
+        result["ingress_normalization"] = {"remove_characters": separators, "number": number}
+    return result
 
 
 def main():

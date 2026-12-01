@@ -38,11 +38,11 @@ func simulateRouting(store configuration.Store, client *http.Client, previewHead
 		}
 		if previewHeaders {
 			if len(input.Message) == 0 || len(input.Message) > configuration.MaxSIPPreviewBytes ||
-				len(input.Number) > 20 || input.At != "" || input.CallID != "" {
+				len(input.Number) > configuration.MaxRoutingNumberBytes || input.At != "" || input.CallID != "" {
 				jsonResponse(w, http.StatusBadRequest, map[string]string{"error": "invalid header simulation request"})
 				return
 			}
-		} else if input.Number == "" || len(input.Number) > 20 || input.Message != "" {
+		} else if input.Number == "" || len(input.Number) > configuration.MaxRoutingNumberBytes || input.Message != "" {
 			jsonResponse(w, http.StatusBadRequest, map[string]string{"error": "invalid simulation request"})
 			return
 		}

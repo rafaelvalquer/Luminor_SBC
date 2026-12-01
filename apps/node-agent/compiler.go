@@ -20,7 +20,7 @@ import (
 const compilerPath = "/opt/luminor/sbc/lib/opensips/compile-trunks.py"
 
 var simulationTrunkPattern = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,31}$`)
-var simulationNumberPattern = regexp.MustCompile(`^[0-9]{1,20}$`)
+var simulationNumberPattern = regexp.MustCompile(`^[(0-9][-.()0-9]*$`)
 var simulationCallIDPattern = regexp.MustCompile(`^[!-~]{1,255}$`)
 
 func compileProfile(w http.ResponseWriter, r *http.Request) {
@@ -44,12 +44,13 @@ func compile(w http.ResponseWriter, r *http.Request, operation string) {
 	at := r.URL.Query().Get("at")
 	callID := r.URL.Query().Get("call_id")
 	headerPreview := operation == "simulate-headers"
+	validNumber := len(number) <= configuration.MaxRoutingNumberBytes && simulationNumberPattern.MatchString(number)
 	if headerPreview && (!simulationTrunkPattern.MatchString(trunk) ||
-		(number != "" && !simulationNumberPattern.MatchString(number))) {
+		(number != "" && !validNumber)) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid simulation input"})
 		return
 	}
-	if operation == "simulate" && (!simulationTrunkPattern.MatchString(trunk) || !simulationNumberPattern.MatchString(number) ||
+	if operation == "simulate" && (!simulationTrunkPattern.MatchString(trunk) || !validNumber ||
 		(callID != "" && !simulationCallIDPattern.MatchString(callID))) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid simulation input"})
 		return

@@ -26,6 +26,12 @@ Com `config:read`, envie `{"revision_id":12,"inbound":"pbx","number":"5511300000
 
 Defina perfis reutilizáveis no objeto opcional `number_profiles`, por exemplo `{"nacional":{"strip":2,"prepend":"0"}}`. Adicione `"number_profile":"nacional"` à rota que deve usar o perfil. A seleção ainda usa o número recebido. Na rota selecionada, `strip` remove os primeiros dígitos e `prepend` acrescenta dígitos ao resultado, no usuário do Request-URI. Uma rota por prefixo deve preservar ao menos um dígito da entrada. Para números curtos ou especiais, configure uma rota exata sem perfil quando devam passar intactos.
 
+### Remoção de separadores no ingresso
+
+Declare `"ingress_number_normalization": {"pbx": {"remove_characters": "-.()"}}` no perfil de configuração. A chave identifica um trunk de ingresso. Escolha um subconjunto de hífen, ponto e parênteses, sem repetições. O usuário do Request-URI pode ter até 40 caracteres, começando por dígito ou parêntese de abertura. Após a remoção, devem restar de 1 a 20 dígitos ASCII. O SBC responde 400 nesse trunk se o usuário contiver caracteres fora do conjunto configurado ou resultar em um número inválido. [Separadores visuais na RFC 3966](https://www.rfc-editor.org/rfc/rfc3966.html#section-5.1.1)
+
+O OpenSIPS verifica o trunk e a autenticação Digest antes de remover os separadores. A seleção, a tarifa e os prefixos das regras HMR usam os dígitos resultantes. Em seguida, o perfil numérico da rota pode transformar esses dígitos. O simulador e o console mostram o usuário recebido, os dígitos após a remoção e o usuário final de saída. Por exemplo, `(78)12.345` passa a `7812345` e pode sair como `345012` por uma regra de substituição por regex.
+
 ### Substituição por regex
 
 Em `number_profiles`, declare `"reordena": {"regex_replace": {"pattern": "^78([0-9]{2})([0-9]{3,4})$", "replacement": "$20$1"}}` e referencie o perfil na rota. O padrão usa `^` e `$`, dígitos ASCII, classes `[0-9]` e capturas sem aninhamento. Classes aceitam contagem exata `{n}` ou intervalo `{m,n}`. O padrão admite até nove capturas e um elemento de comprimento variável, para que as posições dos grupos sejam determinísticas no OpenSIPS e em Python. A entrada e a saída têm no máximo 20 dígitos.

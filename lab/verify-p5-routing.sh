@@ -10,7 +10,7 @@ fi
 [[ $(stat -Lc %i /proc/self/ns/net) != "$(stat -Lc %i /proc/1/ns/net)" ]]
 [[ $(ip -o link show | wc -l) == 1 && -z $(ip route show default) ]]
 ip link set lo up
-for address in 192.168.56.{10,20,30,31,40}; do ip addr add "$address/32" dev lo; done
+for address in 192.168.56.{10,20,30,31,40,41}; do ip addr add "$address/32" dev lo; done
 mkdir -- "$out"
 python3 "$repo/lab/render-p0.py" --uac 192.168.56.10 --sbc 192.168.56.20 --uas 192.168.56.30 --out "$out/config"
 python3 - "$repo" "$out" <<'PY'
@@ -21,6 +21,8 @@ import sys
 
 repo, out = map(Path, sys.argv[1:])
 profile = json.loads((repo / 'engines/opensips/templates/p1-trunks.example.json').read_text())
+profile['trunks'].append({'id': 'plain', 'direction': 'inbound', 'address': '192.168.56.41', 'port': 5060})
+profile['ingress_number_normalization'] = {'pbx': {'remove_characters': '-.()'}}
 profile['number_profiles'] = {
     'national': {'strip': 2, 'prepend': '55'},
     'strip-ddi': {'strip': 2, 'prepend': ''},
@@ -83,6 +85,7 @@ profile['routes'] += [
     {'inbound': 'pbx', 'outbound': 'operator_a', 'number': '77111', 'number_profile': 'replace-national'},
     {'inbound': 'pbx', 'route_group': 'cost', 'prefix': '78', 'number_profile': 'regex-national'},
     {'inbound': 'pbx', 'outbound': 'operator_a', 'number': '7898765', 'number_profile': 'regex-national'},
+    {'inbound': 'plain', 'outbound': 'operator_a', 'number': '7100'},
 ]
 profile['header_rules'] = [
     dict(name=name, priority=priority, direction='outbound', message='request', method='INVITE',
@@ -165,6 +168,10 @@ invalid_destination = deepcopy(profile)
 invalid_destination['number_profiles']['replace-national']['replace_prefix']['to'] = '55@invalid'
 mixed_number_profile = deepcopy(profile)
 mixed_number_profile['number_profiles']['replace-national']['strip'] = 3
+bad_separator = deepcopy(profile)
+bad_separator['ingress_number_normalization']['pbx']['remove_characters'] = '+'
+bad_normalization_trunk = deepcopy(profile)
+bad_normalization_trunk['ingress_number_normalization']['operator_a'] = {'remove_characters': '-'}
 for name, settings in (
     ('regex-unanchored', {'pattern': '78([0-9]{2})'}),
     ('regex-ambiguous', {'pattern': '^78([0-9]{1,2})([0-9]{3,4})$'}),
@@ -183,7 +190,8 @@ for name, fixture in [('missing-profile', missing), ('empty-number', empty), ('m
                       ('mixed-length', mixed_length), ('duplicate-bounds', duplicate_bounds),
                       ('strip-at-minimum', strip_at_minimum), ('non-prefix-bounds', non_prefix_bounds),
                       ('empty-source', empty_source), ('invalid-destination', invalid_destination),
-                      ('mixed-number-profile', mixed_number_profile)]:
+                      ('mixed-number-profile', mixed_number_profile), ('bad-separator', bad_separator),
+                      ('bad-normalization-trunk', bad_normalization_trunk)]:
     (out / f'{name}.json').write_text(json.dumps(fixture))
 PY
 compiler="$repo/engines/opensips/compile-trunks.py"
@@ -208,7 +216,8 @@ for case in 'missing-profile:unknown number profile' 'empty-number:produces an e
     'mixed-number-profile:expected exactly these fields: replace_prefix' \
     'regex-unanchored:requires an anchored digit expression' 'regex-ambiguous:one variable-width atom' \
     'regex-nested:unnested capture groups' 'regex-undefined:references an undefined capture' \
-    'regex-too-long:may exceed 20 digits'; do
+    'regex-too-long:may exceed 20 digits' 'bad-separator:requires distinct visual separators' \
+    'bad-normalization-trunk:requires a configured inbound trunk'; do
     IFS=: read -r fixture reason <<< "$case"
     if python3 "$compiler" "$out/$fixture.json" --out "$out/$fixture.cfg" > "$out/$fixture.log" 2>&1; then
         echo "Compiler accepted invalid profile: $fixture" >&2
@@ -259,7 +268,8 @@ for instant, trunk, price in [('2019-12-31T23:59:59Z', 'operator_a', 20),
     if route['outbound'] != trunk or route['group']['cost_micros_per_minute'] != price:
         raise SystemExit(f'Wrong tariff at {instant}: {route}')
 PY
-for case in 7812345:31:operator_b:prefix:345012:cost 78123456:31:operator_b:prefix:3456012:cost \
+for case in '(78)12.345:31:operator_b:prefix:345012:cost' 771-234:31:operator_b:prefix:55234:cost \
+    7-100:30:operator_a:number:7100 7812345:31:operator_b:prefix:345012:cost 78123456:31:operator_b:prefix:3456012:cost \
     781234:31:operator_b:prefix:781234:cost 7898765:30:operator_a:number:765098 \
     7100:30:operator_a:number:7100 712345:31:operator_b:prefix:712345 765432:30:operator_a:prefix:765432 \
     720123:31:operator_b:prefix:550123:cost 7300:30:operator_a:number:7300:priority 7400:30:operator_a:number:7400:tie \
@@ -292,7 +302,7 @@ out = Path(out)
 result = json.loads((out / f'{number}.json').read_text())
 route = result['selected']
 expected_uri = f'sip:{normalized}@{target}:5060'
-if number == '7100':
+if number in ('7100', '7-100'):
     expected_uri = 'sip:7100@voice.example.invalid:5060'
     assert route["next_hop"] == f'sip:{target}:5060'
 elif number == '720123':
@@ -325,10 +335,13 @@ if number in ('771234', '771', '77234', '77111'):
 if number in ('7812345', '78123456', '781234', '7898765'):
     assert route['manipulation'] == {'regex_replace': {'pattern': '^78([0-9]{2})([0-9]{3,4})$',
                                                        'replacement': '$20$1'}, 'applied': number != '781234'}, route
+assert result['original_number'] == number
+assert result['ingress_normalization'] == {'remove_characters': '-.()',
+                                           'number': number.translate(str.maketrans('', '', '-.()'))}
 print(f'{number} -> {expected_uri} ({trunk}, {selector}{", grupo " + group if group else ""})')
 PY
 done | tee "$out/routes.txt"
-for number in 7100 712345; do
+for number in 7100 7-100 712345; do
     tshark -r "$out/$number/call.pcap" -Y 'sip.Method == "INVITE" && ip.src == 192.168.56.20' \
         -T fields -e udp.payload | sed -n '1p' > "$out/$number/headers.hex"
     tshark -r "$out/$number/call.pcap" -Y 'sip.Method == "INVITE" && ip.src == 192.168.56.10' \
@@ -350,7 +363,7 @@ from pathlib import Path
 import sys
 
 out = Path(sys.argv[1])
-for number, expected in [('7100', ['x-lab-trace: caller', 'x-lab-marker: sbc', 'x-lab-class: verified', 'x-lab-route: internal']),
+for number, expected in [(number, ['x-lab-trace: caller', 'x-lab-marker: sbc', 'x-lab-class: verified', 'x-lab-route: internal']) for number in ('7100', '7-100')] + [
                          ('712345', [])]:
     payload = bytes.fromhex((out / number / 'headers.hex').read_text().strip().replace(':', ''))
     lines = payload.decode('ascii').lower().split('\r\n')
@@ -418,15 +431,17 @@ import sys
 if json.loads(Path('8999.json').read_text())['selected'] is not None:
     raise SystemExit('Simulation selected an unconfigured number')
 invite = (Path(sys.argv[1]) / 'lab/sipp/p0-uac.xml').read_text().split('</send>', 1)[0] + '</send>'
-for code, number in ((403, '7100'), (404, '8999')):
+for name, code, number in (('403', 403, '7100'), ('404', 404, '8999'), ('bad-user', 400, '7x100'),
+                           ('only-separators', 400, '().-'), ('too-many-digits', 400, '123456789012345678901'),
+                           ('plain-trunk', 404, '7-100')):
     scenario = invite.replace('7000', number)
-    Path(f'negative-{code}.xml').write_text(scenario + f'<recv response="{code}" timeout="3000"/>\n</scenario>\n')
+    Path(f'negative-{name}.xml').write_text(scenario + f'<recv response="{code}" timeout="3000"/>\n</scenario>\n')
 PY
 tcpdump --immediate-mode -ni lo -U -s0 -w denied.pcap 'udp port 5060' > denied-capture.log 2>&1 &
 capture=$!
 sleep .25
 kill -0 "$capture"
-for case in 403:40 404:10; do
+for case in 403:40 404:10 bad-user:10 only-separators:10 too-many-digits:10 plain-trunk:41; do
     IFS=: read -r code octet <<< "$case"
     sipp 192.168.56.20:5060 -sf "negative-$code.xml" -i "192.168.56.$octet" -p 5060 \
         -m 1 -l 1 -trace_msg -timeout 7s -timeout_error > "negative-$code.log" 2>&1
@@ -438,3 +453,4 @@ tshark -r denied.pcap -Y 'sip.Method == "INVITE" && ip.src == 192.168.56.20' \
     -T fields -e sip.r-uri > denied-egress.txt
 [[ ! -s denied-egress.txt ]]
 echo 'PASS: 403 and 404 with no outbound INVITE' | tee -a routes.txt
+echo 'PASS: invalid formatted users and a trunk without normalization produced no outbound INVITE'

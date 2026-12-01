@@ -26,7 +26,8 @@ else
 fi
 [[ $sbc == 172.26.2.110 || $sbc == 192.168.56.20 ]]
 [[ $uas == 192.168.56.30 || $uas == 192.168.56.31 ]]
-[[ $number =~ ^[0-9]{1,20}$ ]]
+number_pattern='^[(0-9][-.()0-9]{0,39}$'
+[[ $number =~ $number_pattern ]]
 scenarios=$(cd -- "$(dirname -- "$0")" && pwd)
 mkdir -- "${1:?use a new evidence directory}"
 cd -- "$1"

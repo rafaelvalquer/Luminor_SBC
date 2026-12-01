@@ -50,16 +50,18 @@ async function simulateAPI(page: Page, settings: {
       expect(request.method()).toBe("POST");
       const { number } = request.postDataJSON();
       expect(request.postDataJSON()).toEqual({ revision_id: 12, inbound: "pbx-lab", number });
-      expect(["771234", "77234", "7812345", "781234"]).toContain(number);
-      const usesRegex = number.startsWith("78");
-      const normalized = ({ "771234": "55234", "7812345": "345012" } as Record<string, string>)[number] ?? number;
-      const applied = normalized !== number;
+      expect(["771234", "77234", "7812345", "781234", "(78)12.345"]).toContain(number);
+      const routingNumber = number === "(78)12.345" ? "7812345" : number;
+      const usesRegex = routingNumber.startsWith("78");
+      const normalized = ({ "771234": "55234", "7812345": "345012" } as Record<string, string>)[routingNumber] ?? routingNumber;
+      const applied = normalized !== routingNumber;
       const manipulation = usesRegex
         ? { regex_replace: { pattern: "^78([0-9]{2})([0-9]{3,4})$", replacement: "$20$1" }, applied }
         : { replace_prefix: { from: "771", to: "55" }, applied };
       return route.fulfill({ json: { revision_id: 12, decision: {
         original_number: number,
         normalized_number: normalized,
+        ingress_normalization: routingNumber !== number ? { remove_characters: "-.()", number: routingNumber } : undefined,
         selected: { outbound: "e1", uri: `sip:${normalized}@192.168.56.30:5060`,
           manipulation },
       } } });
@@ -114,6 +116,11 @@ test("login com OTP, dados do relay, revisão, simulação e logout", async ({ p
   await page.getByRole("button", { name: "Simular", exact: true }).click();
   await expect(page.getByText("781234 → 781234")).toBeVisible();
   await expect(page.getByText("(sem correspondência)", { exact: true })).toBeVisible();
+  await page.getByLabel("Número recebido").fill("(78)12.345");
+  await page.getByRole("button", { name: "Simular", exact: true }).click();
+  await expect(page.getByText("(78)12.345 → 345012")).toBeVisible();
+  await expect(page.getByText("Após remover separadores", { exact: true })).toBeVisible();
+  await expect(page.getByText("7812345", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Sair", exact: true }).click();
   await expect(page.getByText("Sessão encerrada.")).toBeVisible();
 });
