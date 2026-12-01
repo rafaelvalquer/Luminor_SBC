@@ -108,3 +108,26 @@ Após a janela, uma chamada do trunk primário completou com 200 pacotes PCMA se
 | `p2-caps-failover-cancel-lab18/call/call.pcap` | `2846b23e96ac748dea27b3fc172dd4763d2153da58f7ebf6eadd15d376f2648e` |
 
 Para reproduzir, use `LUMINOR_LAB_P2_CAPS=1`, `LUMINOR_LAB_P1_NUMBER=7000` ou `7001`, `LUMINOR_LAB_COLLECT_BASELINE=0` e os módulos lab18.1 com `lab/run-p0-isolated.sh pcma`, dentro da fila exclusiva. [Configuração por trunk](trunks-p1.md#limite-de-tentativas-por-trunk)
+
+### Sessões simultâneas por trunk
+
+No OpenSIPS 3.6.10, o `ratelimit` conta tentativas por janela. O módulo `dialog` expõe operações separadas para consultar o tamanho do perfil e inscrever um diálogo, com ciclo de vida distinto do B2BUA. A interface de script do B2BUA oferece rotas para mensagens SIP. O timer interno que destrói a sessão pode atuar sem mensagem de encerramento nos endpoints. O patch foi adicionado ao `b2b_logic` para amarrar a quota ao ciclo de vida da sessão. [RATELIMIT](https://docs.opensips.org/manual/3-6/modules/ratelimit/) · [Perfis de diálogo](https://docs.opensips.org/manual/3-6/modules/dialog/) · [B2B Logic](https://docs.opensips.org/manual/3-6/modules/b2b_logic/)
+
+O manual da série 4.0 também lista rotas de pedidos e respostas para B2B, sem uma operação de reserva de sessão por trunk. [B2B Logic 4.0](https://docs.opensips.org/manual/4-0/modules/b2b_logic/)
+
+O módulo verifica e incrementa o contador compartilhado sob um lock. Ele solta o lock antes de fazer qualquer operação SIP ou de mídia. A reserva nasce no contexto do INVITE e é transferida para a tupla B2BUA quando ela é criada. A marcação terminal limpa o ponteiro antes de devolver a vaga. Os destruidores de contexto cobrem descarte do INVITE e remoção da tupla. Na primeira execução, uma oferta NG recusada deixou a tupla incompleta aguardando limpeza e bloqueou a readmissão. A revisão lab21.1 passou a liberar a vaga nesse retorno de erro.
+
+O build usa OpenSIPS 3.6.10-1, revisão `777caadd07`, com verificação da fonte e o arquivo de licença do pacote OpenSIPS. Os cinco módulos do `.deb` lab21.2 foram extraídos e conferidos pelo manifesto. Os arquivos instalados da VM foram preservados. SHA-256 do pacote `4b16a2c1d2c8829c976b47c127a4a13e41f0cffba44235b1544d5c3146346fe3`. O patch pode ser retirado quando upstream oferecer reserva atômica associada à sessão B2BUA com liberação terminal e em rollback equivalente.
+
+Para repetir com os módulos extraídos, use `LUMINOR_LAB_P2_TRUNK_SESSIONS=1` e `LUMINOR_LAB_P1_NUMBER=7001` com `lab/run-p0-isolated.sh pcma`. Acrescente `LUMINOR_LAB_P2_LIMITS=cancel` para combinar a quota por trunk com o limite global de uma sessão no relay e testar a recusa de oferta.
+
+Com lab21.2, dois trunks ocuparam uma vaga cada. A tentativa excedente no primeiro trunk recebeu 503 sem INVITE de saída. Em uma rajada de dois INVITEs distintos do mesmo trunk, só um foi ancorado. Um 486 final liberou as vagas para ambos. As chamadas após BYE, CANCEL e falha NG tiveram 200 pacotes PCMA íntegros por ponta. O failover completou pelo alternativo com `max_caps` e `max_sessions` ativos. A regressão CAPS também passou. A suíte ainda deixa em aberto o timeout da quota, o CANCEL antes da ancoragem e a prova de ocupação da vaga durante o retry.
+
+| Captura em `~/luminor-lab/evidence/trunk-cac-lab21.2-suite/` | SHA-256 |
+| --- | --- |
+| `selective/trunk-sessions.pcap` | `73429dee17866581abf2fc8a2b58650483dc398614ec8f84e683dfdef8e8e9d0` |
+| `selective/trunk-session-after-bye/call.pcap` | `dcc1ca8d592e8b586f35ef75c693ac8e7af6200eeac6a8bf433a883c9a20e6cd` |
+| `cancel/cancel.pcap` | `4d15961ac0333dfa04a7f3d31e162c5cdabf3cf32b6ab15dd8e49e66574f7f82` |
+| `cancel/failed-offer-recovery/call.pcap` | `8dedcd5b0f11113b9fded9d3b0af76b7285220e2da696ded29b32fddeaa26db0` |
+| `failover/call/call.pcap` | `b322b19d19dd8f199ddbec134d4f8d727d60969c4b6732a62bbed826d8eb1fb3` |
+| `caps/caps.pcap` | `fb937d1c483f11d68cd9e9845c91e1d50bd2af96a833cce12149c999d852e361` |

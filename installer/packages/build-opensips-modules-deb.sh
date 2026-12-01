@@ -44,6 +44,7 @@ install -m 0644 "$root/engines/opensips/patches/3.6.10-pin-b2b-ingress-tls-flow.
 install -m 0644 "$root/engines/opensips/patches/3.6.10-send-b2b-rtp-dtmf-info.patch" "$doc/"
 install -m 0644 "$root/engines/opensips/patches/3.6.10-validate-rtpengine-notification-json.patch" "$doc/"
 install -m 0644 "$root/engines/opensips/patches/3.6.10-require-strict-rtp-payload-confirmation.patch" "$doc/"
+install -m 0644 "$root/engines/opensips/patches/3.6.10-reserve-b2b-session.patch" "$doc/"
 
 cat > "$stage/DEBIAN/control" <<CONTROL
 Package: luminor-sbc-opensips-modules
@@ -54,7 +55,7 @@ Priority: optional
 Maintainer: Luminor Software <maintainer@luminor.invalid>
 Depends: opensips (= 3.6.10-1), libc6 (>= 2.41)
 Description: Luminor SBC OpenSIPS modules for mandatory media anchoring
- Patched TM, RTP Relay, B2B Logic and B2B Entities modules built for OpenSIPS 3.6.10-1 on Debian 13.
+ Patched TM, RTP Relay, RTPengine, B2B Logic and B2B Entities modules for OpenSIPS 3.6.10-1 on Debian 13.
 CONTROL
 
 package="luminor-sbc-opensips-modules_${version}_amd64.deb"

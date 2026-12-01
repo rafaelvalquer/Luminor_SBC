@@ -41,6 +41,7 @@ patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-pin-b2b-ingress-tls-flow.
 patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-send-b2b-rtp-dtmf-info.patch"
 patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-validate-rtpengine-notification-json.patch"
 patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-require-strict-rtp-payload-confirmation.patch"
+patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-reserve-b2b-session.patch"
 if ! make -j2 modules modules='modules/tm modules/rtp_relay modules/b2b_logic modules/b2b_entities modules/rtpengine' > "$out/build.log" 2>&1; then
     tail -n 40 "$out/build.log" >&2
     exit 1

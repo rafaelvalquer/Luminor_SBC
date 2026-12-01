@@ -1,0 +1,208 @@
+--- a/modules/b2b_logic/b2b_logic.c
++++ b/modules/b2b_logic/b2b_logic.c
+@@ -52,6 +52,120 @@
+ #include "bridging.h"
+
+ #define TABLE_VERSION 5
++
++static int cac_bucket_count;
++static unsigned int *cac_counts;
++static gen_lock_t *cac_lock;
++static int cac_pending_idx = -1;
++static int cac_tuple_idx = -1;
++
++static void cac_release(void *param)
++{
++	unsigned int *counter = param;
++
++	if (!counter)
++		return;
++	lock_get(cac_lock);
++	if (*counter)
++		(*counter)--;
++	else
++		LM_CRIT("CAC counter underflow\n");
++	lock_release(cac_lock);
++}
++
++static int b2bl_reserve_session(struct sip_msg *msg, int *bucket, int *limit)
++{
++	unsigned int *counter;
++
++	if (!cac_counts || *bucket < 0 || *bucket >= cac_bucket_count || *limit < 1 ||
++	    msg->first_line.type != SIP_REQUEST ||
++	    msg->first_line.u.request.method_value != METHOD_INVITE ||
++	    ensure_global_context() < 0)
++		return -1;
++	if (context_get_ptr(CONTEXT_GLOBAL, current_processing_ctx, cac_pending_idx))
++		return -1;
++
++	counter = &cac_counts[*bucket];
++	lock_get(cac_lock);
++	if (*counter >= (unsigned int)*limit) {
++		lock_release(cac_lock);
++		return -1;
++	}
++	++*counter;
++	lock_release(cac_lock);
++	context_put_ptr(CONTEXT_GLOBAL, current_processing_ctx, cac_pending_idx, counter);
++	return 1;
++}
++
++static int b2bl_abort_session(struct sip_msg *msg)
++{
++	void *counter;
++
++	if (cac_pending_idx < 0 || !current_processing_ctx)
++		return 1;
++	counter = context_get_ptr(CONTEXT_GLOBAL, current_processing_ctx, cac_pending_idx);
++	context_put_ptr(CONTEXT_GLOBAL, current_processing_ctx, cac_pending_idx, NULL);
++	cac_release(counter);
++	return 1;
++}
++
++void b2bl_cac_attach(b2bl_tuple_t *tuple)
++{
++	void *counter;
++
++	if (cac_pending_idx < 0 || !current_processing_ctx)
++		return;
++	counter = context_get_ptr(CONTEXT_GLOBAL, current_processing_ctx, cac_pending_idx);
++	if (counter) {
++		context_put_ptr(CONTEXT_B2B_LOGIC, context_of(tuple), cac_tuple_idx, counter);
++		context_put_ptr(CONTEXT_GLOBAL, current_processing_ctx, cac_pending_idx, NULL);
++	}
++}
++
++void b2bl_cac_release_tuple(b2bl_tuple_t *tuple)
++{
++	void *counter;
++
++	if (cac_tuple_idx < 0)
++		return;
++	counter = context_get_ptr(CONTEXT_B2B_LOGIC, context_of(tuple), cac_tuple_idx);
++	if (counter) {
++		context_put_ptr(CONTEXT_B2B_LOGIC, context_of(tuple), cac_tuple_idx, NULL);
++		cac_release(counter);
++	}
++}
++
++static int cac_init(void)
++{
++	if (!cac_bucket_count)
++		return 0;
++	if (cac_bucket_count < 0 || b2bl_db_mode != NO_DB) {
++		LM_ERR("local session quotas require b2b_logic db_mode=0\n");
++		return -1;
++	}
++	cac_counts = shm_malloc((size_t)cac_bucket_count * sizeof *cac_counts);
++	if (!cac_counts)
++		return -1;
++	memset(cac_counts, 0, (size_t)cac_bucket_count * sizeof *cac_counts);
++	cac_lock = lock_alloc();
++	if (!cac_lock)
++		goto error;
++	if (!lock_init(cac_lock)) {
++		lock_dealloc(cac_lock);
++		cac_lock = NULL;
++		goto error;
++	}
++	cac_pending_idx = context_register_ptr(CONTEXT_GLOBAL, cac_release);
++	cac_tuple_idx = context_register_ptr(CONTEXT_B2B_LOGIC, cac_release);
++	if (cac_pending_idx < 0 || cac_tuple_idx < 0)
++		return -1;
++	return 0;
++
++error:
++	shm_free(cac_counts);
++	cac_counts = NULL;
++	return -1;
++}
+
+ /** Functions declarations */
+ static int mod_init(void);
+@@ -284,6 +398,9 @@
+ 		{CMD_PARAM_STR|CMD_PARAM_OPT, fixup_bridge_request_flags, 0},
+ 		{0,0,0}},
+ 		REQUEST_ROUTE},
++	{"b2b_reserve_session", (cmd_function)b2bl_reserve_session,
++		{{CMD_PARAM_INT,0,0}, {CMD_PARAM_INT,0,0}, {0,0,0}}, REQUEST_ROUTE},
++	{"b2b_abort_session", (cmd_function)b2bl_abort_session, {{0,0,0}}, REQUEST_ROUTE},
+ 	{"b2b_logic_bind", (cmd_function)b2b_logic_bind, {{0,0,0}}, 0},
+ 	{0,0,{{0,0,0}},0}
+ };
+@@ -291,6 +408,7 @@
+ /** Exported parameters */
+ static const param_export_t params[]=
+ {
++	{"local_session_buckets", INT_PARAM, &cac_bucket_count},
+ 	{"hash_size",       INT_PARAM,                &b2bl_hsize                },
+ 	{"cleanup_period",  INT_PARAM,                &b2b_clean_period          },
+ 	{"update_period",   INT_PARAM,                &b2b_update_period         },
+@@ -717,7 +835,7 @@
+ 	new_ent_1_ctx_idx = context_register_ptr(CONTEXT_GLOBAL, new_ent_ctx_destroy);
+ 	new_ent_2_ctx_idx = context_register_ptr(CONTEXT_GLOBAL, new_ent_ctx_destroy);
+
+-	return 0;
++	return cac_init();
+ }
+
+ static int init_entities_term_timer(void)
+@@ -870,6 +988,12 @@
+ 		destroy_entities_term_timer();
+
+ 	destroy_b2bl_htable();
++	if (cac_lock) {
++		lock_destroy(cac_lock);
++		lock_dealloc(cac_lock);
++	}
++	if (cac_counts)
++		shm_free(cac_counts);
+ 	b2bl_free_bridge_retry();
+ }
+
+--- a/modules/b2b_logic/records.h
++++ b/modules/b2b_logic/records.h
+@@ -206,6 +206,9 @@
+ b2bl_tuple_t* b2bl_search_tuple_safe(unsigned int hash_index,
+ 		unsigned int local_index);
+
++void b2bl_cac_attach(b2bl_tuple_t *tuple);
++void b2bl_cac_release_tuple(b2bl_tuple_t *tuple);
++
+ void b2bl_delete(b2bl_tuple_t* tuple, unsigned int hash_index,
+ 		int db_del, int del_entities);
+
+--- a/modules/b2b_logic/records.c
++++ b/modules/b2b_logic/records.c
+@@ -346,6 +346,8 @@
+ 	if (set_tracer_func && msg && msg->msg_flags&tracer_msg_flag_filter)
+ 		tuple->tracer = *set_tracer_func();
+
++	if (msg)
++		b2bl_cac_attach(tuple);
+ 	b2bl_run_new_tuple_cb(tuple->key);
+
+ 	LM_DBG("new tuple [%p]->[%.*s]\n", tuple, b2bl_key->len, b2bl_key->s);
+--- a/modules/b2b_logic/logic.c
++++ b/modules/b2b_logic/logic.c
+@@ -474,8 +474,9 @@
+ {
+ 	tuple->to_del = 1;
+ 	tuple->lifetime = 30 + get_ticks();
+ 	tuple->state = B2B_CANCEL_STATE;
++	b2bl_cac_release_tuple(tuple);
+ 	LM_DBG("%p\n", tuple);
+ }
+
+ int b2b_get_local_contact(struct sip_msg *msg, str *from_uri, str *local_contact)
+@@ -2888,6 +2889,9 @@
+ 		pkg_free(new_body.s);
+ 	return b2bl_key;
+ error:
++	/* Top hiding retains the partial tuple for normal cleanup. */
++	if (tuple)
++		b2bl_cac_release_tuple(tuple);
+ 	B2BL_LOCK_RELEASE(hash_index);
+ 	if(server_id)
+ 		pkg_free(server_id);

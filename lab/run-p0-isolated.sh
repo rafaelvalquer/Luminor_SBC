@@ -47,6 +47,11 @@ fi
 limits=()
 p2_limits=${LUMINOR_LAB_P2_LIMITS:-0}
 p2_caps=${LUMINOR_LAB_P2_CAPS:-0}
+p2_sessions=${LUMINOR_LAB_P2_TRUNK_SESSIONS:-0}
+if [[ $p2_sessions == 1 ]]; then
+    [[ $mode == pcma && $transport == udp && -n ${LUMINOR_LAB_P1_NUMBER:-} && -z $dtmf &&
+        $sip_info == 0 && $p2_caps == 0 && ( $p2_limits == 0 || $p2_limits == cancel ) ]] || exit 2
+fi
 if [[ $p2_caps == 1 ]]; then
     [[ $mode == pcma && $transport == udp && -n ${LUMINOR_LAB_P1_NUMBER:-} && -z $dtmf &&
         $sip_info == 0 && $p2_limits == 0 ]] || exit 2
@@ -100,7 +105,7 @@ mkdir -m 0700 -- "$out"
 for address in 192.168.56.10 192.168.56.20 "$uas_ip" 192.168.56.40; do
     ip address add "$address/32" dev lo
 done
-if [[ $p2_caps == 1 ]] || { ((${#limits[@]})) && [[ -n ${LUMINOR_LAB_P1_NUMBER:-} ]]; }; then
+if [[ $p2_caps == 1 || $p2_sessions == 1 ]] || { ((${#limits[@]})) && [[ -n ${LUMINOR_LAB_P1_NUMBER:-} ]]; }; then
     ip address add 192.168.56.41/32 dev lo
 fi
 ip link set lo up
@@ -153,7 +158,7 @@ if [[ $dtmf_notify == 1 ]]; then
 fi
 cp lab/sipp/p0-*.xml "$out/"
 if [[ -n ${LUMINOR_LAB_P1_NUMBER:-} ]]; then
-    python3 - "$transport" "$out/profile.json" "$dtmf" "$p2_limits" "$sip_info" "$strict_payloads" "$p2_caps" <<'PY'
+    python3 - "$transport" "$out/profile.json" "$dtmf" "$p2_limits" "$sip_info" "$strict_payloads" "$p2_caps" "$p2_sessions" <<'PY'
 import json
 from pathlib import Path
 import sys
@@ -180,14 +185,16 @@ if sys.argv[5] in ('convert', 'unnegotiated'):
     profile['media_profiles'] = {'dtmf': {'caller': 'rtp', 'callee': 'rtp', 'sip_info_to_rtp': True}}
     for route in profile['routes']:
         route['media_profile'] = 'dtmf'
-if sys.argv[4] in ('1', 'cancel') or sys.argv[7] == '1':
+if sys.argv[4] in ('1', 'cancel') or '1' in sys.argv[7:9]:
     profile['trunks'].append({'id': 'pbx_secondary', 'direction': 'inbound',
         'address': '192.168.56.41', 'port': 5060, 'transport': sys.argv[1]})
     profile['routes'] += [dict(route, inbound='pbx_secondary') for route in profile['routes']]
-if sys.argv[7] == '1':
-    for trunk in profile['trunks']:
-        if trunk['direction'] == 'inbound':
+for trunk in profile['trunks']:
+    if trunk['direction'] == 'inbound':
+        if sys.argv[7] == '1':
             trunk['max_caps'] = 2
+        if sys.argv[8] == '1':
+            trunk['max_sessions'] = 1
 Path(sys.argv[2]).write_text(json.dumps(profile))
 PY
     python3 engines/opensips/compile-trunks.py "$out/profile.json" \
@@ -296,20 +303,29 @@ for ((attempt=0; attempt<70; attempt++)); do
 done
 ss -H "$listener_flag" | grep -q '192.168.56.20:5060'
 python3 lab/rtpengine_ng.py list > "$out/sessions-before.json"
-if [[ $p2_caps == 1 ]]; then
-    tcpdump --immediate-mode -ni lo -U -s0 -w "$out/caps.pcap" 'udp port 5060 or udp port 2223' \
-        > "$out/caps-tcpdump.log" 2>&1 &
-    caps_capture=$!
-    pids+=("$caps_capture")
+if [[ $p2_caps == 1 || ( $p2_sessions == 1 && $p2_limits == 0 ) ]]; then
+    admission=caps
+    check_options=()
+    egress_count=3
+    if [[ $p2_sessions == 1 ]]; then
+        admission=trunk-sessions
+        check_options=(--sessions)
+        egress_count=5
+    fi
+    tcpdump --immediate-mode -ni lo -U -s0 -w "$out/$admission.pcap" 'udp port 5060 or udp port 2223' \
+        > "$out/$admission-tcpdump.log" 2>&1 &
+    admission_capture=$!
+    pids+=("$admission_capture")
     sleep .25
-    kill -0 "$caps_capture"
-    python3 lab/check-p2-sip-caps.py "$number" | tee "$out/caps.json"
-    kill -TERM "$caps_capture"
-    wait "$caps_capture"
-    tshark -r "$out/caps.pcap" -Y 'ip.src == 192.168.56.20 && sip.Method == "INVITE"' \
-        -T fields -e sip.Call-ID > "$out/caps-egress.txt"
-    [[ $(wc -l < "$out/caps-egress.txt") == 3 && $(sort -u "$out/caps-egress.txt" | wc -l) == 3 ]]
-    sleep 1.1
+    kill -0 "$admission_capture"
+    python3 lab/check-p2-sip-admission.py "$number" "${check_options[@]}" | tee "$out/$admission.json"
+    kill -TERM "$admission_capture"
+    wait "$admission_capture"
+    tshark -r "$out/$admission.pcap" -Y 'ip.src == 192.168.56.20 && sip.Method == "INVITE"' \
+        -T fields -e sip.Call-ID > "$out/$admission-egress.txt"
+    [[ $(wc -l < "$out/$admission-egress.txt") == "$egress_count" &&
+        $(sort -u "$out/$admission-egress.txt" | wc -l) == "$egress_count" ]]
+    if [[ $p2_caps == 1 ]]; then sleep 1.1; fi
 fi
 if [[ $p2_limits == cancel ]]; then
     tcpdump --immediate-mode -ni lo -U -s0 -w "$out/cancel.pcap" 'udp port 5060 or udp port 2223' \
@@ -346,11 +362,20 @@ with open(sys.argv[1]) as f:
 with open(sys.argv[2]) as f:
     assert f.read().splitlines() == [released["egress_call_id"]]
 print("PASS: only the pending INVITE reached an egress trunk")' "$out/cancel.jsonl" "$out/cancel-egress.txt"
-    LUMINOR_LAB_UAC_IP=192.168.56.41 bash "$repo/lab/sipp/verify-published-call.sh" \
+    recovery_uac=192.168.56.41
+    if [[ $p2_sessions == 1 ]]; then recovery_uac=192.168.56.10; fi
+    LUMINOR_LAB_UAC_IP=$recovery_uac bash "$repo/lab/sipp/verify-published-call.sh" \
         "$out/cancel-recovery" 192.168.56.20 "$number" "$uas_ip" | tee "$out/cancel-recovery.log"
     for peer in uac uas; do
         grep -Fq "received-$peer.wav: 200 packets, 0 duplicates, 0 missing samples" "$out/cancel-recovery.log"
     done
+    if [[ $p2_sessions == 1 ]]; then
+        LUMINOR_LAB_UAC_IP=192.168.56.41 bash "$repo/lab/sipp/verify-published-call.sh" \
+            "$out/failed-offer-recovery" 192.168.56.20 "$number" "$uas_ip" | tee "$out/failed-offer-recovery.log"
+        for peer in uac uas; do
+            grep -Fq "received-$peer.wav: 200 packets, 0 duplicates, 0 missing samples" "$out/failed-offer-recovery.log"
+        done
+    fi
     python3 lab/rtpengine_ng.py list | tee "$out/sessions-after.json" |
         python3 -c 'import json, sys; assert not json.load(sys.stdin)["calls"]'
     exit 0
@@ -485,7 +510,7 @@ fi
 wait "$caller"
 wait "$receiver"
 python3 "$repo/lab/rtpengine_ng.py" list > sessions-after.json
-if [[ $p2_caps == 1 ]]; then
+if [[ $p2_caps == 1 || $p2_sessions == 1 ]]; then
     python3 -c 'import json, sys; assert not json.load(sys.stdin)["calls"]' < sessions-after.json
 fi
 if [[ $test_kernel == 1 ]]; then
@@ -495,6 +520,15 @@ fi
 sleep .25
 kill -TERM "$capture"
 wait "$capture"
+if [[ $p2_sessions == 1 ]]; then
+    bash "$repo/lab/sipp/verify-published-call.sh" "$out/trunk-session-after-bye" 192.168.56.20 "$number" "$uas_ip" \
+        | tee trunk-session-after-bye.log
+    for peer in uac uas; do
+        grep -Fq "received-$peer.wav: 200 packets, 0 duplicates, 0 missing samples" trunk-session-after-bye.log
+    done
+    python3 "$repo/lab/rtpengine_ng.py" list | tee trunk-session-final.json |
+        python3 -c 'import json, sys; assert not json.load(sys.stdin)["calls"]'
+fi
 if ((${#limits[@]})); then
     if [[ -f sip-saturation.json && $sip_saturation_status == 0 && -z $dtmf && $sip_info == 0 ]]; then
         python3 -c 'import json, sys; assert not json.load(sys.stdin)["calls"]' < sessions-after.json

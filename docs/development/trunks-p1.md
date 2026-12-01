@@ -26,6 +26,12 @@ Defina `"max_caps": 25` no objeto do trunk `inbound` para limitar suas tentativa
 
 A política conta INVITEs iniciais de trunks identificados e autenticados quando aplicável, com rota e perfil de mídia válidos. O TM reconhece retransmissões antes de debitar o contador. O excesso recebe 503 antes de criar a perna de saída ou reservar mídia. A tentativa recusada conta no seu próprio trunk. Chamadas estabelecidas e retries internos do B2BUA seguem o fluxo existente. [RATELIMIT do OpenSIPS 3.6](https://docs.opensips.org/manual/3-6/modules/ratelimit/) · [Transações TM](https://docs.opensips.org/manual/3-6/modules/tm/)
 
+### Limite de sessões simultâneas por trunk
+
+Defina `"max_sessions": 50` no trunk `inbound` para reservar uma vaga por chamada pendente ou estabelecida. O valor deve ser um inteiro positivo. Cada trunk configurado tem seu próprio contador. Um INVITE que excede a quota recebe 503 antes de reservar mídia ou abrir a perna de saída. A vaga acompanha a sessão B2BUA durante failover. O limite de tentativas `max_caps` pode ser usado junto.
+
+A opção exige o módulo `b2b_logic.so` Luminor com o patch de reserva e a operação local `db_mode=0`. O compilador usa esse modo. A quota é local a uma instância OpenSIPS e depende da vida da sessão B2BUA. O limite global do RTPengine continua aplicável de forma independente. [Implementação e evidência](lightsail-lab18.md#sessões-simultâneas-por-trunk)
+
 ### Evidência de trunks UDP em 29/11/2026
 
 As duas chamadas completaram INVITE, ACK e BYE com Call-IDs distintos por perna. A captura mostrou um INVITE de saída para `192.168.56.30:5060` na discagem 7000 e outro para `192.168.56.31:5060` na discagem 7001. Ambos os testes receberam 200 pacotes PCMA por ponta sem lacunas ou duplicatas e confirmaram os dois tons em 20/20 janelas. A origem `192.168.56.40` recebeu 403 e o número 7999 recebeu 404, sem INVITE de saída nas capturas negativas. Artefatos em `/var/tmp/luminor-p1.o4zv9M`.
