@@ -42,6 +42,34 @@ def admitted(caller, callee, attempt, retransmit=False):
     end_busy(caller, callee, attempt, start_call(caller, callee, attempt, retransmit))
 
 
+def check_global_caps(primary, secondary, callee, number, mixed):
+    start = time.monotonic()
+    first = invite(number, primary.getsockname()[0])
+    first_pending = start_call(primary, callee, first, retransmit=True)
+    first_session, = request("list")["calls"]
+    if mixed:
+        denied = invite(number, primary.getsockname()[0])
+        primary.send(denied[0])
+        finish(primary, denied, 503, "Trunk Call Rate Exceeded")
+    second = invite(number, secondary.getsockname()[0])
+    second_pending = start_call(secondary, callee, second)
+    simultaneous = request("list")["calls"]
+    if len(simultaneous) != 2 or first_session not in simultaneous:
+        raise RuntimeError(f"expected two concurrent calls from distinct trunks: {simultaneous}")
+    denied = invite(number, secondary.getsockname()[0])
+    secondary.send(denied[0])
+    finish(secondary, denied, 503, "Global Call Rate Exceeded")
+    elapsed = time.monotonic() - start
+    if elapsed >= .8 or set(request("list")["calls"]) != set(simultaneous):
+        raise RuntimeError(f"global rate limit did not preserve the active calls in one window ({elapsed:.3f}s)")
+    end_busy(secondary, callee, second, second_pending)
+    end_busy(primary, callee, first, first_pending)
+    if request("list")["calls"]:
+        raise RuntimeError("global rate test left media sessions")
+    print(json.dumps({"elapsed_s": round(elapsed, 3), "trunk_limit_enabled": mixed,
+                      "admitted": 2, "rejected_call_id": denied[3].split(": ", 1)[1]}))
+
+
 def check_sessions(primary, secondary, callee, number, addresses):
     first = invite(number, addresses[0])
     first_pending = start_call(primary, callee, first, retransmit=True)
@@ -184,6 +212,7 @@ def main():
     case.add_argument("--timeout", action="store_true")
     case.add_argument("--early-cancel", action="store_true")
     case.add_argument("--ip-group-slots", type=int, choices=(1, 2))
+    case.add_argument("--global-caps", choices=("1", "mixed"))
     args = parser.parse_args()
     if os.stat("/proc/self/ns/net").st_ino == os.stat("/proc/1/ns/net").st_ino:
         parser.exit(1, "run the test only in an isolated network namespace\n")
@@ -213,6 +242,9 @@ def main():
             return
         if args.sessions:
             check_sessions(primary, secondary, callee, args.number, addresses)
+            return
+        if args.global_caps:
+            check_global_caps(primary, secondary, callee, args.number, args.global_caps == "mixed")
             return
         start = time.monotonic()
         admitted(primary, callee, invite(args.number, addresses[0]), retransmit=True)

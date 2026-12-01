@@ -178,3 +178,19 @@ Para repetir a quota compartilhada, use `LUMINOR_LAB_P2_TRUNK_SESSIONS=1`, `LUMI
 | `shared/ip-group.pcap` | `f08956aeacc433619a5cee95d0a9057b33f0f58a1e051fefb499066235d7b9a2` |
 | `individual/ip-group.pcap` | `0bcf896722590c23d0b3f082911dd9fab85aab36142c1f78f69c464ca97c04bc` |
 | `early/early-cancel.pcap` | `f097ed71949d82baeb74cd4c8b4765db859f5f40aa9f1d555d1e0681618fa1c8` |
+
+### CAPS global no ingresso SIP
+
+A Lightsail executou OpenSIPS 3.6.10-1 com os módulos lab22 e RTPengine lab18.1. Na rota 7000, o limite global de dois CAPS admitiu dois trunks na mesma janela, apesar da retransmissão do primeiro INVITE. Na terceira tentativa única, o chamador recebeu 503 e enviou ACK em 3 ms desde o início do ensaio. Na rota 7001, com CAPS individual, quota por trunk e quota por IP Group, o trunk primário atingiu seu CAPS individual. O secundário ainda foi admitido e a tentativa seguinte recebeu 503 global, com o mesmo conjunto de duas sessões NG em 4 ms desde o início do ensaio.
+
+Cada captura de saturação registrou dois INVITEs de saída e duas ofertas NG. Os 486 encerraram as duas chamadas e esvaziaram a lista de sessões. Após a janela, a nova chamada nas duas rotas apresentou 200 pacotes PCMA íntegros por ponta e deixou a lista NG vazia após BYE. As regressões de CAPS por trunk, quota por IP Group e CANCEL inicial também passaram. No failover com um CAPS global, o 503 do primário levou ao alternativo, que completou a chamada com 200 PCMA por ponta e limpeza de NG. A rota padrão e as regras nftables e iptables permaneceram iguais.
+
+Use `LUMINOR_LAB_P2_GLOBAL_CAPS=1` com `LUMINOR_LAB_P1_NUMBER=7000` e `lab/run-p0-isolated.sh pcma` para o cenário global. Use `mixed` e 7001 para combinar os limites. Para failover, use `LUMINOR_LAB_P2_GLOBAL_CAPS=1`, `LUMINOR_LAB_COMPILED=1`, `LUMINOR_LAB_REANCHOR=1` e `LUMINOR_LAB_P2_TRUNK_SESSIONS=1` com `lab/verify-p5-failover.sh`. Use os módulos lab22 e a fila exclusiva da VM.
+
+| Captura em `~/luminor-lab/evidence/global-caps-final/` | SHA-256 |
+| --- | --- |
+| `global/global-caps.pcap` | `452394e2a812d968a700ea067bc565d5463df27e4ec2337ecf1582b237283dbf` |
+| `mixed/global-caps.pcap` | `2b3a9a88b9ca00aa0bd024a4b6e18ef969d59c92e07a7e9a42dbe8d3e679f676` |
+| `global/call.pcap` | `85032121c214d6970ea7df23bcdcf1465f128cfdc80c44910daa76d83b62f738` |
+| `mixed/call.pcap` | `c991fb8e45bc242a798f59b3940f23ed0a49546395c4d8a06c16daf8a36ff068` |
+| `failover/call/call.pcap` | `d3b9dd850937bac5c9054f0ef5d438a96fa94f7684bf0489f3f4d63c632fd1b2` |

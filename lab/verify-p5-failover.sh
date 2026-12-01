@@ -93,7 +93,9 @@ fi
 compiler="$repo/engines/opensips/compile-trunks.py"
 example="$repo/engines/opensips/templates/p1-trunks.example.json"
 if [[ ${LUMINOR_LAB_COMPILED:-0} == 1 ]]; then
-    python3 - "$example" "$out/profile.json" "$retries" "$transport" "$retry_code" "$media" "$sdes" "$hmr" "$status_map" "$uri_params" "$domain" "$disabled" "$sdes_caller" "${LUMINOR_LAB_P2_CAPS:-0}" "${LUMINOR_LAB_P2_TRUNK_SESSIONS:-0}" <<'PY'
+    python3 - "$example" "$out/profile.json" "$retries" "$transport" "$retry_code" "$media" "$sdes" \
+        "$hmr" "$status_map" "$uri_params" "$domain" "$disabled" "$sdes_caller" "${LUMINOR_LAB_P2_CAPS:-0}" \
+        "${LUMINOR_LAB_P2_TRUNK_SESSIONS:-0}" "${LUMINOR_LAB_P2_GLOBAL_CAPS:-0}" <<'PY'
 import json
 from pathlib import Path
 import sys
@@ -115,6 +117,8 @@ for trunk in profile["trunks"]:
         trunk["max_caps"] = 1
     if sys.argv[15] == "1" and trunk["direction"] == "inbound":
         trunk["max_sessions"] = 1
+if sys.argv[16] == "1":
+    profile["global_max_caps"] = 1
 if sys.argv[4] == "tls":
     directory = output.parent / "pki"
     for trunk in profile["trunks"]:

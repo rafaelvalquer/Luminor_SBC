@@ -22,9 +22,15 @@ Na VM Debian 13, repita as chamadas e as rejeições em namespaces isolados com 
 
 ### Limite de tentativas por trunk
 
-Defina `"max_caps": 25` no objeto do trunk `inbound` para limitar suas tentativas de chamada por segundo. O valor deve ser um inteiro positivo. Trunks sem o campo operam sem esse limite. O compilador habilita o módulo `ratelimit` apenas em perfis que o usam. O OpenSIPS mantém um contador local por trunk em uma janela aproximada de um segundo com slots de 100 ms.
+Defina `"max_caps": 25` no objeto do trunk `inbound` para limitar suas tentativas de chamada por segundo. O valor deve ser um inteiro positivo. Trunks sem o campo operam sem limite individual. O compilador habilita o módulo `ratelimit` quando há limite por trunk ou global. O OpenSIPS mantém os contadores locais em uma janela aproximada de um segundo com slots de 100 ms.
 
 A política conta INVITEs iniciais de trunks identificados e autenticados quando aplicável, com rota e perfil de mídia válidos. O TM reconhece retransmissões antes de debitar o contador. O excesso recebe 503 antes de criar a perna de saída ou reservar mídia. A tentativa recusada conta no seu próprio trunk. Chamadas estabelecidas e retries internos do B2BUA seguem o fluxo existente. [RATELIMIT do OpenSIPS 3.6](https://docs.opensips.org/manual/3-6/modules/ratelimit/) · [Transações TM](https://docs.opensips.org/manual/3-6/modules/tm/)
+
+### Limite global de tentativas
+
+Use `"global_max_caps": 100` na raiz do perfil. O valor é opcional e aceita inteiros de 1 a 2147483647. O contador é compartilhado pelos workers e pelos trunks desta instância OpenSIPS. O excesso recebe `503 Global Call Rate Exceeded` antes de reservar sessão ou oferecer mídia.
+
+Quando os limites coexistem, o compilador verifica primeiro o CAPS do trunk e depois o global. Uma tentativa recusada pelo trunk fica fora do contador global. Uma tentativa que passa pelo trunk conta no limite individual mesmo que seja recusada pelo limite global. A janela global também conta tentativas que depois encontram a quota de sessões cheia. A janela mede tentativas únicas em ingresso, inclusive quando o estabelecimento falha, e o B2BUA pode usar alternativas dentro da tentativa já admitida.
 
 ### Limite de sessões simultâneas por trunk
 

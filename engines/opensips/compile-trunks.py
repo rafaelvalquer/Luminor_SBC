@@ -1409,7 +1409,12 @@ def read_profile(profile):
         fields += ("trunk_probes",)
     if isinstance(profile, dict) and "ip_groups" in profile:
         fields += ("ip_groups",)
+    if isinstance(profile, dict) and "global_max_caps" in profile:
+        fields += ("global_max_caps",)
     require_fields(profile, fields)
+    global_caps = profile.get("global_max_caps")
+    if "global_max_caps" in profile and (type(global_caps) is not int or not 1 <= global_caps <= 2147483647):
+        raise ValueError("global_max_caps requires a positive signed 32-bit integer")
     listener = address(profile["listener"])
     trunks, digest, tls_flows, caps, session_limits = read_trunks(profile["trunks"], listener)
     group_limits = read_ip_group_limits(profile.get("ip_groups", {}), trunks)
@@ -1427,12 +1432,13 @@ def read_profile(profile):
             raise ValueError(f"{name}: probe-based availability requires probes for all enabled members")
     routes = read_routes(profile["routes"], trunks, profiles, number_profiles, groups)
     header_rules = read_header_rules(profile.get("header_rules", []), trunks)
-    return listener, trunks, digest, profiles, transports, routes, tls_flows, caps, session_limits, group_limits, header_rules
+    return (listener, trunks, digest, profiles, transports, routes, tls_flows, caps,
+            session_limits, group_limits, global_caps, header_rules)
 
 
 def compile_profile(profile, config):
     (listener, trunks, digest, profiles, transports, routes, tls_flows,
-     caps, session_limits, group_limits, header_rules) = read_profile(profile)
+     caps, session_limits, group_limits, global_caps, header_rules) = read_profile(profile)
     domain_proxy = any(route.request_domain for route in routes)
     b2b_profiles = {name for name, media in profiles.items()
                     if media.uses_sdes or media.sip_info_to_rtp or media.rtp_to_sip_info or media.dtmf_info_leg}
@@ -1539,7 +1545,7 @@ event_route[E_RTPENGINE_NOTIFICATION] {
         config = render_trunk_probes(config, profile["trunk_probes"], listener, trunks)
     engage = '    if (!rtp_relay_engage("rtpengine")) {'
     admission = []
-    if caps:
+    if caps or global_caps:
         config = config.replace('loadmodule "maxfwd.so"\n',
                                 'loadmodule "maxfwd.so"\nloadmodule "ratelimit.so"\n', 1)
         config = config.replace('modparam("b2b_entities", "db_mode", 0)\n',
@@ -1557,48 +1563,54 @@ event_route[E_RTPENGINE_NOTIFICATION] {
         config = re.sub(r'(?m)^( +)(send_reply\(503, "(?:Media Relay|Call Setup) Unavailable"\);)',
                         r'\1b2b_abort_session();\n\1\2', config)
     limited_trunks = sorted(caps.keys() | buckets.keys() | group_limits.keys())
-    for trunk in limited_trunks:
+    if global_caps or limited_trunks:
+        limited_trunk = " || ".join(f'$var(ingress_trunk) == "{name}"' for name in limited_trunks)
+        match_transaction = '' if global_caps else f'({limited_trunk}) && '
         admission.extend([
-            f'    if ($var(ingress_trunk) == "{trunk}") {{',
-            '        if (!t_newtran()) {',
-            '            send_reply(500, "Transaction Setup Unavailable");',
-            '            exit;',
-            '        }',
+            f'    if ({match_transaction}!t_newtran()) {{',
+            '        send_reply(500, "Transaction Setup Unavailable");',
+            '        exit;',
+            '    }',
         ])
-        if trunk in caps:
-            admission.extend([
-                f'        if (!rl_check("luminor_ingress_{trunk}", {caps[trunk]}, "SBT")) {{',
-                '            t_reply(503, "Trunk Call Rate Exceeded");',
-                '            exit;',
-                '        }',
-            ])
+    for trunk, limit in sorted(caps.items()):
+        admission.extend([
+            f'    if ($var(ingress_trunk) == "{trunk}" && !rl_check("luminor_ingress_{trunk}", {limit}, "SBT")) {{',
+            '        t_reply(503, "Trunk Call Rate Exceeded");',
+            '        exit;',
+            '    }',
+        ])
+    if global_caps:
+        admission.extend([
+            f'    if (!rl_check("luminor_global_ingress", {global_caps}, "SBT")) {{',
+            '        t_reply(503, "Global Call Rate Exceeded");',
+            '        exit;',
+            '    }',
+        ])
+    for trunk in sorted(buckets.keys() | group_limits.keys()):
         quotas = []
         if trunk in buckets:
             quotas.extend((buckets[trunk], session_limits[trunk]))
         if trunk in group_limits:
             name, limit = group_limits[trunk]
             quotas.extend((group_buckets[name], limit))
-        if quotas:
-            reason = "Trunk Session Capacity Unavailable" if trunk in buckets else "IP Group Session Capacity Unavailable"
+        reason = "Trunk Session Capacity Unavailable" if trunk in buckets else "IP Group Session Capacity Unavailable"
+        admission.append(
+            f'    if ($var(ingress_trunk) == "{trunk}" && !b2b_reserve_session({", ".join(map(str, quotas))})) {{')
+        if len(quotas) == 4:
             admission.extend([
-                f'        if (!b2b_reserve_session({", ".join(map(str, quotas))})) {{',
-            ])
-            if len(quotas) == 4:
-                admission.extend([
-                    '            if ($retcode == -2) {',
-                    '                t_reply(503, "IP Group Session Capacity Unavailable");',
-                    '                exit;',
-                    '            }',
-                ])
-            admission.extend([
-                f'            t_reply(503, "{reason}");',
+                '        if ($retcode == -2) {',
+                '            t_reply(503, "IP Group Session Capacity Unavailable");',
                 '            exit;',
                 '        }',
             ])
-        admission.append('    }')
-    if limited_trunks:
-        limited_trunk = " || ".join(f'$var(ingress_trunk) == "{name}"' for name in limited_trunks)
-        admission.append(f'    if (({limited_trunk}) && t_was_cancelled()) {{')
+        admission.extend([
+            f'        t_reply(503, "{reason}");',
+            '        exit;',
+            '    }',
+        ])
+    if global_caps or limited_trunks:
+        cancel_check = 't_was_cancelled()' if global_caps else f'({limited_trunk}) && t_was_cancelled()'
+        admission.append(f'    if ({cancel_check}) {{')
         if bucket_count:
             admission.append('        b2b_abort_session();')
         admission.extend(['        t_reply(487, "Request Terminated");', '        exit;', '    }'])
@@ -1607,7 +1619,7 @@ event_route[E_RTPENGINE_NOTIFICATION] {
 
 
 def simulate(profile, inbound, number, instant, call_id=None):
-    listener, trunks, _, _, transports, routes, _, _, _, _, _ = read_profile(profile)
+    listener, trunks, _, _, transports, routes, *_ = read_profile(profile)
     if "tls" in transports:
         tls_parameters(profile["tls"], listener, trunks)
     if inbound not in trunks or trunks[inbound][0] != "inbound":
