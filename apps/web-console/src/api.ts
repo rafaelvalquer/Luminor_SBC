@@ -1,0 +1,82 @@
+export type Session = {
+  access_token: string;
+  expires_at: string;
+  user: { username: string; role: string };
+};
+
+export type EngineReport = {
+  healthy: boolean;
+  rtpengine_ng?: string;
+  units: { unit: string; load_state?: string; active_state?: string; sub_state?: string }[];
+};
+
+export type Revision = {
+  id: number;
+  description: string;
+  created_at: string;
+  profile_sha256: string;
+  opensips_sha256: string;
+};
+
+export type NetworkInventory = {
+  interfaces: {
+    index: number;
+    name: string;
+    mtu: number;
+    hardware_address?: string;
+    flags: string[];
+    addresses: { family: string; address: string; prefix_length: number }[];
+  }[];
+};
+
+export type Simulation = {
+  revision_id: number;
+  decision: {
+    original_number: string;
+    normalized_number: string;
+    selected: { outbound: string; uri: string; call_direction?: string } | null;
+    discarded: { outbound: string; reason: string }[];
+  };
+};
+
+export class APIError extends Error {
+  constructor(readonly status: number) {
+    super(
+      {
+        400: "Confira os dados informados.",
+        401: "Credenciais inválidas ou sessão expirada.",
+        403: "Seu papel não tem permissão para esta operação.",
+        404: "O registro solicitado não foi encontrado.",
+        409: "A revisão diverge da configuração compilada.",
+        422: "A API rejeitou os dados informados.",
+        429: "Aguarde um instante antes de tentar novamente.",
+        503: "O serviço solicitado está indisponível.",
+      }[status] ?? "A requisição não pôde ser concluída.",
+    );
+  }
+}
+
+export async function request<T>(path: string, options: {
+  token?: string;
+  body?: object;
+  method?: "POST";
+  signal?: AbortSignal;
+} = {}): Promise<T> {
+  const headers = new Headers({ Accept: "application/json" });
+  if (options.token) headers.set("Authorization", `Bearer ${options.token}`);
+  if (options.body) headers.set("Content-Type", "application/json");
+  const response = await fetch(`/api/v1${path}`, {
+    method: options.method,
+    headers,
+    body: options.body ? JSON.stringify(options.body) : undefined,
+    signal: options.signal
+      ? AbortSignal.any([options.signal, AbortSignal.timeout(8000)])
+      : AbortSignal.timeout(8000),
+    cache: "no-store",
+    credentials: "omit",
+    redirect: "error",
+  });
+  if (!response.ok) throw new APIError(response.status);
+  if (response.status === 204) return undefined as T;
+  return response.json() as Promise<T>;
+}
