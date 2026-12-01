@@ -23,6 +23,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/rafaelvalquer/Luminor_SBC/internal/auth"
 	"github.com/rafaelvalquer/Luminor_SBC/internal/media"
+	"github.com/rafaelvalquer/Luminor_SBC/internal/network"
 	"github.com/rafaelvalquer/Luminor_SBC/internal/system"
 )
 
@@ -184,6 +185,15 @@ func routes(client *http.Client, store auth.Store) http.Handler {
 	systemRead := router.With(requirePermission(store, "system:read"))
 	systemRead.Get("/api/v1/system/status", engineReport(false))
 	systemRead.Get("/api/v1/system/health", engineReport(true))
+	router.With(requirePermission(store, "network:read")).Get("/api/v1/network/interfaces", func(w http.ResponseWriter, r *http.Request) {
+		var inventory network.Inventory
+		status, err := agentRequest(r.Context(), client, "/v1/network/interfaces", &inventory)
+		if err != nil || status != http.StatusOK || inventory.Interfaces == nil {
+			jsonResponse(w, http.StatusServiceUnavailable, map[string]string{"error": "network inventory unavailable"})
+			return
+		}
+		jsonResponse(w, http.StatusOK, inventory)
+	})
 	router.With(requirePermission(store, "media:read")).Get("/api/v1/media/sessions", func(w http.ResponseWriter, r *http.Request) {
 		var sessions media.SessionList
 		status, err := agentRequest(r.Context(), client, "/v1/media/sessions", &sessions)
@@ -196,12 +206,12 @@ func routes(client *http.Client, store auth.Store) http.Handler {
 	return router
 }
 
-func serve(ctx context.Context, socket string, store auth.Store) error {
+func serve(ctx context.Context, socket string, store auth.Store, webDirectory string) error {
 	transport := &http.Transport{
 		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
 			return (&net.Dialer{Timeout: time.Second}).DialContext(ctx, "unix", socket)
 		},
-		MaxConnsPerHost:  8,
+		MaxConnsPerHost: 8,
 		IdleConnTimeout: 10 * time.Second,
 	}
 	defer transport.CloseIdleConnections()
@@ -212,13 +222,22 @@ func serve(ctx context.Context, socket string, store auth.Store) error {
 			return http.ErrUseLastResponse
 		},
 	}
+	handler := routes(client, store)
+	if webDirectory != "" {
+		root, err := openWebConsole(webDirectory)
+		if err != nil {
+			return err
+		}
+		defer root.Close()
+		handler = withWebConsole(handler, root)
+	}
 	listener, err := net.Listen("tcp4", listenAddress)
 	if err != nil {
 		return err
 	}
 	defer listener.Close()
 	server := &http.Server{
-		Handler:           routes(client, store),
+		Handler:           handler,
 		ReadHeaderTimeout: 2 * time.Second,
 		ReadTimeout:       4 * time.Second,
 		WriteTimeout:      10 * time.Second,
@@ -255,6 +274,7 @@ func main() {
 	dbPath := flag.String("db-url-file", credential, "path to the PostgreSQL connection string file")
 	totpPath := flag.String("totp-key-file", totpCredential, "path to the hex-encoded TOTP encryption key")
 	socket := flag.String("agent-socket", "/run/luminor-sbc-agent/control.sock", "node agent Unix socket")
+	webDirectory := flag.String("web-root", "", "directory containing the static web console")
 	flag.Parse()
 	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stderr, nil)))
 	raw, err := os.ReadFile(*dbPath)
@@ -294,7 +314,7 @@ func main() {
 		os.Exit(1)
 	}
 	defer pool.Close()
-	if err := serve(ctx, *socket, auth.Store{Pool: pool, TOTP: totp}); err != nil {
+	if err := serve(ctx, *socket, auth.Store{Pool: pool, TOTP: totp}, *webDirectory); err != nil {
 		slog.Error("management API stopped", "error", err)
 		os.Exit(1)
 	}
