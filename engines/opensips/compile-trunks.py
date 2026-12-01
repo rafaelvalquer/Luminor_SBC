@@ -454,6 +454,7 @@ class RouteGroup:
     failover_responses: tuple[int, ...]
     disabled_members: tuple[str, ...]
     availability: str
+    max_caps: int | None
 
 
 def read_route_groups(rows, trunks):
@@ -468,7 +469,12 @@ def read_route_groups(rows, trunks):
             fields += ("failover",)
         if isinstance(row, dict) and "availability" in row:
             fields += ("availability",)
+        if isinstance(row, dict) and "max_caps" in row:
+            fields += ("max_caps",)
         require_fields(row, fields)
+        max_caps = row.get("max_caps")
+        if "max_caps" in row and (type(max_caps) is not int or not 1 <= max_caps <= 2147483647):
+            raise ValueError(f"{name}: max_caps requires a positive signed 32-bit integer")
         availability = row.get("availability", "static")
         if availability not in ("static", "probe"):
             raise ValueError(f"{name}: invalid route group availability policy")
@@ -544,7 +550,7 @@ def read_route_groups(rows, trunks):
                 raise ValueError(f"{name}: failover requires static priority or cost ordering")
             responses = tuple(sorted(configured_responses))
         groups[name] = RouteGroup(strategy, currency, tuple(ordered), min(retries, len(ordered) - 1),
-                                  responses, tuple(sorted(disabled)), availability)
+                                  responses, tuple(sorted(disabled)), availability, max_caps)
     return groups
 
 
@@ -767,6 +773,8 @@ def render_routes(routes, listener, digest, b2b_profiles, domain_proxy=False):
              "if ($retcode == -3) {",
              '    send_reply(400, "Invalid Max-Forwards");', "    exit;", "}"]
     lines.extend(render_digest_policies(digest))
+    if any(route.group and route.group.max_caps for route in routes):
+        lines.append('$var(route_group_max_caps) = 0;')
     for index, route in enumerate(routes):
         qualifier = "if" if index == 0 else "else if"
         weighted = route.group is not None and route.group.strategy == "weighted"
@@ -787,6 +795,9 @@ def render_routes(routes, listener, digest, b2b_profiles, domain_proxy=False):
             number_uri = f'"{route.scheme}:{number}"'
             uri = f'"{route.scheme}:{number}" + {target}' if (weighted or tariffed) else f'"{route.scheme}:{number}{route.target}"'
         lines.append(f'{qualifier} ($var(ingress_trunk) == "{route.inbound}" && {condition}) {{')
+        if route.group and route.group.max_caps:
+            lines.extend([f'    $var(route_group_max_caps) = {route.group.max_caps};',
+                          f'    $var(route_group_pipe) = "luminor_route_group_{route.group_id}";'])
         probed = route.group is not None and route.group.availability == "probe"
         if probed and not (weighted or tariffed):
             lines.extend(f"    {line}" for line in render_probe_selection(route, number_uri, domain_proxy))
@@ -1545,7 +1556,8 @@ event_route[E_RTPENGINE_NOTIFICATION] {
         config = render_trunk_probes(config, profile["trunk_probes"], listener, trunks)
     engage = '    if (!rtp_relay_engage("rtpengine")) {'
     admission = []
-    if caps or global_caps:
+    route_group_caps = any(route.group and route.group.max_caps for route in routes)
+    if caps or global_caps or route_group_caps:
         config = config.replace('loadmodule "maxfwd.so"\n',
                                 'loadmodule "maxfwd.so"\nloadmodule "ratelimit.so"\n', 1)
         config = config.replace('modparam("b2b_entities", "db_mode", 0)\n',
@@ -1563,11 +1575,13 @@ event_route[E_RTPENGINE_NOTIFICATION] {
         config = re.sub(r'(?m)^( +)(send_reply\(503, "(?:Media Relay|Call Setup) Unavailable"\);)',
                         r'\1b2b_abort_session();\n\1\2', config)
     limited_trunks = sorted(caps.keys() | buckets.keys() | group_limits.keys())
-    if global_caps or limited_trunks:
-        limited_trunk = " || ".join(f'$var(ingress_trunk) == "{name}"' for name in limited_trunks)
-        match_transaction = '' if global_caps else f'({limited_trunk}) && '
+    limited_conditions = [f'$var(ingress_trunk) == "{name}"' for name in limited_trunks]
+    if route_group_caps:
+        limited_conditions.append('$var(route_group_max_caps) > 0')
+    if global_caps or limited_conditions:
+        match_admission = '' if global_caps else f'({" || ".join(limited_conditions)}) && '
         admission.extend([
-            f'    if ({match_transaction}!t_newtran()) {{',
+            f'    if ({match_admission}!t_newtran()) {{',
             '        send_reply(500, "Transaction Setup Unavailable");',
             '        exit;',
             '    }',
@@ -1576,6 +1590,13 @@ event_route[E_RTPENGINE_NOTIFICATION] {
         admission.extend([
             f'    if ($var(ingress_trunk) == "{trunk}" && !rl_check("luminor_ingress_{trunk}", {limit}, "SBT")) {{',
             '        t_reply(503, "Trunk Call Rate Exceeded");',
+            '        exit;',
+            '    }',
+        ])
+    if route_group_caps:
+        admission.extend([
+            '    if ($var(route_group_max_caps) > 0 && !rl_check($var(route_group_pipe), $var(route_group_max_caps), "SBT")) {',
+            '        t_reply(503, "Route Group Call Rate Exceeded");',
             '        exit;',
             '    }',
         ])
@@ -1608,9 +1629,8 @@ event_route[E_RTPENGINE_NOTIFICATION] {
             '        exit;',
             '    }',
         ])
-    if global_caps or limited_trunks:
-        cancel_check = 't_was_cancelled()' if global_caps else f'({limited_trunk}) && t_was_cancelled()'
-        admission.append(f'    if ({cancel_check}) {{')
+    if global_caps or limited_conditions:
+        admission.append(f'    if ({match_admission}t_was_cancelled()) {{')
         if bucket_count:
             admission.append('        b2b_abort_session();')
         admission.extend(['        t_reply(487, "Request Terminated");', '        exit;', '    }'])
@@ -1684,6 +1704,8 @@ def simulate(profile, inbound, number, instant, call_id=None):
                                      "currency": route.group.currency,
                                      "cost_micros_per_minute": cost,
                                      "alternatives": [member.trunk for member in members[1:]]}
+                if route.group.max_caps:
+                    selected["group"]["max_caps"] = route.group.max_caps
                 if route.group.availability == "probe":
                     selected["group"]["availability"] = "probe"
                     selected["group"]["runtime_health_applied"] = False

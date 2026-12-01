@@ -70,6 +70,39 @@ def check_global_caps(primary, secondary, callee, number, mixed):
                       "admitted": 2, "rejected_call_id": denied[3].split(": ", 1)[1]}))
 
 
+def check_route_group_caps(primary, secondary, callee, other_callee, number):
+    start = time.monotonic()
+    other_number = "7001" if number == "7000" else "7000"
+    first = invite(number, primary.getsockname()[0])
+    first_pending = start_call(primary, callee, first, retransmit=True)
+    original, = request("list")["calls"]
+    denied = invite(number, secondary.getsockname()[0])
+    secondary.send(denied[0])
+    finish(secondary, denied, 503, "Route Group Call Rate Exceeded")
+    second = invite(other_number, secondary.getsockname()[0])
+    second_pending = start_call(secondary, other_callee, second)
+    active = request("list")["calls"]
+    if len(active) != 2 or original not in active:
+        raise RuntimeError(f"expected a concurrent session in each route group: {active}")
+    for group_number in (number, other_number):
+        denied = invite(group_number, secondary.getsockname()[0])
+        secondary.send(denied[0])
+        finish(secondary, denied, 503, "Route Group Call Rate Exceeded")
+    admitted(secondary, other_callee, invite("7998", secondary.getsockname()[0]))
+    denied = invite("7998", secondary.getsockname()[0])
+    secondary.send(denied[0])
+    finish(secondary, denied, 503, "Global Call Rate Exceeded")
+    elapsed = time.monotonic() - start
+    if elapsed >= .8 or set(request("list")["calls"]) != set(active):
+        raise RuntimeError(f"route-group isolation did not hold within one window ({elapsed:.3f}s)")
+    end_busy(secondary, other_callee, second, second_pending)
+    end_busy(primary, callee, first, first_pending)
+    if request("list")["calls"]:
+        raise RuntimeError("route-group rate test left media sessions")
+    print(json.dumps({"elapsed_s": round(elapsed, 3), "admitted_per_group": 1, "direct_admitted": True,
+                      "global_rejected_after_three_admissions": True}))
+
+
 def check_sessions(primary, secondary, callee, number, addresses):
     first = invite(number, addresses[0])
     first_pending = start_call(primary, callee, first, retransmit=True)
@@ -213,6 +246,7 @@ def main():
     case.add_argument("--early-cancel", action="store_true")
     case.add_argument("--ip-group-slots", type=int, choices=(1, 2))
     case.add_argument("--global-caps", choices=("1", "mixed"))
+    case.add_argument("--route-group-caps", action="store_true")
     args = parser.parse_args()
     if os.stat("/proc/self/ns/net").st_ino == os.stat("/proc/1/ns/net").st_ino:
         parser.exit(1, "run the test only in an isolated network namespace\n")
@@ -245,6 +279,12 @@ def main():
             return
         if args.global_caps:
             check_global_caps(primary, secondary, callee, args.number, args.global_caps == "mixed")
+            return
+        if args.route_group_caps:
+            other_callee = stack.enter_context(socket.socket(socket.AF_INET, socket.SOCK_DGRAM))
+            other_callee.bind(("192.168.56.31" if args.number == "7000" else "192.168.56.30", 5060))
+            other_callee.settimeout(2)
+            check_route_group_caps(primary, secondary, callee, other_callee, args.number)
             return
         start = time.monotonic()
         admitted(primary, callee, invite(args.number, addresses[0]), retransmit=True)

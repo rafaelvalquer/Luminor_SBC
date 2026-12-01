@@ -194,3 +194,19 @@ Use `LUMINOR_LAB_P2_GLOBAL_CAPS=1` com `LUMINOR_LAB_P1_NUMBER=7000` e `lab/run-p
 | `global/call.pcap` | `85032121c214d6970ea7df23bcdcf1465f128cfdc80c44910daa76d83b62f738` |
 | `mixed/call.pcap` | `c991fb8e45bc242a798f59b3940f23ed0a49546395c4d8a06c16daf8a36ff068` |
 | `failover/call/call.pcap` | `d3b9dd850937bac5c9054f0ef5d438a96fa94f7684bf0489f3f4d63c632fd1b2` |
+
+### CAPS por grupo de rotas
+
+Na Lightsail Debian 13.7, o OpenSIPS 3.6.10-1 com módulos lab22 aplicou um CAPS a cada grupo e três CAPS à instância. Nas rotas 7000 e 7001, uma chamada em cada grupo e outra por uma rota direta foram admitidas na mesma janela. Três tentativas receberam 503 do grupo, inclusive uma de outro trunk que selecionou o mesmo grupo. A quarta tentativa elegível recebeu 503 global. A sequência confirmou que os 503 de grupo preservaram a janela global. As sessões pendentes continuaram ativas durante as recusas. A captura de cada rodada registrou três INVITEs de saída e três ofertas NG, incluindo a rota direta.
+
+As chamadas de recuperação receberam 200 pacotes PCMA íntegros por ponta e deixaram a lista NG vazia após BYE. A configuração de failover com um CAPS por grupo e um CAPS global passou. O 503 do primário levou ao alternativo, que entregou áudio PCMA e deixou a lista NG vazia. As regressões com CAPS global combinado com quotas de sessões e CAPS individual por trunk passaram. A rota padrão e as regras nftables e iptables permaneceram iguais, com os namespaces removidos ao final.
+
+Para repetir, use `LUMINOR_LAB_P2_ROUTE_GROUP_CAPS=1`, `LUMINOR_LAB_P1_NUMBER=7000` ou `7001` e os módulos lab22 com `lab/run-p0-isolated.sh pcma`. Para repetir o failover, use `LUMINOR_LAB_P2_ROUTE_GROUP_CAPS=1`, `LUMINOR_LAB_P2_GLOBAL_CAPS=1`, `LUMINOR_LAB_COMPILED=1` e `LUMINOR_LAB_REANCHOR=1` com `lab/verify-p5-failover.sh`. Execute ambos pela fila exclusiva da VM.
+
+| Captura em `~/luminor-lab/evidence/` | SHA-256 |
+| --- | --- |
+| `route-group-caps-precedence/group-7000/route-group-caps.pcap` | `0302cfcdb0504e427380e99b093120886109999719fac17514fc074882b202d6` |
+| `route-group-caps-precedence/group-7001/route-group-caps.pcap` | `19d07e07f767e4a3a4ccd4b0940c05077bf94a462bd56b4d82c9910f8cfc84e5` |
+| `route-group-caps-precedence/group-7000/call.pcap` | `8ff1aba9d8e07cbcc4638db0bc05367b7a867a314c60e41c5931926c5e593af3` |
+| `route-group-caps-precedence/group-7001/call.pcap` | `5f4e435767f0bd8335fdbf7782874e17bd144865dbfc3aa3eaa60fbe94b2fa8b` |
+| `route-group-caps-final/failover/call/call.pcap` | `efbff14880857e6f4e79407f44fb29f427277c5ca2eeb763ddb7ee04de8e8082` |

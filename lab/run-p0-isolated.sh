@@ -48,12 +48,17 @@ limits=()
 p2_limits=${LUMINOR_LAB_P2_LIMITS:-0}
 p2_caps=${LUMINOR_LAB_P2_CAPS:-0}
 p2_global_caps=${LUMINOR_LAB_P2_GLOBAL_CAPS:-0}
+p2_route_caps=${LUMINOR_LAB_P2_ROUTE_GROUP_CAPS:-0}
 p2_sessions=${LUMINOR_LAB_P2_TRUNK_SESSIONS:-0}
 p2_group_slots=${LUMINOR_LAB_P2_IP_GROUP_SLOTS:-0}
 if [[ $p2_global_caps != 0 ]]; then
     [[ ( $p2_global_caps == 1 || $p2_global_caps == mixed ) && $mode == pcma && $transport == udp &&
         -n ${LUMINOR_LAB_P1_NUMBER:-} && -z $dtmf && $sip_info == 0 &&
-        $p2_caps == 0 && $p2_sessions == 0 && $p2_limits == 0 ]] || exit 2
+        $p2_caps == 0 && $p2_sessions == 0 && $p2_limits == 0 && $p2_route_caps == 0 ]] || exit 2
+fi
+if [[ $p2_route_caps != 0 ]]; then
+    [[ $p2_route_caps == 1 && $mode == pcma && $transport == udp && -n ${LUMINOR_LAB_P1_NUMBER:-} &&
+        -z $dtmf && $sip_info == 0 && $p2_caps == 0 && $p2_sessions == 0 && $p2_limits == 0 ]] || exit 2
 fi
 [[ $p2_group_slots == 0 || ( ( $p2_group_slots == 1 || $p2_group_slots == 2 ) &&
         ( $p2_sessions == 1 || $p2_sessions == early-cancel ) && $p2_limits == 0 ) ]] || exit 2
@@ -126,9 +131,14 @@ mkdir -m 0700 -- "$out"
 for address in 192.168.56.10 192.168.56.20 "$uas_ip" 192.168.56.40; do
     ip address add "$address/32" dev lo
 done
-if [[ $p2_caps == 1 || $p2_global_caps != 0 || $p2_sessions == 1 ]] ||
+if [[ $p2_caps == 1 || $p2_global_caps != 0 || $p2_route_caps == 1 || $p2_sessions == 1 ]] ||
    { ((${#limits[@]})) && [[ -n ${LUMINOR_LAB_P1_NUMBER:-} ]]; }; then
     ip address add 192.168.56.41/32 dev lo
+fi
+if [[ $p2_route_caps == 1 ]]; then
+    other_ip=192.168.56.31
+    if [[ $number == 7001 ]]; then other_ip=192.168.56.30; fi
+    ip address add "$other_ip/32" dev lo
 fi
 if [[ $p2_group_slots != 0 ]]; then ip address add 192.168.56.43/32 dev lo; fi
 ip link set lo up
@@ -186,7 +196,7 @@ fi
 cp lab/sipp/p0-*.xml "$out/"
 if [[ -n ${LUMINOR_LAB_P1_NUMBER:-} ]]; then
     python3 - "$transport" "$out/profile.json" "$dtmf" "$p2_limits" "$sip_info" "$strict_payloads" \
-        "$p2_caps" "$p2_sessions" "$p2_group_slots" "$p2_global_caps" <<'PY'
+        "$p2_caps" "$p2_sessions" "$p2_group_slots" "$p2_global_caps" "$p2_route_caps" "$number" <<'PY'
 import json
 from pathlib import Path
 import sys
@@ -213,7 +223,7 @@ if sys.argv[5] in ('convert', 'unnegotiated'):
     profile['media_profiles'] = {'dtmf': {'caller': 'rtp', 'callee': 'rtp', 'sip_info_to_rtp': True}}
     for route in profile['routes']:
         route['media_profile'] = 'dtmf'
-if sys.argv[4] in ('1', 'cancel') or '1' in sys.argv[7:9] or sys.argv[10] != '0':
+if sys.argv[4] in ('1', 'cancel') or '1' in sys.argv[7:9] or sys.argv[10] != '0' or sys.argv[11] == '1':
     profile['trunks'].append({'id': 'pbx_secondary', 'direction': 'inbound',
         'address': '192.168.56.41', 'port': 5060, 'transport': sys.argv[1]})
     profile['routes'] += [dict(route, inbound='pbx_secondary') for route in profile['routes']]
@@ -229,6 +239,16 @@ if sys.argv[10] != '0':
         primary = next(trunk for trunk in profile['trunks'] if trunk['id'] == 'pbx')
         primary.update(max_caps=1, max_sessions=1)
         profile['ip_groups'] = {'site_a': {'members': ['pbx', 'pbx_secondary'], 'max_sessions': 2}}
+if sys.argv[11] == '1':
+    profile['global_max_caps'] = 3
+    groups = profile['route_groups'] = {}
+    for route in profile['routes']:
+        trunk = route.pop('outbound')
+        groups[trunk] = {'strategy': 'priority', 'currency': 'BRL', 'max_caps': 1,
+                         'members': [{'trunk': trunk, 'priority': 1, 'cost_micros_per_minute': 10}]}
+        route['route_group'] = trunk
+    direct = 'operator_b' if sys.argv[12] == '7000' else 'operator_a'
+    profile['routes'].append({'inbound': 'pbx_secondary', 'number': '7998', 'outbound': direct})
 if sys.argv[9] != '0':
     profile['ip_groups'] = {'site_a': {'members': ['pbx', 'pbx_secondary'], 'max_sessions': int(sys.argv[9])}}
     profile['trunks'].append({'id': 'pbx_independent', 'direction': 'inbound',
@@ -352,7 +372,7 @@ for ((attempt=0; attempt<70; attempt++)); do
 done
 ss -H "$listener_flag" | grep -q '192.168.56.20:5060'
 python3 lab/rtpengine_ng.py list > "$out/sessions-before.json"
-if [[ $p2_caps == 1 || $p2_global_caps != 0 || ( $p2_sessions == 1 && $p2_limits == 0 ) ]]; then
+if [[ $p2_caps == 1 || $p2_global_caps != 0 || $p2_route_caps == 1 || ( $p2_sessions == 1 && $p2_limits == 0 ) ]]; then
     admission=caps
     check_options=()
     egress_count=3
@@ -370,6 +390,9 @@ if [[ $p2_caps == 1 || $p2_global_caps != 0 || ( $p2_sessions == 1 && $p2_limits
         admission=global-caps
         check_options=(--global-caps "$p2_global_caps")
         egress_count=2
+    elif [[ $p2_route_caps == 1 ]]; then
+        admission=route-group-caps
+        check_options=(--route-group-caps)
     elif [[ $p2_early_cancel == 1 ]]; then
         admission=early-cancel
         check_options=(--early-cancel)
@@ -393,12 +416,12 @@ if [[ $p2_caps == 1 || $p2_global_caps != 0 || ( $p2_sessions == 1 && $p2_limits
         -T fields -e sip.Call-ID > "$out/$admission-egress.txt"
     [[ $(sort -u "$out/$admission-egress.txt" | wc -l) == "$egress_count" ]]
     [[ $p2_session_timeout == 1 || $(wc -l < "$out/$admission-egress.txt") == "$egress_count" ]]
-    if [[ $p2_early_cancel == 1 || $p2_global_caps != 0 ]]; then
+    if [[ $p2_early_cancel == 1 || $p2_global_caps != 0 || $p2_route_caps == 1 ]]; then
         tshark -r "$out/$admission.pcap" -Y 'udp.dstport == 2223 && udp contains "7:command5:offer"' \
             -T fields -e frame.number > "$out/$admission-offers.txt"
         [[ $(wc -l < "$out/$admission-offers.txt") == "$egress_count" ]]
     fi
-    if [[ $p2_caps == 1 || $p2_global_caps != 0 ]]; then sleep 1.1; fi
+    if [[ $p2_caps == 1 || $p2_global_caps != 0 || $p2_route_caps == 1 ]]; then sleep 1.1; fi
 fi
 if [[ $p2_limits == cancel ]]; then
     tcpdump --immediate-mode -ni lo -U -s0 -w "$out/cancel.pcap" 'udp port 5060 or udp port 2223' \
@@ -583,7 +606,7 @@ fi
 wait "$caller"
 wait "$receiver"
 python3 "$repo/lab/rtpengine_ng.py" list > sessions-after.json
-if [[ $p2_caps == 1 || $p2_global_caps != 0 || $p2_sessions == 1 ]]; then
+if [[ $p2_caps == 1 || $p2_global_caps != 0 || $p2_route_caps == 1 || $p2_sessions == 1 ]]; then
     python3 -c 'import json, sys; assert not json.load(sys.stdin)["calls"]' < sessions-after.json
 fi
 if [[ $test_kernel == 1 ]]; then

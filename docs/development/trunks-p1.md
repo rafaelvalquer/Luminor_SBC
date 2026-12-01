@@ -30,7 +30,13 @@ A política conta INVITEs iniciais de trunks identificados e autenticados quando
 
 Use `"global_max_caps": 100` na raiz do perfil. O valor é opcional e aceita inteiros de 1 a 2147483647. O contador é compartilhado pelos workers e pelos trunks desta instância OpenSIPS. O excesso recebe `503 Global Call Rate Exceeded` antes de reservar sessão ou oferecer mídia.
 
-Quando os limites coexistem, o compilador verifica primeiro o CAPS do trunk e depois o global. Uma tentativa recusada pelo trunk fica fora do contador global. Uma tentativa que passa pelo trunk conta no limite individual mesmo que seja recusada pelo limite global. A janela global também conta tentativas que depois encontram a quota de sessões cheia. A janela mede tentativas únicas em ingresso, inclusive quando o estabelecimento falha, e o B2BUA pode usar alternativas dentro da tentativa já admitida.
+Quando os limites coexistem, o compilador verifica o CAPS do trunk, o CAPS do grupo de rotas selecionado e o CAPS global, nessa ordem. Uma tentativa admitida por um contador permanece nele mesmo se um limite posterior recusar a chamada. A janela global também conta tentativas que depois encontram a quota de sessões cheia. A janela mede tentativas únicas em ingresso, inclusive quando o estabelecimento falha, e o B2BUA pode usar alternativas dentro da tentativa já admitida.
+
+### Limite de tentativas por grupo de rotas
+
+Defina `"max_caps": 25` no objeto do grupo dentro de `route_groups`. O valor opcional aceita inteiros de 1 a 2147483647. Todos os trunks de ingresso que selecionam o mesmo grupo compartilham uma janela local no OpenSIPS. Cada grupo tem sua própria janela. As rotas que apontam diretamente para um trunk seguem os demais limites aplicáveis.
+
+O excesso gera `503 Route Group Call Rate Exceeded` antes da reserva de sessão, da oferta de mídia e do INVITE de saída. Um retry do B2BUA para outro membro continua dentro da tentativa aprovada. A simulação informa o `max_caps` configurado para o grupo selecionado.
 
 ### Limite de sessões simultâneas por trunk
 
