@@ -103,6 +103,11 @@ profile['header_rules'].extend([
 (out / 'profile.json').write_text(json.dumps(profile))
 reversed_profile = dict(profile, routes=list(reversed(profile['routes'])))
 (out / 'reversed-routes.json').write_text(json.dumps(reversed_profile))
+legacy_lengths = dict(profile, routes=[
+    {'inbound': 'pbx', 'outbound': 'operator_b', 'number_regex': r'^55[0-9]{10}$'},
+    {'inbound': 'pbx', 'outbound': 'operator_a', 'prefix': '55', 'number_length': 11},
+])
+(out / 'legacy-lengths.json').write_text(json.dumps(legacy_lengths))
 missing = deepcopy(profile)
 missing['routes'][3]['number_profile'] = 'missing'
 empty = deepcopy(profile)
@@ -154,6 +159,14 @@ for name, fixture in [('missing-profile', missing), ('empty-number', empty), ('m
     (out / f'{name}.json').write_text(json.dumps(fixture))
 PY
 compiler="$repo/engines/opensips/compile-trunks.py"
+python3 "$compiler" "$out/legacy-lengths.json" --out "$out/legacy-lengths.cfg"
+python3 - "$out/legacy-lengths.cfg" <<'PY'
+from pathlib import Path
+import sys
+
+config = Path(sys.argv[1]).read_text()
+assert config.index('^55[0-9]{9}$') < config.index('^55[0-9]{10}$'), 'legacy fixed-length order changed'
+PY
 for case in 'missing-profile:unknown number profile' 'empty-number:produces an empty number' \
     'mixed-transport:all group members must keep the inbound SIP transport' 'overlap:overlapping tariff windows' \
     'weight:weight must be between 1 and 1000' 'protected:header rules require an extension header' \

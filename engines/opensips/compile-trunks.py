@@ -606,8 +606,11 @@ class Route:
 
     def precedence(self):
         minimum, maximum = self.length_bounds
+        width = maximum - minimum
+        # Keep the compiled order of existing fixed-length selectors, which never overlap.
+        length_order = minimum if width == 0 else -minimum
         return (self.selector != "number", -len(self.number) if self.selector != "number" else 0,
-                not self.has_explicit_length, self.inbound, self.number, maximum - minimum, -minimum)
+                not self.has_explicit_length, self.inbound, self.number, width, length_order)
 
     def domain_target(self, target):
         return f"@{self.request_domain}:{target.split(':', 1)[1]}"
