@@ -1,0 +1,42 @@
+# Transições de codec e quota efetiva
+
+O ensaio de caracterização usa RTPengine 12.5.1.31 lab25.2 com `max-codec-transcoding-sessions=1`. O tráfego RTP passa por sockets separados do chamador e do destino. Cada cenário confere SDP, IP e porta de origem dos pacotes, payload RTP recebido, sequências, estado NG de cada perna e limpeza da lista de chamadas.
+
+| Etapa | Resultado observado no contêiner Debian 13.7 |
+| --- | --- |
+| Oferta e resposta PCMA | PT8 nas duas pontas, dez pacotes recebidos em cada ponta e flag `transcoding` desativada nas duas pernas |
+| Nova oferta PCMA com pedido explícito de PCMU | PT8 no chamador e PT0 no destino, dez pacotes em cada ponta e flag ativa nas duas pernas |
+| Nova oferta e resposta PCMA | PT8 e dez pacotes por ponta. A flag foi desativada nas duas pernas, mas outro Call-ID recebeu `load limit` |
+| Oferta PCMA e resposta de bancada PCMU, sem pedido explícito de conversão | O daemon entregou PCMA ao chamador e PCMU ao destino, dez pacotes por ponta e flag ativa nas duas pernas. Um segundo Call-ID solicitou PCMU explicitamente e foi admitido. A consulta mostrou duas chamadas com transcoding efetivo simultâneo |
+
+A última etapa caracteriza o comportamento do controle NG diante de uma resposta PCMU a uma oferta que continha apenas PCMA. A validade dessa negociação no fluxo SIP continua sujeita à política de SDP do B2BUA. A bancada comprova a diferença entre pedido explícito e recurso acionado no daemon.
+
+A alteração para quota efetiva precisa adquirir a capacidade antes de publicar uma mudança de mídia. No código fixado, `codecs_offer` e `codecs_answer` atualizam as listas e os manipuladores em `monologue_offer_answer`, sob o lock da chamada. A flag por perna é atualizada depois dessa mutação. Usar a flag para recusar após o retorno deixaria estado parcial em uma renegociação negada.
+
+Uma implementação deve preparar a decisão de codec em memória temporária, validar a reserva necessária, aplicar alterações e confirmar ou desfazer a reserva conforme o resultado. A atualização deve preservar a mídia anterior em caso de erro e distinguir a negociação em curso da mídia confirmada. Uma resposta SDP provisória e um fork ainda podem exigir a reserva mesmo quando outra perna aparece em bridge. A devolução por mudança de codec exige ausência de conversões ativas e de negociações pendentes que precisem da vaga. O controle de DSP por codec continua sujeito à medição de custos reproduzíveis.
+
+Execute em Debian 13.7 amd64 com iproute2, Python 3 e o binário lab25.2 extraído. Execute o seguinte a partir da raiz do checkout, em um namespace novo e isolado. O caminho absoluto do binário deve ser informado em `RTPENGINE_BIN`.
+
+```bash
+sudo env RTPENGINE_BIN="$RTPENGINE_BIN" unshare --net -- bash -ec '
+  ip link set lo up
+  for interface_address in 192.168.56.20 192.168.56.30 192.168.56.40; do
+    ip addr add "$interface_address/32" dev lo
+  done
+  "$RTPENGINE_BIN" --config-file=none --foreground --log-stderr \
+    --table=-1 --nftables-chain= --interface=192.168.56.20 \
+    --listen-ng=127.0.0.1:2223 --port-min=20000 --port-max=20199 \
+    --max-codec-transcoding-sessions=1 &
+  relay_pid=$!
+  trap "kill $relay_pid 2>/dev/null || true" EXIT
+  for attempt in {1..20}; do
+    if python3 lab/rtpengine_ng.py ping >/dev/null 2>&1; then break; fi
+    kill -0 "$relay_pid"
+  done
+  python3 lab/check-p2-codec-transitions.py
+'
+```
+
+Evidência local no contêiner `luminor-sbc-lab-tests-20261129`, em `/var/tmp/luminor-a1-transition.ceB9VU/`. SHA-256 de `session.pcap` igual a `5ad55d141e8a1c48f52b37ff67a00fc9cfd2c110bc793fc4962489287457f2c8`, de `results.jsonl` igual a `ddd0f6a476e4328090b6cf12736b136184d6dc193ddfab4faf8a1de1324a4b75` e do binário igual a `86e01469768b6e6332a6d46127d28cd69520b4baf4069be7b859c58f5a4a2fcf`.
+
+A repetição em `/var/tmp/luminor-a1-transition.E57V5r/` produziu o mesmo JSONL e a captura SHA-256 `5b4c2ee3a193c072b424227a712131019c421d18e1c4cad30d60742307dde64d`.
