@@ -66,6 +66,10 @@ replace_prefix=${LUMINOR_LAB_FAILOVER_REPLACE_PREFIX:-0}
 [[ $replace_prefix == 0 || ( $replace_prefix == 1 && $uri_params == 1 ) ]]
 regex_replace=${LUMINOR_LAB_FAILOVER_REGEX_REPLACE:-0}
 [[ $regex_replace == 0 || ( $regex_replace == 1 && $uri_params == 1 && $replace_prefix == 0 ) ]]
+e164=${LUMINOR_LAB_FAILOVER_E164:-0}
+[[ $e164 == 0 || ( $e164 == 1 && $uri_params == 1 && $replace_prefix == 0 && $regex_replace == 0 && $hmr == 0 ) ]]
+dialed_number=7000
+if [[ $e164 == 1 ]]; then dialed_number=1132451234; fi
 disabled=${LUMINOR_LAB_FAILOVER_DISABLED:-0}
 [[ $disabled == 0 || ( $disabled == 1 && ${LUMINOR_LAB_COMPILED:-0} == 1 && $retries == 1 ) ]]
 transport=${LUMINOR_LAB_SIP_TRANSPORT:-udp}
@@ -112,7 +116,7 @@ if [[ ${LUMINOR_LAB_COMPILED:-0} == 1 ]]; then
     python3 - "$example" "$out/profile.json" "$retries" "$transport" "$retry_code" "$media" "$sdes" \
         "$hmr" "$status_map" "$uri_params" "$domain" "$disabled" "$sdes_caller" "${LUMINOR_LAB_P2_CAPS:-0}" \
         "${LUMINOR_LAB_P2_TRUNK_SESSIONS:-0}" "${LUMINOR_LAB_P2_GLOBAL_CAPS:-0}" "${LUMINOR_LAB_P2_ROUTE_GROUP_CAPS:-0}" \
-        "${LUMINOR_LAB_P2_ROUTE_GROUP_SESSIONS:-0}" "${LUMINOR_LAB_P2_DIRECTION:-0}" "$replace_prefix" "$regex_replace" <<'PY'
+        "${LUMINOR_LAB_P2_ROUTE_GROUP_SESSIONS:-0}" "${LUMINOR_LAB_P2_DIRECTION:-0}" "$replace_prefix" "$regex_replace" "$e164" <<'PY'
 import json
 from pathlib import Path
 import sys
@@ -191,6 +195,9 @@ if sys.argv[20] == "1":
 if sys.argv[21] == "1":
     profile["number_profiles"] = {"replace": {"regex_replace": {"pattern": "^70([0-9]{2})$", "replacement": "55$1"}}}
     profile["routes"][0]["number_profile"] = "replace"
+if sys.argv[22] == "1":
+    profile["ingress_number_normalization"] = {"pbx": {"e164": {"country": "BR"}}}
+    profile["routes"][0]["prefix"] = "55"
 if sys.argv[12] == "1":
     profile["route_groups"]["resilient"]["failover"]["retries"] = 2
     profile["trunks"].append({"id": "maintenance", "direction": "outbound",
@@ -200,7 +207,7 @@ if sys.argv[12] == "1":
 output.write_text(json.dumps(profile))
 PY
     python3 "$compiler" "$out/profile.json" --out "$out/config/p5-lab.cfg"
-    python3 "$compiler" "$out/profile.json" --simulate pbx 7000 > "$out/simulation.json"
+    python3 "$compiler" "$out/profile.json" --simulate pbx "$dialed_number" > "$out/simulation.json"
     python3 - "$out/simulation.json" "$retries" "$retry_code" <<'PY'
 import json
 from pathlib import Path
@@ -418,7 +425,7 @@ PY
     wait "$capture"
     capture=
 elif [[ $orphan == 1 ]]; then
-    bash "$repo/lab/sipp/verify-published-call.sh" "$out/call" 192.168.56.20 7000 192.168.56.31 "$scenario"         > "$out/call-results.txt" 2>&1 &
+    bash "$repo/lab/sipp/verify-published-call.sh" "$out/call" 192.168.56.20 "$dialed_number" 192.168.56.31 "$scenario"         > "$out/call-results.txt" 2>&1 &
     call=$!
     for ((i=0; i<200; i++)); do
         if compgen -G "$out/call/uac_*_messages.log" > /dev/null &&
@@ -438,7 +445,7 @@ elif [[ $orphan == 1 ]]; then
     grep -F 'PASS: orphaned RTPengine session expired' "$out/launcher.log"
     exit 0
 else
-    bash "$repo/lab/sipp/verify-published-call.sh" "$out/call" 192.168.56.20 7000 192.168.56.31 "$scenario" \
+    bash "$repo/lab/sipp/verify-published-call.sh" "$out/call" 192.168.56.20 "$dialed_number" 192.168.56.31 "$scenario" \
         > "$out/call-results.txt" 2>&1 || call_exit=$?
 fi
 wait "$primary"
@@ -630,6 +637,7 @@ if [[ $uri_params == 1 && $call_exit == 0 ]]; then
     if [[ $retries == 2 ]]; then octets+=(32); fi
     expected_number=7000
     if [[ $replace_prefix == 1 || $regex_replace == 1 ]]; then expected_number=5500; fi
+    if [[ $e164 == 1 ]]; then expected_number=+551132451234; fi
     python3 - "$out/simulation.json" "$expected_number" <<'PY'
 import json
 from pathlib import Path

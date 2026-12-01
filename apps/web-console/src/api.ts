@@ -34,7 +34,7 @@ export type Simulation = {
   decision: {
     original_number: string;
     normalized_number: string;
-    ingress_normalization?: { remove_characters: string; number: string };
+    ingress_normalization?: { remove_characters: string; number: string; e164?: string | null };
     selected: {
       outbound: string;
       uri: string;

@@ -38,6 +38,30 @@ No ensaio Digest, `lab/sipp/check-p1-digest.py --number '7-(000)'` confirmou o d
 
 Na Lightsail Debian 13.8, a suíte passou com 33 chamadas, 200 pacotes PCMA íntegros por ponta, 32 decisões ponderadas e 28 rejeições de perfis. Os controles SIP 400, 403 e 404 ficaram sem INVITE de saída. Rota, interfaces, firewall, listeners, namespaces e estados das engines conferiram após a retomada do console. Os artefatos estão em `~/luminor-lab/p5-number-separators-20261201/`. O SHA-256 de `result/routes.txt` é `6bfc357f71be9d6357f06e8df3303a9041afc38fe305e71f375e7904baf15f7a`. O de `result/(78)12.345/call.pcap` é `6e28955de56b6355be41c632675309a79a995250f881e4ebba582e40e1b31ba3`.
 
+### Normalização E.164 no ingresso
+
+Para normalizar os números de um trunk brasileiro, configure a chave `e164` em `ingress_number_normalization`. No exemplo, `021` e `0021` são os prefixos que o trunk recebe. Configure esses campos de acordo com o contrato de discagem de cada trunk. `local_area_code` habilita a inferência de DDD para um fixo ou celular local. Cada um desses três campos é opcional. [ITU-T E.164](https://www.itu.int/rec/T-REC-E.164-202602-I/en) · [Plano de numeração da Anatel](https://informacoes.anatel.gov.br/legislacao/resolucoes/2022/1641-resolucao-749) · [Códigos DDD em uso](https://www.gov.br/mcom/pt-br/noticias/2026/agosto/saiba-a-importancia-da-discagem-direta-a-distancia-ddd)
+
+```json
+{
+  "ingress_number_normalization": {
+    "pbx": {
+      "remove_characters": "-.()",
+      "e164": {
+        "country": "BR",
+        "local_area_code": "11",
+        "national_prefix": "021",
+        "international_prefix": "0021"
+      }
+    }
+  }
+}
+```
+
+A política valida a forma de fixos e celulares brasileiros e o DDD. Números internacionais com `+` ou com o prefixo configurado são normalizados pelo formato, com até 15 dígitos. A validação internacional verifica a estrutura e deixa a confirmação de atribuição fora do SBC. São preservados códigos curtos iniciados por 1 a 9, com até sete dígitos, e serviços `0300`, `0303`, `0500`, `0800` e `0900` com o comprimento correspondente. Formatos fora da política recebem SIP 400. [Tabela de códigos não geográficos da Anatel](https://www.gov.br/anatel/pt-br/regulado/numeracao/tabela-servico-telefonico-fixo-comutado-codigos-nao-geograficos-cng)
+
+As rotas e tarifas usam apenas os dígitos canônicos. Para números internacionais, o Request-URI de saída inclui `+` quando a rota não tem um perfil numérico próprio. Se a rota define `number_profile`, esse perfil controla a saída sobre os dígitos canônicos. O simulador expõe o número recebido, a forma E.164 quando disponível e o usuário que será encaminhado. A autenticação usa o URI original antes da normalização.
+
 ### Substituição por regex
 
 Em `number_profiles`, declare `"reordena": {"regex_replace": {"pattern": "^78([0-9]{2})([0-9]{3,4})$", "replacement": "$20$1"}}` e referencie o perfil na rota. O padrão usa `^` e `$`, dígitos ASCII, classes `[0-9]` e capturas sem aninhamento. Classes aceitam contagem exata `{n}` ou intervalo `{m,n}`. O padrão admite até nove capturas e um elemento de comprimento variável, para que as posições dos grupos sejam determinísticas no OpenSIPS e em Python. A entrada e a saída têm no máximo 20 dígitos.

@@ -245,7 +245,11 @@ function RouteSimulator({ token, expire }: Access) {
             {decision.selected ? (
               <dl className="decision">
                 <div><dt>Numeração</dt><dd><code>{decision.original_number} → {decision.normalized_number}</code></dd></div>
-                {decision.ingress_normalization && decision.original_number !== decision.ingress_normalization.number && (
+                {decision.ingress_normalization?.e164 && (
+                  <div><dt>Número E.164</dt><dd><code>{decision.ingress_normalization.e164}</code></dd></div>
+                )}
+                {decision.ingress_normalization && !decision.ingress_normalization.e164 &&
+                    decision.original_number !== decision.ingress_normalization.number && (
                   <div><dt>Após remover separadores</dt><dd><code>{decision.ingress_normalization.number}</code></dd></div>
                 )}
                 {decision.selected.manipulation?.replace_prefix && (

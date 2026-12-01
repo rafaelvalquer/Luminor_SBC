@@ -20,7 +20,7 @@ import (
 const compilerPath = "/opt/luminor/sbc/lib/opensips/compile-trunks.py"
 
 var simulationTrunkPattern = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,31}$`)
-var simulationNumberPattern = regexp.MustCompile(`^[(0-9][-.()0-9]*$`)
+var simulationNumberPattern = regexp.MustCompile(`^[+(0-9][-.()0-9]*$`)
 var simulationCallIDPattern = regexp.MustCompile(`^[!-~]{1,255}$`)
 
 func compileProfile(w http.ResponseWriter, r *http.Request) {

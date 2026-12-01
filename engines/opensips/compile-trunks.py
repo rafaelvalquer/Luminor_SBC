@@ -15,7 +15,10 @@ TEMPLATE = Path(__file__).resolve().parent / "templates" / "p0.cfg"
 PRIVATE_NETWORKS = tuple(map(IPv4Network, ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")))
 SIP_PORTS = {"udp": 5060, "tcp": 5060, "tls": 5061}
 NUMBER_SEPARATORS = "-.()"
-FORMATTED_NUMBER_PATTERN = r"[(0-9][-.()0-9]{0,39}"
+FORMATTED_NUMBER_PATTERN = r"[+(0-9][-.()0-9]{0,39}"
+BR_AREA_CODE = r"(1[1-9]|2[12478]|3[1-57-8]|4[1-9]|5[1345]|6[1-9]|7[134579]|8[1-9]|9[1-9])"
+BR_SUBSCRIBER = r"([2-6][0-9]{7}|9[0-9]{8})"
+BR_NON_GEOGRAPHIC = r"(303|[3589]00)[0-9]{7}"
 MEDIA_TYPES = {"rtp": "RTP/AVP", "sdes": "RTP/SAVP"}
 AUDIO_CODECS = ("PCMA", "PCMU", "G729", "G722", "opus")
 RETRYABLE_SIP_RESPONSES = (408, 500, 502, 503, 504)
@@ -944,9 +947,40 @@ def render_probe_selection(route, number_uri, domain_proxy):
     return lines
 
 
+@dataclass(frozen=True)
+class DialingRule:
+    pattern: str
+    strip: int = 0
+    prepend: str = ""
+    international: bool = True
+
+
+@dataclass(frozen=True)
+class IngressNumberPolicy:
+    separators: str
+    rules: tuple[DialingRule, ...] = ()
+
+    def normalize(self, number):
+        if not re.fullmatch(FORMATTED_NUMBER_PATTERN, number):
+            raise ValueError("invalid formatted SIP user")
+        digits = number.translate(str.maketrans("", "", self.separators))
+        if not self.rules:
+            if not re.fullmatch(r"[0-9]{1,20}", digits):
+                raise ValueError("simulation number must contain 1–20 ASCII digits")
+            return digits, ""
+        for rule in self.rules:
+            if re.fullmatch(rule.pattern, digits):
+                return rule.prepend + digits[rule.strip:], "+" if rule.international else ""
+        raise ValueError("invalid called number for the Brazilian E.164 policy")
+
+
 def render_number_normalization(policies, capture_hmr):
     lines = []
-    for trunk, separators in sorted(policies.items()):
+    for trunk, policy in sorted(policies.items()):
+        separators = policy.separators
+        if policy.rules:
+            lines.extend(render_e164_normalization(trunk, policy, capture_hmr))
+            continue
         lines.extend([
             f'if ($var(ingress_trunk) == "{trunk}") {{',
             f'    if (!($rU =~ "^[{separators}0-9]{{1,40}}$") || !($rU =~ "^[(0-9]") || !($rU =~ "[0-9]")) {{',
@@ -960,6 +994,29 @@ def render_number_normalization(policies, capture_hmr):
         if capture_hmr:
             lines.append('    $var(hmr_number) = $rU;')
         lines.append('}')
+    return lines
+
+
+def render_e164_normalization(trunk, policy, capture_hmr):
+    lines = [f'if ($var(ingress_trunk) == "{trunk}") {{',
+             f'    if (!($rU =~ "^[+(0-9][{policy.separators}0-9]{{0,39}}$") || !($rU =~ "[0-9]")) {{',
+             '        send_reply(400, "Invalid Called Number");', '        exit;', '    }']
+    if policy.separators:
+        lines.extend([f'    $var(ingress_number_substitution) = "/[{policy.separators}]//g";',
+                      '    $var(ingress_digits) = $(rU{re.subst,$var(ingress_number_substitution)});'])
+    else:
+        lines.append('    $var(ingress_digits) = $rU;')
+    for index, rule in enumerate(policy.rules):
+        keyword = "if" if index == 0 else "else if"
+        digits = f'$(var(ingress_digits){{s.substr,{rule.strip},0}})' if rule.strip else '$var(ingress_digits)'
+        prefix = "+" if rule.international else ""
+        lines.extend([f'    {keyword} ($var(ingress_digits) =~ "^{rule.pattern}$") {{',
+                      f'        $rU = "{rule.prepend}" + {digits};',
+                      f'        $var(e164_prefix) = "{prefix}";', '    }'])
+    lines.extend(['    else {', '        send_reply(400, "Invalid Called Number");', '        exit;', '    }'])
+    if capture_hmr:
+        lines.append('    $var(hmr_number) = $rU;')
+    lines.append('}')
     return lines
 
 
@@ -1002,6 +1059,9 @@ def render_routes(routes, listener, digest, b2b_profiles, domain_proxy, session_
             number = route.manipulation.apply(route.number)
             number_uri = f'"{route.scheme}:{number}"'
             uri = f'"{route.scheme}:{number}" + {target}' if (weighted or tariffed) else f'"{route.scheme}:{number}{route.target}"'
+        if route.inbound in number_normalization and number_normalization[route.inbound].rules and not route.number_profile:
+            number_uri = f'"{route.scheme}:" + $var(e164_prefix) + $rU'
+            uri = f'{number_uri} + {target}'
         lines.append(f'{qualifier} ($var(ingress_trunk) == "{route.inbound}" && {condition}) {{')
         regex_rule = route.manipulation.regex_replacement
         if route.selector != "number" and regex_rule:
@@ -1642,13 +1702,39 @@ def read_number_normalization(policies, trunks):
     for trunk, policy in policies.items():
         if trunk not in trunks or trunks[trunk][0] != "inbound":
             raise ValueError("ingress_number_normalization requires a configured inbound trunk")
-        require_fields(policy, ("remove_characters",))
-        separators = policy["remove_characters"]
-        if (not isinstance(separators, str) or not re.fullmatch(r"[-.()]{1,4}", separators)
-                or len(separators) != len(set(separators))):
-            raise ValueError("remove_characters requires distinct visual separators from -.()")
-        result[trunk] = "".join(character for character in NUMBER_SEPARATORS if character in separators)
+        if not isinstance(policy, dict) or not policy or set(policy) - {"remove_characters", "e164"}:
+            raise ValueError("ingress number policy requires remove_characters, e164, or both")
+        separators = policy.get("remove_characters", "")
+        if "remove_characters" in policy:
+            if (not isinstance(separators, str) or not re.fullmatch(r"[-.()]{1,4}", separators)
+                    or len(separators) != len(set(separators))):
+                raise ValueError("remove_characters requires distinct visual separators from -.()")
+            separators = "".join(character for character in NUMBER_SEPARATORS if character in separators)
+        rules = read_br_e164(policy["e164"]) if "e164" in policy else ()
+        result[trunk] = IngressNumberPolicy(separators, rules)
     return result
+
+
+def read_br_e164(settings):
+    optional = {"local_area_code", "national_prefix", "international_prefix"}
+    if not isinstance(settings, dict) or settings.get("country") != "BR" or set(settings) - (optional | {"country"}):
+        raise ValueError("e164 requires country BR and accepts local_area_code, national_prefix, international_prefix")
+    for field, pattern in (("local_area_code", BR_AREA_CODE), ("national_prefix", r"0([1-9][0-9])?"),
+                           ("international_prefix", r"00([1-9][0-9])?")):
+        if field in settings and (not isinstance(settings[field], str) or not re.fullmatch(pattern, settings[field])):
+            raise ValueError(f"invalid Brazilian e164 {field}")
+    national = BR_AREA_CODE + BR_SUBSCRIBER
+    brazil = f"55({national}|{BR_NON_GEOGRAPHIC})"
+    international = f"([1-46-9][0-9]{{1,14}}|5[0-46-9][0-9]{{0,13}}|{brazil})"
+    rules = [DialingRule(f"([1-9][0-9]{{0,6}}|0{BR_NON_GEOGRAPHIC})", international=False),
+             DialingRule("[+]" + international, 1), DialingRule(brazil), DialingRule(national, prepend="55")]
+    if prefix := settings.get("international_prefix"):
+        rules.append(DialingRule(prefix + international, len(prefix)))
+    if prefix := settings.get("national_prefix"):
+        rules.append(DialingRule(prefix + national, len(prefix), "55"))
+    if area_code := settings.get("local_area_code"):
+        rules.append(DialingRule(BR_SUBSCRIBER, prepend="55" + area_code))
+    return tuple(rules)
 
 
 def read_profile(profile):
@@ -1939,12 +2025,11 @@ def simulate(profile, inbound, number, instant, call_id=None):
     if inbound not in trunks or trunks[inbound][0] != "inbound":
         raise ValueError("simulation requires a configured inbound trunk")
     original_number = number
-    separators = number_normalization.get(inbound)
-    if separators:
-        if not re.fullmatch(FORMATTED_NUMBER_PATTERN, number):
-            raise ValueError("invalid formatted SIP user")
-        number = number.translate(str.maketrans("", "", separators))
-    if not re.fullmatch(r"[0-9]{1,20}", number):
+    normalization = number_normalization.get(inbound)
+    global_prefix = ""
+    if normalization:
+        number, global_prefix = normalization.normalize(number)
+    elif not re.fullmatch(r"[0-9]{1,20}", number):
         raise ValueError("simulation number must contain 1–20 ASCII digits")
     selected = None
     normalized = number
@@ -1969,7 +2054,7 @@ def simulate(profile, inbound, number, instant, call_id=None):
         elif selected is not None:
             reason = "lower_precedence"
         else:
-            normalized = route.manipulation.apply(number)
+            normalized = route.manipulation.apply(number) if route.number_profile else global_prefix + number
             selected = {**candidate, "uri": f"{route.scheme}:{normalized}{route.target}{route.uri_parameters}",
                         "media_profile": route.media or None,
                         "number_profile": route.number_profile or None,
@@ -2034,8 +2119,10 @@ def simulate(profile, inbound, number, instant, call_id=None):
         discarded.append({**candidate, "reason": reason})
     result = {"original_number": original_number, "normalized_number": normalized,
               "selected": selected, "discarded": discarded}
-    if separators:
-        result["ingress_normalization"] = {"remove_characters": separators, "number": number}
+    if normalization:
+        result["ingress_normalization"] = {"remove_characters": normalization.separators, "number": number}
+        if normalization.rules:
+            result["ingress_normalization"]["e164"] = global_prefix + number if global_prefix else None
     return result
 
 

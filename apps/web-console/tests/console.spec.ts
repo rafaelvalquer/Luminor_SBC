@@ -50,7 +50,12 @@ async function simulateAPI(page: Page, settings: {
       expect(request.method()).toBe("POST");
       const { number } = request.postDataJSON();
       expect(request.postDataJSON()).toEqual({ revision_id: 12, inbound: "pbx-lab", number });
-      expect(["771234", "77234", "7812345", "781234", "(78)12.345"]).toContain(number);
+      expect(["771234", "77234", "7812345", "781234", "(78)12.345", "(11)3245-1234"]).toContain(number);
+      if (number === "(11)3245-1234") return route.fulfill({ json: { revision_id: 12, decision: {
+        original_number: number, normalized_number: "+551132451234",
+        ingress_normalization: { remove_characters: "-.()", number: "551132451234", e164: "+551132451234" },
+        selected: { outbound: "e1", uri: "sip:+551132451234@192.168.56.30:5060" },
+      } } });
       const routingNumber = number === "(78)12.345" ? "7812345" : number;
       const usesRegex = routingNumber.startsWith("78");
       const normalized = ({ "771234": "55234", "7812345": "345012" } as Record<string, string>)[routingNumber] ?? routingNumber;
@@ -121,6 +126,10 @@ test("login com OTP, dados do relay, revisão, simulação e logout", async ({ p
   await expect(page.getByText("(78)12.345 → 345012")).toBeVisible();
   await expect(page.getByText("Após remover separadores", { exact: true })).toBeVisible();
   await expect(page.getByText("7812345", { exact: true })).toBeVisible();
+  await page.getByLabel("Número recebido").fill("(11)3245-1234");
+  await page.getByRole("button", { name: "Simular", exact: true }).click();
+  await expect(page.getByText("Número E.164", { exact: true })).toBeVisible();
+  await expect(page.getByText("sip:+551132451234@192.168.56.30:5060", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Sair", exact: true }).click();
   await expect(page.getByText("Sessão encerrada.")).toBeVisible();
 });
