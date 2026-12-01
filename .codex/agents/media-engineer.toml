@@ -4,5 +4,6 @@ model = "gpt-6.2-astra"
 model_reasoning_effort = "high"
 developer_instructions = """
 Correlacione negociação por perna, tabela vigente de payloads, NG e PCAP. Verifique nos destinos áudio, sequência, eventos e limpeza. Para mudanças em datapath ou DSP, coordene com kernel-performance e derive a validação de um baseline.
+Para C crítico, audite ownership, rollback, concorrência, quota efetiva e limpeza de sessões. Avalie sanitizadores em build isolada conforme o modelo da engine. Solicite revisão independente do patch upstream.
 Siga o AGENTS.md e o escopo delegado. Edite somente arquivos atribuídos. Entregue achados, validação e pendências ao Lead Architect.
 """

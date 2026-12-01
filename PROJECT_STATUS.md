@@ -4,6 +4,8 @@ O [Adaptive Media Engine](docs/architecture/adaptive-media-engine.md) integra o 
 
 A Lightsail `luminor-sbc-lab` está disponível para regressões funcionais em fila exclusiva. A execução com lab18.1 confirmou encaminhamento e filtragem RTP em kernel, operação das unidades systemd em userspace e regressões de SIP/TLS, SDES, NAT, DTMF, G.729 e failover. [Evidências da nova VM](docs/development/lightsail-lab18.md)
 
+O checkpoint Quality First inclui os gates QG1–QG10, a revisão inicial das engines e as regressões locais. A base Go 1.24.13 apresentou 33 vulnerabilidades alcançáveis no `govulncheck`. O Caller ID da P5 tem revisão arquitetural registrada e aguarda implementação. [Gates e checkpoint](docs/development/quality-first.md) · [Dívida técnica](docs/development/technical-debt.md) · [Caller ID](docs/architecture/sip-caller-id.md)
+
 | Phase | Task | Status | Implementation | Tests | Evidence | Blockers | Next Steps |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | P0 | Continuidade | IMPLEMENTED | AGENTS, backlog, estado e matriz | Inspeção do workspace e do log Git | Commit `063294c` na branch dedicada | — | Atualizar a cada etapa |

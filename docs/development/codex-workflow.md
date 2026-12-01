@@ -1,6 +1,6 @@
 # Desenvolvimento com Codex
 
-A configuração em [`.codex/config.toml`](../../.codex/config.toml) permite até quatro subagentes simultâneos por sessão, além do Lead Architect. O Lead identifica dependências, delega investigações independentes e define quem altera cada arquivo. Use worktrees diferentes quando houver edições paralelas. Depois da revisão independente, o Lead integra, roda as regressões, atualiza a matriz e o status e publica nas branches previstas em [AGENTS.md](../../AGENTS.md).
+A configuração em [`.codex/config.toml`](../../.codex/config.toml) define Sol Medium para o Lead e como padrão para subagentes, com teto de quatro subagentes por sessão. Trabalhe normalmente com até dois. Amplie a concorrência quando frentes independentes ou revisões especializadas justificarem. Se a sessão aplicar um limite menor, execute revisões excedentes em sequência. Use worktrees para edições paralelas e defina um responsável por arquivo. O Lead integra conforme os gates do [Quality First](quality-first.md).
 
 ## Especialistas e skills
 
@@ -19,9 +19,13 @@ A configuração em [`.codex/config.toml`](../../.codex/config.toml) permite at�
 | `release-engineer` | Debian, systemd, CI/CD e regressões empacotadas | `debian-packaging`, `aws-lab-operations` |
 | `protocol-researcher` | RFCs e comportamento upstream por versão | `sip-protocol-validation`, `upstream-patch-review` |
 
+Os papéis de arquitetura e manutenção ficam com o `code-reviewer`. O `qa-engineer` cobre automação e revisão adversarial, com `security-reviewer` nas fronteiras de confiança e `kernel-performance` em memória e concorrência. O `backend-engineer` coordena o contrato de configuração com roteamento e frontend, e conduz observabilidade P7 com o apoio desses especialistas. Use `quality-first-review` e `configuration-contract-validation` para esses trabalhos.
+
+SIP core em C, mídia, kernel e revisão de segurança usam Astra High. Tarefas convencionais usam Sol Medium. Pesquisa delimitada e release rotineiro usam Sol Low. O catálogo local também lista Terra e Luna com esforço `low`. Use-os em tarefas delimitadas quando o catálogo da sessão os disponibilizar e passe a um modelo mais capaz se houver inconsistência ou retrabalho. O esforço de revisão acompanha o risco.
+
 O Codex carrega os perfis de [`.codex/agents/`](../../.codex/agents/) e as skills de [`.agents/skills/`](../../.agents/skills/) em um projeto confiável. Para pedir uma skill explicitamente, use o nome com `$`, por exemplo `$pcap-analysis`. Abra uma nova sessão no projeto para carregar a configuração de subagentes após a atualização. [Subagentes personalizados](https://learn.chatgpt.com/docs/agent-configuration/subagents#custom-agents) · [Descoberta de skills](https://learn.chatgpt.com/docs/build-skills#where-codex-loads-local-skills)
 
-Na validação com `codex-cli 0.171.0-alpha.13.2` no Windows, `codex debug prompt-input` incluiu os 12 perfis no contexto inicial. O app-server retornou as 14 skills locais em `skills/list` e o limite efetivo de quatro subagentes em `config/read`. O catálogo de `codex debug models` confirmou que `gpt-6.2-astra` oferece esforço `high`, usado pelos perfis de SIP, mídia, kernel e segurança.
+Para conferir a descoberta, use `codex debug prompt-input` para os perfis, `codex debug models` para modelos e esforços e `skills/list` e `config/read` no app-server para skills locais e configuração efetiva. Resuma a saída em nomes, contagens e níveis, pois o contexto completo pode conter informações privadas. Encerre cada atribuição após a entrega e preserve só o checkpoint necessário para continuidade.
 
 ## Fila da Lightsail
 

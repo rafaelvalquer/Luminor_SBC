@@ -1,0 +1,44 @@
+# Quality First no Luminor SBC
+
+A integração prioriza qualidade do código, correção, segurança, estabilidade, desempenho e manutenção. O plano mestre continua definindo o escopo e a homologação. A evidência de uma mudança deve distinguir o que foi comprovado no compilador, no contêiner, na VM e na bancada de capacidade.
+
+## Revisão e integração
+
+Antes de implementar uma mudança crítica, identifique o contrato, os invariantes, os caminhos de erro e a alternativa nativa ou upstream. Registre os gates aplicáveis e o teste que pode refutar cada hipótese. Peça revisão de arquitetura antes de alterar fronteiras, ownership ou ciclo de vida. Use um ADR quando a escolha tiver consequências duráveis. Registre contexto, alternativas, decisão, consequências, riscos e critério de revisão futura.
+
+Após implementar, rode o fluxo normal, negativos relevantes e regressões. Para estados concorrentes, inclua interleavings, falhas parciais e teardown. Peça revisão independente e uma passagem adversarial antes da integração crítica. O Lead decide conflitos de arquitetura, registra as evidências e resolve achados bloqueantes. Uma tarefa trivial pode usar uma revisão direta com os gates proporcionais ao risco.
+
+| Gate | Evidência esperada quando aplicável |
+| --- | --- |
+| QG1 · Arquitetura | Contrato, responsabilidades e alternativas avaliados. ADR quando houver decisão durável. |
+| QG2 · Correção | Entrada, resultado e pós-condições validados nos caminhos normal e de erro. |
+| QG3 · SIP, SDP e RTP | Sinalização por perna, negociação, RTP e áudio, e limpeza de sessões conforme o efeito da mudança. |
+| QG4 · Memória | Ownership explícito de locks, refs e buffers. Ferramenta compatível com a build e falhas rastreadas. |
+| QG5 · Concorrência | Paralelismo de chamadas, rollback e concorrência no ciclo de vida com invariantes verificáveis. |
+| QG6 · Segurança | Autorização, isolamento, limites, segredos e rejeições conferidos nas fronteiras alteradas. |
+| QG7 · Desempenho | Hipótese mensurável e baseline comparável quando houver mudança no caminho crítico. |
+| QG8 · Regressões | Cobertura proporcional ao impacto, com controles negativos e comportamento anterior preservado. |
+| QG9 · Manutenção | Diff legível, dependências justificadas e menor divergência upstream viável. |
+| QG10 · Integração | Revisão independente, artefato identificado, evidências vinculadas e branch validada. |
+
+Use `PASS`, `FAIL`, `N/A` ou `BLOCKED` para os gates da mudança. Justifique `N/A` e identifique o pré-requisito de `BLOCKED`. Registre versão, comando, ambiente, resultado e referência à evidência. Falha bloqueante ou verificação obrigatória pendente mantém a alteração fora da homologação. O [registro de dívida técnica](technical-debt.md) reúne riscos que atravessam mais de uma etapa.
+
+## Verificações por componente
+
+- **Go e PostgreSQL:** `go test ./...`, `go vet ./...` e `go test -race ./...` em Linux com CGo quando aplicáveis. Execute `govulncheck` com catálogo acessível e registre a data e os resultados. Teste cancelamento, timeout, RBAC, idempotência e falha transacional nos fluxos alterados. Use benchmark ou pprof quando houver hipótese de custo ou contenção.
+- **Compilador e configuração:** valide campos e limites, compare bytes e hashes dos perfis anteriores e confirme a mesma decisão no simulador, no OpenSIPS e nas capturas. Use casos de fronteira e, quando detectar combinações que um conjunto fixo deixa escapar, avalie testes de propriedade com semente reproduzível. Preserve o ponto de entrada do compilador.
+- **C e engines:** use ASan/UBSan para memória e comportamento indefinido quando a build suportar. Avalie TSan e Valgrind de acordo com o modelo de processos e locks. Use Clang Static Analyzer ou Cppcheck e GDB conforme a falha investigada. Mantenha builds instrumentadas separadas dos pacotes de produção e rode em bancada dimensionada. Valide patches contra a versão upstream fixada e documente quando poderão ser retirados.
+- **Console:** verifique tipagem, acessibilidade e estados de autorização, carregamento, erro e sucesso no Playwright. Fixtures verificam o comportamento do navegador. Valide o contrato de atualização com API e PostgreSQL reais antes de registrar homologação da GUI.
+- **Telefonia e capacidade:** verifique áudio, negociação e encerramento nas duas pernas. Use a fila exclusiva para testes funcionais na Lightsail. Reserve carga, soak de 24/72 h, análise de CPU por pacote ou por sessão e comparação de latência para bancada apropriada. Compare builds e topologias equivalentes.
+
+## Checkpoint de continuidade
+
+Atualize o status e a matriz com o commit integrado, o artefato relevante, a última verificação concluída, o próximo passo dependente e eventuais bloqueios. Para execução em curso, preserve identificador e comando de consulta. Um novo chat pode retomar a etapa com esses itens e com o diff, sem percorrer todo o histórico. Use referências aos logs e capturas em vez de repetir saídas bem-sucedidas.
+
+## Checkpoint inicial
+
+A CLI Codex 0.171.0-alpha.13.2 reconheceu os 12 perfis, as 16 skills de projeto e o Lead GPT-6.2 Sol Medium com teto de quatro subagentes. O limite operacional é de dois por padrão. A troca de modelo padrão vale para novas sessões. Terra e Luna estão disponíveis no catálogo local para tarefas delimitadas.
+
+A base Go 1.24.13 passou em `go test ./...`, `go vet ./...` e `go test -race ./...` em contêiner Linux. A suíte transacional exige um PostgreSQL configurado por `LUMINOR_LAB_DEPLOY_DSN`. A sintaxe Bash passou, assim como os nove testes Python e os três testes Playwright com fixtures. O teste de regressão do compilador compara o artefato SIP legado ao hash de `01ef57f`. Essas verificações locais são independentes das execuções do GitHub Actions e da fila Lightsail.
+
+O `govulncheck@v1.1.4` retornou código 3 com 33 ocorrências alcançáveis na base Go 1.24.13, `pgx/v5` 5.7.6 e `x/text` 0.24.0. O resultado reprova QG6 para essa base. Os alvos de correção identificados são Go 1.26.11, `pgx/v5` 5.9.2 e `x/text` 0.41.0. [Download oficial do Go](https://go.dev/dl/) · [Documentação do govulncheck](https://go.dev/doc/security/vuln)

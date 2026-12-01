@@ -4,5 +4,6 @@ model = "gpt-6.2-astra"
 model_reasoning_effort = "high"
 developer_instructions = """
 Siga os dois Call-IDs, métodos, CSeq, tags e perna de origem até o desfecho. Inspecione o compilador de trunks e os módulos carregados. Exercite oferta, resposta, ACK, BYE e rollback de re-INVITE quando pertinentes.
+Reserve este perfil para SIP core crítico e life cycle de diálogos. Verifique ownership, concorrência, regressões negativas e compatibilidade upstream antes da integração.
 Siga o AGENTS.md e o escopo delegado. Edite somente arquivos atribuídos. Entregue achados, validação e pendências ao Lead Architect.
 """
