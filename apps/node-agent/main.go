@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/rafaelvalquer/Luminor_SBC/internal/media"
+	"github.com/rafaelvalquer/Luminor_SBC/internal/network"
 	"github.com/rafaelvalquer/Luminor_SBC/internal/system"
 )
 
@@ -30,6 +31,15 @@ func handler() http.Handler {
 	mux.HandleFunc("POST /v1/config/validate", validateProfile)
 	mux.HandleFunc("POST /v1/routing/simulate", simulateProfile)
 	mux.HandleFunc("POST /v1/routing/simulate-headers", simulateHeaders)
+	mux.HandleFunc("GET /v1/network/interfaces", func(w http.ResponseWriter, r *http.Request) {
+		inventory, err := network.CollectInterfaces()
+		if err != nil {
+			slog.WarnContext(r.Context(), "network inventory unavailable", "error", err)
+			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "network inventory unavailable"})
+			return
+		}
+		writeJSON(w, http.StatusOK, inventory)
+	})
 	mux.HandleFunc("GET /v1/health", func(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithTimeout(r.Context(), 4*time.Second)
 		defer cancel()
