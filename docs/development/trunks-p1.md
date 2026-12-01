@@ -32,6 +32,23 @@ Defina `"max_sessions": 50` no trunk `inbound` para reservar uma vaga por chamad
 
 A opção exige o módulo `b2b_logic.so` Luminor com o patch de reserva e a operação local `db_mode=0`. O compilador usa esse modo. A quota é local a uma instância OpenSIPS e depende da vida da sessão B2BUA. O limite global do RTPengine continua aplicável de forma independente. [Implementação e evidência](lightsail-lab18.md#sessões-simultâneas-por-trunk)
 
+### Limite compartilhado por IP Group
+
+No perfil, indique os IDs dos trunks de ingresso que compartilham a quota.
+
+```json
+{
+  "ip_groups": {
+    "site_a": {
+      "members": ["pbx", "pbx_secondary"],
+      "max_sessions": 80
+    }
+  }
+}
+```
+
+Cada trunk pode pertencer a um grupo de admissão. O grupo usa os trunks que já passaram pela identificação na rota de ingresso. O limite individual `max_sessions` continua opcional. Quando ambos estão presentes, o B2BUA reserva as duas vagas juntas. Uma recusa mantém os dois contadores intactos e informa no 503 qual limite foi atingido. A configuração requer o módulo Luminor que aceita a reserva de duas quotas. [Evidências da Lightsail](lightsail-lab18.md#quota-de-sessões-por-ip-group)
+
 ### Evidência de trunks UDP em 29/11/2026
 
 As duas chamadas completaram INVITE, ACK e BYE com Call-IDs distintos por perna. A captura mostrou um INVITE de saída para `192.168.56.30:5060` na discagem 7000 e outro para `192.168.56.31:5060` na discagem 7001. Ambos os testes receberam 200 pacotes PCMA por ponta sem lacunas ou duplicatas e confirmaram os dois tons em 20/20 janelas. A origem `192.168.56.40` recebeu 403 e o número 7999 recebeu 404, sem INVITE de saída nas capturas negativas. Artefatos em `/var/tmp/luminor-p1.o4zv9M`.

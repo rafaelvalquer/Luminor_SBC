@@ -162,3 +162,19 @@ Para reproduzir no checkout da bancada, use `LUMINOR_LAB_P2_TRUNK_SESSIONS=early
 | `p2-early-cancel-tm-guard/early-cancel.pcap` (7000) | `473d1eab375db697615ee317be3966d0a4f39fe57f9fae665b5c55383bfc290e` |
 | `early-cancel-regression/early-7001/early-cancel.pcap` | `ed4a44cd92327c9357ff24ceefa9dd193fc3dab750f95fb4c159e5760ecd1cc4` |
 | `early-cancel-regression/early-7001/call.pcap` | `36b7724d1b3b5f969bd4ca4fa50d85aff2c9f25c750eb9588cb6cbd00fedcebe` |
+
+### Quota de sessões por IP Group
+
+O perfil pode aplicar `max_sessions` a um IP Group de trunks autorizados. O B2BUA confere e incrementa a quota do grupo e a do trunk sob o mesmo lock. A recusa deixa os dois contadores intactos. A reserva acompanha a sessão e é devolvida no encerramento ou no rollback do INVITE. Os motivos do 503 distinguem qual quota foi atingida.
+
+Na Lightsail Debian 13.7, com OpenSIPS 3.6.10-1 e RTPengine lab18.1, as quatro execuções passaram. Com uma vaga no grupo, dois trunks concorrentes produziram um único INVITE de saída e uma única sessão NG. Um membro recusado recuperou a admissão após 486 e um trunk de fora do grupo foi admitido enquanto o grupo estava cheio. Com duas vagas, a recusa pela quota individual deixou a segunda vaga livre para um membro sujeito somente à quota do grupo. O CANCEL reconhecido pelo TM antes da ancoragem gerou 200 e 487, sem oferta NG ou INVITE de saída, e permitiu nova chamada. As chamadas de recuperação tiveram 200 pacotes PCMA íntegros por ponta. A execução sem IP Group preservou a quota por trunk. A regressão de failover confirmou que o alternativo retém a vaga individual até o CANCEL e termina com a lista NG vazia.
+
+O pacote lab22 foi compilado em contêiner, conferido por SHA-256 `16ee791d70bf2f502069647c00752657038c8350fb1282eb5cf6829f549dbd2b` e extraído na VM. Os cinco módulos foram conferidos pelo manifesto. A rodada válida de failover está em `p5-group-engine-regression-verified/`. A primeira tentativa parou na inicialização porque o comando informou a variável errada para o diretório de módulos. Após a rodada válida, a rota padrão, as regras nftables e iptables e a remoção dos namespaces foram verificadas.
+
+Para repetir a quota compartilhada, use `LUMINOR_LAB_P2_TRUNK_SESSIONS=1`, `LUMINOR_LAB_P2_IP_GROUP_SLOTS=1` e `LUMINOR_LAB_P1_NUMBER=7000` com `lab/run-p0-isolated.sh pcma` e os módulos lab22. Use duas vagas e a rota 7001 para o cenário de quota individual. Use `early-cancel` no parâmetro de sessões por trunk para o CANCEL inicial. A disputa entre a consulta da flag do TM e a publicação da entidade B2B continua pendente.
+
+| Captura em `~/luminor-lab/evidence/ip-group-lab22-verified/` | SHA-256 |
+| --- | --- |
+| `shared/ip-group.pcap` | `f08956aeacc433619a5cee95d0a9057b33f0f58a1e051fefb499066235d7b9a2` |
+| `individual/ip-group.pcap` | `0bcf896722590c23d0b3f082911dd9fab85aab36142c1f78f69c464ca97c04bc` |
+| `early/early-cancel.pcap` | `f097ed71949d82baeb74cd4c8b4765db859f5f40aa9f1d555d1e0681618fa1c8` |

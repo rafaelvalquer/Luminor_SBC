@@ -48,6 +48,9 @@ limits=()
 p2_limits=${LUMINOR_LAB_P2_LIMITS:-0}
 p2_caps=${LUMINOR_LAB_P2_CAPS:-0}
 p2_sessions=${LUMINOR_LAB_P2_TRUNK_SESSIONS:-0}
+p2_group_slots=${LUMINOR_LAB_P2_IP_GROUP_SLOTS:-0}
+[[ $p2_group_slots == 0 || ( ( $p2_group_slots == 1 || $p2_group_slots == 2 ) &&
+        ( $p2_sessions == 1 || $p2_sessions == early-cancel ) && $p2_limits == 0 ) ]] || exit 2
 p2_session_timeout=0
 p2_early_cancel=0
 if [[ $p2_sessions == timeout ]]; then
@@ -120,6 +123,7 @@ done
 if [[ $p2_caps == 1 || $p2_sessions == 1 ]] || { ((${#limits[@]})) && [[ -n ${LUMINOR_LAB_P1_NUMBER:-} ]]; }; then
     ip address add 192.168.56.41/32 dev lo
 fi
+if [[ $p2_group_slots != 0 ]]; then ip address add 192.168.56.43/32 dev lo; fi
 ip link set lo up
 ip -brief address > "$out/interfaces.txt"
 ip route show default > "$out/default-route.txt"
@@ -174,7 +178,7 @@ if [[ $dtmf_notify == 1 ]]; then
 fi
 cp lab/sipp/p0-*.xml "$out/"
 if [[ -n ${LUMINOR_LAB_P1_NUMBER:-} ]]; then
-    python3 - "$transport" "$out/profile.json" "$dtmf" "$p2_limits" "$sip_info" "$strict_payloads" "$p2_caps" "$p2_sessions" <<'PY'
+    python3 - "$transport" "$out/profile.json" "$dtmf" "$p2_limits" "$sip_info" "$strict_payloads" "$p2_caps" "$p2_sessions" "$p2_group_slots" <<'PY'
 import json
 from pathlib import Path
 import sys
@@ -211,6 +215,13 @@ for trunk in profile['trunks']:
             trunk['max_caps'] = 2
         if sys.argv[8] == '1':
             trunk['max_sessions'] = 1
+if sys.argv[9] != '0':
+    profile['ip_groups'] = {'site_a': {'members': ['pbx', 'pbx_secondary'], 'max_sessions': int(sys.argv[9])}}
+    profile['trunks'].append({'id': 'pbx_independent', 'direction': 'inbound',
+        'address': '192.168.56.43', 'port': 5060, 'transport': sys.argv[1]})
+    profile['routes'] += [dict(route, inbound='pbx_independent') for route in profile['routes'] if route['inbound'] == 'pbx']
+    if sys.argv[9] == '2':
+        next(trunk for trunk in profile['trunks'] if trunk['id'] == 'pbx_secondary').pop('max_sessions')
 Path(sys.argv[2]).write_text(json.dumps(profile))
 PY
     python3 engines/opensips/compile-trunks.py "$out/profile.json" \
@@ -345,6 +356,11 @@ if [[ $p2_caps == 1 || ( $p2_sessions == 1 && $p2_limits == 0 ) ]]; then
         admission=early-cancel
         check_options=(--early-cancel)
         egress_count=0
+    elif [[ $p2_group_slots != 0 ]]; then
+        admission=ip-group
+        check_options=(--ip-group-slots "$p2_group_slots")
+        egress_count=3
+        if [[ $p2_group_slots == 1 ]]; then egress_count=4; fi
     fi
     tcpdump --immediate-mode -ni lo -U -s0 -w "$out/$admission.pcap" 'udp port 5060 or udp port 2223' \
         > "$out/$admission-tcpdump.log" 2>&1 &

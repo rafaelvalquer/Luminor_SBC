@@ -318,6 +318,29 @@ def read_trunks(rows, listener):
     return trunks, digest, tls_flows, caps, session_limits
 
 
+def read_ip_group_limits(settings, trunks):
+    if not isinstance(settings, dict):
+        raise ValueError("ip_groups must be an object")
+    membership = {}
+    for name, group in settings.items():
+        if not isinstance(name, str) or not re.fullmatch(r"[a-z][a-z0-9_-]{0,31}", name):
+            raise ValueError("IP Group names must be lowercase identifiers")
+        require_fields(group, ("members", "max_sessions"))
+        limit = group["max_sessions"]
+        if type(limit) is not int or not 1 <= limit <= 2147483647:
+            raise ValueError(f"{name}: IP Group max_sessions requires a positive signed 32-bit integer")
+        members = group["members"]
+        if not isinstance(members, list) or not members:
+            raise ValueError(f"{name}: IP Group members must be a non-empty list of ingress trunks")
+        for trunk in members:
+            if not isinstance(trunk, str) or trunk not in trunks or trunks[trunk][0] != "inbound":
+                raise ValueError(f"{name}: each IP Group member must name an ingress trunk")
+            if trunk in membership:
+                raise ValueError(f"{trunk}: ingress trunk appears more than once in IP Groups")
+            membership[trunk] = (name, limit)
+    return membership
+
+
 def render_digest_policies(digest):
     lines = []
     for trunk, settings in sorted(digest.items()):
@@ -1384,9 +1407,12 @@ def read_profile(profile):
         fields += ("response_code_map",)
     if isinstance(profile, dict) and "trunk_probes" in profile:
         fields += ("trunk_probes",)
+    if isinstance(profile, dict) and "ip_groups" in profile:
+        fields += ("ip_groups",)
     require_fields(profile, fields)
     listener = address(profile["listener"])
     trunks, digest, tls_flows, caps, session_limits = read_trunks(profile["trunks"], listener)
+    group_limits = read_ip_group_limits(profile.get("ip_groups", {}), trunks)
     profiles = read_media_profiles(profile.get("media_profiles", {}))
     transports = sorted({transport for _, _, _, transport in trunks.values()})
     if ("tls" in transports) != ("tls" in profile):
@@ -1401,11 +1427,12 @@ def read_profile(profile):
             raise ValueError(f"{name}: probe-based availability requires probes for all enabled members")
     routes = read_routes(profile["routes"], trunks, profiles, number_profiles, groups)
     header_rules = read_header_rules(profile.get("header_rules", []), trunks)
-    return listener, trunks, digest, profiles, transports, routes, tls_flows, caps, session_limits, header_rules
+    return listener, trunks, digest, profiles, transports, routes, tls_flows, caps, session_limits, group_limits, header_rules
 
 
 def compile_profile(profile, config):
-    listener, trunks, digest, profiles, transports, routes, tls_flows, caps, session_limits, header_rules = read_profile(profile)
+    (listener, trunks, digest, profiles, transports, routes, tls_flows,
+     caps, session_limits, group_limits, header_rules) = read_profile(profile)
     domain_proxy = any(route.request_domain for route in routes)
     b2b_profiles = {name for name, media in profiles.items()
                     if media.uses_sdes or media.sip_info_to_rtp or media.rtp_to_sip_info or media.dtmf_info_leg}
@@ -1520,13 +1547,16 @@ event_route[E_RTPENGINE_NOTIFICATION] {
                                 'modparam("ratelimit", "slot_period", 100)\n'
                                 'modparam("b2b_entities", "db_mode", 0)\n', 1)
     buckets = {trunk: index for index, trunk in enumerate(sorted(session_limits))}
-    if buckets:
+    group_buckets = {name: index for index, name in enumerate(
+        sorted({name for name, _ in group_limits.values()}), start=len(buckets))}
+    bucket_count = len(buckets) + len(group_buckets)
+    if bucket_count:
         config = config.replace('modparam("b2b_logic", "db_mode", 0)\n',
                                 'modparam("b2b_logic", "db_mode", 0)\n'
-                                f'modparam("b2b_logic", "local_session_buckets", {len(buckets)})\n', 1)
+                                f'modparam("b2b_logic", "local_session_buckets", {bucket_count})\n', 1)
         config = re.sub(r'(?m)^( +)(send_reply\(503, "(?:Media Relay|Call Setup) Unavailable"\);)',
                         r'\1b2b_abort_session();\n\1\2', config)
-    limited_trunks = sorted(caps.keys() | buckets.keys())
+    limited_trunks = sorted(caps.keys() | buckets.keys() | group_limits.keys())
     for trunk in limited_trunks:
         admission.extend([
             f'    if ($var(ingress_trunk) == "{trunk}") {{',
@@ -1542,10 +1572,26 @@ event_route[E_RTPENGINE_NOTIFICATION] {
                 '            exit;',
                 '        }',
             ])
+        quotas = []
         if trunk in buckets:
+            quotas.extend((buckets[trunk], session_limits[trunk]))
+        if trunk in group_limits:
+            name, limit = group_limits[trunk]
+            quotas.extend((group_buckets[name], limit))
+        if quotas:
+            reason = "Trunk Session Capacity Unavailable" if trunk in buckets else "IP Group Session Capacity Unavailable"
             admission.extend([
-                f'        if (!b2b_reserve_session({buckets[trunk]}, {session_limits[trunk]})) {{',
-                '            t_reply(503, "Trunk Session Capacity Unavailable");',
+                f'        if (!b2b_reserve_session({", ".join(map(str, quotas))})) {{',
+            ])
+            if len(quotas) == 4:
+                admission.extend([
+                    '            if ($retcode == -2) {',
+                    '                t_reply(503, "IP Group Session Capacity Unavailable");',
+                    '                exit;',
+                    '            }',
+                ])
+            admission.extend([
+                f'            t_reply(503, "{reason}");',
                 '            exit;',
                 '        }',
             ])
@@ -1553,7 +1599,7 @@ event_route[E_RTPENGINE_NOTIFICATION] {
     if limited_trunks:
         limited_trunk = " || ".join(f'$var(ingress_trunk) == "{name}"' for name in limited_trunks)
         admission.append(f'    if (({limited_trunk}) && t_was_cancelled()) {{')
-        if buckets:
+        if bucket_count:
             admission.append('        b2b_abort_session();')
         admission.extend(['        t_reply(487, "Request Terminated");', '        exit;', '    }'])
     return config.replace(engage, render_media_profiles(profiles) +
@@ -1561,7 +1607,7 @@ event_route[E_RTPENGINE_NOTIFICATION] {
 
 
 def simulate(profile, inbound, number, instant, call_id=None):
-    listener, trunks, _, _, transports, routes, _, _, _, _ = read_profile(profile)
+    listener, trunks, _, _, transports, routes, _, _, _, _, _ = read_profile(profile)
     if "tls" in transports:
         tls_parameters(profile["tls"], listener, trunks)
     if inbound not in trunks or trunks[inbound][0] != "inbound":

@@ -96,6 +96,53 @@ def check_timeout(caller, callee, number, caller_ip):
     print(json.dumps({"session": active, "sip_timeout_s": round(elapsed, 3), "calls_after_timeout": []}))
 
 
+def check_ip_group(primary, secondary, independent, callee, number, slots):
+    first = invite(number, primary.getsockname()[0])
+    pending = start_call(primary, callee, first)
+    occupied = request("list")["calls"]
+    if len(occupied) != 1:
+        raise RuntimeError(f"expected a single occupied slot: {occupied}")
+    rejected = secondary if slots == 1 else primary
+    reason = "IP Group Session Capacity Unavailable" if slots == 1 else "Trunk Session Capacity Unavailable"
+    for _ in range(2):
+        denied = invite(number, rejected.getsockname()[0])
+        rejected.send(denied[0])
+        finish(rejected, denied, 503, reason)
+        if request("list")["calls"] != occupied:
+            raise RuntimeError("quota rejection disturbed the active call")
+    if slots == 2:
+        second = invite(number, secondary.getsockname()[0])
+        second_pending = start_call(secondary, callee, second)
+    external = invite(number, independent.getsockname()[0])
+    external_pending = start_call(independent, callee, external)
+    active = request("list")["calls"]
+    if len(active) != slots + 1 or occupied[0] not in active:
+        raise RuntimeError(f"expected the independent trunk and a full group: {active}")
+    end_busy(independent, callee, external, external_pending)
+    if slots == 2:
+        end_busy(secondary, callee, second, second_pending)
+    end_busy(primary, callee, first, pending)
+    if slots == 1:
+        admitted(secondary, callee, invite(number, secondary.getsockname()[0]))
+        contenders = [(caller, invite(number, caller.getsockname()[0])) for caller in (primary, secondary)]
+        for caller, attempt in contenders:
+            caller.send(attempt[0])
+        raced = callee.recvfrom(8192)
+        correlated = reply_fields(raced[0]).get("x-luminor-inbound-call-id")
+        winner, = [(caller, attempt) for caller, attempt in contenders
+                   if attempt[3].replace("Call-ID", "X-Luminor-Inbound-Call-ID") == correlated]
+        loser, = [entry for entry in contenders if entry != winner]
+        check_anchored(raced[0], winner[1])
+        finish(*loser, 503, "IP Group Session Capacity Unavailable")
+        if len(request("list")["calls"]) != 1:
+            raise RuntimeError("concurrent group attempts did not result in one reservation")
+        end_busy(winner[0], callee, winner[1], raced)
+    if request("list")["calls"]:
+        raise RuntimeError("IP Group test left media sessions after call teardown")
+    print(json.dumps({"ip_group_limit": slots, "rejection_reason": reason, "independent_admitted": True,
+                      "same_group_parallel_admitted": 1 if slots == 1 else None}))
+
+
 def check_early_cancel(caller, number, caller_ip):
     packet, headers, uri, call_id = invite(number, caller_ip)
     packet = packet.replace(b"\r\n\r\n", b"\r\nX-Lab-Early-Cancel: 1\r\n\r\n", 1)
@@ -136,6 +183,7 @@ def main():
     case.add_argument("--sessions", action="store_true")
     case.add_argument("--timeout", action="store_true")
     case.add_argument("--early-cancel", action="store_true")
+    case.add_argument("--ip-group-slots", type=int, choices=(1, 2))
     args = parser.parse_args()
     if os.stat("/proc/self/ns/net").st_ino == os.stat("/proc/1/ns/net").st_ino:
         parser.exit(1, "run the test only in an isolated network namespace\n")
@@ -150,6 +198,13 @@ def main():
         primary, secondary, callee = sockets
         primary.connect(SBC)
         secondary.connect(SBC)
+        if args.ip_group_slots:
+            independent = stack.enter_context(socket.socket(socket.AF_INET, socket.SOCK_DGRAM))
+            independent.bind(("192.168.56.43", 5060))
+            independent.settimeout(2)
+            independent.connect(SBC)
+            check_ip_group(primary, secondary, independent, callee, args.number, args.ip_group_slots)
+            return
         if args.early_cancel:
             check_early_cancel(primary, args.number, addresses[0])
             return
