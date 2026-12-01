@@ -93,3 +93,9 @@ Os registros iniciais estão na VM em `~/luminor-lab/alpha-releases/`, nos arqui
 A atualização de `0b234026` para `544b2a4` usou o bundle de SHA-256 `df9f8c7c7a4270d00b8f7f72d58f483f21cb331467274bdd14e4f30ab2892360`. O Goose manteve a versão 7, pois a release não exigia migração de schema. O banco preservou a conta, os arquivos de autenticação e a revisão `#1`. `pg_restore --list` leu o catálogo do backup e listou os dados de usuários e revisões. A restauração ainda precisa ser exercitada.
 
 A revisão de demonstração `#2` passou pelo parser. A API encaminhou `56234` para `operator_b` e usou `operator_a` nos controles `5623` e `5623456789`, fora do intervalo. O Chrome pelo túnel confirmou login, inventário IPv4 e IPv6, revisão `#2`, simulação e revogação após logout. O registro remoto está em `~/luminor-lab/alpha-releases/update-544b2a4/update.log`.
+
+### Atualização para `20b98b6`
+
+A revisão `20b98b6` adicionou a substituição de prefixo ao simulador. O bundle tem SHA-256 `957a55e8f7d01179f5ca50a9bc28128f70493c9ce06da5887c44244a7bd35358`. O schema ficou na versão 7, conta e credenciais conferiram, e a API continuou a simular as revisões `#1` e `#2`. O catálogo do backup foi validado com `pg_restore --list`.
+
+Na revisão de demonstração `#3`, com ingresso `pbx`, a API confirmou `771234 → 55234`, `771 → 55` e a preservação de `77234`. Pelo túnel SSH, o Chrome exibiu a regra `771 → 55` no primeiro caso e indicou a ausência do prefixo em `77234`. Login, inventário IPv4 e IPv6 e revogação após logout também passaram. O rascunho passou pelo parser e ficou sem publicação nas engines. O registro remoto está em `~/luminor-lab/alpha-releases/update-20b98b6/update.log`.

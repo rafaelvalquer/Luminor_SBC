@@ -32,6 +32,12 @@ Declare `"troca-nacional": {"replace_prefix": {"from": "771", "to": "55"}}` em `
 
 A seleção de rota, tarifa e membro usa o número recebido. A substituição atua no usuário do Request-URI depois da seleção e preserva os dígitos que vêm após o prefixo. Com o perfil do exemplo, `771234` sai como `55234`, `771` sai como `55` e `77234` mantém os dígitos recebidos. O simulador retorna `original_number`, `normalized_number`, a regra em `selected.manipulation.replace_prefix` e o resultado da condição em `selected.manipulation.applied`.
 
+Em 01/12/2026, `lab/verify-p5-routing.sh` conferiu 26 chamadas e 200 pacotes PCMA íntegros por ponta em cada uma, em contêiner Debian 13.7 e na Lightsail Debian 13.8. A matriz incluiu quatro casos de substituição, 32 decisões ponderadas e 21 rejeições de perfis. A captura confirmou também `77111 → 5511` em rota exata. O perfil de regressão anterior manteve o SHA-256 compilado `262b6ef51b7ea47efcd3e5a95761c820652aedb1c917daf5657d5cfafebb25a8`.
+
+Na Lightsail, `~/luminor-lab/p5-replace-prefix-20261201/suite.log` registra as chamadas. O arquivo `result/routes.txt` tem SHA-256 `68fd1059b10cc70824e95f353a3ec1d055b8e2f7074af474b3bb744927c5116a`. A primeira comparação de listeners ocorreu enquanto a API ainda subia. Após HTTP 200, os listeners conferiram com os anteriores à suíte, assim como rota padrão, interfaces, firewall, namespaces e estados das engines.
+
+No contêiner, `LUMINOR_LAB_COMPILED=1 LUMINOR_LAB_FAILOVER_URI_PARAMS=1 LUMINOR_LAB_FAILOVER_REPLACE_PREFIX=1` com os módulos lab26 confirmou `7000 → 5500` no simulador e nos INVITEs ao primário e ao alternativo após 503. Os parâmetros de URI foram preservados, o RTP ficou ancorado e a lista NG ficou vazia no encerramento. O módulo de distribuição recusou a chamada a `rtp_relay_engage` na rota B2B durante a validação do arquivo. A captura com os módulos lab26 está em `/var/tmp/luminor-p5-replace-prefix-failover-lab26-20261201/call/call.pcap`, com SHA-256 `d7bb137c3eaf87427b8faea5b11c9349838f5f653c2ad9733607318207659b67`.
+
 ### Seletores por comprimento e strip integral
 
 Em `number_profiles`, declare `"strip-ddi": {"strip": 2, "prepend": ""}`. Em uma rota, combine `"prefix": "55"`, `"number_length": 12` e `"number_profile": "strip-ddi"`. Com essa configuração, a seleção verifica os 12 dígitos antes de remover o prefixo inteiro, e `551132451234` sai como `1132451234`.
