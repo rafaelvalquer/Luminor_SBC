@@ -178,6 +178,9 @@ def run(address, signaling_port, sbc, answer_mode, reinvite, tls_dir, media_dela
             method, headers, offer = message(stream)
             if method != "INVITE":
                 raise RuntimeError("expected INVITE")
+            expected_from = os.environ.get("LUMINOR_LAB_EXPECTED_FROM_URI")
+            if expected_from and not headers["from"].startswith(f"<{expected_from}>;tag="):
+                raise RuntimeError("expected the authorized From URI on the egress leg")
             ip = re.search(r"^c=IN IP4 ([0-9.]+)\r?$", offer, re.M)
             protocol = "RTP/AVP" if answer_mode == "rtp" else "RTP/SAVP"
             port = re.search(rf"^m=audio ([0-9]+) {protocol} 8\r?$", offer, re.M)
@@ -219,8 +222,11 @@ def run(address, signaling_port, sbc, answer_mode, reinvite, tls_dir, media_dela
                 reply(connection, headers, address)
                 print("Incompatible dialog received ACK and BYE")
                 return
-            if message(stream)[0] != "ACK":
+            method, ack, _ = message(stream)
+            if method != "ACK":
                 raise RuntimeError("expected ACK")
+            if expected_from and ack["from"] != headers["from"]:
+                raise RuntimeError("expected the same egress From in ACK")
             Path("received-uas.alaw").write_bytes(exchange_tones(media, destination, incoming, outgoing, "uas", delay=media_delay))
             if reinvite in ("compatible", "compatible-change", *TERMINATING_REINVITES, *PEER_REJECT_MODES):
                 method, reheaders, reoffer = message(stream)
@@ -320,6 +326,10 @@ def run(address, signaling_port, sbc, answer_mode, reinvite, tls_dir, media_dela
                 method, bye, _ = message(stream)
             if method != "BYE" or bye["call-id"] != headers["call-id"]:
                 raise RuntimeError("expected BYE")
+            if expected_from:
+                if bye["from"] != headers["from"]:
+                    raise RuntimeError("expected the same egress From in BYE")
+                print("PASS: authorized From URI and tag preserved in egress INVITE, ACK and BYE")
             reply(connection, bye, address)
             if reinvite == "answer-silent":
                 print("PASS: silent destination received BYE after re-INVITE timed out")
@@ -335,7 +345,8 @@ def run(address, signaling_port, sbc, answer_mode, reinvite, tls_dir, media_dela
 def run_caller(address, sbc, signaling_port, expect_rejection, offer_mode, reinvite, plain, tls_dir):
     target = f"sips:7000@{sbc}:5061"
     call_id = os.urandom(16).hex() + "@" + address
-    origin = f"<sips:caller@{address}>;tag=caller"
+    from_user = os.environ.get("LUMINOR_LAB_SIP_FROM_USER")
+    origin = f"<sips:{from_user or 'caller'}@{address}>;tag=caller"
     contact = f"<sips:caller@{address}:5061>"
     protocol = "RTP/AVP" if plain else "RTP/SAVP"
 
@@ -379,6 +390,10 @@ def run_caller(address, sbc, signaling_port, expect_rejection, offer_mode, reinv
             print("PASS: caller received and acknowledged final 488")
             return
         headers, answer = final_response(stream)
+        if from_user is not None:
+            if headers["from"] != origin:
+                raise RuntimeError("expected the original From and tag on the ingress leg")
+            print("PASS: ingress response preserved the original From URI and tag")
         ip = re.search(r"^c=IN IP4 ([0-9.]+)\r?$", answer, re.M)
         port = re.search(rf"^m=audio ([1-9][0-9]*) {protocol} 8\r?$", answer, re.M)
         crypto = re.search(r"^a=crypto:1 AES_CM_128_HMAC_SHA1_80 inline:([A-Za-z0-9+/=]+)", answer, re.M)

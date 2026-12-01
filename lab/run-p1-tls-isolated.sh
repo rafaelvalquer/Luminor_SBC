@@ -7,11 +7,17 @@ out=$(realpath -m -- "${1:?use a new evidence directory}")
 mode=${2:-valid}
 offer=${LUMINOR_LAB_SDES_OFFER:-secure}
 reinvite=${LUMINOR_LAB_SDES_REINVITE:-0}
+caller_id=${LUMINOR_LAB_VERIFY_CALLER_ID:-0}
 case $mode in
     valid|invalid-egress|sdes-ingress|sdes-egress|sdes-both) ;;
     *) exit 2 ;;
 esac
 [[ $offer == secure || $mode == sdes-ingress || $mode == sdes-both ]] || exit 2
+if [[ $caller_id != 0 ]]; then
+    [[ $caller_id == 1 && $mode == sdes-both && $offer == secure && $reinvite == 0 ]] || exit 2
+    export LUMINOR_LAB_SIP_FROM_USER=551132451234
+    export LUMINOR_LAB_EXPECTED_FROM_URI=sip:+551132451235@192.168.56.20
+fi
 if [[ $reinvite == relay-timeout || $reinvite == answer-* || $reinvite == reverse-answer-* || $reinvite == peer-reject* ]]; then
     [[ $mode == sdes-both && $offer == secure ]] || exit 2
 fi
@@ -33,7 +39,7 @@ openssl req -new -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -subj 
 render_options=()
 if [[ $reinvite == answer-timeout ]]; then render_options=(--rtp-timeout 5 --silent-timeout 5); fi
 python3 lab/render-p0.py --uac 192.168.56.10 --sbc 192.168.56.20 --uas 192.168.56.30 --out "$d/config" "${render_options[@]}"
-python3 - "$d" "$mode" <<'PY'
+python3 - "$d" "$mode" "$caller_id" <<'PY'
 import json
 from pathlib import Path
 import sys
@@ -42,6 +48,11 @@ directory = Path(sys.argv[1])
 profile = json.loads(Path("engines/opensips/templates/p1-trunks.example.json").read_text())
 for trunk in profile["trunks"]:
     trunk.update(transport="tls", port=5061)
+    if sys.argv[3] == "1" and trunk["id"] == "pbx":
+        trunk["caller_id"] = {
+            "allowed": ["551132451234", "+551132451235"],
+            "replacement": "+551132451235",
+        }
 profile["tls"] = {
     "certificate": str(directory / "sbc.pem"),
     "private_key": str(directory / "sbc-key.pem"),
