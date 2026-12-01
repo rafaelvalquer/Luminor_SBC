@@ -455,6 +455,7 @@ class RouteGroup:
     disabled_members: tuple[str, ...]
     availability: str
     max_caps: int | None
+    max_sessions: int | None
 
 
 def read_route_groups(rows, trunks):
@@ -471,10 +472,14 @@ def read_route_groups(rows, trunks):
             fields += ("availability",)
         if isinstance(row, dict) and "max_caps" in row:
             fields += ("max_caps",)
+        if isinstance(row, dict) and "max_sessions" in row:
+            fields += ("max_sessions",)
         require_fields(row, fields)
         max_caps = row.get("max_caps")
-        if "max_caps" in row and (type(max_caps) is not int or not 1 <= max_caps <= 2147483647):
-            raise ValueError(f"{name}: max_caps requires a positive signed 32-bit integer")
+        max_sessions = row.get("max_sessions")
+        for setting, limit in (("max_caps", max_caps), ("max_sessions", max_sessions)):
+            if setting in row and (type(limit) is not int or not 1 <= limit <= 2147483647):
+                raise ValueError(f"{name}: {setting} requires a positive signed 32-bit integer")
         availability = row.get("availability", "static")
         if availability not in ("static", "probe"):
             raise ValueError(f"{name}: invalid route group availability policy")
@@ -550,7 +555,7 @@ def read_route_groups(rows, trunks):
                 raise ValueError(f"{name}: failover requires static priority or cost ordering")
             responses = tuple(sorted(configured_responses))
         groups[name] = RouteGroup(strategy, currency, tuple(ordered), min(retries, len(ordered) - 1),
-                                  responses, tuple(sorted(disabled)), availability, max_caps)
+                                  responses, tuple(sorted(disabled)), availability, max_caps, max_sessions)
     return groups
 
 
@@ -764,7 +769,7 @@ def render_probe_selection(route, number_uri, domain_proxy):
     return lines
 
 
-def render_routes(routes, listener, digest, b2b_profiles, domain_proxy=False):
+def render_routes(routes, listener, digest, b2b_profiles, domain_proxy, route_buckets):
     lines = [f'if ($rd != "{listener}") {{',
              '    send_reply(404, "Unknown Trunk Destination");', "    exit;", "}",
              "t_check_trans();",
@@ -775,6 +780,8 @@ def render_routes(routes, listener, digest, b2b_profiles, domain_proxy=False):
     lines.extend(render_digest_policies(digest))
     if any(route.group and route.group.max_caps for route in routes):
         lines.append('$var(route_group_max_caps) = 0;')
+    if route_buckets:
+        lines.append('$var(route_group_max_sessions) = 0;')
     for index, route in enumerate(routes):
         qualifier = "if" if index == 0 else "else if"
         weighted = route.group is not None and route.group.strategy == "weighted"
@@ -798,6 +805,9 @@ def render_routes(routes, listener, digest, b2b_profiles, domain_proxy=False):
         if route.group and route.group.max_caps:
             lines.extend([f'    $var(route_group_max_caps) = {route.group.max_caps};',
                           f'    $var(route_group_pipe) = "luminor_route_group_{route.group_id}";'])
+        if route.group_id in route_buckets:
+            lines.extend([f'    $var(route_group_max_sessions) = {route.group.max_sessions};',
+                          f'    $var(route_group_session_bucket) = {route_buckets[route.group_id]};'])
         probed = route.group is not None and route.group.availability == "probe"
         if probed and not (weighted or tariffed):
             lines.extend(f"    {line}" for line in render_probe_selection(route, number_uri, domain_proxy))
@@ -1447,13 +1457,32 @@ def read_profile(profile):
             session_limits, group_limits, global_caps, header_rules)
 
 
+def render_session_reservation(quotas, indent):
+    arguments = ", ".join(str(value) for bucket, limit, _ in quotas for value in (bucket, limit))
+    lines = [f'if (!b2b_reserve_session({arguments})) {{']
+    if len(quotas) > 1:
+        lines.append('    $var(session_reserve_result) = $retcode;')
+    for index, (_, _, category) in enumerate(quotas[1:], start=2):
+        lines.extend([f'    if ($var(session_reserve_result) == -{index}) {{',
+                      f'        t_reply(503, "{category} Session Capacity Unavailable");',
+                      '        exit;', '    }'])
+    lines.extend([f'    t_reply(503, "{quotas[0][2]} Session Capacity Unavailable");', '    exit;', '}'])
+    return [indent + line for line in lines]
+
+
 def compile_profile(profile, config):
     (listener, trunks, digest, profiles, transports, routes, tls_flows,
      caps, session_limits, group_limits, global_caps, header_rules) = read_profile(profile)
     domain_proxy = any(route.request_domain for route in routes)
     b2b_profiles = {name for name, media in profiles.items()
                     if media.uses_sdes or media.sip_info_to_rtp or media.rtp_to_sip_info or media.dtmf_info_leg}
-    destinations = render_routes(routes, listener, digest, b2b_profiles, domain_proxy)
+    buckets = {trunk: index for index, trunk in enumerate(sorted(session_limits))}
+    group_buckets = {name: index for index, name in enumerate(
+        sorted({name for name, _ in group_limits.values()}), start=len(buckets))}
+    route_buckets = {name: index for index, name in enumerate(
+        sorted({route.group_id for route in routes if route.group and route.group.max_sessions}),
+        start=len(buckets) + len(group_buckets))}
+    destinations = render_routes(routes, listener, digest, b2b_profiles, domain_proxy, route_buckets)
     response_rules = [rule for rule in header_rules if rule.response]
     mappings = read_response_code_map(profile.get("response_code_map", {}))
     if b2b_profiles or any(route.group and route.group.failover_retries for route in routes):
@@ -1564,10 +1593,7 @@ event_route[E_RTPENGINE_NOTIFICATION] {
                                 'modparam("ratelimit", "window_size", 1)\n'
                                 'modparam("ratelimit", "slot_period", 100)\n'
                                 'modparam("b2b_entities", "db_mode", 0)\n', 1)
-    buckets = {trunk: index for index, trunk in enumerate(sorted(session_limits))}
-    group_buckets = {name: index for index, name in enumerate(
-        sorted({name for name, _ in group_limits.values()}), start=len(buckets))}
-    bucket_count = len(buckets) + len(group_buckets)
+    bucket_count = len(buckets) + len(group_buckets) + len(route_buckets)
     if bucket_count:
         config = config.replace('modparam("b2b_logic", "db_mode", 0)\n',
                                 'modparam("b2b_logic", "db_mode", 0)\n'
@@ -1578,6 +1604,9 @@ event_route[E_RTPENGINE_NOTIFICATION] {
     limited_conditions = [f'$var(ingress_trunk) == "{name}"' for name in limited_trunks]
     if route_group_caps:
         limited_conditions.append('$var(route_group_max_caps) > 0')
+    route_limit_selected = '$var(route_group_max_sessions) > 0'
+    if route_buckets:
+        limited_conditions.append(route_limit_selected)
     if global_caps or limited_conditions:
         match_admission = '' if global_caps else f'({" || ".join(limited_conditions)}) && '
         admission.extend([
@@ -1607,28 +1636,31 @@ event_route[E_RTPENGINE_NOTIFICATION] {
             '        exit;',
             '    }',
         ])
-    for trunk in sorted(buckets.keys() | group_limits.keys()):
+    route_quota = ('$var(route_group_session_bucket)', '$var(route_group_max_sessions)', 'Route Group')
+    session_trunks = sorted(buckets.keys() | group_limits.keys())
+    for index, trunk in enumerate(session_trunks):
         quotas = []
         if trunk in buckets:
-            quotas.extend((buckets[trunk], session_limits[trunk]))
+            quotas.append((buckets[trunk], session_limits[trunk], 'Trunk'))
         if trunk in group_limits:
             name, limit = group_limits[trunk]
-            quotas.extend((group_buckets[name], limit))
-        reason = "Trunk Session Capacity Unavailable" if trunk in buckets else "IP Group Session Capacity Unavailable"
-        admission.append(
-            f'    if ($var(ingress_trunk) == "{trunk}" && !b2b_reserve_session({", ".join(map(str, quotas))})) {{')
-        if len(quotas) == 4:
-            admission.extend([
-                '        if ($retcode == -2) {',
-                '            t_reply(503, "IP Group Session Capacity Unavailable");',
-                '            exit;',
-                '        }',
-            ])
-        admission.extend([
-            f'        t_reply(503, "{reason}");',
-            '        exit;',
-            '    }',
-        ])
+            quotas.append((group_buckets[name], limit, 'IP Group'))
+        qualifier = 'else if' if index else 'if'
+        admission.append(f'    {qualifier} ($var(ingress_trunk) == "{trunk}") {{')
+        if route_buckets:
+            admission.append(f'        if ({route_limit_selected}) {{')
+            admission.extend(render_session_reservation(quotas + [route_quota], '            '))
+            admission.append('        } else {')
+            admission.extend(render_session_reservation(quotas, '            '))
+            admission.append('        }')
+        else:
+            admission.extend(render_session_reservation(quotas, '        '))
+        admission.append('    }')
+    if route_buckets:
+        qualifier = 'else if' if session_trunks else 'if'
+        admission.append(f'    {qualifier} ({route_limit_selected}) {{')
+        admission.extend(render_session_reservation([route_quota], '        '))
+        admission.append('    }')
     if global_caps or limited_conditions:
         admission.append(f'    if ({match_admission}t_was_cancelled()) {{')
         if bucket_count:
@@ -1706,6 +1738,8 @@ def simulate(profile, inbound, number, instant, call_id=None):
                                      "alternatives": [member.trunk for member in members[1:]]}
                 if route.group.max_caps:
                     selected["group"]["max_caps"] = route.group.max_caps
+                if route.group.max_sessions:
+                    selected["group"]["max_sessions"] = route.group.max_sessions
                 if route.group.availability == "probe":
                     selected["group"]["availability"] = "probe"
                     selected["group"]["runtime_health_applied"] = False

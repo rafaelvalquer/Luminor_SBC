@@ -95,7 +95,8 @@ example="$repo/engines/opensips/templates/p1-trunks.example.json"
 if [[ ${LUMINOR_LAB_COMPILED:-0} == 1 ]]; then
     python3 - "$example" "$out/profile.json" "$retries" "$transport" "$retry_code" "$media" "$sdes" \
         "$hmr" "$status_map" "$uri_params" "$domain" "$disabled" "$sdes_caller" "${LUMINOR_LAB_P2_CAPS:-0}" \
-        "${LUMINOR_LAB_P2_TRUNK_SESSIONS:-0}" "${LUMINOR_LAB_P2_GLOBAL_CAPS:-0}" "${LUMINOR_LAB_P2_ROUTE_GROUP_CAPS:-0}" <<'PY'
+        "${LUMINOR_LAB_P2_TRUNK_SESSIONS:-0}" "${LUMINOR_LAB_P2_GLOBAL_CAPS:-0}" "${LUMINOR_LAB_P2_ROUTE_GROUP_CAPS:-0}" \
+        "${LUMINOR_LAB_P2_ROUTE_GROUP_SESSIONS:-0}" <<'PY'
 import json
 from pathlib import Path
 import sys
@@ -121,6 +122,8 @@ if sys.argv[16] == "1":
     profile["global_max_caps"] = 1
 if sys.argv[17] == "1":
     profile["route_groups"]["resilient"]["max_caps"] = 1
+if sys.argv[18] == "1":
+    profile["route_groups"]["resilient"]["max_sessions"] = 1
 if sys.argv[4] == "tls":
     directory = output.parent / "pki"
     for trunk in profile["trunks"]:
@@ -319,7 +322,11 @@ if [[ ${LUMINOR_LAB_EXPECT_BLOCK:-0} == 1 || $status == 486 || $exhaust == 1 || 
     kill -0 "$capture"
     if [[ $cancel == 1 ]]; then
         quota_check=()
-        if [[ ${LUMINOR_LAB_P2_TRUNK_SESSIONS:-0} == 1 ]]; then quota_check=(--check-session-capacity); fi
+        if [[ ${LUMINOR_LAB_P2_TRUNK_SESSIONS:-0} == 1 ]]; then
+            quota_check=(--check-session-capacity)
+        elif [[ ${LUMINOR_LAB_P2_ROUTE_GROUP_SESSIONS:-0} == 1 ]]; then
+            quota_check=(--check-session-capacity "Route Group")
+        fi
         python3 "$repo/lab/sip_cancel.py" "${quota_check[@]}" > "$out/call-results.txt" 2>&1 || call_exit=$?
     else
     python3 - "$caller_status" "$early" <<'PY' > "$out/call-results.txt" 2>&1 || call_exit=$?
@@ -425,7 +432,7 @@ if [[ $transport == tls ]]; then
     echo 'PASS: TLS connections reached the primary and configured alternates in order'
 else
 status_filter="sip.Status-Code == $status || sip.Status-Code == $caller_status"
-if [[ $cancel == 1 && ${LUMINOR_LAB_P2_TRUNK_SESSIONS:-0} == 1 ]]; then
+if [[ $cancel == 1 && ( ${LUMINOR_LAB_P2_TRUNK_SESSIONS:-0} == 1 || ${LUMINOR_LAB_P2_ROUTE_GROUP_SESSIONS:-0} == 1 ) ]]; then
     denied=$(sed -n 's/^quota_rejected_call_id=//p' "$out/call-results.txt")
     [[ $denied =~ ^[a-f0-9]{32}@192\.168\.56\.10$ ]]
     tshark -r "$out/call/call.pcap" -Y "sip.Call-ID == \"$denied\" && sip.CSeq.seq == 1 && \

@@ -38,6 +38,12 @@ Defina `"max_caps": 25` no objeto do grupo dentro de `route_groups`. O valor opc
 
 O excesso gera `503 Route Group Call Rate Exceeded` antes da reserva de sessão, da oferta de mídia e do INVITE de saída. Um retry do B2BUA para outro membro continua dentro da tentativa aprovada. A simulação informa o `max_caps` configurado para o grupo selecionado.
 
+### Limite de sessões simultâneas por grupo de rotas
+
+Defina `"max_sessions": 50` no objeto do grupo dentro de `route_groups`. O limite é opcional e aceita inteiros de 1 a 2147483647. A simulação mostra a quota do grupo selecionado. Os trunks que usam o mesmo grupo compartilham as vagas, e uma rota direta segue as quotas aplicáveis ao seu ingresso.
+
+O módulo `b2b_logic.so` Luminor lab23 reserva, em uma única operação, as vagas exigidas pelo trunk de ingresso, pelo IP Group e pelo grupo de rotas. Se algum contador estiver cheio, o SBC responde 503 com o motivo da quota atingida e mantém todos os contadores intactos. Uma chamada usa uma vaga por quota aplicável, incluindo durante um retry dentro do grupo. A quota é local à instância do OpenSIPS.
+
 ### Limite de sessões simultâneas por trunk
 
 Defina `"max_sessions": 50` no trunk `inbound` para reservar uma vaga por chamada pendente ou estabelecida. O valor deve ser um inteiro positivo. Cada trunk configurado tem seu próprio contador. Um INVITE que excede a quota recebe 503 antes de reservar mídia ou abrir a perna de saída. A vaga acompanha a sessão B2BUA durante failover. O limite de tentativas `max_caps` pode ser usado junto.

@@ -56,17 +56,17 @@ def finish(caller, attempt, expected, reason=""):
     caller.send(wire([f"ACK {uri} SIP/2.0", *headers, fields["to"], "CSeq: 1 ACK"]))
 
 
-def check_session_capacity(caller):
+def check_session_capacity(caller, category):
     active = request("list")["calls"]
     if len(active) != 1:
         raise RuntimeError(f"expected one anchored failover session: {active}")
     denied = invite("7000", CALLER[0])
     caller.send(denied[0])
-    finish(caller, denied, 503, "Trunk Session Capacity Unavailable")
+    finish(caller, denied, 503, f"{category} Session Capacity Unavailable")
     if request("list")["calls"] != active:
         raise RuntimeError("quota rejection disturbed the active failover session")
     print(f"quota_rejected_call_id={denied[3].split(': ', 1)[1]}")
-    print(f"PASS: pending retry retained the trunk slot and media session {active[0]}", flush=True)
+    print(f"PASS: pending retry retained the {category} slot and media session {active[0]}", flush=True)
 
 
 def cancel_call(callee_ip, number="7000", before_cancel=None):
@@ -141,7 +141,10 @@ def cancel_call(callee_ip, number="7000", before_cancel=None):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--check-session-capacity", action="store_true")
+    parser.add_argument("--check-session-capacity", nargs="?", const="Trunk", choices=("Trunk", "Route Group"))
     args = parser.parse_args()
-    cancel_call("192.168.56.31", before_cancel=check_session_capacity if args.check_session_capacity else None)
+    before_cancel = None
+    if args.check_session_capacity:
+        before_cancel = lambda caller: check_session_capacity(caller, args.check_session_capacity)
+    cancel_call("192.168.56.31", before_cancel=before_cancel)
     print("PASS: CANCEL reached alternate; caller received 200 for CANCEL and 487 for INVITE")

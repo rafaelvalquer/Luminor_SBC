@@ -103,6 +103,44 @@ def check_route_group_caps(primary, secondary, callee, other_callee, number):
                       "global_rejected_after_three_admissions": True}))
 
 
+def check_route_group_sessions(primary, secondary, independent, callee, other_callee, number):
+    first = invite(number, primary.getsockname()[0])
+    first_pending = start_call(primary, callee, first)
+    original, = request("list")["calls"]
+    for caller in (secondary, independent):
+        denied = invite(number, caller.getsockname()[0])
+        caller.send(denied[0])
+        finish(caller, denied, 503, "Route Group Session Capacity Unavailable")
+    other_number = "7001" if number == "7000" else "7000"
+    second = invite(other_number, secondary.getsockname()[0])
+    second_pending = start_call(secondary, other_callee, second)
+    active = request("list")["calls"]
+    if len(active) != 2 or original not in active:
+        raise RuntimeError(f"route-group rejection did not preserve both ingress quotas: {active}")
+    end_busy(primary, callee, first, first_pending)
+    admitted(independent, callee, invite(number, independent.getsockname()[0]))
+    if request("list")["calls"] != [entry for entry in active if entry != original]:
+        raise RuntimeError("ending one group did not preserve the other group's session")
+    end_busy(secondary, other_callee, second, second_pending)
+    contenders = [(caller, invite(number, caller.getsockname()[0])) for caller in (primary, independent)]
+    for caller, attempt in contenders:
+        caller.send(attempt[0])
+    raced = callee.recvfrom(8192)
+    correlated = reply_fields(raced[0]).get("x-luminor-inbound-call-id")
+    winner, = [entry for entry in contenders
+               if entry[1][3].replace("Call-ID", "X-Luminor-Inbound-Call-ID") == correlated]
+    loser, = [entry for entry in contenders if entry != winner]
+    check_anchored(raced[0], winner[1])
+    finish(*loser, 503, "Route Group Session Capacity Unavailable")
+    if len(request("list")["calls"]) != 1:
+        raise RuntimeError("concurrent INVITEs did not result in one route-group reservation")
+    end_busy(winner[0], callee, winner[1], raced)
+    if request("list")["calls"]:
+        raise RuntimeError("route-group session test left media sessions")
+    print(json.dumps({"route_group_rejections": 2, "admitted_across_groups": 2,
+                      "route_group_readmitted_after_486": True, "parallel_admissions": 1}))
+
+
 def check_sessions(primary, secondary, callee, number, addresses):
     first = invite(number, addresses[0])
     first_pending = start_call(primary, callee, first, retransmit=True)
@@ -247,6 +285,7 @@ def main():
     case.add_argument("--ip-group-slots", type=int, choices=(1, 2))
     case.add_argument("--global-caps", choices=("1", "mixed"))
     case.add_argument("--route-group-caps", action="store_true")
+    case.add_argument("--route-group-sessions", action="store_true")
     args = parser.parse_args()
     if os.stat("/proc/self/ns/net").st_ino == os.stat("/proc/1/ns/net").st_ino:
         parser.exit(1, "run the test only in an isolated network namespace\n")
@@ -280,11 +319,18 @@ def main():
         if args.global_caps:
             check_global_caps(primary, secondary, callee, args.number, args.global_caps == "mixed")
             return
-        if args.route_group_caps:
+        if args.route_group_caps or args.route_group_sessions:
             other_callee = stack.enter_context(socket.socket(socket.AF_INET, socket.SOCK_DGRAM))
             other_callee.bind(("192.168.56.31" if args.number == "7000" else "192.168.56.30", 5060))
             other_callee.settimeout(2)
-            check_route_group_caps(primary, secondary, callee, other_callee, args.number)
+            if args.route_group_sessions:
+                independent = stack.enter_context(socket.socket(socket.AF_INET, socket.SOCK_DGRAM))
+                independent.bind(("192.168.56.43", 5060))
+                independent.settimeout(2)
+                independent.connect(SBC)
+                check_route_group_sessions(primary, secondary, independent, callee, other_callee, args.number)
+            else:
+                check_route_group_caps(primary, secondary, callee, other_callee, args.number)
             return
         start = time.monotonic()
         admitted(primary, callee, invite(args.number, addresses[0]), retransmit=True)

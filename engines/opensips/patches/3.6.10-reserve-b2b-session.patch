@@ -1,6 +1,6 @@
 --- a/modules/b2b_logic/b2b_logic.c
 +++ b/modules/b2b_logic/b2b_logic.c
-@@ -52,6 +52,148 @@
+@@ -52,6 +52,152 @@
  #include "bridging.h"
 
  #define TABLE_VERSION 5
@@ -12,41 +12,39 @@
 +static int cac_tuple_idx = -1;
 +
 +struct cac_reservation {
-+	unsigned int *trunk;
-+	unsigned int *group;
++	int count;
++	unsigned int *counters[];
 +};
 +
 +static void cac_release(void *param)
 +{
 +	struct cac_reservation *reservation = param;
++	int i;
 +
 +	if (!reservation)
 +		return;
 +	lock_get(cac_lock);
-+	if (*reservation->trunk)
-+		(*reservation->trunk)--;
-+	else
-+		LM_CRIT("CAC counter underflow\n");
-+	if (reservation->group) {
-+		if (*reservation->group)
-+			(*reservation->group)--;
++	for (i = 0; i < reservation->count; i++)
++		if (*reservation->counters[i])
++			(*reservation->counters[i])--;
 +		else
-+			LM_CRIT("CAC group counter underflow\n");
-+	}
++			LM_CRIT("CAC counter underflow\n");
 +	lock_release(cac_lock);
 +	shm_free(reservation);
 +}
 +
 +static int b2bl_reserve_session(struct sip_msg *msg, int *bucket, int *limit,
-+	int *group_bucket, int *group_limit)
++	int *second_bucket, int *second_limit, int *third_bucket, int *third_limit)
 +{
 +	struct cac_reservation *reservation;
-+	int failure = 0;
++	int *buckets[] = {bucket, second_bucket, third_bucket};
++	int *limits[] = {limit, second_limit, third_limit};
++	int count = third_bucket ? 3 : second_bucket ? 2 : 1;
++	int i, j;
 +
-+	if (!cac_counts || *bucket < 0 || *bucket >= cac_bucket_count || *limit < 1 ||
-+	    (group_bucket && (!group_limit || *group_limit < 1 || *group_bucket < 0 ||
-+	        *group_bucket >= cac_bucket_count || *group_bucket == *bucket)) ||
-+	    (!group_bucket && group_limit) ||
++	if (!cac_counts || (second_bucket == NULL) != (second_limit == NULL) ||
++	    (third_bucket == NULL) != (third_limit == NULL) ||
++	    (third_bucket && !second_bucket) ||
 +	    msg->first_line.type != SIP_REQUEST ||
 +	    msg->first_line.u.request.method_value != METHOD_INVITE ||
 +	    ensure_global_context() < 0)
@@ -54,24 +52,30 @@
 +	if (context_get_ptr(CONTEXT_GLOBAL, current_processing_ctx, cac_pending_idx))
 +		return -1;
 +
-+	reservation = shm_malloc(sizeof *reservation);
++	for (i = 0; i < count; i++) {
++		if (*buckets[i] < 0 || *buckets[i] >= cac_bucket_count || *limits[i] < 1)
++			return -1;
++		for (j = 0; j < i; j++)
++			if (*buckets[j] == *buckets[i])
++				return -1;
++	}
++
++	reservation = shm_malloc(sizeof *reservation + count * sizeof *reservation->counters);
 +	if (!reservation)
 +		return -1;
-+	reservation->trunk = &cac_counts[*bucket];
-+	reservation->group = group_bucket ? &cac_counts[*group_bucket] : NULL;
++	reservation->count = count;
++	for (i = 0; i < count; i++)
++		reservation->counters[i] = &cac_counts[*buckets[i]];
++
 +	lock_get(cac_lock);
-+	if (*reservation->trunk >= (unsigned int)*limit)
-+		failure = -1;
-+	else if (reservation->group && *reservation->group >= (unsigned int)*group_limit)
-+		failure = -2;
-+	if (failure) {
-+		lock_release(cac_lock);
-+		shm_free(reservation);
-+		return failure;
-+	}
-+	++*reservation->trunk;
-+	if (reservation->group)
-+		++*reservation->group;
++	for (i = 0; i < count; i++)
++		if (*reservation->counters[i] >= (unsigned int)*limits[i]) {
++			lock_release(cac_lock);
++			shm_free(reservation);
++			return -(i + 1);
++		}
++	for (i = 0; i < count; i++)
++		++*reservation->counters[i];
 +	lock_release(cac_lock);
 +	context_put_ptr(CONTEXT_GLOBAL, current_processing_ctx, cac_pending_idx, reservation);
 +	return 1;
@@ -149,19 +153,20 @@
 
  /** Functions declarations */
  static int mod_init(void);
-@@ -284,6 +426,11 @@
+@@ -284,6 +430,12 @@
  		{CMD_PARAM_STR|CMD_PARAM_OPT, fixup_bridge_request_flags, 0},
  		{0,0,0}},
  		REQUEST_ROUTE},
 +	{"b2b_reserve_session", (cmd_function)b2bl_reserve_session,
 +		{{CMD_PARAM_INT,0,0}, {CMD_PARAM_INT,0,0},
 +		 {CMD_PARAM_INT|CMD_PARAM_OPT,0,0}, {CMD_PARAM_INT|CMD_PARAM_OPT,0,0},
++		 {CMD_PARAM_INT|CMD_PARAM_OPT,0,0}, {CMD_PARAM_INT|CMD_PARAM_OPT,0,0},
 +		 {0,0,0}}, REQUEST_ROUTE},
 +	{"b2b_abort_session", (cmd_function)b2bl_abort_session, {{0,0,0}}, REQUEST_ROUTE},
  	{"b2b_logic_bind", (cmd_function)b2b_logic_bind, {{0,0,0}}, 0},
  	{0,0,{{0,0,0}},0}
  };
-@@ -291,6 +438,7 @@
+@@ -291,6 +443,7 @@
  /** Exported parameters */
  static const param_export_t params[]=
  {
@@ -169,7 +174,7 @@
  	{"hash_size",       INT_PARAM,                &b2bl_hsize                },
  	{"cleanup_period",  INT_PARAM,                &b2b_clean_period          },
  	{"update_period",   INT_PARAM,                &b2b_update_period         },
-@@ -717,7 +865,7 @@
+@@ -717,7 +870,7 @@
  	new_ent_1_ctx_idx = context_register_ptr(CONTEXT_GLOBAL, new_ent_ctx_destroy);
  	new_ent_2_ctx_idx = context_register_ptr(CONTEXT_GLOBAL, new_ent_ctx_destroy);
 
@@ -178,7 +183,7 @@
  }
 
  static int init_entities_term_timer(void)
-@@ -870,6 +1018,12 @@
+@@ -870,6 +1023,12 @@
  		destroy_entities_term_timer();
 
  	destroy_b2bl_htable();

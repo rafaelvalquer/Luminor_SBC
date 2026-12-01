@@ -210,3 +210,23 @@ Para repetir, use `LUMINOR_LAB_P2_ROUTE_GROUP_CAPS=1`, `LUMINOR_LAB_P1_NUMBER=70
 | `route-group-caps-precedence/group-7000/call.pcap` | `8ff1aba9d8e07cbcc4638db0bc05367b7a867a314c60e41c5931926c5e593af3` |
 | `route-group-caps-precedence/group-7001/call.pcap` | `5f4e435767f0bd8335fdbf7782874e17bd144865dbfc3aa3eaa60fbe94b2fa8b` |
 | `route-group-caps-final/failover/call/call.pcap` | `efbff14880857e6f4e79407f44fb29f427277c5ca2eeb763ddb7ee04de8e8082` |
+
+### Sessões simultâneas por grupo de rotas
+
+O lab23 estende o patch de reserva existente do OpenSIPS 3.6.10-1. Uma operação confere até três quotas sob o mesmo lock e incrementa os contadores somente após as três verificações. A reserva é transferida para a tupla B2BUA com os mesmos pontos de liberação usados pelos limites de trunk e IP Group. A API nativa expõe o contexto B2BUA e a criação das pernas. A retirada do patch depende de uma alternativa upstream com reserva conjunta e devolução no encerramento e no rollback. [B2B Logic do OpenSIPS 3.6](https://docs.opensips.org/manual/3-6/modules/b2b_logic/)
+
+Na primeira execução, a terceira quota recusou a chamada, mas o script devolveu o motivo do trunk porque a primeira comparação sobrescreveu o retorno. Após armazenar o retorno antes das comparações, o ensaio verificou o 503 correto com as três quotas ativas e com apenas a quota do grupo de rotas. Nas rotas 7000 e 7001, o trunk recusado pôde abrir uma sessão em outro grupo, confirmando a disponibilidade das quotas de trunk e IP Group. Um 486 devolveu a vaga para nova admissão no mesmo grupo. Dois INVITEs concorrentes por uma vaga produziram um único INVITE de saída e uma sessão NG. As capturas do ensaio registraram quatro INVITEs e quatro ofertas NG por rodada, incluindo a readmissão e o vencedor da disputa.
+
+As chamadas seguintes entregaram 200 pacotes PCMA por ponta e deixaram a lista NG vazia após BYE. No failover, o grupo reteve a vaga durante o retry. Um novo INVITE recebeu 503 e ACK sem egresso, e o CANCEL chegou ao alternativo. O chamador recebeu 200 para CANCEL e 487 para o INVITE, com a lista NG vazia ao final. As regressões de sessões por IP Group e de CAPS por grupo de rotas passaram. A rota padrão e as regras nftables e iptables foram preservadas.
+
+O pacote lab23 foi compilado em contêiner com a fonte fixada `777caadd07` e a licença do pacote OpenSIPS. O SHA-256 do pacote é `7a5b096dab705cb527b32b80bb5269f9e5d98992c61fc75c2e94dbb5f5da646e`. A VM usou os cinco módulos extraídos e verificados pelo manifesto.
+
+Para reproduzir, use `LUMINOR_LAB_P2_ROUTE_GROUP_SESSIONS=1`, `LUMINOR_LAB_P1_NUMBER=7000` ou `7001` e os módulos lab23 com `lab/run-p0-isolated.sh pcma`. Para failover, use também `LUMINOR_LAB_COMPILED=1`, `LUMINOR_LAB_REANCHOR=1` e `LUMINOR_LAB_FAILOVER_CANCEL=1` com `lab/verify-p5-failover.sh`. Execute ambos pela fila exclusiva.
+
+| Captura em `~/luminor-lab/evidence/route-group-sessions-verified/` | SHA-256 |
+| --- | --- |
+| `7000/route-group-sessions.pcap` | `5011934d5ed5ced0c2ad13598ded38d8cc655a04b90055349e865b0ea2396c89` |
+| `7001/route-group-sessions.pcap` | `727060fdafbf5a4592908dac9ad41816174b2b34121e49cb0578919c3daad64d` |
+| `7000/call.pcap` | `77fe6edeb15d118b3171c426c989a81761d08113603ee0560b70e82d6b71d50e` |
+| `7001/call.pcap` | `79a380037e2d3a9cc1cf32eba88c7396113657487ba8c8f6ba4ae7f1c7346549` |
+| `failover/call/call.pcap` | `8d70f037b96efa9b22724daccee7c1dad52c1113054c56fd0e3683a2ac2b17f4` |
