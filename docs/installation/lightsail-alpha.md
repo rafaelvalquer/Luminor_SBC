@@ -111,3 +111,9 @@ No rascunho `#4`, a API confirmou `7812345 → 345012`, `78123456 → 3456012` e
 O bundle tem SHA-256 `168aae2b750e1ad077c6fc0cb1ba383c9623e2c102993a48a5733d8666471ebf`. A API voltou com HTTP 200, preservou conta e credenciais e simulou as revisões `#1` a `#4`. O schema ficou na versão 7 e o catálogo do backup foi lido com `pg_restore --list`.
 
 Pelo túnel SSH, o Chrome exibiu os dígitos intermediários `7812345` para a entrada `(78)12.345` na revisão `#5` e a substituição por regex que resultou em `345012`. Login, inventário IPv4 e IPv6 e revogação da sessão passaram. A API confirmou HTTP 422 para entrada formatada sem política de normalização, entrada composta só por separadores e entrada com mais de 20 dígitos. O rascunho passou pelo parser e foi mantido sem publicação nas engines. O log remoto está em `~/luminor-lab/alpha-releases/update-3cf1696/update.log`.
+
+### Atualização para `e20a96f`
+
+O bundle tem SHA-256 `dadd192c985961798fb23dc997f9966677dc61737a778acb08d0a17bb41aca78`. A API voltou com HTTP 200 e preservou conta, credenciais e simulação das revisões `#1` a `#5`. O schema ficou na versão 7 e a leitura do catálogo do backup foi confirmada.
+
+A revisão de demonstração `#6` confirmou no Chrome pelo túnel `(11)3245-1234 → +551132451234`. A API também confirmou chamadas móveis e internacionais, preservou 190, 0800 e 0300 e recusou quatro entradas fora da política com HTTP 422. O parser aprovou o rascunho e as configurações das engines permaneceram iguais. Login, inventário IPv4 e IPv6 e revogação após logout passaram. O log remoto está em `~/luminor-lab/alpha-releases/update-e20a96f/update.log`.

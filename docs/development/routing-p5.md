@@ -62,6 +62,14 @@ A política valida a forma de fixos e celulares brasileiros e o DDD. Números in
 
 As rotas e tarifas usam apenas os dígitos canônicos. Para números internacionais, o Request-URI de saída inclui `+` quando a rota não tem um perfil numérico próprio. Se a rota define `number_profile`, esse perfil controla a saída sobre os dígitos canônicos. O simulador expõe o número recebido, a forma E.164 quando disponível e o usuário que será encaminhado. A autenticação usa o URI original antes da normalização.
 
+Em 01/12/2026, `lab/verify-p5-e164.sh` passou no contêiner Debian 13.7 e na Lightsail Debian 13.8 com OpenSIPS 3.6.10-1 e SIPp 3.7.3. As 11 chamadas tiveram 200 pacotes PCMA íntegros por ponta. O simulador coincidiu com cada INVITE de saída, inclusive para `(11)3245-1234 → +551132451234`, `0021442079460958 → +442079460958` e os serviços preservados 190, 0800 e 0300. Os controles de DDD inválido, prefixo incompleto e mais de 15 dígitos retornaram SIP 400 sem INVITE de saída. A Lightsail retomou o console com HTTP 200 e preservou rota, interfaces, firewall e listeners.
+
+Na VM, os registros estão em `~/luminor-lab/p5-e164-20261201/`. O SHA-256 de `result/routes.txt` é `8604370b8ee25fbd66f4e43e36822796c3e9a43c338ea826926a639f088a75b1` e o de `result/(11)3245-1234/call.pcap` é `80ffeafd387f580a6414abec50a5f3a6177086ae5dea48aade639b9d02b4b8f6`. O perfil anterior com remoção de separadores recompilou com o mesmo SHA-256 `e9b018d066a63ba5d6b1cebabe41a0a795571356b70200277e08c113c6fd4929`.
+
+A suíte anterior com 33 chamadas também passou no contêiner, com evidências em `/var/tmp/luminor-p5-e164-regression-20261201`. Os testes Go e os três testes Playwright passaram.
+
+No contêiner, `LUMINOR_LAB_COMPILED=1 LUMINOR_LAB_FAILOVER_URI_PARAMS=1 LUMINOR_LAB_FAILOVER_E164=1` com os módulos lab26 confirmou `+551132451234` no primário e no alternativo após 503. Os parâmetros de URI foram preservados, houve áudio bidirecional e a lista NG ficou vazia após o encerramento. A captura em `/var/tmp/luminor-p5-e164-failover-20261201/call/call.pcap` tem SHA-256 `5d690f10901d8dd39f7d3c53b82183a16a1e944ae7394ff25450eaab22bc96c3`.
+
 ### Substituição por regex
 
 Em `number_profiles`, declare `"reordena": {"regex_replace": {"pattern": "^78([0-9]{2})([0-9]{3,4})$", "replacement": "$20$1"}}` e referencie o perfil na rota. O padrão usa `^` e `$`, dígitos ASCII, classes `[0-9]` e capturas sem aninhamento. Classes aceitam contagem exata `{n}` ou intervalo `{m,n}`. O padrão admite até nove capturas e um elemento de comprimento variável, para que as posições dos grupos sejam determinísticas no OpenSIPS e em Python. A entrada e a saída têm no máximo 20 dígitos.
