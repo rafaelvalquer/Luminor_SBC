@@ -1,10 +1,11 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page, type Route } from "@playwright/test";
 
 const token = "test-session";
 
 async function simulateAPI(page: Page, settings: {
   role?: "admin" | "viewer";
   expiredRevisions?: boolean;
+  headerPreview?: (route: Route) => Promise<void>;
 } = {}) {
   const role = settings.role ?? "admin";
   await page.route("**/api/v1/**", async (route) => {
@@ -45,6 +46,10 @@ async function simulateAPI(page: Page, settings: {
         index: 1, name: "lo", mtu: 65536, flags: ["up", "loopback", "running"],
         addresses: [{ family: "ipv4", address: "127.0.0.1", prefix_length: 8 }],
       }] } });
+    }
+    if (path === "/api/v1/routing/simulate-headers" && settings.headerPreview) {
+      expect(request.method()).toBe("POST");
+      return settings.headerPreview(route);
     }
     if (path === "/api/v1/routing/simulate") {
       expect(request.method()).toBe("POST");
@@ -157,4 +162,99 @@ test("401 em leitura protegida remove a sessão em memória", async ({ page }) =
   await page.getByRole("button", { name: "Revisões" }).click();
   await expect(page.getByText("Sua sessão expirou. Entre novamente.")).toBeVisible();
   await expect(page.getByRole("heading", { name: "Acessar o console" })).toBeVisible();
+});
+
+async function openSimulator(page: Page) {
+  await page.goto("/");
+  await signIn(page);
+  await page.getByRole("button", { name: "Simulador de rotas" }).click();
+  await page.getByLabel("Revisão", { exact: true }).fill("12");
+  await page.getByLabel("Trunk de ingresso").fill("pbx-lab");
+}
+
+test("prévia HMR preserva mensagem colada, alterações e hashes da revisão", async ({ page }) => {
+  const marker = '<b data-fixture="sip">valor literal</b>';
+  const invite = [
+    "INVITE sip:7000@example.test SIP/2.0", "To: <sip:7000@example.test>", "CSeq: 1 INVITE",
+    "X-Lab-Result: before", "X-Lab-Private: internal", "Content-Length: 4", "", "a", "b",
+  ].join("\r\n");
+  const reply = [
+    "SIP/2.0 503 Service Unavailable", "To: <sip:7000@example.test>;tag=test", "CSeq: 1 INVITE",
+    "Content-Length: 0", "", "",
+  ].join("\n");
+  const resultInvite = invite.replace("X-Lab-Result: before\r\nX-Lab-Private: internal", `x-lab-result: after\r\nx-lab-marker: ${marker}`);
+  const resultReply = reply.replace("503 Service Unavailable", "502 Bad Gateway");
+  const hashes = { profile_sha256: "a".repeat(64), artifact_sha256: "b".repeat(64) };
+  await simulateAPI(page, { headerPreview: async (route) => {
+    const body = route.request().postDataJSON();
+    if (body.number === undefined) {
+      expect(body).toEqual({ revision_id: 12, inbound: "pbx-lab", message: invite });
+      return route.fulfill({ json: { revision_id: 12, decision: {
+        ...hashes, original: invite, result: resultInvite, errors: [],
+        added: [{ header: "x-lab-marker", before: [], after: [marker], rule: "marker" }],
+        changed: [{ header: "x-lab-result", before: ["before"], after: ["after"], rule: "normalize" }],
+        removed: [{ header: "x-lab-private", before: ["internal"], after: [], rule: null }],
+      } } });
+    }
+    expect(body).toEqual({ revision_id: 12, inbound: "pbx-lab", number: "7000", message: reply });
+    return route.fulfill({ json: { revision_id: 12, decision: {
+      ...hashes, original: reply, result: resultReply, errors: [], added: [], removed: [], changed: [],
+      status_mapping: { before: 503, after: 502 },
+    } } });
+  } });
+  await openSimulator(page);
+  const mode = page.getByLabel("Tipo de simulação");
+  await mode.selectOption("invite");
+  const message = page.getByLabel("Mensagem SIP");
+  const preview = page.getByRole("button", { name: "Gerar prévia" });
+  await expect(page.getByLabel("Número recebido")).toHaveCount(0);
+  await message.evaluate((editor, text) => {
+    const data = new DataTransfer();
+    data.setData("text/plain", text);
+    editor.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true }));
+  }, invite);
+  await message.fill(invite);
+  await preview.press("Enter");
+  await expect(page.getByRole("heading", { name: "Prévia HMR da revisão #12" })).toBeVisible();
+  expect(await page.getByLabel("Mensagem original").textContent()).toBe(invite);
+  expect(await page.getByLabel("Mensagem resultante").textContent()).toBe(resultInvite);
+  await expect(page.getByText(marker, { exact: true })).toBeVisible();
+  await expect(page.locator("b[data-fixture]")).toHaveCount(0);
+  for (const title of ["Cabeçalhos adicionados", "Cabeçalhos alterados", "Cabeçalhos removidos"]) {
+    await expect(page.getByRole("heading", { name: title })).toBeVisible();
+  }
+  await expect(page.getByText(hashes.profile_sha256, { exact: true })).toBeVisible();
+  await expect(page.getByText(hashes.artifact_sha256, { exact: true })).toBeVisible();
+
+  await mode.selectOption("response");
+  await expect(page.getByRole("heading", { name: "Prévia HMR da revisão #12" })).toHaveCount(0);
+  await page.getByLabel("Número recebido no INVITE").fill("7000");
+  await message.fill(reply);
+  await preview.click();
+  await expect(page.getByText("503 → 502", { exact: true })).toBeVisible();
+  await expect(page.getByText("Nenhum cabeçalho alterado.")).toBeVisible();
+  expect(await page.getByLabel("Mensagem resultante").textContent()).toBe(resultReply);
+});
+
+test("prévia HMR valida o tamanho em UTF-8 e exibe os detalhes do 422 como texto", async ({ page }) => {
+  const detail = 'expected a non-100 response <b data-fixture="error">to an initial INVITE</b>';
+  const message = "SIP/2.0 100 Trying\n\n";
+  await simulateAPI(page, { headerPreview: async (route) => {
+    expect(route.request().postDataJSON()).toEqual({ revision_id: 12, inbound: "pbx-lab", number: "7000", message });
+    return route.fulfill({ status: 422, json: { errors: [detail] } });
+  } });
+  await openSimulator(page);
+  await page.getByLabel("Tipo de simulação").selectOption("response");
+  await page.getByLabel("Número recebido no INVITE").fill("7000");
+  const input = page.getByLabel("Mensagem SIP");
+  const preview = page.getByRole("button", { name: "Gerar prévia" });
+  await input.fill("é".repeat(32768));
+  await preview.click();
+  await expect(page.getByRole("alert")).toContainText("65.535 bytes em UTF-8");
+  await input.fill(message);
+  await preview.click();
+  await expect(page.getByRole("alert")).toContainText("A API rejeitou os dados informados.");
+  await expect(page.getByText(detail, { exact: true })).toBeVisible();
+  await expect(page.locator("b[data-fixture]")).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Prévia HMR da revisão #12" })).toHaveCount(0);
 });

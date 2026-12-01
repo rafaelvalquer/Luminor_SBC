@@ -49,8 +49,29 @@ export type Simulation = {
   };
 };
 
+export type HeaderChange = {
+  header: string;
+  before: string[];
+  after: string[];
+  rule: string | null;
+};
+
+export type HeaderSimulation = {
+  revision_id: number;
+  decision: {
+    original: string;
+    result: string;
+    added: HeaderChange[];
+    removed: HeaderChange[];
+    changed: HeaderChange[];
+    status_mapping?: { before: number; after: number };
+    profile_sha256: string;
+    artifact_sha256: string;
+  };
+};
+
 export class APIError extends Error {
-  constructor(readonly status: number) {
+  constructor(readonly status: number, readonly details: string[] = []) {
     super(
       {
         400: "Confira os dados informados.",
@@ -71,6 +92,7 @@ export async function request<T>(path: string, options: {
   body?: object;
   method?: "POST";
   signal?: AbortSignal;
+  validationDetails?: boolean;
 } = {}): Promise<T> {
   const headers = new Headers({ Accept: "application/json" });
   if (options.token) headers.set("Authorization", `Bearer ${options.token}`);
@@ -86,7 +108,16 @@ export async function request<T>(path: string, options: {
     credentials: "omit",
     redirect: "error",
   });
-  if (!response.ok) throw new APIError(response.status);
+  if (!response.ok) {
+    const details: string[] = [];
+    if (response.status === 422 && options.validationDetails) {
+      const payload: unknown = await response.json().catch(() => null);
+      if (payload && typeof payload === "object" && "errors" in payload && Array.isArray(payload.errors)) {
+        details.push(...payload.errors.filter((entry): entry is string => typeof entry === "string"));
+      }
+    }
+    throw new APIError(response.status, details);
+  }
   if (response.status === 204) return undefined as T;
   return response.json() as Promise<T>;
 }
