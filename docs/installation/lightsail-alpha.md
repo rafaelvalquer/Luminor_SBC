@@ -117,3 +117,11 @@ Pelo túnel SSH, o Chrome exibiu os dígitos intermediários `7812345` para a en
 O bundle tem SHA-256 `dadd192c985961798fb23dc997f9966677dc61737a778acb08d0a17bb41aca78`. A API voltou com HTTP 200 e preservou conta, credenciais e simulação das revisões `#1` a `#5`. O schema ficou na versão 7 e a leitura do catálogo do backup foi confirmada.
 
 A revisão de demonstração `#6` confirmou no Chrome pelo túnel `(11)3245-1234 → +551132451234`. A API também confirmou chamadas móveis e internacionais, preservou 190, 0800 e 0300 e recusou quatro entradas fora da política com HTTP 422. O parser aprovou o rascunho e as configurações das engines permaneceram iguais. Login, inventário IPv4 e IPv6 e revogação após logout passaram. O log remoto está em `~/luminor-lab/alpha-releases/update-e20a96f/update.log`.
+
+### Atualização de segurança para 67fd446
+
+O bundle de `67fd4469d1eeab60b77c2175687cb3b35f0d5007` tem SHA-256 `e28dec0554832e174b2e53537ba8d2335613255e3a74347f72d045849bca67cb`. A instalação usou o bloqueio da fila, registrou schema 7 e confirmou o target habilitado e os três serviços ativos. A API respondeu HTTP 200 em `127.0.0.1:8080`. O PostgreSQL continuou acessível pelo socket Unix. A VM tinha 622 MiB disponíveis após a atualização.
+
+A comparação agregada de estado foi inconclusiva e incluía dados voláteis de duração dos endereços. O instalador confirmou a preservação de interfaces, rota padrão, estado e hashes das engines. Em verificação independente, a rota e as regras de nftables e iptables conferiram com o baseline E.164. A credencial existente autenticou no Chrome pelo túnel. O catálogo do backup anterior listou usuários e revisões. A restauração completa permanece na matriz.
+
+HTTP, login, inventário IPv4 e IPv6, histórico, validação e simulação passaram. O Chrome confirmou `pbx / 7000 → operator_a` na revisão de demonstração `#7` e HTTP 401 para o token revogado após logout. A consulta administrativa refletiu a indisponibilidade das engines durante o ensaio. O catálogo está em `~/luminor-lab/packages/alpha-67fd4469d1eeab60b77c2175687cb3b35f0d5007/backup-catalog.txt`.

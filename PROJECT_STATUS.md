@@ -4,7 +4,7 @@ O [Adaptive Media Engine](docs/architecture/adaptive-media-engine.md) integra o 
 
 A Lightsail `luminor-sbc-lab` está disponível para regressões funcionais em fila exclusiva. A execução com lab18.1 confirmou encaminhamento e filtragem RTP em kernel, operação das unidades systemd em userspace e regressões de SIP/TLS, SDES, NAT, DTMF, G.729 e failover. [Evidências da nova VM](docs/development/lightsail-lab18.md)
 
-O checkpoint Quality First inclui os gates QG1–QG10, a revisão inicial das engines e as regressões locais. A revisão `67fd446` corrigiu os 33 achados alcançáveis na base Go anterior e passou na análise dos seis executáveis e na integração isolada com PostgreSQL. O Caller ID da P5 tem revisão arquitetural registrada. [Gates e checkpoint](docs/development/quality-first.md) · [Dívida técnica](docs/development/technical-debt.md) · [Caller ID](docs/architecture/sip-caller-id.md)
+O checkpoint Quality First inclui os gates QG1–QG10, a revisão inicial das engines e as regressões locais. A revisão `67fd446` corrigiu os 33 achados alcançáveis na base Go anterior, passou na análise dos seis executáveis e está ativa no console Alpha da Lightsail. A validação pelo túnel confirmou login, logout, inventário, revisão e simulação. O Caller ID da P5 tem revisão arquitetural registrada. [Gates e checkpoint](docs/development/quality-first.md) · [Atualização Alpha](docs/installation/lightsail-alpha.md#atualização-de-segurança-para-67fd446) · [Caller ID](docs/architecture/sip-caller-id.md)
 
 | Phase | Task | Status | Implementation | Tests | Evidence | Blockers | Next Steps |
 | --- | --- | --- | --- | --- | --- | --- | --- |
