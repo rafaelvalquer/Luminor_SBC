@@ -69,7 +69,7 @@ def check_session_capacity(caller, category):
     print(f"PASS: pending retry retained the {category} slot and media session {active[0]}", flush=True)
 
 
-def cancel_call(callee_ip, number="7000", before_cancel=None):
+def cancel_call(callee_ip, number="7000", before_cancel=None, expected_payload=None):
     uri = f"sip:{number}@{SBC[0]}:{SBC[1]}"
     identifier = uuid.uuid4().hex
     source = f"From: <sip:lab@{CALLER[0]}>;tag={identifier}"
@@ -89,6 +89,10 @@ def cancel_call(callee_ip, number="7000", before_cancel=None):
         invite, peer = callee.recvfrom(8192)
         if not invite.startswith(b"INVITE ") or f"c=IN IP4 {SBC[0]}\r\n".encode() not in invite:
             raise RuntimeError("callee did not receive a media-anchored initial INVITE")
+        if expected_payload is not None:
+            audio, = [line.split() for line in invite.splitlines() if line.startswith(b"m=audio ")]
+            if audio[3:] != [str(expected_payload).encode("ascii")]:
+                raise RuntimeError(f"unexpected egress audio payloads: {audio[3:]}")
         answer(callee, invite, peer, "100 Trying")
         provisional = caller.recv(8192)
         if not provisional.startswith(b"SIP/2.0 1") or reply_fields(provisional)["call-id"] != call_id:

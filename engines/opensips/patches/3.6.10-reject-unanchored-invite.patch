@@ -48,3 +48,25 @@
  }
  
  static void rtp_relay_b2b_new_local(struct cell* t, int type, struct tmcb_params *ps)
+--- a/modules/b2b_logic/logic.c
++++ b/modules/b2b_logic/logic.c
+@@ -3099,7 +3099,19 @@
+ 
+ 	if(client_id == NULL)
+ 	{
++		str reason = str_init("Call Setup Unavailable");
++		b2b_rpl_data_t reply = {
++			.et = B2B_SERVER,
++			.b2b_key = &tuple->servers[0]->key,
++			.dlginfo = tuple->servers[0]->dlginfo,
++			.method = METHOD_INVITE,
++			.code = 503,
++			.text = &reason,
++		};
++
+ 		LM_ERR("failed to create new b2b client instance\n");
++		/* Complete the INVITE before entity cleanup would report a timeout. */
++		b2b_api.send_reply(&reply);
+ 		goto error;
+ 	}
+ 

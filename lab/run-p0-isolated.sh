@@ -135,10 +135,6 @@ if [[ ${3:-} != --inside ]]; then
     fi
     exec unshare --net -- "$BASH" "$0" "$mode" "$out" --inside
 fi
-if [[ -n $candidate ]]; then
-    [[ $(readlink /proc/self/ns/mnt) != "$(readlink /proc/1/ns/mnt)" && -x $candidate ]] || exit 2
-    mount --bind -- "$(realpath -e -- "$candidate")" /usr/bin/rtpengine
-fi
 if [[ $(readlink /proc/self/ns/net) == "$(readlink /proc/1/ns/net)" ]] ||
    [[ $(ip -o link show | wc -l) != 1 ]]; then
     echo 'Lab requires a new namespace containing only loopback' >&2
@@ -146,12 +142,9 @@ if [[ $(readlink /proc/self/ns/net) == "$(readlink /proc/1/ns/net)" ]] ||
 fi
 cd -- "$repo"
 mkdir -m 0700 -- "$out"
-installed_media_dir=/usr/lib/luminor/sbc/rtpengine
-if [[ -n $candidate && -f $installed_media_dir/rtpengine && -f $installed_media_dir/SHA256SUMS ]]; then
-    hash=$(sha256sum -- "$candidate")
-    printf '%s  rtpengine\n' "${hash%% *}" > "$out/candidate-rtpengine.sha256"
-    mount --bind -- "$(realpath -e -- "$candidate")" "$installed_media_dir/rtpengine"
-    mount --bind -- "$out/candidate-rtpengine.sha256" "$installed_media_dir/SHA256SUMS"
+if [[ -n $candidate ]]; then
+    source lab/bind-rtpengine-candidate.sh
+    bind_rtpengine_candidate "$candidate" "$out"
 fi
 for address in 192.168.56.10 192.168.56.20 "$uas_ip" 192.168.56.40; do
     ip address add "$address/32" dev lo
@@ -488,14 +481,16 @@ if [[ $p2_caps == 1 || $p2_global_caps != 0 || $p2_route_check != 0 || ( $p2_ses
     fi
     if [[ $p2_caps == 1 || $p2_global_caps != 0 || $p2_route_caps == 1 || $p2_direction == caps ]]; then sleep 1.1; fi
 fi
-if [[ $p2_limits == cancel ]]; then
+if [[ $p2_limits == cancel || $p2_codec_quota == 1 ]]; then
     tcpdump --immediate-mode -ni lo -U -s0 -w "$out/cancel.pcap" 'udp port 5060 or udp port 2223' \
         > "$out/tcpdump.log" 2>&1 &
     capture=$!
     pids+=("$capture")
     sleep .25
     kill -0 "$capture"
-    python3 lab/check-p2-rtp-limits.py sip-cancel --number "$number" | tee "$out/cancel.jsonl"
+    cancel_case=sip-cancel
+    if [[ $p2_codec_quota == 1 ]]; then cancel_case=codec-cancel; fi
+    python3 lab/check-p2-rtp-limits.py "$cancel_case" --number "$number" | tee "$out/cancel.jsonl"
     kill -TERM "$capture"
     wait "$capture"
     tshark -r "$out/cancel.pcap" -Y 'udp.port == 2223' -T fields -e udp.payload |
@@ -523,6 +518,8 @@ with open(sys.argv[1]) as f:
 with open(sys.argv[2]) as f:
     assert f.read().splitlines() == [released["egress_call_id"]]
 print("PASS: only the pending INVITE reached an egress trunk")' "$out/cancel.jsonl" "$out/cancel-egress.txt"
+fi
+if [[ $p2_limits == cancel ]]; then
     recovery_uac=192.168.56.41
     if [[ $p2_sessions == 1 ]]; then recovery_uac=192.168.56.10; fi
     LUMINOR_LAB_UAC_IP=$recovery_uac bash "$repo/lab/sipp/verify-published-call.sh" \

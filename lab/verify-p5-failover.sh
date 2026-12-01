@@ -4,7 +4,11 @@ set -euo pipefail
 umask 077
 out=$(realpath -m -- "${1:?use a new evidence directory}")
 repo=$(cd -- "$(dirname -- "$0")/.." && pwd)
+candidate=${LUMINOR_LAB_RTPENGINE_BINARY:-}
 if [[ ${2:-} != --inside ]]; then
+    if [[ -n $candidate ]]; then
+        exec unshare --net --mount --propagation private -- "$BASH" "$0" "$out" --inside
+    fi
     exec unshare --net -- "$BASH" "$0" "$out" --inside
 fi
 [[ $(stat -Lc %i /proc/self/ns/net) != "$(stat -Lc %i /proc/1/ns/net)" ]]
@@ -15,6 +19,10 @@ retries=${LUMINOR_LAB_FAILOVER_RETRIES:-1}
 exhaust=${LUMINOR_LAB_FAILOVER_EXHAUST:-0}
 early=${LUMINOR_LAB_FAILOVER_EARLY:-0}
 cancel=${LUMINOR_LAB_FAILOVER_CANCEL:-0}
+codec_quota=${LUMINOR_LAB_FAILOVER_CODEC_QUOTA:-0}
+[[ $codec_quota == 0 || ( $codec_quota == 1 && $cancel == 1 && -n $candidate &&
+    ${LUMINOR_LAB_P2_TRUNK_SESSIONS:-0} == 0 && ${LUMINOR_LAB_P2_ROUTE_GROUP_SESSIONS:-0} == 0 &&
+    ${LUMINOR_LAB_P2_DIRECTION:-0} == 0 ) ]]
 silent=${LUMINOR_LAB_FAILOVER_SILENT:-0}
 [[ $silent == 0 || ( $silent == 1 && ${LUMINOR_LAB_COMPILED:-0} == 1 && $retries == 1 &&
     $cancel == 0 && $early == 0 && $exhaust == 0 && ${LUMINOR_LAB_SIP_TRANSPORT:-udp} == udp ) ]]
@@ -74,6 +82,10 @@ fi
 [[ $cancel == 0 || ( $cancel == 1 && $early == 0 && $exhaust == 0 && $retries == 1 && ${LUMINOR_LAB_COMPILED:-0} == 1 ) ]]
 if [[ $retries == 2 ]]; then ip addr add 192.168.56.32/32 dev lo; fi
 mkdir -- "$out"
+if [[ -n $candidate ]]; then
+    source "$repo/lab/bind-rtpengine-candidate.sh"
+    bind_rtpengine_candidate "$candidate" "$out"
+fi
 orphan=${LUMINOR_LAB_ORPHAN_EXPIRY:-0}
 render_options=()
 launcher_options=()
@@ -231,6 +243,24 @@ local_route {
 (directory / 'opensips.cfg').write_text(config)
 PY
 fi
+if [[ $codec_quota == 1 ]]; then
+    printf '\nmax-codec-transcoding-sessions = 1\n' >> "$out/config/rtpengine.conf"
+    python3 - "$out/config/opensips.cfg" <<'PY'
+from pathlib import Path
+import sys
+
+path = Path(sys.argv[1])
+cfg = path.read_text()
+engage = 'rtp_relay_engage("rtpengine")'
+initial = '    if (!' + engage + ') {'
+retry = '        ' + engage + ';'
+flags = '$rtp_relay = "replace-origin replace-session-connection codec-mask-PCMA codec-transcode-G729";'
+if cfg.count(initial) != 1 or cfg.count(retry) != 1:
+    raise SystemExit("expected distinct initial and retry media routes")
+path.write_text(cfg.replace(initial, '    ' + flags + '\n' + initial)
+                .replace(retry, '        ' + flags + '\n' + retry))
+PY
+fi
 modules=${LUMINOR_LAB_MODULE_DIR:-/usr/lib/x86_64-linux-gnu/opensips/modules}
 engine= primary= alternate= capture= proxy= call=
 cleanup() {
@@ -323,7 +353,10 @@ if [[ ${LUMINOR_LAB_EXPECT_BLOCK:-0} == 1 || $status == 486 || $exhaust == 1 || 
     capture=$!
     sleep .25
     kill -0 "$capture"
-    if [[ $cancel == 1 ]]; then
+    if [[ $codec_quota == 1 ]]; then
+        python3 "$repo/lab/check-p2-rtp-limits.py" codec-cancel --callee-ip 192.168.56.31 > "$out/call-results.txt" 2>&1 ||
+            call_exit=$?
+    elif [[ $cancel == 1 ]]; then
         quota_check=()
         if [[ ${LUMINOR_LAB_P2_TRUNK_SESSIONS:-0} == 1 ]]; then
             quota_check=(--check-session-capacity)
@@ -438,8 +471,13 @@ if [[ $transport == tls ]]; then
 else
 status_filter="sip.Status-Code == $status || sip.Status-Code == $caller_status"
 if [[ $cancel == 1 && ( ${LUMINOR_LAB_P2_TRUNK_SESSIONS:-0} == 1 || ${LUMINOR_LAB_P2_ROUTE_GROUP_SESSIONS:-0} == 1 ||
-        ${LUMINOR_LAB_P2_DIRECTION:-0} == sessions ) ]]; then
-    denied=$(sed -n 's/^quota_rejected_call_id=//p' "$out/call-results.txt")
+        ${LUMINOR_LAB_P2_DIRECTION:-0} == sessions || $codec_quota == 1 ) ]]; then
+    if [[ $codec_quota == 1 ]]; then
+        [[ $call_exit == 0 ]] || exit "$call_exit"
+        denied=$(python3 -c 'import json, sys; print(json.loads(sys.stdin.readline())["rejected_call_id"])' < "$out/call-results.txt")
+    else
+        denied=$(sed -n 's/^quota_rejected_call_id=//p' "$out/call-results.txt")
+    fi
     [[ $denied =~ ^[a-f0-9]{32}@192\.168\.56\.10$ ]]
     tshark -r "$out/call/call.pcap" -Y "sip.Call-ID == \"$denied\" && sip.CSeq.seq == 1 && \
         ((ip.src == 192.168.56.20 && ip.dst == 192.168.56.10 && sip.Status-Code == 503 && sip.CSeq.method == \"INVITE\") || \

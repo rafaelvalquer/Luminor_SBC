@@ -632,3 +632,25 @@ Para repetir, use `LUMINOR_LAB_P2_CODEC_QUOTA=1`, `LUMINOR_LAB_RTPENGINE_BINARY`
 | Contêiner `/var/tmp/luminor-rtpengine-lab25.2-local/evidence/call.pcap` | `b071a5bdc8c5d102d96535bd5905632dd6f9e55946d63dc2ccb5805e9bfe4453` |
 | Contêiner `/var/tmp/luminor-rtpengine-lab25.2-local/pcma-default/call.pcap` | `91df64012c618c4eb5a0e0413f217c33481e3e84ed94e4f6b359ff892442b54a` |
 | Contêiner `/var/tmp/luminor-rtpengine-lab25.2-local/strict-dtmf/call.pcap` | `ea96cc9f5f5df87b12cf35c5c2f2c432a8113332d6f45ebc087f16a3c60fd259` |
+
+### CANCEL e failover com quota de transcoding
+
+Na Lightsail Debian 13.7, o RTPengine lab25.2 operou com uma vaga para pedidos explícitos de transcoding. No caso direto, o INVITE pendente ofereceu G.729 ao tronco, e a tentativa concorrente recebeu 503 sem INVITE de saída. O CANCEL completou nas duas pernas, com 200, 487 e ACK correlacionados. O PCAP confirmou o `delete` NG da sessão. Uma nova oferta NG ocupou a vaga após o CANCEL e a chamada SIP seguinte entregou 200 pacotes PT8 ao chamador e 200 PT18 ao tronco, com os tons esperados.
+
+No controle com OpenSIPS lab24, a perna primária devolveu 503 e o B2BUA ofereceu G.729 ao alternativo. Com o alternativo pendente, a segunda tentativa foi recusada pelo RTPengine antes do egresso, mas recebeu 408 SIP. A limpeza de `b2b_process_scenario_init` descartava a entidade de ingresso sem resposta final. O destrutor enviava 408, e o TM recusava o 503 posterior do script.
+
+O OpenSIPS lab26 estende o patch de rejeição de oferta sem ancoragem. Quando a criação do cliente falha durante a inicialização de um cenário B2B, o módulo envia 503 pela entidade de ingresso antes de descartá-la. O compilador consulta `$T_reply_code` para emitir a resposta de contingência somente quando ainda cabe uma resposta final. O abort de admissão continua independente dessa consulta. A solução poderá ser retirada quando o upstream oferecer tratamento equivalente para falhas síncronas de criação do cliente. [Estado das respostas no TM](https://docs.opensips.org/manual/3-6/modules/tm/#pv_T_reply_code)
+
+Na repetição, a perna primária devolveu 503 remoto, o alternativo recebeu INVITE com PT18 e uma segunda chamada recebeu um único 503 local com ACK e sem egresso. O CANCEL chegou ao alternativo. O chamador recebeu 200 para CANCEL e 487 para INVITE. O relay ficou vazio e admitiu uma nova oferta de transcoding. A confirmação vale para a ocupação da vaga enquanto o alternativo está pendente. A transição do primário para o alternativo pode excluir o objeto de mídia e adquirir outra vaga. A escolha de uma rota compatível após uma recusa inicial do NG continua pendente, assim como a cobertura de transcoding implícito.
+
+A regressão repetiu o CANCEL com quota de trunk, as regras HMR em falhas finais, o encaminhamento para o alternativo após timeout real e a recusa por limite total do RTPengine. O lab26 foi compilado em contêiner com OpenSIPS 3.6.10-1, revisão `777caadd07`, e SHA-256 de pacote `576dc1311ef56fc2ce7b499b9fd728005b2214fe49634d368db899728e70fca1`. Os cinco módulos foram extraídos e verificados pelo manifesto na VM.
+
+Use os módulos lab26 e `LUMINOR_LAB_RTPENGINE_BINARY` apontando para o daemon lab25.2 verificado. Para o CANCEL direto, use `LUMINOR_LAB_P2_CODEC_QUOTA=1` com `lab/run-p0-isolated.sh g729`. Para o alternativo, use `LUMINOR_LAB_FAILOVER_CODEC_QUOTA=1`, `LUMINOR_LAB_COMPILED=1`, `LUMINOR_LAB_REANCHOR=1` e `LUMINOR_LAB_FAILOVER_CANCEL=1` com `lab/verify-p5-failover.sh`.
+
+| Captura em `~/luminor-lab/evidence/` | SHA-256 |
+| --- | --- |
+| `codec-quota-lifecycle/failover/call/call.pcap` (controle lab24) | `76b79b8150a487c480964542a2a65cdf2e5cfbdd7425741a7db6820dfe57cc75` |
+| `codec-quota-lab26-final/direct/cancel.pcap` | `4170c773d80c542c678f6b346c00926a99f3abd086c96802deb88b76eda3b61f` |
+| `codec-quota-lab26-final/direct/call.pcap` | `ec4f92d5811b728cbbd9850056aaae34f8008413dc6156032269f7a282da2c72` |
+| `codec-quota-lab26-final/codec/call/call.pcap` | `fdf44e983c4a824a0f09f86199e138c4706db40abf1abf35d79b3e1fb89a6f86` |
+| `codec-quota-lab26-final/timeout/call/call.pcap` | `cfefaa9a99d772c40d40727c98355649d111fa6c6ab49cfdd5b2d3931fff6337` |

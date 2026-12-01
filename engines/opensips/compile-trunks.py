@@ -1651,6 +1651,8 @@ event_route[E_RTPENGINE_NOTIFICATION] {
                                 f'modparam("b2b_logic", "local_session_buckets", {bucket_count})\n', 1)
         config = re.sub(r'(?m)^( +)(send_reply\(503, "(?:Media Relay|Call Setup) Unavailable"\);)',
                         r'\1b2b_abort_session();\n\1\2', config)
+    config = re.sub(r'(?m)^( +)(send_reply\(503, "Call Setup Unavailable"\);)$',
+                    r'\1if ($T_reply_code < 200) {\n\1    \2\n\1}', config)
     limited_conditions = [f'$var(ingress_trunk) == "{name}"' for name in sorted(caps)]
     if route_group_caps:
         limited_conditions.append('$var(route_group_max_caps) > 0')

@@ -10,7 +10,7 @@ import time
 import uuid
 
 from rtpengine_ng import exchange, request
-from sip_cancel import cancel_call
+from sip_cancel import CALLER, cancel_call, finish, invite
 
 
 def sip_saturation(number):
@@ -95,6 +95,39 @@ def codec_offer(call_id, transcode, to_tag=None):
 
 def codec_denied(reply):
     return reply.get("result") == "load limit" and reply.get("message") == "Codec transcoding session limit reached"
+
+
+def codec_cancel(callee):
+    if request("list")["calls"]:
+        raise RuntimeError("expected an empty relay before the CANCEL scenario")
+    held = []
+
+    def check_pending(caller):
+        active, = request("list")["calls"]
+        held.append(active)
+        blocked = invite("7000", CALLER[0])
+        caller.send(blocked[0])
+        finish(caller, blocked, 503)
+        if request("list")["calls"] != [active]:
+            raise RuntimeError("saturation changed the media session of the pending INVITE")
+        rejected = blocked[3].split(": ", 1)[1]
+        print(json.dumps({"case": "codec-cancel-saturated", "rejected_call_id": rejected, "session": active}))
+
+    egress = cancel_call(callee, before_cancel=check_pending, expected_payload=18)
+    end = time.monotonic() + 2
+    while (active := request("list")["calls"]) and time.monotonic() < end:
+        time.sleep(.025)
+    if active:
+        raise RuntimeError(f"CANCEL did not clear the pending media session: {active}")
+    recovered = "luminor-codec-after-cancel-" + uuid.uuid4().hex
+    response = codec_offer(recovered, True)
+    if response.get("result") != "ok":
+        raise RuntimeError(f"CANCEL did not return the codec slot: {response}")
+    codec_delete(recovered)
+    if request("list")["calls"]:
+        raise RuntimeError("codec CANCEL probe left media sessions")
+    print(json.dumps({"case": "codec-cancel-released", "session": held[0], "egress_call_id": egress,
+                      "calls": [], "readmitted": recovered}))
 
 
 def codec_delete(call_id):
@@ -191,8 +224,9 @@ def codec_race():
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("scenario", choices=("saturated", "sip-saturated", "sip-cancel", "expire",
-                                            "codec-saturation", "codec-race"))
+                                            "codec-saturation", "codec-race", "codec-cancel"))
     parser.add_argument("--number", choices=("7000", "7001"), default="7000")
+    parser.add_argument("--callee-ip", choices=("192.168.56.30", "192.168.56.31"), default="192.168.56.30")
     args = parser.parse_args()
     if os.stat("/proc/self/ns/net").st_ino == os.stat("/proc/1/ns/net").st_ino:
         parser.exit(1, "Run the test only in an isolated net namespace\n")
@@ -207,6 +241,9 @@ def main():
         return
     if args.scenario == "codec-race":
         codec_race()
+        return
+    if args.scenario == "codec-cancel":
+        codec_cancel(args.callee_ip)
         return
     calls = request("list")["calls"]
     call_id = "luminor-test-" + uuid.uuid4().hex
