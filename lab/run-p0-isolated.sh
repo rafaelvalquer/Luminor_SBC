@@ -46,6 +46,9 @@ if [[ $sip_info == convert || $sip_info == unnegotiated ]]; then
 fi
 limits=()
 p2_limits=${LUMINOR_LAB_P2_LIMITS:-0}
+p2_codec_quota=${LUMINOR_LAB_P2_CODEC_QUOTA:-0}
+[[ $p2_codec_quota == 0 ||
+    ( $p2_codec_quota == 1 && $mode == g729 && $p2_limits == 0 && -n $candidate ) ]] || exit 2
 p2_caps=${LUMINOR_LAB_P2_CAPS:-0}
 p2_global_caps=${LUMINOR_LAB_P2_GLOBAL_CAPS:-0}
 p2_route_caps=${LUMINOR_LAB_P2_ROUTE_GROUP_CAPS:-0}
@@ -143,10 +146,17 @@ if [[ $(readlink /proc/self/ns/net) == "$(readlink /proc/1/ns/net)" ]] ||
 fi
 cd -- "$repo"
 mkdir -m 0700 -- "$out"
+installed_media_dir=/usr/lib/luminor/sbc/rtpengine
+if [[ -n $candidate && -f $installed_media_dir/rtpengine && -f $installed_media_dir/SHA256SUMS ]]; then
+    hash=$(sha256sum -- "$candidate")
+    printf '%s  rtpengine\n' "${hash%% *}" > "$out/candidate-rtpengine.sha256"
+    mount --bind -- "$(realpath -e -- "$candidate")" "$installed_media_dir/rtpengine"
+    mount --bind -- "$out/candidate-rtpengine.sha256" "$installed_media_dir/SHA256SUMS"
+fi
 for address in 192.168.56.10 192.168.56.20 "$uas_ip" 192.168.56.40; do
     ip address add "$address/32" dev lo
 done
-if [[ $p2_caps == 1 || $p2_global_caps != 0 || $p2_route_check != 0 || $p2_sessions == 1 ]] ||
+if [[ $p2_caps == 1 || $p2_global_caps != 0 || $p2_route_check != 0 || $p2_sessions == 1 || $p2_codec_quota == 1 ]] ||
    { ((${#limits[@]})) && [[ -n ${LUMINOR_LAB_P1_NUMBER:-} ]]; }; then
     ip address add 192.168.56.41/32 dev lo
 fi
@@ -209,6 +219,10 @@ python3 lab/render-p0.py --uac 192.168.56.10 --sbc 192.168.56.20 --uas "$uas_ip"
     --media "$mode" --out "$out/config" "${media_options[@]}"
 if [[ $dtmf_notify == 1 ]]; then
     echo 'dtmf-log-dest = 127.0.0.1:41999' >> "$out/config/rtpengine.conf"
+fi
+if [[ $p2_codec_quota == 1 ]]; then
+    printf '\nmax-codec-transcoding-sessions = 1\ntimeout = 8\nsilent-timeout = 8\noffer-timeout = 4\n' >> "$out/config/rtpengine.conf"
+    sed -i 's/if ($si != "192.168.56.10") {/if ($si != "192.168.56.10" \&\& $si != "192.168.56.41") {/' "$out/config/opensips.cfg"
 fi
 cp lab/sipp/p0-*.xml "$out/"
 if [[ -n ${LUMINOR_LAB_P1_NUMBER:-} ]]; then
@@ -648,6 +662,9 @@ with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as client:
 PY
 fi
 sip_saturation_status=0
+if [[ $p2_codec_quota == 1 ]]; then
+    python3 "$repo/lab/check-p2-rtp-limits.py" codec-saturation | tee codec-saturation.jsonl
+fi
 if ((${#limits[@]})); then
     python3 "$repo/lab/check-p2-rtp-limits.py" saturated | tee relay-saturation.json
     if [[ -n ${LUMINOR_LAB_P1_NUMBER:-} ]]; then
@@ -667,6 +684,9 @@ fi
 sleep .25
 kill -TERM "$capture"
 wait "$capture"
+if [[ $p2_codec_quota == 1 ]]; then
+    python3 "$repo/lab/check-p2-rtp-limits.py" codec-race | tee codec-race.json
+fi
 if [[ $p2_sessions == 1 ]]; then
     bash "$repo/lab/sipp/verify-published-call.sh" "$out/trunk-session-after-bye" 192.168.56.20 "$number" "$uas_ip" \
         | tee trunk-session-after-bye.log

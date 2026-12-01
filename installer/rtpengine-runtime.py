@@ -69,6 +69,11 @@ def command(config, mode):
         raise ValueError("select KERNEL with LUMINOR_MEDIA_MODE instead of setting no-fallback")
     binary = media_binary()
     launch = [binary, f"--config-file={config}", "--foreground", "--log-stderr", "--nftables-chain="]
+    codec_quota = section.get("max-codec-transcoding-sessions")
+    if codec_quota is not None:
+        if not re.fullmatch(r"-1|[0-9]{1,10}", codec_quota) or int(codec_quota) > 2147483647:
+            raise ValueError("max-codec-transcoding-sessions must be -1 or a nonnegative signed 32-bit integer")
+        launch.append(f"--max-codec-transcoding-sessions={codec_quota}")
     if mode == "USERSPACE":
         return launch + ["--table=-1"], "userspace requested"
 

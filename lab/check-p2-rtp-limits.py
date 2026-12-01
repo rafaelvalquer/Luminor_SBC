@@ -1,9 +1,11 @@
 """Send transient NG offers in the isolated P2 relay test namespace."""
 
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import json
 import os
 import socket
+from threading import Barrier
 import time
 import uuid
 
@@ -78,9 +80,118 @@ def sip_cancel_recovery(number):
                       "seconds_from_invite": round(elapsed, 3), "calls": []}))
 
 
+def codec_offer(call_id, transcode, to_tag=None):
+    message = {
+        "command": "offer", "call-id": call_id, "from-tag": "lab-offer", "supports": ["load limit"],
+        "sdp": "v=0\r\no=lab 1 1 IN IP4 192.168.56.40\r\ns=codec-cac\r\nc=IN IP4 192.168.56.40\r\n"
+               "t=0 0\r\nm=audio 24000 RTP/AVP 8\r\na=rtpmap:8 PCMA/8000\r\n",
+    }
+    if transcode:
+        message["codec"] = {"mask": ["PCMA"], "transcode": ["G729"]}
+    if to_tag is not None:
+        message["to-tag"] = to_tag
+    return exchange(message)
+
+
+def codec_denied(reply):
+    return reply.get("result") == "load limit" and reply.get("message") == "Codec transcoding session limit reached"
+
+
+def codec_delete(call_id):
+    reply = exchange({"command": "delete", "call-id": call_id, "from-tag": "lab-offer", "delete delay": 0})
+    if reply.get("result") != "ok":
+        raise RuntimeError(f"could not delete lab session: {reply}")
+
+
+def has_transcoding(call_id):
+    reply = exchange({"command": "query", "call-id": call_id})
+    if reply.get("result") != "ok":
+        raise RuntimeError(f"could not query session: {reply}")
+    return any("transcoding" in media.get("flags", ())
+               for tag in reply["tags"].values() for media in tag.get("medias", ()))
+
+
+def codec_saturation():
+    original, = request("list")["calls"]
+    if not has_transcoding(original):
+        raise RuntimeError("original SIP call is not transcoding")
+    sip_saturation("7000")
+    bridge = "luminor-bridge-" + uuid.uuid4().hex
+    offer = codec_offer(bridge, False)
+    if offer.get("result") != "ok":
+        raise RuntimeError(f"bridge offer was refused while transcoding was saturated: {offer}")
+    try:
+        answer = exchange({
+            "command": "answer", "call-id": bridge, "from-tag": "lab-offer", "to-tag": "lab-answer",
+            "sdp": "v=0\r\no=lab 1 1 IN IP4 192.168.56.30\r\ns=bridge\r\nc=IN IP4 192.168.56.30\r\n"
+                   "t=0 0\r\nm=audio 24002 RTP/AVP 8\r\na=rtpmap:8 PCMA/8000\r\n",
+        })
+        if answer.get("result") != "ok" or has_transcoding(bridge):
+            raise RuntimeError(f"bridge failed or unexpectedly transcoded: {answer}")
+        rejected = codec_offer(bridge, True)
+        if not codec_denied(rejected) or has_transcoding(bridge) or not has_transcoding(original):
+            raise RuntimeError(f"recusal changed an established call or returned the wrong result: {rejected}")
+        if set(request("list")["calls"]) != {original, bridge}:
+            raise RuntimeError("unexpected session list while the transcoding call and bridge coexist")
+    finally:
+        codec_delete(bridge)
+    print(json.dumps({"case": "codec-saturation", "transcoding_preserved": original, "bridge_preserved": bridge,
+                      "renegotiation_rejected": rejected}))
+
+
+def codec_race():
+    if request("list")["calls"]:
+        raise RuntimeError("SIP BYE did not clear the original relay session")
+    bridge = "luminor-bad-dialogue-" + uuid.uuid4().hex
+    if codec_offer(bridge, False).get("result") != "ok":
+        raise RuntimeError("could not create the bridge used to test reservation rollback")
+    try:
+        malformed = codec_offer(bridge, True, "lab-offer")
+        if malformed.get("error-reason") != "Invalid dialogue association":
+            raise RuntimeError(f"expected a failed dialogue lookup: {malformed}")
+        if request("list")["calls"] != [bridge] or has_transcoding(bridge):
+            raise RuntimeError("failed dialogue lookup changed the bridge")
+        probe = "luminor-codec-probe-" + uuid.uuid4().hex
+        if codec_offer(probe, True).get("result") != "ok":
+            raise RuntimeError("failed bridge negotiation did not return the reserved slot")
+        codec_delete(probe)
+    finally:
+        codec_delete(bridge)
+    ids = ["luminor-codec-" + uuid.uuid4().hex for _ in range(2)]
+    barrier = Barrier(2, timeout=2)
+
+    def offer(call_id):
+        barrier.wait()
+        return codec_offer(call_id, True)
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        replies = list(executor.map(offer, ids))
+    winner, = [call for call, reply in zip(ids, replies) if reply.get("result") == "ok"]
+    loser, = [reply for reply in replies if codec_denied(reply)]
+    if request("list")["calls"] != [winner]:
+        raise RuntimeError(f"expected only the winning codec offer to be published: {replies}")
+    if codec_offer(winner, True).get("result") != "ok" or request("list")["calls"] != [winner]:
+        raise RuntimeError("same Call-ID unexpectedly required another slot")
+    # The unanswered winning offer expires and the releasing path must allow a new offer.
+    deadline = time.monotonic() + 15
+    while (active := request("list")["calls"]) and time.monotonic() < deadline:
+        time.sleep(.1)
+    if active:
+        raise RuntimeError(f"unanswered codec offer did not expire: {active}")
+    retry_id = "luminor-codec-" + uuid.uuid4().hex
+    retry = codec_offer(retry_id, True)
+    if retry.get("result") != "ok":
+        raise RuntimeError(f"codec slot did not recover after offer timeout: {retry}")
+    codec_delete(retry_id)
+    if request("list")["calls"]:
+        raise RuntimeError("codec race left a session")
+    print(json.dumps({"case": "codec-race", "winner": winner, "rejected": loser, "readmitted_after_timeout": True}))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("scenario", choices=("saturated", "sip-saturated", "sip-cancel", "expire"))
+    parser.add_argument("scenario", choices=("saturated", "sip-saturated", "sip-cancel", "expire",
+                                            "codec-saturation", "codec-race"))
     parser.add_argument("--number", choices=("7000", "7001"), default="7000")
     args = parser.parse_args()
     if os.stat("/proc/self/ns/net").st_ino == os.stat("/proc/1/ns/net").st_ino:
@@ -90,6 +201,12 @@ def main():
         return
     if args.scenario == "sip-cancel":
         sip_cancel_recovery(args.number)
+        return
+    if args.scenario == "codec-saturation":
+        codec_saturation()
+        return
+    if args.scenario == "codec-race":
+        codec_race()
         return
     calls = request("list")["calls"]
     call_id = "luminor-test-" + uuid.uuid4().hex

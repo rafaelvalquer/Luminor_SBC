@@ -1,0 +1,273 @@
+--- a/include/main.h
++++ b/include/main.h
+@@ -39,6 +39,7 @@
+ 
+ 	int			kernel_table;
+ 	int			max_sessions;
++	int			max_codec_transcoding_sessions;
+ 	int			timeout;
+ 	int			silent_timeout;
+ 	int			final_timeout;
+--- a/daemon/main.c
++++ b/daemon/main.c
+@@ -84,6 +84,7 @@
+ 	// non-zero defaults
+ 	.kernel_table = -1,
+ 	.max_sessions = -1,
++	.max_codec_transcoding_sessions = -1,
+ 	.delete_delay = 30,
+ 	.redis_subscribed_keyspaces = G_QUEUE_INIT,
+ 	.redis_expires_secs = 86400,
+@@ -591,6 +592,9 @@
+ 		{ "delete-delay",  'd', 0, G_OPTION_ARG_INT,    &rtpe_config.delete_delay,  "Delay for deleting a session from memory.",    "INT"   },
+ 		{ "sip-source",  0,  0, G_OPTION_ARG_NONE,	&sip_source,	"Use SIP source address by default",	NULL	},
+ 		{ "dtls-passive", 0, 0, G_OPTION_ARG_NONE,	&dtls_passive_def,"Always prefer DTLS passive role",	NULL	},
++		{ "max-codec-transcoding-sessions", 0, 0, G_OPTION_ARG_INT,
++			&rtpe_config.max_codec_transcoding_sessions,
++			"Limit of sessions requesting codec transcoding", "INT" },
+ 		{ "max-sessions", 0, 0, G_OPTION_ARG_INT,	&rtpe_config.max_sessions,	"Limit of maximum number of sessions",	"INT"	},
+ 		{ "max-load",	0, 0,	G_OPTION_ARG_DOUBLE,	&max_load,	"Reject new sessions if load averages exceeds this value",	"FLOAT"	},
+ 		{ "max-cpu",	0, 0,	G_OPTION_ARG_DOUBLE,	&max_cpu,	"Reject new sessions if CPU usage (in percent) exceeds this value",	"FLOAT"	},
+@@ -1077,6 +1081,9 @@
+ 		rtpe_config.num_threads = num_cpu_cores(4);
+ 	if (rtpe_config.media_num_threads < 0)
+ 		rtpe_config.media_num_threads = rtpe_config.num_threads;
++	if (rtpe_config.max_codec_transcoding_sessions < -1)
++		rtpe_config.max_codec_transcoding_sessions = -1;
++
+ 	if (rtpe_config.max_sessions < -1)
+ 		rtpe_config.max_sessions = -1;
+ 	if (rtpe_config.redis_num_threads < 1)
+--- a/include/control_ng.h
++++ b/include/control_ng.h
+@@ -94,6 +94,7 @@
+ 	LOAD_LIMIT_CPU,
+ 	LOAD_LIMIT_LOAD,
+ 	LOAD_LIMIT_BW,
++	LOAD_LIMIT_CODEC_TRANSCODING,
+ 
+ 	__LOAD_LIMIT_MAX
+ };
+--- a/daemon/control_ng.c
++++ b/daemon/control_ng.c
+@@ -35,6 +35,7 @@
+ 	[LOAD_LIMIT_MAX_SESSIONS] = "Parallel session limit reached",
+ 	[LOAD_LIMIT_CPU] = "CPU usage limit exceeded",
+ 	[LOAD_LIMIT_LOAD] = "Load limit exceeded",
++	[LOAD_LIMIT_CODEC_TRANSCODING] = "Codec transcoding session limit reached",
+ 	[LOAD_LIMIT_BW] = "Bandwidth limit exceeded",
+ };
+ const char *ng_command_strings[NGC_COUNT] = {
+--- a/include/call.h
++++ b/include/call.h
+@@ -742,6 +742,8 @@
+ 	 * and during RTP packets handling acquire a read-lock.
+ 	 */
+ 	rwlock_t		master_lock;
++	bool			codec_transcoding_reserved; /* protected by master_lock */
++	bool			codec_transcoding_failed; /* protected by master_lock */
+ 
+ 	/* everything below is protected by the master_lock */
+ 	monologues_q		monologues;	/* call_monologue */
+@@ -822,6 +824,9 @@
+ G_DEFINE_AUTO_CLEANUP_CLEAR_FUNC(subscription_q, media_subscriptions_clear)
+ 
+ call_t *call_get_or_create(const str *callid, bool exclusive);
++call_t *call_get_or_create_codec_transcoding(const str *callid, bool *limited, bool *created);
++bool call_reserve_codec_transcoding(call_t *call);
++void call_release_codec_transcoding(call_t *call);
+ call_t *call_get_opmode(const str *callid, enum call_opmode opmode);
+ void call_make_own_foreign(call_t *c, bool foreign);
+ int call_get_mono_dialogue(struct call_monologue *monologues[2], call_t *call,
+--- a/daemon/call.c
++++ b/daemon/call.c
+@@ -4050,6 +4050,32 @@
+ 	g_slice_free1(sizeof(*m), m);
+ }
+ 
++static int codec_transcoding_sessions;
++
++/* The caller is private or locked for writing, so it can own only one slot. */
++bool call_reserve_codec_transcoding(call_t *call) {
++	int active;
++	int limit = rtpe_config.max_codec_transcoding_sessions;
++
++	if (limit < 0 || call->codec_transcoding_reserved)
++		return true;
++	do {
++		active = g_atomic_int_get(&codec_transcoding_sessions);
++		if (active >= limit)
++			return false;
++	} while (!g_atomic_int_compare_and_exchange(&codec_transcoding_sessions, active, active + 1));
++
++	call->codec_transcoding_reserved = true;
++	return true;
++}
++
++void call_release_codec_transcoding(call_t *call) {
++	if (call->codec_transcoding_reserved) {
++		call->codec_transcoding_reserved = false;
++		g_atomic_int_add(&codec_transcoding_sessions, -1);
++	}
++}
++
+ static void __call_free(void *p) {
+ 	call_t *c = p;
+ 	struct call_monologue *m;
+@@ -4103,6 +4129,7 @@
+ 	rwlock_destroy(&c->master_lock);
+ 
+ 	assert(c->stream_fds.head == NULL);
++	call_release_codec_transcoding(c);
+ }
+ 
+ static call_t *call_create(const str *callid) {
+@@ -4136,7 +4163,9 @@
+ }
+ 
+ /* returns call with master_lock held in W */
+-call_t *call_get_or_create(const str *callid, bool exclusive) {
++static call_t *call_get_or_create_internal(const str *callid, bool exclusive,
++		bool *codec_limited, bool *created)
++{
+ 	call_t *c;
+ 
+ restart:
+@@ -4153,6 +4182,14 @@
+ 			obj_put(c);
+ 			goto restart;
+ 		}
++		if (codec_limited && !call_reserve_codec_transcoding(c)) {
++			rwlock_unlock_w(&rtpe_callhash_lock);
++			*codec_limited = true;
++			obj_put(c);
++			return NULL;
++		}
++		if (created)
++			*created = true;
+ 		t_hash_table_insert(rtpe_callhash, &c->callid, obj_get(c));
+ 		RTPE_GAUGE_INC(total_sessions);
+ 
+@@ -4204,6 +4241,14 @@
+ 	return c;
+ }
+ 
++call_t *call_get_or_create(const str *callid, bool exclusive) {
++	return call_get_or_create_internal(callid, exclusive, NULL, NULL);
++}
++
++call_t *call_get_or_create_codec_transcoding(const str *callid, bool *limited, bool *created) {
++	return call_get_or_create_internal(callid, false, limited, created);
++}
++
+ /** returns call with master_lock held in W, or NULL if not found
+  * 
+  * The lookup of a call is performed via its call-ID.
+--- a/daemon/call_interfaces.c
++++ b/daemon/call_interfaces.c
+@@ -2178,6 +2178,11 @@
+ 	return 0;
+ }
+ 
++static const char *codec_transcoding_load_limit(const sdp_ng_flags *flags) {
++	return flags->supports_load_limit ? magic_load_limit_strings[LOAD_LIMIT_CODEC_TRANSCODING]
++		: "Codec transcoding session limit reached";
++}
++
+ static const char *call_offer_answer_ng(ng_buffer *ngbuf, bencode_item_t *input,
+ 		bencode_item_t *output, enum call_opmode opmode, const char* addr,
+ 		const endpoint_t *sin)
+@@ -2192,6 +2197,7 @@
+ 	g_auto(sdp_ng_flags) flags;
+ 	struct sdp_chopper *chopper;
+ 
++	bool codec_limited = false, created_with_codec_reservation = false;
+ 	call_ng_process_flags(&flags, input, opmode);
+ 
+ 	if ((ret = call_ng_basic_checks(&flags, opmode)) > 0)
+@@ -2218,8 +2224,15 @@
+ 	if (sdp_streams(&parsed, &streams, &flags))
+ 		goto out;
+ 
++	bool requires_codec_slot = rtpe_config.max_codec_transcoding_sessions >= 0
++		&& flags.codec_transcode.length > 0;
++
+ 	/* OP_ANSWER; OP_OFFER && !IS_FOREIGN_CALL */
+ 	call = call_get(&flags.call_id);
++	if (call && call->codec_transcoding_failed) {
++		errstr = "Unknown call-id";
++		goto out;
++	}
+ 
+ 	// SDP fragments for trickle ICE must always operate on an existing call
+ 	if (opmode == OP_OFFER && trickle_ice_update(ngbuf, call, &flags, &streams)) {
+@@ -2238,12 +2251,31 @@
+ 			goto out;
+ 		}
+ 
+-		call = call_get_or_create(&flags.call_id, false);
++		if (requires_codec_slot) {
++			call = call_get_or_create_codec_transcoding(&flags.call_id,
++					&codec_limited, &created_with_codec_reservation);
++			if (codec_limited) {
++				RTPE_STATS_INC(rejected_sess);
++				errstr = codec_transcoding_load_limit(&flags);
++				goto out;
++			}
++		}
++		else
++			call = call_get_or_create(&flags.call_id, false);
+ 	}
+ 
+ 	errstr = "Unknown call-id";
+ 	if (!call)
+ 		goto out;
++
++	if (call->codec_transcoding_failed)
++		goto out;
++
++	bool reserved_here = requires_codec_slot && !call->codec_transcoding_reserved;
++	if (reserved_here && !call_reserve_codec_transcoding(call)) {
++		errstr = codec_transcoding_load_limit(&flags);
++		goto out;
++	}
+ 
+ 	if (flags.debug)
+ 		CALL_SET(call, DEBUG);
+@@ -2264,7 +2296,9 @@
+ 
+ 	errstr = "Invalid dialogue association";
+ 	if (call_get_mono_dialogue(monologues, call, &flags.from_tag, &flags.to_tag,
+-			flags.via_branch.s ? &flags.via_branch : NULL)) {
++		flags.via_branch.s ? &flags.via_branch : NULL)) {
++		if (reserved_here)
++			call_release_codec_transcoding(call);
+ 		goto out;
+ 	}
+ 
+@@ -2298,6 +2332,12 @@
+ 		}
+ 	}
+ 
++	if (ret && created_with_codec_reservation) {
++		errstr = ret == ERROR_NO_FREE_PORTS || ret == ERROR_NO_FREE_LOGS
++			? "Ran out of ports" : "Error rewriting SDP";
++		goto out;
++	}
++
+ 	update_metadata_monologue(from_ml, &flags);
+ 	detect_setup_recording(call, &flags);
+ 
+@@ -2339,6 +2379,12 @@
+ 
+ 	errstr = NULL;
+ out:
++	if (errstr && created_with_codec_reservation && call) {
++		call->codec_transcoding_failed = true;
++		rwlock_unlock_w(&call->master_lock);
++		call_destroy(call);
++		obj_release(call);
++	}
+ 	return errstr;
+ }
+ 

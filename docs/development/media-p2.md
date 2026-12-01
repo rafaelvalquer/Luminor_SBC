@@ -611,3 +611,24 @@ Em 30/11/2026, o pacote `lab14` repetiu esse controle no contêiner Debian 13.7.
 A regressão PCMA ↔ G.729 também passou com `lab14`, com os dois tons em 20 de 20 janelas. O ensaio usou os cabeçalhos de `libbcg729-dev` `1.1.1-3+deb13u1` extraídos do `.deb` verificado e a biblioteca já presente no Debian. SHA-256 de `/var/tmp/luminor-reinvite-change-lab14/g729-complete/call.pcap` igual a `b2773d1c72e4f050a13c698025db61082a6cd68870a930fcb38bac6c4d428d42`.
 
 Na Lightsail, a correção empacotada em lab18.1 também preservou a primeira chamada e permitiu que o próprio trunk recusado completasse uma nova chamada após a liberação por BYE. [Capturas da saturação e da chamada de recuperação](lightsail-lab18.md#admissão-sip-e-sdes-direto)
+
+### Quota de transcoding solicitado explicitamente
+
+Em `rtpengine.conf`, `max-codec-transcoding-sessions` limita as chamadas locais que solicitam uma conversão no modelo de oferta e resposta NG por `codec.transcode` ou pela flag equivalente. O valor `-1` desativa a quota, `0` bloqueia novas reservas e um inteiro positivo define o teto. O launcher passa a opção configurada ao daemon. O binário Debian sem o patch recusa a opção na inicialização.
+
+O RTPengine 12.5.1.31 tem um teto de sessões totais e uma métrica amostrada de mídias em transcoding. A quota Luminor usa uma reserva atômica por objeto de chamada antes de publicar uma nova sessão, e antes de alterar a mídia quando uma sessão já existe. A reserva acompanha o objeto até o teardown e a liberação das referências. A falha de associação do diálogo anterior à mídia devolve uma vaga recém-reservada. Em uma renegociação existente que falhe após começar a aplicar alterações de mídia, a vaga permanece reservada por precaução.
+
+O controle contabiliza o pedido explícito mesmo quando a negociação acaba mantendo o codec de origem. A quota é local ao processo. A cobertura de transcoding implícito, outros comandos NG, mudanças de DSP e restauração de sessões via Redis ou HA continua pendente. O patch pode ser retirado quando houver reserva seletiva equivalente na engine. [Opções RTPengine 12.5](https://rtpengine.readthedocs.io/en/mr12.5/rtpengine.html) · [Protocolo NG](https://rtpengine.readthedocs.io/en/latest/ng_control_protocol.html)
+
+Com uma vaga ocupada por uma chamada PCMA ↔ G.729, o ensaio retornou 503 e ACK para outro INVITE, sem INVITE de saída correspondente. A chamada original manteve 200 pacotes PT8 para o chamador e 200 PT18 para o tronco, com os tons esperados. Uma ponte PCMA negociada via NG coexistiu, e a tentativa de convertê-la durante a saturação recebeu `load limit` e preservou a ponte. Depois do BYE, o teste validou rollback em diálogo inválido, uma admissão numa disputa de dois Call-IDs, reutilização da reserva pelo mesmo Call-ID e readmissão com novo Call-ID após expiração. A lista NG terminou vazia.
+
+O pacote lab25.2 foi compilado em contêiner a partir da fonte Debian fixada com SHA-256 `c9f867e2211b34737621d029d187c6cddec030e36dddc5276d575a18b3221d4f` e inclui a licença do RTPengine. O SHA-256 do pacote é `0d114c2c48c416b9a6874641e2394057dc0fd21e6cc0370c50f74a0ee6abc647`. O pacote e o binário extraído foram conferidos antes do ensaio na VM. O primeiro ensaio na Lightsail rodou com o daemon instalado porque o runner só montava o candidato sobre o caminho Debian. O runner corrigido também monta o binário e o manifesto no caminho Luminor, dentro do namespace privado. A repetição completou após a reconexão SSH, com rota e firewall preservados.
+
+Para repetir, use `LUMINOR_LAB_P2_CODEC_QUOTA=1`, `LUMINOR_LAB_RTPENGINE_BINARY` apontando para o daemon extraído, `LUMINOR_LAB_MODULE_DIR` apontando para os módulos lab24, e `LUMINOR_LAB_COLLECT_BASELINE=0` com `lab/run-p0-isolated.sh g729` em um diretório novo. No contêiner também passaram PCMA padrão e a regressão de filtragem de DTMF em userspace.
+
+| Captura | SHA-256 |
+| --- | --- |
+| Lightsail `~/luminor-lab/evidence/codec-quota-lab25.2/call.pcap` | `87c18221503743bb9b818ecd23d5f4fae587b8b5b0838362b83b59c442cd91be` |
+| Contêiner `/var/tmp/luminor-rtpengine-lab25.2-local/evidence/call.pcap` | `b071a5bdc8c5d102d96535bd5905632dd6f9e55946d63dc2ccb5805e9bfe4453` |
+| Contêiner `/var/tmp/luminor-rtpengine-lab25.2-local/pcma-default/call.pcap` | `91df64012c618c4eb5a0e0413f217c33481e3e84ed94e4f6b359ff892442b54a` |
+| Contêiner `/var/tmp/luminor-rtpengine-lab25.2-local/strict-dtmf/call.pcap` | `ea96cc9f5f5df87b12cf35c5c2f2c432a8113332d6f45ebc087f16a3c60fd259` |
