@@ -1,0 +1,89 @@
+# Console Alpha no Lightsail
+
+O console React e a Management API compartilham `127.0.0.1:8080` na VM. O Node Agent atende em um socket Unix e o PostgreSQL 17 em `/var/run/postgresql`. O cluster `17/main` desta VM atende ao console Alpha e acompanha o ciclo de vida dos serviços administrativos. O instalador recusa clusters que já atendam a outros bancos de aplicação. O OpenSIPS e o RTPengine seguem com as unidades e configurações da bancada.
+
+## Acesso pelo navegador
+
+Mantenha o cliente SSH aberto e acesse [o console Alpha](http://127.0.0.1:9090/).
+
+```powershell
+ssh -o ExitOnForwardFailure=yes -N -L 127.0.0.1:9090:127.0.0.1:8080 luminor-sbc-lab
+```
+
+Em um terminal privado, obtenha a senha inicial da conta `admin` com a autorização `sudo` do laboratório. O instalador cria esse arquivo somente no bootstrap de um banco sem usuários. Guarde a credencial em um gerenciador de senhas. O arquivo pertence a `root` e tem modo `0600`.
+
+```powershell
+ssh -t luminor-sbc-lab 'sudo cat -- /etc/luminor/sbc/alpha/initial-admin-password'
+```
+
+## Atualização a partir de uma revisão integrada
+
+Use PowerShell 7, Git, Docker Desktop com contêineres Linux, Node.js 22 e npm 10. A compilação usa o lockfile do frontend, Go 1.24.13 e Goose 3.24.3. Escolha um diretório de saída novo para cada build. O empacotador lê os arquivos diretamente do commit indicado, de forma que alterações locais não entrem na publicação.
+
+```powershell
+git fetch origin main
+$revision = git rev-parse FETCH_HEAD
+$output = ".worktrees/alpha-release-artifacts/$revision"
+pwsh -NoProfile -File installer/packages/build-alpha-admin-bundle.ps1 -Revision $revision -OutputDirectory $output
+$bundle = Join-Path $output "luminor-alpha-$revision.tar.gz"
+(Get-FileHash $bundle -Algorithm SHA256).Hash.ToLowerInvariant()
+ssh luminor-sbc-lab "install -d -m 0700 ~/luminor-lab/packages/alpha-$revision"
+scp $bundle lab/install-alpha-console.sh lab/run-with-alpha-paused.sh lab/verify-alpha-console.py "luminor-sbc-lab:luminor-lab/packages/alpha-$revision/"
+ssh -t luminor-sbc-lab
+```
+
+Na VM, use a revisão completa e o SHA-256 calculado antes da transferência. Confira os hashes antes de iniciar a instalação. Use um diretório de extração novo ou reutilize a extração já verificada ao repetir a instalação com o mesmo arquivo original.
+
+```bash
+read -r -p 'Revisão completa: ' revision
+read -r -p 'SHA-256 do arquivo: ' digest
+cd "$HOME/luminor-lab/packages/alpha-$revision" || exit
+archive="luminor-alpha-$revision.tar.gz"
+printf '%s  %s\n' "$digest" "$archive" | sha256sum --check --strict || exit
+mkdir -m 0700 bundle || exit
+tar -xzf "$archive" -C bundle || exit
+flock -n "$HOME/luminor-lab/aws-suite.lock" sudo -n bash install-alpha-console.sh "$revision" "$PWD/bundle"
+```
+
+Os artefatos ficam em `/opt/luminor/sbc/alpha/releases/<revisão>` e o link `current` seleciona a versão ativa. Mantenha o arquivo original usado em cada publicação para repetir a instalação da mesma revisão. O instalador guarda o banco e os segredos fora do diretório de releases e executa `pg_dump` antes de migrar uma versão nova. Os backups ficam em `/var/lib/luminor-sbc-alpha/backups`, acessíveis a `root`. Em caso de migração incompatível com uma versão anterior, confira o backup e a compatibilidade do schema antes de restaurar os dados. Reserve disco para o próximo bundle e backup.
+
+Verifique o estado dos serviços, o bind local e a resposta HTTP após publicar.
+
+```bash
+systemctl is-enabled luminor-sbc-alpha.target
+systemctl is-active luminor-sbc-alpha.target luminor-sbc-api.service luminor-sbc-agent.service postgresql@17-main.service
+ss -ltn '( sport = :8080 or sport = :5432 )'
+curl -fsS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8080/
+```
+
+Para repetir a verificação da API com a conta inicial, execute o comando abaixo no diretório de transferência. O teste usa a credencial local em memória e cria um rascunho de demonstração por release se ele ainda estiver ausente da primeira página do histórico.
+
+```bash
+flock -n "$HOME/luminor-lab/aws-suite.lock" sudo -n python3 ./verify-alpha-console.py
+```
+
+## Fila exclusiva de homologação
+
+Execute as suítes na fila que já usa `~/luminor-lab/aws-suite.lock`. Para liberar a memória da administração, use o script `run-with-alpha-paused.sh` transferido na atualização. Ele espera a parada das unidades e retoma o console ao final quando ele estava ativo antes da suíte, inclusive se a suíte falhar. Passe como argumento o comando que a fila executaria dentro do `flock`.
+
+```bash
+flock -n "$HOME/luminor-lab/aws-suite.lock" bash ./run-with-alpha-paused.sh \
+    bash "$HOME/luminor-lab/packages/<script-da-suite>"
+```
+
+## Evidências
+
+Em 1º de dezembro de 2026, a Lightsail Debian 13.8, amd64, com kernel `6.12.116+deb13-cloud-amd64`, recebeu a revisão `0b2340263ba7371f78f430a860cf16fbc9c6a739`. O SHA-256 do bundle publicado foi `e7aa0eea55148d74cc508fc485051312a3bedc5f45805cdeef5dcb0fc85ad408`.
+
+PostgreSQL 17.12 aplicou as migrações 1 a 7. O target foi habilitado e os três serviços ficaram ativos após a retomada. A VM tinha 939 MiB de memória total e 636 MiB disponíveis em repouso, sem swap. Os cgroups da API, do agente e do PostgreSQL somaram cerca de 18,5 MiB no momento da medição. O único listener TCP novo foi `127.0.0.1:8080`. As engines estavam inativas antes da publicação e a consulta de saúde refletiu esse estado. Os hashes da configuração das engines, as interfaces e a rota padrão conferiram antes e depois. As regras de nftables e iptables conferiram com o baseline do laboratório, e a listagem de namespaces de teste estava vazia.
+
+| Verificação | Resultado observado |
+| --- | --- |
+| HTTP na VM e túnel SSH | HTML e JavaScript responderam 200 na VM. O Chrome headless 158 abriu `http://127.0.0.1:9090/` pelo túnel. |
+| Login e logout | Login do administrador retornou 200 e abriu a visão geral. Logout retornou 204 e a sessão revogada recebeu 401. |
+| Inventário de rede | Consulta sem sessão recebeu 401. Após login a API retornou 200, e o Chrome exibiu `127.0.0.1/8` e `::1/128`. |
+| Revisão e simulador | O rascunho de demonstração `#1` passou pelo parser do OpenSIPS. Apareceu no histórico e o simulador selecionou `operator_a` para `pbx / 7000`. O rascunho permaneceu sem publicação nas engines. |
+| Suspensão e retomada | Os quatro componentes ficaram inativos após a parada síncrona. A retomada pela unidade `luminor-sbc-alpha.target` restaurou HTTP 200. |
+| Reinstalação da mesma revisão | A primeira tentativa encontrou uma parada em cascata do PostgreSQL. O instalador corrigido parou o grupo, reativou o banco antes de migrar e concluiu a reinstalação. O schema ficou na versão 7 e o banco preservou uma conta e uma revisão. A senha inicial e a chave TOTP conferiram antes e depois, e a regressão da API passou novamente. |
+
+Os registros estão na VM em `~/luminor-lab/alpha-releases/`, nos arquivos `deploy-0b234026.log`, `smoke-0b234026.log`, `services-0b234026.log` e `redeploy-0b234026.log`. A migração entre duas revisões diferentes e a restauração do backup ainda não foram exercitadas na Lightsail.
