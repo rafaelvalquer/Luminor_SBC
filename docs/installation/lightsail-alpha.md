@@ -18,7 +18,7 @@ ssh -t luminor-sbc-lab 'sudo cat -- /etc/luminor/sbc/alpha/initial-admin-passwor
 
 ## Atualização a partir de uma revisão integrada
 
-Use PowerShell 7, Git, Docker Desktop com contêineres Linux, Node.js 22 e npm 10. A compilação usa o lockfile do frontend, Go 1.24.13 e Goose 3.24.3. Escolha um diretório de saída novo para cada build. O empacotador lê os arquivos diretamente do commit indicado, de forma que alterações locais não entrem na publicação.
+Use PowerShell 7, Git, Docker Desktop com contêineres Linux, Node.js 22 e npm 10. A compilação usa o lockfile do frontend, Go 1.26.11 e Goose 3.30.2. Escolha um diretório de saída novo para cada build. O empacotador lê os arquivos diretamente do commit indicado, de forma que alterações locais não entrem na publicação.
 
 ```powershell
 git fetch origin main

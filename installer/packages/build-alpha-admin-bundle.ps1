@@ -45,9 +45,9 @@ for name in admin-bootstrap config-deploy management-api node-agent; do
     go build -trimpath -o "/out/luminor-$name" "./apps/$name"
 done
 go build -trimpath -o /out/luminorctl ./apps/luminorctl
-go install -trimpath -tags 'no_clickhouse no_mssql no_mysql no_sqlite3 no_ydb no_vertica no_libsql' github.com/pressly/goose/v3/cmd/goose@v3.24.3
+go install -trimpath -tags 'no_clickhouse no_mssql no_mysql no_sqlite3 no_ydb no_vertica no_libsql' github.com/pressly/goose/v3/cmd/goose@v3.30.2
 '@
-Invoke-Checked docker.exe @('run', '--rm', '--platform', 'linux/amd64', '-v', "${source}:/src:ro", '-v', "${bin}:/out", '-v', 'luminor-go-modules-1-24:/go/pkg/mod', '-w', '/src', 'golang:1.24.13-alpine', 'sh', '-ec', ($buildGo -replace "`r", ''))
+Invoke-Checked docker.exe @('run', '--rm', '--platform', 'linux/amd64', '-e', 'GOTOOLCHAIN=local', '-v', "${source}:/src:ro", '-v', "${bin}:/out", '-v', 'luminor-go-modules-1-26:/go/pkg/mod', '-w', '/src', 'golang:1.26.11-alpine', 'sh', '-ec', ($buildGo -replace "`r", ''))
 
 Copy-Item "$source/apps/web-console/dist/*" "$release/web" -Recurse
 Copy-Item "$source/database/migrations/*.sql" "$release/migrations"
