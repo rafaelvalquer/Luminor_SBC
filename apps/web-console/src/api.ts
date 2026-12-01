@@ -34,7 +34,12 @@ export type Simulation = {
   decision: {
     original_number: string;
     normalized_number: string;
-    selected: { outbound: string; uri: string; call_direction?: string } | null;
+    selected: {
+      outbound: string;
+      uri: string;
+      call_direction?: string;
+      manipulation?: { replace_prefix?: { from: string; to: string }; applied?: boolean };
+    } | null;
     discarded: { outbound: string; reason: string }[];
   };
 };

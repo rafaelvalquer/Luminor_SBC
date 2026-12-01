@@ -373,9 +373,18 @@ def render_digest_policies(digest):
 class NumberProfile:
     strip: int
     prepend: str
+    match_prefix: str = ""
 
     def apply(self, number):
+        if self.match_prefix and not number.startswith(self.match_prefix):
+            return number
         return self.prepend + number[self.strip:]
+
+    def describe(self, number):
+        if not self.match_prefix:
+            return {"strip": self.strip, "prepend": self.prepend}
+        return {"replace_prefix": {"from": self.match_prefix, "to": self.prepend},
+                "applied": number.startswith(self.match_prefix)}
 
 
 def read_number_profiles(rows):
@@ -385,6 +394,17 @@ def read_number_profiles(rows):
     for name, row in rows.items():
         if not re.fullmatch(r"[a-z][a-z0-9_-]{0,31}", name):
             raise ValueError("invalid number profile ID")
+        if isinstance(row, dict) and "replace_prefix" in row:
+            require_fields(row, ("replace_prefix",))
+            replacement = row["replace_prefix"]
+            require_fields(replacement, ("from", "to"))
+            source, destination = replacement["from"], replacement["to"]
+            if not isinstance(source, str) or not re.fullmatch(r"[0-9]{1,20}", source):
+                raise ValueError(f"{name}: replace_prefix.from must contain 1–20 ASCII digits")
+            if not isinstance(destination, str) or not re.fullmatch(r"[0-9]{1,12}", destination):
+                raise ValueError(f"{name}: replace_prefix.to must contain 1–12 ASCII digits")
+            profiles[name] = NumberProfile(len(source), destination, source)
+            continue
         require_fields(row, ("strip", "prepend"))
         strip, prepend = row["strip"], row["prepend"]
         if type(strip) is not int or not 0 <= strip <= 20:
@@ -743,7 +763,8 @@ def read_routes(rows, trunks, profiles, number_profiles, groups, direction_limit
         if key in seen:
             raise ValueError(f"duplicate route for {source} and {row[selector]}")
         seen.add(key)
-        if manipulation.strip > minimum_length or (selector != "number" and manipulation.strip == minimum_length):
+        if not manipulation.match_prefix and (
+                manipulation.strip > minimum_length or (selector != "number" and manipulation.strip == minimum_length)):
             raise ValueError(f"route for {source} and {number} strips too many digits")
         if selector == "number" and not manipulation.apply(number):
             raise ValueError(f"route for {source} and {number} produces an empty number")
@@ -877,8 +898,11 @@ def render_routes(routes, listener, digest, b2b_profiles, domain_proxy, session_
             target = '$var(tariff_target)'
         if route.selector != "number":
             condition = f'$rU =~ "{route.pattern}"'
-            user = f'$(rU{{s.substr,{route.manipulation.strip},0}})' if route.manipulation.strip else "$rU"
-            number_uri = f'"{route.scheme}:{route.manipulation.prepend}" + {user}'
+            if route.manipulation.match_prefix:
+                number_uri = f'"{route.scheme}:" + $var(normalized_number)'
+            else:
+                user = f'$(rU{{s.substr,{route.manipulation.strip},0}})' if route.manipulation.strip else "$rU"
+                number_uri = f'"{route.scheme}:{route.manipulation.prepend}" + {user}'
             uri = f'{number_uri} + {target}'
         else:
             condition = f'$rU == "{route.number}"'
@@ -886,6 +910,17 @@ def render_routes(routes, listener, digest, b2b_profiles, domain_proxy, session_
             number_uri = f'"{route.scheme}:{number}"'
             uri = f'"{route.scheme}:{number}" + {target}' if (weighted or tariffed) else f'"{route.scheme}:{number}{route.target}"'
         lines.append(f'{qualifier} ($var(ingress_trunk) == "{route.inbound}" && {condition}) {{')
+        if route.selector != "number" and route.manipulation.match_prefix:
+            source = route.manipulation.match_prefix
+            destination = route.manipulation.prepend
+            lines.extend([
+                '    $var(normalized_number) = $rU;',
+                f'    if ($rU == "{source}") {{',
+                f'        $var(normalized_number) = "{destination}";',
+                f'    }} else if ($rU =~ "^{source}") {{',
+                f'        $var(normalized_number) = "{destination}" + $(rU{{s.substr,{len(source)},0}});',
+                '    }',
+            ])
         if route.group and route.group.max_caps:
             lines.extend([f'    $var(route_group_max_caps) = {route.group.max_caps};',
                           f'    $var(route_group_pipe) = "luminor_route_group_{route.group_id}";'])
@@ -1809,7 +1844,7 @@ def simulate(profile, inbound, number, instant, call_id=None):
             selected = {**candidate, "uri": f"{route.scheme}:{normalized}{route.target}{route.uri_parameters}",
                         "media_profile": route.media or None,
                         "number_profile": route.number_profile or None,
-                        "manipulation": {"strip": route.manipulation.strip, "prepend": route.manipulation.prepend}}
+                        "manipulation": route.manipulation.describe(number)}
             if route.call_direction:
                 selected["call_direction"] = route.call_direction
             if route.request_domain:

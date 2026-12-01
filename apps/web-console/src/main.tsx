@@ -245,6 +245,11 @@ function RouteSimulator({ token, expire }: Access) {
             {decision.selected ? (
               <dl className="decision">
                 <div><dt>Numeração</dt><dd><code>{decision.original_number} → {decision.normalized_number}</code></dd></div>
+                {decision.selected.manipulation?.replace_prefix && (
+                  <div><dt>Substituição de prefixo</dt><dd>{decision.selected.manipulation.applied ? (
+                    <code>{decision.selected.manipulation.replace_prefix.from} → {decision.selected.manipulation.replace_prefix.to}</code>
+                  ) : <>Prefixo <code>{decision.selected.manipulation.replace_prefix.from}</code> ausente</>}</dd></div>
+                )}
                 <div><dt>Trunk de saída</dt><dd>{decision.selected.outbound}</dd></div>
                 <div><dt>Destino SIP</dt><dd><code>{decision.selected.uri}</code></dd></div>
                 {decision.selected.call_direction && <div><dt>Direção comercial</dt><dd>{decision.selected.call_direction}</dd></div>}

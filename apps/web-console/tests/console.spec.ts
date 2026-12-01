@@ -48,11 +48,16 @@ async function simulateAPI(page: Page, settings: {
     }
     if (path === "/api/v1/routing/simulate") {
       expect(request.method()).toBe("POST");
-      expect(request.postDataJSON()).toEqual({ revision_id: 12, inbound: "pbx-lab", number: "551132451234" });
+      const { number } = request.postDataJSON();
+      expect(request.postDataJSON()).toEqual({ revision_id: 12, inbound: "pbx-lab", number });
+      expect(["771234", "77234"]).toContain(number);
+      const applied = number === "771234";
+      const normalized = applied ? "55234" : number;
       return route.fulfill({ json: { revision_id: 12, decision: {
-        original_number: "551132451234",
-        normalized_number: "1132451234",
-        selected: { outbound: "e1", uri: "sip:1132451234@192.168.56.30:5060" },
+        original_number: number,
+        normalized_number: normalized,
+        selected: { outbound: "e1", uri: `sip:${normalized}@192.168.56.30:5060`,
+          manipulation: { replace_prefix: { from: "771", to: "55" }, applied } },
       } } });
     }
     if (path === "/api/v1/auth/logout") {
@@ -88,10 +93,15 @@ test("login com OTP, dados do relay, revisão, simulação e logout", async ({ p
   await page.getByRole("button", { name: "Simulador de rotas" }).click();
   await page.getByLabel("Revisão", { exact: true }).fill("12");
   await page.getByLabel("Trunk de ingresso").fill("pbx-lab");
-  await page.getByLabel("Número recebido").fill("551132451234");
+  await page.getByLabel("Número recebido").fill("771234");
   await page.getByRole("button", { name: "Simular", exact: true }).click();
-  await expect(page.getByText("551132451234 → 1132451234")).toBeVisible();
-  await expect(page.getByText("sip:1132451234@192.168.56.30:5060")).toBeVisible();
+  await expect(page.getByText("771234 → 55234")).toBeVisible();
+  await expect(page.getByText("771 → 55", { exact: true })).toBeVisible();
+  await expect(page.getByText("sip:55234@192.168.56.30:5060")).toBeVisible();
+  await page.getByLabel("Número recebido").fill("77234");
+  await page.getByRole("button", { name: "Simular", exact: true }).click();
+  await expect(page.getByText("Prefixo 771 ausente")).toBeVisible();
+  await expect(page.getByText("77234 → 77234")).toBeVisible();
   await page.getByRole("button", { name: "Sair", exact: true }).click();
   await expect(page.getByText("Sessão encerrada.")).toBeVisible();
 });

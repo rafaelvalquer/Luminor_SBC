@@ -24,6 +24,7 @@ profile = json.loads((repo / 'engines/opensips/templates/p1-trunks.example.json'
 profile['number_profiles'] = {
     'national': {'strip': 2, 'prepend': '55'},
     'strip-ddi': {'strip': 2, 'prepend': ''},
+    'replace-national': {'replace_prefix': {'from': '771', 'to': '55'}},
 }
 members = [
     {'trunk': 'operator_b', 'priority': 20, 'cost_micros_per_minute': 100},
@@ -73,6 +74,12 @@ profile['routes'] += [
     {'inbound': 'pbx', 'outbound': 'operator_b', 'prefix': '561'},
     {'inbound': 'pbx', 'outbound': 'operator_a', 'prefix': '57', 'min_number_length': 19},
     {'inbound': 'pbx', 'outbound': 'operator_a', 'prefix': '58', 'max_number_length': 2},
+]
+min_only_index = len(profile['routes']) - 2
+max_only_index = len(profile['routes']) - 1
+profile['routes'] += [
+    {'inbound': 'pbx', 'route_group': 'cost', 'prefix': '77', 'number_profile': 'replace-national'},
+    {'inbound': 'pbx', 'outbound': 'operator_a', 'number': '77111', 'number_profile': 'replace-national'},
 ]
 profile['header_rules'] = [
     dict(name=name, priority=priority, direction='outbound', message='request', method='INVITE',
@@ -134,11 +141,11 @@ duplicate_selector['routes'][regex_index]['number_regex'] = r'^55[0-9]{10}$'
 unconfirmed_strip = deepcopy(profile)
 unconfirmed_strip['routes'][fixed_length_index]['number_length'] = 2
 invalid_minimum = deepcopy(profile)
-invalid_minimum['routes'][-2]['min_number_length'] = False
+invalid_minimum['routes'][min_only_index]['min_number_length'] = False
 invalid_maximum = deepcopy(profile)
-invalid_maximum['routes'][-1]['max_number_length'] = 21
+invalid_maximum['routes'][max_only_index]['max_number_length'] = 21
 inverted_bounds = deepcopy(profile)
-inverted_bounds['routes'][-1]['min_number_length'] = 3
+inverted_bounds['routes'][max_only_index]['min_number_length'] = 3
 mixed_length = deepcopy(profile)
 mixed_length['routes'][fixed_length_index]['min_number_length'] = 12
 duplicate_bounds = deepcopy(profile)
@@ -146,16 +153,24 @@ fixed_length_route = dict(duplicate_bounds['routes'][fixed_length_index])
 fixed_length_route.pop('number_length')
 duplicate_bounds['routes'].append(dict(fixed_length_route, min_number_length=12, max_number_length=12))
 strip_at_minimum = deepcopy(profile)
-strip_at_minimum['routes'][-1]['number_profile'] = 'strip-ddi'
+strip_at_minimum['routes'][max_only_index]['number_profile'] = 'strip-ddi'
 non_prefix_bounds = deepcopy(profile)
 non_prefix_bounds['routes'][regex_index]['min_number_length'] = 12
+empty_source = deepcopy(profile)
+empty_source['number_profiles']['replace-national']['replace_prefix']['from'] = ''
+invalid_destination = deepcopy(profile)
+invalid_destination['number_profiles']['replace-national']['replace_prefix']['to'] = '55@invalid'
+mixed_number_profile = deepcopy(profile)
+mixed_number_profile['number_profiles']['replace-national']['strip'] = 3
 for name, fixture in [('missing-profile', missing), ('empty-number', empty), ('mixed-transport', mixed),
                       ('overlap', overlap), ('weight', weight), ('protected', protected), ('injected', injected),
                       ('bad-length', bad_length), ('bad-regex', bad_regex), ('duplicate-selector', duplicate_selector),
                       ('unconfirmed-strip', unconfirmed_strip), ('invalid-minimum', invalid_minimum),
                       ('invalid-maximum', invalid_maximum), ('inverted-bounds', inverted_bounds),
                       ('mixed-length', mixed_length), ('duplicate-bounds', duplicate_bounds),
-                      ('strip-at-minimum', strip_at_minimum), ('non-prefix-bounds', non_prefix_bounds)]:
+                      ('strip-at-minimum', strip_at_minimum), ('non-prefix-bounds', non_prefix_bounds),
+                      ('empty-source', empty_source), ('invalid-destination', invalid_destination),
+                      ('mixed-number-profile', mixed_number_profile)]:
     (out / f'{name}.json').write_text(json.dumps(fixture))
 PY
 compiler="$repo/engines/opensips/compile-trunks.py"
@@ -175,7 +190,9 @@ for case in 'missing-profile:unknown number profile' 'empty-number:produces an e
     'unconfirmed-strip:strips too many digits' 'invalid-minimum:min_number_length must be an integer' \
     'invalid-maximum:max_number_length must be an integer' 'inverted-bounds:min_number_length cannot exceed' \
     'mixed-length:number_length cannot be combined' 'duplicate-bounds:duplicate route' \
-    'strip-at-minimum:strips too many digits' 'non-prefix-bounds:expected exactly these fields'; do
+    'strip-at-minimum:strips too many digits' 'non-prefix-bounds:expected exactly these fields' \
+    'empty-source:replace_prefix.from must contain' 'invalid-destination:replace_prefix.to must contain' \
+    'mixed-number-profile:expected exactly these fields: replace_prefix'; do
     IFS=: read -r fixture reason <<< "$case"
     if python3 "$compiler" "$out/$fixture.json" --out "$out/$fixture.cfg" > "$out/$fixture.log" 2>&1; then
         echo "Compiler accepted invalid profile: $fixture" >&2
@@ -236,7 +253,9 @@ for case in 7100:30:operator_a:number:7100 712345:31:operator_b:prefix:712345 76
     56234567:30:operator_a:prefix:234567:::7:8 562345678:30:operator_a:prefix:2345678:::5:9 \
     5623456789:31:operator_b:prefix:5623456789 5612345:31:operator_b:prefix:5612345 \
     5699999:31:operator_b:number:5699999 57123456789012345678:30:operator_a:prefix:57123456789012345678:::19 \
-    58:30:operator_a:prefix:58::::2; do
+    58:30:operator_a:prefix:58::::2 \
+    771234:31:operator_b:prefix:55234:cost 771:31:operator_b:prefix:55:cost \
+    77234:31:operator_b:prefix:77234:cost 77111:30:operator_a:number:5511; do
     IFS=: read -r number octet trunk selector normalized group length minimum maximum <<< "$case"
     target=192.168.56.$octet
     instant=$(date -u +%FT%TZ)
@@ -282,6 +301,9 @@ if number in ('5623', '5623456789'):
 if number == '5623456':
     assert any(candidate.get('min_number_length') == 6 and candidate['reason'] == 'lower_precedence'
                for candidate in result['discarded']), result
+if number in ('771234', '771', '77234', '77111'):
+    assert route['manipulation'] == {'replace_prefix': {'from': '771', 'to': '55'},
+                                     'applied': number != '77234'}, route
 print(f'{number} -> {expected_uri} ({trunk}, {selector}{", grupo " + group if group else ""})')
 PY
 done | tee "$out/routes.txt"

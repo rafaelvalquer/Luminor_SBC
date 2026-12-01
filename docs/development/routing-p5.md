@@ -26,6 +26,12 @@ Com `config:read`, envie `{"revision_id":12,"inbound":"pbx","number":"5511300000
 
 Defina perfis reutilizáveis no objeto opcional `number_profiles`, por exemplo `{"nacional":{"strip":2,"prepend":"0"}}`. Adicione `"number_profile":"nacional"` à rota que deve usar o perfil. A seleção ainda usa o número recebido. Na rota selecionada, `strip` remove os primeiros dígitos e `prepend` acrescenta dígitos ao resultado, no usuário do Request-URI. Uma rota por prefixo deve preservar ao menos um dígito da entrada. Para números curtos ou especiais, configure uma rota exata sem perfil quando devam passar intactos.
 
+### Substituição de prefixo
+
+Declare `"troca-nacional": {"replace_prefix": {"from": "771", "to": "55"}}` em `number_profiles` e referencie o perfil na rota. `from` aceita de 1 a 20 dígitos ASCII e `to` de 1 a 12. Cada perfil define `replace_prefix` ou o par `strip` e `prepend`.
+
+A seleção de rota, tarifa e membro usa o número recebido. A substituição atua no usuário do Request-URI depois da seleção e preserva os dígitos que vêm após o prefixo. Com o perfil do exemplo, `771234` sai como `55234`, `771` sai como `55` e `77234` mantém os dígitos recebidos. O simulador retorna `original_number`, `normalized_number`, a regra em `selected.manipulation.replace_prefix` e o resultado da condição em `selected.manipulation.applied`.
+
 ### Seletores por comprimento e strip integral
 
 Em `number_profiles`, declare `"strip-ddi": {"strip": 2, "prepend": ""}`. Em uma rota, combine `"prefix": "55"`, `"number_length": 12` e `"number_profile": "strip-ddi"`. Com essa configuração, a seleção verifica os 12 dígitos antes de remover o prefixo inteiro, e `551132451234` sai como `1132451234`.
