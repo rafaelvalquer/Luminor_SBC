@@ -40,3 +40,5 @@ sudo env RTPENGINE_BIN="$RTPENGINE_BIN" unshare --net -- bash -ec '
 Evidência local no contêiner `luminor-sbc-lab-tests-20261129`, em `/var/tmp/luminor-a1-transition.ceB9VU/`. SHA-256 de `session.pcap` igual a `5ad55d141e8a1c48f52b37ff67a00fc9cfd2c110bc793fc4962489287457f2c8`, de `results.jsonl` igual a `ddd0f6a476e4328090b6cf12736b136184d6dc193ddfab4faf8a1de1324a4b75` e do binário igual a `86e01469768b6e6332a6d46127d28cd69520b4baf4069be7b859c58f5a4a2fcf`.
 
 A repetição em `/var/tmp/luminor-a1-transition.E57V5r/` produziu o mesmo JSONL e a captura SHA-256 `5b4c2ee3a193c072b424227a712131019c421d18e1c4cad30d60742307dde64d`.
+
+Na Lightsail, com o mesmo RTPengine lab25.2 em namespace sem rota padrão, o ensaio produziu o mesmo JSONL e dez pacotes por ponta em cada etapa medida. A captura `~/luminor-lab/evidence/codec-transitions-alpha/session.pcap` tem SHA-256 `64674583d10d3622c9772b18e8df2c82d15e358b9b03f26d48d97058645a680a`. A quota efetiva e o tratamento de uma resposta SIP incompatível continuam sujeitos a validação própria.

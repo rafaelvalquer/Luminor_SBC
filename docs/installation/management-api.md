@@ -17,6 +17,12 @@ Envie `{"username":"admin","password":"..."}` em `POST /api/v1/auth/login` usand
 
 `GET /api/v1/system/status` e `GET /api/v1/system/health` exigem `system:read`. `GET /api/v1/media/sessions` exige `media:read`. O papel viewer tem acesso apenas aos endpoints de sistema. Um token ausente, inválido, expirado ou revogado recebe 401. Um usuário autenticado sem a permissão recebe 403. A API consulta o Node Agent pelo socket Unix e responde 503 quando ele estiver indisponível.
 
+A migração `00007_network_inventory.sql` concede `network:read` a admin e operator. Com essa permissão, `GET /api/v1/network/interfaces` consulta o inventário IPv4 e IPv6 do namespace em que o Node Agent executa. O viewer continua limitado às permissões de sistema e recebe 403 para o inventário. Consulte os [contratos da Alpha](../development/alpha-workstreams.md).
+
+## Distribuir o console estático da Alpha
+
+No ambiente de desenvolvimento, execute `npm ci` e `npm run build` em `apps/web-console`. Copie `dist` para um diretório dedicado, como `/opt/luminor/sbc/web`, com os artefatos de build legíveis pelo serviço. Mantenha a escrita restrita ao administrador e configure `-web-root=/opt/luminor/sbc/web` nos argumentos de inicialização de `luminor-management-api`. O binário Go serve o HTML e os assets na mesma origem das rotas da API. O SBC pode ser acessado pelo navegador por um túnel SSH para `127.0.0.1:8080`. O runtime de produção usa o binário Go e os arquivos estáticos.
+
 Com um token de administrador, `GET /api/v1/roles` lista papéis e permissões. `GET /api/v1/users?limit=25` lista usuários sem verificadores de senha. Se houver `next_after` na resposta, informe o valor no parâmetro `after` da próxima consulta. `POST /api/v1/users` recebe um objeto com `username`, `role` e `password`. A senha é enviada pela mesma via protegida do login. O retorno 201 identifica o usuário criado e 409 indica nome duplicado. A criação é gravada junto com o evento de auditoria. As três operações exigem `users:manage`.
 
 ## MFA por TOTP
@@ -33,7 +39,7 @@ O systemd entrega a chave por `LoadCredential`. Para execução manual, use `-to
 2. Envie `{"otp":"123456"}`, substituindo pelo código do aplicativo, a `POST /api/v1/auth/totp/confirm` dentro de dez minutos. Após cinco códigos inválidos, reinicie o cadastro. A confirmação ativa TOTP e revoga todas as sessões daquele usuário.
 3. Faça login novamente com usuário, senha e o próximo código no campo `otp`. O servidor aceita uma janela de 30 segundos antes e depois da atual e recusa a reutilização de um código já aceito.
 
-Valide o login, a revogação, a criação de usuários, os papéis e os códigos HTTP na VM. Para MFA, inclua a rejeição de código inválido, a repetição de código aceito e a revogação das sessões anteriores. A recuperação de MFA, a edição de contas e a interface web continuam pendentes. [Chi Router 5.5.0](https://github.com/go-chi/chi/releases/tag/v5.5.0) · [RFC 6238](https://www.rfc-editor.org/rfc/rfc6238)
+Valide o login, a revogação, a criação de usuários, os papéis e os códigos HTTP na VM. Para MFA, inclua a rejeição de código inválido, a repetição de código aceito e a revogação das sessões anteriores. O console Alpha aceita OTP no login. O cadastro e a recuperação de MFA pela interface e a edição de contas seguem pendentes. [Chi Router 5.5.0](https://github.com/go-chi/chi/releases/tag/v5.5.0) · [RFC 6238](https://www.rfc-editor.org/rfc/rfc6238)
 
 ## Rascunhos de configuração
 

@@ -1,7 +1,7 @@
 # Luminor SBC
 
 - Leia o plano mestre (`MASTER_DEVELOPMENT_PLAN.md.txt`) e consulte `PROJECT_STATUS.md`, `DEVELOPMENT_PLAN.md` e `TEST_MATRIX.md` antes de alterar o projeto.
-- Desenvolva em ordem P0–P9 e registre impedimentos do ambiente. Avance nas tarefas independentes.
+- Preserve a ordem de dependências P0–P9 para integração e homologação. Desenvolva em paralelo as frentes independentes de mídia, rede, roteamento e console, com worktrees e responsáveis distintos. Registre impedimentos do ambiente.
 - Use OpenSIPS 3.6 LTS com B2BUA e RTPengine. Mantenha o processamento de SIP e RTP local nas engines, independente do plano administrativo.
 - Alvo inicial Debian 13 amd64 headless. Distribua binários Go e frontend estático. Preserve a rede e o firewall existentes e vincule interfaces internas a endereços locais.
 - Proteja o laboratório contra open relay desde P0. Restrinja origens e destinos e evite credenciais hardcoded.

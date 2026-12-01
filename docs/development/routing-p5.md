@@ -26,6 +26,20 @@ Com `config:read`, envie `{"revision_id":12,"inbound":"pbx","number":"5511300000
 
 Defina perfis reutilizáveis no objeto opcional `number_profiles`, por exemplo `{"nacional":{"strip":2,"prepend":"0"}}`. Adicione `"number_profile":"nacional"` à rota que deve usar o perfil. A seleção ainda usa o número recebido. Na rota selecionada, `strip` remove os primeiros dígitos e `prepend` acrescenta dígitos ao resultado, no usuário do Request-URI. Uma rota por prefixo deve preservar ao menos um dígito da entrada. Para números curtos ou especiais, configure uma rota exata sem perfil quando devam passar intactos.
 
+### Seletores por comprimento e strip integral
+
+Em `number_profiles`, declare `"strip-ddi": {"strip": 2, "prepend": ""}`. Em uma rota, combine `"prefix": "55"`, `"number_length": 12` e `"number_profile": "strip-ddi"`. Com essa configuração, a seleção verifica os 12 dígitos antes de remover o prefixo inteiro, e `551132451234` sai como `1132451234`.
+
+Uma rota equivalente pode declarar `"number_regex": "^55[0-9]{10}$"` em vez de `prefix` e `number_length`. O padrão admite dígitos literais opcionais e uma contagem fixa de dígitos ASCII, com até 20 dígitos no total. O compilador rejeita seletores equivalentes duplicados no mesmo ingresso. Uma rota exata tem precedência sobre os demais seletores. Em seguida vale o prefixo mais longo e, entre seletores do mesmo prefixo, vence a regra com comprimento explícito. O simulador informa o comprimento e a divergência de comprimento quando o prefixo coincide.
+
+O contêiner Debian 13 e a Lightsail confirmaram `551132451234 → 1132451234`, o fallback genérico para `55113245123` e `541132451234 → 1132451234` pelo seletor `^54[0-9]{10}$`. Os três INVITEs de saída coincidiram com o simulador e tiveram 200 pacotes PCMA íntegros por ponta. Os controles recusaram comprimento menor que o prefixo, regex com repetição de grupo, duplicação e strip que deixaria o número vazio. Também passaram as regressões de rota exata, prefixo mais longo, LCR, tarifas, weighted, HMR e ACL. A validação da regex de comprimento puro foi estática.
+
+| Captura em `~/luminor-lab/evidence/alpha-length-routing/` | SHA-256 |
+| --- | --- |
+| `551132451234/call.pcap` | `6275cf64f1810c94f9abc1555c8fd9ad7448277c3caa0c82a0bbfbbede3438e6` |
+| `55113245123/call.pcap` | `6129c24ec8ad47fa749272bf6c7f981d3a012491039c3bbdf53411f83c5bae8c` |
+| `541132451234/call.pcap` | `e7ce083b6218120ab376ff91adcb5b2ad9c6998f52ef1571f9ecb8ee85ecc136` |
+
 Na VM Debian 13, vincule `nacional` à rota de prefixo `5511`. Simule `551130000002` e confira `01130000002` no resultado e no INVITE de saída. Verifique também a rota exata sem perfil e a rejeição de um perfil que remova todos os dígitos sem substituição. A transformação de substring segue a sintaxe do [manual do OpenSIPS 3.6](https://docs.opensips.org/manual/3-6/script-tran/#ssubstroffsetlength).
 
 ## Manipulação de cabeçalhos no INVITE inicial

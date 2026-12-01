@@ -15,6 +15,8 @@
 
 Os critérios de cada fase e da homologação continuam definidos no plano mestre, seções 45 e 50. As metas de carga e os requisitos de evidência estão nas seções 39–42.
 
+As frentes de mídia, rede, roteamento e console podem avançar em paralelo quando trabalham sobre contratos estáveis. Consulte o [registro de integração da Alpha](docs/development/alpha-workstreams.md) para dependências, responsáveis e evidências. A homologação mantém os critérios do plano mestre.
+
 ## Adaptive Media Engine
 
 | Fase | Incremento |
