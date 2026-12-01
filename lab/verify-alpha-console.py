@@ -1,0 +1,99 @@
+#!/usr/bin/env python3
+"""Check the persistent lab console while holding the Lightsail suite lock."""
+
+import argparse
+import json
+import re
+import sys
+from pathlib import Path
+from urllib.error import HTTPError
+from urllib.request import Request, build_opener, ProxyHandler
+
+HOST = "http://127.0.0.1:8080"
+NETWORK = "/api/v1/network/interfaces"
+VERSIONS = "/api/v1/config/versions"
+PASSWORD_FILE = Path("/etc/luminor/sbc/alpha/initial-admin-password")
+CURRENT = Path("/opt/luminor/sbc/alpha/current")
+HTTP = build_opener(ProxyHandler({}))
+
+
+def check(condition, message):
+    if not condition:
+        raise SystemExit(message)
+
+
+def request(path, expected, data=None, token=None, raw=False):
+    headers = {}
+    if token is not None:
+        headers["Authorization"] = f"Bearer {token}"
+    if data is not None:
+        headers["Content-Type"] = "application/json"
+        data = json.dumps(data).encode()
+    query = Request(HOST + path, data=data, headers=headers)
+    try:
+        with HTTP.open(query, timeout=10) as response:
+            status, body = response.status, response.read()
+    except HTTPError as exc:
+        status, body = exc.code, exc.read()
+    print(f"{query.get_method()} {path}: HTTP {status}", flush=True)
+    check(status == expected, f"Esperado HTTP {expected} em {path}")
+    if raw:
+        return body
+    if body and status < 400:
+        return json.loads(body)
+    return None
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--username", default="admin")
+    parser.add_argument("--password-stdin", action="store_true")
+    args = parser.parse_args()
+
+    index = request("/", 200, raw=True)
+    check(b"Luminor SBC" in index, "HTML do console ausente")
+    asset = re.search(rb'src="(/assets/[^"]+\.js)"', index)
+    check(asset is not None, "JavaScript compilado ausente do HTML")
+    check(request(asset[1].decode(), 200, raw=True), "JavaScript compilado vazio")
+    request(NETWORK, 401)
+
+    if args.password_stdin:
+        password = sys.stdin.readline().rstrip("\r\n")
+    elif PASSWORD_FILE.is_file():
+        password = PASSWORD_FILE.read_text().rstrip("\r\n")
+    else:
+        raise SystemExit("Informe a senha por stdin com --password-stdin")
+    login = request("/api/v1/auth/login", 200, {"username": args.username, "password": password})
+    token = login["access_token"]
+    try:
+        inventory = request(NETWORK, 200, token=token)
+        loopback = next((item for item in inventory["interfaces"] if item["name"] == "lo"), {})
+        check(any(address["address"] == "127.0.0.1" for address in loopback.get("addresses", ())),
+              "Inventário de rede sem loopback IPv4")
+        status = request("/api/v1/system/status", 200, token=token)
+        print(f"Diagnóstico real das engines: healthy={status['healthy']}")
+
+        version = CURRENT.joinpath("COMMIT").read_text().strip()[:12]
+        description = f"Demonstração Alpha Lightsail ({version})"
+        revisions = request(VERSIONS, 200, token=token)
+        revision = next((item for item in revisions if item["description"] == description), None)
+        if revision is None:
+            profile = json.loads(CURRENT.joinpath("fixtures/p1-trunks.example.json").read_text())
+            revision = request("/api/v1/config/drafts", 201, {"description": description, "profile": profile}, token)
+        revision_id = revision["id"]
+        stored = request(f"{VERSIONS}/{revision_id}", 200, token=token)
+        check(stored["profile_sha256"] == revision["profile_sha256"], "Hash da revisão divergente")
+        request("/api/v1/config/validate", 200, {"revision_id": revision_id}, token)
+        simulation = request("/api/v1/routing/simulate", 200,
+                             {"revision_id": revision_id, "inbound": "pbx", "number": "7000"}, token)
+        selected = simulation["decision"]["selected"]
+        check(simulation["revision_id"] == revision_id and selected["outbound"] == "operator_a",
+              "Decisão do simulador divergente")
+        print(f"Revisão {revision_id}: pbx → operator_a para 7000")
+    finally:
+        request("/api/v1/auth/logout", 204, {}, token)
+        request(NETWORK, 401, token=token)
+
+
+if __name__ == "__main__":
+    main()
