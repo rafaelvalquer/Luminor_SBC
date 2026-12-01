@@ -105,3 +105,9 @@ Na revisão de demonstração `#3`, com ingresso `pbx`, a API confirmou `771234 
 O bundle publicado tem SHA-256 `2ea691f36e175549fa97dfec11f7dae717ab24232cfe733765c747312e33b6a4`. A API voltou com HTTP 200, e o schema 7, a conta e as credenciais foram preservados. As revisões `#1`, `#2` e `#3` continuaram a simular pelo mesmo contrato. O catálogo do backup foi lido com `pg_restore --list`.
 
 No rascunho `#4`, a API confirmou `7812345 → 345012`, `78123456 → 3456012` e a preservação de `781234`. O Chrome via túnel mostrou a expressão aplicada e indicou o caso sem correspondência. Login, inventário IPv4 e IPv6 e revogação após logout passaram. O rascunho foi validado pelo parser, e as configurações das engines permaneceram iguais. O registro remoto está em `~/luminor-lab/alpha-releases/update-c14591a/update.log`.
+
+### Atualização para `3cf1696`
+
+O bundle tem SHA-256 `168aae2b750e1ad077c6fc0cb1ba383c9623e2c102993a48a5733d8666471ebf`. A API voltou com HTTP 200, preservou conta e credenciais e simulou as revisões `#1` a `#4`. O schema ficou na versão 7 e o catálogo do backup foi lido com `pg_restore --list`.
+
+Pelo túnel SSH, o Chrome exibiu os dígitos intermediários `7812345` para a entrada `(78)12.345` na revisão `#5` e a substituição por regex que resultou em `345012`. Login, inventário IPv4 e IPv6 e revogação da sessão passaram. A API confirmou HTTP 422 para entrada formatada sem política de normalização, entrada composta só por separadores e entrada com mais de 20 dígitos. O rascunho passou pelo parser e foi mantido sem publicação nas engines. O log remoto está em `~/luminor-lab/alpha-releases/update-3cf1696/update.log`.
