@@ -60,6 +60,20 @@ profile['routes'] = [
     {'inbound': 'pbx', 'outbound': 'operator_a', 'prefix': '55', 'number_length': 12, 'number_profile': 'strip-ddi'},
     {'inbound': 'pbx', 'outbound': 'operator_a', 'number_regex': r'^54[0-9]{10}$', 'number_profile': 'strip-ddi'},
 ]
+fixed_length_index = len(profile['routes']) - 2
+regex_index = len(profile['routes']) - 1
+profile['routes'] += [
+    {'inbound': 'pbx', 'outbound': 'operator_b', 'prefix': '56'},
+    {'inbound': 'pbx', 'outbound': 'operator_a', 'prefix': '56', 'min_number_length': 5,
+     'max_number_length': 9, 'number_profile': 'strip-ddi'},
+    {'inbound': 'pbx', 'outbound': 'operator_b', 'prefix': '56', 'min_number_length': 6, 'max_number_length': 7},
+    {'inbound': 'pbx', 'outbound': 'operator_a', 'prefix': '56', 'min_number_length': 7,
+     'max_number_length': 8, 'number_profile': 'strip-ddi'},
+    {'inbound': 'pbx', 'outbound': 'operator_b', 'number': '5699999'},
+    {'inbound': 'pbx', 'outbound': 'operator_b', 'prefix': '561'},
+    {'inbound': 'pbx', 'outbound': 'operator_a', 'prefix': '57', 'min_number_length': 19},
+    {'inbound': 'pbx', 'outbound': 'operator_a', 'prefix': '58', 'max_number_length': 2},
+]
 profile['header_rules'] = [
     dict(name=name, priority=priority, direction='outbound', message='request', method='INVITE',
          inbound='pbx', prefix='7100', header=header, operation=operation, value=value, enabled=enabled)
@@ -87,6 +101,8 @@ profile['header_rules'].extend([
          header='X-Lab-Private-Reply', value=''),
 ])
 (out / 'profile.json').write_text(json.dumps(profile))
+reversed_profile = dict(profile, routes=list(reversed(profile['routes'])))
+(out / 'reversed-routes.json').write_text(json.dumps(reversed_profile))
 missing = deepcopy(profile)
 missing['routes'][3]['number_profile'] = 'missing'
 empty = deepcopy(profile)
@@ -105,17 +121,36 @@ protected['header_rules'][0]['header'] = 'Call-ID'
 injected = deepcopy(profile)
 injected['header_rules'][0]['value'] = 'value\r\nVia: SIP/2.0/UDP 192.168.56.40'
 bad_length = deepcopy(profile)
-bad_length['routes'][-2]['number_length'] = 1
+bad_length['routes'][fixed_length_index]['number_length'] = 1
 bad_regex = deepcopy(profile)
-bad_regex['routes'][-1]['number_regex'] = r'^(54)+[0-9]{10}$'
+bad_regex['routes'][regex_index]['number_regex'] = r'^(54)+[0-9]{10}$'
 duplicate_selector = deepcopy(profile)
-duplicate_selector['routes'][-1]['number_regex'] = r'^55[0-9]{10}$'
+duplicate_selector['routes'][regex_index]['number_regex'] = r'^55[0-9]{10}$'
 unconfirmed_strip = deepcopy(profile)
-unconfirmed_strip['routes'][-2]['number_length'] = 2
+unconfirmed_strip['routes'][fixed_length_index]['number_length'] = 2
+invalid_minimum = deepcopy(profile)
+invalid_minimum['routes'][-2]['min_number_length'] = False
+invalid_maximum = deepcopy(profile)
+invalid_maximum['routes'][-1]['max_number_length'] = 21
+inverted_bounds = deepcopy(profile)
+inverted_bounds['routes'][-1]['min_number_length'] = 3
+mixed_length = deepcopy(profile)
+mixed_length['routes'][fixed_length_index]['min_number_length'] = 12
+duplicate_bounds = deepcopy(profile)
+fixed_length_route = dict(duplicate_bounds['routes'][fixed_length_index])
+fixed_length_route.pop('number_length')
+duplicate_bounds['routes'].append(dict(fixed_length_route, min_number_length=12, max_number_length=12))
+strip_at_minimum = deepcopy(profile)
+strip_at_minimum['routes'][-1]['number_profile'] = 'strip-ddi'
+non_prefix_bounds = deepcopy(profile)
+non_prefix_bounds['routes'][regex_index]['min_number_length'] = 12
 for name, fixture in [('missing-profile', missing), ('empty-number', empty), ('mixed-transport', mixed),
                       ('overlap', overlap), ('weight', weight), ('protected', protected), ('injected', injected),
                       ('bad-length', bad_length), ('bad-regex', bad_regex), ('duplicate-selector', duplicate_selector),
-                      ('unconfirmed-strip', unconfirmed_strip)]:
+                      ('unconfirmed-strip', unconfirmed_strip), ('invalid-minimum', invalid_minimum),
+                      ('invalid-maximum', invalid_maximum), ('inverted-bounds', inverted_bounds),
+                      ('mixed-length', mixed_length), ('duplicate-bounds', duplicate_bounds),
+                      ('strip-at-minimum', strip_at_minimum), ('non-prefix-bounds', non_prefix_bounds)]:
     (out / f'{name}.json').write_text(json.dumps(fixture))
 PY
 compiler="$repo/engines/opensips/compile-trunks.py"
@@ -124,7 +159,10 @@ for case in 'missing-profile:unknown number profile' 'empty-number:produces an e
     'weight:weight must be between 1 and 1000' 'protected:header rules require an extension header' \
     'injected:invalid header rule value' 'bad-length:number_length must be an integer' \
     'bad-regex:number_regex requires an anchored' 'duplicate-selector:duplicate route' \
-    'unconfirmed-strip:strips too many digits'; do
+    'unconfirmed-strip:strips too many digits' 'invalid-minimum:min_number_length must be an integer' \
+    'invalid-maximum:max_number_length must be an integer' 'inverted-bounds:min_number_length cannot exceed' \
+    'mixed-length:number_length cannot be combined' 'duplicate-bounds:duplicate route' \
+    'strip-at-minimum:strips too many digits' 'non-prefix-bounds:expected exactly these fields'; do
     IFS=: read -r fixture reason <<< "$case"
     if python3 "$compiler" "$out/$fixture.json" --out "$out/$fixture.cfg" > "$out/$fixture.log" 2>&1; then
         echo "Compiler accepted invalid profile: $fixture" >&2
@@ -179,19 +217,27 @@ for case in 7100:30:operator_a:number:7100 712345:31:operator_b:prefix:712345 76
     720123:31:operator_b:prefix:550123:cost 7300:30:operator_a:number:7300:priority 7400:30:operator_a:number:7400:tie \
     7522:30:operator_a:prefix:7522:dated 7512:31:operator_b:prefix:7512:dated \
     551132451234:30:operator_a:prefix:1132451234::12 55113245123:31:operator_b:prefix:55113245123 \
-    541132451234:30:operator_a:number_regex:1132451234::12; do
-    IFS=: read -r number octet trunk selector normalized group length <<< "$case"
+    541132451234:30:operator_a:number_regex:1132451234::12 \
+    5623:31:operator_b:prefix:5623 56234:30:operator_a:prefix:234:::5:9 \
+    562345:31:operator_b:prefix:562345:::6:7 5623456:30:operator_a:prefix:23456:::7:8 \
+    56234567:30:operator_a:prefix:234567:::7:8 562345678:30:operator_a:prefix:2345678:::5:9 \
+    5623456789:31:operator_b:prefix:5623456789 5612345:31:operator_b:prefix:5612345 \
+    5699999:31:operator_b:number:5699999 57123456789012345678:30:operator_a:prefix:57123456789012345678:::19 \
+    58:30:operator_a:prefix:58::::2; do
+    IFS=: read -r number octet trunk selector normalized group length minimum maximum <<< "$case"
     target=192.168.56.$octet
-    python3 "$compiler" "$out/profile.json" --simulate pbx "$number" > "$out/$number.json"
+    instant=$(date -u +%FT%TZ)
+    python3 "$compiler" "$out/profile.json" --simulate pbx "$number" --at "$instant" > "$out/$number.json"
+    python3 "$compiler" "$out/reversed-routes.json" --simulate pbx "$number" --at "$instant" > "$out/$number-reversed.json"
     bash "$repo/lab/sipp/verify-published-call.sh" "$out/$number" 192.168.56.20 "$number" "$target" "$out/hmr-uac.xml" "$out/hmr-uas.xml"
     tshark -r "$out/$number/call.pcap" -Y 'sip.Method == "INVITE" && ip.src == 192.168.56.20' \
         -T fields -e ip.dst -e sip.r-uri | sort -u > "$out/$number/invite.tsv"
-    python3 - "$out" "$number" "$target" "$trunk" "$selector" "$artifact" "$normalized" "$group" "$length" <<'PY'
+    python3 - "$out" "$number" "$target" "$trunk" "$selector" "$artifact" "$normalized" "$group" "$length" "$minimum" "$maximum" <<'PY'
 import json
 from pathlib import Path
 import sys
 
-out, number, target, trunk, selector, sha, normalized, group, length = sys.argv[1:]
+out, number, target, trunk, selector, sha, normalized, group, length, minimum, maximum = sys.argv[1:]
 out = Path(out)
 result = json.loads((out / f'{number}.json').read_text())
 route = result['selected']
@@ -208,8 +254,21 @@ invite = (out / number / 'invite.tsv').read_text().splitlines()
 if (result['artifact_sha256'] != sha or route['outbound'] != trunk or route['selector'] != selector
         or result['normalized_number'] != normalized or route['uri'] != expected_uri
         or route.get('number_length') != (int(length) if length else None)
+        or route.get('min_number_length') != (int(minimum) if minimum else None)
+        or route.get('max_number_length') != (int(maximum) if maximum else None)
         or (route.get('group') or {}).get('id', '') != group or invite != [f'{target}\t{expected_uri}']):
     raise SystemExit(f'Unexpected routing decision or capture for {number}: {result}, {invite}')
+reversed_result = json.loads((out / f'{number}-reversed.json').read_text())
+for digest_key in ('artifact_sha256', 'profile_sha256'):
+    result.pop(digest_key)
+    reversed_result.pop(digest_key)
+assert result == reversed_result, (result, reversed_result)
+if number in ('5623', '5623456789'):
+    assert any(candidate.get('min_number_length') == 5 and candidate['reason'] == 'number_length_mismatch'
+               for candidate in result['discarded']), result
+if number == '5623456':
+    assert any(candidate.get('min_number_length') == 6 and candidate['reason'] == 'lower_precedence'
+               for candidate in result['discarded']), result
 print(f'{number} -> {expected_uri} ({trunk}, {selector}{", grupo " + group if group else ""})')
 PY
 done | tee "$out/routes.txt"

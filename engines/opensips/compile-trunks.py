@@ -566,6 +566,8 @@ class Route:
     number: str
     selector: str
     number_length: int | None
+    min_number_length: int | None
+    max_number_length: int | None
     scheme: str
     target: str
     media: str
@@ -578,14 +580,34 @@ class Route:
     call_direction: str | None
 
     @property
+    def length_bounds(self):
+        if self.selector == "number":
+            return len(self.number), len(self.number)
+        if self.number_length is not None:
+            return self.number_length, self.number_length
+        return self.min_number_length or len(self.number), self.max_number_length or 20
+
+    @property
+    def has_explicit_length(self):
+        return self.number_length is not None or self.min_number_length is not None or self.max_number_length is not None
+
+    @property
     def pattern(self):
         if self.selector == "number":
             return f"^{self.number}$"
-        if self.number_length is None:
+        if not self.has_explicit_length:
             return f"^{self.number}[0-9]{{0,{20 - len(self.number)}}}$"
-        suffix_length = self.number_length - len(self.number)
-        suffix = f"[0-9]{{{suffix_length}}}" if suffix_length else ""
-        return f"^{self.number}{suffix}$"
+        minimum, maximum = self.length_bounds
+        min_suffix, max_suffix = minimum - len(self.number), maximum - len(self.number)
+        if max_suffix == 0:
+            return f"^{self.number}$"
+        quantifier = str(min_suffix) if min_suffix == max_suffix else f"{min_suffix},{max_suffix}"
+        return f"^{self.number}[0-9]{{{quantifier}}}$"
+
+    def precedence(self):
+        minimum, maximum = self.length_bounds
+        return (self.selector != "number", -len(self.number) if self.selector != "number" else 0,
+                not self.has_explicit_length, self.inbound, self.number, maximum - minimum, -minimum)
 
     def domain_target(self, target):
         return f"@{self.request_domain}:{target.split(':', 1)[1]}"
@@ -628,14 +650,21 @@ def read_route_selector(row, selector):
             prefix, suffix_length = match.groups()
             length = len(prefix) + int(suffix_length)
             if length <= 20:
-                return prefix, length
+                return prefix, length, None, None
         raise ValueError("number_regex requires an anchored [0-9]{n} suffix with an optional literal digit prefix (1–20 digits)")
     if not isinstance(value, str) or not re.fullmatch(r"[0-9]{1,20}", value):
         raise ValueError(f"route {selector} must contain 1–20 ASCII digits")
+    for field in ("number_length", "min_number_length", "max_number_length"):
+        if field in row and (type(row[field]) is not int or not len(value) <= row[field] <= 20):
+            raise ValueError(f"{field} must be an integer between the prefix length and 20")
     length = row.get("number_length")
-    if "number_length" in row and (type(length) is not int or not len(value) <= length <= 20):
-        raise ValueError("number_length must be an integer between the prefix length and 20")
-    return value, length
+    minimum = row.get("min_number_length")
+    maximum = row.get("max_number_length")
+    if length is not None and (minimum is not None or maximum is not None):
+        raise ValueError("number_length cannot be combined with min_number_length or max_number_length")
+    if minimum is not None and maximum is not None and minimum > maximum:
+        raise ValueError("min_number_length cannot exceed max_number_length")
+    return value, length, minimum, maximum
 
 
 def read_routes(rows, trunks, profiles, number_profiles, groups, direction_limits):
@@ -646,8 +675,9 @@ def read_routes(rows, trunks, profiles, number_profiles, groups, direction_limit
         selector = next((key for key in ("prefix", "number_regex") if isinstance(row, dict) and key in row), "number")
         group_field = isinstance(row, dict) and "route_group" in row
         fields = ("inbound", "route_group" if group_field else "outbound", selector)
-        if selector == "prefix" and "number_length" in row:
-            fields += ("number_length",)
+        if selector == "prefix":
+            fields += tuple(field for field in ("number_length", "min_number_length", "max_number_length")
+                            if field in row)
         if isinstance(row, dict) and "media_profile" in row:
             fields += ("media_profile",)
         if isinstance(row, dict) and "number_profile" in row:
@@ -685,11 +715,7 @@ def read_routes(rows, trunks, profiles, number_profiles, groups, direction_limit
             destination = row["outbound"]
             if not isinstance(destination, str) or destination not in trunks or trunks[destination][0] != "outbound":
                 raise ValueError("route must reference a configured outbound trunk")
-        number, number_length = read_route_selector(row, selector)
-        key = (source, selector == "number", number, number_length)
-        if key in seen:
-            raise ValueError(f"duplicate route for {source} and {row[selector]}")
-        seen.add(key)
+        number, number_length, minimum, maximum = read_route_selector(row, selector)
         _, ip, port, transport = trunks[destination]
         if transport != trunks[source][3]:
             raise ValueError(f"route for {source} and {number} must keep the same SIP transport")
@@ -704,18 +730,22 @@ def read_routes(rows, trunks, profiles, number_profiles, groups, direction_limit
         if "number_profile" in row and (not isinstance(number_profile, str) or number_profile not in number_profiles):
             raise ValueError(f"route for {source} and {number} references an unknown number profile")
         manipulation = number_profiles[number_profile] if number_profile else NumberProfile(0, "")
-        minimum_length = number_length if number_length is not None else len(number)
+        route = Route(source, destination, number, selector, number_length, minimum, maximum, scheme,
+                      f"@{ip}:{port}{suffix}", media, number_profile, manipulation, group_id, group,
+                      uri_parameters, domain, direction)
+        minimum_length, maximum_length = route.length_bounds
+        # A legacy bare 20-digit prefix may coexist with an explicit fixed length.
+        bare_at_limit = len(number) == 20 and not route.has_explicit_length
+        key = (source, selector == "number", number, minimum_length, maximum_length, bare_at_limit)
+        if key in seen:
+            raise ValueError(f"duplicate route for {source} and {row[selector]}")
+        seen.add(key)
         if manipulation.strip > minimum_length or (selector != "number" and manipulation.strip == minimum_length):
             raise ValueError(f"route for {source} and {number} strips too many digits")
         if selector == "number" and not manipulation.apply(number):
             raise ValueError(f"route for {source} and {number} produces an empty number")
-        routes.append(Route(source, destination, number, selector, number_length, scheme,
-                            f"@{ip}:{port}{suffix}", media, number_profile, manipulation, group_id, group,
-                            uri_parameters, domain, direction))
-    # Exact routes precede prefixes. For the same prefix, a specified length wins.
-    return sorted(routes, key=lambda route: (
-        route.selector != "number", -len(route.number) if route.selector != "number" else 0,
-        route.number_length is None, route.inbound, route.number, route.number_length or 0))
+        routes.append(route)
+    return sorted(routes, key=Route.precedence)
 
 
 def render_tariff_selection(group):
@@ -1758,12 +1788,16 @@ def simulate(profile, inbound, number, instant, call_id=None):
                      "selector": route.selector, "value": route.pattern if regex_selector else route.number}
         if route.number_length is not None:
             candidate["number_length"] = route.number_length
+        if route.min_number_length is not None:
+            candidate["min_number_length"] = route.min_number_length
+        if route.max_number_length is not None:
+            candidate["max_number_length"] = route.max_number_length
         if regex_selector:
             candidate["prefix"] = route.number
         if route.inbound != inbound:
             reason = "inbound_mismatch"
         elif not re.fullmatch(route.pattern, number):
-            reason = ("number_length_mismatch" if route.number_length is not None and number.startswith(route.number)
+            reason = ("number_length_mismatch" if route.has_explicit_length and number.startswith(route.number)
                       else "number_mismatch")
         elif selected is not None:
             reason = "lower_precedence"

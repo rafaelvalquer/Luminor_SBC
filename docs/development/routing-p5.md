@@ -30,7 +30,7 @@ Defina perfis reutilizáveis no objeto opcional `number_profiles`, por exemplo `
 
 Em `number_profiles`, declare `"strip-ddi": {"strip": 2, "prepend": ""}`. Em uma rota, combine `"prefix": "55"`, `"number_length": 12` e `"number_profile": "strip-ddi"`. Com essa configuração, a seleção verifica os 12 dígitos antes de remover o prefixo inteiro, e `551132451234` sai como `1132451234`.
 
-Uma rota equivalente pode declarar `"number_regex": "^55[0-9]{10}$"` em vez de `prefix` e `number_length`. O padrão admite dígitos literais opcionais e uma contagem fixa de dígitos ASCII, com até 20 dígitos no total. O compilador rejeita seletores equivalentes duplicados no mesmo ingresso. Uma rota exata tem precedência sobre os demais seletores. Em seguida vale o prefixo mais longo e, entre seletores do mesmo prefixo, vence a regra com comprimento explícito. O simulador informa o comprimento e a divergência de comprimento quando o prefixo coincide.
+Uma rota equivalente pode declarar `"number_regex": "^55[0-9]{10}$"` em vez de `prefix` e `number_length`. O padrão admite dígitos literais opcionais e uma contagem fixa de dígitos ASCII, com até 20 dígitos no total. O compilador rejeita seletores equivalentes duplicados no mesmo ingresso.
 
 O contêiner Debian 13 e a Lightsail confirmaram `551132451234 → 1132451234`, o fallback genérico para `55113245123` e `541132451234 → 1132451234` pelo seletor `^54[0-9]{10}$`. Os três INVITEs de saída coincidiram com o simulador e tiveram 200 pacotes PCMA íntegros por ponta. Os controles recusaram comprimento menor que o prefixo, regex com repetição de grupo, duplicação e strip que deixaria o número vazio. Também passaram as regressões de rota exata, prefixo mais longo, LCR, tarifas, weighted, HMR e ACL. A validação da regex de comprimento puro foi estática.
 
@@ -41,6 +41,23 @@ O contêiner Debian 13 e a Lightsail confirmaram `551132451234 → 1132451234`, 
 | `541132451234/call.pcap` | `e7ce083b6218120ab376ff91adcb5b2ad9c6998f52ef1571f9ecb8ee85ecc136` |
 
 Na VM Debian 13, vincule `nacional` à rota de prefixo `5511`. Simule `551130000002` e confira `01130000002` no resultado e no INVITE de saída. Verifique também a rota exata sem perfil e a rejeição de um perfil que remova todos os dígitos sem substituição. A transformação de substring segue a sintaxe do [manual do OpenSIPS 3.6](https://docs.opensips.org/manual/3-6/script-tran/#ssubstroffsetlength).
+
+### Prefixo com comprimento mínimo ou máximo
+
+Combine `"prefix": "56"` com `"min_number_length": 5` e `"max_number_length": 9` para aceitar de 5 a 9 dígitos no total. Os dois limites são inclusivos. Com apenas um deles, o mínimo padrão é o comprimento do prefixo e o máximo padrão é 20. Os limites são avaliados antes da manipulação de dígitos e são exclusivos de `prefix`. Use `number_length` para um comprimento exato ou os limites para um intervalo.
+
+Uma rota exata tem precedência. Em seguida vale o prefixo literal mais longo. Para o mesmo prefixo, critérios explícitos de comprimento precedem a rota genérica, e o intervalo mais estreito vence. Se dois intervalos sobrepostos tiverem a mesma largura, vence o maior limite inferior. A ordem das entradas no perfil pode variar sem alterar a decisão. O simulador mostra os limites declarados e usa `number_length_mismatch` quando o prefixo coincide e o comprimento fica fora do intervalo.
+
+Execute `bash lab/verify-p5-routing.sh /var/tmp/luminor-p5-routing-local` em um contêiner Debian de testes com as engines, SIPp e captura já disponíveis. A suíte cria um namespace de rede, compara os INVITEs de saída com as decisões do simulador e repete as simulações com a lista de rotas invertida.
+
+Em 01/12/2026, Debian 13.7, OpenSIPS 3.6.10, RTPengine 12.5.1.31-1 e SIPp 3.7.3 confirmaram 22 chamadas, incluindo 11 novos casos, e 200 pacotes PCMA íntegros por ponta em cada chamada. O simulador concordou com a captura e preservou as decisões após a inversão da lista. A suíte também conferiu 32 INVITEs da regressão weighted, 18 rejeições de perfis e respostas 403 e 404 sem INVITE de saída. As evidências estão em `/var/tmp/luminor-p5-length-bounds-20261201-r3` no contêiner `luminor-sbc-lab-tests-20261129`.
+
+| Artefato | SHA-256 |
+| --- | --- |
+| `routes.txt` | `e506f516c0e07c15103f722d764a91adfffbb82d312d0a488febdaa5489e9fd6` |
+| `56234/call.pcap` | `b84a09cfc48478b7f161f6b858a765b51f03b4380e1e03a940a3187e372ddef7` |
+| `5623456/call.pcap` | `761d2675820b2a6231f560888dcdf3d8fb69204e0e2a7c42a640f9b67ae46c4c` |
+| `5623456789/call.pcap` | `79c6447686281f8321e1cc44c005f034e9ff2c2ab1203f381125c2511636667e` |
 
 ## Manipulação de cabeçalhos no INVITE inicial
 
