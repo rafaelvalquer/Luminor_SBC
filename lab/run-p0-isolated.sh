@@ -49,10 +49,16 @@ p2_limits=${LUMINOR_LAB_P2_LIMITS:-0}
 p2_caps=${LUMINOR_LAB_P2_CAPS:-0}
 p2_sessions=${LUMINOR_LAB_P2_TRUNK_SESSIONS:-0}
 p2_session_timeout=0
+p2_early_cancel=0
 if [[ $p2_sessions == timeout ]]; then
     [[ $p2_limits == 0 ]] || exit 2
     p2_sessions=1
     p2_session_timeout=1
+fi
+if [[ $p2_sessions == early-cancel ]]; then
+    [[ $p2_limits == 0 ]] || exit 2
+    p2_sessions=1
+    p2_early_cancel=1
 fi
 if [[ $p2_sessions == 1 ]]; then
     [[ $mode == pcma && $transport == udp && -n ${LUMINOR_LAB_P1_NUMBER:-} && -z $dtmf &&
@@ -213,6 +219,11 @@ PY
     if [[ $p2_session_timeout == 1 ]]; then
         sed -i '/^modparam("b2b_entities", "db_mode"/i modparam("tm", "fr_timeout", 2)' "$out/config/opensips.cfg"
     fi
+    if [[ $p2_early_cancel == 1 ]]; then
+        sed -i '/^loadmodule "maxfwd.so"$/a loadmodule "cfgutils.so"' "$out/config/opensips.cfg"
+        sed -i '/^    if (.*t_was_cancelled()/i\    if ($hdr(X-Lab-Early-Cancel) == "1") { usleep(500000); }' "$out/config/opensips.cfg"
+        grep -Fq 'usleep(500000)' "$out/config/opensips.cfg"
+    fi
     sed -i "s/7000/$number/g" "$out/p0-uac.xml" "$out/p0-uas.xml"
 fi
 if [[ -n $dtmf && -z $mixed_info_leg ]]; then
@@ -330,6 +341,11 @@ if [[ $p2_caps == 1 || ( $p2_sessions == 1 && $p2_limits == 0 ) ]]; then
         check_options=(--timeout)
         egress_count=1
     fi
+    if [[ $p2_early_cancel == 1 ]]; then
+        admission=early-cancel
+        check_options=(--early-cancel)
+        egress_count=0
+    fi
     tcpdump --immediate-mode -ni lo -U -s0 -w "$out/$admission.pcap" 'udp port 5060 or udp port 2223' \
         > "$out/$admission-tcpdump.log" 2>&1 &
     admission_capture=$!
@@ -343,6 +359,11 @@ if [[ $p2_caps == 1 || ( $p2_sessions == 1 && $p2_limits == 0 ) ]]; then
         -T fields -e sip.Call-ID > "$out/$admission-egress.txt"
     [[ $(sort -u "$out/$admission-egress.txt" | wc -l) == "$egress_count" ]]
     [[ $p2_session_timeout == 1 || $(wc -l < "$out/$admission-egress.txt") == "$egress_count" ]]
+    if [[ $p2_early_cancel == 1 ]]; then
+        tshark -r "$out/$admission.pcap" -Y 'udp.dstport == 2223 && udp contains "7:command5:offer"' \
+            -T fields -e frame.number > "$out/early-cancel-offers.txt"
+        [[ ! -s $out/early-cancel-offers.txt ]]
+    fi
     if [[ $p2_caps == 1 ]]; then sleep 1.1; fi
 fi
 if [[ $p2_limits == cancel ]]; then

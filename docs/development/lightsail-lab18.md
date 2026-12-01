@@ -136,7 +136,7 @@ Com lab21.2, dois trunks ocuparam uma vaga cada. A tentativa excedente no primei
 
 Com uma vaga por trunk, o destino silencioso manteve a oferta ancorada até o timeout SIP. Antes do timeout, a segunda tentativa recebeu 503 local. O primeiro INVITE terminou com 408 e ACK. O NG ficou vazio em 1,473 s medidos desde o INVITE, com os timeouts de mídia em 60 s. O mesmo trunk completou a chamada seguinte com 200 pacotes PCMA por ponta e encerrou com BYE.
 
-No ensaio de failover, o primário devolveu 503. Depois que o INVITE ancorado chegou ao alternativo, uma nova tentativa do mesmo trunk recebeu `503 Trunk Session Capacity Unavailable` e enviou ACK para o mesmo Call-ID e CSeq. O PCAP não mostrou tentativa de saída correlacionada a esse Call-ID. A sessão NG do alternativo permaneceu até o CANCEL, que recebeu 200 e resultou em 487 e ACK para o INVITE pendente. A lista NG ficou vazia após o CANCEL. A suíte de regressão também aprovou o CANCEL direto e o limite de CAPS. O CANCEL antes da ancoragem segue pendente.
+No ensaio de failover, o primário devolveu 503. Depois que o INVITE ancorado chegou ao alternativo, uma nova tentativa do mesmo trunk recebeu `503 Trunk Session Capacity Unavailable` e enviou ACK para o mesmo Call-ID e CSeq. O PCAP não mostrou tentativa de saída correlacionada a esse Call-ID. A sessão NG do alternativo permaneceu até o CANCEL, que recebeu 200 e resultou em 487 e ACK para o INVITE pendente. A lista NG ficou vazia após o CANCEL. A suíte de regressão também aprovou o CANCEL direto e o limite de CAPS.
 
 Para repetir o timeout, use `LUMINOR_LAB_P2_TRUNK_SESSIONS=timeout` e `LUMINOR_LAB_P1_NUMBER=7000` com `lab/run-p0-isolated.sh pcma`. Para repetir a retenção, use `LUMINOR_LAB_P2_TRUNK_SESSIONS=1`, `LUMINOR_LAB_COMPILED=1`, `LUMINOR_LAB_REANCHOR=1` e `LUMINOR_LAB_FAILOVER_CANCEL=1` com `lab/verify-p5-failover.sh`. Ambos usam os módulos lab21.2 extraídos e a fila exclusiva da Lightsail.
 
@@ -145,3 +145,20 @@ Para repetir o timeout, use `LUMINOR_LAB_P2_TRUNK_SESSIONS=timeout` e `LUMINOR_L
 | `timeout/trunk-timeout.pcap` | `ac889fe6ade2ab53dd17a4a48f8faa8921c451a3e229873802e63bf28004430e` |
 | `timeout/call.pcap` | `b34c151390237cc28544434ec253111ddebbb3ebe4c0862cb1feb961e8f241ff` |
 | `retry-slot/call/call.pcap` | `61aeda1df255680a74bbc42c73f13b7bad5c1f690259de1228c6a26cd2735401` |
+
+#### CANCEL reconhecido pelo TM antes da ancoragem
+
+O teste atrasou por 500 ms apenas o INVITE indicado pelo cabeçalho de bancada, depois de criar a transação TM e reservar a vaga. O chamador enviou CANCEL após receber 100. No controle com o compilador anterior, o TM respondeu 200 a esse CANCEL, mas o SBC encaminhou o INVITE ao retomar o processamento, sem enviar 487 ao chamador.
+
+O compilador consulta `t_was_cancelled()` antes de acionar a mídia para ingressos com quota de sessões ou CAPS. Quando o TM já marcou o cancelamento, o SBC devolve a reserva provisória quando houver e responde 487 pela transação original. A função está habilitada para `REQUEST_ROUTE` no código da versão 3.6.10. A alteração usa o módulo existente do pacote lab21.2. [Código do TM na versão fixada](https://github.com/OpenSIPS/opensips/blob/3.6.10/modules/tm/tm.c)
+
+Nas rotas 7000 e 7001, o PCAP confirmou 200 para CANCEL, 487 e ACK para INVITE, zero INVITEs de saída e zero ofertas NG. Em seguida, o mesmo trunk completou uma chamada com 200 PCMA por ponta e encerrou com BYE. O retry com quota e a regressão de CAPS também passaram. O ensaio cobre o CANCEL já registrado pelo TM. A disputa entre a consulta da flag e a publicação da entidade B2B continua pendente.
+
+Para reproduzir no checkout da bancada, use `LUMINOR_LAB_P2_TRUNK_SESSIONS=early-cancel`, `LUMINOR_LAB_P1_NUMBER=7000` ou `7001` e os módulos lab21.2 com `lab/run-p0-isolated.sh pcma`.
+
+| Captura em `~/luminor-lab/evidence/` | SHA-256 |
+| --- | --- |
+| `p2-early-cancel-lab21.2/early-cancel.pcap` (controle) | `a2ed73e20d3f95f060eb16e2d3075733c096706d1304d53dd2190a93a00c018f` |
+| `p2-early-cancel-tm-guard/early-cancel.pcap` (7000) | `473d1eab375db697615ee317be3966d0a4f39fe57f9fae665b5c55383bfc290e` |
+| `early-cancel-regression/early-7001/early-cancel.pcap` | `ed4a44cd92327c9357ff24ceefa9dd193fc3dab750f95fb4c159e5760ecd1cc4` |
+| `early-cancel-regression/early-7001/call.pcap` | `36b7724d1b3b5f969bd4ca4fa50d85aff2c9f25c750eb9588cb6cbd00fedcebe` |

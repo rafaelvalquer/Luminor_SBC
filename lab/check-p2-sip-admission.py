@@ -8,7 +8,7 @@ import socket
 import time
 
 from rtpengine_ng import request
-from sip_cancel import SBC, answer, finish, invite, reply_fields
+from sip_cancel import SBC, answer, finish, invite, reply_fields, wire
 
 
 def start_call(caller, callee, attempt, retransmit=False):
@@ -96,12 +96,46 @@ def check_timeout(caller, callee, number, caller_ip):
     print(json.dumps({"session": active, "sip_timeout_s": round(elapsed, 3), "calls_after_timeout": []}))
 
 
+def check_early_cancel(caller, number, caller_ip):
+    packet, headers, uri, call_id = invite(number, caller_ip)
+    packet = packet.replace(b"\r\n\r\n", b"\r\nX-Lab-Early-Cancel: 1\r\n\r\n", 1)
+    caller.send(packet)
+    provisional = caller.recv(8192)
+    if not provisional.startswith(b"SIP/2.0 100 ") or reply_fields(provisional)["call-id"] != call_id:
+        raise RuntimeError("expected 100 Trying for the pending local transaction")
+    if request("list")["calls"]:
+        raise RuntimeError("unexpected media session before the early CANCEL")
+    caller.send(wire([f"CANCEL {uri} SIP/2.0", *headers, f"To: <{uri}>", "CSeq: 1 CANCEL"]))
+    expected = {(b"200", "CSeq: 1 CANCEL"), (b"487", "CSeq: 1 INVITE")}
+    for _ in range(8):
+        reply = caller.recv(8192)
+        fields = reply_fields(reply)
+        if fields.get("call-id") != call_id:
+            continue
+        response = reply.split(b" ", 2)[1], fields["cseq"]
+        if response not in expected:
+            raise RuntimeError(f"unexpected early CANCEL response: {reply.splitlines()[0]!r}")
+        expected.remove(response)
+        if response[0] == b"487":
+            caller.send(wire([f"ACK {uri} SIP/2.0", *headers, fields["to"], "CSeq: 1 ACK"]))
+        if not expected:
+            break
+    if expected:
+        raise RuntimeError(f"early CANCEL exchange incomplete: {expected}")
+    # The harness delays this INVITE for 500 ms before invoking the B2BUA.
+    time.sleep(.6)
+    if request("list")["calls"]:
+        raise RuntimeError("the cancelled INVITE reached the RTPengine")
+    print(json.dumps({"case": "early-cancel", "sip_call_id": call_id.split(": ", 1)[1], "sessions": []}))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("number", choices=("7000", "7001"))
     case = parser.add_mutually_exclusive_group()
     case.add_argument("--sessions", action="store_true")
     case.add_argument("--timeout", action="store_true")
+    case.add_argument("--early-cancel", action="store_true")
     args = parser.parse_args()
     if os.stat("/proc/self/ns/net").st_ino == os.stat("/proc/1/ns/net").st_ino:
         parser.exit(1, "run the test only in an isolated network namespace\n")
@@ -116,6 +150,9 @@ def main():
         primary, secondary, callee = sockets
         primary.connect(SBC)
         secondary.connect(SBC)
+        if args.early_cancel:
+            check_early_cancel(primary, args.number, addresses[0])
+            return
         if args.timeout:
             check_timeout(primary, callee, args.number, addresses[0])
             return

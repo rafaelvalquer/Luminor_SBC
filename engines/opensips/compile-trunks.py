@@ -1526,7 +1526,8 @@ event_route[E_RTPENGINE_NOTIFICATION] {
                                 f'modparam("b2b_logic", "local_session_buckets", {len(buckets)})\n', 1)
         config = re.sub(r'(?m)^( +)(send_reply\(503, "(?:Media Relay|Call Setup) Unavailable"\);)',
                         r'\1b2b_abort_session();\n\1\2', config)
-    for trunk in sorted(caps.keys() | buckets.keys()):
+    limited_trunks = sorted(caps.keys() | buckets.keys())
+    for trunk in limited_trunks:
         admission.extend([
             f'    if ($var(ingress_trunk) == "{trunk}") {{',
             '        if (!t_newtran()) {',
@@ -1549,6 +1550,12 @@ event_route[E_RTPENGINE_NOTIFICATION] {
                 '        }',
             ])
         admission.append('    }')
+    if limited_trunks:
+        limited_trunk = " || ".join(f'$var(ingress_trunk) == "{name}"' for name in limited_trunks)
+        admission.append(f'    if (({limited_trunk}) && t_was_cancelled()) {{')
+        if buckets:
+            admission.append('        b2b_abort_session();')
+        admission.extend(['        t_reply(487, "Request Terminated");', '        exit;', '    }'])
     return config.replace(engage, render_media_profiles(profiles) +
                           "".join(line + "\n" for line in admission) + engage, 1)
 
