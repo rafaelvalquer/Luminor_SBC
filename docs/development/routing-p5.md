@@ -48,6 +48,8 @@ Combine `"prefix": "56"` com `"min_number_length": 5` e `"max_number_length": 9`
 
 Uma rota exata tem precedência. Em seguida vale o prefixo literal mais longo. Para o mesmo prefixo, critérios explícitos de comprimento precedem a rota genérica, e o intervalo mais estreito vence. Se dois intervalos sobrepostos tiverem a mesma largura, vence o maior limite inferior. A ordem das entradas no perfil pode variar sem alterar a decisão. O simulador mostra os limites declarados e usa `number_length_mismatch` quando o prefixo coincide e o comprimento fica fora do intervalo.
 
+Seletores de comprimento fixo para o mesmo prefixo permanecem em ordem crescente na configuração compilada. Isso preserva o SHA-256 das revisões existentes com seletores disjuntos. A comparação byte a byte entre `c03acad` e `544b2a4` confirmou o hash `8c1249209ac85cce82d3d1f1a85359326baf950500148de0679457c9352f0cb5` para o perfil de compatibilidade com prefixo e regex em dois comprimentos fixos.
+
 Execute `bash lab/verify-p5-routing.sh /var/tmp/luminor-p5-routing-local` em um contêiner Debian de testes com as engines, SIPp e captura já disponíveis. A suíte cria um namespace de rede, compara os INVITEs de saída com as decisões do simulador e repete as simulações com a lista de rotas invertida.
 
 Em 01/12/2026, Debian 13.7, OpenSIPS 3.6.10, RTPengine 12.5.1.31-1 e SIPp 3.7.3 confirmaram 22 chamadas, incluindo 11 novos casos, e 200 pacotes PCMA íntegros por ponta em cada chamada. O simulador concordou com a captura e preservou as decisões após a inversão da lista. A suíte também conferiu 32 INVITEs da regressão weighted, 18 rejeições de perfis e respostas 403 e 404 sem INVITE de saída. As evidências estão em `/var/tmp/luminor-p5-length-bounds-20261201-r3` no contêiner `luminor-sbc-lab-tests-20261129`.
@@ -58,6 +60,8 @@ Em 01/12/2026, Debian 13.7, OpenSIPS 3.6.10, RTPengine 12.5.1.31-1 e SIPp 3.7.3 
 | `56234/call.pcap` | `b84a09cfc48478b7f161f6b858a765b51f03b4380e1e03a940a3187e372ddef7` |
 | `5623456/call.pcap` | `761d2675820b2a6231f560888dcdf3d8fb69204e0e2a7c42a640f9b67ae46c4c` |
 | `5623456789/call.pcap` | `79c6447686281f8321e1cc44c005f034e9ff2c2ab1203f381125c2511636667e` |
+
+Na Lightsail Debian 13.8, OpenSIPS 3.6.10-1, RTPengine 12.5.1.31-1 e SIPp 3.7.3, a suíte repetiu 22 chamadas com 200 pacotes PCMA por ponta, 32 decisões ponderadas e 18 rejeições de perfis. A configuração exercitada teve SHA-256 `262b6ef51b7ea47efcd3e5a95761c820652aedb1c917daf5657d5cfafebb25a8`, idêntico ao da compilação final `544b2a4`. O registro está em `~/luminor-lab/p5-length-239788e-r3/suite.log`. O arquivo `result/routes.txt` tem SHA-256 `c7d35f6561a56821c0965f470a289bd6f39ccd94bae52080dd8f4928bf14530a`. Rota padrão, interfaces, regras de firewall, listeners e estados das engines conferiram após a suíte. O console retomou com HTTP 200.
 
 ## Manipulação de cabeçalhos no INVITE inicial
 

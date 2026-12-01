@@ -86,4 +86,10 @@ PostgreSQL 17.12 aplicou as migrações 1 a 7. O target foi habilitado e os trê
 | Suspensão e retomada | Os quatro componentes ficaram inativos após a parada síncrona. A retomada pela unidade `luminor-sbc-alpha.target` restaurou HTTP 200. |
 | Reinstalação da mesma revisão | A primeira tentativa encontrou uma parada em cascata do PostgreSQL. O instalador corrigido parou o grupo, reativou o banco antes de migrar e concluiu a reinstalação. O schema ficou na versão 7 e o banco preservou uma conta e uma revisão. A senha inicial e a chave TOTP conferiram antes e depois, e a regressão da API passou novamente. |
 
-Os registros estão na VM em `~/luminor-lab/alpha-releases/`, nos arquivos `deploy-0b234026.log`, `smoke-0b234026.log`, `services-0b234026.log` e `redeploy-0b234026.log`. A migração entre duas revisões diferentes e a restauração do backup ainda não foram exercitadas na Lightsail.
+Os registros iniciais estão na VM em `~/luminor-lab/alpha-releases/`, nos arquivos `deploy-0b234026.log`, `smoke-0b234026.log`, `services-0b234026.log` e `redeploy-0b234026.log`.
+
+### Atualização para `544b2a4`
+
+A atualização de `0b234026` para `544b2a4` usou o bundle de SHA-256 `df9f8c7c7a4270d00b8f7f72d58f483f21cb331467274bdd14e4f30ab2892360`. O Goose manteve a versão 7, pois a release não exigia migração de schema. O banco preservou a conta, os arquivos de autenticação e a revisão `#1`. `pg_restore --list` leu o catálogo do backup e listou os dados de usuários e revisões. A restauração ainda precisa ser exercitada.
+
+A revisão de demonstração `#2` passou pelo parser. A API encaminhou `56234` para `operator_b` e usou `operator_a` nos controles `5623` e `5623456789`, fora do intervalo. O Chrome pelo túnel confirmou login, inventário IPv4 e IPv6, revisão `#2`, simulação e revogação após logout. O registro remoto está em `~/luminor-lab/alpha-releases/update-544b2a4/update.log`.
