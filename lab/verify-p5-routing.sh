@@ -21,7 +21,10 @@ import sys
 
 repo, out = map(Path, sys.argv[1:])
 profile = json.loads((repo / 'engines/opensips/templates/p1-trunks.example.json').read_text())
-profile['number_profiles'] = {'national': {'strip': 2, 'prepend': '55'}}
+profile['number_profiles'] = {
+    'national': {'strip': 2, 'prepend': '55'},
+    'strip-ddi': {'strip': 2, 'prepend': ''},
+}
 members = [
     {'trunk': 'operator_b', 'priority': 20, 'cost_micros_per_minute': 100},
     {'trunk': 'operator_a', 'priority': 10, 'cost_micros_per_minute': 200},
@@ -53,6 +56,9 @@ profile['routes'] = [
     {'inbound': 'pbx', 'route_group': 'tie', 'number': '7400'},
     {'inbound': 'pbx', 'route_group': 'dated', 'prefix': '75', 'request_domain': 'tariff.example.invalid', 'uri_parameters': {'user': 'phone'}},
     {'inbound': 'pbx', 'route_group': 'weighted', 'number': '7600', 'request_domain': 'weighted.example.invalid'},
+    {'inbound': 'pbx', 'outbound': 'operator_b', 'prefix': '55'},
+    {'inbound': 'pbx', 'outbound': 'operator_a', 'prefix': '55', 'number_length': 12, 'number_profile': 'strip-ddi'},
+    {'inbound': 'pbx', 'outbound': 'operator_a', 'number_regex': r'^54[0-9]{10}$', 'number_profile': 'strip-ddi'},
 ]
 profile['header_rules'] = [
     dict(name=name, priority=priority, direction='outbound', message='request', method='INVITE',
@@ -98,15 +104,27 @@ protected = deepcopy(profile)
 protected['header_rules'][0]['header'] = 'Call-ID'
 injected = deepcopy(profile)
 injected['header_rules'][0]['value'] = 'value\r\nVia: SIP/2.0/UDP 192.168.56.40'
+bad_length = deepcopy(profile)
+bad_length['routes'][-2]['number_length'] = 1
+bad_regex = deepcopy(profile)
+bad_regex['routes'][-1]['number_regex'] = r'^(54)+[0-9]{10}$'
+duplicate_selector = deepcopy(profile)
+duplicate_selector['routes'][-1]['number_regex'] = r'^55[0-9]{10}$'
+unconfirmed_strip = deepcopy(profile)
+unconfirmed_strip['routes'][-2]['number_length'] = 2
 for name, fixture in [('missing-profile', missing), ('empty-number', empty), ('mixed-transport', mixed),
-                      ('overlap', overlap), ('weight', weight), ('protected', protected), ('injected', injected)]:
+                      ('overlap', overlap), ('weight', weight), ('protected', protected), ('injected', injected),
+                      ('bad-length', bad_length), ('bad-regex', bad_regex), ('duplicate-selector', duplicate_selector),
+                      ('unconfirmed-strip', unconfirmed_strip)]:
     (out / f'{name}.json').write_text(json.dumps(fixture))
 PY
 compiler="$repo/engines/opensips/compile-trunks.py"
 for case in 'missing-profile:unknown number profile' 'empty-number:produces an empty number' \
     'mixed-transport:all group members must keep the inbound SIP transport' 'overlap:overlapping tariff windows' \
     'weight:weight must be between 1 and 1000' 'protected:header rules require an extension header' \
-    'injected:invalid header rule value'; do
+    'injected:invalid header rule value' 'bad-length:number_length must be an integer' \
+    'bad-regex:number_regex requires an anchored' 'duplicate-selector:duplicate route' \
+    'unconfirmed-strip:strips too many digits'; do
     IFS=: read -r fixture reason <<< "$case"
     if python3 "$compiler" "$out/$fixture.json" --out "$out/$fixture.cfg" > "$out/$fixture.log" 2>&1; then
         echo "Compiler accepted invalid profile: $fixture" >&2
@@ -159,19 +177,21 @@ for instant, trunk, price in [('2019-12-31T23:59:59Z', 'operator_a', 20),
 PY
 for case in 7100:30:operator_a:number:7100 712345:31:operator_b:prefix:712345 765432:30:operator_a:prefix:765432 \
     720123:31:operator_b:prefix:550123:cost 7300:30:operator_a:number:7300:priority 7400:30:operator_a:number:7400:tie \
-    7522:30:operator_a:prefix:7522:dated 7512:31:operator_b:prefix:7512:dated; do
-    IFS=: read -r number octet trunk selector normalized group <<< "$case"
+    7522:30:operator_a:prefix:7522:dated 7512:31:operator_b:prefix:7512:dated \
+    551132451234:30:operator_a:prefix:1132451234::12 55113245123:31:operator_b:prefix:55113245123 \
+    541132451234:30:operator_a:number_regex:1132451234::12; do
+    IFS=: read -r number octet trunk selector normalized group length <<< "$case"
     target=192.168.56.$octet
     python3 "$compiler" "$out/profile.json" --simulate pbx "$number" > "$out/$number.json"
     bash "$repo/lab/sipp/verify-published-call.sh" "$out/$number" 192.168.56.20 "$number" "$target" "$out/hmr-uac.xml" "$out/hmr-uas.xml"
     tshark -r "$out/$number/call.pcap" -Y 'sip.Method == "INVITE" && ip.src == 192.168.56.20' \
         -T fields -e ip.dst -e sip.r-uri | sort -u > "$out/$number/invite.tsv"
-    python3 - "$out" "$number" "$target" "$trunk" "$selector" "$artifact" "$normalized" "$group" <<'PY'
+    python3 - "$out" "$number" "$target" "$trunk" "$selector" "$artifact" "$normalized" "$group" "$length" <<'PY'
 import json
 from pathlib import Path
 import sys
 
-out, number, target, trunk, selector, sha, normalized, group = sys.argv[1:]
+out, number, target, trunk, selector, sha, normalized, group, length = sys.argv[1:]
 out = Path(out)
 result = json.loads((out / f'{number}.json').read_text())
 route = result['selected']
@@ -187,6 +207,7 @@ elif number in ('7522', '7512'):
 invite = (out / number / 'invite.tsv').read_text().splitlines()
 if (result['artifact_sha256'] != sha or route['outbound'] != trunk or route['selector'] != selector
         or result['normalized_number'] != normalized or route['uri'] != expected_uri
+        or route.get('number_length') != (int(length) if length else None)
         or (route.get('group') or {}).get('id', '') != group or invite != [f'{target}\t{expected_uri}']):
     raise SystemExit(f'Unexpected routing decision or capture for {number}: {result}, {invite}')
 print(f'{number} -> {expected_uri} ({trunk}, {selector}{", grupo " + group if group else ""})')
