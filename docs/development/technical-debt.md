@@ -2,7 +2,6 @@
 
 | Prioridade | Componente | Evidência e impacto | Próximo critério de aceitação |
 | --- | --- | --- | --- |
-| Alta | Toolchain e dependências Go | QG6 reprovado na base anterior à revisão. [Resultados da análise](quality-first.md#checkpoint-inicial) | Atualizar os pinos envolvidos, repetir a análise e verificar build, regressões e contrato PostgreSQL. |
 | Alta | RTPengine e quota de transcoding | A reserva atual acompanha o pedido explícito. O ensaio observou duas conversões com limite 1 e uma reserva mantida após retorno ao bridge. [Transições de codecs](media-codec-transitions.md) | Cobrar pelo caminho efetivo, liberar a vaga ao voltar ao bridge e testar transições, rollback e readmissão. |
 | Alta | OpenSIPS TM e B2BUA | A matriz comprova a limpeza quando o TM conhece o CANCEL antes da ancoragem. A transferência entre entidades e a resposta 2xx tardia continuam sem cobertura suficiente para homologação. [Matriz](../../TEST_MATRIX.md) | Confirmar fechamento das duas pernas, limpeza NG e readmissão. |
 | Média | Diagnóstico de admissão OpenSIPS | A inspeção de `3.6.10-reserve-b2b-session.patch` encontrou o retorno `-1` tanto na falha de alocação quanto na saturação do primeiro bucket. O compilador gera o mesmo diagnóstico para ambos. | Distinguir as duas causas sem alterar a devolução das reservas e validar ambos os caminhos. |
