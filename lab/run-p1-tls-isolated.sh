@@ -14,7 +14,7 @@ case $mode in
 esac
 [[ $offer == secure || $mode == sdes-ingress || $mode == sdes-both ]] || exit 2
 if [[ $caller_id != 0 ]]; then
-    [[ $caller_id == 1 && $mode == sdes-both && $offer == secure && $reinvite == 0 ]] || exit 2
+    [[ ( $caller_id == 1 || $caller_id == denials ) && $mode == sdes-both && $offer == secure && $reinvite == 0 ]] || exit 2
     export LUMINOR_LAB_SIP_FROM_USER=551132451234
     export LUMINOR_LAB_EXPECTED_FROM_URI=sip:+551132451235@192.168.56.20
 fi
@@ -48,7 +48,7 @@ directory = Path(sys.argv[1])
 profile = json.loads(Path("engines/opensips/templates/p1-trunks.example.json").read_text())
 for trunk in profile["trunks"]:
     trunk.update(transport="tls", port=5061)
-    if sys.argv[3] == "1" and trunk["id"] == "pbx":
+    if sys.argv[3] != "0" and trunk["id"] == "pbx":
         trunk["caller_id"] = {
             "allowed": ["551132451234", "+551132451235"],
             "replacement": "+551132451235",
@@ -135,12 +135,18 @@ python3 -u "$repo/lab/sipp/p1-tls-endpoints.py" "$d" "${tls_options[@]}" > tls-e
 proxy=$!; pids+=("$proxy")
 for i in $(seq 1 20); do grep -q READY tls-endpoints.log && break; kill -0 "$proxy"; sleep .1; done
 grep READY tls-endpoints.log
-if [[ $offer != secure ]]; then
+if [[ $offer != secure || $caller_id == denials ]]; then
     tcpdump --immediate-mode -ni lo -U -s0 -w rejected-offer.pcap 'tcp port 5061 or udp' > tcpdump.log 2>&1 &
     capture=$!; pids+=("$capture")
     for i in $(seq 1 30); do grep -q 'listening on' tcpdump.log && break; kill -0 "$capture"; sleep .1; done
     grep -q 'listening on' tcpdump.log
-    python3 "$repo/lab/sipp/sdes-uas.py" 192.168.56.10 5070 192.168.56.20 --caller --offer-mode "$offer" | tee rejected-offer.log
+    if [[ $caller_id == denials ]]; then
+        for denial in number privacy require proxy-require; do
+            python3 "$repo/lab/sipp/sdes-uas.py" 192.168.56.10 5070 192.168.56.20 --caller --caller-id-rejection "$denial"
+        done | tee caller-id-denials.log
+    else
+        python3 "$repo/lab/sipp/sdes-uas.py" 192.168.56.10 5070 192.168.56.20 --caller --offer-mode "$offer" | tee rejected-offer.log
+    fi
     kill -TERM "$capture"; wait "$capture"
     unset 'pids[-1]'
     tshark -r rejected-offer.pcap \
@@ -150,7 +156,7 @@ if [[ $offer != secure ]]; then
     python3 "$repo/lab/rtpengine_ng.py" list | tee sessions-after.json
     python3 -c 'import json, sys; result = json.load(sys.stdin); assert result["result"] == "ok" and not result["calls"]' < sessions-after.json
     sha256sum rejected-offer.pcap > SHA256SUMS
-    exit 0
+    if [[ $caller_id != denials ]]; then exit 0; fi
 fi
 if [[ $mode == sdes-* ]]; then
     sdes_caller=1 sdes_callee=1

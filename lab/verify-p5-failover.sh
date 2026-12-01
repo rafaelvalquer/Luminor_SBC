@@ -73,6 +73,13 @@ if [[ $e164 == 1 ]]; then dialed_number=1132451234; fi
 disabled=${LUMINOR_LAB_FAILOVER_DISABLED:-0}
 [[ $disabled == 0 || ( $disabled == 1 && ${LUMINOR_LAB_COMPILED:-0} == 1 && $retries == 1 ) ]]
 transport=${LUMINOR_LAB_SIP_TRANSPORT:-udp}
+caller_id=${LUMINOR_LAB_VERIFY_CALLER_ID:-0}
+if [[ $caller_id != 0 ]]; then
+    [[ $caller_id == 1 && $transport == tls && $sdes == 1 && $sdes_caller == 1 &&
+        ${LUMINOR_LAB_REJECT_SDES_ANSWER:-0} == 0 && ${LUMINOR_LAB_SDES_REINVITE:-0} == 0 ]] || exit 2
+    export LUMINOR_LAB_SIP_FROM_USER=551132451234
+    export LUMINOR_LAB_EXPECTED_FROM_URI=sip:+551132451235@192.168.56.20
+fi
 sipp_transport=()
 listener_flag=-Hlun
 sip_port=5060
@@ -116,13 +123,14 @@ if [[ ${LUMINOR_LAB_COMPILED:-0} == 1 ]]; then
     python3 - "$example" "$out/profile.json" "$retries" "$transport" "$retry_code" "$media" "$sdes" \
         "$hmr" "$status_map" "$uri_params" "$domain" "$disabled" "$sdes_caller" "${LUMINOR_LAB_P2_CAPS:-0}" \
         "${LUMINOR_LAB_P2_TRUNK_SESSIONS:-0}" "${LUMINOR_LAB_P2_GLOBAL_CAPS:-0}" "${LUMINOR_LAB_P2_ROUTE_GROUP_CAPS:-0}" \
-        "${LUMINOR_LAB_P2_ROUTE_GROUP_SESSIONS:-0}" "${LUMINOR_LAB_P2_DIRECTION:-0}" "$replace_prefix" "$regex_replace" "$e164" <<'PY'
+        "${LUMINOR_LAB_P2_ROUTE_GROUP_SESSIONS:-0}" "${LUMINOR_LAB_P2_DIRECTION:-0}" "$replace_prefix" "$regex_replace" "$e164" "$caller_id" <<'PY'
 import json
 from pathlib import Path
 import sys
 
 example, output = map(Path, sys.argv[1:3])
 retries = int(sys.argv[3])
+verify_caller_id = sys.argv[-1] == "1"
 profile = json.loads(example.read_text())
 profile["route_groups"] = {"resilient": {"strategy": "priority", "currency": "BRL", "members": [
     {"trunk": "operator_a", "priority": 1, "cost_micros_per_minute": 10},
@@ -134,6 +142,11 @@ if retries == 2:
                                                            "cost_micros_per_minute": 10})
 for trunk in profile["trunks"]:
     trunk["transport"] = sys.argv[4]
+    if verify_caller_id and trunk["id"] == "pbx":
+        trunk["caller_id"] = {
+            "allowed": ["551132451234", "+551132451235"],
+            "replacement": "+551132451235",
+        }
     if sys.argv[14] == "1" and trunk["direction"] == "inbound":
         trunk["max_caps"] = 1
     if sys.argv[15] == "1" and trunk["direction"] == "inbound":
@@ -458,6 +471,19 @@ if [[ $transport == tls ]]; then
     if [[ $retries == 2 ]]; then
         grep -Eh '^INVITE sips?:' "$out"/alternate/*_messages.log > "$out/intermediate-invite.txt"
         grep -Eh '^SIP/2.0 503 ' "$out"/alternate/*_messages.log > "$out/intermediate-response.txt"
+    fi
+    if [[ $caller_id == 1 ]]; then
+        failed_trunks=("$out/primary")
+        if [[ $retries == 2 ]]; then failed_trunks+=("$out/alternate"); fi
+        for trunk in "${failed_trunks[@]}"; do
+            awk -v expected="From: <$LUMINOR_LAB_EXPECTED_FROM_URI>;tag=" '
+                /^INVITE sips?:/ { invite = 1 }
+                invite && /^From:/ { if (index($0, expected) == 1) found = 1; invite = 0 }
+                END { exit !found }
+            ' "$trunk"/*_messages.log
+        done
+        grep -F 'PASS: ingress response preserved the original From URI and tag' "$out/call/uac.log"
+        grep -F 'PASS: authorized From URI and tag preserved in egress INVITE, ACK and BYE' "$out/call/uas.log"
     fi
     if [[ $sdes == 1 ]]; then
         grep -Eh '^m=audio [0-9]+ RTP/SAVP 8[[:space:]]*$' "$out"/primary/*_messages.log > "$out/primary-media.txt"

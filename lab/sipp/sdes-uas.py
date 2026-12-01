@@ -69,12 +69,14 @@ def reply(connection, headers, address, body="", *, status="200 OK"):
     connection.sendall("\r\n".join(lines).encode("ascii"))
 
 
-def send_request(connection, address, origin, contact, call_id, method, uri, destination, sequence, body="", *, branch=None):
+def send_request(connection, address, origin, contact, call_id, method, uri, destination, sequence, body="", *,
+                 branch=None, extra_headers=()):
     if branch is None:
         branch = os.urandom(12).hex()
     lines = [f"{method} {uri} SIP/2.0", f"Via: SIP/2.0/TLS {address}:5061;branch=z9hG4bK{branch}",
              f"From: {origin}", f"To: {destination}", f"Call-ID: {call_id}",
              f"CSeq: {sequence} {method}", f"Contact: {contact}", "Max-Forwards: 70"]
+    lines.extend(extra_headers)
     if body:
         lines.append("Content-Type: application/sdp")
     lines += [f"Content-Length: {len(body)}", "", body]
@@ -342,17 +344,28 @@ def run(address, signaling_port, sbc, answer_mode, reinvite, tls_dir, media_dela
                   else "PASS: authenticated and decrypted 200 PCMA packets over SRTP")
 
 
-def run_caller(address, sbc, signaling_port, expect_rejection, offer_mode, reinvite, plain, tls_dir):
+CALLER_ID_DENIALS = {
+    "number": ("403", ()),
+    "privacy": ("500", ("Privacy: id;critical",)),
+    "require": ("420", ("Require: privacy", "Privacy: id;critical")),
+    "proxy-require": ("420", ("Proxy-Require: privacy", "Privacy: id;critical")),
+}
+
+
+def run_caller(address, sbc, signaling_port, expect_rejection, offer_mode, reinvite, plain, tls_dir,
+               caller_id_rejection=None):
     target = f"sips:7000@{sbc}:5061"
     call_id = os.urandom(16).hex() + "@" + address
     from_user = os.environ.get("LUMINOR_LAB_SIP_FROM_USER")
+    if caller_id_rejection == "number":
+        from_user = "99999"
     origin = f"<sips:{from_user or 'caller'}@{address}>;tag=caller"
     contact = f"<sips:caller@{address}:5061>"
     protocol = "RTP/AVP" if plain else "RTP/SAVP"
 
-    def send(connection, method, uri, destination, sequence, body="", *, branch=None):
+    def send(connection, method, uri, destination, sequence, body="", *, branch=None, extra_headers=()):
         return send_request(connection, address, origin, contact, call_id,
-                            method, uri, destination, sequence, body, branch=branch)
+                            method, uri, destination, sequence, body, branch=branch, extra_headers=extra_headers)
 
     key = os.urandom(30)
     offer = "\r\n".join(("v=0", f"o=sdes 1 1 IN IP4 {address}", "s=SDES lab",
@@ -383,6 +396,16 @@ def run_caller(address, sbc, signaling_port, expect_rejection, offer_mode, reinv
             listener.listen(1)
         media.bind((address, 21000))
         media.settimeout(6)
+        if caller_id_rejection is not None:
+            expected, extensions = CALLER_ID_DENIALS[caller_id_rejection]
+            branch = send(connection, "INVITE", target, f"<{target}>", 1, offer, extra_headers=extensions)
+            headers, body = final_response(stream, expected=expected)
+            if (headers["call-id"] != call_id or headers["from"] != origin or headers["cseq"] != "1 INVITE"
+                    or body or (expected == "420" and headers.get("unsupported", "").lower() != "privacy")):
+                raise RuntimeError("unexpected Caller ID rejection on the ingress leg")
+            send(connection, "ACK", target, headers["to"], 1, branch=branch)
+            print(f"PASS: Caller ID {caller_id_rejection} received and acknowledged {expected}")
+            return
         branch = send(connection, "INVITE", target, f"<{target}>", 1, offer)
         if expect_rejection or offer_mode != "secure":
             headers, _ = final_response(stream, expected="488")
@@ -544,12 +567,16 @@ if __name__ == "__main__":
     parser.add_argument("--caller", action="store_true")
     parser.add_argument("--rtp-caller", action="store_true")
     parser.add_argument("--expect-rejection", action="store_true")
+    parser.add_argument("--caller-id-rejection", choices=CALLER_ID_DENIALS)
     parser.add_argument("--reinvite", choices=("compatible", "compatible-change", *REVERSE_REINVITES,
                                               *LOCAL_REJECT_MODES, *TERMINATING_REINVITES, *PEER_REJECT_MODES))
     parser.add_argument("--offer-mode", choices=("secure", "plain", "no-key", "bad-key", "mixed", "empty"), default="secure")
     parser.add_argument("--tls-dir", type=Path, help="connect directly using the lab CA and peer certificates")
     parser.add_argument("--media-delay", type=float, default=0, help="delay the destination's RTP burst in seconds")
     args = parser.parse_args()
+    if args.caller_id_rejection and (not args.caller or args.expect_rejection or args.offer_mode != "secure"
+                                    or args.reinvite or args.rtp_caller):
+        parser.error("--caller-id-rejection requires the initial secure caller fixture")
     if not 0 <= args.media_delay <= 1 or (args.caller and args.media_delay):
         parser.error("--media-delay must be between zero and one second on the destination")
     if args.tls_dir and args.reinvite in TERMINATING_REINVITES:
@@ -561,7 +588,7 @@ if __name__ == "__main__":
         parser.error("--rtp-caller requires a compatible re-INVITE fixture")
     if args.caller:
         run_caller(args.address, args.sbc, args.signaling_port, args.expect_rejection, args.offer_mode,
-                   args.reinvite, args.rtp_caller, args.tls_dir)
+                   args.reinvite, args.rtp_caller, args.tls_dir, args.caller_id_rejection)
     else:
         if args.expect_rejection or args.offer_mode != "secure":
             parser.error("--expect-rejection and --offer-mode require --caller")
