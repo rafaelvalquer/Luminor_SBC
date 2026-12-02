@@ -42,6 +42,8 @@ O editor usará as revisões imutáveis e o fluxo existente de criação, valida
 
 O POST de rascunho preserva HTTP 422 e a mensagem `profile rejected by compiler`. Quando o compilador emite diagnóstico estruturado válido, a resposta inclui `diagnostics` com `field`, `code` e `message`. O protocolo limita a resposta a 4 KiB e oito itens, sem propagar stderr, configuração ou números discados. Em `102aff9`, o teste com PostgreSQL descartável, Node Agent por socket Unix e API autenticada confirmou 422 com campo para `routes` vazio, 422 genérico sem diagnóstico, ausência de rascunhos após as recusas e preservação do hash da revisão válida.
 
+A regressão roda com `LUMINOR_LAB_DRAFT_DIAGNOSTICS=1 sh lab/verify-alpha-control-plane.sh <binários> <console> <migrações>` em um contêiner PostgreSQL 17 com Python e rede externa desativada. Monte `engines/opensips` em `/opt/luminor/sbc/lib/opensips`, somente leitura. O modo com diagnóstico e o modo padrão passaram em bancos descartáveis distintos.
+
 ## Checkpoint
 
 O contrato de numeração, os metadados de rota e as substituições nativas têm prova local. Os testes do parser cobrem referências reais, janelas UTC adjacentes, ordenação independente do JSON, sobreposição, desativação e failover. A próxima integração precisa baixar as rotas completas para o compilador e comparar o simulador com INVITEs reais. API, editor e publicação V2 dependem dessa integração.

@@ -5,6 +5,17 @@ umask 077
 bin=${1:?provide the directory with the three Luminor binaries}
 web=${2:?provide the compiled console directory}
 migrations=${3:?provide the database migrations directory}
+diagnostics=${LUMINOR_LAB_DRAFT_DIAGNOSTICS:-0}
+case $diagnostics in
+    0) ;;
+    1)
+        repo_lab=$(cd -- "$(dirname -- "$0")" && pwd)
+        profile=/opt/luminor/sbc/lib/opensips/templates/p1-trunks.example.json
+        test -r "$profile"
+        command -v python3 >/dev/null
+        ;;
+    *) exit 2 ;;
+esac
 [ "$(ip -o link show | wc -l)" -eq 1 ]
 [ -z "$(ip route show default)" ]
 work=$(mktemp -d)
@@ -37,6 +48,9 @@ GRANT UPDATE (revoked_at) ON luminor.sessions TO luminor_alpha_api;
 GRANT UPDATE ON luminor.user_totp TO luminor_alpha_api;
 GRANT SELECT ON luminor.configuration_revisions TO luminor_alpha_api;
 SQL
+if [ "$diagnostics" = 1 ]; then
+    psql -Xq -v ON_ERROR_STOP=1 -c 'GRANT INSERT ON luminor.configuration_revisions TO luminor_alpha_api'
+fi
 password=$(od -An -N24 -tx1 /dev/urandom | tr -d ' \n')
 printf '%s\n' "$password" | "$bin/luminor-admin-bootstrap" --username admin
 printf 'postgresql://luminor_alpha_api@127.0.0.1/luminor_alpha?sslmode=disable\n' > "$work/db-url"
@@ -89,6 +103,9 @@ network="$base/api/v1/network/interfaces"
 test "$(get "$network")" = 401
 login admin
 admin="Authorization: Bearer $token"
+if [ "$diagnostics" = 1 ]; then
+    printf '%s\n' "$token" | python3 -B "$repo_lab/verify-alpha-draft-diagnostics.py" "$profile"
+fi
 test "$(get --header="$admin" "$network")" = 200
 grep -q '"name":"lo"' "$work/body"
 grep -q '"address":"127.0.0.1","prefix_length":8' "$work/body"
