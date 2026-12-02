@@ -13,6 +13,40 @@ OPEN_SIPS = Path(__file__).resolve().parents[1] / "engines/opensips"
 COMPILER = OPEN_SIPS / "compile-trunks.py"
 EXAMPLE = OPEN_SIPS / "templates/p1-trunks.example.json"
 PUBLISHED_SHA256 = "6cadd6ed64ed7403bd17be4c3d869a188c2df0ca19332fa9e021ba4a8e909870"
+LEGACY_SECURE_FAILOVER_SHA256 = "2d76f7e956a9c09725e4a58e37b4e7a05bc6b50a2b2e3fcd1fb6f589fff78f5d"
+
+
+def legacy_secure_failover_profile():
+    profile = json.loads(EXAMPLE.read_text(encoding="utf-8"))
+    for trunk in profile["trunks"]:
+        trunk.update(transport="tls", port=5061)
+    profile["trunks"][0].update(
+        caller_id={"allowed": ["551132451234", "+551132451234"], "replacement": "+551132451234"},
+        digest={"username": "pbx", "realm": "lab.invalid", "secret_env": "LUMINOR_SIP_PBX"},
+    )
+    profile["tls"] = {
+        "certificate": "/etc/luminor/sbc/lab.pem",
+        "private_key": "/etc/luminor/sbc/lab-key.pem",
+        "ingress_ca": "/etc/luminor/sbc/ingress-ca.pem",
+        "egress_ca": "/etc/luminor/sbc/egress-ca.pem",
+    }
+    profile["route_groups"] = {"operators": {
+        "strategy": "least_cost", "currency": "BRL", "max_caps": 5, "max_sessions": 10,
+        "members": [
+            {"trunk": "operator_a", "priority": 1, "cost_micros_per_minute": 10},
+            {"trunk": "operator_b", "priority": 2, "cost_micros_per_minute": 20},
+        ],
+        "failover": {"retries": 1, "responses": [503]},
+    }}
+    profile["ingress_number_normalization"] = {"pbx": {"remove_characters": "-.()", "e164": {"country": "BR"}}}
+    profile["media_profiles"] = {"secure": {"caller": "sdes", "callee": "sdes", "allowed_codecs": ["PCMA"]}}
+    profile["routes"] = [{"inbound": "pbx", "prefix": "55", "route_group": "operators", "media_profile": "secure"}]
+    profile["header_rules"] = [{
+        "name": "lab-invite", "priority": 10, "method": "INVITE", "inbound": "pbx",
+        "prefix": "11", "operation": "add", "enabled": True, "direction": "outbound",
+        "message": "request", "header": "X-Lab-Invite", "value": "verified",
+    }]
+    return profile
 
 
 class RoutingCompilerTest(unittest.TestCase):
@@ -27,6 +61,23 @@ class RoutingCompilerTest(unittest.TestCase):
         self.assertEqual(decision["profile_sha256"], sha256(EXAMPLE.read_bytes()).hexdigest())
         self.assertEqual(decision["selected"]["outbound"], "operator_a")
         self.assertEqual(decision["selected"]["uri"], "sip:7000@192.168.56.30:5060")
+
+    def test_legacy_secure_failover_artifact_keeps_its_published_semantics(self):
+        profile = legacy_secure_failover_profile()
+        with TemporaryDirectory() as folder:
+            source = Path(folder) / "profile.json"
+            source.write_text(json.dumps(profile), encoding="utf-8")
+            artifact = Path(folder) / "opensips.cfg"
+            subprocess.run([sys.executable, COMPILER, source, "--out", artifact], check=True)
+            decision = json.loads(subprocess.check_output(
+                [sys.executable, COMPILER, source, "--simulate", "pbx", "(11)3245-1234"]
+            ))
+            self.assertEqual(sha256(artifact.read_bytes()).hexdigest(), LEGACY_SECURE_FAILOVER_SHA256)
+        self.assertEqual(decision["artifact_sha256"], LEGACY_SECURE_FAILOVER_SHA256)
+        self.assertEqual(decision["normalized_number"], "+551132451234")
+        self.assertEqual(decision["selected"]["outbound"], "operator_a")
+        self.assertEqual(decision["selected"]["uri"], "sips:+551132451234@192.168.56.30:5061")
+        self.assertEqual(decision["selected"]["group"]["failover"]["trunks"], ["operator_b"])
 
     def test_normalization_rejects_invalid_operators_configuration(self):
         with TemporaryDirectory() as folder:

@@ -1,0 +1,37 @@
+# Routing Manager V2
+
+## Contrato e compatibilidade
+
+NAP é o identificador de um trunk no perfil de uma revisão. A revisão mantém a lista de trunks, grupos e perfis de mídia como referência. O editor lista somente ingressos para NAP Origem e somente egressos ou grupos válidos para o destino. Os objetos vêm da revisão carregada. A edição cria outra revisão pelo fluxo já existente.
+
+O bloco opt-in `routing_v2.routes` agrupa as regras novas. Cada regra tem identificador estável, nome, descrição, estado, prioridade, início e fim UTC opcionais, direção comercial, ingresso, destino, mídia e política de failover. Para uma mesma NAP de ingresso, a migração precisa substituir explicitamente as regras legadas antes de ativar regras V2. Perfis históricos sem o bloco mantêm o compilador, a precedência e os bytes do artefato. O compilador continua a rejeitar o bloco até o primeiro incremento funcional estar completo.
+
+O compilador deve baixar ambos os formatos para as operações comuns de admissão, seleção de destino, criação de diálogo B2B, HMR e engajamento de mídia. O modo do editor é uma forma de exibir o contrato de numeração, sem escolher outro motor. Regras fáceis conservam seletores diretos de igualdade, prefixo e intervalo. A prévia ERE vem do mesmo objeto. Uma expressão avançada só pode ser editada como configuração fácil quando existir conversão semanticamente equivalente. Na ausência dessa conversão, o texto original permanece editável no modo avançado.
+
+## Representações e transformação
+
+Cada chamada mantém A e B originais, normalizados e de egresso. A vem do usuário de `From` e B do usuário da Request-URI. Digest recebe a URI original e precede qualquer alteração. O normalizador opcional do ingresso gera novas representações. Os filtros de A e B escolhem `original` ou `normalized` independentemente. Nas regras fáceis, comprimento conta os caracteres da representação escolhida, incluindo sinal ou separadores quando presentes.
+
+Cada tentativa parte das representações de ingresso da mesma chamada. A regra de rota produz a base de egresso. Uma política de NAP de egresso declara se herda a base, substitui a operação da rota com fonte explícita ou compõe a operação sobre o resultado da rota. O resultado de uma tentativa anterior nunca alimenta a tentativa seguinte. Resultado vazio, fora do alfabeto ou acima do limite reprova a tentativa antes do envio. Add, strip e substituição não mudam a numeração usada para escolher a rota.
+
+O `From` emitido segue o [ADR de Caller ID](sip-caller-id.md). O A de ingresso e o A de saída devem satisfazer a autorização. PAI recebido fica fora dessa decisão, e as recusas de privacidade são preservadas. A verificação do A resultante ocorre antes de abrir a perna. A versão fixada de `b2b_client_new` não recebe uma URI de origem e o retry nativo lê a URI guardada na entidade de ingresso. A ativação de valores A distintos entre NAPs depende de comprovar uma forma de mantê-los por perna sem alterar indevidamente o diálogo de ingresso. [API nativa B2B](https://docs.opensips.org/manual/3-6/modules/b2b_logic/#b2b_client_newid-dest_uri-proxy-from_dname-adv_contact-extra_hdrs-extra_hdr_bodies)
+
+## ERE e orçamento de processamento
+
+A fonte de 3.6.10 confirma que `=~` com expressão literal usa `regcomp` e que `textops.subst_user` com argumento constante executa seu fixup na inicialização. A sintaxe administrativa continua `/expressão/substituição/`. A emissão usa a forma nativa `\1`–`\9`. O experimento copia o número para uma Request-URI de trabalho e restaura a URI original após ler o resultado. Essa técnica ainda precisa passar pelas verificações de Digest, seleção B2BUA e retry antes de entrar no compilador. `{re.subst}` usa um cache de uma expressão por processo, sujeito a recompilação quando a expressão muda. [OpenSIPS 3.6 textops](https://docs.opensips.org/manual/3-6/modules/textops/#subst_user-rereplflags)
+
+O contrato inicial aceita ERE ancorada, com até 128 bytes ASCII para cada operando, nove grupos e sem flags. A entrada original tem até 40 caracteres e 20 dígitos ASCII, com `+` inicial e separadores `().-` quando usados. A saída tem de 1 a 20 dígitos ASCII e `+` inicial opcional. A substituição admite algarismos e referências `$1` a `$9`. Os operadores aceitos e sua validação estão em `engines/opensips/routing_numbers_v2.py`. Se o filtro for elegível e a expressão de substituição não casar, a operação conserva a fonte e aplica a validação de saída. O simulador deverá validar decisões e capturas com semântica POSIX comprovada contra a engine, inclusive em alternâncias e grupos opcionais.
+
+O gate estático inclui geração do arquivo, `opensips -C` e inicialização isolada da engine. O ensaio observou que o fixup de uma expressão inválida falha na inicialização embora o parser aceite a estrutura. A prova usa OpenSIPS 3.6.10 `777caadd07`. Checagens no compilador limitam tokens, escapes, capturas, URI e tamanho antes da análise da engine.
+
+## Ordem e publicação
+
+A seleção começa pelo ingresso, estado ativo e período `[início, fim)`. Avalia os filtros A e B e ordena pelo menor valor de prioridade, seguido da especificidade dos seletores. Para a mesma prioridade, as dimensões A e B usam ordenação de especificidade explícita, com B como primeiro critério. Empates com sobreposição provada ou possível exigem uma ordem de prioridade inequívoca. O identificador estável serve para relatório. A ordem de entrada no JSON fica fora da decisão. Disponibilidade e LCR escolhem membros do grupo elegível. CAC e autorização continuam no caminho existente e recusas de política não geram retry. Respostas de failover e número de tentativas seguem a regra e o grupo.
+
+O simulador mostra o instante UTC, original, normalizado, transformações por tentativa, candidatos e descartes. Disponibilidade e CAC estáticos devem aparecer com a indicação de que não houve observação das engines. A equivalência usa o mesmo perfil, hashes do artefato, número, horário e identificador de chamada, quando necessário. Testes de laboratório confirmam Request-URI, From e áudio por perna.
+
+O editor usará as revisões imutáveis e o fluxo existente de criação, validação e comparação. A comparação informa o reinício exigido pelo artefato. A publicação ou rollback cria uma operação com HTTP 202. O console consulta o identificador até `applied`, `failed` ou `recovery_required` e apresenta a evidência do destino declarado. Erros devem incluir campo e mensagem compatíveis com o formulário. O histórico existente e os papéis da API permanecem aplicáveis.
+
+## Checkpoint
+
+O contrato de numeração e as substituições nativas têm prova local. A próxima integração precisa validar rotas completas e o contrato do simulador contra INVITE real. API, editor e publicação V2 dependem dessa integração. A interface permanece na release Alpha anterior até validar os gates de configuração e runtime.
