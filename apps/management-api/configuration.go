@@ -17,7 +17,11 @@ import (
 	"github.com/rafaelvalquer/Luminor_SBC/internal/configuration"
 )
 
-var errRejectedProfile = errors.New("profile rejected by compiler")
+type rejectedProfile struct {
+	diagnostics []configuration.CompilerDiagnostic
+}
+
+func (*rejectedProfile) Error() string { return configuration.CompilerRejectedMessage }
 
 func compileDraft(ctx context.Context, client *http.Client, profile []byte) (string, error) {
 	request, err := http.NewRequestWithContext(ctx, http.MethodPost,
@@ -32,7 +36,7 @@ func compileDraft(ctx context.Context, client *http.Client, profile []byte) (str
 	}
 	defer response.Body.Close()
 	if response.StatusCode == http.StatusUnprocessableEntity {
-		return "", errRejectedProfile
+		return "", &rejectedProfile{diagnostics: configuration.ReadCompilerDiagnostics(response.Body)}
 	}
 	if response.StatusCode != http.StatusOK {
 		return "", errors.New("compiler service unavailable")
@@ -93,8 +97,12 @@ func registerConfiguration(router chi.Router, client *http.Client, identity auth
 			return
 		}
 		artifact, err := compileDraft(r.Context(), client, canonical)
-		if errors.Is(err, errRejectedProfile) {
-			jsonResponse(w, http.StatusUnprocessableEntity, map[string]string{"error": err.Error()})
+		var rejection *rejectedProfile
+		if errors.As(err, &rejection) {
+			jsonResponse(w, http.StatusUnprocessableEntity, configuration.CompilerRejection{
+				Error:       rejection.Error(),
+				Diagnostics: rejection.diagnostics,
+			})
 			return
 		}
 		if err != nil {

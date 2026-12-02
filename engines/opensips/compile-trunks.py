@@ -6,6 +6,7 @@ from datetime import datetime
 from hashlib import md5, sha256
 from ipaddress import IPv4Address, IPv4Network
 import json
+import os
 from pathlib import Path
 import re
 import time
@@ -26,6 +27,15 @@ RETRYABLE_SIP_RESPONSES = (408, 500, 502, 503, 504)
 
 MAPPABLE_REASONS = {500: "Server Internal Error", 502: "Bad Gateway",
                     503: "Service Unavailable", 504: "Server Time-out"}
+
+
+class InvalidRoutesError(ValueError):
+    field = "routes"
+    diagnostic_code = "invalid_routes"
+    diagnostic_message = "routes must be a non-empty list"
+
+    def __init__(self):
+        super().__init__(self.diagnostic_message)
 
 
 def read_response_code_map(settings):
@@ -831,7 +841,7 @@ def read_route_selector(row, selector):
 
 def read_routes(rows, trunks, profiles, number_profiles, groups, direction_limits):
     if not isinstance(rows, list) or not rows:
-        raise ValueError("routes must be a non-empty list")
+        raise InvalidRoutesError()
     routes, seen = [], set()
     for row in rows:
         selector = next((key for key in ("prefix", "number_regex") if isinstance(row, dict) and key in row), "number")
@@ -2262,6 +2272,16 @@ def main():
         if args.simulate_headers or args.simulate_response_headers:
             print(json.dumps({"errors": [str(exc)]}))
             raise SystemExit(1)
+        if args.out is not None and os.environ.get("LUMINOR_COMPILER_DIAGNOSTICS") == "1":
+            # Validation errors may opt in with authored metadata. Never serialize str(exc).
+            field = getattr(exc, "field", None)
+            code = getattr(exc, "diagnostic_code", None)
+            message = getattr(exc, "diagnostic_message", None)
+            if all(isinstance(value, str) for value in (field, code, message)):
+                print(json.dumps({
+                    "error": "profile rejected by compiler",
+                    "diagnostics": [{"field": field, "code": code, "message": message}],
+                }))
         parser.exit(1, f"FAIL: {exc}\n")
 
 

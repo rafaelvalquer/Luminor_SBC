@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -94,6 +95,11 @@ func compile(w http.ResponseWriter, r *http.Request, operation string) {
 		return
 	}
 	command := exec.CommandContext(ctx, "/usr/bin/python3", "-I", compilerPath, input, "--out", output)
+	var diagnostics compilerDiagnosticsBuffer
+	if operation == "compile" {
+		command.Env = append(command.Environ(), "LUMINOR_COMPILER_DIAGNOSTICS=1")
+		command.Stdout = &diagnostics
+	}
 	if operation == "simulate" || headerPreview {
 		file, err := os.OpenFile(output, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
 		if err != nil {
@@ -138,7 +144,10 @@ func compile(w http.ResponseWriter, r *http.Request, operation string) {
 		if rejected && headerPreview {
 			status = http.StatusUnprocessableEntity
 		} else if rejected {
-			writeJSON(w, http.StatusUnprocessableEntity, map[string]string{"error": "profile rejected by compiler"})
+			writeJSON(w, http.StatusUnprocessableEntity, configuration.CompilerRejection{
+				Error:       configuration.CompilerRejectedMessage,
+				Diagnostics: configuration.ReadCompilerDiagnostics(&diagnostics.buffer),
+			})
 			return
 		} else {
 			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "compiler unavailable"})
@@ -179,6 +188,15 @@ func compile(w http.ResponseWriter, r *http.Request, operation string) {
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
 	_, _ = w.Write(artifact)
+}
+
+// Retain at most one byte beyond the limit so truncated output cannot pass validation.
+type compilerDiagnosticsBuffer struct{ buffer bytes.Buffer }
+
+func (buffer *compilerDiagnosticsBuffer) Write(data []byte) (int, error) {
+	capacity := configuration.MaxCompilerDiagnosticsBytes + 1 - buffer.buffer.Len()
+	_, _ = buffer.buffer.Write(data[:min(len(data), capacity)])
+	return len(data), nil
 }
 
 func validateOpenSIPS(ctx context.Context, w http.ResponseWriter, directory string, artifact []byte) {
