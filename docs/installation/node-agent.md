@@ -2,7 +2,7 @@
 
 O Node Agent consulta as unidades do OpenSIPS e do RTPengine e o controle NG local. Ele oferece `GET /v1/health`, `GET /v1/media/sessions` e `POST /v1/config/compile` por HTTP sobre socket Unix. A saúde retorna 200 quando as duas unidades estão ativas e o RTPengine responde, ou 503 quando essas condições falham.
 
-No host de build com Go 1.24 ou compatível, gere o binário:
+No host de build com Go 1.26.11 ou compatível, gere o binário.
 
 ```bash
 GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -trimpath \
@@ -18,12 +18,15 @@ curl -i --unix-socket /run/luminor-sbc-agent/control.sock http://localhost/v1/he
 curl --unix-socket /run/luminor-sbc-agent/control.sock http://localhost/v1/media/sessions
 ```
 
-Repita a consulta de saúde com uma engine indisponível e verifique 503. Confirme que um usuário sem acesso ao grupo não consegue abrir o socket. Para montar o compilador, instale o Python 3 e copie os dois arquivos do repositório para estes caminhos, com diretórios e arquivos graváveis apenas por root:
+Repita a consulta de saúde com uma engine indisponível e verifique 503. Confirme que um usuário sem acesso ao grupo não consegue abrir o socket. Para montar o compilador, instale o Python 3 e mantenha os arquivos e diretórios graváveis apenas por root.
 
 - `engines/opensips/compile-trunks.py` → `/opt/luminor/sbc/lib/opensips/compile-trunks.py`
+- `engines/opensips/routing_numbers_v2.py` e `routing_plan_v2.py` → `/opt/luminor/sbc/lib/opensips/`
 - `engines/opensips/templates/p0.cfg` → `/opt/luminor/sbc/lib/opensips/templates/p0.cfg`
 
 O agente recebe um perfil JSON nessa operação, compila o perfil em um diretório temporário e retorna o artefato.
+
+O DEB e o bundle Alpha incluem os módulos Python junto ao compilador. O ensaio conferiu o manifesto, o hash legado com `python3 -I` após extrair o DEB e a lista do bundle reconstruído para `6be1872`. Essa verificação testa os artefatos, sem instalá-los na Lightsail.
 
 ## Validação de configuração OpenSIPS
 
