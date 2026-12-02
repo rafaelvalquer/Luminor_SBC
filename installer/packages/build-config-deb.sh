@@ -25,7 +25,7 @@ install -Dm0755 "$root/installer/preflight.sh" "$stage/usr/lib/luminor/sbc/prefl
 install -Dm0755 "$root/installer/opensips-runtime.sh" "$stage/usr/lib/luminor/sbc/opensips-runtime.sh"
 compiler="$stage/opt/luminor/sbc/lib/opensips"
 install -Dm0755 "$root/engines/opensips/compile-trunks.py" "$compiler/compile-trunks.py"
-for module in routing_numbers_v2.py routing_plan_v2.py; do
+for module in routing_numbers_v2.py routing_plan_v2.py render_routing_numbers_v2.py simulate_routing_numbers_v2.py; do
     install -Dm0644 "$root/engines/opensips/$module" "$compiler/$module"
 done
 install -Dm0644 "$root/engines/opensips/templates/p0.cfg" "$compiler/templates/p0.cfg"
@@ -48,7 +48,7 @@ Architecture: all
 Section: net
 Priority: optional
 Maintainer: Luminor Software <maintainer@luminor.invalid>
-Depends: systemd, luminor-sbc-opensips-modules (= $version), luminor-sbc-rtpengine (= $version), python3, iproute2, util-linux
+Depends: systemd, luminor-sbc-opensips-modules (= $version), luminor-sbc-rtpengine (= $version), python3, sed, iproute2, util-linux
 Suggests: nftables
 Description: Luminor SBC engine configuration and service units
  Optional standalone units, baseline configuration examples and preflight tooling.
