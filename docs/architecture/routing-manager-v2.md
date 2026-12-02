@@ -6,6 +6,10 @@ NAP é o identificador de um trunk no perfil de uma revisão. A revisão mantém
 
 O bloco opt-in `routing_v2.routes` agrupa as regras novas. Cada regra tem identificador estável, nome, descrição, estado, prioridade, início e fim UTC opcionais, direção comercial, ingresso, destino, mídia e política de failover. Para uma mesma NAP de ingresso, a migração precisa substituir explicitamente as regras legadas antes de ativar regras V2. Perfis históricos sem o bloco mantêm o compilador, a precedência e os bytes do artefato. O compilador continua a rejeitar o bloco até o primeiro incremento funcional estar completo.
 
+O parser aceita até 256 rotas. Os campos são `id`, `name`, `description`, `enabled`, `priority`, `period`, `direction`, `inbound`, `target`, `media_profile`, `a`, `b` e, opcionalmente, `failover`. Em `target`, informe uma chave `trunk` ou `group`. Em `period`, `starts_at` e `ends_at` são UTC no formato `YYYY-MM-DDTHH:MM:SSZ`. O limite superior é `2038-01-19T03:14:07Z`, pois a pseudovariável numérica `$Ts` da versão fixada armazena o valor em um inteiro de 32 bits. O failover aceita `mode` igual a `inherit`, `disabled` ou `override`. A substituição exige um grupo com ordenação estática e valida tentativas e respostas.
+
+Cada campo `a` e `b` tem `filter` e `manipulation`, com `source` e `kind` próprios. O exemplo de DDD no modo fácil usa `{"source":"normalized","kind":"length","minimum":8,"maximum":8}` no filtro B e `{"source":"normalized","kind":"affix","strip":0,"prepend":"11","append":""}` na manipulação B. O exemplo avançado usa `^[0-9]{8}$` e `/^([0-9]{8})$/11$1/`.
+
 O compilador deve baixar ambos os formatos para as operações comuns de admissão, seleção de destino, criação de diálogo B2B, HMR e engajamento de mídia. O modo do editor é uma forma de exibir o contrato de numeração, sem escolher outro motor. Regras fáceis conservam seletores diretos de igualdade, prefixo e intervalo. A prévia ERE vem do mesmo objeto. Uma expressão avançada só pode ser editada como configuração fácil quando existir conversão semanticamente equivalente. Na ausência dessa conversão, o texto original permanece editável no modo avançado.
 
 ## Representações e transformação
@@ -24,6 +28,8 @@ O contrato inicial aceita ERE ancorada, com até 128 bytes ASCII para cada opera
 
 O gate estático inclui geração do arquivo, `opensips -C` e inicialização isolada da engine. O ensaio observou que o fixup de uma expressão inválida falha na inicialização embora o parser aceite a estrutura. A prova usa OpenSIPS 3.6.10 `777caadd07`. Checagens no compilador limitam tokens, escapes, capturas, URI e tamanho antes da análise da engine.
 
+O ensaio também comparou GNU sed 4.9, com locale C, às saídas do OpenSIPS em 15 entradas. Passaram casos com grupos sobrepostos, grupo opcional vazio, ausência de correspondência e saídas inválidas. A comparação verifica essas entradas e orienta a escolha da referência administrativa. O caminho de chamadas usa as expressões estáticas do OpenSIPS.
+
 ## Ordem e publicação
 
 A seleção começa pelo ingresso, estado ativo e período `[início, fim)`. Avalia os filtros A e B e ordena pelo menor valor de prioridade, seguido da especificidade dos seletores. Para a mesma prioridade, as dimensões A e B usam ordenação de especificidade explícita, com B como primeiro critério. Empates com sobreposição provada ou possível exigem uma ordem de prioridade inequívoca. O identificador estável serve para relatório. A ordem de entrada no JSON fica fora da decisão. Disponibilidade e LCR escolhem membros do grupo elegível. CAC e autorização continuam no caminho existente e recusas de política não geram retry. Respostas de failover e número de tentativas seguem a regra e o grupo.
@@ -34,4 +40,4 @@ O editor usará as revisões imutáveis e o fluxo existente de criação, valida
 
 ## Checkpoint
 
-O contrato de numeração e as substituições nativas têm prova local. A próxima integração precisa validar rotas completas e o contrato do simulador contra INVITE real. API, editor e publicação V2 dependem dessa integração. A interface permanece na release Alpha anterior até validar os gates de configuração e runtime.
+O contrato de numeração, os metadados de rota e as substituições nativas têm prova local. Os testes do parser cobrem referências reais, janelas UTC adjacentes, ordenação independente do JSON, sobreposição, desativação e failover. A próxima integração precisa baixar as rotas completas para o compilador e comparar o simulador com INVITEs reais. API, editor e publicação V2 dependem dessa integração.

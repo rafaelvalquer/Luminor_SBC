@@ -16,8 +16,11 @@ Representation = Literal["original", "normalized"]
 
 
 class NumberPolicyError(ValueError):
+    diagnostic_code = "invalid_number_policy"
+
     def __init__(self, field, message):
         self.field = field
+        self.diagnostic_message = message
         super().__init__(f"{field}: {message}")
 
 
@@ -180,10 +183,10 @@ class Substitution:
 
 def read_substitution(value, field):
     if not isinstance(value, str) or len(value) > 2 * MAX_EXPRESSION_LENGTH + 3:
-        raise NumberPolicyError(field, "expected /pattern/replacement/ without flags")
+        raise NumberPolicyError(field, "expected slash-delimited pattern and replacement without flags")
     parts = value.split("/")
     if len(parts) != 4 or parts[0] or parts[3]:
-        raise NumberPolicyError(field, "expected /pattern/replacement/ without flags")
+        raise NumberPolicyError(field, "expected slash-delimited pattern and replacement without flags")
     _, pattern, replacement, _ = parts
     captures = read_pattern(pattern, field)
     if not 1 <= len(replacement) <= MAX_EXPRESSION_LENGTH:

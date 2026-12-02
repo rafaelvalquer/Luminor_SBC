@@ -80,6 +80,7 @@ PROBES = (
     Probe("704", r"/^(70|71)?([0-9])$/$2$1/", "470"),
     Probe("4", r"/^(70|71)?([0-9])$/$2$1/", "4"),
     Probe("4", r"/^(70|71)?([0-9])$/$1/", "invalid"),
+    Probe("1234", r"/^([0-9]+)([0-9]{1,3})$/$2$1/", "4123"),
     Probe("22040303", r"/^([0-9]{10})$/11$1/", "no-match:22040303"),
     Probe("1" * 20, r"/^([0-9]{20})$/9$1/", "invalid"),
 )
@@ -140,6 +141,30 @@ def send_probe(client, port, index):
     expected = f"SIP/2.0 200 {probe.expected} | {ruri}"
     if response != expected:
         raise AssertionError(f"probe {index}: {response!r} != {expected!r}")
+
+
+def verify_administrative_reference(sed):
+    """Check a Debian POSIX tool as a candidate for simulator equivalence."""
+    for index, probe in enumerate(PROBES):
+        substitution = read_substitution(probe.expression, "probe")
+        rule = "s" + substitution.native_literal()[1:-1] + "p"
+        output = subprocess.check_output(
+            [sed, "-En", "-e", rule], input=(probe.number + "\n").encode("ascii"),
+            env={**os.environ, "LC_ALL": "C"},
+        )
+        if not output:
+            actual = f"no-match:{probe.number}"
+        else:
+            if output.count(b"\n") != 1 or not output.endswith(b"\n"):
+                raise AssertionError(f"probe {index}: unexpected administrative output")
+            candidate = output[:-1].decode("ascii")
+            try:
+                actual = read_egress_number(candidate, "probe")
+            except NumberPolicyError:
+                actual = "invalid"
+        if actual != probe.expected:
+            raise AssertionError(f"probe {index}: administrative result {actual!r} != {probe.expected!r}")
+    print(f"Debian sed -E: {len(PROBES)} POSIX fixture results match the engine")
 
 
 def verify_engine(opensips, module_path):
@@ -218,12 +243,15 @@ def main():
     parser.add_argument("--opensips", default="/usr/sbin/opensips")
     parser.add_argument("--modules", type=Path, default=Path("/usr/lib/x86_64-linux-gnu/opensips/modules"))
     parser.add_argument("--contract-only", action="store_true")
+    parser.add_argument("--compare-sed", help="check the Debian administrative reference after SIP probes")
     args = parser.parse_args()
     result = TextTestRunner(verbosity=2).run(defaultTestLoader.loadTestsFromTestCase(ContractTests))
     if not result.wasSuccessful():
         return 1
     if not args.contract_only:
         verify_engine(args.opensips, args.modules)
+        if args.compare_sed:
+            verify_administrative_reference(args.compare_sed)
     return 0
 
 
