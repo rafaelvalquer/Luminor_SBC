@@ -133,6 +133,45 @@ test("compila e valida o rascunho com NAPs da revisão e números A/B independen
   await expect(page.getByText("Rota selecionada ddd-sp")).toBeVisible();
 });
 
+test("preserva a origem e o rascunho local ao atualizar a lista de revisões", async ({ page }) => {
+  let reads = 0;
+  let finishRefresh!: () => void;
+  const refreshing = new Promise<void>((resolve) => { finishRefresh = resolve; });
+  await openManager(page, { persisted: true, override: async (path, route) => {
+    if (path !== "/api/v1/config/versions" || ++reads === 1) return false;
+    await refreshing;
+    await route.fulfill({ json: [draft, base] });
+    return true;
+  } });
+
+  const edit = page.getByRole("button", { name: "Editar DDD São Paulo" });
+  await edit.press("Enter");
+  await page.getByLabel("Prioridade").fill("55");
+  await page.getByRole("button", { name: "Aplicar ao rascunho" }).press("Enter");
+  await page.getByLabel("Descrição da revisão").fill("Ajuste local de prioridade");
+  await edit.press("Enter");
+  await page.getByLabel("Nome", { exact: true }).fill("Rota ainda em edição");
+
+  const refresh = page.getByRole("button", { name: "Atualizar revisões" });
+  await refresh.press("Enter");
+  try {
+    await expect(page.getByText("Carregando…", { exact: true })).toBeVisible();
+    await expect(page.getByLabel("Nome", { exact: true })).toHaveValue("Rota ainda em edição");
+    await expect(refresh).toBeFocused();
+  } finally {
+    finishRefresh();
+  }
+
+  const revision = page.getByRole("combobox", { name: "Revisão", exact: true });
+  await expect(revision.locator("option")).toHaveText(["#13 · Plano V2", "#12 · Perfil base"]);
+  await expect(revision).toHaveValue("12");
+  await expect(page.getByRole("heading", { name: "Rotas da revisão #12" })).toBeVisible();
+  await expect(page.getByLabel("Nome", { exact: true })).toHaveValue("Rota ainda em edição");
+  await expect(page.getByLabel("Prioridade")).toHaveValue("55");
+  await expect(page.getByLabel("Descrição da revisão")).toHaveValue("Ajuste local de prioridade");
+  await expect(page.getByText("Alterações locais na cópia da revisão #12.")).toBeVisible();
+});
+
 test("vincula a rejeição do compilador ao campo e conserva a expressão avançada", async ({ page }) => {
   await openManager(page, { persisted: true, override: async (path, route) => {
     if (path !== "/api/v1/config/drafts") return false;

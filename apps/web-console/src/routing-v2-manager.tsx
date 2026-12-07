@@ -14,36 +14,47 @@ type RouteDeployment = ReturnType<typeof useRouteDeployment>;
 
 export function RoutingManager({ access, canEdit }: { access: Access; canEdit: boolean }) {
   const [cursor, setCursor] = useState<number | null>(null);
-  const [revisionId, setRevisionId] = useState<number | null>(null);
+  const [selectedRevision, setSelectedRevision] = useState<Revision | null>(null);
   const [refresh, setRefresh] = useState(0);
   const deployment = useRouteDeployment(access, canEdit);
   const revisions = useResource<Revision[]>(access, `/config/versions${cursor ? `?before=${cursor}` : ""}`, refresh);
+  const items = revisions && "data" in revisions ? revisions.data : [];
+  const revision = selectedRevision ?? items[0];
+
+  function refreshRevisions() {
+    if (revision) setSelectedRevision(revision);
+    setRefresh((value) => value + 1);
+  }
+
   return (
     <>
       <RouteDeploymentStatus key={deployment.active?.id} deployment={deployment} />
       <section className="panel route-section">
         <h2>Revisão de origem</h2>
-        <Data resource={revisions}>{(items) => <div className="route-actions">
-          {items.length > 0
-            ? <label className="route-revision">
-              Revisão
-              <select value={revisionId ?? items[0].id} onChange={(event) => setRevisionId(Number(event.currentTarget.value))}>
-                {items.map((item) => <option key={item.id} value={item.id}>#{item.id} · {item.description}</option>)}
-              </select>
-            </label>
-            : <p className="muted">Nenhuma revisão disponível.</p>}
-          <button type="button" onClick={() => setRefresh(refresh + 1)}>Atualizar revisões</button>
-          {cursor !== null && <button type="button" onClick={() => { setCursor(null); setRevisionId(null); }}>Mais recentes</button>}
+        <div className="route-actions">
+          <Data resource={revisions}>{() => revision ? <label className="route-revision">
+            Revisão
+            <select value={revision.id} onChange={(event) => {
+              const next = items.find(({ id }) => id === Number(event.currentTarget.value));
+              if (next) setSelectedRevision(next);
+            }}>
+              {!items.some(({ id }) => id === revision.id) &&
+                <option value={revision.id}>#{revision.id} · {revision.description}</option>}
+              {items.map((item) => <option key={item.id} value={item.id}>#{item.id} · {item.description}</option>)}
+            </select>
+          </label> : <p className="muted">Nenhuma revisão disponível.</p>}</Data>
+          <button type="button" onClick={refreshRevisions}>
+            {revisions && "error" in revisions ? "Tentar novamente" : "Atualizar revisões"}
+          </button>
+          {cursor !== null && <button type="button" onClick={() => { setCursor(null); setSelectedRevision(null); }}>Mais recentes</button>}
           {items.length === 50 && <button type="button" onClick={() => {
             setCursor(items[49].id);
-            setRevisionId(null);
+            setSelectedRevision(null);
           }}>Revisões anteriores</button>}
-        </div>}</Data>
+        </div>
       </section>
-      {revisions && "error" in revisions && <button type="button" onClick={() => setRefresh(refresh + 1)}>Tentar novamente</button>}
-      {revisions && "data" in revisions && revisions.data.length > 0 &&
-        <RoutingRevision key={revisionId ?? revisions.data[0].id}
-          access={access} revisionId={revisionId ?? revisions.data[0].id} canEdit={canEdit} deployment={deployment} />}
+      {revision && <RoutingRevision key={revision.id}
+        access={access} revisionId={revision.id} canEdit={canEdit} deployment={deployment} />}
     </>
   );
 }

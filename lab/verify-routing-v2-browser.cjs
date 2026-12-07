@@ -24,6 +24,11 @@ async function verify() {
     const expression = "/^([0-9]{8})$/67$1/";
     await b.getByLabel("Tipo de manipulação", { exact: true }).selectOption("regex");
     await b.getByLabel("Expressão de substituição", { exact: true }).fill(expression);
+    const refreshed = page.waitForResponse((reply) => reply.url().endsWith("/api/v1/config/versions"));
+    await page.getByRole("button", { name: "Atualizar revisões", exact: true }).click();
+    assert.equal((await refreshed).status(), 200);
+    assert.equal(await page.locator("select").first().inputValue(), String(original.id));
+    assert.equal(await b.getByLabel("Expressão de substituição", { exact: true }).inputValue(), expression);
     await page.getByRole("button", { name: "Aplicar política ao rascunho", exact: true }).click();
     await page.getByLabel("Descrição da revisão").fill("Aceite Chromium da NAP direta");
     const created = page.waitForResponse((reply) => reply.url().endsWith("/api/v1/config/drafts"));
@@ -77,7 +82,7 @@ async function verify() {
 
     await page.getByRole("button", { name: "Sair", exact: true }).click();
     await page.getByRole("button", { name: "Entrar", exact: true }).waitFor();
-    console.log("PASS: Chromium, ERE na revisão NAP, expressão avaliada, simulação de grupo com bloqueio e logout");
+    console.log("PASS: Chromium, atualização de revisões preservou a ERE em edição, simulação individual e de grupo, logout");
   } finally {
     await browser.close();
   }
