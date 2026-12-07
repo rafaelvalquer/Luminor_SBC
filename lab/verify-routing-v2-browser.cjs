@@ -13,7 +13,20 @@ async function verify() {
     await page.goto("http://127.0.0.1:8080/");
     await page.getByLabel("Usuário", { exact: true }).fill("admin");
     await page.getByLabel("Senha", { exact: true }).fill(readFileSync(0, "utf8").trim());
+    const telemetry = process.env.LUMINOR_LAB_BROWSER_MEDIA_STREAM === "1"
+      ? page.waitForResponse((reply) => reply.url().endsWith("/api/v1/media/metrics/stream"))
+      : null;
     await page.getByRole("button", { name: "Entrar", exact: true }).click();
+    if (telemetry) {
+      const response = await telemetry;
+      assert.equal(response.status(), 200);
+      assert.match(response.headers()["content-type"], /^text\/event-stream/);
+      assert.match(response.request().headers().authorization ?? "", /^Bearer /);
+      const panel = page.getByRole("region", { name: "Telemetria de mídia" });
+      await panel.getByRole("status").filter({ hasText: "Telemetria de mídia indisponível" }).waitFor();
+      assert.equal(await panel.locator("dd").count(), 0);
+      console.log("PASS: Chromium received the authenticated SSE and showed unavailable media without numeric values");
+    }
     const listing = page.waitForResponse((reply) => reply.url().endsWith("/api/v1/config/versions"));
     await page.getByRole("button", { name: "Gerenciador de rotas", exact: true }).click();
     const versions = await (await listing).json();

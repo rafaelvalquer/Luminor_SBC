@@ -827,6 +827,14 @@ Uma fixture com headers e funções extraídas do candidato passou sob ASan e UB
 
 O manifesto conferido em `/var/tmp/luminor-rtpe-cause.M5qBpbZy/tm-boundary/b2b-observer/ownership/verified.sha256` tem SHA-256 `5f7a1512538cc786c07b3ab0148dfab46c3bcd7f3daadee4dafc7d3185feeece`. O fallback permanece desabilitado até haver prova nativa do descarte completo, da janela em que o TM retém a referência, de CANCEL concorrente e de recuperação após interrupção do worker.
 
+#### Retenção da célula TM no modelo concorrente
+
+O checkpoint privado `4e518fa` modelou um vínculo separado da entidade, protegido pelo lock do bucket. A fixture usou processos em memória compartilhada, locks FAST_LOCK e macros REF/UNREF do OpenSIPS 3.6.10. Contabilizou referências distintas para o criador, o vínculo e o consumidor do CANCEL. A substituição preservou a referência do consumidor nas duas ordens entre detach e retorno do criador. A retirada de um envio ainda revogável preservou o vínculo em caso de geração ou proprietário divergente.
+
+Passaram oito cenários com ASan e UBSan, a rejeição da compilação com NDEBUG e a regressão de 32 combinações e 12 cenários do descarte provisório. A revisão independente confirmou o recorte. O manifesto `/var/tmp/luminor-rtpe-cause.M5qBpbZy/tm-boundary/b2b-observer/ownership/binding-model/verified.sha256` foi conferido e tem SHA-256 `f564ad9aafc7948e78cdf475cdf9590a140f26a30cd19f55cddb996a07830e86`.
+
+O modelo contabiliza a posse da célula e a reivindicação do CANCEL. O envio de SIP, o destrutor final do TM, a ordem de locks no executor nativo, a resposta anterior ao retorno do envio e a interrupção abrupta de um worker continuam pendentes. A fixture preserva a decisão de manter o retry desabilitado.
+
 
 
 | Captura em `~/luminor-lab/evidence/` | SHA-256 |

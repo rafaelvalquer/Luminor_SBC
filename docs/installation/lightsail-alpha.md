@@ -82,11 +82,19 @@ O target persistente e as três unidades estavam ativos. A API respondeu HTTP 20
 
 ## Release com perfil de mídia por destino
 
-A release ativa é `919a4b7e845f3b645c5f54cddc219df56d6ae6e8`. A build React, os binários Linux amd64 e o compilador foram distribuídos em um bundle com SHA-256 `97d7251140c9942c4d4e40c978d37cb51368cedebe7490d085be368b60500c7a`. O CI passou nas duas branches. A build mantém `VITE_ROUTING_V2=1` e `VITE_ROUTING_V2_DEPLOY=0`.
+A release `919a4b7e845f3b645c5f54cddc219df56d6ae6e8` introduziu mídia por destino no Alpha. A build React, os binários Linux amd64 e o compilador foram distribuídos em um bundle com SHA-256 `97d7251140c9942c4d4e40c978d37cb51368cedebe7490d085be368b60500c7a`. O CI passou nas duas branches. A build mantém `VITE_ROUTING_V2=1` e `VITE_ROUTING_V2_DEPLOY=0`.
 
 Em banco PostgreSQL 17 descartável, a API gravou e retornou o perfil por membro. Na janela da tarifa, a simulação escolheu `operator_b`, B `822040303` e perfil `pcma`. No vencimento, escolheu `operator_a`, B `1122040303` e perfil `plain`. Os hashes coincidiram em ambos os instantes. A API recusou alteração incompatível de filtragem com 422 no campo `routing_v2.routes[0].media_profile`. O Chromium com API e agente reais preservou a ERE aberta durante a atualização do histórico e passou simulação e logout.
 
 A instalação manteve schema 7, contas, credenciais e hashes de todas as revisões anteriores. O backup anterior `20261207T230139Z-15bb044d8af51457b13bddd1d23277bd7e6f108c.XOOiA7Fs` tem SHA-256 `b791efbb9f22887df3f0613364c5a0f30077358d522dfe634615a4b205b85bff` e catálogo legível. O Alpha respondeu 200 em loopback e pelo túnel. A API validou a revisão de demonstração `#13` e o simulador retornou `pbx / 7000 → operator_a`. No Chromium pelo túnel, o editor preservou a revisão `#11` e o nome em edição. O logout devolveu 204 e a sessão revogada recebeu 401. O estado das engines, a rota padrão, as interfaces, os listeners, o firewall e os namespaces conferiram. Havia 560 MiB disponíveis de 939 MiB, sem swap. A instalação está registrada em `~/luminor-lab/packages/alpha-919a4b7e845f3b645c5f54cddc219df56d6ae6e8/deploy.log`.
+
+## Release com telemetria de mídia ao vivo
+
+A release ativa é `89ce8d19a81fa5ba0ba4fcb037bc484df74d69a2`. O bundle tem SHA-256 `5602a73d490d6e10521c3e0d9860a39e89c052cbca8b9d8432690727da9920c8`. Os jobs Go, console e laboratório offline passaram nas duas branches. A build mantém `VITE_ROUTING_V2=1` e `VITE_ROUTING_V2_DEPLOY=0`.
+
+A visão geral mostra a telemetria de mídia para quem possui `media:read`. No Chromium pelo túnel, a API abriu SSE autenticado e o painel indicou indisponibilidade porque as engines persistentes estavam paradas. O teste isolado com SIPp confirmou a atualização das sessões e o fechamento do stream após logout. A API persistente respondeu HTTP 200 em loopback, reconheceu a revisão de demonstração `#14` e verificou login, inventário, simulação e logout. [Evidências do SSE](../../DEVELOPMENT_PLAN.md#telemetria-ao-vivo-no-console)
+
+A atualização preservou usuários, credenciais, revisões e schema 7. O backup `20261207T232309Z-919a4b7e845f3b645c5f54cddc219df56d6ae6e8.yjf6qdJE` tem SHA-256 `9aa1739c3f05871e01c83d779e5542a2116a45a2ace684b399e4dc02fe77f00b` e catálogo legível. Interfaces, rota padrão, firewall, listeners, namespaces e configuração das engines conferiram. A fila voltou a ficar disponível. A VM tinha 570 MiB disponíveis de 939 MiB, sem swap. Evidência em `~/luminor-lab/packages/alpha-89ce8d19a81fa5ba0ba4fcb037bc484df74d69a2/deploy.log`.
 
 ## Ensaio de restauração do banco Alpha
 
