@@ -723,6 +723,20 @@ Para repetir, use `LUMINOR_LAB_P2_CODEC_QUOTA=1`, `LUMINOR_LAB_RTPENGINE_BINARY`
 | Contêiner `/var/tmp/luminor-rtpengine-lab25.2-local/pcma-default/call.pcap` | `91df64012c618c4eb5a0e0413f217c33481e3e84ed94e4f6b359ff892442b54a` |
 | Contêiner `/var/tmp/luminor-rtpengine-lab25.2-local/strict-dtmf/call.pcap` | `ea96cc9f5f5df87b12cf35c5c2f2c432a8113332d6f45ebc087f16a3c60fd259` |
 
+#### Quota zero com ponte PCMA
+
+Execute `lab/run-p0-isolated.sh pcma <evidências>` com `LUMINOR_LAB_P2_CODEC_QUOTA=zero`, `LUMINOR_LAB_COLLECT_BASELINE=0` e os caminhos de lab26 e lab25.2 em `LUMINOR_LAB_MODULE_DIR` e `LUMINOR_LAB_RTPENGINE_BINARY`. A opção de ensaio configura `max-codec-transcoding-sessions = 0`. Com um diálogo SIPp PCMA em andamento, uma oferta NG separada solicita G.729 e deve receber `load limit` pela quota de codec. O verificador exige que a sessão PCMA permaneça a única sessão da lista e que continue em bridge.
+
+Com OpenSIPS 3.6.10 lab26 e RTPengine 12.5.1.31 lab25.2, passaram 200 pacotes PCMA por ponta, sem duplicatas nem lacunas, e tons de quatro segundos. O PCAP confirmou RTP após a recusa nas duas pontas, com 107 pacotes por ponta no Docker e 105 na Lightsail. A lista NG ficou vazia após o BYE. Na VM, a fila exclusiva foi liberada, rota padrão, interfaces, firewall, listeners e namespaces conferiram e o Alpha respondeu HTTP 200.
+
+| Evidência | SHA-256 |
+| --- | --- |
+| Docker `/var/tmp/luminor-p2-quota-ng.aWcNgfyF/codec-zero-final/call.pcap` | `acd2762b0e093997cb8b7dc60ea254b2f46d0c9b598d211290e3985273dd7eb3` |
+| Lightsail `~/luminor-lab/packages/p2-codec-zero-7a66438/verified/call.pcap` | `13617f4b6fac0f3c84f667268d2802fdfd82b8ca5d1b0dc18bc7736bbcdc8356` |
+| `codec-zero.json` nas duas execuções | `4bbe90595f6a8e422807095e4283c20a70c0d99140773d0df876d2ab5d8c57da` |
+
+A regressão de uma vaga passou no Docker com CANCEL, preservação da chamada em transcoding, disputa entre ofertas e readmissão após timeout. O primeiro preflight G.729 parou com a falta do cabeçalho de bcg729. A repetição usou os cabeçalhos e a biblioteca do pacote de desenvolvimento já extraído. O PCAP `/var/tmp/luminor-p2-quota-ng.aWcNgfyF/codec-one-verified/call.pcap` tem SHA-256 `5c62d6e8b51753b24acdaf8c784286dafd9d2a02a867bd545163444313d00d5f`.
+
 ### CANCEL e failover com quota de transcoding
 
 Na Lightsail Debian 13.7, o RTPengine lab25.2 operou com uma vaga para pedidos explícitos de transcoding. No caso direto, o INVITE pendente ofereceu G.729 ao tronco, e a tentativa concorrente recebeu 503 sem INVITE de saída. O CANCEL completou nas duas pernas, com 200, 487 e ACK correlacionados. O PCAP confirmou o `delete` NG da sessão. Uma nova oferta NG ocupou a vaga após o CANCEL e a chamada SIP seguinte entregou 200 pacotes PT8 ao chamador e 200 PT18 ao tronco, com os tons esperados.

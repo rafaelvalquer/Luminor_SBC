@@ -144,6 +144,19 @@ def has_transcoding(call_id):
                for tag in reply["tags"].values() for media in tag.get("medias", ()))
 
 
+def codec_zero():
+    bridge, = request("list")["calls"]
+    if has_transcoding(bridge):
+        raise RuntimeError("the SIP control call must be a bridge")
+    probe = "luminor-codec-zero-" + uuid.uuid4().hex
+    refusal = codec_offer(probe, True)
+    if not codec_denied(refusal):
+        raise RuntimeError(f"zero quota did not return the codec limit: {refusal}")
+    if request("list")["calls"] != [bridge] or has_transcoding(bridge):
+        raise RuntimeError("the codec refusal changed the active bridge")
+    print(json.dumps({"case": "codec-zero", "bridge_preserved": bridge, "refusal": refusal}))
+
+
 def codec_saturation():
     original, = request("list")["calls"]
     if not has_transcoding(original):
@@ -224,7 +237,7 @@ def codec_race():
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("scenario", choices=("saturated", "sip-saturated", "sip-cancel", "expire",
-                                            "codec-saturation", "codec-race", "codec-cancel"))
+                                            "codec-saturation", "codec-race", "codec-cancel", "codec-zero"))
     parser.add_argument("--number", choices=("7000", "7001"), default="7000")
     parser.add_argument("--callee-ip", choices=("192.168.56.30", "192.168.56.31"), default="192.168.56.30")
     args = parser.parse_args()
@@ -238,6 +251,9 @@ def main():
         return
     if args.scenario == "codec-saturation":
         codec_saturation()
+        return
+    if args.scenario == "codec-zero":
+        codec_zero()
         return
     if args.scenario == "codec-race":
         codec_race()

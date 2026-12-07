@@ -51,7 +51,8 @@ limits=()
 p2_limits=${LUMINOR_LAB_P2_LIMITS:-0}
 p2_codec_quota=${LUMINOR_LAB_P2_CODEC_QUOTA:-0}
 [[ $p2_codec_quota == 0 ||
-    ( $p2_codec_quota == 1 && $mode == g729 && $p2_limits == 0 && -n $candidate ) ]] || exit 2
+    ( $p2_codec_quota == 1 && $mode == g729 && $p2_limits == 0 && -n $candidate ) ||
+    ( $p2_codec_quota == zero && $mode == pcma && $p2_limits == 0 && -n $candidate ) ]] || exit 2
 p2_caps=${LUMINOR_LAB_P2_CAPS:-0}
 p2_global_caps=${LUMINOR_LAB_P2_GLOBAL_CAPS:-0}
 p2_route_caps=${LUMINOR_LAB_P2_ROUTE_GROUP_CAPS:-0}
@@ -220,6 +221,8 @@ fi
 if [[ $p2_codec_quota == 1 ]]; then
     printf '\nmax-codec-transcoding-sessions = 1\ntimeout = 8\nsilent-timeout = 8\noffer-timeout = 4\n' >> "$out/config/rtpengine.conf"
     sed -i 's/if ($si != "192.168.56.10") {/if ($si != "192.168.56.10" \&\& $si != "192.168.56.41") {/' "$out/config/opensips.cfg"
+elif [[ $p2_codec_quota == zero ]]; then
+    printf '\nmax-codec-transcoding-sessions = 0\n' >> "$out/config/rtpengine.conf"
 fi
 cp lab/sipp/p0-*.xml "$out/"
 if [[ -n ${LUMINOR_LAB_P1_NUMBER:-} ]]; then
@@ -684,6 +687,8 @@ fi
 sip_saturation_status=0
 if [[ $p2_codec_quota == 1 ]]; then
     python3 "$repo/lab/check-p2-rtp-limits.py" codec-saturation | tee codec-saturation.jsonl
+elif [[ $p2_codec_quota == zero ]]; then
+    python3 "$repo/lab/check-p2-rtp-limits.py" codec-zero | tee codec-zero.json
 fi
 if ((${#limits[@]})); then
     python3 "$repo/lab/check-p2-rtp-limits.py" saturated | tee relay-saturation.json
@@ -695,7 +700,7 @@ wait "$caller"
 wait "$receiver"
 if [[ $mixed_failover == 1 ]]; then wait "$primary"; fi
 python3 "$repo/lab/rtpengine_ng.py" list > sessions-after.json
-if [[ $p2_caps == 1 || $p2_global_caps != 0 || $p2_route_check != 0 || $p2_sessions == 1 ]]; then
+if [[ $p2_caps == 1 || $p2_global_caps != 0 || $p2_route_check != 0 || $p2_sessions == 1 || $p2_codec_quota == zero ]]; then
     python3 -c 'import json, sys; assert not json.load(sys.stdin)["calls"]' < sessions-after.json
 fi
 if [[ $test_kernel == 1 ]]; then
@@ -832,6 +837,21 @@ tone_check=()
 if [[ $mixed_info_leg == caller ]]; then tone_check=(--silence-tail UAC); fi
 if [[ $mixed_info_leg == callee ]]; then tone_check=(--silence-tail UAS); fi
 python3 "$repo/lab/sipp/check-pcma-tones.py" received-uac.wav received-uas.wav "${tone_check[@]}" | tee tones.txt
+if [[ $p2_codec_quota == zero ]]; then
+    quota_reply=$(tshark -n -r call.pcap -Y 'udp.srcport == 2223 && udp contains "Codec transcoding session limit reached"' \
+        -T fields -e frame.number)
+    [[ $quota_reply =~ ^[0-9]+$ ]]
+    for peer in uac uas; do
+        grep -Fq "received-$peer.wav: 200 packets, 0 duplicates, 0 missing samples" "extract-$peer.txt"
+    done
+    for port in 21000 22000; do
+        after_refusal=$(tshark -n -r call.pcap -d "udp.port==$port,rtp" \
+            -Y "frame.number > $quota_reply && ip.src == 192.168.56.20 && udp.dstport == $port && rtp.p_type == 8" \
+            -T fields -e rtp.seq | wc -l)
+        (( after_refusal > 0 ))
+        printf 'PCMA forwarded after quota refusal to port %s: %s packets\n' "$port" "$after_refusal"
+    done | tee codec-zero-forwarding.txt
+fi
 if [[ $withdraw_event == 1 ]]; then
     python3 "$repo/lab/sipp/extract-pcma.py" call.pcap received-uac-after.wav --endpoint 192.168.56.10 --port 21000 --after-frame "$last_ack" | tee extract-uac-after.txt
     python3 "$repo/lab/sipp/extract-pcma.py" call.pcap received-uas-after.wav --endpoint "$uas_ip" --port 22000 --after-frame "$last_ack" | tee extract-uas-after.txt
