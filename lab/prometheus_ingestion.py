@@ -1,0 +1,135 @@
+"""Exercise both Luminor scrape jobs in the systemd suite's private network."""
+
+from contextlib import contextmanager
+from http.client import HTTPConnection
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import time
+from urllib.parse import urlencode
+
+
+PORT = 19090
+JOBS = {"luminor-media": ("media", "metrics-token"), "luminor-linux": ("system", "system-metrics-token")}
+SESSIONS = "luminor_sbc_rtpengine_sessions"
+PACKETS = "luminor_sbc_rtpengine_relayed_packets_total"
+MEMORY = "luminor_sbc_linux_memory_total_bytes"
+LO_RX = 'luminor_sbc_linux_network_bytes_total{interface="lo",direction="receive"}'
+
+
+def prom_query(expression):
+    connection = HTTPConnection("127.0.0.1", PORT, timeout=2)
+    try:
+        connection.request("GET", "/api/v1/query?" + urlencode({"query": expression}))
+        response = connection.getresponse()
+        if response.status == 503:
+            raise ConnectionError("Prometheus query API is not ready")
+        payload = json.loads(response.read(128 * 1024))
+        if response.status != 200 or payload["status"] != "success":
+            raise RuntimeError(f"Prometheus query failed with HTTP {response.status}")
+        return payload["data"]["result"]
+    finally:
+        connection.close()
+
+
+def wait_for_query(process, expression, condition):
+    deadline = time.monotonic() + 20
+    while time.monotonic() < deadline:
+        if process.poll() is not None:
+            raise RuntimeError(f"Prometheus exited with status {process.returncode}")
+        try:
+            result = prom_query(expression)
+            if condition(result):
+                return result
+        except OSError:
+            pass
+        time.sleep(.25)
+    raise RuntimeError(f"Prometheus samples did not satisfy {expression}")
+
+
+@contextmanager
+def prometheus(binary, config, data, log):
+    with log.open("w") as output:
+        process = subprocess.Popen([
+            str(binary), f"--config.file={config}", f"--storage.tsdb.path={data}",
+            f"--web.listen-address=127.0.0.1:{PORT}", "--storage.tsdb.retention.time=7d",
+            "--storage.tsdb.retention.size=256MB", "--query.max-concurrency=2",
+        ], env={**os.environ, "GOMAXPROCS": "1", "GOMEMLIMIT": "64MiB"}, stdout=output, stderr=subprocess.STDOUT)
+        try:
+            yield process
+            if process.poll() is not None:
+                raise RuntimeError(f"Prometheus exited unexpectedly with status {process.returncode}")
+        finally:
+            if process.poll() is None:
+                failed = sys.exc_info()[0] is not None
+                process.terminate()
+                try:
+                    process.wait(timeout=10)
+                except subprocess.TimeoutExpired:
+                    process.kill()
+                    process.wait(timeout=5)
+                    if not failed:
+                        raise
+                if process.returncode != 0 and not failed:
+                    raise RuntimeError(f"Prometheus shutdown returned {process.returncode}")
+
+
+def single_sample(series, job):
+    sample, = series
+    assert sample["metric"]["job"] == job, sample
+    return sample
+
+
+def call_completed(series):
+    if len(series) != 1:
+        return False
+    values = [value for _, value in series[0]["values"]]
+    return bool(values and values[0] == values[-1] == "0" and "1" in values)
+
+
+@contextmanager
+def verify_prometheus_ingestion(binaries, work, out):
+    config = work / "prometheus.json"
+    data = work / "prometheus-tsdb"
+    config.write_text(json.dumps({"global": {"scrape_interval": "2s", "scrape_timeout": "1s"}, "scrape_configs": [
+        {"job_name": name, "metrics_path": f"/api/v1/{scope}/metrics", "follow_redirects": False,
+         "authorization": {"type": "Bearer", "credentials_file": str(work / filename)},
+         "static_configs": [{"targets": ["127.0.0.1:8080"]}]}
+        for name, (scope, filename) in JOBS.items()
+    ]}))
+    subprocess.run([str(binaries / "promtool"), "check", "config", str(config)], check=True, timeout=10)
+    with prometheus(binaries / "prometheus", config, data, out / "prometheus-ingestion.log") as process:
+        up = wait_for_query(process, 'up{job=~"luminor-media|luminor-linux"}',
+                            lambda series: {row["metric"]["job"] for row in series if row["value"][1] == "1"} == JOBS.keys())
+        idle = single_sample(wait_for_query(process, SESSIONS, lambda rows: bool(rows)), "luminor-media")
+        assert idle["value"][1] == "0", idle
+        packets_before = single_sample(prom_query(PACKETS), "luminor-media")
+        memory = single_sample(prom_query(MEMORY), "luminor-linux")
+        rx_before = single_sample(prom_query(LO_RX), "luminor-linux")
+        assert float(memory["value"][1]) > 0, memory
+        yield
+        sessions = wait_for_query(process, SESSIONS + "[2m]", call_completed)
+        single_sample(sessions, "luminor-media")
+        packets_after = single_sample(prom_query(PACKETS), "luminor-media")
+        rx_after = single_sample(prom_query(LO_RX), "luminor-linux")
+        packet_delta = float(packets_after["value"][1]) - float(packets_before["value"][1])
+        byte_delta = float(rx_after["value"][1]) - float(rx_before["value"][1])
+        assert packet_delta > 0, packets_after
+        assert byte_delta > 0, rx_after
+
+    assert any((data / "wal").iterdir()), "Prometheus did not write a WAL"
+    assert not list(data.glob("*/meta.json")), "Prometheus compacted the samples before the WAL check"
+    config.write_text('{"scrape_configs": []}\n')
+    with prometheus(binaries / "prometheus", config, data, out / "prometheus-restart.log") as process:
+        restored = wait_for_query(process, SESSIONS + "[2m]", call_completed)
+        assert restored[0]["metric"] == sessions[0]["metric"], restored
+        assert restored[0]["values"][:len(sessions[0]["values"])] == sessions[0]["values"], restored
+        recovered_memory = single_sample(prom_query(MEMORY), "luminor-linux")
+        assert recovered_memory["value"][1] == memory["value"][1], recovered_memory
+    (out / "prometheus-ingestion.json").write_text(json.dumps({
+        "up": up, "sessions": sessions, "restored_sessions": restored, "memory": memory,
+        "packet_delta": int(packet_delta), "loopback_receive_byte_delta": int(byte_delta),
+    }, indent=2) + "\n")
+    print("PASS: Prometheus scraped media and Linux, persisted 0 → 1 → 0 and recovered the WAL without scrapes", flush=True)

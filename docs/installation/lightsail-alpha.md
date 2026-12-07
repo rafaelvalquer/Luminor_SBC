@@ -166,6 +166,27 @@ Use um segundo job com `job_name: luminor-sbc-linux`, `metrics_path: /api/v1/sys
 
 A rota informa ticks agregados de CPU, memória total e disponível em bytes e contadores de bytes por interface no namespace do Node Agent. A CPU e a memória vêm do host Linux. Use a fração de ticks por modo para obter utilização no intervalo. O `iowait` fica em um gauge separado porque seu valor pode diminuir. Para o tráfego, consulte `rate(luminor_sbc_linux_network_bytes_total[5m])`. Remoção, recriação e renomeação de uma interface podem alterar a série. Acima de 128 interfaces, a coleta Linux retorna HTTP 503. A coleta Linux continua disponível quando o RTPengine está parado. [Estatísticas de `/proc` no kernel Linux](https://docs.kernel.org/6.1/filesystems/proc.html)
 
+### Armazenamento e retenção
+
+Para um coletor Prometheus 2.53.3 no laboratório, use uma área de dados própria e mantenha a interface web no loopback. A configuração abaixo aplica retenção de sete dias ou 256 MB de blocos. O Prometheus usa o primeiro limite atingido. Reserve espaço adicional para WAL, cabeça da TSDB e compactação. Se precisar de um teto rígido para a área inteira, use um filesystem com limite separado. [Armazenamento local do Prometheus](https://prometheus.io/docs/prometheus/latest/storage/)
+
+```bash
+prometheus --config.file=/etc/prometheus/prometheus.yml \
+  --web.listen-address=127.0.0.1:9091 \
+  --storage.tsdb.path=/var/lib/prometheus \
+  --storage.tsdb.retention.time=7d --storage.tsdb.retention.size=256MB
+```
+
+O ensaio de ingestão usa `lab/verify-routing-v2-systemd.sh` sob a fila exclusiva, com `LUMINOR_LAB_SYSTEMD_METRICS_CREDENTIAL=1` e `LUMINOR_LAB_SYSTEMD_PROMETHEUS_BIN_DIR` apontando para um diretório com `prometheus` e `promtool`. Os pacotes Debian `prometheus` e `promtool` podem ser baixados e extraídos sem iniciar unidades persistentes. O ensaio lê amostras pela API do Prometheus e reinicia o coletor com os scrapes desabilitados para verificar o WAL.
+
+Execute `lab/verify-prometheus-retention.py` depois do ensaio de ingestão, sob a mesma fila. O executor exige um namespace com somente loopback. Use um diretório novo para artefatos.
+
+```bash
+sudo unshare --net bash -ec 'ip link set lo up; exec python3 "$@"' \
+  bash lab/verify-prometheus-retention.py \
+  /caminho/prometheus /caminho/promtool /caminho/evidencias-retencao
+```
+
 ## Ensaio de restauração do banco Alpha
 
 Com o script `lab/verify-alpha-restore.sh` já transferido e um arquivo de backup escolhido, execute no terminal da Lightsail.

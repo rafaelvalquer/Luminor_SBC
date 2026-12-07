@@ -1,15 +1,18 @@
 #!/usr/bin/env python3
 """Publish two persisted revisions through systemd and verify SIP/RTP before and after rollback."""
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 import hashlib
 from http.client import HTTPConnection
 import json
 import os
 from pathlib import Path
+import signal
 import subprocess
 import sys
 import time
+
+from prometheus_ingestion import verify_prometheus_ingestion
 
 
 def call(method, path, expected, payload=None, token=None):
@@ -390,6 +393,7 @@ def main():
     group_media = os.environ.get("LUMINOR_LAB_SYSTEMD_GROUP_MEDIA") == "1"
     stream = os.environ.get("LUMINOR_LAB_SYSTEMD_MEDIA_STREAM") == "1"
     use_collector = os.environ.get("LUMINOR_LAB_SYSTEMD_METRICS_CREDENTIAL") == "1"
+    prometheus_bin = os.environ.get("LUMINOR_LAB_SYSTEMD_PROMETHEUS_BIN_DIR")
     metrics = use_collector or stream or os.environ.get("LUMINOR_LAB_SYSTEMD_MEDIA_METRICS") == "1"
     if sum((browser, ere, group_media, manifest is not None)) > 1:
         raise SystemExit("Select one isolated systemd executor scenario")
@@ -436,8 +440,11 @@ def main():
         wire_call(out / "baseline", "192.168.56.30", baseline_decision["selected"]["uri"], "6000",
                   metrics_token=token if metrics else None, use_stream=stream)
         if collector:
-            wire_call(out / "collector", "192.168.56.30", baseline_decision["selected"]["uri"], "6000",
-                      metrics_token=collector)
+            ingestion = (verify_prometheus_ingestion(Path(prometheus_bin), Path(os.environ["LUMINOR_LAB_PROMETHEUS_WORK"]), out)
+                         if prometheus_bin else nullcontext())
+            with ingestion:
+                wire_call(out / "collector", "192.168.56.30", baseline_decision["selected"]["uri"], "6000",
+                          metrics_token=collector)
             check_linux_sample(linux_before, linux_metrics(linux_collector), out)
 
         requested = None
@@ -588,4 +595,10 @@ def main():
 
 
 if __name__ == "__main__":
+    def terminate(signum, _frame):
+        raise SystemExit(128 + signum)
+
+    if os.environ.get("LUMINOR_LAB_SYSTEMD_PROMETHEUS_BIN_DIR"):
+        signal.signal(signal.SIGTERM, terminate)
+        signal.signal(signal.SIGHUP, terminate)
     main()

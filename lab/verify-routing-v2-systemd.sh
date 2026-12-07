@@ -14,6 +14,12 @@ out=$(realpath -m -- "$4")
 pg=/usr/lib/postgresql/17/bin
 browser=${LUMINOR_LAB_SYSTEMD_BROWSER:-0}
 collector=${LUMINOR_LAB_SYSTEMD_METRICS_CREDENTIAL:-0}
+prometheus_bin=${LUMINOR_LAB_SYSTEMD_PROMETHEUS_BIN_DIR:-}
+prometheus_env=()
+if [[ $prometheus_bin ]]; then
+    [[ $collector == 1 && -x $prometheus_bin/prometheus && -x $prometheus_bin/promtool ]]
+    prometheus_bin=$(realpath -e -- "$prometheus_bin")
+fi
 [[ $browser == 0 || ( $browser == 1 && $# == 4 && -n ${SUDO_USER:-} && $SUDO_USER != root ) ]]
 signaling=luminor-sbc-signaling.service
 media=luminor-sbc-media.service
@@ -94,7 +100,23 @@ cleanup() {
         rm -f -- "$units/$agent" "$units/$deploy" "$units/$media.d/$dropin" "$units/$signaling.d/$dropin"
         systemctl daemon-reload || status=1
     fi
-    if [[ $ns_created ]]; then ip netns del "$ns" || status=1; fi
+    if [[ $ns_created ]]; then
+        if [[ $prometheus_bin ]]; then
+            local pid
+            for pid in $(ip netns pids "$ns"); do
+                if [[ $(readlink "/proc/$pid/exe") == "$prometheus_bin/prometheus" ]]; then
+                    kill -TERM "$pid"
+                    status=1
+                fi
+            done
+            for _ in {1..30}; do
+                [[ -n $(ip netns pids "$ns") ]] || break
+                sleep .1
+            done
+            [[ -z $(ip netns pids "$ns") ]] || status=1
+        fi
+        ip netns del "$ns" || status=1
+    fi
     rm -rf -- "$work"
     sha256sum -c "$out/host-config-before.sha256" > "$out/host-config-after.txt" || status=1
     exit "$status"
@@ -268,8 +290,11 @@ if [[ $browser == 1 ]]; then
     [[ -S $socket ]]
     printf 'BROWSER_SOCKET %s\n' "$socket"
 fi
+if [[ $prometheus_bin ]]; then
+    prometheus_env=("LUMINOR_LAB_SYSTEMD_PROMETHEUS_BIN_DIR=$prometheus_bin" "LUMINOR_LAB_PROMETHEUS_WORK=$work")
+fi
 { printf '%s\n' "$password"; if [[ $collector == 1 ]]; then cat "$work/metrics-token" "$work/system-metrics-token"; fi; } | \
-    nsrun python3 "$repo/lab/check-routing-v2-deploy.py" \
+    nsrun env "${prometheus_env[@]}" python3 "$repo/lab/check-routing-v2-deploy.py" \
     "$bundle/fixtures/p1-trunks.example.json" "$work/config/opensips.cfg" "$deploy" "$out" "${retry_args[@]}"
 if [[ $browser == 1 ]]; then
     read -r -t 30 browser_result
