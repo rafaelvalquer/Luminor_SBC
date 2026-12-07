@@ -175,3 +175,18 @@ O rascunho `#11`, derivado de `#10`, usa somente uma referência de ambiente par
 | Resultado da chamada `wire/digest-sip.json` | `a4789e6862c8a166b8efab6cd29399a9e12675afcbfe82835e75f97faa034b40` |
 
 O backup `luminor-alpha-v2-checkpoint.uJHForjE` foi restaurado em PostgreSQL 17 descartável, por socket Unix. O schema 7, a conta administrativa, a permissão de leitura da API e os hashes de perfil e artefato das onze revisões passaram. O PostgreSQL persistente manteve o PID e o Alpha respondeu HTTP 200. O backup tem SHA-256 `c59006ea633fc22859621a84fa4057c5f400f9c4d8b736a0a98a4a4704846953` e fica em `/var/lib/luminor-sbc-alpha/backups`. As evidências da instalação, chamada e restauração estão em `~/luminor-lab/packages/alpha-digest-77cc4d9`.
+
+### Recuperação funcional do Alpha
+
+O ensaio com a opção `--runtime` restaurou o backup das onze revisões, recuperou a chave TOTP e a senha administrativa inicial de cópias protegidas e iniciou a Management API e o Node Agent `9a22e44` em namespaces novos de rede e montagem. A API usou o PostgreSQL restaurado por socket Unix com credencial SCRAM temporária e a mesma função restrita de banco. As credenciais ficaram em montagem privada. API e Agent usaram identidades Unix distintas, e o teste confirmou que o Agent não tinha acesso à chave TOTP, ao DSN ou ao socket PostgreSQL. O Agent usou o compilador da release com montagem somente leitura.
+
+Login, consulta da revisão `#11`, validação pelo parser, simulação com A `6000` e B `117000`, logout 204 e recusa do token revogado com 401 passaram. O controle com B esperado `117001` foi recusado mesmo com os hashes corretos. Um link simbólico no arquivo da chave também foi recusado. Uma interrupção por SIGTERM após a inicialização do PostgreSQL descartável confirmou a remoção do ambiente temporário.
+
+O Alpha persistente respondeu HTTP 200. PIDs, listeners, interfaces, rota, firewall e configuração das engines conferiram. A recuperação verificou login por senha. O desafio de segundo fator com cadastro TOTP ativo exige uma conta de ensaio própria. O log `recovery-isolated-runtime.txt` em `~/luminor-lab/packages/alpha-digest-77cc4d9` tem SHA-256 `0c8b4bef5ff0f643a0384ec1de8b1017e9789fb00964be3f8b2468628130a210`.
+
+Para repetir, transfira `verify-alpha-restore.sh`, `verify-alpha-restore-runtime.py` e `verify-alpha-console.py` para o mesmo diretório. Use a release correspondente ao backup, um diretório de credenciais recuperadas pertencente a root em modo 0700, com `totp-key` e `initial-admin-password` de root em modo 0600, e um JSON de referência. O JSON recebe `revision_id`, `inbound`, `number_a`, `number_b`, `profile_sha256`, `opensips_sha256` e a lista ordenada `attempts` com `outbound`, `a` e `b` de cada tentativa registrada antes do backup.
+
+```bash
+flock -n "$HOME/luminor-lab/aws-suite.lock" sudo -n bash lab/verify-alpha-restore.sh \
+  "$backup" --runtime "$release" "$credentials" "$proof_json"
+```
