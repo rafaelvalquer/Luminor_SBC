@@ -371,3 +371,12 @@ O gate funcional exige um REFER nativo, o NOTIFY provisório submetido antes do 
 No commit privado `f130250`, o REFER legado saudável passou com três diálogos UDP em loopback e rota exclusiva da bancada. O SBC enviou o NOTIFY provisório no quadro 10 e o INVITE à nova perna no 11. O peer respondeu ao primeiro NOTIFY no quadro 12, depois de receber o INVITE. O 200 do INVITE no quadro 13 precedeu o NOTIFY final no 14. O verificador confirmou Request-URI, Call-ID, tags, SDP, ACK, progressão de CSeq e BYE. O MI mostrou zero entidades e tuplas ao final.
 
 O PCAP está em `/var/tmp/luminor-v2-notify-wire.tnUhTJqq/refer-reviewed/call.pcap` no contêiner, com SHA-256 `bc46bf2b1c01007960a624ad3d51a3e8cc812e6612ee4b8ab52fd2e5b3ff2fae`. O manifesto tem SHA-256 `75aa617d451420d5a90bc0845f923be394a56283ef6ad12b0b3bcf97100934a9`. A prova fixa a sequência do caminho legado. O consumo do recibo, o cancelamento da reserva e o comportamento concorrente seguem em QG5.
+
+
+### Reserva do NOTIFY inicial entre processos
+
+O protótipo privado `d71d384` usa dois processos e o `FAST_LOCK` real do OpenSIPS 3.6.10 em memória compartilhada. O segundo obteve fisicamente o bucket enquanto o primeiro estava fora do lock. O BYE de qualquer participante da ponte cancelou a reserva. O retorno de uma operação anterior preservou a sucessora mesmo com reuso do slot e das chaves. A retomada comparou as gerações e consumiu a reserva válida uma vez.
+
+ASan, UBSan e a revisão independente confirmaram o recorte da fixture. Foram seis admissões, quatro concessões para submissão, duas continuações, quatro cancelamentos e seis frames liberados. O controle REFER nativo voltou a terminar com zero entidades e tuplas. O manifesto em `/var/tmp/luminor-v2-reservation.S9GXCNm1` tem SHA-256 `3042969b47d557da089ef781182e829b95eab6fc018d13116db234bb4627cb2a`. O PCAP do controle tem SHA-256 `6845dad7bdba93fd28f4db017ef25ef557c1247c3976518c2a05a852f414d1d4`.
+
+A concessão permite chamar o provedor. A transmissão pode coincidir com um BYE após a concessão. A fixture mantém uma marca de CSeq por diálogo. Repetição de resposta na mesma transação SIP, ancestralidade de locks nativos, expiração, perda do processo dono e consumo efetivo do retorno do TM exigem provas próprias antes da promoção.
