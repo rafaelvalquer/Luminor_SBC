@@ -255,7 +255,7 @@ function RouteDraft({ access: { token, expire }, revision, canEdit, deployment }
       {(canEdit || Object.keys(policies).length > 0) && <section className="panel route-section">
         <h2 tabIndex={-1} ref={egressListHeading}>Políticas por NAP de egresso</h2>
         {canEdit && <p className="muted">
-          Destinos diretos aceitam políticas de A e B. Grupos aceitam políticas de B por membro.
+          Destinos diretos e grupos sem retry aceitam políticas de A e B. Grupos com retry aceitam políticas de B por membro.
         </p>}
         {Object.keys(policies).map((trunk) => (
           <div className="route-actions" key={trunk}>

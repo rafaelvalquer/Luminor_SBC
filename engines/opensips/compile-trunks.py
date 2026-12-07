@@ -1266,29 +1266,35 @@ def render_v2_number(number, leg, limit, nap, output):
     return lines
 
 
-def render_v2_dynamic_b(route):
+def render_v2_dynamic_number(route, number, leg, limit):
+    policies = [(nap.trunk, policy) for nap in route.dynamic_egress_policies
+                if (policy := getattr(nap, leg)).mode != "inherit"]
+    output_name = f"routing_v2_{leg}_egress"
+    if not policies:
+        return render_v2_number(number, leg, limit, None, output_name)
+
     # Inherited and composed policies share one compiled route operation.
     # A replacing policy reads ingress directly, even if the route base is invalid.
     member = "$var(routing_v2_selected_nap)"
-    output = "$var(routing_v2_b_egress)"
-    base_name = "routing_v2_b_route_base"
-    replacements = [nap for nap in route.dynamic_egress_policies if nap.b.mode == "replace"]
+    output = f"$var({output_name})"
+    base_name = f"routing_v2_{leg}_route_base"
+    replacements = [trunk for trunk, policy in policies if policy.mode == "replace"]
     lines = [f"{output} = NULL;"]
     if len(replacements) < len(route.group.members):
-        base_lines = render_v2_number(route.v2.b, "b", MAX_DIGITS, None, base_name)
+        base_lines = render_v2_number(number, leg, limit, None, base_name)
         base_lines.append(f"{output} = $var({base_name});")
         if replacements:
-            guard = " && ".join(f'{member} != "{nap.trunk}"' for nap in replacements)
+            guard = " && ".join(f'{member} != "{trunk}"' for trunk in replacements)
             lines.extend([f"if ({guard}) {{", *(f"    {line}" for line in base_lines), "}"])
         else:
             lines.extend(base_lines)
     lines.append(f"switch ({member}) {{")
-    for nap in route.dynamic_egress_policies:
-        operation = nap.b.manipulation
-        source = base_name if nap.b.mode == "compose" else f"routing_v2_b_{operation.source}"
-        lines.append(f'case "{nap.trunk}":')
+    for trunk, policy in policies:
+        operation = policy.manipulation
+        source = base_name if policy.mode == "compose" else f"routing_v2_{leg}_{operation.source}"
+        lines.append(f'case "{trunk}":')
         lines.extend(f"    {line}" for line in render_number_manipulation(
-            operation, source, "routing_v2_b_egress"))
+            operation, source, output_name, max_digits=limit))
         lines.append("    break;")
     lines.extend(["default:", "    break;", "}"])
     return lines
@@ -1298,8 +1304,8 @@ def render_v2_egress(route, policy, listener):
     lines = []
     for leg, number, limit in (("a", route.v2.a, CALLER_ID_MAX_DIGITS), ("b", route.v2.b, MAX_DIGITS)):
         nap = getattr(route.egress_policy, leg) if route.egress_policy is not None else None
-        if leg == "b" and route.dynamic_egress_policies:
-            lines.extend(render_v2_dynamic_b(route))
+        if route.dynamic_egress_policies:
+            lines.extend(render_v2_dynamic_number(route, number, leg, limit))
         else:
             lines.extend(render_v2_number(number, leg, limit, nap, f"routing_v2_{leg}_egress"))
     lines.extend([
@@ -2126,9 +2132,9 @@ def lower_routing_plan(plan, trunk_policies, trunks, groups, legacy_routes, rows
             policies = tuple(egress_policies.get(member.trunk) for member in group.members)
             if any(policies):
                 for nap in policies:
-                    if nap is not None and nap.a.mode != "inherit":
+                    if group.failover_retries and nap is not None and nap.a.mode != "inherit":
                         raise NumberPolicyError(f"egress_number_policies.{nap.trunk}.a",
-                                                "group egress number policies can change only B")
+                                                "group Caller ID policies require a route without retries")
                 weighted_or_tariffed = group.strategy == "weighted" or any(
                     member.tariffs for member in group.members)
                 if weighted_or_tariffed and group.failover_retries:

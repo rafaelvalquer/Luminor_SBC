@@ -131,6 +131,22 @@ def check_v2_revision(profile, token):
     assert (blocked["attempt"], blocked["outbound"], blocked["outcome"]) == (2, "operator_b", "forward_previous_final")
     print("PASS: persisted group B policy and blocked-attempt outcome")
 
+    route["failover"] = {"mode": "disabled"}
+    route["a"]["manipulation"]["value"] = "31"
+    policy = profile["egress_number_policies"]["operator_a"]
+    policy["a"] = {"mode": "compose", "manipulation": {"kind": "replace_prefix", "prefix": "31", "value": "11"}}
+    resulting_a = request("POST", "config/drafts", 201, {"description": "Routing V2 group Caller ID", "profile": profile}, token)
+    result = request("POST", "routing/simulate-v2", 200, {**data, "revision_id": resulting_a["id"]}, token)["decision"]
+    attempt, = result["attempts"]
+    assert (attempt["outbound"], attempt["a"], result["failover"]["retries"]) == ("operator_a", "1133334444", 0)
+    assert (result["profile_sha256"], result["artifact_sha256"]) == (resulting_a["profile_sha256"], resulting_a["opensips_sha256"])
+    policy["a"]["manipulation"]["value"] = "51"
+    denied = request("POST", "config/drafts", 201, {"description": "Routing V2 group Caller ID denied", "profile": profile}, token)
+    rejected = request("POST", "routing/simulate-v2", 200, {**data, "revision_id": denied["id"]}, token)["decision"]
+    assert rejected["rejection"]["reason"] == "egress_caller_id_not_allowed"
+    assert rejected["rejection"]["code"] == 403 and not rejected["attempts"]
+    print("PASS: persisted group A policy with retry disabled and final Caller ID denial")
+
 
 def main():
     profile = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))

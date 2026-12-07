@@ -357,7 +357,7 @@ class RoutingPlanCompilerTests(unittest.TestCase):
         self.assertEqual(decision["rejection"]["code"], 484)
         self.assertEqual(decision["attempts"], [])
 
-    def test_group_egress_rejects_a_with_exact_fields_for_all_availability_modes(self):
+    def test_group_egress_rejects_a_with_effective_retry_for_all_availability_modes(self):
         profile = self.group_egress_profile()
         profile["egress_number_policies"]["operator_a"]["a"] = {
             "mode": "compose", "manipulation": {"kind": "replace", "value": "6000"},
@@ -365,10 +365,40 @@ class RoutingPlanCompilerTests(unittest.TestCase):
         group = profile["route_groups"]["egress"]
         profile["trunk_probes"] = {"interval": 10, "trunks": [member["trunk"] for member in group["members"]]}
         for availability in ("static", "probe"):
-            with self.subTest(availability=availability), self.assertRaisesRegex(NumberPolicyError, "can change only B") as caught:
+            with self.subTest(availability=availability), self.assertRaisesRegex(NumberPolicyError, "require a route without retries") as caught:
                 group["availability"] = availability
                 self.compile(profile)
             self.assertEqual(caught.exception.field, "egress_number_policies.operator_a.a")
+
+    def test_group_caller_id_allows_final_a_when_the_route_disables_retry(self):
+        profile = self.group_egress_profile()
+        row = profile["routing_v2"]["routes"][0]
+        row["failover"] = {"mode": "disabled"}
+        row["a"]["manipulation"] = {"kind": "replace", "source": "original", "value": "6211"}
+        profile["egress_number_policies"]["operator_a"]["a"] = {
+            "mode": "compose", "manipulation": {"kind": "regex", "expression": "/^62([0-9]{2})?$/$1/"},
+        }
+        profile["trunks"][0]["caller_id"]["allowed"].append("11")
+        config = self.compile(profile)
+        self.assertIn('loadmodule "textops.so"', config)
+        self.assertNotIn("b2b_bridge_retry", config)
+        self.assertNotIn("{re.subst,", config)
+        decision = COMPILER["simulate_v2"](profile, "pbx", "6000", "22040303", 100)
+        attempt, = decision["attempts"]
+        self.assertEqual((attempt["outbound"], attempt["a"]), ("operator_a", "11"))
+        self.assertEqual(decision["a"]["original"], "6000")
+        self.assertEqual(decision["failover"]["retries"], 0)
+
+        row["a"]["manipulation"]["value"] = "6299"
+        decision = COMPILER["simulate_v2"](profile, "pbx", "6000", "22040303", 100)
+        self.assertEqual(decision["rejection"]["code"], 403)
+        self.assertEqual(decision["rejection"]["field"], "egress_number_policies.operator_a.a.manipulation")
+        self.assertEqual(decision["attempts"], [])
+
+        row["a"]["manipulation"]["value"] = "62"
+        decision = COMPILER["simulate_v2"](profile, "pbx", "6000", "22040303", 100)
+        self.assertEqual(decision["rejection"]["code"], 484)
+        self.assertEqual(decision["attempts"], [])
 
     def test_probed_egress_captures_member_and_keeps_preview_static(self):
         profile = self.group_egress_profile()
