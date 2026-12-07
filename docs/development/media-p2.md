@@ -779,6 +779,17 @@ O ensaio rodou no contêiner Debian `luminor-sbc-lab-tests-20261129`, com OpenSI
 
 Na integração OpenSIPS, a recusa chega como `result=error` e `error-reason=Codec transcoding session limit reached`. O cliente de diagnóstico que declara suporte a `load limit` recebe `result=load limit` e a razão em `message`. A revisão independente confirmou que o retry atual depende de uma resposta de egresso, enquanto a recusa inicial encerra o cenário antes do envio. O compilador também atribui o mesmo perfil de mídia a todos os membros do grupo. Uma alternativa após essa recusa precisa ser explicitamente elegível a outro perfil e decidida antes da resposta final. O aceite deve cobrir quota específica, erros genéricos sem retry, cancelamento, uma única perna alternativa compatível, continuidade da mídia do ocupante e limpeza.
 
+#### Classificação na fronteira do relay
+
+A sonda privada `a093198`, em `lab/prototypes/ng-offer-refusal` do worktree `p2-ng-offer-cause`, usou OpenSIPS 3.6.10 e manteve a classificação em uma variável local de `rtpengine_api_offer`. Ela examinou a resposta definitiva devolvida pela seleção de nó, conferiu o tipo e os bytes de `result` e `error-reason` e reteve somente a enumeração. Nenhuma string do dicionário NG saiu da janela de validade do buffer. O retorno da oferta e os 30 símbolos exportados conferiram com lab26.
+
+Em dois ensaios SIP isolados, o RTPengine devolveu `Codec transcoding session limit reached` no cenário de quota de codec e `Parallel session limit reached` no limite global de sessões. A classificação observada foi `codec-quota` e `other-error`, respectivamente. Em cada captura, os quadros 18, 20, 21, 22 e 23 ligaram INVITE, oferta NG, erro, 503 e ACK. O verificador exigiu o mesmo SDP, cookie, porta e ID de mídia observado na fronteira. Dois aceites foram observados antes da recusa. CANCEL, readmissão e limpeza foram confirmados pelo verificador dedicado. Como controle, o verificador original de quota de codec recusou a captura do teto global, e o verificador dedicado recusou um relatório com a classe trocada.
+
+A revisão independente aprovou o recorte observacional. A sonda privada registra o identificador interno e a classe por oferta. A entrega da categoria ao relay, ao TM e ao B2BUA, a seleção com múltiplos nós, timeout e o formato negociado `load limit` continuam fora da prova. Uma falha anterior com desfecho indeterminado continua inelegível para retry. Os gates de ownership e concorrência permanecem abertos.
+
+O manifesto `/var/tmp/luminor-rtpe-cause.M5qBpbZy/verified.sha256`, no contêiner `luminor-sbc-lab-tests-20261129`, foi conferido e tem SHA-256 `bd623b31c70cf52a4e34a67621c603f131edd0972e80f1a4b66d77825738fc56`. A captura do controle de codec tem SHA-256 `31e5a1ba2c13d88a1f38d33e7db9c3c31ec8aa299f2d23085f929a5398f15241` e a de teto global `fa621ac4bd58f0fd8d7d667e36c117056f2be0d6a6272440da97a6411e4b422c`. O módulo privado tem SHA-256 `bb9742bfcef076b0e83f54dbaca50d179cf507f10e0f3dee8cecffcd7aeefcdc`.
+
+
 | Captura em `~/luminor-lab/evidence/` | SHA-256 |
 | --- | --- |
 | `codec-quota-lifecycle/failover/call/call.pcap` (controle lab24) | `76b79b8150a487c480964542a2a65cdf2e5cfbdd7425741a7db6820dfe57cc75` |
