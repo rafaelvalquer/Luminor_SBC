@@ -27,7 +27,9 @@ O commit privado `f24a1ff` também passou por parada real de um cluster PostgreS
 
 O commit privado `23b7922` projeta início, progresso, atendimento, encerramento e perda de observação. A transação PostgreSQL grava o evento junto com o marco da sessão, da perna ou da tentativa. Cada marco usa o menor par de horário observado em microssegundos e sequência, para que empates e eventos tardios produzam o mesmo resultado no replay. Na prova com PostgreSQL 17.12 real, as duas ordens convergiram para 11 eventos e uma sessão. O fim ficou desconhecido após reabrir a fila e passou a ser conhecido com o evento observado. A sessão apresentou 20 s totais e 11 s faturáveis. O SIP 486 ficou na tentativa recusada. Duas execuções concorrentes com detector de corrida, `go vet` e `go test ./...` passaram.
 
-A identidade comercial ainda está restrita a nó, geração e sessão. O emissor das engines, custos e QoS, a falha de conexão no commit, os alarmes, o RBAC e a exportação seguem na P7. A integração respeita os gates P5–P6.
+No commit privado `9a55d63`, o OpenSIPS 3.6.10 emitiu marcos de chamadas SIPp reais em loopback por datagrama Unix. O coletor de prova persistiu na fila e reaplicou no PostgreSQL 17.12. INVITE, 200 ao INVITE e 200 ao BYE de saída produziram três marcos. O controle omitiu a resposta ao BYE e produziu dois, mantendo fim e durações desconhecidos. As duas chamadas entregaram 200 pacotes PCMA por ponta e o PCAP registrou apenas portas de mídia com tons sintéticos. O EVI carrega um identificador sintético e os campos de marco. [Event Datagram 3.6](https://docs.opensips.org/manual/3-6/modules/event_datagram/)
+
+A identidade comercial ainda está restrita a nó, geração e sessão. O fixture opera uma chamada por engine. Permanecem pendentes a correlação concorrente, a observação de perdas antes do aceite durável, a confirmação ao emissor, custos e QoS, perda de conexão no commit, alarmes, RBAC e exportação. A integração respeita os gates P5–P6.
 
 ## Adaptive Media Engine
 

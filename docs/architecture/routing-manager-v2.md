@@ -292,4 +292,6 @@ As duas fixtures passaram com ASan e UBSan, com 13 alocações e 13 liberações
 
 O mesmo módulo passou nos controles independentes de Digest com e sem proxy e de DTMF misto após 503 em TCP, incluindo re-INVITE. Evidências em `/var/tmp/luminor-context-build-regressions.sTOMbY5T`. O PCAP do DTMF tem SHA-256 `108ca04096ddd6edd2d514acb1254db79d48a30a09af14938a30b80c13ad3b91`.
 
+Na concorrência normal de admissão, a suíte de quota por grupo registrou duas rejeições, duas admissões entre grupos, uma admissão na disputa simultânea e readmissão após 486. A chamada de seguimento entregou 200 PCMA por ponta. O PCAP de sinalização da admissão em `/var/tmp/luminor-context-concurrency.BWitH2L1/group/route-group-sessions.pcap` tem SHA-256 `2045a5be75cbd2f64c1777b93b071670805f35fe32c35be9079bd325129d3257`.
+
 O QG5 continua aberto para callbacks que tentem mutações enquanto outro bucket está fisicamente retido. A fixture dos epílogos usa uma tupla externa válida e o bucket interno disponível. A ordem dos locks e o lifetime da tupla externa ainda exigem prova, assim como o retorno síncrono negativo do provedor legado. A build permaneceu privada.
