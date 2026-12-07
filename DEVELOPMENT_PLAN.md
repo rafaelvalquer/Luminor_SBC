@@ -37,7 +37,9 @@ Em `d2348de`, as duas chamadas usaram o mesmo egresso `127.0.0.30:5060`. A rota 
 
 O commit privado `99b693d` gera 128 bits aleatórios antes de cada boot do OpenSIPS e inclui nó e geração em cada marco. Duas repetições com detector de corrida reiniciaram a engine mantendo o egresso e o banco. Os mesmos digests de tupla se repetiram nas quatro instâncias. Cada repetição conservou dez eventos e quatro sessões no PostgreSQL 17.12 após replay integral, com conferência byte a byte. O coletor rejeitou explicitamente um datagrama sem geração. O manifesto `lab/prototypes/cdrspool/opensips-evi.SHA256SUMS` conferiu na prova.
 
-A implantação ainda exige um identificador persistente do nó, uma regra de geração em recarga ou failover e um contrato de confiança no emissor. Ainda faltam vários workers consumindo o mesmo socket de respostas, observação de perdas antes do aceite, confirmação durável ao emissor, custos, QoS, perda de conexão no commit, alarmes, RBAC e exportação. A integração respeita os gates P5–P6.
+Em `4441a7e`, a bancada configurou dois workers do OpenSIPS 3.6.10 no socket UDP `127.0.0.20:5060` e usou o mesmo egresso nas duas chamadas. Uma barreira do fixture liberou o lock antes da espera e sincronizou os atendimentos. Os dois 200 ao INVITE foram processados por PIDs distintos no mesmo socket. Com os dois BYEs confirmados, o PostgreSQL 17.12 conservou seis eventos byte a byte e duas sessões após replay. A sobreposição foi de 5,500627 s e 5,506545 s. Cada ponta recebeu 200 PCMA e o RTPengine passou de duas sessões ativas para zero. Duas repetições com detector de corrida no coletor Go também preservaram a regressão de geração após reinício. A distribuição natural do tráfego permanece em teste separado.
+
+A implantação ainda exige um identificador persistente do nó, uma regra de geração em recarga ou failover e um contrato de confiança no emissor. Ainda faltam observação de perdas antes do aceite, confirmação durável ao emissor, custos, QoS, perda de conexão no commit, alarmes, RBAC e exportação. A integração respeita os gates P5–P6.
 
 ## Adaptive Media Engine
 

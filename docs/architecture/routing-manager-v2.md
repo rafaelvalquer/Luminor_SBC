@@ -405,3 +405,10 @@ QG5 segue aberto para a admissão pelo frame nativo, o consumo único da reserva
 A fixture privada `e4fe4d4` executou `run_top_route` do OpenSIPS 3.6.10 sob ASan e UBSan. Duas avaliações e o retorno de uma rota aninhada apresentaram a mesma mensagem, contexto e coordenadas da rota externa. Esses campos informam onde a execução está. Uma autorização de uso único exige identidade própria da invocação.
 
 A revisão aprovou o desenho de um estado único de autorização por invocação, vinculado à ação e consumido ou revogado antes de qualquer transferência reentrante. A resposta 202 e a preparação do cliente precedem a ponte no fluxo já verificado. Para habilitar o piloto é necessário comprovar a validade da árvore antes desses efeitos, preservar a ordem e o encerramento atuais e demonstrar que um retorno aninhado mantém a revogação. A fixture usa um executor de ações simulado. Os dois PCAPs legados foram reanalisados separadamente. O manifesto privado tem SHA-256 `ce6dcc8bc5510c025f1a2c0f678600964dcf22bf10aed7da1335fa4fe16c59e4`. QG5 continua aberto.
+
+
+### Autorização de uso único no executor
+
+O protótipo privado `2bb6f99` comparou o laço de despacho extraído do OpenSIPS com uma cópia que recebe a autorização por invocação. As 14 execuções com ASan, UBSan e detecção de leaks passaram. A fixture registrou um único consumo no cenário inteiramente observado, revogou a autorização antes de fronteiras opacas e manteve a revogação após reentrada durante resposta, preparo do cliente ou avaliação dos argumentos. Os pares preservaram a ordem e a contagem dos efeitos simulados. O retorno antecipado conservou a resposta 202 e o descritor já preparados.
+
+A revisão confirmou o recorte do modelo. O despacho real, os callbacks do TM, a revogação após consumo e os epílogos ainda precisam de observação nativa. O piloto permanece desabilitado em QG5. O manifesto em `/var/tmp/luminor-v2-route-grant.x2Xvge2t` tem SHA-256 `f2dde8326f1f2c06b5ea24dba2bf3106335bd4719f3bb3b3ae8518d37a220a23`.
