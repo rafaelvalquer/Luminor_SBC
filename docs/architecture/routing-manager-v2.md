@@ -88,6 +88,10 @@ O commit `e65fe3f` está publicado nas duas branches. Na Lightsail, o preflight 
 | `source.tar` | `29a12aeb246c86eab36f25bcccd5d7d83b727851aa90626a558f935b4fa7e30b` |
 | `bin-linux-amd64.tar.gz` | `9caa06f5ac3d1df45b6bf22437ae75aab0f25b02353eba70e512c66c2a43e632` |
 
+### Precedência com rota desativada
+
+O ensaio de precedência acrescentou uma rota desativada com prioridade 0 e destino `operator_b`. Ela foi descartada como `disabled`, a expirada como `outside_period`, e `fallback` e `exact` como `lower_precedence`. Com Digest sobre a URI original, o OpenSIPS enviou um único INVITE a `operator_a` com A `+551122040303` e B `1122040303`. A captura confirmou o ACK e o RTPengine encerrou com zero sessões. Passaram 39 testes Python, `opensips -C`, 12 decisões no ensaio padrão e dois controles de plano vazio. A captura da precedência está no contêiner `luminor-sbc-lab-tests-20261129`, em `/var/tmp/luminor-v2-disabled.k6SDyTwK/verified-runtime/sip.pcap`, com SHA-256 `b43759a0573b56c32ffe174d6fd867d3955454188e61000e434b466d503ed05d`.
+
 ## Homologação do ciclo systemd
 
 Em 07/12/2026, `lab/verify-routing-v2-systemd.sh` executou o candidato `e65fe3f` na Lightsail com OpenSIPS 3.6.10-1, módulos candidatos lab26 extraídos e RTPengine lab18.1. A suíte inicializou PostgreSQL 17 em disco, executou o Node Agent e o serviço de implantação em namespaces de montagem com configuração projetada e usou apenas loopback para chamadas. A API e o Node Agent persistentes do Alpha continuaram ativos. Os arquivos de configuração do host conservaram os hashes, a rota padrão foi preservada e nenhum namespace da suíte ficou ativo.

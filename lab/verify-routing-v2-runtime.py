@@ -54,9 +54,9 @@ def fixture(group_egress=False, *, dynamic_egress=False, static_cost_egress=Fals
     }
 
     def route(identifier, priority, prefix, target, *, caller="+551122040303", manipulation=None, period=None,
-              disable_retry=False):
+              enabled=True, disable_retry=False):
         return {
-            "id": identifier, "name": identifier, "description": "", "enabled": True, "priority": priority,
+            "id": identifier, "name": identifier, "description": "", "enabled": enabled, "priority": priority,
             "period": period or {}, "direction": "outbound", "inbound": "pbx",
             "target": {"trunk": target} if isinstance(target, str) else target, "media_profile": "plain",
             "a": {"filter": {"source": "normalized", "kind": "exact", "value": "6000"},
@@ -72,6 +72,7 @@ def fixture(group_egress=False, *, dynamic_egress=False, static_cost_egress=Fals
     profile["routing_v2"] = {"routes": [
         route("fallback", 20, "22", "operator_b"),
         less_preferred_exact,
+        route("disabled", 0, "2204", "operator_b", enabled=False),
         route("expired", 1, "220", "operator_b", period={"ends_at": "2025-01-01T00:00:00Z"}),
         route("preferred", 10, "2204", "operator_a",
               manipulation={"source": "normalized", "kind": "regex", "expression": r"/^([0-9]{8})$/11$1/"}),
@@ -359,7 +360,15 @@ def probe(caller, peers, profile, evidence, original_a, original_b, route_id, co
             {"side": "a", "stage": "egress", "expression": "/^7([0-9]{3})$/6$1/", "matched": True},
         ], decision
     if route_id == "preferred":
+        evaluations = {item["route_id"]: item["reason"] for item in decision["evaluations"]}
+        assert {route: evaluations[route] for route in ("disabled", "expired", "fallback", "exact")} == {
+            "disabled": "disabled", "expired": "outside_period",
+            "fallback": "lower_precedence", "exact": "lower_precedence",
+        }, decision
         attempt, = decision["attempts"]
+        assert (attempt["outbound"], attempt["a"], attempt["b"]) == (
+            "operator_a", "+551122040303", "1122040303",
+        ), decision
         assert attempt["expressions"] == [
             {"side": "b", "stage": "route", "expression": "/^([0-9]{8})$/11$1/", "matched": True},
         ], decision
