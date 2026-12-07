@@ -194,7 +194,9 @@ func routes(client *http.Client, store auth.Store) http.Handler {
 		}
 		jsonResponse(w, http.StatusOK, inventory)
 	})
-	router.With(requirePermission(store, "media:read")).Get("/api/v1/media/sessions", func(w http.ResponseWriter, r *http.Request) {
+	mediaRead := router.With(requirePermission(store, "media:read"))
+	mediaRead.Get("/api/v1/media/metrics", mediaMetrics(client))
+	mediaRead.Get("/api/v1/media/sessions", func(w http.ResponseWriter, r *http.Request) {
 		var sessions media.SessionList
 		status, err := agentRequest(r.Context(), client, "/v1/media/sessions", &sessions)
 		if err != nil || status != http.StatusOK || sessions.Calls == nil {

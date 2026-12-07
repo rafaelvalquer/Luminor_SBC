@@ -24,26 +24,84 @@ type SessionList struct {
 	LimitReached bool     `json:"limit_reached"`
 }
 
+type Statistics struct {
+	Sessions         uint64 `json:"sessions"`
+	TranscodedMedia  uint64 `json:"transcoded_media"`
+	PacketsPerSecond uint64 `json:"packets_per_second"`
+	BytesPerSecond   uint64 `json:"bytes_per_second"`
+	RelayedPackets   uint64 `json:"relayed_packets"`
+	RelayErrors      uint64 `json:"relay_errors"`
+	RejectedSessions uint64 `json:"rejected_sessions"`
+}
+
+type ngReply struct {
+	Result     string          `json:"result"`
+	Calls      []string        `json:"calls"`
+	Statistics json.RawMessage `json:"statistics"`
+}
+
+func ReadStatistics(ctx context.Context) (Statistics, error) {
+	reply, err := request(ctx, "statistics", "ok", 0)
+	if err != nil {
+		return Statistics{}, err
+	}
+	return decodeStatistics(reply.Statistics)
+}
+
+func decodeStatistics(data json.RawMessage) (Statistics, error) {
+	var stats struct {
+		Current struct {
+			Sessions         *uint64 `json:"sessionstotal"`
+			TranscodedMedia  *uint64 `json:"transcodedmedia"`
+			PacketsPerSecond *uint64 `json:"packetrate"`
+			BytesPerSecond   *uint64 `json:"byterate"`
+		} `json:"currentstatistics"`
+		Total struct {
+			RelayedPackets   *uint64 `json:"relayedpackets"`
+			RelayErrors      *uint64 `json:"relayedpacketerrors"`
+			RejectedSessions *uint64 `json:"rejectedsessions"`
+		} `json:"totalstatistics"`
+	}
+	if err := json.Unmarshal(data, &stats); err != nil {
+		return Statistics{}, fmt.Errorf("decode RTPengine statistics: %w", err)
+	}
+	current, total := stats.Current, stats.Total
+	if current.Sessions == nil || current.TranscodedMedia == nil || current.PacketsPerSecond == nil ||
+		current.BytesPerSecond == nil || total.RelayedPackets == nil || total.RelayErrors == nil ||
+		total.RejectedSessions == nil {
+		return Statistics{}, errors.New("RTPengine returned incomplete statistics")
+	}
+	return Statistics{
+		Sessions:         *current.Sessions,
+		TranscodedMedia:  *current.TranscodedMedia,
+		PacketsPerSecond: *current.PacketsPerSecond,
+		BytesPerSecond:   *current.BytesPerSecond,
+		RelayedPackets:   *total.RelayedPackets,
+		RelayErrors:      *total.RelayErrors,
+		RejectedSessions: *total.RejectedSessions,
+	}, nil
+}
+
 func Ping(ctx context.Context) error {
 	_, err := request(ctx, "ping", "pong", 0)
 	return err
 }
 
 func List(ctx context.Context) (SessionList, error) {
-	calls, err := request(ctx, "list", "ok", ListLimit)
+	reply, err := request(ctx, "list", "ok", ListLimit)
 	if err != nil {
 		return SessionList{}, err
 	}
-	if calls == nil {
+	if reply.Calls == nil {
 		return SessionList{}, errors.New("RTPengine did not return a session list")
 	}
-	return SessionList{Calls: calls, Limit: ListLimit, LimitReached: len(calls) >= ListLimit}, nil
+	return SessionList{Calls: reply.Calls, Limit: ListLimit, LimitReached: len(reply.Calls) >= ListLimit}, nil
 }
 
-func request(ctx context.Context, command, expected string, limit int) ([]string, error) {
+func request(ctx context.Context, command, expected string, limit int) (ngReply, error) {
 	var random [12]byte
 	if _, err := rand.Read(random[:]); err != nil {
-		return nil, err
+		return ngReply{}, err
 	}
 	cookie := hex.EncodeToString(random[:])
 	payload, err := json.Marshal(struct {
@@ -51,12 +109,12 @@ func request(ctx context.Context, command, expected string, limit int) ([]string
 		Limit   int    `json:"limit,omitempty"`
 	}{command, limit})
 	if err != nil {
-		return nil, err
+		return ngReply{}, err
 	}
 	dialer := net.Dialer{Timeout: time.Second}
 	connection, err := dialer.DialContext(ctx, "udp4", controlAddress)
 	if err != nil {
-		return nil, err
+		return ngReply{}, err
 	}
 	defer connection.Close()
 	stop := context.AfterFunc(ctx, func() { _ = connection.Close() })
@@ -66,29 +124,26 @@ func request(ctx context.Context, command, expected string, limit int) ([]string
 		deadline = contextDeadline
 	}
 	if err := connection.SetDeadline(deadline); err != nil {
-		return nil, err
+		return ngReply{}, err
 	}
 	if _, err := connection.Write(append([]byte(cookie+" "), payload...)); err != nil {
-		return nil, err
+		return ngReply{}, err
 	}
 	packet := make([]byte, 65535)
 	size, err := connection.Read(packet)
 	if err != nil {
-		return nil, err
+		return ngReply{}, err
 	}
 	receivedCookie, data, ok := bytes.Cut(packet[:size], []byte(" "))
 	if !ok || string(receivedCookie) != cookie {
-		return nil, errors.New("RTPengine reply cookie did not match")
+		return ngReply{}, errors.New("RTPengine reply cookie did not match")
 	}
-	var reply struct {
-		Result string   `json:"result"`
-		Calls  []string `json:"calls"`
-	}
+	var reply ngReply
 	if err := json.Unmarshal(data, &reply); err != nil {
-		return nil, fmt.Errorf("decode RTPengine reply: %w", err)
+		return ngReply{}, fmt.Errorf("decode RTPengine reply: %w", err)
 	}
 	if reply.Result != expected {
-		return nil, fmt.Errorf("RTPengine rejected %s or returned an unexpected result", command)
+		return ngReply{}, fmt.Errorf("RTPengine rejected %s or returned an unexpected result", command)
 	}
-	return reply.Calls, nil
+	return reply, nil
 }

@@ -25,6 +25,33 @@ func writeJSON(w http.ResponseWriter, code int, value any) {
 	_ = json.NewEncoder(w).Encode(value)
 }
 
+func statisticsHandler(collect func(context.Context) (media.Statistics, error)) http.HandlerFunc {
+	sample := make(chan struct{}, 1)
+	var cached media.Statistics
+	var sampleErr error
+	var validUntil time.Time
+	return func(w http.ResponseWriter, r *http.Request) {
+		select {
+		case sample <- struct{}{}:
+			defer func() { <-sample }()
+		case <-r.Context().Done():
+			return
+		}
+		if !time.Now().Before(validUntil) {
+			// Parallel readers share one bounded sample even if its first reader disconnects.
+			ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), time.Second)
+			cached, sampleErr = collect(ctx)
+			cancel()
+			validUntil = time.Now().Add(5 * time.Second)
+		}
+		if sampleErr != nil {
+			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "media statistics unavailable"})
+			return
+		}
+		writeJSON(w, http.StatusOK, cached)
+	}
+}
+
 func handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /v1/config/compile", compileProfile)
@@ -59,6 +86,7 @@ func handler() http.Handler {
 		}
 		writeJSON(w, http.StatusOK, sessions)
 	})
+	mux.HandleFunc("GET /v1/media/statistics", statisticsHandler(media.ReadStatistics))
 	queries := make(chan struct{}, 8)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		select {

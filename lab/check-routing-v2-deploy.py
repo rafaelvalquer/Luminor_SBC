@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Publish two persisted revisions through systemd and verify SIP/RTP before and after rollback."""
+from concurrent.futures import ThreadPoolExecutor
 import hashlib
 from http.client import HTTPConnection
 import json
@@ -66,21 +67,76 @@ def wait_for_browser_request(active, token):
     raise RuntimeError("No browser deployment request received")
 
 
-def wire_call(directory, address, uri, from_user, *, group_media=False):
+def media_metrics(token, expected=200):
+    connection = HTTPConnection("127.0.0.1", 8080, timeout=6)
+    try:
+        headers = {"Authorization": "Bearer " + token} if token else {}
+        connection.request("GET", "/api/v1/media/metrics", headers=headers)
+        response = connection.getresponse()
+        body = response.read()
+        assert response.status == expected, response.status
+        if expected != 200:
+            return None
+        assert response.getheader("Content-Type").startswith("text/plain; version=0.0.4")
+        assert response.getheader("Cache-Control") == "no-store"
+        prefix = "luminor_sbc_rtpengine_"
+        values = {}
+        for line in body.decode("ascii").splitlines():
+            if not line.startswith("#"):
+                name, value = line.split()
+                assert name.startswith(prefix) and "{" not in name, line
+                values[name.removeprefix(prefix)] = int(value)
+        return values
+    finally:
+        connection.close()
+
+
+def wait_for_media_metrics(token, sessions, deadline):
+    while time.monotonic() < deadline:
+        metrics = media_metrics(token)
+        if metrics["sessions"] == sessions:
+            return metrics
+        time.sleep(.5)
+    raise RuntimeError(f"RTPengine metrics did not reach {sessions} sessions")
+
+
+def wire_call(directory, address, uri, from_user, *, group_media=False, metrics_token=None):
     lab = Path(__file__).resolve().parent
     env = {key: value for key, value in os.environ.items() if not key.startswith("LUMINOR_LAB_")}
     scenario = []
-    if group_media:
+    if group_media or metrics_token:
         template = (lab / "sipp" / "p0-uac.xml").read_text()
+    if group_media:
         offer = " RTP/AVP 8\na=rtpmap:8 PCMA/8000\n"
         assert template.count(offer) == 1
+        template = template.replace(offer, " RTP/AVP 8 0\na=rtpmap:8 PCMA/8000\na=rtpmap:0 PCMU/8000\n")
+    if metrics_token:
+        pause = '<pause milliseconds="5500"/>'
+        assert template.count(pause) == 1
+        template = template.replace(pause, '<pause milliseconds="11000"/>')
+    if group_media or metrics_token:
         source = directory.with_suffix(".xml")
-        source.write_text(template.replace(offer, " RTP/AVP 8 0\na=rtpmap:8 PCMA/8000\na=rtpmap:0 PCMU/8000\n"))
+        source.write_text(template)
         scenario = [str(source)]
+    command = ["bash", str(lab / "sipp" / "verify-published-call.sh"), str(directory),
+               "192.168.56.20", "7000", address, *scenario]
     with directory.with_suffix(".log").open("w") as log:
-        subprocess.run(["bash", str(lab / "sipp" / "verify-published-call.sh"), str(directory),
-                        "192.168.56.20", "7000", address, *scenario], stdout=log, stderr=subprocess.STDOUT,
-                       check=True, env=env, timeout=80)
+        options = dict(stdout=log, stderr=subprocess.STDOUT, check=True, env=env, timeout=80)
+        if metrics_token:
+            idle = wait_for_media_metrics(metrics_token, 0, time.monotonic() + 8)
+            with ThreadPoolExecutor(max_workers=1) as pool:
+                call_result = pool.submit(subprocess.run, command, **options)
+                active = wait_for_media_metrics(metrics_token, 1, time.monotonic() + 10)
+                call_result.result()
+            finished = wait_for_media_metrics(metrics_token, 0, time.monotonic() + 8)
+            assert active["transcoded_media"] == 0
+            assert finished["relayed_packets_total"] > idle["relayed_packets_total"], finished
+            (directory / "metrics.json").write_text(json.dumps({
+                "idle": idle, "active": active, "finished": finished,
+            }, indent=2) + "\n")
+            print("PASS: authenticated RTPengine metrics followed 0 → 1 → 0 and packet counter advanced", flush=True)
+        else:
+            subprocess.run(command, **options)
     pcap = directory / "call.pcap"
     rows = subprocess.check_output([
         "tshark", "-r", str(pcap), "-Y", 'ip.src == 192.168.56.20 && sip.Method == "INVITE"',
@@ -250,6 +306,7 @@ def main():
     browser = os.environ.get("LUMINOR_LAB_SYSTEMD_BROWSER") == "1"
     ere = os.environ.get("LUMINOR_LAB_SYSTEMD_ERE") == "1"
     group_media = os.environ.get("LUMINOR_LAB_SYSTEMD_GROUP_MEDIA") == "1"
+    metrics = os.environ.get("LUMINOR_LAB_SYSTEMD_MEDIA_METRICS") == "1"
     if sum((browser, ere, group_media, manifest is not None)) > 1:
         raise SystemExit("Select one isolated systemd executor scenario")
     out = Path(out)
@@ -261,6 +318,8 @@ def main():
         raise SystemExit("Provide the disposable administrator password on stdin.")
     token = call("POST", "auth/login", 200, {"username": "admin", "password": password})["access_token"]
     try:
+        if metrics:
+            media_metrics(None, 401)
         baseline = draft(legacy, "Routing V2 systemd baseline", token)
         baseline_decision = call("POST", "routing/simulate", 200, {
             "revision_id": baseline["id"], "inbound": "pbx", "number": "7000",
@@ -268,7 +327,8 @@ def main():
         assert baseline_decision["artifact_sha256"] == baseline["opensips_sha256"]
         assert baseline_decision["selected"]["uri"] == "sip:7000@192.168.56.30:5060"
         applied_base = publish("publish", baseline, None, executor, configuration, token)
-        wire_call(out / "baseline", "192.168.56.30", baseline_decision["selected"]["uri"], "6000")
+        wire_call(out / "baseline", "192.168.56.30", baseline_decision["selected"]["uri"], "6000",
+                  metrics_token=token if metrics else None)
 
         requested = None
         if browser:
@@ -369,6 +429,14 @@ def main():
             json.dumps({"baseline": applied_base, "candidate": applied_v2, "rollback": restored}, indent=2) + "\n")
     finally:
         call("POST", "auth/logout", 204, token=token)
+    if metrics:
+        media_metrics(token, 401)
+        viewer = call("POST", "auth/login", 200, {"username": "viewer", "password": password})["access_token"]
+        try:
+            media_metrics(viewer, 403)
+        finally:
+            call("POST", "auth/logout", 204, token=viewer)
+        print("PASS: media statistics denied without media:read or with a revoked session", flush=True)
     print("PASS: Draft, Validate, Compare, Publish, Verify and Rollback via real systemd", flush=True)
 
 
