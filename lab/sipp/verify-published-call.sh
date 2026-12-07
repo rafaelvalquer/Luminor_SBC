@@ -47,8 +47,11 @@ dtmf_info_leg=${LUMINOR_LAB_SDES_DTMF_INFO_LEG:-}
 dtmf_options=()
 if [[ $dtmf_info_leg ]]; then
     [[ ( $dtmf_info_leg == caller || $dtmf_info_leg == callee ) &&
-        $transport == tls && $sdes == 1 && $sdes_caller == 1 && $reinvite == 0 && $reject_sdes == 0 ]]
+        $transport == tls && $sdes == 1 && $sdes_caller == 1 && $reject_sdes == 0 &&
+        ( $reinvite == 0 || $reinvite == compatible-change ) ]]
     dtmf_options=(--dtmf-info-leg "$dtmf_info_leg")
+    capture_filter+=' or tcp port 5071'
+    if [[ $reinvite == compatible-change ]]; then capture_filter+=' or tcp port 5070'; fi
 fi
 if [[ $reinvite == relay-timeout || $reinvite == answer-* || $reinvite == reverse-answer-* || $reinvite == peer-reject* ]]; then
     [[ $transport == tls && $sdes == 1 && $sdes_caller == 1 && $reject_sdes == 0 ]]
@@ -158,6 +161,43 @@ callee=
 kill -TERM "$capture"
 wait "$capture"
 capture=
+if [[ $dtmf_info_leg ]]; then
+    rfc_peer=$uac sent=8 received=14 rfc_port=21000
+    if [[ $dtmf_info_leg == caller ]]; then rfc_peer=$uas sent=14 received=8 rfc_port=22000; fi
+    if [[ $reinvite == compatible-change ]]; then rfc_port=$((rfc_port + 10)); fi
+    tshark -n -r call.pcap -d udp.port==21000,rtp -d udp.port==22000,rtp \
+        -d udp.port==21010,rtp -d udp.port==22010,rtp -Y 'rtp.p_type >= 96' \
+        -T fields -e frame.number -e ip.src -e ip.dst -e rtp.p_type -e udp.length -e udp.srcport -e udp.dstport \
+        > dtmf-event-frames.tsv
+    awk -v peer="$rfc_peer" -v relay="$sbc" -v sent="$sent" -v received="$received" -v port="$rfc_port" '
+        $5 != 34 { exit 1 }
+        payload && payload != $4 { exit 1 }
+        { payload = $4 }
+        $2 == peer && $3 == relay && $6 == port { tx++; next }
+        $2 == relay && $3 == peer && $7 == port { rx++; next }
+        { exit 1 }
+        END { if (tx != sent || rx != received) exit 1 }
+    ' dtmf-event-frames.tsv
+    echo "PASS: capture has RFC 4733 only on $rfc_peer:$rfc_port ($sent sent, $received received)"
+    if [[ $reinvite == compatible-change ]]; then
+        tshark -n -r call.pcap -d tcp.port==5070,sip -d udp.port==21000,rtp \
+            -Y "(tcp.port == 5070 && sip.CSeq.seq == 2 && (sip.CSeq.method == \"INVITE\" || sip.Method == \"ACK\")) || (ip.src == $uac && ip.dst == $sbc && udp.srcport == 21000 && udp.length == 190 && rtp.p_type == 8)" \
+            -T fields -e frame.number -e frame.time_relative -e sip.Method -e sip.Status-Code -e udp.srcport \
+            -e sip.Call-ID -e tcp.stream -e tcp.srcport \
+            > rekey-in-flight.tsv
+        awk -F '\t' '
+            $5 == 21000 { audio = $2; if (offer && !answer) count++ }
+            $3 == "INVITE" && $8 != 5070 && !offer {
+                offer = $1; call = $6; stream = $7
+                if (!audio || $2 - audio > 0.06) exit 1
+            }
+            $4 == 200 && $8 == 5070 && offer && $6 == call && $7 == stream { answer = $1 }
+            $3 == "ACK" && $8 != 5070 && answer && $6 == call && $7 == stream { ack = $1 }
+            END { if (!call || !offer || !answer || !ack || count < 3) exit 1 }
+        ' rekey-in-flight.tsv
+        echo 'PASS: original SRTP audio spans re-INVITE transmission and continues before the answer'
+    fi
+fi
 if [[ $reject_sdes != 0 ]]; then
     grep -F 'Incompatible dialog received ACK and BYE' uas.log
     if [[ $sdes_caller == 1 ]]; then

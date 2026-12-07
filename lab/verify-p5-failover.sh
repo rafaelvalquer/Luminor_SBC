@@ -81,6 +81,11 @@ disabled=${LUMINOR_LAB_FAILOVER_DISABLED:-0}
 [[ $disabled == 0 || ( $disabled == 1 && ${LUMINOR_LAB_COMPILED:-0} == 1 && $retries == 1 ) ]]
 transport=${LUMINOR_LAB_SIP_TRANSPORT:-udp}
 caller_id=${LUMINOR_LAB_VERIFY_CALLER_ID:-0}
+dtmf_info_leg=${LUMINOR_LAB_SDES_DTMF_INFO_LEG:-}
+[[ -z $dtmf_info_leg || ( ( $dtmf_info_leg == caller || $dtmf_info_leg == callee ) &&
+    $transport == tls && $sdes == 1 && $sdes_caller == 1 && $caller_id == 0 &&
+    ${LUMINOR_LAB_REJECT_SDES_ANSWER:-0} == 0 &&
+    ( $reinvite == 0 || $reinvite == compatible-change ) ) ]] || exit 2
 routing_v2=${LUMINOR_LAB_ROUTING_V2:-0}
 nap_b_retry=${LUMINOR_LAB_NAP_B_RETRY:-0}
 [[ $nap_b_retry == 0 || ( $nap_b_retry == 1 && $routing_v2 == 1 && $retries == 2 && $status == 503 ) ]]
@@ -153,6 +158,7 @@ import sys
 example, output = map(Path, sys.argv[1:3])
 retries = int(sys.argv[3])
 verify_caller_id = sys.argv[-2] == "1"
+dtmf_info_leg = os.environ.get("LUMINOR_LAB_SDES_DTMF_INFO_LEG")
 profile = json.loads(example.read_text())
 profile["route_groups"] = {"resilient": {"strategy": "priority", "currency": "BRL", "members": [
     {"trunk": "operator_a", "priority": 1, "cost_micros_per_minute": 10},
@@ -164,6 +170,8 @@ if retries == 2:
                                                            "cost_micros_per_minute": 10})
 for trunk in profile["trunks"]:
     trunk["transport"] = sys.argv[4]
+    if dtmf_info_leg == "caller" and trunk["id"] == "pbx":
+        trunk["reuse_tls_flow"] = True
     if verify_caller_id and trunk["id"] == "pbx":
         trunk["caller_id"] = {
             "allowed": ["551132451234", "+551132451235"],
@@ -205,6 +213,8 @@ if sys.argv[7] == "1" or sys.argv[13] == "1":
     profile["media_profiles"] = {
         "secure": {"caller": caller, "callee": callee, "allowed_codecs": ["PCMA"]},
     }
+    if dtmf_info_leg:
+        profile["media_profiles"]["secure"]["dtmf_info_leg"] = dtmf_info_leg
     profile["routes"][0]["media_profile"] = "secure"
 if sys.argv[8] == "1":
     profile["header_rules"] = [
@@ -554,9 +564,11 @@ if [[ $transport == tls ]]; then
         grep -F 'PASS: authorized From URI and tag preserved in egress INVITE, ACK and BYE' "$out/call/uas.log"
     fi
     if [[ $sdes == 1 ]]; then
-        grep -Eh '^m=audio [0-9]+ RTP/SAVP 8[[:space:]]*$' "$out"/primary/*_messages.log > "$out/primary-media.txt"
+        media_line='^m=audio [0-9]+ RTP/SAVP 8[[:space:]]*$'
+        if [[ $dtmf_info_leg == caller ]]; then media_line='^m=audio [0-9]+ RTP/SAVP 8 [0-9]+[[:space:]]*$'; fi
+        grep -Eh "$media_line" "$out"/primary/*_messages.log > "$out/primary-media.txt"
         if [[ $retries == 2 ]]; then
-            grep -Eh '^m=audio [0-9]+ RTP/SAVP 8[[:space:]]*$' "$out"/alternate/*_messages.log > "$out/intermediate-media.txt"
+            grep -Eh "$media_line" "$out"/alternate/*_messages.log > "$out/intermediate-media.txt"
         fi
         if [[ ${LUMINOR_LAB_REJECT_SDES_ANSWER:-0} != 0 ]]; then
             grep -F 'Incompatible dialog received ACK and BYE' "$out/call/uas.log"
@@ -580,6 +592,44 @@ if [[ $transport == tls ]]; then
     if [[ $reinvite == answer-timeout ]]; then expected+=$'\n192.168.56.20\t192.168.56.10'; fi
     diff -u <(printf '%s\n' "$expected") "$out/tls-handshakes.tsv"
     echo 'PASS: TLS connections reached the primary and configured alternates in order'
+    if [[ $dtmf_info_leg ]]; then
+        rejected='ip.addr == 192.168.56.30'
+        if [[ $retries == 2 ]]; then rejected+=' || ip.addr == 192.168.56.32'; fi
+        tshark -n -r "$out/call/call.pcap" -d tcp.port==5071,sip \
+            -Y 'tcp.port == 5071 && (sip.Method == "INVITE" || sip.Method == "ACK" || sip.Status-Code == 503)' \
+            -T fields -e frame.number -e ip.src -e ip.dst -e tcp.srcport \
+            -e sip.Method -e sip.Status-Code -e sip.Call-ID -e sip.CSeq.seq \
+            > "$out/retry-transactions.tsv"
+        awk -F '\t' -v retries="$retries" '
+            {
+                trunk = $4 == 5071 ? $2 : $3
+                if (trunk == "192.168.56.31" && $5 == "INVITE" && !success) success = $1
+                if (trunk != "192.168.56.30" && trunk != "192.168.56.32") next
+                if (!$7 || $8 !~ /^[0-9]+$/) exit 1
+                dialog = $7 FS $8
+            }
+            $5 == "INVITE" && !offer[trunk] { offer[trunk] = $1; key[trunk] = dialog; next }
+            $6 == 503 && key[trunk] == dialog && !reject[trunk] { reject[trunk] = $1; next }
+            $5 == "ACK" && key[trunk] == dialog && !ack[trunk] { ack[trunk] = $1; next }
+            { exit 1 }
+            END {
+                primary = "192.168.56.30"; middle = "192.168.56.32"
+                if (!success || !offer[primary] || reject[primary] <= offer[primary] || ack[primary] <= reject[primary])
+                    exit 1
+                if (retries == 2 && (offer[middle] <= ack[primary] || reject[middle] <= offer[middle] ||
+                                    ack[middle] <= reject[middle] || success <= ack[middle]))
+                    exit 1
+                if (retries == 1 && success <= ack[primary]) exit 1
+            }
+        ' "$out/retry-transactions.tsv"
+        echo 'PASS: each failed INVITE received 503 and a matching ACK in the captured SIP dialogue'
+        tshark -n -r "$out/call/call.pcap" -Y "udp && ($rejected)" -T fields -e frame.number \
+            > "$out/rejected-trunk-media.txt"
+        test ! -s "$out/rejected-trunk-media.txt"
+        python3 "$repo/lab/rtpengine_ng.py" list > "$out/sessions-after.json"
+        python3 -c 'import json, sys; result = json.load(sys.stdin); assert result["result"] == "ok" and not result["calls"]' \
+            < "$out/sessions-after.json"
+    fi
 else
 status_filter="sip.Status-Code == $status || sip.Status-Code == $caller_status"
 if [[ $cancel == 1 && ( ${LUMINOR_LAB_P2_TRUNK_SESSIONS:-0} == 1 || ${LUMINOR_LAB_P2_ROUTE_GROUP_SESSIONS:-0} == 1 ||

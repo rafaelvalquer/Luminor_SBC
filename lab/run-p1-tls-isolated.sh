@@ -15,7 +15,8 @@ case $mode in
 esac
 [[ $offer == secure || $mode == sdes-ingress || $mode == sdes-both ]] || exit 2
 [[ -z $dtmf_info_leg || ( ( $dtmf_info_leg == caller || $dtmf_info_leg == callee ) &&
-    $mode == sdes-both && $reinvite == 0 && $caller_id == 0 && $offer == secure ) ]] || exit 2
+    $mode == sdes-both && ( $reinvite == 0 || $reinvite == compatible-change ) &&
+    $caller_id == 0 && $offer == secure ) ]] || exit 2
 if [[ $caller_id != 0 ]]; then
     [[ ( $caller_id == 1 || $caller_id == denials ) && $mode == sdes-both && $offer == secure && $reinvite == 0 ]] || exit 2
     export LUMINOR_LAB_SIP_FROM_USER=551132451234
@@ -158,23 +159,6 @@ if [[ $mode == sdes-* ]]; then
         -Y 'udp && ((ip.src == 192.168.56.10 && ip.dst == 192.168.56.30) || (ip.src == 192.168.56.30 && ip.dst == 192.168.56.10))' \
         -T fields -e frame.number > "$out/call/direct-media.txt"
     test ! -s "$out/call/direct-media.txt"
-    if [[ $dtmf_info_leg ]]; then
-        rfc_peer=192.168.56.10 sent=8 received=14
-        if [[ $dtmf_info_leg == caller ]]; then rfc_peer=192.168.56.30 sent=14 received=8; fi
-        tshark -n -r "$out/call/call.pcap" -d udp.port==21000,rtp -d udp.port==22000,rtp \
-            -Y 'rtp.p_type >= 96' -T fields -e frame.number -e ip.src -e ip.dst -e rtp.p_type -e udp.length \
-            > "$out/call/dtmf-event-frames.tsv"
-        awk -v peer="$rfc_peer" -v sent="$sent" -v received="$received" '
-            $5 != 34 { exit 1 }
-            payload && payload != $4 { exit 1 }
-            { payload = $4 }
-            $2 == peer && $3 == "192.168.56.20" { tx++; next }
-            $2 == "192.168.56.20" && $3 == peer { rx++; next }
-            { exit 1 }
-            END { if (tx != sent || rx != received) exit 1 }
-        ' "$out/call/dtmf-event-frames.tsv"
-        echo "PASS: capture has RFC 4733 only on $rfc_peer ($sent sent, $received received)"
-    fi
     if [[ $reinvite == answer-timeout ]]; then
         for i in $(seq 1 24); do
             python3 "$repo/lab/rtpengine_ng.py" list > sessions-wait.json

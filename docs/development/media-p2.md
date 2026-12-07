@@ -544,7 +544,30 @@ sudo env LUMINOR_LAB_MODULE_DIR="$modules" LUMINOR_LAB_SDES_DTMF_INFO_LEG=caller
   bash lab/run-p1-tls-isolated.sh /var/tmp/luminor-p2-dtmf-sdes-caller sdes-both
 ```
 
-Para a outra posição, use `LUMINOR_LAB_SDES_DTMF_INFO_LEG=callee` e um novo diretório de evidências. O controle de re-INVITE exercitou SDES sem conversão. A combinação de DTMF misto, SDES, failover e re-INVITE com mídia em andamento permanece pendente.
+Para a outra posição, use `LUMINOR_LAB_SDES_DTMF_INFO_LEG=callee` e um novo diretório de evidências. O controle de re-INVITE exercitou SDES sem conversão.
+
+### DTMF com SDES após dois 503 e re-INVITE
+
+No contêiner e na Lightsail, a conexão percorreu os troncos `.30 → .32 → .31` com TLS mútuo. O PCAP do trecho interno do proxy de teste correlacionou cada `INVITE → 503 → ACK` por Call-ID e CSeq antes do INVITE seguinte. Os troncos recusados ficaram sem datagramas de mídia. O chamador abriu o re-INVITE com a perna original ainda transmitindo SRTP pela porta `21000`. Em cada chamada na VM, sete pacotes PCMA do chamador foram capturados entre o re-INVITE e o 200. O ensaio observa a transmissão de ingresso nessa janela. A entrega de áudio é verificada antes e depois da transição.
+
+Os terminais trocaram suas portas e chaves de envio. Cada ponta autenticou 200 pacotes PCMA em cada etapa, com os tons presentes nas 20 janelas. O verificador encontrou RFC 4733 somente na nova porta da perna configurada, `22010` com INFO no chamador e `21010` com INFO no tronco. Os dígitos 5/120 ms e 9/240 ms foram confirmados nos dois métodos. Um INFO na perna RFC recebeu 488 e o BYE deixou a lista NG vazia. Os controles de SDES sem conversão, DTMF direto e failover UDP também passaram.
+
+| Caso na Lightsail | Quadros re-INVITE, 200 e ACK no ingresso | SHA-256 de `call.pcap` |
+| --- | --- | --- |
+| `correlated-caller` | 931, 958 e 960 | `4bd7c9a8f426e5c67e5e914891db3f214f98a5f8b61aa2fbbcc572648e24c03e` |
+| `correlated-callee` | 929, 960 e 962 | `a7d02024152493ef5b708cbb7c458b5aca6c7832437c254b953b637551d0d51c` |
+
+Evidências em `~/luminor-lab/packages/p2-dtmf-sdes-rekey-5b7e425`. O ensaio da VM usou OpenSIPS 3.6.10 com módulos lab26 e RTPengine lab18.1. Rota, interfaces, nftables, listeners, namespaces, PIDs administrativos e arquivos das engines conferiram. O Alpha respondeu HTTP 200. As capturas incluem chaves SDES efêmeras no trecho interno do laboratório e no NG.
+
+```bash
+sudo env LUMINOR_LAB_MODULE_DIR="$modules" LUMINOR_LAB_COMPILED=1 \
+  LUMINOR_LAB_FAILOVER_RETRIES=2 LUMINOR_LAB_SIP_TRANSPORT=tls \
+  LUMINOR_LAB_SDES_CALLER=1 LUMINOR_LAB_SDES_CALLEE=1 \
+  LUMINOR_LAB_SDES_DTMF_INFO_LEG=caller LUMINOR_LAB_SDES_REINVITE=compatible-change \
+  bash lab/verify-p5-failover.sh /var/tmp/luminor-dtmf-sdes-failover-caller
+```
+
+Na Lightsail, execute sob `aws-suite.lock`. Para INFO no tronco, use `callee` e um diretório novo. Permanecem pendentes a mesma combinação com re-INVITE iniciado pelo tronco e os perfis assimétricos com SDES em apenas uma perna.
 
 ### Filtragem estrita de payload RTP
 
