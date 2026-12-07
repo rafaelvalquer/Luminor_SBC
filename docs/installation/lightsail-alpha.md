@@ -90,11 +90,19 @@ A instalação manteve schema 7, contas, credenciais e hashes de todas as revis�
 
 ## Release com telemetria de mídia ao vivo
 
-A release ativa é `89ce8d19a81fa5ba0ba4fcb037bc484df74d69a2`. O bundle tem SHA-256 `5602a73d490d6e10521c3e0d9860a39e89c052cbca8b9d8432690727da9920c8`. Os jobs Go, console e laboratório offline passaram nas duas branches. A build mantém `VITE_ROUTING_V2=1` e `VITE_ROUTING_V2_DEPLOY=0`.
+A release `89ce8d19a81fa5ba0ba4fcb037bc484df74d69a2` introduziu o painel de mídia ao vivo. O bundle tem SHA-256 `5602a73d490d6e10521c3e0d9860a39e89c052cbca8b9d8432690727da9920c8`. Os jobs Go, console e laboratório offline passaram nas duas branches. A build mantém `VITE_ROUTING_V2=1` e `VITE_ROUTING_V2_DEPLOY=0`.
 
 A visão geral mostra a telemetria de mídia para quem possui `media:read`. No Chromium pelo túnel, a API abriu SSE autenticado e o painel indicou indisponibilidade porque as engines persistentes estavam paradas. O teste isolado com SIPp confirmou a atualização das sessões e o fechamento do stream após logout. A API persistente respondeu HTTP 200 em loopback, reconheceu a revisão de demonstração `#14` e verificou login, inventário, simulação e logout. [Evidências do SSE](../../DEVELOPMENT_PLAN.md#telemetria-ao-vivo-no-console)
 
 A atualização preservou usuários, credenciais, revisões e schema 7. O backup `20261207T232309Z-919a4b7e845f3b645c5f54cddc219df56d6ae6e8.yjf6qdJE` tem SHA-256 `9aa1739c3f05871e01c83d779e5542a2116a45a2ace684b399e4dc02fe77f00b` e catálogo legível. Interfaces, rota padrão, firewall, listeners, namespaces e configuração das engines conferiram. A fila voltou a ficar disponível. A VM tinha 570 MiB disponíveis de 939 MiB, sem swap. Evidência em `~/luminor-lab/packages/alpha-89ce8d19a81fa5ba0ba4fcb037bc484df74d69a2/deploy.log`.
+
+## Release com rastreio ERE por rota
+
+A release ativa é `f3c70a0ce2de1d4f32d6c16e4979e3febdf93133`. O bundle tem SHA-256 `ce351b2045b774a3bc387ef656f9b860af50b8f943d2942dd46949c6eecd56ae`. O CI passou nas duas branches. O build usa `VITE_ROUTING_V2=1` e `VITE_ROUTING_V2_DEPLOY=0`. [Execução 47945121344](https://github.com/rafaelvalquer/Luminor_SBC/actions/runs/47945121344) · [Execução 47945121951](https://github.com/rafaelvalquer/Luminor_SBC/actions/runs/47945121951)
+
+A atualização preservou usuários, credenciais, hashes das revisões e schema 7. O catálogo de backup foi lido com `pg_restore --list`. O SHA-256 do backup anterior é `3a9b4b392b14ea26262a38903ea8344b999f9907527c88b908688cdfa7894dff`. Rota padrão, interfaces, nftables, listeners, namespaces e estado das engines conferiram antes e depois. A VM tinha 562 MiB disponíveis de 939 MiB, sem swap. A API respondeu HTTP 200 no loopback. O teste validou login, inventário, rascunho `#15`, simulador, logout 204 e recusa do token revogado com 401. [Ensaio do Routing V2 em systemd](../architecture/routing-manager-v2.md#rastreio-dos-filtros-por-rota-avaliada)
+
+No Chromium pelo túnel SSH, o rascunho demonstrativo `#16` derivado de `#11` exibiu o filtro B `^7[0-9]{3}$` sem correspondência para `8000`. O navegador confirmou os hashes da revisão e logout 204. O registro da instalação está em `~/luminor-lab/packages/alpha-f3c70a0ce2de1d4f32d6c16e4979e3febdf93133/deploy.log`.
 
 ## Ensaio de restauração do banco Alpha
 

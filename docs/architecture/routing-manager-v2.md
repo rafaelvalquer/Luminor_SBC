@@ -68,6 +68,16 @@ A resposta do simulador pode incluir `attempts[].expressions` com número A ou B
 
 Os 39 testes Python, os 17 testes Playwright e o Chromium com API, Node Agent e PostgreSQL 17 reais passaram. O navegador gravou a ERE no rascunho, simulou a revisão e confirmou B `6722040303`, os hashes e a expressão exibida. No OpenSIPS 3.6.10 isolado, o teste SIP conferiu o traço da rota e da NAP com From, Request-URI, Digest e limpeza NG. Os artefatos de duas suítes do compilador conferiram byte a byte com `fdb3191`. A captura sintética integrada está em `/var/tmp/luminor-v2-trace-integrated.C9lDNnXd/evidence-complete/sip.pcap` no contêiner, com SHA-256 `84f9795165ed325932ccb8011bb24a74ae2e4c1de5c67e4da90ae8e0d0c42948`.
 
+### Rastreio dos filtros por rota avaliada
+
+O simulador da revisão `f3c70a0` expõe `evaluations[].expressions` quando um filtro ERE participa da decisão. O traço registra o lado, a expressão administrativa e o resultado. O filtro B entra no traço quando A corresponde. Uma representação ausente ou uma rota descartada antes da numeração conserva apenas o motivo aplicável. A análise estática pode incluir rotas de menor precedência após identificar a vencedora. A resposta por tentativa continua incluindo as expressões da rota vencedora e da NAP.
+
+Passaram 50 testes Python em Debian e 14 testes Playwright do Routing V2 com API simulada. A revisão independente conferiu compatibilidade, escape da interface, orçamento da resposta e preservação da renderização OpenSIPS.
+
+Na Lightsail, `LUMINOR_LAB_SYSTEMD_ERE=1 bash lab/verify-routing-v2-systemd.sh` usou PostgreSQL descartável e namespace isolado. A API retornou o filtro `^7[0-9]{3}$` com correspondência para B `7000` e descarte lógico 404 para B `8000`. Os hashes do perfil e do artefato conferiram nas duas respostas. Uma expressão inválida recebeu HTTP 422 no campo do filtro e a chamada legada continuou operante. Após publicar a revisão válida, o SIPp confirmou From A `6100`, Request-URI B `97000`, 200 pacotes PCMA por ponta e zero sessões de mídia. O rollback confirmou A `6000` e B `7000`. O Alpha respondeu HTTP 200 após a limpeza e o snapshot do host conferiu.
+
+As evidências estão em `~/luminor-lab/packages/p5-route-eval-f3c70a0/verified`. O SHA-256 de `routing-v2-discarded-decision.json` é `879003f5defe609ebf06d73eb9bf05246151e10a3a9e49212688907ceb078915`. A captura `candidate/call.pcap` tem SHA-256 `a23c897e389951ee7355e6cf28d53d6e4a0c07623369aec22c60fc9209c7873f`.
+
 ### Atualização da lista de revisões
 
 A revisão `15bb044` conserva a origem do editor durante a atualização da lista, inclusive se a resposta trouxer uma revisão mais recente. O botão conserva o foco. A seleção explícita de outra revisão ou página muda a origem do rascunho.

@@ -59,7 +59,9 @@ Em `4441a7e`, a bancada configurou dois workers do OpenSIPS 3.6.10 no socket UDP
 
 No protótipo privado `a5f29f6`, um produtor compatível enviou um evento canônico por socket Unix sequenciado. O coletor confirmou o aceite após sincronizar o arquivo e o diretório da fila. Falha ao gravar encerrou a conexão sem ACK. Reenvio após perda da resposta gerou um único evento e uma âncora no PostgreSQL 17.12. Foram recusados SOCK_STREAM, dados ou controle truncados e um processo de UID diferente. Duas repetições com detector de corrida passaram com a semente `1796681926426090383`, além de `go test ./...` e `go vet ./...`.
 
-A implantação ainda exige um identificador persistente do nó, uma regra de geração em recarga ou failover e um contrato de confiança no emissor. Ainda faltam observação de perdas antes do aceite, integração da confirmação durável com um produtor da engine, custos, QoS, perda de conexão no commit, alarmes, RBAC e exportação. A integração respeita os gates P5–P6.
+O protótipo privado `34a31b6` vinculou nó, UID e geração aleatória de 128 bits a cada ativação do listener Unix. Após reabrir o mesmo caminho, o coletor recusou o nó divergente e a geração anterior sem ACK. O PostgreSQL 17.12 preservou dois eventos e duas âncoras após reenvio. Passaram duas repetições com `-race -parallel=2 -count=2 -shuffle=on` e semente `1796686031318255464`, as regressões EVI em OpenSIPS, `go test ./...` e `go vet ./...`. A prova de identidade usou um produtor Go de ensaio.
+
+A implantação ainda exige distribuição da identidade ao produtor da engine, confiança entre processos do mesmo UID, drenagem na recarga e recuperação de eventos antigos sem ACK. Permanecem pendentes as perdas antes do aceite, a confirmação pela fonte EVI, custos, QoS, perda de conexão no commit, alarmes, RBAC e exportação. A integração respeita os gates P5–P6.
 
 ## Adaptive Media Engine
 
