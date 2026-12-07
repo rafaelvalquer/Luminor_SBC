@@ -23,6 +23,8 @@ O worktree `p7-cdr-durable-replay` guarda a prova P7 em `759e8ca` e seu ADR em `
 
 No PostgreSQL 17.12 real, a fixture reteve o ACK da fila após `COMMIT`, reabriu a fila e repetiu o evento. Houve uma linha de evento e uma âncora comercial para a sessão. Um payload divergente preservou os bytes já gravados e ficou pendente em disco. Duas execuções com detector de corrida passaram com socket Unix e sem rede. O teste PostgreSQL roda no worktree com `LUMINOR_LAB_CDR_PG_SOCKET` e `go test -race -parallel=2 -count=2 -shuffle=on ./lab/prototypes/cdrspool`.
 
+O commit privado `f24a1ff` também passou por parada real de um cluster PostgreSQL 17.12 descartável. A fila sincronizou um evento com o banco parado e preservou o arquivo após `pgconn.ConnectError`. Na retomada do mesmo diretório de dados, o replay gravou um evento e uma âncora e removeu a pendência. Duas execuções da suíte de nove testes e `go vet` passaram. O teste usa `LUMINOR_LAB_CDR_PG_LIFECYCLE=1` em ambiente Linux descartável com `initdb` e `pg_ctl`.
+
 A âncora comprova unicidade por nó, geração e sessão. A projeção de duração, cobrança e término, o emissor das engines, a falha de conexão no commit, os alarmes, o RBAC e a exportação seguem na P7. A integração respeita os gates P5–P6.
 
 ## Adaptive Media Engine
