@@ -62,6 +62,14 @@ Para repetir a verificação da API com a conta inicial, execute o comando abaix
 flock -n "$HOME/luminor-lab/aws-suite.lock" sudo -n python3 ./verify-alpha-console.py
 ```
 
+## Release com rastreio ERE por tentativa
+
+A release `b6c4828f8ad7482d9890ef66c34d87261e834728` está ativa na Lightsail. Use `VITE_ROUTING_V2=1` e `VITE_ROUTING_V2_DEPLOY=0` antes de executar o empacotador para reproduzir o perfil do laboratório. O bundle transferido tem SHA-256 `927608c8ba59be323f9b5a6132b0f091cd9c4097554886600de6f7fffaa9129b`. O CI das duas branches passou antes da instalação.
+
+A atualização de `9a22e44` preservou o schema 7, as contas, os arquivos de credenciais, as revisões e os hashes originais. O catálogo do backup anterior confirmou usuários e revisões. O backup `20261207T211328Z-9a22e4446581c6c62fd426bd087dbbe13d1513db.OyfFHoK5` tem SHA-256 `9ccd8d82ed5aeab39cbe7e986ed7840e33d0584b82bfae76635bdecff5e028f1`. As evidências estão em `~/luminor-lab/packages/alpha-b6c4828`.
+
+O target Alpha ficou habilitado com API, agente e PostgreSQL ativos. O HTTP respondeu 200 em `127.0.0.1:8080` na VM e pelo túnel em `127.0.0.1:9090`. A API confirmou login, inventário, histórico, validação da revisão `#11`, simulação A/B `6000/117000` e logout 204, seguido de 401 com o token revogado. Rota padrão, interfaces, regras nftables, listeners, namespaces e estado das engines conferiram antes e depois. O PostgreSQL continuou no socket Unix. A medição logo após os testes foi de 470 MiB livres para uso de 939 MiB totais, sem swap.
+
 ## Ensaio de restauração do banco Alpha
 
 Com o script `lab/verify-alpha-restore.sh` já transferido e um arquivo de backup escolhido, execute no terminal da Lightsail.
