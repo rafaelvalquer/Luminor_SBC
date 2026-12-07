@@ -192,6 +192,15 @@ class RoutingPlanCompilerTests(unittest.TestCase):
         compiled = self.compile(profile)
         self.assertIn('loadmodule "textops.so"', compiled)
         self.assertIn("subst_user('/^(22[0-9]+)$/9\\1/')", compiled)
+        profile["routing_v2"]["routes"][0]["target"] = {"group": "pair"}
+        profile["route_groups"] = {"pair": {
+            "strategy": "weighted", "currency": "BRL",
+            "members": [{"trunk": f"operator_{name}", "priority": priority, "cost_micros_per_minute": 0, "weight": 1}
+                        for priority, name in enumerate(("a", "b"))],
+        }}
+        compiled = self.compile(profile)
+        self.assertIn('loadmodule "textops.so"', compiled)
+        self.assertIn("subst_user('/^(22[0-9]+)$/9\\1/')", compiled)
 
     def test_v2_artifact_limit_reports_a_profile_diagnostic(self):
         rows = [route(f"batch_{index}", b=number_filter("prefix", value=f"{index:03d}"), target={"group": "pair"})
@@ -348,7 +357,7 @@ class RoutingPlanCompilerTests(unittest.TestCase):
         self.assertEqual(decision["rejection"]["code"], 484)
         self.assertEqual(decision["attempts"], [])
 
-    def test_group_egress_rejects_a_and_unsupported_selection_with_exact_fields(self):
+    def test_group_egress_rejects_a_and_probe_selection_with_exact_fields(self):
         profile = self.group_egress_profile()
         profile["egress_number_policies"]["operator_a"]["a"] = {
             "mode": "compose", "manipulation": {"kind": "replace", "value": "6000"},
@@ -359,19 +368,77 @@ class RoutingPlanCompilerTests(unittest.TestCase):
         del profile["egress_number_policies"]["operator_a"]["a"]
 
         group = profile["route_groups"]["egress"]
-        for strategy in ("least_cost", "weighted", "probe"):
-            with self.subTest(strategy=strategy), self.assertRaisesRegex(NumberPolicyError, "static priority") as rejected:
+        for strategy in ("priority", "least_cost", "weighted"):
+            with self.subTest(strategy=strategy), self.assertRaisesRegex(NumberPolicyError, "static availability") as caught:
                 settings = deepcopy(profile)
                 selected = settings["route_groups"]["egress"]
                 if strategy == "weighted":
                     del selected["failover"]
-                if strategy == "probe":
-                    selected["availability"] = "probe"
-                    settings["trunk_probes"] = {"interval": 10, "trunks": [member["trunk"] for member in group["members"]]}
-                else:
-                    selected["strategy"] = strategy
+                selected.update(strategy=strategy, availability="probe")
+                settings["trunk_probes"] = {"interval": 10, "trunks": [member["trunk"] for member in group["members"]]}
                 self.compile(settings)
-            self.assertEqual(rejected.exception.field, "routing_v2.routes[0].target.group")
+            self.assertEqual(caught.exception.field, "routing_v2.routes[0].target.group")
+
+    def test_group_egress_static_cost_uses_cost_priority_and_id_for_retry(self):
+        profile = self.group_egress_profile()
+        group = profile["route_groups"]["egress"]
+        group["strategy"] = "least_cost"
+        a, b, c = group["members"]
+        a.update(cost_micros_per_minute=20, priority=1)
+        b.update(cost_micros_per_minute=20, priority=1)
+        c.update(cost_micros_per_minute=20, priority=2)
+        group["members"] = [c, b, a]
+        decision = COMPILER["simulate_v2"](profile, "pbx", "6000", "22040303", 100)
+        self.assertEqual([(item["outbound"], item["b"]) for item in decision["attempts"]],
+                         [("operator_a", "9220403031"), ("operator_b", "80303"), ("operator_c", "922040303")])
+        self.assertIn('$b2b_logic.ctx(failover_uris) = $var(routing_v2_retry_queue);', self.compile(profile))
+
+    def test_group_egress_weighted_selects_before_applying_b_and_refuses_invalid_winner(self):
+        profile = self.group_egress_profile()
+        group = profile["route_groups"]["egress"]
+        group["strategy"] = "weighted"
+        del group["failover"]
+        for index, member in enumerate(group["members"], start=1):
+            member["weight"] = index
+        config = self.compile(profile)
+        self.assertIn('$var(weighted_target) = "@192.168.56.30:5060"; $var(routing_v2_selected_nap) = "operator_a";', config)
+        self.assertEqual(config.count('$var(routing_v2_b_route_base) = $var(routing_v2_b_normalized);'), 1)
+        expected = [
+            ("dynamic-09@192.168.56.10", "operator_a", "9220403031"),
+            ("dynamic-03@192.168.56.10", "operator_b", "80303"),
+            ("dynamic-01@192.168.56.10", "operator_c", "922040303"),
+        ]
+        for call_id, trunk, number in expected:
+            with self.subTest(call_id=call_id):
+                result = COMPILER["simulate_v2"](profile, "pbx", "6000", "22040303", 100, call_id)
+                attempt, = result["attempts"]
+                self.assertEqual((attempt["outbound"], attempt["b"]), (trunk, number))
+        result = COMPILER["simulate_v2"](profile, "pbx", "6000", "220", 100, expected[1][0])
+        self.assertEqual(result["rejection"]["code"], 484)
+        self.assertEqual(result["rejection"]["outbound"], "operator_b")
+        self.assertEqual(result["attempts"], [])
+
+    def test_group_egress_tariff_uses_ingress_prefix_and_instant_before_rewrite(self):
+        profile = self.group_egress_profile()
+        group = profile["route_groups"]["egress"]
+        group["strategy"] = "least_cost"
+        del group["failover"]
+        group["members"][1]["tariffs"] = [{
+            "prefix": "22", "cost_micros_per_minute": 1,
+            "valid_from": "2026-01-01T00:00:00Z", "valid_until": "2026-02-01T00:00:00Z",
+        }]
+        self.assertIn('$var(routing_v2_selected_nap) = "operator_b";', self.compile(profile))
+        start = COMPILER["tariff_time"]("2026-01-01T00:00:00Z")
+        end = COMPILER["tariff_time"]("2026-02-01T00:00:00Z")
+        for instant, trunk, number in ((start, "operator_b", "80303"), (end, "operator_c", "922040303")):
+            with self.subTest(instant=instant):
+                decision = COMPILER["simulate_v2"](profile, "pbx", "6000", "22040303", instant)
+                attempt, = decision["attempts"]
+                self.assertEqual((attempt["outbound"], attempt["b"]), (trunk, number))
+        decision = COMPILER["simulate_v2"](profile, "pbx", "6000", "220", start)
+        self.assertEqual(decision["rejection"]["code"], 484)
+        self.assertEqual(decision["rejection"]["outbound"], "operator_b")
+        self.assertEqual(decision["attempts"], [])
 
 
 if __name__ == "__main__":

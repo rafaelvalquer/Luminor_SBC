@@ -836,6 +836,7 @@ class V2Route:
     group: RouteGroup | None
     egress_policy: EgressNumberPolicy | None = None
     group_egress_policies: tuple[EgressNumberPolicy | None, ...] = ()
+    dynamic_egress_policies: tuple[EgressNumberPolicy, ...] = ()
 
     request_domain = None
     uri_parameters = ""
@@ -854,8 +855,9 @@ class V2Route:
 
     @property
     def uses_regex(self):
+        policies = (self.egress_policy, *self.group_egress_policies, *self.dynamic_egress_policies)
         return (self.v2.a.manipulation.regex is not None or self.v2.b.manipulation.regex is not None
-                or any(policy.uses_regex for policy in (self.egress_policy, *self.group_egress_policies) if policy is not None))
+                or any(policy.uses_regex for policy in policies if policy is not None))
 
 
 def read_uri_parameters(settings):
@@ -994,7 +996,7 @@ def read_routes(rows, trunks, profiles, number_profiles, groups, direction_limit
     return sorted(routes, key=Route.precedence)
 
 
-def render_tariff_selection(group, called_number="$rU", *, international=False):
+def render_tariff_selection(group, called_number="$rU", *, international=False, member_var=None):
     # Compare compact ranks in OpenSIPS while preserving exact integer prices.
     ranks = {key: rank for rank, key in enumerate(sorted({
         (cost, member.priority, member.trunk)
@@ -1014,8 +1016,11 @@ def render_tariff_selection(group, called_number="$rU", *, international=False):
             candidate.append(f'{qualifier} ({called_number} =~ "{prefix_anchor}{tariff.prefix}" && $var(tariff_time) >= {tariff.start} && '
                          f'$var(tariff_time) < {tariff.end}) {{ $var(tariff_rank) = {rank}; }}')
         candidate.extend(['if ($var(best_tariff) < 0 || $var(tariff_rank) < $var(best_tariff)) {',
-                      '    $var(best_tariff) = $var(tariff_rank);',
-                      f'    $var(tariff_target) = "{member.target}";', '}'])
+                          '    $var(best_tariff) = $var(tariff_rank);',
+                          f'    $var(tariff_target) = "{member.target}";'])
+        if member_var is not None:
+            candidate.append(f'    $var({member_var}) = "{member.trunk}";')
+        candidate.append("}")
         if probed:
             lines.append(f"if ($shv(probe_state_{member.trunk}) == 1) {{")
             lines.extend(f"    {line}" for line in candidate)
@@ -1031,7 +1036,7 @@ def reject_no_healthy_trunk(condition):
     return [f"if ({condition}) {{", '    send_reply(503, "No Healthy Trunk");', "    exit;", "}"]
 
 
-def render_weighted_selection(group):
+def render_weighted_selection(group, *, member_var=None):
     if group.availability == "probe":
         lines = ["$var(weight_total) = 0;"]
         # Keep the same eligible weights when computing the slot and boundaries.
@@ -1062,7 +1067,10 @@ def render_weighted_selection(group):
     for index, member in enumerate(group.members):
         boundary += member.weight
         qualifier = 'if' if index == 0 else 'else if'
-        lines.append(f'{qualifier} ($var(weight_slot) < {boundary}) {{ $var(weighted_target) = "{member.target}"; }}')
+        selection = f'$var(weighted_target) = "{member.target}";'
+        if member_var is not None:
+            selection += f' $var({member_var}) = "{member.trunk}";'
+        lines.append(f'{qualifier} ($var(weight_slot) < {boundary}) {{ {selection} }}')
     return lines
 
 
@@ -1240,11 +1248,42 @@ def render_v2_number(number, leg, limit, nap, output):
     return lines
 
 
+def render_v2_dynamic_b(route):
+    # Inherited and composed policies share one compiled route operation.
+    # A replacing policy reads ingress directly, even if the route base is invalid.
+    member = "$var(routing_v2_selected_nap)"
+    output = "$var(routing_v2_b_egress)"
+    base_name = "routing_v2_b_route_base"
+    replacements = [nap for nap in route.dynamic_egress_policies if nap.b.mode == "replace"]
+    lines = [f"{output} = NULL;"]
+    if len(replacements) < len(route.group.members):
+        base_lines = render_v2_number(route.v2.b, "b", MAX_DIGITS, None, base_name)
+        base_lines.append(f"{output} = $var({base_name});")
+        if replacements:
+            guard = " && ".join(f'{member} != "{nap.trunk}"' for nap in replacements)
+            lines.extend([f"if ({guard}) {{", *(f"    {line}" for line in base_lines), "}"])
+        else:
+            lines.extend(base_lines)
+    lines.append(f"switch ({member}) {{")
+    for nap in route.dynamic_egress_policies:
+        operation = nap.b.manipulation
+        source = base_name if nap.b.mode == "compose" else f"routing_v2_b_{operation.source}"
+        lines.append(f'case "{nap.trunk}":')
+        lines.extend(f"    {line}" for line in render_number_manipulation(
+            operation, source, "routing_v2_b_egress"))
+        lines.append("    break;")
+    lines.extend(["default:", "    break;", "}"])
+    return lines
+
+
 def render_v2_egress(route, policy, listener):
     lines = []
     for leg, number, limit in (("a", route.v2.a, CALLER_ID_MAX_DIGITS), ("b", route.v2.b, MAX_DIGITS)):
         nap = getattr(route.egress_policy, leg) if route.egress_policy is not None else None
-        lines.extend(render_v2_number(number, leg, limit, nap, f"routing_v2_{leg}_egress"))
+        if leg == "b" and route.dynamic_egress_policies:
+            lines.extend(render_v2_dynamic_b(route))
+        else:
+            lines.extend(render_v2_number(number, leg, limit, nap, f"routing_v2_{leg}_egress"))
     lines.extend([
         'if ($var(routing_v2_a_egress) == NULL || $var(routing_v2_b_egress) == NULL) {',
         '    send_reply(484, "Invalid Egress Number");',
@@ -1317,6 +1356,7 @@ def render_routes(routes, listener, digest, caller_id, b2b_profiles, domain_prox
         qualifier = "if" if index == 0 else "else if"
         weighted = route.group is not None and route.group.strategy == "weighted"
         tariffed = route.group is not None and any(member.tariffs for member in route.group.members)
+        member_selected_early = route.v2 and route.dynamic_egress_policies
         target = f'"{route.target}"'
         if weighted:
             target = '$var(weighted_target)'
@@ -1346,6 +1386,12 @@ def render_routes(routes, listener, digest, caller_id, b2b_profiles, domain_prox
         lines.append(f'{qualifier} ($var(ingress_trunk) == "{route.inbound}" && {condition}) {{')
         regex_rule = None if route.v2 else route.manipulation.regex_replacement
         if route.v2:
+            if member_selected_early:
+                member_var = "routing_v2_selected_nap"
+                selection = (render_weighted_selection(route.group, member_var=member_var) if weighted else
+                             render_tariff_selection(route.group, "$var(routing_v2_b_normalized)",
+                                                     international=True, member_var=member_var))
+                lines.extend(f"    {line}" for line in selection)
             lines.extend(f"    {line}" for line in render_v2_egress(route, caller_id[route.inbound], listener))
         elif route.selector != "number" and regex_rule:
             expression = json.dumps(f"/{regex_rule.pattern}/{regex_rule.engine_replacement()}/")
@@ -1377,9 +1423,9 @@ def render_routes(routes, listener, digest, caller_id, b2b_profiles, domain_prox
         probed = route.group is not None and route.group.availability == "probe"
         if probed and not (weighted or tariffed):
             lines.extend(f"    {line}" for line in render_probe_selection(route, number_uri, domain_proxy))
-        elif weighted:
+        elif weighted and not member_selected_early:
             lines.extend(f'    {line}' for line in render_weighted_selection(route.group))
-        elif tariffed:
+        elif tariffed and not member_selected_early:
             called_number = "$var(routing_v2_b_normalized)" if route.v2 else "$rU"
             lines.extend(f'    {line}' for line in render_tariff_selection(
                 route.group, called_number, international=route.v2 is not None))
@@ -2041,26 +2087,33 @@ def lower_routing_plan(plan, trunk_policies, trunks, groups, legacy_routes, rows
         group = groups.get(group_id)
         destination = route.target.name
         group_policies = ()
+        dynamic_policies = ()
         if group is not None:
             group = replace(group, failover_retries=route.failover.retries, failover_responses=route.failover.responses)
             policies = tuple(egress_policies.get(member.trunk) for member in group.members)
             if any(policies):
-                if group.strategy != "priority" or group.availability != "static":
+                if group.availability != "static":
                     raise NumberPolicyError(f"{field}.target.group",
-                                            "group egress number policies require static priority ordering")
+                                            "group egress number policies require static availability")
                 for nap in policies:
                     if nap is not None and nap.a.mode != "inherit":
                         raise NumberPolicyError(f"egress_number_policies.{nap.trunk}.a",
                                                 "group egress number policies can change only B")
-                active_policies = policies[:1 + group.failover_retries]
-                if any(active_policies):
-                    group_policies = active_policies
+                if group.strategy == "weighted" or any(member.tariffs for member in group.members):
+                    if group.failover_retries:
+                        raise NumberPolicyError(f"{field}.failover", "dynamic group egress policies do not support retries")
+                    dynamic_policies = tuple(nap for nap in policies if nap is not None)
+                else:
+                    active_policies = policies[:1 + group.failover_retries]
+                    if any(active_policies):
+                        group_policies = active_policies
             destination = group.members[0].trunk
         _, ip, port, transport = trunks[destination]
         scheme = "sips" if transport == "tls" else "sip"
         suffix = ";transport=tcp" if transport == "tcp" else ""
+        primary_nap = None if dynamic_policies else egress_policies.get(destination)
         routes.append(V2Route(route, destination, scheme, f"@{ip}:{port}{suffix}", group_id, group,
-                              egress_policies.get(destination), group_policies))
+                              primary_nap, group_policies, dynamic_policies))
     return routes
 
 
@@ -2423,12 +2476,12 @@ def normalize_v2_number(original, policy):
         return None
 
 
-def project_v2_numbers(decision, selected, routes, a, b, allowed_a):
-    if selected is None or routes[selected[0].id].egress_policy is None:
+def project_v2_numbers(decision, selected, nap, a, b, allowed_a):
+    if selected is None or nap is None:
         return project_plan_numbers(decision, selected, a, b)
     route, evaluation = selected
     try:
-        egress = evaluate_egress_numbers(route, routes[route.id].egress_policy, a, b, allowed_a)
+        egress = evaluate_egress_numbers(route, nap, a, b, allowed_a)
     except NumberPolicyError as error:
         unauthorized = isinstance(error, EgressCallerIDError)
         reason = "egress_caller_id_not_allowed" if unauthorized else "invalid_egress_number"
@@ -2442,6 +2495,13 @@ def project_v2_numbers(decision, selected, routes, a, b, allowed_a):
         decision["a"]["egress"] = egress.a
         decision["b"]["egress"] = egress.b
     return decision
+
+
+def evaluate_v2_group(group, b, instant, call_id):
+    if group.strategy == "weighted" and call_id is None:
+        raise ValueError("weighted V2 simulation requires the inbound Call-ID")
+    tariff_number = (b.normalized or "").removeprefix("+")
+    return evaluate_group_members(group, tariff_number, instant, call_id)
 
 
 def simulate_v2(profile, inbound, original_a, original_b, instant, call_id=None):
@@ -2478,15 +2538,23 @@ def simulate_v2(profile, inbound, original_a, original_b, instant, call_id=None)
     a, b = (NumberRepresentations(original, normalize_v2_number(original, normalization.get(inbound)))
             for original in (original_a, original_b))
     numbers, selected = select_plan_numbers(plan, inbound, instant, a, b)
-    decision.update(project_v2_numbers(numbers, selected, by_id, a, b, policy.allowed))
+    route = by_id[selected[0].id] if selected is not None else None
+    nap = route.egress_policy if route is not None else None
+    group_selection = None
+    if route is not None and route.dynamic_egress_policies:
+        group_selection = evaluate_v2_group(route.group, b, instant, call_id)
+        winner = group_selection[0][0].trunk
+        nap = next((item for item in route.dynamic_egress_policies if item.trunk == winner), None)
+    decision.update(project_v2_numbers(numbers, selected, nap, a, b, policy.allowed))
     if decision["selected"] is None:
         if "rejection" in decision:
             decision["rejection"].setdefault("code", 484)
             decision["rejection"].setdefault("reason", "invalid_egress_number")
+            if group_selection is not None:
+                decision["rejection"]["outbound"] = group_selection[0][0].trunk
         else:
             decision["rejection"] = {"code": 404, "reason": "no_matching_route"}
         return decision
-    route = by_id[decision["selected"]]
     egress_a, egress_b = (decision[leg]["egress"] for leg in ("a", "b"))
     if egress_a not in policy.allowed:
         decision["rejection"] = {"code": 403, "reason": "egress_caller_id_not_allowed", "route_id": route.v2.id}
@@ -2501,10 +2569,9 @@ def simulate_v2(profile, inbound, original_a, original_b, instant, call_id=None)
         "mode": route.v2.failover.mode, "retries": route.v2.failover.retries, "responses": route.v2.failover.responses,
     }
     if route.group:
-        if route.group.strategy == "weighted" and call_id is None:
-            raise ValueError("weighted V2 simulation requires the inbound Call-ID")
-        tariff_number = (b.normalized or "").removeprefix("+")
-        members, cost, balance, tariff = evaluate_group_members(route.group, tariff_number, instant, call_id)
+        if group_selection is None:
+            group_selection = evaluate_v2_group(route.group, b, instant, call_id)
+        members, cost, balance, tariff = group_selection
         decision["group"] = {
             "id": route.group_id, "strategy": route.group.strategy, "availability": route.group.availability,
             "currency": route.group.currency, "cost_micros_per_minute": cost,

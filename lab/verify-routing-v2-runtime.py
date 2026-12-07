@@ -26,7 +26,7 @@ PEERS = {"operator_a": ("192.168.56.30", 5060), "operator_b": ("192.168.56.31", 
          "operator_c": ("192.168.56.32", 5060), "operator_d": ("192.168.56.33", 5060)}
 
 
-def fixture(group_egress=False):
+def fixture(group_egress=False, *, dynamic_egress=False, static_cost_egress=False):
     profile = json.loads((ENGINE / "templates" / "p1-trunks.example.json").read_text())
     profile.pop("routes")
     profile["trunks"][0].update(
@@ -102,6 +102,37 @@ def fixture(group_egress=False):
                 "source": "normalized", "kind": "affix", "strip": 4, "prepend": "8", "append": "",
             }}},
         }
+    if static_cost_egress:
+        group = profile["route_groups"]["retry"]
+        group["strategy"] = "least_cost"
+        group["members"][0].update(priority=0, cost_micros_per_minute=20)
+        group["members"][1].update(priority=0, cost_micros_per_minute=20)
+        group["members"].reverse()
+    if dynamic_egress:
+        primary = next(trunk for trunk in profile["trunks"] if trunk["id"] == "operator_a")
+        profile["trunks"].append(dict(primary, id="operator_alias"))
+        balanced = profile["route_groups"]["balanced"]
+        profile["route_groups"]["balanced_alias"] = dict(balanced, members=[
+            dict(member, trunk="operator_alias") if member["trunk"] == "operator_a" else member
+            for member in balanced["members"]
+        ])
+        profile["routing_v2"]["routes"] = [
+            route("group_weighted", 10, "99", {"group": "balanced"}),
+            route("group_weighted_alias", 10, "98", {"group": "balanced_alias"}),
+            route("group_lcr", 10, "88", {"group": "dated"}, manipulation=rewrite_b),
+            route("group_lcr_e164", 10, "+55", {"group": "dated"}),
+        ]
+        profile["egress_number_policies"] = {
+            "operator_a": {"b": {"mode": "compose", "manipulation": {
+                "kind": "regex", "expression": "/^([0-9]+)$/1$1/",
+            }}},
+            "operator_alias": {"b": {"mode": "compose", "manipulation": {
+                "kind": "regex", "expression": "/^([0-9]+)$/2$1/",
+            }}},
+            "operator_b": {"b": {"mode": "replace", "manipulation": {
+                "source": "original", "kind": "affix", "strip": 4, "prepend": "8", "append": "",
+            }}},
+        }
     tariff_header = {
         "name": "hmr_e164", "priority": 10, "method": "INVITE", "inbound": "pbx", "prefix": "5511",
         "operation": "add", "enabled": True, "direction": "outbound", "message": "request",
@@ -123,8 +154,9 @@ def find_reply(caller, call_id, sequence):
             return packet, fields
 
 
-def probe(caller, peers, profile, evidence, original_a, original_b, route_id, code, digest, password, *, group_egress=False):
-    identifier = token_hex(12)
+def probe(caller, peers, profile, evidence, original_a, original_b, route_id, code, digest, password, *,
+          group_egress=False, expected_dynamic=None, identifier=None):
+    identifier = identifier or token_hex(12)
     call_id = f"{identifier}@{CALLER[0]}"
     uri = f"sip:{original_b}@{SBC[0]}:{SBC[1]};user=phone"
     origin = f"From: <sip:{original_a}@{CALLER[0]}>;tag={identifier}"
@@ -161,6 +193,13 @@ def probe(caller, peers, profile, evidence, original_a, original_b, route_id, co
             assert (blocked["attempt"], blocked["outbound"], blocked["outcome"]) == (
                 2, "operator_b", "forward_previous_final"), decision
         assert a_and_b == expected, decision
+    if expected_dynamic is not None:
+        trunk, number = expected_dynamic
+        if number is None:
+            assert decision["rejection"]["outbound"] == trunk and not decision["attempts"], decision
+        else:
+            attempt, = decision["attempts"]
+            assert (attempt["outbound"], attempt["a"], attempt["b"]) == (trunk, "+551122040303", number), decision
     if route_id == "group_lcr_e164":
         assert decision["attempts"][0]["outbound"] == "operator_b", decision
         assert decision["b"]["egress"] == original_b
@@ -172,7 +211,9 @@ def probe(caller, peers, profile, evidence, original_a, original_b, route_id, co
     observed = []
     for attempt in decision["attempts"]:
         peer, = select(list(peers.values()), [], [], 3)[0]
-        assert peer is peers[attempt["outbound"]]
+        # The alias has a different NAP ID but shares the first group's UDP endpoint.
+        socket_trunk = "operator_a" if attempt["outbound"] == "operator_alias" else attempt["outbound"]
+        assert peer is peers[socket_trunk]
         outbound, sender = peer.recvfrom(8192)
         fields = reply_fields(outbound)
         invite = outbound.split(b"\r\n", 1)[0].decode("ascii")
@@ -225,6 +266,8 @@ def main():
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument("--empty", action="store_true", help="verify a V2 revision after all routes are deleted")
     modes.add_argument("--group-egress", action="store_true", help="verify B policies in a static priority group")
+    modes.add_argument("--static-cost-egress", action="store_true", help="verify B policies in a group with fixed costs")
+    modes.add_argument("--dynamic-egress", action="store_true", help="verify B policies for the weighted or tariff winner")
     args = parser.parse_args()
     if (Path("/proc/self/ns/net").stat().st_ino == Path("/proc/1/ns/net").stat().st_ino
             or len(subprocess.check_output(["ip", "-o", "link", "show"]).splitlines()) != 1
@@ -236,7 +279,8 @@ def main():
     out = args.out.resolve()
     out.mkdir(mode=0o700)
     profile = out / "profile.json"
-    settings = fixture(args.group_egress)
+    settings = fixture(args.group_egress or args.static_cost_egress, dynamic_egress=args.dynamic_egress,
+                       static_cost_egress=args.static_cost_egress)
     if args.empty:
         settings["routing_v2"]["routes"].clear()
         settings["ingress_number_normalization"]["pbx"]["e164"] = {"country": "BR"}
@@ -300,12 +344,25 @@ def main():
         ]
         if args.empty:
             cases = [("6000", "22040303", None, 404), ("6000", "7654321", None, 404)]
-        elif args.group_egress:
+        elif args.group_egress or args.static_cost_egress:
             cases = [("6000", "77-00", "group_retry", 503), ("6000", "77-0", "group_retry", 503),
                      ("6000", "78-00", None, 484)]
-        for case in cases:
-            probe(caller, peers, profile, out / f"sip-{case[0]}-{case[1]}.json", *case, digest, password,
-                  group_egress=args.group_egress)
+        if args.dynamic_egress:
+            for b, route_id, code, trunk, expected_b, identifier in [
+                ("99-00", "group_weighted", 486, "operator_a", "19900", "dynamic-09"),
+                ("98-00", "group_weighted_alias", 486, "operator_alias", "29800", "dynamic-28"),
+                ("9900", "group_weighted", 486, "operator_b", "8", "dynamic-03"),
+                ("9902", "group_weighted", 486, "operator_c", "9902", "dynamic-01"),
+                ("99", None, 484, "operator_b", None, "dynamic-02"),
+                ("8800", "group_lcr", 486, "operator_b", "8", "tariff-active"),
+                ("+551122040303", None, 484, "operator_b", None, "tariff-e164"),
+            ]:
+                probe(caller, peers, profile, out / f"sip-6000-{b}.json", "6000", b, route_id, code, digest, password,
+                      expected_dynamic=(trunk, expected_b), identifier=identifier)
+        else:
+            for case in cases:
+                probe(caller, peers, profile, out / f"sip-{case[0]}-{case[1]}.json", *case, digest, password,
+                      group_egress=args.group_egress or args.static_cost_egress)
     (out / "SHA256SUMS").write_text(
         f'{sha256((out / "sip.pcap").read_bytes()).hexdigest()}  sip.pcap\n')
     print("PASS: Digest validated the original URI, V2 decisions matched direct and group SIP, NG cleanup verified")
