@@ -66,12 +66,20 @@ def wait_for_browser_request(active, token):
     raise RuntimeError("No browser deployment request received")
 
 
-def wire_call(directory, address, uri, from_user):
+def wire_call(directory, address, uri, from_user, *, group_media=False):
     lab = Path(__file__).resolve().parent
     env = {key: value for key, value in os.environ.items() if not key.startswith("LUMINOR_LAB_")}
+    scenario = []
+    if group_media:
+        template = (lab / "sipp" / "p0-uac.xml").read_text()
+        offer = " RTP/AVP 8\na=rtpmap:8 PCMA/8000\n"
+        assert template.count(offer) == 1
+        source = directory.with_suffix(".xml")
+        source.write_text(template.replace(offer, " RTP/AVP 8 0\na=rtpmap:8 PCMA/8000\na=rtpmap:0 PCMU/8000\n"))
+        scenario = [str(source)]
     with directory.with_suffix(".log").open("w") as log:
         subprocess.run(["bash", str(lab / "sipp" / "verify-published-call.sh"), str(directory),
-                        "192.168.56.20", "7000", address], stdout=log, stderr=subprocess.STDOUT,
+                        "192.168.56.20", "7000", address, *scenario], stdout=log, stderr=subprocess.STDOUT,
                        check=True, env=env, timeout=80)
     pcap = directory / "call.pcap"
     rows = subprocess.check_output([
@@ -87,6 +95,19 @@ def wire_call(directory, address, uri, from_user):
     assert json.loads(sessions)["calls"] == [], sessions
     (directory / "sessions-after.json").write_text(sessions)
     (directory / "sip-numbers.tsv").write_text("\n".join(rows) + "\n")
+    if group_media:
+        payloads = {}
+        for source, name, expected in (("192.168.56.10", "ingress", [8, 0]), ("192.168.56.20", "egress", [8])):
+            offers = subprocess.check_output([
+                "tshark", "-r", str(pcap), "-Y", f'ip.src == {source} && sip.Method == "INVITE"',
+                "-T", "fields", "-e", "udp.payload",
+            ], text=True, timeout=15).splitlines()
+            assert offers, name
+            for offer in offers:
+                audio, = (line for line in bytes.fromhex(offer).splitlines() if line.startswith(b"m=audio "))
+                payloads[name] = [int(payload) for payload in audio.split()[3:]]
+                assert payloads[name] == expected, payloads
+        (directory / "sip-codecs.json").write_text(json.dumps(payloads) + "\n")
     print(f"PASS SIP {directory.name}: {uri} / A={from_user} / 200 PCMA por ponta / zero sessões", flush=True)
 
 
@@ -127,22 +148,36 @@ def ere_profile(legacy):
     return profile
 
 
-def reject_invalid_ere(legacy, active, token, configuration):
+def reject_invalid_draft(profile, description, expected_field, active, token, configuration):
     versions = call("GET", "config/versions", 200, token=token)
     before = configuration.read_bytes()
     units = ["luminor-sbc-signaling.service", "luminor-sbc-media.service"]
     command = ["systemctl", "show", "--property=InvocationID,MainPID", *units]
     generations = subprocess.check_output(command, text=True, timeout=5)
-    invalid = ere_profile(legacy)
-    invalid["routing_v2"]["routes"][0]["b"]["filter"]["pattern"] = "^(7000$"
-    rejected = call("POST", "config/drafts", 422, {"profile": invalid, "description": "Invalid ERE"}, token)
+    rejected = call("POST", "config/drafts", 422, {"profile": profile, "description": description}, token)
     fields = [diagnostic["field"] for diagnostic in rejected["diagnostics"]]
-    assert fields == ["routing_v2.routes[0].b.filter.pattern"], rejected
+    assert fields == [expected_field], rejected
     assert call("GET", "config/versions", 200, token=token) == versions
     assert call("GET", "config/deployments", 200, token=token) == {"active": active, "latest": active}
     assert configuration.read_bytes() == before
     assert subprocess.check_output(command, text=True, timeout=5) == generations
-    print("PASS: invalid ERE rejected at its field, with active artifact and engines preserved", flush=True)
+    print(f"PASS: {description} rejected at {expected_field}, with active artifact and engines preserved", flush=True)
+
+
+def group_media_profile(legacy):
+    profile = v2_profile(legacy)
+    base = profile["media_profiles"]["plain"]
+    base["allowed_codecs"] = ["PCMA", "PCMU"]
+    profile["media_profiles"]["pcma"] = {**base, "allowed_codecs": ["PCMA"]}
+    profile["route_groups"] = {"static-media": {
+        "strategy": "priority", "currency": "BRL",
+        "members": [
+            {"trunk": "operator_a", "priority": 10, "cost_micros_per_minute": 20},
+            {"trunk": "operator_b", "priority": 0, "cost_micros_per_minute": 10, "media_profile": "pcma"},
+        ],
+    }}
+    profile["routing_v2"]["routes"][0]["target"] = {"group": "static-media"}
+    return profile
 
 
 def retry_profile(legacy):
@@ -210,8 +245,9 @@ def main():
     manifest = Path(retry[0]) if retry else None
     browser = os.environ.get("LUMINOR_LAB_SYSTEMD_BROWSER") == "1"
     ere = os.environ.get("LUMINOR_LAB_SYSTEMD_ERE") == "1"
-    if ere and (browser or manifest is not None):
-        raise SystemExit("The ERE scenario requires the standard systemd executor test")
+    group_media = os.environ.get("LUMINOR_LAB_SYSTEMD_GROUP_MEDIA") == "1"
+    if sum((browser, ere, group_media, manifest is not None)) > 1:
+        raise SystemExit("Select one isolated systemd executor scenario")
     out = Path(out)
     configuration = Path(configuration)
     legacy = json.loads(Path(fixture).read_text(encoding="utf-8"))
@@ -237,9 +273,18 @@ def main():
             candidate = call("GET", f"config/versions/{requested['revision_id']}", 200, token=token)
             assert candidate["id"] > seed["id"] and candidate["description"] == "Routing V2 browser draft", candidate
         elif ere:
-            reject_invalid_ere(legacy, applied_base, token, configuration)
+            invalid = ere_profile(legacy)
+            invalid["routing_v2"]["routes"][0]["b"]["filter"]["pattern"] = "^(7000$"
+            reject_invalid_draft(invalid, "Invalid ERE", "routing_v2.routes[0].b.filter.pattern",
+                                 applied_base, token, configuration)
             wire_call(out / "after-invalid", "192.168.56.30", baseline_decision["selected"]["uri"], "6000")
             candidate = draft(ere_profile(legacy), "Routing V2 systemd ERE candidate", token)
+        elif group_media:
+            invalid = group_media_profile(legacy)
+            invalid["media_profiles"]["pcma"]["strict_rtp_payloads"] = True
+            reject_invalid_draft(invalid, "Incompatible member media policy", "routing_v2.routes[0].media_profile",
+                                 applied_base, token, configuration)
+            candidate = draft(group_media_profile(legacy), "Routing V2 systemd group media candidate", token)
         elif manifest is None:
             candidate = draft(v2_profile(legacy), "Routing V2 systemd candidate", token)
         else:
@@ -270,11 +315,14 @@ def main():
                 {"side": "b", "stage": "filter", "expression": "^7[0-9]{3}$", "matched": True},
                 {"side": "b", "stage": "egress", "expression": "/^(7[0-9]{3})$/9$1/", "matched": True},
             ], first_attempt
+        if group_media:
+            assert decision["media_profile"] == "pcma" and decision["group"]["id"] == "static-media", decision
         decision_file = out / "routing-v2-decision.json"
         decision_file.write_text(json.dumps(decision, indent=2) + "\n")
         applied_v2 = publish("publish", candidate, applied_base, executor, configuration, token, requested)
         if manifest is None:
-            wire_call(out / "candidate", "192.168.56.31", first_attempt["uri"], first_attempt["a"])
+            wire_call(out / "candidate", "192.168.56.31", first_attempt["uri"], first_attempt["a"],
+                      group_media=group_media)
         else:
             candidate_generation = signaling_generation(manifest)
             assert candidate_generation != base_generation

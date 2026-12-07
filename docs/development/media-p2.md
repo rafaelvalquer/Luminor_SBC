@@ -749,6 +749,14 @@ Em `/var/tmp/luminor-group-media-contract.U2HpUD8q`, a captura `group-media/sip.
 
 A revisão arquitetural aprovou esta integração. QG2, QG3, QG6 e QG8 têm evidência no compilador, nos 48 testes Python de `lab`, em `opensips -C` e nos ensaios de sinalização e mídia. A recompilação de dois perfis anteriores sem o campo preservou os bytes emitidos. Para fallback após recusa inicial, a categoria precisa atravessar NG e TM associada à tentativa e ser decidida no B2BUA antes da resposta final. A segunda tentativa depende da limpeza da primeira entidade e de seus callbacks, da preservação da admissão lógica e da verificação de CANCEL concorrente. Os gates de ownership e concorrência dessa extensão continuam abertos.
 
+#### Publicação do perfil por membro em systemd
+
+A Lightsail validou `LUMINOR_LAB_SYSTEMD_GROUP_MEDIA=1` com `lab/verify-routing-v2-systemd.sh`, PostgreSQL 17 descartável e os módulos OpenSIPS lab26. O ensaio copiou os executáveis administrativos da release `15bb044` e trocou somente o compilador pela revisão `a255e09`, SHA-256 `075d05798095974ac56fd77b537e8f6879139f3b9166078eac1914b44cea8e29`. O Alpha instalado continuou ativo.
+
+A API recusou o rascunho que alterava a política de payload do membro, com HTTP 422 no campo `routing_v2.routes[0].media_profile`. Revisões, artefato ativo, geração e processos das engines conferiram. A revisão válida selecionou `operator_b` e perfil `pcma`, com A/B `6100/97000` na simulação e no INVITE. O SDP de ingresso continha PT8 e PT0, e o egresso ofereceu só PT8. A API retornou 409 ao rollback com geração antiga. Com a geração vigente, o rollback restaurou `operator_a`, A/B `6000/7000` e o mesmo hash legado. A chamada de cada etapa entregou 200 pacotes PCMA por ponta e deixou zero sessões.
+
+As evidências estão em `~/luminor-lab/packages/p2-group-media-systemd-a255e09/verified`. A captura candidata `candidate/call.pcap` tem SHA-256 `39d13b8e1159d5ee0ede833cb829f78da34e686e40a49fa474b2c27dba78e84c`. O estado das três implantações em `deployment-state.json` tem SHA-256 `3f51d1f2a6e646b7e124cc6609ac6c7bc90c6dae41301a51e782d1eba9365faa`. Após a limpeza, rota padrão, interfaces, listeners, firewall e namespaces conferiram com a medição inicial. O Alpha respondeu HTTP 200. A repetição ERE com o mesmo executor confirmou o 422 por campo, quatro chamadas e rollback para o hash legado.
+
 ### CANCEL e failover com quota de transcoding
 
 Na Lightsail Debian 13.7, o RTPengine lab25.2 operou com uma vaga para pedidos explícitos de transcoding. No caso direto, o INVITE pendente ofereceu G.729 ao tronco, e a tentativa concorrente recebeu 503 sem INVITE de saída. O CANCEL completou nas duas pernas, com 200, 487 e ACK correlacionados. O PCAP confirmou o `delete` NG da sessão. Uma nova oferta NG ocupou a vaga após o CANCEL e a chamada SIP seguinte entregou 200 pacotes PT8 ao chamador e 200 PT18 ao tronco, com os tons esperados.
