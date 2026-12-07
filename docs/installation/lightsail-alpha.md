@@ -24,6 +24,8 @@ Use PowerShell 7, Git, Docker Desktop com contêineres Linux, Node.js 22 e npm 1
 git fetch origin main
 $revision = git rev-parse FETCH_HEAD
 $output = ".worktrees/alpha-release-artifacts/$revision"
+$env:VITE_ROUTING_V2 = '1'
+$env:VITE_ROUTING_V2_DEPLOY = '0'
 pwsh -NoProfile -File installer/packages/build-alpha-admin-bundle.ps1 -Revision $revision -OutputDirectory $output
 $bundle = Join-Path $output "luminor-alpha-$revision.tar.gz"
 (Get-FileHash $bundle -Algorithm SHA256).Hash.ToLowerInvariant()
@@ -64,11 +66,19 @@ flock -n "$HOME/luminor-lab/aws-suite.lock" sudo -n python3 ./verify-alpha-conso
 
 ## Release com rastreio ERE por tentativa
 
-A release `b6c4828f8ad7482d9890ef66c34d87261e834728` está ativa na Lightsail. Use `VITE_ROUTING_V2=1` e `VITE_ROUTING_V2_DEPLOY=0` antes de executar o empacotador para reproduzir o perfil do laboratório. O bundle transferido tem SHA-256 `927608c8ba59be323f9b5a6132b0f091cd9c4097554886600de6f7fffaa9129b`. O CI das duas branches passou antes da instalação. O mesmo frontend e os mesmos binários do bundle passaram no Chromium com banco descartável, incluindo edição de ERE, simulação da revisão e logout.
+A release `b6c4828f8ad7482d9890ef66c34d87261e834728` introduziu o rastreio ERE no Alpha da Lightsail. Use `VITE_ROUTING_V2=1` e `VITE_ROUTING_V2_DEPLOY=0` antes de executar o empacotador para reproduzir o perfil do laboratório. O bundle transferido tem SHA-256 `927608c8ba59be323f9b5a6132b0f091cd9c4097554886600de6f7fffaa9129b`. O CI das duas branches passou antes da instalação. O mesmo frontend e os mesmos binários do bundle passaram no Chromium com banco descartável, incluindo edição de ERE, simulação da revisão e logout.
 
 A atualização de `9a22e44` preservou o schema 7, as contas, os arquivos de credenciais, as revisões e os hashes originais. O catálogo do backup anterior confirmou usuários e revisões. O backup `20261207T211328Z-9a22e4446581c6c62fd426bd087dbbe13d1513db.OyfFHoK5` tem SHA-256 `9ccd8d82ed5aeab39cbe7e986ed7840e33d0584b82bfae76635bdecff5e028f1`. As evidências estão em `~/luminor-lab/packages/alpha-b6c4828`.
 
 O target Alpha ficou habilitado com API, agente e PostgreSQL ativos. O HTTP respondeu 200 em `127.0.0.1:8080` na VM e pelo túnel em `127.0.0.1:9090`. A API confirmou login, inventário, histórico, validação da revisão `#11`, simulação A/B `6000/117000` e logout 204, seguido de 401 com o token revogado. Rota padrão, interfaces, regras nftables, listeners, namespaces e estado das engines conferiram antes e depois. O PostgreSQL continuou no socket Unix. A medição logo após os testes foi de 470 MiB livres para uso de 939 MiB totais, sem swap.
+
+## Release com preservação do rascunho em edição
+
+A Lightsail está na release `15bb044d8af51457b13bddd1d23277bd7e6f108c`. A build com `VITE_ROUTING_V2=1` e `VITE_ROUTING_V2_DEPLOY=0` produziu o bundle com SHA-256 `9cfcfc1d63b052182214164fbb92b6cd2d66f8bffcc66ceca6582bd521e43b99`. As duas branches passaram no CI e o bundle passou no [Chromium com banco descartável](../architecture/routing-manager-v2.md#atualização-da-lista-de-revisões).
+
+A instalação sob `aws-suite.lock` preservou os usuários, as credenciais, os hashes das revisões anteriores e o schema 7. O catálogo do backup `20261207T222638Z-b6c4828f8ad7482d9890ef66c34d87261e834728.RoejYKvk` foi lido com `pg_restore --list`. Seu SHA-256 é `7b8aebf195c082ca13df4825c89d24028ba328502f8431622f9025cbec7021de`. Rota padrão, interfaces, nftables, listeners, namespaces, estado e configuração das engines conferiram antes e depois. A VM tinha 583 MiB disponíveis de 939 MiB após a instalação, sem swap.
+
+O target persistente e as três unidades estavam ativos. A API respondeu HTTP 200 no loopback. O smoke validou login, inventário, revisão de demonstração `#12`, simulação `pbx / 7000 → operator_a`, logout 204 e token revogado 401. No túnel SSH, Chromium confirmou que atualizar revisões preserva a origem `#11` e a alteração em edição. A evidência da instalação está em `~/luminor-lab/packages/alpha-15bb044d8af51457b13bddd1d23277bd7e6f108c/deploy.log`.
 
 ## Ensaio de restauração do banco Alpha
 

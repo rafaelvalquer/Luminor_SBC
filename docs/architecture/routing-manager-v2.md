@@ -68,6 +68,12 @@ A resposta do simulador pode incluir `attempts[].expressions` com número A ou B
 
 Os 39 testes Python, os 17 testes Playwright e o Chromium com API, Node Agent e PostgreSQL 17 reais passaram. O navegador gravou a ERE no rascunho, simulou a revisão e confirmou B `6722040303`, os hashes e a expressão exibida. No OpenSIPS 3.6.10 isolado, o teste SIP conferiu o traço da rota e da NAP com From, Request-URI, Digest e limpeza NG. Os artefatos de duas suítes do compilador conferiram byte a byte com `fdb3191`. A captura sintética integrada está em `/var/tmp/luminor-v2-trace-integrated.C9lDNnXd/evidence-complete/sip.pcap` no contêiner, com SHA-256 `84f9795165ed325932ccb8011bb24a74ae2e4c1de5c67e4da90ae8e0d0c42948`.
 
+### Atualização da lista de revisões
+
+A revisão `15bb044` conserva a origem do editor durante a atualização da lista, inclusive se a resposta trouxer uma revisão mais recente. O botão conserva o foco. A seleção explícita de outra revisão ou página muda a origem do rascunho.
+
+Os 18 testes Playwright passaram no Chrome 158. A fixture atrasou a resposta e verificou o foco, a prioridade, a descrição, o nome em edição e a origem `#12` após a inclusão de `#13`. No contêiner sem rede externa, o Chromium acessou o bundle Alpha pela API Go, com Node Agent e PostgreSQL 17.12. A versão anterior desmontou a edição da NAP após atualizar a lista. A candidata preservou a ERE, gravou o rascunho, conferiu os dois hashes e mostrou B `6722040303`. A simulação em grupo e o logout também passaram. O ensaio usou `lab/verify-alpha-control-plane.sh` com `LUMINOR_LAB_DRAFT_DIAGNOSTICS=2` e `LUMINOR_LAB_ROUTING_BROWSER=1`. A imagem de teste precisou vincular GNU sed 4.9 de `/bin/sed` para o caminho Debian `/usr/bin/sed`.
+
 ## Checkpoint
 
 O contrato de numeração, os metadados de rota e as substituições nativas têm prova local. O avaliador administrativo usa comparações diretas no modo fácil e agrupa filtros ERE pelo valor de entrada para executar GNU sed com `--sandbox` e locale C. O lote de 512 filtros e as manipulações A/B passaram. O executor `lab/verify-routing-v2-posix.py` comparou a avaliação administrativa à emissão de 41 INVITEs no B2BUA, com três repetições.
