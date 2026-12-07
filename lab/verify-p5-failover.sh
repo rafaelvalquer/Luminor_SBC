@@ -75,6 +75,8 @@ disabled=${LUMINOR_LAB_FAILOVER_DISABLED:-0}
 transport=${LUMINOR_LAB_SIP_TRANSPORT:-udp}
 caller_id=${LUMINOR_LAB_VERIFY_CALLER_ID:-0}
 routing_v2=${LUMINOR_LAB_ROUTING_V2:-0}
+nap_b_retry=${LUMINOR_LAB_NAP_B_RETRY:-0}
+[[ $nap_b_retry == 0 || ( $nap_b_retry == 1 && $routing_v2 == 1 && $retries == 2 && $status == 503 ) ]]
 if [[ $routing_v2 == 1 ]]; then
     [[ ${LUMINOR_LAB_COMPILED:-0} == 1 && $uri_params == 0 && $e164 == 0 &&
        $transport == udp && $silent == 0 && $codec_quota == 0 &&
@@ -134,6 +136,7 @@ if [[ ${LUMINOR_LAB_COMPILED:-0} == 1 ]]; then
         "${LUMINOR_LAB_P2_TRUNK_SESSIONS:-0}" "${LUMINOR_LAB_P2_GLOBAL_CAPS:-0}" "${LUMINOR_LAB_P2_ROUTE_GROUP_CAPS:-0}" \
         "${LUMINOR_LAB_P2_ROUTE_GROUP_SESSIONS:-0}" "${LUMINOR_LAB_P2_DIRECTION:-0}" "$replace_prefix" "$regex_replace" "$e164" "$caller_id" "$routing_v2" <<'PY'
 import json
+import os
 from pathlib import Path
 import sys
 
@@ -239,6 +242,18 @@ if sys.argv[-1] == "1":
         "b": {"filter": {"source": "normalized", "kind": "prefix", "value": "70"},
               "manipulation": {"source": "normalized", "kind": "regex", "expression": r"/^70([0-9]{2})$/55$1/"}},
     }]}
+    if os.environ.get("LUMINOR_LAB_NAP_B_RETRY") == "1":
+        profile["egress_number_policies"] = {
+            "operator_a": {"b": {"mode": "replace", "manipulation": {
+                "source": "original", "kind": "affix", "strip": 0, "prepend": "9", "append": "",
+            }}},
+            "operator_retry": {"b": {"mode": "compose", "manipulation": {
+                "kind": "affix", "strip": 0, "prepend": "", "append": "1",
+            }}},
+            "operator_b": {"b": {"mode": "compose", "manipulation": {
+                "kind": "affix", "strip": 0, "prepend": "8", "append": "",
+            }}},
+        }
 output.write_text(json.dumps(profile))
 PY
     python3 -I "$compiler" "$out/profile.json" --out "$out/config/p5-lab.cfg"
@@ -247,7 +262,7 @@ PY
     else
         python3 "$compiler" "$out/profile.json" --simulate pbx "$dialed_number" > "$out/simulation.json"
     fi
-    python3 - "$out/simulation.json" "$retries" "$retry_code" "$routing_v2" <<'PY'
+    python3 - "$out/simulation.json" "$retries" "$retry_code" "$routing_v2" "$nap_b_retry" <<'PY'
 import json
 from pathlib import Path
 import sys
@@ -258,6 +273,8 @@ trunks = ["operator_b"] if retries == 1 else ["operator_retry", "operator_b"]
 if sys.argv[4] == "1":
     assert decision["failover"] == {"mode": "inherit", "retries": retries, "responses": [int(sys.argv[3])]}
     assert [attempt["outbound"] for attempt in decision["attempts"]] == ["operator_a", *trunks]
+    if sys.argv[5] == "1":
+        assert [attempt["b"] for attempt in decision["attempts"]] == ["97000", "55001", "85500"]
 else:
     group = decision["selected"]["group"]
     if group["failover"] != {"retries": retries, "responses": [int(sys.argv[3])], "trunks": trunks}:

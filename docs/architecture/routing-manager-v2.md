@@ -142,6 +142,16 @@ Nos nove cenários com SIP OPTIONS real, uma resposta 503 tornou `operator_a` in
 
 `lab/verify-routing-v2-runtime.py --probe-egress` exerce prioridade, custo fixo, ponderação, LCR tarifado, Digest e liberação de mídia. O candidato sem política de numeração preservou os bytes da configuração anterior. Passaram 40 testes Python. A captura da repetição integrada em `/var/tmp/luminor-v2-probe-main.Tjm2pw/probe/sip.pcap` tem SHA-256 `7e109e27b61682a4efdc6672963246471eb28bc65a74d03cfefa31db3f493c3a`. A identidade A por tentativa continua sujeita aos gates do B2BUA.
 
+### Áudio após dois retries
+
+O ensaio SIPp com política de B por NAP enviou `97000`, `55001` e `85500` em três INVITEs, após dois 503. A captura e o simulador concordaram em Call-ID de ingresso, instante, From, URIs na ordem e hash do artefato. A última perna estabeleceu a chamada e entregou 200 pacotes PCMA em cada ponta, com 880 Hz e 440 Hz em 20/20 janelas, sem mídia direta ou sessões NG residuais. O PCAP em `/var/tmp/luminor-v2-probe-main.Tjm2pw/nap-b-audio/call/call.pcap` tem SHA-256 `6dd5d66d4f4f5d4d7120741303f609a953a7e1eb854470b237915ede8a159347`.
+
+```bash
+LUMINOR_LAB_COMPILED=1 LUMINOR_LAB_ROUTING_V2=1 LUMINOR_LAB_NAP_B_RETRY=1 \
+  LUMINOR_LAB_FAILOVER_RETRIES=2 LUMINOR_LAB_MODULE_DIR="$modules" \
+  bash lab/verify-p5-failover.sh "$evidence"
+```
+
 O protótipo de From por retry confirmou em dois fluxos TLS/SRTP a identidade e as tags por diálogo, 200 pacotes PCMA por ponta e zero sessões finais. A revisão independente verificou a cópia da URI e a compatibilidade da assinatura antiga, mas identificou compensação insuficiente no caminho herdado quando há falha após o envio do INVITE alternativo. O protótipo permanece isolado. A promoção depende de compensação e provas de concorrência, além da autorização do A recebido e do A de cada perna.
 
 O novo candidato reserva a entidade lógica, a chave e o SDP antes do INVITE alternativo. A revisão independente aprovou essa reserva em `b2b_logic` sob o lock atual. Os cinco cenários locais passaram, incluindo falha controlada de preparação, dois retries com áudio e CANCEL concorrente com CAC. O módulo em `/var/tmp/luminor-v2-retry-reserve.Fvi2NG` tem SHA-256 `420c3008919838425af0d187ef81c9a4eb5878b53e33b260d47b68f1c7fc8f29`. A negativa preservou o 503 do primário e os ACKs nas duas pernas, sem INVITE alternativo ou sessão residual. O SHA-256 da captura da negativa é `d2984a77c3a410bedf3cb8b463460341192c70bfe0cf376566e0d15a91388d34`. A revisão confirmou uma falha herdada de ownership em retornos internos de `b2b_entities.client_new`. A promoção permanece pendente, assim como o ensaio funcional de MI e a autorização de A por tentativa.
