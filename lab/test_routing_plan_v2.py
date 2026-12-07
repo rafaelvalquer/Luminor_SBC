@@ -237,23 +237,41 @@ class RoutingPlanCompilerTests(unittest.TestCase):
         profile = self.member_media_profile()
         group = profile["route_groups"]["pair"]
         group["failover"] = {"retries": 1, "responses": [503]}
-        with self.assertRaisesRegex(NumberPolicyError, "static ordering and a route without retries") as failure:
+        with self.assertRaisesRegex(NumberPolicyError, "require a route without retries") as failure:
             self.compile(profile)
         self.assertEqual(failure.exception.field, "routing_v2.routes[0].media_profile")
         profile["routing_v2"]["routes"][0]["failover"] = {"mode": "disabled"}
         self.compile(profile)
 
-    def test_member_media_requires_known_profiles_and_static_selection(self):
+    def test_member_media_follows_dynamic_selector(self):
         profile = self.member_media_profile()
         group = profile["route_groups"]["pair"]
         group["strategy"] = "weighted"
-        with self.assertRaisesRegex(NumberPolicyError, "static ordering"):
-            self.compile(profile)
+        simulate = COMPILER["simulate_v2"]
+        winners = {}
+        for index in range(12):
+            result = simulate(profile, "pbx", "6000", "7000", 1, f"call-{index}")
+            winners[result["attempts"][0]["outbound"]] = result["media_profile"]
+        self.assertEqual(winners, {"operator_a": "plain", "operator_b": "pcma"})
+        self.assertIn('$var(routing_v2_selected_nap) = "operator_b";', self.compile(profile))
+        group["strategy"] = "least_cost"
+        group["members"][0]["tariffs"] = [{"prefix": "7", "cost_micros_per_minute": 1,
+                                           "valid_from": "2020-01-01T00:00:00Z",
+                                           "valid_until": "2021-01-01T00:00:00Z"}]
+        for instant, trunk, media in ((1577836800, "operator_a", "plain"), (1609459200, "operator_b", "pcma")):
+            result = simulate(profile, "pbx", "6000", "7000", instant)
+            self.assertEqual((result["attempts"][0]["outbound"], result["media_profile"]), (trunk, media))
+        group["members"][0].pop("tariffs")
         group.update(strategy="priority", availability="probe")
         profile["trunk_probes"] = {"interval": 5, "trunks": ["operator_a", "operator_b"]}
-        with self.assertRaisesRegex(NumberPolicyError, "static ordering"):
-            self.compile(profile)
-        group["availability"] = "static"
+        result = simulate(profile, "pbx", "6000", "7000", 1)
+        self.assertFalse(result["runtime_health_applied"])
+        self.assertEqual((result["attempts"][0]["outbound"], result["media_profile"]), ("operator_b", "pcma"))
+        self.assertIn('$var(routing_v2_selected_nap) = "operator_b";', self.compile(profile))
+
+    def test_disabled_member_media_profile_must_exist(self):
+        profile = self.member_media_profile()
+        group = profile["route_groups"]["pair"]
         group["members"][1].update(enabled=False, media_profile="missing")
         with self.assertRaisesRegex(ValueError, "unknown media profile"):
             self.compile(profile)
@@ -272,6 +290,12 @@ class RoutingPlanCompilerTests(unittest.TestCase):
         expected["route_groups"]["pair"]["members"][1].pop("media_profile")
         expected["routes"][0]["media_profile"] = "pcma"
         self.assertEqual(self.compile(profile), self.compile(expected))
+        profile["route_groups"]["pair"]["strategy"] = "weighted"
+        winners = {}
+        for index in range(12):
+            selected = COMPILER["simulate"](profile, "pbx", "7000", 1, f"call-{index}")["selected"]
+            winners[selected["outbound"]] = selected["media_profile"]
+        self.assertEqual(winners, {"operator_a": "plain", "operator_b": "pcma"})
 
     def test_nap_regex_alone_loads_native_module(self):
         profile = self.profile(route())

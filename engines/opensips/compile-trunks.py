@@ -668,6 +668,11 @@ class RouteGroup:
     max_caps: int | None
     max_sessions: int | None
 
+    @property
+    def runtime_selection(self):
+        return (self.availability == "probe" or self.strategy == "weighted"
+                or any(member.tariffs for member in self.members))
+
 
 def read_route_groups(rows, trunks, profiles):
     if not isinstance(rows, dict):
@@ -779,9 +784,8 @@ def group_media_profile(group, route_media, profiles):
     overrides = [member for member in group.members if member.media_profile is not None] if group else []
     if not overrides:
         return route_media
-    if (group.failover_retries or group.availability != "static" or group.strategy == "weighted"
-            or any(member.tariffs for member in group.members)):
-        raise ValueError("member media profiles require static ordering and a route without retries")
+    if group.failover_retries:
+        raise ValueError("member media profiles require a route without retries")
     if not route_media:
         raise ValueError("member media profiles require an explicit route media profile")
     base = profiles[route_media]
@@ -791,6 +795,8 @@ def group_media_profile(group, route_media, profiles):
                 or (base.allowed and (not override.allowed or not set(override.allowed).issubset(base.allowed)))):
             raise ValueError(f"member {member.trunk} media profile must preserve transport and media policy "
                              "and stay within the route codec list")
+    if group.runtime_selection:
+        return route_media
     return group.members[0].media_profile or route_media
 
 
@@ -1441,6 +1447,9 @@ def render_routes(routes, listener, digest, caller_id, b2b_profiles, domain_prox
         weighted = route.group is not None and route.group.strategy == "weighted"
         tariffed = route.group is not None and any(member.tariffs for member in route.group.members)
         member_selected_early = route.v2 and route.dynamic_egress_policies
+        dynamic_media = ([member for member in route.group.members if member.media_profile is not None]
+                         if route.group and route.group.runtime_selection else [])
+        member_var = "routing_v2_selected_nap" if member_selected_early or dynamic_media else None
         target = f'"{route.target}"'
         if weighted:
             target = '$var(weighted_target)'
@@ -1471,7 +1480,6 @@ def render_routes(routes, listener, digest, caller_id, b2b_profiles, domain_prox
         regex_rule = None if route.v2 else route.manipulation.regex_replacement
         if route.v2:
             if member_selected_early:
-                member_var = "routing_v2_selected_nap"
                 if weighted:
                     selection = render_weighted_selection(route.group, member_var=member_var)
                 elif tariffed:
@@ -1510,14 +1518,16 @@ def render_routes(routes, listener, digest, caller_id, b2b_profiles, domain_prox
             lines.append(f'    $var(session_policy) = {session_policies[index]};')
         probed = route.group is not None and route.group.availability == "probe"
         if probed and not (weighted or tariffed or member_selected_early):
-            lines.extend(f"    {line}" for line in render_probe_selection(route, number_uri, domain_proxy))
+            lines.extend(f"    {line}" for line in render_probe_selection(
+                route, number_uri, domain_proxy, member_var=member_var))
         elif weighted and not member_selected_early:
-            lines.extend(f'    {line}' for line in render_weighted_selection(route.group))
+            lines.extend(f'    {line}' for line in render_weighted_selection(route.group, member_var=member_var))
         elif tariffed and not member_selected_early:
             called_number = "$var(routing_v2_b_normalized)" if route.v2 else "$rU"
             lines.extend(f'    {line}' for line in render_tariff_selection(
-                route.group, called_number, international=route.v2 is not None))
+                route.group, called_number, international=route.v2 is not None, member_var=member_var))
         failover = route.group and route.group.failover_retries
+        # Member profiles keep the route's transport and DTMF requirements.
         if failover or route.media in b2b_profiles:
             lines.append('    $var(b2b_policy) = 1;')
         if failover:
@@ -1544,7 +1554,11 @@ def render_routes(routes, listener, digest, caller_id, b2b_profiles, domain_prox
             uri = f'{number_uri} + {domain_target} + "{route.uri_parameters}"'
         if probed and not (weighted or tariffed):
             uri = f'{number_uri} + $var(healthy_target) + "{route.uri_parameters}"'
-        lines.extend([f'    $ru = {uri};', f'    $var(media_profile) = "{route.media}";', "}"])
+        lines.extend([f'    $ru = {uri};', f'    $var(media_profile) = "{route.media}";'])
+        for member in dynamic_media:
+            lines.append(f'    if ($var({member_var}) == "{member.trunk}") {{ '
+                         f'$var(media_profile) = "{member.media_profile}"; }}')
+        lines.append("}")
     if routes:
         lines.extend(["else {", '    send_reply(404, "Unknown Trunk Destination");', "    exit;", "}"])
     else:
@@ -2704,6 +2718,7 @@ def simulate_v2(profile, inbound, original_a, original_b, instant, call_id=None)
         if group_selection is None:
             group_selection = evaluate_v2_group(route.group, b, instant, call_id)
         members, cost, balance, tariff = group_selection
+        decision["media_profile"] = members[0].media_profile or route.media
         decision["group"] = {
             "id": route.group_id, "strategy": route.group.strategy, "availability": route.group.availability,
             "currency": route.group.currency, "cost_micros_per_minute": cost,
@@ -2806,6 +2821,7 @@ def simulate(profile, inbound, number, instant, call_id=None):
                 key = call_id if call_id is not None else f"{inbound}:{number}"
                 members, cost, balance, tariff = evaluate_group_members(route.group, number, instant, key)
                 member = members[0]
+                selected["media_profile"] = member.media_profile or route.media or None
                 if route.group.strategy == "weighted":
                     selected.update(outbound=member.trunk, uri=f"{route.scheme}:{normalized}{member.target}{route.uri_parameters}",
                                     balance={**balance,

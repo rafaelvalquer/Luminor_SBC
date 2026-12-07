@@ -27,7 +27,7 @@ PEERS = {"operator_a": ("192.168.56.30", 5060), "operator_b": ("192.168.56.31", 
 
 
 def fixture(group_egress=False, *, dynamic_egress=False, static_cost_egress=False, probed_egress=False,
-            group_caller=False, group_media=False, retry_identity=False, retry_proxy=False):
+            group_caller=False, group_media=False, dynamic_group_media=False, retry_identity=False, retry_proxy=False):
     profile = json.loads((ENGINE / "templates" / "p1-trunks.example.json").read_text())
     profile.pop("routes")
     profile["trunks"][0].update(
@@ -92,9 +92,10 @@ def fixture(group_egress=False, *, dynamic_egress=False, static_cost_egress=Fals
         "b": {"mode": "replace", "manipulation": {"source": "normalized", "kind": "affix",
                                                 "strip": 0, "prepend": "9", "append": ""}},
     }}
-    if group_media:
+    if group_media or dynamic_group_media:
         profile["media_profiles"]["plain"]["allowed_codecs"] = ["PCMA", "PCMU"]
         profile["media_profiles"]["pcma"] = {**profile["media_profiles"]["plain"], "allowed_codecs": ["PCMA"]}
+    if group_media:
         profile["route_groups"]["media"] = {
             "strategy": "priority", "currency": "BRL", "members": [
                 dict(members[0], priority=1), dict(members[1], priority=0, media_profile="pcma"),
@@ -107,6 +108,31 @@ def fixture(group_egress=False, *, dynamic_egress=False, static_cost_egress=Fals
         profile["routing_v2"]["routes"] = [
             route("group_media", 10, "75", {"group": "media"}),
             route("group_media_inherit", 10, "76", {"group": "media_inherit"}),
+        ]
+    if dynamic_group_media:
+        profile["media_profiles"]["pcmu"] = {**profile["media_profiles"]["plain"], "allowed_codecs": ["PCMU"]}
+        groups = profile["route_groups"]
+        weighted_a, weighted_b, _ = groups["balanced"]["members"]
+        weighted_a["media_profile"] = "pcmu"
+        weighted_b["media_profile"] = "pcma"
+        tariffed_a, tariffed_b = groups["dated"]["members"]
+        groups["dated"]["members"] = [
+            dict(tariffed_a, media_profile="pcmu"),
+            dict(tariffed_b, media_profile="pcma", tariffs=[dict(tariffed_b["tariffs"][0], prefix="880")]),
+        ]
+        groups["media_probed"] = {
+            "strategy": "priority", "currency": "BRL", "availability": "probe", "members": [
+                dict(members[0], media_profile="pcmu"), dict(members[2], media_profile="pcma"),
+            ],
+        }
+        profile["trunk_probes"] = {"interval": 5, "trunks": list(PEERS)}
+        profile["egress_number_policies"] = {"operator_b": {"b": {"mode": "replace", "manipulation": {
+            "source": "normalized", "kind": "affix", "strip": 0, "prepend": "8", "append": "",
+        }}}}
+        profile["routing_v2"]["routes"] = [
+            route("media_weighted", 10, "99", {"group": "balanced"}),
+            route("media_tariffed", 10, "88", {"group": "dated"}, manipulation=rewrite_b),
+            route("media_probed", 10, "76", {"group": "media_probed"}),
         ]
     if group_egress:
         profile["routing_v2"]["routes"] = [
@@ -412,7 +438,8 @@ def probe(caller, peers, profile, evidence, original_a, original_b, route_id, co
         attempts = []
     if expected_wire is not None:
         assert decision["runtime_health_applied"] is False and decision["group"]["availability"] == "probe", decision
-        assert attempts[0]["outbound"] == "operator_a" and attempts[0]["b"] == "1111", decision
+        if expected_attempts is None:
+            assert attempts[0]["outbound"] == "operator_a" and attempts[0]["b"] == "1111", decision
         attempts = [{"outbound": trunk, "uri": f"sip:{number}@{PEERS[trunk][0]}:{PEERS[trunk][1]}",
                      "from": f"<sip:{caller_id}@{SBC[0]}>"} for trunk, caller_id, number in expected_wire]
     observed = []
@@ -491,6 +518,7 @@ def main():
     modes.add_argument("--retry-identity", action="store_true", help="verify the lab-only retry From ABI")
     modes.add_argument("--retry-identity-proxy", action="store_true", help="verify retry From coexisting with legacy proxy")
     modes.add_argument("--group-media", action="store_true", help="verify codecs restricted by the selected group member")
+    modes.add_argument("--dynamic-group-media", action="store_true", help="verify media selected with weights, rates and probes")
     args = parser.parse_args()
     if (Path("/proc/self/ns/net").stat().st_ino == Path("/proc/1/ns/net").stat().st_ino
             or len(subprocess.check_output(["ip", "-o", "link", "show"]).splitlines()) != 1
@@ -507,7 +535,8 @@ def main():
         os.environ["LUMINOR_LAB_RETRY_CALLER_ID"] = "1"
     settings = fixture(args.group_egress or args.static_cost_egress, dynamic_egress=args.dynamic_egress,
                        static_cost_egress=args.static_cost_egress, probed_egress=args.probe_egress,
-                       group_caller=args.group_caller, group_media=args.group_media, retry_identity=retry_identity,
+                       group_caller=args.group_caller, group_media=args.group_media,
+                       dynamic_group_media=args.dynamic_group_media, retry_identity=retry_identity,
                        retry_proxy=args.retry_identity_proxy)
     if args.empty:
         settings["routing_v2"]["routes"].clear()
@@ -589,6 +618,29 @@ def main():
                 probe(caller, peers, profile, out / f"sip-{number}.json", "6000", number, selected, code,
                       digest, password, offered_audio=offered, expected_audio=expected, expected_media=media,
                       expected_attempts=[(target, "+551122040303", number)])
+        elif args.dynamic_group_media:
+            healthy = set(peers)
+            engines_log = out / "engines" / "opensips.log"
+            wait_for_options(peers, healthy, engines_log)
+            for label, number, selected, trunk, egress_b, media, payload, identifier in (
+                ("weighted-a", "9900", "media_weighted", "operator_a", "9900", "pcmu", 0, "dynamic-09"),
+                ("weighted-b", "9900", "media_weighted", "operator_b", "89900", "pcma", 8, "dynamic-03"),
+                ("tariff-match", "8800", "media_tariffed", "operator_b", "88800", "pcma", 8, None),
+                ("tariff-miss", "8899", "media_tariffed", "operator_a", "9999", "pcmu", 0, None),
+                ("probe-primary", "7600", "media_probed", "operator_a", "7600", "pcmu", 0, None),
+            ):
+                probe(caller, peers, profile, out / f"sip-{label}.json", "6000", number, selected, 486,
+                      digest, password, healthy=healthy, identifier=identifier, offered_audio=(8, 0),
+                      expected_audio=(payload,), expected_media=media,
+                      expected_attempts=[(trunk, "+551122040303", egress_b)])
+            healthy.remove("operator_a")
+            wait_for_options(peers, healthy, engines_log)
+            probe(caller, peers, profile, out / "sip-probe-alternate.json", "6000", "7600", "media_probed", 486,
+                  digest, password, healthy=healthy, offered_audio=(8, 0), expected_audio=(8,),
+                  expected_media="pcmu", expected_attempts=[("operator_a", "+551122040303", "7600")],
+                  expected_wire=[("operator_c", "+551122040303", "7600")])
+            transitions = [line for line in engines_log.read_text().splitlines() if "Luminor trunk probe" in line]
+            (out / "probe-transitions.log").write_text("\n".join(transitions) + "\n")
         elif args.dynamic_egress:
             for b, route_id, code, trunk, expected_b, identifier in [
                 ("99-00", "group_weighted", 486, "operator_a", "19900", "dynamic-09"),
