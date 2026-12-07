@@ -428,3 +428,11 @@ A revisão aprovou o desenho de um estado único de autorização por invocaçã
 O protótipo privado `2bb6f99` comparou o laço de despacho extraído do OpenSIPS com uma cópia que recebe a autorização por invocação. As 14 execuções com ASan, UBSan e detecção de leaks passaram. A fixture registrou um único consumo no cenário inteiramente observado, revogou a autorização antes de fronteiras opacas e manteve a revogação após reentrada durante resposta, preparo do cliente ou avaliação dos argumentos. Os pares preservaram a ordem e a contagem dos efeitos simulados. O retorno antecipado conservou a resposta 202 e o descritor já preparados.
 
 A revisão confirmou o recorte do modelo. O despacho real, os callbacks do TM, a revogação após consumo e os epílogos ainda precisam de observação nativa. O piloto permanece desabilitado em QG5. O manifesto em `/var/tmp/luminor-v2-route-grant.x2Xvge2t` tem SHA-256 `f2dde8326f1f2c06b5ea24dba2bf3106335bd4719f3bb3b3ae8518d37a220a23`.
+
+### Despacho nativo de REFER e resposta 202
+
+O checkpoint privado `6cbe4c7` concluiu dois REFERs saudáveis no OpenSIPS 3.6.10. O observador correlacionou PID e ID da mensagem entre o executor e os 11 marcos B2BUA. Cada ensaio acompanhou três ações com quatro fases e 15 posições de argumento. Os cinco marcos da resposta 202 usaram o mesmo bucket lógico. A máscara de callbacks estava zerada na aquisição do lock da resposta e nenhum callback transacional foi observado no worker para as duas respostas.
+
+Os PCAPs confirmaram NOTIFY provisório antes do INVITE da perna C, NOTIFY final após o 200 da perna C, re-INVITE da perna B, ACK e BYE. As tabelas de entidades e tuplas ficaram vazias. A revisão independente aprovou esse recorte e a conferência dos hashes do núcleo e dos três módulos carregados. O manifesto revisado em `/var/tmp/luminor-v2-dispatch.PTvfMCvl/reviewed-manifest.sha256` tem SHA-256 `d87f0771fddae59d72c5421b19c54712af38e1ac071a7ecd6fb65451f549409e`.
+
+Uma variante adicional parou na inicialização do TM antes de qualquer tráfego. QG5 permanece aberto para perfis com callbacks do TM, rotas locais ou resolução dinâmica de argumentos e para os epílogos de consumo e revogação. O piloto continua desabilitado.

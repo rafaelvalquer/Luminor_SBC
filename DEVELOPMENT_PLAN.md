@@ -39,7 +39,9 @@ O commit privado `99b693d` gera 128 bits aleatórios antes de cada boot do OpenS
 
 Em `4441a7e`, a bancada configurou dois workers do OpenSIPS 3.6.10 no socket UDP `127.0.0.20:5060` e usou o mesmo egresso nas duas chamadas. Uma barreira do fixture liberou o lock antes da espera e sincronizou os atendimentos. Os dois 200 ao INVITE foram processados por PIDs distintos no mesmo socket. Com os dois BYEs confirmados, o PostgreSQL 17.12 conservou seis eventos byte a byte e duas sessões após replay. A sobreposição foi de 5,500627 s e 5,506545 s. Cada ponta recebeu 200 PCMA e o RTPengine passou de duas sessões ativas para zero. Duas repetições com detector de corrida no coletor Go também preservaram a regressão de geração após reinício. A distribuição natural do tráfego permanece em teste separado.
 
-A implantação ainda exige um identificador persistente do nó, uma regra de geração em recarga ou failover e um contrato de confiança no emissor. Ainda faltam observação de perdas antes do aceite, confirmação durável ao emissor, custos, QoS, perda de conexão no commit, alarmes, RBAC e exportação. A integração respeita os gates P5–P6.
+No protótipo privado `a5f29f6`, um produtor compatível enviou um evento canônico por socket Unix sequenciado. O coletor confirmou o aceite após sincronizar o arquivo e o diretório da fila. Falha ao gravar encerrou a conexão sem ACK. Reenvio após perda da resposta gerou um único evento e uma âncora no PostgreSQL 17.12. Foram recusados SOCK_STREAM, dados ou controle truncados e um processo de UID diferente. Duas repetições com detector de corrida passaram com a semente `1796681926426090383`, além de `go test ./...` e `go vet ./...`.
+
+A implantação ainda exige um identificador persistente do nó, uma regra de geração em recarga ou failover e um contrato de confiança no emissor. Ainda faltam observação de perdas antes do aceite, integração da confirmação durável com um produtor da engine, custos, QoS, perda de conexão no commit, alarmes, RBAC e exportação. A integração respeita os gates P5–P6.
 
 ## Adaptive Media Engine
 
