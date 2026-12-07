@@ -169,14 +169,18 @@ def group_media_profile(legacy):
     base = profile["media_profiles"]["plain"]
     base["allowed_codecs"] = ["PCMA", "PCMU"]
     profile["media_profiles"]["pcma"] = {**base, "allowed_codecs": ["PCMA"]}
-    profile["route_groups"] = {"static-media": {
-        "strategy": "priority", "currency": "BRL",
+    ingress = next(trunk for trunk in profile["trunks"] if trunk["id"] == "pbx")
+    ingress["caller_id"]["allowed"].append("6200")
+    profile["route_groups"] = {"tariff-media": {
+        "strategy": "least_cost", "currency": "BRL",
         "members": [
             {"trunk": "operator_a", "priority": 10, "cost_micros_per_minute": 20},
-            {"trunk": "operator_b", "priority": 0, "cost_micros_per_minute": 10, "media_profile": "pcma"},
+            {"trunk": "operator_b", "priority": 0, "cost_micros_per_minute": 30, "media_profile": "pcma",
+             "tariffs": [{"prefix": "7", "cost_micros_per_minute": 10,
+                          "valid_from": "2020-01-01T00:00:00Z", "valid_until": "2037-01-01T00:00:00Z"}]},
         ],
     }}
-    profile["routing_v2"]["routes"][0]["target"] = {"group": "static-media"}
+    profile["routing_v2"]["routes"][0]["target"] = {"group": "tariff-media"}
     return profile
 
 
@@ -316,7 +320,21 @@ def main():
                 {"side": "b", "stage": "egress", "expression": "/^(7[0-9]{3})$/9$1/", "matched": True},
             ], first_attempt
         if group_media:
-            assert decision["media_profile"] == "pcma" and decision["group"]["id"] == "static-media", decision
+            assert decision["media_profile"] == "pcma" and decision["group"]["id"] == "tariff-media", decision
+            assert decision["group"]["tariff"]["prefix"] == "7", decision
+            expired = call("POST", "routing/simulate-v2", 200, {
+                "revision_id": candidate["id"], "inbound": "pbx", "number_a": "6000", "number_b": "7000",
+                "at": "2037-01-01T00:00:00Z",
+            }, token)["decision"]
+            attempt, = expired["attempts"]
+            assert (attempt["outbound"], attempt["a"], attempt["b"], expired["media_profile"]) == (
+                "operator_a", "6200", "87000", "plain",
+            ), expired
+            assert (expired["profile_sha256"], expired["artifact_sha256"]) == (
+                candidate["profile_sha256"], candidate["opensips_sha256"],
+            ), expired
+            assert "tariff" not in expired["group"], expired
+            (out / "routing-v2-expired-tariff-decision.json").write_text(json.dumps(expired, indent=2) + "\n")
         decision_file = out / "routing-v2-decision.json"
         decision_file.write_text(json.dumps(decision, indent=2) + "\n")
         applied_v2 = publish("publish", candidate, applied_base, executor, configuration, token, requested)

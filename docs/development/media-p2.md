@@ -765,6 +765,12 @@ A API recusou o rascunho que alterava a política de payload do membro, com HTTP
 
 As evidências estão em `~/luminor-lab/packages/p2-group-media-systemd-a255e09/verified`. A captura candidata `candidate/call.pcap` tem SHA-256 `39d13b8e1159d5ee0ede833cb829f78da34e686e40a49fa474b2c27dba78e84c`. O estado das três implantações em `deployment-state.json` tem SHA-256 `3f51d1f2a6e646b7e124cc6609ac6c7bc90c6dae41301a51e782d1eba9365faa`. Após a limpeza, rota padrão, interfaces, listeners, firewall e namespaces conferiram com a medição inicial. O Alpha respondeu HTTP 200. A repetição ERE com o mesmo executor confirmou o 422 por campo, quatro chamadas e rollback para o hash legado.
 
+#### Publicação de mídia por tarifa em systemd
+
+O modo `LUMINOR_LAB_SYSTEMD_GROUP_MEDIA=1` passou com a release Alpha `919a4b7` como entrada somente leitura, módulos lab26, PostgreSQL 17 descartável e namespace exclusivo na Lightsail. A API recusou o perfil incompatível com HTTP 422 e preservou rascunhos, geração ativa, artefato e processos. Em tarifa vigente, a revisão válida selecionou `operator_b`, A/B `6100/97000` e perfil `pcma`. O INVITE confirmou os números e ofereceu só PT8 diante de PT8 e PT0 no ingresso. Em `2037-01-01T00:00:00Z`, a simulação da mesma revisão indicou `operator_a`, A/B `6200/87000` e perfil `plain`, com os mesmos hashes.
+
+O rollback recusou a geração antiga com 409 e restaurou o hash legado com a geração vigente. As chamadas de referência, publicação e rollback entregaram 200 pacotes PCMA por ponta e zero sessões finais. As evidências estão em `~/luminor-lab/packages/p2-tariff-media-systemd-919a4b7/verified`. A captura candidata tem SHA-256 `31621d83a592d46d1710e71a128dab1300305e410199e7c0cd13a6342f128305`, a decisão após o vencimento `5c3d1317c1a8d50367b2bcacb280c4af224b44e5abb45a144f207eb6a9199b47` e o estado das três implantações `aa8e1db4d2e2440081b62585bdd0c666a421658579001c646646cf85f3f18618`. Após o ensaio, os snapshots do host conferiram, a fila foi liberada e o Alpha respondeu HTTP 200.
+
 ### CANCEL e failover com quota de transcoding
 
 Na Lightsail Debian 13.7, o RTPengine lab25.2 operou com uma vaga para pedidos explícitos de transcoding. No caso direto, o INVITE pendente ofereceu G.729 ao tronco, e a tentativa concorrente recebeu 503 sem INVITE de saída. O CANCEL completou nas duas pernas, com 200, 487 e ACK correlacionados. O PCAP confirmou o `delete` NG da sessão. Uma nova oferta NG ocupou a vaga após o CANCEL e a chamada SIP seguinte entregou 200 pacotes PT8 ao chamador e 200 PT18 ao tronco, com os tons esperados.
