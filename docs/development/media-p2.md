@@ -629,7 +629,7 @@ O perfil com `telephone_event: false` ativou o filtro por padrão. As respostas 
 
 Com o RTPengine Debian de referência e o perfil estrito, o OpenSIPS descartou a resposta SDP sem confirmação, pediu a remoção da mídia e respondeu `503` ao chamador. As capturas UDP e TCP confirmaram ausência de INVITE ao tronco, e a lista NG ficou vazia. Sem exigir a política, o mesmo daemon completou a chamada de controle com DTMF negociado.
 
-Para executar os controles no laboratório, use `LUMINOR_LAB_P2_STRICT_PAYLOADS=1` e `LUMINOR_LAB_P2_DTMF=probe-strip` ou `keep`. O inicializador seleciona o binário instalado pelo pacote. Para o controle com o daemon Debian, use o módulo OpenSIPS atualizado em um ambiente de laboratório sem o pacote de mídia Luminor e acrescente `LUMINOR_LAB_P2_STRICT_UNSUPPORTED=1` ao caso `probe-strip`. A bancada não tinha `/proc/rtpengine/control`. Faltam a chamada executada pelas unidades systemd na VM, a retirada de payload após re-INVITE e a comprovação do caminho em kernel.
+Para executar os controles no laboratório, use `LUMINOR_LAB_P2_STRICT_PAYLOADS=1` e `LUMINOR_LAB_P2_DTMF=probe-strip` ou `keep`. O inicializador seleciona o binário instalado pelo pacote. Para o controle com o daemon Debian, use o módulo OpenSIPS atualizado em um ambiente de laboratório sem o pacote de mídia Luminor e acrescente `LUMINOR_LAB_P2_STRICT_UNSUPPORTED=1` ao caso `probe-strip`. A bancada original não tinha `/proc/rtpengine/control`. Os ensaios posteriores da Lightsail registram o funcionamento sob systemd, a retirada de payload após re-INVITE e os contadores de encaminhamento em kernel. [Resultados da Lightsail](lightsail-lab18.md#encaminhamento-e-filtragem)
 
 | Pacote ou captura | SHA-256 |
 | --- | --- |

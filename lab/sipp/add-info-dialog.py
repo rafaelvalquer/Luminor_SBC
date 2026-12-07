@@ -157,8 +157,8 @@ Content-Length: 0
 """
 
 
-def answer_reinvite(contact, sdp):
-    return f"""  <recv request="INVITE" timeout="5000"/>
+def answer_reinvite(contact, sdp, timeout=5000):
+    return f"""  <recv request="INVITE" timeout="{timeout}"/>
   <send retrans="500"><![CDATA[
 SIP/2.0 200 OK
 [last_Via:]
@@ -175,7 +175,7 @@ Content-Length: [len]
 """
 
 
-def withdraw_telephone_event(uac, uas):
+def withdraw_telephone_event(uac, uas, initiator):
     for file, leg, user in ((uac, "caller", 6000), (uas, "callee", 7000)):
         text = file.read_text()
         start = text.index("v=0\n")
@@ -185,15 +185,22 @@ def withdraw_telephone_event(uac, uas):
                         else line for line in sdp.split("\n")
                         if not line.startswith(("a=rtpmap:101 ", "a=fmtp:101 ")))
         contact = f"Contact: <sip:{user}@[local_ip]:[local_port];transport=[transport]>"
+        peer = "uac" if leg == "caller" else "uas"
         if leg == "caller":
             text = replace_once(text, '  <recv response="200" rrs="true" timeout="10000"/>', initial_to_capture())
+            bye_seq = 3 if initiator == "caller" else 2
             text = replace_once(text, "[last_To:]\nCall-ID: [call_id]\nCSeq: 2 BYE",
-                                "To: [$6]\nCall-ID: [call_id]\nCSeq: 3 BYE")
-            transition = '  <pause milliseconds="4500"/>\n' + send_reinvite(leg, contact, sdp, 2, 200)
-            peer = "uac"
+                                f"To: [$6]\nCall-ID: [call_id]\nCSeq: {bye_seq} BYE")
+            # Keep the call active while the runner collects the second kernel snapshot.
+            text = replace_once(text, '  <pause milliseconds="5500"/>', '  <pause milliseconds="9000"/>')
+        elif leg == initiator:
+            text = replace_once(text, '  <recv request="INVITE"/>', UAS_INVITE)
+        if leg == initiator:
+            seq = 2 if leg == "caller" else 9
+            # Leave a stable media interval for the first kernel snapshot.
+            transition = '  <pause milliseconds="7500"/>\n' + send_reinvite(leg, contact, sdp, seq, 200)
         else:
-            transition = answer_reinvite(contact, sdp)
-            peer = "uas"
+            transition = answer_reinvite(contact, sdp, timeout=12000)
         playback = f'  <nop><action><exec play_pcap_audio="{peer}-rtp.pcap"/></action></nop>\n'
         next_playback = playback.replace("-rtp.pcap", "-rtp-after.pcap")
         text = replace_once(text, playback, playback + transition + '  <pause milliseconds="150"/>\n' + next_playback)
@@ -213,12 +220,12 @@ def main():
     args = parser.parse_args()
     if args.retransmit and args.convert != "negotiated":
         parser.error("--retransmit requires --convert negotiated")
-    if args.reinvite_from and not args.mixed_info_leg:
-        parser.error("--reinvite-from requires --mixed-info-leg")
+    if args.reinvite_from and not (args.mixed_info_leg or args.withdraw_telephone_event):
+        parser.error("--reinvite-from requires --mixed-info-leg or --withdraw-telephone-event")
     uac = args.directory / "p0-uac.xml"
     uas = args.directory / "p0-uas.xml"
     if args.withdraw_telephone_event:
-        withdraw_telephone_event(uac, uas)
+        withdraw_telephone_event(uac, uas, args.reinvite_from or "caller")
         return
     if args.mixed_info_leg == "callee":
         text = replace_once(uas.read_text(), '  <recv request="INVITE"/>', UAS_INVITE)

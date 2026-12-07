@@ -30,7 +30,8 @@ esac
 [[ $mixed_failover == 0 || ( $mixed_failover == 1 && -n $mixed_info_leg ) ]] || exit 2
 reinvite=()
 if [[ -n $reinvite_from ]]; then
-    [[ -n $mixed_info_leg && ( $reinvite_from == caller || $reinvite_from == callee ) ]] || exit 2
+    [[ ( -n $mixed_info_leg || $withdraw_event == 1 ) &&
+        ( $reinvite_from == caller || $reinvite_from == callee ) ]] || exit 2
     reinvite=(--reinvite-from "$reinvite_from")
 fi
 dtmf_notify=${LUMINOR_LAB_P2_DTMF_NOTIFY:-0}
@@ -377,7 +378,9 @@ for peer in "${rtp_peers[@]}"; do
     sed -i -e 's/rtpstream_audio_port/media_port/' \
         -e "s/rtp_stream=\"$peer.alaw,1,8\"/play_pcap_audio=\"$peer-rtp.pcap\"/" "$out/p0-$peer.xml"
 done
-if [[ $withdraw_event == 1 ]]; then python3 lab/sipp/add-info-dialog.py "$out" --withdraw-telephone-event; fi
+if [[ $withdraw_event == 1 ]]; then
+    python3 lab/sipp/add-info-dialog.py "$out" --withdraw-telephone-event "${reinvite[@]}"
+fi
 if [[ $dtmf == to-info ]]; then python3 lab/sipp/add-info-dialog.py "$out" --from-rtp; fi
 if [[ -n $mixed_info_leg ]]; then
     python3 lab/sipp/add-info-dialog.py "$out" --mixed-info-leg "$mixed_info_leg" "${reinvite[@]}"
@@ -630,7 +633,7 @@ if [[ $test_kernel == 1 ]]; then
     python3 "$repo/lab/rtpengine_ng.py" query "$call_id" > streams-active.json
     cat "$kernel_dir/list" > kernel-active.txt
     if [[ $withdraw_event == 1 ]]; then
-        sleep 4.8
+        sleep 7.8
         python3 "$repo/lab/rtpengine_ng.py" query "$call_id" > streams-after-reinvite.json
         cat "$kernel_dir/list" > kernel-after-reinvite.txt
     fi
@@ -656,7 +659,8 @@ before = kernel_pcma("streams-active.json", "kernel-active.txt")
 print(f"PASS: kernel forwarded PCMA on both filtered streams: {before}")
 if sys.argv[1] == "1":
     after = kernel_pcma("streams-after-reinvite.json", "kernel-after-reinvite.txt")
-    assert after.keys() == before.keys() and all(after[port] > count for port, count in before.items()), after
+    assert all(count == 200 for count in before.values()), before
+    assert after.keys() == before.keys() and all(count == 400 for count in after.values()), after
     print(f"PASS: kernel PCMA counters progressed after re-INVITE: {after}")
 PY
 fi
@@ -837,7 +841,7 @@ if [[ $withdraw_event == 1 ]]; then
     done
 fi
 info_check=()
-if [[ $withdraw_event == 1 ]]; then info_check=(--withdraw-telephone-event); fi
+if [[ $withdraw_event == 1 ]]; then info_check=(--withdraw-telephone-event "${reinvite[@]}"); fi
 if [[ $sip_info == 1 ]]; then info_check=(--verify-info); fi
 if [[ $dtmf == to-info ]]; then info_check=(--verify-info-from-rtp); fi
 if [[ -n $mixed_info_leg ]]; then info_check=(--mixed-info-leg "$mixed_info_leg" "${reinvite[@]}"); fi

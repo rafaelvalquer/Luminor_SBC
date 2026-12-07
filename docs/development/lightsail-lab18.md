@@ -20,6 +20,22 @@ sudo env LUMINOR_LAB_COLLECT_BASELINE=0 LUMINOR_LAB_P1_NUMBER=7000 \
   bash lab/run-p0-isolated.sh pcma /var/tmp/luminor-withdraw-kernel
 ```
 
+### Retirada de PT101 iniciada pelo tronco
+
+Use o mesmo comando de retirada, acrescentando `LUMINOR_LAB_P2_DTMF_REINVITE_FROM=callee`. O cenário mantém o padrão pelo chamador quando a variável está ausente. O verificador exige a direção correta nos dois diálogos, o 200 e ACK de cada INVITE, a presença de `telephone-event` somente na oferta e resposta iniciais e o BYE final.
+
+Em contêiner, a retirada pelo tronco passou com RTPengine lab25.2. As duas capturas em direções opostas foram rejeitadas quando o verificador recebeu o iniciador errado. Com a política de filtragem desativada, os sete pacotes PT101 por origem chegaram aos destinos depois da retirada e o verificador recusou o caso. O controle de DTMF misto preservou INFO e RFC 4733 e aprovou a recusa 488 seguida de renegociação compatível.
+
+As duas primeiras tentativas Lightsail interromperam a observação do kernel na chamada de controle. A primeira fez a segunda consulta NG depois do BYE. A segunda coletou a amostra inicial enquanto o re-INVITE recriava os fluxos. O cenário agora reserva intervalos para observar os contadores com a chamada ativa, fora da transição. A asserção exige PT8 com 200 pacotes por fluxo antes e 400 após, quando o caso usa kernel.
+
+A repetição na Lightsail usou OpenSIPS 3.6.10-1, daemon lab18.1 e DKMS 12.5.1.31-1. Passaram o tronco com SIP/TCP em userspace, o tronco com SIP/UDP em kernel e o controle do chamador com SIP/UDP em kernel. Nos três casos, os sete eventos PT101 por origem chegaram antes da retirada e zero foram entregues depois. Cada ponta recebeu 200 PCMA em cada trecho, sem duplicatas ou amostras ausentes. O kernel registrou 200 → 400 pacotes PT8 em ambos os fluxos nos dois casos. Cada chamada registrou quatro confirmações NG e terminou com zero sessões. As tabelas de kernel foram removidas, os snapshots do host conferiram e o Alpha permaneceu em HTTP 200.
+
+| Captura em `~/luminor-lab/packages/p2-withdraw-callee-2c8163e/verified.OlAiPQMx` | SHA-256 |
+| --- | --- |
+| `callee-userspace/call.pcap` | `f004508f2ef5f5a75a458bfae16dc2d425080d37ee7d7e534961dc33031e738e` |
+| `callee-kernel/call.pcap` | `643765898ffa341b559d333f5bbd30274879f1a9e9b04eb918af4f205dbc90b3` |
+| `caller-kernel/call.pcap` | `6e4cd041fe75236c72507ea6a2689ee2b93853e56eaecd10dbfa73ee4e9eaccb` |
+
 ## Systemd e demais regressões
 
 O instalador standalone recusou os 939 MiB pelo mínimo de 3.800 MiB de RAM utilizável. O modo de bancada `LUMINOR_LAB_P3_SERVICES_ONLY=1` instalou diretamente o pacote de configuração verificado e iniciou as duas unidades via systemd com `NetworkNamespacePath`. Cada processo usou o namespace dedicado e o PID de mídia executou o daemon Luminor. Uma chamada em userspace completou INVITE, ACK e BYE com 200 pacotes PCMA sem lacunas por ponta. O ensaio desligou as unidades. Uma unidade transitória com `DynamicUser=yes` e capabilities vazias recusou KERNEL porque `/proc/rtpengine/control` não era gravável.

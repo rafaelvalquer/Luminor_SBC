@@ -171,22 +171,22 @@ def check_reinvite_media(capture, uac, sbc, uas, initiator):
     print("PASS: compatible re-INVITE and ACK on both dialogs before DTMF, media ports changed to 21000 and 22000")
 
 
-def check_withdrawal(capture, rows, uac, sbc, uas, inbound, outbound):
+def check_withdrawal(capture, rows, inbound, outbound):
     sdp = read_signaling(capture, FIELDS, 'sdp && sip.CSeq.method == "INVITE"')
     events = read_signaling(capture, FIELDS, 'sdp.mime.type == "telephone-event" && sip.CSeq.method == "INVITE"')
     payloads = read_signaling(capture, FIELDS, 'sdp.media.format == "101" && sip.CSeq.method == "INVITE"')
     expected_events = set()
-    for sender, receiver, dialog in ((uac, sbc, inbound), (sbc, uas, outbound)):
-        sequences = list(dict.fromkeys(seq for src, dst, call_id, seq, method, status in rows
-                                       if (src, dst, call_id, method, status) == (sender, receiver, dialog, "INVITE", "")))
-        if len(sequences) != 2:
+    for dialog in (inbound, outbound):
+        invites = list(dict.fromkeys((src, dst, seq) for src, dst, call_id, seq, method, status in rows
+                                     if (call_id, method, status) == (dialog, "INVITE", "")))
+        if len(invites) != 2:
             raise ValueError(f"{dialog}: expected an initial INVITE and a re-INVITE")
-        for seq in sequences:
+        for index, (sender, receiver, seq) in enumerate(invites):
             exchange = {(sender, receiver, dialog, seq, "INVITE", ""),
                         (receiver, sender, dialog, seq, "INVITE", "200")}
             if not exchange.issubset(map(tuple, sdp)):
                 raise ValueError(f"{dialog}: missing SDP offer or answer for CSeq {seq}")
-            if seq == sequences[0]:
+            if index == 0:
                 expected_events.update(exchange)
     if set(map(tuple, events)) != expected_events or set(map(tuple, payloads)) != expected_events:
         raise ValueError("expected telephone-event only in the initial offer and answer on each dialog")
@@ -209,18 +209,19 @@ def main():
     args = parser.parse_args()
     if len({args.uac, args.sbc, args.uas}) != 3:
         parser.error("use three distinct IPv4 addresses")
-    if args.reinvite_from and not args.mixed_info_leg:
-        parser.error("--reinvite-from requires --mixed-info-leg")
+    if args.reinvite_from and not (args.mixed_info_leg or args.withdraw_telephone_event):
+        parser.error("--reinvite-from requires --mixed-info-leg or --withdraw-telephone-event")
     if args.retry_primary and (not args.mixed_info_leg or args.retry_primary in {args.uac, args.sbc, args.uas}):
         parser.error("--retry-primary requires mixed DTMF and a distinct IPv4 address")
     try:
         rows = read_signaling(args.capture)
         uac, sbc, uas = str(args.uac), str(args.sbc), str(args.uas)
         origins = {"caller": (uac, sbc), "callee": (sbc, uas)}
-        initiator = "caller" if args.withdraw_telephone_event else args.reinvite_from
+        initiator = args.reinvite_from or ("caller" if args.withdraw_telephone_event else None)
         ingress_origin, egress_origin = origins.get(initiator, (None, None))
-        inbound = check_leg(rows, uac, sbc, ingress_origin, "2" if args.reinvite_from == "caller" else None)
-        outbound = check_leg(rows, sbc, uas, egress_origin, "8" if args.reinvite_from == "callee" else None)
+        rejected = args.mixed_info_leg and args.reinvite_from
+        inbound = check_leg(rows, uac, sbc, ingress_origin, "2" if rejected == "caller" else None)
+        outbound = check_leg(rows, sbc, uas, egress_origin, "8" if rejected == "callee" else None)
         if inbound == outbound:
             raise ValueError("expected distinct SIP Call-IDs")
         retry_primary = str(args.retry_primary) if args.retry_primary else None
@@ -234,10 +235,10 @@ def main():
             check_mixed_info(args.capture, uac, sbc, uas, inbound, "caller", args.reinvite_from, retry_primary)
         elif args.mixed_info_leg == "callee":
             check_mixed_info(args.capture, uas, sbc, uac, outbound, "callee", args.reinvite_from, retry_primary)
-        if args.reinvite_from:
+        if rejected:
             check_reinvite_media(args.capture, uac, sbc, uas, uac if args.reinvite_from == "caller" else uas)
         if args.withdraw_telephone_event:
-            check_withdrawal(args.capture, rows, uac, sbc, uas, inbound, outbound)
+            check_withdrawal(args.capture, rows, inbound, outbound)
     except (OSError, subprocess.CalledProcessError, ValueError) as exc:
         print(f"FAIL: {exc}")
         return 1
