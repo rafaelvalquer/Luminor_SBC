@@ -12,10 +12,14 @@ var prometheusLabelEscape = strings.NewReplacer(`\`, `\\`, `"`, `\"`, "\n", `\n`
 
 func linuxMetrics(client *http.Client) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		var sample system.LinuxStatistics
+		var sample struct {
+			CPU        *system.LinuxCPUStatistics        `json:"cpu"`
+			Memory     system.LinuxMemoryStatistics      `json:"memory"`
+			Interfaces []system.LinuxInterfaceStatistics `json:"interfaces"`
+		}
 		status, err := agentRequest(r.Context(), client, "/v1/system/statistics", &sample)
-		if err != nil || status != http.StatusOK || sample.Memory.TotalBytes == 0 ||
-			sample.Memory.AvailableBytes > sample.Memory.TotalBytes || sample.Interfaces == nil ||
+		if err != nil || status != http.StatusOK || sample.CPU == nil || sample.Memory.TotalBytes == 0 ||
+			sample.Memory.AvailableBytes > sample.Memory.TotalBytes || len(sample.Interfaces) == 0 ||
 			len(sample.Interfaces) > system.MaxLinuxInterfaces {
 			jsonResponse(w, http.StatusServiceUnavailable, map[string]string{"error": "Linux statistics unavailable"})
 			return

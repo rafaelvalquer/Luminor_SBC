@@ -13,7 +13,7 @@ import (
 )
 
 func TestLinuxMetricsCredentialAndExposition(t *testing.T) {
-	const payload = `{"cpu":{"user":11,"idle":22,"io_wait":7},"memory":{"total_bytes":8192,"available_bytes":4096},` +
+	payload := `{"cpu":{"user":11,"idle":22,"io_wait":7},"memory":{"total_bytes":8192,"available_bytes":4096},` +
 		`"interfaces":[{"name":"edge\\\"0","receive_bytes":9007199254740993,"transmit_bytes":66}]}`
 	token := systemMetricsTokenPrefix + strings.Repeat("ab", 32)
 	dir := t.TempDir()
@@ -62,5 +62,15 @@ func TestLinuxMetricsCredentialAndExposition(t *testing.T) {
 	status = http.StatusServiceUnavailable
 	if response := request("/api/v1/system/metrics"); response.Code != 503 || strings.Contains(response.Body.String(), "# TYPE") {
 		t.Fatalf("an unavailable agent returned a Linux sample: %d %s", response.Code, response.Body.String())
+	}
+	status = http.StatusOK
+	for _, incomplete := range []string{
+		`{"memory":{"total_bytes":8192},"interfaces":[{"name":"lo"}]}`,
+		`{"cpu":{},"memory":{"total_bytes":8192},"interfaces":[]}`,
+	} {
+		payload = incomplete
+		if response := request("/api/v1/system/metrics"); response.Code != 503 || strings.Contains(response.Body.String(), "# TYPE") {
+			t.Fatalf("an incomplete response returned a Linux sample: %d %s", response.Code, response.Body.String())
+		}
 	}
 }
