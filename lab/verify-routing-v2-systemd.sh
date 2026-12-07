@@ -12,6 +12,8 @@ module_package=$(realpath -e -- "$2")
 module_sha=$3
 out=$(realpath -m -- "$4")
 pg=/usr/lib/postgresql/17/bin
+browser=${LUMINOR_LAB_SYSTEMD_BROWSER:-0}
+[[ $browser == 0 || ( $browser == 1 && $# == 4 && -n ${SUDO_USER:-} && $SUDO_USER != root ) ]]
 signaling=luminor-sbc-signaling.service
 media=luminor-sbc-media.service
 agent=luminor-routing-v2-lab-agent.service
@@ -36,6 +38,7 @@ if (( $# == 6 )); then
        $(dpkg-deb -f "$config_package" Architecture) == all ]]
 fi
 for tool in ip systemctl runuser curl python3 openssl tshark tcpdump sipp ffmpeg; do command -v "$tool" >/dev/null; done
+if [[ $browser == 1 ]]; then command -v socat >/dev/null; fi
 for tool in initdb pg_ctl createdb psql; do test -x "$pg/$tool"; done
 id luminor-agent >/dev/null
 getent group luminor-control >/dev/null
@@ -64,11 +67,12 @@ mkdir -m 0700 -- "$out"
 work=$(mktemp -d /var/lib/luminor-routing-v2.XXXXXXXX)
 ns=${work##*/}
 dropin=99-zz-$ns.conf
-ns_created= pg_started= api= engines_ready= units_written=
+ns_created= pg_started= api= bridge= engines_ready= units_written=
 nsrun() { ip netns exec "$ns" "$@"; }
 cleanup() {
     local status=$?
     set +e
+    if [[ $bridge ]]; then kill -TERM "$bridge"; wait "$bridge"; fi
     if [[ $api ]]; then kill -TERM "$api"; wait "$api"; fi
     if [[ $engines_ready ]]; then
         systemctl stop "$signaling" "$media" "$deploy" "$agent" || status=1
@@ -86,6 +90,7 @@ cleanup() {
 }
 sha256sum "$main_config/opensips.cfg" "$main_config/rtpengine.conf" > "$out/host-config-before.sha256"
 trap cleanup EXIT
+trap 'exit 129' HUP
 trap 'exit 130' INT
 trap 'exit 143' TERM
 chmod 0755 "$work"
@@ -150,7 +155,12 @@ GRANT SELECT ON luminor.configuration_revisions, luminor.configuration_validatio
 GRANT UPDATE (status, finished_at) ON luminor.configuration_deployments TO routing_lab_deploy;
 GRANT INSERT ON luminor.audit_events TO routing_lab_deploy;
 SQL
-password=$(openssl rand -hex 24)
+if [[ $browser == 1 ]]; then
+    read -r password
+    [[ $password =~ ^[[:xdigit:]]{48}$ ]]
+else
+    password=$(openssl rand -hex 24)
+fi
 printf '%s\n' "$password" | nsrun "$work/bin/luminor-admin-bootstrap" --username admin > "$out/bootstrap.log"
 printf 'postgresql://routing_lab_api@127.0.0.1/%s?sslmode=disable\n' "$PGDATABASE" > "$work/api-dsn"
 printf 'postgresql://routing_lab_deploy@127.0.0.1/%s?sslmode=disable\n' "$PGDATABASE" > "$work/deploy-dsn"
@@ -207,7 +217,9 @@ for unit in "$signaling" "$media" "$agent"; do
     [[ $pid != 0 && $(stat -Lc %i "/proc/$pid/ns/net") == "$(stat -Lc %i "/run/netns/$ns")" ]]
     printf '%s %s\n' "$unit" "$pid"
 done > "$out/units.txt"
-ip netns exec "$ns" "$work/bin/luminor-management-api" --agent-socket "/run/$ns-agent/control.sock" \
+web_args=()
+if [[ $browser == 1 ]]; then web_args=(--web-root "$bundle/web"); fi
+ip netns exec "$ns" "$work/bin/luminor-management-api" --agent-socket "/run/$ns-agent/control.sock" "${web_args[@]}" \
     --db-url-file "$work/api-dsn" --totp-key-file "$work/totp-key" > "$out/api.log" 2>&1 &
 api=$!
 for _ in {1..40}; do
@@ -215,5 +227,22 @@ for _ in {1..40}; do
     kill -0 "$api"
     sleep .1
 done
+if [[ $browser == 1 ]]; then
+    socket=$work/browser.sock
+    ip netns exec "$ns" socat "UNIX-LISTEN:$socket,mode=0600,user=$SUDO_USER,fork" TCP4:127.0.0.1:8080 \
+        > "$out/browser-bridge.log" 2>&1 &
+    bridge=$!
+    for _ in {1..40}; do
+        [[ ! -S $socket ]] || break
+        kill -0 "$bridge"
+        sleep .1
+    done
+    [[ -S $socket ]]
+    printf 'BROWSER_SOCKET %s\n' "$socket"
+fi
 printf '%s\n' "$password" | nsrun python3 "$repo/lab/check-routing-v2-deploy.py" \
     "$bundle/fixtures/p1-trunks.example.json" "$work/config/opensips.cfg" "$deploy" "$out" "${retry_args[@]}"
+if [[ $browser == 1 ]]; then
+    read -r -t 30 browser_result
+    [[ $browser_result == PASS ]]
+fi

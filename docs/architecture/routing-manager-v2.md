@@ -96,6 +96,26 @@ As três chamadas tiveram 200 pacotes PCMA por ponta, sem duplicatas ou amostras
 
 A primeira tentativa esgotou os 94 MiB de `/run` no `initdb` e foi limpa. A segunda parou por permissão do binário de laboratório após a extração; a terceira passou com a área de trabalho no SSD e os executáveis instalados com modo 0755. O Alpha respondeu HTTP 200 após cada execução. A produção V2 continua aguardando a política de egresso por NAP e a revisão da identidade por tentativa. [CI 47870535441](https://github.com/rafaelvalquer/Luminor_SBC/actions/runs/47870535441) · [CI 47870535641](https://github.com/rafaelvalquer/Luminor_SBC/actions/runs/47870535641)
 
+### Publicação e restauração pelo navegador
+
+O ensaio `run-04` usou o bundle de `1172fe9` com as duas flags do editor, OpenSIPS 3.6.10 com módulos lab26, RTPengine lab18.1 e PostgreSQL 17 descartável na Lightsail. O Chromium no Windows entrou pelo SSH, com um socket Unix de modo 0600 no servidor e o túnel restrito a `127.0.0.1:19090`. O banco e a API de teste rodaram no namespace sem rota padrão. O ensaio usou uma senha aleatória descartável em memória.
+
+Pelo editor, o administrador mudou o prefixo B de `9` para `96`, criou o rascunho `#3`, simulou com os dois hashes da revisão, validou e comparou com `#1`. As duas operações enviaram a geração aplicada e a autorização de reinício. Após cada HTTP 202, o navegador confirmou o estado aplicado. O executor systemd verificou a configuração ativa e executou a chamada. O logout devolveu 204 e o token revogado foi recusado com 401.
+
+O SHA-256 do perfil publicado é `af671df7965541ff7678994cf201ccf0218692019f9d74fc6d4f6eb5ff6ddf26`. O SHA-256 do artefato OpenSIPS é `c5627b9e264d52cd85b271f843a0942a8045e87955475f7b97f51077eb65dfbe`.
+
+| Etapa | From e Request-URI no INVITE | SHA-256 do PCAP |
+| --- | --- | --- |
+| Base `#1` | `6000`, `sip:7000@192.168.56.30:5060` | `038a7586cf7332629ceceb7f3a9060ce39750cc977b42ff226709749be2c2937` |
+| Publicação `#3` | `6100`, `sip:967000@192.168.56.31:5060` | `3fbd703c75443dd2d88e52c1c1717f7a8d7d1b9a52805b48cc597834b94cc883` |
+| Restauração `#1` | `6000`, `sip:7000@192.168.56.30:5060` | `2f2f6908777144ba6236e9340e426c1181993a21724821a6f272af31fc09b5c9` |
+
+Cada chamada entregou 200 pacotes PCMA por ponta, com tons corretos, zero duplicatas ou amostras ausentes e zero sessões NG após BYE. As evidências estão em `~/luminor-lab/packages/routing-v2-browser-systemd-1172fe9/run-04`. O SHA-256 de `deployment-state.json` é `73c8d46eba84f4c57ae288548c329a402425de26f983031a8b3d7f828099b9f9`. Rota padrão, interfaces, nftables, listeners, PIDs dos serviços administrativos e arquivos das engines conferiram antes e depois. A fila foi liberada, o namespace foi removido e o Alpha `6be1872` respondeu HTTP 200.
+
+Para repetir, use o empacotador Alpha com `VITE_ROUTING_V2=1` e `VITE_ROUTING_V2_DEPLOY=1`, e prepare o staging conforme o ensaio systemd. No Windows com Playwright instalado, passe ao script `node lab/verify-routing-v2-browser-deploy.cjs` um argumento com o comando SSH remoto. O comando deve executar, sob `flock -n ~/luminor-lab/aws-suite.lock`, `sudo -n env LUMINOR_LAB_SYSTEMD_BROWSER=1 bash lab/verify-routing-v2-systemd.sh` com o bundle extraído, o pacote lab26, seu SHA-256 e um diretório novo de evidências. O script escolhe a senha temporária, abre o túnel após confirmar o bind e aguarda a limpeza. O ensaio qualifica esse caminho com a engine estável. O Caller ID por tentativa continua sujeito aos gates do protótipo.
+
+As tentativas iniciais encontraram seletores ambíguos na escolha da revisão e na transição visual durante o rollback. O ensaio final identifica a opção pela revisão de origem e acompanha a conclusão por revisão e operação. Os 16 testes Playwright locais passaram no Chromium 158. O controle `api-control` repetiu publicação e rollback sem navegador, incluindo o 409 para a geração obsoleta e três chamadas com áudio e zero sessões NG finais.
+
 ## Políticas por NAP direta
 
 No contêiner Debian 13.7, 32 testes Python passaram. O OpenSIPS recebeu B formatado `66(00)`, verificou Digest sobre a URI original e encaminhou `sip:96600@192.168.56.33:5060` com A `6000`. A política compôs A sobre `7000` e substituiu a operação de B sobre o normalizado. A outra rota de teste devolveu 403 ante A final fora da lista, sem egresso ou sessão residual. A regressão conferiu rotas e grupos sem política, HMR e o plano vazio. A captura completa em `/var/tmp/luminor-v2-nap.7lSDBM/evidence-full/sip.pcap` tem SHA-256 `3b0a47393f90086997ede4c273951704f1fa88c47e8e91a9610a04af3c11f771`. O compilador extraído do pacote Debian preservou o SHA-256 legado `6cadd6ed64ed7403bd17be4c3d869a188c2df0ca19332fa9e021ba4a8e909870`.

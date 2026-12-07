@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import subprocess
 import sys
+import time
 
 
 def call(method, path, expected, payload=None, token=None):
@@ -32,11 +33,13 @@ def draft(profile, description, token):
     return revision
 
 
-def publish(operation, revision, active, executor, configuration, token):
+def publish(operation, revision, active, executor, configuration, token, requested=None):
     expected = active["id"] if active else 0
-    requested = call("POST", "config/" + operation, 202, {
-        "revision_id": revision["id"], "restart_authorized": True, "expected_active_deployment_id": expected,
-    }, token)
+    if requested is None:
+        requested = call("POST", "config/" + operation, 202, {
+            "revision_id": revision["id"], "restart_authorized": True, "expected_active_deployment_id": expected,
+        }, token)
+    assert requested["operation"] == operation and requested["revision_id"] == revision["id"], requested
     assert requested["status"] == "pending", requested
     queued = call("GET", "config/deployments", 200, token=token)
     assert queued["latest"]["id"] == requested["id"] and queued["latest"]["status"] == "pending", queued
@@ -50,6 +53,17 @@ def publish(operation, revision, active, executor, configuration, token):
     assert hashlib.sha256(configuration.read_bytes()).hexdigest() == revision["opensips_sha256"], applied
     print(f"PASS {operation}: deployment {applied['id']}, revision {revision['id']}, {revision['opensips_sha256']}", flush=True)
     return applied
+
+
+def wait_for_browser_request(active, token):
+    until = time.monotonic() + 120
+    while time.monotonic() < until:
+        state = call("GET", "config/deployments", 200, token=token)
+        assert state["active"] == active, state
+        if state["latest"]["id"] != active["id"]:
+            return state["latest"]
+        time.sleep(.25)
+    raise RuntimeError("No browser deployment request received")
 
 
 def wire_call(directory, address, uri, from_user):
@@ -164,6 +178,7 @@ def draft_with_compatibility_check(legacy, active, token, configuration, manifes
 def main():
     fixture, configuration, executor, out, *retry = sys.argv[1:]
     manifest = Path(retry[0]) if retry else None
+    browser = os.environ.get("LUMINOR_LAB_SYSTEMD_BROWSER") == "1"
     out = Path(out)
     configuration = Path(configuration)
     legacy = json.loads(Path(fixture).read_text(encoding="utf-8"))
@@ -182,7 +197,13 @@ def main():
         applied_base = publish("publish", baseline, None, executor, configuration, token)
         wire_call(out / "baseline", "192.168.56.30", baseline_decision["selected"]["uri"], "6000")
 
-        if manifest is None:
+        requested = None
+        if browser:
+            seed = draft(v2_profile(legacy), "Routing V2 browser source", token)
+            requested = wait_for_browser_request(applied_base, token)
+            candidate = call("GET", f"config/versions/{requested['revision_id']}", 200, token=token)
+            assert candidate["id"] > seed["id"] and candidate["description"] == "Routing V2 browser draft", candidate
+        elif manifest is None:
             candidate = draft(v2_profile(legacy), "Routing V2 systemd candidate", token)
         else:
             candidate, base_generation = draft_with_compatibility_check(legacy, applied_base, token, configuration, manifest)
@@ -199,6 +220,8 @@ def main():
             ("operator_b", "6100", "97000", "192.168.56.31"),
             ("operator_c", "6300", "77000", "192.168.56.32"),
         ]
+        if browser:
+            expected = [("operator_b", "6100", "967000", "192.168.56.31")]
         for attempt, (trunk, a, b, address) in zip(decision["attempts"], expected, strict=True):
             assert (attempt["outbound"], attempt["a"], attempt["b"]) == (trunk, a, b), attempt
             assert attempt["uri"] == f"sip:{b}@{address}:5060", attempt
@@ -207,7 +230,7 @@ def main():
         assert (decision["a"]["egress"], decision["b"]["egress"]) == (first_attempt["a"], first_attempt["b"]), decision
         decision_file = out / "routing-v2-decision.json"
         decision_file.write_text(json.dumps(decision, indent=2) + "\n")
-        applied_v2 = publish("publish", candidate, applied_base, executor, configuration, token)
+        applied_v2 = publish("publish", candidate, applied_base, executor, configuration, token, requested)
         if manifest is None:
             wire_call(out / "candidate", "192.168.56.31", first_attempt["uri"], first_attempt["a"])
         else:
@@ -217,12 +240,16 @@ def main():
             subprocess.run([sys.executable, str(script), str(out / "candidate"), "7000", str(decision_file)],
                            check=True, timeout=90)
 
-        stale = call("POST", "config/rollback", 409, {
-            "revision_id": baseline["id"], "restart_authorized": True,
-            "expected_active_deployment_id": applied_base["id"],
-        }, token)
-        assert stale["code"] == "active_deployment_changed", stale
-        restored = publish("rollback", baseline, applied_v2, executor, configuration, token)
+        requested = None
+        if browser:
+            requested = wait_for_browser_request(applied_v2, token)
+        else:
+            stale = call("POST", "config/rollback", 409, {
+                "revision_id": baseline["id"], "restart_authorized": True,
+                "expected_active_deployment_id": applied_base["id"],
+            }, token)
+            assert stale["code"] == "active_deployment_changed", stale
+        restored = publish("rollback", baseline, applied_v2, executor, configuration, token, requested)
         wire_call(out / "rollback", "192.168.56.30", baseline_decision["selected"]["uri"], "6000")
         if manifest is not None:
             rollback_generation = signaling_generation(manifest)
