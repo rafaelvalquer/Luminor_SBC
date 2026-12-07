@@ -380,3 +380,12 @@ O protótipo privado `d71d384` usa dois processos e o `FAST_LOCK` real do OpenSI
 ASan, UBSan e a revisão independente confirmaram o recorte da fixture. Foram seis admissões, quatro concessões para submissão, duas continuações, quatro cancelamentos e seis frames liberados. O controle REFER nativo voltou a terminar com zero entidades e tuplas. O manifesto em `/var/tmp/luminor-v2-reservation.S9GXCNm1` tem SHA-256 `3042969b47d557da089ef781182e829b95eab6fc018d13116db234bb4627cb2a`. O PCAP do controle tem SHA-256 `6845dad7bdba93fd28f4db017ef25ef557c1247c3976518c2a05a852f414d1d4`.
 
 A concessão permite chamar o provedor. A transmissão pode coincidir com um BYE após a concessão. A fixture mantém uma marca de CSeq por diálogo. Repetição de resposta na mesma transação SIP, ancestralidade de locks nativos, expiração, perda do processo dono e consumo efetivo do retorno do TM exigem provas próprias antes da promoção.
+
+
+### Ancestralidade dos locks no REFER nativo
+
+O checkpoint privado `5303e15` instrumentou o REFER saudável de uma tupla. O diálogo completou a transferência e terminou com zero entidades e tuplas. Onze marcos delimitaram a aquisição do bucket lógico da ponte, a permanência do lock durante o envio e a liberação no retorno. A verificação de ancestralidade total encontrou três liberações no módulo de entidades sem aquisição correspondente no histórico do worker e retornou código 1.
+
+A revisão independente confirmou a decisão de manter o piloto desabilitado. A instrumentação cobre os acessos físicos que intercepta nos dois módulos. Ainda é necessário comprovar a cobertura no código pré-processado e nos módulos carregados, incluindo wrappers e auxiliares. A análise precisa rastrear a posse própria ou emprestada e a liberação pelo dono em cada epílogo. O delimitador em avaliação vincula uma única autorização à rota direta de REFER e deve invalidá-la em reentrada. A prova do lock lógico fica registrada e a ancestralidade completa continua pendente em QG5.
+
+O manifesto privado em `/var/tmp/luminor-v2-notify-wire.tnUhTJqq/ancestry-1` tem SHA-256 `fe0f0de452a1651a5dae3c367062fb9ae009f3e1a07cd0a198dd744394b010f1`. O PCAP saudável tem SHA-256 `9e9c8337aba613d104f7d2411fd38d072bfdeb0c204ca8da664fd536b49764e2`.
