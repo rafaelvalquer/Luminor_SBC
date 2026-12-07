@@ -22,7 +22,7 @@ LOCAL_REJECT_MODES = ("reject-offer", "reject-codec", "relay-timeout")
 BAD_ANSWERS = ("answer-plain", "answer-bad-key", "answer-empty")
 TERMINATING_REINVITES = ("answer-timeout", *BAD_ANSWERS, "answer-silent", "answer-481")
 REVERSE_BAD_ANSWERS = tuple(f"reverse-{mode}" for mode in BAD_ANSWERS)
-REVERSE_REINVITES = ("reverse", "reverse-change", "reverse-flow-closed", *REVERSE_BAD_ANSWERS)
+REVERSE_REINVITES = ("reverse", "reverse-change", "reverse-flow-closed", "reverse-withdraw", *REVERSE_BAD_ANSWERS)
 MEDIA_CHANGE_MODES = ("compatible-change", "reverse-change")
 REKEY_AUDIO_PREFIX = b"\xd5" * 16
 
@@ -210,6 +210,11 @@ def with_dtmf(sdp, payload):
     )
 
 
+def without_dtmf(sdp, payload):
+    sdp = re.sub(rf"^(m=audio \d+ RTP/SAVP 8) {payload}\r$", r"\1\r", sdp, flags=re.M)
+    return re.sub(rf"^a=(?:rtpmap|fmtp):{payload} [^\r\n]+\r\n", "", sdp, flags=re.M)
+
+
 def dtmf_media(media, destination, incoming, outgoing, peer, payload, digit, duration, first_sequence):
     samples = Path(f"{peer}.alaw").read_bytes()
     events = []
@@ -250,6 +255,16 @@ def dtmf_media(media, destination, incoming, outgoing, peer, payload, digit, dur
     if min(early_audio, late_audio) < 15:
         raise RuntimeError(f"expected PCMA before and after DTMF, received {early_audio}/{late_audio}")
     return events
+
+
+def probe_withdrawal(media, destination, incoming, outgoing, peer, payload, *, withdrawn):
+    digit, remote_digit = (5, 9) if peer == "uac" else (9, 5)
+    events = dtmf_media(media, destination, incoming, outgoing, peer, payload, digit, 100, 600 if withdrawn else 200)
+    expected = [] if withdrawn else [(remote_digit, duration) for duration in (160, 320, 480, 640, 800, 800, 800)]
+    received = [(content[0], struct.unpack_from("!H", content, 2)[0]) for _, _, _, content in events]
+    if received != expected:
+        raise RuntimeError(f"unexpected authenticated event packets after withdrawal={withdrawn}: {received}")
+    print(f"PASS: SRTP PT{payload}, seven sent and {len(received)} received, withdrawal={withdrawn}")
 
 
 def exercise_dtmf(media, destination, incoming, outgoing, payload, connection, stream, address, dialog, *, caller,
@@ -365,7 +380,10 @@ def run(address, signaling_port, sbc, answer_mode, reinvite, tls_dir, media_dela
                 raise RuntimeError("expected the authorized From URI on the egress leg")
             ip = re.search(r"^c=IN IP4 ([0-9.]+)\r?$", offer, re.M)
             protocol = "RTP/AVP" if answer_mode == "rtp" else "RTP/SAVP"
-            payload = dtmf_payload(offer) if dtmf_info_leg else None
+            withdraw = reinvite == "reverse-withdraw"
+            payload = dtmf_payload(offer) if dtmf_info_leg or withdraw else None
+            if withdraw and payload != 101:
+                raise RuntimeError("expected initial PT101 in the destination offer")
             if dtmf_info_leg and (payload is None) != (dtmf_info_leg == "callee"):
                 raise RuntimeError("unexpected telephone-event negotiation in callee offer")
             extra = "" if payload is None else f" {payload}"
@@ -415,6 +433,8 @@ def run(address, signaling_port, sbc, answer_mode, reinvite, tls_dir, media_dela
             if expected_from and ack["from"] != headers["from"]:
                 raise RuntimeError("expected the same egress From in ACK")
             Path("received-uas.alaw").write_bytes(exchange_tones(media, destination, incoming, outgoing, "uas", delay=media_delay))
+            if withdraw:
+                probe_withdrawal(media, destination, incoming, outgoing, "uas", payload, withdrawn=False)
             if dtmf_info_leg and not reinvite:
                 exercise_dtmf(media, destination, incoming, outgoing, payload, connection, stream, address,
                               {**headers, "to": ack["to"]}, caller=False)
@@ -472,6 +492,8 @@ def run(address, signaling_port, sbc, answer_mode, reinvite, tls_dir, media_dela
                 target = headers["contact"].split("<", 1)[1].split(">", 1)[0]
                 contact = f"<sips:7000@{address}:5061>"
                 reoffer = re.sub(r"^o=(\w+) 1 1 ", r"o=\1 1 2 ", answer, flags=re.M)
+                if withdraw:
+                    reoffer = without_dtmf(reoffer, payload)
                 old_media, old_outgoing = media, outgoing
                 if reinvite == "reverse-change":
                     media, reoffer, outgoing = change_media(resources, media, reoffer, outgoing,
@@ -504,7 +526,10 @@ def run(address, signaling_port, sbc, answer_mode, reinvite, tls_dir, media_dela
                 else:
                     if dtmf_info_leg and dtmf_payload(reanswer) != payload:
                         raise RuntimeError("re-INVITE changed the callee telephone-event mapping")
-                    report = re.search(rf"^m=audio ([1-9][0-9]*) {protocol} 8{extra}\r?$", reanswer, re.M)
+                    if withdraw and dtmf_payload(reanswer) is not None:
+                        raise RuntimeError("destination re-INVITE answer retained telephone-event")
+                    updated_payloads = "" if withdraw else extra
+                    report = re.search(rf"^m=audio ([1-9][0-9]*) {protocol} 8{updated_payloads}\r?$", reanswer, re.M)
                     rekey = re.search(r"^a=crypto:\d+ AES_CM_128_HMAC_SHA1_80 inline:([A-Za-z0-9+/=]+)", reanswer, re.M)
                     if not report or bool(rekey) != bool(inbound) or f"c=IN IP4 {sbc}\r\n" not in reanswer:
                         raise RuntimeError(f"expected anchored {protocol} answer to destination re-INVITE")
@@ -514,10 +539,12 @@ def run(address, signaling_port, sbc, answer_mode, reinvite, tls_dir, media_dela
                     send_request(connection, address, origin, contact, headers["call-id"],
                                  "ACK", target, reheaders["to"], 20)
                     next_destination = sbc, int(report[1])
-                    first_sequence = 300 if dtmf_info_leg else 200
+                    first_sequence = 400 if withdraw else 300 if dtmf_info_leg else 200
                     after = exchange_tones(media, next_destination, incoming, outgoing, "uas", first_sequence,
                                            delay=media_delay, mark_start=bool(dtmf_info_leg))
                     Path("received-uas-reinvite.alaw").write_bytes(after)
+                    if withdraw:
+                        probe_withdrawal(media, next_destination, incoming, outgoing, "uas", payload, withdrawn=True)
                     if dtmf_info_leg:
                         exercise_dtmf(media, next_destination, incoming, outgoing, payload, connection, stream,
                                       address, {**headers, "to": origin}, caller=False, reinvite=reinvite)
@@ -592,7 +619,8 @@ def run_caller(address, sbc, signaling_port, expect_rejection, offer_mode, reinv
         offer += "m=video 21002 RTP/AVP 31\r\na=rtpmap:31 H261/90000\r\n"
     elif offer_mode == "empty":
         offer = ""
-    if dtmf_info_leg == "callee":
+    withdraw = reinvite == "reverse-withdraw"
+    if dtmf_info_leg == "callee" or withdraw:
         offer = with_dtmf(offer, 101)
     with ExitStack() as resources, socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as media:
         connection = resources.enter_context(socket.create_connection((sbc, signaling_port), 10))
@@ -630,8 +658,8 @@ def run_caller(address, sbc, signaling_port, expect_rejection, offer_mode, reinv
                 raise RuntimeError("expected the original From and tag on the ingress leg")
             print("PASS: ingress response preserved the original From URI and tag")
         ip = re.search(r"^c=IN IP4 ([0-9.]+)\r?$", answer, re.M)
-        payload = dtmf_payload(answer) if dtmf_info_leg else None
-        if (dtmf_info_leg == "callee" and payload != 101) or (dtmf_info_leg == "caller" and payload is not None):
+        payload = dtmf_payload(answer) if dtmf_info_leg or withdraw else None
+        if ((dtmf_info_leg == "callee" or withdraw) and payload != 101) or (dtmf_info_leg == "caller" and payload is not None):
             raise RuntimeError("unexpected telephone-event negotiation in caller answer")
         extra = "" if payload is None else f" {payload}"
         port = re.search(rf"^m=audio ([1-9][0-9]*) {protocol} 8{extra}\r?$", answer, re.M)
@@ -644,6 +672,8 @@ def run_caller(address, sbc, signaling_port, expect_rejection, offer_mode, reinv
         uri = headers["contact"].split("<", 1)[1].split(">", 1)[0]
         send(connection, "ACK", uri, headers["to"], 1)
         Path("received-uac.alaw").write_bytes(exchange_tones(media, destination, incoming, outgoing, "uac"))
+        if withdraw:
+            probe_withdrawal(media, destination, incoming, outgoing, "uac", payload, withdrawn=False)
         if reinvite == "reverse-flow-closed":
             raw = resources.enter_context(socket.create_connection((sbc, signaling_port), 3))
             alternate = resources.enter_context(tls_context(tls_dir, "uac").wrap_socket(raw, server_hostname="sbc"))
@@ -734,13 +764,18 @@ def run_caller(address, sbc, signaling_port, expect_rejection, offer_mode, reinv
             method, reheaders, reoffer = message(dialog_stream)
             if dtmf_info_leg and dtmf_payload(reoffer) != payload:
                 raise RuntimeError("re-INVITE changed the caller telephone-event mapping")
-            report = re.search(rf"^m=audio ([1-9][0-9]*) {protocol} 8{extra}\r?$", reoffer, re.M)
+            if withdraw and dtmf_payload(reoffer) is not None:
+                raise RuntimeError("caller re-INVITE offer retained telephone-event")
+            updated_payloads = "" if withdraw else extra
+            report = re.search(rf"^m=audio ([1-9][0-9]*) {protocol} 8{updated_payloads}\r?$", reoffer, re.M)
             rekey = re.search(r"^a=crypto:(\d+) AES_CM_128_HMAC_SHA1_80 inline:([A-Za-z0-9+/=]+)", reoffer, re.M)
             if method != "INVITE" or reheaders["call-id"] != call_id or not report or bool(rekey) == plain or f"c=IN IP4 {sbc}\r\n" not in reoffer:
                 raise RuntimeError(f"expected anchored {protocol} offer in the caller dialog")
             if rekey and rekey[2] != crypto[1]:
                 incoming = Session(Policy(base64.b64decode(rekey[2], validate=True), Policy.SSRC_ANY_INBOUND))
             reanswer = offer.replace("o=sdes 1 1 ", "o=sdes 1 2 ")
+            if withdraw:
+                reanswer = without_dtmf(reanswer, payload)
             if rekey:
                 reanswer = reanswer.replace("a=crypto:1 ", f"a=crypto:{rekey[1]} ")
             if reinvite == "reverse-change":
@@ -763,10 +798,12 @@ def run_caller(address, sbc, signaling_port, expect_rejection, offer_mode, reinv
                 print("PASS: authenticated and decrypted 200 PCMA packets over SRTP")
                 return
             next_destination = sbc, int(report[1])
-            first_sequence = 300 if dtmf_info_leg else 200
+            first_sequence = 400 if withdraw else 300 if dtmf_info_leg else 200
             after = exchange_tones(media, next_destination, incoming, outgoing, "uac", first_sequence,
                                    mark_start=bool(dtmf_info_leg))
             Path("received-uac-reinvite.alaw").write_bytes(after)
+            if withdraw:
+                probe_withdrawal(media, next_destination, incoming, outgoing, "uac", payload, withdrawn=True)
             if dtmf_info_leg:
                 exercise_dtmf(media, next_destination, incoming, outgoing, payload, connection, stream,
                               address, headers, caller=True, reinvite=reinvite)
@@ -826,6 +863,9 @@ if __name__ == "__main__":
         parser.error("direct TLS fixtures do not exercise caller-initiated terminations")
     if args.reinvite == "reverse-flow-closed" and not args.tls_dir:
         parser.error("reverse-flow-closed requires direct TLS")
+    if args.reinvite == "reverse-withdraw" and (args.rtp_caller or args.answer_mode != "secure" or
+                                               args.offer_mode != "secure" or args.expect_rejection):
+        parser.error("reverse-withdraw requires SDES on both legs")
     if args.rtp_caller and (not args.caller or
                             (args.reinvite not in ("compatible", "reverse", *MEDIA_CHANGE_MODES) and not args.dtmf_info_leg) or
                             args.offer_mode != "secure" or args.expect_rejection):

@@ -14,6 +14,7 @@ case $mode in
     *) exit 2 ;;
 esac
 [[ $offer == secure || $mode == sdes-ingress || $mode == sdes-both ]] || exit 2
+[[ $reinvite != reverse-withdraw || ( $mode == sdes-both && $offer == secure ) ]] || exit 2
 [[ -z $dtmf_info_leg || ( ( $dtmf_info_leg == caller || $dtmf_info_leg == callee ) &&
     $mode == sdes-* && ( $reinvite == 0 || $reinvite == compatible-change || $reinvite == reverse-change ) &&
     $caller_id == 0 && $offer == secure ) ]] || exit 2
@@ -71,6 +72,8 @@ if sys.argv[2].startswith("sdes-"):
     profile["media_profiles"] = {"secure": {"caller": caller, "callee": callee, "allowed_codecs": ["PCMA"]}}
     if sys.argv[4]:
         profile["media_profiles"]["secure"]["dtmf_info_leg"] = sys.argv[4]
+    if sys.argv[5] == "reverse-withdraw":
+        profile["media_profiles"]["secure"]["strict_rtp_payloads"] = True
     profile["routes"][0]["media_profile"] = "secure"
 (directory / "profile.json").write_text(json.dumps(profile))
 PY

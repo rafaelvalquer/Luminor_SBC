@@ -36,6 +36,20 @@ A repetição na Lightsail usou OpenSIPS 3.6.10-1, daemon lab18.1 e DKMS 12.5.1.
 | `callee-kernel/call.pcap` | `643765898ffa341b559d333f5bbd30274879f1a9e9b04eb918af4f205dbc90b3` |
 | `caller-kernel/call.pcap` | `6e4cd041fe75236c72507ea6a2689ee2b93853e56eaecd10dbfa73ee4e9eaccb` |
 
+### Retirada de PT101 com SDES nas duas pernas
+
+Execute `LUMINOR_LAB_MODULE_DIR="$modules" LUMINOR_LAB_SDES_REINVITE=reverse-withdraw bash lab/run-p1-tls-isolated.sh "$out" sdes-both` em fila exclusiva. O cenário negocia PT101 no INVITE inicial e o retira no re-INVITE enviado pelo tronco. Os endpoints exigem SDP sem PT101 nas duas pernas após a troca, ACK no diálogo e áudio PCMA autenticado. A captura verifica os sete números de sequência emitidos por ponta em cada fase. O verificador associa cada resposta NG ao cookie do pedido, ao comando e à mesma sessão do relay.
+
+Passaram o contêiner com lab25.2 e a Lightsail com lab18.1, OpenSIPS 3.6.10-1 e TLS 1.3. Cada ponta enviou sete eventos antes e sete depois. Recebeu sete antes e zero depois. Foram autenticados 200 PCMA por ponta antes e após a renegociação, com 20 de 20 janelas de tom nos quatro trechos. As duas ofertas e as duas respostas ao NG confirmaram a política. O BYE deixou zero sessões. Na VM, interfaces, rota, listeners, regras de firewall e PIDs conferiram, a fila foi liberada e o Alpha respondeu HTTP 200. A verificação adicional consultou o arquivo NG no diretório da suíte após o coletor externo procurar no subdiretório errado. O ensaio usou o perfil padrão em userspace.
+
+No controle do contêiner com o filtro desativado, cada receptor autenticou sete eventos pós-retirada e a fixture recusou o resultado. O controle de DTMF misto com re-INVITE e troca de porta também passou.
+
+| Captura | SHA-256 |
+| --- | --- |
+| `~/luminor-lab/packages/p2-sdes-withdraw-7151f58/verified.nfp4vtrp/withdraw/call/call.pcap` | `8cf72d82ef597342a15eb33392515201c3f275e7bc10f522aaedec9023da9057` |
+| Contêiner `/var/tmp/luminor-sdes-withdraw.5S6y3TOm/verified/call/call.pcap` | `448629031f94b3daccb7d3cde277b1e65968e6bb3c88cfb20cefcbc29762cfe6` |
+| Controle sem filtro no contêiner `/var/tmp/luminor-sdes-withdraw.5S6y3TOm/unfiltered/call/call.pcap` | `c86c103a2538d5cc0d0b093a0c8baf95fa6da567689e8ee3ba0ef6f8bdd717db` |
+
 ## Systemd e demais regressões
 
 O instalador standalone recusou os 939 MiB pelo mínimo de 3.800 MiB de RAM utilizável. O modo de bancada `LUMINOR_LAB_P3_SERVICES_ONLY=1` instalou diretamente o pacote de configuração verificado e iniciou as duas unidades via systemd com `NetworkNamespacePath`. Cada processo usou o namespace dedicado e o PID de mídia executou o daemon Luminor. Uma chamada em userspace completou INVITE, ACK e BYE com 200 pacotes PCMA sem lacunas por ponta. O ensaio desligou as unidades. Uma unidade transitória com `DynamicUser=yes` e capabilities vazias recusou KERNEL porque `/proc/rtpengine/control` não era gravável.

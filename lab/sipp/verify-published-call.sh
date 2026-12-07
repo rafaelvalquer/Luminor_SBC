@@ -53,7 +53,7 @@ if [[ $dtmf_info_leg ]]; then
     capture_filter+=' or tcp port 5071'
     if [[ $reinvite == compatible-change ]]; then capture_filter+=' or tcp port 5070'; fi
 fi
-if [[ $reinvite == relay-timeout || $reinvite == answer-* || $reinvite == reverse-answer-* || $reinvite == peer-reject* ]]; then
+if [[ $reinvite == relay-timeout || $reinvite == answer-* || $reinvite == reverse-answer-* || $reinvite == peer-reject* || $reinvite == reverse-withdraw ]]; then
     [[ $transport == tls && $sdes == 1 && $sdes_caller == 1 && $reject_sdes == 0 ]]
 elif [[ $reinvite == compatible || $reinvite == compatible-change || $reinvite == reverse || $reinvite == reverse-change ]]; then
     [[ $transport == tls && ( $sdes == 1 || $sdes_caller == 1 ) && $reject_sdes == 0 ]]
@@ -161,6 +161,48 @@ callee=
 kill -TERM "$capture"
 wait "$capture"
 capture=
+if [[ $reinvite == reverse-withdraw ]]; then
+    tshark -n -r call.pcap -d udp.port==21000,rtp -d udp.port==22000,rtp -Y 'rtp.p_type == 101' \
+        -T fields -e ip.src -e ip.dst -e rtp.seq -e udp.length > dtmf-withdraw-sdes.tsv
+    awk -v caller="$uac" -v callee="$uas" -v relay="$sbc" '
+        $4 != 34 { exit 1 }
+        ($1 == caller || $1 == callee) && $2 == relay {
+            if ($3 >= 275 && $3 <= 281) sent_before[$1, $3]++
+            else if ($3 >= 675 && $3 <= 681) sent_after[$1, $3]++
+            else exit 1
+            next
+        }
+        $1 == relay && ($2 == caller || $2 == callee) { forwarded[$2]++; next }
+        { exit 1 }
+        END {
+            for (i = 275; i <= 281; i++) {
+                if (sent_before[caller, i] != 1 || sent_before[callee, i] != 1 ||
+                    sent_after[caller, i + 400] != 1 || sent_after[callee, i + 400] != 1) exit 1
+            }
+            if (forwarded[caller] != 7 || forwarded[callee] != 7) exit 1
+        }' dtmf-withdraw-sdes.tsv
+    tshark -n -r call.pcap -Y 'udp.port == 2223' -T fields -e udp.dstport -e udp.payload |
+        python3 -c 'import re
+import sys
+
+requests, confirmed = {}, set()
+for line in sys.stdin:
+    port, packet = line.split()
+    cookie, _, body = bytes.fromhex(packet).partition(b" ")
+    if port == "2223":
+        command = re.search(rb"7:command(?:5:(offer)|6:(answer))", body)
+        session = re.search(rb"7:call-id([0-9]+):", body)
+        if command and session:
+            call_id = body[session.end():session.end() + int(session[1])]
+            requests[cookie] = (call_id, command[1] or command[2])
+    elif b"15:strict-payloadsi1e" in body and b"6:result2:ok" in body:
+        confirmed.add(cookie)
+sessions = {call_id for call_id, _ in requests.values()}
+commands = [command for _, command in requests.values()]
+if len(sessions) != 1 or commands != [b"offer", b"answer"] * 2 or requests.keys() != confirmed:
+    raise SystemExit("expected strict replies to both offer/answer pairs for the same NG session")'
+    echo 'PASS: SRTP PT101 withdrawn on both legs, with four strict NG confirmations'
+fi
 if [[ $dtmf_info_leg ]]; then
     rfc_peer=$uac sent=8 received=14 rfc_port=21000 rfc_secure=$sdes_caller
     if [[ $dtmf_info_leg == caller ]]; then rfc_peer=$uas sent=14 received=8 rfc_port=22000 rfc_secure=$sdes; fi
@@ -250,7 +292,7 @@ python3 "$scenarios/check-pcma-tones.py" received-uac.wav received-uas.wav | tee
 if [[ $reinvite == compatible || $reinvite == compatible-change ]]; then
     grep -F 'PASS: caller acknowledged re-INVITE and received 200 more PCMA packets' uac.log
     grep -F 'PASS: destination received and acknowledged re-INVITE and received 200 more PCMA packets' uas.log
-elif [[ $reinvite == reverse || $reinvite == reverse-change ]]; then
+elif [[ $reinvite == reverse || $reinvite == reverse-change || $reinvite == reverse-withdraw ]]; then
     grep -F 'PASS: caller answered destination re-INVITE and received 200 more PCMA packets' uac.log
     grep -F 'PASS: destination initiated re-INVITE and received 200 more PCMA packets' uas.log
 elif [[ $reinvite == reverse-answer-* ]]; then
