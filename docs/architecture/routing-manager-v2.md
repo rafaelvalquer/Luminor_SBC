@@ -65,8 +65,31 @@ Em 07/12/2026, `lab/verify-routing-v2-runtime.py` verificou dez decisões comple
 - Dez decisões com HMR, SHA-256 `caa79c2e1dadebbd7c507030a1cbdd69fab6ca73e840958d2f54fe10acf1f7dc`.
 - Plano vazio, SHA-256 `6721bd0e00c254e4cab2aad0593e1cb96a05ad119716db1f056d24362084ddd2`.
 
-O fluxo de operação com units systemd e a aplicação seguida de chamada e rollback do mesmo candidato ainda exigem validação. `VITE_ROUTING_V2=1` habilita o editor em builds de ensaio e `VITE_ROUTING_V2_DEPLOY=1` habilita as ações de publicação nesse editor. Ambas as flags permanecem opt-in.
+`VITE_ROUTING_V2=1` habilita o editor em builds de ensaio e `VITE_ROUTING_V2_DEPLOY=1` habilita as ações de publicação nesse editor. Ambas as flags permanecem opt-in.
 
 A build com as duas flags passou em 13 testes Playwright. Em contêiner sem rede externa, Chromium acessou o frontend estático servido pela API Go, editou e compilou um rascunho no PostgreSQL 17, conferiu a simulação pelos hashes e encerrou a sessão. A compilação usada pela API teve SHA-256 `19bdca4c5beffa84bd831e2090ccde5ffae0fe5dd3b4db758f2d9fdfa8dd1fe8`. O teste `TestDeploymentGeneration` usou o mesmo PostgreSQL descartável para provar concorrência entre pedidos e recusa da geração antiga após A → B → A.
 
+O commit `e65fe3f` está publicado nas duas branches. Na Lightsail, o preflight sob `aws-suite.lock` usou `systemd-run` com `NetworkNamespacePath`, `BindReadOnlyPaths` e `ProtectSystem=strict`. A unidade enxergou apenas loopback, não havia rota padrão e o arquivo usado para confirmar o bind não apareceu no diretório de configuração do host. A unidade e o namespace eram temporários. O Alpha respondeu HTTP 200 em `127.0.0.1:8080`. O staging em `~/luminor-lab/packages/routing-v2-systemd-e65fe3f` passou em `sha256sum --check SHA256SUMS`.
+
+| Arquivo de homologação | SHA-256 |
+| --- | --- |
+| `source.tar` | `29a12aeb246c86eab36f25bcccd5d7d83b727851aa90626a558f935b4fa7e30b` |
+| `bin-linux-amd64.tar.gz` | `9caa06f5ac3d1df45b6bf22437ae75aab0f25b02353eba70e512c66c2a43e632` |
+
+## Homologação do ciclo systemd
+
+Em 07/12/2026, `lab/verify-routing-v2-systemd.sh` executou o candidato `e65fe3f` na Lightsail com OpenSIPS 3.6.10-1, módulos candidatos lab26 extraídos e RTPengine lab18.1. A suíte inicializou PostgreSQL 17 em disco, executou o Node Agent e o serviço de implantação em namespaces de montagem com configuração projetada e usou apenas loopback para chamadas. A API e o Node Agent persistentes do Alpha continuaram ativos. Os arquivos de configuração do host conservaram os hashes, a rota padrão foi preservada e nenhum namespace da suíte ficou ativo.
+
+| Etapa | Resultado no PCAP | SHA-256 de `call.pcap` |
+| --- | --- | --- |
+| Publicação legada, revisão 1 | From `6000`, Request-URI `sip:7000@192.168.56.30:5060` | `d0ad836367788a17e1f9431da8837d4769ef4405e814542c322beb2f03125be3` |
+| Publicação V2, revisão 2 | From `6100`, Request-URI `sip:97000@192.168.56.31:5060` | `263867d32c328124c2761ff48a2a4f965afd60d24db3080995cdf60721ade651` |
+| Rollback, revisão 1 | From `6000`, Request-URI `sip:7000@192.168.56.30:5060` | `5454ba83720b651c1239039fe8ff209c5bd8a2b6b2aeb7fdbc27a3e68fd86218` |
+
+As três chamadas tiveram 200 pacotes PCMA por ponta, sem duplicatas ou amostras ausentes, tons verificados e zero sessões no RTPengine após o encerramento. A API devolveu 202 com estado pendente, manteve a geração aplicada anterior até o executor concluir e devolveu 409 para a precondição antiga. O hash do artefato ativo conferiu em cada transição. As evidências estão em `/var/tmp/luminor-v2-systemd-oJAI5Z` na VM. O SHA-256 de `deployment-state.json` é `3b336ef0065f31eb413fd5b783c9b92ce8c064c547931b3a1ab640f807222395`.
+
+A primeira tentativa esgotou os 94 MiB de `/run` no `initdb` e foi limpa. A segunda parou por permissão do binário de laboratório após a extração; a terceira passou com a área de trabalho no SSD e os executáveis instalados com modo 0755. O Alpha respondeu HTTP 200 após cada execução. A produção V2 continua aguardando a política de egresso por NAP e a revisão da identidade por tentativa. [CI 47870535441](https://github.com/rafaelvalquer/Luminor_SBC/actions/runs/47870535441) · [CI 47870535641](https://github.com/rafaelvalquer/Luminor_SBC/actions/runs/47870535641)
+
 O protótipo de From por retry confirmou em dois fluxos TLS/SRTP a identidade e as tags por diálogo, 200 pacotes PCMA por ponta e zero sessões finais. A revisão independente verificou a cópia da URI e a compatibilidade da assinatura antiga, mas identificou compensação insuficiente no caminho herdado quando há falha após o envio do INVITE alternativo. O protótipo permanece isolado. A promoção depende de compensação e provas de concorrência, além da autorização do A recebido e do A de cada perna.
+
+O novo candidato reserva a entidade lógica, a chave e o SDP antes do INVITE alternativo. A revisão independente aprovou essa reserva em `b2b_logic` sob o lock atual. Os cinco cenários locais passaram, incluindo falha controlada de preparação, dois retries com áudio e CANCEL concorrente com CAC. O módulo em `/var/tmp/luminor-v2-retry-reserve.Fvi2NG` tem SHA-256 `420c3008919838425af0d187ef81c9a4eb5878b53e33b260d47b68f1c7fc8f29`. A negativa preservou o 503 do primário e os ACKs nas duas pernas, sem INVITE alternativo ou sessão residual. O SHA-256 da captura da negativa é `d2984a77c3a410bedf3cb8b463460341192c70bfe0cf376566e0d15a91388d34`. A revisão confirmou uma falha herdada de ownership em retornos internos de `b2b_entities.client_new`. A promoção permanece pendente, assim como o ensaio funcional de MI e a autorização de A por tentativa.

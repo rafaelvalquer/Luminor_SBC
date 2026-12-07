@@ -1,0 +1,189 @@
+#!/usr/bin/env bash
+# Validate a packaged routing revision through the real systemd deploy executor.
+set -euo pipefail
+umask 077
+[[ $# == 4 && $EUID == 0 ]] || {
+    echo 'Usage: sudo bash lab/verify-routing-v2-systemd.sh EXTRACTED_ALPHA_BUNDLE MODULE_DEB MODULE_SHA NEW_EVIDENCE_DIR' >&2
+    exit 2
+}
+repo=$(cd -- "$(dirname -- "$0")/.." && pwd)
+bundle=$(realpath -e -- "$1")
+module_package=$(realpath -e -- "$2")
+module_sha=$3
+out=$(realpath -m -- "$4")
+pg=/usr/lib/postgresql/17/bin
+signaling=luminor-sbc-signaling.service
+media=luminor-sbc-media.service
+agent=luminor-routing-v2-lab-agent.service
+deploy=luminor-routing-v2-lab-deploy.service
+units=/run/systemd/system
+main_config=/etc/luminor/sbc
+main_socket=/run/luminor-sbc-agent/control.sock
+
+[[ $(ps -p 1 -o comm=) == systemd && $(dpkg --print-architecture) == amd64 ]]
+[[ $(. /etc/os-release; printf '%s:%s' "$ID" "$VERSION_ID") == debian:13 ]]
+[[ $module_sha =~ ^[[:xdigit:]]{64}$ ]]
+[[ $(dpkg-deb -f "$module_package" Package) == luminor-sbc-opensips-modules &&
+   $(dpkg-deb -f "$module_package" Architecture) == amd64 ]]
+printf '%s  %s\n' "$module_sha" "$module_package" | sha256sum --check --strict
+for tool in ip systemctl runuser curl python3 openssl tshark tcpdump sipp ffmpeg; do command -v "$tool" >/dev/null; done
+for tool in initdb pg_ctl createdb psql; do test -x "$pg/$tool"; done
+id luminor-agent >/dev/null
+getent group luminor-control >/dev/null
+for tool in goose luminor-config-deploy luminor-management-api luminor-admin-bootstrap luminor-node-agent; do
+    test -x "$bundle/bin/$tool"
+done
+(cd -- "$bundle" && sha256sum --check --strict --status SHA256SUMS)
+exec 9>/run/lock/luminor-routing-v2-systemd.lock
+flock -n 9
+for unit in "$signaling" "$media"; do
+    # Fail closed if the package unit can start against the host network.
+    [[ $(systemctl show "$unit" -p LoadState --value) == loaded ]]
+    [[ $(systemctl show "$unit" -p ActiveState --value) == inactive ]]
+    [[ $(systemctl show "$unit" -p NetworkNamespacePath --value) == /run/netns/luminor-p3-acceptance ]]
+done
+[[ ! -e /run/netns/luminor-p3-acceptance ]]
+for unit in "$agent" "$deploy"; do
+    [[ $(systemctl show "$unit" -p LoadState --value) == not-found && ! -e $units/$unit ]]
+done
+# ConditionPathExists is evaluated by the manager before service mounts exist.
+test -f "$main_config/opensips.cfg"
+test -f "$main_config/rtpengine.conf"
+test -S "$main_socket"
+mkdir -m 0700 -- "$out"
+# Keep PostgreSQL on disk. PrivateTmp also rules out /var/tmp for service files.
+work=$(mktemp -d /var/lib/luminor-routing-v2.XXXXXXXX)
+ns=${work##*/}
+dropin=99-zz-$ns.conf
+ns_created= pg_started= api= engines_ready= units_written=
+nsrun() { ip netns exec "$ns" "$@"; }
+cleanup() {
+    local status=$?
+    set +e
+    if [[ $api ]]; then kill -TERM "$api"; wait "$api"; fi
+    if [[ $engines_ready ]]; then
+        systemctl stop "$signaling" "$media" "$deploy" "$agent" || status=1
+        journalctl --no-pager -b -u "$deploy" > "$out/deploy-journal.txt"
+    fi
+    if [[ $pg_started ]]; then nsrun runuser -u postgres -- "$pg/pg_ctl" -D "$work/db" -m fast -w stop || status=1; fi
+    if [[ $units_written ]]; then
+        rm -f -- "$units/$agent" "$units/$deploy" "$units/$media.d/$dropin" "$units/$signaling.d/$dropin"
+        systemctl daemon-reload || status=1
+    fi
+    if [[ $ns_created ]]; then ip netns del "$ns" || status=1; fi
+    rm -rf -- "$work"
+    sha256sum -c "$out/host-config-before.sha256" > "$out/host-config-after.txt" || status=1
+    exit "$status"
+}
+sha256sum "$main_config/opensips.cfg" "$main_config/rtpengine.conf" > "$out/host-config-before.sha256"
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+chmod 0755 "$work"
+dpkg-query -W -f='${Package} ${Version} ${Architecture}\n' opensips luminor-sbc-opensips-modules luminor-sbc-rtpengine > "$out/versions.txt"
+dpkg-deb -f "$module_package" Package Version Architecture Depends >> "$out/versions.txt"
+dpkg-deb -x "$module_package" "$work/module-package"
+module_dir=/usr/lib/luminor/sbc/opensips/modules
+candidate_modules=$work/module-package$module_dir
+(cd -- "$candidate_modules" && sha256sum --check --strict module-sha256.txt) > "$out/modules.txt"
+printf '%s  %s\n' "$module_sha" "$module_package" > "$out/module-package.sha256"
+install -d -m 0755 "$work/bin" "$work/compiler"
+install -m 0755 -- "$bundle/bin/"{goose,luminor-config-deploy,luminor-management-api,luminor-admin-bootstrap,luminor-node-agent} "$work/bin/"
+cp -a -- "$bundle/opensips/." "$work/compiler/"
+chmod -R a+rX "$work/compiler"
+python3 "$repo/lab/render-p0.py" --uac 192.168.56.10 --sbc 192.168.56.20 --uas 192.168.56.30 --out "$work/config"
+chmod 0755 "$work/config"
+chmod 0644 "$work/config/"{opensips.cfg,rtpengine.conf}
+touch "$work/config/$ns"
+install -d -m 0700 -o postgres -g postgres "$work/db"
+ip netns add "$ns"
+ns_created=1
+ip -n "$ns" link set lo up
+for addr in 192.168.56.10 192.168.56.20 192.168.56.30 192.168.56.31; do
+    ip -n "$ns" addr add "$addr/32" dev lo
+done
+[[ $(ip -n "$ns" -o link show | wc -l) == 1 && -z $(ip -n "$ns" route show default) ]]
+nsrun runuser -u postgres -- "$pg/initdb" -D "$work/db" --auth-host=trust --auth-local=peer > "$out/initdb.log"
+nsrun runuser -u postgres -- "$pg/pg_ctl" -D "$work/db" -o "-h 127.0.0.1 -k $work/db" -l "$work/db/postgres.log" -w start
+pg_started=1
+export PGHOST=127.0.0.1 PGUSER=postgres PGDATABASE=luminor_routing_v2_lab
+nsrun "$pg/createdb" "$PGDATABASE"
+nsrun "$work/bin/goose" -dir "$bundle/migrations" postgres 'sslmode=disable' up > "$out/migrations.log" 2>&1
+nsrun "$pg/psql" -Xq -v ON_ERROR_STOP=1 <<'SQL'
+CREATE ROLE routing_lab_api LOGIN;
+CREATE ROLE routing_lab_deploy LOGIN;
+GRANT USAGE ON SCHEMA luminor TO routing_lab_api, routing_lab_deploy;
+GRANT SELECT ON luminor.users, luminor.roles, luminor.role_permissions, luminor.sessions, luminor.user_totp TO routing_lab_api;
+GRANT INSERT ON luminor.sessions, luminor.audit_events TO routing_lab_api;
+GRANT UPDATE (revoked_at) ON luminor.sessions TO routing_lab_api;
+GRANT SELECT, INSERT ON luminor.configuration_revisions, luminor.configuration_validations,
+    luminor.configuration_deployments TO routing_lab_api;
+GRANT SELECT ON luminor.configuration_revisions, luminor.configuration_validations,
+    luminor.configuration_deployments TO routing_lab_deploy;
+GRANT UPDATE (status, finished_at) ON luminor.configuration_deployments TO routing_lab_deploy;
+GRANT INSERT ON luminor.audit_events TO routing_lab_deploy;
+SQL
+password=$(openssl rand -hex 24)
+printf '%s\n' "$password" | nsrun "$work/bin/luminor-admin-bootstrap" --username admin > "$out/bootstrap.log"
+printf 'postgresql://routing_lab_api@127.0.0.1/%s?sslmode=disable\n' "$PGDATABASE" > "$work/api-dsn"
+printf 'postgresql://routing_lab_deploy@127.0.0.1/%s?sslmode=disable\n' "$PGDATABASE" > "$work/deploy-dsn"
+openssl rand -hex 32 > "$work/totp-key"
+
+# Existing units retain their settings. These drop-ins project only laboratory files.
+units_written=1
+for unit in "$signaling" "$media"; do
+    mkdir -p "$units/$unit.d"
+    cat > "$units/$unit.d/$dropin" <<EOF
+[Service]
+NetworkNamespacePath=/run/netns/$ns
+BindReadOnlyPaths=$work/config:$main_config
+EnvironmentFile=
+ExecStartPre=/usr/bin/test $main_config/$ns -ef $work/config/$ns
+EOF
+done
+printf 'BindReadOnlyPaths=%s:%s\n' "$candidate_modules" "$module_dir" >> "$units/$signaling.d/$dropin"
+# Clone the package units with unique names/socket and a private compiler projection.
+sed -e '/^EnvironmentFile=/d' -e "s|^ExecStart=.*|ExecStart=$work/bin/luminor-node-agent --socket /run/$ns-agent/control.sock|" \
+    -e "s|^RuntimeDirectory=.*|RuntimeDirectory=$ns-agent|" \
+    "$repo/infrastructure/systemd/luminor-sbc-agent.service" > "$units/$agent"
+cat >> "$units/$agent" <<EOF
+
+[Service]
+NetworkNamespacePath=/run/netns/$ns
+BindReadOnlyPaths=$work/compiler:/opt/luminor/sbc/lib/opensips
+BindReadOnlyPaths=$candidate_modules:$module_dir
+EOF
+sed -e "s/luminor-sbc-agent.service/$agent/g" \
+    -e '/^EnvironmentFile=/d' -e "s|^LoadCredential=.*|LoadCredential=postgres-dsn:$work/deploy-dsn|" \
+    -e "s|^ExecStart=.*|ExecStart=$work/bin/luminor-config-deploy|" \
+    "$repo/infrastructure/systemd/luminor-sbc-deploy.service" > "$units/$deploy"
+cat >> "$units/$deploy" <<EOF
+
+[Service]
+NetworkNamespacePath=/run/netns/$ns
+BindPaths=$work/config:$main_config
+BindReadOnlyPaths=/run/$ns-agent/control.sock:$main_socket
+ExecStartPre=/usr/bin/test $main_config/$ns -ef $work/config/$ns
+ExecStartPre=/usr/bin/test $main_socket -ef /run/$ns-agent/control.sock
+EOF
+systemctl daemon-reload
+for unit in "$signaling" "$media" "$agent" "$deploy"; do
+    [[ $(systemctl show "$unit" -p NetworkNamespacePath --value) == /run/netns/$ns ]]
+done
+engines_ready=1
+systemctl start "$signaling" "$agent"
+for unit in "$signaling" "$media" "$agent"; do
+    pid=$(systemctl show "$unit" -p MainPID --value)
+    [[ $pid != 0 && $(stat -Lc %i "/proc/$pid/ns/net") == "$(stat -Lc %i "/run/netns/$ns")" ]]
+    printf '%s %s\n' "$unit" "$pid"
+done > "$out/units.txt"
+ip netns exec "$ns" "$work/bin/luminor-management-api" --agent-socket "/run/$ns-agent/control.sock" \
+    --db-url-file "$work/api-dsn" --totp-key-file "$work/totp-key" > "$out/api.log" 2>&1 &
+api=$!
+for _ in {1..40}; do
+    if [[ $(nsrun curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/api/v1/config/deployments) == 401 ]]; then break; fi
+    kill -0 "$api"
+    sleep .1
+done
+printf '%s\n' "$password" | nsrun python3 "$repo/lab/check-routing-v2-deploy.py" \
+    "$bundle/fixtures/p1-trunks.example.json" "$work/config/opensips.cfg" "$deploy" "$out"
