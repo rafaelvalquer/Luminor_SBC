@@ -419,12 +419,21 @@ def run(address, signaling_port, sbc, answer_mode, reinvite, tls_dir, media_dela
             reply(connection, headers, address, answer)
             if answer_mode not in ("secure", "disabled-video", "rtp"):
                 print(f"Sent incompatible 200 in {answer_mode} mode", flush=True)
-                if message(stream)[0] != "ACK":
-                    raise RuntimeError("expected ACK to incompatible 200")
-                method, headers, _ = message(stream)
-                if method != "BYE":
-                    raise RuntimeError("expected BYE to release incompatible dialog")
-                reply(connection, headers, address)
+                invite_seq = headers["cseq"].split()[0]
+                expected_to = headers["to"]
+                if ";tag=" not in expected_to:
+                    expected_to += ";tag=sdes-lab"
+                identity = (headers["call-id"], headers["from"], expected_to)
+                method, ack, _ = message(stream)
+                if (method != "ACK" or ack["cseq"] != f"{invite_seq} ACK" or
+                        (ack["call-id"], ack["from"], ack["to"]) != identity):
+                    raise RuntimeError("expected matching dialog ACK to incompatible 200")
+                method, bye, _ = message(stream)
+                bye_seq, _, bye_method = bye["cseq"].partition(" ")
+                if (method != "BYE" or bye_method != "BYE" or not bye_seq.isdigit() or int(bye_seq) <= int(invite_seq) or
+                        (bye["call-id"], bye["from"], bye["to"]) != identity):
+                    raise RuntimeError("expected BYE to release the same incompatible dialog")
+                reply(connection, bye, address)
                 print("Incompatible dialog received ACK and BYE")
                 return
             method, ack, _ = message(stream)
@@ -648,7 +657,10 @@ def run_caller(address, sbc, signaling_port, expect_rejection, offer_mode, reinv
             return
         branch = send(connection, "INVITE", target, f"<{target}>", 1, offer)
         if expect_rejection or offer_mode != "secure":
-            headers, _ = final_response(stream, expected="488")
+            headers, body = final_response(stream, expected="488")
+            if expect_rejection and (headers["call-id"], headers["from"], headers["cseq"], body) != (
+                    call_id, origin, "1 INVITE", ""):
+                raise RuntimeError("expected 488 without SDP in the caller dialog")
             send(connection, "ACK", target, headers["to"], 1, branch=branch)
             print("PASS: caller received and acknowledged final 488")
             return

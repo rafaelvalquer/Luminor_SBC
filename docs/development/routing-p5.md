@@ -497,6 +497,19 @@ Repita com `LUMINOR_LAB_FAILOVER_RETRIES=1` para uma tentativa alternativa. Use 
 
 Nos dois casos negativos, o chamador confirmou 488 com ACK. O destino recebeu ACK e BYE, e a lista NG ficou vazia. Passaram também os controles PCMA por TLS e UDP, SDES apenas no ingresso em rota direta e com dois retries, recusa de resposta incompatível e recusa de re-INVITE com SDES no egresso, além dos quatro testes offline dos utilitários de captura. O pacote seguinte confirmou o re-INVITE compatível após duas retentativas. [Ensaio P2](media-p2.md#aceitação-na-configuração-gerada)
 
+#### Repetição na Lightsail
+
+Quatro chamadas em fila exclusiva usaram OpenSIPS 3.6.10-1, os cinco módulos extraídos de lab27v2test1 e RTPengine lab18.1. Os controles com uma e duas alternativas confirmaram a ordem das conexões TLS, 200 PCMA autenticados por ponta, tons em 20 de 20 janelas e encerramento sem sessões. Com o destino alternativo respondendo RTP/AVP ou chave SDES inválida, o chamador confirmou 488 sem SDP com ACK. No destino, Call-ID e tags coincidiram no ACK e no BYE, o ACK repetiu o CSeq do INVITE e o BYE avançou a sequência. A lista NG terminou vazia. Rotas, interfaces, firewall, listeners e PIDs das engines e do Alpha conferiram após a limpeza. O console respondeu HTTP 200.
+
+| Captura em `~/luminor-lab/packages/p5-sdes-reject-0409309/verified.CUcIOBvH` | SHA-256 |
+| --- | --- |
+| `accepts-one/call/call.pcap` | `c66bcf4ff12933497991a23047a11c76a98d08e574841cf9466328ae19bca53e` |
+| `accepts-two/call/call.pcap` | `de78dd07b4e8429f37d1dcd65c11a6f616e651abeba4ab48562603d76a70574d` |
+| `rejects-rtp/call/call.pcap` | `11faa7795a5be7cc8b357325bf4e348e85822506d1f63153b6c1758d4507ba97` |
+| `rejects-key/call/call.pcap` | `381676b5df05a92c491e7e5879368dfadf4a8d341f4b85f87610f450664ec30a` |
+
+#### Capturas anteriores no contêiner
+
 | Ensaio em `/var/tmp` do contêiner | SHA-256 de `call/call.pcap` |
 | --- | --- |
 | `luminor-p2-final-sdes-both` | `8657d9eb9bf2d29ec1af04b84f4f5af43c3e4e357d0a14fa4506ef7a6ef594b8` |
