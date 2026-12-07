@@ -389,3 +389,12 @@ O checkpoint privado `5303e15` instrumentou o REFER saudável de uma tupla. O di
 A revisão independente confirmou a decisão de manter o piloto desabilitado. A instrumentação cobre os acessos físicos que intercepta nos dois módulos. Ainda é necessário comprovar a cobertura no código pré-processado e nos módulos carregados, incluindo wrappers e auxiliares. A análise precisa rastrear a posse própria ou emprestada e a liberação pelo dono em cada epílogo. O delimitador em avaliação vincula uma única autorização à rota direta de REFER e deve invalidá-la em reentrada. A prova do lock lógico fica registrada e a ancestralidade completa continua pendente em QG5.
 
 O manifesto privado em `/var/tmp/luminor-v2-notify-wire.tnUhTJqq/ancestry-1` tem SHA-256 `fe0f0de452a1651a5dae3c367062fb9ae009f3e1a07cd0a198dd744394b010f1`. O PCAP saudável tem SHA-256 `9e9c8337aba613d104f7d2411fd38d072bfdeb0c204ca8da664fd536b49764e2`.
+
+
+### Correção de posse do bucket de entidades
+
+O candidato privado `5bc5ea1` corrige a posse do bucket nos epílogos de preparação e serialização do contexto B2BUA. A revisão independente confirmou a liberação pelo dono e a preservação da limpeza e dos retornos. Os símbolos exportados do módulo permaneceram iguais.
+
+Dois REFERs saudáveis concluíram os três diálogos com zero entidades e tuplas. No candidato instrumentado, as 5.173 aquisições observadas em três processos tiveram liberação correspondente. A prova registrou 14 unidades pré-processadas e conferiu os hashes dos três ELF mapeados pelo worker. O segundo controle passou com ASan e UBSan no arquivo alterado, com LeakSanitizer desabilitado. Banco, cluster e saídas internas de erro receberam revisão estática. O manifesto da bancada `/var/tmp/luminor-v2-prescript-ownership.75sxYaD7` tem SHA-256 `0c918dfa58839fee30d428da0b9d464e50554ae53aaa25c576198d032cfb8c23`.
+
+QG5 segue aberto para a admissão pelo frame nativo, o consumo único da reserva e a política de expiração. O candidato permaneceu no worktree privado.
