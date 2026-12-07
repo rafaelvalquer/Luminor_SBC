@@ -651,6 +651,10 @@ if [[ $cancel == 1 && ( ${LUMINOR_LAB_P2_TRUNK_SESSIONS:-0} == 1 || ${LUMINOR_LA
     tshark -r "$out/call/call.pcap" -Y "ip.src == 192.168.56.20 && sip.Method == \"INVITE\" && \
         udp contains \"X-Luminor-Inbound-Call-ID: $denied\"" -T fields -e sip.Call-ID > "$out/retry-quota-egress.txt"
     [[ ! -s $out/retry-quota-egress.txt ]]
+    if [[ $codec_quota == 1 ]]; then
+        python3 "$repo/lab/check-p2-codec-quota-pcap.py" "$out/call/call.pcap" "$denied" |
+            tee "$out/retry-codec-quota.json"
+    fi
     status_filter="($status_filter) && sip.Call-ID != \"$denied\""
 fi
 tshark -r "$out/call/call.pcap" -Y "(sip.Method == \"INVITE\" && ip.src == 192.168.56.20) || ($status_filter)" \

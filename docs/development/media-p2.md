@@ -737,6 +737,14 @@ A regressão repetiu o CANCEL com quota de trunk, as regras HMR em falhas finais
 
 Use os módulos lab26 e `LUMINOR_LAB_RTPENGINE_BINARY` apontando para o daemon lab25.2 verificado. Para o CANCEL direto, use `LUMINOR_LAB_P2_CODEC_QUOTA=1` com `lab/run-p0-isolated.sh g729`. Para o alternativo, use `LUMINOR_LAB_FAILOVER_CODEC_QUOTA=1`, `LUMINOR_LAB_COMPILED=1`, `LUMINOR_LAB_REANCHOR=1` e `LUMINOR_LAB_FAILOVER_CANCEL=1` com `lab/verify-p5-failover.sh`.
 
+#### Causa da recusa inicial no controle NG
+
+O ensaio de CANCEL no alternativo agora exige a cadeia completa para a tentativa concorrente. O verificador `lab/check-p2-codec-quota-pcap.py` compara o SDP do INVITE ao da oferta inicial NG, exige o pedido explícito de G.729 e correlaciona a resposta pelo cookie e pela porta de origem. Na captura, os quadros 18, 20, 21 e 22 registraram INVITE, oferta, recusa específica da quota e 503. O controle offline que removeu o quadro 21 perdeu a evidência da causa, mesmo conservando o 503. O script principal também confirmou um único 503 com ACK, nenhum INVITE de saída para a tentativa negada, CANCEL da chamada pendente, nova oferta admitida e zero sessões finais.
+
+O ensaio rodou no contêiner Debian `luminor-sbc-lab-tests-20261129`, com OpenSIPS 3.6.10 lab26, RTPengine 12.5.1.31 lab25.2 e namespace exclusivo. Repita o cenário de alternativo acima. Em `/var/tmp/luminor-p2-quota-ng.aWcNgfyF/verified`, o SHA-256 de `call/call.pcap` é `326ef90b98a69324fc589c7994d2400705c42152fbf9573ca9c6d5fad2e0fee3` e o de `retry-codec-quota.json` é `57dad41c095be6ce66684860d46462d80fa67a22b612ce51ebe4507e74301409`. O failover comum de 503 remoto também passou, com áudio de quatro segundos por ponta e zero sessões finais.
+
+Na integração OpenSIPS, a recusa chega como `result=error` e `error-reason=Codec transcoding session limit reached`. O cliente de diagnóstico que declara suporte a `load limit` recebe `result=load limit` e a razão em `message`. A revisão independente confirmou que o retry atual depende de uma resposta de egresso, enquanto a recusa inicial encerra o cenário antes do envio. O compilador também atribui o mesmo perfil de mídia a todos os membros do grupo. Uma alternativa após essa recusa precisa ser explicitamente elegível a outro perfil e decidida antes da resposta final. O aceite deve cobrir quota específica, erros genéricos sem retry, cancelamento, uma única perna alternativa compatível, continuidade da mídia do ocupante e limpeza.
+
 | Captura em `~/luminor-lab/evidence/` | SHA-256 |
 | --- | --- |
 | `codec-quota-lifecycle/failover/call/call.pcap` (controle lab24) | `76b79b8150a487c480964542a2a65cdf2e5cfbdd7425741a7db6820dfe57cc75` |
