@@ -213,6 +213,8 @@ As duas repetições de `relay-timeout` retornaram 503 com ACK, impediram o re-I
 
 Os manifestos `pcap-sha256.txt`, PCAPs e resultados NG estão nos diretórios `p2-sdes-recovery.u9Pzq87r` (timeout da oferta repetido e timeout da resposta) e `p2-sdes-recovery.ovS8itFO` (recusa e encerramentos), sob `/home/admin/luminor-lab/v2-systemd-lab27.wBLasRR0`. A primeira oferta corrigida tem SHA-256 `0e162b317669cca312f21df246bf0140e055536f9510fe660ad1888337edbbeb`. O timeout da resposta repetido tem SHA-256 `0aa5383a33560a59c12ad95ac830da58bb2a1e7b7b2650e113ad8806069d1f0a`.
 
+Após dois 503 de estabelecimento em TLS com SDES duplo, `compatible-change` confirmou o re-INVITE e o tráfego nas portas novas. Em outra chamada, `peer-reject-change` confirmou o ACK após 488 e mídia preservada. Cada cenário verificou 200 PCMA autenticados por ponta após o re-INVITE e zero sessões NG após BYE. Os PCAPs em `/home/admin/luminor-lab/v2-systemd-lab27.wBLasRR0/p2-sdes-failover.lNv5GYPh` têm SHA-256 `0e6f80eb3504366a2926a574de827852aa4f219110f28ea93dc59df1fd901f2a` para a troca válida e `f3e9a3602bc78fb3191af098fbfc4f94ef5c04654d9d3a0f45d1bf85cef15f00` para a recusa. Os snapshots do host conferiram e o Alpha respondeu HTTP 200.
+
 Nos modos `reverse-answer-plain`, `reverse-answer-bad-key` e `reverse-answer-empty`, o tronco iniciou o re-INVITE e o chamador aceitou com RTP/AVP, com chave SDES inválida ou sem SDP. O tronco recebeu 488 sem SDP e enviou ACK. O B2BUA enviou ACK ao `200` incompatível e BYE às duas pontas. Em cada captura, o RTPengine recebeu somente a resposta NG da chamada inicial e terminou com zero sessões.
 
 ```bash
