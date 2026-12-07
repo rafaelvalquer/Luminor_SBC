@@ -194,4 +194,22 @@ bash installer/packages/build-config-deb.sh 0.1.0-lab27v2test1 "$output" \
 
 O `.deb` de configuração resultante teve SHA-256 `2cea1638a2de5e51344a8801fd5ba1585dd461dbc08692b1f3c8133e96860400`. O ensaio usou `dpkg-deb -x`. `--check`, `--prepare` e o parser legado passaram. Ambos os modos recusaram sete entradas incompatíveis, incluindo o TM lab26 em conjunto misto com manifesto local válido, o mesmo caso com `mpath` anterior, lab26 completo, manifesto de release ausente ou truncado, marcador duplicado e marcador desconhecido. Em cada recusa, o destino anterior manteve os bytes. A construção recusou pacote com digest ou versão diferente. Evidências em `/var/tmp/luminor-v2-contract.uUAwhXMD` no contêiner Debian. Passaram 43 testes Python e três variantes SIP em namespace (Caller ID por tentativa com e sem proxy e controle padrão).
 
-O opt-in continua restrito ao laboratório. A promoção depende de provar a limpeza após falha síncrona no caminho legado, a publicação com SIP e mídia usando o conjunto instalado e a geração do processo após reinício. A reversão de pacotes deve primeiro restaurar a configuração compatível com a versão antiga e confirmar uma chamada. PostgreSQL nativo das entidades, replicação e consumidores UA fora da configuração entregue permanecem escopos pendentes próprios.
+O opt-in continua restrito ao laboratório. A promoção exige provar a limpeza após falha síncrona no caminho legado e ensaiar a instalação e a reversão do conjunto de pacotes. A reversão de pacotes deve primeiro restaurar a configuração compatível com a versão antiga e confirmar uma chamada. PostgreSQL nativo das entidades, replicação e consumidores UA fora da configuração entregue permanecem escopos pendentes próprios.
+
+### Caller ID por tentativa sob systemd na Lightsail
+
+`lab/verify-routing-v2-systemd.sh` executou os binários administrativos do bundle `67436e2`, o compilador e o wrapper do `.deb` de configuração, os módulos lab27v2test1 extraídos, OpenSIPS 3.6.10-1 e RTPengine lab18.1. A suíte usou PostgreSQL em disco e serviços de laboratório isolados em namespace só com loopback. A variante recebe os dois `.deb` e seus hashes. Em bundle extraído de um tar criado no Windows, aplique `chmod 0755 alpha/bin/*` no diretório de ensaio antes da execução. Use a fila exclusiva da Lightsail.
+
+A API recusou a validação da revisão `#2` com HTTP 503 ao retirar o manifesto da projeção de laboratório. A revisão `#1` continuou ativa com o mesmo arquivo e PID. Após recolocar o manifesto, a API aprovou e publicou a revisão. O simulador retornou o hash de perfil `3d6c02c6b631af99455c34e59afe05c367c5042a9cf890245b96cf929e798de2` e o hash de artefato `f7965863a0b4ea9aecb987d9caf9aa2364e1ba7f9cf53dec9fe5dc63cf01c918`, igual ao da configuração aplicada.
+
+SIPp e PCAP confirmaram A/B `6200/87000 → 6100/97000 → 6300/77000`, respostas `503/503/200`, ACK por tentativa e BYE no diálogo atendido. A perna final transportou 200 pacotes PCMA por ponta com os tons esperados e zero sessões NG após a chamada. A API recusou rollback com precondição obsoleta e reverteu pela geração correta. A chamada de controle depois da reversão repetiu `6000/7000` e o áudio. Foram verificados os inodes dos cinco módulos nos processos OpenSIPS `145791`, `145936` e `146064`, respectivamente nas gerações base, candidata e revertida.
+
+| Captura em `/home/admin/luminor-lab/v2-systemd-lab27.wBLasRR0/integration-aws-exact` | SHA-256 |
+| --- | --- |
+| `baseline/call.pcap` | `bddf41c2de774a09176b6f931dda8bdbe5d4af0d8642ec094bb09770a8525dbe` |
+| `candidate/call/call.pcap` | `ae5bed7b6195293690989d490887605e9c877ab49e49fe3a51c36dfe5151343e` |
+| `rollback/call.pcap` | `fcc13a92940a660cb0ae3ad55f26f43bf7e4f2f62bac5e531f1065e9e83db383` |
+
+Após a limpeza, a configuração de engines do host, a rota padrão, as interfaces e os listeners permaneceram iguais. O Alpha manteve os PIDs administrativos e respondeu HTTP 200. A suíte qualificou o ciclo da revisão usando projeções. A instalação e a reversão do conjunto de pacotes ainda precisam de ensaio específico.
+
+No controle legado adicional em contêiner, lab26 e lab27v2test1 readmitiram chamadas após 486 e BYE, admitiram uma de duas chamadas concorrentes sob quota, entregaram 200 PCMA por ponta e encerraram sem mídia residual. No retry clássico após 503, ambos terminaram com `b2be_list` vazia. Evidências em `/var/tmp/luminor-legacy-parity.tMcjGsbQ` e checkpoint do protótipo `e9d9d81`. A falha interna síncrona do TM após transferir a posse à tabela ainda exige comprovar a compensação única.

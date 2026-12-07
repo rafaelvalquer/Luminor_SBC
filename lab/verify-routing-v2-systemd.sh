@@ -2,8 +2,8 @@
 # Validate a packaged routing revision through the real systemd deploy executor.
 set -euo pipefail
 umask 077
-[[ $# == 4 && $EUID == 0 ]] || {
-    echo 'Usage: sudo bash lab/verify-routing-v2-systemd.sh EXTRACTED_ALPHA_BUNDLE MODULE_DEB MODULE_SHA NEW_EVIDENCE_DIR' >&2
+[[ ( $# == 4 || $# == 6 ) && $EUID == 0 ]] || {
+    echo 'Usage: sudo bash lab/verify-routing-v2-systemd.sh EXTRACTED_ALPHA_BUNDLE MODULE_DEB MODULE_SHA NEW_EVIDENCE_DIR [CONFIG_DEB CONFIG_SHA]' >&2
     exit 2
 }
 repo=$(cd -- "$(dirname -- "$0")/.." && pwd)
@@ -26,6 +26,15 @@ main_socket=/run/luminor-sbc-agent/control.sock
 [[ $(dpkg-deb -f "$module_package" Package) == luminor-sbc-opensips-modules &&
    $(dpkg-deb -f "$module_package" Architecture) == amd64 ]]
 printf '%s  %s\n' "$module_sha" "$module_package" | sha256sum --check --strict
+config_package=
+if (( $# == 6 )); then
+    config_package=$(realpath -e -- "$5")
+    [[ $6 =~ ^[[:xdigit:]]{64}$ ]]
+    printf '%s  %s\n' "$6" "$config_package" | sha256sum --check --strict
+    [[ $(dpkg-deb -f "$config_package" Package) == luminor-sbc-config &&
+       $(dpkg-deb -f "$config_package" Version) == "$(dpkg-deb -f "$module_package" Version)" &&
+       $(dpkg-deb -f "$config_package" Architecture) == all ]]
+fi
 for tool in ip systemctl runuser curl python3 openssl tshark tcpdump sipp ffmpeg; do command -v "$tool" >/dev/null; done
 for tool in initdb pg_ctl createdb psql; do test -x "$pg/$tool"; done
 id luminor-agent >/dev/null
@@ -87,9 +96,27 @@ module_dir=/usr/lib/luminor/sbc/opensips/modules
 candidate_modules=$work/module-package$module_dir
 (cd -- "$candidate_modules" && sha256sum --check --strict module-sha256.txt) > "$out/modules.txt"
 printf '%s  %s\n' "$module_sha" "$module_package" > "$out/module-package.sha256"
+runtime_path=/usr/lib/luminor/sbc
+module_bind=$candidate_modules:$module_dir
+compiler_source=$bundle/opensips
+retry_args=()
+if [[ $config_package ]]; then
+    dpkg-deb -x "$config_package" "$work/config-package"
+    printf '%s  %s\n' "$6" "$config_package" > "$out/config-package.sha256"
+    installed_runtime=$work/config-package$runtime_path
+    projected_runtime=$work/runtime
+    install -d -m 0755 "$projected_runtime/opensips"
+    install -m 0755 "$installed_runtime/opensips-runtime.sh" "$projected_runtime/"
+    manifest=$projected_runtime/retry-caller-id-v1.sha256
+    install -m 0644 "$installed_runtime/retry-caller-id-v1.sha256" "$manifest"
+    mv -- "$candidate_modules" "$projected_runtime/opensips/modules"
+    module_bind=$projected_runtime:$runtime_path
+    compiler_source=$work/config-package/opt/luminor/sbc/lib/opensips
+    retry_args=("$manifest")
+fi
 install -d -m 0755 "$work/bin" "$work/compiler"
 install -m 0755 -- "$bundle/bin/"{goose,luminor-config-deploy,luminor-management-api,luminor-admin-bootstrap,luminor-node-agent} "$work/bin/"
-cp -a -- "$bundle/opensips/." "$work/compiler/"
+cp -a -- "$compiler_source/." "$work/compiler/"
 chmod -R a+rX "$work/compiler"
 python3 "$repo/lab/render-p0.py" --uac 192.168.56.10 --sbc 192.168.56.20 --uas 192.168.56.30 --out "$work/config"
 chmod 0755 "$work/config"
@@ -99,7 +126,7 @@ install -d -m 0700 -o postgres -g postgres "$work/db"
 ip netns add "$ns"
 ns_created=1
 ip -n "$ns" link set lo up
-for addr in 192.168.56.10 192.168.56.20 192.168.56.30 192.168.56.31; do
+for addr in 192.168.56.10 192.168.56.20 192.168.56.30 192.168.56.31 192.168.56.32; do
     ip -n "$ns" addr add "$addr/32" dev lo
 done
 [[ $(ip -n "$ns" -o link show | wc -l) == 1 && -z $(ip -n "$ns" route show default) ]]
@@ -141,7 +168,7 @@ EnvironmentFile=
 ExecStartPre=/usr/bin/test $main_config/$ns -ef $work/config/$ns
 EOF
 done
-printf 'BindReadOnlyPaths=%s:%s\n' "$candidate_modules" "$module_dir" >> "$units/$signaling.d/$dropin"
+printf 'BindReadOnlyPaths=%s\n' "$module_bind" >> "$units/$signaling.d/$dropin"
 # Clone the package units with unique names/socket and a private compiler projection.
 sed -e '/^EnvironmentFile=/d' -e "s|^ExecStart=.*|ExecStart=$work/bin/luminor-node-agent --socket /run/$ns-agent/control.sock|" \
     -e "s|^RuntimeDirectory=.*|RuntimeDirectory=$ns-agent|" \
@@ -151,8 +178,11 @@ cat >> "$units/$agent" <<EOF
 [Service]
 NetworkNamespacePath=/run/netns/$ns
 BindReadOnlyPaths=$work/compiler:/opt/luminor/sbc/lib/opensips
-BindReadOnlyPaths=$candidate_modules:$module_dir
+BindReadOnlyPaths=$module_bind
 EOF
+if [[ $config_package ]]; then
+    printf 'Environment=LUMINOR_LAB_RETRY_CALLER_ID=1\n' >> "$units/$agent"
+fi
 sed -e "s/luminor-sbc-agent.service/$agent/g" \
     -e '/^EnvironmentFile=/d' -e "s|^LoadCredential=.*|LoadCredential=postgres-dsn:$work/deploy-dsn|" \
     -e "s|^ExecStart=.*|ExecStart=$work/bin/luminor-config-deploy|" \
@@ -186,4 +216,4 @@ for _ in {1..40}; do
     sleep .1
 done
 printf '%s\n' "$password" | nsrun python3 "$repo/lab/check-routing-v2-deploy.py" \
-    "$bundle/fixtures/p1-trunks.example.json" "$work/config/opensips.cfg" "$deploy" "$out"
+    "$bundle/fixtures/p1-trunks.example.json" "$work/config/opensips.cfg" "$deploy" "$out" "${retry_args[@]}"

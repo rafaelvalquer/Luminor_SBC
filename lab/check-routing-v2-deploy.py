@@ -101,8 +101,69 @@ def v2_profile(legacy):
     }
 
 
+def retry_profile(legacy):
+    profile = v2_profile(legacy)
+    profile["trunks"][0]["caller_id"]["allowed"].extend(["6200", "6300"])
+    profile["trunks"].append({"id": "operator_c", "direction": "outbound", "address": "192.168.56.32", "port": 5060})
+    members = [{"trunk": f"operator_{name}", "priority": index, "cost_micros_per_minute": 20 + index}
+               for index, name in enumerate("abc", 1)]
+    profile["route_groups"] = {
+        "retry": {"strategy": "priority", "currency": "BRL", "members": members,
+                  "failover": {"retries": 2, "responses": [503]}},
+    }
+    profile["routing_v2"]["routes"][0]["target"] = {"group": "retry"}
+    profile["egress_number_policies"]["operator_c"] = {
+        "a": {"mode": "compose", "manipulation": {"kind": "replace_prefix", "prefix": "62", "value": "63"}},
+        "b": {"mode": "replace", "manipulation": {"source": "original", "kind": "affix",
+                                                    "strip": 0, "prepend": "7", "append": ""}},
+    }
+    return profile
+
+
+def signaling_generation(manifest):
+    pid = int(subprocess.check_output([
+        "systemctl", "show", "luminor-sbc-signaling.service", "--property=MainPID", "--value",
+    ], text=True, timeout=10))
+    assert pid > 0, pid
+    actual = set()
+    for line in Path(f"/proc/{pid}/maps").read_text().splitlines():
+        parts = line.split(maxsplit=5)
+        if len(parts) == 6:
+            actual.add((parts[3], int(parts[4]), Path(parts[5]).name))
+    for line in manifest.read_text().splitlines():
+        name = line.split()[1]
+        module = (manifest.parent / "opensips" / "modules" / name).stat()
+        device = f"{os.major(module.st_dev):02x}:{os.minor(module.st_dev):02x}"
+        assert (device, module.st_ino, name) in actual, (pid, name)
+    return pid
+
+
+def draft_with_compatibility_check(legacy, active, token, configuration, manifest):
+    revision = call("POST", "config/drafts", 201, {
+        "profile": retry_profile(legacy), "description": "Routing V2 Caller ID by retry",
+    }, token)
+    generation = signaling_generation(manifest)
+    before = configuration.read_bytes()
+    unavailable = manifest.with_suffix(".unavailable")
+    manifest.rename(unavailable)
+    try:
+        denied = call("POST", "config/validate", 503, {"revision_id": revision["id"]}, token)
+        assert denied["result"] == "unavailable", denied
+        state = call("GET", "config/deployments", 200, token=token)
+        assert state == {"active": active, "latest": active}, state
+        assert configuration.read_bytes() == before
+        assert (Path(f"/proc/{generation}") / "stat").is_file()
+    finally:
+        unavailable.rename(manifest)
+    assert signaling_generation(manifest) == generation
+    verdict = call("POST", "config/validate", 200, {"revision_id": revision["id"]}, token)
+    assert verdict["result"] == "approved", verdict
+    return revision, generation
+
+
 def main():
-    fixture, configuration, executor, out = sys.argv[1:]
+    fixture, configuration, executor, out, *retry = sys.argv[1:]
+    manifest = Path(retry[0]) if retry else None
     out = Path(out)
     configuration = Path(configuration)
     legacy = json.loads(Path(fixture).read_text(encoding="utf-8"))
@@ -121,22 +182,40 @@ def main():
         applied_base = publish("publish", baseline, None, executor, configuration, token)
         wire_call(out / "baseline", "192.168.56.30", baseline_decision["selected"]["uri"], "6000")
 
-        candidate = draft(v2_profile(legacy), "Routing V2 systemd candidate", token)
+        if manifest is None:
+            candidate = draft(v2_profile(legacy), "Routing V2 systemd candidate", token)
+        else:
+            candidate, base_generation = draft_with_compatibility_check(legacy, applied_base, token, configuration, manifest)
         compare = call("GET", f"config/versions/{candidate['id']}/compare?base={baseline['id']}", 200, token=token)
         assert compare["restart_required"], compare
         decision = call("POST", "routing/simulate-v2", 200, {
             "revision_id": candidate["id"], "inbound": "pbx", "number_a": "6000", "number_b": "7000",
         }, token)["decision"]
         assert decision["selected"] == "publish-ab", decision
-        assert decision["a"]["egress"] == "6100" and decision["b"]["egress"] == "97000", decision
         assert decision["artifact_sha256"] == candidate["opensips_sha256"], decision
         assert decision["profile_sha256"] == candidate["profile_sha256"], decision
-        attempt, = decision["attempts"]
-        assert attempt["uri"] == "sip:97000@192.168.56.31:5060" and attempt["outbound"] == "operator_b", attempt
-        assert attempt["from"] == "<sip:6100@192.168.56.20>", attempt
-        (out / "routing-v2-decision.json").write_text(json.dumps(decision, indent=2) + "\n")
+        expected = [("operator_b", "6100", "97000", "192.168.56.31")] if manifest is None else [
+            ("operator_a", "6200", "87000", "192.168.56.30"),
+            ("operator_b", "6100", "97000", "192.168.56.31"),
+            ("operator_c", "6300", "77000", "192.168.56.32"),
+        ]
+        for attempt, (trunk, a, b, address) in zip(decision["attempts"], expected, strict=True):
+            assert (attempt["outbound"], attempt["a"], attempt["b"]) == (trunk, a, b), attempt
+            assert attempt["uri"] == f"sip:{b}@{address}:5060", attempt
+            assert attempt["from"] == f"<sip:{a}@192.168.56.20>", attempt
+        first_attempt = decision["attempts"][0]
+        assert (decision["a"]["egress"], decision["b"]["egress"]) == (first_attempt["a"], first_attempt["b"]), decision
+        decision_file = out / "routing-v2-decision.json"
+        decision_file.write_text(json.dumps(decision, indent=2) + "\n")
         applied_v2 = publish("publish", candidate, applied_base, executor, configuration, token)
-        wire_call(out / "candidate", "192.168.56.31", attempt["uri"], attempt["a"])
+        if manifest is None:
+            wire_call(out / "candidate", "192.168.56.31", first_attempt["uri"], first_attempt["a"])
+        else:
+            candidate_generation = signaling_generation(manifest)
+            assert candidate_generation != base_generation
+            script = Path(__file__).resolve().parent / "sipp" / "verify-published-retry.py"
+            subprocess.run([sys.executable, str(script), str(out / "candidate"), "7000", str(decision_file)],
+                           check=True, timeout=90)
 
         stale = call("POST", "config/rollback", 409, {
             "revision_id": baseline["id"], "restart_authorized": True,
@@ -145,6 +224,12 @@ def main():
         assert stale["code"] == "active_deployment_changed", stale
         restored = publish("rollback", baseline, applied_v2, executor, configuration, token)
         wire_call(out / "rollback", "192.168.56.30", baseline_decision["selected"]["uri"], "6000")
+        if manifest is not None:
+            rollback_generation = signaling_generation(manifest)
+            assert rollback_generation not in {base_generation, candidate_generation}
+            (out / "signaling-generations.json").write_text(json.dumps({
+                "baseline": base_generation, "candidate": candidate_generation, "rollback": rollback_generation,
+            }) + "\n")
         (out / "deployment-state.json").write_text(
             json.dumps({"baseline": applied_base, "candidate": applied_v2, "rollback": restored}, indent=2) + "\n")
     finally:
