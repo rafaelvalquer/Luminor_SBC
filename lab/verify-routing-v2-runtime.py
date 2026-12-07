@@ -27,7 +27,7 @@ PEERS = {"operator_a": ("192.168.56.30", 5060), "operator_b": ("192.168.56.31", 
 
 
 def fixture(group_egress=False, *, dynamic_egress=False, static_cost_egress=False, probed_egress=False,
-            group_caller=False, retry_identity=False, retry_proxy=False):
+            group_caller=False, group_media=False, retry_identity=False, retry_proxy=False):
     profile = json.loads((ENGINE / "templates" / "p1-trunks.example.json").read_text())
     profile.pop("routes")
     profile["trunks"][0].update(
@@ -92,6 +92,22 @@ def fixture(group_egress=False, *, dynamic_egress=False, static_cost_egress=Fals
         "b": {"mode": "replace", "manipulation": {"source": "normalized", "kind": "affix",
                                                 "strip": 0, "prepend": "9", "append": ""}},
     }}
+    if group_media:
+        profile["media_profiles"]["plain"]["allowed_codecs"] = ["PCMA", "PCMU"]
+        profile["media_profiles"]["pcma"] = {**profile["media_profiles"]["plain"], "allowed_codecs": ["PCMA"]}
+        profile["route_groups"]["media"] = {
+            "strategy": "priority", "currency": "BRL", "members": [
+                dict(members[0], priority=1), dict(members[1], priority=0, media_profile="pcma"),
+            ],
+        }
+        primary, restricted = profile["route_groups"]["media"]["members"]
+        profile["route_groups"]["media_inherit"] = {
+            **profile["route_groups"]["media"], "members": [primary, dict(restricted, enabled=False)],
+        }
+        profile["routing_v2"]["routes"] = [
+            route("group_media", 10, "75", {"group": "media"}),
+            route("group_media_inherit", 10, "76", {"group": "media_inherit"}),
+        ]
     if group_egress:
         profile["routing_v2"]["routes"] = [
             route("group_retry", 10, "77", {"group": "retry"}, manipulation=rewrite_b),
@@ -297,7 +313,8 @@ def wait_for_options(peers, healthy, log_path):
 
 def probe(caller, peers, profile, evidence, original_a, original_b, route_id, code, digest, password, *,
           group_egress=False, expected_dynamic=None, identifier=None, healthy=None, expected_wire=None,
-          expected_a="+551122040303", expected_rejection=None, expected_attempts=None, expected_blocked=None):
+          expected_a="+551122040303", expected_rejection=None, expected_attempts=None, expected_blocked=None,
+          offered_audio=(), expected_audio=None, expected_media=None):
     identifier = identifier or token_hex(12)
     call_id = f"{identifier}@{CALLER[0]}"
     uri = f"sip:{original_b}@{SBC[0]}:{SBC[1]};user=phone"
@@ -309,14 +326,27 @@ def probe(caller, peers, profile, evidence, original_a, original_b, route_id, co
     def via(sequence):
         return f"Via: SIP/2.0/UDP {CALLER[0]}:{CALLER[1]};branch=z9hG4bK{identifier}{sequence};rport"
 
-    caller.send(wire([f"INVITE {uri} SIP/2.0", via(1), *headers, target, contact, "CSeq: 1 INVITE"]))
+    body = ""
+    content_type = []
+    if offered_audio:
+        codec_names = {0: "PCMU", 8: "PCMA"}
+        payloads = " ".join(map(str, offered_audio))
+        body = "\r\n".join([
+            "v=0", f"o=lab 1 1 IN IP4 {CALLER[0]}", "s=Group media", f"c=IN IP4 {CALLER[0]}",
+            "t=0 0", f"m=audio 21000 RTP/AVP {payloads}",
+            *(f"a=rtpmap:{pt} {codec_names[pt]}/8000" for pt in offered_audio), "",
+        ])
+        content_type = ["Content-Type: application/sdp"]
+    caller.send(wire([f"INVITE {uri} SIP/2.0", via(1), *headers, target, contact,
+                      "CSeq: 1 INVITE", *content_type], body))
     challenge, response = find_reply(caller, call_id, 1)
     assert challenge.startswith(b"SIP/2.0 407 "), challenge
     assert receive_peer(peers, 0.1, healthy) is None, "Digest challenge sent an egress INVITE"
     caller.send(wire([f"ACK {uri} SIP/2.0", via(1), *headers, response["to"], "CSeq: 1 ACK"]))
     authorization = digest(challenge.decode("ascii"), password, uri).strip()
     now = datetime.now(timezone.utc)
-    authenticated = wire([f"INVITE {uri} SIP/2.0", via(2), *headers, target, contact, "CSeq: 2 INVITE", authorization])
+    authenticated = wire([f"INVITE {uri} SIP/2.0", via(2), *headers, target, contact,
+                          "CSeq: 2 INVITE", authorization, *content_type], body)
     caller.send(authenticated)
     simulation = subprocess.check_output(
         [sys.executable, "-I", str(ENGINE / "compile-trunks.py"), str(profile),
@@ -375,6 +405,11 @@ def probe(caller, peers, profile, evidence, original_a, original_b, route_id, co
     assert decision["profile_sha256"] == sha256(profile.read_bytes()).hexdigest()
     assert decision["artifact_sha256"] == sha256((evidence.parent / "config" / "opensips.cfg").read_bytes()).hexdigest()
     attempts = decision["attempts"]
+    if expected_media is not None:
+        assert decision["media_profile"] == expected_media, decision
+    if expected_audio == ():
+        # The simulator selects the same destination without inspecting SDP.
+        attempts = []
     if expected_wire is not None:
         assert decision["runtime_health_applied"] is False and decision["group"]["availability"] == "probe", decision
         assert attempts[0]["outbound"] == "operator_a" and attempts[0]["b"] == "1111", decision
@@ -398,7 +433,13 @@ def probe(caller, peers, profile, evidence, original_a, original_b, route_id, co
             request_preview = preview_headers(profile, evidence, authenticated, "--simulate-headers", "pbx")
             assert request_preview["added"][0]["after"] == ["applied"], request_preview
             assert reply_fields(request_preview["result"].encode("ascii"))["x-lab-tariff"] == fields["x-lab-tariff"]
-        observed.append({"request": invite, "from": fields["from"], "call_id": fields["call-id"]})
+        observation = {"request": invite, "from": fields["from"], "call_id": fields["call-id"]}
+        if expected_audio is not None:
+            sdp = outbound.split(b"\r\n\r\n", 1)[1]
+            audio, = [line.split() for line in sdp.splitlines() if line.startswith(b"m=audio ")]
+            observation["audio_payloads"] = [int(payload) for payload in audio[3:]]
+            assert observation["audio_payloads"] == list(expected_audio), audio
+        observed.append(observation)
         reason = "486 Busy Here" if code == 486 else "503 Service Unavailable"
         answer(peer, outbound, sender, reason, tag=True)
         received = receive_peer({socket_trunk: peer}, 3, healthy)
@@ -410,6 +451,8 @@ def probe(caller, peers, profile, evidence, original_a, original_b, route_id, co
         assert decision["rejection"]["code"] == code, decision
     response, fields = find_reply(caller, call_id, 2)
     assert response.startswith(f"SIP/2.0 {code} ".encode("ascii")), response
+    if expected_audio == ():
+        assert response.startswith(b"SIP/2.0 488 No Supported Audio Codec\r\n"), response
     assert fields["from"] == origin, fields["from"]
     if route_id == "group_lcr_e164":
         raw_reply = wire(["SIP/2.0 486 Busy Here", fields["from"], fields["to"], fields["cseq"]])
@@ -447,6 +490,7 @@ def main():
     modes.add_argument("--group-caller", action="store_true", help="verify A policies for group routes without retries")
     modes.add_argument("--retry-identity", action="store_true", help="verify the lab-only retry From ABI")
     modes.add_argument("--retry-identity-proxy", action="store_true", help="verify retry From coexisting with legacy proxy")
+    modes.add_argument("--group-media", action="store_true", help="verify codecs restricted by the selected group member")
     args = parser.parse_args()
     if (Path("/proc/self/ns/net").stat().st_ino == Path("/proc/1/ns/net").stat().st_ino
             or len(subprocess.check_output(["ip", "-o", "link", "show"]).splitlines()) != 1
@@ -463,7 +507,8 @@ def main():
         os.environ["LUMINOR_LAB_RETRY_CALLER_ID"] = "1"
     settings = fixture(args.group_egress or args.static_cost_egress, dynamic_egress=args.dynamic_egress,
                        static_cost_egress=args.static_cost_egress, probed_egress=args.probe_egress,
-                       group_caller=args.group_caller, retry_identity=retry_identity, retry_proxy=args.retry_identity_proxy)
+                       group_caller=args.group_caller, group_media=args.group_media, retry_identity=retry_identity,
+                       retry_proxy=args.retry_identity_proxy)
     if args.empty:
         settings["routing_v2"]["routes"].clear()
         settings["ingress_number_normalization"]["pbx"]["e164"] = {"country": "BR"}
@@ -535,7 +580,16 @@ def main():
         elif args.group_egress or args.static_cost_egress:
             cases = [("6000", "77-00", "group_retry", 503), ("6000", "77-0", "group_retry", 503),
                      ("6000", "78-00", None, 484)]
-        if args.dynamic_egress:
+        if args.group_media:
+            for number, selected, target, media, offered, expected, code in (
+                ("7500", "group_media", "operator_b", "pcma", (8, 0), (8,), 486),
+                ("7501", "group_media", "operator_b", "pcma", (0,), (), 488),
+                ("7600", "group_media_inherit", "operator_a", "plain", (0,), (0,), 486),
+            ):
+                probe(caller, peers, profile, out / f"sip-{number}.json", "6000", number, selected, code,
+                      digest, password, offered_audio=offered, expected_audio=expected, expected_media=media,
+                      expected_attempts=[(target, "+551122040303", number)])
+        elif args.dynamic_egress:
             for b, route_id, code, trunk, expected_b, identifier in [
                 ("99-00", "group_weighted", 486, "operator_a", "19900", "dynamic-09"),
                 ("98-00", "group_weighted_alias", 486, "operator_alias", "29800", "dynamic-28"),

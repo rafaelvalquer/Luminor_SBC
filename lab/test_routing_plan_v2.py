@@ -67,7 +67,7 @@ class RoutingPlanTests(unittest.TestCase):
             "static": {"strategy": "priority", "currency": "BRL", "members": members,
                        "failover": {"retries": 1, "responses": [503]}},
             "weighted": {"strategy": "weighted", "currency": "BRL", "members": members},
-        }, cls.trunks)
+        }, cls.trunks, cls.media)
 
     def parse(self, *rows):
         return read_routing_plan({"routes": list(rows)}, self.trunks, self.groups, self.media,
@@ -186,6 +186,92 @@ class RoutingPlanCompilerTests(unittest.TestCase):
 
     def compile(self, profile):
         return COMPILER["compile_profile"](profile, (ENGINE / "templates" / "p0.cfg").read_text())
+
+    def member_media_profile(self):
+        profile = self.profile(route(target={"group": "pair"}))
+        base = {"caller": "rtp", "callee": "rtp", "allowed_codecs": ["PCMA", "PCMU"]}
+        profile["media_profiles"] = {"plain": base, "pcma": {**base, "allowed_codecs": ["PCMA"]}}
+        profile["route_groups"] = {"pair": {
+            "strategy": "priority", "currency": "BRL",
+            "members": [
+                {"trunk": "operator_a", "priority": 10, "cost_micros_per_minute": 20},
+                {"trunk": "operator_b", "priority": 1, "cost_micros_per_minute": 10, "media_profile": "pcma"},
+            ],
+        }}
+        return profile
+
+    def test_static_member_codec_policy_matches_simulation(self):
+        for strategy in ("priority", "least_cost"):
+            with self.subTest(strategy=strategy):
+                profile = self.member_media_profile()
+                group = profile["route_groups"]["pair"]
+                group["strategy"] = strategy
+                compiled = self.compile(profile)
+                expected = deepcopy(profile)
+                expected["route_groups"]["pair"]["members"][1].pop("media_profile")
+                expected["routing_v2"]["routes"][0]["media_profile"] = "pcma"
+                self.assertEqual(compiled, self.compile(expected))
+                decision = COMPILER["simulate_v2"](profile, "pbx", "6000", "7000", 1)
+                self.assertEqual(decision["media_profile"], "pcma")
+                self.assertEqual([attempt["outbound"] for attempt in decision["attempts"]], ["operator_b"])
+                group["members"][1]["enabled"] = False
+                decision = COMPILER["simulate_v2"](profile, "pbx", "6000", "7000", 1)
+                self.assertEqual(decision["media_profile"], "plain")
+                self.assertEqual([attempt["outbound"] for attempt in decision["attempts"]], ["operator_a"])
+
+    def test_member_media_cannot_expand_route_policy_or_change_on_retry(self):
+        for changes in (
+            {"allowed_codecs": ["G729"]}, {"allowed_codecs": ["PCMA", "G729"]},
+            {"callee": "sdes"}, {"telephone_event": False, "strict_rtp_payloads": False},
+            {"strict_rtp_payloads": True}, {"dtmf_info_leg": "callee"},
+        ):
+            with self.subTest(changes=changes):
+                profile = self.member_media_profile()
+                profile["media_profiles"]["pcma"].update(changes)
+                with self.assertRaisesRegex(NumberPolicyError, "preserve transport and media policy"):
+                    self.compile(profile)
+        profile = self.member_media_profile()
+        profile["media_profiles"]["pcma"].pop("allowed_codecs")
+        with self.assertRaisesRegex(NumberPolicyError, "route codec list"):
+            self.compile(profile)
+        profile = self.member_media_profile()
+        group = profile["route_groups"]["pair"]
+        group["failover"] = {"retries": 1, "responses": [503]}
+        with self.assertRaisesRegex(NumberPolicyError, "static ordering and a route without retries") as failure:
+            self.compile(profile)
+        self.assertEqual(failure.exception.field, "routing_v2.routes[0].media_profile")
+        profile["routing_v2"]["routes"][0]["failover"] = {"mode": "disabled"}
+        self.compile(profile)
+
+    def test_member_media_requires_known_profiles_and_static_selection(self):
+        profile = self.member_media_profile()
+        group = profile["route_groups"]["pair"]
+        group["strategy"] = "weighted"
+        with self.assertRaisesRegex(NumberPolicyError, "static ordering"):
+            self.compile(profile)
+        group.update(strategy="priority", availability="probe")
+        profile["trunk_probes"] = {"interval": 5, "trunks": ["operator_a", "operator_b"]}
+        with self.assertRaisesRegex(NumberPolicyError, "static ordering"):
+            self.compile(profile)
+        group["availability"] = "static"
+        group["members"][1].update(enabled=False, media_profile="missing")
+        with self.assertRaisesRegex(ValueError, "unknown media profile"):
+            self.compile(profile)
+
+    def test_static_member_codec_policy_legacy_route_requires_explicit_base(self):
+        profile = self.member_media_profile()
+        profile.pop("routing_v2")
+        profile["routes"] = [{"inbound": "pbx", "number": "7000", "route_group": "pair"}]
+        with self.assertRaisesRegex(ValueError, "explicit route media profile"):
+            self.compile(profile)
+        profile["routes"][0]["media_profile"] = "plain"
+        decision = COMPILER["simulate"](profile, "pbx", "7000", 1)
+        self.assertEqual((decision["selected"]["outbound"], decision["selected"]["media_profile"]),
+                         ("operator_b", "pcma"))
+        expected = deepcopy(profile)
+        expected["route_groups"]["pair"]["members"][1].pop("media_profile")
+        expected["routes"][0]["media_profile"] = "pcma"
+        self.assertEqual(self.compile(profile), self.compile(expected))
 
     def test_nap_regex_alone_loads_native_module(self):
         profile = self.profile(route())

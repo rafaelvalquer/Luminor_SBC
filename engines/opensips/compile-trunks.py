@@ -649,6 +649,7 @@ class GroupMember:
     target: str
     tariffs: tuple[Tariff, ...]
     weight: int
+    media_profile: str | None
 
     def eligible_tariff(self, number, instant):
         return next((tariff for tariff in self.tariffs
@@ -668,7 +669,7 @@ class RouteGroup:
     max_sessions: int | None
 
 
-def read_route_groups(rows, trunks):
+def read_route_groups(rows, trunks, profiles):
     if not isinstance(rows, dict):
         raise ValueError("route_groups must be an object")
     groups = {}
@@ -712,6 +713,8 @@ def read_route_groups(rows, trunks):
                 fields += ("weight",)
             if isinstance(entry, dict) and "enabled" in entry:
                 fields += ("enabled",)
+            if isinstance(entry, dict) and "media_profile" in entry:
+                fields += ("media_profile",)
             require_fields(entry, fields)
             enabled = entry.get("enabled", True)
             if type(enabled) is not bool:
@@ -738,8 +741,11 @@ def read_route_groups(rows, trunks):
                 raise ValueError(f"{name}: weight requires the weighted strategy")
             if type(weight) is not int or not 1 <= weight <= 1000:
                 raise ValueError(f"{name}: weight must be between 1 and 1000")
+            media = entry.get("media_profile")
+            if "media_profile" in entry and (not isinstance(media, str) or media not in profiles):
+                raise ValueError(f"{name}: member {trunk} references an unknown media profile")
             if enabled:
-                ordered.append(GroupMember(trunk, priority, cost, f"@{ip}:{port}{suffix}", tariffs, weight))
+                ordered.append(GroupMember(trunk, priority, cost, f"@{ip}:{port}{suffix}", tariffs, weight, media))
             else:
                 disabled.append(trunk)
         if not ordered:
@@ -767,6 +773,25 @@ def read_route_groups(rows, trunks):
         groups[name] = RouteGroup(strategy, currency, tuple(ordered), min(retries, len(ordered) - 1),
                                   responses, tuple(sorted(disabled)), availability, max_caps, max_sessions)
     return groups
+
+
+def group_media_profile(group, route_media, profiles):
+    overrides = [member for member in group.members if member.media_profile is not None] if group else []
+    if not overrides:
+        return route_media
+    if (group.failover_retries or group.availability != "static" or group.strategy == "weighted"
+            or any(member.tariffs for member in group.members)):
+        raise ValueError("member media profiles require static ordering and a route without retries")
+    if not route_media:
+        raise ValueError("member media profiles require an explicit route media profile")
+    base = profiles[route_media]
+    for member in overrides:
+        override = profiles[member.media_profile]
+        if (replace(override, allowed=base.allowed, preferred=base.preferred) != base
+                or (base.allowed and (not override.allowed or not set(override.allowed).issubset(base.allowed)))):
+            raise ValueError(f"member {member.trunk} media profile must preserve transport and media policy "
+                             "and stay within the route codec list")
+    return group.members[0].media_profile or route_media
 
 
 @dataclass(frozen=True)
@@ -835,6 +860,7 @@ class V2Route:
     target: str
     group_id: str
     group: RouteGroup | None
+    media: str
     egress_policy: EgressNumberPolicy | None = None
     group_egress_policies: tuple[EgressNumberPolicy | None, ...] = ()
     dynamic_egress_policies: tuple[EgressNumberPolicy, ...] = ()
@@ -845,10 +871,6 @@ class V2Route:
     @property
     def inbound(self):
         return self.v2.inbound
-
-    @property
-    def media(self):
-        return self.v2.media_profile
 
     @property
     def call_direction(self):
@@ -981,6 +1003,7 @@ def read_routes(rows, trunks, profiles, number_profiles, groups, direction_limit
             raise ValueError(f"route for {source} and {number} references an unknown media profile")
         if media and profiles[media].uses_sdes and transport != "tls":
             raise ValueError(f"route for {source} and {number} requires TLS to protect SDES keys")
+        media = group_media_profile(group, media, profiles)
         number_profile = row.get("number_profile", "")
         if "number_profile" in row and (not isinstance(number_profile, str) or number_profile not in number_profiles):
             raise ValueError(f"route for {source} and {number} references an unknown number profile")
@@ -2162,7 +2185,7 @@ def read_br_e164(settings):
     return tuple(rules)
 
 
-def lower_routing_plan(plan, trunk_policies, trunks, groups, legacy_routes, rows, egress_policies):
+def lower_routing_plan(plan, trunk_policies, trunks, groups, profiles, legacy_routes, rows, egress_policies):
     legacy_ingresses = {route.inbound for route in legacy_routes}
     route_fields = {row["id"]: f"routing_v2.routes[{index}]" for index, row in enumerate(rows)}
     routes = []
@@ -2202,10 +2225,14 @@ def lower_routing_plan(plan, trunk_policies, trunks, groups, legacy_routes, rows
                         group_policies = active_policies
             destination = group.members[0].trunk
         _, ip, port, transport = trunks[destination]
+        try:
+            media = group_media_profile(group, route.media_profile, profiles)
+        except ValueError as error:
+            raise RoutePlanError(f"{field}.media_profile", str(error)) from error
         scheme = "sips" if transport == "tls" else "sip"
         suffix = ";transport=tcp" if transport == "tcp" else ""
         primary_nap = None if dynamic_policies else egress_policies.get(destination)
-        routes.append(V2Route(route, destination, scheme, f"@{ip}:{port}{suffix}", group_id, group,
+        routes.append(V2Route(route, destination, scheme, f"@{ip}:{port}{suffix}", group_id, group, media,
                               primary_nap, group_policies, dynamic_policies))
     return routes
 
@@ -2253,7 +2280,7 @@ def read_profile(profile):
         raise ValueError("TLS trunks and the top-level TLS settings must be configured together")
     number_profiles = read_number_profiles(profile.get("number_profiles", {}))
     number_normalization = read_number_normalization(profile.get("ingress_number_normalization", {}), trunks)
-    groups = read_route_groups(profile.get("route_groups", {}), trunks)
+    groups = read_route_groups(profile.get("route_groups", {}), trunks, profiles)
     probe_settings = profile.get("trunk_probes", {})
     probe_names = probe_settings.get("trunks", []) if isinstance(probe_settings, dict) else []
     for name, group in groups.items():
@@ -2274,7 +2301,7 @@ def read_profile(profile):
     routes = (read_routes(legacy_rows, trunks, profiles, number_profiles, groups, direction_limits)
               if legacy_rows != [] or routing_plan is None else [])
     if v2_enabled:
-        routes.extend(lower_routing_plan(routing_plan, caller_id, trunks, groups, routes,
+        routes.extend(lower_routing_plan(routing_plan, caller_id, trunks, groups, profiles, routes,
                                          profile["routing_v2"]["routes"], egress_policies))
     header_rules = read_header_rules(profile.get("header_rules", []), trunks)
     return (listener, trunks, digest, caller_id, profiles, transports, routes, tls_flows, caps,
