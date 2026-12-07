@@ -1056,8 +1056,10 @@ def render_weighted_selection(group, *, member_var=None):
                 f"$var(weight_slot) = $var(weight_slot) - $var(weight_member_{index});",
                 'if ($var(weighted_target) == "" && $var(weight_slot) < 0) {',
                 f'    $var(weighted_target) = "{member.target}";',
-                '}',
             ])
+            if member_var is not None:
+                lines.append(f'    $var({member_var}) = "{member.trunk}";')
+            lines.append("}")
         return lines
 
     total = sum(member.weight for member in group.members)
@@ -1074,30 +1076,46 @@ def render_weighted_selection(group, *, member_var=None):
     return lines
 
 
-def render_probe_selection(route, number_uri, domain_proxy):
-    lines = ['$var(healthy_target) = "";', '$var(healthy_queue) = "";', '$var(healthy_retries) = 0;']
-    for member in route.group.members:
+def render_probe_selection(route, number_uri, domain_proxy, *, member_var=None):
+    lines = ['$var(healthy_target) = "";']
+    if member_var is None:
+        lines.append('$var(healthy_queue) = "";')
+    retries = route.group.failover_retries
+    if retries or member_var is None:
+        lines.append('$var(healthy_retries) = 0;')
+    for index, member in enumerate(route.group.members):
         target = route.domain_target(member.target) if route.request_domain else member.target
-        proxy = f"^{route.scheme}:{member.target[1:]}" if domain_proxy else ""
+        retry_slot = f"$var(routing_v2_probe_retry_{index})"
+        # The first member can be the primary or be skipped, but cannot be an alternate.
+        reserve_alternate = retries and (member_var is None or index > 0)
+        if reserve_alternate and member_var is not None:
+            lines.append(f"{retry_slot} = 0;")
         lines.extend([
             f"if ($shv(probe_state_{member.trunk}) == 1) {{",
             '    if ($var(healthy_target) == "") {',
             f'        $var(healthy_target) = "{target}";',
         ])
+        if member_var is not None:
+            lines.append(f'        $var({member_var}) = "{member.trunk}";')
         if route.request_domain:
             lines.append(f'        $du = "{route.scheme}:{member.target[1:]}";')
         lines.append("    }")
-        if route.group.failover_retries:
+        if reserve_alternate:
+            if member_var is None:
+                suffix = render_retry_suffix(route, member, domain_proxy)
+                assignment = f'$var(healthy_queue) = $var(healthy_queue) + {number_uri} + "{suffix}";'
+            else:
+                # Capture the same live health decision for later number processing.
+                assignment = f"{retry_slot} = 1;"
             lines.extend([
-                f"    else if ($var(healthy_retries) < {route.group.failover_retries}) {{",
-                f'        $var(healthy_queue) = $var(healthy_queue) + {number_uri} + "{target}{route.uri_parameters}{proxy}|";',
+                f"    else if ($var(healthy_retries) < {retries}) {{",
+                f"        {assignment}",
                 "        $var(healthy_retries) = $var(healthy_retries) + 1;",
                 "    }",
             ])
         lines.append("}")
-    lines.extend(['if ($var(healthy_target) == "") {',
-                  '    send_reply(503, "No Healthy Trunk");', "    exit;", "}"])
-    if route.group.failover_retries:
+    lines.extend(reject_no_healthy_trunk('$var(healthy_target) == ""'))
+    if retries and member_var is None:
         lines.extend(['if ($var(healthy_retries) > 0) {',
                       '    $b2b_logic.ctx(failover_uris) = $var(healthy_queue);', '}'])
     return lines
@@ -1304,14 +1322,25 @@ def render_retry_suffix(route, member, domain_proxy):
     return f"{target}{route.uri_parameters}{proxy}|"
 
 
-def render_v2_retry_queue(route, alternatives, domain_proxy):
+def render_v2_retry_queue(route, domain_proxy):
     # Only the contiguous valid prefix can be tried. Exhausting it leaves the last
     # SIP final reply to the existing B2BUA handler.
     lines = ['$var(routing_v2_retry_queue) = "";', '$var(routing_v2_retry_open) = 1;']
-    for member, policy in zip(alternatives, route.group_egress_policies[1:], strict=True):
+    probed = route.group.availability == "probe"
+    if probed:
+        alternatives = route.group.members[1:]
+        by_trunk = {nap.trunk: nap for nap in route.dynamic_egress_policies}
+        policies = (by_trunk.get(member.trunk) for member in alternatives)
+    else:
+        alternatives = route.group.members[1:1 + route.group.failover_retries]
+        policies = route.group_egress_policies[1:]
+    for index, (member, policy) in enumerate(zip(alternatives, policies, strict=True), start=1):
         nap = policy.b if policy is not None else None
         suffix = render_retry_suffix(route, member, domain_proxy)
-        lines.append('if ($var(routing_v2_retry_open) == 1) {')
+        condition = "$var(routing_v2_retry_open) == 1"
+        if probed:
+            condition += f" && $var(routing_v2_probe_retry_{index}) == 1"
+        lines.append(f"if ({condition}) {{")
         lines.extend(f"    {line}" for line in render_v2_number(
             route.v2.b, "b", MAX_DIGITS, nap, "routing_v2_b_alternate"))
         lines.extend([
@@ -1388,9 +1417,13 @@ def render_routes(routes, listener, digest, caller_id, b2b_profiles, domain_prox
         if route.v2:
             if member_selected_early:
                 member_var = "routing_v2_selected_nap"
-                selection = (render_weighted_selection(route.group, member_var=member_var) if weighted else
-                             render_tariff_selection(route.group, "$var(routing_v2_b_normalized)",
-                                                     international=True, member_var=member_var))
+                if weighted:
+                    selection = render_weighted_selection(route.group, member_var=member_var)
+                elif tariffed:
+                    selection = render_tariff_selection(route.group, "$var(routing_v2_b_normalized)",
+                                                        international=True, member_var=member_var)
+                else:
+                    selection = render_probe_selection(route, number_uri, domain_proxy, member_var=member_var)
                 lines.extend(f"    {line}" for line in selection)
             lines.extend(f"    {line}" for line in render_v2_egress(route, caller_id[route.inbound], listener))
         elif route.selector != "number" and regex_rule:
@@ -1421,7 +1454,7 @@ def render_routes(routes, listener, digest, caller_id, b2b_profiles, domain_prox
         if index in session_policies:
             lines.append(f'    $var(session_policy) = {session_policies[index]};')
         probed = route.group is not None and route.group.availability == "probe"
-        if probed and not (weighted or tariffed):
+        if probed and not (weighted or tariffed or member_selected_early):
             lines.extend(f"    {line}" for line in render_probe_selection(route, number_uri, domain_proxy))
         elif weighted and not member_selected_early:
             lines.extend(f'    {line}' for line in render_weighted_selection(route.group))
@@ -1434,8 +1467,8 @@ def render_routes(routes, listener, digest, caller_id, b2b_profiles, domain_prox
             lines.append('    $var(b2b_policy) = 1;')
         if failover:
             alternatives = route.group.members[1:1 + route.group.failover_retries]
-            if route.v2 and route.group_egress_policies:
-                lines.extend(f"    {line}" for line in render_v2_retry_queue(route, alternatives, domain_proxy))
+            if route.v2 and (route.group_egress_policies or route.dynamic_egress_policies):
+                lines.extend(f"    {line}" for line in render_v2_retry_queue(route, domain_proxy))
             elif not probed:
                 queue = ' + '.join(f'{number_uri} + "{render_retry_suffix(route, member, domain_proxy)}"'
                                    for member in alternatives)
@@ -2092,16 +2125,15 @@ def lower_routing_plan(plan, trunk_policies, trunks, groups, legacy_routes, rows
             group = replace(group, failover_retries=route.failover.retries, failover_responses=route.failover.responses)
             policies = tuple(egress_policies.get(member.trunk) for member in group.members)
             if any(policies):
-                if group.availability != "static":
-                    raise NumberPolicyError(f"{field}.target.group",
-                                            "group egress number policies require static availability")
                 for nap in policies:
                     if nap is not None and nap.a.mode != "inherit":
                         raise NumberPolicyError(f"egress_number_policies.{nap.trunk}.a",
                                                 "group egress number policies can change only B")
-                if group.strategy == "weighted" or any(member.tariffs for member in group.members):
-                    if group.failover_retries:
-                        raise NumberPolicyError(f"{field}.failover", "dynamic group egress policies do not support retries")
+                weighted_or_tariffed = group.strategy == "weighted" or any(
+                    member.tariffs for member in group.members)
+                if weighted_or_tariffed and group.failover_retries:
+                    raise NumberPolicyError(f"{field}.failover", "weighted or tariffed egress policies do not support retries")
+                if weighted_or_tariffed or group.availability == "probe":
                     dynamic_policies = tuple(nap for nap in policies if nap is not None)
                 else:
                     active_policies = policies[:1 + group.failover_retries]
@@ -2541,10 +2573,11 @@ def simulate_v2(profile, inbound, original_a, original_b, instant, call_id=None)
     route = by_id[selected[0].id] if selected is not None else None
     nap = route.egress_policy if route is not None else None
     group_selection = None
-    if route is not None and route.dynamic_egress_policies:
+    dynamic_policies = {} if route is None else {item.trunk: item for item in route.dynamic_egress_policies}
+    if dynamic_policies:
         group_selection = evaluate_v2_group(route.group, b, instant, call_id)
         winner = group_selection[0][0].trunk
-        nap = next((item for item in route.dynamic_egress_policies if item.trunk == winner), None)
+        nap = dynamic_policies.get(winner)
     decision.update(project_v2_numbers(numbers, selected, nap, a, b, policy.allowed))
     if decision["selected"] is None:
         if "rejection" in decision:
@@ -2585,9 +2618,10 @@ def simulate_v2(profile, inbound, original_a, original_b, instant, call_id=None)
         destinations = [(member.trunk, member.target) for member in members[:1 + route.group.failover_retries]]
     for index, (trunk, target) in enumerate(destinations, start=1):
         attempt_b = egress_b
-        if index > 1 and route.group_egress_policies:
+        if index > 1 and (route.group_egress_policies or dynamic_policies):
+            alternate_nap = dynamic_policies.get(trunk) if dynamic_policies else route.group_egress_policies[index - 1]
             try:
-                attempt_b = evaluate_egress_b(route.v2, route.group_egress_policies[index - 1], b)
+                attempt_b = evaluate_egress_b(route.v2, alternate_nap, b)
             except NumberPolicyError as error:
                 decision["blocked_attempt"] = {
                     "attempt": index, "outbound": trunk, "reason": "invalid_egress_number",

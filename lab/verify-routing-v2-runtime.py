@@ -26,7 +26,7 @@ PEERS = {"operator_a": ("192.168.56.30", 5060), "operator_b": ("192.168.56.31", 
          "operator_c": ("192.168.56.32", 5060), "operator_d": ("192.168.56.33", 5060)}
 
 
-def fixture(group_egress=False, *, dynamic_egress=False, static_cost_egress=False):
+def fixture(group_egress=False, *, dynamic_egress=False, static_cost_egress=False, probed_egress=False):
     profile = json.loads((ENGINE / "templates" / "p1-trunks.example.json").read_text())
     profile.pop("routes")
     profile["trunks"][0].update(
@@ -133,6 +133,46 @@ def fixture(group_egress=False, *, dynamic_egress=False, static_cost_egress=Fals
                 "source": "original", "kind": "affix", "strip": 4, "prepend": "8", "append": "",
             }}},
         }
+    if probed_egress:
+        del profile["ingress_number_normalization"]
+        profile["trunk_probes"] = {"interval": 5, "trunks": list(PEERS)}
+        retry = profile["route_groups"]["retry"]
+        retry["members"].append({"trunk": "operator_d", "priority": 3, "cost_micros_per_minute": 23})
+        retry["availability"] = "probe"
+        profile["route_groups"]["fixed"] = {
+            "strategy": "least_cost", "availability": "probe", "currency": "BRL", "members": retry["members"],
+        }
+        profile["route_groups"]["balanced"]["availability"] = "probe"
+        dated = profile["route_groups"]["dated"]
+        dated["availability"] = "probe"
+        dated["members"] = [
+            dict(members[0], cost_micros_per_minute=30, tariffs=[{
+                "prefix": "88", "cost_micros_per_minute": 1,
+                "valid_from": "2020-01-01T00:00:00Z", "valid_until": "2037-01-01T00:00:00Z",
+            }]),
+            members[1],
+            members[2],
+        ]
+        profile["routing_v2"]["routes"] = [
+            route("probed_priority", 10, "77", {"group": "retry"}),
+            route("probed_fixed", 10, "76", {"group": "fixed"}),
+            route("probed_weighted", 10, "99", {"group": "balanced"}),
+            route("probed_tariff", 10, "88", {"group": "dated"}),
+        ]
+        profile["egress_number_policies"] = {
+            "operator_a": {"b": {"mode": "replace", "manipulation": {
+                "source": "normalized", "kind": "replace", "value": "1111",
+            }}},
+            "operator_b": {"b": {"mode": "compose", "manipulation": {
+                "kind": "regex", "expression": "/^[0-9]{2}([0-9]{2})?$/$1/",
+            }}},
+            "operator_c": {"b": {"mode": "compose", "manipulation": {
+                "kind": "affix", "strip": 4, "prepend": "6", "append": "",
+            }}},
+            "operator_d": {"b": {"mode": "replace", "manipulation": {
+                "source": "original", "kind": "replace", "value": "4040",
+            }}},
+        }
     tariff_header = {
         "name": "hmr_e164", "priority": 10, "method": "INVITE", "inbound": "pbx", "prefix": "5511",
         "operation": "add", "enabled": True, "direction": "outbound", "message": "request",
@@ -154,8 +194,36 @@ def find_reply(caller, call_id, sequence):
             return packet, fields
 
 
+def receive_peer(peers, timeout, healthy):
+    deadline = time.monotonic() + timeout
+    by_socket = {endpoint: trunk for trunk, endpoint in peers.items()}
+    while time.monotonic() < deadline:
+        ready, _, _ = select(list(by_socket), [], [], max(0, deadline - time.monotonic()))
+        if not ready:
+            return None
+        peer = ready[0]
+        packet, sender = peer.recvfrom(8192)
+        if healthy is None or not packet.startswith(b"OPTIONS "):
+            return peer, packet, sender
+        assert sender == SBC, sender
+        status = "200 OK" if by_socket[peer] in healthy else "503 Service Unavailable"
+        answer(peer, packet, sender, status, tag=True)
+    return None
+
+
+def wait_for_options(peers, healthy, log_path):
+    expected = {f"Luminor trunk probe {trunk} {'up (200)' if trunk in healthy else 'down (503)'}" for trunk in peers}
+    deadline = time.monotonic() + 15
+    while time.monotonic() < deadline:
+        assert receive_peer(peers, 0.1, healthy) is None, "unexpected SIP request during health setup"
+        log = log_path.read_text()
+        if all(line in log for line in expected):
+            return
+    raise RuntimeError("health did not converge from the loopback OPTIONS responses")
+
+
 def probe(caller, peers, profile, evidence, original_a, original_b, route_id, code, digest, password, *,
-          group_egress=False, expected_dynamic=None, identifier=None):
+          group_egress=False, expected_dynamic=None, identifier=None, healthy=None, expected_wire=None):
     identifier = identifier or token_hex(12)
     call_id = f"{identifier}@{CALLER[0]}"
     uri = f"sip:{original_b}@{SBC[0]}:{SBC[1]};user=phone"
@@ -170,7 +238,7 @@ def probe(caller, peers, profile, evidence, original_a, original_b, route_id, co
     caller.send(wire([f"INVITE {uri} SIP/2.0", via(1), *headers, target, contact, "CSeq: 1 INVITE"]))
     challenge, response = find_reply(caller, call_id, 1)
     assert challenge.startswith(b"SIP/2.0 407 "), challenge
-    assert not select(list(peers.values()), [], [], 0.1)[0], "Digest challenge sent an egress INVITE"
+    assert receive_peer(peers, 0.1, healthy) is None, "Digest challenge sent an egress INVITE"
     caller.send(wire([f"ACK {uri} SIP/2.0", via(1), *headers, response["to"], "CSeq: 1 ACK"]))
     authorization = digest(challenge.decode("ascii"), password, uri).strip()
     now = datetime.now(timezone.utc)
@@ -208,13 +276,20 @@ def probe(caller, peers, profile, evidence, original_a, original_b, route_id, co
         assert (attempt["outbound"], attempt["a"], attempt["b"]) == ("operator_d", "6000", "96600"), decision
     assert decision["profile_sha256"] == sha256(profile.read_bytes()).hexdigest()
     assert decision["artifact_sha256"] == sha256((evidence.parent / "config" / "opensips.cfg").read_bytes()).hexdigest()
+    attempts = decision["attempts"]
+    if expected_wire is not None:
+        assert decision["runtime_health_applied"] is False and decision["group"]["availability"] == "probe", decision
+        assert attempts[0]["outbound"] == "operator_a" and attempts[0]["b"] == "1111", decision
+        attempts = [{"outbound": trunk, "uri": f"sip:{number}@{PEERS[trunk][0]}:{PEERS[trunk][1]}",
+                     "from": f"<sip:+551122040303@{SBC[0]}>"} for trunk, number in expected_wire]
     observed = []
-    for attempt in decision["attempts"]:
-        peer, = select(list(peers.values()), [], [], 3)[0]
+    for attempt in attempts:
+        received = receive_peer(peers, 3, healthy)
+        assert received is not None, attempt
+        peer, outbound, sender = received
         # The alias has a different NAP ID but shares the first group's UDP endpoint.
         socket_trunk = "operator_a" if attempt["outbound"] == "operator_alias" else attempt["outbound"]
         assert peer is peers[socket_trunk]
-        outbound, sender = peer.recvfrom(8192)
         fields = reply_fields(outbound)
         invite = outbound.split(b"\r\n", 1)[0].decode("ascii")
         assert invite == f"INVITE {attempt['uri']} SIP/2.0", invite
@@ -228,7 +303,9 @@ def probe(caller, peers, profile, evidence, original_a, original_b, route_id, co
         observed.append({"request": invite, "from": fields["from"], "call_id": fields["call-id"]})
         reason = "486 Busy Here" if code == 486 else "503 Service Unavailable"
         answer(peer, outbound, sender, reason, tag=True)
-        ack = peer.recv(8192)
+        received = receive_peer({socket_trunk: peer}, 3, healthy)
+        assert received is not None, attempt
+        _, ack, _ = received
         assert ack.startswith(f"ACK {attempt['uri']} SIP/2.0\r\n".encode("ascii")), ack
         assert reply_fields(ack)["call-id"] == fields["call-id"]
     if not route_id:
@@ -243,7 +320,7 @@ def probe(caller, peers, profile, evidence, original_a, original_b, route_id, co
         assert response_preview["added"][0]["after"] == ["applied"], response_preview
         assert reply_fields(response_preview["result"].encode("ascii"))["x-lab-tariff-reply"] == fields["x-lab-tariff-reply"]
     caller.send(wire([f"ACK {uri} SIP/2.0", via(2), *headers, fields["to"], "CSeq: 2 ACK"]))
-    assert not select(list(peers.values()), [], [], 0.15)[0], "unexpected extra wire destination"
+    assert receive_peer(peers, 0.15, healthy) is None, "unexpected extra wire destination"
     assert request("list")["calls"] == [], "RTPengine retained media after final reply"
     evidence.write_text(json.dumps({"decision": decision, "observed": observed, "response": code}, indent=2))
 
@@ -268,6 +345,7 @@ def main():
     modes.add_argument("--group-egress", action="store_true", help="verify B policies in a static priority group")
     modes.add_argument("--static-cost-egress", action="store_true", help="verify B policies in a group with fixed costs")
     modes.add_argument("--dynamic-egress", action="store_true", help="verify B policies for the weighted or tariff winner")
+    modes.add_argument("--probe-egress", action="store_true", help="verify B policies with SIP OPTIONS availability")
     args = parser.parse_args()
     if (Path("/proc/self/ns/net").stat().st_ino == Path("/proc/1/ns/net").stat().st_ino
             or len(subprocess.check_output(["ip", "-o", "link", "show"]).splitlines()) != 1
@@ -280,7 +358,7 @@ def main():
     out.mkdir(mode=0o700)
     profile = out / "profile.json"
     settings = fixture(args.group_egress or args.static_cost_egress, dynamic_egress=args.dynamic_egress,
-                       static_cost_egress=args.static_cost_egress)
+                       static_cost_egress=args.static_cost_egress, probed_egress=args.probe_egress)
     if args.empty:
         settings["routing_v2"]["routes"].clear()
         settings["ingress_number_normalization"]["pbx"]["e164"] = {"country": "BR"}
@@ -291,6 +369,9 @@ def main():
     (config / "opensips.cfg").unlink()
     subprocess.run([sys.executable, "-I", str(ENGINE / "compile-trunks.py"), str(profile), "--out",
                     str(config / "opensips.cfg")], check=True)
+    if args.probe_egress:
+        compiled = (config / "opensips.cfg").read_text()
+        assert 'loadmodule "textops.so"' in compiled and 'subst_user(' in compiled and "{re.subst," not in compiled
     password = token_hex(24)
     os.environ["LUMINOR_SIP_PBX_PASSWORD"] = password
     digest = runpy.run_path(str(ROOT / "lab" / "sipp" / "check-p1-digest.py"))["digest"]
@@ -359,6 +440,28 @@ def main():
             ]:
                 probe(caller, peers, profile, out / f"sip-6000-{b}.json", "6000", b, route_id, code, digest, password,
                       expected_dynamic=(trunk, expected_b), identifier=identifier)
+        elif args.probe_egress:
+            healthy = set(peers) - {"operator_a"}
+            engines_log = out / "engines" / "opensips.log"
+            wait_for_options(peers, healthy, engines_log)
+            for b, route_id, code, expected, identifier in [
+                ("7700", "probed_priority", 503, [("operator_b", "00"), ("operator_c", "6"), ("operator_d", "4040")], None),
+                ("770", "probed_priority", 503, [("operator_b", "770")], None),
+                ("77", "probed_priority", 484, [], None),
+                ("7600", "probed_fixed", 486, [("operator_b", "00")], None),
+                ("9900", "probed_weighted", 486, [("operator_b", "00")], "probe-weight-29"),
+                ("99", "probed_weighted", 484, [], "probe-weight-36"),
+                ("8800", "probed_tariff", 486, [("operator_b", "00")], None),
+                ("88", "probed_tariff", 484, [], None),
+            ]:
+                probe(caller, peers, profile, out / f"sip-6000-{b}.json", "6000", b, route_id, code, digest, password,
+                      identifier=identifier, healthy=healthy, expected_wire=expected)
+            healthy.clear()
+            wait_for_options(peers, healthy, engines_log)
+            probe(caller, peers, profile, out / "sip-6000-no-healthy.json", "6000", "7700", "probed_priority", 503,
+                  digest, password, healthy=healthy, expected_wire=[])
+            transitions = [line for line in engines_log.read_text().splitlines() if "Luminor trunk probe" in line]
+            (out / "probe-transitions.log").write_text("\n".join(transitions) + "\n")
         else:
             for case in cases:
                 probe(caller, peers, profile, out / f"sip-{case[0]}-{case[1]}.json", *case, digest, password,

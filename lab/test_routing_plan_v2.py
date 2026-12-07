@@ -357,27 +357,37 @@ class RoutingPlanCompilerTests(unittest.TestCase):
         self.assertEqual(decision["rejection"]["code"], 484)
         self.assertEqual(decision["attempts"], [])
 
-    def test_group_egress_rejects_a_and_probe_selection_with_exact_fields(self):
+    def test_group_egress_rejects_a_with_exact_fields_for_all_availability_modes(self):
         profile = self.group_egress_profile()
         profile["egress_number_policies"]["operator_a"]["a"] = {
             "mode": "compose", "manipulation": {"kind": "replace", "value": "6000"},
         }
-        with self.assertRaisesRegex(NumberPolicyError, "can change only B") as rejected:
-            self.compile(profile)
-        self.assertEqual(rejected.exception.field, "egress_number_policies.operator_a.a")
-        del profile["egress_number_policies"]["operator_a"]["a"]
-
         group = profile["route_groups"]["egress"]
-        for strategy in ("priority", "least_cost", "weighted"):
-            with self.subTest(strategy=strategy), self.assertRaisesRegex(NumberPolicyError, "static availability") as caught:
-                settings = deepcopy(profile)
-                selected = settings["route_groups"]["egress"]
-                if strategy == "weighted":
-                    del selected["failover"]
-                selected.update(strategy=strategy, availability="probe")
-                settings["trunk_probes"] = {"interval": 10, "trunks": [member["trunk"] for member in group["members"]]}
-                self.compile(settings)
-            self.assertEqual(caught.exception.field, "routing_v2.routes[0].target.group")
+        profile["trunk_probes"] = {"interval": 10, "trunks": [member["trunk"] for member in group["members"]]}
+        for availability in ("static", "probe"):
+            with self.subTest(availability=availability), self.assertRaisesRegex(NumberPolicyError, "can change only B") as caught:
+                group["availability"] = availability
+                self.compile(profile)
+            self.assertEqual(caught.exception.field, "egress_number_policies.operator_a.a")
+
+    def test_probed_egress_captures_member_and_keeps_preview_static(self):
+        profile = self.group_egress_profile()
+        group = profile["route_groups"]["egress"]
+        group["availability"] = "probe"
+        profile["trunk_probes"] = {"interval": 5, "trunks": [member["trunk"] for member in group["members"]]}
+        profile["egress_number_policies"]["operator_b"]["b"] = {
+            "mode": "compose", "manipulation": {"kind": "regex", "expression": "/^([0-9]+)$/1$1/"},
+        }
+        config = self.compile(profile)
+        self.assertIn('$var(routing_v2_selected_nap) = "operator_b";', config)
+        self.assertIn('if ($var(routing_v2_retry_open) == 1 && $var(routing_v2_probe_retry_1) == 1)', config)
+        self.assertIn('loadmodule "textops.so"', config)
+        self.assertNotIn("{re.subst,", config)
+        decision = COMPILER["simulate_v2"](profile, "pbx", "6000", "22040303", 100)
+        self.assertEqual(decision["group"]["availability"], "probe")
+        self.assertIs(decision["runtime_health_applied"], False)
+        self.assertEqual([(item["outbound"], item["b"]) for item in decision["attempts"]],
+                         [("operator_a", "9220403031"), ("operator_b", "1922040303"), ("operator_c", "922040303")])
 
     def test_group_egress_static_cost_uses_cost_priority_and_id_for_retry(self):
         profile = self.group_egress_profile()
