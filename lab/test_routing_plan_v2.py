@@ -269,8 +269,81 @@ class RoutingPlanCompilerTests(unittest.TestCase):
         profile["egress_number_policies"] = {"operator_b": {
             "b": {"mode": "replace", "manipulation": {"source": "original", "kind": "replace", "value": "6001"}},
         }}
-        with self.assertRaisesRegex(NumberPolicyError, "currently require a direct trunk"):
+        self.assertEqual(self.compile(profile), config)
+
+    def group_egress_profile(self):
+        profile = self.profile(route(target={"group": "egress"}))
+        profile["trunks"].append(
+            {"id": "operator_c", "direction": "outbound", "address": "192.168.56.32", "port": 5060})
+        profile["route_groups"] = {
+            "egress": {"strategy": "priority", "currency": "BRL",
+                       "members": [{"trunk": trunk, "priority": index, "cost_micros_per_minute": 30 - index}
+                                   for index, trunk in enumerate(("operator_a", "operator_b", "operator_c"))],
+                       "failover": {"retries": 2, "responses": [503]}},
+        }
+        profile["routing_v2"]["routes"][0]["b"]["manipulation"] = {
+            "kind": "affix", "source": "normalized", "strip": 0, "prepend": "9", "append": "",
+        }
+        profile["egress_number_policies"] = {
+            "operator_a": {"b": {"mode": "compose", "manipulation": {
+                "kind": "affix", "strip": 0, "prepend": "", "append": "1",
+            }}},
+            "operator_b": {"b": {"mode": "replace", "manipulation": {
+                "kind": "affix", "source": "original", "strip": 4, "prepend": "8", "append": "",
+            }}},
+        }
+        return profile
+
+    def test_group_egress_restarts_from_the_same_inputs_and_stops_at_invalid_alternate(self):
+        profile = self.group_egress_profile()
+        config = self.compile(profile)
+        self.assertIn('$b2b_logic.ctx(failover_uris) = $var(routing_v2_retry_queue);', config)
+
+        decision = COMPILER["simulate_v2"](profile, "pbx", "6000", "22040303", 100)
+        self.assertEqual(decision["b"]["egress"], "9220403031")
+        self.assertEqual([(item["outbound"], item["a"], item["b"]) for item in decision["attempts"]], [
+            ("operator_a", "6000", "9220403031"), ("operator_b", "6000", "80303"),
+            ("operator_c", "6000", "922040303"),
+        ])
+        self.assertNotIn("blocked_attempt", decision)
+
+        decision = COMPILER["simulate_v2"](profile, "pbx", "6000", "220", 100)
+        self.assertEqual([item["outbound"] for item in decision["attempts"]], ["operator_a"])
+        self.assertEqual(decision["blocked_attempt"], {
+            "attempt": 2, "outbound": "operator_b", "reason": "invalid_egress_number",
+            "field": "egress_number_policies.operator_b.b.manipulation",
+            "message": "strip requires the configured number of leading digits",
+            "outcome": "forward_previous_final",
+        })
+        self.assertNotIn("rejection", decision)
+        decision = COMPILER["simulate_v2"](profile, "pbx", "6000", "2" * 20, 100)
+        self.assertEqual(decision["rejection"]["code"], 484)
+        self.assertEqual(decision["attempts"], [])
+
+    def test_group_egress_rejects_a_and_unsupported_selection_with_exact_fields(self):
+        profile = self.group_egress_profile()
+        profile["egress_number_policies"]["operator_a"]["a"] = {
+            "mode": "compose", "manipulation": {"kind": "replace", "value": "6000"},
+        }
+        with self.assertRaisesRegex(NumberPolicyError, "can change only B") as rejected:
             self.compile(profile)
+        self.assertEqual(rejected.exception.field, "egress_number_policies.operator_a.a")
+        del profile["egress_number_policies"]["operator_a"]["a"]
+
+        group = profile["route_groups"]["egress"]
+        for strategy in ("least_cost", "weighted", "probe"):
+            with self.subTest(strategy=strategy), self.assertRaisesRegex(NumberPolicyError, "static priority") as rejected:
+                settings = deepcopy(profile)
+                selected = settings["route_groups"]["egress"]
+                if strategy == "weighted":
+                    del selected["failover"]
+                if strategy == "probe":
+                    selected["availability"] = "probe"
+                    settings["trunk_probes"] = {"interval": 10, "trunks": [member["trunk"] for member in group["members"]]}
+                else:
+                    selected["strategy"] = strategy
+                self.compile(settings)
+            self.assertEqual(rejected.exception.field, "routing_v2.routes[0].target.group")
 
 
 if __name__ == "__main__":

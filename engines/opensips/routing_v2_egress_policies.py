@@ -93,6 +93,11 @@ def _evaluate_leg(route_op, nap, numbers, leg, max_digits):
     return manipulate_number_value(operation, base, nap_field, max_digits), nap_field
 
 
+def evaluate_egress_b(route: RoutingRoute, policy: EgressNumberPolicy | None, b: NumberRepresentations) -> str:
+    """Compute B for an alternative without changing the authorized caller ID."""
+    return _evaluate_leg(route.b.manipulation, policy, b, "b", MAX_DIGITS)[0]
+
+
 def evaluate_egress_numbers(
     route: RoutingRoute,
     policy: EgressNumberPolicy | None,
@@ -102,7 +107,7 @@ def evaluate_egress_numbers(
 ) -> EgressNumbers:
     """Compute one attempt from ingress inputs, then authorize its final A."""
     outgoing_a, a_field = _evaluate_leg(route.a.manipulation, policy, a, "a", CALLER_ID_MAX_DIGITS)
-    outgoing_b, _ = _evaluate_leg(route.b.manipulation, policy, b, "b", MAX_DIGITS)
+    outgoing_b = evaluate_egress_b(route, policy, b)
     if outgoing_a not in allowed_a:
         raise EgressCallerIDError(a_field, "egress caller ID is not allowed")
     return EgressNumbers(outgoing_a, outgoing_b)

@@ -26,7 +26,7 @@ PEERS = {"operator_a": ("192.168.56.30", 5060), "operator_b": ("192.168.56.31", 
          "operator_c": ("192.168.56.32", 5060), "operator_d": ("192.168.56.33", 5060)}
 
 
-def fixture():
+def fixture(group_egress=False):
     profile = json.loads((ENGINE / "templates" / "p1-trunks.example.json").read_text())
     profile.pop("routes")
     profile["trunks"][0].update(
@@ -88,6 +88,20 @@ def fixture():
         "b": {"mode": "replace", "manipulation": {"source": "normalized", "kind": "affix",
                                                 "strip": 0, "prepend": "9", "append": ""}},
     }}
+    if group_egress:
+        profile["routing_v2"]["routes"] = [
+            route("group_retry", 10, "77", {"group": "retry"}, manipulation=rewrite_b),
+            route("group_invalid_primary", 10, "78", {"group": "retry"},
+                  manipulation={"source": "original", "kind": "keep"}),
+        ]
+        profile["egress_number_policies"] = {
+            "operator_a": {"b": {"mode": "compose", "manipulation": {
+                "kind": "affix", "strip": 0, "prepend": "", "append": "1",
+            }}},
+            "operator_b": {"b": {"mode": "replace", "manipulation": {
+                "source": "normalized", "kind": "affix", "strip": 4, "prepend": "8", "append": "",
+            }}},
+        }
     tariff_header = {
         "name": "hmr_e164", "priority": 10, "method": "INVITE", "inbound": "pbx", "prefix": "5511",
         "operation": "add", "enabled": True, "direction": "outbound", "message": "request",
@@ -109,7 +123,7 @@ def find_reply(caller, call_id, sequence):
             return packet, fields
 
 
-def probe(caller, peers, profile, evidence, original_a, original_b, route_id, code, digest, password):
+def probe(caller, peers, profile, evidence, original_a, original_b, route_id, code, digest, password, *, group_egress=False):
     identifier = token_hex(12)
     call_id = f"{identifier}@{CALLER[0]}"
     uri = f"sip:{original_b}@{SBC[0]}:{SBC[1]};user=phone"
@@ -137,6 +151,16 @@ def probe(caller, peers, profile, evidence, original_a, original_b, route_id, co
     )
     decision = json.loads(simulation)
     assert decision["selected"] == route_id, decision
+    if group_egress and route_id == "group_retry":
+        a_and_b = [(item["outbound"], item["a"], item["b"]) for item in decision["attempts"]]
+        expected = [("operator_a", "+551122040303", "99001"), ("operator_b", "+551122040303", "8"),
+                    ("operator_c", "+551122040303", "9900")]
+        if original_b == "77-0":
+            expected = [("operator_a", "+551122040303", "9901")]
+            blocked = decision["blocked_attempt"]
+            assert (blocked["attempt"], blocked["outbound"], blocked["outcome"]) == (
+                2, "operator_b", "forward_previous_final"), decision
+        assert a_and_b == expected, decision
     if route_id == "group_lcr_e164":
         assert decision["attempts"][0]["outbound"] == "operator_b", decision
         assert decision["b"]["egress"] == original_b
@@ -198,7 +222,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("out", type=Path)
     parser.add_argument("modules", type=Path)
-    parser.add_argument("--empty", action="store_true", help="verify a V2 revision after all routes are deleted")
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--empty", action="store_true", help="verify a V2 revision after all routes are deleted")
+    modes.add_argument("--group-egress", action="store_true", help="verify B policies in a static priority group")
     args = parser.parse_args()
     if (Path("/proc/self/ns/net").stat().st_ino == Path("/proc/1/ns/net").stat().st_ino
             or len(subprocess.check_output(["ip", "-o", "link", "show"]).splitlines()) != 1
@@ -210,7 +236,7 @@ def main():
     out = args.out.resolve()
     out.mkdir(mode=0o700)
     profile = out / "profile.json"
-    settings = fixture()
+    settings = fixture(args.group_egress)
     if args.empty:
         settings["routing_v2"]["routes"].clear()
         settings["ingress_number_normalization"]["pbx"]["e164"] = {"country": "BR"}
@@ -274,8 +300,12 @@ def main():
         ]
         if args.empty:
             cases = [("6000", "22040303", None, 404), ("6000", "7654321", None, 404)]
+        elif args.group_egress:
+            cases = [("6000", "77-00", "group_retry", 503), ("6000", "77-0", "group_retry", 503),
+                     ("6000", "78-00", None, 484)]
         for case in cases:
-            probe(caller, peers, profile, out / f"sip-{case[0]}-{case[1]}.json", *case, digest, password)
+            probe(caller, peers, profile, out / f"sip-{case[0]}-{case[1]}.json", *case, digest, password,
+                  group_egress=args.group_egress)
     (out / "SHA256SUMS").write_text(
         f'{sha256((out / "sip.pcap").read_bytes()).hexdigest()}  sip.pcap\n')
     print("PASS: Digest validated the original URI, V2 decisions matched direct and group SIP, NG cleanup verified")

@@ -22,7 +22,7 @@ from render_routing_numbers_v2 import (  # noqa: E402
 from routing_numbers_v2 import MAX_DIGITS, NumberPolicyError, read_egress_number, read_original_number  # noqa: E402
 from routing_plan_v2 import RoutePlanError, RoutingRoute, read_routing_plan  # noqa: E402
 from routing_v2_egress_policies import (  # noqa: E402
-    EgressCallerIDError, EgressNumberPolicy, evaluate_egress_numbers, read_egress_number_policies,
+    EgressCallerIDError, EgressNumberPolicy, evaluate_egress_b, evaluate_egress_numbers, read_egress_number_policies,
 )
 from simulate_routing_numbers_v2 import (  # noqa: E402
     NumberRepresentations, NumberSimulationUnavailable, project_plan_numbers, select_plan_numbers,
@@ -833,6 +833,7 @@ class V2Route:
     group_id: str
     group: RouteGroup | None
     egress_policy: EgressNumberPolicy | None = None
+    group_egress_policies: tuple[EgressNumberPolicy | None, ...] = ()
 
     request_domain = None
     uri_parameters = ""
@@ -1218,20 +1219,25 @@ def render_v2_condition(route):
     return " && ".join(conditions)
 
 
+def render_v2_number(number, leg, limit, nap, output):
+    lines = []
+    operation = number.manipulation
+    if nap is not None and nap.mode == "replace":
+        operation = nap.manipulation
+    source = f"routing_v2_{leg}_{operation.source}"
+    if nap is not None and nap.mode == "compose":
+        base = f"routing_v2_{leg}_route_base"
+        lines.extend(render_number_manipulation(operation, source, base, max_digits=limit))
+        operation, source = nap.manipulation, base
+    lines.extend(render_number_manipulation(operation, source, output, max_digits=limit))
+    return lines
+
+
 def render_v2_egress(route, policy, listener):
     lines = []
     for leg, number, limit in (("a", route.v2.a, CALLER_ID_MAX_DIGITS), ("b", route.v2.b, MAX_DIGITS)):
-        operation = number.manipulation
         nap = getattr(route.egress_policy, leg) if route.egress_policy is not None else None
-        if nap is not None and nap.mode == "replace":
-            operation = nap.manipulation
-        source = f"routing_v2_{leg}_{operation.source}"
-        egress = f"routing_v2_{leg}_egress"
-        if nap is not None and nap.mode == "compose":
-            base = f"routing_v2_{leg}_route_base"
-            lines.extend(render_number_manipulation(operation, source, base, max_digits=limit))
-            operation, source = nap.manipulation, base
-        lines.extend(render_number_manipulation(operation, source, egress, max_digits=limit))
+        lines.extend(render_v2_number(number, leg, limit, nap, f"routing_v2_{leg}_egress"))
     lines.extend([
         'if ($var(routing_v2_a_egress) == NULL || $var(routing_v2_b_egress) == NULL) {',
         '    send_reply(484, "Invalid Egress Number");',
@@ -1242,6 +1248,39 @@ def render_v2_egress(route, policy, listener):
         '    break;',
         'default:',
         '    send_reply(403, "Caller ID Not Allowed");', '    exit;', '}',
+    ])
+    return lines
+
+
+def render_retry_suffix(route, member, domain_proxy):
+    target = route.domain_target(member.target) if route.request_domain else member.target
+    proxy = f"^{route.scheme}:{member.target[1:]}" if domain_proxy else ""
+    return f"{target}{route.uri_parameters}{proxy}|"
+
+
+def render_v2_retry_queue(route, alternatives, domain_proxy):
+    # Only the contiguous valid prefix can be tried. Exhausting it leaves the last
+    # SIP final reply to the existing B2BUA handler.
+    lines = ['$var(routing_v2_retry_queue) = "";', '$var(routing_v2_retry_open) = 1;']
+    for member, policy in zip(alternatives, route.group_egress_policies[1:], strict=True):
+        nap = policy.b if policy is not None else None
+        suffix = render_retry_suffix(route, member, domain_proxy)
+        lines.append('if ($var(routing_v2_retry_open) == 1) {')
+        lines.extend(f"    {line}" for line in render_v2_number(
+            route.v2.b, "b", MAX_DIGITS, nap, "routing_v2_b_alternate"))
+        lines.extend([
+            '    if ($var(routing_v2_b_alternate) == NULL) {',
+            '        $var(routing_v2_retry_open) = 0;',
+            '    } else {',
+            f'        $var(routing_v2_retry_queue) = $var(routing_v2_retry_queue) + "{route.scheme}:"'
+            f' + $var(routing_v2_b_alternate) + "{suffix}";',
+            '    }',
+            '}',
+        ])
+    lines.extend([
+        'if ($var(routing_v2_retry_queue) != "") {',
+        '    $b2b_logic.ctx(failover_uris) = $var(routing_v2_retry_queue);',
+        '}',
     ])
     return lines
 
@@ -1342,13 +1381,11 @@ def render_routes(routes, listener, digest, caller_id, b2b_profiles, domain_prox
             lines.append('    $var(b2b_policy) = 1;')
         if failover:
             alternatives = route.group.members[1:1 + route.group.failover_retries]
-            entries = []
-            for member in alternatives:
-                target_uri = route.domain_target(member.target) if route.request_domain else member.target
-                proxy = f"^{route.scheme}:{member.target[1:]}" if domain_proxy else ""
-                entries.append(f'{number_uri} + "{target_uri}{route.uri_parameters}{proxy}|"')
-            queue = ' + '.join(entries)
-            if not probed:
+            if route.v2 and route.group_egress_policies:
+                lines.extend(f"    {line}" for line in render_v2_retry_queue(route, alternatives, domain_proxy))
+            elif not probed:
+                queue = ' + '.join(f'{number_uri} + "{render_retry_suffix(route, member, domain_proxy)}"'
+                                   for member in alternatives)
                 lines.append(f'    $b2b_logic.ctx(failover_uris) = {queue};')
             for code in route.group.failover_responses:
                 lines.append(f'    $b2b_logic.ctx(failover_{code}) = "1";')
@@ -1996,16 +2033,27 @@ def lower_routing_plan(plan, trunk_policies, trunks, groups, legacy_routes, rows
         group_id = route.target.name if route.target.kind == "group" else ""
         group = groups.get(group_id)
         destination = route.target.name
+        group_policies = ()
         if group is not None:
-            if any(member.trunk in egress_policies for member in group.members):
-                raise NumberPolicyError(f"{field}.target.group", "egress number policies currently require a direct trunk")
             group = replace(group, failover_retries=route.failover.retries, failover_responses=route.failover.responses)
+            policies = tuple(egress_policies.get(member.trunk) for member in group.members)
+            if any(policies):
+                if group.strategy != "priority" or group.availability != "static":
+                    raise NumberPolicyError(f"{field}.target.group",
+                                            "group egress number policies require static priority ordering")
+                for nap in policies:
+                    if nap is not None and nap.a.mode != "inherit":
+                        raise NumberPolicyError(f"egress_number_policies.{nap.trunk}.a",
+                                                "group egress number policies can change only B")
+                active_policies = policies[:1 + group.failover_retries]
+                if any(active_policies):
+                    group_policies = active_policies
             destination = group.members[0].trunk
         _, ip, port, transport = trunks[destination]
         scheme = "sips" if transport == "tls" else "sip"
         suffix = ";transport=tcp" if transport == "tcp" else ""
         routes.append(V2Route(route, destination, scheme, f"@{ip}:{port}{suffix}", group_id, group,
-                              egress_policies.get(destination)))
+                              egress_policies.get(destination), group_policies))
     return routes
 
 
@@ -2458,11 +2506,21 @@ def simulate_v2(profile, inbound, original_a, original_b, instant, call_id=None)
             decision["group"]["tariff"] = {"prefix": tariff.prefix, "valid_from_unix": tariff.start,
                                            "valid_until_unix": tariff.end}
         destinations = [(member.trunk, member.target) for member in members[:1 + route.group.failover_retries]]
-    decision["attempts"] = [
-        {"attempt": index, "outbound": trunk, "uri": f"{route.scheme}:{egress_b}{target}",
-         "from": f"<sip:{egress_a}@{listener}>", "a": egress_a, "b": egress_b}
-        for index, (trunk, target) in enumerate(destinations, start=1)
-    ]
+    for index, (trunk, target) in enumerate(destinations, start=1):
+        attempt_b = egress_b
+        if index > 1 and route.group_egress_policies:
+            try:
+                attempt_b = evaluate_egress_b(route.v2, route.group_egress_policies[index - 1], b)
+            except NumberPolicyError as error:
+                decision["blocked_attempt"] = {
+                    "attempt": index, "outbound": trunk, "reason": "invalid_egress_number",
+                    "field": error.field, "message": error.diagnostic_message, "outcome": "forward_previous_final",
+                }
+                break
+        decision["attempts"].append({
+            "attempt": index, "outbound": trunk, "uri": f"{route.scheme}:{attempt_b}{target}",
+            "from": f"<sip:{egress_a}@{listener}>", "a": egress_a, "b": attempt_b,
+        })
     return decision
 
 

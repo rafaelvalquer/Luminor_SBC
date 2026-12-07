@@ -10,6 +10,7 @@ type Decision = {
   selected: string | null;
   evaluations: { route_id: string; reason: string }[];
   attempts: { outbound: string; uri: string; from: string; a: string; b: string; attempt: number }[];
+  blocked_attempt?: { attempt: number; outbound: string; reason: string; field: string; message: string };
   evaluated_at_unix: number;
   media_profile?: string;
   rejection?: { route_id?: string; code?: string | number; reason?: string; field?: string; message?: string };
@@ -84,6 +85,12 @@ function DecisionResult({ decision, route }: { decision: Decision; route: Profil
           <p>From <code>{from}</code></p>
         </li>)}</ol>
       </details>}
+      {decision.blocked_attempt && <div className="notice">
+        <h4>Tentativa {decision.blocked_attempt.attempt} bloqueada</h4>
+        <p>{decision.blocked_attempt.outbound} · {reasons[decision.blocked_attempt.reason] ?? decision.blocked_attempt.reason}</p>
+        <p><code>{decision.blocked_attempt.field}</code> · {decision.blocked_attempt.message}</p>
+        <p>Se o failover alcançar essa posição, o SBC encaminha a resposta SIP anterior.</p>
+      </div>}
       <dl>
         <div><dt>SHA-256 do perfil</dt><dd><code>{decision.profile_sha256}</code></dd></div>
         <div><dt>SHA-256 do artefato</dt><dd><code>{decision.artifact_sha256}</code></dd></div>

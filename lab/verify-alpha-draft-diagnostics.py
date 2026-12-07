@@ -111,6 +111,26 @@ def check_v2_revision(profile, token):
     assert diagnostic["field"] == "egress_number_policies.operator-direct.a.manipulation"
     print("PASS: persisted direct NAP composition, replacement and structured diagnostics")
 
+    route = profile["routing_v2"]["routes"][0]
+    route["target"] = {"group": "primary"}
+    route["a"]["manipulation"]["value"] = "21"
+    profile["egress_number_policies"] = {
+        "operator_a": {"b": {"mode": "replace", "manipulation": {
+            "source": "original", "kind": "affix", "strip": 0, "prepend": "44", "append": "",
+        }}},
+        "operator_b": {"b": {"mode": "compose", "manipulation": {
+            "kind": "affix", "strip": 20, "prepend": "", "append": "",
+        }}},
+    }
+    grouped = request("POST", "config/drafts", 201, {"description": "Routing V2 group egress", "profile": profile}, token)
+    result = request("POST", "routing/simulate-v2", 200, {**data, "revision_id": grouped["id"]}, token)["decision"]
+    attempt, = result["attempts"]
+    assert (attempt["outbound"], attempt["a"], attempt["b"]) == ("operator_a", "2133334444", "4422040303")
+    assert (result["profile_sha256"], result["artifact_sha256"]) == (grouped["profile_sha256"], grouped["opensips_sha256"])
+    blocked = result["blocked_attempt"]
+    assert (blocked["attempt"], blocked["outbound"], blocked["outcome"]) == (2, "operator_b", "forward_previous_final")
+    print("PASS: persisted group B policy and blocked-attempt outcome")
+
 
 def main():
     profile = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))

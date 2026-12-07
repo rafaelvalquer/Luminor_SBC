@@ -426,3 +426,27 @@ test("operador consulta política de egresso da revisão sem editar", async ({ p
   await page.getByRole("button", { name: "Fechar política" }).press("Enter");
   await expect(consult).toBeFocused();
 });
+
+test("explica a alternativa bloqueada fora da lista de destinos previstos", async ({ page }) => {
+  await openManager(page, { persisted: true, override: async (path, route) => {
+    if (path !== "/api/v1/routing/simulate-v2") return false;
+    await route.fulfill({ json: { revision_id: 12, decision: {
+      selected: plan.id, evaluations: [],
+      a: { original: "6000", normalized: "6000", egress: "6000" },
+      b: { original: "7700", normalized: "7700", egress: "97700" },
+      attempts: [{ outbound: "carrier", uri: "sip:97700@192.0.2.20:5060", from: "<sip:6000@127.0.0.1>",
+        a: "6000", b: "97700", attempt: 1 }],
+      blocked_attempt: { attempt: 2, outbound: "alt", reason: "invalid_egress_number",
+        field: "egress_number_policies.alt.b.manipulation", message: "strip requires leading digits" },
+      profile_sha256: base.profile_sha256, artifact_sha256: base.opensips_sha256,
+    } } });
+    return true;
+  } });
+  await page.getByLabel("NAP Origem da simulação").selectOption("pbx");
+  await page.getByLabel("Número A recebido").fill("6000");
+  await page.getByLabel("Número B recebido").fill("7700");
+  await page.getByRole("button", { name: "Simular revisão" }).press("Enter");
+  await expect(page.getByRole("heading", { name: "Tentativa 2 bloqueada" })).toBeVisible();
+  await expect(page.getByText("alt · Número de egresso inválido")).toBeVisible();
+  await expect(page.getByRole("listitem").filter({ hasText: "alt" })).toHaveCount(0);
+});
