@@ -84,14 +84,19 @@ def v2_profile(legacy):
             for trunk in legacy["trunks"]
         ],
         "media_profiles": {"plain": {"caller": "rtp", "callee": "rtp"}},
+        "egress_number_policies": {"operator_b": {
+            "a": {"mode": "compose", "manipulation": {"kind": "replace_prefix", "prefix": "62", "value": "61"}},
+            "b": {"mode": "replace", "manipulation": {"source": "original", "kind": "affix",
+                                                    "strip": 0, "prepend": "9", "append": ""}},
+        }},
         "routing_v2": {"routes": [{
             "id": "publish-ab", "name": "SIP systemd validation", "description": "", "enabled": True,
             "priority": 10, "period": {}, "direction": "outbound", "inbound": "pbx",
             "target": {"trunk": "operator_b"}, "media_profile": "plain",
             "a": {"filter": {"source": "original", "kind": "exact", "value": "6000"},
-                  "manipulation": {"source": "original", "kind": "replace", "value": "6100"}},
+                  "manipulation": {"source": "original", "kind": "replace", "value": "6200"}},
             "b": {"filter": {"source": "original", "kind": "exact", "value": "7000"},
-                  "manipulation": {"source": "original", "kind": "affix", "strip": 0, "prepend": "9", "append": ""}},
+                  "manipulation": {"source": "original", "kind": "affix", "strip": 0, "prepend": "8", "append": ""}},
         }]},
     }
 

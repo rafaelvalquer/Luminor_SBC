@@ -329,3 +329,100 @@ test("simula um plano V2 vazio e exclui os ingressos legados", async ({ page }) 
   await page.getByRole("button", { name: "Simular revisão" }).press("Enter");
   await expect(page.getByRole("alert")).toHaveText("404 · Nenhuma rota elegível");
 });
+
+test("edita a política de NAP direta no rascunho e reabre o diagnóstico no campo", async ({ page }) => {
+  let posts = 0;
+  const trunk = "carrier-main";
+  const saved = {
+    ...profile,
+    trunks: [...profile.trunks, { id: trunk, direction: "outbound", address: "192.0.2.22", port: 5060 }],
+    routes: [],
+    routing_v2: { routes: [{ ...plan, target: { trunk } }] },
+    egress_number_policies: { alt: { a: { mode: "inherit" } } },
+  };
+  const invalid = "/^([0-9]{8})$/9$2/";
+  const corrected = "/^([0-9]{8})$/9$1/";
+  await openManager(page, { override: async (path, route) => {
+    if (path === "/api/v1/config/versions/12") {
+      await route.fulfill({ json: { ...base, profile: saved } });
+    } else if (path === "/api/v1/config/drafts") {
+      posts++;
+      expect(route.request().postDataJSON()).toEqual({
+        description: "Política de teste",
+        profile: {
+          ...saved,
+          egress_number_policies: {
+            ...saved.egress_number_policies,
+            [trunk]: {
+              a: { mode: "replace", manipulation: { source: "normalized", kind: "replace", value: "6100" } },
+              b: { mode: "compose", manipulation: { kind: "regex", expression: posts === 1 ? invalid : corrected } },
+            },
+          },
+        },
+      });
+      if (posts === 1) {
+        await route.fulfill({ status: 422, json: { error: "profile rejected by compiler", diagnostics: [
+          { field: `egress_number_policies.${trunk}.b.manipulation.expression`, code: "invalid_number_policy",
+            message: "replacement references an undefined capture" },
+        ] } });
+      } else await route.fulfill({ status: 201, json: draft });
+    } else if (path === "/api/v1/config/versions/13/compare") {
+      await route.fulfill({ json: { base, target: draft, removed: [], added: ["egress"], restart_required: true } });
+    } else return false;
+    return true;
+  } });
+
+  const picker = page.getByRole("combobox", { name: "NAP de egresso", exact: true });
+  await expect(picker.locator("option")).toHaveText(["Selecione uma NAP", "carrier", trunk]);
+  await expect(page.getByRole("button", { name: "Editar política de alt" })).toBeVisible();
+  await picker.selectOption(trunk);
+  await page.getByRole("button", { name: "Nova política de egresso" }).press("Enter");
+  const heading = page.getByRole("heading", { name: `Política de egresso de ${trunk}` });
+  await expect(heading).toBeFocused();
+  const a = page.getByRole("group", { name: "Número A no egresso" });
+  const b = page.getByRole("group", { name: "Número B no egresso" });
+  await a.getByLabel("Política do número").selectOption("replace");
+  await a.getByLabel("Representação da manipulação").selectOption("normalized");
+  await a.getByLabel("Tipo de manipulação").selectOption("replace");
+  await a.getByLabel("Novo número").fill("6100");
+  await b.getByLabel("Política do número").selectOption("compose");
+  await expect(b.getByLabel("Representação da manipulação")).toHaveCount(0);
+  await b.getByLabel("Tipo de manipulação").selectOption("regex");
+  const expression = b.getByLabel("Expressão de substituição");
+  await expression.fill(invalid);
+  const apply = page.getByRole("button", { name: "Aplicar política ao rascunho" });
+  await apply.press("Enter");
+  expect(posts).toBe(0);
+  await page.getByLabel("Descrição da revisão").fill("Política de teste");
+  const compile = page.getByRole("button", { name: "Compilar e criar rascunho" });
+  await compile.press("Enter");
+  await expect(heading).toBeFocused();
+  await expect(expression).toHaveValue(invalid);
+  await expect(expression).toHaveAttribute("aria-invalid", "true");
+  await expect(expression).toHaveAccessibleDescription("replacement references an undefined capture");
+  await expression.fill(corrected);
+  await apply.press("Enter");
+  await compile.press("Enter");
+  await expect(page.getByText("Rascunho #13 criado.")).toBeVisible();
+  expect(posts).toBe(2);
+});
+
+test("operador consulta política de egresso da revisão sem editar", async ({ page }) => {
+  await openManager(page, { role: "operator", override: async (path, route) => {
+    if (path !== "/api/v1/config/versions/12") return false;
+    await route.fulfill({ json: { ...base, profile: {
+      ...profile, routes: [], routing_v2: { routes: [plan] },
+      egress_number_policies: { carrier: { b: { mode: "compose", manipulation: { kind: "regex", expression: "/^(.*)$/9$1/" } } } },
+    } } });
+    return true;
+  } });
+  const consult = page.getByRole("button", { name: "Consultar política de carrier" });
+  await consult.press("Enter");
+  const expression = page.getByRole("group", { name: "Número B no egresso" }).getByLabel("Expressão de substituição");
+  await expect(expression).toHaveValue("/^(.*)$/9$1/");
+  await expect(expression).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Nova política de egresso" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Aplicar política ao rascunho" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Fechar política" }).press("Enter");
+  await expect(consult).toBeFocused();
+});

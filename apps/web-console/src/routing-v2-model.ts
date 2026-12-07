@@ -5,13 +5,18 @@ export type NumberFilter = { source: NumberSource } & (
   | { kind: "length"; minimum: number; maximum: number }
   | { kind: "regex"; pattern: string }
 );
-export type NumberManipulation = { source: NumberSource } & (
+type NumberOperation =
   | { kind: "keep" }
   | { kind: "affix"; strip: number; prepend: string; append: string }
   | { kind: "replace_prefix"; prefix: string; value: string }
   | { kind: "replace"; value: string }
-  | { kind: "regex"; expression: string }
-);
+  | { kind: "regex"; expression: string };
+export type NumberManipulation = { source: NumberSource } & NumberOperation;
+export type EgressLegPolicy =
+  | { mode: "inherit" }
+  | { mode: "replace"; manipulation: NumberManipulation }
+  | { mode: "compose"; manipulation: NumberOperation };
+export type EgressNumberPolicy = Partial<Record<"a" | "b", EgressLegPolicy>>;
 export type NumberPolicy = { filter: NumberFilter; manipulation: NumberManipulation };
 export type RouteTarget = { trunk: string } | { group: string };
 export type Failover =
@@ -43,6 +48,7 @@ export type Profile = Record<string, unknown> & {
   }>;
   media_profiles?: Record<string, { caller: "rtp" | "sdes"; callee: "rtp" | "sdes" }>;
   routing_v2?: { routes: RoutingRoute[] };
+  egress_number_policies?: Record<string, EgressNumberPolicy>;
 };
 
 export const retryableResponses = [408, 500, 502, 503, 504];

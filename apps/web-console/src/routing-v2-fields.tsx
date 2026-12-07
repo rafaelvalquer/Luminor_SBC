@@ -7,13 +7,13 @@ import {
 
 export const DiagnosticContext = createContext<CompilerDiagnostic[]>([]);
 
-export function RouteField({ name, label, children }: {
-  name: string; label: string;
+export function RouteField({ name, label, children, diagnosticAlias }: {
+  name: string; label: string; diagnosticAlias?: string;
   children: ReactElement<{ id?: string; "aria-invalid"?: true; "aria-describedby"?: string }>;
 }) {
   const id = useId();
   const diagnostics = useContext(DiagnosticContext);
-  const messages = diagnostics.filter(({ field }) => field === name || field.startsWith(`${name}[`));
+  const messages = diagnostics.filter(({ field }) => field === name || field === diagnosticAlias || field.startsWith(`${name}[`));
   const invalid = messages.length > 0;
   return (
     <div className="route-field">
@@ -99,23 +99,24 @@ function NumberFilterFields({ side, filter, onChange, advanced }: {
   );
 }
 
-function NumberManipulationFields({ side, manipulation, onChange, advanced }: {
+export function NumberManipulationFields({
+  side, manipulation, onChange, advanced, name = `${side}.manipulation`, showSource = true,
+}: {
   side: "a" | "b"; manipulation: NumberManipulation;
-  onChange: (value: NumberManipulation) => void; advanced: boolean;
+  onChange: (value: NumberManipulation) => void; advanced: boolean; name?: string; showSource?: boolean;
 }) {
-  const name = `${side}.manipulation`;
   const equivalent = equivalentManipulation(manipulation);
   return (
     <fieldset className="route-number-fields">
       <legend>Manipulação do número {side.toUpperCase()}</legend>
-      <RouteField name={`${name}.source`} label="Representação da manipulação">
+      {showSource && <RouteField name={`${name}.source`} label="Representação da manipulação">
         <select value={manipulation.source} onChange={(event) =>
           onChange({ ...manipulation, source: event.currentTarget.value as NumberManipulation["source"] })}>
           <option value="original">Original</option>
           <option value="normalized">Normalizado</option>
         </select>
-      </RouteField>
-      <RouteField name={`${name}.kind`} label="Tipo de manipulação">
+      </RouteField>}
+      <RouteField name={`${name}.kind`} label="Tipo de manipulação" diagnosticAlias={name}>
         <select value={manipulation.kind} onChange={(event) =>
           onChange(initManipulation(event.currentTarget.value as NumberManipulation["kind"], manipulation.source))}>
           <option value="keep">Manter número</option>

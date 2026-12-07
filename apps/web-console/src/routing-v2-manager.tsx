@@ -1,7 +1,10 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { APIError, request, type CompilerDiagnostic, type Revision } from "./api";
 import { Data, errorMessage, useResource, type Access } from "./resources";
-import { maxRoutes, newRoute, targetKind, targetName, type Profile, type RoutingRoute } from "./routing-v2-model";
+import { EgressPolicyForm } from "./routing-v2-egress-form";
+import {
+  maxRoutes, newRoute, targetKind, targetName, type EgressNumberPolicy, type Profile, type RoutingRoute,
+} from "./routing-v2-model";
 import { RouteForm } from "./routing-v2-route-form";
 import { RouteDeploymentStatus, RouteRevisionReview, useRouteDeployment } from "./routing-v2-review";
 import { RoutingV2Simulation } from "./routing-v2-simulation";
@@ -73,6 +76,9 @@ function RouteDraft({ access: { token, expire }, revision, canEdit, deployment }
 }) {
   const [rows, setRows] = useState(() => revision.profile.routing_v2?.routes ?? []);
   const [selected, setSelected] = useState<OpenEditor | null>(null);
+  const [policies, setPolicies] = useState(() => revision.profile.egress_number_policies ?? {});
+  const [egressNAP, setEgressNAP] = useState("");
+  const [selectedEgress, setSelectedEgress] = useState<string | null>(null);
   const [migration, setMigration] = useState<string[]>([]);
   const [compiled, setCompiled] = useState<ProfileRevision | null>(null);
   const [reviewSaved, setReviewSaved] = useState(false);
@@ -83,12 +89,18 @@ function RouteDraft({ access: { token, expire }, revision, canEdit, deployment }
   const [error, setError] = useState("");
   const [diagnostics, setDiagnostics] = useState<CompilerDiagnostic[]>([]);
   const heading = useRef<HTMLHeadingElement>(null);
+  const egressHeading = useRef<HTMLHeadingElement>(null);
+  const egressListHeading = useRef<HTMLHeadingElement>(null);
+  const egressTrigger = useRef<HTMLElement | null>(null);
   const generation = useRef(0);
   const requestController = useRef<AbortController | null>(null);
   const editTrigger = useRef<HTMLButtonElement | null>(null);
   const legacyInbound = [...new Set(revision.profile.routes?.map(({ inbound }) => inbound))];
   const conflicts = legacyInbound.filter((inbound) => rows.some((row) => row.enabled && row.inbound === inbound));
-  const changes = JSON.stringify(rows) !== JSON.stringify(revision.profile.routing_v2?.routes ?? []);
+  const policyChanges = JSON.stringify(policies) !== JSON.stringify(revision.profile.egress_number_policies ?? {});
+  const changes = policyChanges || JSON.stringify(rows) !== JSON.stringify(revision.profile.routing_v2?.routes ?? []);
+  const editorOpen = selected !== null || selectedEgress !== null;
+  const outgoingNAPs = revision.profile.trunks.filter(({ direction }) => direction === "outbound");
   const selectedField = selected ? `routing_v2.routes[${selected.index}].` : "";
 
   useEffect(() => () => requestController.current?.abort(), []);
@@ -96,6 +108,17 @@ function RouteDraft({ access: { token, expire }, revision, canEdit, deployment }
     if (selected) heading.current?.focus();
     else editTrigger.current?.focus();
   }, [selected]);
+
+  useEffect(() => {
+    if (selectedEgress) egressHeading.current?.focus();
+    else if (egressTrigger.current?.isConnected && !egressTrigger.current.matches(":disabled")) egressTrigger.current.focus();
+    else if (egressTrigger.current) egressListHeading.current?.focus();
+  }, [selectedEgress]);
+
+  function openEgress(trunk: string, trigger?: HTMLElement) {
+    egressTrigger.current = trigger ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
+    setSelectedEgress(trunk);
+  }
 
   function open(index: number, initial: RoutingRoute, trigger?: HTMLButtonElement) {
     if (trigger) editTrigger.current = trigger;
@@ -107,17 +130,31 @@ function RouteDraft({ access: { token, expire }, revision, canEdit, deployment }
     setSelected(null);
   }
 
-  function update(nextRows: RoutingRoute[]) {
-    setRows(nextRows);
+  function clearCompilation() {
     setCompiled(null);
     setNotice("");
     setError("");
     setDiagnostics([]);
   }
 
+  function update(nextRows: RoutingRoute[]) {
+    setRows(nextRows);
+    clearCompilation();
+  }
+
+  function updateEgress(trunk: string, policy?: EgressNumberPolicy) {
+    const nextPolicies = { ...policies };
+    if (policy) nextPolicies[trunk] = policy;
+    else delete nextPolicies[trunk];
+    setPolicies(nextPolicies);
+    if (trunk === egressNAP) setEgressNAP("");
+    clearCompilation();
+    setSelectedEgress(null);
+  }
+
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (pending || selected || !changes || !canEdit) return;
+    if (pending || editorOpen || !changes || !canEdit) return;
     if (conflicts.some((inbound) => !migration.includes(inbound))) {
       setError("Confirme a substituição das rotas legadas para as NAPs de origem indicadas.");
       return;
@@ -126,6 +163,7 @@ function RouteDraft({ access: { token, expire }, revision, canEdit, deployment }
       ...revision.profile,
       routing_v2: { routes: rows },
     };
+    if (policyChanges) profile.egress_number_policies = policies;
     if (conflicts.length > 0) {
       profile.routes = profile.routes?.filter(({ inbound }) => !conflicts.includes(inbound));
     }
@@ -159,6 +197,10 @@ function RouteDraft({ access: { token, expire }, revision, canEdit, deployment }
         const location = /^routing_v2\.routes\[([0-9]+)]/.exec(failure.diagnostics[0].field);
         const index = location ? Number(location[1]) : -1;
         if (rows[index]) open(index, rows[index]);
+        const egressField = /^egress_number_policies\.([a-z][a-z0-9_-]{0,31})(?:\.|$)/;
+        const trunk = failure.diagnostics.map(({ field }) => egressField.exec(field)?.[1])
+          .find((name) => outgoingNAPs.some(({ id }) => id === name));
+        if (trunk && !rows[index]) openEgress(trunk, egressListHeading.current ?? undefined);
       }
     } finally {
       if (!controller.signal.aborted) setPending(false);
@@ -170,7 +212,7 @@ function RouteDraft({ access: { token, expire }, revision, canEdit, deployment }
       <section className="panel route-section">
         <div className="route-section-heading">
           <h2>Rotas da revisão #{revision.id}</h2>
-          {canEdit && <button className="primary" type="button" disabled={pending || deploying || Boolean(selected) || rows.length >= maxRoutes}
+          {canEdit && <button className="primary" type="button" disabled={pending || deploying || editorOpen || rows.length >= maxRoutes}
             onClick={(event) => open(-1, newRoute(), event.currentTarget)}>Nova rota</button>}
         </div>
         {!canEdit && <p className="muted">Seu papel permite consultar e simular revisões.</p>}
@@ -189,17 +231,17 @@ function RouteDraft({ access: { token, expire }, revision, canEdit, deployment }
                   <td>
                     <div className="route-actions">
                       <button type="button" aria-label={`${canEdit ? "Editar" : "Consultar"} ${row.name}`}
-                        disabled={pending || deploying || Boolean(selected)}
+                        disabled={pending || deploying || editorOpen}
                         onClick={(event) => open(index, row, event.currentTarget)}>{canEdit ? "Editar" : "Consultar"}</button>
                       {canEdit && <>
-                        <button type="button" aria-label={`Duplicar ${row.name}`} disabled={pending || deploying || Boolean(selected) || rows.length >= maxRoutes}
+                        <button type="button" aria-label={`Duplicar ${row.name}`} disabled={pending || deploying || editorOpen || rows.length >= maxRoutes}
                           onClick={(event) => open(-1, { ...row, id: nextCopyId(row.id, rows), name: `${row.name.slice(0, 72)} (cópia)`, enabled: false }, event.currentTarget)}>
                           Duplicar
                         </button>
                         <button type="button" aria-label={`${row.enabled ? "Desativar" : "Ativar"} ${row.name}`}
-                          disabled={pending || deploying || Boolean(selected)} onClick={() => update(rows.map((item) =>
+                          disabled={pending || deploying || editorOpen} onClick={() => update(rows.map((item) =>
                             item.id === row.id ? { ...item, enabled: !item.enabled } : item))}>{row.enabled ? "Desativar" : "Ativar"}</button>
-                        <button type="button" aria-label={`Excluir ${row.name}`} disabled={pending || deploying || Boolean(selected)}
+                        <button type="button" aria-label={`Excluir ${row.name}`} disabled={pending || deploying || editorOpen}
                           onClick={() => update(rows.filter((item) => item.id !== row.id))}>Excluir</button>
                       </>}
                     </div>
@@ -209,6 +251,41 @@ function RouteDraft({ access: { token, expire }, revision, canEdit, deployment }
             </table>
           </div>}
       </section>
+
+      {(canEdit || Object.keys(policies).length > 0) && <section className="panel route-section">
+        <h2 tabIndex={-1} ref={egressListHeading}>Políticas por NAP de egresso</h2>
+        {canEdit && <p className="muted">Estas políticas se aplicam a rotas V2 com destino direto.</p>}
+        {Object.keys(policies).map((trunk) => (
+          <div className="route-actions" key={trunk}>
+            <span>{trunk}</span>
+            <button type="button" disabled={pending || deploying || editorOpen}
+              onClick={(event) => openEgress(trunk, event.currentTarget)}>
+              {canEdit ? `Editar política de ${trunk}` : `Consultar política de ${trunk}`}
+            </button>
+          </div>
+        ))}
+        {canEdit && outgoingNAPs.some(({ id }) => !Object.hasOwn(policies, id)) && <div className="route-actions">
+          <label className="route-revision">NAP de egresso
+            <select value={egressNAP} disabled={pending || deploying || editorOpen}
+              onChange={(event) => setEgressNAP(event.currentTarget.value)}>
+              <option value="">Selecione uma NAP</option>
+              {outgoingNAPs.filter(({ id }) => !Object.hasOwn(policies, id)).map(({ id }) =>
+                <option key={id} value={id}>{id}</option>)}
+            </select>
+          </label>
+          <button type="button" disabled={pending || deploying || editorOpen || !egressNAP}
+            onClick={(event) => openEgress(egressNAP, event.currentTarget)}>Nova política de egresso</button>
+        </div>}
+      </section>}
+
+      {selectedEgress && <section className="panel route-section">
+        <h2 ref={egressHeading} tabIndex={-1}>Política de egresso de {selectedEgress}</h2>
+        <EgressPolicyForm key={selectedEgress} trunk={selectedEgress}
+          initial={Object.hasOwn(policies, selectedEgress) ? policies[selectedEgress] : undefined}
+          diagnostics={diagnostics} readOnly={!canEdit} close={() => setSelectedEgress(null)}
+          save={(policy) => updateEgress(selectedEgress, policy)}
+          remove={() => updateEgress(selectedEgress)} />
+      </section>}
 
       {selected && <section className="panel route-section">
         <h2 tabIndex={-1} ref={heading}>{selected.index < 0 ? "Nova rota" : `Rota ${selected.initial.name}`}</h2>
@@ -241,7 +318,7 @@ function RouteDraft({ access: { token, expire }, revision, canEdit, deployment }
             <input name="description" required maxLength={200} disabled={pending || Boolean(compiled)} />
           </label>
           <button type="submit" className="primary preview-submit"
-            disabled={pending || !changes || Boolean(selected) || Boolean(compiled)}>{pending ? "Compilando…" : "Compilar e criar rascunho"}</button>
+            disabled={pending || !changes || editorOpen || Boolean(compiled)}>{pending ? "Compilando…" : "Compilar e criar rascunho"}</button>
         </form>
         {error && <div className="error route-feedback" role="alert">
           <p>{error}</p>
