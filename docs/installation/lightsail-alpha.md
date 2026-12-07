@@ -98,11 +98,17 @@ A atualização preservou usuários, credenciais, revisões e schema 7. O backup
 
 ## Release com rastreio ERE por rota
 
-A release ativa é `f3c70a0ce2de1d4f32d6c16e4979e3febdf93133`. O bundle tem SHA-256 `ce351b2045b774a3bc387ef656f9b860af50b8f943d2942dd46949c6eecd56ae`. O CI passou nas duas branches. O build usa `VITE_ROUTING_V2=1` e `VITE_ROUTING_V2_DEPLOY=0`. [Execução 47945121344](https://github.com/rafaelvalquer/Luminor_SBC/actions/runs/47945121344) · [Execução 47945121951](https://github.com/rafaelvalquer/Luminor_SBC/actions/runs/47945121951)
+A release `f3c70a0ce2de1d4f32d6c16e4979e3febdf93133` adicionou o rastreio ERE por rota. O bundle tem SHA-256 `ce351b2045b774a3bc387ef656f9b860af50b8f943d2942dd46949c6eecd56ae`. O CI passou nas duas branches. O build usa `VITE_ROUTING_V2=1` e `VITE_ROUTING_V2_DEPLOY=0`. [Execução 47945121344](https://github.com/rafaelvalquer/Luminor_SBC/actions/runs/47945121344) · [Execução 47945121951](https://github.com/rafaelvalquer/Luminor_SBC/actions/runs/47945121951)
 
 A atualização preservou usuários, credenciais, hashes das revisões e schema 7. O catálogo de backup foi lido com `pg_restore --list`. O SHA-256 do backup anterior é `3a9b4b392b14ea26262a38903ea8344b999f9907527c88b908688cdfa7894dff`. Rota padrão, interfaces, nftables, listeners, namespaces e estado das engines conferiram antes e depois. A VM tinha 562 MiB disponíveis de 939 MiB, sem swap. A API respondeu HTTP 200 no loopback. O teste validou login, inventário, rascunho `#15`, simulador, logout 204 e recusa do token revogado com 401. [Ensaio do Routing V2 em systemd](../architecture/routing-manager-v2.md#rastreio-dos-filtros-por-rota-avaliada)
 
 No Chromium pelo túnel SSH, o rascunho demonstrativo `#16` derivado de `#11` exibiu o filtro B `^7[0-9]{3}$` sem correspondência para `8000`. O navegador confirmou os hashes da revisão e logout 204. O registro da instalação está em `~/luminor-lab/packages/alpha-f3c70a0ce2de1d4f32d6c16e4979e3febdf93133/deploy.log`.
+
+## Release com credencial de coleta
+
+A release ativa é `8bf0983f4bd9fafd7a3e44080ce5bee3c83f6840`. O bundle tem SHA-256 `d660fdf3a6740a36cab4c2831b2523119fd7be62df426f96159db99742f525d1`. O CI passou nas duas branches. O serviço persistente começou com a credencial de serviço desabilitada. A API respondeu HTTP 200 no loopback e HTTP 401 no scrape sem autenticação. O smoke confirmou login, inventário, revisão `#17`, validação, simulação e logout com revogação. [Execução 47946772274](https://github.com/rafaelvalquer/Luminor_SBC/actions/runs/47946772274) · [Execução 47946772586](https://github.com/rafaelvalquer/Luminor_SBC/actions/runs/47946772586)
+
+Contas, credenciais, hashes das revisões e schema 7 conferiram. O backup anterior tem SHA-256 `8874c9eb02818c1b5950e4e6c44ee0486f4d1fbd719bc1ef193a1a02fbb61c2a` e catálogo legível. O snapshot de rede e das engines conferiu. A VM tinha 563 MiB disponíveis de 939 MiB, sem swap. A instalação está registrada em `~/luminor-lab/packages/alpha-8bf0983f4bd9fafd7a3e44080ce5bee3c83f6840/deploy.log`.
 
 ## Coleta de métricas pelo Prometheus
 
