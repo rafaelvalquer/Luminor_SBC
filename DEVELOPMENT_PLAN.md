@@ -17,6 +17,16 @@ Os critérios de cada fase e da homologação continuam definidos no plano mestr
 
 As frentes de mídia, rede, roteamento e console podem avançar em paralelo quando trabalham sobre contratos estáveis. Consulte o [registro de integração da Alpha](docs/development/alpha-workstreams.md) para dependências, responsáveis e evidências. A homologação mantém os critérios do plano mestre.
 
+## Métricas agregadas de mídia
+
+O Node Agent consulta `statistics` no socket NG local do RTPengine e expõe sete valores agregados em `GET /v1/media/statistics` no seu socket Unix. As leituras concorrentes compartilham a mesma amostra por cinco segundos e a consulta ao daemon tem prazo de um segundo. Uma falha de coleta recebe HTTP 503. O comando e os campos são da versão fixada do relay. [Protocolo NG do RTPengine 12.5.1.31](https://github.com/sipwise/rtpengine/blob/mr12.5.1.31/docs/ng_control_protocol.md#statistics-message)
+
+A Management API expõe `GET /api/v1/media/metrics` no endpoint de loopback já existente. O texto segue o formato Prometheus 0.0.4. As séries sob `luminor_sbc_rtpengine_` são `sessions`, `transcoded_media`, `packets_per_second`, `bytes_per_second`, `relayed_packets_total`, `relay_errors_total` e `rejected_sessions_total`. Sessões incluem o total do RTPengine, e o indicador de transcoding representa mídias segundo a engine. As séries são agregadas e sem labels de sessão. Admin e operador usam a permissão `media:read` com sessão Bearer válida. A credencial de serviço para coleta autônoma e o SSE do console seguem pendentes.
+
+O bundle `ccc8d5b` com SHA-256 `43d473e50a7666745be8f34234c5a506e45e82a56b24ed107ebd20f443b6dfdc` passou com `LUMINOR_LAB_SYSTEMD_MEDIA_METRICS=1` em `lab/verify-routing-v2-systemd.sh`. A Lightsail usou API, Node Agent e PostgreSQL descartáveis com fila exclusiva. Na chamada SIPp com 200 PCMA por ponta, a API mostrou sessões `0 → 1 → 0` e pacotes acumulados `0 → 392 → 400`. Sem sessão a API devolveu 401, para viewer devolveu 403 e após logout voltou a 401. Publicação e rollback da revisão de controle passaram. A comparação de rota, interfaces, firewall, listeners e namespaces conferiu. O Alpha persistente respondeu HTTP 200.
+
+O PCAP `~/luminor-lab/packages/p7-media-metrics-ccc8d5b/verified/baseline/call.pcap` tem SHA-256 `cd092b600ceb86ecdef574b127079964cf32b77a80173ab8180986885e282719`. O relatório `metrics.json` da mesma pasta tem SHA-256 `1d35a9d85b4912232c5c4bc640c6ff30982920aeeb20ee6900264fdf50ebdd18`. O Node Agent também foi verificado no contêiner isolado em `/var/tmp/luminor-p7-ng-agent.NgYghWKt`, com amostra reutilizada, atualização após o prazo e 503 após parada do relay. O primeiro ensaio nessa bancada reutilizou um cookie NG. A repetição usou cookies exclusivos. Passaram `go test ./...`, `go vet ./...`, `go test -race ./...` e a verificação de sintaxe Bash no Debian.
+
 ## Persistência temporária de CDR
 
 O worktree `p7-cdr-durable-replay` guarda a prova P7 em `759e8ca` e seu ADR em `docs/architecture/cdr-durable-replay.md`. A fila local testa limite de bytes e eventos, checksum, restauração após saída do processo e replay. A identidade combina nó, geração, sessão lógica e sequência. A fila compara os bytes serializados e rejeita UTF-8 inválido antes de codificar a identidade.
