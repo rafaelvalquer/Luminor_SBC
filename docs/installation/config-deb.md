@@ -22,6 +22,8 @@ sudo apt install ./luminor-sbc-config_0.1.0~dev1_all.deb \
 
 O pacote deixa os exemplos em `/usr/share/luminor/sbc/examples/`. Prepare a configuração com os endereços da bancada e coloque os arquivos em `/etc/luminor/sbc/opensips.cfg` e `/etc/luminor/sbc/rtpengine.conf`. Use os nomes relativos `tm.so` e `rtp_relay.so` nas diretivas `loadmodule`, como nos exemplos. O serviço prepara o arquivo de execução em `/run/luminor-sbc-signaling`, após verificar os hashes e priorizar os módulos corrigidos. Use configurações legíveis pelos serviços e mantenha segredos fora dos exemplos. Para o primeiro ciclo, use o perfil PCMA sem Digest ou TLS. Os perfis com credenciais e certificados ainda precisam de validação sob as unidades systemd.
 
+Para um perfil com Digest, instale `opensips-auth-modules` na mesma versão do OpenSIPS. A combinação qualificada no Alpha usa `opensips-auth-modules=3.6.10-1` e `opensips=3.6.10-1`. Use o índice assinado Trixie 3.6 releases para obter o pacote e seu SHA-256. Confira a simulação da transação antes da instalação e valide o artefato pelo parser. [Dependência Digest e ensaio do Alpha](lightsail-alpha.md#dependência-digest-e-rascunho-v2)
+
 Por padrão, a unidade permanece em `USERSPACE`, com usuário dinâmico e sem capabilities. Para ativar KERNEL ou AUTO no Debian 13 com módulo compatível, copie o exemplo para `/etc/systemd/system/luminor-sbc-media.service.d/kernel-media.conf` e ajuste os valores antes de reiniciar as unidades.
 
 - Reserve um ID de 0 a 63 por host, inclusive entre namespaces. O exemplo usa 42. Confirme que nenhum outro processo pode reivindicar esse ID.
