@@ -58,4 +58,8 @@ jobs:
           cache-dependency-path: apps/web-console/package-lock.json
       - run: npm ci --no-audit --no-fund
       - run: npx playwright install --with-deps chromium
+      - run: npm run build
       - run: npm test
+        env:
+          VITE_ROUTING_V2: '1'
+          VITE_ROUTING_V2_DEPLOY: '1'

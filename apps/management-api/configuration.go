@@ -176,9 +176,22 @@ func registerConfiguration(router chi.Router, client *http.Client, identity auth
 	})
 
 	read := router.With(requirePermission(identity, "config:read"))
-	read.Post("/api/v1/routing/simulate", simulateRouting(store, client, false))
-	read.Post("/api/v1/routing/simulate-headers", simulateRouting(store, client, true))
+	read.Post("/api/v1/routing/simulate", simulateRouting(store, client, "simulate"))
+	read.Post("/api/v1/routing/simulate-v2", simulateRouting(store, client, "simulate-v2"))
+	read.Post("/api/v1/routing/simulate-headers", simulateRouting(store, client, "simulate-headers"))
+	read.Get("/api/v1/config/deployments", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+		defer cancel()
+		state, err := store.GetDeploymentState(ctx)
+		if err != nil {
+			jsonResponse(w, http.StatusServiceUnavailable, map[string]string{"error": "deployment storage unavailable"})
+			return
+		}
+		jsonResponse(w, http.StatusOK, state)
+	})
 	read.Get("/api/v1/config/deployments/{id}", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
 		id, err := strconv.ParseInt(chi.URLParam(r, "id"), 10, 64)
 		if err != nil || id <= 0 {
 			jsonResponse(w, http.StatusBadRequest, map[string]string{"error": "invalid deployment ID"})
@@ -282,8 +295,9 @@ func requestDeployment(store configuration.Store, operation string) http.Handler
 			return
 		}
 		var input struct {
-			RevisionID        int64 `json:"revision_id"`
-			RestartAuthorized bool  `json:"restart_authorized"`
+			RevisionID        int64           `json:"revision_id"`
+			RestartAuthorized bool            `json:"restart_authorized"`
+			ExpectedActiveID  json.RawMessage `json:"expected_active_deployment_id"`
 		}
 		decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096))
 		decoder.DisallowUnknownFields()
@@ -291,10 +305,18 @@ func requestDeployment(store configuration.Store, operation string) http.Handler
 			jsonResponse(w, http.StatusBadRequest, map[string]string{"error": "invalid deployment request"})
 			return
 		}
+		var expectedActiveID *int64
+		if len(input.ExpectedActiveID) != 0 &&
+			(json.Unmarshal(input.ExpectedActiveID, &expectedActiveID) != nil || expectedActiveID == nil || *expectedActiveID < 0) {
+			jsonResponse(w, http.StatusBadRequest, map[string]string{"error": "invalid deployment generation"})
+			return
+		}
 		ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
 		defer cancel()
-		deployment, err := store.RequestDeployment(ctx, input.RevisionID, user.ID, operation, input.RestartAuthorized)
+		deployment, err := store.RequestDeployment(ctx, input.RevisionID, user.ID, operation, input.RestartAuthorized, expectedActiveID)
 		switch {
+		case errors.Is(err, configuration.ErrActiveDeploymentChanged):
+			jsonResponse(w, http.StatusConflict, map[string]string{"error": err.Error(), "code": "active_deployment_changed"})
 		case errors.Is(err, configuration.ErrDeploymentUnavailable):
 			jsonResponse(w, http.StatusConflict, map[string]string{"error": err.Error()})
 		case err != nil:

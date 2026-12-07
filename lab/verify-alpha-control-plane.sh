@@ -8,7 +8,7 @@ migrations=${3:?provide the database migrations directory}
 diagnostics=${LUMINOR_LAB_DRAFT_DIAGNOSTICS:-0}
 case $diagnostics in
     0) ;;
-    1)
+    1|2)
         repo_lab=$(cd -- "$(dirname -- "$0")" && pwd)
         profile=/opt/luminor/sbc/lib/opensips/templates/p1-trunks.example.json
         test -r "$profile"
@@ -48,8 +48,11 @@ GRANT UPDATE (revoked_at) ON luminor.sessions TO luminor_alpha_api;
 GRANT UPDATE ON luminor.user_totp TO luminor_alpha_api;
 GRANT SELECT ON luminor.configuration_revisions TO luminor_alpha_api;
 SQL
-if [ "$diagnostics" = 1 ]; then
+if [ "$diagnostics" != 0 ]; then
     psql -Xq -v ON_ERROR_STOP=1 -c 'GRANT INSERT ON luminor.configuration_revisions TO luminor_alpha_api'
+fi
+if [ "$diagnostics" = 2 ]; then
+    psql -Xq -v ON_ERROR_STOP=1 -c 'GRANT SELECT ON luminor.configuration_deployments TO luminor_alpha_api'
 fi
 password=$(od -An -N24 -tx1 /dev/urandom | tr -d ' \n')
 printf '%s\n' "$password" | "$bin/luminor-admin-bootstrap" --username admin
@@ -103,8 +106,8 @@ network="$base/api/v1/network/interfaces"
 test "$(get "$network")" = 401
 login admin
 admin="Authorization: Bearer $token"
-if [ "$diagnostics" = 1 ]; then
-    printf '%s\n' "$token" | python3 -B "$repo_lab/verify-alpha-draft-diagnostics.py" "$profile"
+if [ "$diagnostics" != 0 ]; then
+    printf '%s\n' "$token" | python3 -B "$repo_lab/verify-alpha-draft-diagnostics.py" "$profile" "$diagnostics"
 fi
 test "$(get --header="$admin" "$network")" = 200
 grep -q '"name":"lo"' "$work/body"

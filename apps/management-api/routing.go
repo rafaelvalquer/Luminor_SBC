@@ -13,16 +13,20 @@ import (
 	"github.com/rafaelvalquer/Luminor_SBC/internal/configuration"
 )
 
-func simulateRouting(store configuration.Store, client *http.Client, previewHeaders bool) http.HandlerFunc {
+func simulateRouting(store configuration.Store, client *http.Client, operation string) http.HandlerFunc {
+	previewHeaders := operation == "simulate-headers"
+	routingV2 := operation == "simulate-v2"
 	return func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		var input struct {
-			RevisionID int64  `json:"revision_id"`
-			Inbound    string `json:"inbound"`
-			Number     string `json:"number"`
-			At         string `json:"at,omitempty"`
-			CallID     string `json:"call_id,omitempty"`
-			Message    string `json:"message,omitempty"`
+			RevisionID int64           `json:"revision_id"`
+			Inbound    string          `json:"inbound"`
+			Number     string          `json:"number"`
+			At         string          `json:"at,omitempty"`
+			CallID     string          `json:"call_id,omitempty"`
+			Message    string          `json:"message,omitempty"`
+			NumberA    json.RawMessage `json:"number_a,omitempty"`
+			NumberB    json.RawMessage `json:"number_b,omitempty"`
 		}
 		limit := 4096
 		if previewHeaders {
@@ -36,13 +40,27 @@ func simulateRouting(store configuration.Store, client *http.Client, previewHead
 			jsonResponse(w, http.StatusBadRequest, map[string]string{"error": "invalid simulation request"})
 			return
 		}
-		if previewHeaders {
+		var numberA, numberB string
+		if routingV2 {
+			if input.Number != "" || input.Message != "" ||
+				json.Unmarshal(input.NumberA, &numberA) != nil || json.Unmarshal(input.NumberB, &numberB) != nil ||
+				numberA == "" || len(numberA) > configuration.MaxRoutingNumberBytes ||
+				numberB == "" || len(numberB) > configuration.MaxRoutingNumberBytes {
+				jsonResponse(w, http.StatusBadRequest, map[string]string{"error": "invalid V2 simulation request"})
+				return
+			}
+		} else if previewHeaders {
+			invalidCaller := len(input.NumberA) != 0 && (input.Number == "" ||
+				json.Unmarshal(input.NumberA, &numberA) != nil || numberA == "" ||
+				len(numberA) > configuration.MaxRoutingNumberBytes)
 			if len(input.Message) == 0 || len(input.Message) > configuration.MaxSIPPreviewBytes ||
-				len(input.Number) > configuration.MaxRoutingNumberBytes || input.At != "" || input.CallID != "" {
+				len(input.Number) > configuration.MaxRoutingNumberBytes || len(input.NumberB) != 0 ||
+				invalidCaller || (input.CallID != "" && (input.Number == "" || len(input.CallID) > 255)) {
 				jsonResponse(w, http.StatusBadRequest, map[string]string{"error": "invalid header simulation request"})
 				return
 			}
-		} else if input.Number == "" || len(input.Number) > configuration.MaxRoutingNumberBytes || input.Message != "" {
+		} else if input.Number == "" || len(input.Number) > configuration.MaxRoutingNumberBytes || input.Message != "" ||
+			len(input.NumberA) != 0 || len(input.NumberB) != 0 {
 			jsonResponse(w, http.StatusBadRequest, map[string]string{"error": "invalid simulation request"})
 			return
 		}
@@ -58,15 +76,21 @@ func simulateRouting(store configuration.Store, client *http.Client, previewHead
 			return
 		}
 		query := url.Values{"inbound": {input.Inbound}, "number": {input.Number}}
+		if routingV2 {
+			query.Del("number")
+			query.Set("number_b", numberB)
+		}
+		if numberA != "" {
+			query.Set("number_a", numberA)
+		}
 		if input.At != "" {
 			query.Set("at", input.At)
 		}
 		if input.CallID != "" {
 			query.Set("call_id", input.CallID)
 		}
-		path, payload := "simulate", []byte(draft.Profile)
+		payload := []byte(draft.Profile)
 		if previewHeaders {
-			path = "simulate-headers"
 			payload, err = json.Marshal(configuration.HeaderSimulationInput{Profile: draft.Profile, Message: input.Message})
 			if err != nil {
 				jsonResponse(w, http.StatusInternalServerError, map[string]string{"error": "simulation request unavailable"})
@@ -74,7 +98,7 @@ func simulateRouting(store configuration.Store, client *http.Client, previewHead
 			}
 		}
 		request, err := http.NewRequestWithContext(r.Context(), http.MethodPost,
-			"http://localhost/v1/routing/"+path+"?"+query.Encode(), bytes.NewReader(payload))
+			"http://localhost/v1/routing/"+operation+"?"+query.Encode(), bytes.NewReader(payload))
 		if err != nil {
 			jsonResponse(w, http.StatusInternalServerError, map[string]string{"error": "simulation request unavailable"})
 			return

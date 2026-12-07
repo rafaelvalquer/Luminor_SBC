@@ -1,0 +1,271 @@
+#!/usr/bin/env python3
+"""Compare compiled V2 routing and Digest with UDP SIP in a loopback-only namespace."""
+
+import argparse
+from contextlib import ExitStack
+from datetime import datetime, timezone
+from hashlib import sha256
+import json
+import os
+from pathlib import Path
+import runpy
+from secrets import token_hex
+from select import select
+import socket
+import subprocess
+import sys
+import time
+
+from rtpengine_ng import request
+from sip_cancel import CALLER, SBC, answer, reply_fields, wire
+
+
+ROOT = Path(__file__).resolve().parents[1]
+ENGINE = ROOT / "engines" / "opensips"
+PEERS = {"operator_a": ("192.168.56.30", 5060), "operator_b": ("192.168.56.31", 5060),
+         "operator_c": ("192.168.56.32", 5060)}
+
+
+def fixture():
+    profile = json.loads((ENGINE / "templates" / "p1-trunks.example.json").read_text())
+    profile.pop("routes")
+    profile["trunks"][0].update(
+        caller_id={"allowed": ["6000", "+551122040303"]},
+        digest={"username": "pbx", "realm": "luminor-v2-lab", "secret_env": "LUMINOR_SIP_PBX_PASSWORD"},
+    )
+    profile["trunks"].append(
+        {"id": "operator_c", "direction": "outbound", "address": PEERS["operator_c"][0], "port": 5060})
+    profile["media_profiles"] = {"plain": {"caller": "rtp", "callee": "rtp"}}
+    profile["ingress_number_normalization"] = {"pbx": {"remove_characters": "-.()"}}
+    members = [{"trunk": name, "priority": index, "cost_micros_per_minute": 20 + index}
+               for index, name in enumerate(PEERS)]
+    profile["route_groups"] = {
+        "retry": {"strategy": "priority", "currency": "BRL", "members": members,
+                  "failover": {"retries": 2, "responses": [503]}},
+        "balanced": {"strategy": "weighted", "currency": "BRL",
+                     "members": [dict(member, weight=member["priority"] + 1) for member in members]},
+        "dated": {"strategy": "least_cost", "currency": "BRL", "members": [
+            members[0], dict(members[1], tariffs=[{"prefix": prefix, "cost_micros_per_minute": 10,
+                                                  "valid_from": "2020-01-01T00:00:00Z",
+                                                  "valid_until": "2037-01-01T00:00:00Z"} for prefix in ("88", "5511")]),
+        ]},
+    }
+
+    def route(identifier, priority, prefix, target, *, caller="+551122040303", manipulation=None, period=None):
+        return {
+            "id": identifier, "name": identifier, "description": "", "enabled": True, "priority": priority,
+            "period": period or {}, "direction": "outbound", "inbound": "pbx",
+            "target": {"trunk": target} if isinstance(target, str) else target, "media_profile": "plain",
+            "a": {"filter": {"source": "normalized", "kind": "exact", "value": "6000"},
+                  "manipulation": {"source": "normalized", "kind": "replace", "value": caller}},
+            "b": {"filter": {"source": "normalized", "kind": "prefix", "value": prefix},
+                  "manipulation": manipulation or {"source": "normalized", "kind": "keep"}},
+        }
+
+    less_preferred_exact = route("exact", 30, "22040303", "operator_b")
+    less_preferred_exact["b"]["filter"]["kind"] = "exact"
+    rewrite_b = {"source": "normalized", "kind": "affix", "strip": 2, "prepend": "99", "append": ""}
+    profile["routing_v2"] = {"routes": [
+        route("fallback", 20, "22", "operator_b"),
+        less_preferred_exact,
+        route("expired", 1, "220", "operator_b", period={"ends_at": "2025-01-01T00:00:00Z"}),
+        route("preferred", 10, "2204", "operator_a",
+              manipulation={"source": "normalized", "kind": "regex", "expression": r"/^([0-9]{8})$/11$1/"}),
+        route("unauthorized", 1, "330", "operator_a", caller="7777"),
+        route("invalid", 1, "440", "operator_a",
+              manipulation={"source": "original", "kind": "keep"}),
+        route("group_retry", 10, "77", {"group": "retry"}, manipulation=rewrite_b),
+        route("group_lcr", 10, "88", {"group": "dated"}, manipulation=rewrite_b),
+        route("group_lcr_e164", 10, "+55", {"group": "dated"}),
+        route("group_weighted", 10, "99", {"group": "balanced"}),
+    ]}
+    tariff_header = {
+        "name": "hmr_e164", "priority": 10, "method": "INVITE", "inbound": "pbx", "prefix": "5511",
+        "operation": "add", "enabled": True, "direction": "outbound", "message": "request",
+        "header": "X-Lab-Tariff", "value": "applied",
+    }
+    profile["header_rules"] = [
+        tariff_header,
+        dict(tariff_header, name="hmr_e164_reply", header="X-Lab-Tariff-Reply", message="response", direction="inbound"),
+    ]
+    return profile
+
+
+def find_reply(caller, call_id, sequence):
+    while True:
+        packet = caller.recv(8192)
+        fields = reply_fields(packet)
+        if (fields.get("call-id") == f"Call-ID: {call_id}" and fields.get("cseq") == f"CSeq: {sequence} INVITE"
+                and int(packet.split(b" ", 2)[1]) >= 200):
+            return packet, fields
+
+
+def probe(caller, peers, profile, evidence, original_a, original_b, route_id, code, digest, password):
+    identifier = token_hex(12)
+    call_id = f"{identifier}@{CALLER[0]}"
+    uri = f"sip:{original_b}@{SBC[0]}:{SBC[1]};user=phone"
+    origin = f"From: <sip:{original_a}@{CALLER[0]}>;tag={identifier}"
+    headers = [origin, f"Call-ID: {call_id}", "Max-Forwards: 70"]
+    contact = f"Contact: <sip:{original_a}@{CALLER[0]}:{CALLER[1]}>"
+    target = f"To: <{uri}>"
+
+    def via(sequence):
+        return f"Via: SIP/2.0/UDP {CALLER[0]}:{CALLER[1]};branch=z9hG4bK{identifier}{sequence};rport"
+
+    caller.send(wire([f"INVITE {uri} SIP/2.0", via(1), *headers, target, contact, "CSeq: 1 INVITE"]))
+    challenge, response = find_reply(caller, call_id, 1)
+    assert challenge.startswith(b"SIP/2.0 407 "), challenge
+    assert not select(list(peers.values()), [], [], 0.1)[0], "Digest challenge sent an egress INVITE"
+    caller.send(wire([f"ACK {uri} SIP/2.0", via(1), *headers, response["to"], "CSeq: 1 ACK"]))
+    authorization = digest(challenge.decode("ascii"), password, uri).strip()
+    now = datetime.now(timezone.utc)
+    authenticated = wire([f"INVITE {uri} SIP/2.0", via(2), *headers, target, contact, "CSeq: 2 INVITE", authorization])
+    caller.send(authenticated)
+    simulation = subprocess.check_output(
+        [sys.executable, "-I", str(ENGINE / "compile-trunks.py"), str(profile),
+         "--simulate-v2", "pbx", original_a, original_b, "--at", now.strftime("%Y-%m-%dT%H:%M:%SZ"),
+         "--call-id=" + call_id], text=True, timeout=5,
+    )
+    decision = json.loads(simulation)
+    assert decision["selected"] == route_id, decision
+    if route_id == "group_lcr_e164":
+        assert decision["attempts"][0]["outbound"] == "operator_b", decision
+        assert decision["b"]["egress"] == original_b
+    assert decision["profile_sha256"] == sha256(profile.read_bytes()).hexdigest()
+    assert decision["artifact_sha256"] == sha256((evidence.parent / "config" / "opensips.cfg").read_bytes()).hexdigest()
+    observed = []
+    for attempt in decision["attempts"]:
+        peer, = select(list(peers.values()), [], [], 3)[0]
+        assert peer is peers[attempt["outbound"]]
+        outbound, sender = peer.recvfrom(8192)
+        fields = reply_fields(outbound)
+        invite = outbound.split(b"\r\n", 1)[0].decode("ascii")
+        assert invite == f"INVITE {attempt['uri']} SIP/2.0", invite
+        assert fields["from"].startswith(f"From: {attempt['from']};tag="), fields["from"]
+        assert fields["call-id"] != f"Call-ID: {call_id}" and f"tag={identifier}" not in fields["from"]
+        assert "proxy-authorization" not in fields
+        if route_id == "group_lcr_e164":
+            request_preview = preview_headers(profile, evidence, authenticated, "--simulate-headers", "pbx")
+            assert request_preview["added"][0]["after"] == ["applied"], request_preview
+            assert reply_fields(request_preview["result"].encode("ascii"))["x-lab-tariff"] == fields["x-lab-tariff"]
+        observed.append({"request": invite, "from": fields["from"], "call_id": fields["call-id"]})
+        reason = "486 Busy Here" if code == 486 else "503 Service Unavailable"
+        answer(peer, outbound, sender, reason, tag=True)
+        ack = peer.recv(8192)
+        assert ack.startswith(f"ACK {attempt['uri']} SIP/2.0\r\n".encode("ascii")), ack
+        assert reply_fields(ack)["call-id"] == fields["call-id"]
+    if not route_id:
+        assert decision["rejection"]["code"] == code, decision
+    response, fields = find_reply(caller, call_id, 2)
+    assert response.startswith(f"SIP/2.0 {code} ".encode("ascii")), response
+    assert fields["from"] == origin, fields["from"]
+    if route_id == "group_lcr_e164":
+        raw_reply = wire(["SIP/2.0 486 Busy Here", fields["from"], fields["to"], fields["cseq"]])
+        response_preview = preview_headers(profile, evidence, raw_reply, "--simulate-response-headers", "pbx",
+                                           original_b, caller_number=original_a, call_id=call_id)
+        assert response_preview["added"][0]["after"] == ["applied"], response_preview
+        assert reply_fields(response_preview["result"].encode("ascii"))["x-lab-tariff-reply"] == fields["x-lab-tariff-reply"]
+    caller.send(wire([f"ACK {uri} SIP/2.0", via(2), *headers, fields["to"], "CSeq: 2 ACK"]))
+    assert not select(list(peers.values()), [], [], 0.15)[0], "unexpected extra wire destination"
+    assert request("list")["calls"] == [], "RTPengine retained media after final reply"
+    evidence.write_text(json.dumps({"decision": decision, "observed": observed, "response": code}, indent=2))
+
+
+def preview_headers(profile, evidence, message, *mode, caller_number=None, call_id=None):
+    source = evidence.with_suffix(f".{mode[0].removeprefix('--')}.sip")
+    source.write_bytes(message)
+    args = [sys.executable, "-I", str(ENGINE / "compile-trunks.py"), str(profile), *mode, str(source)]
+    if caller_number is not None:
+        args.append("--caller-number=" + caller_number)
+    if call_id is not None:
+        args.append("--call-id=" + call_id)
+    return json.loads(subprocess.check_output(args, text=True, timeout=5))
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("out", type=Path)
+    parser.add_argument("modules", type=Path)
+    parser.add_argument("--empty", action="store_true", help="verify a V2 revision after all routes are deleted")
+    args = parser.parse_args()
+    if (Path("/proc/self/ns/net").stat().st_ino == Path("/proc/1/ns/net").stat().st_ino
+            or len(subprocess.check_output(["ip", "-o", "link", "show"]).splitlines()) != 1
+            or subprocess.check_output(["ip", "route", "show", "default"])):
+        parser.error("run with unshare --net in a loopback-only namespace")
+    subprocess.run(["ip", "link", "set", "lo", "up"], check=True)
+    for address, _ in (CALLER, SBC, *PEERS.values()):
+        subprocess.run(["ip", "addr", "add", f"{address}/32", "dev", "lo"], check=True)
+    out = args.out.resolve()
+    out.mkdir(mode=0o700)
+    profile = out / "profile.json"
+    settings = fixture()
+    if args.empty:
+        settings["routing_v2"]["routes"].clear()
+        settings["ingress_number_normalization"]["pbx"]["e164"] = {"country": "BR"}
+    profile.write_text(json.dumps(settings))
+    config = out / "config"
+    subprocess.run([sys.executable, str(ROOT / "lab" / "render-p0.py"), "--out", str(config),
+                    "--uac", CALLER[0], "--sbc", SBC[0], "--uas", PEERS["operator_a"][0]], check=True)
+    (config / "opensips.cfg").unlink()
+    subprocess.run([sys.executable, "-I", str(ENGINE / "compile-trunks.py"), str(profile), "--out",
+                    str(config / "opensips.cfg")], check=True)
+    password = token_hex(24)
+    os.environ["LUMINOR_SIP_PBX_PASSWORD"] = password
+    digest = runpy.run_path(str(ROOT / "lab" / "sipp" / "check-p1-digest.py"))["digest"]
+    with ExitStack() as stack:
+        capture_log = stack.enter_context((out / "capture.log").open("w"))
+        capture = subprocess.Popen(
+            ["tcpdump", "--immediate-mode", "-ni", "lo", "-U", "-s0", "-w", str(out / "sip.pcap"), "udp port 5060"],
+            stdout=capture_log, stderr=capture_log,
+        )
+        stack.callback(capture.wait, 5)
+        stack.callback(capture.terminate)
+        log = stack.enter_context((out / "launcher.log").open("w"))
+        engine = subprocess.Popen(
+            [sys.executable, str(ROOT / "lab" / "run-p0-sbc.py"), "--config-dir", str(config),
+             "--module-dir", str(args.modules), "--logs", str(out / "engines")],
+            stdout=log, stderr=log,
+        )
+        stack.callback(engine.wait, 10)
+        stack.callback(engine.terminate)
+        caller = stack.enter_context(socket.socket(socket.AF_INET, socket.SOCK_DGRAM))
+        caller.bind(CALLER)
+        caller.connect(SBC)
+        caller.settimeout(3)
+        peers = {}
+        for trunk, address in PEERS.items():
+            peers[trunk] = peer = stack.enter_context(socket.socket(socket.AF_INET, socket.SOCK_DGRAM))
+            peer.bind(address)
+            peer.settimeout(3)
+        for _ in range(50):
+            if ("Listeners available:" in (out / "launcher.log").read_text()
+                    and "listening on lo" in (out / "capture.log").read_text()):
+                break
+            if engine.poll() is not None or capture.poll() is not None:
+                raise RuntimeError("OpenSIPS or capture exited, inspect the logs")
+            time.sleep(0.1)
+        else:
+            raise RuntimeError("OpenSIPS did not start")
+        cases = [
+            ("6000", "22(04)-03.03", "preferred", 486),
+            ("6000", "2200-0303", "fallback", 486),
+            ("6000", "3300", None, 403),
+            ("6000", "44-00", None, 484),
+            ("6000", "5500", None, 404),
+            ("9999", "2204-0303", None, 403),
+            ("6000", "77-00", "group_retry", 503),
+            ("6000", "88-00", "group_lcr", 486),
+            ("6000", "+551122040303", "group_lcr_e164", 486),
+            ("6000", "99-00", "group_weighted", 486),
+        ]
+        if args.empty:
+            cases = [("6000", "22040303", None, 404), ("6000", "7654321", None, 404)]
+        for case in cases:
+            probe(caller, peers, profile, out / f"sip-{case[0]}-{case[1]}.json", *case, digest, password)
+    (out / "SHA256SUMS").write_text(
+        f'{sha256((out / "sip.pcap").read_bytes()).hexdigest()}  sip.pcap\n')
+    print("PASS: Digest validated the original URI, V2 decisions matched direct and group SIP, NG cleanup verified")
+
+
+if __name__ == "__main__":
+    main()

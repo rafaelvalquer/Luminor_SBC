@@ -4,9 +4,33 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/rafaelvalquer/Luminor_SBC/internal/configuration"
 )
+
+func TestSimulationRejectsWrongNumberContract(t *testing.T) {
+	for _, test := range []struct {
+		mode string
+		body string
+	}{
+		{"simulate", `{"revision_id":2,"inbound":"pbx","number":"7000","number_a":null}`},
+		{"simulate-headers", `{"revision_id":2,"inbound":"pbx","message":"INVITE","number_b":"7000"}`},
+		{"simulate-v2", `{"revision_id":2,"inbound":"pbx","number":"7000","number_a":"5500","number_b":"7000"}`},
+		{"simulate-v2", `{"revision_id":2,"inbound":"pbx","number_a":5500,"number_b":"7000"}`},
+		{"simulate-v2", `{"revision_id":2,"inbound":"pbx","number_a":"5500"}`},
+		{"simulate-v2", `{"revision_id":2,"inbound":"pbx","number_a":"5500","number_b":null}`},
+	} {
+		request := httptest.NewRequest(http.MethodPost, "/api/v1/routing/"+test.mode, strings.NewReader(test.body))
+		reply := httptest.NewRecorder()
+		simulateRouting(configuration.Store{}, nil, test.mode).ServeHTTP(reply, request)
+		if reply.Code != http.StatusBadRequest {
+			t.Errorf("%s with %s: got %d, expected 400", test.mode, test.body, reply.Code)
+		}
+	}
+}
 
 func TestCompileDraftRejection(t *testing.T) {
 	const field = "routing_v2.routes[0].match"

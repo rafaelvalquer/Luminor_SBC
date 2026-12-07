@@ -36,6 +36,10 @@ func simulateProfile(w http.ResponseWriter, r *http.Request) {
 	compile(w, r, "simulate")
 }
 
+func simulateProfileV2(w http.ResponseWriter, r *http.Request) {
+	compile(w, r, "simulate-v2")
+}
+
 func simulateHeaders(w http.ResponseWriter, r *http.Request) {
 	compile(w, r, "simulate-headers")
 }
@@ -45,15 +49,26 @@ func compile(w http.ResponseWriter, r *http.Request, operation string) {
 	at := r.URL.Query().Get("at")
 	callID := r.URL.Query().Get("call_id")
 	headerPreview := operation == "simulate-headers"
-	validNumber := len(number) <= configuration.MaxRoutingNumberBytes && simulationNumberPattern.MatchString(number)
+	routingV2 := operation == "simulate-v2"
+	numberA, numberB := r.URL.Query().Get("number_a"), r.URL.Query().Get("number_b")
+	simulation := operation == "simulate" || routingV2 || headerPreview
+	validNumber := validSimulationNumber(number)
 	if headerPreview && (!simulationTrunkPattern.MatchString(trunk) ||
-		(number != "" && !validNumber)) {
+		(number != "" && !validNumber) || numberB != "" ||
+		(numberA != "" && (number == "" || !validSimulationNumber(numberA))) ||
+		(callID != "" && (number == "" || !simulationCallIDPattern.MatchString(callID)))) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid simulation input"})
 		return
 	}
 	if operation == "simulate" && (!simulationTrunkPattern.MatchString(trunk) || !validNumber ||
 		(callID != "" && !simulationCallIDPattern.MatchString(callID))) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid simulation input"})
+		return
+	}
+	if routingV2 && (!simulationTrunkPattern.MatchString(trunk) || number != "" ||
+		!validSimulationNumber(numberA) || !validSimulationNumber(numberB) ||
+		(callID != "" && !simulationCallIDPattern.MatchString(callID))) {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid V2 simulation input"})
 		return
 	}
 	var profile []byte
@@ -100,7 +115,7 @@ func compile(w http.ResponseWriter, r *http.Request, operation string) {
 		command.Env = append(command.Environ(), "LUMINOR_COMPILER_DIAGNOSTICS=1")
 		command.Stdout = &diagnostics
 	}
-	if operation == "simulate" || headerPreview {
+	if simulation {
 		file, err := os.OpenFile(output, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
 		if err != nil {
 			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "simulation workspace unavailable"})
@@ -108,17 +123,8 @@ func compile(w http.ResponseWriter, r *http.Request, operation string) {
 		}
 		defer file.Close()
 		args := []string{"-I", compilerPath, input, "--simulate", trunk, number}
-		if at != "" {
-			const layout = "2006-01-02T15:04:05Z"
-			instant, parseErr := time.Parse(layout, at)
-			if parseErr != nil || instant.Format(layout) != at {
-				writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid simulation time"})
-				return
-			}
-			args = append(args, "--at", at)
-		}
-		if callID != "" {
-			args = append(args, "--call-id="+callID)
+		if routingV2 {
+			args = []string{"-I", compilerPath, input, "--simulate-v2", trunk, numberA, numberB}
 		}
 		if headerPreview {
 			messagePath := filepath.Join(directory, "message.sip")
@@ -130,6 +136,21 @@ func compile(w http.ResponseWriter, r *http.Request, operation string) {
 			if number != "" {
 				args = []string{"-I", compilerPath, input, "--simulate-response-headers", trunk, number, messagePath}
 			}
+			if numberA != "" {
+				args = append(args, "--caller-number="+numberA)
+			}
+		}
+		if at != "" {
+			const layout = "2006-01-02T15:04:05Z"
+			instant, parseErr := time.Parse(layout, at)
+			if parseErr != nil || instant.Format(layout) != at {
+				writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid simulation time"})
+				return
+			}
+			args = append(args, "--at", at)
+		}
+		if callID != "" {
+			args = append(args, "--call-id="+callID)
 		}
 		command = exec.CommandContext(ctx, "/usr/bin/python3", args...)
 		command.Stdout = file
@@ -174,7 +195,7 @@ func compile(w http.ResponseWriter, r *http.Request, operation string) {
 		validateOpenSIPS(ctx, w, directory, artifact)
 		return
 	}
-	if operation == "simulate" || headerPreview {
+	if simulation {
 		if !json.Valid(artifact) {
 			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "simulation result unavailable"})
 			return
@@ -188,6 +209,10 @@ func compile(w http.ResponseWriter, r *http.Request, operation string) {
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
 	_, _ = w.Write(artifact)
+}
+
+func validSimulationNumber(number string) bool {
+	return len(number) <= configuration.MaxRoutingNumberBytes && simulationNumberPattern.MatchString(number)
 }
 
 // Retain at most one byte beyond the limit so truncated output cannot pass validation.

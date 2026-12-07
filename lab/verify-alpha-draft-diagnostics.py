@@ -23,6 +23,77 @@ def request(method, path, expected, payload=None, token=None):
         connection.close()
 
 
+def check_v2_revision(profile, token):
+    request("GET", "config/deployments", 401)
+    assert request("GET", "config/deployments", 200, token=token) == {"active": None, "latest": None}
+    profile.pop("routes")
+    profile["trunks"][0]["caller_id"] = {"allowed": ["1133334444", "2133334444"]}
+    profile["media_profiles"] = {"plain": {"caller": "rtp", "callee": "rtp"}}
+    profile["route_groups"] = {"primary": {
+        "strategy": "priority", "currency": "BRL", "members": [
+            {"trunk": "operator_a", "priority": 1, "cost_micros_per_minute": 0},
+            {"trunk": "operator_b", "priority": 2, "cost_micros_per_minute": 0},
+        ],
+        "failover": {"retries": 1, "responses": [503]},
+    }}
+    profile["routing_v2"] = {"routes": [{
+        "id": "number-translation", "name": "A/B validation", "description": "",
+        "enabled": True, "priority": 10, "period": {}, "direction": "outbound",
+        "inbound": "pbx", "target": {"group": "primary"}, "media_profile": "plain",
+        "a": {
+            "filter": {"source": "original", "kind": "prefix", "value": "11"},
+            "manipulation": {"source": "original", "kind": "replace_prefix", "prefix": "11", "value": "21"},
+        },
+        "b": {
+            "filter": {"source": "original", "kind": "length", "minimum": 8, "maximum": 8},
+            "manipulation": {"source": "original", "kind": "regex", "expression": "/^([0-9]{8})$/11$1/"},
+        },
+    }]}
+    profile["header_rules"] = [{
+        "name": "preview_reply", "priority": 10, "method": "INVITE", "inbound": "pbx", "prefix": "22",
+        "operation": "add", "enabled": True, "direction": "inbound", "message": "response",
+        "header": "X-Lab-Preview", "value": "applied",
+    }]
+    draft = request("POST", "config/drafts", 201, {"description": "Routing V2 acceptance", "profile": profile}, token)
+    revision_id = draft["id"]
+    request("POST", "config/publish", 400, {"revision_id": revision_id, "expected_active_deployment_id": None}, token)
+    data = {"revision_id": revision_id, "inbound": "pbx", "number_a": "1133334444",
+            "number_b": "22040303", "at": "2026-01-02T03:04:05Z"}
+    response = request("POST", "routing/simulate-v2", 200, data, token)
+    decision = response["decision"]
+    assert response["revision_id"] == revision_id
+    assert decision["profile_sha256"] == draft["profile_sha256"]
+    assert decision["artifact_sha256"] == draft["opensips_sha256"]
+    assert decision["selected"] == "number-translation"
+    assert decision["runtime_admission_applied"] is False and decision["runtime_health_applied"] is False
+    assert decision["a"] == {"original": "1133334444", "normalized": "1133334444", "egress": "2133334444"}
+    assert decision["b"] == {"original": "22040303", "normalized": "22040303", "egress": "1122040303"}
+    assert [(attempt["outbound"], attempt["uri"], attempt["from"]) for attempt in decision["attempts"]] == [
+        ("operator_a", "sip:1122040303@192.168.56.30:5060", "<sip:2133334444@192.168.56.20>"),
+        ("operator_b", "sip:1122040303@192.168.56.31:5060", "<sip:2133334444@192.168.56.20>"),
+    ]
+    preview_input = {
+        "revision_id": revision_id, "inbound": "pbx", "number": "22040303",
+        "message": ("SIP/2.0 486 Busy Here\r\nFrom: <sip:2133334444@192.168.56.20>;tag=p\r\n"
+                    "To: <sip:1122040303@192.168.56.30>;tag=t\r\nCSeq: 1 INVITE\r\nContent-Length: 0\r\n\r\n"),
+    }
+    request("POST", "routing/simulate-headers", 422, preview_input, token)
+    preview = request("POST", "routing/simulate-headers", 200, {
+        **preview_input, "number_a": data["number_a"], "at": data["at"], "call_id": "preview@lab",
+    }, token)["decision"]
+    assert (preview["profile_sha256"], preview["artifact_sha256"]) == (draft["profile_sha256"], draft["opensips_sha256"])
+    assert preview["added"][0]["after"] == ["applied"]
+    rejected = request("POST", "routing/simulate-v2", 200, {**data, "number_a": "99999"}, token)["decision"]
+    assert rejected["rejection"]["reason"] == "ingress_caller_id_not_allowed"
+    assert rejected["rejection"]["code"] == 403 and not rejected["attempts"]
+    profile["routing_v2"]["routes"][0]["a"]["manipulation"]["value"] = "31"
+    other = request("POST", "config/drafts", 201, {"description": "Routing V2 denied egress", "profile": profile}, token)
+    rejected = request("POST", "routing/simulate-v2", 200, {**data, "revision_id": other["id"]}, token)["decision"]
+    assert rejected["rejection"]["reason"] == "egress_caller_id_not_allowed"
+    assert rejected["rejection"]["code"] == 403 and not rejected["attempts"]
+    print("PASS: persisted V2 revision, matching hashes, separate A/B, failover order and Caller ID rejection")
+
+
 def main():
     profile = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
     token = sys.stdin.readline().rstrip("\r\n")
@@ -42,6 +113,8 @@ def main():
     assert revision["opensips_sha256"] == stored["opensips_sha256"] == golden
     assert len(request("GET", "config/versions", 200, token=token)) == 1
     print("PASS: draft field diagnostic, legacy fallback, isolated persistence and historical artifact")
+    if len(sys.argv) > 2 and sys.argv[2] == "2":
+        check_v2_revision(profile, token)
 
 
 if __name__ == "__main__":

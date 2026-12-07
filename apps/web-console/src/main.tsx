@@ -1,41 +1,13 @@
-import { StrictMode, useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+/// <reference types="vite/client" />
+import { StrictMode, useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { createRoot } from "react-dom/client";
 import {
   APIError, request, type EngineReport, type HeaderSimulation, type NetworkInventory, type Revision,
   type Session, type Simulation,
 } from "./api";
+import { Data, errorMessage, useResource, type Access } from "./resources";
+import { RoutingManager } from "./routing-v2-manager";
 import "./styles.css";
-
-type Resource<T> = { data: T } | { error: string } | null;
-type Access = { token: string; expire: () => void };
-
-function errorMessage(error: unknown) {
-  return error instanceof APIError ? error.message : "Não foi possível acessar a Management API.";
-}
-
-function useResource<T>({ token, expire }: Access, path: string, refresh: number) {
-  const [resource, setResource] = useState<Resource<T>>(null);
-  useEffect(() => {
-    const controller = new AbortController();
-    setResource(null);
-    request<T>(path, { token, signal: controller.signal }).then(
-      (data) => { if (!controller.signal.aborted) setResource({ data }); },
-      (error: unknown) => {
-        if (controller.signal.aborted) return;
-        if (error instanceof APIError && error.status === 401) expire();
-        else setResource({ error: errorMessage(error) });
-      },
-    );
-    return () => controller.abort();
-  }, [token, expire, path, refresh]);
-  return resource;
-}
-
-function Data<T>({ resource, children }: { resource: Resource<T>; children: (data: T) => ReactNode }) {
-  if (!resource) return <p className="muted" role="status">Carregando…</p>;
-  if ("error" in resource) return <p className="error" role="alert">{resource.error}</p>;
-  return children(resource.data);
-}
 
 function Brand() {
   return <span className="brand"><span className="mark" aria-hidden="true">L</span><span>Luminor <strong>SBC</strong></span><small>Alpha</small></span>;
@@ -269,6 +241,8 @@ function RouteSimulator({ token, expire }: Access) {
     }
     const revisionInput = { revision_id: revision, inbound: String(form.get("inbound")) };
     const number = String(form.get("number") ?? "");
+    const callerNumber = String(form.get("number_a") ?? "");
+    const callID = String(form.get("call_id") ?? "");
     const editorValue = String(form.get("message") ?? "");
     const pasted = pastedMessage.current;
     // A textarea usa LF. Preserve os bytes da mensagem colada enquanto ela estiver intacta.
@@ -288,7 +262,8 @@ function RouteSimulator({ token, expire }: Access) {
         ? { route: await request<Simulation>("/routing/simulate", { ...options, body: { ...revisionInput, number } }) }
         : { headers: await request<HeaderSimulation>("/routing/simulate-headers", {
           ...options,
-          body: { ...revisionInput, message, ...(mode === "response" ? { number } : {}) },
+          body: { ...revisionInput, message, ...(mode === "response" ? { number } : {}),
+            ...(callerNumber ? { number_a: callerNumber } : {}), ...(callID ? { call_id: callID } : {}) },
           validationDetails: true,
         }) };
       if (!controller.signal.aborted) setResult(result);
@@ -321,6 +296,10 @@ function RouteSimulator({ token, expire }: Access) {
               <input name="number" inputMode="tel" maxLength={40} required />
             </label>
           )}
+          {routingV2Enabled && mode === "response" && <>
+            <label>Número A original para revisão V2<input name="number_a" inputMode="tel" maxLength={40} /></label>
+            <label>Call-ID de ingresso para grupo ponderado<input name="call_id" maxLength={255} /></label>
+          </>}
           {mode !== "route" && (
             <label className="sip-message" key={`message-${mode}`}>Mensagem SIP
               <textarea name="message" rows={9} spellCheck={false} autoCapitalize="off" required onPaste={(event) => {
@@ -385,7 +364,11 @@ function RouteDecision({ decision, revision_id }: Simulation) {
   );
 }
 
-const pages = { overview: "Visão geral", network: "Rede", revisions: "Revisões", routing: "Simulador de rotas" };
+const routingV2Enabled = import.meta.env.VITE_ROUTING_V2 === "1";
+const pages = {
+  overview: "Visão geral", network: "Rede", revisions: "Revisões", routing: "Simulador de rotas",
+  ...(routingV2Enabled ? { routingV2: "Gerenciador de rotas" } : {}),
+};
 type Page = keyof typeof pages;
 
 function Console({ session, expire, signOut, signingOut }: {
@@ -414,12 +397,14 @@ function Console({ session, expire, signOut, signingOut }: {
       <main id="conteudo" className="workspace">
         <div className="page-title">
           <h1 ref={title} tabIndex={-1}>{pages[page]}</h1>
-          {page !== "routing" && <button type="button" onClick={() => setRefresh(refresh + 1)}>Atualizar</button>}
+          {page !== "routing" && page !== "routingV2" &&
+            <button type="button" onClick={() => setRefresh(refresh + 1)}>Atualizar</button>}
         </div>
         {page === "overview" && <Overview access={access} refresh={refresh} />}
         {page === "network" && <Network access={access} refresh={refresh} />}
         {page === "revisions" && <Revisions access={access} refresh={refresh} />}
         {page === "routing" && <RouteSimulator {...access} />}
+        {routingV2Enabled && page === "routingV2" && <RoutingManager access={access} canEdit={session.user.role === "admin"} />}
       </main>
     </div>
   );

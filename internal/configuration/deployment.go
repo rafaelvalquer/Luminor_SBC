@@ -10,17 +10,52 @@ import (
 
 var ErrDeploymentUnavailable = errors.New("revision requires approval or another deployment is unresolved")
 var ErrDeploymentState = errors.New("deployment is no longer in the expected state")
+var ErrActiveDeploymentChanged = errors.New("active deployment changed since review")
 
 type Deployment struct {
-	ID                 int64     `json:"id"`
-	RevisionID         int64     `json:"revision_id"`
-	PreviousRevisionID *int64    `json:"previous_revision_id,omitempty"`
-	ValidationID       int64     `json:"validation_id"`
-	Operation          string    `json:"operation"`
-	Status             string    `json:"status"`
-	RestartAuthorized  bool      `json:"restart_authorized"`
-	RequestedAt        time.Time `json:"requested_at"`
+	ID                 int64      `json:"id"`
+	RevisionID         int64      `json:"revision_id"`
+	PreviousRevisionID *int64     `json:"previous_revision_id,omitempty"`
+	ValidationID       int64      `json:"validation_id"`
+	Operation          string     `json:"operation"`
+	Status             string     `json:"status"`
+	RestartAuthorized  bool       `json:"restart_authorized"`
+	RequestedAt        time.Time  `json:"requested_at"`
 	FinishedAt         *time.Time `json:"finished_at,omitempty"`
+}
+
+type DeploymentState struct {
+	Active *Deployment `json:"active"`
+	Latest *Deployment `json:"latest"`
+}
+
+func (s Store) GetDeploymentState(ctx context.Context) (DeploymentState, error) {
+	var state DeploymentState
+	err := s.Pool.QueryRow(ctx, `
+		WITH deployments AS NOT MATERIALIZED (
+			SELECT id, revision_id, previous_revision_id, validation_id, operation, status,
+				restart_authorized, requested_at, finished_at
+			FROM luminor.configuration_deployments
+		)
+		SELECT
+			(SELECT row_to_json(active) FROM
+				(SELECT * FROM deployments WHERE status = 'applied' ORDER BY id DESC LIMIT 1) active),
+			(SELECT row_to_json(latest) FROM
+				(SELECT * FROM deployments ORDER BY id DESC LIMIT 1) latest)`).Scan(&state.Active, &state.Latest)
+	return state, err
+}
+
+func (s Store) beginDeploymentChange(ctx context.Context) (pgx.Tx, error) {
+	tx, err := s.Pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.ReadCommitted})
+	if err != nil {
+		return nil, err
+	}
+	// Take the lock before reading active state or releasing the unresolved slot.
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(1279872329, 4)`); err != nil {
+		_ = tx.Rollback(ctx)
+		return nil, err
+	}
+	return tx, nil
 }
 
 func (s Store) GetDeployment(ctx context.Context, id int64) (Deployment, error) {
@@ -66,7 +101,12 @@ func (s Store) CompleteDeployment(ctx context.Context, id int64, result string) 
 	if result != "applied" && result != "failed" && result != "recovery_required" {
 		return ErrDeploymentState
 	}
-	row, err := s.Pool.Exec(ctx, `
+	tx, err := s.beginDeploymentChange(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	row, err := tx.Exec(ctx, `
 		WITH completed AS (
 			UPDATE luminor.configuration_deployments SET status = $2,
 				finished_at = CASE WHEN $2 = 'recovery_required' THEN NULL ELSE CURRENT_TIMESTAMP END
@@ -75,10 +115,13 @@ func (s Store) CompleteDeployment(ctx context.Context, id int64, result string) 
 		)
 		INSERT INTO luminor.audit_events (actor_id, event_type, configuration_revision_id)
 		SELECT actor_id, 'config.' || operation || '.' || status, revision_id FROM completed`, id, result)
-	if err == nil && row.RowsAffected() != 1 {
+	if err != nil {
+		return err
+	}
+	if row.RowsAffected() != 1 {
 		return ErrDeploymentState
 	}
-	return err
+	return tx.Commit(ctx)
 }
 
 func (s Store) DeploymentApprovalCurrent(ctx context.Context, deployment Deployment) (bool, error) {
@@ -91,7 +134,12 @@ func (s Store) DeploymentApprovalCurrent(ctx context.Context, deployment Deploym
 }
 
 func (s Store) RecordDeploymentRecovery(ctx context.Context, id int64) error {
-	row, err := s.Pool.Exec(ctx, `
+	tx, err := s.beginDeploymentChange(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	row, err := tx.Exec(ctx, `
 		WITH recovered AS (
 			UPDATE luminor.configuration_deployments
 			SET status = 'failed', finished_at = CURRENT_TIMESTAMP
@@ -100,22 +148,35 @@ func (s Store) RecordDeploymentRecovery(ctx context.Context, id int64) error {
 		)
 		INSERT INTO luminor.audit_events (event_type, configuration_revision_id)
 		SELECT 'config.' || operation || '.restored_locally', revision_id FROM recovered`, id)
-	if err == nil && row.RowsAffected() != 1 {
+	if err != nil {
+		return err
+	}
+	if row.RowsAffected() != 1 {
 		return ErrDeploymentState
 	}
-	return err
+	return tx.Commit(ctx)
 }
 
-func (s Store) RequestDeployment(ctx context.Context, revision, actor int64, operation string, restart bool) (Deployment, error) {
+func (s Store) RequestDeployment(ctx context.Context, revision, actor int64, operation string, restart bool, expectedActiveID *int64) (Deployment, error) {
 	var deployment Deployment
-	tx, err := s.Pool.Begin(ctx)
+	tx, err := s.beginDeploymentChange(ctx)
 	if err != nil {
 		return deployment, err
 	}
 	defer tx.Rollback(ctx)
-	// Serialize requests against deployment state transitions made by the worker.
-	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(1279872329, 4)`); err != nil {
+	var activeID int64
+	var activeRevision *int64
+	if err := tx.QueryRow(ctx, `
+		SELECT COALESCE(active.id, 0), active.revision_id
+		FROM (SELECT 1) baseline
+		LEFT JOIN LATERAL (
+			SELECT id, revision_id FROM luminor.configuration_deployments
+			WHERE status = 'applied' ORDER BY id DESC LIMIT 1
+		) active ON true`).Scan(&activeID, &activeRevision); err != nil {
 		return deployment, err
+	}
+	if expectedActiveID != nil && *expectedActiveID != activeID {
+		return deployment, ErrActiveDeploymentChanged
 	}
 	err = tx.QueryRow(ctx, `
 		WITH latest_validation AS (
@@ -124,8 +185,7 @@ func (s Store) RequestDeployment(ctx context.Context, revision, actor int64, ope
 		), requested AS (
 			INSERT INTO luminor.configuration_deployments
 				(revision_id, previous_revision_id, actor_id, validation_id, operation, restart_authorized)
-			SELECT $1, (SELECT revision_id FROM luminor.configuration_deployments
-				WHERE status = 'applied' ORDER BY id DESC LIMIT 1), $2, id, $3, $4 FROM latest_validation
+			SELECT $1, $5, $2, id, $3, $4 FROM latest_validation
 			WHERE result = 'approved' AND ($3 = 'publish' OR EXISTS (
 				SELECT 1 FROM luminor.configuration_deployments WHERE revision_id = $1 AND status = 'applied'
 			))
@@ -136,7 +196,7 @@ func (s Store) RequestDeployment(ctx context.Context, revision, actor int64, ope
 			SELECT $2, 'config.' || operation || '.requested', revision_id FROM requested
 		)
 		SELECT id, revision_id, previous_revision_id, validation_id, operation, status, restart_authorized, requested_at
-		FROM requested`, revision, actor, operation, restart).
+		FROM requested`, revision, actor, operation, restart, activeRevision).
 		Scan(&deployment.ID, &deployment.RevisionID, &deployment.PreviousRevisionID, &deployment.ValidationID,
 			&deployment.Operation, &deployment.Status, &deployment.RestartAuthorized, &deployment.RequestedAt)
 	if errors.Is(err, pgx.ErrNoRows) {

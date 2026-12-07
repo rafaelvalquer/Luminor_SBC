@@ -74,6 +74,15 @@ disabled=${LUMINOR_LAB_FAILOVER_DISABLED:-0}
 [[ $disabled == 0 || ( $disabled == 1 && ${LUMINOR_LAB_COMPILED:-0} == 1 && $retries == 1 ) ]]
 transport=${LUMINOR_LAB_SIP_TRANSPORT:-udp}
 caller_id=${LUMINOR_LAB_VERIFY_CALLER_ID:-0}
+routing_v2=${LUMINOR_LAB_ROUTING_V2:-0}
+if [[ $routing_v2 == 1 ]]; then
+    [[ ${LUMINOR_LAB_COMPILED:-0} == 1 && $uri_params == 0 && $e164 == 0 &&
+       $transport == udp && $silent == 0 && $codec_quota == 0 &&
+       ${LUMINOR_LAB_EXPECT_BLOCK:-0} == 0 && $status != 486 ]]
+    wire_caller=6000
+else
+    wire_caller=lab
+fi
 if [[ $caller_id != 0 ]]; then
     [[ $caller_id == 1 && $transport == tls && $sdes == 1 && $sdes_caller == 1 &&
         ${LUMINOR_LAB_REJECT_SDES_ANSWER:-0} == 0 && ${LUMINOR_LAB_SDES_REINVITE:-0} == 0 ]] || exit 2
@@ -123,14 +132,14 @@ if [[ ${LUMINOR_LAB_COMPILED:-0} == 1 ]]; then
     python3 - "$example" "$out/profile.json" "$retries" "$transport" "$retry_code" "$media" "$sdes" \
         "$hmr" "$status_map" "$uri_params" "$domain" "$disabled" "$sdes_caller" "${LUMINOR_LAB_P2_CAPS:-0}" \
         "${LUMINOR_LAB_P2_TRUNK_SESSIONS:-0}" "${LUMINOR_LAB_P2_GLOBAL_CAPS:-0}" "${LUMINOR_LAB_P2_ROUTE_GROUP_CAPS:-0}" \
-        "${LUMINOR_LAB_P2_ROUTE_GROUP_SESSIONS:-0}" "${LUMINOR_LAB_P2_DIRECTION:-0}" "$replace_prefix" "$regex_replace" "$e164" "$caller_id" <<'PY'
+        "${LUMINOR_LAB_P2_ROUTE_GROUP_SESSIONS:-0}" "${LUMINOR_LAB_P2_DIRECTION:-0}" "$replace_prefix" "$regex_replace" "$e164" "$caller_id" "$routing_v2" <<'PY'
 import json
 from pathlib import Path
 import sys
 
 example, output = map(Path, sys.argv[1:3])
 retries = int(sys.argv[3])
-verify_caller_id = sys.argv[-1] == "1"
+verify_caller_id = sys.argv[-2] == "1"
 profile = json.loads(example.read_text())
 profile["route_groups"] = {"resilient": {"strategy": "priority", "currency": "BRL", "members": [
     {"trunk": "operator_a", "priority": 1, "cost_micros_per_minute": 10},
@@ -217,20 +226,42 @@ if sys.argv[12] == "1":
                              "address": "192.168.56.32", "port": 5060, "transport": sys.argv[4]})
     profile["route_groups"]["resilient"]["members"].append(
         {"trunk": "maintenance", "priority": 2, "cost_micros_per_minute": 10, "enabled": False})
+if sys.argv[-1] == "1":
+    profile["trunks"][0]["caller_id"] = {"allowed": ["6000", "+551132451235"]}
+    legacy, = profile.pop("routes")
+    profile.setdefault("media_profiles", {"plain": {"caller": "rtp", "callee": "rtp"}})
+    profile["routing_v2"] = {"routes": [{
+        "id": "resilient", "name": "Resiliente", "description": "", "enabled": True,
+        "priority": 1, "period": {}, "direction": "outbound", "inbound": "pbx",
+        "target": {"group": "resilient"}, "media_profile": legacy.get("media_profile", "plain"),
+        "a": {"filter": {"source": "original", "kind": "any"},
+              "manipulation": {"source": "original", "kind": "replace", "value": "+551132451235"}},
+        "b": {"filter": {"source": "normalized", "kind": "prefix", "value": "70"},
+              "manipulation": {"source": "normalized", "kind": "regex", "expression": r"/^70([0-9]{2})$/55$1/"}},
+    }]}
 output.write_text(json.dumps(profile))
 PY
-    python3 "$compiler" "$out/profile.json" --out "$out/config/p5-lab.cfg"
-    python3 "$compiler" "$out/profile.json" --simulate pbx "$dialed_number" > "$out/simulation.json"
-    python3 - "$out/simulation.json" "$retries" "$retry_code" <<'PY'
+    python3 -I "$compiler" "$out/profile.json" --out "$out/config/p5-lab.cfg"
+    if [[ $routing_v2 == 1 ]]; then
+        python3 -I "$compiler" "$out/profile.json" --simulate-v2 pbx "$wire_caller" "$dialed_number" > "$out/simulation.json"
+    else
+        python3 "$compiler" "$out/profile.json" --simulate pbx "$dialed_number" > "$out/simulation.json"
+    fi
+    python3 - "$out/simulation.json" "$retries" "$retry_code" "$routing_v2" <<'PY'
 import json
 from pathlib import Path
 import sys
 
-group = json.loads(Path(sys.argv[1]).read_text())["selected"]["group"]
+decision = json.loads(Path(sys.argv[1]).read_text())
 retries = int(sys.argv[2])
 trunks = ["operator_b"] if retries == 1 else ["operator_retry", "operator_b"]
-if group["failover"] != {"retries": retries, "responses": [int(sys.argv[3])], "trunks": trunks}:
-    raise SystemExit(f'Unexpected failover policy: {group}')
+if sys.argv[4] == "1":
+    assert decision["failover"] == {"mode": "inherit", "retries": retries, "responses": [int(sys.argv[3])]}
+    assert [attempt["outbound"] for attempt in decision["attempts"]] == ["operator_a", *trunks]
+else:
+    group = decision["selected"]["group"]
+    if group["failover"] != {"retries": retries, "responses": [int(sys.argv[3])], "trunks": trunks}:
+        raise SystemExit(f'Unexpected failover policy: {group}')
 PY
     mv -- "$out/config/p5-lab.cfg" "$out/config/opensips.cfg"
     if [[ $silent == 1 ]]; then
@@ -395,9 +426,9 @@ if [[ ${LUMINOR_LAB_EXPECT_BLOCK:-0} == 1 || $status == 486 || $exhaust == 1 || 
         elif [[ ${LUMINOR_LAB_P2_DIRECTION:-0} == sessions ]]; then
             quota_check=(--check-session-capacity Direction)
         fi
-        python3 "$repo/lab/sip_cancel.py" "${quota_check[@]}" > "$out/call-results.txt" 2>&1 || call_exit=$?
+        python3 "$repo/lab/sip_cancel.py" --caller-user "$wire_caller" "${quota_check[@]}" > "$out/call-results.txt" 2>&1 || call_exit=$?
     else
-    python3 - "$caller_status" "$early" <<'PY' > "$out/call-results.txt" 2>&1 || call_exit=$?
+    python3 - "$caller_status" "$early" "$wire_caller" <<'PY' > "$out/call-results.txt" 2>&1 || call_exit=$?
 import socket
 import sys
 import uuid
@@ -405,7 +436,7 @@ import uuid
 identifier = uuid.uuid4().hex
 uri = 'sip:7000@192.168.56.20:5060'
 via = f'Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK{identifier};rport'
-origin = f'From: <sip:lab@192.168.56.10>;tag={identifier}'
+origin = f'From: <sip:{sys.argv[3]}@192.168.56.10>;tag={identifier}'
 call_id = f'Call-ID: {identifier}@192.168.56.10'
 target = f'To: <{uri}>'
 with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as caller:
@@ -563,6 +594,36 @@ else:
 PY
 fi
 sha256sum "$out/call/call.pcap" > "$out/SHA256SUMS"
+if [[ $routing_v2 == 1 && $call_exit == 0 ]]; then
+    tshark -r "$out/call/call.pcap" -Y 'sip.Method == "INVITE" && !sip.to.tag' \
+        -T fields -e ip.src -e sip.Call-ID -e frame.time_epoch -e sip.r-uri -e sip.from.addr > "$out/routing-v2-wire.tsv"
+    python3 - "$compiler" "$out" "$wire_caller" "$dialed_number" <<'PY'
+from datetime import datetime, timezone
+from hashlib import sha256
+import json
+from pathlib import Path
+import subprocess
+import sys
+
+compiler, folder = map(Path, sys.argv[1:3])
+rows = [row.split("\t") for row in (folder / "routing-v2-wire.tsv").read_text().splitlines()]
+_, call_id, epoch, _, _ = next(row for row in rows if row[0] == "192.168.56.10")
+instant = datetime.fromtimestamp(int(epoch.split(".")[0]), timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+profile = folder / "profile.json"
+command = [sys.executable, "-I", str(compiler), str(profile), "--simulate-v2", "pbx", *sys.argv[3:],
+           "--at", instant, "--call-id=" + call_id]
+result = subprocess.check_output(command, text=True)
+(folder / "routing-v2-decision.json").write_text(result)
+decision = json.loads(result)
+assert decision["profile_sha256"] == sha256(profile.read_bytes()).hexdigest()
+assert decision["artifact_sha256"] == sha256((folder / "config" / "opensips.cfg").read_bytes()).hexdigest()
+egress = list(dict.fromkeys((cid, uri, origin) for ip, cid, _, uri, origin in rows if ip == "192.168.56.20"))
+assert all(cid != call_id for cid, _, _ in egress), egress
+expected = [(attempt["uri"], attempt["from"][1:-1]) for attempt in decision["attempts"]]
+assert [(uri, origin) for _, uri, origin in egress] == expected, (egress, expected)
+print("PASS: compiled hash, Call-ID, instant, ordered Request-URIs and From match the V2 simulation")
+PY
+fi
 tshark -r "$out/call/call.pcap" \
     -Y 'udp && ((ip.src == 192.168.56.10 && ip.dst == 192.168.56.31) || (ip.src == 192.168.56.31 && ip.dst == 192.168.56.10))' \
     -T fields -e ip.src -e ip.dst -e udp.dstport > "$out/direct-media.tsv"

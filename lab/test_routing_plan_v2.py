@@ -170,5 +170,103 @@ class RoutingPlanTests(unittest.TestCase):
         self.assertIn("cannot establish", self.fails_in("[1].priority", left, right))
 
 
+class RoutingPlanCompilerTests(unittest.TestCase):
+    def profile(self, *rows):
+        profile = deepcopy(EXAMPLE)
+        profile["routes"] = []
+        profile["trunks"][0]["caller_id"] = {"allowed": ["6000", "6010"]}
+        profile["media_profiles"] = {"plain": {"caller": "rtp", "callee": "rtp"}}
+        profile["routing_v2"] = {"routes": list(rows)}
+        return profile
+
+    def compile(self, profile):
+        return COMPILER["compile_profile"](profile, (ENGINE / "templates" / "p0.cfg").read_text())
+
+    def test_empty_and_fully_disabled_v2_route_sets_compile_fail_closed(self):
+        profile = self.profile(route("disabled", enabled=False))
+        del profile["routes"]
+        config = self.compile(profile)
+        self.assertIn('    send_reply(404, "Unknown Trunk Destination");\n    exit;\n    # END destination policy', config)
+        self.assertNotIn("$var(routing_v2_", config)
+        disabled, = COMPILER["simulate_v2"](profile, "pbx", "6000", "22040303", 100)["evaluations"]
+        self.assertEqual(disabled, {"route_id": "disabled", "reason": "disabled"})
+        profile["routing_v2"]["routes"].clear()
+        self.assertEqual(self.compile(profile), config)
+        decision = COMPILER["simulate_v2"](profile, "pbx", "6000", "22040303", 100)
+        self.assertEqual(decision["rejection"], {"code": 404, "reason": "no_matching_route"})
+        self.assertEqual(decision["attempts"], [])
+        del profile["routing_v2"]
+        profile["routes"] = []
+        with self.assertRaisesRegex(ValueError, "routes must be a non-empty list"):
+            self.compile(profile)
+
+    def test_migration_gate_and_caller_id_requirements(self):
+        profile = self.profile(route())
+        profile["routes"] = deepcopy(EXAMPLE["routes"])
+        with self.assertRaisesRegex(NumberPolicyError, "remove legacy routes") as overlap:
+            self.compile(profile)
+        self.assertEqual(overlap.exception.field, "routing_v2.routes[0].inbound")
+        profile["routing_v2"]["routes"][0]["enabled"] = False
+        self.assertEqual(self.compile(profile), self.compile({key: value for key, value in profile.items()
+                                                              if key != "routing_v2"}))
+        profile["routing_v2"]["routes"][0]["enabled"] = True
+        del profile["routes"]
+        for policy in (None, {"allowed": ["6000"], "replacement": "6000"}):
+            profile["trunks"][0].pop("caller_id", None)
+            if policy:
+                profile["trunks"][0]["caller_id"] = policy
+            with self.subTest(policy=policy), self.assertRaisesRegex(NumberPolicyError, "requires caller_id.allowed"):
+                self.compile(profile)
+
+    def test_canonical_lowering_with_static_normalization_and_no_policy_retry(self):
+        broad = route("broad", priority=20, b=number_filter("prefix", value="22"))
+        exact = route("exact", priority=10, b=number_filter("exact", value="22040303"))
+        exact["a"]["manipulation"] = {"source": "normalized", "kind": "replace", "value": "6010"}
+        exact["b"]["manipulation"] = {"source": "normalized", "kind": "affix",
+                                      "strip": 0, "prepend": "11", "append": ""}
+        profile = self.profile(broad, exact)
+        profile["ingress_number_normalization"] = {"pbx": {"remove_characters": "().-"}}
+        config = self.compile(profile)
+        profile["routing_v2"]["routes"].reverse()
+        self.assertEqual(config, self.compile(profile))
+        self.assertIn("subst_user('/[-.()]//g')", config)
+        self.assertIn('loadmodule "textops.so"', config)
+        self.assertNotIn("{re.subst,", config)
+        decision = COMPILER["simulate_v2"](profile, "pbx", "6000", "22(04)-03.03", 100, "lab")
+        self.assertEqual(decision["selected"], "exact")
+        self.assertEqual(decision["attempts"][0]["uri"], "sip:1122040303@192.168.56.30:5060")
+        self.assertEqual(decision["attempts"][0]["from"], "<sip:6010@192.168.56.20>")
+        profile["trunks"][0]["caller_id"]["allowed"].remove("6010")
+        decision = COMPILER["simulate_v2"](profile, "pbx", "6000", "22(04)-03.03", 100, "lab")
+        self.assertEqual(decision["rejection"], {
+            "code": 403, "reason": "egress_caller_id_not_allowed", "route_id": "exact",
+        })
+        self.assertEqual(decision["attempts"], [])
+        self.assertEqual(decision["evaluations"][1]["reason"], "lower_precedence")
+
+    def test_group_failover_override_and_disable_use_same_runtime_path(self):
+        profile = self.profile(route(target={"group": "pairs"}))
+        profile["route_groups"] = {
+            "pairs": {"strategy": "priority", "currency": "BRL",
+                      "members": [{"trunk": "operator_a", "priority": 1, "cost_micros_per_minute": 20},
+                                  {"trunk": "operator_b", "priority": 2, "cost_micros_per_minute": 10}],
+                      "failover": {"retries": 1, "responses": [503]},
+                      "max_sessions": 1},
+        }
+        row = profile["routing_v2"]["routes"][0]
+        row["failover"] = {"mode": "override", "retries": 1, "responses": [502]}
+        config = self.compile(profile)
+        self.assertIn('$b2b_logic.ctx(failover_502) = "1";', config)
+        self.assertNotIn('$b2b_logic.ctx(failover_503) = "1";', config)
+        self.assertIn("b2b_reserve_session(0, 1)", config)
+        decision = COMPILER["simulate_v2"](profile, "pbx", "6000", "22040303", 100, "lab")
+        self.assertEqual([item["outbound"] for item in decision["attempts"]], ["operator_a", "operator_b"])
+        row["failover"] = {"mode": "disabled"}
+        config = self.compile(profile)
+        self.assertNotIn("b2b_bridge_retry", config)
+        decision = COMPILER["simulate_v2"](profile, "pbx", "6000", "22040303", 100, "lab")
+        self.assertEqual([item["outbound"] for item in decision["attempts"]], ["operator_a"])
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -27,12 +27,12 @@ def answer(endpoint, packet, address, status, tag=False):
                     address)
 
 
-def invite(number, source):
+def invite(number, source, caller_user="lab"):
     token = uuid.uuid4().hex
     uri = f"sip:{number}@{SBC[0]}:{SBC[1]}"
     headers = [
         f"Via: SIP/2.0/UDP {source}:5060;branch=z9hG4bK{token};rport",
-        f"From: <sip:lab@{source}>;tag={token}",
+        f"From: <sip:{caller_user}@{source}>;tag={token}",
         f"Call-ID: {token}@{source}",
         "Max-Forwards: 70",
     ]
@@ -56,11 +56,11 @@ def finish(caller, attempt, expected, reason=""):
     caller.send(wire([f"ACK {uri} SIP/2.0", *headers, fields["to"], "CSeq: 1 ACK"]))
 
 
-def check_session_capacity(caller, category):
+def check_session_capacity(caller, category, caller_user="lab"):
     active = request("list")["calls"]
     if len(active) != 1:
         raise RuntimeError(f"expected one anchored failover session: {active}")
-    denied = invite("7000", CALLER[0])
+    denied = invite("7000", CALLER[0], caller_user)
     caller.send(denied[0])
     finish(caller, denied, 503, f"{category} Session Capacity Unavailable")
     if request("list")["calls"] != active:
@@ -69,10 +69,10 @@ def check_session_capacity(caller, category):
     print(f"PASS: pending retry retained the {category} slot and media session {active[0]}", flush=True)
 
 
-def cancel_call(callee_ip, number="7000", before_cancel=None, expected_payload=None):
+def cancel_call(callee_ip, number="7000", before_cancel=None, expected_payload=None, *, caller_user="lab"):
     uri = f"sip:{number}@{SBC[0]}:{SBC[1]}"
     identifier = uuid.uuid4().hex
-    source = f"From: <sip:lab@{CALLER[0]}>;tag={identifier}"
+    source = f"From: <sip:{caller_user}@{CALLER[0]}>;tag={identifier}"
     via = f"Via: SIP/2.0/UDP {CALLER[0]}:5060;branch=z9hG4bK{identifier};rport"
     call_id = f"Call-ID: {identifier}@{CALLER[0]}"
     original_to = f"To: <{uri}>"
@@ -147,9 +147,10 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--check-session-capacity", nargs="?", const="Trunk",
                         choices=("Trunk", "Route Group", "Direction"))
+    parser.add_argument("--caller-user", choices=("lab", "6000"), default="lab")
     args = parser.parse_args()
     before_cancel = None
     if args.check_session_capacity:
-        before_cancel = lambda caller: check_session_capacity(caller, args.check_session_capacity)
-    cancel_call("192.168.56.31", before_cancel=before_cancel)
+        before_cancel = lambda caller: check_session_capacity(caller, args.check_session_capacity, args.caller_user)
+    cancel_call("192.168.56.31", before_cancel=before_cancel, caller_user=args.caller_user)
     print("PASS: CANCEL reached alternate; caller received 200 for CANCEL and 487 for INVITE")

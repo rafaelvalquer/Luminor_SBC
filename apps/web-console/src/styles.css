@@ -95,6 +95,32 @@ input, select, textarea { min-width: 0; width: 100%; min-height: 2.57rem; paddin
 .header-changes dd { white-space: pre-wrap; }
 .header-changes li + li { margin-top: .5rem; }
 
+.route-section { margin-bottom: 1rem; }
+.route-section-heading { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: .5rem; margin-bottom: .8rem; }
+.route-section-heading h2 { margin: 0; }
+.route-revision { flex: 1 1 17rem; }
+.route-actions { display: flex; align-items: end; flex-wrap: wrap; gap: .5rem; }
+.route-id { display: block; font-weight: 400; }
+.route-form, .route-review { display: grid; gap: .95rem; }
+.route-review, .route-feedback, .route-form + .error, .route-section > p + .route-form { margin-top: 1rem; }
+.route-columns, .route-metadata { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .9rem; align-items: start; }
+.route-form-wide { grid-column: 1 / -1; }
+.route-number { display: grid; gap: .9rem; }
+.route-number-fields { display: grid; gap: .7rem; padding: .8rem; border: 1px solid var(--line); border-radius: 6px; }
+.route-number-fields legend { padding-inline: .35rem; font-weight: 700; }
+.route-field { display: grid; min-width: 0; gap: .3rem; }
+.route-checkbox { display: flex; align-items: center; gap: .55rem; }
+.route-checkbox input { width: 1.1rem; height: 1.1rem; min-height: 0; flex: 0 0 auto; margin: 0; accent-color: var(--accent); }
+.route-mode { max-width: 24rem; }
+.route-expression { font-family: ui-monospace, Consolas, monospace; }
+.route-expression-preview { color: var(--muted); overflow-wrap: anywhere; }
+.route-expression-preview code { display: block; }
+.route-examples summary { cursor: pointer; color: #bad8ff; width: fit-content; }
+.route-examples p, .route-examples dl { margin: .55rem 0 0; }
+.route-field-error { color: #ffc2c6; font-size: .88rem; }
+.route-field-error > span { display: block; }
+.route-form [aria-invalid="true"] { border-color: #ee98a2; }
+
 .sign-in { display: grid; align-content: center; justify-items: center; min-height: 100vh; padding: clamp(1rem, 5vw, 2.5rem); background: radial-gradient(ellipse at 25% 10%, #193250 0, #0b121e 60%); }
 .signin-panel { width: min(100%, 420px); border-radius: 12px; padding: clamp(1.25rem, 4vw, 2.2rem); background: var(--panel); border: 1px solid var(--line); }
 .signin-panel h1 { margin: 1.7rem 0 1.3rem; }
@@ -112,5 +138,5 @@ input, select, textarea { min-width: 0; width: 100%; min-height: 2.57rem; paddin
   .sidebar { grid-row: 1; border-right: 0; border-bottom: 1px solid var(--line); }
   .sidebar nav { display: flex; flex-wrap: wrap; margin-top: .65rem; }
   .sidebar button { width: auto; }
-  .cards, .simulation, .sip-comparison { grid-template-columns: minmax(0, 1fr); }
+  .cards, .simulation, .sip-comparison, .route-columns, .route-metadata { grid-template-columns: minmax(0, 1fr); }
 }

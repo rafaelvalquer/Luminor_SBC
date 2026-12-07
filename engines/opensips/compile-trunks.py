@@ -1,7 +1,7 @@
 """Compile a private SIP trunk profile into the OpenSIPS B2BUA lab config."""
 
 import argparse
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 from hashlib import md5, sha256
 from ipaddress import IPv4Address, IPv4Network
@@ -9,7 +9,21 @@ import json
 import os
 from pathlib import Path
 import re
+import sys
 import time
+
+
+# The agent invokes Python with -I, so the installed sibling modules are outside sys.path.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from render_routing_numbers_v2 import (  # noqa: E402
+    CALLER_ID_MAX_DIGITS, render_number_filter, render_number_input_guard, render_number_manipulation,
+    render_remove_number_separators,
+)
+from routing_numbers_v2 import MAX_DIGITS, NumberPolicyError, read_egress_number, read_original_number  # noqa: E402
+from routing_plan_v2 import RoutePlanError, RoutingRoute, read_routing_plan  # noqa: E402
+from simulate_routing_numbers_v2 import (  # noqa: E402
+    NumberRepresentations, NumberSimulationUnavailable, simulate_plan_numbers,
+)
 
 
 TEMPLATE = Path(__file__).resolve().parent / "templates" / "p0.cfg"
@@ -147,7 +161,7 @@ def render_header_rules(rules, inbound, number):
     return lines
 
 
-def simulate_headers(profile, inbound, raw, response_number=None):
+def simulate_headers(profile, inbound, raw, response_number=None, *, caller_number=None, instant=None, call_id=None):
     if len(raw) > 65535 or b"\x00" in raw:
         raise ValueError("SIP message must be UTF-8 text of at most 65535 bytes")
     original = raw.decode("utf-8")
@@ -196,11 +210,30 @@ def simulate_headers(profile, inbound, raw, response_number=None):
         raise ValueError("invalid SIP Content-Length")
 
     number = response_number if response else request[1]
-    decision = simulate(profile, inbound, number, int(time.time()))
+    if instant is None:
+        instant = int(time.time())
+    (_, _, _, _, _, _, routes, _, _, _, _, _, _, plan, _, header_rules) = read_profile(profile)
+    v2 = plan is not None and not any(route.inbound == inbound and not route.v2 for route in routes)
+    if v2:
+        if not response:
+            origins = values("from", "f")
+            source = origins[0].rsplit("<", 1)[-1] if len(origins) == 1 else ""
+            match = re.match(rf"sips?:({FORMATTED_NUMBER_PATTERN})@", source, re.IGNORECASE)
+            caller_number = match[1] if match else None
+            identifiers = values("call-id", "i")
+            if len(identifiers) == 1 and re.fullmatch(r"[!-~]{1,255}", identifiers[0]):
+                call_id = identifiers[0]
+        if caller_number is None:
+            raise ValueError("V2 preview requires the original caller number")
+        decision = simulate_v2(profile, inbound, caller_number, number, instant, call_id)
+    else:
+        decision = simulate(profile, inbound, number, instant, call_id)
     if decision["selected"] is None:
         raise ValueError("INVITE has no configured destination")
-    number = decision.get("ingress_normalization", {}).get("number", number)
-    header_rules = read_profile(profile)[-1]
+    if v2:
+        number = (decision["b"]["normalized"] or "").removeprefix("+")
+    else:
+        number = decision.get("ingress_normalization", {}).get("number", number)
     rules = [rule for rule in header_rules if rule.response == response]
     managed_headers = {rule.header for rule in (rules if response else header_rules)}
     changes = {"added": [], "removed": [], "changed": []}
@@ -414,13 +447,15 @@ def render_digest_policies(digest):
     return lines
 
 
-def render_caller_id_policies(policies, listener):
+def render_caller_id_policies(policies, listener, v2_ingresses=()):
     lines = []
     for trunk, policy in sorted(policies.items()):
-        if policy.replacement is None:
-            from_body = f'"<sip:" + $fU + "@{listener}>"'
+        if trunk in v2_ingresses:
+            from_line = '        $var(routing_v2_a_original) = $fU;'
+        elif policy.replacement is None:
+            from_line = f'        $var(caller_id_from) = "<sip:" + $fU + "@{listener}>";'
         else:
-            from_body = f'"<sip:{policy.replacement}@{listener}>"'
+            from_line = f'        $var(caller_id_from) = "<sip:{policy.replacement}@{listener}>";'
         lines.extend([
             f'if ($var(ingress_trunk) == "{trunk}") {{',
             '    if (list_hdr_has_option("Proxy-Require", "privacy") || list_hdr_has_option("Require", "privacy")) {',
@@ -439,7 +474,7 @@ def render_caller_id_policies(policies, listener):
             '    }',
             '    switch ($fU) {',
             *(f'    case "{number}":' for number in policy.allowed),
-            f'        $var(caller_id_from) = {from_body};',
+            from_line,
             '        break;',
             '    default:',
             '        send_reply(403, "Caller ID Not Allowed");',
@@ -747,6 +782,7 @@ class Route:
     uri_parameters: str
     request_domain: str | None
     call_direction: str | None
+    v2 = None
 
     @property
     def length_bounds(self):
@@ -783,6 +819,31 @@ class Route:
 
     def domain_target(self, target):
         return f"@{self.request_domain}:{target.split(':', 1)[1]}"
+
+
+@dataclass(frozen=True)
+class V2Route:
+    v2: RoutingRoute
+    outbound: str
+    scheme: str
+    target: str
+    group_id: str
+    group: RouteGroup | None
+
+    request_domain = None
+    uri_parameters = ""
+
+    @property
+    def inbound(self):
+        return self.v2.inbound
+
+    @property
+    def media(self):
+        return self.v2.media_profile
+
+    @property
+    def call_direction(self):
+        return self.v2.direction
 
 
 def read_uri_parameters(settings):
@@ -921,7 +982,7 @@ def read_routes(rows, trunks, profiles, number_profiles, groups, direction_limit
     return sorted(routes, key=Route.precedence)
 
 
-def render_tariff_selection(group):
+def render_tariff_selection(group, called_number="$rU", *, international=False):
     # Compare compact ranks in OpenSIPS while preserving exact integer prices.
     ranks = {key: rank for rank, key in enumerate(sorted({
         (cost, member.priority, member.trunk)
@@ -929,6 +990,7 @@ def render_tariff_selection(group):
         for cost in (member.cost_micros_per_minute, *(tariff.cost for tariff in member.tariffs))
     }))}
     lines = ['$var(tariff_time) = $Ts;', '$var(best_tariff) = -1;']
+    prefix_anchor = "^[+]?" if international else "^"
     probed = group.availability == "probe"
     for member in group.members:
         candidate = []
@@ -937,7 +999,7 @@ def render_tariff_selection(group):
         for i, tariff in enumerate(member.tariffs):
             rank = ranks[(tariff.cost, member.priority, member.trunk)]
             qualifier = "if" if i == 0 else "else if"
-            candidate.append(f'{qualifier} ($rU =~ "^{tariff.prefix}" && $var(tariff_time) >= {tariff.start} && '
+            candidate.append(f'{qualifier} ({called_number} =~ "{prefix_anchor}{tariff.prefix}" && $var(tariff_time) >= {tariff.start} && '
                          f'$var(tariff_time) < {tariff.end}) {{ $var(tariff_rank) = {rank}; }}')
         candidate.extend(['if ($var(best_tariff) < 0 || $var(tariff_rank) < $var(best_tariff)) {',
                       '    $var(best_tariff) = $var(tariff_rank);',
@@ -1094,6 +1156,84 @@ def render_e164_normalization(trunk, policy, capture_hmr):
     return lines
 
 
+def render_v2_normalization(leg, policy):
+    original_name, normalized_name = f"routing_v2_{leg}_original", f"routing_v2_{leg}_normalized"
+    original, normalized = f"$var({original_name})", f"$var({normalized_name})"
+    lines = [f"{normalized} = {original};"]
+    if policy and policy.separators:
+        lines.extend(render_remove_number_separators(policy.separators, original_name, normalized_name))
+    if policy and policy.rules:
+        for index, rule in enumerate(policy.rules):
+            qualifier = "if" if index == 0 else "else if"
+            digits = f'$(var(routing_v2_{leg}_normalized){{s.substr,{rule.strip},0}})' if rule.strip else normalized
+            lines.extend([
+                f'{qualifier} ({normalized} =~ "^{rule.pattern}$") {{',
+                f'    {normalized} = "{"+" if rule.international else ""}{rule.prepend}" + {digits};',
+                '}',
+            ])
+        lines.extend(['else {', f'    {normalized} = NULL;', '}'])
+    lines.extend([
+        f'if (!{render_number_input_guard(normalized_name, original=False)}) {{',
+        f'    {normalized} = NULL;', '}',
+    ])
+    return lines
+
+
+def render_v2_ingress(ingresses, normalization, capture_hmr):
+    lines = []
+    for trunk in sorted(ingresses):
+        lines.extend([
+            f'if ($var(ingress_trunk) == "{trunk}") {{',
+            '    $var(routing_v2_b_original) = $rU;',
+            f'    if (!{render_number_input_guard("routing_v2_b_original", original=True)}) {{',
+            '        send_reply(400, "Invalid Called Number");',
+            '        exit;', '    }',
+        ])
+        for leg in ("a", "b"):
+            lines.extend(f"    {line}" for line in render_v2_normalization(leg, normalization.get(trunk)))
+        if capture_hmr:
+            lines.extend([
+                '    if ($var(routing_v2_b_normalized) =~ "^[+]") {',
+                '        $var(hmr_number) = $(var(routing_v2_b_normalized){s.substr,1,0});',
+                '    } else if ($var(routing_v2_b_normalized) != NULL) {',
+                '        $var(hmr_number) = $var(routing_v2_b_normalized);', '    }',
+            ])
+        lines.append("}")
+    return lines
+
+
+def render_v2_condition(route):
+    conditions = [
+        render_number_filter(number.filter, f"routing_v2_{leg}_{number.filter.source}")
+        for leg, number in (("a", route.a), ("b", route.b))
+    ]
+    if route.period.start is not None:
+        conditions.insert(0, f"$Ts >= {route.period.start}")
+    if route.period.end is not None:
+        conditions.insert(0, f"$Ts < {route.period.end}")
+    return " && ".join(conditions)
+
+
+def render_v2_egress(route, policy, listener):
+    lines = []
+    for leg, number, limit in (("a", route.a, CALLER_ID_MAX_DIGITS), ("b", route.b, MAX_DIGITS)):
+        operation = number.manipulation
+        lines.extend(render_number_manipulation(
+            operation, f"routing_v2_{leg}_{operation.source}", f"routing_v2_{leg}_egress", max_digits=limit))
+    lines.extend([
+        'if ($var(routing_v2_a_egress) == NULL || $var(routing_v2_b_egress) == NULL) {',
+        '    send_reply(484, "Invalid Egress Number");',
+        '    exit;', '}',
+        'switch ($var(routing_v2_a_egress)) {',
+        *(f'case "{number}":' for number in policy.allowed),
+        f'    $var(caller_id_from) = "<sip:" + $var(routing_v2_a_egress) + "@{listener}>";',
+        '    break;',
+        'default:',
+        '    send_reply(403, "Caller ID Not Allowed");', '    exit;', '}',
+    ])
+    return lines
+
+
 def render_routes(routes, listener, digest, caller_id, b2b_profiles, domain_proxy, session_policies, direction_caps,
                   number_normalization, capture_hmr):
     lines = [f'if ($rd != "{listener}") {{',
@@ -1104,8 +1244,11 @@ def render_routes(routes, listener, digest, caller_id, b2b_profiles, domain_prox
              "if ($retcode == -3) {",
              '    send_reply(400, "Invalid Max-Forwards");', "    exit;", "}"]
     lines.extend(render_digest_policies(digest))
-    lines.extend(render_caller_id_policies(caller_id, listener))
-    lines.extend(render_number_normalization(number_normalization, capture_hmr))
+    v2_ingresses = {route.inbound for route in routes if route.v2}
+    lines.extend(render_caller_id_policies(caller_id, listener, v2_ingresses))
+    lines.extend(render_number_normalization(
+        {name: policy for name, policy in number_normalization.items() if name not in v2_ingresses}, capture_hmr))
+    lines.extend(render_v2_ingress(v2_ingresses, number_normalization, capture_hmr))
     if any(route.group and route.group.max_caps for route in routes):
         lines.append('$var(route_group_max_caps) = 0;')
     if direction_caps:
@@ -1121,7 +1264,11 @@ def render_routes(routes, listener, digest, caller_id, b2b_profiles, domain_prox
             target = '$var(weighted_target)'
         elif tariffed:
             target = '$var(tariff_target)'
-        if route.selector != "number":
+        if route.v2:
+            condition = render_v2_condition(route.v2)
+            number_uri = f'"{route.scheme}:" + $var(routing_v2_b_egress)'
+            uri = f"{number_uri} + {target}"
+        elif route.selector != "number":
             condition = f'$rU =~ "{route.pattern}"'
             if route.manipulation.match_prefix or route.manipulation.regex_replacement:
                 number_uri = f'"{route.scheme}:" + $var(normalized_number)'
@@ -1134,12 +1281,15 @@ def render_routes(routes, listener, digest, caller_id, b2b_profiles, domain_prox
             number = route.manipulation.apply(route.number)
             number_uri = f'"{route.scheme}:{number}"'
             uri = f'"{route.scheme}:{number}" + {target}' if (weighted or tariffed) else f'"{route.scheme}:{number}{route.target}"'
-        if route.inbound in number_normalization and number_normalization[route.inbound].rules and not route.number_profile:
+        if (not route.v2 and route.inbound in number_normalization and number_normalization[route.inbound].rules
+                and not route.number_profile):
             number_uri = f'"{route.scheme}:" + $var(e164_prefix) + $rU'
             uri = f'{number_uri} + {target}'
         lines.append(f'{qualifier} ($var(ingress_trunk) == "{route.inbound}" && {condition}) {{')
-        regex_rule = route.manipulation.regex_replacement
-        if route.selector != "number" and regex_rule:
+        regex_rule = None if route.v2 else route.manipulation.regex_replacement
+        if route.v2:
+            lines.extend(f"    {line}" for line in render_v2_egress(route.v2, caller_id[route.inbound], listener))
+        elif route.selector != "number" and regex_rule:
             expression = json.dumps(f"/{regex_rule.pattern}/{regex_rule.engine_replacement()}/")
             lines.extend([
                 '    $var(normalized_number) = $rU;',
@@ -1172,7 +1322,9 @@ def render_routes(routes, listener, digest, caller_id, b2b_profiles, domain_prox
         elif weighted:
             lines.extend(f'    {line}' for line in render_weighted_selection(route.group))
         elif tariffed:
-            lines.extend(f'    {line}' for line in render_tariff_selection(route.group))
+            called_number = "$var(routing_v2_b_normalized)" if route.v2 else "$rU"
+            lines.extend(f'    {line}' for line in render_tariff_selection(
+                route.group, called_number, international=route.v2 is not None))
         failover = route.group and route.group.failover_retries
         if failover or route.media in b2b_profiles:
             lines.append('    $var(b2b_policy) = 1;')
@@ -1202,7 +1354,10 @@ def render_routes(routes, listener, digest, caller_id, b2b_profiles, domain_prox
         if probed and not (weighted or tariffed):
             uri = f'{number_uri} + $var(healthy_target) + "{route.uri_parameters}"'
         lines.extend([f'    $ru = {uri};', f'    $var(media_profile) = "{route.media}";', "}"])
-    lines.extend(["else {", '    send_reply(404, "Unknown Trunk Destination");', "    exit;", "}"])
+    if routes:
+        lines.extend(["else {", '    send_reply(404, "Unknown Trunk Destination");', "    exit;", "}"])
+    else:
+        lines.extend(['send_reply(404, "Unknown Trunk Destination");', "exit;"])
     return lines
 
 
@@ -1812,8 +1967,39 @@ def read_br_e164(settings):
     return tuple(rules)
 
 
+def lower_routing_plan(plan, trunk_policies, trunks, groups, legacy_routes, rows):
+    legacy_ingresses = {route.inbound for route in legacy_routes}
+    route_fields = {row["id"]: f"routing_v2.routes[{index}]" for index, row in enumerate(rows)}
+    routes = []
+    for route in plan.routes:
+        if not route.enabled:
+            continue
+        field = route_fields[route.id]
+        if route.inbound in legacy_ingresses:
+            raise RoutePlanError(f"{field}.inbound", "remove legacy routes for this ingress before enabling V2")
+        policy = trunk_policies.get(route.inbound)
+        if policy is None or policy.replacement is not None:
+            raise RoutePlanError(f"{field}.inbound",
+                                 "V2 requires caller_id.allowed and uses the route's A manipulation for replacement")
+        group_id = route.target.name if route.target.kind == "group" else ""
+        group = groups.get(group_id)
+        destination = route.target.name
+        if group is not None:
+            group = replace(group, failover_retries=route.failover.retries, failover_responses=route.failover.responses)
+            destination = group.members[0].trunk
+        _, ip, port, transport = trunks[destination]
+        scheme = "sips" if transport == "tls" else "sip"
+        suffix = ";transport=tcp" if transport == "tcp" else ""
+        routes.append(V2Route(route, destination, scheme, f"@{ip}:{port}{suffix}", group_id, group))
+    return routes
+
+
 def read_profile(profile):
     fields = ("listener", "trunks", "routes")
+    if isinstance(profile, dict) and "routing_v2" in profile:
+        fields += ("routing_v2",)
+        if "routes" not in profile:
+            fields = ("listener", "trunks", "routing_v2")
     if isinstance(profile, dict) and "tls" in profile:
         fields += ("tls",)
     if isinstance(profile, dict) and "media_profiles" in profile:
@@ -1857,10 +2043,18 @@ def read_profile(profile):
                 or any(member.trunk not in probe_names for member in group.members)):
             raise ValueError(f"{name}: probe-based availability requires probes for all enabled members")
     direction_limits = read_direction_limits(profile.get("direction_limits", {}))
-    routes = read_routes(profile["routes"], trunks, profiles, number_profiles, groups, direction_limits)
+    routing_plan = None
+    legacy_rows = profile.get("routes", [])
+    if "routing_v2" in profile:
+        routing_plan = read_routing_plan(profile["routing_v2"], trunks, groups, profiles, RETRYABLE_SIP_RESPONSES)
+    v2_enabled = routing_plan is not None and any(route.enabled for route in routing_plan.routes)
+    routes = (read_routes(legacy_rows, trunks, profiles, number_profiles, groups, direction_limits)
+              if legacy_rows != [] or routing_plan is None else [])
+    if v2_enabled:
+        routes.extend(lower_routing_plan(routing_plan, caller_id, trunks, groups, routes, profile["routing_v2"]["routes"]))
     header_rules = read_header_rules(profile.get("header_rules", []), trunks)
     return (listener, trunks, digest, caller_id, profiles, transports, routes, tls_flows, caps,
-            session_limits, group_limits, global_caps, direction_limits, number_normalization, header_rules)
+            session_limits, group_limits, global_caps, direction_limits, routing_plan, number_normalization, header_rules)
 
 
 def render_session_reservation(quotas, indent):
@@ -1909,7 +2103,12 @@ def session_admission_policies(routes, session_limits, group_limits, direction_l
 
 def compile_profile(profile, config):
     (listener, trunks, digest, caller_id, profiles, transports, routes, tls_flows,
-     caps, session_limits, group_limits, global_caps, direction_limits, number_normalization, header_rules) = read_profile(profile)
+     caps, session_limits, group_limits, global_caps, direction_limits, routing_plan, number_normalization,
+     header_rules) = read_profile(profile)
+    if routing_plan is not None:
+        routed_ingresses = {route.inbound for route in routes}
+        number_normalization = {name: policy for name, policy in number_normalization.items()
+                                if name in routed_ingresses}
     domain_proxy = any(route.request_domain for route in routes)
     b2b_profiles = {name for name, media in profiles.items()
                     if media.uses_sdes or media.sip_info_to_rtp or media.rtp_to_sip_info or media.dtmf_info_leg}
@@ -2003,6 +2202,11 @@ event_route[E_RTPENGINE_NOTIFICATION] {
                                 + 'modparam("b2b_entities", "db_mode", 0)\n', 1)
     config = config.replace('loadmodule "sipmsgops.so"\n',
                             'loadmodule "sipmsgops.so"\nloadmodule "maxfwd.so"\n', 1)
+    if any(route.v2 and (route.v2.a.manipulation.regex or route.v2.b.manipulation.regex
+                         or (route.inbound in number_normalization and number_normalization[route.inbound].separators))
+           for route in routes):
+        config = config.replace('loadmodule "sipmsgops.so"\n',
+                                'loadmodule "sipmsgops.so"\nloadmodule "textops.so"\n', 1)
     config = config.replace('modparam("b2b_logic", "db_mode", 0)\n',
                             'modparam("b2b_logic", "db_mode", 0)\n'
                             'modparam("b2b_logic", "init_callid_hdr", "X-Luminor-Inbound-Call-ID")\n', 1)
@@ -2098,12 +2302,132 @@ event_route[E_RTPENGINE_NOTIFICATION] {
                           "".join(line + "\n" for line in admission) + engage, 1)
 
 
+def evaluate_group_members(group, number, instant, key):
+    members = group.members
+    if group.strategy == "weighted":
+        total = sum(member.weight for member in members)
+        slot = int(md5(key.encode("ascii"), usedforsecurity=False).hexdigest()[:7], 16) % total
+        boundary = 0
+        for member in members:
+            boundary += member.weight
+            if slot < boundary:
+                break
+        return (member, *(other for other in members if other != member)), member.cost_micros_per_minute, {
+            "slot": slot, "total_weight": total, "selected_weight": member.weight,
+        }, None
+    if any(member.tariffs for member in members):
+        eligible = [(member, member.eligible_tariff(number, instant)) for member in members]
+        pricing = [(tariff.cost if tariff else member.cost_micros_per_minute, member.priority, member.trunk,
+                    member, tariff) for member, tariff in eligible]
+        ordered = sorted(pricing, key=lambda row: row[:3])
+        cost, _, _, _, tariff = ordered[0]
+        return tuple(row[3] for row in ordered), cost, None, tariff
+    return members, members[0].cost_micros_per_minute, None, None
+
+
+def normalize_v2_number(original, policy):
+    number = original
+    if policy is not None:
+        number = number.translate(str.maketrans("", "", policy.separators))
+        if policy.rules:
+            for rule in policy.rules:
+                if re.fullmatch(rule.pattern, number):
+                    number = ("+" if rule.international else "") + rule.prepend + number[rule.strip:]
+                    break
+            else:
+                return None
+    try:
+        return read_egress_number(number, "normalized")
+    except NumberPolicyError:
+        return None
+
+
+def simulate_v2(profile, inbound, original_a, original_b, instant, call_id=None):
+    (listener, trunks, _, caller_id, _, _, routes, _, _, _, _, _, _, plan, normalization, _) = read_profile(profile)
+    if plan is None or inbound not in trunks or trunks[inbound][0] != "inbound":
+        raise ValueError("V2 simulation requires a V2 profile and a configured ingress")
+    if any(not route.v2 and route.inbound == inbound for route in routes):
+        raise ValueError("ingress uses legacy routing")
+    by_id = {route.v2.id: route for route in routes if route.v2 and route.inbound == inbound}
+    policy = caller_id.get(inbound)
+    decision = {
+        "evaluated_at_unix": instant, "call_id": call_id,
+        "a": {"original": original_a, "normalized": None, "egress": None},
+        "b": {"original": original_b, "normalized": None, "egress": None},
+        "evaluations": [], "selected": None, "attempts": [],
+        "runtime_admission_applied": False, "runtime_health_applied": False,
+        "digest_simulated": False,
+    }
+    if policy is not None and original_a not in policy.allowed:
+        decision["rejection"] = {"code": 403, "reason": "ingress_caller_id_not_allowed"}
+        return decision
+    if not by_id:
+        decision["evaluations"] = [
+            {"route_id": route.id, "reason": "disabled" if route.inbound == inbound else "inbound_mismatch"}
+            for route in plan.routes
+        ]
+        decision["rejection"] = {"code": 404, "reason": "no_matching_route"}
+        return decision
+    try:
+        read_original_number(original_b, "b.original")
+    except NumberPolicyError:
+        decision["rejection"] = {"code": 400, "reason": "invalid_called_number"}
+        return decision
+    a, b = (NumberRepresentations(original, normalize_v2_number(original, normalization.get(inbound)))
+            for original in (original_a, original_b))
+    decision.update(simulate_plan_numbers(plan, inbound, instant, a, b))
+    if decision["selected"] is None:
+        if "rejection" in decision:
+            decision["rejection"].update(code=484, reason="invalid_egress_number")
+        else:
+            decision["rejection"] = {"code": 404, "reason": "no_matching_route"}
+        return decision
+    route = by_id[decision["selected"]]
+    egress_a, egress_b = (decision[leg]["egress"] for leg in ("a", "b"))
+    if egress_a not in policy.allowed:
+        decision["rejection"] = {"code": 403, "reason": "egress_caller_id_not_allowed", "route_id": route.v2.id}
+        next(item for item in decision["evaluations"] if item["route_id"] == route.v2.id)["reason"] = (
+            "egress_caller_id_not_allowed")
+        decision["selected"] = None
+        return decision
+    destinations = [(route.outbound, route.target)]
+    decision["direction"] = route.call_direction
+    decision["media_profile"] = route.media
+    decision["failover"] = {
+        "mode": route.v2.failover.mode, "retries": route.v2.failover.retries, "responses": route.v2.failover.responses,
+    }
+    if route.group:
+        if route.group.strategy == "weighted" and call_id is None:
+            raise ValueError("weighted V2 simulation requires the inbound Call-ID")
+        tariff_number = (b.normalized or "").removeprefix("+")
+        members, cost, balance, tariff = evaluate_group_members(route.group, tariff_number, instant, call_id)
+        decision["group"] = {
+            "id": route.group_id, "strategy": route.group.strategy, "availability": route.group.availability,
+            "currency": route.group.currency, "cost_micros_per_minute": cost,
+            "members": [member.trunk for member in members], "disabled_members": route.group.disabled_members,
+        }
+        if balance is not None:
+            decision["group"]["balance"] = balance
+        if tariff is not None:
+            decision["group"]["tariff"] = {"prefix": tariff.prefix, "valid_from_unix": tariff.start,
+                                           "valid_until_unix": tariff.end}
+        destinations = [(member.trunk, member.target) for member in members[:1 + route.group.failover_retries]]
+    decision["attempts"] = [
+        {"attempt": index, "outbound": trunk, "uri": f"{route.scheme}:{egress_b}{target}",
+         "from": f"<sip:{egress_a}@{listener}>", "a": egress_a, "b": egress_b}
+        for index, (trunk, target) in enumerate(destinations, start=1)
+    ]
+    return decision
+
+
 def simulate(profile, inbound, number, instant, call_id=None):
     listener, trunks, _, _, _, transports, routes, *_, number_normalization, _ = read_profile(profile)
     if "tls" in transports:
         tls_parameters(profile["tls"], listener, trunks)
     if inbound not in trunks or trunks[inbound][0] != "inbound":
         raise ValueError("simulation requires a configured inbound trunk")
+    if any(route.v2 and route.inbound == inbound for route in routes):
+        raise ValueError("V2 ingress requires --simulate-v2 with both numbers")
     original_number = number
     normalization = number_normalization.get(inbound)
     global_prefix = ""
@@ -2114,7 +2438,7 @@ def simulate(profile, inbound, number, instant, call_id=None):
     selected = None
     normalized = number
     discarded = []
-    for route in routes:
+    for route in (route for route in routes if not route.v2):
         regex_selector = route.selector == "number_regex"
         candidate = {"inbound": route.inbound, "outbound": route.outbound,
                      "selector": route.selector, "value": route.pattern if regex_selector else route.number}
@@ -2146,30 +2470,15 @@ def simulate(profile, inbound, number, instant, call_id=None):
                 domain_target = route.domain_target(route.target)
                 selected["uri"] = f"{route.scheme}:{normalized}{domain_target}{route.uri_parameters}"
             if route.group:
-                members = route.group.members
-                cost = members[0].cost_micros_per_minute
+                key = call_id if call_id is not None else f"{inbound}:{number}"
+                members, cost, balance, tariff = evaluate_group_members(route.group, number, instant, key)
+                member = members[0]
                 if route.group.strategy == "weighted":
-                    key = call_id if call_id is not None else f"{inbound}:{number}"
-                    total = sum(member.weight for member in members)
-                    slot = int(md5(key.encode("ascii"), usedforsecurity=False).hexdigest()[:7], 16) % total
-                    boundary = 0
-                    for member in members:
-                        boundary += member.weight
-                        if slot < boundary:
-                            break
-                    cost = member.cost_micros_per_minute
                     selected.update(outbound=member.trunk, uri=f"{route.scheme}:{normalized}{member.target}{route.uri_parameters}",
-                                    balance={"slot": slot, "total_weight": total, "selected_weight": member.weight,
+                                    balance={**balance,
                                              "key_source": "call_id" if call_id is not None else "inbound_and_number"})
-                    members = (member, *(other for other in members if other != member))
                 elif any(member.tariffs for member in members):
-                    eligible = [(member, member.eligible_tariff(number, instant)) for member in members]
-                    pricing = [(tariff.cost if tariff else member.cost_micros_per_minute, member.priority, member.trunk,
-                                member, tariff) for member, tariff in eligible]
-                    ordered = sorted(pricing, key=lambda row: row[:3])
-                    cost, _, trunk, member, tariff = ordered[0]
-                    selected.update(outbound=trunk, uri=f"{route.scheme}:{normalized}{member.target}{route.uri_parameters}")
-                    members = tuple(item[3] for item in ordered)
+                    selected.update(outbound=member.trunk, uri=f"{route.scheme}:{normalized}{member.target}{route.uri_parameters}")
                     selected["tariff"] = {"prefix": tariff.prefix, "valid_from_unix": tariff.start,
                                           "valid_until_unix": tariff.end} if tariff else None
                     selected["evaluated_at_unix"] = instant
@@ -2212,38 +2521,49 @@ def main():
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--out", type=Path, help="new OpenSIPS configuration file")
     mode.add_argument("--simulate", nargs=2, metavar=("INBOUND", "NUMBER"), help="explain a local routing decision")
+    mode.add_argument("--simulate-v2", nargs=3, metavar=("INBOUND", "A", "B"), help="explain a V2 routing decision")
     mode.add_argument("--simulate-headers", nargs=2, metavar=("INBOUND", "SIP_FILE"), help="preview initial INVITE header rules")
     mode.add_argument("--simulate-response-headers", nargs=3, metavar=("INBOUND", "NUMBER", "SIP_FILE"),
                       help="preview header rules on an initial INVITE response")
     parser.add_argument("--register", action="store_true", help="enable the local P1 registrant database")
     parser.add_argument("--at", help="simulation time in UTC (YYYY-MM-DDTHH:MM:SSZ)")
     parser.add_argument("--call-id", help="inbound SIP Call-ID for weighted simulations")
+    parser.add_argument("--caller-number", help="original caller for V2 response header preview")
     args = parser.parse_args()
-    if args.at is not None and not args.simulate:
-        parser.error("--at requires --simulate")
-    if args.call_id is not None and (not args.simulate or not re.fullmatch(r"[!-~]{1,255}", args.call_id)):
-        parser.error("--call-id requires --simulate and 1–255 non-space ASCII characters")
+    simulation = args.simulate or args.simulate_v2
+    preview = args.simulate_headers or args.simulate_response_headers
+    if args.at is not None and not (simulation or preview):
+        parser.error("--at requires a simulation")
+    if args.call_id is not None and (not (simulation or args.simulate_response_headers)
+                                    or not re.fullmatch(r"[!-~]{1,255}", args.call_id)):
+        parser.error("--call-id requires a routing simulation or response preview and 1–255 non-space ASCII characters")
+    if args.caller_number is not None and (not args.simulate_response_headers
+                                          or not re.fullmatch(FORMATTED_NUMBER_PATTERN, args.caller_number)):
+        parser.error("--caller-number requires a response preview and a numeric SIP user")
     if args.register and args.out is None:
         parser.error("--register requires --out")
     try:
         raw_profile = args.profile.read_bytes()
         profile = json.loads(raw_profile.decode("utf-8"))
         config = compile_profile(profile, TEMPLATE.read_text(encoding="utf-8"))
-        if args.simulate:
+        if simulation:
             instant = tariff_time(args.at) if args.at is not None else int(time.time())
-            result = simulate(profile, *args.simulate, instant, args.call_id)
+            evaluate = simulate_v2 if args.simulate_v2 else simulate
+            result = evaluate(profile, *simulation, instant, args.call_id)
             result["profile_sha256"] = sha256(raw_profile).hexdigest()
             result["artifact_sha256"] = sha256(config.encode("utf-8")).hexdigest()
             print(json.dumps(result))
             return
-        if args.simulate_headers or args.simulate_response_headers:
+        if preview:
             if args.simulate_response_headers:
                 inbound, number, source = args.simulate_response_headers
             else:
                 inbound, source = args.simulate_headers
                 number = None
             with Path(source).open("rb") as message:
-                result = simulate_headers(profile, inbound, message.read(65536), number)
+                instant = tariff_time(args.at) if args.at is not None else None
+                result = simulate_headers(profile, inbound, message.read(65536), number,
+                                          caller_number=args.caller_number, instant=instant, call_id=args.call_id)
             result["profile_sha256"] = sha256(raw_profile).hexdigest()
             result["artifact_sha256"] = sha256(config.encode("utf-8")).hexdigest()
             print(json.dumps(result))
@@ -2268,6 +2588,8 @@ def main():
             )
         with args.out.open("x", encoding="utf-8", newline="\n") as output:
             output.write(config)
+    except NumberSimulationUnavailable:
+        parser.exit(69, "FAIL: POSIX number simulation unavailable\n")
     except (OSError, ValueError) as exc:
         if args.simulate_headers or args.simulate_response_headers:
             print(json.dumps({"errors": [str(exc)]}))

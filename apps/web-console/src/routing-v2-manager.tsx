@@ -1,0 +1,266 @@
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { APIError, request, type CompilerDiagnostic, type Revision } from "./api";
+import { Data, errorMessage, useResource, type Access } from "./resources";
+import { maxRoutes, newRoute, targetKind, targetName, type Profile, type RoutingRoute } from "./routing-v2-model";
+import { RouteForm } from "./routing-v2-route-form";
+import { RouteDeploymentStatus, RouteRevisionReview, useRouteDeployment } from "./routing-v2-review";
+import { RoutingV2Simulation } from "./routing-v2-simulation";
+
+type ProfileRevision = Revision & { profile: Profile };
+type RouteDeployment = ReturnType<typeof useRouteDeployment>;
+
+export function RoutingManager({ access, canEdit }: { access: Access; canEdit: boolean }) {
+  const [cursor, setCursor] = useState<number | null>(null);
+  const [revisionId, setRevisionId] = useState<number | null>(null);
+  const [refresh, setRefresh] = useState(0);
+  const deployment = useRouteDeployment(access, canEdit);
+  const revisions = useResource<Revision[]>(access, `/config/versions${cursor ? `?before=${cursor}` : ""}`, refresh);
+  return (
+    <>
+      <RouteDeploymentStatus key={deployment.active?.id} deployment={deployment} />
+      <section className="panel route-section">
+        <h2>Revisão de origem</h2>
+        <Data resource={revisions}>{(items) => <div className="route-actions">
+          {items.length > 0
+            ? <label className="route-revision">
+              Revisão
+              <select value={revisionId ?? items[0].id} onChange={(event) => setRevisionId(Number(event.currentTarget.value))}>
+                {items.map((item) => <option key={item.id} value={item.id}>#{item.id} · {item.description}</option>)}
+              </select>
+            </label>
+            : <p className="muted">Nenhuma revisão disponível.</p>}
+          <button type="button" onClick={() => setRefresh(refresh + 1)}>Atualizar revisões</button>
+          {cursor !== null && <button type="button" onClick={() => { setCursor(null); setRevisionId(null); }}>Mais recentes</button>}
+          {items.length === 50 && <button type="button" onClick={() => {
+            setCursor(items[49].id);
+            setRevisionId(null);
+          }}>Revisões anteriores</button>}
+        </div>}</Data>
+      </section>
+      {revisions && "error" in revisions && <button type="button" onClick={() => setRefresh(refresh + 1)}>Tentar novamente</button>}
+      {revisions && "data" in revisions && revisions.data.length > 0 &&
+        <RoutingRevision key={revisionId ?? revisions.data[0].id}
+          access={access} revisionId={revisionId ?? revisions.data[0].id} canEdit={canEdit} deployment={deployment} />}
+    </>
+  );
+}
+
+function RoutingRevision({ access, revisionId, canEdit, deployment }: {
+  access: Access; revisionId: number; canEdit: boolean; deployment: RouteDeployment;
+}) {
+  const [refresh, setRefresh] = useState(0);
+  const revision = useResource<ProfileRevision>(access, `/config/versions/${revisionId}`, refresh);
+  return (
+    <>
+      <Data resource={revision}>{(item) =>
+        <RouteDraft access={access} revision={item} canEdit={canEdit} deployment={deployment} />}</Data>
+      {revision && "error" in revision && <button type="button" onClick={() => setRefresh(refresh + 1)}>Recarregar perfil</button>}
+    </>
+  );
+}
+
+function nextCopyId(id: string, rows: RoutingRoute[]) {
+  let suffix = 1;
+  const candidate = () => `${id.slice(0, 32 - String(suffix).length - "-copia-".length)}-copia-${suffix}`;
+  while (rows.some((item) => item.id === candidate())) suffix += 1;
+  return candidate();
+}
+
+type OpenEditor = { initial: RoutingRoute; index: number; generation: number };
+
+function RouteDraft({ access: { token, expire }, revision, canEdit, deployment }: {
+  access: Access; revision: ProfileRevision; canEdit: boolean; deployment: RouteDeployment;
+}) {
+  const [rows, setRows] = useState(() => revision.profile.routing_v2?.routes ?? []);
+  const [selected, setSelected] = useState<OpenEditor | null>(null);
+  const [migration, setMigration] = useState<string[]>([]);
+  const [compiled, setCompiled] = useState<ProfileRevision | null>(null);
+  const [reviewSaved, setReviewSaved] = useState(false);
+  const simulationRevision = compiled ?? revision;
+  const [pending, setPending] = useState(false);
+  const deploying = deployment.busy;
+  const [notice, setNotice] = useState("");
+  const [error, setError] = useState("");
+  const [diagnostics, setDiagnostics] = useState<CompilerDiagnostic[]>([]);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const generation = useRef(0);
+  const requestController = useRef<AbortController | null>(null);
+  const editTrigger = useRef<HTMLButtonElement | null>(null);
+  const legacyInbound = [...new Set(revision.profile.routes?.map(({ inbound }) => inbound))];
+  const conflicts = legacyInbound.filter((inbound) => rows.some((row) => row.enabled && row.inbound === inbound));
+  const changes = JSON.stringify(rows) !== JSON.stringify(revision.profile.routing_v2?.routes ?? []);
+  const selectedField = selected ? `routing_v2.routes[${selected.index}].` : "";
+
+  useEffect(() => () => requestController.current?.abort(), []);
+  useEffect(() => {
+    if (selected) heading.current?.focus();
+    else editTrigger.current?.focus();
+  }, [selected]);
+
+  function open(index: number, initial: RoutingRoute, trigger?: HTMLButtonElement) {
+    if (trigger) editTrigger.current = trigger;
+    generation.current += 1;
+    setSelected({ initial, index, generation: generation.current });
+  }
+
+  function close() {
+    setSelected(null);
+  }
+
+  function update(nextRows: RoutingRoute[]) {
+    setRows(nextRows);
+    setCompiled(null);
+    setNotice("");
+    setError("");
+    setDiagnostics([]);
+  }
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (pending || selected || !changes || !canEdit) return;
+    if (conflicts.some((inbound) => !migration.includes(inbound))) {
+      setError("Confirme a substituição das rotas legadas para as NAPs de origem indicadas.");
+      return;
+    }
+    const profile: Profile = {
+      ...revision.profile,
+      routing_v2: { routes: rows },
+    };
+    if (conflicts.length > 0) {
+      profile.routes = profile.routes?.filter(({ inbound }) => !conflicts.includes(inbound));
+    }
+    const description = String(new FormData(event.currentTarget).get("description") ?? "").trim();
+    if (!description) {
+      setError("Informe a descrição da revisão.");
+      return;
+    }
+    const controller = new AbortController();
+    requestController.current = controller;
+    setPending(true);
+    setError("");
+    setDiagnostics([]);
+    setNotice("");
+    try {
+      const result = await request<Revision>("/config/drafts", {
+        token, signal: controller.signal, method: "POST", validationDetails: true, body: { description, profile },
+      });
+      if (controller.signal.aborted) return;
+      setCompiled({ ...result, profile });
+      setNotice(`Rascunho #${result.id} criado.`);
+    } catch (failure) {
+      if (controller.signal.aborted) return;
+      if (failure instanceof APIError && failure.status === 401) {
+        expire();
+        return;
+      }
+      setError(errorMessage(failure));
+      if (failure instanceof APIError && failure.diagnostics.length > 0) {
+        setDiagnostics(failure.diagnostics);
+        const location = /^routing_v2\.routes\[([0-9]+)]/.exec(failure.diagnostics[0].field);
+        const index = location ? Number(location[1]) : -1;
+        if (rows[index]) open(index, rows[index]);
+      }
+    } finally {
+      if (!controller.signal.aborted) setPending(false);
+    }
+  }
+
+  return (
+    <>
+      <section className="panel route-section">
+        <div className="route-section-heading">
+          <h2>Rotas da revisão #{revision.id}</h2>
+          {canEdit && <button className="primary" type="button" disabled={pending || deploying || Boolean(selected) || rows.length >= maxRoutes}
+            onClick={(event) => open(-1, newRoute(), event.currentTarget)}>Nova rota</button>}
+        </div>
+        {!canEdit && <p className="muted">Seu papel permite consultar e simular revisões.</p>}
+        {rows.length === 0 ? <p className="muted">Esta revisão não contém rotas V2.</p> :
+          <div className="table-scroll">
+            <table>
+              <thead><tr><th scope="col">Rota</th><th scope="col">NAP Origem</th><th scope="col">Destino</th>
+                <th scope="col">Prioridade</th><th scope="col">Estado</th><th scope="col">Ações</th></tr></thead>
+              <tbody>{rows.map((row, index) => (
+                <tr key={row.id}>
+                  <th scope="row">{row.name}<small className="route-id muted">{row.id}</small></th>
+                  <td>{row.inbound}</td>
+                  <td>{targetKind(row.target) === "group" && <span className="muted">Grupo </span>}{targetName(row.target)}</td>
+                  <td>{row.priority}</td>
+                  <td><span className={row.enabled ? "status good" : "status"}>{row.enabled ? "Ativa" : "Inativa"}</span></td>
+                  <td>
+                    <div className="route-actions">
+                      <button type="button" aria-label={`${canEdit ? "Editar" : "Consultar"} ${row.name}`}
+                        disabled={pending || deploying || Boolean(selected)}
+                        onClick={(event) => open(index, row, event.currentTarget)}>{canEdit ? "Editar" : "Consultar"}</button>
+                      {canEdit && <>
+                        <button type="button" aria-label={`Duplicar ${row.name}`} disabled={pending || deploying || Boolean(selected) || rows.length >= maxRoutes}
+                          onClick={(event) => open(-1, { ...row, id: nextCopyId(row.id, rows), name: `${row.name.slice(0, 72)} (cópia)`, enabled: false }, event.currentTarget)}>
+                          Duplicar
+                        </button>
+                        <button type="button" aria-label={`${row.enabled ? "Desativar" : "Ativar"} ${row.name}`}
+                          disabled={pending || deploying || Boolean(selected)} onClick={() => update(rows.map((item) =>
+                            item.id === row.id ? { ...item, enabled: !item.enabled } : item))}>{row.enabled ? "Desativar" : "Ativar"}</button>
+                        <button type="button" aria-label={`Excluir ${row.name}`} disabled={pending || deploying || Boolean(selected)}
+                          onClick={() => update(rows.filter((item) => item.id !== row.id))}>Excluir</button>
+                      </>}
+                    </div>
+                  </td>
+                </tr>
+              ))}</tbody>
+            </table>
+          </div>}
+      </section>
+
+      {selected && <section className="panel route-section">
+        <h2 tabIndex={-1} ref={heading}>{selected.index < 0 ? "Nova rota" : `Rota ${selected.initial.name}`}</h2>
+        <RouteForm key={selected.generation} initial={selected.initial} profile={revision.profile}
+          diagnostics={diagnostics.filter(({ field }) => field.startsWith(selectedField))
+            .map((item) => ({ ...item, field: item.field.slice(selectedField.length) }))}
+          readOnly={!canEdit} usedIds={new Set(rows.filter((_, index) => index !== selected.index).map(({ id }) => id))}
+          close={close} save={(route) => {
+            update(selected.index < 0 ? [...rows, route] : rows.map((item, index) => index === selected.index ? route : item));
+            close();
+          }} />
+      </section>}
+
+      {canEdit && <section className="panel route-section">
+        <h2>Criar rascunho</h2>
+        {changes && !compiled && <p className="muted" role="status">Alterações locais na cópia da revisão #{revision.id}.</p>}
+        <form className="route-form" onSubmit={submit}>
+          {conflicts.length > 0 && <fieldset className="route-number-fields">
+            <legend>Migração das NAPs de origem</legend>
+            {conflicts.map((inbound) => <label className="route-checkbox" key={inbound}>
+              <input type="checkbox" disabled={pending || Boolean(compiled)} checked={migration.includes(inbound)} onChange={(event) => {
+                setMigration(event.currentTarget.checked ? [...migration, inbound] : migration.filter((item) => item !== inbound));
+                setError("");
+              }} />
+              Substituir as rotas legadas de {inbound} pelas rotas V2 nesta cópia
+            </label>)}
+          </fieldset>}
+          <label>
+            Descrição da revisão
+            <input name="description" required maxLength={200} disabled={pending || Boolean(compiled)} />
+          </label>
+          <button type="submit" className="primary preview-submit"
+            disabled={pending || !changes || Boolean(selected) || Boolean(compiled)}>{pending ? "Compilando…" : "Compilar e criar rascunho"}</button>
+        </form>
+        {error && <div className="error route-feedback" role="alert">
+          <p>{error}</p>
+          {diagnostics.length > 0 && <ul>{diagnostics.map(({ field, code, message }, index) =>
+            <li key={`${code}-${index}`}><code>{field}</code> · {message}</li>)}</ul>}
+        </div>}
+        {notice && <p role="status" className="route-feedback">{notice}</p>}
+        {compiled && <RouteRevisionReview access={{ token, expire }} base={revision.id} target={compiled} deployment={deployment} />}
+      </section>}
+      {deployment.enabled && revision.profile.routing_v2 && !changes && !compiled && <section className="panel route-section">
+        <button type="button" aria-expanded={reviewSaved} onClick={() => setReviewSaved(!reviewSaved)}>
+          Revisar publicação da revisão #{revision.id}
+        </button>
+        {reviewSaved && <RouteRevisionReview access={{ token, expire }} base={revision.id} target={revision} deployment={deployment} />}
+      </section>}
+
+      {simulationRevision.profile.routing_v2 &&
+        <RoutingV2Simulation key={simulationRevision.id} access={{ token, expire }}
+          revision={simulationRevision} profile={simulationRevision.profile} />}
+    </>
+  );
+}

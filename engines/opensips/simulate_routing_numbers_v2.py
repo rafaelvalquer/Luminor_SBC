@@ -9,6 +9,10 @@ from routing_numbers_v2 import (
 )
 
 
+class NumberSimulationUnavailable(RuntimeError):
+    pass
+
+
 @dataclass(frozen=True)
 class NumberRepresentations:
     original: str
@@ -32,7 +36,7 @@ def _sed(script, value):
             env={"LC_ALL": "C"}, timeout=2,
         ).stdout.splitlines()
     except (OSError, subprocess.SubprocessError):
-        raise RuntimeError("POSIX number simulation unavailable") from None
+        raise NumberSimulationUnavailable("POSIX number simulation unavailable") from None
 
 
 def match_filters(checks: list[tuple[NumberFilter, NumberRepresentations]]) -> tuple[bool, ...]:

@@ -103,14 +103,13 @@ def _replace_prefix(rule, source_name, output):
     ]
 
 
-def _regex(rule, source, output):
+def _subst_user(pattern, native_literal, source, output):
     saved = _variable(_SAVED_URI)
-    substitution = rule.regex
     return [
-        f"if ({source} =~ '{substitution.pattern}') {{",
+        f"if ({source} =~ '{pattern}') {{",
         f'    {saved} = $ru;',
         f'    $ru = "sip:" + {source} + "@127.0.0.1";',
-        f'    if (subst_user({substitution.native_literal()})) {{',
+        f'    if (subst_user({native_literal})) {{',
         f'        {output} = $rU;',
         '    } else {',
         f'        {output} = NULL;',
@@ -119,6 +118,14 @@ def _regex(rule, source, output):
         f'    {saved} = NULL;',
         '}',
     ]
+
+
+def render_remove_number_separators(separators, source_name, output_name):
+    """Use the same static native substitution as V2 egress operations."""
+    if not re.fullmatch(r"-?\.?\(?\)?", separators) or not separators:
+        raise ValueError("expected canonical visual separators")
+    pattern = f"[{separators}]"
+    return _subst_user(pattern, f"'/{pattern}//g'", _variable(source_name), _variable(output_name))
 
 
 def render_number_manipulation(rule: NumberManipulation, source_name: str, output_name: str, *,
@@ -138,7 +145,8 @@ def render_number_manipulation(rule: NumberManipulation, source_name: str, outpu
     elif rule.kind == "replace":
         operation = [f'{output} = "{rule.value}";']
     elif rule.kind == "regex":
-        operation = _regex(rule, source, output)
+        substitution = rule.regex
+        operation = _subst_user(substitution.pattern, substitution.native_literal(), source, output)
     else:
         operation = []
     lines.extend(f"    {line}" for line in operation)

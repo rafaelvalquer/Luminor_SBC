@@ -70,8 +70,21 @@ export type HeaderSimulation = {
   };
 };
 
+export type CompilerDiagnostic = { field: string; code: string; message: string };
+
+function isCompilerDiagnostic(value: unknown): value is CompilerDiagnostic {
+  return !!value && typeof value === "object" &&
+    "field" in value && typeof value.field === "string" &&
+    "code" in value && typeof value.code === "string" &&
+    "message" in value && typeof value.message === "string";
+}
+
 export class APIError extends Error {
-  constructor(readonly status: number, readonly details: string[] = []) {
+  constructor(
+    readonly status: number,
+    readonly details: string[] = [],
+    readonly diagnostics: CompilerDiagnostic[] = [],
+  ) {
     super(
       {
         400: "Confira os dados informados.",
@@ -110,13 +123,17 @@ export async function request<T>(path: string, options: {
   });
   if (!response.ok) {
     const details: string[] = [];
+    let diagnostics: CompilerDiagnostic[] = [];
     if (response.status === 422 && options.validationDetails) {
       const payload: unknown = await response.json().catch(() => null);
       if (payload && typeof payload === "object" && "errors" in payload && Array.isArray(payload.errors)) {
         details.push(...payload.errors.filter((entry): entry is string => typeof entry === "string"));
       }
+      if (payload && typeof payload === "object" && "diagnostics" in payload && Array.isArray(payload.diagnostics)) {
+        diagnostics = payload.diagnostics.filter(isCompilerDiagnostic).slice(0, 8);
+      }
     }
-    throw new APIError(response.status, details);
+    throw new APIError(response.status, details, diagnostics);
   }
   if (response.status === 204) return undefined as T;
   return response.json() as Promise<T>;
