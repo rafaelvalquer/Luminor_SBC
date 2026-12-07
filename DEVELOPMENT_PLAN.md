@@ -17,6 +17,14 @@ Os critérios de cada fase e da homologação continuam definidos no plano mestr
 
 As frentes de mídia, rede, roteamento e console podem avançar em paralelo quando trabalham sobre contratos estáveis. Consulte o [registro de integração da Alpha](docs/development/alpha-workstreams.md) para dependências, responsáveis e evidências. A homologação mantém os critérios do plano mestre.
 
+## Persistência temporária de CDR
+
+O worktree `p7-cdr-durable-replay` guarda a prova P7 em `759e8ca` e seu ADR em `docs/architecture/cdr-durable-replay.md`. A fila local testa limite de bytes e eventos, checksum, restauração após saída do processo e replay. A identidade combina nó, geração, sessão lógica e sequência. A fila compara os bytes serializados e rejeita UTF-8 inválido antes de codificar a identidade.
+
+No PostgreSQL 17.12 real, a fixture reteve o ACK da fila após `COMMIT`, reabriu a fila e repetiu o evento. Houve uma linha de evento e uma âncora comercial para a sessão. Um payload divergente preservou os bytes já gravados e ficou pendente em disco. Duas execuções com detector de corrida passaram com socket Unix e sem rede. O teste PostgreSQL roda no worktree com `LUMINOR_LAB_CDR_PG_SOCKET` e `go test -race -parallel=2 -count=2 -shuffle=on ./lab/prototypes/cdrspool`.
+
+A âncora comprova unicidade por nó, geração e sessão. A projeção de duração, cobrança e término, o emissor das engines, a falha de conexão no commit, os alarmes, o RBAC e a exportação seguem na P7. A integração respeita os gates P5–P6.
+
 ## Adaptive Media Engine
 
 | Fase | Incremento |

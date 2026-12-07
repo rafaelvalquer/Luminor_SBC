@@ -273,3 +273,5 @@ A revisão independente encontrou antecipação de `stats.start_time` em ambas a
 | Ingresso e saída primária | `8d99b8fc8ed63ce4270a6b1e3f6947e12be997d1452eb27af1507fdcac33fd77` | `2d73c51f0c5173635c30da45b7429a87cf12ad4b3cda30b2a3b4b2915498feb5` |
 
 Manifestos e capturas em `/var/tmp/luminor-v2-starttime.CW4fEGHS/{ingress,primary}`. A prova unitária verifica a reserva lógica e a transferência dos respectivos objetos. A seleção explícita do handoff, a concorrência com callbacks e a liberação da entidade remota se o provedor legado falhar após publicação são gates separados.
+
+Com o módulo de saída corrigido, o controle V2 no contêiner também confirmou Digest sobre a URI original, decisão idêntica à sinalização nos fluxos diretos e de grupo e zero sessões NG. Evidências em `/var/tmp/luminor-primary-v2-wire.cetFzKvK`. SHA-256 do PCAP sem proxy `81ee1313271f79ba9d0126bb063858a3f97229ee9c2a15cde161e886812ceda1` e com proxy `e847eae440e4730737c8965fd79528992f67996d758abc81bcd5cb57e2d5c56e`.
