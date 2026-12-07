@@ -62,6 +62,19 @@ Para repetir a verificação da API com a conta inicial, execute o comando abaix
 flock -n "$HOME/luminor-lab/aws-suite.lock" sudo -n python3 ./verify-alpha-console.py
 ```
 
+## Ensaio de restauração do banco Alpha
+
+Com o script `lab/verify-alpha-restore.sh` já transferido e um arquivo de backup escolhido, execute no terminal da Lightsail.
+
+```bash
+flock -n "$HOME/luminor-lab/aws-suite.lock" sudo -n bash \
+  caminho/verify-alpha-restore.sh /var/lib/luminor-sbc-alpha/backups/ARQUIVO
+```
+
+O script restaura o arquivo por inteiro em um PostgreSQL 17 descartável. Ele usa um socket Unix próprio, desabilita listeners TCP e encerra o cluster após a verificação. O resultado inclui versão do schema, quantidade de revisões verificadas e hash do arquivo de backup. A validação confirma uma conta administrativa ativa, acesso de leitura da API e os hashes do perfil e do artefato OpenSIPS em cada revisão. A recuperação dos arquivos locais de credenciais pertence a um ensaio de instalação completa.
+
+Em 07/12/2026, a Lightsail restaurou o backup `20261201T224648Z-67fd4469d1eeab60b77c2175687cb3b35f0d5007.z3j6BNCR`, SHA-256 `0526433ac515c70df7bd138b15fb1add629ef209fd9160bbe90eb48fd80208bb`. O schema 7 e as oito revisões conferiram. O PostgreSQL ativo manteve o PID, o Alpha respondeu HTTP 200 e a verificação descartou o namespace e os arquivos temporários.
+
 ## Fila exclusiva de homologação
 
 Execute as suítes na fila que já usa `~/luminor-lab/aws-suite.lock`. Para liberar a memória da administração, use o script `run-with-alpha-paused.sh` transferido na atualização. Ele espera a parada das unidades e retoma o console ao final quando ele estava ativo antes da suíte, inclusive se a suíte falhar. Passe como argumento o comando que a fila executaria dentro do `flock`.
