@@ -6,6 +6,7 @@ import {
   type Session, type Simulation,
 } from "./api";
 import { Data, errorMessage, useResource, type Access } from "./resources";
+import { MediaTelemetry } from "./media-telemetry";
 import { RoutingManager } from "./routing-v2-manager";
 import "./styles.css";
 
@@ -68,7 +69,7 @@ const engineNames: Record<string, string> = {
   "luminor-sbc-media.service": "RTPengine",
 };
 
-function Overview({ access, refresh }: { access: Access; refresh: number }) {
+function Overview({ access, refresh, telemetry }: { access: Access; refresh: number; telemetry: boolean }) {
   const engines = useResource<EngineReport>(access, "/system/status", refresh);
   const sessions = useResource<{ calls: string[]; limit: number; limit_reached: boolean }>(access, "/media/sessions", refresh);
   return (
@@ -98,10 +99,7 @@ function Overview({ access, refresh }: { access: Access; refresh: number }) {
           )}</Data>
         </section>
       </div>
-      <section className="panel telemetry" aria-labelledby="metrics-title">
-        <h2 id="metrics-title">Telemetria</h2>
-        <p className="muted">A API ainda não fornece CPU, memória, CAPS ou contagens por caminho de mídia neste painel.</p>
-      </section>
+      {telemetry && <MediaTelemetry access={access} />}
     </>
   );
 }
@@ -400,7 +398,8 @@ function Console({ session, expire, signOut, signingOut }: {
           {page !== "routing" && page !== "routingV2" &&
             <button type="button" onClick={() => setRefresh(refresh + 1)}>Atualizar</button>}
         </div>
-        {page === "overview" && <Overview access={access} refresh={refresh} />}
+        {page === "overview" && <Overview access={access} refresh={refresh}
+          telemetry={!signingOut && (session.user.role === "admin" || session.user.role === "operator")} />}
         {page === "network" && <Network access={access} refresh={refresh} />}
         {page === "revisions" && <Revisions access={access} refresh={refresh} />}
         {page === "routing" && <RouteSimulator {...access} />}

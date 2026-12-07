@@ -141,6 +141,10 @@ test("login com OTP, dados do relay, revisão, simulação e logout", async ({ p
 
 test("credencial recusada e papel de leitura sem acesso a mídia ou revisões", async ({ page }) => {
   await simulateAPI(page, { role: "viewer" });
+  const mediaRequests: string[] = [];
+  page.on("request", (request) => {
+    if (new URL(request.url()).pathname === "/api/v1/media/metrics/stream") mediaRequests.push(request.url());
+  });
   await page.goto("/");
   await page.getByLabel("Usuário").fill("operador-teste");
   await page.getByLabel("Senha").fill("rejeitada");
@@ -153,6 +157,8 @@ test("credencial recusada e papel de leitura sem acesso a mídia ou revisões", 
   await page.getByRole("button", { name: "Revisões" }).click();
   await expect(page.getByRole("alert")).toContainText("Seu papel não tem permissão");
   await expect(page.getByRole("heading", { name: "Revisões" })).toBeFocused();
+  await expect(page.getByRole("region", { name: "Telemetria de mídia" })).toHaveCount(0);
+  expect(mediaRequests).toEqual([]);
 });
 
 test("401 em leitura protegida remove a sessão em memória", async ({ page }) => {
@@ -160,6 +166,154 @@ test("401 em leitura protegida remove a sessão em memória", async ({ page }) =
   await page.goto("/");
   await signIn(page);
   await page.getByRole("button", { name: "Revisões" }).click();
+  await expect(page.getByText("Sua sessão expirou. Entre novamente.")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Acessar o console" })).toBeVisible();
+});
+
+type MediaFixture = {
+  requests: { authorization: string | null; url: string }[];
+  aborted: number;
+  push: (chunk: string) => void;
+  close: () => void;
+};
+
+declare global {
+  interface Window { mediaFixture: MediaFixture }
+}
+
+async function addMediaFixture(page: Page) {
+  await page.addInitScript(() => {
+    const originalFetch = window.fetch.bind(window);
+    const encoder = new TextEncoder();
+    let controller: ReadableStreamDefaultController<Uint8Array> | undefined;
+    const fixture: MediaFixture = {
+      requests: [],
+      aborted: 0,
+      push: (chunk) => { controller?.enqueue(encoder.encode(chunk)); },
+      close: () => { controller?.close(); controller = undefined; },
+    };
+    window.mediaFixture = fixture;
+    window.fetch = async (input, init) => {
+      if (typeof input !== "string" || !input.startsWith("/api/v1/media/metrics/stream")) {
+        return originalFetch(input, init);
+      }
+      fixture.requests.push({ authorization: new Headers(init?.headers).get("Authorization"), url: input });
+      const body = new ReadableStream<Uint8Array>({
+        start(current) {
+          controller = current;
+          init?.signal?.addEventListener("abort", () => {
+            if (controller !== current) return;
+            fixture.aborted += 1;
+            current.error(new DOMException("Stream interrupted", "AbortError"));
+            controller = undefined;
+          }, { once: true });
+        },
+      });
+      return new Response(body, { headers: { "Content-Type": "text/event-stream; charset=utf-8" } });
+    };
+  });
+}
+
+function statisticsFrame(sessions: number) {
+  return "event: statistics\r\ndata: " + JSON.stringify({
+    sessions, transcoded_media: 0, packets_per_second: 20, bytes_per_second: 2048,
+    relayed_packets: 123, relay_errors: 2, rejected_sessions: 0,
+  }) + "\r\n\r\n";
+}
+
+test("telemetria SSE atualiza a amostra, sinaliza falha e encerra a conexão no logout", async ({ page }) => {
+  await simulateAPI(page);
+  await addMediaFixture(page);
+  await page.goto("/");
+  await signIn(page);
+  const telemetry = page.getByRole("region", { name: "Telemetria de mídia" });
+  const sessions = telemetry.getByText("Total de sessões no relay", { exact: true }).locator("..").locator("dd");
+  await expect(telemetry.getByRole("status")).toContainText("Aguardando a primeira amostra");
+  await expect.poll(() => page.evaluate(() => window.mediaFixture.requests)).toEqual([
+    { authorization: `Bearer ${token}`, url: "/api/v1/media/metrics/stream" },
+  ]);
+
+  const first = statisticsFrame(0);
+  await page.evaluate((chunk) => window.mediaFixture.push(chunk), first.slice(0, -1));
+  await expect(sessions).toHaveCount(0);
+  await page.evaluate((chunk) => window.mediaFixture.push(chunk), first.slice(-1));
+  await expect(sessions).toHaveText("0");
+  await page.evaluate((chunk) => window.mediaFixture.push(chunk), ": heartbeat\n\n" + statisticsFrame(1));
+  await expect(sessions).toHaveText("1");
+  await page.evaluate(() => window.mediaFixture.push("event: unavailable\ndata: {}\n\n"));
+  await expect(telemetry.getByRole("status")).toContainText("Telemetria de mídia indisponível");
+  await expect(sessions).toHaveCount(0);
+  await page.evaluate(() => window.mediaFixture.close());
+  await expect.poll(() => page.evaluate(() => window.mediaFixture.requests.length)).toBe(2);
+  await page.evaluate((chunk) => window.mediaFixture.push(chunk), statisticsFrame(1));
+  await expect(sessions).toHaveText("1");
+
+  await page.getByRole("button", { name: "Sair" }).press("Enter");
+  await expect(page.getByText("Sessão encerrada.")).toBeVisible();
+  await expect.poll(() => page.evaluate(() => window.mediaFixture.aborted)).toBe(1);
+  await expect(telemetry).toHaveCount(0);
+});
+
+test("evento de autorização removida encerra o stream sem reconectar", async ({ page }) => {
+  await page.clock.install();
+  await simulateAPI(page);
+  await addMediaFixture(page);
+  await page.goto("/");
+  await signIn(page);
+  await expect.poll(() => page.evaluate(() => window.mediaFixture.requests.length)).toBe(1);
+  await page.evaluate(() => window.mediaFixture.push("event: forbidden\ndata: {}\n\n"));
+  await expect(page.getByRole("region", { name: "Telemetria de mídia" }).getByRole("status"))
+    .toContainText("perdeu a permissão de leitura de mídia");
+  await expect.poll(() => page.evaluate(() => window.mediaFixture.aborted)).toBe(1);
+  await page.clock.fastForward(16000);
+  expect(await page.evaluate(() => window.mediaFixture.requests.length)).toBe(1);
+});
+
+test("evento de sessão revogada encerra o stream e remove a sessão", async ({ page }) => {
+  await simulateAPI(page);
+  await addMediaFixture(page);
+  await page.goto("/");
+  await signIn(page);
+  await expect.poll(() => page.evaluate(() => window.mediaFixture.requests.length)).toBe(1);
+  await page.evaluate(() => window.mediaFixture.push("event: unauthorized\ndata: {}\n\n"));
+  await expect(page.getByText("Sua sessão expirou. Entre novamente.")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Acessar o console" })).toBeVisible();
+  await expect.poll(() => page.evaluate(() => window.mediaFixture.aborted)).toBe(1);
+});
+
+test("telemetria pausa em aba oculta e retoma quando volta a ficar visível", async ({ page }) => {
+  await simulateAPI(page);
+  await addMediaFixture(page);
+  await page.goto("/");
+  await signIn(page);
+  const telemetry = page.getByRole("region", { name: "Telemetria de mídia" });
+  await expect.poll(() => page.evaluate(() => window.mediaFixture.requests.length)).toBe(1);
+  await page.evaluate(() => {
+    Object.defineProperty(document, "hidden", { configurable: true, value: true });
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  await expect(telemetry.getByRole("status")).toContainText("atualização pausada", { ignoreCase: true });
+  await expect.poll(() => page.evaluate(() => window.mediaFixture.aborted)).toBe(1);
+  await page.evaluate(() => {
+    Object.defineProperty(document, "hidden", { configurable: true, value: false });
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  await expect.poll(() => page.evaluate(() => window.mediaFixture.requests.length)).toBe(2);
+  await page.getByRole("button", { name: "Rede" }).press("Enter");
+  await expect.poll(() => page.evaluate(() => window.mediaFixture.aborted)).toBe(2);
+});
+
+test("401 ao abrir o stream remove a sessão", async ({ page }) => {
+  await simulateAPI(page);
+  await page.route("**/api/v1/media/metrics/stream", async (route) => {
+    expect(route.request().headers().authorization).toBe(`Bearer ${token}`);
+    return route.fulfill({ status: 401 });
+  });
+  await page.goto("/");
+  await page.getByLabel("Usuário").fill("operador-teste");
+  await page.getByLabel("Senha").fill("senha-ficticia");
+  await page.getByLabel("Código TOTP").fill("975310");
+  await page.getByRole("button", { name: "Entrar" }).press("Enter");
   await expect(page.getByText("Sua sessão expirou. Entre novamente.")).toBeVisible();
   await expect(page.getByRole("heading", { name: "Acessar o console" })).toBeVisible();
 });
