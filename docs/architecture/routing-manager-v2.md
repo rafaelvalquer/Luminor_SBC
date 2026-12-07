@@ -180,3 +180,18 @@ O candidato `luminor-sbc-opensips-modules_0.1.0-lab27v2test1_amd64.deb` tem SHA-
 | `--retry-identity-proxy` | `final-retry-identity-proxy/sip.pcap` | `f68fe34b5bf58aaf6f1af0fee7305833771c549773699d331d2a71533581e37b` |
 
 Repita cada variante de `lab/verify-routing-v2-runtime.py` com um diretório novo de evidência e o diretório combinado dos módulos, dentro de `unshare --net`. A revisão independente aprovou o candidato para laboratório. A promoção exige um contrato reproduzível de compatibilidade com o pacote, provas restantes de cancelamento e expiração concorrentes e homologação integrada de publicação e rollback. O ensaio de restauração da entidade usou `db_text`. PostgreSQL e cluster do B2BUA continuam sem evidência neste candidato. O perfil Luminor atual executa o B2BUA com `db_mode=0`.
+
+### Compatibilidade entre configuração e módulos
+
+Artefatos experimentais com A por tentativa declaram `# luminor-requires: retry-caller-id-v1`. O compilador deriva o marcador da rota efetiva com o opt-in existente. Os artefatos legados continuam sem marcador. Rascunhos experimentais compilados antes do marcador têm outro hash ao recompilar. Para publicar um desses perfis é preciso criar uma nova revisão, mantendo o histórico anterior.
+
+O pacote de configuração pode carregar a lista exata dos cinco módulos, gerada de um `.deb` aprovado pelo SHA-256 informado durante a construção. O pacote de configuração mantém as dependências Debian de versão exata. O wrapper compartilhado pelo Node Agent e pelo systemd compara a lista inteira com os módulos disponíveis no nó antes de chamar `opensips -C`. A checagem inclui configurações recuperadas com `mpath` anterior ao marcador. Um conjunto incompatível, marcador desconhecido ou duplicado encerra com 69. O Agent trata esse código como indisponibilidade da validação. O `--prepare` só substitui seu destino depois da aprovação.
+
+```bash
+bash installer/packages/build-config-deb.sh 0.1.0-lab27v2test1 "$output" \
+  "$modules_deb" 559ba28d7b5d3471c0622b0928293eb14f31c750aee20cfb7ae6971dbed7a636
+```
+
+O `.deb` de configuração resultante teve SHA-256 `2cea1638a2de5e51344a8801fd5ba1585dd461dbc08692b1f3c8133e96860400`. O ensaio usou `dpkg-deb -x`. `--check`, `--prepare` e o parser legado passaram. Ambos os modos recusaram sete entradas incompatíveis, incluindo o TM lab26 em conjunto misto com manifesto local válido, o mesmo caso com `mpath` anterior, lab26 completo, manifesto de release ausente ou truncado, marcador duplicado e marcador desconhecido. Em cada recusa, o destino anterior manteve os bytes. A construção recusou pacote com digest ou versão diferente. Evidências em `/var/tmp/luminor-v2-contract.uUAwhXMD` no contêiner Debian. Passaram 43 testes Python e três variantes SIP em namespace (Caller ID por tentativa com e sem proxy e controle padrão).
+
+O opt-in continua restrito ao laboratório. A promoção depende de provar a limpeza após falha síncrona no caminho legado, a publicação com SIP e mídia usando o conjunto instalado e a geração do processo após reinício. A reversão de pacotes deve primeiro restaurar a configuração compatível com a versão antiga e confirmar uma chamada. PostgreSQL nativo das entidades, replicação e consumidores UA fora da configuração entregue permanecem escopos pendentes próprios.

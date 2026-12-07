@@ -43,6 +43,7 @@ AUDIO_CODECS = ("PCMA", "PCMU", "G729", "G722", "opus")
 RETRYABLE_SIP_RESPONSES = (408, 500, 502, 503, 504)
 # Match the management-plane artifact bound for persisted V2 revisions.
 MAX_V2_ARTIFACT_BYTES = 512 << 10
+RETRY_CALLER_ID_REQUIREMENT = "# luminor-requires: retry-caller-id-v1"
 
 MAPPABLE_REASONS = {500: "Server Internal Error", 502: "Bad Gateway",
                     503: "Service Unavailable", 504: "Server Time-out"}
@@ -2347,11 +2348,12 @@ def compile_profile(profile, config):
     mappings = read_response_code_map(profile.get("response_code_map", {}))
     destinations = render_routes(routes, listener, digest, caller_id, b2b_profiles, domain_proxy, route_policies, direction_caps,
                                  number_normalization, bool(header_rules or mappings))
+    retry_caller_id = any(route.v2 and route.uses_retry_caller_id for route in routes)
     if b2b_profiles or any(route.group and route.group.failover_retries for route in routes):
         destinations.insert(0, '$var(b2b_policy) = 0;')
         config = render_b2b_policy(
             config, {name: profiles[name] for name in b2b_profiles}, domain_proxy,
-            retry_caller_id=any(route.v2 and route.uses_retry_caller_id for route in routes),
+            retry_caller_id=retry_caller_id,
         )
     if any(media.rtp_to_sip_info or media.dtmf_info_leg for media in profiles.values()):
         config = config.replace('loadmodule "rtpengine.so"\n',
@@ -2531,6 +2533,8 @@ event_route[E_RTPENGINE_NOTIFICATION] {
         admission.extend(['        t_reply(487, "Request Terminated");', '        exit;', '    }'])
     config = config.replace(engage, render_media_profiles(profiles) +
                             "".join(line + "\n" for line in admission) + engage, 1)
+    if retry_caller_id:
+        config = f"{RETRY_CALLER_ID_REQUIREMENT}\n{config}"
     check_v2_artifact_size(profile, config)
     return config
 

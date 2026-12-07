@@ -3,8 +3,8 @@ set -euo pipefail
 export LC_ALL=C
 umask 022
 
-if (($# != 2)); then
-    printf 'Usage: bash %s DEBIAN_VERSION NEW_OUTPUT_DIR\n' "$0" >&2
+if (($# != 2 && $# != 4)); then
+    printf 'Usage: bash %s DEBIAN_VERSION NEW_OUTPUT_DIR [RETRY_CALLER_ID_MODULES_DEB EXPECTED_SHA256]\n' "$0" >&2
     exit 2
 fi
 version=$1
@@ -19,6 +19,27 @@ output=$(cd -- "$2" && pwd -P)
 stage=$(mktemp -d)
 trap 'rm -rf -- "$stage"' EXIT
 chmod 0755 "$stage"
+
+if (($# == 4)); then
+    package_copy="$stage/retry-modules.deb"
+    cp -- "$3" "$package_copy"
+    actual=$(sha256sum < "$package_copy")
+    if [[ ! $4 =~ ^[0-9a-f]{64}$ || ${actual%% *} != "$4" ||
+          $(dpkg-deb -f "$package_copy" Package) != luminor-sbc-opensips-modules ||
+          $(dpkg-deb -f "$package_copy" Version) != "$version" ||
+          $(dpkg-deb -f "$package_copy" Architecture) != amd64 ]]; then
+        echo 'The approved OpenSIPS modules package does not match' >&2
+        exit 1
+    fi
+    extracted="$stage/retry-modules"
+    dpkg-deb -x "$package_copy" "$extracted"
+    install -d -m 0755 "$stage/usr/lib/luminor/sbc"
+    (
+        cd -- "$extracted/usr/lib/luminor/sbc/opensips/modules"
+        sha256sum -- tm.so b2b_entities.so b2b_logic.so rtp_relay.so rtpengine.so
+    ) > "$stage/usr/lib/luminor/sbc/retry-caller-id-v1.sha256"
+    rm -rf -- "$extracted" "$package_copy"
+fi
 
 install -d -m 0755 "$stage/DEBIAN"
 install -Dm0755 "$root/installer/preflight.sh" "$stage/usr/lib/luminor/sbc/preflight.sh"

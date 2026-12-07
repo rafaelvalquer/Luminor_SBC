@@ -402,7 +402,10 @@ class RoutingPlanCompilerTests(unittest.TestCase):
         allowed = profile["trunks"][0]["caller_id"]["allowed"]
         allowed.append("6100")
         with patch.dict(os.environ, {"LUMINOR_LAB_RETRY_CALLER_ID": "1"}):
+            baseline = self.group_egress_profile()
+            self.assertFalse(self.compile(baseline).startswith("# luminor-requires:"))
             config = self.compile(profile)
+            self.assertEqual(config.splitlines()[0], "# luminor-requires: retry-caller-id-v1")
             self.assertIn('b2b_bridge_retry("alternate", $var(retry_from))', config)
             self.assertIn('b2b_bridge_retry("alternate")', config)
             decision = COMPILER["simulate_v2"](profile, "pbx", "6000", "22040303", 100)
