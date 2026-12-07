@@ -239,9 +239,11 @@ if [[ $browser == 1 ]]; then api_args+=(--web-root "$bundle/web"); fi
 if [[ $collector == 1 ]]; then
     api_unit="$ns-api.service"
     { printf 'luminor-metrics-'; openssl rand -hex 32; } > "$work/metrics-token"
+    { printf 'luminor-system-metrics-'; openssl rand -hex 32; } > "$work/system-metrics-token"
     systemd-run --quiet --collect --unit="$api_unit" --property=Type=exec \
         --property="NetworkNamespacePath=/run/netns/$ns" \
         --property="LoadCredential=metrics_token:$work/metrics-token" \
+        --property="LoadCredential=system_metrics_token:$work/system-metrics-token" \
         --property="StandardOutput=append:$out/api.log" --property=StandardError=inherit \
         "$work/bin/luminor-management-api" "${api_args[@]}"
 else
@@ -266,7 +268,7 @@ if [[ $browser == 1 ]]; then
     [[ -S $socket ]]
     printf 'BROWSER_SOCKET %s\n' "$socket"
 fi
-{ printf '%s\n' "$password"; if [[ $collector == 1 ]]; then cat "$work/metrics-token"; fi; } | \
+{ printf '%s\n' "$password"; if [[ $collector == 1 ]]; then cat "$work/metrics-token" "$work/system-metrics-token"; fi; } | \
     nsrun python3 "$repo/lab/check-routing-v2-deploy.py" \
     "$bundle/fixtures/p1-trunks.example.json" "$work/config/opensips.cfg" "$deploy" "$out" "${retry_args[@]}"
 if [[ $browser == 1 ]]; then

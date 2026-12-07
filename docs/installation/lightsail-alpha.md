@@ -152,7 +152,13 @@ scrape_configs:
       - targets: ['127.0.0.1:8080']
 ```
 
-A rotação passa a valer após reiniciar a API e atualizar o arquivo do coletor. Para revogar a credencial, remova `metrics.conf`, execute `systemctl daemon-reload` e reinicie a API sob a mesma trava. Remova também as cópias da credencial. Se o RTPengine estiver parado, a métrica fica indisponível e a coleta retorna HTTP 503. [Credenciais do systemd](https://www.freedesktop.org/software/systemd/man/latest/systemd.exec.html) · [Autorização do Prometheus](https://prometheus.io/docs/prometheus/latest/configuration/configuration/#http_config)
+A rotação passa a valer após reiniciar a API e atualizar o arquivo do coletor. Para revogar a credencial, remova `metrics.conf`, execute `systemctl daemon-reload` e reinicie a API sob a mesma trava. Remova também as cópias da credencial. Se o RTPengine estiver parado, a rota de mídia retorna HTTP 503. [Credenciais do systemd](https://www.freedesktop.org/software/systemd/man/latest/systemd.exec.html) · [Autorização do Prometheus](https://prometheus.io/docs/prometheus/latest/configuration/configuration/#http_config)
+
+### Métricas Linux
+
+Use um segundo job com `job_name: luminor-sbc-linux`, `metrics_path: /api/v1/system/metrics` e um arquivo de credencial próprio. Para gerar a credencial, repita o procedimento anterior com o prefixo `luminor-system-metrics-`, o arquivo `/etc/luminor/sbc/alpha/system-metrics-token` e o drop-in `system-metrics.conf`. Nesse drop-in, use `LoadCredential=system_metrics_token:/etc/luminor/sbc/alpha/system-metrics-token`. As credenciais de mídia e Linux autorizam somente seus respectivos endpoints. Sessões humanas precisam de `network:read` para a coleta Linux, que inclui nomes de interfaces.
+
+A rota informa ticks agregados de CPU, memória total e disponível em bytes e contadores de bytes por interface no namespace do Node Agent. A CPU e a memória vêm do host Linux. Use a fração de ticks por modo para obter utilização no intervalo. O `iowait` fica em um gauge separado porque seu valor pode diminuir. Para o tráfego, consulte `rate(luminor_sbc_linux_network_bytes_total[5m])`. Remoção, recriação e renomeação de uma interface podem alterar a série. A coleta Linux continua disponível quando o RTPengine está parado. [Estatísticas de `/proc` no kernel Linux](https://docs.kernel.org/6.1/filesystems/proc.html)
 
 ## Ensaio de restauração do banco Alpha
 

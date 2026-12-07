@@ -25,9 +25,9 @@ func writeJSON(w http.ResponseWriter, code int, value any) {
 	_ = json.NewEncoder(w).Encode(value)
 }
 
-func statisticsHandler(collect func(context.Context) (media.Statistics, error)) http.HandlerFunc {
+func statisticsHandler[T any](collect func(context.Context) (T, error), unavailable string) http.HandlerFunc {
 	sample := make(chan struct{}, 1)
-	var cached media.Statistics
+	var cached T
 	var sampleErr error
 	var validUntil time.Time
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -45,7 +45,7 @@ func statisticsHandler(collect func(context.Context) (media.Statistics, error)) 
 			validUntil = time.Now().Add(5 * time.Second)
 		}
 		if sampleErr != nil {
-			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "media statistics unavailable"})
+			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": unavailable})
 			return
 		}
 		writeJSON(w, http.StatusOK, cached)
@@ -86,7 +86,8 @@ func handler() http.Handler {
 		}
 		writeJSON(w, http.StatusOK, sessions)
 	})
-	mux.HandleFunc("GET /v1/media/statistics", statisticsHandler(media.ReadStatistics))
+	mux.HandleFunc("GET /v1/media/statistics", statisticsHandler(media.ReadStatistics, "media statistics unavailable"))
+	mux.HandleFunc("GET /v1/system/statistics", statisticsHandler(system.ReadLinuxStatistics, "Linux statistics unavailable"))
 	queries := make(chan struct{}, 8)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		select {

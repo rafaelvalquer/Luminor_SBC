@@ -92,6 +92,42 @@ def media_metrics(token, expected=200):
         connection.close()
 
 
+def linux_metrics(token, expected=200):
+    headers = {"Authorization": "Bearer " + token} if token else {}
+    connection = HTTPConnection("127.0.0.1", 8080, timeout=6)
+    try:
+        connection.request("GET", "/api/v1/system/metrics", headers=headers)
+        response = connection.getresponse()
+        body = response.read()
+        assert response.status == expected, response.status
+        if expected != 200:
+            return None
+        assert response.getheader("Content-Type").startswith("text/plain; version=0.0.4")
+        assert response.getheader("Cache-Control") == "no-store"
+        return {key: int(value) for key, value in (line.rsplit(" ", 1)
+                for line in body.decode("utf-8").splitlines() if not line.startswith("#"))}
+    finally:
+        connection.close()
+
+
+def check_linux_sample(before, after, out):
+    prefix = "luminor_sbc_linux_"
+    memory_total = next(int(line.split()[1]) * 1024 for line in Path("/proc/meminfo").read_text().splitlines()
+                        if line.startswith("MemTotal:"))
+    for sample in (before, after):
+        assert sample[prefix + "memory_total_bytes"] == memory_total, sample
+        assert 0 < sample[prefix + "memory_available_bytes"] <= memory_total, sample
+        interfaces = {key.split('"')[1] for key in sample if key.startswith(prefix + "network_bytes_total{")}
+        assert interfaces == {"lo"}, interfaces
+    idle = prefix + 'cpu_ticks_total{mode="idle"}'
+    assert after[idle] > before[idle], (before, after)
+    for direction in ("receive", "transmit"):
+        key = prefix + f'network_bytes_total{{interface="lo",direction="{direction}"}}'
+        assert after[key] > before[key], (before, after)
+    (out / "linux-statistics.json").write_text(json.dumps({"before": before, "after": after}, indent=2) + "\n")
+    print("PASS: Linux CPU and loopback counters advanced, memory matched /proc/meminfo", flush=True)
+
+
 def wait_for_media_metrics(token, sessions, deadline):
     while time.monotonic() < deadline:
         metrics = media_metrics(token)
@@ -365,8 +401,9 @@ def main():
     if not password:
         raise SystemExit("Provide the disposable administrator password on stdin.")
     collector = sys.stdin.readline().rstrip("\r\n") if use_collector else None
-    if use_collector and not collector:
-        raise SystemExit("Provide the disposable collector credential on stdin.")
+    linux_collector = sys.stdin.readline().rstrip("\r\n") if use_collector else None
+    if use_collector and not (collector and linux_collector):
+        raise SystemExit("Provide both disposable collector credentials on stdin.")
     token = call("POST", "auth/login", 200, {"username": "admin", "password": password})["access_token"]
     revoked = False
     try:
@@ -380,6 +417,12 @@ def main():
             for path in ("media/sessions", "network/interfaces", "config/versions"):
                 call("GET", path, 401, token=collector)
             call("POST", "auth/logout", 401, token=collector)
+            linux_metrics(None, 401)
+            linux_metrics(collector, 401)
+            media_metrics(linux_collector, 401)
+            call("GET", "network/interfaces", 401, token=linux_collector)
+            linux_metrics(token)
+            linux_before = linux_metrics(linux_collector)
         if stream:
             with open_media_stream(None, 401):
                 pass
@@ -395,6 +438,7 @@ def main():
         if collector:
             wire_call(out / "collector", "192.168.56.30", baseline_decision["selected"]["uri"], "6000",
                       metrics_token=collector)
+            check_linux_sample(linux_before, linux_metrics(linux_collector), out)
 
         requested = None
         if browser:
@@ -526,10 +570,14 @@ def main():
         media_metrics(token, 401)
         if collector:
             assert media_metrics(collector)["sessions"] == 0
+            linux_metrics(linux_collector)
+            linux_metrics(token, 401)
             print("PASS: systemd collector credential scrapes independently of user sessions", flush=True)
         viewer = call("POST", "auth/login", 200, {"username": "viewer", "password": password})["access_token"]
         try:
             media_metrics(viewer, 403)
+            if collector:
+                linux_metrics(viewer, 403)
             if stream:
                 with open_media_stream(viewer, 403):
                     pass

@@ -17,6 +17,12 @@ func mediaStatistics(ctx context.Context, client *http.Client) *media.Statistics
 	return statistics
 }
 
+func setPrometheusHeaders(w http.ResponseWriter) {
+	w.Header().Set("Content-Type", "text/plain; version=0.0.4; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+}
+
 func mediaMetrics(client *http.Client) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		statistics := mediaStatistics(r.Context(), client)
@@ -25,9 +31,7 @@ func mediaMetrics(client *http.Client) http.HandlerFunc {
 			return
 		}
 
-		w.Header().Set("Content-Type", "text/plain; version=0.0.4; charset=utf-8")
-		w.Header().Set("Cache-Control", "no-store")
-		w.Header().Set("X-Content-Type-Options", "nosniff")
+		setPrometheusHeaders(w)
 		for _, metric := range []struct {
 			name, help, kind string
 			value            uint64

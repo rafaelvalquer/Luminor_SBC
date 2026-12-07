@@ -16,7 +16,7 @@ func TestLoadMetricsCredential(t *testing.T) {
 	token := metricsTokenPrefix + strings.Repeat("ab", 32)
 	directory := t.TempDir()
 	for _, absent := range []string{"", directory} {
-		if credential, err := loadMetricsCredential(absent); credential != nil || err != nil {
+		if credential, err := loadMetricsCredential(absent, "metrics_token", metricsTokenPrefix); credential != nil || err != nil {
 			t.Fatal("metrics credential must be optional")
 		}
 	}
@@ -29,7 +29,7 @@ func TestLoadMetricsCredential(t *testing.T) {
 		{"LF", token + "\n", true},
 		{"CRLF", token + "\r\n", true},
 		{"empty", "", false},
-		{"wrong prefix", strings.Repeat("a", metricsTokenLength), false},
+		{"wrong prefix", strings.Repeat("a", len(token)), false},
 		{"short", token[:len(token)-1], false},
 		{"non-hex", token[:len(token)-1] + "g", false},
 		{"uppercase", metricsTokenPrefix + strings.Repeat("AB", 32), false},
@@ -42,7 +42,7 @@ func TestLoadMetricsCredential(t *testing.T) {
 			if err := os.WriteFile(path, []byte(test.data), 0600); err != nil {
 				t.Fatal(err)
 			}
-			credential, err := loadMetricsCredential(directory)
+			credential, err := loadMetricsCredential(directory, "metrics_token", metricsTokenPrefix)
 			if (err == nil) != test.valid || (credential != nil) != test.valid {
 				t.Fatalf("unexpected credential status: present = %t, error = %v", credential != nil, err)
 			}
@@ -56,7 +56,7 @@ func TestMetricsCredentialOnlyAuthorizesScrape(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(directory, "metrics_token"), []byte(token+"\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	credential, err := loadMetricsCredential(directory)
+	credential, err := loadMetricsCredential(directory, "metrics_token", metricsTokenPrefix)
 	if err != nil || credential == nil {
 		t.Fatal("test credential did not load")
 	}
@@ -81,13 +81,14 @@ func TestMetricsCredentialOnlyAuthorizesScrape(t *testing.T) {
 		{"method scope", "POST", metrics, token, credential, 405},
 		{"stream scope", "GET", metrics + "/stream", token, credential, 401},
 		{"session scope", "GET", "/api/v1/media/sessions", token, credential, 401},
+		{"Linux metrics scope", "GET", "/api/v1/system/metrics", token, credential, 401},
 		{"network scope", "GET", "/api/v1/network/interfaces", token, credential, 401},
 		{"revision scope", "GET", "/api/v1/config/versions", token, credential, 401},
 		{"logout scope", "POST", "/api/v1/auth/logout", token, credential, 401},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			before := visited
-			handler := routes(client, auth.Store{}, t.Context(), test.collector)
+			handler := routes(client, auth.Store{}, t.Context(), scrapeCredentials{media: test.collector})
 			request := httptest.NewRequest(test.method, test.path, nil)
 			if test.bearer != "" {
 				request.Header.Set("Authorization", "Bearer "+test.bearer)

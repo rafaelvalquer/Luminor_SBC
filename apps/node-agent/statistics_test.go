@@ -30,7 +30,7 @@ func TestStatisticsHandlerReusesBoundedSample(t *testing.T) {
 					t.Error("sample query must have a deadline")
 				}
 				return media.Statistics{Sessions: 3}, tc.err
-			})
+			}, "media statistics unavailable")
 			start := make(chan struct{})
 			var group sync.WaitGroup
 			for range 8 {

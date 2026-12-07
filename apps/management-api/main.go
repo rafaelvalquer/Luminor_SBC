@@ -150,7 +150,7 @@ func agentRequest(ctx context.Context, client *http.Client, path string, dest an
 	return response.StatusCode, nil
 }
 
-func routes(client *http.Client, store auth.Store, shutdown context.Context, collector *metricsCredential) http.Handler {
+func routes(client *http.Client, store auth.Store, shutdown context.Context, collectors scrapeCredentials) http.Handler {
 	router := chi.NewRouter()
 	registerConfiguration(router, client, store)
 	registerUsers(router.With(requirePermission(store, "users:manage")), store)
@@ -185,7 +185,8 @@ func routes(client *http.Client, store auth.Store, shutdown context.Context, col
 	systemRead := router.With(requirePermission(store, "system:read"))
 	systemRead.Get("/api/v1/system/status", engineReport(false))
 	systemRead.Get("/api/v1/system/health", engineReport(true))
-	router.With(requirePermission(store, "network:read")).Get("/api/v1/network/interfaces", func(w http.ResponseWriter, r *http.Request) {
+	networkPermission := requirePermission(store, "network:read")
+	router.With(networkPermission).Get("/api/v1/network/interfaces", func(w http.ResponseWriter, r *http.Request) {
 		var inventory network.Inventory
 		status, err := agentRequest(r.Context(), client, "/v1/network/interfaces", &inventory)
 		if err != nil || status != http.StatusOK || inventory.Interfaces == nil {
@@ -194,10 +195,12 @@ func routes(client *http.Client, store auth.Store, shutdown context.Context, col
 		}
 		jsonResponse(w, http.StatusOK, inventory)
 	})
+	linuxScrape := linuxMetrics(client)
+	router.Get("/api/v1/system/metrics", collectors.system.allowScrape(linuxScrape, networkPermission(linuxScrape)))
 	mediaPermission := requirePermission(store, "media:read")
 	mediaRead := router.With(mediaPermission)
 	scrape := mediaMetrics(client)
-	router.Get("/api/v1/media/metrics", collector.allowScrape(scrape, mediaPermission(scrape)))
+	router.Get("/api/v1/media/metrics", collectors.media.allowScrape(scrape, mediaPermission(scrape)))
 	router.Get("/api/v1/media/metrics/stream", mediaStream(client, store.Authorize, shutdown, mediaSampleInterval))
 	mediaRead.Get("/api/v1/media/sessions", func(w http.ResponseWriter, r *http.Request) {
 		var sessions media.SessionList
@@ -211,7 +214,7 @@ func routes(client *http.Client, store auth.Store, shutdown context.Context, col
 	return router
 }
 
-func serve(ctx context.Context, socket string, store auth.Store, webDirectory string, collector *metricsCredential) error {
+func serve(ctx context.Context, socket string, store auth.Store, webDirectory string, collectors scrapeCredentials) error {
 	transport := &http.Transport{
 		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
 			return (&net.Dialer{Timeout: time.Second}).DialContext(ctx, "unix", socket)
@@ -227,7 +230,7 @@ func serve(ctx context.Context, socket string, store auth.Store, webDirectory st
 			return http.ErrUseLastResponse
 		},
 	}
-	handler := routes(client, store, ctx, collector)
+	handler := routes(client, store, ctx, collectors)
 	if webDirectory != "" {
 		root, err := openWebConsole(webDirectory)
 		if err != nil {
@@ -283,9 +286,14 @@ func main() {
 	webDirectory := flag.String("web-root", "", "directory containing the static web console")
 	flag.Parse()
 	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stderr, nil)))
-	collector, err := loadMetricsCredential(directory)
+	mediaCollector, err := loadMetricsCredential(directory, "metrics_token", metricsTokenPrefix)
 	if err != nil {
 		slog.Error("could not load metrics credential")
+		os.Exit(1)
+	}
+	systemCollector, err := loadMetricsCredential(directory, "system_metrics_token", systemMetricsTokenPrefix)
+	if err != nil {
+		slog.Error("could not load Linux metrics credential")
 		os.Exit(1)
 	}
 	raw, err := os.ReadFile(*dbPath)
@@ -325,7 +333,8 @@ func main() {
 		os.Exit(1)
 	}
 	defer pool.Close()
-	if err := serve(ctx, *socket, auth.Store{Pool: pool, TOTP: totp}, *webDirectory, collector); err != nil {
+	collectors := scrapeCredentials{media: mediaCollector, system: systemCollector}
+	if err := serve(ctx, *socket, auth.Store{Pool: pool, TOTP: totp}, *webDirectory, collectors); err != nil {
 		slog.Error("management API stopped", "error", err)
 		os.Exit(1)
 	}
