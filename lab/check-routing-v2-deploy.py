@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Publish two persisted revisions through systemd and verify SIP/RTP before and after rollback."""
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 import hashlib
 from http.client import HTTPConnection
 import json
@@ -100,7 +101,39 @@ def wait_for_media_metrics(token, sessions, deadline):
     raise RuntimeError(f"RTPengine metrics did not reach {sessions} sessions")
 
 
-def wire_call(directory, address, uri, from_user, *, group_media=False, metrics_token=None):
+@contextmanager
+def open_media_stream(token, expected=200):
+    connection = HTTPConnection("127.0.0.1", 8080, timeout=9)
+    try:
+        headers = {"Authorization": "Bearer " + token} if token else {}
+        connection.request("GET", "/api/v1/media/metrics/stream", headers=headers)
+        response = connection.getresponse()
+        assert response.status == expected, response.status
+        if expected == 200:
+            assert response.getheader("Content-Type").startswith("text/event-stream")
+            assert response.getheader("Cache-Control") == "no-store"
+        yield response
+    finally:
+        connection.close()
+
+
+def stream_event(response):
+    name, data, separator = (response.readline(2048) for _ in range(3))
+    assert name.startswith(b"event: ") and data.startswith(b"data: ") and separator == b"\n"
+    return name[7:].decode("ascii").strip(), json.loads(data[6:])
+
+
+def wait_for_stream_sample(response, sessions):
+    deadline = time.monotonic() + 9
+    while time.monotonic() < deadline:
+        event, sample = stream_event(response)
+        assert event == "statistics", (event, sample)
+        if sample["sessions"] == sessions:
+            return sample
+    raise RuntimeError(f"RTPengine stream did not reach {sessions} sessions")
+
+
+def wire_call(directory, address, uri, from_user, *, group_media=False, metrics_token=None, use_stream=False):
     lab = Path(__file__).resolve().parent
     env = {key: value for key, value in os.environ.items() if not key.startswith("LUMINOR_LAB_")}
     scenario = []
@@ -122,7 +155,20 @@ def wire_call(directory, address, uri, from_user, *, group_media=False, metrics_
                "192.168.56.20", "7000", address, *scenario]
     with directory.with_suffix(".log").open("w") as log:
         options = dict(stdout=log, stderr=subprocess.STDOUT, check=True, env=env, timeout=80)
-        if metrics_token:
+        if use_stream:
+            with open_media_stream(metrics_token) as response, ThreadPoolExecutor(max_workers=1) as pool:
+                idle = wait_for_stream_sample(response, 0)
+                call_result = pool.submit(subprocess.run, command, **options)
+                active = wait_for_stream_sample(response, 1)
+                call_result.result()
+                finished = wait_for_stream_sample(response, 0)
+            assert active["transcoded_media"] == 0
+            assert finished["relayed_packets"] > idle["relayed_packets"], finished
+            (directory / "media-stream.json").write_text(json.dumps({
+                "idle": idle, "active": active, "finished": finished,
+            }, indent=2) + "\n")
+            print("PASS: RTPengine SSE followed 0 → 1 → 0 and packet counter advanced", flush=True)
+        elif metrics_token:
             idle = wait_for_media_metrics(metrics_token, 0, time.monotonic() + 8)
             with ThreadPoolExecutor(max_workers=1) as pool:
                 call_result = pool.submit(subprocess.run, command, **options)
@@ -306,7 +352,8 @@ def main():
     browser = os.environ.get("LUMINOR_LAB_SYSTEMD_BROWSER") == "1"
     ere = os.environ.get("LUMINOR_LAB_SYSTEMD_ERE") == "1"
     group_media = os.environ.get("LUMINOR_LAB_SYSTEMD_GROUP_MEDIA") == "1"
-    metrics = os.environ.get("LUMINOR_LAB_SYSTEMD_MEDIA_METRICS") == "1"
+    stream = os.environ.get("LUMINOR_LAB_SYSTEMD_MEDIA_STREAM") == "1"
+    metrics = stream or os.environ.get("LUMINOR_LAB_SYSTEMD_MEDIA_METRICS") == "1"
     if sum((browser, ere, group_media, manifest is not None)) > 1:
         raise SystemExit("Select one isolated systemd executor scenario")
     out = Path(out)
@@ -317,9 +364,13 @@ def main():
     if not password:
         raise SystemExit("Provide the disposable administrator password on stdin.")
     token = call("POST", "auth/login", 200, {"username": "admin", "password": password})["access_token"]
+    revoked = False
     try:
         if metrics:
             media_metrics(None, 401)
+        if stream:
+            with open_media_stream(None, 401):
+                pass
         baseline = draft(legacy, "Routing V2 systemd baseline", token)
         baseline_decision = call("POST", "routing/simulate", 200, {
             "revision_id": baseline["id"], "inbound": "pbx", "number": "7000",
@@ -328,7 +379,7 @@ def main():
         assert baseline_decision["selected"]["uri"] == "sip:7000@192.168.56.30:5060"
         applied_base = publish("publish", baseline, None, executor, configuration, token)
         wire_call(out / "baseline", "192.168.56.30", baseline_decision["selected"]["uri"], "6000",
-                  metrics_token=token if metrics else None)
+                  metrics_token=token if metrics else None, use_stream=stream)
 
         requested = None
         if browser:
@@ -427,13 +478,26 @@ def main():
             }) + "\n")
         (out / "deployment-state.json").write_text(
             json.dumps({"baseline": applied_base, "candidate": applied_v2, "rollback": restored}, indent=2) + "\n")
+        if stream:
+            with open_media_stream(token) as response:
+                wait_for_stream_sample(response, 0)
+                call("POST", "auth/logout", 204, token=token)
+                revoked = True
+                event, _ = stream_event(response)
+                assert event == "unauthorized", event
+                assert response.read() == b""
+            print("PASS: open SSE stream closed after revocation", flush=True)
     finally:
-        call("POST", "auth/logout", 204, token=token)
+        if not revoked:
+            call("POST", "auth/logout", 204, token=token)
     if metrics:
         media_metrics(token, 401)
         viewer = call("POST", "auth/login", 200, {"username": "viewer", "password": password})["access_token"]
         try:
             media_metrics(viewer, 403)
+            if stream:
+                with open_media_stream(viewer, 403):
+                    pass
         finally:
             call("POST", "auth/logout", 204, token=viewer)
         print("PASS: media statistics denied without media:read or with a revoked session", flush=True)

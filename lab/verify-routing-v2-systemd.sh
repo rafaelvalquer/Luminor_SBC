@@ -162,7 +162,7 @@ else
     password=$(openssl rand -hex 24)
 fi
 printf '%s\n' "$password" | nsrun "$work/bin/luminor-admin-bootstrap" --username admin > "$out/bootstrap.log"
-if [[ ${LUMINOR_LAB_SYSTEMD_MEDIA_METRICS:-0} == 1 ]]; then
+if [[ ${LUMINOR_LAB_SYSTEMD_MEDIA_METRICS:-0} == 1 || ${LUMINOR_LAB_SYSTEMD_MEDIA_STREAM:-0} == 1 ]]; then
     nsrun "$pg/psql" -Xq -v ON_ERROR_STOP=1 <<'SQL'
 INSERT INTO luminor.users (username, password_hash, role_name)
 SELECT 'viewer', password_hash, 'viewer' FROM luminor.users WHERE username = 'admin';

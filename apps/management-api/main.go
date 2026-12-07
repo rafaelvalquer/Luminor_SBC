@@ -150,7 +150,7 @@ func agentRequest(ctx context.Context, client *http.Client, path string, dest an
 	return response.StatusCode, nil
 }
 
-func routes(client *http.Client, store auth.Store) http.Handler {
+func routes(client *http.Client, store auth.Store, shutdown context.Context) http.Handler {
 	router := chi.NewRouter()
 	registerConfiguration(router, client, store)
 	registerUsers(router.With(requirePermission(store, "users:manage")), store)
@@ -196,6 +196,7 @@ func routes(client *http.Client, store auth.Store) http.Handler {
 	})
 	mediaRead := router.With(requirePermission(store, "media:read"))
 	mediaRead.Get("/api/v1/media/metrics", mediaMetrics(client))
+	router.Get("/api/v1/media/metrics/stream", mediaStream(client, store.Authorize, shutdown, mediaSampleInterval))
 	mediaRead.Get("/api/v1/media/sessions", func(w http.ResponseWriter, r *http.Request) {
 		var sessions media.SessionList
 		status, err := agentRequest(r.Context(), client, "/v1/media/sessions", &sessions)
@@ -224,7 +225,7 @@ func serve(ctx context.Context, socket string, store auth.Store, webDirectory st
 			return http.ErrUseLastResponse
 		},
 	}
-	handler := routes(client, store)
+	handler := routes(client, store, ctx)
 	if webDirectory != "" {
 		root, err := openWebConsole(webDirectory)
 		if err != nil {

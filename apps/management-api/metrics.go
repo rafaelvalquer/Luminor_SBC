@@ -1,17 +1,26 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 
 	"github.com/rafaelvalquer/Luminor_SBC/internal/media"
 )
 
+func mediaStatistics(ctx context.Context, client *http.Client) *media.Statistics {
+	var statistics *media.Statistics
+	status, err := agentRequest(ctx, client, "/v1/media/statistics", &statistics)
+	if err != nil || status != http.StatusOK {
+		return nil
+	}
+	return statistics
+}
+
 func mediaMetrics(client *http.Client) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		var statistics *media.Statistics
-		status, err := agentRequest(r.Context(), client, "/v1/media/statistics", &statistics)
-		if err != nil || status != http.StatusOK || statistics == nil {
+		statistics := mediaStatistics(r.Context(), client)
+		if statistics == nil {
 			jsonResponse(w, http.StatusServiceUnavailable, map[string]string{"error": "media statistics unavailable"})
 			return
 		}
