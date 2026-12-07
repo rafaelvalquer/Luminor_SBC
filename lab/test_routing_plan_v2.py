@@ -182,6 +182,34 @@ class RoutingPlanCompilerTests(unittest.TestCase):
     def compile(self, profile):
         return COMPILER["compile_profile"](profile, (ENGINE / "templates" / "p0.cfg").read_text())
 
+    def test_nap_regex_alone_loads_native_module(self):
+        profile = self.profile(route())
+        profile["egress_number_policies"] = {"operator_a": {
+            "b": {"mode": "replace", "manipulation": {
+                "source": "original", "kind": "regex", "expression": "/^(22[0-9]+)$/9$1/",
+            }},
+        }}
+        compiled = self.compile(profile)
+        self.assertIn('loadmodule "textops.so"', compiled)
+        self.assertIn("subst_user('/^(22[0-9]+)$/9\\1/')", compiled)
+
+    def test_v2_artifact_limit_reports_a_profile_diagnostic(self):
+        rows = [route(f"batch_{index}", b=number_filter("prefix", value=f"{index:03d}"), target={"group": "pair"})
+                for index in range(192)]
+        profile = self.profile(*rows)
+        profile["route_groups"] = {"pair": {
+            "strategy": "priority", "currency": "BRL", "failover": {"retries": 1, "responses": [503]},
+            "members": [{"trunk": f"operator_{name}", "priority": priority, "cost_micros_per_minute": 0}
+                        for priority, name in enumerate(("a", "b"))],
+        }}
+        profile["egress_number_policies"] = {"operator_b": {
+            "b": {"mode": "compose", "manipulation": {"kind": "affix", "strip": 0, "prepend": "99", "append": ""}},
+        }}
+        self.assertLess(len(json.dumps(profile).encode()), 128 << 10)
+        with self.assertRaisesRegex(NumberPolicyError, "compiled configuration exceeds 512 KiB") as failure:
+            self.compile(profile)
+        self.assertEqual(failure.exception.field, "routing_v2")
+
     def test_empty_and_fully_disabled_v2_route_sets_compile_fail_closed(self):
         profile = self.profile(route("disabled", enabled=False))
         del profile["routes"]

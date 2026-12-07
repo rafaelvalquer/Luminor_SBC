@@ -41,6 +41,8 @@ BR_NON_GEOGRAPHIC = r"(303|[3589]00)[0-9]{7}"
 MEDIA_TYPES = {"rtp": "RTP/AVP", "sdes": "RTP/SAVP"}
 AUDIO_CODECS = ("PCMA", "PCMU", "G729", "G722", "opus")
 RETRYABLE_SIP_RESPONSES = (408, 500, 502, 503, 504)
+# Match the management-plane artifact bound for persisted V2 revisions.
+MAX_V2_ARTIFACT_BYTES = 512 << 10
 
 MAPPABLE_REASONS = {500: "Server Internal Error", 502: "Bad Gateway",
                     503: "Service Unavailable", 504: "Server Time-out"}
@@ -849,6 +851,11 @@ class V2Route:
     @property
     def call_direction(self):
         return self.v2.direction
+
+    @property
+    def uses_regex(self):
+        return (self.v2.a.manipulation.regex is not None or self.v2.b.manipulation.regex is not None
+                or any(policy.uses_regex for policy in (self.egress_policy, *self.group_egress_policies) if policy is not None))
 
 
 def read_uri_parameters(settings):
@@ -2273,7 +2280,7 @@ event_route[E_RTPENGINE_NOTIFICATION] {
                                 + 'modparam("b2b_entities", "db_mode", 0)\n', 1)
     config = config.replace('loadmodule "sipmsgops.so"\n',
                             'loadmodule "sipmsgops.so"\nloadmodule "maxfwd.so"\n', 1)
-    if any(route.v2 and (route.v2.a.manipulation.regex or route.v2.b.manipulation.regex
+    if any(route.v2 and (route.uses_regex
                          or (route.inbound in number_normalization and number_normalization[route.inbound].separators))
            for route in routes):
         config = config.replace('loadmodule "sipmsgops.so"\n',
@@ -2369,8 +2376,11 @@ event_route[E_RTPENGINE_NOTIFICATION] {
         if policies:
             admission.append('        b2b_abort_session();')
         admission.extend(['        t_reply(487, "Request Terminated");', '        exit;', '    }'])
-    return config.replace(engage, render_media_profiles(profiles) +
-                          "".join(line + "\n" for line in admission) + engage, 1)
+    config = config.replace(engage, render_media_profiles(profiles) +
+                            "".join(line + "\n" for line in admission) + engage, 1)
+    if routing_plan is not None and len(config.encode("utf-8")) > MAX_V2_ARTIFACT_BYTES:
+        raise RoutePlanError("routing_v2", "compiled configuration exceeds 512 KiB")
+    return config
 
 
 def evaluate_group_members(group, number, instant, key):

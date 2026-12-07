@@ -124,6 +124,12 @@ LUMINOR_LAB_DRAFT_DIAGNOSTICS=2 LUMINOR_LAB_ROUTING_BROWSER=1 \
 
 O runner cria um banco e um administrador descartáveis, sem expor portas. O Chromium aprova o login inicial, a edição da NAP, o rascunho persistido e a simulação de grupo com a alternativa bloqueada. Confere os hashes com as revisões e encerra a sessão. [CI 47877313317](https://github.com/rafaelvalquer/Luminor_SBC/actions/runs/47877313317) · [CI 47877312971](https://github.com/rafaelvalquer/Luminor_SBC/actions/runs/47877312971)
 
+## Tamanho do artefato V2
+
+Um perfil sintético com 64 regras do mesmo grupo produziu um artefato de 348.781 bytes com política de B, ante 159.917 bytes sem a política. Com 128 regras, foram 686.701 e 308.973 bytes. O limite da API é 512 KiB. O compilador agora recusa o artefato V2 acima do limite com diagnóstico no campo `routing_v2`, sem gravar rascunho. A medida avalia o tamanho da configuração, sem estimar a capacidade de chamadas.
+
+A geração detecta regex de NAP direta e de membros do grupo. Ela carrega `textops` mesmo quando a revisão não tem normalização por separadores ou regex nas regras de rota. Os 36 testes Python passaram e `opensips -C` aceitou uma configuração cuja única regex foi definida na NAP.
+
 O protótipo de From por retry confirmou em dois fluxos TLS/SRTP a identidade e as tags por diálogo, 200 pacotes PCMA por ponta e zero sessões finais. A revisão independente verificou a cópia da URI e a compatibilidade da assinatura antiga, mas identificou compensação insuficiente no caminho herdado quando há falha após o envio do INVITE alternativo. O protótipo permanece isolado. A promoção depende de compensação e provas de concorrência, além da autorização do A recebido e do A de cada perna.
 
 O novo candidato reserva a entidade lógica, a chave e o SDP antes do INVITE alternativo. A revisão independente aprovou essa reserva em `b2b_logic` sob o lock atual. Os cinco cenários locais passaram, incluindo falha controlada de preparação, dois retries com áudio e CANCEL concorrente com CAC. O módulo em `/var/tmp/luminor-v2-retry-reserve.Fvi2NG` tem SHA-256 `420c3008919838425af0d187ef81c9a4eb5878b53e33b260d47b68f1c7fc8f29`. A negativa preservou o 503 do primário e os ACKs nas duas pernas, sem INVITE alternativo ou sessão residual. O SHA-256 da captura da negativa é `d2984a77c3a410bedf3cb8b463460341192c70bfe0cf376566e0d15a91388d34`. A revisão confirmou uma falha herdada de ownership em retornos internos de `b2b_entities.client_new`. A promoção permanece pendente, assim como o ensaio funcional de MI e a autorização de A por tentativa.

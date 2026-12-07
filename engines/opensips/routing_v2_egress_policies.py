@@ -29,6 +29,10 @@ class EgressNumberPolicy:
     a: EgressLegPolicy = INHERIT
     b: EgressLegPolicy = INHERIT
 
+    @property
+    def uses_regex(self):
+        return any(leg.manipulation is not None and leg.manipulation.regex is not None for leg in (self.a, self.b))
+
 
 @dataclass(frozen=True)
 class EgressNumbers:
