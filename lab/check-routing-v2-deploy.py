@@ -353,7 +353,8 @@ def main():
     ere = os.environ.get("LUMINOR_LAB_SYSTEMD_ERE") == "1"
     group_media = os.environ.get("LUMINOR_LAB_SYSTEMD_GROUP_MEDIA") == "1"
     stream = os.environ.get("LUMINOR_LAB_SYSTEMD_MEDIA_STREAM") == "1"
-    metrics = stream or os.environ.get("LUMINOR_LAB_SYSTEMD_MEDIA_METRICS") == "1"
+    use_collector = os.environ.get("LUMINOR_LAB_SYSTEMD_METRICS_CREDENTIAL") == "1"
+    metrics = use_collector or stream or os.environ.get("LUMINOR_LAB_SYSTEMD_MEDIA_METRICS") == "1"
     if sum((browser, ere, group_media, manifest is not None)) > 1:
         raise SystemExit("Select one isolated systemd executor scenario")
     out = Path(out)
@@ -363,11 +364,22 @@ def main():
     password = sys.stdin.readline().rstrip("\r\n")
     if not password:
         raise SystemExit("Provide the disposable administrator password on stdin.")
+    collector = sys.stdin.readline().rstrip("\r\n") if use_collector else None
+    if use_collector and not collector:
+        raise SystemExit("Provide the disposable collector credential on stdin.")
     token = call("POST", "auth/login", 200, {"username": "admin", "password": password})["access_token"]
     revoked = False
     try:
         if metrics:
             media_metrics(None, 401)
+        if collector:
+            incorrect = collector[:-1] + ("1" if collector.endswith("0") else "0")
+            media_metrics(incorrect, 401)
+            with open_media_stream(collector, 401):
+                pass
+            for path in ("media/sessions", "network/interfaces", "config/versions"):
+                call("GET", path, 401, token=collector)
+            call("POST", "auth/logout", 401, token=collector)
         if stream:
             with open_media_stream(None, 401):
                 pass
@@ -380,6 +392,9 @@ def main():
         applied_base = publish("publish", baseline, None, executor, configuration, token)
         wire_call(out / "baseline", "192.168.56.30", baseline_decision["selected"]["uri"], "6000",
                   metrics_token=token if metrics else None, use_stream=stream)
+        if collector:
+            wire_call(out / "collector", "192.168.56.30", baseline_decision["selected"]["uri"], "6000",
+                      metrics_token=collector)
 
         requested = None
         if browser:
@@ -509,6 +524,9 @@ def main():
             call("POST", "auth/logout", 204, token=token)
     if metrics:
         media_metrics(token, 401)
+        if collector:
+            assert media_metrics(collector)["sessions"] == 0
+            print("PASS: systemd collector credential scrapes independently of user sessions", flush=True)
         viewer = call("POST", "auth/login", 200, {"username": "viewer", "password": password})["access_token"]
         try:
             media_metrics(viewer, 403)

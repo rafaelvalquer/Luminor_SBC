@@ -150,7 +150,7 @@ func agentRequest(ctx context.Context, client *http.Client, path string, dest an
 	return response.StatusCode, nil
 }
 
-func routes(client *http.Client, store auth.Store, shutdown context.Context) http.Handler {
+func routes(client *http.Client, store auth.Store, shutdown context.Context, collector *metricsCredential) http.Handler {
 	router := chi.NewRouter()
 	registerConfiguration(router, client, store)
 	registerUsers(router.With(requirePermission(store, "users:manage")), store)
@@ -194,8 +194,10 @@ func routes(client *http.Client, store auth.Store, shutdown context.Context) htt
 		}
 		jsonResponse(w, http.StatusOK, inventory)
 	})
-	mediaRead := router.With(requirePermission(store, "media:read"))
-	mediaRead.Get("/api/v1/media/metrics", mediaMetrics(client))
+	mediaPermission := requirePermission(store, "media:read")
+	mediaRead := router.With(mediaPermission)
+	scrape := mediaMetrics(client)
+	router.Get("/api/v1/media/metrics", collector.allowScrape(scrape, mediaPermission(scrape)))
 	router.Get("/api/v1/media/metrics/stream", mediaStream(client, store.Authorize, shutdown, mediaSampleInterval))
 	mediaRead.Get("/api/v1/media/sessions", func(w http.ResponseWriter, r *http.Request) {
 		var sessions media.SessionList
@@ -209,7 +211,7 @@ func routes(client *http.Client, store auth.Store, shutdown context.Context) htt
 	return router
 }
 
-func serve(ctx context.Context, socket string, store auth.Store, webDirectory string) error {
+func serve(ctx context.Context, socket string, store auth.Store, webDirectory string, collector *metricsCredential) error {
 	transport := &http.Transport{
 		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
 			return (&net.Dialer{Timeout: time.Second}).DialContext(ctx, "unix", socket)
@@ -225,7 +227,7 @@ func serve(ctx context.Context, socket string, store auth.Store, webDirectory st
 			return http.ErrUseLastResponse
 		},
 	}
-	handler := routes(client, store, ctx)
+	handler := routes(client, store, ctx, collector)
 	if webDirectory != "" {
 		root, err := openWebConsole(webDirectory)
 		if err != nil {
@@ -270,7 +272,8 @@ func serve(ctx context.Context, socket string, store auth.Store, webDirectory st
 func main() {
 	credential := ""
 	totpCredential := ""
-	if directory := os.Getenv("CREDENTIALS_DIRECTORY"); directory != "" {
+	directory := os.Getenv("CREDENTIALS_DIRECTORY")
+	if directory != "" {
 		credential = filepath.Join(directory, "db_url")
 		totpCredential = filepath.Join(directory, "totp_key")
 	}
@@ -280,6 +283,11 @@ func main() {
 	webDirectory := flag.String("web-root", "", "directory containing the static web console")
 	flag.Parse()
 	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stderr, nil)))
+	collector, err := loadMetricsCredential(directory)
+	if err != nil {
+		slog.Error("could not load metrics credential")
+		os.Exit(1)
+	}
 	raw, err := os.ReadFile(*dbPath)
 	if err != nil || strings.TrimSpace(string(raw)) == "" {
 		slog.Error("could not load PostgreSQL configuration")
@@ -317,7 +325,7 @@ func main() {
 		os.Exit(1)
 	}
 	defer pool.Close()
-	if err := serve(ctx, *socket, auth.Store{Pool: pool, TOTP: totp}, *webDirectory); err != nil {
+	if err := serve(ctx, *socket, auth.Store{Pool: pool, TOTP: totp}, *webDirectory, collector); err != nil {
 		slog.Error("management API stopped", "error", err)
 		os.Exit(1)
 	}

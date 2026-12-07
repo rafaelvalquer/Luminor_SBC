@@ -1,0 +1,65 @@
+package main
+
+import (
+	"bytes"
+	"crypto/sha256"
+	"crypto/subtle"
+	"errors"
+	"io"
+	"io/fs"
+	"net/http"
+	"os"
+	"path/filepath"
+)
+
+const metricsTokenPrefix = "luminor-metrics-"
+const metricsTokenLength = len(metricsTokenPrefix) + 64
+
+type metricsCredential struct {
+	digest [sha256.Size]byte
+}
+
+func loadMetricsCredential(directory string) (*metricsCredential, error) {
+	if directory == "" {
+		return nil, nil
+	}
+	file, err := os.Open(filepath.Join(directory, "metrics_token"))
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	defer file.Close()
+	data, err := io.ReadAll(io.LimitReader(file, int64(metricsTokenLength+3)))
+	defer clear(data)
+	if err != nil {
+		return nil, err
+	}
+	token := bytes.TrimSuffix(data, []byte("\n"))
+	if len(token) != len(data) {
+		token = bytes.TrimSuffix(token, []byte("\r"))
+	}
+	if len(token) != metricsTokenLength || !bytes.HasPrefix(token, []byte(metricsTokenPrefix)) {
+		return nil, errors.New("invalid metrics token format")
+	}
+	for _, digit := range token[len(metricsTokenPrefix):] {
+		if !(digit >= '0' && digit <= '9') && !(digit >= 'a' && digit <= 'f') {
+			return nil, errors.New("invalid metrics token format")
+		}
+	}
+	return &metricsCredential{digest: sha256.Sum256(token)}, nil
+}
+
+func (credential *metricsCredential) allowScrape(scrape, session http.Handler) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if token := bearerToken(r); credential != nil && len(token) == metricsTokenLength {
+			digest := sha256.Sum256([]byte(token))
+			if subtle.ConstantTimeCompare(digest[:], credential.digest[:]) == 1 {
+				scrape.ServeHTTP(w, r)
+				return
+			}
+		}
+		session.ServeHTTP(w, r)
+	}
+}

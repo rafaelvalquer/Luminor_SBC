@@ -104,6 +104,50 @@ A atualização preservou usuários, credenciais, hashes das revisões e schema 
 
 No Chromium pelo túnel SSH, o rascunho demonstrativo `#16` derivado de `#11` exibiu o filtro B `^7[0-9]{3}$` sem correspondência para `8000`. O navegador confirmou os hashes da revisão e logout 204. O registro da instalação está em `~/luminor-lab/packages/alpha-f3c70a0ce2de1d4f32d6c16e4979e3febdf93133/deploy.log`.
 
+## Coleta de métricas pelo Prometheus
+
+A API pode carregar uma credencial de serviço em `metrics_token` pelo systemd. A credencial aceita somente `GET /api/v1/media/metrics` em `127.0.0.1:8080`. O stream do console mantém a autorização por sessão. A ausência da credencial mantém a coleta restrita às sessões com `media:read`. Uma credencial entregue pelo systemd com formato inválido impede o início da API.
+
+Para habilitar ou rotacionar a credencial, trabalhe sob a fila exclusiva da Lightsail. Entre por SSH, execute o bloco abaixo e use um arquivo protegido para entregar o mesmo valor ao usuário do coletor. O bloco gera 256 bits aleatórios em um arquivo de `root`, sem imprimir o valor. O drop-in `metrics.conf` carrega depois de `alpha.conf` e sobrevive à atualização do Alpha.
+
+```bash
+flock -n "$HOME/luminor-lab/aws-suite.lock" sudo -n bash <<'ROOT'
+set -eu
+umask 077
+config=/etc/luminor/sbc/alpha
+temporary=$(mktemp "$config/.metrics-token.XXXXXXXX")
+trap 'rm -f -- "$temporary"' EXIT
+{ printf 'luminor-metrics-'; openssl rand -hex 32; } > "$temporary"
+mv -T -- "$temporary" "$config/metrics-token"
+dropin=/etc/systemd/system/luminor-sbc-api.service.d
+install -d -m 0755 "$dropin"
+cat > "$dropin/metrics.conf" <<'UNIT'
+[Service]
+LoadCredential=metrics_token:/etc/luminor/sbc/alpha/metrics-token
+UNIT
+chmod 0644 "$dropin/metrics.conf"
+systemctl daemon-reload
+systemctl restart luminor-sbc-api.service
+ROOT
+```
+
+No Prometheus, configure a coleta pelo loopback da VM ou pela porta local de um túnel SSH. Restrinja a leitura de `credentials_file` à conta do Prometheus. Se usar o túnel do console, configure o alvo `127.0.0.1:9090` e escolha outra porta de loopback para o listener web do Prometheus.
+
+```yaml
+scrape_configs:
+  - job_name: luminor-sbc-media
+    metrics_path: /api/v1/media/metrics
+    scrape_interval: 15s
+    follow_redirects: false
+    authorization:
+      type: Bearer
+      credentials_file: /etc/prometheus/luminor-metrics-token
+    static_configs:
+      - targets: ['127.0.0.1:8080']
+```
+
+A rotação passa a valer após reiniciar a API e atualizar o arquivo do coletor. Para revogar a credencial, remova `metrics.conf`, execute `systemctl daemon-reload` e reinicie a API sob a mesma trava. Remova também as cópias da credencial. Se o RTPengine estiver parado, a métrica fica indisponível e a coleta retorna HTTP 503. [Credenciais do systemd](https://www.freedesktop.org/software/systemd/man/latest/systemd.exec.html) · [Autorização do Prometheus](https://prometheus.io/docs/prometheus/latest/configuration/configuration/#http_config)
+
 ## Ensaio de restauração do banco Alpha
 
 Com o script `lab/verify-alpha-restore.sh` já transferido e um arquivo de backup escolhido, execute no terminal da Lightsail.

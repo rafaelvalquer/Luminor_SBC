@@ -13,6 +13,7 @@ module_sha=$3
 out=$(realpath -m -- "$4")
 pg=/usr/lib/postgresql/17/bin
 browser=${LUMINOR_LAB_SYSTEMD_BROWSER:-0}
+collector=${LUMINOR_LAB_SYSTEMD_METRICS_CREDENTIAL:-0}
 [[ $browser == 0 || ( $browser == 1 && $# == 4 && -n ${SUDO_USER:-} && $SUDO_USER != root ) ]]
 signaling=luminor-sbc-signaling.service
 media=luminor-sbc-media.service
@@ -67,13 +68,23 @@ mkdir -m 0700 -- "$out"
 work=$(mktemp -d /var/lib/luminor-routing-v2.XXXXXXXX)
 ns=${work##*/}
 dropin=99-zz-$ns.conf
-ns_created= pg_started= api= bridge= engines_ready= units_written=
+ns_created= pg_started= api= api_unit= bridge= engines_ready= units_written=
 nsrun() { ip netns exec "$ns" "$@"; }
 cleanup() {
     local status=$?
     set +e
     if [[ $bridge ]]; then kill -TERM "$bridge"; wait "$bridge"; fi
     if [[ $api ]]; then kill -TERM "$api"; wait "$api"; fi
+    if [[ $api_unit ]]; then
+        if [[ $(systemctl show "$api_unit" -p LoadState --value) != not-found ]]; then
+            systemctl stop "$api_unit" || status=1
+        fi
+        for _ in {1..20}; do
+            [[ $(systemctl show "$api_unit" -p LoadState --value) != not-found ]] || break
+            sleep .1
+        done
+        [[ $(systemctl show "$api_unit" -p LoadState --value) == not-found ]] || status=1
+    fi
     if [[ $engines_ready ]]; then
         systemctl stop "$signaling" "$media" "$deploy" "$agent" || status=1
         journalctl --no-pager -b -u "$deploy" > "$out/deploy-journal.txt"
@@ -162,7 +173,7 @@ else
     password=$(openssl rand -hex 24)
 fi
 printf '%s\n' "$password" | nsrun "$work/bin/luminor-admin-bootstrap" --username admin > "$out/bootstrap.log"
-if [[ ${LUMINOR_LAB_SYSTEMD_MEDIA_METRICS:-0} == 1 || ${LUMINOR_LAB_SYSTEMD_MEDIA_STREAM:-0} == 1 ]]; then
+if [[ $collector == 1 || ${LUMINOR_LAB_SYSTEMD_MEDIA_METRICS:-0} == 1 || ${LUMINOR_LAB_SYSTEMD_MEDIA_STREAM:-0} == 1 ]]; then
     nsrun "$pg/psql" -Xq -v ON_ERROR_STOP=1 <<'SQL'
 INSERT INTO luminor.users (username, password_hash, role_name)
 SELECT 'viewer', password_hash, 'viewer' FROM luminor.users WHERE username = 'admin';
@@ -223,14 +234,23 @@ for unit in "$signaling" "$media" "$agent"; do
     [[ $pid != 0 && $(stat -Lc %i "/proc/$pid/ns/net") == "$(stat -Lc %i "/run/netns/$ns")" ]]
     printf '%s %s\n' "$unit" "$pid"
 done > "$out/units.txt"
-web_args=()
-if [[ $browser == 1 ]]; then web_args=(--web-root "$bundle/web"); fi
-ip netns exec "$ns" "$work/bin/luminor-management-api" --agent-socket "/run/$ns-agent/control.sock" "${web_args[@]}" \
-    --db-url-file "$work/api-dsn" --totp-key-file "$work/totp-key" > "$out/api.log" 2>&1 &
-api=$!
+api_args=(--agent-socket "/run/$ns-agent/control.sock" --db-url-file "$work/api-dsn" --totp-key-file "$work/totp-key")
+if [[ $browser == 1 ]]; then api_args+=(--web-root "$bundle/web"); fi
+if [[ $collector == 1 ]]; then
+    api_unit="$ns-api.service"
+    { printf 'luminor-metrics-'; openssl rand -hex 32; } > "$work/metrics-token"
+    systemd-run --quiet --collect --unit="$api_unit" --property=Type=exec \
+        --property="NetworkNamespacePath=/run/netns/$ns" \
+        --property="LoadCredential=metrics_token:$work/metrics-token" \
+        --property="StandardOutput=append:$out/api.log" --property=StandardError=inherit \
+        "$work/bin/luminor-management-api" "${api_args[@]}"
+else
+    ip netns exec "$ns" "$work/bin/luminor-management-api" "${api_args[@]}" > "$out/api.log" 2>&1 &
+    api=$!
+fi
 for _ in {1..40}; do
     if [[ $(nsrun curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/api/v1/config/deployments) == 401 ]]; then break; fi
-    kill -0 "$api"
+    if [[ $api_unit ]]; then systemctl is-active --quiet "$api_unit"; else kill -0 "$api"; fi
     sleep .1
 done
 if [[ $browser == 1 ]]; then
@@ -246,7 +266,8 @@ if [[ $browser == 1 ]]; then
     [[ -S $socket ]]
     printf 'BROWSER_SOCKET %s\n' "$socket"
 fi
-printf '%s\n' "$password" | nsrun python3 "$repo/lab/check-routing-v2-deploy.py" \
+{ printf '%s\n' "$password"; if [[ $collector == 1 ]]; then cat "$work/metrics-token"; fi; } | \
+    nsrun python3 "$repo/lab/check-routing-v2-deploy.py" \
     "$bundle/fixtures/p1-trunks.example.json" "$work/config/opensips.cfg" "$deploy" "$out" "${retry_args[@]}"
 if [[ $browser == 1 ]]; then
     read -r -t 30 browser_result

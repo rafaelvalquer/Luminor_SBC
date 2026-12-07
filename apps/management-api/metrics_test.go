@@ -15,7 +15,7 @@ func TestMediaMetricsAuthentication(t *testing.T) {
 		t.Fatal("unauthenticated request reached the agent")
 		return nil, nil
 	})}
-	handler := routes(client, auth.Store{}, t.Context())
+	handler := routes(client, auth.Store{}, t.Context(), nil)
 	for _, path := range []string{"/api/v1/media/metrics", "/api/v1/media/metrics/stream"} {
 		response := httptest.NewRecorder()
 		handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, path, nil))
