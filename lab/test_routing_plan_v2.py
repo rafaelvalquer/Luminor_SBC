@@ -1,12 +1,17 @@
 """Validate V2 route metadata with the compiler's actual trunk and media readers."""
 
+from contextlib import redirect_stderr
 from copy import deepcopy
 from dataclasses import FrozenInstanceError
+from io import StringIO
 import json
+import os
 from pathlib import Path
 import runpy
 import sys
+from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 
 
 ENGINE = Path(__file__).resolve().parents[1] / "engines" / "opensips"
@@ -219,6 +224,23 @@ class RoutingPlanCompilerTests(unittest.TestCase):
             self.compile(profile)
         self.assertEqual(failure.exception.field, "routing_v2")
 
+    def test_register_checks_the_size_after_adding_the_registrant(self):
+        profile = self.profile(route("registrant"))
+        limit = len(self.compile(profile).encode("utf-8"))
+        compiler_main = COMPILER["main"]
+        with TemporaryDirectory() as temporary:
+            source = Path(temporary) / "profile.json"
+            output = Path(temporary) / "opensips.cfg"
+            source.write_text(json.dumps(profile), encoding="utf-8")
+            args = ["compile-trunks.py", str(source), "--register", "--out", str(output)]
+            errors = StringIO()
+            with patch.dict(compiler_main.__globals__, MAX_V2_ARTIFACT_BYTES=limit), \
+                    patch.object(sys, "argv", args), redirect_stderr(errors), self.assertRaises(SystemExit) as failure:
+                compiler_main()
+            self.assertEqual(failure.exception.code, 1)
+            self.assertIn("compiled configuration exceeds 512 KiB", errors.getvalue())
+            self.assertFalse(output.exists())
+
     def test_empty_and_fully_disabled_v2_route_sets_compile_fail_closed(self):
         profile = self.profile(route("disabled", enabled=False))
         del profile["routes"]
@@ -365,10 +387,34 @@ class RoutingPlanCompilerTests(unittest.TestCase):
         group = profile["route_groups"]["egress"]
         profile["trunk_probes"] = {"interval": 10, "trunks": [member["trunk"] for member in group["members"]]}
         for availability in ("static", "probe"):
-            with self.subTest(availability=availability), self.assertRaisesRegex(NumberPolicyError, "require a route without retries") as caught:
+            with (self.subTest(availability=availability),
+                  patch.dict(os.environ, {"LUMINOR_LAB_RETRY_CALLER_ID": "0"}),
+                  self.assertRaisesRegex(NumberPolicyError, "require a route without retries") as caught):
                 group["availability"] = availability
                 self.compile(profile)
             self.assertEqual(caught.exception.field, "egress_number_policies.operator_a.a")
+
+    def test_lab_retry_caller_id_keeps_original_inputs_and_stops_before_denied_alternate(self):
+        profile = self.group_egress_profile()
+        profile["egress_number_policies"]["operator_b"]["a"] = {
+            "mode": "compose", "manipulation": {"kind": "replace_prefix", "prefix": "60", "value": "61"},
+        }
+        allowed = profile["trunks"][0]["caller_id"]["allowed"]
+        allowed.append("6100")
+        with patch.dict(os.environ, {"LUMINOR_LAB_RETRY_CALLER_ID": "1"}):
+            config = self.compile(profile)
+            self.assertIn('b2b_bridge_retry("alternate", $var(retry_from))', config)
+            self.assertIn('b2b_bridge_retry("alternate")', config)
+            decision = COMPILER["simulate_v2"](profile, "pbx", "6000", "22040303", 100)
+            self.assertEqual([(item["outbound"], item["a"], item["b"]) for item in decision["attempts"]],
+                             [("operator_a", "6000", "9220403031"), ("operator_b", "6100", "80303"),
+                              ("operator_c", "6000", "922040303")])
+            allowed.remove("6100")
+            decision = COMPILER["simulate_v2"](profile, "pbx", "6000", "22040303", 100)
+        self.assertEqual([item["outbound"] for item in decision["attempts"]], ["operator_a"])
+        self.assertEqual(decision["blocked_attempt"]["outbound"], "operator_b")
+        self.assertEqual(decision["blocked_attempt"]["reason"], "egress_caller_id_not_allowed")
+        self.assertEqual(decision["blocked_attempt"]["outcome"], "forward_previous_final")
 
     def test_group_caller_id_allows_final_a_when_the_route_disables_retry(self):
         profile = self.group_egress_profile()

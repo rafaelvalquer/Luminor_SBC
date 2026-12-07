@@ -167,3 +167,16 @@ O commit local `a871042` corrigiu esse retorno. Um erro controlado de `build_uac
 A configuração efetiva da rota determina se a política A pode se aplicar ao membro escolhido. Uma rota com failover desativado pode aplicar A por NAP mesmo quando o grupo define alternativas. O Digest usa a URI original. A allowlist verifica o A recebido antes da seleção e o A final antes do INVITE. Se A não for autorizado, a chamada recebe 403. Se uma manipulação produzir numeração inválida, recebe 484. Em ambos os casos o SBC encerra a tentativa sem escolher outro membro.
 
 Em 12 sondas SIP isoladas, a ponderação emitiu From `6100`, `11` e `6300` conforme o Call-ID. Prioridade, custo fixo, tarifa e seleção por OPTIONS também produziram o A autorizado. As negativas 403 e 484 ficaram sem INVITE de saída e todas terminaram com zero sessões NG. A captura integrada em `/var/tmp/luminor-v2-caller-main.LtHIIS/caller/sip.pcap` tem SHA-256 `ddf392dc5a894733ff1e31580792b4b7f57ab263d31ae96236d6435d0e872da6`. Na API com PostgreSQL real, as revisões persistidas confirmaram o A final com retry desativado e a recusa do A que ficou fora da allowlist. Passaram 41 testes Python.
+
+## Caller ID por tentativa no laboratório
+
+O compilador e o simulador aceitam A distinto por tentativa com `LUMINOR_LAB_RETRY_CALLER_ID=1`. O ensaio habilita a variável apenas no processo de teste. A validação padrão recusa esse perfil. A fila guarda a URI de origem nas tentativas cujo A difere da perna primária. Uma manipulação inválida ou um A fora da lista de autorização encerra a fila e preserva a resposta SIP da última tentativa. O limite de 512 KiB também é verificado depois da inclusão de REGISTER no artefato.
+
+O candidato `luminor-sbc-opensips-modules_0.1.0-lab27v2test1_amd64.deb` tem SHA-256 `559ba28d7b5d3471c0622b0928293eb14f31c750aee20cfb7ae6971dbed7a636`. Foi montado no contêiner Debian com a receita do protótipo `9ad1df2`, três módulos C candidatos e os dois módulos de mídia do lab26. Os ensaios usaram os módulos extraídos em namespace isolado. As pernas emitiram A/B `6100/1111`, `00/8` e `6100/9900`. O Digest autenticou a URI original. Nos casos de recusa, a central preservou o 503 anterior, encerrou a fila sem outro INVITE e terminou sem sessões NG.
+
+| Cenário | PCAP em `/var/tmp/luminor-v2-deb-wire.tz8yxYUs` | SHA-256 |
+| --- | --- | --- |
+| `--retry-identity` | `final-retry-identity/sip.pcap` | `cc3a57344abdfce4b20a4c974decd0ab71096851e8c0e3d089dd5cad6179f7bc` |
+| `--retry-identity-proxy` | `final-retry-identity-proxy/sip.pcap` | `f68fe34b5bf58aaf6f1af0fee7305833771c549773699d331d2a71533581e37b` |
+
+Repita cada variante de `lab/verify-routing-v2-runtime.py` com um diretório novo de evidência e o diretório combinado dos módulos, dentro de `unshare --net`. A revisão independente aprovou o candidato para laboratório. A promoção exige um contrato reproduzível de compatibilidade com o pacote, provas restantes de cancelamento e expiração concorrentes e homologação integrada de publicação e rollback. O ensaio de restauração da entidade usou `db_text`. PostgreSQL e cluster do B2BUA continuam sem evidência neste candidato. O perfil Luminor atual executa o B2BUA com `db_mode=0`.

@@ -854,6 +854,13 @@ class V2Route:
         return self.v2.direction
 
     @property
+    def uses_retry_caller_id(self):
+        if self.group is None or not self.group.failover_retries:
+            return False
+        policies = self.dynamic_egress_policies or self.group_egress_policies
+        return any(nap is not None and nap.a.mode != "inherit" for nap in policies)
+
+    @property
     def uses_regex(self):
         policies = (self.egress_policy, *self.group_egress_policies, *self.dynamic_egress_policies)
         return (self.v2.a.manipulation.regex is not None or self.v2.b.manipulation.regex is not None
@@ -1328,7 +1335,7 @@ def render_retry_suffix(route, member, domain_proxy):
     return f"{target}{route.uri_parameters}{proxy}|"
 
 
-def render_v2_retry_queue(route, domain_proxy):
+def render_v2_retry_queue(route, domain_proxy, caller_id, listener):
     # Only the contiguous valid prefix can be tried. Exhausting it leaves the last
     # SIP final reply to the existing B2BUA handler.
     lines = ['$var(routing_v2_retry_queue) = "";', '$var(routing_v2_retry_open) = 1;']
@@ -1349,12 +1356,30 @@ def render_v2_retry_queue(route, domain_proxy):
         lines.append(f"if ({condition}) {{")
         lines.extend(f"    {line}" for line in render_v2_number(
             route.v2.b, "b", MAX_DIGITS, nap, "routing_v2_b_alternate"))
+        invalid = "$var(routing_v2_b_alternate) == NULL"
+        append_uri = (f'        $var(routing_v2_retry_queue) = $var(routing_v2_retry_queue) + "{route.scheme}:"'
+                      ' + $var(routing_v2_b_alternate)')
+        if route.uses_retry_caller_id:
+            source_a = policy.a if policy is not None else None
+            lines.extend(f"    {line}" for line in render_v2_number(
+                route.v2.a, "a", CALLER_ID_MAX_DIGITS, source_a, "routing_v2_a_alternate"))
+            allowed = " || ".join(f'$var(routing_v2_a_alternate) == "{number}"' for number in caller_id.allowed)
+            invalid += f" || $var(routing_v2_a_alternate) == NULL || !({allowed})"
+            append_entry = [
+                f'{append_uri} + "{suffix.removesuffix("|")}";',
+                '        if ($var(routing_v2_a_alternate) != $var(routing_v2_a_egress)) {',
+                '            $var(routing_v2_retry_queue) = $var(routing_v2_retry_queue) + "!sip:"'
+                f' + $var(routing_v2_a_alternate) + "@{listener}";',
+                '        }',
+                '        $var(routing_v2_retry_queue) = $var(routing_v2_retry_queue) + "|";',
+            ]
+        else:
+            append_entry = [f'{append_uri} + "{suffix}";']
         lines.extend([
-            '    if ($var(routing_v2_b_alternate) == NULL) {',
+            f'    if ({invalid}) {{',
             '        $var(routing_v2_retry_open) = 0;',
             '    } else {',
-            f'        $var(routing_v2_retry_queue) = $var(routing_v2_retry_queue) + "{route.scheme}:"'
-            f' + $var(routing_v2_b_alternate) + "{suffix}";',
+            *append_entry,
             '    }',
             '}',
         ])
@@ -1474,7 +1499,8 @@ def render_routes(routes, listener, digest, caller_id, b2b_profiles, domain_prox
         if failover:
             alternatives = route.group.members[1:1 + route.group.failover_retries]
             if route.v2 and (route.group_egress_policies or route.dynamic_egress_policies):
-                lines.extend(f"    {line}" for line in render_v2_retry_queue(route, domain_proxy))
+                lines.extend(f"    {line}" for line in render_v2_retry_queue(
+                    route, domain_proxy, caller_id[route.inbound], listener))
             elif not probed:
                 queue = ' + '.join(f'{number_uri} + "{render_retry_suffix(route, member, domain_proxy)}"'
                                    for member in alternatives)
@@ -1502,7 +1528,7 @@ def render_routes(routes, listener, digest, caller_id, b2b_profiles, domain_prox
     return lines
 
 
-def render_b2b_policy(config, profiles, domain_proxy=False):
+def render_b2b_policy(config, profiles, domain_proxy=False, *, retry_caller_id=False):
     start = '    if (!b2b_init_request("top hiding")) {'
     if config.count(start) != 1:
         raise ValueError("missing B2BUA setup in the template")
@@ -1750,13 +1776,40 @@ local_route {
         config = config.replace('        if (!b2b_server_new("inbound") || !b2b_client_new("primary", $ru) ||',
                                 '        if ($du == NULL) { $du = $ru; }\n'
                                 '        if (!b2b_server_new("inbound") || !b2b_client_new("primary", $ru, $du) ||', 1)
+    if domain_proxy or retry_caller_id:
+        parse_entry = ['$var(retry_entry) = $(b2b_logic.ctx(failover_uris){s.select,0,|});']
+        destination = "retry_entry"
+        if retry_caller_id:
+            # The number and destination grammars exclude these queue delimiters.
+            parse_entry.extend([
+                '$var(retry_destination) = $(var(retry_entry){s.select,0,!});',
+                '$var(retry_from) = $(var(retry_entry){s.select,1,!});',
+            ])
+            destination = "retry_destination"
+        if domain_proxy:
+            parse_entry.extend([
+                f'$var(retry_uri) = $(var({destination}){{s.select,0,^}});',
+                f'$var(retry_proxy) = $(var({destination}){{s.select,1,^}});',
+            ])
+        else:
+            parse_entry.append(f'$var(retry_uri) = $var({destination});')
         config = config.replace('$var(retry_uri) = $(b2b_logic.ctx(failover_uris){s.select,0,|});',
-                                '$var(retry_entry) = $(b2b_logic.ctx(failover_uris){s.select,0,|});\n'
-                                '            $var(retry_uri) = $(var(retry_entry){s.select,0,^});\n'
-                                '            $var(retry_proxy) = $(var(retry_entry){s.select,1,^});', 1)
+                                "\n            ".join(parse_entry), 1)
         config = config.replace('$(var(retry_uri){s.len})', '$(var(retry_entry){s.len})', 1)
+    if domain_proxy:
         config = config.replace('b2b_client_new("alternate", $var(retry_uri))',
                                 'b2b_client_new("alternate", $var(retry_uri), $var(retry_proxy))', 1)
+    if retry_caller_id:
+        proxy = ', $var(retry_proxy)' if domain_proxy else ''
+        client = f'b2b_client_new("alternate", $var(retry_uri){proxy})'
+        config = config.replace(
+            f'if ({client} && b2b_bridge_retry("alternate")) {{',
+            f'if ({client} && (\n'
+            '                ($var(retry_entry) =~ "!" && $var(retry_from) != NULL && $var(retry_from) != "" &&\n'
+            '                 b2b_bridge_retry("alternate", $var(retry_from))) ||\n'
+            '                (!($var(retry_entry) =~ "!") && b2b_bridge_retry("alternate")))) {',
+            1,
+        )
     return config
 
 
@@ -2132,7 +2185,8 @@ def lower_routing_plan(plan, trunk_policies, trunks, groups, legacy_routes, rows
             policies = tuple(egress_policies.get(member.trunk) for member in group.members)
             if any(policies):
                 for nap in policies:
-                    if group.failover_retries and nap is not None and nap.a.mode != "inherit":
+                    if (group.failover_retries and nap is not None and nap.a.mode != "inherit"
+                            and os.environ.get("LUMINOR_LAB_RETRY_CALLER_ID") != "1"):
                         raise NumberPolicyError(f"egress_number_policies.{nap.trunk}.a",
                                                 "group Caller ID policies require a route without retries")
                 weighted_or_tariffed = group.strategy == "weighted" or any(
@@ -2270,6 +2324,11 @@ def session_admission_policies(routes, session_limits, group_limits, direction_l
     return count, route_policies, policy_numbers
 
 
+def check_v2_artifact_size(profile, config):
+    if "routing_v2" in profile and len(config.encode("utf-8")) > MAX_V2_ARTIFACT_BYTES:
+        raise RoutePlanError("routing_v2", "compiled configuration exceeds 512 KiB")
+
+
 def compile_profile(profile, config):
     (listener, trunks, digest, caller_id, profiles, transports, routes, tls_flows,
      caps, session_limits, group_limits, global_caps, direction_limits, routing_plan, number_normalization,
@@ -2290,7 +2349,10 @@ def compile_profile(profile, config):
                                  number_normalization, bool(header_rules or mappings))
     if b2b_profiles or any(route.group and route.group.failover_retries for route in routes):
         destinations.insert(0, '$var(b2b_policy) = 0;')
-        config = render_b2b_policy(config, {name: profiles[name] for name in b2b_profiles}, domain_proxy)
+        config = render_b2b_policy(
+            config, {name: profiles[name] for name in b2b_profiles}, domain_proxy,
+            retry_caller_id=any(route.v2 and route.uses_retry_caller_id for route in routes),
+        )
     if any(media.rtp_to_sip_info or media.dtmf_info_leg for media in profiles.values()):
         config = config.replace('loadmodule "rtpengine.so"\n',
                                 'loadmodule "rtpengine.so"\n'
@@ -2469,8 +2531,7 @@ event_route[E_RTPENGINE_NOTIFICATION] {
         admission.extend(['        t_reply(487, "Request Terminated");', '        exit;', '    }'])
     config = config.replace(engage, render_media_profiles(profiles) +
                             "".join(line + "\n" for line in admission) + engage, 1)
-    if routing_plan is not None and len(config.encode("utf-8")) > MAX_V2_ARTIFACT_BYTES:
-        raise RoutePlanError("routing_v2", "compiled configuration exceeds 512 KiB")
+    check_v2_artifact_size(profile, config)
     return config
 
 
@@ -2623,20 +2684,26 @@ def simulate_v2(profile, inbound, original_a, original_b, instant, call_id=None)
                                            "valid_until_unix": tariff.end}
         destinations = [(member.trunk, member.target) for member in members[:1 + route.group.failover_retries]]
     for index, (trunk, target) in enumerate(destinations, start=1):
-        attempt_b = egress_b
+        attempt_a, attempt_b = egress_a, egress_b
         if index > 1 and (route.group_egress_policies or dynamic_policies):
             alternate_nap = dynamic_policies.get(trunk) if dynamic_policies else route.group_egress_policies[index - 1]
             try:
-                attempt_b = evaluate_egress_b(route.v2, alternate_nap, b)
+                if route.uses_retry_caller_id:
+                    alternate = evaluate_egress_numbers(route.v2, alternate_nap, a, b, policy.allowed)
+                    attempt_a, attempt_b = alternate.a, alternate.b
+                else:
+                    attempt_b = evaluate_egress_b(route.v2, alternate_nap, b)
             except NumberPolicyError as error:
+                reason = ("egress_caller_id_not_allowed" if isinstance(error, EgressCallerIDError)
+                          else "invalid_egress_number")
                 decision["blocked_attempt"] = {
-                    "attempt": index, "outbound": trunk, "reason": "invalid_egress_number",
+                    "attempt": index, "outbound": trunk, "reason": reason,
                     "field": error.field, "message": error.diagnostic_message, "outcome": "forward_previous_final",
                 }
                 break
         decision["attempts"].append({
             "attempt": index, "outbound": trunk, "uri": f"{route.scheme}:{attempt_b}{target}",
-            "from": f"<sip:{egress_a}@{listener}>", "a": egress_a, "b": attempt_b,
+            "from": f"<sip:{attempt_a}@{listener}>", "a": attempt_a, "b": attempt_b,
         })
     return decision
 
@@ -2807,6 +2874,7 @@ def main():
                 'modparam("b2b_entities", "db_mode", 0)\n',
                 1,
             )
+            check_v2_artifact_size(profile, config)
         with args.out.open("x", encoding="utf-8", newline="\n") as output:
             output.write(config)
     except NumberSimulationUnavailable:
