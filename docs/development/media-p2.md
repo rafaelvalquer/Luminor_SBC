@@ -199,6 +199,12 @@ O re-INVITE também foi aceito após duas retentativas de tronco com SDES nas du
 
 Com os mesmos módulos `0.1.0-lab14` e a configuração gerada, `compatible-change` e `reverse-change` trocaram as portas de 21000 e 22000 para 21010 e 22010. A oferta e a resposta também geraram novas chaves nas pernas SDES. Os endpoints fecharam os sockets antigos. O PCAP confirmou pelo menos 200 pacotes do SBC para cada porta nova, e os endpoints autenticaram e decifraram os pacotes nas pernas SRTP. Os tons ficaram presentes em 20 de 20 janelas antes e depois da troca. O BYE zerou a lista NG nos seis casos, cobrindo os perfis SDES duplo e SDES somente no ingresso ou no egresso.
 
+##### Troca de portas e chaves na Lightsail
+
+A suíte repetiu `compatible-change` e `reverse-change` para SDES no ingresso, no egresso e nas duas pernas. Usou OpenSIPS `3.6.10-1`, módulos `lab27v2test1` extraídos e RTPengine `lab18.1`. Os oito ensaios rodaram em série na fila exclusiva, em namespaces com apenas loopback. Nas seis chamadas de renegociação válida, as novas portas receberam pelo menos 200 pacotes, os endpoints autenticaram SRTP nas pernas seguras e os tons foram confirmados antes e depois da troca. `reject-offer` preservou o áudio após 488. `reverse-answer-plain` devolveu 488 sem SDP e finalizou as duas pernas. Somente a resposta da oferta inicial chegou ao relay. As listas NG voltaram a zero. A rota padrão, as interfaces, os listeners e os PIDs administrativos permaneceram iguais, e o Alpha respondeu HTTP 200.
+
+Os PCAPs e `pcap-sha256.txt` estão em `/home/admin/luminor-lab/v2-systemd-lab27.wBLasRR0/p2-sdes-aws.J6PUU3tn`. O SHA-256 do caso SDES duplo com troca iniciada pelo chamador é `01c76f16374a6f515447bfbdd0e9fac6cc88029ae58a45f01b372963bbfe37ad`. O da resposta incompatível é `2b65b64d5716be66afd3194e3329091356bab4a03284e6f64eb8d2be3da9a0b8`. O script usa `installer/rtpengine-runtime.py` para carregar o daemon instalado no host dentro do namespace de teste.
+
 Nos modos `reverse-answer-plain`, `reverse-answer-bad-key` e `reverse-answer-empty`, o tronco iniciou o re-INVITE e o chamador aceitou com RTP/AVP, com chave SDES inválida ou sem SDP. O tronco recebeu 488 sem SDP e enviou ACK. O B2BUA enviou ACK ao `200` incompatível e BYE às duas pontas. Em cada captura, o RTPengine recebeu somente a resposta NG da chamada inicial e terminou com zero sessões.
 
 ```bash
