@@ -25,7 +25,9 @@ No PostgreSQL 17.12 real, a fixture reteve o ACK da fila após `COMMIT`, reabriu
 
 O commit privado `f24a1ff` também passou por parada real de um cluster PostgreSQL 17.12 descartável. A fila sincronizou um evento com o banco parado e preservou o arquivo após `pgconn.ConnectError`. Na retomada do mesmo diretório de dados, o replay gravou um evento e uma âncora e removeu a pendência. Duas execuções da suíte de nove testes e `go vet` passaram. O teste usa `LUMINOR_LAB_CDR_PG_LIFECYCLE=1` em ambiente Linux descartável com `initdb` e `pg_ctl`.
 
-A âncora comprova unicidade por nó, geração e sessão. A projeção de duração, cobrança e término, o emissor das engines, a falha de conexão no commit, os alarmes, o RBAC e a exportação seguem na P7. A integração respeita os gates P5–P6.
+O commit privado `23b7922` projeta início, progresso, atendimento, encerramento e perda de observação. A transação PostgreSQL grava o evento junto com o marco da sessão, da perna ou da tentativa. Cada marco usa o menor par de horário observado em microssegundos e sequência, para que empates e eventos tardios produzam o mesmo resultado no replay. Na prova com PostgreSQL 17.12 real, as duas ordens convergiram para 11 eventos e uma sessão. O fim ficou desconhecido após reabrir a fila e passou a ser conhecido com o evento observado. A sessão apresentou 20 s totais e 11 s faturáveis. O SIP 486 ficou na tentativa recusada. Duas execuções concorrentes com detector de corrida, `go vet` e `go test ./...` passaram.
+
+A identidade comercial ainda está restrita a nó, geração e sessão. O emissor das engines, custos e QoS, a falha de conexão no commit, os alarmes, o RBAC e a exportação seguem na P7. A integração respeita os gates P5–P6.
 
 ## Adaptive Media Engine
 
