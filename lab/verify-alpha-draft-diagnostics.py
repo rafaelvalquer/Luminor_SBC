@@ -146,6 +146,52 @@ def check_v2_revision(profile, token):
     assert rejected["rejection"]["reason"] == "egress_caller_id_not_allowed"
     assert rejected["rejection"]["code"] == 403 and not rejected["attempts"]
     print("PASS: persisted group A policy with retry disabled and final Caller ID denial")
+    check_dynamic_group_media(profile, data, token)
+
+
+def check_dynamic_group_media(profile, data, token):
+    route = profile["routing_v2"]["routes"][0]
+    route["a"]["manipulation"]["value"] = "21"
+    base = profile["media_profiles"]["plain"]
+    base["allowed_codecs"] = ["PCMA", "PCMU"]
+    profile["media_profiles"]["pcma"] = {**base, "allowed_codecs": ["PCMA"]}
+    group = profile["route_groups"]["primary"]
+    group.pop("failover")
+    group["strategy"] = "least_cost"
+    first, second = group["members"]
+    first["cost_micros_per_minute"] = 20
+    second.update(cost_micros_per_minute=30, media_profile="pcma", tariffs=[{
+        "prefix": "22", "cost_micros_per_minute": 10,
+        "valid_from": "2026-01-01T00:00:00Z", "valid_until": "2026-02-01T00:00:00Z",
+    }])
+    profile["egress_number_policies"] = {"operator_b": {"b": {"mode": "replace", "manipulation": {
+        "kind": "affix", "source": "normalized", "strip": 0, "prepend": "8", "append": "",
+    }}}}
+    description = "Routing V2 dynamic group media"
+    saved = request("POST", "config/drafts", 201, {"description": description, "profile": profile}, token)
+    revision_id = saved["id"]
+    stored = request("GET", f"config/versions/{revision_id}", 200, token=token)
+    assert stored["profile"]["route_groups"]["primary"]["members"][1]["media_profile"] == "pcma"
+    for at, expected in (
+        (data["at"], ("operator_b", "822040303", "pcma")),
+        ("2026-02-01T00:00:00Z", ("operator_a", "1122040303", "plain")),
+    ):
+        result = request("POST", "routing/simulate-v2", 200, {**data, "revision_id": revision_id, "at": at}, token)
+        decision = result["decision"]
+        attempt, = decision["attempts"]
+        assert result["revision_id"] == revision_id
+        assert (attempt["outbound"], attempt["b"], decision["media_profile"]) == expected, decision
+        assert (decision["profile_sha256"], decision["artifact_sha256"]) == (
+            stored["profile_sha256"], stored["opensips_sha256"],
+        )
+    versions = request("GET", "config/versions", 200, token=token)
+    profile["media_profiles"]["pcma"]["strict_rtp_payloads"] = True
+    rejected = request("POST", "config/drafts", 422, {"description": description, "profile": profile}, token)
+    diagnostic, = rejected["diagnostics"]
+    assert diagnostic["field"] == "routing_v2.routes[0].media_profile"
+    assert request("GET", "config/versions", 200, token=token) == versions
+    assert request("GET", "config/deployments", 200, token=token) == {"active": None, "latest": None}
+    print("PASS: persisted member media and number policy across tariff expiry, with hashes and structured rejection")
 
 
 def main():

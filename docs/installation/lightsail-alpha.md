@@ -74,11 +74,19 @@ O target Alpha ficou habilitado com API, agente e PostgreSQL ativos. O HTTP resp
 
 ## Release com preservação do rascunho em edição
 
-A Lightsail está na release `15bb044d8af51457b13bddd1d23277bd7e6f108c`. A build com `VITE_ROUTING_V2=1` e `VITE_ROUTING_V2_DEPLOY=0` produziu o bundle com SHA-256 `9cfcfc1d63b052182214164fbb92b6cd2d66f8bffcc66ceca6582bd521e43b99`. As duas branches passaram no CI e o bundle passou no [Chromium com banco descartável](../architecture/routing-manager-v2.md#atualização-da-lista-de-revisões).
+A release `15bb044d8af51457b13bddd1d23277bd7e6f108c` implantou a correção de atualização da lista de revisões na Lightsail. A build com `VITE_ROUTING_V2=1` e `VITE_ROUTING_V2_DEPLOY=0` produziu o bundle com SHA-256 `9cfcfc1d63b052182214164fbb92b6cd2d66f8bffcc66ceca6582bd521e43b99`. As duas branches passaram no CI e o bundle passou no [Chromium com banco descartável](../architecture/routing-manager-v2.md#atualização-da-lista-de-revisões).
 
 A instalação sob `aws-suite.lock` preservou os usuários, as credenciais, os hashes das revisões anteriores e o schema 7. O catálogo do backup `20261207T222638Z-b6c4828f8ad7482d9890ef66c34d87261e834728.RoejYKvk` foi lido com `pg_restore --list`. Seu SHA-256 é `7b8aebf195c082ca13df4825c89d24028ba328502f8431622f9025cbec7021de`. Rota padrão, interfaces, nftables, listeners, namespaces, estado e configuração das engines conferiram antes e depois. A VM tinha 583 MiB disponíveis de 939 MiB após a instalação, sem swap.
 
 O target persistente e as três unidades estavam ativos. A API respondeu HTTP 200 no loopback. O smoke validou login, inventário, revisão de demonstração `#12`, simulação `pbx / 7000 → operator_a`, logout 204 e token revogado 401. No túnel SSH, Chromium confirmou que atualizar revisões preserva a origem `#11` e a alteração em edição. A evidência da instalação está em `~/luminor-lab/packages/alpha-15bb044d8af51457b13bddd1d23277bd7e6f108c/deploy.log`.
+
+## Release com perfil de mídia por destino
+
+A release ativa é `919a4b7e845f3b645c5f54cddc219df56d6ae6e8`. A build React, os binários Linux amd64 e o compilador foram distribuídos em um bundle com SHA-256 `97d7251140c9942c4d4e40c978d37cb51368cedebe7490d085be368b60500c7a`. O CI passou nas duas branches. A build mantém `VITE_ROUTING_V2=1` e `VITE_ROUTING_V2_DEPLOY=0`.
+
+Em banco PostgreSQL 17 descartável, a API gravou e retornou o perfil por membro. Na janela da tarifa, a simulação escolheu `operator_b`, B `822040303` e perfil `pcma`. No vencimento, escolheu `operator_a`, B `1122040303` e perfil `plain`. Os hashes coincidiram em ambos os instantes. A API recusou alteração incompatível de filtragem com 422 no campo `routing_v2.routes[0].media_profile`. O Chromium com API e agente reais preservou a ERE aberta durante a atualização do histórico e passou simulação e logout.
+
+A instalação manteve schema 7, contas, credenciais e hashes de todas as revisões anteriores. O backup anterior `20261207T230139Z-15bb044d8af51457b13bddd1d23277bd7e6f108c.XOOiA7Fs` tem SHA-256 `b791efbb9f22887df3f0613364c5a0f30077358d522dfe634615a4b205b85bff` e catálogo legível. O Alpha respondeu 200 em loopback e pelo túnel. A API validou a revisão de demonstração `#13` e o simulador retornou `pbx / 7000 → operator_a`. No Chromium pelo túnel, o editor preservou a revisão `#11` e o nome em edição. O logout devolveu 204 e a sessão revogada recebeu 401. O estado das engines, a rota padrão, as interfaces, os listeners, o firewall e os namespaces conferiram. Havia 560 MiB disponíveis de 939 MiB, sem swap. A instalação está registrada em `~/luminor-lab/packages/alpha-919a4b7e845f3b645c5f54cddc219df56d6ae6e8/deploy.log`.
 
 ## Ensaio de restauração do banco Alpha
 
