@@ -89,6 +89,34 @@ class RoutingNumberSimulationTest(unittest.TestCase):
         checks = [(matches, value), (misses, value)] * 256
         self.assertEqual(match_filters(checks), (True, False) * 256)
 
+    def test_reports_regex_checks_on_discarded_routes(self):
+        caller_filter = number_filter("regex", pattern="^11[0-9]{8}$")
+        called_filter = number_filter("regex", source="original", pattern="^9[0-9]{7}$")
+        plan = read_plan(
+            route("rejected", a=caller_filter, b=called_filter, priority=1),
+            route("fallback", priority=20),
+            route("disabled", a=caller_filter, b=called_filter, enabled=False),
+            route("expired", a=caller_filter, period={"ends_at": "1970-01-01T00:00:01Z"}),
+        )
+        decision = simulate_plan_numbers(plan, "pbx", 2, number("1133334444"), number("22040303"))
+        rows = {row["route_id"]: row for row in decision["evaluations"]}
+        self.assertEqual(decision["selected"], "fallback")
+        self.assertEqual(rows["rejected"], {
+            "route_id": "rejected", "reason": "number_b_mismatch", "expressions": [
+                {"side": "a", "stage": "filter", "expression": "^11[0-9]{8}$", "matched": True},
+                {"side": "b", "stage": "filter", "expression": "^9[0-9]{7}$", "matched": False},
+            ],
+        })
+        for route_id in ("fallback", "disabled", "expired"):
+            self.assertNotIn("expressions", rows[route_id])
+
+        decision = simulate_plan_numbers(plan, "pbx", 2, NumberRepresentations("(11)33334444", None), number("92040303"))
+        rejected = next(row for row in decision["evaluations"] if row["route_id"] == "rejected")
+        self.assertEqual(rejected["reason"], "number_a_mismatch")
+        self.assertEqual(rejected["expressions"], [
+            {"side": "b", "stage": "filter", "expression": "^9[0-9]{7}$", "matched": True},
+        ])
+
     def test_walks_the_canonical_route_order_and_reports_rejection(self):
         canonical = number("22040303")
         a_filter = number_filter("prefix", value="11")

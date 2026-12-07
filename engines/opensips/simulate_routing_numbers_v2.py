@@ -130,6 +130,12 @@ def select_plan_numbers(plan, inbound, instant, a, b):
     selected = None
     for route, result in candidates:
         match_a, match_b = next(matches), next(matches)
+        expressions = []
+        for side, rule, number, matched in (("a", route.a.filter, a, match_a), ("b", route.b.filter, b, match_b)):
+            if rule.kind == "regex" and number.select(rule.source) is not None:
+                trace_regex(expressions, side, "filter")(rule.value, matched)
+        if expressions:
+            result["expressions"] = expressions
         if not match_a:
             result["reason"] = "number_a_mismatch"
         elif not match_b:

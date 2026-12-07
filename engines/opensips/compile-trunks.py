@@ -2730,11 +2730,7 @@ def simulate_v2(profile, inbound, original_a, original_b, instant, call_id=None)
             decision["group"]["tariff"] = {"prefix": tariff.prefix, "valid_from_unix": tariff.start,
                                            "valid_until_unix": tariff.end}
         destinations = [(member.trunk, member.target) for member in members[:1 + route.group.failover_retries]]
-    filters = [
-        {"side": side, "stage": "filter", "expression": rule.value, "matched": True}
-        for side, rule in (("a", route.v2.a.filter), ("b", route.v2.b.filter))
-        if rule.kind == "regex"
-    ]
+    filters = selected[1].get("expressions", [])
     for index, (trunk, target) in enumerate(destinations, start=1):
         attempt_a, attempt_b = egress_a, egress_b
         expressions = primary_expressions

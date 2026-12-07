@@ -426,10 +426,27 @@ def main():
         first_attempt = decision["attempts"][0]
         assert (decision["a"]["egress"], decision["b"]["egress"]) == (first_attempt["a"], first_attempt["b"]), decision
         if ere:
+            filter_trace = {"side": "b", "stage": "filter", "expression": "^7[0-9]{3}$", "matched": True}
+            assert decision["evaluations"] == [
+                {"route_id": "publish-ab", "reason": "selected", "expressions": [filter_trace]},
+            ], decision
             assert first_attempt["expressions"] == [
-                {"side": "b", "stage": "filter", "expression": "^7[0-9]{3}$", "matched": True},
+                filter_trace,
                 {"side": "b", "stage": "egress", "expression": "/^(7[0-9]{3})$/9$1/", "matched": True},
             ], first_attempt
+            discarded = call("POST", "routing/simulate-v2", 200, {
+                "revision_id": candidate["id"], "inbound": "pbx", "number_a": "6000", "number_b": "8000",
+            }, token)["decision"]
+            assert discarded["selected"] is None and discarded["attempts"] == [], discarded
+            assert discarded["evaluations"] == [{
+                "route_id": "publish-ab", "reason": "number_b_mismatch",
+                "expressions": [{**filter_trace, "matched": False}],
+            }], discarded
+            assert discarded["rejection"] == {"code": 404, "reason": "no_matching_route"}, discarded
+            assert (discarded["profile_sha256"], discarded["artifact_sha256"]) == (
+                candidate["profile_sha256"], candidate["opensips_sha256"],
+            ), discarded
+            (out / "routing-v2-discarded-decision.json").write_text(json.dumps(discarded, indent=2) + "\n")
         if group_media:
             assert decision["media_profile"] == "pcma" and decision["group"]["id"] == "tariff-media", decision
             assert decision["group"]["tariff"]["prefix"] == "7", decision
