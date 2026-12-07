@@ -115,6 +115,36 @@ def v2_profile(legacy):
     }
 
 
+def ere_profile(legacy):
+    profile = v2_profile(legacy)
+    profile["routing_v2"]["routes"][0]["b"] = {
+        "filter": {"source": "original", "kind": "regex", "pattern": "^7[0-9]{3}$"},
+        "manipulation": {"source": "original", "kind": "regex", "expression": "/^(7[0-9]{3})$/8$1/"},
+    }
+    profile["egress_number_policies"]["operator_b"]["b"]["manipulation"] = {
+        "source": "original", "kind": "regex", "expression": "/^(7[0-9]{3})$/9$1/",
+    }
+    return profile
+
+
+def reject_invalid_ere(legacy, active, token, configuration):
+    versions = call("GET", "config/versions", 200, token=token)
+    before = configuration.read_bytes()
+    units = ["luminor-sbc-signaling.service", "luminor-sbc-media.service"]
+    command = ["systemctl", "show", "--property=InvocationID,MainPID", *units]
+    generations = subprocess.check_output(command, text=True, timeout=5)
+    invalid = ere_profile(legacy)
+    invalid["routing_v2"]["routes"][0]["b"]["filter"]["pattern"] = "^(7000$"
+    rejected = call("POST", "config/drafts", 422, {"profile": invalid, "description": "Invalid ERE"}, token)
+    fields = [diagnostic["field"] for diagnostic in rejected["diagnostics"]]
+    assert fields == ["routing_v2.routes[0].b.filter.pattern"], rejected
+    assert call("GET", "config/versions", 200, token=token) == versions
+    assert call("GET", "config/deployments", 200, token=token) == {"active": active, "latest": active}
+    assert configuration.read_bytes() == before
+    assert subprocess.check_output(command, text=True, timeout=5) == generations
+    print("PASS: invalid ERE rejected at its field, with active artifact and engines preserved", flush=True)
+
+
 def retry_profile(legacy):
     profile = v2_profile(legacy)
     profile["trunks"][0]["caller_id"]["allowed"].extend(["6200", "6300"])
@@ -179,6 +209,9 @@ def main():
     fixture, configuration, executor, out, *retry = sys.argv[1:]
     manifest = Path(retry[0]) if retry else None
     browser = os.environ.get("LUMINOR_LAB_SYSTEMD_BROWSER") == "1"
+    ere = os.environ.get("LUMINOR_LAB_SYSTEMD_ERE") == "1"
+    if ere and (browser or manifest is not None):
+        raise SystemExit("The ERE scenario requires the standard systemd executor test")
     out = Path(out)
     configuration = Path(configuration)
     legacy = json.loads(Path(fixture).read_text(encoding="utf-8"))
@@ -203,6 +236,10 @@ def main():
             requested = wait_for_browser_request(applied_base, token)
             candidate = call("GET", f"config/versions/{requested['revision_id']}", 200, token=token)
             assert candidate["id"] > seed["id"] and candidate["description"] == "Routing V2 browser draft", candidate
+        elif ere:
+            reject_invalid_ere(legacy, applied_base, token, configuration)
+            wire_call(out / "after-invalid", "192.168.56.30", baseline_decision["selected"]["uri"], "6000")
+            candidate = draft(ere_profile(legacy), "Routing V2 systemd ERE candidate", token)
         elif manifest is None:
             candidate = draft(v2_profile(legacy), "Routing V2 systemd candidate", token)
         else:
@@ -228,6 +265,11 @@ def main():
             assert attempt["from"] == f"<sip:{a}@192.168.56.20>", attempt
         first_attempt = decision["attempts"][0]
         assert (decision["a"]["egress"], decision["b"]["egress"]) == (first_attempt["a"], first_attempt["b"]), decision
+        if ere:
+            assert first_attempt["expressions"] == [
+                {"side": "b", "stage": "filter", "expression": "^7[0-9]{3}$", "matched": True},
+                {"side": "b", "stage": "egress", "expression": "/^(7[0-9]{3})$/9$1/", "matched": True},
+            ], first_attempt
         decision_file = out / "routing-v2-decision.json"
         decision_file.write_text(json.dumps(decision, indent=2) + "\n")
         applied_v2 = publish("publish", candidate, applied_base, executor, configuration, token, requested)

@@ -102,6 +102,22 @@ As três chamadas tiveram 200 pacotes PCMA por ponta, sem duplicatas ou amostras
 
 A primeira tentativa esgotou os 94 MiB de `/run` no `initdb` e foi limpa. A segunda parou por permissão do binário de laboratório após a extração; a terceira passou com a área de trabalho no SSD e os executáveis instalados com modo 0755. O Alpha respondeu HTTP 200 após cada execução. A produção V2 continua aguardando a política de egresso por NAP e a revisão da identidade por tentativa. [CI 47870535441](https://github.com/rafaelvalquer/Luminor_SBC/actions/runs/47870535441) · [CI 47870535641](https://github.com/rafaelvalquer/Luminor_SBC/actions/runs/47870535641)
 
+### Publicação de regra ERE e recusa de rascunho inválido
+
+Com `LUMINOR_LAB_SYSTEMD_ERE=1`, o ensaio padrão `lab/verify-routing-v2-systemd.sh` publicou a revisão legada em PostgreSQL descartável e tentou criar um rascunho com ERE inválida. A API retornou 422 com diagnóstico no filtro B. A listagem de revisões, o estado de implantação, os bytes do artefato e as invocações systemd das engines conferiram antes e depois da recusa. A próxima chamada confirmou A/B `6000/7000` pela mesma rota.
+
+A revisão válida usou ERE no filtro de B, na manipulação da rota e na política de substituição por NAP. O simulador registrou o filtro e a operação da NAP. Os dois hashes conferiram. O executor aplicou a solicitação 202 e o PCAP confirmou A/B `6100/97000` no destino `operator_b`. A precondição antiga do rollback recebeu 409. O rollback autorizado restaurou a revisão legada e A/B `6000/7000`. As quatro chamadas tiveram 200 PCMA por ponta, tons verificados e zero sessões finais.
+
+O ensaio usou o bundle `b6c4828`, os módulos lab26 e RTPengine lab18.1 na Lightsail em fila exclusiva, com configurações projetadas e rede isolada. A preparação precisou dos binários já marcados como executáveis e das unidades systemd da mesma revisão no staging. Rota, interfaces, listeners, firewall, PIDs dos serviços persistentes e configuração do host conferiram. O Alpha respondeu HTTP 200. Evidências em `~/luminor-lab/packages/p6-systemd-ere-72420f8/verified.RcQfmvY3/cycle`.
+
+| Artefato | SHA-256 |
+| --- | --- |
+| `baseline/call.pcap` | `cdc2167648ac104304cf44d71e6946a359e9192a02e2da52208ad39cb7977906` |
+| `after-invalid/call.pcap` | `a836a47306965c674f4607c74c4123cf4631609032ed523aae3ec8de29f1cbed` |
+| `candidate/call.pcap` | `54d51d225dbc0bb5b85c8ab36255d6a2e08205b02851c821ea92acfc00e87b33` |
+| `rollback/call.pcap` | `6ab2d481342206edd2607e5473f61dca4984ae4975ad13952291ab91b24db4df` |
+| `deployment-state.json` | `25b8f72ab1a5c3513824d45a5f577b0cc463478bfe9760a1722d9c9572acfffc` |
+
 ### Publicação e restauração pelo navegador
 
 O ensaio `run-04` usou o bundle de `1172fe9` com as duas flags do editor, OpenSIPS 3.6.10 com módulos lab26, RTPengine lab18.1 e PostgreSQL 17 descartável na Lightsail. O Chromium no Windows entrou pelo SSH, com um socket Unix de modo 0600 no servidor e o túnel restrito a `127.0.0.1:19090`. O banco e a API de teste rodaram no namespace sem rota padrão. O ensaio usou uma senha aleatória descartável em memória.
