@@ -21,11 +21,13 @@ strict_unsupported=${LUMINOR_LAB_P2_STRICT_UNSUPPORTED:-0}
 [[ $strict_unsupported == 0 ||
     ( $strict_unsupported == 1 && $strict_payloads == 1 && $dtmf == probe-strip && -z $candidate ) ]] || exit 2
 mixed_info_leg=
+mixed_failover=${LUMINOR_LAB_P2_DTMF_FAILOVER:-0}
 reinvite_from=${LUMINOR_LAB_P2_DTMF_REINVITE_FROM:-}
 case "$dtmf" in
     mixed-caller) mixed_info_leg=caller ;;
     mixed-callee) mixed_info_leg=callee ;;
 esac
+[[ $mixed_failover == 0 || ( $mixed_failover == 1 && -n $mixed_info_leg ) ]] || exit 2
 reinvite=()
 if [[ -n $reinvite_from ]]; then
     [[ -n $mixed_info_leg && ( $reinvite_from == caller || $reinvite_from == callee ) ]] || exit 2
@@ -149,6 +151,7 @@ fi
 for address in 192.168.56.10 192.168.56.20 "$uas_ip" 192.168.56.40; do
     ip address add "$address/32" dev lo
 done
+if [[ $mixed_failover == 1 ]]; then ip address add 192.168.56.32/32 dev lo; fi
 if [[ $p2_caps == 1 || $p2_global_caps != 0 || $p2_route_check != 0 || $p2_sessions == 1 || $p2_codec_quota == 1 ]] ||
    { ((${#limits[@]})) && [[ -n ${LUMINOR_LAB_P1_NUMBER:-} ]]; }; then
     ip address add 192.168.56.41/32 dev lo
@@ -220,7 +223,7 @@ fi
 cp lab/sipp/p0-*.xml "$out/"
 if [[ -n ${LUMINOR_LAB_P1_NUMBER:-} ]]; then
     python3 - "$transport" "$out/profile.json" "$dtmf" "$p2_limits" "$sip_info" "$strict_payloads" \
-        "$p2_caps" "$p2_sessions" "$p2_group_slots" "$p2_global_caps" "$p2_route_check" "$number" <<'PY'
+        "$p2_caps" "$p2_sessions" "$p2_group_slots" "$p2_global_caps" "$p2_route_check" "$number" "$mixed_failover" <<'PY'
 import json
 from pathlib import Path
 import sys
@@ -233,6 +236,16 @@ if sys.argv[3] in ('mixed-caller', 'mixed-callee'):
         'allowed_codecs': ['PCMA'], 'dtmf_info_leg': sys.argv[3].split('-')[1]}}
     for route in profile['routes']:
         route['media_profile'] = 'g711'
+    if sys.argv[13] == '1':
+        route = next(route for route in profile['routes'] if route['number'] == sys.argv[12])
+        final = route.pop('outbound')
+        profile['trunks'].append({'id': 'unavailable', 'direction': 'outbound',
+                                  'address': '192.168.56.32', 'port': 5060, 'transport': sys.argv[1]})
+        profile['route_groups'] = {'dtmf_retry': {'strategy': 'priority', 'currency': 'BRL', 'members': [
+            {'trunk': 'unavailable', 'priority': 1, 'cost_micros_per_minute': 10},
+            {'trunk': final, 'priority': 2, 'cost_micros_per_minute': 10},
+        ], 'failover': {'retries': 1, 'responses': [503]}}}
+        route['route_group'] = 'dtmf_retry'
 elif sys.argv[3]:
     profile['media_profiles'] = {'g711': {'caller': 'rtp', 'callee': 'rtp',
         'allowed_codecs': ['PCMA', 'PCMU'], 'preferred_codecs': ['PCMA'],
@@ -576,6 +589,12 @@ tcpdump --immediate-mode -ni lo -U -s 0 -w "$out/call.pcap" "$capture_filter" > 
 capture=$!
 pids+=("$capture")
 cd -- "$out"
+if [[ $mixed_failover == 1 ]]; then
+    sipp -sf "$repo/lab/sipp/p5-failover-primary.xml" -i 192.168.56.32 -p 5060 \
+        "${sipp_transport[@]}" -m 1 -l 1 -timeout 15s -timeout_error > primary.log 2>&1 &
+    primary=$!
+    pids+=("$primary")
+fi
 sipp -sf "$uas" -i "$uas_ip" -p 5060 -mi "$uas_ip" "${sipp_transport[@]}" \
     "${uas_pcap_port[@]}" -min_rtp_port 22000 -max_rtp_port 22001 -m 1 -l 1 -trace_msg -trace_err \
     -timeout 30s -timeout_error > uas.log 2>&1 &
@@ -670,6 +689,7 @@ if ((${#limits[@]})); then
 fi
 wait "$caller"
 wait "$receiver"
+if [[ $mixed_failover == 1 ]]; then wait "$primary"; fi
 python3 "$repo/lab/rtpengine_ng.py" list > sessions-after.json
 if [[ $p2_caps == 1 || $p2_global_caps != 0 || $p2_route_check != 0 || $p2_sessions == 1 ]]; then
     python3 -c 'import json, sys; assert not json.load(sys.stdin)["calls"]' < sessions-after.json
@@ -821,6 +841,7 @@ if [[ $withdraw_event == 1 ]]; then info_check=(--withdraw-telephone-event); fi
 if [[ $sip_info == 1 ]]; then info_check=(--verify-info); fi
 if [[ $dtmf == to-info ]]; then info_check=(--verify-info-from-rtp); fi
 if [[ -n $mixed_info_leg ]]; then info_check=(--mixed-info-leg "$mixed_info_leg" "${reinvite[@]}"); fi
+if [[ $mixed_failover == 1 ]]; then info_check+=(--retry-primary 192.168.56.32); fi
 python3 "$repo/lab/sipp/check-sip-dialogs.py" call.pcap --uas "$uas_ip" "${info_check[@]}" | tee dialogs.txt
 if [[ $sip_info != 0 ]]; then
     python3 -c 'import json, sys; assert not json.load(sys.stdin)["calls"]' < sessions-after.json

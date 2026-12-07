@@ -98,7 +98,25 @@ def check_info_from_rtp(capture, uac, sbc, uas, inbound, outbound):
         raise ValueError("expected one INFO and one matching 200 per B2BUA dialog")
 
 
-def check_mixed_info(capture, info, sbc, rtp, dialog, info_leg, reinvite_from=None):
+def check_retry_primary(capture, rows, sbc, primary, alternate, inbound, outbound):
+    invites = read_signaling(capture, display_filter=f'ip.src == {sbc} && sip.Method == "INVITE" && !sip.to.tag')
+    attempts = list(dict.fromkeys(tuple(row) for row in invites))
+    if len(attempts) != 2 or [attempt[1] for attempt in attempts] != [primary, alternate]:
+        raise ValueError("expected only the primary and alternate initial INVITEs in order")
+    _, _, call_id, seq, _, _ = attempts[0]
+    if not call_id or not seq or call_id in (inbound, outbound) or attempts[1][2] != outbound:
+        raise ValueError("unexpected dialog identity on DTMF failover")
+    reply = [primary, sbc, call_id, seq, "INVITE", "503"]
+    ack = [sbc, primary, call_id, seq, "ACK", ""]
+    if (reply not in rows or rows.index(reply) > rows.index(list(attempts[1])) or
+            ack not in rows[rows.index(reply) + 1:]):
+        raise ValueError("expected primary 503 before the alternate INVITE and a matching ACK")
+    if read_signaling(capture, ("frame.number",), f"ip.addr == {primary} && udp && !sip"):
+        raise ValueError("unexpected UDP media on the failed primary")
+    print("PASS: primary 503 acknowledged, mixed DTMF on the alternate")
+
+
+def check_mixed_info(capture, info, sbc, rtp, dialog, info_leg, reinvite_from=None, retry_primary=None):
     rows = read_signaling(capture, FIELDS + ("sip.Content-Type", "sip.msg_body"),
                           'sip.CSeq.method == "INFO" && ip')
     sent_digit, sent_duration, received_digit, received_duration = (
@@ -123,12 +141,14 @@ def check_mixed_info(capture, info, sbc, rtp, dialog, info_leg, reinvite_from=No
     expected_sdp = [[rtp, sbc, "INVITE", ""], [sbc, rtp, "INVITE", "200"]] if info_leg == "callee" else [
         [sbc, rtp, "INVITE", ""], [rtp, sbc, "INVITE", "200"]
     ]
+    if retry_primary and info_leg == "caller":
+        expected_sdp.append([sbc, retry_primary, "INVITE", ""])
     if reinvite_from:
         source, destination = (sbc, rtp) if reinvite_from == info_leg else (rtp, sbc)
         expected_sdp.extend([[source, destination, "INVITE", ""], [destination, source, "INVITE", "200"]])
     if sorted(sdp) != sorted(expected_sdp):
         raise ValueError(f"unexpected telephone-event negotiation: {sdp}")
-    print(f"PASS: INFO and matching 200 only on the {info_leg} dialog, telephone-event only on the other leg")
+    print(f"PASS: INFO and matching 200 only on the {info_leg} dialog. SDP matches the media policy")
 
 
 def check_reinvite_media(capture, uac, sbc, uas, initiator):
@@ -185,11 +205,14 @@ def main():
     info.add_argument("--mixed-info-leg", choices=("caller", "callee"))
     info.add_argument("--withdraw-telephone-event", action="store_true")
     parser.add_argument("--reinvite-from", choices=("caller", "callee"))
+    parser.add_argument("--retry-primary", type=IPv4Address)
     args = parser.parse_args()
     if len({args.uac, args.sbc, args.uas}) != 3:
         parser.error("use three distinct IPv4 addresses")
     if args.reinvite_from and not args.mixed_info_leg:
         parser.error("--reinvite-from requires --mixed-info-leg")
+    if args.retry_primary and (not args.mixed_info_leg or args.retry_primary in {args.uac, args.sbc, args.uas}):
+        parser.error("--retry-primary requires mixed DTMF and a distinct IPv4 address")
     try:
         rows = read_signaling(args.capture)
         uac, sbc, uas = str(args.uac), str(args.sbc), str(args.uas)
@@ -200,14 +223,17 @@ def main():
         outbound = check_leg(rows, sbc, uas, egress_origin, "8" if args.reinvite_from == "callee" else None)
         if inbound == outbound:
             raise ValueError("expected distinct SIP Call-IDs")
+        retry_primary = str(args.retry_primary) if args.retry_primary else None
+        if retry_primary:
+            check_retry_primary(args.capture, rows, sbc, retry_primary, uas, inbound, outbound)
         if args.verify_info:
             check_info(args.capture, str(args.uac), str(args.sbc), str(args.uas), inbound, outbound)
         if args.verify_info_from_rtp:
             check_info_from_rtp(args.capture, str(args.uac), str(args.sbc), str(args.uas), inbound, outbound)
         if args.mixed_info_leg == "caller":
-            check_mixed_info(args.capture, uac, sbc, uas, inbound, "caller", args.reinvite_from)
+            check_mixed_info(args.capture, uac, sbc, uas, inbound, "caller", args.reinvite_from, retry_primary)
         elif args.mixed_info_leg == "callee":
-            check_mixed_info(args.capture, uas, sbc, uac, outbound, "callee", args.reinvite_from)
+            check_mixed_info(args.capture, uas, sbc, uac, outbound, "callee", args.reinvite_from, retry_primary)
         if args.reinvite_from:
             check_reinvite_media(args.capture, uac, sbc, uas, uac if args.reinvite_from == "caller" else uas)
         if args.withdraw_telephone_event:

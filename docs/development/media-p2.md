@@ -480,7 +480,15 @@ sudo env LUMINOR_LAB_MODULE_DIR="$modules" LUMINOR_LAB_COLLECT_BASELINE=0 \
   bash lab/run-p0-isolated.sh pcma /var/tmp/luminor-p2-mixed-caller
 ```
 
-Para testar o tronco com SIP INFO, use `LUMINOR_LAB_P2_DTMF=mixed-callee`. Para TCP, acrescente `LUMINOR_LAB_P1_TRANSPORT=tcp`. Use um diretório novo em cada execução. O cenário foi validado em rota direta RTP/AVP com Debian 13.7 amd64. A matriz mantém pendentes os perfis mistos com SDES ou failover e a repetição na VM.
+Para testar o tronco com SIP INFO, use `LUMINOR_LAB_P2_DTMF=mixed-callee`. Para TCP, acrescente `LUMINOR_LAB_P1_TRANSPORT=tcp`. Use um diretório novo em cada execução. O cenário inicial foi validado em rota direta RTP/AVP com Debian 13.7 amd64.
+
+### DTMF misto após 503 na Lightsail
+
+`LUMINOR_LAB_P2_DTMF_FAILOVER=1` acrescenta um tronco primário sintético em `192.168.56.32` àquele perfil. Ele retorna 503. O verificador exige a resposta do primário antes do INVITE alternativo, ACK com Call-ID e CSeq correspondentes e ausência de UDP de mídia ou INFO nessa perna. A oferta inicial ao primário segue a mesma política DTMF do egresso. O verificador preserva a validação estrita da oferta e das respostas do diálogo atendido.
+
+Na Lightsail, os módulos lab27v2test1 extraídos e o RTPengine lab18.1 completaram quatro chamadas pós-503 em UDP e TCP e um controle direto. As chamadas cobriram INFO no chamador e no tronco, e duas trocaram de porta por re-INVITE. SIP INFO e RFC 4733 preservaram 5 com 120 ms e 9 com 240 ms, o áudio PCMA foi confirmado pelos tons e a lista NG ficou vazia após BYE. A reanálise recusou deliberadamente uma expectativa com endereço primário errado. Os snapshots do host conferiram e o Alpha respondeu HTTP 200.
+
+Os PCAPs e o manifesto estão em `/home/admin/luminor-lab/v2-systemd-lab27.wBLasRR0/p2-dtmf-failover.Pk2nnRfy`. SHA-256 da chamada TCP com INFO no chamador e re-INVITE `5d8649a5a427063d27417416a30b757e3fe5ce7f6436d5ae9722ccd6fb197c31`. O ensaio usa RTP/AVP, com a troca de porta antes da janela de áudio e DTMF do fixture.
 
 | Diretório no contêiner | SHA-256 de `call.pcap` |
 | --- | --- |
