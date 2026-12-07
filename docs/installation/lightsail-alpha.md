@@ -106,9 +106,15 @@ No Chromium pelo túnel SSH, o rascunho demonstrativo `#16` derivado de `#11` ex
 
 ## Release com credencial de coleta
 
-A release ativa é `8bf0983f4bd9fafd7a3e44080ce5bee3c83f6840`. O bundle tem SHA-256 `d660fdf3a6740a36cab4c2831b2523119fd7be62df426f96159db99742f525d1`. O CI passou nas duas branches. O serviço persistente começou com a credencial de serviço desabilitada. A API respondeu HTTP 200 no loopback e HTTP 401 no scrape sem autenticação. O smoke confirmou login, inventário, revisão `#17`, validação, simulação e logout com revogação. [Execução 47946772274](https://github.com/rafaelvalquer/Luminor_SBC/actions/runs/47946772274) · [Execução 47946772586](https://github.com/rafaelvalquer/Luminor_SBC/actions/runs/47946772586)
+A release `8bf0983f4bd9fafd7a3e44080ce5bee3c83f6840` adicionou a credencial de mídia. O bundle tem SHA-256 `d660fdf3a6740a36cab4c2831b2523119fd7be62df426f96159db99742f525d1`. O CI passou nas duas branches. O serviço persistente começou com a credencial de serviço desabilitada. A API respondeu HTTP 200 no loopback e HTTP 401 no scrape sem autenticação. O smoke confirmou login, inventário, revisão `#17`, validação, simulação e logout com revogação. [Execução 47946772274](https://github.com/rafaelvalquer/Luminor_SBC/actions/runs/47946772274) · [Execução 47946772586](https://github.com/rafaelvalquer/Luminor_SBC/actions/runs/47946772586)
 
 Contas, credenciais, hashes das revisões e schema 7 conferiram. O backup anterior tem SHA-256 `8874c9eb02818c1b5950e4e6c44ee0486f4d1fbd719bc1ef193a1a02fbb61c2a` e catálogo legível. O snapshot de rede e das engines conferiu. A VM tinha 563 MiB disponíveis de 939 MiB, sem swap. A instalação está registrada em `~/luminor-lab/packages/alpha-8bf0983f4bd9fafd7a3e44080ce5bee3c83f6840/deploy.log`.
+
+## Release com métricas Linux
+
+A release ativa `81bac4f33774520903667e23a6c62e0f891296ab` inclui as métricas Linux coletadas pelo Node Agent. O bundle tem SHA-256 `790e8890f434d5082dade4698810fbb9fdbf0b3df31cc6b90e0299e51b62d187`. O CI passou nas duas branches. O Node Agent persistente respondeu no socket Unix com memória e interfaces enquanto as engines estavam paradas. As rotas Linux e de mídia recusaram requisições sem autenticação e a credencial Linux continuou desabilitada. A API respondeu HTTP 200 no loopback e validou a revisão de demonstração `#18`. [Execução 47948485665](https://github.com/rafaelvalquer/Luminor_SBC/actions/runs/47948485665) · [Execução 47948485786](https://github.com/rafaelvalquer/Luminor_SBC/actions/runs/47948485786)
+
+O sistema manteve usuários, credenciais, hashes de revisões anteriores e schema 7. O backup legível tem SHA-256 `cfbd99096b55961b1fdee698eb99edbbe99a9b0393ec0fdbb1b213ea6a9d39d0`. O snapshot do host conferiu. A VM tinha 564 MiB disponíveis de 939 MiB, sem swap. O log está em `~/luminor-lab/packages/alpha-81bac4f33774520903667e23a6c62e0f891296ab/deploy.log`.
 
 ## Coleta de métricas pelo Prometheus
 

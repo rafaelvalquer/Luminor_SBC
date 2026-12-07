@@ -25,7 +25,15 @@ A Management API expõe `GET /api/v1/media/metrics` no endpoint de loopback já 
 
 O bundle `8bf0983` passou com detector de corrida, `go vet`, 50 regressões Python e revisão defensiva independente. Na Lightsail, uma unidade transitória carregou o segredo descartável com `LoadCredential=` dentro do namespace de teste. O modo `LUMINOR_LAB_SYSTEMD_METRICS_CREDENTIAL=1` observou `0 → 1 → 0` sessões e o aumento de 400 pacotes após BYE. O token do coletor continuou válido após o logout, e o stream humano encerrou após a revogação. Token incorreto e uso do token de coleta em stream, sessões, rede, revisões e logout receberam 401. A unidade foi descarregada, o snapshot do host conferiu e o Alpha respondeu HTTP 200.
 
-Em `~/luminor-lab/packages/p7-collector-8bf0983/verified/collector`, o SHA-256 de `metrics.json` é `f205dfee12953c30cee816ad69c05e8717a7fb7b1a24979d2363e106e48cab88` e o de `call.pcap` é `7aee2e4335f97722b19f6c5c302b82802db55b347a16d058ef39057c7c32d5d1`. O ensaio validou o endpoint com um consumidor de teste. As métricas SIP, Linux, filas, perdas e retenção previstas no plano continuam em desenvolvimento.
+Em `~/luminor-lab/packages/p7-collector-8bf0983/verified/collector`, o SHA-256 de `metrics.json` é `f205dfee12953c30cee816ad69c05e8717a7fb7b1a24979d2363e106e48cab88` e o de `call.pcap` é `7aee2e4335f97722b19f6c5c302b82802db55b347a16d058ef39057c7c32d5d1`. O ensaio validou o endpoint com um consumidor de teste.
+
+### Métricas Linux
+
+O Node Agent lê `/proc/stat`, `/proc/meminfo` e `/proc/net/dev`. O cache de cinco segundos limita a leitura concorrente. A rota `GET /api/v1/system/metrics` expõe CPU e memória do host e bytes por interface no namespace do agente. A autorização exige `network:read` ou uma credencial Linux própria. As duas credenciais de coleta mantêm escopos independentes. [Configuração](docs/installation/lightsail-alpha.md#métricas-linux)
+
+O candidato `81bac4f` passou revisão independente, detector de corrida, `go vet` e 50 testes Python. Na Lightsail, a suíte com `LUMINOR_LAB_SYSTEMD_METRICS_CREDENTIAL=1` confirmou avanços nos ticks de CPU e nos bytes de `lo`, o mesmo total de memória de `/proc/meminfo` e ausência de interfaces do host no namespace. O delta de `lo` inclui todo o tráfego local da suíte, inclusive PostgreSQL e HTTP. A API recusou tokens trocados e a sessão revogada com 401, e a conta viewer com 403. As regressões SIP, PCMA, SSE, publicação e rollback passaram. O SHA-256 de `~/luminor-lab/packages/p7-linux-81bac4f/verified/linux-statistics.json` é `6c28a9103b9e616d4ef837a929b75ad6e16a68c0e72b21a65b5d2d046e40b262`.
+
+As métricas SIP, filas, perdas e retenção previstas no plano continuam em desenvolvimento.
 
 O bundle `ccc8d5b` com SHA-256 `43d473e50a7666745be8f34234c5a506e45e82a56b24ed107ebd20f443b6dfdc` passou com `LUMINOR_LAB_SYSTEMD_MEDIA_METRICS=1` em `lab/verify-routing-v2-systemd.sh`. A Lightsail usou API, Node Agent e PostgreSQL descartáveis com fila exclusiva. Na chamada SIPp com 200 PCMA por ponta, a API mostrou sessões `0 → 1 → 0` e pacotes acumulados `0 → 392 → 400`. Sem sessão a API devolveu 401, para viewer devolveu 403 e após logout voltou a 401. Publicação e rollback da revisão de controle passaram. A comparação de rota, interfaces, firewall, listeners e namespaces conferiu. O Alpha persistente respondeu HTTP 200.
 
