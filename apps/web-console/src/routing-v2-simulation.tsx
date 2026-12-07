@@ -10,11 +10,12 @@ type EvaluatedExpression = {
   expression: string;
   matched: boolean;
 };
+type FilterExpression = Omit<EvaluatedExpression, "stage"> & { stage: "filter" };
 type Decision = {
   a: Numbers;
   b: Numbers;
   selected: string | null;
-  evaluations: { route_id: string; reason: string }[];
+  evaluations: { route_id: string; reason: string; expressions?: FilterExpression[] }[];
   attempts: { outbound: string; uri: string; from: string; a: string; b: string; attempt: number; expressions?: EvaluatedExpression[] }[];
   blocked_attempt?: { attempt: number; outbound: string; reason: string; field: string; message: string };
   evaluated_at_unix: number;
@@ -52,6 +53,17 @@ function NumberResult({ side, numbers }: { side: string; numbers: Numbers }) {
   );
 }
 
+function ExpressionTrace({ expressions }: { expressions: EvaluatedExpression[] }) {
+  return (
+    <dl>{expressions.map(({ side, stage, expression, matched }) => (
+      <div key={`${side}-${stage}`}>
+        <dt>{expressionStage[stage]} · {side.toUpperCase()}</dt>
+        <dd><code>{expression}</code> · {matched ? "Correspondência" : "Sem correspondência"}</dd>
+      </div>
+    ))}</dl>
+  );
+}
+
 function DecisionResult({ decision, route }: { decision: Decision; route: Profile["routing_v2"] }) {
   const selected = route?.routes.find(({ id }) => id === decision.selected);
   return (
@@ -81,8 +93,9 @@ function DecisionResult({ decision, route }: { decision: Decision; route: Profil
       </dl>}
       <details className="route-examples" open>
         <summary>Rotas avaliadas</summary>
-        <dl>{decision.evaluations.map(({ route_id, reason }) => <div key={route_id}>
+        <dl>{decision.evaluations.map(({ route_id, reason, expressions }) => <div key={route_id}>
           <dt>{route_id}</dt><dd>{reasons[reason] ?? reason}</dd>
+          {!!expressions?.length && <dd><ExpressionTrace expressions={expressions} /></dd>}
         </div>)}</dl>
       </details>
       {decision.attempts.length > 0 && <details className="route-examples" open>
@@ -90,12 +103,7 @@ function DecisionResult({ decision, route }: { decision: Decision; route: Profil
         <ol>{decision.attempts.map(({ attempt, outbound, uri, from, a, b, expressions }) => <li key={attempt}>
           <strong>{outbound}</strong> <code>{uri}</code> <span>A {a} · B {b}</span>
           <p>From <code>{from}</code></p>
-          {!!expressions?.length && <dl>{expressions.map(({ side, stage, expression, matched }) => (
-            <div key={`${side}-${stage}`}>
-              <dt>{expressionStage[stage]} · {side.toUpperCase()}</dt>
-              <dd><code>{expression}</code> · {matched ? "Correspondência" : "Sem correspondência"}</dd>
-            </div>
-          ))}</dl>}
+          {!!expressions?.length && <ExpressionTrace expressions={expressions} />}
         </li>)}</ol>
       </details>}
       {decision.blocked_attempt && <div className="notice">

@@ -112,9 +112,13 @@ class RoutingNumberSimulationTest(unittest.TestCase):
 
         decision = simulate_plan_numbers(plan, "pbx", 2, NumberRepresentations("(11)33334444", None), number("92040303"))
         rejected = next(row for row in decision["evaluations"] if row["route_id"] == "rejected")
+        self.assertEqual(rejected, {"route_id": "rejected", "reason": "number_a_mismatch"})
+
+        decision = simulate_plan_numbers(plan, "pbx", 2, number("2133334444"), number("92040303"))
+        rejected = next(row for row in decision["evaluations"] if row["route_id"] == "rejected")
         self.assertEqual(rejected["reason"], "number_a_mismatch")
         self.assertEqual(rejected["expressions"], [
-            {"side": "b", "stage": "filter", "expression": "^9[0-9]{7}$", "matched": True},
+            {"side": "a", "stage": "filter", "expression": "^11[0-9]{8}$", "matched": False},
         ])
 
     def test_walks_the_canonical_route_order_and_reports_rejection(self):

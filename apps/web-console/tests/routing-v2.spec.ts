@@ -520,3 +520,43 @@ test("mostra as expressões avaliadas na tentativa correspondente", async ({ pag
   await expect(alternate).toContainText("/^55([0-9]{8})$/$1/ · Sem correspondência");
   await expect(alternate).not.toContainText("11$1");
 });
+
+test("mostra o rastreio ERE das rotas descartadas sem atribuir filtros não avaliados", async ({ page }) => {
+  await openManager(page, { persisted: true, override: async (path, route) => {
+    if (path !== "/api/v1/routing/simulate-v2") return false;
+    await route.fulfill({ json: { revision_id: 12, decision: {
+      selected: null,
+      evaluations: [
+        { route_id: "filtrada-a", reason: "number_a_mismatch", expressions: [
+          { side: "a", stage: "filter", expression: "^7000$", matched: false },
+        ] },
+        { route_id: "filtrada-b", reason: "number_b_mismatch", expressions: [
+          { side: "a", stage: "filter", expression: "^6000$", matched: true },
+          { side: "b", stage: "filter", expression: "^[0-9]{9}$", matched: false },
+        ] },
+        { route_id: "inativa", reason: "disabled" },
+      ],
+      a: { original: "6000", normalized: "6000", egress: null },
+      b: { original: "22040303", normalized: "22040303", egress: null },
+      attempts: [], rejection: { code: 404, reason: "no_matching_route" },
+      profile_sha256: base.profile_sha256, artifact_sha256: base.opensips_sha256,
+    } } });
+    return true;
+  } });
+  await page.getByLabel("NAP Origem da simulação").selectOption("pbx");
+  await page.getByLabel("Número A recebido").fill("6000");
+  await page.getByLabel("Número B recebido").fill("22040303");
+  await page.getByRole("button", { name: "Simular revisão" }).press("Enter");
+  await expect(page.getByText("Nenhuma rota selecionada.")).toBeVisible();
+  const evaluations = page.locator("details").filter({ hasText: "Rotas avaliadas" });
+  const rows = evaluations.locator(":scope > dl > div");
+  await expect(rows.locator(":scope > dt")).toHaveText(["filtrada-a", "filtrada-b", "inativa"]);
+  await expect(rows.nth(0)).toContainText("Filtro A sem correspondência");
+  await expect(rows.nth(0)).toContainText("^7000$ · Sem correspondência");
+  await expect(rows.nth(0)).not.toContainText("Filtro da rota · B");
+  await expect(rows.nth(1)).toContainText("Filtro B sem correspondência");
+  await expect(rows.nth(1)).toContainText("^6000$ · Correspondência");
+  await expect(rows.nth(1)).toContainText("^[0-9]{9}$ · Sem correspondência");
+  await expect(rows.nth(2)).toContainText("Rota desativada");
+  await expect(rows.nth(2).locator("dl")).toHaveCount(0);
+});
