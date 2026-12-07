@@ -567,7 +567,27 @@ sudo env LUMINOR_LAB_MODULE_DIR="$modules" LUMINOR_LAB_COMPILED=1 \
   bash lab/verify-p5-failover.sh /var/tmp/luminor-dtmf-sdes-failover-caller
 ```
 
-Na Lightsail, execute sob `aws-suite.lock`. Para INFO no tronco, use `callee` e um diretório novo. Permanecem pendentes a mesma combinação com re-INVITE iniciado pelo tronco e os perfis assimétricos com SDES em apenas uma perna.
+Na Lightsail, execute sob `aws-suite.lock`. Para INFO no tronco, use `callee` e um diretório novo.
+
+### Re-INVITE pelo tronco e SDES assimétrico
+
+No contêiner e na Lightsail, foram exercitados dez cenários após dois 503 com ACK correlacionado. Com re-INVITE iniciado pelo tronco, o ensaio usou SDES nas duas pernas, apenas no chamador e apenas no tronco. Com re-INVITE iniciado pelo chamador, repetiu os dois perfis assimétricos. Cada combinação foi executada com SIP INFO em cada posição.
+
+O PCAP correlacionou oferta, 200 e ACK no mesmo diálogo e registrou PCMA transmitido pela porta antiga durante a oferta. As novas portas receberam 200 pacotes PCMA por ponta, com os tons em todas as 20 janelas. Os terminais autenticaram as pernas SDES e verificaram a origem e os pacotes na perna RTP/AVP. Os dígitos 5/120 ms e 9/240 ms passaram nos dois métodos, o SIP INFO na perna RFC 4733 recebeu 488 e o BYE deixou zero sessões NG. Somente o SBC e o alternativo selecionado participaram da mídia de saída.
+
+Um cenário assimétrico apresentou dois pacotes da série antiga na porta nova durante a transição. O ensaio marca o início da nova série no payload PCMA para delimitar os 200 pacotes medidos. A validação usa a sequência do pacote marcado. O controle local reordenou um pacote antigo após a marca e retirou o último pacote novo. O verificador recusou a série incompleta.
+
+As capturas finais e os arquivos `rekey-in-flight.tsv`, `retry-transactions.tsv` e `sessions-after.json` estão em `~/luminor-lab/packages/p2-dtmf-asymmetric-9a22e44/anchored-*`, com manifesto `anchored-pcap-sha256.txt`. OpenSIPS lab26 e RTPengine lab18.1 foram usados na Lightsail. Rota padrão, interfaces, nftables, listeners, namespaces e configuração das engines conferiram antes e depois. O Alpha `9a22e44` manteve os PIDs administrativos e respondeu HTTP 200 após a matriz. A captura contém o SDP de laboratório com chaves efêmeras.
+
+| Caso da repetição final | SHA-256 de `call.pcap` |
+| --- | --- |
+| `anchored-reverse-change-11-caller` | `5057bf3f6733dbc66e7cc931657eea1246de1def3d2a9bc859b9d81f39c0f89f` |
+| `anchored-reverse-change-10-caller` | `7798b96ddb72360fa9329fe047191ac19781dda59d096a9c8e7abdd3c88c9038` |
+| `anchored-reverse-change-01-callee` | `251355f65f418a904d8d1d6bafa60c9f27ceb256718ea437c87d9568aa20f97e` |
+| `anchored-compatible-change-10-callee` | `c67d2a0aa43efd94bde4bafc1e994b0cdf7abb1f8442f9c40f5fbe653e6d198f` |
+| `anchored-compatible-change-01-caller` | `e4c434082f58a6882b9a8bc2cd2d686c4b6c920014460cf1abeae60ad2ffbace` |
+
+Para repetir a partir do comando anterior, use `LUMINOR_LAB_SDES_REINVITE=reverse-change` para o tronco iniciar. Os flags `LUMINOR_LAB_SDES_CALLER` e `LUMINOR_LAB_SDES_CALLEE` selecionam as pernas seguras. Use `1/0` para SDES no chamador ou `0/1` para SDES no tronco.
 
 ### Filtragem estrita de payload RTP
 

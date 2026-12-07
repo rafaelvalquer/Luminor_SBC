@@ -83,9 +83,9 @@ transport=${LUMINOR_LAB_SIP_TRANSPORT:-udp}
 caller_id=${LUMINOR_LAB_VERIFY_CALLER_ID:-0}
 dtmf_info_leg=${LUMINOR_LAB_SDES_DTMF_INFO_LEG:-}
 [[ -z $dtmf_info_leg || ( ( $dtmf_info_leg == caller || $dtmf_info_leg == callee ) &&
-    $transport == tls && $sdes == 1 && $sdes_caller == 1 && $caller_id == 0 &&
+    $transport == tls && ( $sdes == 1 || $sdes_caller == 1 ) && $caller_id == 0 &&
     ${LUMINOR_LAB_REJECT_SDES_ANSWER:-0} == 0 &&
-    ( $reinvite == 0 || $reinvite == compatible-change ) ) ]] || exit 2
+    ( $reinvite == 0 || $reinvite == compatible-change || $reinvite == reverse-change ) ) ]] || exit 2
 routing_v2=${LUMINOR_LAB_ROUTING_V2:-0}
 nap_b_retry=${LUMINOR_LAB_NAP_B_RETRY:-0}
 [[ $nap_b_retry == 0 || ( $nap_b_retry == 1 && $routing_v2 == 1 && $retries == 2 && $status == 503 ) ]]
@@ -170,7 +170,7 @@ if retries == 2:
                                                            "cost_micros_per_minute": 10})
 for trunk in profile["trunks"]:
     trunk["transport"] = sys.argv[4]
-    if dtmf_info_leg == "caller" and trunk["id"] == "pbx":
+    if (dtmf_info_leg == "caller" or (dtmf_info_leg and os.environ.get("LUMINOR_LAB_SDES_REINVITE") == "reverse-change")) and trunk["id"] == "pbx":
         trunk["reuse_tls_flow"] = True
     if verify_caller_id and trunk["id"] == "pbx":
         trunk["caller_id"] = {
@@ -576,9 +576,11 @@ if [[ $transport == tls ]]; then
             grep -F 'PASS: authenticated and decrypted 200 PCMA packets over SRTP' "$out/call/uas.log"
         fi
     elif [[ $sdes_caller == 1 ]]; then
-        grep -Eh '^m=audio [0-9]+ RTP/AVP 8[[:space:]]*$' "$out"/primary/*_messages.log > "$out/primary-media.txt"
+        media_line='^m=audio [0-9]+ RTP/AVP 8[[:space:]]*$'
+        if [[ $dtmf_info_leg == caller ]]; then media_line='^m=audio [0-9]+ RTP/AVP 8 [0-9]+[[:space:]]*$'; fi
+        grep -Eh "$media_line" "$out"/primary/*_messages.log > "$out/primary-media.txt"
         if [[ $retries == 2 ]]; then
-            grep -Eh '^m=audio [0-9]+ RTP/AVP 8[[:space:]]*$' "$out"/alternate/*_messages.log > "$out/intermediate-media.txt"
+            grep -Eh "$media_line" "$out"/alternate/*_messages.log > "$out/intermediate-media.txt"
         fi
         grep -Fx 'PASS: received 200 PCMA packets over RTP/AVP' "$out/call/uas.log"
     else

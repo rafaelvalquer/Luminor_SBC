@@ -24,6 +24,7 @@ TERMINATING_REINVITES = ("answer-timeout", *BAD_ANSWERS, "answer-silent", "answe
 REVERSE_BAD_ANSWERS = tuple(f"reverse-{mode}" for mode in BAD_ANSWERS)
 REVERSE_REINVITES = ("reverse", "reverse-change", "reverse-flow-closed", *REVERSE_BAD_ANSWERS)
 MEDIA_CHANGE_MODES = ("compatible-change", "reverse-change")
+REKEY_AUDIO_PREFIX = b"\xd5" * 16
 
 
 @contextmanager
@@ -109,20 +110,24 @@ def final_response(stream, expected="200"):
     return headers, body
 
 
-def send_tone(media, destination, session, samples, first_sequence, delay):
+def send_tone(media, destination, session, samples, first_sequence, delay, mark_start):
     time.sleep(delay)
     start = time.monotonic()
     for index in range(200):
         sequence = first_sequence + index
         header = struct.pack("!BBHII", 128, 8, sequence, sequence * 160, 0x12345678)
         start_sample = index * 160
-        packet = header + samples[start_sample:start_sample + 160]
+        payload = samples[start_sample:start_sample + 160]
+        if mark_start and index == 0:
+            payload = REKEY_AUDIO_PREFIX + payload[len(REKEY_AUDIO_PREFIX):]
+        packet = header + payload
         media.sendto(session.protect(packet) if session else packet, destination)
         time.sleep(max(0, start + (index + 1) / 50 - time.monotonic()))
 
 
-def receive_tone(media, destination, session):
+def receive_tone(media, destination, session, wait_for_start):
     packets = {}
+    start_sequence = None
     while len(packets) < 200:
         encrypted, source = media.recvfrom(2048)
         if source != destination:
@@ -131,40 +136,64 @@ def receive_tone(media, destination, session):
         if packet[:2] not in (b"\x80\x08", b"\x80\x88") or len(packet) != 172:
             raise RuntimeError("expected PCMA RTP with 160 samples")
         sequence = struct.unpack_from("!H", packet, 2)[0]
+        if wait_for_start and start_sequence is None:
+            if not packet[12:].startswith(REKEY_AUDIO_PREFIX):
+                continue
+            start_sequence = sequence
+        if start_sequence is not None and (sequence - start_sequence) % 65536 >= 200:
+            continue
         packets[sequence] = packet[12:]
+    if start_sequence is not None:
+        return b"".join(packets[(start_sequence + offset) % 65536] for offset in range(200))
     ordered = sorted(packets)
     if ordered[-1] - ordered[0] != 199:
         raise RuntimeError("SRTP sequence has a gap")
     return b"".join(packets[number] for number in ordered)
 
 
-def exchange_tones(media, destination, incoming, outgoing, peer, first_sequence=0, *, delay=0):
+def exchange_tones(media, destination, incoming, outgoing, peer, first_sequence=0, *, delay=0, mark_start=False):
     samples = Path(f"{peer}.alaw").read_bytes()
-    sender = threading.Thread(target=send_tone, args=(media, destination, outgoing, samples, first_sequence, delay))
+    sender = threading.Thread(target=send_tone, args=(media, destination, outgoing, samples, first_sequence, delay,
+                                                    mark_start))
     sender.start()
     try:
-        return receive_tone(media, destination, incoming)
+        return receive_tone(media, destination, incoming, mark_start)
     finally:
         sender.join()
 
 
-def send_rekey_audio(media, destination, outgoing, stop):
-    samples = Path("uac.alaw").read_bytes()
+def send_rekey_audio(media, destination, outgoing, stop, peer):
+    samples = Path(f"{peer}.alaw").read_bytes()
     start = time.monotonic()
     for index in range(100):
         sequence = 200 + index
         header = struct.pack("!BBHII", 0x80, 8, sequence, sequence * 160, 0x12345678)
         offset = index * 160
-        media.sendto(outgoing.protect(header + samples[offset:offset + 160]), destination)
+        packet = header + samples[offset:offset + 160]
+        media.sendto(outgoing.protect(packet) if outgoing else packet, destination)
         if stop.wait(max(0, start + (index + 1) / 50 - time.monotonic())):
             break
 
 
+@contextmanager
+def rekey_audio(media, destination, outgoing, peer):
+    stop = threading.Event()
+    with ThreadPoolExecutor(max_workers=1) as executor:
+        sender = executor.submit(send_rekey_audio, media, destination, outgoing, stop, peer)
+        try:
+            time.sleep(0.1)
+            yield
+        finally:
+            stop.set()
+            sender.result()
+            media.close()
+
+
 def dtmf_payload(sdp):
     mapping = re.findall(r"^a=rtpmap:(\d+) telephone-event/8000\r?$", sdp, re.M)
-    audio = re.search(r"^m=audio [1-9][0-9]* RTP/SAVP 8((?: [0-9]+)*)\r?$", sdp, re.M)
+    audio = re.search(r"^m=audio [1-9][0-9]* RTP/(?:SAVP|AVP) 8((?: [0-9]+)*)\r?$", sdp, re.M)
     if not audio or audio[1].split() != mapping or len(mapping) > 1:
-        raise RuntimeError("expected only PCMA and the configured SRTP telephone-event payload")
+        raise RuntimeError("expected only PCMA and the configured telephone-event payload")
     if not mapping:
         return None
     payload = int(mapping[0])
@@ -176,7 +205,7 @@ def dtmf_payload(sdp):
 def with_dtmf(sdp, payload):
     if payload is None:
         return sdp
-    return sdp.replace("RTP/SAVP 8\r\n", f"RTP/SAVP 8 {payload}\r\n") + (
+    return re.sub(r"(RTP/(?:SAVP|AVP) 8)\r\n", rf"\g<1> {payload}\r\n", sdp, count=1) + (
         f"a=rtpmap:{payload} telephone-event/8000\r\na=fmtp:{payload} 0-15\r\n"
     )
 
@@ -201,11 +230,11 @@ def dtmf_media(media, destination, incoming, outgoing, peer, payload, digit, dur
             elapsed = durations[event_index]
             content = struct.pack("!BBH", digit, 10 | (0x80 if elapsed == total_samples else 0), elapsed)
         packet = struct.pack("!BBHII", 0x80, packet_type, sequence, timestamp, 0x12345678) + content
-        media.sendto(outgoing.protect(packet), destination)
+        media.sendto(outgoing.protect(packet) if outgoing else packet, destination)
         deadline = start + (index + 1) / 50
         while select.select([media], [], [], max(0, deadline - time.monotonic()))[0]:
             wire, source = media.recvfrom(2048)
-            received = incoming.unprotect(wire)
+            received = incoming.unprotect(wire) if incoming else wire
             if source != destination or received[0] != 0x80:
                 raise RuntimeError("unexpected source or header in DTMF media")
             received_type = received[1] & 0x7f
@@ -219,20 +248,20 @@ def dtmf_media(media, destination, incoming, outgoing, peer, payload, digit, dur
                     raise RuntimeError(f"unexpected SRTP payload type {received_type}")
                 events.append((received[1], *struct.unpack_from("!HI", received, 2), received[12:]))
     if min(early_audio, late_audio) < 15:
-        raise RuntimeError(f"expected authenticated PCMA before and after DTMF, received {early_audio}/{late_audio}")
+        raise RuntimeError(f"expected PCMA before and after DTMF, received {early_audio}/{late_audio}")
     return events
 
 
 def exercise_dtmf(media, destination, incoming, outgoing, payload, connection, stream, address, dialog, *, caller,
-                  after_reinvite=False):
+                  reinvite=None):
     peer = "uac" if caller else "uas"
     own_digit, own_duration, remote_digit, remote_duration = (5, 120, 9, 240) if caller else (9, 240, 5, 120)
     local_tag, remote_tag = (dialog["from"], dialog["to"]) if caller else (dialog["to"], dialog["from"])
     call_id = dialog["call-id"]
     contact = f"<sips:{'caller' if caller else '7000'}@{address}:5061>"
     uri = dialog["contact"].split("<", 1)[1].split(">", 1)[0]
-    sequence = 2 + after_reinvite if caller else 10
-    first_sequence = 500 if after_reinvite else 200
+    sequence = (3 if reinvite == "compatible-change" else 2) if caller else (21 if reinvite == "reverse-change" else 10)
+    first_sequence = 500 if reinvite else 200
     digit, duration = (own_digit, own_duration) if payload is None else (3, 160)
     with ThreadPoolExecutor(max_workers=1) as executor:
         result = executor.submit(dtmf_media, media, destination, incoming, outgoing, peer, payload, own_digit,
@@ -275,10 +304,11 @@ def exercise_dtmf(media, destination, incoming, outgoing, payload, connection, s
             if (packet_type, seq, ts, content) != (payload | (0x80 if index == 0 else 0), (first + index) % 65536,
                                                    timestamp, expected):
                 raise RuntimeError(f"unexpected authenticated RFC 4733 event at packet {index + 1}")
-        print(f"PASS: SRTP digit {remote_digit}/{remote_duration} ms authenticated with three final reports")
+        protection = "SRTP" if incoming else "RTP"
+        print(f"PASS: {protection} digit {remote_digit}/{remote_duration} ms verified with three final reports")
         print("PASS: DTMF INFO on the RFC 4733 leg rejected with 488")
     else:
-        print(f"PASS: INFO digit {remote_digit}/{remote_duration} ms in the same dialog and no SRTP event payload")
+        print(f"PASS: INFO digit {remote_digit}/{remote_duration} ms in the same dialog and no RTP event payload")
 
 
 def change_media(resources, media, sdp, outgoing, *, keep_old=False):
@@ -427,12 +457,12 @@ def run(address, signaling_port, sbc, answer_mode, reinvite, tls_dir, media_dela
                     next_destination = destination if peer_rejects else (sbc, int(report[1]))
                     first_sequence = 300 if dtmf_info_leg else 200
                     media_after = exchange_tones(media, next_destination, incoming, outgoing, "uas",
-                                                  first_sequence, delay=media_delay)
+                                                  first_sequence, delay=media_delay, mark_start=bool(dtmf_info_leg))
                     Path("received-uas-reinvite.alaw").write_bytes(media_after)
                     if dtmf_info_leg:
                         exercise_dtmf(media, next_destination, incoming, outgoing, payload, connection, stream,
                                       address, {**reheaders, "to": ack["to"], "contact": headers["contact"]},
-                                      caller=False, after_reinvite=True)
+                                      caller=False, reinvite=reinvite)
                     if peer_rejects:
                         print("PASS: destination rejected re-INVITE, received ACK and decrypted 200 more PCMA packets")
                     else:
@@ -442,8 +472,10 @@ def run(address, signaling_port, sbc, answer_mode, reinvite, tls_dir, media_dela
                 target = headers["contact"].split("<", 1)[1].split(">", 1)[0]
                 contact = f"<sips:7000@{address}:5061>"
                 reoffer = re.sub(r"^o=(\w+) 1 1 ", r"o=\1 1 2 ", answer, flags=re.M)
+                old_media, old_outgoing = media, outgoing
                 if reinvite == "reverse-change":
-                    media, reoffer, outgoing = change_media(resources, media, reoffer, outgoing)
+                    media, reoffer, outgoing = change_media(resources, media, reoffer, outgoing,
+                                                           keep_old=bool(dtmf_info_leg))
                 flow_closed = reinvite == "reverse-flow-closed"
                 if flow_closed:
                     for _ in range(60):
@@ -453,10 +485,11 @@ def run(address, signaling_port, sbc, answer_mode, reinvite, tls_dir, media_dela
                     else:
                         raise RuntimeError("caller did not close its TLS connection")
                     time.sleep(.25)
-                branch = send_request(connection, address, origin, contact, headers["call-id"],
-                                      "INVITE", target, headers["from"], 20, reoffer)
                 expected = "503" if flow_closed else "488" if reinvite in REVERSE_BAD_ANSWERS else "200"
-                reheaders, reanswer = final_response(stream, expected=expected)
+                with rekey_audio(old_media, destination, old_outgoing, "uas") if dtmf_info_leg else nullcontext():
+                    branch = send_request(connection, address, origin, contact, headers["call-id"],
+                                          "INVITE", target, headers["from"], 20, reoffer)
+                    reheaders, reanswer = final_response(stream, expected=expected)
                 if reheaders["cseq"] != "20 INVITE" or reheaders["call-id"] != headers["call-id"]:
                     raise RuntimeError("expected response to the destination's re-INVITE")
                 if expected != "200":
@@ -469,7 +502,9 @@ def run(address, signaling_port, sbc, answer_mode, reinvite, tls_dir, media_dela
                         print("PASS: destination acknowledged 503 without SDP after the pinned TLS flow closed")
                         return
                 else:
-                    report = re.search(rf"^m=audio ([1-9][0-9]*) {protocol} 8\r?$", reanswer, re.M)
+                    if dtmf_info_leg and dtmf_payload(reanswer) != payload:
+                        raise RuntimeError("re-INVITE changed the callee telephone-event mapping")
+                    report = re.search(rf"^m=audio ([1-9][0-9]*) {protocol} 8{extra}\r?$", reanswer, re.M)
                     rekey = re.search(r"^a=crypto:\d+ AES_CM_128_HMAC_SHA1_80 inline:([A-Za-z0-9+/=]+)", reanswer, re.M)
                     if not report or bool(rekey) != bool(inbound) or f"c=IN IP4 {sbc}\r\n" not in reanswer:
                         raise RuntimeError(f"expected anchored {protocol} answer to destination re-INVITE")
@@ -478,8 +513,14 @@ def run(address, signaling_port, sbc, answer_mode, reinvite, tls_dir, media_dela
                     target = reheaders["contact"].split("<", 1)[1].split(">", 1)[0]
                     send_request(connection, address, origin, contact, headers["call-id"],
                                  "ACK", target, reheaders["to"], 20)
-                    after = exchange_tones(media, (sbc, int(report[1])), incoming, outgoing, "uas", 200, delay=media_delay)
+                    next_destination = sbc, int(report[1])
+                    first_sequence = 300 if dtmf_info_leg else 200
+                    after = exchange_tones(media, next_destination, incoming, outgoing, "uas", first_sequence,
+                                           delay=media_delay, mark_start=bool(dtmf_info_leg))
                     Path("received-uas-reinvite.alaw").write_bytes(after)
+                    if dtmf_info_leg:
+                        exercise_dtmf(media, next_destination, incoming, outgoing, payload, connection, stream,
+                                      address, {**headers, "to": origin}, caller=False, reinvite=reinvite)
                     print(f"PASS: destination initiated re-INVITE and received 200 more PCMA packets over {protocol}")
             elif reinvite in LOCAL_REJECT_MODES:
                 # Start the second burst only after the caller's next media packet arrives.
@@ -655,19 +696,7 @@ def run_caller(address, sbc, signaling_port, expect_rejection, offer_mode, reinv
             old_media, old_outgoing = media, outgoing
             if reinvite == "compatible-change":
                 media, reoffer, outgoing = change_media(resources, media, reoffer, outgoing, keep_old=bool(dtmf_info_leg))
-            if dtmf_info_leg:
-                stop = threading.Event()
-                with ThreadPoolExecutor(max_workers=1) as executor:
-                    old_audio = executor.submit(send_rekey_audio, old_media, destination, old_outgoing, stop)
-                    try:
-                        time.sleep(0.1)
-                        send(connection, "INVITE", uri, headers["to"], 2, reoffer)
-                        reheaders, reanswer = final_response(stream)
-                    finally:
-                        stop.set()
-                        old_audio.result()
-                        old_media.close()
-            else:
+            with rekey_audio(old_media, destination, old_outgoing, "uac") if dtmf_info_leg else nullcontext():
                 send(connection, "INVITE", uri, headers["to"], 2, reoffer)
                 reheaders, reanswer = final_response(stream)
             rekey = re.search(r"^a=crypto:1 AES_CM_128_HMAC_SHA1_80 inline:([A-Za-z0-9+/=]+)", reanswer, re.M)
@@ -682,13 +711,14 @@ def run_caller(address, sbc, signaling_port, expect_rejection, offer_mode, reinv
             send(connection, "ACK", uri, reheaders["to"], 2)
             next_destination = sbc, int(report[1])
             first_sequence = 300 if dtmf_info_leg else 200
-            media_after = exchange_tones(media, next_destination, incoming, outgoing, "uac", first_sequence)
+            media_after = exchange_tones(media, next_destination, incoming, outgoing, "uac", first_sequence,
+                                         mark_start=bool(dtmf_info_leg))
             Path("received-uac-reinvite.alaw").write_bytes(media_after)
             print(f"PASS: caller acknowledged re-INVITE and received 200 more PCMA packets over {protocol}")
             bye_sequence = 3
             if dtmf_info_leg:
                 exercise_dtmf(media, next_destination, incoming, outgoing, payload, connection, stream, address,
-                              reheaders, caller=True, after_reinvite=True)
+                              reheaders, caller=True, reinvite=reinvite)
                 bye_sequence += 1
         elif reinvite in REVERSE_REINVITES:
             sockets = [connection, listener] if listener else [connection]
@@ -702,7 +732,9 @@ def run_caller(address, sbc, signaling_port, expect_rejection, offer_mode, reinv
                 renegotiation.settimeout(8)
                 dialog_stream = resources.enter_context(renegotiation.makefile("rb"))
             method, reheaders, reoffer = message(dialog_stream)
-            report = re.search(rf"^m=audio ([1-9][0-9]*) {protocol} 8\r?$", reoffer, re.M)
+            if dtmf_info_leg and dtmf_payload(reoffer) != payload:
+                raise RuntimeError("re-INVITE changed the caller telephone-event mapping")
+            report = re.search(rf"^m=audio ([1-9][0-9]*) {protocol} 8{extra}\r?$", reoffer, re.M)
             rekey = re.search(r"^a=crypto:(\d+) AES_CM_128_HMAC_SHA1_80 inline:([A-Za-z0-9+/=]+)", reoffer, re.M)
             if method != "INVITE" or reheaders["call-id"] != call_id or not report or bool(rekey) == plain or f"c=IN IP4 {sbc}\r\n" not in reoffer:
                 raise RuntimeError(f"expected anchored {protocol} offer in the caller dialog")
@@ -713,6 +745,8 @@ def run_caller(address, sbc, signaling_port, expect_rejection, offer_mode, reinv
                 reanswer = reanswer.replace("a=crypto:1 ", f"a=crypto:{rekey[1]} ")
             if reinvite == "reverse-change":
                 media, reanswer, outgoing = change_media(resources, media, reanswer, outgoing)
+                if dtmf_info_leg:
+                    time.sleep(0.12)
             elif reinvite in REVERSE_BAD_ANSWERS:
                 reanswer = incompatible_answer(reanswer, reinvite.removeprefix("reverse-"))
             reply(renegotiation, reheaders, address, reanswer)
@@ -728,8 +762,15 @@ def run_caller(address, sbc, signaling_port, expect_rejection, offer_mode, reinv
                 print("PASS: caller received ACK and BYE after the answer was rejected")
                 print("PASS: authenticated and decrypted 200 PCMA packets over SRTP")
                 return
-            after = exchange_tones(media, (sbc, int(report[1])), incoming, outgoing, "uac", 200)
+            next_destination = sbc, int(report[1])
+            first_sequence = 300 if dtmf_info_leg else 200
+            after = exchange_tones(media, next_destination, incoming, outgoing, "uac", first_sequence,
+                                   mark_start=bool(dtmf_info_leg))
             Path("received-uac-reinvite.alaw").write_bytes(after)
+            if dtmf_info_leg:
+                exercise_dtmf(media, next_destination, incoming, outgoing, payload, connection, stream,
+                              address, headers, caller=True, reinvite=reinvite)
+                bye_sequence += 1
             print(f"PASS: caller answered destination re-INVITE and received 200 more PCMA packets over {protocol}")
         elif reinvite in (*LOCAL_REJECT_MODES, *PEER_REJECT_MODES):
             reoffer = offer.replace("o=sdes 1 1 ", "o=sdes 1 2 ")
@@ -785,13 +826,14 @@ if __name__ == "__main__":
         parser.error("direct TLS fixtures do not exercise caller-initiated terminations")
     if args.reinvite == "reverse-flow-closed" and not args.tls_dir:
         parser.error("reverse-flow-closed requires direct TLS")
-    if args.rtp_caller and (not args.caller or args.reinvite not in ("compatible", "reverse", *MEDIA_CHANGE_MODES) or
+    if args.rtp_caller and (not args.caller or
+                            (args.reinvite not in ("compatible", "reverse", *MEDIA_CHANGE_MODES) and not args.dtmf_info_leg) or
                             args.offer_mode != "secure" or args.expect_rejection):
         parser.error("--rtp-caller requires a compatible re-INVITE fixture")
-    if args.dtmf_info_leg and (args.reinvite not in (None, "compatible-change") or args.rtp_caller or
+    if args.dtmf_info_leg and (args.reinvite not in (None, *MEDIA_CHANGE_MODES) or
                               args.expect_rejection or args.caller_id_rejection or
-                              args.answer_mode != "secure" or args.offer_mode != "secure"):
-        parser.error("--dtmf-info-leg requires an initial secure SDES dialog")
+                              args.answer_mode not in ("secure", "rtp") or args.offer_mode != "secure"):
+        parser.error("--dtmf-info-leg requires the normal RTP or SDES fixture")
     if args.caller:
         run_caller(args.address, args.sbc, args.signaling_port, args.expect_rejection, args.offer_mode,
                    args.reinvite, args.rtp_caller, args.tls_dir, args.caller_id_rejection, args.dtmf_info_leg)

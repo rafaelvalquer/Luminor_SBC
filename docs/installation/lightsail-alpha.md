@@ -144,3 +144,20 @@ HTTP, login, inventário IPv4 e IPv6, histórico, validação e simulação pass
 O bundle de `6be187202fad6e4805dbb2adc75f459c61176577` tem SHA-256 `24860404fb7f87ef02aa57ebec00037ba887983fe4001f145ce72d2d9451587d`. A atualização sob o bloqueio da fila preservou o schema 7. O instalador verificou o estado e os hashes das engines, confirmou os serviços ativos e obteve HTTP 200 em `127.0.0.1:8080`. O PostgreSQL continuou disponível por socket Unix. A leitura do catálogo do backup anterior foi aprovada.
 
 No Chrome pelo túnel, a revisão existente `#8` mostrou a prévia de INVITE e de resposta, a troca 503 → 502 e a mensagem de erro 422 no formulário. O logout revogou o token. A API também confirmou a correspondência dos hashes de perfil e artefato com o rascunho persistido. O catálogo está em `~/luminor-lab/packages/alpha-6be187202fad6e4805dbb2adc75f459c61176577/backup-catalog.txt`.
+
+### Editor de rotas V2 em 9a22e44
+
+O Alpha recebeu a revisão integrada `9a22e4446581c6c62fd426bd087dbbe13d1513db` em 07/12/2026. O bundle Linux amd64 tem SHA-256 `e5c765d57e58e2ce7d5a2af3dc65b01784ff7e2f878b88c2421dea668e465b62`. A build habilita o editor V2, a criação e validação de rascunhos e o simulador. As ações de publicação e restauração pela interface seguem reservadas para a etapa de ativação das engines. A instalação conservou o parser OpenSIPS lab18.1 e a operação administrativa pelo túnel SSH. [CI 47908816594](https://github.com/rafaelvalquer/Luminor_SBC/actions/runs/47908816594) · [CI 47908817713](https://github.com/rafaelvalquer/Luminor_SBC/actions/runs/47908817713)
+
+Para reproduzir o mesmo perfil em uma revisão integrada futura, configure as variáveis antes de chamar o empacotador da seção de atualização. Conserve o bundle original e o SHA-256 junto do registro da revisão. O instalador confere o manifesto de uma release já extraída, portanto use a mesma combinação de flags ao repetir sua instalação.
+
+```powershell
+$env:VITE_ROUTING_V2 = '1'
+Remove-Item Env:VITE_ROUTING_V2_DEPLOY -ErrorAction SilentlyContinue
+```
+
+No Chromium pelo túnel, o administrador acessou a tela de interfaces, criou a rota do rascunho `#10` a partir da base de ensaio `#9`, validou com o parser instalado e confirmou `pbx / 7000 → operator_a / 117000`. A simulação conferiu o SHA-256 do perfil `684d6bbe329d0ab70f57e771cf948af229454bbeae4f24e40eff6e802f22d584` e do artefato `b0c843361c08196dd23b2d172fe1343f05f918e1f23d14fceac72c1411bc8e1b`. O logout retornou 204 e o token revogado recebeu 401. As oito revisões anteriores conservaram seus hashes, o banco permaneceu no schema 7 e a conta, o TOTP e os arquivos de credenciais conferiram. O banco terminou com zero registros de implantação.
+
+O target Alpha permaneceu habilitado. Management API, Node Agent e PostgreSQL ficaram ativos, a API respondeu HTTP 200 em `127.0.0.1:8080` e o PostgreSQL manteve o socket Unix. Interfaces, rota padrão, listeners, firewall e configuração das engines conferiram. A VM registrou 563 MiB de RAM disponíveis de 939 MiB e opera sem swap. O backup anterior `20261207T202349Z-6be187202fad6e4805dbb2adc75f459c61176577.8RrdptnP` tem SHA-256 `4383f454df51bd542c72186f5bb3c9dfe8b0d9db91e7c9362ba8cd7cfbb5c301`. O catálogo foi lido pelo pg_restore. As evidências remotas estão em `~/luminor-lab/packages/alpha-editor-9a22e44`.
+
+O ensaio de dependências identificou `auth.so` ausente. Os perfis Digest exigem `opensips-auth-modules` `3.6.10-1`. As oito revisões anteriores usam perfis sem Digest e os rascunhos de ensaio usam as NAPs existentes.

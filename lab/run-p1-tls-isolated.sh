@@ -15,7 +15,7 @@ case $mode in
 esac
 [[ $offer == secure || $mode == sdes-ingress || $mode == sdes-both ]] || exit 2
 [[ -z $dtmf_info_leg || ( ( $dtmf_info_leg == caller || $dtmf_info_leg == callee ) &&
-    $mode == sdes-both && ( $reinvite == 0 || $reinvite == compatible-change ) &&
+    $mode == sdes-* && ( $reinvite == 0 || $reinvite == compatible-change || $reinvite == reverse-change ) &&
     $caller_id == 0 && $offer == secure ) ]] || exit 2
 if [[ $caller_id != 0 ]]; then
     [[ ( $caller_id == 1 || $caller_id == denials ) && $mode == sdes-both && $offer == secure && $reinvite == 0 ]] || exit 2
@@ -43,7 +43,7 @@ openssl req -new -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -subj 
 render_options=()
 if [[ $reinvite == answer-timeout ]]; then render_options=(--rtp-timeout 5 --silent-timeout 5); fi
 python3 lab/render-p0.py --uac 192.168.56.10 --sbc 192.168.56.20 --uas 192.168.56.30 --out "$d/config" "${render_options[@]}"
-python3 - "$d" "$mode" "$caller_id" "$dtmf_info_leg" <<'PY'
+python3 - "$d" "$mode" "$caller_id" "$dtmf_info_leg" "$reinvite" <<'PY'
 import json
 from pathlib import Path
 import sys
@@ -52,7 +52,7 @@ directory = Path(sys.argv[1])
 profile = json.loads(Path("engines/opensips/templates/p1-trunks.example.json").read_text())
 for trunk in profile["trunks"]:
     trunk.update(transport="tls", port=5061)
-    if sys.argv[4] == "caller" and trunk["id"] == "pbx":
+    if (sys.argv[4] == "caller" or (sys.argv[4] and sys.argv[5] == "reverse-change")) and trunk["id"] == "pbx":
         trunk["reuse_tls_flow"] = True
     if sys.argv[3] != "0" and trunk["id"] == "pbx":
         trunk["caller_id"] = {
