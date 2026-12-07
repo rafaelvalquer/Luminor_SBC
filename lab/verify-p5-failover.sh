@@ -29,6 +29,13 @@ silent=${LUMINOR_LAB_FAILOVER_SILENT:-0}
 media=${LUMINOR_LAB_FAILOVER_MEDIA:-0}
 sdes=${LUMINOR_LAB_SDES_CALLEE:-0}
 sdes_caller=${LUMINOR_LAB_SDES_CALLER:-0}
+reinvite=${LUMINOR_LAB_SDES_REINVITE:-0}
+relay_timeout=0
+if [[ $reinvite == relay-timeout || $reinvite == answer-timeout ]]; then
+    [[ $sdes == 1 && $sdes_caller == 1 && ${LUMINOR_LAB_COMPILED:-0} == 1 &&
+       ${LUMINOR_LAB_REJECT_SDES_ANSWER:-0} == 0 ]]
+    relay_timeout=1
+fi
 [[ $sdes_caller == 0 || ( $sdes_caller == 1 && $media == 0 && ${LUMINOR_LAB_SIP_TRANSPORT:-udp} == tls ) ]]
 [[ $sdes == 0 || ( $sdes == 1 && ${LUMINOR_LAB_SIP_TRANSPORT:-udp} == tls && $media == 0 ) ]]
 [[ $media == 0 || ( $media == 1 && ${LUMINOR_LAB_COMPILED:-0} == 1 && $exhaust == 0 &&
@@ -115,6 +122,9 @@ fi
 orphan=${LUMINOR_LAB_ORPHAN_EXPIRY:-0}
 render_options=()
 launcher_options=()
+if [[ $reinvite == answer-timeout ]]; then
+    render_options=(--rtp-timeout 5 --silent-timeout 5)
+fi
 if [[ $orphan == 1 ]]; then
     [[ $sdes == 1 && ${LUMINOR_LAB_REJECT_SDES_ANSWER:-0} == 0 && ${LUMINOR_LAB_SDES_REINVITE:-0} == 0 ]]
     render_options=(--rtp-timeout 5 --silent-timeout 5)
@@ -321,6 +331,9 @@ local_route {
 (directory / 'opensips.cfg').write_text(config)
 PY
 fi
+if [[ $relay_timeout == 1 ]]; then
+    python3 "$repo/lab/configure-sdes-timeout-test.py" "$out/config/opensips.cfg" "$reinvite"
+fi
 if [[ $codec_quota == 1 ]]; then
     printf '\nmax-codec-transcoding-sessions = 1\n' >> "$out/config/rtpengine.conf"
     python3 - "$out/config/opensips.cfg" <<'PY'
@@ -356,12 +369,19 @@ for ((i=0; i<80; i++)); do
     sleep .1
 done
 ss "$listener_flag" "sport = :$sip_port" | grep -F "192.168.56.20:$sip_port" > /dev/null
+if [[ $relay_timeout == 1 ]]; then
+    export LUMINOR_LAB_RELAY_PID=$(pgrep -P "$engine" -x rtpengine)
+    [[ $LUMINOR_LAB_RELAY_PID =~ ^[0-9]+$ ]]
+fi
 endpoint_port=$sip_port
 if [[ $transport == tls ]]; then
     endpoint_port=5071
     egress=(192.168.56.30 192.168.56.31)
     if [[ $retries == 2 ]]; then egress+=(192.168.56.32); fi
-    python3 -u "$repo/lab/sipp/p1-tls-endpoints.py" "$LUMINOR_LAB_TLS_DIR" --egress "${egress[@]}" > "$out/tls-endpoints.log" 2>&1 &
+    tls_options=()
+    if [[ $reinvite == answer-timeout ]]; then tls_options=(--listen-caller); fi
+    python3 -u "$repo/lab/sipp/p1-tls-endpoints.py" "$LUMINOR_LAB_TLS_DIR" "${tls_options[@]}" \
+        --egress "${egress[@]}" > "$out/tls-endpoints.log" 2>&1 &
     proxy=$!
     for ((i=0; i<40; i++)); do
         if grep -qx READY "$out/tls-endpoints.log"; then break; fi
@@ -557,6 +577,7 @@ if [[ $transport == tls ]]; then
     expected=$'192.168.56.10\t192.168.56.20\n192.168.56.20\t192.168.56.30'
     if [[ $retries == 2 ]]; then expected+=$'\n192.168.56.20\t192.168.56.32'; fi
     expected+=$'\n192.168.56.20\t192.168.56.31'
+    if [[ $reinvite == answer-timeout ]]; then expected+=$'\n192.168.56.20\t192.168.56.10'; fi
     diff -u <(printf '%s\n' "$expected") "$out/tls-handshakes.tsv"
     echo 'PASS: TLS connections reached the primary and configured alternates in order'
 else
@@ -649,6 +670,13 @@ if [[ -s $out/direct-media.tsv ]]; then
     exit 1
 fi
 if [[ $call_exit == 0 ]]; then
+    if [[ $reinvite == answer-timeout ]]; then
+        for ((i=0; i<24; i++)); do
+            python3 "$repo/lab/rtpengine_ng.py" list > "$out/sessions-wait.json"
+            if python3 -c 'import json, sys; sys.exit(bool(json.load(sys.stdin)["calls"]))' < "$out/sessions-wait.json"; then break; fi
+            sleep .5
+        done
+    fi
     python3 "$repo/lab/rtpengine_ng.py" list > "$out/sessions-after.json"
     python3 - "$out/sessions-after.json" <<'PY'
 import json

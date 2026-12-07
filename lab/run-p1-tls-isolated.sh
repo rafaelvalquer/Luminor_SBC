@@ -68,26 +68,7 @@ if sys.argv[2].startswith("sdes-"):
 PY
 python3 engines/opensips/compile-trunks.py "$d/profile.json" --out "$d/generated.cfg"
 if [[ $reinvite == relay-timeout || $reinvite == answer-timeout || $reinvite == answer-silent ]]; then
-    python3 - "$d/generated.cfg" "$reinvite" <<'PY'
-from pathlib import Path
-import sys
-
-config = Path(sys.argv[1])
-text = config.read_text()
-if sys.argv[2] == "answer-silent":
-    module = 'modparam("b2b_entities", "db_mode", 0)\n'
-    if text.count(module) != 1:
-        raise SystemExit("Expected the isolated b2b_entities module parameters")
-    text = text.replace(module, 'modparam("tm", "fr_timeout", 2)\n' + module)
-if sys.argv[2] not in ("relay-timeout", "answer-timeout"):
-    config.write_text(text)
-    sys.exit(0)
-socket = 'modparam("rtpengine", "rtpengine_sock", "udp:127.0.0.1:2223")\n'
-if text.count(socket) != 1:
-    raise SystemExit("Expected the isolated RTPengine NG socket")
-config.write_text(text.replace(socket, socket + 'modparam("rtpengine", "rtpengine_retr", 1)\n'
-                              'modparam("rtpengine", "rtpengine_disable_tout", 1)\n'))
-PY
+    python3 lab/configure-sdes-timeout-test.py "$d/generated.cfg" "$reinvite"
 fi
 mv "$d/generated.cfg" "$d/config/opensips.cfg"
 ip link set lo up
