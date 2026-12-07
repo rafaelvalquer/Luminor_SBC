@@ -398,3 +398,10 @@ O candidato privado `5bc5ea1` corrige a posse do bucket nos epílogos de prepara
 Dois REFERs saudáveis concluíram os três diálogos com zero entidades e tuplas. No candidato instrumentado, as 5.173 aquisições observadas em três processos tiveram liberação correspondente. A prova registrou 14 unidades pré-processadas e conferiu os hashes dos três ELF mapeados pelo worker. O segundo controle passou com ASan e UBSan no arquivo alterado, com LeakSanitizer desabilitado. Banco, cluster e saídas internas de erro receberam revisão estática. O manifesto da bancada `/var/tmp/luminor-v2-prescript-ownership.75sxYaD7` tem SHA-256 `0c918dfa58839fee30d428da0b9d464e50554ae53aaa25c576198d032cfb8c23`.
 
 QG5 segue aberto para a admissão pelo frame nativo, o consumo único da reserva e a política de expiração. O candidato permaneceu no worktree privado.
+
+
+### Identidade da invocação no executor da rota REFER
+
+A fixture privada `e4fe4d4` executou `run_top_route` do OpenSIPS 3.6.10 sob ASan e UBSan. Duas avaliações e o retorno de uma rota aninhada apresentaram a mesma mensagem, contexto e coordenadas da rota externa. Esses campos informam onde a execução está. Uma autorização de uso único exige identidade própria da invocação.
+
+A revisão aprovou o desenho de um estado único de autorização por invocação, vinculado à ação e consumido ou revogado antes de qualquer transferência reentrante. A resposta 202 e a preparação do cliente precedem a ponte no fluxo já verificado. Para habilitar o piloto é necessário comprovar a validade da árvore antes desses efeitos, preservar a ordem e o encerramento atuais e demonstrar que um retorno aninhado mantém a revogação. A fixture usa um executor de ações simulado. Os dois PCAPs legados foram reanalisados separadamente. O manifesto privado tem SHA-256 `ce6dcc8bc5510c025f1a2c0f678600964dcf22bf10aed7da1335fa4fe16c59e4`. QG5 continua aberto.
