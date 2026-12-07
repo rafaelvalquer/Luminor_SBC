@@ -194,7 +194,7 @@ bash installer/packages/build-config-deb.sh 0.1.0-lab27v2test1 "$output" \
 
 O `.deb` de configuração resultante teve SHA-256 `2cea1638a2de5e51344a8801fd5ba1585dd461dbc08692b1f3c8133e96860400`. O ensaio usou `dpkg-deb -x`. `--check`, `--prepare` e o parser legado passaram. Ambos os modos recusaram sete entradas incompatíveis, incluindo o TM lab26 em conjunto misto com manifesto local válido, o mesmo caso com `mpath` anterior, lab26 completo, manifesto de release ausente ou truncado, marcador duplicado e marcador desconhecido. Em cada recusa, o destino anterior manteve os bytes. A construção recusou pacote com digest ou versão diferente. Evidências em `/var/tmp/luminor-v2-contract.uUAwhXMD` no contêiner Debian. Passaram 43 testes Python e três variantes SIP em namespace (Caller ID por tentativa com e sem proxy e controle padrão).
 
-O opt-in continua restrito ao laboratório. A promoção exige provar a limpeza após falha síncrona no caminho legado e ensaiar a instalação e a reversão do conjunto de pacotes. A reversão de pacotes deve primeiro restaurar a configuração compatível com a versão antiga e confirmar uma chamada. PostgreSQL nativo das entidades, replicação e consumidores UA fora da configuração entregue permanecem escopos pendentes próprios.
+O opt-in continua restrito ao laboratório. A promoção exige provar a limpeza após falha síncrona no caminho legado e repetir as regressões com os artefatos da release. A reversão de pacotes deve primeiro restaurar a configuração compatível com a versão antiga e confirmar uma chamada. PostgreSQL nativo das entidades, replicação e consumidores UA fora da configuração entregue permanecem escopos pendentes próprios.
 
 ### Caller ID por tentativa sob systemd na Lightsail
 
@@ -210,7 +210,7 @@ SIPp e PCAP confirmaram A/B `6200/87000 → 6100/97000 → 6300/77000`, resposta
 | `candidate/call/call.pcap` | `ae5bed7b6195293690989d490887605e9c877ab49e49fe3a51c36dfe5151343e` |
 | `rollback/call.pcap` | `fcc13a92940a660cb0ae3ad55f26f43bf7e4f2f62bac5e531f1065e9e83db383` |
 
-Após a limpeza, a configuração de engines do host, a rota padrão, as interfaces e os listeners permaneceram iguais. O Alpha manteve os PIDs administrativos e respondeu HTTP 200. A suíte qualificou o ciclo da revisão usando projeções. A instalação e a reversão do conjunto de pacotes ainda precisam de ensaio específico.
+Após a limpeza, a configuração de engines do host, a rota padrão, as interfaces e os listeners permaneceram iguais. O Alpha manteve os PIDs administrativos e respondeu HTTP 200. A suíte qualificou o ciclo da revisão usando projeções. A transação dos pacotes foi ensaiada separadamente.
 
 No controle legado adicional em contêiner, lab26 e lab27v2test1 readmitiram chamadas após 486 e BYE, admitiram uma de duas chamadas concorrentes sob quota, entregaram 200 PCMA por ponta e encerraram sem mídia residual. No retry clássico após 503, ambos terminaram com `b2be_list` vazia. Evidências em `/var/tmp/luminor-legacy-parity.tMcjGsbQ` e checkpoint do protótipo `e9d9d81`. A falha interna síncrona do TM após transferir a posse à tabela ainda exige comprovar a compensação única.
 
@@ -230,4 +230,21 @@ bash lab/verify-routing-v2-package-rollback.sh "$base_debs" "$candidate_debs" \
 
 O arquivo `$approved_sha256` tem os seis hashes da tabela, um por linha, na ordem das colunas, primeiro lab26 e depois lab27v2test1. O runner precisa do pacote systemd já configurado como dependência Debian. A transação local recusou um hash divergente antes da instalação e o conjunto misto na simulação APT. Após instalar lab27v2test1, `--prepare` aceitou o artefato V2 sob o wrapper instalado. Depois do downgrade conjunto, `dpkg --audit` terminou vazio, os três pacotes voltaram a lab26 e `--prepare` recusou V2 com saída 69, preservando os bytes de `/etc/luminor/sbc/opensips.cfg`. O binário RTPengine de cada conjunto passou no checksum e respondeu `--version`. Os logs estão em `luminor-deb-rollback-db2e04c8-18c6-402f-9816-74aa89fa2c81/evidence-final` no diretório temporário local da bancada.
 
-A próxima qualificação de pacote exige repetir a transação com systemd como PID 1 em um Debian descartável e validar a chamada após reativar as unidades. Durante o ensaio offline, o PID 1 foi `sleep`. O ensaio systemd da Lightsail verificou rollback da configuração com módulos projetados e o RTPengine lab18.1 do laboratório.
+O mesmo runner aceita como último argumento a decisão JSON da API que identifica pelo hash o artefato V2 de teste. Nesse modo, ele exige `systemd-nspawn` com systemd como PID 1, apenas loopback e `policy-rc.d` bloqueando autostart. Na Lightsail, uma raiz Debian 13.7 filtrada executou em fila exclusiva com `--private-network`, user namespace, registro de máquina desativado e a unidade transitória limitada a 448 MiB e uma vCPU. O pico observado foi 367,9 MiB, sem swap. A raiz do guest precisou de permissão 0755 para as unidades com `DynamicUser`. `nsenter` entrou no namespace de tráfego sem tentar remontar o sysfs protegido.
+
+Foram feitas quatro chamadas, no lab26 inicial, no lab27v2test1 com A/B por tentativa, no lab27v2test1 após restaurar a configuração legada e no lab26 após o downgrade. Em cada fase, as unidades executaram no namespace de tráfego, o processo de mídia usou o binário do `.deb` e o OpenSIPS mapeou os cinco módulos instalados. Houve 200 PCMA por ponta e zero sessões NG nas quatro fases. Os arquivos ativos de SIP e RTPengine foram preservados depois do downgrade.
+
+| Captura em `/home/admin/luminor-lab/v2-systemd-lab27.wBLasRR0/nspawn-systemd-evidence` | SHA-256 |
+| --- | --- |
+| `base/call.pcap` | `6415ead98a025f239780d959ceda297aebe2dc4cf1aa21eea15be80214fe3e4c` |
+| `candidate/call/call.pcap` | `3ebd9aa46053941cfd706340802cc85f9221730faac4933c8518f3ffd905ee83` |
+| `pre-rollback/call.pcap` | `9920aed92ecbe7307034d6c4e5cd65c5a131408a1935c0c4bc90eb9802d56327` |
+| `rollback/call.pcap` | `6626b41c839f6cb57097cf705d9f1c127b104427ce25e314769a9060bc4aa44f` |
+
+As unidades transitórias e as raízes descartáveis foram removidas após guardar a evidência. Rota padrão, interfaces, listeners e PIDs do Alpha foram comparados antes e depois. O console continuou em HTTP 200.
+
+### Handoff de laboratório
+
+O protótipo `5f36ed7` testou com ASan e UBSan as funções `req_within_ready`, `publish_initial_client`, `b2b_htable_insert`, `b2b_delete_record` e `b2b_dlg_unref` do OpenSIPS 3.6.10. O provedor TM e o destrutor foram substituídos no ensaio unitário. A recusa de preparação e a recusa de TLS pinado preservaram a posse inicial. Na aceitação, a tabela adquiriu uma referência sob lock. A remoção imediata e a remoção com dois leitores terminaram com zero referências e exatamente um destrutor. As 69 combinações anteriores também passaram. O log em `/var/tmp/luminor-v2-handoff-unit.SN9kqnI4/handoff.txt` tem SHA-256 `c43676bf6a2b03b03aa661ee52dbdef4324de5b0b15d5c3717aac31e691448fa`.
+
+A via legada publica o cliente antes do retorno do TM. A revisão identificou que a compensação depende de reconhecer a mesma operação após substituição da entidade, serializar remoção e expiração do timer e preservar a posse do parâmetro de callback. O gate de liberação da via legada permanece pendente.
