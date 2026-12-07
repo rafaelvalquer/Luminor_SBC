@@ -104,3 +104,4 @@ O Alpha `b6c4828` mostra as expressões avaliadas por tentativa, sua origem e a 
 | P7–P9 | Backlog remanescente | NOT_STARTED | `DEVELOPMENT_PLAN.md` | Matriz inicial | Pendente | Dependências por fase | Avançar a partir do laboratório |
 
 Ambiente de desenvolvimento observado em 28/11/2026: Windows NT 10.0.19045, `ssh.exe` disponível, Git 2.56.1.windows.1 invocado por caminho absoluto e repositório inicializado. Plano fornecido como `MASTER_DEVELOPMENT_PLAN.md.txt`.
+| P9 | Telefonia durante suspensão administrativa | TESTED | OpenSIPS e RTPengine em namespace com chamada estática e Alpha no host | Re-INVITE, 200 PCMA por ponta e BYE nas duas pernas com API, agente e PostgreSQL inativos por 14,349 s. Retomada com HTTP 200 | [Prova de continuidade](docs/installation/lightsail-alpha.md#continuidade-da-telefonia-durante-a-suspensão-administrativa) | — | Repetir junto do candidato na homologação integrada |

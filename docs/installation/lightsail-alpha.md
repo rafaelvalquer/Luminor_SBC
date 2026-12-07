@@ -217,3 +217,16 @@ A instalação nova aplicou as sete migrações, criou o administrador de ensaio
 Execute `bash lab/verify-alpha-clean-recovery.sh /run/luminor-recovery b6c4828f8ad7482d9890ef66c34d87261e834728` apenas no guest preparado. Monte a entrada em modo somente leitura com o bundle extraído, `packages/SHA256SUMS` e o conjunto exato de `.deb`, `install-alpha-console.sh`, `verify-alpha-console.py` e `verify-alpha-restore-runtime.py` junto ao executor. O subdiretório `restore` recebe `backup.dump`, `recovery-proof.json`, `initial-admin-password` e `totp-key`. O ensaio manteve o backup e os arquivos locais de credenciais em tmpfs privado. Use tmpfs também para `/etc/luminor/sbc` e `/var/lib/postgresql` no guest. O launcher deve desligar e remover o guest e desmontar o tmpfs ao final.
 
 A raiz filtrada precisou da entrada local de `localhost`. Uma rodada sem o pacote de configuração do parser obteve 503 na validação do rascunho. A repetição com o conjunto lab18.1 passou. O log final em `~/luminor-lab/packages/alpha-clean-b6c4828/guest.txt` tem SHA-256 `774c8b53de6eee6371070fbec60f6c5140a76b0e5f7b43c7b37e0f6da59e8974`. O manifesto dos pacotes tem SHA-256 `1d717482199b1f1ef8729eca939137ef2ca8a4e7f510ad86610beadb4911284e`. Os snapshots do host conferiram, o guest foi removido, a fila foi liberada e o Alpha ativo respondeu HTTP 200.
+
+
+### Continuidade da telefonia durante a suspensão administrativa
+
+Com o Alpha `b6c4828` ativo, o executor estabeleceu uma chamada SIP/UDP com áudio PCMA nas engines em namespace isolado e confirmou uma sessão NG. O script de pausa suspendeu API, Node Agent e PostgreSQL. Durante os 14,349 s comprovados de suspensão, o tronco concluiu o re-INVITE, os dois endpoints receberam 200 pacotes PCMA após o ACK e as duas pernas concluíram BYE com 200. O RTPengine terminou com zero sessões. O testador confirmou que a porta 8080 estava sem listener durante a pausa. As três unidades retomaram com novos IDs de invocação e o Alpha respondeu HTTP 200 com a mesma release.
+
+```bash
+flock -n "$HOME/luminor-lab/aws-suite.lock" sudo -n env \
+  LUMINOR_LAB_MODULE_DIR="$HOME/luminor-lab/modules" \
+  bash lab/verify-alpha-engine-independence.sh /var/tmp/luminor-alpha-engine-independence
+```
+
+A comparação bruta do host registrou apenas a variação do contador de expiração do anúncio IPv6. Ao retirar esse contador da comparação, rotas, interfaces, regras de firewall, listeners e PIDs das engines conferiram. Os dados do ensaio estão em `~/luminor-lab/packages/p5-sdes-reject-0409309/continuity.NFWR3DxQ`. O PCAP `proof/call/call.pcap` tem SHA-256 `e44b32a9a9aecdb7e3cc58bbc33ebc655c9b4875eed73230ea6ea823677a7055`. A fila foi liberada e o namespace de tráfego foi removido.
