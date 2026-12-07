@@ -182,7 +182,7 @@ O ensaio com a opção `--runtime` restaurou o backup das onze revisões, recupe
 
 Login, consulta da revisão `#11`, validação pelo parser, simulação com A `6000` e B `117000`, logout 204 e recusa do token revogado com 401 passaram. O controle com B esperado `117001` foi recusado mesmo com os hashes corretos. Um link simbólico no arquivo da chave também foi recusado. Uma interrupção por SIGTERM após a inicialização do PostgreSQL descartável confirmou a remoção do ambiente temporário.
 
-O Alpha persistente respondeu HTTP 200. PIDs, listeners, interfaces, rota, firewall e configuração das engines conferiram. A recuperação verificou login por senha. O desafio de segundo fator com cadastro TOTP ativo exige uma conta de ensaio própria. O log `recovery-isolated-runtime.txt` em `~/luminor-lab/packages/alpha-digest-77cc4d9` tem SHA-256 `0c8b4bef5ff0f643a0384ec1de8b1017e9789fb00964be3f8b2468628130a210`.
+O Alpha persistente respondeu HTTP 200. PIDs, listeners, interfaces, rota, firewall e configuração das engines conferiram. O log `recovery-isolated-runtime.txt` em `~/luminor-lab/packages/alpha-digest-77cc4d9` tem SHA-256 `0c8b4bef5ff0f643a0384ec1de8b1017e9789fb00964be3f8b2468628130a210`.
 
 Para repetir, transfira `verify-alpha-restore.sh`, `verify-alpha-restore-runtime.py` e `verify-alpha-console.py` para o mesmo diretório. Use a release correspondente ao backup, um diretório de credenciais recuperadas pertencente a root em modo 0700, com `totp-key` e `initial-admin-password` de root em modo 0600, e um JSON de referência. O JSON recebe `revision_id`, `inbound`, `number_a`, `number_b`, `profile_sha256`, `opensips_sha256` e a lista ordenada `attempts` com `outbound`, `a` e `b` de cada tentativa registrada antes do backup.
 
@@ -190,3 +190,11 @@ Para repetir, transfira `verify-alpha-restore.sh`, `verify-alpha-restore-runtime
 flock -n "$HOME/luminor-lab/aws-suite.lock" sudo -n bash lab/verify-alpha-restore.sh \
   "$backup" --runtime "$release" "$credentials" "$proof_json"
 ```
+
+### Recuperação de uma conta com TOTP ativo
+
+Com `--runtime-totp`, a primeira API restaurada cadastrou uma conta de ensaio e confirmou o segundo fator. O ensaio gerou um backup do banco descartável, parou a primeira API e o PostgreSQL e iniciou uma nova instância PostgreSQL com diretório de dados próprio. Após o restore, conferiram o hash do registro cifrado e o último passo TOTP consumido. A segunda API recusou login sem OTP, recusou o código já usado ainda na janela válida e autenticou com um código novo. Repetir o código novo recebeu 401. O logout revogou a sessão, e a validação e simulação da revisão `#11` passaram novamente.
+
+Duas repetições passaram com o mesmo SHA-256 `e186b3775fa93d7940bad2c3b480102a7780f8fbbc5ca7164fdd523cb3ac9a1d` nos logs `mfa-final-1.txt` e `mfa-final-2.txt`, em `~/luminor-lab/packages/alpha-digest-77cc4d9`. Os controles de restauração apenas do banco e de login por senha passaram. A seed em claro permaneceu no tmpfs privado. Os processos e arquivos temporários foram removidos, as contagens de usuários, cadastros TOTP e revisões do banco persistente conferiram, e o Alpha retornou HTTP 200.
+
+Para repetir, transfira também `check-p4-identity.py` junto dos três helpers da seção anterior. No mesmo comando, substitua `--runtime` por `--runtime-totp`. O cadastro da conta de ensaio e os códigos TOTP são gerados dentro do ambiente restaurado.
