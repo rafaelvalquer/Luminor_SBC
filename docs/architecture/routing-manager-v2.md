@@ -213,3 +213,21 @@ SIPp e PCAP confirmaram A/B `6200/87000 → 6100/97000 → 6300/77000`, resposta
 Após a limpeza, a configuração de engines do host, a rota padrão, as interfaces e os listeners permaneceram iguais. O Alpha manteve os PIDs administrativos e respondeu HTTP 200. A suíte qualificou o ciclo da revisão usando projeções. A instalação e a reversão do conjunto de pacotes ainda precisam de ensaio específico.
 
 No controle legado adicional em contêiner, lab26 e lab27v2test1 readmitiram chamadas após 486 e BYE, admitiram uma de duas chamadas concorrentes sob quota, entregaram 200 PCMA por ponta e encerraram sem mídia residual. No retry clássico após 503, ambos terminaram com `b2be_list` vazia. Evidências em `/var/tmp/luminor-legacy-parity.tMcjGsbQ` e checkpoint do protótipo `e9d9d81`. A falha interna síncrona do TM após transferir a posse à tabela ainda exige comprovar a compensação única.
+
+### Instalação e downgrade offline dos pacotes
+
+O ensaio em Debian 13.7 amd64 usou Docker descartável com `--network none`, autostart bloqueado por `policy-rc.d`, OpenSIPS `3.6.10-1` e RTPengine vendor `12.5.1.31-1`. A compilação dos dois pacotes RTPengine usou a receita `installer/packages/build-rtpengine-deb.sh` e o código-fonte `12.5.1.31` com o SHA-256 fixado no repositório. Os dois `.deb` preservaram a licença e o mesmo binário de mídia já ensaiado em lab25.2, com SHA-256 `86e01469768b6e6332a6d46127d28cd69520b4baf4069be7b859c58f5a4a2fcf`.
+
+| Conjunto | Configuração | Módulos OpenSIPS | RTPengine |
+| --- | --- | --- | --- |
+| lab26 | `bc2bb5a43706f794252241d1c227c9b48bc9a46a2cbde33596822b4e8e9243e9` | `576dc1311ef56fc2ce7b499b9fd728005b2214fe49634d368db899728e70fca1` | `529acced6629bb712082f47d0ed14ff4b0cd3bfc639343140cef84eefe2fba9e` |
+| lab27v2test1 | `2cea1638a2de5e51344a8801fd5ba1585dd461dbc08692b1f3c8133e96860400` | `559ba28d7b5d3471c0622b0928293eb14f31c750aee20cfb7ae6971dbed7a636` | `2f752341ecd8dcc31c86fdbb53fab88e7561086367cae4ab169bd480f8282d6a` |
+
+```bash
+bash lab/verify-routing-v2-package-rollback.sh "$base_debs" "$candidate_debs" \
+  "$legacy_cfg" "$retry_cfg" "$approved_sha256" "$evidence"
+```
+
+O arquivo `$approved_sha256` tem os seis hashes da tabela, um por linha, na ordem das colunas, primeiro lab26 e depois lab27v2test1. O runner precisa do pacote systemd já configurado como dependência Debian. A transação local recusou um hash divergente antes da instalação e o conjunto misto na simulação APT. Após instalar lab27v2test1, `--prepare` aceitou o artefato V2 sob o wrapper instalado. Depois do downgrade conjunto, `dpkg --audit` terminou vazio, os três pacotes voltaram a lab26 e `--prepare` recusou V2 com saída 69, preservando os bytes de `/etc/luminor/sbc/opensips.cfg`. O binário RTPengine de cada conjunto passou no checksum e respondeu `--version`. Os logs estão em `luminor-deb-rollback-db2e04c8-18c6-402f-9816-74aa89fa2c81/evidence-final` no diretório temporário local da bancada.
+
+A próxima qualificação de pacote exige repetir a transação com systemd como PID 1 em um Debian descartável e validar a chamada após reativar as unidades. Durante o ensaio offline, o PID 1 foi `sleep`. O ensaio systemd da Lightsail verificou rollback da configuração com módulos projetados e o RTPengine lab18.1 do laboratório.
