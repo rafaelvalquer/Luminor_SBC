@@ -61,10 +61,10 @@ def wire_call(directory, address, uri, from_user):
                        check=True, env=env, timeout=80)
     pcap = directory / "call.pcap"
     rows = subprocess.check_output([
-        "tshark", "-r", str(pcap), "-Y", f'ip.src == 192.168.56.20 && ip.dst == {address} && sip.Method == "INVITE"',
-        "-T", "fields", "-e", "sip.r-uri", "-e", "sip.from.user",
+        "tshark", "-r", str(pcap), "-Y", 'ip.src == 192.168.56.20 && sip.Method == "INVITE"',
+        "-T", "fields", "-e", "ip.dst", "-e", "sip.r-uri", "-e", "sip.from.user",
     ], text=True, timeout=15).splitlines()
-    assert set(rows) == {f"{uri}\t{from_user}"}, rows
+    assert set(rows) == {f"{address}\t{uri}\t{from_user}"}, rows
     counts = directory.with_suffix(".log").read_text()
     for direction in ("uac", "uas"):
         assert f"received-{direction}.wav: 200 packets, 0 duplicates, 0 missing samples" in counts, direction

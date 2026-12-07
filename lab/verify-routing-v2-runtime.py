@@ -23,7 +23,7 @@ from sip_cancel import CALLER, SBC, answer, reply_fields, wire
 ROOT = Path(__file__).resolve().parents[1]
 ENGINE = ROOT / "engines" / "opensips"
 PEERS = {"operator_a": ("192.168.56.30", 5060), "operator_b": ("192.168.56.31", 5060),
-         "operator_c": ("192.168.56.32", 5060)}
+         "operator_c": ("192.168.56.32", 5060), "operator_d": ("192.168.56.33", 5060)}
 
 
 def fixture():
@@ -33,12 +33,13 @@ def fixture():
         caller_id={"allowed": ["6000", "+551122040303"]},
         digest={"username": "pbx", "realm": "luminor-v2-lab", "secret_env": "LUMINOR_SIP_PBX_PASSWORD"},
     )
-    profile["trunks"].append(
-        {"id": "operator_c", "direction": "outbound", "address": PEERS["operator_c"][0], "port": 5060})
+    for name in ("operator_c", "operator_d"):
+        profile["trunks"].append(
+            {"id": name, "direction": "outbound", "address": PEERS[name][0], "port": 5060})
     profile["media_profiles"] = {"plain": {"caller": "rtp", "callee": "rtp"}}
     profile["ingress_number_normalization"] = {"pbx": {"remove_characters": "-.()"}}
     members = [{"trunk": name, "priority": index, "cost_micros_per_minute": 20 + index}
-               for index, name in enumerate(PEERS)]
+               for index, name in enumerate(("operator_a", "operator_b", "operator_c"))]
     profile["route_groups"] = {
         "retry": {"strategy": "priority", "currency": "BRL", "members": members,
                   "failover": {"retries": 2, "responses": [503]}},
@@ -74,11 +75,19 @@ def fixture():
         route("unauthorized", 1, "330", "operator_a", caller="7777"),
         route("invalid", 1, "440", "operator_a",
               manipulation={"source": "original", "kind": "keep"}),
+        route("nap_direct", 10, "66", "operator_d", caller="7000",
+              manipulation={"source": "original", "kind": "keep"}),
+        route("nap_denied", 10, "67", "operator_d", caller="7999"),
         route("group_retry", 10, "77", {"group": "retry"}, manipulation=rewrite_b),
         route("group_lcr", 10, "88", {"group": "dated"}, manipulation=rewrite_b),
         route("group_lcr_e164", 10, "+55", {"group": "dated"}),
         route("group_weighted", 10, "99", {"group": "balanced"}),
     ]}
+    profile["egress_number_policies"] = {"operator_d": {
+        "a": {"mode": "compose", "manipulation": {"kind": "regex", "expression": "/^7([0-9]{3})$/6$1/"}},
+        "b": {"mode": "replace", "manipulation": {"source": "normalized", "kind": "affix",
+                                                "strip": 0, "prepend": "9", "append": ""}},
+    }}
     tariff_header = {
         "name": "hmr_e164", "priority": 10, "method": "INVITE", "inbound": "pbx", "prefix": "5511",
         "operation": "add", "enabled": True, "direction": "outbound", "message": "request",
@@ -131,6 +140,9 @@ def probe(caller, peers, profile, evidence, original_a, original_b, route_id, co
     if route_id == "group_lcr_e164":
         assert decision["attempts"][0]["outbound"] == "operator_b", decision
         assert decision["b"]["egress"] == original_b
+    if route_id == "nap_direct":
+        attempt, = decision["attempts"]
+        assert (attempt["outbound"], attempt["a"], attempt["b"]) == ("operator_d", "6000", "96600"), decision
     assert decision["profile_sha256"] == sha256(profile.read_bytes()).hexdigest()
     assert decision["artifact_sha256"] == sha256((evidence.parent / "config" / "opensips.cfg").read_bytes()).hexdigest()
     observed = []
@@ -252,6 +264,8 @@ def main():
             ("6000", "3300", None, 403),
             ("6000", "44-00", None, 484),
             ("6000", "5500", None, 404),
+            ("6000", "66(00)", "nap_direct", 486),
+            ("6000", "6700", None, 403),
             ("9999", "2204-0303", None, 403),
             ("6000", "77-00", "group_retry", 503),
             ("6000", "88-00", "group_lcr", 486),

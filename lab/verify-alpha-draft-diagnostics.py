@@ -93,6 +93,24 @@ def check_v2_revision(profile, token):
     assert rejected["rejection"]["code"] == 403 and not rejected["attempts"]
     print("PASS: persisted V2 revision, matching hashes, separate A/B, failover order and Caller ID rejection")
 
+    profile["trunks"].append({"id": "operator-direct", "direction": "outbound", "address": "192.168.56.32", "port": 5060})
+    profile["routing_v2"]["routes"][0]["target"] = {"trunk": "operator-direct"}
+    profile["egress_number_policies"] = {"operator-direct": {
+        "a": {"mode": "compose", "manipulation": {"kind": "replace_prefix", "prefix": "31", "value": "21"}},
+        "b": {"mode": "replace", "manipulation": {"source": "original", "kind": "affix",
+                                                "strip": 0, "prepend": "66", "append": ""}},
+    }}
+    direct = request("POST", "config/drafts", 201, {"description": "Routing V2 direct egress", "profile": profile}, token)
+    result = request("POST", "routing/simulate-v2", 200, {**data, "revision_id": direct["id"]}, token)["decision"]
+    attempt, = result["attempts"]
+    assert (attempt["a"], attempt["b"], attempt["outbound"]) == ("2133334444", "6622040303", "operator-direct")
+    assert (result["profile_sha256"], result["artifact_sha256"]) == (direct["profile_sha256"], direct["opensips_sha256"])
+    profile["egress_number_policies"]["operator-direct"]["a"]["manipulation"]["source"] = "original"
+    invalid = request("POST", "config/drafts", 422, {"description": "Invalid NAP policy", "profile": profile}, token)
+    diagnostic, = invalid["diagnostics"]
+    assert diagnostic["field"] == "egress_number_policies.operator-direct.a.manipulation"
+    print("PASS: persisted direct NAP composition, replacement and structured diagnostics")
+
 
 def main():
     profile = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))

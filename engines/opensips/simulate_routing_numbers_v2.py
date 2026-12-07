@@ -5,7 +5,7 @@ from dataclasses import dataclass
 import subprocess
 
 from routing_numbers_v2 import (
-    DIGITS, MAX_DIGITS, NumberFilter, NumberPolicyError, read_egress_number, read_original_number,
+    CALLER_ID_MAX_DIGITS, DIGITS, MAX_DIGITS, NumberFilter, NumberPolicyError, read_egress_number, read_original_number,
 )
 
 
@@ -71,6 +71,11 @@ def manipulate_number(rule, representations, field, max_digits=MAX_DIGITS):
     value = representations.select(rule.source)
     if value is None:
         raise NumberPolicyError(field, "normalized representation is unavailable")
+    return manipulate_number_value(rule, value, field, max_digits)
+
+
+def manipulate_number_value(rule, value, field, max_digits=MAX_DIGITS):
+    """Apply the same number operation to an already selected input value."""
     if rule.kind == "affix":
         prefix = value[:rule.strip]
         if len(prefix) != rule.strip or any(character not in DIGITS for character in prefix):
@@ -92,8 +97,8 @@ def manipulate_number(rule, representations, field, max_digits=MAX_DIGITS):
     return value
 
 
-def simulate_plan_numbers(plan, inbound, instant, a, b):
-    """Walk the already ordered plan and explain each static route decision."""
+def select_plan_numbers(plan, inbound, instant, a, b):
+    """Select the route from ingress representations before computing egress."""
     evaluations = []
     candidates = []
     for route in plan.routes:
@@ -129,11 +134,15 @@ def simulate_plan_numbers(plan, inbound, instant, a, b):
         "evaluations": evaluations,
         "selected": None,
     }
+    return decision, selected
+
+
+def project_plan_numbers(decision, selected, a, b):
     if selected is None:
         return decision
     route, result = selected
     try:
-        egress_a = manipulate_number(route.a.manipulation, a, "a.manipulation", max_digits=15)
+        egress_a = manipulate_number(route.a.manipulation, a, "a.manipulation", max_digits=CALLER_ID_MAX_DIGITS)
         egress_b = manipulate_number(route.b.manipulation, b, "b.manipulation")
     except NumberPolicyError as error:
         result["reason"] = "invalid_egress_number"
@@ -143,3 +152,8 @@ def simulate_plan_numbers(plan, inbound, instant, a, b):
         decision["a"]["egress"] = egress_a
         decision["b"]["egress"] = egress_b
     return decision
+
+
+def simulate_plan_numbers(plan, inbound, instant, a, b):
+    decision, selected = select_plan_numbers(plan, inbound, instant, a, b)
+    return project_plan_numbers(decision, selected, a, b)

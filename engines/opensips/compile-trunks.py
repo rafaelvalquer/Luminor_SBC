@@ -21,8 +21,11 @@ from render_routing_numbers_v2 import (  # noqa: E402
 )
 from routing_numbers_v2 import MAX_DIGITS, NumberPolicyError, read_egress_number, read_original_number  # noqa: E402
 from routing_plan_v2 import RoutePlanError, RoutingRoute, read_routing_plan  # noqa: E402
+from routing_v2_egress_policies import (  # noqa: E402
+    EgressCallerIDError, EgressNumberPolicy, evaluate_egress_numbers, read_egress_number_policies,
+)
 from simulate_routing_numbers_v2 import (  # noqa: E402
-    NumberRepresentations, NumberSimulationUnavailable, simulate_plan_numbers,
+    NumberRepresentations, NumberSimulationUnavailable, project_plan_numbers, select_plan_numbers,
 )
 
 
@@ -829,6 +832,7 @@ class V2Route:
     target: str
     group_id: str
     group: RouteGroup | None
+    egress_policy: EgressNumberPolicy | None = None
 
     request_domain = None
     uri_parameters = ""
@@ -1216,10 +1220,18 @@ def render_v2_condition(route):
 
 def render_v2_egress(route, policy, listener):
     lines = []
-    for leg, number, limit in (("a", route.a, CALLER_ID_MAX_DIGITS), ("b", route.b, MAX_DIGITS)):
+    for leg, number, limit in (("a", route.v2.a, CALLER_ID_MAX_DIGITS), ("b", route.v2.b, MAX_DIGITS)):
         operation = number.manipulation
-        lines.extend(render_number_manipulation(
-            operation, f"routing_v2_{leg}_{operation.source}", f"routing_v2_{leg}_egress", max_digits=limit))
+        nap = getattr(route.egress_policy, leg) if route.egress_policy is not None else None
+        if nap is not None and nap.mode == "replace":
+            operation = nap.manipulation
+        source = f"routing_v2_{leg}_{operation.source}"
+        egress = f"routing_v2_{leg}_egress"
+        if nap is not None and nap.mode == "compose":
+            base = f"routing_v2_{leg}_route_base"
+            lines.extend(render_number_manipulation(operation, source, base, max_digits=limit))
+            operation, source = nap.manipulation, base
+        lines.extend(render_number_manipulation(operation, source, egress, max_digits=limit))
     lines.extend([
         'if ($var(routing_v2_a_egress) == NULL || $var(routing_v2_b_egress) == NULL) {',
         '    send_reply(484, "Invalid Egress Number");',
@@ -1288,7 +1300,7 @@ def render_routes(routes, listener, digest, caller_id, b2b_profiles, domain_prox
         lines.append(f'{qualifier} ($var(ingress_trunk) == "{route.inbound}" && {condition}) {{')
         regex_rule = None if route.v2 else route.manipulation.regex_replacement
         if route.v2:
-            lines.extend(f"    {line}" for line in render_v2_egress(route.v2, caller_id[route.inbound], listener))
+            lines.extend(f"    {line}" for line in render_v2_egress(route, caller_id[route.inbound], listener))
         elif route.selector != "number" and regex_rule:
             expression = json.dumps(f"/{regex_rule.pattern}/{regex_rule.engine_replacement()}/")
             lines.extend([
@@ -1967,7 +1979,7 @@ def read_br_e164(settings):
     return tuple(rules)
 
 
-def lower_routing_plan(plan, trunk_policies, trunks, groups, legacy_routes, rows):
+def lower_routing_plan(plan, trunk_policies, trunks, groups, legacy_routes, rows, egress_policies):
     legacy_ingresses = {route.inbound for route in legacy_routes}
     route_fields = {row["id"]: f"routing_v2.routes[{index}]" for index, row in enumerate(rows)}
     routes = []
@@ -1985,12 +1997,15 @@ def lower_routing_plan(plan, trunk_policies, trunks, groups, legacy_routes, rows
         group = groups.get(group_id)
         destination = route.target.name
         if group is not None:
+            if any(member.trunk in egress_policies for member in group.members):
+                raise NumberPolicyError(f"{field}.target.group", "egress number policies currently require a direct trunk")
             group = replace(group, failover_retries=route.failover.retries, failover_responses=route.failover.responses)
             destination = group.members[0].trunk
         _, ip, port, transport = trunks[destination]
         scheme = "sips" if transport == "tls" else "sip"
         suffix = ";transport=tcp" if transport == "tcp" else ""
-        routes.append(V2Route(route, destination, scheme, f"@{ip}:{port}{suffix}", group_id, group))
+        routes.append(V2Route(route, destination, scheme, f"@{ip}:{port}{suffix}", group_id, group,
+                              egress_policies.get(destination)))
     return routes
 
 
@@ -2008,6 +2023,8 @@ def read_profile(profile):
         fields += ("number_profiles",)
     if isinstance(profile, dict) and "ingress_number_normalization" in profile:
         fields += ("ingress_number_normalization",)
+    if isinstance(profile, dict) and "egress_number_policies" in profile:
+        fields += ("egress_number_policies",)
     if isinstance(profile, dict) and "route_groups" in profile:
         fields += ("route_groups",)
     if isinstance(profile, dict) and "header_rules" in profile:
@@ -2047,11 +2064,17 @@ def read_profile(profile):
     legacy_rows = profile.get("routes", [])
     if "routing_v2" in profile:
         routing_plan = read_routing_plan(profile["routing_v2"], trunks, groups, profiles, RETRYABLE_SIP_RESPONSES)
+    if "egress_number_policies" in profile and routing_plan is None:
+        raise NumberPolicyError("egress_number_policies", "egress number policies require routing_v2")
+    egress_policies = read_egress_number_policies(profile.get("egress_number_policies", {}), trunks)
+    egress_policies = {name: nap for name, nap in egress_policies.items()
+                       if nap.a.manipulation is not None or nap.b.manipulation is not None}
     v2_enabled = routing_plan is not None and any(route.enabled for route in routing_plan.routes)
     routes = (read_routes(legacy_rows, trunks, profiles, number_profiles, groups, direction_limits)
               if legacy_rows != [] or routing_plan is None else [])
     if v2_enabled:
-        routes.extend(lower_routing_plan(routing_plan, caller_id, trunks, groups, routes, profile["routing_v2"]["routes"]))
+        routes.extend(lower_routing_plan(routing_plan, caller_id, trunks, groups, routes,
+                                         profile["routing_v2"]["routes"], egress_policies))
     header_rules = read_header_rules(profile.get("header_rules", []), trunks)
     return (listener, trunks, digest, caller_id, profiles, transports, routes, tls_flows, caps,
             session_limits, group_limits, global_caps, direction_limits, routing_plan, number_normalization, header_rules)
@@ -2342,6 +2365,27 @@ def normalize_v2_number(original, policy):
         return None
 
 
+def project_v2_numbers(decision, selected, routes, a, b, allowed_a):
+    if selected is None or routes[selected[0].id].egress_policy is None:
+        return project_plan_numbers(decision, selected, a, b)
+    route, evaluation = selected
+    try:
+        egress = evaluate_egress_numbers(route, routes[route.id].egress_policy, a, b, allowed_a)
+    except NumberPolicyError as error:
+        unauthorized = isinstance(error, EgressCallerIDError)
+        reason = "egress_caller_id_not_allowed" if unauthorized else "invalid_egress_number"
+        evaluation["reason"] = reason
+        decision["rejection"] = {
+            "code": 403 if unauthorized else 484, "reason": reason, "route_id": route.id,
+            "field": error.field, "message": error.diagnostic_message,
+        }
+    else:
+        decision["selected"] = route.id
+        decision["a"]["egress"] = egress.a
+        decision["b"]["egress"] = egress.b
+    return decision
+
+
 def simulate_v2(profile, inbound, original_a, original_b, instant, call_id=None):
     (listener, trunks, _, caller_id, _, _, routes, _, _, _, _, _, _, plan, normalization, _) = read_profile(profile)
     if plan is None or inbound not in trunks or trunks[inbound][0] != "inbound":
@@ -2375,10 +2419,12 @@ def simulate_v2(profile, inbound, original_a, original_b, instant, call_id=None)
         return decision
     a, b = (NumberRepresentations(original, normalize_v2_number(original, normalization.get(inbound)))
             for original in (original_a, original_b))
-    decision.update(simulate_plan_numbers(plan, inbound, instant, a, b))
+    numbers, selected = select_plan_numbers(plan, inbound, instant, a, b)
+    decision.update(project_v2_numbers(numbers, selected, by_id, a, b, policy.allowed))
     if decision["selected"] is None:
         if "rejection" in decision:
-            decision["rejection"].update(code=484, reason="invalid_egress_number")
+            decision["rejection"].setdefault("code", 484)
+            decision["rejection"].setdefault("reason", "invalid_egress_number")
         else:
             decision["rejection"] = {"code": 404, "reason": "no_matching_route"}
         return decision

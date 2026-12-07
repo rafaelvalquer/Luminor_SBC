@@ -266,6 +266,11 @@ class RoutingPlanCompilerTests(unittest.TestCase):
         self.assertNotIn("b2b_bridge_retry", config)
         decision = COMPILER["simulate_v2"](profile, "pbx", "6000", "22040303", 100, "lab")
         self.assertEqual([item["outbound"] for item in decision["attempts"]], ["operator_a"])
+        profile["egress_number_policies"] = {"operator_b": {
+            "b": {"mode": "replace", "manipulation": {"source": "original", "kind": "replace", "value": "6001"}},
+        }}
+        with self.assertRaisesRegex(NumberPolicyError, "currently require a direct trunk"):
+            self.compile(profile)
 
 
 if __name__ == "__main__":

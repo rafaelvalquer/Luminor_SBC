@@ -2,10 +2,9 @@
 
 import re
 
-from routing_numbers_v2 import MAX_DIGITS, MAX_ORIGINAL_LENGTH, NumberFilter, NumberManipulation
+from routing_numbers_v2 import CALLER_ID_MAX_DIGITS, MAX_DIGITS, MAX_ORIGINAL_LENGTH, NumberFilter, NumberManipulation
 
 
-CALLER_ID_MAX_DIGITS = 15
 _SAVED_URI = "routing_v2_saved_uri"
 
 

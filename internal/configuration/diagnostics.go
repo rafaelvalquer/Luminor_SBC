@@ -17,6 +17,7 @@ const (
 )
 
 var diagnosticFieldPattern = regexp.MustCompile(`^[a-z_][a-z0-9_]*(\[[0-9]{1,4}\])?(\.[a-z_][a-z0-9_]*(\[[0-9]{1,4}\])?)*$`)
+var egressDiagnosticFieldPattern = regexp.MustCompile(`^egress_number_policies\.[a-z][a-z0-9_-]{0,31}(\.[ab](\.[a-z_][a-z0-9_]*)*)?$`)
 var diagnosticCodePattern = regexp.MustCompile(`^[a-z][a-z0-9_]{0,47}$`)
 
 type CompilerDiagnostic struct {
@@ -44,7 +45,8 @@ func ReadCompilerDiagnostics(input io.Reader) []CompilerDiagnostic {
 	}
 	for _, diagnostic := range rejection.Diagnostics {
 		message := diagnostic.Message
-		if len(diagnostic.Field) > 128 || !diagnosticFieldPattern.MatchString(diagnostic.Field) ||
+		validField := diagnosticFieldPattern.MatchString(diagnostic.Field) || egressDiagnosticFieldPattern.MatchString(diagnostic.Field)
+		if len(diagnostic.Field) > 128 || !validField ||
 			!diagnosticCodePattern.MatchString(diagnostic.Code) || len(message) == 0 ||
 			len(message) > 256 || strings.TrimSpace(message) != message ||
 			strings.ContainsAny(message, "/\\<>") ||
