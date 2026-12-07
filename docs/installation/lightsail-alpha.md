@@ -64,7 +64,7 @@ flock -n "$HOME/luminor-lab/aws-suite.lock" sudo -n python3 ./verify-alpha-conso
 
 ## Release com rastreio ERE por tentativa
 
-A release `b6c4828f8ad7482d9890ef66c34d87261e834728` está ativa na Lightsail. Use `VITE_ROUTING_V2=1` e `VITE_ROUTING_V2_DEPLOY=0` antes de executar o empacotador para reproduzir o perfil do laboratório. O bundle transferido tem SHA-256 `927608c8ba59be323f9b5a6132b0f091cd9c4097554886600de6f7fffaa9129b`. O CI das duas branches passou antes da instalação.
+A release `b6c4828f8ad7482d9890ef66c34d87261e834728` está ativa na Lightsail. Use `VITE_ROUTING_V2=1` e `VITE_ROUTING_V2_DEPLOY=0` antes de executar o empacotador para reproduzir o perfil do laboratório. O bundle transferido tem SHA-256 `927608c8ba59be323f9b5a6132b0f091cd9c4097554886600de6f7fffaa9129b`. O CI das duas branches passou antes da instalação. O mesmo frontend e os mesmos binários do bundle passaram no Chromium com banco descartável, incluindo edição de ERE, simulação da revisão e logout.
 
 A atualização de `9a22e44` preservou o schema 7, as contas, os arquivos de credenciais, as revisões e os hashes originais. O catálogo do backup anterior confirmou usuários e revisões. O backup `20261207T211328Z-9a22e4446581c6c62fd426bd087dbbe13d1513db.OyfFHoK5` tem SHA-256 `9ccd8d82ed5aeab39cbe7e986ed7840e33d0584b82bfae76635bdecff5e028f1`. As evidências estão em `~/luminor-lab/packages/alpha-b6c4828`.
 
