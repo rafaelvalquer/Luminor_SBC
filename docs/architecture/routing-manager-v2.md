@@ -295,3 +295,11 @@ O mesmo módulo passou nos controles independentes de Digest com e sem proxy e d
 Na concorrência normal de admissão, a suíte de quota por grupo registrou duas rejeições, duas admissões entre grupos, uma admissão na disputa simultânea e readmissão após 486. A chamada de seguimento entregou 200 PCMA por ponta. O PCAP de sinalização da admissão em `/var/tmp/luminor-context-concurrency.BWitH2L1/group/route-group-sessions.pcap` tem SHA-256 `2045a5be75cbd2f64c1777b93b071670805f35fe32c35be9079bd325129d3257`.
 
 O QG5 continua aberto para callbacks que tentem mutações enquanto outro bucket está fisicamente retido. A fixture dos epílogos usa uma tupla externa válida e o bucket interno disponível. A ordem dos locks e o lifetime da tupla externa ainda exigem prova, assim como o retorno síncrono negativo do provedor legado. A build permaneceu privada.
+
+### Inserção de tupla e posse do bucket
+
+No protótipo privado `be63762`, o construtor `b2bl_insert_new` entrega o lock próprio ao chamador após o sucesso. A replicação conserva o lock que já detinha nos dois retornos. Se uma reserva falhar, o construtor restaura os vínculos da lista sob lock, libera seus objetos e preserva o valor anterior da chave de saída. A revisão independente verificou os seis chamadores e aprovou esse escopo no diff com SHA-256 `d53fd24f38f4bf7db2b362f7787b76481611052c935bca7942e3bb9c1f6d0a8e`.
+
+No contêiner, 306 casos do construtor passaram com ASan e UBSan, com controle de lock próprio, emprestado, posições na lista e reservas recusadas. As 12 observações de MI e ponte usaram provedores substitutos para comprovar o estado do bucket e da fila. Os sete controles SIP em namespaces passaram. Na chamada selecionada, a captura confirmou failover, áudio em 20 de 20 janelas por ponta e zero entidades MI ou sessões NG após BYE. Artefatos em `/var/tmp/luminor-v2-insert.01DSO1TV`. O módulo tem SHA-256 `f1f2d549ac63df4d3a406af028a32b0e94602ccb55830c149c6b45645d924d8f` e a captura tem SHA-256 `0a6f059b74ccf569af347437284b8141cceb5aa727654813b62fb0b24aca64b1`.
+
+O QG5 segue aberto para callbacks mutantes aninhados e para a transferência ao timer sob concorrência entre processos. A fixture cobre as assinaturas do construtor usadas na restauração e na replicação. A execução com banco B2B configurado e cluster real exige ensaios próprios.
