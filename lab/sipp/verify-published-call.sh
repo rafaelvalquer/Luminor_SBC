@@ -43,6 +43,13 @@ sdes=${LUMINOR_LAB_SDES_CALLEE:-0}
 sdes_caller=${LUMINOR_LAB_SDES_CALLER:-0}
 reject_sdes=${LUMINOR_LAB_REJECT_SDES_ANSWER:-0}
 reinvite=${LUMINOR_LAB_SDES_REINVITE:-0}
+dtmf_info_leg=${LUMINOR_LAB_SDES_DTMF_INFO_LEG:-}
+dtmf_options=()
+if [[ $dtmf_info_leg ]]; then
+    [[ ( $dtmf_info_leg == caller || $dtmf_info_leg == callee ) &&
+        $transport == tls && $sdes == 1 && $sdes_caller == 1 && $reinvite == 0 && $reject_sdes == 0 ]]
+    dtmf_options=(--dtmf-info-leg "$dtmf_info_leg")
+fi
 if [[ $reinvite == relay-timeout || $reinvite == answer-* || $reinvite == reverse-answer-* || $reinvite == peer-reject* ]]; then
     [[ $transport == tls && $sdes == 1 && $sdes_caller == 1 && $reject_sdes == 0 ]]
 elif [[ $reinvite == compatible || $reinvite == compatible-change || $reinvite == reverse || $reinvite == reverse-change ]]; then
@@ -128,7 +135,7 @@ if [[ $sdes == 1 || $sdes_caller == 1 ]]; then
     [[ $transport == tls ]]
     if [[ $sdes == 0 ]]; then sdes_options=(--answer-mode rtp); fi
     if [[ $reinvite != 0 && $reinvite != 1 ]]; then sdes_options+=(--reinvite "$reinvite"); fi
-    python3 "$scenarios/sdes-uas.py" "$uas" "$callee_port" "$sbc" "${sdes_options[@]}" > uas.log 2>&1 &
+    python3 "$scenarios/sdes-uas.py" "$uas" "$callee_port" "$sbc" "${sdes_options[@]}" "${dtmf_options[@]}" > uas.log 2>&1 &
 else
     sipp -sf uas.xml -i "$uas" -p "$callee_port" -mi "$uas" "${sipp_transport[@]}" \
         -min_rtp_port 22000 -max_rtp_port 22001 -m 1 -l 1 -trace_msg -timeout 30s -timeout_error > uas.log 2>&1 &
@@ -141,7 +148,7 @@ if [[ $python_caller == 1 ]]; then
     if [[ $sdes_caller == 0 ]]; then caller_options+=(--rtp-caller); fi
     if [[ $reject_sdes != 0 ]]; then caller_options+=(--expect-rejection); fi
     if [[ $reinvite != 0 && $reinvite != 1 ]]; then caller_options+=(--reinvite "$reinvite"); fi
-    python3 "$scenarios/sdes-uas.py" 192.168.56.10 "$sip_port" "$sbc" "${caller_options[@]}" > uac.log 2>&1
+    python3 "$scenarios/sdes-uas.py" 192.168.56.10 "$sip_port" "$sbc" "${caller_options[@]}" "${dtmf_options[@]}" > uac.log 2>&1
 else
     sipp "$sbc:$sip_port" -sf uac.xml -i "$uac" -p 5060 -mi "$uac" "${sipp_transport[@]}" \
         -min_rtp_port 21000 -max_rtp_port 21001 -m 1 -l 1 -trace_msg -timeout 30s -timeout_error > uac.log 2>&1

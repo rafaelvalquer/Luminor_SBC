@@ -2,6 +2,7 @@
 
 import argparse
 import base64
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack, contextmanager, nullcontext
 import os
 from pathlib import Path
@@ -85,7 +86,7 @@ def reply(connection, headers, address, body="", *, status="200 OK"):
 
 
 def send_request(connection, address, origin, contact, call_id, method, uri, destination, sequence, body="", *,
-                 branch=None, extra_headers=()):
+                 branch=None, extra_headers=(), content_type="application/sdp"):
     if branch is None:
         branch = os.urandom(12).hex()
     lines = [f"{method} {uri} SIP/2.0", f"Via: SIP/2.0/TLS {address}:5061;branch=z9hG4bK{branch}",
@@ -93,7 +94,7 @@ def send_request(connection, address, origin, contact, call_id, method, uri, des
              f"CSeq: {sequence} {method}", f"Contact: {contact}", "Max-Forwards: 70"]
     lines.extend(extra_headers)
     if body:
-        lines.append("Content-Type: application/sdp")
+        lines.append(f"Content-Type: {content_type}")
     lines += [f"Content-Length: {len(body)}", "", body]
     connection.sendall("\r\n".join(lines).encode("ascii"))
     return branch
@@ -147,6 +148,123 @@ def exchange_tones(media, destination, incoming, outgoing, peer, first_sequence=
         sender.join()
 
 
+def dtmf_payload(sdp):
+    mapping = re.findall(r"^a=rtpmap:(\d+) telephone-event/8000\r?$", sdp, re.M)
+    audio = re.search(r"^m=audio [1-9][0-9]* RTP/SAVP 8((?: [0-9]+)*)\r?$", sdp, re.M)
+    if not audio or audio[1].split() != mapping or len(mapping) > 1:
+        raise RuntimeError("expected only PCMA and the configured SRTP telephone-event payload")
+    if not mapping:
+        return None
+    payload = int(mapping[0])
+    if not 96 <= payload <= 127:
+        raise RuntimeError("expected a dynamic telephone-event payload")
+    return payload
+
+
+def with_dtmf(sdp, payload):
+    if payload is None:
+        return sdp
+    return sdp.replace("RTP/SAVP 8\r\n", f"RTP/SAVP 8 {payload}\r\n") + (
+        f"a=rtpmap:{payload} telephone-event/8000\r\na=fmtp:{payload} 0-15\r\n"
+    )
+
+
+def dtmf_media(media, destination, incoming, outgoing, peer, payload, digit, duration):
+    samples = Path(f"{peer}.alaw").read_bytes()
+    events = []
+    early_audio = late_audio = 0
+    total_samples = duration * 8
+    durations = [*range(160, total_samples, 160), total_samples, total_samples, total_samples]
+    event_start = 275
+    start = time.monotonic()
+    for sequence in range(200, 350):
+        timestamp, packet_type = sequence * 160, 8
+        offset = (sequence - 200) * 160
+        content = samples[offset:offset + 160]
+        event_index = sequence - event_start
+        if payload is not None and 0 <= event_index < len(durations):
+            timestamp = event_start * 160
+            packet_type = payload | (0x80 if event_index == 0 else 0)
+            elapsed = durations[event_index]
+            content = struct.pack("!BBH", digit, 10 | (0x80 if elapsed == total_samples else 0), elapsed)
+        packet = struct.pack("!BBHII", 0x80, packet_type, sequence, timestamp, 0x12345678) + content
+        media.sendto(outgoing.protect(packet), destination)
+        deadline = start + (sequence - 199) / 50
+        while select.select([media], [], [], max(0, deadline - time.monotonic()))[0]:
+            wire, source = media.recvfrom(2048)
+            received = incoming.unprotect(wire)
+            if source != destination or received[0] != 0x80:
+                raise RuntimeError("unexpected source or header in DTMF media")
+            received_type = received[1] & 0x7f
+            if received_type == 8:
+                if len(received) != 172:
+                    raise RuntimeError("expected 160 samples in the authenticated PCMA packet")
+                early_audio += sequence < 225
+                late_audio += sequence >= 325
+            else:
+                if received_type != payload or len(received) != 16:
+                    raise RuntimeError(f"unexpected SRTP payload type {received_type}")
+                events.append((received[1], *struct.unpack_from("!HI", received, 2), received[12:]))
+    if min(early_audio, late_audio) < 15:
+        raise RuntimeError(f"expected authenticated PCMA before and after DTMF, received {early_audio}/{late_audio}")
+    return events
+
+
+def exercise_dtmf(media, destination, incoming, outgoing, payload, connection, stream, address, dialog, *, caller):
+    peer = "uac" if caller else "uas"
+    own_digit, own_duration, remote_digit, remote_duration = (5, 120, 9, 240) if caller else (9, 240, 5, 120)
+    local_tag, remote_tag = (dialog["from"], dialog["to"]) if caller else (dialog["to"], dialog["from"])
+    call_id = dialog["call-id"]
+    contact = f"<sips:{'caller' if caller else '7000'}@{address}:5061>"
+    uri = dialog["contact"].split("<", 1)[1].split(">", 1)[0]
+    sequence = 2 if caller else 10
+    digit, duration = (own_digit, own_duration) if payload is None else (3, 160)
+    with ThreadPoolExecutor(max_workers=1) as executor:
+        result = executor.submit(dtmf_media, media, destination, incoming, outgoing, peer, payload, own_digit, own_duration)
+        # Keep the first half-second PCMA window clear of the injected event.
+        time.sleep(0.7)
+        send_request(connection, address, local_tag, contact, call_id, "INFO", uri, remote_tag, sequence,
+                     f"Signal={digit}\r\nDuration={duration}\r\n", content_type="application/dtmf-relay")
+        status = "200" if payload is None else "488"
+        got_reply = False
+        got_remote_info = payload is not None
+        while not (got_reply and got_remote_info):
+            method, headers, body = message(stream)
+            if method.startswith("1"):
+                continue
+            if method == status and not got_reply:
+                if body or (headers["call-id"], headers["from"], headers["to"], headers["cseq"]) != (
+                        call_id, local_tag, remote_tag, f"{sequence} INFO"):
+                    raise RuntimeError("unexpected response to local DTMF INFO")
+                got_reply = True
+                continue
+            if got_remote_info or (
+                    method, headers["call-id"], headers["from"], headers["to"], headers.get("content-type")) != (
+                        "INFO", call_id, remote_tag, local_tag, "application/dtmf-relay"):
+                raise RuntimeError("expected INFO in the negotiated dialogue")
+            fields = re.findall(r"^(Signal|Duration)=[ \t]*(\d+)\r?$", body, re.M)
+            if len(fields) != 2 or dict(fields) != {"Signal": str(remote_digit), "Duration": str(remote_duration)}:
+                raise RuntimeError("unexpected digit or duration in converted INFO")
+            reply(connection, headers, address)
+            got_remote_info = True
+        events = result.result()
+    if payload is not None:
+        samples = remote_duration * 8
+        durations = [*range(160, samples, 160), samples, samples, samples]
+        if len(events) != len(durations):
+            raise RuntimeError(f"expected {len(durations)} authenticated event packets, received {len(events)}")
+        _, first, timestamp, _ = events[0]
+        for index, (packet_type, seq, ts, content) in enumerate(events):
+            expected = struct.pack("!BBH", remote_digit, 63 | (0x80 if durations[index] == samples else 0), durations[index])
+            if (packet_type, seq, ts, content) != (payload | (0x80 if index == 0 else 0), (first + index) % 65536,
+                                                   timestamp, expected):
+                raise RuntimeError(f"unexpected authenticated RFC 4733 event at packet {index + 1}")
+        print(f"PASS: SRTP digit {remote_digit}/{remote_duration} ms authenticated with three final reports")
+        print("PASS: DTMF INFO on the RFC 4733 leg rejected with 488")
+    else:
+        print(f"PASS: INFO digit {remote_digit}/{remote_duration} ms in the same dialog and no SRTP event payload")
+
+
 def change_media(resources, media, sdp, outgoing):
     address, port = media.getsockname()
     next_media = resources.enter_context(socket.socket(socket.AF_INET, socket.SOCK_DGRAM))
@@ -177,7 +295,7 @@ def tls_context(directory, name, *, server=False):
     return context
 
 
-def run(address, signaling_port, sbc, answer_mode, reinvite, tls_dir, media_delay):
+def run(address, signaling_port, sbc, answer_mode, reinvite, tls_dir, media_delay, dtmf_info_leg):
     with ExitStack() as resources, socket.socket() as listener, socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as media:
         listener.settimeout(20)
         listener.bind((address, signaling_port))
@@ -200,7 +318,11 @@ def run(address, signaling_port, sbc, answer_mode, reinvite, tls_dir, media_dela
                 raise RuntimeError("expected the authorized From URI on the egress leg")
             ip = re.search(r"^c=IN IP4 ([0-9.]+)\r?$", offer, re.M)
             protocol = "RTP/AVP" if answer_mode == "rtp" else "RTP/SAVP"
-            port = re.search(rf"^m=audio ([0-9]+) {protocol} 8\r?$", offer, re.M)
+            payload = dtmf_payload(offer) if dtmf_info_leg else None
+            if dtmf_info_leg and (payload is None) != (dtmf_info_leg == "callee"):
+                raise RuntimeError("unexpected telephone-event negotiation in callee offer")
+            extra = "" if payload is None else f" {payload}"
+            port = re.search(rf"^m=audio ([0-9]+) {protocol} 8{extra}\r?$", offer, re.M)
             inbound = re.search(r"^a=crypto:(\d+) AES_CM_128_HMAC_SHA1_80 inline:([A-Za-z0-9+/=]+)", offer, re.M)
             if not ip or ip[1] != sbc or not port or (answer_mode != "rtp" and not inbound):
                 media_lines = [line for line in offer.splitlines() if line.startswith(("c=", "m="))]
@@ -228,7 +350,7 @@ def run(address, signaling_port, sbc, answer_mode, reinvite, tls_dir, media_dela
                     raise RuntimeError("expected active SRTP video in mixed fixture")
                 video_port = 0 if answer_mode == "disabled-video" else 22002
                 answer += f"m=video {video_port} RTP/AVP 31\r\na=rtpmap:31 H261/90000\r\n"
-            reply(connection, headers, address, answer)
+            reply(connection, headers, address, with_dtmf(answer, payload))
             if answer_mode not in ("secure", "disabled-video", "rtp"):
                 print(f"Sent incompatible 200 in {answer_mode} mode", flush=True)
                 if message(stream)[0] != "ACK":
@@ -245,6 +367,9 @@ def run(address, signaling_port, sbc, answer_mode, reinvite, tls_dir, media_dela
             if expected_from and ack["from"] != headers["from"]:
                 raise RuntimeError("expected the same egress From in ACK")
             Path("received-uas.alaw").write_bytes(exchange_tones(media, destination, incoming, outgoing, "uas", delay=media_delay))
+            if dtmf_info_leg:
+                exercise_dtmf(media, destination, incoming, outgoing, payload, connection, stream, address,
+                              {**headers, "to": ack["to"]}, caller=False)
             if reinvite in ("compatible", "compatible-change", *TERMINATING_REINVITES, *PEER_REJECT_MODES):
                 method, reheaders, reoffer = message(stream)
                 if method != "INVITE" or reheaders["call-id"] != headers["call-id"] or reheaders["cseq"] == headers["cseq"]:
@@ -368,7 +493,7 @@ CALLER_ID_DENIALS = {
 
 
 def run_caller(address, sbc, signaling_port, expect_rejection, offer_mode, reinvite, plain, tls_dir,
-               caller_id_rejection=None):
+               caller_id_rejection=None, dtmf_info_leg=None):
     target = f"sips:7000@{sbc}:5061"
     call_id = os.urandom(16).hex() + "@" + address
     from_user = os.environ.get("LUMINOR_LAB_SIP_FROM_USER")
@@ -397,6 +522,8 @@ def run_caller(address, sbc, signaling_port, expect_rejection, offer_mode, reinv
         offer += "m=video 21002 RTP/AVP 31\r\na=rtpmap:31 H261/90000\r\n"
     elif offer_mode == "empty":
         offer = ""
+    if dtmf_info_leg == "callee":
+        offer = with_dtmf(offer, 101)
     with ExitStack() as resources, socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as media:
         connection = resources.enter_context(socket.create_connection((sbc, signaling_port), 10))
         if tls_dir:
@@ -433,7 +560,11 @@ def run_caller(address, sbc, signaling_port, expect_rejection, offer_mode, reinv
                 raise RuntimeError("expected the original From and tag on the ingress leg")
             print("PASS: ingress response preserved the original From URI and tag")
         ip = re.search(r"^c=IN IP4 ([0-9.]+)\r?$", answer, re.M)
-        port = re.search(rf"^m=audio ([1-9][0-9]*) {protocol} 8\r?$", answer, re.M)
+        payload = dtmf_payload(answer) if dtmf_info_leg else None
+        if (dtmf_info_leg == "callee" and payload != 101) or (dtmf_info_leg == "caller" and payload is not None):
+            raise RuntimeError("unexpected telephone-event negotiation in caller answer")
+        extra = "" if payload is None else f" {payload}"
+        port = re.search(rf"^m=audio ([1-9][0-9]*) {protocol} 8{extra}\r?$", answer, re.M)
         crypto = re.search(r"^a=crypto:1 AES_CM_128_HMAC_SHA1_80 inline:([A-Za-z0-9+/=]+)", answer, re.M)
         if not ip or ip[1] != sbc or not port or bool(crypto) == plain:
             raise RuntimeError(f"expected anchored {protocol} answer")
@@ -465,6 +596,10 @@ def run_caller(address, sbc, signaling_port, expect_rejection, offer_mode, reinv
                 return
             raise RuntimeError(f"unexpected data or close on alternate TLS connection ({len(received)} bytes)")
         bye_sequence = 2
+        if dtmf_info_leg:
+            exercise_dtmf(media, destination, incoming, outgoing, payload, connection, stream, address,
+                          headers, caller=True)
+            bye_sequence += 1
         if reinvite in TERMINATING_REINVITES:
             reoffer = offer.replace("o=sdes 1 1 ", "o=sdes 1 2 ")
             if reinvite == "answer-silent":
@@ -588,6 +723,7 @@ if __name__ == "__main__":
     parser.add_argument("--offer-mode", choices=("secure", "plain", "no-key", "bad-key", "mixed", "empty"), default="secure")
     parser.add_argument("--tls-dir", type=Path, help="connect directly using the lab CA and peer certificates")
     parser.add_argument("--media-delay", type=float, default=0, help="delay the destination's RTP burst in seconds")
+    parser.add_argument("--dtmf-info-leg", choices=("caller", "callee"))
     args = parser.parse_args()
     if args.caller_id_rejection and (not args.caller or args.expect_rejection or args.offer_mode != "secure"
                                     or args.reinvite or args.rtp_caller):
@@ -601,10 +737,14 @@ if __name__ == "__main__":
     if args.rtp_caller and (not args.caller or args.reinvite not in ("compatible", "reverse", *MEDIA_CHANGE_MODES) or
                             args.offer_mode != "secure" or args.expect_rejection):
         parser.error("--rtp-caller requires a compatible re-INVITE fixture")
+    if args.dtmf_info_leg and (args.reinvite or args.rtp_caller or args.expect_rejection or args.caller_id_rejection or
+                              args.answer_mode != "secure" or args.offer_mode != "secure"):
+        parser.error("--dtmf-info-leg requires an initial secure SDES dialog")
     if args.caller:
         run_caller(args.address, args.sbc, args.signaling_port, args.expect_rejection, args.offer_mode,
-                   args.reinvite, args.rtp_caller, args.tls_dir, args.caller_id_rejection)
+                   args.reinvite, args.rtp_caller, args.tls_dir, args.caller_id_rejection, args.dtmf_info_leg)
     else:
         if args.expect_rejection or args.offer_mode != "secure":
             parser.error("--expect-rejection and --offer-mode require --caller")
-        run(args.address, args.signaling_port, args.sbc, args.answer_mode, args.reinvite, args.tls_dir, args.media_delay)
+        run(args.address, args.signaling_port, args.sbc, args.answer_mode, args.reinvite, args.tls_dir,
+            args.media_delay, args.dtmf_info_leg)

@@ -525,6 +525,27 @@ Para iniciar a renegociação no chamador, use `LUMINOR_LAB_P2_DTMF_REINVITE_FRO
 | `/var/tmp/luminor-p2-dtmf-reinvite-callee-caller-tcp-3` | `dc8db534a65e0830247dc1d8b19ef98efe9619f33f2da29b68eabf25d4bb48f0` |
 | `/var/tmp/luminor-p2-dtmf-reinvite-callee-callee-tcp-3` | `40e298a7b16b2e4e713408dce93967781181d199cd066a0f4c22e2d558ac6212` |
 
+### DTMF misto com SDES nas duas pernas
+
+No contêiner e na Lightsail, duas chamadas com TLS mútuo e SDES-SRTP autenticaram 200 pacotes PCMA por ponta e confirmaram os tons em 20 de 20 janelas. Na fase seguinte, o verificador confirmou ao menos 15 quadros PCMA autenticados em cada janela de meio segundo antes e depois dos dígitos. A tentativa inicial dessa asserção sobrepôs a primeira janela ao evento de 240 ms e registrou 12 quadros PCMA. O ensaio final separa a janela inicial da injeção do evento. O perfil com INFO no chamador usou o fluxo TLS de ingresso já estabelecido.
+
+Na perna RFC 4733, o receptor autenticou e decifrou um único evento convertido, verificando timestamp fixo, duração cumulativa e três relatórios finais. O PCAP mostrou os tipos de payload dinâmico apenas no caminho entre essa perna e o SBC. Com INFO no chamador, o tronco enviou 14 quadros de evento para o dígito 9 de 240 ms e recebeu oito para o dígito 5 de 120 ms. Com INFO no tronco, o chamador enviou oito para o dígito 5 e recebeu 14 para o dígito 9. A perna INFO recebeu o dígito e a duração correspondentes no diálogo estabelecido. Uma solicitação INFO com o dígito 3 na perna RFC recebeu 488, e os diálogos terminaram por BYE com zero sessões NG. [RFC 4733](https://www.rfc-editor.org/rfc/rfc4733.html)
+
+Na Lightsail, a suíte usou OpenSIPS 3.6.10 com módulos lab26 extraídos e RTPengine lab18.1. Os arquivos ficam em `~/luminor-lab/packages/p2-dtmf-sdes-577c47e`. Rota padrão, interfaces, firewall, listeners, namespaces, PIDs do Alpha e configuração das engines conferiram antes e depois. O Alpha respondeu HTTP 200. Capture apenas em laboratório restrito, pois o tráfego NG inclui as chaves efêmeras.
+
+| Caso | SHA-256 de `call.pcap` na Lightsail |
+| --- | --- |
+| INFO no chamador, `final-audio-caller` | `3a53bfbdfce0a614c4c70478df9d5060c6a5c5f3e5984e295ef8f492625ba736` |
+| INFO no tronco, `final-audio-callee` | `7173bcf7139d7be40f31daa4e16a601d146d61bffbc6cecdc68e8c0f4cb38ac9` |
+| Controle SDES com troca de chaves e portas | `59e882fc47cf8bd91840bb95e745b23da549207e08cd017e36c7ef43e50d1a17` |
+
+```bash
+sudo env LUMINOR_LAB_MODULE_DIR="$modules" LUMINOR_LAB_SDES_DTMF_INFO_LEG=caller \
+  bash lab/run-p1-tls-isolated.sh /var/tmp/luminor-p2-dtmf-sdes-caller sdes-both
+```
+
+Para a outra posição, use `LUMINOR_LAB_SDES_DTMF_INFO_LEG=callee` e um novo diretório de evidências. O controle de re-INVITE exercitou SDES sem conversão. A combinação de DTMF misto, SDES, failover e re-INVITE com mídia em andamento permanece pendente.
+
 ### Filtragem estrita de payload RTP
 
 O candidato do RTPengine 12.5.1.31 implementa a flag NG `strict-payloads` para a sessão. No caminho userspace, o daemon consulta os codecs vigentes de cada fluxo antes de contabilizar o pacote como recebido ou encaminhá-lo. O mapa de estatísticas mantém os payloads retirados por renegociação para preservar os contadores, por isso ele não autoriza o encaminhamento. Para a configuração de kernel, o candidato preenche a lista com os payloads vigentes elegíveis e usa a flag `pt_filter` existente para devolver os demais ao userspace. A ABI do módulo foi preservada. O percurso em kernel ainda precisa de validação experimental na VM.

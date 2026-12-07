@@ -8,11 +8,14 @@ mode=${2:-valid}
 offer=${LUMINOR_LAB_SDES_OFFER:-secure}
 reinvite=${LUMINOR_LAB_SDES_REINVITE:-0}
 caller_id=${LUMINOR_LAB_VERIFY_CALLER_ID:-0}
+dtmf_info_leg=${LUMINOR_LAB_SDES_DTMF_INFO_LEG:-}
 case $mode in
     valid|invalid-egress|sdes-ingress|sdes-egress|sdes-both) ;;
     *) exit 2 ;;
 esac
 [[ $offer == secure || $mode == sdes-ingress || $mode == sdes-both ]] || exit 2
+[[ -z $dtmf_info_leg || ( ( $dtmf_info_leg == caller || $dtmf_info_leg == callee ) &&
+    $mode == sdes-both && $reinvite == 0 && $caller_id == 0 && $offer == secure ) ]] || exit 2
 if [[ $caller_id != 0 ]]; then
     [[ ( $caller_id == 1 || $caller_id == denials ) && $mode == sdes-both && $offer == secure && $reinvite == 0 ]] || exit 2
     export LUMINOR_LAB_SIP_FROM_USER=551132451234
@@ -39,7 +42,7 @@ openssl req -new -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -subj 
 render_options=()
 if [[ $reinvite == answer-timeout ]]; then render_options=(--rtp-timeout 5 --silent-timeout 5); fi
 python3 lab/render-p0.py --uac 192.168.56.10 --sbc 192.168.56.20 --uas 192.168.56.30 --out "$d/config" "${render_options[@]}"
-python3 - "$d" "$mode" "$caller_id" <<'PY'
+python3 - "$d" "$mode" "$caller_id" "$dtmf_info_leg" <<'PY'
 import json
 from pathlib import Path
 import sys
@@ -48,6 +51,8 @@ directory = Path(sys.argv[1])
 profile = json.loads(Path("engines/opensips/templates/p1-trunks.example.json").read_text())
 for trunk in profile["trunks"]:
     trunk.update(transport="tls", port=5061)
+    if sys.argv[4] == "caller" and trunk["id"] == "pbx":
+        trunk["reuse_tls_flow"] = True
     if sys.argv[3] != "0" and trunk["id"] == "pbx":
         trunk["caller_id"] = {
             "allowed": ["551132451234", "+551132451235"],
@@ -63,6 +68,8 @@ if sys.argv[2].startswith("sdes-"):
     caller = "rtp" if sys.argv[2] == "sdes-egress" else "sdes"
     callee = "rtp" if sys.argv[2] == "sdes-ingress" else "sdes"
     profile["media_profiles"] = {"secure": {"caller": caller, "callee": callee, "allowed_codecs": ["PCMA"]}}
+    if sys.argv[4]:
+        profile["media_profiles"]["secure"]["dtmf_info_leg"] = sys.argv[4]
     profile["routes"][0]["media_profile"] = "secure"
 (directory / "profile.json").write_text(json.dumps(profile))
 PY
@@ -151,6 +158,23 @@ if [[ $mode == sdes-* ]]; then
         -Y 'udp && ((ip.src == 192.168.56.10 && ip.dst == 192.168.56.30) || (ip.src == 192.168.56.30 && ip.dst == 192.168.56.10))' \
         -T fields -e frame.number > "$out/call/direct-media.txt"
     test ! -s "$out/call/direct-media.txt"
+    if [[ $dtmf_info_leg ]]; then
+        rfc_peer=192.168.56.10 sent=8 received=14
+        if [[ $dtmf_info_leg == caller ]]; then rfc_peer=192.168.56.30 sent=14 received=8; fi
+        tshark -n -r "$out/call/call.pcap" -d udp.port==21000,rtp -d udp.port==22000,rtp \
+            -Y 'rtp.p_type >= 96' -T fields -e frame.number -e ip.src -e ip.dst -e rtp.p_type -e udp.length \
+            > "$out/call/dtmf-event-frames.tsv"
+        awk -v peer="$rfc_peer" -v sent="$sent" -v received="$received" '
+            $5 != 34 { exit 1 }
+            payload && payload != $4 { exit 1 }
+            { payload = $4 }
+            $2 == peer && $3 == "192.168.56.20" { tx++; next }
+            $2 == "192.168.56.20" && $3 == peer { rx++; next }
+            { exit 1 }
+            END { if (tx != sent || rx != received) exit 1 }
+        ' "$out/call/dtmf-event-frames.tsv"
+        echo "PASS: capture has RFC 4733 only on $rfc_peer ($sent sent, $received received)"
+    fi
     if [[ $reinvite == answer-timeout ]]; then
         for i in $(seq 1 24); do
             python3 "$repo/lab/rtpengine_ng.py" list > sessions-wait.json
