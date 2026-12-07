@@ -38,6 +38,21 @@ def suspend_lab_relay():
             raise RuntimeError("expected the RTPengine process in the isolated lab namespace")
         signal.pidfd_send_signal(fd, signal.SIGSTOP)
         try:
+            # SIGSTOP can still be pending in a relay worker when the sender returns.
+            tasks = process / "task"
+            deadline = time.monotonic() + 2
+            while True:
+                threads = set(tasks.iterdir())
+                try:
+                    stopped = all(thread.joinpath("stat").read_text().rpartition(") ")[2].startswith("T ")
+                                  for thread in threads)
+                except FileNotFoundError:
+                    stopped = False
+                if threads and stopped and set(tasks.iterdir()) == threads:
+                    break
+                if time.monotonic() >= deadline:
+                    raise RuntimeError("RTPengine did not stop all lab workers")
+                time.sleep(0.005)
             yield
         finally:
             signal.pidfd_send_signal(fd, signal.SIGCONT)
