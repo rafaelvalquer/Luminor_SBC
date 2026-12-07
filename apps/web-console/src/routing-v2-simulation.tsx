@@ -4,12 +4,18 @@ import { errorMessage, type Access } from "./resources";
 import { asUTC, type Profile } from "./routing-v2-model";
 
 type Numbers = { original: string; normalized: string | null; egress: string | null };
+type EvaluatedExpression = {
+  side: "a" | "b";
+  stage: "filter" | "route" | "egress";
+  expression: string;
+  matched: boolean;
+};
 type Decision = {
   a: Numbers;
   b: Numbers;
   selected: string | null;
   evaluations: { route_id: string; reason: string }[];
-  attempts: { outbound: string; uri: string; from: string; a: string; b: string; attempt: number }[];
+  attempts: { outbound: string; uri: string; from: string; a: string; b: string; attempt: number; expressions?: EvaluatedExpression[] }[];
   blocked_attempt?: { attempt: number; outbound: string; reason: string; field: string; message: string };
   evaluated_at_unix: number;
   media_profile?: string;
@@ -17,6 +23,7 @@ type Decision = {
   profile_sha256: string;
   artifact_sha256: string;
 };
+const expressionStage = { filter: "Filtro da rota", route: "Manipulação da rota", egress: "Manipulação da NAP" };
 const reasons: Record<string, string> = {
   inbound_mismatch: "Outro ingresso",
   disabled: "Rota desativada",
@@ -66,7 +73,7 @@ function DecisionResult({ decision, route }: { decision: Decision; route: Profil
         {(["a", "b"] as const).map((side) => {
           const { filter, manipulation } = selected[side];
           if (filter.kind !== "regex" && manipulation.kind !== "regex") return null;
-          return <div key={side}><dt>Expressões de {side.toUpperCase()}</dt><dd>
+          return <div key={side}><dt>Expressões configuradas para {side.toUpperCase()}</dt><dd>
             {filter.kind === "regex" && <code>{filter.pattern}</code>}
             {manipulation.kind === "regex" && <> <code>{manipulation.expression}</code></>}
           </dd></div>;
@@ -80,9 +87,15 @@ function DecisionResult({ decision, route }: { decision: Decision; route: Profil
       </details>
       {decision.attempts.length > 0 && <details className="route-examples" open>
         <summary>Destinos previstos</summary>
-        <ol>{decision.attempts.map(({ attempt, outbound, uri, from, a, b }) => <li key={attempt}>
+        <ol>{decision.attempts.map(({ attempt, outbound, uri, from, a, b, expressions }) => <li key={attempt}>
           <strong>{outbound}</strong> <code>{uri}</code> <span>A {a} · B {b}</span>
           <p>From <code>{from}</code></p>
+          {!!expressions?.length && <dl>{expressions.map(({ side, stage, expression, matched }) => (
+            <div key={`${side}-${stage}`}>
+              <dt>{expressionStage[stage]} · {side.toUpperCase()}</dt>
+              <dd><code>{expression}</code> · {matched ? "Correspondência" : "Sem correspondência"}</dd>
+            </div>
+          ))}</dl>}
         </li>)}</ol>
       </details>}
       {decision.blocked_attempt && <div className="notice">

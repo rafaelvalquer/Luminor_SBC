@@ -8,7 +8,7 @@ from routing_numbers_v2 import (
     CALLER_ID_MAX_DIGITS, MAX_DIGITS, NumberManipulation, NumberPolicyError, read_manipulation,
 )
 from routing_plan_v2 import RoutingRoute
-from simulate_routing_numbers_v2 import NumberRepresentations, manipulate_number, manipulate_number_value
+from simulate_routing_numbers_v2 import NumberRepresentations, manipulate_number, manipulate_number_value, trace_regex
 
 
 EgressMode = Literal["inherit", "replace", "compose"]
@@ -84,22 +84,25 @@ def read_egress_number_policies(rows, trunks):
     return policies
 
 
-def _evaluate_leg(route_op, nap, numbers, leg, max_digits):
+def _evaluate_leg(route_op, nap, numbers, leg, max_digits, expressions):
     route_field = f"{leg}.manipulation"
     policy = getattr(nap, leg) if nap is not None else INHERIT
     operation = policy.manipulation
+    route_trace = trace_regex(expressions, leg, "route")
     if operation is None:
-        return manipulate_number(route_op, numbers, route_field, max_digits), route_field
+        return manipulate_number(route_op, numbers, route_field, max_digits, on_regex=route_trace), route_field
     nap_field = f"egress_number_policies.{nap.trunk}.{leg}.manipulation"
+    nap_trace = trace_regex(expressions, leg, "egress")
     if policy.mode == "replace":
-        return manipulate_number(operation, numbers, nap_field, max_digits), nap_field
-    base = manipulate_number(route_op, numbers, route_field, max_digits)
-    return manipulate_number_value(operation, base, nap_field, max_digits), nap_field
+        return manipulate_number(operation, numbers, nap_field, max_digits, on_regex=nap_trace), nap_field
+    base = manipulate_number(route_op, numbers, route_field, max_digits, on_regex=route_trace)
+    return manipulate_number_value(operation, base, nap_field, max_digits, on_regex=nap_trace), nap_field
 
 
-def evaluate_egress_b(route: RoutingRoute, policy: EgressNumberPolicy | None, b: NumberRepresentations) -> str:
+def evaluate_egress_b(route: RoutingRoute, policy: EgressNumberPolicy | None, b: NumberRepresentations,
+                      *, expressions=None) -> str:
     """Compute B for an alternative without changing the authorized caller ID."""
-    return _evaluate_leg(route.b.manipulation, policy, b, "b", MAX_DIGITS)[0]
+    return _evaluate_leg(route.b.manipulation, policy, b, "b", MAX_DIGITS, expressions)[0]
 
 
 def evaluate_egress_numbers(
@@ -108,10 +111,12 @@ def evaluate_egress_numbers(
     a: NumberRepresentations,
     b: NumberRepresentations,
     allowed_a: Collection[str],
+    *,
+    expressions=None,
 ) -> EgressNumbers:
     """Compute one attempt from ingress inputs, then authorize its final A."""
-    outgoing_a, a_field = _evaluate_leg(route.a.manipulation, policy, a, "a", CALLER_ID_MAX_DIGITS)
-    outgoing_b = evaluate_egress_b(route, policy, b)
+    outgoing_a, a_field = _evaluate_leg(route.a.manipulation, policy, a, "a", CALLER_ID_MAX_DIGITS, expressions)
+    outgoing_b = evaluate_egress_b(route, policy, b, expressions=expressions)
     if outgoing_a not in allowed_a:
         raise EgressCallerIDError(a_field, "egress caller ID is not allowed")
     return EgressNumbers(outgoing_a, outgoing_b)

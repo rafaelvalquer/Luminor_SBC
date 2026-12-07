@@ -1,8 +1,9 @@
 """Check the V2 number policy declared for a selected outbound NAP."""
 
+from copy import deepcopy
 import unittest
 
-from test_routing_plan_v2 import route
+from test_routing_plan_v2 import COMPILER, EXAMPLE, number_filter, route
 from test_routing_v2_number_simulation import read_plan
 
 from routing_numbers_v2 import NumberPolicyError
@@ -110,6 +111,58 @@ class RoutingV2EgressPoliciesTest(unittest.TestCase):
             for trunk in ("main-nap", "backup", "last", "main-nap")
         ]
         self.assertEqual(results, ["970001", "27000", "970002", "970001"])
+
+    def test_simulation_reports_the_expressions_used_by_each_attempt(self):
+        profile = deepcopy(EXAMPLE)
+        profile.pop("routes")
+        profile["trunks"].append({
+            "id": "operator_c", "direction": "outbound", "address": "192.168.56.32", "port": 5060,
+        })
+        profile["trunks"][0]["caller_id"] = {"allowed": ["6000", "6100"]}
+        profile["media_profiles"] = {"plain": {"caller": "rtp", "callee": "rtp"}}
+        profile["ingress_number_normalization"] = {"pbx": {"remove_characters": "-"}}
+        profile["route_groups"] = {"retry": {
+            "strategy": "priority", "currency": "BRL",
+            "members": [
+                {"trunk": f"operator_{suffix}", "priority": i, "cost_micros_per_minute": i}
+                for i, suffix in enumerate(("a", "b", "c"), start=1)
+            ],
+            "failover": {"retries": 2, "responses": [503]},
+        }}
+        filter_b = "^7[0-9]{3}$"
+        route_a = "/^60([0-9]{2})$/61$1/"
+        route_b = "/^([0-9]{4})$/9$1/"
+        compose_b = "/^(9[0-9]{4})$/$11/"
+        replace_b = "/^7-([0-9]{3})$/8$1/"
+        unmatched_b = "/^6([0-9]{4})$/$1/"
+        rule = route(b=number_filter("regex", pattern=filter_b), target={"group": "retry"})
+        rule["a"]["manipulation"] = {"source": "original", "kind": "regex", "expression": route_a}
+        rule["b"]["manipulation"] = {"source": "normalized", "kind": "regex", "expression": route_b}
+        profile["routing_v2"] = {"routes": [rule]}
+        profile["egress_number_policies"] = {
+            "operator_a": {"b": field_with("compose", kind="regex", expression=compose_b)},
+            "operator_b": {"b": field_with("replace", kind="regex", source="original", expression=replace_b)},
+            "operator_c": {"b": field_with("compose", kind="regex", expression=unmatched_b)},
+        }
+
+        def expression(side, stage, value, matched=True):
+            return {"side": side, "stage": stage, "expression": value, "matched": matched}
+
+        filter_entry = expression("b", "filter", filter_b)
+        route_a_entry = expression("a", "route", route_a)
+        route_b_entry = expression("b", "route", route_b)
+        result = COMPILER["simulate_v2"](profile, "pbx", "6000", "7-000", 1780000000)
+        self.assertEqual([
+            (attempt["outbound"], attempt["a"], attempt["b"], attempt["expressions"])
+            for attempt in result["attempts"]
+        ], [
+            ("operator_a", "6100", "970001",
+             [filter_entry, route_a_entry, route_b_entry, expression("b", "egress", compose_b)]),
+            ("operator_b", "6100", "8000",
+             [filter_entry, route_a_entry, expression("b", "egress", replace_b)]),
+            ("operator_c", "6100", "97000",
+             [filter_entry, route_a_entry, route_b_entry, expression("b", "egress", unmatched_b, False)]),
+        ])
 
     def test_missing_source_and_invalid_digits_are_refused_before_authorization(self):
         plan_route = parsed_route()

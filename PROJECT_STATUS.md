@@ -10,6 +10,8 @@ O Routing Manager V2 chegou a `e65fe3f` em `main` e `feature/luminor-sbc-v0.1`, 
 
 O Alpha `9a22e44` valida perfis Digest com `opensips-auth-modules` `3.6.10-1`. O rascunho V2 `#11` foi validado pelo Node Agent, comparado ao INVITE em namespace e incluído na restauração de onze revisões em PostgreSQL descartável. O estado de implantação continuou vazio e o Alpha respondeu HTTP 200. [Digest e restauração do banco](docs/installation/lightsail-alpha.md#dependência-digest-e-rascunho-v2)
 
+O simulador V2 mostra as expressões avaliadas por tentativa, com resultado de correspondência e origem na rota ou NAP. A regressão confirmou A/B na sinalização, artefatos idênticos ao baseline e o rascunho editado no Chromium com API e banco reais. [Rastreio ERE](docs/architecture/routing-manager-v2.md#expressões-avaliadas-por-tentativa)
+
 | Phase | Task | Status | Implementation | Tests | Evidence | Blockers | Next Steps |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | P0 | Continuidade | IMPLEMENTED | AGENTS, backlog, estado e matriz | Inspeção do workspace e do log Git | Commit `063294c` na branch dedicada | — | Atualizar a cada etapa |

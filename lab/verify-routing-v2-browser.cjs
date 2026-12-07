@@ -21,7 +21,9 @@ async function verify() {
     await page.locator("select").first().selectOption(String(original.id));
     await page.getByRole("button", { name: "Editar política de operator-direct", exact: true }).click();
     const b = page.getByRole("group", { name: "Número B no egresso" });
-    await b.getByLabel("Prepend · prefixo", { exact: true }).fill("67");
+    const expression = "/^([0-9]{8})$/67$1/";
+    await b.getByLabel("Tipo de manipulação", { exact: true }).selectOption("regex");
+    await b.getByLabel("Expressão de substituição", { exact: true }).fill(expression);
     await page.getByRole("button", { name: "Aplicar política ao rascunho", exact: true }).click();
     await page.getByLabel("Descrição da revisão").fill("Aceite Chromium da NAP direta");
     const created = page.waitForResponse((reply) => reply.url().endsWith("/api/v1/config/drafts"));
@@ -33,7 +35,7 @@ async function verify() {
     const payload = draft.request().postDataJSON().profile.egress_number_policies["operator-direct"];
     assert.equal(payload.a.mode, "compose");
     assert.equal(Object.hasOwn(payload.a.manipulation, "source"), false);
-    assert.equal(payload.b.manipulation.prepend, "67");
+    assert.equal(payload.b.manipulation.expression, expression);
 
     await page.getByLabel("NAP Origem da simulação").selectOption("pbx");
     await page.getByLabel("Número A recebido").fill("1133334444");
@@ -48,7 +50,11 @@ async function verify() {
     assert.equal(decision.profile_sha256, revision.profile_sha256);
     assert.deepEqual(decision.attempts.map(({ outbound, a, b }) => [outbound, a, b]),
       [["operator-direct", "2133334444", "6722040303"]]);
+    assert.deepEqual(decision.attempts[0].expressions, [
+      { side: "b", stage: "egress", expression, matched: true },
+    ]);
     await page.getByText("Rota selecionada number-translation").waitFor();
+    await page.getByText(expression, { exact: true }).waitFor();
 
     const grouped = versions.find(({ description }) => description === "Routing V2 group egress");
     await page.locator("select").first().selectOption(String(grouped.id));
@@ -71,7 +77,7 @@ async function verify() {
 
     await page.getByRole("button", { name: "Sair", exact: true }).click();
     await page.getByRole("button", { name: "Entrar", exact: true }).waitFor();
-    console.log("PASS: Chromium, revisão NAP editada, simulação de grupo com bloqueio e logout");
+    console.log("PASS: Chromium, ERE na revisão NAP, expressão avaliada, simulação de grupo com bloqueio e logout");
   } finally {
     await browser.close();
   }

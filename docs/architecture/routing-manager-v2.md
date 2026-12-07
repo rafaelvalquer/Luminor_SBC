@@ -62,6 +62,12 @@ A regressão roda com `LUMINOR_LAB_DRAFT_DIAGNOSTICS=1 sh lab/verify-alpha-contr
 
 A prévia HMR de um INVITE V2 extrai A de `From`, B da Request-URI e o identificador de `Call-ID`. Para uma resposta, envie os números do INVITE original em `number_a` e `number`, pois a perna alternativa pode ter aplicado outra identidade. Envie `call_id` também quando o grupo for ponderado. A prévia usa B normalizado sem o sinal `+` inicial na comparação de prefixos HMR. A tarifa de grupo aplica a mesma regra ao prefixo numérico e o egresso conserva o sinal.
 
+### Expressões avaliadas por tentativa
+
+A resposta do simulador pode incluir `attempts[].expressions` com número A ou B, etapa, expressão administrativa e resultado da correspondência. O filtro ERE da rota selecionada aparece antes das manipulações. A política `replace` registra a operação da NAP que substitui a da rota. A política `compose` registra as duas etapas quando ambas usam ERE. Uma manipulação sem correspondência conserva a entrada validada e mostra esse resultado. Nas alternativas que reutilizam o A autorizado do primário, o traço conserva a sua origem. A disponibilidade observada e o CAC continuam fora da simulação estática.
+
+Os 39 testes Python, os 17 testes Playwright e o Chromium com API, Node Agent e PostgreSQL 17 reais passaram. O navegador gravou a ERE no rascunho, simulou a revisão e confirmou B `6722040303`, os hashes e a expressão exibida. No OpenSIPS 3.6.10 isolado, o teste SIP conferiu o traço da rota e da NAP com From, Request-URI, Digest e limpeza NG. Os artefatos de duas suítes do compilador conferiram byte a byte com `fdb3191`. A captura sintética integrada está em `/var/tmp/luminor-v2-trace-integrated.C9lDNnXd/evidence-complete/sip.pcap` no contêiner, com SHA-256 `84f9795165ed325932ccb8011bb24a74ae2e4c1de5c67e4da90ae8e0d0c42948`.
+
 ## Checkpoint
 
 O contrato de numeração, os metadados de rota e as substituições nativas têm prova local. O avaliador administrativo usa comparações diretas no modo fácil e agrupa filtros ERE pelo valor de entrada para executar GNU sed com `--sandbox` e locale C. O lote de 512 filtros e as manipulações A/B passaram. O executor `lab/verify-routing-v2-posix.py` comparou a avaliação administrativa à emissão de 41 INVITEs no B2BUA, com três repetições.

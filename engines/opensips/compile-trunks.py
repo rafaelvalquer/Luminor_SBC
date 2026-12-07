@@ -2579,12 +2579,12 @@ def normalize_v2_number(original, policy):
         return None
 
 
-def project_v2_numbers(decision, selected, nap, a, b, allowed_a):
+def project_v2_numbers(decision, selected, nap, a, b, allowed_a, *, expressions):
     if selected is None or nap is None:
-        return project_plan_numbers(decision, selected, a, b)
+        return project_plan_numbers(decision, selected, a, b, expressions=expressions)
     route, evaluation = selected
     try:
-        egress = evaluate_egress_numbers(route, nap, a, b, allowed_a)
+        egress = evaluate_egress_numbers(route, nap, a, b, allowed_a, expressions=expressions)
     except NumberPolicyError as error:
         unauthorized = isinstance(error, EgressCallerIDError)
         reason = "egress_caller_id_not_allowed" if unauthorized else "invalid_egress_number"
@@ -2649,7 +2649,8 @@ def simulate_v2(profile, inbound, original_a, original_b, instant, call_id=None)
         group_selection = evaluate_v2_group(route.group, b, instant, call_id)
         winner = group_selection[0][0].trunk
         nap = dynamic_policies.get(winner)
-    decision.update(project_v2_numbers(numbers, selected, nap, a, b, policy.allowed))
+    primary_expressions = []
+    decision.update(project_v2_numbers(numbers, selected, nap, a, b, policy.allowed, expressions=primary_expressions))
     if decision["selected"] is None:
         if "rejection" in decision:
             decision["rejection"].setdefault("code", 484)
@@ -2687,16 +2688,26 @@ def simulate_v2(profile, inbound, original_a, original_b, instant, call_id=None)
             decision["group"]["tariff"] = {"prefix": tariff.prefix, "valid_from_unix": tariff.start,
                                            "valid_until_unix": tariff.end}
         destinations = [(member.trunk, member.target) for member in members[:1 + route.group.failover_retries]]
+    filters = [
+        {"side": side, "stage": "filter", "expression": rule.value, "matched": True}
+        for side, rule in (("a", route.v2.a.filter), ("b", route.v2.b.filter))
+        if rule.kind == "regex"
+    ]
     for index, (trunk, target) in enumerate(destinations, start=1):
         attempt_a, attempt_b = egress_a, egress_b
+        expressions = primary_expressions
         if index > 1 and (route.group_egress_policies or dynamic_policies):
             alternate_nap = dynamic_policies.get(trunk) if dynamic_policies else route.group_egress_policies[index - 1]
             try:
                 if route.uses_retry_caller_id:
-                    alternate = evaluate_egress_numbers(route.v2, alternate_nap, a, b, policy.allowed)
+                    expressions = []
+                    alternate = evaluate_egress_numbers(
+                        route.v2, alternate_nap, a, b, policy.allowed, expressions=expressions,
+                    )
                     attempt_a, attempt_b = alternate.a, alternate.b
                 else:
-                    attempt_b = evaluate_egress_b(route.v2, alternate_nap, b)
+                    expressions = [entry for entry in primary_expressions if entry["side"] == "a"]
+                    attempt_b = evaluate_egress_b(route.v2, alternate_nap, b, expressions=expressions)
             except NumberPolicyError as error:
                 reason = ("egress_caller_id_not_allowed" if isinstance(error, EgressCallerIDError)
                           else "invalid_egress_number")
@@ -2705,10 +2716,13 @@ def simulate_v2(profile, inbound, original_a, original_b, instant, call_id=None)
                     "field": error.field, "message": error.diagnostic_message, "outcome": "forward_previous_final",
                 }
                 break
-        decision["attempts"].append({
+        attempt = {
             "attempt": index, "outbound": trunk, "uri": f"{route.scheme}:{attempt_b}{target}",
             "from": f"<sip:{attempt_a}@{listener}>", "a": attempt_a, "b": attempt_b,
-        })
+        }
+        if filters or expressions:
+            attempt["expressions"] = filters + expressions
+        decision["attempts"].append(attempt)
     return decision
 
 

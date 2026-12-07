@@ -355,6 +355,14 @@ def probe(caller, peers, profile, evidence, original_a, original_b, route_id, co
     if route_id == "nap_direct":
         attempt, = decision["attempts"]
         assert (attempt["outbound"], attempt["a"], attempt["b"]) == ("operator_d", "6000", "96600"), decision
+        assert attempt["expressions"] == [
+            {"side": "a", "stage": "egress", "expression": "/^7([0-9]{3})$/6$1/", "matched": True},
+        ], decision
+    if route_id == "preferred":
+        attempt, = decision["attempts"]
+        assert attempt["expressions"] == [
+            {"side": "b", "stage": "route", "expression": "/^([0-9]{8})$/11$1/", "matched": True},
+        ], decision
     assert decision["profile_sha256"] == sha256(profile.read_bytes()).hexdigest()
     assert decision["artifact_sha256"] == sha256((evidence.parent / "config" / "opensips.cfg").read_bytes()).hexdigest()
     attempts = decision["attempts"]

@@ -66,15 +66,25 @@ def match_filters(checks: list[tuple[NumberFilter, NumberRepresentations]]) -> t
     return tuple(matched)
 
 
-def manipulate_number(rule, representations, field, max_digits=MAX_DIGITS):
+def trace_regex(expressions, side, stage):
+    if expressions is None:
+        return None
+
+    def record(expression, matched):
+        expressions.append({"side": side, "stage": stage, "expression": expression, "matched": matched})
+
+    return record
+
+
+def manipulate_number(rule, representations, field, max_digits=MAX_DIGITS, *, on_regex=None):
     """Return a checked egress value. A rejected transform cannot create an egress URI."""
     value = representations.select(rule.source)
     if value is None:
         raise NumberPolicyError(field, "normalized representation is unavailable")
-    return manipulate_number_value(rule, value, field, max_digits)
+    return manipulate_number_value(rule, value, field, max_digits, on_regex=on_regex)
 
 
-def manipulate_number_value(rule, value, field, max_digits=MAX_DIGITS):
+def manipulate_number_value(rule, value, field, max_digits=MAX_DIGITS, *, on_regex=None):
     """Apply the same number operation to an already selected input value."""
     if rule.kind == "affix":
         prefix = value[:rule.strip]
@@ -89,6 +99,8 @@ def manipulate_number_value(rule, value, field, max_digits=MAX_DIGITS):
         substitution = rule.regex
         native = substitution.native_literal()[1:-1]
         replacement = _sed(f"s{native}p", value)
+        if on_regex is not None:
+            on_regex(substitution.expression, bool(replacement))
         if replacement:
             value = replacement[0].decode("ascii")
     read_egress_number(value, field)
@@ -137,13 +149,18 @@ def select_plan_numbers(plan, inbound, instant, a, b):
     return decision, selected
 
 
-def project_plan_numbers(decision, selected, a, b):
+def project_plan_numbers(decision, selected, a, b, *, expressions=None):
     if selected is None:
         return decision
     route, result = selected
     try:
-        egress_a = manipulate_number(route.a.manipulation, a, "a.manipulation", max_digits=CALLER_ID_MAX_DIGITS)
-        egress_b = manipulate_number(route.b.manipulation, b, "b.manipulation")
+        egress_a = manipulate_number(
+            route.a.manipulation, a, "a.manipulation", max_digits=CALLER_ID_MAX_DIGITS,
+            on_regex=trace_regex(expressions, "a", "route"),
+        )
+        egress_b = manipulate_number(
+            route.b.manipulation, b, "b.manipulation", on_regex=trace_regex(expressions, "b", "route"),
+        )
     except NumberPolicyError as error:
         result["reason"] = "invalid_egress_number"
         decision["rejection"] = {"route_id": route.id, "field": error.field, "message": error.diagnostic_message}
