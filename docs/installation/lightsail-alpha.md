@@ -161,3 +161,17 @@ No Chromium pelo túnel, o administrador acessou a tela de interfaces, criou a r
 O target Alpha permaneceu habilitado. Management API, Node Agent e PostgreSQL ficaram ativos, a API respondeu HTTP 200 em `127.0.0.1:8080` e o PostgreSQL manteve o socket Unix. Interfaces, rota padrão, listeners, firewall e configuração das engines conferiram. A VM registrou 563 MiB de RAM disponíveis de 939 MiB e opera sem swap. O backup anterior `20261207T202349Z-6be187202fad6e4805dbb2adc75f459c61176577.8RrdptnP` tem SHA-256 `4383f454df51bd542c72186f5bb3c9dfe8b0d9db91e7c9362ba8cd7cfbb5c301`. O catálogo foi lido pelo pg_restore. As evidências remotas estão em `~/luminor-lab/packages/alpha-editor-9a22e44`.
 
 O ensaio de dependências identificou `auth.so` ausente. Os perfis Digest exigem `opensips-auth-modules` `3.6.10-1`. As oito revisões anteriores usam perfis sem Digest e os rascunhos de ensaio usam as NAPs existentes.
+
+### Dependência Digest e rascunho V2
+
+O pacote oficial `opensips-auth-modules` `3.6.10-1` amd64 foi instalado sob a fila exclusiva. O SHA-256 `9b44abd7c594534b522401787b409547dd8d8dac832040082bbb943d0e7b9f2a` conferiu com o índice Trixie verificado pela chave `6173E83AE3161724CC8A73F781CE21E7049AD65B`. A simulação APT listou uma única instalação. O parser recusou a configuração Digest sem `auth.so`, aceitou com o módulo extraído e repetiu a aceitação com o pacote instalado. As versões da engine, os PIDs e o estado dos serviços, os arquivos de configuração, os listeners, as interfaces, a rota padrão e o firewall conferiram. [Repositório APT oficial do OpenSIPS](https://apt.opensips.org/)
+
+O rascunho `#11`, derivado de `#10`, usa somente uma referência de ambiente para o segredo SIP. A Management API e o Node Agent compilaram e validaram a revisão. O simulador confirmou `pbx → operator_a`, A `6000` e B `117000`. A execução no namespace recompilou o mesmo artefato e confirmou o desafio 407 sobre a URI original, o INVITE com a numeração esperada, a remoção de `Proxy-Authorization` no egresso e a limpeza NG após a resposta 486 do destino. O segredo do ensaio foi aleatório e restrito ao processo de teste. O Alpha voltou a responder HTTP 200, o logout revogou o token e o estado de implantação permaneceu vazio.
+
+| Evidência | SHA-256 |
+| --- | --- |
+| Perfil da revisão `#11` | `7f9cb879cc1e8f8bdcdd4f5adca323a6278b0a6fd1450e2e5795d15a25157bf3` |
+| Artefato OpenSIPS da revisão `#11` | `0796b26ea820530d04df7fb7d88da2c2511767fb694a3d4b7c83c0e841bb0b48` |
+| Resultado da chamada `wire/digest-sip.json` | `a4789e6862c8a166b8efab6cd29399a9e12675afcbfe82835e75f97faa034b40` |
+
+O backup `luminor-alpha-v2-checkpoint.uJHForjE` foi restaurado em PostgreSQL 17 descartável, por socket Unix. O schema 7, a conta administrativa, a permissão de leitura da API e os hashes de perfil e artefato das onze revisões passaram. O PostgreSQL persistente manteve o PID e o Alpha respondeu HTTP 200. O backup tem SHA-256 `c59006ea633fc22859621a84fa4057c5f400f9c4d8b736a0a98a4a4704846953` e fica em `/var/lib/luminor-sbc-alpha/backups`. As evidências da instalação, chamada e restauração estão em `~/luminor-lab/packages/alpha-digest-77cc4d9`.

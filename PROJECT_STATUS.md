@@ -8,6 +8,8 @@ O checkpoint Quality First inclui os gates QG1–QG10, a revisão inicial das en
 
 O Routing Manager V2 chegou a `e65fe3f` em `main` e `feature/luminor-sbc-v0.1`, com CI aprovado nas duas branches. A Lightsail confirmou aplicação, chamada SIP com A/B, rejeição de rollback obsoleto e restauração pelo systemd. O ensaio usou banco descartável e namespace sem rota padrão. O Alpha respondeu HTTP 200 após a limpeza. [Evidências do candidato](docs/architecture/routing-manager-v2.md#homologação-do-ciclo-systemd)
 
+O Alpha `9a22e44` valida perfis Digest com `opensips-auth-modules` `3.6.10-1`. O rascunho V2 `#11` foi validado pelo Node Agent, comparado ao INVITE em namespace e incluído na restauração de onze revisões em PostgreSQL descartável. O estado de implantação continuou vazio e o Alpha respondeu HTTP 200. [Digest e restauração do banco](docs/installation/lightsail-alpha.md#dependência-digest-e-rascunho-v2)
+
 | Phase | Task | Status | Implementation | Tests | Evidence | Blockers | Next Steps |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | P0 | Continuidade | IMPLEMENTED | AGENTS, backlog, estado e matriz | Inspeção do workspace e do log Git | Commit `063294c` na branch dedicada | — | Atualizar a cada etapa |
