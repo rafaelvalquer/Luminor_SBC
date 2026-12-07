@@ -112,6 +112,18 @@ Em Debian 13.7, 34 testes Python e as sondas SIP em namespace local passaram. O 
 
 A API com PostgreSQL real gravou uma revisão de grupo com B distinto por NAP e retornou o primeiro destino alcançável e o campo do alternativo bloqueado. Os hashes conferiram com a revisão. Os 16 testes Playwright passaram e o simulador exibiu a alternativa bloqueada fora da lista de destinos previstos.
 
+### Prova reproduzível do navegador
+
+Em um contêiner PostgreSQL 17 com rede externa desativada, monte o compilador em `/opt/luminor/sbc/lib/opensips`. Use Node, Python, GNU sed e Chromium e instale as dependências Playwright no diretório `apps/web-console` da mesma revisão. Compile o frontend com `VITE_ROUTING_V2=1` e `VITE_ROUTING_V2_DEPLOY=1`. Execute a prova com os binários Linux e a pasta estática gerados pela build.
+
+```bash
+LUMINOR_LAB_DRAFT_DIAGNOSTICS=2 LUMINOR_LAB_ROUTING_BROWSER=1 \
+  PLAYWRIGHT_CHROME_EXECUTABLE=/usr/bin/chromium \
+  sh lab/verify-alpha-control-plane.sh "$bin" "$web" database/migrations
+```
+
+O runner cria um banco e um administrador descartáveis, sem expor portas. O Chromium aprova o login inicial, a edição da NAP, o rascunho persistido e a simulação de grupo com a alternativa bloqueada. Confere os hashes com as revisões e encerra a sessão. [CI 47877313317](https://github.com/rafaelvalquer/Luminor_SBC/actions/runs/47877313317) · [CI 47877312971](https://github.com/rafaelvalquer/Luminor_SBC/actions/runs/47877312971)
+
 O protótipo de From por retry confirmou em dois fluxos TLS/SRTP a identidade e as tags por diálogo, 200 pacotes PCMA por ponta e zero sessões finais. A revisão independente verificou a cópia da URI e a compatibilidade da assinatura antiga, mas identificou compensação insuficiente no caminho herdado quando há falha após o envio do INVITE alternativo. O protótipo permanece isolado. A promoção depende de compensação e provas de concorrência, além da autorização do A recebido e do A de cada perna.
 
 O novo candidato reserva a entidade lógica, a chave e o SDP antes do INVITE alternativo. A revisão independente aprovou essa reserva em `b2b_logic` sob o lock atual. Os cinco cenários locais passaram, incluindo falha controlada de preparação, dois retries com áudio e CANCEL concorrente com CAC. O módulo em `/var/tmp/luminor-v2-retry-reserve.Fvi2NG` tem SHA-256 `420c3008919838425af0d187ef81c9a4eb5878b53e33b260d47b68f1c7fc8f29`. A negativa preservou o 503 do primário e os ACKs nas duas pernas, sem INVITE alternativo ou sessão residual. O SHA-256 da captura da negativa é `d2984a77c3a410bedf3cb8b463460341192c70bfe0cf376566e0d15a91388d34`. A revisão confirmou uma falha herdada de ownership em retornos internos de `b2b_entities.client_new`. A promoção permanece pendente, assim como o ensaio funcional de MI e a autorização de A por tentativa.

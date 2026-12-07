@@ -6,6 +6,7 @@ bin=${1:?provide the directory with the three Luminor binaries}
 web=${2:?provide the compiled console directory}
 migrations=${3:?provide the database migrations directory}
 diagnostics=${LUMINOR_LAB_DRAFT_DIAGNOSTICS:-0}
+browser=${LUMINOR_LAB_ROUTING_BROWSER:-0}
 case $diagnostics in
     0) ;;
     1|2)
@@ -14,6 +15,11 @@ case $diagnostics in
         test -r "$profile"
         command -v python3 >/dev/null
         ;;
+    *) exit 2 ;;
+esac
+case $browser in
+    0) ;;
+    1) [ "$diagnostics" = 2 ] && command -v node >/dev/null || exit 2 ;;
     *) exit 2 ;;
 esac
 [ "$(ip -o link show | wc -l)" -eq 1 ]
@@ -108,6 +114,10 @@ login admin
 admin="Authorization: Bearer $token"
 if [ "$diagnostics" != 0 ]; then
     printf '%s\n' "$token" | python3 -B "$repo_lab/verify-alpha-draft-diagnostics.py" "$profile" "$diagnostics"
+fi
+if [ "$browser" = 1 ]; then
+    printf '%s\n' "$password" | node "$repo_lab/verify-routing-v2-browser.cjs"
+    exit 0
 fi
 test "$(get --header="$admin" "$network")" = 200
 grep -q '"name":"lo"' "$work/body"
