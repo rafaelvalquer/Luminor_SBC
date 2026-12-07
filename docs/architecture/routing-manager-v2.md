@@ -260,3 +260,16 @@ Sete provas com ASan/UBSan passaram usando o construtor real, alocador e UAS sub
 Com o mesmo módulo em contêiner, os controles TLS/SRTP confirmaram Caller ID autorizado e renegociação com troca de chaves e portas, com 200 PCMA autenticados em cada ponta e zero sessões NG finais. Os PCAPs de `/var/tmp/luminor-ingress-sdes.BmWFI3tM/caller/call/call.pcap` e `/var/tmp/luminor-ingress-sdes.BmWFI3tM/rekey/call/call.pcap` têm SHA-256 `a679a911bfd5868e9b7a577ba092790cfdcfde9fa63f4a56694d381fe161c9b4` e `98131808d241177829a13070dd65d82456c1bc92329b4cb8a460383a8515cba6`.
 
 Os cabeçalhos da entidade passam a ser lidos antes do tracing executado por `server_new`. Perfis com callbacks que alterem AVPs nessa etapa exigem validação própria. A reserva da primária de saída e a limpeza da recusa síncrona do TM legado continuam gates separados.
+
+### Reserva da saída primária e início da estatística
+
+No protótipo `984809f`, o cenário com tupla nova valida seus slots, reserva o primeiro cliente lógico, a chave e o SDP sob o lock da tupla e chama o provedor legado. O registro reservado fica destacado enquanto o provedor executa `local_route`. A chave real e os vínculos dos peers são instalados sem nova alocação. Oito casos ASan/UBSan verificaram slots ocupados, recusa de reserva, recusa do provedor substituto, SDP presente ou vazio e chave no limite.
+
+A revisão independente encontrou antecipação de `stats.start_time` em ambas as pernas. O protótipo `1eb8c51` preserva o marco após o retorno bem-sucedido do provedor e antes de ligar a entidade à tupla. Uma fixture com relógio crescente reprovou as versões anteriores e confirmou o instante corrigido nos sete casos de ingresso e oito de saída. As chamadas SIP positivas dos dois módulos corrigidos confirmaram ACK ao 503, Call-ID, tags e CSeq até o 200 ao BYE, áudio bidirecional e zero entidades MI ou sessões NG.
+
+| Módulo corrigido | SHA-256 de `b2b_logic.so` | SHA-256 do PCAP |
+| --- | --- | --- |
+| Ingresso | `8c1d5e9796251e58164e0c3f90fd027ea0f0028a3bf6631188143ef14ab5f8b5` | `5d3aa8adc59b61e23c926d6445f96f52c8c9faf719d0f76c8107b7b485e93f56` |
+| Ingresso e saída primária | `8d99b8fc8ed63ce4270a6b1e3f6947e12be997d1452eb27af1507fdcac33fd77` | `2d73c51f0c5173635c30da45b7429a87cf12ad4b3cda30b2a3b4b2915498feb5` |
+
+Manifestos e capturas em `/var/tmp/luminor-v2-starttime.CW4fEGHS/{ingress,primary}`. A prova unitária verifica a reserva lógica e a transferência dos respectivos objetos. A seleção explícita do handoff, a concorrência com callbacks e a liberação da entidade remota se o provedor legado falhar após publicação são gates separados.
