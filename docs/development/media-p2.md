@@ -819,6 +819,14 @@ O B2BUA recebeu `codec-quota` para a recusa específica e `unclassified` para o 
 
 A revisão de ownership confirmou que a célula do TM, a tupla e a entidade cliente são objetos distintos. A remoção da entidade provisória da tabela ainda exige uma prova própria. O fallback permanece desabilitado enquanto esse requisito e a verificação de CANCEL concorrente estiverem pendentes. O manifesto em `/var/tmp/luminor-rtpe-cause.M5qBpbZy/tm-boundary/b2b-observer/verified.sha256` foi conferido e tem SHA-256 `0f69ce4829dbb69d83f8aaf188f219220d72074481bb224fb1ee33745abfaa0c`. O pacote privado `modules-observed-b2b.tar.gz` tem SHA-256 `f9aa6194eaf767d3026b19696182b452dfd0f05b7a3b4a3cf93c0334efd02d7c`.
 
+#### Descarte da entidade provisória em fixture
+
+O candidato privado `1d3577c` identifica a criação provisória enquanto a invocação possui a chave. Sob o lock do bucket, limpa a marca e solicita a exclusão apenas da entidade correspondente, ainda no estado NEW e sem pernas ou transações. A revisão levou a guardas explícitas para UAC, UAS, PRACK, UPDATE e CANCEL. Entidades sucessoras ou já avançadas são preservadas.
+
+Uma fixture com headers e funções extraídas do candidato passou sob ASan e UBSan em 32 combinações de ativação e 12 cenários de ciclo de vida. Confirmou descarte imediato ou adiado exatamente uma vez, preservação do sucessor e exclusão após a última referência. O destrutor terminal foi substituído por contador e liberação de memória da fixture. Os 139 símbolos dinâmicos definidos do módulo conferiram. A mudança de layout interno exige recompilar em conjunto os objetos que usam a estrutura.
+
+O manifesto conferido em `/var/tmp/luminor-rtpe-cause.M5qBpbZy/tm-boundary/b2b-observer/ownership/verified.sha256` tem SHA-256 `5f7a1512538cc786c07b3ab0148dfab46c3bcd7f3daadee4dafc7d3185feeece`. O fallback permanece desabilitado até haver prova nativa do descarte completo, da janela em que o TM retém a referência, de CANCEL concorrente e de recuperação após interrupção do worker.
+
 
 
 | Captura em `~/luminor-lab/evidence/` | SHA-256 |
