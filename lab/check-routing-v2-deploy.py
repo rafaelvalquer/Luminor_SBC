@@ -487,8 +487,11 @@ def main():
                 core = "luminor_sbc_sip_core_"
                 for series in ("requests_received_total", "replies_received_total"):
                     assert sip_after[core + series] > sip_before[core + series], sip_after
-                for series in ("requests_dropped_total", "replies_dropped_total", "requests_errors_total", "replies_errors_total"):
-                    assert sip_after[core + series] == 0, sip_after
+                # The B2BUA handles the in-dialog ACK and BYE before the main route.
+                stopped = core + "requests_dropped_total"
+                assert sip_after[stopped] - sip_before[stopped] == 2, (sip_before, sip_after)
+                for series in ("replies_dropped_total", "requests_errors_total", "replies_errors_total"):
+                    assert sip_after[core + series] == sip_before[core + series], (sip_before, sip_after)
                 assert sip_after["luminor_sbc_sip_net_waiting_udp_bytes"] >= 0, sip_after
                 assert len(sip_after) == 17, sip_after
             else:

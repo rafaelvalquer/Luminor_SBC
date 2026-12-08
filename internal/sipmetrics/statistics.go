@@ -38,8 +38,8 @@ var transactionMetrics = [...]Metric{
 var intakeMetrics = [...]Metric{
 	{"core", "rcv_requests", "requests_received_total", "counter", "SIP requests received by the OpenSIPS core."},
 	{"core", "rcv_replies", "replies_received_total", "counter", "SIP replies received by the OpenSIPS core."},
-	{"core", "drop_requests", "requests_dropped_total", "counter", "SIP requests dropped before script routing."},
-	{"core", "drop_replies", "replies_dropped_total", "counter", "SIP replies dropped before routing or explicitly in the reply route."},
+	{"core", "drop_requests", "requests_dropped_total", "counter", "SIP requests stopped before the main route, including requests handled by B2B callbacks."},
+	{"core", "drop_replies", "replies_dropped_total", "counter", "SIP replies stopped by pre-route callbacks or provisional replies dropped by the main reply route."},
 	{"core", "err_requests", "requests_errors_total", "counter", "SIP requests counted as invalid by the OpenSIPS core."},
 	{"core", "err_replies", "replies_errors_total", "counter", "SIP replies counted as invalid by the OpenSIPS core."},
 	{"net", "waiting_udp", "waiting_udp_bytes", "gauge", "Kernel receive queue occupancy in bytes for OpenSIPS IPv4 UDP sockets."},

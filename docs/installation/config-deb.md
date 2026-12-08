@@ -51,6 +51,8 @@ Atualize primeiro a Management API e o Node Agent que reconhecem as séries de r
 
 O grupo acrescenta contadores `core` de requisições e respostas recebidas, descartadas ou inválidas e um gauge `net` de ocupação em bytes da fila de recepção do kernel para os sockets UDP IPv4 do OpenSIPS. A fila TCP e TLS fica fora do conjunto porque o OpenSIPS 3.6 retorna zero para esses transportes. O coletor aceita as dez séries TM legadas ou as 17 séries completas. Perda RTP e descarte na rede exigem medições próprias. [Estatísticas nativas do OpenSIPS](https://docs.opensips.org/manual/3-6/interface-corestatistics/)
 
+O contador `requests_dropped_total` também aumenta quando o B2BUA processa uma requisição em um callback e encerra o processamento antes da rota principal. Interprete-o junto aos contadores de erro e às evidências da chamada. [Recepção no OpenSIPS 3.6.10](https://github.com/OpenSIPS/opensips/blob/3.6.10/receive.c#L220-L236) · [Callback B2B](https://github.com/OpenSIPS/opensips/blob/3.6.10/modules/b2b_entities/dlg.c#L1508-L1517)
+
 ### Modo de mídia
 
 Por padrão, a unidade permanece em `USERSPACE`, com usuário dinâmico e sem capabilities. Para ativar KERNEL ou AUTO no Debian 13 com módulo compatível, copie o exemplo para `/etc/systemd/system/luminor-sbc-media.service.d/kernel-media.conf` e ajuste os valores antes de reiniciar as unidades.
