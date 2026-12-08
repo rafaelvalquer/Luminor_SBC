@@ -11,7 +11,9 @@ import wave
 
 HERE = Path(__file__).resolve().parent
 reconstruct = runpy.run_path(str(HERE / "extract-pcma.py"))["reconstruct"]
-check_leg = runpy.run_path(str(HERE / "check-sip-dialogs.py"))["check_leg"]
+sip_tools = runpy.run_path(str(HERE / "check-sip-dialogs.py"))
+check_leg = sip_tools["check_leg"]
+measure_setup = sip_tools["measure_setup"]
 verify_tone = runpy.run_path(str(HERE / "check-pcma-tones.py"))["verify"]
 
 
@@ -42,6 +44,26 @@ class CaptureToolsTest(unittest.TestCase):
         records[-1][3] = "3"
         with self.assertRaisesRegex(ValueError, "BYE"):
             check_leg(records, "uac", "sbc")
+
+    def test_sip_setup_uses_first_matching_frames_and_exact_deltas(self):
+        invite = ["uac", "sbc", "leg-a", "1", "INVITE", "", "branch-a"]
+        records = [
+            invite + ["1", "1796500000.000000001"],
+            invite + ["2", "1796500000.000000002"],
+            ["sbc", "uas", "leg-b", "17", "INVITE", "", "branch-b", "3", "1796500000.000000101"],
+            ["uas", "sbc", "leg-b", "17", "INVITE", "200", "unrelated", "4", "1796500000.000000102"],
+            ["uas", "sbc", "leg-b", "17", "INVITE", "200", "branch-b", "5", "1796500000.000000301"],
+            ["sbc", "uac", "leg-a", "1", "INVITE", "200", "branch-a", "6", "1796500000.000000601"],
+        ]
+        self.assertEqual(measure_setup(records, "uac", "sbc", "uas", "leg-a", "leg-b"), {
+            "frames": {"ingress_invite": 1, "egress_invite": 3, "egress_200": 5, "ingress_200": 6},
+            "routing_ns": 100, "downstream_answer_ns": 200, "answer_relay_ns": 300, "setup_ns": 600,
+        })
+        with self.assertRaisesRegex(ValueError, "matching 200"):
+            measure_setup(records[:4] + records[5:], "uac", "sbc", "uas", "leg-a", "leg-b")
+        records[-1][-1] = "1796500000.000000201"
+        with self.assertRaisesRegex(ValueError, "out of sequence"):
+            measure_setup(records, "uac", "sbc", "uas", "leg-a", "leg-b")
 
     def test_audio_accepts_reference_tones_and_rejects_swapped_tones(self):
         with tempfile.TemporaryDirectory() as folder:

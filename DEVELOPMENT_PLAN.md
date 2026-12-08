@@ -85,6 +85,20 @@ No contêiner Debian, `check-package-offline.sh` executou o preparador do `.deb`
 
 A repetição systemd usa o bundle de `1a98f90`, SHA-256 `dc190e4f0ad2795ecbe82fc3aadfe8ba84b303c36f3c92263405a313f01bc572`, e o `.deb`, SHA-256 `88d165e5c7199c74163b09225ef23c75e0d80aaa726c7fd5e77583bf8d367e66`. A tentativa com espera de 900 s terminou com código 75 sem iniciar porque outro executor conservou a fila. A unidade transitória `luminor-p7-sip-intake-1a98f90.service` confirmou espera pela mesma trava e permanece independente do SSH. Consulte `sudo -n systemctl show luminor-p7-sip-intake-1a98f90.service -p ActiveState -p MainPID -p ExecMainStatus` e `suite-queued.log` no diretório da revisão. A publicação aguarda o resultado do ensaio. O detector de corrida, `go vet`, `govulncheck` e os 50 testes Python da revisão passaram.
 
+### Latência de roteamento observada no PCAP
+
+O verificador de chamada direta gera `sip-setup.json` a partir do mesmo PCAP da regressão SIP. O filtro `ip && sip.CSeq.method == "INVITE"` seleciona as transações. O verificador separa as pernas por endereço e Call-ID e vincula cada 200 ao CSeq e ao Via branch do INVITE. Usa a primeira ocorrência, verifica a ordem dos quatro quadros e calcula os intervalos em nanossegundos sem conversão para ponto flutuante. O relatório guarda quadros e SHA-256 do PCAP. A leitura inclui o tempo observado entre os dois INVITEs, a espera pela resposta do destino, o encaminhamento do 200 e o tempo total de estabelecimento nessa captura.
+
+Reanalisei com TShark 4.4.19 as chamadas SIPp de `p7-sip-installed-a89360f`, capturadas em `lo` no namespace da Lightsail com OpenSIPS e RTPengine lab18.1. Os quadros de referência foram `1 → 5 → 6 → 9` nas três chamadas, na ordem INVITE de ingresso, INVITE de egresso, 200 do destino e 200 para o chamador. Os relatórios e capturas ficam no diretório privado `~/luminor-lab/packages/p7-sip-setup-timing`.
+
+| Chamada | Roteamento | Espera pelo destino | Encaminhamento do 200 | Estabelecimento |
+| --- | ---: | ---: | ---: | ---: |
+| Perfil inicial | 4,218 ms | 0,583 ms | 1,099 ms | 5,900 ms |
+| Revisão publicada | 3,935 ms | 0,665 ms | 0,650 ms | 5,250 ms |
+| Após rollback | 2,104 ms | 0,467 ms | 1,757 ms | 4,328 ms |
+
+O SHA-256 de `baseline.json` é `397d53cb605acd8e1d7a30a9f5ad6e2ada430800189da70b3b50fd4f8e6e9a4e`. Os testes rejeitaram um 200 com branch divergente e timestamps fora de ordem e confirmaram a escolha do primeiro INVITE em presença de retransmissão. As três chamadas dão uma referência funcional da bancada. Séries na engine, percentis e comparação sob carga ainda precisam de provas próprias.
+
 ### Falhas de amostragem do Node Agent
 
 O Node Agent conta as tentativas concluídas e os erros no ponto em que renova o cache de mídia, Linux e SIP. Um snapshot por fonte conserva `falhas ≤ tentativas` inclusive com leituras concorrentes. A API exporta séries com três valores de `source` predefinidos via `system:read` ou credencial própria. O endpoint usa somente o snapshot e continua respondendo com uma fonte indisponível. O agente anterior, indisponível ou com amostra parcial resulta em HTTP 503. [Configuração do coletor](docs/installation/lightsail-alpha.md#tentativas-e-falhas-de-coleta)

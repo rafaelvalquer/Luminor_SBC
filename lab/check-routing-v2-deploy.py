@@ -247,6 +247,10 @@ def wire_call(directory, address, uri, from_user, *, group_media=False, metrics_
         else:
             subprocess.run(command, **options)
     pcap = directory / "call.pcap"
+    with (directory / "sip-setup.log").open("w") as log:
+        subprocess.run([sys.executable, str(lab / "sipp" / "check-sip-dialogs.py"), str(pcap),
+                        "--uas", address, "--setup-json", str(directory / "sip-setup.json")],
+                       check=True, timeout=15, stdout=log, stderr=subprocess.STDOUT)
     rows = subprocess.check_output([
         "tshark", "-r", str(pcap), "-Y", 'ip.src == 192.168.56.20 && sip.Method == "INVITE"',
         "-T", "fields", "-e", "ip.dst", "-e", "sip.r-uri", "-e", "sip.from.user",

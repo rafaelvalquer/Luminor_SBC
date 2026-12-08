@@ -2,11 +2,16 @@
 
 import argparse
 import csv
+from decimal import Decimal, InvalidOperation
+from hashlib import file_digest
+import json
+from pathlib import Path
 import subprocess
 from ipaddress import IPv4Address
 
 
 FIELDS = ("ip.src", "ip.dst", "sip.Call-ID", "sip.CSeq.seq", "sip.CSeq.method", "sip.Status-Code")
+SETUP_FIELDS = FIELDS + ("sip.Via.branch", "frame.number", "frame.time_epoch")
 
 
 def read_signaling(capture, fields=FIELDS, display_filter="sip && ip"):
@@ -54,6 +59,45 @@ def check_leg(rows, caller, callee, reinvite_origin=None, rejected_seq=None):
             if (not forward, call_id, seq, "BYE", "200") in messages[index + 1:]:
                 return call_id
     raise ValueError(f"{caller} → {callee}: missing BYE and matching 200")
+
+
+def setup_leg_frames(rows, caller, callee, dialog):
+    requests = [row for row in rows if row[:3] == [caller, callee, dialog] and row[4:6] == ["INVITE", ""]]
+    transactions = {(row[3], row[6]) for row in requests}
+    if len(transactions) != 1:
+        raise ValueError(f"{caller} → {callee}: expected one setup transaction")
+    (sequence, branch), = transactions
+    if not sequence or not branch:
+        raise ValueError(f"{caller} → {callee}: missing INVITE CSeq or Via branch")
+    answers = [row for row in rows if row[:7] == [callee, caller, dialog, sequence, "INVITE", "200", branch]]
+    if not answers:
+        raise ValueError(f"{caller} → {callee}: missing matching 200 to setup INVITE")
+
+    def capture_point(row):
+        try:
+            timestamp = Decimal(row[8]) * 1_000_000_000
+            if not timestamp.is_finite() or timestamp < 0 or timestamp != timestamp.to_integral_value():
+                raise ValueError("invalid timestamp")
+            return int(row[7]), int(timestamp)
+        except (InvalidOperation, ValueError):
+            raise ValueError("invalid frame number or timestamp in setup capture") from None
+
+    return capture_point(requests[0]), capture_point(answers[0])
+
+
+def measure_setup(rows, uac, sbc, uas, inbound, outbound):
+    ingress, upstream = setup_leg_frames(rows, uac, sbc, inbound)
+    egress, downstream = setup_leg_frames(rows, sbc, uas, outbound)
+    ordered = (ingress, egress, downstream, upstream)
+    if any(a[0] >= b[0] or a[1] > b[1] for a, b in zip(ordered, ordered[1:])):
+        raise ValueError("INVITE and 200 capture points out of sequence")
+    return {
+        "frames": dict(zip(("ingress_invite", "egress_invite", "egress_200", "ingress_200"), (point[0] for point in ordered))),
+        "routing_ns": egress[1] - ingress[1],
+        "downstream_answer_ns": downstream[1] - egress[1],
+        "answer_relay_ns": upstream[1] - downstream[1],
+        "setup_ns": upstream[1] - ingress[1],
+    }
 
 
 def check_info(capture, uac, sbc, uas, inbound, outbound):
@@ -206,6 +250,7 @@ def main():
     info.add_argument("--withdraw-telephone-event", action="store_true")
     parser.add_argument("--reinvite-from", choices=("caller", "callee"))
     parser.add_argument("--retry-primary", type=IPv4Address)
+    parser.add_argument("--setup-json", type=Path, help="write setup timing for a single direct call")
     args = parser.parse_args()
     if len({args.uac, args.sbc, args.uas}) != 3:
         parser.error("use three distinct IPv4 addresses")
@@ -213,6 +258,8 @@ def main():
         parser.error("--reinvite-from requires --mixed-info-leg or --withdraw-telephone-event")
     if args.retry_primary and (not args.mixed_info_leg or args.retry_primary in {args.uac, args.sbc, args.uas}):
         parser.error("--retry-primary requires mixed DTMF and a distinct IPv4 address")
+    if args.setup_json and (args.reinvite_from or args.withdraw_telephone_event or args.retry_primary):
+        parser.error("--setup-json requires a direct call without re-INVITE or retry")
     try:
         rows = read_signaling(args.capture)
         uac, sbc, uas = str(args.uac), str(args.sbc), str(args.uas)
@@ -239,6 +286,12 @@ def main():
             check_reinvite_media(args.capture, uac, sbc, uas, uac if args.reinvite_from == "caller" else uas)
         if args.withdraw_telephone_event:
             check_withdrawal(args.capture, rows, inbound, outbound)
+        if args.setup_json:
+            setup_rows = read_signaling(args.capture, SETUP_FIELDS, 'ip && sip.CSeq.method == "INVITE"')
+            timing = measure_setup(setup_rows, uac, sbc, uas, inbound, outbound)
+            with open(args.capture, "rb") as capture:
+                timing["capture_sha256"] = file_digest(capture, "sha256").hexdigest()
+            args.setup_json.write_text(json.dumps(timing, indent=2) + "\n")
     except (OSError, subprocess.CalledProcessError, ValueError) as exc:
         print(f"FAIL: {exc}")
         return 1
