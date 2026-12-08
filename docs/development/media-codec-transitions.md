@@ -286,6 +286,21 @@ O teste nativo compilado com UBSan e `halt_on_error=1` passou em 405 verificaç�
 | `ng-codec-preflight-release-control.pcap` | `2eb9acc61afb81a3ad13d2405a3f64aff017bcdca66ea60cdfe54bf837e7dc19` |
 | `codec-preflight-verified-test-transcode.log` | `4f00b2f5710b24c3f0ed93e537988483bf24e8c732cc105eff894d36e70a8329` |
 
+### Inserção em lista vazia e serialização de strings vazias
+
+O patch `12.5.1.31-null-list-and-empty-json-string.patch` parte do código Sipwise 12.5.1.31, licenciado sob GPL-3.0-or-later com exceção OpenSSL. O binário instrumentado de `8399b9c` encerrou no primeiro `offer` com `UBSAN_OPTIONS=halt_on_error=1`. A criação inicial de sessão e strings vazias no NG são operações normais. A correção mantém `NULL` como argumento da GLib para lista ou posição de inserção ausente e mantém o byte terminador ao serializar chaves e valores JSON vazios. A revisão confirmou que o nó continua embutido na chamada e que as referências, a ordem da lista e os locks do iterador permanecem válidos. [Lista tipada no upstream](https://github.com/sipwise/rtpengine/blob/mr12.5.1.31/lib/containers.h) · [Serializador fixado](https://github.com/sipwise/rtpengine/blob/mr12.5.1.31/daemon/bencode.c)
+
+A macro publicada no `master` da Sipwise preservava as expressões que originaram o aviso. Retire o patch quando a versão escolhida para o pacote incorporar correções equivalentes e passar na regressão do daemon e no teste de chave e valor vazios sob UBSan. [Macro no upstream](https://github.com/sipwise/rtpengine/blob/master/lib/containers.h#L388)
+
+Com `UBSAN_OPTIONS=halt_on_error=1`, o candidato corrigido passou em 405 verificações upstream e 16 casos locais, incluindo serialização da chave e do valor vazios. Em dois namespaces, cada execução abriu duas chamadas simultâneas, removeu ambas e readmitiu uma nova. Em seguida, `lab/check-p2-codec-usage.py` completou a regressão com e sem `--plan`. Os daemons permaneceram ativos até o fim e seus logs ficaram sem avisos do UBSan. Também passaram quatro chamadas SIPp PCMA ↔ G.729 e PCMU ↔ G.729, com 20 de 20 janelas de tom por ponta e saídas equivalentes nas duas variantes. Os logs SIPp estão em `.worktrees/rc2-private-artifact/ubsan-final-PCMA` e `ubsan-final-PCMU`. As evidências NG estão em `.worktrees/rtpengine-planner-source`.
+
+| Artefato local | SHA-256 |
+|---|---|
+| `rtpengine-ng-ubsan-verified` | `6621678f971b086978df43749775b076542bdb188c514004c607871d1cf9a2b8` |
+| `ng-ubsan-verified-with-plan.pcap` | `223eef1be892a9a00f0c2546d380090882b33175d73e635f15fff509362219e7` |
+| `ng-ubsan-verified-control.pcap` | `3ad03467f33fad79b5f0523be03f8b6a1bf2121a2c305112b8b35fde5b6cb0b7` |
+| `ng-ubsan-verified-test-transcode.log` | `c9009a9cfd86617f83b50dca11fe9a95a0cf7e9a8eb38ed75ec4f58efa7e364b` |
+
 ### Regressão das transições com o limite por sessão
 
 Execute em Debian 13.7 amd64 com iproute2, Python 3 e o binário lab25.2 extraído. Execute o seguinte a partir da raiz do checkout, em um namespace novo e isolado. O caminho absoluto do binário deve ser informado em `RTPENGINE_BIN`.

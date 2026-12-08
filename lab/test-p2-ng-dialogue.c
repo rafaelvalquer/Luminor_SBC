@@ -1,7 +1,25 @@
 /* Appended to call.c only in the native test executable. */
+#include "bencode.h"
+
 void luminor_test_ng_dialogue(void);
 
+static void test_ng_empty_json_string(void) {
+	bencode_buffer_t buffer;
+	g_assert_cmpint(bencode_buffer_init(&buffer), ==, 0);
+	bencode_item_t *root = bencode_dictionary(&buffer);
+	g_assert_nonnull(root);
+	bencode_item_t *value = bencode_string_len(&buffer, NULL, 0);
+	g_assert_nonnull(bencode_dictionary_add_len(root, NULL, 0, value));
+	str json;
+	g_assert_nonnull(bencode_collapse_str_json(root, &json));
+	g_assert_cmpstr(json.s, ==, "{\"\":\"\"}");
+	bencode_buffer_free(&buffer);
+	puts("PASS: NG JSON preserved an empty key and value");
+}
+
 void luminor_test_ng_dialogue(void) {
+	test_ng_empty_json_string();
+
 	call_t call = { .tags = tags_ht_new(), .viabranches = tags_ht_new(), .labels = labels_ht_new() };
 	mutex_init(&call.buffer_lock);
 	call_buffer_init(&call.buffer);

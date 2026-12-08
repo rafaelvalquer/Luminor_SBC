@@ -33,6 +33,7 @@ patch -F0 -p1 < "$repo/engines/rtpengine/patches/12.5.1.31-plan-ng-dialogue.patc
 patch -F0 -p1 < "$repo/engines/rtpengine/patches/12.5.1.31-prepare-ng-media-context.patch"
 patch -F0 -p1 < "$repo/engines/rtpengine/patches/12.5.1.31-report-codec-usage.patch"
 patch -F0 -p1 < "$repo/engines/rtpengine/patches/12.5.1.31-preflight-ng-codecs.patch"
+patch -F0 -p1 < "$repo/engines/rtpengine/patches/12.5.1.31-null-list-and-empty-json-string.patch"
 if ! make -C daemon -j2 RTPENGINE_VERSION=12.5.1.31 with_transcoding=yes rtpengine > "$out/build.log" 2>&1; then
     tail -n 40 "$out/build.log" >&2
     exit 1
@@ -67,6 +68,7 @@ if [[ ${3:-} == --test-codec-store ]]; then
     grep -Fx 'PASS: planned offer and answer matched all four G.711/G.729 conversion directions' "$out/test-transcode.log"
     grep -Fx 'PASS: codec quota preserved atomic acquisition, rollback and concurrent readmission' "$out/test-transcode.log"
     grep -Fx 'PASS: NG dialogue planning preserved branches until application' "$out/test-transcode.log"
+    grep -Fx 'PASS: NG JSON preserved an empty key and value' "$out/test-transcode.log"
     grep -Fx 'PASS: NG media selection and RTP context matched applied media' "$out/test-transcode.log"
     grep -Fx 'PASS: multi-section conversion demand stayed atomic and matched installed media' "$out/test-transcode.log"
 fi
