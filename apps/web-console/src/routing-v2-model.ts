@@ -39,6 +39,17 @@ export type RoutingRoute = {
 };
 
 type SIPTransport = "udp" | "tcp" | "tls";
+export const transcodingEngineLabels = {
+  standard: "STANDARD ENGINE",
+  luminor_optimized: "LUMINOR OPTIMIZED ENGINE",
+} as const;
+export type TranscodingEngine = keyof typeof transcodingEngineLabels;
+export type MediaProfile = {
+  caller: "rtp" | "sdes";
+  callee: "rtp" | "sdes";
+  transcoding_engine?: TranscodingEngine;
+};
+
 export type Profile = Record<string, unknown> & {
   trunks: { id: string; direction: "inbound" | "outbound"; transport?: SIPTransport }[];
   routes?: { inbound: string }[];
@@ -46,10 +57,14 @@ export type Profile = Record<string, unknown> & {
     strategy: "priority" | "least_cost" | "weighted";
     members: { trunk: string; enabled?: boolean; tariffs?: unknown[] }[];
   }>;
-  media_profiles?: Record<string, { caller: "rtp" | "sdes"; callee: "rtp" | "sdes" }>;
+  media_profiles?: Record<string, MediaProfile>;
   routing_v2?: { routes: RoutingRoute[] };
   egress_number_policies?: Record<string, EgressNumberPolicy>;
 };
+
+export function hasRC2Media(profile: Profile) {
+  return Object.values(profile.media_profiles ?? {}).some(({ transcoding_engine }) => transcoding_engine !== undefined);
+}
 
 export const retryableResponses = [408, 500, 502, 503, 504];
 export const maxRoutes = 256;

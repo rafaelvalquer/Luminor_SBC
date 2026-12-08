@@ -1,3 +1,5 @@
+import type { TranscodingEngine } from "./routing-v2-model";
+
 export type Session = {
   access_token: string;
   expires_at: string;
@@ -32,6 +34,7 @@ export type NetworkInventory = {
 export type Simulation = {
   revision_id: number;
   decision: {
+    requested_transcoding_engine?: TranscodingEngine;
     original_number: string;
     normalized_number: string;
     ingress_normalization?: { remove_characters: string; number: string; e164?: string | null };

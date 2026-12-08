@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { APIError, request, type Revision } from "./api";
 import { errorMessage, type Access } from "./resources";
-import { asUTC, type Profile } from "./routing-v2-model";
+import { asUTC, transcodingEngineLabels, type Profile, type TranscodingEngine } from "./routing-v2-model";
 
 type Numbers = { original: string; normalized: string | null; egress: string | null };
 type EvaluatedExpression = {
@@ -20,6 +20,7 @@ type Decision = {
   blocked_attempt?: { attempt: number; outbound: string; reason: string; field: string; message: string };
   evaluated_at_unix: number;
   media_profile?: string;
+  requested_transcoding_engine?: TranscodingEngine;
   rejection?: { route_id?: string; code?: string | number; reason?: string; field?: string; message?: string };
   profile_sha256: string;
   artifact_sha256: string;
@@ -82,6 +83,8 @@ function DecisionResult({ decision, route }: { decision: Decision; route: Profil
       </div>
       {selected && <dl>
         <div><dt>Perfil de mídia</dt><dd>{decision.media_profile ?? selected.media_profile}</dd></div>
+        {decision.requested_transcoding_engine && <div><dt>Engine solicitada</dt>
+          <dd>{transcodingEngineLabels[decision.requested_transcoding_engine]}</dd></div>}
         {(["a", "b"] as const).map((side) => {
           const { filter, manipulation } = selected[side];
           if (filter.kind !== "regex" && manipulation.kind !== "regex") return null;

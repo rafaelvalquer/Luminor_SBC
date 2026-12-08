@@ -8,6 +8,7 @@ import {
 import { Data, errorMessage, useResource, type Access } from "./resources";
 import { MediaTelemetry } from "./media-telemetry";
 import { RoutingManager } from "./routing-v2-manager";
+import { transcodingEngineLabels } from "./routing-v2-model";
 import "./styles.css";
 
 function Brand() {
@@ -354,6 +355,8 @@ function RouteDecision({ decision, revision_id }: Simulation) {
           )}
           <div><dt>Trunk de saída</dt><dd>{decision.selected.outbound}</dd></div>
           <div><dt>Destino SIP</dt><dd><code>{decision.selected.uri}</code></dd></div>
+          {decision.requested_transcoding_engine && <div><dt>Engine solicitada</dt>
+            <dd>{transcodingEngineLabels[decision.requested_transcoding_engine]}</dd></div>}
           {decision.selected.call_direction && <div><dt>Direção comercial</dt><dd>{decision.selected.call_direction}</dd></div>}
         </dl>
       ) : <p role="status">Nenhuma rota corresponde a este número.</p>}

@@ -61,6 +61,58 @@ async function signInManager(page: Page) {
   await page.getByRole("button", { name: "Gerenciador de rotas" }).press("Enter");
 }
 
+test("edita uma engine RC.2 e mantém as demais configurações da revisão", async ({ page }) => {
+  const expectedProfile = {
+    ...profile,
+    media_profiles: {
+      ...profile.media_profiles,
+      voz: { ...profile.media_profiles.voz, transcoding_engine: "luminor_optimized" },
+    },
+  };
+  let saved = false;
+  await openManager(page, { override: async (path, route) => {
+    if (path === "/api/v1/config/drafts") {
+      expect(route.request().postDataJSON().profile).toEqual(expectedProfile);
+      saved = true;
+      await route.fulfill({ status: 201, json: draft });
+    } else if (path === "/api/v1/config/versions" && saved) {
+      await route.fulfill({ json: [draft, base] });
+    } else if (path === "/api/v1/config/versions/13") {
+      await route.fulfill({ json: { ...draft, profile: expectedProfile } });
+    } else if (path === "/api/v1/config/versions/13/compare") {
+      await route.fulfill({ json: { base, target: draft, removed: [], added: [], restart_required: true } });
+    } else if (path === "/api/v1/config/validate") {
+      expect(route.request().postDataJSON()).toEqual({ revision_id: 13 });
+      await route.fulfill({ json: { id: 17, result: "approved", revision_id: 13 } });
+    } else if (path === "/api/v1/config/publish") {
+      throw new Error("A UI tentou publicar um rascunho RC.2");
+    } else return false;
+    return true;
+  } });
+
+  const engine = page.getByRole("combobox", { name: "Engine do perfil voz" });
+  const compile = page.getByRole("button", { name: "Compilar e criar rascunho" });
+  await expect(engine.locator("option")).toHaveText(["STANDARD ENGINE", "LUMINOR OPTIMIZED ENGINE"]);
+  await expect(engine).toHaveValue("standard");
+  await engine.selectOption("luminor_optimized");
+  await expect(compile).toBeEnabled();
+  await engine.selectOption("standard");
+  await expect(compile).toBeDisabled();
+  await engine.selectOption("luminor_optimized");
+  await page.getByLabel("Descrição da revisão").fill(draft.description);
+  await compile.press("Enter");
+  await expect(page.getByText("Rascunho #13 criado.")).toBeVisible();
+  await page.getByRole("button", { name: "Validar com a engine" }).press("Enter");
+  await expect(page.getByText("Validação aprovada.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Publicar revisão #13" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Atualizar revisões" }).press("Enter");
+  await page.getByRole("combobox", { name: "Revisão", exact: true }).selectOption("13");
+  await expect(engine).toHaveValue("luminor_optimized");
+  await expect(page.getByRole("combobox", { name: "Engine do perfil seguro" })).toHaveValue("standard");
+  await page.getByRole("button", { name: "Revisar rascunho RC.2 #13" }).press("Enter");
+  await expect(page.getByText("A publicação deste rascunho RC.2 está bloqueada", { exact: false })).toBeVisible();
+});
+
 test("compila e valida o rascunho com NAPs da revisão e números A/B independentes", async ({ page }) => {
   let posts = 0;
   await openManager(page, { override: async (path, route) => {
@@ -93,6 +145,9 @@ test("compila e valida o rascunho com NAPs da revisão e números A/B independen
   } });
 
   const create = page.getByRole("button", { name: "Nova rota" });
+  const mediaEngine = page.getByRole("combobox", { name: "Engine do perfil voz" });
+  await mediaEngine.selectOption("luminor_optimized");
+  await mediaEngine.selectOption("standard");
   await create.press("Enter");
   await expect(page.getByRole("heading", { name: "Nova rota" })).toBeFocused();
   await page.getByLabel("Identificador").fill(plan.id);
@@ -201,6 +256,9 @@ test("trata autorização da listagem e mantém a consulta do operador sem açõ
   await expect(page.getByRole("alert").getByText(/Seu papel não tem permissão/)).toBeVisible();
   await page.unrouteAll({ behavior: "wait" });
   await openManager(page, { role: "operator", persisted: true });
+  const media = page.getByRole("region", { name: "Perfis de mídia" });
+  await expect(media.getByText("STANDARD ENGINE", { exact: true })).toHaveCount(2);
+  await expect(media.getByRole("combobox")).toHaveCount(0);
   await page.getByRole("button", { name: "Consultar DDD São Paulo" }).press("Enter");
   await expect(page.getByLabel("Identificador")).toBeDisabled();
   await expect(page.getByRole("button", { name: "Nova rota" })).toHaveCount(0);

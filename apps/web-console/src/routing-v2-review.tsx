@@ -156,8 +156,8 @@ export function RouteDeploymentStatus({ deployment }: { deployment: RouteDeploym
   );
 }
 
-export function RouteRevisionReview({ access, base, target, deployment }: {
-  access: Access; base: number; target: Revision; deployment: RouteDeployment;
+export function RouteRevisionReview({ access, base, target, deployment, rc2Draft }: {
+  access: Access; base: number; target: Revision; deployment: RouteDeployment; rc2Draft: boolean;
 }) {
   const [validation, setValidation] = useState<Validation | null>(null);
   const [validating, setValidating] = useState(false);
@@ -171,7 +171,7 @@ export function RouteRevisionReview({ access, base, target, deployment }: {
   const restart = restartGeneration === generation;
   const comparison = useResource<Comparison>(access, `/config/versions/${target.id}/compare?base=${comparisonBase}`, compareRefresh);
   useEffect(() => () => controller.current?.abort(), []);
-  const canPublish = deployment.enabled && validation?.result === "approved" && activeRevision !== target.id;
+  const canPublish = deployment.enabled && !rc2Draft && validation?.result === "approved" && activeRevision !== target.id;
 
   async function validate() {
     setValidating(true);
@@ -198,6 +198,7 @@ export function RouteRevisionReview({ access, base, target, deployment }: {
   return (
     <div className="route-review">
       <h3>Validação da revisão #{target.id}</h3>
+      {rc2Draft && <p className="muted">A publicação deste rascunho RC.2 está bloqueada até a homologação da ativação.</p>}
       <div className="route-actions">
         <button type="button" disabled={validating || validation?.result === "approved"}
           onClick={() => void validate()}>{validating ? "Validando…" : "Validar com a engine"}</button>

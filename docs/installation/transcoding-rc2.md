@@ -130,6 +130,14 @@ Publicação e rollback RC.2 retornaram HTTP 409, preservaram a fila vazia e a s
 | Legada | `643d2f62be2b1cc52f1c71aadf7ae21e26cdd2c14af2ad7561a52c4f987062da` | `6cadd6ed64ed7403bd17be4c3d869a188c2df0ca19332fa9e021ba4a8e909870` |
 | RC.2 | `d317b1abfb54168b3949db1797999983acf6e6451bb111c806aa3f71dc77b527` | `c26963e7d79a5d0630a11f9bf7b384291c0d97913dd014e6756760a1902cf584` |
 
+### Escolha no console Alpha
+
+No Gerenciador de rotas habilitado com `VITE_ROUTING_V2=1`, o administrador escolhe **STANDARD ENGINE** ou **LUMINOR OPTIMIZED ENGINE** por perfil de mídia existente e salva no fluxo Criar rascunho. Perfis históricos sem escolha explícita exibem Standard por compatibilidade. Voltar a essa escolha antes de salvar descarta a edição local e preserva a ausência do campo. A edição preserva codecs, transporte, DTMF, rotas e os demais perfis da revisão. O operador consulta a escolha sem controles de escrita.
+
+O rascunho pode ser compilado, validado, reaberto e simulado. A revisão RC.2 oculta a ação de publicação mesmo em builds com publicação habilitada. O resultado da simulação distingue a engine solicitada. A engine efetiva, a saúde do daemon, o ELF mapeado e a ISA ainda dependem da telemetria de ativação.
+
+`lab/verify-rc2-console.cjs` confirmou o fluxo em Chromium com Management API, Node Agent, parser OpenSIPS e PostgreSQL 17.12 reais no mesmo namespace offline. A simulação V2 retornou o hash do rascunho e a escolha Optimized. A leitura após reabrir a revisão confirmou a alteração de um único perfil e a preservação da base histórica. O build React/TypeScript e os 25 testes Playwright com fixtures passaram. O console persistente da Lightsail não recebeu esse build.
+
 ## Operação e pendências
 
 A prova de bancada cobre instalação versionada, carga ELF e controle NG em USERSPACE, encaminhamento PCMA simultâneo em KERNEL sob systemd e afinidade SIP nas chamadas diretas e com retry. Mantenha o serviço legado até validar a migração e observar a drenagem. A ativação persistente depende ainda dos fluxos SIP restantes, rollback, comparação de áudio G.729, SRTP e CAC por recurso. Use a fila exclusiva para homologação funcional na Lightsail e bancada dedicada para capacidade e ISA.

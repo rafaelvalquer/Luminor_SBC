@@ -3,7 +3,8 @@ import { APIError, request, type CompilerDiagnostic, type Revision } from "./api
 import { Data, errorMessage, useResource, type Access } from "./resources";
 import { EgressPolicyForm } from "./routing-v2-egress-form";
 import {
-  maxRoutes, newRoute, targetKind, targetName, type EgressNumberPolicy, type Profile, type RoutingRoute,
+  hasRC2Media, maxRoutes, newRoute, targetKind, targetName, transcodingEngineLabels,
+  type EgressNumberPolicy, type Profile, type RoutingRoute, type TranscodingEngine,
 } from "./routing-v2-model";
 import { RouteForm } from "./routing-v2-route-form";
 import { RouteDeploymentStatus, RouteRevisionReview, useRouteDeployment } from "./routing-v2-review";
@@ -88,6 +89,7 @@ function RouteDraft({ access: { token, expire }, revision, canEdit, deployment }
   const [rows, setRows] = useState(() => revision.profile.routing_v2?.routes ?? []);
   const [selected, setSelected] = useState<OpenEditor | null>(null);
   const [policies, setPolicies] = useState(() => revision.profile.egress_number_policies ?? {});
+  const [mediaChoices, setMediaChoices] = useState<Record<string, TranscodingEngine>>({});
   const [egressNAP, setEgressNAP] = useState("");
   const [selectedEgress, setSelectedEgress] = useState<string | null>(null);
   const [migration, setMigration] = useState<string[]>([]);
@@ -109,7 +111,10 @@ function RouteDraft({ access: { token, expire }, revision, canEdit, deployment }
   const legacyInbound = [...new Set(revision.profile.routes?.map(({ inbound }) => inbound))];
   const conflicts = legacyInbound.filter((inbound) => rows.some((row) => row.enabled && row.inbound === inbound));
   const policyChanges = JSON.stringify(policies) !== JSON.stringify(revision.profile.egress_number_policies ?? {});
-  const changes = policyChanges || JSON.stringify(rows) !== JSON.stringify(revision.profile.routing_v2?.routes ?? []);
+  const routeChanges = JSON.stringify(rows) !== JSON.stringify(revision.profile.routing_v2?.routes ?? []);
+  const mediaChanges = Object.keys(mediaChoices).length > 0;
+  const changes = policyChanges || routeChanges || mediaChanges;
+  const mediaProfiles = Object.entries(revision.profile.media_profiles ?? {});
   const editorOpen = selected !== null || selectedEgress !== null;
   const outgoingNAPs = revision.profile.trunks.filter(({ direction }) => direction === "outbound");
   const selectedField = selected ? `routing_v2.routes[${selected.index}].` : "";
@@ -163,6 +168,15 @@ function RouteDraft({ access: { token, expire }, revision, canEdit, deployment }
     setSelectedEgress(null);
   }
 
+  function updateMediaEngine(name: string, engine: TranscodingEngine) {
+    const next = { ...mediaChoices };
+    const initial = revision.profile.media_profiles?.[name]?.transcoding_engine ?? "standard";
+    if (engine === initial) delete next[name];
+    else next[name] = engine;
+    setMediaChoices(next);
+    clearCompilation();
+  }
+
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (pending || editorOpen || !changes || !canEdit) return;
@@ -170,11 +184,14 @@ function RouteDraft({ access: { token, expire }, revision, canEdit, deployment }
       setError("Confirme a substituição das rotas legadas para as NAPs de origem indicadas.");
       return;
     }
-    const profile: Profile = {
-      ...revision.profile,
-      routing_v2: { routes: rows },
-    };
+    const profile: Profile = { ...revision.profile };
+    if (routeChanges) profile.routing_v2 = { ...revision.profile.routing_v2, routes: rows };
     if (policyChanges) profile.egress_number_policies = policies;
+    if (mediaChanges) {
+      profile.media_profiles = Object.fromEntries(mediaProfiles.map(([name, media]) => [
+        name, Object.hasOwn(mediaChoices, name) ? { ...media, transcoding_engine: mediaChoices[name] } : media,
+      ]));
+    }
     if (conflicts.length > 0) {
       profile.routes = profile.routes?.filter(({ inbound }) => !conflicts.includes(inbound));
     }
@@ -220,6 +237,31 @@ function RouteDraft({ access: { token, expire }, revision, canEdit, deployment }
 
   return (
     <>
+      {mediaProfiles.length > 0 && <section className="panel route-section" aria-labelledby="media-profiles-heading">
+        <h2 id="media-profiles-heading">Perfis de mídia</h2>
+        <p className="muted">Na RC.2, a Standard usa a biblioteca de referência e a Luminor Optimized usa a variante
+          otimizada para conversão G.729.</p>
+        {(mediaChanges || hasRC2Media(revision.profile)) && <p className="muted">
+          A escolha RC.2 pode ser validada em rascunho. A ativação e a engine efetiva aguardam homologação.
+        </p>}
+        <div className="table-scroll">
+          <table>
+            <thead><tr><th scope="col">Perfil</th><th scope="col">Engine solicitada</th></tr></thead>
+            <tbody>{mediaProfiles.map(([name, media]) => {
+              const engine = Object.hasOwn(mediaChoices, name) ? mediaChoices[name] : media.transcoding_engine ?? "standard";
+              return <tr key={name}>
+                <th scope="row">{name}</th>
+                <td>{canEdit ? <select aria-label={`Engine do perfil ${name}`} value={engine}
+                  disabled={pending || deploying || editorOpen}
+                  onChange={(event) => updateMediaEngine(name, event.currentTarget.value as TranscodingEngine)}>
+                  <option value="standard">{transcodingEngineLabels.standard}</option>
+                  <option value="luminor_optimized">{transcodingEngineLabels.luminor_optimized}</option>
+                </select> : transcodingEngineLabels[engine]}</td>
+              </tr>;
+            })}</tbody>
+          </table>
+        </div>
+      </section>}
       <section className="panel route-section">
         <div className="route-section-heading">
           <h2>Rotas da revisão #{revision.id}</h2>
@@ -339,13 +381,16 @@ function RouteDraft({ access: { token, expire }, revision, canEdit, deployment }
             <li key={`${code}-${index}`}><code>{field}</code> · {message}</li>)}</ul>}
         </div>}
         {notice && <p role="status" className="route-feedback">{notice}</p>}
-        {compiled && <RouteRevisionReview access={{ token, expire }} base={revision.id} target={compiled} deployment={deployment} />}
+        {compiled && <RouteRevisionReview access={{ token, expire }} base={revision.id} target={compiled}
+          deployment={deployment} rc2Draft={hasRC2Media(compiled.profile)} />}
       </section>}
-      {deployment.enabled && revision.profile.routing_v2 && !changes && !compiled && <section className="panel route-section">
+      {canEdit && (hasRC2Media(revision.profile) || (deployment.enabled && revision.profile.routing_v2))
+        && !changes && !compiled && <section className="panel route-section">
         <button type="button" aria-expanded={reviewSaved} onClick={() => setReviewSaved(!reviewSaved)}>
-          Revisar publicação da revisão #{revision.id}
+          {hasRC2Media(revision.profile) ? `Revisar rascunho RC.2 #${revision.id}` : `Revisar publicação da revisão #${revision.id}`}
         </button>
-        {reviewSaved && <RouteRevisionReview access={{ token, expire }} base={revision.id} target={revision} deployment={deployment} />}
+        {reviewSaved && <RouteRevisionReview access={{ token, expire }} base={revision.id} target={revision}
+          deployment={deployment} rc2Draft={hasRC2Media(revision.profile)} />}
       </section>}
 
       {simulationRevision.profile.routing_v2 &&
