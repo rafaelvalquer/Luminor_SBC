@@ -70,7 +70,7 @@ Section: net
 Priority: optional
 Maintainer: Luminor Software <maintainer@luminor.invalid>
 Depends: systemd, luminor-sbc-opensips-modules (= $version), luminor-sbc-rtpengine (= $version), python3, sed, iproute2, util-linux
-Suggests: nftables
+Suggests: nftables, opensips-http-modules (= 3.6.10-1), opensips-prometheus-module (= 3.6.10-1)
 Description: Luminor SBC engine configuration and service units
  Optional standalone units, baseline configuration examples and preflight tooling.
 CONTROL

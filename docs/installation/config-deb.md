@@ -24,6 +24,14 @@ O pacote deixa os exemplos em `/usr/share/luminor/sbc/examples/`. Prepare a conf
 
 Para um perfil com Digest, instale `opensips-auth-modules` na mesma versão do OpenSIPS. A combinação qualificada no Alpha usa `opensips-auth-modules=3.6.10-1` e `opensips=3.6.10-1`. Use o índice assinado Trixie 3.6 releases para obter o pacote e seu SHA-256. Confira a simulação da transação antes da instalação e valide o artefato pelo parser. [Dependência Digest e ensaio do Alpha](lightsail-alpha.md#dependência-digest-e-rascunho-v2)
 
+### Exportador SIP opcional
+
+Por padrão o exportador SIP fica desabilitado. Para habilitá-lo em um namespace com processos confiáveis, instale `opensips-http-modules=3.6.10-1` e `opensips-prometheus-module=3.6.10-1` da mesma origem do OpenSIPS fixado. Preserve as demais variáveis dos arquivos de ambiente ao adicionar `LUMINOR_SBC_SIP_METRICS=1` a `/etc/luminor/sbc/signaling.env` e `/etc/luminor/sbc/agent.env`. O serviço de sinalização monta o exportador em `127.0.0.1:18888`. O Node Agent usa essa opção tanto na validação da configuração quanto para ler o exportador.
+
+Valide pelo console o perfil gerado pelo compilador antes de reiniciar os serviços. O preparador adiciona somente as dez séries TM na configuração de execução, bloqueia diretivas de módulos conflitantes e preserva o artefato compilado. Use o opt-in com artefatos do compilador. A habilitação exige reiniciar o Node Agent e a sinalização. Para reverter, defina `LUMINOR_SBC_SIP_METRICS=0` nos dois arquivos e reinicie os mesmos serviços. O procedimento recompõe a configuração e mantém as revisões e o banco. [Credencial de coleta e ensaio](lightsail-alpha.md#métricas-sip)
+
+### Modo de mídia
+
 Por padrão, a unidade permanece em `USERSPACE`, com usuário dinâmico e sem capabilities. Para ativar KERNEL ou AUTO no Debian 13 com módulo compatível, copie o exemplo para `/etc/systemd/system/luminor-sbc-media.service.d/kernel-media.conf` e ajuste os valores antes de reiniciar as unidades.
 
 - Reserve um ID de 0 a 63 por host, inclusive entre namespaces. O exemplo usa 42. Confirme que nenhum outro processo pode reivindicar esse ID.

@@ -95,11 +95,11 @@ def media_metrics(token, expected=200):
         connection.close()
 
 
-def linux_metrics(token, expected=200):
+def named_metrics(scope, token, expected=200):
     headers = {"Authorization": "Bearer " + token} if token else {}
     connection = HTTPConnection("127.0.0.1", 8080, timeout=6)
     try:
-        connection.request("GET", "/api/v1/system/metrics", headers=headers)
+        connection.request("GET", f"/api/v1/{scope}/metrics", headers=headers)
         response = connection.getresponse()
         body = response.read()
         assert response.status == expected, response.status
@@ -129,6 +129,30 @@ def check_linux_sample(before, after, out):
         assert after[key] > before[key], (before, after)
     (out / "linux-statistics.json").write_text(json.dumps({"before": before, "after": after}, indent=2) + "\n")
     print("PASS: Linux CPU and loopback counters advanced, memory matched /proc/meminfo", flush=True)
+
+
+def signaling_invocation():
+    invocation = subprocess.check_output([
+        "systemctl", "show", "luminor-sbc-signaling.service", "-p", "InvocationID", "--value",
+    ], text=True, timeout=5).strip()
+    assert len(invocation) == 32 and int(invocation, 16), invocation
+    return invocation
+
+
+def wait_for_sip_exporter():
+    deadline = time.monotonic() + 5
+    while time.monotonic() < deadline:
+        peer = HTTPConnection("127.0.0.1", 18888, timeout=1)
+        try:
+            peer.request("GET", "/metrics")
+            if peer.getresponse().status == 200:
+                return
+        except OSError:
+            pass
+        finally:
+            peer.close()
+        time.sleep(.1)
+    raise RuntimeError("OpenSIPS exporter did not become ready")
 
 
 def wait_for_media_metrics(token, sessions, deadline):
@@ -393,6 +417,7 @@ def main():
     group_media = os.environ.get("LUMINOR_LAB_SYSTEMD_GROUP_MEDIA") == "1"
     stream = os.environ.get("LUMINOR_LAB_SYSTEMD_MEDIA_STREAM") == "1"
     use_collector = os.environ.get("LUMINOR_LAB_SYSTEMD_METRICS_CREDENTIAL") == "1"
+    use_sip_exporter = bool(os.environ.get("LUMINOR_LAB_SYSTEMD_SIP_EXPORTER_DEB_DIR"))
     prometheus_bin = os.environ.get("LUMINOR_LAB_SYSTEMD_PROMETHEUS_BIN_DIR")
     metrics = use_collector or stream or os.environ.get("LUMINOR_LAB_SYSTEMD_MEDIA_METRICS") == "1"
     if sum((browser, ere, group_media, manifest is not None)) > 1:
@@ -406,8 +431,11 @@ def main():
         raise SystemExit("Provide the disposable administrator password on stdin.")
     collector = sys.stdin.readline().rstrip("\r\n") if use_collector else None
     linux_collector = sys.stdin.readline().rstrip("\r\n") if use_collector else None
+    sip_collector = sys.stdin.readline().rstrip("\r\n") if use_sip_exporter else None
     if use_collector and not (collector and linux_collector):
         raise SystemExit("Provide both disposable collector credentials on stdin.")
+    if use_sip_exporter and not sip_collector:
+        raise SystemExit("Provide the disposable SIP collector credential on stdin.")
     token = call("POST", "auth/login", 200, {"username": "admin", "password": password})["access_token"]
     revoked = False
     try:
@@ -421,12 +449,18 @@ def main():
             for path in ("media/sessions", "network/interfaces", "config/versions"):
                 call("GET", path, 401, token=collector)
             call("POST", "auth/logout", 401, token=collector)
-            linux_metrics(None, 401)
-            linux_metrics(collector, 401)
+            named_metrics("system", None, 401)
+            named_metrics("system", collector, 401)
             media_metrics(linux_collector, 401)
             call("GET", "network/interfaces", 401, token=linux_collector)
-            linux_metrics(token)
-            linux_before = linux_metrics(linux_collector)
+            named_metrics("system", token)
+            linux_before = named_metrics("system", linux_collector)
+        if sip_collector:
+            named_metrics("sip", None, 401)
+            named_metrics("sip", collector, 401)
+            named_metrics("sip", linux_collector, 401)
+            named_metrics("system", sip_collector, 401)
+            media_metrics(sip_collector, 401)
         if stream:
             with open_media_stream(None, 401):
                 pass
@@ -437,15 +471,36 @@ def main():
         assert baseline_decision["artifact_sha256"] == baseline["opensips_sha256"]
         assert baseline_decision["selected"]["uri"] == "sip:7000@192.168.56.30:5060"
         applied_base = publish("publish", baseline, None, executor, configuration, token)
+        if sip_collector:
+            sip_baseline_invocation = signaling_invocation()
+            wait_for_sip_exporter()
+            sip_before = named_metrics("sip", sip_collector)
+            assert sip_before["luminor_sbc_sip_tm_transactions_2xx_total"] == 0, sip_before
         wire_call(out / "baseline", "192.168.56.30", baseline_decision["selected"]["uri"], "6000",
                   metrics_token=token if metrics else None, use_stream=stream)
+        if sip_collector:
+            sip_after = named_metrics("sip", sip_collector)
+            keys = ("uas_transactions_total", "uac_transactions_total", "transactions_2xx_total")
+            assert tuple(sip_after["luminor_sbc_sip_tm_" + key] for key in keys) == (2, 3, 4), sip_after
+            sockets = subprocess.check_output(["ss", "-Hltn", "sport = :18888"], text=True, timeout=5)
+            assert [line.split()[3] for line in sockets.splitlines()] == ["127.0.0.1:18888"], sockets
+            assert 'modparam("prometheus",' not in configuration.read_text()
+            for path in ("/", "/mi"):
+                peer = HTTPConnection("127.0.0.1", 18888, timeout=2)
+                try:
+                    peer.request("GET", path)
+                    assert peer.getresponse().status == 400, path
+                finally:
+                    peer.close()
+            (out / "sip-exporter.json").write_text(json.dumps({"before": sip_before, "after": sip_after}, indent=2) + "\n")
+            print("PASS: packaged OpenSIPS exported only the SIP metrics in the isolated loopback", flush=True)
         if collector:
             ingestion = (verify_prometheus_ingestion(Path(prometheus_bin), Path(os.environ["LUMINOR_LAB_PROMETHEUS_WORK"]), out)
                          if prometheus_bin else nullcontext())
             with ingestion:
                 wire_call(out / "collector", "192.168.56.30", baseline_decision["selected"]["uri"], "6000",
                           metrics_token=collector)
-            check_linux_sample(linux_before, linux_metrics(linux_collector), out)
+            check_linux_sample(linux_before, named_metrics("system", linux_collector), out)
 
         requested = None
         if browser:
@@ -532,6 +587,9 @@ def main():
         decision_file = out / "routing-v2-decision.json"
         decision_file.write_text(json.dumps(decision, indent=2) + "\n")
         applied_v2 = publish("publish", candidate, applied_base, executor, configuration, token, requested)
+        if sip_collector:
+            sip_v2_invocation = signaling_invocation()
+            assert sip_v2_invocation != sip_baseline_invocation
         if manifest is None:
             wire_call(out / "candidate", "192.168.56.31", first_attempt["uri"], first_attempt["a"],
                       group_media=group_media)
@@ -552,6 +610,16 @@ def main():
             }, token)
             assert stale["code"] == "active_deployment_changed", stale
         restored = publish("rollback", baseline, applied_v2, executor, configuration, token, requested)
+        if sip_collector:
+            sip_rollback_invocation = signaling_invocation()
+            assert sip_rollback_invocation not in {sip_baseline_invocation, sip_v2_invocation}
+            wait_for_sip_exporter()
+            sip_restored = named_metrics("sip", sip_collector)
+            assert sip_restored["luminor_sbc_sip_tm_transactions_2xx_total"] == 0, sip_restored
+            (out / "sip-exporter-rollback.json").write_text(json.dumps({
+                "invocations": [sip_baseline_invocation, sip_v2_invocation, sip_rollback_invocation],
+                "before_restored_call": sip_restored,
+            }, indent=2) + "\n")
         wire_call(out / "rollback", "192.168.56.30", baseline_decision["selected"]["uri"], "6000")
         if manifest is not None:
             rollback_generation = signaling_generation(manifest)
@@ -577,14 +645,19 @@ def main():
         media_metrics(token, 401)
         if collector:
             assert media_metrics(collector)["sessions"] == 0
-            linux_metrics(linux_collector)
-            linux_metrics(token, 401)
+            named_metrics("system", linux_collector)
+            named_metrics("system", token, 401)
+            if sip_collector:
+                named_metrics("sip", sip_collector)
+                named_metrics("sip", token, 401)
             print("PASS: systemd collector credential scrapes independently of user sessions", flush=True)
         viewer = call("POST", "auth/login", 200, {"username": "viewer", "password": password})["access_token"]
         try:
             media_metrics(viewer, 403)
             if collector:
-                linux_metrics(viewer, 403)
+                named_metrics("system", viewer, 403)
+            if sip_collector:
+                named_metrics("sip", viewer)
             if stream:
                 with open_media_stream(viewer, 403):
                     pass

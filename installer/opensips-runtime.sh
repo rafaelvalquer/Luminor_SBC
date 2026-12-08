@@ -21,6 +21,36 @@ if [[ -z $manifest ]]; then
     fi
 fi
 stock=/usr/lib/x86_64-linux-gnu/opensips/modules
+metrics=${LUMINOR_SBC_SIP_METRICS:-0}
+case "$metrics" in
+    0|1) ;;
+    *)
+        echo 'LUMINOR_SBC_SIP_METRICS must be 0 or 1' >&2
+        exit 69
+        ;;
+esac
+if [[ $metrics == 1 ]]; then
+    # Compiler artifacts use one canonical directive per line. Reject imports
+    # and ambiguous module directives instead of interpreting another grammar.
+    if ! LC_ALL=C awk '
+        /^[[:space:]]*(include_file|import_file)([^[:alnum:]_]|$)/ { exit 1 }
+        /^[[:space:]]*loadmodule([^[:alnum:]_]|$)/ {
+            if ($0 !~ /^[[:space:]]*loadmodule[[:space:]]+"[A-Za-z0-9_./-]+\.so"[[:space:]]*(#.*)?$/)
+                exit 1
+            split($0, quoted, "\"")
+            sub(/^.*\//, "", quoted[2])
+            if (quoted[2] ~ /^(httpd|prometheus|pi_http|mi_[[:alnum:]_]+)\.so$/)
+                exit 1
+        }
+    ' "$config"; then
+        echo 'SIP metrics requires a self-contained OpenSIPS artifact without HTTP or MI module directives' >&2
+        exit 69
+    fi
+    [[ -r $stock/httpd.so && -r $stock/prometheus.so ]] || {
+        echo 'The official OpenSIPS HTTP and Prometheus modules are required for SIP metrics' >&2
+        exit 69
+    }
+fi
 [[ $patched =~ ^/[A-Za-z0-9_./-]+$ ]] || exit 69
 [[ -r $patched/tm.so && -r $patched/rtp_relay.so && -r $patched/b2b_logic.so ]] || {
     echo 'The Luminor OpenSIPS modules are required' >&2
@@ -40,6 +70,21 @@ trap 'rm -f -- "$temporary"' EXIT
 {
     printf 'mpath="%s/"\nmpath="%s/"\n' "${patched%/}" "$stock"
     cat -- "$config"
+    if [[ $metrics == 1 ]]; then
+        # Add the exporter after the artifact so its modules are not available
+        # to earlier artifact module-parameter directives.
+        cat <<EOF
+
+loadmodule "$stock/httpd.so"
+loadmodule "$stock/prometheus.so"
+modparam("httpd", "ip", "127.0.0.1")
+modparam("httpd", "port", 18888)
+modparam("httpd", "buf_size", 16384)
+modparam("httpd", "conn_timeout", 2)
+modparam("prometheus", "group_mode", 1)
+modparam("prometheus", "statistics", "UAS_transactions UAC_transactions 2xx_transactions 3xx_transactions 4xx_transactions 5xx_transactions 6xx_transactions inuse_transactions received_replies local_replies")
+EOF
+    fi
 } > "$temporary"
 
 # Recovered configurations may already have an mpath before the artifact.

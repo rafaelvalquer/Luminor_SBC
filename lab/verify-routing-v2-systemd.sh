@@ -15,6 +15,15 @@ pg=/usr/lib/postgresql/17/bin
 browser=${LUMINOR_LAB_SYSTEMD_BROWSER:-0}
 collector=${LUMINOR_LAB_SYSTEMD_METRICS_CREDENTIAL:-0}
 prometheus_bin=${LUMINOR_LAB_SYSTEMD_PROMETHEUS_BIN_DIR:-}
+sip_exporter=${LUMINOR_LAB_SYSTEMD_SIP_EXPORTER_DEB_DIR:-}
+sip_config_deb=${LUMINOR_LAB_SYSTEMD_SIP_CONFIG_DEB:-}
+sip_config_sha=${LUMINOR_LAB_SYSTEMD_SIP_CONFIG_SHA:-}
+if [[ $sip_exporter || $sip_config_deb || $sip_config_sha ]]; then
+    [[ $collector == 1 && $# == 4 && $sip_exporter && $sip_config_deb ]]
+    [[ $sip_config_sha =~ ^[[:xdigit:]]{64}$ ]]
+    sip_exporter=$(realpath -e -- "$sip_exporter")
+    sip_config_deb=$(realpath -e -- "$sip_config_deb")
+fi
 prometheus_env=()
 if [[ $prometheus_bin ]]; then
     [[ $collector == 1 && -x $prometheus_bin/prometheus && -x $prometheus_bin/promtool ]]
@@ -138,6 +147,30 @@ runtime_path=/usr/lib/luminor/sbc
 module_bind=$candidate_modules:$module_dir
 compiler_source=$bundle/opensips
 retry_args=()
+if [[ $sip_exporter ]]; then
+    sip_package_copy="$work/sip-config.deb"
+    install -m 0600 -- "$sip_config_deb" "$sip_package_copy"
+    printf '%s  %s\n' "$sip_config_sha" "$sip_package_copy" | sha256sum --check --strict
+    [[ $(dpkg-deb -f "$sip_package_copy" Package) == luminor-sbc-config &&
+       $(dpkg-deb -f "$sip_package_copy" Version) == "$(dpkg-deb -f "$module_package" Version)" &&
+       $(dpkg-deb -f "$sip_package_copy" Architecture) == all ]]
+    dpkg-deb -x "$sip_package_copy" "$work/sip-config-package"
+    sha256sum "$sip_package_copy" > "$out/sip-config-package.sha256"
+    install -d -m 0755 "$work/sip-debs" "$work/sip-stock"
+    install -m 0644 -- "$sip_exporter/"{opensips-http-modules_3.6.10-1_amd64.deb,opensips-prometheus-module_3.6.10-1_amd64.deb,libmicrohttpd12t64_1.0.1-4_amd64.deb} "$work/sip-debs/"
+    (cd "$work/sip-debs" && sha256sum --check --strict <<'SUMS'
+d0c8fa735627dad843da4a3881d9695d49f9e6bacf908fdf443b61d9c12f172b  opensips-http-modules_3.6.10-1_amd64.deb
+a7c8a63ba378ec6da88855cac795b3b16c60a933b108d3792b9965cfee991c8a  opensips-prometheus-module_3.6.10-1_amd64.deb
+e4161f63d26b4835a79b936f50b4cc90fb10b718f3b6623ac609856adde4c76b  libmicrohttpd12t64_1.0.1-4_amd64.deb
+SUMS
+    ) > "$out/sip-exporter-packages.txt"
+    for package in "$work/sip-debs/"*.deb; do dpkg-deb -x "$package" "$work/sip-extracted"; done
+    stock_modules=/usr/lib/x86_64-linux-gnu/opensips/modules
+    cp -a -- "$stock_modules/." "$work/sip-stock/"
+    install -m 0644 -- "$work/sip-extracted$stock_modules/"{httpd,prometheus}.so "$work/sip-stock/"
+    sip_runtime="$work/sip-config-package$runtime_path/opensips-runtime.sh"
+    test -x "$sip_runtime"
+fi
 if [[ $config_package ]]; then
     dpkg-deb -x "$config_package" "$work/config-package"
     printf '%s  %s\n' "$6" "$config_package" > "$out/config-package.sha256"
@@ -232,6 +265,15 @@ EOF
 if [[ $config_package ]]; then
     printf 'Environment=LUMINOR_LAB_RETRY_CALLER_ID=1\n' >> "$units/$agent"
 fi
+if [[ $sip_exporter ]]; then
+    for unit in "$units/$signaling.d/$dropin" "$units/$agent"; do
+        cat >> "$unit" <<EOF
+Environment=LUMINOR_SBC_SIP_METRICS=1 LD_LIBRARY_PATH=$work/sip-extracted/usr/lib/x86_64-linux-gnu
+BindReadOnlyPaths=$work/sip-stock:$stock_modules
+BindReadOnlyPaths=$sip_runtime:$runtime_path/opensips-runtime.sh
+EOF
+    done
+fi
 sed -e "s/luminor-sbc-agent.service/$agent/g" \
     -e '/^EnvironmentFile=/d' -e "s|^LoadCredential=.*|LoadCredential=postgres-dsn:$work/deploy-dsn|" \
     -e "s|^ExecStart=.*|ExecStart=$work/bin/luminor-config-deploy|" \
@@ -262,10 +304,16 @@ if [[ $collector == 1 ]]; then
     api_unit="$ns-api.service"
     { printf 'luminor-metrics-'; openssl rand -hex 32; } > "$work/metrics-token"
     { printf 'luminor-system-metrics-'; openssl rand -hex 32; } > "$work/system-metrics-token"
+    sip_credential=()
+    if [[ $sip_exporter ]]; then
+        { printf 'luminor-sip-metrics-'; openssl rand -hex 32; } > "$work/sip-metrics-token"
+        sip_credential=(--property="LoadCredential=sip_metrics_token:$work/sip-metrics-token")
+    fi
     systemd-run --quiet --collect --unit="$api_unit" --property=Type=exec \
         --property="NetworkNamespacePath=/run/netns/$ns" \
         --property="LoadCredential=metrics_token:$work/metrics-token" \
         --property="LoadCredential=system_metrics_token:$work/system-metrics-token" \
+        "${sip_credential[@]}" \
         --property="StandardOutput=append:$out/api.log" --property=StandardError=inherit \
         "$work/bin/luminor-management-api" "${api_args[@]}"
 else
@@ -293,7 +341,8 @@ fi
 if [[ $prometheus_bin ]]; then
     prometheus_env=("LUMINOR_LAB_SYSTEMD_PROMETHEUS_BIN_DIR=$prometheus_bin" "LUMINOR_LAB_PROMETHEUS_WORK=$work")
 fi
-{ printf '%s\n' "$password"; if [[ $collector == 1 ]]; then cat "$work/metrics-token" "$work/system-metrics-token"; fi; } | \
+{ printf '%s\n' "$password"; if [[ $collector == 1 ]]; then cat "$work/metrics-token" "$work/system-metrics-token"; fi;
+  if [[ $sip_exporter ]]; then cat "$work/sip-metrics-token"; fi; } | \
     nsrun env "${prometheus_env[@]}" python3 "$repo/lab/check-routing-v2-deploy.py" \
     "$bundle/fixtures/p1-trunks.example.json" "$work/config/opensips.cfg" "$deploy" "$out" "${retry_args[@]}"
 if [[ $browser == 1 ]]; then
