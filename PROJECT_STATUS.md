@@ -2,7 +2,7 @@
 
 O [Adaptive Media Engine](docs/architecture/adaptive-media-engine.md) integra o plano mestre como evolução programada. A bancada Debian 13.7 concluiu os cenários funcionais PCMA, G.729 e ACL em namespace isolado. Veja [evidências da VM](docs/development/evidence-p0-debian13.md) e as pendências na matriz.
 
-A RC.2 interna passou no gate de autenticação, inventário e instalação versionada em laboratório. Na Lightsail, as unidades temporárias passaram em USERSPACE e em KERNEL. Quatro fluxos PCMA usaram duas tabelas exclusivas e a Optimized continuou encaminhando após o DELETE da sessão Reference. O ensaio limpou o namespace e as unidades. Ativação persistente, afinidade OpenSIPS e homologação de conversão seguem pendentes. [Evidências RC.2](docs/installation/transcoding-rc2.md)
+A RC.2 interna passou no gate de autenticação, inventário e instalação versionada em laboratório. As unidades temporárias passaram em USERSPACE e KERNEL na Lightsail. No OpenSIPS de bancada, chamadas diretas e retry preservaram o conjunto NG, e a indisponibilidade da Optimized retornou 503. Procedimentos SIP sequenciais, contrato administrativo, ativação persistente e homologação da conversão seguem pendentes. [Evidências RC.2](docs/installation/transcoding-rc2.md)
 
 A Lightsail `luminor-sbc-lab` está disponível para regressões funcionais em fila exclusiva. A execução com lab18.1 confirmou encaminhamento e filtragem RTP em kernel, operação das unidades systemd em userspace e regressões de SIP/TLS, SDES, NAT, DTMF, G.729 e failover. [Evidências da nova VM](docs/development/lightsail-lab18.md)
 

@@ -96,6 +96,29 @@ Os registros e PCAPs estão no diretório privado da prova systemd. Os PCAPs com
 | `kernel-dual-e/dual-rtp.pcap` | `9c99f5f9e4ba0eb3bfec11bacfa04d221decff22ff10a56bca17df1a11f1778a` |
 | `kernel-dual-f/dual-rtp.pcap` | `5e188985f5a489551d7d59ca4940d64759dd688acfb75662341b6b54b9772117` |
 
+## Afinidade no OpenSIPS de bancada
+
+O compilador aceita `transcoding_engine` em Media Profiles quando gera um artefato local com `--rc2-affinity`. O valor padrão é `standard`, vinculado ao conjunto 43. `luminor_optimized` usa o conjunto 44. A configuração estática declara um nó por conjunto e deixa o conjunto 0 vazio. A opção fica restrita a `--out` neste incremento.
+
+```bash
+python3 engines/opensips/compile-trunks.py perfil-local.json --rc2-affinity --out opensips-rc2.cfg
+opensips -C -f opensips-rc2.cfg
+```
+
+No contêiner Debian 13.7 sem rede externa, o OpenSIPS 3.6.10 validou pelo parser os perfis de rota direta, DTMF e retry, usando os módulos candidatos. Com as duas bibliotecas RC.2, as rotas diretas receberam 200 pacotes PCMA por ponta, com tons conferidos. O PCAP vinculou `offer`, `answer` e `delete` à porta NG 22230 para Standard e 22231 para Optimized. No retry após SIP 503, o PCAP mostrou `offer → delete → offer → answer → delete` no conjunto 44 sob o mesmo Call-ID NG. A chamada entregou 200 pacotes PCMA por ponta.
+
+Dois controles retornaram SIP 503 com ACK no PCAP e sem INVITE de egresso. Com o daemon Optimized parado, os datagramas de sessão capturados tentaram apenas a porta 22231. Com o conjunto 44 retirado da configuração de ensaio, nenhum datagrama NG de sessão foi emitido. As 46 regressões de roteamento passaram no Debian, incluindo a reprodução dos hashes de artefatos legados. No Windows, dois testes de simulação POSIX exigiram a repetição no Debian por dependência do `sed` do ambiente.
+
+O ensaio do DTMF nessa configuração cobriu a geração dos guards e o parser. Re-INVITE, UPDATE, ACK com SDP, CANCEL concorrente, DTMF em chamada, SRTP e teardown em falha tardia precisam de provas específicas.
+
+| Captura privada em `.worktrees/rc2-private-artifact` | SHA-256 |
+| --- | --- |
+| `affinity-final/reference/call.pcap` | `5b8b67de69e208be19dd5b3d155fb33c95383f9c271e237fc1953b67bb6baa12` |
+| `affinity-final/optimized/call.pcap` | `22652ccf74ad2a7ef310ebc7a1619353aebc189d48a288e5773e8c7bbb01d19a` |
+| `affinity-final/retry/call.pcap` | `870b6b90a82654b903a6926edb0242287a39eb67a9d3983512a25ad8935f290c` |
+| `affinity-negatives-final/no-optimized-daemon.pcap` | `b69caa1a3dc080a3ab56e43986b0d2926990687f4321bf6e83e6971f9d2198c3` |
+| `affinity-negatives-final/no-optimized-set.pcap` | `99b97e45d9a98ad0bf57bb8ea8f07d6bd39d5b01a8a6dc05cfd9b4ad862b12aa` |
+
 ## Operação e pendências
 
-A prova de bancada cobre instalação versionada, carga ELF e controle NG em USERSPACE e encaminhamento PCMA simultâneo em KERNEL sob systemd. Mantenha o serviço legado até validar a migração e observar a drenagem. A ativação persistente depende ainda de afinidade OpenSIPS, cancelamento, rollback, comparação de áudio, SRTP e CAC por recurso. Use a fila exclusiva para homologação funcional na Lightsail e bancada dedicada para capacidade e ISA.
+A prova de bancada cobre instalação versionada, carga ELF e controle NG em USERSPACE, encaminhamento PCMA simultâneo em KERNEL sob systemd e afinidade SIP nas chamadas diretas e com retry. Mantenha o serviço legado até validar a migração e observar a drenagem. A ativação persistente depende ainda dos fluxos SIP restantes, rollback, comparação de áudio G.729, SRTP e CAC por recurso. Use a fila exclusiva para homologação funcional na Lightsail e bancada dedicada para capacidade e ISA.

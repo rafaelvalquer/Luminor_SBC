@@ -283,6 +283,7 @@ class MediaProfile:
     sip_info_to_rtp: bool
     rtp_to_sip_info: bool
     dtmf_info_leg: str | None
+    transcoding_engine: str = "standard"
 
     @property
     def uses_sdes(self):
@@ -1955,7 +1956,7 @@ def read_codec_list(profile, field, values):
     return tuple(values)
 
 
-def read_media_profiles(settings):
+def read_media_profiles(settings, *, rc2_affinity=False):
     if not isinstance(settings, dict):
         raise ValueError("media_profiles must be an object keyed by profile name")
     profiles = {}
@@ -1964,6 +1965,8 @@ def read_media_profiles(settings):
             raise ValueError("media profile names must be lowercase identifiers")
         optional = ("allowed_codecs", "preferred_codecs", "telephone_event", "strict_rtp_payloads", "sip_info_to_rtp",
                     "rtp_to_sip_info", "dtmf_info_leg")
+        if rc2_affinity:
+            optional += ("transcoding_engine",)
         fields = ("caller", "callee")
         if isinstance(entry, dict):
             fields += tuple(field for field in optional if field in entry)
@@ -1998,8 +2001,11 @@ def read_media_profiles(settings):
             raise ValueError(f"{name}: dtmf_info_leg must be caller or callee")
         if dtmf_info_leg and (not telephone_event or sip_info_to_rtp or rtp_to_sip_info):
             raise ValueError(f"{name}: dtmf_info_leg requires telephone_event and is a standalone conversion policy")
+        engine = entry.get("transcoding_engine", "standard")
+        if engine not in ("standard", "luminor_optimized"):
+            raise ValueError(f"{name}: transcoding_engine must be standard or luminor_optimized")
         profiles[name] = MediaProfile(*legs, allowed, preferred, telephone_event, strict_rtp_payloads,
-                                      sip_info_to_rtp, rtp_to_sip_info, dtmf_info_leg)
+                                      sip_info_to_rtp, rtp_to_sip_info, dtmf_info_leg, engine)
     return profiles
 
 
@@ -2251,7 +2257,7 @@ def lower_routing_plan(plan, trunk_policies, trunks, groups, profiles, legacy_ro
     return routes
 
 
-def read_profile(profile):
+def read_profile(profile, *, rc2_affinity=False):
     fields = ("listener", "trunks", "routes")
     if isinstance(profile, dict) and "routing_v2" in profile:
         fields += ("routing_v2",)
@@ -2288,7 +2294,7 @@ def read_profile(profile):
     listener = address(profile["listener"])
     trunks, digest, tls_flows, caps, session_limits, caller_id = read_trunks(profile["trunks"], listener)
     group_limits = read_ip_group_limits(profile.get("ip_groups", {}), trunks)
-    profiles = read_media_profiles(profile.get("media_profiles", {}))
+    profiles = read_media_profiles(profile.get("media_profiles", {}), rc2_affinity=rc2_affinity)
     transports = sorted({transport for _, _, _, transport in trunks.values()})
     if ("tls" in transports) != ("tls" in profile):
         raise ValueError("TLS trunks and the top-level TLS settings must be configured together")
@@ -2371,10 +2377,61 @@ def check_v2_artifact_size(profile, config):
         raise RoutePlanError("routing_v2", "compiled configuration exceeds 512 KiB")
 
 
-def compile_profile(profile, config):
+def render_rc2_affinity(config, profiles):
+    """Bind the initial and retry relay commands to one immutable B2B choice."""
+    original = 'modparam("rtpengine", "rtpengine_sock", "udp:127.0.0.1:2223")'
+    engage = '    if (!rtp_relay_engage("rtpengine")) {'
+    if config.count(original) != 1 or config.count(engage) != 1:
+        raise ValueError("missing unique RTPengine anchors in the compiled template")
+    # No set zero or DB-driven reload. An unknown set must not select another daemon.
+    config = config.replace(original, '\n'.join(
+        f'modparam("rtpengine", "rtpengine_sock", "{set_id} == udp:127.0.0.1:{port}")'
+        for set_id, port in ((43, 22230), (44, 22231))
+    ), 1)
+    optimized = [name for name, media in sorted(profiles.items()) if media.transcoding_engine == "luminor_optimized"]
+    selection = '    $var(rc2_set) = "43";\n'
+    for name in optimized:
+        selection += f'    if ($var(media_profile) == "{name}") {{ $var(rc2_set) = "44"; }}\n'
+    selection += '''    $b2b_logic.ctx(rc2_set) = $var(rc2_set);
+    if (!(($var(rc2_set) == "43" && rtp_relay_engage("rtpengine", 43)) ||
+          ($var(rc2_set) == "44" && rtp_relay_engage("rtpengine", 44)))) {'''
+    config = config.replace(engage, selection, 1)
+    if '        rtp_relay_engage("rtpengine");' in config:
+        config = config.replace('        rtp_relay_engage("rtpengine");', '''        if ($b2b_logic.ctx(rc2_set) == "43") {
+            rtp_relay_engage("rtpengine", 43);
+        } else if ($b2b_logic.ctx(rc2_set) == "44") {
+            rtp_relay_engage("rtpengine", 44);
+        }''', 1)
+        retry = '    if ($rm == "INVITE" && $b2b_logic.ctx(failover_uris) != NULL &&'
+        if config.count(retry) != 1:
+            raise ValueError("missing unique B2BUA retry guard for RC.2")
+        config = config.replace(retry, retry + '''
+        ($b2b_logic.ctx(rc2_set) == "43" || $b2b_logic.ctx(rc2_set) == "44") &&''', 1)
+    if 'rtp_relay_engage("rtpengine")' in config:
+        raise ValueError("unbound RTPengine engagement in RC.2 configuration")
+    dtmf_rules = (
+        ("rtpengine_play_dtmf(", "if (!", "!route(luminor_rc2_set) || !"),
+        ("rtpengine_block_dtmf(", "if (", "route(luminor_rc2_set) && "),
+    )
+    if any(command in config for command, _, _ in dtmf_rules):
+        for command, anchor, guard in dtmf_rules:
+            if config.count(command) != config.count(anchor + command):
+                raise ValueError(f"unguarded {command[:-1]} in RC.2 configuration")
+            config = config.replace(anchor + command, "if (" + guard + command)
+        config += '''
+route[luminor_rc2_set] {
+    if ($b2b_logic.ctx(rc2_set) == "43" && rtpengine_use_set(43)) { return(1); }
+    if ($b2b_logic.ctx(rc2_set) == "44" && rtpengine_use_set(44)) { return(1); }
+    return(-1);
+}
+'''
+    return config
+
+
+def compile_profile(profile, config, *, rc2_affinity=False):
     (listener, trunks, digest, caller_id, profiles, transports, routes, tls_flows,
      caps, session_limits, group_limits, global_caps, direction_limits, routing_plan, number_normalization,
-     header_rules) = read_profile(profile)
+     header_rules) = read_profile(profile, rc2_affinity=rc2_affinity)
     if routing_plan is not None:
         routed_ingresses = {route.inbound for route in routes}
         number_normalization = {name: policy for name, policy in number_normalization.items()
@@ -2574,6 +2631,8 @@ event_route[E_RTPENGINE_NOTIFICATION] {
         admission.extend(['        t_reply(487, "Request Terminated");', '        exit;', '    }'])
     config = config.replace(engage, render_media_profiles(profiles) +
                             "".join(line + "\n" for line in admission) + engage, 1)
+    if rc2_affinity:
+        config = render_rc2_affinity(config, profiles)
     if retry_caller_id:
         config = f"{RETRY_CALLER_ID_REQUIREMENT}\n{config}"
     check_v2_artifact_size(profile, config)
@@ -2871,6 +2930,7 @@ def main():
     mode.add_argument("--simulate-response-headers", nargs=3, metavar=("INBOUND", "NUMBER", "SIP_FILE"),
                       help="preview header rules on an initial INVITE response")
     parser.add_argument("--register", action="store_true", help="enable the local P1 registrant database")
+    parser.add_argument("--rc2-affinity", action="store_true", help="enable fixed local RC.2 RTPengine sets for lab output")
     parser.add_argument("--at", help="simulation time in UTC (YYYY-MM-DDTHH:MM:SSZ)")
     parser.add_argument("--call-id", help="inbound SIP Call-ID for weighted simulations")
     parser.add_argument("--caller-number", help="original caller for V2 response header preview")
@@ -2887,10 +2947,12 @@ def main():
         parser.error("--caller-number requires a response preview and a numeric SIP user")
     if args.register and args.out is None:
         parser.error("--register requires --out")
+    if args.rc2_affinity and args.out is None:
+        parser.error("--rc2-affinity requires --out")
     try:
         raw_profile = args.profile.read_bytes()
         profile = json.loads(raw_profile.decode("utf-8"))
-        config = compile_profile(profile, TEMPLATE.read_text(encoding="utf-8"))
+        config = compile_profile(profile, TEMPLATE.read_text(encoding="utf-8"), rc2_affinity=args.rc2_affinity)
         if simulation:
             instant = tariff_time(args.at) if args.at is not None else int(time.time())
             evaluate = simulate_v2 if args.simulate_v2 else simulate

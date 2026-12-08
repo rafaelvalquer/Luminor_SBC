@@ -50,6 +50,40 @@ def legacy_secure_failover_profile():
 
 
 class RoutingCompilerTest(unittest.TestCase):
+    def test_rc2_requires_opt_in_and_renders_pinned_retry_and_dtmf_sets(self):
+        profile = json.loads(EXAMPLE.read_text(encoding="utf-8"))
+        profile["media_profiles"] = {
+            "reference": {"caller": "rtp", "callee": "rtp"},
+            "optimized": {"caller": "rtp", "callee": "rtp", "sip_info_to_rtp": True,
+                          "transcoding_engine": "luminor_optimized"},
+        }
+        profile["routes"][0]["media_profile"] = "reference"
+        profile["routes"][1]["media_profile"] = "optimized"
+        with TemporaryDirectory() as folder:
+            source = Path(folder) / "profile.json"
+            artifact = Path(folder) / "opensips.cfg"
+            source.write_text(json.dumps(profile), encoding="utf-8")
+            command = [sys.executable, COMPILER, source, "--out", artifact]
+            rejected = subprocess.run(command, capture_output=True)
+            self.assertNotEqual(rejected.returncode, 0)
+            self.assertFalse(artifact.exists())
+            subprocess.run([*command, "--rc2-affinity"], check=True)
+            generated = artifact.read_text(encoding="utf-8")
+            profile["media_profiles"]["optimized"]["transcoding_engine"] = "automatic"
+            source.write_text(json.dumps(profile), encoding="utf-8")
+            rejected = subprocess.run([*command, "--rc2-affinity"], capture_output=True)
+            self.assertIn(b"transcoding_engine must be standard or luminor_optimized", rejected.stderr)
+        self.assertIn('43 == udp:127.0.0.1:22230', generated)
+        self.assertIn('44 == udp:127.0.0.1:22231', generated)
+        self.assertNotIn('udp:127.0.0.1:2223"', generated)
+        self.assertIn('$b2b_logic.ctx(rc2_set) = $var(rc2_set)', generated)
+        self.assertIn('$var(media_profile) == "optimized") { $var(rc2_set) = "44"; }', generated)
+        for identifier in (43, 44):
+            self.assertIn(f'rtp_relay_engage("rtpengine", {identifier})', generated)
+            self.assertIn(f'$b2b_logic.ctx(rc2_set) == "{identifier}" && rtpengine_use_set({identifier})', generated)
+        self.assertNotIn('rtp_relay_engage("rtpengine")', generated)
+        self.assertIn('!route(luminor_rc2_set) || !rtpengine_play_dtmf', generated)
+
     def test_legacy_artifact_and_simulation_are_bound(self):
         with TemporaryDirectory() as folder:
             artifact = Path(folder) / "opensips.cfg"
