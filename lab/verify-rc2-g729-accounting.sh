@@ -1,7 +1,13 @@
 #!/usr/bin/env bash
 # Compare the pinned variants in a disposable loopback-only Linux namespace.
 set -euo pipefail
-[[ $# == 4 ]] || { echo "Usage: $0 ARCHIVE SHA256SUMS OPENSIPS_MODULES NEW_OUTPUT" >&2; exit 2; }
+[[ $# == 4 || $# == 5 ]] || { echo "Usage: $0 ARCHIVE SHA256SUMS OPENSIPS_MODULES NEW_OUTPUT [PCMA|PCMU]" >&2; exit 2; }
+codec=${5:-PCMA}
+case "$codec" in
+    PCMA) format=alaw; payload_type=8 ;;
+    PCMU) format=mulaw; payload_type=0 ;;
+    *) echo "Expected PCMA or PCMU, got $codec" >&2; exit 2 ;;
+esac
 repo=$(cd -- "$(dirname -- "$0")/.." && pwd)
 archive=$(realpath -e -- "$1")
 sums=$(realpath -e -- "$2")
@@ -19,7 +25,7 @@ release=/opt/luminor/transcoding-engine/1.0.0-rc.2
 cc -Wall -Wextra -O2 -I"$release/reference/include" "$repo/lab/sipp/make-g729-tone.c" \
     "$release/reference/lib/libbcg729.so.0" -Wl,-rpath,"$release/reference/lib" -lm -o "$out/make-tone"
 "$out/make-tone" > "$out/source.g729"
-ffmpeg -v error -f lavfi -i 'sine=frequency=440:sample_rate=8000:duration=4' -ac 1 -f alaw "$out/source.alaw"
+ffmpeg -v error -f lavfi -i 'sine=frequency=440:sample_rate=8000:duration=4' -ac 1 -f "$format" "$out/source.g711"
 
 pids=()
 cleanup() {
@@ -43,6 +49,29 @@ print(json.dumps(reply["statistics"]["transcoders"], indent=2))
 PY
 }
 
+extract_rtp() {
+    local address=$1 port=$2 payload=$3 size=$4
+    tshark -n -r call.pcap -d "udp.port==$port,rtp" \
+        -Y "ip.src == 192.168.56.20 && ip.dst == $address && udp.dstport == $port && rtp.p_type == $payload" \
+        -T fields -e rtp.ssrc -e rtp.seq -e rtp.timestamp -e rtp.payload |
+        python3 -c '
+import sys
+
+size = int(sys.argv[1])
+packets = [line.strip().split("\t") for line in sys.stdin]
+if len(packets) != 200:
+    raise SystemExit(f"Expected 200 RTP packets, got {len(packets)}")
+first_ssrc, first_sequence, first_timestamp, _ = packets[0]
+for index, (ssrc, sequence, timestamp, payload) in enumerate(packets):
+    frames = bytes.fromhex(payload.replace(":", ""))
+    if (ssrc != first_ssrc or int(sequence) != (int(first_sequence) + index) % 2**16
+            or int(timestamp) != (int(first_timestamp) + index * 160) % 2**32
+            or len(frames) != size):
+        raise SystemExit(f"Invalid RTP packet at capture index {index}")
+    sys.stdout.buffer.write(frames)
+' "$size"
+}
+
 for variant in reference optimized; do
     engine=standard
     ng=22230
@@ -56,7 +85,12 @@ for variant in reference optimized; do
     mkdir -- "$dir"
     cd -- "$dir"
     cp "$out/source.g729" uas.g729
-    cp "$out/source.alaw" uac.alaw
+    cp "$out/source.g711" "uac.$format"
+    sed -e "s/PCMA/$codec/g" \
+        -e "s/RTP\/AVP 8/RTP\/AVP $payload_type/" \
+        -e "s/rtpmap:8 /rtpmap:$payload_type /" \
+        -e "s/uac\.alaw,1,8/uac.$format,1,$payload_type,$codec\/8000/" \
+        "$repo/lab/sipp/p0-uac.xml" > uac.xml
     python3 -B - "$repo" "$engine" <<'PY'
 import json
 from pathlib import Path
@@ -71,7 +105,7 @@ PY
     python3 -B "$repo/engines/opensips/compile-trunks.py" profile.json --rc2-affinity --out opensips.cfg
     # Use the same explicit G.729 offer policy as the P0 end-to-end fixture.
     sed -i -e "1i mpath=\"$modules/\"" \
-        -e '/^    \$var(rc2_set) = "43";/i\    $rtp_relay = "replace-origin replace-session-connection codec-mask-PCMA codec-transcode-G729";' \
+        -e '/^    \$var(rc2_set) = "43";/i\    $rtp_relay = "replace-origin replace-session-connection codec-mask-'"$codec"' codec-transcode-G729";' \
         opensips.cfg
     opensips -C -f opensips.cfg > parser.log 2>&1
 
@@ -100,7 +134,7 @@ PY
     pids+=("$uas")
     sleep .7
     kill -0 "$sip" "$uas" "$capture"
-    sipp 192.168.56.20:5060 -sf "$repo/lab/sipp/p0-uac.xml" -i 192.168.56.10 -p 5060 -mi 192.168.56.10 \
+    sipp 192.168.56.20:5060 -sf uac.xml -i 192.168.56.10 -p 5060 -mi 192.168.56.10 \
         -min_rtp_port 21000 -max_rtp_port 21001 -m 1 -l 1 -timeout 25s -timeout_error > uac.log 2>&1 &
     uac=$!
     pids+=("$uac")
@@ -122,14 +156,16 @@ PY
     wait "$sip" "$media" || true
     pids=()
 
-    python3 -B - <<'PY'
+    python3 -B - "$codec" <<'PY'
 import json
 from pathlib import Path
+import sys
 
 before, during, after = (
     json.loads(Path(f"{phase}.json").read_text()) for phase in ("before", "during", "after")
 )
-directions = {"PCMA/8000 -> G729/8000": 160, "G729/8000 -> PCMA/8000": 20}
+codec = sys.argv[1]
+directions = {f"{codec}/8000 -> G729/8000": 160, f"G729/8000 -> {codec}/8000": 20}
 if before or any(sorted(row["chain"] for row in rows) != sorted(directions) for rows in (during, after)):
     raise SystemExit("Unexpected transcoding chains before, during or after the call")
 for row in during:
@@ -142,30 +178,13 @@ for row in after:
         raise SystemExit(f"Unexpected final transcoder counters: {row}")
 PY
 
-    python3 "$repo/lab/sipp/extract-pcma.py" call.pcap uac.wav --endpoint 192.168.56.10 --port 21000 | tee pcma.txt
-    grep -F '200 packets, 0 duplicates, 0 missing samples' pcma.txt
-    tshark -n -r call.pcap -d udp.port==22000,rtp \
-        -Y 'ip.src == 192.168.56.20 && ip.dst == 192.168.56.30 && udp.dstport == 22000 && rtp.p_type == 18' \
-        -T fields -e rtp.seq -e rtp.timestamp -e rtp.payload |
-        python3 -c '
-import sys
-
-packets = [line.strip().split("\t") for line in sys.stdin]
-if len(packets) != 200:
-    raise SystemExit(f"Expected 200 G.729 packets, got {len(packets)}")
-first_sequence, first_timestamp, _ = packets[0]
-for index, (sequence, timestamp, payload) in enumerate(packets):
-    frames = bytes.fromhex(payload.replace(":", ""))
-    if (int(sequence) != (int(first_sequence) + index) % 2**16
-            or int(timestamp) != (int(first_timestamp) + index * 160) % 2**32
-            or len(frames) != 20):
-        raise SystemExit(f"Invalid G.729 packet at capture index {index}")
-    sys.stdout.buffer.write(frames)
-' > received.g729
+    extract_rtp 192.168.56.10 21000 "$payload_type" 160 > received.g711
+    extract_rtp 192.168.56.30 22000 18 20 > received.g729
+    ffmpeg -v error -f "$format" -ar 8000 -ac 1 -i received.g711 -c:a pcm_s16le uac.wav
     ffmpeg -v error -f g729 -i received.g729 -c:a pcm_s16le uas.wav
     python3 "$repo/lab/sipp/check-pcma-tones.py" uac.wav uas.wav | tee tones.txt
 done
 
 cmp "$out/reference/received.g729" "$out/optimized/received.g729"
-cmp "$out/reference/uac.wav" "$out/optimized/uac.wav"
-printf 'PASS: PCMA and G.729 outputs match across both variants\n'
+cmp "$out/reference/received.g711" "$out/optimized/received.g711"
+printf 'PASS: %s and G.729 outputs match across both variants\n' "$codec"

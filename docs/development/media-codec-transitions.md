@@ -15,6 +15,14 @@ A alteração para quota efetiva precisa adquirir a capacidade antes de publicar
 
 Uma implementação deve preparar a decisão de codec em memória temporária, validar a reserva necessária, aplicar alterações e confirmar ou desfazer a reserva conforme o resultado. A atualização deve preservar a mídia anterior em caso de erro e distinguir a negociação em curso da mídia confirmada. Uma resposta SDP provisória e um fork ainda podem exigir a reserva mesmo quando outra perna aparece em bridge. A devolução por mudança de codec exige ausência de conversões ativas e de negociações pendentes que precisem da vaga. O controle de DSP por codec continua sujeito à medição de custos reproduzíveis.
 
+### Revisão prévia da reserva por recurso
+
+A revisão independente identificou `call_get_mono_dialogue` como uma fronteira anterior à negociação de codecs. A resolução do diálogo já pode criar ramos, associar tags e desconfirmar fluxos de mídia. O planejamento e a recusa por quota precisam ocorrer antes disso, sob o `master_lock` de escrita para chamadas existentes. O plano temporário deve possuir seus dados. `__codec_store_populate` modifica payload type, ptime e flags no store recebido e transfere a propriedade de `codec_opts`. Executar duas vezes a negociação atual com os mesmos objetos compromete a decisão e o ownership. [Fluxo NG fixado](https://github.com/sipwise/rtpengine/blob/mr12.5.1.31/daemon/call_interfaces.c) · [Implementação de codecs fixada](https://github.com/sipwise/rtpengine/blob/mr12.5.1.31/daemon/codec.c)
+
+O contador nativo `max-sessions` serve como referência por daemon. Em 12.5.1.31, a verificação de capacidade e a inserção no hash de chamadas usam regiões críticas distintas. Uma quota estrita requer decisão e aquisição na mesma operação. Os contadores NG confirmaram mídia nas quatro direções G.711/G.729 e destruição dos handlers. A prova de admissão deve medir também as reservas pendentes e o resultado observado sob concorrência. [Código do contador e da inserção](https://github.com/sipwise/rtpengine/blob/mr12.5.1.31/daemon/call.c#L3845-L3865) · [Conversões medidas](../installation/transcoding-rc2.md#conversão-entre-g711-e-g729)
+
+Os gates QG1–QG5, QG7–QG10 aplicam-se ao futuro diff do daemon. O caso de aceitação mantém uma chamada em conversão e outra em bridge com quota unitária. A renegociação em disputa deve preservar as duas pernas da bridge e os seus pacotes RTP após recusa. Após liberar a vaga, a nova tentativa deve completar. A revisão de erros também deve cobrir falha de alocação de portas, de reescrita SDP, CANCEL e timeout. O percurso de autorização e as fronteiras NG devem ser reavaliados no QG6 se a configuração expuser novas opções.
+
 Execute em Debian 13.7 amd64 com iproute2, Python 3 e o binário lab25.2 extraído. Execute o seguinte a partir da raiz do checkout, em um namespace novo e isolado. O caminho absoluto do binário deve ser informado em `RTPENGINE_BIN`.
 
 ```bash
