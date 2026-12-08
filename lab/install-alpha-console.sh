@@ -50,6 +50,9 @@ else
     (cd "$destination" && sha256sum --strict --check --quiet SHA256SUMS)
 fi
 find "$destination/bin" -maxdepth 1 -type f -exec chmod 0755 -- {} +
+if [[ -f $destination/opensips/opensips-runtime.sh ]]; then
+    chmod 0755 "$destination/opensips/opensips-runtime.sh"
+fi
 
 previous=$(readlink "$root/current" || :)
 select_release() {
@@ -197,6 +200,7 @@ ExecStart=
 ExecStart=/opt/luminor/sbc/alpha/current/bin/luminor-node-agent
 Environment=GOMAXPROCS=2 GOMEMLIMIT=48MiB
 BindReadOnlyPaths=/opt/luminor/sbc/alpha/current/opensips:/opt/luminor/sbc/lib/opensips
+BindReadOnlyPaths=-/opt/luminor/sbc/alpha/current/opensips/opensips-runtime.sh:/usr/lib/luminor/sbc/opensips-runtime.sh
 UNIT
 
 cat >/etc/systemd/system/"$api.d"/alpha.conf <<'UNIT'

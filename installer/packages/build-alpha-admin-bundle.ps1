@@ -24,7 +24,7 @@ foreach ($directory in $source, $release) {
 }
 
 $snapshot = Join-Path $work 'source.tar'
-Invoke-Checked git @('-C', $repo, 'archive', '-o', $snapshot, $commit, 'go.mod', 'go.sum', 'apps', 'internal', 'database/migrations', 'engines/opensips', 'infrastructure/systemd/luminor-sbc-agent.service', 'infrastructure/systemd/luminor-sbc-api.service')
+Invoke-Checked git @('-C', $repo, 'archive', '-o', $snapshot, $commit, 'go.mod', 'go.sum', 'apps', 'internal', 'database/migrations', 'engines/opensips', 'installer/opensips-runtime.sh', 'infrastructure/systemd/luminor-sbc-agent.service', 'infrastructure/systemd/luminor-sbc-api.service')
 Invoke-Checked tar.exe @('-xf', $snapshot, '-C', $source)
 
 Push-Location (Join-Path $source 'apps/web-console')
@@ -52,6 +52,7 @@ Invoke-Checked docker.exe @('run', '--rm', '--platform', 'linux/amd64', '-e', 'G
 Copy-Item "$source/apps/web-console/dist/*" "$release/web" -Recurse
 Copy-Item "$source/database/migrations/*.sql" "$release/migrations"
 Copy-Item "$source/engines/opensips/*.py" "$release/opensips"
+Copy-Item "$source/installer/opensips-runtime.sh" "$release/opensips"
 Copy-Item "$source/engines/opensips/templates" "$release/opensips" -Recurse
 Copy-Item "$source/engines/opensips/templates/p1-trunks.example.json" "$release/fixtures"
 Copy-Item "$source/infrastructure/systemd/luminor-sbc-agent.service", "$source/infrastructure/systemd/luminor-sbc-api.service" "$release/units"
