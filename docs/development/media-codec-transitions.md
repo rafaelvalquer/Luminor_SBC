@@ -41,6 +41,20 @@ As quatro chamadas Standard e Optimized PCMA/PCMU ↔ G.729 passaram no runner `
 | `rc2-private-artifact/selector-PCMU/optimized/call.pcap` | `c15ea9c10826ba631c80c51a6c2d99dcccde0b3a2df8fbbe92d51c09118b2f8b` |
 | `rtpengine-planner-source/selector-strict/call.pcap` | `104588c328920f0721724d56ed1463b57eb1b800a35fed03f8dcbbb8af145612` |
 
+### Decisão entre passthrough e transcoding
+
+O patch `12.5.1.31-decide-transcoding.patch` faz a decisão retornar por valor a partir de payloads normalizados e opções de mídia. A revisão independente conferiu a precedência de formato, `ptime`, DSP, DTMF e ruído de conforto, inclusive a reavaliação quando o player muda o destino. A decisão usa referências somente leitura e memória da pilha. O daemon lê as opções invariantes de `ptime` e injeção DTMF uma vez antes do laço. A criação de handlers e os diagnósticos permanecem no fluxo que aplica a decisão. [Decisão original no upstream](https://github.com/sipwise/rtpengine/blob/mr12.5.1.31/daemon/codec.c#L1344-L1445)
+
+O daemon candidato `c7f0b79c67e4c7d42b9c704b6c5caef4f7f4ed3d84cd26cfae5618ab393f3f64` foi compilado no mesmo ambiente Debian. O `test-transcode` upstream completou 403 verificações, incluindo casos de DTMF, assimetria e ruído de conforto. A build conservou o aviso preexistente de `curl_easy_setopt`. A execução das quatro chamadas RC.2 retornou os mesmos bytes da revisão anterior para PCMA e PCMU com G.729, em ambas as pontas.
+
+O ensaio `python3 lab/check-p2-codec-transitions.py --repacketization`, no namespace e daemon NG descritos abaixo, confirmou PCMA nas duas pontas com SDP de 20 ms para o chamador e 40 ms para o destino. Cada execução recebeu oito pacotes de 160 bytes em uma direção e quatro de 320 bytes na outra, com sequências e timestamps contínuos e sem sessões após DELETE. O mesmo resultado ocorreu antes e depois do patch. O ensaio cobre a decisão por `ptime`, preservando a distinção entre repacketização e conversão entre codecs. SRTP, ensaio específico do player e reserva atômica continuam pendentes neste incremento.
+
+| Evidência privada em `.worktrees/rtpengine-planner-source` | SHA-256 |
+| --- | --- |
+| `decision-final-test.log` | `52e0674282630d708e74dfe2587ee0469294c347ae15a303c569566545a0e213` |
+| `ptime-before-final.pcap` | `7421445e91191e575725cd5113cd04d0b144bbba51b1b83afd71ee0c750b9e91` |
+| `ptime-after.pcap` | `3cf754c9db1b786a8f99daa22145a4613b216f5cde11ee491aebe96d4f634b8f` |
+
 Execute em Debian 13.7 amd64 com iproute2, Python 3 e o binário lab25.2 extraído. Execute o seguinte a partir da raiz do checkout, em um namespace novo e isolado. O caminho absoluto do binário deve ser informado em `RTPENGINE_BIN`.
 
 ```bash

@@ -17,6 +17,7 @@ patch -F0 -p1 < "$repo/engines/rtpengine/patches/12.5.1.31-strict-rtp-payloads.p
 patch -F0 -p1 < "$repo/engines/rtpengine/patches/12.5.1.31-confirm-strict-rtp-payloads.patch"
 patch -F0 -p1 < "$repo/engines/rtpengine/patches/12.5.1.31-limit-codec-transcoding.patch"
 patch -F0 -p1 < "$repo/engines/rtpengine/patches/12.5.1.31-select-sink-payload.patch"
+patch -F0 -p1 < "$repo/engines/rtpengine/patches/12.5.1.31-decide-transcoding.patch"
 if ! make -C daemon -j2 RTPENGINE_VERSION=12.5.1.31 with_transcoding=yes rtpengine > "$out/build.log" 2>&1; then
     tail -n 40 "$out/build.log" >&2
     exit 1

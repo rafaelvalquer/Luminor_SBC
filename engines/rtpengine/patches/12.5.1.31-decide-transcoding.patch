@@ -1,0 +1,217 @@
+--- a/daemon/codec.c
++++ b/daemon/codec.c
+@@ -1083,6 +1083,117 @@
+ 	return selected ? selected : preferred;
+ }
+ 
++struct codec_direction_payloads {
++	const rtp_payload_type *payload;
++	const rtp_payload_type *dtmf;
++	const rtp_payload_type *cn;
++};
++
++struct codec_conversion_policy {
++	bool allow_asymmetric;
++	bool ptime_override;
++	bool force;
++	bool detect_dtmf;
++	bool block_dtmf_in_pcm;
++	bool inject_dtmf;
++};
++
++enum codec_transcode_reason {
++	CODEC_TRANSCODE_NONE,
++	CODEC_TRANSCODE_FORMAT,
++	CODEC_TRANSCODE_PTIME,
++	CODEC_TRANSCODE_POLICY,
++	CODEC_TRANSCODE_DTMF_TO_PCM,
++	CODEC_TRANSCODE_CN_DETECT,
++	CODEC_TRANSCODE_CN_TO_PCM,
++};
++
++struct codec_transcode_decision {
++	enum codec_transcode_reason reason;
++	bool unmatched_ptime_without_override;
++};
++
++/* The normalized descriptors are borrowed and stay unchanged during the decision. */
++static struct codec_transcode_decision codec_decide_transcoding(
++		struct codec_direction_payloads source, struct codec_direction_payloads sink,
++		struct codec_conversion_policy policy)
++{
++	const rtp_payload_type *pt = source.payload;
++	const rtp_payload_type *sink_pt = sink.payload;
++	struct codec_transcode_decision decision = {0};
++
++	if ((!policy.allow_asymmetric && pt->payload_type != sink_pt->payload_type)
++			|| !rtp_payload_type_fmt_eq_nf(pt, sink_pt))
++		return (struct codec_transcode_decision) { .reason = CODEC_TRANSCODE_FORMAT };
++
++	if (!pt->codec_def->supplemental) {
++		bool mismatched_ptime = sink_pt->ptime && pt->ptime && sink_pt->ptime != pt->ptime;
++		if (mismatched_ptime && policy.ptime_override)
++			return (struct codec_transcode_decision) { .reason = CODEC_TRANSCODE_PTIME };
++		decision.unmatched_ptime_without_override = mismatched_ptime;
++
++		if (policy.force || policy.detect_dtmf)
++			decision.reason = CODEC_TRANSCODE_POLICY;
++		else if (source.dtmf && (source.dtmf->for_transcoding || policy.block_dtmf_in_pcm) && !sink.dtmf)
++			decision.reason = CODEC_TRANSCODE_DTMF_TO_PCM;
++		else if (!source.cn && sink.cn && sink.cn->for_transcoding)
++			decision.reason = CODEC_TRANSCODE_CN_DETECT;
++		else if (source.cn && source.cn->for_transcoding && !sink.cn)
++			decision.reason = CODEC_TRANSCODE_CN_TO_PCM;
++	}
++
++	if (decision.reason == CODEC_TRANSCODE_NONE && !sink.dtmf && policy.inject_dtmf)
++		decision.reason = CODEC_TRANSCODE_POLICY;
++	return decision;
++}
++
++static void codec_log_transcode_decision(struct codec_transcode_decision decision,
++		const rtp_payload_type *pt, const rtp_payload_type *sink_pt,
++		const rtp_payload_type *sink_cn_pt)
++{
++	if (decision.unmatched_ptime_without_override)
++		ilogs(codec, LOG_DEBUG, "Mismatched ptime between source and sink (%i <> %i), "
++				"but no override requested",
++			sink_pt->ptime, pt->ptime);
++
++	switch (decision.reason) {
++		case CODEC_TRANSCODE_PTIME:
++			ilogs(codec, LOG_DEBUG, "Mismatched ptime between source and sink (%i <> %i), "
++					"enabling transcoding",
++				sink_pt->ptime, pt->ptime);
++			break;
++		case CODEC_TRANSCODE_DTMF_TO_PCM:
++			ilogs(codec, LOG_DEBUG, "Transcoding DTMF events to PCM from " STR_FORMAT
++				"/" STR_FORMAT " to " STR_FORMAT "/" STR_FORMAT,
++					STR_FMT(&pt->encoding_with_params),
++					STR_FMT0(&pt->format_parameters),
++					STR_FMT(&sink_pt->encoding_with_params),
++					STR_FMT0(&sink_pt->format_parameters));
++			break;
++		case CODEC_TRANSCODE_CN_DETECT:
++			ilogs(codec, LOG_DEBUG, "Enabling CN silence detection from " STR_FORMAT
++				"/" STR_FORMAT " to " STR_FORMAT
++				"/" STR_FORMAT "/" STR_FORMAT "/" STR_FORMAT,
++					STR_FMT(&pt->encoding_with_params),
++					STR_FMT0(&pt->format_parameters),
++					STR_FMT(&sink_pt->encoding_with_params),
++					STR_FMT0(&sink_pt->format_parameters),
++					STR_FMT(&sink_cn_pt->encoding_with_params),
++					STR_FMT0(&sink_cn_pt->format_parameters));
++			break;
++		case CODEC_TRANSCODE_CN_TO_PCM:
++			ilogs(codec, LOG_DEBUG, "Transcoding CN packets to PCM from " STR_FORMAT
++				"/" STR_FORMAT " to " STR_FORMAT "/" STR_FORMAT,
++					STR_FMT(&pt->encoding_with_params),
++					STR_FMT0(&pt->format_parameters),
++					STR_FMT(&sink_pt->encoding_with_params),
++					STR_FMT0(&sink_pt->format_parameters));
++			break;
++		default:
++			break;
++	}
++}
++
+ /**
+  * receiver - media / sink - other_media
+  * call must be locked in W
+@@ -1196,7 +1307,9 @@
+ 	if (a.flags && a.flags->inject_dtmf)
+ 		ML_SET(other_monologue, INJECT_DTMF);
+ 
+-	bool use_ssrc_passthrough = MEDIA_ISSET(receiver, ECHO) || ML_ISSET(other_monologue, INJECT_DTMF);
++	bool inject_dtmf = !!ML_ISSET(other_monologue, INJECT_DTMF);
++	bool use_ssrc_passthrough = MEDIA_ISSET(receiver, ECHO) || inject_dtmf;
++	bool ptime_override = MEDIA_ISSET(sink, PTIME_OVERRIDE) || MEDIA_ISSET(receiver, PTIME_OVERRIDE);
+ 
+ 	// do we have to force everything through the transcoding engine even if codecs match?
+ 	bool force_transcoding = do_pcm_dtmf_blocking || do_dtmf_blocking || use_audio_player;
+@@ -1328,72 +1441,19 @@
+ 						STR_FMT0(&sink_pt->format_parameters));
+ 		}
+ 
+-		// we can now decide whether we can do passthrough, or transcode
+-
+-		// different codecs? this will only be true for non-supplemental codecs
+-		if (!a.allow_asymmetric && pt->payload_type != sink_pt->payload_type)
+-			goto transcode;
+-		if (!rtp_payload_type_fmt_eq_nf(pt, sink_pt))
+-			goto transcode;
+-
+-		// supplemental codecs are always matched up. we want them as passthrough if
+-		// possible. skip checks that are only applicable for real codecs
+-		if (!pt->codec_def->supplemental) {
+-			// different ptime?
+-			if (sink_pt->ptime && pt->ptime && sink_pt->ptime != pt->ptime) {
+-				if (MEDIA_ISSET(sink, PTIME_OVERRIDE) || MEDIA_ISSET(receiver, PTIME_OVERRIDE)) {
+-					ilogs(codec, LOG_DEBUG, "Mismatched ptime between source and sink (%i <> %i), "
+-							"enabling transcoding",
+-						sink_pt->ptime, pt->ptime);
+-					goto transcode;
+-				}
+-				ilogs(codec, LOG_DEBUG, "Mismatched ptime between source and sink (%i <> %i), "
+-						"but no override requested",
+-					sink_pt->ptime, pt->ptime);
+-			}
+-
+-			if (force_transcoding)
+-				goto transcode;
+-
+-			// compare supplemental codecs
+-			// DTMF
+-			if (pcm_dtmf_detect)
+-				goto transcode;
+-			if (recv_dtmf_pt && (recv_dtmf_pt->for_transcoding || do_pcm_dtmf_blocking) && !sink_dtmf_pt) {
+-				ilogs(codec, LOG_DEBUG, "Transcoding DTMF events to PCM from " STR_FORMAT
+-					"/" STR_FORMAT " to " STR_FORMAT "/" STR_FORMAT,
+-						STR_FMT(&pt->encoding_with_params),
+-						STR_FMT0(&pt->format_parameters),
+-						STR_FMT(&sink_pt->encoding_with_params),
+-						STR_FMT0(&sink_pt->format_parameters));
+-				goto transcode;
+-			}
+-			// CN
+-			if (!recv_cn_pt && sink_cn_pt && sink_cn_pt->for_transcoding) {
+-				ilogs(codec, LOG_DEBUG, "Enabling CN silence detection from " STR_FORMAT
+-					"/" STR_FORMAT " to " STR_FORMAT
+-					"/" STR_FORMAT "/" STR_FORMAT "/" STR_FORMAT,
+-						STR_FMT(&pt->encoding_with_params),
+-						STR_FMT0(&pt->format_parameters),
+-						STR_FMT(&sink_pt->encoding_with_params),
+-						STR_FMT0(&sink_pt->format_parameters),
+-						STR_FMT(&sink_cn_pt->encoding_with_params),
+-						STR_FMT0(&sink_cn_pt->format_parameters));
+-				goto transcode;
+-			}
+-			if (recv_cn_pt && recv_cn_pt->for_transcoding && !sink_cn_pt) {
+-				ilogs(codec, LOG_DEBUG, "Transcoding CN packets to PCM from " STR_FORMAT
+-					"/" STR_FORMAT " to " STR_FORMAT "/" STR_FORMAT,
+-						STR_FMT(&pt->encoding_with_params),
+-						STR_FMT0(&pt->format_parameters),
+-						STR_FMT(&sink_pt->encoding_with_params),
+-						STR_FMT0(&sink_pt->format_parameters));
+-				goto transcode;
+-			}
+-		}
+-
+-		// force transcoding if we want DTMF injection and there's no DTMF PT
+-		if (!sink_dtmf_pt && ML_ISSET(other_monologue, INJECT_DTMF))
++		struct codec_transcode_decision decision = codec_decide_transcoding(
++				(struct codec_direction_payloads) { pt, recv_dtmf_pt, recv_cn_pt },
++				(struct codec_direction_payloads) { sink_pt, sink_dtmf_pt, sink_cn_pt },
++				(struct codec_conversion_policy) {
++					.allow_asymmetric = !!a.allow_asymmetric,
++					.ptime_override = ptime_override,
++					.force = force_transcoding,
++					.detect_dtmf = pcm_dtmf_detect,
++					.block_dtmf_in_pcm = do_pcm_dtmf_blocking,
++					.inject_dtmf = inject_dtmf,
++				});
++		codec_log_transcode_decision(decision, pt, sink_pt, sink_cn_pt);
++		if (decision.reason != CODEC_TRANSCODE_NONE)
+ 			goto transcode;
+ 
+ 		// everything matches - we can do passthrough

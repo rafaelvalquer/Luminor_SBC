@@ -1,4 +1,4 @@
-"""Characterize codec CAC against a lab25.2 daemon in an isolated namespace."""
+"""Verify codec transitions and repacketization in an isolated namespace."""
 
 import argparse
 from contextlib import ExitStack
@@ -56,9 +56,10 @@ def query_transcoding(call_id):
     return sorted("transcoding" in media["flags"] for tag in query["tags"].values() for media in tag["medias"])
 
 
-def send_rtp(endpoint, port, *, payload, seq, ssrc):
-    samples = bytes((0xD5 if payload == 8 else 0xFF,)) * 160
-    endpoint.sendto(struct.pack("!BBHII", 0x80, payload, seq, seq * 160, ssrc) + samples, (SBC, port))
+def send_rtp(endpoint, port, *, payload, seq, ssrc, sample_count=160):
+    samples = bytes((0xD5 if payload == 8 else 0xFF,)) * sample_count
+    header = struct.pack("!BBHII", 0x80, payload, seq, seq * sample_count, ssrc)
+    endpoint.sendto(header + samples, (SBC, port))
 
 
 def check_rtp(caller, callee, caller_port, callee_port, callee_payload, iteration):
@@ -92,6 +93,58 @@ def teardown(call_id, expected=()):
     reply = exchange({"command": "delete", "call-id": call_id, "from-tag": "caller", "delete delay": 0})
     if reply.get("result") != "ok" or sorted(request("list")["calls"]) != sorted(expected):
         raise RuntimeError(f"media cleanup failed for {call_id}: {reply}")
+
+
+def check_repacketization():
+    call_id = "p2-repacketization"
+    if request("list")["calls"]:
+        raise RuntimeError("the repacketization test requires an empty relay")
+    with ExitStack() as stack:
+        caller, callee = [
+            stack.enter_context(socket.socket(socket.AF_INET, socket.SOCK_DGRAM)) for _ in (CALLER, CALLEE)
+        ]
+        caller.bind(CALLER)
+        callee.bind(CALLEE)
+        offer = exchange({
+            "command": "offer", "call-id": call_id, "from-tag": "caller",
+            "sdp": sdp(CALLER, 8, 1) + "a=ptime:20\r\n", "ptime": 40, "ptime-reverse": 20,
+        })
+        callee_port = media_port(offer, 8)
+        answer = exchange({
+            "command": "answer", "call-id": call_id, "from-tag": "caller", "to-tag": "callee",
+            "sdp": sdp(CALLEE, 8, 1) + "a=ptime:40\r\n",
+        })
+        caller_port = media_port(answer, 8)
+        if "a=ptime:40\r\n" not in offer["sdp"] or "a=ptime:20\r\n" not in answer["sdp"]:
+            raise RuntimeError("expected outbound SDP to preserve the requested ptime in each direction")
+        if query_transcoding(call_id) != [True, True]:
+            raise RuntimeError("expected PCMA repacketization to use handlers in both directions")
+        for index in range(8):
+            send_rtp(caller, caller_port, payload=8, seq=100 + index, ssrc=0x4C414231)
+            if index % 2 == 0:
+                send_rtp(callee, callee_port, payload=8, seq=100 + index // 2, ssrc=0x4C414232, sample_count=320)
+            time.sleep(.02)
+        for endpoint, port, count, size in ((caller, caller_port, 8, 160), (callee, callee_port, 4, 320)):
+            endpoint.settimeout(.2)
+            first = None
+            for index in range(count):
+                packet, source = endpoint.recvfrom(2048)
+                if source != (SBC, port) or len(packet) != 12 + size or packet[0] != 0x80 or packet[1] & 0x7F != 8:
+                    raise RuntimeError(f"unexpected repacketized RTP at {endpoint.getsockname()}")
+                sequence, timestamp, ssrc = struct.unpack_from("!HII", packet, 2)
+                if first is None:
+                    first = sequence, timestamp, ssrc
+                if (sequence, timestamp, ssrc) != ((first[0] + index) % 2**16,
+                                                    (first[1] + index * size) % 2**32, first[2]):
+                    raise RuntimeError("unexpected repacketized sequence, timestamp or SSRC")
+            try:
+                endpoint.recvfrom(2048)
+            except TimeoutError:
+                pass
+            else:
+                raise RuntimeError("received more repacketized packets than expected")
+        teardown(call_id)
+    print(json.dumps({"case": "repacketization", "codec": "PCMA", "packets": [8, 4], "ptime_ms": [20, 40]}))
 
 
 def run():
@@ -142,12 +195,16 @@ def run():
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.parse_args()
+    parser.add_argument("--repacketization", action="store_true", help="verify PCMA with symmetric codecs and different ptime")
+    args = parser.parse_args()
     if (os.stat("/proc/self/ns/net").st_ino == os.stat("/proc/1/ns/net").st_ino
             or len(subprocess.check_output(["ip", "-o", "link", "show"], text=True).splitlines()) != 1
             or subprocess.check_output(["ip", "route", "show", "default"], text=True).strip()):
         parser.exit(1, "Use an isolated loopback-only network namespace\n")
-    run()
+    if args.repacketization:
+        check_repacketization()
+    else:
+        run()
 
 
 if __name__ == "__main__":
