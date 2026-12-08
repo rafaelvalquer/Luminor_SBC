@@ -43,6 +43,14 @@ Os artefatos ficam em `~/luminor-lab/packages/p7-prometheus-ebb4a4b`. Os SHA-256
 
 A prova inicial de interrupção deixou um coletor descartável órfão durante a espera do verificador. O processo foi encerrado pelo PID e caminho de execução conferidos. O ensaio corrigido, com espera periódica, confirmou em três repetições que o verificador termina seu processo Prometheus ao receber `SIGTERM`. Nenhum coletor permaneceu ativo. O SHA-256 de `signal-check.log` é `36e98d2814a2704cfc99d437d40e6402641852ef52c145847b6a50b092165326`.
 
+#### Terceiro job para métricas SIP
+
+O executor `7daa7e7` acrescenta `luminor-sip` ao ensaio Prometheus quando há exportador SIP. Usa `credentials_file` próprio e o endpoint `/api/v1/sip/metrics`, com redirecionamentos desligados. Após a chamada de controle, exige avanço no contador 2xx do TM e, com a expansão ligada, no contador CORE de requisições recebidas. Com todos os scrapes desligados, a leitura após reinício compara os valores e timestamps recuperados do WAL.
+
+No Debian isolado com Prometheus `2.53.3+ds1-2` e endpoints HTTP de teste, o job legado consultou apenas mídia e Linux. O modo TM acrescentou o job SIP, e o modo expandido recuperou as duas séries SIP após o reinício. Os 50 testes Python, `bash -n` e `promtool check config` passaram. O fixture e as três amostras estão em `~/luminor-lab/packages/p7-prometheus-sip-7daa7e7/container`. O SHA-256 de `prometheus-intake.json` é `938c52214ea8b0d3a131a15b0dc2f88aaa9073da84029e2d639c89930507e8d0`.
+
+Na Lightsail, a unidade transitória `luminor-p7-prometheus-sip-7daa7e7.service` aguarda a fila exclusiva. O executor exige a evidência de rollback e a restauração dos snapshots da regressão anterior antes de iniciar. A prova usa o bundle Alpha `1a98f90` com os módulos lab18.1 e `0.1.0-lab18.1+sip2`. Consulte `suite-queued.log` no diretório `~/luminor-lab/packages/p7-prometheus-sip-7daa7e7` após a execução.
+
 ### Contadores SIP do OpenSIPS
 
 O ensaio `67195dc` executou o OpenSIPS 3.6.10-1 com lab26 e Digest em namespace sem rota padrão. A opção `--sip-metrics` habilita `mi_datagram` somente na cópia de execução e consulta uma lista fixa via `get_statistics`. O socket Unix usa modo `0600` em diretório privado. A consulta valida o UID do remetente e o identificador JSON-RPC. Os hashes da revisão continuam associados ao artefato original gerado pelo compilador. [OpenSIPS MI Datagram](https://docs.opensips.org/manual/3-6/modules/mi_datagram/) · [Funções MI](https://docs.opensips.org/manual/3-6/interface-coremi/)
