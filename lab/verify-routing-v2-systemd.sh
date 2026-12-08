@@ -152,8 +152,15 @@ if [[ $sip_exporter ]]; then
     install -m 0600 -- "$sip_config_deb" "$sip_package_copy"
     printf '%s  %s\n' "$sip_config_sha" "$sip_package_copy" | sha256sum --check --strict
     [[ $(dpkg-deb -f "$sip_package_copy" Package) == luminor-sbc-config &&
-       $(dpkg-deb -f "$sip_package_copy" Version) == "$(dpkg-deb -f "$module_package" Version)" &&
        $(dpkg-deb -f "$sip_package_copy" Architecture) == all ]]
+    sip_config_depends=", $(dpkg-deb -f "$sip_package_copy" Depends),"
+    opensips_modules_version=$(dpkg-deb -f "$module_package" Version)
+    rtpengine_version=$(dpkg-query -W -f='${Version}' luminor-sbc-rtpengine)
+    [[ $sip_config_depends == *", luminor-sbc-opensips-modules (= $opensips_modules_version),"* &&
+       $sip_config_depends == *", luminor-sbc-rtpengine (= $rtpengine_version),"* ]] || {
+        echo 'The SIP exporter config package does not pin the supplied OpenSIPS modules and installed RTPengine' >&2
+        exit 2
+    }
     dpkg-deb -x "$sip_package_copy" "$work/sip-config-package"
     sha256sum "$sip_package_copy" > "$out/sip-config-package.sha256"
     install -d -m 0755 "$work/sip-debs" "$work/sip-stock"

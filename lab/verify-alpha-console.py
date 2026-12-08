@@ -12,6 +12,7 @@ from urllib.request import Request, build_opener, ProxyHandler
 HOST = "http://127.0.0.1:8080"
 NETWORK = "/api/v1/network/interfaces"
 VERSIONS = "/api/v1/config/versions"
+SIP_METRICS = "/api/v1/sip/metrics"
 PASSWORD_FILE = Path("/etc/luminor/sbc/alpha/initial-admin-password")
 CURRENT = Path("/opt/luminor/sbc/alpha/current")
 HTTP = build_opener(ProxyHandler({}))
@@ -48,6 +49,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--username", default="admin")
     parser.add_argument("--password-stdin", action="store_true")
+    parser.add_argument("--sip-exporter-offline", action="store_true",
+                        help="check the SIP metrics route while its exporter is disabled")
     args = parser.parse_args()
 
     index = request("/", 200, raw=True)
@@ -56,6 +59,8 @@ def main():
     check(asset is not None, "JavaScript compilado ausente do HTML")
     check(request(asset[1].decode(), 200, raw=True), "JavaScript compilado vazio")
     request(NETWORK, 401)
+    if args.sip_exporter_offline:
+        request(SIP_METRICS, 401)
 
     if args.password_stdin:
         password = sys.stdin.readline().rstrip("\r\n")
@@ -72,6 +77,9 @@ def main():
               "Inventário de rede sem loopback IPv4")
         status = request("/api/v1/system/status", 200, token=token)
         print(f"Diagnóstico real das engines: healthy={status['healthy']}")
+        if args.sip_exporter_offline:
+            detail = json.loads(request(SIP_METRICS, 503, token=token, raw=True))
+            check(detail == {"error": "SIP statistics unavailable"}, "Resposta SIP indisponível inesperada")
 
         version = CURRENT.joinpath("COMMIT").read_text().strip()[:12]
         description = f"Demonstração Alpha Lightsail ({version})"
@@ -93,6 +101,8 @@ def main():
     finally:
         request("/api/v1/auth/logout", 204, {}, token)
         request(NETWORK, 401, token=token)
+        if args.sip_exporter_offline:
+            request(SIP_METRICS, 401, token=token)
 
 
 if __name__ == "__main__":
