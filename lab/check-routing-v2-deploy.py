@@ -509,7 +509,8 @@ def main():
             (out / "sip-exporter.json").write_text(json.dumps({"before": sip_before, "after": sip_after}, indent=2) + "\n")
             print("PASS: packaged OpenSIPS exported only the SIP metrics in the isolated loopback", flush=True)
         if collector:
-            ingestion = (verify_prometheus_ingestion(Path(prometheus_bin), Path(os.environ["LUMINOR_LAB_PROMETHEUS_WORK"]), out)
+            ingestion = (verify_prometheus_ingestion(Path(prometheus_bin), Path(os.environ["LUMINOR_LAB_PROMETHEUS_WORK"]), out,
+                                                     sip=bool(sip_collector), sip_intake=use_sip_intake)
                          if prometheus_bin else nullcontext())
             with ingestion:
                 wire_call(out / "collector", "192.168.56.30", baseline_decision["selected"]["uri"], "6000",

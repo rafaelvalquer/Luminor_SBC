@@ -1,4 +1,4 @@
-"""Exercise both Luminor scrape jobs in the systemd suite's private network."""
+"""Exercise Luminor scrape jobs in the systemd suite's private network."""
 
 from contextlib import contextmanager
 from http.client import HTTPConnection
@@ -13,6 +13,9 @@ from urllib.parse import urlencode
 
 PORT = 19090
 JOBS = {"luminor-media": ("media", "metrics-token"), "luminor-linux": ("system", "system-metrics-token")}
+SIP_JOB = "luminor-sip"
+SIP_TRANSACTIONS = "luminor_sbc_sip_tm_transactions_2xx_total"
+SIP_REQUESTS = "luminor_sbc_sip_core_requests_received_total"
 SESSIONS = "luminor_sbc_rtpengine_sessions"
 PACKETS = "luminor_sbc_rtpengine_relayed_packets_total"
 MEMORY = "luminor_sbc_linux_memory_total_bytes"
@@ -90,24 +93,30 @@ def call_completed(series):
 
 
 @contextmanager
-def verify_prometheus_ingestion(binaries, work, out):
+def verify_prometheus_ingestion(binaries, work, out, *, sip=False, sip_intake=False):
+    jobs = dict(JOBS)
+    sip_counters = ()
+    if sip:
+        jobs[SIP_JOB] = ("sip", "sip-metrics-token")
+        sip_counters = (SIP_TRANSACTIONS, SIP_REQUESTS) if sip_intake else (SIP_TRANSACTIONS,)
     config = work / "prometheus.json"
     data = work / "prometheus-tsdb"
     config.write_text(json.dumps({"global": {"scrape_interval": "2s", "scrape_timeout": "1s"}, "scrape_configs": [
         {"job_name": name, "metrics_path": f"/api/v1/{scope}/metrics", "follow_redirects": False,
          "authorization": {"type": "Bearer", "credentials_file": str(work / filename)},
          "static_configs": [{"targets": ["127.0.0.1:8080"]}]}
-        for name, (scope, filename) in JOBS.items()
+        for name, (scope, filename) in jobs.items()
     ]}))
     subprocess.run([str(binaries / "promtool"), "check", "config", str(config)], check=True, timeout=10)
     with prometheus(binaries / "prometheus", config, data, out / "prometheus-ingestion.log") as process:
-        up = wait_for_query(process, 'up{job=~"luminor-media|luminor-linux"}',
-                            lambda series: {row["metric"]["job"] for row in series if row["value"][1] == "1"} == JOBS.keys())
+        up = wait_for_query(process, "up",
+                            lambda series: {row["metric"]["job"] for row in series if row["value"][1] == "1"} == jobs.keys())
         idle = single_sample(wait_for_query(process, SESSIONS, lambda rows: bool(rows)), "luminor-media")
         assert idle["value"][1] == "0", idle
         packets_before = single_sample(prom_query(PACKETS), "luminor-media")
         memory = single_sample(prom_query(MEMORY), "luminor-linux")
         rx_before = single_sample(prom_query(LO_RX), "luminor-linux")
+        sip_before = {metric: single_sample(prom_query(metric), SIP_JOB) for metric in sip_counters}
         assert float(memory["value"][1]) > 0, memory
         yield
         sessions = wait_for_query(process, SESSIONS + "[2m]", call_completed)
@@ -118,6 +127,12 @@ def verify_prometheus_ingestion(binaries, work, out):
         byte_delta = float(rx_after["value"][1]) - float(rx_before["value"][1])
         assert packet_delta > 0, packets_after
         assert byte_delta > 0, rx_after
+        sip_after = {}
+        for metric, sample in sip_before.items():
+            previous = float(sample["value"][1])
+            rows = wait_for_query(process, metric + "[2m]",
+                                  lambda rows: len(rows) == 1 and float(rows[0]["values"][-1][1]) > previous)
+            sip_after[metric] = single_sample(rows, SIP_JOB)
 
     assert any((data / "wal").iterdir()), "Prometheus did not write a WAL"
     assert not list(data.glob("*/meta.json")), "Prometheus compacted the samples before the WAL check"
@@ -128,8 +143,14 @@ def verify_prometheus_ingestion(binaries, work, out):
         assert restored[0]["values"][:len(sessions[0]["values"])] == sessions[0]["values"], restored
         recovered_memory = single_sample(prom_query(MEMORY), "luminor-linux")
         assert recovered_memory["value"][1] == memory["value"][1], recovered_memory
+        sip_restored = {metric: single_sample(prom_query(metric + "[2m]"), SIP_JOB) for metric in sip_after}
+        for metric, sample in sip_after.items():
+            recovered = sip_restored[metric]
+            assert recovered["metric"] == sample["metric"], recovered
+            assert recovered["values"][:len(sample["values"])] == sample["values"], recovered
     (out / "prometheus-ingestion.json").write_text(json.dumps({
         "up": up, "sessions": sessions, "restored_sessions": restored, "memory": memory,
         "packet_delta": int(packet_delta), "loopback_receive_byte_delta": int(byte_delta),
+        "sip_before": sip_before, "sip_after": sip_after, "sip_restored": sip_restored,
     }, indent=2) + "\n")
-    print("PASS: Prometheus scraped media and Linux, persisted 0 → 1 → 0 and recovered the WAL without scrapes", flush=True)
+    print(f"PASS: Prometheus scraped {', '.join(jobs)}, persisted call samples and recovered the WAL without scrapes", flush=True)
