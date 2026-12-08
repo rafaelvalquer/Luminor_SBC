@@ -147,6 +147,22 @@ O cenário SIP INFO ↔ RFC 4733 passou com os módulos OpenSIPS lab26 e os mód
 | `route-strict/call.pcap` | `2d607f2838a6991d65eb96b93e11f691aecdd9e4d4950453c87354c2e3347057` |
 | `route-mixed-complete/call.pcap` | `8ddd8da12c9e4e91b9866c3bb24fbb8478b40f955753c0c110b46c79e66c4824` |
 
+### Destino na criação e no reuso do handler
+
+O patch `12.5.1.31-describe-transcoder-destination.patch` separa o predicado de reuso e a construção do destino do transcoder. O chamador mantém o lock da chamada ao consultar o handler existente. O cálculo de destino recebe PTs emprestados e grava em uma cópia inicializada. O callback `format_answer` ajusta a cópia uma vez na criação ou no reset. Na base fixada, os callbacks de Opus e EVS alteram apenas os campos interpretados de `fmtp`. A versão upstream avaliada ainda aplica a transformação dentro da atualização mutável do handler. [Criação e reuso na versão fixada](https://github.com/sipwise/rtpengine/blob/mr12.5.1.31/daemon/codec.c#L425-L478) · [Versão upstream comparada](https://github.com/sipwise/rtpengine/blob/mr26.0.1.30/daemon/codec.c#L715-L756)
+
+O reuso mantém o destino instalado, inclusive `ptime` e bitrate quando a identidade de formato permanece compatível. O passthrough copia a origem do handler, que também pode ter sido reutilizada. A parada da cadeia por SSRC preserva o estado usado por esse predicado. Para montar a tabela por direção, o planejamento precisa consultar a chave do sink real sob o mesmo lock e finalizar os ajustes do player antes de classificar as conversões a reservar.
+
+O runner `--test-codec-store` concluiu 404 verificações upstream e nove fixtures com UBSan em Debian 13 amd64. A fixture PCMA → Opus comparou o `fmtp` interpretado na criação, confirmou reuso após alteração de `ptime` e bitrate e verificou o reset ao habilitar a detecção PCM. O controle passthrough preservou o `ptime` antigo da origem. EVS foi conferido por inspeção do callback. A revisão independente conferiu as pré-condições de suporte e o ownership das cópias.
+
+Quatro chamadas G.711 ↔ G.729 preservaram os campos SDP comparados e o payload RTP nas duas pontas em Standard e Optimized. As oito verificações de tom passaram em todas as 20 janelas. Os PCAPs ficam em `.worktrees/rc2-private-artifact/dest-PCMA` e `dest-PCMU`. O ensaio NG entregou dez pacotes por ponta em cada transição bridge → transcoding → bridge e confirmou a limpeza. Também reproduziu os limites conhecidos do contador de laboratório. A vaga ficou retida após a volta a bridge e o contador aceitou duas chamadas com conversão efetiva em um cenário de negociação implícita.
+
+| Evidência privada em `.worktrees/rtpengine-planner-source` | SHA-256 |
+| --- | --- |
+| `rtpengine-handler-destination-sip` | `1d378c26b5598649af176f28acc42d1ac2861607e4fcc0b7f17f88d2a3f8b20f` |
+| `handler-destination-test-transcode.log` | `4fccf7b2c621eb07b40feec3442540175418b2e89296dd4e4347083349703eed` |
+| `ng-destination.pcap` | `ca98e8c7aa07cc70205c861c28d634f286e988e4ac33724504cd4b0d992f43e7` |
+
 Execute em Debian 13.7 amd64 com iproute2, Python 3 e o binário lab25.2 extraído. Execute o seguinte a partir da raiz do checkout, em um namespace novo e isolado. O caminho absoluto do binário deve ser informado em `RTPENGINE_BIN`.
 
 ```bash

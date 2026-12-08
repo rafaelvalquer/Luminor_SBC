@@ -252,6 +252,60 @@ static void test_handler_route_policy(void) {
 	puts("PASS: RTP route planning kept payload order and propagated player policy");
 }
 
+static void test_transcoder_destination(void) {
+	struct call_monologue monologue = {0};
+	struct call_media source = { .type_id = MT_AUDIO, .monologue = &monologue };
+	struct call_media sink = { .type_id = MT_AUDIO };
+	source.codec_handlers = codec_handlers_ht_new();
+	rtp_payload_type *from = rtp_payload_type_dup(rtp_get_rfc_payload_type(8));
+	from->ptime = 20;
+	rtp_payload_type *target = rtp_payload_type_dup(&(rtp_payload_type) {
+		.payload_type = 96, .encoding = STR_CONST_INIT("opus"), .clock_rate = 48000, .channels = 2,
+		.ptime = 20, .bitrate = 32000, .format_parameters = STR_CONST_INIT("stereo=1; sprop-stereo=0"),
+	});
+	ensure_codec_def(target, &sink);
+	g_assert_true(target->format.fmtp_parsed);
+	g_assert_cmpint(target->format.parsed.opus.stereo_recv, ==, 1);
+	g_assert_cmpint(target->format.parsed.opus.stereo_send, ==, -1);
+	struct codec_handler *handler = __get_pt_handler(&source, from, &sink);
+	rtp_payload_type planned = {0};
+	codec_transcoder_destination(&planned, target, &handler->source_pt);
+	g_assert_cmpint(planned.format.parsed.opus.stereo_recv, ==, -1);
+	g_assert_cmpint(planned.format.parsed.opus.stereo_send, ==, 1);
+	g_assert_cmpint(target->format.parsed.opus.stereo_recv, ==, 1);
+	g_assert_false(codec_transcoder_reusable(handler, target, -1, false, -1, packet_decoded_fifo));
+	__make_transcoder(handler, target, NULL, -1, false, -1);
+	g_assert_cmpint(handler->dest_pt.format.parsed.opus.stereo_recv, ==, planned.format.parsed.opus.stereo_recv);
+	g_assert_cmpint(handler->dest_pt.format.parsed.opus.stereo_send, ==, planned.format.parsed.opus.stereo_send);
+
+	from->ptime = 40;
+	target->ptime = 40;
+	target->bitrate = 48000;
+	codec_handlers_stop(&source.codec_handlers_store, &sink);
+	g_assert_true(__get_pt_handler(&source, from, &sink) == handler);
+	g_assert_true(codec_transcoder_reusable(handler, target, -1, false, -1, packet_decoded_fifo));
+	__make_transcoder(handler, target, NULL, -1, false, -1);
+	g_assert_cmpint(handler->dest_pt.ptime, ==, planned.ptime);
+	g_assert_cmpint(handler->dest_pt.bitrate, ==, planned.bitrate);
+
+	g_assert_false(codec_transcoder_reusable(handler, target, -1, true, -1, packet_decoded_fifo));
+	codec_transcoder_destination(&planned, target, &handler->source_pt);
+	__make_transcoder(handler, target, NULL, -1, true, -1);
+	g_assert_cmpint(handler->dest_pt.ptime, ==, planned.ptime);
+	g_assert_cmpint(handler->dest_pt.bitrate, ==, planned.bitrate);
+	g_assert_cmpint(handler->dest_pt.format.parsed.opus.stereo_recv, ==, planned.format.parsed.opus.stereo_recv);
+
+	__make_passthrough(handler, -1, -1);
+	g_assert_cmpint(handler->dest_pt.payload_type, ==, from->payload_type);
+	g_assert_cmpint(handler->dest_pt.ptime, ==, 20);
+	g_assert_cmpint(from->ptime, ==, 40);
+	payload_type_clear(&planned);
+	payload_type_free(from);
+	payload_type_free(target);
+	codec_handlers_free(&source);
+	puts("PASS: planned Opus destination matched creation, reuse and reset");
+}
+
 void luminor_test_codec_store_prepare(void) {
 	struct call_media media = { .type_id = MT_AUDIO };
 	struct codec_store staged = {0};
@@ -299,4 +353,5 @@ void luminor_test_codec_store_prepare(void) {
 	test_prepared_answer_mapping();
 	test_answer_t38_destination();
 	test_handler_route_policy();
+	test_transcoder_destination();
 }

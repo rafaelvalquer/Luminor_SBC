@@ -1,0 +1,68 @@
+diff --git a/daemon/codec.c b/daemon/codec.c
+--- a/daemon/codec.c
++++ b/daemon/codec.c
+@@ -437,6 +437,29 @@
+ 		g_hash_table_destroy(s->sequencers);
+ 	s->sequencers = NULL;
+ }
++/* The caller holds the call lock while inspecting an existing handler. */
++static bool codec_transcoder_reusable(const struct codec_handler *handler, const rtp_payload_type *dest,
++		int dtmf_payload_type, bool pcm_dtmf_detect, int cn_payload_type,
++		int (*packet_decoded)(decoder_t *, AVFrame *, void *, void *))
++{
++	return handler && handler->transcoder
++		&& rtp_payload_type_eq_exact(dest, &handler->dest_pt)
++		&& handler->handler_func == handler_func_transcode
++		&& handler->packet_decoded == packet_decoded
++		&& handler->cn_payload_type == cn_payload_type
++		&& handler->dtmf_payload_type == dtmf_payload_type
++		&& !!handler->pcm_dtmf_detect == pcm_dtmf_detect;
++}
++
++/* The output is initialized and distinct from inputs. The requested codec is supported. */
++static void codec_transcoder_destination(rtp_payload_type *output, const rtp_payload_type *requested,
++		const rtp_payload_type *source)
++{
++	rtp_payload_type_copy(output, requested);
++	if (requested->codec_def->format_answer)
++		requested->codec_def->format_answer(output, source);
++}
++
+ static bool __make_transcoder_full(struct codec_handler *handler, rtp_payload_type *dest,
+ 		GHashTable *output_transcoders, int dtmf_payload_type, bool pcm_dtmf_detect,
+ 		int cn_payload_type, int (*packet_decoded)(decoder_t *, AVFrame *, void *, void *),
+@@ -447,20 +470,9 @@
+ 	if (!codec_def_supported(dest->codec_def))
+ 		return false;
+ 
+-	// don't reset handler if it already matches what we want
+-	if (!handler->transcoder)
+-		goto reset;
+-	if (!rtp_payload_type_eq_exact(dest, &handler->dest_pt))
+-		goto reset;
+-	if (handler->handler_func != handler_func_transcode)
+-		goto reset;
+-	if (handler->packet_decoded != packet_decoded)
+-		goto reset;
+-	if (handler->cn_payload_type != cn_payload_type)
+-		goto reset;
+-	if (handler->dtmf_payload_type != dtmf_payload_type)
+-		goto reset;
+-	if ((pcm_dtmf_detect ? 1 : 0) != handler->pcm_dtmf_detect)
++	// Don't reset a handler that already matches the requested transcode.
++	if (!codec_transcoder_reusable(handler, dest, dtmf_payload_type, pcm_dtmf_detect,
++				cn_payload_type, packet_decoded))
+ 		goto reset;
+ 
+ 	ilogs(codec, LOG_DEBUG, "Leaving transcode context for " STR_FORMAT "/" STR_FORMAT
+@@ -477,9 +489,7 @@
+ reset:
+ 	__handler_shutdown(handler);
+ 
+-	rtp_payload_type_copy(&handler->dest_pt, dest);
+-	if (dest->codec_def->format_answer)
+-		dest->codec_def->format_answer(&handler->dest_pt, &handler->source_pt);
++	codec_transcoder_destination(&handler->dest_pt, dest, &handler->source_pt);
+ 	handler->handler_func = handler_func_transcode;
+ 	handler->packet_decoded = packet_decoded;
+ 	handler->transcoder = 1;
