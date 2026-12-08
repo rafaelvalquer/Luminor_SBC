@@ -127,6 +127,26 @@ Em Debian 13 amd64 isolado, o runner com UBSan concluiu 405 verificações upstr
 | `answer-ubsan-test-transcode.log` | `66f77a49c36b172dd0c519572ed80192d183c520ea22d92c2902daf058c48449` |
 | `ptime-answer.pcap` | `6a1c116549c2ad164d1664fe8d6bf78851da9ffc9d548034a160fa1b18d1f071` |
 
+### Seleção ordenada de rotas de payload
+
+O patch `12.5.1.31-plan-handler-route.patch` extrai o cálculo que seleciona o destino do payload RTP, CN, DTMF normal e DTMF após o atraso. O cálculo recebe stores normalizados e atualiza somente a política local da passagem. O daemon continua obtendo o handler sob o lock de escrita antes de consultar a rota. A aplicação mantém a inicialização de opções do encoder, o compartilhamento do encoder por PT de destino e os efeitos nos handlers.
+
+O estado do player e a imposição de transcoding seguem a ordem das preferências de entrada. Ao trocar para o destino preferido do player, o cálculo repete a seleção dos suplementos com o clock do novo destino. A fixture cobre a diferença entre o passthrough inicial, a escolha do PCMA preferido após a diferença de `ptime` em PCMU e a decisão seguinte. Ela também verifica o descarte de DTMF recusado com `flags == NULL` e a ausência de criação de handlers. [Versão fixada](https://github.com/sipwise/rtpengine/blob/mr12.5.1.31/daemon/codec.c#L1142-L1350) · [Versão upstream comparada](https://github.com/sipwise/rtpengine/blob/mr26.0.1.30/daemon/codec.c#L1488-L1693)
+
+Para a admissão por conversão ainda é preciso finalizar as rotas em uma tabela por direção antes da ativação. A tabela precisa incluir a conversão retroativa do passthrough pelo player, a remoção de codecs sem suporte e os descritores efetivos de criação e reuso. A criação pode ajustar `fmtp` pelo callback `format_answer` e o reuso pode preservar um destino anterior. O conjunto a reservar deve refletir também as passagens posteriores à montagem da resposta.
+
+Em Debian 13 amd64, o runner `--test-codec-store` concluiu 405 verificações upstream e oito fixtures com UBSan. As chamadas SIPp nas variantes Standard e Optimized preservaram os campos SDP comparados e os bytes recebidos nas quatro combinações G.711 ↔ G.729. As oito verificações de tom passaram em 20 de 20 janelas. Os PCAPs ficam em `.worktrees/rc2-private-artifact/route-PCMA` e `route-PCMU`. A repacketização NG entregou oito pacotes a 20 ms e quatro a 40 ms. O P0 confirmou a filtragem estrita de eventos fora do perfil nas duas direções.
+
+O cenário SIP INFO ↔ RFC 4733 passou com os módulos OpenSIPS lab26 e os módulos base reunidos no contêiner. O re-INVITE compatível mudou as portas antes da entrega dos dígitos 5 e 9. A oferta incompatível recebeu 488 e ACK. As duas tentativas anteriores pararam na validação do OpenSIPS por falta de módulos. A revisão estática confirmou a ordem da normalização e aplicação e registrou que a mensagem de debug de seleção aparece depois dos logs de criação ou reset do handler.
+
+| Evidência privada em `.worktrees/rtpengine-planner-source` | SHA-256 |
+| --- | --- |
+| `rtpengine-handler-route-sip` | `cea2456f87e3a445eff08aca2406e5dd9d3c55b5ee63da792a75931720d5482a` |
+| `handler-route-test-transcode.log` | `f92424eacb1e37c245820ec13f8c97b3ece1d40509c7580ed7142e815fc323df` |
+| `ptime-route.pcap` | `06bf9aeae68f95a76cf59c97d52de1afd3ec1fab24cf5823af3f8cbb9f7de1ae` |
+| `route-strict/call.pcap` | `2d607f2838a6991d65eb96b93e11f691aecdd9e4d4950453c87354c2e3347057` |
+| `route-mixed-complete/call.pcap` | `8ddd8da12c9e4e91b9866c3bb24fbb8478b40f955753c0c110b46c79e66c4824` |
+
 Execute em Debian 13.7 amd64 com iproute2, Python 3 e o binário lab25.2 extraído. Execute o seguinte a partir da raiz do checkout, em um namespace novo e isolado. O caminho absoluto do binário deve ser informado em `RTPENGINE_BIN`.
 
 ```bash

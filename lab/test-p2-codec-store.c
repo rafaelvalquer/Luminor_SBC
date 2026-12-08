@@ -204,6 +204,54 @@ static void test_answer_t38_destination(void) {
 	puts("PASS: synthetic T.38 response retained the player payload and tracker");
 }
 
+static void test_handler_route_policy(void) {
+	struct call_media source = { .type_id = MT_AUDIO };
+	struct call_media sink = { .type_id = MT_AUDIO };
+	codec_store_init(&source.codecs, &source);
+	codec_store_init(&sink.codecs, &sink);
+	rtp_payload_type *from_pcma = rtp_payload_type_dup(rtp_get_rfc_payload_type(8));
+	rtp_payload_type *from_pcmu = rtp_payload_type_dup(rtp_get_rfc_payload_type(0));
+	rtp_payload_type *to_pcma = rtp_payload_type_dup(from_pcma);
+	rtp_payload_type *to_pcmu = rtp_payload_type_dup(from_pcmu);
+	rtp_payload_type *to_dtmf = rtp_payload_type_dup(&(rtp_payload_type) {
+		.payload_type = 101, .encoding = STR_CONST_INIT("telephone-event"), .clock_rate = 8000, .channels = 1,
+	});
+	from_pcma->ptime = from_pcmu->ptime = to_pcma->ptime = 20;
+	to_pcmu->ptime = 40;
+	codec_store_add_raw(&source.codecs, from_pcma);
+	codec_store_add_raw(&source.codecs, from_pcmu);
+	codec_store_add_raw(&sink.codecs, to_pcma);
+	codec_store_add_raw(&sink.codecs, to_pcmu);
+	codec_store_add_raw(&sink.codecs, to_dtmf);
+	rtp_payload_type *preferred = NULL;
+	GHashTable *recvs = codec_prepare_list(&source.codecs, &source, NULL);
+	GHashTable *sinks = codec_prepare_list(&sink.codecs, &sink, &preferred);
+	g_assert_true(preferred == to_pcma);
+	struct codec_route_policy policy = {
+		.sink = &sink.codecs, .supplemental_recvs = recvs, .supplemental_sinks = sinks,
+		.preferred = preferred, .ptime_override = true, .player_on_transcoding = true,
+	};
+	struct codec_handler_route first = codec_plan_handler_route(from_pcma, &policy);
+	g_assert_null(first.destination);
+	g_assert_null(first.dtmf);
+	g_assert_false(policy.use_player);
+	struct codec_handler_route second = codec_plan_handler_route(from_pcmu, &policy);
+	g_assert_true(second.destination == to_pcma);
+	g_assert_null(second.dtmf);
+	g_assert_true(policy.use_player);
+	g_assert_true(policy.force_transcoding);
+	struct codec_handler_route next = codec_plan_handler_route(from_pcma, &policy);
+	g_assert_true(next.destination == to_pcma);
+	g_assert_false(t_hash_table_is_set(source.codec_handlers));
+	g_assert_false(t_hash_table_is_set(sink.codec_handlers));
+	g_assert_cmpint(to_pcmu->ptime, ==, 40);
+	g_hash_table_destroy(recvs);
+	g_hash_table_destroy(sinks);
+	codec_store_cleanup(&source.codecs);
+	codec_store_cleanup(&sink.codecs);
+	puts("PASS: RTP route planning kept payload order and propagated player policy");
+}
+
 void luminor_test_codec_store_prepare(void) {
 	struct call_media media = { .type_id = MT_AUDIO };
 	struct codec_store staged = {0};
@@ -250,4 +298,5 @@ void luminor_test_codec_store_prepare(void) {
 	test_codec_snapshot_remap();
 	test_prepared_answer_mapping();
 	test_answer_t38_destination();
+	test_handler_route_policy();
 }
