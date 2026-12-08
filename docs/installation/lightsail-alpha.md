@@ -112,9 +112,15 @@ Contas, credenciais, hashes das revisões e schema 7 conferiram. O backup anteri
 
 ## Release com métricas Linux
 
-A release ativa `81bac4f33774520903667e23a6c62e0f891296ab` inclui as métricas Linux coletadas pelo Node Agent. O bundle tem SHA-256 `790e8890f434d5082dade4698810fbb9fdbf0b3df31cc6b90e0299e51b62d187`. O CI passou nas duas branches. O Node Agent persistente respondeu no socket Unix com memória e interfaces enquanto as engines estavam paradas. As rotas Linux e de mídia recusaram requisições sem autenticação e a credencial Linux continuou desabilitada. A API respondeu HTTP 200 no loopback e validou a revisão de demonstração `#18`. [Execução 47948485665](https://github.com/rafaelvalquer/Luminor_SBC/actions/runs/47948485665) · [Execução 47948485786](https://github.com/rafaelvalquer/Luminor_SBC/actions/runs/47948485786)
+A release `81bac4f33774520903667e23a6c62e0f891296ab` introduziu as métricas Linux coletadas pelo Node Agent. O bundle tem SHA-256 `790e8890f434d5082dade4698810fbb9fdbf0b3df31cc6b90e0299e51b62d187`. O CI passou nas duas branches. O Node Agent persistente respondeu no socket Unix com memória e interfaces enquanto as engines estavam paradas. As rotas Linux e de mídia recusaram requisições sem autenticação e a credencial Linux continuou desabilitada. A API respondeu HTTP 200 no loopback e validou a revisão de demonstração `#18`. [Execução 47948485665](https://github.com/rafaelvalquer/Luminor_SBC/actions/runs/47948485665) · [Execução 47948485786](https://github.com/rafaelvalquer/Luminor_SBC/actions/runs/47948485786)
 
 O sistema manteve usuários, credenciais, hashes de revisões anteriores e schema 7. O backup legível tem SHA-256 `cfbd99096b55961b1fdee698eb99edbbe99a9b0393ec0fdbb1b213ea6a9d39d0`. O snapshot do host conferiu. A VM tinha 564 MiB disponíveis de 939 MiB, sem swap. O log está em `~/luminor-lab/packages/alpha-81bac4f33774520903667e23a6c62e0f891296ab/deploy.log`.
+
+## Release com API de métricas SIP
+
+A release ativa é `f1ff88f58d5d6524ad42e2fd841731154cb8854f`. O bundle tem SHA-256 `9047e3be14fc67247303bd4fac5f12529edb18203bead4ea4b0e5a7486dab73e`. O CI passou nas duas branches. No Alpha persistente, a rota `/api/v1/sip/metrics` retornou HTTP 503 para a sessão autenticada enquanto o exportador estava desligado e HTTP 401 antes de login e após logout. A instalação validou a revisão de demonstração `#19` e confirmou HTTP 200 em `127.0.0.1:8080` e pelo túnel `127.0.0.1:9090`. [Execução 47955918304](https://github.com/rafaelvalquer/Luminor_SBC/actions/runs/47955918304) · [Execução 47955918922](https://github.com/rafaelvalquer/Luminor_SBC/actions/runs/47955918922)
+
+O procedimento preservou contas, credenciais, revisões, schema 7, o pacote de configuração `0.1.0-lab18.1+sip1` e as duas engines Luminor `0.1.0-lab18.1`. O snapshot do host conferiu e a fila foi liberada. O backup da release anterior tem SHA-256 `6c40f3ad2625a75abe5551a5ee387f982542eb7448c1620a98ed998d2d673c94` e catálogo legível. A VM tinha 540 MiB disponíveis de 939 MiB, sem swap. O log está em `~/luminor-lab/packages/alpha-f1ff88f58d5d6524ad42e2fd841731154cb8854f/deploy.log`.
 
 ## Coleta de métricas pelo Prometheus
 
