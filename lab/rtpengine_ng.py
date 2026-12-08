@@ -77,11 +77,11 @@ def request(command, call_id=None):
     return {"result": "pong"}
 
 
-def exchange(message):
+def exchange(message, *, port=NG_PORT):
     cookie = secrets.token_hex(12).encode("ascii")
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as connection:
         connection.settimeout(1)
-        connection.connect((NG_HOST, NG_PORT))
+        connection.connect((NG_HOST, port))
         connection.send(cookie + b" " + json.dumps(message, separators=(",", ":")).encode("ascii"))
         packet = connection.recv(65535)
 

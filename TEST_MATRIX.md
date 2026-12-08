@@ -312,6 +312,11 @@ A seção 41 do plano mestre é a referência para os testes SIP, mídia, roteam
 
 ## Adaptive Media Engine
 
+| Caso RC.2 | Ambiente | Esperado e observado | Estado | Evidência e escopo |
+| --- | --- | --- | --- | --- |
+| RC2-ARTIFACT | GitHub autenticado e Debian 13.7 offline | SHA-256 externo e inventário interno conferiram com manifesto e SBOM. Adulterações do tarball e da lista externa foram recusadas | PASS | [Verificação estática](docs/installation/transcoding-rc2.md#verificação-do-artefato) |
+| RC2-DUAL-MAPPING | RTPengine 12.5.1.31-1, Debian 13.7, USERSPACE, contêiner sem rede externa | Em duas execuções, cada daemon carregou seu ELF, alocou no intervalo próprio e consultou apenas a sua sessão. DELETE esvaziou os dois conjuntos | PASS | [Prova local](docs/installation/transcoding-rc2.md#prova-local-de-dois-processos). Instalação persistente, Kernel Fast Path, áudio, SRTP e SIP continuam pendentes |
+
 | Caso | Cenário | Critério | Estado |
 | --- | --- | --- | --- |
 | AME-PATH | SIP Only, Kernel Bridge e Userspace Bridge | Caminho observado corresponde à política, ao tráfego e à disponibilidade efetiva. Bypass padrão permanece desabilitado | PENDING |

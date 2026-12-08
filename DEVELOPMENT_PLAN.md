@@ -226,3 +226,9 @@ A implantação ainda exige integrar o supervisor ao serviço, distribuir a iden
 | P9 | Matriz de codecs, caminhos, renegociação e saturação seletiva. Benchmarks sustentados com geradores externos e análise de créditos de CPU. |
 
 Detalhamento na [especificação de arquitetura](docs/architecture/adaptive-media-engine.md).
+
+### Integração interna da Transcoding Engine RC.2
+
+O incremento segue a ordem de validação do artefato, instalação dos prefixos e instâncias, afinidade OpenSIPS, contratos de perfis e API, console, CAC com saúde e fallback, homologação funcional, comparação de desempenho e pacote interno. Batching tem etapa própria após o caminho unitário. A mudança usa os gates e dependências da fase correspondente do SBC.
+
+A release privada `v1.0.0-rc.2` foi autenticada no GitHub. O tarball passou pela validação estática do inventário, checksums, manifesto, SBOM, licença, links, SONAME, símbolos e dependências. Em Debian 13.7 isolado, duas execuções com RTPengine 12.5.1.31-1 confirmaram os dois ELFs mapeados, os intervalos RTP e o isolamento de sessões NG em USERSPACE. O experimento usou ofertas G.729 diretas. O próximo gate é instalar os prefixos de forma versionada, manter a unidade Standard legada durante a migração e provar inicialização, isolamento e limpeza das unidades. [Procedimento e evidências](docs/installation/transcoding-rc2.md)

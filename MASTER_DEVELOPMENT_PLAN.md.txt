@@ -1074,6 +1074,8 @@ Homologar SIP INFO e conversão de DTMF entre métodos nos cenários suportados.
 
 O Adaptive Media Engine amplia o Smart Media Controller. A [especificação complementar](docs/architecture/adaptive-media-engine.md) integra este plano e distribui as entregas pelas fases P0, P1, P2, P4, P6, P7 e P9.
 
+A integração interna da Luminor Transcoding Engine 1.0.0-rc.2 mantém duas opções por Media Profile, **STANDARD ENGINE** e **LUMINOR OPTIMIZED ENGINE**. A opção controla a implementação G.729. A seleção de recursos do modo de mídia continua independente. O fallback exige política explícita, é auditável e só se aplica a novas sessões. A [decisão de arquitetura](docs/architecture/adaptive-media-engine.md#adr--duas-instâncias-para-g729-na-rc2) define isolamento, afinidade, CAC, drenagem e gates. O [checkpoint de desenvolvimento](DEVELOPMENT_PLAN.md#integração-interna-da-transcoding-engine-rc2) acompanha o incremento sem alterar as dependências P0–P9.
+
 Separar caminhos SIP Only/Media Bypass, Bridge no kernel ou userspace e recursos combináveis de transcoding, SRTP, DTMF e processamento adicional. Suportar AUTO e políticas explícitas para BRIDGE, KERNEL BRIDGE, USERSPACE BRIDGE, TRANSCODING, FORCED TRANSCODING, SECURE MEDIA e INTELLIGENT MEDIA.
 
 Em AUTO, decidir a partir da política, SDP, NAT e disponibilidade efetiva de recursos. Bypass permanece desabilitado por padrão. A decisão e os fallbacks preservam requisitos de segurança e ancoragem. A admissão reserva recursos atomicamente e protege sessões existentes em saturação seletiva. Registrar caminho efetivo, codecs, criptografia, reservas, renegociação e motivos de seleção, fallback ou rejeição.

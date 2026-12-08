@@ -186,11 +186,25 @@ Realizar as alterações documentais e continuar o desenvolvimento na branch atu
 
 OpenSIPS e RTPengine executam a decisão de mídia e mantêm o estado do tráfego. O plano administrativo valida e publica políticas versionadas e consulta observações. A admissão usa capacidade local e preserva recursos já reservados. A homologação de desempenho usa geradores externos.
 
+## ADR — Duas instâncias para G.729 na RC.2
+
+**Decisão**. O campo `transcoding_engine` admite `standard` e `luminor_optimized`. O modo de mídia continua independente e a compatibilidade de perfis legados equivale a Standard sem reescrever revisões publicadas. A seleção automática de recursos descrita neste documento é uma decisão interna de mídia. O fallback para Standard exige `allow_standard_fallback`, cujo padrão é falso. A RC.2 se aplica apenas a conversões com G.729.
+
+**Execução**. A release interna autenticada fornece os prefixos versionados e imutáveis `reference` e `optimized`. Cada daemon usa somente seu prefixo, com caminho absoluto e ambiente definido no exec do daemon. A baseline legada continua operacional até a validação e drenagem. Cada processo recebe endpoint NG privado, portas RTP e tabela kernel exclusivos. A inicialização e a coleta consultam o endpoint da própria instância. Verificam o ELF realmente mapeado e sua identidade pelo caminho, inode e SHA-256 antes de declarar saúde. O plano administrativo permanece fora do processamento SIP e RTP.
+
+**Afinidade**. O OpenSIPS reserva capacidade antes do primeiro offer e persiste a instância efetiva na tupla B2BUA. Cada conjunto contém um nó. O engage do `rtp_relay` recebe o ID efetivo e o guarda no contexto compartilhado. As operações diretas, incluindo DTMF, reaplicam esse ID. No OpenSIPS 3.6.10, um ID inexistente pode cair no conjunto padrão. A validação da implantação e um controle negativo precisam comprovar falha fechada antes da criação. A recuperação e o rollback drenam os contextos existentes no processo original.
+
+**Alternativas**. Um carregador global no host teria um SONAME único para toda a instalação. Duas bibliotecas no mesmo processo exigiriam namespaces de carregamento e revalidação do estado dos codecs. Os processos separados permitem confirmar isolamento e identidade com o carregador nativo. O conjunto nativo do OpenSIPS é a primeira opção para afinidade. Uma alteração upstream local será considerada se os controles negativos ou callbacks exigirem.
+
+**Gates**. QG1 e QG6 exigem autenticação do pacote, hashes e SBOM, dependências ELF, avisos preservados e rejeição de colisões. QG2, QG3, QG5 e QG8 exigem prova de afinidade da primeira oferta à limpeza em chamadas concorrentes, modos legados, retorno tardio, renegociação, rollback e esgotamento de capacidade, com a liberação observada uma vez. QG4, QG7 e QG10 exigem provas de qualidade, instrumentação e comparação isolada no mesmo hardware antes de habilitar a RC.2. Batching requer homologação própria após o caminho unitário.
+
 ## Contrato proposto para a API da P4
 
 Media Profiles, Trunks e Route Groups deverão expressar modo preferencial, ancoragem, bypass, codec comum, elegibilidade para kernel, fallback userspace, política de transcoding, criptografia e limites. Condições mais restritivas de segurança se aplicam em conjunto. Revisões inválidas deverão ser recusadas antes da publicação.
 
 A consulta autorizada por sessão deverá expor revisão, modo solicitado e efetivo, codecs por perna, criptografia, transcoding e aceleração efetivos, capacidade reservada, motivo de seleção ou fallback e mudanças após SDP. Rejeições deverão aparecer em eventos de admissão. Este contrato será detalhado na fase correspondente.
+
+Para a RC.2, os rascunhos deverão aceitar `transcoding_engine` e `allow_standard_fallback` conforme o ADR. A leitura de revisão histórica conserva a representação persistida. A decisão operacional expõe o valor solicitado e o efetivo, instância, saúde, versão, hash, caminho mapeado e ISA observada, incluindo diagnóstico de indisponibilidade. A chamada e o CDR preservam a decisão tomada na admissão. O contrato ainda aguarda implementação e verificação com API, PostgreSQL e Node Agent.
 
 ## Instalação e verificação
 

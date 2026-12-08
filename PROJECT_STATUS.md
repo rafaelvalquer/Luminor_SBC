@@ -2,6 +2,8 @@
 
 O [Adaptive Media Engine](docs/architecture/adaptive-media-engine.md) integra o plano mestre como evolução programada. A bancada Debian 13.7 concluiu os cenários funcionais PCMA, G.729 e ACL em namespace isolado. Veja [evidências da VM](docs/development/evidence-p0-debian13.md) e as pendências na matriz.
 
+A RC.2 interna passou no gate de autenticação e inventário. Dois RTPengines de bancada mapearam exclusivamente suas variantes e isolaram sessões NG. A instalação versionada e persistente, a afinidade OpenSIPS e a homologação de conversão seguem em desenvolvimento. [Evidências RC.2](docs/installation/transcoding-rc2.md)
+
 A Lightsail `luminor-sbc-lab` está disponível para regressões funcionais em fila exclusiva. A execução com lab18.1 confirmou encaminhamento e filtragem RTP em kernel, operação das unidades systemd em userspace e regressões de SIP/TLS, SDES, NAT, DTMF, G.729 e failover. [Evidências da nova VM](docs/development/lightsail-lab18.md)
 
 O checkpoint Quality First inclui os gates QG1–QG10, a revisão inicial das engines e as regressões locais. A revisão `67fd446` corrigiu os 33 achados alcançáveis na base Go anterior e passou na análise dos seis executáveis. O Alpha da Lightsail está na revisão `02a99aa`, com API em `127.0.0.1:8080` e suporte a métricas SIP, Linux e RTP. O exportador SIP permanece desligado no serviço persistente. O Caller ID da P5 tem revisão arquitetural registrada. [Gates e checkpoint](docs/development/quality-first.md) · [Atualização Alpha](docs/installation/lightsail-alpha.md#release-com-contadores-de-coleta) · [Caller ID](docs/architecture/sip-caller-id.md)
