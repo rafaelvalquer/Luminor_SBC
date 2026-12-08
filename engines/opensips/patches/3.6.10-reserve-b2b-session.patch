@@ -1,7 +1,9 @@
 --- a/modules/b2b_logic/b2b_logic.c
 +++ b/modules/b2b_logic/b2b_logic.c
-@@ -52,6 +52,155 @@
+@@ -52,6 +52,244 @@
  #include "bridging.h"
++
++#include <limits.h>
 
  #define TABLE_VERSION 5
 +
@@ -33,55 +35,142 @@
 +	shm_free(reservation);
 +}
 +
-+static int b2bl_reserve_session(struct sip_msg *msg, int *bucket, int *limit,
-+	int *second_bucket, int *second_limit, int *third_bucket, int *third_limit,
-+	int *fourth_bucket, int *fourth_limit)
++#define CAC_MAX_PAIRS 5
++/* Five "2147483647:2147483647" pairs and four commas. */
++#define CAC_MAX_VECTOR_LEN (CAC_MAX_PAIRS * 22 - 1)
++
++struct cac_policy {
++	int count;
++	int buckets[CAC_MAX_PAIRS];
++	int limits[CAC_MAX_PAIRS];
++};
++
++static int cac_add_pair(struct cac_policy *policy, int bucket, int limit)
++{
++	int i;
++
++	if (policy->count == CAC_MAX_PAIRS || bucket < 0 ||
++	    bucket >= cac_bucket_count || limit < 1)
++		return -1;
++	for (i = 0; i < policy->count; i++)
++		if (policy->buckets[i] == bucket)
++			return -1;
++	policy->buckets[policy->count] = bucket;
++	policy->limits[policy->count++] = limit;
++	return 0;
++}
++
++static int cac_read_decimal(const char **cursor, const char *end, int *value)
++{
++	const char *p = *cursor;
++	int n = 0, digit;
++
++	if (p == end || *p < '0' || *p > '9')
++		return -1;
++	do {
++		digit = *p++ - '0';
++		if (n > (INT_MAX - digit) / 10)
++			return -1;
++		n = n * 10 + digit;
++	} while (p != end && *p >= '0' && *p <= '9');
++	*value = n;
++	*cursor = p;
++	return 0;
++}
++
++static int cac_parse_vector(const str *literal, struct cac_policy *policy)
++{
++	const char *p, *end;
++	int bucket, limit;
++
++	if (literal->len < 1 || literal->len > CAC_MAX_VECTOR_LEN)
++		return -1;
++	p = literal->s;
++	end = p + literal->len;
++	policy->count = 0;
++	do {
++		if (cac_read_decimal(&p, end, &bucket) < 0 ||
++		    p == end || *p++ != ':' ||
++		    cac_read_decimal(&p, end, &limit) < 0 ||
++		    cac_add_pair(policy, bucket, limit) < 0)
++			return -1;
++		if (p == end)
++			return 0;
++	} while (*p++ == ',');
++	return -1;
++}
++
++static int fixup_cac_vector(void **param)
++{
++	struct cac_policy policy;
++
++	/* Keep the script-owned literal: static fixups have no reload destructor. */
++	if (cac_parse_vector(*param, &policy) < 0) {
++		LM_ERR("invalid local session quota vector\n");
++		return -1;
++	}
++	return 0;
++}
++
++static int cac_reserve(struct sip_msg *msg, const struct cac_policy *policy)
 +{
 +	struct cac_reservation *reservation;
-+	int *buckets[] = {bucket, second_bucket, third_bucket, fourth_bucket};
-+	int *limits[] = {limit, second_limit, third_limit, fourth_limit};
-+	int count = fourth_bucket ? 4 : third_bucket ? 3 : second_bucket ? 2 : 1;
-+	int i, j;
++	int i;
 +
-+	if (!cac_counts || (second_bucket == NULL) != (second_limit == NULL) ||
-+	    (third_bucket == NULL) != (third_limit == NULL) ||
-+	    (fourth_bucket == NULL) != (fourth_limit == NULL) ||
-+	    (fourth_bucket && !third_bucket) ||
-+	    (third_bucket && !second_bucket) ||
-+	    msg->first_line.type != SIP_REQUEST ||
++	if (!cac_counts || msg->first_line.type != SIP_REQUEST ||
 +	    msg->first_line.u.request.method_value != METHOD_INVITE ||
 +	    ensure_global_context() < 0)
 +		return -1;
 +	if (context_get_ptr(CONTEXT_GLOBAL, current_processing_ctx, cac_pending_idx))
 +		return -1;
 +
-+	for (i = 0; i < count; i++) {
-+		if (*buckets[i] < 0 || *buckets[i] >= cac_bucket_count || *limits[i] < 1)
-+			return -1;
-+		for (j = 0; j < i; j++)
-+			if (*buckets[j] == *buckets[i])
-+				return -1;
-+	}
-+
-+	reservation = shm_malloc(sizeof *reservation + count * sizeof *reservation->counters);
++	reservation = shm_malloc(sizeof *reservation + policy->count * sizeof *reservation->counters);
 +	if (!reservation)
 +		return -1;
-+	reservation->count = count;
-+	for (i = 0; i < count; i++)
-+		reservation->counters[i] = &cac_counts[*buckets[i]];
++	reservation->count = policy->count;
++	for (i = 0; i < policy->count; i++)
++		reservation->counters[i] = &cac_counts[policy->buckets[i]];
 +
 +	lock_get(cac_lock);
-+	for (i = 0; i < count; i++)
-+		if (*reservation->counters[i] >= (unsigned int)*limits[i]) {
++	for (i = 0; i < policy->count; i++)
++		if (*reservation->counters[i] >= (unsigned int)policy->limits[i]) {
 +			lock_release(cac_lock);
 +			shm_free(reservation);
 +			return -(i + 1);
 +		}
-+	for (i = 0; i < count; i++)
++	for (i = 0; i < policy->count; i++)
 +		++*reservation->counters[i];
 +	lock_release(cac_lock);
 +	context_put_ptr(CONTEXT_GLOBAL, current_processing_ctx, cac_pending_idx, reservation);
 +	return 1;
++}
++
++static int b2bl_reserve_session(struct sip_msg *msg, int *bucket, int *limit,
++	int *second_bucket, int *second_limit, int *third_bucket, int *third_limit,
++	int *fourth_bucket, int *fourth_limit)
++{
++	int *buckets[] = {bucket, second_bucket, third_bucket, fourth_bucket};
++	int *limits[] = {limit, second_limit, third_limit, fourth_limit};
++	struct cac_policy policy = {0};
++	int i;
++
++	for (i = 0; i < 4; i++) {
++		if (!buckets[i] && !limits[i])
++			continue;
++		if (i != policy.count || !buckets[i] || !limits[i] ||
++		    cac_add_pair(&policy, *buckets[i], *limits[i]) < 0)
++			return -1;
++	}
++	return policy.count ? cac_reserve(msg, &policy) : -1;
++}
++
++static int b2bl_reserve_session_vector(struct sip_msg *msg, str *literal)
++{
++	struct cac_policy policy;
++
++	if (cac_parse_vector(literal, &policy) < 0)
++		return -1;
++	return cac_reserve(msg, &policy);
 +}
 +
 +static int b2bl_abort_session(struct sip_msg *msg)
@@ -156,7 +245,7 @@
 
  /** Functions declarations */
  static int mod_init(void);
-@@ -284,6 +433,13 @@
+@@ -284,6 +522,16 @@
  		{CMD_PARAM_STR|CMD_PARAM_OPT, fixup_bridge_request_flags, 0},
  		{0,0,0}},
  		REQUEST_ROUTE},
@@ -166,11 +255,14 @@
 +		 {CMD_PARAM_INT|CMD_PARAM_OPT,0,0}, {CMD_PARAM_INT|CMD_PARAM_OPT,0,0},
 +		 {CMD_PARAM_INT|CMD_PARAM_OPT,0,0}, {CMD_PARAM_INT|CMD_PARAM_OPT,0,0},
 +		 {0,0,0}}, REQUEST_ROUTE},
++	{"b2b_reserve_session_vector", (cmd_function)b2bl_reserve_session_vector,
++		{{CMD_PARAM_STR|CMD_PARAM_STATIC|CMD_PARAM_NO_EXPAND, fixup_cac_vector, 0},
++		 {0,0,0}}, REQUEST_ROUTE},
 +	{"b2b_abort_session", (cmd_function)b2bl_abort_session, {{0,0,0}}, REQUEST_ROUTE},
  	{"b2b_logic_bind", (cmd_function)b2b_logic_bind, {{0,0,0}}, 0},
  	{0,0,{{0,0,0}},0}
  };
-@@ -291,6 +447,7 @@
+@@ -291,6 +539,7 @@
  /** Exported parameters */
  static const param_export_t params[]=
  {
@@ -178,7 +270,7 @@
  	{"hash_size",       INT_PARAM,                &b2bl_hsize                },
  	{"cleanup_period",  INT_PARAM,                &b2b_clean_period          },
  	{"update_period",   INT_PARAM,                &b2b_update_period         },
-@@ -717,7 +874,7 @@
+@@ -717,7 +966,7 @@
  	new_ent_1_ctx_idx = context_register_ptr(CONTEXT_GLOBAL, new_ent_ctx_destroy);
  	new_ent_2_ctx_idx = context_register_ptr(CONTEXT_GLOBAL, new_ent_ctx_destroy);
 
@@ -187,7 +279,7 @@
  }
 
  static int init_entities_term_timer(void)
-@@ -870,6 +1027,12 @@
+@@ -870,6 +1119,12 @@
  		destroy_entities_term_timer();
 
  	destroy_b2bl_htable();

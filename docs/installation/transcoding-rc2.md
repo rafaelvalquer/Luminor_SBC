@@ -119,6 +119,22 @@ O ensaio do DTMF nessa configuração cobriu a geração dos guards e o parser. 
 | `affinity-negatives-final/no-optimized-daemon.pcap` | `b69caa1a3dc080a3ab56e43986b0d2926990687f4321bf6e83e6971f9d2198c3` |
 | `affinity-negatives-final/no-optimized-set.pcap` | `99b97e45d9a98ad0bf57bb8ea8f07d6bd39d5b01a8a6dc05cfd9b4ad862b12aa` |
 
+## Quota de sessões por engine
+
+Em bancada, acrescente `--rc2-standard-max-sessions N` e `--rc2-optimized-max-sessions N` a `--rc2-affinity --out`. Cada limite é opcional, positivo e independente. Uma rota sem escolha explícita consome a quota Standard. Configure os limites ao gerar o artefato local e use o módulo `b2b_logic` candidato quando uma rota reunir as cinco dimensões. Os perfis e artefatos históricos preservam os seus hashes.
+
+O OpenSIPS reserva a vaga em uma única operação junto às quotas de trunk, IP Group, grupo de rotas e direção aplicáveis, antes da oferta ao relay. A reserva acompanha o tuple B2B durante o retry no mesmo conjunto NG e sua liberação segue o ciclo de vida desse tuple. O teto nativo do RTPengine continua disponível como proteção por daemon durante a limpeza de mídia. A estratégia de fallback e as reservas por conversão negociada seguem pendentes.
+
+O ensaio `lab/verify-rc2-engine-sessions.sh ARCHIVE SHA256SUMS OPENSIPS_MODULES NEW_OUTPUT` usou o Debian 13.7 amd64 sem rede externa, OpenSIPS 3.6.10 e dois RTPengines 12.5.1.31-1 com os ELFs RC.2. Execute no mesmo ambiente isolado da prova de G.729, montando também o módulo candidato. Com teto unitário em cada engine, duas chamadas pendentes coexistiram, uma por conjunto. Quatro tentativas recusadas por quota receberam SIP 503 e nenhuma gerou INVITE no tronco. Na disputa de dois INVITEs pela vaga livre da Optimized, um foi admitido. A vaga permaneceu ocupada no retry após um 503 do tronco primário, com o mesmo ID de sessão NG. Cada engine aceitou nova chamada após 486 e terminou com a lista NG vazia.
+
+O módulo candidato passou no parser e a inicialização real recusou 15 configurações inválidas. Em um ensaio adicional no OpenSIPS com três processos de recepção, a quinta quota saturada deixou as quatro anteriores disponíveis, e o abort permitiu nova reserva. A revisão independente aprovou o ownership e a seção crítica do diff. A cobertura dedicada de CANCEL, BYE e timeout e a medição de custo do vetor na admissão seguem pendentes. Medições de capacidade continuam reservadas à bancada apropriada. [OpenSIPS 3.6.10 e limite de argumentos](https://github.com/OpenSIPS/opensips/blob/3.6.10/action.c#L1015-L1018)
+
+| Evidência local | SHA-256 |
+| --- | --- |
+| `.worktrees/rc2-private-artifact/engine-quota-final/call.pcap` | `63521694a0dbfbb6f23ffb764b221fd1b346c810e73c4153621d81033897a256` |
+| `.worktrees/rc2-private-artifact/engine-quota-final/result.json` | `75cc8eac4c37861e3c0719cb2fb573f5149aa6bcedf79577f92a0a65fc024e6c` |
+| `.worktrees/rc2-vector-local-build/b2b_logic.so` | `d00ffd1fd6dfe111d961a2ff3a3600782bacb44aef53e6504dbe5f8c4e541db0` |
+
 ## Contrato administrativo de rascunho
 
 No Debian 13.7 offline, Go 1.26.11, OpenSIPS 3.6.10 e PostgreSQL 17.12 descartável, `lab/verify-rc2-admin-draft.py` exercitou os binários reais da Management API e do Node Agent. O teste persistiu as duas escolhas, validou o parser, simulou as rotas legadas e V2 e conferiu a prévia de cabeçalhos. O perfil histórico conferiu byte a byte no fluxo de leitura e manteve o SHA-256 anterior do artefato. O campo novo cabe no perfil armazenado e a compatibilidade é resolvida na leitura e compilação, sem atualização de registros existentes.

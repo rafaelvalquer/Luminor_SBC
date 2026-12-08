@@ -84,6 +84,45 @@ class RoutingCompilerTest(unittest.TestCase):
         self.assertNotIn('rtp_relay_engage("rtpengine")', generated)
         self.assertIn('!route(luminor_rc2_set) || !rtpengine_play_dtmf', generated)
 
+    def test_rc2_engine_caps_join_existing_session_quotas(self):
+        profile = json.loads(EXAMPLE.read_text(encoding="utf-8"))
+        profile["trunks"][0]["max_sessions"] = 11
+        profile["ip_groups"] = {"ingress": {"members": ["pbx"], "max_sessions": 12}}
+        profile["route_groups"] = {"operators": {
+            "strategy": "priority", "currency": "BRL", "max_sessions": 13,
+            "members": [{"trunk": "operator_a", "priority": 1, "cost_micros_per_minute": 1}],
+        }}
+        profile["direction_limits"] = {"inbound": {"max_sessions": 14}}
+        profile["media_profiles"] = {
+            "optimized": {"caller": "rtp", "callee": "rtp", "transcoding_engine": "luminor_optimized"},
+        }
+        profile["routes"][0] = {
+            "inbound": "pbx", "number": "7000", "route_group": "operators",
+            "call_direction": "inbound", "media_profile": "optimized",
+        }
+        profile["routes"][1]["call_direction"] = "inbound"
+        with TemporaryDirectory() as folder:
+            source = Path(folder) / "profile.json"
+            artifact = Path(folder) / "opensips.cfg"
+            source.write_text(json.dumps(profile), encoding="utf-8")
+            command = [sys.executable, COMPILER, source, "--out", artifact]
+            limits = ["--rc2-standard-max-sessions", "16", "--rc2-optimized-max-sessions", "15"]
+            rejected = subprocess.run([*command, *limits], capture_output=True)
+            self.assertIn(b"engine session limits require --rc2-affinity", rejected.stderr)
+            rejected = subprocess.run([
+                *command, "--rc2-affinity", "--rc2-standard-max-sessions", "2147483648",
+            ], capture_output=True)
+            self.assertIn(b"positive signed 32-bit integer", rejected.stderr)
+            self.assertFalse(artifact.exists())
+            subprocess.run([*command, "--rc2-affinity", *limits], check=True)
+            generated = artifact.read_text(encoding="utf-8")
+        self.assertIn('modparam("b2b_logic", "local_session_buckets", 6)', generated)
+        self.assertIn('b2b_reserve_session_vector("0:11,1:12,2:13,3:14,4:15")', generated)
+        self.assertIn('b2b_reserve_session(0, 11, 1, 12, 3, 14, 5, 16)', generated)
+        self.assertIn('t_reply(503, "Luminor Optimized Engine Session Capacity Unavailable")', generated)
+        self.assertIn('t_reply(503, "Standard Engine Session Capacity Unavailable")', generated)
+        self.assertLess(generated.index('b2b_reserve_session_vector('), generated.index('rtp_relay_engage('))
+
     def test_legacy_artifact_and_simulation_are_bound(self):
         with TemporaryDirectory() as folder:
             artifact = Path(folder) / "opensips.cfg"

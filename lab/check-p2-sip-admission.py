@@ -7,7 +7,7 @@ import os
 import socket
 import time
 
-from rtpengine_ng import request
+from rtpengine_ng import exchange, request
 from sip_cancel import SBC, answer, finish, invite, reply_fields, wire
 
 
@@ -323,6 +323,67 @@ def check_early_cancel(caller, number, caller_ip):
     print(json.dumps({"case": "early-cancel", "sip_call_id": call_id.split(": ", 1)[1], "sessions": []}))
 
 
+def check_rc2_engine_sessions(primary, secondary, optimized, alternate, standard):
+    def sessions(port):
+        reply = exchange({"command": "list", "limit": 10}, port=port)
+        if reply.get("result") != "ok":
+            raise RuntimeError(f"could not list sessions on {port}: {reply}")
+        return reply["calls"]
+
+    def reject(caller, number, category):
+        denied = invite(number, caller.getsockname()[0])
+        caller.send(denied[0])
+        finish(caller, denied, 503, f"{category} Session Capacity Unavailable")
+        return denied[3].split(": ", 1)[1]
+
+    def attempt(caller, number):
+        return invite(number, caller.getsockname()[0])
+
+    optimized_call = attempt(primary, "7000")
+    invite_a, peer_a = start_call(primary, optimized, optimized_call, retransmit=True)
+    session, = sessions(22231)
+    assert sessions(22230) == []
+    rejected = [reject(secondary, "7000", "Luminor Optimized Engine")]
+
+    standard_call = attempt(secondary, "7001")
+    pending = start_call(secondary, standard, standard_call)
+    standard_session, = sessions(22230)
+    rejected.append(reject(primary, "7001", "Standard Engine"))
+    assert sessions(22231) == [session]
+
+    answer(optimized, invite_a, peer_a, "503 Service Unavailable", tag=True)
+    assert optimized.recv(8192).startswith(b"ACK ")
+    retried = alternate.recvfrom(8192)
+    check_anchored(retried[0], optimized_call)
+    assert sessions(22231) == [session]
+    rejected.append(reject(secondary, "7000", "Luminor Optimized Engine"))
+    assert sessions(22230) == [standard_session]
+    end_busy(primary, alternate, optimized_call, retried)
+    assert sessions(22231) == []
+    admitted(primary, optimized, attempt(primary, "7000"))
+    assert sessions(22230) == [standard_session]
+    end_busy(secondary, standard, standard_call, pending)
+    admitted(secondary, standard, attempt(secondary, "7001"))
+
+    contenders = [(caller, attempt(caller, "7000")) for caller in (primary, secondary)]
+    for caller, candidate in contenders:
+        caller.send(candidate[0])
+    raced = optimized.recvfrom(8192)
+    correlated = reply_fields(raced[0]).get("x-luminor-inbound-call-id")
+    winner, = [entry for entry in contenders
+               if entry[1][3].replace("Call-ID", "X-Luminor-Inbound-Call-ID") == correlated]
+    loser, = [entry for entry in contenders if entry != winner]
+    check_anchored(raced[0], winner[1])
+    finish(*loser, 503, "Luminor Optimized Engine Session Capacity Unavailable")
+    rejected.append(loser[1][3].split(": ", 1)[1])
+    assert len(sessions(22231)) == 1
+    end_busy(winner[0], optimized, winner[1], raced)
+    assert sessions(22230) == sessions(22231) == []
+    print(json.dumps({"case": "rc2-engine-sessions", "retry_session": session,
+                      "rejected_call_ids": rejected, "readmitted_both": True,
+                      "parallel_optimized_admissions": 1}))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("number", choices=("7000", "7001"))
@@ -335,6 +396,7 @@ def main():
     case.add_argument("--route-group-caps", action="store_true")
     case.add_argument("--route-group-sessions", action="store_true")
     case.add_argument("--direction", choices=("caps", "sessions"))
+    case.add_argument("--rc2-engine-sessions", action="store_true")
     args = parser.parse_args()
     if os.stat("/proc/self/ns/net").st_ino == os.stat("/proc/1/ns/net").st_ino:
         parser.exit(1, "run the test only in an isolated network namespace\n")
@@ -349,6 +411,17 @@ def main():
         primary, secondary, callee = sockets
         primary.connect(SBC)
         secondary.connect(SBC)
+        if args.rc2_engine_sessions:
+            if args.number != "7000":
+                parser.error("RC.2 engine session tests use 7000 and 7001")
+            other_callees = []
+            for address in ("192.168.56.31", "192.168.56.32"):
+                endpoint = stack.enter_context(socket.socket(socket.AF_INET, socket.SOCK_DGRAM))
+                endpoint.bind((address, 5060))
+                endpoint.settimeout(2)
+                other_callees.append(endpoint)
+            check_rc2_engine_sessions(primary, secondary, callee, *other_callees)
+            return
         if args.ip_group_slots:
             independent = stack.enter_context(socket.socket(socket.AF_INET, socket.SOCK_DGRAM))
             independent.bind(("192.168.56.43", 5060))

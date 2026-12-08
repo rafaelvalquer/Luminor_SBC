@@ -2331,8 +2331,13 @@ def read_profile(profile, *, rc2_affinity=False):
 
 
 def render_session_reservation(quotas, indent):
-    arguments = ", ".join(str(value) for bucket, limit, _ in quotas for value in (bucket, limit))
-    lines = [f'if (!b2b_reserve_session({arguments})) {{']
+    if len(quotas) > 4:
+        vector = ",".join(f"{bucket}:{limit}" for bucket, limit, _ in quotas)
+        reserve = f'b2b_reserve_session_vector("{vector}")'
+    else:
+        arguments = ", ".join(str(value) for bucket, limit, _ in quotas for value in (bucket, limit))
+        reserve = f'b2b_reserve_session({arguments})'
+    lines = [f'if (!{reserve}) {{']
     if len(quotas) > 1:
         lines.append('    $var(session_reserve_result) = $retcode;')
     for index, (_, _, category) in enumerate(quotas[1:], start=2):
@@ -2343,7 +2348,7 @@ def render_session_reservation(quotas, indent):
     return [indent + line for line in lines]
 
 
-def session_admission_policies(routes, session_limits, group_limits, direction_limits):
+def session_admission_policies(routes, session_limits, group_limits, direction_limits, profiles, engine_limits):
     buckets = {trunk: index for index, trunk in enumerate(sorted(session_limits))}
     group_buckets = {name: index for index, name in enumerate(
         sorted({name for name, _ in group_limits.values()}), start=len(buckets))}
@@ -2355,6 +2360,8 @@ def session_admission_policies(routes, session_limits, group_limits, direction_l
         sorted(name for name, limits in direction_limits.items()
                if name in used_directions and "max_sessions" in limits),
         start=len(buckets) + len(group_buckets) + len(route_buckets))}
+    count = len(buckets) + len(group_buckets) + len(route_buckets) + len(direction_buckets)
+    engine_buckets = {name: index for index, name in enumerate(sorted(engine_limits), start=count)}
     policy_numbers, route_policies = {}, {}
     for index, route in enumerate(routes):
         quotas = []
@@ -2368,10 +2375,15 @@ def session_admission_policies(routes, session_limits, group_limits, direction_l
         if route.call_direction in direction_buckets:
             direction = route.call_direction
             quotas.append((direction_buckets[direction], direction_limits[direction]["max_sessions"], 'Direction'))
+        # Group member overrides must preserve the route's engine.
+        media = profiles.get(route.media)
+        engine = media.transcoding_engine if media else "standard"
+        if engine in engine_buckets:
+            label = "Standard Engine" if engine == "standard" else "Luminor Optimized Engine"
+            quotas.append((engine_buckets[engine], engine_limits[engine], label))
         if quotas:
             route_policies[index] = policy_numbers.setdefault(tuple(quotas), len(policy_numbers) + 1)
-    count = len(buckets) + len(group_buckets) + len(route_buckets) + len(direction_buckets)
-    return count, route_policies, policy_numbers
+    return count + len(engine_buckets), route_policies, policy_numbers
 
 
 def check_v2_artifact_size(profile, config):
@@ -2430,7 +2442,14 @@ route[luminor_rc2_set] {
     return config
 
 
-def compile_profile(profile, config, *, rc2_affinity=False):
+def compile_profile(profile, config, *, rc2_affinity=False, engine_session_limits=None):
+    if engine_session_limits is None:
+        engine_session_limits = {}
+    if engine_session_limits and not rc2_affinity:
+        raise ValueError("engine session limits require --rc2-affinity")
+    for engine, limit in engine_session_limits.items():
+        if engine not in ("standard", "luminor_optimized") or type(limit) is not int or not 1 <= limit <= 2147483647:
+            raise ValueError("engine session limits require a supported RC.2 engine and a positive signed 32-bit integer")
     (listener, trunks, digest, caller_id, profiles, transports, routes, tls_flows,
      caps, session_limits, group_limits, global_caps, direction_limits, routing_plan, number_normalization,
      header_rules) = read_profile(profile, rc2_affinity=rc2_affinity)
@@ -2443,7 +2462,7 @@ def compile_profile(profile, config, *, rc2_affinity=False):
                     if media.uses_sdes or media.sip_info_to_rtp or media.rtp_to_sip_info or media.dtmf_info_leg}
     direction_caps = {name: limits["max_caps"] for name, limits in direction_limits.items() if "max_caps" in limits}
     bucket_count, route_policies, policies = session_admission_policies(
-        routes, session_limits, group_limits, direction_limits)
+        routes, session_limits, group_limits, direction_limits, profiles, engine_session_limits)
     response_rules = [rule for rule in header_rules if rule.response]
     mappings = read_response_code_map(profile.get("response_code_map", {}))
     destinations = render_routes(routes, listener, digest, caller_id, b2b_profiles, domain_proxy, route_policies, direction_caps,
@@ -2937,6 +2956,8 @@ def main():
     rc2_mode = parser.add_mutually_exclusive_group()
     rc2_mode.add_argument("--rc2-affinity", action="store_true", help="enable fixed local RC.2 RTPengine sets for lab output")
     rc2_mode.add_argument("--rc2-draft", action="store_true", help="compile explicit RC.2 media choices as draft artifacts")
+    parser.add_argument("--rc2-standard-max-sessions", type=int, help="cap Standard sessions in RC.2 lab output")
+    parser.add_argument("--rc2-optimized-max-sessions", type=int, help="cap Luminor Optimized sessions in RC.2 lab output")
     parser.add_argument("--at", help="simulation time in UTC (YYYY-MM-DDTHH:MM:SSZ)")
     parser.add_argument("--call-id", help="inbound SIP Call-ID for weighted simulations")
     parser.add_argument("--caller-number", help="original caller for V2 response header preview")
@@ -2955,6 +2976,14 @@ def main():
         parser.error("--register requires --out")
     if args.rc2_affinity and args.out is None:
         parser.error("--rc2-affinity requires --out")
+    engine_session_limits = {
+        engine: limit for engine, limit in (
+            ("standard", args.rc2_standard_max_sessions),
+            ("luminor_optimized", args.rc2_optimized_max_sessions),
+        ) if limit is not None
+    }
+    if engine_session_limits and not args.rc2_affinity:
+        parser.error("engine session limits require --rc2-affinity")
     try:
         raw_profile = args.profile.read_bytes()
         profile = json.loads(raw_profile.decode("utf-8"))
@@ -2964,7 +2993,8 @@ def main():
             and any(isinstance(entry, dict) and "transcoding_engine" in entry for entry in media.values())
         )
         rc2_affinity = args.rc2_affinity or rc2_draft
-        config = compile_profile(profile, TEMPLATE.read_text(encoding="utf-8"), rc2_affinity=rc2_affinity)
+        config = compile_profile(profile, TEMPLATE.read_text(encoding="utf-8"),
+                                 rc2_affinity=rc2_affinity, engine_session_limits=engine_session_limits)
         if rc2_draft:
             config = RC2_DRAFT_REQUIREMENT + "\n" + config
             check_v2_artifact_size(profile, config)
