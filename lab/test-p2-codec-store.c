@@ -306,6 +306,155 @@ static void test_transcoder_destination(void) {
 	puts("PASS: planned Opus destination matched creation, reuse and reset");
 }
 
+static void test_direction_plan(bool use_player) {
+	struct call_monologue origin = {0}, destination = {0};
+	struct call_media source = {
+		.type_id = MT_AUDIO, .monologue = &origin, .protocol = &transport_protocols[PROTO_RTP_AVP],
+	};
+	struct call_media sink = {
+		.type_id = MT_AUDIO, .monologue = &destination, .protocol = &transport_protocols[PROTO_RTP_AVP],
+	};
+	source.media_subscribers_ht = subscription_ht_new();
+	codec_store_init(&source.codecs, &source);
+	codec_store_init(&sink.codecs, &sink);
+	rtp_payload_type *from_pcma = rtp_payload_type_dup(rtp_get_rfc_payload_type(8));
+	rtp_payload_type *from_pcmu = rtp_payload_type_dup(rtp_get_rfc_payload_type(0));
+	rtp_payload_type *to_pcma = rtp_payload_type_dup(from_pcma);
+	rtp_payload_type *to_pcmu = rtp_payload_type_dup(from_pcmu);
+	rtp_payload_type *unknown = rtp_payload_type_dup(&(rtp_payload_type) {
+		.payload_type = 110, .encoding = STR_CONST_INIT("unknown-local-test"), .clock_rate = 16000, .channels = 1,
+	});
+	from_pcma->reverse_payload_type = 8;
+	from_pcma->ptime = from_pcmu->ptime = to_pcma->ptime = 20;
+	to_pcmu->ptime = 40;
+	codec_store_add_raw(&source.codecs, from_pcma);
+	codec_store_add_raw(&source.codecs, unknown);
+	codec_store_add_raw(&source.codecs, from_pcmu);
+	codec_store_add_raw(&sink.codecs, to_pcma);
+	codec_store_add_raw(&sink.codecs, to_pcmu);
+	MEDIA_SET(&sink, PTIME_OVERRIDE);
+
+	struct codec_direction_plan plan = {0};
+	sink.protocol = &transport_protocols[PROTO_UDPTL];
+	g_assert_false(codec_direction_plan_build(&plan, &source, &sink, (struct codec_route_policy) {0}));
+	g_assert_null(plan.routes);
+	sink.protocol = &transport_protocols[PROTO_RTP_AVP];
+	g_assert_true(codec_direction_plan_build(&plan, &source, &sink, (struct codec_route_policy) {
+		.ptime_override = true, .player_on_transcoding = use_player,
+	}));
+	g_assert_true(plan.transcoding);
+	g_assert_null(codec_direction_plan_resolve(110, &plan).destination);
+	g_assert_true(t_hash_table_lookup(source.codecs.codecs, GINT_TO_POINTER(110)) == unknown);
+	g_assert_cmpuint(source.codecs.codec_prefs.length, ==, 3);
+	g_assert_cmpint(to_pcmu->ptime, ==, 40);
+	g_assert_false(t_hash_table_is_set(source.codec_handlers));
+	g_assert_false(MEDIA_ISSET(&sink, AUDIO_PLAYER));
+
+	__auto_type player_setting = rtpe_config.use_audio_player;
+	unsigned int buffer_length = rtpe_config.audio_buffer_length;
+	rtpe_config.use_audio_player = use_player ? UAP_TRANSCODING : UAP_ON_DEMAND;
+	rtpe_config.audio_buffer_length = 0;
+	codec_handlers_update(&source, &sink);
+	g_assert_cmpuint(source.codecs.codec_prefs.length, ==, plan.receiver.codec_prefs.length);
+	g_assert_true(is_codec_touched_rate(source.codecs.tracker, 16000));
+	g_assert_true(is_codec_touched_rate(plan.receiver.tracker, 16000));
+	g_assert_nonnull(codec_handler_lookup(source.codec_handlers, 110, &sink));
+	g_assert_cmpint(!!MEDIA_ISSET(&sink, AUDIO_PLAYER), ==, use_player);
+	struct codec_answer_live_context live_context = { .source = &source, .sink = &sink };
+	for (rtp_pt_list *node = plan.receiver.codec_prefs.head; node; node = node->next) {
+		int pt = node->data->payload_type;
+		struct codec_direction_entry *entry = g_hash_table_lookup(plan.routes, GINT_TO_POINTER(pt));
+		struct codec_answer_payload live = codec_answer_live_resolve(pt, &live_context);
+		struct codec_handler *handler = codec_handler_lookup(source.codec_handlers, pt, &sink);
+		g_assert_nonnull(handler);
+		g_assert_true(rtp_payload_type_eq_exact(entry->answer.destination, live.destination));
+		g_assert_cmpint(entry->answer.destination->ptime, ==, live.destination->ptime);
+		g_assert_cmpint(entry->answer.dtmf_payload_type, ==, live.dtmf_payload_type);
+		g_assert_cmpint(entry->answer.cn_payload_type, ==, live.cn_payload_type);
+		g_assert_cmpint(entry->answer.passthrough, ==, live.passthrough);
+		g_assert_cmpint(entry->player, ==, handler->packet_decoded == packet_decoded_audio_player);
+		g_assert_cmpint(entry->detect_pcm_dtmf, ==, handler->pcm_dtmf_detect);
+	}
+	struct codec_answer_payload pcma = codec_direction_plan_resolve(8, &plan);
+	struct codec_answer_payload pcmu = codec_direction_plan_resolve(0, &plan);
+	g_assert_cmpint(pcma.passthrough, ==, !use_player);
+	g_assert_cmpint(pcmu.destination->payload_type, ==, use_player ? 8 : 0);
+	if (!use_player) {
+		to_pcmu->ptime = 60;
+		struct codec_direction_plan reuse = {0};
+		g_assert_true(codec_direction_plan_build(&reuse, &source, &sink,
+				(struct codec_route_policy) { .ptime_override = true }));
+		struct codec_answer_payload retained = codec_direction_plan_resolve(0, &reuse);
+		g_assert_cmpint(retained.destination->ptime, ==, 40);
+		g_assert_cmpint(to_pcmu->ptime, ==, 60);
+		codec_handlers_update(&source, &sink);
+		struct codec_answer_payload refreshed = codec_answer_live_resolve(0, &live_context);
+		g_assert_cmpint(refreshed.destination->ptime, ==, retained.destination->ptime);
+		codec_direction_plan_clear(&reuse);
+	}
+	rtpe_config.audio_buffer_length = buffer_length;
+	rtpe_config.use_audio_player = player_setting;
+
+	sdp_ng_flags flags = { .opmode = OP_ANSWER };
+	codec_store_answer_working(&plan.sink, &plan.receiver, &flags, (struct codec_store_args) {0},
+			NULL, codec_direction_plan_resolve, &plan);
+	codec_store_answer(&sink.codecs, &source.codecs, &flags);
+	g_assert_cmpuint(plan.sink.codec_prefs.length, ==, sink.codecs.codec_prefs.length);
+	g_assert_cmpuint(plan.sink.codec_prefs.length, ==, use_player ? 1 : 2);
+	const rtp_pt_list *live = sink.codecs.codec_prefs.head;
+	for (const rtp_pt_list *node = plan.sink.codec_prefs.head; node; node = node->next, live = live->next)
+		g_assert_true(rtp_payload_type_eq_exact(node->data, live->data));
+
+	codec_handlers_free(&source);
+	codec_handlers_free(&sink);
+	codec_store_cleanup(&source.codecs);
+	codec_store_cleanup(&sink.codecs);
+	t_hash_table_destroy(source.media_subscribers_ht);
+	codec_direction_plan_clear(&plan);
+}
+
+static void test_direction_opus_passthrough(void) {
+	struct call_monologue origin = {0}, destination = {0};
+	struct call_media source = {
+		.type_id = MT_AUDIO, .monologue = &origin,
+		.protocol = &transport_protocols[PROTO_RTP_AVP],
+	};
+	struct call_media sink = {
+		.type_id = MT_AUDIO, .monologue = &destination,
+		.protocol = &transport_protocols[PROTO_RTP_AVP],
+	};
+	source.media_subscribers_ht = subscription_ht_new();
+	codec_store_init(&source.codecs, &source);
+	codec_store_init(&sink.codecs, &sink);
+	const rtp_payload_type opus = {
+		.payload_type = 96, .encoding = STR_CONST_INIT("opus"), .clock_rate = 48000, .channels = 2,
+		.ptime = 20,
+	};
+	codec_store_add_raw(&source.codecs, rtp_payload_type_dup(&opus));
+	codec_store_add_raw(&sink.codecs, rtp_payload_type_dup(&opus));
+	source.ptime = sink.ptime = 30;
+	struct codec_direction_plan plan = {0};
+	g_assert_true(codec_direction_plan_build(&plan, &source, &sink, (struct codec_route_policy) {0}));
+	struct codec_answer_payload route = codec_direction_plan_resolve(96, &plan);
+	g_assert_true(route.passthrough);
+	g_assert_cmpint(plan.receiver.codec_prefs.head->data->ptime, ==, 30);
+	g_assert_cmpint(source.codecs.codec_prefs.head->data->ptime, ==, 20);
+	__auto_type player_setting = rtpe_config.use_audio_player;
+	rtpe_config.use_audio_player = UAP_ON_DEMAND;
+	codec_handlers_update(&source, &sink);
+	rtpe_config.use_audio_player = player_setting;
+	struct codec_handler *handler = codec_handler_lookup(source.codec_handlers, 96, &sink);
+	g_assert_nonnull(handler);
+	g_assert_cmpint(handler->dest_pt.ptime, ==, 20);
+	g_assert_cmpint(route.destination->ptime, ==, handler->dest_pt.ptime);
+	codec_handlers_free(&source);
+	codec_handlers_free(&sink);
+	codec_store_cleanup(&source.codecs);
+	codec_store_cleanup(&sink.codecs);
+	t_hash_table_destroy(source.media_subscribers_ht);
+	codec_direction_plan_clear(&plan);
+}
+
 void luminor_test_codec_store_prepare(void) {
 	struct call_media media = { .type_id = MT_AUDIO };
 	struct codec_store staged = {0};
@@ -354,4 +503,8 @@ void luminor_test_codec_store_prepare(void) {
 	test_answer_t38_destination();
 	test_handler_route_policy();
 	test_transcoder_destination();
+	test_direction_plan(false);
+	test_direction_plan(true);
+	test_direction_opus_passthrough();
+	puts("PASS: detached direction and SDP answer matched installed handlers");
 }

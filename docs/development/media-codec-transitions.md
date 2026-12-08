@@ -163,6 +163,16 @@ Quatro chamadas G.711 ↔ G.729 preservaram os campos SDP comparados e o payload
 | `handler-destination-test-transcode.log` | `4fccf7b2c621eb07b40feec3442540175418b2e89296dd4e4347083349703eed` |
 | `ng-destination.pcap` | `ca98e8c7aa07cc70205c861c28d634f286e988e4ac33724504cd4b0d992f43e7` |
 
+### Tabela de rotas por direção
+
+O protótipo `lab/rtpengine-codec-direction.c` usa cópias dos stores de origem e destino. Ele percorre a ordem do SDP, calcula a rota de cada PT e consulta os handlers pelo sink real. Os descritores mantêm cópias próprias e a consulta evita atualizar o cache do daemon. Quando o player entra em uso, o protótipo promove o passthrough anterior a decoder do player e produz os suplementos efetivos. Quando há conversão, também retira codecs sem suporte da lista negociada e marca seu clock no tracker temporário.
+
+O teste compara a tabela com `codec_handlers_update` e passa a mesma tabela ao resolvedor de `codec_store_answer_working`. Os casos cobrem RTP com e sem player, negociação Opus com `ptime` de 30 ms no store e 20 ms no handler, reuso após mudança de `ptime` no destino e rejeição de UDPTL pelo planejador RTP. O protótipo é compilado no executável de testes, após o builder copiar o daemon candidato. [Normalização do `ptime` de Opus](https://github.com/sipwise/rtpengine/blob/mr12.5.1.31/lib/codeclib.c#L2076-L2105)
+
+Em Debian 13 amd64 isolado, `lab/build-p2-rtpengine-candidate.sh` com `--test-codec-store` e UBSan concluiu 405 verificações upstream e dez fixtures. A primeira execução da fixture Opus aplicou o override antes de inserir o codec e falhou na asserção do `ptime` inicial. A execução corrigida aplicou o override depois da inserção e verificou 20 ms no store ativo antes da instalação, 30 ms na cópia preparada e 20 ms no destino instalado. O log final está em `.worktrees/rtpengine-planner-source/direction-verified-test-transcode.log`, com SHA-256 `887c3d72892dfacbe3566d76a714df773cdc5b419508a083d34f1bd39e936a40`.
+
+A integração ainda precisa compor as passagens de oferta e resposta sobre a mesma negociação, resolver as opções da mídia candidata e contabilizar as conversões efetivas dos dois sentidos. O recurso deve entrar na operação atômica de reserva antes das mutações de chamada e de mídia. A classificação e o compartilhamento do encoder por PT de destino precisam de verificação específica nas quatro conversões G.711/G.729.
+
 Execute em Debian 13.7 amd64 com iproute2, Python 3 e o binário lab25.2 extraído. Execute o seguinte a partir da raiz do checkout, em um namespace novo e isolado. O caminho absoluto do binário deve ser informado em `RTPENGINE_BIN`.
 
 ```bash

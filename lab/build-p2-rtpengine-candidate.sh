@@ -37,7 +37,8 @@ install -m 0755 daemon/rtpengine "$out/rtpengine"
 
 if [[ ${3:-} == --test-codec-store ]]; then
     # Instrument only the separately linked upstream test executable.
-    cat "$repo/lab/rtpengine-codec-snapshot.c" "$repo/lab/test-p2-codec-store.c" >> daemon/codec.c
+    cat "$repo/lab/rtpengine-codec-snapshot.c" "$repo/lab/rtpengine-codec-direction.c" \
+        "$repo/lab/test-p2-codec-store.c" >> daemon/codec.c
     cat "$repo/lab/test-p2-codec-offer.c" >> daemon/call.c
     sed -i -e '/^int main(void)/i\void luminor_test_codec_store_prepare(void);\nvoid luminor_test_codec_offer_prepare(void);' \
         -e '/^[[:space:]]*codecs_init();$/a\    luminor_test_codec_store_prepare();\n    luminor_test_codec_offer_prepare();' t/test-transcode.c
@@ -52,4 +53,5 @@ if [[ ${3:-} == --test-codec-store ]]; then
     grep -Fx 'PASS: synthetic T.38 response retained the player payload and tracker' "$out/test-transcode.log"
     grep -Fx 'PASS: RTP route planning kept payload order and propagated player policy' "$out/test-transcode.log"
     grep -Fx 'PASS: planned Opus destination matched creation, reuse and reset' "$out/test-transcode.log"
+    grep -Fx 'PASS: detached direction and SDP answer matched installed handlers' "$out/test-transcode.log"
 fi
