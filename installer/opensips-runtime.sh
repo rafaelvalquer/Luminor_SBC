@@ -22,6 +22,7 @@ if [[ -z $manifest ]]; then
 fi
 stock=/usr/lib/x86_64-linux-gnu/opensips/modules
 metrics=${LUMINOR_SBC_SIP_METRICS:-0}
+intake=${LUMINOR_SBC_SIP_METRICS_INTAKE:-0}
 case "$metrics" in
     0|1) ;;
     *)
@@ -29,6 +30,10 @@ case "$metrics" in
         exit 69
         ;;
 esac
+if [[ $intake != 0 && ! ( $intake == 1 && $metrics == 1 ) ]]; then
+    echo 'SIP intake statistics require LUMINOR_SBC_SIP_METRICS=1 and LUMINOR_SBC_SIP_METRICS_INTAKE=1' >&2
+    exit 69
+fi
 if [[ $metrics == 1 ]]; then
     # Compiler artifacts use one canonical directive per line. Reject imports
     # and ambiguous module directives instead of interpreting another grammar.
@@ -84,6 +89,9 @@ modparam("httpd", "conn_timeout", 2)
 modparam("prometheus", "group_mode", 1)
 modparam("prometheus", "statistics", "UAS_transactions UAC_transactions 2xx_transactions 3xx_transactions 4xx_transactions 5xx_transactions 6xx_transactions inuse_transactions received_replies local_replies")
 EOF
+        if [[ $intake == 1 ]]; then
+            printf '%s\n' 'modparam("prometheus", "statistics", "rcv_requests rcv_replies drop_requests drop_replies err_requests err_replies waiting_udp")'
+        fi
     fi
 } > "$temporary"
 

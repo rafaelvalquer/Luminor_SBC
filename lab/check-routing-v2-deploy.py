@@ -418,6 +418,7 @@ def main():
     stream = os.environ.get("LUMINOR_LAB_SYSTEMD_MEDIA_STREAM") == "1"
     use_collector = os.environ.get("LUMINOR_LAB_SYSTEMD_METRICS_CREDENTIAL") == "1"
     use_sip_exporter = bool(os.environ.get("LUMINOR_LAB_SYSTEMD_SIP_EXPORTER_DEB_DIR"))
+    use_sip_intake = os.environ.get("LUMINOR_LAB_SYSTEMD_SIP_INTAKE") == "1"
     prometheus_bin = os.environ.get("LUMINOR_LAB_SYSTEMD_PROMETHEUS_BIN_DIR")
     metrics = use_collector or stream or os.environ.get("LUMINOR_LAB_SYSTEMD_MEDIA_METRICS") == "1"
     if sum((browser, ere, group_media, manifest is not None)) > 1:
@@ -482,6 +483,16 @@ def main():
             sip_after = named_metrics("sip", sip_collector)
             keys = ("uas_transactions_total", "uac_transactions_total", "transactions_2xx_total")
             assert tuple(sip_after["luminor_sbc_sip_tm_" + key] for key in keys) == (2, 3, 4), sip_after
+            if use_sip_intake:
+                core = "luminor_sbc_sip_core_"
+                for series in ("requests_received_total", "replies_received_total"):
+                    assert sip_after[core + series] > sip_before[core + series], sip_after
+                for series in ("requests_dropped_total", "replies_dropped_total", "requests_errors_total", "replies_errors_total"):
+                    assert sip_after[core + series] == 0, sip_after
+                assert sip_after["luminor_sbc_sip_net_waiting_udp_bytes"] >= 0, sip_after
+                assert len(sip_after) == 17, sip_after
+            else:
+                assert len(sip_after) == 10 and all(name.startswith("luminor_sbc_sip_tm_") for name in sip_after), sip_after
             sockets = subprocess.check_output(["ss", "-Hltn", "sport = :18888"], text=True, timeout=5)
             assert [line.split()[3] for line in sockets.splitlines()] == ["127.0.0.1:18888"], sockets
             assert 'modparam("prometheus",' not in configuration.read_text()

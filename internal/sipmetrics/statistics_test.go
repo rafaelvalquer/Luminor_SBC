@@ -8,8 +8,8 @@ import (
 
 func TestParseOpenSIPSMetrics(t *testing.T) {
 	var exposition strings.Builder
-	for _, metric := range metrics {
-		name := "opensips_tm_" + metric.Native
+	for _, metric := range transactionMetrics {
+		name := "opensips_" + metric.Group + "_" + metric.Native
 		fmt.Fprintf(&exposition, "# TYPE %s %s\n%s 9007199254740993\n", name, metric.Kind, name)
 	}
 	input := exposition.String()
@@ -32,5 +32,26 @@ func TestParseOpenSIPSMetrics(t *testing.T) {
 				t.Fatal("unexpected sample accepted")
 			}
 		})
+	}
+}
+
+func TestIntakeMetricsAreOptionalAsACompleteSet(t *testing.T) {
+	var exposition strings.Builder
+	for _, metric := range Metrics() {
+		name := "opensips_" + metric.Group + "_" + metric.Native
+		fmt.Fprintf(&exposition, "# TYPE %s %s\n%s 0\n", name, metric.Kind, name)
+	}
+	input := exposition.String()
+	sample, err := parse(strings.NewReader(input))
+	if err != nil || !sample.Complete() || len(sample) != maxMetrics {
+		t.Fatalf("complete SIP sample rejected: %v, %v", sample, err)
+	}
+	for _, partial := range []string{
+		input[:strings.Index(input, "# TYPE opensips_net_waiting_udp")],
+		input[:strings.Index(input, "# TYPE opensips_core_rcv_requests")] + "# TYPE opensips_core_rcv_requests counter\n",
+	} {
+		if sample, err := parse(strings.NewReader(partial)); err == nil || sample != nil {
+			t.Fatal("partial SIP intake group accepted")
+		}
 	}
 }

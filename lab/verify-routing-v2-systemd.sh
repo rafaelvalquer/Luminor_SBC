@@ -18,6 +18,8 @@ prometheus_bin=${LUMINOR_LAB_SYSTEMD_PROMETHEUS_BIN_DIR:-}
 sip_exporter=${LUMINOR_LAB_SYSTEMD_SIP_EXPORTER_DEB_DIR:-}
 sip_config_deb=${LUMINOR_LAB_SYSTEMD_SIP_CONFIG_DEB:-}
 sip_config_sha=${LUMINOR_LAB_SYSTEMD_SIP_CONFIG_SHA:-}
+sip_intake=${LUMINOR_LAB_SYSTEMD_SIP_INTAKE:-0}
+[[ $sip_intake == 0 || ( $sip_intake == 1 && $sip_exporter ) ]]
 if [[ $sip_exporter || $sip_config_deb || $sip_config_sha ]]; then
     [[ $collector == 1 && $# == 4 && $sip_exporter && $sip_config_deb ]]
     [[ $sip_config_sha =~ ^[[:xdigit:]]{64}$ ]]
@@ -275,7 +277,7 @@ fi
 if [[ $sip_exporter ]]; then
     for unit in "$units/$signaling.d/$dropin" "$units/$agent"; do
         cat >> "$unit" <<EOF
-Environment=LUMINOR_SBC_SIP_METRICS=1 LD_LIBRARY_PATH=$work/sip-extracted/usr/lib/x86_64-linux-gnu
+Environment=LUMINOR_SBC_SIP_METRICS=1 LUMINOR_SBC_SIP_METRICS_INTAKE=$sip_intake LD_LIBRARY_PATH=$work/sip-extracted/usr/lib/x86_64-linux-gnu
 BindReadOnlyPaths=$work/sip-stock:$stock_modules
 BindReadOnlyPaths=$sip_runtime:$runtime_path/opensips-runtime.sh
 EOF

@@ -73,7 +73,9 @@ func TestSIPMetricsScopeAndAvailability(t *testing.T) {
 	}
 	response := get(sip, secret)
 	if response.Code != 200 || !strings.Contains(response.Body.String(), "luminor_sbc_sip_tm_transactions_2xx_total 2\n") ||
-		!strings.Contains(response.Body.String(), "# TYPE luminor_sbc_sip_tm_inuse_transactions gauge\n") {
+		!strings.Contains(response.Body.String(), "# TYPE luminor_sbc_sip_tm_inuse_transactions gauge\n") ||
+		!strings.Contains(response.Body.String(), "# TYPE luminor_sbc_sip_net_waiting_udp_bytes gauge\n") ||
+		!strings.Contains(response.Body.String(), "luminor_sbc_sip_core_requests_dropped_total 2\n") {
 		t.Fatalf("unexpected SIP exposition: %d %s", response.Code, response.Body.String())
 	}
 	delete(sample, "received_replies_total")
@@ -96,5 +98,14 @@ func TestSIPMetricsScopeAndAvailability(t *testing.T) {
 		if response := get(sip, secret); response.Code != 503 || strings.Contains(response.Body.String(), "# TYPE") {
 			t.Fatalf("invalid sample exposed: %d %s", response.Code, response.Body.String())
 		}
+	}
+	malformed = ""
+	for _, metric := range sipmetrics.Metrics() {
+		if metric.Group != "tm" {
+			delete(sample, metric.Name)
+		}
+	}
+	if response := get(sip, secret); response.Code != 200 || strings.Count(response.Body.String(), "# TYPE luminor_sbc_sip_tm_") != 10 || strings.Count(response.Body.String(), "# TYPE ") != 10 {
+		t.Fatalf("legacy exporter did not retain its previous series: %d %s", response.Code, response.Body.String())
 	}
 }

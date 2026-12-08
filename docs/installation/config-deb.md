@@ -45,6 +45,12 @@ Por padrão o exportador SIP fica desabilitado. Para habilitá-lo em um namespac
 
 Valide pelo console o perfil gerado pelo compilador antes de reiniciar os serviços. O preparador adiciona somente as dez séries TM na configuração de execução, bloqueia diretivas de módulos conflitantes e preserva o artefato compilado. Use o opt-in com artefatos do compilador. A habilitação exige reiniciar o Node Agent e a sinalização. Para reverter, defina `LUMINOR_SBC_SIP_METRICS=0` nos dois arquivos e reinicie os mesmos serviços. O procedimento recompõe a configuração e mantém as revisões e o banco. [Credencial de coleta e ensaio](lightsail-alpha.md#métricas-sip)
 
+### Estatísticas SIP de recepção
+
+Atualize primeiro a Management API e o Node Agent que reconhecem as séries de recepção. Para habilitá-las, mantenha `LUMINOR_SBC_SIP_METRICS=1` e defina `LUMINOR_SBC_SIP_METRICS_INTAKE=1` nos arquivos `signaling.env` e `agent.env`. Use a mesma opção no serviço que executa a validação e no que prepara o runtime. Antes de voltar a binários anteriores, defina `LUMINOR_SBC_SIP_METRICS_INTAKE=0` nos dois arquivos, reinicie os serviços e confirme HTTP 200 com as dez séries TM.
+
+O grupo acrescenta contadores `core` de requisições e respostas recebidas, descartadas ou inválidas e um gauge `net` de ocupação em bytes da fila de recepção do kernel para os sockets UDP IPv4 do OpenSIPS. A fila TCP e TLS fica fora do conjunto porque o OpenSIPS 3.6 retorna zero para esses transportes. O coletor aceita as dez séries TM legadas ou as 17 séries completas. Perda RTP e descarte na rede exigem medições próprias. [Estatísticas nativas do OpenSIPS](https://docs.opensips.org/manual/3-6/interface-corestatistics/)
+
 ### Modo de mídia
 
 Por padrão, a unidade permanece em `USERSPACE`, com usuário dinâmico e sem capabilities. Para ativar KERNEL ou AUTO no Debian 13 com módulo compatível, copie o exemplo para `/etc/systemd/system/luminor-sbc-media.service.d/kernel-media.conf` e ajuste os valores antes de reiniciar as unidades.

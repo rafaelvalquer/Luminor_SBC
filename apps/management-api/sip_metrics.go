@@ -18,9 +18,13 @@ func sipMetrics(client *http.Client) http.HandlerFunc {
 		}
 		setPrometheusHeaders(w)
 		for _, metric := range metrics {
-			name := "luminor_sbc_sip_tm_" + metric.Name
+			value, present := sample[metric.Name]
+			if !present {
+				continue
+			}
+			name := "luminor_sbc_sip_" + metric.Group + "_" + metric.Name
 			if _, err := fmt.Fprintf(w, "# HELP %s %s\n# TYPE %s %s\n%s %d\n",
-				name, metric.Help, name, metric.Kind, name, sample[metric.Name]); err != nil {
+				name, metric.Help, name, metric.Kind, name, value); err != nil {
 				return
 			}
 		}
