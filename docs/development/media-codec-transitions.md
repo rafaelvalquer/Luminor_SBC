@@ -221,6 +221,23 @@ O ensaio NG `--dialogue` observou dez pacotes por ponta antes e depois da recusa
 
 O próximo passo usa as pernas planejadas para preparar cópias das mídias e calcular a quota direcional. A reserva legada de sessão ainda pode anteceder a seleção do diálogo e é devolvida quando ela falha. Os eventos de criação e limpeza de chamada e a restauração após falha de SDP continuam sujeitos a verificação no fluxo que ativar a quota direcional.
 
+### Seleção por MID e preparação dos parâmetros RTP
+
+O patch `12.5.1.31-prepare-ng-media-context.patch` separa a seleção de uma mídia da criação de `call_media`. O seletor consulta o MID inédito e recorre ao índice quando o MID é repetido, desconhecido ou de outro tipo. Somente o tracker temporário da perna recebe marcas. A instalação preserva os diagnósticos de trickle ICE e os pontos de alocação. O patch também compartilha a derivação de transporte e `ptime` entre a mídia preparada no teste e a inicialização aplicada pelo daemon. As operações do gateway T.38 continuam após a seleção de transporte. [Seleção no upstream fixado](https://github.com/sipwise/rtpengine/blob/mr12.5.1.31/daemon/call.c) · [Seleção na versão mais recente avaliada](https://github.com/sipwise/rtpengine/blob/mr26.0.1.30/daemon/call.c#L673-L727)
+
+A fixture validou MID fora de ordem, repetido e com tipo divergente, além de mídia ausente. Em uma cópia privada de duas seções SDP, a troca de `[a,b]` para `[c,a]` fez a segunda seção usar o índice 2 no emissor e o MID antigo da mídia 1 no destinatário. O código de transporte preservou oferta OSRTP e os dois resultados de aceite na resposta. Os overrides de `ptime` conservaram os valores da oferta em uma nova SDP e aplicaram a mudança apenas na perna correspondente.
+
+Em Debian 13 amd64 offline, o runner final concluiu 405 verificações upstream e 14 fixtures com UBSan. A chamada SRTP com SDES em ambas as pernas confirmou TLS 1.3, mudança por re-INVITE, pelo menos 200 pacotes em cada nova porta e zero sessões após encerramento. O ensaio exigiu os módulos TLS da bancada anterior e o `pylibsrtp` para Python 3.13. Duas tentativas preliminares pararam por falta desses módulos ou incompatibilidade da extensão com Python 3.12. A repacketização NG registrou oito e quatro pacotes PCMA a 20 e 40 ms. As quatro chamadas Standard e Optimized preservaram os campos SDP comparados, bytes RTP e tons frente ao candidato anterior. Os PCAPs estão em `.worktrees/rc2-private-artifact/media-context-PCMA` e `media-context-PCMU`.
+
+| Evidência privada em `.worktrees/rtpengine-planner-source` | SHA-256 |
+| --- | --- |
+| `rtpengine-ng-media-final` | `ad66213968714f623c0e383d45848cd495a80c0eb4311cda6226231a221daf58` |
+| `ng-media-final-test-transcode.log` | `1640b18396bdc56f0b434ec2e21853b9a4c98b87af22ef1eee7ed2b671f5c64c` |
+| `ptime-ng-media.pcap` | `06f4449b7cabd5587361337027a7ea92ed01b1bd24ff742c3dd81c24420fa1b3` |
+| `ng-media-sdes-verified/call/call.pcap` | `4838ddda5b20984be182e674c563b648f175f56c90d0fc695ca22462619602c3` |
+
+A próxima integração precisa manter os índices privados de MID e as cópias de codecs entre seções, na ordem do SDP. A seleção de uma seção isolada pode perder efeitos das anteriores. A ativação da quota por conversão deve usar todas as mídias e ramos afetados e distinguir explicitamente os gateways que exigem outro plano.
+
 Execute em Debian 13.7 amd64 com iproute2, Python 3 e o binário lab25.2 extraído. Execute o seguinte a partir da raiz do checkout, em um namespace novo e isolado. O caminho absoluto do binário deve ser informado em `RTPENGINE_BIN`.
 
 ```bash

@@ -1,0 +1,148 @@
+/* Appended to call.c only for the native test executable. */
+void luminor_test_ng_media(void);
+
+static void test_select_media_by_mid(void) {
+	struct call_media first = { .type_id = MT_AUDIO, .index = 1, .media_id = STR_CONST_INIT("a") };
+	struct call_media second = { .type_id = MT_AUDIO, .index = 2, .media_id = STR_CONST_INIT("b") };
+	struct call_monologue ml = {
+		.medias = medias_arr_new(),
+		.media_ids = g_hash_table_new((GHashFunc) str_hash, (GEqualFunc) str_equal),
+	};
+	t_ptr_array_add(ml.medias, &first);
+	t_ptr_array_add(ml.medias, &second);
+	g_hash_table_insert(ml.media_ids, &first.media_id, &first);
+	g_hash_table_insert(ml.media_ids, &second.media_id, &second);
+	g_autoptr(GHashTable) planned = g_hash_table_new((GHashFunc) str_hash, (GEqualFunc) str_equal);
+	g_autoptr(GHashTable) live = g_hash_table_new((GHashFunc) str_hash, (GEqualFunc) str_equal);
+	const sdp_ng_flags flags = { .opmode = OP_OFFER };
+	struct stream_params sp = { .index = 1, .type_id = MT_AUDIO, .media_id = STR_CONST_INIT("b") };
+	struct media_selection reordered = call_select_media(&ml, &sp, 0, planned);
+	g_assert_true(reordered.existing == &second);
+	g_assert_cmpuint(reordered.index, ==, 2);
+	g_assert_true(__get_media(&ml, &sp, &flags, 0, live) == reordered.existing);
+	struct media_selection duplicate = call_select_media(&ml, &sp, 0, planned);
+	g_assert_true(duplicate.existing == &first);
+	g_assert_cmpint(duplicate.mid, ==, MEDIA_MID_SKIPPED);
+	g_assert_true(__get_media(&ml, &sp, &flags, 0, live) == duplicate.existing);
+
+	struct stream_params wrong_type = { .index = 1, .type_id = MT_IMAGE, .media_id = STR_CONST_INIT("a") };
+	struct media_selection mismatch = call_select_media(&ml, &wrong_type, 2, planned);
+	g_assert_cmpint(mismatch.mid, ==, MEDIA_MID_TYPE_MISMATCH);
+	g_assert_true(mismatch.existing == &second);
+	struct stream_params repeated = { .index = 1, .type_id = MT_AUDIO, .media_id = STR_CONST_INIT("a") };
+	struct media_selection seen_mismatch = call_select_media(&ml, &repeated, 2, planned);
+	g_assert_true(seen_mismatch.existing == &second);
+	g_assert_cmpint(seen_mismatch.mid, ==, MEDIA_MID_SKIPPED);
+
+	struct media_selection missing = call_select_media(NULL, &repeated, 3, planned);
+	g_assert_null(missing.existing);
+	g_assert_cmpuint(missing.index, ==, 3);
+	g_assert_cmpuint(ml.medias->len, ==, 2);
+	g_assert_true(g_hash_table_lookup(ml.media_ids, &first.media_id) == &first);
+	g_hash_table_destroy(ml.media_ids);
+	t_ptr_array_free(ml.medias, true);
+}
+
+static void test_select_media_after_mid_change(void) {
+	call_t private_call = {0};
+	mutex_init(&private_call.buffer_lock);
+	call_buffer_init(&private_call.buffer);
+	struct call_monologue legs[2] = {0};
+	struct call_media media[2][2] = {0};
+	GHashTable *trackers[2];
+	for (unsigned int leg = 0; leg < G_N_ELEMENTS(legs); leg++) {
+		legs[leg].medias = medias_arr_new();
+		legs[leg].media_ids = g_hash_table_new((GHashFunc) str_hash, (GEqualFunc) str_equal);
+		trackers[leg] = g_hash_table_new((GHashFunc) str_hash, (GEqualFunc) str_equal);
+		for (unsigned int index = 0; index < G_N_ELEMENTS(media[leg]); index++) {
+			struct call_media *entry = &media[leg][index];
+			entry->call = &private_call;
+			entry->monologue = &legs[leg];
+			entry->type_id = MT_AUDIO;
+			entry->index = index + 1;
+			entry->media_id = index == 0 ? STR_CONST_INIT("a") : STR_CONST_INIT("b");
+			t_ptr_array_add(legs[leg].medias, entry);
+			g_hash_table_insert(legs[leg].media_ids, &entry->media_id, entry);
+		}
+	}
+	struct stream_params first = { .index = 1, .type_id = MT_AUDIO, .media_id = STR_CONST_INIT("c") };
+	struct stream_params second = { .index = 2, .type_id = MT_AUDIO, .media_id = STR_CONST_INIT("a") };
+	const sdp_ng_flags offer = { .opmode = OP_OFFER };
+	struct media_selection sender = call_select_media(&legs[0], &first, 0, trackers[0]);
+	struct media_selection recipient = call_select_media(&legs[1], &first, 0, trackers[1]);
+	g_assert_true(sender.existing == &media[0][0]);
+	g_assert_true(recipient.existing == &media[1][0]);
+	__update_media_id(recipient.existing, sender.existing, &first, &offer);
+	sender = call_select_media(&legs[0], &second, 0, trackers[0]);
+	recipient = call_select_media(&legs[1], &second, 0, trackers[1]);
+	g_assert_cmpint(sender.mid, ==, MEDIA_MID_UNKNOWN);
+	g_assert_true(sender.existing == &media[0][1]);
+	g_assert_cmpint(recipient.mid, ==, MEDIA_MID_FOUND);
+	g_assert_true(recipient.existing == &media[1][0]);
+	for (unsigned int leg = 0; leg < G_N_ELEMENTS(legs); leg++) {
+		g_hash_table_destroy(trackers[leg]);
+		g_hash_table_destroy(legs[leg].media_ids);
+		t_ptr_array_free(legs[leg].medias, true);
+	}
+	call_buffer_free(&private_call.buffer);
+	mutex_destroy(&private_call.buffer_lock);
+}
+
+static void test_plan_rtp_media_context(void) {
+	call_t call = {0};
+	mutex_init(&call.buffer_lock);
+	call_buffer_init(&call.buffer);
+	struct call_monologue from = {0}, to = {0};
+	struct call_media sender = { .call = &call, .monologue = &from, .type_id = MT_AUDIO,
+		.type = STR_CONST_INIT("audio"), .protocol = &transport_protocols[PROTO_RTP_AVP] };
+	struct call_media recipient = { .call = &call, .monologue = &to, .type_id = MT_AUDIO,
+		.type = STR_CONST_INIT("audio"), .protocol = &transport_protocols[PROTO_RTP_AVP] };
+	struct stream_params sdp = { .type_id = MT_AUDIO, .type = STR_CONST_INIT("audio"),
+		.protocol = &transport_protocols[PROTO_RTP_AVP], .protocol_str = STR_CONST_INIT("RTP/AVP"),
+		.ptime = 20 };
+	sdp_ng_flags flags = { .opmode = OP_OFFER, .ptime = 30, .osrtp_offer = true };
+	struct call_media pending_sender = { .protocol = sender.protocol };
+	struct call_media pending_recipient = { .protocol = recipient.protocol };
+	__update_media_transport(&pending_recipient, &pending_sender, &sdp, &flags);
+	__update_media_ptime(&pending_recipient, &pending_sender, &sdp, &flags);
+	g_assert_cmpint(sender.ptime, ==, 0);
+	g_assert_true(recipient.protocol == &transport_protocols[PROTO_RTP_AVP]);
+	__media_init_from_flags(&sender, &recipient, &sdp, &flags);
+	g_assert_true(recipient.protocol == pending_recipient.protocol);
+	g_assert_true(sender.protocol == pending_sender.protocol);
+	g_assert_true(recipient.protocol == &transport_protocols[PROTO_RTP_SAVP_OSRTP]);
+	g_assert_cmpint(recipient.ptime, ==, pending_recipient.ptime);
+	g_assert_cmpint(sender.ptime, ==, pending_sender.ptime);
+	g_assert_cmpint(recipient.ptime, ==, 30);
+	g_assert_cmpint(sender.ptime, ==, 20);
+	g_assert_true(MEDIA_ISSET(&pending_sender, PTIME_OVERRIDE));
+	g_assert_true(MEDIA_ISSET(&pending_recipient, PTIME_OVERRIDE));
+
+	flags = (sdp_ng_flags) { .opmode = OP_ANSWER };
+	sdp.ptime = 40;
+	pending_sender.protocol = &transport_protocols[PROTO_RTP_SAVP];
+	__update_media_transport(&pending_recipient, &pending_sender, &sdp, &flags);
+	__update_media_ptime(&pending_recipient, &pending_sender, &sdp, &flags);
+	g_assert_true(pending_recipient.protocol == &transport_protocols[PROTO_RTP_AVP]);
+	g_assert_cmpint(pending_recipient.ptime, ==, 30);
+	g_assert_cmpint(pending_sender.ptime, ==, 20);
+
+	flags.osrtp_accept_rfc = true;
+	flags.rev_ptime = 10;
+	pending_sender.protocol = &transport_protocols[PROTO_RTP_SAVP];
+	pending_recipient.protocol = &transport_protocols[PROTO_RTP_SAVP_OSRTP];
+	__update_media_transport(&pending_recipient, &pending_sender, &sdp, &flags);
+	__update_media_ptime(&pending_recipient, &pending_sender, &sdp, &flags);
+	g_assert_true(pending_recipient.protocol == &transport_protocols[PROTO_RTP_SAVP_OSRTP]);
+	g_assert_cmpint(pending_recipient.ptime, ==, 30);
+	g_assert_cmpint(pending_sender.ptime, ==, 10);
+	call_buffer_free(&call.buffer);
+	mutex_destroy(&call.buffer_lock);
+}
+
+void luminor_test_ng_media(void) {
+	test_select_media_by_mid();
+	test_select_media_after_mid_change();
+	test_plan_rtp_media_context();
+	puts("PASS: NG media selection and RTP context matched applied media");
+}

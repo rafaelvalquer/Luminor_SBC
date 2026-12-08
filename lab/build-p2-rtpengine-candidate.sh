@@ -30,6 +30,7 @@ patch -F0 -p1 < "$repo/engines/rtpengine/patches/12.5.1.31-plan-handler-route.pa
 patch -F0 -p1 < "$repo/engines/rtpengine/patches/12.5.1.31-describe-transcoder-destination.patch"
 patch -F0 -p1 < "$repo/engines/rtpengine/patches/12.5.1.31-reserve-codec-quota-vector.patch"
 patch -F0 -p1 < "$repo/engines/rtpengine/patches/12.5.1.31-plan-ng-dialogue.patch"
+patch -F0 -p1 < "$repo/engines/rtpengine/patches/12.5.1.31-prepare-ng-media-context.patch"
 if ! make -C daemon -j2 RTPENGINE_VERSION=12.5.1.31 with_transcoding=yes rtpengine > "$out/build.log" 2>&1; then
     tail -n 40 "$out/build.log" >&2
     exit 1
@@ -41,10 +42,11 @@ if [[ ${3:-} == --test-codec-store ]]; then
     # Instrument only the separately linked upstream test executable.
     cat "$repo/lab/rtpengine-codec-snapshot.c" "$repo/lab/rtpengine-codec-direction.c" \
         "$repo/lab/test-p2-codec-negotiation.c" "$repo/lab/test-p2-codec-store.c" >> daemon/codec.c
-    cat "$repo/lab/test-p2-codec-offer.c" "$repo/lab/test-p2-ng-dialogue.c" >> daemon/call.c
+    cat "$repo/lab/test-p2-codec-offer.c" "$repo/lab/test-p2-ng-dialogue.c" \
+        "$repo/lab/test-p2-ng-media.c" >> daemon/call.c
     cat "$repo/lab/test-p2-codec-quota.c" >> t/test-transcode.c
-    sed -i -e '/^int main(void)/i\void luminor_test_codec_store_prepare(void);\nvoid luminor_test_codec_offer_prepare(void);\nvoid luminor_test_codec_quota(void);\nvoid luminor_test_ng_dialogue(void);' \
-        -e '/^[[:space:]]*codecs_init();$/a\    luminor_test_codec_store_prepare();\n    luminor_test_codec_offer_prepare();\n    luminor_test_codec_quota();\n    luminor_test_ng_dialogue();' t/test-transcode.c
+    sed -i -e '/^int main(void)/i\void luminor_test_codec_store_prepare(void);\nvoid luminor_test_codec_offer_prepare(void);\nvoid luminor_test_codec_quota(void);\nvoid luminor_test_ng_dialogue(void);\nvoid luminor_test_ng_media(void);' \
+        -e '/^[[:space:]]*codecs_init();$/a\    luminor_test_codec_store_prepare();\n    luminor_test_codec_offer_prepare();\n    luminor_test_codec_quota();\n    luminor_test_ng_dialogue();\n    luminor_test_ng_media();' t/test-transcode.c
     # The upstream test target omits the G.729 flags used by the daemon target.
     printf '%s\n' 'CFLAGS += $(CFLAGS_BCG729)' 'LDLIBS += $(LDLIBS_BCG729)' |
         make -C t -f Makefile -f - -j2 RTPENGINE_VERSION=12.5.1.31 with_transcoding=yes test-transcode \
@@ -63,4 +65,5 @@ if [[ ${3:-} == --test-codec-store ]]; then
     grep -Fx 'PASS: planned offer and answer matched all four G.711/G.729 conversion directions' "$out/test-transcode.log"
     grep -Fx 'PASS: codec quota preserved atomic acquisition, rollback and concurrent readmission' "$out/test-transcode.log"
     grep -Fx 'PASS: NG dialogue planning preserved branches until application' "$out/test-transcode.log"
+    grep -Fx 'PASS: NG media selection and RTP context matched applied media' "$out/test-transcode.log"
 fi

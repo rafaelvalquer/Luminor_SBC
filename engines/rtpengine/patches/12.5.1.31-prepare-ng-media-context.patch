@@ -1,0 +1,225 @@
+diff --git a/daemon/call.c b/daemon/call.c
+--- a/daemon/call.c
++++ b/daemon/call.c
+@@ -701,58 +701,68 @@
+ }
+ 
+-__attribute__((nonnull(1, 2, 3, 5)))
++enum media_mid_match {
++	MEDIA_MID_SKIPPED,
++	MEDIA_MID_UNKNOWN,
++	MEDIA_MID_TYPE_MISMATCH,
++	MEDIA_MID_FOUND,
++};
++
++struct media_selection {
++	struct call_media *existing;
++	unsigned int index;
++	enum media_mid_match mid;
++};
++
++/* Borrow media under the call lock; only the request's MID tracker may change. */
++static struct media_selection call_select_media(struct call_monologue *ml, const struct stream_params *sp,
++		unsigned int index, GHashTable *tracker)
++{
++	struct media_selection selection = { .index = index ? index : sp->index };
++	if (sp->media_id.len && !g_hash_table_lookup(tracker, &sp->media_id)) {
++		g_hash_table_insert(tracker, (str *) &sp->media_id, (str *) &sp->media_id);
++		struct call_media *med = ml ? g_hash_table_lookup(ml->media_ids, &sp->media_id) : NULL;
++		if (med && med->type_id == sp->type_id)
++			return (struct media_selection) { .existing = med, .index = med->index, .mid = MEDIA_MID_FOUND };
++		selection.mid = med ? MEDIA_MID_TYPE_MISMATCH : MEDIA_MID_UNKNOWN;
++	}
++
++	assert(selection.index > 0);
++	unsigned int arr_index = selection.index - 1;
++	if (ml && arr_index < ml->medias->len)
++		selection.existing = ml->medias->pdata[arr_index];
++	return selection;
++}
++
++__attribute__((nonnull(1, 2, 3, 5)))
+ static struct call_media *__get_media(struct call_monologue *ml, const struct stream_params *sp,
+ 		const sdp_ng_flags *flags, unsigned int index, GHashTable *tracker)
+ {
+-	struct call_media *med;
+-	call_t *call;
+-
+-	if (sp->media_id.len && !g_hash_table_lookup(tracker, &sp->media_id)) {
+-		g_hash_table_insert(tracker, (str *) &sp->media_id, (str *) &sp->media_id);
+-		// in this case, the media sections can be out of order and the media ID
+-		// string is used to determine which media section to operate on.
+-		med = g_hash_table_lookup(ml->media_ids, &sp->media_id);
+-		if (med) {
+-			if (med->type_id == sp->type_id)
+-				return med;
+-			ilogs(ice, LOG_WARN, "Ignoring media ID '" STR_FORMAT "' as media type doesn't match. "
+-					"Was media ID changed?", STR_FMT(&sp->media_id));
+-			med = NULL;
+-		}
+-		if (flags->trickle_ice)
+-			ilogs(ice, LOG_ERR, "Received trickle ICE SDP fragment with unknown media ID '"
+-					STR_FORMAT "'",
+-					STR_FMT(&sp->media_id));
+-	}
+-
+-	unsigned int want_index = index;
+-	if (want_index == 0)
+-		want_index = sp->index;
+-	assert(want_index > 0);
+-	unsigned int arr_index = want_index - 1;
+-
+-	// check if we have an existing media struct. resize array if needed
++	struct media_selection selection = call_select_media(ml, sp, index, tracker);
++	if (selection.mid == MEDIA_MID_FOUND)
++		return selection.existing;
++	if (selection.mid == MEDIA_MID_TYPE_MISMATCH)
++		ilogs(ice, LOG_WARN, "Ignoring media ID '" STR_FORMAT "' as media type doesn't match. "
++				"Was media ID changed?", STR_FMT(&sp->media_id));
++	if (selection.mid != MEDIA_MID_SKIPPED && flags->trickle_ice)
++		ilogs(ice, LOG_ERR, "Received trickle ICE SDP fragment with unknown media ID '"
++				STR_FORMAT "'", STR_FMT(&sp->media_id));
++	if (selection.existing) {
++		__C_DBG("found existing call_media for stream #%u", selection.index);
++		return selection.existing;
++	}
++
++	unsigned int arr_index = selection.index - 1;
+ 	if (arr_index >= ml->medias->len)
+-		t_ptr_array_set_size(ml->medias, want_index);
+-
+-	if (ml->medias->pdata[arr_index]) {
+-		__C_DBG("found existing call_media for stream #%u", want_index);
+-		return ml->medias->pdata[arr_index];
+-	}
+-
+-	__C_DBG("allocating new call_media for stream #%u", want_index);
+-	call = ml->call;
+-	med = call_media_new(call);
++		t_ptr_array_set_size(ml->medias, selection.index);
++	__C_DBG("allocating new call_media for stream #%u", selection.index);
++	struct call_media *med = call_media_new(ml->call);
+ 	med->monologue = ml;
+-	med->index = want_index;
++	med->index = selection.index;
+ 	call_str_cpy(ml->call, &med->type, &sp->type);
+ 	med->type_id = sp->type_id;
+-
+ 	ml->medias->pdata[arr_index] = med;
+-
+ 	return med;
+ }
+-
+ 
+ 
+ static int __media_want_interfaces(struct call_media *media) {
+@@ -2357,24 +2367,10 @@
+ }
+ 
+ __attribute__((nonnull(2, 3, 4)))
+-static void __update_media_protocol(struct call_media *media, struct call_media *other_media,
+-		struct stream_params *sp, sdp_ng_flags *flags)
++/* Transport selection before gateway-specific adjustments. */
++static void __update_media_transport(struct call_media *media, struct call_media *other_media,
++		const struct stream_params *sp, const sdp_ng_flags *flags)
+ {
+-	// is the media type still the same?
+-	if (str_cmp_str(&other_media->type, &sp->type)) {
+-		ilog(LOG_DEBUG, "Updating media type from '" STR_FORMAT "' to '" STR_FORMAT "'",
+-				STR_FMT(&other_media->type), STR_FMT(&sp->type));
+-		call_str_cpy(other_media->call, &other_media->type, &sp->type);
+-		other_media->type_id = codec_get_type(&other_media->type);
+-		if (media) {
+-			call_str_cpy(media->call, &media->type, &sp->type);
+-			media->type_id = other_media->type_id;
+-		}
+-	}
+-
+-	/* deduct protocol from stream parameters received */
+-	call_str_cpy(other_media->call, &other_media->protocol_str, &sp->protocol_str);
+-
+ 	if (other_media->protocol != sp->protocol) {
+ 		other_media->protocol = sp->protocol;
+ 		/* If the endpoint changes the protocol, we reset the other side's
+@@ -2424,6 +2420,27 @@
+ 	{
+ 		media->protocol = &transport_protocols[media->protocol->osrtp_proto];
+ 	}
++}
++
++static void __update_media_protocol(struct call_media *media, struct call_media *other_media,
++		struct stream_params *sp, sdp_ng_flags *flags)
++{
++	// is the media type still the same?
++	if (str_cmp_str(&other_media->type, &sp->type)) {
++		ilog(LOG_DEBUG, "Updating media type from '" STR_FORMAT "' to '" STR_FORMAT "'",
++				STR_FMT(&other_media->type), STR_FMT(&sp->type));
++		call_str_cpy(other_media->call, &other_media->type, &sp->type);
++		other_media->type_id = codec_get_type(&other_media->type);
++		if (media) {
++			call_str_cpy(media->call, &media->type, &sp->type);
++			media->type_id = other_media->type_id;
++		}
++	}
++
++	/* deduct protocol from stream parameters received */
++	call_str_cpy(other_media->call, &other_media->protocol_str, &sp->protocol_str);
++
++	__update_media_transport(media, other_media, sp, flags);
+ 
+ 	// T.38 decoder?
+ 	if (media && other_media->type_id == MT_IMAGE && proto_is(other_media->protocol, PROTO_UDPTL)
+@@ -2780,6 +2797,28 @@
+ 		// put same label on both sides
+ 		if (!other_media->label.len)
+ 			other_media->label = media->label;
++	}
++}
++
++static void __update_media_ptime(struct call_media *media, struct call_media *other_media,
++		const struct stream_params *sp, const sdp_ng_flags *flags)
++{
++	if (sp->ptime > 0) {
++		if (media && !MEDIA_ISSET(media, PTIME_OVERRIDE))
++			media->ptime = sp->ptime;
++		if (!MEDIA_ISSET(other_media, PTIME_OVERRIDE))
++			other_media->ptime = sp->ptime;
++	}
++	if (media && flags->ptime > 0) {
++		media->ptime = flags->ptime;
++		MEDIA_SET(media, PTIME_OVERRIDE);
++		MEDIA_SET(other_media, PTIME_OVERRIDE);
++	}
++	if (flags->rev_ptime > 0) {
++		other_media->ptime = flags->rev_ptime;
++		if (media)
++			MEDIA_SET(media, PTIME_OVERRIDE);
++		MEDIA_SET(other_media, PTIME_OVERRIDE);
+ 	}
+ }
+ 
+@@ -2881,23 +2920,7 @@
+ 	}
+ 
+ 	// codec and RTP payload types handling
+-	if (sp->ptime > 0) {
+-		if (media && !MEDIA_ISSET(media, PTIME_OVERRIDE))
+-			media->ptime = sp->ptime;
+-		if (!MEDIA_ISSET(other_media, PTIME_OVERRIDE))
+-			other_media->ptime = sp->ptime;
+-	}
+-	if (media && flags->ptime > 0) {
+-		media->ptime = flags->ptime;
+-		MEDIA_SET(media, PTIME_OVERRIDE);
+-		MEDIA_SET(other_media, PTIME_OVERRIDE);
+-	}
+-	if (flags->rev_ptime > 0) {
+-		other_media->ptime = flags->rev_ptime;
+-		if (media)
+-			MEDIA_SET(media, PTIME_OVERRIDE);
+-		MEDIA_SET(other_media, PTIME_OVERRIDE);
+-	}
++	__update_media_ptime(media, other_media, sp, flags);
+ 	if (str_cmp_str(&other_media->format_str, &sp->format_str))
+ 		call_str_cpy(call, &other_media->format_str, &sp->format_str);
+ 	if (media && str_cmp_str(&media->format_str, &sp->format_str)) {
