@@ -151,6 +151,21 @@ Na Lightsail, o Node Agent com UID 65534 consultou ambas as instâncias temporá
 
 `go test -race ./...` e `go vet ./...` passaram. O Chromium com API, Node Agent e PostgreSQL reais confirmou HTTP 401 sem sessão e diagnóstico das duas instâncias em um ambiente sem systemd ativo. Os 26 testes Playwright com fixtures passaram, incluindo a exibição da biblioteca verificada e do motivo de indisponibilidade. ISA e engine efetiva por chamada ainda exigem medição e correlação no plano de mídia.
 
+## Conversão entre PCMA e G.729
+
+`lab/verify-rc2-g729-accounting.sh ARCHIVE SHA256SUMS OPENSIPS_MODULES NEW_OUTPUT` roda como root em um namespace apenas com loopback dentro do contêiner Debian 13.7 amd64. Monte `/opt/luminor` em tmpfs executável e use os módulos candidatos do OpenSIPS 3.6.10. O script instala o artefato verificado, gera os mesmos sinais de entrada para ambas as variantes e seleciona o conjunto NG pelo perfil compilado. Cada chamada usa seu próprio daemon RTPengine 12.5.1.31-1 em USERSPACE e a biblioteca correspondente, confirmada em `/proc/PID/maps`.
+
+As duas chamadas completaram INVITE, ACK e BYE. Cada ponta recebeu 200 pacotes em sequência e quatro segundos de áudio. A ponta PCMA recebeu 880 Hz e a ponta G.729 recebeu 440 Hz em 20 de 20 janelas. As saídas G.729 e o WAV decodificado de PCMA foram idênticos byte a byte entre as variantes para os sinais de bancada.
+
+Antes da chamada, `statistics.transcoders` retornou uma lista vazia. Durante a mídia, cada par direcional tinha `num=1`. Após BYE, a lista NG de chamadas ficou vazia e as duas cadeias baixaram a `num=0`, com 200 pacotes e 32.000 amostras cumulativas em cada direção. O contador de bytes de entrada ficou em 32.000 para PCMA → G.729 e 4.000 no sentido inverso. `num` mede handlers ativos. A admissão por recurso exige reserva própria antes de alterar o plano de codecs. [Implementação dos contadores no RTPengine](https://github.com/sipwise/rtpengine/blob/mr12.5.1.31/daemon/codec.c#L464-L480)
+
+As capturas e as respostas NG foram preservadas em `.worktrees/rc2-private-artifact/g729-accounting/proof-03`. O ensaio cobre uma chamada por variante, com RTP e tons sintéticos. A matriz pendente inclui PCMU, SRTP, renegociação e avaliação com fala.
+
+| Captura | SHA-256 |
+| --- | --- |
+| Standard | `1f071b8d201c0848be2243754265369ab98bb33d5215583344df09368b890038` |
+| Optimized | `e024b1b9af54a21b6bf0339f178508d78f83f100c638b40584f79521e3195325` |
+
 ## Operação e pendências
 
-A prova de bancada cobre instalação versionada, carga ELF e controle NG em USERSPACE, encaminhamento PCMA simultâneo em KERNEL sob systemd e afinidade SIP nas chamadas diretas e com retry. Mantenha o serviço legado até validar a migração e observar a drenagem. A ativação persistente depende ainda dos fluxos SIP restantes, rollback, comparação de áudio G.729, SRTP e CAC por recurso. Use a fila exclusiva para homologação funcional na Lightsail e bancada dedicada para capacidade e ISA.
+A prova de bancada cobre instalação versionada, carga ELF e controle NG em USERSPACE, encaminhamento PCMA simultâneo em KERNEL sob systemd, afinidade SIP nas chamadas diretas e com retry, e conversão PCMA ↔ G.729. Mantenha o serviço legado até validar a migração e observar a drenagem. A ativação persistente depende ainda dos fluxos SIP restantes, rollback, matriz completa de áudio G.729, SRTP e CAC por recurso. Use a fila exclusiva para homologação funcional na Lightsail e bancada dedicada para capacidade e ISA.
