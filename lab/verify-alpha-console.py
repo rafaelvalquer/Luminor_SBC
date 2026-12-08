@@ -13,6 +13,7 @@ HOST = "http://127.0.0.1:8080"
 NETWORK = "/api/v1/network/interfaces"
 VERSIONS = "/api/v1/config/versions"
 SIP_METRICS = "/api/v1/sip/metrics"
+COLLECTION_METRICS = "/api/v1/system/collection/metrics"
 PASSWORD_FILE = Path("/etc/luminor/sbc/alpha/initial-admin-password")
 CURRENT = Path("/opt/luminor/sbc/alpha/current")
 HTTP = build_opener(ProxyHandler({}))
@@ -51,6 +52,8 @@ def main():
     parser.add_argument("--password-stdin", action="store_true")
     parser.add_argument("--sip-exporter-offline", action="store_true",
                         help="check the SIP metrics route while its exporter is disabled")
+    parser.add_argument("--collection-metrics", action="store_true",
+                        help="check authorized Node Agent collection counters")
     args = parser.parse_args()
 
     index = request("/", 200, raw=True)
@@ -61,6 +64,8 @@ def main():
     request(NETWORK, 401)
     if args.sip_exporter_offline:
         request(SIP_METRICS, 401)
+    if args.collection_metrics:
+        request(COLLECTION_METRICS, 401)
 
     if args.password_stdin:
         password = sys.stdin.readline().rstrip("\r\n")
@@ -80,6 +85,16 @@ def main():
         if args.sip_exporter_offline:
             detail = json.loads(request(SIP_METRICS, 503, token=token, raw=True))
             check(detail == {"error": "SIP statistics unavailable"}, "Resposta SIP indisponível inesperada")
+        if args.collection_metrics:
+            sample = request(COLLECTION_METRICS, 200, token=token, raw=True)
+            for source in (b"linux", b"media"):
+                values = re.findall(rb'^luminor_sbc_collection_(attempts|failures)_total\{source="' +
+                                    source + rb'"\} ([0-9]+)$', sample, re.MULTILINE)
+                counts = {name: int(value) for name, value in values}
+                check(len(values) == 2 and counts.keys() == {b"attempts", b"failures"} and
+                      counts[b"failures"] <= counts[b"attempts"], "Contadores de coleta ausentes ou inválidos")
+            if args.sip_exporter_offline:
+                check(b'{source="sip"}' not in sample, "Contadores SIP presentes sem exportador ativo")
 
         version = CURRENT.joinpath("COMMIT").read_text().strip()[:12]
         description = f"Demonstração Alpha Lightsail ({version})"
@@ -103,6 +118,8 @@ def main():
         request(NETWORK, 401, token=token)
         if args.sip_exporter_offline:
             request(SIP_METRICS, 401, token=token)
+        if args.collection_metrics:
+            request(COLLECTION_METRICS, 401, token=token)
 
 
 if __name__ == "__main__":

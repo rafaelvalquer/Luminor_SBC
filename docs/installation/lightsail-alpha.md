@@ -118,9 +118,15 @@ O sistema manteve usuários, credenciais, hashes de revisões anteriores e schem
 
 ## Release com API de métricas SIP
 
-A release ativa é `f1ff88f58d5d6524ad42e2fd841731154cb8854f`. O bundle tem SHA-256 `9047e3be14fc67247303bd4fac5f12529edb18203bead4ea4b0e5a7486dab73e`. O CI passou nas duas branches. No Alpha persistente, a rota `/api/v1/sip/metrics` retornou HTTP 503 para a sessão autenticada enquanto o exportador estava desligado e HTTP 401 antes de login e após logout. A instalação validou a revisão de demonstração `#19` e confirmou HTTP 200 em `127.0.0.1:8080` e pelo túnel `127.0.0.1:9090`. [Execução 47955918304](https://github.com/rafaelvalquer/Luminor_SBC/actions/runs/47955918304) · [Execução 47955918922](https://github.com/rafaelvalquer/Luminor_SBC/actions/runs/47955918922)
+A release `f1ff88f58d5d6524ad42e2fd841731154cb8854f` introduziu a API SIP no Alpha persistente. O bundle tem SHA-256 `9047e3be14fc67247303bd4fac5f12529edb18203bead4ea4b0e5a7486dab73e`. O CI passou nas duas branches. No Alpha persistente, a rota `/api/v1/sip/metrics` retornou HTTP 503 para a sessão autenticada enquanto o exportador estava desligado e HTTP 401 antes de login e após logout. A instalação validou a revisão de demonstração `#19` e confirmou HTTP 200 em `127.0.0.1:8080` e pelo túnel `127.0.0.1:9090`. [Execução 47955918304](https://github.com/rafaelvalquer/Luminor_SBC/actions/runs/47955918304) · [Execução 47955918922](https://github.com/rafaelvalquer/Luminor_SBC/actions/runs/47955918922)
 
 O procedimento preservou contas, credenciais, revisões, schema 7, o pacote de configuração `0.1.0-lab18.1+sip1` e as duas engines Luminor `0.1.0-lab18.1`. O snapshot do host conferiu e a fila foi liberada. O backup da release anterior tem SHA-256 `6c40f3ad2625a75abe5551a5ee387f982542eb7448c1620a98ed998d2d673c94` e catálogo legível. A VM tinha 540 MiB disponíveis de 939 MiB, sem swap. O log está em `~/luminor-lab/packages/alpha-f1ff88f58d5d6524ad42e2fd841731154cb8854f/deploy.log`.
+
+## Release com contadores de coleta
+
+A release ativa `02a99aa5eb67f02d536f70b0ea1eb6ceea58270d` usa o bundle SHA-256 `da87d84a967ebda237b3c1c36b6cdfdefbe031ac51ed4f43581df63448c3986f`. O CI passou nas duas branches. A instalação preservou schema 7, contas, credenciais, revisões, configuração e engines. Os snapshots de rede, listeners e serviços conferiram. O backup anterior tem catálogo legível e SHA-256 `d0f554bcecdb36cbbc0eaa6ff5d3b6c75d60ca041398b1002997c43ce9ac3c56`. Após o ensaio, havia 516 MiB de RAM disponíveis e a fila foi liberada. [Execução 182](https://github.com/rafaelvalquer/Luminor_SBC/actions/runs/48061303805) · [Execução 183](https://github.com/rafaelvalquer/Luminor_SBC/actions/runs/48061304358)
+
+Com `--sip-exporter-offline --collection-metrics`, o smoke verificou HTML, JavaScript, login, inventário, revisão `#20`, validação e simulação de `pbx/7000` para `operator_a`. A rota de contadores retornou 200 com sessão e 401 antes do login e após o logout. A rota SIP retornou 503 com o exportador desligado. A API está no loopback e o PostgreSQL usa socket Unix. O relatório em `~/luminor-lab/packages/alpha-02a99aa5eb67f02d536f70b0ea1eb6ceea58270d/deploy.log` tem SHA-256 `4bf086a5d138a302813ac830f1b4d49551200a63df24d6065b6b2fea46a70114`.
 
 ## Coleta de métricas pelo Prometheus
 
