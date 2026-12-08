@@ -4,11 +4,12 @@ import argparse
 from contextlib import ExitStack
 import json
 import os
+import select
 import socket
 import time
 
 from rtpengine_ng import exchange, request
-from sip_cancel import SBC, answer, finish, invite, reply_fields, wire
+from sip_cancel import SBC, answer, cancel_pending, finish, invite, reply_fields, wire
 
 
 def start_call(caller, callee, attempt, retransmit=False):
@@ -358,7 +359,8 @@ def check_rc2_engine_sessions(primary, secondary, optimized, alternate, standard
     assert sessions(22231) == [session]
     rejected.append(reject(secondary, "7000", "Luminor Optimized Engine"))
     assert sessions(22230) == [standard_session]
-    end_busy(primary, alternate, optimized_call, retried)
+    answer(alternate, *retried, "100 Trying")
+    cancelled = cancel_pending(primary, alternate, optimized_call, retried)
     assert sessions(22231) == []
     admitted(primary, optimized, attempt(primary, "7000"))
     assert sessions(22230) == [standard_session]
@@ -379,7 +381,26 @@ def check_rc2_engine_sessions(primary, secondary, optimized, alternate, standard
     assert len(sessions(22231)) == 1
     end_busy(winner[0], optimized, winner[1], raced)
     assert sessions(22230) == sessions(22231) == []
+
+    start = time.monotonic()
+    timed_out = attempt(primary, "7001")
+    timed_out_invite, _ = start_call(primary, standard, timed_out)
+    timeout_session, = sessions(22230)
+    rejected.append(reject(secondary, "7001", "Standard Engine"))
+    finish(primary, timed_out, 408)
+    elapsed = time.monotonic() - start
+    assert elapsed < 10 and sessions(22230) == sessions(22231) == []
+    # Consume queued retransmissions from the trunk that deliberately stayed silent.
+    timed_out_fields = reply_fields(timed_out_invite)
+    while select.select([standard], [], [], 0)[0]:
+        fields = reply_fields(standard.recv(8192))
+        assert fields["call-id"] == timed_out_fields["call-id"]
+    admitted(secondary, standard, attempt(secondary, "7001"))
+    assert sessions(22230) == sessions(22231) == []
+
     print(json.dumps({"case": "rc2-engine-sessions", "retry_session": session,
+                      "cancelled_alternate_call_id": cancelled,
+                      "timeout_session": timeout_session, "sip_timeout_s": round(elapsed, 3),
                       "rejected_call_ids": rejected, "readmitted_both": True,
                       "parallel_optimized_admissions": 1}))
 
@@ -406,7 +427,7 @@ def main():
         for address in addresses:
             endpoint = stack.enter_context(socket.socket(socket.AF_INET, socket.SOCK_DGRAM))
             endpoint.bind((address, 5060))
-            endpoint.settimeout(5 if args.timeout else 2)
+            endpoint.settimeout(6 if args.rc2_engine_sessions else 5 if args.timeout else 2)
             sockets.append(endpoint)
         primary, secondary, callee = sockets
         primary.connect(SBC)

@@ -69,6 +69,54 @@ def check_session_capacity(caller, category, caller_user="lab"):
     print(f"PASS: pending retry retained the {category} slot and media session {active[0]}", flush=True)
 
 
+def cancel_pending(caller, callee, attempt, pending):
+    _, headers, uri, call_id = attempt
+    invite, peer = pending
+    original_to = reply_fields(attempt[0])["to"]
+    caller.send(wire([f"CANCEL {uri} SIP/2.0", *headers, original_to, "CSeq: 1 CANCEL"]))
+    for _ in range(8):
+        pending, peer = callee.recvfrom(8192)
+        if pending.startswith(b"CANCEL "):
+            break
+    else:
+        raise RuntimeError("callee did not receive CANCEL")
+    original = reply_fields(invite)
+    cancelled = reply_fields(pending)
+    if (cancelled["call-id"] != original["call-id"] or
+            cancelled["via"] != original["via"] or
+            cancelled["cseq"] != original["cseq"].replace("INVITE", "CANCEL")):
+        raise RuntimeError("CANCEL did not target the pending egress INVITE transaction")
+    answer(callee, pending, peer, "200 OK", tag=True)
+    answer(callee, invite, peer, "487 Request Terminated", tag=True)
+    received = set()
+    for _ in range(12):
+        response = caller.recv(8192)
+        fields = reply_fields(response)
+        if fields["call-id"].lower() != call_id.lower():
+            continue
+        code = int(response.split(b" ", 2)[1])
+        if code == 200 and fields["cseq"] == "CSeq: 1 CANCEL":
+            received.add("cancel")
+        if code == 487 and fields["cseq"] == "CSeq: 1 INVITE" and "invite" not in received:
+            received.add("invite")
+            caller.send(wire([f"ACK {uri} SIP/2.0", *headers, fields["to"], "CSeq: 1 ACK"]))
+        if received == {"cancel", "invite"}:
+            break
+    if received != {"cancel", "invite"}:
+        raise RuntimeError(f"incomplete caller transaction: {received}")
+    for _ in range(8):
+        packet, _ = callee.recvfrom(8192)
+        if packet.startswith(b"ACK "):
+            ack = reply_fields(packet)
+            if (ack["call-id"] != original["call-id"] or ack["via"] != original["via"] or
+                    ack["cseq"] != original["cseq"].replace("INVITE", "ACK")):
+                raise RuntimeError("egress ACK did not match the rejected INVITE transaction")
+            break
+    else:
+        raise RuntimeError("callee did not receive ACK for the 487")
+    return original["call-id"].split(":", 1)[1].strip()
+
+
 def cancel_call(callee_ip, number="7000", before_cancel=None, expected_payload=None, *, caller_user="lab"):
     uri = f"sip:{number}@{SBC[0]}:{SBC[1]}"
     identifier = uuid.uuid4().hex
@@ -84,8 +132,9 @@ def cancel_call(callee_ip, number="7000", before_cancel=None, expected_payload=N
         callee.bind((callee_ip, 5060))
         caller.settimeout(5)
         callee.settimeout(5)
-        caller.send(wire([f"INVITE {uri} SIP/2.0", via, source, original_to, call_id, "CSeq: 1 INVITE",
-                          "Max-Forwards: 70", f"Contact: <sip:lab@{CALLER[0]}:5060>", "Content-Type: application/sdp"], sdp))
+        packet = wire([f"INVITE {uri} SIP/2.0", via, source, original_to, call_id, "CSeq: 1 INVITE",
+                          "Max-Forwards: 70", f"Contact: <sip:lab@{CALLER[0]}:5060>", "Content-Type: application/sdp"], sdp)
+        caller.send(packet)
         invite, peer = callee.recvfrom(8192)
         if not invite.startswith(b"INVITE ") or f"c=IN IP4 {SBC[0]}\r\n".encode() not in invite:
             raise RuntimeError("callee did not receive a media-anchored initial INVITE")
@@ -99,48 +148,8 @@ def cancel_call(callee_ip, number="7000", before_cancel=None, expected_payload=N
             raise RuntimeError("expected a provisional response for the pending INVITE")
         if before_cancel is not None:
             before_cancel(caller)
-        caller.send(wire([f"CANCEL {uri} SIP/2.0", via, source, original_to, call_id, "CSeq: 1 CANCEL", "Max-Forwards: 70"]))
-        for _ in range(8):
-            pending, peer = callee.recvfrom(8192)
-            if pending.startswith(b"CANCEL "):
-                break
-        else:
-            raise RuntimeError("callee did not receive CANCEL")
-        original = reply_fields(invite)
-        cancelled = reply_fields(pending)
-        if (cancelled["call-id"] != original["call-id"] or
-                cancelled["via"] != original["via"] or
-                cancelled["cseq"] != original["cseq"].replace("INVITE", "CANCEL")):
-            raise RuntimeError("CANCEL did not target the pending egress INVITE transaction")
-        answer(callee, pending, peer, "200 OK", tag=True)
-        answer(callee, invite, peer, "487 Request Terminated", tag=True)
-        received = set()
-        for _ in range(12):
-            response = caller.recv(8192)
-            if reply_fields(response)["call-id"].lower() != call_id.lower():
-                continue
-            code = int(response.split(b" ", 2)[1])
-            if code == 200 and reply_fields(response)["cseq"] == "CSeq: 1 CANCEL":
-                received.add("cancel")
-            if code == 487 and reply_fields(response)["cseq"] == "CSeq: 1 INVITE" and "invite" not in received:
-                received.add("invite")
-                caller.send(wire([f"ACK {uri} SIP/2.0", via, source, reply_fields(response)["to"], call_id,
-                                  "CSeq: 1 ACK", "Max-Forwards: 70"]))
-            if received == {"cancel", "invite"}:
-                break
-        if received != {"cancel", "invite"}:
-            raise RuntimeError(f"incomplete caller transaction: {received}")
-        for _ in range(8):
-            packet, _ = callee.recvfrom(8192)
-            if packet.startswith(b"ACK "):
-                ack = reply_fields(packet)
-                if (ack["call-id"] != original["call-id"] or ack["via"] != original["via"] or
-                        ack["cseq"] != original["cseq"].replace("INVITE", "ACK")):
-                    raise RuntimeError("egress ACK did not match the rejected INVITE transaction")
-                break
-        else:
-            raise RuntimeError("callee did not receive ACK for the 487")
-    return original["call-id"].split(":", 1)[1].strip()
+        return cancel_pending(caller, callee, (packet, [via, source, call_id, "Max-Forwards: 70"], uri, call_id),
+                              (invite, peer))
 
 
 if __name__ == "__main__":

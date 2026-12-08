@@ -127,13 +127,27 @@ O OpenSIPS reserva a vaga em uma única operação junto às quotas de trunk, IP
 
 O ensaio `lab/verify-rc2-engine-sessions.sh ARCHIVE SHA256SUMS OPENSIPS_MODULES NEW_OUTPUT` usou o Debian 13.7 amd64 sem rede externa, OpenSIPS 3.6.10 e dois RTPengines 12.5.1.31-1 com os ELFs RC.2. Execute no mesmo ambiente isolado da prova de G.729, montando também o módulo candidato. Com teto unitário em cada engine, duas chamadas pendentes coexistiram, uma por conjunto. Quatro tentativas recusadas por quota receberam SIP 503 e nenhuma gerou INVITE no tronco. Na disputa de dois INVITEs pela vaga livre da Optimized, um foi admitido. A vaga permaneceu ocupada no retry após um 503 do tronco primário, com o mesmo ID de sessão NG. Cada engine aceitou nova chamada após 486 e terminou com a lista NG vazia.
 
-O módulo candidato passou no parser e a inicialização real recusou 15 configurações inválidas. Em um ensaio adicional no OpenSIPS com três processos de recepção, a quinta quota saturada deixou as quatro anteriores disponíveis, e o abort permitiu nova reserva. A revisão independente aprovou o ownership e a seção crítica do diff. A cobertura dedicada de CANCEL, BYE e timeout e a medição de custo do vetor na admissão seguem pendentes. Medições de capacidade continuam reservadas à bancada apropriada. [OpenSIPS 3.6.10 e limite de argumentos](https://github.com/OpenSIPS/opensips/blob/3.6.10/action.c#L1015-L1018)
+O módulo candidato passou no parser e a inicialização real recusou 15 configurações inválidas. Em um ensaio adicional no OpenSIPS com três processos de recepção, a quinta quota saturada deixou as quatro anteriores disponíveis, e o abort permitiu nova reserva. A revisão independente aprovou o ownership e a seção crítica do diff. A medição de custo do vetor na admissão segue pendente. Medições de capacidade continuam reservadas à bancada apropriada. [OpenSIPS 3.6.10 e limite de argumentos](https://github.com/OpenSIPS/opensips/blob/3.6.10/action.c#L1015-L1018)
 
 | Evidência local | SHA-256 |
 | --- | --- |
 | `.worktrees/rc2-private-artifact/engine-quota-final/call.pcap` | `63521694a0dbfbb6f23ffb764b221fd1b346c810e73c4153621d81033897a256` |
 | `.worktrees/rc2-private-artifact/engine-quota-final/result.json` | `75cc8eac4c37861e3c0719cb2fb573f5149aa6bcedf79577f92a0a65fc024e6c` |
 | `.worktrees/rc2-vector-local-build/b2b_logic.so` | `d00ffd1fd6dfe111d961a2ff3a3600782bacb44aef53e6504dbe5f8c4e541db0` |
+
+### Liberação de vagas de sessão
+
+O mesmo runner passou com uma chamada SIPp PCMA pela Optimized, usando o módulo candidato da tabela acima. Durante o áudio, as duas pernas tinham pacotes na consulta NG e outra chamada recebeu 503. Após o BYE e sua resposta 200, as listas dos dois daemons ficaram vazias e a próxima chamada Optimized foi admitida. Cada ponta recebeu 200 pacotes sem lacunas ou duplicatas. Os tons esperados de 440 e 880 Hz passaram nas 20 janelas de cada ponta.
+
+Na Optimized, o CANCEL alcançou a tentativa alternativa após o 503 do primário. A verificação correlacionou o CANCEL e o ACK ao INVITE de egresso e confirmou 200 para o CANCEL e 487 para o INVITE na origem. A Standard manteve sua chamada independente. No caso de timeout, o tronco Standard ficou silencioso e a origem recebeu 408 após 2,934 s, com `fr_timeout=3` no perfil de teste. Uma nova tentativa foi admitida após cada encerramento. O ensaio completo registrou seis recusas por quota sem INVITE de saída, zero sessões ao final e ausência de underflow no log do CAC. [Encerramento SIP e CANCEL](https://www.rfc-editor.org/rfc/rfc3261.html#section-9.2)
+
+O log repetiu o erro preexistente `setting PV failed` no local route para perfis sem flags. O setter do OpenSIPS 3.6.10 limpa o valor em caso de atribuição nula e retorna erro nessa ramificação. Os sinais, a afinidade, as respostas e a limpeza observadas passaram nesse cenário. [Implementação fixada do setter](https://github.com/OpenSIPS/opensips/blob/3.6.10/modules/rtp_relay/rtp_relay.c#L667-L725)
+
+| Evidência em `.worktrees/rc2-private-artifact/engine-lifecycle-final` | SHA-256 |
+| --- | --- |
+| `call.pcap` | `1510650dfbfd365929c73ac78625d6100c4664ef67113637da13ca26aa7c1c1e` |
+| `result.json` | `635cb392b9d39368b301ff6983847ac70af9bec8bbf48cfc09ec2ca8b93e461c` |
+| `bye-quota.json` | `5666a6a2aff294231153ea4de3c196b55b1596e892268d66c934d34d9084776a` |
 
 ## Contrato administrativo de rascunho
 
