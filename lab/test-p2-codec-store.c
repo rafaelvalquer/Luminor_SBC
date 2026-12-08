@@ -514,4 +514,5 @@ void luminor_test_codec_store_prepare(void) {
 	test_codec_negotiation(0, 0, false);
 	test_codec_negotiation(8, 8, true);
 	puts("PASS: planned offer and answer matched all four G.711/G.729 conversion directions");
+	test_multisection_negotiation();
 }

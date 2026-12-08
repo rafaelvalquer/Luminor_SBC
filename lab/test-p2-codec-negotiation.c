@@ -22,8 +22,10 @@ static bool test_codec_pass(struct codec_direction_plan *pending,
 		struct call_media *receiver, struct call_media *sink, const sdp_ng_flags *flags)
 {
 	struct codec_direction_plan next = {0};
-	if (!codec_direction_plan_build_after(&next, receiver, sink,
-			(struct codec_route_policy) { .flags = flags }, pending))
+	if (!codec_direction_plan_build_after(&next, receiver, sink, (struct codec_route_policy) {
+			.flags = flags,
+			.ptime_override = MEDIA_ISSET(receiver, PTIME_OVERRIDE) || MEDIA_ISSET(sink, PTIME_OVERRIDE),
+	}, pending))
 		return false;
 	codec_store_cleanup(&receiver->codecs);
 	codec_store_cleanup(&sink->codecs);
@@ -37,6 +39,30 @@ static bool test_codec_pass(struct codec_direction_plan *pending,
 	codec_direction_plan_clear(pending);
 	*pending = next;
 	return true;
+}
+
+static void test_plan_offer(struct codec_direction_plan *inbound, struct call_media *callee,
+		struct call_media *caller, struct codec_store *in, sdp_ng_flags *flags)
+{
+	luminor_codec_offer_prepare(callee, caller, in, flags);
+	g_assert_true(test_codec_pass(inbound, callee, caller, flags));
+	codec_tracker_update(&callee->codecs, in);
+	g_assert_true(test_codec_pass(inbound, callee, caller, flags));
+}
+
+static void test_plan_answer(struct codec_direction_plan *inbound, struct codec_direction_plan *outbound,
+		struct call_media *callee, struct call_media *caller, struct codec_store *in,
+		sdp_ng_flags *flags, bool filter_offer)
+{
+	luminor_codec_answer_prepare(callee, in, flags, filter_offer);
+	g_assert_true(test_codec_pass(inbound, callee, caller, NULL));
+	codec_store_answer_working(&caller->codecs, &callee->codecs, flags,
+			(struct codec_store_args) {0}, NULL, codec_direction_plan_resolve, inbound);
+	g_assert_true(test_codec_pass(outbound, caller, callee, flags));
+	codec_tracker_update(&caller->codecs, NULL);
+	codec_tracker_update(&callee->codecs, NULL);
+	g_assert_true(test_codec_pass(outbound, caller, callee, flags));
+	g_assert_true(test_codec_pass(inbound, callee, caller, NULL));
 }
 
 static void test_compare_route(struct codec_direction_plan *plan, struct call_media *receiver,
@@ -104,10 +130,7 @@ static void test_codec_negotiation(int caller_pt, int callee_pt, bool optional_g
 	__auto_type old_player = rtpe_config.use_audio_player;
 	rtpe_config.use_audio_player = UAP_ON_DEMAND;
 
-	luminor_codec_offer_prepare(&staged[CALLEE], &staged[CALLER], &offer[0].codecs, &offer_flags);
-	g_assert_true(test_codec_pass(&inbound, &staged[CALLEE], &staged[CALLER], &offer_flags));
-	codec_tracker_update(&staged[CALLEE].codecs, &offer[0].codecs);
-	g_assert_true(test_codec_pass(&inbound, &staged[CALLEE], &staged[CALLER], &offer_flags));
+	test_plan_offer(&inbound, &staged[CALLEE], &staged[CALLER], &offer[0].codecs, &offer_flags);
 	codecs_offer_answer(&live[CALLEE], &live[CALLER], &offer[1], &offer_flags);
 	test_compare_codec_store(&staged[CALLER].codecs, &live[CALLER].codecs);
 	test_compare_codec_store(&staged[CALLEE].codecs, &live[CALLEE].codecs);
@@ -117,15 +140,8 @@ static void test_codec_negotiation(int caller_pt, int callee_pt, bool optional_g
 		test_compare_route(&inbound, &live[CALLEE], &live[CALLER], 18, caller_pt);
 	}
 
-	luminor_codec_answer_prepare(&staged[CALLEE], &answer[0].codecs, &answer_flags, true);
-	g_assert_true(test_codec_pass(&inbound, &staged[CALLEE], &staged[CALLER], NULL));
-	codec_store_answer_working(&staged[CALLER].codecs, &staged[CALLEE].codecs, &answer_flags,
-			(struct codec_store_args) {0}, NULL, codec_direction_plan_resolve, &inbound);
-	g_assert_true(test_codec_pass(&outbound, &staged[CALLER], &staged[CALLEE], &answer_flags));
-	codec_tracker_update(&staged[CALLER].codecs, NULL);
-	codec_tracker_update(&staged[CALLEE].codecs, NULL);
-	g_assert_true(test_codec_pass(&outbound, &staged[CALLER], &staged[CALLEE], &answer_flags));
-	g_assert_true(test_codec_pass(&inbound, &staged[CALLEE], &staged[CALLER], NULL));
+	test_plan_answer(&inbound, &outbound, &staged[CALLEE], &staged[CALLER],
+			&answer[0].codecs, &answer_flags, true);
 	codecs_offer_answer(&live[CALLER], &live[CALLEE], &answer[1], &answer_flags);
 
 	test_compare_codec_store(&staged[CALLER].codecs, &live[CALLER].codecs);

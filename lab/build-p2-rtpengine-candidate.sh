@@ -41,7 +41,8 @@ install -m 0755 daemon/rtpengine "$out/rtpengine"
 if [[ ${3:-} == --test-codec-store ]]; then
     # Instrument only the separately linked upstream test executable.
     cat "$repo/lab/rtpengine-codec-snapshot.c" "$repo/lab/rtpengine-codec-direction.c" \
-        "$repo/lab/test-p2-codec-negotiation.c" "$repo/lab/test-p2-codec-store.c" >> daemon/codec.c
+        "$repo/lab/test-p2-codec-negotiation.c" "$repo/lab/test-p2-codec-multisection.c" \
+        "$repo/lab/test-p2-codec-store.c" >> daemon/codec.c
     cat "$repo/lab/test-p2-codec-offer.c" "$repo/lab/test-p2-ng-dialogue.c" \
         "$repo/lab/test-p2-ng-media.c" >> daemon/call.c
     cat "$repo/lab/test-p2-codec-quota.c" >> t/test-transcode.c
@@ -66,4 +67,5 @@ if [[ ${3:-} == --test-codec-store ]]; then
     grep -Fx 'PASS: codec quota preserved atomic acquisition, rollback and concurrent readmission' "$out/test-transcode.log"
     grep -Fx 'PASS: NG dialogue planning preserved branches until application' "$out/test-transcode.log"
     grep -Fx 'PASS: NG media selection and RTP context matched applied media' "$out/test-transcode.log"
+    grep -Fx 'PASS: multi-section conversion demand stayed atomic and matched installed media' "$out/test-transcode.log"
 fi

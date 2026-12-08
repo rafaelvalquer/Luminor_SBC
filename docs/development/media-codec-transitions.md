@@ -238,6 +238,16 @@ Em Debian 13 amd64 offline, o runner final concluiu 405 verificações upstream 
 
 A próxima integração precisa manter os índices privados de MID e as cópias de codecs entre seções, na ordem do SDP. A seleção de uma seção isolada pode perder efeitos das anteriores. A ativação da quota por conversão deve usar todas as mídias e ramos afetados e distinguir explicitamente os gateways que exigem outro plano.
 
+### Demanda de conversão em várias seções SDP
+
+A fixture multisseção mantém dois grafos privados. A preparação usa os índices MID e os stores de trabalho. O grafo de referência aplica a inicialização de mídia e `codecs_offer_answer`. O vetor soma as classes das rotas primárias de cada par ordenado de mídias. PTs alternativos do mesmo codec entram uma vez na mesma classe. PCMA e PCMU continuam em classes distintas mesmo quando compartilham o encoder G.729. [Contrato de CAC por fluxo](../architecture/adaptive-media-engine.md)
+
+A oferta prepara quatro mídias independentes. Duas pedem PCMA ↔ G.729, uma pede PCMU ↔ G.729 e outra mantém G.729 nas duas pernas. O teste ocupa a classe PCMU → G.729 em outra reserva e verifica a recusa da resposta sem alterar o vetor inteiro do pool nem instalar os handlers de resposta. Após a liberação, verifica a aplicação e compara as classes contra as subscrições e handlers reais das quatro mídias. Na direção de teste separada, os PTs 8 e 96 representam PCMA e dividem o mesmo encoder com PCMU. O vetor conta uma classe PCMA → G.729 e uma classe PCMU → G.729.
+
+O runner `--test-codec-store` em Debian 13 amd64 offline concluiu 405 verificações upstream e 15 fixtures com UBSan. A demanda final foi de duas unidades PCMA → G.729, duas G.729 → PCMA, uma PCMU → G.729 e uma G.729 → PCMU. A quarta mídia teve passthrough PT18 nos dois sentidos e zero unidades. A revisão independente verificou asserções de preservação do vetor, da ponte e da identidade do encoder. O log `.worktrees/rtpengine-planner-source/codec-multisection-verified-test-transcode.log` tem SHA-256 `39bc62bcaf20c2acc3a905a1493f54266875e90c7d57fbba7e6fa3849f56fa9d`.
+
+O fluxo desta fixture usa o pool antes de aplicar oferta e resposta no grafo de referência. No daemon de produção, a integração ainda precisa reconciliar pares de mídia substituídos, branches e falhas de publicação de SDP antes de usar essas cobranças em comandos NG.
+
 Execute em Debian 13.7 amd64 com iproute2, Python 3 e o binário lab25.2 extraído. Execute o seguinte a partir da raiz do checkout, em um namespace novo e isolado. O caminho absoluto do binário deve ser informado em `RTPENGINE_BIN`.
 
 ```bash

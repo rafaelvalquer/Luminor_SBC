@@ -1,5 +1,46 @@
 /* Appended to call.c only for the native test executable. */
 void luminor_test_ng_media(void);
+void luminor_test_media_graph_init(call_t *, struct call_monologue *legs[2]);
+void luminor_test_media_graph_clear(call_t *);
+void luminor_test_media_pair(struct call_monologue *sender, struct call_monologue *recipient,
+		struct stream_params *, sdp_ng_flags *, GHashTable *mid_sender, GHashTable *mid_recipient,
+		struct call_media *media[2], bool detached);
+
+void luminor_test_media_graph_init(call_t *call, struct call_monologue *legs[2]) {
+	call->tags = tags_ht_new();
+	call->viabranches = tags_ht_new();
+	call->labels = labels_ht_new();
+	mutex_init(&call->buffer_lock);
+	call_buffer_init(&call->buffer);
+	rwlock_init(&call->master_lock);
+	rwlock_lock_w(&call->master_lock);
+	legs[0] = __monologue_create(call);
+	legs[1] = __monologue_create(call);
+}
+
+void luminor_test_media_graph_clear(call_t *call) {
+	rwlock_unlock_w(&call->master_lock);
+	__call_free(call);
+}
+
+/* Both graphs are private to the fixture. The reference runs the live initializer. */
+void luminor_test_media_pair(struct call_monologue *sender, struct call_monologue *recipient,
+		struct stream_params *sp, sdp_ng_flags *flags, GHashTable *mid_sender, GHashTable *mid_recipient,
+		struct call_media *media[2], bool detached)
+{
+	media[1] = __get_media(recipient, sp, flags, 0, mid_recipient);
+	media[0] = __get_media(sender, sp, flags, 0, mid_sender);
+	if (!call_get_media_subscription(media[1]->media_subscribers_ht, media[0]) &&
+			!call_get_media_subscription(media[0]->media_subscribers_ht, media[1]))
+		__subscribe_medias_both_ways(media[1], media[0]);
+	if (!detached) {
+		__media_init_from_flags(media[0], media[1], sp, flags);
+		return;
+	}
+	__update_media_transport(media[1], media[0], sp, flags);
+	__update_media_ptime(media[1], media[0], sp, flags);
+	__update_media_id(media[1], media[0], sp, flags);
+}
 
 static void test_select_media_by_mid(void) {
 	struct call_media first = { .type_id = MT_AUDIO, .index = 1, .media_id = STR_CONST_INIT("a") };
