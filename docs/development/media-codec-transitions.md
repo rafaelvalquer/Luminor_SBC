@@ -286,6 +286,25 @@ O teste nativo compilado com UBSan e `halt_on_error=1` passou em 405 verificaç�
 | `ng-codec-preflight-release-control.pcap` | `2eb9acc61afb81a3ad13d2405a3f64aff017bcdca66ea60cdfe54bf837e7dc19` |
 | `codec-preflight-verified-test-transcode.log` | `4f00b2f5710b24c3f0ed93e537988483bf24e8c732cc105eff894d36e70a8329` |
 
+### Projeção das conversões instaladas por chamada
+
+O patch `12.5.1.31-project-call-codec-usage.patch` acrescenta `codec-call-plan: 1` a `offer` e `answer`. A resposta informa `scope=call` e, quando `status=prepared`, prevê as quatro classes que `query` com `codec-usage: 1` observará após a aplicação bem-sucedida. O diagnóstico de seções da mensagem continua disponível em `codec-plan`, com escopo `request-media`.
+
+Com o `master_lock` em escrita, o planejador seleciona as mídias, recalcula os pares afetados e usa o mesmo enumerador da consulta para conservar os pares disjuntos. Após reoferta, os handlers retidos são contados pelos PTs do store previsto e pela nova direção de mídia. Porta zero retira os dois sockets da seção. Para um novo par bilateral, o cálculo acompanha a remoção das assinaturas de oferta e resposta anteriores. O resultado global fica indisponível quando uma assinatura sobrevivente das mídias em negociação ou uma topologia com múltiplos pares de sockets exige modelagem adicional. A revisão independente conferiu a ordem das assinaturas, os sockets e a vida útil das referências emprestadas. [Fluxo upstream fixado](https://github.com/sipwise/rtpengine/blob/mr12.5.1.31/daemon/call.c)
+
+O vetor representa a mídia instalada após sucesso. A reserva precisa manter separadamente a demanda confirmada e a de negociações pendentes. A aplicação seção por seção pode instalar uma rota nova antes de retirar outra da mesma classe, mesmo quando o total inicial e o final coincidem. O gate de admissão deve cobrir esse pico e as falhas em estados intermediários. Uma falha tardia de aplicação ou reescrita de SDP exige reconciliar o grafo real antes de liberar ou confirmar capacidade. A opção diagnóstica não ativa a reserva das quatro classes.
+
+Em Debian 13 amd64 offline, `lab/check-p2-codec-usage.py --plan --call-plan` comparou 19 ofertas ou respostas com `query` logo após cada aplicação. Passaram porta zero, HOLD e retomada, troca de ramo preservando um par independente e retirada do PT 8 em uma reoferta. O monitor criado por `subscribe request` tornou indisponível o total de uma oferta que alterava a mídia monitorada. Uma oferta ao par independente permaneceu verificável. O candidato anterior `c873c0a` falhou na asserção do novo campo, como esperado.
+
+Com `UBSAN_OPTIONS=halt_on_error=1`, passaram 405 verificações upstream, 16 casos locais e a regressão de controle sem ambos os campos diagnósticos. Os daemons permaneceram ativos e sem avisos do UBSan. As 16 respostas SDP comuns às duas capturas coincidiram após normalizar portas RTP e RTCP dinâmicas. Quatro chamadas SIPp PCMA ↔ G.729 e PCMU ↔ G.729 nas duas variantes também passaram, com 20 de 20 janelas de tom por ponta. Os registros SIPp estão em `.worktrees/rc2-private-artifact/call-plan-final-PCMA` e `call-plan-final-PCMU`.
+
+| Artefato em `.worktrees/rtpengine-planner-source` | SHA-256 |
+|---|---|
+| `rtpengine-codec-call-plan-final` | `aa0d901b83213e733dbca854eee033d746a2e5e28484e4bcb762ed2558ce725d` |
+| `ng-codec-call-plan-final.pcap` | `59695bf13b088f7dcfdb5c71ed952a0690eced3c5528b5b11426e2584db311a6` |
+| `ng-codec-call-plan-final-control.pcap` | `9b0e75dbfd552dacb0f45ab1fe32d12b6a89717d5e1fc5f35fb1fb543df6d90a` |
+| `codec-call-plan-final-test-transcode.log` | `a7e8da9b8bd3e92e42fe5f3d5ad73317c083611ade99f7fae222fc72ea9d6e49` |
+
 ### Inserção em lista vazia e serialização de strings vazias
 
 O patch `12.5.1.31-null-list-and-empty-json-string.patch` parte do código Sipwise 12.5.1.31, licenciado sob GPL-3.0-or-later com exceção OpenSSL. O binário instrumentado de `8399b9c` encerrou no primeiro `offer` com `UBSAN_OPTIONS=halt_on_error=1`. A criação inicial de sessão e strings vazias no NG são operações normais. A correção mantém `NULL` como argumento da GLib para lista ou posição de inserção ausente e mantém o byte terminador ao serializar chaves e valores JSON vazios. A revisão confirmou que o nó continua embutido na chamada e que as referências, a ordem da lista e os locks do iterador permanecem válidos. [Lista tipada no upstream](https://github.com/sipwise/rtpengine/blob/mr12.5.1.31/lib/containers.h) · [Serializador fixado](https://github.com/sipwise/rtpengine/blob/mr12.5.1.31/daemon/bencode.c)

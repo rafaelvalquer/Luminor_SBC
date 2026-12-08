@@ -1,0 +1,330 @@
+diff --git a/daemon/call.c b/daemon/call.c
+--- a/daemon/call.c
++++ b/daemon/call.c
+@@ -2977,9 +2977,52 @@
+ 	return codec_store_snapshot(&staged->codecs, &active->codecs, staged);
+ }
+ 
+-bool call_plan_codec_usage(const struct call_dialogue_plan *dialogue, const sdp_streams_q *streams,
+-		sdp_ng_flags *flags, struct codec_quota_vector *usage)
++static bool codec_plan_ordinary_subscription(const struct media_subscription *sub) {
++	return sub && sub->attrs.offer_answer && !sub->attrs.egress && !sub->attrs.rtcp_only;
++}
++
++/* Existing pairs are retained. For a new pair, upstream removes the previous O/A
++ * subscriptions from both endpoints before rebuilding the sinks. */
++static bool codec_plan_pair_supported(struct call_media *sender, struct call_media *recipient) {
++	const struct media_subscription *forward = sender && recipient
++		? call_get_media_subscription(sender->media_subscribers_ht, recipient) : NULL;
++	const struct media_subscription *reverse = sender && recipient
++		? call_get_media_subscription(recipient->media_subscribers_ht, sender) : NULL;
++	bool existing = forward || reverse;
++	if (existing && (!codec_plan_ordinary_subscription(forward) || !codec_plan_ordinary_subscription(reverse)))
++		return false;
++
++	struct call_media *pair[] = { sender, recipient };
++	for (unsigned int i = 0; i < G_N_ELEMENTS(pair); i++) {
++		struct call_media *media = pair[i];
++		if (!media)
++			continue;
++		if (existing) {
++			if (media->media_subscribers.length != 1 || media->media_subscriptions.length != 1)
++				return false;
++			continue;
++		}
++		for (const subscription_list *link = media->media_subscribers.head; link; link = link->next) {
++			if (!codec_plan_ordinary_subscription(link->data))
++				return false;
++		}
++		for (const subscription_list *link = media->media_subscriptions.head; link; link = link->next) {
++			const struct media_subscription *sub = link->data;
++			/* Removal is driven by outgoing O/A subscriptions. */
++			if (!codec_plan_ordinary_subscription(sub)
++					|| !codec_plan_ordinary_subscription(call_get_media_subscription(
++						media->media_subscribers_ht, sub->media)))
++				return false;
++		}
++	}
++	return true;
++}
++
++bool call_plan_codec_usage(const call_t *call, const struct call_dialogue_plan *dialogue,
++		const sdp_streams_q *streams, sdp_ng_flags *flags, struct codec_quota_vector *usage,
++		struct codec_quota_vector *installed, bool *has_installed)
+ {
++	*has_installed = false;
+ 	/* Only project modeled media behavior. Other requests still use normal NG processing. */
+ 	if (rtpe_config.use_audio_player != UAP_ON_DEMAND
+ 			|| (flags->audio_player != AP_DEFAULT && flags->audio_player != AP_OFF)
+@@ -2994,7 +3037,9 @@
+ 	call_t scratch = {0};
+ 	mutex_init(&scratch.buffer_lock);
+ 	call_buffer_init(&scratch.buffer);
+-	struct codec_quota_vector projected = {0};
++	struct codec_quota_vector projected = {0}, changed = {0};
++	g_autoptr(GHashTable) replaced = installed ? g_hash_table_new(g_direct_hash, g_direct_equal) : NULL;
++	bool project_installed = installed != NULL;
+ 	struct call_monologue *active_legs[2] = { dialogue->sender, dialogue->recipient };
+ 	struct call_monologue staged_legs[2] = {0};
+ 	GHashTable *mid[2], *used[2];
+@@ -3028,13 +3073,22 @@
+ 				break;
+ 			}
+ 		}
++		if (ok && project_installed) {
++			project_installed = (!sp->rtp_endpoint.port || sp->num_ports <= 2)
++				&& codec_plan_pair_supported(active[0], active[1]);
++			for (unsigned int i = 0; i < 2; i++) {
++				if (active[i])
++					g_hash_table_add(replaced, active[i]);
++			}
++		}
+ 		/* A disabled section will have no forwarding sockets after installation. */
+ 		if (ok && sp->rtp_endpoint.port) {
+ 			__update_media_transport(&staged[1], &staged[0], sp, flags);
+ 			__update_media_ptime(&staged[1], &staged[0], sp, flags);
+ 			ok = proto_is_rtp(staged[0].protocol) && proto_is_rtp(staged[1].protocol)
+ 				&& codec_store_snapshot(&incoming, &sp->codecs, NULL)
+-				&& codec_plan_section(&projected, staged, active, &incoming, sp, flags);
++				&& codec_plan_section(&projected, project_installed ? &changed : NULL,
++						staged, active, &incoming, sp, flags);
+ 		}
+ 		codec_store_cleanup(&incoming);
+ 		codec_store_cleanup(&staged[1].codecs);
+@@ -3051,6 +3105,12 @@
+ 	mutex_destroy(&scratch.buffer_lock);
+ 	if (ok)
+ 		*usage = projected;
++	*has_installed = ok && project_installed;
++	if (*has_installed) {
++		codec_call_usage_excluding(call, replaced, installed);
++		for (unsigned int i = CODEC_QUOTA_PCMA_TO_G729; i < CODEC_QUOTA_CLASSES; i++)
++			installed->units[i] += changed.units[i];
++	}
+ 	return ok;
+ }
+ 
+diff --git a/daemon/call_interfaces.c b/daemon/call_interfaces.c
+--- a/daemon/call_interfaces.c
++++ b/daemon/call_interfaces.c
+@@ -2056,6 +2056,7 @@
+ 						STR_FMT(&s));
+ 			break;
+ 		case CSH_LOOKUP("codec-plan"):
++		case CSH_LOOKUP("codec-call-plan"):
+ 			// Consumed by the offer/answer command handler.
+ 			break;
+ 		default:
+@@ -2190,6 +2191,16 @@
+ }
+ 
+ static void ng_write_codec_vector(bencode_item_t *, const struct codec_quota_vector *);
++
++static void ng_write_codec_plan(bencode_item_t *output, const char *key, const char *scope,
++		const struct codec_quota_vector *usage)
++{
++	bencode_item_t *plan = bencode_dictionary_add_dictionary(output, key);
++	bencode_dictionary_add_string(plan, "scope", scope);
++	bencode_dictionary_add_string(plan, "status", usage ? "prepared" : "unavailable");
++	if (usage)
++		ng_write_codec_vector(plan, usage);
++}
+ 
+ static const char *call_offer_answer_ng(ng_buffer *ngbuf, bencode_item_t *input,
+ 		bencode_item_t *output, enum call_opmode opmode, const char* addr,
+@@ -2295,9 +2306,12 @@
+ 	}
+ 
+ 	bool want_codec_plan = bencode_dictionary_get_int_str(input, "codec-plan", 0) != 0;
+-	struct codec_quota_vector codec_plan;
+-	bool has_codec_plan = want_codec_plan && dtmf_get_block_mode(call, NULL) == BLOCK_DTMF_OFF
+-		&& call_plan_codec_usage(&dialogue, &streams, &flags, &codec_plan);
++	bool want_call_plan = bencode_dictionary_get_int_str(input, "codec-call-plan", 0) != 0;
++	struct codec_quota_vector codec_plan, call_plan;
++	bool has_call_plan = false;
++	bool has_codec_plan = (want_codec_plan || want_call_plan) && dtmf_get_block_mode(call, NULL) == BLOCK_DTMF_OFF
++		&& call_plan_codec_usage(call, &dialogue, &streams, &flags, &codec_plan,
++				want_call_plan ? &call_plan : NULL, &has_call_plan);
+ 
+ 	if (flags.debug)
+ 		CALL_SET(call, DEBUG);
+@@ -2397,13 +2411,10 @@
+ 	if (flags.strict_payloads)
+ 		bencode_dictionary_add_integer(output, "strict-payloads", 1);
+ 
+-	if (want_codec_plan) {
+-		bencode_item_t *plan = bencode_dictionary_add_dictionary(output, "codec-plan");
+-		bencode_dictionary_add_string(plan, "scope", "request-media");
+-		bencode_dictionary_add_string(plan, "status", has_codec_plan ? "prepared" : "unavailable");
+-		if (has_codec_plan)
+-			ng_write_codec_vector(plan, &codec_plan);
+-	}
++	if (want_codec_plan)
++		ng_write_codec_plan(output, "codec-plan", "request-media", has_codec_plan ? &codec_plan : NULL);
++	if (want_call_plan)
++		ng_write_codec_plan(output, "codec-call-plan", "call", has_call_plan ? &call_plan : NULL);
+ 
+ 	errstr = NULL;
+ out:
+@@ -2887,7 +2898,7 @@
+ 
+ static void ng_codec_usage(call_t *call, bencode_item_t *output) {
+ 	struct codec_quota_vector usage;
+-	codec_call_usage(call, &usage);
++	codec_call_usage_excluding(call, NULL, &usage);
+ 	ng_write_codec_vector(bencode_dictionary_add_dictionary(output, "codec-usage"), &usage);
+ }
+ 
+diff --git a/daemon/codec.c b/daemon/codec.c
+--- a/daemon/codec.c
++++ b/daemon/codec.c
+@@ -1821,9 +1821,13 @@
+ 
+ #ifdef WITH_TRANSCODING
+ /* Neither lookup touches the hot-path handler cache. */
+-static unsigned int codec_media_conversion_classes(struct call_media *source, struct call_media *sink) {
++static unsigned int codec_media_conversion_classes(const struct call_media *source,
++		struct call_media *sink, const struct codec_store *codecs)
++{
+ 	unsigned int classes = 0;
+-	for (const rtp_pt_list *pt = source->codecs.codec_prefs.head; pt; pt = pt->next) {
++	if (!t_hash_table_is_set(source->codec_handlers))
++		return classes;
++	for (const rtp_pt_list *pt = codecs->codec_prefs.head; pt; pt = pt->next) {
+ 		const struct codec_handler *handler = codec_handler_lookup(source->codec_handlers,
+ 				pt->data->payload_type, sink);
+ 		if (!handler || !handler->transcoder || !handler->source_pt.codec_def || !handler->dest_pt.codec_def)
+@@ -1839,13 +1843,14 @@
+ }
+ #endif
+ 
+-void codec_call_usage(const call_t *call, struct codec_quota_vector *usage) {
++void codec_call_usage_excluding(const call_t *call, GHashTable *excluded, struct codec_quota_vector *usage) {
+ 	*usage = (struct codec_quota_vector) {0};
+ #ifdef WITH_TRANSCODING
+ 	g_autoptr(GHashTable) counted = NULL;
+ 	for (__auto_type media = call->medias.head; media; media = media->next) {
+ 		struct call_media *source = media->data;
+-		if (!proto_is_rtp(source->protocol) || !MEDIA_ISSET(source, RECV) || !t_hash_table_is_set(source->codec_handlers))
++		if (!proto_is_rtp(source->protocol) || !MEDIA_ISSET(source, RECV) || !t_hash_table_is_set(source->codec_handlers)
++				|| (excluded && g_hash_table_contains(excluded, source)))
+ 			continue;
+ 		if (counted)
+ 			g_hash_table_remove_all(counted);
+@@ -1860,6 +1865,7 @@
+ 					continue;
+ 				struct call_media *sink = handler->sink->media;
+ 				if (!sink || sink == source || !proto_is_rtp(sink->protocol) || !MEDIA_ISSET(sink, SEND)
++						|| (excluded && g_hash_table_contains(excluded, sink))
+ 						|| !call_get_media_subscription(source->media_subscribers_ht, sink))
+ 					continue;
+ 
+@@ -1867,7 +1873,7 @@
+ 					counted = g_hash_table_new(g_direct_hash, g_direct_equal);
+ 				if (!g_hash_table_add(counted, sink))
+ 					continue;
+-				unsigned int classes = codec_media_conversion_classes(source, sink);
++				unsigned int classes = codec_media_conversion_classes(source, sink, &source->codecs);
+ 				for (unsigned int i = CODEC_QUOTA_PCMA_TO_G729; i < CODEC_QUOTA_CLASSES; i++)
+ 					usage->units[i] += !!(classes & (1U << i));
+ 			}
+@@ -6482,7 +6488,7 @@
+ 	return true;
+ }
+ 
+-static void codec_plan_add_usage(struct codec_quota_vector *usage, struct codec_direction_plan *plan) {
++static unsigned int codec_plan_conversion_classes(const struct codec_direction_plan *plan) {
+ 	GHashTableIter iter;
+ 	void *value;
+ 	unsigned int classes = 0;
+@@ -6493,13 +6499,27 @@
+ 			classes |= codec_quota_conversion_class(entry->source->codec_def->rtpname,
+ 					entry->answer.destination->codec_def->rtpname);
+ 	}
++	return classes;
++}
++
++static void codec_plan_add_classes(struct codec_quota_vector *usage, unsigned int classes) {
+ 	for (unsigned int i = CODEC_QUOTA_PCMA_TO_G729; i < CODEC_QUOTA_CLASSES; i++)
+ 		usage->units[i] += !!(classes & (1U << i));
+ }
++
++static bool codec_plan_sender_has_rtp(const struct call_media *sender) {
++	/* The sender only receives new wildcard sockets when streams are allocated.
++	 * For one RTP/RTCP pair, existing streams retain their current sockets. */
++	if (!sender || !sender->streams.head)
++		return true;
++	const struct packet_stream *rtp = sender->streams.head->data;
++	return rtp->selected_sfd && rtp->selected_sfd->socket.fd >= 0;
++}
+ #endif
+ 
+ /* Work stores are owned by the caller. The active pair is only a reuse reference. */
+-bool codec_plan_section(struct codec_quota_vector *usage, struct call_media *staged,
++bool codec_plan_section(struct codec_quota_vector *usage, struct codec_quota_vector *installed,
++		struct call_media *staged,
+ 		struct call_media *active[2], struct codec_store *incoming,
+ 		const struct stream_params *sp, sdp_ng_flags *flags)
+ {
+@@ -6532,11 +6552,21 @@
+ 		if (!codec_plan_pass(&from_recipient, recipient, sender, flags, asymmetric, active[1], active[0])
+ 				|| !codec_plan_pass(&from_sender, sender, recipient, NULL, asymmetric, active[0], active[1]))
+ 			goto out;
+-		if (bf_isset(&sp->sp_flags, SP_FLAG_SEND))
+-			codec_plan_add_usage(usage, &from_sender);
+-	}
+-	if (bf_isset(&sp->sp_flags, SP_FLAG_RECV))
+-		codec_plan_add_usage(usage, &from_recipient);
++	}
++	bool send = bf_isset(&sp->sp_flags, SP_FLAG_SEND);
++	unsigned int forward = send && flags->opmode == OP_ANSWER
++		? codec_plan_conversion_classes(&from_sender) : 0;
++	unsigned int reverse = bf_isset(&sp->sp_flags, SP_FLAG_RECV)
++		? codec_plan_conversion_classes(&from_recipient) : 0;
++	codec_plan_add_classes(usage, forward);
++	codec_plan_add_classes(usage, reverse);
++
++	if (installed && codec_plan_sender_has_rtp(active[0])) {
++		if (send && flags->opmode == OP_OFFER && active[0] && active[1])
++			forward = codec_media_conversion_classes(active[0], active[1], &sender->codecs);
++		codec_plan_add_classes(installed, forward);
++		codec_plan_add_classes(installed, reverse);
++	}
+ 	ok = true;
+ out:
+ 	codec_direction_plan_clear(&from_sender);
+diff --git a/include/call.h b/include/call.h
+--- a/include/call.h
++++ b/include/call.h
+@@ -857,8 +857,10 @@
+ 		const str *viabranch);
+ struct call_dialogue_plan;
+ struct codec_quota_vector;
+-bool call_plan_codec_usage(const struct call_dialogue_plan *, const sdp_streams_q *,
+-		sdp_ng_flags *, struct codec_quota_vector *);
++/* The optional installed vector describes the call after application, without reserving quota. */
++bool call_plan_codec_usage(const call_t *, const struct call_dialogue_plan *, const sdp_streams_q *,
++		sdp_ng_flags *, struct codec_quota_vector *request, struct codec_quota_vector *installed,
++		bool *has_installed);
+ struct call_monologue *call_get_monologue(call_t *call, const str *fromtag);
+ struct call_monologue *call_get_or_create_monologue(call_t *call, const str *fromtag);
+ call_t *call_get(const str *callid);
+diff --git a/include/codec.h b/include/codec.h
+--- a/include/codec.h
++++ b/include/codec.h
+@@ -23,10 +23,12 @@
+ bool codec_store_snapshot(struct codec_store *, const struct codec_store *, struct call_media *);
+ void codecs_offer_prepare(struct call_media *, struct call_media *, struct codec_store *, sdp_ng_flags *);
+ void codecs_answer_prepare(struct call_media *, struct codec_store *, sdp_ng_flags *, bool filter_offer);
+-bool codec_plan_section(struct codec_quota_vector *, struct call_media *staged,
++bool codec_plan_section(struct codec_quota_vector *request, struct codec_quota_vector *installed,
++		struct call_media *staged,
+ 		struct call_media *active[2], struct codec_store *, const struct stream_params *, sdp_ng_flags *);
+-/* Read the installed RTP graph with the call master lock held in writing. */
+-void codec_call_usage(const call_t *, struct codec_quota_vector *);
++/* Read the installed RTP graph with the call master lock held in writing.
++ * An optional set of media excludes routes with either endpoint in the set. */
++void codec_call_usage_excluding(const call_t *, GHashTable *excluded, struct codec_quota_vector *);
+ struct media_packet;
+ struct ssrc_hash;
+ struct codec_ssrc_handler;
