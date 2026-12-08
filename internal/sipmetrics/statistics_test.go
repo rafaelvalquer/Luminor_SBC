@@ -35,23 +35,38 @@ func TestParseOpenSIPSMetrics(t *testing.T) {
 	}
 }
 
-func TestIntakeMetricsAreOptionalAsACompleteSet(t *testing.T) {
-	var exposition strings.Builder
-	for _, metric := range Metrics() {
-		name := "opensips_" + metric.Group + "_" + metric.Native
-		fmt.Fprintf(&exposition, "# TYPE %s %s\n%s 0\n", name, metric.Kind, name)
+func TestOptionalMetricGroupsMustBeComplete(t *testing.T) {
+	encode := func(metrics []Metric) string {
+		var exposition strings.Builder
+		for _, metric := range metrics {
+			name := "opensips_" + metric.Group + "_" + metric.Native
+			fmt.Fprintf(&exposition, "# TYPE %s %s\n%s 0\n", name, metric.Kind, name)
+		}
+		return exposition.String()
 	}
-	input := exposition.String()
-	sample, err := parse(strings.NewReader(input))
-	if err != nil || !sample.Complete() || len(sample) != maxMetrics {
-		t.Fatalf("complete SIP sample rejected: %v, %v", sample, err)
+	tm, intake, routing := encode(transactionMetrics[:]), encode(intakeMetrics[:]), encode(routingMetrics[:])
+	for _, test := range []struct {
+		body string
+		size int
+	}{
+		{tm, len(transactionMetrics)},
+		{tm + intake, len(transactionMetrics) + len(intakeMetrics)},
+		{tm + routing, len(transactionMetrics) + len(routingMetrics)},
+		{tm + intake + routing, maxMetrics},
+	} {
+		if sample, err := parse(strings.NewReader(test.body)); err != nil || !sample.Complete() || len(sample) != test.size {
+			t.Fatalf("complete SIP sample rejected: %v, %v", sample, err)
+		}
 	}
 	for _, partial := range []string{
-		input[:strings.Index(input, "# TYPE opensips_net_waiting_udp")],
-		input[:strings.Index(input, "# TYPE opensips_core_rcv_requests")] + "# TYPE opensips_core_rcv_requests counter\n",
+		intake + routing,
+		tm + encode(intakeMetrics[:len(intakeMetrics)-1]) + routing,
+		tm + intake + encode(routingMetrics[1:]),
+		tm + routing + "# TYPE opensips_core_rcv_requests counter\n",
+		tm + strings.Replace(routing, "routing_setup_bin_1ms counter", "routing_setup_bin_1ms gauge", 1),
 	} {
 		if sample, err := parse(strings.NewReader(partial)); err == nil || sample != nil {
-			t.Fatal("partial SIP intake group accepted")
+			t.Fatal("partial SIP statistics groups accepted")
 		}
 	}
 }

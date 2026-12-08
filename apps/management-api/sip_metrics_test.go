@@ -75,7 +75,8 @@ func TestSIPMetricsScopeAndAvailability(t *testing.T) {
 	if response.Code != 200 || !strings.Contains(response.Body.String(), "luminor_sbc_sip_tm_transactions_2xx_total 2\n") ||
 		!strings.Contains(response.Body.String(), "# TYPE luminor_sbc_sip_tm_inuse_transactions gauge\n") ||
 		!strings.Contains(response.Body.String(), "# TYPE luminor_sbc_sip_net_waiting_udp_bytes gauge\n") ||
-		!strings.Contains(response.Body.String(), "luminor_sbc_sip_core_requests_dropped_total 2\n") {
+		!strings.Contains(response.Body.String(), "luminor_sbc_sip_core_requests_dropped_total 2\n") ||
+		!strings.Contains(response.Body.String(), "luminor_sbc_sip_script_routing_setup_bin_5ms_total 2\n") {
 		t.Fatalf("unexpected SIP exposition: %d %s", response.Code, response.Body.String())
 	}
 	delete(sample, "received_replies_total")
@@ -100,12 +101,40 @@ func TestSIPMetricsScopeAndAvailability(t *testing.T) {
 		}
 	}
 	malformed = ""
+	delete(sample, "routing_setup_discarded_window_total")
+	if response := get(sip, secret); response.Code != 503 || strings.Contains(response.Body.String(), "# TYPE") {
+		t.Fatalf("partial routing group exposed: %d %s", response.Code, response.Body.String())
+	}
+	sample["routing_setup_discarded_window_total"] = 1
 	for _, metric := range sipmetrics.Metrics() {
-		if metric.Group != "tm" {
+		if metric.Group == "core" || metric.Group == "net" {
+			delete(sample, metric.Name)
+		}
+	}
+	if response := get(sip, secret); response.Code != 200 || strings.Count(response.Body.String(), "# TYPE ") != 19 ||
+		!strings.Contains(response.Body.String(), "luminor_sbc_sip_script_routing_setup_discarded_window_total 1\n") {
+		t.Fatalf("TM plus routing scrape changed: %d %s", response.Code, response.Body.String())
+	}
+	for _, metric := range sipmetrics.Metrics() {
+		if metric.Group == "script" {
+			delete(sample, metric.Name)
+		} else if metric.Group != "tm" {
+			sample[metric.Name] = 2
+		}
+	}
+	if response := get(sip, secret); response.Code != 200 || strings.Count(response.Body.String(), "# TYPE ") != 17 {
+		t.Fatalf("intake-only scrape changed: %d %s", response.Code, response.Body.String())
+	}
+	for _, metric := range sipmetrics.Metrics() {
+		if metric.Group == "core" || metric.Group == "net" {
 			delete(sample, metric.Name)
 		}
 	}
 	if response := get(sip, secret); response.Code != 200 || strings.Count(response.Body.String(), "# TYPE luminor_sbc_sip_tm_") != 10 || strings.Count(response.Body.String(), "# TYPE ") != 10 {
 		t.Fatalf("legacy exporter did not retain its previous series: %d %s", response.Code, response.Body.String())
+	}
+	sample["unexpected_statistic"] = 1
+	if response := get(sip, secret); response.Code != 503 || strings.Contains(response.Body.String(), "# TYPE") {
+		t.Fatalf("unknown statistic exposed: %d %s", response.Code, response.Body.String())
 	}
 }

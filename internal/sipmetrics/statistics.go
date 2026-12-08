@@ -45,12 +45,25 @@ var intakeMetrics = [...]Metric{
 	{"net", "waiting_udp", "waiting_udp_bytes", "gauge", "Kernel receive queue occupancy in bytes for OpenSIPS IPv4 UDP sockets."},
 }
 
-const maxMetrics = len(transactionMetrics) + len(intakeMetrics)
+var routingMetrics = [...]Metric{
+	{"script", "routing_setup_samples", "routing_setup_samples_total", "counter", "Valid monotonic routing setup samples."},
+	{"script", "routing_setup_microseconds", "routing_setup_microseconds_total", "counter", "Sum of valid routing setup durations in microseconds."},
+	{"script", "routing_setup_discarded_clock", "routing_setup_discarded_clock_total", "counter", "Routing setup samples discarded because of an invalid clock reading."},
+	{"script", "routing_setup_discarded_window", "routing_setup_discarded_window_total", "counter", "Routing setup samples discarded above the two-second measurement limit."},
+	{"script", "routing_setup_bin_1ms", "routing_setup_bin_1ms_total", "counter", "Valid routing setup samples up to one millisecond."},
+	{"script", "routing_setup_bin_5ms", "routing_setup_bin_5ms_total", "counter", "Valid routing setup samples above one and up to five milliseconds."},
+	{"script", "routing_setup_bin_20ms", "routing_setup_bin_20ms_total", "counter", "Valid routing setup samples above five and up to twenty milliseconds."},
+	{"script", "routing_setup_bin_100ms", "routing_setup_bin_100ms_total", "counter", "Valid routing setup samples above twenty and up to one hundred milliseconds."},
+	{"script", "routing_setup_bin_2000ms", "routing_setup_bin_2000ms_total", "counter", "Valid routing setup samples above one hundred and up to two thousand milliseconds."},
+}
+
+const maxMetrics = len(transactionMetrics) + len(intakeMetrics) + len(routingMetrics)
 
 func Metrics() []Metric {
 	all := make([]Metric, 0, maxMetrics)
 	all = append(all, transactionMetrics[:]...)
-	return append(all, intakeMetrics[:]...)
+	all = append(all, intakeMetrics[:]...)
+	return append(all, routingMetrics[:]...)
 }
 
 type Sample map[string]uint64
@@ -85,22 +98,21 @@ func (sample *Sample) UnmarshalJSON(data []byte) error {
 }
 
 func (sample Sample) Complete() bool {
-	if len(sample) != len(transactionMetrics) && len(sample) != maxMetrics {
-		return false
-	}
-	for _, metric := range transactionMetrics {
-		if _, ok := sample[metric.Name]; !ok {
-			return false
-		}
-	}
-	if len(sample) == maxMetrics {
-		for _, metric := range intakeMetrics {
-			if _, ok := sample[metric.Name]; !ok {
-				return false
+	known := 0
+	for _, group := range [][]Metric{transactionMetrics[:], intakeMetrics[:], routingMetrics[:]} {
+		found := 0
+		for _, metric := range group {
+			if _, present := sample[metric.Name]; present {
+				found++
 			}
 		}
+		if found != 0 && found != len(group) {
+			return false
+		}
+		known += found
 	}
-	return true
+	_, hasTransactions := sample[transactionMetrics[0].Name]
+	return hasTransactions && known == len(sample)
 }
 
 // NewLocalReader only queries the read-only OpenSIPS exporter in the agent's own namespace.
