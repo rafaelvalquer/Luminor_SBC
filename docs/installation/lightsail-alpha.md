@@ -166,6 +166,14 @@ Use um segundo job com `job_name: luminor-sbc-linux`, `metrics_path: /api/v1/sys
 
 A rota informa ticks agregados de CPU, memória total e disponível em bytes e contadores de bytes por interface no namespace do Node Agent. A CPU e a memória vêm do host Linux. Use a fração de ticks por modo para obter utilização no intervalo. O `iowait` fica em um gauge separado porque seu valor pode diminuir. Para o tráfego, consulte `rate(luminor_sbc_linux_network_bytes_total[5m])`. Remoção, recriação e renomeação de uma interface podem alterar a série. Acima de 128 interfaces, a coleta Linux retorna HTTP 503. A coleta Linux continua disponível quando o RTPengine está parado. [Estatísticas de `/proc` no kernel Linux](https://docs.kernel.org/6.1/filesystems/proc.html)
 
+### Métricas SIP
+
+A rota administrativa `GET /api/v1/sip/metrics` aceita sessão com `system:read` ou uma credencial de serviço SIP própria. A credencial usa o prefixo `luminor-sip-metrics-`, o arquivo `/etc/luminor/sbc/alpha/sip-metrics-token` e `LoadCredential=sip_metrics_token:/etc/luminor/sbc/alpha/sip-metrics-token` no drop-in `sip-metrics.conf`. Para Prometheus, use um job separado e um arquivo de credencial próprio.
+
+O Node Agent só consulta o exportador quando `LUMINOR_SBC_SIP_METRICS=1` está definido no ambiente do serviço. A origem prevista é `http://127.0.0.1:18888/metrics` no mesmo namespace, com `httpd.so` e `prometheus.so` e apenas as dez séries TM do ensaio. A coleta usa cache de cinco segundos. Se o exportador estiver parado ou retornar uma amostra incompleta, a API responde HTTP 503.
+
+Habilite essa origem apenas em um namespace com processos confiáveis. O HTTP do exportador no loopback permite leitura local e depende desse isolamento para a identidade da origem. Os contadores descrevem transações SIP nas pernas do B2BUA. Decisões de roteamento, admissão e failover continuam nas engines. [Configuração nativa do exportador](https://docs.opensips.org/manual/3-6/modules/prometheus/)
+
 ### Armazenamento e retenção
 
 Para um coletor Prometheus 2.53.3 no laboratório, use uma área de dados própria e mantenha a interface web no loopback. A configuração abaixo aplica retenção de sete dias ou 256 MB de blocos. O Prometheus usa o primeiro limite atingido. Reserve espaço adicional para WAL, cabeça da TSDB e compactação. Se precisar de um teto rígido para a área inteira, use um filesystem com limite separado. [Armazenamento local do Prometheus](https://prometheus.io/docs/prometheus/latest/storage/)

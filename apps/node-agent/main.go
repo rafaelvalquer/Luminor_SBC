@@ -15,6 +15,7 @@ import (
 
 	"github.com/rafaelvalquer/Luminor_SBC/internal/media"
 	"github.com/rafaelvalquer/Luminor_SBC/internal/network"
+	"github.com/rafaelvalquer/Luminor_SBC/internal/sipmetrics"
 	"github.com/rafaelvalquer/Luminor_SBC/internal/system"
 )
 
@@ -88,6 +89,9 @@ func handler() http.Handler {
 	})
 	mux.HandleFunc("GET /v1/media/statistics", statisticsHandler(media.ReadStatistics, "media statistics unavailable"))
 	mux.HandleFunc("GET /v1/system/statistics", statisticsHandler(system.ReadLinuxStatistics, "Linux statistics unavailable"))
+	if os.Getenv("LUMINOR_SBC_SIP_METRICS") == "1" {
+		mux.HandleFunc("GET /v1/sip/statistics", statisticsHandler(sipmetrics.NewLocalReader(), "SIP statistics unavailable"))
+	}
 	queries := make(chan struct{}, 8)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		select {
