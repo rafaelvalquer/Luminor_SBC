@@ -1,0 +1,65 @@
+--- a/daemon/codec.c
++++ b/daemon/codec.c
+@@ -658,11 +658,12 @@
+ 		g_hash_table_insert(supp_sinks, GUINT_TO_POINTER(pt->clock_rate), pt);
+ }
+ 
+-static void __check_codec_list(GHashTable **supplemental_sinks, rtp_payload_type **pref_dest_codec,
+-		struct call_media *sink, rtp_pt_q *sink_list)
+-{
++/* Write only to the codec store supplied by the caller. The media is context. */
++static GHashTable *codec_prepare_list(struct codec_store *store, struct call_media *media,
++		rtp_payload_type **pref_dest_codec)
++{
+ 	// first initialise and populate the list of supp sinks
+-	GHashTable *ss = *supplemental_sinks = g_hash_table_new_full(g_str_hash, g_str_equal, NULL,
++	GHashTable *ss = g_hash_table_new_full(g_str_hash, g_str_equal, NULL,
+ 			(GDestroyNotify) g_hash_table_destroy);
+ 	for (GList *l = codec_supplemental_codecs->head; l; l = l->next) {
+ 		codec_def_t *def = l->data;
+@@ -673,17 +674,17 @@
+ 	rtp_payload_type *pdc = NULL;
+ 	rtp_payload_type *first_tc_codec = NULL;
+ 
+-	for (__auto_type l = sink->codecs.codec_prefs.head; l; l = l->next) {
++	for (__auto_type l = store->codec_prefs.head; l; l = l->next) {
+ 		rtp_payload_type *pt = l->data;
+-		ensure_codec_def(pt, sink);
++		ensure_codec_def(pt, media);
+ 		if (!codec_def_supported(pt->codec_def)) // not supported, next
+ 			continue;
+ 
+ 		// fix up ptime
+ 		if (pt->ptime <= 0)
+ 			pt->ptime = pt->codec_def->default_ptime;
+-		if (sink->ptime > 0)
+-			pt->ptime = sink->ptime;
++		if (media && media->ptime > 0)
++			pt->ptime = media->ptime;
+ 
+ 		if (!pdc && !pt->codec_def->supplemental)
+ 			pdc = pt;
+@@ -705,6 +706,7 @@
+ 				STR_FMT0(&(*pref_dest_codec)->format_parameters),
+ 				(*pref_dest_codec)->payload_type);
+ 	}
++	return ss;
+ }
+ 
+ static rtp_payload_type *__supp_payload_type(GHashTable *supplemental_sinks, int clockrate,
+@@ -1280,13 +1282,11 @@
+ 	}
+ 
+ 	// first gather info about what we can send
+-	g_autoptr(GHashTable) supplemental_sinks = NULL;
+ 	rtp_payload_type *pref_dest_codec = NULL;
+-	__check_codec_list(&supplemental_sinks, &pref_dest_codec, sink, &sink->codecs.codec_prefs);
++	g_autoptr(GHashTable) supplemental_sinks = codec_prepare_list(&sink->codecs, sink, &pref_dest_codec);
+ 
+ 	// then do the same with what we can receive
+-	g_autoptr(GHashTable) supplemental_recvs = NULL;
+-	__check_codec_list(&supplemental_recvs, NULL, receiver, &receiver->codecs.codec_prefs);
++	g_autoptr(GHashTable) supplemental_recvs = codec_prepare_list(&receiver->codecs, receiver, NULL);
+ 
+ 	// if multiple input codecs transcode to the same output codec, we want to make sure
+ 	// that all the decoders output their media to the same encoder. we use the destination

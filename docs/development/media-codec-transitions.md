@@ -55,6 +55,21 @@ O ensaio `python3 lab/check-p2-codec-transitions.py --repacketization`, no names
 | `ptime-before-final.pcap` | `7421445e91191e575725cd5113cd04d0b144bbba51b1b83afd71ee0c750b9e91` |
 | `ptime-after.pcap` | `3cf754c9db1b786a8f99daa22145a4613b216f5cde11ee491aebe96d4f634b8f` |
 
+### Normalização em um store independente
+
+O patch `12.5.1.31-prepare-codec-list.patch` faz a normalização percorrer apenas o store recebido. A mídia fornece o tipo e o `ptime`. O índice suplementar pertence ao chamador e referencia PTs pertencentes ao store. Destrua o índice antes de liberar esses PTs. A inicialização dos handlers usa o mesmo helper no caminho normal. A versão upstream 26.0.1.30 ainda percorre os codecs pela mídia dentro dessa função. Reavalie a retirada do patch quando o upstream aceitar o store explicitamente. [Upstream fixado](https://github.com/sipwise/rtpengine/blob/mr12.5.1.31/daemon/codec.c#L661-L710) · [Upstream mais recente avaliado](https://github.com/sipwise/rtpengine/blob/mr26.0.1.30/daemon/codec.c#L922-L968)
+
+Execute `bash lab/build-p2-rtpengine-candidate.sh "$archive" "$out" --test-codec-store` no ambiente Debian amd64 de build. O runner separa o daemon candidato da instrumentação do executável de teste upstream. Com dois stores que referenciam a mesma mídia, a prova conferiu a aplicação de `ptime` de 40 ms somente ao candidato, o codec aceito como preferido e a escolha do primeiro PT de DTMF da mesma frequência. Após destruir o candidato, o PT ativo permaneceu no índice com `ptime` de 20 ms. A revisão independente conferiu o ownership e a ordem de liberação.
+
+O teste upstream registrou 405 verificações aprovadas e o marcador da fixture. O daemon de SHA-256 `3724fec8d165fa24d349fa5e2c32e14cb698409561aec637946906830c95026a` preservou os bytes das quatro chamadas PCMA/PCMU ↔ G.729 e a repacketização PCMA de 20 e 40 ms em ambos os sentidos. O cenário dedicado cobre isolamento de `ptime`, preferência e índices. Cópia completa de parâmetros, efeitos de `populate/merge` e reserva atômica seguem pendentes.
+
+A primeira execução da fixture terminou com falha de segmentação. A repetição passou com os descritores RFC de PCMA e PCMU e um descritor explícito de telephone-event, no mesmo binário de daemon. A build manteve o aviso preexistente de `curl_easy_setopt`.
+
+| Evidência privada em `.worktrees/rtpengine-planner-source` | SHA-256 |
+| --- | --- |
+| `prepare-final-test-transcode.log` | `545267506bd11ae02b5069b092fde852d6d1ac0a4b685d20bf3780471822073f` |
+| `ptime-prepare.pcap` | `71190e0435e5bd2c45779af3dce3b5f0d7e63585bbba15a88270d727346c8344` |
+
 Execute em Debian 13.7 amd64 com iproute2, Python 3 e o binário lab25.2 extraído. Execute o seguinte a partir da raiz do checkout, em um namespace novo e isolado. O caminho absoluto do binário deve ser informado em `RTPENGINE_BIN`.
 
 ```bash

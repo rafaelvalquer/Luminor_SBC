@@ -4,6 +4,10 @@ set -euo pipefail
 repo=$(cd -- "$(dirname -- "$0")/.." && pwd)
 archive=$(realpath -e -- "${1:?provide the RTPengine 12.5.1.31 source archive}")
 out=$(realpath -m -- "${2:?provide a new output directory}")
+if [[ $# -gt 3 || ( $# == 3 && $3 != --test-codec-store ) ]]; then
+    echo "Usage: $0 ARCHIVE NEW_OUTPUT [--test-codec-store]" >&2
+    exit 2
+fi
 version=$(dpkg-query -W -f='${Version}' rtpengine-daemon)
 [[ $(dpkg --print-architecture) == amd64 && ( $version == 12.5.1.31-1 || $version == 12.5.1.31-1+deb13u1 ) ]] ||
     { echo 'Expected rtpengine-daemon 12.5.1.31-1 or 12.5.1.31-1+deb13u1 on Debian amd64' >&2; exit 1; }
@@ -18,9 +22,20 @@ patch -F0 -p1 < "$repo/engines/rtpengine/patches/12.5.1.31-confirm-strict-rtp-pa
 patch -F0 -p1 < "$repo/engines/rtpengine/patches/12.5.1.31-limit-codec-transcoding.patch"
 patch -F0 -p1 < "$repo/engines/rtpengine/patches/12.5.1.31-select-sink-payload.patch"
 patch -F0 -p1 < "$repo/engines/rtpengine/patches/12.5.1.31-decide-transcoding.patch"
+patch -F0 -p1 < "$repo/engines/rtpengine/patches/12.5.1.31-prepare-codec-list.patch"
 if ! make -C daemon -j2 RTPENGINE_VERSION=12.5.1.31 with_transcoding=yes rtpengine > "$out/build.log" 2>&1; then
     tail -n 40 "$out/build.log" >&2
     exit 1
 fi
 install -m 0755 daemon/rtpengine "$out/rtpengine"
 (cd "$out" && sha256sum rtpengine) > "$out/SHA256SUMS"
+
+if [[ ${3:-} == --test-codec-store ]]; then
+    # Instrument only the separately linked upstream test executable.
+    cat "$repo/lab/test-p2-codec-store.c" >> daemon/codec.c
+    sed -i -e '/^int main(void)/i\void luminor_test_codec_store_prepare(void);' \
+        -e '/^[[:space:]]*codecs_init();$/a\    luminor_test_codec_store_prepare();' t/test-transcode.c
+    make -C t -j2 RTPENGINE_VERSION=12.5.1.31 with_transcoding=yes test-transcode > "$out/test-build.log" 2>&1
+    (cd t && G_DEBUG=fatal-warnings ./test-transcode) > "$out/test-transcode.log" 2>&1
+    grep -Fx 'PASS: detached codec normalization preserved the active store' "$out/test-transcode.log"
+fi
