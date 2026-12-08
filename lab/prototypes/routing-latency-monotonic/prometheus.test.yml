@@ -1,0 +1,49 @@
+rule_files:
+  - prometheus.rules.yml
+
+evaluation_interval: 5s
+
+tests:
+  - interval: 10s
+    input_series:
+      - series: 'opensips_script_routing_setup_bin_1ms{job="sip",instance="a"}'
+        values: '0 10 20 30 40 10 20 30'
+      - series: 'opensips_script_routing_setup_bin_5ms{job="sip",instance="a"}'
+        values: '0 10 20 30 40 10 20 30'
+      - series: 'opensips_script_routing_setup_bin_20ms{job="sip",instance="a"}'
+        values: '0x7'
+      - series: 'opensips_script_routing_setup_bin_100ms{job="sip",instance="a"}'
+        values: '0x7'
+      - series: 'opensips_script_routing_setup_bin_2000ms{job="sip",instance="a"}'
+        values: '0x7'
+      - series: 'opensips_script_routing_setup_bin_1ms{job="sip",instance="b"}'
+        values: '0+20x7'
+      - series: 'opensips_script_routing_setup_bin_5ms{job="sip",instance="b"}'
+        values: '0x7'
+      - series: 'opensips_script_routing_setup_bin_20ms{job="sip",instance="b"}'
+        values: '0x7'
+      - series: 'opensips_script_routing_setup_bin_100ms{job="sip",instance="b"}'
+        values: '0x7'
+      - series: 'opensips_script_routing_setup_bin_2000ms{job="sip",instance="b"}'
+        values: '0x7'
+    promql_expr_test:
+      - expr: 'luminor_lab_sip_routing_setup_duration_seconds_bucket:rate1m{instance="a"}'
+        eval_time: 70s
+        exp_samples:
+          - labels: 'luminor_lab_sip_routing_setup_duration_seconds_bucket:rate1m{instance="a",job="sip",le="0.001"}'
+            value: 1
+          - labels: 'luminor_lab_sip_routing_setup_duration_seconds_bucket:rate1m{instance="a",job="sip",le="0.005"}'
+            value: 2
+          - labels: 'luminor_lab_sip_routing_setup_duration_seconds_bucket:rate1m{instance="a",job="sip",le="0.02"}'
+            value: 2
+          - labels: 'luminor_lab_sip_routing_setup_duration_seconds_bucket:rate1m{instance="a",job="sip",le="0.1"}'
+            value: 2
+          - labels: 'luminor_lab_sip_routing_setup_duration_seconds_bucket:rate1m{instance="a",job="sip",le="2"}'
+            value: 2
+          - labels: 'luminor_lab_sip_routing_setup_duration_seconds_bucket:rate1m{instance="a",job="sip",le="+Inf"}'
+            value: 2
+      - expr: 'round(histogram_quantile(0.95, sum by (job, le) (luminor_lab_sip_routing_setup_duration_seconds_bucket:rate1m)) * 1000000)'
+        eval_time: 70s
+        exp_samples:
+          - labels: '{job="sip"}'
+            value: 4200

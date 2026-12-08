@@ -1,0 +1,41 @@
+groups:
+  - name: luminor_lab_routing_setup_latency
+    interval: 5s
+    rules:
+      - record: luminor_lab_sip_routing_setup_duration_seconds_bucket:rate1m
+        labels: {le: "0.001"}
+        expr: rate(opensips_script_routing_setup_bin_1ms[1m])
+      - record: luminor_lab_sip_routing_setup_duration_seconds_bucket:rate1m
+        labels: {le: "0.005"}
+        expr: >-
+          rate(opensips_script_routing_setup_bin_1ms[1m]) +
+          rate(opensips_script_routing_setup_bin_5ms[1m])
+      - record: luminor_lab_sip_routing_setup_duration_seconds_bucket:rate1m
+        labels: {le: "0.02"}
+        expr: >-
+          rate(opensips_script_routing_setup_bin_1ms[1m]) +
+          rate(opensips_script_routing_setup_bin_5ms[1m]) +
+          rate(opensips_script_routing_setup_bin_20ms[1m])
+      - record: luminor_lab_sip_routing_setup_duration_seconds_bucket:rate1m
+        labels: {le: "0.1"}
+        expr: >-
+          rate(opensips_script_routing_setup_bin_1ms[1m]) +
+          rate(opensips_script_routing_setup_bin_5ms[1m]) +
+          rate(opensips_script_routing_setup_bin_20ms[1m]) +
+          rate(opensips_script_routing_setup_bin_100ms[1m])
+      - record: luminor_lab_sip_routing_setup_duration_seconds_bucket:rate1m
+        labels: {le: "2"}
+        expr: >-
+          rate(opensips_script_routing_setup_bin_1ms[1m]) +
+          rate(opensips_script_routing_setup_bin_5ms[1m]) +
+          rate(opensips_script_routing_setup_bin_20ms[1m]) +
+          rate(opensips_script_routing_setup_bin_100ms[1m]) +
+          rate(opensips_script_routing_setup_bin_2000ms[1m])
+      - record: luminor_lab_sip_routing_setup_duration_seconds_bucket:rate1m
+        labels: {le: "+Inf"}
+        expr: >-
+          rate(opensips_script_routing_setup_bin_1ms[1m]) +
+          rate(opensips_script_routing_setup_bin_5ms[1m]) +
+          rate(opensips_script_routing_setup_bin_20ms[1m]) +
+          rate(opensips_script_routing_setup_bin_100ms[1m]) +
+          rate(opensips_script_routing_setup_bin_2000ms[1m])
