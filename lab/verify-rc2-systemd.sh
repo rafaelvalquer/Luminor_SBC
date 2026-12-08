@@ -2,21 +2,29 @@
 # Run under the lab suite lock on a disposable Debian host or guest.
 set -euo pipefail
 umask 022
-if [[ $# != 4 || $EUID != 0 ]]; then
-    echo "Usage as root: $0 CONFIG_DEB VERIFY_PY ARCHIVE SHA256SUMS" >&2
+if [[ ( $# != 4 && $# != 5 ) || $EUID != 0 ]]; then
+    echo "Usage as root: $0 CONFIG_DEB VERIFY_PY ARCHIVE SHA256SUMS [NEW_KERNEL_EVIDENCE_DIR]" >&2
     exit 2
 fi
 package=$(realpath -- "$1")
 verify=$(realpath -- "$2")
 asset=$(realpath -- "$3")
 sums=$(realpath -- "$4")
+kernel_out=
+if [[ $# == 5 ]]; then
+    kernel_out=$(realpath -m -- "$5")
+    test -w /proc/rtpengine/control
+    test ! -e /proc/rtpengine/43
+    test ! -e /proc/rtpengine/44
+    mkdir -- "$kernel_out"
+fi
 ns=luminor-rc2-acceptance
 name=luminor-sbc-media-rc2@
 unit=/run/systemd/system/${name}.service
 drop=${unit}.d
 ref=${name}reference.service
 opt=${name}optimized.service
-for path in "$unit" "$drop" "/run/netns/$ns"; do
+for path in "$unit" "$drop" "/run/netns/$ns" "/run/systemd/system/$ref.d" "/run/systemd/system/$opt.d"; do
     if [[ -e "$path" || -L "$path" ]]; then
         echo "Acceptance resource already exists: $path" >&2
         exit 1
@@ -30,6 +38,8 @@ chmod 0755 "$work"
 unit_installed=0
 ns_created=0
 drop_created=0
+capture=
+kernel_dropins=()
 
 snapshot() {
     ip -brief address show
@@ -43,6 +53,10 @@ cleanup() {
     local result=$?
     trap - EXIT
     set +e
+    if [[ $capture ]]; then
+        kill -INT "$capture" 2>/dev/null
+        wait "$capture"
+    fi
     if (( unit_installed )); then
         if (( result )); then
             systemctl status "$ref" "$opt" --no-pager
@@ -51,6 +65,10 @@ cleanup() {
         systemctl stop "$ref" "$opt" || result=1
         systemctl reset-failed "$ref" "$opt" 2>/dev/null || true
         rm -- "$unit"
+        for flavor in "${kernel_dropins[@]}"; do
+            rm -f -- "$flavor/acceptance-kernel.conf"
+            rmdir -- "$flavor" || result=1
+        done
         if (( drop_created )); then
             rm -- "$drop/acceptance.conf"
             rmdir -- "$drop"
@@ -58,8 +76,15 @@ cleanup() {
         systemctl daemon-reload || result=1
     fi
     if (( ns_created )); then
-        test -z "$(ip netns pids "$ns")" || result=1
-        ip netns del "$ns" || result=1
+        if pids=$(ip netns pids "$ns") && [[ -z $pids ]]; then
+            ip netns del "$ns" || result=1
+        else
+            printf 'Namespace %s retained for diagnosis, processes: %s\n' "$ns" "$pids" >&2
+            result=1
+        fi
+    fi
+    if [[ $kernel_out ]]; then
+        test ! -e /proc/rtpengine/43 && test ! -e /proc/rtpengine/44 || result=1
     fi
     snapshot > "$work/after" || result=1
     diff -u "$work/before" "$work/after" || result=1
@@ -104,6 +129,33 @@ BindReadOnlyPaths=$work/opt:/opt
 NetworkNamespacePath=/run/netns/$ns
 MemoryMax=225M
 EOF
+if [[ $kernel_out ]]; then
+    for addr in 192.0.2.10 192.0.2.30; do
+        ip -n "$ns" addr add "$addr/32" dev lo
+    done
+    binary=/usr/lib/luminor/sbc/rtpengine/rtpengine
+    for spec in 43:reference:30000:30099 44:optimized:30100:30199; do
+        IFS=: read -r id variant low high <<< "$spec"
+        chain=luminor_rc2_$variant
+        opts=(--config-file=none --table="$id" --nftables-chain="$chain"
+              --nftables-base-chain=INPUT --nftables-family=ip)
+        ip netns exec "$ns" "$binary" "${opts[@]}" --nftables-start
+        ip netns exec "$ns" iptables-nft -D INPUT -p udp -j "$chain"
+        ip netns exec "$ns" iptables-nft -A INPUT -p udp --dport "$low:$high" -j "$chain"
+        ip netns exec "$ns" "$binary" "${opts[@]}" --nftables-status
+        flavor=/run/systemd/system/${name}${variant}.service.d
+        mkdir -- "$flavor"
+        kernel_dropins+=("$flavor")
+        cat > "$flavor/acceptance-kernel.conf" <<KERNEL
+[Service]
+Environment=LUMINOR_MEDIA_MODE=KERNEL LUMINOR_MEDIA_KERNEL_TABLE=$id LUMINOR_MEDIA_NFT_CHAIN=$chain
+SupplementaryGroups=rtpengine
+CapabilityBoundingSet=CAP_NET_ADMIN
+AmbientCapabilities=CAP_NET_ADMIN
+KERNEL
+    done
+    ip netns exec "$ns" nft -a list ruleset > "$kernel_out/rules-before.txt"
+fi
 systemd-analyze verify "$unit"
 systemctl daemon-reload
 systemctl start "$ref" "$opt"
@@ -144,6 +196,25 @@ opt_pid=$(systemctl show -P MainPID "$opt")
 test "$(stat -c %u "/proc/$ref_pid")" != "$(stat -c %u "/proc/$opt_pid")"
 ng 22230
 ng 22231
+if [[ $kernel_out ]]; then
+    probe=$(realpath -e -- "$(dirname -- "$0")/verify-rc2-kernel-flows.py")
+    ip netns exec "$ns" tcpdump -Z root -i lo -U -w "$kernel_out/dual-rtp.pcap" \
+        'udp and (portrange 30000-30199)' > "$kernel_out/tcpdump.log" 2>&1 &
+    capture=$!
+    for ((attempt=0; attempt<30; attempt++)); do
+        if grep -Fq 'listening on lo' "$kernel_out/tcpdump.log"; then break; fi
+        kill -0 "$capture"
+        sleep 0.1
+    done
+    grep -Fq 'listening on lo' "$kernel_out/tcpdump.log"
+    ip netns exec "$ns" python3 -B "$probe" "$installed_lib" "$kernel_out" | tee "$kernel_out/streams.json"
+    kill -INT "$capture"
+    wait "$capture"
+    capture=
+    ip netns exec "$ns" nft -a list ruleset > "$kernel_out/rules-after.txt"
+    diff -u <(sed -E 's/ packets [0-9]+ bytes [0-9]+/ packets N bytes N/g' "$kernel_out/rules-before.txt") \
+        <(sed -E 's/ packets [0-9]+ bytes [0-9]+/ packets N bytes N/g' "$kernel_out/rules-after.txt")
+fi
 systemctl stop "$opt"
 if ng 22231; then exit 1; else test "$?" -eq 3; fi
 ng 22230

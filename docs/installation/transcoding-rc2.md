@@ -79,6 +79,23 @@ A primeira tentativa falhou porque `/run` é montado com `noexec` na VM. O ensai
 
 O registro privado `~/luminor-lab/packages/rc2-systemd.Mm7MHr/rc2-systemd-final.log` tem SHA-256 `fde659c16488b535903d836fbf9010627d9527e3fb3d1866f4db2bdf13696ecf`. Localmente, o ensaio offline também confirmou recusa por PID trocado, hierarquia insegura, configuração divergente e par tabela/chain errado. Sem módulo kernel disponível, KERNEL recusou a ativação e AUTO iniciou em userspace.
 
+### Prova simultânea do Kernel Fast Path
+
+Na Lightsail com kernel `6.12.116+deb13-cloud-amd64`, a mesma suíte recebeu um quinto argumento com o caminho de um diretório de evidências novo. O executor manteve a fila exclusiva e transferiu também `lab/verify-rc2-kernel-flows.py` junto ao script. O namespace recebeu saltos UDP por faixa, 30000–30099 para a tabela 43 e 30100–30199 para a 44. A sonda nativa aprovou ambas as regras antes de iniciar as unidades. Os alvos RTPengine gerados pelo daemon permaneceram nas chains próprias. O ruleset do namespace conferiu após o tráfego, desconsiderando contadores.
+
+Em duas repetições, cada uma das quatro pernas recebeu 240 quadros PCMA, com SSRC, sequência e payload conferidos. Os quatro fluxos tinham `last_kernel_packet` positivo e foram encontrados somente na tabela correspondente, com contadores PT8. Depois que a sessão Reference foi apagada e sua lista de fluxos ficou vazia, os dois contadores da Optimized passaram de 240 para 260 enquanto outros 20 quadros chegaram em cada ponta. O segundo DELETE deixou ambas as listas vazias. O encerramento retirou as duas tabelas e o namespace, preservou a rede do host e o console Alpha respondeu HTTP 200.
+
+A prova inicial de 120 quadros encerrou a observação antes que o aprendizado dos endpoints resultasse em offload. Nessa tentativa as duas sessões encaminharam em userspace. A prova final envia 240 quadros a intervalos de 20 ms e cruza as duas portas distintas de offer/answer de cada sessão com o NG e os contadores do módulo. A segunda repetição exibiu `MIXED` no resumo NG porque os registros de kernel e userspace tinham o mesmo segundo. Os contadores por porta e o aumento de 20 após o primeiro DELETE confirmaram o uso efetivo do kernel também nessa execução.
+
+Os registros e PCAPs estão no diretório privado da prova systemd. Os PCAPs complementam a verificação de quadros recebidos pelos quatro sockets.
+
+| Registro | SHA-256 |
+| --- | --- |
+| `kernel-dual-e/streams.json` | `2acdbe5e4a8adc2e50b3dbc5195570ccb09744befbc64f8980bc8efbc4d6f781` |
+| `kernel-dual-f/streams.json` | `c449b3bc4709075661ef636a1f4a96064d0808f8f5fa89a204f322c68cfb01b4` |
+| `kernel-dual-e/dual-rtp.pcap` | `9c99f5f9e4ba0eb3bfec11bacfa04d221decff22ff10a56bca17df1a11f1778a` |
+| `kernel-dual-f/dual-rtp.pcap` | `5e188985f5a489551d7d59ca4940d64759dd688acfb75662341b6b54b9772117` |
+
 ## Operação e pendências
 
-A prova de bancada cobre instalação versionada, carga ELF e controle NG em USERSPACE sob systemd. O uso simultâneo das tabelas de kernel ainda precisa de evidência. Mantenha o serviço legado até validar a migração e observar a drenagem. A ativação persistente depende ainda de afinidade OpenSIPS, cancelamento, rollback, comparação de áudio, SRTP e CAC por recurso. Use a fila exclusiva para homologação funcional na Lightsail e bancada dedicada para capacidade e ISA.
+A prova de bancada cobre instalação versionada, carga ELF e controle NG em USERSPACE e encaminhamento PCMA simultâneo em KERNEL sob systemd. Mantenha o serviço legado até validar a migração e observar a drenagem. A ativação persistente depende ainda de afinidade OpenSIPS, cancelamento, rollback, comparação de áudio, SRTP e CAC por recurso. Use a fila exclusiva para homologação funcional na Lightsail e bancada dedicada para capacidade e ISA.
