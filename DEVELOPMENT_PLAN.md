@@ -145,6 +145,14 @@ Em contêiner sem rede externa, o APT simulou a instalação de somente um pacot
 
 O pacote e as evidências estão em `~/luminor-lab/packages/p7-sip-routing-latency-deb-8fba393`. O SHA-256 do `.deb` é `426c869292c37251805f0ca3fa1bab8183e74032b3a99b5d4bba8d1388be49a6` e o de `result.json` é `221cfeea82f88e316f76733cfd5b0db35f570bbd3aaa7060a3ac0e89187753d1`. O uso por serviço persistente continua pendente. [Build e manifesto](docs/installation/config-deb.md#pacote-de-laboratório-da-latência-sip)
 
+#### Ensaio isolado pelo systemd
+
+Em `80d60fc`, `lab/prepare-sip-routing-latency-profile.py` injeta o fragmento aprovado numa cópia de um perfil direto compilado. Recusa perfis já instrumentados, imports e chamadas B2B fora do recorte do ensaio. O verificador em contêiner confirmou a recusa de reinstrumentação, preservou o hash do perfil original e validou 26 séries pela API, `1949 µs` em uma amostra e 200 PCMA por ponta. O `result.json` dessa execução tem SHA-256 `5677c0cf417650f46687ff55710379f1194659d3b84296789657b8532392da0f`.
+
+O launcher P0 aceita `--systemd-netns` para iniciar OpenSIPS e RTPengine em unidades transitórias. A opção exige que o chamador já esteja no namespace nomeado, com apenas loopback e sem rota padrão, e confere o namespace dos PIDs do systemd. Os arquivos de runtime e logs das engines ficam em `/var/lib` durante o ensaio, de modo que `ProtectHome=yes` preserve o isolamento. A revisão verificou o ciclo de vida: a solicitação de partida é síncrona e o encerramento atua somente nas unidades transitórias do ensaio. Os 53 testes Python e os cinco testes de captura passaram. Os controles de registro e cleanup usaram um systemd simulado.
+
+O ensaio real aguarda a mesma trava da Lightsail na unidade `luminor-p7-routing-latency-systemd-80d60fc-checked.service`. Os scripts, manifestos e binários estão em `~/luminor-lab/packages/p7-sip-routing-latency-systemd-80d60fc`. O SHA-256 do arquivo `admin-bin.tar.gz` é `5d21c8b61011f2d142f749d9b1dcbdad8429c1eb02fc74c57e3a6ddf1cf8c124`. O executor prevê verificar áudio, API, restart, remoção das unidades e preservação do host. Consulte `suite-queued.log` e `evidence/` para o resultado. Nenhum pacote é instalado no host durante esse ensaio.
+
 ### Falhas de amostragem do Node Agent
 
 O Node Agent conta as tentativas concluídas e os erros no ponto em que renova o cache de mídia, Linux e SIP. Um snapshot por fonte conserva `falhas ≤ tentativas` inclusive com leituras concorrentes. A API exporta séries com três valores de `source` predefinidos via `system:read` ou credencial própria. O endpoint usa somente o snapshot e continua respondendo com uma fonte indisponível. O agente anterior, indisponível ou com amostra parcial resulta em HTTP 503. [Configuração do coletor](docs/installation/lightsail-alpha.md#tentativas-e-falhas-de-coleta)
