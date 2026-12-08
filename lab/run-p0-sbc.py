@@ -62,11 +62,70 @@ def stop_group(process):
         process.wait()
 
 
-def start_engine(stack, command, log):
+class TransientEngine:
+    def __init__(self, unit):
+        self.unit = unit
+
+    def poll(self):
+        status = subprocess.run(["systemctl", "is-active", "--quiet", self.unit], timeout=5).returncode
+        return status or None
+
+    def stop(self):
+        state = subprocess.check_output(["systemctl", "show", self.unit, "--property=LoadState", "--value"],
+                                        text=True, timeout=5).strip()
+        if state != "not-found":
+            subprocess.run(["systemctl", "stop", self.unit], timeout=20, check=True)
+
+
+def start_engine(stack, command, log, namespace=None):
+    if namespace is not None:
+        # Each service must join the caller's already isolated network namespace.
+        unit = f"{namespace.name}-{log.stem}.service"
+        state = subprocess.check_output(["systemctl", "show", unit, "--property=LoadState", "--value"],
+                                        text=True, timeout=5).strip()
+        if state != "not-found":
+            raise RuntimeError(f"lab service already exists: {unit}")
+        launch = ["systemd-run", "--quiet", "--collect", f"--unit={unit}",
+                  "--property=Type=exec", f"--property=NetworkNamespacePath={namespace}",
+                  "--property=NoNewPrivileges=yes", "--property=ProtectSystem=strict",
+                  "--property=ProtectHome=yes", f"--property=StandardOutput=append:{log}",
+                  "--property=StandardError=inherit",
+                  f"--setenv=LUMINOR_MEDIA_MODE={os.environ.get('LUMINOR_MEDIA_MODE', 'USERSPACE')}"]
+        if library_path := os.environ.get("LD_LIBRARY_PATH"):
+            launch.append(f"--setenv=LD_LIBRARY_PATH={library_path}")
+        service = TransientEngine(unit)
+        stack.callback(service.stop)
+        subprocess.run(launch + ["--", *command], check=True, timeout=30)
+        return service
     with log.open("xb") as output:
         process = subprocess.Popen(command, stdout=output, stderr=subprocess.STDOUT, start_new_session=True)
     stack.callback(stop_group, process)
     return process
+
+
+def verify_systemd_engine(namespace, name):
+    unit = f"{namespace.name}-{name}.service"
+    pid = subprocess.check_output(["systemctl", "show", unit, "--property=MainPID", "--value"],
+                                  text=True, timeout=5).strip()
+    if pid == "0" or Path(f"/proc/{pid}/ns/net").stat().st_ino != namespace.stat().st_ino:
+        raise RuntimeError(f"service did not enter the lab namespace: {unit}")
+    print(f"Verified {unit} PID {pid} in {namespace}", flush=True)
+
+
+def checked_lab_namespace(name):
+    if not re.fullmatch(r"luminor-[A-Za-z0-9_-]+", name):
+        raise ValueError("expected a named Luminor lab namespace")
+    namespace = Path("/run/netns") / name
+    if (namespace.stat().st_ino != Path("/proc/self/ns/net").stat().st_ino or
+            namespace.stat().st_ino == Path("/proc/1/ns/net").stat().st_ino):
+        raise ValueError("systemd engines must use the caller's isolated network namespace")
+    links = subprocess.check_output(["ip", "-o", "link", "show"], text=True, timeout=4).splitlines()
+    if len(links) != 1 or links[0].split(": ")[1] != "lo":
+        raise ValueError("lab namespace must contain only loopback")
+    for family in ("-4", "-6"):
+        if subprocess.check_output(["ip", family, "route", "show", "default"], timeout=4):
+            raise ValueError("lab namespace must have no default route")
+    return namespace
 
 
 def stop_requested(_signum, _frame):
@@ -79,12 +138,14 @@ def main():
     parser.add_argument("--module-dir", type=Path, required=True, help="directory containing b2b_logic.so")
     parser.add_argument("--logs", type=Path, required=True, help="new directory for logs")
     parser.add_argument("--verify-orphan-expiry", action="store_true", help="lab only: check media expiry after OpenSIPS stops")
+    parser.add_argument("--systemd-netns", help="launch transient services in the caller's named lab namespace")
     args = parser.parse_args()
     if sys.platform != "linux":
         parser.error("run this launcher on the Linux SBC")
 
     signal.signal(signal.SIGTERM, stop_requested)
     try:
+        namespace = checked_lab_namespace(args.systemd_netns) if args.systemd_netns else None
         topology = (args.config_dir / "topology.env").read_text(encoding="utf-8")
         values = dict(line.split("=", 1) for line in topology.splitlines() if line.strip())
         sbc = IPv4Address(values["P0_SBC"])
@@ -123,15 +184,19 @@ def main():
         with ExitStack() as engines:
             media = start_engine(
                 engines, [sys.executable, "-B", str(ROOT / "installer/rtpengine-runtime.py"), str(media_config)],
-                args.logs / "rtpengine.log",
+                args.logs / "rtpengine.log", namespace,
             )
             wait_for_media(media)
+            if namespace is not None:
+                verify_systemd_engine(namespace, "rtpengine")
             signaling = start_engine(
                 engines, ["opensips", "-F", "-f", str(runtime_config)],
-                args.logs / "opensips.log",
+                args.logs / "opensips.log", namespace,
             )
             for transport, address in sip:
                 wait_for_listener(signaling, address, transport, "OpenSIPS")
+            if namespace is not None:
+                verify_systemd_engine(namespace, "opensips")
             signaling_addresses = ", ".join(f"{transport}:{address}" for transport, address in sip)
             print(f"Listeners available: SIP {signaling_addresses}, RTPengine NG {ng}. Press Ctrl+C to stop.",
                   flush=True)
