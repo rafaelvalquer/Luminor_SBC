@@ -7,7 +7,9 @@ import socket
 import struct
 import subprocess
 import time
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack
+from threading import Barrier
 
 from rtpengine_ng import exchange, request
 
@@ -254,17 +256,18 @@ def check_section_peak(peak_plan):
     print(json.dumps(result))
 
 
-def check_rollback_rtp(sockets, state, first_sequence):
+def check_rollback_rtp(sockets, state, first_sequence, payloads=((8, 8), (18, 18))):
     ports = [[next(stream["local port"] for stream in media["streams"] if "RTP" in stream["flags"])
               for media in state["tags"][tag]["medias"]] for tag in ("caller", "callee")]
-    source_payloads = (b"\xd5" * 160, b"\x00" * 20)
+    source_payloads = {8: b"\xd5" * 160, 18: b"\x00" * 20}
     for index in range(10):
         sequence = first_sequence + index
         for side, endpoints in enumerate(sockets):
             for section, endpoint in enumerate(endpoints):
-                header = struct.pack("!BBHII", 0x80, (8, 18)[side], sequence,
+                payload = payloads[side][section]
+                header = struct.pack("!BBHII", 0x80, payload, sequence,
                                      sequence * 160, 0x4C520000 + side * 2 + section)
-                endpoint.sendto(header + source_payloads[side], ("192.168.56.20", ports[side][section]))
+                endpoint.sendto(header + source_payloads[payload], ("192.168.56.20", ports[side][section]))
         time.sleep(.02)
     counts = []
     for side, endpoints in enumerate(sockets):
@@ -277,7 +280,7 @@ def check_rollback_rtp(sockets, state, first_sequence):
                 except TimeoutError:
                     break
                 if source != ("192.168.56.20", ports[side][section]) or len(packet) < 12 \
-                        or packet[0] >> 6 != 2 or packet[1] & 0x7f != (8, 18)[side]:
+                        or packet[0] >> 6 != 2 or packet[1] & 0x7f != payloads[side][section]:
                     raise RuntimeError(f"unexpected media after port allocation test: {source}, {packet[:12].hex()}")
                 count += 1
             if count < 5:
@@ -347,6 +350,173 @@ def relay_ports(response, tag):
             for stream in media["streams"] if "local port" in stream and "RTP" in stream["flags"]}
 
 
+def check_direction_admission():
+    call = CALL
+    competing = "direction-competitor"
+    independent = "direction-independent"
+    class_name = "g729-to-pcma"
+    query = {"command": "query", "call-id": call, "codec-usage": 1, "codec-reservation": 1}
+    codec = {"mask": ["PCMA", "PCMU"], "transcode": ["G729"]}
+    denied = {"result": "load limit", "message": "Codec conversion limit reached"}
+    mismatch = "Codec transaction does not match the pending offer"
+    generations = {"first": 1, "swap": 2, "hold": 3, "stale": 1, "other": 2}
+
+    def send(command, body=None, *, token="first", call_id=call, caller="caller", peer="callee",
+             final=False, expected="ok", flags=()):
+        fields = {"command": command, "call-id": call_id, "from-tag": caller,
+                  "codec-transaction": generations[token], "supports": ["load limit"]}
+        if body is not None:
+            fields["sdp"] = body
+        if flags:
+            fields["flags"] = list(flags)
+        if command == "offer":
+            fields["codec"] = codec
+            if call_id == call and caller == "caller" and token != "first":
+                fields["to-tag"] = peer
+        else:
+            fields["to-tag"] = peer
+            if final:
+                fields["codec-final"] = 1
+        response = exchange(fields)
+        matched = (response.get("result") == "ok" if expected == "ok"
+                   else response == denied if expected == "limit"
+                   else response.get("error-reason") == expected)
+        if not matched:
+            raise RuntimeError(f"{command} {token} {call_id}: expected {expected}, got {response}")
+        return response
+
+    def usage(installed, reserved):
+        state = exchange(query)
+        if (state.get("codec-usage", {}).get(class_name), state.get("codec-reservation", {}).get(class_name)) != (
+                installed, reserved):
+            raise RuntimeError(f"expected {installed} installed and {reserved} retained: {state}")
+        return state
+
+    def clean():
+        active = request("list")["calls"]
+        for call_id in (call, competing, independent):
+            if call_id in active:
+                deleted = exchange({"command": "delete", "call-id": call_id, "delete delay": 0})
+                if deleted.get("result") != "ok":
+                    raise RuntimeError(f"failed to remove {call_id}: {deleted}")
+        if request("list")["calls"]:
+            raise RuntimeError("codec admission fixture left sessions behind")
+
+    def delete(call_id, **fields):
+        response = exchange({"command": "delete", "call-id": call_id, "delete delay": 0, **fields})
+        if response.get("result") != "ok":
+            raise RuntimeError(f"could not delete {call_id}: {response}")
+
+    blocked = exchange({"command": "subscribe request", "call-id": call})
+    if blocked.get("error-reason") != "Command unavailable with codec direction admission":
+        raise RuntimeError(f"NG accepted a graph mutation outside admission: {blocked}")
+    malformed = exchange({"command": "offer", "codec-transaction": "9223372036854775808"})
+    if malformed.get("error-reason") != "Positive codec transaction generation required":
+        raise RuntimeError(f"NG did not reject a non-integer generation: {malformed}")
+    send("offer", sdp("192.168.56.40", 24000, (8,), 1, (), {}), flags=("recording-announcement",),
+         expected="Recording announcement unavailable with codec direction admission")
+
+    with ExitStack() as stack:
+        sockets = []
+        for address, base_port in (("192.168.56.40", 24000), ("192.168.56.30", 24100)):
+            endpoints = [stack.enter_context(socket.socket(socket.AF_INET, socket.SOCK_DGRAM)) for _ in range(2)]
+            for section, endpoint in enumerate(endpoints):
+                endpoint.bind((address, base_port + 2 * section))
+            sockets.append(endpoints)
+        stack.callback(clean)
+
+        marked = send("offer", sdp("192.168.56.40", 24000, (18, 8), 1, (), {}), flags=("loop protect",))
+        send("answer", marked["sdp"], token="stale", final=True, flags=("loop protect",),
+             expected="Duplicate SDP unavailable with codec direction admission")
+        send("answer", sdp("192.168.56.30", 24100, (18, 18), 1, (), {}), final=True)
+        send("offer", sdp("192.168.56.40", 24000, (18, 8), 1, (), {}), expected=mismatch)
+        before = usage(1, 1)
+        payloads = ((18, 8), (18, 18))
+        pre_rtp = check_rollback_rtp(sockets, before, 200, payloads)
+        body = sdp("192.168.56.40", 24000, (8, 8), 2, (1,), {})
+        send("offer", body, token="swap", expected="limit")
+        after = usage(1, 1)
+        if any(relay_ports(before, tag) != relay_ports(after, tag) for tag in ("caller", "callee")):
+            raise RuntimeError("an offer rejected for the intermediate peak changed the relay ports")
+        post_rtp = check_rollback_rtp(sockets, after, 220, payloads)
+        session, enabled, disabled = body.split("m=audio ")
+        send("offer", session + "m=audio " + disabled + "m=audio " + enabled, token="swap")
+        send("answer", sdp("192.168.56.30", 24100, (18, 18), 2, (1,), {}), token="swap", final=True)
+        usage(1, 1)
+
+        disabled_offer = sdp("192.168.56.40", 24000, (8, 18), 3, (0,), {})
+        disabled_answer = sdp("192.168.56.30", 24100, (18, 18), 3, (0,), {})
+        competitor_offer = sdp("192.168.56.40", 24600, (8,), 1, (), {})
+        send("offer", sdp("192.168.56.40", 24000, (8, 8), 3, (0, 1), {}),
+             token="hold", expected="Error rewriting SDP")
+        usage(0, 1)
+        send("offer", disabled_offer, token="hold")
+        usage(0, 1)
+        send("offer", disabled_offer, token="other", caller="different-leg", expected=mismatch)
+        send("offer", competitor_offer, call_id=competing, expected="limit")
+        if request("list")["calls"] != [call]:
+            raise RuntimeError("rejected new call left a residual session")
+        send("answer", disabled_answer, token="hold")
+        send("answer", disabled_answer, token="stale", final=True, expected=mismatch)
+        invalid_final = exchange({"command": "answer", "call-id": call, "from-tag": "caller", "to-tag": "callee",
+                                  "codec-transaction": generations["hold"], "codec-final": 2, "sdp": disabled_answer})
+        if invalid_final.get("error-reason") != "Codec final flag must be 0 or 1":
+            raise RuntimeError(f"NG did not reject an invalid final flag: {invalid_final}")
+        usage(0, 1)
+        send("offer", competitor_offer, call_id=competing, expected="limit")
+        send("answer", disabled_answer, token="hold", final=True)
+        usage(0, 0)
+        send("offer", competitor_offer, call_id=competing)
+
+        # The PCMU direction remains independent. Its reverse direction has cap zero.
+        send("offer", sdp("192.168.56.40", 24800, (0,), 1, (), {}), call_id=independent)
+        send("answer", sdp("192.168.56.30", 24900, (18,), 1, (), {}), call_id=independent,
+             final=True, expected="limit")
+        delete(competing)
+        send("offer", competitor_offer, call_id=competing)
+        clean()
+
+        send("offer", competitor_offer, call_id=call)
+        send("answer", sdp("192.168.56.30", 24100, (18,), 1, (), {}), final=True)
+        send("offer", sdp("192.168.56.40", 24800, (18,), 1, (), {}),
+             caller="other", peer="other-peer", token="other")
+        send("answer", sdp("192.168.56.30", 24900, (18,), 1, (), {}),
+             caller="other", peer="other-peer", token="other", final=True)
+        usage(1, 1)
+        delete(call, **{"from-tag": "caller", "to-tag": "callee", "flags": ["to-tag", "fatal"]})
+        if request("list")["calls"] != [call]:
+            raise RuntimeError("deleting one branch removed the independent dialogue")
+        usage(0, 0)
+        send("offer", competitor_offer, call_id=competing)
+        clean()
+
+        barrier = Barrier(2, timeout=2)
+
+        def race(call_id):
+            barrier.wait()
+            return exchange({"command": "offer", "call-id": call_id, "from-tag": "caller",
+                             "codec-transaction": 1, "codec": codec, "supports": ["load limit"],
+                             "sdp": competitor_offer})
+
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            replies = list(executor.map(race, (competing, independent)))
+        if sum(reply.get("result") == "ok" for reply in replies) != 1 or replies.count(denied) != 1:
+            raise RuntimeError(f"concurrent offers did not share one directional slot: {replies}")
+        if len(request("list")["calls"]) != 1:
+            raise RuntimeError("concurrent refusal left an extra call")
+        deadline = time.monotonic() + 18
+        while request("list")["calls"] and time.monotonic() < deadline:
+            time.sleep(.1)
+        if request("list")["calls"]:
+            raise RuntimeError("the unanswered offer did not expire")
+        send("offer", competitor_offer, call_id=competing)
+        print(json.dumps({"case": "direction-admission", "rtp-before": pre_rtp, "rtp-after-denial": post_rtp,
+                          "release-first-admitted": True, "provisional-held": True,
+                          "final-readmitted": True, "independent-class": True, "delete-readmitted": True,
+                          "branch-released": True, "late-error-retained": True,
+                          "concurrent-winners": 1, "timeout-readmitted": True}))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--plan", action="store_true", help="compare the preflight vectors with the installed routes")
@@ -356,6 +526,8 @@ def main():
     scenario.add_argument("--section-peak", action="store_true", help="replay separate SDP section changes and the combined offer")
     scenario.add_argument("--port-rollback", action="store_true", help="check rollback with the relay range 20000–20007")
     scenario.add_argument("--partial-port-rollback", action="store_true", help="check partial rollback with relay range 20000–20009")
+    scenario.add_argument("--direction-admission", action="store_true",
+                          help="verify NG admission with limits 2,0,1,1 and a short offer timeout")
     args = parser.parse_args()
     if (os.stat("/proc/self/ns/net").st_ino == os.stat("/proc/1/ns/net").st_ino
             or len(subprocess.check_output(["ip", "-o", "link", "show"], text=True).splitlines()) != 1
@@ -368,6 +540,9 @@ def main():
         return
     if args.port_rollback or args.partial_port_rollback:
         check_port_exhaustion_rollback(partial=args.partial_port_rollback)
+        return
+    if args.direction_admission:
+        check_direction_admission()
         return
 
     try:

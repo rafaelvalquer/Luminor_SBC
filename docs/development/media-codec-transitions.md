@@ -340,6 +340,24 @@ O teste nativo com `UBSAN_OPTIONS=halt_on_error=1` confirmou recusa concorrente 
 | `ng-codec-quota-envelope-legacy.pcap` | `dfe9cdad2728c35f99b308aa99ea658db1f2aebf0df7a6dedcfb075300ce9f46` |
 | `ng-rollback-assertion.pcap` | `cdde90ef99750d6b6acc988701b3781d12f39a4fe1a1a078a5b842958a386d9f` |
 
+### Admissão direcional em uma instância NG de bancada
+
+O patch `12.5.1.31-admit-codec-directions.patch` liga o pico projetado a um pool por processo. `--codec-direction-limits=2,0,1,1` configura, nesta ordem, PCMA → G.729, PCMU → G.729, G.729 → PCMA e G.729 → PCMU. O valor `0` bloqueia a classe e `-1` deixa a classe sem teto. O modo começa desabilitado e, quando habilitado, exige um daemon NG sem CLI, HTTP, Redis ou protocolos legados. O despacho NG aceita as operações de oferta, resposta, consulta e remoção e recusa comandos que poderiam instalar handlers por fora da admissão. Anúncios de gravação também são recusados antes da aplicação.
+
+Cada oferta deve trazer `codec-transaction` como uma geração inteira positiva e crescente por Call-ID. As respostas devem usar a mesma geração. Somente uma resposta correlacionada com `codec-final: 1` pode liberar a capacidade retida para voltar ao estado anterior. A geração mais alta encerrada impede uma oferta atrasada de reabrir a transação enquanto a chamada existir. O cache do protocolo trata a retransmissão com o mesmo cookie. Uma transação pendente ocupa o Call-ID até a resposta final, o DELETE do ramo ou o encerramento da chamada. O timeout de oferta inicial libera a reserva ao encerrar a sessão. Uma reoferta pendente numa chamada com RTP ativo depende do controlador para enviar o desfecho ou remover o ramo.
+
+O pool é adquirido sob o lock de escrita após validar o diálogo e preparar os sockets. O RTPengine pode recusar por limite antes de aplicar o SDP. Após apply, ele mede as conversões instaladas e conserva o maior valor por classe enquanto houver possibilidade de voltar ao estado anterior. A confirmação reduz a reserva ao uso observado. Uma falha de reescrita tardia pode alterar o grafo apesar do erro NG, e a reserva continua cobrindo o estado anterior e o observado. O teste de bancada aceita uma negociação pendente por Call-ID. O restante da integração precisa gerar as transações no OpenSIPS, admitir ramos pendentes em paralelo e restaurar a mídia nas falhas tardias.
+
+Em Debian 13 amd64 offline, `lab/check-p2-codec-usage.py --direction-admission` com limites `2,0,1,1` confirmou recusa do pico 2 com capacidade 1. Nas portas anteriores, as quatro direções das duas seções receberam 10 pacotes antes e 10 após a recusa. A ordem inversa foi admitida. A reoferta com erro tardio de reescrita e a resposta provisória conservaram a vaga anterior. A confirmação com geração correlacionada reduziu a reserva, e foram rejeitados geração antiga, geração não inteira, indicador final inválido, SDP duplicado e comandos fora do modo. DELETE completo, remoção seletiva de ramo e expiração liberaram capacidade. Com ofertas concorrentes, apenas uma foi admitida. A sonda de expiração usou `--offer-timeout=4 --silent-timeout=8 --timeout=8` e o teardown deixou a lista NG vazia.
+
+Passaram a suíte upstream, os 17 casos nativos sob UBSan, as projeções com a quota desligada e oito controles negativos de partida. As quatro chamadas SIPp com a configuração padrão passaram com 20 de 20 janelas de tom por ponta. Na primeira passagem PCMU concorrente com as demais suítes, a verificação da captura encontrou 172 pacotes de um sentido. O RTPengine contabilizou 200 pacotes por entrada e saída e o `tcpdump` registrou 219 descartes na captura. A repetição exclusiva confirmou 200 pacotes e tons nas duas variantes. Os registros estão em `.worktrees/rc2-private-artifact/codec-directions-PCMA`, `codec-directions-PCMU` e `codec-directions-PCMU-serial`.
+
+| Evidência em `.worktrees/rtpengine-planner-source` | SHA-256 |
+|---|---|
+| `rtpengine-codec-directions-verified` | `0f35515bd0ee41dbf3107a74ddff09302f5ed05d94f6bf6024bf5558204437e7` |
+| `codec-directions-verified-test-transcode.log` | `a8666596878f05b3b7c568680a3c6346955df5262a287fc6c487fc1a5ecf6e51` |
+| `ng-direction-admission-verified.pcap` | `c07e2b7b1e97bff827a60f1c51292d8f5c72313d2967a70a65104e5193aa13c3` |
+
 ### Reserva de portas antes de alterar a mídia estabelecida
 
 O patch `12.5.1.31-prepare-reoffer-ports.patch` consulta os mapas RTP sem alterá-los e reserva os sockets necessários antes de aplicar o diálogo NG. O preparo cobre as pernas RTP existentes com família, interface e MIDs estáveis, sem ICE. A decisão de latch, wildcard, correspondência ou substituição usa o mesmo seletor do alocador. A preparação deriva transporte, direção e mux RTCP com as rotinas da aplicação e conserva a ordem do SDP.

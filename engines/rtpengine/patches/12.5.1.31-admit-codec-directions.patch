@@ -1,0 +1,483 @@
+diff --git a/daemon/call.c b/daemon/call.c
+--- a/daemon/call.c
++++ b/daemon/call.c
+@@ -68,6 +68,7 @@
+ static struct timeval add_ongoing_calls_dur_in_interval(struct timeval *interval_start,
+ 		struct timeval *interval_duration);
+ static void __call_free(void *p);
++static void call_codec_direction_free(struct call_codec_direction *);
+ static void __call_cleanup(call_t *c);
+ static void __monologue_stop(struct call_monologue *ml);
+ static void media_stop(struct call_media *m);
+@@ -4356,6 +4357,7 @@
+ 	cdr_update_entry(c);
+ 
+ 	__call_cleanup(c);
++	g_clear_pointer(&c->codec_direction, call_codec_direction_free);
+ 
+ 	rwlock_unlock_w(&c->master_lock);
+ }
+@@ -4456,12 +4458,46 @@
+ 	codec_quota_release(&call->codec_transcoding);
+ }
+ 
++static struct codec_quota codec_direction_pool;
++
++bool call_codec_direction_begin(call_t *call, struct codec_quota_vector peak) {
++	if (!call->codec_direction)
++		call->codec_direction = g_new0(struct call_codec_direction, 1);
++	return codec_quota_begin(&codec_direction_pool, &call->codec_direction->lease,
++			&rtpe_config.codec_direction_limits, peak);
++}
++
++bool call_codec_direction_finish(call_t *call, bool retain_previous) {
++	struct codec_quota_reservation *lease = &call->codec_direction->lease;
++	struct codec_quota_vector observed;
++	codec_call_usage_partition(call, NULL, NULL, &observed);
++	if (retain_previous) {
++		for (unsigned int i = CODEC_QUOTA_PCMA_TO_G729; i < CODEC_QUOTA_CLASSES; i++)
++			observed.units[i] = MAX(observed.units[i], lease->committed.units[i]);
++	}
++	return codec_quota_finish(lease, &observed);
++}
++
++void call_codec_direction_clear_transaction(struct call_codec_direction *state) {
++	state->last_transaction = MAX(state->last_transaction, state->transaction);
++	state->transaction = 0;
++	state->sender = state->recipient = NULL;
++}
++
++static void call_codec_direction_free(struct call_codec_direction *state) {
++	codec_quota_release(&state->lease);
++	call_codec_direction_clear_transaction(state);
++	g_free(state);
++}
++
+ static void __call_free(void *p) {
+ 	call_t *c = p;
+ 	struct call_monologue *m;
+ 	struct call_media *md;
+ 	struct packet_stream *ps;
+ 	struct endpoint_map *em;
++
++	g_clear_pointer(&c->codec_direction, call_codec_direction_free);
+ 
+ 	//ilog(LOG_DEBUG, "freeing main call struct");
+ 
+@@ -4625,6 +4661,10 @@
+ 	return call_get_or_create_internal(callid, exclusive, NULL, NULL);
+ }
+ 
++call_t *call_get_or_create_tracked(const str *callid, bool *created) {
++	return call_get_or_create_internal(callid, false, NULL, created);
++}
++
+ call_t *call_get_or_create_codec_transcoding(const str *callid, bool *limited, bool *created) {
+ 	return call_get_or_create_internal(callid, false, limited, created);
+ }
+@@ -4856,6 +4896,17 @@
+ 	}
+ 
+ 	monologue->deleted = 0;
++	struct call_codec_direction *state = call->codec_direction;
++	if (!state || !state->lease.pool || state->lease.pending)
++		return;
++	if (monologue == state->sender || monologue == state->recipient)
++		call_codec_direction_clear_transaction(state);
++	if (!state->transaction && call_codec_direction_begin(call, state->lease.committed)
++			&& !call_codec_direction_finish(call, false)) {
++		ilog(LOG_ERR, "Codec usage exceeded retained capacity after branch teardown");
++		call->codec_transcoding_failed = true;
++		CALL_SET(call, DROP_TRAFFIC);
++	}
+ }
+ 
+ /* must be called with call->master_lock held in W */
+diff --git a/daemon/call_interfaces.c b/daemon/call_interfaces.c
+--- a/daemon/call_interfaces.c
++++ b/daemon/call_interfaces.c
+@@ -2058,6 +2058,8 @@
+ 		case CSH_LOOKUP("codec-plan"):
+ 		case CSH_LOOKUP("codec-call-plan"):
+ 		case CSH_LOOKUP("codec-peak"):
++		case CSH_LOOKUP("codec-transaction"):
++		case CSH_LOOKUP("codec-final"):
+ 			// Consumed by the offer/answer command handler.
+ 			break;
+ 		default:
+@@ -2201,6 +2203,18 @@
+ 	bencode_dictionary_add_string(plan, "status", usage ? "prepared" : "unavailable");
+ 	if (usage)
+ 		ng_write_codec_vector(plan, usage);
++}
++
++static bool codec_direction_matches(const struct call_codec_direction *state, uint64_t transaction,
++		const struct call_dialogue_plan *dialogue, enum call_opmode opmode)
++{
++	if (!state || !state->transaction)
++		return opmode == OP_OFFER && (!state || transaction > state->last_transaction);
++	if (state->transaction != transaction)
++		return false;
++	if (opmode == OP_OFFER)
++		return state->sender == dialogue->sender && state->recipient == dialogue->recipient;
++	return state->sender == dialogue->recipient && state->recipient == dialogue->sender;
+ }
+ 
+ static const char *call_offer_answer_ng(ng_buffer *ngbuf, bencode_item_t *input,
+@@ -2218,8 +2232,28 @@
+ 	g_auto(sdp_ng_flags) flags;
+ 	struct sdp_chopper *chopper;
+ 
+-	bool codec_limited = false, created_with_codec_reservation = false;
++	bool codec_limited = false, created_for_admission = false, destroy_on_error = false;
++	bool admission = rtpe_config.codec_direction_admission;
++	uint64_t transaction = 0;
++	bool final = false;
+ 	call_ng_process_flags(&flags, input, opmode);
++	if (admission) {
++		long long generation = bencode_dictionary_get_integer(input, "codec-transaction", 0);
++		if (generation <= 0)
++			return "Positive codec transaction generation required";
++		transaction = generation;
++		bencode_item_t *final_flag = bencode_dictionary_get(input, "codec-final");
++		if (final_flag && (final_flag->type != BENCODE_INTEGER
++					|| (final_flag->value != 0 && final_flag->value != 1)))
++			return "Codec final flag must be 0 or 1";
++		final = final_flag && final_flag->value == 1;
++		if (opmode == OP_OFFER && final)
++			return "Codec final flag requires an answer";
++		if (flags.recording_announcement)
++			return "Recording announcement unavailable with codec direction admission";
++		if (flags.trickle_ice || (flags.ice_option != ICE_DEFAULT && flags.ice_option != ICE_REMOVE))
++			return "ICE unavailable with codec direction admission";
++	}
+ 
+ 	if ((ret = call_ng_basic_checks(&flags, opmode)) > 0)
+ 		return _ng_basic_errors[ret];
+@@ -2235,6 +2269,8 @@
+ 		goto out;
+ 
+ 	if (flags.loop_protect && sdp_is_duplicate(&parsed)) {
++		if (admission)
++			return "Duplicate SDP unavailable with codec direction admission";
+ 		ilog(LOG_INFO, "Ignoring message as SDP has already been processed by us");
+ 		bencode_dictionary_add_str(output, "sdp", &flags.sdp);
+ 		errstr = NULL;
+@@ -2244,6 +2280,12 @@
+ 	errstr = "Incomplete SDP specification";
+ 	if (sdp_streams(&parsed, &streams, &flags))
+ 		goto out;
++	if (admission) {
++		for (const sdp_streams_list *node = streams.head; node; node = node->next) {
++			if (SP_ISSET(node->data, ICE))
++				return "ICE unavailable with codec direction admission";
++		}
++	}
+ 
+ 	bool requires_codec_slot = rtpe_config.max_codec_transcoding_sessions >= 0
+ 		&& flags.codec_transcode.length > 0;
+@@ -2256,7 +2298,7 @@
+ 	}
+ 
+ 	// SDP fragments for trickle ICE must always operate on an existing call
+-	if (opmode == OP_OFFER && trickle_ice_update(ngbuf, call, &flags, &streams)) {
++	if (!admission && opmode == OP_OFFER && trickle_ice_update(ngbuf, call, &flags, &streams)) {
+ 		errstr = NULL;
+ 		// SDP fragments for trickle ICE are consumed with no replacement returned
+ 		goto out;
+@@ -2274,13 +2316,15 @@
+ 
+ 		if (requires_codec_slot) {
+ 			call = call_get_or_create_codec_transcoding(&flags.call_id,
+-					&codec_limited, &created_with_codec_reservation);
++					&codec_limited, &created_for_admission);
+ 			if (codec_limited) {
+ 				RTPE_STATS_INC(rejected_sess);
+ 				errstr = codec_transcoding_load_limit(&flags);
+ 				goto out;
+ 			}
+ 		}
++		else if (admission)
++			call = call_get_or_create_tracked(&flags.call_id, &created_for_admission);
+ 		else
+ 			call = call_get_or_create(&flags.call_id, false);
+ 	}
+@@ -2307,16 +2351,29 @@
+ 		goto out;
+ 	}
+ 
++	if (admission && !codec_direction_matches(call->codec_direction, transaction, &dialogue, opmode)) {
++		if (reserved_here)
++			call_release_codec_transcoding(call);
++		errstr = "Codec transaction does not match the pending offer";
++		goto out;
++	}
++
+ 	bool want_codec_plan = bencode_dictionary_get_int_str(input, "codec-plan", 0) != 0;
+ 	bool want_call_plan = bencode_dictionary_get_int_str(input, "codec-call-plan", 0) != 0;
+ 	bool want_peak = bencode_dictionary_get_int_str(input, "codec-peak", 0) != 0;
+ 	struct codec_quota_vector codec_plan, call_plan, peak;
+ 	bool has_call_plan = false, has_peak = false;
+-	bool has_codec_plan = (want_codec_plan || want_call_plan || want_peak)
++	bool has_codec_plan = (want_codec_plan || want_call_plan || want_peak || admission)
+ 		&& dtmf_get_block_mode(call, NULL) == BLOCK_DTMF_OFF
+ 		&& call_plan_codec_usage(call, &dialogue, &streams, &flags, &codec_plan,
+-				(want_call_plan || want_peak) ? &call_plan : NULL, &has_call_plan,
+-				want_peak ? &peak : NULL, &has_peak);
++				(want_call_plan || want_peak || admission) ? &call_plan : NULL, &has_call_plan,
++				(want_peak || admission) ? &peak : NULL, &has_peak);
++	if (admission && !has_peak) {
++		if (reserved_here)
++			call_release_codec_transcoding(call);
++		errstr = "Codec direction plan unavailable";
++		goto out;
++	}
+ 
+ 	if (call_prepare_media_ports(&dialogue, &streams, &flags, &prepared_ports) == ERROR_NO_FREE_PORTS) {
+ 		if (reserved_here)
+@@ -2325,6 +2382,15 @@
+ 		goto out;
+ 	}
+ 
++	if (admission && !call_codec_direction_begin(call, peak)) {
++		if (reserved_here)
++			call_release_codec_transcoding(call);
++		RTPE_STATS_INC(rejected_sess);
++		errstr = flags.supports_load_limit ? magic_load_limit_strings[LOAD_LIMIT_CODEC_DIRECTION]
++			: "Codec conversion limit reached";
++		goto out;
++	}
++
+ 	if (flags.debug)
+ 		CALL_SET(call, DEBUG);
+ 
+@@ -2346,6 +2412,12 @@
+ 
+ 	struct call_monologue *from_ml = monologues[0];
+ 	struct call_monologue *to_ml = monologues[1];
++
++	if (admission && opmode == OP_OFFER && !call->codec_direction->transaction) {
++		call->codec_direction->transaction = transaction;
++		call->codec_direction->sender = from_ml;
++		call->codec_direction->recipient = to_ml;
++	}
+ 
+ 	if (opmode == OP_OFFER) {
+ 		from_ml->tagtype = FROM_TAG;
+@@ -2378,7 +2450,20 @@
+ 		}
+ 	}
+ 
+-	if (ret && created_with_codec_reservation) {
++	if (admission) {
++		bool confirmed = !ret && opmode == OP_ANSWER && final;
++		if (!call_codec_direction_finish(call, !confirmed)) {
++			ilog(LOG_ERR, "Codec usage exceeded the admitted application peak");
++			destroy_on_error = true;
++			CALL_SET(call, DROP_TRAFFIC);
++			errstr = "Codec usage exceeded the admitted application peak";
++			goto out;
++		}
++		if (confirmed)
++			call_codec_direction_clear_transaction(call->codec_direction);
++	}
++
++	if (ret && created_for_admission) {
+ 		errstr = ret == ERROR_NO_FREE_PORTS || ret == ERROR_NO_FREE_LOGS
+ 			? "Ran out of ports" : "Error rewriting SDP";
+ 		goto out;
+@@ -2396,7 +2481,8 @@
+ 		recording_response(recording, output);
+ 	}
+ 
+-	dequeue_sdp_fragments(from_ml);
++	if (!admission)
++		dequeue_sdp_fragments(from_ml);
+ 
+ 	rwlock_unlock_w(&call->master_lock);
+ 
+@@ -2434,7 +2520,8 @@
+ 
+ 	errstr = NULL;
+ out:
+-	if (errstr && created_with_codec_reservation && call) {
++	g_clear_pointer(&prepared_ports, g_hash_table_destroy);
++	if (errstr && (created_for_admission || destroy_on_error) && call) {
+ 		call->codec_transcoding_failed = true;
+ 		rwlock_unlock_w(&call->master_lock);
+ 		call_destroy(call);
+@@ -2933,6 +3020,9 @@
+ 	ng_call_stats(call, &fromtag, &totag, output, NULL);
+ 	if (bencode_dictionary_get_int_str(input, "codec-usage", 0))
+ 		ng_codec_usage(call, output);
++	if (call->codec_direction && bencode_dictionary_get_int_str(input, "codec-reservation", 0))
++		ng_write_codec_vector(bencode_dictionary_add_dictionary(output, "codec-reservation"),
++				&call->codec_direction->lease.held);
+ 	rwlock_unlock_w(&call->master_lock);
+ 	obj_put(call);
+ 
+diff --git a/daemon/control_ng.c b/daemon/control_ng.c
+--- a/daemon/control_ng.c
++++ b/daemon/control_ng.c
+@@ -36,6 +36,7 @@
+ 	[LOAD_LIMIT_CPU] = "CPU usage limit exceeded",
+ 	[LOAD_LIMIT_LOAD] = "Load limit exceeded",
+ 	[LOAD_LIMIT_CODEC_TRANSCODING] = "Codec transcoding session limit reached",
++	[LOAD_LIMIT_CODEC_DIRECTION] = "Codec conversion limit reached",
+ 	[LOAD_LIMIT_BW] = "Bandwidth limit exceeded",
+ };
+ const char *ng_command_strings[NGC_COUNT] = {
+@@ -287,7 +288,24 @@
+ 	// start command timer
+ 	gettimeofday(&cmd_start, NULL);
+ 
+-	switch (__csh_lookup(&cmd)) {
++	int cmd_type = __csh_lookup(&cmd);
++	if (rtpe_config.codec_direction_admission) {
++		switch (cmd_type) {
++			case CSH_LOOKUP("ping"):
++			case CSH_LOOKUP("offer"):
++			case CSH_LOOKUP("answer"):
++			case CSH_LOOKUP("delete"):
++			case CSH_LOOKUP("query"):
++			case CSH_LOOKUP("list"):
++			case CSH_LOOKUP("statistics"):
++				break;
++			default:
++				errstr = "Command unavailable with codec direction admission";
++				goto err_send;
++		}
++	}
++
++	switch (cmd_type) {
+ 		case CSH_LOOKUP("ping"):
+ 			resultstr = "pong";
+ 			command = NGC_PING;
+diff --git a/daemon/main.c b/daemon/main.c
+--- a/daemon/main.c
++++ b/daemon/main.c
+@@ -473,6 +473,38 @@
+ }
+ 
+ 
++static void parse_codec_direction_limits(const char *option) {
++	if (!option)
++		return;
++#ifndef WITH_TRANSCODING
++	die("Codec direction admission requires a transcoding build");
++#endif
++	if (rtpe_config.tcp_listen_ep.length || rtpe_config.udp_listen_ep.length || rtpe_config.cli_listen_ep.length
++			|| (rtpe_config.http_ifs && rtpe_config.http_ifs[0])
++			|| (rtpe_config.https_ifs && rtpe_config.https_ifs[0])
++			|| !is_addr_unspecified(&rtpe_config.redis_ep.address)
++			|| !is_addr_unspecified(&rtpe_config.redis_write_ep.address)
++			|| rtpe_config.redis_subscribed_keyspaces.length)
++		die("Codec direction admission requires an NG-only daemon without CLI, HTTP or Redis");
++	g_auto(GStrv) values = g_strsplit(option, ",", -1);
++	if (g_strv_length(values) != CODEC_QUOTA_CLASSES - CODEC_QUOTA_PCMA_TO_G729)
++		die("Invalid --codec-direction-limits: expected four comma-separated limits");
++	for (unsigned int i = CODEC_QUOTA_PCMA_TO_G729; i < CODEC_QUOTA_CLASSES; i++) {
++		const char *value = values[i - CODEC_QUOTA_PCMA_TO_G729];
++		if (!strcmp(value, "-1")) {
++			rtpe_config.codec_direction_limits.units[i] = UINT64_MAX;
++			continue;
++		}
++		char *end;
++		errno = 0;
++		uint64_t limit = g_ascii_strtoull(value, &end, 10);
++		if (!g_ascii_isdigit(*value) || *end || errno)
++			die("Invalid --codec-direction-limits: expected nonnegative integers or -1");
++		rtpe_config.codec_direction_limits.units[i] = limit;
++	}
++	rtpe_config.codec_direction_admission = true;
++}
++
+ static void options(int *argc, char ***argv) {
+ 	g_autoptr(char_p) if_a = NULL;
+ 	g_autoptr(char_p) ks_a = NULL;
+@@ -484,6 +516,7 @@
+ 	g_autoptr(char_p) listenngs = NULL;
+ 	g_autoptr(char_p) listenngtcps = NULL;
+ 	g_autoptr(char_p) listencli = NULL;
++	g_autoptr(char) codec_direction_limits = NULL;
+ 	g_autoptr(char) graphitep = NULL;
+ 	g_autoptr(char) graphite_prefix_s = NULL;
+ 	g_autoptr(char) redisps = NULL;
+@@ -595,6 +628,8 @@
+ 		{ "max-codec-transcoding-sessions", 0, 0, G_OPTION_ARG_INT,
+ 			&rtpe_config.max_codec_transcoding_sessions,
+ 			"Limit of sessions requesting codec transcoding", "INT" },
++		{ "codec-direction-limits", 0, 0, G_OPTION_ARG_STRING, &codec_direction_limits,
++			"Experimental NG limits for PCMA/G729, PCMU/G729, G729/PCMA, G729/PCMU (-1 unlimited)", "A,B,C,D" },
+ 		{ "max-sessions", 0, 0, G_OPTION_ARG_INT,	&rtpe_config.max_sessions,	"Limit of maximum number of sessions",	"INT"	},
+ 		{ "max-load",	0, 0,	G_OPTION_ARG_DOUBLE,	&max_load,	"Reject new sessions if load averages exceeds this value",	"FLOAT"	},
+ 		{ "max-cpu",	0, 0,	G_OPTION_ARG_DOUBLE,	&max_cpu,	"Reject new sessions if CPU usage (in percent) exceeds this value",	"FLOAT"	},
+@@ -1083,6 +1118,7 @@
+ 		rtpe_config.media_num_threads = rtpe_config.num_threads;
+ 	if (rtpe_config.max_codec_transcoding_sessions < -1)
+ 		rtpe_config.max_codec_transcoding_sessions = -1;
++	parse_codec_direction_limits(codec_direction_limits);
+ 
+ 	if (rtpe_config.max_sessions < -1)
+ 		rtpe_config.max_sessions = -1;
+diff --git a/include/call.h b/include/call.h
+--- a/include/call.h
++++ b/include/call.h
+@@ -745,6 +745,7 @@
+ 	 */
+ 	rwlock_t		master_lock;
+ 	struct codec_quota_reservation codec_transcoding; /* protected by master_lock */
++	struct call_codec_direction *codec_direction; /* protected by master_lock */
+ 	bool			codec_transcoding_failed; /* protected by master_lock */
+ 
+ 	/* everything below is protected by the master_lock */
+@@ -826,7 +827,18 @@
+ G_DEFINE_AUTO_CLEANUP_CLEAR_FUNC(subscription_q, media_subscriptions_clear)
+ 
+ call_t *call_get_or_create(const str *callid, bool exclusive);
++call_t *call_get_or_create_tracked(const str *callid, bool *created);
+ call_t *call_get_or_create_codec_transcoding(const str *callid, bool *limited, bool *created);
++struct call_codec_direction {
++	struct codec_quota_reservation lease;
++	struct call_monologue *sender;
++	struct call_monologue *recipient;
++	uint64_t transaction;
++	uint64_t last_transaction;
++};
++bool call_codec_direction_begin(call_t *, struct codec_quota_vector peak);
++bool call_codec_direction_finish(call_t *, bool retain_previous);
++void call_codec_direction_clear_transaction(struct call_codec_direction *);
+ bool call_has_codec_transcoding_reservation(const call_t *call);
+ bool call_reserve_codec_transcoding(call_t *call);
+ void call_release_codec_transcoding(call_t *call);
+diff --git a/include/control_ng.h b/include/control_ng.h
+--- a/include/control_ng.h
++++ b/include/control_ng.h
+@@ -95,6 +95,7 @@
+ 	LOAD_LIMIT_LOAD,
+ 	LOAD_LIMIT_BW,
+ 	LOAD_LIMIT_CODEC_TRANSCODING,
++	LOAD_LIMIT_CODEC_DIRECTION,
+ 
+ 	__LOAD_LIMIT_MAX
+ };
+diff --git a/include/main.h b/include/main.h
+--- a/include/main.h
++++ b/include/main.h
+@@ -7,6 +7,7 @@
+ #include "socket.h"
+ #include "auxlib.h"
+ #include "types.h"
++#include "codec_quota.h"
+ 
+ enum xmlrpc_format {
+ 	XF_SEMS = 0,
+@@ -40,6 +41,8 @@
+ 	int			kernel_table;
+ 	int			max_sessions;
+ 	int			max_codec_transcoding_sessions;
++	bool			codec_direction_admission;
++	struct codec_quota_vector codec_direction_limits;
+ 	int			timeout;
+ 	int			silent_timeout;
+ 	int			final_timeout;
