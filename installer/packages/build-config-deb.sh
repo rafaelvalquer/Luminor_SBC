@@ -3,14 +3,28 @@ set -euo pipefail
 export LC_ALL=C
 umask 022
 
-if (($# != 2 && $# != 4)); then
-    printf 'Usage: bash %s DEBIAN_VERSION NEW_OUTPUT_DIR [RETRY_CALLER_ID_MODULES_DEB EXPECTED_SHA256]\n' "$0" >&2
+if ! (( $# == 2 || $# == 4 )) && [[ $# != 5 || $3 != --engine-versions ]]; then
+    printf 'Usage: bash %s DEBIAN_VERSION NEW_OUTPUT_DIR [--engine-versions OPENSIPS_MODULES_VERSION RTPENGINE_VERSION | RETRY_CALLER_ID_MODULES_DEB EXPECTED_SHA256]\n' "$0" >&2
     exit 2
 fi
 version=$1
 if [[ ! $version =~ ^[0-9][A-Za-z0-9.+~-]*$ ]]; then
     printf 'Invalid package version\n' >&2
     exit 2
+fi
+
+modules_version=$version
+rtpengine_version=$version
+if (($# == 5)); then
+    modules_version=$4
+    rtpengine_version=$5
+    for engine_version in "$modules_version" "$rtpengine_version"; do
+        if [[ ! $engine_version =~ ^[0-9][A-Za-z0-9.+:~-]*$ ]] ||
+            ! dpkg --validate-version "$engine_version"; then
+            printf 'Invalid Debian engine version\n' >&2
+            exit 2
+        fi
+    done
 fi
 
 root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd -P)
@@ -69,7 +83,7 @@ Architecture: all
 Section: net
 Priority: optional
 Maintainer: Luminor Software <maintainer@luminor.invalid>
-Depends: systemd, luminor-sbc-opensips-modules (= $version), luminor-sbc-rtpengine (= $version), python3, sed, iproute2, util-linux
+Depends: systemd, luminor-sbc-opensips-modules (= $modules_version), luminor-sbc-rtpengine (= $rtpengine_version), python3, sed, iproute2, util-linux
 Suggests: nftables, opensips-http-modules (= 3.6.10-1), opensips-prometheus-module (= 3.6.10-1)
 Description: Luminor SBC engine configuration and service units
  Optional standalone units, baseline configuration examples and preflight tooling.

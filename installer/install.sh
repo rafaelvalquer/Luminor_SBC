@@ -86,10 +86,25 @@ for dependency in systemd opensips luminor-sbc-opensips-modules luminor-sbc-rtpe
     state=$(dpkg-query -W -f='${db:Status-Abbrev}' "$dependency" 2>/dev/null || true)
     [[ $state == 'ii ' ]] || die "install the required Debian package first: $dependency"
 done
-[[ $(dpkg-query -W -f='${Version}' luminor-sbc-opensips-modules) == "$version" ]] ||
-    die 'install the Luminor OpenSIPS modules package with the same version as the configuration package'
-[[ $(dpkg-query -W -f='${Version}' luminor-sbc-rtpengine) == "$version" ]] ||
-    die 'install the Luminor RTPengine package with the same version as the configuration package'
+depends=$(dpkg-deb -f "$work/package.deb" Depends)
+IFS=, read -r -a dependencies <<< "$depends"
+for engine in luminor-sbc-opensips-modules luminor-sbc-rtpengine; do
+    engine_pin=''
+    dependency_name="^[[:space:]]*$engine([[:space:]]|[:(|]|$)"
+    exact_pin="^[[:space:]]*$engine[[:space:]]*\(=[[:space:]]*([0-9][A-Za-z0-9.+:~-]*)\)[[:space:]]*$"
+    for dependency in "${dependencies[@]}"; do
+        [[ $dependency =~ $dependency_name ]] || continue
+        if [[ -n $engine_pin || ! $dependency =~ $exact_pin ]]; then
+            die "expected one exact dependency pin for $engine"
+        fi
+        engine_pin=${BASH_REMATCH[1]}
+    done
+    [[ -n $engine_pin ]] && dpkg --validate-version "$engine_pin" ||
+        die "expected one exact dependency pin for $engine"
+    actual_version=$(dpkg-query -W -f='${Version}' "$engine")
+    dpkg --compare-versions "$actual_version" eq "$engine_pin" ||
+        die "install $engine version $engine_pin (found $actual_version)"
+done
 opensips_version=$(dpkg-query -W -f='${Version}' opensips)
 dpkg --compare-versions "$opensips_version" ge 3.6 &&
     dpkg --compare-versions "$opensips_version" lt '3.7~' ||
