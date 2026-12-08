@@ -49,6 +49,8 @@ flock -n "$HOME/luminor-lab/aws-suite.lock" sudo -n bash install-alpha-console.s
 
 Os artefatos ficam em `/opt/luminor/sbc/alpha/releases/<revisão>` e o link `current` seleciona a versão ativa. Mantenha o arquivo original usado em cada publicação para repetir a instalação da mesma revisão. O instalador guarda o banco e os segredos fora do diretório de releases e executa `pg_dump` antes de migrar uma versão nova. Os backups ficam em `/var/lib/luminor-sbc-alpha/backups`, acessíveis a `root`. Em caso de migração incompatível com uma versão anterior, confira o backup e a compatibilidade do schema antes de restaurar os dados. Reserve disco para o próximo bundle e backup.
 
+Cada bundle atual inclui o compilador e seu validador da mesma revisão. O instalador monta o validador versionado somente no namespace do Node Agent. Ao selecionar um bundle anterior que não contenha esse arquivo, o Agent usa o validador do pacote SBC instalado. O serviço de sinalização usa o runtime do pacote SBC.
+
 Verifique o estado dos serviços, o bind local e a resposta HTTP após publicar.
 
 ```bash
@@ -63,6 +65,16 @@ Para repetir a verificação da API com a conta inicial, execute o comando abaix
 ```bash
 flock -n "$HOME/luminor-lab/aws-suite.lock" sudo -n python3 ./verify-alpha-console.py
 ```
+
+## Release com perfis e diagnóstico RC.2
+
+Em 08/12/2026 o Alpha da Lightsail passou para `dee31d216a2081e116a63781a7a5e2c92f80acfa` sob a fila exclusiva, com `VITE_ROUTING_V2=1` e `VITE_ROUTING_V2_DEPLOY=0`. O bundle tem SHA-256 `8eae39f5c10cb4a689900ff963d6c8d6b805885b9569def28b184cd2fed7e1a6`. Os dois checks Quality First passaram antes da atualização. [CI 48075367868](https://github.com/rafaelvalquer/Luminor_SBC/actions/runs/48075367868) · [CI 48075367613](https://github.com/rafaelvalquer/Luminor_SBC/actions/runs/48075367613)
+
+O SHA-256 do validador montado no namespace do Agent foi `59890f075f427793b2cc0002c404e3e18cbefcb333e5186083d8d014628bf12b`, correspondente ao bundle. O validador usado pela sinalização no host conservou o SHA-256 `041295e70ff568e9de70e97ca08870b6d2deee7c3604f6ca9123566a9d2b743b`. A atualização preservou o schema 7, as contas, os arquivos de credenciais, as revisões anteriores, os listeners e os snapshots de rede, firewall e engines. O catálogo do backup `20261208T135719Z-02a99aa5eb67f02d536f70b0ea1eb6ceea58270d.Ksrps6s5` confirmou usuários e revisões. Seu SHA-256 é `228b052ed53525640fe1a36076fefa91bb9366d7680611f8765761771a717539`.
+
+HTML e JavaScript responderam HTTP 200 no túnel, com o asset `index-g-lAyqHz.js`. A API confirmou login, inventário de rede, validação e simulação da revisão legada #21. O rascunho RC.2 #22 passou na validação e na simulação das duas escolhas com hashes correspondentes. Publicação e rollback retornaram HTTP 409 e o estado da fila permaneceu intacto. O diagnóstico RC.2 respondeu HTTP 200 com sessão, apresentou as duas unidades opcionais como ausentes e devolveu 401 antes do login e após logout. O exportador SIP persistente permaneceu desabilitado.
+
+O log privado está em `~/luminor-lab/packages/alpha-dee31d216a2081e116a63781a7a5e2c92f80acfa/deploy.log`, com SHA-256 `f82c7456d9a28f00a8fab9c022439756dc544dba19b78c8fe2773b21e5f09199`.
 
 ## Release com rastreio ERE por tentativa
 

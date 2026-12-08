@@ -200,6 +200,10 @@ O compilador de bancada implementa esse vínculo com os conjuntos estáticos 43 
 
 **Gates**. QG1 e QG6 exigem autenticação do pacote, hashes e SBOM, dependências ELF, avisos preservados e rejeição de colisões. QG2, QG3, QG5 e QG8 exigem prova de afinidade da primeira oferta à limpeza em chamadas concorrentes, modos legados, retorno tardio, renegociação, rollback e esgotamento de capacidade, com a liberação observada uma vez. QG4, QG7 e QG10 exigem provas de qualidade, instrumentação e comparação isolada no mesmo hardware antes de habilitar a RC.2. Batching requer homologação própria após o caminho unitário.
 
+**CAC por fluxo e direção**. O seletor de codecs do RTPengine fornece os codecs primários de origem e destino de cada fluxo e destino de relay. A reserva por instância distingue PCMA e PCMU em cada direção de conversão com G.729. SID, DTMF e outros fluxos auxiliares não são contados como novas conversões de voz. O candidato de negociação solicita atomicamente o acréscimo de capacidade antes de aplicar os handlers. A confirmação libera a capacidade que deixou de ser usada. A falha libera apenas a capacidade nova e mantém a negociação confirmada. Retransmissões e limpeza repetida compartilham a mesma identidade de reserva.
+
+A [caracterização NG](../development/media-codec-transitions.md) observou duas conversões implícitas sob teto explícito de uma e retenção de vaga ao voltar a bridge. O controle de aceitação deve ocupar a única vaga com uma conversão implícita, recusar a renegociação de uma segunda chamada que tentaria converter, confirmar a continuidade de RTP nessa chamada em bridge e readmitir após liberar a primeira vaga. O caso SIP precisa comprovar as duas pernas e a limpeza por BYE, CANCEL, timeout e resposta tardia.
+
 ## Contrato proposto para a API da P4
 
 Media Profiles, Trunks e Route Groups deverão expressar modo preferencial, ancoragem, bypass, codec comum, elegibilidade para kernel, fallback userspace, política de transcoding, criptografia e limites. Condições mais restritivas de segurança se aplicam em conjunto. Revisões inválidas deverão ser recusadas antes da publicação.
