@@ -40,6 +40,15 @@ async function run() {
     await page.getByRole("button", { name: "Gerenciador de rotas" }).press("Enter");
     const selector = page.getByRole("combobox", { name: "Engine do perfil voz" });
     await selector.waitFor();
+    assert.equal((await page.request.get("/api/v1/media/transcoding/instances")).status(), 401);
+    const diagnostics = page.waitForResponse((response) => response.url().endsWith("/api/v1/media/transcoding/instances"));
+    await page.getByRole("button", { name: "Consultar diagnóstico das instâncias" }).press("Enter");
+    const diagnosticResponse = await diagnostics;
+    assert.equal(diagnosticResponse.status(), 200);
+    const { instances } = await diagnosticResponse.json();
+    assert.deepEqual(instances.map(({ engine }) => engine), ["standard", "luminor_optimized"]);
+    assert(instances.every(({ startup_verified, status }) => !startup_verified &&
+      ["not_installed", "status_unavailable"].includes(status)));
     assert.deepEqual(await selector.locator("option").allTextContents(), ["STANDARD ENGINE", "LUMINOR OPTIMIZED ENGINE"]);
     assert.equal(await selector.inputValue(), "standard");
     await selector.selectOption("luminor_optimized");

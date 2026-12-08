@@ -110,6 +110,11 @@ func handler() http.Handler {
 		}
 		writeJSON(w, http.StatusOK, sessions)
 	})
+	mux.HandleFunc("GET /v1/media/transcoding/instances", func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+		defer cancel()
+		writeJSON(w, http.StatusOK, system.InspectTranscoding(ctx))
+	})
 	var mediaCounter, linuxCounter, sipCounter collectionCounter
 	collectSIP := os.Getenv("LUMINOR_SBC_SIP_METRICS") == "1"
 	mux.HandleFunc("GET /v1/media/statistics", statisticsHandler(media.ReadStatistics, "media statistics unavailable", &mediaCounter))

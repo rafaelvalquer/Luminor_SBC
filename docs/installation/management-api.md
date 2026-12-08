@@ -63,6 +63,10 @@ A validação confere o SHA-256 persistido e usa o parser OpenSIPS. Os simulador
 
 `POST /api/v1/config/publish` e `POST /api/v1/config/rollback` devolvem HTTP 409 com `code: rc2_media_draft` para esses artefatos. A operação é recusada antes de entrar na fila. O executor local e o modo `--prepare` do runtime também recusam o marcador de rascunho. [Evidência no PostgreSQL](transcoding-rc2.md#contrato-administrativo-de-rascunho)
 
+### Diagnóstico de instâncias RC.2
+
+`GET /api/v1/media/transcoding/instances` exige `media:read` e retorna o estado das duas instâncias, inclusive quando o serviço está ausente ou parado. O Node Agent usa o estado do systemd e a verificação local NG. Quando confere a evidência de partida da execução atual, o diagnóstico inclui versão, caminho e SHA-256 do ELF mapeado. Os estados distinguem falha na consulta, divergência de namespace, falta de evidência de partida e NG indisponível. [Prova das instâncias](transcoding-rc2.md#diagnóstico-de-partida-e-resposta-ng)
+
 ## Executor local de publicação
 
 Instale também `luminor-sbc-deploy-recover@.service`. Em janela de manutenção, para uma operação `applying` ou `recovery_required` com cópia preservada, execute `sudo systemctl start luminor-sbc-deploy-recover@123.service`, substituindo `123` pelo ID da operação. O serviço usa a mesma credencial e o mesmo bloqueio local que a publicação. Depois de restaurar e reiniciar o OpenSIPS, encerra a operação como `failed` com o evento `config.publish.restored_locally` ou `config.rollback.restored_locally`. Se a cópia estiver ausente ou a configuração ativa divergir das versões conhecidas, investigue o arquivo e o journal antes de reconciliar o estado no banco.

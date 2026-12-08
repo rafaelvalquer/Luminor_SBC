@@ -9,6 +9,7 @@ import {
 import { RouteForm } from "./routing-v2-route-form";
 import { RouteDeploymentStatus, RouteRevisionReview, useRouteDeployment } from "./routing-v2-review";
 import { RoutingV2Simulation } from "./routing-v2-simulation";
+import { TranscodingDiagnostics } from "./transcoding-diagnostics";
 
 type ProfileRevision = Revision & { profile: Profile };
 type RouteDeployment = ReturnType<typeof useRouteDeployment>;
@@ -261,6 +262,7 @@ function RouteDraft({ access: { token, expire }, revision, canEdit, deployment }
             })}</tbody>
           </table>
         </div>
+        <TranscodingDiagnostics access={{ token, expire }} />
       </section>}
       <section className="panel route-section">
         <div className="route-section-heading">

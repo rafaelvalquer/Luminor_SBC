@@ -6,10 +6,11 @@ ConditionPathExists=/etc/luminor/sbc/rtpengine-rc2-%i.conf
 
 [Service]
 Type=exec
+NotifyAccess=exec
 DynamicUser=yes
 User=luminor-rc2-%i
 ExecStart=/usr/bin/python3 -B /usr/lib/luminor/sbc/rtpengine-runtime.py --rc2 %i /etc/luminor/sbc/rtpengine-rc2-%i.conf
-ExecStartPost=/usr/bin/python3 -B /usr/lib/luminor/sbc/rtpengine_rc2.py %i ${MAINPID} --wait 15
+ExecStartPost=/usr/bin/python3 -B /usr/lib/luminor/sbc/rtpengine_rc2.py %i ${MAINPID} --wait 15 --notify
 Restart=on-failure
 RestartSec=3s
 TimeoutStartSec=25s

@@ -87,6 +87,11 @@ func Ping(ctx context.Context) error {
 	return err
 }
 
+func PingLoopback(ctx context.Context, port uint16) error {
+	_, err := requestAt(ctx, fmt.Sprintf("127.0.0.1:%d", port), "ping", "pong", 0)
+	return err
+}
+
 func List(ctx context.Context) (SessionList, error) {
 	reply, err := request(ctx, "list", "ok", ListLimit)
 	if err != nil {
@@ -99,6 +104,10 @@ func List(ctx context.Context) (SessionList, error) {
 }
 
 func request(ctx context.Context, command, expected string, limit int) (ngReply, error) {
+	return requestAt(ctx, controlAddress, command, expected, limit)
+}
+
+func requestAt(ctx context.Context, address, command, expected string, limit int) (ngReply, error) {
 	var random [12]byte
 	if _, err := rand.Read(random[:]); err != nil {
 		return ngReply{}, err
@@ -112,7 +121,7 @@ func request(ctx context.Context, command, expected string, limit int) (ngReply,
 		return ngReply{}, err
 	}
 	dialer := net.Dialer{Timeout: time.Second}
-	connection, err := dialer.DialContext(ctx, "udp4", controlAddress)
+	connection, err := dialer.DialContext(ctx, "udp4", address)
 	if err != nil {
 		return ngReply{}, err
 	}

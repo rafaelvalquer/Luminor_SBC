@@ -39,6 +39,8 @@ unit_installed=0
 ns_created=0
 drop_created=0
 capture=
+agent=
+foreign_agent=
 kernel_dropins=()
 
 snapshot() {
@@ -56,6 +58,14 @@ cleanup() {
     if [[ $capture ]]; then
         kill -INT "$capture" 2>/dev/null
         wait "$capture"
+    fi
+    if [[ $agent ]]; then
+        kill -TERM "$agent" 2>/dev/null
+        wait "$agent" || result=1
+    fi
+    if [[ $foreign_agent ]]; then
+        kill -TERM "$foreign_agent" 2>/dev/null
+        wait "$foreign_agent" || result=1
     fi
     if (( unit_installed )); then
         if (( result )); then
@@ -160,6 +170,20 @@ systemd-analyze verify "$unit"
 systemctl daemon-reload
 systemctl start "$ref" "$opt"
 
+if [[ -n ${LUMINOR_LAB_RC2_AGENT:-} ]]; then
+    install -m 0755 "$LUMINOR_LAB_RC2_AGENT" "$work/node-agent"
+    install -d -m 0700 -o 65534 -g 65534 "$work/agent"
+    ip netns exec "$ns" setpriv --reuid=65534 --regid=65534 --clear-groups --no-new-privs \
+        "$work/node-agent" --socket "$work/agent/control.sock" > "$work/node-agent.log" 2>&1 &
+    agent=$!
+    for ((attempt=0; attempt<30; attempt++)); do
+        if [[ -S $work/agent/control.sock ]]; then break; fi
+        kill -0 "$agent"
+        sleep 0.1
+    done
+    test -S "$work/agent/control.sock"
+fi
+
 check() {
     local service=$1 pid uid
     systemctl is-active --quiet "$service"
@@ -189,6 +213,20 @@ if response.get("result") != "pong":
 PY
 }
 
+report_instances() {
+    if [[ ! $agent ]]; then return; fi
+    local socket=$1
+    shift
+    curl -fsS --unix-socket "$socket" 'http://localhost/v1/media/transcoding/instances' |
+        python3 -c 'import json,sys
+report = json.load(sys.stdin)
+instances = report["instances"]
+assert [x["engine"] for x in instances] == ["standard", "luminor_optimized"], report
+assert [x["status"] for x in instances] == sys.argv[1:], report
+assert all(x["startup_verified"] == (x["status"] == "ready") for x in instances), report
+print(json.dumps(report))' "$@"
+}
+
 check "$ref"
 check "$opt"
 ref_pid=$(systemctl show -P MainPID "$ref")
@@ -196,6 +234,21 @@ opt_pid=$(systemctl show -P MainPID "$opt")
 test "$(stat -c %u "/proc/$ref_pid")" != "$(stat -c %u "/proc/$opt_pid")"
 ng 22230
 ng 22231
+report_instances "$work/agent/control.sock" ready ready
+if [[ $agent ]]; then
+    setpriv --reuid=65534 --regid=65534 --clear-groups --no-new-privs \
+        "$work/node-agent" --socket "$work/agent/foreign.sock" > "$work/foreign-agent.log" 2>&1 &
+    foreign_agent=$!
+    for ((attempt=0; attempt<30; attempt++)); do
+        if [[ -S $work/agent/foreign.sock ]]; then break; fi
+        kill -0 "$foreign_agent"
+        sleep 0.1
+    done
+    report_instances "$work/agent/foreign.sock" network_namespace_mismatch network_namespace_mismatch
+    kill -TERM "$foreign_agent"
+    wait "$foreign_agent"
+    foreign_agent=
+fi
 if [[ $kernel_out ]]; then
     probe=$(realpath -e -- "$(dirname -- "$0")/verify-rc2-kernel-flows.py")
     ip netns exec "$ns" tcpdump -Z root -i lo -U -w "$kernel_out/dual-rtp.pcap" \
@@ -218,9 +271,12 @@ fi
 systemctl stop "$opt"
 if ng 22231; then exit 1; else test "$?" -eq 3; fi
 ng 22230
+report_instances "$work/agent/control.sock" ready not_running
 systemctl start "$opt"
 check "$opt"
+report_instances "$work/agent/control.sock" ready ready
 systemctl stop "$ref"
 if ng 22230; then exit 1; else test "$?" -eq 3; fi
 ng 22231
+report_instances "$work/agent/control.sock" not_running ready
 echo 'PASS: two systemd instances with independent NG startup and stop'

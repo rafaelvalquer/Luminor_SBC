@@ -6,6 +6,7 @@ from hashlib import file_digest
 import json
 import os
 from pathlib import Path
+import re
 import stat
 import time
 
@@ -135,14 +136,26 @@ def main():
     parser.add_argument("instance", choices=INSTANCES)
     parser.add_argument("pid", type=int)
     parser.add_argument("--wait", type=int, choices=range(16), default=0)
+    parser.add_argument("--notify", action="store_true", help="record verified startup in the systemd invocation")
     args = parser.parse_args()
     instance = INSTANCES[args.instance]
     try:
         wait_ready(args.pid, instance, args.wait)
+        evidence = {"instance": instance.name, "pid": args.pid, "ng_port": instance.ng_port,
+                    "path": str(instance.library), "sha256": instance.digest, "version": RELEASE.name}
+        if args.notify:
+            invocation = os.environ.get("INVOCATION_ID", "")
+            if not re.fullmatch(r"[0-9a-f]{32}", invocation):
+                raise ValueError("missing systemd invocation identity")
+            evidence["invocation_id"] = invocation
+            evidence["network_namespace"] = os.readlink("/proc/self/ns/net")
+            print(json.dumps(evidence), flush=True)
+            # Retain the systemd-tracked ExecStartPost PID for NotifyAccess=exec.
+            binary = "/usr/bin/systemd-notify"
+            os.execv(binary, [binary, "--status=" + json.dumps(evidence, separators=(",", ":"))])
     except (OSError, ValueError) as error:
         parser.exit(1, f"RTPengine {instance.name}: {error}\n")
-    print(json.dumps({"instance": instance.name, "pid": args.pid, "ng_port": instance.ng_port,
-                      "path": str(instance.library), "sha256": instance.digest}))
+    print(json.dumps(evidence))
 
 
 if __name__ == "__main__":

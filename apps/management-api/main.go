@@ -203,6 +203,15 @@ func routes(client *http.Client, store auth.Store, shutdown context.Context, col
 	router.Get("/api/v1/system/collection/metrics", collectors.collection.allowScrape(collectionScrape, requirePermission(store, "system:read")(collectionScrape)))
 	mediaPermission := requirePermission(store, "media:read")
 	mediaRead := router.With(mediaPermission)
+	mediaRead.Get("/api/v1/media/transcoding/instances", func(w http.ResponseWriter, r *http.Request) {
+		var report system.TranscodingReport
+		status, err := agentRequest(r.Context(), client, "/v1/media/transcoding/instances", &report)
+		if err != nil || status != http.StatusOK || len(report.Instances) != 2 {
+			jsonResponse(w, http.StatusServiceUnavailable, map[string]string{"error": "transcoding instance status unavailable"})
+			return
+		}
+		jsonResponse(w, http.StatusOK, report)
+	})
 	scrape := mediaMetrics(client)
 	router.Get("/api/v1/media/metrics", collectors.media.allowScrape(scrape, mediaPermission(scrape)))
 	router.Get("/api/v1/media/metrics/stream", mediaStream(client, store.Authorize, shutdown, mediaSampleInterval))

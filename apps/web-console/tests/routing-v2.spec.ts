@@ -113,6 +113,27 @@ test("edita uma engine RC.2 e mantém as demais configurações da revisão", as
   await expect(page.getByText("A publicação deste rascunho RC.2 está bloqueada", { exact: false })).toBeVisible();
 });
 
+test("consulta a biblioteca medida e o motivo de indisponibilidade por instância", async ({ page }) => {
+  const hash = "d710246a5350d00055d171c01b7446c2151b074d24f85cb87d0082fa3de08d8d";
+  let checks = 0;
+  await openManager(page, { persisted: true, override: async (path, route) => {
+    if (path !== "/api/v1/media/transcoding/instances") return false;
+    checks++;
+    await route.fulfill({ json: { instances: [
+      { engine: "standard", active_state: "active", status: "ready", startup_verified: true,
+        version: "1.0.0-rc.2", library_path: "/opt/luminor/transcoding-engine/1.0.0-rc.2/reference/lib/libbcg729.so.0",
+        library_sha256: hash },
+      { engine: "luminor_optimized", active_state: "inactive", status: "not_running", startup_verified: false },
+    ] } });
+    return true;
+  } });
+  await page.getByRole("button", { name: "Consultar diagnóstico das instâncias" }).press("Enter");
+  await expect(page.getByText(hash, { exact: true })).toBeVisible();
+  await expect(page.getByText("Unidade RTPengine fora de execução")).toBeVisible();
+  await page.getByRole("button", { name: "Atualizar diagnóstico das instâncias" }).press("Enter");
+  await expect.poll(() => checks).toBe(2);
+});
+
 test("compila e valida o rascunho com NAPs da revisão e números A/B independentes", async ({ page }) => {
   let posts = 0;
   await openManager(page, { override: async (path, route) => {

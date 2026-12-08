@@ -138,6 +138,19 @@ O rascunho pode ser compilado, validado, reaberto e simulado. A revisão RC.2 oc
 
 `lab/verify-rc2-console.cjs` confirmou o fluxo em Chromium com Management API, Node Agent, parser OpenSIPS e PostgreSQL 17.12 reais no mesmo namespace offline. A simulação V2 retornou o hash do rascunho e a escolha Optimized. A leitura após reabrir a revisão confirmou a alteração de um único perfil e a preservação da base histórica. O build React/TypeScript e os 25 testes Playwright com fixtures passaram. O console persistente da Lightsail não recebeu esse build.
 
+## Diagnóstico de partida e resposta NG
+
+A sonda de partida da unidade RC.2 informa ao systemd a versão e o caminho e SHA-256 do ELF medido, junto com PID, `InvocationID` e namespace de rede. O Node Agent confere a execução e o namespace, consulta a porta NG fixa da instância e volta a verificar a identidade da unidade. O console consulta o resultado em **Perfis de mídia → Consultar diagnóstico das instâncias**. A consulta pode ser atualizada sob demanda. [systemd-notify](https://www.freedesktop.org/software/systemd/man/257/systemd-notify.html)
+
+Na Lightsail, o Node Agent com UID 65534 consultou ambas as instâncias temporárias, identificou o serviço parado e verificou a nova execução após reiniciar Optimized. Um segundo Agent, fora do namespace das engines, retornou `network_namespace_mismatch` para as duas. A limpeza removeu as unidades e o namespace e o Alpha respondeu HTTP 200. O log privado `~/luminor-lab/packages/rc2-systemd.Mm7MHr/rc2-health-final.log` tem SHA-256 `a6e54b2b85c97964418587b0e47a99ec926f43a1e9d76d68add7`.
+
+| Artefato da prova | SHA-256 |
+| --- | --- |
+| Pacote `0.1.0~rc2health` | `d8e6168423b59465787789e1aed8c426be2b55848409346d54f8eca7b09e0296` |
+| Node Agent Linux amd64 | `b8d50595783e6abc467cf726c58915bac2cfb7d6a70f012fa23b0b40b4fa94d2` |
+
+`go test -race ./...` e `go vet ./...` passaram. O Chromium com API, Node Agent e PostgreSQL reais confirmou HTTP 401 sem sessão e diagnóstico das duas instâncias em um ambiente sem systemd ativo. Os 26 testes Playwright com fixtures passaram, incluindo a exibição da biblioteca verificada e do motivo de indisponibilidade. ISA e engine efetiva por chamada ainda exigem medição e correlação no plano de mídia.
+
 ## Operação e pendências
 
 A prova de bancada cobre instalação versionada, carga ELF e controle NG em USERSPACE, encaminhamento PCMA simultâneo em KERNEL sob systemd e afinidade SIP nas chamadas diretas e com retry. Mantenha o serviço legado até validar a migração e observar a drenagem. A ativação persistente depende ainda dos fluxos SIP restantes, rollback, comparação de áudio G.729, SRTP e CAC por recurso. Use a fila exclusiva para homologação funcional na Lightsail e bancada dedicada para capacidade e ISA.
