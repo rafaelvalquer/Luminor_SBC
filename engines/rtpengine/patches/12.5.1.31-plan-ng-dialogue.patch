@@ -1,0 +1,391 @@
+diff --git a/daemon/call.c b/daemon/call.c
+--- a/daemon/call.c
++++ b/daemon/call.c
+@@ -4580,212 +4580,124 @@
+ 	return false;
+ }
+ 
+-/**
+- * Based on given From-tag create a new monologue for this dialog,
+- * if given tag wasn't present in 'tags' of this call.
+- *
+- * In case this is an initial offer, create both dialog sides (monologues),
+- * even though the tag will be empty for the monologue requiring the To-tag.
+- *
+- * Otherwise, try to lookup the 'other side' using via branch value, and tag it
+- * using the given To-tag, if this associated monologue didn't have a tag before.
+- *
+- * Must be called with call->master_lock held in W.
+- *
+- * `dialogue` must be initialised to zero.
+- */
+-static int call_get_monologue_new(struct call_monologue *monologues[2], call_t *call,
+-		const str *fromtag,
+-		const str *totag,
+-		const str *viabranch)
++static struct media_subscription *call_find_dialogue_subscription(struct call_monologue *ml,
++		struct call_monologue *peer, bool offer_answer)
+ {
+-	struct call_monologue *ret, *os = NULL; /* ret - initial offer, os - other side */
+-
+-	__C_DBG("getting monologue for tag '"STR_FORMAT"' in call '"STR_FORMAT"'",
+-			STR_FMT(fromtag), STR_FMT(&call->callid));
+-
+-	ret = call_get_monologue(call, fromtag);
+-	if (!ret) {
+-		/* this is a brand new offer */
+-		ret = __monologue_create(call);
+-		__monologue_tag(ret, fromtag);
+-		goto new_branch;
+-	}
+-
+-	__C_DBG("found existing monologue");
+-	/* unkernelize existing monologue medias, which are subscribed to something */
+-	dialogue_unconfirm(ret, "signalling on existing monologue");
+-
+-	/* If to-tag is present, retrieve it.
+-	 * Create a new monologue for the other side, if the monologue with such to-tag not found.
+-	 */
+-	if (totag && totag->s) {
+-		struct call_monologue * monologue = call_get_monologue(call, totag);
+-		if (!monologue)
+-			goto new_branch;
+-	}
+-
+-	if (!viabranch) {
+-		/* dialogue complete */
+-		goto have_dialogue;
+-	} else {
+-		os = t_hash_table_lookup(call->viabranches, viabranch);
+-		if (os) {
+-			/* previously seen branch, use it */
+-			__monologue_unconfirm(os, "dialogue/branch association changed");
+-			goto have_dialogue;
+-		}
+-	}
+-
+-	/* we need both sides of the dialogue even in the initial offer, so create
+-	 * another monologue without to-tag (to be filled in later) */
+-new_branch:
+-	__C_DBG("create new \"other side\" monologue for viabranch "STR_FORMAT, STR_FMT0(viabranch));
+-	os = __monologue_create(call);
+-	__monologue_viabranch(os, viabranch);
+-
+-have_dialogue:
+-	for (unsigned int i = 0; i < ret->medias->len; i++)
+-	{
+-		struct call_media *media = ret->medias->pdata[i];
++	for (unsigned int i = 0; i < ml->medias->len; i++) {
++		struct call_media *media = ml->medias->pdata[i];
+ 		if (!media)
+ 			continue;
+-		for (__auto_type l = media->media_subscriptions.head; l; l = l->next)
+-		{
+-			struct media_subscription * ms = l->data;
+-			if (!ms->attrs.offer_answer)
++		for (__auto_type l = media->media_subscriptions.head; l; l = l->next) {
++			struct media_subscription *ms = l->data;
++			if (offer_answer && !ms->attrs.offer_answer)
+ 				continue;
+-			if (!os)
+-				os = ms->monologue;
+-			if (totag && totag->s && !ms->monologue->tag.s)
+-				__monologue_tag(ms->monologue, totag);
+-			/* There should be only one monologue?
+-			 * TODO: check if there's more than one-to-one mapping */
+-			goto finish;
+-		}
+-	}
+-
+-finish:
+-	if (G_UNLIKELY(!os))
++			if (peer && ms->monologue != peer)
++				continue;
++			return ms;
++		}
++	}
++	return NULL;
++}
++
++/* Tags describe the SDP direction. The NG answer path has already swapped them. */
++bool call_plan_mono_dialogue(struct call_dialogue_plan *plan, call_t *call,
++		const str *fromtag, const str *totag, const str *viabranch)
++{
++	bool has_totag = totag && totag->s;
++	*plan = (struct call_dialogue_plan) {
++		.fromtag = fromtag, .totag = totag, .viabranch = viabranch,
++		.sender = call_get_monologue(call, fromtag),
++		.recipient = has_totag ? call_get_monologue(call, totag) : NULL,
++	};
++
++	if (plan->recipient) {
++		if (plan->sender) {
++			plan->known_subscription = call_find_dialogue_subscription(plan->sender,
++					plan->recipient, false) != NULL;
++			return plan->known_subscription || plan->sender != plan->recipient;
++		}
++
++		struct call_monologue *candidate = viabranch
++			? t_hash_table_lookup(call->viabranches, viabranch) : NULL;
++		if (!candidate) {
++			struct call_media *first = plan->recipient->medias->len
++				? plan->recipient->medias->pdata[0] : NULL;
++			if (first && first->media_subscriptions.head)
++				candidate = first->media_subscriptions.head->data->monologue;
++		}
++		/* Only an unanswered leg can be claimed by an unknown sender tag. */
++		if (candidate && !candidate->tag.s)
++			plan->sender = candidate;
++		return plan->sender != plan->recipient;
++	}
++
++	plan->initial = true;
++	if (!plan->sender)
++		return true; // initial sender and branch are both new
++
++	struct media_subscription *subscription = call_find_dialogue_subscription(plan->sender, NULL, true);
++	if (subscription)
++		plan->subscribed_peer = subscription->monologue;
++
++	if (has_totag)
++		return true; // unknown recipient tag: allocate a branch even if the Via is known
++	if (viabranch) {
++		plan->recipient = t_hash_table_lookup(call->viabranches, viabranch);
++		plan->reused_branch = plan->recipient != NULL;
++		return true;
++	}
++	plan->recipient = plan->subscribed_peer;
++	return plan->recipient != NULL;
++}
++
++void call_apply_mono_dialogue(struct call_monologue *monologues[2], call_t *call,
++		const struct call_dialogue_plan *plan)
++{
++	struct call_monologue *sender = plan->sender;
++	struct call_monologue *recipient = plan->recipient;
++	if (plan->initial) {
++		if (!sender) {
++			sender = __monologue_create(call);
++			__monologue_tag(sender, plan->fromtag);
++		}
++		else
++			dialogue_unconfirm(sender, "signalling on existing monologue");
++
++		if (plan->reused_branch)
++			__monologue_unconfirm(recipient, "dialogue/branch association changed");
++		if (!recipient) {
++			recipient = __monologue_create(call);
++			__monologue_viabranch(recipient, plan->viabranch);
++		}
++		if (plan->totag && plan->totag->s && plan->subscribed_peer && !plan->subscribed_peer->tag.s)
++			__monologue_tag(plan->subscribed_peer, plan->totag);
++	}
++	else {
++		if (!sender)
++			sender = __monologue_create(call);
++		if (!plan->known_subscription) {
++			if (!sender->tag.s || str_cmp_str(&sender->tag, plan->fromtag))
++				__monologue_tag(sender, plan->fromtag);
++			dialogue_unconfirm(sender, "dialogue signalling event");
++			dialogue_unconfirm(recipient, "dialogue signalling event");
++		}
++		__monologue_unconfirm(sender, "dialogue signalling event");
++		dialogue_unconfirm(sender, "dialogue signalling event");
++	}
++
++	__tags_associate(sender, recipient);
++	monologues[0] = sender;
++	monologues[1] = recipient;
++}
++
++int call_get_mono_dialogue(struct call_monologue *monologues[2], call_t *call,
++		const str *fromtag, const str *totag, const str *viabranch)
++{
++	struct call_dialogue_plan plan;
++	if (!call_plan_mono_dialogue(&plan, call, fromtag, totag, viabranch))
+ 		return -1;
+-	__tags_associate(ret, os);
+-	monologues[0] = ret;
+-	monologues[1] = os;
++	call_apply_mono_dialogue(monologues, call, &plan);
+ 	return 0;
+-}
+-
+-/**
+- * Using the From-tag / To-tag get call monologues (dialog). Where:
+- * - dialogue[0] is a monologue associated with the From-tag
+- * - dialogue[1] is a monologue associated with the To-tag
+- *
+- * The request will be treated as a brand new offer,
+- * in case the To-tag is still not know for this call.
+- *
+- * The function must be called with call->master_lock held in W.
+- *
+- * `dialogue` must be initialised to zero.
+- */
+-static int call_get_dialogue(struct call_monologue *monologues[2], call_t *call,
+-		const str *fromtag,
+-		const str *totag,
+-		const str *viabranch)
+-{
+-	struct call_monologue *ft, *tt;
+-
+-	__C_DBG("getting dialogue for tags '"STR_FORMAT"'<>'"STR_FORMAT"' in call '"STR_FORMAT"'",
+-			STR_FMT(fromtag), STR_FMT(totag), STR_FMT(&call->callid));
+-
+-	/* we start with the to-tag. if it's not known, we treat it as a branched offer */
+-	tt = call_get_monologue(call, totag);
+-	if (!tt)
+-		return call_get_monologue_new(monologues, call, fromtag, totag, viabranch);
+-
+-	/* if the from-tag is known already, return that */
+-	ft = call_get_monologue(call, fromtag);
+-	if (ft) {
+-		__C_DBG("found existing dialogue");
+-
+-		/* detect whether given ft's medias
+-		 * already seen as subscribers of tt's medias, otherwise setup tags */
+-		for (unsigned int i = 0; i < ft->medias->len; i++)
+-		{
+-			struct call_media *media = ft->medias->pdata[i];
+-			if (!media)
+-				continue;
+-			/* try to find tt in subscriptions of ft */
+-			for (__auto_type l = media->media_subscriptions.head; l; l = l->next)
+-			{
+-				struct media_subscription * ms = l->data;
+-				if (ms->monologue && ms->monologue == tt)
+-					goto done;
+-			}
+-		}
+-		/* it seems ft hasn't seen tt before */
+-		goto tag_setup;
+-	}
+-
+-	/* try to determine the monologue from the viabranch,
+-	 * or using the top most tt's subscription, if there is one.
+-	 * Otherwise just create a brand-new one.
+-	 */
+-	if (viabranch)
+-		ft = t_hash_table_lookup(call->viabranches, viabranch);
+-	/* top most subscription of tt */
+-	if (!ft) {
+-		struct call_media *media = tt->medias->len ? tt->medias->pdata[0] : NULL;
+-		if (media && media->media_subscriptions.head) {
+-			struct media_subscription * ms = media->media_subscriptions.head->data;
+-			if (ms->monologue)
+-				ft = ms->monologue;
+-		}
+-	}
+-	/* otherwise create a brand-new one.
+-	 * The lookup of the offer monologue from the answer monologue is only valid,
+-	 * if the offer monologue belongs to an unanswered call (empty tag),
+-	 * hence `ft->tag` has to be empty at this stage.
+-	 */
+-	if (!ft || ft->tag.s)
+-		ft = __monologue_create(call);
+-
+-tag_setup:
+-	if (ft == tt)
+-		return -1; // it's a hard error to have a monologue talking to itself
+-
+-	/* the fromtag monologue may be newly created, or half-complete from the totag, or
+-	 * derived from the viabranch. */
+-	if (!ft->tag.s || str_cmp_str(&ft->tag, fromtag))
+-		__monologue_tag(ft, fromtag);
+-
+-	dialogue_unconfirm(ft, "dialogue signalling event");
+-	dialogue_unconfirm(tt, "dialogue signalling event");
+-
+-done:
+-	__monologue_unconfirm(ft, "dialogue signalling event");
+-	dialogue_unconfirm(ft, "dialogue signalling event");
+-	__tags_associate(ft, tt);
+-
+-	/* just provide gotten dialogs,
+-	 * which have all needed information about subscribers/subscriptions */
+-	monologues[0] = ft;
+-	monologues[1] = tt;
+-
+-	return 0;
+-}
+-
+-/* fromtag and totag strictly correspond to the directionality of the message, not to the actual
+- * SIP headers. IOW, the fromtag corresponds to the monologue sending this message, even if the
+- * tag is actually from the TO header of the SIP message (as it would be in a 200 OK) */
+-int call_get_mono_dialogue(struct call_monologue *monologues[2], call_t *call,
+-		const str *fromtag,
+-		const str *totag,
+-		const str *viabranch)
+-{
+-	/* initial offer */
+-	if (!totag || !totag->s)
+-		return call_get_monologue_new(monologues, call, fromtag, NULL, viabranch);
+-
+-	return call_get_dialogue(monologues, call, fromtag, totag, viabranch);
+ }
+ 
+ static void media_stop(struct call_media *m) {
+diff --git a/daemon/call_interfaces.c b/daemon/call_interfaces.c
+--- a/daemon/call_interfaces.c
++++ b/daemon/call_interfaces.c
+@@ -2280,6 +2280,15 @@
+ 		goto out;
+ 	}
+ 
++	struct call_dialogue_plan dialogue;
++	errstr = "Invalid dialogue association";
++	if (!call_plan_mono_dialogue(&dialogue, call, &flags.from_tag, &flags.to_tag,
++				flags.via_branch.s ? &flags.via_branch : NULL)) {
++		if (reserved_here)
++			call_release_codec_transcoding(call);
++		goto out;
++	}
++
+ 	if (flags.debug)
+ 		CALL_SET(call, DEBUG);
+ 
+@@ -2297,13 +2306,7 @@
+ 	 * need to hold a ref until we're done sending the reply */
+ 	call_bencode_hold_ref(call, output);
+ 
+-	errstr = "Invalid dialogue association";
+-	if (call_get_mono_dialogue(monologues, call, &flags.from_tag, &flags.to_tag,
+-		flags.via_branch.s ? &flags.via_branch : NULL)) {
+-		if (reserved_here)
+-			call_release_codec_transcoding(call);
+-		goto out;
+-	}
++	call_apply_mono_dialogue(monologues, call, &dialogue);
+ 
+ 	struct call_monologue *from_ml = monologues[0];
+ 	struct call_monologue *to_ml = monologues[1];
+diff --git a/include/call.h b/include/call.h
+--- a/include/call.h
++++ b/include/call.h
+@@ -830,6 +830,25 @@
+ void call_release_codec_transcoding(call_t *call);
+ call_t *call_get_opmode(const str *callid, enum call_opmode opmode);
+ void call_make_own_foreign(call_t *c, bool foreign);
++/* Borrowed tags and legs, valid under the same call write lock through apply.
++ * A successful plan can leave a leg NULL when that leg will be created.
++ */
++struct call_dialogue_plan {
++	const str *fromtag;
++	const str *totag;
++	const str *viabranch;
++	struct call_monologue *sender;
++	struct call_monologue *recipient;
++	struct call_monologue *subscribed_peer;
++	bool initial;
++	bool reused_branch;
++	bool known_subscription;
++};
++
++bool call_plan_mono_dialogue(struct call_dialogue_plan *, call_t *,
++		const str *fromtag, const str *totag, const str *viabranch);
++void call_apply_mono_dialogue(struct call_monologue *monologues[2], call_t *,
++		const struct call_dialogue_plan *);
+ int call_get_mono_dialogue(struct call_monologue *monologues[2], call_t *call,
+ 		const str *fromtag,
+ 		const str *totag,

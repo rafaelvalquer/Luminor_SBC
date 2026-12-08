@@ -95,6 +95,31 @@ def teardown(call_id, expected=()):
         raise RuntimeError(f"media cleanup failed for {call_id}: {reply}")
 
 
+def check_invalid_dialogue():
+    call_id = "p2-invalid-dialogue"
+    if request("list")["calls"]:
+        raise RuntimeError("the dialogue test requires an empty relay")
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as caller, \
+            socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as callee:
+        caller.bind(CALLER)
+        callee.bind(CALLEE)
+        try:
+            callee_port = media_port(negotiate(call_id, "offer", CALLER, 8, 1, tagged=False), 8)
+            caller_port = media_port(negotiate(call_id, "answer", CALLEE, 8, 1), 8)
+            previous = check_rtp(caller, callee, caller_port, callee_port, 8, 1)
+            rejected = exchange({"command": "offer", "call-id": call_id, "from-tag": "caller",
+                                 "to-tag": "caller", "sdp": sdp(CALLER, 8, 2)})
+            if rejected.get("result") != "error" or rejected.get("error-reason") != "Invalid dialogue association":
+                raise RuntimeError(f"expected an invalid dialogue error: {rejected}")
+            if request("list")["calls"] != [call_id] or query_transcoding(call_id) != [False, False]:
+                raise RuntimeError("the rejected offer changed the active dialogue")
+            current = check_rtp(caller, callee, caller_port, callee_port, 8, 2)
+            print(json.dumps({"case": "invalid-dialogue-preserved", "before": previous, "after": current}))
+        finally:
+            if call_id in request("list")["calls"]:
+                teardown(call_id)
+
+
 def check_repacketization():
     call_id = "p2-repacketization"
     if request("list")["calls"]:
@@ -195,7 +220,9 @@ def run():
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--repacketization", action="store_true", help="verify PCMA with symmetric codecs and different ptime")
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--repacketization", action="store_true", help="verify PCMA with symmetric codecs and different ptime")
+    modes.add_argument("--dialogue", action="store_true", help="verify media after a rejected dialogue association")
     args = parser.parse_args()
     if (os.stat("/proc/self/ns/net").st_ino == os.stat("/proc/1/ns/net").st_ino
             or len(subprocess.check_output(["ip", "-o", "link", "show"], text=True).splitlines()) != 1
@@ -203,6 +230,8 @@ def main():
         parser.exit(1, "Use an isolated loopback-only network namespace\n")
     if args.repacketization:
         check_repacketization()
+    elif args.dialogue:
+        check_invalid_dialogue()
     else:
         run()
 

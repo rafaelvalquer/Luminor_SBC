@@ -202,6 +202,25 @@ O candidato foi executado em namespaces Debian 13 amd64 isolados. O P0 G.729 com
 
 O caminho NG só fornece unidades da dimensão de sessão neste checkpoint. As conversões direcionais ainda precisam entrar no pool pelo plano da negociação. A revisão independente apontou o rollback legado e a falha de reescrita SDP após instalação de mídia como pontos que precisam de tratamento na integração. O ensaio NG registrou novamente a retenção da unidade antiga após retornar a bridge e a falta de cobrança da conversão implícita.
 
+### Seleção do diálogo no NG antes da aplicação
+
+O patch `12.5.1.31-plan-ng-dialogue.patch` separa a consulta das pernas por tags, Via e subscrições da criação ou alteração dos monólogos. O `master_lock` de escrita cobre a seleção, a validade dos ponteiros emprestados e a aplicação. Em `ANSWER`, as tags já estão na direção do SDP. O plano indica as pernas que precisam ser criadas e distingue a perna receptora do monólogo inscrito que pode receber a tag. O RTPengine 26.0.1.30 acrescenta regras de alias e resposta provisória, que exigem revisão quando a versão fixada for atualizada. [Fluxo fixado](https://github.com/sipwise/rtpengine/blob/mr12.5.1.31/daemon/call.c) · [Versão upstream comparada](https://github.com/sipwise/rtpengine/blob/mr26.0.1.30/daemon/call.c#L5803-L5869)
+
+O NG calcula o plano antes de atualizar metadados do pedido e antes de criar, retaguear ou desconfirmar pernas. A associação inválida retorna o erro habitual sem desconfirmar os streams, inclusive nos chamadores do wrapper comum. O teste `lab/check-p2-codec-transitions.py --dialogue` confirma um erro de autoassociação em uma chamada já negociada. Ele verifica a presença das duas pernas e o RTP nos mesmos endereços e portas do relay antes e depois da recusa.
+
+A execução em Debian 13 amd64 concluiu 405 verificações upstream e treze fixtures com UBSan. O teste nativo conferiu a preferência pela Via, a criação de um branch diante de To desconhecido, o reuso da perna sem tag na resposta e a associação do monólogo inscrito. A revisão independente conferiu as escolhas e a vida útil das referências sob o lock.
+
+O ensaio NG `--dialogue` observou dez pacotes por ponta antes e depois da recusa. O P5 confirmou retry após 503, CANCEL no alternativo, readmissão e zero sessões. Nas quatro chamadas PCMA/PCMU ↔ G.729 em Standard e Optimized, os campos SDP comparados, os bytes RTP e os tons conferiram com o candidato anterior. As capturas estão em `.worktrees/rc2-private-artifact/dialogue-PCMA` e `dialogue-PCMU`.
+
+| Evidência privada em `.worktrees/rtpengine-planner-source` | SHA-256 |
+| --- | --- |
+| `rtpengine-ng-dialogue-sip` | `3a2da34473cdc24419be9b15ed2e5c1c34864a5306e6aad042ac89c83cadf225` |
+| `ng-dialogue-plan-test-transcode.log` | `15387a3768633b761b4a472b6b370585ae763d483da61d322c592a0e67ec2c31` |
+| `ng-dialogue-invalid.pcap` | `49fc9c1180bfae0b4edfe7dc7cb7604fb849d9121e35b5f233144469d997b25e` |
+| `ng-dialogue-retry/call.pcap` | `42090605dcd0918326b45e367118deddb419a1117c872291ddb68cd044999595` |
+
+O próximo passo usa as pernas planejadas para preparar cópias das mídias e calcular a quota direcional. A reserva legada de sessão ainda pode anteceder a seleção do diálogo e é devolvida quando ela falha. Os eventos de criação e limpeza de chamada e a restauração após falha de SDP continuam sujeitos a verificação no fluxo que ativar a quota direcional.
+
 Execute em Debian 13.7 amd64 com iproute2, Python 3 e o binário lab25.2 extraído. Execute o seguinte a partir da raiz do checkout, em um namespace novo e isolado. O caminho absoluto do binário deve ser informado em `RTPENGINE_BIN`.
 
 ```bash
