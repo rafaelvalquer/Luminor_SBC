@@ -23,6 +23,24 @@ O contador nativo `max-sessions` serve como referência por daemon. Em 12.5.1.31
 
 Os gates QG1–QG5, QG7–QG10 aplicam-se ao futuro diff do daemon. O caso de aceitação mantém uma chamada em conversão e outra em bridge com quota unitária. A renegociação em disputa deve preservar as duas pernas da bridge e os seus pacotes RTP após recusa. Após liberar a vaga, a nova tentativa deve completar. A revisão de erros também deve cobrir falha de alocação de portas, de reescrita SDP, CANCEL e timeout. O percurso de autorização e as fronteiras NG devem ser reavaliados no QG6 se a configuração expuser novas opções.
 
+### Seleção do payload de destino
+
+O patch `12.5.1.31-select-sink-payload.patch` extrai a escolha do payload de destino para um seletor que opera sobre os stores de codecs já normalizados. A rotina de atualização de handlers usa esse seletor sob o lock de escrita da chamada. O resultado é emprestado do store de origem ou de destino. O seletor preserva a ordem entre compatibilidade pelo PT, remapeamento, assimetria, preferência explícita e tratamento de telephone-event em modo PCM. A normalização de `ptime`, a criação dos handlers e a eventual troca de destino pelo player continuam em suas posições anteriores.
+
+A revisão independente conferiu a equivalência, o lifetime dos ponteiros e a ausência de alocações ou locks novos. A versão upstream 26.0.1.30 acrescenta preferência ponderada e ainda faz a seleção dentro da atualização mutável dos handlers. Reavalie o patch na próxima atualização do RTPengine e retire-o quando a seleção equivalente puder ser reutilizada a partir de dados temporários no fluxo de admissão. [Seleção upstream fixada](https://github.com/sipwise/rtpengine/blob/mr12.5.1.31/daemon/codec.c#L1210-L1248) · [Implementação mais recente avaliada](https://github.com/sipwise/rtpengine/blob/mr26.0.1.30/daemon/codec.c#L1451-L1487)
+
+O builder conferiu a fonte Debian fixada de licença GPLv3 e compilou o daemon com o ambiente Debian amd64 que tinha `12.5.1.31-1+deb13u1` instalado. O binário candidato tem SHA-256 `463cc008fc2ff2ce3e3c77ad38b48e9582afa7a2b0319f10ac1f2eb8d7b8171a`. A build reportou um aviso preexistente no tipo do argumento de `curl_easy_setopt` em `call.c`. Rode `lab/build-p2-rtpengine-candidate.sh` e monte o binário candidato somente no contêiner de teste para repetir as chamadas. [Fonte original Debian](https://deb.debian.org/debian/pool/main/r/rtpengine/)
+
+As quatro chamadas Standard e Optimized PCMA/PCMU ↔ G.729 passaram no runner `lab/verify-rc2-g729-accounting.sh`. A comparação com a prova anterior usou os arquivos `received.g711` e `received.g729` e confirmou bytes idênticos nas duas pontas em todos os casos. O runner P0 PCMA com `LUMINOR_LAB_P2_DTMF=probe-strip` e `LUMINOR_LAB_P2_STRICT_PAYLOADS=1` entregou 200 pacotes e 20 janelas de tom por ponta. Os eventos DTMF de teste foram emitidos e filtrados nas duas direções, com confirmação NG na oferta e na resposta. A prova cobre a extração do seletor. A preparação temporária do plano completo, incluindo decisões de DSP e a aplicação após reservar capacidade, continua pendente.
+
+| Captura privada em `.worktrees` | SHA-256 |
+| --- | --- |
+| `rc2-private-artifact/selector-PCMA/reference/call.pcap` | `2565f6ff383eb7fde5851cd54ebf4500e0d6b8e15c8a758e936978918e128a78` |
+| `rc2-private-artifact/selector-PCMA/optimized/call.pcap` | `2d96e957cd89367f5310e184751a6a8de82f8e920c5863b988cca34d5763a731` |
+| `rc2-private-artifact/selector-PCMU/reference/call.pcap` | `677bebb33e07dd6027cdba7d313f31fa6d72d8a075cdf229a4cecf4f50fddb5e` |
+| `rc2-private-artifact/selector-PCMU/optimized/call.pcap` | `c15ea9c10826ba631c80c51a6c2d99dcccde0b3a2df8fbbe92d51c09118b2f8b` |
+| `rtpengine-planner-source/selector-strict/call.pcap` | `104588c328920f0721724d56ed1463b57eb1b800a35fed03f8dcbbb8af145612` |
+
 Execute em Debian 13.7 amd64 com iproute2, Python 3 e o binário lab25.2 extraído. Execute o seguinte a partir da raiz do checkout, em um namespace novo e isolado. O caminho absoluto do binário deve ser informado em `RTPENGINE_BIN`.
 
 ```bash

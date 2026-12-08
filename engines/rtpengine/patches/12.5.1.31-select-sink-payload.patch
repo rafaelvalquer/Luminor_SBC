@@ -1,0 +1,111 @@
+--- a/daemon/codec.c
++++ b/daemon/codec.c
+@@ -54,7 +54,7 @@
+ 
+ static void rtp_payload_type_copy(rtp_payload_type *dst, const rtp_payload_type *src);
+ static void codec_store_add_raw_order(struct codec_store *cs, rtp_payload_type *pt);
+-static rtp_payload_type *codec_store_find_compatible(struct codec_store *cs,
++static rtp_payload_type *codec_store_find_compatible(const struct codec_store *cs,
+ 		const rtp_payload_type *pt);
+ static void __rtp_payload_type_add_name(codec_names_ht, rtp_payload_type *pt);
+ static void codec_calc_lost(struct ssrc_ctx *ssrc, uint16_t seq);
+@@ -1061,6 +1061,28 @@
+ 
+ TYPED_GHASHTABLE_IMPL(codec_handlers_ht, __codec_handler_hash, __codec_handler_eq, NULL, NULL)
+ 
++/* Borrows from the normalized codec stores. The caller holds the call lock. */
++static rtp_payload_type *codec_select_sink_payload(const struct codec_store *sink,
++		rtp_payload_type *source, rtp_payload_type *preferred,
++		bool allow_asymmetric, bool block_dtmf_in_pcm)
++{
++	rtp_payload_type *selected = t_hash_table_lookup(sink->codecs, GINT_TO_POINTER(source->payload_type));
++	if (selected && !rtp_payload_type_eq_compat(source, selected))
++		selected = NULL;
++
++	if (!selected)
++		selected = allow_asymmetric ? source : codec_store_find_compatible(sink, source);
++
++	/* A primary codec explicitly added for transcoding takes precedence. */
++	if (selected && !source->codec_def->supplemental && preferred && preferred->for_transcoding)
++		selected = preferred;
++
++	if (block_dtmf_in_pcm && selected && selected->codec_def && selected->codec_def->dtmf)
++		selected = NULL;
++
++	return selected ? selected : preferred;
++}
++
+ /**
+  * receiver - media / sink - other_media
+  * call must be locked in W
+@@ -1181,7 +1203,6 @@
+ 
+ 	for (__auto_type l = receiver->codecs.codec_prefs.head; l; ) {
+ 		rtp_payload_type *pt = l->data;
+-		rtp_payload_type *sink_pt = NULL;
+ 
+ 		ilogs(codec, LOG_DEBUG, "Checking receiver codec " STR_FORMAT "/" STR_FORMAT " (%i)",
+ 				STR_FMT(&pt->encoding_with_full_params),
+@@ -1207,42 +1228,8 @@
+ 				"CN");
+ 		bool pcm_dtmf_detect = false;
+ 
+-		// find the matching sink codec
+-
+-		if (!sink_pt) {
+-			// can we send the same codec that we want to receive?
+-			sink_pt = t_hash_table_lookup(sink->codecs.codecs,
+-					GINT_TO_POINTER(pt->payload_type));
+-			// is it actually the same?
+-			if (sink_pt && !rtp_payload_type_eq_compat(pt, sink_pt))
+-				sink_pt = NULL;
+-		}
+-
+-		if (!sink_pt) {
+-			// no matching/identical output codec. maybe we have the same output codec,
+-			// but with a different payload type or a different format?
+-			if (!a.allow_asymmetric)
+-				sink_pt = codec_store_find_compatible(&sink->codecs, pt);
+-			else
+-				sink_pt = pt;
+-		}
+-
+-		if (sink_pt && !pt->codec_def->supplemental) {
+-			// we have a matching output codec. do we actually want to use it, or
+-			// do we want to transcode to something else?
+-			// ignore the preference here - for now, all `for_transcoding` codecs
+-			// take preference
+-			if (pref_dest_codec && pref_dest_codec->for_transcoding)
+-				sink_pt = pref_dest_codec;
+-		}
+-
+-		// ignore DTMF sink if we're blocking DTMF in PCM replacement mode
+-		if (do_pcm_dtmf_blocking && sink_pt && sink_pt->codec_def && sink_pt->codec_def->dtmf)
+-			sink_pt = NULL;
+-
+-		// still no output? pick the preferred sink codec
+-		if (!sink_pt)
+-			sink_pt = pref_dest_codec;
++		rtp_payload_type *sink_pt = codec_select_sink_payload(&sink->codecs, pt, pref_dest_codec,
++				a.allow_asymmetric, do_pcm_dtmf_blocking);
+ 
+ 		if (!sink_pt) {
+ 			ilogs(codec, LOG_DEBUG, "No suitable output codec for " STR_FORMAT "/" STR_FORMAT,
+@@ -5100,7 +5087,7 @@
+ 	codec_store_add_link(cs, pt, NULL);
+ }
+ 
+-static rtp_payload_type *codec_store_find_compatible_q(struct codec_store *cs, GQueue *q,
++static rtp_payload_type *codec_store_find_compatible_q(const struct codec_store *cs, GQueue *q,
+ 		const rtp_payload_type *pt)
+ {
+ 	if (!q)
+@@ -5112,7 +5099,7 @@
+ 	}
+ 	return NULL;
+ }
+-static rtp_payload_type *codec_store_find_compatible(struct codec_store *cs,
++static rtp_payload_type *codec_store_find_compatible(const struct codec_store *cs,
+ 		const rtp_payload_type *pt)
+ {
+ 	rtp_payload_type *ret;

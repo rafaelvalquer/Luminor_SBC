@@ -5,8 +5,8 @@ repo=$(cd -- "$(dirname -- "$0")/.." && pwd)
 archive=$(realpath -e -- "${1:?provide the RTPengine 12.5.1.31 source archive}")
 out=$(realpath -m -- "${2:?provide a new output directory}")
 version=$(dpkg-query -W -f='${Version}' rtpengine-daemon)
-[[ $version == 12.5.1.31-1 && $(dpkg --print-architecture) == amd64 ]] ||
-    { echo 'Expected rtpengine-daemon 12.5.1.31-1 on Debian amd64' >&2; exit 1; }
+[[ $(dpkg --print-architecture) == amd64 && ( $version == 12.5.1.31-1 || $version == 12.5.1.31-1+deb13u1 ) ]] ||
+    { echo 'Expected rtpengine-daemon 12.5.1.31-1 or 12.5.1.31-1+deb13u1 on Debian amd64' >&2; exit 1; }
 printf '%s  %s\n' c9f867e2211b34737621d029d187c6cddec030e36dddc5276d575a18b3221d4f "$archive" |
     sha256sum -c --strict
 mkdir -m 0700 -- "$out"
@@ -16,6 +16,7 @@ cd -- "$out/source"
 patch -F0 -p1 < "$repo/engines/rtpengine/patches/12.5.1.31-strict-rtp-payloads.patch"
 patch -F0 -p1 < "$repo/engines/rtpengine/patches/12.5.1.31-confirm-strict-rtp-payloads.patch"
 patch -F0 -p1 < "$repo/engines/rtpengine/patches/12.5.1.31-limit-codec-transcoding.patch"
+patch -F0 -p1 < "$repo/engines/rtpengine/patches/12.5.1.31-select-sink-payload.patch"
 if ! make -C daemon -j2 RTPENGINE_VERSION=12.5.1.31 with_transcoding=yes rtpengine > "$out/build.log" 2>&1; then
     tail -n 40 "$out/build.log" >&2
     exit 1
