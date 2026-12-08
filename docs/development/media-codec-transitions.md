@@ -70,6 +70,24 @@ A primeira execução da fixture terminou com falha de segmentação. A repetiç
 | `prepare-final-test-transcode.log` | `545267506bd11ae02b5069b092fde852d6d1ac0a4b685d20bf3780471822073f` |
 | `ptime-prepare.pcap` | `71190e0435e5bd2c45779af3dce3b5f0d7e63585bbba15a88270d727346c8344` |
 
+### População e mesclagem em stores de trabalho
+
+O patch `12.5.1.31-populate-working-codecs.patch` permite preparar uma saída vazia a partir de dois stores de trabalho. A rotina modifica a entrada e consome o store anterior. Quando há merge, o destino pode ser a entrada ou a saída. O store consumido sempre é distinto. O wrapper do RTPengine continua movendo os codecs antigos sob o lock de escrita; o chamador do futuro plano temporário precisa fornecer stores independentes para manter os codecs ativos até a decisão de admissão.
+
+No ensaio `--test-codec-store`, o store anterior continha PT8 e PT0 e a entrada continha PT8 e PT9. A saída manteve dois codecs e recebeu as opções, o bitrate e o estado do tracker herdados. A entrada mesclada ficou na ordem PT8, PT0, PT9. O antigo PT8 mudou de dono e a saída reteve uma cópia das opções após a liberação da entrada. Ao descartar todos os stores temporários, os ponteiros, as opções e a ordem dos codecs ativos permaneceram intactos. A revisão independente conferiu o consumo e os aliases.
+
+O upstream 26.0.1.30 oferece `codec_store_copy`, que reinsere e normaliza descritores. A cópia de trabalho para o plano deve também preservar as chaves de lookup originais quando a população altera o número dentro de um descritor. Reavalie a retirada do patch quando o upstream separar a população consumidora do wrapper que move o store ativo. [População upstream fixada](https://github.com/sipwise/rtpengine/blob/mr12.5.1.31/daemon/codec.c#L4826-L4894) · [Cópia upstream avaliada](https://github.com/sipwise/rtpengine/blob/mr26.0.1.30/daemon/codec.c#L5399-L5420)
+
+O candidato `3c4e035cbcb72cf29decd638f014346b14315839cac42310e1d1228dda547e85` passou nas 405 verificações do `test-transcode` e nas duas fixtures Luminor. Os payloads recebidos nas quatro chamadas G.711 ↔ G.729 permaneceram idênticos aos da revisão anterior. A repacketização PCMA preservou 8 pacotes de 20 ms em uma direção e 4 de 40 ms na outra, com zero sessões após DELETE. A entrada, o destino e os handlers de um diálogo inteiro ainda precisam ser preparados e confirmados em conjunto para a quota por conversão.
+
+A build separada com UBSan e `UBSAN_OPTIONS=halt_on_error=1` concluiu as 405 verificações upstream e as duas fixtures. A build combinada com ASan e UBSan terminou com código 139 e log vazio. O daemon dessa build também terminou com código 139 ao consultar `--version`, enquanto um programa mínimo compilado com os mesmos sanitizadores iniciou e saiu normalmente. A cobertura de ASan segue pendente.
+
+| Evidência privada em `.worktrees/rtpengine-planner-source` | SHA-256 |
+| --- | --- |
+| `populate-working-test-transcode.log` | `bc2e4dfdd18d89ecfb5ed055c58c640385a248681f8a9bc065a17325130dc715` |
+| `ptime-populate.pcap` | `12502cd300f24d6529008cb9d926405a841bbb565228d6b83d3f8967a4674a45` |
+| `populate-ubsan-test-transcode.log` | `84ccfd434ab1265f1e0aeee9492549e7dafbd4b06fc26cb671c7a16cfe43929f` |
+
 Execute em Debian 13.7 amd64 com iproute2, Python 3 e o binário lab25.2 extraído. Execute o seguinte a partir da raiz do checkout, em um namespace novo e isolado. O caminho absoluto do binário deve ser informado em `RTPENGINE_BIN`.
 
 ```bash

@@ -23,6 +23,7 @@ patch -F0 -p1 < "$repo/engines/rtpengine/patches/12.5.1.31-limit-codec-transcodi
 patch -F0 -p1 < "$repo/engines/rtpengine/patches/12.5.1.31-select-sink-payload.patch"
 patch -F0 -p1 < "$repo/engines/rtpengine/patches/12.5.1.31-decide-transcoding.patch"
 patch -F0 -p1 < "$repo/engines/rtpengine/patches/12.5.1.31-prepare-codec-list.patch"
+patch -F0 -p1 < "$repo/engines/rtpengine/patches/12.5.1.31-populate-working-codecs.patch"
 if ! make -C daemon -j2 RTPENGINE_VERSION=12.5.1.31 with_transcoding=yes rtpengine > "$out/build.log" 2>&1; then
     tail -n 40 "$out/build.log" >&2
     exit 1
@@ -38,4 +39,5 @@ if [[ ${3:-} == --test-codec-store ]]; then
     make -C t -j2 RTPENGINE_VERSION=12.5.1.31 with_transcoding=yes test-transcode > "$out/test-build.log" 2>&1
     (cd t && G_DEBUG=fatal-warnings ./test-transcode) > "$out/test-transcode.log" 2>&1
     grep -Fx 'PASS: detached codec normalization preserved the active store' "$out/test-transcode.log"
+    grep -Fx 'PASS: detached codec population and merge preserved the active stores' "$out/test-transcode.log"
 fi

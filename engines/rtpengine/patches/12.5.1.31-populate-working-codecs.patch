@@ -1,0 +1,53 @@
+--- a/daemon/codec.c
++++ b/daemon/codec.c
+@@ -5263,23 +5263,25 @@
+ 	codec_store_cleanup(src);
+ }
+ 
+-void __codec_store_populate(struct codec_store *dst, struct codec_store *src, struct codec_store_args a) {
+-	// start fresh
+-	struct codec_store orig_dst;
+-	codec_store_move(&orig_dst, dst);
+-
++/* Populate an empty destination from working stores. This updates src and consumes
++ * previous, either moving its payloads into a.merge_cs or freeing them.
++ * previous must be distinct from dst, src and any merge target.
++ */
++static void codec_store_populate_working(struct codec_store *dst, struct codec_store *src,
++		struct codec_store *previous, struct codec_store_args a)
++{
+ 	struct call_media *media = dst->media;
+ 	call_t *call = media ? media->call : NULL;
+ 
+ 	for (__auto_type l = src->codec_prefs.head; l; l = l->next) {
+ 		rtp_payload_type *pt = l->data;
+-		rtp_payload_type *orig_pt = t_hash_table_lookup(orig_dst.codecs,
++		rtp_payload_type *orig_pt = t_hash_table_lookup(previous->codecs,
+ 				GINT_TO_POINTER(pt->payload_type));
+ 		if (orig_pt && !rtp_payload_type_eq_compat(orig_pt, pt))
+ 			orig_pt = NULL;
+ 		if (a.answer_only && !orig_pt) {
+ 			if (a.allow_asymmetric)
+-				orig_pt = codec_store_find_compatible(&orig_dst, pt);
++				orig_pt = codec_store_find_compatible(previous, pt);
+ 			if (!orig_pt) {
+ 				ilogs(codec, LOG_DEBUG, "Not adding stray answer codec "
+ 					STR_FORMAT "/" STR_FORMAT " (%i)",
+@@ -5316,9 +5318,15 @@
+ 	}
+ 
+ 	if (a.merge_cs)
+-		codec_store_merge(a.merge_cs, &orig_dst);
++		codec_store_merge(a.merge_cs, previous);
+ 	else
+-		codec_store_cleanup(&orig_dst);
++		codec_store_cleanup(previous);
++}
++
++void __codec_store_populate(struct codec_store *dst, struct codec_store *src, struct codec_store_args a) {
++	struct codec_store previous;
++	codec_store_move(&previous, dst);
++	codec_store_populate_working(dst, src, &previous, a);
+ }
+ 
+ void codec_store_strip(struct codec_store *cs, str_q *strip, str_case_ht except) {

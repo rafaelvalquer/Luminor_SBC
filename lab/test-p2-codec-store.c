@@ -1,6 +1,69 @@
 /* Append this fixture to the candidate codec.c for the upstream test-transcode build. */
 void luminor_test_codec_store_prepare(void);
 
+static void test_codec_store_population(void) {
+	struct call_media caller = { .type_id = MT_AUDIO, .protocol = &transport_protocols[PROTO_RTP_AVP] };
+	struct call_media callee = { .type_id = MT_AUDIO, .protocol = &transport_protocols[PROTO_RTP_AVP] };
+	struct codec_store incoming = {0}, previous = {0}, out = {0};
+	codec_store_init(&caller.codecs, &caller);
+	codec_store_init(&callee.codecs, &callee);
+	codec_store_init(&incoming, &caller);
+	codec_store_init(&previous, &callee);
+	codec_store_init(&out, &callee);
+
+	rtp_payload_type *active_in = rtp_payload_type_dup(rtp_get_rfc_payload_type(8));
+	rtp_payload_type *active_out = rtp_payload_type_dup(rtp_get_rfc_payload_type(8));
+	rtp_payload_type *additional = rtp_payload_type_dup(rtp_get_rfc_payload_type(9));
+	rtp_payload_type *retained = rtp_payload_type_dup(rtp_get_rfc_payload_type(0));
+	str_free_dup(&active_in->codec_opts);
+	str_init_dup(&active_in->codec_opts, "incoming-options");
+	str_free_dup(&active_out->codec_opts);
+	str_init_dup(&active_out->codec_opts, "previous-options");
+	active_out->bitrate = 64000;
+	active_out->for_transcoding = 1;
+	active_out->accepted = 1;
+	codec_store_add_raw(&caller.codecs, active_in);
+	codec_store_add_raw(&caller.codecs, additional);
+	codec_store_add_raw(&callee.codecs, active_out);
+	codec_store_add_raw(&callee.codecs, retained);
+	rtp_payload_type *prior_pcma = rtp_payload_type_dup(active_out);
+	rtp_payload_type *prior_pcmu = rtp_payload_type_dup(retained);
+	codec_store_add_raw(&incoming, rtp_payload_type_dup(active_in));
+	codec_store_add_raw(&incoming, rtp_payload_type_dup(additional));
+	codec_store_add_raw(&previous, prior_pcma);
+	codec_store_add_raw(&previous, prior_pcmu);
+
+	codec_store_populate_working(&out, &incoming, &previous,
+			(struct codec_store_args) { .merge_cs = &incoming });
+	g_assert_false(t_hash_table_is_set(previous.codecs));
+	g_assert_cmpuint(out.codec_prefs.length, ==, 2);
+	rtp_payload_type *prepared = t_hash_table_lookup(out.codecs, GINT_TO_POINTER(8));
+	g_assert_nonnull(prepared);
+	g_assert_cmpint(str_cmp(&prepared->codec_opts, "previous-options"), ==, 0);
+	g_assert_cmpint(prepared->bitrate, ==, 64000);
+	g_assert_true(prepared->for_transcoding && prepared->accepted);
+	g_assert_true(is_codec_touched_rate(out.tracker, 8000));
+	g_assert_cmpuint(incoming.codec_prefs.length, ==, 3);
+	g_assert_true(incoming.codec_prefs.head->data == prior_pcma);
+	g_assert_true(incoming.codec_prefs.head->next->data == prior_pcmu);
+	g_assert_cmpint(incoming.codec_prefs.tail->data->payload_type, ==, 9);
+	g_assert_true(t_hash_table_lookup(incoming.codecs, GINT_TO_POINTER(8)) == prior_pcma);
+	g_assert_cmpint(prior_pcma->codec_opts.len, ==, 0);
+
+	codec_store_cleanup(&incoming);
+	g_assert_cmpint(str_cmp(&prepared->codec_opts, "previous-options"), ==, 0);
+	codec_store_cleanup(&out);
+	g_assert_true(t_hash_table_lookup(caller.codecs.codecs, GINT_TO_POINTER(8)) == active_in);
+	g_assert_true(t_hash_table_lookup(callee.codecs.codecs, GINT_TO_POINTER(8)) == active_out);
+	g_assert_cmpint(str_cmp(&active_in->codec_opts, "incoming-options"), ==, 0);
+	g_assert_cmpint(str_cmp(&active_out->codec_opts, "previous-options"), ==, 0);
+	g_assert_true(caller.codecs.codec_prefs.tail->data == additional);
+	g_assert_true(callee.codecs.codec_prefs.tail->data == retained);
+	codec_store_cleanup(&caller.codecs);
+	codec_store_cleanup(&callee.codecs);
+	puts("PASS: detached codec population and merge preserved the active stores");
+}
+
 void luminor_test_codec_store_prepare(void) {
 	struct call_media media = { .type_id = MT_AUDIO };
 	struct codec_store staged = {0};
@@ -43,4 +106,5 @@ void luminor_test_codec_store_prepare(void) {
 	g_assert_true(t_hash_table_lookup(media.codecs.codecs, GINT_TO_POINTER(8)) == active);
 	codec_store_cleanup(&media.codecs);
 	puts("PASS: detached codec normalization preserved the active store");
+	test_codec_store_population();
 }
