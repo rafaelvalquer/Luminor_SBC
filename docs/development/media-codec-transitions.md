@@ -98,6 +98,19 @@ Em Debian amd64, execute `CC='gcc -fsanitize=undefined -fno-omit-frame-pointer' 
 
 O log `.worktrees/rtpengine-planner-source/snapshot-native-test-transcode.log` tem SHA-256 `93c47303ce7d791805d0739b51aafe7a10cd0d227168e331c256775978e439d8`. Ainda faltam casos específicos de `fmtp` já interpretado e `tracker->all_touched`, a integração do plano com sinalização real e a reserva atômica.
 
+### Preparação da oferta antes dos handlers
+
+O patch `12.5.1.31-prepare-offer-codecs.patch` separa as operações de store da criação dos handlers em `codecs_offer`. A preparação recebe as duas mídias e os codecs de entrada. O caminho normal usa essa mesma rotina e mantém a atualização do tracker entre os dois passes dos handlers. Assim, a preparação fornece os codecs e suas preferências antes dos efeitos dos handlers. [Fluxo upstream fixado](https://github.com/sipwise/rtpengine/blob/mr12.5.1.31/daemon/call.c#L2466-L2535)
+
+A fixture do runner `--test-codec-store` usa três cópias próprias e executa a preparação com máscara PCMA e pedido PCMU. A perna de origem fica em PCMA a 20 ms e a de destino em PCMU a 40 ms, com a mesma política do caminho normal. A opção `codec_set` aplicou o bitrate solicitado à cópia da origem. Após descartar os candidatos, os três PTs originais mantiveram identidade e as duas entradas de bitrate verificadas conservaram o valor anterior. O caso com PT 96 ocupado somente no destino temporário alocou o PT 97 para Opus, confirmando que a alocação numérica consultou a mídia da cópia.
+
+As quatro chamadas G.711 ↔ G.729 no daemon candidato `b942e46801193fc1ca4d1c5fe3816cb9100bac4cbf41ae44d5960cd834dcfe18` mantiveram os campos SDP comparados da revisão anterior, incluindo protocolo de mídia, PTs, MIME, `fmtp` e nomes de atributos. Os payloads recebidos nas duas pontas também permaneceram idênticos. As capturas ficam em `.worktrees/rc2-private-artifact/offer-PCMA` e `offer-PCMU`. O teste P0 entregou 200 pacotes PCMA por ponta e filtrou os eventos DTMF fora do perfil. A execução com UBSan concluiu 405 verificações upstream e quatro fixtures, sem diagnóstico. A preparação da resposta, a confirmação dos handlers e o CAC atômico por conversão seguem pendentes.
+
+| Evidência privada em `.worktrees/rtpengine-planner-source` | SHA-256 |
+| --- | --- |
+| `offer-ubsan-test-transcode.log` | `5959dd0c4ea454fdab034aef1d8646f3f53f3ad517525acf6d6059984178137c` |
+| `offer-strict/call.pcap` | `c250a19048ce536852e9967ae82c38ebd8dbd176d2f72da6bfc23d2d09c997b4` |
+
 Execute em Debian 13.7 amd64 com iproute2, Python 3 e o binário lab25.2 extraído. Execute o seguinte a partir da raiz do checkout, em um namespace novo e isolado. O caminho absoluto do binário deve ser informado em `RTPENGINE_BIN`.
 
 ```bash

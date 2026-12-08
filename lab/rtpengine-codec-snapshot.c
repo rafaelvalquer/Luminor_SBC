@@ -21,7 +21,9 @@ static rtp_payload_type *codec_snapshot_payload(const rtp_payload_type *src) {
 /* The caller keeps src stable. The result owns its payloads, but borrows media
  * and the codec definitions. An invalid index leaves dst unchanged.
  */
-static bool codec_store_snapshot(struct codec_store *dst, const struct codec_store *src,
+bool codec_store_snapshot(struct codec_store *dst, const struct codec_store *src, struct call_media *media);
+
+bool codec_store_snapshot(struct codec_store *dst, const struct codec_store *src,
 		struct call_media *media) {
 	if (dst == src)
 		return false;
