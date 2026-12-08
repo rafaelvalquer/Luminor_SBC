@@ -3,6 +3,7 @@ package configuration
 import (
 	"context"
 	"errors"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -11,6 +12,16 @@ import (
 var ErrDeploymentUnavailable = errors.New("revision requires approval or another deployment is unresolved")
 var ErrDeploymentState = errors.New("deployment is no longer in the expected state")
 var ErrActiveDeploymentChanged = errors.New("active deployment changed since review")
+var ErrRC2MediaDraft = errors.New("RC.2 media drafts cannot be deployed")
+
+func CheckDeployableArtifact(artifact string) error {
+	for line := range strings.SplitSeq(artifact, "\n") {
+		if line == "# luminor-requires: rc2-media-draft-v1" {
+			return ErrRC2MediaDraft
+		}
+	}
+	return nil
+}
 
 type Deployment struct {
 	ID                 int64      `json:"id"`
@@ -177,6 +188,17 @@ func (s Store) RequestDeployment(ctx context.Context, revision, actor int64, ope
 	}
 	if expectedActiveID != nil && *expectedActiveID != activeID {
 		return deployment, ErrActiveDeploymentChanged
+	}
+	var artifact string
+	if err := tx.QueryRow(ctx, `SELECT opensips_config FROM luminor.configuration_revisions WHERE id = $1`, revision).
+		Scan(&artifact); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return deployment, ErrDeploymentUnavailable
+		}
+		return deployment, err
+	}
+	if err := CheckDeployableArtifact(artifact); err != nil {
+		return deployment, err
 	}
 	err = tx.QueryRow(ctx, `
 		WITH latest_validation AS (

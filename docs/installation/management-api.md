@@ -55,6 +55,14 @@ Consulte a operação usando seu ID em `GET /api/v1/config/deployments/{id}` com
 
 O rascunho guarda o perfil normalizado, o texto compilado, o SHA-256 de cada um, o autor e a descrição. A gravação inclui um evento de auditoria na mesma operação. `GET /api/v1/config/versions` retorna até 50 versões por página, da mais recente à mais antiga. Para continuar, envie `before` com o menor ID da página. `GET /api/v1/config/versions/{id}` retorna o conteúdo e o artefato. As consultas exigem `config:read`. Esse fluxo prepara rascunhos sem aplicar mudanças às chamadas.
 
+### Rascunhos RC.2
+
+O campo opcional `profile.media_profiles.<nome>.transcoding_engine` aceita `standard` ou `luminor_optimized`. A omissão usa Standard como política de compatibilidade. Quando nenhum perfil declara o campo, o compilador conserva o artefato legado. Uma escolha explícita gera um rascunho RC.2. O campo fica nos bytes da revisão, com o SHA-256 do perfil e do artefato registrado pelo fluxo existente.
+
+A validação confere o SHA-256 persistido e usa o parser OpenSIPS. Os simuladores legado e V2 informam `decision.requested_transcoding_engine` nas decisões RC.2 com rota selecionada. Esse valor representa a configuração solicitada. Saúde, reserva e engine efetiva dependem da admissão no runtime. A prévia de cabeçalhos mantém os hashes do mesmo rascunho.
+
+`POST /api/v1/config/publish` e `POST /api/v1/config/rollback` devolvem HTTP 409 com `code: rc2_media_draft` para esses artefatos. A operação é recusada antes de entrar na fila. O executor local e o modo `--prepare` do runtime também recusam o marcador de rascunho. [Evidência no PostgreSQL](transcoding-rc2.md#contrato-administrativo-de-rascunho)
+
 ## Executor local de publicação
 
 Instale também `luminor-sbc-deploy-recover@.service`. Em janela de manutenção, para uma operação `applying` ou `recovery_required` com cópia preservada, execute `sudo systemctl start luminor-sbc-deploy-recover@123.service`, substituindo `123` pelo ID da operação. O serviço usa a mesma credencial e o mesmo bloqueio local que a publicação. Depois de restaurar e reiniciar o OpenSIPS, encerra a operação como `failed` com o evento `config.publish.restored_locally` ou `config.rollback.restored_locally`. Se a cópia estiver ausente ou a configuração ativa divergir das versões conhecidas, investigue o arquivo e o journal antes de reconciliar o estado no banco.

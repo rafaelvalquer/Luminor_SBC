@@ -44,6 +44,7 @@ RETRYABLE_SIP_RESPONSES = (408, 500, 502, 503, 504)
 # Match the management-plane artifact bound for persisted V2 revisions.
 MAX_V2_ARTIFACT_BYTES = 512 << 10
 RETRY_CALLER_ID_REQUIREMENT = "# luminor-requires: retry-caller-id-v1"
+RC2_DRAFT_REQUIREMENT = "# luminor-requires: rc2-media-draft-v1"
 
 MAPPABLE_REASONS = {500: "Server Internal Error", 502: "Bad Gateway",
                     503: "Service Unavailable", 504: "Server Time-out"}
@@ -167,7 +168,8 @@ def render_header_rules(rules, inbound, number):
     return lines
 
 
-def simulate_headers(profile, inbound, raw, response_number=None, *, caller_number=None, instant=None, call_id=None):
+def simulate_headers(profile, inbound, raw, response_number=None, *, caller_number=None, instant=None, call_id=None,
+                     rc2_affinity=False):
     if len(raw) > 65535 or b"\x00" in raw:
         raise ValueError("SIP message must be UTF-8 text of at most 65535 bytes")
     original = raw.decode("utf-8")
@@ -218,7 +220,7 @@ def simulate_headers(profile, inbound, raw, response_number=None, *, caller_numb
     number = response_number if response else request[1]
     if instant is None:
         instant = int(time.time())
-    (_, _, _, _, _, _, routes, _, _, _, _, _, _, plan, _, header_rules) = read_profile(profile)
+    (_, _, _, _, _, _, routes, _, _, _, _, _, _, plan, _, header_rules) = read_profile(profile, rc2_affinity=rc2_affinity)
     v2 = plan is not None and not any(route.inbound == inbound and not route.v2 for route in routes)
     if v2:
         if not response:
@@ -231,9 +233,9 @@ def simulate_headers(profile, inbound, raw, response_number=None, *, caller_numb
                 call_id = identifiers[0]
         if caller_number is None:
             raise ValueError("V2 preview requires the original caller number")
-        decision = simulate_v2(profile, inbound, caller_number, number, instant, call_id)
+        decision = simulate_v2(profile, inbound, caller_number, number, instant, call_id, rc2_affinity=rc2_affinity)
     else:
-        decision = simulate(profile, inbound, number, instant, call_id)
+        decision = simulate(profile, inbound, number, instant, call_id, rc2_affinity=rc2_affinity)
     if decision["selected"] is None:
         raise ValueError("INVITE has no configured destination")
     if v2:
@@ -2707,8 +2709,9 @@ def evaluate_v2_group(group, b, instant, call_id):
     return evaluate_group_members(group, tariff_number, instant, call_id)
 
 
-def simulate_v2(profile, inbound, original_a, original_b, instant, call_id=None):
-    (listener, trunks, _, caller_id, _, _, routes, _, _, _, _, _, _, plan, normalization, _) = read_profile(profile)
+def simulate_v2(profile, inbound, original_a, original_b, instant, call_id=None, *, rc2_affinity=False):
+    (listener, trunks, _, caller_id, _, _, routes, _, _, _, _, _, _, plan, normalization, _) = read_profile(
+        profile, rc2_affinity=rc2_affinity)
     if plan is None or inbound not in trunks or trunks[inbound][0] != "inbound":
         raise ValueError("V2 simulation requires a V2 profile and a configured ingress")
     if any(not route.v2 and route.inbound == inbound for route in routes):
@@ -2823,8 +2826,9 @@ def simulate_v2(profile, inbound, original_a, original_b, instant, call_id=None)
     return decision
 
 
-def simulate(profile, inbound, number, instant, call_id=None):
-    listener, trunks, _, _, _, transports, routes, *_, number_normalization, _ = read_profile(profile)
+def simulate(profile, inbound, number, instant, call_id=None, *, rc2_affinity=False):
+    listener, trunks, _, _, _, transports, routes, *_, number_normalization, _ = read_profile(
+        profile, rc2_affinity=rc2_affinity)
     if "tls" in transports:
         tls_parameters(profile["tls"], listener, trunks)
     if inbound not in trunks or trunks[inbound][0] != "inbound":
@@ -2930,7 +2934,9 @@ def main():
     mode.add_argument("--simulate-response-headers", nargs=3, metavar=("INBOUND", "NUMBER", "SIP_FILE"),
                       help="preview header rules on an initial INVITE response")
     parser.add_argument("--register", action="store_true", help="enable the local P1 registrant database")
-    parser.add_argument("--rc2-affinity", action="store_true", help="enable fixed local RC.2 RTPengine sets for lab output")
+    rc2_mode = parser.add_mutually_exclusive_group()
+    rc2_mode.add_argument("--rc2-affinity", action="store_true", help="enable fixed local RC.2 RTPengine sets for lab output")
+    rc2_mode.add_argument("--rc2-draft", action="store_true", help="compile explicit RC.2 media choices as draft artifacts")
     parser.add_argument("--at", help="simulation time in UTC (YYYY-MM-DDTHH:MM:SSZ)")
     parser.add_argument("--call-id", help="inbound SIP Call-ID for weighted simulations")
     parser.add_argument("--caller-number", help="original caller for V2 response header preview")
@@ -2952,11 +2958,23 @@ def main():
     try:
         raw_profile = args.profile.read_bytes()
         profile = json.loads(raw_profile.decode("utf-8"))
-        config = compile_profile(profile, TEMPLATE.read_text(encoding="utf-8"), rc2_affinity=args.rc2_affinity)
+        media = profile.get("media_profiles", {}) if isinstance(profile, dict) else {}
+        rc2_draft = (
+            args.rc2_draft and isinstance(media, dict)
+            and any(isinstance(entry, dict) and "transcoding_engine" in entry for entry in media.values())
+        )
+        rc2_affinity = args.rc2_affinity or rc2_draft
+        config = compile_profile(profile, TEMPLATE.read_text(encoding="utf-8"), rc2_affinity=rc2_affinity)
+        if rc2_draft:
+            config = RC2_DRAFT_REQUIREMENT + "\n" + config
+            check_v2_artifact_size(profile, config)
         if simulation:
             instant = tariff_time(args.at) if args.at is not None else int(time.time())
             evaluate = simulate_v2 if args.simulate_v2 else simulate
-            result = evaluate(profile, *simulation, instant, args.call_id)
+            result = evaluate(profile, *simulation, instant, args.call_id, rc2_affinity=rc2_affinity)
+            if rc2_draft and result["selected"] is not None:
+                media_name = result.get("media_profile") if args.simulate_v2 else result["selected"].get("media_profile")
+                result["requested_transcoding_engine"] = media.get(media_name, {}).get("transcoding_engine", "standard")
             result["profile_sha256"] = sha256(raw_profile).hexdigest()
             result["artifact_sha256"] = sha256(config.encode("utf-8")).hexdigest()
             print(json.dumps(result))
@@ -2970,7 +2988,8 @@ def main():
             with Path(source).open("rb") as message:
                 instant = tariff_time(args.at) if args.at is not None else None
                 result = simulate_headers(profile, inbound, message.read(65536), number,
-                                          caller_number=args.caller_number, instant=instant, call_id=args.call_id)
+                                          caller_number=args.caller_number, instant=instant, call_id=args.call_id,
+                                          rc2_affinity=rc2_affinity)
             result["profile_sha256"] = sha256(raw_profile).hexdigest()
             result["artifact_sha256"] = sha256(config.encode("utf-8")).hexdigest()
             print(json.dumps(result))

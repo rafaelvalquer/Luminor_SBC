@@ -103,6 +103,9 @@ func apply(store configuration.Store, operation configuration.Deployment, legacy
 	if err != nil || fmt.Sprintf("%x", sha256.Sum256([]byte(draft.OpenSIPS))) != draft.OpenSIPSSHA256 {
 		return "failed", errors.New("revision artifact unavailable or inconsistent")
 	}
+	if err := configuration.CheckDeployableArtifact(draft.OpenSIPS); err != nil {
+		return "failed", err
+	}
 	previous, mode, err := readActiveConfig()
 	if err != nil {
 		return "failed", err

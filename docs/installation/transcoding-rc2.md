@@ -119,6 +119,17 @@ O ensaio do DTMF nessa configuração cobriu a geração dos guards e o parser. 
 | `affinity-negatives-final/no-optimized-daemon.pcap` | `b69caa1a3dc080a3ab56e43986b0d2926990687f4321bf6e83e6971f9d2198c3` |
 | `affinity-negatives-final/no-optimized-set.pcap` | `99b97e45d9a98ad0bf57bb8ea8f07d6bd39d5b01a8a6dc05cfd9b4ad862b12aa` |
 
+## Contrato administrativo de rascunho
+
+No Debian 13.7 offline, Go 1.26.11, OpenSIPS 3.6.10 e PostgreSQL 17.12 descartável, `lab/verify-rc2-admin-draft.py` exercitou os binários reais da Management API e do Node Agent. O teste persistiu as duas escolhas, validou o parser, simulou as rotas legadas e V2 e conferiu a prévia de cabeçalhos. O perfil histórico conferiu byte a byte no fluxo de leitura e manteve o SHA-256 anterior do artefato. O campo novo cabe no perfil armazenado e a compatibilidade é resolvida na leitura e compilação, sem atualização de registros existentes.
+
+Publicação e rollback RC.2 retornaram HTTP 409, preservaram a fila vazia e a solicitação de publicação da revisão legada retornou HTTP 202. O runtime recusou `--prepare` para a RC.2. Um artefato de controle com dois marcadores só passou no parser após instalar o manifesto exigido para Caller ID por retry. As 46 regressões de roteamento, `go test -race ./...` e `go vet ./...` passaram. [Contrato da API](management-api.md#rascunhos-rc2)
+
+| Revisão de ensaio | SHA-256 do perfil | SHA-256 do artefato OpenSIPS |
+| --- | --- | --- |
+| Legada | `643d2f62be2b1cc52f1c71aadf7ae21e26cdd2c14af2ad7561a52c4f987062da` | `6cadd6ed64ed7403bd17be4c3d869a188c2df0ca19332fa9e021ba4a8e909870` |
+| RC.2 | `d317b1abfb54168b3949db1797999983acf6e6451bb111c806aa3f71dc77b527` | `c26963e7d79a5d0630a11f9bf7b384291c0d97913dd014e6756760a1902cf584` |
+
 ## Operação e pendências
 
 A prova de bancada cobre instalação versionada, carga ELF e controle NG em USERSPACE, encaminhamento PCMA simultâneo em KERNEL sob systemd e afinidade SIP nas chamadas diretas e com retry. Mantenha o serviço legado até validar a migração e observar a drenagem. A ativação persistente depende ainda dos fluxos SIP restantes, rollback, comparação de áudio G.729, SRTP e CAC por recurso. Use a fila exclusiva para homologação funcional na Lightsail e bancada dedicada para capacidade e ISA.

@@ -206,7 +206,7 @@ Media Profiles, Trunks e Route Groups deverão expressar modo preferencial, anco
 
 A consulta autorizada por sessão deverá expor revisão, modo solicitado e efetivo, codecs por perna, criptografia, transcoding e aceleração efetivos, capacidade reservada, motivo de seleção ou fallback e mudanças após SDP. Rejeições deverão aparecer em eventos de admissão. Este contrato será detalhado na fase correspondente.
 
-Para a RC.2, os rascunhos deverão aceitar `transcoding_engine` e `allow_standard_fallback` conforme o ADR. A leitura de revisão histórica conserva a representação persistida. A decisão operacional expõe o valor solicitado e o efetivo, instância, saúde, versão, hash, caminho mapeado e ISA observada, incluindo diagnóstico de indisponibilidade. A chamada e o CDR preservam a decisão tomada na admissão. O contrato ainda aguarda implementação e verificação com API, PostgreSQL e Node Agent.
+Os rascunhos RC.2 aceitam `transcoding_engine`. A leitura de revisão histórica conserva a representação persistida. A ativação exige ainda implementar `allow_standard_fallback` e a decisão operacional com o valor solicitado e o efetivo, instância, saúde, versão, hash, caminho mapeado e ISA observada. A chamada e o CDR deverão preservar a decisão tomada na admissão. [Contrato verificado de rascunho](../installation/transcoding-rc2.md#contrato-administrativo-de-rascunho)
 
 ## Instalação e verificação
 

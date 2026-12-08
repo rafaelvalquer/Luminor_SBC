@@ -96,21 +96,29 @@ EOF
 } > "$temporary"
 
 # Recovered configurations may already have an mpath before the artifact.
-requirement=$(sed -n '/^# luminor-requires:/p' "$temporary")
-case "$requirement" in
-    '# luminor-requires: retry-caller-id-v1')
-        release_manifest=$(dirname -- "$0")/retry-caller-id-v1.sha256
-        if ! (cd -- "$patched" && sha256sum -- tm.so b2b_entities.so b2b_logic.so rtp_relay.so rtpengine.so) |
-             cmp -s -- "$release_manifest" -; then
-            echo 'Caller ID by retry requires the exact OpenSIPS modules matched to this configuration package' >&2
+requirements=$(sed -n '/^# luminor-requires:/p' "$temporary")
+while IFS= read -r requirement; do
+    case "$requirement" in
+        '# luminor-requires: rc2-media-draft-v1')
+            if [[ $mode != --check ]]; then
+                echo 'RC.2 media drafts cannot be activated' >&2
+                exit 69
+            fi
+            ;;
+        '# luminor-requires: retry-caller-id-v1')
+            release_manifest=$(dirname -- "$0")/retry-caller-id-v1.sha256
+            if ! (cd -- "$patched" && sha256sum -- tm.so b2b_entities.so b2b_logic.so rtp_relay.so rtpengine.so) |
+                 cmp -s -- "$release_manifest" -; then
+                echo 'Caller ID by retry requires the exact OpenSIPS modules matched to this configuration package' >&2
+                exit 69
+            fi
+            ;;
+        '# luminor-requires:'*)
+            echo 'Unsupported Luminor OpenSIPS capability' >&2
             exit 69
-        fi
-        ;;
-    '# luminor-requires:'*)
-        echo 'Unsupported Luminor OpenSIPS capability' >&2
-        exit 69
-        ;;
-esac
+            ;;
+    esac
+done <<< "$requirements"
 /usr/sbin/opensips -C -f "$temporary"
 if [[ $mode == --prepare ]]; then
     mv -fT -- "$temporary" "$destination"
