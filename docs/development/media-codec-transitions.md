@@ -111,6 +111,22 @@ As quatro chamadas G.711 ↔ G.729 no daemon candidato `b942e46801193fc1ca4d1c5f
 | `offer-ubsan-test-transcode.log` | `5959dd0c4ea454fdab034aef1d8646f3f53f3ad517525acf6d6059984178137c` |
 | `offer-strict/call.pcap` | `c250a19048ce536852e9967ae82c38ebd8dbd176d2f72da6bfc23d2d09c997b4` |
 
+### Preparação e montagem da resposta
+
+O patch `12.5.1.31-prepare-answer-codecs.patch` separa o preparo dos codecs recebidos e a montagem da resposta de saída. A preparação conserva a filtragem pela oferta anterior quando há stream ativo e porta RTP diferente de zero. A montagem recebe descritores com PT de destino, indicação de passthrough, CN e DTMF. O wrapper do daemon continua obtendo esses dados dos handlers ativos e tratando a resposta sintética T.38 pelo player. O primeiro passe de handlers permanece entre essas duas operações.
+
+A montagem se executa em stores de trabalho, mas pode normalizar o PT de destino emprestado antes de copiá-lo. O resolvedor do plano precisa fornecer um descritor mutável da própria negociação com vida útil até a cópia. O resolvedor legado usa o descritor do handler sob o lock de escrita. O fallback DTMF usa o PT real quando o PT principal é `-1`. [Fluxo fixado da resposta](https://github.com/sipwise/rtpengine/blob/mr12.5.1.31/daemon/codec.c#L5214-L5375) · [Implementação upstream mais recente avaliada](https://github.com/sipwise/rtpengine/blob/mr26.0.1.30/daemon/codec.c#L5775-L5920)
+
+As fixtures de `--test-codec-store` exercitam o filtro de codecs recebidos, a montagem de PCMA com CN e DTMF a partir de descritores temporários e a seleção do PT do player na resposta sintética T.38. O próximo passo do CAC é produzir os descritores do primeiro passe sem alterar handlers ativos, além de reservar capacidade antes de confirmar o processamento.
+
+Em Debian 13 amd64 isolado, o runner com UBSan concluiu 405 verificações upstream e sete fixtures sem diagnóstico. As quatro chamadas SIPp G.711 ↔ G.729 cobriram PCMA e PCMU nas variantes Standard e Optimized. Os campos SDP comparados e os bytes RTP recebidos nas duas pontas foram iguais aos do candidato anterior. As oito verificações de tons passaram em todas as 20 janelas. As capturas estão em `.worktrees/rc2-private-artifact/answer-PCMA` e `answer-PCMU`. O ensaio NG de repacketização PCMA entre 20 e 40 ms registrou oito e quatro pacotes nas respectivas direções.
+
+| Evidência privada em `.worktrees/rtpengine-planner-source` | SHA-256 |
+| --- | --- |
+| `rtpengine-answer-prepared` | `f380fab276dc31eeb72b6d52b820a257f975bc280c7da608a06a3400ca5929d4` |
+| `answer-ubsan-test-transcode.log` | `66f77a49c36b172dd0c519572ed80192d183c520ea22d92c2902daf058c48449` |
+| `ptime-answer.pcap` | `6a1c116549c2ad164d1664fe8d6bf78851da9ffc9d548034a160fa1b18d1f071` |
+
 Execute em Debian 13.7 amd64 com iproute2, Python 3 e o binário lab25.2 extraído. Execute o seguinte a partir da raiz do checkout, em um namespace novo e isolado. O caminho absoluto do binário deve ser informado em `RTPENGINE_BIN`.
 
 ```bash

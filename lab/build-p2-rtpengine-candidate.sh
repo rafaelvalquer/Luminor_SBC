@@ -25,6 +25,7 @@ patch -F0 -p1 < "$repo/engines/rtpengine/patches/12.5.1.31-decide-transcoding.pa
 patch -F0 -p1 < "$repo/engines/rtpengine/patches/12.5.1.31-prepare-codec-list.patch"
 patch -F0 -p1 < "$repo/engines/rtpengine/patches/12.5.1.31-populate-working-codecs.patch"
 patch -F0 -p1 < "$repo/engines/rtpengine/patches/12.5.1.31-prepare-offer-codecs.patch"
+patch -F0 -p1 < "$repo/engines/rtpengine/patches/12.5.1.31-prepare-answer-codecs.patch"
 if ! make -C daemon -j2 RTPENGINE_VERSION=12.5.1.31 with_transcoding=yes rtpengine > "$out/build.log" 2>&1; then
     tail -n 40 "$out/build.log" >&2
     exit 1
@@ -44,4 +45,7 @@ if [[ ${3:-} == --test-codec-store ]]; then
     grep -Fx 'PASS: detached codec population and merge preserved the active stores' "$out/test-transcode.log"
     grep -Fx 'PASS: codec snapshot preserved original lookup keys and ownership' "$out/test-transcode.log"
     grep -Fx 'PASS: detached offer preparation matched the normal codec policy before handlers' "$out/test-transcode.log"
+    grep -Fx 'PASS: detached answer preparation kept only codecs from the offer' "$out/test-transcode.log"
+    grep -Fx 'PASS: detached answer assembly used planned payloads without installing handlers' "$out/test-transcode.log"
+    grep -Fx 'PASS: synthetic T.38 response retained the player payload and tracker' "$out/test-transcode.log"
 fi

@@ -129,6 +129,81 @@ static void test_codec_snapshot_remap(void) {
 	puts("PASS: codec snapshot preserved original lookup keys and ownership");
 }
 
+static struct codec_answer_payload test_answer_resolve(int payload_type, void *context) {
+	if (payload_type != 0)
+		return (struct codec_answer_payload) {0};
+	return (struct codec_answer_payload) {
+		.destination = context, .cn_payload_type = 13, .dtmf_payload_type = 101,
+	};
+}
+
+static void test_prepared_answer_mapping(void) {
+	struct call_media caller = { .type_id = MT_AUDIO, .protocol = &transport_protocols[PROTO_RTP_AVP] };
+	struct call_media callee = { .type_id = MT_AUDIO, .protocol = &transport_protocols[PROTO_RTP_AVP] };
+	codec_store_init(&caller.codecs, &caller);
+	codec_store_init(&callee.codecs, &callee);
+	rtp_payload_type *active_pcma = rtp_payload_type_dup(rtp_get_rfc_payload_type(8));
+	rtp_payload_type *active_pcmu = rtp_payload_type_dup(rtp_get_rfc_payload_type(0));
+	rtp_payload_type *cn = rtp_payload_type_dup(rtp_get_rfc_payload_type(13));
+	rtp_payload_type *dtmf = rtp_payload_type_dup(&(rtp_payload_type) {
+		.payload_type = 101, .encoding = STR_CONST_INIT("telephone-event"), .clock_rate = 8000, .channels = 1,
+	});
+	active_pcmu->for_transcoding = 1;
+	codec_store_add_raw(&caller.codecs, active_pcma);
+	codec_store_add_raw(&caller.codecs, cn);
+	codec_store_add_raw(&caller.codecs, dtmf);
+	codec_store_add_raw(&callee.codecs, active_pcmu);
+	struct codec_store destination = {0}, source = {0};
+	g_assert_true(codec_store_snapshot(&destination, &caller.codecs, &caller));
+	g_assert_true(codec_store_snapshot(&source, &callee.codecs, &callee));
+	rtp_payload_type *planned_pcma = rtp_payload_type_dup(active_pcma);
+	sdp_ng_flags flags = { .opmode = OP_ANSWER, .single_codec = true };
+	codec_store_answer_working(&destination, &source, &flags, (struct codec_store_args) {0},
+			NULL, test_answer_resolve, planned_pcma);
+
+	const int expected[] = {8, 13, 101};
+	g_assert_cmpuint(destination.codec_prefs.length, ==, G_N_ELEMENTS(expected));
+	const rtp_pt_list *node = destination.codec_prefs.head;
+	for (size_t i = 0; i < G_N_ELEMENTS(expected); i++, node = node->next)
+		g_assert_cmpint(node->data->payload_type, ==, expected[i]);
+	g_assert_true(destination.codec_prefs.head->data != planned_pcma);
+	payload_type_free(planned_pcma);
+	g_assert_cmpint(destination.codec_prefs.head->data->payload_type, ==, 8);
+	codec_store_cleanup(&destination);
+	codec_store_cleanup(&source);
+	g_assert_true(t_hash_table_lookup(caller.codecs.codecs, GINT_TO_POINTER(8)) == active_pcma);
+	g_assert_true(t_hash_table_lookup(callee.codecs.codecs, GINT_TO_POINTER(0)) == active_pcmu);
+	g_assert_true(caller.codecs.codec_prefs.tail->data == dtmf);
+	codec_store_cleanup(&caller.codecs);
+	codec_store_cleanup(&callee.codecs);
+	puts("PASS: detached answer assembly used planned payloads without installing handlers");
+}
+
+static void test_answer_t38_destination(void) {
+	struct codec_handler handler = {0};
+	rtp_payload_type_copy(&handler.dest_pt, rtp_get_rfc_payload_type(0));
+	struct media_player player = { .coder.handler = &handler };
+	struct t38_gateway gateway = { .pcm_player = &player };
+	struct call_media audio = { .type_id = MT_AUDIO, .t38_gateway = &gateway,
+		.protocol = &transport_protocols[PROTO_RTP_AVP] };
+	struct call_media image = { .type_id = MT_IMAGE, .protocol = &transport_protocols[PROTO_UDPTL] };
+	codec_store_init(&audio.codecs, &audio);
+	codec_store_init(&image.codecs, &image);
+	rtp_payload_type *before = rtp_payload_type_dup(rtp_get_rfc_payload_type(8));
+	codec_store_add_raw(&audio.codecs, before);
+	codec_touched(&audio.codecs, before);
+	sdp_ng_flags flags = { .opmode = OP_ANSWER };
+	codec_store_answer(&audio.codecs, &image.codecs, &flags);
+	g_assert_cmpuint(audio.codecs.codec_prefs.length, ==, 1);
+	g_assert_cmpint(audio.codecs.codec_prefs.head->data->payload_type, ==, 0);
+	g_assert_true(audio.codecs.codec_prefs.head->data != &handler.dest_pt);
+	g_assert_true(is_codec_touched_rate(audio.codecs.tracker, 8000));
+	codec_store_cleanup(&audio.codecs);
+	codec_store_cleanup(&image.codecs);
+	payload_type_clear(&handler.dest_pt);
+	puts("PASS: synthetic T.38 response retained the player payload and tracker");
+}
+
 void luminor_test_codec_store_prepare(void) {
 	struct call_media media = { .type_id = MT_AUDIO };
 	struct codec_store staged = {0};
@@ -173,4 +248,6 @@ void luminor_test_codec_store_prepare(void) {
 	puts("PASS: detached codec normalization preserved the active store");
 	test_codec_store_population();
 	test_codec_snapshot_remap();
+	test_prepared_answer_mapping();
+	test_answer_t38_destination();
 }

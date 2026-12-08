@@ -8,6 +8,36 @@ struct codec_offer_test_stores {
 	struct codec_store incoming;
 };
 
+static void test_answer_prepare_inputs(void) {
+	struct call_monologue monologue = { .tag = STR_CONST_INIT("answerer") };
+	struct call_media live = { .monologue = &monologue, .type_id = MT_AUDIO,
+		.protocol = &transport_protocols[PROTO_RTP_AVP] };
+	struct call_media staged = { .monologue = &monologue, .type_id = MT_AUDIO,
+		.protocol = &transport_protocols[PROTO_RTP_AVP] };
+	struct codec_store incoming = {0}, working = {0};
+	codec_store_init(&live.codecs, &live);
+	codec_store_init(&incoming, NULL);
+	rtp_payload_type *pcmu = rtp_payload_type_dup(rtp_get_rfc_payload_type(0));
+	codec_store_add_raw(&live.codecs, pcmu);
+	codec_store_add_raw(&incoming, rtp_payload_type_dup(pcmu));
+	codec_store_add_raw(&incoming, rtp_payload_type_dup(rtp_get_rfc_payload_type(8)));
+	g_assert_true(codec_store_snapshot(&staged.codecs, &live.codecs, &staged));
+	g_assert_true(codec_store_snapshot(&working, &incoming, NULL));
+
+	sdp_ng_flags flags = { .opmode = OP_ANSWER };
+	codecs_answer_prepare(&staged, &working, &flags, true);
+	g_assert_cmpuint(staged.codecs.codec_prefs.length, ==, 1);
+	g_assert_cmpint(staged.codecs.codec_prefs.head->data->payload_type, ==, 0);
+	g_assert_null(t_hash_table_lookup(staged.codecs.codecs, GINT_TO_POINTER(8)));
+	codec_store_cleanup(&staged.codecs);
+	codec_store_cleanup(&working);
+	g_assert_true(t_hash_table_lookup(live.codecs.codecs, NULL) == pcmu);
+	g_assert_cmpuint(incoming.codec_prefs.length, ==, 2);
+	codec_store_cleanup(&incoming);
+	codec_store_cleanup(&live.codecs);
+	puts("PASS: detached answer preparation kept only codecs from the offer");
+}
+
 static void test_offer_stores_cleanup(struct codec_offer_test_stores *stores) {
 	codec_store_cleanup(&stores->caller.codecs);
 	codec_store_cleanup(&stores->callee.codecs);
@@ -108,4 +138,5 @@ void luminor_test_codec_offer_prepare(void) {
 	test_offer_stores_cleanup(&live);
 	call_ng_free_flags(&flags);
 	puts("PASS: detached offer preparation matched the normal codec policy before handlers");
+	test_answer_prepare_inputs();
 }

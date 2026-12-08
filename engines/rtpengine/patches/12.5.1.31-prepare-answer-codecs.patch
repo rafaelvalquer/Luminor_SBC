@@ -1,0 +1,222 @@
+--- a/daemon/call.c
++++ b/daemon/call.c
+@@ -2542,32 +2542,34 @@
+ }
+ 
+-__attribute__((nonnull(1, 2, 3, 4)))
++__attribute__((nonnull(1, 2, 3)))
+-static void codecs_answer(struct call_media *media, struct call_media *other_media,
+-		struct stream_params *sp, sdp_ng_flags *flags)
++static void codecs_answer_prepare(struct call_media *other_media, struct codec_store *incoming,
++		sdp_ng_flags *flags, bool codec_answer_only)
+ {
+ 	ilogs(codec, LOG_DEBUG, "Updating codecs for answerer " STR_FORMAT " #%u",
+ 			STR_FMT(&other_media->monologue->tag),
+ 			other_media->index);
+ 
+-	bool codec_answer_only = true;
+-	// don't do codec answer for a rejected media section
+-	if (other_media->streams.length == 0)
+-		codec_answer_only = false;
+-	else if (sp->rtp_endpoint.port == 0)
+-		codec_answer_only = false;
+-
+ 	if (flags->reuse_codec)
+-		codec_store_populate_reuse(&other_media->codecs, &sp->codecs,
++		codec_store_populate_reuse(&other_media->codecs, incoming,
+ 				.codec_set = flags->codec_set,
+ 				.answer_only = codec_answer_only);
+ 	else
+-		codec_store_populate(&other_media->codecs, &sp->codecs,
++		codec_store_populate(&other_media->codecs, incoming,
+ 				.codec_set = flags->codec_set,
+ 				.answer_only = codec_answer_only,
+ 				.allow_asymmetric = !!flags->allow_asymmetric_codecs);
+ 	codec_store_strip(&other_media->codecs, &flags->codec_strip, flags->codec_except);
+-	codec_store_offer(&other_media->codecs, &flags->codec_offer, &sp->codecs);
+-	codec_store_check_empty(&other_media->codecs, &sp->codecs);
++	codec_store_offer(&other_media->codecs, &flags->codec_offer, incoming);
++	codec_store_check_empty(&other_media->codecs, incoming);
++}
++
++__attribute__((nonnull(1, 2, 3, 4)))
++static void codecs_answer(struct call_media *media, struct call_media *other_media,
++		struct stream_params *sp, sdp_ng_flags *flags)
++{
++	// A rejected media section does not filter to the codecs from the previous offer.
++	bool codec_answer_only = other_media->streams.length != 0 && sp->rtp_endpoint.port != 0;
++	codecs_answer_prepare(other_media, &sp->codecs, flags, codec_answer_only);
+ 
+ 	// update callee side codec handlers again (second pass after the offer) as we
+ 	// might need to update some handlers, e.g. when supplemental codecs have been
+--- a/daemon/codec.c
++++ b/daemon/codec.c
+@@ -5655,28 +5655,31 @@
+ #endif
+ }
+ 
+-void __codec_store_answer(struct codec_store *dst, struct codec_store *src, sdp_ng_flags *flags,
+-		struct codec_store_args a)
+-{
+-	// retain existing setup for supplemental codecs, but start fresh otherwise
++struct codec_answer_payload {
++	rtp_payload_type *destination;
++	int cn_payload_type;
++	int dtmf_payload_type;
++	bool passthrough;
++};
++
++typedef struct codec_answer_payload codec_answer_resolver(int payload_type, void *context);
++
++/* Assemble the response from borrowed routing decisions. They must stay valid
++ * while this routine rebuilds dst and consumes its previous store.
++ */
++static void codec_store_answer_working(struct codec_store *dst, struct codec_store *src,
++		sdp_ng_flags *flags, struct codec_store_args a, rtp_payload_type *synthetic_t38,
++		codec_answer_resolver *resolve, void *context)
++{
+ 	struct codec_store orig_dst;
+ 	codec_store_move(&orig_dst, dst);
+ 
+-	struct call_media *src_media = src->media;
+-	struct call_media *dst_media = dst->media;
+-	if (!dst_media || !src_media)
++	if (!dst->media || !src->media)
+ 		goto out;
+-
+-#ifdef WITH_TRANSCODING
+-	// synthetic answer for T.38:
+-	if (dst_media->type_id == MT_AUDIO && src_media->type_id == MT_IMAGE && dst->codec_prefs.length == 0) {
+-		if (dst_media->t38_gateway && dst_media->t38_gateway->pcm_player
+-				&& dst_media->t38_gateway->pcm_player->coder.handler) {
+-			codec_store_add_order(dst, &dst_media->t38_gateway->pcm_player->coder.handler->dest_pt);
+-			goto out;
+-		}
+-	}
+-#endif
++	if (synthetic_t38) {
++		codec_store_add_order(dst, synthetic_t38);
++		goto out;
++	}
+ 
+ 	unsigned int num_codecs = 0;
+ 	//int codec_order = 0; // to track whether we've added supplemental codecs based on their media codecs
+@@ -5689,13 +5692,13 @@
+ 			add_codec = false;
+ 
+ 		rtp_payload_type *pt = l->data;
+-		struct codec_handler *h = codec_handler_get(src_media, pt->payload_type, dst_media, NULL);
++		struct codec_answer_payload route = resolve(pt->payload_type, context);
+ 
+ 		bool is_supp = false;
+ 		if (pt->codec_def && pt->codec_def->supplemental)
+ 			is_supp = true;
+ 
+-		if (!h || h->dest_pt.payload_type == -1) {
++		if (!route.destination || route.destination->payload_type == -1) {
+ 			// passthrough or missing
+ 			if (pt->for_transcoding)
+ 				ilogs(codec, LOG_DEBUG, "Codec " STR_FORMAT
+@@ -5743,9 +5746,9 @@
+ 					STR_FMT(&pt->encoding_with_params),
+ 					STR_FMT0(&pt->format_parameters),
+ 					pt->payload_type,
+-					STR_FMT(&h->dest_pt.encoding_with_params),
+-					STR_FMT0(&h->dest_pt.format_parameters),
+-					h->dest_pt.payload_type);
++					STR_FMT(&route.destination->encoding_with_params),
++					STR_FMT0(&route.destination->format_parameters),
++					route.destination->payload_type);
+ 			continue;
+ 		}
+ 		ilogs(codec, LOG_DEBUG, "Reverse codec for " STR_FORMAT
+@@ -5753,38 +5756,36 @@
+ 				STR_FMT(&pt->encoding_with_params),
+ 				STR_FMT0(&pt->format_parameters),
+ 				pt->payload_type,
+-				STR_FMT(&h->dest_pt.encoding_with_params),
+-				STR_FMT0(&h->dest_pt.format_parameters),
+-				h->dest_pt.payload_type);
+-		if (!t_hash_table_lookup(dst->codecs, GINT_TO_POINTER(h->dest_pt.payload_type))) {
+-			if (h->passthrough) {
++				STR_FMT(&route.destination->encoding_with_params),
++				STR_FMT0(&route.destination->format_parameters),
++				route.destination->payload_type);
++		if (!t_hash_table_lookup(dst->codecs, GINT_TO_POINTER(route.destination->payload_type))) {
++			if (route.passthrough) {
+ 				rtp_payload_type copy = *pt;
+ 				copy.payload_type = pt->reverse_payload_type;
+ 				codec_store_add_end(dst, &copy);
+ 			}
+ 			else
+-				codec_store_add_end(dst, &h->dest_pt);
++				codec_store_add_end(dst, route.destination);
+ 			if (!is_supp)
+ 				num_codecs++;
+ 		}
+ 
+ 		// handle associated supplemental codecs
+-		if (h->cn_payload_type != -1) {
+-			pt = t_hash_table_lookup(orig_dst.codecs, GINT_TO_POINTER(h->cn_payload_type));
++		if (route.cn_payload_type != -1) {
++			pt = t_hash_table_lookup(orig_dst.codecs, GINT_TO_POINTER(route.cn_payload_type));
+ 			if (a.allow_asymmetric) {
+ 				struct rtp_payload_type *src_pt
+-					= t_hash_table_lookup(src->codecs, GINT_TO_POINTER(h->cn_payload_type));
++					= t_hash_table_lookup(src->codecs, GINT_TO_POINTER(route.cn_payload_type));
+ 				if (src_pt && (!pt || !rtp_payload_type_eq_compat(src_pt, pt)))
+ 					pt = src_pt;
+ 			}
+ 			if (!pt)
+-				ilogs(codec, LOG_DEBUG, "CN payload type %i is missing", h->cn_payload_type);
++				ilogs(codec, LOG_DEBUG, "CN payload type %i is missing", route.cn_payload_type);
+ 			else
+ 				g_queue_push_tail(&supp_codecs, rtp_payload_type_dup(pt));
+ 		}
+-		int dtmf_payload_type = h->dtmf_payload_type;
+-		if (dtmf_payload_type == -1)
+-			dtmf_payload_type = h->real_dtmf_payload_type;
++		int dtmf_payload_type = route.dtmf_payload_type;
+ 		if (dtmf_payload_type != -1) {
+ 			pt = t_hash_table_lookup(orig_dst.codecs, GINT_TO_POINTER(dtmf_payload_type));
+ 			if (a.allow_asymmetric) {
+@@ -5818,6 +5819,39 @@
+ out:
+ 	codec_tracker_move(&dst->tracker, &orig_dst.tracker);
+ 	codec_store_cleanup(&orig_dst);
++}
++
++struct codec_answer_live_context {
++	struct call_media *source;
++	struct call_media *sink;
++};
++
++static struct codec_answer_payload codec_answer_live_resolve(int payload_type, void *context) {
++	struct codec_answer_live_context *media = context;
++	struct codec_handler *handler = codec_handler_get(media->source, payload_type, media->sink, NULL);
++	if (!handler)
++		return (struct codec_answer_payload) {0};
++	return (struct codec_answer_payload) {
++		.destination = &handler->dest_pt,
++		.cn_payload_type = handler->cn_payload_type,
++		.dtmf_payload_type = handler->dtmf_payload_type != -1
++			? handler->dtmf_payload_type : handler->real_dtmf_payload_type,
++		.passthrough = handler->passthrough,
++	};
++}
++
++void __codec_store_answer(struct codec_store *dst, struct codec_store *src, sdp_ng_flags *flags,
++		struct codec_store_args a)
++{
++	struct codec_answer_live_context media = { .source = src->media, .sink = dst->media };
++	rtp_payload_type *synthetic_t38 = NULL;
++#ifdef WITH_TRANSCODING
++	if (media.sink && media.source && media.sink->type_id == MT_AUDIO && media.source->type_id == MT_IMAGE
++			&& media.sink->t38_gateway && media.sink->t38_gateway->pcm_player
++			&& media.sink->t38_gateway->pcm_player->coder.handler)
++		synthetic_t38 = &media.sink->t38_gateway->pcm_player->coder.handler->dest_pt;
++#endif
++	codec_store_answer_working(dst, src, flags, a, synthetic_t38, codec_answer_live_resolve, &media);
+ }
+ 
+ // offer codecs for non-RTP transcoding scenarios
