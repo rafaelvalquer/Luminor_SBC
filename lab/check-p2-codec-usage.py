@@ -13,12 +13,12 @@ CODECS = {0: "PCMU", 8: "PCMA", 18: "G729"}
 CLASSES = ("pcma-to-g729", "pcmu-to-g729", "g729-to-pcma", "g729-to-pcmu")
 
 
-def sdp(address, base_port, payloads, version, disabled, directions):
+def sdp(address, base_port, payloads, version, disabled, directions, *, first_mid=1):
     lines = ["v=0", f"o=lab 1 {version} IN IP4 {address}", "s=codec usage",
              f"c=IN IP4 {address}", "t=0 0"]
     for index, payload in enumerate(payloads):
         port = 0 if index in disabled else base_port + index * 2
-        lines += [f"m=audio {port} RTP/AVP {payload}", f"a=mid:{index + 1}",
+        lines += [f"m=audio {port} RTP/AVP {payload}", f"a=mid:{first_mid + index}",
                   f"a=rtpmap:{payload} {CODECS[payload]}/8000", f"a={directions.get(index, 'sendrecv')}"]
         if payload == 18:
             lines.append("a=fmtp:18 annexb=no")
@@ -156,6 +156,82 @@ def check_auxiliary_dependency():
     check_call_projection(offer, response, unavailable=True)
 
 
+def check_section_peak():
+    common = {"call-id": CALL, "from-tag": "caller", "codec-call-plan": 1}
+    codec = {"mask": ["PCMA"], "transcode": ["G729"]}
+
+    def apply(command):
+        reply = exchange(command)
+        if reply.get("result") != "ok":
+            raise RuntimeError(f"could not replay SDP section: {reply}")
+        check_call_projection(command, reply)
+        return {key: reply["codec-call-plan"][key] for key in CLASSES}
+
+    def replay(split):
+        try:
+            apply({**common, "command": "offer", "codec": codec,
+                   "sdp": sdp("192.168.56.40", 24000, (18, 8), 1, (), {})})
+            before = apply({**common, "command": "answer", "to-tag": "callee",
+                            "sdp": sdp("192.168.56.30", 24100, (18, 18), 1, (), {})})
+            offer = {**common, "command": "offer", "to-tag": "callee", "codec": codec}
+            if split:
+                prefix = apply({**offer, "sdp": sdp("192.168.56.40", 24000, (8,), 2, (), {})})
+                after = apply({**offer, "sdp": sdp("192.168.56.40", 24002, (8,), 3, (0,), {}, first_mid=2)})
+                return before, prefix, after
+            after = apply({**offer, "sdp": sdp("192.168.56.40", 24000, (8, 8), 2, (1,), {})})
+            return before, after
+        finally:
+            delete_fixture_call()
+
+    before, prefix, after = replay(split=True)
+    combined_before, combined_after = replay(split=False)
+    class_name = "g729-to-pcma"
+    trajectory = [stage[class_name] for stage in (before, prefix, after)]
+    if trajectory != [1, 2, 1] or before != combined_before or after != combined_after:
+        raise RuntimeError(f"unexpected section replay: {before}, {prefix}, {after}, {combined_before}, {combined_after}")
+    print(json.dumps({"case": "section-peak", "class": class_name,
+                      "replayed-prefix": trajectory, "combined-final": combined_after[class_name]}))
+
+
+def check_port_exhaustion_rollback():
+    common = {"call-id": CALL, "from-tag": "caller"}
+    offer = {**common, "command": "offer", "codec": {"mask": ["PCMA"], "transcode": ["G729"]},
+             "sdp": sdp("192.168.56.40", 24000, (8, 8), 1, (), {})}
+    answer = {**common, "command": "answer", "to-tag": "callee",
+              "sdp": sdp("192.168.56.30", 24100, (18, 18), 1, (), {})}
+    query = {"command": "query", "call-id": CALL, "codec-usage": 1}
+    try:
+        for command in (offer, answer):
+            reply = exchange(command)
+            if reply.get("result") != "ok":
+                raise RuntimeError(f"could not establish the two-section call: {reply}")
+        before = exchange(query)
+        expected = dict(zip(CLASSES, (2, 0, 2, 0)))
+        if before.get("result") != "ok" or before.get("codec-usage") != expected:
+            raise RuntimeError(f"could not verify the established conversions: {before}")
+        reply = exchange({**offer, "to-tag": "callee", "flags": ["no port latching"],
+                          "sdp": sdp("192.168.56.40", 24400, (8, 8), 2, (), {})})
+        if reply.get("error-reason") != "Ran out of ports":
+            raise RuntimeError(f"expected a port allocation failure with the relay range 20000–20007: {reply}")
+        active = request("list")["calls"]
+        if active != [CALL]:
+            raise RuntimeError(f"port exhaustion removed the established call: {active}")
+        after = exchange(query)
+        if after.get("codec-usage") != expected or any(
+                relay_ports(before, tag) != relay_ports(after, tag) for tag in ("caller", "callee")):
+            raise RuntimeError("port exhaustion changed the established conversions or relay ports")
+        print(json.dumps({"case": "port-exhaustion-rollback", "codec-usage": expected}))
+    finally:
+        delete_fixture_call()
+
+
+def delete_fixture_call():
+    if CALL in request("list")["calls"]:
+        deleted = exchange({"command": "delete", "call-id": CALL, "delete delay": 0})
+        if deleted.get("result") != "ok" or request("list")["calls"]:
+            raise RuntimeError(f"failed to clean up codec usage session: {deleted}")
+
+
 def relay_ports(response, tag):
     return {stream["local port"] for media in response.get("tags", {}).get(tag, {}).get("medias", ())
             for stream in media["streams"] if "local port" in stream and "RTP" in stream["flags"]}
@@ -165,6 +241,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--plan", action="store_true", help="compare the preflight vectors with the installed routes")
     parser.add_argument("--call-plan", action="store_true", help="verify the complete call projection after each NG message")
+    scenario = parser.add_mutually_exclusive_group()
+    scenario.add_argument("--section-peak", action="store_true", help="replay separate SDP section changes and the combined offer")
+    scenario.add_argument("--port-rollback", action="store_true", help="check rollback with the relay range 20000–20007")
     args = parser.parse_args()
     if (os.stat("/proc/self/ns/net").st_ino == os.stat("/proc/1/ns/net").st_ino
             or len(subprocess.check_output(["ip", "-o", "link", "show"], text=True).splitlines()) != 1
@@ -172,6 +251,12 @@ def main():
         raise SystemExit("Use an isolated loopback-only network namespace")
     if request("list")["calls"]:
         raise RuntimeError("the codec usage fixture requires an empty relay")
+    if args.section_peak:
+        check_section_peak()
+        return
+    if args.port_rollback:
+        check_port_exhaustion_rollback()
+        return
 
     try:
         diagnostics = {"plan": args.plan, "call_plan": args.call_plan}
@@ -209,10 +294,7 @@ def main():
             check_auxiliary_dependency()
         check_global_dtmf_plan(args.plan, args.call_plan)
     finally:
-        if CALL in request("list")["calls"]:
-            deleted = exchange({"command": "delete", "call-id": CALL, "delete delay": 0})
-            if deleted.get("result") != "ok" or request("list")["calls"]:
-                raise RuntimeError(f"failed to clean up codec usage session: {deleted}")
+        delete_fixture_call()
 
 
 if __name__ == "__main__":

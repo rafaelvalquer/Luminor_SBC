@@ -164,7 +164,7 @@ static void test_multisection_negotiation(void) {
 		g_assert_cmpuint(test_installed_classes(section->installed[TEST_CALLEE], section->installed[TEST_CALLER]),
 				==, test_planned_classes(&section->from_callee));
 	}
-	codec_quota_finish(&call_charge, true);
+	g_assert_true(codec_quota_finish(&call_charge, &offer_charge));
 	for (unsigned int side = 0; side < 2; side++) {
 		g_hash_table_remove_all(staged_mid[side]);
 		g_hash_table_remove_all(live_mid[side]);
@@ -185,7 +185,7 @@ static void test_multisection_negotiation(void) {
 	g_assert_cmpmem(&answer_charge, sizeof(answer_charge), &limits, sizeof(limits));
 	const struct codec_quota_vector competitor = { .units = { [CODEC_QUOTA_PCMU_TO_G729] = 1 } };
 	g_assert_true(codec_quota_begin(&pool, &other_call, &limits, competitor));
-	codec_quota_finish(&other_call, true);
+	g_assert_true(codec_quota_finish(&other_call, &competitor));
 	const struct codec_quota_vector held_before_rejection = pool.used;
 	g_assert_false(codec_quota_begin(&pool, &call_charge, &limits, answer_charge));
 	g_assert_false(call_charge.pending);
@@ -224,7 +224,7 @@ static void test_multisection_negotiation(void) {
 		codec_store_cleanup(&staged_answer[i].codecs);
 		codec_store_cleanup(&live_answer[i].codecs);
 	}
-	codec_quota_finish(&call_charge, true);
+	g_assert_true(codec_quota_finish(&call_charge, &answer_charge));
 	codec_quota_release(&call_charge);
 	for (unsigned int i = 0; i < CODEC_QUOTA_CLASSES; i++)
 		g_assert_cmpuint(pool.used.units[i], ==, 0);

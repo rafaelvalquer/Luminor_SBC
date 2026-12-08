@@ -305,6 +305,24 @@ Com `UBSAN_OPTIONS=halt_on_error=1`, passaram 405 verificações upstream, 16 ca
 | `ng-codec-call-plan-final-control.pcap` | `9b0e75dbfd552dacb0f45ab1fe32d12b6a89717d5e1fc5f35fb1fb543df6d90a` |
 | `codec-call-plan-final-test-transcode.log` | `a7e8da9b8bd3e92e42fe5f3d5ad73317c083611ade99f7fae222fc72ea9d6e49` |
 
+### Retenção da capacidade durante a aplicação
+
+O patch `12.5.1.31-hold-codec-quota-envelope.patch` separa o vetor confirmado da capacidade efetivamente retida. `begin` adquire atomicamente, por classe, o máximo entre o confirmado e o limite superior fornecido para a aplicação. O dono da reserva segura o `master_lock` da chamada, e o pool usa seu mutex para validar e cobrar o vetor inteiro. `finish` recebe o vetor a conservar, valida todas as dimensões antes de liberar capacidade e mantém a transação pendente se alguma dimensão exceder a retenção. Passar `NULL` restaura a cobrança anterior após preservar ou restaurar a mídia. O teardown devolve toda a capacidade retida uma vez. A quota legada por sessão ainda usa o mesmo vetor na aquisição e na confirmação.
+
+Em namespace local, `lab/check-p2-codec-usage.py --section-peak` confirmou o caminho `1 → 2 → 1` em G.729 → PCMA. O ensaio aplicou a primeira mudança SDP isoladamente, consultou a mídia, aplicou a segunda e comparou o estado final com o de uma oferta combinada. Esse replay confirma os estados de cada prefixo. A passagem interna de uma única oferta ainda não tem instrumentação para medir o pico em tempo real.
+
+`lab/check-p2-codec-usage.py --port-rollback` usa um RTPengine em loopback com `--table=-1 --delete-delay=0 --port-min=20000 --port-max=20007`. A chamada inicial instalou duas conversões em cada direção PCMA ↔ G.729. A reoferta com mudança de porta e `no port latching` retornou `Ran out of ports` e `list` ficou vazio. O caminho upstream destrói a chamada ao falhar na alocação. A sonda exige a preservação da chamada, das conversões e das portas anteriores. O gate de promoção também exige RTP contínuo nas duas pontas após recusa e readmissão. [Aplicação e tratamento de erros no upstream](https://github.com/sipwise/rtpengine/blob/mr12.5.1.31/daemon/call_interfaces.c)
+
+O teste nativo com `UBSAN_OPTIONS=halt_on_error=1` confirmou recusa concorrente durante o pico, retenção parcial, readmissão, rejeição sem liberação parcial acima do limite adquirido e teardown repetido. Passaram os 17 casos locais e a suíte upstream. `lab/check-p2-rtp-limits.py codec-race`, com `--max-codec-transcoding-sessions=1` e `--offer-timeout=4`, confirmou que a associação inválida devolve a reserva, apenas um dos dois concorrentes usa o slot e a expiração libera a vaga. Passaram também a regressão das projeções NG e quatro chamadas SIPp PCMA ↔ G.729 e PCMU ↔ G.729 nas duas variantes, com 20 de 20 janelas de tom por ponta. Os registros SIPp estão em `.worktrees/rc2-private-artifact/quota-envelope-PCMA` e `quota-envelope-PCMU`.
+
+| Evidência em `.worktrees/rtpengine-planner-source` | SHA-256 |
+|---|---|
+| `rtpengine-codec-quota-envelope-final` | `74f852a14e9d91af58bac70ddebdfba23ef2b8d54b76a5990820849f53e2a303` |
+| `codec-quota-envelope-final-test-transcode.log` | `06cf7afdb9901902b34b3669280a5bb26e072dcdd776e9c46436e643e58b6cd5` |
+| `ng-section-peak-quota-envelope.pcap` | `e4e49fb620bd22cc04b5e390ade097f54eca85791da7be2bd6e63ad32b7ef2e1` |
+| `ng-codec-quota-envelope-legacy.pcap` | `dfe9cdad2728c35f99b308aa99ea658db1f2aebf0df7a6dedcfb075300ce9f46` |
+| `ng-rollback-assertion.pcap` | `cdde90ef99750d6b6acc988701b3781d12f39a4fe1a1a078a5b842958a386d9f` |
+
 ### Inserção em lista vazia e serialização de strings vazias
 
 O patch `12.5.1.31-null-list-and-empty-json-string.patch` parte do código Sipwise 12.5.1.31, licenciado sob GPL-3.0-or-later com exceção OpenSSL. O binário instrumentado de `8399b9c` encerrou no primeiro `offer` com `UBSAN_OPTIONS=halt_on_error=1`. A criação inicial de sessão e strings vazias no NG são operações normais. A correção mantém `NULL` como argumento da GLib para lista ou posição de inserção ausente e mantém o byte terminador ao serializar chaves e valores JSON vazios. A revisão confirmou que o nó continua embutido na chamada e que as referências, a ordem da lista e os locks do iterador permanecem válidos. [Lista tipada no upstream](https://github.com/sipwise/rtpengine/blob/mr12.5.1.31/lib/containers.h) · [Serializador fixado](https://github.com/sipwise/rtpengine/blob/mr12.5.1.31/daemon/bencode.c)

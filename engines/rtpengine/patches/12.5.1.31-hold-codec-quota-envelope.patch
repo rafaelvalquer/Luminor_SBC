@@ -1,0 +1,129 @@
+diff --git a/daemon/call.c b/daemon/call.c
+--- a/daemon/call.c
++++ b/daemon/call.c
+@@ -4266,8 +4266,7 @@
+ 	if (!codec_quota_begin(&codec_transcoding_quota, &call->codec_transcoding, &limits, requested))
+ 		return false;
+ 
+-	codec_quota_finish(&call->codec_transcoding, true);
+-	return true;
++	return codec_quota_finish(&call->codec_transcoding, &requested);
+ }
+ 
+ void call_release_codec_transcoding(call_t *call) {
+diff --git a/daemon/codec_quota.c b/daemon/codec_quota.c
+--- a/daemon/codec_quota.c
++++ b/daemon/codec_quota.c
+@@ -18,64 +18,67 @@
+ }
+ 
+ bool codec_quota_begin(struct codec_quota *pool, struct codec_quota_reservation *reservation,
+-		const struct codec_quota_vector *limits, struct codec_quota_vector requested)
++		const struct codec_quota_vector *limits, struct codec_quota_vector envelope)
+ {
+ 	if (reservation->pending || (reservation->pool && reservation->pool != pool))
+ 		return false;
+ 
+-	struct codec_quota_vector extra = {0};
++	struct codec_quota_vector held = reservation->committed;
+ 	g_mutex_lock(&pool->lock);
+ 	for (unsigned int i = 0; i < CODEC_QUOTA_CLASSES; i++) {
+ 		uint64_t committed = reservation->committed.units[i];
+-		if (requested.units[i] <= committed)
++		if (envelope.units[i] <= committed)
+ 			continue;
+ 
+ 		uint64_t used = pool->used.units[i];
+ 		uint64_t limit = limits->units[i];
+-		extra.units[i] = requested.units[i] - committed;
+-		if (used > limit || extra.units[i] > limit - used) {
++		held.units[i] = envelope.units[i];
++		if (used > limit || held.units[i] - committed > limit - used) {
+ 			g_mutex_unlock(&pool->lock);
+ 			return false;
+ 		}
+ 	}
+ 
+ 	for (unsigned int i = 0; i < CODEC_QUOTA_CLASSES; i++)
+-		pool->used.units[i] += extra.units[i];
++		pool->used.units[i] += held.units[i] - reservation->committed.units[i];
+ 	g_mutex_unlock(&pool->lock);
+ 
+ 	reservation->pool = pool;
+-	reservation->requested = requested;
++	reservation->held = held;
+ 	reservation->pending = true;
+ 	return true;
+ }
+ 
+-/* The pool holds the maximum of the previous and requested charge in each class. */
++/* The caller validated retained against held before entering the pool lock. */
+ static void codec_quota_reduce(struct codec_quota_reservation *reservation,
+ 		const struct codec_quota_vector *retained)
+ {
+ 	struct codec_quota *pool = reservation->pool;
+ 	g_mutex_lock(&pool->lock);
+ 	for (unsigned int i = 0; i < CODEC_QUOTA_CLASSES; i++) {
+-		uint64_t held = reservation->committed.units[i];
+-		if (reservation->pending && held < reservation->requested.units[i])
+-			held = reservation->requested.units[i];
+-
+-		uint64_t released = held - retained->units[i];
++		uint64_t released = reservation->held.units[i] - retained->units[i];
+ 		g_assert(pool->used.units[i] >= released);
+ 		pool->used.units[i] -= released;
+ 	}
+ 	g_mutex_unlock(&pool->lock);
+ }
+ 
+-void codec_quota_finish(struct codec_quota_reservation *reservation, bool commit) {
++bool codec_quota_finish(struct codec_quota_reservation *reservation, const struct codec_quota_vector *retained) {
+ 	if (!reservation->pending)
+-		return;
++		return false;
+ 
+-	const struct codec_quota_vector *retained = commit ? &reservation->requested : &reservation->committed;
++	if (!retained)
++		retained = &reservation->committed;
++	for (unsigned int i = 0; i < CODEC_QUOTA_CLASSES; i++) {
++		if (retained->units[i] > reservation->held.units[i])
++			return false;
++	}
++
+ 	codec_quota_reduce(reservation, retained);
+ 	reservation->committed = *retained;
+-	reservation->requested = (struct codec_quota_vector) {0};
++	reservation->held = reservation->committed;
+ 	reservation->pending = false;
++	return true;
+ }
+ 
+ void codec_quota_release(struct codec_quota_reservation *reservation) {
+diff --git a/include/codec_quota.h b/include/codec_quota.h
+--- a/include/codec_quota.h
++++ b/include/codec_quota.h
+@@ -30,17 +30,20 @@
+ struct codec_quota_reservation {
+ 	struct codec_quota *pool;
+ 	struct codec_quota_vector committed;
+-	struct codec_quota_vector requested;
++	struct codec_quota_vector held; /* equal to committed while idle */
+ 	bool pending;
+ };
+ 
+ /* Return the bit for one directional class, or zero for other codecs. */
+ unsigned int codec_quota_conversion_class(const char *source, const char *destination);
+ 
+-/* UINT64_MAX means unlimited within the counter's representable range. */
++/* UINT64_MAX means unlimited within the counter's representable range.
++ * Charge enough for both the committed state and the application envelope. */
+ bool codec_quota_begin(struct codec_quota *, struct codec_quota_reservation *,
+-		const struct codec_quota_vector *limits, struct codec_quota_vector requested);
+-void codec_quota_finish(struct codec_quota_reservation *, bool commit);
++		const struct codec_quota_vector *limits, struct codec_quota_vector envelope);
++/* Settle to the observed retained charge, or restore committed with NULL.
++ * False leaves the reservation intact (idle or retained exceeds the envelope). */
++bool codec_quota_finish(struct codec_quota_reservation *, const struct codec_quota_vector *retained);
+ void codec_quota_release(struct codec_quota_reservation *);
+ 
+ #endif
