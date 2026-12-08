@@ -7,8 +7,6 @@ static void test_codec_store_population(void) {
 	struct codec_store incoming = {0}, previous = {0}, out = {0};
 	codec_store_init(&caller.codecs, &caller);
 	codec_store_init(&callee.codecs, &callee);
-	codec_store_init(&incoming, &caller);
-	codec_store_init(&previous, &callee);
 	codec_store_init(&out, &callee);
 
 	rtp_payload_type *active_in = rtp_payload_type_dup(rtp_get_rfc_payload_type(8));
@@ -26,12 +24,10 @@ static void test_codec_store_population(void) {
 	codec_store_add_raw(&caller.codecs, additional);
 	codec_store_add_raw(&callee.codecs, active_out);
 	codec_store_add_raw(&callee.codecs, retained);
-	rtp_payload_type *prior_pcma = rtp_payload_type_dup(active_out);
-	rtp_payload_type *prior_pcmu = rtp_payload_type_dup(retained);
-	codec_store_add_raw(&incoming, rtp_payload_type_dup(active_in));
-	codec_store_add_raw(&incoming, rtp_payload_type_dup(additional));
-	codec_store_add_raw(&previous, prior_pcma);
-	codec_store_add_raw(&previous, prior_pcmu);
+	g_assert_true(codec_store_snapshot(&incoming, &caller.codecs, &caller));
+	g_assert_true(codec_store_snapshot(&previous, &callee.codecs, &callee));
+	rtp_payload_type *prior_pcma = t_hash_table_lookup(previous.codecs, GINT_TO_POINTER(8));
+	rtp_payload_type *prior_pcmu = t_hash_table_lookup(previous.codecs, GINT_TO_POINTER(0));
 
 	codec_store_populate_working(&out, &incoming, &previous,
 			(struct codec_store_args) { .merge_cs = &incoming });
@@ -62,6 +58,75 @@ static void test_codec_store_population(void) {
 	codec_store_cleanup(&caller.codecs);
 	codec_store_cleanup(&callee.codecs);
 	puts("PASS: detached codec population and merge preserved the active stores");
+}
+
+static void test_codec_snapshot_remap(void) {
+	struct call_media media = { .type_id = MT_AUDIO, .protocol = &transport_protocols[PROTO_RTP_AVP] };
+	struct codec_store incoming = {0}, previous = {0}, out = {0}, detached = {0};
+	codec_store_init(&incoming, &media);
+	codec_store_init(&previous, &media);
+	codec_store_init(&out, &media);
+	rtp_payload_type *received = rtp_payload_type_dup(rtp_get_rfc_payload_type(8));
+	rtp_payload_type *prior = rtp_payload_type_dup(rtp_get_rfc_payload_type(8));
+	rtp_payload_type *pcmu = rtp_payload_type_dup(rtp_get_rfc_payload_type(0));
+	rtp_payload_type *prior_pcmu = rtp_payload_type_dup(pcmu);
+	rtp_payload_type *dtmf = rtp_payload_type_dup(&(rtp_payload_type) {
+		.payload_type = 101, .encoding = STR_CONST_INIT("telephone-event"), .clock_rate = 8000, .channels = 1,
+	});
+	received->payload_type = 96;
+	codec_store_add_raw(&incoming, received);
+	codec_store_add_raw(&incoming, pcmu);
+	codec_store_add_raw(&incoming, dtmf);
+	codec_store_add_raw(&previous, prior);
+	codec_store_add_raw(&previous, prior_pcmu);
+	codec_store_populate_working(&out, &incoming, &previous,
+			(struct codec_store_args) { .answer_only = true, .allow_asymmetric = true });
+	g_assert_cmpint(received->payload_type, ==, 8);
+	g_assert_cmpint(received->reverse_payload_type, ==, 96);
+	g_assert_true(t_hash_table_lookup(incoming.codecs, GINT_TO_POINTER(96)) == received);
+	g_assert_null(t_hash_table_lookup(incoming.codecs, GINT_TO_POINTER(8)));
+
+	received->ptime = 0;
+	str_free_dup(&received->format_parameters);
+	str_free_dup(&received->codec_opts);
+	str_init_dup(&received->codec_opts, "");
+	g_queue_push_tail(&received->rtcp_fb, str_dup(&STR_CONST_INIT("nack")));
+	incoming.strip_full = 1;
+	codec_touched(&incoming, received);
+	t_hash_table_insert(incoming.codec_names, str_dup(&STR_CONST_INIT("empty")), g_queue_new());
+	g_assert_true(codec_store_snapshot(&detached, &incoming, &media));
+
+	rtp_payload_type *clone = t_hash_table_lookup(detached.codecs, GINT_TO_POINTER(96));
+	g_assert_nonnull(clone);
+	g_assert_true(clone != received);
+	g_assert_true(clone->prefs_link == detached.codec_prefs.head);
+	g_assert_null(t_hash_table_lookup(detached.codecs, GINT_TO_POINTER(8)));
+	g_assert_true(t_hash_table_lookup(detached.codecs, NULL) == detached.codec_prefs.head->next->data);
+	g_assert_true(detached.supp_link == detached.codec_prefs.tail);
+	g_assert_true(detached.strip_full && is_codec_touched_rate(detached.tracker, 8000));
+
+	/* An index referring outside the owned queue cannot be copied safely. */
+	t_hash_table_insert(incoming.codecs, GINT_TO_POINTER(97), out.codec_prefs.head->data);
+	g_assert_false(codec_store_snapshot(&detached, &incoming, &media));
+	g_assert_true(t_hash_table_lookup(detached.codecs, GINT_TO_POINTER(96)) == clone);
+	t_hash_table_remove(incoming.codecs, GINT_TO_POINTER(97));
+	codec_store_cleanup(&incoming);
+	codec_store_cleanup(&out);
+
+	GQueue *numbers = t_hash_table_lookup(detached.codec_names, &STR_CONST_INIT("PCMA"));
+	g_assert_nonnull(numbers);
+	g_assert_cmpuint(numbers->length, ==, 1);
+	g_assert_cmpint(GPOINTER_TO_INT(numbers->head->data), ==, 96);
+	g_assert_true(g_queue_is_empty(t_hash_table_lookup(detached.codec_names, &STR_CONST_INIT("empty"))));
+	g_assert_cmpint(clone->payload_type, ==, 8);
+	g_assert_cmpint(clone->reverse_payload_type, ==, 96);
+	g_assert_cmpint(clone->ptime, ==, 0);
+	g_assert_null(clone->format_parameters.s);
+	g_assert_nonnull(clone->codec_opts.s);
+	g_assert_cmpint(clone->codec_opts.len, ==, 0);
+	g_assert_cmpstr(((str *) clone->rtcp_fb.head->data)->s, ==, "nack");
+	codec_store_cleanup(&detached);
+	puts("PASS: codec snapshot preserved original lookup keys and ownership");
 }
 
 void luminor_test_codec_store_prepare(void) {
@@ -107,4 +172,5 @@ void luminor_test_codec_store_prepare(void) {
 	codec_store_cleanup(&media.codecs);
 	puts("PASS: detached codec normalization preserved the active store");
 	test_codec_store_population();
+	test_codec_snapshot_remap();
 }

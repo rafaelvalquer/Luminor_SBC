@@ -33,11 +33,12 @@ install -m 0755 daemon/rtpengine "$out/rtpengine"
 
 if [[ ${3:-} == --test-codec-store ]]; then
     # Instrument only the separately linked upstream test executable.
-    cat "$repo/lab/test-p2-codec-store.c" >> daemon/codec.c
+    cat "$repo/lab/rtpengine-codec-snapshot.c" "$repo/lab/test-p2-codec-store.c" >> daemon/codec.c
     sed -i -e '/^int main(void)/i\void luminor_test_codec_store_prepare(void);' \
         -e '/^[[:space:]]*codecs_init();$/a\    luminor_test_codec_store_prepare();' t/test-transcode.c
     make -C t -j2 RTPENGINE_VERSION=12.5.1.31 with_transcoding=yes test-transcode > "$out/test-build.log" 2>&1
     (cd t && G_DEBUG=fatal-warnings ./test-transcode) > "$out/test-transcode.log" 2>&1
     grep -Fx 'PASS: detached codec normalization preserved the active store' "$out/test-transcode.log"
     grep -Fx 'PASS: detached codec population and merge preserved the active stores' "$out/test-transcode.log"
+    grep -Fx 'PASS: codec snapshot preserved original lookup keys and ownership' "$out/test-transcode.log"
 fi

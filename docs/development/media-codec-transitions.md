@@ -88,6 +88,16 @@ A build separada com UBSan e `UBSAN_OPTIONS=halt_on_error=1` concluiu as 405 ver
 | `ptime-populate.pcap` | `12502cd300f24d6529008cb9d926405a841bbb565228d6b83d3f8967a4674a45` |
 | `populate-ubsan-test-transcode.log` | `84ccfd434ab1265f1e0aeee9492549e7dafbd4b06fc26cb671c7a16cfe43929f` |
 
+### Cópia fiel para o plano temporário
+
+`lab/rtpengine-codec-snapshot.c` implementa o protótipo usado pelo teste nativo de planejamento. A fila clonada possui os PTs, as strings e o RTCP-FB. Os índices por número e nome conservam chaves e ordem do store original, inclusive PT 0 e filas de nomes vazias. Os links de preferência e de codecs suplementares apontam para a fila clonada. O tracker tem tabela própria. A mídia e as definições estáticas de codecs permanecem emprestadas sob o lock da chamada no futuro uso no daemon. Uma referência por número a um PT fora da fila retorna erro, libera a cópia parcial e preserva o destino anterior.
+
+O runner `--test-codec-store` compila o protótipo junto às fixtures no executável de testes. A prova usa o caminho de população com resposta assimétrica para exercitar a divergência entre chave de lookup e número gravado no descritor. A prova de merge também usa a cópia para criar os stores de trabalho. A integração em oferta e resposta NG depende da preparação do diálogo, da reserva e do commit dos handlers sob o mesmo lock.
+
+Em Debian amd64, execute `CC='gcc -fsanitize=undefined -fno-omit-frame-pointer' UBSAN_OPTIONS=halt_on_error=1 bash lab/build-p2-rtpengine-candidate.sh "$archive" "$out" --test-codec-store`. O resultado registrou 404 verificações upstream e os três marcadores das fixtures, sem diagnóstico UBSan. No caso assimétrico, a entrada PCMA manteve a chave 96 enquanto o descritor mudou para PT 8, com número reverso 96. A cópia devolveu o mesmo resultado pela chave 96 e conservou PT 0, a fila de nomes e o RTCP-FB depois de liberar a origem. A injeção de um índice para um PT externo foi recusada, preservando a cópia anterior. O teste de merge confirmou a ordem inversa de vida útil, com as mídias ativas válidas depois de descartar as cópias.
+
+O log `.worktrees/rtpengine-planner-source/snapshot-native-test-transcode.log` tem SHA-256 `93c47303ce7d791805d0739b51aafe7a10cd0d227168e331c256775978e439d8`. Ainda faltam casos específicos de `fmtp` já interpretado e `tracker->all_touched`, a integração do plano com sinalização real e a reserva atômica.
+
 Execute em Debian 13.7 amd64 com iproute2, Python 3 e o binário lab25.2 extraído. Execute o seguinte a partir da raiz do checkout, em um namespace novo e isolado. O caminho absoluto do binário deve ser informado em `RTPENGINE_BIN`.
 
 ```bash
