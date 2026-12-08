@@ -305,6 +305,23 @@ Com `UBSAN_OPTIONS=halt_on_error=1`, passaram 405 verificações upstream, 16 ca
 | `ng-codec-call-plan-final-control.pcap` | `9b0e75dbfd552dacb0f45ab1fe32d12b6a89717d5e1fc5f35fb1fb543df6d90a` |
 | `codec-call-plan-final-test-transcode.log` | `a7e8da9b8bd3e92e42fe5f3d5ad73317c083611ade99f7fae222fc72ea9d6e49` |
 
+### Pico de conversões na ordem das seções SDP
+
+O patch `12.5.1.31-project-codec-apply-peak.patch` acrescenta `codec-peak: 1` a `offer` e `answer`. O retorno `scope=call-apply` usa as mesmas quatro classes de `codec-usage`. Sob o lock de escrita, uma passagem pelo grafo atribui cada aresta antiga à primeira seção que altera uma de suas pontas. O cálculo mantém a demanda das rotas disjuntas e acompanha, na ordem do SDP, a remoção de pares e a instalação das conversões previstas. As referências às mídias existem apenas durante a consulta ao grafo e os vetores temporários são descartados ao fim do planejamento.
+
+O pico por classe inclui a ocupação inicial, o estado após cada seção e um limite superior para o estado em que os handlers novos ainda podem usar sockets anteriores. Isso inclui seções anunciadas com porta zero, cujos sockets são desabilitados depois de preparar os handlers. O limite parcial pode incluir um par potencial antes de ele ter um sink RTP correspondente. O diagnóstico informa `unavailable` quando o grafo incidente ou a quantidade de sockets impede essa previsão. A admissão ainda precisa usar esse cálculo junto à demanda pendente e tratar falhas e teardown.
+
+`lab/check-p2-codec-usage.py --section-peak --peak-plan` manteve uma conversão G.729 → PCMA no estado final das duas ofertas. O pico foi dois ao instalar primeiro e um ao retirar primeiro. Um binário auxiliar registrou a ocupação real sob o mesmo lock no início da oferta, após configurar os handlers e após cada seção. O caminho com instalação primeiro registrou `1 → 2 → 2 → 2 → 1`, incluindo duas conversões após os handlers da seção com porta zero e antes de desabilitar seus sockets. Com retirada primeiro, as contagens foram `1 → 1 → 0 → 1 → 1`. O teste do diagnóstico falhou no candidato anterior `b751682` pela ausência do novo campo.
+
+O candidato final passou na suíte upstream e nos 17 casos nativos com `UBSAN_OPTIONS=halt_on_error=1`. A regressão NG verificou ramos disjuntos, retirada de PT, HOLD, retomada, cópia de MID em reoferta de seção única e indisponibilidade com dependência auxiliar incidente, vídeo ou DTMF bloqueado. As 16 respostas SDP comuns foram equivalentes ao controle após normalizar as portas dinâmicas. Passaram o rollback parcial de portas com 10 pacotes por sentido e seção e quatro chamadas SIPp G.711 ↔ G.729 nas duas variantes, com 20 de 20 janelas de tom por ponta. Os registros SIPp estão em `.worktrees/rc2-private-artifact/apply-peak-reviewed-PCMA` e `apply-peak-reviewed-PCMU`.
+
+| Evidência em `.worktrees/rtpengine-planner-source` | SHA-256 |
+|---|---|
+| `rtpengine-codec-apply-peak-reviewed` | `884acb2f0f9de2b6ea78cdcb21fe10e4fb399e6c5141e1e1f614ff3f7e2ef5c0` |
+| `codec-apply-peak-reviewed-test-transcode.log` | `4b5cc88c31b2e4396f75551cb33af36c0a9939bcd136630e4084c2a3a1f89d04` |
+| `ng-apply-peak-reviewed.pcap` | `a4967f5d6773f3729e80ca6acf4f69e96e738a2c9cb41d49cdcac5e7a0ffaad7` |
+| `ng-codec-apply-peak-trace-daemon.log` | `34cb327bc88fd6cc12c3d58a3d5d22d3a0578db0bf15cb71582899569c5eb786` |
+
 ### Retenção da capacidade durante a aplicação
 
 O patch `12.5.1.31-hold-codec-quota-envelope.patch` separa o vetor confirmado da capacidade efetivamente retida. `begin` adquire atomicamente, por classe, o máximo entre o confirmado e o limite superior fornecido para a aplicação. O dono da reserva segura o `master_lock` da chamada, e o pool usa seu mutex para validar e cobrar o vetor inteiro. `finish` recebe o vetor a conservar, valida todas as dimensões antes de liberar capacidade e mantém a transação pendente se alguma dimensão exceder a retenção. Passar `NULL` restaura a cobrança anterior após preservar ou restaurar a mídia. O teardown devolve toda a capacidade retida uma vez. A quota legada por sessão ainda usa o mesmo vetor na aquisição e na confirmação.

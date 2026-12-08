@@ -37,6 +37,7 @@ patch -F0 -p1 < "$repo/engines/rtpengine/patches/12.5.1.31-null-list-and-empty-j
 patch -F0 -p1 < "$repo/engines/rtpengine/patches/12.5.1.31-project-call-codec-usage.patch"
 patch -F0 -p1 < "$repo/engines/rtpengine/patches/12.5.1.31-hold-codec-quota-envelope.patch"
 patch -F0 -p1 < "$repo/engines/rtpengine/patches/12.5.1.31-prepare-reoffer-ports.patch"
+patch -F0 -p1 < "$repo/engines/rtpengine/patches/12.5.1.31-project-codec-apply-peak.patch"
 if ! make -C daemon -j2 RTPENGINE_VERSION=12.5.1.31 with_transcoding=yes rtpengine > "$out/build.log" 2>&1; then
     tail -n 40 "$out/build.log" >&2
     exit 1

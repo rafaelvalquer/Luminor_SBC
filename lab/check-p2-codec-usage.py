@@ -41,8 +41,20 @@ def check_call_projection(command, reply, unavailable=False):
                            f"expected {expected}, got {reply.get('codec-call-plan')}")
 
 
+def check_peak_projection(reply, *, unavailable=False):
+    expected = {"status": "unavailable" if unavailable else "prepared", "scope": "call-apply"}
+    actual = reply.get("codec-peak", {})
+    if not unavailable:
+        expected.update({key: actual.get(key) for key in CLASSES})
+        if any(not isinstance(expected[key], int) or expected[key] < 0 for key in CLASSES):
+            raise RuntimeError(f"invalid codec peak: {actual}")
+    if actual != expected:
+        raise RuntimeError(f"expected codec peak {expected}, got {actual}")
+    return actual
+
+
 def negotiate(version, *, disabled=(), held=False, caller="caller", peer="callee", new_branch=None,
-              plan=False, call_plan=False, video=False):
+              plan=False, call_plan=False, peak_plan=False, video=False):
     offer = {"command": "offer", "call-id": CALL, "from-tag": caller,
              "codec": {"mask": ["PCMA", "PCMU"], "transcode": ["G729"]},
              "sdp": sdp("192.168.56.40", 24000, (8, 0, 18), version, disabled,
@@ -61,6 +73,8 @@ def negotiate(version, *, disabled=(), held=False, caller="caller", peer="callee
             command["codec-plan"] = 1
         if call_plan:
             command["codec-call-plan"] = 1
+        if peak_plan:
+            command["codec-peak"] = 1
         reply = exchange(command)
         if reply.get("result") != "ok":
             raise RuntimeError(f"NG {command['command']} rejected version {version}: {reply}")
@@ -82,6 +96,12 @@ def negotiate(version, *, disabled=(), held=False, caller="caller", peer="callee
             check_call_projection(command, reply, unavailable=video)
         elif "codec-call-plan" in reply:
             raise RuntimeError("call codec projection must be opt-in")
+        if peak_plan:
+            peak = check_peak_projection(reply, unavailable=video)
+            if call_plan and not video and any(peak[key] < reply["codec-call-plan"][key] for key in CLASSES):
+                raise RuntimeError(f"codec peak fell below final usage: {reply}")
+        elif "codec-peak" in reply:
+            raise RuntimeError("codec peak projection must be opt-in")
 
 
 def expect_usage(stage, values):
@@ -95,13 +115,15 @@ def expect_usage(stage, values):
     print(json.dumps({"case": stage, "codec-usage": expected}))
 
 
-def check_zero_address_hold(plan, call_plan):
+def check_zero_address_hold(plan, call_plan, peak_plan):
     offer = {"command": "offer", "call-id": CALL, "from-tag": "caller", "to-tag": "alternate",
              "flags": ["trust address"], "sdp": sdp("0.0.0.0", 24000, (8, 0, 18), 8, (), {})}
     if plan:
         offer["codec-plan"] = 1
     if call_plan:
         offer["codec-call-plan"] = 1
+    if peak_plan:
+        offer["codec-peak"] = 1
     response = exchange(offer)
     if response.get("result") != "ok":
         raise RuntimeError(f"zero-address HOLD failed: {response}")
@@ -109,9 +131,11 @@ def check_zero_address_hold(plan, call_plan):
         raise RuntimeError(f"expected no projection for address-based HOLD: {response.get('codec-plan')}")
     if call_plan:
         check_call_projection(offer, response, unavailable=True)
+    if peak_plan:
+        check_peak_projection(response, unavailable=True)
 
 
-def check_global_dtmf_plan(plan, call_plan):
+def check_global_dtmf_plan(plan, call_plan, peak_plan):
     blocked = exchange({"command": "block DTMF", "call-id": CALL})
     if blocked.get("result") != "ok":
         raise RuntimeError(f"could not activate global DTMF policy: {blocked}")
@@ -121,6 +145,8 @@ def check_global_dtmf_plan(plan, call_plan):
         offer["codec-plan"] = 1
     if call_plan:
         offer["codec-call-plan"] = 1
+    if peak_plan:
+        offer["codec-peak"] = 1
     response = exchange(offer)
     if response.get("result") != "ok":
         raise RuntimeError(f"offer during global DTMF policy failed: {response}")
@@ -128,11 +154,13 @@ def check_global_dtmf_plan(plan, call_plan):
         raise RuntimeError(f"expected no projection under inherited DTMF policy: {response.get('codec-plan')}")
     if call_plan:
         check_call_projection(offer, response, unavailable=True)
+    if peak_plan:
+        check_peak_projection(response, unavailable=True)
 
 
-def check_disjoint_and_sender_payload():
-    negotiate(1, caller="independent", peer="independent-peer", call_plan=True)
-    negotiate(10, peer="replacement", new_branch="usage-replacement", call_plan=True)
+def check_disjoint_and_sender_payload(peak_plan):
+    negotiate(1, caller="independent", peer="independent-peer", call_plan=True, peak_plan=peak_plan)
+    negotiate(10, peer="replacement", new_branch="usage-replacement", call_plan=True, peak_plan=peak_plan)
     expect_usage("branch-switch-preserved-disjoint", (2, 2, 2, 2))
     offer = {"command": "offer", "call-id": CALL, "from-tag": "caller", "to-tag": "replacement",
              "codec-call-plan": 1, "codec": {"mask": ["PCMA", "PCMU"], "transcode": ["G729"]},
@@ -145,23 +173,41 @@ def check_disjoint_and_sender_payload():
         raise RuntimeError("only the disjoint PCMA to G.729 route should survive removal of PT 8")
 
 
-def check_auxiliary_dependency():
+def check_auxiliary_dependency(peak_plan):
     subscription = exchange({"command": "subscribe request", "call-id": CALL, "from-tag": "caller",
                              "to-tag": "monitor"})
     if subscription.get("result") != "ok" or subscription.get("to-tag") != "monitor":
         raise RuntimeError(f"could not add auxiliary media subscription: {subscription}")
-    negotiate(12, caller="independent", peer="independent-peer", call_plan=True)
+    negotiate(12, caller="independent", peer="independent-peer", call_plan=True, peak_plan=peak_plan)
     offer = {"command": "offer", "call-id": CALL, "from-tag": "caller", "to-tag": "replacement",
              "codec-call-plan": 1, "codec-plan": 1,
              "sdp": sdp("192.168.56.40", 24000, (8, 0, 18), 13, (), {})}
+    if peak_plan:
+        offer["codec-peak"] = 1
     response = exchange(offer)
     if response.get("result") != "ok" or response.get("codec-plan", {}).get("status") != "prepared":
         raise RuntimeError(f"auxiliary subscription interrupted the offer or the section plan: {response}")
     check_call_projection(offer, response, unavailable=True)
+    if peak_plan:
+        check_peak_projection(response, unavailable=True)
 
 
-def check_section_peak():
+def check_single_section_mid_copy():
+    body = sdp("192.168.56.40", 24000, (8,), 14, (), {})
+    offer = {"command": "offer", "call-id": CALL, "from-tag": "independent",
+             "via-branch": "one-section-without-mid", "sdp": body.replace("a=mid:1\r\n", ""),
+             "codec-plan": 1, "codec-call-plan": 1, "codec-peak": 1}
+    response = exchange(offer)
+    if response.get("result") != "ok" or response.get("codec-plan", {}).get("status") != "prepared":
+        raise RuntimeError(f"single-section offer with a copied MID lost its codec plan: {response}")
+    check_call_projection(offer, response)
+    check_peak_projection(response)
+
+
+def check_section_peak(peak_plan):
     common = {"call-id": CALL, "from-tag": "caller", "codec-call-plan": 1}
+    if peak_plan:
+        common["codec-peak"] = 1
     codec = {"mask": ["PCMA"], "transcode": ["G729"]}
 
     def apply(command):
@@ -169,32 +215,43 @@ def check_section_peak():
         if reply.get("result") != "ok":
             raise RuntimeError(f"could not replay SDP section: {reply}")
         check_call_projection(command, reply)
-        return {key: reply["codec-call-plan"][key] for key in CLASSES}
+        peak = check_peak_projection(reply) if peak_plan else None
+        return {key: reply["codec-call-plan"][key] for key in CLASSES}, peak
 
-    def replay(split):
+    def replay(order):
         try:
             apply({**common, "command": "offer", "codec": codec,
                    "sdp": sdp("192.168.56.40", 24000, (18, 8), 1, (), {})})
-            before = apply({**common, "command": "answer", "to-tag": "callee",
-                            "sdp": sdp("192.168.56.30", 24100, (18, 18), 1, (), {})})
+            before, _ = apply({**common, "command": "answer", "to-tag": "callee",
+                               "sdp": sdp("192.168.56.30", 24100, (18, 18), 1, (), {})})
             offer = {**common, "command": "offer", "to-tag": "callee", "codec": codec}
-            if split:
-                prefix = apply({**offer, "sdp": sdp("192.168.56.40", 24000, (8,), 2, (), {})})
-                after = apply({**offer, "sdp": sdp("192.168.56.40", 24002, (8,), 3, (0,), {}, first_mid=2)})
+            if order == "split":
+                prefix, _ = apply({**offer, "sdp": sdp("192.168.56.40", 24000, (8,), 2, (), {})})
+                after, _ = apply({**offer, "sdp": sdp("192.168.56.40", 24002, (8,), 3, (0,), {}, first_mid=2)})
                 return before, prefix, after
-            after = apply({**offer, "sdp": sdp("192.168.56.40", 24000, (8, 8), 2, (1,), {})})
-            return before, after
+            combined = sdp("192.168.56.40", 24000, (8, 8), 2, (1,), {})
+            if order == "release-first":
+                session, activated, disabled = combined.split("m=audio ")
+                combined = session + "m=audio " + disabled + "m=audio " + activated
+            after, peak = apply({**offer, "sdp": combined})
+            return before, after, peak
         finally:
             delete_fixture_call()
 
-    before, prefix, after = replay(split=True)
-    combined_before, combined_after = replay(split=False)
+    before, prefix, after = replay("split")
+    combined_before, combined_after, peak = replay("allocate-first")
     class_name = "g729-to-pcma"
     trajectory = [stage[class_name] for stage in (before, prefix, after)]
     if trajectory != [1, 2, 1] or before != combined_before or after != combined_after:
         raise RuntimeError(f"unexpected section replay: {before}, {prefix}, {after}, {combined_before}, {combined_after}")
-    print(json.dumps({"case": "section-peak", "class": class_name,
-                      "replayed-prefix": trajectory, "combined-final": combined_after[class_name]}))
+    result = {"case": "section-peak", "class": class_name,
+              "replayed-prefix": trajectory, "combined-final": combined_after[class_name]}
+    if peak_plan:
+        reverse_before, reverse_after, reverse_peak = replay("release-first")
+        if reverse_before != before or reverse_after != after or peak[class_name] != 2 or reverse_peak[class_name] != 1:
+            raise RuntimeError(f"unexpected peak by section order: {peak}, {reverse_peak}, {reverse_after}")
+        result.update({"allocate-first-peak": peak[class_name], "release-first-peak": reverse_peak[class_name]})
+    print(json.dumps(result))
 
 
 def check_rollback_rtp(sockets, state, first_sequence):
@@ -294,6 +351,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--plan", action="store_true", help="compare the preflight vectors with the installed routes")
     parser.add_argument("--call-plan", action="store_true", help="verify the complete call projection after each NG message")
+    parser.add_argument("--peak-plan", action="store_true", help="verify the codec peak projection")
     scenario = parser.add_mutually_exclusive_group()
     scenario.add_argument("--section-peak", action="store_true", help="replay separate SDP section changes and the combined offer")
     scenario.add_argument("--port-rollback", action="store_true", help="check rollback with the relay range 20000–20007")
@@ -306,14 +364,14 @@ def main():
     if request("list")["calls"]:
         raise RuntimeError("the codec usage fixture requires an empty relay")
     if args.section_peak:
-        check_section_peak()
+        check_section_peak(args.peak_plan)
         return
     if args.port_rollback or args.partial_port_rollback:
         check_port_exhaustion_rollback(partial=args.partial_port_rollback)
         return
 
     try:
-        diagnostics = {"plan": args.plan, "call_plan": args.call_plan}
+        diagnostics = {"plan": args.plan, "call_plan": args.call_plan, "peak_plan": args.peak_plan}
         negotiate(1, **diagnostics)
         query = {"command": "query", "call-id": CALL}
         if "codec-usage" in exchange(query) or "codec-usage" in exchange({**query, "codec-usage": 0}):
@@ -342,11 +400,13 @@ def main():
         expect_usage("g729-bridge-only", (0, 0, 0, 0))
         negotiate(7, peer="alternate", video=True, **diagnostics)
         expect_usage("mixed-sdp-forwarded", (1, 1, 1, 1))
-        check_zero_address_hold(args.plan, args.call_plan)
+        check_zero_address_hold(args.plan, args.call_plan, args.peak_plan)
         if args.call_plan:
-            check_disjoint_and_sender_payload()
-            check_auxiliary_dependency()
-        check_global_dtmf_plan(args.plan, args.call_plan)
+            check_disjoint_and_sender_payload(args.peak_plan)
+            check_auxiliary_dependency(args.peak_plan)
+            if args.peak_plan:
+                check_single_section_mid_copy()
+        check_global_dtmf_plan(args.plan, args.call_plan, args.peak_plan)
     finally:
         delete_fixture_call()
 
