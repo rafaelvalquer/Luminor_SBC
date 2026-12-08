@@ -248,6 +248,25 @@ O runner `--test-codec-store` em Debian 13 amd64 offline concluiu 405 verificaç
 
 O fluxo desta fixture usa o pool antes de aplicar oferta e resposta no grafo de referência. No daemon de produção, a integração ainda precisa reconciliar pares de mídia substituídos, branches e falhas de publicação de SDP antes de usar essas cobranças em comandos NG.
 
+### Consulta NG das conversões instaladas
+
+O candidato aceita `codec-usage: 1` no comando `query` do NG. O campo `codec-usage` da resposta contém `pcma-to-g729`, `pcmu-to-g729`, `g729-to-pcma` e `g729-to-pcmu`. A contagem abrange a chamada inteira, inclusive em consultas que filtram as estatísticas por tag. A consulta padrão e o valor zero omitem o campo.
+
+O cálculo percorre os destinos RTP instalados sob o lock de escrita da chamada. Cada classe conta uma vez por par ordenado de mídias com assinatura atual, sockets de RTP selecionados e direção habilitada. RTCP, espelhos e autorreflexão ficam fora dessa leitura. A consulta usa a busca direta de handlers e preserva seu cache. A contagem observa rotas configuradas de encaminhamento e está disponível antes do primeiro pacote RTP.
+
+`lab/check-p2-codec-usage.py` validou as quatro classes em uma chamada de três mídias. O vetor acompanhou a desativação de uma seção, HOLD unidirecional, retomada e G.729 em ponte. O retry substituiu o branch sem duplicar classes. O DELETE seletivo preservou os sockets do alternativo e encerrou os do branch antigo, cuja tag ainda pode aparecer nas estatísticas. O primeiro verificador de DELETE usava a presença da tag e o primeiro pedido omitia o flag NG `to-tag`. O teste final confere o flag e os sockets. Uma consulta com tag desconhecida retornou estatísticas por tag vazias e o mesmo vetor da chamada inteira.
+
+Em Debian 13 amd64 offline, o runner concluiu 405 verificações upstream e 15 fixtures sob UBSan. As quatro chamadas PCMA/PCMU ↔ G.729 em Standard e Optimized preservaram os campos SDP comparados, os bytes RTP e os tons. As capturas estão em `.worktrees/rc2-private-artifact/codec-usage-PCMA` e `codec-usage-PCMU`.
+
+| Evidência privada em `.worktrees/rtpengine-planner-source` | SHA-256 |
+| --- | --- |
+| `rtpengine-codec-usage-ng` | `2aeb3a13b232e2f75ee9257736fee4e94834e7165735b761f96ad58d595d89fe` |
+| `codec-usage-ubsan-test-transcode.log` | `e0b10dbba4dbcc2cd78bf2f5c4b690321f514afee895b09ae53402127e6e0bce` |
+| `ng-codec-usage-scoped.pcap` | `1f95bec2da7d7e7834199420d711630c584745e9768497c633cd529a6e81139a` |
+| `ng-codec-usage-scoped.json` | `5fc789ea7e70574bbfc05b70108845dca0e5d3e339b065d4a2efbd76b9b27436` |
+
+A consulta serve de referência para comparar a mídia aplicada com o plano de admissão. No fluxo de quota, o HOLD pode manter reservas de uma negociação confirmada ou pendente. A ativação da quota direcional ainda precisa calcular o acréscimo antes da alteração das pernas e tratar falhas de aplicação e de SDP.
+
 Execute em Debian 13.7 amd64 com iproute2, Python 3 e o binário lab25.2 extraído. Execute o seguinte a partir da raiz do checkout, em um namespace novo e isolado. O caminho absoluto do binário deve ser informado em `RTPENGINE_BIN`.
 
 ```bash

@@ -1,0 +1,148 @@
+diff --git a/daemon/call_interfaces.c b/daemon/call_interfaces.c
+--- a/daemon/call_interfaces.c
++++ b/daemon/call_interfaces.c
+@@ -2857,6 +2857,16 @@
+ 
+ 
+ 
++static void ng_codec_usage(call_t *call, bencode_item_t *output) {
++	struct codec_quota_vector usage;
++	codec_call_usage(call, &usage);
++	bencode_item_t *dict = bencode_dictionary_add_dictionary(output, "codec-usage");
++	bencode_dictionary_add_integer(dict, "pcma-to-g729", usage.units[CODEC_QUOTA_PCMA_TO_G729]);
++	bencode_dictionary_add_integer(dict, "pcmu-to-g729", usage.units[CODEC_QUOTA_PCMU_TO_G729]);
++	bencode_dictionary_add_integer(dict, "g729-to-pcma", usage.units[CODEC_QUOTA_G729_TO_PCMA]);
++	bencode_dictionary_add_integer(dict, "g729-to-pcmu", usage.units[CODEC_QUOTA_G729_TO_PCMU]);
++}
++
+ const char *call_query_ng(bencode_item_t *input, bencode_item_t *output) {
+ 	str callid, fromtag, totag;
+ 	call_t *call;
+@@ -2870,6 +2880,8 @@
+ 	bencode_dictionary_get_str(input, "to-tag", &totag);
+ 
+ 	ng_call_stats(call, &fromtag, &totag, output, NULL);
++	if (bencode_dictionary_get_int_str(input, "codec-usage", 0))
++		ng_codec_usage(call, output);
+ 	rwlock_unlock_w(&call->master_lock);
+ 	obj_put(call);
+ 
+diff --git a/daemon/codec.c b/daemon/codec.c
+--- a/daemon/codec.c
++++ b/daemon/codec.c
+@@ -1749,6 +1749,63 @@
+ 		return &codec_handler_stub_ssrc;
+ #endif
+ 	return &codec_handler_stub;
++}
++
++#ifdef WITH_TRANSCODING
++/* Neither lookup touches the hot-path handler cache. */
++static unsigned int codec_media_conversion_classes(struct call_media *source, struct call_media *sink) {
++	unsigned int classes = 0;
++	for (const rtp_pt_list *pt = source->codecs.codec_prefs.head; pt; pt = pt->next) {
++		const struct codec_handler *handler = codec_handler_lookup(source->codec_handlers,
++				pt->data->payload_type, sink);
++		if (!handler || !handler->transcoder || !handler->source_pt.codec_def || !handler->dest_pt.codec_def)
++			continue;
++		classes |= codec_quota_conversion_class(handler->source_pt.codec_def->rtpname,
++				handler->dest_pt.codec_def->rtpname);
++	}
++	return classes;
++}
++
++static bool codec_stream_has_rtp_socket(const struct packet_stream *stream) {
++	return stream && PS_ISSET(stream, RTP) && stream->selected_sfd && stream->selected_sfd->socket.fd >= 0;
++}
++#endif
++
++void codec_call_usage(const call_t *call, struct codec_quota_vector *usage) {
++	*usage = (struct codec_quota_vector) {0};
++#ifdef WITH_TRANSCODING
++	g_autoptr(GHashTable) counted = NULL;
++	for (__auto_type media = call->medias.head; media; media = media->next) {
++		struct call_media *source = media->data;
++		if (!proto_is_rtp(source->protocol) || !MEDIA_ISSET(source, RECV) || !t_hash_table_is_set(source->codec_handlers))
++			continue;
++		if (counted)
++			g_hash_table_remove_all(counted);
++
++		for (__auto_type stream = source->streams.head; stream; stream = stream->next) {
++			if (!codec_stream_has_rtp_socket(stream->data))
++				continue;
++			for (__auto_type route = stream->data->rtp_sinks.head; route; route = route->next) {
++				const struct sink_handler *handler = route->data;
++				if (handler->attrs.rtcp_only || handler->attrs.egress
++						|| !codec_stream_has_rtp_socket(handler->sink))
++					continue;
++				struct call_media *sink = handler->sink->media;
++				if (!sink || sink == source || !proto_is_rtp(sink->protocol) || !MEDIA_ISSET(sink, SEND)
++						|| !call_get_media_subscription(source->media_subscribers_ht, sink))
++					continue;
++
++				if (!counted)
++					counted = g_hash_table_new(g_direct_hash, g_direct_equal);
++				if (!g_hash_table_add(counted, sink))
++					continue;
++				unsigned int classes = codec_media_conversion_classes(source, sink);
++				for (unsigned int i = CODEC_QUOTA_PCMA_TO_G729; i < CODEC_QUOTA_CLASSES; i++)
++					usage->units[i] += !!(classes & (1U << i));
++			}
++		}
++	}
++#endif
+ }
+ 
+ void codec_handlers_free(struct call_media *m) {
+diff --git a/daemon/codec_quota.c b/daemon/codec_quota.c
+--- a/daemon/codec_quota.c
++++ b/daemon/codec_quota.c
+@@ -1,4 +1,21 @@
+ #include "codec_quota.h"
++#include <string.h>
++
++unsigned int codec_quota_conversion_class(const char *source, const char *destination) {
++	if (!strcmp(source, "G729") || !strcmp(source, "G729a")) {
++		if (!strcmp(destination, "PCMA"))
++			return 1U << CODEC_QUOTA_G729_TO_PCMA;
++		if (!strcmp(destination, "PCMU"))
++			return 1U << CODEC_QUOTA_G729_TO_PCMU;
++	}
++	if (!strcmp(destination, "G729") || !strcmp(destination, "G729a")) {
++		if (!strcmp(source, "PCMA"))
++			return 1U << CODEC_QUOTA_PCMA_TO_G729;
++		if (!strcmp(source, "PCMU"))
++			return 1U << CODEC_QUOTA_PCMU_TO_G729;
++	}
++	return 0;
++}
+ 
+ bool codec_quota_begin(struct codec_quota *pool, struct codec_quota_reservation *reservation,
+ 		const struct codec_quota_vector *limits, struct codec_quota_vector requested)
+diff --git a/include/codec.h b/include/codec.h
+--- a/include/codec.h
++++ b/include/codec.h
+@@ -14,6 +14,10 @@
+ 
+ struct call_media;
+ struct codec_handler;
++struct codec_quota_vector;
++
++/* Read the installed RTP graph with the call master lock held in writing. */
++void codec_call_usage(const call_t *, struct codec_quota_vector *);
+ struct media_packet;
+ struct ssrc_hash;
+ struct codec_ssrc_handler;
+diff --git a/include/codec_quota.h b/include/codec_quota.h
+--- a/include/codec_quota.h
++++ b/include/codec_quota.h
+@@ -34,6 +34,9 @@
+ 	bool pending;
+ };
+ 
++/* Return the bit for one directional class, or zero for other codecs. */
++unsigned int codec_quota_conversion_class(const char *source, const char *destination);
++
+ /* UINT64_MAX means unlimited within the counter's representable range. */
+ bool codec_quota_begin(struct codec_quota *, struct codec_quota_reservation *,
+ 		const struct codec_quota_vector *limits, struct codec_quota_vector requested);

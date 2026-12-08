@@ -8,21 +8,7 @@ void luminor_test_media_pair(struct call_monologue *sender, struct call_monologu
 static unsigned int test_conversion_class(const rtp_payload_type *source, const rtp_payload_type *destination) {
 	if (!source->codec_def || !destination->codec_def)
 		return 0;
-	const char *from = source->codec_def->rtpname;
-	const char *to = destination->codec_def->rtpname;
-	if (!strcmp(from, "G729") || !strcmp(from, "G729a")) {
-		if (!strcmp(to, "PCMA"))
-			return 1U << CODEC_QUOTA_G729_TO_PCMA;
-		if (!strcmp(to, "PCMU"))
-			return 1U << CODEC_QUOTA_G729_TO_PCMU;
-	}
-	if (!strcmp(to, "G729") || !strcmp(to, "G729a")) {
-		if (!strcmp(from, "PCMA"))
-			return 1U << CODEC_QUOTA_PCMA_TO_G729;
-		if (!strcmp(from, "PCMU"))
-			return 1U << CODEC_QUOTA_PCMU_TO_G729;
-	}
-	return 0;
+	return codec_quota_conversion_class(source->codec_def->rtpname, destination->codec_def->rtpname);
 }
 
 /* A class is charged once for each directed media pair, regardless of PT aliases. */
