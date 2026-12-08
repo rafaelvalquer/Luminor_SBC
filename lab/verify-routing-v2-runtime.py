@@ -11,6 +11,7 @@ from pathlib import Path
 import runpy
 from secrets import token_hex
 from select import select
+from shutil import copytree
 import socket
 import subprocess
 import sys
@@ -561,9 +562,11 @@ def main():
     digest = runpy.run_path(str(ROOT / "lab" / "sipp" / "check-p1-digest.py"))["digest"]
     with ExitStack() as stack:
         mi = None
+        runtime_config = config
         if args.sip_metrics:
             mi = Path(stack.enter_context(TemporaryDirectory(prefix="luminor-mi-", dir="/tmp")))
-            path = config / "opensips.cfg"
+            runtime_config = copytree(config, out / "mi-config")
+            path = runtime_config / "opensips.cfg"
             compiled = path.read_text()
             loader = 'loadmodule "tm.so"'
             assert compiled.count(loader) == 1
@@ -579,7 +582,7 @@ def main():
         stack.callback(capture.terminate)
         log = stack.enter_context((out / "launcher.log").open("w"))
         engine = subprocess.Popen(
-            [sys.executable, str(ROOT / "lab" / "run-p0-sbc.py"), "--config-dir", str(config),
+            [sys.executable, str(ROOT / "lab" / "run-p0-sbc.py"), "--config-dir", str(runtime_config),
              "--module-dir", str(args.modules), "--logs", str(out / "engines")],
             stdout=log, stderr=log,
         )
