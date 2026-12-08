@@ -60,6 +60,25 @@ A instalação usa os mesmos bytes da verificação, prepara a árvore no mesmo 
 
 Em duas execuções concorrentes seguidas de uma reexecução sob `umask 077` no Debian 13.7, houve exatamente uma publicação. Controles recusaram alteração de modo de arquivo, link para a biblioteca do sistema e pai sem travessia ou com escrita pública. As somas internas da versão instalada passaram com `sha256sum -c`. A prova em `/opt` via `lab/verify-rc2-dual-rtpengine.py --installed` rodou com UID/GID 65534, confirmou os hashes dos ELFs mapeados e encerrou sem sessões NG residuais. O registro privado `install-dual-rtpengine.json` tem SHA-256 `1d3e3750ec1d436dee49fae26a08073d9c93af0fd3ddd3a17a659800ca03dfd5`. A auditoria independente levou à sincronização dos ancestrais e à correção de suas permissões sob umask restritivo.
 
+## Unidades RTPengine opt-in
+
+O pacote de configuração inclui o template `luminor-sbc-media-rc2@.service` e os exemplos `rtpengine-rc2-reference.conf` e `rtpengine-rc2-optimized.conf`. Os exemplos usam loopback e ficam no diretório de exemplos do pacote. A ativação exige a instalação interna do prefixo e o arquivo da instância em `/etc/luminor/sbc`. A unidade legada continua disponível e o pacote de configuração distribui somente unidades, ferramentas e exemplos.
+
+| Instância | NG em loopback | Portas RTP | Tabela kernel | Chain nftables |
+| --- | --- | --- | --- | --- |
+| Reference | 22230 | 30000–30099 | 43 | `luminor_rc2_reference` |
+| Optimized | 22231 | 30100–30199 | 44 | `luminor_rc2_optimized` |
+
+Cada lançamento recebe opções explícitas derivadas da configuração validada. O launcher confere o SHA-256 e a hierarquia de diretórios do ELF e passa seu caminho absoluto somente ao daemon, após retirar capabilities do ambiente de execução. A saúde da unidade exige o ELF esperado em `/proc/MainPID/maps`, a propriedade do socket NG pelo PID e resposta ao ping. Cada instância tem seu próprio usuário dinâmico e mantém `NoNewPrivileges`. Em `AUTO` ou `KERNEL`, o operador informa a tabela e a chain da instância por `LUMINOR_MEDIA_KERNEL_TABLE` e `LUMINOR_MEDIA_NFT_CHAIN`. O launcher verifica a regra existente. O padrão dos exemplos é USERSPACE.
+
+### Prova systemd na Lightsail
+
+Em 08/12/2026, `lab/verify-rc2-systemd.sh` usou o pacote `0.1.0~rc2unit` com SHA-256 `d013bed63a904e1d6f34f98f629c15e364b904266211ab48e742b365094b34a8`. A suíte adquiriu a fila exclusiva, verificou a transferência e isolou o ensaio em um namespace sem rota padrão. O systemd 257 subiu os daemons com UIDs distintos, 64274 e 64881. As sondas verificaram os hashes da tabela do artefato. Parar cada serviço derrubou somente seu NG, e o restart de Optimized produziu um MainPID novo. A limpeza removeu o namespace, as unidades temporárias e os prefixos montados. Rotas, interfaces, listeners e firewall conferiram antes e depois. O console Alpha respondeu HTTP 200.
+
+A primeira tentativa falhou porque `/run` é montado com `noexec` na VM. O ensaio passou a criar a árvore descartável em `/var/opt`. A comparação de rotas IPv6 ignora a contagem regressiva de expiração. A primeira execução bem-sucedida mostrou o mesmo UID padrão do template nas duas unidades. O pacote final atribui um nome de usuário distinto por instância, e a suíte exige UIDs distintos enquanto ambas estão ativas.
+
+O registro privado `~/luminor-lab/packages/rc2-systemd.Mm7MHr/rc2-systemd-final.log` tem SHA-256 `fde659c16488b535903d836fbf9010627d9527e3fb3d1866f4db2bdf13696ecf`. Localmente, o ensaio offline também confirmou recusa por PID trocado, hierarquia insegura, configuração divergente e par tabela/chain errado. Sem módulo kernel disponível, KERNEL recusou a ativação e AUTO iniciou em userspace.
+
 ## Operação e pendências
 
-A prova de bancada cobre instalação versionada, carga ELF e controle NG em USERSPACE. A saúde por unidade no sandbox systemd e a exclusividade das tabelas kernel ainda precisam de evidência. Mantenha o serviço legado até validar a migração e observar a drenagem. A ativação persistente depende ainda de afinidade OpenSIPS, cancelamento, rollback, comparação de áudio, SRTP e CAC por recurso. Use a fila exclusiva para homologação funcional na Lightsail e bancada dedicada para capacidade e ISA.
+A prova de bancada cobre instalação versionada, carga ELF e controle NG em USERSPACE sob systemd. O uso simultâneo das tabelas de kernel ainda precisa de evidência. Mantenha o serviço legado até validar a migração e observar a drenagem. A ativação persistente depende ainda de afinidade OpenSIPS, cancelamento, rollback, comparação de áudio, SRTP e CAC por recurso. Use a fila exclusiva para homologação funcional na Lightsail e bancada dedicada para capacidade e ISA.

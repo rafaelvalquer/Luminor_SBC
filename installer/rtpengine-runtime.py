@@ -55,10 +55,16 @@ def unavailable(binary, table, chain, config):
     return None
 
 
-def command(config, mode):
-    settings = ConfigParser(interpolation=None, strict=False)
+def command(config, mode, instance=None):
+    settings = ConfigParser(interpolation=None, strict=instance is not None)
     with config.open(encoding="utf-8") as stream:
         settings.read_file(stream)
+    options = []
+    daemon_config = config
+    if instance is not None:
+        from rtpengine_rc2 import media_options
+        options = media_options(settings, instance)
+        daemon_config = "none"
     section = settings["rtpengine"]
     for key in ("nftables-start", "nftables-stop", "nftables-status"):
         if section.getboolean(key, fallback=False):
@@ -68,7 +74,7 @@ def command(config, mode):
     if section.getboolean("no-fallback", fallback=False):
         raise ValueError("select KERNEL with LUMINOR_MEDIA_MODE instead of setting no-fallback")
     binary = media_binary()
-    launch = [binary, f"--config-file={config}", "--foreground", "--log-stderr", "--nftables-chain="]
+    launch = [binary, f"--config-file={daemon_config}", "--foreground", "--log-stderr", "--nftables-chain=", *options]
     codec_quota = section.get("max-codec-transcoding-sessions")
     if codec_quota is not None:
         if not re.fullmatch(r"-1|[0-9]{1,10}", codec_quota) or int(codec_quota) > 2147483647:
@@ -86,10 +92,12 @@ def command(config, mode):
         raise ValueError("LUMINOR_MEDIA_KERNEL_TABLE must be between 0 and 63")
     table = int(raw_table)
     chain = os.environ.get("LUMINOR_MEDIA_NFT_CHAIN", "luminor_rtpengine")
+    if instance is not None and (table != instance.kernel_table or chain != instance.chain):
+        raise ValueError("kernel table or nftables chain differs from the assigned RC.2 instance")
     if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]{0,31}", chain):
         raise ValueError("LUMINOR_MEDIA_NFT_CHAIN must be a valid chain name")
 
-    reason = unavailable(binary, table, chain, config)
+    reason = unavailable(binary, table, chain, daemon_config)
     if reason:
         if mode == "KERNEL":
             raise ValueError(reason)
@@ -103,18 +111,30 @@ def command(config, mode):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--rc2", choices=("reference", "optimized"))
     parser.add_argument("config", type=Path)
     args = parser.parse_args()
     mode = os.environ.get("LUMINOR_MEDIA_MODE", "USERSPACE")
     if mode not in {"AUTO", "KERNEL", "USERSPACE"}:
         parser.error("LUMINOR_MEDIA_MODE must be AUTO, KERNEL or USERSPACE")
     try:
-        launch, decision = command(args.config, mode)
+        instance = None
+        if args.rc2:
+            from rtpengine_rc2 import INSTANCES, library_identity
+            instance = INSTANCES[args.rc2]
+            library_identity(instance)
+        launch, decision = command(args.config, mode, instance)
+        if instance is not None:
+            # Supply only the verified ELF, without changing dependency search paths.
+            launch = ["/usr/bin/env", f"LD_PRELOAD={instance.library}", *launch]
+            environment = {key: value for key, value in os.environ.items() if not key.startswith("LD_")}
+        else:
+            environment = os.environ
         print(f"RTPengine {mode}: {decision}", file=sys.stderr, flush=True)
         # The nftables check can need CAP_NET_ADMIN. Do not pass it to the
         # unprivileged daemon as an ambient or inheritable capability.
-        os.execv("/usr/bin/setpriv", ["setpriv", "--ambient-caps=-all", "--inh-caps=-all",
-                                     "--no-new-privs", "--", *launch])
+        os.execve("/usr/bin/setpriv", ["setpriv", "--ambient-caps=-all", "--inh-caps=-all",
+                                      "--no-new-privs", "--", *launch], environment)
     except (ConfigError, KeyError, OSError, ValueError) as error:
         parser.exit(1, f"RTPengine {mode}: {error}\n")
 

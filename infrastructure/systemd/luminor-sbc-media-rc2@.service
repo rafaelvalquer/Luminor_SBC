@@ -1,0 +1,27 @@
+[Unit]
+Description=Luminor SBC RTPengine RC.2 (%i)
+Wants=network-online.target
+After=network-online.target
+ConditionPathExists=/etc/luminor/sbc/rtpengine-rc2-%i.conf
+
+[Service]
+Type=exec
+DynamicUser=yes
+User=luminor-rc2-%i
+ExecStart=/usr/bin/python3 -B /usr/lib/luminor/sbc/rtpengine-runtime.py --rc2 %i /etc/luminor/sbc/rtpengine-rc2-%i.conf
+ExecStartPost=/usr/bin/python3 -B /usr/lib/luminor/sbc/rtpengine_rc2.py %i ${MAINPID} --wait 15
+Restart=on-failure
+RestartSec=3s
+TimeoutStartSec=25s
+TimeoutStopSec=15s
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

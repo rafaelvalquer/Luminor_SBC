@@ -66,14 +66,20 @@ done
 install -Dm0644 "$root/engines/opensips/templates/p0.cfg" "$compiler/templates/p0.cfg"
 install -Dm0644 "$root/lab/rtpengine_ng.py" "$stage/usr/lib/luminor/sbc/rtpengine_ng.py"
 install -Dm0644 "$root/installer/rtpengine-runtime.py" "$stage/usr/lib/luminor/sbc/rtpengine-runtime.py"
+install -Dm0644 "$root/installer/rtpengine_rc2.py" "$stage/usr/lib/luminor/sbc/rtpengine_rc2.py"
 install -Dm0644 "$root/infrastructure/nftables/render-firewall.py" "$stage/usr/lib/luminor/sbc/render-firewall.py"
 for component in media signaling; do
     unit=luminor-sbc-$component.service
     install -Dm0644 "$root/infrastructure/systemd/$unit" "$stage/usr/lib/systemd/system/$unit"
 done
+install -Dm0644 "$root/infrastructure/systemd/luminor-sbc-media-rc2@.service" "$stage/usr/lib/systemd/system/luminor-sbc-media-rc2@.service"
 examples="$stage/usr/share/luminor/sbc/examples"
 install -Dm0644 "$root/engines/opensips/templates/p0.cfg" "$examples/opensips.cfg"
 install -Dm0644 "$root/engines/rtpengine/templates/p0.conf" "$examples/rtpengine.conf"
+for instance in reference optimized; do
+    config=rtpengine-rc2-$instance.conf
+    install -Dm0644 "$root/engines/rtpengine/templates/$config" "$examples/$config"
+done
 install -Dm0644 "$root/infrastructure/systemd/kernel-media.conf" "$examples/kernel-media.conf"
 
 cat > "$stage/DEBIAN/control" <<CONTROL
