@@ -174,6 +174,18 @@ O Node Agent só consulta o exportador quando `LUMINOR_SBC_SIP_METRICS=1` está 
 
 Habilite essa origem apenas em um namespace com processos confiáveis. O HTTP do exportador no loopback permite leitura local e depende desse isolamento para a identidade da origem. Os contadores descrevem transações SIP nas pernas do B2BUA. Decisões de roteamento, admissão e failover continuam nas engines. [Configuração nativa do exportador](https://docs.opensips.org/manual/3-6/modules/prometheus/)
 
+Para reproduzir o teste, compile o Node Agent e a Management API para Linux amd64. Prepare um diretório de módulos OpenSIPS 3.6.10 que reúna o conjunto lab26 e os módulos oficiais `httpd.so` e `prometheus.so`. Use os pacotes `opensips-http-modules` e `opensips-prometheus-module` `3.6.10-1` e a biblioteca `libmicrohttpd12t64` `1.0.1-4` extraídos em uma área temporária. Aponte `LD_LIBRARY_PATH` para a pasta amd64 dessa área e execute na fila exclusiva, com um diretório novo para as evidências.
+
+```bash
+flock -n "$HOME/luminor-lab/aws-suite.lock" sudo -n unshare --net \
+  env LD_LIBRARY_PATH=/caminho/staging/usr/lib/x86_64-linux-gnu \
+  bash lab/verify-sip-metrics-api.sh \
+  /caminho/luminor-node-agent /caminho/luminor-management-api \
+  /caminho/modulos-combinados /caminho/evidencias-sip
+```
+
+O executor cria e remove a credencial de ensaio. Ele verifica HTTP 503 antes de iniciar o exportador, compara a resposta autenticada da API com a origem nativa após a chamada e encerra os processos temporários.
+
 ### Armazenamento e retenção
 
 Para um coletor Prometheus 2.53.3 no laboratório, use uma área de dados própria e mantenha a interface web no loopback. A configuração abaixo aplica retenção de sete dias ou 256 MB de blocos. O Prometheus usa o primeiro limite atingido. Reserve espaço adicional para WAL, cabeça da TSDB e compactação. Se precisar de um teto rígido para a área inteira, use um filesystem com limite separado. [Armazenamento local do Prometheus](https://prometheus.io/docs/prometheus/latest/storage/)
