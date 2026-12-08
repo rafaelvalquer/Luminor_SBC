@@ -14,8 +14,10 @@ from select import select
 import socket
 import subprocess
 import sys
+from tempfile import TemporaryDirectory
 import time
 
+from opensips_statistics import sample_statistics
 from rtpengine_ng import request
 from sip_cancel import CALLER, SBC, answer, reply_fields, wire
 
@@ -519,6 +521,7 @@ def main():
     modes.add_argument("--retry-identity-proxy", action="store_true", help="verify retry From coexisting with legacy proxy")
     modes.add_argument("--group-media", action="store_true", help="verify codecs restricted by the selected group member")
     modes.add_argument("--dynamic-group-media", action="store_true", help="verify media selected with weights, rates and probes")
+    modes.add_argument("--sip-metrics", action="store_true", help="compare native TM counters with the routing regressions")
     args = parser.parse_args()
     if (Path("/proc/self/ns/net").stat().st_ino == Path("/proc/1/ns/net").stat().st_ino
             or len(subprocess.check_output(["ip", "-o", "link", "show"]).splitlines()) != 1
@@ -557,6 +560,16 @@ def main():
     os.environ["LUMINOR_SIP_PBX_PASSWORD"] = password
     digest = runpy.run_path(str(ROOT / "lab" / "sipp" / "check-p1-digest.py"))["digest"]
     with ExitStack() as stack:
+        mi = None
+        if args.sip_metrics:
+            mi = Path(stack.enter_context(TemporaryDirectory(prefix="luminor-mi-", dir="/tmp")))
+            path = config / "opensips.cfg"
+            compiled = path.read_text()
+            loader = 'loadmodule "tm.so"'
+            assert compiled.count(loader) == 1
+            path.write_text(compiled.replace(loader, loader + '\nloadmodule "mi_datagram.so"\n'
+                            f'modparam("mi_datagram", "socket_name", "{mi}/server.sock")\n'
+                            'modparam("mi_datagram", "unix_socket_mode", 0600)'))
         capture_log = stack.enter_context((out / "capture.log").open("w"))
         capture = subprocess.Popen(
             ["tcpdump", "--immediate-mode", "-ni", "lo", "-U", "-s0", "-w", str(out / "sip.pcap"), "udp port 5060"],
@@ -728,9 +741,28 @@ def main():
             transitions = [line for line in engines_log.read_text().splitlines() if "Luminor trunk probe" in line]
             (out / "probe-transitions.log").write_text("\n".join(transitions) + "\n")
         else:
+            samples = []
+            if mi is not None:
+                for _ in range(30):
+                    try:
+                        initial = sample_statistics(mi)
+                        break
+                    except (FileNotFoundError, ConnectionRefusedError, TimeoutError):
+                        time.sleep(.1)
+                else:
+                    raise RuntimeError("OpenSIPS MI did not become available")
             for case in cases:
                 probe(caller, peers, profile, out / f"sip-{case[0]}-{case[1]}.json", *case, digest, password,
                       group_egress=args.group_egress or args.static_cost_egress)
+                if mi is not None:
+                    samples.append({"b": case[1], "sip_status": case[3], "statistics": sample_statistics(mi)})
+            if mi is not None:
+                final = samples[-1]["statistics"]
+                assert final["core:rcv_requests"] > initial["core:rcv_requests"], final
+                for key in ("tm:UAS_transactions", "tm:UAC_transactions", "tm:4xx_transactions", "tm:5xx_transactions"):
+                    assert final[key] > initial[key], (key, initial, final)
+                (out / "sip-statistics.json").write_text(json.dumps({"before": initial, "cases": samples}, indent=2) + "\n")
+                print("PASS: protected Unix MI reported real requests and TM transactions with 4xx and 5xx outcomes")
     (out / "SHA256SUMS").write_text(
         f'{sha256((out / "sip.pcap").read_bytes()).hexdigest()}  sip.pcap\n')
     print("PASS: Digest validated the original URI, V2 decisions matched direct and group SIP, NG cleanup verified")
