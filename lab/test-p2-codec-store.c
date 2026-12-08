@@ -507,4 +507,11 @@ void luminor_test_codec_store_prepare(void) {
 	test_direction_plan(true);
 	test_direction_opus_passthrough();
 	puts("PASS: detached direction and SDP answer matched installed handlers");
+	test_codec_negotiation(8, 18, false);
+	test_codec_negotiation(0, 18, false);
+	test_codec_negotiation(18, 0, false);
+	test_codec_negotiation(8, 8, false);
+	test_codec_negotiation(0, 0, false);
+	test_codec_negotiation(8, 8, true);
+	puts("PASS: planned offer and answer matched all four G.711/G.729 conversion directions");
 }

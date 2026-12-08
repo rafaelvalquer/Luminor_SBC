@@ -173,6 +173,16 @@ Em Debian 13 amd64 isolado, `lab/build-p2-rtpengine-candidate.sh` com `--test-co
 
 A integração ainda precisa compor as passagens de oferta e resposta sobre a mesma negociação, resolver as opções da mídia candidata e contabilizar as conversões efetivas dos dois sentidos. O recurso deve entrar na operação atômica de reserva antes das mutações de chamada e de mídia. A classificação e o compartilhamento do encoder por PT de destino precisam de verificação específica nas quatro conversões G.711/G.729.
 
+### Composição da oferta e da resposta
+
+O runner de negociação executa as duas passagens da oferta e as quatro passagens da resposta em stores próprios. Na resposta, a primeira passagem do destino para o originador alimenta o resolvedor que remonta os codecs do originador. O protótipo atualiza os trackers nas mesmas fronteiras do daemon. As passagens seguintes consultam uma visão dos handlers planejados, incluindo o destino antigo necessário para o reuso. A tabela de PTs inativos preserva esse histórico para o caso de um PT voltar a ser negociado.
+
+O executável nativo compara o plano com os stores e handlers criados por `codecs_offer_answer`. A matriz usa PCMA ↔ G.729, PCMU ↔ G.729 com ambas as orientações e pontes PCMA e PCMU. O caso de oferta opcional de G.729 cobre a resposta PCMA e o retorno posterior do PT 18 com mudança de `ptime`. O builder usa os flags `CFLAGS_BCG729` e `LDLIBS_BCG729` do daemon também no runner. A fixture exige que a definição G.729 ofereça encode e decode antes de executar a matriz.
+
+A primeira execução interrompeu a comparação na oferta PCMA → G.729. O alvo upstream `test-transcode` omitia `libbcg729` e restaurava o PCMA ao ficar sem codecs no destino. Em Debian 13 amd64 offline, o runner corrigido concluiu 403 verificações upstream e onze fixtures sob UBSan. A resposta que escolheu PCMA deixou a rota G.729 apenas no histórico. Ao reintroduzir o PT 18 com destino pedido a 40 ms, plano e daemon reutilizaram o destino de 20 ms. O log `.worktrees/rtpengine-planner-source/negotiation-bcg729-test-transcode.log` tem SHA-256 `26440ae7853b54f1fbe489708652bb48aebcad622d5f9c5ee46214e478e0b25c`.
+
+Esses casos usam uma linha RTP de áudio por perna, com player e injeção DTMF inativos. A integração do planejador ao NG, a estimativa de alternativas e encoders compartilhados em chamadas com vários payloads e a reserva atômica seguem pendentes.
+
 Execute em Debian 13.7 amd64 com iproute2, Python 3 e o binário lab25.2 extraído. Execute o seguinte a partir da raiz do checkout, em um namespace novo e isolado. O caminho absoluto do binário deve ser informado em `RTPENGINE_BIN`.
 
 ```bash

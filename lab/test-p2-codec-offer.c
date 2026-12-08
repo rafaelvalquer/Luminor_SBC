@@ -1,6 +1,22 @@
 /* Appended to call.c for the native test executable only. */
 bool codec_store_snapshot(struct codec_store *dst, const struct codec_store *src, struct call_media *media);
 void luminor_test_codec_offer_prepare(void);
+void luminor_codec_offer_prepare(struct call_media *callee, struct call_media *caller,
+		struct codec_store *incoming, sdp_ng_flags *flags);
+void luminor_codec_answer_prepare(struct call_media *callee, struct codec_store *incoming,
+		sdp_ng_flags *flags, bool filter_offer);
+
+void luminor_codec_offer_prepare(struct call_media *callee, struct call_media *caller,
+		struct codec_store *incoming, sdp_ng_flags *flags)
+{
+	codecs_offer_prepare(callee, caller, incoming, flags);
+}
+
+void luminor_codec_answer_prepare(struct call_media *callee, struct codec_store *incoming,
+		sdp_ng_flags *flags, bool filter_offer)
+{
+	codecs_answer_prepare(callee, incoming, flags, filter_offer);
+}
 
 struct codec_offer_test_stores {
 	struct call_media caller;

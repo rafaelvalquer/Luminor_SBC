@@ -38,11 +38,14 @@ install -m 0755 daemon/rtpengine "$out/rtpengine"
 if [[ ${3:-} == --test-codec-store ]]; then
     # Instrument only the separately linked upstream test executable.
     cat "$repo/lab/rtpengine-codec-snapshot.c" "$repo/lab/rtpengine-codec-direction.c" \
-        "$repo/lab/test-p2-codec-store.c" >> daemon/codec.c
+        "$repo/lab/test-p2-codec-negotiation.c" "$repo/lab/test-p2-codec-store.c" >> daemon/codec.c
     cat "$repo/lab/test-p2-codec-offer.c" >> daemon/call.c
     sed -i -e '/^int main(void)/i\void luminor_test_codec_store_prepare(void);\nvoid luminor_test_codec_offer_prepare(void);' \
         -e '/^[[:space:]]*codecs_init();$/a\    luminor_test_codec_store_prepare();\n    luminor_test_codec_offer_prepare();' t/test-transcode.c
-    make -C t -j2 RTPENGINE_VERSION=12.5.1.31 with_transcoding=yes test-transcode > "$out/test-build.log" 2>&1
+    # The upstream test target omits the G.729 flags used by the daemon target.
+    printf '%s\n' 'CFLAGS += $(CFLAGS_BCG729)' 'LDLIBS += $(LDLIBS_BCG729)' |
+        make -C t -f Makefile -f - -j2 RTPENGINE_VERSION=12.5.1.31 with_transcoding=yes test-transcode \
+            > "$out/test-build.log" 2>&1
     (cd t && G_DEBUG=fatal-warnings ./test-transcode) > "$out/test-transcode.log" 2>&1
     grep -Fx 'PASS: detached codec normalization preserved the active store' "$out/test-transcode.log"
     grep -Fx 'PASS: detached codec population and merge preserved the active stores' "$out/test-transcode.log"
@@ -54,4 +57,5 @@ if [[ ${3:-} == --test-codec-store ]]; then
     grep -Fx 'PASS: RTP route planning kept payload order and propagated player policy' "$out/test-transcode.log"
     grep -Fx 'PASS: planned Opus destination matched creation, reuse and reset' "$out/test-transcode.log"
     grep -Fx 'PASS: detached direction and SDP answer matched installed handlers' "$out/test-transcode.log"
+    grep -Fx 'PASS: planned offer and answer matched all four G.711/G.729 conversion directions' "$out/test-transcode.log"
 fi
