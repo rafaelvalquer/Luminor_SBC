@@ -135,7 +135,15 @@ O Node Agent e a API reconhecem as nove séries de latência quando presentes. O
 
 Duas chamadas SIPp em contêiner Debian sem rede externa usaram OpenSIPS 3.6.10-1, lab18.1, Node Agent e API reais. Com todos os grupos, a API retornou 26 séries, incluindo uma amostra de `1684 µs` e um incremento na faixa até 5 ms. Com TM e latência, retornou 19 séries e preservou um descarte acima do limite, exercitado com entrada determinística. Nas duas chamadas, os nove valores conferiram com o exportador, houve 200 PCMA por ponta e o RTPengine voltou a zero sessões. A API devolveu 503 com a origem parada e 401 em consultas sem credencial e de escopo cruzado. A reexecução unitária cobriu layouts legados, grupo parcial, chave desconhecida, duplicatas e precisão inteira. Detector de corrida, `go vet`, `govulncheck` e 50 testes Python passaram.
 
-O executor e os relatórios ficam em `~/luminor-lab/packages/p7-routing-metrics-api-eec9570`. Os SHA-256 de `normal/api.prom` e `over/api.prom` são `9f8dacaa89bb01945dfd40eea3a80308918a0e9e50954d84b3f1b824ef3e9ad9` e `6a23f920741deeed0c70c8fef5610d3008111eb16b8370e48721f983ecb5e842`. A prova usou o fragmento de medição em uma cópia de execução. A montagem por pacote, a ativação persistente e a investigação da falha sob atraso real seguem pendentes.
+O executor e os relatórios ficam em `~/luminor-lab/packages/p7-routing-metrics-api-eec9570`. Os SHA-256 de `normal/api.prom` e `over/api.prom` são `9f8dacaa89bb01945dfd40eea3a80308918a0e9e50954d84b3f1b824ef3e9ad9` e `6a23f920741deeed0c70c8fef5610d3008111eb16b8370e48721f983ecb5e842`. A prova usou o fragmento de medição em uma cópia de execução. A ativação persistente e a investigação da falha sob atraso real seguem pendentes.
+
+#### Pacote de laboratório da latência SIP
+
+O `.deb` `luminor-sbc-lab-sip-routing-latency_0.1.0-lab1_amd64.deb` foi compilado serialmente em Debian 13 com o tarball fixado do OpenSIPS 3.6.10. O pacote exige `opensips=3.6.10-1`, inclui a licença do módulo e guarda o fragmento, regras e manifesto fora de `/usr/share/doc`. A primeira instalação em imagem mínima mostrou que o manifesto nesse diretório era excluído. A versão final preservou os três arquivos operacionais e recusou uma fonte com hash divergente antes de produzir um pacote.
+
+Em contêiner sem rede externa, o APT simulou a instalação de somente um pacote. `dpkg -i` preservou as configurações e unidades existentes e o listener do exportador permaneceu fechado. Com ativação explícita no perfil de ensaio, `opensips -C` passou e a chamada SIPp entregou 200 PCMA por ponta. A API autenticada retornou 26 séries e registrou uma amostra de `1956 µs`. Após remover o pacote, o módulo e o listener estavam ausentes e os snapshots de configuração e unidades conferiram com o estado inicial.
+
+O pacote e as evidências estão em `~/luminor-lab/packages/p7-sip-routing-latency-deb-8fba393`. O SHA-256 do `.deb` é `426c869292c37251805f0ca3fa1bab8183e74032b3a99b5d4bba8d1388be49a6` e o de `result.json` é `221cfeea82f88e316f76733cfd5b0db35f570bbd3aaa7060a3ac0e89187753d1`. O uso por serviço persistente continua pendente. [Build e manifesto](docs/installation/config-deb.md#pacote-de-laboratório-da-latência-sip)
 
 ### Falhas de amostragem do Node Agent
 

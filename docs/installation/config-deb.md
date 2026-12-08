@@ -53,6 +53,12 @@ O grupo acrescenta contadores `core` de requisições e respostas recebidas, des
 
 O contador `requests_dropped_total` também aumenta quando o B2BUA processa uma requisição em um callback e encerra o processamento antes da rota principal. Interprete-o junto aos contadores de erro e às evidências da chamada. [Recepção no OpenSIPS 3.6.10](https://github.com/OpenSIPS/opensips/blob/3.6.10/receive.c#L220-L236) · [Callback B2B](https://github.com/OpenSIPS/opensips/blob/3.6.10/modules/b2b_entities/dlg.c#L1508-L1517)
 
+### Pacote de laboratório da latência SIP
+
+Em Debian 13 amd64 com `opensips=3.6.10-1`, compile o pacote opcional com `bash installer/packages/build-sip-routing-latency-deb.sh 0.1.0-lab1 /caminho/novo`. Para um build sem acesso à rede, informe o tarball verificado em `LUMINOR_OPENSIPS_SOURCE_TARBALL`. O empacotador fixa o hash da fonte e compila o módulo de forma serial.
+
+O pacote `luminor-sbc-lab-sip-routing-latency` instala o módulo e o fragmento em `/usr/lib/luminor/sbc/lab/sip-routing-latency`. As regras ficam em `/usr/share/luminor/sbc/lab/sip-routing-latency/prometheus.rules.yml`. Confira o manifesto com `cd /` e `sha256sum -c /usr/lib/luminor/sbc/lab/sip-routing-latency/SHA256SUMS`. A instalação não altera configurações nem inicia serviços. O ensaio usa a cópia de execução de um perfil compilado e a API já compatível com o grupo opcional. [Evidência do pacote](../../DEVELOPMENT_PLAN.md#pacote-de-laboratório-da-latência-sip)
+
 ### Modo de mídia
 
 Por padrão, a unidade permanece em `USERSPACE`, com usuário dinâmico e sem capabilities. Para ativar KERNEL ou AUTO no Debian 13 com módulo compatível, copie o exemplo para `/etc/systemd/system/luminor-sbc-media.service.d/kernel-media.conf` e ajuste os valores antes de reiniciar as unidades.
