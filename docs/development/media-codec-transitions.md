@@ -323,6 +323,24 @@ O teste nativo com `UBSAN_OPTIONS=halt_on_error=1` confirmou recusa concorrente 
 | `ng-codec-quota-envelope-legacy.pcap` | `dfe9cdad2728c35f99b308aa99ea658db1f2aebf0df7a6dedcfb075300ce9f46` |
 | `ng-rollback-assertion.pcap` | `cdde90ef99750d6b6acc988701b3781d12f39a4fe1a1a078a5b842958a386d9f` |
 
+### Reserva de portas antes de alterar a mídia estabelecida
+
+O patch `12.5.1.31-prepare-reoffer-ports.patch` consulta os mapas RTP sem alterá-los e reserva os sockets necessários antes de aplicar o diálogo NG. O preparo cobre as pernas RTP existentes com família, interface e MIDs estáveis, sem ICE. A decisão de latch, wildcard, correspondência ou substituição usa o mesmo seletor do alocador. A preparação deriva transporte, direção e mux RTCP com as rotinas da aplicação e conserva a ordem do SDP.
+
+Sob o lock de escrita da chamada, o plano retém os sockets brutos por seção. Se qualquer reserva falhar, devolve também os sockets das seções anteriores e responde `Ran out of ports` antes de alterar o diálogo. Se todas passarem, a aplicação valida a mídia, a interface e o número de portas e transfere os sockets à chamada. A revisão independente conferiu a equivalência do seletor, o descarte parcial e o gate que impede a geração ou cópia de um MID de mudar a seleção das seções seguintes. Mudanças de topologia fora do preparo e falhas tardias na reescrita SDP seguem pendentes para o rollback geral. [Alocador e aplicação no upstream fixado](https://github.com/sipwise/rtpengine/blob/mr12.5.1.31/daemon/call.c)
+
+Com o candidato instrumentado, `--port-rollback` confirmou a recusa em `20000–20007`. `--partial-port-rollback` deixou um par livre em `20000–20009`, confirmou a recusa da segunda reserva e conseguiu reutilizar o par liberado em uma reoferta de uma seção. Ambos repetiram a recusa duas vezes e verificaram 10 pacotes em cada direção de cada uma das duas seções antes e depois, nas portas anteriores e com os payloads PCMA e G.729 esperados. O teardown deixou a lista vazia.
+
+As projeções NG, a suíte upstream, 17 casos locais e quatro chamadas SIPp das variantes Standard e Optimized passaram com UBSan em modo de interrupção no primeiro erro. A reoferta SIP em TLS 1.3 com SDES em ambas as pernas preservou áudio e entregou pelo menos 200 pacotes autenticados em cada ponta nas novas portas. As primeiras tentativas desse ensaio exigiram corrigir o executor de namespace, carregar os módulos OpenSIPS lab18 com os validadores atuais e usar Python 3.13 com o `pylibsrtp` compatível. O ensaio final terminou com zero chamadas NG.
+
+| Evidência em `.worktrees/rtpengine-planner-source` | SHA-256 |
+|---|---|
+| `rtpengine-reoffer-ports-final` | `eb57bb018cb197f520ce89e4f0276a43f1de2c01bc8489aed1c6c36f9add86be` |
+| `reoffer-ports-final-test-transcode.log` | `92d9f500c6ffdb217b335a29f5fc92323a7c2f4fe703673b0f173ef98f4508c0` |
+| `ng-reoffer-ports-final.pcap` | `b606c02d9e0f803294785c2631e7ca28418d8e1496117dc15f55d7b0e771fbed` |
+| `ng-reoffer-ports-final-partial.pcap` | `8c904a92a255c3393f46987ce9c80735ee3d66d56fd94276b14d55a2ccd0a073` |
+| `reoffer-ports-sdes-final/call/call.pcap` | `0c09d40f66b2a7eb7b391388939cc9293e21575eb3f18dff89745356f900478e` |
+
 ### Inserção em lista vazia e serialização de strings vazias
 
 O patch `12.5.1.31-null-list-and-empty-json-string.patch` parte do código Sipwise 12.5.1.31, licenciado sob GPL-3.0-or-later com exceção OpenSSL. O binário instrumentado de `8399b9c` encerrou no primeiro `offer` com `UBSAN_OPTIONS=halt_on_error=1`. A criação inicial de sessão e strings vazias no NG são operações normais. A correção mantém `NULL` como argumento da GLib para lista ou posição de inserção ausente e mantém o byte terminador ao serializar chaves e valores JSON vazios. A revisão confirmou que o nó continua embutido na chamada e que as referências, a ordem da lista e os locks do iterador permanecem válidos. [Lista tipada no upstream](https://github.com/sipwise/rtpengine/blob/mr12.5.1.31/lib/containers.h) · [Serializador fixado](https://github.com/sipwise/rtpengine/blob/mr12.5.1.31/daemon/bencode.c)

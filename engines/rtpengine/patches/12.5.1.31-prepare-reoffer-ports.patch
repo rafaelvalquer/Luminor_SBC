@@ -1,0 +1,387 @@
+diff --git a/daemon/call.c b/daemon/call.c
+--- a/daemon/call.c
++++ b/daemon/call.c
+@@ -777,9 +777,20 @@
+ 		free_sfd_intf_list(il);
+ 	}
+ }
+-static struct endpoint_map *__hunt_endpoint_map(struct call_media *media, unsigned int num_ports,
+-		const struct endpoint *ep, const sdp_ng_flags *flags, bool always_reuse,
+-		unsigned int want_interfaces)
++enum endpoint_map_action {
++	ENDPOINT_KEEP,
++	ENDPOINT_FILL,
++	ENDPOINT_MATCH,
++	ENDPOINT_REPLACE,
++};
++
++struct endpoint_map_selection {
++	struct endpoint_map *map;
++	enum endpoint_map_action action;
++};
++
++static struct endpoint_map_selection __hunt_endpoint_map(const struct call_media *media, unsigned int num_ports,
++		const struct endpoint *ep, bool always_reuse, unsigned int want_interfaces)
+ {
+ 	for (__auto_type l = media->endpoint_maps.tail; l; l = l->prev) {
+ 		struct endpoint_map *em = l->data;
+@@ -792,20 +803,14 @@
+ 			for (__auto_type j = il->list.head; j; j = j->next) {
+ 				stream_fd *sfd = j->data;
+ 				if (sfd->socket.fd == -1)
+-					return NULL;
++					return (struct endpoint_map_selection) {0};
+ 			}
+ 		}
+ 
+ 		if ((em->wildcard || always_reuse) && em->num_ports >= num_ports
+ 				&& em->intf_sfds.length >= want_interfaces)
+ 		{
+-			__C_DBG("found a wildcard endpoint map%s", ep ? " and filling it in" : "");
+-			if (ep) {
+-				em->endpoint = *ep;
+-				em->wildcard = 0;
+-			}
+-			__endpoint_map_truncate(em, want_interfaces);
+-			return em;
++			return (struct endpoint_map_selection) { em, ENDPOINT_FILL };
+ 		}
+ 		if (!ep) /* creating wildcard map */
+ 			break;
+@@ -818,22 +823,14 @@
+ 		else if (memcmp(&em->endpoint, ep, sizeof(*ep)))
+ 			continue;
+ 
+-		if (em->num_ports >= num_ports && em->intf_sfds.length >= want_interfaces) {
+-			if (is_addr_unspecified(&em->endpoint.address))
+-				em->endpoint.address = ep->address;
+-			__endpoint_map_truncate(em, want_interfaces);
+-			return em;
+-		}
+-		/* endpoint matches, but not enough ports. flush existing ports
+-		 * and allocate a new set. */
+-		__C_DBG("endpoint matches, doesn't have enough ports");
+-		t_queue_clear_full(&em->intf_sfds, free_sfd_intf_list);
+-		return em;
+-	}
+-
+-	return NULL;
+-}
+-static struct endpoint_map *__latch_endpoint_map(struct call_media *media)
++		if (em->num_ports >= num_ports && em->intf_sfds.length >= want_interfaces)
++			return (struct endpoint_map_selection) { em, ENDPOINT_MATCH };
++		return (struct endpoint_map_selection) { em, ENDPOINT_REPLACE };
++	}
++
++	return (struct endpoint_map_selection) {0};
++}
++static struct endpoint_map *__latch_endpoint_map(const struct call_media *media)
+ {
+ 	// simply look for the endpoint map matching the current port
+ 	if (!media->streams.length)
+@@ -856,13 +853,9 @@
+ 	}
+ 	return NULL;
+ }
+-static struct endpoint_map *__get_endpoint_map(struct call_media *media, unsigned int num_ports,
+-		const struct endpoint *ep, const sdp_ng_flags *flags, bool always_reuse)
++static struct endpoint_map_selection __select_endpoint_map(const struct call_media *media, unsigned int num_ports,
++		const struct endpoint *ep, const sdp_ng_flags *flags, bool always_reuse, unsigned int want_interfaces)
+ {
+-	stream_fd *sfd;
+-	socket_intf_list_q intf_sockets = TYPED_GQUEUE_INIT;
+-	unsigned int want_interfaces = __media_want_interfaces(media);
+-
+ 	bool port_latching = false;
+ 	if (flags && flags->port_latching)
+ 		port_latching = true;
+@@ -871,16 +864,45 @@
+ 	else if (!MEDIA_ISSET(media, RECV) && (!flags || !flags->no_port_latching))
+ 		port_latching = true;
+ 
+-	struct endpoint_map *em = NULL;
+-	if (port_latching)
+-		em = __latch_endpoint_map(media);
+-	if (!em)
+-		em = __hunt_endpoint_map(media, num_ports, ep, flags, always_reuse, want_interfaces);
+-
++	if (port_latching) {
++		struct endpoint_map *em = __latch_endpoint_map(media);
++		if (em)
++			return (struct endpoint_map_selection) { em, ENDPOINT_KEEP };
++	}
++	return __hunt_endpoint_map(media, num_ports, ep, always_reuse, want_interfaces);
++}
++
++static bool __endpoint_map_needs_ports(struct endpoint_map_selection selection) {
++	return !selection.map || selection.action == ENDPOINT_REPLACE || !selection.map->intf_sfds.length;
++}
++
++static struct endpoint_map *__apply_endpoint_map(struct call_media *media, unsigned int num_ports,
++		const struct endpoint *ep, unsigned int want_interfaces,
++		struct endpoint_map_selection selection, socket_intf_list_q *reserved)
++{
++	struct endpoint_map *em = selection.map;
+ 	if (em) {
++		switch (selection.action) {
++			case ENDPOINT_FILL:
++				if (ep) {
++					em->endpoint = *ep;
++					em->wildcard = 0;
++				}
++				__endpoint_map_truncate(em, want_interfaces);
++				break;
++			case ENDPOINT_MATCH:
++				if (is_addr_unspecified(&em->endpoint.address))
++					em->endpoint.address = ep->address;
++				__endpoint_map_truncate(em, want_interfaces);
++				break;
++			case ENDPOINT_REPLACE:
++				t_queue_clear_full(&em->intf_sfds, free_sfd_intf_list);
++				break;
++			case ENDPOINT_KEEP:
++				break;
++		}
+ 		if (em->intf_sfds.length)
+ 			return em;
+-		// fall through
+ 	}
+ 	else {
+ 		__C_DBG("allocating new %sendpoint map", ep ? "" : "wildcard ");
+@@ -897,13 +919,17 @@
+ 
+ 	if (num_ports > 16)
+ 		return NULL;
+-	if (get_consecutive_ports(&intf_sockets, num_ports, want_interfaces, media))
+-		return NULL;
++	socket_intf_list_q intf_sockets = TYPED_GQUEUE_INIT;
++	if (!reserved) {
++		reserved = &intf_sockets;
++		if (get_consecutive_ports(reserved, num_ports, want_interfaces, media))
++			return NULL;
++	}
+ 
+ 	__C_DBG("allocating stream_fds for %u ports", num_ports);
+ 
+ 	struct socket_intf_list *il;
+-	while ((il = t_queue_pop_head(&intf_sockets))) {
++	while ((il = t_queue_pop_head(reserved))) {
+ 		if (il->list.length != num_ports)
+ 			goto next_il;
+ 
+@@ -919,7 +945,7 @@
+ 					ilog(LOG_ERR | LOG_FLAG_LIMIT, "Failed to set socket CPU "
+ 							"affinity: %s", strerror(errno));
+ 			}
+-			sfd = stream_fd_new(sock, media->call, il->local_intf);
++			stream_fd *sfd = stream_fd_new(sock, media->call, il->local_intf);
+ 			t_queue_push_tail(&em_il->list, sfd); // not referenced
+ 		}
+ 
+@@ -928,6 +954,15 @@
+ 	}
+ 
+ 	return em;
++}
++
++static struct endpoint_map *__get_endpoint_map(struct call_media *media, unsigned int num_ports,
++		const struct endpoint *ep, const sdp_ng_flags *flags, bool always_reuse)
++{
++	unsigned int want_interfaces = __media_want_interfaces(media);
++	struct endpoint_map_selection selection = __select_endpoint_map(media, num_ports, ep, flags,
++			always_reuse, want_interfaces);
++	return __apply_endpoint_map(media, num_ports, ep, want_interfaces, selection, NULL);
+ }
+ 
+ static void __assign_stream_fds(struct call_media *media, sfd_intf_list_q *intf_sfds) {
+@@ -3155,8 +3190,106 @@
+ }
+ 
+ /* called with call->master_lock held in W */
+-int monologue_offer_answer(struct call_monologue *monologues[2], sdp_streams_q *streams,
+-		sdp_ng_flags *flags)
++struct media_port_plan {
++	struct call_media *recipient;
++	struct endpoint_map_selection selection;
++	const struct logical_intf *logical_intf;
++	socket_intf_list_q sockets;
++	unsigned int ports;
++	unsigned int interfaces;
++};
++
++static void media_port_plan_free(void *value) {
++	struct media_port_plan *plan = value;
++	t_queue_clear_full(&plan->sockets, free_socket_intf_list);
++	g_free(plan);
++}
++
++/* An existing interface is kept by __init_interface only under these conditions. */
++static bool media_port_interface_stable(const struct call_media *media, const str *direction,
++		const sockfamily_t *family)
++{
++	const struct logical_intf *intf = media->logical_intf;
++	return intf && intf->preferred_family == family && (!direction->s
++			|| !str_cmp_str(&intf->name, direction) || g_hash_table_lookup(intf->rr_specs, direction));
++}
++
++/* Hold sockets before changing an established RTP dialogue with stable interfaces.
++ * Other contexts continue through the regular allocator. The plan owns raw sockets
++ * until application transfers them to the call's stream_fds under the same lock. */
++int call_prepare_media_ports(const struct call_dialogue_plan *dialogue, const sdp_streams_q *streams,
++		const sdp_ng_flags *flags, GHashTable **prepared)
++{
++	if (dialogue->initial || !dialogue->known_subscription || !dialogue->sender || !dialogue->recipient
++			|| dialogue->sender == dialogue->recipient || flags->reset || flags->trickle_ice
++			|| (flags->ice_option != ICE_DEFAULT && flags->ice_option != ICE_REMOVE)
++			|| flags->t38_force || flags->t38_decode || flags->t38_stop)
++		return 0;
++
++	g_autoptr(GHashTable) plan = g_hash_table_new_full(g_direct_hash, g_direct_equal, NULL, media_port_plan_free);
++	g_autoptr(GHashTable) sender_mid = g_hash_table_new((GHashFunc) str_hash, (GEqualFunc) str_equal);
++	g_autoptr(GHashTable) recipient_mid = g_hash_table_new((GHashFunc) str_hash, (GEqualFunc) str_equal);
++	g_autoptr(GHashTable) seen = g_hash_table_new(g_direct_hash, g_direct_equal);
++	sdp_ng_flags staged_flags = *flags;
++
++	for (const sdp_streams_list *node = streams->head; node; node = node->next) {
++		const struct stream_params *sp = node->data;
++		struct call_media *sender = call_select_media(dialogue->sender, sp, 0, sender_mid).existing;
++		struct call_media *recipient = call_select_media(dialogue->recipient, sp, 0, recipient_mid).existing;
++		if (!sender || !recipient || sender == recipient
++				|| !g_hash_table_add(seen, sender) || !g_hash_table_add(seen, recipient)
++				|| (sp->media_id.s && (!sender->media_id.s || !recipient->media_id.s
++					|| str_cmp_str(&sender->media_id, &sp->media_id)
++					|| str_cmp_str(&recipient->media_id, &sp->media_id)))
++				|| (flags->opmode == OP_OFFER && !recipient->media_id.s
++					&& (sender->media_id.s || flags->generate_mid))
++				|| sp->type_id != sender->type_id || sp->type_id != recipient->type_id
++				|| !proto_is_rtp(sp->protocol) || !proto_is_rtp(sender->protocol) || !proto_is_rtp(recipient->protocol)
++				|| sender->t38_gateway || recipient->t38_gateway || sender->ice_agent || recipient->ice_agent
++				|| SP_ISSET(sp, ICE) || MEDIA_ISSET(sender, ICE) || MEDIA_ISSET(recipient, ICE)
++				|| sp->num_ports > 2 || sender->streams.length < 2
++				|| !media_port_interface_stable(sender, &sp->direction[0], sp->rtp_endpoint.address.family)
++				|| !media_port_interface_stable(recipient, &sp->direction[1],
++					sp->desired_family ? sp->desired_family : recipient->desired_family))
++			return 0;
++
++		if (!sp->rtp_endpoint.port)
++			continue;
++		if (is_addr_unspecified(&sp->rtp_endpoint.address))
++			return 0;
++
++		struct call_media staged_sender = *sender;
++		struct call_media staged_recipient = *recipient;
++		__update_media_transport(&staged_recipient, &staged_sender, sp, &staged_flags);
++		if (!proto_is_rtp(staged_recipient.protocol) || !proto_is_rtp(staged_sender.protocol))
++			return 0;
++		bf_copy_same(&staged_sender.media_flags, &sp->sp_flags, SHARED_FLAG_RTCP_MUX);
++		bf_copy_same(&staged_recipient.media_flags, &sp->sp_flags, SP_FLAG_SEND | SP_FLAG_RECV);
++		__rtcp_mux_logic(&staged_flags, &staged_recipient, &staged_sender);
++
++		struct media_port_plan *entry = g_new0(struct media_port_plan, 1);
++		entry->recipient = recipient;
++		entry->logical_intf = recipient->logical_intf;
++		entry->ports = proto_num_ports(sp->num_ports, &staged_recipient, &staged_flags,
++				staged_flags.rtcp_mux_require);
++		entry->interfaces = __media_want_interfaces(&staged_recipient);
++		entry->selection = __select_endpoint_map(&staged_recipient, entry->ports, &sp->rtp_endpoint,
++				&staged_flags, false, entry->interfaces);
++		g_hash_table_insert(plan, (void *) sp, entry);
++	}
++
++	for (const sdp_streams_list *node = streams->head; node; node = node->next) {
++		struct media_port_plan *entry = g_hash_table_lookup(plan, node->data);
++		if (entry && __endpoint_map_needs_ports(entry->selection)
++				&& get_consecutive_ports(&entry->sockets, entry->ports, entry->interfaces, entry->recipient))
++			return ERROR_NO_FREE_PORTS;
++	}
++	*prepared = g_steal_pointer(&plan);
++	return 0;
++}
++
++int monologue_offer_answer_prepared(struct call_monologue *monologues[2], sdp_streams_q *streams,
++		sdp_ng_flags *flags, GHashTable *prepared)
+ {
+ 	struct call_media *media, *other_media;
+ 	struct endpoint_map *em;
+@@ -3288,7 +3421,18 @@
+ 
+ 		/* get that many ports for each side, and one packet stream for each port, then
+ 		 * assign the ports to the streams */
+-		em = __get_endpoint_map(media, num_ports_this, &sp->rtp_endpoint, flags, false);
++		struct media_port_plan *entry = prepared ? g_hash_table_lookup(prepared, sp) : NULL;
++		if (entry && (entry->recipient != media || entry->logical_intf != media->logical_intf
++				|| entry->ports != num_ports_this || entry->interfaces != __media_want_interfaces(media))) {
++			ilog(LOG_WARN, "Prepared RTP ports do not match the applied media context");
++			g_hash_table_remove(prepared, sp);
++			entry = NULL;
++		}
++		if (entry)
++			em = __apply_endpoint_map(media, entry->ports, &sp->rtp_endpoint, entry->interfaces,
++					entry->selection, &entry->sockets);
++		else
++			em = __get_endpoint_map(media, num_ports_this, &sp->rtp_endpoint, flags, false);
+ 		if (!em) {
+ 			goto error_ports;
+ 		}
+@@ -3328,6 +3472,10 @@
+ error_intf:
+ 	ilog(LOG_ERR, "Error finding logical interface with free ports");
+ 	return ERROR_NO_FREE_LOGS;
++}
++
++int monologue_offer_answer(struct call_monologue *monologues[2], sdp_streams_q *streams, sdp_ng_flags *flags) {
++	return monologue_offer_answer_prepared(monologues, streams, flags, NULL);
+ }
+ 
+ void media_subscriptions_clear(subscription_q *q) {
+diff --git a/daemon/call_interfaces.c b/daemon/call_interfaces.c
+--- a/daemon/call_interfaces.c
++++ b/daemon/call_interfaces.c
+@@ -2211,6 +2211,7 @@
+ 	g_auto(sdp_sessions_q) parsed = TYPED_GQUEUE_INIT;
+ 	g_auto(sdp_streams_q) streams = TYPED_GQUEUE_INIT;
+ 	g_autoptr(call_t) call = NULL;
++	g_autoptr(GHashTable) prepared_ports = NULL;
+ 	struct call_monologue * monologues[2];
+ 	int ret;
+ 	g_auto(sdp_ng_flags) flags;
+@@ -2313,6 +2314,13 @@
+ 		&& call_plan_codec_usage(call, &dialogue, &streams, &flags, &codec_plan,
+ 				want_call_plan ? &call_plan : NULL, &has_call_plan);
+ 
++	if (call_prepare_media_ports(&dialogue, &streams, &flags, &prepared_ports) == ERROR_NO_FREE_PORTS) {
++		if (reserved_here)
++			call_release_codec_transcoding(call);
++		errstr = "Ran out of ports";
++		goto out;
++	}
++
+ 	if (flags.debug)
+ 		CALL_SET(call, DEBUG);
+ 
+@@ -2357,7 +2365,9 @@
+ 		CALL_SET(call, STRICT_PAYLOADS);
+ 
+ 	/* offer/answer model processing */
+-	if ((ret = monologue_offer_answer(monologues, &streams, &flags)) == 0) {
++	ret = monologue_offer_answer_prepared(monologues, &streams, &flags, prepared_ports);
++	g_clear_pointer(&prepared_ports, g_hash_table_destroy);
++	if (ret == 0) {
+ 		/* if all fine, prepare an outer sdp and save it */
+ 		if ((ret = sdp_replace(chopper, &parsed, to_ml, &flags)) == 0) {
+ 			save_last_sdp(from_ml, &sdp, &parsed, &streams);
+diff --git a/include/call.h b/include/call.h
+--- a/include/call.h
++++ b/include/call.h
+@@ -864,6 +864,11 @@
+ struct call_monologue *call_get_monologue(call_t *call, const str *fromtag);
+ struct call_monologue *call_get_or_create_monologue(call_t *call, const str *fromtag);
+ call_t *call_get(const str *callid);
++/* Hold and release prepared sockets under the same call write lock. */
++int call_prepare_media_ports(const struct call_dialogue_plan *, const sdp_streams_q *, const sdp_ng_flags *,
++		GHashTable **prepared);
++int monologue_offer_answer_prepared(struct call_monologue *monologues[2], sdp_streams_q *, sdp_ng_flags *,
++		GHashTable *prepared);
+ __attribute__((nonnull(2, 3)))
+ int monologue_offer_answer(struct call_monologue *monologues[2], sdp_streams_q *streams, sdp_ng_flags *flags);
+ __attribute__((nonnull(1, 2, 3, 4)))

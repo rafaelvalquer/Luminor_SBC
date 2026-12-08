@@ -3,7 +3,11 @@
 import argparse
 import json
 import os
+import socket
+import struct
 import subprocess
+import time
+from contextlib import ExitStack
 
 from rtpengine_ng import exchange, request
 
@@ -193,14 +197,53 @@ def check_section_peak():
                       "replayed-prefix": trajectory, "combined-final": combined_after[class_name]}))
 
 
-def check_port_exhaustion_rollback():
+def check_rollback_rtp(sockets, state, first_sequence):
+    ports = [[next(stream["local port"] for stream in media["streams"] if "RTP" in stream["flags"])
+              for media in state["tags"][tag]["medias"]] for tag in ("caller", "callee")]
+    source_payloads = (b"\xd5" * 160, b"\x00" * 20)
+    for index in range(10):
+        sequence = first_sequence + index
+        for side, endpoints in enumerate(sockets):
+            for section, endpoint in enumerate(endpoints):
+                header = struct.pack("!BBHII", 0x80, (8, 18)[side], sequence,
+                                     sequence * 160, 0x4C520000 + side * 2 + section)
+                endpoint.sendto(header + source_payloads[side], ("192.168.56.20", ports[side][section]))
+        time.sleep(.02)
+    counts = []
+    for side, endpoints in enumerate(sockets):
+        for section, endpoint in enumerate(endpoints):
+            count = 0
+            endpoint.settimeout(.15)
+            while True:
+                try:
+                    packet, source = endpoint.recvfrom(2048)
+                except TimeoutError:
+                    break
+                if source != ("192.168.56.20", ports[side][section]) or len(packet) < 12 \
+                        or packet[0] >> 6 != 2 or packet[1] & 0x7f != (8, 18)[side]:
+                    raise RuntimeError(f"unexpected media after port allocation test: {source}, {packet[:12].hex()}")
+                count += 1
+            if count < 5:
+                raise RuntimeError(f"insufficient RTP on leg {side}, section {section}: {count}")
+            counts.append(count)
+    return counts
+
+
+def check_port_exhaustion_rollback(*, partial=False):
     common = {"call-id": CALL, "from-tag": "caller"}
     offer = {**common, "command": "offer", "codec": {"mask": ["PCMA"], "transcode": ["G729"]},
              "sdp": sdp("192.168.56.40", 24000, (8, 8), 1, (), {})}
     answer = {**common, "command": "answer", "to-tag": "callee",
               "sdp": sdp("192.168.56.30", 24100, (18, 18), 1, (), {})}
     query = {"command": "query", "call-id": CALL, "codec-usage": 1}
-    try:
+    with ExitStack() as stack:
+        sockets = []
+        for address, base_port in (("192.168.56.40", 24000), ("192.168.56.30", 24100)):
+            endpoints = [stack.enter_context(socket.socket(socket.AF_INET, socket.SOCK_DGRAM)) for _ in range(2)]
+            for section, endpoint in enumerate(endpoints):
+                endpoint.bind((address, base_port + 2 * section))
+            sockets.append(endpoints)
+        stack.callback(delete_fixture_call)
         for command in (offer, answer):
             reply = exchange(command)
             if reply.get("result") != "ok":
@@ -209,20 +252,30 @@ def check_port_exhaustion_rollback():
         expected = dict(zip(CLASSES, (2, 0, 2, 0)))
         if before.get("result") != "ok" or before.get("codec-usage") != expected:
             raise RuntimeError(f"could not verify the established conversions: {before}")
-        reply = exchange({**offer, "to-tag": "callee", "flags": ["no port latching"],
-                          "sdp": sdp("192.168.56.40", 24400, (8, 8), 2, (), {})})
-        if reply.get("error-reason") != "Ran out of ports":
-            raise RuntimeError(f"expected a port allocation failure with the relay range 20000–20007: {reply}")
-        active = request("list")["calls"]
-        if active != [CALL]:
-            raise RuntimeError(f"port exhaustion removed the established call: {active}")
+        before_rtp = check_rollback_rtp(sockets, before, 100)
+        reoffer = {**offer, "to-tag": "callee", "flags": ["no port latching"]}
+        for version in (2, 3):
+            reply = exchange({**reoffer, "sdp": sdp("192.168.56.40", 24400, (8, 8), version, (), {})})
+            if reply.get("error-reason") != "Ran out of ports":
+                raise RuntimeError(f"expected a port allocation failure: {reply}")
+            active = request("list")["calls"]
+            if active != [CALL]:
+                raise RuntimeError(f"port exhaustion removed the established call: {active}")
+            time.sleep(.3)
         after = exchange(query)
         if after.get("codec-usage") != expected or any(
                 relay_ports(before, tag) != relay_ports(after, tag) for tag in ("caller", "callee")):
             raise RuntimeError("port exhaustion changed the established conversions or relay ports")
-        print(json.dumps({"case": "port-exhaustion-rollback", "codec-usage": expected}))
-    finally:
-        delete_fixture_call()
+        after_rtp = check_rollback_rtp(sockets, after, 120)
+        if partial:
+            reply = exchange({**reoffer, "sdp": sdp("192.168.56.40", 24400, (8,), 4, (), {})})
+            if reply.get("result") != "ok":
+                raise RuntimeError(f"could not reuse the pair released by partial preparation: {reply}")
+            admitted = exchange(query)
+            if len(relay_ports(admitted, "callee") - relay_ports(before, "callee")) != 1:
+                raise RuntimeError("re-admission did not install exactly one replacement RTP port")
+        print(json.dumps({"case": "port-exhaustion-rollback", "codec-usage": expected,
+                          "rtp-before": before_rtp, "rtp-after": after_rtp, "partial-readmission": partial}))
 
 
 def delete_fixture_call():
@@ -244,6 +297,7 @@ def main():
     scenario = parser.add_mutually_exclusive_group()
     scenario.add_argument("--section-peak", action="store_true", help="replay separate SDP section changes and the combined offer")
     scenario.add_argument("--port-rollback", action="store_true", help="check rollback with the relay range 20000–20007")
+    scenario.add_argument("--partial-port-rollback", action="store_true", help="check partial rollback with relay range 20000–20009")
     args = parser.parse_args()
     if (os.stat("/proc/self/ns/net").st_ino == os.stat("/proc/1/ns/net").st_ino
             or len(subprocess.check_output(["ip", "-o", "link", "show"], text=True).splitlines()) != 1
@@ -254,8 +308,8 @@ def main():
     if args.section_peak:
         check_section_peak()
         return
-    if args.port_rollback:
-        check_port_exhaustion_rollback()
+    if args.port_rollback or args.partial_port_rollback:
+        check_port_exhaustion_rollback(partial=args.partial_port_rollback)
         return
 
     try:
