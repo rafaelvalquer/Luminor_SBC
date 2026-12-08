@@ -32,6 +32,7 @@ patch -F0 -p1 < "$repo/engines/rtpengine/patches/12.5.1.31-reserve-codec-quota-v
 patch -F0 -p1 < "$repo/engines/rtpengine/patches/12.5.1.31-plan-ng-dialogue.patch"
 patch -F0 -p1 < "$repo/engines/rtpengine/patches/12.5.1.31-prepare-ng-media-context.patch"
 patch -F0 -p1 < "$repo/engines/rtpengine/patches/12.5.1.31-report-codec-usage.patch"
+patch -F0 -p1 < "$repo/engines/rtpengine/patches/12.5.1.31-preflight-ng-codecs.patch"
 if ! make -C daemon -j2 RTPENGINE_VERSION=12.5.1.31 with_transcoding=yes rtpengine > "$out/build.log" 2>&1; then
     tail -n 40 "$out/build.log" >&2
     exit 1
@@ -41,8 +42,7 @@ install -m 0755 daemon/rtpengine "$out/rtpengine"
 
 if [[ ${3:-} == --test-codec-store ]]; then
     # Instrument only the separately linked upstream test executable.
-    cat "$repo/lab/rtpengine-codec-snapshot.c" "$repo/lab/rtpengine-codec-direction.c" \
-        "$repo/lab/test-p2-codec-negotiation.c" "$repo/lab/test-p2-codec-multisection.c" \
+    cat "$repo/lab/test-p2-codec-negotiation.c" "$repo/lab/test-p2-codec-multisection.c" \
         "$repo/lab/test-p2-codec-store.c" >> daemon/codec.c
     cat "$repo/lab/test-p2-codec-offer.c" "$repo/lab/test-p2-ng-dialogue.c" \
         "$repo/lab/test-p2-ng-media.c" >> daemon/call.c

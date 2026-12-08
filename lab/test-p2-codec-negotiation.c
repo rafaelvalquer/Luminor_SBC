@@ -4,41 +4,16 @@ void luminor_codec_offer_prepare(struct call_media *callee, struct call_media *c
 void luminor_codec_answer_prepare(struct call_media *callee, struct codec_store *incoming,
 		sdp_ng_flags *flags, bool filter_offer);
 
-static void test_retain_inactive_routes(struct codec_direction_plan *next, GHashTable *previous) {
-	if (!previous)
-		return;
-	GHashTableIter iter;
-	void *key, *entry;
-	g_hash_table_iter_init(&iter, previous);
-	while (g_hash_table_iter_next(&iter, &key, &entry)) {
-		if (g_hash_table_contains(next->routes, key) || g_hash_table_contains(next->inactive, key))
-			continue;
-		g_hash_table_iter_steal(&iter);
-		g_hash_table_insert(next->inactive, key, entry);
-	}
+static bool codec_direction_plan_build(struct codec_direction_plan *plan,
+		struct call_media *receiver, struct call_media *sink, struct codec_route_policy policy)
+{
+	return codec_direction_plan_build_after(plan, receiver, sink, policy, NULL, receiver, sink);
 }
 
 static bool test_codec_pass(struct codec_direction_plan *pending,
 		struct call_media *receiver, struct call_media *sink, const sdp_ng_flags *flags)
 {
-	struct codec_direction_plan next = {0};
-	if (!codec_direction_plan_build_after(&next, receiver, sink, (struct codec_route_policy) {
-			.flags = flags,
-			.ptime_override = MEDIA_ISSET(receiver, PTIME_OVERRIDE) || MEDIA_ISSET(sink, PTIME_OVERRIDE),
-	}, pending))
-		return false;
-	codec_store_cleanup(&receiver->codecs);
-	codec_store_cleanup(&sink->codecs);
-	receiver->codecs = next.receiver;
-	sink->codecs = next.sink;
-	ZERO(next.receiver);
-	ZERO(next.sink);
-	/* The daemon keeps handlers for PTs that this pass did not visit. */
-	test_retain_inactive_routes(&next, pending->routes);
-	test_retain_inactive_routes(&next, pending->inactive);
-	codec_direction_plan_clear(pending);
-	*pending = next;
-	return true;
+	return codec_plan_pass(pending, receiver, sink, flags, false, receiver, sink);
 }
 
 static void test_plan_offer(struct codec_direction_plan *inbound, struct call_media *callee,

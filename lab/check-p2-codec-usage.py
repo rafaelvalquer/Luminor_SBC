@@ -1,5 +1,6 @@
 """Verify installed codec usage through NG in an isolated namespace."""
 
+import argparse
 import json
 import os
 import subprocess
@@ -24,7 +25,7 @@ def sdp(address, base_port, payloads, version, disabled, directions):
     return "\r\n".join(lines) + "\r\n"
 
 
-def negotiate(version, *, disabled=(), held=False, peer="callee", new_branch=None):
+def negotiate(version, *, disabled=(), held=False, peer="callee", new_branch=None, plan=False, video=False):
     offer = {"command": "offer", "call-id": CALL, "from-tag": "caller",
              "codec": {"mask": ["PCMA", "PCMU"], "transcode": ["G729"]},
              "sdp": sdp("192.168.56.40", 24000, (8, 0, 18), version, disabled,
@@ -37,9 +38,27 @@ def negotiate(version, *, disabled=(), held=False, peer="callee", new_branch=Non
     if new_branch is not None:
         offer["via-branch"] = answer["via-branch"] = new_branch
     for command in (offer, answer):
+        if video:
+            command["sdp"] += "m=video 0 RTP/AVP 31\r\na=mid:4\r\na=rtpmap:31 H261/90000\r\n"
+        if plan:
+            command["codec-plan"] = 1
         reply = exchange(command)
         if reply.get("result") != "ok":
             raise RuntimeError(f"NG {command['command']} rejected version {version}: {reply}")
+        if video and "m=video 0" not in reply["sdp"]:
+            raise RuntimeError("expected the disabled video section to be preserved")
+        if plan and video:
+            if reply.get("codec-plan") != {"status": "unavailable", "scope": "request-media"}:
+                raise RuntimeError(f"expected an unavailable plan for mixed SDP: {reply.get('codec-plan')}")
+        elif plan:
+            with_answer = command is answer
+            expected = (int(with_answer and 0 not in disabled), int(with_answer and 1 not in disabled),
+                        int(0 not in disabled), int(1 not in disabled and not held))
+            expected_plan = {"status": "prepared", "scope": "request-media", **dict(zip(CLASSES, expected))}
+            if reply.get("codec-plan") != expected_plan:
+                raise RuntimeError(f"{command['command']} {version}: expected {expected_plan}, got {reply.get('codec-plan')}")
+        elif "codec-plan" in reply:
+            raise RuntimeError("codec plan must be opt-in")
 
 
 def expect_usage(stage, values):
@@ -53,12 +72,42 @@ def expect_usage(stage, values):
     print(json.dumps({"case": stage, "codec-usage": expected}))
 
 
+def check_zero_address_hold(plan):
+    offer = {"command": "offer", "call-id": CALL, "from-tag": "caller", "to-tag": "alternate",
+             "flags": ["trust address"], "sdp": sdp("0.0.0.0", 24000, (8, 0, 18), 8, (), {})}
+    if plan:
+        offer["codec-plan"] = 1
+    response = exchange(offer)
+    if response.get("result") != "ok":
+        raise RuntimeError(f"zero-address HOLD failed: {response}")
+    if plan and response.get("codec-plan") != {"status": "unavailable", "scope": "request-media"}:
+        raise RuntimeError(f"expected no projection for address-based HOLD: {response.get('codec-plan')}")
+
+
+def check_global_dtmf_plan(plan):
+    blocked = exchange({"command": "block DTMF", "call-id": CALL})
+    if blocked.get("result") != "ok":
+        raise RuntimeError(f"could not activate global DTMF policy: {blocked}")
+    offer = {"command": "offer", "call-id": CALL, "from-tag": "new-leg",
+             "sdp": sdp("192.168.56.40", 24400, (8,), 9, (), {})}
+    if plan:
+        offer["codec-plan"] = 1
+    response = exchange(offer)
+    if response.get("result") != "ok":
+        raise RuntimeError(f"offer during global DTMF policy failed: {response}")
+    if plan and response.get("codec-plan") != {"status": "unavailable", "scope": "request-media"}:
+        raise RuntimeError(f"expected no projection under inherited DTMF policy: {response.get('codec-plan')}")
+
+
 def relay_ports(response, tag):
     return {stream["local port"] for media in response.get("tags", {}).get(tag, {}).get("medias", ())
             for stream in media["streams"] if "local port" in stream and "RTP" in stream["flags"]}
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--plan", action="store_true", help="compare the preflight vectors with the installed routes")
+    args = parser.parse_args()
     if (os.stat("/proc/self/ns/net").st_ino == os.stat("/proc/1/ns/net").st_ino
             or len(subprocess.check_output(["ip", "-o", "link", "show"], text=True).splitlines()) != 1
             or subprocess.check_output(["ip", "route", "show", "default"], text=True).strip()):
@@ -67,18 +116,18 @@ def main():
         raise RuntimeError("the codec usage fixture requires an empty relay")
 
     try:
-        negotiate(1)
+        negotiate(1, plan=args.plan)
         query = {"command": "query", "call-id": CALL}
         if "codec-usage" in exchange(query) or "codec-usage" in exchange({**query, "codec-usage": 0}):
             raise RuntimeError("codec usage must be opt-in")
         expect_usage("bidirectional-before-rtp", (1, 1, 1, 1))
-        negotiate(2, disabled=(0,))
+        negotiate(2, disabled=(0,), plan=args.plan)
         expect_usage("disabled-first-section", (0, 1, 0, 1))
-        negotiate(3, disabled=(0,), held=True)
+        negotiate(3, disabled=(0,), held=True, plan=args.plan)
         expect_usage("one-way-second-section", (0, 1, 0, 0))
-        negotiate(4)
+        negotiate(4, plan=args.plan)
         expect_usage("resumed", (1, 1, 1, 1))
-        negotiate(5, peer="alternate", new_branch="usage-next-branch")
+        negotiate(5, peer="alternate", new_branch="usage-next-branch", plan=args.plan)
         branches = exchange(query)
         if set(branches["tags"]) != {"caller", "callee", "alternate"}:
             raise RuntimeError("expected the new and old branches to be present before deletion")
@@ -91,8 +140,12 @@ def main():
                 or relay_ports(remaining, "alternate") != relay_ports(branches, "alternate")):
             raise RuntimeError("deleting the old branch did not preserve the alternate dialogue")
         expect_usage("old-branch-deleted", (1, 1, 1, 1))
-        negotiate(6, disabled=(0, 1), peer="alternate")
+        negotiate(6, disabled=(0, 1), peer="alternate", plan=args.plan)
         expect_usage("g729-bridge-only", (0, 0, 0, 0))
+        negotiate(7, peer="alternate", plan=args.plan, video=True)
+        expect_usage("mixed-sdp-forwarded", (1, 1, 1, 1))
+        check_zero_address_hold(args.plan)
+        check_global_dtmf_plan(args.plan)
     finally:
         if CALL in request("list")["calls"]:
             deleted = exchange({"command": "delete", "call-id": CALL, "delete delay": 0})

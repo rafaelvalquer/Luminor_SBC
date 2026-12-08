@@ -90,7 +90,7 @@ A build separada com UBSan e `UBSAN_OPTIONS=halt_on_error=1` concluiu as 405 ver
 
 ### Cópia fiel para o plano temporário
 
-`lab/rtpengine-codec-snapshot.c` implementa o protótipo usado pelo teste nativo de planejamento. A fila clonada possui os PTs, as strings e o RTCP-FB. Os índices por número e nome conservam chaves e ordem do store original, inclusive PT 0 e filas de nomes vazias. Os links de preferência e de codecs suplementares apontam para a fila clonada. O tracker tem tabela própria. A mídia e as definições estáticas de codecs permanecem emprestadas sob o lock da chamada no futuro uso no daemon. Uma referência por número a um PT fora da fila retorna erro, libera a cópia parcial e preserva o destino anterior.
+A cópia do store, validada primeiro no teste nativo de planejamento, passou ao daemon com `12.5.1.31-preflight-ng-codecs.patch`. A fila clonada possui os PTs, as strings e o RTCP-FB. Os índices por número e nome conservam chaves e ordem do store original, inclusive PT 0 e filas de nomes vazias. Os links de preferência e de codecs suplementares apontam para a fila clonada. O tracker tem tabela própria. A mídia e as definições estáticas de codecs permanecem emprestadas sob o lock da chamada. Uma referência por número a um PT fora da fila retorna erro, libera a cópia parcial e preserva o destino anterior.
 
 O runner `--test-codec-store` compila o protótipo junto às fixtures no executável de testes. A prova usa o caminho de população com resposta assimétrica para exercitar a divergência entre chave de lookup e número gravado no descritor. A prova de merge também usa a cópia para criar os stores de trabalho. A integração em oferta e resposta NG depende da preparação do diálogo, da reserva e do commit dos handlers sob o mesmo lock.
 
@@ -165,7 +165,7 @@ Quatro chamadas G.711 ↔ G.729 preservaram os campos SDP comparados e o payload
 
 ### Tabela de rotas por direção
 
-O protótipo `lab/rtpengine-codec-direction.c` usa cópias dos stores de origem e destino. Ele percorre a ordem do SDP, calcula a rota de cada PT e consulta os handlers pelo sink real. Os descritores mantêm cópias próprias e a consulta evita atualizar o cache do daemon. Quando o player entra em uso, o protótipo promove o passthrough anterior a decoder do player e produz os suplementos efetivos. Quando há conversão, também retira codecs sem suporte da lista negociada e marca seu clock no tracker temporário.
+A tabela direcional, validada primeiro no executável nativo, usa cópias dos stores de origem e destino. Ela percorre a ordem do SDP, calcula a rota de cada PT e consulta os handlers pelo sink real. Os descritores mantêm cópias próprias e a consulta evita atualizar o cache do daemon. Quando o player entra em uso, o planejador promove o passthrough anterior a decoder do player e produz os suplementos efetivos. Quando há conversão, também retira codecs sem suporte da lista negociada e marca seu clock no tracker temporário.
 
 O teste compara a tabela com `codec_handlers_update` e passa a mesma tabela ao resolvedor de `codec_store_answer_working`. Os casos cobrem RTP com e sem player, negociação Opus com `ptime` de 30 ms no store e 20 ms no handler, reuso após mudança de `ptime` no destino e rejeição de UDPTL pelo planejador RTP. O protótipo é compilado no executável de testes, após o builder copiar o daemon candidato. [Normalização do `ptime` de Opus](https://github.com/sipwise/rtpengine/blob/mr12.5.1.31/lib/codeclib.c#L2076-L2105)
 
@@ -266,6 +266,27 @@ Em Debian 13 amd64 offline, o runner concluiu 405 verificações upstream e 15 f
 | `ng-codec-usage-scoped.json` | `5fc789ea7e70574bbfc05b70108845dca0e5d3e339b065d4a2efbd76b9b27436` |
 
 A consulta serve de referência para comparar a mídia aplicada com o plano de admissão. No fluxo de quota, o HOLD pode manter reservas de uma negociação confirmada ou pendente. A ativação da quota direcional ainda precisa calcular o acréscimo antes da alteração das pernas e tratar falhas de aplicação e de SDP.
+
+### Previsão de conversões durante oferta e resposta NG
+
+O patch `12.5.1.31-preflight-ng-codecs.patch` move as cópias dos stores e o plano dos handlers para o daemon candidato. Em `offer` e `answer`, o campo opcional `codec-plan: 1` executa a previsão sob o `master_lock` antes de aplicar a associação do diálogo. A cópia do SDP, os stores e a arena de strings pertencem à previsão. O reuso lê os descritores anteriores pela chave da mídia ativa, com lookup direto fora do cache.
+
+O retorno `codec-plan` usa o escopo `request-media`. Com `status=prepared`, ele contém as quatro classes de conversão afetadas pelas passagens da mensagem. A oferta calcula as rotas que instala do destinatário para o emissor e a resposta calcula as duas direções. Uma rota confirmada que a mensagem não visita permanece visível em `query` com `codec-usage: 1`. Essa distinção será usada para compor o vetor da chamada antes da reserva.
+
+O diagnóstico cobre seções independentes de áudio RTP. `status=unavailable` informa que o contexto exige tratamento adicional, como mídia de vídeo, gateways, renomeação de MID, compartilhamento de uma mídia entre seções, HOLD por endereço zerado e bloqueio DTMF. A previsão descarta o vetor parcial e o NG segue o fluxo normal de sinalização. A reserva vetorial das quatro classes permanece pendente no NG.
+
+Em namespaces isolados, `lab/check-p2-codec-usage.py --plan` conferiu três seções simultâneas, porta zero, HOLD por direção, retomada, troca de branch, DELETE seletivo e ponte G.729. Vídeo em seção posterior, HOLD por endereço zerado e DTMF bloqueado retornaram `unavailable`. O controle executou o mesmo script sem `--plan`. As 16 respostas SDP foram idênticas após normalizar as portas RTP e RTCP dinâmicas, preservando a porta zero. O mesmo binário completou quatro chamadas SIPp com PCMA ↔ G.729 e PCMU ↔ G.729 nas duas variantes da RC.2. Cada ponta recebeu os tons esperados em 20 de 20 janelas.
+
+O teste nativo compilado com UBSan e `halt_on_error=1` passou em 405 verificações upstream e 15 casos locais. Ao instrumentar o daemon, apareceram dois avisos de acesso por ponteiro nulo na inserção de chamadas e um aviso em uma cópia de comprimento zero no bencode. O candidato anterior, construído a partir de `9d05e6c`, reproduziu os mesmos avisos com a previsão desativada. Os logs `ng-codec-preflight-scoped-daemon.log` e `ng-preflight-before-ubsan-daemon.log` preservam a comparação.
+
+| Artefato local em `.worktrees/rtpengine-planner-source` | SHA-256 |
+|---|---|
+| `rtpengine-codec-preflight-release` | `db4c0f6ca576e8ff3ef73e2b4243dfa9ca7aa8b9fa1fcff56ba0430d40de2d79` |
+| `ng-codec-preflight-release.pcap` | `fbb0a20f519ce10de998718282331803d391ba66b36344b5bae113463783222f` |
+| `ng-codec-preflight-release-control.pcap` | `2eb9acc61afb81a3ad13d2405a3f64aff017bcdca66ea60cdfe54bf837e7dc19` |
+| `codec-preflight-verified-test-transcode.log` | `4f00b2f5710b24c3f0ed93e537988483bf24e8c732cc105eff894d36e70a8329` |
+
+### Regressão das transições com o limite por sessão
 
 Execute em Debian 13.7 amd64 com iproute2, Python 3 e o binário lab25.2 extraído. Execute o seguinte a partir da raiz do checkout, em um namespace novo e isolado. O caminho absoluto do binário deve ser informado em `RTPENGINE_BIN`.
 

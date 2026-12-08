@@ -1,0 +1,624 @@
+diff --git a/daemon/call.c b/daemon/call.c
+--- a/daemon/call.c
++++ b/daemon/call.c
+@@ -2480,7 +2480,7 @@
+ }
+ 
+ __attribute__((nonnull(1, 2, 3, 4)))
+-static void codecs_offer_prepare(struct call_media *media, struct call_media *other_media,
++void codecs_offer_prepare(struct call_media *media, struct call_media *other_media,
+ 		struct codec_store *incoming, sdp_ng_flags *flags)
+ {
+ 	ilogs(codec, LOG_DEBUG, "Updating codecs for offerer " STR_FORMAT " #%u",
+@@ -2559,7 +2559,7 @@
+ }
+ 
+ __attribute__((nonnull(1, 2, 3)))
+-static void codecs_answer_prepare(struct call_media *other_media, struct codec_store *incoming,
++void codecs_answer_prepare(struct call_media *other_media, struct codec_store *incoming,
+ 		sdp_ng_flags *flags, bool codec_answer_only)
+ {
+ 	ilogs(codec, LOG_DEBUG, "Updating codecs for answerer " STR_FORMAT " #%u",
+@@ -2946,6 +2946,112 @@
+ 	other_media->bandwidth_as = sp->media_session_as;
+ 	other_media->bandwidth_rr = sp->media_session_rr;
+ 	other_media->bandwidth_rs = sp->media_session_rs;
++}
++
++static bool codec_plan_supported_monologue(struct call_monologue *ml) {
++	return !ml || (!ml->dtmf_delay && !ml->num_dtmf_triggers
++			&& !ML_ISSET(ml, DETECT_DTMF) && !ML_ISSET(ml, INJECT_DTMF)
++			&& dtmf_get_block_mode(ml->call, ml) == BLOCK_DTMF_OFF);
++}
++
++static bool codec_plan_prepare_media(struct call_media *staged, struct call_media *active,
++		struct call_monologue *monologue, call_t *scratch, const struct stream_params *sp,
++		unsigned int index)
++{
++	*staged = (struct call_media) {
++		.call = scratch, .index = index, .type_id = MT_AUDIO, .monologue = monologue,
++	};
++	codec_store_init(&staged->codecs, staged);
++	if (!active)
++		return true;
++	if (active->type_id != MT_AUDIO || active->t38_gateway || MEDIA_ISSET(active, AUDIO_PLAYER)
++			|| MEDIA_ISSET(active, ECHO) || MEDIA_ISSET(active, BLACKHOLE))
++		return false;
++	/* MID changes require reindexing the temporary graph between sections. */
++	if (sp->media_id.len && str_cmp_str(&active->media_id, &sp->media_id))
++		return false;
++
++	staged->protocol = active->protocol;
++	staged->ptime = active->ptime;
++	bf_copy_same(&staged->media_flags, &active->media_flags, MEDIA_FLAG_PTIME_OVERRIDE);
++	return codec_store_snapshot(&staged->codecs, &active->codecs, staged);
++}
++
++bool call_plan_codec_usage(const struct call_dialogue_plan *dialogue, const sdp_streams_q *streams,
++		sdp_ng_flags *flags, struct codec_quota_vector *usage)
++{
++	/* Only project modeled media behavior. Other requests still use normal NG processing. */
++	if (rtpe_config.use_audio_player != UAP_ON_DEMAND
++			|| (flags->audio_player != AP_DEFAULT && flags->audio_player != AP_OFF)
++			|| flags->trickle_ice || flags->media_echo != MEO_DEFAULT || flags->generate_mid
++			|| flags->block_dtmf || flags->inject_dtmf || flags->recording_vsc
++			|| flags->t38_force || flags->t38_decode || flags->t38_stop
++			|| (dialogue->sender && dialogue->sender == dialogue->recipient)
++			|| !codec_plan_supported_monologue(dialogue->sender)
++			|| !codec_plan_supported_monologue(dialogue->recipient))
++		return false;
++
++	call_t scratch = {0};
++	mutex_init(&scratch.buffer_lock);
++	call_buffer_init(&scratch.buffer);
++	struct codec_quota_vector projected = {0};
++	struct call_monologue *active_legs[2] = { dialogue->sender, dialogue->recipient };
++	struct call_monologue staged_legs[2] = {0};
++	GHashTable *mid[2], *used[2];
++	for (unsigned int i = 0; i < 2; i++) {
++		staged_legs[i].call = &scratch;
++		if (active_legs[i])
++			staged_legs[i].tag = active_legs[i]->tag;
++		mid[i] = g_hash_table_new((GHashFunc) str_hash, (GEqualFunc) str_equal);
++		used[i] = g_hash_table_new(g_direct_hash, g_direct_equal);
++	}
++
++	bool ok = true;
++	for (const sdp_streams_list *node = streams->head; node; node = node->next) {
++		const struct stream_params *sp = node->data;
++		if (sp->type_id != MT_AUDIO || !proto_is_rtp(sp->protocol)
++				|| (sp->rtp_endpoint.port && is_addr_unspecified(&sp->rtp_endpoint.address))) {
++			ok = false;
++			break;
++		}
++		struct call_media staged[2] = {0};
++		struct call_media *active[2] = {0};
++		struct codec_store incoming = {0};
++		for (unsigned int i = 0; i < 2; i++) {
++			struct media_selection selected = call_select_media(active_legs[i], sp, 0, mid[i]);
++			active[i] = selected.existing;
++			if ((sp->media_id.len && selected.mid == MEDIA_MID_SKIPPED)
++					|| !g_hash_table_add(used[i], GUINT_TO_POINTER(selected.index))
++					|| !codec_plan_prepare_media(&staged[i], active[i], &staged_legs[i], &scratch,
++							sp, selected.index)) {
++				ok = false;
++				break;
++			}
++		}
++		/* A disabled section will have no forwarding sockets after installation. */
++		if (ok && sp->rtp_endpoint.port) {
++			__update_media_transport(&staged[1], &staged[0], sp, flags);
++			__update_media_ptime(&staged[1], &staged[0], sp, flags);
++			ok = proto_is_rtp(staged[0].protocol) && proto_is_rtp(staged[1].protocol)
++				&& codec_store_snapshot(&incoming, &sp->codecs, NULL)
++				&& codec_plan_section(&projected, staged, active, &incoming, sp, flags);
++		}
++		codec_store_cleanup(&incoming);
++		codec_store_cleanup(&staged[1].codecs);
++		codec_store_cleanup(&staged[0].codecs);
++		if (!ok)
++			break;
++	}
++
++	for (unsigned int i = 0; i < 2; i++) {
++		g_hash_table_destroy(used[i]);
++		g_hash_table_destroy(mid[i]);
++	}
++	call_buffer_free(&scratch.buffer);
++	mutex_destroy(&scratch.buffer_lock);
++	if (ok)
++		*usage = projected;
++	return ok;
+ }
+ 
+ unsigned int proto_num_ports(unsigned int sp_ports, struct call_media *media, sdp_ng_flags *flags,
+diff --git a/daemon/call_interfaces.c b/daemon/call_interfaces.c
+--- a/daemon/call_interfaces.c
++++ b/daemon/call_interfaces.c
+@@ -2055,6 +2055,9 @@
+ 				ilog(LOG_WARN, "Failed to parse 'xmlrpc-callback' address '" STR_FORMAT "'",
+ 						STR_FMT(&s));
+ 			break;
++		case CSH_LOOKUP("codec-plan"):
++			// Consumed by the offer/answer command handler.
++			break;
+ 		default:
+ 			ilog(LOG_WARN, "Unknown dictionary key encountered: '" STR_FORMAT "'", STR_FMT(key));
+ 	}
+@@ -2186,6 +2186,8 @@
+ 		: "Codec transcoding session limit reached";
+ }
+ 
++static void ng_write_codec_vector(bencode_item_t *, const struct codec_quota_vector *);
++
+ static const char *call_offer_answer_ng(ng_buffer *ngbuf, bencode_item_t *input,
+ 		bencode_item_t *output, enum call_opmode opmode, const char* addr,
+ 		const endpoint_t *sin)
+@@ -2289,6 +2291,11 @@
+ 		goto out;
+ 	}
+ 
++	bool want_codec_plan = bencode_dictionary_get_int_str(input, "codec-plan", 0) != 0;
++	struct codec_quota_vector codec_plan;
++	bool has_codec_plan = want_codec_plan && dtmf_get_block_mode(call, NULL) == BLOCK_DTMF_OFF
++		&& call_plan_codec_usage(&dialogue, &streams, &flags, &codec_plan);
++
+ 	if (flags.debug)
+ 		CALL_SET(call, DEBUG);
+ 
+@@ -2386,6 +2392,14 @@
+ 		bencode_dictionary_add_string_len(output, "sdp", chopper->output->str, chopper->output->len);
+ 	if (flags.strict_payloads)
+ 		bencode_dictionary_add_integer(output, "strict-payloads", 1);
++
++	if (want_codec_plan) {
++		bencode_item_t *plan = bencode_dictionary_add_dictionary(output, "codec-plan");
++		bencode_dictionary_add_string(plan, "scope", "request-media");
++		bencode_dictionary_add_string(plan, "status", has_codec_plan ? "prepared" : "unavailable");
++		if (has_codec_plan)
++			ng_write_codec_vector(plan, &codec_plan);
++	}
+ 
+ 	errstr = NULL;
+ out:
+@@ -2860,14 +2874,17 @@
+ 
+ 
+ 
++static void ng_write_codec_vector(bencode_item_t *dict, const struct codec_quota_vector *usage) {
++	bencode_dictionary_add_integer(dict, "pcma-to-g729", usage->units[CODEC_QUOTA_PCMA_TO_G729]);
++	bencode_dictionary_add_integer(dict, "pcmu-to-g729", usage->units[CODEC_QUOTA_PCMU_TO_G729]);
++	bencode_dictionary_add_integer(dict, "g729-to-pcma", usage->units[CODEC_QUOTA_G729_TO_PCMA]);
++	bencode_dictionary_add_integer(dict, "g729-to-pcmu", usage->units[CODEC_QUOTA_G729_TO_PCMU]);
++}
++
+ static void ng_codec_usage(call_t *call, bencode_item_t *output) {
+ 	struct codec_quota_vector usage;
+ 	codec_call_usage(call, &usage);
+-	bencode_item_t *dict = bencode_dictionary_add_dictionary(output, "codec-usage");
+-	bencode_dictionary_add_integer(dict, "pcma-to-g729", usage.units[CODEC_QUOTA_PCMA_TO_G729]);
+-	bencode_dictionary_add_integer(dict, "pcmu-to-g729", usage.units[CODEC_QUOTA_PCMU_TO_G729]);
+-	bencode_dictionary_add_integer(dict, "g729-to-pcma", usage.units[CODEC_QUOTA_G729_TO_PCMA]);
+-	bencode_dictionary_add_integer(dict, "g729-to-pcmu", usage.units[CODEC_QUOTA_G729_TO_PCMU]);
++	ng_write_codec_vector(bencode_dictionary_add_dictionary(output, "codec-usage"), &usage);
+ }
+ 
+ const char *call_query_ng(bencode_item_t *input, bencode_item_t *output) {
+diff --git a/daemon/codec.c b/daemon/codec.c
+--- a/daemon/codec.c
++++ b/daemon/codec.c
+@@ -6009,3 +6009,381 @@
+ void codec_timers_launch(void) {
+ 	timerthread_launch(&codec_timers_thread, rtpe_config.scheduling, rtpe_config.priority, "codec timer");
+ }
++
++static rtp_payload_type *codec_snapshot_payload(const rtp_payload_type *src) {
++	rtp_payload_type *copy = g_slice_alloc(sizeof(*copy));
++	*copy = *src;
++	copy->prefs_link = NULL;
++	copy->rtcp_fb = (GQueue) G_QUEUE_INIT;
++	for (const GList *entry = src->rtcp_fb.head; entry; entry = entry->next)
++		g_queue_push_tail(&copy->rtcp_fb, str_dup(entry->data));
++
++	str *fields[] = {
++		&copy->encoding, &copy->encoding_parameters, &copy->encoding_with_params,
++		&copy->encoding_with_full_params, &copy->format_parameters, &copy->codec_opts,
++	};
++	for (size_t i = 0; i < G_N_ELEMENTS(fields); i++) {
++		if (fields[i]->s)
++			str_init_dup_str(fields[i], fields[i]);
++	}
++	return copy;
++}
++
++/* The caller keeps src stable. The result owns its payloads, but borrows media
++ * and the codec definitions. An invalid index leaves dst unchanged.
++ */
++bool codec_store_snapshot(struct codec_store *dst, const struct codec_store *src,
++		struct call_media *media) {
++	if (dst == src)
++		return false;
++
++	struct codec_store copy = {0};
++	codec_store_init(&copy, media);
++	g_autoptr(GHashTable) payloads = g_hash_table_new(g_direct_hash, g_direct_equal);
++	for (const rtp_pt_list *entry = src->codec_prefs.head; entry; entry = entry->next) {
++		rtp_payload_type *pt = entry->data;
++		if (!pt || pt->prefs_link != entry || g_hash_table_contains(payloads, pt))
++			goto fail;
++		rtp_payload_type *clone = codec_snapshot_payload(pt);
++		t_queue_push_tail(&copy.codec_prefs, clone);
++		clone->prefs_link = copy.codec_prefs.tail;
++		g_hash_table_insert(payloads, pt, clone);
++		if (entry == src->supp_link)
++			copy.supp_link = clone->prefs_link;
++	}
++	if (src->supp_link && !copy.supp_link)
++		goto fail;
++
++	GHashTableIter iter;
++	void *key, *value;
++	if (src->codecs.ht) {
++		g_hash_table_iter_init(&iter, src->codecs.ht);
++		while (g_hash_table_iter_next(&iter, &key, &value)) {
++			rtp_payload_type *clone = g_hash_table_lookup(payloads, value);
++			if (value && !clone)
++				goto fail;
++			t_hash_table_insert(copy.codecs, key, clone);
++		}
++	}
++	else
++		codecs_ht_destroy_ptr(&copy.codecs);
++
++	if (src->codec_names.ht) {
++		g_hash_table_iter_init(&iter, src->codec_names.ht);
++		while (g_hash_table_iter_next(&iter, &key, &value)) {
++			GQueue *numbers = value;
++			if (!numbers)
++				goto fail;
++			t_hash_table_insert(copy.codec_names, str_dup(key), g_queue_copy(numbers));
++		}
++	}
++	else
++		codec_names_ht_destroy_ptr(&copy.codec_names);
++
++#ifdef WITH_TRANSCODING
++	if (src->tracker) {
++		copy.tracker->all_touched = src->tracker->all_touched;
++		g_hash_table_iter_init(&iter, src->tracker->touched);
++		while (g_hash_table_iter_next(&iter, &key, &value))
++			g_hash_table_insert(copy.tracker->touched, key, value);
++	}
++	else
++		codec_tracker_destroy(&copy.tracker);
++#endif
++	copy.strip_all = src->strip_all;
++	copy.strip_full = src->strip_full;
++	codec_store_cleanup(dst);
++	*dst = copy;
++	return true;
++
++fail:
++	codec_store_cleanup(&copy);
++	return false;
++}
++
++#ifdef WITH_TRANSCODING
++struct codec_direction_entry {
++	struct codec_answer_payload answer;
++	rtp_payload_type *source;
++	int raw_dtmf;
++	bool player;
++	bool detect_pcm_dtmf;
++};
++
++struct codec_direction_plan {
++	struct codec_store receiver;
++	struct codec_store sink;
++	GHashTable *routes;
++	GHashTable *inactive;
++	bool transcoding;
++};
++
++static void codec_direction_entry_free(void *ptr) {
++	struct codec_direction_entry *entry = ptr;
++	payload_type_destroy(&entry->answer.destination);
++	payload_type_destroy(&entry->source);
++	g_free(entry);
++}
++
++static void codec_direction_plan_clear(struct codec_direction_plan *plan) {
++	g_clear_pointer(&plan->routes, g_hash_table_destroy);
++	g_clear_pointer(&plan->inactive, g_hash_table_destroy);
++	codec_store_cleanup(&plan->receiver);
++	codec_store_cleanup(&plan->sink);
++	plan->transcoding = false;
++}
++
++static void codec_direction_prepare_transcode(struct codec_direction_entry *entry,
++		const struct codec_handler *previous, const rtp_payload_type *source,
++		const struct codec_handler_route *route, bool player)
++{
++	const rtp_payload_type *requested = route->destination;
++	int dtmf = !player && route->dtmf ? route->dtmf->payload_type : -1;
++	int cn = !player && route->cn ? route->cn->payload_type : -1;
++	int (*decode)(decoder_t *, AVFrame *, void *, void *) = player
++		? packet_decoded_audio_player : packet_decoded_fifo;
++	bool reuse = codec_transcoder_reusable(previous, requested, dtmf, route->detect_pcm_dtmf, cn, decode);
++	rtp_payload_type *destination;
++	if (reuse)
++		destination = codec_snapshot_payload(&previous->dest_pt);
++	else {
++		destination = g_slice_new0(rtp_payload_type);
++		codec_transcoder_destination(destination, requested, source);
++	}
++	if (entry->answer.destination)
++		payload_type_free(entry->answer.destination);
++	entry->answer = (struct codec_answer_payload) {
++		.destination = destination,
++		.cn_payload_type = cn,
++		.dtmf_payload_type = dtmf == -1 && route->real_dtmf ? route->real_dtmf->payload_type : dtmf,
++	};
++	entry->player = player;
++	entry->detect_pcm_dtmf = route->detect_pcm_dtmf;
++	entry->raw_dtmf = dtmf;
++}
++
++/* The caller holds the real call lock and passes an empty plan and the initial policy.
++ * Stores and output descriptors belong to the plan. Handler lookups are read-only.
++ */
++static bool codec_direction_plan_build_after(struct codec_direction_plan *plan,
++		struct call_media *receiver, struct call_media *sink, struct codec_route_policy policy,
++		const struct codec_direction_plan *pending, struct call_media *active_source,
++		struct call_media *active_sink)
++{
++	if (plan->routes || !receiver->monologue || !sink->monologue
++			|| !proto_is_rtp(receiver->protocol) || !proto_is_rtp(sink->protocol))
++		return false;
++	if (!codec_store_snapshot(&plan->receiver, &receiver->codecs, receiver)
++			|| !codec_store_snapshot(&plan->sink, &sink->codecs, sink))
++		goto fail;
++
++	plan->routes = g_hash_table_new_full(g_direct_hash, g_direct_equal, NULL, codec_direction_entry_free);
++	plan->inactive = g_hash_table_new_full(g_direct_hash, g_direct_equal, NULL, codec_direction_entry_free);
++	policy.sink = &plan->sink;
++	policy.preferred = NULL;
++	policy.supplemental_sinks = codec_prepare_list(&plan->sink, sink, &policy.preferred);
++	policy.supplemental_recvs = codec_prepare_list(&plan->receiver, receiver, NULL);
++	bool valid = true;
++	for (rtp_pt_list *node = plan->receiver.codec_prefs.head; node; node = node->next) {
++		rtp_payload_type *pt = node->data;
++		void *key = GINT_TO_POINTER(pt->payload_type);
++		if (g_hash_table_contains(plan->routes, key)) {
++			valid = false;
++			break;
++		}
++		const struct codec_handler *previous = NULL;
++		struct codec_handler view = {0};
++		const struct codec_direction_entry *planned = pending && pending->routes
++			? g_hash_table_lookup(pending->routes, key) : NULL;
++		if (!planned && pending && pending->inactive)
++			planned = g_hash_table_lookup(pending->inactive, key);
++		if (planned) {
++			view.source_pt = *planned->source;
++			view.dest_pt = *planned->answer.destination;
++			view.transcoder = !planned->answer.passthrough;
++			view.handler_func = planned->source->codec_def && planned->source->codec_def->dtmf
++				? handler_func_dtmf : handler_func_transcode;
++			view.packet_decoded = planned->player ? packet_decoded_audio_player : packet_decoded_fifo;
++			view.dtmf_payload_type = planned->raw_dtmf;
++			view.cn_payload_type = planned->answer.cn_payload_type;
++			view.pcm_dtmf_detect = planned->detect_pcm_dtmf;
++			previous = &view;
++		}
++		else if (active_source && active_sink && t_hash_table_is_set(active_source->codec_handlers))
++			previous = codec_handler_lookup(active_source->codec_handlers, pt->payload_type, active_sink);
++		if (previous && !rtp_payload_type_eq_exact(pt, &previous->source_pt))
++			previous = NULL;
++		g_autoptr(rtp_payload_type) new_source = previous ? NULL : rtp_payload_type_dup(pt);
++		const rtp_payload_type *source = previous ? &previous->source_pt : new_source;
++		struct codec_handler_route route = codec_plan_handler_route(pt, &policy);
++		struct codec_direction_entry *entry = g_new0(struct codec_direction_entry, 1);
++		entry->source = codec_snapshot_payload(source);
++		g_hash_table_insert(plan->routes, key, entry);
++		if (!route.destination) {
++			entry->answer = (struct codec_answer_payload) {
++				.destination = rtp_payload_type_dup(source),
++				.dtmf_payload_type = route.dtmf ? route.dtmf->payload_type : -1,
++				.cn_payload_type = route.cn ? route.cn->payload_type : -1,
++				.passthrough = true,
++			};
++			continue;
++		}
++		if (!codec_def_supported(source->codec_def) || !codec_def_supported(route.destination->codec_def)) {
++			valid = false;
++			break;
++		}
++		rtp_payload_type *reverse = t_hash_table_lookup(plan->sink.codecs,
++				GINT_TO_POINTER(route.destination->payload_type));
++		if (reverse) {
++			if (!route.destination->bitrate)
++				route.destination->bitrate = reverse->bitrate;
++			if (!route.destination->codec_opts.len) {
++				str_free_dup(&route.destination->codec_opts);
++				str_init_dup_str(&route.destination->codec_opts, &reverse->codec_opts);
++			}
++		}
++		codec_direction_prepare_transcode(entry, previous, source, &route, policy.use_player);
++		plan->transcoding = true;
++	}
++	g_hash_table_destroy(policy.supplemental_recvs);
++	g_hash_table_destroy(policy.supplemental_sinks);
++	if (!valid)
++		goto fail;
++	if (!plan->transcoding)
++		return true;
++
++	for (rtp_pt_list *node = plan->receiver.codec_prefs.head; node; ) {
++		rtp_payload_type *pt = node->data;
++		void *key = GINT_TO_POINTER(pt->payload_type);
++		struct codec_direction_entry *entry = g_hash_table_lookup(plan->routes, key);
++		if (!codec_def_supported(pt->codec_def)) {
++			g_hash_table_steal(plan->routes, key);
++			g_hash_table_insert(plan->inactive, key, entry);
++			codec_touched(&plan->receiver, pt);
++			node = __codec_store_delete_link(node, &plan->receiver);
++			continue;
++		}
++		if (entry->answer.passthrough && policy.use_player && policy.preferred
++				&& codec_def_supported(entry->answer.destination->codec_def)) {
++			/* The live post-pass starts from a freshly assigned passthrough handler. */
++			struct codec_handler_route player_route = { .destination = policy.preferred };
++			codec_direction_prepare_transcode(entry, NULL, entry->source, &player_route, true);
++		}
++		node = node->next;
++	}
++	return true;
++
++fail:
++	codec_direction_plan_clear(plan);
++	return false;
++}
++
++static struct codec_answer_payload codec_direction_plan_resolve(int pt, void *context) {
++	struct codec_direction_plan *plan = context;
++	struct codec_direction_entry *entry = g_hash_table_lookup(plan->routes, GINT_TO_POINTER(pt));
++	return entry ? entry->answer : (struct codec_answer_payload) {0};
++}
++
++static void codec_direction_retain_inactive(struct codec_direction_plan *next, GHashTable *previous) {
++	if (!previous)
++		return;
++	GHashTableIter iter;
++	void *key, *entry;
++	g_hash_table_iter_init(&iter, previous);
++	while (g_hash_table_iter_next(&iter, &key, &entry)) {
++		if (g_hash_table_contains(next->routes, key) || g_hash_table_contains(next->inactive, key))
++			continue;
++		g_hash_table_iter_steal(&iter);
++		g_hash_table_insert(next->inactive, key, entry);
++	}
++}
++
++static bool codec_plan_pass(struct codec_direction_plan *pending, struct call_media *source,
++		struct call_media *sink, const sdp_ng_flags *flags, bool asymmetric,
++		struct call_media *active_source, struct call_media *active_sink)
++{
++	struct codec_direction_plan next = {0};
++	if (!codec_direction_plan_build_after(&next, source, sink, (struct codec_route_policy) {
++			.flags = flags,
++			.allow_asymmetric = asymmetric,
++			.ptime_override = MEDIA_ISSET(source, PTIME_OVERRIDE) || MEDIA_ISSET(sink, PTIME_OVERRIDE),
++	}, pending, active_source, active_sink))
++		return false;
++
++	codec_store_cleanup(&source->codecs);
++	codec_store_cleanup(&sink->codecs);
++	source->codecs = next.receiver;
++	sink->codecs = next.sink;
++	ZERO(next.receiver);
++	ZERO(next.sink);
++	codec_direction_retain_inactive(&next, pending->routes);
++	codec_direction_retain_inactive(&next, pending->inactive);
++	codec_direction_plan_clear(pending);
++	*pending = next;
++	return true;
++}
++
++static void codec_plan_add_usage(struct codec_quota_vector *usage, struct codec_direction_plan *plan) {
++	GHashTableIter iter;
++	void *value;
++	unsigned int classes = 0;
++	g_hash_table_iter_init(&iter, plan->routes);
++	while (g_hash_table_iter_next(&iter, NULL, &value)) {
++		const struct codec_direction_entry *entry = value;
++		if (!entry->answer.passthrough && entry->source->codec_def && entry->answer.destination->codec_def)
++			classes |= codec_quota_conversion_class(entry->source->codec_def->rtpname,
++					entry->answer.destination->codec_def->rtpname);
++	}
++	for (unsigned int i = CODEC_QUOTA_PCMA_TO_G729; i < CODEC_QUOTA_CLASSES; i++)
++		usage->units[i] += !!(classes & (1U << i));
++}
++#endif
++
++/* Work stores are owned by the caller. The active pair is only a reuse reference. */
++bool codec_plan_section(struct codec_quota_vector *usage, struct call_media *staged,
++		struct call_media *active[2], struct codec_store *incoming,
++		const struct stream_params *sp, sdp_ng_flags *flags)
++{
++#ifdef WITH_TRANSCODING
++	struct codec_direction_plan from_sender = {0}, from_recipient = {0};
++	struct call_media *sender = &staged[0], *recipient = &staged[1];
++	bool asymmetric = !!flags->allow_asymmetric_codecs;
++	bool ok = false;
++
++	if (flags->opmode == OP_OFFER) {
++		codecs_offer_prepare(recipient, sender, incoming, flags);
++		if (!codec_plan_pass(&from_recipient, recipient, sender, flags, asymmetric, active[1], active[0]))
++			goto out;
++		codec_tracker_update(&recipient->codecs, incoming);
++		if (!codec_plan_pass(&from_recipient, recipient, sender, flags, asymmetric, active[1], active[0]))
++			goto out;
++	}
++	else {
++		bool filter = active[0] && active[0]->streams.length && sp->rtp_endpoint.port;
++		codecs_answer_prepare(sender, incoming, flags, filter);
++		if (!codec_plan_pass(&from_sender, sender, recipient, NULL, asymmetric, active[0], active[1]))
++			goto out;
++		codec_store_answer_working(&recipient->codecs, &sender->codecs, flags,
++				(struct codec_store_args) { .allow_asymmetric = asymmetric },
++				NULL, codec_direction_plan_resolve, &from_sender);
++		if (!codec_plan_pass(&from_recipient, recipient, sender, flags, asymmetric, active[1], active[0]))
++			goto out;
++		codec_tracker_update(&recipient->codecs, NULL);
++		codec_tracker_update(&sender->codecs, NULL);
++		if (!codec_plan_pass(&from_recipient, recipient, sender, flags, asymmetric, active[1], active[0])
++				|| !codec_plan_pass(&from_sender, sender, recipient, NULL, asymmetric, active[0], active[1]))
++			goto out;
++		if (bf_isset(&sp->sp_flags, SP_FLAG_SEND))
++			codec_plan_add_usage(usage, &from_sender);
++	}
++	if (bf_isset(&sp->sp_flags, SP_FLAG_RECV))
++		codec_plan_add_usage(usage, &from_recipient);
++	ok = true;
++out:
++	codec_direction_plan_clear(&from_sender);
++	codec_direction_plan_clear(&from_recipient);
++	return ok;
++#else
++	return false;
++#endif
++}
+diff --git a/include/call.h b/include/call.h
+--- a/include/call.h
++++ b/include/call.h
+@@ -834,6 +834,10 @@
+ 		const str *fromtag,
+ 		const str *totag,
+ 		const str *viabranch);
++struct call_dialogue_plan;
++struct codec_quota_vector;
++bool call_plan_codec_usage(const struct call_dialogue_plan *, const sdp_streams_q *,
++		sdp_ng_flags *, struct codec_quota_vector *);
+ struct call_monologue *call_get_monologue(call_t *call, const str *fromtag);
+ struct call_monologue *call_get_or_create_monologue(call_t *call, const str *fromtag);
+ call_t *call_get(const str *callid);
+diff --git a/include/codec.h b/include/codec.h
+--- a/include/codec.h
++++ b/include/codec.h
+@@ -16,6 +16,15 @@
+ struct codec_handler;
+ struct codec_quota_vector;
+ 
++struct codec_store;
++struct stream_params;
++
++/* A snapshot owns its copied payloads and borrows its destination media. */
++bool codec_store_snapshot(struct codec_store *, const struct codec_store *, struct call_media *);
++void codecs_offer_prepare(struct call_media *, struct call_media *, struct codec_store *, sdp_ng_flags *);
++void codecs_answer_prepare(struct call_media *, struct codec_store *, sdp_ng_flags *, bool filter_offer);
++bool codec_plan_section(struct codec_quota_vector *, struct call_media *staged,
++		struct call_media *active[2], struct codec_store *, const struct stream_params *, sdp_ng_flags *);
+ /* Read the installed RTP graph with the call master lock held in writing. */
+ void codec_call_usage(const call_t *, struct codec_quota_vector *);
+ struct media_packet;
