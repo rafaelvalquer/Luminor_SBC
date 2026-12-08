@@ -183,6 +183,25 @@ A primeira execução interrompeu a comparação na oferta PCMA → G.729. O alv
 
 Esses casos usam uma linha RTP de áudio por perna, com player e injeção DTMF inativos. A integração do planejador ao NG, a estimativa de alternativas e encoders compartilhados em chamadas com vários payloads e a reserva atômica seguem pendentes.
 
+### Aquisição e liberação do vetor de quota
+
+O patch `12.5.1.31-reserve-codec-quota-vector.patch` introduz o pool por processo com cinco dimensões. O contador de sessões já usado pelo NG ocupa uma dimensão e as quatro conversões G.711/G.729 ocupam as demais. Durante a negociação, o pool mantém em cada dimensão o máximo entre a cobrança confirmada e a pedida. A análise de capacidade termina sob o mesmo mutex antes da primeira alteração. O commit devolve a sobra da cobrança antiga e o abort devolve os incrementos. A liberação final é idempotente e inclui as unidades pendentes.
+
+O chamador serializa cada reserva com o `master_lock` em escrita durante a operação, ou com acesso exclusivo à chamada antes da publicação e no destrutor. O mutex do pool é interno e protege os cinco contadores em conjunto. A reserva permanece associada ao seu pool até a liberação, mesmo após um abort que zere a cobrança. Um limite reduzido permite diminuir cobranças antigas. A comparação pela capacidade restante evita overflow também em `UINT64_MAX`.
+
+O executável com UBSan concluiu 404 verificações upstream e doze fixtures. Duas threads disputaram as mesmas duas classes e uma terceira adquiriu uma classe independente. Passaram o rollback com a reserva anterior retida, a recusa na última classe sem alteração parcial e a readmissão após liberação. O teste também cobriu limite zero, o maior contador representável e teardown de uma reserva ainda pendente.
+
+O candidato foi executado em namespaces Debian 13 amd64 isolados. O P0 G.729 com módulos OpenSIPS lab26 confirmou 503 em saturação, preservação da chamada em conversão e da ponte existente e readmissão após CANCEL e timeout. O capturador confirmou o DELETE NG do CANCEL e os tons de áudio. O ensaio de transições NG confirmou dez pacotes por ponta em bridge, conversão e retorno a bridge. A primeira tentativa SIP parou por falta dos headers do gerador de tom. A repetição utilizou os headers da imagem de compilação e a biblioteca Debian do contêiner de execução.
+
+| Evidência privada em `.worktrees/rtpengine-planner-source` | SHA-256 |
+| --- | --- |
+| `rtpengine-codec-quota-sip` | `9b17bd26d85b6fadd30919476f50ac716306be443f4e0c75924615a8d562dc95` |
+| `codec-quota-vector-test-transcode.log` | `a1940945e6acfb64d5baea13cf89e3ef02665950634635802d60e9c035a4219f` |
+| `vector-sip-complete/call.pcap` | `971c70a087190a89f9701c6c05629f26e64414961b4a7417845d71d73f9cd7f5` |
+| `ng-vector-quota.pcap` | `013f5e6be0e28ac00716f56e4eabdf3754729504240242175193a4948a237f71` |
+
+O caminho NG só fornece unidades da dimensão de sessão neste checkpoint. As conversões direcionais ainda precisam entrar no pool pelo plano da negociação. A revisão independente apontou o rollback legado e a falha de reescrita SDP após instalação de mídia como pontos que precisam de tratamento na integração. O ensaio NG registrou novamente a retenção da unidade antiga após retornar a bridge e a falta de cobrança da conversão implícita.
+
 Execute em Debian 13.7 amd64 com iproute2, Python 3 e o binário lab25.2 extraído. Execute o seguinte a partir da raiz do checkout, em um namespace novo e isolado. O caminho absoluto do binário deve ser informado em `RTPENGINE_BIN`.
 
 ```bash

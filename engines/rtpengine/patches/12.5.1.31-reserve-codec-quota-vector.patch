@@ -1,0 +1,256 @@
+diff --git a/daemon/Makefile b/daemon/Makefile
+--- a/daemon/Makefile
++++ b/daemon/Makefile
+@@ -97,7 +97,7 @@
+ 		bencode.c cookie_cache.c udp_listener.c control_ng_flags_parser.c control_ng.strhash.c sdp.strhash.c stun.c rtcp.c \
+ 		crypto.c rtp.c call_interfaces.strhash.c dtls.c log.c cli.c graphite.c ice.c \
+ 		media_socket.c homer.c recording.c statistics.c cdr.c ssrc.c iptables.c tcp_listener.c \
+-		codec.c load.c dtmf.c timerthread.c media_player.c jitter_buffer.c t38.c websocket.c \
++		codec.c codec_quota.c load.c dtmf.c timerthread.c media_player.c jitter_buffer.c t38.c websocket.c \
+ 		mqtt.c janus.strhash.c audio_player.c
+ ifneq ($(without_nftables),yes)
+ SRCS+=		nftables.c
+diff --git a/daemon/call.c b/daemon/call.c
+--- a/daemon/call.c
++++ b/daemon/call.c
+@@ -4050,30 +4050,30 @@
+ 	g_slice_free1(sizeof(*m), m);
+ }
+ 
+-static int codec_transcoding_sessions;
+-
+-/* The caller is private or locked for writing, so it can own only one slot. */
++static struct codec_quota codec_transcoding_quota;
++
++bool call_has_codec_transcoding_reservation(const call_t *call) {
++	return call->codec_transcoding.committed.units[CODEC_QUOTA_SESSION] != 0;
++}
++
++/* Call is private or locked for writing. This path reserves the legacy session unit. */
+ bool call_reserve_codec_transcoding(call_t *call) {
+-	int active;
+ 	int limit = rtpe_config.max_codec_transcoding_sessions;
+-
+-	if (limit < 0 || call->codec_transcoding_reserved)
++	if (limit < 0 || call_has_codec_transcoding_reservation(call))
+ 		return true;
+-	do {
+-		active = g_atomic_int_get(&codec_transcoding_sessions);
+-		if (active >= limit)
+-			return false;
+-	} while (!g_atomic_int_compare_and_exchange(&codec_transcoding_sessions, active, active + 1));
+-
+-	call->codec_transcoding_reserved = true;
++
++	struct codec_quota_vector limits = { .units = { [CODEC_QUOTA_SESSION] = (uint64_t) limit } };
++	struct codec_quota_vector requested = call->codec_transcoding.committed;
++	requested.units[CODEC_QUOTA_SESSION] = 1;
++	if (!codec_quota_begin(&codec_transcoding_quota, &call->codec_transcoding, &limits, requested))
++		return false;
++
++	codec_quota_finish(&call->codec_transcoding, true);
+ 	return true;
+ }
+ 
+ void call_release_codec_transcoding(call_t *call) {
+-	if (call->codec_transcoding_reserved) {
+-		call->codec_transcoding_reserved = false;
+-		g_atomic_int_add(&codec_transcoding_sessions, -1);
+-	}
++	codec_quota_release(&call->codec_transcoding);
+ }
+ 
+ static void __call_free(void *p) {
+diff --git a/daemon/call_interfaces.c b/daemon/call_interfaces.c
+--- a/daemon/call_interfaces.c
++++ b/daemon/call_interfaces.c
+@@ -2274,7 +2274,7 @@
+ 	if (call->codec_transcoding_failed)
+ 		goto out;
+ 
+-	bool reserved_here = requires_codec_slot && !call->codec_transcoding_reserved;
++	bool reserved_here = requires_codec_slot && !call_has_codec_transcoding_reservation(call);
+ 	if (reserved_here && !call_reserve_codec_transcoding(call)) {
+ 		errstr = codec_transcoding_load_limit(&flags);
+ 		goto out;
+diff --git a/daemon/codec_quota.c b/daemon/codec_quota.c
+new file mode 100644
+--- /dev/null
++++ b/daemon/codec_quota.c
+@@ -0,0 +1,70 @@
++#include "codec_quota.h"
++
++bool codec_quota_begin(struct codec_quota *pool, struct codec_quota_reservation *reservation,
++		const struct codec_quota_vector *limits, struct codec_quota_vector requested)
++{
++	if (reservation->pending || (reservation->pool && reservation->pool != pool))
++		return false;
++
++	struct codec_quota_vector extra = {0};
++	g_mutex_lock(&pool->lock);
++	for (unsigned int i = 0; i < CODEC_QUOTA_CLASSES; i++) {
++		uint64_t committed = reservation->committed.units[i];
++		if (requested.units[i] <= committed)
++			continue;
++
++		uint64_t used = pool->used.units[i];
++		uint64_t limit = limits->units[i];
++		extra.units[i] = requested.units[i] - committed;
++		if (used > limit || extra.units[i] > limit - used) {
++			g_mutex_unlock(&pool->lock);
++			return false;
++		}
++	}
++
++	for (unsigned int i = 0; i < CODEC_QUOTA_CLASSES; i++)
++		pool->used.units[i] += extra.units[i];
++	g_mutex_unlock(&pool->lock);
++
++	reservation->pool = pool;
++	reservation->requested = requested;
++	reservation->pending = true;
++	return true;
++}
++
++/* The pool holds the maximum of the previous and requested charge in each class. */
++static void codec_quota_reduce(struct codec_quota_reservation *reservation,
++		const struct codec_quota_vector *retained)
++{
++	struct codec_quota *pool = reservation->pool;
++	g_mutex_lock(&pool->lock);
++	for (unsigned int i = 0; i < CODEC_QUOTA_CLASSES; i++) {
++		uint64_t held = reservation->committed.units[i];
++		if (reservation->pending && held < reservation->requested.units[i])
++			held = reservation->requested.units[i];
++
++		uint64_t released = held - retained->units[i];
++		g_assert(pool->used.units[i] >= released);
++		pool->used.units[i] -= released;
++	}
++	g_mutex_unlock(&pool->lock);
++}
++
++void codec_quota_finish(struct codec_quota_reservation *reservation, bool commit) {
++	if (!reservation->pending)
++		return;
++
++	const struct codec_quota_vector *retained = commit ? &reservation->requested : &reservation->committed;
++	codec_quota_reduce(reservation, retained);
++	reservation->committed = *retained;
++	reservation->requested = (struct codec_quota_vector) {0};
++	reservation->pending = false;
++}
++
++void codec_quota_release(struct codec_quota_reservation *reservation) {
++	if (!reservation->pool)
++		return;
++
++	codec_quota_reduce(reservation, &(const struct codec_quota_vector) {0});
++	*reservation = (struct codec_quota_reservation) {0};
++}
+diff --git a/include/call.h b/include/call.h
+--- a/include/call.h
++++ b/include/call.h
+@@ -3,6 +3,7 @@
+ 
+ /* XXX split everything into call_signalling.[ch] and call_packets.[ch] or w/e */
+ 
++#include "codec_quota.h"
+ #include <glib-object.h>
+ #include <sys/types.h>
+ #include <glib.h>
+@@ -743,7 +744,7 @@
+ 	 * and during RTP packets handling acquire a read-lock.
+ 	 */
+ 	rwlock_t		master_lock;
+-	bool			codec_transcoding_reserved; /* protected by master_lock */
++	struct codec_quota_reservation codec_transcoding; /* protected by master_lock */
+ 	bool			codec_transcoding_failed; /* protected by master_lock */
+ 
+ 	/* everything below is protected by the master_lock */
+@@ -826,6 +827,7 @@
+ 
+ call_t *call_get_or_create(const str *callid, bool exclusive);
+ call_t *call_get_or_create_codec_transcoding(const str *callid, bool *limited, bool *created);
++bool call_has_codec_transcoding_reservation(const call_t *call);
+ bool call_reserve_codec_transcoding(call_t *call);
+ void call_release_codec_transcoding(call_t *call);
+ call_t *call_get_opmode(const str *callid, enum call_opmode opmode);
+diff --git a/include/codec_quota.h b/include/codec_quota.h
+new file mode 100644
+--- /dev/null
++++ b/include/codec_quota.h
+@@ -0,0 +1,43 @@
++#ifndef RTPENGINE_CODEC_QUOTA_H
++#define RTPENGINE_CODEC_QUOTA_H
++
++#include <glib.h>
++#include <stdbool.h>
++#include <stdint.h>
++
++enum codec_quota_class {
++	CODEC_QUOTA_SESSION,
++	CODEC_QUOTA_PCMA_TO_G729,
++	CODEC_QUOTA_PCMU_TO_G729,
++	CODEC_QUOTA_G729_TO_PCMA,
++	CODEC_QUOTA_G729_TO_PCMU,
++	CODEC_QUOTA_CLASSES,
++};
++
++struct codec_quota_vector {
++	uint64_t units[CODEC_QUOTA_CLASSES];
++};
++
++struct codec_quota {
++	GMutex lock;
++	struct codec_quota_vector used;
++};
++
++/* Zero-initialize each reservation and serialize its lifecycle externally.
++ * One caller holds the call write lock (or owns a private call) from begin
++ * through finish. The pool must outlive its reservations.
++ */
++struct codec_quota_reservation {
++	struct codec_quota *pool;
++	struct codec_quota_vector committed;
++	struct codec_quota_vector requested;
++	bool pending;
++};
++
++/* UINT64_MAX means unlimited within the counter's representable range. */
++bool codec_quota_begin(struct codec_quota *, struct codec_quota_reservation *,
++		const struct codec_quota_vector *limits, struct codec_quota_vector requested);
++void codec_quota_finish(struct codec_quota_reservation *, bool commit);
++void codec_quota_release(struct codec_quota_reservation *);
++
++#endif
+diff --git a/t/Makefile b/t/Makefile
+--- a/t/Makefile
++++ b/t/Makefile
+@@ -83,7 +83,7 @@
+ SRCS+=		test-amr-decode.c test-amr-encode.c
+ endif
+ LIBSRCS+=	codeclib.strhash.c resample.c socket.c streambuf.c dtmflib.c poller.c bufferpool.c
+-DAEMONSRCS+=	control_ng_flags_parser.c codec.c call.c ice.c kernel.c media_socket.c stun.c bencode.c \
++DAEMONSRCS+=	control_ng_flags_parser.c codec.c codec_quota.c call.c ice.c kernel.c media_socket.c stun.c bencode.c \
+ 		dtls.c recording.c statistics.c rtcp.c redis.c iptables.c graphite.c \
+ 		cookie_cache.c udp_listener.c homer.c load.c cdr.c dtmf.c timerthread.c \
+ 		media_player.c jitter_buffer.c t38.c tcp_listener.c mqtt.c websocket.c cli.c \
+@@ -233,7 +233,7 @@
+ 
+ aead-aes-crypt:	aead-aes-crypt.o $(COMMONOBJS) crypto.o
+ 
+-test-stats:	test-stats.o $(COMMONOBJS) codeclib.strhash.o resample.o codec.o ssrc.o call.o ice.o helpers.o \
++test-stats:	test-stats.o $(COMMONOBJS) codeclib.strhash.o resample.o codec.o codec_quota.o ssrc.o call.o ice.o helpers.o \
+ 	kernel.o media_socket.o stun.o bencode.o socket.o poller.o dtls.o recording.o statistics.o \
+ 	rtcp.o redis.o iptables.o graphite.o call_interfaces.strhash.o sdp.strhash.o rtp.o crypto.o \
+ 	control_ng_flags_parser.o control_ng.strhash.o graphite.o \
+@@ -242,7 +242,7 @@
+ 	websocket.o cli.o mvr2s_x64_avx2.o mvr2s_x64_avx512.o audio_player.o mix_buffer.o \
+ 	mix_in_x64_avx2.o mix_in_x64_sse2.o mix_in_x64_avx512bw.o bufferpool.o uring.o
+ 
+-test-transcode:	test-transcode.o $(COMMONOBJS) codeclib.strhash.o resample.o codec.o ssrc.o call.o ice.o helpers.o \
++test-transcode:	test-transcode.o $(COMMONOBJS) codeclib.strhash.o resample.o codec.o codec_quota.o ssrc.o call.o ice.o helpers.o \
+ 	kernel.o media_socket.o stun.o bencode.o socket.o poller.o dtls.o recording.o statistics.o \
+ 	rtcp.o redis.o iptables.o graphite.o call_interfaces.strhash.o sdp.strhash.o rtp.o crypto.o \
+ 	control_ng_flags_parser.o control_ng.strhash.o \
