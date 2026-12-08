@@ -15,9 +15,10 @@ import (
 const metricsTokenPrefix = "luminor-metrics-"
 const systemMetricsTokenPrefix = "luminor-system-metrics-"
 const sipMetricsTokenPrefix = "luminor-sip-metrics-"
+const collectionMetricsTokenPrefix = "luminor-collection-metrics-"
 
 type scrapeCredentials struct {
-	media, system, sip *metricsCredential
+	media, system, sip, collection *metricsCredential
 }
 
 type metricsCredential struct {

@@ -199,6 +199,8 @@ func routes(client *http.Client, store auth.Store, shutdown context.Context, col
 	})
 	linuxScrape := linuxMetrics(client)
 	router.Get("/api/v1/system/metrics", collectors.system.allowScrape(linuxScrape, networkPermission(linuxScrape)))
+	collectionScrape := collectionMetrics(client)
+	router.Get("/api/v1/system/collection/metrics", collectors.collection.allowScrape(collectionScrape, requirePermission(store, "system:read")(collectionScrape)))
 	mediaPermission := requirePermission(store, "media:read")
 	mediaRead := router.With(mediaPermission)
 	scrape := mediaMetrics(client)
@@ -303,6 +305,11 @@ func main() {
 		slog.Error("could not load SIP metrics credential")
 		os.Exit(1)
 	}
+	collectionCollector, err := loadMetricsCredential(directory, "collection_metrics_token", collectionMetricsTokenPrefix)
+	if err != nil {
+		slog.Error("could not load collection metrics credential")
+		os.Exit(1)
+	}
 	raw, err := os.ReadFile(*dbPath)
 	if err != nil || strings.TrimSpace(string(raw)) == "" {
 		slog.Error("could not load PostgreSQL configuration")
@@ -340,7 +347,7 @@ func main() {
 		os.Exit(1)
 	}
 	defer pool.Close()
-	collectors := scrapeCredentials{media: mediaCollector, system: systemCollector, sip: sipCollector}
+	collectors := scrapeCredentials{media: mediaCollector, system: systemCollector, sip: sipCollector, collection: collectionCollector}
 	if err := serve(ctx, *socket, auth.Store{Pool: pool, TOTP: totp}, *webDirectory, collectors); err != nil {
 		slog.Error("management API stopped", "error", err)
 		os.Exit(1)

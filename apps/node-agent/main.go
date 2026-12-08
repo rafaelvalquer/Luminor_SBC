@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"sync"
 	"syscall"
 	"time"
 
@@ -26,7 +27,28 @@ func writeJSON(w http.ResponseWriter, code int, value any) {
 	_ = json.NewEncoder(w).Encode(value)
 }
 
-func statisticsHandler[T any](collect func(context.Context) (T, error), unavailable string) http.HandlerFunc {
+type collectionCounter struct {
+	mu     sync.Mutex
+	counts system.CollectionCounts
+}
+
+func (counter *collectionCounter) record(err error) {
+	counter.mu.Lock()
+	defer counter.mu.Unlock()
+	counter.counts.Attempts++
+	if err != nil {
+		counter.counts.Failures++
+	}
+}
+
+func (counter *collectionCounter) snapshot() *system.CollectionCounts {
+	counter.mu.Lock()
+	defer counter.mu.Unlock()
+	counts := counter.counts
+	return &counts
+}
+
+func statisticsHandler[T any](collect func(context.Context) (T, error), unavailable string, counter *collectionCounter) http.HandlerFunc {
 	sample := make(chan struct{}, 1)
 	var cached T
 	var sampleErr error
@@ -43,6 +65,7 @@ func statisticsHandler[T any](collect func(context.Context) (T, error), unavaila
 			ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), time.Second)
 			cached, sampleErr = collect(ctx)
 			cancel()
+			counter.record(sampleErr)
 			validUntil = time.Now().Add(5 * time.Second)
 		}
 		if sampleErr != nil {
@@ -87,11 +110,20 @@ func handler() http.Handler {
 		}
 		writeJSON(w, http.StatusOK, sessions)
 	})
-	mux.HandleFunc("GET /v1/media/statistics", statisticsHandler(media.ReadStatistics, "media statistics unavailable"))
-	mux.HandleFunc("GET /v1/system/statistics", statisticsHandler(system.ReadLinuxStatistics, "Linux statistics unavailable"))
-	if os.Getenv("LUMINOR_SBC_SIP_METRICS") == "1" {
-		mux.HandleFunc("GET /v1/sip/statistics", statisticsHandler(sipmetrics.NewLocalReader(), "SIP statistics unavailable"))
+	var mediaCounter, linuxCounter, sipCounter collectionCounter
+	collectSIP := os.Getenv("LUMINOR_SBC_SIP_METRICS") == "1"
+	mux.HandleFunc("GET /v1/media/statistics", statisticsHandler(media.ReadStatistics, "media statistics unavailable", &mediaCounter))
+	mux.HandleFunc("GET /v1/system/statistics", statisticsHandler(system.ReadLinuxStatistics, "Linux statistics unavailable", &linuxCounter))
+	if collectSIP {
+		mux.HandleFunc("GET /v1/sip/statistics", statisticsHandler(sipmetrics.NewLocalReader(), "SIP statistics unavailable", &sipCounter))
 	}
+	mux.HandleFunc("GET /v1/system/collection/statistics", func(w http.ResponseWriter, _ *http.Request) {
+		sample := system.CollectionStatistics{Media: mediaCounter.snapshot(), Linux: linuxCounter.snapshot()}
+		if collectSIP {
+			sample.SIP = sipCounter.snapshot()
+		}
+		writeJSON(w, http.StatusOK, sample)
+	})
 	queries := make(chan struct{}, 8)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		select {
