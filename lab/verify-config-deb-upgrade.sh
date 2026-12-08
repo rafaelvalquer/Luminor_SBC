@@ -31,6 +31,8 @@ for package in luminor-sbc-config luminor-sbc-opensips-modules luminor-sbc-rtpen
 done
 [[ ! -e $active ]]
 mkdir -- "$out"
+cmp <(printf '%s\n' "${base_config##*/}" "${base_modules##*/}" "${base_media##*/}" "${alt_modules##*/}" | sort) \
+    <(cut -c 67- "$inputs/ENGINE-INPUTS.sha256" | sort)
 (cd "$inputs" && sha256sum --check --strict ENGINE-INPUTS.sha256) > "$out/engine-inputs.txt"
 for config in "$release" "$mixed"; do
     [[ $(dpkg-deb -f "$config" Package) == luminor-sbc-config ]]
@@ -41,9 +43,8 @@ mixed_version=$(dpkg-deb -f "$mixed" Version)
 dpkg --compare-versions "$release_version" gt "$base"
 dpkg --compare-versions "$mixed_version" gt "$release_version"
 
-install_debs() {
-    apt-get -qy --no-download --no-install-recommends --no-remove install "$@"
-}
+apt_local=(apt-get -o Dir::Etc::sourcelist=/dev/null -o Dir::Etc::sourceparts=- --no-remove --no-install-recommends)
+install_debs() { "${apt_local[@]}" -qy install "$@"; }
 
 check_versions() {
     local config_version=$1 modules_version=$2
@@ -60,13 +61,14 @@ manifest() {
 
 install_debs "$base_config" "$base_modules" "$base_media" > "$out/baseline-install.log" 2>&1
 check_versions "$base" "$base"
-python3 -B "$root/lab/render-p0.py" --out "$out/fixture" > "$out/fixture.log"
+python3 -B "$root/lab/render-p0.py" --uac 192.168.56.10 --sbc 192.168.56.20 --uas 192.168.56.30 \
+    --out "$out/fixture" > "$out/fixture.log"
 install -d -m 0755 "$active"
 install -m 0644 "$out/fixture/"{opensips.cfg,rtpengine.conf} "$active/"
 manifest > "$out/before.sha256"
 "$runtime" --prepare "$active/opensips.cfg" "$out/baseline-runtime.cfg" > "$out/baseline-parser.log" 2>&1
 
-if apt-get -s --no-install-recommends --no-remove install "$mixed" > "$out/reject-wrong-modules.log" 2>&1; then
+if "${apt_local[@]}" -s install "$mixed" > "$out/reject-wrong-modules.log" 2>&1; then
     echo 'APT accepted the wrong installed engine package' >&2
     exit 1
 fi

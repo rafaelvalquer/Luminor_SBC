@@ -8,6 +8,21 @@ bash installer/packages/build-config-deb.sh 0.1.0~dev1 /tmp/luminor-config-deb
 
 O diretório deve ser novo. O build gera `luminor-sbc-config_0.1.0~dev1_all.deb` e `SHA256SUMS`. O pacote contém o preflight, a sonda NG, exemplos de configuração e unidades systemd. A versão de desenvolvimento abrange as engines SIP e RTP. API, agente e interface administrativa ainda dependem dos seus pacotes.
 
+### Atualização apenas da configuração
+
+O empacotador aceita versões independentes das engines e grava ambas como dependências exatas. Para produzir a atualização da Lightsail com as engines lab18.1 já qualificadas, use:
+
+```bash
+bash installer/packages/build-config-deb.sh 0.1.0-lab18.1+sip1 /tmp/luminor-config-sip1 \
+  --engine-versions 0.1.0-lab18.1 0.1.0-lab18.1
+```
+
+Antes de aplicar, confira o SHA-256 do `.deb`, faça `apt-get -s --no-install-recommends --no-remove install ./luminor-sbc-config_0.1.0-lab18.1+sip1_all.deb` e confirme que o APT seleciona apenas `luminor-sbc-config`. Use as opções equivalentes na transação real, execute `systemctl daemon-reload` e confira as versões das engines e os hashes das configurações ativas. Guarde o pacote anterior para rollback. O downgrade usa `apt-get --allow-downgrades --no-remove install` com o `.deb` anterior e os mesmos controles. Faça a atualização do laboratório sob `aws-suite.lock`.
+
+Na Lightsail, `0.1.0-lab18.1+sip1` foi instalado em uma transação apenas de configuração. Os binários OpenSIPS e RTPengine Luminor continuaram em `0.1.0-lab18.1`. O pacote aplicado tem SHA-256 `907191c4824d33b4a16f62311ea7a8229addc1069d87f97ef45164e80c361c30`. Ele está em `~/luminor-lab/packages/p7-config-release-16a7822`. A opção SIP permaneceu desabilitada e o Alpha em execução continuou respondendo HTTP 200. [Evidências](../../DEVELOPMENT_PLAN.md#contadores-sip-do-opensips)
+
+### Instalação inicial
+
 Na VM Debian 13 amd64 dedicada, configure o APT oficial da série OpenSIPS 3.6. Confirme que a instalação fornece `b2b_logic.so`, `rtp_relay.so` e `rtpengine.so`. Antes de ativar as unidades Luminor, libere as portas da bancada de serviços padrão que possam ter sido iniciados pelos pacotes de dependência.
 
 ```bash
