@@ -33,7 +33,15 @@ O Node Agent lê `/proc/stat`, `/proc/meminfo` e `/proc/net/dev`. O cache de cin
 
 O candidato `81bac4f` passou revisão independente, detector de corrida, `go vet` e 50 testes Python. Na Lightsail, a suíte com `LUMINOR_LAB_SYSTEMD_METRICS_CREDENTIAL=1` confirmou avanços nos ticks de CPU e nos bytes de `lo`, o mesmo total de memória de `/proc/meminfo` e ausência de interfaces do host no namespace. O delta de `lo` inclui todo o tráfego local da suíte, inclusive PostgreSQL e HTTP. A API recusou tokens trocados e a sessão revogada com 401, e a conta viewer com 403. As regressões SIP, PCMA, SSE, publicação e rollback passaram. O SHA-256 de `~/luminor-lab/packages/p7-linux-81bac4f/verified/linux-statistics.json` é `6c28a9103b9e616d4ef837a929b75ad6e16a68c0e72b21a65b5d2d046e40b262`.
 
-As métricas SIP, filas, perdas e retenção previstas no plano continuam em desenvolvimento.
+### Ingestão e retenção no Prometheus
+
+O ensaio `ebb4a4b` usou o bundle Alpha `81bac4f` e os pacotes `prometheus` e `promtool` `2.53.3+ds1-2` amd64 do Debian 13.8. Os arquivos foram conferidos com o índice APT e extraídos em diretório privado. O Prometheus iniciou no loopback do namespace da suíte. Os dois jobs autenticados ficaram disponíveis. Uma chamada SIPp produziu `0 → 1 → 0` sessões, e os contadores de mídia e loopback avançaram. Após reiniciar com os dois scrapes desligados, o coletor recuperou valores e timestamps pelo WAL. Nenhum bloco havia sido compactado nesse ensaio.
+
+Em um segundo namespace descartável, dois blocos de 568 bytes foram criados com `promtool`, com amostras separadas por 48 horas. Em testes independentes, a política de 24 h e a de 852 bytes removeram o bloco antigo, mantiveram a amostra recente consultável e incrementaram somente o contador da política exercitada. Essa prova foi repetida em contêiner Debian com limite de 192 MiB e uma CPU. A medição na Lightsail foi funcional. O crescimento do WAL, a compactação sob carga e a retenção prolongada seguem para a bancada de capacidade.
+
+Os artefatos ficam em `~/luminor-lab/packages/p7-prometheus-ebb4a4b`. Os SHA-256 são `2f47a1a0c22ccacbb7c64dbc4209bdc7810bf7abc26cd5d02877fcf2d2dbf6a2` para `verified/prometheus-ingestion.json`, `11f14db3d3fbe72fb9a910da95ee54bf24a9a5a5081d10a8b23597ca2295fd9f` para `retention/time/result.json` e `4d144581fd8e5be1028dd530ecfba488706b61e331ae3aa87504401e694431f0` para `retention/size/result.json`. O Alpha permaneceu na release `81bac4f` com HTTP 200 e fila liberada. [Configuração e reprodução](docs/installation/lightsail-alpha.md#armazenamento-e-retenção)
+
+As métricas SIP, filas, perdas e os limites sob carga continuam em desenvolvimento.
 
 O bundle `ccc8d5b` com SHA-256 `43d473e50a7666745be8f34234c5a506e45e82a56b24ed107ebd20f443b6dfdc` passou com `LUMINOR_LAB_SYSTEMD_MEDIA_METRICS=1` em `lab/verify-routing-v2-systemd.sh`. A Lightsail usou API, Node Agent e PostgreSQL descartáveis com fila exclusiva. Na chamada SIPp com 200 PCMA por ponta, a API mostrou sessões `0 → 1 → 0` e pacotes acumulados `0 → 392 → 400`. Sem sessão a API devolveu 401, para viewer devolveu 403 e após logout voltou a 401. Publicação e rollback da revisão de controle passaram. A comparação de rota, interfaces, firewall, listeners e namespaces conferiu. O Alpha persistente respondeu HTTP 200.
 
