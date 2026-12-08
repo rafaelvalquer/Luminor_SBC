@@ -46,6 +46,20 @@ Evidências locais em `.worktrees/rc2-private-artifact` nesta bancada:
 | `dual-rtpengine.json` | `01dbdd938ec24265c67ce85fcae26910b10f889d36abf18407c02a288bd29c22` |
 | `dual-rtpengine-repeat.json` | `a1616f44f67a2f32be376b1f650887ce010c648f148fad298e17f0568bdd028d` |
 
+## Instalação versionada
+
+Em Debian 13 amd64, use a mesma entrada autenticada com `--install`. Execute a operação com privilégio administrativo. O instalador publica a versão em `/opt/luminor/transcoding-engine/1.0.0-rc.2` e imprime o caminho e se a execução criou a versão.
+
+```bash
+sudo python3 installer/verify-transcoding-rc2.py --install \
+  /private/luminor-transcoding-engine-1.0.0-rc.2-linux-x86-64-internal.tar.gz \
+  /private/SHA256SUMS
+```
+
+A instalação usa os mesmos bytes da verificação, prepara a árvore no mesmo filesystem e publica por renomeação com bloqueio entre instaladores. Os diretórios da versão ficam em modo `0555`, os arquivos em `0444` e todos os componentes pertencem a root. Cada prefixo preserva seu link local. O manifesto, o SBOM, as licenças, `SHA256SUMS` e `SHA256SUMS.release` ficam junto da versão. A reexecução confere a árvore existente e recusa divergências. A ativação é uma etapa operacional independente.
+
+Em duas execuções concorrentes seguidas de uma reexecução sob `umask 077` no Debian 13.7, houve exatamente uma publicação. Controles recusaram alteração de modo de arquivo, link para a biblioteca do sistema e pai sem travessia ou com escrita pública. As somas internas da versão instalada passaram com `sha256sum -c`. A prova em `/opt` via `lab/verify-rc2-dual-rtpengine.py --installed` rodou com UID/GID 65534, confirmou os hashes dos ELFs mapeados e encerrou sem sessões NG residuais. O registro privado `install-dual-rtpengine.json` tem SHA-256 `1d3e3750ec1d436dee49fae26a08073d9c93af0fd3ddd3a17a659800ca03dfd5`. A auditoria independente levou à sincronização dos ancestrais e à correção de suas permissões sob umask restritivo.
+
 ## Operação e pendências
 
-A prova de bancada cobre carga ELF e controle NG em USERSPACE. O próximo incremento comprova a instalação imutável em `/opt/luminor/transcoding-engine/1.0.0-rc.2`, saúde por instância, sandbox systemd e tabelas kernel exclusivas. Mantenha o serviço legado até validar a migração e observar a drenagem. A ativação persistente depende ainda de afinidade OpenSIPS, cancelamento, rollback, comparação de áudio, SRTP e CAC por recurso. Use a fila exclusiva para homologação funcional na Lightsail e bancada dedicada para capacidade e ISA.
+A prova de bancada cobre instalação versionada, carga ELF e controle NG em USERSPACE. A saúde por unidade no sandbox systemd e a exclusividade das tabelas kernel ainda precisam de evidência. Mantenha o serviço legado até validar a migração e observar a drenagem. A ativação persistente depende ainda de afinidade OpenSIPS, cancelamento, rollback, comparação de áudio, SRTP e CAC por recurso. Use a fila exclusiva para homologação funcional na Lightsail e bancada dedicada para capacidade e ISA.

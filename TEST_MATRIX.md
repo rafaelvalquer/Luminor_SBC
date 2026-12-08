@@ -316,6 +316,7 @@ A seção 41 do plano mestre é a referência para os testes SIP, mídia, roteam
 | --- | --- | --- | --- | --- |
 | RC2-ARTIFACT | GitHub autenticado e Debian 13.7 offline | SHA-256 externo e inventário interno conferiram com manifesto e SBOM. Adulterações do tarball e da lista externa foram recusadas | PASS | [Verificação estática](docs/installation/transcoding-rc2.md#verificação-do-artefato) |
 | RC2-DUAL-MAPPING | RTPengine 12.5.1.31-1, Debian 13.7, USERSPACE, contêiner sem rede externa | Em duas execuções, cada daemon carregou seu ELF, alocou no intervalo próprio e consultou apenas a sua sessão. DELETE esvaziou os dois conjuntos | PASS | [Prova local](docs/installation/transcoding-rc2.md#prova-local-de-dois-processos). Instalação persistente, Kernel Fast Path, áudio, SRTP e SIP continuam pendentes |
+| RC2-VERSIONED-INSTALL | Debian 13.7 offline, tmpfs em `/opt`, instalação com root e daemons UID/GID 65534 | Concorrência publicou uma versão única. Reexecução conferiu a árvore, recusou permissões e links divergentes e ambos os daemons mapearam o SHA esperado | PASS | [Instalação versionada](docs/installation/transcoding-rc2.md#instalação-versionada). Ativação sob systemd pendente |
 
 | Caso | Cenário | Critério | Estado |
 | --- | --- | --- | --- |

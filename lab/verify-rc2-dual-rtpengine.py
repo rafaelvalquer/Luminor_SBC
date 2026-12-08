@@ -69,21 +69,24 @@ def make_offer(port, call, rtp_min):
     return rtp_port
 
 
-def run(archive, sums):
+def run(archive, sums, installed):
     verifier = runpy.run_path(str(Path(__file__).resolve().parents[1] / "installer/verify-transcoding-rc2.py"))
-    proof = verifier["verify"](archive, sums)
-    files = verifier["read_release"](archive)
+    proof, files = verifier["verify"](archive, sums)
     executable = shutil.which("rtpengine")
     if executable is None:
         raise RuntimeError("rtpengine is absent")
     env = {key: value for key, value in os.environ.items() if not key.startswith("LD_")}
     with ExitStack() as cleanup:
         root = Path(cleanup.enter_context(tempfile.TemporaryDirectory())).resolve()
-        # Only the two verified shared ELFs are materialized by this lab proof.
+        release = verifier["INSTALL_BASE"] / proof["version"]
+        if installed:
+            verifier["check_installation"](release, files)
         for prefix, port, rtp_min in (("reference", 22230, 30000), ("optimized", 22231, 30100)):
-            library = root / prefix / "libbcg729.so.0"
-            library.parent.mkdir()
-            library.write_bytes(files[f"{prefix}/lib/{library.name}"])
+            relative = f"{prefix}/lib/libbcg729.so.0"
+            library = release / relative if installed else root / relative
+            if not installed:
+                library.parent.mkdir(parents=True)
+                library.write_bytes(files[relative])
             log = cleanup.enter_context((root / f"{prefix}.log").open("w+"))
             process = subprocess.Popen([
                 executable, "--config-file=none", "--foreground", "--log-stderr",
@@ -122,5 +125,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("archive", type=Path)
     parser.add_argument("sha256sums", type=Path)
+    parser.add_argument("--installed", action="store_true", help="run from the verified versioned installation")
     args = parser.parse_args()
-    print(json.dumps(run(args.archive, args.sha256sums), indent=2, sort_keys=True))
+    print(json.dumps(run(args.archive, args.sha256sums, args.installed), indent=2, sort_keys=True))
