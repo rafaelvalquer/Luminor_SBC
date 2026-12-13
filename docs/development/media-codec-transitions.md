@@ -387,7 +387,7 @@ Binários e resultados NG estão em `.worktrees/rtpengine-planner-source`. Captu
 
 A sonda de reoferta NG enviou 10 pacotes por ponta antes e depois de `Error rewriting SDP` em uma chamada estabelecida PCMA ↔ G.729. Antes do erro, ambas as pontas receberam os 10 pacotes. Após o erro, as portas originais sumiram da consulta e ambas receberam zero pacotes. O pool conservou uma vaga por direção e o DELETE esvaziou a lista. Esse resultado mantém a renegociação fora do piloto.
 
-Para reproduzir o gate, inicie o candidato com `--codec-direction-limits=2,0,1,1`, NG em `127.0.0.1:2223` e interface RTP `192.168.56.20`, em namespace com apenas loopback e os endereços locais `192.168.56.20`, `192.168.56.30` e `192.168.56.40`. Execute `python3 -B lab/check-p2-codec-usage.py --late-rollback`. O critério exige 10 pacotes por ponta nas portas originais depois da recusa, com o mesmo vetor instalado e reservado. Com o candidato atual, a execução termina com código 1 e registra `[0, 0]`. A regressão de admissão e os ensaios de esgotamento total e parcial das portas continuam aprovados.
+Para reproduzir o gate, inicie o candidato com `--codec-direction-limits=2,0,1,1`, NG em `127.0.0.1:2223` e interface RTP `192.168.56.20`, em namespace com apenas loopback e os endereços locais `192.168.56.20`, `192.168.56.30` e `192.168.56.40`. Execute `python3 -B lab/check-p2-codec-usage.py --late-rollback`. O critério exige 10 pacotes por ponta nas portas originais depois da recusa, com o mesmo vetor instalado e reservado. A build anterior à recusa antecipada retornou código 1 e registrou `[0, 0]`. A regressão de admissão e os ensaios de esgotamento total e parcial das portas passaram nessa bancada.
 
 A revisão de arquitetura definiu o próximo corte em um diálogo confirmado, um nó e uma reoferta por vez, com portas e pernas estáveis. O RTPengine precisa preservar o grafo ativo até a decisão de confirmação ou abandono da geração, com desfecho idempotente consultável depois de perda NG. Retry, ramos paralelos e perda de mensagens permanecem pendentes de homologação.
 
@@ -406,6 +406,16 @@ Nas duas variantes RC.2, o segundo DELETE alcançou o mesmo daemon, deixou a lis
 O módulo normal `opensips-codec-transactions-pinned-cleanup/modules/rtp_relay.so` tem SHA-256 `d4faf2d359e0064b27abf6fd4b1b743093f999d1264f1e2eaf16c80df7815632`. O `rtpengine.so` da mesma build tem SHA-256 `2d7c5daa34dc977035ad0c16ce5ff3cfd46cb5aeeb0304b5579594988bccb424`. Em `.worktrees/rc2-private-artifact`, as capturas de referência dos ensaios `opensips-codec-delete-loss-matrix-recover` e `opensips-codec-delete-loss-matrix-late` têm SHA-256 `e9899dbf037b2193b74c555952693d569602558d851d0f3f653dccb07c4787c1` e `531de0f57468f98da63ec5a09c7f3ec9021f9c9169f231a77ce4b3de042887b8`. O proxy `codec-delete-loss-proxy.local.py` e os cenários `verify-codec-delete-loss-{matrix,late}.local.sh` estão em `.worktrees/rtpengine-planner-source`.
 
 Perda persistente do transporte, perda após aplicação de uma reoferta e recuperação após reinício continuam pendentes. A readmissão medida foi direta pelo NG. A elegibilidade do nó para novas chamadas SIP continua sujeita à verificação de saúde existente.
+
+### Recusa antecipada de reoferta sem stream utilizável
+
+Em uma reoferta NG de sessão SDP única em diálogo estabelecido, o planejador usa os índices selecionados por MID para prever o primeiro stream que a reescrita pode usar. Se todas as seções selecionadas foram rejeitadas e nenhum primeiro stream fora da seleção preserva socket, o daemon devolve `Error rewriting SDP` antes de preparar portas, iniciar a reserva direcional ou alterar o diálogo. Uma mídia utilizável que a reoferta omitiu continua disponível para a reescrita, como no fluxo anterior.
+
+Com UBSan configurado para interromper no primeiro erro, `--late-rollback` registrou 10 pacotes por ponta antes e depois, os mesmos vetores e as mesmas portas. Uma resposta da geração recusada foi rejeitada por falta de oferta pendente. A mesma geração foi admitida em nova oferta válida. O controle com a única m-line apontando para o segundo MID preservou a porta da primeira seção omitida. Passaram a regressão de admissão, o controle de quota desligada, os 17 ensaios locais e a suíte upstream.
+
+O mesmo binário passou em 12 chamadas SIPp de PCMA e PCMU ↔ G.729 nas duas variantes RC.2, com 200 com SDP, 200 sem SDP e modo padrão. Cada ponta recebeu 200 pacotes e passou nas 20 janelas de tom. Os payloads coincidiram entre variantes. As capturas estão em `.worktrees/rc2-private-artifact/opensips-codec-preflight-sdp-{PCMA,PCMU}-{bodyful,bodyless,off}`.
+
+Em `.worktrees/rtpengine-planner-source/rtpengine-codec-preflight-sdp`, o SHA-256 do daemon é `780de232ec4a7345442be3b4ee6befee9879408d9e1171b5ca20166fd5453d51`. O relatório `late-rewrite-rtp.json` tem SHA-256 `cf772c5e71428810ae9ef2c08cbcc1a9b3758c52714ab9bd6948f3efa3a6d611`. Falhas que ainda ocorram depois de alterar o grafo, confirmação ou perda NG durante uma renegociação continuam sujeitas ao gate de restauração.
 
 ### Reserva de portas antes de alterar a mídia estabelecida
 

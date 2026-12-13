@@ -435,7 +435,30 @@ def check_direction_admission(*, late_rollback=False):
             for entry in ("codec-usage", "codec-reservation"):
                 if before[entry] != after.get(entry):
                     raise RuntimeError(f"an offer rejected in SDP rewriting changed {entry}: {after}")
-            print(json.dumps({"case": "late-rollback", "rtp-before": initial_rtp, "rtp-after": retained_rtp}))
+            send("offer", sdp(*hosts[0], (8, 8), 2, (0, 1), {}),
+                 token="swap", expected="Error rewriting SDP")
+            send("answer", sdp(*hosts[1], (18, 18), 2, (1,), {}),
+                 token="swap", final=True, expected=mismatch)
+            send("offer", sdp(*hosts[0], (8, 8), 2, (1,), {}), token="swap")
+            send("answer", sdp(*hosts[1], (18, 18), 2, (1,), {}), token="swap", final=True)
+            usage(1, 1)
+            clean()
+
+            send("offer", sdp(*hosts[0], (8, 18), 1, (), {}))
+            send("answer", sdp(*hosts[1], (18, 18), 1, (), {}), final=True)
+            before = usage(1, 1)
+            omitted = send("offer", sdp(*hosts[0], (18,), 2, (0,), {}, first_mid=2), token="swap")
+            if "m=audio 0 " not in omitted["sdp"]:
+                raise RuntimeError(f"expected the rejected media section in the SDP: {omitted}")
+            send("answer", sdp(*hosts[1], (18,), 2, (0,), {}, first_mid=2), token="swap", final=True)
+            after = usage(1, 1)
+            for tag in ("caller", "callee"):
+                first_media = before["tags"][tag]["medias"][0]
+                first_port = next(stream["local port"] for stream in first_media["streams"] if "RTP" in stream["flags"])
+                if relay_ports(after, tag) != {first_port}:
+                    raise RuntimeError(f"the omitted first media section lost its RTP port: {after}")
+            print(json.dumps({"case": "late-rollback", "rtp-before": initial_rtp, "rtp-after": retained_rtp,
+                              "readmitted-generation": True, "omitted-media-port-preserved": True}))
         return
 
     blocked = exchange({"command": "subscribe request", "call-id": call})
@@ -480,7 +503,7 @@ def check_direction_admission(*, late_rollback=False):
         competitor_offer = sdp("192.168.56.40", 24600, (8,), 1, (), {})
         send("offer", sdp("192.168.56.40", 24000, (8, 8), 3, (0, 1), {}),
              token="hold", expected="Error rewriting SDP")
-        usage(0, 1)
+        usage(1, 1)
         send("offer", disabled_offer, token="hold")
         usage(0, 1)
         send("offer", disabled_offer, token="other", caller="different-leg", expected=mismatch)

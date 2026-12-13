@@ -1,0 +1,97 @@
+--- a/include/call.h
++++ b/include/call.h
+@@ -872,7 +872,7 @@
+ /* The optional installed vector describes the call after application, without reserving quota. */
+ bool call_plan_codec_usage(const call_t *, const struct call_dialogue_plan *, const sdp_streams_q *,
+ 		sdp_ng_flags *, struct codec_quota_vector *request, struct codec_quota_vector *installed,
+-		bool *has_installed, struct codec_quota_vector *peak, bool *has_peak);
++		bool *has_installed, struct codec_quota_vector *peak, bool *has_peak, bool *no_usable_stream);
+ struct call_monologue *call_get_monologue(call_t *call, const str *fromtag);
+ struct call_monologue *call_get_or_create_monologue(call_t *call, const str *fromtag);
+ call_t *call_get(const str *callid);
+--- a/daemon/call.c
++++ b/daemon/call.c
+@@ -3076,10 +3076,13 @@
+ 
+ bool call_plan_codec_usage(const call_t *call, const struct call_dialogue_plan *dialogue,
+ 		const sdp_streams_q *streams, sdp_ng_flags *flags, struct codec_quota_vector *usage,
+-		struct codec_quota_vector *installed, bool *has_installed, struct codec_quota_vector *peak, bool *has_peak)
++		struct codec_quota_vector *installed, bool *has_installed, struct codec_quota_vector *peak, bool *has_peak,
++		bool *no_usable_stream)
+ {
+ 	*has_installed = false;
+ 	*has_peak = false;
++	if (no_usable_stream)
++		*no_usable_stream = false;
+ 	/* Only project modeled media behavior. Other requests still use normal NG processing. */
+ 	if (rtpe_config.use_audio_player != UAP_ON_DEMAND
+ 			|| (flags->audio_player != AP_DEFAULT && flags->audio_player != AP_OFF)
+@@ -3111,9 +3114,11 @@
+ 	}
+ 
+ 	bool ok = true;
++	bool all_sections_rejected = no_usable_stream && streams->head;
+ 	unsigned int index = 0;
+ 	for (const sdp_streams_list *node = streams->head; node; node = node->next, index++) {
+ 		const struct stream_params *sp = node->data;
++		all_sections_rejected = all_sections_rejected && !sp->rtp_endpoint.port;
+ 		if (sp->type_id != MT_AUDIO || !proto_is_rtp(sp->protocol)
+ 				|| (sp->rtp_endpoint.port && is_addr_unspecified(&sp->rtp_endpoint.address))) {
+ 			ok = false;
+@@ -3166,6 +3171,25 @@
+ 			break;
+ 	}
+ 
++	/* Match the session-level stream search in sdp_replace. A historical
++	 * stream omitted by this offer can still provide its address. */
++	if (ok && project_installed && project_peak && all_sections_rejected) {
++		const medias_arr *medias = dialogue->recipient->medias;
++
++		*no_usable_stream = true;
++		for (unsigned int i = 0; i < medias->len; i++) {
++			if (g_hash_table_contains(used[1], GUINT_TO_POINTER(i + 1)))
++				continue;
++			struct call_media *media = medias->pdata[i];
++			if (!media || !media->streams.head)
++				continue;
++			struct packet_stream *stream = media->streams.head->data;
++			if (stream->selected_sfd) {
++				*no_usable_stream = false;
++				break;
++			}
++		}
++	}
+ 	for (unsigned int i = 0; i < 2; i++) {
+ 		g_hash_table_destroy(used[i]);
+ 		g_hash_table_destroy(mid[i]);
+--- a/daemon/call_interfaces.c
++++ b/daemon/call_interfaces.c
+@@ -2365,16 +2365,26 @@
+ 	bool want_call_plan = bencode_dictionary_get_int_str(input, "codec-call-plan", 0) != 0;
+ 	bool want_peak = bencode_dictionary_get_int_str(input, "codec-peak", 0) != 0;
+ 	struct codec_quota_vector codec_plan, call_plan, peak;
+-	bool has_call_plan = false, has_peak = false;
++	bool has_call_plan = false, has_peak = false, no_usable_stream = false;
++	bool check_render = admission && opmode == OP_OFFER && parsed.length == 1 && !flags.reset
++		&& !dialogue.initial && dialogue.known_subscription && dialogue.recipient;
+ 	bool has_codec_plan = (want_codec_plan || want_call_plan || want_peak || admission)
+ 		&& dtmf_get_block_mode(call, NULL) == BLOCK_DTMF_OFF
+ 		&& call_plan_codec_usage(call, &dialogue, &streams, &flags, &codec_plan,
+ 				(want_call_plan || want_peak || admission) ? &call_plan : NULL, &has_call_plan,
+-				(want_peak || admission) ? &peak : NULL, &has_peak);
++				(want_peak || admission) ? &peak : NULL, &has_peak,
++				check_render ? &no_usable_stream : NULL);
+ 	if (admission && !has_peak) {
+ 		if (reserved_here)
+ 			call_release_codec_transcoding(call);
+ 		errstr = "Codec direction plan unavailable";
++		goto out;
++	}
++
++	if (no_usable_stream) {
++		if (reserved_here)
++			call_release_codec_transcoding(call);
++		errstr = "Error rewriting SDP";
+ 		goto out;
+ 	}
+ 
