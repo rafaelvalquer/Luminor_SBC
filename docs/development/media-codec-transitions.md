@@ -525,6 +525,10 @@ O candidato `c01ceb4` encaminhou `Supported: 100rel` ao destino. Quando este env
 
 O próximo gate requer confirmação confiável do `183` em ambas as pernas, com SDP ancorado e RAck correlacionado ao RSeq e ao CSeq de cada INVITE. Precisa cobrir a resposta final sem novo SDP quando a troca já ocorreu e o desfecho negativo após oferta e resposta provisórias. [Oferta, resposta e PRACK na RFC 3262](https://www.rfc-editor.org/rfc/rfc3262.html#section-5)
 
+O controle com `passthru_prack=1` encaminhou o PRACK sem RAck e recebeu `481`. No upstream fixado 3.6.10, GPLv2 ou posterior, o envio desse final liberou o slot do INVITE, e o `488` subsequente falhou com `Tm transaction not saved`. O patch `3.6.10-preserve-invite-on-prack-reply.patch` valida a requisição antes de destacar sua referência e libera o slot de PRACK no final. A opção nativa isolada reproduziu a falha. O patch pode ser retirado quando a versão adotada preservar o INVITE ao concluir o PRACK.
+
+Com `LUMINOR_REINVITE_PRACK_TRANSACTION=1`, `lab/run-p2-deferred-reinvite.sh` confirmou o `481` no CSeq do PRACK, o `488` no CSeq do INVITE, RTP de 8 de 8 pacotes por ponta e BYE com zero sessões. O OpenSIPS manteve a correlação do INVITE nas três regressões de reoferta. Em `.worktrees/rtpengine-planner-source`, os SHA-256 de `opensips-prack-transaction-final/modules/b2b_entities.so` e `reinvite-prack-transaction-final/call.pcap` são `a26eb41badfd824afee7320d55f2608d0430a57f622bd09a4f16d661fdddc86f` e `b7f58c6b357bbdaff066230b2123c78f59337ee3035ffc8b7464669ed31b4f98`. A correlação de RAck continua pendente entre as duas pernas.
+
 ### Reserva de portas antes de alterar a mídia estabelecida
 
 O patch `12.5.1.31-prepare-reoffer-ports.patch` consulta os mapas RTP sem alterá-los e reserva os sockets necessários antes de aplicar o diálogo NG. O preparo cobre as pernas RTP existentes com família, interface e MIDs estáveis, sem ICE. A decisão de latch, wildcard, correspondência ou substituição usa o mesmo seletor do alocador. A preparação deriva transporte, direção e mux RTCP com as rotinas da aplicação e conserva a ordem do SDP.

@@ -130,7 +130,7 @@ class Leg:
                             f"m=audio {MEDIA[self.side]} RTP/AVP 8", "a=rtpmap:8 PCMA/8000",
                             f"a={direction}", ""))
 
-    def send_request(self, method, *, branch=None, body="", cseq=None, uri=None):
+    def send_request(self, method, *, branch=None, body="", cseq=None, uri=None, headers=()):
         if cseq is None:
             self.cseq += 1
             cseq = self.cseq
@@ -140,12 +140,13 @@ class Leg:
                   f"CSeq: {cseq} {method}", f"Contact: {self.contact}", "Max-Forwards: 70"]
         if self.route:
             fields.append(f"Route: {self.route}")
+        fields.extend(headers)
         if body:
             fields.append("Content-Type: application/sdp")
         self.sip.send(wire(fields, body))
         return cseq, branch
 
-    def send_reply(self, invite, status, *, body=""):
+    def send_reply(self, invite, status, *, body="", headers=()):
         fields = [f"SIP/2.0 {status}"]
         for name in ("via", "from", "to", "call-id", "cseq"):
             value = invite.fields[name]
@@ -153,6 +154,7 @@ class Leg:
                 value += f";tag={self.local_tag}"
             fields.append(f"{name}: {value}")
         fields.append(f"Contact: {self.contact}")
+        fields.extend(headers)
         if body:
             fields.append("Content-Type: application/sdp")
         self.sip.send(wire(fields, body))
@@ -301,12 +303,46 @@ def run(mode, side, status, cancel=False):
                 assert call.received[phase] == expected[phase], (phase, call.received)
 
 
+def check_prack_transaction():
+    with ExitStack() as stack:
+        call = Call(stack)
+        call.setup()
+        offerer, peer = call.legs
+        cseq, branch = offerer.send_request("INVITE", body=offerer.sdp("sendonly"),
+                                           headers=("Supported: 100rel",))
+        invite = forwarded_invite(offerer, peer, call_id=peer.call_id)
+        assert "100rel" in invite.fields["supported"], invite.fields
+        peer.send_reply(invite, "183 Session Progress", body=peer.sdp("recvonly"),
+                        headers=("Require: 100rel", "RSeq: 971"))
+        early = expect(offerer.sip, "SIP/2.0", cseq=f"{cseq} INVITE", status=183,
+                       call_id=offerer.call_id)
+        prack_cseq, _ = offerer.send_request("PRACK", headers=(f"RAck: {early.fields['rseq']} {cseq} INVITE",))
+        prack = expect(peer.sip, "PRACK", call_id=peer.call_id)
+        rack = prack.fields.get("rack")
+        # Even a negative answer to PRACK must leave the INVITE transaction intact.
+        peer.send_reply(prack, "481 Call/Transaction Does Not Exist")
+        expect(offerer.sip, "SIP/2.0", cseq=f"{prack_cseq} PRACK", status=481, call_id=offerer.call_id)
+        peer.send_reply(invite, "488 Not Acceptable Here")
+        expect(offerer.sip, "SIP/2.0", cseq=f"{cseq} INVITE", status=488, call_id=offerer.call_id)
+        offerer.send_request("ACK", cseq=cseq, branch=branch)
+        expect(peer.sip, "ACK", cseq=invite.fields["cseq"].replace("INVITE", "ACK"), call_id=peer.call_id)
+        call.sample("after-prack-and-invite-rejections")
+        assert call.received["after-prack-and-invite-rejections"] == [WIDTH, WIDTH], call.received
+        call.finish()
+        print(json.dumps({"prack_status": 481, "invite_status": 488, "outbound_rack": rack,
+                          "rtp": call.received, "sessions_remaining": 0}))
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("mode", choices=("legacy", "deferred"))
     parser.add_argument("extra_cancel", type=int, choices=(0, 1))
+    parser.add_argument("--prack-transaction", action="store_true")
     args = parser.parse_args()
-    run(args.mode, 0, 488)
-    run(args.mode, 1, 487)
-    if args.extra_cancel:
-        run(args.mode, 0, 487, cancel=True)
+    if args.prack_transaction:
+        check_prack_transaction()
+    else:
+        run(args.mode, 0, 488)
+        run(args.mode, 1, 487)
+        if args.extra_cancel:
+            run(args.mode, 0, 487, cancel=True)

@@ -26,9 +26,14 @@ python3 -B "$repo/engines/opensips/compile-trunks.py" \
     "$repo/engines/opensips/templates/p1-trunks.example.json" --out opensips.cfg
 sed -i "1i mpath=\"$modules/\"" opensips.cfg
 media_options=()
+endpoint_args=()
 if [[ $mode == deferred ]]; then
     media_options+=(--codec-direction-limits=2,0,1,1)
     sed -i '/^loadmodule "rtp_relay\.so"/a modparam("rtp_relay", "codec_transactions", 1)\nmodparam("rtp_relay", "codec_deferred_reoffers", 1)' opensips.cfg
+fi
+if [[ ${LUMINOR_REINVITE_PRACK_TRANSACTION:-0} == 1 ]]; then
+    endpoint_args+=(--prack-transaction)
+    sed -i '/^loadmodule "b2b_entities\.so"/a modparam("b2b_entities", "passthru_prack", 1)' opensips.cfg
 fi
 if [[ -n $snippet ]]; then
     awk -v file="$snippet" '/^route[[:space:]]*\{/ && !done {while ((getline s < file)>0) print s; done=1} {print}' \
@@ -61,7 +66,7 @@ for _ in {1..50}; do
     sleep .1
 done
 set +e
-python3 "$here/check-p2-deferred-reinvite-sip.py" "$mode" "${LUMINOR_REINVITE_CANCEL:-1}" | tee endpoints.jsonl
+python3 "$here/check-p2-deferred-reinvite-sip.py" "$mode" "${LUMINOR_REINVITE_CANCEL:-1}" "${endpoint_args[@]}" | tee endpoints.jsonl
 result=${PIPESTATUS[0]}
 set -e
 sleep .1
@@ -71,5 +76,7 @@ capture_pid=
 if (( result != 0 )); then exit "$result"; fi
 tshark -n -r call.pcap -Y '(udp.port == 2223 || udp.port == 5060) && udp.payload' \
     -T fields -e frame.number -e ip.src -e ip.dst -e udp.srcport -e udp.dstport -e udp.payload > signaling-wire.tsv
-python3 "$here/check-p2-deferred-reinvite-wire.py" "$mode" signaling-wire.tsv "${LUMINOR_REINVITE_CANCEL:-1}" > ng-summary.json
+if (( ! ${#endpoint_args[@]} )); then
+    python3 "$here/check-p2-deferred-reinvite-wire.py" "$mode" signaling-wire.tsv "${LUMINOR_REINVITE_CANCEL:-1}" > ng-summary.json
+fi
 if grep -E 'runtime error:|UndefinedBehaviorSanitizer' rtpengine.log; then exit 1; fi
