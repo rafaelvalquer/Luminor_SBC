@@ -38,15 +38,24 @@ recovery=${LUMINOR_REINVITE_RECOVERY:-0}
 recovery_bye=${LUMINOR_REINVITE_RECOVERY_BYE:-0}
 recovery_cancel=${LUMINOR_REINVITE_RECOVERY_CANCEL:-0}
 allocation_fault=${LUMINOR_LAB_RECOVERY_ALLOC:-}
+send_failure=${LUMINOR_LAB_LOCAL_SEND_FAILURE:-}
 [[ $recovery == 0 || $recovery == 1 ]]
 [[ $recovery_bye == 0 || ( $recovery_bye == 1 && $recovery == 1 ) ]]
 [[ $recovery_cancel == 0 || ( $recovery_cancel == 1 && $recovery == 1 && $recovery_bye == 0 ) ]]
 if [[ -n $allocation_fault ]]; then
-    [[ $recovery_cancel == 1 && -r $modules/../INSTRUMENTED ]]
+    [[ $recovery_cancel == 1 && -z $send_failure ]]
+    grep -Fxq 'Somente laboratório. OpenSIPS com falhas de alocação instrumentadas.' "$modules/../INSTRUMENTED"
     case $allocation_fault in
         invite-ctx|invite-key|cancel-ctx|cancel-key) ;;
         *) exit 2 ;;
     esac
+elif [[ -n $send_failure ]]; then
+    [[ $recovery_cancel == 1 && ( $send_failure == before-final || $send_failure == after-final ) ]]
+    [[ ${LUMINOR_LAB_LOCAL_SEND_SIDE:-} =~ ^[01]$ ]]
+    grep -Fxq 'local-send-failure' "$modules/../INSTRUMENTED"
+    # INVITE and CANCEL can each occupy a worker while BYE must still run.
+    sed -i 's/^udp_workers=2$/udp_workers=3/' opensips.cfg
+    grep -Fxq 'udp_workers=3' opensips.cfg
 else
     [[ ! -e $modules/../INSTRUMENTED ]]
 fi
@@ -88,6 +97,8 @@ elif [[ $reliable_media == 1 ]]; then
         elif [[ $recovery_cancel == 1 ]]; then
             if [[ -n $allocation_fault ]]; then
                 endpoint_driver="$here/check-p2-recovery-reinvite-allocation.py"
+            elif [[ -n $send_failure ]]; then
+                endpoint_driver="$here/check-p2-recovery-reinvite-send-failure.py"
             else
                 endpoint_driver="$here/check-p2-recovery-reinvite-cancel.py"
             fi

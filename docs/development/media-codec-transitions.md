@@ -782,6 +782,21 @@ O ensaio de bancada sobre `ad63d4e` substituiu exclusivamente a chamada de envio
 
 A revisão prévia identificou que um retorno genérico negativo pode ocorrer depois de o TM aceitar o envio. O próximo gate deve distinguir a falha antes do envio, correlacionar a identidade da transação UAS e conferir o desfecho do BYE e das referências TM. A aceitação exige um único final coerente, um único BYE remoto, nenhum ACK remoto para a oferta descartada e zero sessões NG.
 
+O candidato opt-in distingue a falha antes do transporte pelo retorno da preparação do TM. O B2BL associa a falha ao hash e ao label da transação UAS de ingresso. Um BYE que retira essa UAS usa a mesma identificação para encerrar a outra perna e aguardar o final remoto. A resposta local `503` usa a guarda que impede publicar um final em outra geração. A revisão independente conferiu a passagem do resultado do TM e o isolamento da instrumentação. Resultados indeterminados após uma tentativa de transporte seguem sem essa classificação.
+
+Na build de bancada com três workers, o ensaio inicializou a falha antes do transporte. BYE antes do final resultou em `487` local. BYE depois do final preservou `503`. Nas duas ordens e nos dois sentidos, saiu um único BYE por diálogo, sem re-INVITE, CANCEL ou ACK para a oferta não enviada. O ACK negativo local e o `200` do BYE remoto aparecem na captura. O RTPengine terminou com zero sessões. A build sem instrumentação também passou 28 chamadas nos seis modos de regressão usuais no contêiner. A contagem abrangente de referências TM e as falhas TLS após o transporte seguem pendentes.
+
+O builder de bancada usa `LUMINOR_OPENSIPS_RECOVERY_CANDIDATE=1` e `LUMINOR_OPENSIPS_TEST_LOCAL_SEND_FAILURE=1`. Execute `lab/run-p2-deferred-reinvite.sh` com `LUMINOR_REINVITE_RECOVERY=1`, `LUMINOR_REINVITE_RECOVERY_CANCEL=1`, `LUMINOR_LAB_LOCAL_SEND_FAILURE=before-final` ou `after-final` e `LUMINOR_LAB_LOCAL_SEND_SIDE=0` ou `1`. Use um namespace e diretório de saída novos para cada combinação. O empacotador Debian recusa a opção de injeção.
+
+| PCAP em `.worktrees/rtpengine-planner-source/recovery-local-send-three-workers` | SHA-256 |
+| --- | --- |
+| `before-final-0/call.pcap` | `3bbf0c248941f2fd696f3a414ee790c0b85d7b985055671546c5e5f31c3eb447` |
+| `before-final-1/call.pcap` | `67ead4a4e12fa600e926ad9d29085bcc044670b27030e4b0b2fbf95f411a3fd1` |
+| `after-final-0/call.pcap` | `7066fbdcf0d24902fea853628ff69b89b18ffbb0edf18a45e2bfad31619a4777` |
+| `after-final-1/call.pcap` | `5c4ef13a46938768b200db8e11a36659e33eef51a8071ceb007d5887589c65f1` |
+
+Na Lightsail, os módulos limpos passaram as mesmas seis suítes funcionais, com 28 chamadas em namespaces userspace sob a fila exclusiva. Todas as capturas tiveram zero perdas registradas. A injeção de falha foi verificada na bancada local. Na VM, o SHA-256 do bundle é `22548301910910ab536d61fe0934af75a86af02e09635c81a38e3d19bb9c0af6` e o PCAP do CANCEL tem SHA-256 `1ae42be02657d30b326832dd947f83adec19ab4156d35769b4b092b05ea99121`. Os snapshots IPv4 e IPv6, interfaces, listeners e firewall coincidiram em `b42a3960a807f34f87c2e368d85cb1741cd76193df599e17fc0cec2d899d25a0`. A fila ficou livre e o Alpha respondeu HTTP 200. As evidências ficam em `~/luminor-lab/packages/recovery-local-send`.
+
 ### Reserva de portas antes de alterar a mídia estabelecida
 
 O patch `12.5.1.31-prepare-reoffer-ports.patch` consulta os mapas RTP sem alterá-los e reserva os sockets necessários antes de aplicar o diálogo NG. O preparo cobre as pernas RTP existentes com família, interface e MIDs estáveis, sem ICE. A decisão de latch, wildcard, correspondência ou substituição usa o mesmo seletor do alocador. A preparação deriva transporte, direção e mux RTCP com as rotinas da aplicação e conserva a ordem do SDP.

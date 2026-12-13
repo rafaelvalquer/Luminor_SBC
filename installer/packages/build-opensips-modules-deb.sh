@@ -8,8 +8,8 @@ if (($# != 2)) || [[ ! $1 =~ ^[0-9][A-Za-z0-9.+~-]*$ ]]; then
     printf 'Usage: bash %s DEBIAN_VERSION NEW_OUTPUT_DIR\n' "$0" >&2
     exit 2
 fi
-if [[ ${LUMINOR_OPENSIPS_TEST_ALLOCATION_FAULTS:-0} != 0 ]]; then
-    printf '%s\n' 'Allocation-fault builds are for the isolated lab only.' >&2
+if [[ ${LUMINOR_OPENSIPS_TEST_ALLOCATION_FAULTS:-0} != 0 || ${LUMINOR_OPENSIPS_TEST_LOCAL_SEND_FAILURE:-0} != 0 ]]; then
+    printf '%s\n' 'Fault-injection builds are for the isolated lab only.' >&2
     exit 2
 fi
 [[ $(dpkg --print-architecture) == amd64 ]] || { echo 'Build on Debian amd64' >&2; exit 1; }

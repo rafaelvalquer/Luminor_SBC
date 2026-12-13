@@ -1,0 +1,236 @@
+--- a/modules/tm/h_table.h
++++ b/modules/tm/h_table.h
+@@ -211,6 +211,8 @@
+ #define T_BLOCK_LOCAL_REQUEST_FLAG (1<<12)
+ /* B2B already anchored the local recovery offer for this one transaction. */
+ #define T_B2B_RECOVERY_OFFER_FLAG (1U<<13)
++/* Caller sets this bit. TM clears it when transport is first attempted. */
++#define T_UAC_TRANSPORT_PENDING (1U<<14)
+ 
+ /* transaction UAC's flags */
+ /* is the UAC pending for CANCEL ?  */
+--- a/modules/tm/uac.c
++++ b/modules/tm/uac.c
+@@ -527,7 +527,7 @@
+ 	}
+ 
+ 	/* pass the transaction flags from dialog to transaction */
+-	new_cell->flags |= dialog->T_flags;
++	new_cell->flags |= dialog->T_flags & ~T_UAC_TRANSPORT_PENDING;
+ 
+ 	/* add the callback the transaction for LOCAL_COMPLETED event */
+ 	flags = TMCB_LOCAL_COMPLETED;
+@@ -641,6 +641,8 @@
+ 		tcp_no_new_conn = 1;
+ 
+ 	set_bavp_list(&new_cell->uac[0].user_avps);
++	if (dialog->T_flags & T_UAC_TRANSPORT_PENDING)
++		dialog->T_flags &= ~T_UAC_TRANSPORT_PENDING;
+ 	if (SEND_BUFFER(request) == -1) {
+ 		LM_ERR("attempt to send to '%.*s' failed\n",
+ 			dialog->hooks.next_hop->len,
+--- a/modules/b2b_entities/b2be_load.h
++++ b/modules/b2b_entities/b2be_load.h
+@@ -157,6 +157,9 @@
+ #define B2B_RECOVERY_FINAL_HELD 4
+ #define B2B_RECOVERY_ABORT 5
+ 
++/* send_request() failed before the TM attempted transport. */
++#define B2B_REINVITE_NOT_DISPATCHED (-4)
++
+ 
+ typedef int (*b2b_tracer_cb)(struct sip_msg *msg, void *trans, void* param);
+ typedef void (*b2b_tracer_freep_cb)( void *param);
+--- a/modules/b2b_entities/dlg.c
++++ b/modules/b2b_entities/dlg.c
+@@ -2218,6 +2218,11 @@
+ 						LM_DBG("Sent reply [200] and unreffed the cell %p\n",
+ 							tm_tran);
+ 						tmb.unref_cell(tm_tran);
++						if (is_invite(dlg->uas_tran)) {
++							ctx->reinvite_uas_valid = 1;
++							ctx->reinvite_uas_hash = dlg->uas_tran->hash_index;
++							ctx->reinvite_uas_label = dlg->uas_tran->label;
++						}
+ 						if (dlg->reinvite_cancelled && !dlg->reinvite_dispatch_started &&
+ 								dlg->uas_tran->hash_index == dlg->cancelled_invite_hash &&
+ 								dlg->uas_tran->label == dlg->cancelled_invite_label)
+@@ -2897,7 +2902,7 @@
+ 			}
+ 		}
+ 	}
+-	if (sip_method == METHOD_INVITE && code == 487 && current_processing_ctx &&
++	if (sip_method == METHOD_INVITE && (code == 487 || code == 503) && current_processing_ctx &&
+ 			b2b_claimed_final != rpl_data) {
+ 		struct b2b_context *ctx = b2b_get_context();
+ 
+@@ -3513,7 +3518,8 @@
+ 	transaction_cb* tm_cback;
+ 	build_dlg_f build_dlg;
+ 	int method_value = dlg->last_method;
+-	int result;
++	unsigned int previous_invite_cseq = dlg->last_invite_cseq, attempted_invite_cseq = 0;
++	int result, failure = -1;
+ 	b2b_table table;
+ 	struct b2b_prack_callback *prack = NULL;
+ 	struct b2b_context *ctx = NULL;
+@@ -3595,9 +3601,11 @@
+ 	else
+ 	if(method_value == METHOD_INVITE)
+ 	{
+-		dlg->last_invite_cseq = td->loc_seq.value +1;
+-		if(dlg->uac_tran)
++		td->T_flags |= T_UAC_TRANSPORT_PENDING;
++		dlg->last_invite_cseq = attempted_invite_cseq = td->loc_seq.value + 1;
++		if (dlg->uac_tran && dlg->uac_tran != T_UNDEFINED)
+ 			tmb.unref_cell(dlg->uac_tran);
++		dlg->uac_tran = NULL;
+ 		tmb.setlocalTholder(&dlg->uac_tran);
+ 	}
+ 
+@@ -3649,6 +3657,11 @@
+ 
+ 	if(result < 0)
+ 	{
++		if (method_value == METHOD_INVITE && (td->T_flags & T_UAC_TRANSPORT_PENDING)) {
++			failure = B2B_REINVITE_NOT_DISPATCHED;
++			if (!dlg->uac_tran && dlg->last_invite_cseq == attempted_invite_cseq)
++				dlg->last_invite_cseq = previous_invite_cseq;
++		}
+ 		LM_ERR("failed to send request [%.*s] for dlg=[%p] uac_tran=[%p]\n",
+ 			method->len, method->s, dlg, dlg->uac_tran);
+ 		goto error;
+@@ -3661,7 +3674,7 @@
+ 		free_tm_dlg(td);
+ 	if(b2b_key_shm)
+ 		shm_free(b2b_key_shm);
+-	return -1;
++	return failure;
+ }
+ 
+ static int build_extra_headers_from_msg(str buf, str *extra_hdr, str *new_hdrs, str *body);
+@@ -3758,6 +3771,7 @@
+ 	bin_packet_t storage;
+ 	int b2b_ev = -1;
+ 	b2b_state_t send_state;
++	int previous_method;
+ 	unsigned int early_ack_cseq = 0;
+ 	struct cell *early_ack_invite = NULL;
+ 
+@@ -3926,6 +3940,7 @@
+ 		dlg->peer_prack_rseq = 0;
+ 		dlg->reliable_early_ack_cseq = 0;
+ 	}
++	previous_method = dlg->last_method;
+ 	dlg->last_method = method_value;
+ 	LM_DBG("Send request [%.*s] for entity type [%d] for dlg[%p]->[%.*s]\n",
+ 			method->len, method->s, et,
+@@ -3981,6 +3996,14 @@
+ 	}
+ 	if (ret == B2BE_DLG_DELETED)
+ 		goto deleted;
++	if (ret == B2B_REINVITE_NOT_DISPATCHED) {
++		if (dlg->state == send_state && dlg->last_method == METHOD_INVITE && !dlg->uac_tran) {
++			dlg->last_method = previous_method;
++			dlg->peer_prack_active = 0;
++		}
++		B2BE_LOCK_RELEASE(table, hash_index);
++		return ret;
++	}
+ 
+ 	if(ret < 0)
+ 	{
+--- a/modules/b2b_logic/records.h
++++ b/modules/b2b_logic/records.h
+@@ -39,6 +39,7 @@
+ #define ENTITY_FL_REPLY_RECEIVED (1<<1)
+ #define ENTITY_FL_RECOVERY_BYE   (1<<2)
+ #define ENTITY_FL_BYE_UNSENT_REINVITE (1<<3)
++#define ENTITY_FL_REINVITE_NOT_DISPATCHED (1<<4)
+ 
+ typedef struct b2bl_entity_id
+ {
+@@ -59,6 +60,7 @@
+ 	int init_maxfwd;
+ 	unsigned int flags;
+ 	unsigned int last_rcv_code;
++	unsigned int unsent_invite_hash, unsent_invite_label;
+ 	unsigned short no;
+ 	unsigned short sdp_type;
+ 	enum b2b_entity_type type;
+--- a/modules/b2b_logic/logic.c
++++ b/modules/b2b_logic/logic.c
+@@ -1561,7 +1561,8 @@
+ 	b2b_req_data_t req_data;
+ 	b2b_rpl_data_t rpl_data;
+ 	int do_unlock = 0;
+-	int maxfwd;
++	int maxfwd, sent, previous_finalizing;
++	struct b2b_context *context = current_processing_ctx ? b2b_api.get_context() : NULL;
+ 
+ 	if (!tuple) {
+ 		B2BL_LOCK_GET(cur_route_ctx.hash_index);
+@@ -1598,7 +1599,6 @@
+ 	switch (request_id)
+ 	{
+ 	case B2B_INVITE: {
+-		struct b2b_context *context = current_processing_ctx ? b2b_api.get_context() : NULL;
+ 		b2b_verify_reinvite_cancel_v1_f owner;
+ 		int cancelled, replied;
+ 
+@@ -1610,6 +1610,9 @@
+ 			context->reinvite_uas_label, 1) : -1;
+ 		if (cancelled < 0)
+ 			goto done;
++		if (entity->unsent_invite_hash != context->reinvite_uas_hash ||
++				entity->unsent_invite_label != context->reinvite_uas_label)
++			entity->flags &= ~ENTITY_FL_REINVITE_NOT_DISPATCHED;
+ 		if (!cancelled)
+ 			break;
+ 		memset(&rpl_data, 0, sizeof(rpl_data));
+@@ -1672,7 +1675,8 @@
+ 		/* Decrement Max-Forwards value */
+ 		if ((maxfwd = b2b_msg_get_maxfwd(msg)) > (int)0)
+ 			req_data.maxfwd = maxfwd;
+-		if(b2b_api.send_request(&req_data) < 0)
++		sent = b2b_api.send_request(&req_data);
++		if (sent < 0)
+ 		{
+ 			LM_ERR("Sending request failed [%.*s]\n", peer->key.len, peer->key.s);
+ 			if (msg->first_line.u.request.method_value == METHOD_PRACK) {
+@@ -1692,7 +1696,19 @@
+ 				rpl_data.method = METHOD_INVITE;
+ 				rpl_data.code = 503;
+ 				rpl_data.text = &str_init("Service Unavailable");
+-				if (b2b_api.send_reply(&rpl_data) < 0)
++				previous_finalizing = context ? context->reinvite_cancel_finalizing : 0;
++				if (context && context->reinvite_uas_valid) {
++					if (sent == B2B_REINVITE_NOT_DISPATCHED) {
++						entity->unsent_invite_hash = context->reinvite_uas_hash;
++						entity->unsent_invite_label = context->reinvite_uas_label;
++						entity->flags |= ENTITY_FL_REINVITE_NOT_DISPATCHED;
++					}
++					context->reinvite_cancel_finalizing = 1;
++				}
++				sent = b2b_api.send_reply(&rpl_data);
++				if (context)
++					context->reinvite_cancel_finalizing = previous_finalizing;
++				if (sent < 0)
+ 					LM_ERR("failed to reject unsent re-INVITE\n");
+ 				goto done;
+ 			}
+@@ -1840,7 +1856,14 @@
+ 		if (flags & B2B_NOTIFY_FL_BYE_RECOVERY)
+ 			entity->flags |= ENTITY_FL_RECOVERY_BYE;
+ 		if (flags & B2B_NOTIFY_FL_TERM_BYE) {
++			struct b2b_context *context = current_processing_ctx ? b2b_api.get_context() : NULL;
++
+ 			entity->flags |= ENTITY_FL_TERM_BYE;
++			if (context && context->reinvite_uas_valid &&
++					(entity->flags & ENTITY_FL_REINVITE_NOT_DISPATCHED) &&
++					entity->unsent_invite_hash == context->reinvite_uas_hash &&
++					entity->unsent_invite_label == context->reinvite_uas_label)
++				flags |= B2B_NOTIFY_FL_BYE_UNSENT_REINVITE;
+ 
+ 			if (flags & B2B_NOTIFY_FL_BYE_UNSENT_REINVITE)
+ 				entity->flags |= ENTITY_FL_RECOVERY_BYE | ENTITY_FL_BYE_UNSENT_REINVITE;
