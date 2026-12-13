@@ -395,6 +395,7 @@ A seção 41 do plano mestre é a referência para os testes SIP, mídia, roteam
 | P1-B2B-100REL-RECOVERY-BYE | Candidato opt-in versionado, BYE do chamador após o 200 convertido e antes do ACK | BYE atravessou o B2BUA e recebeu 200. Na janela observada de 3 s, nenhuma oferta de recuperação saiu, o RTPengine manteve a sessão e a captura ficou sem DELETE NG | FAIL | [Captura do BYE e limite do piloto](docs/development/media-codec-transitions.md#recuperação-automática-após-488) |
 | P1-B2B-100REL-RECOVERY-BYE-IN-FLIGHT | Mesmo candidato, BYE após as duas ofertas do SBC e uma resposta 200 | Nos dois sentidos, BYE encerrou ambos os diálogos e liberou RTP. O TM confirmou o 200 tardio da outra perna sem iniciar nova geração de mídia | PASS | [Captura do BYE durante as ofertas](docs/development/media-codec-transitions.md#recuperação-automática-após-488) |
 | P1-B2B-100REL-RECOVERY-BYE-ACK-FIX | Piloto com liberação do slot UAS após final 2xx e preservação do BYE diante de ACK atrasado | Quatro chamadas receberam 200 do BYE e DELETE NG, sem COMMIT adicional. O ACK antigo recebido antes da resposta ao BYE preservou o encerramento nos dois sentidos, inclusive com espera de 5,4 s | PASS | [Correção, PCAP e gates pendentes](docs/development/media-codec-transitions.md#recuperação-automática-após-488) |
+| P1-B2B-100REL-BYE-REPLAY-COMMIT | Módulos de `820dd4a`, contêiner offline e Lightsail em namespaces userspace | Seis chamadas por ambiente. BYE repetido no mesmo branch produziu uma transação de saída e `200` após o final. BYE pós-COMMIT preservou RTP 8/8 e RTCP até o encerramento nos dois sentidos. Um DELETE por chamada para o mesmo nó NG e zero sessões | PASS | [Capturas e verificação](docs/development/media-codec-transitions.md#retransmissão-do-bye-e-encerramento-após-commit) |
 | P1-B2B-100REL-RECOVERY-CANCEL | Controle do candidato vigente após 183 confiável, PRACK 200 e RTP unidirecional | Chamador recebeu 200/CANCEL e 487/INVITE, sem oferta de recuperação. No sentido inverso o SBC respondeu 403 ao CANCEL sem encaminhá-lo. Uma sessão NG permaneceu em cada ensaio durante a observação | FAIL | [Capturas do CANCEL](docs/development/media-codec-transitions.md#controle-de-cancel-após-mídia-confiável) |
 | P1-B2B-100REL-CANCEL-BYE-BASELINE | OpenSIPS 3.6.10 em namespace local com pausa antes do despacho ou do 487 | Antes do despacho, o BYE recebeu 200 local e ficou sem egresso. Antes do 487, o BYE de entrada ficou sem resposta na janela observada. A primeira revisão entregou o BYE nas duas pernas e ainda deixou uma sessão no segundo cenário | FAIL | [Capturas do BYE concorrente](docs/development/media-codec-transitions.md#cancel-antes-do-despacho-e-bye-concorrente) |
 | P1-B2B-100REL-CANCEL-BYE | OpenSIPS 3.6.10 instrumentado em Debian 13 amd64 offline, candidato sobre `dc822c7` | Em ambos os sentidos, `487` na transação cancelada, nenhum re-INVITE de saída após CANCEL, BYE nas duas pernas e zero sessões NG. Sobreposição recusada com `500`, RTP 8/8 em cada ponta | PASS | Seis diálogos em três cenários, PCAP e contadores NG. [Evidências](docs/development/media-codec-transitions.md#candidato-sobre-dc822c7) |
@@ -420,3 +421,56 @@ A seção 41 do plano mestre é a referência para os testes SIP, mídia, roteam
 | AME-RENEG | Renegociação, falha, recuperação, BYE, CANCEL e timeout | Caminho e reservas acompanham SDP. Recursos são liberados e motivos registrados | PENDING |
 | AME-OBS | API, CLI, CDR, Call Inspector e Prometheus | Evidência independente confirma os dados por sessão e agregados | PENDING |
 | AME-PERF | Carga externa sustentada e tráfego misto | Registrar CPU, RAM, PPS, CPS, CAPS, jitter, perda, latência, áudio, estabilidade e créditos de CPU | PENDING |
+
+## Rastreabilidade da Definition of Done v0.1.0
+
+Os 46 itens reproduzem a seção 50 do plano mestre. ISOLADO indica evidência funcional fora do ensaio integral. PARCIAL indica cobertura incompleta. PENDENTE indica que falta a prova pedida. O resultado de cada teste associado conserva seu próprio escopo. A homologação da v0.1.0 requer o cenário integral na topologia e na versão candidatas.
+
+| Item | Critério do plano mestre | Evidência atual | Testes e verificação |
+| --- | --- | --- | --- |
+| 1 | Provisionar uma VM Debian Linux Minimal limpa. | ISOLADO | `P8-ALPHA-CLEAN-RECOVERY`. Compor a VM final com os componentes de telefonia e administração. |
+| 2 | Acessar o servidor via SSH. | ISOLADO | `P6-ALPHA-LIGHTSAIL`. SSH e túnel aprovados no laboratório. |
+| 3 | Executar o instalador automatizado. | ISOLADO | `P3-INSTALL-ENGINES`. Instalador das engines executado e reaplicado. Empacotar a instalação completa. |
+| 4 | Instalar todos os componentes necessários. | PARCIAL | `P3-INSTALL-ENGINES` · `P8-ALPHA-CLEAN-RECOVERY`. Engines e plano administrativo instalados em provas separadas. |
+| 5 | Confirmar ausência de ambiente gráfico. | PARCIAL | `P0-ENV` · `P3-PREFLIGHT`. Registrar ausência de ambiente gráfico na VM do ensaio integral. |
+| 6 | Acessar a interface web externamente. | ISOLADO | `P6-ALPHA-LIGHTSAIL`. Acesso pelo navegador com túnel. Repetir na topologia autorizada de homologação. |
+| 7 | Criar administrador. | ISOLADO | `P4-IDENTITY`. Migração e bootstrap do administrador verificados. |
+| 8 | Configurar endereçamento. | PARCIAL | `P4-NETWORK-INVENTORY`. Comprovar aplicação, persistência e restauração do endereçamento. |
+| 9 | Configurar SIP listeners. | PARCIAL | `P0-CFG` · `P1-TRUNKS`. Configurar listeners no fluxo final. |
+| 10 | Criar um SIP Trunk de entrada. | ISOLADO | `P1-TRUNKS`. Trunk de entrada funcional na configuração de laboratório. |
+| 11 | Criar dois SIP Trunks de saída. | ISOLADO | `P5-FAILOVER-TLS`. Múltiplos destinos e tentativas em configuração de laboratório. |
+| 12 | Configurar perfis de mídia. | PARCIAL | `RC2-ADMIN-DRAFT` · `RC2-CONSOLE-DRAFT`. Comprovar aplicação do perfil da versão candidata. |
+| 13 | Configurar roteamento. | ISOLADO | `P5-ROUTING-V2-WIRE`. Política verificada no fio. |
+| 14 | Configurar manipulação numérica. | ISOLADO | `P5-ROUTING-V2-INVITE-NUMBERS`. Manipulação confirmada no INVITE. |
+| 15 | Configurar HMR. | PARCIAL | `P6-HMR-PREVIEW-LIGHTSAIL`. Repetir a configuração aplicada na chamada integrada. |
+| 16 | Publicar a configuração. | ISOLADO | `P4-DEPLOY-APPLY` · `P6-ROUTING-V2-BROWSER-SYSTEMD`. Executor e publicação pelo navegador em bancada. |
+| 17 | Realizar uma chamada SIP real. | ISOLADO | `P0-SIP`. Chamada real B2BUA em bancada. |
+| 18 | Validar áudio bidirecional. | ISOLADO | `P0-RTP`. Áudio bidirecional medido. |
+| 19 | Realizar transcoding G.711 para G.729. | ISOLADO | `P0-XCODE` · `RC2-G729-DIRECTIONAL-COUNTERS`. Conversão G.711/G.729 e contadores direcionais observados. |
+| 20 | Confirmar codecs efetivamente utilizados. | ISOLADO | `RC2-G729-DIRECTIONAL-COUNTERS` · `RC2-NG-CODEC-USAGE`. Verificar SDP, tráfego e contador na versão candidata. |
+| 21 | Visualizar a chamada ativa. | PARCIAL | `P4-AGENT` · `P7-MEDIA-TELEMETRY-SSE`. Consultar uma chamada individual ativa no console. |
+| 22 | Visualizar métricas reais. | ISOLADO | `P7-MEDIA-METRICS-SYSTEMD` · `P7-LINUX-METRICS` · `P7-PROMETHEUS-SIP-SYSTEMD`. Coletores e métricas reais em provas funcionais. |
+| 23 | Encerrar a chamada. | ISOLADO | `P0-SIP` · `P0-NG` · `P9-ALPHA-ENGINE-INDEPENDENCE`. BYE e limpeza documentados. |
+| 24 | Consultar CDR. | PARCIAL | `P7-CDR-OPENSIPS-EVI` · `P7-CDR-DURABLE-REPLAY`. Consultar CDR de chamada real com autorização. |
+| 25 | Consultar SIP Ladder. | PENDENTE | `P0-SIP-CHECK`. Construir e validar a consulta SIP Ladder no produto. |
+| 26 | Consultar Routing Trace. | PARCIAL | `P6-ROUTING-V2-EXPRESSION-TRACE` · `P5-ROUTING-V2-ERE-ROUTE-TRACE`. Consultar o rastreio da própria chamada. |
+| 27 | Simular indisponibilidade da operadora principal. | ISOLADO | `P5-FAILOVER-TIMEOUT` · `P5-FAILOVER-CODES`. Repetir indisponibilidade da operadora no ensaio integral. |
+| 28 | Realizar nova chamada pela operadora alternativa. | ISOLADO | `P5-FAILOVER-TLS`. Alternativa estabelecida com áudio em bancada. |
+| 29 | Validar ausência de chamadas duplicadas. | PARCIAL | `P5-FAILOVER` · `P5-SETUP-TIMEOUT-LATE-2XX`. Revalidar ausência de duplicatas e encerramento após 2xx tardio. |
+| 30 | Testar limites de capacidade. | PARCIAL | `P2-SIP-CAC-RECOVERY` · `RC2-NG-DIRECTION-ADMISSION` · `AME-PERF`. Medir limites efetivos com carga externa. |
+| 31 | Testar origem SIP não autorizada. | ISOLADO | `P0-ACL` · `P3-NFT`. Negativas de origem e controles de firewall em ambiente autorizado. |
+| 32 | Testar proteção contra open relay. | ISOLADO | `P0-ACL` · `P1-TRUNKS`. Origem ou destino fora da política sem INVITE de egresso. |
+| 33 | Publicar configuração inválida. | ISOLADO | `P4-CONFIG-VALIDATE` · `P6-ROUTING-V2-ERE-SYSTEMD`. Revisão inválida rejeitada na validação. |
+| 34 | Confirmar rejeição sem interrupção operacional. | ISOLADO | `P6-ROUTING-V2-ERE-SYSTEMD` · `P4-DEPLOY-READY`. Confirmar chamada, processo e artefato durante a recusa. |
+| 35 | Executar rollback. | ISOLADO | `P4-DEPLOY-APPLY` · `P6-ROUTING-V2-BROWSER-SYSTEMD`. Rollback em cenários isolados. |
+| 36 | Desligar o backend administrativo. | ISOLADO | `P9-ALPHA-ENGINE-INDEPENDENCE`. Suspensão administrativa verificada durante prova de telefonia. |
+| 37 | Confirmar continuidade da telefonia. | ISOLADO | `P9-ALPHA-ENGINE-INDEPENDENCE`. Repetir re-INVITE, áudio e BYE durante a suspensão no candidato final. |
+| 38 | Executar backup. | ISOLADO | `P6-ALPHA-UPGRADE` · `P8-ALPHA-V2-EXPRESSION-RELEASE`. Backup real com catálogo verificado. |
+| 39 | Restaurar configuração. | ISOLADO | `P8-ALPHA-DB-RESTORE` · `P8-ALPHA-TOTP-RESTORE`. Restauração de dados e autenticação observadas. |
+| 40 | Confirmar funcionamento após restauração. | PARCIAL | `P8-ALPHA-RUNTIME-RESTORE` · `P8-ALPHA-CLEAN-RECOVERY`. Efetuar chamada SIP real com a revisão restaurada. |
+| 41 | Executar testes de carga. | PENDENTE | `P0-BASE` · `AME-PERF`. Executar carga integrada e guardar medições dos geradores externos. |
+| 42 | Executar testes de segurança. | PARCIAL | `P0-ACL` · `P3-NFT` · `P4-AUTH` · `QG-GO-1-26-12`. Executar suíte defensiva final e registrar controles especializados quando exigidos. |
+| 43 | Executar teste contínuo de estabilidade. | PENDENTE | Executar soak de 72 horas e verificar vazamentos, áudio e falhas. |
+| 44 | Gerar relatório de homologação. | PENDENTE | Gerar relatório do candidato com evidência de todos os itens. |
+| 45 | Gerar pacote de distribuição. | PARCIAL | `P3-INSTALL-ENGINES` · `P3-ROUTING-V2-PACKAGE` · `QG-GO-BUNDLE`. Gerar e verificar o pacote de distribuição v0.1.0. |
+| 46 | Disponibilizar documentação completa. | PARCIAL | Consolidar guias de instalação, operação, recuperação e homologação. |

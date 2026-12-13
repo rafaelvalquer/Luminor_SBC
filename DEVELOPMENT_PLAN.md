@@ -17,6 +17,27 @@ Os critérios de cada fase e da homologação continuam definidos no plano mestr
 
 As frentes de mídia, rede, roteamento e console podem avançar em paralelo quando trabalham sobre contratos estáveis. Consulte o [registro de integração da Alpha](docs/development/alpha-workstreams.md) para dependências, responsáveis e evidências. A homologação mantém os critérios do plano mestre.
 
+## Auditoria de retomada sobre `820dd4a`
+
+O checkpoint auditado é `820dd4a` na branch `feature/luminor-sbc-v0.1`. `origin/main` e a branch remota de trabalho apontavam para o mesmo commit, e o diretório principal estava limpo. Desde a referência histórica `6ab1cc6a`, dez commits integraram a limpeza do BYE antes do ACK, o CANCEL bilateral, o tratamento do ACK prematuro, a falha antes do transporte do re-INVITE, a comparação de revisões do Alpha e as regras de continuidade. O CI de `820dd4a` passou nas duas branches. [CI da branch](https://github.com/rafaelvalquer/Luminor_SBC/actions/runs/49140761526) · [CI da main](https://github.com/rafaelvalquer/Luminor_SBC/actions/runs/49140761979)
+
+A inspeção encontrou 37 worktrees, com alterações preservadas em 15 auxiliares. Ensaios de roteamento, egressos, console e mídia em branches antigas continuam separados do checkout principal. O capítulo 50 agora tem 46 critérios rastreados com evidências delimitadas. A classificação `ISOLADO` preserva o resultado de bancada sem atribuir aprovação ao cenário integral. [Rastreabilidade da homologação](TEST_MATRIX.md#rastreabilidade-da-definition-of-done-v010)
+
+| Fase | Evidência disponível | Pendência em relação ao plano mestre |
+| --- | --- | --- |
+| P0 | Laboratório Debian, chamada B2BUA e áudio/transcoding verificados | Baseline integrado e comparável de desempenho em bancada dedicada |
+| P1 | Trunks e vários fluxos SIP já têm provas. BYE antes do ACK tem correção e regressão registradas | Completar a matriz de recuperação, provar ciclo de vida TM e falhas de transporte, consolidar a evidência de SIP Core |
+| P2 | Codecs, quotas, fast path e modos de mídia têm ensaios funcionais isolados | Completar transições, perfis, quotas e regressões AME/RC.2 previstas |
+| P3 | Pacotes, instalador e unidades systemd foram exercitados | Homologar o conjunto da release em VM limpa com os recursos do plano |
+| P4 | Identidade, diagnóstico, rascunhos, publicação e recuperação têm evidências | Verificar o cenário integrado de operação e configuração da versão candidata |
+| P5 | Roteamento, manipulação e simulador avançaram com provas SIP | Completar failover e encerramento de diálogo tardio, cobertura HMR e publicação integrada |
+| P6 | Alpha está ativo na Lightsail com histórico, simulação e comparação | Completar páginas e operações integradas previstas, sujeitas aos gates de publicação |
+| P7 | Métricas, SSE e protótipos de persistência de CDR passaram em escopos delimitados | Integrar CDR, SIP Ladder, Call Inspector, QoS, exportação e coleta persistente |
+| P8 | Backup, restauração e downgrade passaram em escopos isolados | Completar a matriz de confiabilidade, atualização e hardening para a release |
+| P9 | Há prova funcional de telefonia durante suspensão administrativa | Executar o cenário integral da seção 50, capacidade, carga e soak de 72 horas em bancada apropriada e preparar a release |
+
+O `FAIL` histórico de BYE antes do ACK continua na matriz. `d18fd95` liberou o slot UAS que aguardava o ACK da resposta convertida e preservou o processamento do BYE diante de ACK atrasado. O `PASS` correspondente exige `200/BYE` e DELETE para a mesma identidade NG do preparo, com a lista de sessões vazia. A prioridade desta rodada é reforçar a prova em torno da transação já corrigida com retransmissão do BYE de ingresso e BYE após confirmação bilateral da recuperação. A contagem completa de referências TM, a devolução das portas e as falhas após tentativa de transporte continuam como gates específicos. [Capturas e critérios](docs/development/media-codec-transitions.md#recuperação-automática-após-488)
+
 ## Métricas agregadas de mídia
 
 O Node Agent consulta `statistics` no socket NG local do RTPengine e expõe sete valores agregados em `GET /v1/media/statistics` no seu socket Unix. As leituras concorrentes compartilham a mesma amostra por cinco segundos e a consulta ao daemon tem prazo de um segundo. Uma falha de coleta recebe HTTP 503. O comando e os campos são da versão fixada do relay. [Protocolo NG do RTPengine 12.5.1.31](https://github.com/sipwise/rtpengine/blob/mr12.5.1.31/docs/ng_control_protocol.md#statistics-message)

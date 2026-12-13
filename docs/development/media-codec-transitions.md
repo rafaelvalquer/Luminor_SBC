@@ -686,6 +686,14 @@ A correção libera o slot UAS quando apenas o ACK da recuperação permanece pe
 
 O candidato cobre re-INVITE PCMA, RTP/AVP e `488` tardio. CANCEL, BYE durante a reserva que protege o envio do final, falha simultânea do fechamento B2BL e do DELETE NG, limites sob carga e regressões da Lightsail continuam como gates antes da homologação.
 
+#### Retransmissão do BYE e encerramento após COMMIT
+
+Os módulos limpos do candidato `820dd4a` passaram seis chamadas em contêiner e seis na Lightsail, sempre em namespaces userspace. Antes do ACK da recuperação, o originador repetiu BYE no mesmo CSeq e branch enquanto o destino ainda aguardava responder e depois de receber o primeiro `200`. O SBC manteve uma única transação de saída. Após o COMMIT da recuperação, o BYE originado em qualquer perna encerrou um diálogo com RTP 8/8 e RTCP bidirecional confirmados antes do teardown. O controle anterior com uma resposta ainda pendente também passou.
+
+Por chamada, o auditor encontrou um único DELETE após BYE para o mesmo endereço e porta NG e para o mesmo Call-ID usado no preparo. O RTPengine ficou sem sessões. Nenhuma oferta de recuperação saiu após o BYE. O `COMMIT` aparece antes do BYE somente nos controles pós-confirmação. As duas capturas tiveram zero perdas. O Alpha respondeu HTTP 200 após a suíte da Lightsail.
+
+O SHA-256 do PCAP local `recovery-bye-expanded-820dd4a/call.pcap` é `0bf6a16b0c0e48067210bbd5dd52d8ac21275cd9602bf497dce502cece1ecb79`. O PCAP remoto `~/luminor-lab/packages/recovery-bye-expanded-820dd4a/results/call.pcap` tem SHA-256 `8a4ede9c3de26136f7ab5ee9ace279ed65918703d02d1efe6aad13553f5ca137`. O cenário está restrito ao nó NG da suíte. Perda de DELETE durante esta recuperação, devolução das portas e saldo de referências TM exigem provas próprias.
+
 ### Controle de CANCEL após mídia confiável
 
 Com PRACK `200` e a direção RTP já alterada pelo `183`, o CANCEL iniciado pelo chamador chegou ao destino, que respondeu `487` ao re-INVITE. O SBC confirmou o `487` no destino e repassou a rejeição à origem, sem oferta de recuperação. No sentido inverso, o SBC respondeu `403` ao CANCEL e não houve CANCEL de saída na janela observada de dois segundos. O RTPengine ainda listava uma sessão em cada ensaio.
