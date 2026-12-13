@@ -10,6 +10,8 @@ O candidato experimental aplica a quota direcional na instância NG de bancada. 
 
 O piloto OpenSIPS vincula a geração da reserva ao INVITE inicial B2BUA com SDP. A bancada Debian 13 confirmou os inteiros NG da oferta, do 183 e do 200 em PCMA e PCMU ↔ G.729, inclusive com a resposta final SIP sem corpo. O modo segue desabilitado por padrão. A sonda de erro tardio de reoferta perdeu as duas portas de mídia apesar de conservar a quota. Restaurar o grafo e verificar perdas NG precede a ativação em renegociação, retry e ramos paralelos. [Contrato e evidências do piloto](docs/development/media-codec-transitions.md#confirmação-da-reserva-ng-pelo-opensips)
 
+Go 1.26.12 está fixado no módulo, no CI e no empacotador Alpha. A execução local de testes, vet, detector de corridas e govulncheck passou em Linux amd64. A atualização cobre os três avisos da biblioteca padrão que falharam no CI de `6eb0aec`. [Evidências do toolchain](docs/development/quality-first.md#correção-da-base-go)
+
 Após reproduzir a interrupção do daemon instrumentado em `8399b9c`, a bancada confirmou a correção para listas vazias e strings JSON de comprimento zero. Passaram a inserção e readmissão de chamadas e a regressão NG com e sem previsão, sob UBSan com interrupção no primeiro erro. [Evidências do daemon](docs/development/media-codec-transitions.md#inserção-em-lista-vazia-e-serialização-de-strings-vazias)
 
 A Lightsail `luminor-sbc-lab` está disponível para regressões funcionais em fila exclusiva. A execução com lab18.1 confirmou encaminhamento e filtragem RTP em kernel, operação das unidades systemd em userspace e regressões de SIP/TLS, SDES, NAT, DTMF, G.729 e failover. [Evidências da nova VM](docs/development/lightsail-lab18.md)
