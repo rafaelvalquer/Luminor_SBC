@@ -26,6 +26,8 @@ O controle de mídia confiável em `20a479b` terminou com `503` e BYE nas duas p
 
 O piloto de SDP confiável ancorou o `183` e aplicou a direção RTP antes do PRACK. O `200` do PRACK e o `200` final sem SDP chegaram ao CSeq correspondente nos dois sentidos em contêiner e na Lightsail. O BYE posterior deixou zero sessões. O modo requer configuração explícita e permanece no build de bancada. A retenção do `2xx` recebido antes do RAck e a ressincronização após erro ou CANCEL pós-execução continuam pendentes. [Capturas e gates](docs/development/media-codec-transitions.md#re-invite-com-183-confiável)
 
+A perda do recibo NG permitiu recuperar o `183` nos dois sentidos ao repetir o SDP original. Um teste encadeado mostrou `503` para nova chamada após desativação temporária do nó, mesmo com a recuperação da chamada existente. O protótipo de final retido passou na ordenação após RAck e segue em revisão de concorrência e expiração. [Evidências](docs/development/media-codec-transitions.md#re-invite-com-183-confiável)
+
 Go 1.26.12 está fixado no módulo, no CI e no empacotador Alpha. A execução local de testes, vet, detector de corridas e govulncheck passou em Linux amd64. A atualização cobre os três avisos da biblioteca padrão que falharam no CI de `6eb0aec`. [Evidências do toolchain](docs/development/quality-first.md#correção-da-base-go)
 
 Após reproduzir a interrupção do daemon instrumentado em `8399b9c`, a bancada confirmou a correção para listas vazias e strings JSON de comprimento zero. Passaram a inserção e readmissão de chamadas e a regressão NG com e sem previsão, sob UBSan com interrupção no primeiro erro. [Evidências do daemon](docs/development/media-codec-transitions.md#inserção-em-lista-vazia-e-serialização-de-strings-vazias)
