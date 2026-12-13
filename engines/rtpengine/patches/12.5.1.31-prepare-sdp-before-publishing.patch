@@ -1,0 +1,130 @@
+--- a/include/sdp.h
++++ b/include/sdp.h
+@@ -64,7 +64,19 @@
+ int sdp_streams(const sdp_sessions_q *sessions, sdp_streams_q *streams, sdp_ng_flags *);
+ void sdp_streams_clear(sdp_streams_q *);
+ void sdp_sessions_clear(sdp_sessions_q *sessions);
+-int sdp_replace(struct sdp_chopper *, sdp_sessions_q *, struct call_monologue *, sdp_ng_flags *);
++typedef struct {
++	str session_name;
++	GString *last_out_sdp;
++	unsigned long long origin_version;
++	bool has_origin;
++} sdp_rewrite;
++
++/* Use a zero-initialized result and the same call write lock through publication. */
++int sdp_prepare_replace(struct sdp_chopper *, sdp_sessions_q *, const struct call_monologue *,
++		sdp_ng_flags *, sdp_rewrite *);
++void sdp_commit_replace(struct call_monologue *, sdp_rewrite *);
++void sdp_rewrite_clear(sdp_rewrite *);
++G_DEFINE_AUTO_CLEANUP_CLEAR_FUNC(sdp_rewrite, sdp_rewrite_clear)
+ int sdp_is_duplicate(sdp_sessions_q *sessions);
+ int sdp_create(str *out, struct call_monologue *, sdp_ng_flags *flags);
+ const char *sdp_get_sendrecv(struct call_media *media);
+--- a/daemon/sdp.c
++++ b/daemon/sdp.c
+@@ -3216,8 +3216,8 @@
+  * monologue - is other monologue (so the opposite site in offer/answer)
+  * called with call->master_lock held in W
+  */
+-int sdp_replace(struct sdp_chopper *chop, sdp_sessions_q *sessions,
+-		struct call_monologue *monologue, sdp_ng_flags *flags)
++int sdp_prepare_replace(struct sdp_chopper *chop, sdp_sessions_q *sessions,
++		const struct call_monologue *monologue, sdp_ng_flags *flags, sdp_rewrite *rewrite)
+ {
+ 	struct sdp_session *session;
+ 	struct sdp_media *sdp_media;
+@@ -3434,26 +3434,43 @@
+ 	* - if the force_inc_sdp_ver (force-increment-sdp-ver) flag is set additionally to replace_sdp_version,
+ 	*    which forces version increase regardless changes in the SDP information.
+ 	*/
+-	if (flags->replace_sdp_version || flags->replace_origin_full) {
+-		GString *next_sdp = sdp_version_check(chop, sessions, origin,
++	GString *last_out_sdp = NULL;
++	if (flags->replace_sdp_version || flags->replace_origin_full)
++		last_out_sdp = sdp_version_check(chop, sessions, origin,
+ 				monologue->last_out_sdp, flags->force_inc_sdp_ver);
+-		if (next_sdp) {
+-			if (monologue->last_out_sdp)
+-				g_string_free(monologue->last_out_sdp, TRUE);
+-			monologue->last_out_sdp = next_sdp;
+-		}
+-	}
+-	if (origin)
+-		monologue->session_last_sdp_orig->version_num = origin->version_num;
+-	if (new_session_name)
+-		monologue->sdp_session_name = call_strdup_len(monologue->call, new_session_name,
+-				new_session_name_len);
++	*rewrite = (sdp_rewrite) {
++		.session_name = STR_INIT_LEN(g_steal_pointer(&new_session_name), new_session_name_len),
++		.last_out_sdp = last_out_sdp,
++		.origin_version = origin ? origin->version_num : 0,
++		.has_origin = origin != NULL,
++	};
+ 
+ 	return 0;
+ 
+ error:
+ 	ilog(LOG_ERROR, "Error rewriting SDP: %s", err);
+ 	return -1;
++}
++
++void sdp_rewrite_clear(sdp_rewrite *rewrite) {
++	g_free(rewrite->session_name.s);
++	if (rewrite->last_out_sdp)
++		g_string_free(rewrite->last_out_sdp, TRUE);
++	*rewrite = (sdp_rewrite) {0};
++}
++
++void sdp_commit_replace(struct call_monologue *monologue, sdp_rewrite *rewrite) {
++	if (rewrite->has_origin && monologue->session_last_sdp_orig)
++		monologue->session_last_sdp_orig->version_num = rewrite->origin_version;
++	if (rewrite->session_name.s)
++		monologue->sdp_session_name = call_strdup_len(monologue->call, rewrite->session_name.s,
++				rewrite->session_name.len);
++	if (rewrite->last_out_sdp) {
++		if (monologue->last_out_sdp)
++			g_string_free(monologue->last_out_sdp, TRUE);
++		monologue->last_out_sdp = g_steal_pointer(&rewrite->last_out_sdp);
++	}
++	sdp_rewrite_clear(rewrite);
+ }
+ 
+ static void sdp_out_add_origin(GString *out, struct call_monologue *monologue,
+--- a/daemon/call_interfaces.c
++++ b/daemon/call_interfaces.c
+@@ -2231,6 +2231,7 @@
+ 	int ret;
+ 	g_auto(sdp_ng_flags) flags;
+ 	struct sdp_chopper *chopper;
++	g_auto(sdp_rewrite) rewrite = {0};
+ 
+ 	bool codec_limited = false, created_for_admission = false, destroy_on_error = false;
+ 	bool admission = rtpe_config.codec_direction_admission;
+@@ -2456,12 +2457,8 @@
+ 	/* offer/answer model processing */
+ 	ret = monologue_offer_answer_prepared(monologues, &streams, &flags, prepared_ports);
+ 	g_clear_pointer(&prepared_ports, g_hash_table_destroy);
+-	if (ret == 0) {
+-		/* if all fine, prepare an outer sdp and save it */
+-		if ((ret = sdp_replace(chopper, &parsed, to_ml, &flags)) == 0) {
+-			save_last_sdp(from_ml, &sdp, &parsed, &streams);
+-		}
+-	}
++	if (!ret)
++		ret = sdp_prepare_replace(chopper, &parsed, to_ml, &flags, &rewrite);
+ 
+ 	if (admission) {
+ 		bool confirmed = !ret && opmode == OP_ANSWER && final;
+@@ -2480,6 +2477,11 @@
+ 		errstr = ret == ERROR_NO_FREE_PORTS || ret == ERROR_NO_FREE_LOGS
+ 			? "Ran out of ports" : "Error rewriting SDP";
+ 		goto out;
++	}
++
++	if (!ret) {
++		sdp_commit_replace(to_ml, &rewrite);
++		save_last_sdp(from_ml, &sdp, &parsed, &streams);
+ 	}
+ 
+ 	update_metadata_monologue(from_ml, &flags);

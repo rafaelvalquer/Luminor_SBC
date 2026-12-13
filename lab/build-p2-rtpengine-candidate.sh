@@ -42,6 +42,7 @@ patch -F0 -p1 < "$repo/engines/rtpengine/patches/12.5.1.31-admit-codec-direction
 patch -F0 -p1 < "$repo/engines/rtpengine/patches/12.5.1.31-confirm-codec-transactions.patch"
 patch -F0 -p1 < "$repo/engines/rtpengine/patches/12.5.1.31-preflight-sdp-render-stream.patch"
 patch -F0 -p1 < "$repo/engines/rtpengine/patches/12.5.1.31-commit-sdp-render-state.patch"
+patch -F0 -p1 < "$repo/engines/rtpengine/patches/12.5.1.31-prepare-sdp-before-publishing.patch"
 if ! make -C daemon -j2 RTPENGINE_VERSION=12.5.1.31 with_transcoding=yes rtpengine > "$out/build.log" 2>&1; then
     tail -n 40 "$out/build.log" >&2
     exit 1

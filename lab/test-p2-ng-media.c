@@ -184,12 +184,21 @@ static void test_plan_rtp_media_context(void) {
 }
 
 static struct sdp_chopper *test_replace_sdp(str *body, struct call_monologue *leg,
-		sdp_ng_flags *flags, int expected)
+		sdp_ng_flags *flags, int expected, bool publish)
 {
 	g_auto(sdp_sessions_q) sessions = {0};
+	g_auto(sdp_rewrite) rewrite = {0};
 	g_assert_cmpint(sdp_parse(body, &sessions, flags), ==, 0);
 	struct sdp_chopper *chopper = sdp_chopper_new(body);
-	g_assert_cmpint(sdp_replace(chopper, &sessions, leg, flags), ==, expected);
+	const char *session_name = leg->sdp_session_name;
+	GString *last_out_sdp = leg->last_out_sdp;
+	unsigned long long version = leg->session_last_sdp_orig->version_num;
+	g_assert_cmpint(sdp_prepare_replace(chopper, &sessions, leg, flags, &rewrite), ==, expected);
+	g_assert_true(session_name == leg->sdp_session_name);
+	g_assert_true(last_out_sdp == leg->last_out_sdp);
+	g_assert_cmpuint(version, ==, leg->session_last_sdp_orig->version_num);
+	if (publish)
+		sdp_commit_replace(leg, &rewrite);
 	return chopper;
 }
 
@@ -217,7 +226,7 @@ static void test_sdp_render_state(void) {
 		.replace_origin_full = true, .replace_sess_name = true };
 	str bad = STR_CONST_INIT("v=0\r\no=new 42 5 IN IP4 127.0.0.1\r\ns=uncommitted\r\n"
 			"c=IN IP4 127.0.0.1\r\nt=0 0\r\nm=audio 30000 RTP/AVP 8\r\n");
-	struct sdp_chopper *chopper = test_replace_sdp(&bad, &leg, &flags, -1);
+	struct sdp_chopper *chopper = test_replace_sdp(&bad, &leg, &flags, -1, false);
 	g_assert_nonnull(strstr(chopper->output->str, "s=uncommitted\r\n"));
 	g_assert_null(leg.sdp_session_name);
 	g_assert_cmpuint(origin.version_num, ==, ULLONG_MAX);
@@ -229,7 +238,13 @@ static void test_sdp_render_state(void) {
 	origin.version_num = 19;
 	str good = STR_CONST_INIT("v=0\r\no=new 42 5 IN IP4 127.0.0.1\r\ns=valid\r\n"
 			"c=IN IP4 127.0.0.1\r\nt=0 0\r\n");
-	chopper = test_replace_sdp(&good, &leg, &flags, 0);
+	chopper = test_replace_sdp(&good, &leg, &flags, 0, false);
+	g_assert_nonnull(strstr(chopper->output->str, "o=confirmed 17 19 "));
+	g_assert_null(leg.sdp_session_name);
+	g_assert_null(leg.last_out_sdp);
+	sdp_chopper_destroy(chopper);
+
+	chopper = test_replace_sdp(&good, &leg, &flags, 0, true);
 	g_assert_nonnull(strstr(chopper->output->str, "o=confirmed 17 19 "));
 	g_assert_cmpstr(leg.sdp_session_name, ==, "valid");
 	g_assert_cmpstr(leg.last_out_sdp->str, ==, chopper->output->str);
@@ -237,14 +252,14 @@ static void test_sdp_render_state(void) {
 
 	str unchanged = STR_CONST_INIT("v=0\r\no=new 42 5 IN IP4 127.0.0.1\r\ns=other\r\n"
 			"c=IN IP4 127.0.0.1\r\nt=0 0\r\n");
-	chopper = test_replace_sdp(&unchanged, &leg, &flags, 0);
+	chopper = test_replace_sdp(&unchanged, &leg, &flags, 0, true);
 	g_assert_cmpstr(leg.last_out_sdp->str, ==, chopper->output->str);
 	g_assert_cmpuint(origin.version_num, ==, 19);
 	g_assert_nonnull(strstr(chopper->output->str, "s=valid\r\n"));
 	sdp_chopper_destroy(chopper);
 
 	flags.force_inc_sdp_ver = 1;
-	chopper = test_replace_sdp(&unchanged, &leg, &flags, 0);
+	chopper = test_replace_sdp(&unchanged, &leg, &flags, 0, true);
 	g_assert_cmpuint(origin.version_num, ==, 20);
 	g_assert_nonnull(strstr(chopper->output->str, "o=confirmed 17 20 "));
 	g_assert_cmpstr(leg.last_out_sdp->str, ==, chopper->output->str);

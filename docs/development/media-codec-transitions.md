@@ -435,6 +435,18 @@ Em contêiner Debian 13 amd64, passaram os 18 ensaios nativos com UBSan, a matri
 
 Em `.worktrees/rtpengine-planner-source`, o daemon `rtpengine-codec-staged-sdp/rtpengine` tem SHA-256 `a3b269bfbee7253526d2df2ca8ffff890868988dc9e58853746bc72531a39d95`. O `test-transcode.log` tem SHA-256 `025c9b53a28bbfd2e504aaa91c2cf414c64ffb8924ac2a82cc960a3035f08e31` e a captura local `sdp-staged-tls-sdes-python313/call/call.pcap` tem SHA-256 `15259cb47a95615252a7eaf2d15980566b93a304f58a5c883075f4607c8bc70a`. A aplicação de metadados O/A pelo chamador começa antes de `sdp_replace`. A preparação do grafo anterior à publicação e o desfecho de geração continuam em desenvolvimento.
 
+### Publicação do SDP após contabilizar a admissão
+
+`sdp_prepare_replace` devolve os metadados preparados com propriedade explícita de memória. Quando a reescrita e a contabilização passam, `sdp_commit_replace` publica versão, nome e cache e `save_last_sdp` transfere a oferta ou resposta de entrada ao monólogo. Ambos executam sob o mesmo lock de escrita. O teste nativo confirmou que descartar até uma SDP válida deixa o estado anterior intacto.
+
+Na sonda NG com falha injetada depois da preparação, a versão candidata já havia avançado e o cache candidato estava alocado. Antes do teardown, a sonda verificou que versão, nome, cache e SDP de entrada continuavam com os valores anteriores. O daemon respondeu erro e encerrou a sessão como previsto pelo gate de excesso. O caminho ainda encerra a chamada se a contabilização falhar após aplicar o grafo.
+
+Em `.worktrees/rtpengine-planner-source`, o daemon `rtpengine-codec-prepare-sdp/rtpengine` tem SHA-256 `38b8629b42481221d32ad9a1366596d339bda2781890e161862494e42fb29b2a` e seu `test-transcode.log` tem SHA-256 `94fc253acc3aee92eb18bd22123928a8d0424302c38ec1a61c61b082e791c9dc`. O relatório injetado `rtpengine-quota-after-sdp/quota-after-sdp.json` tem SHA-256 `a2cc530009923b392253208170b679927696d5fb0f9863f457a5407602771f86`. O injetor e a sonda locais são `inject-quota-after-sdp.local.py` e `quota-after-sdp-probe.local.py`.
+
+A build com UBSan repetiu as 12 chamadas G.711 ↔ G.729 e o re-INVITE TLS/SDES padrão com 200 pacotes por ponta antes e depois e zero sessões ao fim. A captura `prepare-sdp-tls-sdes-verified/call/call.pcap` tem SHA-256 `62ef8566812d13435e7146d532236483ed9055ad307b04a57d8d412d85078401`.
+
+O próximo ensaio compara os bytes de dois renders sob o mesmo lock. Para a vista destacada, reutiliza a seleção de mídia por MID, copia os codecs planejados e consulta os sockets RTP e RTCP do mapa existente, sem reatribuir seus ponteiros. O primeiro recorte é áudio RTP/AVP com uma seção ativa, interfaces e portas fixas. A comparação usa parses independentes do mesmo corpo e o mesmo estado SDP confirmado. Em seguida, o plano pode preparar o SDP antes de aplicar a mídia e medir onde a execução ainda depende do grafo ativo.
+
 ### Reserva de portas antes de alterar a mídia estabelecida
 
 O patch `12.5.1.31-prepare-reoffer-ports.patch` consulta os mapas RTP sem alterá-los e reserva os sockets necessários antes de aplicar o diálogo NG. O preparo cobre as pernas RTP existentes com família, interface e MIDs estáveis, sem ICE. A decisão de latch, wildcard, correspondência ou substituição usa o mesmo seletor do alocador. A preparação deriva transporte, direção e mux RTCP com as rotinas da aplicação e conserva a ordem do SDP.
