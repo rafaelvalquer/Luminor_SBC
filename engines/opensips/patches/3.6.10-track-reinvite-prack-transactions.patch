@@ -1,0 +1,487 @@
+--- a/modules/b2b_entities/b2b_common.h
++++ b/modules/b2b_entities/b2b_common.h
+@@ -27,12 +27,25 @@
+ #ifndef _B2B_COMMON_H_
+ #define _B2B_COMMON_H_
+ 
++struct b2b_prack_rack {
++	unsigned int rseq;
++	unsigned int cseq;
++};
++
++struct b2b_prack_origin {
++	unsigned int active;
++	unsigned int hash_index;
++	unsigned int label;
++};
++
+ struct b2b_context {
+ 	str b2bl_key;
+ 	unsigned int hash_index;
+ 	unsigned int local_index;
+ 	int init;
+-	unsigned int prack_rseq;
++	struct b2b_prack_rack reliable_reply;
++	struct b2b_prack_rack outgoing_rack;
++	struct b2b_prack_origin prack_origin;
+ };
+ 
+ #endif
+--- a/modules/b2b_entities/dlg.c
++++ b/modules/b2b_entities/dlg.c
+@@ -44,6 +44,7 @@
+ #include "../presence/hash.h"
+ #include "../../action.h"
+ #include "../../trim.h"
++#include "../../timer.h"
+ #include "dlg.h"
+ #include "b2b_entities.h"
+ #include "b2be_db.h"
+@@ -636,18 +637,136 @@
+ 	return value.len == 6 && !memcmp(value.s, "INVITE", 6) ? 0 : -1;
+ }
+ 
++struct b2b_prack_entry {
++	struct b2b_prack_entry *next;
++	struct b2b_prack_rack incoming;
++	struct b2b_prack_rack outgoing;
++	unsigned int expires;
++	struct cell *uas;
++};
++
++static void b2b_prack_free(struct b2b_prack_entry **link)
++{
++	struct b2b_prack_entry *entry = *link;
++
++	*link = entry->next;
++	if (entry->uas)
++		tmb.unref_cell(entry->uas);
++	shm_free(entry);
++}
++
++static int b2b_reinvite_prack_slot(b2b_dlg_t *dlg)
++{
++	struct b2b_prack_entry **link = &dlg->invite_pracks;
++	unsigned int now = get_ticks(), count = 0;
++
++	while (*link) {
++		if ((int)(now - (*link)->expires) >= 0)
++			b2b_prack_free(link);
++		else {
++			count++;
++			link = &(*link)->next;
++		}
++	}
++	return count < 8;
++}
++
+ static int b2b_admit_reinvite_prack(b2b_dlg_t *dlg, struct sip_msg *msg,
+-		struct b2b_context *ctx)
++		struct b2b_context *ctx, struct cell *uas)
+ {
+ 	unsigned int rseq, cseq;
+-
+-	if (dlg->prack_tran || !dlg->invite_prack_pending ||
+-			b2b_parse_rack(msg, &rseq, &cseq) < 0 ||
+-			rseq != dlg->invite_prack_rseq || cseq != dlg->invite_prack_cseq)
++	struct b2b_prack_entry *entry;
++
++	if (b2b_parse_rack(msg, &rseq, &cseq) < 0)
+ 		return -1;
+-	dlg->invite_prack_pending = 0;
+-	ctx->prack_rseq = rseq;
++	b2b_reinvite_prack_slot(dlg);
++	for (entry = dlg->invite_pracks; entry; entry = entry->next) {
++		if (entry->incoming.rseq != rseq || entry->incoming.cseq != cseq || entry->uas)
++			continue;
++		entry->uas = uas;
++		/* Let the downstream TM final timer run before reclaiming an orphan. */
++		entry->expires = get_ticks() + (unsigned int)uas->fr_timeout + 32U;
++		ctx->outgoing_rack = entry->outgoing;
++		ctx->prack_origin = (struct b2b_prack_origin){1, uas->hash_index, uas->label};
++		return 0;
++	}
++	return -1;
++}
++
++static struct b2b_prack_entry **b2b_find_prack(b2b_dlg_t *dlg,
++		const struct b2b_prack_origin *origin)
++{
++	struct b2b_prack_entry **link;
++
++	for (link = &dlg->invite_pracks; *link; link = &(*link)->next) {
++		struct cell *uas = (*link)->uas;
++
++		if (uas && uas->hash_index == origin->hash_index && uas->label == origin->label)
++			return link;
++	}
++	return NULL;
++}
++
++static int b2b_register_reliable_reply(b2b_dlg_t *dlg, struct cell *invite,
++		const str *headers, struct b2b_prack_rack *registered)
++{
++	struct b2b_prack_rack rack;
++	struct b2b_prack_entry *entry;
++	struct b2b_context *ctx;
++	int reliable = b2b_advertised_rseq(headers, &rack.rseq);
++
++	if (reliable <= 0)
++		return reliable;
++	if (rack.rseq == dlg->invite_prack_rseq)
++		return 0;
++	ctx = b2b_get_context();
++	if (!ctx || !ctx->reliable_reply.rseq ||
++			!b2b_next_rseq(dlg->invite_prack_rseq, rack.rseq) ||
++			b2b_prack_seq(get_cseq(invite->uas.request)->number, 2147483647U, &rack.cseq) < 0 ||
++			!b2b_reinvite_prack_slot(dlg))
++		return -1;
++	entry = shm_malloc(sizeof(*entry));
++	if (!entry)
++		return -1;
++	*entry = (struct b2b_prack_entry){
++		.next = dlg->invite_pracks,
++		.incoming = rack,
++		.outgoing = ctx->reliable_reply,
++		/* Preserve pending acknowledgments for at least 64*T1 at the SIP default. */
++		.expires = get_ticks() + (invite->fr_inv_timeout > 32 ? invite->fr_inv_timeout : 32),
++	};
++	dlg->invite_pracks = entry;
++	dlg->invite_prack_rseq = rack.rseq;
++	*registered = rack;
++	return 1;
++}
++
++static int b2b_rollback_prack(b2b_dlg_t *dlg, const struct b2b_prack_rack *registered)
++{
++	struct b2b_prack_entry **link;
++
++	for (link = &dlg->invite_pracks; *link; link = &(*link)->next) {
++		if (!(*link)->uas && (*link)->incoming.cseq == registered->cseq &&
++				(*link)->incoming.rseq == registered->rseq) {
++			b2b_prack_free(link);
++			return 1;
++		}
++	}
+ 	return 0;
++}
++
++static void b2b_prack_invite_finished(b2b_dlg_t *dlg, struct sip_msg *request)
++{
++	struct b2b_prack_entry *entry;
++	unsigned int cseq, deadline = get_ticks() + 32U;
++
++	if (b2b_prack_seq(get_cseq(request)->number, 2147483647U, &cseq) < 0)
++		return;
++	for (entry = dlg->invite_pracks; entry; entry = entry->next) {
++		if (!entry->uas && entry->incoming.cseq == cseq &&
++				(int)(deadline - entry->expires) > 0)
++			entry->expires = deadline;
++	}
+ }
+ 
+ static b2b_dlg_t* b2bl_search_iteratively(str* callid, str* from_tag,
+@@ -1336,18 +1455,19 @@
+ 
+ 			if (method_value == METHOD_PRACK)
+ 			{
+-				if (dlg->invite_prack_active &&
+-						b2b_admit_reinvite_prack(dlg, msg, ctx) < 0) {
+-					str reason = str_init("Call/Transaction Does Not Exist");
+-
+-					B2BE_LOCK_RELEASE(table, hash_index);
+-					tmb.t_reply_with_body(tm_tran, 481, &reason, 0, 0, &to_tag);
+-					tmb.unref_cell(tm_tran);
+-					return SCB_DROP_MSG;
++				if (dlg->invite_prack_active) {
++					if (b2b_admit_reinvite_prack(dlg, msg, ctx, tm_tran) < 0) {
++						str reason = str_init("Call/Transaction Does Not Exist");
++
++						B2BE_LOCK_RELEASE(table, hash_index);
++						tmb.t_reply_with_body(tm_tran, 481, &reason, 0, 0, &to_tag);
++						tmb.unref_cell(tm_tran);
++						return SCB_DROP_MSG;
++					}
++				} else {
++					/* Initial-dialog passthrough keeps the upstream transaction slot. */
++					dlg->prack_tran = tm_tran;
+ 				}
+-				/* Because PRACK transactions are separate from whatever UAS is dealing with now (PRACKs can come before
+-				   INVITE is answered and will have new CSeq), we need to make sure we store it for when we get response for it. */
+-				dlg->prack_tran = tm_tran;
+ 				dlg->cseq[CALLEE_LEG]++;
+ 			}
+ 			else if(method_value == METHOD_UPDATE)
+@@ -1450,7 +1570,6 @@
+ 				/* the new request is accepted for handling */
+ 				if (method_value == METHOD_INVITE) {
+ 					dlg->invite_prack_active = dlg->state >= B2B_CONFIRMED;
+-					dlg->invite_prack_pending = 0;
+ 					dlg->invite_prack_rseq = 0;
+ 				}
+ 				dlg->uas_tran = tm_tran;
+@@ -1935,7 +2054,9 @@
+ 	struct sip_msg* msg;
+ 	char buffer[BUF_LEN];
+ 	int len, reply_result, headers_too_large;
+-	unsigned int registered_rseq = 0, registered_cseq = 0, previous_rseq = 0;
++	struct b2b_prack_rack registered = {0};
++	struct b2b_prack_entry **prack = NULL;
++	unsigned int previous_rseq = 0;
+ 	char* p;
+ 	str ehdr;
+ 	b2b_table table;
+@@ -2008,8 +2129,19 @@
+ 	else
+ 		local_contact = dlg->contact[CALLEE_LEG];
+ 
+-	if(sip_method == METHOD_PRACK) {
+-		tm_tran = dlg->prack_tran;
++	if (sip_method == METHOD_PRACK) {
++		struct b2b_context *ctx = current_processing_ctx ? b2b_get_context() : NULL;
++
++		if (ctx && ctx->prack_origin.active) {
++			prack = b2b_find_prack(dlg, &ctx->prack_origin);
++			if (!prack) {
++				B2BE_LOCK_RELEASE(table, hash_index);
++				return 0;
++			}
++			tm_tran = (*prack)->uas;
++		} else {
++			tm_tran = dlg->prack_tran;
++		}
+ 	} else if (sip_method == METHOD_UPDATE)
+ 		tm_tran = dlg->update_tran;
+ 	else
+@@ -2091,31 +2223,18 @@
+ 		return -1;
+ 	}
+ 
+-	if (passthru_prack && sip_method == METHOD_INVITE && dlg->invite_prack_active) {
+-		if (code > 100 && code < 200) {
+-			unsigned int rseq, cseq;
+-			int reliable = b2b_advertised_rseq(extra_headers, &rseq);
+-
+-			if (reliable < 0 || (reliable > 0 &&
+-					b2b_prack_seq(get_cseq(msg)->number, 2147483647U, &cseq) < 0)) {
+-				B2BE_LOCK_RELEASE(table, hash_index);
+-				return -1;
+-			}
+-			if (reliable > 0 && rseq != dlg->invite_prack_rseq &&
+-					(dlg->invite_prack_pending || !b2b_next_rseq(dlg->invite_prack_rseq, rseq))) {
+-				B2BE_LOCK_RELEASE(table, hash_index);
+-				return -1;
+-			}
+-			if (reliable > 0 && rseq != dlg->invite_prack_rseq) {
+-				registered_rseq = rseq;
+-				registered_cseq = cseq;
+-				previous_rseq = dlg->invite_prack_rseq;
+-				dlg->invite_prack_rseq = rseq;
+-				dlg->invite_prack_cseq = cseq;
+-				dlg->invite_prack_pending = 1;
+-				dlg->ref++;
+-			}
+-		}
++	if (passthru_prack && sip_method == METHOD_INVITE && dlg->invite_prack_active &&
++			code > 100 && code < 200) {
++		int rc;
++
++		previous_rseq = dlg->invite_prack_rseq;
++		rc = b2b_register_reliable_reply(dlg, tm_tran, extra_headers, &registered);
++		if (rc < 0) {
++			B2BE_LOCK_RELEASE(table, hash_index);
++			return -1;
++		}
++		if (rc > 0)
++			dlg->ref++;
+ 	}
+ 
+ 	prev_state = dlg->state;
+@@ -2124,6 +2243,8 @@
+ 	{
+ 		if(method_value==METHOD_INVITE)
+ 		{
++			if (dlg->invite_pracks)
++				b2b_prack_invite_finished(dlg, msg);
+ 			if(code < 300)
+ 				dlg->state = B2B_CONFIRMED;
+ 			else if (!dlg->uac_tran && dlg->state != B2B_MODIFIED)
+@@ -2133,7 +2254,11 @@
+ 			LM_DBG("Reset transaction for final reply [%p]\n", dlg);
+ 			if(sip_method == METHOD_UPDATE)
+ 				dlg->update_tran = NULL;
+-			else if(sip_method == METHOD_PRACK)
++			else if (prack) {
++				/* The final reply takes the transaction reference from its entry. */
++				(*prack)->uas = NULL;
++				b2b_prack_free(prack);
++			} else if(sip_method == METHOD_PRACK)
+ 				dlg->prack_tran = NULL;
+ 			else
+ 				dlg->uas_tran = NULL;
+@@ -2214,17 +2339,16 @@
+ 
+ 	/* send reply */
+ 	reply_result = tmb.t_reply_with_body(tm_tran, code, rpl_data->text, rpl_data->body, &ehdr, to_tag);
+-	if (registered_rseq) {
++	if (registered.rseq) {
+ 		B2BE_LOCK_GET(table, hash_index);
+-		if (reply_result < 0 && !dlg->deleted && dlg->uas_tran == tm_tran &&
+-				dlg->invite_prack_pending && dlg->invite_prack_rseq == registered_rseq &&
+-				dlg->invite_prack_cseq == registered_cseq) {
+-			dlg->invite_prack_rseq = previous_rseq;
+-			dlg->invite_prack_pending = 0;
++		if (reply_result < 0 && !dlg->deleted && b2b_rollback_prack(dlg, &registered)) {
++			if (dlg->uas_tran == tm_tran && dlg->invite_prack_rseq == registered.rseq)
++				dlg->invite_prack_rseq = previous_rseq;
+ 		}
+ 		b2b_dlg_unref(dlg, table, hash_index);
+ 		B2BE_LOCK_RELEASE(table, hash_index);
+ 	}
++
+ 	if (reply_result < 0)
+ 	{
+ 		LM_ERR("failed to send reply with tm\n");
+@@ -2307,6 +2431,8 @@
+ 	if (b2be_db_mode == WRITE_BACK && dlg->storage.s)
+ 		shm_free(dlg->storage.s);
+ 
++	while (dlg->invite_pracks)
++		b2b_prack_free(&dlg->invite_pracks);
+ 	if(dlg->prack_tran)
+ 		tmb.unref_cell(dlg->prack_tran);
+ 
+@@ -2498,6 +2624,28 @@
+ 	pkg_free(td);
+ }
+ 
++struct b2b_prack_callback {
++	str key;
++	struct b2b_prack_origin origin;
++	enum b2b_entity_type entity_type;
++};
++
++static void b2b_prack_tm_cback(struct cell *t, int type, struct tmcb_params *ps)
++{
++	struct b2b_prack_callback *data = *ps->param;
++	struct b2b_context *ctx = b2b_get_context();
++	struct b2b_prack_origin previous;
++	b2b_table table;
++
++	if (!ctx)
++		return;
++	previous = ctx->prack_origin;
++	ctx->prack_origin = data->origin;
++	table = data->entity_type == B2B_SERVER ? server_htable : client_htable;
++	b2b_tm_cback(t, table, ps);
++	ctx->prack_origin = previous;
++}
++
+ static int b2b_send_indlg_req(b2b_dlg_t* dlg, enum b2b_entity_type et,
+ 	str* b2b_key, str* method, str* ehdr, unsigned int maxfwd, str* body,
+ 	unsigned int no_cb, unsigned int hash_index)
+@@ -2509,9 +2657,24 @@
+ 	int method_value = dlg->last_method;
+ 	int result;
+ 	b2b_table table;
++	struct b2b_prack_callback *prack = NULL;
++	struct b2b_context *ctx = NULL;
+ 
+ 	if (!no_cb) {
+-		b2b_key_shm= b2b_key_copy_shm(b2b_key);
++		if (method_value == METHOD_PRACK && passthru_prack && current_processing_ctx)
++			ctx = b2b_get_context();
++		if (ctx && ctx->prack_origin.active) {
++			prack = shm_malloc(sizeof(*prack) + b2b_key->len);
++			if (prack) {
++				prack->key = (str){(char *)(prack + 1), b2b_key->len};
++				memcpy(prack->key.s, b2b_key->s, b2b_key->len);
++				prack->origin = ctx->prack_origin;
++				prack->entity_type = et;
++				b2b_key_shm = &prack->key;
++			}
++		} else {
++			b2b_key_shm = b2b_key_copy_shm(b2b_key);
++		}
+ 		if(b2b_key_shm== NULL)
+ 		{
+ 			LM_ERR("no more shared memory\n");
+@@ -2531,6 +2694,8 @@
+ 		build_dlg = b2b_client_dlg;
+ 		tm_cback = b2b_client_tm_cback;
+ 	}
++	if (prack)
++		tm_cback = b2b_prack_tm_cback;
+ 
+ 	/* build structure with dialog information */
+ 	td = build_dlg(dlg, maxfwd);
+@@ -2813,7 +2978,7 @@
+ 		char buffer[BUF_LEN], rack[64];
+ 		int duplicate, size;
+ 
+-		if (!ctx || !ctx->prack_rseq || ctx->prack_rseq != dlg->peer_prack_rseq)
++		if (!ctx || !ctx->prack_origin.active || !ctx->outgoing_rack.rseq)
+ 			goto error;
+ 		duplicate = b2b_parse_header_block(&ehdr, &headers, buffer) < 0 ||
+ 			get_header_by_static_name(&headers, "RAck");
+@@ -2821,7 +2986,7 @@
+ 		if (duplicate)
+ 			goto error;
+ 		size = snprintf(rack, sizeof(rack), "RAck: %u %u INVITE\r\n",
+-				ctx->prack_rseq, dlg->peer_prack_cseq);
++				ctx->outgoing_rack.rseq, ctx->outgoing_rack.cseq);
+ 		if (size < 0 || size >= (int)sizeof(rack) || size > BUF_LEN - ehdr.len)
+ 			goto error;
+ 		memmove(ehdr.s + size, ehdr.s, ehdr.len);
+@@ -3357,6 +3522,7 @@
+ 	int b2b_ev = -1;
+ 	int lock_taken = 0;
+ 	struct b2b_context *ctx;
++	struct b2b_prack_rack reliable_reply = {0};
+ 	int b2b_cb_flags = 0;
+ 	unsigned int reqmask;
+ 	unsigned int ua_flags = 0;
+@@ -4189,8 +4355,9 @@
+ 				if (!b2b_next_rseq(dlg->peer_prack_rseq, rseq))
+ 					goto error;
+ 				dlg->peer_prack_rseq = rseq;
+-				dlg->peer_prack_cseq = cseq;
+-			}
++			}
++			if (reliable > 0)
++				reliable_reply = (struct b2b_prack_rack){rseq, cseq};
+ 		}
+ 
+ 		LM_DBG("DLG state = %d\n", dlg->state);
+@@ -4242,9 +4409,14 @@
+ 		if (!b2b_cback)
+ 			LM_DBG("calback not yet registered for [%.*s]\n",
+ 					(logic_key.s?logic_key.len:0), (logic_key.s?logic_key.s:""));
+-		else
++		else {
++			struct b2b_prack_rack previous = ctx->reliable_reply;
++
++			ctx->reliable_reply = reliable_reply;
+ 			b2b_cback(msg, b2b_key, B2B_REPLY, logic_key.s?&logic_key:0,
+ 				b2b_param, b2b_cb_flags);
++			ctx->reliable_reply = previous;
++		}
+ 		if(logic_key.s)
+ 		{
+ 			pkg_free(logic_key.s);
+--- a/modules/b2b_entities/dlg.h
++++ b/modules/b2b_entities/dlg.h
+@@ -125,12 +125,10 @@
+ 	int                  deleted;
+ 	str                  prack_headers;
+ 	unsigned int         invite_prack_rseq;
+-	unsigned int         invite_prack_cseq;
+ 	unsigned int         peer_prack_rseq;
+-	unsigned int         peer_prack_cseq;
+-	unsigned int         invite_prack_pending;
+ 	unsigned int         invite_prack_active;
+ 	unsigned int         peer_prack_active;
++	struct b2b_prack_entry *invite_pracks;
+ }b2b_dlg_t;
+ 
+ typedef struct b2b_entry
