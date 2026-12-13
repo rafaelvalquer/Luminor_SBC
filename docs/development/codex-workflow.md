@@ -27,6 +27,16 @@ O Codex carrega os perfis de [`.codex/agents/`](../../.codex/agents/) e as skill
 
 Para conferir a descoberta, use `codex debug prompt-input` para os perfis, `codex debug models` para modelos e esforços e `skills/list` e `config/read` no app-server para skills locais e configuração efetiva. Resuma a saída em nomes, contagens e níveis, pois o contexto completo pode conter informações privadas. Encerre cada atribuição após a entrega e preserve só o checkpoint necessário para continuidade.
 
+## Classificação das atividades
+
+Classifique o trabalho antes de iniciar. Separe as entregas de uma tarefa mista por escopo e vincule a classificação aos gates aplicáveis.
+
+| Classe | Escopo | Execução |
+| --- | --- | --- |
+| A · Engenharia convencional | Funcionalidades, correções, refatoração, SIP, SDP, RTP, B2BUA, sessões, transcoding, memória, concorrência, desempenho, testes e revisão de código | Use o Codex padrão e execute as verificações autorizadas do projeto. |
+| B · Segurança defensiva convencional | Mitigação de problemas conhecidos, permissões, dependências, hardening, análise estática e regressões defensivas | Use os controles e ferramentas adequados no ambiente autorizado. Registre a cobertura de QG6 e dos demais gates aplicáveis. |
+| C · Cibersegurança especializada | Pesquisa especializada de vulnerabilidades exploráveis, simulação ofensiva, validação de exploração ou outros controles que exijam acesso especializado | Registre o requisito de autorização e a evidência exigida. Caso a autorização ou a capacidade necessária esteja indisponível, registre `BLOCKED` para o controle e avance pelas tarefas independentes permitidas. Respeite todas as proteções da plataforma. |
+
 ## Serviços opcionais e continuidade
 
 O projeto usa o Codex padrão para desenvolvimento convencional autorizado. Os perfis de agentes, as skills locais e o CI não habilitam nem exigem Daybreak ou Codex Security. A presença de um plugin no catálogo não concede autorização para uma atividade. O Lead mantém auditorias especializadas no backlog com o pré-requisito correspondente quando exigidas pelo escopo. [Ferramentas, autorizações e gates](quality-first.md#ferramentas-e-autorizações)
