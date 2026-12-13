@@ -686,6 +686,17 @@ A correção libera o slot UAS quando apenas o ACK da recuperação permanece pe
 
 O candidato cobre re-INVITE PCMA, RTP/AVP e `488` tardio. CANCEL, BYE durante a reserva que protege o envio do final, falha simultânea do fechamento B2BL e do DELETE NG, limites sob carga e regressões da Lightsail continuam como gates antes da homologação.
 
+### Controle de CANCEL após mídia confiável
+
+Com PRACK `200` e a direção RTP já alterada pelo `183`, o CANCEL iniciado pelo chamador chegou ao destino, que respondeu `487` ao re-INVITE. O SBC confirmou o `487` no destino e repassou a rejeição à origem, sem oferta de recuperação. No sentido inverso, o SBC respondeu `403` ao CANCEL e não houve CANCEL de saída na janela observada de dois segundos. O RTPengine ainda listava uma sessão em cada ensaio.
+
+| Controle local | SHA-256 de `call.pcap` |
+| --- | --- |
+| `reinvite-recovery-cancel-baseline-caller` | `207d7100ebe3ac9fc0fb6c91a647d4046e959bd5f0fdc1d35f6e84cbae4083a0` |
+| `reinvite-recovery-cancel-baseline-callee` | `3b98fdb78e4b9a06783b88b0e372871aa8c2c91a9fc223223c296d025266d1e6` |
+
+O próximo gate distingue CANCEL antes e depois da alteração efetiva de mídia. Com mudança já executada, a recomendação é encerrar o re-INVITE com `2xx`; o `200` da transação CANCEL continua independente. [RFC 6141, seção 3.8](https://datatracker.ietf.org/doc/html/rfc6141#section-3.8)
+
 ### Reserva de portas antes de alterar a mídia estabelecida
 
 O patch `12.5.1.31-prepare-reoffer-ports.patch` consulta os mapas RTP sem alterá-los e reserva os sockets necessários antes de aplicar o diálogo NG. O preparo cobre as pernas RTP existentes com família, interface e MIDs estáveis, sem ICE. A decisão de latch, wildcard, correspondência ou substituição usa o mesmo seletor do alocador. A preparação deriva transporte, direção e mux RTCP com as rotinas da aplicação e conserva a ordem do SDP.
