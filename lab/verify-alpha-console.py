@@ -46,6 +46,25 @@ def request(path, expected, data=None, token=None, raw=False):
     return None
 
 
+def verify_comparison(token):
+    revisions = request(VERSIONS, 200, token=token)
+    check(len(revisions) >= 2, "A comparação exige duas revisões na primeira página")
+    target = revisions[0]
+    base = next((item for item in revisions[1:]
+                 if item["opensips_sha256"] != target["opensips_sha256"]), None)
+    check(base is not None, "A página não contém um par de artefatos distintos")
+    path = f"{VERSIONS}/{target['id']}/compare?base={base['id']}"
+    comparison = request(path, 200, token=token)
+    for role, revision in (("base", base), ("target", target)):
+        received = comparison[role]
+        for field in ("id", "profile_sha256", "opensips_sha256"):
+            check(received[field] == revision[field], "Identidade ou hash divergente na comparação")
+    check(comparison["restart_required"] is True and comparison.get("first_changed_line", 0) > 0 and
+          (comparison["removed"] or comparison["added"]), "A comparação não mostrou a alteração esperada")
+    print(f"Comparação de #{base['id']} para #{target['id']}: linha {comparison['first_changed_line']}, "
+          f"{len(comparison['removed'])} removidas, {len(comparison['added'])} adicionadas")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--username", default="admin")
@@ -54,13 +73,20 @@ def main():
                         help="check the SIP metrics route while its exporter is disabled")
     parser.add_argument("--collection-metrics", action="store_true",
                         help="check authorized Node Agent collection counters")
+    parser.add_argument("--comparison-only", action="store_true",
+                        help="compare existing revisions without creating a demonstration draft")
     args = parser.parse_args()
+    if args.comparison_only and (args.sip_exporter_offline or args.collection_metrics):
+        parser.error("--comparison-only cannot be combined with metrics checks")
 
     index = request("/", 200, raw=True)
     check(b"Luminor SBC" in index, "HTML do console ausente")
     asset = re.search(rb'src="(/assets/[^"]+\.js)"', index)
     check(asset is not None, "JavaScript compilado ausente do HTML")
-    check(request(asset[1].decode(), 200, raw=True), "JavaScript compilado vazio")
+    javascript = request(asset[1].decode(), 200, raw=True)
+    check(javascript, "JavaScript compilado vazio")
+    if args.comparison_only:
+        check("Comparar revisões".encode() in javascript, "A comparação não está no frontend instalado")
     request(NETWORK, 401)
     if args.sip_exporter_offline:
         request(SIP_METRICS, 401)
@@ -76,6 +102,9 @@ def main():
     login = request("/api/v1/auth/login", 200, {"username": args.username, "password": password})
     token = login["access_token"]
     try:
+        if args.comparison_only:
+            verify_comparison(token)
+            return
         inventory = request(NETWORK, 200, token=token)
         loopback = next((item for item in inventory["interfaces"] if item["name"] == "lo"), {})
         check(any(address["address"] == "127.0.0.1" for address in loopback.get("addresses", ())),

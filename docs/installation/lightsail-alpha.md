@@ -66,6 +66,18 @@ Para repetir a verificação da API com a conta inicial, execute o comando abaix
 flock -n "$HOME/luminor-lab/aws-suite.lock" sudo -n python3 ./verify-alpha-console.py
 ```
 
+Para verificar a comparação sem criar um rascunho, execute `verify-alpha-console.py --comparison-only` sob a mesma trava. Esse modo usa duas revisões com artefatos distintos na primeira página do histórico.
+
+## Release com comparação de revisões
+
+O Alpha `d1b9b9b7074b57837d807b3bc9ab1c70e7c3f765` foi atualizado na Lightsail com `VITE_ROUTING_V2=1` e `VITE_ROUTING_V2_DEPLOY=0`. O bundle tem SHA-256 `9ee2a03b59020f29ec7a74e374b142dd50df194097e4adf34135281c14a1cb69`. O CI das duas branches passou. [CI da main](https://github.com/rafaelvalquer/Luminor_SBC/actions/runs/49137033506) · [CI da feature](https://github.com/rafaelvalquer/Luminor_SBC/actions/runs/49137033370)
+
+O target administrativo e as unidades da API, do Node Agent e do PostgreSQL ficaram ativos. O console respondeu HTTP 200 em `127.0.0.1:8080`. O procedimento preservou o schema 7, a conta e as 22 revisões existentes. O catálogo do backup foi verificado. Seu SHA-256 é `4fd611346b881d3cb18bc44a2d5cd04c8e34b954b69453d911d1de7fbdbb2bf0`. Os snapshots de interfaces, rotas padrão IPv4 e IPv6, namespaces, listeners, firewall e engines coincidiram em `df09addcfa5c5e47b92d24ca76461caf1d4bc1e43c04dbb9fd7dc2816d671749`.
+
+O smoke criou a revisão de demonstração `#23` e verificou login, inventário, validação, simulação `pbx / 7000` para `operator_a`, logout e revogação da sessão. O modo `--comparison-only` confirmou que o JavaScript servido contém a nova tela. A API comparou a revisão `#22` com a `#23` em HTTP 200 e devolveu hashes iguais aos do histórico, diferença a partir da linha 1, 112 linhas removidas, 98 adicionadas e indicação de reinício. A fila exclusiva foi liberada.
+
+As evidências ficam em `~/luminor-lab/packages/alpha-d1b9b9b7074b57837d807b3bc9ab1c70e7c3f765`. O SHA-256 de `deploy.log` é `55406c2e37fc9aa0e48481654e9f5849d0fc3b7bbcd6e296d68996c297816966`. O de `comparison.log` é `9eb256c8b63a74ce3ef93a7cbb214db8aedcd33fd4c926f289fd7f826a9852f4`.
+
 ## Release com perfis e diagnóstico RC.2
 
 Em 08/12/2026 o Alpha da Lightsail passou para `dee31d216a2081e116a63781a7a5e2c92f80acfa` sob a fila exclusiva, com `VITE_ROUTING_V2=1` e `VITE_ROUTING_V2_DEPLOY=0`. O bundle tem SHA-256 `8eae39f5c10cb4a689900ff963d6c8d6b805885b9569def28b184cd2fed7e1a6`. Os dois checks Quality First passaram antes da atualização. [CI 48075367868](https://github.com/rafaelvalquer/Luminor_SBC/actions/runs/48075367868) · [CI 48075367613](https://github.com/rafaelvalquer/Luminor_SBC/actions/runs/48075367613)
