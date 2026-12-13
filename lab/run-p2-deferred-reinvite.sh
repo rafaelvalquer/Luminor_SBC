@@ -36,8 +36,10 @@ reliable_media_enable=${LUMINOR_REINVITE_RELIABLE_MEDIA_ENABLE:-0}
 reliable_early_final=${LUMINOR_REINVITE_RELIABLE_EARLY_FINAL:-0}
 recovery=${LUMINOR_REINVITE_RECOVERY:-0}
 recovery_bye=${LUMINOR_REINVITE_RECOVERY_BYE:-0}
+recovery_cancel=${LUMINOR_REINVITE_RECOVERY_CANCEL:-0}
 [[ $recovery == 0 || $recovery == 1 ]]
 [[ $recovery_bye == 0 || ( $recovery_bye == 1 && $recovery == 1 ) ]]
+[[ $recovery_cancel == 0 || ( $recovery_cancel == 1 && $recovery == 1 && $recovery_bye == 0 ) ]]
 if [[ $recovery == 1 ]]; then
     reliable_media=1
     reliable_media_enable=1
@@ -73,6 +75,8 @@ elif [[ $reliable_media == 1 ]]; then
         endpoint_driver="$here/check-p2-recovery-reinvite.py"
         if [[ $recovery_bye == 1 ]]; then
             endpoint_driver="$here/check-p2-recovery-reinvite-bye.py"
+        elif [[ $recovery_cancel == 1 ]]; then
+            endpoint_driver="$here/check-p2-recovery-reinvite-cancel.py"
         fi
         sed -i '/^loadmodule "rtp_relay\.so"/a modparam("rtp_relay", "codec_recovery_reoffers", 1)' opensips.cfg
     fi

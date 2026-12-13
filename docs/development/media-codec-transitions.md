@@ -697,6 +697,43 @@ Com PRACK `200` e a direção RTP já alterada pelo `183`, o CANCEL iniciado pel
 
 O próximo gate distingue CANCEL antes e depois da alteração efetiva de mídia. Com mudança já executada, a recomendação é encerrar o re-INVITE com `2xx`; o `200` da transação CANCEL continua independente. [RFC 6141, seção 3.8](https://datatracker.ietf.org/doc/html/rfc6141#section-3.8)
 
+### CANCEL antes do despacho e BYE concorrente
+
+No controle instrumentado em Debian 13 amd64, o OpenSIPS 3.6.10 aceitou o BYE local enquanto o re-INVITE ainda aguardava o despacho. A perna remota ficou aberta. Quando o BYE chegou durante a preparação do `487` local, a captura registrou o BYE de entrada sem resposta. A revisão encontrou B2BL aguardando B2BE para publicar o final. O worker do BYE mantinha B2BE ao entrar no TM, cujo callback de mídia procurava o contexto sob B2BL. Os arquivos estão em `.worktrees/rtpengine-planner-source`.
+
+| Controle instrumentado | Captura | SHA-256 |
+| --- | --- | --- |
+| BYE antes da verificação do CANCEL | `recovery-cancel-bye-before-check/call.pcap` | `7f97feecdc6b21d724a54f7eda13fb9d1c26c8d7766ae7eaaac29e13c4650a8a` |
+| BYE durante a preparação do `487` | `recovery-cancel-bye-before-reply/call.pcap` | `bd77385c6e0510ecc65cd8741a4cac7178867652ea6cf6250f884f644d8be87a` |
+
+O ensaio seguinte adquiriu uma referência de mídia antes de criar a transação e retirou a busca do contexto B2BL do callback TM para o diálogo correspondente. BYE e CANCEL passam pela terminação da tupla e pela transação INVITE original. O BYE passou nas duas pernas antes da verificação do CANCEL. Durante a preparação do `487`, o `200` do BYE de saída voltou, mas a sessão permaneceu no relay dentro da janela de três segundos. A correção da limpeza após a resposta remota exige repetir ambas as ordens, inclusive com um novo re-INVITE sobreposto.
+
+#### Candidato sobre `dc822c7`
+
+O B2BE identifica o UAS do re-INVITE pela transação TM e revalida seu identificador ao entrar no B2BL. A referência de mídia é adquirida com o lock B2BE liberado e fica no contexto de processamento até seu destrutor. As saídas de erro ao alocar ou copiar o contexto liberam o bucket efetivamente adquirido. Quando o BYE de entrada é respondido localmente com o re-INVITE ainda pendente, o B2BL encaminha o BYE à outra perna. Respostas de outras transações preservam a entidade até a resposta final do BYE, que destrói a tupla e aciona o DELETE NG. A revisão independente conferiu também a liberação pelo `408` sintético do TM por leitura do código.
+
+O patch usa OpenSIPS `3.6.10-1`, revisão `777caadd07`, sob GPL-2.0-or-later nos módulos alterados. As rotas de script do B2BL permitem tratar requisições e respostas da sessão, mas a decisão concorrente depende da identidade do UAS e dos locks das entidades internas. O build exige `LUMINOR_OPENSIPS_RECOVERY_CANDIDATE=1`. A retirada do patch depende de uma versão upstream que preserve a correlação do CANCEL e o teardown do BYE nas mesmas regressões. [Release fixada](https://github.com/OpenSIPS/opensips/releases/tag/3.6.10) · [Rotas do B2BL](https://docs.opensips.org/manual/3-6/modules/b2b_logic/)
+
+Em Debian 13 amd64 offline, `lab/build-p2-opensips-candidate.sh` verificou o SHA-256 do tarball e compilou cinco módulos. A suíte `lab/run-p2-deferred-reinvite.sh` aprovou `opensips -C` e 26 chamadas em seis modos com os módulos sem instrumentação. Passaram CANCEL, CANCEL tardio, BYE antes do ACK, ressincronização após `488`, recuperação desligada e re-INVITE deferred padrão. Passaram também `bash -n` e 60 testes Python.
+
+A build separada de bancada repetiu as duas ordens de CANCEL e BYE em ambos os sentidos. Nos quatro diálogos, o `487` correspondeu ao re-INVITE cancelado, nenhum INVITE saiu após o CANCEL e o BYE chegou à outra perna. As sessões NG chegaram a zero após a resposta. Nos dois ensaios sobrepostos, o primeiro re-INVITE recebeu `487`, o segundo recebeu `500`, cada ponta recebeu 8 de 8 pacotes RTP e o BYE deixou zero sessões. A primeira execução do caso sobreposto parou por falta da pausa exigida pelo executor. A repetição instrumentada habilitou a pausa e reexecutou os três cenários. Nenhuma captura registrou perda no kernel.
+
+Os logs e manifestos de bancada ficam sob `.worktrees/rtpengine-planner-source`, nos diretórios `recovery-cancel-dc822c7-review`, `recovery-cancel-dc822c7-review-clean` e `recovery-cancel-dc822c7-review-instrumented-retry`. O manifesto dos cinco módulos sem instrumentação tem SHA-256 `a37b41c30667c3fd1992eebd8121b9a9730463c380d2e9aa17ea240490043b6d`.
+
+| Captura instrumentada | SHA-256 |
+| --- | --- |
+| `before-check/call.pcap` | `79c0dbaac17ce794dc583bd6737c38519d6ea241399017b12aef466deb71b835` |
+| `before-reply/call.pcap` | `7e093a835853d0c34c8ff614a3664a875e307a52725e1ed9d7b05b41d1ec069d` |
+| `overlap/call.pcap` | `d5e79037dcd3f75fc37110df07c0005115c36e4f8cff4af93f73f423988eb74c` |
+
+Para este ensaio funcional, QG1, QG2, QG3, QG5, QG6, QG8 e QG9 ficaram em `PASS` com a revisão de ownership, a conferência do tráfego por perna, os interleavings controlados, o isolamento, a rejeição de CANCEL obsoleto, a checagem de sintaxe e a aplicação ao upstream fixado. QG4 verificou locks e referências por revisão e segue `BLOCKED` para a homologação até o ensaio instrumentado de falhas de alocação no OpenSIPS. QG7 segue `BLOCKED` até medir na bancada de capacidade. O log de compilação conserva os três avisos do candidato anterior, dois de qualificador `const` e um sobre possível argumento nulo no log do relay.
+
+#### Repetição funcional na Lightsail
+
+Em 13/12/2026, a Lightsail repetiu as seis suítes e 26 chamadas com os módulos sem instrumentação sob `flock -n ~/luminor-lab/aws-suite.lock`, em namespaces sem rota padrão. As capturas tiveram zero perdas no kernel. A primeira execução passou os cenários SIP/RTP e falhou na comparação literal do contador de validade da rota IPv6 anunciada. A repetição retirou somente esse contador da comparação da rota e preservou os mesmos binários. Rotas, interfaces, namespaces nomeados, listeners e firewall conferiram. O Alpha respondeu HTTP 200 e a fila foi liberada.
+
+O bundle `recovery-cancel-dc822c7-review-v2.tar.gz` tem SHA-256 `59bb01b85f308a91da33eb8fb7296ac81b442aa22fa37c73b14cd1cb5d3cd974`. As evidências estão em `~/luminor-lab/packages/recovery-cancel-dc822c7-review-v2`. O SHA-256 comum a `before.txt` e `after.txt` é `b42a3960a807f34f87c2e368d85cb1741cd76193df599e17fc0cec2d899d25a0`. A captura `results/cancel/call.pcap` tem SHA-256 `0584ea578a75116e32f837d49cc7645958ffe825c3f4f58bc6651d4d9e798857`, e `results/bye/call.pcap` tem `dcfca1388ad8f8f8eb35e8a4b5556044b899fc23884acaeba66881e75149291b`. QG10 da etapa funcional tem revisão independente, manifesto e resultados do candidato. As pausas para forçar a ordem dos eventos foram exercitadas na bancada local.
+
 ### Reserva de portas antes de alterar a mídia estabelecida
 
 O patch `12.5.1.31-prepare-reoffer-ports.patch` consulta os mapas RTP sem alterá-los e reserva os sockets necessários antes de aplicar o diálogo NG. O preparo cobre as pernas RTP existentes com família, interface e MIDs estáveis, sem ICE. A decisão de latch, wildcard, correspondência ou substituição usa o mesmo seletor do alocador. A preparação deriva transporte, direção e mux RTCP com as rotinas da aplicação e conserva a ordem do SDP.
