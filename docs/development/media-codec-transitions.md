@@ -573,6 +573,20 @@ Em `reinvite-reliable-post-answer-reject-baseline`, o build integrado recebeu `4
 
 Em `reinvite-reliable-post-answer-recovery-reference`, o endpoint iniciou nova oferta `sendrecv` no mesmo diálogo após o `488`. O RTP permaneceu unidirecional até a resposta e voltou a 8/8 nos dois sentidos após o novo `200`. O RTCP passou e o BYE deixou zero sessões. Esta referência mede a recuperação iniciada pelo endpoint. O gate de ressincronização automática do SBC continua aberto. O PCAP teve zero perdas e SHA-256 `c92e750ee01cb529765ec832bde402fe25b7d64857ad9205eca6bf39d15d84a6`.
 
+### Preservação do SDP para ressincronização
+
+O protótipo de bancada preservou o SDP recebido de cada endpoint e o SDP anunciado pelo SBC a cada endpoint antes de confirmar a alteração do `183`. Os quatro corpos coincidiram com os bytes capturados antes da mudança de direção e permaneceram disponíveis após o `488`. A conferência passou para ofertas iniciadas pelo chamador e pelo destino, inclusive quando o INVITE inicial negociou mídia em `183` confiável e o `200` saiu sem corpo. Os controles de final ordenado e antecipado passaram.
+
+| Evidência local em `.worktrees/rtpengine-planner-source` | SHA-256 de `call.pcap` |
+| --- | --- |
+| `reinvite-recovery-offer-checked` | `de78ca5cfa5bf9acd74770339c95d2b68565615281476fd3fa5d9bd6183fad65` |
+| `reinvite-recovery-initial-provisional-checked` | `bcdbd91495e1a4734c6d0f42652c57315b8c37f3c42ac3568f2ef8b8a9ba18bf` |
+| `reinvite-recovery-media-validation` | `3d32338fe0030d87a8887e6fbcab3f102bd3bdf33a8bcbbff085c7a45f081fce` |
+
+As ofertas derivadas retomaram a descrição de mídia anterior e avançaram a versão da origem anunciada mais recentemente. No controle iniciado pelo endpoint, os SDPs retornados pelo RTPengine coincidiram com a mídia anterior nas duas pernas, exceto pela linha de origem. O RTP passou de 0/8 ou 8/0 para 8/8, com RTCP nos dois sentidos, zero sessões após BYE e zero perdas no tcpdump. Um ensaio isolado do helper confirmou incremento até `INT64_MAX` e recusou estouro, valores não decimais, origens duplicadas e espaçamento fora da gramática. [RFC 3264, seção 5](https://datatracker.ietf.org/doc/html/rfc3264#section-5) · [RFC 8866, seção 9](https://datatracker.ietf.org/doc/html/rfc8866#section-9)
+
+O protótipo separado de envio por diálogo compilou os cinco módulos no mesmo ambiente offline. O artefato local `prack-recovery-sender-edit/sender.patch` tem SHA-256 `3a48977bfff23c1cd1018adc517ac4187e6c10959b71336d5a2acf785e84aaad`. A integração ainda precisa reservar o checkpoint da geração, aguardar o ACK da transação anterior, sinalizar as duas pernas e validar as respostas antes de confirmar a mídia. BYE concorrente, retransmissões, recusa em uma perna e perda do recibo NG permanecem abertos para o ensaio automático.
+
 ### Reserva de portas antes de alterar a mídia estabelecida
 
 O patch `12.5.1.31-prepare-reoffer-ports.patch` consulta os mapas RTP sem alterá-los e reserva os sockets necessários antes de aplicar o diálogo NG. O preparo cobre as pernas RTP existentes com família, interface e MIDs estáveis, sem ICE. A decisão de latch, wildcard, correspondência ou substituição usa o mesmo seletor do alocador. A preparação deriva transporte, direção e mux RTCP com as rotinas da aplicação e conserva a ordem do SDP.

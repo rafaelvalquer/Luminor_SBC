@@ -32,6 +32,8 @@ Os controles locais preservaram o CSeq do ACK ao receber o final de uma geraçã
 
 Go 1.26.12 está fixado no módulo, no CI e no empacotador Alpha. A execução local de testes, vet, detector de corridas e govulncheck passou em Linux amd64. A atualização cobre os três avisos da biblioteca padrão que falharam no CI de `6eb0aec`. [Evidências do toolchain](docs/development/quality-first.md#correção-da-base-go)
 
+Em bancada, o protótipo de recuperação preservou os quatro SDPs do diálogo após `488`. As duas ofertas reconstruídas conservaram os parâmetros de mídia anunciados anteriormente e avançaram a versão de origem. O envio SIP independente por perna compilou em separado. O próximo gate integra o envio após o ACK, a reconciliação NG e o encerramento das duas pernas se a recuperação falhar. [Evidências e escopo](docs/development/media-codec-transitions.md#preservação-do-sdp-para-ressincronização)
+
 Após reproduzir a interrupção do daemon instrumentado em `8399b9c`, a bancada confirmou a correção para listas vazias e strings JSON de comprimento zero. Passaram a inserção e readmissão de chamadas e a regressão NG com e sem previsão, sob UBSan com interrupção no primeiro erro. [Evidências do daemon](docs/development/media-codec-transitions.md#inserção-em-lista-vazia-e-serialização-de-strings-vazias)
 
 A Lightsail `luminor-sbc-lab` está disponível para regressões funcionais em fila exclusiva. A execução com lab18.1 confirmou encaminhamento e filtragem RTP em kernel, operação das unidades systemd em userspace e regressões de SIP/TLS, SDES, NAT, DTMF, G.729 e failover. [Evidências da nova VM](docs/development/lightsail-lab18.md)
