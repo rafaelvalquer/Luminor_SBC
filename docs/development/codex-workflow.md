@@ -27,6 +27,14 @@ O Codex carrega os perfis de [`.codex/agents/`](../../.codex/agents/) e as skill
 
 Para conferir a descoberta, use `codex debug prompt-input` para os perfis, `codex debug models` para modelos e esforços e `skills/list` e `config/read` no app-server para skills locais e configuração efetiva. Resuma a saída em nomes, contagens e níveis, pois o contexto completo pode conter informações privadas. Encerre cada atribuição após a entrega e preserve só o checkpoint necessário para continuidade.
 
+## Serviços opcionais e continuidade
+
+O projeto usa o Codex padrão para desenvolvimento convencional autorizado. Os perfis de agentes, as skills locais e o CI não habilitam nem exigem Daybreak ou Codex Security. A presença de um plugin no catálogo não concede autorização para uma atividade. O Lead mantém auditorias especializadas no backlog com o pré-requisito correspondente quando exigidas pelo escopo. [Ferramentas, autorizações e gates](quality-first.md#ferramentas-e-autorizações)
+
+Em 13/12/2026, a auditoria verificou `AGENTS.md`, a ausência de `AGENTS.override.md` nos locais consultados, os TOMLs do projeto e globais, 12 perfis, 16 skills, os workflows e os textos dos gates. A CLI `0.177.3` listou `cua_repl` e `node_repl` ativos e `codex_app` desativado. Não foi localizada configuração de Daybreak ou Codex Security nesses arquivos ou no MCP listado. O aviso relatado nos dois clientes é compatível com os controles automatizados descritos pela plataforma. A avaliação interna daquela solicitação e o estado de autenticação da conta não estavam visíveis à auditoria. Não há mudança global de conta ou credencial prevista neste procedimento. [Verificações automatizadas e relato ao suporte](https://help.openai.com/en/articles/20001326)
+
+Em caso de interrupção, anote a atividade, a evidência já obtida, o aviso, o que falta e a ação independente seguinte. Registre uma auditoria especializada como `BLOCKED` somente quando o controle exigir autorização ou serviço indisponível. Use o procedimento de suporte da plataforma para um aviso recorrente em trabalho autorizado. Guarde o texto exato do aviso, horário com fuso, modelo e identificador da solicitação ou da conversa quando disponível. Remova dados sensíveis do relato.
+
 ## Fila da Lightsail
 
 O Lead designa um executor por vez para o host `luminor-sbc-lab`. Cada suíte remota usa a mesma trava durante toda a execução. O exemplo assume um script já transferido, que abre seus próprios namespaces e ainda não adquire a trava internamente.

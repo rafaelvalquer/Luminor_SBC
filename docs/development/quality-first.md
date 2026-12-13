@@ -23,6 +23,14 @@ Após implementar, rode o fluxo normal, negativos relevantes e regressões. Para
 
 Use `PASS`, `FAIL`, `N/A` ou `BLOCKED` para os gates da mudança. Justifique `N/A` e identifique o pré-requisito de `BLOCKED`. Registre versão, comando, ambiente, resultado e referência à evidência. Falha bloqueante ou verificação obrigatória pendente mantém a alteração fora da homologação. O [registro de dívida técnica](technical-debt.md) reúne riscos que atravessam mais de uma etapa.
 
+## Ferramentas e autorizações
+
+Use o Codex padrão, revisão humana ou independente, ferramentas do repositório e ambientes autorizados para as verificações convencionais. Avalie cada resultado pela cobertura e pela evidência exigida em QG1–QG10. O QG6 pode exigir inspeção de código, análise de dependências e regressões defensivas de autorização, isolamento e proteção de dados. O `govulncheck` requer acesso ao catálogo para a análise vigente. Os requisitos locais de evidência continuam aplicáveis quando o catálogo ou a infraestrutura de teste está indisponível.
+
+Daybreak e Codex Security são serviços opcionais para atividades especializadas. Se uma obrigação explícita exigir uma auditoria especializada, registre sua origem, escopo, responsável, autorização, dependência externa e evidência esperada. Preserve os resultados convencionais no mesmo checkpoint. Se a autorização, a infraestrutura ou a evidência obrigatória faltar, mantenha a auditoria no backlog com `BLOCKED` e o motivo. Continue as frentes independentes autorizadas. Uma revisão local pode aprovar os controles que ela efetivamente verificou. A aprovação da auditoria exige a evidência prevista no seu próprio escopo.
+
+Se a plataforma interromper uma atividade, registre o aviso sanitizado e o último artefato verificável. Evite repetir a solicitação de acesso e preserve as restrições do ambiente. [Diagnóstico e continuidade](codex-workflow.md#serviços-opcionais-e-continuidade)
+
 ## Verificações por componente
 
 - **Go e PostgreSQL:** `go test ./...`, `go vet ./...` e `go test -race ./...` em Linux com CGo quando aplicáveis. Execute `govulncheck` com catálogo acessível e registre a data e os resultados. Teste cancelamento, timeout, RBAC, idempotência e falha transacional nos fluxos alterados. Use benchmark ou pprof quando houver hipótese de custo ou contenção.

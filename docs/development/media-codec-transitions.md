@@ -769,6 +769,19 @@ O build limpo passou seis suítes no contêiner Debian, com 28 chamadas. Os dois
 
 A Lightsail repetiu as 28 chamadas nas seis suítes em namespaces isolados e sob a fila exclusiva. Todas as capturas tiveram zero perdas. O bundle tem SHA-256 `192303b57f47941bb633b3c903e2696b27625c19fc433c8361320e8076b7bd1a`. Em `~/luminor-lab/packages/recovery-cancel-tm-ack`, o PCAP de `results/cancel` tem SHA-256 `8c3870bf7b9782f277e4ba49e6a8726306d129eb860bc1bfea3ebe4694b42bef`. Os snapshots de interfaces, rotas, listeners e firewall coincidiram em `b42a3960a807f34f87c2e368d85cb1741cd76193df599e17fc0cec2d899d25a0`. A fila foi liberada e o Alpha respondeu HTTP 200.
 
+#### Falha interna ao enviar o re-INVITE estabelecido
+
+O ensaio de bancada sobre `ad63d4e` substituiu exclusivamente a chamada de envio do re-INVITE por um retorno de falha na build de teste. Debian 13 amd64 e OpenSIPS 3.6.10 executaram cada chamada em um namespace sem rota padrão. O controle variou a chegada do BYE antes e depois do final local, nos dois sentidos. Com o chamador como origem, o destino recebeu um ACK extra com CSeq 2. No sentido inverso, a origem recebeu `200` para BYE e `503` para o re-INVITE, e o destino ficou sem BYE nos quatro segundos observados. A matriz registra o controle como reprovado.
+
+| Captura em `.worktrees/rtpengine-planner-source/recovery-local-send-baseline` | SHA-256 |
+| --- | --- |
+| `before-final-0/call.pcap` | `8ed9f54bb5ffcbae50de544e84539dcb8a5792683e980f2b3e11753b6e7c5aa8` |
+| `before-final-1/call.pcap` | `a7e35c29e320ef88c786cf3b4ea2ed4be1baf3a4a44001390486ee745a40b9f9` |
+| `after-final-0/call.pcap` | `d3f0e2f0d8df0749de80095b3af95bf67db08a38977bc01fc43350ebeb2a5003` |
+| `after-final-1/call.pcap` | `735c8e2e7783b367ec26c276f1ea5920f67e995d1408ed46281e3923dece28b3` |
+
+A revisão prévia identificou que um retorno genérico negativo pode ocorrer depois de o TM aceitar o envio. O próximo gate deve distinguir a falha antes do envio, correlacionar a identidade da transação UAS e conferir o desfecho do BYE e das referências TM. A aceitação exige um único final coerente, um único BYE remoto, nenhum ACK remoto para a oferta descartada e zero sessões NG.
+
 ### Reserva de portas antes de alterar a mídia estabelecida
 
 O patch `12.5.1.31-prepare-reoffer-ports.patch` consulta os mapas RTP sem alterá-los e reserva os sockets necessários antes de aplicar o diálogo NG. O preparo cobre as pernas RTP existentes com família, interface e MIDs estáveis, sem ICE. A decisão de latch, wildcard, correspondência ou substituição usa o mesmo seletor do alocador. A preparação deriva transporte, direção e mux RTCP com as rotinas da aplicação e conserva a ordem do SDP.
