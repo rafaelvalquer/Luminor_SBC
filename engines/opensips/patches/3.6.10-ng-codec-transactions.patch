@@ -310,7 +310,15 @@
  	if (anchored_invite && ctx->established && get_to(p->req)->tag_value.len) {
  		str *tag = &get_to(p->req)->tag_value;
  
-@@ -877,6 +985,10 @@
+@@ -861,6 +969,7 @@
+ 	if (rtp_relay_tmb.register_tmcb(p->req, t, TMCB_LOCAL_RESPONSE_OUT|TMCB_LOCAL_COMPLETED,
+ 				rtp_relay_b2b_tm_reply, param, rtp_relay_b2b_reply_free)!=1) {
+ 		RTP_RELAY_CTX_UNREF(ctx);
++		shm_free(param);
+ 		LM_ERR("cannot register new callback!\n");
+ 		goto failed;
+ 	}
+@@ -877,6 +986,10 @@
  	LM_RTP_DBG("sess=%p late=%d ongoing=%d index=%d\n",
  			sess, rtp_sess_late(sess), rtp_sess_ongoing(sess), sess->index);
  	RTP_RELAY_CTX_LOCK(ctx);
@@ -321,7 +329,7 @@
  	if (!rtp_sess_late(sess) && !rtp_sess_ongoing(sess)) {
  		if (shm_str_sync(&ctx->b2b_proposed, body) < 0) {
  			LM_ERR("could not retain tentative B2B SDP\n");
-@@ -884,8 +996,16 @@
+@@ -884,8 +997,16 @@
  			goto failed;
  		}
  		ctx->b2b_proposed_leg = ltype;
@@ -339,7 +347,7 @@
  			shm_free(ctx->b2b_proposed.s);
  			ctx->b2b_proposed = (str) STR_NULL;
  		}
-@@ -919,6 +1039,8 @@
+@@ -919,6 +1040,8 @@
  	if (rtp_relay_tmb.register_tmcb(ps->req, t, TMCB_LOCAL_REQUEST_OUT,
  				rtp_relay_b2b_tm_req, ctx, rtp_relay_ctx_release)!=1) {
  		LM_ERR("failed to install TMCB_LOCAL_REQUEST_OUT callback\n");
@@ -348,7 +356,7 @@
  		RTP_RELAY_CTX_UNREF(ctx);
  	}
  }
-@@ -1323,11 +1445,25 @@
+@@ -1323,11 +1446,25 @@
  	return 0;
  }
  
@@ -378,7 +386,7 @@
  
  	if (!sess->relay) {
  		LM_BUG("no relay found!\n");
-@@ -1373,14 +1509,22 @@
+@@ -1373,14 +1510,22 @@
  			RTP_RELAY_FLAGS_S(leg, RTP_RELAY_FLAGS_SELF),
  			RTP_RELAY_FLAGS_S(RTP_RELAY_PEER(leg), RTP_RELAY_FLAGS_PEER));
  
@@ -404,7 +412,7 @@
  		LM_ERR("could not engage offer!\n");
  		return -1;
  	}
-@@ -1395,11 +1539,19 @@
+@@ -1395,11 +1540,19 @@
  	return 1;
  }
  
@@ -428,7 +436,7 @@
  
  	if (!sess->relay) {
  		LM_BUG("no relay found!\n");
-@@ -1444,14 +1596,22 @@
+@@ -1444,14 +1597,22 @@
  			(ctx && ctx->flags.s?ctx->flags.s:NULL),
  			RTP_RELAY_FLAGS_S(leg, RTP_RELAY_FLAGS_SELF),
  			RTP_RELAY_FLAGS_S(RTP_RELAY_PEER(leg), RTP_RELAY_FLAGS_PEER));
@@ -454,7 +462,7 @@
  		LM_ERR("could not engage answer!\n");
  		return -1;
  	}
-@@ -1461,8 +1621,15 @@
+@@ -1461,8 +1622,15 @@
  			return -2;
  		}
  	}
@@ -471,7 +479,7 @@
  }
  
  static int rtp_relay_delete(struct rtp_relay_session *info,
-@@ -1497,6 +1664,10 @@
+@@ -1497,6 +1665,10 @@
  			RTP_RELAY_FLAGS(leg, RTP_RELAY_FLAGS_DELETE));
  	if (ret < 0)
  		return -1;
@@ -482,7 +490,7 @@
  	rtp_sess_reset_pending(sess);
  	return 1;
  }
-@@ -1952,7 +2123,10 @@
+@@ -1952,7 +2124,10 @@
  				info.to_tag = &ctx->to_tag;
  				info.branch = sess->index;
  			}
@@ -494,7 +502,7 @@
  		} else {
  			/* nothing to do */
  			LM_DBG("negative reply on late branch\n");
-@@ -2365,6 +2539,7 @@
+@@ -2365,6 +2540,7 @@
  		goto error;
  	s = ctx->established;
  	memcpy(tmp->sess, s, sizeof *s);
