@@ -1,0 +1,83 @@
+--- a/modules/b2b_entities/b2be_load.h
++++ b/modules/b2b_entities/b2be_load.h
+@@ -55,6 +55,7 @@
+  * while another transaction was ongoing(no final reply sent) */
+ #define B2B_NOTIFY_FL_TERM_BYE   (1<<2)
+ #define B2B_NOTIFY_FL_ACK_RECOVERY (1<<3)
++#define B2B_NOTIFY_FL_BYE_RECOVERY (1<<4)
+ 
+ #define B2B_MAX_PREFIX_LEN    5
+ #define B2B_MAX_KEY_SIZE	(B2B_MAX_PREFIX_LEN+5+10+10+INT2STR_MAX_LEN+10)
+--- a/modules/b2b_entities/dlg.c
++++ b/modules/b2b_entities/dlg.c
+@@ -1951,6 +1951,28 @@
+ 					tmb.t_setkr(REQ_FWDED);
+ 				}
+ 
++				if (method_value == METHOD_BYE && b2b_recovery_ack_tm_idx >= 0 &&
++						(!dlg->uac_tran || dlg->uac_tran == T_UNDEFINED) &&
++						dlg->uas_tran && dlg->uas_tran != T_UNDEFINED &&
++						dlg->uas_tran != dlg->reliable_final_owner &&
++						dlg->uas_tran->uas.status >= 200 &&
++						dlg->uas_tran->uas.status < 300 &&
++						tmb.t_ctx_get_int(dlg->uas_tran, b2b_recovery_ack_tm_idx)) {
++					if (!dlg->logic_key.len || pkg_str_dup(&logic_key, &dlg->logic_key) < 0) {
++						str unavailable = str_init("Service Unavailable");
++
++						B2BE_LOCK_RELEASE(table, hash_index);
++						tmb.t_reply_with_body(tm_tran, 503, &unavailable, NULL, NULL, &to_tag);
++						tmb.unref_cell(tm_tran);
++						return SCB_DROP_MSG;
++					}
++					/* A completed recovery UAS only held this slot for ACK.
++					 * Release it so BYE follows the normal two-leg lifecycle. */
++					b2b_cb_flags |= B2B_NOTIFY_FL_BYE_RECOVERY;
++					tmb.t_release_trans(dlg->uas_tran);
++					tmb.unref_cell(dlg->uas_tran);
++					dlg->uas_tran = NULL;
++				}
+ 				if(dlg->uac_tran && dlg->uac_tran!=T_UNDEFINED)
+ 				{
+ 					/* We have an UAC ongoing transaction in the dialog
+--- a/modules/b2b_logic/logic.c
++++ b/modules/b2b_logic/logic.c
+@@ -1734,6 +1734,11 @@
+ 		LM_DBG("Not a recognized request [%d]\n", request_id);
+ 		goto send_usual_request;
+ 	}
++	/* A late ACK must not delete the transaction carrying the BYE reply.
++	 * Once the UAS cell expires, TM may classify that ACK as unknown. */
++	if (request_id == B2B_ACK && ((flags & B2B_NOTIFY_FL_ACK_RECOVERY) ||
++			(tuple->to_del && (entity->flags & ENTITY_FL_RECOVERY_BYE))))
++		goto done;
+ 	/* if the request is an ACK and the tuple is marked to_del -> then delete the record and return */
+ 	if(tuple->to_del)
+ 	{
+@@ -1780,6 +1785,8 @@
+ 
+ 	switch (request_id) {
+ 	case B2B_BYE:
++		if (flags & B2B_NOTIFY_FL_BYE_RECOVERY)
++			entity->flags |= ENTITY_FL_RECOVERY_BYE;
+ 		if (flags & B2B_NOTIFY_FL_TERM_BYE) {
+ 			entity->flags |= ENTITY_FL_TERM_BYE;
+ 
+@@ -1981,8 +1988,6 @@
+ 		break;
+ 
+ 	case B2B_ACK:
+-		if (flags & B2B_NOTIFY_FL_ACK_RECOVERY)
+-			goto done;
+ 		if (flags & B2B_NOTIFY_FL_ACK_NEG) {
+ 			LM_DBG("ACK for a negative reply\n");
+ 			goto done;
+--- a/modules/b2b_logic/records.h
++++ b/modules/b2b_logic/records.h
+@@ -37,6 +37,7 @@
+  * has already been terminated from b2b_entities; see B2B_NOTIFY_FL_TERM_BYE */
+ #define ENTITY_FL_TERM_BYE       (1<<0)
+ #define ENTITY_FL_REPLY_RECEIVED (1<<1)
++#define ENTITY_FL_RECOVERY_BYE   (1<<2)
+ 
+ typedef struct b2bl_entity_id
+ {

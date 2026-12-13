@@ -682,7 +682,9 @@ O controle `reinvite-recovery-versioned-bye` enviou BYE após o `200` convertido
 
 No controle `reinvite-recovery-versioned-bye-in-flight`, o BYE chegou após as duas ofertas de recuperação e uma resposta `200`. Nos dois sentidos, o BYE encerrou os diálogos e liberou a sessão NG. A outra perna enviou `200` depois do BYE e recebeu ACK do TM. A sessão NG permaneceu ausente e a recuperação terminou sem novo COMMIT. O PCAP tem SHA-256 `68b5e416abc5b66a6328eeb61dd4c1054113646ab83c45c66d37438bbf71fe25` e zero perdas.
 
-O candidato cobre re-INVITE PCMA, RTP/AVP e `488` tardio. CANCEL, os demais controles de concorrência com BYE, falha simultânea do fechamento B2BL e do DELETE NG, limites sob carga e regressões da Lightsail continuam como gates antes da homologação.
+A correção libera o slot UAS quando apenas o ACK da recuperação permanece pendente e a emissão do final já terminou. O BYE segue então pelo encerramento normal do diálogo. Durante esse encerramento, um ACK atrasado fica sem efeito sobre a transação do BYE, inclusive depois de o TM liberar a célula antiga. Quatro chamadas receberam `200` do BYE, enviaram DELETE para o identificador NG de cada chamada e terminaram com zero sessões. A sonda atrasou a resposta do peer ao BYE em um dos sentidos por 5,4 s e entregou o ACK antigo antes do `200` do BYE. O PCAP `reinvite-recovery-bye-versioned-ng/call.pcap` tem SHA-256 `16589877fb81f2f384a97f5dc0b85d18cf34766d26fbf57fb47416ba335d615c` e zero perdas. Para repetir, use também `LUMINOR_REINVITE_RECOVERY_BYE=1`. O patch complementar SHA-256 `0cdee097019c8eeefba983abf3f71e59095a3464f062540f559a81b4639c9c81` aplica com fuzz zero após o patch do piloto.
+
+O candidato cobre re-INVITE PCMA, RTP/AVP e `488` tardio. CANCEL, BYE durante a reserva que protege o envio do final, falha simultânea do fechamento B2BL e do DELETE NG, limites sob carga e regressões da Lightsail continuam como gates antes da homologação.
 
 ### Reserva de portas antes de alterar a mídia estabelecida
 
