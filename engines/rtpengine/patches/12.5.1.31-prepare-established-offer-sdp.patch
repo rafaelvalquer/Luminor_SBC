@@ -1,0 +1,255 @@
+--- a/include/call.h
++++ b/include/call.h
+@@ -869,16 +869,31 @@
+ 		const str *viabranch);
+ struct call_dialogue_plan;
+ struct codec_quota_vector;
++
++/* Request-owned projection. Media and sockets are borrowed under the call write lock. */
++struct call_offer_sdp_plan {
++	struct codec_store codecs;
++	struct call_media *recipient;
++	stream_fd *rtp;
++	stream_fd *rtcp;
++	int ptime;
++};
++void call_offer_sdp_plan_clear(struct call_offer_sdp_plan *);
++
++
+ /* The optional installed vector describes the call after application, without reserving quota. */
+ bool call_plan_codec_usage(const call_t *, const struct call_dialogue_plan *, const sdp_streams_q *,
+ 		sdp_ng_flags *, struct codec_quota_vector *request, struct codec_quota_vector *installed,
+-		bool *has_installed, struct codec_quota_vector *peak, bool *has_peak, bool *no_usable_stream);
++		bool *has_installed, struct codec_quota_vector *peak, bool *has_peak, bool *no_usable_stream,
++		struct call_offer_sdp_plan *);
+ struct call_monologue *call_get_monologue(call_t *call, const str *fromtag);
+ struct call_monologue *call_get_or_create_monologue(call_t *call, const str *fromtag);
+ call_t *call_get(const str *callid);
+ /* Hold and release prepared sockets under the same call write lock. */
+ int call_prepare_media_ports(const struct call_dialogue_plan *, const sdp_streams_q *, const sdp_ng_flags *,
+ 		GHashTable **prepared);
++bool call_offer_sdp_plan_socket_check(struct call_offer_sdp_plan *,
++		GHashTable *prepared, const struct stream_params *);
+ int monologue_offer_answer_prepared(struct call_monologue *monologues[2], sdp_streams_q *, sdp_ng_flags *,
+ 		GHashTable *prepared);
+ __attribute__((nonnull(2, 3)))
+--- a/daemon/call.c
++++ b/daemon/call.c
+@@ -3077,7 +3077,7 @@
+ bool call_plan_codec_usage(const call_t *call, const struct call_dialogue_plan *dialogue,
+ 		const sdp_streams_q *streams, sdp_ng_flags *flags, struct codec_quota_vector *usage,
+ 		struct codec_quota_vector *installed, bool *has_installed, struct codec_quota_vector *peak, bool *has_peak,
+-		bool *no_usable_stream)
++		bool *no_usable_stream, struct call_offer_sdp_plan *sdp_plan)
+ {
+ 	*has_installed = false;
+ 	*has_peak = false;
+@@ -3163,6 +3163,13 @@
+ 				ok = planned;
+ 			else if (!planned)
+ 				project_peak = false;
++		}
++		if (sdp_plan && ok && project_peak && step && sp->rtp_endpoint.port
++				&& staged[0].protocol == &transport_protocols[PROTO_RTP_AVP]
++				&& staged[1].protocol == &transport_protocols[PROTO_RTP_AVP]
++				&& codec_store_snapshot(&sdp_plan->codecs, &staged[1].codecs, NULL)) {
++			sdp_plan->recipient = active[1];
++			sdp_plan->ptime = staged[1].ptime;
+ 		}
+ 		codec_store_cleanup(&incoming);
+ 		codec_store_cleanup(&staged[1].codecs);
+@@ -3258,6 +3265,39 @@
+ 	unsigned int ports;
+ 	unsigned int interfaces;
+ };
++
++void call_offer_sdp_plan_clear(struct call_offer_sdp_plan *plan) {
++	codec_store_cleanup(&plan->codecs);
++}
++
++bool call_offer_sdp_plan_socket_check(struct call_offer_sdp_plan *plan,
++		GHashTable *prepared, const struct stream_params *sp)
++{
++	struct media_port_plan *entry = prepared ? g_hash_table_lookup(prepared, sp) : NULL;
++	if (!entry || !plan->recipient || entry->recipient != plan->recipient
++			|| entry->ports != 2 || entry->interfaces != 1
++			|| (entry->selection.action != ENDPOINT_MATCH && entry->selection.action != ENDPOINT_KEEP)
++			|| __endpoint_map_needs_ports(entry->selection)
++			|| entry->selection.map->intf_sfds.length != 1
++			|| entry->selection.map->wildcard
++			|| memcmp(&entry->selection.map->endpoint, &sp->rtp_endpoint, sizeof(sp->rtp_endpoint)))
++		return false;
++
++	const struct sfd_intf_list *sockets = entry->selection.map->intf_sfds.head->data;
++	const struct call_media *media = plan->recipient;
++	const struct packet_stream *rtp = media->streams.head->data;
++	const struct packet_stream *rtcp = media->streams.head->next->data;
++	if (sockets->list.length != 2 || rtp->component != 1 || rtcp->component != 2
++			|| rtp->rtcp_sibling != rtcp || PS_ISSET(rtp, ZERO_ADDR) || PS_ISSET(rtcp, ZERO_ADDR)
++			|| rtp->selected_sfd != sockets->list.head->data
++			|| rtcp->selected_sfd != sockets->list.head->next->data
++			|| rtp->selected_sfd->socket.fd < 0 || rtcp->selected_sfd->socket.fd < 0)
++		return false;
++
++	plan->rtp = rtp->selected_sfd;
++	plan->rtcp = rtcp->selected_sfd;
++	return true;
++}
+ 
+ static void media_port_plan_free(void *value) {
+ 	struct media_port_plan *plan = value;
+--- a/daemon/call_interfaces.c
++++ b/daemon/call_interfaces.c
+@@ -2217,6 +2217,96 @@
+ 	return state->sender == dialogue->recipient && state->recipient == dialogue->sender;
+ }
+ 
++typedef struct call_offer_sdp_plan offer_sdp_plan;
++G_DEFINE_AUTO_CLEANUP_CLEAR_FUNC(offer_sdp_plan, call_offer_sdp_plan_clear)
++
++static const struct call_media *plain_audio_leg(const struct call_monologue *leg) {
++	if (!leg || leg->medias->len != 1)
++		return NULL;
++	const struct call_media *media = leg->medias->pdata[0];
++	if (!media || media->index != 1 || media->type_id != MT_AUDIO
++			|| media->protocol != &transport_protocols[PROTO_RTP_AVP]
++			|| media->streams.length != 2 || media->media_id.s
++			|| media->sdp_attributes.length || media->ice_agent || media->t38_gateway
++			|| MEDIA_ISSET(media, RTCP_MUX) || MEDIA_ISSET(media, ICE)
++			|| MEDIA_ISSET(media, DTLS) || MEDIA_ISSET(media, SDES)
++			|| MEDIA_ISSET(media, LEGACY_OSRTP) || MEDIA_ISSET(media, LEGACY_OSRTP_REV)
++			|| MEDIA_ISSET(media, PASSTHRU) || MEDIA_ISSET(media, GENERATOR)
++			|| media->sdp_attr_print != sdp_insert_media_attributes)
++		return NULL;
++	return media;
++}
++
++static bool can_prepare_offer_sdp(const struct call_dialogue_plan *dialogue,
++		const sdp_streams_q *streams, const sdp_ng_flags *flags)
++{
++	if (streams->length != 1 || flags->siprec || flags->fragment || flags->record_call
++			|| flags->record_call_str.s || flags->passthrough_on || flags->rtcp_mux_offer || flags->rtcp_mux_require
++			|| flags->rtcp_mux_demux || flags->rtcp_mux_accept || flags->rtcp_mux_reject
++			|| flags->osrtp_offer_legacy || flags->osrtp_offer
++			|| (flags->transport_protocol && flags->transport_protocol != &transport_protocols[PROTO_RTP_AVP]))
++		return false;
++	const struct stream_params *sp = streams->head->data;
++	if (sp->index != 1 || sp->type_id != MT_AUDIO || sp->protocol != &transport_protocols[PROTO_RTP_AVP]
++			|| sp->media_id.s || sp->attributes.length || sp->sdes_params.length || sp->fingerprint.hash_func
++			|| !sp->rtp_endpoint.port || is_addr_unspecified(&sp->rtp_endpoint.address)
++			|| SP_ISSET(sp, RTCP_MUX) || SP_ISSET(sp, LEGACY_OSRTP) || SP_ISSET(sp, LEGACY_OSRTP_REV))
++		return false;
++
++	const struct call_media *sender = plain_audio_leg(dialogue->sender);
++	const struct call_media *recipient = plain_audio_leg(dialogue->recipient);
++	if (!sender || !recipient || recipient->media_subscriptions.length != 1
++			|| sender->media_subscriptions.length != 1
++			|| recipient->media_subscriptions.head->data->media != sender
++			|| sender->media_subscriptions.head->data->media != recipient)
++		return false;
++	const sdp_origin *origin = dialogue->recipient->session_last_sdp_orig;
++	return origin && origin->version_num != ULLONG_MAX;
++}
++
++static int prepare_offer_sdp(bencode_item_t *input, const struct stream_params *sp,
++		const offer_sdp_plan *plan, GString **output, sdp_rewrite *rewrite)
++{
++	const struct call_media *active = plan->recipient;
++	struct call_monologue view = *active->monologue;
++	struct call_media media = {
++		.monologue = &view, .call = view.call,
++		.index = active->index, .type = active->type, .type_id = active->type_id,
++		.protocol = active->protocol, .format_str = active->format_str,
++		.desired_family = active->desired_family, .logical_intf = active->logical_intf,
++		.ptime = plan->ptime, .codecs = plan->codecs,
++		.sdp_attr_print = sdp_insert_media_attributes,
++	};
++	/* This view only renders media with empty input and prior attribute queues. */
++	bf_copy_same(&media.media_flags, &sp->sp_flags, SP_FLAG_SEND | SP_FLAG_RECV);
++	struct packet_stream rtcp = { .media = &media, .selected_sfd = plan->rtcp };
++	struct packet_stream rtp = { .media = &media, .selected_sfd = plan->rtp, .rtcp_sibling = &rtcp };
++	t_queue_push_tail(&media.streams, &rtp);
++	t_queue_push_tail(&media.streams, &rtcp);
++	view.medias = medias_arr_new();
++	t_ptr_array_add(view.medias, &media);
++
++	g_auto(str) body = STR_NULL;
++	g_auto(sdp_sessions_q) parsed = {0};
++	g_auto(sdp_streams_q) streams = {0};
++	g_auto(sdp_ng_flags) flags;
++	call_ng_process_flags(&flags, input, OP_OFFER);
++	str_init_dup_str(&body, &flags.sdp);
++	int ret = sdp_parse(&body, &parsed, &flags);
++	if (!ret)
++		ret = sdp_streams(&parsed, &streams, &flags);
++	if (!ret) {
++		struct sdp_chopper *candidate = sdp_chopper_new(&body);
++		ret = sdp_prepare_replace(candidate, &parsed, &view, &flags, rewrite);
++		if (!ret)
++			*output = g_string_new_len(candidate->output->str, candidate->output->len);
++		sdp_chopper_destroy(candidate);
++	}
++	t_ptr_array_free(view.medias, TRUE);
++	t_queue_clear(&media.streams);
++	return ret;
++}
++
+ static const char *call_offer_answer_ng(ng_buffer *ngbuf, bencode_item_t *input,
+ 		bencode_item_t *output, enum call_opmode opmode, const char* addr,
+ 		const endpoint_t *sin)
+@@ -2232,6 +2322,8 @@
+ 	g_auto(sdp_ng_flags) flags;
+ 	struct sdp_chopper *chopper;
+ 	g_auto(sdp_rewrite) rewrite = {0};
++	g_auto(offer_sdp_plan) sdp_plan = {0};
++	g_autoptr(GString) prepared_sdp = NULL;
+ 
+ 	bool codec_limited = false, created_for_admission = false, destroy_on_error = false;
+ 	bool admission = rtpe_config.codec_direction_admission;
+@@ -2369,12 +2461,15 @@
+ 	bool has_call_plan = false, has_peak = false, no_usable_stream = false;
+ 	bool check_render = admission && opmode == OP_OFFER && parsed.length == 1 && !flags.reset
+ 		&& !dialogue.initial && dialogue.known_subscription && dialogue.recipient;
++	bool prepare_sdp = check_render && call->codec_direction && !call->codec_direction->transaction
++		&& call->codec_direction->last_transaction && !call->recording
++		&& can_prepare_offer_sdp(&dialogue, &streams, &flags);
+ 	bool has_codec_plan = (want_codec_plan || want_call_plan || want_peak || admission)
+ 		&& dtmf_get_block_mode(call, NULL) == BLOCK_DTMF_OFF
+ 		&& call_plan_codec_usage(call, &dialogue, &streams, &flags, &codec_plan,
+ 				(want_call_plan || want_peak || admission) ? &call_plan : NULL, &has_call_plan,
+ 				(want_peak || admission) ? &peak : NULL, &has_peak,
+-				check_render ? &no_usable_stream : NULL);
++				check_render ? &no_usable_stream : NULL, prepare_sdp ? &sdp_plan : NULL);
+ 	if (admission && !has_peak) {
+ 		if (reserved_here)
+ 			call_release_codec_transcoding(call);
+@@ -2393,6 +2488,14 @@
+ 		if (reserved_here)
+ 			call_release_codec_transcoding(call);
+ 		errstr = "Ran out of ports";
++		goto out;
++	}
++
++	if (prepare_sdp && call_offer_sdp_plan_socket_check(&sdp_plan, prepared_ports, streams.head->data)
++			&& prepare_offer_sdp(input, streams.head->data, &sdp_plan, &prepared_sdp, &rewrite)) {
++		if (reserved_here)
++			call_release_codec_transcoding(call);
++		errstr = "Error rewriting SDP";
+ 		goto out;
+ 	}
+ 
+@@ -2457,8 +2560,12 @@
+ 	/* offer/answer model processing */
+ 	ret = monologue_offer_answer_prepared(monologues, &streams, &flags, prepared_ports);
+ 	g_clear_pointer(&prepared_ports, g_hash_table_destroy);
+-	if (!ret)
+-		ret = sdp_prepare_replace(chopper, &parsed, to_ml, &flags, &rewrite);
++	if (!ret) {
++		if (prepared_sdp)
++			g_string_append_len(chopper->output, prepared_sdp->str, prepared_sdp->len);
++		else
++			ret = sdp_prepare_replace(chopper, &parsed, to_ml, &flags, &rewrite);
++	}
+ 
+ 	if (admission) {
+ 		bool confirmed = !ret && opmode == OP_ANSWER && final;
