@@ -449,7 +449,9 @@ A primeira comparação usou uma vista destacada construída **após a aplicaç�
 
 A segunda prova registrou o protocolo, o `ptime` e a sequência de payloads no planejador antes da aplicação. Após aplicar a mesma reoferta, esses campos coincidiram e a comparação em bytes da vista construída após a aplicação permaneceu verde. A build `rtpengine-planned-sdp-view/rtpengine` tem SHA-256 `b11dc4ffa54c4306d80d704a7a09e8a015a5cbc4f910ca1a1237f7d3bd070010`. O registro `ng-render-version.log` da mesma prova tem SHA-256 `30def4492c7cd0bfd7288e6c1485ed61c4bfea03bd23c6cbe750aa744201c64f`.
 
-A fase seguinte alimenta a mesma vista com os índices e codecs produzidos pelo planejador e os sockets do mapa existente, antes de alterar o grafo. O gate compara os bytes com a aplicação de referência sob o mesmo lock e mede se algum campo ainda depende da aplicação.
+A terceira prova verificou que os IDs dos sockets RTP e RTCP escolhidos pelo plano coincidiam com os descritores do grafo aplicado. Em seguida, a build instrumentada renderizou a partir de uma cópia dos codecs planejados e dos sockets do mapa existente **antes de alterar o grafo**, sob o lock de escrita. Os bytes coincidiram com a aplicação de referência. A reoferta da prova passou de PCMA para PCMU e mudou a direção e o `ptime`, sem trocar os sockets. A build `rtpengine-render-before-media-apply/rtpengine` tem SHA-256 `d1e8e7b598c62c93cb2400499d6adde3b77bbbc818d64fbc6de9c82694b3b111`. O registro `ng-render-version.log` dessa build tem SHA-256 `0e5e298a5a970c8b0cca77b7f7e9a2bb13a70a62b464a4f65c926192f1fb0117`. Os injetores locais são `inject-planned-sdp-sockets.local.py` e `inject-sdp-before-media-apply.local.py`.
+
+A prova se limita a uma seção RTP/AVP e sockets estáveis. Antes de usar a vista na resposta NG normal, a integração precisa validar os atributos da origem, o sentido oposto da oferta, os endereços anunciados e os casos que mudam os sockets. O gate de continuidade exige manter o grafo anterior ativo até o desfecho da geração.
 
 ### Reserva de portas antes de alterar a mídia estabelecida
 
