@@ -46,6 +46,7 @@ patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-ng-codec-transactions.pat
 patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-retry-pinned-codec-cleanup.patch"
 patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-defer-b2b-codec-reoffers.patch"
 patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-preserve-invite-on-prack-reply.patch"
+patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-correlate-reinvite-prack.patch"
 if ! make -j2 modules modules='modules/tm modules/rtp_relay modules/b2b_logic modules/b2b_entities modules/rtpengine' > "$out/build.log" 2>&1; then
     tail -n 40 "$out/build.log" >&2
     exit 1

@@ -1,0 +1,357 @@
+--- a/modules/b2b_entities/b2b_common.h
++++ b/modules/b2b_entities/b2b_common.h
+@@ -32,6 +32,7 @@
+ 	unsigned int hash_index;
+ 	unsigned int local_index;
+ 	int init;
++	unsigned int prack_rseq;
+ };
+ 
+ #endif
+--- a/modules/b2b_entities/dlg.c
++++ b/modules/b2b_entities/dlg.c
+@@ -524,6 +524,132 @@
+ 	}
+ }
+ 
++static int b2b_prack_seq(str value, unsigned int limit, unsigned int *number)
++{
++	unsigned int digit, n = 0;
++
++	if (!value.len)
++		return -1;
++	for (; value.len; value.s++, value.len--) {
++		digit = (unsigned char)*value.s - '0';
++		if (digit > 9 || n > (limit - digit) / 10)
++			return -1;
++		n = n * 10 + digit;
++	}
++	*number = n;
++	return 0;
++}
++
++/* Returns one for a reliable provisional, zero for an ordinary one. */
++static int b2b_reliable_rseq(struct sip_msg *msg, unsigned int *number)
++{
++	struct hdr_field *hdr;
++	unsigned int mask;
++	str value;
++
++	for (hdr = get_header_by_static_name(msg, "Require"); hdr;
++			hdr = get_next_header_by_static_name(hdr, "Require")) {
++		parse_supported_body(&hdr->body, &mask);
++		if (mask & F_SUPPORTED_100REL)
++			break;
++	}
++	if (!hdr)
++		return 0;
++	hdr = get_header_by_static_name(msg, "RSeq");
++	if (!hdr || get_next_header_by_static_name(hdr, "RSeq"))
++		return -1;
++	value = hdr->body;
++	trim(&value);
++	return b2b_prack_seq(value, 4294967295U, number) < 0 || !*number ? -1 : 1;
++}
++
++static int b2b_next_rseq(unsigned int previous, unsigned int next)
++{
++	return previous ? next > previous && next - previous == 1 : next <= 2147483647U;
++}
++
++/* The reply API supplies the serialized headers after script rewriting. */
++static int b2b_parse_header_block(const str *headers, struct sip_msg *msg,
++		char buffer[BUF_LEN])
++{
++	int len = headers ? headers->len : 0;
++
++	if (len < 0 || len > BUF_LEN - CRLF_LEN - 1)
++		return -1;
++	if (len)
++		memcpy(buffer, headers->s, len);
++	memcpy(buffer + len, CRLF, CRLF_LEN);
++	buffer[len + CRLF_LEN] = '\0';
++	msg->buf = msg->unparsed = buffer;
++	msg->len = len + CRLF_LEN;
++	return parse_headers(msg, HDR_EOH_F, 0);
++}
++
++static int b2b_advertised_rseq(const str *headers, unsigned int *number)
++{
++	struct sip_msg msg = {0};
++	char buffer[BUF_LEN];
++	int result;
++
++	if (!headers || !headers->len)
++		return 0;
++	result = b2b_parse_header_block(headers, &msg, buffer);
++	if (result == 0)
++		result = b2b_reliable_rseq(&msg, number);
++	free_sip_msg(&msg);
++	return result;
++}
++
++static int b2b_parse_rack(struct sip_msg *msg, unsigned int *rseq,
++		unsigned int *cseq)
++{
++	struct hdr_field *hdr = get_header_by_static_name(msg, "RAck");
++	str value, token;
++	if (!hdr || get_next_header_by_static_name(hdr, "RAck"))
++		return -1;
++	value = hdr->body;
++	trim(&value);
++	token.s = value.s;
++	token.len = 0;
++	while (token.len < value.len && value.s[token.len] >= '0' &&
++			value.s[token.len] <= '9')
++		token.len++;
++	if (token.len == value.len || b2b_prack_seq(token, 4294967295U, rseq) < 0)
++		return -1;
++	value.s += token.len;
++	value.len -= token.len;
++	trim_leading(&value);
++	if (value.s == token.s + token.len)
++		return -1;
++	token.s = value.s;
++	token.len = 0;
++	while (token.len < value.len && value.s[token.len] >= '0' &&
++			value.s[token.len] <= '9')
++		token.len++;
++	if (token.len == value.len || b2b_prack_seq(token, 2147483647U, cseq) < 0)
++		return -1;
++	value.s += token.len;
++	value.len -= token.len;
++	trim_leading(&value);
++	if (value.s == token.s + token.len)
++		return -1;
++	return value.len == 6 && !memcmp(value.s, "INVITE", 6) ? 0 : -1;
++}
++
++static int b2b_admit_reinvite_prack(b2b_dlg_t *dlg, struct sip_msg *msg,
++		struct b2b_context *ctx)
++{
++	unsigned int rseq, cseq;
++
++	if (dlg->prack_tran || !dlg->invite_prack_pending ||
++			b2b_parse_rack(msg, &rseq, &cseq) < 0 ||
++			rseq != dlg->invite_prack_rseq || cseq != dlg->invite_prack_cseq)
++		return -1;
++	dlg->invite_prack_pending = 0;
++	ctx->prack_rseq = rseq;
++	return 0;
++}
++
+ static b2b_dlg_t* b2bl_search_iteratively(str* callid, str* from_tag,
+ 		struct cell *T, unsigned int hash_index)
+ {
+@@ -1210,6 +1336,15 @@
+ 
+ 			if (method_value == METHOD_PRACK)
+ 			{
++				if (dlg->invite_prack_active &&
++						b2b_admit_reinvite_prack(dlg, msg, ctx) < 0) {
++					str reason = str_init("Call/Transaction Does Not Exist");
++
++					B2BE_LOCK_RELEASE(table, hash_index);
++					tmb.t_reply_with_body(tm_tran, 481, &reason, 0, 0, &to_tag);
++					tmb.unref_cell(tm_tran);
++					return SCB_DROP_MSG;
++				}
+ 				/* Because PRACK transactions are separate from whatever UAS is dealing with now (PRACKs can come before
+ 				   INVITE is answered and will have new CSeq), we need to make sure we store it for when we get response for it. */
+ 				dlg->prack_tran = tm_tran;
+@@ -1313,6 +1448,11 @@
+ 				}
+ 
+ 				/* the new request is accepted for handling */
++				if (method_value == METHOD_INVITE) {
++					dlg->invite_prack_active = dlg->state >= B2B_CONFIRMED;
++					dlg->invite_prack_pending = 0;
++					dlg->invite_prack_rseq = 0;
++				}
+ 				dlg->uas_tran = tm_tran;
+ 				LM_DBG("Saved uas_tran=[%p] for dlg[%p]\n", tm_tran, dlg);
+ 			}
+@@ -1794,7 +1934,8 @@
+ 	struct cell* tm_tran;
+ 	struct sip_msg* msg;
+ 	char buffer[BUF_LEN];
+-	int len, reply_result;
++	int len, reply_result, headers_too_large;
++	unsigned int registered_rseq = 0, registered_cseq = 0, previous_rseq = 0;
+ 	char* p;
+ 	str ehdr;
+ 	b2b_table table;
+@@ -1939,6 +2080,42 @@
+ 		B2BE_LOCK_RELEASE(table, hash_index);
+ 		LM_ERR("'To' header COULD NOT parsed\n");
+ 		return 0;
++	}
++
++	headers_too_large = (extra_headers ? extra_headers->len : 0) + 14 + local_contact.len
++		+ 20 + CRLF_LEN > BUF_LEN;
++	if (passthru_prack && sip_method == METHOD_INVITE && dlg->invite_prack_active &&
++			code > 100 && code < 200 && headers_too_large) {
++		LM_ERR("Buffer overflow!\n");
++		B2BE_LOCK_RELEASE(table, hash_index);
++		return -1;
++	}
++
++	if (passthru_prack && sip_method == METHOD_INVITE && dlg->invite_prack_active) {
++		if (code > 100 && code < 200) {
++			unsigned int rseq, cseq;
++			int reliable = b2b_advertised_rseq(extra_headers, &rseq);
++
++			if (reliable < 0 || (reliable > 0 &&
++					b2b_prack_seq(get_cseq(msg)->number, 2147483647U, &cseq) < 0)) {
++				B2BE_LOCK_RELEASE(table, hash_index);
++				return -1;
++			}
++			if (reliable > 0 && rseq != dlg->invite_prack_rseq &&
++					(dlg->invite_prack_pending || !b2b_next_rseq(dlg->invite_prack_rseq, rseq))) {
++				B2BE_LOCK_RELEASE(table, hash_index);
++				return -1;
++			}
++			if (reliable > 0 && rseq != dlg->invite_prack_rseq) {
++				registered_rseq = rseq;
++				registered_cseq = cseq;
++				previous_rseq = dlg->invite_prack_rseq;
++				dlg->invite_prack_rseq = rseq;
++				dlg->invite_prack_cseq = cseq;
++				dlg->invite_prack_pending = 1;
++				dlg->ref++;
++			}
++		}
+ 	}
+ 
+ 	prev_state = dlg->state;
+@@ -2016,8 +2193,7 @@
+ 	if (b2b_ev != -1 && storage.buffer.s)
+ 		bin_free_packet(&storage);
+ 
+-	if((extra_headers?extra_headers->len:0) + 14 + local_contact.len
+-			+ 20 + CRLF_LEN > BUF_LEN)
++	if (headers_too_large)
+ 	{
+ 		LM_ERR("Buffer overflow!\n");
+ 		goto error;
+@@ -2038,6 +2214,17 @@
+ 
+ 	/* send reply */
+ 	reply_result = tmb.t_reply_with_body(tm_tran, code, rpl_data->text, rpl_data->body, &ehdr, to_tag);
++	if (registered_rseq) {
++		B2BE_LOCK_GET(table, hash_index);
++		if (reply_result < 0 && !dlg->deleted && dlg->uas_tran == tm_tran &&
++				dlg->invite_prack_pending && dlg->invite_prack_rseq == registered_rseq &&
++				dlg->invite_prack_cseq == registered_cseq) {
++			dlg->invite_prack_rseq = previous_rseq;
++			dlg->invite_prack_pending = 0;
++		}
++		b2b_dlg_unref(dlg, table, hash_index);
++		B2BE_LOCK_RELEASE(table, hash_index);
++	}
+ 	if (reply_result < 0)
+ 	{
+ 		LM_ERR("failed to send reply with tm\n");
+@@ -2619,9 +2806,32 @@
+ 	}
+ 
+ 
++	if (method_value == METHOD_PRACK && dlg->peer_prack_active &&
++			passthru_prack) {
++		struct b2b_context *ctx = b2b_get_context();
++		struct sip_msg headers = {0};
++		char buffer[BUF_LEN], rack[64];
++		int duplicate, size;
++
++		if (!ctx || !ctx->prack_rseq || ctx->prack_rseq != dlg->peer_prack_rseq)
++			goto error;
++		duplicate = b2b_parse_header_block(&ehdr, &headers, buffer) < 0 ||
++			get_header_by_static_name(&headers, "RAck");
++		free_sip_msg(&headers);
++		if (duplicate)
++			goto error;
++		size = snprintf(rack, sizeof(rack), "RAck: %u %u INVITE\r\n",
++				ctx->prack_rseq, dlg->peer_prack_cseq);
++		if (size < 0 || size >= (int)sizeof(rack) || size > BUF_LEN - ehdr.len)
++			goto error;
++		memmove(ehdr.s + size, ehdr.s, ehdr.len);
++		memcpy(ehdr.s, rack, size);
++		ehdr.len += size;
++	} else
+ 	if (method_value == METHOD_PRACK && dlg->prack_headers.s)
+ 	{
+-
++		if (dlg->prack_headers.len > BUF_LEN - ehdr.len)
++			goto error;
+ 	    memmove(ehdr.s + dlg->prack_headers.len, ehdr.s, ehdr.len);
+ 	    memcpy(ehdr.s, dlg->prack_headers.s, dlg->prack_headers.len);
+ 	    ehdr.len = ehdr.len + dlg->prack_headers.len;
+@@ -2662,6 +2872,10 @@
+ 			dlg->state= B2B_ESTABLISHED;
+ 	}
+ 
++	if (method_value == METHOD_INVITE) {
++		dlg->peer_prack_active = dlg->state >= B2B_CONFIRMED;
++		dlg->peer_prack_rseq = 0;
++	}
+ 	dlg->last_method = method_value;
+ 	LM_DBG("Send request [%.*s] for entity type [%d] for dlg[%p]->[%.*s]\n",
+ 			method->len, method->s, et,
+@@ -3963,6 +4177,22 @@
+ 			}
+ 		}
+ 
++		if (passthru_prack && dlg->peer_prack_active &&
++				statuscode > 100 && statuscode < 200) {
++			unsigned int rseq, cseq;
++			int reliable = b2b_reliable_rseq(msg, &rseq);
++
++			if (reliable < 0 || (reliable > 0 &&
++					b2b_prack_seq(get_cseq(msg)->number, 2147483647U, &cseq) < 0))
++				goto error;
++			if (reliable > 0 && rseq != dlg->peer_prack_rseq) {
++				if (!b2b_next_rseq(dlg->peer_prack_rseq, rseq))
++					goto error;
++				dlg->peer_prack_rseq = rseq;
++				dlg->peer_prack_cseq = cseq;
++			}
++		}
++
+ 		LM_DBG("DLG state = %d\n", dlg->state);
+ 		if(dlg->state== B2B_MODIFIED && statuscode >= 200)
+ 		{
+--- a/modules/b2b_entities/dlg.h
++++ b/modules/b2b_entities/dlg.h
+@@ -124,6 +124,13 @@
+ 	unsigned int         ref;
+ 	int                  deleted;
+ 	str                  prack_headers;
++	unsigned int         invite_prack_rseq;
++	unsigned int         invite_prack_cseq;
++	unsigned int         peer_prack_rseq;
++	unsigned int         peer_prack_cseq;
++	unsigned int         invite_prack_pending;
++	unsigned int         invite_prack_active;
++	unsigned int         peer_prack_active;
+ }b2b_dlg_t;
+ 
+ typedef struct b2b_entry
+--- a/modules/b2b_logic/logic.c
++++ b/modules/b2b_logic/logic.c
+@@ -1602,6 +1602,16 @@
+ 		if(b2b_api.send_request(&req_data) < 0)
+ 		{
+ 			LM_ERR("Sending request failed [%.*s]\n", peer->key.len, peer->key.s);
++			if (msg->first_line.u.request.method_value == METHOD_PRACK) {
++				memset(&rpl_data, 0, sizeof(rpl_data));
++				PREP_RPL_DATA(entity);
++				rpl_data.method = METHOD_PRACK;
++				rpl_data.code = 503;
++				rpl_data.text = &str_init("Service Unavailable");
++				if (b2b_api.send_reply(&rpl_data) < 0)
++					LM_ERR("failed to reject unsent PRACK\n");
++				goto done;
++			}
+ 			if (request_id == B2B_INVITE && entity->state == B2BL_ENT_CONFIRMED &&
+ 					peer->state == B2BL_ENT_CONFIRMED && !peer->next && !peer->prev) {
+ 				memset(&rpl_data, 0, sizeof(rpl_data));
