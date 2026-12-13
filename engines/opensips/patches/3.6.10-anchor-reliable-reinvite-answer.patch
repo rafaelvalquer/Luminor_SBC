@@ -1,0 +1,396 @@
+--- a/modules/b2b_entities/b2b_entities.c
++++ b/modules/b2b_entities/b2b_entities.c
+@@ -138,6 +138,7 @@
+ 		{0,0,0}},
+ 		REQUEST_ROUTE},
+ 	{"load_b2b",  (cmd_function)b2b_entities_bind, {{0,0,0}}, 0},
++	{"b2b_reliable_reply_v1", (cmd_function)b2b_reliable_reply_v1, {{0,0,0}}, 0},
+ 	{0,0,{{0,0,0}},0}
+ };
+ 
+--- a/modules/b2b_entities/dlg.c
++++ b/modules/b2b_entities/dlg.c
+@@ -707,8 +707,25 @@
+ 	return NULL;
+ }
+ 
++struct b2b_reliable_reply_frame {
++	const struct cell *invite;
++	unsigned int rseq;
++};
++
++/* Scoped to a synchronous TM call in this worker, including nested replies. */
++static const struct b2b_reliable_reply_frame *b2b_reliable_reply_frame;
++
++unsigned int b2b_reliable_reply_v1(const struct cell *invite)
++{
++	const struct b2b_reliable_reply_frame *frame = b2b_reliable_reply_frame;
++
++	if (!invite)
++		return passthru_prack != 0;
++	return frame && frame->invite == invite ? frame->rseq : 0;
++}
++
+ static int b2b_register_reliable_reply(b2b_dlg_t *dlg, struct cell *invite,
+-		const str *headers, struct b2b_prack_rack *registered)
++		const str *headers, int has_body, struct b2b_prack_rack *registered, unsigned int *rseq)
+ {
+ 	struct b2b_prack_rack rack;
+ 	struct b2b_prack_entry *entry;
+@@ -717,8 +734,9 @@
+ 
+ 	if (reliable <= 0)
+ 		return reliable;
++	*rseq = rack.rseq;
+ 	if (rack.rseq == dlg->invite_prack_rseq)
+-		return 0;
++		return has_body == dlg->invite_prack_had_body ? 0 : -1;
+ 	ctx = b2b_get_context();
+ 	if (!ctx || !ctx->reliable_reply.rseq ||
+ 			!b2b_next_rseq(dlg->invite_prack_rseq, rack.rseq) ||
+@@ -737,6 +755,7 @@
+ 	};
+ 	dlg->invite_pracks = entry;
+ 	dlg->invite_prack_rseq = rack.rseq;
++	dlg->invite_prack_had_body = has_body;
+ 	*registered = rack;
+ 	return 1;
+ }
+@@ -2055,8 +2074,10 @@
+ 	char buffer[BUF_LEN];
+ 	int len, reply_result, headers_too_large;
+ 	struct b2b_prack_rack registered = {0};
++	struct b2b_reliable_reply_frame reliable = {0};
++	const struct b2b_reliable_reply_frame *previous_frame;
+ 	struct b2b_prack_entry **prack = NULL;
+-	unsigned int previous_rseq = 0;
++	unsigned int previous_rseq = 0, previous_had_body = 0;
+ 	char* p;
+ 	str ehdr;
+ 	b2b_table table;
+@@ -2228,7 +2249,9 @@
+ 		int rc;
+ 
+ 		previous_rseq = dlg->invite_prack_rseq;
+-		rc = b2b_register_reliable_reply(dlg, tm_tran, extra_headers, &registered);
++		previous_had_body = dlg->invite_prack_had_body;
++		rc = b2b_register_reliable_reply(dlg, tm_tran, extra_headers,
++			rpl_data->body && rpl_data->body->len, &registered, &reliable.rseq);
+ 		if (rc < 0) {
+ 			B2BE_LOCK_RELEASE(table, hash_index);
+ 			return -1;
+@@ -2338,12 +2361,18 @@
+ 	ehdr.s = buffer;
+ 
+ 	/* send reply */
++	reliable.invite = tm_tran;
++	previous_frame = b2b_reliable_reply_frame;
++	b2b_reliable_reply_frame = &reliable;
+ 	reply_result = tmb.t_reply_with_body(tm_tran, code, rpl_data->text, rpl_data->body, &ehdr, to_tag);
++	b2b_reliable_reply_frame = previous_frame;
+ 	if (registered.rseq) {
+ 		B2BE_LOCK_GET(table, hash_index);
+ 		if (reply_result < 0 && !dlg->deleted && b2b_rollback_prack(dlg, &registered)) {
+-			if (dlg->uas_tran == tm_tran && dlg->invite_prack_rseq == registered.rseq)
++			if (dlg->uas_tran == tm_tran && dlg->invite_prack_rseq == registered.rseq) {
+ 				dlg->invite_prack_rseq = previous_rseq;
++				dlg->invite_prack_had_body = previous_had_body;
++			}
+ 		}
+ 		b2b_dlg_unref(dlg, table, hash_index);
+ 		B2BE_LOCK_RELEASE(table, hash_index);
+--- a/modules/b2b_entities/dlg.h
++++ b/modules/b2b_entities/dlg.h
+@@ -125,6 +125,7 @@
+ 	int                  deleted;
+ 	str                  prack_headers;
+ 	unsigned int         invite_prack_rseq;
++	unsigned int         invite_prack_had_body;
+ 	unsigned int         peer_prack_rseq;
+ 	unsigned int         invite_prack_active;
+ 	unsigned int         peer_prack_active;
+@@ -174,6 +175,7 @@
+ int b2b_prescript_f(struct sip_msg *msg, void* param);
+ 
+ int _b2b_send_reply(b2b_dlg_t* dlg, b2b_rpl_data_t*);
++unsigned int b2b_reliable_reply_v1(const struct cell *invite);
+ int b2b_send_reply(b2b_rpl_data_t*);
+ 
+ int _b2b_send_request(b2b_dlg_t* dlg, b2b_req_data_t*);
+--- a/modules/rtp_relay/rtp_relay.c
++++ b/modules/rtp_relay/rtp_relay.c
+@@ -122,10 +122,12 @@
+ 
+ int rtp_relay_codec_transactions;
+ int rtp_relay_codec_deferred_reoffers;
++int rtp_relay_codec_reliable_reoffers;
+ 
+ static const param_export_t mod_params[] = {
+ 	{"codec_transactions", INT_PARAM, &rtp_relay_codec_transactions},
+ 	{"codec_deferred_reoffers", INT_PARAM, &rtp_relay_codec_deferred_reoffers},
++	{"codec_reliable_reoffers", INT_PARAM, &rtp_relay_codec_reliable_reoffers},
+ 	{"route_offer",       STR_PARAM, &rtp_relay_route_offer_name},
+ 	{"route_answer",      STR_PARAM, &rtp_relay_route_answer_name},
+ 	{"route_delete",      STR_PARAM, &rtp_relay_route_delete_name},
+--- a/modules/rtp_relay/rtp_relay_ctx.c
++++ b/modules/rtp_relay/rtp_relay_ctx.c
+@@ -39,6 +39,7 @@
+ static int rtp_relay_tm_ctx_idx = -1;
+ static int rtp_relay_deferred_tm_idx = -1;
+ static rtpe_direction_v1_f rtp_relay_direction;
++static unsigned int (*rtp_relay_reliable_reply)(const struct cell *);
+ static str rtpengine_provider_name = str_init("rtpengine");
+ static int rtp_relay_dlg_ctx_idx = -1;
+ static int rtp_relay_b2b_ctx_idx = -1;
+@@ -272,6 +273,8 @@
+ 
+ 	LM_DBG("releasing ctx=%p\n", ctx);
+ 	shm_str_clean(&ctx->codec_provisional_sdp);
++	shm_str_clean(&ctx->codec_reliable_answer);
++	shm_str_clean(&ctx->codec_pending_reliable_input);
+ 	list_for_each_safe(it, safe, &ctx->legs)
+ 		rtp_relay_ctx_release_leg(list_entry(it, struct rtp_relay_leg, list));
+ 
+@@ -450,11 +453,15 @@
+ 			op == RTPE_DIRECTION_ABORT ? 0 : offer->replace_flags[
+ 				op == RTPE_DIRECTION_COMMIT ? RTP_RELAY_PEER(offer->leg) : offer->leg],
+ 			input, output);
+-	if (rc == RTPE_DIRECTION_UNKNOWN)
++	if (rc == RTPE_DIRECTION_UNKNOWN) {
+ 		rc = rtp_relay_direction(op, &sess->server, id, from, to, offer->generation,
+ 			op == RTPE_DIRECTION_ABORT ? 0 : offer->replace_flags[
+ 				op == RTPE_DIRECTION_COMMIT ? RTP_RELAY_PEER(offer->leg) : offer->leg],
+ 			input, output);
++		if (op == RTPE_DIRECTION_COMMIT && offer->pending_reliable_rseq &&
++				rc != RTPE_DIRECTION_CONFIRMED)
++			rc = RTPE_DIRECTION_UNKNOWN;
++	}
+ 	return rc;
+ }
+ 
+@@ -520,6 +527,7 @@
+ 	ctx->codec_reoffer_terminal = ctx->codec_reoffer;
+ 	ctx->codec_reoffer = (struct rtp_relay_deferred_offer){0};
+ 	shm_str_clean(&ctx->b2b_proposed);
++	shm_str_clean(&ctx->codec_pending_reliable_input);
+ }
+ 
+ /* Only a correlated, still-unconfirmed reoffer may be aborted. A failed
+@@ -542,7 +550,8 @@
+ 	struct rtp_relay_deferred_offer *offer;
+ 	struct lump_rpl *lump;
+ 	str output = STR_NULL, retained = STR_NULL;
+-	int leg, replay;
++	int leg, replay, answer_replay, already_committing, commit_result;
++	unsigned int rseq;
+ 	unsigned int replace_flags[2];
+ 
+ 	RTP_RELAY_CTX_LOCK(ctx);
+@@ -556,11 +565,27 @@
+ 		}
+ 	}
+ 	if (ps->code >= 300) {
+-		if (!replay)
+-			deferred_abort_locked(ctx);
++		if (!replay) {
++			if (offer->reliable_rseq)
++				deferred_settle(ctx, 1);
++			else
++				deferred_abort_locked(ctx);
++		}
+ 		goto handled;
+ 	}
+-	if (ps->code < 200) {
++	rseq = ps->code < 200 && rtp_relay_reliable_reply ? rtp_relay_reliable_reply(t) : 0;
++	if (rseq && offer->pending_reliable_rseq &&
++			(rseq != offer->pending_reliable_rseq || !body || !body->len ||
++			str_strcmp(&ctx->codec_pending_reliable_input, body)))
++		goto failed;
++	if (offer->reliable_rseq && rseq != offer->reliable_rseq) {
++		if (body && body->len)
++			msg->msg_flags |= FL_TM_LOCAL_ANSWER_OMIT_BODY;
++		if (ps->code >= 200 && !replay)
++			deferred_settle(ctx, 1);
++		goto handled;
++	}
++	if (ps->code < 200 && (!rseq || !body || !body->len)) {
+ 		if (body && body->len) {
+ 			if (!replay)
+ 				offer->provisional_answer = 1;
+@@ -570,7 +595,7 @@
+ 	}
+ 	lump = body && body->len ? get_lump_rpl(msg, LUMP_RPL_BODY) : NULL;
+ 	if (!lump || (replay && !offer->committed) || ctx->codec_reoffer_ended ||
+-			(!replay && (offer->provisional_answer || offer->aborting || !ctx->established ||
++			(!replay && ((!rseq && offer->provisional_answer) || offer->aborting || !ctx->established ||
+ 				deferred_relay_options(ctx, ctx->established, replace_flags) < 0 ||
+ 				memcmp(replace_flags, offer->replace_flags, sizeof replace_flags)))) {
+ 		if (!replay)
+@@ -578,35 +603,72 @@
+ 		goto failed;
+ 	}
+ 	leg = RTP_RELAY_PEER(offer->leg);
+-	if (replay) {
++	answer_replay = replay || offer->reliable_rseq;
++	if (rseq && offer->reliable_rseq) {
++		if (ctx->codec_reliable_answer_generation != offer->generation ||
++				str_strcmp(&ctx->b2b_sdp[leg], body) ||
++				pkg_str_dup(&output, &ctx->codec_reliable_answer) < 0)
++			goto failed;
++		replace_lump_rpl(lump, output.s, output.len, LUMP_RPL_NODUP);
++		goto handled;
++	}
++	if (answer_replay) {
+ 		if (str_strcmp(&ctx->b2b_sdp[leg], body))
+ 			goto failed;
+ 	} else {
+-		/* Reserve the committed input SDP before advancing the RTP graph. */
+-		if (shm_str_sync(&retained, body) < 0) {
++		if (!rseq && offer->pending_reliable_rseq)
++			goto failed;
++		/* Preserve the exact input for an attempt with no NG receipt. */
++		if ((!rseq && shm_str_sync(&retained, body) < 0) ||
++				(rseq && !offer->pending_reliable_rseq &&
++				shm_str_sync(&ctx->codec_pending_reliable_input, body) < 0)) {
+ 			deferred_abort_locked(ctx);
+ 			goto failed;
+ 		}
++		offer->pending_reliable_rseq = rseq;
++	}
++	already_committing = offer->committing;
++	if (!answer_replay)
+ 		offer->committing = 1;
+-	}
+-	if (deferred_send(ctx, offer, RTPE_DIRECTION_COMMIT, body, &output) != RTPE_DIRECTION_CONFIRMED)
++	commit_result = deferred_send(ctx, offer, RTPE_DIRECTION_COMMIT, body, &output);
++	if (commit_result != RTPE_DIRECTION_CONFIRMED) {
++		if (rseq && !already_committing && commit_result == RTPE_DIRECTION_REJECTED) {
++			offer->committing = 0;
++			deferred_abort_locked(ctx);
++		}
+ 		goto failed;
++	}
++	if (rseq && shm_str_sync(&ctx->codec_reliable_answer, &output) < 0) {
++		pkg_free(output.s);
++		goto failed;
++	}
+ 	replace_lump_rpl(lump, output.s, output.len, LUMP_RPL_NODUP);
+-	if (!replay) {
++	if (!answer_replay) {
+ 		shm_str_clean(&ctx->b2b_sdp[leg]);
+-		ctx->b2b_sdp[leg] = retained;
++		if (rseq) {
++			ctx->b2b_sdp[leg] = ctx->codec_pending_reliable_input;
++			ctx->codec_pending_reliable_input = (str)STR_NULL;
++			offer->pending_reliable_rseq = 0;
++		} else {
++			ctx->b2b_sdp[leg] = retained;
++		}
+ 		shm_str_clean(&ctx->b2b_sdp[offer->leg]);
+ 		ctx->b2b_sdp[offer->leg] = ctx->b2b_proposed;
+ 		ctx->b2b_proposed = (str)STR_NULL;
+ 		ctx->b2b_offer_leg = offer->leg;
+-		deferred_settle(ctx, 1);
++		if (rseq) {
++			offer->reliable_rseq = rseq;
++			ctx->codec_reliable_answer_generation = offer->generation;
++		} else {
++			deferred_settle(ctx, 1);
++		}
+ 	}
+ 	goto handled;
+ 
+ failed:
+ 	shm_str_clean(&retained);
+ 	LM_ERR("could not confirm deferred media answer\n");
+-	msg->msg_flags |= FL_TM_LOCAL_ANSWER_BLOCKED;
++	msg->msg_flags |= rseq ? FL_TM_LOCAL_ANSWER_SUPPRESS : FL_TM_LOCAL_ANSWER_BLOCKED;
+ handled:
+ 	RTP_RELAY_CTX_UNLOCK(ctx);
+ 	return 1;
+@@ -1729,6 +1791,15 @@
+ 		rtp_relay_deferred_tm_idx = rtp_relay_tmb.t_ctx_register_int(NULL);
+ 		if (!rtp_relay_codec_transactions || !rtp_relay_direction || rtp_relay_deferred_tm_idx < 0) {
+ 			LM_ERR("deferred codec reoffers require codec_transactions and the RTPengine provider\n");
++			return -1;
++		}
++	}
++	if (rtp_relay_codec_reliable_reoffers) {
++		rtp_relay_reliable_reply = (unsigned int (*)(const struct cell *))
++			find_export("b2b_reliable_reply_v1", 0);
++		if (!rtp_relay_codec_deferred_reoffers || !rtp_relay_reliable_reply ||
++				!rtp_relay_reliable_reply(NULL)) {
++			LM_ERR("reliable codec reoffers require codec_deferred_reoffers and B2B passthru_prack\n");
+ 			return -1;
+ 		}
+ 	}
+--- a/modules/rtp_relay/rtp_relay_ctx.h
++++ b/modules/rtp_relay/rtp_relay_ctx.h
+@@ -120,6 +120,8 @@
+ 	int leg;
+ 	unsigned int replace_flags[2];
+ 	int provisional_answer;
++	unsigned int reliable_rseq;
++	unsigned int pending_reliable_rseq;
+ 	int aborting;
+ 	int committing;
+ 	int committed;
+@@ -146,6 +148,9 @@
+ 	int codec_reoffer_ended;
+ 	struct rtp_relay_deferred_offer codec_reoffer;
+ 	struct rtp_relay_deferred_offer codec_reoffer_terminal;
++	str codec_reliable_answer;
++	str codec_pending_reliable_input;
++	long long codec_reliable_answer_generation;
+ 	gen_lock_t lock;
+ 	unsigned int state;
+ 	struct rtp_relay_sess *established;
+@@ -211,6 +216,7 @@
+ 
+ extern int rtp_relay_codec_transactions;
+ extern int rtp_relay_codec_deferred_reoffers;
++extern int rtp_relay_codec_reliable_reoffers;
+ extern char *rtp_relay_route_offer_name;
+ extern char *rtp_relay_route_answer_name;
+ extern char *rtp_relay_route_delete_name;
+--- a/modules/tm/t_reply.c
++++ b/modules/tm/t_reply.c
+@@ -1863,13 +1863,26 @@
+ 	} else {
+ 		body_lump = 0;
+ 	}
+-	p_msg->msg_flags &= ~FL_TM_LOCAL_ANSWER_BLOCKED;
++	p_msg->msg_flags &= ~(FL_TM_LOCAL_ANSWER_BLOCKED|FL_TM_LOCAL_ANSWER_OMIT_BODY|
++		FL_TM_LOCAL_ANSWER_SUPPRESS);
+ 	if (has_tran_tmcbs(trans, TMCB_LOCAL_RESPONSE)) {
+ 		set_extra_tmcb_params(body, NULL);
+ 		run_trans_callbacks(TMCB_LOCAL_RESPONSE,
+ 			trans, p_msg, 0, code);
+ 	}
+ 
++	if (p_msg->msg_flags & (FL_TM_LOCAL_ANSWER_OMIT_BODY|FL_TM_LOCAL_ANSWER_SUPPRESS)) {
++		int suppress = p_msg->msg_flags & FL_TM_LOCAL_ANSWER_SUPPRESS;
++
++		p_msg->msg_flags &= ~(FL_TM_LOCAL_ANSWER_OMIT_BODY|FL_TM_LOCAL_ANSWER_SUPPRESS);
++		if (body_lump) {
++			unlink_lump_rpl(p_msg, body_lump);
++			free_lump_rpl(body_lump);
++			body_lump = NULL;
++		}
++		if (suppress)
++			goto error_1;
++	}
+ 	if (p_msg->msg_flags & FL_TM_LOCAL_ANSWER_BLOCKED) {
+ 		static str unavailable = str_init("Service Unavailable");
+ 
+--- a/parser/msg_parser.h
++++ b/parser/msg_parser.h
+@@ -134,6 +134,8 @@
+ #define FL_TM_LOCAL_BLOCKED  (1<<25) /* local request must not be transmitted */
+ #define FL_TM_LOCAL_ANSWER_BLOCKED (1<<26) /* local answer failed media anchoring */
+ #define FL_B2B_PIN_TLS_FLOW  (1<<27) /* bind a B2B server dialog to this TLS connection */
++#define FL_TM_LOCAL_ANSWER_OMIT_BODY (1U<<28) /* offer and answer already completed */
++#define FL_TM_LOCAL_ANSWER_SUPPRESS (1U<<29) /* reliable answer cannot be sent yet */
+ 
+ /* define the # of unknown URI parameters to parse */
+ #define URI_MAX_U_PARAMS 10

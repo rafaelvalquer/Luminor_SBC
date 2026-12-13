@@ -31,14 +31,19 @@ endpoint_args=("$mode" "${LUMINOR_REINVITE_CANCEL:-1}")
 prack_transaction=${LUMINOR_REINVITE_PRACK_TRANSACTION:-0}
 prack_rack=${LUMINOR_REINVITE_PRACK_RACK:-0}
 prack_sequence=${LUMINOR_REINVITE_PRACK_SEQUENCE:-0}
+reliable_media=${LUMINOR_REINVITE_RELIABLE_MEDIA:-0}
+reliable_media_enable=${LUMINOR_REINVITE_RELIABLE_MEDIA_ENABLE:-0}
 [[ $prack_rack == 0 || ( $prack_rack == 1 && $prack_transaction != 1 && $mode == deferred ) ]]
 [[ $prack_sequence == 0 || ( $prack_sequence == 1 && $prack_rack == 0 &&
     $prack_transaction != 1 && $mode == deferred ) ]]
+[[ $reliable_media == 0 || ( $reliable_media == 1 && $prack_sequence == 0 && $prack_rack == 0 &&
+    $prack_transaction != 1 && $mode == deferred ) ]]
+[[ $reliable_media_enable == 0 || ( $reliable_media_enable == 1 && $reliable_media == 1 ) ]]
 if [[ $mode == deferred ]]; then
     media_options+=(--codec-direction-limits=2,0,1,1)
     sed -i '/^loadmodule "rtp_relay\.so"/a modparam("rtp_relay", "codec_transactions", 1)\nmodparam("rtp_relay", "codec_deferred_reoffers", 1)' opensips.cfg
 fi
-if [[ $prack_transaction == 1 || $prack_rack == 1 || $prack_sequence == 1 ]]; then
+if [[ $prack_transaction == 1 || $prack_rack == 1 || $prack_sequence == 1 || $reliable_media == 1 ]]; then
     sed -i '/^loadmodule "b2b_entities\.so"/a modparam("b2b_entities", "passthru_prack", 1)' opensips.cfg
 fi
 if [[ $prack_rack == 1 ]]; then
@@ -47,6 +52,12 @@ if [[ $prack_rack == 1 ]]; then
 elif [[ $prack_sequence == 1 ]]; then
     endpoint_driver="$here/check-p2-deferred-reinvite-sip-sequence.py"
     endpoint_args=()
+elif [[ $reliable_media == 1 ]]; then
+    endpoint_driver="$here/check-p2-deferred-reinvite-sip-reliable-media.py"
+    endpoint_args=()
+    if [[ $reliable_media_enable == 1 ]]; then
+        sed -i '/^loadmodule "rtp_relay\.so"/a modparam("rtp_relay", "codec_reliable_reoffers", 1)' opensips.cfg
+    fi
 elif [[ $prack_transaction == 1 ]]; then
     endpoint_args+=(--prack-transaction)
 fi
@@ -57,7 +68,7 @@ if [[ -n $snippet ]]; then
 fi
 opensips -C -f opensips.cfg > opensips-parse.log 2>&1
 sha256sum "$engine" "$modules/rtpengine.so" "$modules/rtp_relay.so" > engine-sha256.txt
-if [[ $prack_rack == 1 || $prack_sequence == 1 ]]; then
+if [[ $prack_rack == 1 || $prack_sequence == 1 || $reliable_media == 1 ]]; then
     sha256sum "$modules/b2b_entities.so" "$modules/b2b_logic.so" "$modules/tm.so" >> engine-sha256.txt
 fi
 
@@ -95,11 +106,13 @@ tshark -n -r call.pcap -Y '(udp.port == 2223 || udp.port == 5060) && udp.payload
     -T fields -e frame.number -e ip.src -e ip.dst -e udp.srcport -e udp.dstport -e udp.payload > signaling-wire.tsv
 if [[ $prack_sequence == 1 ]]; then
     python3 "$endpoint_driver" --check-wire . > rack-sequence-wire.json
+elif [[ $reliable_media == 1 ]]; then
+    python3 "$endpoint_driver" --check-wire . > reliable-media-wire.json
 fi
 if (( result != 0 )); then exit "$result"; fi
 if [[ $prack_rack == 1 ]]; then
     python3 "$endpoint_driver" --check-wire . > rack-wire.json
-elif [[ $prack_transaction != 1 && $prack_sequence != 1 ]]; then
+elif [[ $prack_transaction != 1 && $prack_sequence != 1 && $reliable_media != 1 ]]; then
     python3 "$here/check-p2-deferred-reinvite-wire.py" "$mode" signaling-wire.tsv "${LUMINOR_REINVITE_CANCEL:-1}" > ng-summary.json
 fi
 if grep -E 'runtime error:|UndefinedBehaviorSanitizer' rtpengine.log; then exit 1; fi
