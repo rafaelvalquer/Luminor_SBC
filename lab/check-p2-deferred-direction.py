@@ -11,6 +11,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack
 from queue import Queue
+from threading import Barrier
 
 from rtpengine_ng import exchange, request
 
@@ -286,15 +287,80 @@ def check_publication_rollback(stage, side, old_direction, new_direction, *, abo
                       "settlement": "abort" if abort else "retry", "rtcp_preserved": True, "remaining": 0}))
 
 
+def check_publication_delete_race():
+    call = "p2-direction-fault-second"
+    deleted = {"command": "delete", "call-id": call, "delete delay": 0}
+
+    def free_ports():
+        stats = exchange({"command": "statistics"})["statistics"]
+        return tuple(entry["ports"]["free"] for entry in stats["interfaces"])
+
+    assert not request("list")["calls"]
+    original_capacity = free_ports()
+    assert original_capacity and all(original_capacity), original_capacity
+    outcomes = []
+    for attempt in range(16):
+        side = attempt % 2
+        try:
+            for command in ("offer", "answer"):
+                fields = signal(command, 1, initial=command == "offer", call=call)
+                fields["replace"] = ["origin-full", "session-connection"]
+                reply = exchange(fields)
+                assert reply["result"] == "ok", reply
+            ports, _ = rtp_ports(call)
+            received = [set(), set()]
+            with ExitStack() as stack:
+                endpoints = [stack.enter_context(socket.socket(socket.AF_INET, socket.SOCK_DGRAM)) for _ in ENDPOINTS]
+                for endpoint, address in zip(endpoints, ENDPOINTS, strict=True):
+                    endpoint.bind(address)
+                    endpoint.setblocking(False)
+                pump(endpoints, ports, Queue(), received, end=11)
+            assert all(len(packets) == 10 for packets in received), received
+            offer = {**signal("offer", 3, side=side, direction="inactive", call=call), "codec-defer": 1}
+            assert exchange(offer).get("codec-phase") == "prepared"
+            final = signal("answer", 3, side=side, direction="inactive", call=call)
+            barrier = Barrier(2)
+
+            def send(fields):
+                barrier.wait(timeout=2)
+                return exchange(fields)
+
+            with ThreadPoolExecutor(max_workers=2) as executor:
+                answer = executor.submit(send, final)
+                teardown = executor.submit(send, deleted)
+                reason = answer.result().get("error-reason")
+                assert reason in ("Could not commit media direction", "Unknown call-id"), reason
+                response = teardown.result()
+                assert response["result"] == "ok", response
+            outcomes.append(reason)
+            assert not request("list")["calls"]
+            assert exchange(final).get("error-reason") == "Unknown call-id"
+        finally:
+            if call in request("list")["calls"]:
+                exchange(deleted)
+        deadline = time.monotonic() + 3
+        while free_ports() != original_capacity:
+            assert time.monotonic() < deadline, "DELETE did not return all relay ports"
+            time.sleep(.05)
+    assert "Could not commit media direction" in outcomes, outcomes
+    print(json.dumps({"attempts": len(outcomes), "outcomes": {reason: outcomes.count(reason) for reason in set(outcomes)},
+                      "ports_returned": True, "remaining": 0}))
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--publication-rollback", action="store_true", help="require the sink exchange fault injection")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--publication-rollback", action="store_true", help="require the sink exchange fault injection")
+    mode.add_argument("--publication-delete-race", action="store_true", help="race DELETE against the instrumented final")
     args = parser.parse_args()
     if (os.stat("/proc/self/ns/net").st_ino == os.stat("/proc/1/ns/net").st_ino
             or len(subprocess.check_output(["ip", "-o", "link", "show"], text=True).splitlines()) != 1
             or any(subprocess.check_output(["ip", family, "route", "show", "default"], text=True).strip()
                    for family in ("-4", "-6"))):
         raise SystemExit("Use an isolated loopback-only network namespace")
+    if args.publication_delete_race:
+        check_publication_delete_race()
+        raise SystemExit
     for side in (0, 1):
         if not args.publication_rollback:
             check(side)
