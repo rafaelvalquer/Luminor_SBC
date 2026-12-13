@@ -595,6 +595,24 @@ O observador experimental em `recovery-ack-gate.local.py` usa a transação que 
 
 No ensaio `reinvite-recovery-ack-duplicate-checked`, foi marcada a transação do final retido cujo destino já havia recebido ACK. Em cada sentido, dois ACKs da origem produziram uma notificação com o mesmo hash e label da marcação e um único ACK chegou ao destino. As duas chamadas de controle com SDP no final encaminharam o ACK. O RTCP passou, todos os BYEs deixaram zero sessões e o tcpdump registrou zero perdas. O SHA-256 do PCAP é `36e6fa44ebfe45ae44195aa4a0db32431fa6491fb771c3a81e8fac9609f9c9d4`. O disparo após a conversão de um final negativo e a recuperação de mídia automática continuam pendentes.
 
+### Conversão do 488 após mídia confiável
+
+A bancada vinculou o `488` real à transação UAC e à célula UAS do mesmo re-INVITE. O protótipo reservou o checkpoint quando os dois pares de hash e label corresponderam à geração com SDP ancorado. Para o `488` antecipado, o SBC reteve o `200` até receber o RAck correto. O ensaio distinguiu a chegada do PRACK de seu `200`, que pode sair depois do final do INVITE. [RFC 3262, seção 3](https://www.rfc-editor.org/rfc/rfc3262.html#section-3)
+
+As quatro chamadas cobriram `488` antes e depois do PRACK, com a oferta em cada sentido. A origem recebeu `200` sem SDP. O ACK ao `488` usou o Via do INVITE e se repetiu quando o destino retransmitiu a rejeição. Dois ACKs da origem geraram uma notificação local e zero ACKs adicionais no destino. A direção de hold e o RTCP permaneceram até o BYE, seguido de zero sessões NG. Quatro chamadas de controle com finais `2xx` reais passaram pelo fluxo normal.
+
+| Evidência local em `.worktrees/rtpengine-planner-source` | SHA-256 de `call.pcap` |
+| --- | --- |
+| `reinvite-recovery-convert-ack-checked` | `9a3d124966a26489010d06ac43583b7ed01b52159058203d72ef109e45238940` |
+| `reinvite-recovery-convert-owned` | `86fbe45c48f44020eb3fe88b21b23c41dc578316c011a25021637a930de8517e` |
+| `reinvite-recovery-convert-owned-normal` | `ad902f0b0421688cdd59b505c6dc28b8f01786e6034f6d72d1699c8bd5b1a9be` |
+| `reinvite-recovery-convert-timeout-checked-a` | `b7c9885bc5e2dd6b44f5a14cb064b6a408c1cc315520bf24f74ef8e7bfddea18` |
+| `reinvite-recovery-convert-timeout-checked-b` | `ef7e850f06b56c4121f393bdd35cd1264c1bf666bce5006ae4498c7f16bc4a47` |
+
+A segunda versão reutilizou a reserva da célula UAS no envio imediato. Sem PRACK, as duas chamadas encerraram com `504` em 32,474 s, BYE emitido pelo SBC nas duas pernas e zero sessões NG. Os PCAPs registraram zero perdas.
+
+A revisão identificou dois bloqueadores de integração. O checkpoint é marcado antes de alocar o final e o prazo de PRACK, de modo que uma recusa da alocação pode impedir novas ofertas sem encerrar a chamada. Uma falha no buffer do TM pode deixar a célula com status `200` sem envio efetivo, condição que também exige encerramento explícito. Ainda faltam os ensaios com essas falhas, BYE durante a reserva, ausência de ACK após `200`, envio bilateral das ofertas e confirmação da mídia a partir das respostas.
+
 ### Reserva de portas antes de alterar a mídia estabelecida
 
 O patch `12.5.1.31-prepare-reoffer-ports.patch` consulta os mapas RTP sem alterá-los e reserva os sockets necessários antes de aplicar o diálogo NG. O preparo cobre as pernas RTP existentes com família, interface e MIDs estáveis, sem ICE. A decisão de latch, wildcard, correspondência ou substituição usa o mesmo seletor do alocador. A preparação deriva transporte, direção e mux RTCP com as rotinas da aplicação e conserva a ordem do SDP.
