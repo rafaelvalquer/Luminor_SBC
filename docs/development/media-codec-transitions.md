@@ -519,6 +519,12 @@ Em 13/12/2026, `luminor-sbc-lab` executou o candidato `c01ceb4` em Debian 13.8 a
 
 Em `~/luminor-lab/packages/reinvite-c01ceb4`, `deferred-repeat/call.pcap` e `deferred-repeat/ng-summary.json` têm SHA-256 `1492293382ace3da2a13960f4b4eb593a722f072c205f21d8bad0aadd9093150` e `47ee42586df6f366595855fa04101146e99153d5235fb93aa5f39cc64b3e8f2d`. O PCAP `loss-recovery/call.pcap` e o relatório `loss-recovery/ng-loss.jsonl` têm SHA-256 `2ed50d98bc2f7ada690a054b944d80f36c1eb874cf11386d0a8efb8233d475ec` e `f5b0abadf9bf45ef32dda68e8794b298d273c551ea4865e85f39c9863bfc45a5`. A primeira comparação bruta do host apontou a renovação do prazo de expiração de uma rota IPv6 por RA. A repetição desconsiderou esse contador e confirmou endereços, atributos estáveis das rotas, regras nftables, listeners e estado das unidades. O Alpha respondeu HTTP 200 após cada suíte.
 
+#### Re-INVITE com 183 confiável
+
+O candidato `c01ceb4` encaminhou `Supported: 100rel` ao destino. Quando este enviou `183` com SDP, `Require: 100rel` e `RSeq: 971`, o B2BUA encaminhou os cabeçalhos confiáveis e suprimiu o SDP. O PRACK com `RAck: 971 2 INVITE` recebeu `200` na entrada. O destino aguardava a confirmação de seu CSeq `3 INVITE` e ficou sem PRACK. A rejeição subsequente com `488` conservou 8 de 8 pacotes por ponta, e o BYE deixou zero sessões. A sonda `reinvite-deferred-100rel-baseline.local.py` e a captura `reinvite-deferred-100rel-clean-baseline/call.pcap` estão em `.worktrees/rtpengine-planner-source`. O SHA-256 da captura é `e76b6925d43743cdd78726648ec4d9d384d9d25ce5c45101a42dbc13cdcdddd7`.
+
+O próximo gate requer confirmação confiável do `183` em ambas as pernas, com SDP ancorado e RAck correlacionado ao RSeq e ao CSeq de cada INVITE. Precisa cobrir a resposta final sem novo SDP quando a troca já ocorreu e o desfecho negativo após oferta e resposta provisórias. [Oferta, resposta e PRACK na RFC 3262](https://www.rfc-editor.org/rfc/rfc3262.html#section-5)
+
 ### Reserva de portas antes de alterar a mídia estabelecida
 
 O patch `12.5.1.31-prepare-reoffer-ports.patch` consulta os mapas RTP sem alterá-los e reserva os sockets necessários antes de aplicar o diálogo NG. O preparo cobre as pernas RTP existentes com família, interface e MIDs estáveis, sem ICE. A decisão de latch, wildcard, correspondência ou substituição usa o mesmo seletor do alocador. A preparação deriva transporte, direção e mux RTCP com as rotinas da aplicação e conserva a ordem do SDP.
