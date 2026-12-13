@@ -442,6 +442,32 @@ def check_direction_admission(*, late_rollback=False):
             send("offer", sdp(*hosts[0], (8, 8), 2, (1,), {}), token="swap")
             send("answer", sdp(*hosts[1], (18, 18), 2, (1,), {}), token="swap", final=True)
             usage(1, 1)
+
+            send("offer", sdp(*hosts[0], (8, 8), 3, (1,), {}), token="hold")
+            pending = usage(1, 1)
+            answer_before_rtp = check_rollback_rtp(sockets, pending, 300, payloads)
+            for _ in range(2):
+                invalid = send("answer", sdp(*hosts[1], (18, 18), 3, (0, 1), {}),
+                               token="hold", final=True, expected="Error rewriting SDP")
+                if "sdp" in invalid or "codec-transaction" in invalid:
+                    raise RuntimeError(f"Failed final answer published an SDP or confirmation: {invalid}")
+            after_answer = usage(1, 1)
+            for field in ("codec-usage", "codec-reservation"):
+                if after_answer[field] != pending[field]:
+                    raise RuntimeError(f"Failed final answer changed {field}: {after_answer}")
+            for tag in ("caller", "callee"):
+                before_ports, after_ports = (
+                    [[stream.get("local port") for stream in media["streams"]]
+                     for media in snapshot["tags"][tag]["medias"]]
+                    for snapshot in (pending, after_answer)
+                )
+                if before_ports != after_ports:
+                    raise RuntimeError(f"Failed final answer changed RTP/RTCP ports for {tag}")
+            answer_after_rtp = check_rollback_rtp(sockets, pending, 310, payloads)
+            if answer_before_rtp != [10, 10] or answer_after_rtp != answer_before_rtp:
+                raise RuntimeError(f"Failed final answer interrupted RTP: {answer_before_rtp}, {answer_after_rtp}")
+            send("answer", sdp(*hosts[1], (18, 18), 3, (1,), {}), token="hold", final=True)
+            usage(1, 1)
             clean()
 
             send("offer", sdp(*hosts[0], (8, 18), 1, (), {}))
@@ -458,6 +484,8 @@ def check_direction_admission(*, late_rollback=False):
                 if relay_ports(after, tag) != {first_port}:
                     raise RuntimeError(f"the omitted first media section lost its RTP port: {after}")
             print(json.dumps({"case": "late-rollback", "rtp-before": initial_rtp, "rtp-after": retained_rtp,
+                              "final-answer-rtp-before": answer_before_rtp, "final-answer-rtp-after": answer_after_rtp,
+                              "final-answer-retried-without-offer": True,
                               "readmitted-generation": True, "omitted-media-port-preserved": True}))
         return
 

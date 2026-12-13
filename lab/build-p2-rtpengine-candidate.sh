@@ -45,6 +45,7 @@ patch -F0 -p1 < "$repo/engines/rtpengine/patches/12.5.1.31-commit-sdp-render-sta
 patch -F0 -p1 < "$repo/engines/rtpengine/patches/12.5.1.31-prepare-sdp-before-publishing.patch"
 patch -F0 -p1 < "$repo/engines/rtpengine/patches/12.5.1.31-prepare-established-offer-sdp.patch"
 patch -F0 -p1 < "$repo/engines/rtpengine/patches/12.5.1.31-defer-codec-direction.patch"
+patch -F0 -p1 < "$repo/engines/rtpengine/patches/12.5.1.31-preflight-final-answer-sdp.patch"
 if ! make -C daemon -j2 RTPENGINE_VERSION=12.5.1.31 with_transcoding=yes rtpengine > "$out/build.log" 2>&1; then
     tail -n 40 "$out/build.log" >&2
     exit 1
@@ -65,7 +66,7 @@ if [[ ${3:-} == --test-codec-store ]]; then
     printf '%s\n' 'CFLAGS += $(CFLAGS_BCG729)' 'LDLIBS += $(LDLIBS_BCG729)' |
         make -C t -f Makefile -f - -j2 RTPENGINE_VERSION=12.5.1.31 with_transcoding=yes test-transcode \
             > "$out/test-build.log" 2>&1
-    (cd t && G_DEBUG=fatal-warnings ./test-transcode) > "$out/test-transcode.log" 2>&1
+    (cd t && G_DEBUG=fatal-warnings ./test-transcode) > "$out/test-transcode.log" 2> "$out/test-transcode.stderr.log"
     grep -Fx 'PASS: detached codec normalization preserved the active store' "$out/test-transcode.log"
     grep -Fx 'PASS: detached codec population and merge preserved the active stores' "$out/test-transcode.log"
     grep -Fx 'PASS: codec snapshot preserved original lookup keys and ownership' "$out/test-transcode.log"

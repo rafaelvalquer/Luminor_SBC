@@ -17,6 +17,14 @@ Os critérios de cada fase e da homologação continuam definidos no plano mestr
 
 As frentes de mídia, rede, roteamento e console podem avançar em paralelo quando trabalham sobre contratos estáveis. Consulte o [registro de integração da Alpha](docs/development/alpha-workstreams.md) para dependências, responsáveis e evidências. A homologação mantém os critérios do plano mestre.
 
+## Retomada sobre `5c6649d`
+
+A prioridade de retomada P0 é engenharia convencional da classe A. A recusa de um final estabelecido sem stream utilizável reutiliza o seletor do próprio plano da chamada e evita atingir a aplicação. A revisão de arquitetura confirmou a ordem de validação de geração e tags, e exigiu excluir fragmentos e finais do estabelecimento inicial. A preparação antecipada dos bytes de ofertas permanece no recorte já validado. [Checkpoint e gates](TEST_MATRIX.md#checkpoint-rtpengine-em-13122026)
+
+Para falhas após aplicação, mantenha vivo o grafo confirmado enquanto a requisição prepara mídias, sockets, handlers e SDP candidatos. Adquira a diferença de quota antes da publicação e preserve os objetos ativos e o cache anterior até a confirmação da geração sob o lock de escrita. Em erro, descarte apenas os recursos candidatos e devolva o excedente da quota. O caminho oferta/resposta nativo da versão fixada aplica a mídia antes de formatar o SDP. A reaplicação dos SDPs recuperou áudio com perda mensurável de continuidade, por isso não atende aos critérios de rollback. [Resultado da reaplicação](docs/development/media-codec-transitions.md#falha-de-reescrita-depois-da-aplicação-do-grafo)
+
+Amplie a injeção registrada para etapas internas de preparação, aquisição de quota, confirmação e descarte. A prova ainda exige identidade de descritores e handlers, continuidade RTP e RTCP, endpoints aprendidos, cache SDP, operações NG repetidas com cookies iguais e novos, concorrência com DELETE e ausência de sessões residuais. A P1 de retomada mantém as correções SIP já integradas e ainda requer a matriz de referências TM, UDP/TLS após transporte, respostas tardias e cleanup bilateral. Capacidade, soak de 72 h e o cenário integral do capítulo 50 seguem como critérios da release.
+
 ## Auditoria de retomada sobre `820dd4a`
 
 O checkpoint auditado é `820dd4a` na branch `feature/luminor-sbc-v0.1`. `origin/main` e a branch remota de trabalho apontavam para o mesmo commit, e o diretório principal estava limpo. Desde a referência histórica `6ab1cc6a`, dez commits integraram a limpeza do BYE antes do ACK, o CANCEL bilateral, o tratamento do ACK prematuro, a falha antes do transporte do re-INVITE, a comparação de revisões do Alpha e as regras de continuidade. O CI de `820dd4a` passou nas duas branches. [CI da branch](https://github.com/rafaelvalquer/Luminor_SBC/actions/runs/49140761526) · [CI da main](https://github.com/rafaelvalquer/Luminor_SBC/actions/runs/49140761979)

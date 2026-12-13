@@ -1,0 +1,18 @@
+--- a/daemon/call_interfaces.c
++++ b/daemon/call_interfaces.c
+@@ -2806,9 +2806,13 @@
+ 	bool want_peak = bencode_dictionary_get_int_str(input, "codec-peak", 0) != 0;
+ 	struct codec_quota_vector codec_plan, call_plan, peak;
+ 	bool has_call_plan = false, has_peak = false, no_usable_stream = false;
+-	bool check_render = admission && opmode == OP_OFFER && parsed.length == 1 && !flags.reset
++	/* An established final answer uses the same session stream search as an offer. */
++	bool established_final = opmode == OP_ANSWER && final && !flags.fragment
++		&& direction && direction->last_transaction;
++	bool check_render = admission && (opmode == OP_OFFER || established_final)
++		&& parsed.length == 1 && !flags.reset
+ 		&& !dialogue.initial && dialogue.known_subscription && dialogue.recipient;
+-	bool prepare_sdp = check_render && call->codec_direction && !call->codec_direction->transaction
++	bool prepare_sdp = check_render && opmode == OP_OFFER && call->codec_direction && !call->codec_direction->transaction
+ 		&& call->codec_direction->last_transaction && !call->recording
+ 		&& can_prepare_offer_sdp(&dialogue, &streams, &flags);
+ 	bool has_codec_plan = (want_codec_plan || want_call_plan || want_peak || admission)
