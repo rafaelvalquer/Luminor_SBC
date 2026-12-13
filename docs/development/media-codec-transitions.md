@@ -447,6 +447,8 @@ A build com UBSan repetiu as 12 chamadas G.711 ↔ G.729 e o re-INVITE TLS/SDES 
 
 A primeira comparação usou uma vista destacada construída **após a aplicação** de uma reoferta RTP/AVP com uma seção ativa, RTP e RTCP separados e portas fixas. A oferta alterou o codec de PCMA para PCMU, a direção e o `ptime`. Com dois parses independentes e o mesmo estado SDP confirmado, a vista com o codec store copiado e sockets emprestados para leitura renderizou os mesmos bytes do grafo aplicado. O daemon da prova tem SHA-256 `99e9ae4a1efc9976aeb727a0794a917cf6d4a4fa66a846e3efc072956b205acd` e o relatório `rtpengine-detached-sdp-view/detached-view.json` tem SHA-256 `023475d55d2b07dfaa26cb7b47958eb6767dbabcea6d5a5862def0a22caa5dde`. Os arquivos locais `inject-detached-sdp-view.local.py` e `detached-sdp-view-probe.local.py` estão em `.worktrees/rtpengine-planner-source`.
 
+A segunda prova registrou o protocolo, o `ptime` e a sequência de payloads no planejador antes da aplicação. Após aplicar a mesma reoferta, esses campos coincidiram e a comparação em bytes da vista construída após a aplicação permaneceu verde. A build `rtpengine-planned-sdp-view/rtpengine` tem SHA-256 `b11dc4ffa54c4306d80d704a7a09e8a015a5cbc4f910ca1a1237f7d3bd070010`. O registro `ng-render-version.log` da mesma prova tem SHA-256 `30def4492c7cd0bfd7288e6c1485ed61c4bfea03bd23c6cbe750aa744201c64f`.
+
 A fase seguinte alimenta a mesma vista com os índices e codecs produzidos pelo planejador e os sockets do mapa existente, antes de alterar o grafo. O gate compara os bytes com a aplicação de referência sob o mesmo lock e mede se algum campo ainda depende da aplicação.
 
 ### Reserva de portas antes de alterar a mídia estabelecida
