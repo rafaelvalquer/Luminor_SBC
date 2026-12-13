@@ -613,7 +613,36 @@ A segunda versão reutilizou a reserva da célula UAS no envio imediato. Sem PRA
 
 A revisão identificou uma falha do buffer do TM que pode deixar a célula com status `200` antes do envio. Em `reinvite-recovery-convert-tm-failure-checked`, a bancada injetou o erro nesse ponto nos dois sentidos. A correção agendou o encerramento pelo resultado da operação. O PCAP confirma que a origem ficou sem final, o SBC emitiu BYE nas duas pernas e o RTPengine terminou sem sessões. O SHA-256 da captura é `c08ed783d3bf7b34cba5eda9267186e46d71c69b9cf3e09dd934af288b556f7b`, com zero perdas.
 
-Permanece um bloqueador de alocação. O checkpoint é marcado antes de alocar o final e o prazo de PRACK. Se uma dessas alocações falhar, novas ofertas podem ficar bloqueadas enquanto a chamada permanece ativa. Ainda faltam as injeções nessas duas alocações, o BYE durante a reserva, a ausência de ACK após `200`, o envio bilateral das ofertas e a confirmação da mídia a partir das respostas.
+A revisão dessa versão identificou que a falha de alocação do final ou do prazo de PRACK mantinha o checkpoint reservado com a chamada ativa. A seção seguinte registra a correção.
+
+### Pré-alocação do final convertido
+
+A revisão seguinte passou a alocar o objeto do final e preparar o prazo de PRACK antes de reservar o checkpoint. Uma falha nessa etapa tentou `503` sem corpo com a célula UAS protegida. Em seguida, as duas pernas foram encerradas no B2BL, preservando o ACK transacional do `488` no destino. O prazo só entrou na fila após a reserva.
+
+Foram quatro falhas do objeto do final, com PRACK pendente ou concluído nos dois sentidos, e duas falhas do prazo com PRACK pendente. Todos os seis casos passaram com `503`, BYE bilateral, zero sessões NG e nenhuma tentativa de armar o observador do ACK do `200`. Sem injeção, quatro chamadas converteram o `488` e quatro controles de `2xx` passaram. Os PCAPs registraram zero perdas.
+
+| Evidência local em `.worktrees/rtpengine-planner-source` | SHA-256 de `call.pcap` |
+| --- | --- |
+| `reinvite-recovery-allocation-final` | `5e245e6565d409ece042c706f07d325aa13143acee90e7e75c74448e5d24bf81` |
+| `reinvite-recovery-allocation-deadline` | `e1ae82898b66e1589873536d077c1f0445a92ca54d2e2d5a7ac491c92c04fad4` |
+| `reinvite-recovery-allocation-conversion` | `68699531685c04095b3dffa7dcbb125eae7e84cb3e0eefadcc2a4d15606353d9` |
+| `reinvite-recovery-allocation-ordinary` | `4e08c807699f17f9496179ae8a3f354424439960db04b7817750831608c60cc7` |
+
+O prazo de ACK ganhou um ticket separado, preparado antes da reserva. A falha simulada dessa alocação, antes e depois do PRACK, devolveu `503` nos quatro casos, encerrou as duas pernas e deixou zero sessões NG. O PCAP `reinvite-recovery-ack-deadline-allocation/call.pcap` tem SHA-256 `434a9dbe7f7d3ec4078927b291338c35c304734230e72250ac88f10160518f03` e zero perdas.
+
+### Prazo do ACK após final convertido
+
+Após enviar o `200`, o protótipo publicou um prazo próprio para a célula UAS. Se a célula permanecia à espera, o timer marcou o vencimento sob o lock da entidade e pediu o encerramento fora desse lock. Sob o lock do B2BL, o encerramento conferiu o tipo, a chave da entidade e o Call-ID. A revisão antecipou a cópia da chave antes de liberar o slot UAS em ACK ou BYE correlacionado. Permanecem pendentes os ensaios de falha dessa cópia, reutilização da chave B2BL e BYE concorrente com o final reservado.
+
+Com RTP ativo durante a espera, os dois casos sem ACK receberam BYE nas duas pernas em 32,455 s e 32,485 s. O DELETE NG chegou a zero sessões. A primeira sonda do chamador consultou o NG antes do recibo de DELETE e foi repetida com espera pela conclusão. No controle com ACK, o diálogo e a sessão permaneceram ativos por 35,059 s e terminaram após o BYE do endpoint.
+
+| Evidência local em `.worktrees/rtpengine-planner-source` | SHA-256 de `call.pcap` |
+| --- | --- |
+| `reinvite-recovery-ack-owner-a-cleanup` | `f5b8001444cb7000a1763373f068970d255f490d94d3ef8cc2369601cc7d9398` |
+| `reinvite-recovery-ack-owner-b` | `d9485f5d0c12193a216d239f666936c3e8a82b19980b4145e6d3221315383f28` |
+| `reinvite-recovery-ack-owner-control` | `783f50681fe4610e944bef761a87fb134891b0fafd577bff62081aded7c043f0` |
+
+O PCAP registrou zero perdas nos três ensaios. O build sem injeção também repetiu quatro conversões e quatro chamadas de controle. O disparo automático das ofertas e a confirmação NG das duas respostas seguem pendentes.
 
 ### Reserva de portas antes de alterar a mídia estabelecida
 
