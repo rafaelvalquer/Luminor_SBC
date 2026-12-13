@@ -1,0 +1,670 @@
+--- a/modules/rtp_relay/rtp_relay.c
++++ b/modules/rtp_relay/rtp_relay.c
+@@ -120,7 +120,10 @@
+ char *rtp_relay_route_copy_answer_name = "rtp_relay_copy_answer";
+ char *rtp_relay_route_copy_delete_name = "rtp_relay_copy_delete";
+ 
++int rtp_relay_codec_transactions;
++
+ static const param_export_t mod_params[] = {
++	{"codec_transactions", INT_PARAM, &rtp_relay_codec_transactions},
+ 	{"route_offer",       STR_PARAM, &rtp_relay_route_offer_name},
+ 	{"route_answer",      STR_PARAM, &rtp_relay_route_answer_name},
+ 	{"route_delete",      STR_PARAM, &rtp_relay_route_delete_name},
+--- a/modules/rtp_relay/rtp_relay_ctx.c
++++ b/modules/rtp_relay/rtp_relay_ctx.c
+@@ -97,6 +97,10 @@
+ static int rtp_relay_answer(struct rtp_relay_session *info,
+ 		struct rtp_relay_ctx *ctx, struct rtp_relay_sess *sess,
+ 		int leg, str *body);
++static int rtp_relay_offer_generation(struct rtp_relay_session *,
++		struct rtp_relay_ctx *, struct rtp_relay_sess *, int leg, str *body, long long generation);
++static int rtp_relay_answer_generation(struct rtp_relay_session *,
++		struct rtp_relay_ctx *, struct rtp_relay_sess *, int leg, str *body, long long generation, int final);
+ static int rtp_relay_delete(struct rtp_relay_session *info,
+ 		struct rtp_relay_ctx *ctx, struct rtp_relay_sess *sess, int leg);
+ static int handle_rtp_relay_ctx_leg_reply(struct rtp_relay_ctx *ctx,
+@@ -262,6 +266,7 @@
+ 	struct list_head *it, *safe;
+ 
+ 	LM_DBG("releasing ctx=%p\n", ctx);
++	shm_str_clean(&ctx->codec_provisional_sdp);
+ 	list_for_each_safe(it, safe, &ctx->legs)
+ 		rtp_relay_ctx_release_leg(list_entry(it, struct rtp_relay_leg, list));
+ 
+@@ -348,6 +353,8 @@
+ 	rtp_relay_shutting_down = 1;
+ }
+ 
++static struct rtp_relay_sess *rtp_relay_initial_codec_sess(struct rtp_relay_ctx *ctx);
++
+ static void rtp_relay_b2b_end(void *param)
+ {
+ 	struct rtp_relay_ctx *ctx = param;
+@@ -363,6 +370,12 @@
+ 		list_del(&ctx->list);
+ 		lock_stop_write(rtp_relay_contexts_lock);
+ 	} else {
++		if (!rtp_relay_shutting_down && ctx->codec_pending_generation) {
++			struct rtp_relay_sess *sess = rtp_relay_initial_codec_sess(ctx);
++
++			if (sess)
++				rtp_relay_delete_ctx(ctx, sess, RTP_RELAY_CALLER);
++		}
+ 		RTP_RELAY_CTX_UNLOCK(ctx);
+ 	}
+ 	rtp_relay_ctx_release(ctx);
+@@ -382,6 +395,19 @@
+ 	return 0;
+ }
+ 
++static struct rtp_relay_sess *rtp_relay_initial_codec_sess(struct rtp_relay_ctx *ctx)
++{
++	struct list_head *it;
++	if (!ctx->codec_generation)
++		return NULL;
++	list_for_each(it, &ctx->sessions) {
++		struct rtp_relay_sess *sess = list_entry(it, struct rtp_relay_sess, list);
++		if (sess->codec_generation == ctx->codec_generation)
++			return sess;
++	}
++	return NULL;
++}
++
+ static void rtp_relay_b2b_local_reply(struct cell* t, int type,
+ 		struct tmcb_params *ps)
+ {
+@@ -389,7 +415,7 @@
+ 	 * body that may be present in the reply - and we are only interested
+ 	 * in replies that contain a body
+ 	 */
+-	int ltype, ret, protect_answer;
++	int ltype, ret, protect_answer, codec_mode, bodyless_final = 0;
+ 	struct sip_msg *msg;
+ 	struct rtp_relay_leg *leg;
+ 	struct rtp_relay_ctx *ctx;
+@@ -400,32 +426,51 @@
+ 	str *body = ps->extra1;
+ 
+ 	ctx = (*ps->param);
++	msg = ps->req;
++	codec_mode = rtp_relay_codec_transactions && rtp_relay_ctx_b2b(ctx);
++	if (codec_mode) {
++		int owner;
++
++		RTP_RELAY_CTX_LOCK(ctx);
++		owner = ctx->codec_invite_registered &&
++			ctx->codec_invite_hash == t->hash_index &&
++			ctx->codec_invite_label == t->label;
++		RTP_RELAY_CTX_UNLOCK(ctx);
++		if (!owner) {
++			if (msg && body && body->len)
++				msg->msg_flags |= FL_TM_LOCAL_ANSWER_BLOCKED;
++			return;
++		}
++	}
+ 	if (ps->code >= 300 && rtp_relay_ctx_b2b(ctx)) {
+ 		/* A local rejection can follow a successful downstream transaction.
+ 		 * The downstream reply callback has no failure from which to delete media. */
+ 		RTP_RELAY_CTX_LOCK(ctx);
+ 		if (!rtp_relay_ctx_established(ctx)) {
+-			sess = rtp_relay_get_sess(ctx, ctx->last_branch);
+-			if (sess && rtp_sess_pending(sess) && rtp_sess_ongoing(sess)) {
++			sess = codec_mode ? rtp_relay_initial_codec_sess(ctx) : rtp_relay_get_sess(ctx, ctx->last_branch);
++			if (sess && ((codec_mode && ctx->codec_pending_generation)
++						|| (rtp_sess_pending(sess) && rtp_sess_ongoing(sess)))) {
+ 				rtp_relay_delete_ctx(ctx, sess, RTP_RELAY_CALLER);
+-				rtp_sess_reset_pending(sess);
+-				rtp_sess_reset_ongoing(sess);
++				if (!codec_mode || !ctx->codec_pending_generation) {
++					rtp_sess_reset_pending(sess);
++					rtp_sess_reset_ongoing(sess);
++				}
+ 			}
+ 		}
+ 		RTP_RELAY_CTX_UNLOCK(ctx);
+ 		return;
+ 	}
+-	if (!body || !body->len)
+-		return;
+-	msg = ps->req;
+-	rpl_lump = get_lump_rpl(msg, LUMP_RPL_BODY);
+-	if (!rpl_lump)
+-		return;
+ 	if (!rtp_relay_ctx_b2b(ctx))
+ 		return;
+-	protect_answer = msg->REQ_METHOD == METHOD_INVITE && ps->code >= 200 && ps->code < 300 &&
+-		msg->to && get_to(msg) && get_to(msg)->tag_value.len;
++	rpl_lump = body && body->len ? get_lump_rpl(msg, LUMP_RPL_BODY) : NULL;
++	bodyless_final = codec_mode && ps->code >= 200 && ps->code < 300 && (!body || !body->len);
++	if (!rpl_lump && !bodyless_final && (!codec_mode || !body || !body->len))
++		return;
++	protect_answer = codec_mode || (msg->REQ_METHOD == METHOD_INVITE && ps->code >= 200 && ps->code < 300
++			&& msg->to && get_to(msg) && get_to(msg)->tag_value.len);
+ 	RTP_RELAY_CTX_LOCK(ctx);
++	if (!rpl_lump && !bodyless_final)
++		goto failed;
+ 	if (parse_headers(msg, HDR_FROM_F, 0) < 0 || !msg->from ||
+ 			parse_from_header(msg) < 0 || !get_from(msg)->tag_value.len) {
+ 		LM_ERR("bad request or missing From header\n");
+@@ -437,7 +482,7 @@
+ 		LM_DBG("leg not involved in the contxext\n");
+ 		goto failed;
+ 	}
+-	sess = rtp_relay_get_sess(ctx, ctx->last_branch);
++	sess = codec_mode ? rtp_relay_initial_codec_sess(ctx) : rtp_relay_get_sess(ctx, ctx->last_branch);
+ 	if (!sess) {
+ 		LM_DBG("leg not involved in the session\n");
+ 		goto failed;
+@@ -457,11 +502,28 @@
+ 			sess, rtp_sess_late(sess), rtp_sess_ongoing(sess), leg->index);
+ 
+ 	info.branch = sess->index;
+-	if (rtp_sess_late(sess) || !rtp_sess_ongoing(sess))
++	if (codec_mode) {
++		if (!sess->codec_generation || ctx->codec_pending_generation != sess->codec_generation)
++			goto failed;
++		if (bodyless_final) {
++			if (!ctx->codec_provisional_sdp.len)
++				goto failed;
++			body = &ctx->codec_provisional_sdp;
++			info.body = body;
++		}
++		ret = rtp_relay_answer_generation(&info, ctx, sess, ltype, &new_body,
++				sess->codec_generation, ps->code >= 200);
++	} else if (rtp_sess_late(sess) || !rtp_sess_ongoing(sess))
+ 		ret = rtp_relay_offer(&info, ctx, sess, ltype, &new_body);
+ 	else
+ 		ret = rtp_relay_answer(&info, ctx, sess, ltype, &new_body);
+ 	if (ret > 0) {
++		if (codec_mode && ps->code < 200 &&
++				shm_str_sync(&ctx->codec_provisional_sdp, body) < 0) {
++			LM_ERR("could not retain provisional codec answer\n");
++			pkg_free(new_body.s);
++			goto failed;
++		}
+ 		/* all good - we need to replace the body lump now */
+ 		if (ctx->b2b_proposed.len && ps->code >= 200 && ps->code < 300 &&
+ 				ltype == RTP_RELAY_PEER(ctx->b2b_proposed_leg)) {
+@@ -479,8 +541,14 @@
+ 				ctx->b2b_offer_leg = ctx->b2b_proposed_leg;
+ 			}
+ 		}
+-		replace_lump_rpl(rpl_lump, new_body.s, new_body.len,
+-				LUMP_RPL_NODUP);
++		if (rpl_lump)
++			replace_lump_rpl(rpl_lump, new_body.s, new_body.len, LUMP_RPL_NODUP);
++		else
++			pkg_free(new_body.s);
++		if (codec_mode && ps->code >= 200) {
++			ctx->codec_pending_generation = 0;
++			shm_str_clean(&ctx->codec_provisional_sdp);
++		}
+ 		if (!rtp_sess_success(sess) && ps->code >= 200)
+ 			rtp_relay_sess_b2b_success(ctx, sess);
+ 		RTP_RELAY_CTX_UNLOCK(ctx);
+@@ -488,6 +556,12 @@
+ 	}
+ 	LM_ERR("could not anchor local SIP answer\n");
+ failed:
++	if (codec_mode) {
++		shm_str_clean(&ctx->codec_provisional_sdp);
++		sess = rtp_relay_initial_codec_sess(ctx);
++		if (sess && rtp_sess_pending(sess))
++			rtp_relay_delete_ctx(ctx, sess, RTP_RELAY_CALLER);
++	}
+ 	if (protect_answer)
+ 		msg->msg_flags |= FL_TM_LOCAL_ANSWER_BLOCKED;
+ 	RTP_RELAY_CTX_UNLOCK(ctx);
+@@ -500,13 +574,24 @@
+ 	if (!ctx)
+ 		return; /* nothing to move */
+ 
+-	/* register for all locally generated replies */
++	/* A codec reservation requires the inbound TM callback for its lifetime. */
+ 	RTP_RELAY_CTX_REF(ctx);
+ 	if (rtp_relay_tmb.register_tmcb(ps->req, t, TMCB_LOCAL_RESPONSE,
+ 			rtp_relay_b2b_local_reply, ctx,
+ 			rtp_relay_ctx_release)!=1) {
+ 		LM_ERR("could not register locally reply callback\n");
+ 		RTP_RELAY_CTX_UNREF(ctx);
++	} else if (rtp_relay_codec_transactions && t && t != T_UNDEFINED &&
++			ps->req->REQ_METHOD == METHOD_INVITE &&
++			parse_headers(ps->req, HDR_TO_F, 0) >= 0 && ps->req->to &&
++			parse_to_header(ps->req) >= 0 && !get_to(ps->req)->tag_value.len) {
++		RTP_RELAY_CTX_LOCK(ctx);
++		if (!ctx->codec_invite_registered) {
++			ctx->codec_invite_hash = t->hash_index;
++			ctx->codec_invite_label = t->label;
++			ctx->codec_invite_registered = 1;
++		}
++		RTP_RELAY_CTX_UNLOCK(ctx);
+ 	}
+ 
+ 	if (!t || t == T_UNDEFINED) {
+@@ -648,6 +733,7 @@
+ 	if (!sess)
+ 		return NULL;
+ 	memcpy(sess, old, sizeof *sess);
++	sess->codec_generation = 0;
+ 	INIT_LIST_HEAD(&sess->list);
+ 
+ 	LM_RTP_DBG("dup sess=%p old=%p\n", sess, old);
+@@ -734,7 +820,7 @@
+ static void rtp_relay_b2b_tm_req(struct cell* t, int type, struct tmcb_params *p)
+ {
+ 	struct rtp_relay_session info;
+-	int last_branch, ltype = RTP_RELAY_CALLER, anchored_invite, ret;
++	int last_branch, ltype = RTP_RELAY_CALLER, anchored_invite, ret, codec_mode;
+ 	struct rtp_relay_sess *sess = NULL;
+ 	struct rtp_relay_leg *leg, *peer_leg;
+ 	struct rtp_relay_ctx *ctx = (*p->param);
+@@ -746,6 +832,13 @@
+ 	if (!ctx)
+ 		return;
+ 
++	codec_mode = rtp_relay_codec_transactions && rtp_relay_ctx_b2b(ctx);
++	if (codec_mode && p->req->REQ_METHOD != METHOD_INVITE) {
++		body = get_body_part(p->req, TYPE_APPLICATION, SUBTYPE_SDP);
++		if (body && body->len)
++			p->req->msg_flags |= FL_TM_LOCAL_BLOCKED;
++		return;
++	}
+ 	if (p->req->REQ_METHOD != METHOD_INVITE && p->req->REQ_METHOD != METHOD_UPDATE &&
+ 			p->req->REQ_METHOD != METHOD_ACK) {
+ 		LM_DBG("not interested in method %d\n", p->req->REQ_METHOD);
+@@ -754,17 +847,32 @@
+ 
+ 	body = get_body_part(p->req, TYPE_APPLICATION, SUBTYPE_SDP);
+ 	anchored_invite = p->req->REQ_METHOD == METHOD_INVITE && body && body->len;
++	if (codec_mode && !anchored_invite) {
++		p->req->msg_flags |= FL_TM_LOCAL_BLOCKED;
++		return;
++	}
+ 	if (p->req->REQ_METHOD == METHOD_ACK && (!body || body->len == 0))
+ 		return;
++
++	if (parse_headers(p->req, HDR_TO_F, 0) < 0 || !p->req->to || parse_to_header(p->req) < 0) {
++		LM_ERR("could not parse To header\n");
++		goto failed;
++	}
++	if (codec_mode) {
++		RTP_RELAY_CTX_LOCK(ctx);
++		if (get_to(p->req)->tag_value.len || !ctx->codec_invite_registered ||
++				ctx->codec_request_started || ctx->established) {
++			RTP_RELAY_CTX_UNLOCK(ctx);
++			goto failed;
++		}
++		ctx->codec_request_started = 1;
++		RTP_RELAY_CTX_UNLOCK(ctx);
++	}
+ 
+ 	/* no more pending branches */
+ 	last_branch = rtp_relay_get_last_branch(ctx, p->req);
+ 	rtp_relay_b2b_branch_computed = 0; /* this was the last chance to compute the branch */
+ 
+-	if (parse_headers(p->req, HDR_TO_F, 0) < 0 || !p->req->to || parse_to_header(p->req) < 0) {
+-		LM_ERR("could not parse To header\n");
+-		goto failed;
+-	}
+ 	if (anchored_invite && ctx->established && get_to(p->req)->tag_value.len) {
+ 		str *tag = &get_to(p->req)->tag_value;
+ 
+@@ -877,6 +985,10 @@
+ 	LM_RTP_DBG("sess=%p late=%d ongoing=%d index=%d\n",
+ 			sess, rtp_sess_late(sess), rtp_sess_ongoing(sess), sess->index);
+ 	RTP_RELAY_CTX_LOCK(ctx);
++	if (codec_mode && (rtp_sess_late(sess) || rtp_sess_ongoing(sess))) {
++		RTP_RELAY_CTX_UNLOCK(ctx);
++		goto failed;
++	}
+ 	if (!rtp_sess_late(sess) && !rtp_sess_ongoing(sess)) {
+ 		if (shm_str_sync(&ctx->b2b_proposed, body) < 0) {
+ 			LM_ERR("could not retain tentative B2B SDP\n");
+@@ -884,8 +996,16 @@
+ 			goto failed;
+ 		}
+ 		ctx->b2b_proposed_leg = ltype;
+-		ret = rtp_relay_offer(&info, ctx, sess, ltype, NULL);
++		if (codec_mode) {
++			sess->codec_generation = ++ctx->codec_generation;
++			ctx->codec_pending_generation = sess->codec_generation;
++			ret = rtp_relay_offer_generation(&info, ctx, sess, ltype, NULL, sess->codec_generation);
++		} else {
++			ret = rtp_relay_offer(&info, ctx, sess, ltype, NULL);
++		}
+ 		if (ret < 0) {
++			if (codec_mode && ctx->codec_pending_generation)
++				rtp_relay_delete_ctx(ctx, sess, ltype);
+ 			shm_free(ctx->b2b_proposed.s);
+ 			ctx->b2b_proposed = (str) STR_NULL;
+ 		}
+@@ -919,6 +1039,8 @@
+ 	if (rtp_relay_tmb.register_tmcb(ps->req, t, TMCB_LOCAL_REQUEST_OUT,
+ 				rtp_relay_b2b_tm_req, ctx, rtp_relay_ctx_release)!=1) {
+ 		LM_ERR("failed to install TMCB_LOCAL_REQUEST_OUT callback\n");
++		if (rtp_relay_codec_transactions)
++			t->flags |= T_BLOCK_LOCAL_REQUEST_FLAG;
+ 		RTP_RELAY_CTX_UNREF(ctx);
+ 	}
+ }
+@@ -1323,11 +1445,25 @@
+ 	return 0;
+ }
+ 
+-static int rtp_relay_offer(struct rtp_relay_session *info,
++static int rtp_relay_generation_flags(const str *base, long long generation, int final, str *flags)
++{
++	int len = base ? base->len : 0;
++	flags->s = pkg_malloc(len + 80);
++	if (!flags->s)
++		return -1;
++	if (len)
++		memcpy(flags->s, base->s, len);
++	flags->len = len + snprintf(flags->s + len, 80, " codec-transaction=%lld codec-final=%d", generation, final);
++	return 0;
++}
++
++static int rtp_relay_offer_generation(struct rtp_relay_session *info,
+ 		struct rtp_relay_ctx *ctx, struct rtp_relay_sess *sess,
+-		int leg, str *body)
+-{
+-	str ret_body;
++		int leg, str *body, long long generation)
++{
++	str ret_body, transaction_flags;
++	str *global_flags = ctx && ctx->flags.s ? &ctx->flags : NULL;
++	int ret;
+ 
+ 	if (!sess->relay) {
+ 		LM_BUG("no relay found!\n");
+@@ -1373,14 +1509,22 @@
+ 			RTP_RELAY_FLAGS_S(leg, RTP_RELAY_FLAGS_SELF),
+ 			RTP_RELAY_FLAGS_S(RTP_RELAY_PEER(leg), RTP_RELAY_FLAGS_PEER));
+ 
+-	if (sess->relay->funcs.offer(info, &sess->server, body,
++	if (generation) {
++		if (rtp_relay_generation_flags(global_flags, generation, 0, &transaction_flags) < 0)
++			return -1;
++		global_flags = &transaction_flags;
++	}
++	ret = sess->relay->funcs.offer(info, &sess->server, body,
+ 			RTP_RELAY_FLAGS(RTP_RELAY_PEER(leg), RTP_RELAY_FLAGS_IP),
+ 			RTP_RELAY_FLAGS(RTP_RELAY_PEER(leg), RTP_RELAY_FLAGS_TYPE),
+ 			RTP_RELAY_FLAGS(leg, RTP_RELAY_FLAGS_IFACE),
+ 			RTP_RELAY_FLAGS(RTP_RELAY_PEER(leg), RTP_RELAY_FLAGS_IFACE),
+-			(ctx && ctx->flags.s?&ctx->flags:NULL),
++			global_flags,
+ 			RTP_RELAY_FLAGS(leg, RTP_RELAY_FLAGS_SELF),
+-			RTP_RELAY_FLAGS(RTP_RELAY_PEER(leg), RTP_RELAY_FLAGS_PEER)) < 0) {
++			RTP_RELAY_FLAGS(RTP_RELAY_PEER(leg), RTP_RELAY_FLAGS_PEER));
++	if (generation)
++		pkg_free(transaction_flags.s);
++	if (ret < 0) {
+ 		LM_ERR("could not engage offer!\n");
+ 		return -1;
+ 	}
+@@ -1395,11 +1539,19 @@
+ 	return 1;
+ }
+ 
+-static int rtp_relay_answer(struct rtp_relay_session *info,
++static int rtp_relay_offer(struct rtp_relay_session *info,
++		struct rtp_relay_ctx *ctx, struct rtp_relay_sess *sess, int leg, str *body)
++{
++	return rtp_relay_offer_generation(info, ctx, sess, leg, body, 0);
++}
++
++static int rtp_relay_answer_generation(struct rtp_relay_session *info,
+ 		struct rtp_relay_ctx *ctx, struct rtp_relay_sess *sess,
+-		int leg, str *body)
+-{
+-	str ret_body;
++		int leg, str *body, long long generation, int final)
++{
++	str ret_body, transaction_flags;
++	str *global_flags = ctx && ctx->flags.s ? &ctx->flags : NULL;
++	int ret;
+ 
+ 	if (!sess->relay) {
+ 		LM_BUG("no relay found!\n");
+@@ -1444,14 +1596,22 @@
+ 			(ctx && ctx->flags.s?ctx->flags.s:NULL),
+ 			RTP_RELAY_FLAGS_S(leg, RTP_RELAY_FLAGS_SELF),
+ 			RTP_RELAY_FLAGS_S(RTP_RELAY_PEER(leg), RTP_RELAY_FLAGS_PEER));
+-	if (sess->relay->funcs.answer(info, &sess->server, body,
++	if (generation) {
++		if (rtp_relay_generation_flags(global_flags, generation, final, &transaction_flags) < 0)
++			return -1;
++		global_flags = &transaction_flags;
++	}
++	ret = sess->relay->funcs.answer(info, &sess->server, body,
+ 			RTP_RELAY_FLAGS(RTP_RELAY_PEER(leg), RTP_RELAY_FLAGS_IP),
+ 			RTP_RELAY_FLAGS(RTP_RELAY_PEER(leg), RTP_RELAY_FLAGS_TYPE),
+ 			RTP_RELAY_FLAGS(leg, RTP_RELAY_FLAGS_IFACE),
+ 			RTP_RELAY_FLAGS(RTP_RELAY_PEER(leg), RTP_RELAY_FLAGS_IFACE),
+-			(ctx && ctx->flags.s?&ctx->flags:NULL),
++			global_flags,
+ 			RTP_RELAY_FLAGS(leg, RTP_RELAY_FLAGS_SELF),
+-			RTP_RELAY_FLAGS(RTP_RELAY_PEER(leg), RTP_RELAY_FLAGS_PEER)) < 0) {
++			RTP_RELAY_FLAGS(RTP_RELAY_PEER(leg), RTP_RELAY_FLAGS_PEER));
++	if (generation)
++		pkg_free(transaction_flags.s);
++	if (ret < 0) {
+ 		LM_ERR("could not engage answer!\n");
+ 		return -1;
+ 	}
+@@ -1461,8 +1621,15 @@
+ 			return -2;
+ 		}
+ 	}
+-	rtp_sess_reset_ongoing(sess);
++	if (!generation || final)
++		rtp_sess_reset_ongoing(sess);
+ 	return 1;
++}
++
++static int rtp_relay_answer(struct rtp_relay_session *info,
++		struct rtp_relay_ctx *ctx, struct rtp_relay_sess *sess, int leg, str *body)
++{
++	return rtp_relay_answer_generation(info, ctx, sess, leg, body, 0, 0);
+ }
+ 
+ static int rtp_relay_delete(struct rtp_relay_session *info,
+@@ -1497,6 +1664,10 @@
+ 			RTP_RELAY_FLAGS(leg, RTP_RELAY_FLAGS_DELETE));
+ 	if (ret < 0)
+ 		return -1;
++	if (ctx->codec_pending_generation && ctx->codec_pending_generation == sess->codec_generation) {
++		ctx->codec_pending_generation = 0;
++		shm_str_clean(&ctx->codec_provisional_sdp);
++	}
+ 	rtp_sess_reset_pending(sess);
+ 	return 1;
+ }
+@@ -1952,7 +2123,10 @@
+ 				info.to_tag = &ctx->to_tag;
+ 				info.branch = sess->index;
+ 			}
+-			rtp_relay_delete(&info, ctx, sess, type);
++			if (rtp_relay_delete(&info, ctx, sess, type) < 0 &&
++					ctx->codec_pending_generation &&
++					ctx->codec_pending_generation == sess->codec_generation)
++				return -1; /* Keep the pinned node for cleanup on dialog termination. */
+ 		} else {
+ 			/* nothing to do */
+ 			LM_DBG("negative reply on late branch\n");
+@@ -2365,6 +2539,7 @@
+ 		goto error;
+ 	s = ctx->established;
+ 	memcpy(tmp->sess, s, sizeof *s);
++	tmp->sess->codec_generation = 0;
+ 	if (set != -1)
+ 		tmp->sess->server.set = set;
+ 	if (!node)
+--- a/modules/rtp_relay/rtp_relay_ctx.h
++++ b/modules/rtp_relay/rtp_relay_ctx.h
+@@ -111,6 +111,7 @@
+ 	struct rtp_relay_server server;
+ 	struct list_head list;
+ 	struct rtp_relay_leg *legs[2];
++	long long codec_generation;
+ };
+ 
+ struct rtp_relay_ctx {
+@@ -123,6 +124,12 @@
+ 	/* SDPs from the last successful B2B exchange and its tentative successor. */
+ 	str b2b_sdp[2], b2b_proposed;
+ 	int b2b_offer_leg, b2b_proposed_leg;
++	long long codec_generation, codec_pending_generation; /* under lock, for the B2B NG call-id */
++	int codec_request_started;
++	int codec_invite_registered;
++	unsigned int codec_invite_hash;
++	unsigned int codec_invite_label;
++	str codec_provisional_sdp;
+ 	gen_lock_t lock;
+ 	unsigned int state;
+ 	struct rtp_relay_sess *established;
+@@ -186,6 +193,7 @@
+ 		RTP_RELAY_CTX_UNLOCK(_c); \
+ 	} while (0);
+ 
++extern int rtp_relay_codec_transactions;
+ extern char *rtp_relay_route_offer_name;
+ extern char *rtp_relay_route_answer_name;
+ extern char *rtp_relay_route_delete_name;
+--- a/modules/rtpengine/rtpengine.c
++++ b/modules/rtpengine/rtpengine.c
+@@ -22,6 +22,7 @@
+  * 2014-06-17 Imported from rtpproxy module
+  */
+ 
++#include <limits.h>
+ #include <sys/types.h>
+ #include <sys/socket.h>
+ #include <sys/time.h>
+@@ -207,6 +208,8 @@
+ struct ng_flags_parse {
+ 	int via, to, packetize, transport, directional, no_from_tag;
+ 	int strict_payloads;
++	long long codec_generation;
++	int codec_final;
+ 	bencode_item_t *dict, *flags, *direction, *replace, *rtcp_mux;
+ 	str call_id, from_tag, to_tag, received_from;
+ 	str viabranch;
+@@ -2479,6 +2482,37 @@
+ 				continue;
+ 		}
+ 
++		/* The relay's codec transaction fields have integer wire types. */
++		if (str_eq(&key, "codec-transaction") || str_eq(&key, "codec-final")) {
++			int i, digit;
++			long long value = 0;
++			int is_final = str_eq(&key, "codec-final");
++			if (!val.s || !val.len || (*op != OP_OFFER && *op != OP_ANSWER)
++					|| bencode_dictionary_get(ng_flags->dict, is_final ? "codec-final" : "codec-transaction")) {
++				err = "invalid or duplicate codec transaction flag";
++				goto error;
++			}
++			for (i = 0; i < val.len; i++) {
++				digit = val.s[i] - '0';
++				if (digit < 0 || digit > 9 || value > (LLONG_MAX - digit) / 10) {
++					err = "invalid codec transaction integer";
++					goto error;
++				}
++				value = value * 10 + digit;
++			}
++			if ((is_final && value > 1) || (!is_final && !value)) {
++				err = "invalid codec transaction value";
++				goto error;
++			}
++			BCHECK(bencode_dictionary_add_integer(ng_flags->dict,
++						is_final ? "codec-final" : "codec-transaction", value));
++			if (is_final)
++				ng_flags->codec_final = value;
++			else
++				ng_flags->codec_generation = value;
++			continue;
++		}
++
+ 		/* we got here if we didn't match something specific */
+ 		if (!val.s) {
+ 			if (str_eq(&key, "strict-payloads"))
+@@ -2895,6 +2929,11 @@
+ 	failed_node = NULL;
+ 
+ 	RTPE_START_READ();
++	if (ng_flags.codec_generation && (!set || !set->rn_first || set->rn_first->rn_next)) {
++		err = "Codec transactions require a single RTPengine node per set";
++		RTPE_STOP_READ();
++		goto error;
++	}
+ 	do {
+ 		/*
+ 		 * Many rtpengine_* commands allow a "sock_var" to be specified by the script writer.
+@@ -2940,6 +2979,15 @@
+ 			/*** process reply ***/
+ 			resp = bencode_decode_expect(bencbuf, cp, ret, BENCODE_DICTIONARY);
+ 			if (resp) {
++				if (ng_flags.codec_generation && !bencode_dictionary_get_strcmp(resp, "result", "ok") &&
++						(bencode_dictionary_get_integer(resp, "codec-transaction", 0) != ng_flags.codec_generation ||
++						 bencode_dictionary_get_integer(resp, "codec-final", -1) != ng_flags.codec_final)) {
++					if (op == OP_OFFER)
++						rtpe_delete_unconfirmed_offer(bencbuf, node, &ng_flags);
++					err = "RTPengine did not confirm codec transaction";
++					RTPE_STOP_READ();
++					goto error;
++				}
+ 				if (ng_flags.strict_payloads && (op == OP_OFFER || op == OP_ANSWER) &&
+ 						!bencode_dictionary_get_strcmp(resp, "result", "ok") &&
+ 						bencode_dictionary_get_integer(resp, "strict-payloads", 0) != 1) {
+--- a/modules/tm/h_table.h
++++ b/modules/tm/h_table.h
+@@ -207,6 +207,8 @@
+ /* transaction must accept multiple 200 OK (different branches)  */
+ #define T_MULTI_200OK_FLAG      (1<<10)
+ #define T_PIN_TLS_FLOW_FLAG     (1<<11)
++/* The local request could not install a required policy callback. */
++#define T_BLOCK_LOCAL_REQUEST_FLAG (1<<12)
+ 
+ /* transaction UAC's flags */
+ /* is the UAC pending for CANCEL ?  */
+--- a/modules/tm/t_reply.c
++++ b/modules/tm/t_reply.c
+@@ -1874,7 +1874,7 @@
+ 		static str unavailable = str_init("Service Unavailable");
+ 
+ 		p_msg->msg_flags &= ~FL_TM_LOCAL_ANSWER_BLOCKED;
+-		if (hdr_lump) {
++		if (code >= 200 && hdr_lump) {
+ 			unlink_lump_rpl(p_msg, hdr_lump);
+ 			free_lump_rpl(hdr_lump);
+ 			hdr_lump = NULL;
+@@ -1884,9 +1884,12 @@
+ 			free_lump_rpl(body_lump);
+ 			body_lump = NULL;
+ 		}
+-		code = 503;
+-		text = &unavailable;
+-		media_rejected = 1;
++		/* A provisional response can proceed without the unanchored SDP. */
++		if (code >= 200) {
++			code = 503;
++			text = &unavailable;
++			media_rejected = 1;
++		}
+ 	}
+ 
+ 	if(to_tag && to_tag->len) {
+--- a/modules/tm/uac.c
++++ b/modules/tm/uac.c
+@@ -578,7 +578,8 @@
+ 	/* run the local route */
+ 	if (sroutes==NULL)
+ 		LM_BUG("running local route/t_uac, but no routes in the process\n");
+-	if (run_local_route(new_cell, &buf, &buf_len, dialog, &req, &buf_req) == -2) {
++	if ((new_cell->flags & T_BLOCK_LOCAL_REQUEST_FLAG) ||
++			run_local_route(new_cell, &buf, &buf_len, dialog, &req, &buf_req) == -2) {
+ 		request->buffer.s = buf;
+ 		request->buffer.len = buf_len;
+ 		set_avp_list(backup);

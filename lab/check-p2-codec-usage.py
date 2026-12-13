@@ -383,6 +383,10 @@ def check_direction_admission():
                    else response.get("error-reason") == expected)
         if not matched:
             raise RuntimeError(f"{command} {token} {call_id}: expected {expected}, got {response}")
+        if expected == "ok" and (
+            response.get("codec-transaction") != generations[token] or response.get("codec-final") != int(final)
+        ):
+            raise RuntimeError(f"{command} {token} {call_id}: missing or mismatched codec confirmation: {response}")
         return response
 
     def usage(installed, reserved):

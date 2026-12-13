@@ -346,7 +346,7 @@ O patch `12.5.1.31-admit-codec-directions.patch` liga o pico projetado a um pool
 
 Cada oferta deve trazer `codec-transaction` como uma geração inteira positiva e crescente por Call-ID. As respostas devem usar a mesma geração. Somente uma resposta correlacionada com `codec-final: 1` pode liberar a capacidade retida para voltar ao estado anterior. A geração mais alta encerrada impede uma oferta atrasada de reabrir a transação enquanto a chamada existir. O cache do protocolo trata a retransmissão com o mesmo cookie. Uma transação pendente ocupa o Call-ID até a resposta final, o DELETE do ramo ou o encerramento da chamada. O timeout de oferta inicial libera a reserva ao encerrar a sessão. Uma reoferta pendente numa chamada com RTP ativo depende do controlador para enviar o desfecho ou remover o ramo.
 
-O pool é adquirido sob o lock de escrita após validar o diálogo e preparar os sockets. O RTPengine pode recusar por limite antes de aplicar o SDP. Após apply, ele mede as conversões instaladas e conserva o maior valor por classe enquanto houver possibilidade de voltar ao estado anterior. A confirmação reduz a reserva ao uso observado. Uma falha de reescrita tardia pode alterar o grafo apesar do erro NG, e a reserva continua cobrindo o estado anterior e o observado. O teste de bancada aceita uma negociação pendente por Call-ID. O restante da integração precisa gerar as transações no OpenSIPS, admitir ramos pendentes em paralelo e restaurar a mídia nas falhas tardias.
+O pool é adquirido sob o lock de escrita após validar o diálogo e preparar os sockets. O RTPengine pode recusar por limite antes de aplicar o SDP. Após aplicar o SDP, ele mede as conversões instaladas e conserva o maior valor por classe enquanto houver possibilidade de voltar ao estado anterior. A confirmação reduz a reserva ao uso observado. Uma falha de reescrita tardia pode alterar o grafo apesar do erro NG, e a reserva continua cobrindo o estado anterior e o observado. O teste de bancada aceita uma negociação pendente por Call-ID.
 
 Em Debian 13 amd64 offline, `lab/check-p2-codec-usage.py --direction-admission` com limites `2,0,1,1` confirmou recusa do pico 2 com capacidade 1. Nas portas anteriores, as quatro direções das duas seções receberam 10 pacotes antes e 10 após a recusa. A ordem inversa foi admitida. A reoferta com erro tardio de reescrita e a resposta provisória conservaram a vaga anterior. A confirmação com geração correlacionada reduziu a reserva, e foram rejeitados geração antiga, geração não inteira, indicador final inválido, SDP duplicado e comandos fora do modo. DELETE completo, remoção seletiva de ramo e expiração liberaram capacidade. Com ofertas concorrentes, apenas uma foi admitida. A sonda de expiração usou `--offer-timeout=4 --silent-timeout=8 --timeout=8` e o teardown deixou a lista NG vazia.
 
@@ -357,6 +357,37 @@ Passaram a suíte upstream, os 17 casos nativos sob UBSan, as projeções com a 
 | `rtpengine-codec-directions-verified` | `0f35515bd0ee41dbf3107a74ddff09302f5ed05d94f6bf6024bf5558204437e7` |
 | `codec-directions-verified-test-transcode.log` | `a8666596878f05b3b7c568680a3c6346955df5262a287fc6c487fc1a5ecf6e51` |
 | `ng-direction-admission-verified.pcap` | `c07e2b7b1e97bff827a60f1c51292d8f5c72313d2967a70a65104e5193aa13c3` |
+
+### Confirmação da reserva NG pelo OpenSIPS
+
+O piloto usa `codec_transactions=1` em `rtp_relay` e `--codec-direction-limits` no RTPengine. A configuração padrão mantém ambos os modos desabilitados. O escopo do piloto é o primeiro INVITE de um contexto B2BUA com oferta SDP no INVITE e um nó por conjunto RTPengine. O OpenSIPS exige que o daemon devolva a geração e o indicador de resposta final como inteiros depois de aplicar a admissão. O daemon atualizado recusa esses campos quando a admissão está desligada.
+
+O OpenSIPS associa a reserva ao identificador da transação TM de entrada depois de registrar o callback de resposta. A oferta, o 183 e o 200 usam a mesma geração. Se o 200 chegar sem SDP, o OpenSIPS envia ao daemon o SDP da resposta provisória já admitida para confirmar a reserva e entrega o 200 sem corpo ao originador. Um 183 que falha na ancoragem segue sem SDP. A transação conserva o alvo de mídia enquanto a limpeza estiver pendente, para permitir a repetição do DELETE no encerramento B2BUA.
+
+Em contêiner Debian 13 amd64 sem rede externa, `lab/verify-rc2-g729-accounting.sh` exercitou as duas variantes RC.2 com `LUMINOR_LAB_CODEC_TRANSACTIONS` em `bodyful`, `bodyless`, `off`, `denied`, `disabled`, `unconfirmed` e `multi`. Em PCMA ↔ G.729, cada chamada positiva teve 200 pacotes RTP por ponta e 20 de 20 janelas de tom. Os payloads coincidiram entre variantes e o modo padrão continuou sem os novos campos NG. Na recusa do 183, a captura mostrou 183 e 486 sem SDP. O daemon atualizado com quota desligada, o daemon anterior sem confirmação e o conjunto com dois nós devolveram 503 ao originador, sem INVITE de saída. Todos os cenários terminaram com a lista NG vazia. O modo `unconfirmed` usa o binário anterior `rtpengine-codec-directions-verified`.
+
+Em PCMU ↔ G.729, a repetição dos modos `bodyful`, `bodyless`, `off` e `denied` confirmou os mesmos resultados de SIP e NG, a equivalência dos payloads positivos e 20 de 20 janelas de tom por ponta nas duas variantes.
+
+`lab/check-p2-codec-usage.py --direction-admission` também verificou o eco da geração, o pico por classe, 10 pacotes por sentido e seção antes e depois da recusa, a retenção provisória, a readmissão, a expiração e a concorrência. O controle negativo da API NG com quota desligada retornou erro sem alterar a lista de sessões. A primeira build desse controle encerrou o processo ao sair antes de inicializar a estrutura de flags. Após mover a validação para depois da inicialização, passaram as sondas NG com a build normal e com UBSan configurado para interromper no primeiro erro, além dos 17 ensaios nativos e da suíte upstream.
+
+| Evidência local | SHA-256 |
+|---|---|
+| `rtpengine-codec-confirmed-v2/rtpengine` | `b3b88ace9204692cdfb1f0a48db777699b64967141e5214f5a66440d51e4c095` |
+| `rtpengine-codec-confirmed-ubsan/rtpengine` | `2ea7d44b5aa61c800015b3199a8ca52ebfc7487cda3a84d6376a26e787d6ea27` |
+| `rtpengine-codec-confirmed-ubsan/test-transcode.log` | `e00da03da84846195859ff7756ca79798527f57d9558c461b198f2abf345f2db` |
+| `opensips-codec-transactions-confirm-v5/modules/rtp_relay.so` | `cf6e4a6a3eec6b98030e93c16785e22e14b02513891233716b6ee690e0c0d8d4` |
+| `opensips-codec-transactions-confirm-v5/modules/rtpengine.so` | `97eb542fb5f23a89013ee85d6fc0fbcc135fa09cb568c4b051b291744c8d2328` |
+| `rtpengine-codec-confirmed-v2/directions.json` | `a1c8d68915ca68df3b820a1d45d56e593530f8755f5b159d68331b91b4edf6f9` |
+| `rtpengine-codec-confirmed-v2/disabled.json` | `f1ceba157536c09d559cea95996f0901e8f4faa350d43eb3beec53bea4792a83` |
+| `opensips-codec-tx-v5-bodyless/reference/call.pcap` | `b6b71657309179c3ac2482d7274428e3e78b79622b31898afa9cf5e761f6cce2` |
+| `opensips-codec-tx-v5-denied/reference/call.pcap` | `8ebbc526a2991d04adfb142548c399b4686e1cc89c36496bf246a49eed65f2e8` |
+| `rtpengine-codec-confirmed-v2/late-rewrite-rtp.json` | `e5583397ef9d88a20359d1888753fa99e691d6cc6fce9a526e5fdde33134db9c` |
+
+Binários e resultados NG estão em `.worktrees/rtpengine-planner-source`. Capturas, logs SIPp e amostras de áudio estão em `.worktrees/rc2-private-artifact`, nos diretórios por modo e variante.
+
+A sonda de reoferta NG enviou 10 pacotes por ponta antes e depois de `Error rewriting SDP` em uma chamada estabelecida PCMA ↔ G.729. Antes do erro, ambas as pontas receberam os 10 pacotes. Após o erro, as portas originais sumiram da consulta e ambas receberam zero pacotes. O pool conservou uma vaga por direção e o DELETE esvaziou a lista. Esse resultado mantém a renegociação fora do piloto.
+
+A revisão de arquitetura definiu o próximo corte em um diálogo confirmado, um nó e uma reoferta por vez, com portas e pernas estáveis. O RTPengine precisa preservar o grafo ativo até a decisão de confirmação ou abandono da geração, com desfecho idempotente consultável depois de perda NG. A revisão também identificou a necessidade de injetar falhas nos dois registros TM para verificar o bloqueio de saída sem callback. Retry, ramos paralelos e perda de mensagens permanecem pendentes de homologação.
 
 ### Reserva de portas antes de alterar a mídia estabelecida
 

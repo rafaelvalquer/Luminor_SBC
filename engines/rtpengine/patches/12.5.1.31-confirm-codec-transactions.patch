@@ -1,0 +1,25 @@
+--- a/daemon/call_interfaces.c
++++ b/daemon/call_interfaces.c
+@@ -2237,6 +2237,9 @@
+ 	uint64_t transaction = 0;
+ 	bool final = false;
+ 	call_ng_process_flags(&flags, input, opmode);
++	if (!admission && (bencode_dictionary_get(input, "codec-transaction") ||
++				bencode_dictionary_get(input, "codec-final")))
++		return "Codec direction admission is disabled";
+ 	if (admission) {
+ 		long long generation = bencode_dictionary_get_integer(input, "codec-transaction", 0);
+ 		if (generation <= 0)
+@@ -2510,6 +2513,12 @@
+ 		bencode_dictionary_add_string_len(output, "sdp", chopper->output->str, chopper->output->len);
+ 	if (flags.strict_payloads)
+ 		bencode_dictionary_add_integer(output, "strict-payloads", 1);
++
++	/* Echo the transaction only after admission and SDP application succeed. */
++	if (admission) {
++		bencode_dictionary_add_integer(output, "codec-transaction", transaction);
++		bencode_dictionary_add_integer(output, "codec-final", final);
++	}
+ 
+ 	if (want_codec_plan)
+ 		ng_write_codec_plan(output, "codec-plan", "request-media", has_codec_plan ? &codec_plan : NULL);

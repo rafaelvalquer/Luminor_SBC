@@ -3,6 +3,14 @@
 set -euo pipefail
 [[ $# == 4 || $# == 5 ]] || { echo "Usage: $0 ARCHIVE SHA256SUMS OPENSIPS_MODULES NEW_OUTPUT [PCMA|PCMU]" >&2; exit 2; }
 codec=${5:-PCMA}
+transactions=${LUMINOR_LAB_CODEC_TRANSACTIONS:-off}
+# Use the pre-confirmation RTPengine candidate for unconfirmed.
+reject_offer=false
+case "$transactions" in
+    off|bodyful|bodyless|denied) ;;
+    disabled|unconfirmed|multi) reject_offer=true ;;
+    *) echo "Expected codec transactions off, bodyful, bodyless, denied, disabled, unconfirmed or multi" >&2; exit 2 ;;
+esac
 case "$codec" in
     PCMA) format=alaw; payload_type=8 ;;
     PCMU) format=mulaw; payload_type=0 ;;
@@ -107,11 +115,63 @@ PY
     sed -i -e "1i mpath=\"$modules/\"" \
         -e '/^    \$var(rc2_set) = "43";/i\    $rtp_relay = "replace-origin replace-session-connection codec-mask-'"$codec"' codec-transcode-G729";' \
         opensips.cfg
+    media_options=()
+    uas_scenario="$repo/lab/sipp/p0-uas-g729.xml"
+    if [[ $transactions != off ]]; then
+        sed -i '/^loadmodule "rtp_relay\.so"/a modparam("rtp_relay", "codec_transactions", 1)' opensips.cfg
+    fi
+    if $reject_offer; then
+        if [[ $transactions == multi ]]; then
+            sed -i "s|udp:127.0.0.1:$ng\"|udp:127.0.0.1:$ng udp:127.0.0.1:22999\"|" opensips.cfg
+        fi
+        sed -i -e 's/<recv response="200" rrs="true" timeout="10000"\//<recv response="503" timeout="10000"\//' \
+            -e 's/ACK \[next_url\]/ACK sip:7000@[remote_ip]:[remote_port]/' \
+            -e '/  <nop>/,$d' uac.xml
+        printf '</scenario>\n' >> uac.xml
+    elif [[ $transactions != off ]]; then
+        limits=1,1,1,1
+        if [[ $transactions == denied ]]; then
+            limits=0,0,1,1
+        else
+            sed -i '/<recv response="200" rrs=/i\  <recv response="183" timeout="5000"/>' uac.xml
+        fi
+        media_options+=("--codec-direction-limits=$limits")
+        python3 -B - "$uas_scenario" "$transactions" <<'PY'
+from pathlib import Path
+import sys
+
+original = Path(sys.argv[1]).read_text()
+mode = sys.argv[2]
+start = original.index('  <send retrans="500"><![CDATA[')
+end = original.index('  <recv request="ACK"', start)
+final = original[start:end]
+provisional = final.replace(' retrans="500"', '', 1).replace('200 OK', '183 Session Progress', 1)
+if mode == 'bodyless':
+    final = final.split('Content-Type: ', 1)[0] + 'Content-Length: 0\n\n  ]]></send>\n'
+tail = original[end:]
+if mode == 'denied':
+    final = final.replace('200 OK', '486 Busy Here', 1).split('Content-Type: ', 1)[0]
+    final += 'Content-Length: 0\n\n  ]]></send>\n'
+    tail = tail[:tail.index('  <nop>')] + '</scenario>\n'
+    uac = Path('uac.xml').read_text().replace(
+        '<recv response="200" rrs="true" timeout="10000"/>',
+        '<recv response="183" timeout="5000"/>\n  <recv response="486" timeout="10000"/>',
+    )
+    uac = uac.replace('[next_url]', 'sip:7000@[remote_ip]:[remote_port]', 1)
+    Path('uac.xml').write_text(uac[:uac.index('  <nop>')] + '</scenario>\n')
+Path('uas.xml').write_text(original[:start] + provisional + '  <pause milliseconds="250"/>\n' + final + tail)
+PY
+        uas_scenario="$dir/uas.xml"
+    fi
+    if [[ $transactions == denied ]] || $reject_offer; then
+        # ACK for a non-2xx final response reuses the INVITE transaction branch.
+        sed -i 's/;branch=\[branch\]/;branch=z9hG4bK-luminor-[call_number]/' uac.xml
+    fi
     opensips -C -f opensips.cfg > parser.log 2>&1
 
     LD_PRELOAD="$release/$variant/lib/libbcg729.so.0" rtpengine --config-file=none --foreground --log-stderr \
         --interface=192.168.56.20 --listen-ng="127.0.0.1:$ng" --table=-1 --delete-delay=0 \
-        --port-min="$rtp_min" --port-max="$((rtp_min + 99))" > rtpengine.log 2>&1 &
+        --port-min="$rtp_min" --port-max="$((rtp_min + 99))" "${media_options[@]}" > rtpengine.log 2>&1 &
     media=$!
     pids+=("$media")
     for ((tries=0; tries<35; tries++)); do
@@ -125,15 +185,17 @@ PY
     opensips -F -f opensips.cfg > opensips.log 2>&1 &
     sip=$!
     pids+=("$sip")
-    tcpdump --immediate-mode -i lo -U -w call.pcap 'udp' > tcpdump.log 2>&1 &
+    tcpdump -B 16384 -i lo -U -w call.pcap 'udp' > tcpdump.log 2>&1 &
     capture=$!
     pids+=("$capture")
-    sipp -sf "$repo/lab/sipp/p0-uas-g729.xml" -i 192.168.56.30 -p 5060 -mi 192.168.56.30 \
-        -min_rtp_port 22000 -max_rtp_port 22001 -m 1 -l 1 -timeout 25s -timeout_error > uas.log 2>&1 &
-    uas=$!
-    pids+=("$uas")
+    if ! $reject_offer; then
+        sipp -sf "$uas_scenario" -i 192.168.56.30 -p 5060 -mi 192.168.56.30 \
+            -min_rtp_port 22000 -max_rtp_port 22001 -m 1 -l 1 -timeout 25s -timeout_error > uas.log 2>&1 &
+        uas=$!
+        pids+=("$uas")
+    fi
     sleep .7
-    kill -0 "$sip" "$uas" "$capture"
+    kill -0 "${pids[@]}"
     sipp 192.168.56.20:5060 -sf uac.xml -i 192.168.56.10 -p 5060 -mi 192.168.56.10 \
         -min_rtp_port 21000 -max_rtp_port 21001 -m 1 -l 1 -timeout 25s -timeout_error > uac.log 2>&1 &
     uac=$!
@@ -141,7 +203,9 @@ PY
     sleep 2.5
     sample "$ng" > during.json
     wait "$uac"
-    wait "$uas"
+    if ! $reject_offer; then
+        wait "$uas"
+    fi
     sample "$ng" > after.json
     python3 -B - "$ng" <<'PY'
 import sys
@@ -152,9 +216,83 @@ assert reply.get("result") == "ok" and reply.get("calls") == [], reply
 PY
     kill -INT "$capture"
     wait "$capture"
+    tshark -n -r call.pcap -Y "udp.port == $ng" -T fields -e udp.srcport -e udp.payload |
+        python3 -c '
+import json
+import re
+import sys
+
+mode = sys.argv[1]
+ng_port = sys.argv[2]
+events = []
+confirmed = []
+legacy = []
+for line in sys.stdin:
+    source, data = line.rstrip("\n").split("\t", 1)
+    payload = bytes.fromhex(data)
+    generation = re.search(rb"17:codec-transactioni([1-9][0-9]*)e", payload)
+    final = re.search(rb"11:codec-finali([01])e", payload)
+    if source == ng_port:
+        if generation and final and b"6:result2:ok" in payload:
+            confirmed.append([int(generation[1]), int(final[1])])
+        continue
+    command = re.search(rb"7:command(?:5:offer|6:answer)", payload)
+    if not command:
+        continue
+    operation = command.group().split(b":")[-1].decode()
+    if mode == "off":
+        if b"17:codec-transaction" in payload or b"11:codec-final" in payload:
+            raise SystemExit("Unexpected codec transaction fields in default mode")
+        legacy.append(operation)
+        continue
+    if not generation or not final:
+        raise SystemExit("RTPengine request did not contain typed generation and final fields")
+    events.append([operation, int(generation[1]), int(final[1])])
+expected = [["offer", 1, 0], ["answer", 1, 0], ["answer", 1, 1]]
+if mode == "denied":
+    expected.pop()
+elif mode in ("off", "multi"):
+    expected.clear()
+elif mode in ("unconfirmed", "disabled"):
+    expected = expected[:1]
+if events != expected:
+    raise SystemExit(f"Unexpected codec transactions: {events}")
+expected_confirmed = [event[1:] for event in expected]
+if mode == "denied":
+    expected_confirmed.pop()
+elif mode in ("unconfirmed", "disabled"):
+    expected_confirmed.clear()
+if confirmed != expected_confirmed or (mode == "off" and legacy != ["offer", "answer"]):
+    raise SystemExit(f"Unexpected NG confirmations or legacy operations: {confirmed}, {legacy}")
+print(json.dumps(events))
+' "$transactions" "$ng" > codec-transactions.json
     kill -TERM "$sip" "$media"
     wait "$sip" "$media" || true
     pids=()
+
+    if [[ $transactions == denied ]]; then
+        tshark -n -r call.pcap -Y 'ip.dst == 192.168.56.10 && sip.CSeq.method == "INVITE" && sip.Status-Code > 100' \
+            -T fields -e sip.Status-Code -e sip.Content-Length > denied-sip.tsv
+        awk -F '\t' '
+            $2 != 0 || ($1 != 183 && $1 != 486) { bad = 1 }
+            $1 == 183 { provisional = 1 }
+            $1 == 486 { final = 1 }
+            END { exit bad || !provisional || !final }
+        ' denied-sip.tsv
+        continue
+    fi
+    if $reject_offer; then
+        case "$transactions" in
+            disabled) reason='Codec direction admission is disabled' ;;
+            unconfirmed) reason='RTPengine did not confirm codec transaction' ;;
+            multi) reason='Codec transactions require a single RTPengine node per set' ;;
+        esac
+        grep -F "$reason" opensips.log
+        tshark -n -r call.pcap -Y 'ip.dst == 192.168.56.30 && sip.Method == "INVITE"' \
+            -T fields -e sip.Method > outbound-invites.txt
+        [[ ! -s outbound-invites.txt ]]
+        continue
+    fi
 
     python3 -B - "$codec" <<'PY'
 import json
@@ -185,6 +323,10 @@ PY
     python3 "$repo/lab/sipp/check-pcma-tones.py" uac.wav uas.wav | tee tones.txt
 done
 
+if [[ $transactions == denied ]] || $reject_offer; then
+    printf 'PASS: %s %s codec transaction leaves no NG calls\n' "$codec" "$transactions"
+    exit 0
+fi
 cmp "$out/reference/received.g729" "$out/optimized/received.g729"
 cmp "$out/reference/received.g711" "$out/optimized/received.g711"
 printf 'PASS: %s and G.729 outputs match across both variants\n' "$codec"
