@@ -47,6 +47,7 @@ patch -F0 -p1 < "$repo/engines/rtpengine/patches/12.5.1.31-prepare-established-o
 patch -F0 -p1 < "$repo/engines/rtpengine/patches/12.5.1.31-defer-codec-direction.patch"
 patch -F0 -p1 < "$repo/engines/rtpengine/patches/12.5.1.31-preflight-final-answer-sdp.patch"
 patch -F0 -p1 < "$repo/engines/rtpengine/patches/12.5.1.31-prepare-two-section-offer-sdp.patch"
+patch -F0 -p1 < "$repo/engines/rtpengine/patches/12.5.1.31-reserve-section-growth-ports.patch"
 if ! make -C daemon -j2 RTPENGINE_VERSION=12.5.1.31 with_transcoding=yes rtpengine > "$out/build.log" 2>&1; then
     tail -n 40 "$out/build.log" >&2
     exit 1

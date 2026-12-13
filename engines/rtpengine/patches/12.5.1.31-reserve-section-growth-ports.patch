@@ -1,0 +1,162 @@
+--- a/daemon/call.c
++++ b/daemon/call.c
+@@ -1017,10 +1017,14 @@
+ 		ice_restart(media->ice_agent);
+ }
+ 
+-static int __wildcard_endpoint_map(struct call_media *media, unsigned int num_ports) {
++static int __wildcard_endpoint_map(struct call_media *media, unsigned int num_ports, socket_intf_list_q *reserved) {
+ 	struct endpoint_map *em;
+ 
+-	em = __get_endpoint_map(media, num_ports, NULL, NULL, false);
++	if (reserved)
++		em = __apply_endpoint_map(media, num_ports, NULL, __media_want_interfaces(media),
++				(struct endpoint_map_selection) {0}, reserved);
++	else
++		em = __get_endpoint_map(media, num_ports, NULL, NULL, false);
+ 	if (!em)
+ 		return -1;
+ 
+@@ -3264,6 +3268,9 @@
+ 	socket_intf_list_q sockets;
+ 	unsigned int ports;
+ 	unsigned int interfaces;
++	/* A new section also needs a wildcard map on the sending leg. */
++	const struct logical_intf *sender_intf;
++	socket_intf_list_q sender_sockets;
+ };
+ 
+ void call_offer_sdp_plan_clear(struct call_offer_sdp_plan *plan) {
+@@ -3302,16 +3309,45 @@
+ static void media_port_plan_free(void *value) {
+ 	struct media_port_plan *plan = value;
+ 	t_queue_clear_full(&plan->sockets, free_socket_intf_list);
++	t_queue_clear_full(&plan->sender_sockets, free_socket_intf_list);
+ 	g_free(plan);
+ }
+ 
+ /* An existing interface is kept by __init_interface only under these conditions. */
+-static bool media_port_interface_stable(const struct call_media *media, const str *direction,
++static bool media_port_interface_stable(const struct logical_intf *intf, const str *direction,
+ 		const sockfamily_t *family)
+ {
+-	const struct logical_intf *intf = media->logical_intf;
+ 	return intf && intf->preferred_family == family && (!direction->s
+ 			|| !str_cmp_str(&intf->name, direction) || g_hash_table_lookup(intf->rr_specs, direction));
++}
++
++static struct media_port_plan *plan_new_audio_ports(const struct call_dialogue_plan *dialogue,
++		const struct stream_params *sp, const sdp_ng_flags *flags)
++{
++	const struct transport_protocol *rtp_avp = &transport_protocols[PROTO_RTP_AVP];
++	const sockfamily_t *sender_family = sp->rtp_endpoint.address.family;
++	const sockfamily_t *recipient_family = sp->desired_family ? sp->desired_family : sender_family;
++	const struct logical_intf *sender_intf = dialogue->sender->logical_intf;
++	const struct logical_intf *recipient_intf = dialogue->recipient->logical_intf;
++	if (flags->opmode != OP_OFFER || flags->generate_mid || flags->osrtp_offer || flags->osrtp_offer_legacy
++			|| flags->rtcp_mux_offer || flags->rtcp_mux_require || flags->rtcp_mux_accept
++			|| flags->rtcp_mux_demux || flags->rtcp_mux_reject
++			|| (flags->transport_protocol && flags->transport_protocol != rtp_avp)
++			|| sp->type_id != MT_AUDIO || sp->protocol != rtp_avp || sp->num_ports != 2
++			|| !sp->rtp_endpoint.port || is_addr_unspecified(&sp->rtp_endpoint.address)
++			|| sp->sdes_params.length || sp->fingerprint.hash_func
++			|| SP_ISSET(sp, ICE) || SP_ISSET(sp, TRICKLE_ICE) || SP_ISSET(sp, RTCP_MUX)
++			|| SP_ISSET(sp, LEGACY_OSRTP) || SP_ISSET(sp, LEGACY_OSRTP_REV)
++			|| !media_port_interface_stable(sender_intf, &sp->direction[0], sender_family)
++			|| !media_port_interface_stable(recipient_intf, &sp->direction[1], recipient_family))
++		return NULL;
++
++	struct media_port_plan *entry = g_new0(struct media_port_plan, 1);
++	entry->logical_intf = recipient_intf;
++	entry->sender_intf = sender_intf;
++	entry->ports = 2;
++	entry->interfaces = 1;
++	return entry;
+ }
+ 
+ /* Hold sockets before changing an established RTP dialogue with stable interfaces.
+@@ -3331,11 +3367,28 @@
+ 	g_autoptr(GHashTable) recipient_mid = g_hash_table_new((GHashFunc) str_hash, (GEqualFunc) str_equal);
+ 	g_autoptr(GHashTable) seen = g_hash_table_new(g_direct_hash, g_direct_equal);
+ 	sdp_ng_flags staged_flags = *flags;
++	unsigned int next_new_index = dialogue->sender->medias->len + 1;
+ 
+ 	for (const sdp_streams_list *node = streams->head; node; node = node->next) {
+ 		const struct stream_params *sp = node->data;
+-		struct call_media *sender = call_select_media(dialogue->sender, sp, 0, sender_mid).existing;
+-		struct call_media *recipient = call_select_media(dialogue->recipient, sp, 0, recipient_mid).existing;
++		struct media_selection from = call_select_media(dialogue->sender, sp, 0, sender_mid);
++		struct media_selection to = call_select_media(dialogue->recipient, sp, 0, recipient_mid);
++		struct call_media *sender = from.existing;
++		struct call_media *recipient = to.existing;
++		if (!sender && !recipient) {
++			/* Only append fresh indices and MIDs that both legs will select
++			 * the same way when applying earlier sections to the graph. */
++			if (dialogue->sender->medias->len != dialogue->recipient->medias->len
++					|| from.index != next_new_index || to.index != next_new_index
++					|| (sp->media_id.len && (from.mid != MEDIA_MID_UNKNOWN || to.mid != MEDIA_MID_UNKNOWN)))
++				return 0;
++			struct media_port_plan *entry = plan_new_audio_ports(dialogue, sp, &staged_flags);
++			if (!entry)
++				return 0;
++			g_hash_table_insert(plan, (void *) sp, entry);
++			next_new_index++;
++			continue;
++		}
+ 		if (!sender || !recipient || sender == recipient
+ 				|| !g_hash_table_add(seen, sender) || !g_hash_table_add(seen, recipient)
+ 				|| (sp->media_id.s && (!sender->media_id.s || !recipient->media_id.s
+@@ -3348,8 +3401,9 @@
+ 				|| sender->t38_gateway || recipient->t38_gateway || sender->ice_agent || recipient->ice_agent
+ 				|| SP_ISSET(sp, ICE) || MEDIA_ISSET(sender, ICE) || MEDIA_ISSET(recipient, ICE)
+ 				|| sp->num_ports > 2 || sender->streams.length < 2
+-				|| !media_port_interface_stable(sender, &sp->direction[0], sp->rtp_endpoint.address.family)
+-				|| !media_port_interface_stable(recipient, &sp->direction[1],
++				|| !media_port_interface_stable(sender->logical_intf, &sp->direction[0],
++					sp->rtp_endpoint.address.family)
++				|| !media_port_interface_stable(recipient->logical_intf, &sp->direction[1],
+ 					sp->desired_family ? sp->desired_family : recipient->desired_family))
+ 			return 0;
+ 
+@@ -3380,8 +3434,14 @@
+ 
+ 	for (const sdp_streams_list *node = streams->head; node; node = node->next) {
+ 		struct media_port_plan *entry = g_hash_table_lookup(plan, node->data);
+-		if (entry && __endpoint_map_needs_ports(entry->selection)
+-				&& get_consecutive_ports(&entry->sockets, entry->ports, entry->interfaces, entry->recipient))
++		if (!entry)
++			continue;
++		struct call_media transport = { .call = dialogue->recipient->call, .logical_intf = entry->logical_intf };
++		if (__endpoint_map_needs_ports(entry->selection)
++				&& get_consecutive_ports(&entry->sockets, entry->ports, entry->interfaces, &transport))
++			return ERROR_NO_FREE_PORTS;
++		transport.logical_intf = entry->sender_intf;
++		if (entry->sender_intf && get_consecutive_ports(&entry->sender_sockets, 2, 1, &transport))
+ 			return ERROR_NO_FREE_PORTS;
+ 	}
+ 	*prepared = g_steal_pointer(&plan);
+@@ -3522,8 +3582,12 @@
+ 		/* get that many ports for each side, and one packet stream for each port, then
+ 		 * assign the ports to the streams */
+ 		struct media_port_plan *entry = prepared ? g_hash_table_lookup(prepared, sp) : NULL;
+-		if (entry && (entry->recipient != media || entry->logical_intf != media->logical_intf
+-				|| entry->ports != num_ports_this || entry->interfaces != __media_want_interfaces(media))) {
++		if (entry && (entry->logical_intf != media->logical_intf || entry->ports != num_ports_this
++				|| entry->interfaces != __media_want_interfaces(media)
++				|| (entry->recipient && entry->recipient != media)
++				|| (entry->sender_intf && (media->streams.length || other_media->streams.length
++					|| entry->sender_intf != other_media->logical_intf || num_ports_other != 2
++					|| __media_want_interfaces(other_media) != 1)))) {
+ 			ilog(LOG_WARN, "Prepared RTP ports do not match the applied media context");
+ 			g_hash_table_remove(prepared, sp);
+ 			entry = NULL;
+@@ -3547,7 +3611,8 @@
+ 			/* new streams created on OTHER side. normally only happens in
+ 			 * initial offer. create a wildcard endpoint_map to be filled in
+ 			 * when the answer comes. */
+-			if (__wildcard_endpoint_map(other_media, num_ports_other))
++			socket_intf_list_q *reserved = entry && entry->sender_intf ? &entry->sender_sockets : NULL;
++			if (__wildcard_endpoint_map(other_media, num_ports_other, reserved))
+ 				goto error_ports;
+ 		}
+ 

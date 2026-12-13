@@ -351,20 +351,24 @@ def relay_ports(response, tag):
             for stream in media["streams"] if "local port" in stream and "RTP" in stream["flags"]}
 
 
-def check_section_growth_rollback():
+def check_section_growth_rollback(offerer=0):
     """A single free pair cannot anchor a new stream on both legs."""
     pressure = "p2-port-pressure"
     hosts = (("192.168.56.40", 24000), ("192.168.56.30", 24100))
     query = {"command": "query", "call-id": CALL, "codec-usage": 1, "codec-reservation": 1}
 
+    tags = ("caller", "callee")
+
     def signal(command, call, generation, sections, offset=0):
-        side = int(command == "answer")
+        is_answer = command == "answer"
+        origin = offerer if generation > 1 else 0
+        side = origin ^ is_answer
         host, port = hosts[side]
-        fields = {"command": command, "call-id": call, "from-tag": "caller",
-                  "codec-transaction": generation, "codec-final": side,
+        fields = {"command": command, "call-id": call, "from-tag": tags[origin],
+                  "codec-transaction": generation, "codec-final": int(is_answer),
                   "sdp": sdp(host, port + offset, (8,) * sections, generation, (), {})}
-        if generation > 1 or side:
-            fields["to-tag"] = "callee"
+        if generation > 1 or is_answer:
+            fields["to-tag"] = tags[1 - origin]
         return exchange(fields)
 
     def complete(call, generation, sections, offset=0):
@@ -380,41 +384,117 @@ def check_section_growth_rollback():
                 raise RuntimeError(f"Could not clean up {call}: {reply}")
 
     def snapshot(reply):
-        ports = [[stream.get("local port") for stream in reply["tags"][tag]["medias"][0]["streams"]]
-                 for tag in ("caller", "callee")]
+        ports = [[[stream.get("local port") for stream in media["streams"]]
+                  for media in reply["tags"][tag]["medias"]] for tag in tags]
         return ports, reply["codec-usage"], reply["codec-reservation"]
+
+    def wait_free_ports(expected):
+        deadline = time.monotonic() + 3
+        while True:
+            response = exchange({"command": "statistics"})
+            pools = [entry["ports"]["free"] for entry in response["statistics"]["interfaces"]
+                     if entry["address"] == "192.168.56.20"]
+            if pools == [expected]:
+                return
+            if time.monotonic() >= deadline:
+                raise RuntimeError(f"Expected {expected} free ports, got {pools}")
+            time.sleep(.05)
+
+    def check_rtcp(sockets, ports, marker):
+        reports = [struct.pack("!BBHI", 0x80, 201, 1, marker + side) for side in range(2)]
+        for side, endpoint in enumerate(sockets):
+            endpoint.sendto(reports[side], ("192.168.56.20", ports[side]))
+        for side, endpoint in enumerate(sockets):
+            packet, source = endpoint.recvfrom(2048)
+            if packet != reports[1 - side] or source != ("192.168.56.20", ports[side]):
+                raise RuntimeError(f"Unexpected RTCP report from {source}")
 
     if request("list")["calls"]:
         raise RuntimeError("The port-growth test requires an empty daemon")
     with ExitStack() as stack:
-        sockets = [[stack.enter_context(socket.socket(socket.AF_INET, socket.SOCK_DGRAM))] for _ in hosts]
-        for endpoints, address in zip(sockets, hosts, strict=True):
-            endpoints[0].bind(address)
+        media_sockets = [[stack.enter_context(socket.socket(socket.AF_INET, socket.SOCK_DGRAM))
+                          for _ in range(4)] for _ in hosts]
+        for endpoints, (host, port) in zip(media_sockets, hosts, strict=True):
+            for index, endpoint in enumerate(endpoints):
+                endpoint.bind((host, port + index))
+                endpoint.settimeout(1)
+        original_rtp = [endpoints[:1] for endpoints in media_sockets]
+        original_rtcp = [endpoints[1] for endpoints in media_sockets]
         # Keep cleanup active even if the pressure call fails to establish.
         stack.callback(delete, pressure)
         stack.callback(delete, CALL)
         complete(CALL, 1, 1)
         complete(pressure, 1, 1, offset=400)
+        wait_free_ports(2)
         before = exchange(query)
-        baseline = check_rollback_rtp(sockets, before, 100, ((8,), (8,)))
-        rejected = signal("offer", CALL, 2, 2)
-        active = sorted(request("list")["calls"])
-        print(json.dumps({"case": "section-growth-rollback", "reply": rejected, "calls": active,
-                          "rtp-before": baseline, "ports-before": snapshot(before)[0]}))
-        if rejected.get("error-reason") != "Ran out of ports" or active != sorted((CALL, pressure)):
-            raise RuntimeError("Port exhaustion did not preserve both established calls")
+        old_rtcp_ports = [leg[0][1] for leg in snapshot(before)[0]]
+        baseline = check_rollback_rtp(original_rtp, before, 100, ((8,), (8,)))
+        check_rtcp(original_rtcp, old_rtcp_ports, 0x481000)
+        for _ in range(2):
+            rejected = signal("offer", CALL, 2, 2)
+            active = sorted(request("list")["calls"])
+            print(json.dumps({"case": "section-growth-rollback", "reply": rejected, "calls": active,
+                              "rtp-before": baseline, "ports-before": snapshot(before)[0]}))
+            if rejected.get("error-reason") != "Ran out of ports" or active != sorted((CALL, pressure)):
+                raise RuntimeError("Port exhaustion did not preserve both established calls")
+            wait_free_ports(2)
+        start = Barrier(2)
+
+        def concurrent_offer(call, offset):
+            start.wait(timeout=2)
+            return signal("offer", call, 2, 2, offset)
+
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            attempts = [executor.submit(concurrent_offer, call, offset)
+                        for call, offset in ((CALL, 0), (pressure, 400))]
+            replies = [attempt.result() for attempt in attempts]
+        if any(reply.get("error-reason") != "Ran out of ports" for reply in replies):
+            raise RuntimeError(f"Concurrent growth did not respect the shared pool: {replies}")
+        if sorted(request("list")["calls"]) != sorted((CALL, pressure)):
+            raise RuntimeError("Concurrent port exhaustion removed an established call")
+        wait_free_ports(2)
         after = exchange(query)
         if snapshot(before) != snapshot(after):
             raise RuntimeError("Port exhaustion changed established ports, quota or usage")
-        retained = check_rollback_rtp(sockets, after, 110, ((8,), (8,)))
+        retained = check_rollback_rtp(original_rtp, after, 110, ((8,), (8,)))
+        check_rtcp(original_rtcp, old_rtcp_ports, 0x481010)
         if baseline != [10, 10] or retained != baseline:
             raise RuntimeError(f"Port exhaustion interrupted media: {baseline}, {retained}")
         delete(pressure)
-        time.sleep(.3)
-        complete(CALL, 2, 2)
-        print(json.dumps({"case": "section-growth-readmission", "generation": 2, "rtp-after": retained}))
+        wait_free_ports(6)
+        offer = signal("offer", CALL, 2, 2)
+        if offer.get("result") != "ok" or offer.get("codec-transaction") != 2:
+            raise RuntimeError(f"Could not readmit the same generation: {offer}")
+        wait_free_ports(2)
+        pending = exchange(query)
+        pending_ports, _, _ = snapshot(pending)
+        media_lines = [line.split() for line in offer["sdp"].splitlines() if line.startswith("m=audio ")]
+        if len(media_lines) != 2 or int(media_lines[1][1]) != pending_ports[1 - offerer][1][0]:
+            raise RuntimeError(f"Retry offer did not advertise the reserved recipient port: {offer}")
+        if check_rollback_rtp(original_rtp, pending, 120, ((8,), (8,))) != baseline:
+            raise RuntimeError("The original section lost RTP while the retry was pending")
+        check_rtcp(original_rtcp, old_rtcp_ports, 0x481020)
+        answer = signal("answer", CALL, 2, 2)
+        if (answer.get("result"), answer.get("codec-transaction"), answer.get("codec-final")) != ("ok", 2, 1):
+            raise RuntimeError(f"Could not confirm the same generation: {answer}")
+        wait_free_ports(2)
+        grown = exchange(query)
+        ports, _, _ = snapshot(grown)
+        if ports != pending_ports or [leg[0] for leg in ports] != [leg[0] for leg in snapshot(before)[0]]:
+            raise RuntimeError(f"Expected a new section and the original media ports: {ports}")
+        grown_rtp = check_rollback_rtp([endpoints[::2] for endpoints in media_sockets],
+                                      grown, 130, ((8, 8), (8, 8)))
+        if grown_rtp != [10, 10, 10, 10]:
+            raise RuntimeError(f"Both readmitted sections must pass RTP: {grown_rtp}")
+        for section, index in enumerate((1, 3)):
+            check_rtcp([endpoints[index] for endpoints in media_sockets],
+                       [leg[section][1] for leg in ports], 0x481030 + index * 2)
+        print(json.dumps({"case": "section-growth-readmission", "offerer": tags[offerer], "generation": 2,
+                          "rtp-after": retained, "rtp-after-retry": grown_rtp, "rtcp-preserved": True,
+                          "concurrent-port-rejections": 2, "pool-free-after-rejections": 2}))
     if request("list")["calls"]:
         raise RuntimeError("Port-growth fixture left sessions behind")
+    wait_free_ports(10)
 
 
 def check_direction_admission(*, late_rollback=False):
@@ -676,6 +756,8 @@ def main():
     scenario.add_argument("--partial-port-rollback", action="store_true", help="check partial rollback with relay range 20000–20009")
     scenario.add_argument("--section-growth-rollback", action="store_true",
                           help="check adding a section with directional admission and ports 20000–20009")
+    scenario.add_argument("--section-growth-reverse", action="store_true",
+                          help="run the section growth test with the callee as the reofferer")
     scenario.add_argument("--direction-admission", action="store_true",
                           help="verify NG admission with limits 2,0,1,1 and a short offer timeout")
     scenario.add_argument("--late-rollback", action="store_true",
@@ -693,8 +775,8 @@ def main():
     if args.port_rollback or args.partial_port_rollback:
         check_port_exhaustion_rollback(partial=args.partial_port_rollback)
         return
-    if args.section_growth_rollback:
-        check_section_growth_rollback()
+    if args.section_growth_rollback or args.section_growth_reverse:
+        check_section_growth_rollback(offerer=int(args.section_growth_reverse))
         return
     if args.direction_admission or args.late_rollback:
         check_direction_admission(late_rollback=args.late_rollback)
