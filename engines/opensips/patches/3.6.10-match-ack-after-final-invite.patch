@@ -1,0 +1,14 @@
+--- a/modules/tm/t_lookup.c
++++ b/modules/tm/t_lookup.c
+@@ -360,6 +360,11 @@
+ 			 * -- we failed to match */
+ 			continue;
+ 		}
++		/* A provisional INVITE does not have a transaction ACK. A
++		 * branch match here must not put that transaction on wait. */
++		if (is_ack && (t_msg->REQ_METHOD != METHOD_INVITE ||
++				p_cell->uas.status < 300))
++			continue;
+ 		/* now real tid matching occurs  for negative ACKs and any
+ 	 	 * other requests */
+ 		if (!via_matching(t_msg->via1 /* inv via */, via1 /* ack */ ))

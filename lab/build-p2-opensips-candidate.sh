@@ -57,6 +57,7 @@ if [[ $recovery == 1 ]]; then
     patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-recover-reliable-reinvite-media.patch"
     patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-release-recovery-ack-slot-on-bye.patch"
     patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-correlate-established-reinvite-cancel.patch"
+    patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-match-ack-after-final-invite.patch"
 fi
 if [[ $allocation_faults == 1 ]]; then
     python3 "$repo/lab/inject-p2-recovery-allocation-faults.py" "$PWD"

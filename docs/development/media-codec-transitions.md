@@ -759,6 +759,16 @@ O builder marca o artefato instrumentado, o executor exige que a marca correspon
 | `cancel-ctx/call.pcap` | `37c0add14703b40d45e41feca640affe36a7b03db7c5dd0a2694f8c323f1dc9b` |
 | `cancel-key/call.pcap` | `03dcdbd427495d2c52c06518029b92c91e553cef2b2bf849ab79cbf14e2f6456` |
 
+#### ACK antes do final do re-INVITE
+
+O controle offline em `cf481b9` enviou um ACK com o branch do re-INVITE após `180 Ringing`. O destino enviou `488` e recebeu o ACK do SBC. A origem ficou sem `488` nos quatro segundos de observação. A captura `.worktrees/rtpengine-planner-source/recovery-cancel-cf481b9-premature-ack/call.pcap` tem SHA-256 `a61b3ac612e9d3c85ceae92f6c1ac043cc020d6edf44c7f1d001b143161a0576`.
+
+No OpenSIPS `3.6.10-1`, o TM admite a busca pelo Via como ACK transacional de INVITE somente após final negativo. Isso preserva o slot do INVITE provisório inclusive quando a requisição chega ao caminho `t_newtran` sem entidade B2BE. ACK de `2xx` continua na busca por diálogo. A verificação pertence à seleção da transação TM e reaproveita a regra de status da busca sem cookie RFC 3261. O patch está restrito ao build opt-in. Sua retirada depende de a versão upstream cobrir o controle de ACK após `180` e a sequência legítima de CANCEL, `487` e ACK nos dois sentidos.
+
+O build limpo passou seis suítes no contêiner Debian, com 28 chamadas. Os dois novos controles enviaram ACK após `180` e antes de CANCEL. O ACK antecipado ficou na perna de origem e a transação continuou a aceitar CANCEL, `200`, `487` e o ACK negativo correspondente. Cada ponta recebeu os 8 pacotes RTP na janela verificada. A sessão foi removida no encerramento. A revisão independente confirmou o caminho do ACK de `2xx` e do CANCEL. O PCAP de `recovery-cancel-tm-ack/cancel` tem SHA-256 `0a081d80fea1bf6d2edfba1f4eebe4c80feffa80bb067bda733b3ed23643b0ec` e zero perdas no kernel.
+
+A Lightsail repetiu as 28 chamadas nas seis suítes em namespaces isolados e sob a fila exclusiva. Todas as capturas tiveram zero perdas. O bundle tem SHA-256 `192303b57f47941bb633b3c903e2696b27625c19fc433c8361320e8076b7bd1a`. Em `~/luminor-lab/packages/recovery-cancel-tm-ack`, o PCAP de `results/cancel` tem SHA-256 `8c3870bf7b9782f277e4ba49e6a8726306d129eb860bc1bfea3ebe4694b42bef`. Os snapshots de interfaces, rotas, listeners e firewall coincidiram em `b42a3960a807f34f87c2e368d85cb1741cd76193df599e17fc0cec2d899d25a0`. A fila foi liberada e o Alpha respondeu HTTP 200.
+
 ### Reserva de portas antes de alterar a mídia estabelecida
 
 O patch `12.5.1.31-prepare-reoffer-ports.patch` consulta os mapas RTP sem alterá-los e reserva os sockets necessários antes de aplicar o diálogo NG. O preparo cobre as pernas RTP existentes com família, interface e MIDs estáveis, sem ICE. A decisão de latch, wildcard, correspondência ou substituição usa o mesmo seletor do alocador. A preparação deriva transporte, direção e mux RTCP com as rotinas da aplicação e conserva a ordem do SDP.

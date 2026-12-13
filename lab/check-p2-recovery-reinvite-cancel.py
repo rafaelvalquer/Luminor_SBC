@@ -61,7 +61,8 @@ def probe(side, mode):
         call.setup()
         origin, peer = call.legs[side], call.legs[1 - side]
         origin.cseq = 40 + 10 * side
-        applied = mode != "before-media"
+        premature_ack = mode == "premature-ack"
+        applied = mode not in ("before-media", "premature-ack")
         accepted = mode == "accepted"
         crossed = mode == "crossed-prack"
         if applied:
@@ -74,6 +75,9 @@ def probe(side, mode):
                 assert rack.exchange_prack(origin, peer, prack_in, prack_out)["status"] == 200
         else:
             cseq, invite, branch = send_pending(origin, peer)
+        if premature_ack:
+            origin.send_request("ACK", cseq=cseq, branch=branch)
+            assert not select.select([origin.sip, peer.sip], [], [], .2)[0]
         call.sample("before-cancel")
         count = fixture["confirmations"]()
         cancel_pending(origin, peer, cseq, invite, branch)
@@ -121,7 +125,7 @@ def probe(side, mode):
 
 def audit(directory):
     rows = [json.loads(line) for line in (directory / "endpoints.jsonl").read_text().splitlines()]
-    assert len(rows) == 9
+    assert len(rows) == 11
     frames = list(rack.read_sip_frames(directory / "signaling-wire.tsv"))
     sbc = sip.SBC[0]
     report = []
@@ -141,7 +145,12 @@ def audit(directory):
         invited = matching(sbc, origin, origin_id, row["cseq"], "INVITE", row["final"])[0]
         assert not matching(sbc, origin, origin_id, row["cseq"], "INVITE",
                             487 if row["final"] == 200 else 200)
-        receipt, = matching(origin, sbc, origin_id, row["cseq"], "ACK", None)
+        acknowledgments = matching(origin, sbc, origin_id, row["cseq"], "ACK", None)
+        if row["mode"] == "premature-ack":
+            early_ack, receipt = acknowledgments
+            assert early_ack < cancel_inside
+        else:
+            receipt, = acknowledgments
         assert cancel_ok < invited < receipt
         peer_final, = matching(peer, sbc, peer_id, row["peer_cseq"], "INVITE",
                                200 if row["mode"] == "accepted" else 487)
@@ -224,6 +233,6 @@ if __name__ == "__main__":
                 probe_late(side, mode)
     else:
         initial_control()
-        for mode in ("before-media", "after-media", "crossed-prack", "accepted"):
+        for mode in ("before-media", "premature-ack", "after-media", "crossed-prack", "accepted"):
             for side in (0, 1):
                 probe(side, mode)
