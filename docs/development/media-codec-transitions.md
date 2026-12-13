@@ -395,6 +395,18 @@ Em build descartável do OpenSIPS 3.6.10, a bancada injetou falhas separadas no 
 
 O SHA-256 de `opensips-codec-transactions-tm-free/modules/rtp_relay.so` é `84c0ff5964b78df2e003ead27915f8f13178c7a56459d8d6d008f07b3fbc5ffd`. A build injetada `opensips-codec-tm-failure-fixed/modules/rtp_relay.so` tem SHA-256 `546f01333c2cbfdc5e74150c8c717b5f8209f02c2fa8abf696757f572782e50c`. O injetor local está em `.worktrees/rtpengine-planner-source/inject-codec-tm-failure.local.py`. Capturas e logs estão em `.worktrees/rc2-private-artifact/opensips-codec-tx-fixed-injected-{inbound,outbound,completion}`.
 
+### Perda transitória do DELETE NG
+
+Um proxy UDP de teste descartou as duas transmissões com o primeiro cookie de DELETE após recusa do 183. Antes da correção, o timeout retirou o daemon da seleção, as novas tentativas ficaram sem alvo e a lista NG reteve uma sessão.
+
+A limpeza da geração inicial pendente agora pode executar DELETE no conjunto e na URL já fixados durante a indisponibilidade transitória. Um erro conserva a obrigação de limpeza. O estado de aborto impede uma resposta tardia de reativar a negociação. A seleção de novas ofertas conserva o controle de saúde. Um bloqueio administrativo confirmado antes de uma nova tentativa impede esse DELETE. Uma requisição que já passou pela checagem pode estar em curso quando o MI responder.
+
+Nas duas variantes RC.2, o segundo DELETE alcançou o mesmo daemon, deixou a lista NG vazia e uma nova oferta NG foi admitida antes da expiração. Com um 200 tardio do destino, o originador recebeu 503 sem SDP, o destino recebeu ACK e BYE e o tráfego NG conteve apenas a oferta e a resposta provisória recusada. Os controles via MI Unix aceitaram `enable=0` e `enable=2`. Em ambos, o proxy descartou o primeiro DELETE, observou zero DELETE encaminhados e a lista conservou a sessão durante a janela de teste.
+
+O módulo normal `opensips-codec-transactions-pinned-cleanup/modules/rtp_relay.so` tem SHA-256 `d4faf2d359e0064b27abf6fd4b1b743093f999d1264f1e2eaf16c80df7815632`. O `rtpengine.so` da mesma build tem SHA-256 `2d7c5daa34dc977035ad0c16ce5ff3cfd46cb5aeeb0304b5579594988bccb424`. Em `.worktrees/rc2-private-artifact`, as capturas de referência dos ensaios `opensips-codec-delete-loss-matrix-recover` e `opensips-codec-delete-loss-matrix-late` têm SHA-256 `e9899dbf037b2193b74c555952693d569602558d851d0f3f653dccb07c4787c1` e `531de0f57468f98da63ec5a09c7f3ec9021f9c9169f231a77ce4b3de042887b8`. O proxy `codec-delete-loss-proxy.local.py` e os cenários `verify-codec-delete-loss-{matrix,late}.local.sh` estão em `.worktrees/rtpengine-planner-source`.
+
+Perda persistente do transporte, perda após aplicação de uma reoferta e recuperação após reinício continuam pendentes. A readmissão medida foi direta pelo NG. A elegibilidade do nó para novas chamadas SIP continua sujeita à verificação de saúde existente.
+
 ### Reserva de portas antes de alterar a mídia estabelecida
 
 O patch `12.5.1.31-prepare-reoffer-ports.patch` consulta os mapas RTP sem alterá-los e reserva os sockets necessários antes de aplicar o diálogo NG. O preparo cobre as pernas RTP existentes com família, interface e MIDs estáveis, sem ICE. A decisão de latch, wildcard, correspondência ou substituição usa o mesmo seletor do alocador. A preparação deriva transporte, direção e mux RTCP com as rotinas da aplicação e conserva a ordem do SDP.

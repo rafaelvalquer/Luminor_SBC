@@ -1,0 +1,183 @@
+--- a/modules/rtp_relay/rtp_relay.h
++++ b/modules/rtp_relay/rtp_relay.h
+@@ -29,6 +29,7 @@
+ 
+ #define RTP_RELAY_ALL_BRANCHES -1
+ #define RTP_RELAY_SESS_DELETE_ALL_BRANCHES (1U << 0)
++#define RTP_RELAY_SESS_PENDING_CODEC_DELETE (1U << 1)
+ 
+ struct rtp_relay_session {
+ 	struct sip_msg *msg;
+--- a/modules/rtp_relay/rtp_relay_ctx.h
++++ b/modules/rtp_relay/rtp_relay_ctx.h
+@@ -125,6 +125,7 @@
+ 	str b2b_sdp[2], b2b_proposed;
+ 	int b2b_offer_leg, b2b_proposed_leg;
+ 	long long codec_generation, codec_pending_generation; /* under lock, for the B2B NG call-id */
++	int codec_aborting;
+ 	int codec_request_started;
+ 	int codec_invite_registered;
+ 	unsigned int codec_invite_hash;
+--- a/modules/rtp_relay/rtp_relay_ctx.c
++++ b/modules/rtp_relay/rtp_relay_ctx.c
+@@ -503,7 +503,8 @@
+ 
+ 	info.branch = sess->index;
+ 	if (codec_mode) {
+-		if (!sess->codec_generation || ctx->codec_pending_generation != sess->codec_generation)
++		if (ctx->codec_aborting || !sess->codec_generation ||
++				ctx->codec_pending_generation != sess->codec_generation)
+ 			goto failed;
+ 		if (bodyless_final) {
+ 			if (!ctx->codec_provisional_sdp.len)
+@@ -1660,6 +1661,10 @@
+ 			RTP_RELAY_FLAGS_S(leg, RTP_RELAY_FLAGS_DELETE));
+ 	if (info->branch == RTP_RELAY_ALL_BRANCHES)
+ 		info->flags |= RTP_RELAY_SESS_DELETE_ALL_BRANCHES;
++	if (ctx->codec_pending_generation && ctx->codec_pending_generation == sess->codec_generation) {
++		ctx->codec_aborting = 1;
++		info->flags |= RTP_RELAY_SESS_PENDING_CODEC_DELETE;
++	}
+ 	ret = sess->relay->funcs.delete(info, &sess->server,
+ 			(ctx && ctx->delete.s?&ctx->flags:NULL),
+ 			RTP_RELAY_FLAGS(leg, RTP_RELAY_FLAGS_DELETE));
+--- a/modules/rtpengine/rtpengine.h
++++ b/modules/rtpengine/rtpengine.h
+@@ -44,6 +44,7 @@
+ 	int					rn_disabled;	/* found unaccessible? */
+ 	unsigned			rn_weight;		/* for load balancing */
+ 	unsigned int		rn_recheck_ticks;
++	unsigned int		rn_admin_recheck_ticks;
+ 	unsigned int		rn_last_ticks;
+ 	int					rn_flags;
+ 	socklen_t       ai_addrlen;
+--- a/modules/rtpengine/rtpengine.c
++++ b/modules/rtpengine/rtpengine.c
+@@ -1312,6 +1312,8 @@
+ 							disabled = 0;
+ 							break;
+ 					}
++					__atomic_store_n(&crt_rtpe->rn_admin_recheck_ticks,
++							disabled ? recheck_ticks : 0, __ATOMIC_RELEASE);
+ 					crt_rtpe->rn_disabled = disabled;
+ 					crt_rtpe->rn_recheck_ticks = recheck_ticks;
+ 					if (prev_disabled != crt_rtpe->rn_disabled)
+@@ -2896,7 +2898,7 @@
+ 
+ static bencode_item_t *rtpe_function_call(bencode_buffer_t *bencbuf, struct sip_msg *msg,
+ 	enum rtpe_operation op, str *flags_str, str *body_in, pv_spec_t *spvar,
+-	struct rtpe_set *set, str *snode, bencode_item_t *extra_dict)
++	struct rtpe_set *set, str *snode, bencode_item_t *extra_dict, int pinned_delete)
+ {
+ 	struct ng_flags_parse ng_flags;
+ 	bencode_item_t *resp;
+@@ -2915,6 +2917,10 @@
+ 		goto error;
+ 
+ 	/*** set can be passed into this routine. If it is NULL, then attempt to determine it. ***/
++	if (!set && pinned_delete) {
++		err = "Pinned RTPengine cleanup requires the original set";
++		goto error;
++	}
+ 	if (!set) {
+ 		if ((set=rtpe_ctx_set_get())==NULL)
+ 			set = *default_rtpe_set;
+@@ -2943,7 +2949,20 @@
+ 		 * The "sock_var" can be used by subsequent rtpengine_* commands to direct the command
+ 		 * toward a specific RTPEngine instance.
+ 		 */
+-		if (spvar && (socket_val.rs.len > 0)) {
++		if (pinned_delete) {
++			/* Timeout suppresses new selection. Cleanup still owns this node. */
++			unsigned int admin_until;
++
++			node = NULL;
++			if (my_version == *list_version || update_rtpengines(0) >= 0)
++				node = lookup_rtpe_node(set, snode);
++			if (node) {
++				admin_until = __atomic_load_n(&node->rn_admin_recheck_ticks, __ATOMIC_ACQUIRE);
++				if ((node->rn_flags & RTPE_TEARDOWN_NODE) ||
++						admin_until == MI_MAX_RECHECK_TICKS || admin_until > get_ticks())
++					node = NULL;
++			}
++		} else if (spvar && (socket_val.rs.len > 0)) {
+ 			LM_DBG("Sending command [%d] to RTPEngine socket: [%.*s] set id: [%d]\n", op, (int)(socket_val.rs.len), (char *)(socket_val.rs.s), set->id_set);
+ 			node = lookup_rtpe_node(set, &socket_val.rs);
+ 			socket_val.rs.s = NULL;
+@@ -3005,7 +3024,7 @@
+ 					} else {
+ 						LM_ERR("proxy replied with error: %.*s\n", error.len, error.s);
+ 					}
+-					if (rtpe_check_ignore_node(&error)) {
++					if (!pinned_delete && rtpe_check_ignore_node(&error)) {
+ 						cp = NULL;
+ 						if (!rtpe_add_ignore_node(&ignore_list, node))
+ 							LM_ERR("could not add node to ignore list!\n");
+@@ -3022,6 +3041,10 @@
+ 			}
+ 		}
+ 		if (!cp) {
++			if (pinned_delete) {
++				RTPE_STOP_READ();
++				goto error;
++			}
+ 			if (node == failed_node) {
+ 				/* this is the 2nd error this server generated at this round,
+ 				 * so we should ignore it and try another one */
+@@ -3098,8 +3121,8 @@
+ }
+ 
+ 
+-static int rtpe_function_call_simple(struct sip_msg *msg, enum rtpe_operation op,
+-		str *flags_str, struct rtpe_set *set, str *node, pv_spec_t *spvar)
++static int rtpe_function_call_simple_target(struct sip_msg *msg, enum rtpe_operation op,
++		str *flags_str, struct rtpe_set *set, str *node, pv_spec_t *spvar, int pinned_delete)
+ {
+ 	bencode_buffer_t bencbuf;
+ 	struct rtpe_ctx *ctx;
+@@ -3108,9 +3131,13 @@
+ 	if (set_rtpengine_set_from_avp(msg) == -1)
+ 		return -1;
+ 
+-	ret = rtpe_function_call(&bencbuf, msg, op, flags_str, NULL, spvar, set, node, NULL);
++	ret = rtpe_function_call(&bencbuf, msg, op, flags_str, NULL, spvar, set, node, NULL, pinned_delete);
+ 	if (!ret)
+ 		return -1;
++	if (pinned_delete && bencode_dictionary_get_strcmp(ret, "result", "ok")) {
++		bencode_buffer_free(&bencbuf);
++		return -1;
++	}
+ 
+ 	if (op == OP_DELETE && rtpengine_stats_used) {
+ 		/* if statistics are to be used, store stats in the ctx, if possible */
+@@ -3134,13 +3161,19 @@
+ 	return 1;
+ }
+ 
++static int rtpe_function_call_simple(struct sip_msg *msg, enum rtpe_operation op,
++		str *flags_str, struct rtpe_set *set, str *node, pv_spec_t *spvar)
++{
++	return rtpe_function_call_simple_target(msg, op, flags_str, set, node, spvar, 0);
++}
++
+ static bencode_item_t *rtpe_function_call_ok(bencode_buffer_t *bencbuf, struct sip_msg *msg,
+ 		enum rtpe_operation op, str *flags_str, str *body, pv_spec_t *spvar,
+ 		struct rtpe_set *set, str *node, bencode_item_t *dict)
+ {
+ 	bencode_item_t *ret;
+ 
+-	ret = rtpe_function_call(bencbuf, msg, op, flags_str, body, spvar, set, node, dict);
++	ret = rtpe_function_call(bencbuf, msg, op, flags_str, body, spvar, set, node, dict, 0);
+ 	if (!ret)
+ 		return NULL;
+ 
+@@ -5208,7 +5241,8 @@
+ 	if (!newflags)
+ 		return -1;
+ 	msg = (sess->msg?sess->msg:get_dummy_sip_msg());
+-	ret = rtpengine_delete(msg, newflags, rset, &server->node, NULL);
++	ret = rtpe_function_call_simple_target(msg, OP_DELETE, newflags, rset, &server->node, NULL,
++			(sess->flags & RTP_RELAY_SESS_PENDING_CODEC_DELETE) && server->node.len);
+ 	if (is_dummy_sip_msg(msg) == 0)
+ 		release_dummy_sip_msg(msg);
+ 	pkg_free(newflags->s);
