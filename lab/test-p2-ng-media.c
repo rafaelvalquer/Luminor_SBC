@@ -1,4 +1,6 @@
 /* Appended to call.c only for the native test executable. */
+#include "sdp.h"
+
 void luminor_test_ng_media(void);
 void luminor_test_media_graph_init(call_t *, struct call_monologue *legs[2]);
 void luminor_test_media_graph_clear(call_t *);
@@ -181,9 +183,85 @@ static void test_plan_rtp_media_context(void) {
 	mutex_destroy(&call.buffer_lock);
 }
 
+static struct sdp_chopper *test_replace_sdp(str *body, struct call_monologue *leg,
+		sdp_ng_flags *flags, int expected)
+{
+	g_auto(sdp_sessions_q) sessions = {0};
+	g_assert_cmpint(sdp_parse(body, &sessions, flags), ==, 0);
+	struct sdp_chopper *chopper = sdp_chopper_new(body);
+	g_assert_cmpint(sdp_replace(chopper, &sessions, leg, flags), ==, expected);
+	return chopper;
+}
+
+static void test_sdp_render_state(void) {
+	call_t call = {0};
+	mutex_init(&call.buffer_lock);
+	call_buffer_init(&call.buffer);
+	sdp_origin origin = {
+		.username = STR_CONST_INIT("confirmed"), .session_id = STR_CONST_INIT("17"),
+		.version_num = ULLONG_MAX,
+	};
+	struct call_monologue leg = {
+		.call = &call, .medias = medias_arr_new(), .session_last_sdp_orig = &origin,
+		.last_out_sdp = g_string_new("previous checkpoint"),
+	};
+	struct call_media media = {0};
+	stream_fd socket = {0};
+	struct packet_stream stream = { .selected_sfd = &socket };
+	t_queue_push_tail(&media.streams, &stream);
+	/* The session header finds a usable stream, but its first m-line has no media. */
+	t_ptr_array_add(leg.medias, NULL);
+	t_ptr_array_add(leg.medias, &media);
+
+	sdp_ng_flags flags = { .opmode = OP_OFFER, .ice_option = ICE_FORCE_RELAY,
+		.replace_origin_full = true, .replace_sess_name = true };
+	str bad = STR_CONST_INIT("v=0\r\no=new 42 5 IN IP4 127.0.0.1\r\ns=uncommitted\r\n"
+			"c=IN IP4 127.0.0.1\r\nt=0 0\r\nm=audio 30000 RTP/AVP 8\r\n");
+	struct sdp_chopper *chopper = test_replace_sdp(&bad, &leg, &flags, -1);
+	g_assert_nonnull(strstr(chopper->output->str, "s=uncommitted\r\n"));
+	g_assert_null(leg.sdp_session_name);
+	g_assert_cmpuint(origin.version_num, ==, ULLONG_MAX);
+	g_assert_cmpstr(leg.last_out_sdp->str, ==, "previous checkpoint");
+	sdp_chopper_destroy(chopper);
+
+	g_string_free(leg.last_out_sdp, TRUE);
+	leg.last_out_sdp = NULL;
+	origin.version_num = 19;
+	str good = STR_CONST_INIT("v=0\r\no=new 42 5 IN IP4 127.0.0.1\r\ns=valid\r\n"
+			"c=IN IP4 127.0.0.1\r\nt=0 0\r\n");
+	chopper = test_replace_sdp(&good, &leg, &flags, 0);
+	g_assert_nonnull(strstr(chopper->output->str, "o=confirmed 17 19 "));
+	g_assert_cmpstr(leg.sdp_session_name, ==, "valid");
+	g_assert_cmpstr(leg.last_out_sdp->str, ==, chopper->output->str);
+	sdp_chopper_destroy(chopper);
+
+	str unchanged = STR_CONST_INIT("v=0\r\no=new 42 5 IN IP4 127.0.0.1\r\ns=other\r\n"
+			"c=IN IP4 127.0.0.1\r\nt=0 0\r\n");
+	chopper = test_replace_sdp(&unchanged, &leg, &flags, 0);
+	g_assert_cmpstr(leg.last_out_sdp->str, ==, chopper->output->str);
+	g_assert_cmpuint(origin.version_num, ==, 19);
+	g_assert_nonnull(strstr(chopper->output->str, "s=valid\r\n"));
+	sdp_chopper_destroy(chopper);
+
+	flags.force_inc_sdp_ver = 1;
+	chopper = test_replace_sdp(&unchanged, &leg, &flags, 0);
+	g_assert_cmpuint(origin.version_num, ==, 20);
+	g_assert_nonnull(strstr(chopper->output->str, "o=confirmed 17 20 "));
+	g_assert_cmpstr(leg.last_out_sdp->str, ==, chopper->output->str);
+	sdp_chopper_destroy(chopper);
+
+	g_string_free(leg.last_out_sdp, TRUE);
+	t_queue_clear(&media.streams);
+	t_ptr_array_free(leg.medias, TRUE);
+	call_buffer_free(&call.buffer);
+	mutex_destroy(&call.buffer_lock);
+}
+
 void luminor_test_ng_media(void) {
 	test_select_media_by_mid();
 	test_select_media_after_mid_change();
 	test_plan_rtp_media_context();
+	test_sdp_render_state();
+	puts("PASS: SDP rewrite committed metadata only on success");
 	puts("PASS: NG media selection and RTP context matched applied media");
 }

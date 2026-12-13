@@ -417,6 +417,24 @@ O mesmo binário passou em 12 chamadas SIPp de PCMA e PCMU ↔ G.729 nas duas va
 
 Em `.worktrees/rtpengine-planner-source/rtpengine-codec-preflight-sdp`, o SHA-256 do daemon é `780de232ec4a7345442be3b4ee6befee9879408d9e1171b5ca20166fd5453d51`. O relatório `late-rewrite-rtp.json` tem SHA-256 `cf772c5e71428810ae9ef2c08cbcc1a9b3758c52714ab9bd6948f3efa3a6d611`. Falhas que ainda ocorram depois de alterar o grafo, confirmação ou perda NG durante uma renegociação continuam sujeitas ao gate de restauração.
 
+### Falha de reescrita depois da aplicação do grafo
+
+Uma build descartável injetou erro após aplicar a geração 2, em reoferta válida que desativava a primeira seção e mantinha a segunda utilizável. A sonda mediu 10 pacotes por ponta antes da reoferta e zero nas portas originais após o erro. O vetor instalado caiu a zero, a reserva reteve uma vaga por direção e o DELETE esvaziou a lista. A sonda distingue essa interrupção da recusa antecipada por ausência de stream utilizável.
+
+Em `.worktrees/rtpengine-planner-source/rtpengine-codec-injected-after-apply`, o daemon da prova tem SHA-256 `344ea7200650e24fdfced4fd1b08b5256bccf9484160af7ef5931cbc2533b4d1` e o relatório `after-apply-rtp.json` tem SHA-256 `4c7116f18b9f53ee22e584b790e1619fba67cf5520761c3c61e9d220a713933e`. O injetor `inject-rewrite-after-apply.local.py` e a sonda `rewrite-after-apply-rtp-probe.local.py` estão em `.worktrees/rtpengine-planner-source`.
+
+Em outra build descartável, a injeção atingiu apenas a proposta com a primeira m-line em porta zero. Reaplicar os SDPs confirmados via NG na geração pendente recuperou os endpoints, as portas, os vetores e os 200 pacotes por ponta do ensaio de áudio. Durante a falha chegaram zero pacotes. Após a reaplicação, a sequência saltou 11 posições enquanto o timestamp avançou 160 amostras. Os tons passaram em 19 de 20 janelas nas duas pontas, contra 20 de 20 antes da falha. A recuperação observada ainda tem evidência de descontinuidade. Identidade dos descritores, aprendizado de endpoint, contextos por SSRC, perda do recibo e requisição iniciada pela perna oposta continuam pendentes.
+
+O relatório `rtpengine-codec-rewrite-replay/replay-rtp-continuity.json` tem SHA-256 `d2f1519114072e61a6e741f4c457855a96b63ae26512714c80c818468d2739ea`. O injetor `inject-rewrite-replay.local.py` e a sonda `replay-codec-rtp-continuity.local.py` estão em `.worktrees/rtpengine-planner-source`.
+
+### Estado do formatador SDP até a conclusão da reescrita
+
+`sdp_replace` trabalha com cópias temporárias para a versão da origem e o nome da sessão. A versão, o nome e o cache da saída são publicados no monólogo de destino após a reescrita concluir com sucesso. O teste nativo percorre o cabeçalho e provoca falha na associação da primeira m-line, depois de formatar o nome e a origem. O nome, a versão e o cache permanecem como estavam na entrada da função. Nos controles de sucesso, a primeira saída usa a versão corrente, a repetição normalizada mantém a versão e o incremento forçado avança uma unidade.
+
+Em contêiner Debian 13 amd64, passaram os 18 ensaios nativos com UBSan, a matriz NG, 12 chamadas SIPp de PCMA e PCMU ↔ G.729 e um re-INVITE TLS/SDES no modo padrão. O ensaio TLS autenticou e decifrou 200 pacotes SRTP por ponta antes do re-INVITE e recebeu 200 por ponta nas portas renegociadas. Os tons passaram em 20 de 20 janelas nas duas pernas em cada etapa e o teardown deixou a lista NG vazia. O controle de versão NG produziu `5, 5, 6` com o mesmo nome de sessão nas duas builds.
+
+Em `.worktrees/rtpengine-planner-source`, o daemon `rtpengine-codec-staged-sdp/rtpengine` tem SHA-256 `a3b269bfbee7253526d2df2ca8ffff890868988dc9e58853746bc72531a39d95`. O `test-transcode.log` tem SHA-256 `025c9b53a28bbfd2e504aaa91c2cf414c64ffb8924ac2a82cc960a3035f08e31` e a captura local `sdp-staged-tls-sdes-python313/call/call.pcap` tem SHA-256 `15259cb47a95615252a7eaf2d15980566b93a304f58a5c883075f4607c8bc70a`. A aplicação de metadados O/A pelo chamador começa antes de `sdp_replace`. A preparação do grafo anterior à publicação e o desfecho de geração continuam em desenvolvimento.
+
 ### Reserva de portas antes de alterar a mídia estabelecida
 
 O patch `12.5.1.31-prepare-reoffer-ports.patch` consulta os mapas RTP sem alterá-los e reserva os sockets necessários antes de aplicar o diálogo NG. O preparo cobre as pernas RTP existentes com família, interface e MIDs estáveis, sem ICE. A decisão de latch, wildcard, correspondência ou substituição usa o mesmo seletor do alocador. A preparação deriva transporte, direção e mux RTCP com as rotinas da aplicação e conserva a ordem do SDP.

@@ -1,0 +1,172 @@
+--- a/daemon/sdp.c
++++ b/daemon/sdp.c
+@@ -2919,41 +2919,24 @@
+ 	}
+ }
+ 
+-static void sdp_version_check(struct sdp_chopper *chop, sdp_sessions_q *sessions,
+-		struct call_monologue *monologue,
+-		struct sdp_session *session,
+-		unsigned int force_increase)
++static GString *sdp_version_check(struct sdp_chopper *chop, sdp_sessions_q *sessions,
++		sdp_origin *origin, const GString *last_out_sdp, unsigned int force_increase)
+ {
+-	/* We really expect only a single session here, but we treat all the same regardless,
+-	 * and use the same version number on all of them */
+-
+-	if (!monologue->session_last_sdp_orig)
+-		return;
+-	sdp_origin *origin = monologue->session_last_sdp_orig;
+-
+-	/* First update all versions to match our single version */
++	/* All SDP sessions use our local version. Compare the rendered SDP with
++	 * the previous one after normalizing that version. */
++	if (!origin)
++		return NULL;
+ 	sdp_version_replace(chop, sessions, origin);
+ 
+-	/* Now check if we need to change the version actually.
+-	 * The version change will be forced with the 'force_increase',
+-	 * and it gets incremented, regardless whether:
+-	 * - we have no previously stored SDP,
+-	 * - we have previous SDP and it's equal to the current one */
+-	if (!force_increase) {
+-		if (!monologue->last_out_sdp)
+-			goto dup;
+-		if (g_string_equal(monologue->last_out_sdp, chop->output))
+-			return;
+-	}
+-
+-	/* mismatch detected. increment version, update again, and store copy */
+-	origin->version_num++;
+-	sdp_version_replace(chop, sessions, origin);
+-	if (monologue->last_out_sdp)
+-		g_string_free(monologue->last_out_sdp, TRUE);
+-dup:
+-	monologue->last_out_sdp = g_string_new_len(chop->output->str, chop->output->len);
+-}
++	if (!force_increase && last_out_sdp && g_string_equal(last_out_sdp, chop->output))
++		return NULL;
++	if (force_increase || last_out_sdp) {
++		origin->version_num++;
++		sdp_version_replace(chop, sessions, origin);
++	}
++	return g_string_new_len(chop->output->str, chop->output->len);
++}
++
+ 
+ const char *sdp_get_sendrecv(struct call_media *media) {
+ 	if (MEDIA_ARESET2(media, SEND, RECV))
+@@ -3237,7 +3220,6 @@
+ 		struct call_monologue *monologue, sdp_ng_flags *flags)
+ {
+ 	struct sdp_session *session;
+-	struct sdp_session *first_session = NULL;
+ 	struct sdp_media *sdp_media;
+ 	struct call_media *call_media;
+ 	struct packet_stream *ps;
+@@ -3245,9 +3227,16 @@
+ 
+ 	unsigned int media_index = 0;
+ 
+-	/* select very first session for 'SDP version' multi-session handling */
+-	if (sessions->head)
+-		first_session = sessions->head->data;
++	/* Keep the last successful SDP state until the entire rewrite succeeds. */
++	sdp_origin staged_origin;
++	sdp_origin *origin = NULL;
++	if (monologue->session_last_sdp_orig) {
++		staged_origin = *monologue->session_last_sdp_orig;
++		origin = &staged_origin;
++	}
++	const char *session_name = monologue->sdp_session_name;
++	g_autofree char *new_session_name = NULL;
++	size_t new_session_name_len = 0;
+ 
+ 	/* for the usual SDP offer/answer there is only one SDP session though. */
+ 	for (__auto_type l = sessions->head; l; l = l->next) {
+@@ -3275,23 +3264,23 @@
+ 		err = "error while processing o= line";
+ 
+ 		/* replace username */
+-		if (monologue->session_last_sdp_orig &&
++		if (origin &&
+ 			(flags->replace_username || flags->replace_origin_full))
+ 		{
+ 			/* make sure the username field in the o= line always remains the same
+ 			* in all SDPs going to a particular endpoint */
+ 			if (copy_up_to(chop, &session->origin.username))
+ 				goto error;
+-			chopper_append_str(chop, &monologue->session_last_sdp_orig->username);
++			chopper_append_str(chop, &origin->username);
+ 			if (skip_over(chop, &session->origin.username))
+ 				goto error;
+ 		}
+ 
+ 		/* replace session id */
+-		if (monologue->session_last_sdp_orig && flags->replace_origin_full) {
++		if (origin && flags->replace_origin_full) {
+ 			if (copy_up_to(chop, &session->origin.session_id))
+ 				goto error;
+-			chopper_append_str(chop, &monologue->session_last_sdp_orig->session_id);
++			chopper_append_str(chop, &origin->session_id);
+ 			if (skip_over(chop, &session->origin.session_id))
+ 				goto error;
+ 		}
+@@ -3302,10 +3291,10 @@
+ 		/* record position of o= line and init SDP version */
+ 		session->origin.version_output_pos = chop->output->len;
+ 		/* TODO: should we just go to 128bit length? */
+-		if (monologue->session_last_sdp_orig &&
+-			monologue->session_last_sdp_orig->version_num == ULLONG_MAX)
++		if (origin &&
++			origin->version_num == ULLONG_MAX)
+ 		{
+-			monologue->session_last_sdp_orig->version_num = (unsigned int)ssl_random();
++			origin->version_num = (unsigned int)ssl_random();
+ 		}
+ 
+ 		/* replace origin's network addr */
+@@ -3318,13 +3307,14 @@
+ 		}
+ 
+ 		err = "error while processing s= line";
+-		if (!monologue->sdp_session_name)
+-			monologue->sdp_session_name = call_strdup_len(monologue->call, session->session_name.s,
+-					session->session_name.len);
+-		else if (flags->replace_sess_name) {
++		if (!session_name) {
++			new_session_name_len = session->session_name.len;
++			new_session_name = g_strndup(session->session_name.s, new_session_name_len);
++			session_name = new_session_name;
++		} else if (flags->replace_sess_name) {
+ 			if (copy_up_to(chop, &session->session_name))
+ 				goto error;
+-			chopper_append_c(chop, monologue->sdp_session_name);
++			chopper_append_c(chop, session_name);
+ 			if (skip_over(chop, &session->session_name))
+ 				goto error;
+ 		}
+@@ -3444,8 +3434,20 @@
+ 	* - if the force_inc_sdp_ver (force-increment-sdp-ver) flag is set additionally to replace_sdp_version,
+ 	*    which forces version increase regardless changes in the SDP information.
+ 	*/
+-	if (flags->replace_sdp_version || flags->replace_origin_full)
+-		sdp_version_check(chop, sessions, monologue, first_session, flags->force_inc_sdp_ver);
++	if (flags->replace_sdp_version || flags->replace_origin_full) {
++		GString *next_sdp = sdp_version_check(chop, sessions, origin,
++				monologue->last_out_sdp, flags->force_inc_sdp_ver);
++		if (next_sdp) {
++			if (monologue->last_out_sdp)
++				g_string_free(monologue->last_out_sdp, TRUE);
++			monologue->last_out_sdp = next_sdp;
++		}
++	}
++	if (origin)
++		monologue->session_last_sdp_orig->version_num = origin->version_num;
++	if (new_session_name)
++		monologue->sdp_session_name = call_strdup_len(monologue->call, new_session_name,
++				new_session_name_len);
+ 
+ 	return 0;
+ 
