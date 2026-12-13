@@ -1,0 +1,642 @@
+--- /dev/null
++++ b/modules/rtpengine/rtpengine_direction.h
+@@ -0,0 +1,30 @@
++#ifndef _RTPENGINE_DIRECTION_H_
++#define _RTPENGINE_DIRECTION_H_
++
++#include "../../str.h"
++
++struct rtp_relay_server;
++
++enum rtpe_direction_op {
++	RTPE_DIRECTION_PREPARE,
++	RTPE_DIRECTION_COMMIT,
++	RTPE_DIRECTION_ABORT,
++};
++
++enum rtpe_direction_result {
++	RTPE_DIRECTION_UNKNOWN = -2,
++	RTPE_DIRECTION_REJECTED = -1,
++	RTPE_DIRECTION_CONFIRMED = 1,
++};
++
++#define RTPE_DIRECTION_REPLACE_ORIGIN 1U
++#define RTPE_DIRECTION_REPLACE_CONNECTION 2U
++
++/* from/to are in the orientation of the offer for every operation.
++ * SDP is output in pkg memory for a confirmed prepare or commit. */
++typedef int (*rtpe_direction_v1_f)(enum rtpe_direction_op,
++		struct rtp_relay_server *, const str *call_id, const str *from, const str *to,
++		long long generation, unsigned int replace_flags, const str *input, str *output);
++
++#endif
++
+--- a/modules/rtpengine/rtpengine.c
++++ b/modules/rtpengine/rtpengine.c
+@@ -80,6 +80,7 @@
+ #include "../../lib/cJSON.h"
+ #include "../dialog/dlg_load.h"
+ #include "../rtp_relay/rtp_relay.h"
++#include "rtpengine_direction.h"
+ #include "../tm/tm_load.h"
+ #include "rtpengine.h"
+ #include "rtpengine_funcs.h"
+@@ -473,7 +474,11 @@
+ 		{0, 0, {{0, 0, 0}}}
+ };
+ 
++static int rtpe_direction_v1(enum rtpe_direction_op, struct rtp_relay_server *,
++		const str *, const str *, const str *, long long, unsigned int, const str *, str *);
++
+ static const cmd_export_t cmds[] = {
++	{"rtpengine_direction_v1", (cmd_function)rtpe_direction_v1, {{0,0,0}}, 0},
+ 	{"rtpengine_use_set", (cmd_function)set_rtpengine_set_f, {
+ 		{CMD_PARAM_INT, fixup_set_id, fixup_free_set_id}, {0,0,0}},
+ 		ALL_ROUTES},
+@@ -5063,6 +5068,92 @@
+ }
+ 
+ 
++static int rtpe_direction_v1(enum rtpe_direction_op op, struct rtp_relay_server *server,
++		const str *call_id, const str *from, const str *to, long long generation,
++		unsigned int replace_flags, const str *input, str *output)
++{
++	static const char *commands[] = { "offer", "answer", "codec abort" };
++	static const char *phases[] = { "prepared", "committed", "aborted" };
++	bencode_buffer_t buffer;
++	bencode_item_t *dict, *replace, *response;
++	struct rtpe_set *set;
++	struct rtpe_node *node;
++	unsigned int admin_until;
++	char *wire;
++	str sdp;
++	int len, result = RTPE_DIRECTION_UNKNOWN;
++
++	if ((unsigned int)op >= sizeof(commands) / sizeof(commands[0]) ||
++			!server->node.len || !call_id->len || !from->len || !to->len || generation <= 0 ||
++			(op != RTPE_DIRECTION_ABORT && (!input || !input->len || !output)))
++		return RTPE_DIRECTION_REJECTED;
++
++	if (bencode_buffer_init(&buffer))
++		return result;
++	dict = bencode_dictionary(&buffer);
++	if (!dict || !bencode_dictionary_add_string(dict, "command", commands[op]) ||
++			!bencode_dictionary_add_str(dict, "call-id", call_id) ||
++			!bencode_dictionary_add_str(dict, "from-tag", from) ||
++			!bencode_dictionary_add_str(dict, "to-tag", to) ||
++			!bencode_dictionary_add_integer(dict, "codec-transaction", generation))
++		goto done;
++	if (op != RTPE_DIRECTION_ABORT) {
++		if (!bencode_dictionary_add_integer(dict, "codec-final", op == RTPE_DIRECTION_COMMIT) ||
++				!bencode_dictionary_add_str(dict, "sdp", input))
++			goto done;
++		if (replace_flags) {
++			replace = bencode_dictionary_add_list(dict, "replace");
++			if (!replace || ((replace_flags & RTPE_DIRECTION_REPLACE_ORIGIN) &&
++						!bencode_list_add_string(replace, "origin")) ||
++					((replace_flags & RTPE_DIRECTION_REPLACE_CONNECTION) &&
++						!bencode_list_add_string(replace, "session-connection")))
++				goto done;
++		}
++	}
++	if (op == RTPE_DIRECTION_PREPARE && !bencode_dictionary_add_integer(dict, "codec-defer", 1))
++		goto done;
++
++	/* An established generation may only be recovered at its original node. */
++	RTPE_START_READ();
++	set = select_rtpe_set(server->set);
++	if (!set || !set->rn_first || set->rn_first->rn_next ||
++			(my_version != *list_version && update_rtpengines(0) < 0))
++		goto unlock;
++	node = lookup_rtpe_node(set, &server->node);
++	if (!node)
++		goto unlock;
++	admin_until = __atomic_load_n(&node->rn_admin_recheck_ticks, __ATOMIC_ACQUIRE);
++	if ((node->rn_flags & RTPE_TEARDOWN_NODE) ||
++			admin_until == MI_MAX_RECHECK_TICKS || admin_until > get_ticks())
++		goto unlock;
++	wire = send_rtpe_command(node, dict, &len);
++	if (!wire || !(response = bencode_decode_expect(&buffer, wire, len, BENCODE_DICTIONARY)))
++		goto unlock;
++	if (!bencode_dictionary_get_strcmp(response, "result", "error")) {
++		result = RTPE_DIRECTION_REJECTED;
++		goto unlock;
++	}
++	if (bencode_dictionary_get_strcmp(response, "result", "ok") ||
++			bencode_dictionary_get_integer(response, "codec-transaction", 0) != generation ||
++			bencode_dictionary_get_integer(response, "codec-final", -1) != (op == RTPE_DIRECTION_COMMIT) ||
++			bencode_dictionary_get_strcmp(response, "codec-phase", phases[op]))
++		goto unlock;
++	if (op == RTPE_DIRECTION_ABORT) {
++		if (bencode_dictionary_get(response, "sdp"))
++			goto unlock;
++	} else if (!bencode_dictionary_get_str(response, "sdp", &sdp) || !sdp.len ||
++			pkg_str_dup(output, &sdp) < 0) {
++		goto unlock;
++	}
++	result = RTPE_DIRECTION_CONFIRMED;
++unlock:
++	RTPE_STOP_READ();
++done:
++	bencode_buffer_free(&buffer);
++	return result;
++}
++
++
+ static int fill_rtpengine_node(struct rtp_relay_server *server,
+ 		str *s)
+ {
+--- a/modules/rtp_relay/rtp_relay.c
++++ b/modules/rtp_relay/rtp_relay.c
+@@ -121,9 +121,11 @@
+ char *rtp_relay_route_copy_delete_name = "rtp_relay_copy_delete";
+ 
+ int rtp_relay_codec_transactions;
++int rtp_relay_codec_deferred_reoffers;
+ 
+ static const param_export_t mod_params[] = {
+ 	{"codec_transactions", INT_PARAM, &rtp_relay_codec_transactions},
++	{"codec_deferred_reoffers", INT_PARAM, &rtp_relay_codec_deferred_reoffers},
+ 	{"route_offer",       STR_PARAM, &rtp_relay_route_offer_name},
+ 	{"route_answer",      STR_PARAM, &rtp_relay_route_answer_name},
+ 	{"route_delete",      STR_PARAM, &rtp_relay_route_delete_name},
+--- a/modules/rtp_relay/rtp_relay_ctx.h
++++ b/modules/rtp_relay/rtp_relay_ctx.h
+@@ -112,6 +112,17 @@
+ 	struct list_head list;
+ 	struct rtp_relay_leg *legs[2];
+ 	long long codec_generation;
++};
++
++struct rtp_relay_deferred_offer {
++	long long generation;
++	unsigned int in_hash, in_label, out_hash, out_label;
++	int leg;
++	unsigned int replace_flags[2];
++	int provisional_answer;
++	int aborting;
++	int committing;
++	int committed;
+ };
+ 
+ struct rtp_relay_ctx {
+@@ -131,6 +142,10 @@
+ 	unsigned int codec_invite_hash;
+ 	unsigned int codec_invite_label;
+ 	str codec_provisional_sdp;
++	long long codec_reoffer_sequence;
++	int codec_reoffer_ended;
++	struct rtp_relay_deferred_offer codec_reoffer;
++	struct rtp_relay_deferred_offer codec_reoffer_terminal;
+ 	gen_lock_t lock;
+ 	unsigned int state;
+ 	struct rtp_relay_sess *established;
+@@ -195,6 +210,7 @@
+ 	} while (0);
+ 
+ extern int rtp_relay_codec_transactions;
++extern int rtp_relay_codec_deferred_reoffers;
+ extern char *rtp_relay_route_offer_name;
+ extern char *rtp_relay_route_answer_name;
+ extern char *rtp_relay_route_delete_name;
+--- a/modules/rtp_relay/rtp_relay_ctx.c
++++ b/modules/rtp_relay/rtp_relay_ctx.c
+@@ -20,6 +20,8 @@
+ 
+ #include "rtp_relay_ctx.h"
+ #include "rtp_relay_load.h"
++#include "../rtpengine/rtpengine_direction.h"
++#include <limits.h>
+ #include "../../mem/shm_mem.h"
+ #include "../tm/tm_load.h"
+ #include "../dialog/dlg_load.h"
+@@ -35,6 +37,9 @@
+ static struct tm_binds rtp_relay_tmb;
+ static struct dlg_binds rtp_relay_dlg;
+ static int rtp_relay_tm_ctx_idx = -1;
++static int rtp_relay_deferred_tm_idx = -1;
++static rtpe_direction_v1_f rtp_relay_direction;
++static str rtpengine_provider_name = str_init("rtpengine");
+ static int rtp_relay_dlg_ctx_idx = -1;
+ static int rtp_relay_b2b_ctx_idx = -1;
+ static int rtp_relay_ctx_idx = -1;
+@@ -365,6 +370,9 @@
+ 		/* Relay transports may already be destroyed in the attendant. */
+ 		if (!rtp_relay_shutting_down)
+ 			rtp_relay_delete_ctx(ctx, ctx->established, RTP_RELAY_CALLER);
++		ctx->codec_reoffer_ended = 1;
++		ctx->codec_reoffer = (struct rtp_relay_deferred_offer){0};
++		ctx->codec_reoffer_terminal = (struct rtp_relay_deferred_offer){0};
+ 		RTP_RELAY_CTX_UNLOCK(ctx);
+ 		lock_start_write(rtp_relay_contexts_lock);
+ 		list_del(&ctx->list);
+@@ -407,6 +415,346 @@
+ 	}
+ 	return NULL;
+ }
++
++static int rtp_relay_replace_body(struct sip_msg *, str *);
++
++struct rtp_relay_deferred_callback {
++	struct rtp_relay_ctx *ctx;
++	unsigned int in_hash;
++	unsigned int in_label;
++	int leg;
++};
++
++static int deferred_reoffer_enabled(const struct rtp_relay_ctx *ctx)
++{
++	return rtp_relay_codec_deferred_reoffers && rtp_relay_ctx_b2b(ctx) && ctx->established;
++}
++
++static int deferred_incoming_matches(const struct rtp_relay_deferred_offer *offer, const struct cell *t)
++{
++	return offer->generation && offer->in_hash == t->hash_index && offer->in_label == t->label;
++}
++
++static int deferred_send(struct rtp_relay_ctx *ctx, const struct rtp_relay_deferred_offer *offer,
++		enum rtpe_direction_op op, const str *input, str *output)
++{
++	struct rtp_relay_sess *sess = ctx->established;
++	const str *id = ctx->callid.len ? &ctx->callid : &ctx->dlg_callid;
++	const str *from = offer->leg == RTP_RELAY_CALLER ? &ctx->from_tag : &ctx->to_tag;
++	const str *to = offer->leg == RTP_RELAY_CALLER ? &ctx->to_tag : &ctx->from_tag;
++	int rc;
++
++	if (!sess || !sess->relay || !str_match(&sess->relay->name, &rtpengine_provider_name))
++		return RTPE_DIRECTION_REJECTED;
++	rc = rtp_relay_direction(op, &sess->server, id, from, to, offer->generation,
++			op == RTPE_DIRECTION_ABORT ? 0 : offer->replace_flags[
++				op == RTPE_DIRECTION_COMMIT ? RTP_RELAY_PEER(offer->leg) : offer->leg],
++			input, output);
++	if (rc == RTPE_DIRECTION_UNKNOWN)
++		rc = rtp_relay_direction(op, &sess->server, id, from, to, offer->generation,
++			op == RTPE_DIRECTION_ABORT ? 0 : offer->replace_flags[
++				op == RTPE_DIRECTION_COMMIT ? RTP_RELAY_PEER(offer->leg) : offer->leg],
++			input, output);
++	return rc;
++}
++
++static int deferred_replace_options(const str *flags, unsigned int *replace_flags)
++{
++	static str origin = str_init("replace-origin");
++	static str connection = str_init("replace-session-connection");
++	str token;
++	char *cursor;
++
++	for (cursor = flags->s; flags->len && cursor < flags->s + flags->len;) {
++		if (*cursor == ' ' || *cursor == '\t') {
++			cursor++;
++			continue;
++		}
++		token.s = cursor;
++		while (cursor < flags->s + flags->len && *cursor != ' ' && *cursor != '\t')
++			cursor++;
++		token.len = cursor - token.s;
++		if (str_match(&token, &origin))
++			*replace_flags |= RTPE_DIRECTION_REPLACE_ORIGIN;
++		else if (str_match(&token, &connection))
++			*replace_flags |= RTPE_DIRECTION_REPLACE_CONNECTION;
++		else
++			return -1;
++	}
++	return 0;
++}
++
++/* Only the media policy represented by this wire contract may use the pilot. */
++static int deferred_relay_options(struct rtp_relay_ctx *ctx, struct rtp_relay_sess *sess,
++		unsigned int replace_flags[2])
++{
++	static str profile = str_init("RTP/AVP");
++	int leg, field;
++
++	replace_flags[RTP_RELAY_CALLER] = 0;
++	if (deferred_replace_options(&ctx->flags, &replace_flags[RTP_RELAY_CALLER]) < 0)
++		return -1;
++	replace_flags[RTP_RELAY_CALLEE] = replace_flags[RTP_RELAY_CALLER];
++	for (leg = RTP_RELAY_CALLER; leg <= RTP_RELAY_CALLEE; leg++) {
++		if (!sess->legs[leg] || rtp_leg_disabled(sess->legs[leg]))
++			return -1;
++		for (field = RTP_RELAY_FLAGS_FIRST; field < RTP_RELAY_FLAGS_DELETE; field++) {
++			str *flag = &sess->legs[leg]->flags[field];
++			if (!flag->len)
++				continue;
++			if (field == RTP_RELAY_FLAGS_SELF || field == RTP_RELAY_FLAGS_PEER) {
++				int emitter = field == RTP_RELAY_FLAGS_SELF ? leg : RTP_RELAY_PEER(leg);
++				if (deferred_replace_options(flag, &replace_flags[emitter]) < 0)
++					return -1;
++			} else if (field != RTP_RELAY_FLAGS_TYPE || !str_match(flag, &profile)) {
++				return -1;
++			}
++		}
++	}
++	return 0;
++}
++
++static void deferred_settle(struct rtp_relay_ctx *ctx, int committed)
++{
++	ctx->codec_reoffer.committed = committed;
++	ctx->codec_reoffer_terminal = ctx->codec_reoffer;
++	ctx->codec_reoffer = (struct rtp_relay_deferred_offer){0};
++	shm_str_clean(&ctx->b2b_proposed);
++}
++
++/* Only a correlated, still-unconfirmed reoffer may be aborted. A failed
++ * response leaves the generation available for the other TM callback. */
++static void deferred_abort_locked(struct rtp_relay_ctx *ctx)
++{
++	if (!ctx->codec_reoffer.generation || ctx->codec_reoffer.committing)
++		return;
++	ctx->codec_reoffer.aborting = 1;
++	if (deferred_send(ctx, &ctx->codec_reoffer, RTPE_DIRECTION_ABORT, NULL, NULL)
++			== RTPE_DIRECTION_CONFIRMED)
++		deferred_settle(ctx, 0);
++	else
++		LM_ERR("could not confirm deferred media abort\n");
++}
++
++static int deferred_local_reply(struct rtp_relay_ctx *ctx, struct cell *t,
++		struct tmcb_params *ps, struct sip_msg *msg, const str *body)
++{
++	struct rtp_relay_deferred_offer *offer;
++	struct lump_rpl *lump;
++	str output = STR_NULL, retained = STR_NULL;
++	int leg, replay;
++	unsigned int replace_flags[2];
++
++	RTP_RELAY_CTX_LOCK(ctx);
++	offer = &ctx->codec_reoffer;
++	replay = !deferred_incoming_matches(offer, t);
++	if (replay) {
++		offer = &ctx->codec_reoffer_terminal;
++		if (!deferred_incoming_matches(offer, t)) {
++			RTP_RELAY_CTX_UNLOCK(ctx);
++			return 0;
++		}
++	}
++	if (ps->code >= 300) {
++		if (!replay)
++			deferred_abort_locked(ctx);
++		goto handled;
++	}
++	if (ps->code < 200) {
++		if (body && body->len) {
++			if (!replay)
++				offer->provisional_answer = 1;
++			msg->msg_flags |= FL_TM_LOCAL_ANSWER_BLOCKED;
++		}
++		goto handled;
++	}
++	lump = body && body->len ? get_lump_rpl(msg, LUMP_RPL_BODY) : NULL;
++	if (!lump || (replay && !offer->committed) || ctx->codec_reoffer_ended ||
++			(!replay && (offer->provisional_answer || offer->aborting || !ctx->established ||
++				deferred_relay_options(ctx, ctx->established, replace_flags) < 0 ||
++				memcmp(replace_flags, offer->replace_flags, sizeof replace_flags)))) {
++		if (!replay)
++			deferred_abort_locked(ctx);
++		goto failed;
++	}
++	leg = RTP_RELAY_PEER(offer->leg);
++	if (replay) {
++		if (str_strcmp(&ctx->b2b_sdp[leg], body))
++			goto failed;
++	} else {
++		/* Reserve the committed input SDP before advancing the RTP graph. */
++		if (shm_str_sync(&retained, body) < 0) {
++			deferred_abort_locked(ctx);
++			goto failed;
++		}
++		offer->committing = 1;
++	}
++	if (deferred_send(ctx, offer, RTPE_DIRECTION_COMMIT, body, &output) != RTPE_DIRECTION_CONFIRMED)
++		goto failed;
++	replace_lump_rpl(lump, output.s, output.len, LUMP_RPL_NODUP);
++	if (!replay) {
++		shm_str_clean(&ctx->b2b_sdp[leg]);
++		ctx->b2b_sdp[leg] = retained;
++		shm_str_clean(&ctx->b2b_sdp[offer->leg]);
++		ctx->b2b_sdp[offer->leg] = ctx->b2b_proposed;
++		ctx->b2b_proposed = (str)STR_NULL;
++		ctx->b2b_offer_leg = offer->leg;
++		deferred_settle(ctx, 1);
++	}
++	goto handled;
++
++failed:
++	shm_str_clean(&retained);
++	LM_ERR("could not confirm deferred media answer\n");
++	msg->msg_flags |= FL_TM_LOCAL_ANSWER_BLOCKED;
++handled:
++	RTP_RELAY_CTX_UNLOCK(ctx);
++	return 1;
++}
++
++static void deferred_callback_free(void *param)
++{
++	struct rtp_relay_deferred_callback *cb = param;
++	rtp_relay_ctx_release(cb->ctx);
++	shm_free(cb);
++}
++
++static void deferred_out_reply(struct cell *t, int type, struct tmcb_params *ps)
++{
++	struct rtp_relay_deferred_callback *cb = *ps->param;
++	struct rtp_relay_ctx *ctx = cb->ctx;
++
++	if (!ps->rpl)
++		return;
++	RTP_RELAY_CTX_LOCK(ctx);
++	if (ctx->codec_reoffer.generation && ctx->codec_reoffer.out_hash == t->hash_index &&
++			ctx->codec_reoffer.out_label == t->label) {
++		if (ps->rpl == FAKED_REPLY || ps->rpl->REPLY_STATUS >= 300)
++			deferred_abort_locked(ctx);
++		else if (ps->rpl->REPLY_STATUS < 200) {
++			const str *body = get_body_part(ps->rpl, TYPE_APPLICATION, SUBTYPE_SDP);
++			if (body && body->len)
++				ctx->codec_reoffer.provisional_answer = 1;
++		}
++	}
++	RTP_RELAY_CTX_UNLOCK(ctx);
++}
++
++static void deferred_out_request(struct cell *t, int type, struct tmcb_params *ps)
++{
++	struct rtp_relay_deferred_callback *cb = *ps->param;
++	struct rtp_relay_ctx *ctx = cb->ctx;
++	struct rtp_relay_sess *sess;
++	struct rtp_relay_leg *peer;
++	struct sip_msg *request = ps->req;
++	str *body = get_body_part(request, TYPE_APPLICATION, SUBTYPE_SDP);
++	str output = STR_NULL;
++	int rc;
++	unsigned int replace_flags[2];
++
++	if (!body || !body->len || parse_headers(request, HDR_TO_F, 0) < 0 ||
++			!request->to || parse_to_header(request) < 0)
++		goto failed;
++	RTP_RELAY_CTX_LOCK(ctx);
++	sess = ctx->established;
++	peer = sess ? sess->legs[RTP_RELAY_PEER(cb->leg)] : NULL;
++	if (ctx->codec_reoffer.aborting)
++		deferred_abort_locked(ctx);
++	if (!peer || ctx->codec_reoffer_ended || deferred_relay_options(ctx, sess, replace_flags) < 0 ||
++			!str_match(&peer->tag, &get_to(request)->tag_value) ||
++			ctx->codec_reoffer.generation || ctx->b2b_proposed.len ||
++			!ctx->codec_generation || ctx->codec_reoffer_sequence == LLONG_MAX)
++		goto unlock;
++
++	/* REQUEST_OUT owns cb until this TM cell is freed. */
++	if (rtp_relay_tmb.register_tmcb(request, t, TMCB_LOCAL_COMPLETED|TMCB_LOCAL_RESPONSE_OUT,
++			deferred_out_reply, cb, NULL) != 1)
++		goto unlock;
++	if (shm_str_sync(&ctx->b2b_proposed, body) < 0)
++		goto unlock;
++	if (ctx->codec_reoffer_sequence < ctx->codec_generation)
++		ctx->codec_reoffer_sequence = ctx->codec_generation;
++	ctx->codec_reoffer = (struct rtp_relay_deferred_offer){
++		.generation = ++ctx->codec_reoffer_sequence,
++		.in_hash = cb->in_hash, .in_label = cb->in_label,
++		.out_hash = t->hash_index, .out_label = t->label, .leg = cb->leg,
++		.replace_flags = {replace_flags[RTP_RELAY_CALLER], replace_flags[RTP_RELAY_CALLEE]},
++	};
++
++	rc = deferred_send(ctx, &ctx->codec_reoffer, RTPE_DIRECTION_PREPARE, body, &output);
++	if (rc == RTPE_DIRECTION_REJECTED) {
++		deferred_settle(ctx, 0);
++		goto unlock;
++	}
++	if (rc != RTPE_DIRECTION_CONFIRMED) {
++		deferred_abort_locked(ctx);
++		goto unlock;
++	}
++	if (rtp_relay_replace_body(request, &output) < 0) {
++		pkg_free(output.s);
++		deferred_abort_locked(ctx);
++		goto unlock;
++	}
++	RTP_RELAY_CTX_UNLOCK(ctx);
++	return;
++
++unlock:
++	RTP_RELAY_CTX_UNLOCK(ctx);
++failed:
++	request->msg_flags |= FL_TM_LOCAL_BLOCKED;
++}
++
++static void deferred_register_out(struct rtp_relay_ctx *ctx, struct cell *out, struct sip_msg *msg)
++{
++	struct rtp_relay_deferred_callback *cb;
++	struct cell *in = rtp_relay_tmb.t_gett();
++	int leg;
++
++	/* LOCAL_TRANS_NEW runs before TM makes the outgoing transaction current. */
++	if (!in || in == T_UNDEFINED || in == out || RTP_RELAY_GET_TM_CTX(in) != ctx)
++		goto failed;
++	leg = rtp_relay_tmb.t_ctx_get_int(in, rtp_relay_deferred_tm_idx);
++	if (leg != RTP_RELAY_CALLER + 1 && leg != RTP_RELAY_CALLEE + 1)
++		goto failed;
++	cb = shm_malloc(sizeof *cb);
++	if (!cb)
++		goto failed;
++	*cb = (struct rtp_relay_deferred_callback){
++		.ctx = ctx, .in_hash = in->hash_index, .in_label = in->label, .leg = leg - 1,
++	};
++	RTP_RELAY_CTX_REF(ctx);
++	if (rtp_relay_tmb.register_tmcb(msg, out, TMCB_LOCAL_REQUEST_OUT,
++			deferred_out_request, cb, deferred_callback_free) == 1)
++		return;
++	deferred_callback_free(cb);
++failed:
++	out->flags |= T_BLOCK_LOCAL_REQUEST_FLAG;
++}
++
++static void deferred_mark_incoming(struct rtp_relay_ctx *ctx, struct cell *t, struct sip_msg *msg)
++{
++	struct rtp_relay_sess *sess;
++	const str *tag;
++	int leg;
++
++	if (!t || t == T_UNDEFINED || msg->REQ_METHOD != METHOD_INVITE ||
++			parse_headers(msg, HDR_FROM_F|HDR_TO_F, 0) < 0 || !msg->from || !msg->to ||
++			parse_from_header(msg) < 0 || parse_to_header(msg) < 0 || !get_to(msg)->tag_value.len)
++		return;
++	tag = &get_from(msg)->tag_value;
++	RTP_RELAY_CTX_LOCK(ctx);
++	sess = ctx->established;
++	if (sess) {
++		for (leg = RTP_RELAY_CALLER; leg <= RTP_RELAY_CALLEE; leg++) {
++			if (sess->legs[leg] && str_match(&sess->legs[leg]->tag, tag)) {
++				rtp_relay_tmb.t_ctx_put_int(t, rtp_relay_deferred_tm_idx, leg + 1);
++				break;
++			}
++		}
++	}
++	RTP_RELAY_CTX_UNLOCK(ctx);
++}
++
+ 
+ static void rtp_relay_b2b_local_reply(struct cell* t, int type,
+ 		struct tmcb_params *ps)
+@@ -427,6 +775,8 @@
+ 
+ 	ctx = (*ps->param);
+ 	msg = ps->req;
++	if (msg && deferred_reoffer_enabled(ctx) && deferred_local_reply(ctx, t, ps, msg, body))
++		return;
+ 	codec_mode = rtp_relay_codec_transactions && rtp_relay_ctx_b2b(ctx);
+ 	if (codec_mode) {
+ 		int owner;
+@@ -582,6 +932,8 @@
+ 			rtp_relay_ctx_release)!=1) {
+ 		LM_ERR("could not register locally reply callback\n");
+ 		RTP_RELAY_CTX_UNREF(ctx);
++	} else if (deferred_reoffer_enabled(ctx)) {
++		deferred_mark_incoming(ctx, t, ps->req);
+ 	} else if (rtp_relay_codec_transactions && t && t != T_UNDEFINED &&
+ 			ps->req->REQ_METHOD == METHOD_INVITE &&
+ 			parse_headers(ps->req, HDR_TO_F, 0) >= 0 && ps->req->to &&
+@@ -1035,6 +1387,10 @@
+ 	 * cannot do that now, since we don't know if it is an initial request, or
+ 	 * an in-dialog one */
+ 	rtp_relay_b2b_branch_computed = 0;
++	if (ps->code == METHOD_INVITE && deferred_reoffer_enabled(ctx)) {
++		deferred_register_out(ctx, t, ps->req);
++		return;
++	}
+ 
+ 	RTP_RELAY_CTX_REF(ctx);
+ 	/* we have an existing RTP context - engage REQUEST OUT */
+@@ -1368,6 +1724,14 @@
+ 
+ 	INIT_LIST_HEAD(rtp_relay_contexts);
+ 	rtp_relay_tm_ctx_idx = rtp_relay_tmb.t_ctx_register_ptr(rtp_relay_ctx_release);
++	if (rtp_relay_codec_deferred_reoffers) {
++		rtp_relay_direction = (rtpe_direction_v1_f)find_export("rtpengine_direction_v1", 0);
++		rtp_relay_deferred_tm_idx = rtp_relay_tmb.t_ctx_register_int(NULL);
++		if (!rtp_relay_codec_transactions || !rtp_relay_direction || rtp_relay_deferred_tm_idx < 0) {
++			LM_ERR("deferred codec reoffers require codec_transactions and the RTPengine provider\n");
++			return -1;
++		}
++	}
+ 	/* register a routine to move the pointer in tm when the transaction
+ 	 * is created! */
+ 	if (rtp_relay_tmb.register_tmcb(0, 0, TMCB_REQUEST_IN, rtp_relay_reqin, 0, 0)<=0) {
+@@ -1665,6 +2029,8 @@
+ 		ctx->codec_aborting = 1;
+ 		info->flags |= RTP_RELAY_SESS_PENDING_CODEC_DELETE;
+ 	}
++	if (ctx->codec_reoffer_sequence && ctx->established == sess)
++		info->flags |= RTP_RELAY_SESS_PENDING_CODEC_DELETE;
+ 	ret = sess->relay->funcs.delete(info, &sess->server,
+ 			(ctx && ctx->delete.s?&ctx->flags:NULL),
+ 			RTP_RELAY_FLAGS(leg, RTP_RELAY_FLAGS_DELETE));
+@@ -1813,7 +2179,8 @@
+ 		info.callid = &ctx->dlg_callid;
+ 	info.to_tag = &ctx->to_tag;
+ 	info.branch = RTP_RELAY_ALL_BRANCHES /* sess->index, but we need to remove everything */;
+-	rtp_relay_delete(&info, ctx, sess, leg);
++	if (rtp_relay_delete(&info, ctx, sess, leg) < 0 && ctx->codec_reoffer_sequence)
++		LM_ERR("could not remove RTP session after deferred reoffer\n");
+ }
+ 
+ static int rtp_relay_indlg_get_type(struct sip_msg *msg,

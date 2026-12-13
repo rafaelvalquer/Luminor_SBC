@@ -166,9 +166,19 @@ def check(side):
         assert resumed.get("codec-phase") == "committed", resumed
         assert rtp_ports() == (ports, reservation)
         pump(endpoints, ports, progress, received, start=FRAMES + 1, end=FRAMES + 11)
+        unseen_abort = {"command": "codec abort", "call-id": CALL, "from-tag": TAGS[side],
+                        "to-tag": TAGS[1 - side], "codec-transaction": 5}
+        rejected = exchange({**unseen_abort, "to-tag": "unrelated"})
+        assert "error-reason" in rejected, rejected
+        discarded = exchange(unseen_abort)
+        assert discarded.get("codec-phase") == "aborted" and exchange(unseen_abort) == discarded, discarded
+        delayed = exchange({**signal("offer", 5, side=side, direction="sendonly"), "codec-defer": 1})
+        assert "error-reason" in delayed, delayed
+        assert rtp_ports() == (ports, reservation)
+        pump(endpoints, ports, progress, received, start=FRAMES + 11, end=FRAMES + 21)
 
     check_rtcp(ports)
-    pending = exchange({**signal("offer", 5, side=side, direction="sendonly"), "codec-defer": 1})
+    pending = exchange({**signal("offer", 6, side=side, direction="sendonly"), "codec-defer": 1})
     assert pending.get("codec-phase") == "prepared", pending
     reply = exchange({"command": "delete", "call-id": CALL, "delete delay": 0})
     assert reply["result"] == "ok" and request("list")["calls"] == [], reply
@@ -179,6 +189,7 @@ def check(side):
         "pending_accept": range(76, 96),
         "after_final": range(104, 144),
         "after_resume": range(FRAMES + 1, FRAMES + 11),
+        "after_abort_before_prepare": range(FRAMES + 11, FRAMES + 21),
     }
     counts = {name: [len(set(sequences) & side) for side in received] for name, sequences in windows.items()}
     assert counts == {
@@ -188,6 +199,7 @@ def check(side):
         "pending_accept": [20, 20],
         "after_final": [40, 0] if side else [0, 40],
         "after_resume": [10, 10],
+        "after_abort_before_prepare": [10, 10],
     }, counts
     print(json.dumps({"rtp_by_window": counts, "ports": ports, "calls_remaining": 0,
                       "cached_offer_and_final_replies": True, "fresh_cookie_offer_abort_and_final_match": True,

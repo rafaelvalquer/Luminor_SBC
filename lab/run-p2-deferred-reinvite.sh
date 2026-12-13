@@ -1,0 +1,75 @@
+#!/usr/bin/env bash
+# Re-INVITE continuity with real SIP/NG/RTP and isolated userspace relay.
+set -euo pipefail
+
+[[ $# -ge 4 && $# -le 5 ]]
+modules=$(realpath -e -- "$1")
+engine=$(realpath -e -- "$2")
+out=$(realpath -m -- "$3")
+mode=$4
+[[ $mode == deferred || $mode == legacy ]]
+snippet=${5:-}
+if [[ -n $snippet ]]; then snippet=$(realpath -e -- "$snippet"); fi
+repo=$(cd -- "$(dirname -- "$0")/.." && pwd)
+here=$(cd -- "$(dirname -- "$0")" && pwd)
+[[ $(stat -Lc %i /proc/self/ns/net) != "$(stat -Lc %i /proc/1/ns/net)" ]]
+[[ -z $(ip -o link show | grep -v ' lo: ') && -z $(ip -4 route show default) && -z $(ip -6 route show default) ]]
+mkdir -m 0700 -- "$out"
+cd -- "$out"
+
+ip link set lo up
+for suffix in 10 20 30; do ip addr add "192.168.56.$suffix/32" dev lo; done
+export PYTHONPATH="$repo/lab" PYTHONDONTWRITEBYTECODE=1
+export UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1
+
+python3 -B "$repo/engines/opensips/compile-trunks.py" \
+    "$repo/engines/opensips/templates/p1-trunks.example.json" --out opensips.cfg
+sed -i "1i mpath=\"$modules/\"" opensips.cfg
+media_options=()
+if [[ $mode == deferred ]]; then
+    media_options+=(--codec-direction-limits=2,0,1,1)
+    sed -i '/^loadmodule "rtp_relay\.so"/a modparam("rtp_relay", "codec_transactions", 1)\nmodparam("rtp_relay", "codec_deferred_reoffers", 1)' opensips.cfg
+fi
+if [[ -n $snippet ]]; then
+    awk -v file="$snippet" '/^route[[:space:]]*\{/ && !done {while ((getline s < file)>0) print s; done=1} {print}' \
+        opensips.cfg > opensips-test.cfg
+    mv opensips-test.cfg opensips.cfg
+fi
+opensips -C -f opensips.cfg > opensips-parse.log 2>&1
+sha256sum "$engine" "$modules/rtpengine.so" "$modules/rtp_relay.so" > engine-sha256.txt
+
+engine_pid= sip_pid= capture_pid=
+cleanup() {
+    for pid in "$sip_pid" "$engine_pid" "$capture_pid"; do
+        if [[ -n $pid ]]; then kill -TERM "$pid" 2>/dev/null || true; wait "$pid" || true; fi
+    done
+}
+trap cleanup EXIT
+tcpdump --immediate-mode -B 4096 -i lo -U -w call.pcap 'udp' >tcpdump.log 2>&1 &
+capture_pid=$!
+"$engine" --config-file=none --foreground --log-stderr --table=-1 \
+    --interface=192.168.56.20 --listen-ng=127.0.0.1:2223 --port-min=34000 --port-max=34199 \
+    --delete-delay=0 --offer-timeout=15 --silent-timeout=15 --timeout=15 \
+    "${media_options[@]}" >rtpengine.log 2>&1 &
+engine_pid=$!
+python3 "$repo/lab/rtpengine_ng.py" --wait 5 ping >/dev/null
+opensips -F -f opensips.cfg >opensips.log 2>&1 &
+sip_pid=$!
+for _ in {1..50}; do
+    if ss -H -lun 'sport = :5060' | grep -F '192.168.56.20:5060'; then break; fi
+    kill -0 "$sip_pid"
+    sleep .1
+done
+set +e
+python3 "$here/check-p2-deferred-reinvite-sip.py" "$mode" "${LUMINOR_REINVITE_CANCEL:-1}" | tee endpoints.jsonl
+result=${PIPESTATUS[0]}
+set -e
+sleep .1
+kill -INT "$capture_pid"
+wait "$capture_pid"
+capture_pid=
+if (( result != 0 )); then exit "$result"; fi
+tshark -n -r call.pcap -Y '(udp.port == 2223 || udp.port == 5060) && udp.payload' \
+    -T fields -e frame.number -e ip.src -e ip.dst -e udp.srcport -e udp.dstport -e udp.payload > signaling-wire.tsv
+python3 "$here/check-p2-deferred-reinvite-wire.py" "$mode" signaling-wire.tsv "${LUMINOR_REINVITE_CANCEL:-1}" > ng-summary.json
+if grep -E 'runtime error:|UndefinedBehaviorSanitizer' rtpengine.log; then exit 1; fi

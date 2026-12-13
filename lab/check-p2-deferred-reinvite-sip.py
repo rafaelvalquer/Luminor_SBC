@@ -1,0 +1,312 @@
+"""Measure RTP continuity during real SIP renegotiations on a disposable loopback lab."""
+
+import argparse
+from contextlib import ExitStack
+from dataclasses import dataclass
+import json
+import re
+import secrets
+import select
+import socket
+import struct
+import time
+
+from rtpengine_ng import request
+from sip_cancel import wire
+
+
+SBC = ("192.168.56.20", 5060)
+ENDPOINTS = ("192.168.56.10", "192.168.56.30")
+MEDIA = (21000, 22000)
+WIDTH = 8
+
+
+@dataclass
+class Message:
+    start: str
+    fields: dict
+    body: str
+
+    @classmethod
+    def receive(cls, channel, timeout):
+        ready, _, _ = select.select([channel], [], [], timeout)
+        if not ready:
+            raise TimeoutError(f"no SIP message at {channel.getsockname()}")
+        head, separator, body = channel.recv(65535).decode("ascii").partition("\r\n\r\n")
+        assert separator
+        start, *lines = head.split("\r\n")
+        fields = {line.split(":", 1)[0].lower(): line.split(":", 1)[1].strip() for line in lines}
+        assert len(body) == int(fields.get("content-length", 0)), start
+        return cls(start, fields, body)
+
+    @property
+    def method(self):
+        return self.start.split()[0]
+
+    @property
+    def status(self):
+        return int(self.start.split()[1]) if self.method == "SIP/2.0" else None
+
+
+def expect(channel, method, *, cseq=None, status=None, call_id=None):
+    deadline = time.monotonic() + 4
+    while True:
+        message = Message.receive(channel, max(0, deadline - time.monotonic()))
+        assert message.method != "BYE" or method == "BYE", f"premature {message.start}"
+        if message.status is not None and 100 <= message.status < 200 and message.status != status:
+            continue
+        if message.method == method and (cseq is None or message.fields["cseq"] == cseq):
+            if status is not None:
+                assert message.status == status, (message.start, message.fields.get("cseq"))
+            if call_id is not None:
+                assert message.fields["call-id"] == call_id, message.fields
+            return message
+        # Only a retransmission of an earlier INVITE is allowed while waiting for its ACK.
+        if (method != "ACK" or message.method != "INVITE" or
+                message.fields.get("cseq") != cseq.replace("ACK", "INVITE")):
+            raise AssertionError(f"expected {method} {cseq or ''}, received {message.start}")
+
+
+def contact(headers):
+    match = re.search(r"sip:[^>\s]+", headers["contact"])
+    assert match, headers["contact"]
+    return match.group()
+
+
+def forwarded_invite(origin, peer, call_id=None):
+    deadline = time.monotonic() + 4
+    while True:
+        ready, _, _ = select.select([origin.sip, peer.sip], [], [], max(0, deadline - time.monotonic()))
+        if peer.sip in ready:
+            return expect(peer.sip, "INVITE", call_id=call_id)
+        if not ready:
+            raise TimeoutError("peer did not receive INVITE")
+        response = Message.receive(origin.sip, 0)
+        assert response.status and 100 <= response.status < 200, ("before peer INVITE", response.start)
+
+
+def validate_sdp(body, direction):
+    lines = body.splitlines()
+    assert f"c=IN IP4 {SBC[0]}" in lines, body
+    media, = [line.split() for line in lines if line.startswith("m=audio ")]
+    assert media[2:] == ["RTP/AVP", "8"], body
+    observed = [line.removeprefix("a=") for line in lines if line in (
+        "a=sendrecv", "a=sendonly", "a=recvonly", "a=inactive")]
+    assert observed in ([direction], []) and (observed or direction == "sendrecv"), body
+    rtp_port = int(media[1])
+    rtcp_ports = [int(line.split()[0].removeprefix("a=rtcp:")) for line in lines if line.startswith("a=rtcp:")]
+    assert not rtcp_ports or rtcp_ports == [rtp_port + 1], body
+    return rtp_port
+
+
+class Leg:
+    def __init__(self, stack, side):
+        self.side = side
+        self.address = ENDPOINTS[side]
+        self.contact = f"<sip:lab{side}@{self.address}:5060>"
+        self.local_tag = secrets.token_hex(6)
+        self.origin = f"<sip:lab{side}@{self.address}>;tag={self.local_tag}"
+        self.uri = f"sip:7000@{SBC[0]}:{SBC[1]}"
+        self.destination = f"<{self.uri}>"
+        self.call_id = f"{secrets.token_hex(10)}@{self.address}"
+        self.cseq = 0
+        self.version = 0
+        self.route = None
+        self.sip = stack.enter_context(socket.socket(socket.AF_INET, socket.SOCK_DGRAM))
+        self.sip.bind((self.address, 5060))
+        self.sip.connect(SBC)
+        self.rtp = stack.enter_context(socket.socket(socket.AF_INET, socket.SOCK_DGRAM))
+        self.rtp.bind((self.address, MEDIA[side]))
+        self.rtp.setblocking(False)
+        self.rtcp = stack.enter_context(socket.socket(socket.AF_INET, socket.SOCK_DGRAM))
+        self.rtcp.bind((self.address, MEDIA[side] + 1))
+        self.rtcp.settimeout(1)
+        self.relay_port = None
+
+    def sdp(self, direction):
+        self.version += 1
+        return "\r\n".join(("v=0", f"o=lab {9000 + self.side} {self.version} IN IP4 {self.address}",
+                            "s=luminor-reinvite", f"c=IN IP4 {self.address}", "t=0 0",
+                            f"m=audio {MEDIA[self.side]} RTP/AVP 8", "a=rtpmap:8 PCMA/8000",
+                            f"a={direction}", ""))
+
+    def send_request(self, method, *, branch=None, body="", cseq=None, uri=None):
+        if cseq is None:
+            self.cseq += 1
+            cseq = self.cseq
+        branch = branch or f"z9hG4bK{secrets.token_hex(10)}"
+        fields = [f"{method} {uri or self.uri} SIP/2.0", f"Via: SIP/2.0/UDP {self.address}:5060;branch={branch};rport",
+                  f"From: {self.origin}", f"To: {self.destination}", f"Call-ID: {self.call_id}",
+                  f"CSeq: {cseq} {method}", f"Contact: {self.contact}", "Max-Forwards: 70"]
+        if self.route:
+            fields.append(f"Route: {self.route}")
+        if body:
+            fields.append("Content-Type: application/sdp")
+        self.sip.send(wire(fields, body))
+        return cseq, branch
+
+    def send_reply(self, invite, status, *, body=""):
+        fields = [f"SIP/2.0 {status}"]
+        for name in ("via", "from", "to", "call-id", "cseq"):
+            value = invite.fields[name]
+            if name == "to" and ";tag=" not in value:
+                value += f";tag={self.local_tag}"
+            fields.append(f"{name}: {value}")
+        fields.append(f"Contact: {self.contact}")
+        if body:
+            fields.append("Content-Type: application/sdp")
+        self.sip.send(wire(fields, body))
+
+
+class Call:
+    def __init__(self, stack):
+        self.legs = [Leg(stack, side) for side in range(2)]
+        self.sequence = 1000
+        self.received = {}
+
+    def setup(self):
+        caller, callee = self.legs
+        cseq, _ = caller.send_request("INVITE", body=caller.sdp("sendrecv"))
+        invite = forwarded_invite(caller, callee)
+        callee.relay_port = validate_sdp(invite.body, "sendrecv")
+        callee.call_id = invite.fields["call-id"]
+        assert caller.call_id != callee.call_id
+        callee.origin = f"{invite.fields['to']};tag={callee.local_tag}"
+        callee.destination = invite.fields["from"]
+        callee.uri = contact(invite.fields)
+        callee.route = invite.fields.get("record-route")
+        callee.send_reply(invite, "200 OK", body=callee.sdp("sendrecv"))
+        response = expect(caller.sip, "SIP/2.0", cseq=f"{cseq} INVITE", status=200, call_id=caller.call_id)
+        caller.relay_port = validate_sdp(response.body, "sendrecv")
+        caller.destination = response.fields["to"]
+        caller.uri = contact(response.fields)
+        caller.route = response.fields.get("record-route")
+        caller.send_request("ACK", cseq=cseq)
+        expect(callee.sip, "ACK", cseq=invite.fields["cseq"].replace("INVITE", "ACK"), call_id=callee.call_id)
+        self.session_ids = request("list")["calls"]
+        assert len(self.session_ids) == 1, self.session_ids
+
+    def sample(self, name):
+        hits = [set(), set()]
+        first = self.sequence
+        for seq in range(first, first + WIDTH):
+            for index, leg in enumerate(self.legs):
+                packet = struct.pack("!BBHII", 0x80, 8, seq, seq * 160, 0x12340000 + index)
+                packet += bytes([0x55 if index == 0 else 0xd5]) * 160
+                leg.rtp.sendto(packet, (SBC[0], leg.relay_port))
+            deadline = time.monotonic() + .02
+            while True:
+                ready, _, _ = select.select([leg.rtp for leg in self.legs], [], [], max(0, deadline - time.monotonic()))
+                if not ready:
+                    break
+                for index, leg in enumerate(self.legs):
+                    if leg.rtp not in ready:
+                        continue
+                    packet, source = leg.rtp.recvfrom(8192)
+                    assert source == (SBC[0], leg.relay_port), (name, source, leg.relay_port)
+                    v, payload, received, timestamp, ssrc = struct.unpack("!BBHII", packet[:12])
+                    if received < first:
+                        continue
+                    assert (v, payload, timestamp, ssrc) == (0x80, 8, received * 160, 0x12340000 + (1 - index)), (name, packet[:12].hex())
+                    assert packet[12:] == bytes([0xd5 if index == 0 else 0x55]) * 160
+                    assert received not in hits[index] and first <= received <= seq, (name, index, received)
+                    hits[index].add(received)
+        self.sequence += WIDTH
+        self.received[name] = list(map(len, hits))
+        self.sample_rtcp(name)
+        assert request("list")["calls"] == self.session_ids, name
+
+    def sample_rtcp(self, name):
+        for index, leg in enumerate(self.legs):
+            payload = struct.pack("!BBHI", 0x80, 201, 1, 0x12340000 + index)
+            leg.rtcp.sendto(payload, (SBC[0], leg.relay_port + 1))
+        for index, leg in enumerate(self.legs):
+            payload, source = leg.rtcp.recvfrom(2048)
+            assert source == (SBC[0], leg.relay_port + 1), (name, source)
+            assert payload == struct.pack("!BBHI", 0x80, 201, 1, 0x12340000 + (1 - index)), (name, payload.hex())
+
+    def renegotiate(self, side, kind, *, rejected=488, cancel=False):
+        origin, peer = (self.legs[side], self.legs[1 - side])
+        proposed = "sendrecv" if kind == "resume" else "sendonly"
+        cseq, branch = origin.send_request("INVITE", body=origin.sdp(proposed))
+        invite = forwarded_invite(origin, peer, call_id=peer.call_id)
+        assert validate_sdp(invite.body, proposed) == peer.relay_port, invite.body
+        assert f";tag={peer.local_tag}" in invite.fields["to"], invite.fields
+        self.sample(f"{kind}-pending")
+        response_code = rejected if kind == "reject" else 200
+        if cancel:
+            peer.send_reply(invite, "180 Ringing")
+            expect(origin.sip, "SIP/2.0", status=180, call_id=origin.call_id, cseq=f"{cseq} INVITE")
+            origin.send_request("CANCEL", cseq=cseq, branch=branch)
+            cancellation = expect(peer.sip, "CANCEL", cseq=invite.fields["cseq"].replace("INVITE", "CANCEL"),
+                                  call_id=peer.call_id)
+            assert cancellation.fields["via"] == invite.fields["via"], (cancellation.fields, invite.fields)
+            peer.send_reply(cancellation, "200 OK")
+            expect(origin.sip, "SIP/2.0", status=200, call_id=origin.call_id, cseq=f"{cseq} CANCEL")
+            self.sample("cancel-pending")
+        if kind == "reject":
+            status = {488: "488 Not Acceptable Here", 487: "487 Request Terminated"}[rejected]
+            peer.send_reply(invite, status)
+        else:
+            direction = "recvonly" if kind == "hold" else "sendrecv"
+            peer.send_reply(invite, "200 OK", body=peer.sdp(direction))
+        response = expect(origin.sip, "SIP/2.0", status=response_code, call_id=origin.call_id, cseq=f"{cseq} INVITE")
+        assert response.fields["to"] == origin.destination, response.fields
+        if kind == "reject":
+            assert response.body == "", response.body
+        else:
+            assert validate_sdp(response.body, direction) == origin.relay_port, response.body
+        origin.send_request("ACK", cseq=cseq, branch=branch if kind == "reject" else None)
+        ack = expect(peer.sip, "ACK", cseq=invite.fields["cseq"].replace("INVITE", "ACK"), call_id=peer.call_id)
+        if kind == "reject":
+            assert ack.fields["via"] == invite.fields["via"], (ack.fields, invite.fields)
+        self.sample(f"{kind}-settled")
+
+    def finish(self):
+        origin, peer = self.legs
+        cseq, _ = origin.send_request("BYE")
+        bye = expect(peer.sip, "BYE", call_id=peer.call_id)
+        peer.send_reply(bye, "200 OK")
+        expect(origin.sip, "SIP/2.0", cseq=f"{cseq} BYE", status=200, call_id=origin.call_id)
+        deadline = time.monotonic() + 2
+        while request("list")["calls"] and time.monotonic() < deadline:
+            time.sleep(.05)
+        assert request("list")["calls"] == [], "RTPengine kept a session after BYE"
+
+
+def run(mode, side, status, cancel=False):
+    with ExitStack() as stack:
+        call = Call(stack)
+        call.setup()
+        call.sample("original")
+        call.renegotiate(side, "reject", rejected=status, cancel=cancel)
+        call.renegotiate(side, "hold")
+        call.renegotiate(side, "resume")
+        call.finish()
+        bi = [WIDTH, WIDTH]
+        held = [0, WIDTH] if side == 0 else [WIDTH, 0]
+        expected = {"original": bi, "reject-pending": bi, "reject-settled": bi,
+                    "hold-pending": bi, "hold-settled": held, "resume-pending": held, "resume-settled": bi}
+        if cancel:
+            expected["cancel-pending"] = bi
+        print(json.dumps({"offerer": ("caller", "callee")[side], "peer_rejection": status, "real_cancel": cancel,
+                          "relay_ports": [leg.relay_port for leg in call.legs],
+                          "rtp": call.received, "rtcp_bidirectional": True, "sessions_remaining": 0,
+                          "expected_deferred_rtp": expected}), flush=True)
+        if mode == "deferred":
+            assert call.received == expected, call.received
+        else:
+            # Legacy may apply an offer early, but must remain functional after settling.
+            for phase in ("original", "reject-settled", "hold-settled", "resume-settled"):
+                assert call.received[phase] == expected[phase], (phase, call.received)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("mode", choices=("legacy", "deferred"))
+    parser.add_argument("extra_cancel", type=int, choices=(0, 1))
+    args = parser.parse_args()
+    run(args.mode, 0, 488)
+    run(args.mode, 1, 487)
+    if args.extra_cancel:
+        run(args.mode, 0, 487, cancel=True)

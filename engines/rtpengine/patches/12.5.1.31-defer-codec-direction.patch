@@ -176,7 +176,7 @@
  	str_init_dup_str(&body, &flags.sdp);
  	int ret = sdp_parse(&body, &parsed, &flags);
  	if (!ret)
-@@ -2305,6 +2306,330 @@
+@@ -2305,6 +2306,344 @@
  	t_ptr_array_free(view.medias, TRUE);
  	t_queue_clear(&media.streams);
  	return ret;
@@ -497,9 +497,23 @@
 +		return "Codec abort requires an NG request payload";
 +	if (state->receipt.generation == (uint64_t) generation)
 +		return direction_replay(output, &state->receipt, fingerprint);
-+	if (!state->deferred || state->transaction != (uint64_t) generation
-+			|| str_cmp_str(&state->sender->tag, &from) || str_cmp_str(&state->recipient->tag, &to))
-+		return "Codec abort does not match the pending offer";
++	if (state->transaction) {
++		if (!state->deferred || state->transaction != (uint64_t) generation
++				|| str_cmp_str(&state->sender->tag, &from) || str_cmp_str(&state->recipient->tag, &to))
++			return "Codec abort does not match the pending offer";
++	}
++	else {
++		/* A locally failed SIP request can race a delayed NG prepare. Retire
++		 * its generation even if the prepare never arrived. */
++		struct call_dialogue_plan dialogue;
++		if (rtpe_config.kernel_table >= 0 || call->deleted || call->monologues.length != 2
++				|| !state->last_transaction || (uint64_t) generation <= state->last_transaction
++				|| !call_plan_mono_dialogue(&dialogue, call, &from, &to, NULL)
++				|| dialogue.initial || !dialogue.known_subscription || !dialogue.sender || !dialogue.recipient
++				|| str_cmp_str(&dialogue.sender->tag, &from) || str_cmp_str(&dialogue.recipient->tag, &to))
++			return "Codec abort does not match the pending offer";
++		state->transaction = generation;
++	}
 +
 +	direction_settle(state, g_steal_pointer(&fingerprint), NULL);
 +	direction_reply(output, generation, "aborted", NULL);
@@ -507,7 +521,7 @@
  }
  
  static const char *call_offer_answer_ng(ng_buffer *ngbuf, bencode_item_t *input,
-@@ -2330,6 +2655,9 @@
+@@ -2330,6 +2669,9 @@
  	uint64_t transaction = 0;
  	bool final = false;
  	call_ng_process_flags(&flags, input, opmode);
@@ -517,7 +531,7 @@
  	if (!admission && (bencode_dictionary_get(input, "codec-transaction") ||
  				bencode_dictionary_get(input, "codec-final")))
  		return "Codec direction admission is disabled";
-@@ -2392,6 +2720,11 @@
+@@ -2392,6 +2734,11 @@
  		errstr = "Unknown call-id";
  		goto out;
  	}
@@ -529,7 +543,7 @@
  
  	// SDP fragments for trickle ICE must always operate on an existing call
  	if (!admission && opmode == OP_OFFER && trickle_ice_update(ngbuf, call, &flags, &streams)) {
-@@ -2492,7 +2825,7 @@
+@@ -2492,7 +2839,7 @@
  	}
  
  	if (prepare_sdp && call_offer_sdp_plan_socket_check(&sdp_plan, prepared_ports, streams.head->data)
