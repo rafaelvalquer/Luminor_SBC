@@ -445,7 +445,9 @@ Em `.worktrees/rtpengine-planner-source`, o daemon `rtpengine-codec-prepare-sdp/
 
 A build com UBSan repetiu as 12 chamadas G.711 ↔ G.729 e o re-INVITE TLS/SDES padrão com 200 pacotes por ponta antes e depois e zero sessões ao fim. A captura `prepare-sdp-tls-sdes-verified/call/call.pcap` tem SHA-256 `62ef8566812d13435e7146d532236483ed9055ad307b04a57d8d412d85078401`.
 
-O próximo ensaio compara os bytes de dois renders sob o mesmo lock. Para a vista destacada, reutiliza a seleção de mídia por MID, copia os codecs planejados e consulta os sockets RTP e RTCP do mapa existente, sem reatribuir seus ponteiros. O primeiro recorte é áudio RTP/AVP com uma seção ativa, interfaces e portas fixas. A comparação usa parses independentes do mesmo corpo e o mesmo estado SDP confirmado. Em seguida, o plano pode preparar o SDP antes de aplicar a mídia e medir onde a execução ainda depende do grafo ativo.
+A primeira comparação usou uma vista destacada construída **após a aplicação** de uma reoferta RTP/AVP com uma seção ativa, RTP e RTCP separados e portas fixas. A oferta alterou o codec de PCMA para PCMU, a direção e o `ptime`. Com dois parses independentes e o mesmo estado SDP confirmado, a vista com o codec store copiado e sockets emprestados para leitura renderizou os mesmos bytes do grafo aplicado. O daemon da prova tem SHA-256 `99e9ae4a1efc9976aeb727a0794a917cf6d4a4fa66a846e3efc072956b205acd` e o relatório `rtpengine-detached-sdp-view/detached-view.json` tem SHA-256 `023475d55d2b07dfaa26cb7b47958eb6767dbabcea6d5a5862def0a22caa5dde`. Os arquivos locais `inject-detached-sdp-view.local.py` e `detached-sdp-view-probe.local.py` estão em `.worktrees/rtpengine-planner-source`.
+
+A fase seguinte alimenta a mesma vista com os índices e codecs produzidos pelo planejador e os sockets do mapa existente, antes de alterar o grafo. O gate compara os bytes com a aplicação de referência sob o mesmo lock e mede se algum campo ainda depende da aplicação.
 
 ### Reserva de portas antes de alterar a mídia estabelecida
 
