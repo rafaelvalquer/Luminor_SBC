@@ -611,7 +611,9 @@ As quatro chamadas cobriram `488` antes e depois do PRACK, com a oferta em cada 
 
 A segunda versão reutilizou a reserva da célula UAS no envio imediato. Sem PRACK, as duas chamadas encerraram com `504` em 32,474 s, BYE emitido pelo SBC nas duas pernas e zero sessões NG. Os PCAPs registraram zero perdas.
 
-A revisão identificou dois bloqueadores de integração. O checkpoint é marcado antes de alocar o final e o prazo de PRACK, de modo que uma recusa da alocação pode impedir novas ofertas sem encerrar a chamada. Uma falha no buffer do TM pode deixar a célula com status `200` sem envio efetivo, condição que também exige encerramento explícito. Ainda faltam os ensaios com essas falhas, BYE durante a reserva, ausência de ACK após `200`, envio bilateral das ofertas e confirmação da mídia a partir das respostas.
+A revisão identificou uma falha do buffer do TM que pode deixar a célula com status `200` antes do envio. Em `reinvite-recovery-convert-tm-failure-checked`, a bancada injetou o erro nesse ponto nos dois sentidos. A correção agendou o encerramento pelo resultado da operação. O PCAP confirma que a origem ficou sem final, o SBC emitiu BYE nas duas pernas e o RTPengine terminou sem sessões. O SHA-256 da captura é `c08ed783d3bf7b34cba5eda9267186e46d71c69b9cf3e09dd934af288b556f7b`, com zero perdas.
+
+Permanece um bloqueador de alocação. O checkpoint é marcado antes de alocar o final e o prazo de PRACK. Se uma dessas alocações falhar, novas ofertas podem ficar bloqueadas enquanto a chamada permanece ativa. Ainda faltam as injeções nessas duas alocações, o BYE durante a reserva, a ausência de ACK após `200`, o envio bilateral das ofertas e a confirmação da mídia a partir das respostas.
 
 ### Reserva de portas antes de alterar a mídia estabelecida
 
