@@ -1,5 +1,6 @@
 """Measure established RTP while an accepted NG offer awaits a final answer."""
 
+import argparse
 import json
 import os
 import secrets
@@ -22,10 +23,10 @@ FRAMES = 144
 PAYLOAD = b"\xd5" * 160
 
 
-def signal(command, generation, *, side=0, direction="sendrecv", initial=False):
+def signal(command, generation, *, side=0, direction="sendrecv", initial=False, call=CALL):
     address, port = ENDPOINTS[side ^ (command == "answer")]
     fields = {
-        "command": command, "call-id": CALL, "from-tag": TAGS[side], "codec-transaction": generation,
+        "command": command, "call-id": call, "from-tag": TAGS[side], "codec-transaction": generation,
         "codec-final": int(command == "answer"),
         "replace": ["origin", "session-connection"],
         "sdp": "\r\n".join(("v=0", f"o=test 7 {generation} IN IP4 {address}", "s=pending direction",
@@ -37,13 +38,13 @@ def signal(command, generation, *, side=0, direction="sendrecv", initial=False):
     return fields
 
 
-def rtp_ports():
-    reply = exchange({"command": "query", "call-id": CALL, "codec-reservation": 1})
+def rtp_ports(call=CALL):
+    reply = exchange({"command": "query", "call-id": call, "codec-reservation": 1})
     return tuple(next(stream["local port"] for stream in reply["tags"][tag]["medias"][0]["streams"]
                       if "RTP" in stream["flags"]) for tag in TAGS), reply["codec-reservation"]
 
 
-def replay_after_dropping_reply(fields):
+def replay_after_dropping_reply(fields, expected="ok"):
     cookie = secrets.token_hex(12).encode("ascii")
     wire = cookie + b" " + json.dumps(fields, separators=(",", ":")).encode("ascii")
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as control:
@@ -57,7 +58,9 @@ def replay_after_dropping_reply(fields):
     reply_cookie, separator, data = replay.partition(b" ")
     assert reply_cookie == cookie and separator
     result = json.loads(data)
-    assert result["result"] == "ok" and result["codec-transaction"] == fields["codec-transaction"], result
+    assert result["result"] == expected, result
+    if expected == "ok":
+        assert result["codec-transaction"] == fields["codec-transaction"], result
     return result
 
 
@@ -206,11 +209,96 @@ def check(side):
                       "changed_options_rejected": True, "rtcp_preserved": True, "offerer": TAGS[side]}))
 
 
+def check_publication_rollback(stage, side, old_direction, new_direction, *, abort=False):
+    call = f"p2-direction-fault-{stage}"
+    inverse = {"sendrecv": "sendrecv", "sendonly": "recvonly", "recvonly": "sendonly", "inactive": "inactive"}
+    assert request("list")["calls"] == []
+
+    def prepare(generation, direction):
+        fields = {**signal("offer", generation, call=call, side=side, direction=direction), "codec-defer": 1}
+        result = exchange(fields)
+        assert result.get("codec-phase") == "prepared", result
+        return fields, result
+
+    def final(generation, direction):
+        return signal("answer", generation, call=call, side=side, direction=inverse[direction])
+
+    def clean():
+        if call in request("list")["calls"]:
+            assert exchange({"command": "delete", "call-id": call, "delete delay": 0})["result"] == "ok"
+
+    def media_window(received, sequences, direction):
+        destination = {"sendrecv": (True, True), "inactive": (False, False),
+                       "sendonly": (side == 1, side == 0), "recvonly": (side == 0, side == 1)}
+        counts = [len(set(sequences) & endpoint) for endpoint in received]
+        assert counts == [len(sequences) if enabled else 0 for enabled in destination[direction]], counts
+        return counts
+
+    received = [set(), set()]
+    progress = Queue()
+    with ExitStack() as stack:
+        stack.callback(clean)
+        for command in ("offer", "answer"):
+            fields = signal(command, 1, initial=command == "offer", call=call)
+            fields["replace"] = ["origin-full", "session-connection"]
+            assert exchange(fields)["result"] == "ok"
+        prepare(2, old_direction)
+        prior_final = final(2, old_direction)
+        prior_receipt = exchange(prior_final)
+        assert prior_receipt.get("codec-phase") == "committed", prior_receipt
+        proposal, prepared = prepare(3, new_direction)
+        ports, reservation = rtp_ports(call)
+        check_rtcp(ports)
+        endpoints = [stack.enter_context(socket.socket(socket.AF_INET, socket.SOCK_DGRAM)) for _ in ENDPOINTS]
+        for endpoint, address in zip(endpoints, ENDPOINTS, strict=True):
+            endpoint.bind(address)
+            endpoint.setblocking(False)
+        with ThreadPoolExecutor(max_workers=1) as executor:
+            packets = executor.submit(pump, endpoints, ports, progress, received)
+            assert progress.get(timeout=2) == 24
+            final_request = final(3, new_direction)
+            error = replay_after_dropping_reply(final_request, expected="error")
+            assert error == {"result": "error", "error-reason": "Could not commit media direction"}, error
+            assert exchange(prior_final) == prior_receipt
+            assert exchange(proposal) == prepared
+            assert rtp_ports(call) == (ports, reservation)
+            check_rtcp(ports)
+            for sequence in (48, 72, 96):
+                assert progress.get(timeout=2) == sequence
+            if abort:
+                cancel_fields = {"command": "codec abort", "call-id": call, "from-tag": TAGS[side],
+                                 "to-tag": TAGS[1 - side], "codec-transaction": 3}
+                cancelled = replay_after_dropping_reply(cancel_fields)
+                assert cancelled.get("codec-phase") == "aborted" and exchange(cancel_fields) == cancelled, cancelled
+                assert exchange(final_request).get("error-reason"), final_request
+            else:
+                committed = replay_after_dropping_reply(final_request)
+                assert committed.get("codec-phase") == "committed" and exchange(final_request) == committed, committed
+            assert rtp_ports(call) == (ports, reservation)
+            packets.result()
+        check_rtcp(ports)
+    assert request("list")["calls"] == []
+    print(json.dumps({"stage": stage, "offerer": TAGS[side], "old_direction": old_direction,
+                      "new_direction": new_direction, "rtp_across_fault": media_window(received, range(12, 88),
+                                                                                     old_direction),
+                      "rtp_after_settlement": media_window(received, range(104, 140),
+                                                          old_direction if abort else new_direction),
+                      "settlement": "abort" if abort else "retry", "rtcp_preserved": True, "remaining": 0}))
+
+
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--publication-rollback", action="store_true", help="require the sink exchange fault injection")
+    args = parser.parse_args()
     if (os.stat("/proc/self/ns/net").st_ino == os.stat("/proc/1/ns/net").st_ino
             or len(subprocess.check_output(["ip", "-o", "link", "show"], text=True).splitlines()) != 1
             or any(subprocess.check_output(["ip", family, "route", "show", "default"], text=True).strip()
                    for family in ("-4", "-6"))):
         raise SystemExit("Use an isolated loopback-only network namespace")
     for side in (0, 1):
-        check(side)
+        if not args.publication_rollback:
+            check(side)
+            continue
+        for stage in ("first", "second"):
+            for previous, candidate in (("sendrecv", "inactive"), ("inactive", "sendrecv"), ("sendonly", "recvonly")):
+                check_publication_rollback(stage, side, previous, candidate, abort=side == 1)

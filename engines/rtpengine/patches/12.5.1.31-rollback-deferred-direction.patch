@@ -1,0 +1,91 @@
+--- a/daemon/call_interfaces.c
++++ b/daemon/call_interfaces.c
+@@ -2510,17 +2510,55 @@
+ 	return true;
+ }
+ 
+-static void apply_deferred_direction(struct call_media *incoming, bool send, bool recv) {
+-	struct packet_stream *rtp = incoming->streams.head->data;
+-	const struct media_subscription *sub = incoming->media_subscribers.head->data;
+-	if (send && !rtp->rtp_sinks.length) {
+-		struct packet_stream *dest = sub->media->streams.head->data;
+-		__add_sink_handler(&rtp->rtp_sinks, dest, &sub->attrs);
+-	}
+-	else if (!send && rtp->rtp_sinks.length)
+-		t_queue_clear_full(&rtp->rtp_sinks, free_sink_handler);
+-	bf_set_clear(&incoming->media_flags, MEDIA_FLAG_SEND, recv);
+-	bf_set_clear(&incoming->media_flags, MEDIA_FLAG_RECV, send);
++struct direction_change {
++	struct call_media *media;
++	struct packet_stream *rtp;
++	struct packet_stream *peer;
++	sink_handler_q inactive_sinks;
++	bool swap_sinks;
++	bool send;
++	bool recv;
++};
++
++typedef struct direction_change direction_changes[2];
++
++static void clear_direction_changes(direction_changes *changes) {
++	for (unsigned int i = 0; i < G_N_ELEMENTS(*changes); i++)
++		t_queue_clear_full(&(*changes)[i].inactive_sinks, free_sink_handler);
++}
++G_DEFINE_AUTO_CLEANUP_CLEAR_FUNC(direction_changes, clear_direction_changes)
++
++/* Only the inactive queue is owned by the request. All streams are borrowed
++ * under master_lock in W, from preparation through cleanup. */
++static void prepare_direction_change(struct direction_change *change, struct call_media *media, bool send, bool recv) {
++	struct packet_stream *rtp = media->streams.head->data;
++	const struct media_subscription *sub = media->media_subscribers.head->data;
++	*change = (struct direction_change) {
++		.media = media, .rtp = rtp, .peer = sub->media->streams.head->data,
++		.swap_sinks = send != !!rtp->rtp_sinks.length, .send = send, .recv = recv,
++	};
++	if (change->swap_sinks && send)
++		__add_sink_handler(&change->inactive_sinks, change->peer, &sub->attrs);
++}
++
++/* A second exchange restores the original nodes, handlers and direction bits. */
++static void exchange_direction_change(struct direction_change *change) {
++	if (change->swap_sinks) {
++		sink_handler_q previous = change->rtp->rtp_sinks;
++		change->rtp->rtp_sinks = change->inactive_sinks;
++		change->inactive_sinks = previous;
++	}
++	bool send = MEDIA_ISSET(change->media, RECV);
++	bool recv = MEDIA_ISSET(change->media, SEND);
++	bf_set_clear(&change->media->media_flags, MEDIA_FLAG_RECV, change->send);
++	bf_set_clear(&change->media->media_flags, MEDIA_FLAG_SEND, change->recv);
++	change->send = send;
++	change->recv = recv;
++}
++
++static bool direction_change_applied(const struct direction_change *change, bool send, bool recv) {
++	return !!MEDIA_ISSET(change->media, RECV) == send && !!MEDIA_ISSET(change->media, SEND) == recv
++		&& direction_sink_matches(&change->rtp->rtp_sinks, change->peer, send);
+ }
+ 
+ static char *direction_request_fingerprint(const ng_buffer *ngbuf) {
+@@ -2636,9 +2674,18 @@
+ 		return NULL;
+ 	}
+ 
+-	/* No socket allocation, codec negotiation, ICE setup or endpoint change after prepare. */
+-	apply_deferred_direction(dialogue.sender->medias->pdata[0], send, recv);
+-	apply_deferred_direction(dialogue.recipient->medias->pdata[0], recv, send);
++	g_auto(direction_changes) changes = {0};
++	const bool transmit[] = { send, recv };
++	prepare_direction_change(&changes[0], dialogue.sender->medias->pdata[0], send, recv);
++	prepare_direction_change(&changes[1], dialogue.recipient->medias->pdata[0], recv, send);
++	for (unsigned int i = 0; i < G_N_ELEMENTS(changes); i++) {
++		exchange_direction_change(&changes[i]);
++		if (!direction_change_applied(&changes[i], transmit[i], transmit[1 - i])) {
++			for (unsigned int j = i + 1; j > 0; j--)
++				exchange_direction_change(&changes[j - 1]);
++			return "Could not commit media direction";
++		}
++	}
+ 	sdp_commit_replace(dialogue.sender, &offer->rewrite);
+ 	save_last_sdp(dialogue.recipient, &offer->sdp, &offer->parsed, &offer->streams);
+ 	sdp_commit_replace(dialogue.recipient, &rewrite);
