@@ -587,6 +587,14 @@ As ofertas derivadas retomaram a descrição de mídia anterior e avançaram a v
 
 O protótipo separado de envio por diálogo compilou os cinco módulos no mesmo ambiente offline. O artefato local `prack-recovery-sender-edit/sender.patch` tem SHA-256 `3a48977bfff23c1cd1018adc517ac4187e6c10959b71336d5a2acf785e84aaad`. A integração ainda precisa reservar o checkpoint da geração, aguardar o ACK da transação anterior, sinalizar as duas pernas e validar as respostas antes de confirmar a mídia. BYE concorrente, retransmissões, recusa em uma perna e perda do recibo NG permanecem abertos para o ensaio automático.
 
+O build combinado com o emissor disponível repetiu o controle de `488` e retomada iniciada pelo endpoint nos dois sentidos. O PCAP `reinvite-recovery-joint-checked/call.pcap` tem SHA-256 `b5db479e8a703c3ee82260bdcb4127a17ccf54b69973e55e6fbf5a6f00bcaa2c` e zero perdas.
+
+### Correlação do ACK para ressincronização
+
+O observador experimental em `recovery-ack-gate.local.py` usa a transação que o TM associou ao ACK fim a fim. A entidade B2B confere se a mesma célula ainda é dona do slot UAS, remove a associação e notifica fora do lock, pelo par hash e label. ACKs duplicados da transação marcada seguem consumidos localmente. O primeiro ensaio marcou todos os `2xx` do ramo confiável e suprimiu indevidamente o ACK de destino no controle com SDP no final. O PCAP `reinvite-recovery-ack-checked/call.pcap` tem SHA-256 `5b42e140d9532b2851365014fbaf9efbe59913265b606d6d900f74c403af0a86`. Esse controle exige que a integração marque exclusivamente a transação cujo ACK pertence ao SBC.
+
+No ensaio `reinvite-recovery-ack-duplicate-checked`, foi marcada a transação do final retido cujo destino já havia recebido ACK. Em cada sentido, dois ACKs da origem produziram uma notificação com o mesmo hash e label da marcação e um único ACK chegou ao destino. As duas chamadas de controle com SDP no final encaminharam o ACK. O RTCP passou, todos os BYEs deixaram zero sessões e o tcpdump registrou zero perdas. O SHA-256 do PCAP é `36e6fa44ebfe45ae44195aa4a0db32431fa6491fb771c3a81e8fac9609f9c9d4`. O disparo após a conversão de um final negativo e a recuperação de mídia automática continuam pendentes.
+
 ### Reserva de portas antes de alterar a mídia estabelecida
 
 O patch `12.5.1.31-prepare-reoffer-ports.patch` consulta os mapas RTP sem alterá-los e reserva os sockets necessários antes de aplicar o diálogo NG. O preparo cobre as pernas RTP existentes com família, interface e MIDs estáveis, sem ICE. A decisão de latch, wildcard, correspondência ou substituição usa o mesmo seletor do alocador. A preparação deriva transporte, direção e mux RTCP com as rotinas da aplicação e conserva a ordem do SDP.
