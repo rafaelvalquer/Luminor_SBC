@@ -351,6 +351,72 @@ def relay_ports(response, tag):
             for stream in media["streams"] if "local port" in stream and "RTP" in stream["flags"]}
 
 
+def check_section_growth_rollback():
+    """A single free pair cannot anchor a new stream on both legs."""
+    pressure = "p2-port-pressure"
+    hosts = (("192.168.56.40", 24000), ("192.168.56.30", 24100))
+    query = {"command": "query", "call-id": CALL, "codec-usage": 1, "codec-reservation": 1}
+
+    def signal(command, call, generation, sections, offset=0):
+        side = int(command == "answer")
+        host, port = hosts[side]
+        fields = {"command": command, "call-id": call, "from-tag": "caller",
+                  "codec-transaction": generation, "codec-final": side,
+                  "sdp": sdp(host, port + offset, (8,) * sections, generation, (), {})}
+        if generation > 1 or side:
+            fields["to-tag"] = "callee"
+        return exchange(fields)
+
+    def complete(call, generation, sections, offset=0):
+        for command in ("offer", "answer"):
+            reply = signal(command, call, generation, sections, offset)
+            if reply.get("result") != "ok":
+                raise RuntimeError(f"Could not complete generation {generation} for {call}: {reply}")
+
+    def delete(call):
+        if call in request("list")["calls"]:
+            reply = exchange({"command": "delete", "call-id": call, "delete delay": 0})
+            if reply.get("result") != "ok":
+                raise RuntimeError(f"Could not clean up {call}: {reply}")
+
+    def snapshot(reply):
+        ports = [[stream.get("local port") for stream in reply["tags"][tag]["medias"][0]["streams"]]
+                 for tag in ("caller", "callee")]
+        return ports, reply["codec-usage"], reply["codec-reservation"]
+
+    if request("list")["calls"]:
+        raise RuntimeError("The port-growth test requires an empty daemon")
+    with ExitStack() as stack:
+        sockets = [[stack.enter_context(socket.socket(socket.AF_INET, socket.SOCK_DGRAM))] for _ in hosts]
+        for endpoints, address in zip(sockets, hosts, strict=True):
+            endpoints[0].bind(address)
+        # Keep cleanup active even if the pressure call fails to establish.
+        stack.callback(delete, pressure)
+        stack.callback(delete, CALL)
+        complete(CALL, 1, 1)
+        complete(pressure, 1, 1, offset=400)
+        before = exchange(query)
+        baseline = check_rollback_rtp(sockets, before, 100, ((8,), (8,)))
+        rejected = signal("offer", CALL, 2, 2)
+        active = sorted(request("list")["calls"])
+        print(json.dumps({"case": "section-growth-rollback", "reply": rejected, "calls": active,
+                          "rtp-before": baseline, "ports-before": snapshot(before)[0]}))
+        if rejected.get("error-reason") != "Ran out of ports" or active != sorted((CALL, pressure)):
+            raise RuntimeError("Port exhaustion did not preserve both established calls")
+        after = exchange(query)
+        if snapshot(before) != snapshot(after):
+            raise RuntimeError("Port exhaustion changed established ports, quota or usage")
+        retained = check_rollback_rtp(sockets, after, 110, ((8,), (8,)))
+        if baseline != [10, 10] or retained != baseline:
+            raise RuntimeError(f"Port exhaustion interrupted media: {baseline}, {retained}")
+        delete(pressure)
+        time.sleep(.3)
+        complete(CALL, 2, 2)
+        print(json.dumps({"case": "section-growth-readmission", "generation": 2, "rtp-after": retained}))
+    if request("list")["calls"]:
+        raise RuntimeError("Port-growth fixture left sessions behind")
+
+
 def check_direction_admission(*, late_rollback=False):
     call = CALL
     competing = "direction-competitor"
@@ -608,6 +674,8 @@ def main():
     scenario.add_argument("--section-peak", action="store_true", help="replay separate SDP section changes and the combined offer")
     scenario.add_argument("--port-rollback", action="store_true", help="check rollback with the relay range 20000–20007")
     scenario.add_argument("--partial-port-rollback", action="store_true", help="check partial rollback with relay range 20000–20009")
+    scenario.add_argument("--section-growth-rollback", action="store_true",
+                          help="check adding a section with directional admission and ports 20000–20009")
     scenario.add_argument("--direction-admission", action="store_true",
                           help="verify NG admission with limits 2,0,1,1 and a short offer timeout")
     scenario.add_argument("--late-rollback", action="store_true",
@@ -624,6 +692,9 @@ def main():
         return
     if args.port_rollback or args.partial_port_rollback:
         check_port_exhaustion_rollback(partial=args.partial_port_rollback)
+        return
+    if args.section_growth_rollback:
+        check_section_growth_rollback()
         return
     if args.direction_admission or args.late_rollback:
         check_direction_admission(late_rollback=args.late_rollback)

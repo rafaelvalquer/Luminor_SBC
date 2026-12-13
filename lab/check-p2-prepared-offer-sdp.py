@@ -1,6 +1,7 @@
 """Check isolated NG reoffers with an established one-section RTP/AVP call."""
 
 import argparse
+from contextlib import ExitStack
 import json
 import os
 import select
@@ -13,6 +14,7 @@ from rtpengine_ng import exchange, request
 
 
 CALL_ID = "p2-prepared-offer-sdp"
+TWO_SECTION_CALL = "p2-prepared-two-sections"
 ADDRESSES = ("192.168.56.40", "192.168.56.30")
 PORTS = (24000, 24100)
 TAGS = ("caller", "callee")
@@ -78,19 +80,24 @@ def relay_rtp(endpoints, ports, first):
             index = endpoints.index(endpoint)
             packet, source = endpoint.recvfrom(2048)
             assert source == (RELAY, ports[index][0]) and packet[1] & 0x7F == 8, (source, packet[:12])
-            sequence = struct.unpack_from("!H", packet, 2)[0]
+            sequence, timestamp, ssrc = struct.unpack_from("!HII", packet, 2)
             assert sequence in sent and sequence not in received[index], (index, sequence)
+            assert timestamp == sequence * 160 and ssrc == 0x49210000 + (1 - index), (index, packet[:12].hex())
             received[index].add(sequence)
     assert received == [sent, sent], received
     return [len(sequences) for sequences in received]
 
 
-def check(inject, advertised_address):
+def verify_namespace():
     if (os.stat("/proc/self/ns/net").st_ino == os.stat("/proc/1/ns/net").st_ino
             or len(subprocess.check_output(["ip", "-o", "link", "show"], text=True).splitlines()) != 1
             or any(subprocess.check_output(["ip", family, "route", "show", "default"], text=True).strip()
                    for family in ("-4", "-6"))):
         raise SystemExit("Use an isolated loopback-only network namespace")
+
+
+def check(inject, advertised_address):
+    verify_namespace()
     assert request("list")["calls"] == []
     initial = signal("offer", 1, 0, first=True)
     signal("answer", 1, 1)
@@ -143,9 +150,109 @@ def check(inject, advertised_address):
                       "advertised_address": advertised_address, "calls_remaining": 0}))
 
 
+def two_section_signal(command, generation, offerer, *, reject_first=False, inject=False, omit_mid=False):
+    side = offerer ^ (command == "answer")
+    address, port = ADDRESSES[side], PORTS[side]
+    first_line = "m=audio 0 RTP/AVP 0" if reject_first else f"m=audio {port} RTP/AVP 8"
+    lines = [
+        "v=0", f"o=lab {17 + side} {generation} IN IP4 {address}",
+        "s=reject prepared SDP" if inject else "s=two sections",
+        f"c=IN IP4 {address}", "t=0 0", first_line, f"c=IN IP4 {address}",
+        "a=rtpmap:0 PCMU/8000" if reject_first else "a=rtpmap:8 PCMA/8000",
+        "a=ptime:30", f"m=audio {port + 2} RTP/AVP 8", "a=mid:second",
+        "a=rtpmap:8 PCMA/8000", "a=ptime:20",
+    ]
+    if not omit_mid:
+        lines.insert(7, "a=mid:first")
+    fields = {"command": command, "call-id": TWO_SECTION_CALL, "from-tag": TAGS[offerer],
+              "codec-transaction": generation, "codec-final": int(command == "answer"),
+              "replace": ["origin-full", "session-name"], "sdp": "\r\n".join([*lines, ""])}
+    if generation > 1 or command == "answer":
+        fields["to-tag"] = TAGS[1 - offerer]
+    return exchange(fields)
+
+
+def two_section_state():
+    reply = exchange({"command": "query", "call-id": TWO_SECTION_CALL,
+                      "codec-usage": 1, "codec-reservation": 1})
+    assert reply.get("result") == "ok", reply
+    ports = [[[stream.get("local port") for stream in media["streams"]]
+              for media in reply["tags"][tag]["medias"]] for tag in TAGS]
+    return ports, reply["codec-usage"], reply["codec-reservation"]
+
+
+def relay_rtcp(endpoints, ports, marker):
+    reports = [struct.pack("!BBHI", 0x80, 201, 1, marker + side) for side in range(2)]
+    for side, endpoint in enumerate(endpoints):
+        endpoint.sendto(reports[side], (RELAY, ports[side][1]))
+    for side, endpoint in enumerate(endpoints):
+        packet, source = endpoint.recvfrom(2048)
+        assert source == (RELAY, ports[side][1]) and packet == reports[1 - side], (source, packet.hex())
+
+
+def check_two_sections(inject, advertised_address):
+    verify_namespace()
+    assert request("list")["calls"] == []
+    for offerer in (0, 1):
+        with ExitStack() as stack:
+            sockets = []
+            for index in range(4):
+                pair = [stack.enter_context(socket.socket(socket.AF_INET, socket.SOCK_DGRAM)) for _ in TAGS]
+                for side, endpoint in enumerate(pair):
+                    endpoint.bind((ADDRESSES[side], PORTS[side] + index))
+                    endpoint.settimeout(1)
+                sockets.append(pair)
+            try:
+                for command in ("offer", "answer"):
+                    reply = two_section_signal(command, 1, offerer)
+                    assert reply.get("result") == "ok", reply
+                before = two_section_state()
+                for i in range(2):
+                    ports = [leg[i] for leg in before[0]]
+                    relay_rtp(sockets[2 * i], ports, 100)
+                    relay_rtcp(sockets[2 * i + 1], ports, 0x481000 + 4 * i)
+                if inject:
+                    for _ in range(2):
+                        failure = two_section_signal("offer", 2, offerer, reject_first=True, inject=True)
+                        assert failure == {"result": "error", "error-reason": FAILURE}, failure
+                    after = two_section_state()
+                    assert before == after, {"before": before, "after": after}
+                    for i in range(2):
+                        ports = [leg[i] for leg in after[0]]
+                        relay_rtp(sockets[2 * i], ports, 110)
+                        relay_rtcp(sockets[2 * i + 1], ports, 0x481010 + 4 * i)
+                offer = two_section_signal("offer", 2, offerer, reject_first=True)
+                assert offer.get("result") == "ok" and offer["codec-transaction"] == 2, offer
+                lines = offer["sdp"].splitlines()
+                media = [line for line in lines if line.startswith("m=audio ")]
+                assert media == ["m=audio 0 RTP/AVP 0",
+                                 f"m=audio {before[0][1 - offerer][1][0]} RTP/AVP 8"], offer
+                assert "a=mid:first" in lines and "a=mid:second" in lines, offer
+                assert lines.count(f"c=IN IP4 {advertised_address}") == 2, offer
+                answer = two_section_signal("answer", 2, offerer, reject_first=True)
+                assert answer.get("result") == "ok" and answer["codec-final"] == 1, answer
+                active = two_section_state()
+                assert [leg[1] for leg in active[0]] == [leg[1] for leg in before[0]], active
+                relay_rtp(sockets[2], [leg[1] for leg in active[0]], 120)
+                fallback = two_section_signal("offer", 3, offerer, reject_first=True, omit_mid=True)
+                assert fallback.get("result") == "ok" and "a=mid:first\r\n" in fallback["sdp"], fallback
+                answer = two_section_signal("answer", 3, offerer, reject_first=True)
+                assert answer.get("result") == "ok" and answer["codec-final"] == 1, answer
+            finally:
+                if TWO_SECTION_CALL in request("list")["calls"]:
+                    reply = exchange({"command": "delete", "call-id": TWO_SECTION_CALL, "delete delay": 0})
+                    assert reply.get("result") == "ok", reply
+            assert request("list")["calls"] == []
+        print(json.dumps({"offerer": TAGS[offerer], "sections": 2, "fault": inject,
+                          "before": before, "rtp_rtcp_after_refusal": True if inject else None,
+                          "omitted_mid_preserved": True, "calls_remaining": 0}))
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--inject", action="store_true", help="require a lab build with render failure injection")
+    parser.add_argument("--two-sections", action="store_true", help="exercise a rejected and an active audio section")
     parser.add_argument("--advertised-address", default=RELAY)
     options = parser.parse_args()
-    check(options.inject, options.advertised_address)
+    check_scenario = check_two_sections if options.two_sections else check
+    check_scenario(options.inject, options.advertised_address)
