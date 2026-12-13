@@ -34,6 +34,12 @@ prack_sequence=${LUMINOR_REINVITE_PRACK_SEQUENCE:-0}
 reliable_media=${LUMINOR_REINVITE_RELIABLE_MEDIA:-0}
 reliable_media_enable=${LUMINOR_REINVITE_RELIABLE_MEDIA_ENABLE:-0}
 reliable_early_final=${LUMINOR_REINVITE_RELIABLE_EARLY_FINAL:-0}
+recovery=${LUMINOR_REINVITE_RECOVERY:-0}
+[[ $recovery == 0 || $recovery == 1 ]]
+if [[ $recovery == 1 ]]; then
+    reliable_media=1
+    reliable_media_enable=1
+fi
 [[ $prack_rack == 0 || ( $prack_rack == 1 && $prack_transaction != 1 && $mode == deferred ) ]]
 [[ $prack_sequence == 0 || ( $prack_sequence == 1 && $prack_rack == 0 &&
     $prack_transaction != 1 && $mode == deferred ) ]]
@@ -59,6 +65,11 @@ elif [[ $reliable_media == 1 ]]; then
     endpoint_args=()
     if [[ $reliable_media_enable == 1 ]]; then
         sed -i '/^loadmodule "rtp_relay\.so"/a modparam("rtp_relay", "codec_reliable_reoffers", 1)' opensips.cfg
+    fi
+    if [[ $recovery == 1 ]]; then
+        [[ $reliable_early_final == 0 ]]
+        endpoint_driver="$here/check-p2-recovery-reinvite.py"
+        sed -i '/^loadmodule "rtp_relay\.so"/a modparam("rtp_relay", "codec_recovery_reoffers", 1)' opensips.cfg
     fi
     if [[ $reliable_early_final == 1 ]]; then
         endpoint_args+=(--early-final)

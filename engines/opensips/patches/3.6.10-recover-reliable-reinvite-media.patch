@@ -1,0 +1,2099 @@
+--- a/modules/b2b_entities/b2b_common.h
++++ b/modules/b2b_entities/b2b_common.h
+@@ -50,6 +50,7 @@
+ 	int forwarding_inbound_ack;
+ 	int acknowledging_before_bye;
+ 	struct cell *successful_invite;
++	struct cell *rejected_invite;
+ 	struct b2b_prack_origin prack_origin;
+ };
+ 
+--- a/modules/b2b_entities/b2be_load.h
++++ b/modules/b2b_entities/b2be_load.h
+@@ -54,6 +54,7 @@
+ /* entity has been terminated on the spot when receiving a BYE request
+  * while another transaction was ongoing(no final reply sent) */
+ #define B2B_NOTIFY_FL_TERM_BYE   (1<<2)
++#define B2B_NOTIFY_FL_ACK_RECOVERY (1<<3)
+ 
+ #define B2B_MAX_PREFIX_LEN    5
+ #define B2B_MAX_KEY_SIZE	(B2B_MAX_PREFIX_LEN+5+10+10+INT2STR_MAX_LEN+10)
+@@ -101,6 +102,38 @@
+ 	unsigned int no_cb;
+ }b2b_req_data_t;
+ 
++struct cell;
++typedef void (*b2b_recovery_final_f)(void *param, struct cell *transaction,
++		unsigned int invite_cseq, int status, struct sip_msg *reply);
++
++/* Private C export. Strings and param are borrowed throughout the call.
++ * copy_param returns an independent shared-memory reference for TM. The
++ * dedicated final callback borrows it and the cell for its invocation only.
++ * The caller holds no RTP, B2B or TM reply lock, including in copy/free.
++ * Return 0 on admission, B2B_RECOVERY_BUSY while a prior transaction owns
++ * the entity, and -1 on permanent synchronous failure. A final
++ * callback may already have run before the success return. */
++#define B2B_RECOVERY_BUSY 1
++struct b2b_local_reinvite {
++	enum b2b_entity_type et;
++	str callid, local_tag, remote_tag, offer;
++	void *param;
++	void *(*copy_param)(void *);
++	void (*free_param)(void *);
++	b2b_recovery_final_f final;
++};
++typedef int (*b2b_local_reinvite_v1_f)(const struct b2b_local_reinvite *);
++
++typedef int (*b2b_recovery_claim_f)(struct cell *origin, const struct cell *rejected,
++        int commit, const str *logic_key, const str *origin_key, const str *origin_callid,
++        enum b2b_entity_type origin_type);
++typedef int (*b2b_recovery_claim_v1_f)(b2b_recovery_claim_f claim);
++typedef void (*b2b_recovery_ack_observer_f)(const str *logic_key,
++        unsigned int hash, unsigned int label);
++typedef int (*b2b_recovery_ack_v1_f)(struct cell *invite,
++        b2b_recovery_ack_observer_f observer);
++
++
+ typedef struct b2b_rpl_data
+ {
+ 	enum b2b_entity_type et;
+@@ -116,6 +149,8 @@
+ 
+ /* A successful re-INVITE final is awaiting the inbound RAck. */
+ #define B2B_REPLY_HELD 3
++#define B2B_RECOVERY_FINAL_HELD 4
++#define B2B_RECOVERY_ABORT 5
+ 
+ 
+ typedef int (*b2b_tracer_cb)(struct sip_msg *msg, void *trans, void* param);
+--- a/modules/b2b_entities/dlg.c
++++ b/modules/b2b_entities/dlg.c
+@@ -651,17 +651,25 @@
+ 	struct b2b_held_success *next;
+ 	unsigned int invite_hash, invite_label;
+ 	unsigned int cseq, rseq;
+-	int code, acknowledged, failure_code;
++	int code, acknowledged, failure_code, recovering;
+ 	str reason, contact, body, headers, logic_key;
++	struct b2b_reliable_deadline *ack_deadline;
+ };
+ 
+ struct b2b_reliable_deadline {
+ 	struct b2b_reliable_deadline *next;
+ 	unsigned int expires, invite_hash, invite_label;
+ 	enum b2b_entity_type entity_type;
+-	str key;
++	str key, recovery_logic_key, recovery_callid;
+ };
+ 
++static void b2b_free_held_success(struct b2b_held_success *held)
++{
++	if (held->ack_deadline)
++		shm_free(held->ack_deadline);
++	shm_free(held);
++}
++
+ static struct b2b_reliable_queue {
+ 	gen_lock_t lock;
+ 	struct b2b_reliable_deadline *first, *last;
+@@ -669,17 +677,53 @@
+ } *b2b_reliable_queue;
+ 
+ static b2bl_api_t b2b_reliable_logic;
++static b2bl_terminate_recovery_v1_f b2b_terminate_recovery;
+ static void b2b_reliable_timer(unsigned int ticks, void *unused);
+ static int b2b_reliable_ack_tm_idx = -1;
++static int b2b_recovery_ack_tm_idx = -1;
++enum b2b_recovery_ack_state {
++	B2B_RECOVERY_ACK_WAITING = 1,
++	B2B_RECOVERY_ACK_EXPIRED,
++};
++static b2b_recovery_ack_observer_f b2b_recovery_ack_observer;
++static b2b_recovery_claim_f b2b_recovery_claim;
++
++int b2b_recovery_claim_v1(b2b_recovery_claim_f claim)
++{
++	if (!claim || b2b_recovery_claim)
++		return -1;
++	b2b_recovery_claim = claim;
++	return 0;
++}
++
++/* Bind before workers fork. Arm the correlated UAS INVITE before sending its final. */
++int b2b_recovery_ack_v1(struct cell *invite, b2b_recovery_ack_observer_f observer)
++{
++	if (!invite) {
++		if (!observer || b2b_recovery_ack_observer || b2b_recovery_ack_tm_idx < 0)
++			return -1;
++		b2b_recovery_ack_observer = observer;
++		return 0;
++	}
++	if (observer || invite == T_UNDEFINED || !is_invite(invite) ||
++			!b2b_recovery_ack_observer)
++		return -1;
++	tmb.t_ctx_put_int(invite, b2b_recovery_ack_tm_idx, B2B_RECOVERY_ACK_WAITING);
++	return 0;
++}
+ 
+ static int b2b_reliable_timer_init(void)
+ {
+ 	if (b2b_reliable_queue)
+ 		return 0;
+-	if (load_b2b_logic_api(&b2b_reliable_logic) < 0 || !b2b_reliable_logic.terminate_call)
++	b2b_terminate_recovery = (b2bl_terminate_recovery_v1_f)
++		find_export("b2bl_terminate_recovery_v1", 0);
++	if (load_b2b_logic_api(&b2b_reliable_logic) < 0 || !b2b_reliable_logic.terminate_call ||
++			!b2b_terminate_recovery)
+ 		return -1;
+ 	b2b_reliable_ack_tm_idx = tmb.t_ctx_register_int(NULL);
+-	if (b2b_reliable_ack_tm_idx < 0)
++	b2b_recovery_ack_tm_idx = tmb.t_ctx_register_int(NULL);
++	if (b2b_reliable_ack_tm_idx < 0 || b2b_recovery_ack_tm_idx < 0)
+ 		return -1;
+ 	b2b_reliable_queue = shm_malloc(sizeof(*b2b_reliable_queue));
+ 	if (!b2b_reliable_queue)
+@@ -711,7 +755,7 @@
+ 	}
+ 	for (termination = b2b_reliable_queue->terminations; termination; termination = after) {
+ 		after = termination->next;
+-		shm_free(termination);
++		b2b_free_held_success(termination);
+ 	}
+ 	lock_destroy(&b2b_reliable_queue->lock);
+ 	shm_free(b2b_reliable_queue);
+@@ -816,18 +860,34 @@
+ 	return frame->rseq;
+ }
+ 
+-static int b2b_schedule_reliable_deadline(const b2b_rpl_data_t *reply, const struct cell *invite)
++static struct b2b_reliable_deadline *b2b_alloc_reliable_deadline(
++		const b2b_rpl_data_t *reply, const struct cell *invite, const b2b_dlg_t *dlg)
+ {
+-	struct b2b_reliable_deadline *item = shm_malloc(sizeof(*item) + reply->b2b_key->len);
++	int logic_length = dlg ? dlg->logic_key.len : 0;
++	int callid_length = dlg ? dlg->callid.len : 0;
++	struct b2b_reliable_deadline *item =
++		shm_malloc(sizeof(*item) + reply->b2b_key->len + logic_length + callid_length);
+ 
+ 	if (!item)
+-		return -1;
++		return NULL;
+ 	*item = (struct b2b_reliable_deadline){
+ 		.invite_hash = invite->hash_index, .invite_label = invite->label,
+ 		.entity_type = reply->et,
+ 		.key = {(char *)(item + 1), reply->b2b_key->len},
+ 	};
+ 	memcpy(item->key.s, reply->b2b_key->s, item->key.len);
++	if (logic_length) {
++		item->recovery_logic_key = (str){item->key.s + item->key.len, logic_length};
++		memcpy(item->recovery_logic_key.s, dlg->logic_key.s, logic_length);
++		item->recovery_callid = (str){item->recovery_logic_key.s + logic_length, callid_length};
++		if (callid_length)
++			memcpy(item->recovery_callid.s, dlg->callid.s, callid_length);
++	}
++	return item;
++}
++
++static void b2b_queue_reliable_deadline(struct b2b_reliable_deadline *item)
++{
+ 	lock_get(&b2b_reliable_queue->lock);
+ 	item->expires = get_ticks() + 32U;
+ 	if (b2b_reliable_queue->last)
+@@ -836,7 +896,6 @@
+ 		b2b_reliable_queue->first = item;
+ 	b2b_reliable_queue->last = item;
+ 	lock_release(&b2b_reliable_queue->lock);
+-	return 0;
+ }
+ 
+ static int b2b_register_reliable_reply(b2b_dlg_t *dlg, struct cell *invite,
+@@ -901,8 +960,10 @@
+ }
+ 
+ static int b2b_hold_invite_success(b2b_dlg_t *dlg, struct cell *invite,
+-		const b2b_rpl_data_t *reply, const str *contact)
++		const b2b_rpl_data_t *reply, const str *contact, const struct cell *rejected)
+ {
++	const int recovering = rejected != NULL;
++	struct b2b_reliable_deadline *deadline = NULL;
+ 	const str *input[] = {reply->text, contact, reply->body, reply->extra_headers, &dlg->logic_key};
+ 	struct b2b_held_success *held;
+ 	struct b2b_prack_entry *entry;
+@@ -910,11 +971,11 @@
+ 	size_t size = sizeof(*held);
+ 	char *p;
+ 
+-	if (!dlg->logic_key.len || !dlg->invite_pracks ||
++	if (!dlg->logic_key.len || (!recovering && !dlg->invite_pracks) ||
+ 			b2b_prack_seq(get_cseq(invite->uas.request)->number, 2147483647U, &cseq) < 0)
+-		return 0;
++		return recovering ? -1 : 0;
+ 	entry = b2b_unconfirmed_answer(dlg, cseq);
+-	if (!entry)
++	if (!entry && !recovering)
+ 		return 0;
+ 	if (dlg->reliable_success)
+ 		return B2B_REPLY_HELD;
+@@ -926,8 +987,8 @@
+ 		return -1;
+ 	*held = (struct b2b_held_success){
+ 		.invite_hash = invite->hash_index, .invite_label = invite->label,
+-		.cseq = cseq, .rseq = entry->incoming.rseq, .code = reply->code,
+-		.failure_code = 504,
++		.cseq = cseq, .rseq = entry ? entry->incoming.rseq : 0, .code = reply->code,
++		.failure_code = 504, .acknowledged = !entry, .recovering = recovering,
+ 	};
+ 	str *copy[] = {&held->reason, &held->contact, &held->body, &held->headers, &held->logic_key};
+ 	p = (char *)(held + 1);
+@@ -938,11 +999,27 @@
+ 		memcpy(p, input[i]->s, input[i]->len);
+ 		p += input[i]->len;
+ 	}
+-	if (b2b_schedule_reliable_deadline(reply, invite) < 0) {
+-		shm_free(held);
++	if (entry) {
++		deadline = b2b_alloc_reliable_deadline(reply, invite, NULL);
++		if (!deadline) {
++			b2b_free_held_success(held);
++			return -1;
++		}
++	}
++	if (recovering) {
++		held->ack_deadline = b2b_alloc_reliable_deadline(reply, invite, dlg);
++	}
++	if (recovering && (!held->ack_deadline ||
++			!b2b_recovery_claim(invite, rejected, 1, &dlg->logic_key, reply->b2b_key,
++				&dlg->callid, reply->et))) {
++		if (deadline)
++			shm_free(deadline);
++		b2b_free_held_success(held);
+ 		return -1;
+ 	}
+ 	dlg->reliable_success = held;
++	if (deadline)
++		b2b_queue_reliable_deadline(deadline);
+ 	return B2B_REPLY_HELD;
+ }
+ 
+@@ -997,16 +1074,22 @@
+ 	if (!dlg->deleted && dlg->state != B2B_TERMINATED &&
+ 			(dlg->uas_tran == invite || !dlg->uas_tran) &&
+ 			(result == TM_REPLY_MEDIA_REJECTED || reply.code == 503 ||
++			(held->recovering && (reply.code >= 300 || result < 0)) ||
+ 			(result < 0 && invite->uas.status < 200))) {
+ 		b2b_schedule_reliable_termination(held);
+ 		held = NULL;
+ 	}
++	if (held && held->ack_deadline && result >= 0 && reply.code < 300 &&
++			!dlg->deleted && dlg->uas_tran == invite) {
++		b2b_queue_reliable_deadline(held->ack_deadline);
++		held->ack_deadline = NULL;
++	}
+ 	b2b_claimed_final = previous_claim;
+ 	if (dlg->reliable_final_owner == invite)
+ 		dlg->reliable_final_owner = NULL;
+ 	tmb.unref_cell(invite);
+ 	if (held)
+-		shm_free(held);
++		b2b_free_held_success(held);
+ }
+ 
+ static int b2b_matches_held_invite(const b2b_dlg_t *dlg, unsigned int hash, unsigned int label)
+@@ -1068,6 +1151,34 @@
+ 	B2BE_LOCK_RELEASE(table, hash);
+ }
+ 
++static void b2b_expire_recovery_ack(struct b2b_reliable_deadline *item)
++{
++	b2b_table table = item->entity_type == B2B_SERVER ? server_htable : client_htable;
++	unsigned int hash, id;
++	struct cell *invite;
++	b2b_dlg_t *dlg = NULL;
++	int expired = 0;
++
++	if (b2b_parse_key(&item->key, &hash, &id) < 0)
++		return;
++	B2BE_LOCK_GET(table, hash);
++	while ((dlg = b2b_search_htable_next(dlg, table, hash, id))) {
++		invite = dlg->uas_tran;
++		if (dlg->deleted || dlg->state == B2B_TERMINATED || !invite ||
++				!str_match(&dlg->logic_key, &item->recovery_logic_key) ||
++				invite->hash_index != item->invite_hash || invite->label != item->invite_label ||
++				tmb.t_ctx_get_int(invite, b2b_recovery_ack_tm_idx) != B2B_RECOVERY_ACK_WAITING)
++			continue;
++		tmb.t_ctx_put_int(invite, b2b_recovery_ack_tm_idx, B2B_RECOVERY_ACK_EXPIRED);
++		expired = 1;
++		break;
++	}
++	B2BE_LOCK_RELEASE(table, hash);
++	if (expired)
++		b2b_terminate_recovery(&item->recovery_logic_key, &item->key,
++			item->entity_type, &item->recovery_callid);
++}
++
+ static void b2b_reliable_timer(unsigned int ticks, void *unused)
+ {
+ 	struct b2b_reliable_deadline *head, *tail, *item, *next;
+@@ -1092,12 +1203,22 @@
+ 	lock_release(&b2b_reliable_queue->lock);
+ 	for (task = terminations; task; task = after) {
+ 		after = task->next;
+-		b2b_reliable_logic.terminate_call(&task->logic_key);
+-		shm_free(task);
++		if (task->recovering && task->ack_deadline) {
++			struct b2b_reliable_deadline *identity = task->ack_deadline;
++
++			b2b_terminate_recovery(&identity->recovery_logic_key, &identity->key,
++				identity->entity_type, &identity->recovery_callid);
++		} else {
++			b2b_reliable_logic.terminate_call(&task->logic_key);
++		}
++		b2b_free_held_success(task);
+ 	}
+ 	for (item = head; item; item = next) {
+ 		next = item->next;
+-		b2b_expire_held_final(item);
++		if (item->recovery_logic_key.len)
++			b2b_expire_recovery_ack(item);
++		else
++			b2b_expire_held_final(item);
+ 		shm_free(item);
+ 	}
+ }
+@@ -1376,6 +1497,8 @@
+ 	unsigned int ua_flags = 0;
+ 	int ua_ev_type = -1;
+ 	int dlg_ref = 0;
++	int recovery_ack = 0;
++	unsigned int recovery_hash = 0, recovery_label = 0;
+ 
+ 	storage.buffer.s = NULL;
+ 
+@@ -1881,6 +2004,16 @@
+ 						LM_DBG("Received BYE while having an ongoing "
+ 							"inbound/UAS transaction\n");
+ 						str text_ok = str_init("OK");
++						if (b2b_recovery_ack_tm_idx >= 0 &&
++								tmb.t_ctx_get_int(dlg->uas_tran, b2b_recovery_ack_tm_idx) &&
++								(!dlg->logic_key.len || pkg_str_dup(&logic_key, &dlg->logic_key) < 0)) {
++							str unavailable = str_init("Service Unavailable");
++
++							B2BE_LOCK_RELEASE(table, hash_index);
++							tmb.t_reply_with_body(tm_tran, 503, &unavailable, NULL, NULL, &to_tag);
++							tmb.unref_cell(tm_tran);
++							return SCB_DROP_MSG;
++						}
+ 						if(tmb.t_reply_with_body( tm_tran, 200,
+ 						&text_ok, 0, 0, &to_tag) < 0)
+ 						{
+@@ -1954,6 +2087,23 @@
+ 					break;
+ 				case -2: /* end-to-end ACK */
+ 					tm_tran = tmb.t_get_e2eackt();
++					if (tm_tran && tm_tran != T_UNDEFINED &&
++							b2b_recovery_ack_observer &&
++							tmb.t_ctx_get_int(tm_tran, b2b_recovery_ack_tm_idx)) {
++						b2b_cb_flags |= B2B_NOTIFY_FL_ACK_RECOVERY;
++						if (dlg->uas_tran == tm_tran &&
++								tmb.t_ctx_get_int(tm_tran, b2b_recovery_ack_tm_idx) ==
++								B2B_RECOVERY_ACK_WAITING) {
++							if (!dlg->logic_key.len || pkg_str_dup(&logic_key, &dlg->logic_key) < 0) {
++								tmb.unref_cell(tm_tran);
++								B2BE_LOCK_RELEASE(table, hash_index);
++								return SCB_DROP_MSG;
++							}
++							recovery_ack = 1;
++							recovery_hash = tm_tran->hash_index;
++							recovery_label = tm_tran->label;
++						}
++					}
+ 					/* the e2e ACK is not part of any transaction and TM
+ 					 * never creates one for it, so transaction-based
+ 					 * tracing never fires for it; the tracer handles a
+@@ -1984,7 +2134,7 @@
+ run_cb:
+ 
+ 	b2b_cback = dlg->b2b_cback;
+-	if(dlg->logic_key.s)
++	if(dlg->logic_key.s && !logic_key.s)
+ 	{
+ 		logic_key.s = (char*)pkg_malloc(dlg->logic_key.len);
+ 		if(logic_key.s == NULL)
+@@ -2046,6 +2196,11 @@
+ 			b2b_cback(msg, &b2b_key, B2B_REQUEST, logic_key.s?&logic_key:0,
+ 				dlg->param, b2b_cb_flags);
+ 
++		/* Correlate only the owner of the original UAS slot. Duplicate
++		 * ACKs are consumed without releasing another recovery job. */
++		if (recovery_ack && logic_key.s)
++			b2b_recovery_ack_observer(&logic_key, recovery_hash, recovery_label);
++
+ 		if(logic_key.s)
+ 			pkg_free(logic_key.s);
+ 	}
+@@ -2416,6 +2571,9 @@
+ 	struct b2b_reliable_reply_frame reliable = {0};
+ 	struct b2b_reliable_reply_frame *previous_frame;
+ 	struct b2b_prack_entry **prack = NULL;
++	b2b_rpl_data_t compensation_reply;
++	str ok = str_init("OK");
++	const struct cell *rejected_invite = NULL;
+ 	unsigned int previous_rseq = 0, previous_had_body = 0;
+ 	char* p;
+ 	str ehdr;
+@@ -2579,6 +2737,22 @@
+ 		return 0;
+ 	}
+ 
++	if (sip_method == METHOD_INVITE && code == 488 && b2b_recovery_claim &&
++			pto->tag_value.len && current_processing_ctx) {
++		struct b2b_context *ctx = b2b_get_context();
++
++		if (ctx && ctx->rejected_invite &&
++				b2b_recovery_claim(tm_tran, ctx->rejected_invite, 0, NULL, NULL, NULL, B2B_NONE)) {
++			compensation_reply = *rpl_data;
++			compensation_reply.code = code = 200;
++			compensation_reply.text = &ok;
++			compensation_reply.body = NULL;
++			compensation_reply.extra_headers = extra_headers = NULL;
++			rpl_data = &compensation_reply;
++			rejected_invite = ctx->rejected_invite;
++		}
++	}
++
+ 	headers_too_large = (extra_headers ? extra_headers->len : 0) + 14 + local_contact.len
+ 		+ 20 + CRLF_LEN > BUF_LEN;
+ 	if (passthru_prack && sip_method == METHOD_INVITE && dlg->invite_prack_active &&
+@@ -2609,8 +2783,38 @@
+ 	if (b2b_reliable_media_enabled && b2b_claimed_final != rpl_data &&
+ 			!headers_too_large && sip_method == METHOD_INVITE &&
+ 			code >= 200 && code < 300) {
+-		int hold = b2b_hold_invite_success(dlg, tm_tran, rpl_data, &local_contact);
++		int hold = b2b_hold_invite_success(dlg, tm_tran, rpl_data, &local_contact, rejected_invite);
++
++		if (rejected_invite && hold < 0) {
++			const b2b_rpl_data_t *previous_claim = b2b_claimed_final;
++			str unavailable = str_init("Service Unavailable");
++			b2b_rpl_data_t fallback = compensation_reply;
+ 
++			fallback.code = 503;
++			fallback.text = &unavailable;
++			dlg->ref++;
++			tmb.ref_cell(tm_tran);
++			dlg->reliable_final_owner = tm_tran;
++			b2b_claimed_final = &fallback;
++			_b2b_send_reply(dlg, &fallback);
++			b2b_claimed_final = previous_claim;
++			B2BE_LOCK_GET(table, hash_index);
++			if (dlg->reliable_final_owner == tm_tran)
++				dlg->reliable_final_owner = NULL;
++			b2b_dlg_unref(dlg, table, hash_index);
++			B2BE_LOCK_RELEASE(table, hash_index);
++			tmb.unref_cell(tm_tran);
++			return B2B_RECOVERY_ABORT;
++		}
++		if (rejected_invite && hold == B2B_REPLY_HELD) {
++			if (dlg->reliable_success->acknowledged) {
++				dlg->ref++;
++				b2b_emit_held_final(dlg, table, hash_index, et, b2b_key);
++				b2b_dlg_unref(dlg, table, hash_index);
++			}
++			B2BE_LOCK_RELEASE(table, hash_index);
++			return B2B_RECOVERY_FINAL_HELD;
++		}
+ 		if (hold) {
+ 			B2BE_LOCK_RELEASE(table, hash_index);
+ 			return hold;
+@@ -2844,7 +3048,7 @@
+ 	while (dlg->invite_pracks)
+ 		b2b_prack_free(&dlg->invite_pracks);
+ 	if (dlg->reliable_success)
+-		shm_free(dlg->reliable_success);
++		b2b_free_held_success(dlg->reliable_success);
+ 	if(dlg->prack_tran)
+ 		tmb.unref_cell(dlg->prack_tran);
+ 
+@@ -3617,6 +3821,159 @@
+ 	return 0;
+ }
+ 
++struct b2b_recovery_callback {
++	b2b_recovery_final_f final;
++	void (*free_param)(void *);
++	void *param;
++	str callid, local_tag, remote_tag;
++	unsigned int cseq, delivered;
++};
++
++static void b2b_recovery_free(void *param)
++{
++	struct b2b_recovery_callback *cb = param;
++
++	cb->free_param(cb->param);
++	shm_free(cb);
++}
++
++static void b2b_recovery_final(struct cell *t, int event, struct tmcb_params *ps)
++{
++	struct b2b_recovery_callback *cb = *ps->param;
++	struct sip_msg *rpl = ps->rpl;
++	unsigned int cseq;
++	int status = ps->code;
++
++	if (event != TMCB_LOCAL_COMPLETED || status < 200 ||
++			__atomic_exchange_n(&cb->delivered, 1, __ATOMIC_RELAXED))
++		return;
++	if (rpl == FAKED_REPLY)
++		rpl = NULL;
++	if (rpl && (parse_headers(rpl, HDR_CALLID_F|HDR_CSEQ_F|HDR_TO_F|HDR_FROM_F, 0) < 0 ||
++			!rpl->callid || !rpl->cseq || !rpl->to || !rpl->from ||
++			parse_from_header(rpl) < 0 || parse_to_header(rpl) < 0 ||
++			get_cseq(rpl)->method_id != METHOD_INVITE ||
++			str2int(&get_cseq(rpl)->number, &cseq) < 0 || cseq != cb->cseq ||
++			!str_match(&cb->callid, &rpl->callid->body) ||
++			!str_match(&cb->local_tag, &get_from(rpl)->tag_value) ||
++			!str_match(&cb->remote_tag, &get_to(rpl)->tag_value))) {
++		rpl = NULL;
++		status = 502;
++	}
++	cb->final(cb->param, t, cb->cseq, status, rpl);
++}
++
++int b2b_local_reinvite_v1(const struct b2b_local_reinvite *req)
++{
++	str method = str_init(INVITE);
++	char keybuf[B2B_MAX_KEY_SIZE + 1];
++	const str *entity;
++	str key, headers, copied = STR_NULL, offer;
++	b2b_table table;
++	b2b_dlg_t *dlg = NULL;
++	dlg_leg_t *leg = NULL;
++	dlg_t *td = NULL;
++	struct b2b_recovery_callback *cb;
++	unsigned int hash, id, side;
++	int result = -1;
++
++	if (!b2b_reliable_media_enabled || !req ||
++			(req->et != B2B_SERVER && req->et != B2B_CLIENT) ||
++			!req->offer.s || req->offer.len <= 0 || req->offer.len > BUF_LEN ||
++			!req->callid.s || req->callid.len <= 0 || req->callid.len > BUF_LEN ||
++			!req->local_tag.s || req->local_tag.len <= 0 || req->local_tag.len > BUF_LEN ||
++			!req->remote_tag.s || req->remote_tag.len <= 0 || req->remote_tag.len > BUF_LEN ||
++			!req->copy_param || !req->free_param || !req->final)
++		return -1;
++	entity = req->et == B2B_SERVER ? &req->local_tag : &req->callid;
++	if (entity->len > B2B_MAX_KEY_SIZE)
++		return -1;
++	memcpy(keybuf, entity->s, entity->len);
++	keybuf[entity->len] = 0;
++	key = (str){keybuf, entity->len};
++	if (b2b_parse_key(&key, &hash, &id) < 0 ||
++			hash >= (req->et == B2B_SERVER ? server_hsize : client_hsize))
++		return -1;
++
++	cb = shm_malloc(sizeof(*cb) + req->callid.len + req->local_tag.len + req->remote_tag.len);
++	if (!cb)
++		return -1;
++	*cb = (struct b2b_recovery_callback){
++		.final = req->final, .free_param = req->free_param,
++		.param = req->copy_param(req->param),
++	};
++	if (!cb->param) {
++		shm_free(cb);
++		return -1;
++	}
++	cb->callid = (str){(char *)(cb + 1), req->callid.len};
++	cb->local_tag = (str){cb->callid.s + cb->callid.len, req->local_tag.len};
++	cb->remote_tag = (str){cb->local_tag.s + cb->local_tag.len, req->remote_tag.len};
++	memcpy(cb->callid.s, req->callid.s, cb->callid.len);
++	memcpy(cb->local_tag.s, req->local_tag.s, cb->local_tag.len);
++	memcpy(cb->remote_tag.s, req->remote_tag.s, cb->remote_tag.len);
++
++	table = req->et == B2B_SERVER ? server_htable : client_htable;
++	side = req->et == B2B_SERVER ? CALLEE_LEG : CALLER_LEG;
++	B2BE_LOCK_GET(table, hash);
++	while ((dlg = b2b_search_htable_next(dlg, table, hash, id))) {
++		if (dlg->deleted || dlg->state < B2B_CONFIRMED || dlg->state >= B2B_TERMINATED ||
++				!str_match(&dlg->callid, &cb->callid) ||
++				!str_match(&dlg->tag[side], &cb->local_tag))
++			continue;
++		if (req->et == B2B_SERVER) {
++			if (str_match(&dlg->tag[CALLER_LEG], &cb->remote_tag))
++				break;
++		} else if ((leg = b2b_find_leg(dlg, cb->remote_tag))) {
++			break;
++		}
++	}
++	if (!dlg || dlg->cseq[side] >= 2147483647U ||
++			!dlg->contact[side].s || !dlg->contact[side].len)
++		goto unlock;
++	/* Wait for the old final and its ACK to release their transaction
++	 * slots. A recovery must never overtake the original exchange. */
++	if (dlg->uac_tran || dlg->uas_tran || dlg->update_tran) {
++		result = B2B_RECOVERY_BUSY;
++		goto unlock;
++	}
++	offer = req->offer;
++	if (b2breq_complete_ehdr(NULL, NULL, &headers, &offer, &dlg->contact[side]) < 0 ||
++			pkg_str_dup(&copied, &headers) < 0)
++		goto unlock;
++	td = req->et == B2B_SERVER ? b2b_server_build_dlg(dlg, 0) :
++		b2b_client_build_dlg(dlg, leg, 0);
++	if (!td)
++		goto unlock;
++	cb->cseq = td->loc_seq.value + 1;
++	UPDATE_DBFLAG(dlg);
++	td->T_flags |= T_B2B_RECOVERY_OFFER_FLAG;
++	if (dlg->tracer)
++		b2b_arm_uac_tracing(td, dlg->tracer);
++
++	/* The dialog builders reserved the ordinary per-leg CSeq and borrow
++	 * entity strings. Pin the confirmed entity across local_route and I/O.
++	 * The previous INVITE's UAC/UAS slots and ACK CSeq stay with its owner. */
++	dlg->ref++;
++	B2BE_LOCK_RELEASE(table, hash);
++	result = tmb.t_request_within(&method, &copied, &offer, td,
++			b2b_recovery_final, cb, b2b_recovery_free);
++	result = result < 0 ? -1 : 0;
++	free_tm_dlg(td);
++	B2BE_LOCK_GET(table, hash);
++	if (dlg->deleted && current_dlg == dlg)
++		current_dlg = NULL;
++	b2b_dlg_unref(dlg, table, hash);
++unlock:
++	B2BE_LOCK_RELEASE(table, hash);
++	if (copied.s)
++		pkg_free(copied.s);
++	/* Only successful admission transfers cb to TM, including across BYE. */
++	if (result != 0)
++		b2b_recovery_free(cb);
++	return result;
++}
++
+ dlg_leg_t* b2b_new_leg(struct sip_msg* msg, str* to_tag, int mem_type)
+ {
+ 	str contact = {NULL, 0};
+@@ -4872,6 +5229,10 @@
+ 		else {
+ 			struct b2b_prack_rack previous = ctx->reliable_reply;
+ 			struct cell *previous_invite = ctx->successful_invite;
++			struct cell *previous_reject = ctx->rejected_invite;
++
++			ctx->rejected_invite = method_id == METHOD_INVITE &&
++				statuscode == 488 && msg != &dummy_msg ? t : NULL;
+ 
+ 			ctx->reliable_reply = reliable_reply;
+ 			ctx->successful_invite = method_id == METHOD_INVITE &&
+@@ -4879,6 +5240,7 @@
+ 			b2b_cback(msg, b2b_key, B2B_REPLY, logic_key.s?&logic_key:0,
+ 				b2b_param, b2b_cb_flags);
+ 			ctx->successful_invite = previous_invite;
++			ctx->rejected_invite = previous_reject;
+ 			ctx->reliable_reply = previous;
+ 		}
+ 		if(logic_key.s)
+--- a/modules/b2b_entities/dlg.h
++++ b/modules/b2b_entities/dlg.h
+@@ -178,6 +178,9 @@
+ int b2b_prescript_f(struct sip_msg *msg, void* param);
+ 
+ int _b2b_send_reply(b2b_dlg_t* dlg, b2b_rpl_data_t*);
++int b2b_recovery_claim_v1(b2b_recovery_claim_f claim);
++int b2b_local_reinvite_v1(const struct b2b_local_reinvite *req);
++int b2b_recovery_ack_v1(struct cell *invite, b2b_recovery_ack_observer_f observer);
+ unsigned int b2b_reliable_reply_v2(const struct cell *invite, int anchored);
+ void b2b_reliable_timer_destroy(void);
+ int b2b_send_reply(b2b_rpl_data_t*);
+--- a/modules/b2b_entities/b2b_entities.c
++++ b/modules/b2b_entities/b2b_entities.c
+@@ -138,6 +138,9 @@
+ 		{0,0,0}},
+ 		REQUEST_ROUTE},
+ 	{"load_b2b",  (cmd_function)b2b_entities_bind, {{0,0,0}}, 0},
++	{"b2b_local_reinvite_v1", (cmd_function)b2b_local_reinvite_v1, {{0,0,0}}, 0},
++	{"b2b_recovery_claim_v1", (cmd_function)b2b_recovery_claim_v1, {{0,0,0}}, 0},
++	{"b2b_recovery_ack_v1", (cmd_function)b2b_recovery_ack_v1, {{0,0,0}}, 0},
+ 	{"b2b_reliable_reply_v2", (cmd_function)b2b_reliable_reply_v2, {{0,0,0}}, 0},
+ 	{0,0,{{0,0,0}},0}
+ };
+--- a/modules/b2b_logic/b2b_load.h
++++ b/modules/b2b_logic/b2b_load.h
+@@ -75,6 +75,10 @@
+  */
+ 
+ int b2bl_terminate_call(str* key);
++typedef int (*b2bl_terminate_recovery_v1_f)(str *key, const str *entity_key,
++		enum b2b_entity_type type, const str *callid);
++int b2bl_terminate_recovery_v1(str *key, const str *entity_key,
++		enum b2b_entity_type type, const str *callid);
+ typedef int (*b2bl_terminate_call_t)(str* key);
+ 
+ int b2bl_api_bridge(str* key,str* new_uri, str *new_proxy, str* new_from_dname,
+@@ -98,6 +102,22 @@
+ 
+ typedef str *(*b2bl_get_key_f)(void);
+ 
++/* Process-local snapshot. All strings are length-delimited spans in the view. */
++struct b2bl_recovery_leg_v1 {
++	enum b2b_entity_type type;
++	str key, callid, fromtag, totag; /* remote tag, local tag */
++};
++
++struct b2bl_recovery_bridge_v1 {
++	struct b2bl_recovery_leg_v1 legs[2]; /* bridge slots at acquisition */
++};
++
++typedef int (*b2bl_get_recovery_bridge_v1_f)(str *key,
++		struct b2bl_recovery_bridge_v1 **out);
++typedef void (*b2bl_release_recovery_bridge_v1_f)(struct b2bl_recovery_bridge_v1 *view);
++int b2bl_get_recovery_bridge_v1(str *key, struct b2bl_recovery_bridge_v1 **out);
++void b2bl_release_recovery_bridge_v1(struct b2bl_recovery_bridge_v1 *view);
++
+ struct b2b_entity_info_t {
+ 	str key;
+ 	str callid, fromtag, totag;
+--- a/modules/b2b_logic/b2b_logic.c
++++ b/modules/b2b_logic/b2b_logic.c
+@@ -463,6 +463,9 @@
+ 
+ static const cmd_export_t cmds[]=
+ {
++	{"b2bl_get_recovery_bridge_v1", (cmd_function)b2bl_get_recovery_bridge_v1, {{0,0,0}}, 0},
++	{"b2bl_release_recovery_bridge_v1", (cmd_function)b2bl_release_recovery_bridge_v1, {{0,0,0}}, 0},
++	{"b2bl_terminate_recovery_v1", (cmd_function)b2bl_terminate_recovery_v1, {{0,0,0}}, 0},
+ 	{"b2b_new_rtp_dtmf_label", (cmd_function)b2bl_new_rtp_dtmf_label, {
+ 		{CMD_PARAM_VAR, 0, 0},
+ 		{0, 0, 0}},
+@@ -2570,6 +2573,94 @@
+ 	return &ret;
+ }
+ 
++/* Caller holds no B2BL bucket lock on entry. No reference to SHM escapes. */
++int b2bl_get_recovery_bridge_v1(str *key, struct b2bl_recovery_bridge_v1 **out)
++{
++	char key_buf[sizeof("4294967295.4294967295")], *cursor;
++	str safe_key = {key_buf, 0};
++	unsigned int hash_index, local_index;
++	b2bl_tuple_t *tuple;
++	b2bl_entity_id_t *entity;
++	struct b2bl_recovery_bridge_v1 *view;
++	const str *fields[2][4];
++	size_t size = sizeof(*view);
++	int i, j, rc = -3;
++
++	if (!out)
++		return -4;
++	*out = NULL;
++	if (!key || !key->s || key->len <= 0 || (size_t)key->len >= sizeof(key_buf))
++		return -4;
++	safe_key.len = key->len;
++	memcpy(key_buf, key->s, safe_key.len);
++	key_buf[safe_key.len] = '\0';
++	if (b2bl_parse_key(&safe_key, &hash_index, &local_index) < 0 ||
++			hash_index >= b2bl_hsize)
++		return -4;
++
++	B2BL_LOCK_GET(hash_index);
++	tuple = b2bl_search_tuple_safe(hash_index, local_index);
++	if (!tuple || !tuple->key || !tuple->key->s ||
++			tuple->key->len != safe_key.len ||
++			memcmp(tuple->key->s, safe_key.s, safe_key.len) != 0) {
++		rc = -2;
++		goto done;
++	}
++	if (tuple->to_del || tuple->state != B2B_BRIDGED_STATE ||
++			tuple->bridge_entities[2] ||
++			tuple->bridge_entities[0] == tuple->bridge_entities[1])
++		goto done;
++
++	for (i = 0; i < 2; i++) {
++		entity = tuple->bridge_entities[i];
++		if (!entity || !entity->dlginfo || entity->disconnected ||
++				entity->state != B2BL_ENT_CONFIRMED ||
++				entity->peer != tuple->bridge_entities[1-i] ||
++				(entity->type != B2B_SERVER && entity->type != B2B_CLIENT))
++			goto done;
++		fields[i][0] = &entity->key;
++		fields[i][1] = &entity->dlginfo->callid;
++		fields[i][2] = &entity->dlginfo->fromtag;
++		fields[i][3] = &entity->dlginfo->totag;
++		for (j = 0; j < 4; j++) {
++			const str *field = fields[i][j];
++			if (!field->s || field->len <= 0 ||
++					(size_t)field->len > (size_t)-1 - size)
++				goto done;
++			size += field->len;
++		}
++	}
++
++	view = pkg_malloc(size);
++	if (!view) {
++		rc = -1;
++		goto done;
++	}
++	cursor = (char *)(view + 1);
++	for (i = 0; i < 2; i++) {
++		struct b2bl_recovery_leg_v1 *leg = &view->legs[i];
++		str *dest[] = {&leg->key, &leg->callid, &leg->fromtag, &leg->totag};
++		leg->type = tuple->bridge_entities[i]->type;
++		for (j = 0; j < 4; j++) {
++			dest[j]->s = cursor;
++			dest[j]->len = fields[i][j]->len;
++			memcpy(cursor, fields[i][j]->s, dest[j]->len);
++			cursor += dest[j]->len;
++		}
++	}
++	*out = view;
++	rc = 0;
++done:
++	B2BL_LOCK_RELEASE(hash_index);
++	return rc;
++}
++
++void b2bl_release_recovery_bridge_v1(struct b2bl_recovery_bridge_v1 *view)
++{
++	if (view)
++		pkg_free(view);
++}
++
+ static int b2bl_get_entity_info(str *key, struct sip_msg *msg, int entity, struct b2b_entity_info_t *info)
+ {
+ 	str callid;
+--- a/modules/b2b_logic/logic.c
++++ b/modules/b2b_logic/logic.c
+@@ -826,6 +826,8 @@
+ 		cur_route_ctx.extra_headers->s?cur_route_ctx.extra_headers:NULL;\
+ 	rpl_data.dlginfo =peer->dlginfo;			\
+ 	ret = b2b_api.send_reply(&rpl_data); \
++	if (ret == B2B_RECOVERY_FINAL_HELD) \
++		goto done; \
+ 	if (ret == B2B_REPLY_HELD) { \
+ 		b2b_req_data_t req_data = {0}; \
+ 		struct b2b_context *context = b2b_api.get_context(); \
+@@ -839,7 +841,7 @@
+ 			context->ack_for_held_final = 0; \
+ 		goto done; \
+ 	} \
+-	if (ret == TM_REPLY_MEDIA_REJECTED) { \
++	if (ret == TM_REPLY_MEDIA_REJECTED || ret == B2B_RECOVERY_ABORT) { \
+ 		ack_and_term_entity(tuple, entity, statuscode); \
+ 		b2b_end_dialog(peer, tuple, tuple->hash_index); \
+ 		b2b_mark_todel(tuple); \
+@@ -1979,6 +1981,8 @@
+ 		break;
+ 
+ 	case B2B_ACK:
++		if (flags & B2B_NOTIFY_FL_ACK_RECOVERY)
++			goto done;
+ 		if (flags & B2B_NOTIFY_FL_ACK_NEG) {
+ 			LM_DBG("ACK for a negative reply\n");
+ 			goto done;
+@@ -3993,12 +3997,13 @@
+ 		hnames, hvals, from_dname, adv_contact);
+ }
+ 
+-int b2bl_terminate_call(str* key)
++static int b2bl_terminate_matching(str *key, const str *entity_key,
++		enum b2b_entity_type type, const str *callid)
+ {
+ 	unsigned int hash_index, local_index;
+ 	b2bl_tuple_t* tuple;
+ 
+-	if(b2bl_parse_key(key, &hash_index, &local_index) < 0)
++	if(b2bl_parse_key(key, &hash_index, &local_index) < 0 || hash_index >= b2bl_hsize)
+ 	{
+ 		LM_ERR("Failed to parse key\n");
+ 		return -1;
+@@ -4014,6 +4019,21 @@
+ 		return -1;
+ 	}
+ 
++	if (entity_key) {
++		b2bl_entity_id_t *entity = NULL;
++		int i;
++
++		for (i = 0; i < 2; i++) {
++			entity = tuple->bridge_entities[i];
++			if (entity && entity->type == type && str_match(entity_key, &entity->key) &&
++					entity->dlginfo && str_match(callid, &entity->dlginfo->callid))
++				break;
++		}
++		if (i == 2) {
++			B2BL_LOCK_RELEASE(hash_index);
++			return -1;
++		}
++	}
+ 	local_ctx_tuple = tuple;
+ 
+ 	b2b_end_dialog(tuple->bridge_entities[0], tuple, hash_index);
+@@ -4028,6 +4048,26 @@
+ 	return 0;
+ }
+ 
++int b2bl_terminate_call(str *key)
++{
++	return b2bl_terminate_matching(key, NULL, B2B_NONE, NULL);
++}
++
++int b2bl_terminate_recovery_v1(str *key, const str *entity_key,
++		enum b2b_entity_type type, const str *callid)
++{
++	char key_storage[sizeof("4294967295.4294967295")];
++	str safe_key = {key_storage, 0};
++
++	if (!key || !key->s || key->len <= 0 || (size_t)key->len >= sizeof(key_storage) ||
++			!entity_key || !entity_key->len || !callid || !callid->len)
++		return -1;
++	safe_key.len = key->len;
++	memcpy(key_storage, key->s, key->len);
++	key_storage[key->len] = '\0';
++	return b2bl_terminate_matching(&safe_key, entity_key, type, callid);
++}
++
+ int b2bl_get_stats(str* key, b2bl_dlg_stat_t* stat)
+ {
+ 	unsigned int hash_index, local_index;
+--- a/modules/rtp_relay/rtp_relay.c
++++ b/modules/rtp_relay/rtp_relay.c
+@@ -123,11 +123,13 @@
+ int rtp_relay_codec_transactions;
+ int rtp_relay_codec_deferred_reoffers;
+ int rtp_relay_codec_reliable_reoffers;
++int rtp_relay_codec_recovery_reoffers;
+ 
+ static const param_export_t mod_params[] = {
+ 	{"codec_transactions", INT_PARAM, &rtp_relay_codec_transactions},
+ 	{"codec_deferred_reoffers", INT_PARAM, &rtp_relay_codec_deferred_reoffers},
+ 	{"codec_reliable_reoffers", INT_PARAM, &rtp_relay_codec_reliable_reoffers},
++	{"codec_recovery_reoffers", INT_PARAM, &rtp_relay_codec_recovery_reoffers},
+ 	{"route_offer",       STR_PARAM, &rtp_relay_route_offer_name},
+ 	{"route_answer",      STR_PARAM, &rtp_relay_route_answer_name},
+ 	{"route_delete",      STR_PARAM, &rtp_relay_route_delete_name},
+--- a/modules/rtp_relay/rtp_relay_ctx.c
++++ b/modules/rtp_relay/rtp_relay_ctx.c
+@@ -31,6 +31,9 @@
+ #include "../../data_lump_rpl.h"
+ #include "../b2b_logic/b2b_load.h"
+ #include "../../parser/parse_to.h"
++#include "../b2b_entities/b2be_load.h"
++#include "../../timer.h"
++#include "../../parser/sdp/sdp_helpr_funcs.h"
+ #include "../../route.h"
+ 
+ static b2bl_api_t rtp_relay_b2b;
+@@ -267,6 +270,20 @@
+ 	shm_free(s);
+ }
+ 
++static void rtp_relay_drop_recovery_checkpoint(struct rtp_relay_ctx *ctx)
++{
++	struct rtp_relay_b2b_checkpoint *checkpoint = ctx->codec_recovery_checkpoint;
++
++	if (!checkpoint)
++		return;
++	shm_str_clean(&checkpoint->received[RTP_RELAY_CALLER]);
++	shm_str_clean(&checkpoint->received[RTP_RELAY_CALLEE]);
++	shm_str_clean(&checkpoint->advertised[RTP_RELAY_CALLER]);
++	shm_str_clean(&checkpoint->advertised[RTP_RELAY_CALLEE]);
++	shm_free(checkpoint);
++	ctx->codec_recovery_checkpoint = NULL;
++}
++
+ static void rtp_relay_ctx_free(struct rtp_relay_ctx *ctx)
+ {
+ 	struct list_head *it, *safe;
+@@ -275,6 +292,10 @@
+ 	shm_str_clean(&ctx->codec_provisional_sdp);
+ 	shm_str_clean(&ctx->codec_reliable_answer);
+ 	shm_str_clean(&ctx->codec_pending_reliable_input);
++	shm_str_clean(&ctx->codec_pending_advertised_offer);
++	shm_str_clean(&ctx->codec_advertised_sdp[RTP_RELAY_CALLER]);
++	shm_str_clean(&ctx->codec_advertised_sdp[RTP_RELAY_CALLEE]);
++	rtp_relay_drop_recovery_checkpoint(ctx);
+ 	list_for_each_safe(it, safe, &ctx->legs)
+ 		rtp_relay_ctx_release_leg(list_entry(it, struct rtp_relay_leg, list));
+ 
+@@ -355,10 +376,12 @@
+ }
+ 
+ static int rtp_relay_shutting_down;
++static void recovery_jobs_shutdown(void);
+ 
+ void rtp_relay_ctx_shutdown(void)
+ {
+ 	rtp_relay_shutting_down = 1;
++	recovery_jobs_shutdown();
+ }
+ 
+ static struct rtp_relay_sess *rtp_relay_initial_codec_sess(struct rtp_relay_ctx *ctx);
+@@ -376,6 +399,7 @@
+ 		ctx->codec_reoffer_ended = 1;
+ 		ctx->codec_reoffer = (struct rtp_relay_deferred_offer){0};
+ 		ctx->codec_reoffer_terminal = (struct rtp_relay_deferred_offer){0};
++		rtp_relay_drop_recovery_checkpoint(ctx);
+ 		RTP_RELAY_CTX_UNLOCK(ctx);
+ 		lock_start_write(rtp_relay_contexts_lock);
+ 		list_del(&ctx->list);
+@@ -528,6 +552,7 @@
+ 	ctx->codec_reoffer = (struct rtp_relay_deferred_offer){0};
+ 	shm_str_clean(&ctx->b2b_proposed);
+ 	shm_str_clean(&ctx->codec_pending_reliable_input);
++	shm_str_clean(&ctx->codec_pending_advertised_offer);
+ }
+ 
+ /* Only a correlated, still-unconfirmed reoffer may be aborted. A failed
+@@ -544,12 +569,714 @@
+ 		LM_ERR("could not confirm deferred media abort\n");
+ }
+ 
++
++#include <stdint.h>
++
++/* A recovery offer keeps the most recently advertised origin and advances its version. */
++struct rtp_relay_sdp_origin {
++	const char *line;
++	const char *end;
++	str version;
++	uint64_t version_number;
++};
++
++static int rtp_relay_origin_number(const char *start, const char *end, uint64_t *value)
++{
++	unsigned int digit;
++
++	*value = 0;
++	while (start < end) {
++		digit = (unsigned char)*start++ - '0';
++		if (digit > 9 || *value > ((uint64_t)INT64_MAX - digit) / 10)
++			return -1;
++		*value = *value * 10 + digit;
++	}
++	return 0;
++}
++
++static int rtp_relay_parse_recovery_origin(const str *sdp, struct rtp_relay_sdp_origin *origin)
++{
++	char *line, *newline, *limit;
++	const char *cursor, *start;
++	uint64_t session_id;
++	int field;
++
++	if (!sdp->s || sdp->len < 4 || memcmp(sdp->s, "v=", 2))
++		return -1;
++	limit = sdp->s + sdp->len;
++	line = find_sdp_line(sdp->s, limit, 'o');
++	if (!line || !(newline = memchr(line, '\n', limit - line)) ||
++			find_sdp_line(newline + 1, limit, 'o'))
++		return -1;
++	origin->line = line;
++	origin->end = newline > line && newline[-1] == '\r' ? newline - 1 : newline;
++	cursor = line + 2;
++	for (field = 0; field < 6; field++) {
++		start = cursor;
++		while (cursor < origin->end && (unsigned char)*cursor > ' ' && *cursor != 127)
++			cursor++;
++		if (start == cursor)
++			return -1;
++		if (field == 1 && rtp_relay_origin_number(start, cursor, &session_id) < 0)
++			return -1;
++		if (field == 2) {
++			origin->version = (str){(char *)start, cursor - start};
++			if (rtp_relay_origin_number(start, cursor, &origin->version_number) < 0)
++				return -1;
++		}
++		if (field < 5 && (cursor == origin->end || *cursor++ != ' '))
++			return -1;
++	}
++	return cursor == origin->end ? 0 : -1;
++}
++
++static int rtp_relay_recovery_offer(const str *saved, const str *latest, str *body)
++{
++	struct rtp_relay_sdp_origin old, recent;
++	int digits;
++	char number[32], *p;
++	size_t head, origin_prefix, origin_suffix, tail, length;
++
++	*body = (str)STR_NULL;
++	if (rtp_relay_parse_recovery_origin(saved, &old) < 0 ||
++			rtp_relay_parse_recovery_origin(latest, &recent) < 0)
++		return -1;
++	if (recent.version_number == INT64_MAX)
++		return -1;
++	digits = snprintf(number, sizeof(number), "%llu",
++			(unsigned long long)recent.version_number + 1);
++	if (digits <= 0 || digits >= (int)sizeof(number))
++		return -1;
++	head = old.line - saved->s;
++	origin_prefix = recent.version.s - recent.line;
++	origin_suffix = recent.end - (recent.version.s + recent.version.len);
++	tail = saved->s + saved->len - old.end;
++	length = head + origin_prefix + digits + origin_suffix + tail;
++	if (length > INT_MAX)
++		return -1;
++	p = body->s = pkg_malloc(length);
++	if (!p)
++		return -1;
++	body->len = length;
++	memcpy(p, saved->s, head);
++	p += head;
++	memcpy(p, recent.line, origin_prefix);
++	p += origin_prefix;
++	memcpy(p, number, digits);
++	p += digits;
++	memcpy(p, recent.version.s + recent.version.len, origin_suffix);
++	p += origin_suffix;
++	memcpy(p, old.end, tail);
++	return 0;
++}
++
++/* A direction-only recovery must preserve what was advertised outside o=. */
++static int rtp_relay_recovery_same_media(const str *saved, const str *candidate)
++{
++	struct rtp_relay_sdp_origin old, next;
++	size_t old_head, next_head, old_tail, next_tail;
++
++	if (rtp_relay_parse_recovery_origin(saved, &old) < 0 ||
++			rtp_relay_parse_recovery_origin(candidate, &next) < 0)
++		return 0;
++	old_head = old.line - saved->s;
++	next_head = next.line - candidate->s;
++	old_tail = saved->s + saved->len - old.end;
++	next_tail = candidate->s + candidate->len - next.end;
++	return old_head == next_head && old_tail == next_tail &&
++		!memcmp(saved->s, candidate->s, old_head) && !memcmp(old.end, next.end, old_tail);
++}
++
++static unsigned long long checkpoint_lab_hash(const str *sdp)
++{
++    unsigned long long hash = 14695981039346656037ULL;
++    int i;
++
++    for (i = 0; i < sdp->len; i++) {
++        hash ^= (unsigned char)sdp->s[i];
++        hash *= 1099511628211ULL;
++    }
++    return hash;
++}
++
++struct rtp_relay_recovery_job;
++
++struct rtp_relay_recovery_leg {
++	struct rtp_relay_recovery_job *job;
++	int state;
++	str sent, answered;
++};
++
++struct rtp_relay_recovery_job {
++	struct rtp_relay_recovery_job *next;
++	struct rtp_relay_ctx *ctx;
++	long long generation;
++	unsigned int in_hash, in_label;
++	unsigned int ack_deadline;
++	unsigned int reply_deadline;
++	unsigned int termination_deadline;
++	unsigned int refs;
++	int acknowledged;
++	str logic_key;
++	str origin_key, origin_callid;
++	enum b2b_entity_type origin_type;
++	struct rtp_relay_recovery_leg legs[2];
++};
++
++struct rtp_relay_recovery_queue {
++	gen_lock_t lock;
++	struct rtp_relay_recovery_job *pending;
++};
++
++static struct rtp_relay_recovery_queue *rtp_relay_recovery_jobs;
++
++static struct rtp_relay_recovery_job *rtp_relay_alloc_recovery_job(const str *key,
++		const str *origin_key, const str *origin_callid, enum b2b_entity_type type)
++{
++	struct rtp_relay_recovery_job *job;
++
++	if (!key || key->len <= 0 || key->len > USHRT_MAX ||
++			!origin_key || origin_key->len <= 0 || origin_key->len > B2B_MAX_KEY_SIZE ||
++			!origin_callid || origin_callid->len <= 0 || origin_callid->len > USHRT_MAX)
++		return NULL;
++	job = shm_malloc(sizeof(*job) + key->len + origin_key->len + origin_callid->len);
++	if (!job)
++		return NULL;
++	*job = (struct rtp_relay_recovery_job){
++		.refs = 1, .logic_key = {(char *)(job + 1), key->len}, .origin_type = type,
++		.legs = {{.job = job}, {.job = job}},
++	};
++	job->origin_key = (str){job->logic_key.s + key->len, origin_key->len};
++	job->origin_callid = (str){job->origin_key.s + origin_key->len, origin_callid->len};
++	memcpy(job->logic_key.s, key->s, key->len);
++	memcpy(job->origin_key.s, origin_key->s, origin_key->len);
++	memcpy(job->origin_callid.s, origin_callid->s, origin_callid->len);
++	return job;
++}
++
++static void *rtp_relay_recovery_job_ref(void *param)
++{
++	struct rtp_relay_recovery_job *job = param;
++
++	__atomic_add_fetch(&job->refs, 1, __ATOMIC_RELAXED);
++	return job;
++}
++
++static void rtp_relay_recovery_job_release(void *param)
++{
++	struct rtp_relay_recovery_job *job = param;
++
++	if (__atomic_sub_fetch(&job->refs, 1, __ATOMIC_ACQ_REL) != 0)
++		return;
++	if (job->ctx)
++		rtp_relay_ctx_release(job->ctx);
++	shm_str_clean(&job->legs[0].sent);
++	shm_str_clean(&job->legs[1].sent);
++	shm_str_clean(&job->legs[0].answered);
++	shm_str_clean(&job->legs[1].answered);
++	shm_free(job);
++}
++
++/* The claimant transfers its reference to the queue before the SIP final can be sent. */
++static void rtp_relay_recovery_job_wait(struct rtp_relay_recovery_job *job)
++{
++	lock_get(&rtp_relay_recovery_jobs->lock);
++	job->next = rtp_relay_recovery_jobs->pending;
++	rtp_relay_recovery_jobs->pending = job;
++	lock_release(&rtp_relay_recovery_jobs->lock);
++}
++
++static void rtp_relay_recovery_acknowledged(const str *key, unsigned int hash, unsigned int label)
++{
++	struct rtp_relay_recovery_job *job;
++
++	lock_get(&rtp_relay_recovery_jobs->lock);
++	for (job = rtp_relay_recovery_jobs->pending; job; job = job->next) {
++		if (job->in_hash != hash || job->in_label != label || !str_match(key, &job->logic_key))
++			continue;
++		job->acknowledged = 1;
++		break;
++	}
++	lock_release(&rtp_relay_recovery_jobs->lock);
++}
++
++/* Detach jobs before consulting the relay or B2B. The caller owns the returned references. */
++static struct rtp_relay_recovery_job *rtp_relay_recovery_take_jobs(unsigned int now)
++{
++	struct rtp_relay_recovery_job **cursor, *job, *ready = NULL;
++
++	lock_get(&rtp_relay_recovery_jobs->lock);
++	cursor = &rtp_relay_recovery_jobs->pending;
++	while ((job = *cursor)) {
++		if (!job->acknowledged && (int)(now - job->ack_deadline) < 0) {
++			cursor = &job->next;
++			continue;
++		}
++		*cursor = job->next;
++		job->next = ready;
++		ready = job;
++	}
++	lock_release(&rtp_relay_recovery_jobs->lock);
++	return ready;
++}
++
++enum rtp_relay_recovery_state {
++	RTP_RECOVERY_UNSENT,
++	RTP_RECOVERY_IN_FLIGHT,
++	RTP_RECOVERY_ANSWERED,
++	RTP_RECOVERY_FAILED,
++};
++
++static b2b_local_reinvite_v1_f rtp_relay_recovery_invite;
++static b2bl_get_recovery_bridge_v1_f rtp_relay_recovery_bridge;
++static b2bl_terminate_recovery_v1_f rtp_relay_recovery_terminate;
++
++static int recovery_active(const struct rtp_relay_recovery_job *job)
++{
++	const struct rtp_relay_ctx *ctx = job->ctx;
++	const struct rtp_relay_b2b_checkpoint *checkpoint = ctx->codec_recovery_checkpoint;
++
++	return !ctx->codec_reoffer_ended && ctx->established && checkpoint &&
++		checkpoint->claimed && checkpoint->generation == job->generation;
++}
++
++static void *recovery_leg_ref(void *param)
++{
++	struct rtp_relay_recovery_leg *leg = param;
++
++	rtp_relay_recovery_job_ref(leg->job);
++	return leg;
++}
++
++static void recovery_leg_release(void *param)
++{
++	struct rtp_relay_recovery_leg *leg = param;
++
++	rtp_relay_recovery_job_release(leg->job);
++}
++
++static void recovery_leg_final(void *param, struct cell *transaction,
++		unsigned int cseq, int status, struct sip_msg *reply)
++{
++	struct rtp_relay_recovery_leg *leg = param;
++	struct rtp_relay_ctx *ctx = leg->job->ctx;
++	const str *body = NULL;
++
++	if (status >= 200 && status < 300 && reply)
++		body = get_body_part(reply, TYPE_APPLICATION, SUBTYPE_SDP);
++	RTP_RELAY_CTX_LOCK(ctx);
++	if (recovery_active(leg->job) && leg->state == RTP_RECOVERY_IN_FLIGHT) {
++		leg->state = body && body->len > 0 && shm_str_dup(&leg->answered, body) == 0 ?
++			RTP_RECOVERY_ANSWERED : RTP_RECOVERY_FAILED;
++		LM_NOTICE("checkpoint lab recovery response generation %lld cseq %u status %d sdp %d\n",
++			leg->job->generation, cseq, status, leg->state == RTP_RECOVERY_ANSWERED);
++	}
++	RTP_RELAY_CTX_UNLOCK(ctx);
++}
++
++static int recovery_order_legs(const struct rtp_relay_recovery_job *job,
++		const struct b2bl_recovery_bridge_v1 *bridge, int order[2])
++{
++	const struct rtp_relay_sess *session = job->ctx->established;
++	int i, rail, origin_matches = 0;
++
++	if (!session->legs[RTP_RELAY_CALLER] || !session->legs[RTP_RELAY_CALLEE])
++		return -1;
++	for (i = 0; i < 2; i++) {
++		const str *tag = &bridge->legs[i].fromtag;
++
++		if (bridge->legs[i].type == job->origin_type &&
++				str_match(&bridge->legs[i].key, &job->origin_key) &&
++				str_match(&bridge->legs[i].callid, &job->origin_callid))
++			origin_matches++;
++		rail = str_match(tag, &session->legs[RTP_RELAY_CALLER]->tag) ? RTP_RELAY_CALLER :
++			str_match(tag, &session->legs[RTP_RELAY_CALLEE]->tag) ? RTP_RELAY_CALLEE : -1;
++		if (rail < 0 || order[rail] >= 0)
++			return -1;
++		order[rail] = i;
++	}
++	return origin_matches == 1 ? 0 : -1;
++}
++
++static int recovery_prepare_bodies(struct rtp_relay_recovery_job *job,
++		const struct b2bl_recovery_bridge_v1 *bridge, int order[2])
++{
++	struct rtp_relay_ctx *ctx = job->ctx;
++	str offer;
++	int i, copied;
++
++	if (recovery_order_legs(job, bridge, order) < 0)
++		return -1;
++	for (i = 0; i < 2; i++) {
++		if (job->legs[i].sent.s)
++			continue;
++		if (rtp_relay_recovery_offer(&ctx->codec_recovery_checkpoint->advertised[i],
++				&ctx->codec_advertised_sdp[i], &offer) < 0)
++			return -1;
++		copied = shm_str_dup(&job->legs[i].sent, &offer);
++		pkg_free(offer.s);
++		if (copied < 0)
++			return -1;
++	}
++	return 0;
++}
++
++static int recovery_submit(struct rtp_relay_recovery_job *job,
++		const struct b2bl_recovery_bridge_v1 *bridge, int position, int index)
++{
++	struct rtp_relay_recovery_leg *leg = &job->legs[index];
++	struct rtp_relay_ctx *ctx = job->ctx;
++	struct b2b_local_reinvite request = {
++		.et = bridge->legs[position].type,
++		.callid = bridge->legs[position].callid,
++		.local_tag = bridge->legs[position].totag,
++		.remote_tag = bridge->legs[position].fromtag,
++		.offer = leg->sent,
++		.param = leg, .copy_param = recovery_leg_ref, .free_param = recovery_leg_release,
++		.final = recovery_leg_final,
++	};
++	int result;
++
++	RTP_RELAY_CTX_LOCK(ctx);
++	if (!recovery_active(job) || leg->state == RTP_RECOVERY_FAILED) {
++		RTP_RELAY_CTX_UNLOCK(ctx);
++		return -1;
++	}
++	if (leg->state != RTP_RECOVERY_UNSENT) {
++		RTP_RELAY_CTX_UNLOCK(ctx);
++		return 0;
++	}
++	leg->state = RTP_RECOVERY_IN_FLIGHT;
++	RTP_RELAY_CTX_UNLOCK(ctx);
++
++	result = rtp_relay_recovery_invite(&request);
++	if (result) {
++		RTP_RELAY_CTX_LOCK(ctx);
++		if (leg->state == RTP_RECOVERY_IN_FLIGHT)
++			leg->state = result == B2B_RECOVERY_BUSY ? RTP_RECOVERY_UNSENT : RTP_RECOVERY_FAILED;
++		RTP_RELAY_CTX_UNLOCK(ctx);
++	}
++	return result == B2B_RECOVERY_BUSY ? 0 : result;
++}
++
++struct recovery_ng_target {
++	struct rtp_relay_server server;
++	struct rtp_relay_deferred_offer offer;
++	str id, from, to;
++};
++
++static void recovery_ng_release(struct recovery_ng_target *target)
++{
++	if (target->server.node.s)
++		pkg_free(target->server.node.s);
++	if (target->id.s)
++		pkg_free(target->id.s);
++	if (target->from.s)
++		pkg_free(target->from.s);
++	if (target->to.s)
++		pkg_free(target->to.s);
++}
++
++static int recovery_ng_prepare(struct rtp_relay_recovery_job *job, struct recovery_ng_target *target)
++{
++	struct rtp_relay_ctx *ctx = job->ctx;
++	int copied = -1;
++
++	RTP_RELAY_CTX_LOCK(ctx);
++	if (recovery_active(job) && ctx->codec_reoffer_sequence < LLONG_MAX &&
++			deferred_relay_options(ctx, ctx->established, target->offer.replace_flags) == 0 &&
++			pkg_str_dup(&target->server.node, &ctx->established->server.node) == 0 &&
++			pkg_str_dup(&target->id, ctx->callid.len ? &ctx->callid : &ctx->dlg_callid) == 0 &&
++			pkg_str_dup(&target->from, &ctx->from_tag) == 0 &&
++			pkg_str_dup(&target->to, &ctx->to_tag) == 0) {
++		target->server.set = ctx->established->server.set;
++		target->offer.generation = ++ctx->codec_reoffer_sequence;
++		copied = 0;
++	}
++	RTP_RELAY_CTX_UNLOCK(ctx);
++	return copied;
++}
++
++static int recovery_ng_send(const struct recovery_ng_target *target, enum rtpe_direction_op op,
++		const str *body, str *output)
++{
++	unsigned int flags = op == RTPE_DIRECTION_ABORT ? 0 :
++		target->offer.replace_flags[op == RTPE_DIRECTION_COMMIT ? RTP_RELAY_CALLEE : RTP_RELAY_CALLER];
++	int result;
++
++	result = rtp_relay_direction(op, &target->server, &target->id, &target->from,
++		&target->to, target->offer.generation, flags, body, output);
++	if (result == RTPE_DIRECTION_UNKNOWN)
++		result = rtp_relay_direction(op, &target->server, &target->id, &target->from,
++			&target->to, target->offer.generation, flags, body, output);
++	return result;
++}
++
++/* PREPARE and COMMIT operate only on an existing call. A concurrent BYE can
++ * delete that call on the pinned node but neither command may recreate it. */
++static int recovery_confirm(struct rtp_relay_recovery_job *job)
++{
++	struct rtp_relay_ctx *ctx = job->ctx;
++	struct recovery_ng_target target = {0};
++	str output = STR_NULL;
++	int i, result, active, confirmed = -1;
++
++	if (recovery_ng_prepare(job, &target) < 0)
++		goto done;
++	result = recovery_ng_send(&target, RTPE_DIRECTION_PREPARE,
++		&job->legs[RTP_RELAY_CALLER].answered, &output);
++	if (result != RTPE_DIRECTION_CONFIRMED ||
++			!rtp_relay_recovery_same_media(&job->legs[RTP_RELAY_CALLEE].sent, &output)) {
++		if (result != RTPE_DIRECTION_REJECTED)
++			recovery_ng_send(&target, RTPE_DIRECTION_ABORT, NULL, NULL);
++		goto done;
++	}
++	pkg_free(output.s);
++	output = (str)STR_NULL;
++	RTP_RELAY_CTX_LOCK(ctx);
++	active = recovery_active(job);
++	RTP_RELAY_CTX_UNLOCK(ctx);
++	if (!active)
++		goto done;
++	result = recovery_ng_send(&target, RTPE_DIRECTION_COMMIT,
++		&job->legs[RTP_RELAY_CALLEE].answered, &output);
++	if (result != RTPE_DIRECTION_CONFIRMED ||
++			!rtp_relay_recovery_same_media(&job->legs[RTP_RELAY_CALLER].sent, &output))
++		goto done;
++	RTP_RELAY_CTX_LOCK(ctx);
++	if (!recovery_active(job)) {
++		RTP_RELAY_CTX_UNLOCK(ctx);
++		goto done;
++	}
++	for (i = 0; i < 2; i++) {
++		shm_str_clean(&ctx->b2b_sdp[i]);
++		ctx->b2b_sdp[i] = job->legs[i].answered;
++		job->legs[i].answered = (str)STR_NULL;
++		shm_str_clean(&ctx->codec_advertised_sdp[i]);
++		ctx->codec_advertised_sdp[i] = job->legs[i].sent;
++		job->legs[i].sent = (str)STR_NULL;
++	}
++	ctx->b2b_offer_leg = RTP_RELAY_CALLER;
++	rtp_relay_drop_recovery_checkpoint(ctx);
++	RTP_RELAY_CTX_UNLOCK(ctx);
++	LM_NOTICE("checkpoint lab recovery confirmed generation %lld\n", target.offer.generation);
++	confirmed = 0;
++done:
++	if (output.s)
++		pkg_free(output.s);
++	recovery_ng_release(&target);
++	return confirmed;
++}
++
++/* Return 1 to keep polling, 0 when settled or already ended, -1 to terminate. */
++static int recovery_drive(struct rtp_relay_recovery_job *job, unsigned int now)
++{
++	struct rtp_relay_ctx *ctx = job->ctx;
++	struct b2bl_recovery_bridge_v1 *bridge;
++	int order[2] = {-1, -1};
++	int i, state, result = 1;
++
++	RTP_RELAY_CTX_LOCK(ctx);
++	if (!recovery_active(job)) {
++		result = 0;
++		goto unlock;
++	}
++	if (!job->acknowledged) {
++		result = -1;
++		goto unlock;
++	}
++	if (!job->reply_deadline)
++		job->reply_deadline = now + 34U;
++	if ((int)(now - job->reply_deadline) >= 0 ||
++			job->legs[0].state == RTP_RECOVERY_FAILED ||
++			job->legs[1].state == RTP_RECOVERY_FAILED) {
++		result = -1;
++		goto unlock;
++	}
++	if (job->legs[0].state == RTP_RECOVERY_ANSWERED &&
++			job->legs[1].state == RTP_RECOVERY_ANSWERED) {
++		RTP_RELAY_CTX_UNLOCK(ctx);
++		return recovery_confirm(job);
++	}
++	if (job->legs[0].state != RTP_RECOVERY_UNSENT &&
++			job->legs[1].state != RTP_RECOVERY_UNSENT)
++		goto unlock;
++	RTP_RELAY_CTX_UNLOCK(ctx);
++
++	if (rtp_relay_recovery_bridge(&job->logic_key, &bridge) < 0)
++		return -1;
++	RTP_RELAY_CTX_LOCK(ctx);
++	state = recovery_active(job) ? recovery_prepare_bodies(job, bridge, order) : -1;
++	RTP_RELAY_CTX_UNLOCK(ctx);
++	if (state < 0) {
++		pkg_free(bridge);
++		return -1;
++	}
++	for (i = 0; i < 2; i++) {
++		if (recovery_submit(job, bridge, order[i], i) < 0) {
++			result = -1;
++			break;
++		}
++	}
++	pkg_free(bridge);
++	return result;
++
++unlock:
++	RTP_RELAY_CTX_UNLOCK(ctx);
++	return result;
++}
++
++/* A failed conditional close must never fall back to closing by a reused key. */
++static int recovery_close(struct rtp_relay_recovery_job *job, unsigned int now)
++{
++	struct rtp_relay_ctx *ctx = job->ctx;
++	int active;
++
++	if (!job->termination_deadline)
++		job->termination_deadline = now + 3U;
++	RTP_RELAY_CTX_LOCK(ctx);
++	active = recovery_active(job);
++	RTP_RELAY_CTX_UNLOCK(ctx);
++	if (!active)
++		return 0;
++	if (rtp_relay_recovery_terminate(&job->logic_key, &job->origin_key,
++			job->origin_type, &job->origin_callid) == 0) {
++		LM_NOTICE("checkpoint lab recovery termination requested for generation %lld\n",
++			job->generation);
++		return 0;
++	}
++	if ((int)(now - job->termination_deadline) < 0)
++		return 1;
++
++	RTP_RELAY_CTX_LOCK(ctx);
++	if (recovery_active(job)) {
++		LM_ERR("could not terminate recovery dialogue for generation %lld; deleting anchored media\n",
++			job->generation);
++		rtp_relay_delete_ctx(ctx, ctx->established, RTP_RELAY_CALLER);
++		ctx->codec_reoffer_ended = 1;
++		rtp_relay_drop_recovery_checkpoint(ctx);
++	}
++	RTP_RELAY_CTX_UNLOCK(ctx);
++	return 0;
++}
++
++static void recovery_timer(unsigned int ticks, void *unused)
++{
++	unsigned int now = get_ticks();
++	struct rtp_relay_recovery_job *job, *next;
++	int result;
++
++	for (job = rtp_relay_recovery_take_jobs(now); job; job = next) {
++		next = job->next;
++		result = job->termination_deadline ? -1 : recovery_drive(job, now);
++		if (result < 0)
++			result = recovery_close(job, now);
++		if (result > 0) {
++			rtp_relay_recovery_job_wait(job);
++			continue;
++		}
++		rtp_relay_recovery_job_release(job);
++	}
++}
++
++static void recovery_jobs_shutdown(void)
++{
++	struct rtp_relay_recovery_job *job, *next;
++
++	if (!rtp_relay_recovery_jobs)
++		return;
++	for (job = rtp_relay_recovery_jobs->pending; job; job = next) {
++		next = job->next;
++		rtp_relay_recovery_job_release(job);
++	}
++	lock_destroy(&rtp_relay_recovery_jobs->lock);
++	shm_free(rtp_relay_recovery_jobs);
++	rtp_relay_recovery_jobs = NULL;
++}
++
++static int recovery_jobs_init(void)
++{
++	rtp_relay_recovery_invite = (b2b_local_reinvite_v1_f)find_export("b2b_local_reinvite_v1", 0);
++	rtp_relay_recovery_bridge = (b2bl_get_recovery_bridge_v1_f)find_export("b2bl_get_recovery_bridge_v1", 0);
++	rtp_relay_recovery_terminate = (b2bl_terminate_recovery_v1_f)
++		find_export("b2bl_terminate_recovery_v1", 0);
++	if (!rtp_relay_recovery_invite || !rtp_relay_recovery_bridge || !rtp_relay_recovery_terminate)
++		return -1;
++	rtp_relay_recovery_jobs = shm_malloc(sizeof(*rtp_relay_recovery_jobs));
++	if (!rtp_relay_recovery_jobs)
++		return -1;
++	memset(rtp_relay_recovery_jobs, 0, sizeof(*rtp_relay_recovery_jobs));
++	if (!lock_init(&rtp_relay_recovery_jobs->lock)) {
++		shm_free(rtp_relay_recovery_jobs);
++		rtp_relay_recovery_jobs = NULL;
++		return -1;
++	}
++	if (register_timer("rtp-recovery", recovery_timer, NULL, 1, TIMER_FLAG_SKIP_ON_DELAY) < 0) {
++		recovery_jobs_shutdown();
++		return -1;
++	}
++	return 0;
++}
++
++static b2b_recovery_ack_v1_f checkpoint_lab_ack_gate;
++
++static void checkpoint_lab_acked(const str *key, unsigned int hash, unsigned int label)
++{
++	rtp_relay_recovery_acknowledged(key, hash, label);
++	LM_NOTICE("checkpoint lab recovery ACK matched %u:%u\n", hash, label);
++}
++
++static int checkpoint_lab_claim(struct cell *origin, const struct cell *rejected, int commit,
++		const str *logic_key, const str *origin_key, const str *origin_callid,
++		enum b2b_entity_type origin_type)
++{
++	struct rtp_relay_ctx *ctx = RTP_RELAY_GET_TM_CTX(origin);
++	struct rtp_relay_deferred_offer *offer;
++	struct rtp_relay_recovery_job *job = NULL;
++	int claimed = 0;
++
++	if (!ctx)
++		return 0;
++	RTP_RELAY_CTX_LOCK(ctx);
++	offer = &ctx->codec_reoffer;
++	if (!ctx->codec_reoffer_ended && ctx->codec_recovery_checkpoint &&
++			!ctx->codec_recovery_checkpoint->claimed &&
++			ctx->codec_recovery_checkpoint->generation == offer->generation &&
++			offer->reliable_rseq && deferred_incoming_matches(offer, origin) &&
++			offer->out_hash == rejected->hash_index && offer->out_label == rejected->label) {
++		if (!commit) {
++			claimed = 1;
++		} else if ((job = rtp_relay_alloc_recovery_job(logic_key, origin_key, origin_callid,
++				origin_type)) && checkpoint_lab_ack_gate(origin, NULL) == 0) {
++			RTP_RELAY_CTX_REF_UNSAFE(ctx, 1);
++			job->ctx = ctx;
++			job->generation = offer->generation;
++			job->in_hash = offer->in_hash;
++			job->in_label = offer->in_label;
++			job->ack_deadline = get_ticks() + 66U;
++			ctx->codec_recovery_checkpoint->claimed = 1;
++			claimed = 1;
++			LM_NOTICE("checkpoint lab recovery ACK armed %u:%u\n", origin->hash_index, origin->label);
++		}
++	}
++	RTP_RELAY_CTX_UNLOCK(ctx);
++	if (job) {
++		if (claimed)
++			rtp_relay_recovery_job_wait(job);
++		else
++			rtp_relay_recovery_job_release(job);
++	}
++	return claimed;
++}
++
+ static int deferred_local_reply(struct rtp_relay_ctx *ctx, struct cell *t,
+ 		struct tmcb_params *ps, struct sip_msg *msg, const str *body)
+ {
+ 	struct rtp_relay_deferred_offer *offer;
++	struct rtp_relay_b2b_checkpoint *checkpoint = NULL;
+ 	struct lump_rpl *lump;
+ 	str output = STR_NULL, retained = STR_NULL;
++	str advertised = STR_NULL;
+ 	int leg, replay, answer_replay, already_committing, commit_result;
+ 	unsigned int rseq;
+ 	unsigned int replace_flags[2];
+@@ -566,9 +1293,12 @@
+ 	}
+ 	if (ps->code >= 300) {
+ 		if (!replay) {
+-			if (offer->reliable_rseq)
++			if (offer->reliable_rseq) {
++                if (ctx->codec_recovery_checkpoint)
++                    LM_NOTICE("checkpoint lab preserved after rejection %lld\n",
++                        ctx->codec_recovery_checkpoint->generation);
+ 				deferred_settle(ctx, 1);
+-			else
++            } else
+ 				deferred_abort_locked(ctx);
+ 		}
+ 		goto handled;
+@@ -581,8 +1311,11 @@
+ 	if (offer->reliable_rseq && rseq != offer->reliable_rseq) {
+ 		if (body && body->len)
+ 			msg->msg_flags |= FL_TM_LOCAL_ANSWER_OMIT_BODY;
+-		if (ps->code >= 200 && !replay)
++		if (ps->code >= 200 && !replay) {
+ 			deferred_settle(ctx, 1);
++			if (!ctx->codec_recovery_checkpoint || !ctx->codec_recovery_checkpoint->claimed)
++				rtp_relay_drop_recovery_checkpoint(ctx);
++		}
+ 		goto handled;
+ 	}
+ 	if (ps->code < 200 && (!rseq || !body || !body->len)) {
+@@ -619,6 +1352,15 @@
+ 	} else {
+ 		if (!rseq && offer->pending_reliable_rseq)
+ 			goto failed;
++		if (rseq && rtp_relay_codec_recovery_reoffers) {
++			if (!ctx->b2b_sdp[RTP_RELAY_CALLER].len || !ctx->b2b_sdp[RTP_RELAY_CALLEE].len ||
++					!ctx->codec_advertised_sdp[RTP_RELAY_CALLER].len ||
++					!ctx->codec_advertised_sdp[RTP_RELAY_CALLEE].len ||
++					!(checkpoint = shm_malloc(sizeof(*checkpoint)))) {
++				deferred_abort_locked(ctx);
++				goto failed;
++			}
++		}
+ 		/* Preserve the exact input for an attempt with no NG receipt. */
+ 		if ((!rseq && shm_str_sync(&retained, body) < 0) ||
+ 				(rseq && !offer->pending_reliable_rseq &&
+@@ -643,11 +1385,43 @@
+ 		pkg_free(output.s);
+ 		goto failed;
+ 	}
++	if (!answer_replay && rtp_relay_codec_recovery_reoffers &&
++			shm_str_sync(&advertised, &output) < 0) {
++		pkg_free(output.s);
++		goto failed;
++	}
+ 	replace_lump_rpl(lump, output.s, output.len, LUMP_RPL_NODUP);
+ 	if (rseq)
+ 		rtp_relay_reliable_reply(t, 1);
+ 	if (!answer_replay) {
+-		shm_str_clean(&ctx->b2b_sdp[leg]);
++        if (!rseq && ctx->codec_recovery_checkpoint) {
++            int target = RTP_RELAY_PEER(offer->leg);
++            int offer_matches = rtp_relay_recovery_same_media(
++                &ctx->codec_recovery_checkpoint->advertised[target], &ctx->codec_pending_advertised_offer);
++            int answer_matches = rtp_relay_recovery_same_media(
++                &ctx->codec_recovery_checkpoint->advertised[offer->leg], &advertised);
++            LM_NOTICE("checkpoint lab validated media %d %d\n", offer_matches, answer_matches);
++        }
++		rtp_relay_drop_recovery_checkpoint(ctx);
++		if (checkpoint) {
++			*checkpoint = (struct rtp_relay_b2b_checkpoint){
++				.generation = offer->generation,
++				.received = {ctx->b2b_sdp[RTP_RELAY_CALLER], ctx->b2b_sdp[RTP_RELAY_CALLEE]},
++				.advertised = {ctx->codec_advertised_sdp[RTP_RELAY_CALLER],
++					ctx->codec_advertised_sdp[RTP_RELAY_CALLEE]},
++			};
++			ctx->codec_recovery_checkpoint = checkpoint;
++            LM_NOTICE("checkpoint lab retained %lld %016llx %016llx %016llx %016llx\n",
++                checkpoint->generation,
++                checkpoint_lab_hash(&checkpoint->received[0]), checkpoint_lab_hash(&checkpoint->received[1]),
++                checkpoint_lab_hash(&checkpoint->advertised[0]), checkpoint_lab_hash(&checkpoint->advertised[1]));
++
++		} else {
++			shm_str_clean(&ctx->b2b_sdp[leg]);
++			shm_str_clean(&ctx->b2b_sdp[offer->leg]);
++			shm_str_clean(&ctx->codec_advertised_sdp[leg]);
++			shm_str_clean(&ctx->codec_advertised_sdp[offer->leg]);
++		}
+ 		if (rseq) {
+ 			ctx->b2b_sdp[leg] = ctx->codec_pending_reliable_input;
+ 			ctx->codec_pending_reliable_input = (str)STR_NULL;
+@@ -655,10 +1429,24 @@
+ 		} else {
+ 			ctx->b2b_sdp[leg] = retained;
+ 		}
+-		shm_str_clean(&ctx->b2b_sdp[offer->leg]);
+ 		ctx->b2b_sdp[offer->leg] = ctx->b2b_proposed;
+ 		ctx->b2b_proposed = (str)STR_NULL;
+ 		ctx->b2b_offer_leg = offer->leg;
++		ctx->codec_advertised_sdp[offer->leg] = advertised;
++		ctx->codec_advertised_sdp[leg] = ctx->codec_pending_advertised_offer;
++		ctx->codec_pending_advertised_offer = (str)STR_NULL;
++        if (checkpoint) {
++            str a = STR_NULL, b = STR_NULL;
++
++            if (rtp_relay_recovery_offer(&checkpoint->advertised[0], &ctx->codec_advertised_sdp[0], &a) == 0 &&
++                rtp_relay_recovery_offer(&checkpoint->advertised[1], &ctx->codec_advertised_sdp[1], &b) == 0)
++                LM_NOTICE("checkpoint lab offers %lld %016llx %016llx\n", checkpoint->generation,
++                    checkpoint_lab_hash(&a), checkpoint_lab_hash(&b));
++            if (a.s)
++                pkg_free(a.s);
++            if (b.s)
++                pkg_free(b.s);
++        }
+ 		if (rseq) {
+ 			offer->reliable_rseq = rseq;
+ 			ctx->codec_reliable_answer_generation = offer->generation;
+@@ -669,6 +1457,9 @@
+ 	goto handled;
+ 
+ failed:
++	if (checkpoint)
++		shm_free(checkpoint);
++	shm_str_clean(&advertised);
+ 	shm_str_clean(&retained);
+ 	LM_ERR("could not confirm deferred media answer\n");
+ 	msg->msg_flags |= rseq ? FL_TM_LOCAL_ANSWER_SUPPRESS : FL_TM_LOCAL_ANSWER_BLOCKED;
+@@ -728,6 +1519,7 @@
+ 	if (!peer || ctx->codec_reoffer_ended || deferred_relay_options(ctx, sess, replace_flags) < 0 ||
+ 			!str_match(&peer->tag, &get_to(request)->tag_value) ||
+ 			ctx->codec_reoffer.generation || ctx->b2b_proposed.len ||
++			(ctx->codec_recovery_checkpoint && ctx->codec_recovery_checkpoint->claimed) ||
+ 			!ctx->codec_generation || ctx->codec_reoffer_sequence == LLONG_MAX)
+ 		goto unlock;
+ 
+@@ -755,6 +1547,12 @@
+ 		deferred_abort_locked(ctx);
+ 		goto unlock;
+ 	}
++	if (rtp_relay_codec_recovery_reoffers &&
++			shm_str_sync(&ctx->codec_pending_advertised_offer, &output) < 0) {
++		pkg_free(output.s);
++		deferred_abort_locked(ctx);
++		goto unlock;
++	}
+ 	if (rtp_relay_replace_body(request, &output) < 0) {
+ 		pkg_free(output.s);
+ 		deferred_abort_locked(ctx);
+@@ -940,6 +1738,11 @@
+ 			pkg_free(new_body.s);
+ 			goto failed;
+ 		}
++		if (codec_mode && rtp_relay_codec_recovery_reoffers && rpl_lump &&
++				shm_str_sync(&ctx->codec_advertised_sdp[RTP_RELAY_PEER(ltype)], &new_body) < 0) {
++			pkg_free(new_body.s);
++			goto failed;
++		}
+ 		/* all good - we need to replace the body lump now */
+ 		if (ctx->b2b_proposed.len && ps->code >= 200 && ps->code < 300 &&
+ 				ltype == RTP_RELAY_PEER(ctx->b2b_proposed_leg)) {
+@@ -955,6 +1758,13 @@
+ 				ctx->b2b_sdp[ctx->b2b_proposed_leg] = ctx->b2b_proposed;
+ 				ctx->b2b_proposed = (str) STR_NULL;
+ 				ctx->b2b_offer_leg = ctx->b2b_proposed_leg;
++				if (rtp_relay_codec_recovery_reoffers) {
++					int offer_target = RTP_RELAY_PEER(ctx->b2b_offer_leg);
++
++					shm_str_clean(&ctx->codec_advertised_sdp[offer_target]);
++					ctx->codec_advertised_sdp[offer_target] = ctx->codec_pending_advertised_offer;
++					ctx->codec_pending_advertised_offer = (str)STR_NULL;
++				}
+ 			}
+ 		}
+ 		if (rpl_lump)
+@@ -1246,6 +2056,7 @@
+ 	str dummy_from_tag = str_init("from_tag");
+ 	str dummy_to_tag = str_init("to_tag");
+ 	str *body;
++	str wire_offer = STR_NULL;
+ 
+ 	if (!ctx)
+ 		return;
+@@ -1418,11 +2229,21 @@
+ 		if (codec_mode) {
+ 			sess->codec_generation = ++ctx->codec_generation;
+ 			ctx->codec_pending_generation = sess->codec_generation;
+-			ret = rtp_relay_offer_generation(&info, ctx, sess, ltype, NULL, sess->codec_generation);
++			ret = rtp_relay_offer_generation(&info, ctx, sess, ltype,
++				rtp_relay_codec_recovery_reoffers ? &wire_offer : NULL, sess->codec_generation);
++			if (ret >= 0 && rtp_relay_codec_recovery_reoffers &&
++					(!wire_offer.len ||
++					shm_str_sync(&ctx->codec_pending_advertised_offer, &wire_offer) < 0 ||
++					rtp_relay_replace_body(p->req, &wire_offer) < 0)) {
++				if (wire_offer.s)
++					pkg_free(wire_offer.s);
++				ret = -1;
++			}
+ 		} else {
+ 			ret = rtp_relay_offer(&info, ctx, sess, ltype, NULL);
+ 		}
+ 		if (ret < 0) {
++			shm_str_clean(&ctx->codec_pending_advertised_offer);
+ 			if (codec_mode && ctx->codec_pending_generation)
+ 				rtp_relay_delete_ctx(ctx, sess, ltype);
+ 			shm_free(ctx->b2b_proposed.s);
+@@ -1445,6 +2266,9 @@
+ {
+ 	struct rtp_relay_ctx *ctx = rtp_relay_try_get_ctx();
+ 
++	if (t->flags & T_B2B_RECOVERY_OFFER_FLAG)
++		return;
++
+ 	if (!ctx || !rtp_relay_ctx_b2b(ctx))
+ 		return; /* nothing engaged yet */
+ 
+@@ -1806,6 +2630,19 @@
+ 			return -1;
+ 		}
+ 	}
++	if (rtp_relay_codec_recovery_reoffers) {
++		if (!rtp_relay_codec_reliable_reoffers) {
++			LM_ERR("codec_recovery_reoffers requires codec_reliable_reoffers\n");
++			return -1;
++		}
++		checkpoint_lab_ack_gate = (b2b_recovery_ack_v1_f)
++			find_export("b2b_recovery_ack_v1", 0);
++		b2b_recovery_claim_v1_f bind_claim = (b2b_recovery_claim_v1_f)
++			find_export("b2b_recovery_claim_v1", 0);
++		if (!checkpoint_lab_ack_gate || checkpoint_lab_ack_gate(NULL, checkpoint_lab_acked) < 0 ||
++				!bind_claim || bind_claim(checkpoint_lab_claim) < 0 || recovery_jobs_init() < 0)
++			return -1;
++	}
+ 	/* register a routine to move the pointer in tm when the transaction
+ 	 * is created! */
+ 	if (rtp_relay_tmb.register_tmcb(0, 0, TMCB_REQUEST_IN, rtp_relay_reqin, 0, 0)<=0) {
+--- a/modules/rtp_relay/rtp_relay_ctx.h
++++ b/modules/rtp_relay/rtp_relay_ctx.h
+@@ -127,6 +127,13 @@
+ 	int committed;
+ };
+ 
++struct rtp_relay_b2b_checkpoint {
++	long long generation;
++	int claimed;
++	str received[2];
++	str advertised[2];
++};
++
+ struct rtp_relay_ctx {
+ 	int ref;
+ 	str callid;
+@@ -151,6 +158,10 @@
+ 	str codec_reliable_answer;
+ 	str codec_pending_reliable_input;
+ 	long long codec_reliable_answer_generation;
++	/* Indexed by receiving endpoint, unlike b2b_sdp's incoming wire bodies. */
++	str codec_advertised_sdp[2];
++	str codec_pending_advertised_offer;
++	struct rtp_relay_b2b_checkpoint *codec_recovery_checkpoint;
+ 	gen_lock_t lock;
+ 	unsigned int state;
+ 	struct rtp_relay_sess *established;
+@@ -217,6 +228,7 @@
+ extern int rtp_relay_codec_transactions;
+ extern int rtp_relay_codec_deferred_reoffers;
+ extern int rtp_relay_codec_reliable_reoffers;
++extern int rtp_relay_codec_recovery_reoffers;
+ extern char *rtp_relay_route_offer_name;
+ extern char *rtp_relay_route_answer_name;
+ extern char *rtp_relay_route_delete_name;
+--- a/modules/rtpengine/rtpengine.c
++++ b/modules/rtpengine/rtpengine.c
+@@ -3202,6 +3202,10 @@
+ 	char *cp;
+ 	int ret;
+ 
++	unsigned int admin_until = __atomic_load_n(&node->rn_admin_recheck_ticks, __ATOMIC_ACQUIRE);
++
++	if (admin_until == MI_MAX_RECHECK_TICKS || admin_until > get_ticks())
++		return 1;
+ 	if(node->rn_recheck_ticks == MI_MAX_RECHECK_TICKS){
+ 	    LM_DBG("rtpe %s disabled for ever\n", node->rn_url.s);
+ 		return 1;
+@@ -5145,6 +5149,18 @@
+ 			pkg_str_dup(output, &sdp) < 0) {
+ 		goto unlock;
+ 	}
++	/* A validated pinned response allows the next admission to probe.
++	 * Keep the normal health check and the independent administrative fence. */
++	if (node->rn_disabled) {
++		unsigned int observed = __atomic_load_n(&node->rn_recheck_ticks, __ATOMIC_RELAXED);
++		unsigned int now = get_ticks();
++
++		admin_until = __atomic_load_n(&node->rn_admin_recheck_ticks, __ATOMIC_ACQUIRE);
++		if (observed != MI_MAX_RECHECK_TICKS && observed > now &&
++				admin_until != MI_MAX_RECHECK_TICKS && admin_until <= now)
++			__atomic_compare_exchange_n(&node->rn_recheck_ticks, &observed, now, 0,
++				__ATOMIC_RELAXED, __ATOMIC_RELAXED);
++	}
+ 	result = RTPE_DIRECTION_CONFIRMED;
+ unlock:
+ 	RTPE_STOP_READ();
+--- a/modules/tm/h_table.h
++++ b/modules/tm/h_table.h
+@@ -209,6 +209,8 @@
+ #define T_PIN_TLS_FLOW_FLAG     (1<<11)
+ /* The local request could not install a required policy callback. */
+ #define T_BLOCK_LOCAL_REQUEST_FLAG (1<<12)
++/* B2B already anchored the local recovery offer for this one transaction. */
++#define T_B2B_RECOVERY_OFFER_FLAG (1U<<13)
+ 
+ /* transaction UAC's flags */
+ /* is the UAC pending for CANCEL ?  */
+--- a/modules/tm/uac.c
++++ b/modules/tm/uac.c
+@@ -518,6 +518,8 @@
+ 	 * we might need it later for accessing dialog specific info */
+ 	if (dialog->dialog_ctx)
+ 		new_cell->dialog_ctx = dialog->dialog_ctx;
++	/* LOCAL_TRANS_NEW precedes the normal dialog flag transfer. */
++	new_cell->flags |= dialog->T_flags & T_B2B_RECOVERY_OFFER_FLAG;
+ 	if (has_new_local_tmcbs()) {
+ 		if (parse_method(method->s, method->s + method->len, &method_id) == NULL)
+ 			method_id = METHOD_UNDEF;
+@@ -630,7 +632,7 @@
+ 		request->dst.proto_reserved1 = dialog->tls_flow_id;
+ 	}
+ 
+-	if(last_localT) {
++	if (last_localT && !(dialog->T_flags & T_B2B_RECOVERY_OFFER_FLAG)) {
+ 		*last_localT = new_cell;
+ 		REF_UNSAFE(new_cell);
+ 	}
+@@ -644,7 +646,7 @@
+ 			dialog->hooks.next_hop->len,
+ 			dialog->hooks.next_hop->s);
+ 		if (pin_tls) {
+-			if (last_localT) {
++			if (last_localT && !(dialog->T_flags & T_B2B_RECOVERY_OFFER_FLAG)) {
+ 				*last_localT = NULL;
+ 				UNREF_UNSAFE(new_cell);
+ 			}

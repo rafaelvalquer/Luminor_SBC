@@ -50,6 +50,9 @@ patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-correlate-reinvite-prack.
 patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-track-reinvite-prack-transactions.patch"
 patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-anchor-reliable-reinvite-answer.patch"
 patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-hold-reliable-reinvite-final.patch"
+if [[ ${LUMINOR_OPENSIPS_RECOVERY_CANDIDATE:-0} == 1 ]]; then
+    patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-recover-reliable-reinvite-media.patch"
+fi
 if ! make -j2 modules modules='modules/tm modules/rtp_relay modules/b2b_logic modules/b2b_entities modules/rtpengine' > "$out/build.log" 2>&1; then
     tail -n 40 "$out/build.log" >&2
     exit 1

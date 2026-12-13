@@ -642,7 +642,43 @@ Com RTP ativo durante a espera, os dois casos sem ACK receberam BYE nas duas per
 | `reinvite-recovery-ack-owner-b` | `d9485f5d0c12193a216d239f666936c3e8a82b19980b4145e6d3221315383f28` |
 | `reinvite-recovery-ack-owner-control` | `783f50681fe4610e944bef761a87fb134891b0fafd577bff62081aded7c043f0` |
 
-O PCAP registrou zero perdas nos três ensaios. O build sem injeção também repetiu quatro conversões e quatro chamadas de controle. O disparo automático das ofertas e a confirmação NG das duas respostas seguem pendentes.
+O PCAP registrou zero perdas nos três ensaios. O build sem injeção também repetiu quatro conversões e quatro chamadas de controle.
+
+### Recuperação automática após 488
+
+O candidato de bancada disponibiliza o parâmetro `codec_recovery_reoffers`, desabilitado por padrão. Após o ACK da origem, um worker resolve as duas entidades no B2BL e associa as tags às pernas RTP. O emissor usa os Call-IDs, tags, CSeqs, portas e rotas de cada diálogo. Os dois SDPs devolvidos pelos endpoints alimentam a nova transação no nó RTPengine que já atende a chamada. A recuperação compara a mídia gerada com a mídia aceita nas ofertas e publica os SDPs da nova geração após confirmar o COMMIT.
+
+As chamadas aceitaram o `488` antes e depois do PRACK, nos dois sentidos. Uma única resposta manteve o RTP em 0/8 ou 8/0. Com as duas respostas e a confirmação NG, o RTP voltou a 8/8 e o RTCP passou. Quando um endpoint aceitou e o outro devolveu `488`, o SBC encerrou as duas pernas. As respostas assimétricas avançaram as versões SDP e as reofertas seguintes de hold e resume passaram com os mesmos IDs de origem.
+
+Na primeira injeção, a perda de recibo atrasou temporizadores TM e a recuperação por outro cookie deixou o nó temporariamente indisponível para novas chamadas. Com a revisão, o worker fez o I/O NG fora do lock do relay. Um recibo válido antecipou a sondagem de saúde do nó, respeitando o prazo administrativo. A perda de todo recibo da primeira tentativa foi recuperada pelo cookie seguinte nos dois sentidos, com RTP 8/8 e readmissão de nova chamada. Com perda persistente, o SBC enviou BYE nas duas pernas e o DELETE no nó original deixou zero sessões NG.
+
+| Evidência local em `.worktrees/rtpengine-planner-source` | SHA-256 de `call.pcap` |
+| --- | --- |
+| `reinvite-recovery-harden-normal` | `690eddd016327a02720126db3a14e15b16e106f2e220f4c6ff295487a0fc7f16` |
+| `reinvite-recovery-executor-early` | `49d199262bf9e45e986697599f76e38f1ac96a88a1ec6a8de3c6c5bbcdf419b3` |
+| `reinvite-recovery-harden-ng-retry` | `87af8bc9ba7bcbd471788bdc857be73a7d8b287cdc94eb2962b0af0a156f799a` |
+| `reinvite-recovery-harden-ng-unknown-a` | `6571c34290b8935aa1c473e8bb47db4b2e177132857e81455ad9b27a9b7a47b6` |
+| `reinvite-recovery-harden-ng-unknown-b` | `e1e380bf4deef353bc3660cd3f51b353138f447a7f4a196138875a353ba4e813` |
+| `reinvite-recovery-harden-asymmetric` | `3c7b139ff724348f1e62b54dfa6075aaf0715e107d2f3d984803f5939018bad3` |
+
+O patch candidato foi reaplicado sem fuzz sobre a série de OpenSIPS 3.6.10. Em Debian com os requisitos da bancada, a compilação experimental e o teste devem usar um namespace de rede isolado e um binário RTPengine compatível com as transações NG direcionais.
+
+```bash
+LUMINOR_OPENSIPS_RECOVERY_CANDIDATE=1 bash lab/build-p2-opensips-candidate.sh /tmp/luminor-recovery
+LUMINOR_REINVITE_RECOVERY=1 unshare -n bash lab/run-p2-deferred-reinvite.sh \
+  /tmp/luminor-recovery/modules /caminho/rtpengine /tmp/luminor-recovery-capture deferred
+```
+
+O build pelo script versionado aplicou o patch opcional SHA-256 `660a6956a716225edb1396f8e3dbaf8d21f5a7b49fe5c4da735712e7ad8a2f93` e compilou os cinco módulos. Os ensaios seguintes usaram esse build e registraram zero perdas.
+
+| Controle do build versionado | SHA-256 de `call.pcap` |
+| --- | --- |
+| `recovery-versioned-disabled` | `5121d46373842264103e309549fa6a9d0450dfd44aaaa7491d4b7b3dbdb80e0c` |
+| `recovery-versioned-normal` | `2afd2fdc1c20031664ad895b29fb7658c12e55093e8337193d350a10e12aff6d` |
+| `recovery-versioned-early` | `9517baf4ba1f0ea9c5a84865798df9c1f75557c5c92c73b8da304020b9532ba9` |
+| `recovery-versioned-asymmetric` | `a5bbbd2e1a3cd173f3b26c2f186cf42792682cdccaba8ef84215914b3576702b` |
+
+O candidato cobre re-INVITE PCMA, RTP/AVP e `488` tardio. CANCEL, concorrência com BYE, falha simultânea do fechamento B2BL e do DELETE NG, limites sob carga e regressões da Lightsail continuam como gates antes da homologação.
 
 ### Reserva de portas antes de alterar a mídia estabelecida
 
