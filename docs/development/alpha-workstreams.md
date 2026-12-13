@@ -24,3 +24,9 @@ Com Go 1.24.13 e PostgreSQL 17.12, os três binários de controle foram compilad
 Com Node.js 22.17.0, o build de produção gerou o `index.html` com SHA-256 `ed40dbf33a3b5f45b5bcae13962dd70d2a4efbcfb169c3a0803184c01861b8a9`. Três testes Playwright passaram no Chrome com fixtures, incluindo login com OTP, 401 e 403, inventário, histórico, simulação e logout. A suíte HTTP usa o mesmo build com o backend real. A conexão de um navegador ao conjunto de serviços instalado e a publicação pela interface continuam pendentes.
 
 O diretório estático é entregue pelo processo Go, com API disponível somente em loopback. [Instalação da Management API e do console](../installation/management-api.md#distribuir-o-console-estático-da-alpha)
+
+### Comparação no histórico
+
+Na página **Revisões**, selecione a revisão base e a de destino entre as revisões da página atual. O console consulta `GET /api/v1/config/versions/{id}/compare?base={base}` com a permissão existente de leitura da configuração. A comparação mostra os hashes do perfil e do artefato para ambas, indica se a troca exige reinício da sinalização e apresenta as linhas removidas e adicionadas. Se o serviço estiver temporariamente indisponível, a mesma seleção pode ser consultada novamente. A comparação fica disponível também no build padrão do Alpha.
+
+O Playwright passou 11 testes no build padrão e 27 no build com o Routing Manager e publicação opt-in. O controle do histórico conferiu a consulta `base=11` para o destino `#12`, a rejeição da seleção da mesma revisão, os hashes, o diff e a repetição após `503`. Os testes dos pacotes Go de configuração e da Management API passaram em contêiner offline.

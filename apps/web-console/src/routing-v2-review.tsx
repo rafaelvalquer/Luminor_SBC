@@ -1,11 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { APIError, request, type Revision } from "./api";
 import { Data, errorMessage, useResource, type Access } from "./resources";
-
-type Comparison = {
-  base: Revision; target: Revision; first_changed_line?: number;
-  removed: string[]; added: string[]; restart_required: boolean;
-};
+import { RevisionChanges, type RevisionComparison } from "./revision-comparison";
 type Validation = { id: number; result: string; revision_id: number };
 type Deployment = {
   id: number; revision_id: number; previous_revision_id?: number;
@@ -169,7 +165,7 @@ export function RouteRevisionReview({ access, base, target, deployment, rc2Draft
   const comparisonBase = activeRevision ?? base;
   const generation = deployment.active?.id ?? 0;
   const restart = restartGeneration === generation;
-  const comparison = useResource<Comparison>(access, `/config/versions/${target.id}/compare?base=${comparisonBase}`, compareRefresh);
+  const comparison = useResource<RevisionComparison>(access, `/config/versions/${target.id}/compare?base=${comparisonBase}`, compareRefresh);
   useEffect(() => () => controller.current?.abort(), []);
   const canPublish = deployment.enabled && !rc2Draft && validation?.result === "approved" && activeRevision !== target.id;
 
@@ -214,13 +210,7 @@ export function RouteRevisionReview({ access, base, target, deployment, rc2Draft
           <div><dt>SHA-256 do perfil</dt><dd><code>{target.profile_sha256}</code></dd></div>
           <div><dt>SHA-256 do artefato</dt><dd><code>{target.opensips_sha256}</code></dd></div>
         </dl>
-        {result.first_changed_line && <details className="route-examples">
-          <summary>Diferenças do artefato a partir da linha {result.first_changed_line}</summary>
-          <div className="sip-comparison">
-            <div><h4>Removidas</h4><pre>{result.removed.join("\n")}</pre></div>
-            <div><h4>Adicionadas</h4><pre>{result.added.join("\n")}</pre></div>
-          </div>
-        </details>}
+        <RevisionChanges comparison={result} />
         {canPublish && <div className="route-form">
           {activeRevision === undefined && <p>A primeira publicação exige autorização de reinício.</p>}
           <label className="route-checkbox">

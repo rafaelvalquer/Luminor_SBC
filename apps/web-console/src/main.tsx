@@ -7,6 +7,7 @@ import {
 } from "./api";
 import { Data, errorMessage, useResource, type Access } from "./resources";
 import { MediaTelemetry } from "./media-telemetry";
+import { CompareRevisionHistory } from "./revision-comparison";
 import { RoutingManager } from "./routing-v2-manager";
 import { transcodingEngineLabels } from "./routing-v2-model";
 import "./styles.css";
@@ -142,7 +143,7 @@ function Revisions({ access, refresh }: { access: Access; refresh: number }) {
     <section className="panel" aria-labelledby="history-title">
       <h2 id="history-title">Histórico de configuração</h2>
       <Data resource={revisions}>{(revisions) => (
-        revisions.length === 0 ? <p className="muted">Nenhuma revisão nesta página.</p> :
+        revisions.length === 0 ? <p className="muted">Nenhuma revisão nesta página.</p> : <>
           <div className="table-scroll" tabIndex={0} role="region" aria-label="Tabela de revisões">
             <table>
               <thead><tr><th scope="col">Revisão</th><th scope="col">Descrição</th><th scope="col">Criada em</th><th scope="col">SHA-256 do perfil</th></tr></thead>
@@ -153,6 +154,8 @@ function Revisions({ access, refresh }: { access: Access; refresh: number }) {
               ))}</tbody>
             </table>
           </div>
+          <CompareRevisionHistory key={cursor ?? 0} access={access} revisions={revisions} />
+        </>
       )}</Data>
       <div className="pagination">
         <button type="button" disabled={!before.length} onClick={() => setBefore(before.slice(0, -1))}>Anteriores</button>

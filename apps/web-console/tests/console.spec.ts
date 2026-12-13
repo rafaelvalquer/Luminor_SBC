@@ -1,4 +1,5 @@
 import { expect, test, type Page, type Route } from "@playwright/test";
+import type { Revision } from "../src/api";
 
 const token = "test-session";
 
@@ -6,6 +7,8 @@ async function simulateAPI(page: Page, settings: {
   role?: "admin" | "viewer";
   expiredRevisions?: boolean;
   headerPreview?: (route: Route) => Promise<void>;
+  revisions?: Revision[];
+  compare?: (route: Route) => Promise<void>;
 } = {}) {
   const role = settings.role ?? "admin";
   await page.route("**/api/v1/**", async (route) => {
@@ -37,8 +40,12 @@ async function simulateAPI(page: Page, settings: {
     if (path === "/api/v1/config/versions") {
       if (settings.expiredRevisions) return route.fulfill({ status: 401 });
       if (role === "viewer") return route.fulfill({ status: 403 });
-      return route.fulfill({ json: [{ id: 12, created_at: "2026-12-01T09:00:00Z",
+      return route.fulfill({ json: settings.revisions ?? [{ id: 12, created_at: "2026-12-01T09:00:00Z",
         description: "Rota de homologação", profile_sha256: "a".repeat(64) }] });
+    }
+    if (/^\/api\/v1\/config\/versions\/\d+\/compare$/.test(path) && settings.compare) {
+      expect(request.method()).toBe("GET");
+      return settings.compare(route);
     }
     if (path === "/api/v1/network/interfaces") {
       if (role === "viewer") return route.fulfill({ status: 403 });
@@ -91,6 +98,39 @@ async function signIn(page: Page) {
   await page.getByRole("button", { name: "Entrar" }).click();
   await expect(page.getByRole("heading", { name: "Visão geral" })).toBeVisible();
 }
+
+test("compara duas revisões distintas no histórico e apresenta as diferenças", async ({ page }) => {
+  const base = { id: 11, description: "Rota anterior", created_at: "2026-12-01T09:00:00Z",
+    profile_sha256: "a".repeat(64), opensips_sha256: "b".repeat(64) };
+  const target = { id: 12, description: "Rota atual", created_at: "2026-12-01T10:00:00Z",
+    profile_sha256: "c".repeat(64), opensips_sha256: "d".repeat(64) };
+  const comparisons: string[] = [];
+  await simulateAPI(page, { revisions: [target, base], compare: async (route) => {
+    const { pathname, search } = new URL(route.request().url());
+    comparisons.push(pathname + search);
+    if (comparisons.length === 1) return route.fulfill({ status: 503, json: { error: "Comparação indisponível" } });
+    await route.fulfill({ json: { base, target, first_changed_line: 42,
+      removed: ["destino anterior"], added: ["destino atual"], restart_required: true } });
+  } });
+  await page.goto("/");
+  await signIn(page);
+  await page.getByRole("button", { name: "Revisões" }).click();
+  await page.getByRole("combobox", { name: "Revisão base", exact: true }).selectOption("11");
+  const destination = page.getByRole("combobox", { name: "Revisão de destino", exact: true });
+  await expect(destination.locator('option[value="11"]')).toBeDisabled();
+  expect(comparisons).toEqual([]);
+  await destination.selectOption("12");
+  await expect(page.getByRole("alert")).toContainText("O serviço solicitado está indisponível.");
+  await page.getByRole("button", { name: "Recarregar comparação" }).click();
+  await expect(page.getByText("A troca exige reinício", { exact: false })).toBeVisible();
+  const hashes = page.getByRole("region", { name: "Hashes das revisões comparadas" });
+  await expect(hashes.getByRole("row", { name: `#11 ${base.profile_sha256} ${base.opensips_sha256}` })).toBeVisible();
+  await expect(hashes.getByRole("row", { name: `#12 ${target.profile_sha256} ${target.opensips_sha256}` })).toBeVisible();
+  await page.getByText("Diferenças do artefato a partir da linha 42").click();
+  await expect(page.getByText("destino anterior", { exact: true })).toBeVisible();
+  await expect(page.getByText("destino atual", { exact: true })).toBeVisible();
+  expect(comparisons).toEqual(Array(2).fill("/api/v1/config/versions/12/compare?base=11"));
+});
 
 test("login com OTP, dados do relay, revisão, simulação e logout", async ({ page }) => {
   await simulateAPI(page);
