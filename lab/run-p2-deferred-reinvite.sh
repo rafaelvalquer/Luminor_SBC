@@ -33,12 +33,14 @@ prack_rack=${LUMINOR_REINVITE_PRACK_RACK:-0}
 prack_sequence=${LUMINOR_REINVITE_PRACK_SEQUENCE:-0}
 reliable_media=${LUMINOR_REINVITE_RELIABLE_MEDIA:-0}
 reliable_media_enable=${LUMINOR_REINVITE_RELIABLE_MEDIA_ENABLE:-0}
+reliable_early_final=${LUMINOR_REINVITE_RELIABLE_EARLY_FINAL:-0}
 [[ $prack_rack == 0 || ( $prack_rack == 1 && $prack_transaction != 1 && $mode == deferred ) ]]
 [[ $prack_sequence == 0 || ( $prack_sequence == 1 && $prack_rack == 0 &&
     $prack_transaction != 1 && $mode == deferred ) ]]
 [[ $reliable_media == 0 || ( $reliable_media == 1 && $prack_sequence == 0 && $prack_rack == 0 &&
     $prack_transaction != 1 && $mode == deferred ) ]]
 [[ $reliable_media_enable == 0 || ( $reliable_media_enable == 1 && $reliable_media == 1 ) ]]
+[[ $reliable_early_final == 0 || ( $reliable_early_final == 1 && $reliable_media_enable == 1 ) ]]
 if [[ $mode == deferred ]]; then
     media_options+=(--codec-direction-limits=2,0,1,1)
     sed -i '/^loadmodule "rtp_relay\.so"/a modparam("rtp_relay", "codec_transactions", 1)\nmodparam("rtp_relay", "codec_deferred_reoffers", 1)' opensips.cfg
@@ -57,6 +59,9 @@ elif [[ $reliable_media == 1 ]]; then
     endpoint_args=()
     if [[ $reliable_media_enable == 1 ]]; then
         sed -i '/^loadmodule "rtp_relay\.so"/a modparam("rtp_relay", "codec_reliable_reoffers", 1)' opensips.cfg
+    fi
+    if [[ $reliable_early_final == 1 ]]; then
+        endpoint_args+=(--early-final)
     fi
 elif [[ $prack_transaction == 1 ]]; then
     endpoint_args+=(--prack-transaction)

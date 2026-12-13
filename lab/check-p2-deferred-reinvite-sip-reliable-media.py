@@ -44,7 +44,37 @@ def finish_rejected(call):
     return True
 
 
-def probe(side):
+def crossed_invite_final(origin, peer, cseq, invite, early, peer_rseq):
+    peer.send_reply(invite, "200 OK")
+    sip.expect(peer.sip, "ACK", cseq=invite.fields["cseq"].replace("INVITE", "ACK"), call_id=peer.call_id)
+    quiet_until = time.monotonic() + .15
+    while select.select([origin.sip], [], [], max(0, quiet_until - time.monotonic()))[0]:
+        message = sip.Message.receive(origin.sip, 0)
+        assert message.status == 183 and message.body == early.body, message
+        assert message.fields["cseq"] == f"{cseq} INVITE" and message.fields["rseq"] == early.fields["rseq"]
+
+    upstream = f"{int(early.fields['rseq'])} {cseq} INVITE"
+    downstream = f"{peer_rseq} {invite.fields['cseq']}"
+    prack_cseq, _ = origin.send_request("PRACK", headers=(f"RAck: {upstream}",))
+    delivered = sip.expect(peer.sip, "PRACK", call_id=peer.call_id)
+    assert delivered.fields.get("rack") == downstream, delivered
+    peer.send_reply(delivered, "200 OK")
+    replies = {}
+    deadline = time.monotonic() + 4
+    while len(replies) < 2:
+        message = sip.Message.receive(origin.sip, max(0, deadline - time.monotonic()))
+        assert message.fields["call-id"] == origin.call_id and message.status is not None, message
+        if message.status < 200:
+            continue
+        assert message.fields["cseq"] in (f"{cseq} INVITE", f"{prack_cseq} PRACK"), message
+        replies[message.fields["cseq"]] = message
+    final = replies[f"{cseq} INVITE"]
+    prack = {"cseq": prack_cseq, "sent_rack": upstream, "expected_rack": downstream,
+             "forwarded_racks": [delivered.fields["rack"]], "status": replies[f"{prack_cseq} PRACK"].status}
+    return prack, final
+
+
+def probe(side, early_final=False):
     with ExitStack() as stack:
         call = sip.Call(stack)
         call.setup()
@@ -62,15 +92,18 @@ def probe(side):
         assert "100rel" in early.fields["require"], early.fields
         anchored = bool(early.body) and sip.validate_sdp(early.body, "recvonly") == origin.relay_port
         call.sample("after-183")
-        prack = rack.exchange_prack(origin, peer, f"{int(early.fields['rseq'])} {cseq} INVITE",
-                                    f"{peer_rseq} {invite.fields['cseq']}")
-        call.sample("after-prack-before-final")
-
-        peer.send_reply(invite, "200 OK")
-        final = sip.expect(origin.sip, "SIP/2.0", cseq=f"{cseq} INVITE", call_id=origin.call_id)
+        if early_final:
+            prack, final = crossed_invite_final(origin, peer, cseq, invite, early, peer_rseq)
+        else:
+            prack = rack.exchange_prack(origin, peer, f"{int(early.fields['rseq'])} {cseq} INVITE",
+                                        f"{peer_rseq} {invite.fields['cseq']}")
+            call.sample("after-prack-before-final")
+            peer.send_reply(invite, "200 OK")
+            final = sip.expect(origin.sip, "SIP/2.0", cseq=f"{cseq} INVITE", call_id=origin.call_id)
         assert final.status is not None and final.status >= 200, final.start
         origin.send_request("ACK", cseq=cseq, branch=branch if final.status >= 300 else None)
-        sip.expect(peer.sip, "ACK", cseq=invite.fields["cseq"].replace("INVITE", "ACK"), call_id=peer.call_id)
+        if not early_final:
+            sip.expect(peer.sip, "ACK", cseq=invite.fields["cseq"].replace("INVITE", "ACK"), call_id=peer.call_id)
         automatic_byes = False
         if final.status == 200:
             call.sample("after-final")
@@ -80,7 +113,7 @@ def probe(side):
 
         return {"offerer": ("caller", "callee")[side], "sides": [origin.address, peer.address],
                 "sip_call_ids": [origin.call_id, peer.call_id], "invite_cseqs": [cseq, int(invite.fields["cseq"].split()[0])],
-                "anchored_183": anchored, "relay_ports": [origin.relay_port, peer.relay_port],
+                "anchored_183": anchored, "early_final": early_final, "relay_ports": [origin.relay_port, peer.relay_port],
                 "prack": prack, "invite_status": final.status, "final_has_sdp": bool(final.body),
                 "automatic_byes": automatic_byes, "rtp": call.received, "rtcp_bidirectional": True,
                 "sessions_remaining": 0}
@@ -93,6 +126,8 @@ def assert_reliable_media(reports):
         negotiated = [0, sip.WIDTH] if side == 0 else [sip.WIDTH, 0]
         expected = {"established": both, "before-183": both, "after-183": negotiated,
                     "after-prack-before-final": negotiated, "after-final": negotiated}
+        if report.get("early_final"):
+            del expected["after-prack-before-final"]
         prack = report["prack"]
         if (not report["anchored_183"] or prack["status"] != 200 or
                 prack["forwarded_racks"] != [prack["expected_rack"]] or
@@ -146,7 +181,12 @@ def audit_capture(directory):
         final_out, = matching(sbc, origin, "INVITE", report["invite_status"], origin_id, origin_cseq)
         assert not bodies[final_in["frame"]]
         assert bool(bodies[final_out["frame"]]) == report["final_has_sdp"]
-        order = [early_in, early_out, prack_in, prack_out, prack_final_in, prack_final_out, final_in, final_out]
+        if report.get("early_final"):
+            ack, = matching(sbc, peer, "ACK", None, peer_id, peer_cseq)
+            assert prack_out["frame"] < prack_final_in["frame"] < prack_final_out["frame"]
+            order = [early_in, early_out, final_in, ack, prack_in, prack_out, final_out]
+        else:
+            order = [early_in, early_out, prack_in, prack_out, prack_final_in, prack_final_out, final_in, final_out]
         assert [event["frame"] for event in order] == sorted(event["frame"] for event in order)
         byes = [event for event in frames if event["method"] == "BYE" and event["status"] is None
                 and event["call_id"] in (origin_id, peer_id)]
@@ -161,6 +201,7 @@ def audit_capture(directory):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--check-wire", type=Path)
+    parser.add_argument("--early-final", action="store_true")
     args = parser.parse_args()
     if args.check_wire:
         audit_capture(args.check_wire)
@@ -169,7 +210,7 @@ if __name__ == "__main__":
             raise SystemExit("Run the SIP probe in an isolated network namespace")
         reports = []
         for side in (0, 1):
-            report = probe(side)
+            report = probe(side, args.early_final)
             print(json.dumps(report), flush=True)
             reports.append(report)
         assert_reliable_media(reports)

@@ -1,0 +1,824 @@
+--- a/modules/b2b_entities/b2b_common.h
++++ b/modules/b2b_entities/b2b_common.h
+@@ -45,6 +45,11 @@
+ 	int init;
+ 	struct b2b_prack_rack reliable_reply;
+ 	struct b2b_prack_rack outgoing_rack;
++	struct b2b_prack_rack acknowledged_rack;
++	int ack_for_held_final;
++	int forwarding_inbound_ack;
++	int acknowledging_before_bye;
++	struct cell *successful_invite;
+ 	struct b2b_prack_origin prack_origin;
+ };
+ 
+--- a/modules/b2b_entities/b2b_entities.c
++++ b/modules/b2b_entities/b2b_entities.c
+@@ -138,7 +138,7 @@
+ 		{0,0,0}},
+ 		REQUEST_ROUTE},
+ 	{"load_b2b",  (cmd_function)b2b_entities_bind, {{0,0,0}}, 0},
+-	{"b2b_reliable_reply_v1", (cmd_function)b2b_reliable_reply_v1, {{0,0,0}}, 0},
++	{"b2b_reliable_reply_v2", (cmd_function)b2b_reliable_reply_v2, {{0,0,0}}, 0},
+ 	{0,0,{{0,0,0}},0}
+ };
+ 
+@@ -630,6 +630,7 @@
+ /** Module destroy function */
+ static void mod_destroy(void)
+ {
++	b2b_reliable_timer_destroy();
+ 	destroy_ua_sess_timer();
+ 
+ 	if (b2be_db_mode==WRITE_BACK) {
+--- a/modules/b2b_entities/b2be_load.h
++++ b/modules/b2b_entities/b2be_load.h
+@@ -114,6 +114,9 @@
+ 	b2b_dlginfo_t* dlginfo;
+ }b2b_rpl_data_t;
+ 
++/* A successful re-INVITE final is awaiting the inbound RAck. */
++#define B2B_REPLY_HELD 3
++
+ 
+ typedef int (*b2b_tracer_cb)(struct sip_msg *msg, void *trans, void* param);
+ typedef void (*b2b_tracer_freep_cb)( void *param);
+--- a/modules/b2b_entities/dlg.c
++++ b/modules/b2b_entities/dlg.c
+@@ -50,6 +50,7 @@
+ #include "b2be_db.h"
+ #include "b2be_clustering.h"
+ #include "ua_api.h"
++#include "../b2b_logic/b2b_load.h"
+ 
+ #define BUF_LEN              65535
+ #define RACK_HDR_PREFIX      "RAck: "
+@@ -642,8 +643,88 @@
+ 	struct b2b_prack_rack incoming;
+ 	struct b2b_prack_rack outgoing;
+ 	unsigned int expires;
++	int has_answer;
+ 	struct cell *uas;
+ };
++
++struct b2b_held_success {
++	struct b2b_held_success *next;
++	unsigned int invite_hash, invite_label;
++	unsigned int cseq, rseq;
++	int code, acknowledged, failure_code;
++	str reason, contact, body, headers, logic_key;
++};
++
++struct b2b_reliable_deadline {
++	struct b2b_reliable_deadline *next;
++	unsigned int expires, invite_hash, invite_label;
++	enum b2b_entity_type entity_type;
++	str key;
++};
++
++static struct b2b_reliable_queue {
++	gen_lock_t lock;
++	struct b2b_reliable_deadline *first, *last;
++	struct b2b_held_success *terminations;
++} *b2b_reliable_queue;
++
++static b2bl_api_t b2b_reliable_logic;
++static void b2b_reliable_timer(unsigned int ticks, void *unused);
++static int b2b_reliable_ack_tm_idx = -1;
++
++static int b2b_reliable_timer_init(void)
++{
++	if (b2b_reliable_queue)
++		return 0;
++	if (load_b2b_logic_api(&b2b_reliable_logic) < 0 || !b2b_reliable_logic.terminate_call)
++		return -1;
++	b2b_reliable_ack_tm_idx = tmb.t_ctx_register_int(NULL);
++	if (b2b_reliable_ack_tm_idx < 0)
++		return -1;
++	b2b_reliable_queue = shm_malloc(sizeof(*b2b_reliable_queue));
++	if (!b2b_reliable_queue)
++		return -1;
++	*b2b_reliable_queue = (struct b2b_reliable_queue){0};
++	if (!lock_init(&b2b_reliable_queue->lock)) {
++		shm_free(b2b_reliable_queue);
++		b2b_reliable_queue = NULL;
++		return -1;
++	}
++	if (register_timer("b2b-reliable-final", b2b_reliable_timer, NULL, 1,
++			TIMER_FLAG_SKIP_ON_DELAY) < 0) {
++		b2b_reliable_timer_destroy();
++		return -1;
++	}
++	return 0;
++}
++
++void b2b_reliable_timer_destroy(void)
++{
++	struct b2b_reliable_deadline *next, *item;
++	struct b2b_held_success *termination, *after;
++
++	if (!b2b_reliable_queue)
++		return;
++	for (item = b2b_reliable_queue->first; item; item = next) {
++		next = item->next;
++		shm_free(item);
++	}
++	for (termination = b2b_reliable_queue->terminations; termination; termination = after) {
++		after = termination->next;
++		shm_free(termination);
++	}
++	lock_destroy(&b2b_reliable_queue->lock);
++	shm_free(b2b_reliable_queue);
++	b2b_reliable_queue = NULL;
++}
++
++static void b2b_schedule_reliable_termination(struct b2b_held_success *held)
++{
++	lock_get(&b2b_reliable_queue->lock);
++	held->next = b2b_reliable_queue->terminations;
++	b2b_reliable_queue->terminations = held;
++	lock_release(&b2b_reliable_queue->lock);
++}
+ 
+ static void b2b_prack_free(struct b2b_prack_entry **link)
+ {
+@@ -687,6 +768,10 @@
+ 		/* Let the downstream TM final timer run before reclaiming an orphan. */
+ 		entry->expires = get_ticks() + (unsigned int)uas->fr_timeout + 32U;
+ 		ctx->outgoing_rack = entry->outgoing;
++		ctx->acknowledged_rack = entry->incoming;
++		if (dlg->reliable_success && dlg->reliable_success->cseq == cseq &&
++				dlg->reliable_success->rseq == rseq)
++			dlg->reliable_success->acknowledged = 1;
+ 		ctx->prack_origin = (struct b2b_prack_origin){1, uas->hash_index, uas->label};
+ 		return 0;
+ 	}
+@@ -710,18 +795,48 @@
+ struct b2b_reliable_reply_frame {
+ 	const struct cell *invite;
+ 	unsigned int rseq;
++	int anchored;
+ };
+ 
+ /* Scoped to a synchronous TM call in this worker, including nested replies. */
+-static const struct b2b_reliable_reply_frame *b2b_reliable_reply_frame;
+-
+-unsigned int b2b_reliable_reply_v1(const struct cell *invite)
+-{
+-	const struct b2b_reliable_reply_frame *frame = b2b_reliable_reply_frame;
++static struct b2b_reliable_reply_frame *b2b_reliable_reply_frame;
++static const b2b_rpl_data_t *b2b_claimed_final;
++static int b2b_reliable_media_enabled;
++
++unsigned int b2b_reliable_reply_v2(const struct cell *invite, int anchored)
++{
++	struct b2b_reliable_reply_frame *frame = b2b_reliable_reply_frame;
+ 
+ 	if (!invite)
+-		return passthru_prack != 0;
+-	return frame && frame->invite == invite ? frame->rseq : 0;
++		return b2b_reliable_media_enabled = passthru_prack && b2b_reliable_timer_init() == 0;
++	if (!frame || frame->invite != invite)
++		return 0;
++	if (anchored)
++		frame->anchored = 1;
++	return frame->rseq;
++}
++
++static int b2b_schedule_reliable_deadline(const b2b_rpl_data_t *reply, const struct cell *invite)
++{
++	struct b2b_reliable_deadline *item = shm_malloc(sizeof(*item) + reply->b2b_key->len);
++
++	if (!item)
++		return -1;
++	*item = (struct b2b_reliable_deadline){
++		.invite_hash = invite->hash_index, .invite_label = invite->label,
++		.entity_type = reply->et,
++		.key = {(char *)(item + 1), reply->b2b_key->len},
++	};
++	memcpy(item->key.s, reply->b2b_key->s, item->key.len);
++	lock_get(&b2b_reliable_queue->lock);
++	item->expires = get_ticks() + 32U;
++	if (b2b_reliable_queue->last)
++		b2b_reliable_queue->last->next = item;
++	else
++		b2b_reliable_queue->first = item;
++	b2b_reliable_queue->last = item;
++	lock_release(&b2b_reliable_queue->lock);
++	return 0;
+ }
+ 
+ static int b2b_register_reliable_reply(b2b_dlg_t *dlg, struct cell *invite,
+@@ -752,6 +867,7 @@
+ 		.outgoing = ctx->reliable_reply,
+ 		/* Preserve pending acknowledgments for at least 64*T1 at the SIP default. */
+ 		.expires = get_ticks() + (invite->fr_inv_timeout > 32 ? invite->fr_inv_timeout : 32),
++		.has_answer = b2b_reliable_media_enabled && has_body,
+ 	};
+ 	dlg->invite_pracks = entry;
+ 	dlg->invite_prack_rseq = rack.rseq;
+@@ -772,6 +888,218 @@
+ 		}
+ 	}
+ 	return 0;
++}
++
++static struct b2b_prack_entry *b2b_unconfirmed_answer(b2b_dlg_t *dlg, unsigned int cseq)
++{
++	struct b2b_prack_entry *entry;
++
++	for (entry = dlg->invite_pracks; entry; entry = entry->next)
++		if (entry->has_answer && !entry->uas && entry->incoming.cseq == cseq)
++			return entry;
++	return NULL;
++}
++
++static int b2b_hold_invite_success(b2b_dlg_t *dlg, struct cell *invite,
++		const b2b_rpl_data_t *reply, const str *contact)
++{
++	const str *input[] = {reply->text, contact, reply->body, reply->extra_headers, &dlg->logic_key};
++	struct b2b_held_success *held;
++	struct b2b_prack_entry *entry;
++	unsigned int cseq, i;
++	size_t size = sizeof(*held);
++	char *p;
++
++	if (!dlg->logic_key.len || !dlg->invite_pracks ||
++			b2b_prack_seq(get_cseq(invite->uas.request)->number, 2147483647U, &cseq) < 0)
++		return 0;
++	entry = b2b_unconfirmed_answer(dlg, cseq);
++	if (!entry)
++		return 0;
++	if (dlg->reliable_success)
++		return B2B_REPLY_HELD;
++	for (i = 0; i < sizeof(input) / sizeof(*input); i++)
++		if (input[i] && input[i]->len > 0)
++			size += input[i]->len;
++	held = shm_malloc(size);
++	if (!held)
++		return -1;
++	*held = (struct b2b_held_success){
++		.invite_hash = invite->hash_index, .invite_label = invite->label,
++		.cseq = cseq, .rseq = entry->incoming.rseq, .code = reply->code,
++		.failure_code = 504,
++	};
++	str *copy[] = {&held->reason, &held->contact, &held->body, &held->headers, &held->logic_key};
++	p = (char *)(held + 1);
++	for (i = 0; i < sizeof(input) / sizeof(*input); i++) {
++		if (!input[i] || input[i]->len <= 0)
++			continue;
++		*copy[i] = (str){p, input[i]->len};
++		memcpy(p, input[i]->s, input[i]->len);
++		p += input[i]->len;
++	}
++	if (b2b_schedule_reliable_deadline(reply, invite) < 0) {
++		shm_free(held);
++		return -1;
++	}
++	dlg->reliable_success = held;
++	return B2B_REPLY_HELD;
++}
++
++/* The caller pins the dialog. This routine returns with the bucket held. */
++static void b2b_emit_held_final(b2b_dlg_t *dlg, b2b_table table, unsigned int hash,
++		enum b2b_entity_type type, str *key)
++{
++	struct b2b_held_success *held = dlg->reliable_success;
++	struct cell *invite = dlg->uas_tran;
++	const b2b_rpl_data_t *previous_claim = b2b_claimed_final;
++	int previous_state = dlg->state, result;
++	str timeout = str_init("Server Time-out");
++	str unavailable = str_init("Service Unavailable");
++	b2b_rpl_data_t reply = {
++		.et = type, .b2b_key = key, .method = METHOD_INVITE, .code = held->code,
++		.text = &held->reason, .contact = &held->contact,
++		.body = held->body.len ? &held->body : NULL,
++		.extra_headers = held->headers.len ? &held->headers : NULL,
++	};
++	dlg->reliable_success = NULL;
++	dlg->reliable_final_owner = invite;
++	tmb.ref_cell(invite);
++	b2b_claimed_final = &reply;
++	if (!held->acknowledged) {
++		reply.code = held->failure_code;
++		reply.text = reply.code == 504 ? &timeout : &unavailable;
++		reply.body = reply.extra_headers = NULL;
++	}
++	result = _b2b_send_reply(dlg, &reply);
++	B2BE_LOCK_GET(table, hash);
++	if (result < 0 && !dlg->deleted && dlg->state != B2B_TERMINATED &&
++			dlg->uas_tran == invite && invite->uas.status < 200) {
++		dlg->state = previous_state;
++		reply.code = 503;
++		reply.text = &unavailable;
++		reply.body = reply.extra_headers = NULL;
++		result = _b2b_send_reply(dlg, &reply);
++		B2BE_LOCK_GET(table, hash);
++	}
++	if (result < 0) {
++		LM_ERR("could not emit held re-INVITE final\n");
++		if (dlg->uas_tran == invite && invite->uas.status < 200) {
++			dlg->uas_tran = NULL;
++			if (!dlg->deleted && dlg->state != B2B_TERMINATED)
++				dlg->state = B2B_ESTABLISHED;
++			B2BE_LOCK_RELEASE(table, hash);
++			tmb.t_release_trans(invite);
++			tmb.unref_cell(invite); /* reference formerly owned by the UAS slot */
++			B2BE_LOCK_GET(table, hash);
++		}
++	}
++	if (!dlg->deleted && dlg->state != B2B_TERMINATED &&
++			(dlg->uas_tran == invite || !dlg->uas_tran) &&
++			(result == TM_REPLY_MEDIA_REJECTED || reply.code == 503 ||
++			(result < 0 && invite->uas.status < 200))) {
++		b2b_schedule_reliable_termination(held);
++		held = NULL;
++	}
++	b2b_claimed_final = previous_claim;
++	if (dlg->reliable_final_owner == invite)
++		dlg->reliable_final_owner = NULL;
++	tmb.unref_cell(invite);
++	if (held)
++		shm_free(held);
++}
++
++static int b2b_matches_held_invite(const b2b_dlg_t *dlg, unsigned int hash, unsigned int label)
++{
++	return !dlg->deleted && dlg->state != B2B_TERMINATED && dlg->reliable_success &&
++		dlg->reliable_success->invite_hash == hash && dlg->reliable_success->invite_label == label &&
++		dlg->uas_tran && dlg->uas_tran->hash_index == hash && dlg->uas_tran->label == label;
++}
++
++static void b2b_release_if_answer_confirmed(b2b_dlg_t *dlg, b2b_table table,
++		unsigned int hash_index, enum b2b_entity_type type, str *key)
++{
++	struct b2b_held_success *held = dlg->reliable_success;
++	struct b2b_prack_entry *pending;
++
++	if (!held || !b2b_matches_held_invite(dlg, held->invite_hash, held->invite_label))
++		return;
++	pending = b2b_unconfirmed_answer(dlg, held->cseq);
++	if (pending) {
++		held->rseq = pending->incoming.rseq;
++		held->acknowledged = 0;
++		return;
++	}
++	held->acknowledged = 1;
++	b2b_emit_held_final(dlg, table, hash_index, type, key);
++}
++
++/* Called with the original entity pinned and locked. */
++static void b2b_resume_invite_success(b2b_dlg_t *dlg, b2b_table table,
++		unsigned int hash_index, enum b2b_entity_type type, str *key,
++		const struct b2b_prack_rack *acknowledged)
++{
++	struct b2b_held_success *held = dlg->reliable_success;
++
++	if (!held || acknowledged->cseq != held->cseq || acknowledged->rseq != held->rseq ||
++			!b2b_matches_held_invite(dlg, held->invite_hash, held->invite_label))
++		return;
++	b2b_release_if_answer_confirmed(dlg, table, hash_index, type, key);
++}
++
++static void b2b_expire_held_final(struct b2b_reliable_deadline *item)
++{
++	b2b_table table = item->entity_type == B2B_SERVER ? server_htable : client_htable;
++	unsigned int hash, id;
++	b2b_dlg_t *dlg;
++
++	if (b2b_parse_key(&item->key, &hash, &id) < 0)
++		return;
++	B2BE_LOCK_GET(table, hash);
++	for (dlg = b2b_search_htable(table, hash, id); dlg;
++			dlg = b2b_search_htable_next(dlg, table, hash, id)) {
++		if (b2b_matches_held_invite(dlg, item->invite_hash, item->invite_label)) {
++			dlg->ref++;
++			b2b_emit_held_final(dlg, table, hash, item->entity_type, &item->key);
++			b2b_dlg_unref(dlg, table, hash);
++			break;
++		}
++	}
++	B2BE_LOCK_RELEASE(table, hash);
++}
++
++static void b2b_reliable_timer(unsigned int ticks, void *unused)
++{
++	struct b2b_reliable_deadline *head, *tail, *item, *next;
++	struct b2b_held_success *terminations, *task, *after;
++	unsigned int now = get_ticks();
++
++	lock_get(&b2b_reliable_queue->lock);
++	terminations = b2b_reliable_queue->terminations;
++	b2b_reliable_queue->terminations = NULL;
++	head = b2b_reliable_queue->first;
++	if (!head || (int)(now - head->expires) < 0) {
++		head = NULL;
++	} else {
++		for (tail = head; tail->next && (int)(now - tail->next->expires) >= 0;
++				tail = tail->next)
++			;
++		b2b_reliable_queue->first = tail->next;
++		if (!tail->next)
++			b2b_reliable_queue->last = NULL;
++		tail->next = NULL;
++	}
++	lock_release(&b2b_reliable_queue->lock);
++	for (task = terminations; task; task = after) {
++		after = task->next;
++		b2b_reliable_logic.terminate_call(&task->logic_key);
++		shm_free(task);
++	}
++	for (item = head; item; item = next) {
++		next = item->next;
++		b2b_expire_held_final(item);
++		shm_free(item);
++	}
+ }
+ 
+ static void b2b_prack_invite_finished(b2b_dlg_t *dlg, struct sip_msg *request)
+@@ -1561,6 +1889,10 @@
+ 						LM_DBG("Sent reply [200] and unreffed the cell %p\n",
+ 							tm_tran);
+ 						tmb.unref_cell(tm_tran);
++						if (dlg->uas_tran == dlg->reliable_final_owner) {
++							b2b_cb_flags |= B2B_NOTIFY_FL_TERM_BYE;
++							goto run_cb;
++						}
+ 						/* if we come across an already finally replied trans,
+ 						 * just release it; otherwise send 487 */
+ 						LM_DBG("ongoing is [%.*s] with %d reply\n",
+@@ -1677,6 +2009,7 @@
+ */
+ 	current_dlg = dlg;
+ 	dlg_state = dlg->state;
++	ctx->forwarding_inbound_ack = method_value == METHOD_ACK;
+ 
+ 	ua_flags = dlg->ua_flags;
+ 	if (!(ua_flags & UA_FL_IS_UA_ENTITY) && b2b_cback) {
+@@ -1718,6 +2051,12 @@
+ 	}
+ 
+ 	B2BE_LOCK_GET(table, hash_index);
++	if (dlg_ref && !dlg->deleted && method_value == METHOD_PRACK &&
++			ctx->acknowledged_rack.rseq) {
++		b2b_resume_invite_success(dlg, table, hash_index, etype, &b2b_key,
++			&ctx->acknowledged_rack);
++		dlg_state = dlg->state;
++	}
+ 	if (dlg_ref && dlg->deleted) {
+ 		current_dlg = 0;
+ 		b2b_dlg_unref(dlg, table, hash_index);
+@@ -2075,7 +2414,7 @@
+ 	int len, reply_result, headers_too_large;
+ 	struct b2b_prack_rack registered = {0};
+ 	struct b2b_reliable_reply_frame reliable = {0};
+-	const struct b2b_reliable_reply_frame *previous_frame;
++	struct b2b_reliable_reply_frame *previous_frame;
+ 	struct b2b_prack_entry **prack = NULL;
+ 	unsigned int previous_rseq = 0, previous_had_body = 0;
+ 	char* p;
+@@ -2204,6 +2543,11 @@
+ 	LM_DBG("Send reply %d %.*s, for dlg [%p]->[%.*s]\n", code, tm_tran->method.len,
+ 			tm_tran->method.s, dlg, b2b_key->len, b2b_key->s);
+ 
++	if (sip_method == METHOD_INVITE && code >= 200 && dlg->reliable_final_owner == tm_tran &&
++			b2b_claimed_final != rpl_data) {
++		B2BE_LOCK_RELEASE(table, hash_index);
++		return 0;
++	}
+ 	if(method_value==METHOD_INVITE &&
+ 			(dlg->state==B2B_CONFIRMED || dlg->state==B2B_ESTABLISHED))
+ 	{
+@@ -2256,10 +2600,22 @@
+ 			B2BE_LOCK_RELEASE(table, hash_index);
+ 			return -1;
+ 		}
+-		if (rc > 0)
++		if (reliable.rseq) {
+ 			dlg->ref++;
+-	}
+-
++			tmb.ref_cell(tm_tran);
++		}
++	}
++
++	if (b2b_reliable_media_enabled && b2b_claimed_final != rpl_data &&
++			!headers_too_large && sip_method == METHOD_INVITE &&
++			code >= 200 && code < 300) {
++		int hold = b2b_hold_invite_success(dlg, tm_tran, rpl_data, &local_contact);
++
++		if (hold) {
++			B2BE_LOCK_RELEASE(table, hash_index);
++			return hold;
++		}
++	}
+ 	prev_state = dlg->state;
+ 
+ 	if(code >= 200)
+@@ -2310,13 +2666,17 @@
+ 			b2be_cluster) {
+ 			b2b_ev = B2B_EVENT_CREATE;
+ 			if (b2b_run_cb(dlg, hash_index, et, B2BCB_TRIGGER_EVENT, b2b_ev,
+-				&storage, serialize_backend) != 0)
++				&storage, serialize_backend) != 0) {
++				B2BE_LOCK_RELEASE(table, hash_index);
+ 				goto error;
++			}
+ 		} else if (prev_state == B2B_MODIFIED && dlg->state == B2B_CONFIRMED) {
+ 			b2b_ev = B2B_EVENT_UPDATE;
+ 			if (b2b_run_cb(dlg, hash_index, et, B2BCB_TRIGGER_EVENT, b2b_ev,
+-				&storage, serialize_backend) != 0)
++				&storage, serialize_backend) != 0) {
++				B2BE_LOCK_RELEASE(table, hash_index);
+ 				goto error;
++			}
+ 		}
+ 	}
+ 
+@@ -2366,16 +2726,37 @@
+ 	b2b_reliable_reply_frame = &reliable;
+ 	reply_result = tmb.t_reply_with_body(tm_tran, code, rpl_data->text, rpl_data->body, &ehdr, to_tag);
+ 	b2b_reliable_reply_frame = previous_frame;
+-	if (registered.rseq) {
++	if (reliable.rseq) {
+ 		B2BE_LOCK_GET(table, hash_index);
+-		if (reply_result < 0 && !dlg->deleted && b2b_rollback_prack(dlg, &registered)) {
++		if (registered.rseq && !dlg->deleted && b2b_reliable_media_enabled &&
++				reply_result >= 0 && !reliable.anchored) {
++			struct b2b_prack_entry *entry;
++
++			for (entry = dlg->invite_pracks; entry; entry = entry->next) {
++				if (entry->incoming.cseq != registered.cseq ||
++						entry->incoming.rseq != registered.rseq)
++					continue;
++				entry->has_answer = 0;
++				break;
++			}
++			b2b_release_if_answer_confirmed(dlg, table, hash_index, et, b2b_key);
++		}
++		if (registered.rseq && reply_result < 0 && !dlg->deleted &&
++				b2b_rollback_prack(dlg, &registered)) {
+ 			if (dlg->uas_tran == tm_tran && dlg->invite_prack_rseq == registered.rseq) {
+ 				dlg->invite_prack_rseq = previous_rseq;
+ 				dlg->invite_prack_had_body = previous_had_body;
+ 			}
++			if (!reliable.anchored &&
++					b2b_matches_held_invite(dlg, tm_tran->hash_index, tm_tran->label) &&
++					!b2b_unconfirmed_answer(dlg, registered.cseq)) {
++				dlg->reliable_success->failure_code = 503;
++				b2b_emit_held_final(dlg, table, hash_index, et, b2b_key);
++			}
+ 		}
+ 		b2b_dlg_unref(dlg, table, hash_index);
+ 		B2BE_LOCK_RELEASE(table, hash_index);
++		tmb.unref_cell(tm_tran);
+ 	}
+ 
+ 	if (reply_result < 0)
+@@ -2462,6 +2843,8 @@
+ 
+ 	while (dlg->invite_pracks)
+ 		b2b_prack_free(&dlg->invite_pracks);
++	if (dlg->reliable_success)
++		shm_free(dlg->reliable_success);
+ 	if(dlg->prack_tran)
+ 		tmb.unref_cell(dlg->prack_tran);
+ 
+@@ -2929,6 +3312,8 @@
+ 	bin_packet_t storage;
+ 	int b2b_ev = -1;
+ 	b2b_state_t send_state;
++	unsigned int early_ack_cseq = 0;
++	struct cell *early_ack_invite = NULL;
+ 
+ 	if(et == B2B_SERVER)
+ 	{
+@@ -2972,6 +3357,20 @@
+ 	}
+ 
+ 	parse_method(method->s, method->s+method->len, &method_value);
++	if (method_value == METHOD_ACK && b2b_reliable_media_enabled && current_processing_ctx) {
++		struct b2b_context *ctx = b2b_get_context();
++
++		if (ctx && (ctx->forwarding_inbound_ack || ctx->acknowledging_before_bye) &&
++				dlg->reliable_early_ack_cseq &&
++				dlg->reliable_early_ack_cseq == dlg->last_invite_cseq) {
++			B2BE_LOCK_RELEASE(table, hash_index);
++			return 0;
++		}
++		if (ctx && ctx->ack_for_held_final) {
++			early_ack_cseq = dlg->last_invite_cseq;
++			early_ack_invite = ctx->successful_invite;
++		}
++	}
+ 
+ 	if(dlg->state == B2B_TERMINATED)
+ 	{
+@@ -3069,6 +3468,7 @@
+ 	if (method_value == METHOD_INVITE) {
+ 		dlg->peer_prack_active = dlg->state >= B2B_CONFIRMED;
+ 		dlg->peer_prack_rseq = 0;
++		dlg->reliable_early_ack_cseq = 0;
+ 	}
+ 	dlg->last_method = method_value;
+ 	LM_DBG("Send request [%.*s] for entity type [%d] for dlg[%p]->[%.*s]\n",
+@@ -3133,6 +3533,11 @@
+ 	}
+ 	if (dlg->state == send_state)
+ 		set_dlg_state(dlg, method_value);
++	if (early_ack_cseq && early_ack_cseq == dlg->last_invite_cseq) {
++		dlg->reliable_early_ack_cseq = early_ack_cseq;
++		if (early_ack_invite)
++			tmb.t_ctx_put_int(early_ack_invite, b2b_reliable_ack_tm_idx, early_ack_cseq);
++	}
+ 
+ 	if (B2BE_SERIALIZE_STORAGE()) {
+ 		if (dlg->state == B2B_ESTABLISHED) {
+@@ -3369,9 +3774,9 @@
+ 	return new_leg;
+ }
+ 
+-static int b2b_send_req(b2b_dlg_t* dlg, enum b2b_entity_type etype,
++static int b2b_send_req_with_seq(b2b_dlg_t* dlg, enum b2b_entity_type etype,
+ 		dlg_leg_t* leg, str* method, str* extra_headers, str* body,
+-		unsigned int hash_index)
++		unsigned int hash_index, const unsigned int *ack_cseq)
+ {
+ 	dlg_t* td;
+ 	int result;
+@@ -3393,7 +3798,7 @@
+ 	}
+ 	if(method->len == ACK_LEN && strncmp(method->s, ACK, ACK_LEN)==0)
+ 	{
+-		td->loc_seq.value = dlg->last_invite_cseq;
++		td->loc_seq.value = ack_cseq ? *ack_cseq : dlg->last_invite_cseq;
+ 		if(etype == B2B_SERVER)
+ 			dlg->cseq[CALLEE_LEG]--;
+ 		else
+@@ -3426,6 +3831,12 @@
+ 	b2b_dlg_unref(dlg, table, hash_index);
+ 	free_tm_dlg(td);
+ 	return result;
++}
++
++static int b2b_send_req(b2b_dlg_t *dlg, enum b2b_entity_type type, dlg_leg_t *leg,
++		str *method, str *headers, str *body, unsigned int hash)
++{
++	return b2b_send_req_with_seq(dlg, type, leg, method, headers, body, hash, NULL);
+ }
+ 
+ static struct sip_msg dummy_msg;
+@@ -3740,6 +4151,26 @@
+ 		LM_ERR("Failed to copy b2b_logic key to b2b context\n");
+ 		B2BE_LOCK_RELEASE(server_htable, hash_index);
+ 		return;
++	}
++
++	if (method_id == METHOD_INVITE && statuscode >= 200 && statuscode < 300 &&
++			b2b_reliable_ack_tm_idx >= 0 && msg != FAKED_REPLY) {
++		unsigned int sequence;
++		int acknowledged = tmb.t_ctx_get_int(t, b2b_reliable_ack_tm_idx);
++
++		if (acknowledged > 0 &&
++				b2b_prack_seq(get_cseq(msg)->number, 2147483647U, &sequence) == 0 &&
++				sequence == (unsigned int)acknowledged) {
++			leg = b2b_new_leg(msg, &to_tag, PKG_MEM_TYPE);
++			if (leg) {
++				ret = b2b_send_req_with_seq(dlg, etype, leg, &ack, NULL, NULL, hash_index, &sequence);
++				pkg_free(leg);
++				if (ret < 0 && ret != B2BE_DLG_DELETED)
++					LM_ERR("could not repeat ACK for re-INVITE success\n");
++			}
++			B2BE_LOCK_RELEASE(htable, hash_index);
++			return;
++		}
+ 	}
+ 
+ 	previous_dlg = dlg;
+@@ -4440,10 +4871,14 @@
+ 					(logic_key.s?logic_key.len:0), (logic_key.s?logic_key.s:""));
+ 		else {
+ 			struct b2b_prack_rack previous = ctx->reliable_reply;
++			struct cell *previous_invite = ctx->successful_invite;
+ 
+ 			ctx->reliable_reply = reliable_reply;
++			ctx->successful_invite = method_id == METHOD_INVITE &&
++				statuscode >= 200 && statuscode < 300 ? t : NULL;
+ 			b2b_cback(msg, b2b_key, B2B_REPLY, logic_key.s?&logic_key:0,
+ 				b2b_param, b2b_cb_flags);
++			ctx->successful_invite = previous_invite;
+ 			ctx->reliable_reply = previous;
+ 		}
+ 		if(logic_key.s)
+--- a/modules/b2b_entities/dlg.h
++++ b/modules/b2b_entities/dlg.h
+@@ -130,6 +130,9 @@
+ 	unsigned int         invite_prack_active;
+ 	unsigned int         peer_prack_active;
+ 	struct b2b_prack_entry *invite_pracks;
++	struct b2b_held_success *reliable_success;
++	struct cell *reliable_final_owner;
++	unsigned int reliable_early_ack_cseq;
+ }b2b_dlg_t;
+ 
+ typedef struct b2b_entry
+@@ -175,7 +178,8 @@
+ int b2b_prescript_f(struct sip_msg *msg, void* param);
+ 
+ int _b2b_send_reply(b2b_dlg_t* dlg, b2b_rpl_data_t*);
+-unsigned int b2b_reliable_reply_v1(const struct cell *invite);
++unsigned int b2b_reliable_reply_v2(const struct cell *invite, int anchored);
++void b2b_reliable_timer_destroy(void);
+ int b2b_send_reply(b2b_rpl_data_t*);
+ 
+ int _b2b_send_request(b2b_dlg_t* dlg, b2b_req_data_t*);
+--- a/modules/b2b_logic/logic.c
++++ b/modules/b2b_logic/logic.c
+@@ -826,6 +826,19 @@
+ 		cur_route_ctx.extra_headers->s?cur_route_ctx.extra_headers:NULL;\
+ 	rpl_data.dlginfo =peer->dlginfo;			\
+ 	ret = b2b_api.send_reply(&rpl_data); \
++	if (ret == B2B_REPLY_HELD) { \
++		b2b_req_data_t req_data = {0}; \
++		struct b2b_context *context = b2b_api.get_context(); \
++		PREP_REQ_DATA(entity); \
++		req_data.method = &str_init("ACK"); \
++		if (context) \
++			context->ack_for_held_final = 1; \
++		if (b2b_api.send_request(&req_data) < 0) \
++			LM_ERR("could not ACK early re-INVITE success\n"); \
++		if (context) \
++			context->ack_for_held_final = 0; \
++		goto done; \
++	} \
+ 	if (ret == TM_REPLY_MEDIA_REJECTED) { \
+ 		ack_and_term_entity(tuple, entity, statuscode); \
+ 		b2b_end_dialog(peer, tuple, tuple->hash_index); \
+@@ -846,10 +859,16 @@
+ 	b2b_req_data_t req_data;
+ 
+ 	if (statuscode >= 200 && statuscode < 300) {
++		struct b2b_context *context = current_processing_ctx ? b2b_api.get_context() : NULL;
++
+ 		memset(&req_data, 0, sizeof(b2b_req_data_t));
+ 		PREP_REQ_DATA(entity);
+ 		req_data.method = &str_init("ACK");
++		if (context)
++			context->acknowledging_before_bye = 1;
+ 		b2b_api.send_request(&req_data);
++		if (context)
++			context->acknowledging_before_bye = 0;
+ 	}
+ 
+ 	memset(&req_data, 0, sizeof(b2b_req_data_t));
+--- a/modules/rtp_relay/rtp_relay_ctx.c
++++ b/modules/rtp_relay/rtp_relay_ctx.c
+@@ -39,7 +39,7 @@
+ static int rtp_relay_tm_ctx_idx = -1;
+ static int rtp_relay_deferred_tm_idx = -1;
+ static rtpe_direction_v1_f rtp_relay_direction;
+-static unsigned int (*rtp_relay_reliable_reply)(const struct cell *);
++static unsigned int (*rtp_relay_reliable_reply)(const struct cell *, int);
+ static str rtpengine_provider_name = str_init("rtpengine");
+ static int rtp_relay_dlg_ctx_idx = -1;
+ static int rtp_relay_b2b_ctx_idx = -1;
+@@ -573,7 +573,7 @@
+ 		}
+ 		goto handled;
+ 	}
+-	rseq = ps->code < 200 && rtp_relay_reliable_reply ? rtp_relay_reliable_reply(t) : 0;
++	rseq = ps->code < 200 && rtp_relay_reliable_reply ? rtp_relay_reliable_reply(t, 0) : 0;
+ 	if (rseq && offer->pending_reliable_rseq &&
+ 			(rseq != offer->pending_reliable_rseq || !body || !body->len ||
+ 			str_strcmp(&ctx->codec_pending_reliable_input, body)))
+@@ -610,6 +610,7 @@
+ 				pkg_str_dup(&output, &ctx->codec_reliable_answer) < 0)
+ 			goto failed;
+ 		replace_lump_rpl(lump, output.s, output.len, LUMP_RPL_NODUP);
++		rtp_relay_reliable_reply(t, 1);
+ 		goto handled;
+ 	}
+ 	if (answer_replay) {
+@@ -643,6 +644,8 @@
+ 		goto failed;
+ 	}
+ 	replace_lump_rpl(lump, output.s, output.len, LUMP_RPL_NODUP);
++	if (rseq)
++		rtp_relay_reliable_reply(t, 1);
+ 	if (!answer_replay) {
+ 		shm_str_clean(&ctx->b2b_sdp[leg]);
+ 		if (rseq) {
+@@ -1795,10 +1798,10 @@
+ 		}
+ 	}
+ 	if (rtp_relay_codec_reliable_reoffers) {
+-		rtp_relay_reliable_reply = (unsigned int (*)(const struct cell *))
+-			find_export("b2b_reliable_reply_v1", 0);
++		rtp_relay_reliable_reply = (unsigned int (*)(const struct cell *, int))
++			find_export("b2b_reliable_reply_v2", 0);
+ 		if (!rtp_relay_codec_deferred_reoffers || !rtp_relay_reliable_reply ||
+-				!rtp_relay_reliable_reply(NULL)) {
++				!rtp_relay_reliable_reply(NULL, 0)) {
+ 			LM_ERR("reliable codec reoffers require codec_deferred_reoffers and B2B passthru_prack\n");
+ 			return -1;
+ 		}
