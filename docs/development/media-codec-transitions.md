@@ -571,6 +571,8 @@ O controle `reinvite-reliable-timeout-tm-ack` reteve o final sem RAck e emitiu `
 
 Em `reinvite-reliable-post-answer-reject-baseline`, o build integrado recebeu `488` depois do `183` ancorado e PRACK `200`. O `488` foi encaminhado e o RTP permaneceu na direção negociada no provisório. A janela de 750 ms após a amostra de RTP não mostrou nova oferta em nenhuma perna. O PCAP tem SHA-256 `0f43d737c3c92240115a8b6cb0e0f006e21ba22bc2992daa7e7b39cf1b0bb243`. Os cinco PCAPs destes controles foram gravados sem perdas. A prova de compensação deverá verificar a nova oferta no fio e a direção de mídia resultante da resposta realmente aceita. [RFC 6141, seções 3.3 e 3.4](https://datatracker.ietf.org/doc/html/rfc6141#section-3.3)
 
+Em `reinvite-reliable-post-answer-recovery-reference`, o endpoint iniciou nova oferta `sendrecv` no mesmo diálogo após o `488`. O RTP permaneceu unidirecional até a resposta e voltou a 8/8 nos dois sentidos após o novo `200`. O RTCP passou e o BYE deixou zero sessões. Esta referência mede a recuperação iniciada pelo endpoint. O gate de ressincronização automática do SBC continua aberto. O PCAP teve zero perdas e SHA-256 `c92e750ee01cb529765ec832bde402fe25b7d64857ad9205eca6bf39d15d84a6`.
+
 ### Reserva de portas antes de alterar a mídia estabelecida
 
 O patch `12.5.1.31-prepare-reoffer-ports.patch` consulta os mapas RTP sem alterá-los e reserva os sockets necessários antes de aplicar o diálogo NG. O preparo cobre as pernas RTP existentes com família, interface e MIDs estáveis, sem ICE. A decisão de latch, wildcard, correspondência ou substituição usa o mesmo seletor do alocador. A preparação deriva transporte, direção e mux RTCP com as rotinas da aplicação e conserva a ordem do SDP.
