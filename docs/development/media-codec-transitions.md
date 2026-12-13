@@ -734,6 +734,31 @@ Em 13/12/2026, a Lightsail repetiu as seis suítes e 26 chamadas com os módulos
 
 O bundle `recovery-cancel-dc822c7-review-v2.tar.gz` tem SHA-256 `59bb01b85f308a91da33eb8fb7296ac81b442aa22fa37c73b14cd1cb5d3cd974`. As evidências estão em `~/luminor-lab/packages/recovery-cancel-dc822c7-review-v2`. O SHA-256 comum a `before.txt` e `after.txt` é `b42a3960a807f34f87c2e368d85cb1741cd76193df599e17fc0cec2d899d25a0`. A captura `results/cancel/call.pcap` tem SHA-256 `0584ea578a75116e32f837d49cc7645958ffe825c3f4f58bc6651d4d9e798857`, e `results/bye/call.pcap` tem `dcfca1388ad8f8f8eb35e8a4b5556044b899fc23884acaeba66881e75149291b`. QG10 da etapa funcional tem revisão independente, manifesto e resultados do candidato. As pausas para forçar a ordem dos eventos foram exercitadas na bancada local.
 
+#### Falhas de alocação no ingresso SIP
+
+Em Debian 13 amd64 offline, a build instrumentada sobre `cf481b9` forçou a falha de criação do contexto B2BE e da cópia da chave B2BL. O ensaio atingiu cada ponto durante o ingresso de re-INVITE e CANCEL, partindo do chamador e do destino. As oito chamadas conservaram 8 de 8 pacotes RTP por ponta e RTCP bidirecional. O pedido afetado parou antes do egresso. O destino ainda pôde finalizar com `488` o re-INVITE cujo CANCEL foi descartado. Hold e resume no mesmo diálogo voltaram a adquirir o bucket. Cada BYE recebeu `200` e deixou zero sessões NG. A captura teve zero perdas no kernel em todos os casos.
+
+Em um contêiner Debian de bancada, execute o build abaixo. As suítes precisam de namespaces de rede separados do namespace principal.
+
+```bash
+LUMINOR_OPENSIPS_RECOVERY_CANDIDATE=1 LUMINOR_OPENSIPS_TEST_ALLOCATION_FAULTS=1 \
+  bash lab/build-p2-opensips-candidate.sh "$BUILD"
+for point in invite-ctx invite-key cancel-ctx cancel-key; do
+  sudo env LUMINOR_REINVITE_RECOVERY=1 LUMINOR_REINVITE_RECOVERY_CANCEL=1 \
+    LUMINOR_LAB_RECOVERY_ALLOC="$point" unshare -n bash lab/run-p2-deferred-reinvite.sh \
+    "$BUILD/modules" "$RTPENGINE_BIN" "$OUT/$point" deferred
+done
+```
+
+O builder marca o artefato instrumentado, o executor exige que a marca corresponda ao modo selecionado, e o empacotador Debian recusa a variável de instrumentação. A auditoria confere o ponto registrado, os marcadores do log, ambos os sentidos e a ausência de egresso SIP na janela da falha. O ensaio cobre a retenção do bucket após a falha. A contagem de referências internas do TM e as falhas de envio concorrentes a CANCEL e BYE exigem instrumentação própria.
+
+| Captura sob `.worktrees/rtpengine-planner-source/recovery-cancel-cf481b9-allocation-reviewed` | SHA-256 |
+| --- | --- |
+| `invite-ctx/call.pcap` | `361fdfe008751628606b03f0c4c8889cc3417ed36d0edf4b922dca53eafd2b9d` |
+| `invite-key/call.pcap` | `6a5dd9ec51a4f9c5f698145db34fc241a5efd593f7752acbd3a0c941dca57461` |
+| `cancel-ctx/call.pcap` | `37c0add14703b40d45e41feca640affe36a7b03db7c5dd0a2694f8c323f1dc9b` |
+| `cancel-key/call.pcap` | `03dcdbd427495d2c52c06518029b92c91e553cef2b2bf849ab79cbf14e2f6456` |
+
 ### Reserva de portas antes de alterar a mídia estabelecida
 
 O patch `12.5.1.31-prepare-reoffer-ports.patch` consulta os mapas RTP sem alterá-los e reserva os sockets necessários antes de aplicar o diálogo NG. O preparo cobre as pernas RTP existentes com família, interface e MIDs estáveis, sem ICE. A decisão de latch, wildcard, correspondência ou substituição usa o mesmo seletor do alocador. A preparação deriva transporte, direção e mux RTCP com as rotinas da aplicação e conserva a ordem do SDP.

@@ -37,9 +37,19 @@ reliable_early_final=${LUMINOR_REINVITE_RELIABLE_EARLY_FINAL:-0}
 recovery=${LUMINOR_REINVITE_RECOVERY:-0}
 recovery_bye=${LUMINOR_REINVITE_RECOVERY_BYE:-0}
 recovery_cancel=${LUMINOR_REINVITE_RECOVERY_CANCEL:-0}
+allocation_fault=${LUMINOR_LAB_RECOVERY_ALLOC:-}
 [[ $recovery == 0 || $recovery == 1 ]]
 [[ $recovery_bye == 0 || ( $recovery_bye == 1 && $recovery == 1 ) ]]
 [[ $recovery_cancel == 0 || ( $recovery_cancel == 1 && $recovery == 1 && $recovery_bye == 0 ) ]]
+if [[ -n $allocation_fault ]]; then
+    [[ $recovery_cancel == 1 && -r $modules/../INSTRUMENTED ]]
+    case $allocation_fault in
+        invite-ctx|invite-key|cancel-ctx|cancel-key) ;;
+        *) exit 2 ;;
+    esac
+else
+    [[ ! -e $modules/../INSTRUMENTED ]]
+fi
 if [[ $recovery == 1 ]]; then
     reliable_media=1
     reliable_media_enable=1
@@ -76,7 +86,11 @@ elif [[ $reliable_media == 1 ]]; then
         if [[ $recovery_bye == 1 ]]; then
             endpoint_driver="$here/check-p2-recovery-reinvite-bye.py"
         elif [[ $recovery_cancel == 1 ]]; then
-            endpoint_driver="$here/check-p2-recovery-reinvite-cancel.py"
+            if [[ -n $allocation_fault ]]; then
+                endpoint_driver="$here/check-p2-recovery-reinvite-allocation.py"
+            else
+                endpoint_driver="$here/check-p2-recovery-reinvite-cancel.py"
+            fi
         fi
         sed -i '/^loadmodule "rtp_relay\.so"/a modparam("rtp_relay", "codec_recovery_reoffers", 1)' opensips.cfg
     fi

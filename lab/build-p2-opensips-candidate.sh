@@ -3,6 +3,9 @@
 set -euo pipefail
 repo=$(cd -- "$(dirname -- "$0")/.." && pwd)
 out=$(realpath -m -- "${1:?use a new output directory}")
+recovery=${LUMINOR_OPENSIPS_RECOVERY_CANDIDATE:-0}
+allocation_faults=${LUMINOR_OPENSIPS_TEST_ALLOCATION_FAULTS:-0}
+[[ $allocation_faults == 0 || ( $allocation_faults == 1 && $recovery == 1 ) ]]
 version=$(dpkg-query -W -f='${Version}' opensips)
 [[ $version == 3.6.10-1 ]] || { echo "Expected OpenSIPS 3.6.10-1, got $version" >&2; exit 1; }
 revision=$(/usr/sbin/opensips -V | sed -n 's/^git revision: //p')
@@ -50,10 +53,14 @@ patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-correlate-reinvite-prack.
 patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-track-reinvite-prack-transactions.patch"
 patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-anchor-reliable-reinvite-answer.patch"
 patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-hold-reliable-reinvite-final.patch"
-if [[ ${LUMINOR_OPENSIPS_RECOVERY_CANDIDATE:-0} == 1 ]]; then
+if [[ $recovery == 1 ]]; then
     patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-recover-reliable-reinvite-media.patch"
     patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-release-recovery-ack-slot-on-bye.patch"
     patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-correlate-established-reinvite-cancel.patch"
+fi
+if [[ $allocation_faults == 1 ]]; then
+    python3 "$repo/lab/inject-p2-recovery-allocation-faults.py" "$PWD"
+    printf '%s\n' 'Somente laboratório. OpenSIPS com falhas de alocação instrumentadas.' > "$out/INSTRUMENTED"
 fi
 if ! make -j2 modules modules='modules/tm modules/rtp_relay modules/b2b_logic modules/b2b_entities modules/rtpengine' > "$out/build.log" 2>&1; then
     tail -n 40 "$out/build.log" >&2
