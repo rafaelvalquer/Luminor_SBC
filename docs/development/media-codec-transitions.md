@@ -678,7 +678,9 @@ O build pelo script versionado aplicou o patch opcional SHA-256 `660a6956a716225
 | `recovery-versioned-early` | `9517baf4ba1f0ea9c5a84865798df9c1f75557c5c92c73b8da304020b9532ba9` |
 | `recovery-versioned-asymmetric` | `a5bbbd2e1a3cd173f3b26c2f186cf42792682cdccaba8ef84215914b3576702b` |
 
-O candidato cobre re-INVITE PCMA, RTP/AVP e `488` tardio. CANCEL, concorrência com BYE, falha simultânea do fechamento B2BL e do DELETE NG, limites sob carga e regressões da Lightsail continuam como gates antes da homologação.
+O controle `reinvite-recovery-versioned-bye` enviou BYE após o `200` convertido e antes do ACK. O BYE recebeu `200` nas duas pernas. Após três segundos, o RTPengine ainda listava a sessão e a captura seguia sem DELETE NG ou nova oferta. O PCAP tem SHA-256 `9f807b9c4efc4359029157aaebe0bf9cc7fab4e91b33e6988e16b11b3d004cc9` e zero perdas. Esse caminho precisa cancelar a recuperação e limpar a mídia no encerramento do diálogo.
+
+O candidato cobre re-INVITE PCMA, RTP/AVP e `488` tardio. CANCEL, os demais controles de concorrência com BYE, falha simultânea do fechamento B2BL e do DELETE NG, limites sob carga e regressões da Lightsail continuam como gates antes da homologação.
 
 ### Reserva de portas antes de alterar a mídia estabelecida
 

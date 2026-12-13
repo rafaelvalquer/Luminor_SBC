@@ -219,12 +219,17 @@ def audit(directory):
     print(json.dumps(report))
 
 
-if len(sys.argv) > 1:
-    audit(Path(sys.argv[2]))
-else:
+def main():
+    if len(sys.argv) > 1:
+        audit(Path(sys.argv[2]))
+        return
     mode = os.environ.get("LUMINOR_TEST_RECOVERY_MODE", "normal")
     sides = (int(os.environ["LUMINOR_TEST_RECOVERY_SIDE"]),) if "LUMINOR_TEST_RECOVERY_SIDE" in os.environ else (0, 1)
     assert mode in ("normal", "early", "asymmetric"), mode
     for partial_failure in (False,) if mode == "asymmetric" else (False, True):
         for side in sides:
             probe(side, partial_failure, mode)
+
+
+if __name__ == "__main__":
+    main()
