@@ -258,7 +258,8 @@ def check_section_peak(peak_plan):
 
 def check_rollback_rtp(sockets, state, first_sequence, payloads=((8, 8), (18, 18))):
     ports = [[next(stream["local port"] for stream in media["streams"] if "RTP" in stream["flags"])
-              for media in state["tags"][tag]["medias"]] for tag in ("caller", "callee")]
+              for media in state["tags"][tag]["medias"][:len(endpoints)]]
+             for tag, endpoints in zip(("caller", "callee"), sockets, strict=True)]
     source_payloads = {8: b"\xd5" * 160, 18: b"\x00" * 20}
     for index in range(10):
         sequence = first_sequence + index
@@ -283,9 +284,9 @@ def check_rollback_rtp(sockets, state, first_sequence, payloads=((8, 8), (18, 18
                         or packet[0] >> 6 != 2 or packet[1] & 0x7f != payloads[side][section]:
                     raise RuntimeError(f"unexpected media after port allocation test: {source}, {packet[:12].hex()}")
                 count += 1
-            if count < 5:
-                raise RuntimeError(f"insufficient RTP on leg {side}, section {section}: {count}")
             counts.append(count)
+    if min(counts) < 5:
+        raise RuntimeError(f"insufficient RTP at the original relay ports: {counts}")
     return counts
 
 
@@ -350,7 +351,7 @@ def relay_ports(response, tag):
             for stream in media["streams"] if "local port" in stream and "RTP" in stream["flags"]}
 
 
-def check_direction_admission():
+def check_direction_admission(*, late_rollback=False):
     call = CALL
     competing = "direction-competitor"
     independent = "direction-independent"
@@ -410,6 +411,32 @@ def check_direction_admission():
         response = exchange({"command": "delete", "call-id": call_id, "delete delay": 0, **fields})
         if response.get("result") != "ok":
             raise RuntimeError(f"could not delete {call_id}: {response}")
+
+    if late_rollback:
+        hosts = (("192.168.56.40", 24000), ("192.168.56.30", 24100))
+        with ExitStack() as stack:
+            stack.callback(clean)
+            sockets = [[stack.enter_context(socket.socket(socket.AF_INET, socket.SOCK_DGRAM))] for _ in hosts]
+            for endpoints, address in zip(sockets, hosts, strict=True):
+                endpoints[0].bind(address)
+            send("offer", sdp(*hosts[0], (8, 8), 1, (1,), {}))
+            send("answer", sdp(*hosts[1], (18, 18), 1, (1,), {}), final=True)
+            before = usage(1, 1)
+            payloads = ((8,), (18,))
+            initial_rtp = check_rollback_rtp(sockets, before, 100, payloads)
+            send("offer", sdp(*hosts[0], (8, 8), 2, (0, 1), {}),
+                 token="swap", expected="Error rewriting SDP")
+            after = exchange(query)
+            retained_rtp = check_rollback_rtp(sockets, before, 200, payloads)
+            if initial_rtp != [10, 10] or retained_rtp != initial_rtp:
+                raise RuntimeError(f"unexpected RTP counts before and after rejection: {initial_rtp}, {retained_rtp}")
+            if any(relay_ports(before, tag) != relay_ports(after, tag) for tag in ("caller", "callee")):
+                raise RuntimeError("an offer rejected in SDP rewriting changed the relay ports")
+            for entry in ("codec-usage", "codec-reservation"):
+                if before[entry] != after.get(entry):
+                    raise RuntimeError(f"an offer rejected in SDP rewriting changed {entry}: {after}")
+            print(json.dumps({"case": "late-rollback", "rtp-before": initial_rtp, "rtp-after": retained_rtp}))
+        return
 
     blocked = exchange({"command": "subscribe request", "call-id": call})
     if blocked.get("error-reason") != "Command unavailable with codec direction admission":
@@ -532,6 +559,8 @@ def main():
     scenario.add_argument("--partial-port-rollback", action="store_true", help="check partial rollback with relay range 20000–20009")
     scenario.add_argument("--direction-admission", action="store_true",
                           help="verify NG admission with limits 2,0,1,1 and a short offer timeout")
+    scenario.add_argument("--late-rollback", action="store_true",
+                          help="require active RTP to survive a rejected SDP rewrite with directional admission")
     args = parser.parse_args()
     if (os.stat("/proc/self/ns/net").st_ino == os.stat("/proc/1/ns/net").st_ino
             or len(subprocess.check_output(["ip", "-o", "link", "show"], text=True).splitlines()) != 1
@@ -545,8 +574,8 @@ def main():
     if args.port_rollback or args.partial_port_rollback:
         check_port_exhaustion_rollback(partial=args.partial_port_rollback)
         return
-    if args.direction_admission:
-        check_direction_admission()
+    if args.direction_admission or args.late_rollback:
+        check_direction_admission(late_rollback=args.late_rollback)
         return
 
     try:

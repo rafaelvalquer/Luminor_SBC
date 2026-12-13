@@ -387,6 +387,8 @@ Binários e resultados NG estão em `.worktrees/rtpengine-planner-source`. Captu
 
 A sonda de reoferta NG enviou 10 pacotes por ponta antes e depois de `Error rewriting SDP` em uma chamada estabelecida PCMA ↔ G.729. Antes do erro, ambas as pontas receberam os 10 pacotes. Após o erro, as portas originais sumiram da consulta e ambas receberam zero pacotes. O pool conservou uma vaga por direção e o DELETE esvaziou a lista. Esse resultado mantém a renegociação fora do piloto.
 
+Para reproduzir o gate, inicie o candidato com `--codec-direction-limits=2,0,1,1`, NG em `127.0.0.1:2223` e interface RTP `192.168.56.20`, em namespace com apenas loopback e os endereços locais `192.168.56.20`, `192.168.56.30` e `192.168.56.40`. Execute `python3 -B lab/check-p2-codec-usage.py --late-rollback`. O critério exige 10 pacotes por ponta nas portas originais depois da recusa, com o mesmo vetor instalado e reservado. Com o candidato atual, a execução termina com código 1 e registra `[0, 0]`. A regressão de admissão e os ensaios de esgotamento total e parcial das portas continuam aprovados.
+
 A revisão de arquitetura definiu o próximo corte em um diálogo confirmado, um nó e uma reoferta por vez, com portas e pernas estáveis. O RTPengine precisa preservar o grafo ativo até a decisão de confirmação ou abandono da geração, com desfecho idempotente consultável depois de perda NG. A revisão também identificou a necessidade de injetar falhas nos dois registros TM para verificar o bloqueio de saída sem callback. Retry, ramos paralelos e perda de mensagens permanecem pendentes de homologação.
 
 ### Reserva de portas antes de alterar a mídia estabelecida
