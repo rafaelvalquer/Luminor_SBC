@@ -465,7 +465,37 @@ O `promtool test rules` aprovou os controles de pressão, amostra indisponível,
 | `journal-storage/verified/scrape.json` | `8d11b0845ef785d91f79ee119ff3bbd0b417996cce50c29cdaaf6be2f7353d1e` |
 | `journal-storage/verified/promtool.log` | `bbf35e6b8fce774c69d8c5f559bdfaa10712d829df2ae6ef8d642799ed5fcdd6` |
 
-Próximas provas da P7 abrangem limite de armazenamento em implantação persistente, retenção, tratamento da escrita incompleta pelo emissor e rollback. O ensaio funcional usou arquivos de pressão separados do processo OpenSIPS.
+Próximas provas da P7 abrangem limite de armazenamento em implantação persistente, retenção e tratamento da escrita incompleta pelo emissor. O ensaio funcional usou arquivos de pressão separados do processo OpenSIPS.
+
+
+#### Reversão da atualização do spool de CDR
+
+Para a transição entre as versões testadas, o formato de `.cdr` e do cursor do journal é o mesmo. O processo anterior publica as métricas do journal sem a família de espaço e inodes. A API atual aceita os dois formatos. As migrações e o estado do PostgreSQL permanecem no mesmo lugar durante a troca.
+
+1. Identifique os binários de destino e verifique seus hashes. Preserve exemplares dos binários atuais. Antes da troca, registre o backlog, o cursor e a versão ativa.
+2. Pare a unidade do spool. Substitua o binário do spool pelo anterior sob o mesmo caminho, preservando `StateDirectory`, credenciais, configuração EVI, journal e arquivos `.cdr`. Retome a unidade e confira a coleta pela API atual.
+3. Se a reversão incluir a API, faça a troca dela após o spool. Confira a rota autenticada de métricas e acompanhe a drenagem do backlog.
+4. Para reaplicar a atualização, revise a versão da API primeiro e só então troque o spool. Confirme as métricas ampliadas e a continuidade da projeção. Preserve os artefatos enquanto houver registros pendentes.
+
+O procedimento se aplica aos binários que entendem o mesmo formato do journal e do cursor. Uma versão anterior ao suporte do journal segue o procedimento de arquivamento e compatibilidade descrito na seção de causa final e recuperação.
+
+
+A prova na Lightsail usou os binários atuais de `4d09b71` e os binários anteriores de `6df4eac`, extraídos de um bundle com SHA-256 confirmado. Os serviços descartáveis usaram a mesma base PostgreSQL 17, o mesmo journal e o mesmo `StateDirectory`. O PostgreSQL recusou a gravação do usuário do spool inicialmente e o candidato admitiu o primeiro evento. Com o spool anterior em execução, o dispositivo, o inode e o SHA-256 do journal, do cursor e do arquivo `.cdr` permaneceram iguais aos originais. A API atual leu as métricas da versão anterior e continuou a responder sem as séries novas de disco.
+
+A API também voltou para a versão anterior. Nessa configuração, um segundo evento entrou pelo journal, o cursor avançou até o byte 313 e a fila chegou a dois itens. Depois de restaurar a permissão de INSERT, o spool anterior drenou os dois registros. Os IDs e payloads do PostgreSQL coincidiram com os arquivos do spool. A atualização foi reaplicada na ordem API → spool. A família de métricas de disco voltou e um terceiro evento encerrou a mesma sessão comercial. A consulta final confirmou três registros e os três marcos de uma única sessão, sem duplicação.
+
+O lote `~/luminor-lab/packages/p7-cdr-rollback-4d09b71` passou também `journal-metrics` e `rotate-recover`. O controle de rotação repetiu duas chamadas PCMA e conservou dez eventos únicos após reinício. Snapshots conferiram nos três casos, a fila foi liberada e o Alpha respondeu HTTP 200. No Linux offline, `go vet ./...` e `go test -race ./...` passaram. A revisão independente cobriu o escopo das unidades, a troca atômica dos binários, a conservação do estado e a idempotência.
+
+| Artefato | SHA-256 |
+| --- | --- |
+| `source.tar` | `4f0e6713449d2bbefb73cd6f9bba01ae1da68dd07f9063c8c0ba3e2e2d00eb78` |
+| `bundle.tar` | `a2b9a805c4a5e953f224618e2cb6839976d811ebc4c2f5f1d4e21fb7a7e4b2c4` |
+| `journal-rollback/verified/scrape.json` | `2889bcfb9b00059f380ef6cbf8fa627197c019bd4bf99db1b0a3d2f993b3afb2` |
+| `journal-rollback/verified/rollback-binaries.sha256` | `13fa64bb69b640b6e790d1ebccdeb716470be8d45dfb136c4828e735ae1d6258` |
+| `journal-metrics/verified/scrape.json` | `cec9cba3ed208c695521d8b134d4a5dd2ebbe18395f3f0470b03ec3cfced01cf` |
+| `rotate-recover/verified/cdr.json` | `522a49b75c358176c8e099295b5d62f69839ab8bc0369d3f5d466d574f6889b8` |
+
+A prova usa parada controlada das unidades administrativas. A ordem entre respostas SIP concorrentes, retenção automática, tratamento da escrita incompleta no emissor e limites de armazenamento persistente continuam em aberto na P7.
 
 
 ## Adaptive Media Engine

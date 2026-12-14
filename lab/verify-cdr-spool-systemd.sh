@@ -18,7 +18,9 @@ api=$ns-api
 group=$ns
 evi_group=$ns-evi
 evi_mode=${LUMINOR_LAB_CDR_EVI:-0}
+scenario=${LUMINOR_LAB_CDR_SCENARIO:-}
 [[ $evi_mode == 0 || $evi_mode == 1 ]]
+[[ $scenario != journal-rollback || $evi_mode == 1 ]]
 units=/run/systemd/system
 created_group= created_evi_group= created_ns= started_pg= journal_mount=
 cleanup() {
@@ -85,6 +87,10 @@ ip -n "$ns" link set lo up
 install -d -m0700 -o postgres -g postgres "$work/db"
 install -d -m0755 -o postgres -g postgres "$work/postgres-socket"
 install -m0755 "$bundle/bin/"{luminor-management-api,luminor-cdr-spool,goose} "$work/"
+if [[ $scenario == journal-rollback ]]; then
+    install -m0755 "$bundle/bin/"{luminor-management-api,luminor-cdr-spool}-rollback "$work/"
+    (cd "$work" && sha256sum luminor-{management-api,cdr-spool}{,-rollback}) >"$out/rollback-binaries.sha256"
+fi
 install -m0644 "$repo/lab/"{check-cdr-spool-systemd,prometheus_ingestion}.py "$work/"
 in_ns runuser -u postgres -- "$pg/initdb" -D "$work/db" --auth-host=trust --auth-local=peer >"$out/initdb.log"
 sed -i '1i local luminor_cdr_lab cdr_lab_writer scram-sha-256' "$work/db/pg_hba.conf"
@@ -137,7 +143,7 @@ if [[ $evi_mode == 1 ]]; then
     evi_socket=/run/$spool-evi/events.sock
     evi_journal=$work/evi-journal/events
     install -d -m0750 -o "$evi_uid" -g "$evi_gid" "$work/evi-journal"
-    if [[ ${LUMINOR_LAB_CDR_SCENARIO:-} == journal-storage ]]; then
+    if [[ $scenario == journal-storage ]]; then
         journal_mount=$work/evi-journal
         mount -t tmpfs -o "size=4m,nr_inodes=128,nodev,nosuid,noexec,mode=0750,uid=$evi_uid,gid=$evi_gid" \
             luminor-cdr-storage-test "$journal_mount"
@@ -147,7 +153,9 @@ if [[ $evi_mode == 1 ]]; then
         -e "/^\[Service\]/a SupplementaryGroups=$evi_group" \
         -e "/^ExecStart=/s|$| --evi-socket $evi_socket --evi-uid $evi_uid --evi-gid $evi_gid --evi-journal $evi_journal|" \
         "$units/$spool.service"
-    in_ns "$pg/psql" -Xq -v ON_ERROR_STOP=1 -c 'GRANT INSERT ON luminor.cdr_event TO cdr_lab_writer'
+    if [[ $scenario != journal-rollback ]]; then
+        in_ns "$pg/psql" -Xq -v ON_ERROR_STOP=1 -c 'GRANT INSERT ON luminor.cdr_event TO cdr_lab_writer'
+    fi
 fi
 systemctl daemon-reload
 systemctl start "$spool.service" "$api.service"
@@ -161,9 +169,10 @@ if [[ $evi_mode == 1 ]]; then
         tail -n 8 "$out/spool-start.log"
         exit 1
     fi
-    case ${LUMINOR_LAB_CDR_SCENARIO:-} in
+    case $scenario in
         journal-metrics) exercise=journal; expected=1 ;;
         journal-storage) exercise=journal-storage; expected=2 ;;
+        journal-rollback) exercise=journal-rollback; expected=3 ;;
         *) exercise= ;;
     esac
     if [[ $exercise ]]; then
