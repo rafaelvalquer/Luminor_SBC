@@ -3,6 +3,7 @@ package cdrspool
 import (
 	"os"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -47,5 +48,25 @@ func TestJournalMetricsAccountForSealedBacklogAndStaleness(t *testing.T) {
 		!strings.Contains(sample.String(), "luminor_sbc_cdr_journal_retained_bytes 0\n") ||
 		strings.Contains(sample.String(), "luminor_sbc_cdr_journal_last_checkpoint_timestamp_seconds 0\n") {
 		t.Fatalf("stale sample = %q", sample.String())
+	}
+}
+
+func TestJournalStorageCountsAvailableBlocksAndInodes(t *testing.T) {
+	stats := syscall.Statfs_t{Frsize: 4096, Bsize: 8192, Bfree: 40, Bavail: 20, Files: 128, Ffree: 3}
+	want := journalStorage{up: 1, bytes: 81920, inodes: 3, totalInodes: 128}
+	if got := storageFromStatfs(stats); got != want {
+		t.Fatalf("sample = %+v, expected %+v", got, want)
+	}
+	stats.Bavail, stats.Ffree = 0, 0
+	if got := storageFromStatfs(stats); got != (journalStorage{up: 1, totalInodes: 128}) {
+		t.Fatalf("full filesystem reported as unavailable: %+v", got)
+	}
+	stats.Bavail, stats.Files, stats.Ffree = 1, 0, 3
+	if got := storageFromStatfs(stats); got != (journalStorage{up: 1, bytes: 4096}) {
+		t.Fatalf("unsupported inode stats reported as available: %+v", got)
+	}
+	stats.Bavail = ^uint64(0)
+	if got := storageFromStatfs(stats); got != (journalStorage{}) {
+		t.Fatalf("overflow reported as valid: %+v", got)
 	}
 }

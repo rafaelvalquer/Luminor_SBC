@@ -1,0 +1,24 @@
+groups:
+  - name: luminor-cdr-journal
+    rules:
+      - alert: LuminorCDRJournalLowFreeSpace
+        expr: luminor_sbc_cdr_journal_filesystem_available_bytes < 67108864 and luminor_sbc_cdr_journal_filesystem_stats_up == 1
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: Espaço livre do journal de CDR abaixo de 64 MiB
+      - alert: LuminorCDRJournalLowFreeInodes
+        expr: (luminor_sbc_cdr_journal_filesystem_available_inodes / luminor_sbc_cdr_journal_filesystem_total_inodes < 0.05) and (luminor_sbc_cdr_journal_filesystem_total_inodes > 0) and (luminor_sbc_cdr_journal_filesystem_stats_up == 1)
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: Menos de 5% dos inodes do journal de CDR estão livres
+      - alert: LuminorCDRJournalFilesystemStatsUnavailable
+        expr: luminor_sbc_cdr_journal_filesystem_stats_up == 0
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: Estatísticas do sistema de arquivos do journal de CDR indisponíveis

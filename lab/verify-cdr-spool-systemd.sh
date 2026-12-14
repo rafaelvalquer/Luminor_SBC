@@ -20,7 +20,7 @@ evi_group=$ns-evi
 evi_mode=${LUMINOR_LAB_CDR_EVI:-0}
 [[ $evi_mode == 0 || $evi_mode == 1 ]]
 units=/run/systemd/system
-created_group= created_evi_group= created_ns= started_pg=
+created_group= created_evi_group= created_ns= started_pg= journal_mount=
 cleanup() {
     local result=$?
     set +e
@@ -56,7 +56,14 @@ cleanup() {
     done
     if [[ -d "/var/lib/private/$spool" ]]; then rm -rf -- "/var/lib/private/$spool"; fi
     if [[ -L "/var/lib/$spool" ]]; then rm -- "/var/lib/$spool"; fi
-    rm -rf -- "$work"
+    if [[ $journal_mount ]]; then
+        if ! mountpoint -q -- "$journal_mount" || { umount -- "$journal_mount" && ! mountpoint -q -- "$journal_mount"; }; then
+            journal_mount=
+        else
+            result=1
+        fi
+    fi
+    if [[ ! $journal_mount ]]; then rm -rf -- "$work"; fi
     exit "$result"
 }
 in_ns() { ip netns exec "$ns" "$@"; }
@@ -130,6 +137,11 @@ if [[ $evi_mode == 1 ]]; then
     evi_socket=/run/$spool-evi/events.sock
     evi_journal=$work/evi-journal/events
     install -d -m0750 -o "$evi_uid" -g "$evi_gid" "$work/evi-journal"
+    if [[ ${LUMINOR_LAB_CDR_SCENARIO:-} == journal-storage ]]; then
+        journal_mount=$work/evi-journal
+        mount -t tmpfs -o "size=4m,nr_inodes=128,nodev,nosuid,noexec,mode=0750,uid=$evi_uid,gid=$evi_gid" \
+            luminor-cdr-storage-test "$journal_mount"
+    fi
     install -m0640 -o "$evi_uid" -g "$evi_gid" /dev/null "$evi_journal"
     sed -i -e 's/\r$//' -e "/^RuntimeDirectory=/s|$| $spool-evi|" \
         -e "/^\[Service\]/a SupplementaryGroups=$evi_group" \
@@ -149,15 +161,23 @@ if [[ $evi_mode == 1 ]]; then
         tail -n 8 "$out/spool-start.log"
         exit 1
     fi
-    if [[ ${LUMINOR_LAB_CDR_SCENARIO:-} == journal-metrics ]]; then
-        in_ns python3 "$work/check-cdr-spool-systemd.py" journal "$prometheus_bin" "$work" "$out" "$spool.service" "$api.service" "$evi_journal"
+    case ${LUMINOR_LAB_CDR_SCENARIO:-} in
+        journal-metrics) exercise=journal; expected=1 ;;
+        journal-storage) exercise=journal-storage; expected=2 ;;
+        *) exercise= ;;
+    esac
+    if [[ $exercise ]]; then
+        if [[ $exercise == journal-storage ]]; then
+            "$prometheus_bin/promtool" test rules "$repo/lab/cdr-journal-alerts.test.yml" | tee "$out/promtool.log"
+        fi
+        in_ns python3 "$work/check-cdr-spool-systemd.py" "$exercise" "$prometheus_bin" "$work" "$out" "$spool.service" "$api.service" "$evi_journal"
         for _ in {1..20}; do
             count=$(in_ns "$pg/psql" -XAtq -c 'SELECT count(*) FROM luminor.cdr_milestone')
-            [[ $count == 1 ]] && break
+            [[ $count == "$expected" ]] && break
             sleep .25
         done
-        [[ $count == 1 ]]
-        printf 'PASS: journal metrics, confirmed one projected CDR event\n'
+        [[ $count == "$expected" ]]
+        printf 'PASS: %s, confirmed %s projected CDR events\n' "$exercise" "$expected"
         sha256sum "$out/scrape.json"
         exit
     fi

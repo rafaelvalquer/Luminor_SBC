@@ -1,0 +1,53 @@
+rule_files:
+  - ../infrastructure/prometheus/cdr-journal.rules.yml
+
+evaluation_interval: 1m
+tests:
+  - interval: 1m
+    input_series:
+      - series: 'luminor_sbc_cdr_journal_filesystem_stats_up{instance="pressure"}'
+        values: '1+0x6'
+      - series: 'luminor_sbc_cdr_journal_filesystem_available_bytes{instance="pressure"}'
+        values: '33554432+0x6'
+      - series: 'luminor_sbc_cdr_journal_filesystem_total_inodes{instance="pressure"}'
+        values: '100+0x6'
+      - series: 'luminor_sbc_cdr_journal_filesystem_available_inodes{instance="pressure"}'
+        values: '4+0x6'
+      - series: 'luminor_sbc_cdr_journal_filesystem_stats_up{instance="unknown"}'
+        values: '0+0x6'
+      - series: 'luminor_sbc_cdr_journal_filesystem_available_bytes{instance="unknown"}'
+        values: '0+0x6'
+      - series: 'luminor_sbc_cdr_journal_filesystem_total_inodes{instance="unknown"}'
+        values: '0+0x6'
+      - series: 'luminor_sbc_cdr_journal_filesystem_available_inodes{instance="unknown"}'
+        values: '0+0x6'
+      - series: 'luminor_sbc_cdr_journal_filesystem_stats_up{instance="without-inodes"}'
+        values: '1+0x6'
+      - series: 'luminor_sbc_cdr_journal_filesystem_available_bytes{instance="without-inodes"}'
+        values: '134217728+0x6'
+      - series: 'luminor_sbc_cdr_journal_filesystem_total_inodes{instance="without-inodes"}'
+        values: '0+0x6'
+      - series: 'luminor_sbc_cdr_journal_filesystem_available_inodes{instance="without-inodes"}'
+        values: '0+0x6'
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: LuminorCDRJournalLowFreeSpace
+        exp_alerts: []
+      - eval_time: 6m
+        alertname: LuminorCDRJournalLowFreeSpace
+        exp_alerts:
+          - exp_labels: {instance: pressure, severity: warning}
+            exp_annotations:
+              summary: Espaço livre do journal de CDR abaixo de 64 MiB
+      - eval_time: 6m
+        alertname: LuminorCDRJournalLowFreeInodes
+        exp_alerts:
+          - exp_labels: {instance: pressure, severity: warning}
+            exp_annotations:
+              summary: Menos de 5% dos inodes do journal de CDR estão livres
+      - eval_time: 6m
+        alertname: LuminorCDRJournalFilesystemStatsUnavailable
+        exp_alerts:
+          - exp_labels: {instance: unknown, severity: warning}
+            exp_annotations:
+              summary: Estatísticas do sistema de arquivos do journal de CDR indisponíveis

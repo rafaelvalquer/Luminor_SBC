@@ -3,7 +3,9 @@ package cdrspool
 import (
 	"errors"
 	"fmt"
+	"math"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"syscall"
@@ -19,14 +21,17 @@ type journalMetrics struct {
 	pending    uint64
 	retained   uint64
 	up         bool
+	storage    journalStorage
 }
 
 func (metrics *journalMetrics) observe(path string, uid, gid uint32, cursor journalCursor, advanced bool, importErr error) {
 	now := time.Now()
 	pending, retained, measureErr := journalUsage(path, uid, gid, cursor)
+	storage := measureJournalStorage(path, uid, gid)
 	metrics.mu.Lock()
 	defer metrics.mu.Unlock()
 	metrics.checked = now
+	metrics.storage = storage
 	if advanced {
 		metrics.checkpoint = now.Unix()
 	}
@@ -82,8 +87,10 @@ func (metrics *journalMetrics) render(output *strings.Builder, now time.Time) {
 	defer metrics.mu.Unlock()
 
 	var up, pending, retained uint64
+	var storage journalStorage
 	if now.Sub(metrics.checked) <= journalMetricsStaleAfter {
 		pending, retained = metrics.pending, metrics.retained
+		storage = metrics.storage
 		if metrics.up {
 			up = 1
 		}
@@ -92,6 +99,10 @@ func (metrics *journalMetrics) render(output *strings.Builder, now time.Time) {
 		name, help string
 		value      uint64
 	}{
+		{"filesystem_stats_up", "Whether journal filesystem statistics are available and fresh.", storage.up},
+		{"filesystem_available_bytes", "Bytes available to unprivileged users on the journal filesystem.", storage.bytes},
+		{"filesystem_available_inodes", "Free inodes reported for the journal filesystem.", storage.inodes},
+		{"filesystem_total_inodes", "Total inodes on the journal filesystem, or zero when not reported.", storage.totalInodes},
 		{"pending_bytes", "Logical bytes in the journal awaiting a durable spool checkpoint.", pending},
 		{"retained_bytes", "Logical bytes in the active and sealed journal files.", retained},
 		{"replay_up", "Whether the latest journal replay pass completed and its byte measurements are fresh.", up},
@@ -100,4 +111,37 @@ func (metrics *journalMetrics) render(output *strings.Builder, now time.Time) {
 		name := "luminor_sbc_cdr_journal_" + gauge.name
 		fmt.Fprintf(output, "# HELP %s %s\n# TYPE %s gauge\n%s %d\n", name, gauge.help, name, name, gauge.value)
 	}
+}
+
+type journalStorage struct {
+	up, bytes, inodes, totalInodes uint64
+}
+
+func measureJournalStorage(path string, uid, gid uint32) journalStorage {
+	if err := validateJournalDirectory(path, uid, gid); err != nil {
+		return journalStorage{}
+	}
+	var stats syscall.Statfs_t
+	if err := syscall.Statfs(filepath.Dir(path), &stats); err != nil {
+		return journalStorage{}
+	}
+	return storageFromStatfs(stats)
+}
+
+func storageFromStatfs(stats syscall.Statfs_t) journalStorage {
+	blockSize := stats.Frsize
+	if blockSize == 0 {
+		blockSize = stats.Bsize
+	}
+	if blockSize < 1 || stats.Bavail > math.MaxUint64/uint64(blockSize) {
+		return journalStorage{}
+	}
+	sample := journalStorage{up: 1, bytes: stats.Bavail * uint64(blockSize), totalInodes: stats.Files}
+	if stats.Files != 0 {
+		if stats.Ffree > stats.Files {
+			return journalStorage{}
+		}
+		sample.inodes = stats.Ffree
+	}
+	return sample
 }

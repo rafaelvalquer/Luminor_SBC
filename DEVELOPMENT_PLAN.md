@@ -448,6 +448,26 @@ A Lightsail executou `rotate-recover`, `journal-metrics` e `success` no pacote `
 Os dois resultados brutos do benchmark permanecem no diretório local `.worktrees/rtpengine-planner-source/p7-cdr-journal-batch-bundle`. O QG7 de capacidade e o ensaio de I/O do caminho completo ainda exigem bancada dedicada.
 
 
+#### Pressão de armazenamento do journal de CDR
+
+O spool publica quatro gauges adicionais quando o journal está habilitado. Eles medem o espaço disponível para usuários não privilegiados, inodes livres, total de inodes e validade da amostra. Um filesystem cheio pode reportar capacidade livre zero com `filesystem_stats_up=1`. Uma amostra indisponível é publicada com `filesystem_stats_up=0`. O total zero representa filesystem sem contabilização de inodes. A amostragem é independente do sucesso do replay, respeita as permissões do diretório e vence após cinco segundos. Os valores descrevem o filesystem e não representam quotas individuais.
+
+Carregue `infrastructure/prometheus/cdr-journal.rules.yml` pelo `rule_files` do Prometheus que coleta o CDR. Os exemplos alertam por espaço abaixo de 64 MiB ou menos de 5% dos inodes livres durante cinco minutos. A indisponibilidade da amostra tem alerta separado após dois minutos. A rota conserva autenticação e aceita snapshots anteriores. Em atualização escalonada, publique a nova API antes do spool que expõe a família ampliada.
+
+Na Lightsail, a suíte `~/luminor-lab/packages/p7-cdr-storage-74b60ff` executou `journal-storage`, `journal-metrics` e o controle legado sob a fila exclusiva. Um tmpfs de 4 MiB e 128 inodes, montado somente no diretório descartável, recebeu as escritas de pressão. Blocos e inodes esgotaram em etapas separadas, com `ENOSPC` em arquivos de teste no mesmo filesystem. Os bytes disponíveis passaram de 4.194.304 para zero e voltaram a 4.190.208 após liberar o arquivo de pressão. Os inodes disponíveis voltaram de zero para 126. O journal existente permaneceu íntegro, a API continuou coletável e o PostgreSQL confirmou dois eventos após a retomada. O tmpfs foi desmontado, os snapshots conferiram, a fila foi liberada e o Alpha respondeu HTTP 200.
+
+O `promtool test rules` aprovou os controles de pressão, amostra indisponível, temporização e filesystem sem contagem de inodes. `go vet ./...` e `go test -race ./...` passaram no Linux offline. A revisão independente conferiu o contrato das métricas, compatibilidade e a janela de cleanup do mount.
+
+| Artefato | SHA-256 |
+| --- | --- |
+| `source.tar` | `b5538809ccb921fffb7962671483f5e0ea74ddd8485c172b6d82922d0d376929` |
+| `bundle.tar` | `50fd7977a8d71578c552d2bcbf179b95110d3e38d5bbc574d03339d0d16053ec` |
+| `journal-storage/verified/scrape.json` | `8d11b0845ef785d91f79ee119ff3bbd0b417996cce50c29cdaaf6be2f7353d1e` |
+| `journal-storage/verified/promtool.log` | `bbf35e6b8fce774c69d8c5f559bdfaa10712d829df2ae6ef8d642799ed5fcdd6` |
+
+Próximas provas da P7 abrangem limite de armazenamento em implantação persistente, retenção, tratamento da escrita incompleta pelo emissor e rollback. O ensaio funcional usou arquivos de pressão separados do processo OpenSIPS.
+
+
 ## Adaptive Media Engine
 
 | Fase | Incremento |

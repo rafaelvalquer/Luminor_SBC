@@ -1,5 +1,6 @@
 """Exercise the deployed CDR spool and scrape endpoint in the suite namespace."""
 
+import errno
 import json
 import os
 from pathlib import Path
@@ -126,6 +127,76 @@ def exercise_journal(prometheus_bin, work, out, spool_unit, api_unit, journal):
     }, indent=2) + "\n")
 
 
+def exercise_storage(prometheus_bin, work, out, spool_unit, api_unit, journal):
+    producer, api = unit_identity(spool_unit), unit_identity(api_unit)
+    assert producer[0] != api[0] and producer[0] != 0 and api[0] != 0
+    prefix = "luminor_sbc_cdr_journal_filesystem_"
+    first = os.statvfs(journal)
+    assert first.f_blocks * first.f_frsize == 4 * 1024 * 1024, first
+    assert first.f_files == 128, first
+    available = first.f_bavail * first.f_frsize
+    event_prefix = "fixture-node|" + "a" * 32 + "|" + "b" * 64 + "|opensips|0|"
+    event = (event_prefix + "cdr.started|1|1728000000|0|0|-|0\n").encode()
+    with scrape_config(prometheus_bin, work, out) as process:
+        initial = assert_observed(process, prefix + "available_bytes", available)
+        assert_observed(process, prefix + "stats_up", 1)
+        assert_observed(process, prefix + "total_inodes", 128)
+        assert_observed(process, prefix + "available_inodes", first.f_ffree)
+        journal.write_bytes(event)
+        usage = os.statvfs(journal)
+        full_path = journal.with_name("pressure-fixture")
+        with full_path.open("xb", buffering=0) as filler:
+            remaining = usage.f_bavail * usage.f_frsize
+            while remaining:
+                remaining -= filler.write(b"\0" * min(remaining, 65536))
+            try:
+                filler.write(b"\0")
+            except OSError as error:
+                assert error.errno == errno.ENOSPC, error
+            else:
+                raise AssertionError("journal filesystem allowed another block")
+        full = assert_observed(process, prefix + "available_bytes", 0)
+        assert_observed(process, prefix + "stats_up", 1)
+        assert_observed(process, JOB, 1)
+        assert_observed(process, "luminor_sbc_cdr_journal_replay_up", 1)
+        assert_observed(process, "luminor_sbc_cdr_journal_retained_bytes", len(event))
+        assert journal.read_bytes() == event
+        full_path.unlink()
+        freed = os.statvfs(journal)
+        recovered = assert_observed(process, prefix + "available_bytes", freed.f_bavail * freed.f_frsize)
+        inode_fillers = []
+        try:
+            for index in range(freed.f_ffree):
+                path = journal.with_name(f"pressure-inode-{index}")
+                path.touch(exist_ok=False)
+                inode_fillers.append(path)
+            try:
+                journal.with_name("pressure-inode-overflow").touch(exist_ok=False)
+            except OSError as error:
+                assert error.errno == errno.ENOSPC, error
+            else:
+                raise AssertionError("journal filesystem allowed another inode")
+            inodes_full = assert_observed(process, prefix + "available_inodes", 0)
+            assert_observed(process, prefix + "available_bytes", freed.f_bavail * freed.f_frsize)
+            assert_observed(process, JOB, 1)
+        finally:
+            for path in inode_fillers:
+                path.unlink()
+        inodes_recovered = assert_observed(process, prefix + "available_inodes", freed.f_ffree)
+        assert initial[0] < full[0] < recovered[0] < inodes_full[0] < inodes_recovered[0]
+        assert unit_identity(spool_unit) == producer and unit_identity(api_unit) == api
+        with journal.open("ab") as stream:
+            stream.write((event_prefix + "cdr.answered|2|1728000000|1|200|-|0\n").encode())
+        assert_observed(process, "luminor_sbc_cdr_journal_retained_bytes", journal.stat().st_size)
+        assert_observed(process, "luminor_sbc_cdr_journal_pending_bytes", 0)
+
+    (out / "scrape.json").write_text(json.dumps({
+        "available_initial": initial, "available_full": full, "available_recovered": recovered,
+        "observed_error": "ENOSPC", "filesystem_inodes": first.f_files,
+        "inodes_full": inodes_full, "inodes_recovered": inodes_recovered,
+    }, indent=2) + "\n")
+
+
 def exercise(prometheus_bin, work, out, spool_unit, api_unit):
     admission = Path("/run") / f"{spool_unit.removesuffix('.service')}-admission"
     node = wait_file(admission / "admission.json")
@@ -191,7 +262,9 @@ if __name__ == "__main__":
         signal.signal(signal.SIGTERM, terminate)
         signal.signal(signal.SIGHUP, terminate)
         paths = tuple(Path(value) for value in sys.argv[2:5])
-        if sys.argv[1] == "journal":
+        if sys.argv[1] == "journal-storage":
+            exercise_storage(*paths, *sys.argv[5:7], Path(sys.argv[7]))
+        elif sys.argv[1] == "journal":
             exercise_journal(*paths, *sys.argv[5:7], Path(sys.argv[7]))
         else:
             exercise(*paths, *sys.argv[5:])
