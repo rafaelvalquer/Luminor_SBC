@@ -294,6 +294,8 @@ O ensaio sobre `78fece0`, com os checkpoints P2 posteriores preservados, usou Op
 
 A rodada inicial encontrou quebras de linha CRLF na montagem da unidade transitória. Outras tentativas corrigiram o caminho de módulos Debian e retiraram `-E`, opção descontinuada no OpenSIPS. A execução aprovada está em `~/luminor-lab/packages/p7-cdr-evi-integrated-78fece0-v3`. O SHA-256 de `verified/cdr.json` é `0cd3bd7754ec4b2f86acf2ba5e9776eca34d5b975b4d70b119af0197a5d226b5`. As capturas `verified/calls/call-7000/call.pcap` e `call-7001/call.pcap` têm SHA-256 `4818e98f6f4e1e513bf4de048b096e6c3b9d66120cb4238d9d76a0bcaae3f58b` e `1d750b4a7b8e7a2bab9839dc41997a51b023e7ae578524655af5e36af77fed1f`. Snapshots do host conferiram, a fila foi liberada e o Alpha respondeu HTTP 200.
 
+O controle seguinte correlacionou os callbacks pelo identificador nativo do TM, em vez de usar o Call-ID e o CSeq como chave transacional. No contêiner, o controle com a chave antiga completou os BYEs, mas ficou sem o sexto datagrama do primeiro par. Com o identificador TM, quatro chamadas e 12 marcos passaram. Duas chamadas usaram o mesmo Call-ID e CSeq no BYE reverso, com respostas liberadas em ordem inversa. Outra dupla encerrou por pernas diferentes. A Lightsail repetiu as duas chamadas SIPp usuais, com seis marcos, duas sessões, 200 PCMA por ponta e zero sessões NG. Em `~/luminor-lab/packages/p7-cdr-evi-tm-17b6dfd`, o SHA-256 de `verified/cdr.json` é `797e7e6e51431c2592a5bb7a5c124f3dc5af5051933f8f7d1db0b7f3ce465c44`. As capturas dos dois DIDs têm SHA-256 `dce1e96a2f36fe967959a0dc01ec6d5010e77c63197050a0f1f8c037cc92e177` e `61236769f31b292405d6acc38e6094299df6e9cf07e5cf748d8e3e7e71418917`. Snapshots e Alpha HTTP 200 conferiram.
+
 ## Adaptive Media Engine
 
 | Fase | Incremento |
