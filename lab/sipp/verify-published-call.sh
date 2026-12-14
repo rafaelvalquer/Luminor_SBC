@@ -132,7 +132,7 @@ PY
 fi
 ffmpeg -v error -f lavfi -i 'sine=frequency=440:sample_rate=8000:duration=4' -ac 1 -f alaw uac.alaw
 ffmpeg -v error -f lavfi -i 'sine=frequency=880:sample_rate=8000:duration=4' -ac 1 -f alaw uas.alaw
-tcpdump --immediate-mode -ni lo -U -s0 -w call.pcap "$capture_filter" > tcpdump.log 2>&1 &
+tcpdump --immediate-mode -B 4096 -ni lo -U -s0 -w call.pcap "$capture_filter" > tcpdump.log 2>&1 &
 capture=$!
 if [[ $sdes == 1 || $sdes_caller == 1 ]]; then
     [[ $transport == tls ]]

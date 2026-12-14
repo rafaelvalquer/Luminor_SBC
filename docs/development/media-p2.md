@@ -329,6 +329,33 @@ Em 30/11/2026, `AUTO` com tabela dedicada `42` caiu para userspace porque o kern
 
 A Lightsail confirmou encaminhamento em kernel nas duas pernas desde uma oferta sem eventos e durante a retirada de PT101 por re-INVITE. O runner usa a tabela exclusiva 42 em um namespace do laboratório. O exemplo opt-in do pacote lab19 também confirmou encaminhamento pela unidade systemd, com usuário dinâmico e sem capabilities no daemon. [Resultados da Lightsail](lightsail-lab18.md)
 
+### Matriz integrada de SRTP e encaminhamento
+
+Em 14/12/2026, a matriz cruzou SDES nas duas pernas, só no ingresso e só no egresso, com troca de chaves e portas iniciada pelo chamador e pelo tronco. Os endpoints negociaram TLS mútuo e autenticaram 200 pacotes PCMA por perna SRTP antes e depois da troca. Nas pernas RTP, a verificação conferiu os mesmos tons. A captura confirmou a ancoragem e a chegada de mídia às novas portas. O BYE limpou todas as sessões NG.
+
+O runner `lab/verify-p2-srtp-offline-matrix.sh` cobre `USERSPACE`, `AUTO` em fallback e a recusa de `KERNEL` sem o módulo. Usa o launcher do instalador, os módulos OpenSIPS 3.6.10 do candidato `0.1.0~lab2` e a build RTPengine 12.5.1.31 da bancada. O arquivo JSON por caso registra apenas os campos NG resumidos. Nos seis cruzamentos de cada modo, as duas pernas foram observadas em userspace nos dois trechos. O 488 do peer e o timeout NG na oferta preservaram o áudio autenticado. O timeout NG na resposta devolveu 503, encerrou as pernas e limpou a sessão. A prova de `KERNEL` indisponível recusou a partida antes de abrir os listeners.
+
+As 18 chamadas locais terminaram com zero sessões NG e zero perdas de captura. As evidências ficam em `.worktrees/rtpengine-planner-source/goal-13c24bc-srtp-matrix-USERSPACE-final` e `goal-13c24bc-srtp-matrix-AUTO-final`. No mesmo diretório de bancada, `goal-13c24bc-srtp-trunk-failover` registra quatro chamadas após dois retries TLS. Passaram re-INVITE válido, 488, timeout NG na oferta com preservação de áudio e timeout NG na resposta com encerramento das duas pernas. A última captura foi repetida após perda observada no capturador.
+
+Os manifestos `pcaps.sha256` das séries USERSPACE e AUTO têm SHA-256 `5c160db39a25695c009badec75ad2826bb7ee02e21454dc9e7e7be9183a0c9f0` e `af1ca2d8a3ea59b8ee4a78770e70c20f6be277af7f0f72562e85729c8c93f08c`, respectivamente. A regressão final de timeout após failover está em `goal-13c24bc-srtp-trunk-failover/answer-timeout-final/call/call.pcap`, com SHA-256 `87e8e9d866febf71ffa6a60eacee4ff5a95a3032e67e56f4117860f26731c48` e zero perdas.
+
+Na Lightsail, o pacote OpenSIPS `0.1.0~lab2` tinha SHA-256 `090415f804564c0bdbf470b402514c8662029e33a2b89e2cc2663ffb29410247`. O relay foi o pacote instalado `0.1.0-lab18.1` e o módulo DKMS `12.5.1.31-1`, em kernel `6.12.116+deb13-cloud-amd64`. Em namespace isolado e sob a fila exclusiva, o crescimento PT8 em `/proc/rtpengine/43/list` confirmou encaminhamento em kernel nas duas pernas antes e depois das seis renegociações. As observações mostraram atividade temporária em userspace durante a reancoragem. O 488 e o timeout de oferta preservaram mídia, com atividade de kernel nos dois trechos. `AUTO` com regra encaminhou em kernel. Sem regra, `AUTO` manteve todo o áudio em userspace e `KERNEL` recusou a partida. A inspeção final conferiu rota, firewall, listeners, namespaces e tabelas do host. Na comparação de IPv6 foi desconsiderado o contador de expiração do anúncio de rota.
+
+| Controle kernel na Lightsail | SHA-256 do PCAP |
+| --- | --- |
+| SDES duplo, chamador | `ce439c62ec363ebea5e1fc51f4d879cb791476dd93e1e9049bf97d71ab168ef2` |
+| SDES duplo, tronco | `3d7ff3111f16d3677640b46b2706c605f0a5547996a30b711801d11cd488c7fe` |
+| SDES no ingresso, chamador | `4cbd5fd5363a9bf5ad9dec9156b6a86bb4c3f604263a0c492be59ccff19da01d` |
+| SDES no ingresso, tronco | `9f2b4208ea4f91913a10c1f2d818514d11361d5b9c490713c2f6b999418f6572` |
+| SDES no egresso, chamador | `1d34ec10c913bf1538c613f1c8f942599dde506bd42f98342d3f4c2ad56431bb` |
+| SDES no egresso, tronco | `728fb6ec0849a79ee33c37864d044e0663178f105add37aa0a714f5004ff3818` |
+| 488 com mídia preservada | `9e8d25ceb5645abc0fbdca829bfea177edd925f978ee9447d8e698865af9a63d` |
+| Timeout da oferta NG | `311bf064b01e29a035cc090218abaedaf5b9cf097c06f397197bf3534523249f` |
+| AUTO com regra | `bf0260ef872903d23593e75d7d758818878b48537279158381239714e162e050` |
+| AUTO sem regra | `11b1c368d6b3775887b9157f7072622e74eeb80fa1cba332326006b2341b0e94` |
+
+Na Lightsail, todos os PCAPs tiveram zero perdas de captura e todas as chamadas terminaram com zero sessões. O sumário sanitizado fica em `.worktrees/rtpengine-planner-source/goal-13c24bc-srtp-kernel/observations.jsonl`. As capturas integrais com sinalização e chaves de teste ficam no laboratório privado. O recorte funcional é PCMA com SDES-SRTP e mídia ancorada. Os perfis restantes, SIP Only e carga sustentada com geradores externos continuam na matriz de homologação.
+
 ## Lista e preferência de codecs
 
 Um perfil pode limitar a oferta de áudio aos codecs configurados e preferir um subconjunto na ordem indicada:

@@ -30,7 +30,7 @@ if [[ ${3:-} != --inside ]]; then
     exec unshare --net -- "$BASH" "$0" "$out" "$mode" --inside
 fi
 if [[ $(readlink /proc/self/ns/net) == "$(readlink /proc/1/ns/net)" ]] ||
-   [[ $(ip -o link show | wc -l) != 1 || -n $(ip route show default) ]]; then
+   [[ $(ip -o link show | wc -l) != 1 || -n $(ip route show default) || -n $(ip -6 route show default) ]]; then
     echo 'Lab requires a new namespace containing only loopback' >&2
     exit 1
 fi
@@ -154,6 +154,11 @@ if [[ $mode == sdes-* ]]; then
     sdes_caller=1 sdes_callee=1
     if [[ $mode == sdes-egress ]]; then sdes_caller=0; fi
     if [[ $mode == sdes-ingress ]]; then sdes_callee=0; fi
+    if [[ ${LUMINOR_LAB_VERIFY_MEDIA_PATH:-0} == 1 ]]; then
+        export LUMINOR_LAB_MEDIA_PATH_EVIDENCE="$out/media-path"
+        export PYTHONPATH="$repo/lab${PYTHONPATH:+:$PYTHONPATH}" PYTHONDONTWRITEBYTECODE=1
+        mkdir -- "$LUMINOR_LAB_MEDIA_PATH_EVIDENCE"
+    fi
     LUMINOR_LAB_SIP_TRANSPORT=tls LUMINOR_LAB_SDES_CALLER=$sdes_caller LUMINOR_LAB_SDES_CALLEE=$sdes_callee \
         bash "$repo/lab/sipp/verify-published-call.sh" "$out/call" 192.168.56.20
     grep -E '^TLS TLSv1\.[23] .* -> 192\.168\.56\.20:5061$' tls-endpoints.log

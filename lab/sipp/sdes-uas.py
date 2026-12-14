@@ -4,6 +4,7 @@ import argparse
 import base64
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack, contextmanager, nullcontext
+import json
 import os
 from pathlib import Path
 import re
@@ -157,9 +158,20 @@ def exchange_tones(media, destination, incoming, outgoing, peer, first_sequence=
                                                     mark_start))
     sender.start()
     try:
-        return receive_tone(media, destination, incoming, mark_start)
+        received = receive_tone(media, destination, incoming, mark_start)
     finally:
         sender.join()
+    evidence = os.environ.get("LUMINOR_LAB_MEDIA_PATH_EVIDENCE")
+    if evidence:
+        from rtpengine_ng import request
+
+        call_id, = request("list")["calls"]
+        streams = request("query", call_id)["streams"]
+        stream, = [item for item in streams if item["rtp"] and item["local_port"] == destination[1]]
+        stream["endpoint_port"] = media.getsockname()[1]
+        phase = "after" if first_sequence else "before"
+        Path(evidence, f"{peer}-{phase}.json").write_text(json.dumps(stream, indent=2) + "\n", encoding="utf-8")
+    return received
 
 
 def send_rekey_audio(media, destination, outgoing, stop, peer):
