@@ -1,0 +1,285 @@
+package system
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync/atomic"
+	"syscall"
+	"time"
+)
+
+const (
+	healthInterval       = 10 * time.Second
+	healthMaxAge         = 3 * healthInterval
+	healthHistoryLimit   = 128
+	healthCheckpointName = "health-checkpoint.json"
+	healthStageName      = ".health-checkpoint.stage"
+	healthCheckpointMax  = 128 << 10
+)
+
+type savedHealthComponent struct {
+	HealthComponent
+	LastInvocation   string    `json:"last_known_invocation,omitempty"`
+	LastInvocationAt time.Time `json:"last_known_invocation_at,omitzero"`
+}
+
+type healthCheckpoint struct {
+	Version          int                    `json:"version"`
+	BootID           string                 `json:"boot_id,omitempty"`
+	ObservedAt       time.Time              `json:"observed_at,omitzero"`
+	Components       []savedHealthComponent `json:"components"`
+	History          []HealthEvent          `json:"history"`
+	HistoryTruncated bool                   `json:"history_truncated"`
+}
+
+type healthView struct {
+	checkpoint         healthCheckpoint
+	sampled, persisted bool
+}
+
+// HealthMonitor owns a single observation loop and its private persistent directory.
+type HealthMonitor struct {
+	root *os.Root
+	dir  *os.File
+	view atomic.Pointer[healthView]
+}
+
+func OpenHealthMonitor(path string) (*HealthMonitor, error) {
+	if !filepath.IsAbs(path) || filepath.Clean(path) != path {
+		return nil, errors.New("health state directory must be absolute and canonical")
+	}
+	requested, err := os.Lstat(path)
+	if err != nil || !requested.IsDir() {
+		return nil, errors.New("health state directory is unavailable")
+	}
+	root, err := os.OpenRoot(path)
+	if err != nil {
+		return nil, err
+	}
+	dir, err := root.Open(".")
+	if err != nil {
+		root.Close()
+		return nil, err
+	}
+	monitor := &HealthMonitor{root: root, dir: dir}
+	info, err := dir.Stat()
+	if err != nil || !os.SameFile(requested, info) || info.Mode() != os.ModeDir|0700 || info.Sys().(*syscall.Stat_t).Uid != uint32(os.Geteuid()) {
+		monitor.Close()
+		return nil, errors.New("health state directory must be private and owned by the agent")
+	}
+	if err := syscall.Flock(int(dir.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+		monitor.Close()
+		return nil, err
+	}
+	snapshot, err := loadHealthCheckpoint(root)
+	if err != nil {
+		monitor.Close()
+		return nil, err
+	}
+	if err := root.Remove(healthStageName); err != nil && !errors.Is(err, os.ErrNotExist) {
+		monitor.Close()
+		return nil, err
+	}
+	monitor.view.Store(&healthView{checkpoint: snapshot, persisted: true})
+	return monitor, nil
+}
+
+func (monitor *HealthMonitor) Close() error {
+	return errors.Join(monitor.root.Close(), monitor.dir.Close())
+}
+
+func loadHealthCheckpoint(root *os.Root) (healthCheckpoint, error) {
+	info, err := root.Lstat(healthCheckpointName)
+	if errors.Is(err, os.ErrNotExist) {
+		return healthCheckpoint{Version: 1}, nil
+	}
+	if err != nil {
+		return healthCheckpoint{}, err
+	}
+	stat := info.Sys().(*syscall.Stat_t)
+	if info.Mode() != 0600 || info.Size() > healthCheckpointMax || stat.Uid != uint32(os.Geteuid()) || stat.Nlink != 1 {
+		return healthCheckpoint{}, errors.New("invalid health checkpoint file")
+	}
+	file, err := root.Open(healthCheckpointName)
+	if err != nil {
+		return healthCheckpoint{}, err
+	}
+	defer file.Close()
+	content, err := io.ReadAll(io.LimitReader(file, healthCheckpointMax+1))
+	if err != nil {
+		return healthCheckpoint{}, err
+	}
+	var snapshot healthCheckpoint
+	if len(content) > healthCheckpointMax || json.Unmarshal(content, &snapshot) != nil ||
+		snapshot.Version != 1 || len(snapshot.History) > healthHistoryLimit ||
+		len(snapshot.Components) != 2 || snapshot.Components[0].Unit != SignalingUnit ||
+		snapshot.Components[1].Unit != MediaUnit || snapshot.ObservedAt.IsZero() {
+		return healthCheckpoint{}, errors.New("invalid health checkpoint data")
+	}
+	return snapshot, nil
+}
+
+func (monitor *HealthMonitor) save(snapshot healthCheckpoint) error {
+	file, err := monitor.root.OpenFile(healthStageName, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+	if err != nil {
+		return err
+	}
+	defer monitor.root.Remove(healthStageName)
+	err = json.NewEncoder(file).Encode(snapshot)
+	if err == nil {
+		err = file.Sync()
+	}
+	if err := errors.Join(err, file.Close()); err != nil {
+		return err
+	}
+	if err := monitor.root.Rename(healthStageName, healthCheckpointName); err != nil {
+		return err
+	}
+	return monitor.dir.Sync()
+}
+
+// Run periodically observes the engines independently of HTTP scrapes.
+func (monitor *HealthMonitor) Run(ctx context.Context) {
+	ticker := time.NewTicker(healthInterval)
+	defer ticker.Stop()
+	snapshot := monitor.view.Load().checkpoint
+	lastSaved := snapshot.ObservedAt
+	persisted := true
+	agentRestarted := !snapshot.ObservedAt.IsZero()
+
+	for ctx.Err() == nil {
+		boot := readHealthBootID()
+		components := readEngineHealth(ctx)
+		if ctx.Err() != nil {
+			return
+		}
+		next, changed := observeHealth(snapshot, time.Now().UTC(), boot, components, agentRestarted)
+		agentRestarted = false
+		if changed || !persisted || next.ObservedAt.Sub(lastSaved) >= healthMaxAge {
+			persisted = monitor.save(next) == nil
+			if persisted {
+				lastSaved = next.ObservedAt
+			}
+		}
+		snapshot = next
+		monitor.view.Store(&healthView{checkpoint: snapshot, sampled: true, persisted: persisted})
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+		}
+	}
+}
+
+func readHealthBootID() string {
+	data, err := os.ReadFile("/proc/sys/kernel/random/boot_id")
+	if err != nil {
+		return ""
+	}
+	id := strings.TrimSpace(string(data))
+	if len(id) != 36 || id[8] != '-' || id[13] != '-' || id[18] != '-' || id[23] != '-' ||
+		!validHealthInvocation(strings.ReplaceAll(id, "-", "")) {
+		return ""
+	}
+	return id
+}
+
+func observeHealth(previous healthCheckpoint, now time.Time, boot string, components []HealthComponent, agentRestarted bool) (healthCheckpoint, bool) {
+	next := healthCheckpoint{Version: 1, BootID: boot, ObservedAt: now,
+		Components: make([]savedHealthComponent, 0, len(components)),
+		History:    append([]HealthEvent(nil), previous.History...), HistoryTruncated: previous.HistoryTruncated}
+	changed := false
+	emit := func(event HealthEvent) {
+		next.History = append(next.History, event)
+		changed = true
+	}
+	gap := agentRestarted || (!previous.ObservedAt.IsZero() &&
+		(now.Sub(previous.ObservedAt) > 2*healthInterval || now.Before(previous.ObservedAt)))
+	if gap {
+		reason := "sampling_gap"
+		if agentRestarted {
+			reason = "agent_resumed"
+		}
+		emit(HealthEvent{Kind: "observation_gap", ObservedAt: now, PreviousObservedAt: previous.ObservedAt, Reason: reason})
+	}
+	if previous.BootID != "" && boot != "" && previous.BootID != boot {
+		gap = true
+		emit(HealthEvent{Kind: "node_restarted", ObservedAt: now, PreviousObservedAt: previous.ObservedAt, Reason: "linux_boot_id_changed"})
+	}
+	for _, current := range components {
+		var old savedHealthComponent
+		for _, candidate := range previous.Components {
+			if candidate.Unit == current.Unit {
+				old = candidate
+				break
+			}
+		}
+		nextComponent := savedHealthComponent{HealthComponent: current}
+		nextComponent.ObservedSince = old.ObservedSince
+		nextComponent.LastValidAt = old.LastValidAt
+		if current.Functional != HealthUnknown {
+			nextComponent.LastValidAt = current.ObservedAt
+		}
+		sameBoot := boot != "" && boot == previous.BootID
+		if sameBoot {
+			nextComponent.LastInvocation = old.LastInvocation
+			nextComponent.LastInvocationAt = old.LastInvocationAt
+		}
+		if current.InvocationID != "" {
+			if sameBoot && old.LastInvocation != "" && old.LastInvocation != current.InvocationID {
+				emit(HealthEvent{Kind: "unit_restarted", Unit: current.Unit, ObservedAt: current.ObservedAt,
+					PreviousObservedAt: old.LastInvocationAt, Reason: "systemd_invocation_changed"})
+				nextComponent.ObservedSince = current.ObservedAt
+			}
+			nextComponent.LastInvocation, nextComponent.LastInvocationAt = current.InvocationID, current.ObservedAt
+		}
+		if old.Unit == "" || old.Process != current.Process || old.Functional != current.Functional {
+			emit(HealthEvent{Kind: "state_observed", Unit: current.Unit, ObservedAt: current.ObservedAt,
+				PreviousObservedAt: old.ObservedAt, Previous: old.Functional, Current: current.Functional, Reason: current.Reason})
+			nextComponent.ObservedSince = current.ObservedAt
+		}
+		if gap {
+			nextComponent.ObservedSince = current.ObservedAt
+		}
+		next.Components = append(next.Components, nextComponent)
+	}
+	if excess := len(next.History) - healthHistoryLimit; excess > 0 {
+		next.History = append([]HealthEvent(nil), next.History[excess:]...)
+		next.HistoryTruncated = true
+	}
+	return next, changed
+}
+
+// Snapshot returns only observed evidence. A restarted collector has a gap until its first pass.
+func (monitor *HealthMonitor) Snapshot(now time.Time) HealthSnapshot {
+	view := monitor.view.Load()
+	state := view.checkpoint
+	age := now.Sub(state.ObservedAt)
+	stale := !view.sampled || age > healthMaxAge || age < 0
+	result := HealthSnapshot{BootID: state.BootID, ObservedAt: state.ObservedAt,
+		History: append([]HealthEvent{}, state.History...), HistoryTruncated: state.HistoryTruncated,
+		StorageAvailable: view.persisted, Stale: stale}
+	result.Components = make([]HealthComponent, 0, 2)
+	if len(state.Components) == 0 {
+		for _, unit := range []string{SignalingUnit, MediaUnit} {
+			result.Components = append(result.Components, HealthComponent{
+				Unit: unit, Process: "unknown", Functional: HealthUnknown, Reason: "awaiting_first_observation",
+			})
+		}
+		return result
+	}
+	for _, entry := range state.Components {
+		component := entry.HealthComponent
+		if stale {
+			component.Process, component.Functional, component.Reason = "unknown", HealthUnknown, "observation_gap"
+			component.ObservedSince = time.Time{}
+		}
+		result.Components = append(result.Components, component)
+	}
+	return result
+}

@@ -77,7 +77,14 @@ func statisticsHandler[T any](collect func(context.Context) (T, error), unavaila
 }
 
 func handler() http.Handler {
+	return handlerWithHealth(nil)
+}
+
+func handlerWithHealth(healthHistory http.HandlerFunc) http.Handler {
 	mux := http.NewServeMux()
+	if healthHistory != nil {
+		mux.HandleFunc("GET /v1/health/history", healthHistory)
+	}
 	mux.HandleFunc("POST /v1/config/compile", compileProfile)
 	mux.HandleFunc("POST /v1/config/validate", validateProfile)
 	mux.HandleFunc("POST /v1/routing/simulate", simulateProfile)
@@ -150,8 +157,10 @@ func run(ctx context.Context, socket string) error {
 	if err := os.Chmod(socket, 0660); err != nil {
 		return err
 	}
+	healthHistory, stopHealth := startHealthMonitor(ctx, os.Getenv("LUMINOR_SBC_HEALTH_STATE_DIR"))
+	defer stopHealth()
 	server := &http.Server{
-		Handler:           handler(),
+		Handler:           handlerWithHealth(healthHistory),
 		ReadHeaderTimeout: 2 * time.Second,
 		ReadTimeout:       4 * time.Second,
 		WriteTimeout:      6 * time.Second,
