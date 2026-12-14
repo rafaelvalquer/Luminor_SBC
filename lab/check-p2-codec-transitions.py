@@ -1,10 +1,12 @@
 """Verify codec transitions and repacketization in an isolated namespace."""
 
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack
 import json
 import os
 from pathlib import Path
+from queue import Queue
 import re
 import socket
 import struct
@@ -172,20 +174,57 @@ def check_repacketization():
     print(json.dumps({"case": "repacketization", "codec": "PCMA", "packets": [8, 4], "ptime_ms": [20, 40]}))
 
 
-def check_bridge_codec_swap():
+def check_bridge_codec_swap(deferred=False, fault_leg=None):
     call_id = "p2-bridge-codec-swap"
+    if fault_leg:
+        call_id += f"-fault-{fault_leg}"
     endpoints = (CALLER, CALLEE)
     quota = dict.fromkeys(("pcma-to-g729", "pcmu-to-g729", "g729-to-pcma", "g729-to-pcmu"), 0)
     if request("list")["calls"]:
         raise RuntimeError("the bridge codec swap requires an empty relay")
     with ExitStack() as stack:
         sockets = [stack.enter_context(socket.socket(socket.AF_INET, socket.SOCK_DGRAM)) for _ in endpoints]
-        for endpoint, address in zip(sockets, endpoints, strict=True):
+        rtcp = [stack.enter_context(socket.socket(socket.AF_INET, socket.SOCK_DGRAM)) for _ in endpoints]
+        for endpoint, report_socket, address in zip(sockets, rtcp, endpoints, strict=True):
             endpoint.bind(address)
             endpoint.settimeout(1)
-        previous_ports = None
+            report_socket.bind((address[0], address[1] + 1))
+            report_socket.settimeout(1)
+
+        def state():
+            q = exchange({"command": "query", "call-id": call_id, "codec-usage": 1, "codec-reservation": 1})
+            assert q["codec-usage"] == q["codec-reservation"] == quota, q
+            return [[stream["local port"] for stream in q["tags"][tag]["medias"][0]["streams"]]
+                    for tag in ("caller", "callee")]
+
+        def verify_media(pt, first_seq, progress=None):
+            for seq in range(first_seq, first_seq + 20):
+                sent_at = time.monotonic()
+                sent = []
+                for side, endpoint in enumerate(sockets):
+                    packet = struct.pack("!BBHII", 0x80, pt, seq, 160 * seq, 0x4C414231 + side)
+                    packet += bytes(((seq + side * 41) % 256,)) * 160
+                    endpoint.sendto(packet, (SBC, ports[side][0]))
+                    sent.append(packet)
+                for side, endpoint in enumerate(sockets):
+                    packet, source = endpoint.recvfrom(2048)
+                    assert source == (SBC, ports[side][0]) and packet == sent[1 - side], (source, pt, seq)
+                if progress is not None:
+                    if seq - first_seq in (4, 15):
+                        progress.put(sent_at)
+                    time.sleep(.02)
+            reports = [struct.pack("!BBHI", 0x80, 201, 1, 0x4C414231 + side) for side in range(2)]
+            for side, endpoint in enumerate(rtcp):
+                endpoint.sendto(reports[side], (SBC, ports[side][1]))
+            for side, endpoint in enumerate(rtcp):
+                packet, source = endpoint.recvfrom(2048)
+                assert source == (SBC, ports[side][1]) and packet == reports[1 - side], (source, packet)
+
+        ports = None
+        previous_pt = None
+        points = (8, 0, 8) if deferred else (8, 0)
         try:
-            for generation, pt in enumerate((8, 0), 1):
+            for generation, pt in enumerate(points, 1):
                 replies = []
                 for side, (command, address) in enumerate(zip(("offer", "answer"), endpoints, strict=True)):
                     data = {
@@ -195,26 +234,50 @@ def check_bridge_codec_swap():
                     }
                     if side or generation > 1:
                         data["to-tag"] = "callee"
-                    replies.append(media_port(exchange(data), pt))
-                q = exchange({"command": "query", "call-id": call_id, "codec-usage": 1, "codec-reservation": 1})
-                assert q["codec-usage"] == q["codec-reservation"] == quota, q
-                ports = [[stream["local port"] for stream in q["tags"][tag]["medias"][0]["streams"]]
-                         for tag in ("caller", "callee")]
+                    if deferred and generation > 1 and not side:
+                        data["codec-defer"] = 1
+                    if deferred and generation == 2 and side:
+                        invalid = exchange({**data, "sdp": sdp(address, previous_pt, generation)})
+                        assert invalid.get("error-reason") == "SDP answer codec does not match the deferred offer", invalid
+                        assert state() == ports
+                    if fault_leg and generation == 2 and side:
+                        progress = Queue()
+                        with ThreadPoolExecutor(max_workers=1) as executor:
+                            stream = executor.submit(verify_media, previous_pt, generation * 60 + 20, progress)
+                            progress.get(timeout=3)
+                            rejected = exchange(data)
+                            rejected_at = time.monotonic()
+                            assert rejected.get("error-reason") == "Could not commit bridge codecs", rejected
+                            assert state() == ports
+                            assert progress.get(timeout=3) > rejected_at, "RTP must continue after the NG rejection"
+                            stream.result()
+                    reply = exchange(data)
+                    replies.append(media_port(reply, pt))
+                    if deferred and generation > 1:
+                        phase = "committed" if side else "prepared"
+                        assert reply["codec-phase"] == phase and reply["codec-transaction"] == generation, reply
+                        assert exchange(data) == reply
+                        if not side:
+                            assert state() == ports
+                            verify_media(previous_pt, generation * 60)
+                prior_ports, ports = ports, state()
                 assert [pair[0] for pair in ports] == replies[::-1], (ports, replies)
-                assert previous_ports is None or ports == previous_ports, (ports, previous_ports)
-                previous_ports = ports
-                for seq in range(generation * 20, (generation + 1) * 20):
-                    sent = []
-                    for side, endpoint in enumerate(sockets):
-                        packet = struct.pack("!BBHII", 0x80, pt, seq, 160 * seq, 0x4C414231 + side)
-                        packet += bytes((seq + side * 41,)) * 160
-                        endpoint.sendto(packet, (SBC, ports[side][0]))
-                        sent.append(packet)
-                    for side, endpoint in enumerate(sockets):
-                        packet, source = endpoint.recvfrom(2048)
-                        assert source == (SBC, ports[side][0]) and packet == sent[1 - side], (source, pt, seq)
+                assert prior_ports is None or ports == prior_ports, (ports, prior_ports)
+                verify_media(pt, generation * 60 + 40)
+                previous_pt = pt
                 print(json.dumps({"case": "bridge-codec-swap", "generation": generation, "pt": pt,
-                                  "ports": ports, "matching_rtp_per_leg": 20, "quota": quota}))
+                                  "ports": ports, "matching_rtp_per_leg": 20, "quota": quota,
+                                  "rtcp_both_ways": True, "deferred": deferred, "fault_leg": fault_leg}))
+            if deferred:
+                transaction = {"call-id": call_id, "from-tag": "caller", "to-tag": "callee", "codec-transaction": 4}
+                offer = {**transaction, "command": "offer", "codec-defer": 1, "sdp": sdp(CALLER, 0, 4)}
+                assert exchange(offer).get("codec-phase") == "prepared"
+                abort = {**transaction, "command": "codec abort"}
+                aborted = exchange(abort)
+                assert aborted.get("codec-phase") == "aborted" and exchange(abort) == aborted, aborted
+                assert exchange(offer).get("result") == "error"
+                assert state() == ports
+                verify_media(previous_pt, 240)
         finally:
             if call_id in request("list")["calls"]:
                 teardown(call_id)
@@ -272,7 +335,11 @@ def main():
     modes.add_argument("--repacketization", action="store_true", help="verify PCMA with symmetric codecs and different ptime")
     modes.add_argument("--dialogue", action="store_true", help="verify media after a rejected dialogue association")
     modes.add_argument("--bridge-codec-swap", action="store_true", help="verify native PCMA-to-PCMU bridge transition")
+    modes.add_argument("--deferred-bridge-codec-swap", action="store_true", help="verify deferred G.711 bridge transition")
+    parser.add_argument("--bridge-fault-leg", type=int, choices=(1, 2), help="require an injected G.711 bridge failure")
     args = parser.parse_args()
+    if args.bridge_fault_leg and not args.deferred_bridge_codec_swap:
+        parser.error("--bridge-fault-leg requires --deferred-bridge-codec-swap")
     if (os.stat("/proc/self/ns/net").st_ino == os.stat("/proc/1/ns/net").st_ino
             or len(subprocess.check_output(["ip", "-o", "link", "show"], text=True).splitlines()) != 1
             or subprocess.check_output(["ip", "route", "show", "default"], text=True).strip()):
@@ -283,6 +350,8 @@ def main():
         check_invalid_dialogue()
     elif args.bridge_codec_swap:
         check_bridge_codec_swap()
+    elif args.deferred_bridge_codec_swap:
+        check_bridge_codec_swap(deferred=True, fault_leg=args.bridge_fault_leg)
     else:
         run()
 

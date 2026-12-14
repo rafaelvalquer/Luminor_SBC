@@ -1,0 +1,314 @@
+--- a/include/call.h
++++ b/include/call.h
+@@ -362,6 +362,15 @@
+ 	struct call_media	*media;
+ 	unsigned int		strip_all:1, // set by codec_store_strip
+ 				strip_full:1; // set by codec_store_strip
++};
++
++/* Prepared and retired codec state. The live media is borrowed under master_lock. */
++struct codec_bridge_change {
++	struct call_media *media;
++	struct codec_store codecs;
++	codec_handlers_ht handlers;
++	codec_handlers_q owned_handlers;
++	struct codec_handler *cache;
+ };
+ 
+ TYPED_GQUEUE(endpoint_map, struct endpoint_map)
+--- a/include/codec.h
++++ b/include/codec.h
+@@ -216,6 +216,11 @@
+ uint64_t codec_decoder_unskip_pts(struct codec_ssrc_handler *ch);
+ void codec_tracker_update(struct codec_store *, struct codec_store *);
+ void codec_handlers_stop(codec_handlers_q *, struct call_media *sink);
++struct codec_bridge_change;
++bool codec_bridge_prepare(struct codec_bridge_change *, struct call_media *, struct call_media *,
++		const struct codec_store *);
++void codec_bridge_exchange(struct codec_bridge_change *);
++void codec_bridge_clear(struct codec_bridge_change *);
+ 
+ 
+ void packet_encoded_packetize(AVPacket *pkt, struct codec_ssrc_handler *ch, struct media_packet *mp,
+--- a/daemon/codec.c
++++ b/daemon/codec.c
+@@ -1072,6 +1072,47 @@
+ }
+ 
+ TYPED_GHASHTABLE_IMPL(codec_handlers_ht, __codec_handler_hash, __codec_handler_eq, NULL, NULL)
++
++/* No active codec table or packet stream changes during preparation. */
++bool codec_bridge_prepare(struct codec_bridge_change *change, struct call_media *media,
++		struct call_media *peer, const struct codec_store *codecs)
++{
++	if (codecs->codec_prefs.length != 1 || media->buffer_delay
++			|| !codec_store_snapshot(&change->codecs, codecs, media))
++		return false;
++	rtp_payload_type *pt = change->codecs.codec_prefs.head->data;
++	ensure_codec_def(pt, media);
++	if (!pt->codec_def)
++		return false;
++	change->media = media;
++	struct codec_handler *handler = __handler_new(pt, media, peer);
++	__make_passthrough(handler, -1, -1);
++	change->handlers = codec_handlers_ht_new();
++	t_hash_table_insert(change->handlers, handler, handler);
++	t_queue_push_tail(&change->owned_handlers, handler);
++	return true;
++}
++
++/* The caller holds the call master_lock for write across both exchanges. */
++void codec_bridge_exchange(struct codec_bridge_change *change) {
++	struct call_media *media = change->media;
++	struct codec_bridge_change prior = {
++		.media = media, .codecs = media->codecs, .handlers = media->codec_handlers,
++		.owned_handlers = media->codec_handlers_store,
++		.cache = g_atomic_pointer_get(&media->codec_handler_cache),
++	};
++	media->codecs = change->codecs;
++	media->codec_handlers = change->handlers;
++	media->codec_handlers_store = change->owned_handlers;
++	g_atomic_pointer_set(&media->codec_handler_cache, change->cache);
++	*change = prior;
++}
++
++void codec_bridge_clear(struct codec_bridge_change *change) {
++	codec_handlers_ht_destroy_ptr(&change->handlers);
++	t_queue_clear_full(&change->owned_handlers, __codec_handler_free);
++	codec_store_cleanup(&change->codecs);
++}
+ 
+ /* Borrows from the normalized codec stores. The caller holds the call lock. */
+ static rtp_payload_type *codec_select_sink_payload(const struct codec_store *sink,
+--- a/daemon/call_interfaces.c
++++ b/daemon/call_interfaces.c
+@@ -2362,6 +2362,7 @@
+ 	GString *rendered;
+ 	char *fingerprint;
+ 	unsigned int sockets[4];
++	bool bridge_swap;
+ };
+ 
+ void deferred_codec_offer_free(struct deferred_codec_offer *offer) {
+@@ -2432,6 +2433,7 @@
+ }
+ 
+ static bool direction_transcoder_matches(struct call_media *source, struct call_media *dest, int src_pt, int dst_pt) {
++#ifdef WITH_TRANSCODING
+ 	if (rtpe_config.codec_num_threads || rtpe_config.dtx_delay || source->monologue->dtmf_delay || MEDIA_ISSET(source, RTCP_GEN)
+ 			|| source->rtcp_handler != rtcp_transcode_handler || !t_hash_table_is_set(source->codec_handlers))
+ 		return false;
+@@ -2443,7 +2445,22 @@
+ 		&& rtp_payload_type_eq_exact(output, &handler->dest_pt)
+ 		&& !handler->delay_buffer && !handler->pcm_dtmf_detect
+ 		&& handler->dtmf_payload_type < 0 && handler->cn_payload_type < 0;
+-}
++#else
++	return false;
++#endif
++}
++
++#ifdef WITH_TRANSCODING
++static bool bridge_passthrough_matches(struct call_media *source, struct call_media *dest, int pt) {
++	if (source->codec_handlers_store.length != 1 || !t_hash_table_is_set(source->codec_handlers))
++		return false;
++	const struct codec_handler *handler = codec_handler_lookup(source->codec_handlers, pt, dest);
++	return handler && handler == source->codec_handlers_store.head->data
++		&& handler->passthrough && !handler->transcoder && !handler->delay_buffer
++		&& handler->dest_pt.payload_type == pt && handler->dtmf_payload_type < 0 && handler->cn_payload_type < 0;
++}
++
++#endif
+ 
+ static bool direction_socket_stable(const struct packet_stream *ps, unsigned int component) {
+ 	return ps->component == component && ps->sfds.length == 1 && ps->selected_sfd
+@@ -2451,7 +2468,7 @@
+ }
+ 
+ /* Apart from direction and the endpoint's origin version the proposed SDP must match. */
+-static GString *direction_sdp_baseline(const str *sdp) {
++static GString *direction_sdp_baseline(const str *sdp, int bridge_pt) {
+ 	if (!sdp->len || memchr(sdp->s, 0, sdp->len))
+ 		return NULL;
+ 	g_autofree char *body = g_strndup(sdp->s, sdp->len);
+@@ -2465,6 +2482,21 @@
+ 		if (!strcmp(*line, "a=sendonly") || !strcmp(*line, "a=recvonly")
+ 				|| !strcmp(*line, "a=sendrecv") || !strcmp(*line, "a=inactive"))
+ 			continue;
++		if (bridge_pt >= 0) {
++			const char *mapping = bridge_pt == 8 ? "a=rtpmap:8 PCMA/8000" : "a=rtpmap:0 PCMU/8000";
++			if (!strcmp(*line, mapping)) {
++				g_string_append(out, "a=rtpmap:\n");
++				continue;
++			}
++			if (g_str_has_prefix(*line, "m=audio ")) {
++				const char *suffix = bridge_pt == 8 ? " RTP/AVP 8" : " RTP/AVP 0";
++				if (g_str_has_suffix(*line, suffix)) {
++					g_string_append_len(out, *line, strlen(*line) - strlen(suffix));
++					g_string_append(out, " RTP/AVP\n");
++					continue;
++				}
++			}
++		}
+ 		if (g_str_has_prefix(*line, "o=")) {
+ 			g_auto(GStrv) tokens = g_strsplit(*line, " ", 4);
+ 			if (origin_seen || g_strv_length(tokens) != 4 || !tokens[2][0]
+@@ -2481,14 +2513,15 @@
+ 	return out;
+ }
+ 
+-static bool direction_only_sdp(const str *prior, const str *proposed) {
+-	g_autoptr(GString) baseline = direction_sdp_baseline(prior);
+-	g_autoptr(GString) candidate = direction_sdp_baseline(proposed);
++static bool direction_only_sdp(const str *prior, const str *proposed, int prior_pt, int proposed_pt) {
++	g_autoptr(GString) baseline = direction_sdp_baseline(prior, prior_pt);
++	g_autoptr(GString) candidate = direction_sdp_baseline(proposed, proposed_pt);
+ 	return baseline && candidate && g_string_equal(baseline, candidate);
+ }
+ 
+ static bool deferred_direction_pair(const struct call_dialogue_plan *dialogue,
+-		const struct stream_params *sp, offer_sdp_plan *plan, unsigned int sockets[4], int *source_pt)
++		const struct stream_params *sp, offer_sdp_plan *plan, unsigned int sockets[4], int *source_pt,
++		bool *bridge_swap)
+ {
+ 	struct call_media *source = dialogue->sender->medias->pdata[0];
+ 	struct call_media *dest = dialogue->recipient->medias->pdata[0];
+@@ -2498,8 +2531,12 @@
+ 	struct packet_stream *dst_rtcp = dest->streams.head->next->data;
+ 	int src_pt = direction_payload(&source->codecs), dst_pt = direction_payload(&dest->codecs);
+ 	bool transcoding = src_pt != dst_pt;
+-	if (src_pt < 0 || dst_pt < 0 || direction_payload(&sp->codecs) != src_pt
+-			|| (!transcoding && src_pt != 8)
++	int proposed_pt = direction_payload(&sp->codecs);
++#ifdef WITH_TRANSCODING
++	*bridge_swap = !transcoding && ((src_pt == 8 && proposed_pt == 0) || (src_pt == 0 && proposed_pt == 8));
++#endif
++	if (src_pt < 0 || dst_pt < 0 || (!*bridge_swap && proposed_pt != src_pt)
++			|| (!*bridge_swap && !transcoding && src_pt != 8)
+ 			|| (transcoding && src_pt != 18 && dst_pt != 18)
+ 			|| !!MEDIA_ISSET(source, TRANSCODING) != transcoding || !!MEDIA_ISSET(dest, TRANSCODING) != transcoding
+ 			|| (transcoding && (!direction_transcoder_matches(source, dest, src_pt, dst_pt)
+@@ -2539,8 +2576,66 @@
+ 		.rtp = dst_rtp->selected_sfd, .rtcp = dst_rtcp->selected_sfd,
+ 	};
+ 	*source_pt = src_pt;
++#ifdef WITH_TRANSCODING
++	if (*bridge_swap) {
++		if (!SP_ISSET(sp, SEND) || !SP_ISSET(sp, RECV)
++				|| !MEDIA_ISSET(source, SEND) || !MEDIA_ISSET(source, RECV)
++				|| !MEDIA_ISSET(dest, SEND) || !MEDIA_ISSET(dest, RECV)
++				|| MEDIA_ISSET(source, RTCP_GEN) || MEDIA_ISSET(dest, RTCP_GEN)
++				|| source->rtcp_handler || dest->rtcp_handler || source->rtcp_timer || dest->rtcp_timer
++				|| source->audio_player || dest->audio_player
++				|| source->buffer_delay || dest->buffer_delay || source->monologue->dtmf_delay
++				|| dest->monologue->dtmf_delay || rtpe_config.codec_num_threads || rtpe_config.dtx_delay
++				|| !bridge_passthrough_matches(source, dest, src_pt)
++				|| !bridge_passthrough_matches(dest, source, dst_pt))
++			return false;
++		plan->codecs = sp->codecs;
++	}
++#endif
+ 	return true;
+ }
++
++#ifdef WITH_TRANSCODING
++typedef struct codec_bridge_change bridge_changes[2];
++
++static void clear_bridge_changes(bridge_changes *changes) {
++	for (unsigned int i = 0; i < G_N_ELEMENTS(*changes); i++)
++		codec_bridge_clear(&(*changes)[i]);
++}
++G_DEFINE_AUTO_CLEANUP_CLEAR_FUNC(bridge_changes, clear_bridge_changes)
++
++static bool bridge_change_applied(const struct codec_bridge_change *change, struct call_media *peer, int pt) {
++	const struct call_media *media = change->media;
++	const struct codec_handler *handler = codec_handler_lookup(media->codec_handlers, pt, peer);
++	return direction_payload(&media->codecs) == pt && handler && handler->passthrough
++		&& !handler->transcoder && handler->dest_pt.payload_type == pt;
++}
++
++static bool commit_bridge_codecs(const struct call_dialogue_plan *dialogue,
++		const struct stream_params *answer, const struct stream_params *proposal)
++{
++	struct call_media *media[] = { dialogue->sender->medias->pdata[0], dialogue->recipient->medias->pdata[0] };
++	const struct codec_store *codecs[] = { &answer->codecs, &proposal->codecs };
++	g_auto(bridge_changes) changes = {0};
++	if (!codec_bridge_prepare(&changes[0], media[0], media[1], codecs[0])
++			|| !codec_bridge_prepare(&changes[1], media[1], media[0], codecs[1]))
++		return false;
++
++	for (unsigned int i = 0; i < G_N_ELEMENTS(changes); i++) {
++		codec_bridge_exchange(&changes[i]);
++		if (!bridge_change_applied(&changes[i], media[1 - i], direction_payload(codecs[i]))) {
++			for (unsigned int j = i + 1; j > 0; j--)
++				codec_bridge_exchange(&changes[j - 1]);
++			return false;
++		}
++	}
++
++	for (unsigned int i = 0; i < G_N_ELEMENTS(media); i++)
++		__rtp_stats_update(media[i]->streams.head->data->rtp_stats, &media[i]->codecs);
++	return true;
++}
++
++#endif
+ 
+ struct direction_change {
+ 	struct call_media *media;
+@@ -2668,9 +2763,11 @@
+ 	offer_sdp_plan plan;
+ 	unsigned int sockets[4];
+ 	int source_pt;
++	bool bridge_swap = false;
+ 	if (dialogue.sender->deleted || dialogue.recipient->deleted
+-			|| !direction_only_sdp(&dialogue.sender->last_in_sdp, sdp)
+-			|| !deferred_direction_pair(&dialogue, sp, &plan, sockets, &source_pt))
++			|| !deferred_direction_pair(&dialogue, sp, &plan, sockets, &source_pt, &bridge_swap)
++			|| !direction_only_sdp(&dialogue.sender->last_in_sdp, sdp, bridge_swap ? source_pt : -1,
++				bridge_swap ? direction_payload(&sp->codecs) : -1))
+ 		return "Codec defer requires unchanged supported codecs and RTP endpoints";
+ 	const bool transcoding = MEDIA_ISSET(plan.recipient, TRANSCODING);
+ 	struct codec_quota_vector observed;
+@@ -2684,6 +2781,9 @@
+ 				|| memcmp(&sockets[2], offer->sockets, 2 * sizeof(*sockets)))
+ 			return "RTP sockets changed during the deferred offer";
+ 		const struct stream_params *proposal = offer->streams.head->data;
++		if (bridge_swap != offer->bridge_swap
++				|| (bridge_swap && direction_payload(&proposal->codecs) != direction_payload(&sp->codecs)))
++			return "SDP answer codec does not match the deferred offer";
+ 		if ((send && !SP_ISSET(proposal, RECV)) || (recv && !SP_ISSET(proposal, SEND)))
+ 			return "SDP answer direction does not match the deferred offer";
+ 	}
+@@ -2701,6 +2801,7 @@
+ 		*state->deferred = (struct deferred_codec_offer) {
+ 			.sdp = *sdp, .parsed = *parsed, .streams = *streams, .rewrite = rewrite,
+ 			.rendered = g_steal_pointer(&rendered), .fingerprint = g_steal_pointer(&fingerprint),
++			.bridge_swap = bridge_swap,
+ 		};
+ 		memcpy(state->deferred->sockets, sockets, sizeof(sockets));
+ 		*sdp = STR_NULL;
+@@ -2712,6 +2813,14 @@
+ 	}
+ 
+ 	g_auto(direction_changes) changes = {0};
++#ifdef WITH_TRANSCODING
++	if (bridge_swap) {
++		if (!commit_bridge_codecs(&dialogue, sp, offer->streams.head->data))
++			return "Could not commit bridge codecs";
++		goto publish;
++	}
++#endif
++
+ 	const bool transmit[] = { send, recv };
+ 	prepare_direction_change(&changes[0], dialogue.sender->medias->pdata[0], send, recv);
+ 	prepare_direction_change(&changes[1], dialogue.recipient->medias->pdata[0], recv, send);
+@@ -2744,6 +2853,9 @@
+ 			return "Could not reconcile media quota";
+ 		}
+ 	}
++#ifdef WITH_TRANSCODING
++publish:
++#endif
+ 	sdp_commit_replace(dialogue.sender, &offer->rewrite);
+ 	save_last_sdp(dialogue.recipient, &offer->sdp, &offer->parsed, &offer->streams);
+ 	sdp_commit_replace(dialogue.recipient, &rewrite);
