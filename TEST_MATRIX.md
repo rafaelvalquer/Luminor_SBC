@@ -549,7 +549,7 @@ Os 46 itens reproduzem a seção 50 do plano mestre. ISOLADO indica evidência f
 | 22 | Visualizar métricas reais. | ISOLADO | `P7-MEDIA-METRICS-SYSTEMD` · `P7-LINUX-METRICS` · `P7-PROMETHEUS-SIP-SYSTEMD`. Coletores e métricas reais em provas funcionais. |
 | 23 | Encerrar a chamada. | ISOLADO | `P0-SIP` · `P0-NG` · `P9-ALPHA-ENGINE-INDEPENDENCE`. BYE e limpeza documentados. |
 | 24 | Consultar CDR. | PARCIAL | `P7-CDR-OPENSIPS-EVI` · `P7-CDR-DURABLE-REPLAY`. Consultar CDR de chamada real com autorização. |
-| 25 | Consultar SIP Ladder. | PENDENTE | `P0-SIP-CHECK`. Construir e validar a consulta SIP Ladder no produto. |
+| 25 | Consultar SIP Ladder. | ISOLADO | `P7-SIP-LADDER`. API, PostgreSQL e console confirmaram as duas pernas, failover e re-INVITE de chamadas reais em laboratório isolado. Repetir no ensaio integral. |
 | 26 | Consultar Routing Trace. | PARCIAL | `P6-ROUTING-V2-EXPRESSION-TRACE` · `P5-ROUTING-V2-ERE-ROUTE-TRACE`. Consultar o rastreio da própria chamada. |
 | 27 | Simular indisponibilidade da operadora principal. | ISOLADO | `P5-FAILOVER-TIMEOUT` · `P5-FAILOVER-CODES`. Repetir indisponibilidade da operadora no ensaio integral. |
 | 28 | Realizar nova chamada pela operadora alternativa. | ISOLADO | `P5-FAILOVER-TLS`. Alternativa estabelecida com áudio em bancada. |

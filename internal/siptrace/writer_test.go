@@ -2,6 +2,7 @@ package siptrace
 
 import (
 	"context"
+	"fmt"
 	"net/netip"
 	"os"
 	"strings"
@@ -91,5 +92,50 @@ SELECT $1,$2,'ingress','in','INVITE',0,$3 FROM generate_series(1, $4::int)`, ent
 	err = pool.QueryRow(ctx, `SELECT count(*) FROM luminor.sip_trace_expired WHERE id=$1`, entry.ID).Scan(&markers)
 	if err != nil || markers != 0 {
 		t.Fatalf("retention marker remained: %d %v", markers, err)
+	}
+	appendEvent(entry, Stored)
+	pruning, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pruning.Rollback(ctx)
+	if _, err := pruning.Exec(ctx, `DELETE FROM luminor.sip_trace WHERE id=$1`, entry.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pruning.Exec(ctx, `INSERT INTO luminor.sip_trace_expired (id, expired_us) VALUES ($1,$2)`, entry.ID, now.UnixMicro()); err != nil {
+		t.Fatal(err)
+	}
+	finished := make(chan error, 1)
+	go func() {
+		outcome, err := store.Append(ctx, entry)
+		if err == nil && outcome != IdentityReject {
+			err = fmt.Errorf("expired trace append returned %s", outcome)
+		}
+		finished <- err
+	}()
+	for {
+		var waiting bool
+		if err := pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM pg_stat_activity
+			WHERE datname=current_database() AND wait_event_type='Lock'
+			AND position('INSERT INTO luminor.sip_trace AS t' in query)>0)`).Scan(&waiting); err != nil {
+			t.Fatal(err)
+		}
+		if waiting {
+			break
+		}
+		select {
+		case err := <-finished:
+			t.Fatalf("append completed before the prune committed: %v", err)
+		case <-time.After(10 * time.Millisecond):
+		}
+	}
+	if err := pruning.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-finished; err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `DELETE FROM luminor.sip_trace_expired WHERE id=$1`, entry.ID); err != nil {
+		t.Fatal(err)
 	}
 }

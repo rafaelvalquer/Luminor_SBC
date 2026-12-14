@@ -41,7 +41,7 @@ function Ladder({ access, id, refresh }: { access: Access; id: string; refresh: 
   const resource = useResource<DetailPage>(access, `/sip-traces/${id}?after=${encodeURIComponent(cursor)}`, refresh);
   return <Data resource={resource}>{({ trace, messages, milestones, next }) => <>
     <p className="muted">Capturada em {when(trace.first_us)} no nó {trace.node}.</p>
-    <p className="muted">O OpenSIPS pode enviar 100 Trying antes de iniciar esta captura.</p>
+    <p className="muted">A captura por UDP pode ter lacunas. O 100 Trying automático pode preceder a captura.</p>
     {trace.partial && <p role="status">Captura parcial. A sequência pode ter lacunas.</p>}
     {milestones.length > 0 && <>
       <h3>Desfecho registrado no CDR</h3>

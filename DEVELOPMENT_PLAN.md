@@ -62,7 +62,7 @@ A inspeção encontrou 37 worktrees, com alterações preservadas em 15 auxiliar
 | P4 | Identidade, diagnóstico, rascunhos, publicação e recuperação têm evidências | Verificar o cenário integrado de operação e configuração da versão candidata |
 | P5 | Roteamento, manipulação e simulador avançaram com provas SIP | Completar failover e encerramento de diálogo tardio, cobertura HMR e publicação integrada |
 | P6 | Alpha está ativo na Lightsail com histórico, simulação e comparação | Completar páginas e operações integradas previstas, sujeitas aos gates de publicação |
-| P7 | Métricas, SSE e protótipos de persistência de CDR passaram em escopos delimitados | Integrar CDR, SIP Ladder, Call Inspector, QoS, exportação e coleta persistente |
+| P7 | Métricas, SSE, persistência de CDR e consulta do SIP Ladder com metadados passaram em escopos delimitados | Integrar o SIP Ladder ao ensaio final, completar Call Inspector, QoS, exportação e coleta persistente. [SIP Ladder](docs/installation/sip-ladder.md) |
 | P8 | Backup, restauração e downgrade passaram em escopos isolados | Completar a matriz de confiabilidade, atualização e hardening para a release |
 | P9 | Há prova funcional de telefonia durante suspensão administrativa | Executar o cenário integral da seção 50, capacidade, carga e soak de 72 horas em bancada apropriada e preparar a release |
 

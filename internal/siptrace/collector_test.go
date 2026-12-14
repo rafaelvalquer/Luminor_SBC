@@ -40,7 +40,9 @@ func TestCollectorBoundsQueueDuringDatabaseFailure(t *testing.T) {
 	outcomes := make(chan Stats, 1)
 	stopped := make(chan error, 1)
 	collector := Config{Node: "fixture-node", Queue: 1, Retention: 24 * time.Hour, Report: func(s Stats) { outcomes <- s }}
-	go func() { stopped <- collect(ctx, collector, nil, conn, store) }()
+	go func() {
+		stopped <- collect(ctx, collector, nil, conn, uint16(publisher.LocalAddr().(*net.UDPAddr).Port), store)
+	}()
 	if _, err := publisher.Write(packet); err != nil {
 		t.Fatal(err)
 	}

@@ -53,6 +53,15 @@ WHERE t.node = EXCLUDED.node AND t.boot = EXCLUDED.boot RETURNING t.id`, event.I
 	if err != nil {
 		return "", err
 	}
+	// The INSERT can have waited for concurrent pruning of the same trace.
+	// Read the tombstone in a new statement after the conflicting writer commits.
+	var expired bool
+	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM luminor.sip_trace_expired WHERE id = $1)`, id).Scan(&expired); err != nil {
+		return "", err
+	}
+	if expired {
+		return IdentityReject, nil
+	}
 	var count int
 	if err := tx.QueryRow(ctx, `SELECT count(*) FROM luminor.sip_trace_message WHERE trace_id = $1`, id).Scan(&count); err != nil {
 		return "", err

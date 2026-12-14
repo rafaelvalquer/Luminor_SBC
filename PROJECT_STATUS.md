@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## SIP Ladder P7
+
+O console passou a consultar metadados de sinalização das duas pernas B2BUA e das tentativas de saída. O laboratório isolado com OpenSIPS, PostgreSQL e navegador reais conferiu 30 mensagens de failover e re-INVITE associadas a 12 marcos CDR. A captura é opt-in por tronco, com acesso de administrador e operador. O item 25 está comprovado no ensaio funcional e aguarda repetição no cenário integral da v0.1.0. [Instalação e evidências](docs/installation/sip-ladder.md)
+
 ## Piloto de mídia entre dois hosts
 
 A confirmação a 8 CPS encerrou as 480 chamadas PCMA sem falhas ou retransmissões. As duas capturas confirmaram 48.000 pacotes por perna, sem descartes, e o RTPengine retornou zero sessões NG antes do teardown. [Capturas e consulta NG](docs/development/evidence-p0-debian13.md#confirmação-de-encerramento-ng-a-8-cps)

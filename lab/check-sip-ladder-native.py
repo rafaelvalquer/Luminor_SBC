@@ -118,7 +118,7 @@ def capture(repo, journal, scenario):
     with ExitStack() as stack:
         wire = stack.enter_context(socket.socket(socket.AF_PACKET, socket.SOCK_RAW, socket.htons(0x0800)))
         wire.bind(("lo", 0))
-        passive = os.environ.get("LUMINOR_LADDER_PASSIVE") == "1"
+        passive = scenario == "disabled" or os.environ.get("LUMINOR_LADDER_PASSIVE") == "1"
         hep = None
         if not passive:
             hep = stack.enter_context(socket.socket(socket.AF_INET, socket.SOCK_DGRAM))
@@ -127,6 +127,7 @@ def capture(repo, journal, scenario):
         hep_counts = Counter()
         correlations = set()
         ingress_by_correlation = {}
+        invite_sent = invite_answer = 0.0
         with subprocess.Popen(command) as call:
             try:
                 deadline = time.monotonic() + 15
@@ -141,6 +142,11 @@ def capture(repo, journal, scenario):
                             event = wire_message(frame)
                             if event and event[0] == "sip":
                                 wire_counts[event[1]] += 1
+                                key = event[1]
+                                if not invite_sent and key[:2] == ("192.168.56.10", "192.168.56.20") and key[4:6] == ("INVITE", 0):
+                                    invite_sent = time.monotonic()
+                                if not invite_answer and key[:2] == ("192.168.56.20", "192.168.56.10") and key[4:6] == ("INVITE", 200):
+                                    invite_answer = time.monotonic()
                             elif passive and event and event[0] == "hep":
                                 hep_frame = event[1]
                     if hep in ready:
@@ -156,9 +162,15 @@ def capture(repo, journal, scenario):
             finally:
                 if call.poll() is None:
                     call.kill()
+        setup_ms = round((invite_answer - invite_sent) * 1000, 2) if invite_answer and invite_sent else None
+        rows = [line.split("|") for line in journal.read_text().splitlines()]
+        if scenario == "disabled":
+            assert len(rows) == 7 and not correlations and not hep_counts and setup_ms is not None
+            print(json.dumps({"scenario": scenario, "cdr": len(rows), "wire": wire_counts.total(),
+                              "hep": 0, "setup_ms": setup_ms}), flush=True)
+            return
         calls = 2 if scenario == "bye-481" else 1
         assert len(correlations) == calls, "incorrect native trace correlation count"
-        rows = [line.split("|") for line in journal.read_text().splitlines()]
         expected_cdr = {"bye-481": 10, "failover": 7, "reinvite": 5}[scenario]
         assert len(rows) == expected_cdr and {":".join(r[:3]) for r in rows} == correlations
         assert all(ingress_by_correlation[":".join(row[:3])] == row[3] for row in rows)
@@ -182,7 +194,7 @@ def capture(repo, journal, scenario):
         missing = differences(wire_counts, hep_counts + automatic)
         extra = differences(hep_counts, wire_counts)
         print(json.dumps({"scenario": scenario, "dialogs": len(dialogs), "cdr": len(rows),
-                          "wire": wire_counts.total(), "hep": hep_counts.total(),
+                          "wire": wire_counts.total(), "hep": hep_counts.total(), "setup_ms": setup_ms,
                           "unobserved_auto_100": automatic.total(),
                           "missing": missing, "extra": extra}), flush=True)
         assert not missing and not extra, "HEP coverage diverges from the wire"

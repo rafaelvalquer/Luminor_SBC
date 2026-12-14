@@ -8,7 +8,7 @@ repo=$(cd "$(dirname "$0")/.." && pwd)
 root=$(mktemp -d /dev/shm/luminor-ladder.XXXXXX)
 runtime=${1:-}
 scenario=${LUMINOR_LADDER_SCENARIO:-failover}
-case $scenario in failover|bye-481|absent|reinvite) ;; *) exit 2 ;; esac
+case $scenario in failover|bye-481|absent|reinvite|disabled) ;; *) exit 2 ;; esac
 if [[ ${LUMINOR_LADDER_PASSIVE:-0} == 1 ]]; then
     [[ $scenario != absent ]]
     ss -Hlun 'sport = :9060' | grep -q '127.0.0.1:9060'
@@ -27,19 +27,31 @@ if [[ -n $runtime ]]; then
 fi
 export PYTHONDONTWRITEBYTECODE=1
 sip= media=
+addresses=()
 cleanup() {
     for pid in "$sip" "$media"; do
         if [[ -n $pid ]]; then kill -TERM "$pid" 2>/dev/null || true; wait "$pid" || true; fi
     done
+    for ip in "${addresses[@]}"; do ip addr del "$ip/32" dev lo || true; done
     rm -rf -- "$root"
 }
 trap cleanup EXIT
 ip link set lo up
-for ip in 192.168.56.{10,20,30,31}; do ip addr add "$ip/32" dev lo; done
+for ip in 192.168.56.{10,20,30,31}; do
+    ip addr add "$ip/32" dev lo
+    addresses+=("$ip")
+done
 python3 "$repo/lab/check-sip-ladder-native.py" profile "$repo" "$root/profile.json" "$scenario"
+evi_socket=$root/evi.sock
+if [[ ${LUMINOR_LADDER_EXTERNAL_CDR:-0} == 1 ]]; then
+    evi_socket=/run/luminor-ladder-e2e/evi.sock
+    [[ -S $evi_socket ]]
+fi
+ladder=()
+if [[ $scenario != disabled ]]; then ladder=(--sip-ladder-trunk pbx); fi
 python3 "$repo/engines/opensips/compile-trunks.py" "$root/profile.json" --out "$root/sip.cfg" \
-    --cdr-node fixture-node --cdr-generation "$(openssl rand -hex 16)" --sip-ladder-trunk pbx \
-    --cdr-socket "$root/evi.sock" --cdr-journal "$root/journal"
+    --cdr-node fixture-node --cdr-generation "$(openssl rand -hex 16)" "${ladder[@]}" \
+    --cdr-socket "$evi_socket" --cdr-journal "$root/journal"
 sed -i "1i mpath=\"$moddir/\"" "$root/sip.cfg"
 chown opensips:opensips "$root" "$root/sip.cfg"
 as_opensips=(setpriv --reuid=opensips --regid=opensips --clear-groups)

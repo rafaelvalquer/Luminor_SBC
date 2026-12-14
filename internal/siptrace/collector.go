@@ -18,6 +18,8 @@ type Config struct {
 	Report       func(Stats)
 }
 
+const opensipsHEPPort = 9061
+
 // Stats contains counters only. No labels are derived from packets or call IDs.
 type Stats struct {
 	Stored, Invalid, QueueFull, TraceLimit, IdentityRejected, PersistErrors, PruneErrors, Pruned uint64
@@ -49,7 +51,7 @@ func Run(ctx context.Context, config Config, store Store) error {
 		return errors.New("could not open SIP trace loopback listener")
 	}
 	defer conn.Close()
-	return collect(ctx, config, listeners, conn, store)
+	return collect(ctx, config, listeners, conn, opensipsHEPPort, store)
 }
 
 func validateConfig(config Config) (map[netip.AddrPort]bool, error) {
@@ -70,7 +72,7 @@ func validateConfig(config Config) (map[netip.AddrPort]bool, error) {
 	return listeners, nil
 }
 
-func collect(ctx context.Context, config Config, listeners map[netip.AddrPort]bool, conn *net.UDPConn, store Store) error {
+func collect(ctx context.Context, config Config, listeners map[netip.AddrPort]bool, conn *net.UDPConn, sourcePort uint16, store Store) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	stop := context.AfterFunc(ctx, func() { _ = conn.Close() })
@@ -93,9 +95,14 @@ func collect(ctx context.Context, config Config, listeners map[netip.AddrPort]bo
 			}
 			break
 		}
+		if !remote.Addr().IsLoopback() || remote.Port() != sourcePort {
+			clear(buffer[:length])
+			stats.invalid.Add(1)
+			continue
+		}
 		event, decodeErr := decodeHEP(buffer[:length], listeners)
 		clear(buffer[:length])
-		if !remote.Addr().IsLoopback() || decodeErr != nil {
+		if decodeErr != nil {
 			stats.invalid.Add(1)
 			continue
 		}
