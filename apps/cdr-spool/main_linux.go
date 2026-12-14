@@ -1,0 +1,82 @@
+//go:build linux
+
+package main
+
+import (
+	"context"
+	"flag"
+	"log/slog"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"strings"
+	"syscall"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/rafaelvalquer/Luminor_SBC/internal/cdrspool"
+)
+
+func main() {
+	if !run() {
+		os.Exit(1)
+	}
+}
+
+func run() bool {
+	var config cdrspool.ServiceConfig
+	flag.StringVar(&config.Node, "node", os.Getenv("LUMINOR_CDR_NODE"), "stable CDR node name")
+	flag.StringVar(&config.StateDir, "state-dir", "", "path to the private durable spool directory")
+	flag.StringVar(&config.AdmissionSocket, "admission-socket", "", "private Unix packet socket")
+	flag.StringVar(&config.MetricsSocket, "metrics-socket", "", "optional Unix stream socket for metrics")
+	flag.IntVar(&config.Limits.Events, "max-events", 4096, "maximum queued event count")
+	flag.Int64Var(&config.Limits.Bytes, "max-bytes", 32<<20, "maximum queued logical bytes")
+	schema := flag.String("db-schema", "luminor", "PostgreSQL schema containing the CDR migration")
+	dsnPath := flag.String("db-url-file", "", "path to PostgreSQL DSN file, defaults to systemd cdr-postgres-dsn")
+	flag.Parse()
+	if flag.NArg() != 0 || config.AdmissionSocket == "" || config.StateDir == "" || config.Node == "" || *schema == "" {
+		flag.Usage()
+		return false
+	}
+	if *dsnPath == "" {
+		if dir := os.Getenv("CREDENTIALS_DIRECTORY"); dir != "" {
+			*dsnPath = filepath.Join(dir, "cdr-postgres-dsn")
+		}
+	}
+	raw, err := os.ReadFile(*dsnPath)
+	if err != nil {
+		slog.Error("could not read CDR PostgreSQL credential")
+		return false
+	}
+	defer clear(raw)
+	dsn := strings.TrimSpace(string(raw))
+	if dsn == "" {
+		slog.Error("CDR PostgreSQL credential is empty")
+		return false
+	}
+	pg, err := pgxpool.ParseConfig(dsn)
+	if err != nil || !filepath.IsAbs(pg.ConnConfig.Host) {
+		slog.Error("CDR PostgreSQL credential must select a Unix socket")
+		return false
+	}
+	for _, fallback := range pg.ConnConfig.Fallbacks {
+		if !filepath.IsAbs(fallback.Host) {
+			slog.Error("CDR PostgreSQL credential must select only Unix sockets")
+			return false
+		}
+	}
+	pg.MaxConns = 2
+	pg.MinConns, pg.MinIdleConns = 0, 0
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
+	defer stop()
+	pool, err := pgxpool.NewWithConfig(ctx, pg)
+	if err != nil {
+		slog.Error("could not initialize CDR PostgreSQL pool")
+		return false
+	}
+	defer pool.Close()
+	if err := cdrspool.Run(ctx, config, cdrspool.PostgresSink(pool, *schema)); err != nil {
+		slog.Error("CDR spool stopped", "error", err)
+		return false
+	}
+	return true
+}

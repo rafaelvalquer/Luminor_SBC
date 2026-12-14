@@ -1,0 +1,173 @@
+//go:build linux
+
+package cdrspool
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net"
+	"net/http"
+	"os"
+	"path/filepath"
+	"time"
+)
+
+const (
+	replayInterval = time.Second
+	replayDeadline = 5 * time.Second
+	stopDeadline   = 10 * time.Second
+)
+
+// ServiceConfig names the directories provisioned by the service manager. The
+// admission directory is private to the producer. The optional metrics directory
+// belongs to the producer and is traversable only by its read-only metrics group.
+type ServiceConfig struct {
+	Node, StateDir, AdmissionSocket, MetricsSocket string
+	Limits                                         Limits
+}
+
+type admissionDescriptor struct {
+	Node       string `json:"node"`
+	Generation string `json:"generation"`
+	Socket     string `json:"socket"`
+}
+
+// Run admits records until canceled and attempts transactional replay in a
+// separate worker. A sink outage does not stop local admission or metrics.
+func Run(ctx context.Context, config ServiceConfig, sink Sink) (result error) {
+	if sink == nil || !filepath.IsAbs(config.StateDir) || config.StateDir != filepath.Clean(config.StateDir) {
+		return ErrInvalid
+	}
+	private := filepath.Dir(config.AdmissionSocket)
+	if err := validateDirectories(private, config.StateDir, config.MetricsSocket); err != nil {
+		return err
+	}
+	supervisor, err := startAdmissionSupervisor(config.AdmissionSocket, config.Node, config.StateDir, config.Limits)
+	if err != nil {
+		return err
+	}
+	ctx, cancel := context.WithCancel(ctx)
+	replayDone := make(chan struct{})
+	go func() {
+		defer close(replayDone)
+		replayPending(ctx, supervisor.spool, sink)
+	}()
+	defer func() {
+		cancel()
+		stop, done := context.WithTimeout(context.Background(), stopDeadline)
+		defer done()
+		result = errors.Join(result, supervisor.shutdown(stop), waitAdmission(stop, replayDone))
+	}()
+
+	var server *http.Server
+	var listener *net.UnixListener
+	if config.MetricsSocket != "" {
+		server, listener, err = supervisor.metricsEndpoint(config.MetricsSocket, true)
+		if err != nil {
+			return err
+		}
+	}
+	ended := make(chan error, 2)
+	if server != nil {
+		go func() { ended <- server.Serve(listener) }()
+		defer func() {
+			stop, done := context.WithTimeout(context.Background(), stopDeadline)
+			defer done()
+			result = errors.Join(result, server.Shutdown(stop))
+		}()
+	}
+	endpoint := supervisor.current
+	path := filepath.Join(private, "admission.json")
+	if err := writeAdmissionDescriptor(path, admissionDescriptor{
+		Node: endpoint.node, Generation: endpoint.generation, Socket: config.AdmissionSocket,
+	}); err != nil {
+		return err
+	}
+	defer func() { result = errors.Join(result, os.Remove(path)) }()
+
+	go func() {
+		for {
+			conn, err := endpoint.accept()
+			if err != nil {
+				ended <- err
+				return
+			}
+			_ = endpoint.serveAccepted(conn, supervisor.spool)
+		}
+	}()
+	select {
+	case <-ctx.Done():
+		return nil
+	case err := <-ended:
+		return err
+	}
+}
+
+func writeAdmissionDescriptor(path string, descriptor admissionDescriptor) error {
+	file, err := os.CreateTemp(filepath.Dir(path), ".admission-*")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(file.Name())
+	err = json.NewEncoder(file).Encode(descriptor)
+	if err = errors.Join(err, file.Close()); err != nil {
+		return err
+	}
+	return os.Rename(file.Name(), path)
+}
+
+func validateDirectories(admission, state, metricsSocket string) error {
+	directories := []string{admission, state}
+	if metricsSocket != "" {
+		directories = append(directories, filepath.Dir(metricsSocket))
+	}
+	var previous []os.FileInfo
+	for _, directory := range directories {
+		info, err := os.Stat(directory)
+		if err != nil {
+			return err
+		}
+		for prior, earlier := range previous {
+			if overlaps(directory, directories[prior]) || os.SameFile(info, earlier) {
+				return errors.New("CDR state, admission and metrics directories must be separate")
+			}
+		}
+		previous = append(previous, info)
+	}
+	return nil
+}
+
+func overlaps(first, second string) bool {
+	inside := func(root, candidate string) bool {
+		rel, err := filepath.Rel(root, candidate)
+		return err == nil && filepath.IsLocal(rel)
+	}
+	return inside(first, second) || inside(second, first)
+}
+
+func replayPending(ctx context.Context, spool *Spool, sink Sink) {
+	ticker := time.NewTicker(replayInterval)
+	defer ticker.Stop()
+	var previouslyFailed bool
+	for ctx.Err() == nil {
+		replayCtx, cancel := context.WithTimeout(ctx, replayDeadline)
+		err := spool.Replay(replayCtx, sink)
+		cancel()
+		if err != nil && ctx.Err() == nil && !previouslyFailed {
+			// PostgreSQL errors may include private connection or event details.
+			slog.Warn("CDR replay unavailable; records remain queued", "kind", fmt.Sprintf("%T", err))
+		}
+		if err == nil && previouslyFailed {
+			slog.Info("CDR replay recovered")
+		}
+		previouslyFailed = err != nil
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+		}
+	}
+}
