@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Restauração integrada em Debian 13 limpo
+
+O backup real do guest de origem `21c3645` foi restaurado em outro Debian 13.8 limpo. O destino preservou a configuração das engines byte a byte e o histórico CDR/Ladder. O ramal restaurado `7042` completou a chamada com 200 pacotes RTP por perna e zero sessões NG ao final, enquanto o antigo `7000` recebeu `404`. O Chrome confirmou a autenticação restaurada, os desfechos CDR e as dez mensagens do novo Ladder. O ensaio de 72 horas permaneceu ativo. [Evidências da restauração](docs/installation/restored-clean-debian13.md)
+
 ## Instalação integrada em Debian 13 limpo
 
 O guest Debian 13.8 com systemd executou, na mesma instalação, as engines, PostgreSQL, API, Node Agent, CDR e SIP Ladder. A revisão `21c3645` completou uma chamada PCMA com 200 pacotes e quatro segundos de áudio por perna, zero sessões NG ao final e CDR e Ladder consultados no Chrome. O guest foi encerrado e os dois contêineres do ensaio de 72 horas permaneceram ativos. [Evidências da instalação integrada](docs/installation/integrated-clean-debian13.md)

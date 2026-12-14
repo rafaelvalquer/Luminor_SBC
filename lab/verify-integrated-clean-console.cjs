@@ -9,7 +9,9 @@ async function verify() {
     await page.getByLabel('Senha', { exact: true }).fill(process.env.LUMINOR_GUEST_PASSWORD);
     await page.getByRole('button', { name: 'Entrar' }).click();
     await page.getByRole('button', { name: 'SIP Ladder' }).click();
-    await page.getByRole('button', { name: /Abrir ladder/ }).click();
+    const prefix = process.env.LUMINOR_EXPECTED_TRACE_PREFIX;
+    if (prefix && !/^[a-f0-9]{8}$/.test(prefix)) throw new Error('prefixo de captura inválido');
+    await page.getByRole('button', { name: prefix ? new RegExp('Abrir ladder ' + prefix) : /Abrir ladder/ }).click();
     await page.getByRole('heading', { name: 'Ladder da chamada' }).waitFor();
     await page.getByRole('heading', { name: 'Desfecho registrado no CDR' }).waitFor();
     await page.getByRole('row', { name: /Chamador → SBC.*INVITE/ }).waitFor();

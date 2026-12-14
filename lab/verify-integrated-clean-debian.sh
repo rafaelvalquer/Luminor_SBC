@@ -10,6 +10,8 @@ evidence=${2:?evidence directory}
 [[ $(dpkg --print-architecture) == amd64 && $(ip -o link show | wc -l) == 1 ]]
 [[ -z $(ip route show default) && -z $(ip -6 route show default) ]]
 resume=${LUMINOR_CLEAN_RESUME:-0}
+backup=${LUMINOR_CLEAN_BACKUP:-}
+number=7000
 [[ $resume == 0 || $resume == 1 ]]
 if [[ $resume == 0 ]]; then
     [[ ! -e /opt/luminor/sbc/alpha/current && ! -e /etc/luminor/sbc/opensips.cfg ]]
@@ -26,6 +28,12 @@ bundle=$work/alpha
 mkdir "$bundle"
 tar -xzf "$input/alpha.tar.gz" -C "$bundle"
 release=$(cat "$bundle/COMMIT")
+if [[ $backup ]]; then
+    [[ $backup == /opt/lab-backup && $(findmnt -n -o OPTIONS -T "$backup") =~ (^|,)ro(,|$) ]]
+    (cd "$backup" && sha256sum -c --strict --quiet SHA256SUMS)
+    [[ $(cat "$backup/revision.txt") == "$release" ]]
+    number=7042
+fi
 ip link set lo up
 for ip in 192.168.56.{10,20,30}; do ip addr replace "$ip/32" dev lo; done
 if [[ $resume == 0 ]]; then
@@ -37,6 +45,27 @@ else
 fi
 
 pg() { runuser -u postgres -- psql -Xq -v ON_ERROR_STOP=1 -d luminor_alpha "$@"; }
+counts() {
+    pg -Atc 'SELECT (SELECT count(*) FROM luminor.commercial_session),(SELECT count(*) FROM luminor.cdr_milestone),(SELECT count(*) FROM luminor.sip_trace_message)'
+}
+if [[ $backup && ! -e $evidence/restored-counts.txt ]]; then
+    systemctl stop luminor-sbc-alpha.target luminor-sbc-api.service luminor-sbc-agent.service postgresql@17-main.service
+    systemctl start postgresql@17-main.service
+    if [[ $(runuser -u postgres -- psql -XAtq -v ON_ERROR_STOP=1 -d postgres \
+        -c "SELECT EXISTS (SELECT 1 FROM pg_database WHERE datname='luminor_alpha')") == t ]]; then
+        [[ $(counts) == '0|0|0' ]]
+        runuser -u postgres -- dropdb luminor_alpha
+    fi
+    runuser -u postgres -- createdb luminor_alpha
+    runuser -u postgres -- pg_restore --exit-on-error --single-transaction --no-owner --no-privileges \
+        --dbname=luminor_alpha <"$backup/backup.dump"
+    [[ $(counts) == "$(cat "$backup/counts.txt")" ]]
+    install -m 0600 "$backup/totp-key" "$backup/initial-admin-password" /etc/luminor/sbc/alpha/
+    bash "$input/install-alpha-console.sh" "$release" "$bundle" >"$evidence/alpha-restored.log" 2>&1
+    counts >"$evidence/restored-counts.txt"
+    (cd "$backup" && sha256sum backup.dump opensips.cfg rtpengine.conf profile.json) >"$evidence/restored.sha256"
+fi
+IFS='|' read -r baseline_sessions baseline_cdr baseline_messages <<<"$(counts)"
 for role in luminor_cdr_writer luminor_sip_trace_writer; do
     if ! id "$role" >/dev/null 2>&1; then
         useradd --system --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin "$role"
@@ -92,6 +121,9 @@ DynamicUser=no
 User=luminor_sip_trace_writer
 UNIT
 mkdir "$work/profile"
+if [[ $backup ]]; then
+    install -m 0644 "$backup/opensips.cfg" "$backup/rtpengine.conf" "$work/profile/"
+else
 python3 -B "$bundle/opensips/compile-trunks.py" "$bundle/fixtures/p1-trunks.example.json" \
     --out "$work/profile/opensips.cfg" --cdr-node clean-node --cdr-generation "$(openssl rand -hex 16)" \
     --cdr-socket /run/luminor-clean-evi/events.sock --sip-ladder-trunk pbx
@@ -104,7 +136,11 @@ port-max = 20199
 table = -1
 delete-delay = 0
 CONF
+fi
 install -m 0644 "$work/profile/"*.cfg "$work/profile/"*.conf "$config/"
+if [[ $backup ]]; then
+    for file in opensips.cfg rtpengine.conf; do cmp -- "$backup/$file" "$config/$file"; done
+fi
 systemctl daemon-reload
 systemctl restart luminor-sbc-cdr-spool.service luminor-sbc-sip-trace.service
 for _ in {1..20}; do [[ -S /run/luminor-clean-evi/events.sock ]] && break; sleep .15; done
@@ -122,17 +158,44 @@ for _ in {1..40}; do
     sleep .1
 done
 ss -Hlun 'sport = :5060' | grep -q 192.168.56.20:5060
+if [[ $backup ]]; then
+    python3 -B - >"$evidence/old-route.txt" <<'PY'
+import socket
+
+server = ('192.168.56.20', 5060)
+with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sip:
+    sip.bind(('192.168.56.10', 5060))
+    sip.settimeout(3)
+    invite = ('INVITE sip:7000@192.168.56.20 SIP/2.0\r\n'
+              'Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK-luminor-restore-negative\r\n'
+              'From: <sip:fixture@192.168.56.10>;tag=negative\r\n'
+              'To: <sip:7000@192.168.56.20>\r\n'
+              'Call-ID: restore-negative@fixture\r\nCSeq: 1 INVITE\r\n'
+              'Max-Forwards: 70\r\nContent-Length: 0\r\n\r\n')
+    sip.sendto(invite.encode('ascii'), server)
+    while True:
+        response, peer = sip.recvfrom(8192)
+        assert peer == server
+        status = int(response.split(b' ', 2)[1])
+        if status >= 200:
+            assert status == 404, status
+            print('7000: SIP 404')
+            break
+PY
+fi
 mkdir "$work/call"
 cd "$work/call"
 ffmpeg -nostdin -v error -f lavfi -i 'sine=frequency=440:sample_rate=8000:duration=4' -ac 1 -f alaw uac.alaw
 ffmpeg -nostdin -v error -f lavfi -i 'sine=frequency=880:sample_rate=8000:duration=4' -ac 1 -f alaw uas.alaw
+sed "s/7000/$number/g" "$input/sipp/p0-uac.xml" >uac.xml
+sed "s/7000/$number/g" "$input/sipp/p0-uas.xml" >uas.xml
 capture= callee=
 cleanup() { for child in "$callee" "$capture"; do if [[ $child ]]; then kill -TERM "$child" 2>/dev/null || true; wait "$child" || true; fi; done; }
 trap cleanup EXIT
 tcpdump --immediate-mode -ni lo -U -w call.pcap 'udp port 5060 or udp portrange 20000-20199 or udp port 21000 or udp port 22000' >"$evidence/capture.log" 2>&1 & capture=$!
-sipp -sf "$input/sipp/p0-uas.xml" -i 192.168.56.30 -p 5060 -mi 192.168.56.30 -min_rtp_port 22000 -max_rtp_port 22001 -m 1 -timeout 15s -timeout_error >"$evidence/uas.log" 2>&1 & callee=$!
+sipp -sf uas.xml -i 192.168.56.30 -p 5060 -mi 192.168.56.30 -min_rtp_port 22000 -max_rtp_port 22001 -m 1 -timeout 15s -timeout_error >"$evidence/uas.log" 2>&1 & callee=$!
 sleep .4
-sipp 192.168.56.20:5060 -sf "$input/sipp/p0-uac.xml" -i 192.168.56.10 -p 5060 -mi 192.168.56.10 -min_rtp_port 21000 -max_rtp_port 21001 -m 1 -timeout 15s -timeout_error >"$evidence/uac.log" 2>&1
+sipp 192.168.56.20:5060 -sf uac.xml -i 192.168.56.10 -p 5060 -mi 192.168.56.10 -min_rtp_port 21000 -max_rtp_port 21001 -m 1 -timeout 15s -timeout_error >"$evidence/uac.log" 2>&1
 wait "$callee"; callee=
 sleep .3
 kill -INT "$capture"; wait "$capture"; capture=
@@ -148,16 +211,20 @@ with open(sys.argv[1]) as capture:
     assert not json.load(capture)['calls']
 PY
 for _ in {1..45}; do
-    counts=$(pg -Atc 'SELECT (SELECT count(*) FROM luminor.cdr_milestone),(SELECT count(*) FROM luminor.sip_trace_message)')
-    if [[ $counts == '5|9' || $counts == '5|10' ]]; then break; fi
+    IFS='|' read -r sessions cdr messages <<<"$(counts)"
+    if (( sessions == baseline_sessions + 1 && cdr == baseline_cdr + 5 && messages >= baseline_messages + 9 )); then break; fi
     sleep .2
 done
+(( sessions == baseline_sessions + 1 && cdr == baseline_cdr + 5 && messages >= baseline_messages + 9 ))
 pg -At <<'SQL' >"$evidence/storage.txt"
 SELECT count(*),count(*) FILTER (WHERE m.leg='ingress'),count(*) FILTER (WHERE m.leg='egress'),count(*) FILTER (WHERE m.leg='unknown')
-FROM luminor.sip_trace_message m;
-SELECT attempt,phase,COALESCE(sip_response::text,'-') FROM luminor.cdr_milestone ORDER BY attempt, producer_sequence;
+FROM luminor.sip_trace_message m WHERE m.trace_id=(SELECT id FROM luminor.sip_trace ORDER BY first_us DESC,id DESC LIMIT 1);
+SELECT attempt,phase,COALESCE(sip_response::text,'-') FROM luminor.cdr_milestone
+WHERE logical_call=(SELECT id FROM luminor.sip_trace ORDER BY first_us DESC,id DESC LIMIT 1) ORDER BY attempt, producer_sequence;
 SQL
 grep -Fxq '0|cdr.answered|200' "$evidence/storage.txt"
 grep -Fxq '0|cdr.ended|200' "$evidence/storage.txt"
-[[ $(pg -Atc 'SELECT count(*) FROM luminor.sip_trace t JOIN luminor.commercial_session c ON (c.node,c.boot,c.logical_call)=(t.node,t.boot,t.id)') == 1 ]]
+[[ $(pg -Atc 'SELECT count(*) FROM luminor.sip_trace t JOIN luminor.commercial_session c ON (c.node,c.boot,c.logical_call)=(t.node,t.boot,t.id)') == "$sessions" ]]
+pg -Atc 'SELECT left(id,8) FROM luminor.sip_trace ORDER BY first_us DESC,id DESC LIMIT 1' >"$evidence/latest-trace-prefix.txt"
+printf '%s\n' "$number" >"$evidence/did.txt"
 printf 'READY\n' >"$evidence/status"

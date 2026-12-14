@@ -1,0 +1,24 @@
+# Restauração integrada em Debian 13 limpo
+
+Em 14/12/2026, dois guests distintos em `systemd-nspawn` na Hostinger serviram de origem e destino. O destino foi provisionado do zero com Debian 13.8 amd64 e recebeu os pacotes verificados da [instalação integrada](integrated-clean-debian13.md), com Linux e systemd no guest e somente loopback durante a validação. O bundle Alpha era `21c3645eb3c42979590cebc9cc2af0f6281e948d`. [Geração do backup](../../lab/backup-integrated-clean-debian.sh) · [Restauração e chamada](../../lab/verify-integrated-clean-debian.sh) · [Prova no navegador](../../lab/verify-integrated-clean-console.cjs)
+
+## Prova da configuração recuperada
+
+Na origem, a rota de teste do tronco `pbx` para `operator_a` foi alterada de `7000` para `7042`, compilada e carregada no OpenSIPS. O backup reuniu um `pg_dump` em formato custom do PostgreSQL 17, a configuração ativa das engines, o perfil de origem e as credenciais Alpha do guest descartável. O destino recebeu esse conjunto em montagem somente leitura, com verificação de SHA-256. As credenciais e o conteúdo bruto dos artefatos ficam no laboratório.
+
+O `pg_restore` rodou em transação única e recuperou o histórico de uma chamada, cinco marcos CDR e dez mensagens SIP antes do novo tráfego. Os arquivos `opensips.cfg` e `rtpengine.conf` instalados no destino coincidiram byte a byte com o backup. O controle negativo recebeu SIP `404` para o antigo `7000`. A chamada para `7042` completou pelo perfil restaurado.
+
+| Artefato privado | SHA-256 |
+| --- | --- |
+| `backup.dump` | `9ff991c71ad73f5da0defb7bbc04317678cac547a7a7346b0cc225ee7bb77a8d` |
+| `opensips.cfg` | `86d6b1d34b831adf4a498a16e78618a0e07f3c0f5fbc1f118ada5c0b2a6ac924` |
+| `rtpengine.conf` | `f6d742ba46b73c8208fb786240d0df8eb67795f4383da762e40f12f0a9919e63` |
+| `profile.json` | `f4c639acf60a60921f549fdb0445920b21e89049d3083e67b29a72f7827eb1d9` |
+
+## Áudio, CDR e SIP Ladder
+
+A nova chamada PCMA entregou 200 pacotes RTP por perna, sem lacunas nem duplicatas. Cada ponta recebeu quatro segundos de áudio com o tom esperado em 20 de 20 janelas. A consulta NG confirmou zero sessões depois do BYE. A captura excluiu o HEP e tem SHA-256 `f3487b34655485b2a448d699a8660e88067982ca53db3a2eda6f77a3b329b5e2`.
+
+A nova sessão acrescentou cinco marcos CDR e dez mensagens SIP atribuídas, cinco por perna. No Chrome, a credencial restaurada autenticou no console do destino. O verificador abriu a captura da nova chamada pelo prefixo do identificador observado no PostgreSQL, confirmou dez linhas SIP e três desfechos CDR visíveis e encerrou a sessão. A captura de tela privada tem SHA-256 `2852d41ed1176f7ccee34bfe9ff481e3edb503b6421eb957a1854c619c19d3be`.
+
+Os dois guests e a ponte de console foram encerrados ao final. Os contêineres do ensaio de 72 horas permaneceram ativos e conservaram seus horários de início. A recuperação funcional foi verificada nessa topologia isolada. O ensaio integral da v0.1.0 mantém seus próprios critérios.
