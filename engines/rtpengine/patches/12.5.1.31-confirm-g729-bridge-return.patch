@@ -1,0 +1,446 @@
+--- a/daemon/call_interfaces.c
++++ b/daemon/call_interfaces.c
+@@ -2353,6 +2353,12 @@
+ 	return ret;
+ }
+ 
++enum bridge_codec_transition {
++	BRIDGE_CODEC_UNCHANGED,
++	BRIDGE_CODEC_UPGRADE,
++	BRIDGE_CODEC_DOWNGRADE,
++};
++
+ /* The offer owns the unmodified input parse and the rendered response until settlement. */
+ struct deferred_codec_offer {
+ 	str sdp;
+@@ -2363,7 +2369,7 @@
+ 	char *fingerprint;
+ 	unsigned int sockets[4];
+ 	bool bridge_swap;
+-	bool bridge_upgrade;
++	enum bridge_codec_transition bridge_transition;
+ };
+ 
+ void deferred_codec_offer_free(struct deferred_codec_offer *offer) {
+@@ -2395,18 +2401,22 @@
+ 	return true;
+ }
+ 
+-static bool bridge_upgrade_options(bencode_item_t *input, int pt) {
++static enum bridge_codec_transition bridge_codec_options(bencode_item_t *input, int pt) {
+ 	bencode_item_t *codec = bencode_dictionary_get_expect(input, "codec", BENCODE_DICTIONARY);
+ 	const char *name = pt == 8 ? "PCMA" : "PCMU";
+ 	if (!codec || (pt != 8 && pt != 0) || !codec->child || !codec->child->sibling
+ 			|| !codec->child->sibling->sibling || !codec->child->sibling->sibling->sibling
+ 			|| codec->child->sibling->sibling->sibling->sibling)
+-		return false;
++		return BRIDGE_CODEC_UNCHANGED;
+ 	bencode_item_t *mask = bencode_dictionary_get_expect(codec, "mask", BENCODE_LIST);
+ 	bencode_item_t *transcode = bencode_dictionary_get_expect(codec, "transcode", BENCODE_LIST);
+-	return mask && mask->child && !mask->child->sibling && !bencode_strcmp(mask->child, name)
+-		&& transcode && transcode->child && !transcode->child->sibling
+-		&& !bencode_strcmp(transcode->child, "G729");
++	if (!mask || !mask->child || mask->child->sibling || !transcode || !transcode->child || transcode->child->sibling)
++		return BRIDGE_CODEC_UNCHANGED;
++	if (!bencode_strcmp(mask->child, name) && !bencode_strcmp(transcode->child, "G729"))
++		return BRIDGE_CODEC_UPGRADE;
++	if (!bencode_strcmp(mask->child, "G729") && !bencode_strcmp(transcode->child, name))
++		return BRIDGE_CODEC_DOWNGRADE;
++	return BRIDGE_CODEC_UNCHANGED;
+ }
+ 
+ static int direction_payload(const struct codec_store *codecs) {
+@@ -2543,7 +2553,7 @@
+ 
+ static bool deferred_direction_pair(const struct call_dialogue_plan *dialogue,
+ 		const struct stream_params *sp, offer_sdp_plan *plan, unsigned int sockets[4], int *source_pt,
+-		bool *bridge_swap, bool upgrade, bool answering)
++		bool *bridge_swap, enum bridge_codec_transition transition, bool answering)
+ {
+ 	struct call_media *source = dialogue->sender->medias->pdata[0];
+ 	struct call_media *dest = dialogue->recipient->medias->pdata[0];
+@@ -2553,14 +2563,19 @@
+ 	struct packet_stream *dst_rtcp = dest->streams.head->next->data;
+ 	int src_pt = direction_payload(&source->codecs), dst_pt = direction_payload(&dest->codecs);
+ 	bool transcoding = src_pt != dst_pt;
++	bool upgrade = transition == BRIDGE_CODEC_UPGRADE;
++	bool downgrade = transition == BRIDGE_CODEC_DOWNGRADE;
+ 	int proposed_pt = direction_payload(&sp->codecs);
+ #ifdef WITH_TRANSCODING
+ 	*bridge_swap = !transcoding && ((src_pt == 8 && proposed_pt == 0) || (src_pt == 0 && proposed_pt == 8));
+ #endif
+-	if (src_pt < 0 || dst_pt < 0 || (!*bridge_swap && !upgrade && proposed_pt != src_pt)
+-			|| (!*bridge_swap && !upgrade && !transcoding && src_pt != 8)
++	if (src_pt < 0 || dst_pt < 0 || (!*bridge_swap && !transition && proposed_pt != src_pt)
++			|| (!*bridge_swap && !transition && !transcoding && src_pt != 8)
+ 			|| (upgrade && (transcoding || (src_pt != 8 && src_pt != 0)
+ 					|| proposed_pt != (answering ? 18 : src_pt)))
++			|| (downgrade && ((answering ? src_pt : dst_pt) != 18
++					|| (proposed_pt != 8 && proposed_pt != 0)
++					|| proposed_pt != (answering ? dst_pt : src_pt)))
+ 			|| (transcoding && src_pt != 18 && dst_pt != 18)
+ 			|| !!MEDIA_ISSET(source, TRANSCODING) != transcoding || !!MEDIA_ISSET(dest, TRANSCODING) != transcoding
+ 			|| (transcoding && (!direction_transcoder_matches(source, dest, src_pt, dst_pt)
+@@ -2601,23 +2616,26 @@
+ 	};
+ 	*source_pt = src_pt;
+ #ifdef WITH_TRANSCODING
+-	if (*bridge_swap || upgrade) {
++	if (*bridge_swap || transition) {
+ 		if (!SP_ISSET(sp, SEND) || !SP_ISSET(sp, RECV)
+ 				|| !MEDIA_ISSET(source, SEND) || !MEDIA_ISSET(source, RECV)
+ 				|| !MEDIA_ISSET(dest, SEND) || !MEDIA_ISSET(dest, RECV)
+ 				|| MEDIA_ISSET(source, RTCP_GEN) || MEDIA_ISSET(dest, RTCP_GEN)
+-				|| source->rtcp_handler || dest->rtcp_handler || source->rtcp_timer || dest->rtcp_timer
++				|| source->rtcp_timer || dest->rtcp_timer
+ 				|| source->audio_player || dest->audio_player
+ 				|| source->buffer_delay || dest->buffer_delay || source->monologue->dtmf_delay
+ 				|| dest->monologue->dtmf_delay || rtpe_config.codec_num_threads || rtpe_config.dtx_delay
+-				|| !bridge_passthrough_matches(source, dest, src_pt)
+-				|| !bridge_passthrough_matches(dest, source, dst_pt))
++				|| (downgrade && (source->codec_handlers_store.length != 1 || dest->codec_handlers_store.length != 1))
++				|| (!downgrade && (source->rtcp_handler || dest->rtcp_handler
++					|| !bridge_passthrough_matches(source, dest, src_pt)
++					|| !bridge_passthrough_matches(dest, source, dst_pt))))
+ 			return false;
+ 		if (*bridge_swap)
+ 			plan->codecs = sp->codecs;
+ 		/* A cached rewritten origin can differ from the inbound session
+ 		 * id or version. This path only advances the inbound version. */
+-		if (upgrade && (rtpe_config.max_codec_transcoding_sessions >= 0
++		if (transition && (rtpe_config.max_codec_transcoding_sessions >= 0
++				|| src_rtp->jb || dst_rtp->jb || src_rtcp->jb || dst_rtcp->jb
+ 				|| source->monologue->last_out_sdp || dest->monologue->last_out_sdp
+ 				|| (sp->ptime > 0 && sp->ptime != 20)
+ 				|| (source->ptime > 0 && source->ptime != 20) || (dest->ptime > 0 && dest->ptime != 20)))
+@@ -2667,102 +2685,127 @@
+ 	return true;
+ }
+ 
+-struct bridge_upgrade_leg {
++struct bridge_codec_leg {
+ 	struct codec_bridge_change codecs;
+ 	struct media_subscription *subscription;
+ 	struct sink_handler *rtp_sink, *rtcp_sink;
+-	const struct streamhandler *old_rtp_handler, *old_rtcp_handler;
++	const struct streamhandler *rtp_handler, *rtcp_handler;
++	struct rtcp_handler *rtcp;
+ 	struct codec_handler *candidate;
++	bool transcoding;
+ };
+ 
+-typedef struct bridge_upgrade_leg bridge_upgrade_legs[2];
+-
+-static void clear_bridge_upgrade_legs(bridge_upgrade_legs *legs) {
++typedef struct bridge_codec_leg bridge_codec_legs[2];
++
++static void clear_bridge_codec_legs(bridge_codec_legs *legs) {
+ 	for (unsigned int i = 0; i < G_N_ELEMENTS(*legs); i++)
+ 		codec_bridge_clear(&(*legs)[i].codecs);
+ }
+-G_DEFINE_AUTO_CLEANUP_CLEAR_FUNC(bridge_upgrade_legs, clear_bridge_upgrade_legs)
+-
+-static bool prepare_bridge_upgrade_leg(struct bridge_upgrade_leg *leg, struct call_media *media,
+-		struct call_media *peer, const struct codec_store *source, const struct codec_store *dest)
++G_DEFINE_AUTO_CLEANUP_CLEAR_FUNC(bridge_codec_legs, clear_bridge_codec_legs)
++
++static bool prepare_bridge_codec_leg(struct bridge_codec_leg *leg, struct call_media *media,
++		struct call_media *peer, const struct codec_store *source, const struct codec_store *dest, bool upgrade)
+ {
+ 	struct packet_stream *rtp = media->streams.head->data;
+ 	leg->rtp_sink = rtp->rtp_sinks.head->data;
+ 	leg->rtcp_sink = rtp->rtcp_sibling->rtcp_sinks.head->data;
+-	leg->old_rtp_handler = leg->rtp_sink->handler;
+-	leg->old_rtcp_handler = leg->rtcp_sink->handler;
+ 	leg->subscription = media->media_subscribers.head->data;
+-	leg->candidate = codec_bridge_prepare_transcoder(&leg->codecs, media, peer, source, dest);
+-	if (!leg->candidate)
++	leg->transcoding = upgrade;
++	if (upgrade) {
++		leg->rtcp = rtcp_transcode_handler;
++		leg->candidate = codec_bridge_prepare_transcoder(&leg->codecs, media, peer, source, dest);
++		return leg->candidate != NULL;
++	}
++	if (!codec_bridge_prepare(&leg->codecs, media, peer, source))
+ 		return false;
++	leg->candidate = leg->codecs.owned_handlers.head->data;
+ 	return true;
+ }
+ 
+-/* The previous graph is a validated plain bridge. Hold the call write lock
+- * until both exchanges and quota reconciliation have completed. */
+-static void exchange_bridge_upgrade_leg(struct bridge_upgrade_leg *leg, bool upgrade) {
++/* A second exchange restores the exact old callbacks, caches and graph. The
++ * call write lock covers both legs and quota reconciliation. */
++static void exchange_bridge_codec_leg(struct bridge_codec_leg *leg) {
+ 	struct call_media *media = leg->codecs.media;
++	const bool active = leg->transcoding;
++	struct rtcp_handler *rtcp = media->rtcp_handler;
++	const struct streamhandler *rtp_handler = leg->rtp_sink->handler;
++	const struct streamhandler *rtcp_handler = leg->rtcp_sink->handler;
++	leg->transcoding = MEDIA_ISSET(media, TRANSCODING);
+ 	codec_bridge_exchange(&leg->codecs);
+-	bf_set_clear(&media->media_flags, MEDIA_FLAG_TRANSCODING, upgrade);
+-	media->rtcp_handler = upgrade ? rtcp_transcode_handler : NULL;
+-	leg->subscription->attrs.transcoding = upgrade;
+-	leg->rtp_sink->attrs.transcoding = upgrade;
+-	leg->rtcp_sink->attrs.transcoding = upgrade;
+-	leg->rtp_sink->handler = upgrade ? NULL : leg->old_rtp_handler;
+-	leg->rtcp_sink->handler = upgrade ? NULL : leg->old_rtcp_handler;
+-}
+-
+-static bool bridge_upgrade_applied(const struct bridge_upgrade_leg *leg, struct call_media *peer) {
++	bf_set_clear(&media->media_flags, MEDIA_FLAG_TRANSCODING, active);
++	media->rtcp_handler = leg->rtcp;
++	leg->subscription->attrs.transcoding = active;
++	leg->rtp_sink->attrs.transcoding = active;
++	leg->rtcp_sink->attrs.transcoding = active;
++	leg->rtp_sink->handler = leg->rtp_handler;
++	leg->rtcp_sink->handler = leg->rtcp_handler;
++	leg->rtcp = rtcp;
++	leg->rtp_handler = rtp_handler;
++	leg->rtcp_handler = rtcp_handler;
++}
++
++static bool bridge_codec_transition_applied(const struct bridge_codec_leg *leg, struct call_media *peer, bool upgrade) {
+ 	struct call_media *media = leg->codecs.media;
+ 	int pt = direction_payload(&media->codecs);
+-	return MEDIA_ISSET(media, TRANSCODING) && media->rtcp_handler == rtcp_transcode_handler
++	return !!MEDIA_ISSET(media, TRANSCODING) == upgrade
++		&& media->rtcp_handler == (upgrade ? rtcp_transcode_handler : NULL)
+ 		&& codec_handler_lookup(media->codec_handlers, pt, peer) == leg->candidate
+-		&& direction_subscriber_matches(media, peer, true)
+-		&& leg->rtp_sink->attrs.transcoding && leg->rtcp_sink->attrs.transcoding;
+-}
+-
+-static const char *commit_bridge_upgrade(const struct call_dialogue_plan *dialogue,
+-		const struct stream_params *answer, const struct stream_params *proposal, call_t *call)
++		&& direction_subscriber_matches(media, peer, upgrade)
++		&& !!leg->rtp_sink->attrs.transcoding == upgrade && !!leg->rtcp_sink->attrs.transcoding == upgrade;
++}
++
++static const char *commit_bridge_transition(const struct call_dialogue_plan *dialogue,
++		const struct stream_params *answer, const struct stream_params *proposal, call_t *call, bool upgrade)
+ {
+ 	struct call_media *media[] = { dialogue->sender->medias->pdata[0], dialogue->recipient->medias->pdata[0] };
+ 	const struct codec_store *codecs[] = { &answer->codecs, &proposal->codecs };
+-	g_auto(bridge_upgrade_legs) legs = {0};
+-	if (!prepare_bridge_upgrade_leg(&legs[0], media[0], media[1], codecs[0], codecs[1])
+-			|| !prepare_bridge_upgrade_leg(&legs[1], media[1], media[0], codecs[1], codecs[0]))
+-		return "Could not prepare bridge transcoders";
++	g_auto(bridge_codec_legs) legs = {0};
++	if (!prepare_bridge_codec_leg(&legs[0], media[0], media[1], codecs[0], codecs[1], upgrade)
++			|| !prepare_bridge_codec_leg(&legs[1], media[1], media[0], codecs[1], codecs[0], upgrade))
++		return "Could not prepare bridge codecs";
+ 
+ 	bool pcmu = direction_payload(&proposal->codecs) == 0;
+-	struct codec_quota_vector projected = {0};
+-	projected.units[pcmu ? CODEC_QUOTA_PCMU_TO_G729 : CODEC_QUOTA_PCMA_TO_G729] = 1;
+-	projected.units[pcmu ? CODEC_QUOTA_G729_TO_PCMU : CODEC_QUOTA_G729_TO_PCMA] = 1;
+-	if (!call_codec_direction_begin(call, projected))
++	struct codec_quota_vector conversion = {0}, empty = {0};
++	conversion.units[pcmu ? CODEC_QUOTA_PCMU_TO_G729 : CODEC_QUOTA_PCMA_TO_G729] = 1;
++	conversion.units[pcmu ? CODEC_QUOTA_G729_TO_PCMU : CODEC_QUOTA_G729_TO_PCMA] = 1;
++	struct codec_quota_reservation *lease = &call->codec_direction->lease;
++	const struct codec_quota_vector *prior = upgrade ? &empty : &conversion;
++	const struct codec_quota_vector *projected = upgrade ? &conversion : &empty;
++	if (memcmp(&lease->committed, prior, sizeof(*prior)))
++		return "Codec bridge transition requires consistent quota";
++	if (!call_codec_direction_begin(call, conversion))
+ 		return "Codec conversion limit reached";
+ 
+ 	unsigned int applied = 0;
+ 	for (unsigned int i = 0; i < G_N_ELEMENTS(legs); i++) {
+-		exchange_bridge_upgrade_leg(&legs[i], true);
++		exchange_bridge_codec_leg(&legs[i]);
+ 		applied++;
+-		if (!bridge_upgrade_applied(&legs[i], media[1 - i]))
++		if (!bridge_codec_transition_applied(&legs[i], media[1 - i], upgrade))
+ 			goto rollback;
+ 	}
+ 	struct codec_quota_vector observed;
+ 	codec_call_usage_partition(call, NULL, NULL, &observed);
+-	if (memcmp(&observed, &projected, sizeof(observed)) || !codec_quota_finish(&call->codec_direction->lease, &observed))
++	if (memcmp(&observed, projected, sizeof(observed)) || !codec_quota_finish(lease, &observed))
+ 		goto rollback;
+ 
+ 	for (unsigned int i = 0; i < G_N_ELEMENTS(legs); i++) {
+-		codec_transcoder_publish(legs[i].candidate);
++		if (upgrade)
++			codec_transcoder_publish(legs[i].candidate);
++		else {
++			/* Retire both paced output and sequences referring to old handlers. */
++			atomic64_inc_na(&media[i]->codec_output_epoch);
++			codec_media_reset_sequencers(media[i]);
++		}
+ 		__rtp_stats_update(media[i]->streams.head->data->rtp_stats, &media[i]->codecs);
+ 	}
+ 	return NULL;
+ 
+ rollback:
+ 	while (applied)
+-		exchange_bridge_upgrade_leg(&legs[--applied], false);
+-	codec_quota_finish(&call->codec_direction->lease, NULL);
+-	return "Could not commit bridge transcoders";
+-}
+-
++		exchange_bridge_codec_leg(&legs[--applied]);
++	codec_quota_finish(lease, NULL);
++	return upgrade ? "Could not commit bridge transcoders" : "Could not restore the media bridge";
++}
+ 
+ 
+ #endif
+@@ -2871,11 +2914,12 @@
+ 		return "Codec transaction does not match the pending offer";
+ 
+ 	struct deferred_codec_offer *offer = state->deferred;
+-	bool codec_option = bencode_dictionary_get(input, "codec") != NULL;
+-	bool upgrade = offer ? offer->bridge_upgrade : codec_option;
++	enum bridge_codec_transition transition = offer ? offer->bridge_transition
++		: streams->length == 1 ? bridge_codec_options(input,
++				direction_payload(&streams->head->data->codecs)) : BRIDGE_CODEC_UNCHANGED;
+ #ifndef WITH_TRANSCODING
+-	if (upgrade)
+-		return "Codec bridge upgrade requires transcoding support";
++	if (transition)
++		return "Codec bridge transition requires transcoding support";
+ #endif
+ 	if (offer && flags->opmode == OP_OFFER) {
+ 		if (!defer || strcmp(fingerprint, offer->fingerprint))
+@@ -2887,7 +2931,7 @@
+ 	if (rtpe_config.kernel_table >= 0 || rtpe_redis_write || call->recording || call->deleted || call->monologues.length != 2
+ 			|| CALL_ISSET(call, DROP_TRAFFIC) || IS_FOREIGN_CALL(call) || state->lease.pending
+ 			|| !state->last_transaction || parsed->length != 1 || dialogue.initial || !dialogue.known_subscription
+-			|| streams->length != 1 || !deferred_direction_options(input, upgrade && !offer)
++			|| streams->length != 1 || !deferred_direction_options(input, transition && !offer)
+ 			|| !can_prepare_offer_sdp(&dialogue, streams, flags))
+ 		return "Codec defer requires a stable userspace audio dialogue";
+ 	if (call->medias.length != 2)
+@@ -2901,10 +2945,9 @@
+ 	int source_pt;
+ 	bool bridge_swap = false;
+ 	if (dialogue.sender->deleted || dialogue.recipient->deleted
+-			|| !deferred_direction_pair(&dialogue, sp, &plan, sockets, &source_pt, &bridge_swap, upgrade, offer != NULL)
+-			|| !direction_only_sdp(&dialogue.sender->last_in_sdp, sdp, bridge_swap || (upgrade && offer) ? source_pt : -1,
+-				bridge_swap || (upgrade && offer) ? direction_payload(&sp->codecs) : -1, upgrade)
+-			|| (upgrade && !offer && !bridge_upgrade_options(input, source_pt)))
++			|| !deferred_direction_pair(&dialogue, sp, &plan, sockets, &source_pt, &bridge_swap, transition, offer != NULL)
++			|| !direction_only_sdp(&dialogue.sender->last_in_sdp, sdp, bridge_swap || (transition && offer) ? source_pt : -1,
++				bridge_swap || (transition && offer) ? direction_payload(&sp->codecs) : -1, transition != BRIDGE_CODEC_UNCHANGED))
+ 		return "Codec defer requires unchanged supported codecs and RTP endpoints";
+ 	const bool transcoding = MEDIA_ISSET(plan.recipient, TRANSCODING);
+ 	struct codec_quota_vector observed;
+@@ -2928,13 +2971,15 @@
+ 	g_auto(sdp_rewrite) rewrite = {0};
+ 	g_autoptr(GString) rendered = NULL;
+ 	struct codec_store advertised = {0};
+-	if (upgrade && !offer) {
++	if (transition == BRIDGE_CODEC_UPGRADE && !offer) {
+ 		rtp_payload_type g729 = *rtp_get_rfc_payload_type(18);
+ 		g729.format_parameters = STR_CONST_INIT("annexb=no");
+ 		codec_store_init(&advertised, plan.recipient);
+ 		codec_store_add_raw(&advertised, rtp_payload_type_dup(&g729));
+ 		plan.codecs = advertised;
+ 	}
++	else if (transition == BRIDGE_CODEC_DOWNGRADE && !offer)
++		plan.codecs = sp->codecs;
+ 	int render_error = prepare_offer_sdp(input, streams, &plan, flags->opmode, &rendered, &rewrite);
+ 	codec_store_cleanup(&advertised);
+ 	if (render_error)
+@@ -2948,7 +2993,7 @@
+ 		*state->deferred = (struct deferred_codec_offer) {
+ 			.sdp = *sdp, .parsed = *parsed, .streams = *streams, .rewrite = rewrite,
+ 			.rendered = g_steal_pointer(&rendered), .fingerprint = g_steal_pointer(&fingerprint),
+-			.bridge_swap = bridge_swap, .bridge_upgrade = upgrade,
++			.bridge_swap = bridge_swap, .bridge_transition = transition,
+ 		};
+ 		memcpy(state->deferred->sockets, sockets, sizeof(sockets));
+ 		*sdp = STR_NULL;
+@@ -2961,8 +3006,9 @@
+ 
+ 	g_auto(direction_changes) changes = {0};
+ #ifdef WITH_TRANSCODING
+-	if (upgrade) {
+-		const char *error = commit_bridge_upgrade(&dialogue, sp, offer->streams.head->data, call);
++	if (transition) {
++		const char *error = commit_bridge_transition(&dialogue, sp, offer->streams.head->data, call,
++				transition == BRIDGE_CODEC_UPGRADE);
+ 		if (error)
+ 			return error;
+ 		goto publish;
+--- a/daemon/codec.c
++++ b/daemon/codec.c
+@@ -437,6 +437,11 @@
+ 		g_hash_table_destroy(s->sequencers);
+ 	s->sequencers = NULL;
+ }
++/* Caller holds the call write lock. The queued packets can reference active handlers. */
++void codec_media_reset_sequencers(struct call_media *media) {
++	ssrc_hash_foreach(media->monologue->ssrc_hash, __reset_sequencer, NULL);
++}
++
+ /* The caller holds the call lock while inspecting an existing handler. */
+ static bool codec_transcoder_reusable(const struct codec_handler *handler, const rtp_payload_type *dest,
+ 		int dtmf_payload_type, bool pcm_dtmf_detect, int cn_payload_type,
+@@ -517,7 +522,7 @@
+ 
+ 	g_atomic_int_inc(&stats_entry->num_transcoders);
+ 
+-	ssrc_hash_foreach(handler->media->monologue->ssrc_hash, __reset_sequencer, NULL);
++	codec_media_reset_sequencers(handler->media);
+ }
+ 
+ void codec_transcoder_publish(struct codec_handler *handler) {
+@@ -2376,6 +2381,10 @@
+ 	payload_tracker_add(&ssrc_out->tracker, handler->dest_pt.payload_type);
+ 	p->free_func = bufferpool_unref;
+ 	p->ttq_entry.source = handler;
++	if (handler->transcoder && mp->media_out) {
++		p->check_codec_epoch = true;
++		p->codec_output_epoch = atomic64_get_na(&mp->media_out->codec_output_epoch);
++	}
+ 	p->rtp = rh;
+ 	p->ts = ts;
+ 	p->clockrate = handler->dest_pt.clock_rate;
+--- a/include/codec.h
++++ b/include/codec.h
+@@ -90,6 +90,8 @@
+ 	struct rtp_header *rtp;
+ 	unsigned long ts;
+ 	unsigned int clockrate;
++	bool check_codec_epoch;
++	uint64_t codec_output_epoch;
+ 	struct ssrc_ctx *ssrc_out;
+ 	void (*free_func)(void *);
+ 	void (*plain_free_func)(void *);
+@@ -213,6 +215,7 @@
+ struct codec_handler *codec_transcoder_prepare(struct call_media *, struct call_media *,
+ 		const rtp_payload_type *, const rtp_payload_type *);
+ void codec_transcoder_publish(struct codec_handler *);
++void codec_media_reset_sequencers(struct call_media *);
+ __attribute__((nonnull(1, 2)))
+ void __codec_handlers_update(struct call_media *receiver, struct call_media *sink, struct chu_args);
+ void codec_add_dtmf_event(struct codec_ssrc_handler *ch, int code, int level, uint64_t ts, bool injected);
+--- a/include/call.h
++++ b/include/call.h
+@@ -566,6 +566,7 @@
+ 	encoder_callback_t	encoder_callback;
+ #endif
+ 
++	atomic64		codec_output_epoch;		/* Retired RTP encoder output. */
+ 	int			ptime;				/* either from SDP or overridden */
+ 
+ 	atomic64		media_flags;
+--- a/daemon/media_player.c
++++ b/daemon/media_player.c
+@@ -332,6 +332,9 @@
+ static void __send_timer_send_common(struct send_timer *st, struct codec_packet *cp) {
+ 	log_info_stream_fd(st->sink->selected_sfd);
+ 
++	if (cp->check_codec_epoch && cp->codec_output_epoch != atomic64_get_na(&st->sink->media->codec_output_epoch))
++		goto out;
++
+ 	if (!__send_timer_send_1(cp->rtp, st->sink, cp))
+ 		goto out;
+ 
