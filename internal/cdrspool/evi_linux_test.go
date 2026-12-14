@@ -5,6 +5,7 @@ package cdrspool
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net"
 	"os"
 	"os/exec"
@@ -55,6 +56,68 @@ func TestParseEVINotification(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			if _, err := parseEVINotification([]byte(sample), "sbc-a"); !errors.Is(err, ErrInvalid) {
+				t.Fatalf("want ErrInvalid, got %v", err)
+			}
+		})
+	}
+}
+
+func eviOutcomeFixture(kind string, sequence uint64, seconds int, status int16, scope string) string {
+	prefix, _, _ := strings.Cut(eviFixture(1), `"kind":`)
+	return prefix + fmt.Sprintf(`"kind":%q,"sequence":%d,"seconds":%d,"microseconds":100,"status":%d%s}}`,
+		kind, sequence, seconds, status, scope)
+}
+
+func TestParseEVIOutcome(t *testing.T) {
+	const egress = `,"leg":"egress","attempt":1`
+	for _, valid := range []struct {
+		kind     string
+		sequence uint64
+		status   int16
+		scope    string
+		leg      string
+		attempt  uint32
+	}{
+		{cdrAnswered, 2, 202, "", "", 0},
+		{cdrEnded, 3, 486, "", "", 0},
+		{cdrEnded, 3, 487, `,"leg":"","attempt":0`, "", 0},
+		{cdrStarted, 4, 0, egress, eviEgressLeg, 1},
+		{cdrEnded, 5, 503, egress, eviEgressLeg, 1},
+		{cdrEnded, 8589934593, 699, `,"leg":"egress","attempt":4294967295`, eviEgressLeg, ^uint32(0)},
+	} {
+		call, err := parseEVINotification([]byte(eviOutcomeFixture(valid.kind, valid.sequence, 1796550000, valid.status, valid.scope)), "sbc-a")
+		if err != nil || call.Leg != valid.leg || call.Attempt != valid.attempt || call.Identity.Sequence != valid.sequence {
+			t.Fatalf("unexpected parsed outcome for %s sequence %d: %+v, %v", valid.kind, valid.sequence, call, err)
+		}
+		fact, err := decodeMilestone(call)
+		if err != nil || fact == nil || (valid.status == 0 && fact.SIPResponse != nil) ||
+			(valid.status != 0 && (fact.SIPResponse == nil || *fact.SIPResponse != valid.status)) {
+			t.Fatalf("unexpected projected status for sequence %d: %+v, %v", valid.sequence, fact, err)
+		}
+	}
+	for _, invalid := range []struct {
+		name     string
+		kind     string
+		sequence uint64
+		status   int16
+		scope    string
+	}{
+		{"provisional terminal response", cdrEnded, 3, 180, ""},
+		{"missing final response", cdrEnded, 3, 0, ""},
+		{"unsupported response", cdrEnded, 5, 700, egress},
+		{"session sequence reused", cdrEnded, 3, 503, egress},
+		{"attempt sequence reused", cdrEnded, 4, 503, egress},
+		{"no leg", cdrEnded, 5, 503, `,"attempt":1`},
+		{"no attempt", cdrEnded, 5, 503, `,"leg":"egress"`},
+		{"zero egress attempt", cdrEnded, 3, 486, `,"leg":"egress","attempt":0`},
+		{"foreign leg", cdrEnded, 5, 503, `,"leg":"other","attempt":1`},
+		{"attempt overflow", cdrEnded, 5, 503, `,"leg":"egress","attempt":4294967296`},
+		{"attempt answered phase", cdrAnswered, 5, 200, egress},
+		{"start with final status", cdrStarted, 4, 503, egress},
+	} {
+		t.Run(invalid.name, func(t *testing.T) {
+			raw := eviOutcomeFixture(invalid.kind, invalid.sequence, 1796550000, invalid.status, invalid.scope)
+			if _, err := parseEVINotification([]byte(raw), "sbc-a"); !errors.Is(err, ErrInvalid) {
 				t.Fatalf("want ErrInvalid, got %v", err)
 			}
 		})

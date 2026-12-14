@@ -18,7 +18,10 @@ import (
 	"unicode/utf8"
 )
 
-const maxEVIDatagram = 4096
+const (
+	maxEVIDatagram = 4096
+	eviEgressLeg   = "egress"
+)
 
 type eviReceiver struct {
 	conn *net.UnixConn
@@ -147,7 +150,7 @@ func parseEVINotification(raw []byte, node string) (Event, error) {
 		return Event{}, ErrInvalid
 	}
 	decoder := json.NewDecoder(bytes.NewReader(raw))
-	fields, err := eviObject(decoder)
+	fields, err := eviObject(decoder, 3)
 	if err != nil || len(fields) != 3 || decoder.Decode(new(json.RawMessage)) != io.EOF {
 		return Event{}, ErrInvalid
 	}
@@ -156,12 +159,14 @@ func parseEVINotification(raw []byte, node string) (Event, error) {
 		json.Unmarshal(fields["method"], &method) != nil || method != "E_LUMINOR_P7_CDR" {
 		return Event{}, ErrInvalid
 	}
-	parameters, err := eviObject(json.NewDecoder(bytes.NewReader(fields["params"])))
+	parameters, err := eviObject(json.NewDecoder(bytes.NewReader(fields["params"])), 13)
 	if err != nil {
 		return Event{}, ErrInvalid
 	}
 	var value struct {
 		Node, Generation, Call, Kind string
+		Leg                          string
+		Attempt                      uint32
 		Sequence                     uint64
 		Seconds, Microseconds        int64
 		Status                       int16
@@ -173,7 +178,7 @@ func parseEVINotification(raw []byte, node string) (Event, error) {
 		"node": &value.Node, "generation": &value.Generation, "call": &value.Call, "kind": &value.Kind,
 		"sequence": &value.Sequence, "seconds": &value.Seconds, "microseconds": &value.Microseconds,
 		"status": &value.Status, "origin": &value.Origin, "worker": &value.Worker,
-		"receive_socket": &value.ReceiveSocket,
+		"receive_socket": &value.ReceiveSocket, "leg": &value.Leg, "attempt": &value.Attempt,
 	}
 	for name, raw := range parameters {
 		target, ok := destination[name]
@@ -190,19 +195,9 @@ func parseEVINotification(raw []byte, node string) (Event, error) {
 		value.Seconds < 1 || value.Seconds > 253402300799 || value.Microseconds < 0 || value.Microseconds >= 1_000_000 {
 		return Event{}, ErrInvalid
 	}
-	var sequence uint64
-	var status int16
-	switch value.Kind {
-	case cdrStarted:
-		sequence = 1
-	case cdrAnswered:
-		sequence, status = 2, 200
-	case cdrEnded:
-		sequence, status = 3, 200
-	default:
-		return Event{}, ErrInvalid
-	}
-	if value.Sequence != sequence || value.Status != status {
+	_, hasLeg := parameters["leg"]
+	_, hasAttempt := parameters["attempt"]
+	if hasLeg != hasAttempt || !validEVIOutcome(value.Kind, value.Sequence, value.Status, value.Leg, value.Attempt) {
 		return Event{}, ErrInvalid
 	}
 
@@ -214,9 +209,37 @@ func parseEVINotification(raw []byte, node string) (Event, error) {
 		return Event{}, err
 	}
 	return Event{
-		Identity: Identity{Node: node, Boot: value.Generation, Call: value.Call, Sequence: sequence},
-		Kind:     value.Kind, CDR: payload,
+		Identity: Identity{Node: node, Boot: value.Generation, Call: value.Call, Sequence: value.Sequence},
+		Leg:      value.Leg, Attempt: value.Attempt, Kind: value.Kind, CDR: payload,
 	}, nil
+}
+
+// Session events retain sequences 1â€“3. Each numbered egress attempt has
+// its own start/end pair so retries and their final responses survive replay.
+func validEVIOutcome(kind string, sequence uint64, status int16, leg string, attempt uint32) bool {
+	final := status >= 200 && status <= 699
+	if leg == "" && attempt == 0 {
+		switch kind {
+		case cdrStarted:
+			return sequence == 1 && status == 0
+		case cdrAnswered:
+			return sequence == 2 && status >= 200 && status <= 299
+		case cdrEnded:
+			return sequence == 3 && final
+		}
+		return false
+	}
+	if leg != eviEgressLeg || attempt == 0 {
+		return false
+	}
+	start := 2*uint64(attempt) + 2
+	switch kind {
+	case cdrStarted:
+		return sequence == start && status == 0
+	case cdrEnded:
+		return sequence == start+1 && final
+	}
+	return false
 }
 
 func eviDigest(value string, size int) bool {
@@ -224,7 +247,7 @@ func eviDigest(value string, size int) bool {
 	return err == nil && len(decoded) == size && hex.EncodeToString(decoded) == value
 }
 
-func eviObject(decoder *json.Decoder) (map[string]json.RawMessage, error) {
+func eviObject(decoder *json.Decoder, maxFields int) (map[string]json.RawMessage, error) {
 	if token, err := decoder.Token(); err != nil || token != json.Delim('{') {
 		return nil, ErrInvalid
 	}
@@ -232,7 +255,7 @@ func eviObject(decoder *json.Decoder) (map[string]json.RawMessage, error) {
 	for decoder.More() {
 		token, err := decoder.Token()
 		name, ok := token.(string)
-		if err != nil || !ok || len(fields) == 11 {
+		if err != nil || !ok || len(fields) == maxFields {
 			return nil, ErrInvalid
 		}
 		if _, duplicate := fields[name]; duplicate {
