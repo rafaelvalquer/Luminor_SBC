@@ -200,4 +200,15 @@ As capturas e respostas NG foram preservadas em `.worktrees/rc2-private-artifact
 
 ## Operação e pendências
 
+Sobre `d066d63`, a bancada offline repetiu os controles AME-CAC e AME-CODECS com os módulos da correção de BYE. A quota de sessão permaneceu independente entre Standard e Optimized. Houve uma única admissão na disputa pela vaga da Optimized, com retry no mesmo relay e readmissão nas duas engines após as liberações. A captura em `.worktrees/rtpengine-planner-source/goal-d066d63-ame-cac-rc2/call.pcap` tem SHA-256 `72cdd8eb432915f7887a4dec6a318f683e1f2bcd9bec8e15f81ce1abbb8aab12`.
+
+Para PCMA ↔ G.729 e PCMU ↔ G.729, cada ponta recebeu 200 pacotes e confirmou o tom esperado nas 20 janelas. Para cada par de codecs, as duas variantes retornaram payloads idênticos. Todos os PCAPs dessa execução tiveram zero perdas.
+
+| Captura sob `.worktrees/rtpengine-planner-source` | SHA-256 |
+| --- | --- |
+| `goal-d066d63-ame-codecs-PCMA/reference/call.pcap` | `85378084255e6fb5529e47b021f7ab6173d1035542e16b6c64ad29c3d383da1f` |
+| `goal-d066d63-ame-codecs-PCMA/optimized/call.pcap` | `1587dada0cd94e45f7f183de68d5f58bd2557d6d8bf2761fd6402944062f8710` |
+| `goal-d066d63-ame-codecs-PCMU/reference/call.pcap` | `8a39b892b5c3e7946a21cb84bb9dcb400563f33934565cb0355b704dee50c38a` |
+| `goal-d066d63-ame-codecs-PCMU/optimized/call.pcap` | `b605536d005910e70b8a3b3f865890945cb44869cd77b82499c26ec83db46156` |
+
 A prova de bancada cobre instalação versionada, carga ELF e controle NG em USERSPACE, encaminhamento PCMA simultâneo em KERNEL sob systemd, afinidade SIP nas chamadas diretas e com retry, e conversões G.711 ↔ G.729. Mantenha o serviço legado até validar a migração e observar a drenagem. A ativação persistente depende ainda dos fluxos SIP restantes, rollback, matriz completa de áudio G.729, SRTP e CAC por recurso. Use a fila exclusiva para homologação funcional na Lightsail e bancada dedicada para capacidade e ISA.

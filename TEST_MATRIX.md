@@ -443,8 +443,8 @@ A seção 41 do plano mestre é a referência para os testes SIP, mídia, roteam
 | Caso | Cenário | Critério | Estado |
 | --- | --- | --- | --- |
 | AME-PATH | SIP Only, Kernel Bridge e Userspace Bridge | Caminho observado corresponde à política, ao tráfego e à disponibilidade efetiva. Bypass padrão permanece desabilitado | PENDING |
-| AME-CODECS | PCMA/PCMU, G.711/G.722, G.711/G.729, G.711/Opus e RTP/SRTP | SDP e áudio confirmam codecs e criptografia. Fallback preserva requisitos | PENDING |
-| AME-CAC | Tráfego misto e saturação seletiva | Reservas atômicas limitam o recurso saturado, preservam chamadas existentes e admitem categorias com capacidade disponível | PENDING |
+| AME-CODECS | PCMA/PCMU, G.711/G.722, G.711/G.729, G.711/Opus e RTP/SRTP | SDP e áudio confirmam codecs e criptografia. Fallback preserva requisitos | PARTIAL · [Repetição G.711/G.729 em userspace](docs/installation/transcoding-rc2.md#operação-e-pendências) |
+| AME-CAC | Tráfego misto e saturação seletiva | Reservas atômicas limitam o recurso saturado, preservam chamadas existentes e admitem categorias com capacidade disponível | PARTIAL · [Repetição das quotas por engine](docs/installation/transcoding-rc2.md#operação-e-pendências) |
 | AME-RENEG | Renegociação, falha, recuperação, BYE, CANCEL e timeout | Caminho e reservas acompanham SDP. Recursos são liberados e motivos registrados | PENDING |
 | AME-OBS | API, CLI, CDR, Call Inspector e Prometheus | Evidência independente confirma os dados por sessão e agregados | PENDING |
 | AME-PERF | Carga externa sustentada e tráfego misto | Registrar CPU, RAM, PPS, CPS, CAPS, jitter, perda, latência, áudio, estabilidade e créditos de CPU | PENDING |
