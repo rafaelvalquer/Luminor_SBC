@@ -39,6 +39,8 @@ O defer NG já projeta e reserva as duas rotas PCMA ↔ G.729 antes de alterar a
 
 A bancada comprovou a troca simétrica de ponte PCMA ↔ PCMU com os mesmos sockets e rollback após cada troca. O próximo incremento prepara uma ponte que passa a transcodificar G.711 ↔ G.729. Generalize o plano em duas pernas e projete o delta de quota antes de publicar handlers e caches. Inclua no commit transacional a tradução de RTCP e a vida útil dos objetos por SSRC. Preserve o checkpoint negativo do caminho geral. [Evidências](TEST_MATRIX.md#rollback-na-publicação-da-direção-rtp)
 
+Sobre `69a0e1f`, as fixtures já exercitam o preparo e o descarte privado do transcoder. A publicação reinicia o sequenciamento do monólogo e deve suceder todas as operações falíveis sob o lock da chamada. O próximo gate integra essa fronteira aos dois candidatos, à reserva de quota, ao SDP e ao recibo NG, com RTP e RTCP durante as falhas. [Preparo privado](docs/development/media-codec-transitions.md#preparo-privado-de-handlers-g711g729)
+
 ## Auditoria de retomada sobre `820dd4a`
 
 O checkpoint auditado é `820dd4a` na branch `feature/luminor-sbc-v0.1`. `origin/main` e a branch remota de trabalho apontavam para o mesmo commit, e o diretório principal estava limpo. Desde a referência histórica `6ab1cc6a`, dez commits integraram a limpeza do BYE antes do ACK, o CANCEL bilateral, o tratamento do ACK prematuro, a falha antes do transporte do re-INVITE, a comparação de revisões do Alpha e as regras de continuidade. O CI de `820dd4a` passou nas duas branches. [CI da branch](https://github.com/rafaelvalquer/Luminor_SBC/actions/runs/49140761526) · [CI da main](https://github.com/rafaelvalquer/Luminor_SBC/actions/runs/49140761979)

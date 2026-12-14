@@ -252,6 +252,86 @@ static void test_handler_route_policy(void) {
 	puts("PASS: RTP route planning kept payload order and propagated player policy");
 }
 
+static void test_unpublished_transcoder(int input_pt, int output_pt) {
+	struct call_monologue origin = { .ssrc_hash = create_ssrc_hash_call() };
+	struct call_media source = { .type_id = MT_AUDIO, .monologue = &origin };
+	struct call_media peer = { .type_id = MT_AUDIO };
+	const uint32_t ssrc = 0x12345678;
+	struct ssrc_entry_call *entry = get_ssrc(ssrc, origin.ssrc_hash);
+	g_assert_nonnull(entry);
+	GHashTable *sequencers = g_hash_table_new_full(g_direct_hash, g_direct_equal, NULL, __seq_free);
+	packet_sequencer_t *sequencer = g_slice_alloc0(sizeof(*sequencer));
+	packet_sequencer_init(sequencer, (GDestroyNotify) __transcode_packet_free);
+	g_hash_table_insert(sequencers, GINT_TO_POINTER(3), sequencer);
+	entry->sequencers = sequencers;
+
+	rtp_payload_type input = *rtp_get_rfc_payload_type(input_pt);
+	rtp_payload_type output = *rtp_get_rfc_payload_type(output_pt);
+	input.ptime = output.ptime = 20;
+	if (input_pt == 18)
+		input.format_parameters = STR_CONST_INIT("annexb=no");
+	if (output_pt == 18)
+		output.format_parameters = STR_CONST_INIT("annexb=no");
+	g_autofree char *key = g_strdup_printf(STR_FORMAT " -> " STR_FORMAT,
+			STR_FMT(&input.encoding_with_params), STR_FMT(&output.encoding_with_params));
+	unsigned int count = g_hash_table_size(rtpe_codec_stats.ht);
+	const struct codec_stats *prior = t_hash_table_lookup(rtpe_codec_stats, key);
+	int prior_handlers = prior ? g_atomic_int_get(&prior->num_transcoders) : 0;
+
+	rtp_payload_type unsupported = output;
+	unsupported.ptime = 40;
+	g_assert_null(codec_transcoder_prepare(&source, &peer, &input, &unsupported));
+	unsupported = output;
+	unsupported.codec_def = codec_find(&input.encoding, MT_AUDIO);
+	g_assert_nonnull(unsupported.codec_def);
+	g_assert_null(codec_transcoder_prepare(&source, &peer, &input, &unsupported));
+	peer.buffer_delay = 10;
+	g_assert_null(codec_transcoder_prepare(&source, &peer, &input, &output));
+	peer.buffer_delay = 0;
+	struct codec_handler *candidate = codec_transcoder_prepare(&source, &peer, &input, &output);
+	g_assert_nonnull(candidate);
+	g_assert_nonnull(candidate->ssrc_hash->precreat);
+	g_assert_null(candidate->stats_entry);
+	g_assert_null(candidate->stats_chain);
+	g_assert_true(candidate->output_handler == candidate);
+	g_assert_true(candidate->sink == &peer);
+	g_assert_true(candidate->media == &source);
+	g_assert_cmpint(candidate->source_pt.payload_type, ==, input_pt);
+	g_assert_cmpint(candidate->dest_pt.payload_type, ==, output_pt);
+	g_assert_true(candidate->source_pt.codec_def == codec_find(&input.encoding, MT_AUDIO));
+	g_assert_true(candidate->dest_pt.codec_def == codec_find(&output.encoding, MT_AUDIO));
+	g_assert_true(entry->sequencers == sequencers);
+	codec_handler_free(&candidate);
+	g_assert_null(candidate);
+	g_assert_true(entry->sequencers == sequencers);
+	g_assert_true(g_hash_table_lookup(sequencers, GINT_TO_POINTER(3)) == sequencer);
+	g_assert_cmpuint(g_hash_table_size(rtpe_codec_stats.ht), ==, count);
+	g_assert_true(t_hash_table_lookup(rtpe_codec_stats, key) == prior);
+	if (prior)
+		g_assert_cmpint(g_atomic_int_get(&prior->num_transcoders), ==, prior_handlers);
+
+	candidate = codec_transcoder_prepare(&source, &peer, &input, &output);
+	g_assert_nonnull(candidate);
+	struct ssrc_entry *prepared_entry = candidate->ssrc_hash->precreat;
+	codec_transcoder_publish(candidate);
+	g_assert_null(entry->sequencers);
+	struct codec_stats *published = candidate->stats_entry;
+	g_assert_nonnull(published);
+	g_assert_true(t_hash_table_lookup(rtpe_codec_stats, key) == published);
+	g_assert_cmpint(g_atomic_int_get(&published->num_transcoders), ==, prior_handlers + 1);
+	g_assert_true(candidate->ssrc_hash->precreat == prepared_entry);
+	entry->sequencers = g_hash_table_new(g_direct_hash, g_direct_equal);
+	GHashTable *successor = entry->sequencers;
+	codec_transcoder_publish(candidate);
+	g_assert_true(entry->sequencers == successor);
+	g_assert_true(candidate->stats_entry == published);
+	g_assert_cmpint(g_atomic_int_get(&published->num_transcoders), ==, prior_handlers + 1);
+	codec_handler_free(&candidate);
+	g_assert_cmpint(g_atomic_int_get(&published->num_transcoders), ==, prior_handlers);
+	obj_put(&entry->h);
+	free_ssrc_hash(&origin.ssrc_hash);
+}
+
 static void test_transcoder_destination(void) {
 	struct call_monologue monologue = {0};
 	struct call_media source = { .type_id = MT_AUDIO, .monologue = &monologue };
@@ -502,6 +582,11 @@ void luminor_test_codec_store_prepare(void) {
 	test_prepared_answer_mapping();
 	test_answer_t38_destination();
 	test_handler_route_policy();
+	test_unpublished_transcoder(8, 18);
+	test_unpublished_transcoder(0, 18);
+	test_unpublished_transcoder(18, 8);
+	test_unpublished_transcoder(18, 0);
+	puts("PASS: staged G.711/G.729 handlers preserved live sequencers and statistics");
 	test_transcoder_destination();
 	test_direction_plan(false);
 	test_direction_plan(true);

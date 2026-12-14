@@ -52,6 +52,7 @@ patch -F0 -p1 < "$repo/engines/rtpengine/patches/12.5.1.31-rollback-deferred-dir
 patch -F0 -p1 < "$repo/engines/rtpengine/patches/12.5.1.31-defer-transcoded-direction.patch"
 patch -F0 -p1 < "$repo/engines/rtpengine/patches/12.5.1.31-defer-pcmu-direction.patch"
 patch -F0 -p1 < "$repo/engines/rtpengine/patches/12.5.1.31-defer-g711-bridge-swap.patch"
+patch -F0 -p1 < "$repo/engines/rtpengine/patches/12.5.1.31-prepare-transcoder-without-publishing.patch"
 if ! make -C daemon -j2 RTPENGINE_VERSION=12.5.1.31 with_transcoding=yes rtpengine > "$out/build.log" 2>&1; then
     tail -n 40 "$out/build.log" >&2
     exit 1
@@ -82,6 +83,7 @@ if [[ ${3:-} == --test-codec-store ]]; then
     grep -Fx 'PASS: synthetic T.38 response retained the player payload and tracker' "$out/test-transcode.log"
     grep -Fx 'PASS: RTP route planning kept payload order and propagated player policy' "$out/test-transcode.log"
     grep -Fx 'PASS: planned Opus destination matched creation, reuse and reset' "$out/test-transcode.log"
+    grep -Fx 'PASS: staged G.711/G.729 handlers preserved live sequencers and statistics' "$out/test-transcode.log"
     grep -Fx 'PASS: detached direction and SDP answer matched installed handlers' "$out/test-transcode.log"
     grep -Fx 'PASS: planned offer and answer matched all four G.711/G.729 conversion directions' "$out/test-transcode.log"
     grep -Fx 'PASS: codec quota preserved atomic acquisition, rollback and concurrent readmission' "$out/test-transcode.log"

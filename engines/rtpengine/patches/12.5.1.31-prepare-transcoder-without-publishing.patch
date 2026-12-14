@@ -1,0 +1,163 @@
+--- a/daemon/codec.c
++++ b/daemon/codec.c
+@@ -460,35 +460,12 @@
+ 		requested->codec_def->format_answer(output, source);
+ }
+ 
+-static bool __make_transcoder_full(struct codec_handler *handler, rtp_payload_type *dest,
+-		GHashTable *output_transcoders, int dtmf_payload_type, bool pcm_dtmf_detect,
+-		int cn_payload_type, int (*packet_decoded)(decoder_t *, AVFrame *, void *, void *),
++/* Only the handler and its private SSRC table are changed here. */
++static void codec_transcoder_init_local(struct codec_handler *handler, const rtp_payload_type *dest,
++		int dtmf_payload_type, bool pcm_dtmf_detect, int cn_payload_type,
++		int (*packet_decoded)(decoder_t *, AVFrame *, void *, void *),
+ 		struct ssrc_entry *(*ssrc_handler_new_func)(void *p))
+ {
+-	if (!codec_def_supported(handler->source_pt.codec_def))
+-		return false;
+-	if (!codec_def_supported(dest->codec_def))
+-		return false;
+-
+-	// Don't reset a handler that already matches the requested transcode.
+-	if (!codec_transcoder_reusable(handler, dest, dtmf_payload_type, pcm_dtmf_detect,
+-				cn_payload_type, packet_decoded))
+-		goto reset;
+-
+-	ilogs(codec, LOG_DEBUG, "Leaving transcode context for " STR_FORMAT "/" STR_FORMAT
+-		" (%i) -> " STR_FORMAT "/" STR_FORMAT " (%i) intact",
+-			STR_FMT(&handler->source_pt.encoding_with_params),
+-			STR_FMT0(&handler->source_pt.format_parameters),
+-			handler->source_pt.payload_type,
+-			STR_FMT(&dest->encoding_with_params),
+-			STR_FMT0(&dest->format_parameters),
+-			dest->payload_type);
+-
+-	goto no_handler_reset;
+-
+-reset:
+-	__handler_shutdown(handler);
+-
+ 	codec_transcoder_destination(&handler->dest_pt, dest, &handler->source_pt);
+ 	handler->handler_func = handler_func_transcode;
+ 	handler->packet_decoded = packet_decoded;
+@@ -512,6 +489,12 @@
+ 			dtmf_payload_type, cn_payload_type);
+ 
+ 	handler->ssrc_hash = create_ssrc_hash_full(ssrc_handler_new_func, handler);
++}
++
++/* Publish only under the call write lock. */
++static void codec_transcoder_register(struct codec_handler *handler, const rtp_payload_type *dest) {
++	if (handler->stats_entry)
++		return;
+ 
+ 	// stats entry
+ 	handler->stats_chain = g_strdup_printf(STR_FORMAT " -> " STR_FORMAT,
+@@ -535,6 +518,92 @@
+ 	g_atomic_int_inc(&stats_entry->num_transcoders);
+ 
+ 	ssrc_hash_foreach(handler->media->monologue->ssrc_hash, __reset_sequencer, NULL);
++}
++
++void codec_transcoder_publish(struct codec_handler *handler) {
++	codec_transcoder_register(handler, &handler->dest_pt);
++}
++
++static int codec_static_voice_pt(const rtp_payload_type *pt) {
++	if (pt->clock_rate != 8000 || pt->channels != 1 || pt->ptime != 20 || pt->codec_opts.len || pt->rtcp_fb.length)
++		return -1;
++	switch (pt->payload_type) {
++		case 8:
++			return !str_cmp(&pt->encoding, "PCMA") && !pt->format_parameters.len ? 8 : -1;
++		case 0:
++			return !str_cmp(&pt->encoding, "PCMU") && !pt->format_parameters.len ? 0 : -1;
++		case 18:
++			return !str_cmp(&pt->encoding, "G729") && !str_cmp(&pt->format_parameters, "annexb=no") ? 18 : -1;
++	}
++	return -1;
++}
++
++/* Media and peer are borrowed under the call write lock. The initial SSRC
++ * entry can be created without the delay, DTX and codec-thread callbacks.
++ */
++struct codec_handler *codec_transcoder_prepare(struct call_media *media, struct call_media *peer,
++		const rtp_payload_type *source, const rtp_payload_type *dest)
++{
++	const int from = codec_static_voice_pt(source), to = codec_static_voice_pt(dest);
++	if ((source->codec_def && source->codec_def != codec_find(&source->encoding, MT_AUDIO))
++			|| (dest->codec_def && dest->codec_def != codec_find(&dest->encoding, MT_AUDIO)))
++		return NULL;
++	if (from < 0 || to < 0 || from == to || (from != 18 && to != 18)
++			|| media->buffer_delay || peer->buffer_delay || rtpe_config.dtx_delay || rtpe_config.codec_num_threads)
++		return NULL;
++
++	rtp_payload_type target = {0};
++	rtp_payload_type_copy(&target, dest);
++	ensure_codec_def(&target, peer);
++	struct codec_handler *handler = __handler_new(source, media, peer);
++	ensure_codec_def(&handler->source_pt, media);
++	if (codec_def_supported(handler->source_pt.codec_def) && codec_def_supported(target.codec_def)) {
++		codec_transcoder_init_local(handler, &target, -1, false, -1,
++				packet_decoded_fifo, __ssrc_handler_transcode_new);
++		/* A missing entry means the backend rejected the requested format. */
++		if (!handler->ssrc_hash->precreat)
++			codec_handler_free(&handler);
++	}
++	else
++		codec_handler_free(&handler);
++	payload_type_clear(&target);
++	return handler;
++}
++
++
++
++static bool __make_transcoder_full(struct codec_handler *handler, rtp_payload_type *dest,
++		GHashTable *output_transcoders, int dtmf_payload_type, bool pcm_dtmf_detect,
++		int cn_payload_type, int (*packet_decoded)(decoder_t *, AVFrame *, void *, void *),
++		struct ssrc_entry *(*ssrc_handler_new_func)(void *p))
++{
++	if (!codec_def_supported(handler->source_pt.codec_def))
++		return false;
++	if (!codec_def_supported(dest->codec_def))
++		return false;
++
++	// Don't reset a handler that already matches the requested transcode.
++	if (!codec_transcoder_reusable(handler, dest, dtmf_payload_type, pcm_dtmf_detect,
++				cn_payload_type, packet_decoded))
++		goto reset;
++
++	ilogs(codec, LOG_DEBUG, "Leaving transcode context for " STR_FORMAT "/" STR_FORMAT
++		" (%i) -> " STR_FORMAT "/" STR_FORMAT " (%i) intact",
++			STR_FMT(&handler->source_pt.encoding_with_params),
++			STR_FMT0(&handler->source_pt.format_parameters),
++			handler->source_pt.payload_type,
++			STR_FMT(&dest->encoding_with_params),
++			STR_FMT0(&dest->format_parameters),
++			dest->payload_type);
++
++	goto no_handler_reset;
++
++reset:
++	__handler_shutdown(handler);
++
++	codec_transcoder_init_local(handler, dest, dtmf_payload_type, pcm_dtmf_detect,
++			cn_payload_type, packet_decoded, ssrc_handler_new_func);
++	codec_transcoder_register(handler, dest);
+ 
+ no_handler_reset:
+ 	__delay_buffer_setup(&handler->delay_buffer, handler, handler->media->call, handler->media->buffer_delay);
+--- a/include/codec.h
++++ b/include/codec.h
+@@ -207,6 +207,12 @@
+ 
+ void ensure_codec_def(rtp_payload_type *pt, struct call_media *media);
+ void codec_handler_free(struct codec_handler **handler);
++/* The caller borrows both media under the call write lock. A detached handler
++ * can be discarded. Publish only after the last recoverable commit step.
++ */
++struct codec_handler *codec_transcoder_prepare(struct call_media *, struct call_media *,
++		const rtp_payload_type *, const rtp_payload_type *);
++void codec_transcoder_publish(struct codec_handler *);
+ __attribute__((nonnull(1, 2)))
+ void __codec_handlers_update(struct call_media *receiver, struct call_media *sink, struct chu_args);
+ void codec_add_dtmf_event(struct codec_ssrc_handler *ch, int code, int level, uint64_t ts, bool injected);
