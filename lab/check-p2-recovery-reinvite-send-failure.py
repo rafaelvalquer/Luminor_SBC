@@ -4,6 +4,7 @@ from contextlib import ExitStack
 import json
 import os
 from pathlib import Path
+import re
 from runpy import run_path
 import select
 import sys
@@ -22,6 +23,24 @@ def wait_marker(log, previous):
             return
         time.sleep(.02)
     raise AssertionError("instrumentation did not reach the send operation")
+
+
+def released_transactions(log, cseq, call_id):
+    deadline = time.monotonic() + 10
+    while True:
+        contents = log.read_text()
+        uas = re.findall(rf"luminor lab tm uas destroy hash=(\d+) label=(\d+) cseq={cseq} refs=(\d+) "
+                         rf"callid={re.escape(call_id)}(?:\s|$)", contents)
+        if uas or time.monotonic() >= deadline:
+            break
+        time.sleep(.05)
+    uac = re.findall(r"luminor lab tm uac buffer freed hash=(\d+) label=(\d+) refs=(\d+) branches=(\d+)", contents)
+    blocked = re.findall(r"luminor lab local send failure hash=(\d+) label=(\d+)", contents)
+    assert len(uas) == len(uac) == 1, (uas, uac)
+    assert blocked == [uac[0][:2]], (blocked, uac)
+    assert uas[0][2:] == ("0",) and uac[0][2:] == ("0", "0"), (uas, uac)
+    assert uas[0][:2] != uac[0][:2]
+    return {"uas": uas[0][:2], "uac": uac[0][:2]}
 
 
 def probe(side):
@@ -66,9 +85,11 @@ def probe(side):
                     status = msg.status
         origin.send_request("ACK", cseq=invite, branch=branch)
         fixture["wait_deletion"]()
+        transactions = released_transactions(log, invite, origin.call_id)
         print(json.dumps({"side": side, "mode": stage, "invite": invite, "bye": bye, "status": status,
                           "addresses": [leg.address for leg in call.legs],
-                          "call_ids": [leg.call_id for leg in call.legs], "sessions_remaining": 0}),
+                          "call_ids": [leg.call_id for leg in call.legs], "transactions": transactions,
+                          "sessions_remaining": 0}),
               flush=True)
 
 
@@ -77,6 +98,9 @@ def audit(directory):
     assert len(rows) == 1 and rows[0]["side"] == side_under_test
     frames = list(rack.read_sip_frames(directory / "signaling-wire.tsv"))
     for row in rows:
+        origin_id = row["call_ids"][row["side"]]
+        verified = released_transactions(directory / "opensips.log", row["invite"], origin_id)
+        assert row["transactions"] == {key: list(pair) for key, pair in verified.items()}
         side = row["side"]
         assert row["status"] == (487 if stage == "before-final" else 503), row
         src, dst = row["addresses"][side], row["addresses"][1 - side]

@@ -48,6 +48,7 @@ patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-validate-rtpengine-notifi
 patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-require-strict-rtp-payload-confirmation.patch"
 patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-reserve-b2b-session.patch"
 patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-ng-codec-transactions.patch"
+patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-release-unpublished-tm-buffer.patch"
 patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-retry-pinned-codec-cleanup.patch"
 patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-defer-b2b-codec-reoffers.patch"
 patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-preserve-invite-on-prack-reply.patch"

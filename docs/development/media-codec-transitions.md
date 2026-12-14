@@ -805,6 +805,27 @@ O builder de bancada usa `LUMINOR_OPENSIPS_RECOVERY_CANDIDATE=1` e `LUMINOR_OPEN
 
 Na Lightsail, os módulos limpos passaram as mesmas seis suítes funcionais, com 28 chamadas em namespaces userspace sob a fila exclusiva. Todas as capturas tiveram zero perdas registradas. A injeção de falha foi verificada na bancada local. Na VM, o SHA-256 do bundle é `22548301910910ab536d61fe0934af75a86af02e09635c81a38e3d19bb9c0af6` e o PCAP do CANCEL tem SHA-256 `1ae42be02657d30b326832dd947f83adec19ab4156d35769b4b092b05ea99121`. Os snapshots IPv4 e IPv6, interfaces, listeners e firewall coincidiram em `b42a3960a807f34f87c2e368d85cb1741cd76193df599e17fc0cec2d899d25a0`. A fila ficou livre e o Alpha respondeu HTTP 200. As evidências ficam em `~/luminor-lab/packages/recovery-local-send`.
 
+### Liberação do buffer TM antes do transporte
+
+O OpenSIPS 3.6.10 monta os campos do diálogo em um buffer compartilhado antes de registrar o primeiro ramo UAC. Se o envio local é bloqueado nessa etapa, a célula chega ao destrutor com zero ramos e o laço existente não libera esse buffer. O patch libera o buffer do ramo zero na destruição da célula local, depois dos callbacks e da limpeza do contexto. A revisão independente verificou o tempo de vida dos cabeçalhos e a exclusão mútua com o laço dos ramos registrados.
+
+Com a injeção de bloqueio existente, quatro chamadas em contêiner registraram a liberação efetiva do buffer no mesmo par hash/label da UAC bloqueada, com zero ramos e zero referências. A UAS do Call-ID e CSeq de ingresso chegou ao destrutor com zero referências, sob identidade própria. Houve `487` para BYE antes do final e `503` depois dele, nas duas direções. As quatro capturas tiveram zero perdas e cada chamada encerrou sem sessões NG. O retorno `-2` da rota local converge para o mesmo descarte por leitura de código e segue sem verificação dinâmica específica.
+
+| PCAP em `.worktrees/rtpengine-planner-source/recovery-tm-refs-v3` | SHA-256 |
+| --- | --- |
+| `before-final-0/call.pcap` | `1b37468829850a581cd97b43b8df3244f6e21eb05573f8ea4e6f09d988f8c51d` |
+| `before-final-1/call.pcap` | `7b42eb60031beba6bc8959762800867cbedf5daba824d7d6c9d126bf2f738863` |
+| `after-final-0/call.pcap` | `9e70fda5566934db9d2245dfce5107638989cd45d5de16c4674860dfb4be1b2a` |
+| `after-final-1/call.pcap` | `19065bfe31ea3132e78d5f80a7513ee5149a7087cf78892695626f39e214d2e6` |
+
+Em contêiner, o candidato sem instrumentação passou 11 chamadas de CANCEL e 6 de BYE ampliado, com zero perdas. Os PCAPs sob `.worktrees/rtpengine-planner-source` são `recovery-tm-buffer-final-bye/call.pcap`, SHA-256 `49c61540c521eae1406904c613bc14362710e6367631535cb9507e264fca5f68`, e `recovery-tm-buffer-final-bye-extended/call.pcap`, SHA-256 `d77780970f54b4bae76c115b8a875c76bdafdbe6619003f7b839eec0f8e63786`.
+
+### Retorno após uma tentativa de transporte SIP
+
+Uma sonda de bancada sobre `820dd4a` executou o envio UDP real do re-INVITE e simulou um retorno negativo após o sucesso de `SEND_BUFFER`. Nas duas direções, o peer recebeu a oferta, respondeu `488` e recebeu ACK. A perna de origem recebeu `488`, cada ponta recebeu os oito pacotes RTP da janela posterior e o BYE encerrou a sessão NG. O PCAP `.worktrees/rtpengine-planner-source/recovery-tm-post-send-udp/call.pcap` tem SHA-256 `50716465f24fc1dd496809f5d7d404ac001281fddec773b3ac2b45e558b2a796` e zero perdas. As sondas locais ficam no diretório `.worktrees/rtpengine-planner-source` sob os nomes `recovery-tm-post-send-instrument.local.py` e `recovery-tm-post-send-fixture.local.py`.
+
+Permanecem pendentes o erro real do transporte, a sobreposição com CANCEL e BYE após tentativa de envio, TLS fixado à conexão e a contabilização de referências TM nessas janelas.
+
 ### Reserva de portas antes de alterar a mídia estabelecida
 
 O patch `12.5.1.31-prepare-reoffer-ports.patch` consulta os mapas RTP sem alterá-los e reserva os sockets necessários antes de aplicar o diálogo NG. O preparo cobre as pernas RTP existentes com família, interface e MIDs estáveis, sem ICE. A decisão de latch, wildcard, correspondência ou substituição usa o mesmo seletor do alocador. A preparação deriva transporte, direção e mux RTCP com as rotinas da aplicação e conserva a ordem do SDP.
@@ -897,3 +918,5 @@ Na confirmação, cada candidato possui codec store, tabela de consulta e fila d
 A referência nativa altera a ponte durante o caminho comum de oferta e resposta. A extensão usa a reescrita de SDP já disponível para adiar a mudança até a confirmação, evitando reaplicar um SDP em caso de erro. Reavalie o patch quando a versão fixada oferecer preparação e confirmação reversíveis com o mesmo contrato NG.
 
 A sonda `lab/check-p2-codec-transitions.py --deferred-bridge-codec-swap` confirmou PT 8 → PT 0 → PT 8, payloads idênticos, RTCP nas duas direções, recusa de resposta incompatível, repetição do recibo e descarte. Com `--bridge-fault-leg 1` ou `2`, em build descartável com `lab/inject-p2-bridge-codec-rollback.py`, o RTP atravessou a recusa NG e a instrumentação confirmou as referências anteriores dos codecs, handlers, cache, SDP, estatísticas e sockets. A repetição da mesma geração concluiu e o teardown deixou zero sessões. Binário normal e build UBSan em `.worktrees/rtpengine-planner-source/goal-93aea8f-bridge-final` e `.worktrees/rtpengine-planner-source/goal-93aea8f-bridge-ubsan-final`. As 18 fixtures nativas e os controles PCMA/PCMU ↔ G.729 passaram. O gate do grafo geral permanece em FAIL.
+
+O pacote Debian de bancada incluiu os cinco módulos com hashes conferidos e o patch do TM. Com os módulos Debian de base, a configuração passou na validação e três chamadas confirmaram recusa, hold, resume e CANCEL real, com RTP e RTCP e zero sessões residuais. O SHA-256 do pacote em `.worktrees/rtpengine-planner-source/recovery-tm-main-package` é `bbd026d8c87a92e093ecf9e0eadacc6027e10763ffdfbb5e04fe703dbce3b7cc`.

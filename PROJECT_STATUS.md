@@ -10,7 +10,7 @@ Sobre `68d6429`, o preparo de SDP passou a incluir uma reoferta com duas seçõe
 
 Sobre `f0f6bf1`, o RTPengine passou a reservar os pares das duas pernas antes de acrescentar uma seção RTP/AVP em interfaces estáveis. Com um único par livre, a recusa preservou a chamada ativa e devolveu a reserva parcial, inclusive com reofertas concorrentes. Depois de liberar a chamada que ocupava o pool, a mesma geração concluiu nos dois sentidos e ambas as seções passaram RTP e RTCP. O rollback após mutação do grafo continua pendente. [Matriz e evidências](TEST_MATRIX.md#reserva-de-portas-para-crescimento-de-seção)
 
-Com o RTPengine de `b18b506`, quatro chamadas do OpenSIPS 3.6.10 de bancada repetiram as liberações observadas da UAC e da UAS após bloqueio local, com zero referências e zero sessões NG. O patch de OpenSIPS continua local. As verificações do retorno da rota local e das falhas após tentativa de transporte seguem abertas. [Capturas e escopo](TEST_MATRIX.md#repetição-do-ensaio-tm-antes-do-transporte)
+Com o RTPengine de `b18b506`, quatro chamadas do OpenSIPS 3.6.10 de bancada repetiram as liberações observadas da UAC e da UAS após bloqueio local, com zero referências e zero sessões NG. O pacote de bancada incluiu a correção e confirmou configuração, RTP, RTCP, CANCEL e limpeza com os módulos extraídos. As verificações do retorno da rota local e das falhas após tentativa de transporte seguem abertas. [Capturas e escopo](TEST_MATRIX.md#repetição-do-ensaio-tm-antes-do-transporte)
 
 O revisor independente da P1 enviou a conferência parcial dos artefatos e teve a conclusão interrompida por uma sinalização automatizada de segurança. A evidência de bancada está registrada, e a revisão independente de integração do patch segue pendente.
 

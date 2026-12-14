@@ -1,0 +1,15 @@
+--- a/modules/tm/h_table.c
++++ b/modules/tm/h_table.c
+@@ -140,6 +140,12 @@
+ 		shm_free_bulk( dead_cell->uas.response.buffer.s );
+ 
+ 	/* UA Clients */
++	/* A local request can stop before registering branch zero. Its
++	 * headers still refer to this buffer during TM destruction callbacks. */
++	if (is_local(dead_cell) && !dead_cell->nr_of_outgoings &&
++			dead_cell->uac[0].request.buffer.s)
++		shm_free_bulk(dead_cell->uac[0].request.buffer.s);
++
+ 	for ( i =0 ; i<dead_cell->nr_of_outgoings;  i++ )
+ 	{
+ 		/* retransmission buffer */
