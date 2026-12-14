@@ -1,0 +1,138 @@
+#!/usr/bin/env bash
+# Run only under the exclusive Lightsail queue on a Debian 13 systemd host.
+set -euo pipefail
+umask 077
+[[ $# == 3 && $EUID == 0 && $(ps -p 1 -o comm=) == systemd ]]
+bundle=$(realpath -e -- "$1")
+prometheus_bin=$(realpath -e -- "$2")
+out=$(realpath -m -- "$3")
+repo=$(cd -- "$(dirname -- "$0")/.." && pwd)
+pg=/usr/lib/postgresql/17/bin
+(cd "$bundle" && sha256sum -c --strict SHA256SUMS)
+mkdir -m 0700 -- "$out"
+work=$(mktemp -d /var/lib/luminor-cdr-lab.XXXXXXXX)
+id=${work##*.}
+ns=cdr-lab-$id
+spool=$ns-spool
+api=$ns-api
+group=$ns
+units=/run/systemd/system
+created_group= created_ns= started_pg=
+cleanup() {
+    local result=$?
+    set +e
+    for unit in "$api" "$spool"; do
+        if [[ -e "$units/$unit.service" ]]; then
+            systemctl stop "$unit.service" || result=1
+            rm -f -- "$units/$unit.service"
+        fi
+    done
+    systemctl daemon-reload || result=1
+    if [[ $started_pg ]]; then
+        in_ns runuser -u postgres -- "$pg/pg_ctl" -D "$work/db" -m fast -w stop || result=1
+    fi
+    if [[ $created_ns ]]; then
+        local pid
+        for pid in $(ip netns pids "$ns"); do
+            if [[ $(readlink "/proc/$pid/exe") == "$prometheus_bin/prometheus" ]]; then
+                kill -TERM "$pid" || true
+                result=1
+            fi
+        done
+        for _ in {1..30}; do
+            [[ -n $(ip netns pids "$ns") ]] || break
+            sleep .1
+        done
+        [[ -z $(ip netns pids "$ns") ]] || result=1
+        ip netns del "$ns" || result=1
+    fi
+    if [[ $created_group ]]; then groupdel "$group" || result=1; fi
+    for dir in "/run/$spool-admission" "/run/$spool-metrics"; do
+        [[ ! -e $dir ]] || result=1
+    done
+    if [[ -d "/var/lib/private/$spool" ]]; then rm -rf -- "/var/lib/private/$spool"; fi
+    if [[ -L "/var/lib/$spool" ]]; then rm -- "/var/lib/$spool"; fi
+    rm -rf -- "$work"
+    exit "$result"
+}
+in_ns() { ip netns exec "$ns" "$@"; }
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+chmod 0755 "$work"
+groupadd --system "$group"
+created_group=1
+ip netns add "$ns"
+created_ns=1
+ip -n "$ns" link set lo up
+[[ $(ip -n "$ns" -o link show | wc -l) == 1 &&
+   -z $(ip -n "$ns" -4 route show default) && -z $(ip -n "$ns" -6 route show default) ]]
+install -d -m0700 -o postgres -g postgres "$work/db"
+install -d -m0755 -o postgres -g postgres "$work/postgres-socket"
+install -m0755 "$bundle/bin/"{luminor-management-api,luminor-cdr-spool,goose} "$work/"
+install -m0644 "$repo/lab/"{check-cdr-spool-systemd,prometheus_ingestion}.py "$work/"
+in_ns runuser -u postgres -- "$pg/initdb" -D "$work/db" --auth-host=trust --auth-local=peer >"$out/initdb.log"
+sed -i '1i local luminor_cdr_lab cdr_lab_writer scram-sha-256' "$work/db/pg_hba.conf"
+in_ns runuser -u postgres -- "$pg/pg_ctl" -D "$work/db" -o "-h 127.0.0.1 -k $work/postgres-socket" -l "$work/db/postgres.log" -w start
+started_pg=1
+export PGHOST=127.0.0.1 PGUSER=postgres PGDATABASE=luminor_cdr_lab
+in_ns "$pg/createdb" "$PGDATABASE"
+in_ns "$work/goose" -dir "$bundle/migrations" postgres 'sslmode=disable' up >"$out/migrations.log" 2>&1
+in_ns "$pg/psql" -Xq -v ON_ERROR_STOP=1 <<'SQL'
+CREATE ROLE cdr_lab_writer LOGIN;
+CREATE ROLE cdr_lab_api LOGIN;
+GRANT USAGE ON SCHEMA luminor TO cdr_lab_writer, cdr_lab_api;
+GRANT SELECT ON luminor.cdr_event TO cdr_lab_writer;
+GRANT SELECT, INSERT ON luminor.commercial_session, luminor.cdr_milestone TO cdr_lab_writer;
+SQL
+writer_password=$(openssl rand -hex 24)
+printf "ALTER ROLE cdr_lab_writer PASSWORD '%s';\n" "$writer_password" |
+    in_ns "$pg/psql" -Xq -v ON_ERROR_STOP=1
+printf 'postgresql://cdr_lab_writer:%s@/%s?host=%s&sslmode=disable\n' \
+    "$writer_password" "$PGDATABASE" "$work/postgres-socket" >"$work/cdr-dsn"
+unset writer_password
+printf 'postgresql://cdr_lab_api@127.0.0.1/%s?sslmode=disable\n' "$PGDATABASE" >"$work/api-dsn"
+openssl rand -hex 32 >"$work/totp"
+{ printf 'luminor-cdr-metrics-'; openssl rand -hex 32; } >"$work/cdr-token"
+printf 'LUMINOR_CDR_NODE=fixture-node\n' >"$work/spool.env"
+sed -e "s|/etc/luminor/sbc/cdr-spool.env|$work/spool.env|g" \
+    -e "s|/etc/luminor/sbc/cdr-postgres-dsn|$work/cdr-dsn|g" \
+    -e "s|/opt/luminor/sbc/bin/luminor-cdr-spool|$work/luminor-cdr-spool|" \
+    -e "s|Group=luminor-cdr-metrics|Group=$group|" \
+    -e "s|luminor-cdr-admission|$spool-admission|g" \
+    -e "s|luminor-cdr-metrics|$spool-metrics|g" \
+    -e "s|^StateDirectory=luminor-cdr-spool|StateDirectory=$spool|" \
+    -e "s|/var/lib/luminor-cdr-spool|/var/lib/$spool|" \
+    -e "/^\[Service\]/a NetworkNamespacePath=/run/netns/$ns" \
+    "$repo/infrastructure/systemd/luminor-sbc-cdr-spool.service" >"$units/$spool.service"
+sed -e '/^Wants=/d' -e '/^After=/d' \
+    -e "s|/opt/luminor/sbc/bin/luminor-management-api|$work/luminor-management-api|" \
+    -e "s|/etc/luminor/sbc/api-db-url|$work/api-dsn|" \
+    -e "s|/etc/luminor/sbc/totp-key|$work/totp|" \
+    -e "s|^SupplementaryGroups=.*|SupplementaryGroups=$group|" \
+    -e "/^\[Service\]/a NetworkNamespacePath=/run/netns/$ns" \
+    -e "/^\[Service\]/a Environment=LUMINOR_SBC_CDR_METRICS_SOCKET=/run/$spool-metrics/metrics.sock" \
+    -e "/^\[Service\]/a LoadCredential=cdr_metrics_token:$work/cdr-token" \
+    "$repo/infrastructure/systemd/luminor-sbc-api.service" >"$units/$api.service"
+systemctl daemon-reload
+systemctl start "$spool.service" "$api.service"
+in_ns python3 "$work/check-cdr-spool-systemd.py" exercise "$prometheus_bin" "$work" "$out" "$spool.service" "$api.service"
+for _ in {1..20}; do
+    count=$(in_ns "$pg/psql" -XAtq -c 'SELECT count(*) FROM luminor.cdr_event')
+    [[ $count == 1 ]] && break
+    sleep .25
+done
+[[ $count == 1 ]]
+in_ns "$pg/psql" -XAtq -c "SELECT encode(payload, 'hex') FROM luminor.cdr_event" >"$out/record.hex"
+python3 - "$out/record.hex" <<'PYTHON'
+import json
+import sys
+from pathlib import Path
+
+raw = bytes.fromhex(Path(sys.argv[1]).read_text())
+record = json.loads(raw)
+assert record["Identity"]["Call"] == "fixture-call"
+assert record["CDR"] == {"fixture": 1}
+PYTHON
+printf 'Persisted CDR events: %s\n' "$count"
+sha256sum "$out/scrape.json"

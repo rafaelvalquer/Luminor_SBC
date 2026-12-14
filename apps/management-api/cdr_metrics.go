@@ -50,11 +50,15 @@ func newCDRMetricsScraper(path string, credential *metricsCredential) (cdrMetric
 		Transport: &http.Transport{
 			DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
 				dir, err := os.Lstat(filepath.Dir(path))
-				if err != nil || !dir.IsDir() || dir.Mode().Perm() != 0700 {
+				if err != nil || (dir.Mode() != os.ModeDir|0700 && dir.Mode() != os.ModeDir|0750) {
 					return nil, errors.New("CDR metrics socket directory is unavailable")
 				}
 				info, err := os.Lstat(path)
-				if err != nil || info.Mode() != os.ModeSocket|0600 {
+				socketMode := os.ModeSocket | 0600
+				if dir.Mode().Perm() == 0750 {
+					socketMode = os.ModeSocket | 0660
+				}
+				if err != nil || info.Mode() != socketMode {
 					return nil, errors.New("CDR metrics socket is unavailable")
 				}
 				return (&net.Dialer{}).DialContext(ctx, "unix", path)

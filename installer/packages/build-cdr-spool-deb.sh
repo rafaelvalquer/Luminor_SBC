@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+# Package a prebuilt Linux amd64 CDR spool and its opt-in systemd unit.
+set -euo pipefail
+[[ $# == 3 && $2 =~ ^[0-9][0-9a-z.+:~\-]*$ ]] || {
+    echo 'Usage: build-cdr-spool-deb.sh LINUX_AMD64_BINARY VERSION OUTPUT_DIRECTORY' >&2
+    exit 2
+}
+binary=$(realpath -e -- "$1")
+version=$2
+out=$(realpath -e -- "$3")
+repo=$(cd -- "$(dirname -- "$0")/../.." && pwd)
+LC_ALL=C readelf -h "$binary" | grep -Eq 'Machine:[[:space:]]+Advanced Micro Devices X86-64'
+stage=$(mktemp -d)
+trap 'rm -rf -- "$stage"' EXIT
+install -d -m0755 "$stage/DEBIAN"
+cat >"$stage/DEBIAN/control" <<EOF
+Package: luminor-sbc-cdr-spool
+Version: $version
+Architecture: amd64
+Maintainer: Luminor SBC
+Depends: systemd
+Description: Luminor SBC durable CDR collector and private metrics socket
+EOF
+install -Dm0755 "$binary" "$stage/opt/luminor/sbc/bin/luminor-cdr-spool"
+install -Dm0644 "$repo/infrastructure/systemd/luminor-sbc-cdr-spool.service" \
+    "$stage/usr/lib/systemd/system/luminor-sbc-cdr-spool.service"
+install -Dm0644 "$repo/infrastructure/sysusers/luminor-sbc-cdr.conf" \
+    "$stage/usr/lib/sysusers.d/luminor-sbc-cdr.conf"
+install -Dm0644 "$repo/infrastructure/systemd/luminor-sbc-cdr-metrics.conf" \
+    "$stage/usr/share/luminor/sbc/luminor-sbc-cdr-metrics.conf"
+install -Dm0644 "$repo/database/migrations/00008_cdr_spool.sql" \
+    "$stage/usr/share/luminor/sbc/migrations/00008_cdr_spool.sql"
+cat >"$stage/DEBIAN/postinst" <<'POSTINST'
+#!/bin/sh
+set -eu
+if [ "$1" = configure ]; then
+    systemd-sysusers /usr/lib/sysusers.d/luminor-sbc-cdr.conf
+fi
+POSTINST
+chmod 0755 "$stage/DEBIAN/postinst"
+dpkg-deb --root-owner-group --build "$stage" "$out/luminor-sbc-cdr-spool_${version}_amd64.deb"

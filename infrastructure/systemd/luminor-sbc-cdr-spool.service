@@ -1,0 +1,31 @@
+[Unit]
+Description=Luminor SBC durable CDR spool
+After=network.target
+ConditionPathExists=/etc/luminor/sbc/cdr-spool.env
+ConditionPathExists=/etc/luminor/sbc/cdr-postgres-dsn
+
+[Service]
+Type=exec
+DynamicUser=yes
+Group=luminor-cdr-metrics
+EnvironmentFile=/etc/luminor/sbc/cdr-spool.env
+LoadCredential=cdr-postgres-dsn:/etc/luminor/sbc/cdr-postgres-dsn
+RuntimeDirectory=luminor-cdr-admission luminor-cdr-metrics
+RuntimeDirectoryMode=0700
+StateDirectory=luminor-cdr-spool
+StateDirectoryMode=0700
+ExecStart=/opt/luminor/sbc/bin/luminor-cdr-spool --node ${LUMINOR_CDR_NODE} --state-dir /var/lib/luminor-cdr-spool --admission-socket /run/luminor-cdr-admission/events.sock --metrics-socket /run/luminor-cdr-metrics/metrics.sock
+Restart=on-failure
+RestartSec=3s
+TimeoutStopSec=30s
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+RestrictAddressFamilies=AF_UNIX
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

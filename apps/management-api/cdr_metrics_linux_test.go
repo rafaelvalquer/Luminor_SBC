@@ -158,7 +158,21 @@ func TestCDRMetricsSocketAuthorizationAndSnapshot(t *testing.T) {
 	if err := os.Chmod(path, 0660); err != nil {
 		t.Fatal(err)
 	}
-	assertUnavailable("socket mode")
+	assertUnavailable("group socket with private directory")
+	if err := os.Chmod(dir, 0750); err != nil {
+		t.Fatal(err)
+	}
+	if response := get(route, token); response.Code != http.StatusOK {
+		t.Fatalf("group socket: unexpected HTTP %d", response.Code)
+	}
+	if err := os.Chmod(dir, 0770); err != nil {
+		t.Fatal(err)
+	}
+	assertUnavailable("group-writable directory")
+	if err := os.Chmod(dir, 0755); err != nil {
+		t.Fatal(err)
+	}
+	assertUnavailable("public directory")
 	if err := listener.Close(); err != nil {
 		t.Fatal(err)
 	}
