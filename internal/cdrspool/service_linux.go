@@ -8,8 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"net"
-	"net/http"
 	"os"
 	"path/filepath"
 	"time"
@@ -72,14 +70,6 @@ func Run(ctx context.Context, config ServiceConfig, sink Sink) (result error) {
 		result = errors.Join(result, supervisor.shutdown(stop), waitAdmission(stop, replayDone))
 	}()
 
-	var server *http.Server
-	var listener *net.UnixListener
-	if config.MetricsSocket != "" {
-		server, listener, err = supervisor.metricsEndpoint(config.MetricsSocket, true)
-		if err != nil {
-			return err
-		}
-	}
 	ended := make(chan error, 3)
 	if config.EVI != (EVIConfig{}) {
 		receiver, err := listenEVI(ctx, config.EVI.Socket, config.EVI.PublisherUID, config.EVI.WriterGID)
@@ -110,7 +100,7 @@ func Run(ctx context.Context, config ServiceConfig, sink Sink) (result error) {
 		go func() {
 			defer close(journalDone)
 			replayJournal(journalCtx, config.EVI.Journal, config.StateDir, config.Node,
-				config.EVI.PublisherUID, cursor, supervisor.spool)
+				config.EVI.PublisherUID, config.EVI.WriterGID, cursor, supervisor.spool)
 		}()
 		defer func() {
 			stopJournal()
@@ -119,7 +109,12 @@ func Run(ctx context.Context, config ServiceConfig, sink Sink) (result error) {
 			result = errors.Join(result, waitAdmission(stop, journalDone))
 		}()
 	}
-	if server != nil {
+	if config.MetricsSocket != "" {
+		server, listener, err := supervisor.metricsEndpoint(config.MetricsSocket, true)
+		if err != nil {
+			return err
+		}
+		defer listener.Close()
 		go func() { ended <- server.Serve(listener) }()
 		defer func() {
 			stop, done := context.WithTimeout(context.Background(), stopDeadline)

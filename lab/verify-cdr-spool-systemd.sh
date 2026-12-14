@@ -128,9 +128,12 @@ if [[ $evi_mode == 1 ]]; then
     evi_gid=$(getent group "$evi_group" | cut -d: -f3)
     [[ $evi_uid =~ ^[0-9]+$ && $evi_gid =~ ^[0-9]+$ ]]
     evi_socket=/run/$spool-evi/events.sock
+    evi_journal=$work/evi-journal/events
+    install -d -m0750 -o "$evi_uid" -g "$evi_gid" "$work/evi-journal"
+    install -m0640 -o "$evi_uid" -g "$evi_gid" /dev/null "$evi_journal"
     sed -i -e 's/\r$//' -e "/^RuntimeDirectory=/s|$| $spool-evi|" \
         -e "/^\[Service\]/a SupplementaryGroups=$evi_group" \
-        -e "/^ExecStart=/s|$| --evi-socket $evi_socket --evi-uid $evi_uid --evi-gid $evi_gid|" \
+        -e "/^ExecStart=/s|$| --evi-socket $evi_socket --evi-uid $evi_uid --evi-gid $evi_gid --evi-journal $evi_journal|" \
         "$units/$spool.service"
     in_ns "$pg/psql" -Xq -v ON_ERROR_STOP=1 -c 'GRANT INSERT ON luminor.cdr_event TO cdr_lab_writer'
 fi
@@ -146,7 +149,7 @@ if [[ $evi_mode == 1 ]]; then
         tail -n 8 "$out/spool-start.log"
         exit 1
     fi
-    in_ns bash "$repo/lab/run-cdr-evi-in-lab.sh" "$work" "$evi_socket" "$evi_group" "$out"
+    in_ns bash "$repo/lab/run-cdr-evi-in-lab.sh" "$work" "$evi_socket" "$evi_group" "$out" "$evi_journal" "$spool.service"
     exit
 fi
 in_ns python3 "$work/check-cdr-spool-systemd.py" exercise "$prometheus_bin" "$work" "$out" "$spool.service" "$api.service"

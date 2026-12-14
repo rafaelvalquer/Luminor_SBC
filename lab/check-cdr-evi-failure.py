@@ -26,6 +26,14 @@ with ExitStack() as stack:
         primary.send_reply(first, "503 Service Unavailable")
         expect(primary.sip, "ACK", cseq=first.fields["cseq"].replace("INVITE", "ACK"))
         second = sip["forwarded_invite"](caller, alternate)
+        if sys.argv[1] == "failover-exhausted":
+            alternate.send_reply(second, "480 Temporarily Unavailable")
+            expect(alternate.sip, "ACK", cseq=second.fields["cseq"].replace("INVITE", "ACK"))
+            response = expect(caller.sip, "SIP/2.0", cseq=f"{seq} INVITE", status=480)
+            caller.destination = response.fields["to"]
+            caller.send_request("ACK", cseq=seq, branch=branch)
+            print(json.dumps({"primary": 503, "alternate": 480, "final": 480}))
+            sys.exit(0)
         alternate.call_id = second.fields["call-id"]
         alternate.origin = second.fields["to"] + ";tag=" + alternate.local_tag
         alternate.destination = second.fields["from"]

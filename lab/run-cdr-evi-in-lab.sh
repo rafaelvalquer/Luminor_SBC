@@ -2,21 +2,25 @@
 # Invoked by verify-cdr-spool-systemd.sh inside its private network and database.
 set -euo pipefail
 umask 077
-[[ $# == 4 ]]
+[[ $# == 6 ]]
 work=$1
 socket=$2
 group=$3
 out=$4
+journal=$5
+spool_unit=$6
 repo=$(cd "$(dirname "$0")/.." && pwd)
 pg=/usr/lib/postgresql/17/bin
 engine=$(command -v rtpengine)
 generation=$(openssl rand -hex 16)
 scenario=${LUMINOR_LAB_CDR_SCENARIO:-success}
 case $scenario in
-    success) expected_events=6; expected_sessions=2 ;;
-    no-200) expected_events=1; expected_sessions=1 ;;
-    failover) expected_events=3; expected_sessions=1 ;;
+    success) expected_events=10; expected_sessions=2 ;;
+    no-200) expected_events=4; expected_sessions=1 ;;
+    failover) expected_events=7; expected_sessions=1 ;;
+    failover-exhausted) expected_events=6; expected_sessions=1 ;;
     missing-socket) socket="$work/missing-evi.sock"; expected_events=0; expected_sessions=0 ;;
+    recover) socket="$work/missing-evi.sock"; expected_events=5; expected_sessions=1 ;;
     *) exit 2 ;;
 esac
 python3 - "$repo/engines/opensips/templates/p1-trunks.example.json" "$work/trunks.json" "$scenario" <<'PYTHON'
@@ -27,7 +31,7 @@ from pathlib import Path
 profile = json.loads(Path(sys.argv[1]).read_text())
 # Both synthetic DIDs use one egress, with distinct dialog identities.
 profile["routes"][1]["outbound"] = "operator_a"
-if sys.argv[3] == "failover":
+if sys.argv[3] in ("failover", "failover-exhausted"):
     profile["route_groups"] = {"operators": {
         "strategy": "least_cost", "currency": "BRL",
         "members": [
@@ -39,8 +43,12 @@ if sys.argv[3] == "failover":
     profile["routes"][0] = {"inbound": "pbx", "number": "7000", "route_group": "operators"}
 Path(sys.argv[2]).write_text(json.dumps(profile))
 PYTHON
+journal_arg=()
+if [[ $scenario != missing-socket ]]; then
+    journal_arg=(--cdr-journal "$journal")
+fi
 python3 -B "$repo/engines/opensips/compile-trunks.py" "$work/trunks.json" --out "$work/opensips-evi.cfg" \
-    --cdr-socket "$socket" --cdr-node fixture-node --cdr-generation "$generation"
+    --cdr-socket "$socket" --cdr-node fixture-node --cdr-generation "$generation" "${journal_arg[@]}"
 modules=$work/opensips-modules
 mkdir -m 0755 "$modules"
 for dir in /usr/lib/x86_64-linux-gnu/opensips/modules /usr/lib/luminor/sbc/opensips/modules; do
@@ -49,10 +57,22 @@ for dir in /usr/lib/x86_64-linux-gnu/opensips/modules /usr/lib/luminor/sbc/opens
     done
 done
 test -L "$modules/rtp_relay.so"
-sha256sum "$modules/"{b2b_logic,b2b_entities,rtp_relay,rtpengine,event_datagram}.so >"$out/opensips-modules.sha256"
+sha256sum "$modules/"{b2b_logic,b2b_entities,rtp_relay,rtpengine,event_datagram,event_flatstore}.so >"$out/opensips-modules.sha256"
 sed -i "1i mpath=\"$modules/\"" "$work/opensips-evi.cfg"
 chmod 0644 "$work/opensips-evi.cfg"
+if [[ $scenario == recover ]]; then
+    [[ $spool_unit == cdr-lab-*-spool.service ]]
+    ns_path=$(systemctl show "$spool_unit" --property=NetworkNamespacePath --value)
+    [[ $ns_path == /run/netns/cdr-* &&
+        $(stat -Lc %i "$ns_path") == "$(stat -Lc %i /proc/self/ns/net)" ]]
+    systemctl stop "$spool_unit"
+fi
 bash "$repo/lab/verify-opensips-cdr-source.sh" "$work/opensips-evi.cfg" "$group" "$out/calls" "$engine" "$scenario"
+if [[ $scenario == recover ]]; then
+    [[ $("$pg/psql" -XAtq -c 'SELECT count(*) FROM luminor.cdr_event') == 0 ]]
+    [[ -s $journal ]]
+    systemctl start "$spool_unit"
+fi
 for _ in {1..40}; do
     count=$("$pg/psql" -XAtq -c 'SELECT count(*) FROM luminor.cdr_milestone')
     [[ $count == "$expected_events" ]] && break
@@ -86,17 +106,61 @@ for digest, rows in groupby(report["milestones"], key=lambda item: item["logical
     records = list(rows)
     assert re.fullmatch("[a-f0-9]{64}", digest)
     assert all(row["node"] == "fixture-node" for row in records)
+    session = [row for row in records if row["attempt"] == 0]
+    attempts = [row for row in records if row["attempt"] > 0]
+    projected = lambda rows: [(row["phase"], row["producer_sequence"], row["sip_response"]) for row in rows]
     expected = [("cdr.started", 1, None)]
-    if scenario != "no-200":
+    if scenario in ("no-200", "failover-exhausted"):
+        final_status = 486 if scenario == "no-200" else 480
+        expected += [("cdr.ended", 3, final_status)]
+    else:
         expected += [("cdr.answered", 2, 200), ("cdr.ended", 3, 200)]
-    assert [(row["phase"], row["producer_sequence"], row["sip_response"]) for row in records] == expected
-    times = [row["observed_us"] for row in records]
+    assert projected(session) == expected, (scenario, records)
+    statuses = {
+        "no-200": (486,),
+        "failover": (503, 200),
+        "failover-exhausted": (503, 480),
+    }.get(scenario, (200,))
+    assert all(row["leg"] == "egress" for row in attempts)
+    assert projected(attempts) == [
+        event
+        for index, status in enumerate(statuses, 1)
+        for event in (("cdr.started", index * 2 + 2, None), ("cdr.ended", index * 2 + 3, status))
+    ], (scenario, records)
+    times = [row["observed_us"] for row in session]
     assert times == sorted(times)
 print(f"PASS: {scenario}, verified {report['events']} events and {report['sessions']} sessions")
 PYTHON
-if [[ $scenario == missing-socket ]]; then
+if [[ $scenario == missing-socket || $scenario == recover ]]; then
     grep -F 'Cannot raise datagram event due to 2:No such file or directory' "$out/calls/opensips.log" >"$out/evi-delivery.log"
-    [[ $(wc -l <"$out/evi-delivery.log") == 3 ]]
+    [[ $(wc -l <"$out/evi-delivery.log") == 5 ]]
+fi
+if [[ $scenario != missing-socket ]]; then
+    cursor=/var/lib/${spool_unit%.service}/.evi-journal-cursor
+    [[ $spool_unit == cdr-lab-*-spool.service ]]
+    for _ in {1..40}; do
+        if [[ -f $cursor ]] && python3 - "$cursor" "$journal" 2>/dev/null <<'PYTHON'
+import json
+import sys
+from pathlib import Path
+
+cursor, journal = map(Path, sys.argv[1:])
+assert json.loads(cursor.read_text())["Offset"] == journal.stat().st_size
+PYTHON
+        then
+            break
+        fi
+        sleep .25
+    done
+    [[ $(stat -c %s "$journal") -gt 0 ]]
+    python3 -c 'import json,os,sys; assert json.load(open(sys.argv[1]))["Offset"] == os.stat(sys.argv[2]).st_size' "$cursor" "$journal"
+    sha256sum "$journal" | awk '{print $1}' >"$out/journal.sha256"
 fi
 find "$out/calls" -name call.pcap -exec sha256sum {} +
+if [[ $scenario == recover ]]; then
+    systemctl restart "$spool_unit"
+    sleep 2
+    [[ $("$pg/psql" -XAtq -c 'SELECT count(*) FROM luminor.cdr_event') == "$expected_events" ]]
+    printf 'PASS: restart retained %s unique CDR events\n' "$expected_events"
+fi
 sha256sum "$out/cdr.json"

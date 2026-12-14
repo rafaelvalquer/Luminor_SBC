@@ -31,7 +31,7 @@ func TestJournalReplayKeepsUnconfirmedAndPartialRows(t *testing.T) {
 	var cursor journalCursor
 	unavailable := errors.New("spool unavailable")
 	replay := func(put func(Event) error) error {
-		return importJournal(context.Background(), path, state, "fixture-node", uint32(os.Geteuid()), &cursor, put)
+		return importJournal(context.Background(), path, state, "fixture-node", uint32(os.Geteuid()), uint32(os.Getegid()), &cursor, put)
 	}
 	if err := replay(func(Event) error { return unavailable }); !errors.Is(err, unavailable) || cursor.Offset != 0 {
 		t.Fatalf("failure advanced cursor: %+v, err = %v", cursor, err)

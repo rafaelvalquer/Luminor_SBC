@@ -104,12 +104,12 @@ func parseJournalLine(line []byte, node string) (Event, error) {
 	return parseEVINotification(raw, node)
 }
 
-func importJournal(ctx context.Context, path, state, node string, uid uint32, cursor *journalCursor, put func(Event) error) error {
+func importJournal(ctx context.Context, path, state, node string, uid, gid uint32, cursor *journalCursor, put func(Event) error) error {
 	parent, err := os.Lstat(filepath.Dir(path))
 	if err != nil {
 		return err
 	}
-	if !parent.IsDir() || parent.Mode().Perm() != 0750 || parent.Sys().(*syscall.Stat_t).Uid != uid {
+	if !parent.IsDir() || parent.Mode().Perm() != 0750 || parent.Sys().(*syscall.Stat_t).Uid != uid || parent.Sys().(*syscall.Stat_t).Gid != gid {
 		return ErrInvalid
 	}
 	file, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
@@ -125,7 +125,7 @@ func importJournal(ctx context.Context, path, state, node string, uid uint32, cu
 		return err
 	}
 	stat := info.Sys().(*syscall.Stat_t)
-	if info.Mode() != 0640 || stat.Uid != uid || info.Size() < cursor.Offset ||
+	if info.Mode() != 0640 || stat.Uid != uid || stat.Gid != gid || info.Size() < cursor.Offset ||
 		(cursor.Inode != 0 && (cursor.Inode != stat.Ino || cursor.Device != stat.Dev)) {
 		return ErrInvalid
 	}
@@ -160,12 +160,12 @@ func importJournal(ctx context.Context, path, state, node string, uid uint32, cu
 	return nil
 }
 
-func replayJournal(ctx context.Context, path, state, node string, uid uint32, cursor journalCursor, spool *Spool) {
+func replayJournal(ctx context.Context, path, state, node string, uid, gid uint32, cursor journalCursor, spool *Spool) {
 	ticker := time.NewTicker(time.Second)
 	defer ticker.Stop()
 	failed := false
 	for ctx.Err() == nil {
-		err := importJournal(ctx, path, state, node, uid, &cursor, spool.Put)
+		err := importJournal(ctx, path, state, node, uid, gid, &cursor, spool.Put)
 		if err != nil && !failed {
 			slog.Warn("CDR journal replay paused; cursor retained")
 		} else if err == nil && failed {

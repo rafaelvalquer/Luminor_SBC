@@ -308,6 +308,35 @@ Ao apontar a engine para um socket EVI ausente, a chamada entregou 200 pacotes P
 | `failover` | `11aba1bc9d8f31780f9fa678ed5989ab2113a9d27b9beff60f47a802cba56bd0` |
 | `missing-socket` | `f23618c43949b25e365b4cb53bc1a91abe0449053bafcaa4411a484f04084993` |
 
+### Causa final, tentativas e recuperação pela fonte
+
+O perfil CDR opt-in usa sequências 1, 2 e 3 para início, atendimento e fim comercial. O CDR grava a resposta SIP final observada. Cada tentativa de saída ganha identidade própria com `leg=egress` e índice iniciado em 1. O início usa a sequência `2n+2` e a resposta final usa `2n+3`. Uma tentativa sem resposta final observada preserva somente o início. A projeção continua no esquema existente e conserva eventos legados.
+
+Para validar o replay, provisione um diretório permanente exclusivo com modo `0750` e um arquivo regular de modo `0640`. Ambos pertencem ao UID do OpenSIPS e ao GID dedicado de entrega. Renderize o perfil com `--cdr-journal` e configure o mesmo caminho em `LUMINOR_CDR_EVI_JOURNAL` do spool, com acesso de leitura pelo grupo. O OpenSIPS escreve o evento estruturado no journal antes de tentar o datagrama Unix. Os dois caminhos compartilham identidade, conteúdo e timestamp. O leitor só avança o cursor depois que o spool confirma a persistência local. O PostgreSQL deduplica pelos mesmos identificadores.
+
+O journal fica em modo append-only durante a execução. A prova cobre indisponibilidade do spool com o arquivo de origem preservado. Falhas de gravação na fonte, disco cheio, perda de energia antes da persistência no host, rotação, retenção e aferição do custo de I/O continuam pendentes. A opção permanece desabilitada por padrão. Mantenha espaço reservado nos ensaios e preserve o journal com o cursor. A rotação exige parar o emissor, drenar antes da troca e tratar journal e cursor em conjunto. `copytruncate` pode invalidar o offset silenciosamente e fica fora do procedimento.
+
+Para voltar a um binário anterior a este formato, pare a unidade do spool e arquive `.evi-journal-cursor` fora do `StateDirectory`, junto da cópia preservada do journal. Remova a configuração de replay do serviço anterior e preserve os eventos `.cdr`. Ao restaurar o candidato, recoloque o cursor somente com o mesmo arquivo de origem ou reimporte o journal preservado desde o começo, com deduplicação no banco.
+
+
+Na Lightsail Debian 13 amd64, OpenSIPS 3.6.10 com módulos lab18.1, RTPengine e PostgreSQL 17 passaram seis cenários sob a fila exclusiva, em namespaces descartáveis. O pacote está em `~/luminor-lab/packages/p7-cdr-journal-ea48fa9`. O manifesto verificou `source.tar` (`fe5246aba4c9e0c66474f01777bea3ff8bdc8bf49073d0b40a45741c7e3ead2b`) e `bundle.tar` (`6372d49384354957e1fe584dae6cfa77f6f8ec422e2a0a1431589c4ece079992`). Os seis snapshots de rede, firewall e grupos conferiram, a fila foi liberada e o Alpha respondeu HTTP 200. A lista NG terminou vazia em todos os cenários.
+
+| Cenário | Resultado no PostgreSQL | SHA-256 de `verified/cdr.json` |
+| --- | --- | --- |
+| `no-200` | Uma sessão, quatro eventos, causa 486 na sessão e na primeira tentativa | `296c164e858b7faad21732a55f61ac0700c38cdee93559eaf126dc5f688aad66` |
+| `failover` | Uma sessão, sete eventos, tentativas 503 e 200 e fim comercial 200 | `3efa9bf1a8e6d102ba723a409072d07a913a8e4518fe2bb4a00a13da1f6104ae` |
+| `failover-exhausted` | Uma sessão, seis eventos, tentativas 503 e 480, causa comercial 480 sem atendimento | `d8194613d4cd52df339aa4027b9b4cdb83e0618743002e1c0ae6e346b087d780` |
+| `recover` | Uma sessão, cinco eventos recuperados após cinco falhas EVI e zero registros com o spool parado. Um novo restart preservou cinco eventos únicos | `5fe36334c7a7e1ffc6b18b5e64f4a861429b03af3e3ada53bd7ec8d2918e6fc7` |
+| `success` | Duas sessões e dez eventos com socket e journal ativos | `011bcebc95540aff93aa38b8d149b62ed34abc4bd56709f3bf5b8feaed63baae` |
+| `missing-socket` | Controle sem journal, cinco falhas EVI, zero eventos | `f23618c43949b25e365b4cb53bc1a91abe0449053bafcaa4411a484f04084993` |
+
+A chamada de recuperação entregou 200 pacotes PCMA por ponta, sem lacunas ou duplicatas. Os tons de 880 Hz e 440 Hz passaram em 20 de 20 janelas. O cursor chegou ao fim do journal e o SHA-256 do arquivo foi `c10e7c0111a4cd1f5cc60f8030b95702f938510a96499080e2a2d223e10c34cd`. O primeiro acesso SSH expirou. A nova tentativa conectou e a bateria final terminou com código 0.
+
+QG1/QG2/QG9 tiveram revisão do contrato, da ordenação de persistência e da compatibilidade sem migração. Para QG3/QG5/QG8, o contêiner offline exerceu quatro chamadas com Call-ID e CSeq repetidos em dois pares, quatro renegociações recusadas e BYE pelas duas pernas. Houve 20 marcos no socket e 20 no journal, com zero sessões NG. Go test, vet e race passaram. O teste PostgreSQL 17 cobriu a entrega fora de ordem e a deduplicação. QG4 cobriu a vida útil do listener e do leitor Go, sem alteração de código C. Para QG6, o leitor confere tipo, UID, GID e modo do journal e o teste usa apenas interfaces isoladas. QG10 teve revisão independente do replay e da fonte SIP, e artefatos com hashes. QG7 mantém comparação de I/O, latência e retenção da fonte pendentes antes de ativação contínua.
+
+Próximo checkpoint P7: validar o `408` sintetizado pelo TM quando o UAS fica silencioso, em rota direta e com failover. O observador de respostas de rede não cobre esse caso na rota direta. Reproduzir também BYE com resposta 481 nos dois sentidos, pois o B2BUA pode encerrar o diálogo sem emitir fim comercial pelo observador atual. Validar depois limites, rotação, rollback e métricas de atraso do journal antes da operação persistente. SIP Ladder, Call Inspector, QoS e exportação seguem no backlog da fase. [Módulo event_flatstore](https://docs.opensips.org/manual/3-6/modules/event_flatstore/)
+
+
 ## Adaptive Media Engine
 
 | Fase | Incremento |

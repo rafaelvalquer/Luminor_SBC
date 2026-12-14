@@ -52,7 +52,7 @@ for _ in {1..40}; do
 done
 ss -Hlun 'sport = :5060' | grep -Fq '192.168.56.20:5060'
 case $scenario in
-    no-200|failover)
+    no-200|failover|failover-exhausted)
         tcpdump --immediate-mode -ni lo -U -w "$out/call.pcap" 'udp port 5060' >"$out/tcpdump.log" 2>&1 &
         capture=$!
         sleep .2
@@ -61,7 +61,7 @@ case $scenario in
         wait "$capture"
         capture=
         ;;
-    success|missing-socket)
+    success|missing-socket|recover)
         numbers=(7000)
         if [[ $scenario == success ]]; then numbers+=(7001); fi
         for number in "${numbers[@]}"; do
