@@ -95,6 +95,7 @@ export class APIError extends Error {
         403: "Seu papel não tem permissão para esta operação.",
         404: "O registro solicitado não foi encontrado.",
         409: "A revisão diverge da configuração compilada.",
+        410: "Esta captura expirou pela política de retenção.",
         422: "A API rejeitou os dados informados.",
         429: "Aguarde um instante antes de tentar novamente.",
         503: "O serviço solicitado está indisponível.",

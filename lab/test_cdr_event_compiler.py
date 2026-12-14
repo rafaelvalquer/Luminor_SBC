@@ -37,6 +37,23 @@ class CDRCompilerTests(unittest.TestCase):
         self.assertEqual(candidate.count('loadmodule "cfgutils.so"'), 1)
         self.assertEqual(candidate.count("local_route {"), 1)
         self.assertIn('t_on_reply("luminor_cdr_reply")', candidate)
+        self.assertNotIn('loadmodule "tracer.so"', candidate)
+
+    def test_sip_ladder_requires_cdr_and_a_configured_ingress(self):
+        for options in (["--sip-ladder-trunk", "pbx"], [*OPTIONS, "--sip-ladder-trunk", "operator_a"],
+                        [*OPTIONS, "--sip-ladder-trunk", "missing"]):
+            result, artifact = self.compile(options)
+            self.assertNotEqual(result.returncode, 0, result.stderr)
+            self.assertIsNone(artifact)
+
+    def test_sip_ladder_shares_identity_without_suppressing_the_first_cdr(self):
+        result, config = self.compile([*OPTIONS, "--sip-ladder-trunk", "pbx", "--sip-ladder-trunk", "pbx"])
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(config.count("socket=hep_udp:127.0.0.1:9061"), 1)
+        self.assertEqual(config.count('trace("luminor_ladder", "b", "sip", , , $var(ladder_correlation))'), 1)
+        self.assertLess(config.index("# END destination policy"), config.index("$b2b_logic.ctx(ladder_call) ="))
+        self.assertLess(config.index("$b2b_logic.ctx(ladder_call) ="), config.index('b2b_init_request("top hiding")'))
+        self.assertRegex(config, r'(?s)\$var\(cdr_call\) == NULL\).*?\$var\(cdr_call\) = \$b2b_logic.ctx\(ladder_call\);.*?cdr\.started')
 
     def test_journal_precedes_the_datagram_and_requires_distinct_local_path(self):
         result, artifact = self.compile([*OPTIONS, "--cdr-journal", "/var/lib/luminor/cdr.log"])

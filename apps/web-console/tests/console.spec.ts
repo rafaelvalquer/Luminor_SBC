@@ -9,6 +9,7 @@ async function simulateAPI(page: Page, settings: {
   headerPreview?: (route: Route) => Promise<void>;
   revisions?: Revision[];
   compare?: (route: Route) => Promise<void>;
+  sipTrace?: (route: Route) => Promise<void>;
 } = {}) {
   const role = settings.role ?? "admin";
   await page.route("**/api/v1/**", async (route) => {
@@ -26,6 +27,7 @@ async function simulateAPI(page: Page, settings: {
       } });
     }
     expect(request.headers().authorization).toBe(`Bearer ${token}`);
+    if (path.startsWith("/api/v1/sip-traces") && settings.sipTrace) return settings.sipTrace(route);
     if (path === "/api/v1/system/status") return route.fulfill({ json: {
       healthy: true,
       units: [
@@ -90,6 +92,33 @@ async function simulateAPI(page: Page, settings: {
     return route.fulfill({ status: 404 });
   });
 }
+
+test("SIP Ladder mostra a sequência por perna e sinaliza retenção expirada", async ({ page }) => {
+  const trace = { id: "a".repeat(64), node: "lab", first_us: 1797253200000000, partial: true };
+  let expired = false;
+  await simulateAPI(page, { sipTrace: async (route) => {
+    if (new URL(route.request().url()).pathname.endsWith("/sip-traces")) {
+      return route.fulfill({ json: { traces: [trace], next: "" } });
+    }
+    if (expired) return route.fulfill({ status: 410 });
+    return route.fulfill({ json: { trace, next: "", milestones: [], messages: [
+      { id: "1", observed_us: trace.first_us, leg: "ingress", direction: "in", attempt: null, method: "INVITE", cseq: 1, status: null },
+      { id: "2", observed_us: trace.first_us + 1000, leg: "egress", direction: "in", attempt: 1, method: "INVITE", cseq: 1, status: 503 },
+      { id: "3", observed_us: trace.first_us + 2000, leg: "egress", direction: "in", attempt: 2, method: "INVITE", cseq: 1, status: 200 },
+    ] } });
+  } });
+  await page.goto("/");
+  await signIn(page);
+  await page.getByRole("button", { name: "SIP Ladder" }).click();
+  await page.getByRole("button", { name: /Abrir ladder/ }).click();
+  await expect(page.getByRole("row", { name: /Chamador → SBC.*INVITE/ })).toBeVisible();
+  await expect(page.getByRole("row", { name: /Destino 1 → SBC.*503/ })).toBeVisible();
+  await expect(page.getByRole("row", { name: /Destino 2 → SBC.*200/ })).toBeVisible();
+  await expect(page.getByText("Captura parcial.", { exact: false })).toBeVisible();
+  expired = true;
+  await page.getByRole("button", { name: "Atualizar" }).click();
+  await expect(page.getByRole("alert")).toContainText("Esta captura expirou");
+});
 
 async function signIn(page: Page) {
   await page.getByLabel("Usuário").fill("operador-teste");

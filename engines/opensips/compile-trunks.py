@@ -2442,7 +2442,7 @@ route[luminor_rc2_set] {
     return config
 
 
-def enable_cdr_events(config, socket, node, generation, journal=None):
+def enable_cdr_events(config, socket, node, generation, journal=None, ladder_trunks=()):
     if (not re.fullmatch(r"/(?:[A-Za-z0-9_.-]+/)*[A-Za-z0-9_.-]+", socket)
             or any(part in (".", "..") for part in socket.split("/")) or len(socket) > 107):
         raise ValueError("CDR socket requires an absolute local Unix socket path of at most 107 bytes")
@@ -2476,7 +2476,37 @@ def enable_cdr_events(config, socket, node, generation, journal=None):
     config = config.replace('modparam("b2b_entities", "db_mode", 0)', "\n".join(additions)
                             + '\nmodparam("b2b_entities", "db_mode", 0)', 1)
     marker = "    # END destination policy\n"
-    config = config.replace(marker, marker + "    $b2b_logic.ctx(cdr_origin) = $(ci{s.sha256});\n", 1)
+    ingress = "    $b2b_logic.ctx(cdr_origin) = $(ci{s.sha256});\n"
+    ladder_cdr_call = ""
+    if ladder_trunks:
+        if config.count(marker) != 1 or not all(re.fullmatch(r"[A-Za-z0-9_-]{1,64}", trunk) for trunk in ladder_trunks):
+            raise ValueError("invalid SIP Ladder configuration or missing destination policy")
+        additions_marker = 'loadmodule "b2b_logic.so"\n'
+        if config.count(additions_marker) != 1:
+            raise ValueError("SIP Ladder requires a unique B2B logic module")
+        if 'loadmodule "sipcapture.so"' in config:
+            raise ValueError("SIP Ladder does not permit incoming HEP capture on OpenSIPS")
+        config = 'socket=hep_udp:127.0.0.1:9061\n' + config
+        config = config.replace(additions_marker, additions_marker + '''loadmodule "proto_hep.so"
+loadmodule "tracer.so"
+modparam("proto_hep", "hep_id", "[luminor_ladder] 127.0.0.1:9060; transport=udp; version=3")
+modparam("tracer", "trace_id", "[luminor_ladder]uri=hep:luminor_ladder")
+''', 1)
+        allowed = " || ".join(f'$var(ingress_trunk) == "{trunk}"' for trunk in sorted(set(ladder_trunks)))
+        ingress += f'''    if ({allowed}) {{
+        get_accurate_time($var(ladder_sec), $var(ladder_usec));
+        pv_printf($var(ladder_seed), "$shv(cdr_generation):$pp:$var(ladder_sec):$var(ladder_usec):$b2b_logic.ctx(cdr_origin):$cs:$hdr(Via)");
+        $var(ladder_call) = $(var(ladder_seed){{s.sha256}});
+        $b2b_logic.ctx(ladder_call) = $var(ladder_call);
+        pv_printf($var(ladder_correlation), "{node}:$shv(cdr_generation):$var(ladder_call)");
+        trace("luminor_ladder", "b", "sip", , , $var(ladder_correlation));
+    }}
+'''
+        ladder_cdr_call = '''        if ($b2b_logic.ctx(ladder_call) != NULL) {
+            $var(cdr_call) = $b2b_logic.ctx(ladder_call);
+        }
+'''
+    config = config.replace(marker, marker + ingress, 1)
     # Top hiding has no retry or response mapping. Custom scenarios choose
     # the terminal response only after their retry and mapping policies run.
     top_hiding = '    if (!b2b_init_request("top hiding")) {'
@@ -2502,6 +2532,7 @@ def enable_cdr_events(config, socket, node, generation, journal=None):
         config += "\n" + local + observe + "}\n"
     routes = TEMPLATE.with_name("cdr-events.cfg").read_text(encoding="utf-8")
     routes = routes.replace("@JOURNAL_SUBSCRIBE@", journal_subscribe).replace("@JOURNAL_EMIT@", journal_emit)
+    routes = routes.replace("@LADDER_CDR_CALL@\n", ladder_cdr_call)
     return config + routes.replace("@SOCKET@", socket).replace("@NODE@", node).replace("@SEED@", generation)
 
 
@@ -3019,6 +3050,8 @@ def main():
     parser.add_argument("--cdr-journal", help="append replayable CDR records to this private local file")
     parser.add_argument("--cdr-node", help="stable node identifier for the local CDR receiver")
     parser.add_argument("--cdr-generation", help="128-bit hexadecimal seed for the per-start CDR generation")
+    parser.add_argument("--sip-ladder-trunk", action="append", default=[],
+                        help="trace SIP metadata for this authorized inbound trunk via local HEP")
     parser.add_argument("--register", action="store_true", help="enable the local P1 registrant database")
     rc2_mode = parser.add_mutually_exclusive_group()
     rc2_mode.add_argument("--rc2-affinity", action="store_true", help="enable fixed local RC.2 RTPengine sets for lab output")
@@ -3032,6 +3065,8 @@ def main():
     cdr = (args.cdr_socket, args.cdr_node, args.cdr_generation)
     if args.cdr_journal is not None and not all(cdr):
         parser.error("--cdr-journal requires the CDR socket, node and generation")
+    if args.sip_ladder_trunk and not all(cdr):
+        parser.error("--sip-ladder-trunk requires the CDR socket, node and generation")
     if any(value is not None for value in cdr) and (not all(cdr) or args.out is None):
         parser.error("--cdr-socket, --cdr-node and --cdr-generation require one another and --out")
     simulation = args.simulate or args.simulate_v2
@@ -3116,7 +3151,11 @@ def main():
             )
             check_v2_artifact_size(profile, config)
         if args.cdr_socket:
-            config = enable_cdr_events(config, *cdr, journal=args.cdr_journal)
+            if args.sip_ladder_trunk:
+                inbound = {entry["id"] for entry in profile["trunks"] if entry["direction"] == "inbound"}
+                if not set(args.sip_ladder_trunk) <= inbound:
+                    raise ValueError("SIP Ladder requires a configured inbound trunk")
+            config = enable_cdr_events(config, *cdr, journal=args.cdr_journal, ladder_trunks=args.sip_ladder_trunk)
             check_v2_artifact_size(profile, config)
         with args.out.open("x", encoding="utf-8", newline="\n") as output:
             output.write(config)
