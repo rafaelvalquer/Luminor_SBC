@@ -111,6 +111,35 @@ func TestHealthHistoryPreservesUnknownGapsAndBounds(t *testing.T) {
 	}
 }
 
+func TestHealthMonitorIsolatesUnreadableRC2Checkpoint(t *testing.T) {
+	directory := t.TempDir()
+	if err := os.Chmod(directory, 0700); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(directory, rc2CheckpointName)
+	invalid := []byte(`{"version":1,"components":[]}`)
+	if err := os.WriteFile(path, invalid, 0600); err != nil {
+		t.Fatal(err)
+	}
+	monitor, err := OpenHealthMonitor(directory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer monitor.Close()
+	if monitor.rc2StoreWritable || !monitor.Snapshot(time.Now()).StorageAvailable {
+		t.Fatal("damaged optional RC.2 state must not disable the base health checkpoint")
+	}
+	at := time.Now().UTC()
+	base, _ := observeHealth(healthCheckpoint{}, at, "boot", testEngineHealth(at, "original"), false)
+	if err := monitor.save(base); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil || string(data) != string(invalid) {
+		t.Fatalf("damaged RC.2 evidence was not preserved: %q, %v", data, err)
+	}
+}
+
 func TestHealthCheckpointRejectsSymbolicLink(t *testing.T) {
 	directory := t.TempDir()
 	if err := os.Chmod(directory, 0700); err != nil {

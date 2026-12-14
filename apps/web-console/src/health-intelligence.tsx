@@ -12,10 +12,13 @@ type HealthEvent = {
 type Snapshot = {
   observed_at?: string; components: ComponentHealth[]; history: HealthEvent[];
   history_truncated: boolean; storage_available: boolean; stale: boolean;
+  transcoding?: { components: ComponentHealth[]; history: HealthEvent[]; history_truncated: boolean; storage_available: boolean };
 };
 
 const components: Record<string, string> = {
   "luminor-sbc-signaling.service": "OpenSIPS", "luminor-sbc-media.service": "RTPengine",
+  "luminor-sbc-media-rc2@reference.service": "RC.2 Standard",
+  "luminor-sbc-media-rc2@optimized.service": "RC.2 Luminor Optimized",
 };
 const states: Record<string, string> = { healthy: "Saudável", unavailable: "Indisponível", unknown: "Desconhecido" };
 const processes: Record<string, string> = { running: "Em execução", stopped: "Parado", unknown: "Desconhecido" };
@@ -26,7 +29,14 @@ const reasons: Record<string, string> = {
   unit_state_transitional: "Unidade em transição", functional_probe_unavailable: "Prova funcional indisponível",
   awaiting_first_observation: "Aguardando primeira observação", observation_gap: "Lacuna de observação",
   agent_resumed: "Node Agent retomado", linux_boot_id_changed: "Mudança no boot do Linux",
+  sampling_gap: "Intervalo de amostragem excedido",
   systemd_invocation_changed: "Mudança de invocação no systemd",
+  rc2_ready: "Biblioteca verificada na partida e resposta NG recebida",
+  rc2_ng_unavailable: "Biblioteca verificada na partida, NG sem resposta válida",
+  rc2_not_installed: "Instância opcional ausente", rc2_not_running: "Instância fora de execução",
+  rc2_status_unavailable: "Consulta ao systemd indisponível", rc2_startup_unverified: "Evidência de partida indisponível",
+  rc2_network_namespace_mismatch: "Instância em outro namespace de rede",
+  rc2_state_changed: "Estado mudou durante a consulta",
 };
 const eventNames: Record<string, string> = {
   state_observed: "Estado observado", unit_restarted: "Unidade reiniciada",
@@ -46,16 +56,25 @@ export function HealthIntelligence({ access, refresh }: { access: Access; refres
   return <Data resource={resource}>{(snapshot) => {
     const observed = Date.parse(snapshot.observed_at ?? "");
     const cutoff = observed - hours * 3600000;
-    const events = snapshot.history.filter((event) => Date.parse(event.observed_at) >= cutoff).reverse();
+    const instances = [...snapshot.components, ...(snapshot.transcoding?.components ?? [])];
+    const baseEvents = new Set(snapshot.history.filter((event) => !event.unit).map(gapKey));
+    const rc2Events = snapshot.transcoding?.history
+      .filter((event) => event.unit || !baseEvents.has(gapKey(event)))
+      .map((event) => ({ ...event, scope: "RC.2" })) ?? [];
+    const events = [...snapshot.history.map((event) => ({ ...event, scope: "Nó" })), ...rc2Events]
+      .filter((event) => Date.parse(event.observed_at) >= cutoff)
+      .reverse()
+      .sort((left, right) => Date.parse(right.observed_at) - Date.parse(left.observed_at));
     return <>
       <section className="panel" aria-label="Saúde das engines">
         <h2>Saúde das engines</h2>
         <p>Última observação: {when(snapshot.observed_at)}</p>
         {snapshot.stale && <p role="status">A observação atual está indisponível. O histórico permanece visível.</p>}
         {!snapshot.storage_available && <p role="status">Persistência do histórico indisponível.</p>}
+        {snapshot.transcoding?.storage_available === false && <p role="status">Persistência do histórico RC.2 indisponível.</p>}
         <div className="table-scroll"><table aria-label="Estado dos componentes">
           <thead><tr><th>Componente</th><th>Processo</th><th>Estado funcional</th><th>Evidência</th><th>Última medição válida</th></tr></thead>
-          <tbody>{snapshot.components.map((item) => <tr key={item.unit}>
+          <tbody>{instances.map((item) => <tr key={item.unit}>
             <th scope="row">{components[item.unit] ?? item.unit}</th>
             <td>{processes[item.process] ?? "Desconhecido"}</td>
             <td>{states[item.functional] ?? "Desconhecido"}</td>
@@ -72,12 +91,12 @@ export function HealthIntelligence({ access, refresh }: { access: Access; refres
           <option value={168}>Últimos 7 dias observados</option>
           <option value={720}>Últimos 30 dias observados</option>
         </select></label>
-        {snapshot.history_truncated && <p role="status">O limite de retenção do histórico foi atingido.</p>}
+        {(snapshot.history_truncated || snapshot.transcoding?.history_truncated) && <p role="status">O limite de retenção do histórico foi atingido.</p>}
         {!events.length ? <p role="status">Nenhum evento disponível no período observado.</p> :
           <div className="table-scroll"><table aria-label="Eventos de saúde">
             <thead><tr><th>Observado em</th><th>Componente</th><th>Evento</th><th>Estado anterior</th><th>Estado observado</th><th>Evidência</th></tr></thead>
             <tbody>{events.map((event, index) => <tr key={`${event.observed_at}:${event.unit}:${event.kind}:${index}`}>
-              <td>{when(event.observed_at)}</td><td>{event.unit ? components[event.unit] ?? event.unit : "Nó"}</td>
+              <td>{when(event.observed_at)}</td><td>{event.unit ? components[event.unit] ?? event.unit : event.scope}</td>
               <td>{eventNames[event.kind] ?? event.kind}</td><td>{event.previous ? states[event.previous] ?? "Desconhecido" : "Indisponível"}</td>
               <td>{event.current ? states[event.current] ?? "Desconhecido" : "Indisponível"}</td>
               <td>{reasons[event.reason] ?? "Sem detalhe adicional"}</td>
@@ -86,4 +105,8 @@ export function HealthIntelligence({ access, refresh }: { access: Access; refres
       </section>
     </>;
   }}</Data>;
+}
+
+function gapKey(event: HealthEvent) {
+  return `${event.kind}:${event.reason}:${event.observed_at}:${event.previous_observed_at ?? ""}`;
 }

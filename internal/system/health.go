@@ -35,11 +35,20 @@ type HealthEvent struct {
 }
 
 type HealthSnapshot struct {
-	BootID           string            `json:"boot_id,omitempty"`
-	ObservedAt       time.Time         `json:"observed_at,omitzero"`
+	BootID           string             `json:"boot_id,omitempty"`
+	ObservedAt       time.Time          `json:"observed_at,omitzero"`
+	Components       []HealthComponent  `json:"components"`
+	History          []HealthEvent      `json:"history"`
+	HistoryTruncated bool               `json:"history_truncated"`
+	StorageAvailable bool               `json:"storage_available"`
+	Stale            bool               `json:"stale"`
+	Transcoding      *TranscodingHealth `json:"transcoding,omitempty"`
+}
+
+// TranscodingHealth keeps optional RC.2 evidence compatible with the base health feed.
+type TranscodingHealth struct {
 	Components       []HealthComponent `json:"components"`
 	History          []HealthEvent     `json:"history"`
 	HistoryTruncated bool              `json:"history_truncated"`
 	StorageAvailable bool              `json:"storage_available"`
-	Stale            bool              `json:"stale"`
 }

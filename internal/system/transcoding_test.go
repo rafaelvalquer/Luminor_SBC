@@ -62,4 +62,17 @@ func TestTranscodingSnapshotRejectsOldStartup(t *testing.T) {
 			}
 		})
 	}
+
+	unavailable := errors.New("systemd query failed")
+	reads := 0
+	report := inspectRC2(t.Context(), instance, namespace, func(context.Context, string) (rc2Snapshot, error) {
+		reads++
+		if reads == 1 {
+			return state, nil
+		}
+		return rc2Snapshot{}, unavailable
+	}, func(context.Context, uint16) error { return nil })
+	if reads != 2 || report.Status != "status_unavailable" || report.StartupVerified || report.running || report.invocation != "" {
+		t.Fatalf("failed recheck must not claim a restart or verified health: %+v", report)
+	}
 }

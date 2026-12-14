@@ -74,4 +74,18 @@ func TestHealthSnapshotRejectsUnsupportedHealthyClaims(t *testing.T) {
 	if !validHealthSnapshot(snapshot) {
 		t.Fatal("rejected observed healthy process")
 	}
+	snapshot.Transcoding = &system.TranscodingHealth{
+		Components: []system.HealthComponent{
+			{Unit: system.RC2StandardUnit, Process: "unknown", Functional: system.HealthUnknown},
+			{Unit: system.RC2OptimizedUnit, Process: "running", Functional: system.HealthHealthy, ObservedAt: stamp},
+		},
+		History: []system.HealthEvent{{Kind: "unit_restarted", Unit: system.RC2OptimizedUnit, ObservedAt: stamp}},
+	}
+	if !validHealthSnapshot(snapshot) {
+		t.Fatal("rejected valid optional RC.2 observations")
+	}
+	snapshot.Transcoding.History[0].Unit = system.MediaUnit
+	if validHealthSnapshot(snapshot) {
+		t.Fatal("accepted a base engine event in the RC.2 history")
+	}
 }

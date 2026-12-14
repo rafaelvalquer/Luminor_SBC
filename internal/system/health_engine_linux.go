@@ -3,6 +3,7 @@ package system
 import (
 	"context"
 	"encoding/hex"
+	"os"
 	"strings"
 	"time"
 
@@ -37,6 +38,37 @@ func readEngineHealth(ctx context.Context, sipProbe func(context.Context) error)
 		}
 		component.ObservedAt = time.Now().UTC()
 		component.DurationMS = time.Since(start).Milliseconds()
+		components = append(components, component)
+	}
+	return components
+}
+
+func readTranscodingHealth(ctx context.Context) []HealthComponent {
+	namespace, _ := os.Readlink("/proc/self/ns/net")
+	components := make([]HealthComponent, 0, len(rc2Instances))
+	for _, instance := range rc2Instances {
+		start := time.Now()
+		probeCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
+		report := inspectRC2(probeCtx, instance, namespace, readRC2Unit, media.PingLoopback)
+		cancel()
+		component := HealthComponent{Unit: report.Unit, Process: "unknown", Functional: HealthUnknown,
+			Reason: "rc2_" + report.Status, ObservedAt: time.Now().UTC(), DurationMS: time.Since(start).Milliseconds()}
+		if report.running {
+			component.Process = "running"
+			if validHealthInvocation(report.invocation) {
+				component.InvocationID = report.invocation
+			}
+		}
+		switch report.Status {
+		case "ready":
+			component.Functional = HealthHealthy
+		case "ng_unavailable":
+			component.Functional = HealthUnavailable
+		case "not_running":
+			if report.Active == "inactive" || report.Active == "failed" {
+				component.Process, component.Functional = "stopped", HealthUnavailable
+			}
+		}
 		components = append(components, component)
 	}
 	return components
