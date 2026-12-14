@@ -124,15 +124,6 @@ for _ in {1..20}; do
 done
 [[ $count == 1 ]]
 in_ns "$pg/psql" -XAtq -c "SELECT encode(payload, 'hex') FROM luminor.cdr_event" >"$out/record.hex"
-python3 - "$out/record.hex" <<'PYTHON'
-import json
-import sys
-from pathlib import Path
-
-raw = bytes.fromhex(Path(sys.argv[1]).read_text())
-record = json.loads(raw)
-assert record["Identity"]["Call"] == "fixture-call"
-assert record["CDR"] == {"fixture": 1}
-PYTHON
+cmp "$out/expected.hex" "$out/record.hex"
 printf 'Persisted CDR events: %s\n' "$count"
 sha256sum "$out/scrape.json"

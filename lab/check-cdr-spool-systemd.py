@@ -22,15 +22,19 @@ def assert_observed(process, expression, value):
     return rows[0]["value"]
 
 
-def send_event(path, generation):
+def event_packet(generation):
     event = {
         "Identity": {"Node": generation["node"], "Boot": generation["generation"], "Call": "fixture-call", "Sequence": 1},
         "Leg": "", "Attempt": 0, "Kind": "test", "CDR": {"fixture": 1},
     }
+    return json.dumps(event, separators=(",", ":")).encode()
+
+
+def send_event(path, generation):
     with socket.socket(socket.AF_UNIX, socket.SOCK_SEQPACKET) as connection:
         connection.settimeout(5)
         connection.connect(path)
-        connection.sendall(json.dumps(event, separators=(",", ":")).encode())
+        connection.sendall(event_packet(generation))
         assert connection.recv(32) == ACK
 
 
@@ -98,6 +102,7 @@ def exercise(prometheus_bin, work, out, spool_unit, api_unit):
         subprocess.run(["/usr/lib/postgresql/17/bin/psql", "-Xq", "-v", "ON_ERROR_STOP=1",
                         "-c", "GRANT INSERT ON luminor.cdr_event TO cdr_lab_writer"], check=True, timeout=5)
         drained = assert_observed(process, PENDING, 0)
+    (out / "expected.hex").write_text(event_packet(node).hex() + "\n")
     (out / "scrape.json").write_text(json.dumps({
         "initial": initial, "accepted": accepted, "offline": offline, "resumed": resumed,
         "producer_uid": producer[0], "api_uid": api[0], "metrics_gid": producer[1],

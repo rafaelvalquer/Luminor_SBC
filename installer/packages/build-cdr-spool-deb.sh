@@ -11,6 +11,7 @@ out=$(realpath -e -- "$3")
 repo=$(cd -- "$(dirname -- "$0")/../.." && pwd)
 LC_ALL=C readelf -h "$binary" | grep -Eq 'Machine:[[:space:]]+Advanced Micro Devices X86-64'
 stage=$(mktemp -d)
+chmod 0755 "$stage"
 trap 'rm -rf -- "$stage"' EXIT
 install -d -m0755 "$stage/DEBIAN"
 cat >"$stage/DEBIAN/control" <<EOF

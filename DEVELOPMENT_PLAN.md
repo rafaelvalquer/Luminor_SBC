@@ -276,6 +276,14 @@ A Lightsail repetiu a ponte sob uma unidade transitória com UID dinâmico compa
 
 A implantação ainda exige integrar o supervisor ao serviço, distribuir a identidade ao produtor da engine, definir a confiança entre processos do mesmo UID e recuperar eventos antigos sem ACK. Permanecem pendentes as perdas antes do aceite, a confirmação pela fonte EVI, custos, QoS, perda de conexão no commit, alarmes, RBAC e exportação. A integração respeita os gates P5–P6.
 
+### Produtor CDR no systemd e coleta entre UIDs
+
+O pacote opcional Debian amd64 instala o spool, a migração 00008 e sua unidade. A admissão autentica o UID do produtor com `SO_PEERCRED` e só confirma depois de sincronizar o registro. O PostgreSQL recebe o replay transacional por socket Unix. A credencial de banco entra por `LoadCredential=`. O grupo de métricas recebe acesso apenas ao diretório 0750 e ao socket HTTP Unix 0660. O `StateDirectory` e o canal de admissão permanecem privados.
+
+Na Lightsail, duas execuções sob fila exclusiva usaram serviços isolados com UIDs distintos e grupo de métricas dedicado. A segunda execução usou UID 61705 no spool e 61421 na API. A tentativa de abrir a admissão com a identidade real da API, incluindo seus grupos suplementares, recebeu recusa. O mesmo processo Prometheus observou `up=1 → 0 → 1`. A fixture reteve a gravação no PostgreSQL, verificou um evento pendente após o reinício do produtor e liberou o sink. A fila voltou a zero. O PostgreSQL conservou uma única cópia e os bytes hexadecimais conferiram com o pacote emitido antes da parada.
+
+Em `~/luminor-lab/packages/p7-cdr-persistent-8635207-v2`, o SHA-256 de `verified/scrape.json` é `61141e184eca3dba76669bee17d8b4e5b222590d6dc0289965e6f5de964576cd` e o de `verified/record.hex` é `317a2bc12812b6920a40a27107b524db9634527a5afa6099faef7693b65f3715`. Os snapshots do host, inclusive grupo, rede e firewall, conferiram. A fila foi liberada e o Alpha respondeu HTTP 200. O pacote extraído `0.1.0~lab1` tem SHA-256 `42906907962e495e5f09ea45799ef4948748be77da733f26bb5e9b8e36bb092e`. Go, vet e detector de corrida passaram no checkout integrado. A origem real dos eventos OpenSIPS continua como gate separado. [Instalação do spool](docs/installation/lightsail-alpha.md#contadores-do-spool-cdr)
+
 ## Adaptive Media Engine
 
 | Fase | Incremento |
