@@ -1,0 +1,28 @@
+[Unit]
+Description=Luminor SBC SIP Ladder metadata collector
+After=network.target
+ConditionPathExists=/etc/luminor/sbc/sip-trace.env
+ConditionPathExists=/etc/luminor/sbc/sip-trace-postgres-dsn
+
+[Service]
+Type=exec
+DynamicUser=yes
+EnvironmentFile=/etc/luminor/sbc/sip-trace.env
+LoadCredential=sip-trace-postgres-dsn:/etc/luminor/sbc/sip-trace-postgres-dsn
+ExecStart=/opt/luminor/sbc/bin/luminor-sip-trace-collector
+Restart=on-failure
+RestartSec=3s
+TimeoutStopSec=10s
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+IPAddressDeny=any
+IPAddressAllow=localhost
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

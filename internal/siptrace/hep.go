@@ -1,0 +1,143 @@
+package siptrace
+
+import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/binary"
+	"errors"
+	"net/netip"
+	"regexp"
+	"strings"
+)
+
+const maxDatagram = 32 << 10
+
+var (
+	errDatagram = errors.New("invalid SIP trace datagram")
+	nodePattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$`)
+	bootPattern = regexp.MustCompile(`^[a-f0-9]{32}$`)
+	callPattern = regexp.MustCompile(`^[a-f0-9]{64}$`)
+)
+
+// Event holds only the metadata which can enter the collector queue or database.
+type Event struct {
+	ID, Node, Boot, Direction, Method string
+	ObservedUS, CSeq                  int64
+	Status                            *int16
+	Initial                           bool
+	TransactionKey                    [32]byte
+	DialogKey                         *[32]byte
+}
+
+func decodeHEP(packet []byte, listeners map[netip.AddrPort]bool) (Event, error) {
+	var event Event
+	if len(packet) < 6 || len(packet) > maxDatagram || !bytes.Equal(packet[:4], []byte("HEP3")) || int(binary.BigEndian.Uint16(packet[4:6])) != len(packet) {
+		return event, errDatagram
+	}
+	var chunks [18][]byte
+	for offset := 6; offset < len(packet); {
+		if len(packet)-offset < 6 {
+			return event, errDatagram
+		}
+		vendor := binary.BigEndian.Uint16(packet[offset:])
+		kind := binary.BigEndian.Uint16(packet[offset+2:])
+		size := int(binary.BigEndian.Uint16(packet[offset+4:]))
+		if size < 6 || size > len(packet)-offset {
+			return event, errDatagram
+		}
+		if vendor == 0 && kind > 0 && int(kind) < len(chunks) {
+			if chunks[kind] != nil || kind == 16 {
+				return event, errDatagram
+			}
+			chunks[kind] = packet[offset+6 : offset+size]
+		}
+		offset += size
+	}
+	if len(chunks[1]) != 1 || len(chunks[2]) != 1 || len(chunks[7]) != 2 || len(chunks[8]) != 2 ||
+		len(chunks[9]) != 4 || len(chunks[10]) != 4 || len(chunks[11]) != 1 || chunks[11][0] != 1 ||
+		(chunks[2][0] != 6 && chunks[2][0] != 17) {
+		return event, errDatagram
+	}
+	var srcData, dstData []byte
+	switch chunks[1][0] {
+	case 2:
+		srcData, dstData = chunks[3], chunks[4]
+		if len(srcData) != 4 || len(dstData) != 4 || chunks[5] != nil || chunks[6] != nil {
+			return event, errDatagram
+		}
+	case 10:
+		srcData, dstData = chunks[5], chunks[6]
+		if len(srcData) != 16 || len(dstData) != 16 || chunks[3] != nil || chunks[4] != nil {
+			return event, errDatagram
+		}
+	default:
+		return event, errDatagram
+	}
+	srcIP, _ := netip.AddrFromSlice(srcData)
+	dstIP, _ := netip.AddrFromSlice(dstData)
+	src := netip.AddrPortFrom(srcIP.Unmap(), binary.BigEndian.Uint16(chunks[7]))
+	dst := netip.AddrPortFrom(dstIP.Unmap(), binary.BigEndian.Uint16(chunks[8]))
+	if src.Port() == 0 || dst.Port() == 0 || src.Addr().IsUnspecified() || dst.Addr().IsUnspecified() {
+		return event, errDatagram
+	}
+	micros := binary.BigEndian.Uint32(chunks[10])
+	seconds := binary.BigEndian.Uint32(chunks[9])
+	if micros >= 1_000_000 || seconds == 0 || len(chunks[17]) > 162 {
+		return event, errDatagram
+	}
+	node, bootAndID, ok := strings.Cut(string(chunks[17]), ":")
+	boot, id, separated := strings.Cut(bootAndID, ":")
+	if !ok || !separated || !nodePattern.MatchString(node) || !bootPattern.MatchString(boot) || !callPattern.MatchString(id) {
+		return event, errDatagram
+	}
+	msg, ok := decodeSIP(chunks[15])
+	if !ok {
+		return event, errDatagram
+	}
+	direction := "unknown"
+	var remote netip.AddrPort
+	switch {
+	case listeners[dst] && !listeners[src]:
+		direction, remote = "in", src
+	case listeners[src] && !listeners[dst]:
+		direction, remote = "out", dst
+	}
+	// Hashing happens before queuing; addresses, Call-ID and Via are never stored or logged.
+	peer := sha256.New()
+	peer.Write(chunks[17])
+	peer.Write([]byte{0, chunks[2][0]})
+	peer.Write([]byte(remote.String()))
+	peer.Write([]byte{0})
+	peer.Write(msg.callID)
+	var peerKey [32]byte
+	peer.Sum(peerKey[:0])
+	transaction := sha256.New()
+	transaction.Write(peerKey[:])
+	transaction.Write(msg.branch)
+	var cseq [8]byte
+	binary.BigEndian.PutUint64(cseq[:], uint64(msg.cseq))
+	transaction.Write(cseq[:])
+	var transactionKey [32]byte
+	transaction.Sum(transactionKey[:0])
+	var dialogKey *[32]byte
+	if msg.fromTag != nil && msg.toTag != nil {
+		// Dialog direction can reverse on BYE and re-INVITE.
+		a, b := msg.fromTag, msg.toTag
+		if bytes.Compare(a, b) > 0 {
+			a, b = b, a
+		}
+		dialog := sha256.New()
+		dialog.Write(peerKey[:])
+		dialog.Write(a)
+		dialog.Write([]byte{0})
+		dialog.Write(b)
+		dialogKey = new([32]byte)
+		dialog.Sum(dialogKey[:0])
+	}
+	return Event{
+		ID: id, Node: node, Boot: boot, Direction: direction, Method: msg.method,
+		ObservedUS: int64(seconds)*1_000_000 + int64(micros), CSeq: msg.cseq, Status: msg.status,
+		Initial: msg.initial, TransactionKey: transactionKey,
+		DialogKey: dialogKey,
+	}, nil
+}
