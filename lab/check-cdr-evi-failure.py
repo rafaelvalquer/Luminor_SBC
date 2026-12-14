@@ -4,10 +4,29 @@ import json
 import runpy
 from pathlib import Path
 import sys
+import time
 
 sip = runpy.run_path(str(Path(__file__).with_name("check-p2-deferred-reinvite-sip.py")))
 leg = sip["Leg"]
 expect = sip["expect"]
+
+if sys.argv[1] == "bye-481":
+    for index in (0, 1):
+        with ExitStack() as stack:
+            call = sip["Call"](stack)
+            call.setup()
+            sender, recipient = call.legs[index], call.legs[1 - index]
+            sequence, _ = sender.send_request("BYE")
+            bye = expect(recipient.sip, "BYE", call_id=recipient.call_id)
+            recipient.send_reply(bye, "481 Call/Transaction Does Not Exist")
+            expect(sender.sip, "SIP/2.0", cseq=f"{sequence} BYE", status=481, call_id=sender.call_id)
+            for _ in range(20):
+                if not sip["request"]("list")["calls"]:
+                    break
+                time.sleep(0.1)
+            assert not sip["request"]("list")["calls"]
+    print(json.dumps({"bye_responses": [481, 481], "remaining_rtp_sessions": 0}))
+    sys.exit(0)
 
 with ExitStack() as stack:
     caller, primary = [leg(stack, side) for side in range(2)]

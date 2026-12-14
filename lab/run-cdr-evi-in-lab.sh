@@ -15,7 +15,7 @@ engine=$(command -v rtpengine)
 generation=$(openssl rand -hex 16)
 scenario=${LUMINOR_LAB_CDR_SCENARIO:-success}
 case $scenario in
-    success) expected_events=10; expected_sessions=2 ;;
+    success|bye-481) expected_events=10; expected_sessions=2 ;;
     no-200) expected_events=4; expected_sessions=1 ;;
     failover) expected_events=7; expected_sessions=1 ;;
     failover-exhausted) expected_events=6; expected_sessions=1 ;;
@@ -114,7 +114,8 @@ for digest, rows in groupby(report["milestones"], key=lambda item: item["logical
         final_status = 486 if scenario == "no-200" else 480
         expected += [("cdr.ended", 3, final_status)]
     else:
-        expected += [("cdr.answered", 2, 200), ("cdr.ended", 3, 200)]
+        bye_status = 481 if scenario == "bye-481" else 200
+        expected += [("cdr.answered", 2, 200), ("cdr.ended", 3, bye_status)]
     assert projected(session) == expected, (scenario, records)
     statuses = {
         "no-200": (486,),
