@@ -4,7 +4,7 @@
 
 Em 14/12/2026, a Hostinger (4 vCPUs, 16 GB) executou OpenSIPS e RTPengine em userspace e a Lightsail (2 vCPUs, aproximadamente 1 GB) gerou as duas pernas SIPp. O ensaio usou UDP local em namespaces sem rota externa e transporte dos datagramas por SSH entre os hosts. A etapa de 1 chamada nova por segundo completou as 60 chamadas PCMA, com zero retransmissões SIP, 6.000 pacotes RTP recebidos por perna e zero sessões no RTPengine após o encerramento. [Método e evidências](docs/development/evidence-p0-debian13.md#piloto-pcma-entre-dois-hosts)
 
-A 2 CPS, as 120 chamadas também passaram, com 12.000 pacotes RTP em cada perna e zero sessões restantes. A 4 CPS, os dois SIPp concluíram 240 chamadas, mas a captura descartou 106 pacotes e os timeouts de SSH impediram a repetição. AME-PERF segue pendente. A homologação requer rede de teste roteada, hardware de referência e carga sustentada com tráfego misto e transcodificação.
+A 2 CPS, as 120 chamadas também passaram, com 12.000 pacotes RTP em cada perna e zero sessões restantes. As repetições a 4 CPS com sessões SSH persistentes eliminaram os descartes da captura, mas atingiram o prazo do SIPp antes das 240 chamadas. A melhor repetição encerrou com 119 chamadas concluídas no UAC e 133 no UAS. O degrau de 8 CPS depende da aprovação dos 4 CPS. AME-PERF segue pendente em rede de teste roteada, com hardware de referência e carga sustentada com tráfego misto e transcodificação.
 
 ## Matriz integrada de SRTP e modos de mídia
 

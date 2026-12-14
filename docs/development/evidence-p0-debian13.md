@@ -51,4 +51,13 @@ Sete amostras de um segundo durante o degrau de 2 CPS mostraram de 97% a 99% de 
 
 O primeiro degrau a 4 CPS concluiu 240 chamadas nos dois SIPp, sem falhas. A captura inicial da Lightsail descartou 106 pacotes no kernel, o que impediu validar a contagem de mídia desse degrau. A repetição com buffer de captura de 16 MiB encontrou timeouts de SSH durante a preparação. A rampa parou antes dos 8 CPS.
 
+Na retomada, cada host usou uma sessão SSH persistente para transferir e verificar o pacote do ensaio, iniciar o namespace e transportar os datagramas. O cliente usou keepalive de cinco segundos e permitiu uma nova tentativa antes de enviar chamadas. O `tcpdump` passou a usar um buffer de 16 MiB e escrita agrupada. Uma tentativa intermediária ainda encontrou timeout na abertura do SSH da Lightsail. Nas duas tentativas que chegaram a gerar tráfego, as conexões permaneceram abertas até o timeout de 80 s do SIPp e a captura registrou zero descartes no kernel.
+
+| Execução a 4 CPS | Iniciadas no UAC | Concluídas no UAC / UAS | Falhas no UAC / UAS | SHA-256 da captura |
+| --- | ---: | ---: | ---: | --- |
+| Sessões persistentes | 71 | 36 / 0 | 15 / 51 | `1a19a4aaea78e99870dba0f2175f6738f89fcd3ee6acaad443d7b6849948761e` |
+| Sessões persistentes com envio agrupado no controlador | 189 | 119 / 133 | 50 / 39 | `da6e662ab57dddc6c8fe5d1e98eed4ff86f78542c7a7ab37f9eecc678e536663` |
+
+Cada execução previa 240 chamadas. Ainda havia chamadas em andamento quando o SIPp encerrou, por isso o número de chamadas concluídas e falhas fica abaixo do número iniciado. O anteparo para 8 CPS exigia concluir as 240 chamadas em ambas as pernas, receber todo o RTP esperado e confirmar zero sessões NG após os BYEs. A rampa ficou em 4 CPS. Os namespaces do SBC foram encerrados e a trava da Lightsail foi liberada. Os dois hosts ficaram sem listeners UDP de teste nas portas SIP e NG.
+
 A capacidade do túnel e o escalonamento das VMs fazem parte do resultado. A homologação AME-PERF segue pendente em rede de teste roteada, na referência do plano mestre de 8 vCPUs, 16 GB e 1 Gbps. Nessa topologia ainda precisam ser medidos o tráfego misto, a transcodificação, a latência e a estabilidade sustentada.
