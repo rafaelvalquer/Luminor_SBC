@@ -23,7 +23,9 @@ PAYLOAD_TYPES = (8, 18)
 FRAME_LENGTHS = (160, 20)
 FRAMES = 100
 WARMUP = 10
-STAGES = ("before-apply", "offer-applied", "answer-applied", "answer-rendered")
+STAGES = ("before-apply", "offer-applied", "answer-applied", "answer-rendered",
+          "deferred-transcode", "deferred-transcode-fault", "deferred-transcode-active-fault",
+          "deferred-transcode-active-first-fault")
 EXPECTED_USAGE = {"pcma-to-g729": 1, "pcmu-to-g729": 0, "g729-to-pcma": 1, "g729-to-pcmu": 0}
 
 
@@ -65,16 +67,16 @@ def state(call):
     return {"ports": ports, "usage": reply["codec-usage"], "reserved": reply["codec-reservation"]}
 
 
-def transmit(sockets, ports, audio, progress):
+def transmit(sockets, ports, audio, progress, *, frames=FRAMES, capture=None, offset=0):
     received = [[], []]
     unexpected = [0, 0]
     deadline = time.monotonic()
-    for index in range(FRAMES + 5):
-        if index < FRAMES:
+    for index in range(frames + 5):
+        if index < frames:
             for side, endpoint in enumerate(sockets):
                 size = FRAME_LENGTHS[side]
                 header = struct.pack("!BBHII", 0x80, PAYLOAD_TYPES[side],
-                                     100 + index, 160 * index, 0x417000 + side)
+                                     100 + offset + index, 160 * (offset + index), 0x417000 + side)
                 endpoint.sendto(header + audio[side][size * index:size * (index + 1)], (RELAY, ports[side]))
         deadline += .02
         time.sleep(max(0, deadline - time.monotonic()))
@@ -89,6 +91,8 @@ def transmit(sockets, ports, audio, progress):
                     unexpected[side] += 1
                     continue
                 received[side].append(struct.unpack_from("!HII", packet, 2))
+                if capture:
+                    capture[side].write(packet[12:])
         if index in (24, 49):
             progress.put(index)
     return [continuity(headers, invalid) for headers, invalid in zip(received, unexpected, strict=True)]
@@ -180,11 +184,148 @@ def check(stage, audio):
     return passed
 
 
+def check_transcoded_rtcp(ports):
+    with ExitStack() as stack:
+        sockets = [stack.enter_context(socket.socket(socket.AF_INET, socket.SOCK_DGRAM)) for _ in TAGS]
+        for side, (endpoint, (host, port)) in enumerate(zip(sockets, ENDPOINTS, strict=True)):
+            endpoint.bind((host, port + 1))
+            endpoint.settimeout(1)
+            report = struct.pack("!BBH6I", 0x80, 200, 6, 0x417000 + side, 0xE0080000, 0,
+                                 0xFFEEDDAA, 1, 1)
+            endpoint.sendto(report, (RELAY, ports[side][1]))
+        results = []
+        for side, endpoint in enumerate(sockets):
+            packet, addr = endpoint.recvfrom(2048)
+            assert addr == (RELAY, ports[side][1]), addr
+            version, kind, length, ssrc, _, _, timestamp, count, octets = struct.unpack("!BBH6I", packet)
+            assert (version, kind, length, ssrc) == (0x80, 200, 6, 0x417000 + 1 - side), packet.hex()
+            assert timestamp != 0xFFEEDDAA and count > 1 and octets > count, packet.hex()
+            results.append({"ssrc": ssrc, "packets": count, "octets": octets})
+    return results
+
+
+def check_deferred_transcode(audio, stage, audio_out):
+    fault = stage.endswith("-fault")
+    active_fault = "-active-" in stage
+    call = "p2-direction-fault-first" if stage.endswith("-first-fault") else "p2-direction-fault-second"
+    if not fault:
+        call = "p2-direction-transcode"
+    competitor = "p2-direction-quota-competitor"
+    capacity_probe = "p2-direction-quota-probe"
+    assert not request("list")["calls"]
+
+    def message(command, generation, direction):
+        data = signal(call, command, generation, initial=command == "offer" and generation == 1)
+        data["sdp"] = data["sdp"].replace("a=mid:1\r\n", "").replace("a=sendrecv", f"a={direction}")
+        data["replace"] = ["origin-full"] if generation == 1 else ["origin"]
+        if generation > 1:
+            data.pop("codec", None)
+            if command == "offer":
+                data["codec-defer"] = 1
+        return data
+
+    def negotiate(command, generation, direction, phase):
+        reply = exchange(message(command, generation, direction))
+        assert reply["result"] == "ok" and reply.get("codec-phase") == phase, reply
+        return reply
+
+    def clean():
+        for call_id in request("list")["calls"]:
+            if call_id in (call, competitor, capacity_probe):
+                assert exchange({"command": "delete", "call-id": call_id, "delete delay": 0})["result"] == "ok"
+
+    with ExitStack() as stack:
+        stack.callback(clean)
+        captured = None
+        fault_frames = FRAMES
+        if audio_out:
+            audio_out.mkdir(exist_ok=False)
+            captured = [stack.enter_context((audio_out / name).open("wb"))
+                        for name in ("caller.alaw", "callee.g729")]
+            fault_frames = 200
+        endpoints = [stack.enter_context(socket.socket(socket.AF_INET, socket.SOCK_DGRAM)) for _ in TAGS]
+        for endpoint, address in zip(endpoints, ENDPOINTS, strict=True):
+            endpoint.bind(address)
+            endpoint.setblocking(False)
+        negotiate("offer", 1, "sendrecv", None)
+        negotiate("answer", 1, "sendrecv", None)
+        active = state(call)
+        empty = dict.fromkeys(EXPECTED_USAGE, 0)
+        held = {"ports": active["ports"], "usage": empty, "reserved": empty}
+        assert active["usage"] == active["reserved"] == EXPECTED_USAGE, active
+        transitions = ((3, "inactive", active, held), (4, "sendrecv", held, active)) if active_fault else (
+            (2, "inactive", active, held), (3, "sendrecv", held, active))
+        ports = [pair[0] for pair in active["ports"]]
+        for generation, direction, before, after in transitions:
+            proposal = negotiate("offer", generation, direction, "prepared")
+            assert state(call) == before
+            if not fault and direction == "sendrecv":
+                for command, (_, port) in zip(("offer", "answer"), ENDPOINTS, strict=True):
+                    fields = signal(competitor, command, 1, initial=command == "offer")
+                    fields["sdp"] = fields["sdp"].replace(f"m=audio {port} ", f"m=audio {port + 20} ")
+                    result = exchange(fields)
+                    assert result["result"] == "ok", result
+                pressure = state(competitor)
+                assert pressure["usage"] == pressure["reserved"] == EXPECTED_USAGE, pressure
+                denial = exchange(message("answer", generation, direction))
+                assert denial.get("error-reason") == "Codec conversion limit reached", denial
+                assert state(call) == held and state(competitor) == pressure
+                assert exchange(message("offer", generation, direction)) == proposal
+                spare = signal(capacity_probe, "answer", 1)
+                spare["command"] = "offer"
+                spare["codec-final"] = 0
+                spare.pop("to-tag")
+                spare["codec"] = {"mask": ["G729"], "transcode": ["PCMA"]}
+                result = exchange(spare)
+                assert result["result"] == "ok", result
+                probe = exchange({"command": "query", "call-id": capacity_probe, "codec-reservation": 1})
+                assert probe["codec-reservation"] == {**empty, "pcma-to-g729": 1}, probe
+                assert exchange({"command": "delete", "call-id": capacity_probe, "delete delay": 0})["result"] == "ok"
+                assert exchange({"command": "delete", "call-id": competitor, "delete delay": 0})["result"] == "ok"
+            if fault and generation == 3:
+                def reject_answer():
+                    rejected = exchange(message("answer", generation, direction))
+                    assert rejected == {"result": "error", "error-reason": "Could not commit media direction"}, rejected
+                    assert state(call) == before
+                    assert exchange(message("offer", generation, direction)) == proposal
+
+                if active_fault:
+                    progress = Queue()
+                    with ThreadPoolExecutor(max_workers=1) as executor:
+                        stream = executor.submit(transmit, endpoints, ports, audio, progress,
+                                                 frames=fault_frames, capture=captured)
+                        assert progress.get(timeout=3) == 24
+                        check_transcoded_rtcp(active["ports"])
+                        reject_answer()
+                        check_transcoded_rtcp(active["ports"])
+                        during_fault = stream.result()
+                    assert all(item["packets"] == fault_frames and len(item["ssrcs"]) == 1
+                               and not item["discontinuities"] and item["unexpected"] == 0
+                               for item in during_fault), during_fault
+                else:
+                    reject_answer()
+            final = negotiate("answer", generation, direction, "committed")
+            assert exchange(message("answer", generation, direction)) == final
+            assert state(call) == after
+        media = transmit(endpoints, ports, audio, Queue(), offset=fault_frames if active_fault else 0)
+        assert all(item["packets"] == FRAMES and len(item["ssrcs"]) == 1
+                   and not item["discontinuities"] and item["unexpected"] == 0 for item in media), media
+        rtcp = check_transcoded_rtcp(active["ports"])
+    assert not request("list")["calls"]
+    print(json.dumps({"case": stage, "rtp": media, "rtcp": rtcp,
+                      "rtp_during_fault": during_fault if active_fault else None,
+                      "quota_before": active["reserved"], "quota_during_hold": held["reserved"],
+                      "competing_quota_rejected": not fault,
+                      "rollback_preserved_pending": fault, "remaining": 0}))
+    return True
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("stage", choices=STAGES)
     parser.add_argument("pcma", type=Path, help="raw 8 kHz A-law test tone")
     parser.add_argument("g729", type=Path, help="raw G.729 test tone, 20 bytes per RTP packet")
+    parser.add_argument("--audio-out", type=Path, help="save four seconds of media received across an active fault")
     args = parser.parse_args()
     if (os.stat("/proc/self/ns/net").st_ino == os.stat("/proc/1/ns/net").st_ino
             or len(subprocess.check_output(["ip", "-o", "link", "show"], text=True).splitlines()) != 1
@@ -192,8 +333,13 @@ def main():
                    for family in ("-4", "-6"))):
         parser.error("Use an isolated loopback-only network namespace")
     audio = [args.pcma.read_bytes(), args.g729.read_bytes()]
-    if any(len(samples) < FRAMES * size for samples, size in zip(audio, FRAME_LENGTHS, strict=True)):
-        parser.error("Supply at least two seconds of test audio for each endpoint")
+    if args.audio_out and args.stage != "deferred-transcode-active-fault":
+        parser.error("--audio-out requires deferred-transcode-active-fault")
+    frames = 200 if args.audio_out else FRAMES
+    if any(len(samples) < frames * size for samples, size in zip(audio, FRAME_LENGTHS, strict=True)):
+        parser.error(f"Supply at least {frames} audio frames for each endpoint")
+    if args.stage.startswith("deferred-transcode"):
+        return 0 if check_deferred_transcode(audio, args.stage, args.audio_out) else 1
     return 0 if check(args.stage, audio) else 1
 
 

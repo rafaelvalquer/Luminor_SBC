@@ -35,6 +35,8 @@ Sobre `c4ea94f`, a publicação reversível das filas RTP foi exercitada no defe
 
 A disputa entre DELETE e falha da confirmação do defer PCMA passou em UBSan. Use o mesmo controle como referência na transcodificação, acrescentando a devolução da quota. A expiração concorrente ainda requer ensaio próprio. [Resultados](TEST_MATRIX.md#rollback-na-publicação-da-direção-rtp)
 
+O defer NG já projeta e reserva as duas rotas PCMA ↔ G.729 antes de alterar a direção, reconcilia o uso instalado e devolve o delta ao restaurar as filas. A bancada comprovou a continuidade com codecs fixos. Os próximos gates cobrem PCMU, troca de codecs, outros pontos de falha, encerramento concorrente com quota e o ciclo SIP do OpenSIPS. As validações de portas e Adaptive Media Engine continuam no plano. [Escopo e testes](docs/development/media-codec-transitions.md#rollback-de-direção-com-transcodificação-pcma--g729)
+
 ## Auditoria de retomada sobre `820dd4a`
 
 O checkpoint auditado é `820dd4a` na branch `feature/luminor-sbc-v0.1`. `origin/main` e a branch remota de trabalho apontavam para o mesmo commit, e o diretório principal estava limpo. Desde a referência histórica `6ab1cc6a`, dez commits integraram a limpeza do BYE antes do ACK, o CANCEL bilateral, o tratamento do ACK prematuro, a falha antes do transporte do re-INVITE, a comparação de revisões do Alpha e as regras de continuidade. O CI de `820dd4a` passou nas duas branches. [CI da branch](https://github.com/rafaelvalquer/Luminor_SBC/actions/runs/49140761526) · [CI da main](https://github.com/rafaelvalquer/Luminor_SBC/actions/runs/49140761979)

@@ -1,0 +1,199 @@
+--- a/daemon/call_interfaces.c
++++ b/daemon/call_interfaces.c
+@@ -21,6 +21,7 @@
+ #include "ice.h"
+ #include "recording.h"
+ #include "rtplib.h"
++#include "rtcp.h"
+ #include "ssrc.h"
+ #include "tcp_listener.h"
+ #include "streambuf.h"
+@@ -2391,34 +2392,55 @@
+ 	return true;
+ }
+ 
+-static bool direction_pcma(const struct codec_store *codecs) {
++static int direction_payload(const struct codec_store *codecs) {
+ 	if (codecs->codec_prefs.length != 1)
+-		return false;
++		return -1;
+ 	const rtp_payload_type *pt = codecs->codec_prefs.head->data;
+-	return pt->payload_type == 8 && pt->clock_rate == 8000 && pt->channels == 1
+-		&& !str_cmp_str(&pt->encoding, &STR_CONST_INIT("PCMA"))
+-		&& !pt->format_parameters.len && !pt->codec_opts.len && !pt->rtcp_fb.length;
++	if (pt->clock_rate != 8000 || pt->channels != 1 || pt->codec_opts.len || pt->rtcp_fb.length)
++		return -1;
++	if (pt->payload_type == 8 && !str_cmp(&pt->encoding, "PCMA") && !pt->format_parameters.len)
++		return 8;
++	if (pt->payload_type == 18 && !str_cmp(&pt->encoding, "G729")
++			&& !str_cmp(&pt->format_parameters, "annexb=no"))
++		return 18;
++	return -1;
+ }
+ 
+ static bool direction_sink_matches(const sink_handler_q *sinks, const struct packet_stream *peer,
+-		bool enabled)
++		bool enabled, bool transcoding)
+ {
+ 	if (!enabled)
+ 		return !sinks->length;
+ 	if (sinks->length != 1)
+ 		return false;
+ 	const struct sink_handler *sink = sinks->head->data;
+-	return sink->sink == peer && !sink->attrs.transcoding && !sink->attrs.egress
++	return sink->sink == peer && !!sink->attrs.transcoding == transcoding && !sink->attrs.egress
+ 		&& !sink->attrs.block_media && !sink->attrs.silence_media;
+ }
+ 
+-static bool direction_subscriber_matches(const struct call_media *source, const struct call_media *dest) {
++static bool direction_subscriber_matches(const struct call_media *source, const struct call_media *dest,
++		bool transcoding)
++{
+ 	if (source->media_subscribers.length != 1)
+ 		return false;
+ 	const struct media_subscription *sub = source->media_subscribers.head->data;
+ 	return sub->media == dest && sub->attrs.offer_answer && !sub->attrs.egress
+-		&& !sub->attrs.transcoding && !sub->attrs.rtcp_only
++		&& !!sub->attrs.transcoding == transcoding && !sub->attrs.rtcp_only
+ 		&& !sub->attrs.block_media && !sub->attrs.silence_media;
++}
++
++static bool direction_transcoder_matches(struct call_media *source, struct call_media *dest, int src_pt, int dst_pt) {
++	if (rtpe_config.codec_num_threads || rtpe_config.dtx_delay || source->monologue->dtmf_delay || MEDIA_ISSET(source, RTCP_GEN)
++			|| source->rtcp_handler != rtcp_transcode_handler || !t_hash_table_is_set(source->codec_handlers))
++		return false;
++	const struct codec_handler *handler = codec_handler_lookup(source->codec_handlers, src_pt, dest);
++	const rtp_payload_type *input = source->codecs.codec_prefs.head->data;
++	const rtp_payload_type *output = dest->codecs.codec_prefs.head->data;
++	return handler && handler->transcoder && handler->dest_pt.payload_type == dst_pt
++		&& rtp_payload_type_eq_exact(input, &handler->source_pt)
++		&& rtp_payload_type_eq_exact(output, &handler->dest_pt)
++		&& !handler->delay_buffer && !handler->pcm_dtmf_detect
++		&& handler->dtmf_payload_type < 0 && handler->cn_payload_type < 0;
+ }
+ 
+ static bool direction_socket_stable(const struct packet_stream *ps, unsigned int component) {
+@@ -2464,7 +2486,7 @@
+ }
+ 
+ static bool deferred_direction_pair(const struct call_dialogue_plan *dialogue,
+-		const struct stream_params *sp, offer_sdp_plan *plan, unsigned int sockets[4])
++		const struct stream_params *sp, offer_sdp_plan *plan, unsigned int sockets[4], int *source_pt)
+ {
+ 	struct call_media *source = dialogue->sender->medias->pdata[0];
+ 	struct call_media *dest = dialogue->recipient->medias->pdata[0];
+@@ -2472,21 +2494,27 @@
+ 	struct packet_stream *dst_rtp = dest->streams.head->data;
+ 	struct packet_stream *src_rtcp = source->streams.head->next->data;
+ 	struct packet_stream *dst_rtcp = dest->streams.head->next->data;
+-	if (!direction_pcma(&source->codecs) || !direction_pcma(&dest->codecs) || !direction_pcma(&sp->codecs)
+-			|| MEDIA_ISSET(source, TRANSCODING) || MEDIA_ISSET(dest, TRANSCODING)
++	int src_pt = direction_payload(&source->codecs), dst_pt = direction_payload(&dest->codecs);
++	bool transcoding = src_pt != dst_pt;
++	if (src_pt < 0 || dst_pt < 0 || direction_payload(&sp->codecs) != src_pt
++			|| (!transcoding && src_pt != 8)
++			|| !!MEDIA_ISSET(source, TRANSCODING) != transcoding || !!MEDIA_ISSET(dest, TRANSCODING) != transcoding
++			|| (transcoding && (!direction_transcoder_matches(source, dest, src_pt, dst_pt)
++					|| !direction_transcoder_matches(dest, source, dst_pt, src_pt)))
+ 			|| MEDIA_ISSET(source, ECHO) || MEDIA_ISSET(dest, ECHO)
+ 			|| MEDIA_ISSET(source, BLACKHOLE) || MEDIA_ISSET(dest, BLACKHOLE)
+-			|| !direction_subscriber_matches(source, dest) || !direction_subscriber_matches(dest, source)
++			|| !direction_subscriber_matches(source, dest, transcoding)
++			|| !direction_subscriber_matches(dest, source, transcoding)
+ 			|| src_rtp->rtp_mirrors.length || dst_rtp->rtp_mirrors.length
+ 			|| src_rtp->rtcp_sibling != src_rtcp || dst_rtp->rtcp_sibling != dst_rtcp
+ 			|| PS_ISSET(src_rtp, ZERO_ADDR) || PS_ISSET(dst_rtp, ZERO_ADDR)
+ 			|| PS_ISSET(src_rtcp, ZERO_ADDR) || PS_ISSET(dst_rtcp, ZERO_ADDR)
+ 			|| !direction_socket_stable(src_rtp, 1) || !direction_socket_stable(dst_rtp, 1)
+ 			|| !direction_socket_stable(src_rtcp, 2) || !direction_socket_stable(dst_rtcp, 2)
+-			|| !direction_sink_matches(&src_rtp->rtp_sinks, dst_rtp, MEDIA_ISSET(dest, SEND))
+-			|| !direction_sink_matches(&dst_rtp->rtp_sinks, src_rtp, MEDIA_ISSET(source, SEND))
+-			|| !direction_sink_matches(&src_rtcp->rtcp_sinks, dst_rtcp, true)
+-			|| !direction_sink_matches(&dst_rtcp->rtcp_sinks, src_rtcp, true)
++			|| !direction_sink_matches(&src_rtp->rtp_sinks, dst_rtp, MEDIA_ISSET(dest, SEND), transcoding)
++			|| !direction_sink_matches(&dst_rtp->rtp_sinks, src_rtp, MEDIA_ISSET(source, SEND), transcoding)
++			|| !direction_sink_matches(&src_rtcp->rtcp_sinks, dst_rtcp, true, transcoding)
++			|| !direction_sink_matches(&dst_rtcp->rtcp_sinks, src_rtcp, true, transcoding)
+ 			|| memcmp(&sp->rtp_endpoint, &src_rtp->advertised_endpoint, sizeof(sp->rtp_endpoint))
+ 			|| dialogue->sender->last_in_sdp_streams.length != 1)
+ 		return false;
+@@ -2507,6 +2535,7 @@
+ 		.recipient = dest, .codecs = dest->codecs, .ptime = dest->ptime,
+ 		.rtp = dst_rtp->selected_sfd, .rtcp = dst_rtcp->selected_sfd,
+ 	};
++	*source_pt = src_pt;
+ 	return true;
+ }
+ 
+@@ -2558,7 +2587,8 @@
+ 
+ static bool direction_change_applied(const struct direction_change *change, bool send, bool recv) {
+ 	return !!MEDIA_ISSET(change->media, RECV) == send && !!MEDIA_ISSET(change->media, SEND) == recv
+-		&& direction_sink_matches(&change->rtp->rtp_sinks, change->peer, send);
++		&& direction_sink_matches(&change->rtp->rtp_sinks, change->peer, send,
++				MEDIA_ISSET(change->media, TRANSCODING));
+ }
+ 
+ static char *direction_request_fingerprint(const ng_buffer *ngbuf) {
+@@ -2626,20 +2656,24 @@
+ 			|| streams->length != 1 || !deferred_direction_options(input)
+ 			|| !can_prepare_offer_sdp(&dialogue, streams, flags))
+ 		return "Codec defer requires a stable userspace audio dialogue";
+-	for (unsigned int i = 0; i < CODEC_QUOTA_CLASSES; i++) {
+-		if (state->lease.committed.units[i] || state->lease.held.units[i])
+-			return "Codec defer is unavailable with active conversions";
+-	}
++	if (call->medias.length != 2)
++		return "Codec defer requires exactly two media legs";
+ 	if (offer ? flags->opmode != OP_ANSWER || !final : !defer || state->transaction)
+ 		return "Codec defer requires a new offer or its final answer";
+ 
+ 	struct stream_params *sp = streams->head->data;
+ 	offer_sdp_plan plan;
+ 	unsigned int sockets[4];
++	int source_pt;
+ 	if (dialogue.sender->deleted || dialogue.recipient->deleted
+ 			|| !direction_only_sdp(&dialogue.sender->last_in_sdp, sdp)
+-			|| !deferred_direction_pair(&dialogue, sp, &plan, sockets))
+-		return "Codec defer requires unchanged PCMA and RTP endpoints";
++			|| !deferred_direction_pair(&dialogue, sp, &plan, sockets, &source_pt))
++		return "Codec defer requires unchanged supported codecs and RTP endpoints";
++	const bool transcoding = MEDIA_ISSET(plan.recipient, TRANSCODING);
++	struct codec_quota_vector observed;
++	codec_call_usage_partition(call, NULL, NULL, &observed);
++	if (memcmp(&observed, &state->lease.committed, sizeof(observed)))
++		return "Codec defer requires consistent committed quota";
+ 
+ 	bool send = SP_ISSET(sp, SEND), recv = SP_ISSET(sp, RECV);
+ 	if (offer) {
+@@ -2678,12 +2712,30 @@
+ 	const bool transmit[] = { send, recv };
+ 	prepare_direction_change(&changes[0], dialogue.sender->medias->pdata[0], send, recv);
+ 	prepare_direction_change(&changes[1], dialogue.recipient->medias->pdata[0], recv, send);
++	struct codec_quota_vector projected = {0};
++	if (transcoding) {
++		projected.units[CODEC_QUOTA_PCMA_TO_G729] = source_pt == 8 ? send : recv;
++		projected.units[CODEC_QUOTA_G729_TO_PCMA] = source_pt == 18 ? send : recv;
++		if (!call_codec_direction_begin(call, projected))
++			return "Codec conversion limit reached";
++	}
+ 	for (unsigned int i = 0; i < G_N_ELEMENTS(changes); i++) {
+ 		exchange_direction_change(&changes[i]);
+ 		if (!direction_change_applied(&changes[i], transmit[i], transmit[1 - i])) {
+ 			for (unsigned int j = i + 1; j > 0; j--)
+ 				exchange_direction_change(&changes[j - 1]);
++			if (transcoding)
++				codec_quota_finish(&state->lease, NULL);
+ 			return "Could not commit media direction";
++		}
++	}
++	if (transcoding) {
++		codec_call_usage_partition(call, NULL, NULL, &observed);
++		if (memcmp(&observed, &projected, sizeof(observed)) || !codec_quota_finish(&state->lease, &observed)) {
++			for (unsigned int j = G_N_ELEMENTS(changes); j > 0; j--)
++				exchange_direction_change(&changes[j - 1]);
++			codec_quota_finish(&state->lease, NULL);
++			return "Could not reconcile media quota";
+ 		}
+ 	}
+ 	sdp_commit_replace(dialogue.sender, &offer->rewrite);
