@@ -172,6 +172,54 @@ def check_repacketization():
     print(json.dumps({"case": "repacketization", "codec": "PCMA", "packets": [8, 4], "ptime_ms": [20, 40]}))
 
 
+def check_bridge_codec_swap():
+    call_id = "p2-bridge-codec-swap"
+    endpoints = (CALLER, CALLEE)
+    quota = dict.fromkeys(("pcma-to-g729", "pcmu-to-g729", "g729-to-pcma", "g729-to-pcmu"), 0)
+    if request("list")["calls"]:
+        raise RuntimeError("the bridge codec swap requires an empty relay")
+    with ExitStack() as stack:
+        sockets = [stack.enter_context(socket.socket(socket.AF_INET, socket.SOCK_DGRAM)) for _ in endpoints]
+        for endpoint, address in zip(sockets, endpoints, strict=True):
+            endpoint.bind(address)
+            endpoint.settimeout(1)
+        previous_ports = None
+        try:
+            for generation, pt in enumerate((8, 0), 1):
+                replies = []
+                for side, (command, address) in enumerate(zip(("offer", "answer"), endpoints, strict=True)):
+                    data = {
+                        "command": command, "call-id": call_id, "from-tag": "caller",
+                        "codec-transaction": generation, "codec-final": side,
+                        "sdp": sdp(address, pt, generation),
+                    }
+                    if side or generation > 1:
+                        data["to-tag"] = "callee"
+                    replies.append(media_port(exchange(data), pt))
+                q = exchange({"command": "query", "call-id": call_id, "codec-usage": 1, "codec-reservation": 1})
+                assert q["codec-usage"] == q["codec-reservation"] == quota, q
+                ports = [[stream["local port"] for stream in q["tags"][tag]["medias"][0]["streams"]]
+                         for tag in ("caller", "callee")]
+                assert [pair[0] for pair in ports] == replies[::-1], (ports, replies)
+                assert previous_ports is None or ports == previous_ports, (ports, previous_ports)
+                previous_ports = ports
+                for seq in range(generation * 20, (generation + 1) * 20):
+                    sent = []
+                    for side, endpoint in enumerate(sockets):
+                        packet = struct.pack("!BBHII", 0x80, pt, seq, 160 * seq, 0x4C414231 + side)
+                        packet += bytes((seq + side * 41,)) * 160
+                        endpoint.sendto(packet, (SBC, ports[side][0]))
+                        sent.append(packet)
+                    for side, endpoint in enumerate(sockets):
+                        packet, source = endpoint.recvfrom(2048)
+                        assert source == (SBC, ports[side][0]) and packet == sent[1 - side], (source, pt, seq)
+                print(json.dumps({"case": "bridge-codec-swap", "generation": generation, "pt": pt,
+                                  "ports": ports, "matching_rtp_per_leg": 20, "quota": quota}))
+        finally:
+            if call_id in request("list")["calls"]:
+                teardown(call_id)
+
+
 def run():
     if request("list")["calls"]:
         raise RuntimeError("the characterization requires an empty relay with one codec slot")
@@ -223,6 +271,7 @@ def main():
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument("--repacketization", action="store_true", help="verify PCMA with symmetric codecs and different ptime")
     modes.add_argument("--dialogue", action="store_true", help="verify media after a rejected dialogue association")
+    modes.add_argument("--bridge-codec-swap", action="store_true", help="verify native PCMA-to-PCMU bridge transition")
     args = parser.parse_args()
     if (os.stat("/proc/self/ns/net").st_ino == os.stat("/proc/1/ns/net").st_ino
             or len(subprocess.check_output(["ip", "-o", "link", "show"], text=True).splitlines()) != 1
@@ -232,6 +281,8 @@ def main():
         check_repacketization()
     elif args.dialogue:
         check_invalid_dialogue()
+    elif args.bridge_codec_swap:
+        check_bridge_codec_swap()
     else:
         run()
 
