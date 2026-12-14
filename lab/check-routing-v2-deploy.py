@@ -102,9 +102,8 @@ def named_metrics(scope, token, expected=200):
         connection.request("GET", f"/api/v1/{scope}/metrics", headers=headers)
         response = connection.getresponse()
         body = response.read()
-        allowed = expected if isinstance(expected, tuple) else (expected,)
-        assert response.status in allowed, response.status
-        if response.status != 200:
+        assert response.status == expected, response.status
+        if expected != 200:
             return None
         assert response.getheader("Content-Type").startswith("text/plain; version=0.0.4")
         assert response.getheader("Cache-Control") == "no-store"
@@ -156,7 +155,7 @@ def wait_for_sip_exporter():
     raise RuntimeError("OpenSIPS exporter did not become ready")
 
 
-def check_collection_sip_recovery(collection_token, sip_token, out):
+def check_collection_sip_recovery(observe, out):
     unit = "luminor-sbc-signaling.service"
     namespace = subprocess.check_output([
         "systemctl", "show", unit, "-p", "NetworkNamespacePath", "--value",
@@ -173,42 +172,21 @@ def check_collection_sip_recovery(collection_token, sip_token, out):
         raise RuntimeError("Refusing to stop signaling without a process in the suite namespace")
     before_invocation = signaling_invocation()
 
-    def counts():
-        sample = named_metrics("system/collection", collection_token)
-        return tuple(sample[f'luminor_sbc_collection_{metric}_total{{source="sip"}}']
-                     for metric in ("attempts", "failures"))
-
-    def wait_for_sip(available):
-        deadline = time.monotonic() + 12
-        while time.monotonic() < deadline:
-            sample = named_metrics("sip", sip_token, (200, 503))
-            if (sample is not None) == available:
-                return
-            time.sleep(.1)
-        raise RuntimeError(f"SIP availability did not reach {available}")
-
-    named_metrics("sip", sip_token)
-    before = counts()
+    before = observe(True)
     try:
         subprocess.run(["systemctl", "stop", unit], check=True, timeout=20)
-        wait_for_sip(False)
-        failed = counts()
-        assert failed == (before[0] + 1, before[1] + 1), (before, failed)
-        named_metrics("sip", sip_token, 503)
-        assert counts() == failed
+        failed = observe(False, before)
     finally:
         subprocess.run(["systemctl", "start", unit], check=True, timeout=20)
     wait_for_sip_exporter()
-    wait_for_sip(True)
-    recovered = counts()
+    recovered = observe(True, failed)
     recovered_invocation = signaling_invocation()
     assert recovered_invocation != before_invocation
-    assert recovered == (failed[0] + 1, failed[1]), (failed, recovered)
     (out / "collection-sip-recovery.json").write_text(json.dumps({
         "before": before, "failed": failed, "recovered": recovered,
         "invocations": [before_invocation, recovered_invocation],
     }, indent=2) + "\n")
-    print("PASS: the systemd diagnostics credential observed one SIP failure and one recovery", flush=True)
+    print("PASS: continuous Prometheus scrapes observed SIP up, down and recovered", flush=True)
 
 
 def wait_for_media_metrics(token, sessions, deadline):
@@ -581,16 +559,19 @@ def main():
             (out / "sip-exporter.json").write_text(json.dumps({"before": sip_before, "after": sip_after}, indent=2) + "\n")
             print("PASS: packaged OpenSIPS exported only the SIP metrics in the isolated loopback", flush=True)
         if collector:
+            def sip_recovery(observe):
+                check_collection_sip_recovery(observe, out)
+
             ingestion = (verify_prometheus_ingestion(Path(prometheus_bin), Path(os.environ["LUMINOR_LAB_PROMETHEUS_WORK"]), out,
                                                      sip=bool(sip_collector), sip_intake=use_sip_intake,
-                                                     collection=bool(collection_collector))
+                                                     collection=bool(collection_collector),
+                                                     sip_recovery=sip_recovery if collection_collector and sip_collector
+                                                     else None)
                          if prometheus_bin else nullcontext())
             with ingestion:
                 wire_call(out / "collector", "192.168.56.30", baseline_decision["selected"]["uri"], "6000",
                           metrics_token=collector)
             check_linux_sample(linux_before, named_metrics("system", linux_collector), out)
-            if collection_collector and sip_collector:
-                check_collection_sip_recovery(collection_collector, sip_collector, out)
 
         requested = None
         if browser:

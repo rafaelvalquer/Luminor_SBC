@@ -95,8 +95,37 @@ def call_completed(series):
     return bool(values and values[0] == values[-1] == "0" and "1" in values)
 
 
+def observe_sip_collection(process, available, after=None):
+    expression = (f'up or {COLLECTION_ATTEMPTS}{{source="sip"}} '
+                  f'or on (__name__, job, instance, source) {COLLECTION_FAILURES}{{source="sip"}}')
+
+    def decode(rows):
+        jobs = {row["metric"]["job"]: int(row["value"][1]) for row in rows
+                if row["metric"]["__name__"] == "up"}
+        counters = {row["metric"]["__name__"]: int(row["value"][1]) for row in rows
+                    if row["metric"]["job"] == COLLECTION_JOB and row["metric"].get("source") == "sip"}
+        return jobs, counters
+
+    def ready(rows):
+        jobs, counters = decode(rows)
+        if jobs != {"luminor-media": 1, "luminor-linux": 1, COLLECTION_JOB: 1, SIP_JOB: int(available)}:
+            return False
+        if counters.keys() != {COLLECTION_ATTEMPTS, COLLECTION_FAILURES}:
+            return False
+        if after is None:
+            return True
+        return (counters[COLLECTION_ATTEMPTS] > after["attempts"]
+                and counters[COLLECTION_FAILURES] == after["failures"] + int(not available))
+
+    rows = wait_for_query(process, expression, ready)
+    jobs, counters = decode(rows)
+    return {"up": jobs, "attempts": counters[COLLECTION_ATTEMPTS], "failures": counters[COLLECTION_FAILURES],
+            "samples": rows}
+
+
 @contextmanager
-def verify_prometheus_ingestion(binaries, work, out, *, sip=False, sip_intake=False, collection=False):
+def verify_prometheus_ingestion(binaries, work, out, *, sip=False, sip_intake=False, collection=False,
+                                sip_recovery=None):
     jobs = dict(JOBS)
     sip_counters = ()
     if sip:
@@ -166,6 +195,12 @@ def verify_prometheus_ingestion(binaries, work, out, *, sip=False, sip_intake=Fa
             media_query = f'{COLLECTION_ATTEMPTS}{{source="media"}}'
             assert (int(collection_after[media_query]["values"][-1][1])
                     > int(collection_before[media_query]["value"][1]))
+
+        if sip_recovery is not None:
+            def observe(available, after=None):
+                return observe_sip_collection(process, available, after)
+
+            sip_recovery(observe)
 
     assert any((data / "wal").iterdir()), "Prometheus did not write a WAL"
     assert not list(data.glob("*/meta.json")), "Prometheus compacted the samples before the WAL check"
