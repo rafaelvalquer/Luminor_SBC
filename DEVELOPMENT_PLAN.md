@@ -355,7 +355,7 @@ Na Lightsail, a rodada de `~/luminor-lab/packages/p7-cdr-timeout-96d8b81-v3` pas
 QG3/QG5/QG8 incluíram também seis controles offline, retransmissões e re-INVITEs da suíte anterior e uma amostra de 14 chamadas com resposta 486 agendada entre 1,85 s e 2,15 s, próxima ao timer de 2 s. O SIP retornou sete 408 locais e sete 486 remotos. Em cada chamada, tanto a causa comercial quanto o código da tentativa coincidiram com o SIP. A revisão QG10 identificou que o observador de rede ainda pode entrar antes de o TM fechar a decisão do timer. Falta forçar a ordem exata dos callbacks para provar que a causa do CDR sempre coincide com a vencedora. A habilitação persistente do journal permanece pendente de retenção, rotação segura e medição de I/O.
 
 
-Próximo passo: verificar a ordem exata dos callbacks como controle adicional. Validar o suporte de reabertura da versão instalada, limites, rotação, rollback e métricas de atraso do journal antes da operação persistente. SIP Ladder, Call Inspector, QoS e exportação seguem no backlog da fase. [Módulo event_flatstore](https://docs.opensips.org/manual/3-6/modules/event_flatstore/)
+A ordem exata dos callbacks continua como controle adicional. Para operação persistente do journal, seguem pendentes o custo de I/O, os limites, a retenção automática e o rollback. Call Inspector, QoS e exportação seguem no backlog da fase. [Módulo event_flatstore](https://docs.opensips.org/manual/3-6/modules/event_flatstore/)
 
 #### Rotação coordenada do journal de CDR
 
@@ -413,6 +413,8 @@ O lote `~/luminor-lab/packages/p7-cdr-journal-metrics-46561b1` também aprovou o
 
 No Linux offline, passaram `go vet ./...` e `go test -race ./...`. A revisão independente cobriu snapshot concorrente, compatibilidade do scraper e preservação da autorização. As regressões exercitaram tamanho do segmento selado, spool lotado, expiração da amostra, família incompleta, labels extras, duplicidade e valores inconsistentes. Esta prova mede atraso em bytes e disponibilidade da coleta. A comparação de I/O e throughput para o QG7, os limites de armazenamento e o rollback persistente seguem pendentes.
 
+
+Com o SIP Ladder de `21c3645` integrado, a regressão offline completa passou novamente. O build `~/luminor-lab/packages/p7-cdr-journal-metrics-ae8d7ca` aplicou também `00009_sip_trace.sql` e repetiu os controles de métricas e rotação. A coleta guardou cinco scrapes com up 1 e a rotação manteve dez eventos únicos após reinício. Snapshots conferiram e o Alpha respondeu HTTP 200. SHA-256 de `source.tar` `e6d0ab8510d9db18c3dd13d8619f3d777ea156860c2bf3dc2098fb7f1ab1cb3c`, de `bundle.tar` `0dc997a49e64e145b5d56eba17521b337280458626b303b8ed503fa85dd6bc9a`, de `journal-metrics/verified/scrape.json` `d546ec98721d7a12e8c8bfa6b4bc40f8818649cace9d154fc067980d7f678ac3` e de `rotate-recover/verified/cdr.json` `9b4967c6d1fbbf3ab8cf889e8a9bacd8b353071a35cbd53052b954f4296da78d`.
 
 ## Adaptive Media Engine
 
