@@ -2,7 +2,7 @@
 # Exercise a rendered OpenSIPS profile in the isolated CDR suite network.
 set -euo pipefail
 umask 077
-[[ $# == 4 && $EUID == 0 ]]
+[[ ( $# == 4 || $# == 5 ) && $EUID == 0 ]]
 [[ $(stat -Lc %i /proc/self/ns/net) != "$(stat -Lc %i /proc/1/ns/net)" &&
    $(ip -o link show | wc -l) == 1 &&
    -z $(ip -4 route show default) && -z $(ip -6 route show default) ]]
@@ -10,9 +10,10 @@ config=$(realpath -e -- "$1")
 group=$2
 out=$(realpath -m -- "$3")
 engine=$(realpath -e -- "$4")
+scenario=${5:-success}
 repo=$(cd "$(dirname "$0")/.." && pwd)
 mkdir -m 0700 -- "$out"
-for address in 192.168.56.10 192.168.56.20 192.168.56.30; do
+for address in 192.168.56.10 192.168.56.20 192.168.56.30 192.168.56.31; do
     ip addr add "$address/32" dev lo
 done
 opensips_user=$(id -u opensips)
@@ -22,10 +23,10 @@ cdr_gid=$(getent group "$group" | cut -d: -f3)
 as_opensips() {
     setpriv --reuid="$opensips_user" --regid="$opensips_gid" --groups="$opensips_gid,$cdr_gid" -- "$@"
 }
-sip= media=
+sip= media= capture=
 cleanup() {
     local result=$?
-    for pid in "$sip" "$media"; do
+    for pid in "$sip" "$media" "$capture"; do
         if [[ $pid ]]; then kill -TERM "$pid" 2>/dev/null || true; wait "$pid" || true; fi
     done
     exit "$result"
@@ -50,7 +51,32 @@ for _ in {1..40}; do
     sleep .1
 done
 ss -Hlun 'sport = :5060' | grep -Fq '192.168.56.20:5060'
-for number in 7000 7001; do
-    bash "$repo/lab/sipp/verify-published-call.sh" "$out/call-$number" 192.168.56.20 "$number" 192.168.56.30
+case $scenario in
+    no-200|failover)
+        tcpdump --immediate-mode -ni lo -U -w "$out/call.pcap" 'udp port 5060' >"$out/tcpdump.log" 2>&1 &
+        capture=$!
+        sleep .2
+        PYTHONDONTWRITEBYTECODE=1 python3 "$repo/lab/check-cdr-evi-failure.py" "$scenario" | tee "$out/sip-outcome.json"
+        kill -INT "$capture"
+        wait "$capture"
+        capture=
+        ;;
+    success|missing-socket)
+        numbers=(7000)
+        if [[ $scenario == success ]]; then numbers+=(7001); fi
+        for number in "${numbers[@]}"; do
+            bash "$repo/lab/sipp/verify-published-call.sh" "$out/call-$number" 192.168.56.20 "$number" 192.168.56.30
+        done
+        ;;
+    *) exit 2 ;;
+esac
+for _ in {1..20}; do
+    python3 -B "$repo/lab/rtpengine_ng.py" list >"$out/ng-final.json"
+    if python3 -c 'import json,sys; sys.exit(bool(json.load(sys.stdin)["calls"]))' <"$out/ng-final.json"; then
+        break
+    fi
+    sleep .1
 done
-python3 -B "$repo/lab/rtpengine_ng.py" list | python3 -c 'import json,sys; assert not json.load(sys.stdin)["calls"]'
+if [[ $scenario != no-200 ]]; then
+    python3 -c 'import json,sys; assert not json.load(sys.stdin)["calls"]' <"$out/ng-final.json"
+fi

@@ -296,6 +296,18 @@ A rodada inicial encontrou quebras de linha CRLF na montagem da unidade transit�
 
 O controle seguinte correlacionou os callbacks pelo identificador nativo do TM, em vez de usar o Call-ID e o CSeq como chave transacional. No contêiner, o controle com a chave antiga completou os BYEs, mas ficou sem o sexto datagrama do primeiro par. Com o identificador TM, quatro chamadas e 12 marcos passaram. Duas chamadas usaram o mesmo Call-ID e CSeq no BYE reverso, com respostas liberadas em ordem inversa. Outra dupla encerrou por pernas diferentes. A Lightsail repetiu as duas chamadas SIPp usuais, com seis marcos, duas sessões, 200 PCMA por ponta e zero sessões NG. Em `~/luminor-lab/packages/p7-cdr-evi-tm-17b6dfd`, o SHA-256 de `verified/cdr.json` é `797e7e6e51431c2592a5bb7a5c124f3dc5af5051933f8f7d1db0b7f3ce465c44`. As capturas dos dois DIDs têm SHA-256 `dce1e96a2f36fe967959a0dc01ec6d5010e77c63197050a0f1f8c037cc92e177` e `61236769f31b292405d6acc38e6094299df6e9cf07e5cf748d8e3e7e71418917`. Snapshots e Alpha HTTP 200 conferiram.
 
+### Falha final, failover e perda pré-recepção do EVI
+
+A bateria `p7-cdr-evi-controls-f356dbf-v4` isolou três bancos e namespaces na Lightsail Debian 13. Com OpenSIPS 3.6.10 e módulos lab18.1, o `486` final chegou ao originador e o PostgreSQL guardou apenas o marco de início. Atendimento, encerramento e duração ficaram indeterminados pelo contrato atual. No failover, o primeiro egresso devolveu `503`, o segundo aceitou o INVITE com `200` e confirmou o BYE. O PostgreSQL guardou uma sessão comercial e os três marcos esperados. O `503` intermediário ficou visível no SIP e não foi projetado como encerramento comercial.
+
+Ao apontar a engine para um socket EVI ausente, a chamada entregou 200 pacotes PCMA por ponta e os tons passaram em 20 de 20 janelas. O OpenSIPS registrou três falhas de envio e o PostgreSQL guardou zero eventos. O spool estava ativo no socket correto e não recebeu esses datagramas. O cenário comprova o limite anterior à admissão, com EVI sem ACK. Os três testes terminaram com lista NG vazia. Uma rodada preliminar com módulos stock encontrou resíduo RTP no `486` e não conseguiu habilitar o bloco de failover. A repetição usou os módulos do projeto. A fila foi liberada, os snapshots conferiram e o Alpha respondeu HTTP 200.
+
+| Cenário | SHA-256 de `verified/cdr.json` |
+| --- | --- |
+| `no-200` | `b45f70e6335595bed8d5218b71d77e58d1dd348b68fa6462da93bed45d810a48` |
+| `failover` | `11aba1bc9d8f31780f9fa678ed5989ab2113a9d27b9beff60f47a802cba56bd0` |
+| `missing-socket` | `f23618c43949b25e365b4cb53bc1a91abe0449053bafcaa4411a484f04084993` |
+
 ## Adaptive Media Engine
 
 | Fase | Incremento |

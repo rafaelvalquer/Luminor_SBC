@@ -1,0 +1,43 @@
+"""Drive a rejected or retried CDR dialog using the existing SIP fixture."""
+from contextlib import ExitStack
+import json
+import runpy
+from pathlib import Path
+import sys
+
+sip = runpy.run_path(str(Path(__file__).with_name("check-p2-deferred-reinvite-sip.py")))
+leg = sip["Leg"]
+expect = sip["expect"]
+
+with ExitStack() as stack:
+    caller, primary = [leg(stack, side) for side in range(2)]
+    seq, branch = caller.send_request("INVITE", body=caller.sdp("sendrecv"))
+    first = sip["forwarded_invite"](caller, primary)
+    if sys.argv[1] == "no-200":
+        primary.send_reply(first, "486 Busy Here")
+        expect(primary.sip, "ACK", cseq=first.fields["cseq"].replace("INVITE", "ACK"))
+        response = expect(caller.sip, "SIP/2.0", cseq=f"{seq} INVITE", status=486)
+        caller.destination = response.fields["to"]
+        caller.send_request("ACK", cseq=seq, branch=branch)
+        print(json.dumps({"primary": 486, "final": 486}))
+    else:
+        leg.__init__.__globals__["ENDPOINTS"] = (caller.address, "192.168.56.31")
+        alternate = leg(stack, 1)
+        primary.send_reply(first, "503 Service Unavailable")
+        expect(primary.sip, "ACK", cseq=first.fields["cseq"].replace("INVITE", "ACK"))
+        second = sip["forwarded_invite"](caller, alternate)
+        alternate.call_id = second.fields["call-id"]
+        alternate.origin = second.fields["to"] + ";tag=" + alternate.local_tag
+        alternate.destination = second.fields["from"]
+        alternate.uri = sip["contact"](second.fields)
+        alternate.send_reply(second, "200 OK", body=alternate.sdp("sendrecv"))
+        answer = expect(caller.sip, "SIP/2.0", cseq=f"{seq} INVITE", status=200)
+        caller.destination = answer.fields["to"]
+        caller.uri = sip["contact"](answer.fields)
+        caller.send_request("ACK", cseq=seq)
+        expect(alternate.sip, "ACK", cseq=second.fields["cseq"].replace("INVITE", "ACK"))
+        bye_seq, _ = caller.send_request("BYE")
+        bye = expect(alternate.sip, "BYE", call_id=alternate.call_id)
+        alternate.send_reply(bye, "200 OK")
+        expect(caller.sip, "SIP/2.0", cseq=f"{bye_seq} BYE", status=200)
+        print(json.dumps({"primary": 503, "alternate": 200, "bye": 200}))
