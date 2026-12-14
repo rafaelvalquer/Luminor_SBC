@@ -102,8 +102,9 @@ def named_metrics(scope, token, expected=200):
         connection.request("GET", f"/api/v1/{scope}/metrics", headers=headers)
         response = connection.getresponse()
         body = response.read()
-        assert response.status == expected, response.status
-        if expected != 200:
+        allowed = expected if isinstance(expected, tuple) else (expected,)
+        assert response.status in allowed, response.status
+        if response.status != 200:
             return None
         assert response.getheader("Content-Type").startswith("text/plain; version=0.0.4")
         assert response.getheader("Cache-Control") == "no-store"
@@ -153,6 +154,61 @@ def wait_for_sip_exporter():
             peer.close()
         time.sleep(.1)
     raise RuntimeError("OpenSIPS exporter did not become ready")
+
+
+def check_collection_sip_recovery(collection_token, sip_token, out):
+    unit = "luminor-sbc-signaling.service"
+    namespace = subprocess.check_output([
+        "systemctl", "show", unit, "-p", "NetworkNamespacePath", "--value",
+    ], text=True, timeout=5).strip()
+    work = Path(os.environ["LUMINOR_LAB_PROMETHEUS_WORK"])
+    expected_namespace = Path("/run/netns") / work.name
+    isolated_network = Path("/proc/self/ns/net").stat().st_ino
+    if Path(namespace) != expected_namespace or expected_namespace.stat().st_ino != isolated_network:
+        raise RuntimeError("Refusing to stop signaling outside the suite network namespace")
+    pid = int(subprocess.check_output([
+        "systemctl", "show", unit, "-p", "MainPID", "--value",
+    ], text=True, timeout=5))
+    if pid <= 1 or Path(f"/proc/{pid}/ns/net").stat().st_ino != isolated_network:
+        raise RuntimeError("Refusing to stop signaling without a process in the suite namespace")
+    before_invocation = signaling_invocation()
+
+    def counts():
+        sample = named_metrics("system/collection", collection_token)
+        return tuple(sample[f'luminor_sbc_collection_{metric}_total{{source="sip"}}']
+                     for metric in ("attempts", "failures"))
+
+    def wait_for_sip(available):
+        deadline = time.monotonic() + 12
+        while time.monotonic() < deadline:
+            sample = named_metrics("sip", sip_token, (200, 503))
+            if (sample is not None) == available:
+                return
+            time.sleep(.1)
+        raise RuntimeError(f"SIP availability did not reach {available}")
+
+    named_metrics("sip", sip_token)
+    before = counts()
+    try:
+        subprocess.run(["systemctl", "stop", unit], check=True, timeout=20)
+        wait_for_sip(False)
+        failed = counts()
+        assert failed == (before[0] + 1, before[1] + 1), (before, failed)
+        named_metrics("sip", sip_token, 503)
+        assert counts() == failed
+    finally:
+        subprocess.run(["systemctl", "start", unit], check=True, timeout=20)
+    wait_for_sip_exporter()
+    wait_for_sip(True)
+    recovered = counts()
+    recovered_invocation = signaling_invocation()
+    assert recovered_invocation != before_invocation
+    assert recovered == (failed[0] + 1, failed[1]), (failed, recovered)
+    (out / "collection-sip-recovery.json").write_text(json.dumps({
+        "before": before, "failed": failed, "recovered": recovered,
+        "invocations": [before_invocation, recovered_invocation],
+    }, indent=2) + "\n")
+    print("PASS: the systemd diagnostics credential observed one SIP failure and one recovery", flush=True)
 
 
 def wait_for_media_metrics(token, sessions, deadline):
@@ -533,6 +589,8 @@ def main():
                 wire_call(out / "collector", "192.168.56.30", baseline_decision["selected"]["uri"], "6000",
                           metrics_token=collector)
             check_linux_sample(linux_before, named_metrics("system", linux_collector), out)
+            if collection_collector and sip_collector:
+                check_collection_sip_recovery(collection_collector, sip_collector, out)
 
         requested = None
         if browser:
@@ -618,10 +676,11 @@ def main():
             (out / "routing-v2-expired-tariff-decision.json").write_text(json.dumps(expired, indent=2) + "\n")
         decision_file = out / "routing-v2-decision.json"
         decision_file.write_text(json.dumps(decision, indent=2) + "\n")
+        sip_before_v2 = signaling_invocation() if sip_collector else None
         applied_v2 = publish("publish", candidate, applied_base, executor, configuration, token, requested)
         if sip_collector:
             sip_v2_invocation = signaling_invocation()
-            assert sip_v2_invocation != sip_baseline_invocation
+            assert sip_v2_invocation != sip_before_v2
         if manifest is None:
             wire_call(out / "candidate", "192.168.56.31", first_attempt["uri"], first_attempt["a"],
                       group_media=group_media)
