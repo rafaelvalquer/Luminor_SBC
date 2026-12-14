@@ -13,7 +13,7 @@ import struct
 import subprocess
 import time
 
-from rtpengine_ng import exchange, request
+from rtpengine_ng import NG_HOST, NG_PORT, exchange, request
 
 
 RELAY = "192.168.56.20"
@@ -25,7 +25,7 @@ FRAMES = 100
 WARMUP = 10
 STAGES = ("before-apply", "offer-applied", "answer-applied", "answer-rendered",
           "deferred-transcode", "deferred-transcode-fault", "deferred-transcode-active-fault",
-          "deferred-transcode-active-first-fault")
+          "deferred-transcode-active-first-fault", "deferred-transcode-lost-final")
 EXPECTED_USAGE = {"pcma-to-g729": 1, "pcmu-to-g729": 0, "g729-to-pcma": 1, "g729-to-pcmu": 0}
 
 
@@ -74,6 +74,7 @@ def transmit(sockets, ports, audio, progress, *, frames=FRAMES, capture=None, of
     unexpected = [0, 0]
     deadline = time.monotonic()
     for index in range(frames + 5):
+        sent_at = time.monotonic()
         if index < frames:
             for side, endpoint in enumerate(sockets):
                 size = FRAME_LENGTHS[side]
@@ -95,8 +96,8 @@ def transmit(sockets, ports, audio, progress, *, frames=FRAMES, capture=None, of
                 received[side].append(struct.unpack_from("!HII", packet, 2))
                 if capture:
                     capture[side].write(packet[12:])
-        if index in (24, 49):
-            progress.put(index)
+        if index in (24, 49, 79):
+            progress.put((index, sent_at))
     return [continuity(headers, invalid) for headers, invalid in zip(received, unexpected, strict=True)]
 
 
@@ -117,6 +118,13 @@ def repeated_error(fields):
     if reply != {"result": "error", "error-reason": "Error rewriting SDP"}:
         raise RuntimeError(f"Expected the injected error, got {reply}")
     return reply
+
+
+def send_without_receiving(fields):
+    cookie = secrets.token_hex(12).encode("ascii")
+    wire = cookie + b" " + json.dumps(fields, separators=(",", ":")).encode("ascii")
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as connection:
+        connection.sendto(wire, (NG_HOST, NG_PORT))
 
 
 def continuity(headers, unexpected):
@@ -162,11 +170,11 @@ def check(stage, audio):
             progress = Queue()
             with ThreadPoolExecutor(max_workers=1) as executor:
                 stream = executor.submit(transmit, endpoints, [pair[0] for pair in baseline["ports"]], audio, progress)
-                if progress.get(timeout=3) != 24:
+                if progress.get(timeout=3)[0] != 24:
                     raise RuntimeError("Did not reach the injection point during media transmission")
                 reply = repeated_error(fields)
                 after = state(call)
-                if progress.get(timeout=3) != 49:
+                if progress.get(timeout=3)[0] != 49:
                     raise RuntimeError("Did not reach the retry point during media transmission")
                 retry = exchange(fields)
                 after_retry = state(call)
@@ -209,6 +217,7 @@ def check_transcoded_rtcp(ports):
 def check_deferred_transcode(audio, stage, audio_out, g711):
     fault = stage.endswith("-fault")
     active_fault = "-active-" in stage
+    lost_final = stage == "deferred-transcode-lost-final"
     call = "p2-direction-fault-first" if stage.endswith("-first-fault") else "p2-direction-fault-second"
     if not fault:
         call = "p2-direction-transcode"
@@ -265,7 +274,7 @@ def check_deferred_transcode(audio, stage, audio_out, g711):
         for generation, direction, before, after in transitions:
             proposal = negotiate("offer", generation, direction, "prepared")
             assert state(call) == before
-            if not fault and direction == "sendrecv":
+            if not fault and not lost_final and direction == "sendrecv":
                 for command, (_, port) in zip(("offer", "answer"), ENDPOINTS, strict=True):
                     fields = signal(competitor, command, 1, initial=command == "offer", g711=g711)
                     fields["sdp"] = fields["sdp"].replace(f"m=audio {port} ", f"m=audio {port + 20} ")
@@ -306,7 +315,7 @@ def check_deferred_transcode(audio, stage, audio_out, g711):
                     with ThreadPoolExecutor(max_workers=1) as executor:
                         stream = executor.submit(transmit, endpoints, ports, audio, progress,
                                                  frames=fault_frames, capture=captured, payload_types=payload_types)
-                        assert progress.get(timeout=3) == 24
+                        assert progress.get(timeout=3)[0] == 24
                         check_transcoded_rtcp(active["ports"])
                         reject_answer()
                         check_transcoded_rtcp(active["ports"])
@@ -316,7 +325,36 @@ def check_deferred_transcode(audio, stage, audio_out, g711):
                                for item in during_fault), during_fault
                 else:
                     reject_answer()
-            final = negotiate("answer", generation, direction, "committed")
+            if lost_final and direction == "sendrecv":
+                send_without_receiving(message("answer", generation, direction))
+                deadline = time.monotonic() + 1
+                while state(call) != after:
+                    assert time.monotonic() < deadline, "Lost NG answer did not commit"
+                    time.sleep(.01)
+                progress = Queue()
+                with ThreadPoolExecutor(max_workers=1) as executor:
+                    stream = executor.submit(transmit, endpoints, ports, audio, progress,
+                                             payload_types=payload_types)
+                    assert progress.get(timeout=3)[0] == 24
+                    check_transcoded_rtcp(active["ports"])
+                    final = negotiate("answer", generation, direction, "committed")
+                    assert final["codec-transaction"] == generation, final
+                    stale = exchange(message("answer", generation - 1, "inactive"))
+                    assert stale.get("error-reason") == "Codec transaction does not match the pending offer", stale
+                    conflicting = exchange(message("answer", generation, "inactive"))
+                    assert conflicting.get("error-reason") == "Codec direction request differs from its receipt", conflicting
+                    rejected_at = time.monotonic()
+                    assert state(call) == after
+                    check_transcoded_rtcp(active["ports"])
+                    assert progress.get(timeout=3)[0] == 49
+                    index, sent_at = progress.get(timeout=3)
+                    assert index == 79 and sent_at > rejected_at, "RTP did not overlap NG replay and rejection"
+                    during_replay = stream.result()
+                assert all(item["packets"] == FRAMES and len(item["ssrcs"]) == 1
+                           and not item["discontinuities"] and item["unexpected"] == 0
+                           for item in during_replay), during_replay
+            else:
+                final = negotiate("answer", generation, direction, "committed")
             assert exchange(message("answer", generation, direction)) == final
             assert state(call) == after
         if g711 == "PCMU":
@@ -327,7 +365,8 @@ def check_deferred_transcode(audio, stage, audio_out, g711):
                 negotiate("offer", generation, offer_direction, "prepared")
                 negotiate("answer", generation, answer_direction, "committed")
                 assert state(call) == {"ports": active["ports"], "usage": quota, "reserved": quota}
-        media = transmit(endpoints, ports, audio, Queue(), offset=fault_frames if active_fault else 0,
+        offset = fault_frames if active_fault else FRAMES if lost_final else 0
+        media = transmit(endpoints, ports, audio, Queue(), offset=offset,
                          payload_types=payload_types)
         assert all(item["packets"] == FRAMES and len(item["ssrcs"]) == 1
                    and not item["discontinuities"] and item["unexpected"] == 0 for item in media), media
@@ -336,7 +375,8 @@ def check_deferred_transcode(audio, stage, audio_out, g711):
     print(json.dumps({"case": stage, "g711": g711, "rtp": media, "rtcp": rtcp,
                       "rtp_during_fault": during_fault if active_fault else None,
                       "quota_before": active["reserved"], "quota_during_hold": held["reserved"],
-                      "competing_quota_rejected": not fault,
+                      "competing_quota_rejected": not fault and not lost_final,
+                      "rtp_during_replay": during_replay if lost_final else None,
                       "rollback_preserved_pending": fault, "remaining": 0}))
     return True
 
