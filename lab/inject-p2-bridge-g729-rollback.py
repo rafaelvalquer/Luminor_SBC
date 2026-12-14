@@ -98,7 +98,34 @@ def inject(source):
 		ilog(LOG_NOTICE, "lab restored codec transition at point %d", lab_point);
 	}
 	return""")
-    source.write_text(text[:start] + region + text[end:], encoding="utf-8")
+    text = text[:start] + region + text[end:]
+    prepare = """	if (!prepare_bridge_codec_leg(&legs[0], media[0], media[1], codecs[0], codecs[1], upgrade)
+			|| !prepare_bridge_codec_leg(&legs[1], media[1], media[0], codecs[1], codecs[0], upgrade))"""
+    if text.count(prepare) != 1:
+        raise ValueError("Unexpected candidate preparation boundary")
+    text = text.replace(prepare, """	static int lab_handler_faulted;
+	if (!prepare_bridge_codec_leg(&legs[0], media[0], media[1], codecs[0], codecs[1], upgrade))
+		return "Could not prepare bridge codecs";
+	if (!str_cmp(&call->callid, "p2-bridge-return-handler-prep-fault")
+			&& g_atomic_int_compare_and_exchange(&lab_handler_faulted, 0, 1)) {
+		ilog(LOG_NOTICE, "lab rejected preparation after first bridge handler");
+		return "Could not prepare bridge codecs";
+	}
+	if (!prepare_bridge_codec_leg(&legs[1], media[1], media[0], codecs[1], codecs[0], upgrade))""")
+    render = """	codec_store_cleanup(&advertised);
+	if (render_error)
+		return "Error rewriting SDP";"""
+    if text.count(render) != 1:
+        raise ValueError("Unexpected bridge SDP preparation boundary")
+    text = text.replace(render, render + """
+	static int lab_render_faulted;
+	const char *lab_call = offer ? "p2-bridge-return-answer-prep-fault" : "p2-bridge-return-offer-prep-fault";
+	if (!str_cmp(&flags->call_id, lab_call) && g_atomic_int_compare_and_exchange(&lab_render_faulted, 0, 1)) {
+		ilog(LOG_NOTICE, "lab rejected a prepared %s SDP", offer ? "answer" : "offer");
+		return "Error rewriting SDP";
+	}
+""")
+    source.write_text(text, encoding="utf-8")
 
 
 def delay_paced_packet(daemon):

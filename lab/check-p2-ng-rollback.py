@@ -31,7 +31,8 @@ STAGES = ("before-apply", "offer-applied", "answer-applied", "answer-rendered",
           "bridge-upgrade-quota-fault", "bridge-upgrade-legacy-limit", "bridge-upgrade-abort",
           "bridge-upgrade-rewritten-origin", "bridge-return", "bridge-return-first-fault",
           "bridge-return-second-fault", "bridge-return-quota-fault", "bridge-return-abort",
-          "bridge-return-queued", "bridge-return-round-trip")
+          "bridge-return-queued", "bridge-return-round-trip", "bridge-return-offer-prep-fault",
+          "bridge-return-answer-prep-fault", "bridge-return-handler-prep-fault")
 EXPECTED_USAGE = {"pcma-to-g729": 1, "pcmu-to-g729": 0, "g729-to-pcma": 1, "g729-to-pcmu": 0}
 
 
@@ -628,6 +629,13 @@ def check_bridge_return(stage, audio, g711):
         proposal, final = message("offer", generation), message("answer", generation)
         stale = {**proposal, "sdp": proposal["sdp"].replace(f"o=lab 1 {generation} ", f"o=lab 1 {generation - 1} ")}
         assert exchange(stale)["result"] == "error" and state(call) == before
+        if stage == "bridge-return-offer-prep-fault":
+            rejected = exchange(proposal)
+            assert rejected.get("error-reason") == "Error rewriting SDP", rejected
+            assert exchange(final).get("result") == "error" and state(call) == before
+            expect_quota_held()
+            assert_media(transmit(endpoints, ports, audio, Queue(), offset=FRAMES, **args), FRAMES)
+            check_transcoded_rtcp(before["ports"])
         prepared = exchange(proposal)
         assert prepared.get("codec-phase") == "prepared" and f" RTP/AVP {pt}\r\n" in prepared["sdp"], prepared
         assert exchange(proposal) == prepared and state(call) == before
@@ -652,7 +660,7 @@ def check_bridge_return(stage, audio, g711):
             print(json.dumps({"case": stage, "g711": g711, "rtp_continued": True, "remaining": 0}))
             return True
 
-        if stage.endswith("-fault"):
+        if stage.endswith("-fault") and stage != "bridge-return-offer-prep-fault":
             progress = Queue()
             with ThreadPoolExecutor(max_workers=1) as executor:
                 flow = executor.submit(transmit, endpoints, ports, audio, progress, offset=FRAMES, **args)
@@ -660,7 +668,9 @@ def check_bridge_return(stage, audio, g711):
                 check_transcoded_rtcp(before["ports"])
                 rejected = exchange(final)
                 rejected_at = time.monotonic()
-                assert rejected.get("error-reason") == "Could not restore the media bridge", rejected
+                reasons = {"bridge-return-answer-prep-fault": "Error rewriting SDP",
+                           "bridge-return-handler-prep-fault": "Could not prepare bridge codecs"}
+                assert rejected.get("error-reason") == reasons.get(stage, "Could not restore the media bridge"), rejected
                 assert state(call) == before and exchange(proposal) == prepared
                 expect_quota_held()
                 check_transcoded_rtcp(before["ports"])
