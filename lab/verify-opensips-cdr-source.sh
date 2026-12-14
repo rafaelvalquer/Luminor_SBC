@@ -14,7 +14,7 @@ scenario=${5:-success}
 repo=$(cd "$(dirname "$0")/.." && pwd)
 mkdir -m 0700 -- "$out"
 for address in 192.168.56.10 192.168.56.20 192.168.56.30 192.168.56.31; do
-    ip addr add "$address/32" dev lo
+    ip addr replace "$address/32" dev lo
 done
 opensips_user=$(id -u opensips)
 opensips_gid=$(id -g opensips)
@@ -61,7 +61,7 @@ case $scenario in
         wait "$capture"
         capture=
         ;;
-    success|missing-socket|recover)
+    success|missing-socket|recover|rotate-recover)
         numbers=(7000)
         if [[ $scenario == success ]]; then numbers+=(7001); fi
         for number in "${numbers[@]}"; do

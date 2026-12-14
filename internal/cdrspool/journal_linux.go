@@ -104,6 +104,28 @@ func parseJournalLine(line []byte, node string) (Event, error) {
 	return parseEVINotification(raw, node)
 }
 
+func openJournal(path string, uid, gid uint32) (*os.File, journalCursor, error) {
+	file, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
+	if err != nil {
+		return nil, journalCursor{}, err
+	}
+	info, err := file.Stat()
+	if err != nil {
+		file.Close()
+		return nil, journalCursor{}, err
+	}
+	stat := info.Sys().(*syscall.Stat_t)
+	if info.Mode() != 0640 || stat.Uid != uid || stat.Gid != gid || stat.Nlink != 1 {
+		file.Close()
+		return nil, journalCursor{}, ErrInvalid
+	}
+	return file, journalCursor{Device: stat.Dev, Inode: stat.Ino}, nil
+}
+
+func (cursor journalCursor) matches(file journalCursor) bool {
+	return cursor.Device == file.Device && cursor.Inode == file.Inode
+}
+
 func importJournal(ctx context.Context, path, state, node string, uid, gid uint32, cursor *journalCursor, put func(Event) error) error {
 	parent, err := os.Lstat(filepath.Dir(path))
 	if err != nil {
@@ -112,21 +134,57 @@ func importJournal(ctx context.Context, path, state, node string, uid, gid uint3
 	if !parent.IsDir() || parent.Mode().Perm() != 0750 || parent.Sys().(*syscall.Stat_t).Uid != uid || parent.Sys().(*syscall.Stat_t).Gid != gid {
 		return ErrInvalid
 	}
-	file, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
-	if errors.Is(err, os.ErrNotExist) && cursor.Inode == 0 {
-		return nil
+
+	active, successor, err := openJournal(path, uid, gid)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	if active != nil {
+		defer active.Close()
+		if cursor.matches(successor) {
+			return readJournal(ctx, active, state, node, cursor, successor, put, nil)
+		}
+	}
+
+	// The writer must be stopped before renaming the old inode. A sealed
+	// segment is immutable and always comes before the new active file.
+	sealed, predecessor, err := openJournal(path+".sealed", uid, gid)
+	absent := errors.Is(err, os.ErrNotExist) || (active != nil && errors.Is(err, syscall.ENAMETOOLONG))
+	if absent && cursor.Inode == 0 {
+		if active == nil {
+			return nil
+		}
+		return readJournal(ctx, active, state, node, cursor, successor, put, nil)
+	}
+	if errors.Is(err, os.ErrNotExist) {
+		return ErrInvalid
 	}
 	if err != nil {
 		return err
 	}
-	defer file.Close()
+	defer sealed.Close()
+	if cursor.Inode != 0 && !cursor.matches(predecessor) {
+		return ErrInvalid
+	}
+	finish := func() error {
+		if active == nil {
+			return nil // Keep the predecessor checkpoint until a successor exists.
+		}
+		if err := saveJournalCursor(state, successor); err != nil {
+			return err
+		}
+		*cursor = successor
+		return nil
+	}
+	return readJournal(ctx, sealed, state, node, cursor, predecessor, put, finish)
+}
+
+func readJournal(ctx context.Context, file *os.File, state, node string, cursor *journalCursor, segment journalCursor, put func(Event) error, finishSealed func() error) error {
 	info, err := file.Stat()
 	if err != nil {
 		return err
 	}
-	stat := info.Sys().(*syscall.Stat_t)
-	if info.Mode() != 0640 || stat.Uid != uid || stat.Gid != gid || info.Size() < cursor.Offset ||
-		(cursor.Inode != 0 && (cursor.Inode != stat.Ino || cursor.Device != stat.Dev)) {
+	if info.Size() < cursor.Offset {
 		return ErrInvalid
 	}
 	if _, err := file.Seek(cursor.Offset, io.SeekStart); err != nil {
@@ -134,12 +192,18 @@ func importJournal(ctx context.Context, path, state, node string, uid, gid uint3
 	}
 
 	reader := bufio.NewReaderSize(file, maxEVIDatagram+1)
-	next := journalCursor{Device: stat.Dev, Inode: stat.Ino, Offset: cursor.Offset}
+	segment.Offset = cursor.Offset
 	// Bound each pass so a backlog does not delay service shutdown.
 	for i := 0; i < 128 && ctx.Err() == nil; i++ {
 		line, err := reader.ReadSlice('\n')
 		if errors.Is(err, io.EOF) {
-			return nil // A partial last record remains unread until its newline arrives.
+			if finishSealed == nil {
+				return nil // Wait for the publisher to finish the last record.
+			}
+			if len(line) != 0 || info.Size() != segment.Offset {
+				return ErrInvalid
+			}
+			return finishSealed()
 		}
 		if err != nil {
 			return err
@@ -151,11 +215,11 @@ func importJournal(ctx context.Context, path, state, node string, uid, gid uint3
 		if err := put(event); err != nil {
 			return err
 		}
-		next.Offset += int64(len(line))
-		if err := saveJournalCursor(state, next); err != nil {
+		segment.Offset += int64(len(line))
+		if err := saveJournalCursor(state, segment); err != nil {
 			return err
 		}
-		*cursor = next
+		*cursor = segment
 	}
 	return nil
 }

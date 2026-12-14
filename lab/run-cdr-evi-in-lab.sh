@@ -21,6 +21,7 @@ case $scenario in
     failover-exhausted|timeout-exhausted) expected_events=6; expected_sessions=1 ;;
     missing-socket) socket="$work/missing-evi.sock"; expected_events=0; expected_sessions=0 ;;
     recover) socket="$work/missing-evi.sock"; expected_events=5; expected_sessions=1 ;;
+    rotate-recover) socket="$work/missing-evi.sock"; expected_events=10; expected_sessions=2 ;;
     *) exit 2 ;;
 esac
 python3 - "$repo/engines/opensips/templates/p1-trunks.example.json" "$work/trunks.json" "$scenario" <<'PYTHON'
@@ -64,7 +65,7 @@ if [[ $scenario == timeout-* ]]; then
     sed -i '/^loadmodule "tm.so"/a modparam("tm", "fr_timeout", 2)' "$work/opensips-evi.cfg"
 fi
 chmod 0644 "$work/opensips-evi.cfg"
-if [[ $scenario == recover ]]; then
+if [[ $scenario == recover || $scenario == rotate-recover ]]; then
     [[ $spool_unit == cdr-lab-*-spool.service ]]
     ns_path=$(systemctl show "$spool_unit" --property=NetworkNamespacePath --value)
     [[ $ns_path == /run/netns/cdr-* &&
@@ -72,9 +73,23 @@ if [[ $scenario == recover ]]; then
     systemctl stop "$spool_unit"
 fi
 bash "$repo/lab/verify-opensips-cdr-source.sh" "$work/opensips-evi.cfg" "$group" "$out/calls" "$engine" "$scenario"
-if [[ $scenario == recover ]]; then
+if [[ $scenario == recover || $scenario == rotate-recover ]]; then
     [[ $("$pg/psql" -XAtq -c 'SELECT count(*) FROM luminor.cdr_event') == 0 ]]
     [[ -s $journal ]]
+    if [[ $scenario == rotate-recover ]]; then
+        # The verifier has stopped the engine. Both services are quiescent.
+        sealed=$journal.sealed
+        [[ ! -e $sealed && ! -L $sealed ]]
+        sync "$journal"
+        mv -T --no-clobber -- "$journal" "$sealed"
+        [[ ! -e $journal && -f $sealed ]]
+        install -m0640 -o "$(stat -c %u "$sealed")" -g "$(stat -c %g "$sealed")" /dev/null "$journal"
+        sync "$journal" "$(dirname "$journal")"
+        sha256sum "$sealed" | awk '{print $1}' >"$out/journal-sealed.sha256"
+        bash "$repo/lab/verify-opensips-cdr-source.sh" "$work/opensips-evi.cfg" "$group" \
+            "$out/calls-active" "$engine" "$scenario"
+        [[ $("$pg/psql" -XAtq -c 'SELECT count(*) FROM luminor.cdr_event') == 0 ]]
+    fi
     systemctl start "$spool_unit"
 fi
 for _ in {1..40}; do
@@ -105,7 +120,8 @@ if scenario == "missing-socket":
     print("PASS: SIP completed with no CDR received through the absent socket")
     sys.exit(0)
 boots = {row["boot"] for row in report["milestones"]}
-assert len(boots) == 1 and re.fullmatch("[a-f0-9]{32}", next(iter(boots))), boots
+assert len(boots) == (2 if scenario == "rotate-recover" else 1), boots
+assert all(re.fullmatch("[a-f0-9]{32}", boot) for boot in boots), boots
 for digest, rows in groupby(report["milestones"], key=lambda item: item["logical_call"]):
     records = list(rows)
     assert re.fullmatch("[a-f0-9]{64}", digest)
@@ -158,7 +174,8 @@ import sys
 from pathlib import Path
 
 cursor, journal = map(Path, sys.argv[1:])
-assert json.loads(cursor.read_text())["Offset"] == journal.stat().st_size
+checkpoint, stat = json.loads(cursor.read_text()), journal.stat()
+assert (checkpoint["Device"], checkpoint["Inode"], checkpoint["Offset"]) == (stat.st_dev, stat.st_ino, stat.st_size)
 PYTHON
         then
             break
@@ -166,11 +183,24 @@ PYTHON
         sleep .25
     done
     [[ $(stat -c %s "$journal") -gt 0 ]]
-    python3 -c 'import json,os,sys; assert json.load(open(sys.argv[1]))["Offset"] == os.stat(sys.argv[2]).st_size' "$cursor" "$journal"
+    python3 - "$cursor" "$journal" <<'PYTHON'
+import json
+import sys
+from pathlib import Path
+
+cursor, journal = map(Path, sys.argv[1:])
+checkpoint, stat = json.loads(cursor.read_text()), journal.stat()
+assert (checkpoint["Device"], checkpoint["Inode"], checkpoint["Offset"]) == (stat.st_dev, stat.st_ino, stat.st_size)
+PYTHON
     sha256sum "$journal" | awk '{print $1}' >"$out/journal.sha256"
 fi
+if [[ $scenario == rotate-recover ]]; then
+    [[ $(wc -l <"$journal.sealed") == 5 && $(wc -l <"$journal") == 5 ]]
+    sha256sum "$journal.sealed" | awk '{print $1}' | cmp "$out/journal-sealed.sha256" -
+    find "$out/calls-active" -name call.pcap -exec sha256sum {} +
+fi
 find "$out/calls" -name call.pcap -exec sha256sum {} +
-if [[ $scenario == recover ]]; then
+if [[ $scenario == recover || $scenario == rotate-recover ]]; then
     systemctl restart "$spool_unit"
     sleep 2
     [[ $("$pg/psql" -XAtq -c 'SELECT count(*) FROM luminor.cdr_event') == "$expected_events" ]]

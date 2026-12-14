@@ -314,7 +314,7 @@ O perfil CDR opt-in usa sequências 1, 2 e 3 para início, atendimento e fim com
 
 Para validar o replay, provisione um diretório permanente exclusivo com modo `0750` e um arquivo regular de modo `0640`. Ambos pertencem ao UID do OpenSIPS e ao GID dedicado de entrega. Renderize o perfil com `--cdr-journal` e configure o mesmo caminho em `LUMINOR_CDR_EVI_JOURNAL` do spool, com acesso de leitura pelo grupo. O OpenSIPS escreve o evento estruturado no journal antes de tentar o datagrama Unix. Os dois caminhos compartilham identidade, conteúdo e timestamp. O leitor só avança o cursor depois que o spool confirma a persistência local. O PostgreSQL deduplica pelos mesmos identificadores.
 
-O journal fica em modo append-only durante a execução. A prova cobre indisponibilidade do spool com o arquivo de origem preservado. Falhas de gravação na fonte, disco cheio, perda de energia antes da persistência no host, rotação, retenção e aferição do custo de I/O continuam pendentes. A opção permanece desabilitada por padrão. Mantenha espaço reservado nos ensaios e preserve o journal com o cursor. A rotação exige parar o emissor, drenar antes da troca e tratar journal e cursor em conjunto. `copytruncate` pode invalidar o offset silenciosamente e fica fora do procedimento.
+O journal fica em modo append-only durante a execução. A prova cobre indisponibilidade do spool com o arquivo de origem preservado. Falhas de gravação na fonte, disco cheio, perda de energia antes da persistência no host, rotação automática, retenção e aferição do custo de I/O continuam pendentes. A opção permanece desabilitada por padrão. Mantenha espaço reservado nos ensaios e preserve o journal com o cursor. A rotação agora preserva o segmento anterior enquanto o spool drena os registros. O procedimento coordenado está descrito abaixo. `copytruncate` pode invalidar o offset silenciosamente e fica fora do procedimento.
 
 Para voltar a um binário anterior a este formato, pare a unidade do spool e arquive `.evi-journal-cursor` fora do `StateDirectory`, junto da cópia preservada do journal. Remova a configuração de replay do serviço anterior e preserve os eventos `.cdr`. Ao restaurar o candidato, recoloque o cursor somente com o mesmo arquivo de origem ou reimporte o journal preservado desde o começo, com deduplicação no banco.
 
@@ -356,6 +356,36 @@ QG3/QG5/QG8 incluíram também seis controles offline, retransmissões e re-INVI
 
 
 Próximo passo: verificar a ordem exata dos callbacks como controle adicional. Validar o suporte de reabertura da versão instalada, limites, rotação, rollback e métricas de atraso do journal antes da operação persistente. SIP Ladder, Call Inspector, QoS e exportação seguem no backlog da fase. [Módulo event_flatstore](https://docs.opensips.org/manual/3-6/modules/event_flatstore/)
+
+#### Rotação coordenada do journal de CDR
+
+O spool aceita um único predecessor preservado em `<journal>.sealed`. Na troca, o cursor mantém o dispositivo, o inode e o offset do predecessor até confirmar todos os eventos pelo spool e alcançar EOF sem linha parcial. O avanço grava o novo inode em offset zero, inclusive se o ativo estiver vazio. Sem cursor, a importação começa pelo predecessor. São aceitos somente arquivos regulares com um link, modo 0640, UID do emissor e GID dedicado. O modo e os donos do diretório continuam verificados.
+
+Procedimento para a implantação opt-in, em janela de manutenção sob coordenação exclusiva:
+
+1. Pare o OpenSIPS emissor e o spool e confirme que os processos terminaram. Sincronize o journal antigo e confira espaço para manter os dois arquivos. Use um nome que comporte o sufixo `.sealed`.
+2. Renomeie o arquivo ativo para `<journal>.sealed` no mesmo sistema de arquivos, com uma operação que recuse sobrescrita. Se o segmento selado já existir, interrompa a rotação e preserve ambos os arquivos.
+3. Provisione um novo arquivo regular 0640 no caminho ativo com o UID do OpenSIPS e o GID do grupo de entrega. Sincronize o novo arquivo e o diretório com os dois serviços ainda parados.
+4. Retome os serviços. Confirme que `.evi-journal-cursor` aponta para o dispositivo e inode do novo arquivo. Se apontar para o selado, aguarde o spool concluir o replay ou trate o erro preservando ambos. Antes de arquivar, pare o spool, sincronize o diretório de estado e confirme novamente a identidade do cursor. Arquive o selado fora do caminho de rotação sob a mesma coordenação e retome o spool.
+5. Se precisar voltar para uma versão sem suporte a segmentos, finalize o replay antes do rollback e preserve journal, cursor e registros `.cdr` junto da evidência de drenagem.
+
+A rotação validada exige a parada do emissor e do spool durante a troca. A política de retenção e o dimensionamento do armazenamento permanecem pendentes. Preserve `.sealed` em caso de erro. O replay interrompe o avanço se encontrar uma linha parcial no arquivo selado ou se o inode indicado pelo cursor estiver ausente. `copytruncate` permanece incompatível com este procedimento.
+
+
+A Lightsail executou `rotate-recover` com duas chamadas geradas por dois boots do OpenSIPS e o spool parado. O banco permaneceu vazio antes da retomada. Depois da troca, havia dez eventos únicos e duas sessões comerciais. O cursor chegou ao último byte e identificou o inode do novo ativo. O hash do predecessor permaneceu idêntico e um novo reinício do spool conservou os dez eventos. As duas chamadas tiveram 200 pacotes PCMA por ponta, sem perdas ou duplicatas, tons verificados em 20 de 20 janelas e zero sessões no RTPengine ao final de cada chamada.
+
+A bateria inicial passou `rotate-recover`, `recover`, `success` e `timeout-failover` em `~/luminor-lab/packages/p7-cdr-rotation-74d7f08`. O build final repetiu `rotate-recover` e `recover` no diretório `p7-cdr-rotation-74d7f08-v2`. Uma transferência do build final foi interrompida por SSH e a retomada passou pela verificação SHA-256. Os snapshots conferiram, a fila foi liberada e o Alpha respondeu HTTP 200.
+
+| Artefato do build final | SHA-256 |
+| --- | --- |
+| `source.tar` | `fde1230a3ec04ad28bc71ab894ecd39aaa1a5f781e997612a08922c0eb9174ef` |
+| `bundle.tar` | `527cb1ce9ae60c3e68c2aff1a7719abf8fb910d962696e4891054939580f37eb` |
+| `rotate-recover/verified/cdr.json` | `558a8872deb19a659c760196c324a0428e9b3d5935b4ff57b81435b1dfa3d7e7` |
+| Segmento selado | `633bc3c1653d67834b8f2a4a163bf19f8c5bd6c15a957837985dc446791e8bda` |
+| Segmento ativo | `fc6e01c846b56125eab94c958bc771a9bf8ce9c21738ed5394a9f2b48c544984` |
+
+A revisão independente cobriu ordem de persistência, seleção de inode, permissões e coordenação da parada. No Linux offline, `go vet ./...` e `go test -race ./...` passaram. Os testes cobriram fila indisponível, reinício antes do novo arquivo, falha de checkpoint, linha parcial no selado, inode ausente e compatibilidade com nomes longos. QG7, retenção automática, capacidade de armazenamento e rollback em unidade persistente continuam pendentes.
+
 
 ## Adaptive Media Engine
 
