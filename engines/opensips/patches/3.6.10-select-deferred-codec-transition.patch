@@ -1,0 +1,224 @@
+--- a/modules/rtpengine/rtpengine_direction.h
++++ b/modules/rtpengine/rtpengine_direction.h
+@@ -10,4 +10,13 @@
+ 	RTPE_DIRECTION_COMMIT,
+ 	RTPE_DIRECTION_ABORT,
++};
++
++enum rtpe_codec_transition {
++	RTPE_CODEC_UNCHANGED,
++	RTPE_CODEC_PCMA_TO_G729,
++	RTPE_CODEC_PCMU_TO_G729,
++	RTPE_CODEC_G729_TO_PCMA,
++	RTPE_CODEC_G729_TO_PCMU,
++	RTPE_CODEC_TRANSITION_COUNT,
+ };
+ 
+@@ -27,4 +36,9 @@
+ 		long long generation, unsigned int replace_flags, const str *input, str *output);
+ 
++/* A codec transition is valid only on PREPARE. */
++typedef int (*rtpe_direction_v2_f)(enum rtpe_direction_op,
++		struct rtp_relay_server *, const str *call_id, const str *from, const str *to,
++		long long generation, unsigned int replace_flags, enum rtpe_codec_transition, const str *input, str *output);
++
+ #endif
+ 
+--- a/modules/rtpengine/rtpengine.c
++++ b/modules/rtpengine/rtpengine.c
+@@ -478,5 +478,9 @@
+ 		const str *, const str *, const str *, long long, unsigned int, const str *, str *);
+ 
++static int rtpe_direction_v2(enum rtpe_direction_op, struct rtp_relay_server *,
++		const str *, const str *, const str *, long long, unsigned int, enum rtpe_codec_transition, const str *, str *);
++
+ static const cmd_export_t cmds[] = {
++	{"rtpengine_direction_v2", (cmd_function)rtpe_direction_v2, {{0,0,0}}, 0},
+ 	{"rtpengine_direction_v1", (cmd_function)rtpe_direction_v1, {{0,0,0}}, 0},
+ 	{"rtpengine_use_set", (cmd_function)set_rtpengine_set_f, {
+@@ -5077,4 +5081,18 @@
+ 		unsigned int replace_flags, const str *input, str *output)
+ {
++	return rtpe_direction_v2(op, server, call_id, from, to, generation, replace_flags,
++			RTPE_CODEC_UNCHANGED, input, output);
++}
++
++static int rtpe_direction_v2(enum rtpe_direction_op op, struct rtp_relay_server *server,
++		const str *call_id, const str *from, const str *to, long long generation,
++		unsigned int replace_flags, enum rtpe_codec_transition transition, const str *input, str *output)
++{
++	static const char *codec_pairs[RTPE_CODEC_TRANSITION_COUNT][2] = {
++		[RTPE_CODEC_PCMA_TO_G729] = {"PCMA", "G729"},
++		[RTPE_CODEC_PCMU_TO_G729] = {"PCMU", "G729"},
++		[RTPE_CODEC_G729_TO_PCMA] = {"G729", "PCMA"},
++		[RTPE_CODEC_G729_TO_PCMU] = {"G729", "PCMU"},
++	};
+ 	static const char *commands[] = { "offer", "answer", "codec abort" };
+ 	static const char *phases[] = { "prepared", "committed", "aborted" };
+@@ -5089,4 +5107,6 @@
+ 
+ 	if ((unsigned int)op >= sizeof(commands) / sizeof(commands[0]) ||
++			(unsigned int)transition >= RTPE_CODEC_TRANSITION_COUNT ||
++			(transition != RTPE_CODEC_UNCHANGED && op != RTPE_DIRECTION_PREPARE) ||
+ 			!server->node.len || !call_id->len || !from->len || !to->len || generation <= 0 ||
+ 			(op != RTPE_DIRECTION_ABORT && (!input || !input->len || !output)))
+@@ -5117,4 +5137,13 @@
+ 	if (op == RTPE_DIRECTION_PREPARE && !bencode_dictionary_add_integer(dict, "codec-defer", 1))
+ 		goto done;
++
++	if (transition != RTPE_CODEC_UNCHANGED) {
++		bencode_item_t *codec = bencode_dictionary_add_dictionary(dict, "codec");
++		bencode_item_t *mask = codec ? bencode_dictionary_add_list(codec, "mask") : NULL;
++		bencode_item_t *transcode = codec ? bencode_dictionary_add_list(codec, "transcode") : NULL;
++		if (!mask || !transcode || !bencode_list_add_string(mask, codec_pairs[transition][0]) ||
++				!bencode_list_add_string(transcode, codec_pairs[transition][1]))
++			goto done;
++	}
+ 
+ 	/* An established generation may only be recovered at its original node. */
+--- a/modules/rtp_relay/rtp_relay.c
++++ b/modules/rtp_relay/rtp_relay.c
+@@ -65,1 +65,3 @@
++	{"rtp_relay_select_codec_transition", (cmd_function)rtp_relay_select_codec_transition, {
++		{CMD_PARAM_STR, 0, 0}, {0,0,0}}, REQUEST_ROUTE},
+ 	{"rtp_relay_engage", (cmd_function)rtp_relay_engage, {
+@@ -125,1 +127,2 @@
++int rtp_relay_codec_transition_reoffers;
+ int rtp_relay_codec_deferred_reoffers;
+@@ -131,1 +134,2 @@
++	{"codec_transition_reoffers", INT_PARAM, &rtp_relay_codec_transition_reoffers},
+ 	{"codec_deferred_reoffers", INT_PARAM, &rtp_relay_codec_deferred_reoffers},
+--- a/modules/rtp_relay/rtp_relay_ctx.h
++++ b/modules/rtp_relay/rtp_relay_ctx.h
+@@ -120,4 +120,5 @@
+ 	int leg;
+ 	unsigned int replace_flags[2];
++	int codec_transition;
+ 	int provisional_answer;
+ 	unsigned int reliable_rseq;
+@@ -231,1 +232,3 @@
++extern int rtp_relay_codec_transition_reoffers;
++int rtp_relay_select_codec_transition(struct sip_msg *, str *);
+ extern int rtp_relay_codec_deferred_reoffers;
+--- a/modules/rtp_relay/rtp_relay_ctx.c
++++ b/modules/rtp_relay/rtp_relay_ctx.c
+@@ -43,4 +43,7 @@
+ static int rtp_relay_deferred_tm_idx = -1;
+ static rtpe_direction_v1_f rtp_relay_direction;
++static rtpe_direction_v2_f rtp_relay_direction_with_codec;
++static int rtp_relay_codec_request_idx = -1;
++static int rtp_relay_codec_tm_idx = -1;
+ static unsigned int (*rtp_relay_reliable_reply)(const struct cell *, int);
+ static str rtpengine_provider_name = str_init("rtpengine");
+@@ -453,5 +456,35 @@
+ 	unsigned int in_label;
+ 	int leg;
++	enum rtpe_codec_transition transition;
+ };
++
++/* Called only by trusted script policy before the incoming TM is created.
++ * The module does not take an operation from a SIP header or session flag. */
++int rtp_relay_select_codec_transition(struct sip_msg *msg, str *selection)
++{
++	static const str choices[RTPE_CODEC_TRANSITION_COUNT] = {
++		[RTPE_CODEC_PCMA_TO_G729] = str_init("pcma-to-g729"),
++		[RTPE_CODEC_PCMU_TO_G729] = str_init("pcmu-to-g729"),
++		[RTPE_CODEC_G729_TO_PCMA] = str_init("g729-to-pcma"),
++		[RTPE_CODEC_G729_TO_PCMU] = str_init("g729-to-pcmu"),
++	};
++	int transition, previous;
++
++	if (rtp_relay_codec_request_idx < 0 || !current_processing_ctx || !selection ||
++			msg->first_line.type != SIP_REQUEST || msg->REQ_METHOD != METHOD_INVITE ||
++			parse_headers(msg, HDR_TO_F, 0) < 0 || !msg->to ||
++			parse_to_header(msg) < 0 || !get_to(msg)->tag_value.len)
++		return -1;
++	for (transition = 1; transition < RTPE_CODEC_TRANSITION_COUNT; transition++)
++		if (str_match(selection, &choices[transition]))
++			break;
++	if (transition == RTPE_CODEC_TRANSITION_COUNT)
++		return -1;
++	previous = context_get_int(CONTEXT_GLOBAL, current_processing_ctx, rtp_relay_codec_request_idx);
++	if (previous && previous != transition)
++		return -1;
++	context_put_int(CONTEXT_GLOBAL, current_processing_ctx, rtp_relay_codec_request_idx, transition);
++	return 1;
++}
+ 
+ static int deferred_reoffer_enabled(const struct rtp_relay_ctx *ctx)
+@@ -472,21 +505,23 @@
+ 	const str *from = offer->leg == RTP_RELAY_CALLER ? &ctx->from_tag : &ctx->to_tag;
+ 	const str *to = offer->leg == RTP_RELAY_CALLER ? &ctx->to_tag : &ctx->from_tag;
+-	int rc;
++	unsigned int replace;
++	int rc, attempt;
+ 
+ 	if (!sess || !sess->relay || !str_match(&sess->relay->name, &rtpengine_provider_name))
+ 		return RTPE_DIRECTION_REJECTED;
+-	rc = rtp_relay_direction(op, &sess->server, id, from, to, offer->generation,
+-			op == RTPE_DIRECTION_ABORT ? 0 : offer->replace_flags[
+-				op == RTPE_DIRECTION_COMMIT ? RTP_RELAY_PEER(offer->leg) : offer->leg],
+-			input, output);
+-	if (rc == RTPE_DIRECTION_UNKNOWN) {
+-		rc = rtp_relay_direction(op, &sess->server, id, from, to, offer->generation,
+-			op == RTPE_DIRECTION_ABORT ? 0 : offer->replace_flags[
+-				op == RTPE_DIRECTION_COMMIT ? RTP_RELAY_PEER(offer->leg) : offer->leg],
+-			input, output);
+-		if (op == RTPE_DIRECTION_COMMIT && offer->pending_reliable_rseq &&
+-				rc != RTPE_DIRECTION_CONFIRMED)
+-			rc = RTPE_DIRECTION_UNKNOWN;
+-	}
++	replace = op == RTPE_DIRECTION_ABORT ? 0 : offer->replace_flags[
++		op == RTPE_DIRECTION_COMMIT ? RTP_RELAY_PEER(offer->leg) : offer->leg];
++	for (attempt = 0; attempt < 2; attempt++) {
++		if (op == RTPE_DIRECTION_PREPARE && offer->codec_transition != RTPE_CODEC_UNCHANGED)
++			rc = rtp_relay_direction_with_codec(op, &sess->server, id, from, to, offer->generation,
++					replace, offer->codec_transition, input, output);
++		else
++			rc = rtp_relay_direction(op, &sess->server, id, from, to, offer->generation, replace, input, output);
++		if (rc != RTPE_DIRECTION_UNKNOWN)
++			break;
++	}
++	if (attempt && op == RTPE_DIRECTION_COMMIT && offer->pending_reliable_rseq &&
++			rc != RTPE_DIRECTION_CONFIRMED)
++		return RTPE_DIRECTION_UNKNOWN;
+ 	return rc;
+ }
+@@ -1538,4 +1573,5 @@
+ 		.in_hash = cb->in_hash, .in_label = cb->in_label,
+ 		.out_hash = t->hash_index, .out_label = t->label, .leg = cb->leg,
++		.codec_transition = cb->transition,
+ 		.replace_flags = {replace_flags[RTP_RELAY_CALLER], replace_flags[RTP_RELAY_CALLEE]},
+ 	};
+@@ -1587,4 +1623,6 @@
+ 	*cb = (struct rtp_relay_deferred_callback){
+ 		.ctx = ctx, .in_hash = in->hash_index, .in_label = in->label, .leg = leg - 1,
++		.transition = rtp_relay_codec_tm_idx >= 0 ?
++			rtp_relay_tmb.t_ctx_get_int(in, rtp_relay_codec_tm_idx) : RTPE_CODEC_UNCHANGED,
+ 	};
+ 	RTP_RELAY_CTX_REF(ctx);
+@@ -1614,4 +1652,7 @@
+ 			if (sess->legs[leg] && str_match(&sess->legs[leg]->tag, tag)) {
+ 				rtp_relay_tmb.t_ctx_put_int(t, rtp_relay_deferred_tm_idx, leg + 1);
++				if (rtp_relay_codec_tm_idx >= 0 && current_processing_ctx)
++					rtp_relay_tmb.t_ctx_put_int(t, rtp_relay_codec_tm_idx,
++						context_get_int(CONTEXT_GLOBAL, current_processing_ctx, rtp_relay_codec_request_idx));
+ 				break;
+ 			}
+@@ -2661,4 +2702,16 @@
+ 			return -1;
+ 		}
++	}
++	if (rtp_relay_codec_transition_reoffers) {
++		rtp_relay_direction_with_codec = (rtpe_direction_v2_f)find_export("rtpengine_direction_v2", 0);
++		if (!rtp_relay_codec_deferred_reoffers || rtp_relay_codec_reliable_reoffers ||
++				!rtp_relay_direction_with_codec || rtp_relay_b2b_ctx_idx < 0) {
++			LM_ERR("codec transitions require the deferred B2B mode without early reliable media\n");
++			return -1;
++		}
++		rtp_relay_codec_request_idx = context_register_int(CONTEXT_GLOBAL, NULL);
++		rtp_relay_codec_tm_idx = rtp_relay_tmb.t_ctx_register_int(NULL);
++		if (rtp_relay_codec_request_idx < 0 || rtp_relay_codec_tm_idx < 0)
++			return -1;
+ 	}
+ 	if (rtp_relay_codec_reliable_reoffers) {

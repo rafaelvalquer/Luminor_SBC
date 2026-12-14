@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Checkpoint P2 em 14/12/2026
+
+Sobre `6812d7f`, a rota autorizada do OpenSIPS passou a vincular a escolha de codec à transação do re-INVITE e ao PREPARE da geração NG. A bancada Debian 13 confirmou ida, volta e CANCEL nos dois sentidos em PCMA e PCMU. O CANCEL preservou RTP, RTCP e o vetor de quota anterior. O controle PCMU sem seleção também assentou após a volta à ponte. Seguem abertos os gates de perda de recibo, BYE pendente, resposta tardia, recusa de COMMIT e homologação P2. [Evidências](docs/development/media-codec-transitions.md#seleção-autorizada-no-re-invite)
+
 ## Checkpoint de integração v0.1.0 em 13/12/2026
 
 A retomada partiu de `5c6649d`, sucessor de `820dd4a`. O candidato RTPengine agora recusa, antes de mudar o grafo, uma resposta final com todas as portas em zero quando o formatador ficaria sem stream utilizável. Em Debian 13 amd64 offline, o candidato preservou as portas de RTP e RTCP, as duas direções de conversão, a reserva e 10 pacotes RTP por ponta. Um final válido confirmou a mesma geração sem nova oferta. O controle com MID histórico omitido e as regressões de admissão e defer também passaram. [Matriz e evidências](TEST_MATRIX.md#checkpoint-rtpengine-em-13122026)

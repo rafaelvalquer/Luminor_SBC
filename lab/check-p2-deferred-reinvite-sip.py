@@ -85,11 +85,11 @@ def forwarded_invite(origin, peer, call_id=None):
         assert response.status and 100 <= response.status < 200, ("before peer INVITE", response.start)
 
 
-def validate_sdp(body, direction):
+def validate_sdp(body, direction, payload_type=8):
     lines = body.splitlines()
     assert f"c=IN IP4 {SBC[0]}" in lines, body
     media, = [line.split() for line in lines if line.startswith("m=audio ")]
-    assert media[2:] == ["RTP/AVP", "8"], body
+    assert media[2:] == ["RTP/AVP", str(payload_type)], body
     observed = [line.removeprefix("a=") for line in lines if line in (
         "a=sendrecv", "a=sendonly", "a=recvonly", "a=inactive")]
     assert observed in ([direction], []) and (observed or direction == "sendrecv"), body
@@ -123,11 +123,13 @@ class Leg:
         self.rtcp.settimeout(1)
         self.relay_port = None
 
-    def sdp(self, direction):
+    def sdp(self, direction, *, codec="PCMA"):
         self.version += 1
+        payload_type = {"PCMA": 8, "PCMU": 0}[codec]
         return "\r\n".join(("v=0", f"o=lab {9000 + self.side} {self.version} IN IP4 {self.address}",
                             "s=luminor-reinvite", f"c=IN IP4 {self.address}", "t=0 0",
-                            f"m=audio {MEDIA[self.side]} RTP/AVP 8", "a=rtpmap:8 PCMA/8000",
+                            f"m=audio {MEDIA[self.side]} RTP/AVP {payload_type}",
+                            f"a=rtpmap:{payload_type} {codec}/8000",
                             f"a={direction}", ""))
 
     def send_request(self, method, *, branch=None, body="", cseq=None, uri=None, headers=()):
@@ -166,20 +168,21 @@ class Call:
         self.sequence = 1000
         self.received = {}
 
-    def setup(self):
+    def setup(self, codec="PCMA"):
         caller, callee = self.legs
-        cseq, _ = caller.send_request("INVITE", body=caller.sdp("sendrecv"))
+        payload_type = {"PCMA": 8, "PCMU": 0}[codec]
+        cseq, _ = caller.send_request("INVITE", body=caller.sdp("sendrecv", codec=codec))
         invite = forwarded_invite(caller, callee)
-        callee.relay_port = validate_sdp(invite.body, "sendrecv")
+        callee.relay_port = validate_sdp(invite.body, "sendrecv", payload_type)
         callee.call_id = invite.fields["call-id"]
         assert caller.call_id != callee.call_id
         callee.origin = f"{invite.fields['to']};tag={callee.local_tag}"
         callee.destination = invite.fields["from"]
         callee.uri = contact(invite.fields)
         callee.route = invite.fields.get("record-route")
-        callee.send_reply(invite, "200 OK", body=callee.sdp("sendrecv"))
+        callee.send_reply(invite, "200 OK", body=callee.sdp("sendrecv", codec=codec))
         response = expect(caller.sip, "SIP/2.0", cseq=f"{cseq} INVITE", status=200, call_id=caller.call_id)
-        caller.relay_port = validate_sdp(response.body, "sendrecv")
+        caller.relay_port = validate_sdp(response.body, "sendrecv", payload_type)
         caller.destination = response.fields["to"]
         caller.uri = contact(response.fields)
         caller.route = response.fields.get("record-route")

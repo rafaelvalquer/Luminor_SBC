@@ -63,6 +63,7 @@ if [[ $recovery == 1 ]]; then
     patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-match-ack-after-final-invite.patch"
     patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-track-undispatched-established-reinvite.patch"
 fi
+patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-select-deferred-codec-transition.patch"
 if [[ $allocation_faults == 1 ]]; then
     python3 "$repo/lab/inject-p2-recovery-allocation-faults.py" "$PWD"
     printf '%s\n' 'Somente laboratório. OpenSIPS com falhas de alocação instrumentadas.' > "$out/INSTRUMENTED"

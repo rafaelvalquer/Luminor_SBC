@@ -1,0 +1,11 @@
+--- a/daemon/call_interfaces.c
++++ b/daemon/call_interfaces.c
+@@ -2570,7 +2570,7 @@
+ 	*bridge_swap = !transcoding && ((src_pt == 8 && proposed_pt == 0) || (src_pt == 0 && proposed_pt == 8));
+ #endif
+ 	if (src_pt < 0 || dst_pt < 0 || (!*bridge_swap && !transition && proposed_pt != src_pt)
+-			|| (!*bridge_swap && !transition && !transcoding && src_pt != 8)
++			|| (!*bridge_swap && !transition && !transcoding && src_pt != 8 && src_pt != 0)
+ 			|| (upgrade && (transcoding || (src_pt != 8 && src_pt != 0)
+ 					|| proposed_pt != (answering ? 18 : src_pt)))
+ 			|| (downgrade && ((answering ? src_pt : dst_pt) != 18

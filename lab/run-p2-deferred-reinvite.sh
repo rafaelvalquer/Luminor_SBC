@@ -34,6 +34,7 @@ prack_sequence=${LUMINOR_REINVITE_PRACK_SEQUENCE:-0}
 reliable_media=${LUMINOR_REINVITE_RELIABLE_MEDIA:-0}
 reliable_media_enable=${LUMINOR_REINVITE_RELIABLE_MEDIA_ENABLE:-0}
 reliable_early_final=${LUMINOR_REINVITE_RELIABLE_EARLY_FINAL:-0}
+codec_policy=${LUMINOR_REINVITE_CODEC_POLICY:-0}
 recovery=${LUMINOR_REINVITE_RECOVERY:-0}
 recovery_bye=${LUMINOR_REINVITE_RECOVERY_BYE:-0}
 recovery_cancel=${LUMINOR_REINVITE_RECOVERY_CANCEL:-0}
@@ -70,9 +71,33 @@ fi
     $prack_transaction != 1 && $mode == deferred ) ]]
 [[ $reliable_media_enable == 0 || ( $reliable_media_enable == 1 && $reliable_media == 1 ) ]]
 [[ $reliable_early_final == 0 || ( $reliable_early_final == 1 && $reliable_media_enable == 1 ) ]]
+[[ $codec_policy == 0 || ( $codec_policy == 1 && $mode == deferred &&
+    $prack_transaction == 0 && $prack_rack == 0 && $prack_sequence == 0 && $reliable_media == 0 ) ]]
 if [[ $mode == deferred ]]; then
-    media_options+=(--codec-direction-limits=2,0,1,1)
+    if [[ $codec_policy == 1 ]]; then
+        media_options+=(--codec-direction-limits=2,2,1,1)
+    else
+        media_options+=(--codec-direction-limits=2,0,1,1)
+    fi
     sed -i '/^loadmodule "rtp_relay\.so"/a modparam("rtp_relay", "codec_transactions", 1)\nmodparam("rtp_relay", "codec_deferred_reoffers", 1)' opensips.cfg
+fi
+if [[ $codec_policy == 1 ]]; then
+    endpoint_driver="$here/check-p2-deferred-codec-policy.py"
+    endpoint_args=("$(realpath -e -- "${LUMINOR_CODEC_POLICY_G729:?G.729 tone required}")")
+    for format in alaw mulaw; do
+        ffmpeg -v error -f lavfi -i 'sine=frequency=440:sample_rate=8000:duration=1' -ac 1 -f "$format" "source.$format"
+    done
+    sed -i '/^loadmodule "rtp_relay\.so"/a modparam("rtp_relay", "codec_transition_reoffers", 1)' opensips.cfg
+    sed -i '/^loadmodule "b2b_entities\.so"/a modparam("b2b_entities", "script_req_route", "luminor_lab_codec_policy")' opensips.cfg
+    cat >> opensips.cfg <<'CFG'
+
+route[luminor_lab_codec_policy] {
+    if ($si == "192.168.56.10" && is_method("INVITE") && has_totag()
+            && $hdr(X-Luminor-Test-Codec-Transition) != NULL) {
+        rtp_relay_select_codec_transition($hdr(X-Luminor-Test-Codec-Transition));
+    }
+}
+CFG
 fi
 if [[ $prack_transaction == 1 || $prack_rack == 1 || $prack_sequence == 1 || $reliable_media == 1 ]]; then
     sed -i '/^loadmodule "b2b_entities\.so"/a modparam("b2b_entities", "passthru_prack", 1)' opensips.cfg
@@ -160,7 +185,11 @@ elif [[ $reliable_media == 1 ]]; then
     python3 "$endpoint_driver" --check-wire . > reliable-media-wire.json
 fi
 if (( result != 0 )); then exit "$result"; fi
-if [[ $prack_rack == 1 ]]; then
+if [[ $codec_policy == 1 ]]; then
+    python3 "$endpoint_driver" --check-wire . > codec-policy-wire.json
+    sha256sum call.pcap > call-sha256.txt
+    grep -Fxq '0 packets dropped by kernel' tcpdump.log
+elif [[ $prack_rack == 1 ]]; then
     python3 "$endpoint_driver" --check-wire . > rack-wire.json
 elif [[ $prack_transaction != 1 && $prack_sequence != 1 && $reliable_media != 1 ]]; then
     python3 "$here/check-p2-deferred-reinvite-wire.py" "$mode" signaling-wire.tsv "${LUMINOR_REINVITE_CANCEL:-1}" > ng-summary.json

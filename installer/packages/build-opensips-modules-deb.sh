@@ -50,6 +50,7 @@ install -m 0644 "$root/engines/opensips/patches/3.6.10-validate-rtpengine-notifi
 install -m 0644 "$root/engines/opensips/patches/3.6.10-require-strict-rtp-payload-confirmation.patch" "$doc/"
 install -m 0644 "$root/engines/opensips/patches/3.6.10-reserve-b2b-session.patch" "$doc/"
 install -m 0644 "$root/engines/opensips/patches/3.6.10-release-unpublished-tm-buffer.patch" "$doc/"
+install -m 0644 "$root/engines/opensips/patches/3.6.10-select-deferred-codec-transition.patch" "$doc/"
 
 cat > "$stage/DEBIAN/control" <<CONTROL
 Package: luminor-sbc-opensips-modules
