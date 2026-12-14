@@ -3,6 +3,7 @@
 import argparse
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack
+from io import BytesIO
 import json
 import os
 from pathlib import Path
@@ -25,7 +26,10 @@ FRAMES = 100
 WARMUP = 10
 STAGES = ("before-apply", "offer-applied", "answer-applied", "answer-rendered",
           "deferred-transcode", "deferred-transcode-fault", "deferred-transcode-active-fault",
-          "deferred-transcode-active-first-fault", "deferred-transcode-lost-final")
+          "deferred-transcode-active-first-fault", "deferred-transcode-lost-final",
+          "bridge-upgrade", "bridge-upgrade-first-fault", "bridge-upgrade-second-fault",
+          "bridge-upgrade-quota-fault", "bridge-upgrade-legacy-limit", "bridge-upgrade-abort",
+          "bridge-upgrade-rewritten-origin")
 EXPECTED_USAGE = {"pcma-to-g729": 1, "pcmu-to-g729": 0, "g729-to-pcma": 1, "g729-to-pcmu": 0}
 
 
@@ -69,7 +73,7 @@ def state(call):
 
 
 def transmit(sockets, ports, audio, progress, *, frames=FRAMES, capture=None, offset=0,
-             payload_types=PAYLOAD_TYPES):
+             payload_types=PAYLOAD_TYPES, frame_lengths=FRAME_LENGTHS):
     received = [[], []]
     unexpected = [0, 0]
     deadline = time.monotonic()
@@ -77,7 +81,7 @@ def transmit(sockets, ports, audio, progress, *, frames=FRAMES, capture=None, of
         sent_at = time.monotonic()
         if index < frames:
             for side, endpoint in enumerate(sockets):
-                size = FRAME_LENGTHS[side]
+                size = frame_lengths[side]
                 header = struct.pack("!BBHII", 0x80, payload_types[side],
                                      100 + offset + index, 160 * (offset + index), 0x417000 + side)
                 endpoint.sendto(header + audio[side][size * index:size * (index + 1)], (RELAY, ports[side]))
@@ -89,7 +93,7 @@ def transmit(sockets, ports, audio, progress, *, frames=FRAMES, capture=None, of
                     packet, source = endpoint.recvfrom(2048)
                 except BlockingIOError:
                     break
-                if (source != (RELAY, ports[side]) or len(packet) != 12 + FRAME_LENGTHS[side]
+                if (source != (RELAY, ports[side]) or len(packet) != 12 + frame_lengths[side]
                         or packet[0] != 0x80 or packet[1] & 0x7F != payload_types[side]):
                     unexpected[side] += 1
                     continue
@@ -381,6 +385,168 @@ def check_deferred_transcode(audio, stage, audio_out, g711):
     return True
 
 
+def check_bridge_rtcp(ports):
+    with ExitStack() as stack:
+        sockets = [stack.enter_context(socket.socket(socket.AF_INET, socket.SOCK_DGRAM)) for _ in TAGS]
+        reports = [struct.pack("!BBHI", 0x80, 201, 1, 0x417000 + side) for side in range(2)]
+        for side, (endpoint, (host, port)) in enumerate(zip(sockets, ENDPOINTS, strict=True)):
+            endpoint.bind((host, port + 1))
+            endpoint.settimeout(1)
+            endpoint.sendto(reports[side], (RELAY, ports[side][1]))
+        for side, endpoint in enumerate(sockets):
+            packet, source = endpoint.recvfrom(2048)
+            assert source == (RELAY, ports[side][1]) and packet == reports[1 - side], (source, packet)
+
+
+def check_bridge_upgrade(stage, audio, audio_out, g711):
+    call, competitor = f"p2-{stage}", "p2-upgrade-competitor"
+    empty = dict.fromkeys(EXPECTED_USAGE, 0)
+    expected = {**empty, f"{g711.lower()}-to-g729": 1, f"g729-to-{g711.lower()}": 1}
+    pt = 0 if g711 == "PCMU" else 8
+    assert not request("list")["calls"]
+
+    def fields(command, generation, bridge=False):
+        data = signal(call, command, generation, initial=command == "offer" and generation == 1, g711=g711)
+        body = data["sdp"].replace("a=mid:1\r\n", "")
+        if bridge:
+            data.pop("codec", None)
+            if command == "answer":
+                body = body.replace("RTP/AVP 18", f"RTP/AVP {pt}")
+                body = body.replace("a=rtpmap:18 G729/8000", f"a=rtpmap:{pt} {g711}/8000")
+                body = body.replace("a=fmtp:18 annexb=no\r\n", "")
+        elif command == "offer":
+            data["codec-defer"] = 1
+        data["sdp"] = body
+        return data
+
+    def delete(call_id):
+        response = exchange({"command": "delete", "call-id": call_id, "delete delay": 0})
+        assert response["result"] == "ok", response
+
+    def clear():
+        for call_id in request("list")["calls"]:
+            if call_id in (call, competitor):
+                delete(call_id)
+
+    def assert_media(items, frames):
+        assert all(item["packets"] == frames and not item["unexpected"] and len(item["ssrcs"]) == 1
+                   and not item["discontinuities"] for item in items), items
+
+    with ExitStack() as stack:
+        stack.callback(clear)
+        endpoints = [stack.enter_context(socket.socket(socket.AF_INET, socket.SOCK_DGRAM)) for _ in TAGS]
+        for endpoint, address in zip(endpoints, ENDPOINTS, strict=True):
+            endpoint.bind(address)
+            endpoint.setblocking(False)
+        for cmd in ("offer", "answer"):
+            initial = fields(cmd, 1, bridge=True)
+            if stage == "bridge-upgrade-rewritten-origin" and cmd == "offer":
+                initial["replace"] = ["sdp-version", "force-increment-sdp-ver"]
+            reply = exchange(initial)
+            assert reply["result"] == "ok", reply
+        before = state(call)
+        assert before["usage"] == before["reserved"] == empty
+        ports = [pair[0] for pair in before["ports"]]
+        args = {"payload_types": (pt, pt), "frame_lengths": (160, 160)}
+
+        def bridge_media(offset):
+            assert_media(transmit(endpoints, ports, (audio[0], audio[0]), Queue(),
+                                  frames=FRAMES, offset=offset, **args), FRAMES)
+            check_bridge_rtcp(before["ports"])
+
+        proposal = fields("offer", 2)
+        final = fields("answer", 2)
+        replayed_version = {**proposal, "sdp": proposal["sdp"].replace("o=lab 1 2 ", "o=lab 1 1 ")}
+        assert exchange(replayed_version)["result"] == "error"
+        assert state(call) == before
+        prepared = exchange(proposal)
+        if stage in ("bridge-upgrade-legacy-limit", "bridge-upgrade-rewritten-origin"):
+            assert prepared["result"] == "error", prepared
+            assert state(call) == before
+            bridge_media(0)
+            print(json.dumps({"case": stage, "bridge_preserved": True, "g711": g711}))
+            return True
+        assert prepared.get("codec-phase") == "prepared" and " RTP/AVP 18\r\n" in prepared["sdp"], prepared
+        assert "a=fmtp:18 annexb=no\r\n" in prepared["sdp"], prepared
+        assert exchange(proposal) == prepared
+        bad = {**final, "sdp": final["sdp"].replace("annexb=no", "annexb=yes")}
+        assert exchange(bad)["result"] == "error"
+        assert state(call) == before
+        bridge_media(0)
+        if stage == "bridge-upgrade-abort":
+            abort = {"command": "codec abort", "call-id": call, "from-tag": TAGS[0], "to-tag": TAGS[1],
+                     "codec-transaction": 2}
+            aborted = exchange(abort)
+            assert aborted.get("codec-phase") == "aborted" and exchange(abort) == aborted
+            assert exchange(final).get("result") == "error" and state(call) == before
+            bridge_media(FRAMES)
+            delete(call)
+            assert not request("list")["calls"]
+            print(json.dumps({"case": stage, "bridge_rtp": [FRAMES, FRAMES], "bridge_rtcp": True,
+                              "g711": g711, "remaining": 0}))
+            return True
+
+        if stage == "bridge-upgrade":
+            for cmd, (_, port) in zip(("offer", "answer"), ENDPOINTS, strict=True):
+                competing = signal(competitor, cmd, 1, initial=cmd == "offer", g711=g711)
+                competing["sdp"] = competing["sdp"].replace(f"m=audio {port} ", f"m=audio {port + 20} ")
+                reply = exchange(competing)
+                assert reply["result"] == "ok", reply
+            denied = exchange(final)
+            assert denied.get("error-reason") == "Codec conversion limit reached", denied
+            assert state(call) == before and state(competitor)["reserved"] == expected
+            delete(competitor)
+        else:
+            progress = Queue()
+            bridge_payloads = [BytesIO(), BytesIO()]
+            with ThreadPoolExecutor(max_workers=1) as executor:
+                flow = executor.submit(transmit, endpoints, ports, (audio[0], audio[0]), progress,
+                                       frames=FRAMES, offset=FRAMES, capture=bridge_payloads, **args)
+                assert progress.get(timeout=3)[0] == 24
+                check_bridge_rtcp(before["ports"])
+                rejected = exchange(final)
+                after_rejection = time.monotonic()
+                assert rejected == {"result": "error", "error-reason": "Could not commit bridge transcoders"}, rejected
+                assert state(call) == before and exchange(proposal) == prepared
+                check_bridge_rtcp(before["ports"])
+                assert progress.get(timeout=3)[0] == 49
+                index, transmitted_at = progress.get(timeout=3)
+                assert index == 79 and transmitted_at > after_rejection
+                assert_media(flow.result(), FRAMES)
+                assert all(capture.getvalue() == audio[0][:160 * FRAMES] for capture in bridge_payloads)
+        if stage == "bridge-upgrade":
+            bridge_media(FRAMES)
+        current = {"ports": before["ports"], "usage": expected, "reserved": expected}
+        if stage == "bridge-upgrade":
+            send_without_receiving(final)
+            deadline = time.monotonic() + 2
+            while state(call) != current:
+                assert time.monotonic() < deadline, "The final did not commit after the response was lost"
+                time.sleep(.01)
+
+        committed = exchange(final)
+        assert committed.get("codec-phase") == "committed" and f" RTP/AVP {pt}\r\n" in committed["sdp"], committed
+        assert exchange(final) == committed
+        assert state(call) == current
+        captured = None
+        if audio_out:
+            audio_out.mkdir(exist_ok=False)
+            law = "mulaw" if pt == 0 else "alaw"
+            captured = [stack.enter_context((audio_out / name).open("wb"))
+                        for name in (f"caller.{law}", "callee.g729")]
+        frames = 200 if captured else FRAMES
+        media = transmit(endpoints, ports, audio, Queue(), frames=frames, offset=2 * FRAMES, capture=captured,
+                         payload_types=(pt, 18))
+        assert_media(media, frames)
+        rtcp = check_transcoded_rtcp(before["ports"])
+        for report, packets in zip(rtcp, media, strict=True):
+            assert report["ssrc"] in packets["ssrcs"] and report["packets"] == 2 * FRAMES + frames, (report, packets)
+    assert not request("list")["calls"]
+    print(json.dumps({"case": stage, "g711": g711, "bridge_rtp": [FRAMES, FRAMES], "bridge_rtcp": True,
+                      "rtp": media, "rtcp": rtcp, "committed_quota": expected, "remaining": 0}))
+    return True
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("stage", choices=STAGES)
@@ -394,16 +560,19 @@ def main():
             or any(subprocess.check_output(["ip", family, "route", "show", "default"], text=True).strip()
                    for family in ("-4", "-6"))):
         parser.error("Use an isolated loopback-only network namespace")
-    if args.pcmu and not args.stage.startswith("deferred-transcode"):
-        parser.error("--pcmu requires a deferred-transcode scenario")
+    upgrade = args.stage.startswith("bridge-upgrade")
+    if args.pcmu and not (upgrade or args.stage.startswith("deferred-transcode")):
+        parser.error("--pcmu requires a deferred-transcode or bridge-upgrade scenario")
     audio = [args.g711.read_bytes(), args.g729.read_bytes()]
-    if args.audio_out and args.stage != "deferred-transcode-active-fault":
-        parser.error("--audio-out requires deferred-transcode-active-fault")
+    if args.audio_out and not (upgrade or args.stage == "deferred-transcode-active-fault"):
+        parser.error("--audio-out requires deferred-transcode-active-fault or bridge-upgrade")
     frames = 200 if args.audio_out else FRAMES
     if any(len(samples) < frames * size for samples, size in zip(audio, FRAME_LENGTHS, strict=True)):
         parser.error(f"Supply at least {frames} audio frames for each endpoint")
     if args.stage.startswith("deferred-transcode"):
         return 0 if check_deferred_transcode(audio, args.stage, args.audio_out, "PCMU" if args.pcmu else "PCMA") else 1
+    if upgrade:
+        return 0 if check_bridge_upgrade(args.stage, audio, args.audio_out, "PCMU" if args.pcmu else "PCMA") else 1
     return 0 if check(args.stage, audio) else 1
 
 
