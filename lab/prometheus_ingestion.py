@@ -14,6 +14,9 @@ from urllib.parse import urlencode
 PORT = 19090
 JOBS = {"luminor-media": ("media", "metrics-token"), "luminor-linux": ("system", "system-metrics-token")}
 SIP_JOB = "luminor-sip"
+COLLECTION_JOB = "luminor-collection"
+COLLECTION_ATTEMPTS = "luminor_sbc_collection_attempts_total"
+COLLECTION_FAILURES = "luminor_sbc_collection_failures_total"
 SIP_TRANSACTIONS = "luminor_sbc_sip_tm_transactions_2xx_total"
 SIP_REQUESTS = "luminor_sbc_sip_core_requests_received_total"
 SESSIONS = "luminor_sbc_rtpengine_sessions"
@@ -93,12 +96,21 @@ def call_completed(series):
 
 
 @contextmanager
-def verify_prometheus_ingestion(binaries, work, out, *, sip=False, sip_intake=False):
+def verify_prometheus_ingestion(binaries, work, out, *, sip=False, sip_intake=False, collection=False):
     jobs = dict(JOBS)
     sip_counters = ()
     if sip:
         jobs[SIP_JOB] = ("sip", "sip-metrics-token")
         sip_counters = (SIP_TRANSACTIONS, SIP_REQUESTS) if sip_intake else (SIP_TRANSACTIONS,)
+    collection_queries = []
+    if collection:
+        jobs[COLLECTION_JOB] = ("system/collection", "collection-metrics-token")
+        sources = ("media", "linux", "sip") if sip else ("media", "linux")
+        collection_queries = [
+            f'{metric}{{source="{source}"}}'
+            for source in sources
+            for metric in (COLLECTION_ATTEMPTS, COLLECTION_FAILURES)
+        ]
     config = work / "prometheus.json"
     data = work / "prometheus-tsdb"
     config.write_text(json.dumps({"global": {"scrape_interval": "2s", "scrape_timeout": "1s"}, "scrape_configs": [
@@ -117,6 +129,8 @@ def verify_prometheus_ingestion(binaries, work, out, *, sip=False, sip_intake=Fa
         memory = single_sample(prom_query(MEMORY), "luminor-linux")
         rx_before = single_sample(prom_query(LO_RX), "luminor-linux")
         sip_before = {metric: single_sample(prom_query(metric), SIP_JOB) for metric in sip_counters}
+        collection_before = {query: single_sample(prom_query(query), COLLECTION_JOB)
+                             for query in collection_queries}
         assert float(memory["value"][1]) > 0, memory
         yield
         sessions = wait_for_query(process, SESSIONS + "[2m]", call_completed)
@@ -134,6 +148,25 @@ def verify_prometheus_ingestion(binaries, work, out, *, sip=False, sip_intake=Fa
                                   lambda rows: len(rows) == 1 and float(rows[0]["values"][-1][1]) > previous)
             sip_after[metric] = single_sample(rows, SIP_JOB)
 
+        collection_after = {}
+        for query, sample in collection_before.items():
+            def advanced(rows):
+                return (len(rows) == 1
+                        and rows[0]["values"][-1][0] > sample["value"][0]
+                        and float(rows[0]["values"][-1][1]) >= float(sample["value"][1]))
+
+            rows = wait_for_query(process, query + "[2m]", advanced)
+            collection_after[query] = single_sample(rows, COLLECTION_JOB)
+        for source in {sample["metric"]["source"] for sample in collection_before.values()}:
+            label = f'{{source="{source}"}}'
+            attempts = collection_after[COLLECTION_ATTEMPTS + label]["values"][-1][1]
+            failures = collection_after[COLLECTION_FAILURES + label]["values"][-1][1]
+            assert 0 <= int(failures) <= int(attempts), (source, attempts, failures)
+        if collection:
+            media_query = f'{COLLECTION_ATTEMPTS}{{source="media"}}'
+            assert (int(collection_after[media_query]["values"][-1][1])
+                    > int(collection_before[media_query]["value"][1]))
+
     assert any((data / "wal").iterdir()), "Prometheus did not write a WAL"
     assert not list(data.glob("*/meta.json")), "Prometheus compacted the samples before the WAL check"
     config.write_text('{"scrape_configs": []}\n')
@@ -148,9 +181,16 @@ def verify_prometheus_ingestion(binaries, work, out, *, sip=False, sip_intake=Fa
             recovered = sip_restored[metric]
             assert recovered["metric"] == sample["metric"], recovered
             assert recovered["values"][:len(sample["values"])] == sample["values"], recovered
+        collection_restored = {query: single_sample(prom_query(query + "[2m]"), COLLECTION_JOB)
+                               for query in collection_after}
+        for query, sample in collection_after.items():
+            assert collection_restored[query]["metric"] == sample["metric"], collection_restored[query]
+            assert collection_restored[query]["values"][:len(sample["values"])] == sample["values"]
     (out / "prometheus-ingestion.json").write_text(json.dumps({
         "up": up, "sessions": sessions, "restored_sessions": restored, "memory": memory,
         "packet_delta": int(packet_delta), "loopback_receive_byte_delta": int(byte_delta),
         "sip_before": sip_before, "sip_after": sip_after, "sip_restored": sip_restored,
+        "collection_before": collection_before, "collection_after": collection_after,
+        "collection_restored": collection_restored,
     }, indent=2) + "\n")
     print(f"PASS: Prometheus scraped {', '.join(jobs)}, persisted call samples and recovered the WAL without scrapes", flush=True)

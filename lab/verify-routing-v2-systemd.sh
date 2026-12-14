@@ -14,6 +14,7 @@ out=$(realpath -m -- "$4")
 pg=/usr/lib/postgresql/17/bin
 browser=${LUMINOR_LAB_SYSTEMD_BROWSER:-0}
 collector=${LUMINOR_LAB_SYSTEMD_METRICS_CREDENTIAL:-0}
+collection=${LUMINOR_LAB_SYSTEMD_COLLECTION_METRICS:-0}
 prometheus_bin=${LUMINOR_LAB_SYSTEMD_PROMETHEUS_BIN_DIR:-}
 sip_exporter=${LUMINOR_LAB_SYSTEMD_SIP_EXPORTER_DEB_DIR:-}
 sip_config_deb=${LUMINOR_LAB_SYSTEMD_SIP_CONFIG_DEB:-}
@@ -26,6 +27,7 @@ if [[ $sip_exporter || $sip_config_deb || $sip_config_sha ]]; then
     sip_exporter=$(realpath -e -- "$sip_exporter")
     sip_config_deb=$(realpath -e -- "$sip_config_deb")
 fi
+[[ $collection == 0 || ( $collection == 1 && $collector == 1 && $prometheus_bin ) ]]
 prometheus_env=()
 if [[ $prometheus_bin ]]; then
     [[ $collector == 1 && -x $prometheus_bin/prometheus && -x $prometheus_bin/promtool ]]
@@ -313,6 +315,11 @@ if [[ $collector == 1 ]]; then
     api_unit="$ns-api.service"
     { printf 'luminor-metrics-'; openssl rand -hex 32; } > "$work/metrics-token"
     { printf 'luminor-system-metrics-'; openssl rand -hex 32; } > "$work/system-metrics-token"
+    collection_credential=()
+    if [[ $collection == 1 ]]; then
+        { printf 'luminor-collection-metrics-'; openssl rand -hex 32; } > "$work/collection-metrics-token"
+        collection_credential=(--property="LoadCredential=collection_metrics_token:$work/collection-metrics-token")
+    fi
     sip_credential=()
     if [[ $sip_exporter ]]; then
         { printf 'luminor-sip-metrics-'; openssl rand -hex 32; } > "$work/sip-metrics-token"
@@ -322,7 +329,7 @@ if [[ $collector == 1 ]]; then
         --property="NetworkNamespacePath=/run/netns/$ns" \
         --property="LoadCredential=metrics_token:$work/metrics-token" \
         --property="LoadCredential=system_metrics_token:$work/system-metrics-token" \
-        "${sip_credential[@]}" \
+        "${sip_credential[@]}" "${collection_credential[@]}" \
         --property="StandardOutput=append:$out/api.log" --property=StandardError=inherit \
         "$work/bin/luminor-management-api" "${api_args[@]}"
 else
@@ -351,8 +358,9 @@ if [[ $prometheus_bin ]]; then
     prometheus_env=("LUMINOR_LAB_SYSTEMD_PROMETHEUS_BIN_DIR=$prometheus_bin" "LUMINOR_LAB_PROMETHEUS_WORK=$work")
 fi
 { printf '%s\n' "$password"; if [[ $collector == 1 ]]; then cat "$work/metrics-token" "$work/system-metrics-token"; fi;
-  if [[ $sip_exporter ]]; then cat "$work/sip-metrics-token"; fi; } | \
-    nsrun env "${prometheus_env[@]}" python3 "$repo/lab/check-routing-v2-deploy.py" \
+  if [[ $sip_exporter ]]; then cat "$work/sip-metrics-token"; fi
+  if [[ $collection == 1 ]]; then cat "$work/collection-metrics-token"; fi; } | \
+    nsrun env "${prometheus_env[@]}" "LUMINOR_LAB_SYSTEMD_COLLECTION_METRICS=$collection" python3 "$repo/lab/check-routing-v2-deploy.py" \
     "$bundle/fixtures/p1-trunks.example.json" "$work/config/opensips.cfg" "$deploy" "$out" "${retry_args[@]}"
 if [[ $browser == 1 ]]; then
     read -r -t 30 browser_result

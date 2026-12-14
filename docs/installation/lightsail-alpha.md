@@ -228,6 +228,8 @@ O executor cria e remove a credencial de ensaio. Ele verifica HTTP 503 antes de 
 
 O endpoint `GET /api/v1/system/collection/metrics` aceita sessão com `system:read` ou credencial de serviço exclusiva. Para o Prometheus, use um job com esse `metrics_path`, o mesmo alvo de loopback e outro `credentials_file`. Gere a credencial com o prefixo `luminor-collection-metrics-`, salve-a em `/etc/luminor/sbc/alpha/collection-metrics-token` e use `LoadCredential=collection_metrics_token:/etc/luminor/sbc/alpha/collection-metrics-token` no drop-in da API. As credenciais SIP, Linux e de mídia conservam seus próprios endpoints.
 
+Na suíte isolada `lab/verify-routing-v2-systemd.sh`, use `LUMINOR_LAB_SYSTEMD_COLLECTION_METRICS=1` junto de `LUMINOR_LAB_SYSTEMD_METRICS_CREDENTIAL=1` e `LUMINOR_LAB_SYSTEMD_PROMETHEUS_BIN_DIR` com os binários de laboratório. O executor gera a credencial descartável e confere o acesso por serviço, as recusas cruzadas e a recuperação das amostras após reiniciar o Prometheus sem scrapes. Na Lightsail, execute pela fila exclusiva.
+
 `luminor_sbc_collection_attempts_total` conta amostras concluídas e `luminor_sbc_collection_failures_total` conta amostras que retornaram erro. A dimensão `source` tem os valores fixos `media`, `linux` e `sip`. A série SIP aparece com o opt-in ativo. Leituras da rota de diagnóstico e resultados reutilizados do cache nunca iniciam coletas. Os contadores reiniciam com o Node Agent e permanecem disponíveis durante falhas das fontes enquanto o agente responder. Para monitorar indisponibilidade da API ou do agente, configure o Prometheus para observar também `up` nos jobs.
 
 ### Armazenamento e retenção

@@ -437,6 +437,10 @@ def main():
     collector = sys.stdin.readline().rstrip("\r\n") if use_collector else None
     linux_collector = sys.stdin.readline().rstrip("\r\n") if use_collector else None
     sip_collector = sys.stdin.readline().rstrip("\r\n") if use_sip_exporter else None
+    use_collection = os.environ.get("LUMINOR_LAB_SYSTEMD_COLLECTION_METRICS") == "1"
+    collection_collector = sys.stdin.readline().rstrip("\r\n") if use_collection else None
+    if use_collection and not (use_collector and prometheus_bin and collection_collector):
+        raise SystemExit("Provide the disposable diagnostics collector credential and Prometheus.")
     if use_collector and not (collector and linux_collector):
         raise SystemExit("Provide both disposable collector credentials on stdin.")
     if use_sip_exporter and not sip_collector:
@@ -466,6 +470,14 @@ def main():
             named_metrics("sip", linux_collector, 401)
             named_metrics("system", sip_collector, 401)
             media_metrics(sip_collector, 401)
+        if collection_collector:
+            collection = "system/collection"
+            for unrelated in (None, collector, linux_collector, sip_collector):
+                named_metrics(collection, unrelated, 401)
+            named_metrics(collection, token)
+            named_metrics(collection, collection_collector)
+            for scope in ("media", "system", "sip"):
+                named_metrics(scope, collection_collector, 401)
         if stream:
             with open_media_stream(None, 401):
                 pass
@@ -514,7 +526,8 @@ def main():
             print("PASS: packaged OpenSIPS exported only the SIP metrics in the isolated loopback", flush=True)
         if collector:
             ingestion = (verify_prometheus_ingestion(Path(prometheus_bin), Path(os.environ["LUMINOR_LAB_PROMETHEUS_WORK"]), out,
-                                                     sip=bool(sip_collector), sip_intake=use_sip_intake)
+                                                     sip=bool(sip_collector), sip_intake=use_sip_intake,
+                                                     collection=bool(collection_collector))
                          if prometheus_bin else nullcontext())
             with ingestion:
                 wire_call(out / "collector", "192.168.56.30", baseline_decision["selected"]["uri"], "6000",
@@ -669,6 +682,9 @@ def main():
             if sip_collector:
                 named_metrics("sip", sip_collector)
                 named_metrics("sip", token, 401)
+            if collection_collector:
+                named_metrics("system/collection", collection_collector)
+                named_metrics("system/collection", token, 401)
             print("PASS: systemd collector credential scrapes independently of user sessions", flush=True)
         viewer = call("POST", "auth/login", 200, {"username": "viewer", "password": password})["access_token"]
         try:
