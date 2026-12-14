@@ -2,6 +2,10 @@
 
 ## Piloto de mídia entre dois hosts
 
+A confirmação a 8 CPS encerrou as 480 chamadas PCMA sem falhas ou retransmissões. As duas capturas confirmaram 48.000 pacotes por perna, sem descartes, e o RTPengine retornou zero sessões NG antes do teardown. [Capturas e consulta NG](docs/development/evidence-p0-debian13.md#confirmação-de-encerramento-ng-a-8-cps)
+
+Na bancada Docker com 8 CPUs e 16 GiB, o piloto misto concluiu 240 chamadas PCMA e 240 PCMA ↔ G.729, com os tons confirmados nos quatro fluxos amostrados e zero sessões NG no fim. O ensaio de 72 horas começou em 14/12/2026. A campanha de homologação com gerador em host externo permanece pendente. [Carga mista e estabilidade](docs/development/evidence-p0-debian13.md#carga-mista-e-estabilidade-no-docker)
+
 O enlace privado WireGuard entre Hostinger e Lightsail validou SIP e RTP/UDP. A 4 CPS, passaram 240 chamadas PCMA com 24.000 pacotes RTP por ponta. A 8 CPS, a primeira execução concluiu 480 chamadas e ficou cinco pacotes abaixo da contagem esperada. A repetição completou 480 chamadas com 48.000 pacotes em cada perna, confirmados nos dois hosts. AME-PERF segue pendente com hardware de referência, mix de codecs e ensaio sustentado. [Evidências da rede privada](docs/development/evidence-p0-debian13.md#piloto-pcma-em-rede-privada-wireguard)
 
 Em 14/12/2026, a Hostinger (4 vCPUs, 16 GB) executou OpenSIPS e RTPengine em userspace e a Lightsail (2 vCPUs, aproximadamente 1 GB) gerou as duas pernas SIPp. O ensaio usou UDP local em namespaces sem rota externa e transporte dos datagramas por SSH entre os hosts. A etapa de 1 chamada nova por segundo completou as 60 chamadas PCMA, com zero retransmissões SIP, 6.000 pacotes RTP recebidos por perna e zero sessões no RTPengine após o encerramento. [Método e evidências](docs/development/evidence-p0-debian13.md#piloto-pcma-entre-dois-hosts)

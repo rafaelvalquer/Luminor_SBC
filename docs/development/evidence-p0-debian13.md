@@ -82,3 +82,22 @@ Os horários dos INVITEs confirmaram 4,000 e 7,999 CPS na primeira rampa. O p99 
 A primeira execução a 8 CPS concluiu todas as chamadas, esvaziou a lista NG e ficou cinco pacotes abaixo da contagem de mídia esperada, apesar de registrar zero descartes no `tcpdump`. Na Lightsail, a captura preservou os 48.000 pacotes de origem de cada ponta. Na repetição, os dois PCAPs confirmaram 48.000 pacotes em cada um dos quatro sentidos e zero descartes da captura. O PCAP do SBC tem SHA-256 `6646d1b06c6698797cfed3b6472172184072db428aea4d8cd0a3d868f5b3747d`. A repetição teve zero falhas ou retransmissões SIP e registrou 481 respostas NG a DELETE, incluindo a chamada piloto. A consulta final de sessões da repetição foi interrompida na coleta do controlador local. Os namespaces foram removidos e o RTPengine temporário encerrou. A Hostinger preservou suas rotas padrão IPv4 e IPv6.
 
 O ensaio comprova o caminho roteado e uma janela de 60 s a 8 CPS com contagem completa na repetição. A perda da primeira execução permanece sem localização porque aquela captura foi feita só na Lightsail. A homologação de capacidade permanece pendente em hardware de referência, com tráfego misto, transcodificação, carga sustentada e 72 horas de estabilidade.
+
+### Confirmação de encerramento NG a 8 CPS
+
+A repetição `74656c36` executou 480 chamadas PCMA em 60 s. O UAC e o UAS concluíram todas, com zero falhas ou retransmissões. Na Hostinger, a captura registrou 48.000 pacotes RTP em cada um dos quatro sentidos. A Lightsail recebeu 48.000 pacotes por ponta. As duas capturas registraram zero descartes no kernel. A consulta NG `list` retornou zero sessões depois dos BYEs e antes de encerrar a captura do SBC e desmontar a rede.
+
+| Captura | SHA-256 |
+| --- | --- |
+| Lightsail | `1eae0cd7398cdacd36a0c0fee8391de16d41ca47b5f08a3e472ea35e8c9839e0` |
+| Hostinger | `2e160a6e1e85f3cf3fc62926be83c3923d64923bafa440a2d3d0b4e241a95ee1` |
+
+Os dois namespaces foram removidos, a trava da Lightsail foi liberada e as rotas padrão permaneceram com os mesmos próximos saltos e interfaces. O cheque original de teardown comparou também o contador de expiração da rota IPv6 anunciada pelo roteador e retornou erro. A verificação posterior confirmou as rotas com esse contador excluído.
+
+## Carga mista e estabilidade no Docker
+
+O SBC Debian 13 ficou restrito às 8 CPUs lógicas `0–7`, com limite de 16 GiB e swap desabilitado. O gerador usou as CPUs `8–11`, limite de 2 GiB e a mesma rede Docker interna, sem portas publicadas. Os contêineres compartilham o host físico. A rede virtual não mede uma interface física de 1 Gbps nem reproduz um gerador em máquina externa.
+
+O piloto de 60 s executou duas classes simultâneas a 4 CPS cada. Os dois SIPp de cada classe completaram 240 chamadas, sem falhas ou retransmissões. Após o tráfego, `list` devolveu zero sessões NG. O `tcpdump` não reportou descartes no kernel. A contagem RTP recebida foi de 23.897 / 23.898 pacotes na ponte PCMA e 23.899 / 24.000 na transcodificação PCMA ↔ G.729, em UAC / UAS. A captura confirmou payload 8 (PCMA) na ponte e nos lados G.711, e payload 18 (G.729) no destino da transcodificação. Uma amostra por fluxo foi decodificada, com os tons de 440 e 880 Hz presentes nas 10 de 10 janelas verificadas em cada direção. A captura tem SHA-256 `85dbc993fb38e9ebc353a1a8b898cb4e77055924fb02fe95a03e5ce09ef07d4f`.
+
+O ensaio de 72 horas começou em 14/12/2026 às 18h21min49s, horário de Brasília. A carga mantém 4 CPS em ponte PCMA e 4 CPS em transcodificação PCMA ↔ G.729. O gerador registra contadores SIPp por classe, e o SBC amostra CPU, memória, eventos de OOM e sessões NG a cada 30 s. O acompanhamento registra o código de saída do gerador, as chamadas concluídas e a consulta NG final em `soak-result.json`. O resultado permanece pendente até a janela completa e a drenagem das chamadas. A homologação de capacidade também depende da bancada com gerador externo e das metas de concorrência e CPS do plano mestre.
