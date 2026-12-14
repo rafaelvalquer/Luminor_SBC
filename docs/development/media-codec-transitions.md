@@ -876,4 +876,13 @@ Em Debian 13 isolado, `lab/check-p2-ng-rollback.py deferred-transcode source.g71
 
 Os modos `deferred-transcode-fault` e `deferred-transcode-active-fault` exigem build descartável com `lab/inject-p2-direction-rollback.py`. Verificam a devolução da quota após falha na retomada e a continuidade quando a suspensão falha com áudio ativo. Com `--audio-out`, o segundo modo capturou quatro segundos de RTP. Após o aquecimento, sequência, timestamp e SSRC permaneceram consistentes. O RTCP SR reportou contadores traduzidos nas portas antigas antes e depois da falha. O FFmpeg decodificou os payloads e `check-pcma-tones.py` confirmou 880 Hz e 440 Hz em 20 de 20 janelas nas duas pontas. O relatório UBSan e os tons estão em `.worktrees/rtpengine-planner-source/goal-758ac78-transcoded-ubsan`. O SHA-256 de `deferred-transcode-active-fault.jsonl` é `e92101aa8d66dcafdd695e1dda066ea0865cba47ef3f3b7a5b359b132af139bb`.
 
-O ensaio cobre a alteração de direção de um diálogo de áudio RTP/AVP com codecs fixos pelo NG. Permanecem pendentes as transições de codec e endpoints, PCMU, as demais fronteiras de injeção e o fluxo SIP com OpenSIPS. A renegociação experimental segue opt-in.
+O ensaio cobre a alteração de direção de um diálogo de áudio RTP/AVP com codecs fixos pelo NG. Permanecem pendentes as transições de codec e endpoints, as demais fronteiras de injeção e o fluxo SIP com OpenSIPS. A renegociação experimental segue opt-in.
+
+
+## Extensão do rollback de direção a PCMU ↔ G.729
+
+O patch `12.5.1.31-defer-pcmu-direction.patch` admite PCMU estático (PT 0, mono, 8 kHz) em par com G.729 (PT 18). O cálculo identifica qual perna respondeu e usa as classes PCMU → G.729 e G.729 → PCMU. Cada mudança de direção preserva os codecs e endpoints instalados e usa o mesmo commit NG correlacionado.
+
+Com `--pcmu`, `lab/check-p2-ng-rollback.py` verificou hold, resume, sendonly e recvonly. A sondagem de admissão ocupou G.729 → PCMU. Uma oferta concorrente comprovou que PCMU → G.729 seguia disponível após a recusa e outra usou G.729 → PCMA. A mesma geração concluiu quando houve capacidade.
+
+No build UBSan, a injeção depois de cada troca verificou sockets, handlers e estado da negociação. Com mídia ativa, o ensaio da segunda troca preservou 200 pacotes por perna e a continuação de 100 pacotes manteve sequência, timestamp e SSRC. Os Sender Reports reportaram 300 pacotes em cada perna. Quatro segundos de μ-law e G.729 foram decodificados e confirmaram os tons de 880 e 440 Hz em 20 de 20 janelas por ponta. A falha na retomada ficou no hold até o retry da mesma geração. O teardown deixou zero sessões. O controle PCMA ↔ G.729 repetiu o ensaio da segunda troca com o mesmo resultado. Binário, logs e áudio em `.worktrees/rtpengine-planner-source/goal-a4009b6-pcmu`.

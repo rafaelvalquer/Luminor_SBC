@@ -29,17 +29,18 @@ STAGES = ("before-apply", "offer-applied", "answer-applied", "answer-rendered",
 EXPECTED_USAGE = {"pcma-to-g729": 1, "pcmu-to-g729": 0, "g729-to-pcma": 1, "g729-to-pcmu": 0}
 
 
-def signal(call, command, generation, *, replacement=False, initial=False):
+def signal(call, command, generation, *, replacement=False, initial=False, g711="PCMA"):
     side = int(command == "answer")
     address, port = ENDPOINTS[side]
-    codec = ("PCMA", "G729")[side]
+    codec = (g711, "G729")[side]
+    pt = (0 if g711 == "PCMU" else 8, 18)[side]
     port = 0 if replacement and not side else port
     direction = "inactive" if replacement and side else "sendrecv"
     lines = [
         "v=0", f"o=lab {side + 1} {generation} IN IP4 {address}",
         "s=NG rollback", f"c=IN IP4 {address}", "t=0 0",
-        f"m=audio {port} RTP/AVP {PAYLOAD_TYPES[side]}", "a=mid:1",
-        f"a=rtpmap:{PAYLOAD_TYPES[side]} {codec}/8000", f"a={direction}",
+        f"m=audio {port} RTP/AVP {pt}", "a=mid:1",
+        f"a=rtpmap:{pt} {codec}/8000", f"a={direction}",
     ]
     if side:
         lines.append("a=fmtp:18 annexb=no")
@@ -54,7 +55,7 @@ def signal(call, command, generation, *, replacement=False, initial=False):
     if not initial:
         fields["to-tag"] = TAGS[1]
     if not side:
-        fields["codec"] = {"mask": ["PCMA"], "transcode": ["G729"]}
+        fields["codec"] = {"mask": [g711], "transcode": ["G729"]}
     return fields
 
 
@@ -67,7 +68,8 @@ def state(call):
     return {"ports": ports, "usage": reply["codec-usage"], "reserved": reply["codec-reservation"]}
 
 
-def transmit(sockets, ports, audio, progress, *, frames=FRAMES, capture=None, offset=0):
+def transmit(sockets, ports, audio, progress, *, frames=FRAMES, capture=None, offset=0,
+             payload_types=PAYLOAD_TYPES):
     received = [[], []]
     unexpected = [0, 0]
     deadline = time.monotonic()
@@ -75,7 +77,7 @@ def transmit(sockets, ports, audio, progress, *, frames=FRAMES, capture=None, of
         if index < frames:
             for side, endpoint in enumerate(sockets):
                 size = FRAME_LENGTHS[side]
-                header = struct.pack("!BBHII", 0x80, PAYLOAD_TYPES[side],
+                header = struct.pack("!BBHII", 0x80, payload_types[side],
                                      100 + offset + index, 160 * (offset + index), 0x417000 + side)
                 endpoint.sendto(header + audio[side][size * index:size * (index + 1)], (RELAY, ports[side]))
         deadline += .02
@@ -87,7 +89,7 @@ def transmit(sockets, ports, audio, progress, *, frames=FRAMES, capture=None, of
                 except BlockingIOError:
                     break
                 if (source != (RELAY, ports[side]) or len(packet) != 12 + FRAME_LENGTHS[side]
-                        or packet[0] != 0x80 or packet[1] & 0x7F != PAYLOAD_TYPES[side]):
+                        or packet[0] != 0x80 or packet[1] & 0x7F != payload_types[side]):
                     unexpected[side] += 1
                     continue
                 received[side].append(struct.unpack_from("!HII", packet, 2))
@@ -204,7 +206,7 @@ def check_transcoded_rtcp(ports):
     return results
 
 
-def check_deferred_transcode(audio, stage, audio_out):
+def check_deferred_transcode(audio, stage, audio_out, g711):
     fault = stage.endswith("-fault")
     active_fault = "-active-" in stage
     call = "p2-direction-fault-first" if stage.endswith("-first-fault") else "p2-direction-fault-second"
@@ -212,10 +214,14 @@ def check_deferred_transcode(audio, stage, audio_out):
         call = "p2-direction-transcode"
     competitor = "p2-direction-quota-competitor"
     capacity_probe = "p2-direction-quota-probe"
+    empty = dict.fromkeys(EXPECTED_USAGE, 0)
+    forward, reverse = f"{g711.lower()}-to-g729", f"g729-to-{g711.lower()}"
+    expected = {**empty, forward: 1, reverse: 1}
+    payload_types = (0, 18) if g711 == "PCMU" else PAYLOAD_TYPES
     assert not request("list")["calls"]
 
     def message(command, generation, direction):
-        data = signal(call, command, generation, initial=command == "offer" and generation == 1)
+        data = signal(call, command, generation, initial=command == "offer" and generation == 1, g711=g711)
         data["sdp"] = data["sdp"].replace("a=mid:1\r\n", "").replace("a=sendrecv", f"a={direction}")
         data["replace"] = ["origin-full"] if generation == 1 else ["origin"]
         if generation > 1:
@@ -240,8 +246,9 @@ def check_deferred_transcode(audio, stage, audio_out):
         fault_frames = FRAMES
         if audio_out:
             audio_out.mkdir(exist_ok=False)
+            law = "mulaw" if g711 == "PCMU" else "alaw"
             captured = [stack.enter_context((audio_out / name).open("wb"))
-                        for name in ("caller.alaw", "callee.g729")]
+                        for name in (f"caller.{law}", "callee.g729")]
             fault_frames = 200
         endpoints = [stack.enter_context(socket.socket(socket.AF_INET, socket.SOCK_DGRAM)) for _ in TAGS]
         for endpoint, address in zip(endpoints, ENDPOINTS, strict=True):
@@ -250,9 +257,8 @@ def check_deferred_transcode(audio, stage, audio_out):
         negotiate("offer", 1, "sendrecv", None)
         negotiate("answer", 1, "sendrecv", None)
         active = state(call)
-        empty = dict.fromkeys(EXPECTED_USAGE, 0)
         held = {"ports": active["ports"], "usage": empty, "reserved": empty}
-        assert active["usage"] == active["reserved"] == EXPECTED_USAGE, active
+        assert active["usage"] == active["reserved"] == expected, active
         transitions = ((3, "inactive", active, held), (4, "sendrecv", held, active)) if active_fault else (
             (2, "inactive", active, held), (3, "sendrecv", held, active))
         ports = [pair[0] for pair in active["ports"]]
@@ -261,26 +267,32 @@ def check_deferred_transcode(audio, stage, audio_out):
             assert state(call) == before
             if not fault and direction == "sendrecv":
                 for command, (_, port) in zip(("offer", "answer"), ENDPOINTS, strict=True):
-                    fields = signal(competitor, command, 1, initial=command == "offer")
+                    fields = signal(competitor, command, 1, initial=command == "offer", g711=g711)
                     fields["sdp"] = fields["sdp"].replace(f"m=audio {port} ", f"m=audio {port + 20} ")
                     result = exchange(fields)
                     assert result["result"] == "ok", result
                 pressure = state(competitor)
-                assert pressure["usage"] == pressure["reserved"] == EXPECTED_USAGE, pressure
+                assert pressure["usage"] == pressure["reserved"] == expected, pressure
                 denial = exchange(message("answer", generation, direction))
                 assert denial.get("error-reason") == "Codec conversion limit reached", denial
                 assert state(call) == held and state(competitor) == pressure
                 assert exchange(message("offer", generation, direction)) == proposal
-                spare = signal(capacity_probe, "answer", 1)
+                spare = signal(capacity_probe, "answer", 1, g711=g711)
                 spare["command"] = "offer"
                 spare["codec-final"] = 0
                 spare.pop("to-tag")
-                spare["codec"] = {"mask": ["G729"], "transcode": ["PCMA"]}
+                spare["codec"] = {"mask": ["G729"], "transcode": [g711]}
                 result = exchange(spare)
                 assert result["result"] == "ok", result
                 probe = exchange({"command": "query", "call-id": capacity_probe, "codec-reservation": 1})
-                assert probe["codec-reservation"] == {**empty, "pcma-to-g729": 1}, probe
+                assert probe["codec-reservation"] == {**empty, forward: 1}, probe
                 assert exchange({"command": "delete", "call-id": capacity_probe, "delete delay": 0})["result"] == "ok"
+                if g711 == "PCMU":
+                    pcma_offer = signal(capacity_probe, "offer", 1, initial=True)
+                    assert exchange(pcma_offer)["result"] == "ok"
+                    pcma_probe = exchange({"command": "query", "call-id": capacity_probe, "codec-reservation": 1})
+                    assert pcma_probe["codec-reservation"] == {**empty, "g729-to-pcma": 1}, pcma_probe
+                    assert exchange({"command": "delete", "call-id": capacity_probe, "delete delay": 0})["result"] == "ok"
                 assert exchange({"command": "delete", "call-id": competitor, "delete delay": 0})["result"] == "ok"
             if fault and generation == 3:
                 def reject_answer():
@@ -293,7 +305,7 @@ def check_deferred_transcode(audio, stage, audio_out):
                     progress = Queue()
                     with ThreadPoolExecutor(max_workers=1) as executor:
                         stream = executor.submit(transmit, endpoints, ports, audio, progress,
-                                                 frames=fault_frames, capture=captured)
+                                                 frames=fault_frames, capture=captured, payload_types=payload_types)
                         assert progress.get(timeout=3) == 24
                         check_transcoded_rtcp(active["ports"])
                         reject_answer()
@@ -307,12 +319,21 @@ def check_deferred_transcode(audio, stage, audio_out):
             final = negotiate("answer", generation, direction, "committed")
             assert exchange(message("answer", generation, direction)) == final
             assert state(call) == after
-        media = transmit(endpoints, ports, audio, Queue(), offset=fault_frames if active_fault else 0)
+        if g711 == "PCMU":
+            for generation, offer_direction, answer_direction, quota in (
+                    (5, "sendonly", "recvonly", {**empty, forward: 1}),
+                    (6, "recvonly", "sendonly", {**empty, reverse: 1}),
+                    (7, "sendrecv", "sendrecv", expected)):
+                negotiate("offer", generation, offer_direction, "prepared")
+                negotiate("answer", generation, answer_direction, "committed")
+                assert state(call) == {"ports": active["ports"], "usage": quota, "reserved": quota}
+        media = transmit(endpoints, ports, audio, Queue(), offset=fault_frames if active_fault else 0,
+                         payload_types=payload_types)
         assert all(item["packets"] == FRAMES and len(item["ssrcs"]) == 1
                    and not item["discontinuities"] and item["unexpected"] == 0 for item in media), media
         rtcp = check_transcoded_rtcp(active["ports"])
     assert not request("list")["calls"]
-    print(json.dumps({"case": stage, "rtp": media, "rtcp": rtcp,
+    print(json.dumps({"case": stage, "g711": g711, "rtp": media, "rtcp": rtcp,
                       "rtp_during_fault": during_fault if active_fault else None,
                       "quota_before": active["reserved"], "quota_during_hold": held["reserved"],
                       "competing_quota_rejected": not fault,
@@ -323,7 +344,8 @@ def check_deferred_transcode(audio, stage, audio_out):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("stage", choices=STAGES)
-    parser.add_argument("pcma", type=Path, help="raw 8 kHz A-law test tone")
+    parser.add_argument("g711", type=Path, help="raw 8 kHz G.711 test tone (A-law by default)")
+    parser.add_argument("--pcmu", action="store_true", help="use a μ-law tone in the deferred transcode scenarios")
     parser.add_argument("g729", type=Path, help="raw G.729 test tone, 20 bytes per RTP packet")
     parser.add_argument("--audio-out", type=Path, help="save four seconds of media received across an active fault")
     args = parser.parse_args()
@@ -332,14 +354,16 @@ def main():
             or any(subprocess.check_output(["ip", family, "route", "show", "default"], text=True).strip()
                    for family in ("-4", "-6"))):
         parser.error("Use an isolated loopback-only network namespace")
-    audio = [args.pcma.read_bytes(), args.g729.read_bytes()]
+    if args.pcmu and not args.stage.startswith("deferred-transcode"):
+        parser.error("--pcmu requires a deferred-transcode scenario")
+    audio = [args.g711.read_bytes(), args.g729.read_bytes()]
     if args.audio_out and args.stage != "deferred-transcode-active-fault":
         parser.error("--audio-out requires deferred-transcode-active-fault")
     frames = 200 if args.audio_out else FRAMES
     if any(len(samples) < frames * size for samples, size in zip(audio, FRAME_LENGTHS, strict=True)):
         parser.error(f"Supply at least {frames} audio frames for each endpoint")
     if args.stage.startswith("deferred-transcode"):
-        return 0 if check_deferred_transcode(audio, args.stage, args.audio_out) else 1
+        return 0 if check_deferred_transcode(audio, args.stage, args.audio_out, "PCMU" if args.pcmu else "PCMA") else 1
     return 0 if check(args.stage, audio) else 1
 
 

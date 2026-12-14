@@ -1,0 +1,33 @@
+--- a/daemon/call_interfaces.c
++++ b/daemon/call_interfaces.c
+@@ -2400,6 +2400,8 @@
+ 		return -1;
+ 	if (pt->payload_type == 8 && !str_cmp(&pt->encoding, "PCMA") && !pt->format_parameters.len)
+ 		return 8;
++	if (pt->payload_type == 0 && !str_cmp(&pt->encoding, "PCMU") && !pt->format_parameters.len)
++		return 0;
+ 	if (pt->payload_type == 18 && !str_cmp(&pt->encoding, "G729")
+ 			&& !str_cmp(&pt->format_parameters, "annexb=no"))
+ 		return 18;
+@@ -2498,6 +2500,7 @@
+ 	bool transcoding = src_pt != dst_pt;
+ 	if (src_pt < 0 || dst_pt < 0 || direction_payload(&sp->codecs) != src_pt
+ 			|| (!transcoding && src_pt != 8)
++			|| (transcoding && src_pt != 18 && dst_pt != 18)
+ 			|| !!MEDIA_ISSET(source, TRANSCODING) != transcoding || !!MEDIA_ISSET(dest, TRANSCODING) != transcoding
+ 			|| (transcoding && (!direction_transcoder_matches(source, dest, src_pt, dst_pt)
+ 					|| !direction_transcoder_matches(dest, source, dst_pt, src_pt)))
+@@ -2714,8 +2717,11 @@
+ 	prepare_direction_change(&changes[1], dialogue.recipient->medias->pdata[0], recv, send);
+ 	struct codec_quota_vector projected = {0};
+ 	if (transcoding) {
+-		projected.units[CODEC_QUOTA_PCMA_TO_G729] = source_pt == 8 ? send : recv;
+-		projected.units[CODEC_QUOTA_G729_TO_PCMA] = source_pt == 18 ? send : recv;
++		bool source_g729 = source_pt == 18;
++		int g711_pt = source_g729 ? direction_payload(&plan.codecs) : source_pt;
++		bool pcmu = g711_pt == 0;
++		projected.units[pcmu ? CODEC_QUOTA_PCMU_TO_G729 : CODEC_QUOTA_PCMA_TO_G729] = source_g729 ? recv : send;
++		projected.units[pcmu ? CODEC_QUOTA_G729_TO_PCMU : CODEC_QUOTA_G729_TO_PCMA] = source_g729 ? send : recv;
+ 		if (!call_codec_direction_begin(call, projected))
+ 			return "Codec conversion limit reached";
+ 	}
