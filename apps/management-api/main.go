@@ -201,6 +201,7 @@ func routes(client *http.Client, store auth.Store, shutdown context.Context, col
 	router.Get("/api/v1/system/metrics", collectors.system.allowScrape(linuxScrape, networkPermission(linuxScrape)))
 	collectionScrape := collectionMetrics(client)
 	router.Get("/api/v1/system/collection/metrics", collectors.collection.allowScrape(collectionScrape, requirePermission(store, "system:read")(collectionScrape)))
+	router.Get("/api/v1/cdr/metrics", collectors.cdr.credential.allowScrape(collectors.cdr, requirePermission(store, "system:read")(collectors.cdr)))
 	mediaPermission := requirePermission(store, "media:read")
 	mediaRead := router.With(mediaPermission)
 	mediaRead.Get("/api/v1/media/transcoding/instances", func(w http.ResponseWriter, r *http.Request) {
@@ -319,6 +320,16 @@ func main() {
 		slog.Error("could not load collection metrics credential")
 		os.Exit(1)
 	}
+	cdrCredential, err := loadMetricsCredential(directory, "cdr_metrics_token", cdrMetricsTokenPrefix)
+	if err != nil {
+		slog.Error("could not load CDR metrics credential")
+		os.Exit(1)
+	}
+	cdrScraper, err := newCDRMetricsScraper(os.Getenv("LUMINOR_SBC_CDR_METRICS_SOCKET"), cdrCredential)
+	if err != nil {
+		slog.Error("invalid CDR metrics socket", "error", err)
+		os.Exit(1)
+	}
 	raw, err := os.ReadFile(*dbPath)
 	if err != nil || strings.TrimSpace(string(raw)) == "" {
 		slog.Error("could not load PostgreSQL configuration")
@@ -356,7 +367,7 @@ func main() {
 		os.Exit(1)
 	}
 	defer pool.Close()
-	collectors := scrapeCredentials{media: mediaCollector, system: systemCollector, sip: sipCollector, collection: collectionCollector}
+	collectors := scrapeCredentials{media: mediaCollector, system: systemCollector, sip: sipCollector, collection: collectionCollector, cdr: cdrScraper}
 	if err := serve(ctx, *socket, auth.Store{Pool: pool, TOTP: totp}, *webDirectory, collectors); err != nil {
 		slog.Error("management API stopped", "error", err)
 		os.Exit(1)

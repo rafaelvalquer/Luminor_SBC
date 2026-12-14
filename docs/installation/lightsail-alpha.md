@@ -232,6 +232,14 @@ Na suíte isolada `lab/verify-routing-v2-systemd.sh`, use `LUMINOR_LAB_SYSTEMD_C
 
 `luminor_sbc_collection_attempts_total` conta amostras concluídas e `luminor_sbc_collection_failures_total` conta amostras que retornaram erro. A dimensão `source` tem os valores fixos `media`, `linux` e `sip`. A série SIP aparece com o opt-in ativo. Leituras da rota de diagnóstico e resultados reutilizados do cache nunca iniciam coletas. Os contadores reiniciam com o Node Agent e permanecem disponíveis durante falhas das fontes enquanto o agente responder. Para monitorar indisponibilidade da API ou do agente, configure o Prometheus para observar também `up` nos jobs.
 
+### Métricas do spool de CDR em laboratório
+
+A Management API oferece `GET /api/v1/cdr/metrics` para sessão com `system:read` ou credencial exclusiva de scrape. O exportador lê seis contadores de admissão e quatro gauges de fila por um socket Unix privado. As credenciais de mídia, Linux, SIP e diagnóstico conservam seus escopos. A rota retorna HTTP 503 quando a origem está desabilitada, indisponível ou apresenta uma amostra incompatível. As séries descrevem conexões admitidas pelo spool e a ocupação local da fila.
+
+No ensaio, defina `LUMINOR_SBC_CDR_METRICS_SOCKET` com o caminho absoluto e canônico do socket do protótipo `161c690`. Mantenha diretório e socket nos modos 0700 e 0600, com os ancestrais protegidos contra escrita por terceiros. Execute o produtor descartável e a API do ensaio sob o mesmo UID dedicado. O Alpha persistente usa `DynamicUser=yes` e grupo suplementar. Esse grupo não concede acesso ao socket 0600 de um produtor com outro UID. A ativação persistente depende do contrato de identidade e do ciclo de vida do produtor.
+
+Use `LoadCredential=cdr_metrics_token:/caminho/privado/cdr-metrics-token` na unidade de teste. A credencial tem o prefixo `luminor-cdr-metrics-` seguido de 64 dígitos hexadecimais minúsculos. Para o Prometheus, configure um job com `metrics_path: /api/v1/cdr/metrics`, alvo de loopback, redirecionamentos desligados e `credentials_file` exclusivo. A orientação vale para o namespace descartável do ensaio.
+
 ### Armazenamento e retenção
 
 Para um coletor Prometheus 2.53.3 no laboratório, use uma área de dados própria e mantenha a interface web no loopback. A configuração abaixo aplica retenção de sete dias ou 256 MB de blocos. O Prometheus usa o primeiro limite atingido. Reserve espaço adicional para WAL, cabeça da TSDB e compactação. Se precisar de um teto rígido para a área inteira, use um filesystem com limite separado. [Armazenamento local do Prometheus](https://prometheus.io/docs/prometheus/latest/storage/)

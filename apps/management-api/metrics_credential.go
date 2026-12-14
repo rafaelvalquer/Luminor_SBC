@@ -16,9 +16,11 @@ const metricsTokenPrefix = "luminor-metrics-"
 const systemMetricsTokenPrefix = "luminor-system-metrics-"
 const sipMetricsTokenPrefix = "luminor-sip-metrics-"
 const collectionMetricsTokenPrefix = "luminor-collection-metrics-"
+const cdrMetricsTokenPrefix = "luminor-cdr-metrics-"
 
 type scrapeCredentials struct {
 	media, system, sip, collection *metricsCredential
+	cdr                            cdrMetricsScraper
 }
 
 type metricsCredential struct {
