@@ -26,6 +26,7 @@ const (
 // belongs to the producer and is traversable only by its read-only metrics group.
 type ServiceConfig struct {
 	Node, StateDir, AdmissionSocket, MetricsSocket string
+	EVI                                            EVIConfig
 	Limits                                         Limits
 }
 
@@ -35,6 +36,14 @@ type admissionDescriptor struct {
 	Socket     string `json:"socket"`
 }
 
+// EVIConfig enables one-way ingestion from the configured OpenSIPS
+// publisher. WriterGID is the dedicated supplementary group of both services.
+type EVIConfig struct {
+	Socket       string
+	PublisherUID uint32
+	WriterGID    uint32
+}
+
 // Run admits records until canceled and attempts transactional replay in a
 // separate worker. A sink outage does not stop local admission or metrics.
 func Run(ctx context.Context, config ServiceConfig, sink Sink) (result error) {
@@ -42,7 +51,7 @@ func Run(ctx context.Context, config ServiceConfig, sink Sink) (result error) {
 		return ErrInvalid
 	}
 	private := filepath.Dir(config.AdmissionSocket)
-	if err := validateDirectories(private, config.StateDir, config.MetricsSocket); err != nil {
+	if err := validateDirectories(private, config.StateDir, config.MetricsSocket, config.EVI.Socket); err != nil {
 		return err
 	}
 	supervisor, err := startAdmissionSupervisor(config.AdmissionSocket, config.Node, config.StateDir, config.Limits)
@@ -70,7 +79,23 @@ func Run(ctx context.Context, config ServiceConfig, sink Sink) (result error) {
 			return err
 		}
 	}
-	ended := make(chan error, 2)
+	ended := make(chan error, 3)
+	if config.EVI != (EVIConfig{}) {
+		receiver, err := listenEVI(ctx, config.EVI.Socket, config.EVI.PublisherUID, config.EVI.WriterGID)
+		if err != nil {
+			return err
+		}
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			ended <- receiver.serve(config.Node, supervisor.spool)
+		}()
+		defer func() {
+			stop, cancel := context.WithTimeout(context.Background(), stopDeadline)
+			defer cancel()
+			result = errors.Join(result, receiver.close(), waitAdmission(stop, done))
+		}()
+	}
 	if server != nil {
 		go func() { ended <- server.Serve(listener) }()
 		defer func() {
@@ -119,10 +144,12 @@ func writeAdmissionDescriptor(path string, descriptor admissionDescriptor) error
 	return os.Rename(file.Name(), path)
 }
 
-func validateDirectories(admission, state, metricsSocket string) error {
+func validateDirectories(admission, state string, sockets ...string) error {
 	directories := []string{admission, state}
-	if metricsSocket != "" {
-		directories = append(directories, filepath.Dir(metricsSocket))
+	for _, path := range sockets {
+		if path != "" {
+			directories = append(directories, filepath.Dir(path))
+		}
 	}
 	var previous []os.FileInfo
 	for _, directory := range directories {
@@ -132,7 +159,7 @@ func validateDirectories(admission, state, metricsSocket string) error {
 		}
 		for prior, earlier := range previous {
 			if overlaps(directory, directories[prior]) || os.SameFile(info, earlier) {
-				return errors.New("CDR state, admission and metrics directories must be separate")
+				return errors.New("CDR state and socket directories must be separate")
 			}
 		}
 		previous = append(previous, info)

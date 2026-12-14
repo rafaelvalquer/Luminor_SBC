@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"syscall"
 
@@ -28,6 +29,9 @@ func run() bool {
 	flag.StringVar(&config.StateDir, "state-dir", "", "path to the private durable spool directory")
 	flag.StringVar(&config.AdmissionSocket, "admission-socket", "", "private Unix packet socket")
 	flag.StringVar(&config.MetricsSocket, "metrics-socket", "", "optional Unix stream socket for metrics")
+	flag.StringVar(&config.EVI.Socket, "evi-socket", os.Getenv("LUMINOR_CDR_EVI_SOCKET"), "optional private OpenSIPS EVI datagram socket")
+	eviUID := flag.String("evi-uid", os.Getenv("LUMINOR_CDR_EVI_UID"), "numeric UID of the OpenSIPS EVI publisher")
+	eviGID := flag.String("evi-gid", os.Getenv("LUMINOR_CDR_EVI_GID"), "numeric GID of the dedicated EVI writer group")
 	flag.IntVar(&config.Limits.Events, "max-events", 4096, "maximum queued event count")
 	flag.Int64Var(&config.Limits.Bytes, "max-bytes", 32<<20, "maximum queued logical bytes")
 	schema := flag.String("db-schema", "luminor", "PostgreSQL schema containing the CDR migration")
@@ -36,6 +40,16 @@ func run() bool {
 	if flag.NArg() != 0 || config.AdmissionSocket == "" || config.StateDir == "" || config.Node == "" || *schema == "" {
 		flag.Usage()
 		return false
+	}
+	if config.EVI.Socket != "" || *eviUID != "" || *eviGID != "" {
+		uid, uidErr := strconv.ParseUint(*eviUID, 10, 32)
+		gid, gidErr := strconv.ParseUint(*eviGID, 10, 32)
+		if config.EVI.Socket == "" || uidErr != nil || gidErr != nil || uid == 0 || gid == 0 ||
+			uid == uint64(^uint32(0)) || gid == uint64(^uint32(0)) {
+			slog.Error("EVI requires a socket and dedicated non-root UID and GID")
+			return false
+		}
+		config.EVI.PublisherUID, config.EVI.WriterGID = uint32(uid), uint32(gid)
 	}
 	if *dsnPath == "" {
 		if dir := os.Getenv("CREDENTIALS_DIRECTORY"); dir != "" {
