@@ -40,6 +40,7 @@ type admissionDescriptor struct {
 // publisher. WriterGID is the dedicated supplementary group of both services.
 type EVIConfig struct {
 	Socket       string
+	Journal      string
 	PublisherUID uint32
 	WriterGID    uint32
 }
@@ -51,7 +52,7 @@ func Run(ctx context.Context, config ServiceConfig, sink Sink) (result error) {
 		return ErrInvalid
 	}
 	private := filepath.Dir(config.AdmissionSocket)
-	if err := validateDirectories(private, config.StateDir, config.MetricsSocket, config.EVI.Socket); err != nil {
+	if err := validateDirectories(private, config.StateDir, config.MetricsSocket, config.EVI.Socket, config.EVI.Journal); err != nil {
 		return err
 	}
 	supervisor, err := startAdmissionSupervisor(config.AdmissionSocket, config.Node, config.StateDir, config.Limits)
@@ -94,6 +95,28 @@ func Run(ctx context.Context, config ServiceConfig, sink Sink) (result error) {
 			stop, cancel := context.WithTimeout(context.Background(), stopDeadline)
 			defer cancel()
 			result = errors.Join(result, receiver.close(), waitAdmission(stop, done))
+		}()
+	}
+	if config.EVI.Journal != "" {
+		if !filepath.IsAbs(config.EVI.Journal) || filepath.Clean(config.EVI.Journal) != config.EVI.Journal {
+			return ErrInvalid
+		}
+		cursor, err := loadJournalCursor(config.StateDir)
+		if err != nil {
+			return err
+		}
+		journalCtx, stopJournal := context.WithCancel(ctx)
+		journalDone := make(chan struct{})
+		go func() {
+			defer close(journalDone)
+			replayJournal(journalCtx, config.EVI.Journal, config.StateDir, config.Node,
+				config.EVI.PublisherUID, cursor, supervisor.spool)
+		}()
+		defer func() {
+			stopJournal()
+			stop, done := context.WithTimeout(context.Background(), stopDeadline)
+			defer done()
+			result = errors.Join(result, waitAdmission(stop, journalDone))
 		}()
 	}
 	if server != nil {

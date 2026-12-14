@@ -1,0 +1,180 @@
+//go:build linux
+
+package cdrspool
+
+import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"log/slog"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"syscall"
+	"time"
+)
+
+const (
+	journalCursorName  = ".evi-journal-cursor"
+	journalCursorStage = ".evi-journal-cursor-stage"
+)
+
+type journalCursor struct {
+	Device uint64
+	Inode  uint64
+	Offset int64
+}
+
+func loadJournalCursor(state string) (journalCursor, error) {
+	var cursor journalCursor
+	raw, err := os.ReadFile(filepath.Join(state, journalCursorName))
+	if errors.Is(err, os.ErrNotExist) {
+		return cursor, nil
+	}
+	if err != nil {
+		return cursor, err
+	}
+	if err := json.Unmarshal(raw, &cursor); err != nil || cursor.Inode == 0 || cursor.Offset < 0 {
+		return journalCursor{}, ErrInvalid
+	}
+	return cursor, nil
+}
+
+func saveJournalCursor(state string, cursor journalCursor) error {
+	file, err := os.OpenFile(filepath.Join(state, journalCursorStage), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
+	if err != nil {
+		return err
+	}
+	defer os.Remove(file.Name())
+	err = json.NewEncoder(file).Encode(cursor)
+	if err == nil {
+		err = file.Sync()
+	}
+	if err := errors.Join(err, file.Close()); err != nil {
+		return err
+	}
+	if err := os.Rename(file.Name(), filepath.Join(state, journalCursorName)); err != nil {
+		return err
+	}
+	dir, err := os.Open(state)
+	if err != nil {
+		return err
+	}
+	return errors.Join(dir.Sync(), dir.Close())
+}
+
+// parseJournalLine uses the same contract as the datagram receiver. OpenSIPS
+// appends a fixed row whose fields are never raw signaling or user input.
+func parseJournalLine(line []byte, node string) (Event, error) {
+	columns := strings.Split(string(line), "|")
+	if len(columns) != 12 {
+		return Event{}, ErrInvalid
+	}
+	fields := map[string]any{
+		"node": columns[0], "generation": columns[1], "call": columns[2],
+		"origin": columns[3], "kind": columns[5],
+	}
+	for _, field := range []struct {
+		column int
+		name   string
+	}{
+		{4, "worker"}, {6, "sequence"}, {7, "seconds"}, {8, "microseconds"}, {9, "status"}, {11, "attempt"},
+	} {
+		number, err := strconv.ParseUint(columns[field.column], 10, 64)
+		if err != nil {
+			return Event{}, ErrInvalid
+		}
+		if field.name != "attempt" || number != 0 {
+			fields[field.name] = number
+		}
+	}
+	if _, ok := fields["attempt"]; ok {
+		fields["leg"] = "egress"
+	}
+	if columns[10] != "-" {
+		fields["receive_socket"] = columns[10]
+	}
+	raw, err := json.Marshal(map[string]any{"jsonrpc": "2.0", "method": "E_LUMINOR_P7_CDR", "params": fields})
+	if err != nil {
+		return Event{}, err
+	}
+	return parseEVINotification(raw, node)
+}
+
+func importJournal(ctx context.Context, path, state, node string, uid uint32, cursor *journalCursor, put func(Event) error) error {
+	parent, err := os.Lstat(filepath.Dir(path))
+	if err != nil {
+		return err
+	}
+	if !parent.IsDir() || parent.Mode().Perm() != 0750 || parent.Sys().(*syscall.Stat_t).Uid != uid {
+		return ErrInvalid
+	}
+	file, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
+	if errors.Is(err, os.ErrNotExist) && cursor.Inode == 0 {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	defer file.Close()
+	info, err := file.Stat()
+	if err != nil {
+		return err
+	}
+	stat := info.Sys().(*syscall.Stat_t)
+	if info.Mode() != 0640 || stat.Uid != uid || info.Size() < cursor.Offset ||
+		(cursor.Inode != 0 && (cursor.Inode != stat.Ino || cursor.Device != stat.Dev)) {
+		return ErrInvalid
+	}
+	if _, err := file.Seek(cursor.Offset, io.SeekStart); err != nil {
+		return err
+	}
+
+	reader := bufio.NewReaderSize(file, maxEVIDatagram+1)
+	next := journalCursor{Device: stat.Dev, Inode: stat.Ino, Offset: cursor.Offset}
+	// Bound each pass so a backlog does not delay service shutdown.
+	for i := 0; i < 128 && ctx.Err() == nil; i++ {
+		line, err := reader.ReadSlice('\n')
+		if errors.Is(err, io.EOF) {
+			return nil // A partial last record remains unread until its newline arrives.
+		}
+		if err != nil {
+			return err
+		}
+		event, err := parseJournalLine(line[:len(line)-1], node)
+		if err != nil {
+			return err // Preserve the invalid record and stop at its boundary for operator review.
+		}
+		if err := put(event); err != nil {
+			return err
+		}
+		next.Offset += int64(len(line))
+		if err := saveJournalCursor(state, next); err != nil {
+			return err
+		}
+		*cursor = next
+	}
+	return nil
+}
+
+func replayJournal(ctx context.Context, path, state, node string, uid uint32, cursor journalCursor, spool *Spool) {
+	ticker := time.NewTicker(time.Second)
+	defer ticker.Stop()
+	failed := false
+	for ctx.Err() == nil {
+		err := importJournal(ctx, path, state, node, uid, &cursor, spool.Put)
+		if err != nil && !failed {
+			slog.Warn("CDR journal replay paused; cursor retained")
+		} else if err == nil && failed {
+			slog.Info("CDR journal replay resumed")
+		}
+		failed = err != nil
+		select {
+		case <-ticker.C:
+		case <-ctx.Done():
+		}
+	}
+}

@@ -133,8 +133,11 @@ func (s *Spool) load() error {
 		if !entry.Type().IsRegular() {
 			return fmt.Errorf("%w: unexpected spool entry", ErrInvalid)
 		}
-		if entry.Name() == staged {
-			if err := s.files.Remove(staged); err != nil {
+		if entry.Name() == journalCursorName {
+			continue
+		}
+		if entry.Name() == staged || entry.Name() == journalCursorStage {
+			if err := s.files.Remove(entry.Name()); err != nil {
 				return err
 			}
 			continue
@@ -233,6 +236,9 @@ func (s *Spool) Replay(ctx context.Context, sink Sink) error {
 	for _, entry := range entries {
 		if err := ctx.Err(); err != nil {
 			return err
+		}
+		if entry.Name() == journalCursorName || entry.Name() == journalCursorStage {
+			continue
 		}
 		if err := s.replayEvent(ctx, sink, entry.Name()); err != nil {
 			return err
