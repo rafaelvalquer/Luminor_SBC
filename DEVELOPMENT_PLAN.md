@@ -498,6 +498,22 @@ O lote `~/luminor-lab/packages/p7-cdr-rollback-4d09b71` passou também `journal-
 A prova usa parada controlada das unidades administrativas. A ordem entre respostas SIP concorrentes, retenção automática, tratamento da escrita incompleta no emissor e limites de armazenamento persistente continuam em aberto na P7.
 
 
+#### Diagnóstico de gravação incompleta no journal de CDR
+
+Na Lightsail, o teste nativo usou o módulo `event_flatstore` do OpenSIPS 3.6.10, tmpfs de 4 MiB, namespace isolado e 4.032 bytes de prefixo previamente aceito. Com o espaço esgotado, a primeira chamada PCMA produziu um fragmento de 64 bytes sem quebra de linha. Após liberar espaço, a segunda chamada completou com áudio, mas a primeira mensagem nova foi anexada ao fragmento. Havia quatro linhas completas seguintes. O replay preservou o cursor no byte 4.032 e reportou `malformed_record` naquele offset. O log inclui categoria e posição e preserva a confidencialidade do conteúdo do CDR.
+
+Na terceira chamada, a entrega direta por EVI foi restaurada e o PostgreSQL confirmou os cinco eventos esperados, além do evento do prefixo inicial. O replay do journal continuou pausado. As três chamadas passaram com 200 pacotes PCMA por ponta e lista NG vazia. A rotação também passou e conservou dez eventos únicos após reinício. `go vet ./...` e `go test -race ./...` passaram offline. A revisão independente confirmou que o diagnóstico conserva o cursor e os arquivos em erro.
+
+| Artefato em `~/luminor-lab/packages/p7-cdr-short-write-ae2c6eb-v2` | SHA-256 |
+| --- | --- |
+| `source.tar` | `7a157cc117033202dea240bb12525131dabaeadaad3413b28786d1c56b5a8b4d` |
+| `bundle.tar` | `12fa0acca3a026c0a8afbaefc18cb189877c4e215d980b491c37ee9eb13bf39a` |
+| `journal-short-write/verified/cdr.json` | `646764f01ccd8e6b13a9eae5ade118b1338d1477ad583a227e001db8bc36525f` |
+| `rotate-recover/verified/cdr.json` | `a6806a98c9928054338d33848012f9b43e7d6e24b31833f3f5d96b396a4e8605` |
+
+Snapshots conferiram, o volume de teste foi descartado, a fila foi liberada e o Alpha respondeu HTTP 200. A recuperação automática depois do fragmento requer um formato que delimite cada novo registro e uma política durável para preservar e contabilizar o trecho inválido. Um evento truncado depende de outra cópia íntegra. Esse ponto permanece aberto nos requisitos transversais de [Call Intelligence e Health Intelligence](docs/development/call-health-intelligence.md).
+
+
 ## Adaptive Media Engine
 
 | Fase | Incremento |

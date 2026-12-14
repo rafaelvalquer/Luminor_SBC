@@ -242,6 +242,12 @@ func TestJournalBatchCheckpointsConfirmedPrefix(t *testing.T) {
 			if !errors.Is(err, want) || accepted != 2 || cursor.Offset != int64(len(first+second)) {
 				t.Fatalf("accepted = %d, checkpoint = %+v, error = %v", accepted, cursor, err)
 			}
+			if stop == "invalid-record" {
+				var diagnostic *journalRecordError
+				if !errors.As(err, &diagnostic) || diagnostic.problem != "malformed_record" || diagnostic.offset != int64(len(first+second)) {
+					t.Fatalf("missing malformed record diagnostic: %+v, error = %v", diagnostic, err)
+				}
+			}
 			saved, err := loadJournalCursor(state)
 			if err != nil || saved != cursor {
 				t.Fatalf("prefix not durable: %+v, error = %v", saved, err)

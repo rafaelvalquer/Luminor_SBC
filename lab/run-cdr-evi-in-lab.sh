@@ -5,6 +5,7 @@ umask 077
 [[ $# == 6 ]]
 work=$1
 socket=$2
+delivery_socket=$2
 group=$3
 out=$4
 journal=$5
@@ -19,6 +20,7 @@ case $scenario in
     no-200|timeout-direct|timeout-cancel|remote-408) expected_events=4; expected_sessions=1 ;;
     failover|timeout-failover) expected_events=7; expected_sessions=1 ;;
     failover-exhausted|timeout-exhausted) expected_events=6; expected_sessions=1 ;;
+    journal-short-write) socket="$work/missing-evi.sock" ;;
     missing-socket) socket="$work/missing-evi.sock"; expected_events=0; expected_sessions=0 ;;
     recover) socket="$work/missing-evi.sock"; expected_events=5; expected_sessions=1 ;;
     rotate-recover) socket="$work/missing-evi.sock"; expected_events=10; expected_sessions=2 ;;
@@ -65,6 +67,11 @@ if [[ $scenario == timeout-* ]]; then
     sed -i '/^loadmodule "tm.so"/a modparam("tm", "fr_timeout", 2)' "$work/opensips-evi.cfg"
 fi
 chmod 0644 "$work/opensips-evi.cfg"
+if [[ $scenario == journal-short-write ]]; then
+    python3 -B "$repo/lab/check-cdr-journal-short-write.py" "$repo" "$work" "$out" "$journal" \
+        "$work/opensips-evi.cfg" "$group" "$engine" "$spool_unit" "$delivery_socket"
+    exit
+fi
 if [[ $scenario == recover || $scenario == rotate-recover ]]; then
     [[ $spool_unit == cdr-lab-*-spool.service ]]
     ns_path=$(systemctl show "$spool_unit" --property=NetworkNamespacePath --value)

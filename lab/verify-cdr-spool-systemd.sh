@@ -143,7 +143,7 @@ if [[ $evi_mode == 1 ]]; then
     evi_socket=/run/$spool-evi/events.sock
     evi_journal=$work/evi-journal/events
     install -d -m0750 -o "$evi_uid" -g "$evi_gid" "$work/evi-journal"
-    if [[ $scenario == journal-storage ]]; then
+    if [[ $scenario == journal-storage || $scenario == journal-short-write ]]; then
         journal_mount=$work/evi-journal
         mount -t tmpfs -o "size=4m,nr_inodes=128,nodev,nosuid,noexec,mode=0750,uid=$evi_uid,gid=$evi_gid" \
             luminor-cdr-storage-test "$journal_mount"

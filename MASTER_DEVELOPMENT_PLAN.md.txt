@@ -2771,6 +2771,8 @@ Executar o desenvolvimento em fases.
 - Exportações.
 - Diagnóstico automatizado.
 
+Call Intelligence e Health Intelligence integram a P7. O [plano de execução](docs/development/call-health-intelligence.md) estabelece correlação por chave do CDR, observação assíncrona pelo Node Agent, histórico persistente e gates de integração e performance.
+
 ## P8 — Security & Reliability
 
 - Hardening.

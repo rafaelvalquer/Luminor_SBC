@@ -213,23 +213,38 @@ func readJournal(ctx context.Context, file *os.File, state, node string, cursor 
 	return readErr
 }
 
+type journalRecordError struct {
+	offset  int64
+	problem string
+	cause   error
+}
+
+func (err *journalRecordError) Error() string { return err.problem }
+func (err *journalRecordError) Unwrap() error { return err.cause }
+
 func readJournalPass(ctx context.Context, file *os.File, node string, offset, size int64, sealed bool, put func(Event) error) (int64, bool, error) {
 	reader := bufio.NewReaderSize(file, maxEVIDatagram+1)
 	// Bound each pass so a backlog does not delay service shutdown.
 	for i := 0; i < 128 && ctx.Err() == nil; i++ {
 		line, err := reader.ReadSlice('\n')
 		if errors.Is(err, io.EOF) {
-			if sealed && (len(line) != 0 || size != offset) {
+			if sealed && len(line) != 0 {
+				return offset, false, &journalRecordError{offset, "incomplete_sealed_record", ErrInvalid}
+			}
+			if sealed && size != offset {
 				return offset, false, ErrInvalid
 			}
 			return offset, len(line) == 0, nil
+		}
+		if errors.Is(err, bufio.ErrBufferFull) {
+			return offset, false, &journalRecordError{offset, "oversized_record", err}
 		}
 		if err != nil {
 			return offset, false, err
 		}
 		event, err := parseJournalLine(line[:len(line)-1], node)
 		if err != nil {
-			return offset, false, err
+			return offset, false, &journalRecordError{offset, "malformed_record", err}
 		}
 		if err := put(event); err != nil {
 			return offset, false, err
@@ -242,19 +257,32 @@ func readJournalPass(ctx context.Context, file *os.File, node string, offset, si
 func replayJournal(ctx context.Context, path, state, node string, uid, gid uint32, cursor journalCursor, spool *Spool, metrics *journalMetrics) {
 	ticker := time.NewTicker(time.Second)
 	defer ticker.Stop()
-	failed := false
+	lastProblem := ""
+	lastOffset := int64(-1)
 	for ctx.Err() == nil {
 		before := cursor
 		err := importJournal(ctx, path, state, node, uid, gid, &cursor, spool.Put)
 		if metrics != nil && ctx.Err() == nil {
 			metrics.observe(path, uid, gid, cursor, cursor != before, err)
 		}
-		if err != nil && !failed {
-			slog.Warn("CDR journal replay paused; cursor retained")
-		} else if err == nil && failed {
+		if err != nil {
+			problem, offset := "io_or_admission", int64(-1)
+			var recordErr *journalRecordError
+			if errors.As(err, &recordErr) {
+				problem, offset = recordErr.problem, recordErr.offset
+			}
+			if problem != lastProblem || offset != lastOffset {
+				if recordErr == nil {
+					slog.Warn("CDR journal replay paused; cursor retained")
+				} else {
+					slog.Warn("CDR journal replay paused; cursor retained", "record_problem", problem, "record_offset", recordErr.offset)
+				}
+			}
+			lastProblem, lastOffset = problem, offset
+		} else if lastProblem != "" {
 			slog.Info("CDR journal replay resumed")
+			lastProblem = ""
 		}
-		failed = err != nil
 		select {
 		case <-ticker.C:
 		case <-ctx.Done():
