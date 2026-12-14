@@ -284,6 +284,8 @@ Na Lightsail, duas execuções sob fila exclusiva usaram serviços isolados com 
 
 Em `~/luminor-lab/packages/p7-cdr-persistent-8635207-v2`, o SHA-256 de `verified/scrape.json` é `61141e184eca3dba76669bee17d8b4e5b222590d6dc0289965e6f5de964576cd` e o de `verified/record.hex` é `317a2bc12812b6920a40a27107b524db9634527a5afa6099faef7693b65f3715`. Os snapshots do host, inclusive grupo, rede e firewall, conferiram. A fila foi liberada e o Alpha respondeu HTTP 200. O pacote extraído `0.1.0~lab1` tem SHA-256 `42906907962e495e5f09ea45799ef4948748be77da733f26bb5e9b8e36bb092e`. Go, vet e detector de corrida passaram no checkout integrado. A origem real dos eventos OpenSIPS continua como gate separado. [Instalação do spool](docs/installation/lightsail-alpha.md#métricas-do-spool-de-cdr-em-laboratório)
 
+O controle de interrupção abrupta usou `LUMINOR_LAB_CDR_ABRUPT=1`. A suíte conferiu o PID e o namespace antes de enviar `SIGKILL` à unidade de teste. O systemd registrou um reinício automático e o mesmo processo Prometheus observou `up=1 → 0 → 1`. O registro já confirmado pelo spool ficou pendente até liberar o sink. A fila drenou e o PostgreSQL conservou uma cópia idêntica ao pacote emitido. Em `~/luminor-lab/packages/p7-cdr-persistent-8635207-abrupt`, o SHA-256 de `verified/scrape.json` é `a18a04a153b5cbd5f66e8e4351236433212d5effdbc308f17ad4e857405b44df`. O de `verified/record.hex` é `edd70b1335e9ef7abb763e30a7f8d2e9e3217753bb01f3250eb372db289a65ff`. Snapshots iguais e Alpha HTTP 200 passaram.
+
 ## Adaptive Media Engine
 
 | Fase | Incremento |

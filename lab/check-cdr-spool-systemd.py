@@ -1,6 +1,7 @@
 """Exercise the deployed CDR spool and scrape endpoint in the suite namespace."""
 
 import json
+import os
 from pathlib import Path
 import signal
 import socket
@@ -67,6 +68,7 @@ def as_identity(uid, gid, groups, path, mode, *extra):
 def exercise(prometheus_bin, work, out, spool_unit, api_unit):
     admission = Path("/run") / f"{spool_unit.removesuffix('.service')}-admission"
     node = wait_file(admission / "admission.json")
+    abrupt = os.environ.get("LUMINOR_LAB_CDR_ABRUPT") == "1"
     producer = unit_identity(spool_unit)
     api = unit_identity(api_unit)
     assert producer[0] != api[0] and producer[0] != 0 and api[0] != 0, (producer, api)
@@ -88,12 +90,22 @@ def exercise(prometheus_bin, work, out, spool_unit, api_unit):
         as_identity(*producer, admission / "events.sock", "send", json.dumps(node))
         accepted = assert_observed(process, SERIES, 1)
         assert_observed(process, PENDING, 1)
-        try:
-            subprocess.run(["systemctl", "stop", spool_unit], check=True, timeout=35)
+        if abrupt:
+            unit_identity(spool_unit)
+            subprocess.run(["systemctl", "kill", "--kill-whom=main", "--signal=KILL", spool_unit],
+                           check=True, timeout=5)
             offline = assert_observed(process, JOB, 0)
-        finally:
-            subprocess.run(["systemctl", "start", spool_unit], check=True, timeout=15)
+        else:
+            try:
+                subprocess.run(["systemctl", "stop", spool_unit], check=True, timeout=35)
+                offline = assert_observed(process, JOB, 0)
+            finally:
+                subprocess.run(["systemctl", "start", spool_unit], check=True, timeout=15)
         resumed = assert_observed(process, JOB, 1)
+        if abrupt:
+            restarts = int(subprocess.check_output(["systemctl", "show", spool_unit, "-p",
+                                                    "NRestarts", "--value"], timeout=5))
+            assert restarts == 1, restarts
         assert initial[0] <= accepted[0] < offline[0] < resumed[0]
         assert wait_file(admission / "admission.json")["generation"] != node["generation"]
         assert unit_identity(api_unit) == api
@@ -106,7 +118,7 @@ def exercise(prometheus_bin, work, out, spool_unit, api_unit):
     (out / "scrape.json").write_text(json.dumps({
         "initial": initial, "accepted": accepted, "offline": offline, "resumed": resumed,
         "producer_uid": producer[0], "api_uid": api[0], "metrics_gid": producer[1],
-        "drained": drained,
+        "drained": drained, "restart": "abrupt" if abrupt else "controlled",
     }, indent=2) + "\n")
 
 
