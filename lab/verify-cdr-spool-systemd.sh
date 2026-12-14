@@ -157,6 +157,12 @@ if [[ $evi_mode == 1 ]]; then
         in_ns "$pg/psql" -Xq -v ON_ERROR_STOP=1 -c 'GRANT INSERT ON luminor.cdr_event TO cdr_lab_writer'
     fi
 fi
+if [[ $scenario == call-intelligence ]]; then
+    in_ns "$pg/psql" -Xq -v ON_ERROR_STOP=1 <<'SQL'
+GRANT SELECT ON luminor.users, luminor.sessions, luminor.role_permissions, luminor.cdr_milestone, luminor.sip_trace TO cdr_lab_api;
+GRANT SELECT (node,boot,logical_call) ON luminor.commercial_session TO cdr_lab_api;
+SQL
+fi
 systemctl daemon-reload
 systemctl start "$spool.service" "$api.service"
 if [[ $evi_mode == 1 ]]; then

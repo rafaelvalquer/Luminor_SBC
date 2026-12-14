@@ -1,0 +1,134 @@
+import { useState, type FormEvent } from "react";
+import { Data, useResource, type Access } from "./resources";
+import { SIPTraceDetail } from "./sip-ladder";
+
+type CallIdentity = { node: string; boot: string; logical_call: string };
+type Milestone = { phase: string; observed_us: number; sip_response: number | null };
+type Attempt = { leg: string; attempt: number; milestones: Milestone[] };
+type CallReport = {
+  identity: CallIdentity;
+  overview: {
+    state: string;
+    started_us: number | null;
+    answered_us: number | null;
+    ended_us: number | null;
+    setup_us: number | null;
+    total_us: number | null;
+    billable_us: number | null;
+    pdd_us: number | null;
+    answer_sip_code: number | null;
+    final_sip_code: number | null;
+  };
+  milestones: Milestone[];
+  attempts: Attempt[];
+  legs: Attempt[];
+  sip_trace: { id: string; partial: boolean } | null;
+  next: string;
+};
+
+const unavailable = "Indisponível";
+const states: Record<string, string> = {
+  establishing: "Em estabelecimento", progressing: "Em progresso", answered: "Atendida",
+  ended: "Encerrada", failed: "Falhou", canceled: "Cancelada", unknown: "Desconhecido",
+};
+const phases: Record<string, string> = {
+  "cdr.started": "Início", "cdr.progressed": "Progresso", "cdr.answered": "Atendimento", "cdr.ended": "Fim",
+  "cdr.observation_lost": "Observação interrompida",
+};
+const clock = new Intl.DateTimeFormat("pt-BR", { dateStyle: "medium", timeStyle: "medium" });
+const milliseconds = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 3 });
+
+function instant(us: number | null) {
+  return us === null ? unavailable : clock.format(new Date(us / 1000));
+}
+
+function duration(us: number | null) {
+  return us === null ? unavailable : `${milliseconds.format(us / 1000)} ms`;
+}
+
+function Milestones({ events, label }: { events: Milestone[]; label: string }) {
+  if (!events.length) return <p role="status">Sem eventos registrados.</p>;
+  return <div className="table-scroll"><table aria-label={label}>
+    <thead><tr><th>Horário</th><th>Evento</th><th>Resposta SIP</th></tr></thead>
+    <tbody>{events.map((event) => <tr key={event.phase}>
+      <td>{instant(event.observed_us)}</td>
+      <td>{phases[event.phase] ?? event.phase}</td>
+      <td>{event.sip_response ?? unavailable}</td>
+    </tr>)}</tbody>
+  </table></div>;
+}
+
+function CallDetail({ access, query, refresh }: { access: Access; query: string; refresh: number }) {
+  const [pages, setPages] = useState([""]);
+  const [showLadder, setShowLadder] = useState(false);
+  const cursor = pages[pages.length - 1];
+  const path = `/call-intelligence/calls/detail?${query}${cursor ? `&after=${encodeURIComponent(cursor)}` : ""}`;
+  const resource = useResource<CallReport>(access, path, refresh);
+  return <Data resource={resource}>{({ identity, overview, milestones, legs, attempts, sip_trace, next }) => <>
+    <section className="panel" aria-label="Resumo da chamada">
+      <h2>Resumo da chamada</h2>
+      <dl className="details">
+        <div><dt>Luminor Call ID</dt><dd><code>{identity.logical_call}</code></dd></div>
+        <div><dt>Nó</dt><dd>{identity.node}</dd></div>
+        <div><dt>Último estado observado</dt><dd>{states[overview.state] ?? states.unknown}</dd></div>
+        <div><dt>Resposta SIP no encerramento</dt><dd>{overview.final_sip_code ?? unavailable}</dd></div>
+        <div><dt>Resposta SIP de atendimento</dt><dd>{overview.answer_sip_code ?? unavailable}</dd></div>
+        <div><dt>Início</dt><dd>{instant(overview.started_us)}</dd></div>
+        <div><dt>Atendimento</dt><dd>{instant(overview.answered_us)}</dd></div>
+        <div><dt>Encerramento</dt><dd>{instant(overview.ended_us)}</dd></div>
+        <div><dt>Tempo de estabelecimento</dt><dd>{duration(overview.setup_us)}</dd></div>
+        <div><dt>Duração total</dt><dd>{duration(overview.total_us)}</dd></div>
+        <div><dt>Duração atendida</dt><dd>{duration(overview.billable_us)}</dd></div>
+        <div><dt>PDD</dt><dd>{duration(overview.pdd_us)}</dd></div>
+      </dl>
+      <Milestones events={milestones} label="Marcos da chamada" />
+    </section>
+    <section className="panel" aria-label="Tentativas de roteamento">
+      <h2>Tentativas de roteamento</h2>
+      {!attempts.length && <p role="status">Sem tentativas registradas nesta página.</p>}
+      {attempts.map((attempt) => <section key={`${attempt.leg}:${attempt.attempt}`}>
+        <h3>Tentativa {attempt.attempt}</h3>
+        <Milestones events={attempt.milestones} label={`Marcos da tentativa ${attempt.attempt}`} />
+      </section>)}
+      {legs.map((leg) => <section key={`${leg.leg}:${leg.attempt}`}>
+        <h3>Perna {leg.leg}</h3>
+        <Milestones events={leg.milestones} label={`Marcos da perna ${leg.leg}`} />
+      </section>)}
+      {(pages.length > 1 || next) && <div className="panel-actions">
+        <button type="button" disabled={pages.length === 1} onClick={() => setPages(pages.slice(0, -1))}>Anterior</button>
+        <button type="button" disabled={!next} onClick={() => setPages([...pages, next])}>Próxima</button>
+      </div>}
+    </section>
+    <section className="panel" aria-label="Captura SIP associada">
+      <h2>SIP Ladder</h2>
+      {sip_trace ? <>
+        <button type="button" aria-expanded={showLadder} onClick={() => setShowLadder(!showLadder)}>
+          {showLadder ? "Ocultar SIP Ladder" : "Abrir SIP Ladder"}
+        </button>
+        {showLadder && <SIPTraceDetail key={sip_trace.id} access={access} id={sip_trace.id} refresh={refresh} />}
+      </> : <p role="status">Captura SIP indisponível para esta chamada.</p>}
+    </section>
+  </>}</Data>;
+}
+
+export function CallIntelligence({ access, refresh }: { access: Access; refresh: number }) {
+  const [query, setQuery] = useState("");
+  function search(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    const fields = ["node", "boot", "logical_call"].map((name) => [name, String(data.get(name) ?? "")]);
+    if (fields.every(([, value]) => value)) setQuery(new URLSearchParams(fields).toString());
+  }
+  return <>
+    <section className="panel" aria-label="Pesquisar chamada">
+      <h2>Pesquisar chamada</h2>
+      <form onSubmit={search}>
+        <label>Nó<input name="node" maxLength={128} required /></label>
+        <label>Geração do OpenSIPS<input name="boot" maxLength={128} required /></label>
+        <label>Luminor Call ID<input name="logical_call" maxLength={128} required /></label>
+        <div className="panel-actions"><button type="submit" className="primary">Consultar chamada</button></div>
+      </form>
+    </section>
+    {query && <CallDetail key={query} access={access} query={query} refresh={refresh} />}
+  </>;
+}

@@ -34,6 +34,7 @@ func TestCallIntelligenceOverviewUsesObservedSessionFacts(t *testing.T) {
 		{"answered_only", []callIntelligenceMilestone{{"cdr.answered", 20, &answered}}, "answered", nil, nil, nil},
 		{"failed", []callIntelligenceMilestone{{"cdr.started", 10, nil}, {"cdr.ended", 49, &busy}}, "failed", nil, callTestUS(39), nil},
 		{"canceled", []callIntelligenceMilestone{{"cdr.ended", 49, &cancel}}, "canceled", nil, nil, nil},
+		{"ambiguous_481_without_answer", []callIntelligenceMilestone{{"cdr.started", 10, nil}, {"cdr.ended", 49, &bye}}, "ended", nil, callTestUS(39), nil},
 		{"out_of_order_after_answer", []callIntelligenceMilestone{{"cdr.ended", 49, &bye}, {"cdr.started", 10, nil}, {"cdr.answered", 20, &answered}}, "ended", callTestUS(10), callTestUS(39), callTestUS(29)},
 		{"observation_lost", []callIntelligenceMilestone{{"cdr.started", 10, nil}, {"cdr.answered", 20, &answered}, {"cdr.observation_lost", 49, nil}}, "unknown", callTestUS(10), nil, nil},
 		{"invalid_chronology", []callIntelligenceMilestone{{"cdr.started", 30, nil}, {"cdr.answered", 20, &answered}, {"cdr.ended", 49, &bye}}, "ended", nil, callTestUS(19), nil},

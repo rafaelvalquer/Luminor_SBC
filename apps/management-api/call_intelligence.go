@@ -262,7 +262,8 @@ func summarizeCallIntelligence(milestones []callIntelligenceMilestone) callIntel
 		if overview.AnsweredUS == nil && overview.FinalSIPCode != nil {
 			if *overview.FinalSIPCode == 487 {
 				overview.State = "canceled"
-			} else if *overview.FinalSIPCode >= 300 {
+			} else if *overview.FinalSIPCode >= 300 && *overview.FinalSIPCode != 481 {
+				// A 481 can also be the BYE response when the answer milestone is missing.
 				overview.State = "failed"
 			}
 		}

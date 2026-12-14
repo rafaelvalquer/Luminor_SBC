@@ -47,3 +47,30 @@ Os grupos abaixo preservam o escopo da especificação de Call Intelligence e He
 | Performance | Mesmo gerador e ambiente, Bridge, pass-through, transcoding padrão e optimized. Comparar baseline, Essential, Standard e Diagnostic em CPS, sessões, CPU/memória, latências SIP e transcoding, deadlines, perda/throughput RTP, disco e custo do agente. Metas de redução de capacidade abaixo de 2% e 5% para Essential e Standard, com Diagnostic mensurado e limitado |
 
 A primeira entrega de código usa as tabelas de CDR para consulta exata por chave e prova funções em condições reais antes de ampliar filtros ou instrumentar as engines. O programa completo permanece aberto até validação integrada dos dois módulos.
+
+## Fundação verificada
+
+### Call Intelligence
+
+O endpoint autenticado `GET /api/v1/call-intelligence/calls/detail` recebe `node`, `boot` e `logical_call` como parâmetros obrigatórios. O cursor `after` é opcional e pagina grupos inteiros de pernas e tentativas. A resposta contém `identity`, `overview`, `milestones`, `legs`, `attempts`, `sip_trace` e `next`. A leitura exige `siptrace:read` e a sessão pode existir sem captura. Use `null` como informação indisponível. O estado é o último observado no CDR. Um 481 sem marco de atendimento conserva o encerramento registrado com o código observado. O código de atendimento e o do encerramento aparecem em campos distintos.
+
+A tela Call Intelligence oferece consulta exata por chave, marcos, tentativas, duração observada e abertura do SIP Ladder quando há captura ligada à chave completa. A permissão PostgreSQL adicional do instalador é somente `SELECT (node,boot,logical_call) ON luminor.commercial_session` para `luminor_alpha_api`. Em instalação existente, aplique esse mesmo grant ao papel de leitura da API. As tabelas e migrações atuais atendem esta etapa.
+
+Na Lightsail, `~/luminor-lab/packages/p7-call-intelligence-8db223c-v2` completou uma chamada nativa com failover 503 → 200, sete eventos e uma sessão no PostgreSQL. A API autenticada retornou as duas tentativas, três marcos da chamada e tempos calculados, com PDD e SIP Ladder indisponíveis. As consultas sem credencial, com papel de leitura e com nó divergente retornaram 401, 403 e 404. Passaram `journal-metrics`, a comparação de snapshots e o Alpha HTTP 200. A prova PostgreSQL 17 offline cobriu também chave textual igual em outros nós/gerações, vínculo opcional do Ladder, paginação de 66 tentativas e CDR sem marcos. Playwright local verificou a apresentação e a chave histórica literal com uma resposta de teste. O teste de navegador já existente do Ladder com backend vivo ficou fora desta execução local. A API de Call Intelligence foi verificada com SIP e autenticação reais na Lightsail.
+
+| Artefato | SHA-256 |
+| --- | --- |
+| `source.tar` | `2dbabf0ce9e14b13cade34023d5639f10ab8066f8c39eed1fad5f5fe90b7b68e` |
+| `bundle.tar` | `12e04d578e799d6a6a043862b580cdae7710fd5378b466e9ef9db92dc04dd3ac` |
+| `call-intelligence/verified/call-intelligence.json` | `4b15b7db39645fe435c28add9b373fc5c1483ad0f473c9b383b0ce01224e0cf9` |
+| `call-intelligence/verified/cdr.json` | `5cecda55a8f377e14877c0e439418ca9e7f34c3068aaa5b9e418556cc5ab5a42` |
+
+### Health Intelligence
+
+O Node Agent amostra os serviços fixos de sinalização e mídia, reaproveita a leitura de estados do systemd e faz ping NG quando a unidade de mídia está ativa. A amostra é tentada a cada dez segundos, com timeouts e uma execução por vez. A informação funcional do OpenSIPS permanece desconhecida quando a prova MI estiver ausente. O snapshot conserva estados de processo e função, motivo, horários e duração da verificação. Observações com mais de 30 segundos são tratadas como expiradas.
+
+A coleta opt-in usa `LUMINOR_SBC_HEALTH_STATE_DIR` para gravar o checkpoint e até 128 transições. O snapshot lê o último checkpoint válido, distingue lacuna do agente e detecta mudanças de boot ou invocação por evidência. `GET /v1/health/history` é local ao socket Unix do Node Agent e o endpoint legado conserva seu contrato. Para exercício em systemd, provisione diretório dedicado com o UID do agente e modo 0700, por exemplo com um drop-in que use `StateDirectory=luminor-sbc-health`, `StateDirectoryMode=0700` e `Environment=LUMINOR_SBC_HEALTH_STATE_DIR=/var/lib/luminor-sbc-health`.
+
+Em Docker offline, `lab/verify-health-history.sh` iniciou o binário Linux amd64 com UID não privilegiado, observou o checkpoint antes de consultar a API, reiniciou o agente e confirmou `observation_gap/agent_resumed` sobre o mesmo diretório. O teste confirmou `Unknown` funcional quando systemd estava ausente. Os controles unitários recarregaram o checkpoint entre leituras de boot e confirmaram detecção de reinício de unidade e nó após uma lacuna. `go vet ./...` e `go test -race ./...` passaram no conjunto integrado. O SHA-256 de `health-history/checkpoint-first.json` foi `eda5681e4ef97fa982e8ff9d127c9d71538628d71d298a6d327a50c10beb4bae` e o de `health-history/history.json` foi `9c594097a804cce16a75516bd4389acc21de569389cfc8e5e3faaa9789c09388`, no diretório local `.worktrees/rtpengine-planner-source/p7-call-intelligence-bundle`.
+
+A próxima integração Health requer ensaio com systemd e engines reais, MI, RC.2, persistência de incidentes, política de classificação completa, API administrativa e console. Em Call Intelligence, faltam a pesquisa por período e filtros, eventos nativos de roteamento, mídia, quotas e transcoding, diagnóstico, histórico unificado e navegação nas duas direções. A correlação entre os módulos e os benchmarks de níveis seguem nos critérios de consolidação.

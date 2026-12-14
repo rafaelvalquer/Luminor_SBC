@@ -8,6 +8,7 @@ import {
 import { Data, errorMessage, useResource, type Access } from "./resources";
 import { MediaTelemetry } from "./media-telemetry";
 import { SIPLadder } from "./sip-ladder";
+import { CallIntelligence } from "./call-intelligence";
 import { CompareRevisionHistory } from "./revision-comparison";
 import { RoutingManager } from "./routing-v2-manager";
 import { transcodingEngineLabels } from "./routing-v2-model";
@@ -371,7 +372,7 @@ function RouteDecision({ decision, revision_id }: Simulation) {
 
 const routingV2Enabled = import.meta.env.VITE_ROUTING_V2 === "1";
 const pages = {
-  overview: "Visão geral", network: "Rede", revisions: "Revisões", routing: "Simulador de rotas", sipLadder: "SIP Ladder",
+  overview: "Visão geral", network: "Rede", revisions: "Revisões", routing: "Simulador de rotas", sipLadder: "SIP Ladder", callIntelligence: "Call Intelligence",
   ...(routingV2Enabled ? { routingV2: "Gerenciador de rotas" } : {}),
 };
 type Page = keyof typeof pages;
@@ -390,7 +391,7 @@ function Console({ session, expire, signOut, signingOut }: {
       <aside className="sidebar">
         <Brand />
         <nav aria-label="Console administrativo">
-          {(Object.keys(pages) as Page[]).filter((item) => item !== "sipLadder" || canViewLadder).map((item) => (
+          {(Object.keys(pages) as Page[]).filter((item) => (item !== "sipLadder" && item !== "callIntelligence") || canViewLadder).map((item) => (
             <button key={item} type="button" aria-current={page === item ? "page" : undefined}
               onClick={() => { setPage(item); title.current?.focus(); }}>{pages[item]}</button>
           ))}
@@ -412,6 +413,7 @@ function Console({ session, expire, signOut, signingOut }: {
         {page === "revisions" && <Revisions access={access} refresh={refresh} />}
         {page === "routing" && <RouteSimulator {...access} />}
         {page === "sipLadder" && canViewLadder && <SIPLadder access={access} refresh={refresh} />}
+        {page === "callIntelligence" && canViewLadder && <CallIntelligence access={access} refresh={refresh} />}
         {routingV2Enabled && page === "routingV2" && <RoutingManager access={access} canEdit={session.user.role === "admin"} />}
       </main>
     </div>

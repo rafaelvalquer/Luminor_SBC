@@ -10,6 +10,7 @@ async function simulateAPI(page: Page, settings: {
   revisions?: Revision[];
   compare?: (route: Route) => Promise<void>;
   sipTrace?: (route: Route) => Promise<void>;
+  callIntelligence?: (route: Route) => Promise<void>;
 } = {}) {
   const role = settings.role ?? "admin";
   await page.route("**/api/v1/**", async (route) => {
@@ -28,6 +29,7 @@ async function simulateAPI(page: Page, settings: {
     }
     expect(request.headers().authorization).toBe(`Bearer ${token}`);
     if (path.startsWith("/api/v1/sip-traces") && settings.sipTrace) return settings.sipTrace(route);
+    if (path === "/api/v1/call-intelligence/calls/detail" && settings.callIntelligence) return settings.callIntelligence(route);
     if (path === "/api/v1/system/status") return route.fulfill({ json: {
       healthy: true,
       units: [
@@ -119,6 +121,42 @@ test("SIP Ladder mostra a sequência por perna e sinaliza retenção expirada", 
   await page.getByRole("button", { name: "Atualizar" }).click();
   await expect(page.getByRole("alert")).toContainText("Esta captura expirou");
 });
+
+test("Call Intelligence consulta os marcos sem depender de uma captura SIP", async ({ page }) => {
+  const identity = { node: " lab ", boot: "b".repeat(32), logical_call: "a".repeat(64) };
+  const started = 1797253200000000;
+  await simulateAPI(page, { callIntelligence: async (route) => {
+    const query = new URL(route.request().url()).searchParams;
+    expect(Object.fromEntries(query)).toEqual(identity);
+    return route.fulfill({ json: {
+      identity,
+      overview: {
+        state: "answered", started_us: started, answered_us: started + 500000,
+        ended_us: null, setup_us: 500000, total_us: null, billable_us: null,
+        pdd_us: null, answer_sip_code: 200, final_sip_code: null,
+      },
+      milestones: [{ phase: "cdr.answered", observed_us: started + 500000, sip_response: 200 }],
+      legs: [],
+      attempts: [
+        { leg: "egress", attempt: 1, milestones: [{ phase: "cdr.ended", observed_us: started + 200000, sip_response: 503 }] },
+        { leg: "egress", attempt: 2, milestones: [{ phase: "cdr.ended", observed_us: started + 500000, sip_response: 200 }] },
+      ],
+      sip_trace: null, next: "",
+    } });
+  } });
+  await page.goto("/");
+  await signIn(page);
+  await page.getByRole("button", { name: "Call Intelligence" }).click();
+  await page.getByLabel("Nó", { exact: true }).fill(identity.node);
+  await page.getByLabel("Geração do OpenSIPS").fill(identity.boot);
+  await page.getByLabel("Luminor Call ID").fill(identity.logical_call);
+  await page.getByRole("button", { name: "Consultar chamada" }).click();
+  await expect(page.getByText("Atendida", { exact: true })).toBeVisible();
+  await expect(page.getByRole("table", { name: "Marcos da tentativa 1" })).toContainText("503");
+  await expect(page.getByRole("table", { name: "Marcos da tentativa 2" })).toContainText("200");
+  await expect(page.getByText("Captura SIP indisponível para esta chamada.")).toBeVisible();
+});
+
 
 async function signIn(page: Page) {
   await page.getByLabel("Usuário").fill("operador-teste");

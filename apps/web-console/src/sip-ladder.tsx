@@ -35,7 +35,7 @@ function eventPath(message: Message) {
   return message.direction === "in" ? `${peer} → SBC` : `SBC → ${peer}`;
 }
 
-function Ladder({ access, id, refresh }: { access: Access; id: string; refresh: number }) {
+export function SIPTraceDetail({ access, id, refresh }: { access: Access; id: string; refresh: number }) {
   const [pages, setPages] = useState([""]);
   const cursor = pages[pages.length - 1];
   const resource = useResource<DetailPage>(access, `/sip-traces/${id}?after=${encodeURIComponent(cursor)}`, refresh);
@@ -70,7 +70,7 @@ export function SIPLadder({ access, refresh }: { access: Access; refresh: number
   if (selected) return <section className="panel" aria-label="Ladder da chamada">
     <h2>Ladder da chamada</h2>
     <button type="button" onClick={() => setSelected(null)}>Voltar às capturas</button>
-    <Ladder key={selected} access={access} id={selected} refresh={refresh} />
+    <SIPTraceDetail key={selected} access={access} id={selected} refresh={refresh} />
   </section>;
   return <section className="panel" aria-label="Chamadas capturadas">
     <h2>Chamadas capturadas</h2>

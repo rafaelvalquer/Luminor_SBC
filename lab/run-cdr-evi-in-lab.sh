@@ -15,6 +15,7 @@ pg=/usr/lib/postgresql/17/bin
 engine=$(command -v rtpengine)
 generation=$(openssl rand -hex 16)
 scenario=${LUMINOR_LAB_CDR_SCENARIO:-success}
+if [[ $scenario == call-intelligence ]]; then scenario=failover; fi
 case $scenario in
     success|bye-481) expected_events=10; expected_sessions=2 ;;
     no-200|timeout-direct|timeout-cancel|remote-408) expected_events=4; expected_sessions=1 ;;
@@ -214,3 +215,7 @@ if [[ $scenario == recover || $scenario == rotate-recover ]]; then
     printf 'PASS: restart retained %s unique CDR events\n' "$expected_events"
 fi
 sha256sum "$out/cdr.json"
+if [[ ${LUMINOR_LAB_CDR_SCENARIO:-} == call-intelligence ]]; then
+    python3 -B "$repo/lab/check-call-intelligence.py" "$out"
+    sha256sum "$out/call-intelligence.json"
+fi
