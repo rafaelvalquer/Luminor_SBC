@@ -4,6 +4,8 @@
 
 Sobre `6f8bbd2`, o timeout do primeiro cookie do defer deixou de indisponibilizar o RTPengine. A confirmação com outro cookie passou na ida e na volta em PCMA e PCMU, com readmissão e sem alterar o intervalo de indisponibilidade. A perda nos dois cookies desabilitou o nó e conservou a ponte já estabelecida. [Evidências](docs/development/media-codec-transitions.md#readmissão-após-retry-da-geração-deferida)
 
+A integração do BYE cobriu 40 chamadas com CSeq correlacionado nas builds padrão e recovery, inclusive quando o destino ficou sem responder. Um controle adicional confirmou recusa de COMMIT por quota zero em PCMA e PCMU, com encerramento bilateral e zero sessões. Os resultados cobrem o recorte RTP/AVP em userspace. Permanecem os gates integrados de AME e homologação da v0.1.0. [BYE](docs/development/media-codec-transitions.md#encerramento-correlacionado-nas-duas-pernas) · [Quota no COMMIT](docs/development/media-codec-transitions.md#recusa-de-commit-por-quota-de-codec)
+
 ## Checkpoint P2 em 14/12/2026
 
 Sobre `6812d7f`, a rota autorizada do OpenSIPS passou a vincular a escolha de codec à transação do re-INVITE e ao PREPARE da geração NG. A bancada Debian 13 confirmou ida, volta e CANCEL nos dois sentidos em PCMA e PCMU. O CANCEL preservou RTP, RTCP e o vetor de quota anterior. O controle PCMU sem seleção também assentou após a volta à ponte. Seguem abertos os gates de perda de recibo, BYE pendente, resposta tardia, recusa de COMMIT e homologação P2. [Evidências](docs/development/media-codec-transitions.md#seleção-autorizada-no-re-invite)

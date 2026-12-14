@@ -1,0 +1,233 @@
+--- a/modules/b2b_entities/b2b_common.h
++++ b/modules/b2b_entities/b2b_common.h
+@@ -56,6 +56,9 @@
+ 	struct cell *successful_invite;
+ 	struct cell *rejected_invite;
+ 	struct b2b_prack_origin prack_origin;
++	unsigned int *sent_cseq;
++	unsigned int cancel_invite_cseq;
++	unsigned int terminating_invite_cseq;
+ };
+ 
+ #endif
+--- a/modules/b2b_entities/dlg.c
++++ b/modules/b2b_entities/dlg.c
+@@ -1577,6 +1577,7 @@
+ 	bin_packet_t storage;
+ 	struct b2b_context *ctx;
+ 	int b2b_cb_flags = 0;
++	unsigned int terminating_invite_cseq = 0;
+ 	unsigned int ua_flags = 0;
+ 	int ua_ev_type = -1;
+ 	int dlg_ref = 0;
+@@ -2240,6 +2241,10 @@
+ 							tmb.t_release_trans(dlg->uas_tran);
+ 						} else {
+ 							str text_term = str_init("Request Terminated");
++							struct sip_msg *request = dlg->uas_tran->uas.request;
++
++							if (is_invite(dlg->uas_tran) && request && request->cseq && get_cseq(request))
++								str2int(&get_cseq(request)->number, &terminating_invite_cseq);
+ 							if(tmb.t_reply_with_body(dlg->uas_tran, 487,
+ 							&text_term, 0, 0, &to_tag) < 0)
+ 							{
+@@ -2410,9 +2415,14 @@
+ 		if (!b2b_cback)
+ 			LM_DBG("calback not yet registered for [%.*s]\n",
+ 					(logic_key.s?logic_key.len:0), (logic_key.s?logic_key.s:""));
+-		else
++		else {
++			unsigned int previous_cseq = ctx->terminating_invite_cseq;
++
++			ctx->terminating_invite_cseq = terminating_invite_cseq;
+ 			b2b_cback(msg, &b2b_key, B2B_REQUEST, logic_key.s?&logic_key:0,
+ 				dlg->param, b2b_cb_flags);
++			ctx->terminating_invite_cseq = previous_cseq;
++		}
+ 
+ 		/* Correlate only the owner of the original UAS slot. Duplicate
+ 		 * ACKs are consumed without releasing another recovery job. */
+@@ -3666,6 +3676,14 @@
+ 			method->len, method->s, dlg, dlg->uac_tran);
+ 		goto error;
+ 	}
++	if (current_processing_ctx && (method_value == METHOD_INVITE || method_value == METHOD_BYE)) {
++		struct b2b_context *context = b2b_get_context();
++
++		/* Authentication retry can allocate a different INVITE CSeq. Keep
++		 * that provider on the existing dialog path. BYE does not retry auth. */
++		if (context && context->sent_cseq && (method_value != METHOD_INVITE || !uac_auth_loaded))
++			*context->sent_cseq = td->loc_seq.value;
++	}
+ 	free_tm_dlg(td);
+ 
+ 	return 0;
+@@ -3817,6 +3835,19 @@
+ 	}
+ 
+ 	parse_method(method->s, method->s+method->len, &method_value);
++	if (method_value == METHOD_CANCEL && current_processing_ctx) {
++		struct b2b_context *context = b2b_get_context();
++
++		/* The final may already have released the UAC and be waiting for
++		 * b2b_logic. Never turn this CANCEL into an ACK/BYE in that case. */
++		if (context && context->cancel_invite_cseq &&
++				(!dlg->uac_tran || dlg->uac_tran == T_UNDEFINED ||
++				 dlg->state == B2B_CONFIRMED || !is_invite(dlg->uac_tran) ||
++				 dlg->last_invite_cseq != context->cancel_invite_cseq)) {
++			B2BE_LOCK_RELEASE(table, hash_index);
++			return 0;
++		}
++	}
+ 	if (method_value == METHOD_CANCEL && current_processing_ctx) {
+ 		struct b2b_context *ctx = b2b_get_context();
+ 
+@@ -5095,6 +5126,12 @@
+ 			memset(&cb, 0, sizeof(struct cseq_body));
+ 			memset(&cseq, 0, sizeof(struct hdr_field));
+ 			cb.method = t->method;
++			/* cseq_n is the locally generated header up to the number. */
++			if (t->cseq_n.len > (int)(sizeof("CSeq: ") - 1)) {
++				cb.number.s = t->cseq_n.s + sizeof("CSeq: ") - 1;
++				cb.number.len = t->cseq_n.len - (sizeof("CSeq: ") - 1);
++				trim(&cb.number);
++			}
+ 			parse_method(cb.method.s, cb.method.s + cb.method.len,
+ 					(unsigned int *)&cb.method_id);
+ 
+--- a/modules/b2b_logic/records.h
++++ b/modules/b2b_logic/records.h
+@@ -37,6 +37,7 @@
+  * has already been terminated from b2b_entities; see B2B_NOTIFY_FL_TERM_BYE */
+ #define ENTITY_FL_TERM_BYE       (1<<0)
+ #define ENTITY_FL_REPLY_RECEIVED (1<<1)
++#define ENTITY_FL_TERM_REINVITE (1<<5)
+ #define ENTITY_FL_RECOVERY_BYE   (1<<2)
+ #define ENTITY_FL_BYE_UNSENT_REINVITE (1<<3)
+ #define ENTITY_FL_REINVITE_NOT_DISPATCHED (1<<4)
+@@ -60,6 +61,9 @@
+ 	int init_maxfwd;
+ 	unsigned int flags;
+ 	unsigned int last_rcv_code;
++	unsigned int incoming_reinvite_cseq;
++	unsigned int outgoing_reinvite_cseq;
++	unsigned int terminating_bye_cseq;
+ 	unsigned int unsent_invite_hash, unsent_invite_label;
+ 	unsigned short no;
+ 	unsigned short sdp_type;
+--- a/modules/b2b_logic/logic.c
++++ b/modules/b2b_logic/logic.c
+@@ -855,6 +855,24 @@
+ 	}							\
+ }while(0)
+ 
++static int send_request_with_cseq(b2b_req_data_t *request, unsigned int *cseq)
++{
++	struct b2b_context *context = current_processing_ctx ? b2b_api.get_context() : NULL;
++	unsigned int *previous = NULL;
++	unsigned int sequence = 0;
++	int result;
++
++	if (context) {
++		previous = context->sent_cseq;
++		context->sent_cseq = &sequence;
++	}
++	result = b2b_api.send_request(request);
++	if (context)
++		context->sent_cseq = previous;
++	*cseq = result < 0 ? 0 : sequence;
++	return result;
++}
++
+ static int ack_and_term_entity(b2bl_tuple_t *tuple, b2bl_entity_id_t *entity,
+ 	unsigned int statuscode)
+ {
+@@ -876,7 +894,7 @@
+ 	memset(&req_data, 0, sizeof(b2b_req_data_t));
+ 	PREP_REQ_DATA(entity);
+ 	req_data.method = &str_init("BYE");
+-	b2b_api.send_request(&req_data);
++	send_request_with_cseq(&req_data, &entity->terminating_bye_cseq);
+ 
+ 	entity->disconnected = 1;
+ 
+@@ -1458,6 +1476,25 @@
+ 		}
+ 	}
+ 
++	if (entity->peer && (entity->peer->flags & ENTITY_FL_TERM_REINVITE)) {
++		unsigned int cseq;
++		int code = msg->first_line.u.reply.statuscode;
++
++		if (code < 200 || !get_cseq(msg) ||
++				str2int(&get_cseq(msg)->number, &cseq) < 0 || !cseq)
++			goto done;
++		if (!entity->disconnected && get_cseq(msg)->method_id == METHOD_INVITE &&
++				cseq == entity->outgoing_reinvite_cseq) {
++			ack_and_term_entity(tuple, entity, code);
++			b2b_mark_todel(tuple);
++		} else if (entity->disconnected && get_cseq(msg)->method_id == METHOD_BYE &&
++				cseq == entity->terminating_bye_cseq) {
++			b2bl_delete(tuple, hash_index, 1, 1);
++			tuple = NULL;
++		}
++		goto done;
++	}
++
+ 	if (msg->first_line.u.reply.statuscode >= 200) {
+ 		entity->flags |= ENTITY_FL_REPLY_RECEIVED;
+ 		entity->last_rcv_code = msg->first_line.u.reply.statuscode;
+@@ -1675,7 +1712,12 @@
+ 		/* Decrement Max-Forwards value */
+ 		if ((maxfwd = b2b_msg_get_maxfwd(msg)) > (int)0)
+ 			req_data.maxfwd = maxfwd;
+-		sent = b2b_api.send_request(&req_data);
++		if (request_id == B2B_INVITE && entity->state == B2BL_ENT_CONFIRMED &&
++				peer->state == B2BL_ENT_CONFIRMED && !peer->next && !peer->prev &&
++				get_cseq(msg) && str2int(&get_cseq(msg)->number, &entity->incoming_reinvite_cseq) == 0)
++			sent = send_request_with_cseq(&req_data, &peer->outgoing_reinvite_cseq);
++		else
++			sent = b2b_api.send_request(&req_data);
+ 		if (sent < 0)
+ 		{
+ 			LM_ERR("Sending request failed [%.*s]\n", peer->key.len, peer->key.s);
+@@ -1806,6 +1848,10 @@
+ 	 * Once the UAS cell expires, TM may classify that ACK as unknown. */
+ 	if (request_id == B2B_ACK && ((flags & B2B_NOTIFY_FL_ACK_RECOVERY) ||
+ 			(tuple->to_del && (entity->flags & ENTITY_FL_RECOVERY_BYE))))
++		goto done;
++	/* The answered ingress BYE must not let its negative ACK remove the
++	 * egress while that leg still owns a final or a BYE transaction. */
++	if (request_id == B2B_ACK && (entity->flags & ENTITY_FL_TERM_REINVITE))
+ 		goto done;
+ 	/* if the request is an ACK and the tuple is marked to_del -> then delete the record and return */
+ 	if(tuple->to_del)
+@@ -1858,6 +1904,28 @@
+ 		if (flags & B2B_NOTIFY_FL_TERM_BYE) {
+ 			struct b2b_context *context = current_processing_ctx ? b2b_api.get_context() : NULL;
+ 
++			if (!(flags & (B2B_NOTIFY_FL_BYE_UNSENT_REINVITE | B2B_NOTIFY_FL_BYE_RECOVERY)) &&
++					context && context->terminating_invite_cseq && peer && !peer->disconnected &&
++					!(entity->flags & ENTITY_FL_TERM_REINVITE) &&
++					entity->state == B2BL_ENT_CONFIRMED && peer->state == B2BL_ENT_CONFIRMED &&
++					context->terminating_invite_cseq == entity->incoming_reinvite_cseq &&
++					peer->outgoing_reinvite_cseq && !peer->next && !peer->prev) {
++				b2b_req_data_t req_data = {0};
++				unsigned int previous_cseq = context->cancel_invite_cseq;
++				unsigned int deadline = get_ticks() + 120;
++
++				entity->flags |= ENTITY_FL_TERM_BYE | ENTITY_FL_TERM_REINVITE;
++				entity->disconnected = 1;
++				/* TM normally completes INVITE and BYE, including on timeout. */
++				if (!tuple->lifetime || tuple->lifetime > deadline)
++					tuple->lifetime = deadline;
++				PREP_REQ_DATA(peer);
++				req_data.method = &method_cancel;
++				context->cancel_invite_cseq = peer->outgoing_reinvite_cseq;
++				b2b_api.send_request(&req_data);
++				context->cancel_invite_cseq = previous_cseq;
++				goto done;
++			}
+ 			entity->flags |= ENTITY_FL_TERM_BYE;
+ 			if (context && context->reinvite_uas_valid &&
+ 					(entity->flags & ENTITY_FL_REINVITE_NOT_DISPATCHED) &&

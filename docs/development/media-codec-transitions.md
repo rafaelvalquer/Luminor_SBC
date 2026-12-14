@@ -1008,4 +1008,20 @@ Sobre `a8f4add`, após o 180 do destino, a origem enviou BYE antes do final do r
 
 O protótipo separado enviou CANCEL, aguardou o final da reoferta, encerrou a perna de saída e executou DELETE NG. A bancada observou oito chamadas sem sessão remanescente, cobrindo ida e volta nas duas leis com 487 remoto ou com 200 concorrente seguido de ACK antes do BYE. Os PCAPs `normal2/call.pcap` e `late2/call.pcap` no mesmo diretório de evidências têm SHA-256 `4b201146621d0eb2b5928470fed6ca681ae1958e6e4ff6a5448ff9aac9402b58` e `b809567bc437c70f7744c52831fc05690cf7ed2af6176ccee05341f7c66796f7`, com zero perdas.
 
-A revisão apontou que o encerramento precisa distinguir o CSeq do re-INVITE de finais de outras transações e expirar sem reabrir a perna de ingresso. Ainda faltam os cenários com peer silencioso e a integração à variante de recovery. O protótipo permanece na bancada e o gate segue em `FAIL`.
+A revisão do protótipo apontou a necessidade de distinguir o CSeq do re-INVITE dos finais de outras transações e de expirar sem reabrir a perna de ingresso. A correção também precisava passar com peer silencioso nas variantes padrão e recovery.
+
+### Encerramento correlacionado nas duas pernas
+
+O B2BUA vincula o CSeq da reoferta recebida ao CSeq enviado para a outra perna. Ao receber o BYE da origem, confirma o BYE, encerra a reoferta local e envia CANCEL para o INVITE identificado no egresso. Mesmo após receber o 200 do CANCEL, o B2BUA aguarda o final do INVITE. O 2xx concorrente recebe ACK no CSeq original antes do BYE. O TM também entrega o final sintetizado por timeout, e o fim da transação BYE aciona DELETE no RTPengine.
+
+O fluxo integra o B2BUA com as duas pernas confirmadas e sem `uac_auth` carregado. O desafio de autenticação pode criar outra UAC com novo CSeq e continua no caminho anterior. Falhas locais de envio que impeçam a criação da UAC continuam sujeitas ao temporizador de limpeza do B2BL. Nos cenários de silêncio, o laboratório mantém o timeout de mídia em 120 segundos e verifica DELETE no fio após a conclusão ou expiração de SIP.
+
+Com `LUMINOR_REINVITE_CODEC_BYE=1`, cada build passou 20 chamadas em Debian 13 isolado. A matriz combinou as duas leis, a ida e a volta, e cinco respostas do destino. Houve 487, 200 concorrente, silêncio após CANCEL, 200 do CANCEL sem final do INVITE e silêncio após BYE. O auditor confirmou CSeq e branch do CANCEL, CSeq e branch do ACK negativo na origem, ordem entre ACK e BYE no destino e um DELETE NG por chamada. A regressão de BYE durante recuperação de mídia confiável passou seis chamadas.
+
+As builds padrão e recovery aplicam os patches correspondentes sobre a mesma versão 3.6.10. O pacote Debian amd64 inclui ambos os patches e o da readmissão. Os PCAPs em `.worktrees/rtpengine-planner-source/goal-25375d0-bye-verified-standard/call.pcap` e `.worktrees/rtpengine-planner-source/goal-25375d0-bye-verified-recovery/call.pcap` têm SHA-256 `61c41dc464cc7b75b85da87716a04c789ad32e5654791a3beb3dda7d1f3aff8f` e `168ec47fca8e5d46008afffe58e9312af15a74d5eb77f891dfb8154cdeb4e20a`, respectivamente, com zero perdas do capturador.
+
+## Recusa de COMMIT por quota de codec
+
+O controle `LUMINOR_REINVITE_CODEC_COMMIT_QUOTA=1` usa limite zero nas classes PCMA→G.729 e PCMU→G.729. O RTPengine prepara a geração e anuncia G.729 ao destino. Antes do final, a ponte estabelecida continua com RTP e RTCP e quota zero. Depois do 200 do destino, a engine recusa o COMMIT por falta de quota. O OpenSIPS retorna 503 sem SDP à origem, confirma o 200 do destino com ACK do CSeq correto e encerra as duas pernas. O DELETE elimina a sessão e o auditor verifica que não houve confirmação de mídia.
+
+Os dois codecs passaram no Debian 13 isolado. Cada ponte entregou oito pacotes por ponta antes do 200, manteve os relatórios RTCP em passagem direta e terminou com zero sessões. O PCAP da repetição com a build final, em `.worktrees/rtpengine-planner-source/goal-25375d0-verified-commit-quota/call.pcap`, tem SHA-256 `86d6c49336388d5ceba988520c624b5de55ef339c8991692921bb7f5145d5c47` e zero perdas do capturador.

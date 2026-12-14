@@ -36,6 +36,8 @@ reliable_media_enable=${LUMINOR_REINVITE_RELIABLE_MEDIA_ENABLE:-0}
 reliable_early_final=${LUMINOR_REINVITE_RELIABLE_EARLY_FINAL:-0}
 codec_policy=${LUMINOR_REINVITE_CODEC_POLICY:-0}
 ng_readmission=${LUMINOR_REINVITE_NG_READMISSION:-0}
+codec_bye=${LUMINOR_REINVITE_CODEC_BYE:-0}
+commit_quota=${LUMINOR_REINVITE_CODEC_COMMIT_QUOTA:-0}
 recovery=${LUMINOR_REINVITE_RECOVERY:-0}
 recovery_bye=${LUMINOR_REINVITE_RECOVERY_BYE:-0}
 recovery_cancel=${LUMINOR_REINVITE_RECOVERY_CANCEL:-0}
@@ -46,7 +48,7 @@ send_failure=${LUMINOR_LAB_LOCAL_SEND_FAILURE:-}
 [[ $recovery_cancel == 0 || ( $recovery_cancel == 1 && $recovery == 1 && $recovery_bye == 0 ) ]]
 if [[ -n $allocation_fault ]]; then
     [[ $recovery_cancel == 1 && -z $send_failure ]]
-    grep -Fxq 'Somente laboratÃ³rio. OpenSIPS com falhas de alocaÃ§Ã£o instrumentadas.' "$modules/../INSTRUMENTED"
+    grep -Fxq 'Somente laboratório. OpenSIPS com falhas de alocação instrumentadas.' "$modules/../INSTRUMENTED"
     case $allocation_fault in
         invite-ctx|invite-key|cancel-ctx|cancel-key) ;;
         *) exit 2 ;;
@@ -75,8 +77,13 @@ fi
 [[ $codec_policy == 0 || ( $codec_policy == 1 && $mode == deferred &&
     $prack_transaction == 0 && $prack_rack == 0 && $prack_sequence == 0 && $reliable_media == 0 ) ]]
 [[ $ng_readmission == 0 || ( ( $ng_readmission == 1 || $ng_readmission == blackout ) && $codec_policy == 1 ) ]]
+[[ $codec_bye == 0 || ( $codec_bye == 1 && $codec_policy == 1 && $ng_readmission == 0 ) ]]
+[[ $commit_quota == 0 || ( $commit_quota == 1 && $codec_policy == 1 &&
+    $ng_readmission == 0 && $codec_bye == 0 ) ]]
 if [[ $mode == deferred ]]; then
-    if [[ $codec_policy == 1 ]]; then
+    if [[ $commit_quota == 1 ]]; then
+        media_options+=(--codec-direction-limits=0,0,1,1)
+    elif [[ $codec_policy == 1 ]]; then
         media_options+=(--codec-direction-limits=2,2,1,1)
     else
         media_options+=(--codec-direction-limits=2,0,1,1)
@@ -94,9 +101,14 @@ fi
 if [[ $codec_policy == 1 ]]; then
     endpoint_driver="$here/check-p2-deferred-codec-policy.py"
     endpoint_args=("$(realpath -e -- "${LUMINOR_CODEC_POLICY_G729:?G.729 tone required}")")
-    if [[ $ng_readmission == blackout ]]; then
+    if [[ $codec_bye == 1 ]]; then
+        endpoint_driver="$here/check-p2-deferred-codec-bye.py"
+        sed -i '/^loadmodule "tm\.so"/a modparam("tm", "fr_timeout", 2)\nmodparam("tm", "fr_inv_timeout", 5)' opensips.cfg
+    elif [[ $ng_readmission == blackout ]]; then
         endpoint_driver="$here/check-p2-ng-retry-readmission.py"
         endpoint_args=(--blackout-call)
+    elif [[ $commit_quota == 1 ]]; then
+        endpoint_driver="$here/check-p2-deferred-codec-quota.py"
     fi
     for format in alaw mulaw; do
         ffmpeg -v error -f lavfi -i 'sine=frequency=440:sample_rate=8000:duration=1' -ac 1 -f "$format" "source.$format"
@@ -157,7 +169,7 @@ if [[ -n $snippet ]]; then
 fi
 opensips -C -f opensips.cfg > opensips-parse.log 2>&1
 sha256sum "$engine" "$modules/rtpengine.so" "$modules/rtp_relay.so" > engine-sha256.txt
-if [[ $prack_rack == 1 || $prack_sequence == 1 || $reliable_media == 1 ]]; then
+if [[ $prack_rack == 1 || $prack_sequence == 1 || $reliable_media == 1 || $codec_bye == 1 ]]; then
     sha256sum "$modules/b2b_entities.so" "$modules/b2b_logic.so" "$modules/tm.so" >> engine-sha256.txt
 fi
 
@@ -170,9 +182,11 @@ cleanup() {
 trap cleanup EXIT
 tcpdump --immediate-mode -B 4096 -i lo -U -w call.pcap 'udp' >tcpdump.log 2>&1 &
 capture_pid=$!
+media_timeout=15
+if [[ $codec_bye == 1 ]]; then media_timeout=120; fi
 "${engine_command[@]}" --config-file=none --foreground --log-stderr --table=-1 \
     --interface=192.168.56.20 --listen-ng=127.0.0.1:2223 --port-min=34000 --port-max=34199 \
-    --delete-delay=0 --offer-timeout=15 --silent-timeout=15 --timeout=15 \
+    --delete-delay=0 --offer-timeout="$media_timeout" --silent-timeout="$media_timeout" --timeout="$media_timeout" \
     "${media_options[@]}" >rtpengine.log 2>&1 &
 engine_pid=$!
 python3 "$repo/lab/rtpengine_ng.py" --wait 5 ping >/dev/null
