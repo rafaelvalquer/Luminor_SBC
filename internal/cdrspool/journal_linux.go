@@ -197,37 +197,46 @@ func readJournal(ctx context.Context, file *os.File, state, node string, cursor 
 		return err
 	}
 
+	next, eof, readErr := readJournalPass(ctx, file, node, cursor.Offset, info.Size(), finishSealed != nil, put)
+	if next != cursor.Offset {
+		// Each successful put is durable. A crash before this checkpoint
+		// can repeat the confirmed prefix, with the same event identities.
+		segment.Offset = next
+		if err := saveJournalCursor(state, segment); err != nil {
+			return errors.Join(readErr, err)
+		}
+		*cursor = segment
+	}
+	if readErr == nil && eof && finishSealed != nil && ctx.Err() == nil {
+		return finishSealed()
+	}
+	return readErr
+}
+
+func readJournalPass(ctx context.Context, file *os.File, node string, offset, size int64, sealed bool, put func(Event) error) (int64, bool, error) {
 	reader := bufio.NewReaderSize(file, maxEVIDatagram+1)
-	segment.Offset = cursor.Offset
 	// Bound each pass so a backlog does not delay service shutdown.
 	for i := 0; i < 128 && ctx.Err() == nil; i++ {
 		line, err := reader.ReadSlice('\n')
 		if errors.Is(err, io.EOF) {
-			if finishSealed == nil {
-				return nil // Wait for the publisher to finish the last record.
+			if sealed && (len(line) != 0 || size != offset) {
+				return offset, false, ErrInvalid
 			}
-			if len(line) != 0 || info.Size() != segment.Offset {
-				return ErrInvalid
-			}
-			return finishSealed()
+			return offset, len(line) == 0, nil
 		}
 		if err != nil {
-			return err
+			return offset, false, err
 		}
 		event, err := parseJournalLine(line[:len(line)-1], node)
 		if err != nil {
-			return err // Preserve the invalid record and stop at its boundary for operator review.
+			return offset, false, err
 		}
 		if err := put(event); err != nil {
-			return err
+			return offset, false, err
 		}
-		segment.Offset += int64(len(line))
-		if err := saveJournalCursor(state, segment); err != nil {
-			return err
-		}
-		*cursor = segment
+		offset += int64(len(line))
 	}
-	return nil
+	return offset, false, nil
 }
 
 func replayJournal(ctx context.Context, path, state, node string, uid, gid uint32, cursor journalCursor, spool *Spool, metrics *journalMetrics) {

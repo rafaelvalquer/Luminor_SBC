@@ -416,6 +416,38 @@ No Linux offline, passaram `go vet ./...` e `go test -race ./...`. A revisão in
 
 Com o SIP Ladder de `21c3645` integrado, a regressão offline completa passou novamente. O build `~/luminor-lab/packages/p7-cdr-journal-metrics-ae8d7ca` aplicou também `00009_sip_trace.sql` e repetiu os controles de métricas e rotação. A coleta guardou cinco scrapes com up 1 e a rotação manteve dez eventos únicos após reinício. Snapshots conferiram e o Alpha respondeu HTTP 200. SHA-256 de `source.tar` `e6d0ab8510d9db18c3dd13d8619f3d777ea156860c2bf3dc2098fb7f1ab1cb3c`, de `bundle.tar` `0dc997a49e64e145b5d56eba17521b337280458626b303b8ed503fa85dd6bc9a`, de `journal-metrics/verified/scrape.json` `d546ec98721d7a12e8c8bfa6b4bc40f8818649cace9d154fc067980d7f678ac3` e de `rotate-recover/verified/cdr.json` `9b4967c6d1fbbf3ab8cf889e8a9bacd8b353071a35cbd53052b954f4296da78d`.
 
+#### Custo de persistência do journal de CDR
+
+O leitor confirma o cursor uma vez por passagem de até 128 registros. Cada registro ainda passa por `Spool.Put` e sua confirmação durável. Em erro de leitura, fila cheia ou cancelamento, o cursor avança apenas pelo prefixo confirmado. Um reinício entre a admissão e o checkpoint pode repetir até 128 registros por passagem. O spool e o PostgreSQL mantêm a identidade e a deduplicação. A promoção do segmento selado continua exigindo EOF íntegro.
+
+O benchmark `BenchmarkJournalPass` usa o mesmo parser, 128 eventos e o mesmo spool durável nas duas variantes, com sistema de arquivos overlayfs em Linux amd64 no Docker offline, Go 1.26.12, Ryzen 9 5950X e `GOMAXPROCS=1`. As três medições usaram `go test ./internal/cdrspool -run '^$' -bench '^BenchmarkJournalPass$' -benchtime=12x -count=3`. O baseline é `b091520` com o mesmo benchmark. As medianas são de uma operação inteira de 128 registros.
+
+| Variante | Baseline | Cursor por passagem |
+| --- | --- | --- |
+| Parser e admissão direta | 385,4 ms | 363,6 ms |
+| Replay pelo journal com cursor | 761,2 ms | 375,9 ms |
+
+O tempo do replay caiu 50,6% e a razão entre replay e admissão direta passou de 1,98 para 1,03. Em passagem completa do arquivo ativo, a quantidade de gravações do cursor passou de 128 para 1. O agendamento e o limite de registros por passagem permanecem. O benchmark cobre o leitor e a persistência local. O custo na engine de sinalização, a drenagem com PostgreSQL sob carga e a homologação de capacidade ficam para ensaios próprios.
+
+
+
+No Linux offline, `go vet ./...` e `go test -race ./...` passaram. A revisão independente conferiu a ordem de persistência e a promoção em EOF. As regressões confirmaram o prefixo sob linha inválida, fila cheia e cancelamento, preservaram três eventos após falha do checkpoint e retomaram com o cursor antigo sem consumir novos slots. Um segmento com exatamente 128 registros só promoveu o sucessor no passe seguinte, ao ler EOF.
+
+A Lightsail executou `rotate-recover`, `journal-metrics` e `success` no pacote `~/luminor-lab/packages/p7-cdr-journal-batch-b091520`. Na rotação, os dez eventos continuaram únicos após reinício. O teste de métricas recuperou o backlog de 154 bytes, projetou um evento PostgreSQL e guardou seis scrapes bem-sucedidos. As chamadas normais completaram os controles de áudio PCMA e registraram dez eventos em duas sessões. Snapshots conferiram, a fila foi liberada e o Alpha respondeu HTTP 200. O avanço paralelo `0f88dea` foi preservado na publicação. Ele acrescentou a prova de instalação limpa e seus artefatos, enquanto o binário e os executores destes três cenários permaneceram os mesmos.
+
+| Artefato | SHA-256 |
+| --- | --- |
+| `source.tar` | `e6d0ab8510d9db18c3dd13d8619f3d777ea156860c2bf3dc2098fb7f1ab1cb3c` |
+| `bundle.tar` | `e4de51fd151fe9c9d65ed5c158bba0eaea80c3ac48e8993a607a53ffe84703ec` |
+| `journal-metrics/verified/scrape.json` | `9556f70f172a34420fd3baaad6c17c646a8bf1c32fafff38a83854b88073ab4a` |
+| `rotate-recover/verified/cdr.json` | `40a419af064cad9d38b480c702097e78541566696ff31846cd3f0ff007183fcd` |
+| `success/verified/cdr.json` | `ff49d45c02ecc76e339bbb213e51c4bda544e098bf5cf11f455cd5090ee6d20b` |
+| `benchmark-baseline.txt` | `3b1416c4cf2a10aab98e0ded1a8b3a4903b87e69bea69920d06ff977b756d71d` |
+| `benchmark-candidate.txt` | `d46a3f42539d6b7192ef7ee989104c244e06a1008db2914ca662fc61685b204d` |
+
+Os dois resultados brutos do benchmark permanecem no diretório local `.worktrees/rtpengine-planner-source/p7-cdr-journal-batch-bundle`. O QG7 de capacidade e o ensaio de I/O do caminho completo ainda exigem bancada dedicada.
+
+
 ## Adaptive Media Engine
 
 | Fase | Incremento |

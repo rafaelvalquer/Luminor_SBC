@@ -212,3 +212,103 @@ func TestJournalReplayKeepsExistingMaximumLengthName(t *testing.T) {
 		t.Fatalf("valid active journal with long filename rejected: events = %d, err = %v", records, err)
 	}
 }
+
+func TestJournalBatchCheckpointsConfirmedPrefix(t *testing.T) {
+	for _, stop := range []string{"queue-full", "canceled", "invalid-record"} {
+		t.Run(stop, func(t *testing.T) {
+			path, state := rotationFixture(t), t.TempDir()
+			first := rotationRecord("started", 1, 0)
+			second := rotationRecord("answered", 2, 200)
+			third := rotationRecord("ended", 3, 200)
+			if stop == "invalid-record" {
+				third = "invalid\n"
+			}
+			writeRotationJournal(t, path, first+second+third)
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			var cursor journalCursor
+			accepted := 0
+			err := importJournal(ctx, path, state, "fixture-node", uint32(os.Geteuid()), uint32(os.Getegid()), &cursor, func(Event) error {
+				if accepted == 2 {
+					return ErrFull
+				}
+				accepted++
+				if stop == "canceled" && accepted == 2 {
+					cancel()
+				}
+				return nil
+			})
+			want := map[string]error{"queue-full": ErrFull, "invalid-record": ErrInvalid, "canceled": nil}[stop]
+			if !errors.Is(err, want) || accepted != 2 || cursor.Offset != int64(len(first+second)) {
+				t.Fatalf("accepted = %d, checkpoint = %+v, error = %v", accepted, cursor, err)
+			}
+			saved, err := loadJournalCursor(state)
+			if err != nil || saved != cursor {
+				t.Fatalf("prefix not durable: %+v, error = %v", saved, err)
+			}
+		})
+	}
+}
+
+func TestJournalBatchRestartsAfterCheckpointFailure(t *testing.T) {
+	path, state := rotationFixture(t), exampleDir(t)
+	writeRotationJournal(t, path, rotationRecord("started", 1, 0)+
+		rotationRecord("answered", 2, 200)+rotationRecord("ended", 3, 200))
+	limits := Limits{Events: 3, Bytes: 4096}
+	first, err := Open(state, limits)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer first.Close()
+	if err := os.WriteFile(filepath.Join(state, journalCursorStage), nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	var cursor journalCursor
+	replay := func(spool *Spool) error {
+		return importJournal(context.Background(), path, state, "fixture-node", uint32(os.Geteuid()), uint32(os.Getegid()), &cursor, spool.Put)
+	}
+	if err := replay(first); !errors.Is(err, os.ErrExist) || cursor != (journalCursor{}) {
+		t.Fatalf("checkpoint failure advanced cursor: %+v, error = %v", cursor, err)
+	}
+	usage, err := first.Usage()
+	if err != nil || usage.PendingEvents != 3 {
+		t.Fatalf("first batch did not persist all records: %+v, error = %v", usage, err)
+	}
+	saved, err := loadJournalCursor(state)
+	if err != nil || saved != (journalCursor{}) {
+		t.Fatalf("failed checkpoint reached disk: %+v, error = %v", saved, err)
+	}
+	if err := first.Close(); err != nil {
+		t.Fatal(err)
+	}
+	second := openExample(t, state, limits)
+	if err := replay(second); err != nil {
+		t.Fatal(err)
+	}
+	usage, err = second.Usage()
+	if err != nil || usage.PendingEvents != 3 {
+		t.Fatalf("replay with old cursor stored duplicates: %+v, error = %v", usage, err)
+	}
+}
+
+func TestJournalBatchLimitDefersSealedHandoff(t *testing.T) {
+	path, state := rotationFixture(t), t.TempDir()
+	old := strings.Repeat(rotationRecord("started", 1, 0), 128)
+	writeRotationJournal(t, path+".sealed", old)
+	writeRotationJournal(t, path, "")
+	var cursor journalCursor
+	seen := 0
+	read := func() error {
+		return importJournal(context.Background(), path, state, "fixture-node", uint32(os.Geteuid()), uint32(os.Getegid()), &cursor, func(Event) error {
+			seen++
+			return nil
+		})
+	}
+	if err := read(); err != nil || seen != 128 || cursor.Offset != int64(len(old)) {
+		t.Fatalf("first pass promoted without checking EOF: %+v, records = %d, error = %v", cursor, seen, err)
+	}
+	prior := cursor
+	if err := read(); err != nil || seen != 128 || cursor.matches(prior) || cursor.Offset != 0 {
+		t.Fatalf("second pass did not promote at EOF: %+v, records = %d, error = %v", cursor, seen, err)
+	}
+}
