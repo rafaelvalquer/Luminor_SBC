@@ -157,7 +157,7 @@ func run(ctx context.Context, socket string) error {
 	if err := os.Chmod(socket, 0660); err != nil {
 		return err
 	}
-	healthHistory, stopHealth := startHealthMonitor(ctx, os.Getenv("LUMINOR_SBC_HEALTH_STATE_DIR"))
+	healthHistory, stopHealth := startHealthMonitor(ctx, os.Getenv("LUMINOR_SBC_HEALTH_STATE_DIR"), os.Getenv("LUMINOR_SBC_SIP_METRICS") == "1")
 	defer stopHealth()
 	server := &http.Server{
 		Handler:           handlerWithHealth(healthHistory),

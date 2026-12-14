@@ -21,6 +21,7 @@ const states: Record<string, string> = { healthy: "Saudável", unavailable: "Ind
 const processes: Record<string, string> = { running: "Em execução", stopped: "Parado", unknown: "Desconhecido" };
 const reasons: Record<string, string> = {
   ng_pong: "Resposta NG recebida", ng_probe_failed: "NG sem resposta válida",
+  sip_metrics_ok: "Exportador SIP respondeu", sip_metrics_probe_failed: "Exportador SIP sem resposta válida",
   systemd_query_failed: "Consulta ao systemd indisponível", unit_not_running: "Unidade parada",
   unit_state_transitional: "Unidade em transição", functional_probe_unavailable: "Prova funcional indisponível",
   awaiting_first_observation: "Aguardando primeira observação", observation_gap: "Lacuna de observação",

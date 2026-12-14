@@ -146,7 +146,7 @@ func (monitor *HealthMonitor) save(snapshot healthCheckpoint) error {
 }
 
 // Run periodically observes the engines independently of HTTP scrapes.
-func (monitor *HealthMonitor) Run(ctx context.Context) {
+func (monitor *HealthMonitor) Run(ctx context.Context, sipProbe func(context.Context) error) {
 	ticker := time.NewTicker(healthInterval)
 	defer ticker.Stop()
 	snapshot := monitor.view.Load().checkpoint
@@ -156,7 +156,7 @@ func (monitor *HealthMonitor) Run(ctx context.Context) {
 
 	for ctx.Err() == nil {
 		boot := readHealthBootID()
-		components := readEngineHealth(ctx)
+		components := readEngineHealth(ctx, sipProbe)
 		if ctx.Err() != nil {
 			return
 		}

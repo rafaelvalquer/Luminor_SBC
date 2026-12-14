@@ -7,7 +7,7 @@ import (
 	"net/http"
 )
 
-func startHealthMonitor(_ context.Context, directory string) (http.HandlerFunc, func()) {
+func startHealthMonitor(_ context.Context, directory string, _ bool) (http.HandlerFunc, func()) {
 	if directory == "" {
 		return nil, func() {}
 	}

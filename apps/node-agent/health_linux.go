@@ -7,10 +7,11 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/rafaelvalquer/Luminor_SBC/internal/sipmetrics"
 	"github.com/rafaelvalquer/Luminor_SBC/internal/system"
 )
 
-func startHealthMonitor(ctx context.Context, directory string) (http.HandlerFunc, func()) {
+func startHealthMonitor(ctx context.Context, directory string, collectSIP bool) (http.HandlerFunc, func()) {
 	if directory == "" {
 		return nil, func() {}
 	}
@@ -30,7 +31,15 @@ func startHealthMonitor(ctx context.Context, directory string) (http.HandlerFunc
 			}
 		}()
 		ready.Store(monitor)
-		monitor.Run(ctx)
+		var sipProbe func(context.Context) error
+		if collectSIP {
+			read := sipmetrics.NewLocalReader()
+			sipProbe = func(ctx context.Context) error {
+				_, err := read(ctx)
+				return err
+			}
+		}
+		monitor.Run(ctx, sipProbe)
 	}()
 	return func(w http.ResponseWriter, _ *http.Request) {
 			monitor := ready.Load()
