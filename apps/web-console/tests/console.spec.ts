@@ -11,6 +11,8 @@ async function simulateAPI(page: Page, settings: {
   compare?: (route: Route) => Promise<void>;
   sipTrace?: (route: Route) => Promise<void>;
   callIntelligence?: (route: Route) => Promise<void>;
+  callSearch?: (route: Route) => Promise<void>;
+  health?: (route: Route) => Promise<void>;
 } = {}) {
   const role = settings.role ?? "admin";
   await page.route("**/api/v1/**", async (route) => {
@@ -30,6 +32,8 @@ async function simulateAPI(page: Page, settings: {
     expect(request.headers().authorization).toBe(`Bearer ${token}`);
     if (path.startsWith("/api/v1/sip-traces") && settings.sipTrace) return settings.sipTrace(route);
     if (path === "/api/v1/call-intelligence/calls/detail" && settings.callIntelligence) return settings.callIntelligence(route);
+    if (path === "/api/v1/call-intelligence/calls" && settings.callSearch) return settings.callSearch(route);
+    if (path === "/api/v1/system/health/history" && settings.health) return settings.health(route);
     if (path === "/api/v1/system/status") return route.fulfill({ json: {
       healthy: true,
       units: [
@@ -155,6 +159,58 @@ test("Call Intelligence consulta os marcos sem depender de uma captura SIP", asy
   await expect(page.getByRole("table", { name: "Marcos da tentativa 1" })).toContainText("503");
   await expect(page.getByRole("table", { name: "Marcos da tentativa 2" })).toContainText("200");
   await expect(page.getByText("Captura SIP indisponível para esta chamada.")).toBeVisible();
+});
+
+
+test("Health Intelligence distingue o processo do estado funcional e mostra a lacuna", async ({ page }) => {
+  await simulateAPI(page, { health: async (route) => route.fulfill({ json: {
+    observed_at: "2026-12-14T20:00:00Z", stale: false, storage_available: true, history_truncated: false,
+    components: [
+      { unit: "luminor-sbc-signaling.service", process: "running", functional: "unknown", reason: "functional_probe_unavailable" },
+      { unit: "luminor-sbc-media.service", process: "running", functional: "unavailable", reason: "ng_probe_failed" },
+    ],
+    history: [{ kind: "observation_gap", observed_at: "2026-12-14T18:00:00Z", reason: "agent_resumed" }],
+  } }) });
+  await page.goto("/");
+  await signIn(page);
+  await page.getByRole("button", { name: "Health Intelligence" }).click();
+  await expect(page.getByRole("row", { name: /RTPengine.*Em execução.*Indisponível.*NG sem resposta/ })).toBeVisible();
+  await expect(page.getByRole("row", { name: /OpenSIPS.*Em execução.*Desconhecido/ })).toBeVisible();
+  await expect(page.getByText("Node Agent retomado")).toBeVisible();
+  await page.getByLabel("Período").selectOption("1");
+  await expect(page.getByText("Nenhum evento disponível no período observado.")).toBeVisible();
+});
+
+test("Call Intelligence passa o período e abre a chamada escolhida", async ({ page }) => {
+  const identity = { node: "lab", boot: "c".repeat(32), logical_call: "d".repeat(64) };
+  const started = 1797253200000000;
+  const overview = {
+    state: "failed", started_us: started, answered_us: null, ended_us: started + 500000,
+    setup_us: null, total_us: 500000, billable_us: null, pdd_us: null,
+    answer_sip_code: null, final_sip_code: 486,
+  };
+  await simulateAPI(page, {
+    callSearch: async (route) => {
+      const params = new URL(route.request().url()).searchParams;
+      expect(params.get("node")).toBe("lab");
+      expect(params.get("final_sip_code")).toBe("486");
+      expect(Date.parse(params.get("to")!) - Date.parse(params.get("from")!)).toBe(3600000);
+      return route.fulfill({ json: { calls: [{ identity, overview, search_started_us: started }], next: "" } });
+    },
+    callIntelligence: async (route) => route.fulfill({ json: {
+      identity, overview, milestones: [], legs: [], attempts: [], sip_trace: null, next: "",
+    } }),
+  });
+  await page.goto("/");
+  await signIn(page);
+  await page.getByRole("button", { name: "Call Intelligence" }).click();
+  await page.getByLabel("Início do período").fill("2026-12-14T19:00");
+  await page.getByLabel("Fim do período").fill("2026-12-14T20:00");
+  await page.getByLabel("Nó do período").fill("lab");
+  await page.getByLabel("Código SIP final").fill("486");
+  await page.getByRole("button", { name: "Pesquisar período" }).click();
+  await page.getByRole("button", { name: "Detalhes de dddddddddddd" }).click();
+  await expect(page.getByRole("region", { name: "Resumo da chamada" })).toContainText(identity.logical_call);
 });
 
 

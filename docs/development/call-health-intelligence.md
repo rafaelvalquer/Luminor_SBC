@@ -74,3 +74,39 @@ A coleta opt-in usa `LUMINOR_SBC_HEALTH_STATE_DIR` para gravar o checkpoint e at
 Em Docker offline, `lab/verify-health-history.sh` iniciou o binário Linux amd64 com UID não privilegiado, observou o checkpoint antes de consultar a API, reiniciou o agente e confirmou `observation_gap/agent_resumed` sobre o mesmo diretório. O teste confirmou `Unknown` funcional quando systemd estava ausente. Os controles unitários recarregaram o checkpoint entre leituras de boot e confirmaram detecção de reinício de unidade e nó após uma lacuna. `go vet ./...` e `go test -race ./...` passaram no conjunto integrado. O SHA-256 de `health-history/checkpoint-first.json` foi `eda5681e4ef97fa982e8ff9d127c9d71538628d71d298a6d327a50c10beb4bae` e o de `health-history/history.json` foi `9c594097a804cce16a75516bd4389acc21de569389cfc8e5e3faaa9789c09388`, no diretório local `.worktrees/rtpengine-planner-source/p7-call-intelligence-bundle`.
 
 A próxima integração Health requer ensaio com systemd e engines reais, MI, RC.2, persistência de incidentes, política de classificação completa, API administrativa e console. Em Call Intelligence, faltam a pesquisa por período e filtros, eventos nativos de roteamento, mídia, quotas e transcoding, diagnóstico, histórico unificado e navegação nas duas direções. A correlação entre os módulos e os benchmarks de níveis seguem nos critérios de consolidação.
+
+## Consultas operacionais iniciais
+
+### Histórico Health no console
+
+`GET /api/v1/system/health/history` usa a permissão `system:read` e consulta o Node Agent pelo socket Unix. O endpoint devolve a última observação e até 128 eventos já mantidos pelo agente. A API valida as unidades e a coerência de processo, função, idade e histórico. Uma amostra expirada conserva o histórico e mostra o estado atual como desconhecido. A indisponibilidade do agente retorna HTTP 503. O endpoint legado de saúde mantém o contrato.
+
+No console, a página Health Intelligence separa processo e função nos componentes e mostra transições, reinicializações e lacunas. Os filtros de uma hora, 24 horas, sete e 30 dias usam o intervalo coberto pela última observação e preservam o aviso de retenção. Os estados funcionais desconhecidos aparecem por texto.
+
+Na Lightsail, o lote `~/luminor-lab/packages/p7-intelligence-search-health-d23884d-v2` confirmou leitura autenticada por operador e viewer, HTTP 401 sem sessão e 503 durante a parada do Node Agent. A unidade systemd descartável mudou do PID 337939 para 337967, preservou as observações anteriores e acrescentou a lacuna `agent_resumed`. Ambas as engines ficaram desconhecidas com `systemd_query_failed`, conforme esperado com os sockets do systemd e do D-Bus do host inacessíveis. A primeira execução identificou uma quebra de linha Windows na unidade de teste; após normalizar a unidade antes de configurar o socket, passou a prova de reinício. Snapshots e Alpha HTTP 200 conferiram. SHA-256 da prova `health-intelligence/verified/scrape.json` `d9ba539f708694a57eab7abf1be175af48ec75ae4cb33d9d777076a3e4d9bdfd`.
+
+O resultado cobre o reinício do agente e a travessia da autenticação e API. A prova de reinício de OpenSIPS/RTPengine, a classificação de função com engines ativas, MI, RC.2 e os incidentes permanecem etapas próprias.
+
+### Pesquisa cronológica Call Intelligence
+
+`GET /api/v1/call-intelligence/calls?from=RFC3339&to=RFC3339` consulta uma janela de até 31 dias, com início inclusivo e fim exclusivo. Os filtros opcionais são `node` e `final_sip_code`, e `after` é o cursor opaco vinculado à combinação de período e filtros. A resposta contém `calls` e `next`. Cada chamada tem `identity`, `overview` e `search_started_us`. A consulta usa a permissão `siptrace:read`. A ausência de marco de início mantém a consulta exata disponível. A busca por período inclui chamadas cujo início de pesquisa cai na janela e o filtro de resposta SIP usa o marco final da sessão.
+
+`00010_call_intelligence_search.sql` adiciona a âncora nullable e fixa o primeiro início persistido na criação do marco. Em um marco histórico sem âncora, o primeiro ajuste do horário conserva o início anterior para pesquisa. A consulta usa a mesma âncora no filtro, na ordem e no cursor, e desempata pela identidade completa. O detalhe continua apresentando o início observado corrigido. O console mostra o horário usado na busca e abre o detalhe pela chave completa.
+
+`00011_call_intelligence_search.sql` constrói os índices temporais e por nó concorrentemente. Em PostgreSQL descartável, a aplicação, a reversão para 9 e a reaplicação preservaram os CDRs. Se o Goose identificar um índice inválido após interrupção da criação concorrente, confirme seu estado no catálogo e remova o índice inválido concorrentemente antes de repetir a migração. A criação da coluna nullable evita uma reescrita de toda a tabela. O produtor manteve os grants anteriores.
+
+A regressão PostgreSQL 17.12 offline paginou 68 inícios com o mesmo timestamp. A correção de um início já entregue na primeira página preservou a âncora, manteve a chave única no percurso e apareceu no horário do detalhe. RBAC, captura ausente, limites temporais e filtro de resposta final também passaram. Em 50.001 candidatos sintéticos no mesmo ambiente, o plano leu 65 inícios na consulta temporal e fez 65 buscas de término no filtro por nó e código presente. O código ausente exigiu 50.001 buscas de término e levou cerca de 181 ms. A medição caracteriza o plano na massa sintética e fica separada da prova de carga operacional.
+
+### Validação integrada
+
+Na Lightsail, o lote `~/luminor-lab/packages/p7-intelligence-search-health-caa8b63` aplicou 00010 e 00011 em bancos descartáveis novos. Uma chamada real com failover gerou sete eventos em uma sessão. A pesquisa retornou a tentativa bem-sucedida no detalhe, incluiu a chamada ao filtrar o código final 200, excluiu ao filtrar 503 e respeitou o fim exclusivo da janela. O registro de saúde atravessou outro reinício real do Node Agent sob systemd, do PID 338308 para 338335, e preservou a lacuna autenticada pela API. A regressão Prometheus passou, os snapshots conferiram, a fila foi liberada e o Alpha respondeu HTTP 200.
+
+| Artefato | SHA-256 |
+| --- | --- |
+| `source.tar` | `31ed6c0a1adeac9d61cf78e666536d0713b9ac0d2916e4cd4c823cb94633878e` |
+| `bundle.tar` | `7a777d32466d24592993f5dffc3b947ee1bc1a9bc074793c80fb55e0cdad2c23` |
+| `call-intelligence/verified/call-search.json` | `9ae85e6cbd4c74c38153d50903f31a6871ecc150987e7cca59d8af414e7f75c3` |
+| `health-intelligence/verified/scrape.json` | `2bb6285609ff6f1bc0906689e52551913c23472b6079bf4c5717a7baa23faa05` |
+| `journal-metrics/verified/scrape.json` | `b64b481ed15334843732615f2edb17abc790fb5a3a23431d8d18c10f082fec1a` |
+
+Passaram `go vet ./...` e `go test -race ./...` no conjunto integrado. Cinco regressões Playwright locais com respostas de teste passaram, incluindo busca, detalhe, Ladder, permissões e visualização da lacuna Health. O ensaio opt-in de Ladder com backend vivo não foi executado nesse lote de navegador. As próximas provas incluem engines e MI ativas, classificação e incidentes, instrumentação de Routing Trace e mídia e carga integrada.

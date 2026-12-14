@@ -16,7 +16,7 @@ import (
 const (
 	healthInterval       = 10 * time.Second
 	healthMaxAge         = 3 * healthInterval
-	healthHistoryLimit   = 128
+	healthHistoryLimit   = HealthHistoryLimit
 	healthCheckpointName = "health-checkpoint.json"
 	healthStageName      = ".health-checkpoint.stage"
 	healthCheckpointMax  = 128 << 10

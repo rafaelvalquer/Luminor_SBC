@@ -9,6 +9,7 @@ import { Data, errorMessage, useResource, type Access } from "./resources";
 import { MediaTelemetry } from "./media-telemetry";
 import { SIPLadder } from "./sip-ladder";
 import { CallIntelligence } from "./call-intelligence";
+import { HealthIntelligence } from "./health-intelligence";
 import { CompareRevisionHistory } from "./revision-comparison";
 import { RoutingManager } from "./routing-v2-manager";
 import { transcodingEngineLabels } from "./routing-v2-model";
@@ -372,7 +373,7 @@ function RouteDecision({ decision, revision_id }: Simulation) {
 
 const routingV2Enabled = import.meta.env.VITE_ROUTING_V2 === "1";
 const pages = {
-  overview: "Visão geral", network: "Rede", revisions: "Revisões", routing: "Simulador de rotas", sipLadder: "SIP Ladder", callIntelligence: "Call Intelligence",
+  overview: "Visão geral", network: "Rede", revisions: "Revisões", routing: "Simulador de rotas", sipLadder: "SIP Ladder", callIntelligence: "Call Intelligence", healthIntelligence: "Health Intelligence",
   ...(routingV2Enabled ? { routingV2: "Gerenciador de rotas" } : {}),
 };
 type Page = keyof typeof pages;
@@ -414,6 +415,7 @@ function Console({ session, expire, signOut, signingOut }: {
         {page === "routing" && <RouteSimulator {...access} />}
         {page === "sipLadder" && canViewLadder && <SIPLadder access={access} refresh={refresh} />}
         {page === "callIntelligence" && canViewLadder && <CallIntelligence access={access} refresh={refresh} />}
+        {page === "healthIntelligence" && <HealthIntelligence access={access} refresh={refresh} />}
         {routingV2Enabled && page === "routingV2" && <RoutingManager access={access} canEdit={session.user.role === "admin"} />}
       </main>
     </div>

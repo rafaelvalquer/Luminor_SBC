@@ -217,5 +217,5 @@ fi
 sha256sum "$out/cdr.json"
 if [[ ${LUMINOR_LAB_CDR_SCENARIO:-} == call-intelligence ]]; then
     python3 -B "$repo/lab/check-call-intelligence.py" "$out"
-    sha256sum "$out/call-intelligence.json"
+    sha256sum "$out/call-intelligence.json" "$out/call-search.json"
 fi

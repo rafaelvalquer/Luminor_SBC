@@ -1,0 +1,88 @@
+import { useState } from "react";
+import { Data, useResource, type Access } from "./resources";
+
+type ComponentHealth = {
+  unit: string; process: string; functional: string; reason: string;
+  observed_at: string; observed_since: string; last_valid_at?: string; check_duration_ms: number;
+};
+type HealthEvent = {
+  kind: string; unit?: string; observed_at: string; previous_observed_at?: string;
+  previous?: string; current?: string; reason: string;
+};
+type Snapshot = {
+  observed_at?: string; components: ComponentHealth[]; history: HealthEvent[];
+  history_truncated: boolean; storage_available: boolean; stale: boolean;
+};
+
+const components: Record<string, string> = {
+  "luminor-sbc-signaling.service": "OpenSIPS", "luminor-sbc-media.service": "RTPengine",
+};
+const states: Record<string, string> = { healthy: "Saudável", unavailable: "Indisponível", unknown: "Desconhecido" };
+const processes: Record<string, string> = { running: "Em execução", stopped: "Parado", unknown: "Desconhecido" };
+const reasons: Record<string, string> = {
+  ng_pong: "Resposta NG recebida", ng_probe_failed: "NG sem resposta válida",
+  systemd_query_failed: "Consulta ao systemd indisponível", unit_not_running: "Unidade parada",
+  unit_state_transitional: "Unidade em transição", functional_probe_unavailable: "Prova funcional indisponível",
+  awaiting_first_observation: "Aguardando primeira observação", observation_gap: "Lacuna de observação",
+  agent_resumed: "Node Agent retomado", linux_boot_id_changed: "Mudança no boot do Linux",
+  systemd_invocation_changed: "Mudança de invocação no systemd",
+};
+const eventNames: Record<string, string> = {
+  state_observed: "Estado observado", unit_restarted: "Unidade reiniciada",
+  node_restarted: "Nó reiniciado", observation_gap: "Lacuna de observação",
+};
+const clock = new Intl.DateTimeFormat("pt-BR", { dateStyle: "medium", timeStyle: "medium" });
+
+function when(value?: string) {
+  if (!value || value.startsWith("0001-")) return "Indisponível";
+  const date = new Date(value);
+  return Number.isFinite(date.getTime()) ? clock.format(date) : "Indisponível";
+}
+
+export function HealthIntelligence({ access, refresh }: { access: Access; refresh: number }) {
+  const [hours, setHours] = useState(24);
+  const resource = useResource<Snapshot>(access, "/system/health/history", refresh);
+  return <Data resource={resource}>{(snapshot) => {
+    const observed = Date.parse(snapshot.observed_at ?? "");
+    const cutoff = observed - hours * 3600000;
+    const events = snapshot.history.filter((event) => Date.parse(event.observed_at) >= cutoff).reverse();
+    return <>
+      <section className="panel" aria-label="Saúde das engines">
+        <h2>Saúde das engines</h2>
+        <p>Última observação: {when(snapshot.observed_at)}</p>
+        {snapshot.stale && <p role="status">A observação atual está indisponível. O histórico permanece visível.</p>}
+        {!snapshot.storage_available && <p role="status">Persistência do histórico indisponível.</p>}
+        <div className="table-scroll"><table aria-label="Estado dos componentes">
+          <thead><tr><th>Componente</th><th>Processo</th><th>Estado funcional</th><th>Evidência</th><th>Última medição válida</th></tr></thead>
+          <tbody>{snapshot.components.map((item) => <tr key={item.unit}>
+            <th scope="row">{components[item.unit] ?? item.unit}</th>
+            <td>{processes[item.process] ?? "Desconhecido"}</td>
+            <td>{states[item.functional] ?? "Desconhecido"}</td>
+            <td>{reasons[item.reason] ?? "Sem detalhe adicional"}</td>
+            <td>{when(item.last_valid_at)}</td>
+          </tr>)}</tbody>
+        </table></div>
+      </section>
+      <section className="panel" aria-label="Histórico de saúde">
+        <h2>Histórico de saúde</h2>
+        <label>Período<select value={hours} onChange={(event) => setHours(Number(event.target.value))}>
+          <option value={1}>Última hora observada</option>
+          <option value={24}>Últimas 24 horas observadas</option>
+          <option value={168}>Últimos 7 dias observados</option>
+          <option value={720}>Últimos 30 dias observados</option>
+        </select></label>
+        {snapshot.history_truncated && <p role="status">O limite de retenção do histórico foi atingido.</p>}
+        {!events.length ? <p role="status">Nenhum evento disponível no período observado.</p> :
+          <div className="table-scroll"><table aria-label="Eventos de saúde">
+            <thead><tr><th>Observado em</th><th>Componente</th><th>Evento</th><th>Estado anterior</th><th>Estado observado</th><th>Evidência</th></tr></thead>
+            <tbody>{events.map((event, index) => <tr key={`${event.observed_at}:${event.unit}:${event.kind}:${index}`}>
+              <td>{when(event.observed_at)}</td><td>{event.unit ? components[event.unit] ?? event.unit : "Nó"}</td>
+              <td>{eventNames[event.kind] ?? event.kind}</td><td>{event.previous ? states[event.previous] ?? "Desconhecido" : "Indisponível"}</td>
+              <td>{event.current ? states[event.current] ?? "Desconhecido" : "Indisponível"}</td>
+              <td>{reasons[event.reason] ?? "Sem detalhe adicional"}</td>
+            </tr>)}</tbody>
+          </table></div>}
+      </section>
+    </>;
+  }}</Data>;
+}

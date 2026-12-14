@@ -1,0 +1,77 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+	"time"
+
+	"github.com/rafaelvalquer/Luminor_SBC/internal/system"
+)
+
+func TestHealthHistoryProxyPreservesStaleEvidence(t *testing.T) {
+	stamp := time.Date(2026, 12, 14, 14, 15, 16, 0, time.UTC)
+	snapshot := system.HealthSnapshot{
+		ObservedAt: stamp, Stale: true, StorageAvailable: true,
+		Components: []system.HealthComponent{
+			{Unit: system.SignalingUnit, Process: "unknown", Functional: system.HealthUnknown},
+			{Unit: system.MediaUnit, Process: "unknown", Functional: system.HealthUnknown},
+		},
+		History: []system.HealthEvent{{Kind: "observation_gap", ObservedAt: stamp, Reason: "agent_resumed"}},
+	}
+	agent := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet || r.URL.Path != "/v1/health/history" {
+			t.Errorf("unexpected agent request: %s %s", r.Method, r.URL.Path)
+		}
+		_ = json.NewEncoder(w).Encode(snapshot)
+	}))
+	defer agent.Close()
+	client := &http.Client{Transport: &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+		return (&net.Dialer{}).DialContext(ctx, "tcp", agent.Listener.Addr().String())
+	}}}
+	defer client.CloseIdleConnections()
+
+	recorder := httptest.NewRecorder()
+	healthHistory(client)(recorder, httptest.NewRequest(http.MethodGet, "/api/v1/system/health/history", nil))
+	if recorder.Code != http.StatusOK || recorder.Header().Get("Cache-Control") != "no-store" {
+		t.Fatalf("snapshot response: %d %s", recorder.Code, recorder.Body)
+	}
+	var observed system.HealthSnapshot
+	if err := json.Unmarshal(recorder.Body.Bytes(), &observed); err != nil || !observed.Stale ||
+		len(observed.History) != 1 || observed.History[0].Reason != "agent_resumed" {
+		t.Fatalf("snapshot did not preserve gap: %+v, err = %v", observed, err)
+	}
+
+	snapshot.Components[0].Process = "running"
+	recorder = httptest.NewRecorder()
+	healthHistory(client)(recorder, httptest.NewRequest(http.MethodGet, "/api/v1/system/health/history", nil))
+	if recorder.Code != http.StatusServiceUnavailable {
+		t.Fatalf("contradictory stale snapshot passed: %d %s", recorder.Code, recorder.Body)
+	}
+}
+
+func TestHealthSnapshotRejectsUnsupportedHealthyClaims(t *testing.T) {
+	snapshot := system.HealthSnapshot{
+		Components: []system.HealthComponent{
+			{Unit: system.SignalingUnit, Process: "unknown", Functional: system.HealthUnknown},
+			{Unit: system.MediaUnit, Process: "unknown", Functional: system.HealthHealthy},
+		},
+		History: []system.HealthEvent{},
+	}
+	if validHealthSnapshot(snapshot) {
+		t.Fatal("accepted fresh snapshot without observation")
+	}
+	stamp := time.Now().UTC()
+	snapshot.ObservedAt = stamp
+	snapshot.Components[1].ObservedAt = stamp
+	if validHealthSnapshot(snapshot) {
+		t.Fatal("accepted healthy component without running process")
+	}
+	snapshot.Components[1].Process = "running"
+	if !validHealthSnapshot(snapshot) {
+		t.Fatal("rejected observed healthy process")
+	}
+}

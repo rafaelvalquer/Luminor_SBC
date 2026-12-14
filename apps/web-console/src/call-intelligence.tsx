@@ -111,8 +111,63 @@ function CallDetail({ access, query, refresh }: { access: Access; query: string;
   </>}</Data>;
 }
 
+type SearchPage = { calls: (Pick<CallReport, "identity" | "overview"> & { search_started_us: number })[]; next: string };
+
+function identityQuery(identity: CallIdentity) {
+  return new URLSearchParams({ node: identity.node, boot: identity.boot, logical_call: identity.logical_call }).toString();
+}
+
+function SearchResults({ access, query, refresh, open }: {
+  access: Access; query: string; refresh: number; open: (identity: CallIdentity) => void;
+}) {
+  const [pages, setPages] = useState([""]);
+  const cursor = pages[pages.length - 1];
+  const resource = useResource<SearchPage>(access,
+    `/call-intelligence/calls?${query}${cursor ? `&after=${encodeURIComponent(cursor)}` : ""}`, refresh);
+  return <Data resource={resource}>{({ calls, next }) => <>
+    {!calls.length ? <p role="status">Sem chamadas com início observado no período.</p> :
+      <div className="table-scroll"><table aria-label="Chamadas no período">
+        <thead><tr><th>Início usado na busca</th><th>Nó</th><th>Último estado observado</th><th>Resposta SIP no encerramento</th><th>Chamada</th></tr></thead>
+        <tbody>{calls.map(({ identity, overview, search_started_us }) => <tr key={identityQuery(identity)}>
+          <td>{instant(search_started_us)}</td>
+          <td>{identity.node}</td>
+          <td>{states[overview.state] ?? states.unknown}</td>
+          <td>{overview.final_sip_code ?? unavailable}</td>
+          <td><button type="button" onClick={() => open(identity)}>Detalhes de {identity.logical_call.substring(0, 12)}</button></td>
+        </tr>)}</tbody>
+      </table></div>}
+    {(pages.length > 1 || next) && <div className="panel-actions">
+      <button type="button" disabled={pages.length === 1} onClick={() => setPages(pages.slice(0, -1))}>Anterior</button>
+      <button type="button" disabled={!next} onClick={() => setPages([...pages, next])}>Próxima</button>
+    </div>}
+  </>}</Data>;
+}
+
+
 export function CallIntelligence({ access, refresh }: { access: Access; refresh: number }) {
   const [query, setQuery] = useState("");
+  const [period, setPeriod] = useState("");
+  const [periodError, setPeriodError] = useState("");
+  function searchPeriod(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    const from = new Date(String(data.get("from") ?? ""));
+    const to = new Date(String(data.get("to") ?? ""));
+    const interval = to.getTime() - from.getTime();
+    if (!(interval > 0 && interval <= 31 * 86400000)) {
+      setPeriodError("Informe um período válido de até 31 dias.");
+      return;
+    }
+    const params = new URLSearchParams({ from: from.toISOString(), to: to.toISOString() });
+    const node = String(data.get("period-node") ?? "");
+    const status = String(data.get("final-sip-code") ?? "");
+    if (node) params.set("node", node);
+    if (status) params.set("final_sip_code", status);
+    setPeriodError("");
+    setQuery("");
+    setPeriod(params.toString());
+  }
+
   function search(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
@@ -120,6 +175,20 @@ export function CallIntelligence({ access, refresh }: { access: Access; refresh:
     if (fields.every(([, value]) => value)) setQuery(new URLSearchParams(fields).toString());
   }
   return <>
+    <section className="panel" aria-label="Chamadas por período">
+      <h2>Chamadas por período</h2>
+      <form onSubmit={searchPeriod}>
+        <label>Início do período<input name="from" type="datetime-local" required /></label>
+        <label>Fim do período<input name="to" type="datetime-local" required /></label>
+        <label>Nó do período<input name="period-node" maxLength={128} /></label>
+        <label>Código SIP final<input name="final-sip-code" type="number" min={200} max={699} /></label>
+        <div className="panel-actions"><button type="submit">Pesquisar período</button></div>
+      </form>
+      {periodError && <p role="alert" className="error">{periodError}</p>}
+      {period && <SearchResults key={period} access={access} query={period} refresh={refresh}
+        open={(identity) => setQuery(identityQuery(identity))} />}
+    </section>
+
     <section className="panel" aria-label="Pesquisar chamada">
       <h2>Pesquisar chamada</h2>
       <form onSubmit={search}>

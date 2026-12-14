@@ -15,6 +15,7 @@ id=${work##*.}
 ns=cdr-lab-$id
 spool=$ns-spool
 api=$ns-api
+agent=$ns-agent
 group=$ns
 evi_group=$ns-evi
 evi_mode=${LUMINOR_LAB_CDR_EVI:-0}
@@ -26,7 +27,7 @@ created_group= created_evi_group= created_ns= started_pg= journal_mount=
 cleanup() {
     local result=$?
     set +e
-    for unit in "$api" "$spool"; do
+    for unit in "$api" "$spool" "$agent"; do
         if [[ -e "$units/$unit.service" ]]; then
             systemctl stop "$unit.service" || result=1
             rm -f -- "$units/$unit.service"
@@ -53,7 +54,7 @@ cleanup() {
     fi
     if [[ $created_evi_group ]]; then groupdel "$evi_group" || result=1; fi
     if [[ $created_group ]]; then groupdel "$group" || result=1; fi
-    for dir in "/run/$spool-admission" "/run/$spool-metrics" "/run/$spool-evi"; do
+    for dir in "/run/$spool-admission" "/run/$spool-metrics" "/run/$spool-evi" "/run/$agent"; do
         [[ ! -e $dir ]] || result=1
     done
     if [[ -d "/var/lib/private/$spool" ]]; then rm -rf -- "/var/lib/private/$spool"; fi
@@ -163,7 +164,37 @@ GRANT SELECT ON luminor.users, luminor.sessions, luminor.role_permissions, lumin
 GRANT SELECT (node,boot,logical_call) ON luminor.commercial_session TO cdr_lab_api;
 SQL
 fi
+if [[ $scenario == health-intelligence ]]; then
+    install -m0755 "$bundle/bin/luminor-node-agent" "$work/"
+    install -d -m0700 -o opensips -g "$group" "$work/health-state"
+    in_ns "$pg/psql" -Xq -v ON_ERROR_STOP=1 -c 'GRANT SELECT ON luminor.users, luminor.sessions, luminor.role_permissions TO cdr_lab_api'
+    sed -i -e 's/\r$//' -e "/^ExecStart=/s|$| --agent-socket /run/$agent/control.sock|" "$units/$api.service"
+    cat >"$units/$agent.service" <<UNIT
+[Service]
+Type=exec
+User=opensips
+Group=$group
+NetworkNamespacePath=/run/netns/$ns
+RuntimeDirectory=$agent
+RuntimeDirectoryMode=0750
+Environment=LUMINOR_SBC_HEALTH_STATE_DIR=$work/health-state
+ExecStart=$work/luminor-node-agent --socket /run/$agent/control.sock
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectSystem=strict
+ReadWritePaths=$work/health-state
+InaccessiblePaths=-/run/systemd/private -/run/dbus/system_bus_socket
+RestrictAddressFamilies=AF_UNIX AF_INET AF_NETLINK
+UMask=0077
+UNIT
+fi
 systemctl daemon-reload
+if [[ $scenario == health-intelligence ]]; then
+    systemctl start "$agent.service" "$api.service"
+    in_ns python3 -B "$repo/lab/check-health-intelligence.py" "$work" "$out" "$agent.service"
+    sha256sum "$out/scrape.json"
+    exit
+fi
 systemctl start "$spool.service" "$api.service"
 if [[ $evi_mode == 1 ]]; then
     for _ in {1..50}; do

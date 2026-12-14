@@ -187,6 +187,7 @@ func routes(client *http.Client, store auth.Store, shutdown context.Context, col
 	systemRead := router.With(requirePermission(store, "system:read"))
 	systemRead.Get("/api/v1/system/status", engineReport(false))
 	systemRead.Get("/api/v1/system/health", engineReport(true))
+	systemRead.Get("/api/v1/system/health/history", healthHistory(client))
 	sipScrape := sipMetrics(client)
 	router.Get("/api/v1/sip/metrics", collectors.sip.allowScrape(sipScrape, requirePermission(store, "system:read")(sipScrape)))
 	networkPermission := requirePermission(store, "network:read")
