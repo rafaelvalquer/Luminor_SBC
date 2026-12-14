@@ -960,3 +960,12 @@ Com `lab/inject-p2-bridge-g729-rollback.py --paced-output` no binário UBSan, tr
 Os binários em `goal-9745b7f-return-normal` e `goal-9745b7f-return-ubsan`, sob `.worktrees/rtpengine-planner-source`, têm SHA-256 `78317fefb184c0538e25d8923270836093a733dd5c7d9f8ebe06e2c57cc053d1` e `08e05501ceda86690df2daf01e980d85dff09bbd6d5cd08747567ef4cff837c0`. As 19 fixtures nativas, o descarte da geração e os controles da transição para G.729 também passaram. A integração com OpenSIPS e a troca do grafo fora do recorte seguem abertas.
 
 A build `goal-ef280ef-return-preparation-ubsan`, SHA-256 `91cb6905ef4521b36fb625ed7d7af54eb17d1bae7c8ac4044dfae1cb63e07a75`, também rejeitou após formatar oferta e resposta e após construir o primeiro handler. Nas seis execuções PCMA e PCMU, RTP e RTCP da transcodificação e quota passaram. A falha de oferta permitiu preparar a mesma geração, e as duas falhas na resposta permitiram confirmar a proposta preservada.
+
+
+## Primeiro ensaio SIP da troca de codec
+
+Em Debian 13 offline, um módulo OpenSIPS 3.6.10 de bancada adicionou a seleção canônica de codec exclusivamente aos PREPAREs das gerações 2 e 3. Um diálogo com duas pernas PCMA fez re-INVITE para anunciar G.729 ao destino e outro para voltar a PCMA. O lado de origem continuou em PCMA. O PCAP confirmou as opções nas ofertas e os recibos correlacionados. As respostas finais do peer e os ACKs completaram as duas negociações, os pares RTP permaneceram fixos, a quota foi devolvida na volta e o BYE deixou zero sessões NG.
+
+O PCAP em `.worktrees/rtpengine-planner-source/goal-bf0c1ea-sip-codec-wire/sip-confirmed/call.pcap` tem SHA-256 `012b13d4ed928aaca2446a3ac01468be87ee20906811e2b5d3c9720cc218ed1c` e zero perdas na captura. Os resultados do fio estão em `ng-summary.jsonl` no mesmo diretório. A marcação das duas gerações pertence ao módulo descartável do ensaio.
+
+A próxima integração precisa selecionar a operação por re-INVITE, manter a opção tipada na geração correlacionada e preservar os resultados de CANCEL, BYE, resposta tardia e recusa após final remoto. Antes da homologação deste fluxo, faltam PCMU ponta a ponta, perda de recibo no OpenSIPS, as corridas de término e a origem autenticada da política.

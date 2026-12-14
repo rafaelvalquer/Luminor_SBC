@@ -45,6 +45,8 @@ A confirmação NG prepara e troca as duas pernas para converter uma ponte G.711
 
 A mesma transação NG já confirma a volta à ponte, mantendo a quota antiga até validar o uso zero. O próximo incremento precisa vincular a política de SDP por perna no OpenSIPS à confirmação, aos abortos e ao encerramento SIP. Os gates gerais do grafo e de integração permanecem. [Volta à ponte](docs/development/media-codec-transitions.md#confirmação-ng-da-volta-de-g729-à-ponte)
 
+O ensaio SIP inicial confirmou PCMA → G.729 → PCMA com seleção instrumentada apenas no PREPARE. O próximo gate liga a seleção tipada e autorizada à transação de ingresso, antes do PREPARE, sem alterar o caminho de COMMIT ou ABORT. [PCAP](docs/development/media-codec-transitions.md#primeiro-ensaio-sip-da-troca-de-codec)
+
 ## Auditoria de retomada sobre `820dd4a`
 
 O checkpoint auditado é `820dd4a` na branch `feature/luminor-sbc-v0.1`. `origin/main` e a branch remota de trabalho apontavam para o mesmo commit, e o diretório principal estava limpo. Desde a referência histórica `6ab1cc6a`, dez commits integraram a limpeza do BYE antes do ACK, o CANCEL bilateral, o tratamento do ACK prematuro, a falha antes do transporte do re-INVITE, a comparação de revisões do Alpha e as regras de continuidade. O CI de `820dd4a` passou nas duas branches. [CI da branch](https://github.com/rafaelvalquer/Luminor_SBC/actions/runs/49140761526) · [CI da main](https://github.com/rafaelvalquer/Luminor_SBC/actions/runs/49140761979)
