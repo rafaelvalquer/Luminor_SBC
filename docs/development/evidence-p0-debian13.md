@@ -61,3 +61,24 @@ Na retomada, cada host usou uma sessão SSH persistente para transferir e verifi
 Cada execução previa 240 chamadas. Ainda havia chamadas em andamento quando o SIPp encerrou, por isso o número de chamadas concluídas e falhas fica abaixo do número iniciado. O anteparo para 8 CPS exigia concluir as 240 chamadas em ambas as pernas, receber todo o RTP esperado e confirmar zero sessões NG após os BYEs. A rampa ficou em 4 CPS. Os namespaces do SBC foram encerrados e a trava da Lightsail foi liberada. Os dois hosts ficaram sem listeners UDP de teste nas portas SIP e NG.
 
 A capacidade do túnel e o escalonamento das VMs fazem parte do resultado. A homologação AME-PERF segue pendente em rede de teste roteada, na referência do plano mestre de 8 vCPUs, 16 GB e 1 Gbps. Nessa topologia ainda precisam ser medidos o tráfego misto, a transcodificação, a latência e a estabilidade sustentada.
+
+## Piloto PCMA em rede privada WireGuard
+
+O laboratório roteou SIP e RTP/UDP por WireGuard diretamente entre a Hostinger e a Lightsail. As interfaces temporárias e as rotas privadas `/32` ficaram nos namespaces do ensaio, sem rota padrão. O WireGuard abriu o UDP criptografado pelo namespace de origem. O SSH serviu para orquestração e as chaves privadas foram geradas localmente em cada host. A primeira tentativa de sondagem terminou antes do handshake. Com uma janela maior, o peer confirmou o handshake e a sonda recebeu cinco respostas ICMP. [Integração WireGuard com namespaces](https://www.wireguard.com/netns/)
+
+O SBC executou OpenSIPS 3.6.10 e RTPengine 12.5.1.31 em userspace. A Lightsail executou o SIPp 3.7.3 nas duas pontas e capturou mídia e sinalização na interface WireGuard do namespace. Cada chamada usou PCMA com 100 pacotes RTP esperados por perna. A captura usou buffer de 16 MiB e a fila exclusiva da Lightsail permaneceu em uso durante os ensaios.
+
+| Caso | Chamadas completas por ponta | RTP no UAC / UAS | Pico amostrado no UAS | SHA-256 da captura |
+| --- | ---: | ---: | ---: | --- |
+| Chamada piloto | 1 | 100 / 100 | — | `a6729f4bc027c186122454a3c3616ea47253a4a74b71c5d0599f9d3971883823` |
+| 4 CPS por 60 s | 240 | 24.000 / 24.000 | 15 | `57be26cb88272b328c42fce60ab6962d1ea7bc23bf60a068bef7a9fab1702c13` |
+| 8 CPS por 60 s, primeira execução | 480 | 47.999 / 47.996 | 29 | `f28f1fdac895d54a081c648a41363e5f9814d5a8a198343e7f48df28107a19a9` |
+| 8 CPS por 60 s, repetição com captura dos dois lados | 480 | 48.000 / 48.000 | 29 | `384e7e0eb283de6829ae469a0013b611e72c8a5f0ad10962cbf6d83d8e7f4c5a` |
+
+A chamada inicial e o degrau de 4 CPS passaram com zero falhas SIPp, retransmissões, descartes da captura ou sessões NG restantes após os BYEs. Em sete amostras de um segundo durante a execução a 4 CPS, a CPU ociosa oscilou entre 98% e 99% na Hostinger e entre 93% e 96% na Lightsail.
+
+Os horários dos INVITEs confirmaram 4,000 e 7,999 CPS na primeira rampa. O p99 entre INVITE e 200 OK visto pelo UAC foi de 17,74 ms e 13,03 ms, respectivamente. A métrica inclui o caminho de rede e os endpoints do piloto.
+
+A primeira execução a 8 CPS concluiu todas as chamadas, esvaziou a lista NG e ficou cinco pacotes abaixo da contagem de mídia esperada, apesar de registrar zero descartes no `tcpdump`. Na Lightsail, a captura preservou os 48.000 pacotes de origem de cada ponta. Na repetição, os dois PCAPs confirmaram 48.000 pacotes em cada um dos quatro sentidos e zero descartes da captura. O PCAP do SBC tem SHA-256 `6646d1b06c6698797cfed3b6472172184072db428aea4d8cd0a3d868f5b3747d`. A repetição teve zero falhas ou retransmissões SIP e registrou 481 respostas NG a DELETE, incluindo a chamada piloto. A consulta final de sessões da repetição foi interrompida na coleta do controlador local. Os namespaces foram removidos e o RTPengine temporário encerrou. A Hostinger preservou suas rotas padrão IPv4 e IPv6.
+
+O ensaio comprova o caminho roteado e uma janela de 60 s a 8 CPS com contagem completa na repetição. A perda da primeira execução permanece sem localização porque aquela captura foi feita só na Lightsail. A homologação de capacidade permanece pendente em hardware de referência, com tráfego misto, transcodificação, carga sustentada e 72 horas de estabilidade.

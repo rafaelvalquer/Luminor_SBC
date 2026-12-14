@@ -2,6 +2,8 @@
 
 ## Piloto de mídia entre dois hosts
 
+O enlace privado WireGuard entre Hostinger e Lightsail validou SIP e RTP/UDP. A 4 CPS, passaram 240 chamadas PCMA com 24.000 pacotes RTP por ponta. A 8 CPS, a primeira execução concluiu 480 chamadas e ficou cinco pacotes abaixo da contagem esperada. A repetição completou 480 chamadas com 48.000 pacotes em cada perna, confirmados nos dois hosts. AME-PERF segue pendente com hardware de referência, mix de codecs e ensaio sustentado. [Evidências da rede privada](docs/development/evidence-p0-debian13.md#piloto-pcma-em-rede-privada-wireguard)
+
 Em 14/12/2026, a Hostinger (4 vCPUs, 16 GB) executou OpenSIPS e RTPengine em userspace e a Lightsail (2 vCPUs, aproximadamente 1 GB) gerou as duas pernas SIPp. O ensaio usou UDP local em namespaces sem rota externa e transporte dos datagramas por SSH entre os hosts. A etapa de 1 chamada nova por segundo completou as 60 chamadas PCMA, com zero retransmissões SIP, 6.000 pacotes RTP recebidos por perna e zero sessões no RTPengine após o encerramento. [Método e evidências](docs/development/evidence-p0-debian13.md#piloto-pcma-entre-dois-hosts)
 
 A 2 CPS, as 120 chamadas também passaram, com 12.000 pacotes RTP em cada perna e zero sessões restantes. As repetições a 4 CPS com sessões SSH persistentes eliminaram os descartes da captura, mas atingiram o prazo do SIPp antes das 240 chamadas. A melhor repetição encerrou com 119 chamadas concluídas no UAC e 133 no UAS. O degrau de 8 CPS depende da aprovação dos 4 CPS. AME-PERF segue pendente em rede de teste roteada, com hardware de referência e carga sustentada com tráfego misto e transcodificação.

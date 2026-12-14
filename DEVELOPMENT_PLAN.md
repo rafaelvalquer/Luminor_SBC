@@ -308,7 +308,7 @@ O controle seguinte correlacionou os callbacks pelo identificador nativo do TM, 
 | P7 | Call Inspector, CDR, Prometheus e CLI com decisão, uso real e fallback. |
 | P9 | Matriz de codecs, caminhos, renegociação e saturação seletiva. Benchmarks sustentados com geradores externos e análise de créditos de CPU. |
 
-Para P9, o piloto PCMA já exercitou a Hostinger como SBC e a Lightsail como gerador externo por SSH. Para homologar capacidade, resta executar a rampa com rede de teste roteada, hardware de referência e geração de carga com folga comprovada. [Piloto e critérios pendentes](docs/development/evidence-p0-debian13.md#piloto-pcma-entre-dois-hosts)
+Para P9, o piloto PCMA usou a Hostinger como SBC e a Lightsail como gerador externo por WireGuard, com degraus de 4 e 8 CPS por 60 s. A campanha de homologação ainda requer hardware de referência, geração de carga com folga comprovada, tráfego misto, transcodificação e estabilidade por 72 horas. [Piloto e critérios pendentes](docs/development/evidence-p0-debian13.md#piloto-pcma-em-rede-privada-wireguard)
 
 Detalhamento na [especificação de arquitetura](docs/architecture/adaptive-media-engine.md).
 
