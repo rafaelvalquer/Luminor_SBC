@@ -11,9 +11,11 @@ evidence=${2:?evidence directory}
 [[ -z $(ip route show default) && -z $(ip -6 route show default) ]]
 resume=${LUMINOR_CLEAN_RESUME:-0}
 backup=${LUMINOR_CLEAN_BACKUP:-}
+verify_only=${LUMINOR_CLEAN_VERIFY_ONLY:-0}
 number=7000
-[[ $resume == 0 || $resume == 1 ]]
-if [[ $resume == 0 ]]; then
+[[ $resume =~ ^[01]$ && $verify_only =~ ^[01]$ ]]
+if ((verify_only)); then [[ $resume == 0 && ! $backup ]]; fi
+if [[ $resume == 0 && $verify_only == 0 ]]; then
     [[ ! -e /opt/luminor/sbc/alpha/current && ! -e /etc/luminor/sbc/opensips.cfg ]]
 fi
 [[ -z $(dpkg --audit) && $(findmnt -n -o OPTIONS -T "$input") =~ (^|,)ro(,|$) ]]
@@ -24,6 +26,15 @@ dpkg-query -W opensips opensips-auth-modules rtpengine-daemon luminor-sbc-config
     luminor-sbc-opensips-modules luminor-sbc-rtpengine luminor-sbc-cdr-spool luminor-sbc-sip-trace postgresql-17 >"$evidence/packages.txt"
 (cd "$input/packages" && sha256sum -c --strict SHA256SUMS) >"$evidence/package-integrity.txt"
 work=$(mktemp -d /run/luminor-clean.XXXXXXXX)
+pg() { runuser -u postgres -- psql -Xq -v ON_ERROR_STOP=1 -d luminor_alpha "$@"; }
+counts() {
+    pg -Atc 'SELECT (SELECT count(*) FROM luminor.commercial_session),(SELECT count(*) FROM luminor.cdr_milestone),(SELECT count(*) FROM luminor.sip_trace_message)'
+}
+if ((verify_only)); then
+    cat /opt/luminor/sbc/alpha/current/COMMIT >"$evidence/revision.txt"
+    [[ $(counts) == '0|0|0' ]]
+    IFS='|' read -r baseline_sessions baseline_cdr baseline_messages <<<"$(counts)"
+else
 bundle=$work/alpha
 mkdir "$bundle"
 tar -xzf "$input/alpha.tar.gz" -C "$bundle"
@@ -44,10 +55,6 @@ else
     [[ $(cat "$evidence/revision.txt") == "$release" && $(readlink /opt/luminor/sbc/alpha/current) == "releases/$release" ]]
 fi
 
-pg() { runuser -u postgres -- psql -Xq -v ON_ERROR_STOP=1 -d luminor_alpha "$@"; }
-counts() {
-    pg -Atc 'SELECT (SELECT count(*) FROM luminor.commercial_session),(SELECT count(*) FROM luminor.cdr_milestone),(SELECT count(*) FROM luminor.sip_trace_message)'
-}
 if [[ $backup && ! -e $evidence/restored-counts.txt ]]; then
     systemctl stop luminor-sbc-alpha.target luminor-sbc-api.service luminor-sbc-agent.service postgresql@17-main.service
     systemctl start postgresql@17-main.service
@@ -149,6 +156,7 @@ package=$(find "$input/packages" -maxdepth 1 -name 'luminor-sbc-config_*.deb' -p
 hash=$(sha256sum "$package" | cut -d' ' -f1)
 bash "$input/install.sh" --package "$package" --sha256 "$hash" --config-dir "$work/profile" \
     --private-ip 192.168.56.20 --non-interactive --start >"$evidence/engines-install.log" 2>&1
+fi
 for unit in luminor-sbc-signaling luminor-sbc-media luminor-sbc-cdr-spool luminor-sbc-sip-trace luminor-sbc-api luminor-sbc-agent postgresql@17-main; do
     systemctl is-active --quiet "$unit"
     systemctl show "$unit" -p Id -p ActiveState -p MainPID -p InvocationID >>"$evidence/services.txt"

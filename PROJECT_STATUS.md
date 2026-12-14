@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Instalador único v0.1.0 em Debian 13 limpo
+
+O comando único montado sobre o Alpha `4d09b71` instalou as engines, PostgreSQL, API, console, Node Agent, CDR e SIP Ladder em um Debian 13.8 amd64 descartável. Passaram as recusas de manifesto inválido e de reinstalação. A chamada PCMA entregou 200 pacotes RTP e quatro segundos de áudio por direção, com zero sessões NG ao final. O Chrome exibiu o CDR e as dez linhas do Ladder da mesma chamada. O ensaio de 72 horas seguiu ativo. O próximo passo para distribuição é repetir com o conjunto final de pacotes na VM candidata. [Comando e evidências](docs/installation/unified-debian13.md)
+
 ## Restauração integrada em Debian 13 limpo
 
 O backup real do guest de origem `21c3645` foi restaurado em outro Debian 13.8 limpo. O destino preservou a configuração das engines byte a byte e o histórico CDR/Ladder. O ramal restaurado `7042` completou a chamada com 200 pacotes RTP por perna e zero sessões NG ao final, enquanto o antigo `7000` recebeu `404`. O Chrome confirmou a autenticação restaurada, os desfechos CDR e as dez mensagens do novo Ladder. O ensaio de 72 horas permaneceu ativo. [Evidências da restauração](docs/installation/restored-clean-debian13.md)
