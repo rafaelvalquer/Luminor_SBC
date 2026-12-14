@@ -1,5 +1,11 @@
 # Estado do projeto
 
+## Piloto de mídia entre dois hosts
+
+Em 14/12/2026, a Hostinger (4 vCPUs, 16 GB) executou OpenSIPS e RTPengine em userspace e a Lightsail (2 vCPUs, aproximadamente 1 GB) gerou as duas pernas SIPp. O ensaio usou UDP local em namespaces sem rota externa e transporte dos datagramas por SSH entre os hosts. A etapa de 1 chamada nova por segundo completou as 60 chamadas PCMA, com zero retransmissões SIP, 6.000 pacotes RTP recebidos por perna e zero sessões no RTPengine após o encerramento. [Método e evidências](docs/development/evidence-p0-debian13.md#piloto-pcma-entre-dois-hosts)
+
+A 2 CPS, as 120 chamadas também passaram, com 12.000 pacotes RTP em cada perna e zero sessões restantes. A 4 CPS, os dois SIPp concluíram 240 chamadas, mas a captura descartou 106 pacotes e os timeouts de SSH impediram a repetição. AME-PERF segue pendente. A homologação requer rede de teste roteada, hardware de referência e carga sustentada com tráfego misto e transcodificação.
+
 ## Matriz integrada de SRTP e modos de mídia
 
 Em 14/12/2026, passaram as 18 chamadas locais em USERSPACE e AUTO sem módulo e dez na Lightsail com os modos KERNEL e AUTO. Na Lightsail, os contadores de kernel cresceram nas duas pernas após a renegociação e a comparação final preservou a rede do host. Quatro casos adicionais passaram após dois retries TLS de tronco. O resultado cobre PCMA, SDES e mídia ancorada. AME-PATH, AME-CODECS e AME-RENEG continuam parciais com os demais perfis, SIP Only e provas integradas. A homologação de capacidade exige a bancada com geradores externos. [Matriz e capturas](docs/development/media-p2.md#matriz-integrada-de-srtp-e-encaminhamento)

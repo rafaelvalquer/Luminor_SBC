@@ -33,3 +33,22 @@ A campanha de capacidade com geradores externos, observação de créditos de CP
 ## Verificações adicionais do launcher e da topologia
 
 No diretório `/var/tmp/luminor-p0-checks.nVmRTH`, gerei a configuração para UAC `10.70.0.10`, SBC `10.70.0.20` e UAS `10.70.0.30`. O OpenSIPS abriu `10.70.0.20:5060` e o controle NG permaneceu em `127.0.0.1:2223`. O gerador rejeitou endereços repetidos e o endereço fora de RFC 1918 `203.0.113.10`. Uma segunda execução do launcher no mesmo namespace foi recusada com porta UDP NG ocupada. Enviei SIGTERM ao primeiro launcher, aguardei sua saída e confirmei que `ss -H -lntu` ficou vazio. Os logs e o inventário final ficaram no mesmo diretório de evidências.
+
+## Piloto PCMA entre dois hosts
+
+Em 14/12/2026, a Hostinger, com 4 vCPUs e 16 GB, executou OpenSIPS 3.6.10 e RTPengine 12.5.1.31 em userspace. A Lightsail, com 2 vCPUs e aproximadamente 1 GB, executou UAC, UAS e captura com SIPp 3.7.3, sob a trava exclusiva do laboratório. O binário do piloto veio do pacote de laboratório preparado sobre `2f6d866`. Os processos usaram namespaces somente com loopback e sem rota padrão. Um adaptador transportou os datagramas SIP e RTP em conexões SSH, com endereços e portas fixos da topologia de teste. Os tons sintéticos de 440 e 880 Hz foram enviados por dois segundos em PCMA, com cerca de 3,6 s de chamada estabelecida.
+
+Cada degrau compara as chamadas concluídas nos dois SIPp, os pacotes recebidos por perna, a contagem de descartes do `tcpdump` e a lista de sessões NG após o encerramento. A série de referência usou cinco vagas e 60 chamadas a 1 CPS. Os dois SIPp concluíram 60 chamadas sem falhas ou retransmissões. O `tcpdump` registrou zero descartes, chegaram os 6.000 pacotes esperados por perna e o RTPengine voltou a zero sessões.
+
+| CPS configurado | Chamadas concluídas | RTP recebido por perna | Pico amostrado no UAS | SHA-256 da captura |
+| --- | ---: | ---: | ---: | --- |
+| 1 | 60 | 6.000 / 6.000 | 4 | `921eaa2a873e6caf5659cc83a33a406a9ec60717f25741375dfb20bdafe9e87c` |
+| 2 | 120 | 12.000 / 12.000 | 8 | `cd526512f586e1cf798b583c313fe4cf3f07fa243e9a51f9d10bef30be4588b6` |
+
+O intervalo entre o INVITE do UAC e seu 200 OK na captura teve p50 de 153,77 ms e p99 de 236,62 ms a 1 CPS. A 2 CPS, o p50 foi de 162,49 ms e o p99 de 261,19 ms. Os horários dos INVITEs confirmaram as taxas de 1,000 e 2,000 CPS, respectivamente. A latência inclui o túnel e o processamento dos dois endpoints.
+
+Sete amostras de um segundo durante o degrau de 2 CPS mostraram de 97% a 99% de CPU ociosa na Hostinger. Na Lightsail, a faixa foi de 71% a 96%, com até 21% de tempo de CPU tomado pelo hipervisor (`steal`). Essas amostras descrevem os hosts durante a janela observada.
+
+O primeiro degrau a 4 CPS concluiu 240 chamadas nos dois SIPp, sem falhas. A captura inicial da Lightsail descartou 106 pacotes no kernel, o que impediu validar a contagem de mídia desse degrau. A repetição com buffer de captura de 16 MiB encontrou timeouts de SSH durante a preparação. A rampa parou antes dos 8 CPS.
+
+A capacidade do túnel e o escalonamento das VMs fazem parte do resultado. A homologação AME-PERF segue pendente em rede de teste roteada, na referência do plano mestre de 8 vCPUs, 16 GB e 1 Gbps. Nessa topologia ainda precisam ser medidos o tráfego misto, a transcodificação, a latência e a estabilidade sustentada.
