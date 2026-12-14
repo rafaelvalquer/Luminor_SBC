@@ -286,6 +286,14 @@ Em `~/luminor-lab/packages/p7-cdr-persistent-8635207-v2`, o SHA-256 de `verified
 
 O controle de interrupção abrupta usou `LUMINOR_LAB_CDR_ABRUPT=1`. A suíte conferiu o PID e o namespace antes de enviar `SIGKILL` à unidade de teste. O systemd registrou um reinício automático e o mesmo processo Prometheus observou `up=1 → 0 → 1`. O registro já confirmado pelo spool ficou pendente até liberar o sink. A fila drenou e o PostgreSQL conservou uma cópia idêntica ao pacote emitido. Em `~/luminor-lab/packages/p7-cdr-persistent-8635207-abrupt`, o SHA-256 de `verified/scrape.json` é `a18a04a153b5cbd5f66e8e4351236433212d5effdbc308f17ad4e857405b44df`. O de `verified/record.hex` é `edd70b1335e9ef7abb763e30a7f8d2e9e3217753bb01f3250eb372db289a65ff`. Snapshots iguais e Alpha HTTP 200 passaram.
 
+### Eventos OpenSIPS no produtor persistente
+
+O renderizador opt-in associa o INVITE inicial e o BYE às transações efetivas do OpenSIPS. Emite marcos de início, atendimento e fim para o socket Unix datagrama do spool. O receptor verifica as credenciais do remetente pelo kernel e persiste os eventos aprovados antes do replay PostgreSQL. O datagrama EVI é unidirecional. A garantia de ACK permanece no canal de admissão separado. As perdas antes de o spool aceitar um datagrama continuam como gate.
+
+O ensaio sobre `78fece0`, com os checkpoints P2 posteriores preservados, usou OpenSIPS 3.6.10, RTPengine userspace, dois diálogos SIPp no mesmo egresso e PostgreSQL 17 descartável na Lightsail. Cada chamada entregou 200 pacotes PCMA por ponta, sem lacunas nem duplicatas de áudio, e os dois tons passaram em 20 de 20 janelas. O RTPengine terminou com zero sessões. A consulta confirmou seis eventos, duas sessões comerciais e, em cada chamada, início, atendimento e fim nas sequências 1, 2 e 3. Os dois marcos de resposta registraram 200. O banco manteve identificadores de chamada em digest.
+
+A rodada inicial encontrou quebras de linha CRLF na montagem da unidade transitória. Outras tentativas corrigiram o caminho de módulos Debian e retiraram `-E`, opção descontinuada no OpenSIPS. A execução aprovada está em `~/luminor-lab/packages/p7-cdr-evi-integrated-78fece0-v3`. O SHA-256 de `verified/cdr.json` é `0cd3bd7754ec4b2f86acf2ba5e9776eca34d5b975b4d70b119af0197a5d226b5`. As capturas `verified/calls/call-7000/call.pcap` e `call-7001/call.pcap` têm SHA-256 `4818e98f6f4e1e513bf4de048b096e6c3b9d66120cb4238d9d76a0bcaae3f58b` e `1d750b4a7b8e7a2bab9839dc41997a51b023e7ae578524655af5e36af77fed1f`. Snapshots do host conferiram, a fila foi liberada e o Alpha respondeu HTTP 200.
+
 ## Adaptive Media Engine
 
 | Fase | Incremento |

@@ -242,7 +242,9 @@ Defina `LUMINOR_CDR_NODE` em `/etc/luminor/sbc/cdr-spool.env`. Guarde o DSN em `
 
 Para coletar pela API, instale `/usr/share/luminor/sbc/luminor-sbc-cdr-metrics.conf` como drop-in da unidade da API. Prepare `/etc/luminor/sbc/cdr-metrics-token` com modo 0600, proprietário root e uma credencial exclusiva. Configure o Prometheus para o alvo de loopback e o caminho `/api/v1/cdr/metrics`, com `authorization.credentials_file` e redirecionamentos desativados. Recarregue o systemd e reinicie a API na janela de manutenção escolhida. O grupo do drop-in alcança somente o diretório 0750 e o socket 0660 de métricas. Os dados e a admissão ficam em diretórios privados do produtor. Use ancestrais administrados e protegidos contra escrita por terceiros.
 
-O ensaio usa um emissor de fixture com o UID do produtor. A ligação à fonte EVI do OpenSIPS e a entrega dos eventos reais das chamadas ainda exigem validação própria.
+A regressão EVI executa o OpenSIPS com o UID estável da conta `opensips`, em namespace de laboratório. O spool recebe `--evi-socket`, `--evi-uid` e `--evi-gid`. Configure um grupo escritor dedicado distinto do grupo de métricas, com acesso apenas ao diretório e socket de EVI. O compilador usa `--cdr-socket`, `--cdr-node` e `--cdr-generation` em conjunto com `--out`. O nó deve coincidir com o do spool. A geração real muda a cada inicialização da engine.
+
+A unidade de sinalização padrão usa UID dinâmico. A implantação persistente de EVI precisa definir um UID de origem estável e validar os drop-ins e o grupo escritor no ambiente de destino. O ensaio na Lightsail usou unidades descartáveis e manteve o Alpha em operação. O canal EVI é unidirecional. [Evidências](../../DEVELOPMENT_PLAN.md#eventos-opensips-no-produtor-persistente)
 
 Use `LoadCredential=cdr_metrics_token:/caminho/privado/cdr-metrics-token` na unidade de teste. A credencial tem o prefixo `luminor-cdr-metrics-` seguido de 64 dígitos hexadecimais minúsculos. Para o Prometheus, configure um job com `metrics_path: /api/v1/cdr/metrics`, alvo de loopback, redirecionamentos desligados e `credentials_file` exclusivo. A orientação vale para o namespace descartável do ensaio.
 

@@ -42,7 +42,7 @@ as_opensips /usr/sbin/opensips -C -f "$config" > "$out/opensips-check.log" 2>&1 
 media=$!
 python3 -B "$repo/lab/rtpengine_ng.py" --wait 5 ping >/dev/null
 setpriv --reuid="$opensips_user" --regid="$opensips_gid" --groups="$opensips_gid,$cdr_gid" -- \
-    /usr/sbin/opensips -F -E -f "$config" > "$out/opensips.log" 2>&1 &
+    /usr/sbin/opensips -F -f "$config" > "$out/opensips.log" 2>&1 &
 sip=$!
 for _ in {1..40}; do
     if ss -Hlun 'sport = :5060' | grep -Fq '192.168.56.20:5060'; then break; fi

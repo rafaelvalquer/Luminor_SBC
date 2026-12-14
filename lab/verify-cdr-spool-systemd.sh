@@ -128,7 +128,7 @@ if [[ $evi_mode == 1 ]]; then
     evi_gid=$(getent group "$evi_group" | cut -d: -f3)
     [[ $evi_uid =~ ^[0-9]+$ && $evi_gid =~ ^[0-9]+$ ]]
     evi_socket=/run/$spool-evi/events.sock
-    sed -i -e "/^RuntimeDirectory=/s|$| $spool-evi|" \
+    sed -i -e 's/\r$//' -e "/^RuntimeDirectory=/s|$| $spool-evi|" \
         -e "/^\[Service\]/a SupplementaryGroups=$evi_group" \
         -e "/^ExecStart=/s|$| --evi-socket $evi_socket --evi-uid $evi_uid --evi-gid $evi_gid|" \
         "$units/$spool.service"
@@ -141,7 +141,11 @@ if [[ $evi_mode == 1 ]]; then
         [[ ! -S $evi_socket ]] || break
         sleep .1
     done
-    [[ -S $evi_socket ]]
+    if [[ ! -S $evi_socket ]]; then
+        journalctl --no-pager -n 20 -u "$spool.service" >"$out/spool-start.log"
+        tail -n 8 "$out/spool-start.log"
+        exit 1
+    fi
     in_ns bash "$repo/lab/run-cdr-evi-in-lab.sh" "$work" "$evi_socket" "$evi_group" "$out"
     exit
 fi

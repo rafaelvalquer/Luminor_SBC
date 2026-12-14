@@ -23,6 +23,7 @@ Path(sys.argv[2]).write_text(json.dumps(profile))
 PYTHON
 python3 -B "$repo/engines/opensips/compile-trunks.py" "$work/trunks.json" --out "$work/opensips-evi.cfg" \
     --cdr-socket "$socket" --cdr-node fixture-node --cdr-generation "$generation"
+sed -i '1i mpath="/usr/lib/x86_64-linux-gnu/opensips/modules/"' "$work/opensips-evi.cfg"
 chmod 0644 "$work/opensips-evi.cfg"
 bash "$repo/lab/verify-opensips-cdr-source.sh" "$work/opensips-evi.cfg" "$group" "$out/calls" "$engine"
 for _ in {1..40}; do
@@ -38,7 +39,7 @@ SELECT json_build_object(
     'milestones', (SELECT json_agg(m ORDER BY logical_call, producer_sequence) FROM luminor.cdr_milestone AS m)
 );
 SQL
-python3 - "$out/cdr.json" "$generation" <<'PYTHON'
+python3 - "$out/cdr.json" <<'PYTHON'
 import json
 import re
 import sys
@@ -47,10 +48,12 @@ from itertools import groupby
 
 report = json.loads(Path(sys.argv[1]).read_text())
 assert report["events"] == 6 and report["sessions"] == 2, report
+boots = {row["boot"] for row in report["milestones"]}
+assert len(boots) == 1 and re.fullmatch("[a-f0-9]{32}", next(iter(boots))), boots
 for digest, rows in groupby(report["milestones"], key=lambda item: item["logical_call"]):
     records = list(rows)
     assert re.fullmatch("[a-f0-9]{64}", digest)
-    assert all(row["node"] == "fixture-node" and row["boot"] == sys.argv[2] for row in records)
+    assert all(row["node"] == "fixture-node" for row in records)
     assert [row["phase"] for row in records] == ["cdr.started", "cdr.answered", "cdr.ended"]
     assert [row["producer_sequence"] for row in records] == [1, 2, 3]
     assert [row["sip_response"] for row in records] == [None, 200, 200]
