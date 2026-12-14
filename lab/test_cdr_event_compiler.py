@@ -1,5 +1,6 @@
-"""Contrato do opt-in CDR no mesmo compilador usado pelas revisões."""
+"""Contrato do opt-in CDR no mesmo compilador usado pelas revisÃµes."""
 
+import json
 from pathlib import Path
 import subprocess
 import sys
@@ -14,10 +15,14 @@ OPTIONS = ["--cdr-node", "local-opensips", "--cdr-generation", "a" * 32,
 
 
 class CDRCompilerTests(unittest.TestCase):
-    def compile(self, options):
+    def compile(self, options, profile=None):
         with TemporaryDirectory() as directory:
             artifact = Path(directory) / "opensips.cfg"
-            command = [sys.executable, "-B", ENGINE / "compile-trunks.py", PROFILE, "--out", artifact, *options]
+            source = PROFILE
+            if profile is not None:
+                source = Path(directory) / "profile.json"
+                source.write_text(json.dumps(profile), encoding="utf-8")
+            command = [sys.executable, "-B", ENGINE / "compile-trunks.py", source, "--out", artifact, *options]
             result = subprocess.run(command, capture_output=True, text=True)
             return result, artifact.read_text(encoding="utf-8") if artifact.exists() else None
 
@@ -32,6 +37,35 @@ class CDRCompilerTests(unittest.TestCase):
         self.assertEqual(candidate.count('loadmodule "cfgutils.so"'), 1)
         self.assertEqual(candidate.count("local_route {"), 1)
         self.assertIn('t_on_reply("luminor_cdr_reply")', candidate)
+
+    def test_journal_precedes_the_datagram_and_requires_distinct_local_path(self):
+        result, artifact = self.compile([*OPTIONS, "--cdr-journal", "/var/lib/luminor/cdr.log"])
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('modparam("event_flatstore", "file_permissions", "640")', artifact)
+        self.assertIn('modparam("event_flatstore", "suppress_event_name", 1)', artifact)
+        self.assertLess(artifact.index('raise_event("E_LUMINOR_CDR_JOURNAL"'),
+                        artifact.index('raise_event("E_LUMINOR_P7_CDR"'))
+        for options in (["--cdr-journal", "/tmp/cdr.log"], [*OPTIONS, "--cdr-journal", OPTIONS[-1]],
+                        [*OPTIONS, "--cdr-journal", "/tmp/../cdr.log"]):
+            result, artifact = self.compile(options)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIsNone(artifact)
+
+    def test_custom_policy_records_mapped_replies_and_native_media_guards(self):
+        profile = json.loads(PROFILE.read_text(encoding="utf-8"))
+        for trunk in profile["trunks"]:
+            trunk.update(transport="tls", port=5061)
+        profile["tls"] = {"certificate": "/tmp/cert.pem", "private_key": "/tmp/key.pem",
+                          "ingress_ca": "/tmp/ca.pem", "egress_ca": "/tmp/ca.pem"}
+        profile["response_code_map"] = {"503": 502}
+        profile["media_profiles"] = {"secure": {"caller": "rtp", "callee": "sdes", "allowed_codecs": ["PCMA"]}}
+        profile["routes"][0]["media_profile"] = "secure"
+        result, artifact = self.compile(OPTIONS, profile)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertRegex(artifact, r'route\(luminor_cdr_policy_final, 502\);\s+b2b_handle_reply\("map-502"\);')
+        for transport in ("sdes", "rtp"):
+            self.assertRegex(artifact, rf'if \(b2b_has_valid_{transport}\(\)\) .+?\n'
+                                       rf'\s+else .+?488.+?\n\s+b2b_handle_reply\("require-{transport}-answer"\);')
 
     def test_partial_and_invalid_settings_leave_no_artifact(self):
         for options in (OPTIONS[:2], [*OPTIONS[:-1], "../cdr.sock"], [*OPTIONS[:-1], "/run/../cdr.sock"],

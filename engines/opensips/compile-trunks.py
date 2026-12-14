@@ -2442,7 +2442,7 @@ route[luminor_rc2_set] {
     return config
 
 
-def enable_cdr_events(config, socket, node, generation):
+def enable_cdr_events(config, socket, node, generation, journal=None):
     if (not re.fullmatch(r"/(?:[A-Za-z0-9_.-]+/)*[A-Za-z0-9_.-]+", socket)
             or any(part in (".", "..") for part in socket.split("/")) or len(socket) > 107):
         raise ValueError("CDR socket requires an absolute local Unix socket path of at most 107 bytes")
@@ -2454,10 +2454,46 @@ def enable_cdr_events(config, socket, node, generation):
     additions = [line for line in modules if line not in config.splitlines()]
     additions.append('modparam("cachedb_local", "cachedb_url", "local://")')
     additions.append('modparam("cfgutils", "shvset", "cdr_generation=s:unset")')
+    journal_subscribe = journal_emit = ""
+    if journal is not None:
+        if (not re.fullmatch(r"/(?:[A-Za-z0-9_.-]+/)*[A-Za-z0-9_.-]+", journal)
+                or any(part in (".", "..") or len(part) > 255 for part in journal.split("/"))
+                or len(journal) >= 4096 or journal == socket):
+            raise ValueError("CDR journal requires a separate absolute local file path")
+        additions.extend(['loadmodule "event_flatstore.so"',
+                          'modparam("event_flatstore", "file_permissions", "640")',
+                          'modparam("event_flatstore", "suppress_event_name", 1)'])
+        journal_subscribe = f'    subscribe_event("E_LUMINOR_CDR_JOURNAL", "flatstore:{journal}");\n'
+        # Node, hashes, numbers, kind and local listener have no untrusted SIP text.
+        # The entire delimited row is one EVI string; the newline belongs to flatstore.
+        journal_emit = (
+            '    pv_printf($avp(cdr_row), "@NODE@|$shv(cdr_generation)|$var(cdr_call)|$var(cdr_origin)|'
+            '$pp|$var(cdr_stage)|$var(cdr_sequence)|$var(cdr_sec)|$var(cdr_usec)|'
+            '$var(cdr_status)|$var(cdr_rx)|$var(cdr_attempt)");\n'
+            '    raise_event("E_LUMINOR_CDR_JOURNAL", , $avp(cdr_row));\n'
+            '    $avp(cdr_row) := NULL;\n'
+        )
     config = config.replace('modparam("b2b_entities", "db_mode", 0)', "\n".join(additions)
                             + '\nmodparam("b2b_entities", "db_mode", 0)', 1)
     marker = "    # END destination policy\n"
     config = config.replace(marker, marker + "    $b2b_logic.ctx(cdr_origin) = $(ci{s.sha256});\n", 1)
+    # Top hiding has no retry or response mapping. Custom scenarios choose
+    # the terminal response only after their retry and mapping policies run.
+    top_hiding = '    if (!b2b_init_request("top hiding")) {'
+    config = config.replace(top_hiding, '    $b2b_logic.ctx(cdr_direct) = "1";\n' + top_hiding, 1)
+    def observe_policy(match):
+        indent, flag = match.groups()
+        rendered = match.group()
+        if flag in ('"require-sdes-answer"', '"require-rtp-answer"'):
+            validator = "b2b_has_valid_sdes" if flag == '"require-sdes-answer"' else "b2b_has_valid_rtp"
+            # Use the same SDP parser as the native initial-answer guard.
+            return (f"{indent}if ({validator}()) {{ route(luminor_cdr_policy_final, $rs); }}\n"
+                    f"{indent}else {{ route(luminor_cdr_policy_final, 488); }}\n{rendered}")
+        status = flag[5:-1] if flag else "$rs"
+        return f"{indent}route(luminor_cdr_policy_final, {status});\n{rendered}"
+
+    config = re.sub(r'(?m)^( +)b2b_handle_reply\(("(?:map-[0-9]{3}|require-(?:sdes|rtp)-answer)")?\);$',
+                    observe_policy, config)
     local = "local_route {\n"
     observe = "    route(luminor_cdr_local);\n"
     if local in config:
@@ -2465,6 +2501,7 @@ def enable_cdr_events(config, socket, node, generation):
     else:
         config += "\n" + local + observe + "}\n"
     routes = TEMPLATE.with_name("cdr-events.cfg").read_text(encoding="utf-8")
+    routes = routes.replace("@JOURNAL_SUBSCRIBE@", journal_subscribe).replace("@JOURNAL_EMIT@", journal_emit)
     return config + routes.replace("@SOCKET@", socket).replace("@NODE@", node).replace("@SEED@", generation)
 
 
@@ -2979,6 +3016,7 @@ def main():
     mode.add_argument("--simulate-response-headers", nargs=3, metavar=("INBOUND", "NUMBER", "SIP_FILE"),
                       help="preview header rules on an initial INVITE response")
     parser.add_argument("--cdr-socket", help="emit CDR milestones to this private Unix datagram socket")
+    parser.add_argument("--cdr-journal", help="append replayable CDR records to this private local file")
     parser.add_argument("--cdr-node", help="stable node identifier for the local CDR receiver")
     parser.add_argument("--cdr-generation", help="128-bit hexadecimal seed for the per-start CDR generation")
     parser.add_argument("--register", action="store_true", help="enable the local P1 registrant database")
@@ -2992,6 +3030,8 @@ def main():
     parser.add_argument("--caller-number", help="original caller for V2 response header preview")
     args = parser.parse_args()
     cdr = (args.cdr_socket, args.cdr_node, args.cdr_generation)
+    if args.cdr_journal is not None and not all(cdr):
+        parser.error("--cdr-journal requires the CDR socket, node and generation")
     if any(value is not None for value in cdr) and (not all(cdr) or args.out is None):
         parser.error("--cdr-socket, --cdr-node and --cdr-generation require one another and --out")
     simulation = args.simulate or args.simulate_v2
@@ -3076,7 +3116,7 @@ def main():
             )
             check_v2_artifact_size(profile, config)
         if args.cdr_socket:
-            config = enable_cdr_events(config, *cdr)
+            config = enable_cdr_events(config, *cdr, journal=args.cdr_journal)
             check_v2_artifact_size(profile, config)
         with args.out.open("x", encoding="utf-8", newline="\n") as output:
             output.write(config)
