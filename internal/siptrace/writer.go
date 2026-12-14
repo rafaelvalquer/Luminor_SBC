@@ -91,8 +91,40 @@ VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`, id, event.ObservedUS, mark.leg, event.
 		if err := markPartial(ctx, tx, id); err != nil {
 			return "", err
 		}
+	} else if event.Method == "INVITE" && event.Status != nil && *event.Status >= 200 &&
+		*event.Status < 300 && dialog != nil {
+		if err := resolveEarlyACKs(ctx, tx, event, dialog, mark); err != nil {
+			return "", err
+		}
 	}
 	return Stored, tx.Commit(ctx)
+}
+
+func resolveEarlyACKs(ctx context.Context, tx pgx.Tx, event Event, dialog []byte, mark routeMark) error {
+	ackDirection := "out"
+	if event.Direction == "out" {
+		ackDirection = "in"
+	}
+	resolved, err := tx.Exec(ctx, `
+UPDATE luminor.sip_trace_message AS ack SET leg = $5, attempt = $6
+WHERE ack.trace_id = $1 AND ack.dialog_key = $2 AND ack.cseq = $3
+  AND ack.method = 'ACK' AND ack.status IS NULL AND ack.direction = $4 AND ack.leg = 'unknown'
+  AND NOT EXISTS (
+    SELECT 1 FROM luminor.sip_trace_message AS hint
+    WHERE hint.trace_id = ack.trace_id AND hint.leg <> 'unknown'
+      AND (hint.dialog_key = ack.dialog_key OR hint.transaction_key = ack.transaction_key)
+      AND (hint.leg, hint.attempt) IS DISTINCT FROM ($5, $6)
+  )`, event.ID, dialog, event.CSeq, ackDirection, mark.leg, mark.attempt)
+	if err != nil || resolved.RowsAffected() == 0 {
+		return err
+	}
+	// An admitted response implies the trace had room before the insert,
+	// so the partial flag cannot have been set by a rejected over-limit append.
+	_, err = tx.Exec(ctx, `
+UPDATE luminor.sip_trace SET partial = EXISTS (
+    SELECT 1 FROM luminor.sip_trace_message WHERE trace_id = $1 AND leg = 'unknown'
+) WHERE id = $1 AND partial`, event.ID)
+	return err
 }
 
 func classify(ctx context.Context, tx pgx.Tx, event Event) (routeMark, error) {

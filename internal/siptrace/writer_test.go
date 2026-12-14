@@ -2,6 +2,7 @@ package siptrace
 
 import (
 	"context"
+	"crypto/sha256"
 	"fmt"
 	"net/netip"
 	"os"
@@ -11,6 +12,125 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 )
+
+func TestPostgresACKBeforeInviteSuccess(t *testing.T) {
+	dsn := os.Getenv("LUMINOR_SIP_TRACE_TEST_DSN")
+	if dsn == "" {
+		t.Skip("dedicated SIP trace PostgreSQL test database not configured")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
+	defer cancel()
+	config, err := pgxpool.ParseConfig(dsn)
+	if err != nil || config.ConnConfig.Database != "luminor_siptrace_test" {
+		t.Fatal("expected disposable luminor_siptrace_test database")
+	}
+	pool, err := pgxpool.NewWithConfig(ctx, config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	store := PostgresStore{Pool: pool}
+	listeners := map[netip.AddrPort]bool{netip.MustParseAddrPort("192.0.2.20:5060"): true}
+	tagged := strings.Replace(initial, "<sip:private-destination@example.invalid;tag=fake>", "<sip:private-destination@example.invalid>;tag=private-to", 1)
+	success := strings.Replace(tagged, "INVITE sip:private-caller@example.invalid SIP/2.0", "SIP/2.0 200 OK", 1)
+	ack := strings.NewReplacer("INVITE sip:", "ACK sip:", "42 INVITE", "42 ACK", "z9hG4bKprivate", "z9hG4bKack").Replace(tagged)
+	for _, tc := range []struct {
+		name              string
+		leg               string
+		outgoing, inOrder bool
+		ackPayload        string
+		sameDirection     bool
+		ambiguous         bool
+		wantUnknown       bool
+	}{
+		{name: "ingress", leg: "ingress", ackPayload: ack},
+		{name: "egress", leg: "egress", outgoing: true, ackPayload: ack},
+		{name: "normal order", leg: "ingress", inOrder: true, ackPayload: ack},
+		{name: "different dialog", ackPayload: strings.Replace(ack, "tag=private-to", "tag=other", 1), wantUnknown: true},
+		{name: "different CSeq", ackPayload: strings.Replace(ack, "42 ACK", "43 ACK", 1), wantUnknown: true},
+		{name: "same direction", ackPayload: ack, sameDirection: true, wantUnknown: true},
+		{name: "ambiguous attempt", outgoing: true, ackPayload: ack, ambiguous: true, wantUnknown: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			id := fmt.Sprintf("%x", sha256.Sum256([]byte(t.Name())))
+			_, err := pool.Exec(ctx, "DELETE FROM luminor.sip_trace WHERE id=$1", id)
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() {
+				if _, err := pool.Exec(ctx, "DELETE FROM luminor.sip_trace WHERE id=$1", id); err != nil {
+					t.Error(err)
+				}
+			})
+			identity := fixtureID[:len(fixtureID)-64] + id
+			makeEvent := func(payload string, outgoing bool, offset int64) Event {
+				t.Helper()
+				event, err := decodeHEP(packetFor(payload, identity, outgoing), listeners)
+				if err != nil {
+					t.Fatal(err)
+				}
+				event.ObservedUS = 1_800_000_000_000_000 + offset
+				return event
+			}
+			appendEvent := func(event Event) {
+				t.Helper()
+				if outcome, err := store.Append(ctx, event); err != nil || outcome != Stored {
+					t.Fatalf("append: %s %v", outcome, err)
+				}
+			}
+			readACK := func() (int64, int64, string, int, bool) {
+				t.Helper()
+				var row, observed int64
+				var leg string
+				var attempt int
+				var partial bool
+				err := pool.QueryRow(ctx, `SELECT m.id,m.observed_us,m.leg,COALESCE(m.attempt,0),t.partial
+FROM luminor.sip_trace_message m JOIN luminor.sip_trace t ON t.id=m.trace_id
+WHERE m.trace_id=$1 AND m.method='ACK'`, id).Scan(&row, &observed, &leg, &attempt, &partial)
+				if err != nil {
+					t.Fatal(err)
+				}
+				return row, observed, leg, attempt, partial
+			}
+			appendEvent(makeEvent(initial, tc.outgoing, 1))
+			if tc.ambiguous {
+				other := strings.ReplaceAll(initial, "z9hG4bKprivate", "z9hG4bKother")
+				appendEvent(makeEvent(other, tc.outgoing, 1))
+			}
+			anchor := makeEvent(success, !tc.outgoing, 2)
+			if tc.inOrder {
+				appendEvent(anchor)
+			}
+			ackEvent := makeEvent(tc.ackPayload, tc.outgoing != tc.sameDirection, 3)
+			appendEvent(ackEvent)
+			row, observed, leg, _, partial := readACK()
+			if !tc.inOrder {
+				if leg != "unknown" || !partial {
+					t.Fatalf("ACK before 2xx: leg=%s partial=%t", leg, partial)
+				}
+				if tc.ambiguous {
+					provisional := strings.NewReplacer("200 OK", "180 Ringing", "z9hG4bKprivate", "z9hG4bKother").Replace(success)
+					appendEvent(makeEvent(provisional, !tc.outgoing, 1))
+				}
+				appendEvent(anchor)
+			}
+			wantLeg, wantAttempt := tc.leg, 0
+			if tc.wantUnknown {
+				wantLeg = "unknown"
+			} else if tc.outgoing {
+				wantAttempt = 1
+			}
+			gotRow, gotObserved, leg, attempt, partial := readACK()
+			if gotRow != row || gotObserved != observed || leg != wantLeg || attempt != wantAttempt || partial != tc.wantUnknown {
+				t.Fatalf("ACK after 2xx: row=%d observed=%d leg=%s attempt=%d partial=%t", gotRow, gotObserved, leg, attempt, partial)
+			}
+			var count int
+			if err := pool.QueryRow(ctx, "SELECT count(*) FROM luminor.sip_trace_message WHERE trace_id=$1 AND method='ACK'", id).Scan(&count); err != nil || count != 1 {
+				t.Fatalf("ACK count=%d err=%v", count, err)
+			}
+		})
+	}
+}
 
 func TestPostgresClassificationRetentionAndBounds(t *testing.T) {
 	dsn := os.Getenv("LUMINOR_SIP_TRACE_TEST_DSN")

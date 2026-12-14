@@ -1,5 +1,7 @@
 # SIP Ladder
 
+Para atualizar uma instalação com um papel PostgreSQL personalizado para o coletor, conceda `UPDATE (leg, attempt)` em `luminor.sip_trace_message` a esse papel antes de iniciar o coletor novo. A migração `00012` aplica essa concessão ao papel padrão `luminor_sip_trace_writer`, quando ele já existe. Instalações novas e restaurações recebem a concessão ao provisionar o serviço.
+
 O console lista as chamadas capturadas e exibe direção, perna, tentativa, método, CSeq, resposta e horário. A identidade do trace permite consultar o desfecho registrado no CDR. A tela usa as mensagens observadas pelo OpenSIPS e apresenta desfechos CDR em separado. O `100 Trying` automático do TM pode sair antes de o tracer B2B iniciar. A captura UDP pode ter lacunas. O estado parcial indica que o coletor identificou uma limitação, como uma perna indeterminada ou o limite de mensagens por chamada.
 
 ## Instalação e ativação
