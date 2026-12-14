@@ -155,6 +155,7 @@ func routes(client *http.Client, store auth.Store, shutdown context.Context, col
 	registerConfiguration(router, client, store)
 	registerUsers(router.With(requirePermission(store, "users:manage")), store)
 	registerSIPTraces(router.With(requirePermission(store, "siptrace:read")), store.Pool)
+	registerCallIntelligence(router.With(requirePermission(store, "siptrace:read")), store.Pool)
 	registerTOTP(router.With(requirePermission(store, "")), store)
 	router.Post("/api/v1/auth/login", loginHandler(store))
 	router.With(requirePermission(store, "")).Post("/api/v1/auth/logout", func(w http.ResponseWriter, r *http.Request) {
