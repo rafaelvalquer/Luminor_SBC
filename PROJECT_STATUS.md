@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Instalação integrada em Debian 13 limpo
+
+O guest Debian 13.8 com systemd executou, na mesma instalação, as engines, PostgreSQL, API, Node Agent, CDR e SIP Ladder. A revisão `21c3645` completou uma chamada PCMA com 200 pacotes e quatro segundos de áudio por perna, zero sessões NG ao final e CDR e Ladder consultados no Chrome. O guest foi encerrado e os dois contêineres do ensaio de 72 horas permaneceram ativos. [Evidências da instalação integrada](docs/installation/integrated-clean-debian13.md)
+
 ## SIP Ladder P7
 
 O console passou a consultar metadados de sinalização das duas pernas B2BUA e das tentativas de saída. O laboratório isolado com OpenSIPS, PostgreSQL e navegador reais conferiu 30 mensagens de failover e re-INVITE associadas a 12 marcos CDR. A captura é opt-in por tronco, com acesso de administrador e operador. O item 25 está comprovado no ensaio funcional e aguarda repetição no cenário integral da v0.1.0. [Instalação e evidências](docs/installation/sip-ladder.md)
