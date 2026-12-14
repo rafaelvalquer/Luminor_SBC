@@ -126,7 +126,7 @@ func (cursor journalCursor) matches(file journalCursor) bool {
 	return cursor.Device == file.Device && cursor.Inode == file.Inode
 }
 
-func importJournal(ctx context.Context, path, state, node string, uid, gid uint32, cursor *journalCursor, put func(Event) error) error {
+func validateJournalDirectory(path string, uid, gid uint32) error {
 	parent, err := os.Lstat(filepath.Dir(path))
 	if err != nil {
 		return err
@@ -134,7 +134,13 @@ func importJournal(ctx context.Context, path, state, node string, uid, gid uint3
 	if !parent.IsDir() || parent.Mode().Perm() != 0750 || parent.Sys().(*syscall.Stat_t).Uid != uid || parent.Sys().(*syscall.Stat_t).Gid != gid {
 		return ErrInvalid
 	}
+	return nil
+}
 
+func importJournal(ctx context.Context, path, state, node string, uid, gid uint32, cursor *journalCursor, put func(Event) error) error {
+	if err := validateJournalDirectory(path, uid, gid); err != nil {
+		return err
+	}
 	active, successor, err := openJournal(path, uid, gid)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
@@ -224,12 +230,16 @@ func readJournal(ctx context.Context, file *os.File, state, node string, cursor 
 	return nil
 }
 
-func replayJournal(ctx context.Context, path, state, node string, uid, gid uint32, cursor journalCursor, spool *Spool) {
+func replayJournal(ctx context.Context, path, state, node string, uid, gid uint32, cursor journalCursor, spool *Spool, metrics *journalMetrics) {
 	ticker := time.NewTicker(time.Second)
 	defer ticker.Stop()
 	failed := false
 	for ctx.Err() == nil {
+		before := cursor
 		err := importJournal(ctx, path, state, node, uid, gid, &cursor, spool.Put)
+		if metrics != nil && ctx.Err() == nil {
+			metrics.observe(path, uid, gid, cursor, cursor != before, err)
+		}
 		if err != nil && !failed {
 			slog.Warn("CDR journal replay paused; cursor retained")
 		} else if err == nil && failed {

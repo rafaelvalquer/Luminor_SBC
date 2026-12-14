@@ -387,6 +387,33 @@ A bateria inicial passou `rotate-recover`, `recover`, `success` e `timeout-failo
 A revisão independente cobriu ordem de persistência, seleção de inode, permissões e coordenação da parada. No Linux offline, `go vet ./...` e `go test -race ./...` passaram. Os testes cobriram fila indisponível, reinício antes do novo arquivo, falha de checkpoint, linha parcial no selado, inode ausente e compatibilidade com nomes longos. QG7, retenção automática, capacidade de armazenamento e rollback em unidade persistente continuam pendentes.
 
 
+#### Métricas de replay do journal de CDR
+
+A rota autenticada `/api/v1/cdr/metrics` repassa quatro gauges sem labels quando o spool está configurado com journal. A Management API aceita o snapshot legado e exige a família completa quando ela está presente. Na atualização em etapas, publique a Management API antes de atualizar o spool com o journal habilitado.
+
+| Sufixo de `luminor_sbc_cdr_journal_` | Interpretação |
+| --- | --- |
+| `pending_bytes` | Bytes lógicos do segmento selado ainda em replay e do ativo além do cursor durável |
+| `retained_bytes` | Bytes lógicos retidos no ativo e no selado, inclusive dados já confirmados |
+| `replay_up` | Última passagem concluída com metadados válidos e amostra de até cinco segundos |
+| `last_checkpoint_timestamp_seconds` | Instante Unix do último ciclo que avançou o cursor durável neste processo. Zero quando ainda não houve avanço |
+
+O replay amostra os tamanhos fora do atendimento HTTP. Em falha de admissão, os bytes continuam visíveis se o arquivo e o cursor estiverem verificáveis. Caso as medidas fiquem indisponíveis ou a amostra expire, os bytes voltam a zero com `replay_up=0`. Trate esse zero como desconhecido. O último checkpoint continua visível durante a degradação. O instante representa persistência no spool local. A entrega ao PostgreSQL continua monitorada pelos contadores do spool e pela projeção de CDR.
+
+
+Na Lightsail, o Prometheus validou a transição `replay_up=1 → 0 → 1` após o teste retirar e restaurar o acesso ao arquivo no namespace. A fila do journal subiu de 0 para 154 bytes com uma linha parcial e voltou a 0 quando a linha terminou. O journal reteve 155 bytes, o checkpoint avançou e o PostgreSQL projetou um evento. O histórico do Prometheus guardou cinco scrapes consecutivos de um segundo com `up{job="luminor-cdr"}=1`, inclusive durante a falha. API e spool permaneceram em serviços com UIDs distintos.
+
+O lote `~/luminor-lab/packages/p7-cdr-journal-metrics-46561b1` também aprovou o controle legado, com queda e retomada do serviço pelo systemd, e a rotação, com dez eventos e dois CDRs. O lote `p7-cdr-journal-metrics-46561b1-v2` repetiu a coleta usando o histórico de amostras e conservou os mesmos binários. Snapshots conferiram, a fila exclusiva foi liberada e o Alpha respondeu HTTP 200.
+
+| Artefato do lote final | SHA-256 |
+| --- | --- |
+| `source.tar` | `928f7829b070e9da9a5afcae18b8a986f417dad75f7db2e992a2982228f00ff2` |
+| `bundle.tar` | `30904f0b98d99c3b40e4b1764ab2b90ff9780069f3d7133eb36ab84056034324` |
+| `journal-metrics/verified/scrape.json` | `f70a8162d028c3198debb44f4dccda87845443c01df318444a62c9ac85ff5b1f` |
+
+No Linux offline, passaram `go vet ./...` e `go test -race ./...`. A revisão independente cobriu snapshot concorrente, compatibilidade do scraper e preservação da autorização. As regressões exercitaram tamanho do segmento selado, spool lotado, expiração da amostra, família incompleta, labels extras, duplicidade e valores inconsistentes. Esta prova mede atraso em bytes e disponibilidade da coleta. A comparação de I/O e throughput para o QG7, os limites de armazenamento e o rollback persistente seguem pendentes.
+
+
 ## Adaptive Media Engine
 
 | Fase | Incremento |

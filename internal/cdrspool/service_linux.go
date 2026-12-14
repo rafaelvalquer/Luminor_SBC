@@ -95,12 +95,15 @@ func Run(ctx context.Context, config ServiceConfig, sink Sink) (result error) {
 		if err != nil {
 			return err
 		}
+		if config.MetricsSocket != "" {
+			supervisor.journal = &journalMetrics{}
+		}
 		journalCtx, stopJournal := context.WithCancel(ctx)
 		journalDone := make(chan struct{})
 		go func() {
 			defer close(journalDone)
 			replayJournal(journalCtx, config.EVI.Journal, config.StateDir, config.Node,
-				config.EVI.PublisherUID, config.EVI.WriterGID, cursor, supervisor.spool)
+				config.EVI.PublisherUID, config.EVI.WriterGID, cursor, supervisor.spool, supervisor.journal)
 		}()
 		defer func() {
 			stopJournal()

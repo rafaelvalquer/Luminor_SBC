@@ -33,7 +33,7 @@ var cdrSpoolGauges = [...]struct{ name, help string }{
 var cdrJournalGauges = [...]struct{ name, help string }{
 	{"pending_bytes", "Bytes in journal segments pending a replay checkpoint."},
 	{"retained_bytes", "Logical bytes in the active and sealed journal segments."},
-	{"replay_up", "Whether the most recent journal replay pass succeeded."},
+	{"replay_up", "Whether the latest journal replay pass completed and its byte measurements are fresh."},
 	{"last_checkpoint_timestamp_seconds", "Unix timestamp of the latest journal checkpoint saved by this process, or zero."},
 }
 
@@ -139,7 +139,7 @@ func readCDRMetrics(ctx context.Context, client *http.Client) (map[string]uint64
 			}
 		}
 		up := values[cdrJournalMetricPrefix+"replay_up"]
-		if up > 1 || (up == 1 && values[cdrJournalMetricPrefix+"pending_bytes"] > values[cdrJournalMetricPrefix+"retained_bytes"]) {
+		if up > 1 || values[cdrJournalMetricPrefix+"pending_bytes"] > values[cdrJournalMetricPrefix+"retained_bytes"] {
 			return nil, errors.New("inconsistent CDR journal metrics")
 		}
 	default:

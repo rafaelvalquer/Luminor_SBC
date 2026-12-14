@@ -15,6 +15,7 @@ type admissionSupervisor struct {
 	spool      *Spool
 	socketPath string
 	counters   *admissionCounters
+	journal    *journalMetrics
 
 	mu       sync.Mutex
 	current  *admissionEndpoint

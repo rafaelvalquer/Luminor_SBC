@@ -5,6 +5,7 @@ package cdrspool
 import (
 	"fmt"
 	"strings"
+	"time"
 )
 
 var admissionOutcomeLabels = [admissionOutcomeCount]string{
@@ -42,6 +43,9 @@ func (supervisor *admissionSupervisor) prometheusMetrics() (string, error) {
 	} {
 		name := "luminor_sbc_cdr_spool_" + gauge.name
 		fmt.Fprintf(&output, "# HELP %s %s\n# TYPE %s gauge\n%s %d\n", name, gauge.help, name, name, gauge.value)
+	}
+	if supervisor.journal != nil {
+		supervisor.journal.render(&output, time.Now())
 	}
 	return output.String(), nil
 }

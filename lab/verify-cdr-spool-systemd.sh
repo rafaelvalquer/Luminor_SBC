@@ -149,6 +149,18 @@ if [[ $evi_mode == 1 ]]; then
         tail -n 8 "$out/spool-start.log"
         exit 1
     fi
+    if [[ ${LUMINOR_LAB_CDR_SCENARIO:-} == journal-metrics ]]; then
+        in_ns python3 "$work/check-cdr-spool-systemd.py" journal "$prometheus_bin" "$work" "$out" "$spool.service" "$api.service" "$evi_journal"
+        for _ in {1..20}; do
+            count=$(in_ns "$pg/psql" -XAtq -c 'SELECT count(*) FROM luminor.cdr_milestone')
+            [[ $count == 1 ]] && break
+            sleep .25
+        done
+        [[ $count == 1 ]]
+        printf 'PASS: journal metrics, confirmed one projected CDR event\n'
+        sha256sum "$out/scrape.json"
+        exit
+    fi
     in_ns bash "$repo/lab/run-cdr-evi-in-lab.sh" "$work" "$evi_socket" "$evi_group" "$out" "$evi_journal" "$spool.service"
     exit
 fi

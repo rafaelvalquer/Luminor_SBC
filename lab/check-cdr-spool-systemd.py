@@ -9,7 +9,7 @@ import subprocess
 import sys
 import time
 
-from prometheus_ingestion import prometheus, wait_for_query
+from prometheus_ingestion import prom_query, prometheus, wait_for_query
 
 
 ACK = b"CDR-SPOOL/1 ACCEPTED\n"
@@ -65,15 +65,7 @@ def as_identity(uid, gid, groups, path, mode, *extra):
                     sys.executable, __file__, mode, str(path), *extra], check=True, timeout=10)
 
 
-def exercise(prometheus_bin, work, out, spool_unit, api_unit):
-    admission = Path("/run") / f"{spool_unit.removesuffix('.service')}-admission"
-    node = wait_file(admission / "admission.json")
-    abrupt = os.environ.get("LUMINOR_LAB_CDR_ABRUPT") == "1"
-    producer = unit_identity(spool_unit)
-    api = unit_identity(api_unit)
-    assert producer[0] != api[0] and producer[0] != 0 and api[0] != 0, (producer, api)
-    assert producer[1] in api[2], (producer, api)
-    as_identity(*api, admission / "events.sock", "check-private")
+def scrape_config(prometheus_bin, work, out):
     config = work / "prometheus.json"
     config.write_text(json.dumps({
         "global": {"scrape_interval": "1s", "scrape_timeout": "800ms"},
@@ -84,7 +76,66 @@ def exercise(prometheus_bin, work, out, spool_unit, api_unit):
         }],
     }))
     subprocess.run([str(prometheus_bin / "promtool"), "check", "config", str(config)], check=True, timeout=10)
-    with prometheus(prometheus_bin / "prometheus", config, work / "tsdb", out / "prometheus.log") as process:
+    return prometheus(prometheus_bin / "prometheus", config, work / "tsdb", out / "prometheus.log")
+
+
+def exercise_journal(prometheus_bin, work, out, spool_unit, api_unit, journal):
+    producer, api = unit_identity(spool_unit), unit_identity(api_unit)
+    assert producer[0] != api[0] and producer[0] != 0 and api[0] != 0
+    prefix = "luminor_sbc_cdr_journal_"
+    record = ("fixture-node|" + "a" * 32 + "|" + "b" * 64 +
+              "|opensips|0|cdr.started|1|1728000000|0|0|-|0").encode()
+    with scrape_config(prometheus_bin, work, out) as process:
+        initial = assert_observed(process, prefix + "replay_up", 1)
+        started = float(prom_query(f"timestamp({JOB})")[0]["value"][1])
+        assert_observed(process, prefix + "pending_bytes", 0)
+        assert_observed(process, prefix + "last_checkpoint_timestamp_seconds", 0)
+        journal.write_bytes(record)
+        backlog = assert_observed(process, prefix + "pending_bytes", len(record))
+        assert_observed(process, prefix + "retained_bytes", len(record))
+        with journal.open("ab") as stream:
+            stream.write(b"\n")
+        checkpoint, = wait_for_query(process, prefix + "last_checkpoint_timestamp_seconds",
+                                     lambda rows: len(rows) == 1 and int(rows[0]["value"][1]) > 0)
+        drained = assert_observed(process, prefix + "pending_bytes", 0)
+        assert_observed(process, prefix + "retained_bytes", len(record) + 1)
+        try:
+            journal.chmod(0o600)
+            degraded = assert_observed(process, prefix + "replay_up", 0)
+            assert_observed(process, JOB, 1)
+            assert_observed(process, prefix + "pending_bytes", 0)
+            assert_observed(process, prefix + "retained_bytes", 0)
+            assert_observed(process, prefix + "last_checkpoint_timestamp_seconds", int(checkpoint["value"][1]))
+        finally:
+            journal.chmod(0o640)
+        recovered = assert_observed(process, prefix + "replay_up", 1)
+        assert_observed(process, prefix + "retained_bytes", len(record) + 1)
+        assert_observed(process, JOB, 1)
+        assert initial[0] < backlog[0] < drained[0] < degraded[0] < recovered[0]
+        finished = float(prom_query(f"timestamp({JOB})")[0]["value"][1])
+        series, = prom_query(f"{JOB}[1m]")
+        samples = [sample for sample in series["values"] if started <= sample[0] <= finished]
+        assert len(samples) >= 4 and all(sample[1] == "1" for sample in samples), samples
+        assert unit_identity(spool_unit) == producer and unit_identity(api_unit) == api
+
+    (out / "scrape.json").write_text(json.dumps({
+        "initial": initial, "backlog": backlog, "drained": drained,
+        "checkpoint": checkpoint["value"], "degraded": degraded, "recovered": recovered,
+        "scrape_up_samples": samples,
+        "producer_uid": producer[0], "api_uid": api[0],
+    }, indent=2) + "\n")
+
+
+def exercise(prometheus_bin, work, out, spool_unit, api_unit):
+    admission = Path("/run") / f"{spool_unit.removesuffix('.service')}-admission"
+    node = wait_file(admission / "admission.json")
+    abrupt = os.environ.get("LUMINOR_LAB_CDR_ABRUPT") == "1"
+    producer = unit_identity(spool_unit)
+    api = unit_identity(api_unit)
+    assert producer[0] != api[0] and producer[0] != 0 and api[0] != 0, (producer, api)
+    assert producer[1] in api[2], (producer, api)
+    as_identity(*api, admission / "events.sock", "check-private")
+    with scrape_config(prometheus_bin, work, out) as process:
         initial = assert_observed(process, JOB, 1)
         assert_observed(process, SERIES, 0)
         as_identity(*producer, admission / "events.sock", "send", json.dumps(node))
@@ -139,4 +190,8 @@ if __name__ == "__main__":
 
         signal.signal(signal.SIGTERM, terminate)
         signal.signal(signal.SIGHUP, terminate)
-        exercise(*(Path(value) for value in sys.argv[2:5]), *sys.argv[5:])
+        paths = tuple(Path(value) for value in sys.argv[2:5])
+        if sys.argv[1] == "journal":
+            exercise_journal(*paths, *sys.argv[5:7], Path(sys.argv[7]))
+        else:
+            exercise(*paths, *sys.argv[5:])
