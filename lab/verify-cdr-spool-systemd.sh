@@ -16,8 +16,11 @@ ns=cdr-lab-$id
 spool=$ns-spool
 api=$ns-api
 group=$ns
+evi_group=$ns-evi
+evi_mode=${LUMINOR_LAB_CDR_EVI:-0}
+[[ $evi_mode == 0 || $evi_mode == 1 ]]
 units=/run/systemd/system
-created_group= created_ns= started_pg=
+created_group= created_evi_group= created_ns= started_pg=
 cleanup() {
     local result=$?
     set +e
@@ -46,8 +49,9 @@ cleanup() {
         [[ -z $(ip netns pids "$ns") ]] || result=1
         ip netns del "$ns" || result=1
     fi
+    if [[ $created_evi_group ]]; then groupdel "$evi_group" || result=1; fi
     if [[ $created_group ]]; then groupdel "$group" || result=1; fi
-    for dir in "/run/$spool-admission" "/run/$spool-metrics"; do
+    for dir in "/run/$spool-admission" "/run/$spool-metrics" "/run/$spool-evi"; do
         [[ ! -e $dir ]] || result=1
     done
     if [[ -d "/var/lib/private/$spool" ]]; then rm -rf -- "/var/lib/private/$spool"; fi
@@ -62,6 +66,10 @@ trap 'exit 143' TERM
 chmod 0755 "$work"
 groupadd --system "$group"
 created_group=1
+if [[ $evi_mode == 1 ]]; then
+    groupadd --system "$evi_group"
+    created_evi_group=1
+fi
 ip netns add "$ns"
 created_ns=1
 ip -n "$ns" link set lo up
@@ -84,6 +92,7 @@ CREATE ROLE cdr_lab_api LOGIN;
 GRANT USAGE ON SCHEMA luminor TO cdr_lab_writer, cdr_lab_api;
 GRANT SELECT ON luminor.cdr_event TO cdr_lab_writer;
 GRANT SELECT, INSERT ON luminor.commercial_session, luminor.cdr_milestone TO cdr_lab_writer;
+GRANT UPDATE (observed_us, sip_response, producer_sequence) ON luminor.cdr_milestone TO cdr_lab_writer;
 SQL
 writer_password=$(openssl rand -hex 24)
 printf "ALTER ROLE cdr_lab_writer PASSWORD '%s';\n" "$writer_password" |
@@ -114,8 +123,28 @@ sed -e '/^Wants=/d' -e '/^After=/d' \
     -e "/^\[Service\]/a Environment=LUMINOR_SBC_CDR_METRICS_SOCKET=/run/$spool-metrics/metrics.sock" \
     -e "/^\[Service\]/a LoadCredential=cdr_metrics_token:$work/cdr-token" \
     "$repo/infrastructure/systemd/luminor-sbc-api.service" >"$units/$api.service"
+if [[ $evi_mode == 1 ]]; then
+    evi_uid=$(id -u opensips)
+    evi_gid=$(getent group "$evi_group" | cut -d: -f3)
+    [[ $evi_uid =~ ^[0-9]+$ && $evi_gid =~ ^[0-9]+$ ]]
+    evi_socket=/run/$spool-evi/events.sock
+    sed -i -e "/^RuntimeDirectory=/s|$| $spool-evi|" \
+        -e "/^\[Service\]/a SupplementaryGroups=$evi_group" \
+        -e "/^ExecStart=/s|$| --evi-socket $evi_socket --evi-uid $evi_uid --evi-gid $evi_gid|" \
+        "$units/$spool.service"
+    in_ns "$pg/psql" -Xq -v ON_ERROR_STOP=1 -c 'GRANT INSERT ON luminor.cdr_event TO cdr_lab_writer'
+fi
 systemctl daemon-reload
 systemctl start "$spool.service" "$api.service"
+if [[ $evi_mode == 1 ]]; then
+    for _ in {1..50}; do
+        [[ ! -S $evi_socket ]] || break
+        sleep .1
+    done
+    [[ -S $evi_socket ]]
+    in_ns bash "$repo/lab/run-cdr-evi-in-lab.sh" "$work" "$evi_socket" "$evi_group" "$out"
+    exit
+fi
 in_ns python3 "$work/check-cdr-spool-systemd.py" exercise "$prometheus_bin" "$work" "$out" "$spool.service" "$api.service"
 for _ in {1..20}; do
     count=$(in_ns "$pg/psql" -XAtq -c 'SELECT count(*) FROM luminor.cdr_event')
