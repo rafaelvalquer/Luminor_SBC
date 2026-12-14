@@ -31,6 +31,8 @@ type savedHealthComponent struct {
 type healthCheckpoint struct {
 	Version          int                    `json:"version"`
 	BootID           string                 `json:"boot_id,omitempty"`
+	LastKnownBootID  string                 `json:"last_known_boot_id,omitempty"`
+	LastKnownBootAt  time.Time              `json:"last_known_boot_at,omitzero"`
 	ObservedAt       time.Time              `json:"observed_at,omitzero"`
 	Components       []savedHealthComponent `json:"components"`
 	History          []HealthEvent          `json:"history"`
@@ -190,9 +192,18 @@ func readHealthBootID() string {
 }
 
 func observeHealth(previous healthCheckpoint, now time.Time, boot string, components []HealthComponent, agentRestarted bool) (healthCheckpoint, bool) {
+	knownBoot, knownBootAt := previous.LastKnownBootID, previous.LastKnownBootAt
+	if knownBoot == "" && previous.BootID != "" {
+		// Older checkpoints only kept the most recent boot observation.
+		knownBoot, knownBootAt = previous.BootID, previous.ObservedAt
+	}
 	next := healthCheckpoint{Version: 1, BootID: boot, ObservedAt: now,
+		LastKnownBootID: knownBoot, LastKnownBootAt: knownBootAt,
 		Components: make([]savedHealthComponent, 0, len(components)),
 		History:    append([]HealthEvent(nil), previous.History...), HistoryTruncated: previous.HistoryTruncated}
+	if boot != "" {
+		next.LastKnownBootID, next.LastKnownBootAt = boot, now
+	}
 	changed := false
 	emit := func(event HealthEvent) {
 		next.History = append(next.History, event)
@@ -207,9 +218,9 @@ func observeHealth(previous healthCheckpoint, now time.Time, boot string, compon
 		}
 		emit(HealthEvent{Kind: "observation_gap", ObservedAt: now, PreviousObservedAt: previous.ObservedAt, Reason: reason})
 	}
-	if previous.BootID != "" && boot != "" && previous.BootID != boot {
+	if knownBoot != "" && boot != "" && knownBoot != boot {
 		gap = true
-		emit(HealthEvent{Kind: "node_restarted", ObservedAt: now, PreviousObservedAt: previous.ObservedAt, Reason: "linux_boot_id_changed"})
+		emit(HealthEvent{Kind: "node_restarted", ObservedAt: now, PreviousObservedAt: knownBootAt, Reason: "linux_boot_id_changed"})
 	}
 	for _, current := range components {
 		var old savedHealthComponent
@@ -225,12 +236,12 @@ func observeHealth(previous healthCheckpoint, now time.Time, boot string, compon
 		if current.Functional != HealthUnknown {
 			nextComponent.LastValidAt = current.ObservedAt
 		}
-		sameBoot := boot != "" && boot == previous.BootID
-		if sameBoot {
+		sameBoot := boot != "" && boot == knownBoot
+		if sameBoot || boot == "" {
 			nextComponent.LastInvocation = old.LastInvocation
 			nextComponent.LastInvocationAt = old.LastInvocationAt
 		}
-		if current.InvocationID != "" {
+		if boot != "" && current.InvocationID != "" {
 			if sameBoot && old.LastInvocation != "" && old.LastInvocation != current.InvocationID {
 				emit(HealthEvent{Kind: "unit_restarted", Unit: current.Unit, ObservedAt: current.ObservedAt,
 					PreviousObservedAt: old.LastInvocationAt, Reason: "systemd_invocation_changed"})
@@ -264,6 +275,9 @@ func (monitor *HealthMonitor) Snapshot(now time.Time) HealthSnapshot {
 	result := HealthSnapshot{BootID: state.BootID, ObservedAt: state.ObservedAt,
 		History: append([]HealthEvent{}, state.History...), HistoryTruncated: state.HistoryTruncated,
 		StorageAvailable: view.persisted, Stale: stale}
+	if stale {
+		result.BootID = ""
+	}
 	result.Components = make([]HealthComponent, 0, 2)
 	if len(state.Components) == 0 {
 		for _, unit := range []string{SignalingUnit, MediaUnit} {

@@ -128,3 +128,55 @@ func TestHealthCheckpointRejectsSymbolicLink(t *testing.T) {
 		t.Fatal("symbolic checkpoint accepted")
 	}
 }
+
+func TestHealthRestartSurvivesMissingBootObservation(t *testing.T) {
+	started := time.Date(2026, 12, 14, 20, 0, 0, 0, time.UTC)
+	for _, scenario := range []struct {
+		name, recoveredBoot, event, reason string
+	}{
+		{"same boot", "boot-a", "unit_restarted", "systemd_invocation_changed"},
+		{"new boot", "boot-b", "node_restarted", "linux_boot_id_changed"},
+	} {
+		t.Run(scenario.name, func(t *testing.T) {
+			path := t.TempDir()
+			if err := os.Chmod(path, 0700); err != nil {
+				t.Fatal(err)
+			}
+			monitor, err := OpenHealthMonitor(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer monitor.Close()
+
+			initial, _ := observeHealth(healthCheckpoint{}, started, "boot-a", testEngineHealth(started, "first"), false)
+			missingAt := started.Add(healthInterval)
+			missing, changed := observeHealth(initial, missingAt, "", testEngineHealth(missingAt, "unattributed"), false)
+			if changed || missing.BootID != "" || missing.LastKnownBootID != "boot-a" ||
+				missing.Components[0].LastInvocation != "first" || !missing.LastKnownBootAt.Equal(started) {
+				t.Fatalf("unattributed observation altered known boot or invocation: %+v", missing)
+			}
+			if err := monitor.save(missing); err != nil {
+				t.Fatal(err)
+			}
+			loaded, err := loadHealthCheckpoint(monitor.root)
+			if err != nil {
+				t.Fatal(err)
+			}
+			monitor.view.Store(&healthView{checkpoint: loaded, sampled: true, persisted: true})
+			if reported := monitor.Snapshot(missingAt); reported.BootID != "" {
+				t.Fatalf("last known boot was reported as current: %+v", reported)
+			}
+			recoveredAt := missingAt.Add(healthInterval)
+			recovered, changed := observeHealth(loaded, recoveredAt, scenario.recoveredBoot,
+				testEngineHealth(recoveredAt, "second"), false)
+			if !changed || len(recovered.History) != len(initial.History)+1 {
+				t.Fatalf("missing or duplicate restart: %+v", recovered.History)
+			}
+			event := recovered.History[len(recovered.History)-1]
+			if event.Kind != scenario.event || event.Reason != scenario.reason ||
+				!event.PreviousObservedAt.Equal(started) || !event.ObservedAt.Equal(recoveredAt) {
+				t.Fatalf("wrong restart evidence after unavailable boot: %+v", event)
+			}
+		})
+	}
+}
