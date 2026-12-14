@@ -9,8 +9,9 @@ import time
 sip = runpy.run_path(str(Path(__file__).with_name("check-p2-deferred-reinvite-sip.py")))
 leg = sip["Leg"]
 expect = sip["expect"]
+scenario = sys.argv[1]
 
-if sys.argv[1] == "bye-481":
+if scenario == "bye-481":
     for index in (0, 1):
         with ExitStack() as stack:
             call = sip["Call"](stack)
@@ -32,20 +33,48 @@ with ExitStack() as stack:
     caller, primary = [leg(stack, side) for side in range(2)]
     seq, branch = caller.send_request("INVITE", body=caller.sdp("sendrecv"))
     first = sip["forwarded_invite"](caller, primary)
-    if sys.argv[1] == "no-200":
-        primary.send_reply(first, "486 Busy Here")
+    if scenario == "timeout-cancel":
+        primary.send_reply(first, "180 Ringing")
+        provisional = expect(caller.sip, "SIP/2.0", cseq=f"{seq} INVITE", status=180)
+        caller.destination = provisional.fields["to"]
+        caller.send_request("CANCEL", cseq=seq, branch=branch)
+        cancel = expect(primary.sip, "CANCEL", cseq=first.fields["cseq"].replace("INVITE", "CANCEL"))
+        primary.send_reply(cancel, "200 OK")
+        primary.send_reply(first, "487 Request Terminated")
         expect(primary.sip, "ACK", cseq=first.fields["cseq"].replace("INVITE", "ACK"))
-        response = expect(caller.sip, "SIP/2.0", cseq=f"{seq} INVITE", status=486)
+        expect(caller.sip, "SIP/2.0", cseq=f"{seq} CANCEL", status=200)
+        expect(caller.sip, "SIP/2.0", cseq=f"{seq} INVITE", status=487)
+        caller.send_request("ACK", cseq=seq, branch=branch)
+        print(json.dumps({"cancel": 200, "final": 487}))
+    elif scenario == "timeout-direct":
+        response = expect(caller.sip, "SIP/2.0", cseq=f"{seq} INVITE", status=408)
         caller.destination = response.fields["to"]
         caller.send_request("ACK", cseq=seq, branch=branch)
-        print(json.dumps({"primary": 486, "final": 486}))
+        print(json.dumps({"primary": "silent", "final": 408}))
+    elif scenario in ("no-200", "remote-408"):
+        reply = "486 Busy Here" if scenario == "no-200" else "408 Request Timeout"
+        status = int(reply[:3])
+        primary.send_reply(first, reply)
+        expect(primary.sip, "ACK", cseq=first.fields["cseq"].replace("INVITE", "ACK"))
+        response = expect(caller.sip, "SIP/2.0", cseq=f"{seq} INVITE", status=status)
+        caller.destination = response.fields["to"]
+        caller.send_request("ACK", cseq=seq, branch=branch)
+        print(json.dumps({"primary": status, "final": status}))
     else:
         leg.__init__.__globals__["ENDPOINTS"] = (caller.address, "192.168.56.31")
         alternate = leg(stack, 1)
-        primary.send_reply(first, "503 Service Unavailable")
-        expect(primary.sip, "ACK", cseq=first.fields["cseq"].replace("INVITE", "ACK"))
+        timeout = scenario in ("timeout-failover", "timeout-exhausted")
+        if not timeout:
+            primary.send_reply(first, "503 Service Unavailable")
+            expect(primary.sip, "ACK", cseq=first.fields["cseq"].replace("INVITE", "ACK"))
         second = sip["forwarded_invite"](caller, alternate)
-        if sys.argv[1] == "failover-exhausted":
+        if scenario == "timeout-exhausted":
+            response = expect(caller.sip, "SIP/2.0", cseq=f"{seq} INVITE", status=408)
+            caller.destination = response.fields["to"]
+            caller.send_request("ACK", cseq=seq, branch=branch)
+            print(json.dumps({"primary": "silent", "alternate": "silent", "final": 408}))
+            sys.exit(0)
+        if scenario == "failover-exhausted":
             alternate.send_reply(second, "480 Temporarily Unavailable")
             expect(alternate.sip, "ACK", cseq=second.fields["cseq"].replace("INVITE", "ACK"))
             response = expect(caller.sip, "SIP/2.0", cseq=f"{seq} INVITE", status=480)
@@ -67,4 +96,4 @@ with ExitStack() as stack:
         bye = expect(alternate.sip, "BYE", call_id=alternate.call_id)
         alternate.send_reply(bye, "200 OK")
         expect(caller.sip, "SIP/2.0", cseq=f"{bye_seq} BYE", status=200)
-        print(json.dumps({"primary": 503, "alternate": 200, "bye": 200}))
+        print(json.dumps({"primary": "silent" if timeout else 503, "alternate": 200, "bye": 200}))

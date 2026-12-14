@@ -52,7 +52,7 @@ for _ in {1..40}; do
 done
 ss -Hlun 'sport = :5060' | grep -Fq '192.168.56.20:5060'
 case $scenario in
-    no-200|failover|failover-exhausted|bye-481)
+    no-200|failover|failover-exhausted|bye-481|timeout-direct|timeout-failover|timeout-exhausted|timeout-cancel|remote-408)
         tcpdump --immediate-mode -ni lo -U -w "$out/call.pcap" 'udp port 5060' >"$out/tcpdump.log" 2>&1 &
         capture=$!
         sleep .2

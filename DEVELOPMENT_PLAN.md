@@ -336,9 +336,26 @@ QG1/QG2/QG9 tiveram revisão do contrato, da ordenação de persistência e da c
 
 No contêiner offline, o B2BUA encaminhou BYE com `481` nas duas direções e encerrou as sessões RTP. Antes da correção, cada CDR guardava quatro eventos, sem fim comercial. Depois, os dois guardaram cinco eventos e causa 481. A Lightsail repetiu a prova em `~/luminor-lab/packages/p7-cdr-bye-481-6759b6e`, com dez eventos, duas sessões, cursor no fim do journal e zero sessões NG. O SHA-256 de `bye-481/verified/cdr.json` foi `35a6eeb881a2fb0edccaf20549a6b7eaaede881157f8016350978dfd1be91549`. Os controles de atendimento normal e failover passaram. Os três snapshots conferiram e o Alpha respondeu HTTP 200.
 
-No controle com UAS silencioso e timer reduzido para 2 s, o originador recebeu `408` sintetizado pelo TM em rota direta. O journal guardou os inícios da sessão e da primeira tentativa. Uma sonda nativa confirmou que o TM 3.6.10 chama a rota de falha da transação UAC local. O próximo candidato deve usar a identificação nativa da resposta interna para distingui-la de um 408 recebido pela rede e preservar a decisão de retry no B2BUA. Cobrir silêncio direto, timeout seguido de sucesso, esgotamento e concorrência com CANCEL antes de publicar a correção.
+No controle com UAS silencioso e timer reduzido para 2 s, o originador recebeu `408` sintetizado pelo TM em rota direta. O journal guardou os inícios da sessão e da primeira tentativa. Uma sonda nativa confirmou que o TM 3.6.10 chama a rota de falha da transação UAC local. O próximo candidato deve usar a identificação nativa da resposta interna para distingui-la de um 408 recebido pela rede e preservar a decisão de retry no B2BUA.
 
-Validar depois limites, rotação, rollback e métricas de atraso do journal antes da operação persistente. SIP Ladder, Call Inspector, QoS e exportação seguem no backlog da fase. [Módulo event_flatstore](https://docs.opensips.org/manual/3-6/modules/event_flatstore/)
+O incremento seguinte armou a rota de falha somente nos INVITEs iniciais gerados pelo B2BUA. O `t_local_replied("last")` filtra o 408 interno do TM e a mesma chave transacional impede duplicação. Cada tentativa recebe seu código final. A decisão comercial em uma rota com retry continua no B2BUA. O journal de diagnóstico mantém o socket de recepção quando há resposta de rede. O PostgreSQL preserva o código SIP e a identidade da tentativa.
+
+Na Lightsail, a rodada de `~/luminor-lab/packages/p7-cdr-timeout-96d8b81-v3` passou os sete cenários. As tentativas iniciais com timer de 1 s foram recusadas pelo TM da VM. A rodada final usou o mínimo aceito de 2 s. O SHA-256 de `source.tar` foi `be95791a5fa412c35df35f759d0ec7beff8c64b6afde3193c435f6cb5ad19140`. Snapshots conferiram, a fila foi liberada e o Alpha respondeu HTTP 200.
+
+| Cenário | Resultado no PostgreSQL | SHA-256 de `verified/cdr.json` |
+| --- | --- | --- |
+| `timeout-direct` | Quatro eventos, causa 408 na sessão e na tentativa | `574cc31fa8ae676d9f059869984d51564698ee8244042f7112b5365a16ab3c5f` |
+| `remote-408` | Quatro eventos, 408 do destino registrado uma vez por escopo | `505621659fb07a7cd7281b1eb5b4390b026729688d81357e0d24ff9c8eb28f1c` |
+| `timeout-failover` | Sete eventos, tentativas 408 e 200, sessão atendida e fim 200 | `7124a8c0c3cdedf9cb2245f7fb01e2973add1aad02be4408328f2fb3d5942deb` |
+| `timeout-exhausted` | Seis eventos, duas tentativas 408 e fim comercial 408 | `610bc5aefc123ed92ec08b0a23ab72af2636a92199f92db3b04c249f03b23bdc` |
+| `timeout-cancel` | Quatro eventos, CANCEL 200 e causa 487 na sessão e na tentativa | `fa4bd9127473b95095c1e92f88879fd38fd69b034469d24195229264f4f639fa` |
+| `bye-481` | Duas sessões e dez eventos, fim 481 nos dois sentidos | `3cd89b0cd1d9567e7ad7bde5e085dc5ff5220d64131693899350ac886a0fb302` |
+| `recover` | Cinco eventos recuperados, cinco únicos após reinício | `5f2676dc98b193bd50fbf08267cf8c2fddef6aafed7868a717ce373f99be737b` |
+
+QG3/QG5/QG8 incluíram também seis controles offline, retransmissões e re-INVITEs da suíte anterior e uma amostra de 14 chamadas com resposta 486 agendada entre 1,85 s e 2,15 s, próxima ao timer de 2 s. O SIP retornou sete 408 locais e sete 486 remotos. Em cada chamada, tanto a causa comercial quanto o código da tentativa coincidiram com o SIP. A revisão QG10 identificou que o observador de rede ainda pode entrar antes de o TM fechar a decisão do timer. Falta forçar a ordem exata dos callbacks para provar que a causa do CDR sempre coincide com a vencedora. A habilitação persistente do journal permanece pendente de retenção, rotação segura e medição de I/O.
+
+
+Próximo passo: verificar a ordem exata dos callbacks como controle adicional. Validar o suporte de reabertura da versão instalada, limites, rotação, rollback e métricas de atraso do journal antes da operação persistente. SIP Ladder, Call Inspector, QoS e exportação seguem no backlog da fase. [Módulo event_flatstore](https://docs.opensips.org/manual/3-6/modules/event_flatstore/)
 
 ## Adaptive Media Engine
 

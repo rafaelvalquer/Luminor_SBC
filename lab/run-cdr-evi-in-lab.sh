@@ -16,9 +16,9 @@ generation=$(openssl rand -hex 16)
 scenario=${LUMINOR_LAB_CDR_SCENARIO:-success}
 case $scenario in
     success|bye-481) expected_events=10; expected_sessions=2 ;;
-    no-200) expected_events=4; expected_sessions=1 ;;
-    failover) expected_events=7; expected_sessions=1 ;;
-    failover-exhausted) expected_events=6; expected_sessions=1 ;;
+    no-200|timeout-direct|timeout-cancel|remote-408) expected_events=4; expected_sessions=1 ;;
+    failover|timeout-failover) expected_events=7; expected_sessions=1 ;;
+    failover-exhausted|timeout-exhausted) expected_events=6; expected_sessions=1 ;;
     missing-socket) socket="$work/missing-evi.sock"; expected_events=0; expected_sessions=0 ;;
     recover) socket="$work/missing-evi.sock"; expected_events=5; expected_sessions=1 ;;
     *) exit 2 ;;
@@ -31,14 +31,15 @@ from pathlib import Path
 profile = json.loads(Path(sys.argv[1]).read_text())
 # Both synthetic DIDs use one egress, with distinct dialog identities.
 profile["routes"][1]["outbound"] = "operator_a"
-if sys.argv[3] in ("failover", "failover-exhausted"):
+scenario = sys.argv[3]
+if scenario in ("failover", "failover-exhausted", "timeout-failover", "timeout-exhausted"):
     profile["route_groups"] = {"operators": {
         "strategy": "least_cost", "currency": "BRL",
         "members": [
             {"trunk": "operator_a", "priority": 1, "cost_micros_per_minute": 10},
             {"trunk": "operator_b", "priority": 2, "cost_micros_per_minute": 20},
         ],
-        "failover": {"retries": 1, "responses": [503]},
+        "failover": {"retries": 1, "responses": [408 if scenario.startswith("timeout-") else 503]},
     }}
     profile["routes"][0] = {"inbound": "pbx", "number": "7000", "route_group": "operators"}
 Path(sys.argv[2]).write_text(json.dumps(profile))
@@ -59,6 +60,9 @@ done
 test -L "$modules/rtp_relay.so"
 sha256sum "$modules/"{b2b_logic,b2b_entities,rtp_relay,rtpengine,event_datagram,event_flatstore}.so >"$out/opensips-modules.sha256"
 sed -i "1i mpath=\"$modules/\"" "$work/opensips-evi.cfg"
+if [[ $scenario == timeout-* ]]; then
+    sed -i '/^loadmodule "tm.so"/a modparam("tm", "fr_timeout", 2)' "$work/opensips-evi.cfg"
+fi
 chmod 0644 "$work/opensips-evi.cfg"
 if [[ $scenario == recover ]]; then
     [[ $spool_unit == cdr-lab-*-spool.service ]]
@@ -110,9 +114,12 @@ for digest, rows in groupby(report["milestones"], key=lambda item: item["logical
     attempts = [row for row in records if row["attempt"] > 0]
     projected = lambda rows: [(row["phase"], row["producer_sequence"], row["sip_response"]) for row in rows]
     expected = [("cdr.started", 1, None)]
-    if scenario in ("no-200", "failover-exhausted"):
-        final_status = 486 if scenario == "no-200" else 480
-        expected += [("cdr.ended", 3, final_status)]
+    final_rejections = {
+        "no-200": 486, "failover-exhausted": 480,
+        "timeout-direct": 408, "timeout-exhausted": 408, "remote-408": 408, "timeout-cancel": 487,
+    }
+    if scenario in final_rejections:
+        expected += [("cdr.ended", 3, final_rejections[scenario])]
     else:
         bye_status = 481 if scenario == "bye-481" else 200
         expected += [("cdr.answered", 2, 200), ("cdr.ended", 3, bye_status)]
@@ -121,6 +128,11 @@ for digest, rows in groupby(report["milestones"], key=lambda item: item["logical
         "no-200": (486,),
         "failover": (503, 200),
         "failover-exhausted": (503, 480),
+        "timeout-direct": (408,),
+        "timeout-cancel": (487,),
+        "remote-408": (408,),
+        "timeout-failover": (408, 200),
+        "timeout-exhausted": (408, 408),
     }.get(scenario, (200,))
     assert all(row["leg"] == "egress" for row in attempts)
     assert projected(attempts) == [
