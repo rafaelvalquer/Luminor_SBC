@@ -19,6 +19,7 @@ import (
 const cdrMetricsMaxBytes = 8 << 10
 const cdrAdmissionMetric = "luminor_sbc_cdr_admission_total"
 const cdrSpoolMetricPrefix = "luminor_sbc_cdr_spool_"
+const cdrJournalMetricPrefix = "luminor_sbc_cdr_journal_"
 
 var cdrAdmissionResults = [...]string{"rejected", "receive_error", "queue_full", "persist_error", "ack_sent", "ack_error"}
 
@@ -27,6 +28,13 @@ var cdrSpoolGauges = [...]struct{ name, help string }{
 	{"pending_bytes", "Logical bytes in published records pending replay."},
 	{"limit_events", "Configured limit for pending records."},
 	{"limit_bytes", "Configured logical byte limit for pending records."},
+}
+
+var cdrJournalGauges = [...]struct{ name, help string }{
+	{"pending_bytes", "Bytes in journal segments pending a replay checkpoint."},
+	{"retained_bytes", "Logical bytes in the active and sealed journal segments."},
+	{"replay_up", "Whether the most recent journal replay pass succeeded."},
+	{"last_checkpoint_timestamp_seconds", "Unix timestamp of the latest journal checkpoint saved by this process, or zero."},
 }
 
 type cdrMetricsScraper struct {
@@ -92,7 +100,8 @@ func readCDRMetrics(ctx context.Context, client *http.Client) (map[string]uint64
 	if err != nil || len(body) > cdrMetricsMaxBytes {
 		return nil, errors.New("invalid CDR metrics response size")
 	}
-	values := make(map[string]uint64, len(cdrAdmissionResults)+len(cdrSpoolGauges))
+	baseCount := len(cdrAdmissionResults) + len(cdrSpoolGauges)
+	values := make(map[string]uint64, baseCount+len(cdrJournalGauges))
 	for _, line := range strings.Split(string(body), "\n") {
 		if line == "" || strings.HasPrefix(line, "#") {
 			continue
@@ -114,14 +123,27 @@ func readCDRMetrics(ctx context.Context, client *http.Client) (map[string]uint64
 			return nil, errors.New("incomplete CDR spool metrics")
 		}
 	}
-	if len(values) != len(cdrAdmissionResults)+len(cdrSpoolGauges) {
-		return nil, errors.New("unexpected CDR metric")
-	}
 	for _, unit := range []string{"events", "bytes"} {
 		limit := values[cdrSpoolMetricPrefix+"limit_"+unit]
 		if limit == 0 || limit > math.MaxInt64 || values[cdrSpoolMetricPrefix+"pending_"+unit] > limit {
 			return nil, errors.New("inconsistent CDR spool limits")
 		}
+	}
+	switch len(values) {
+	case baseCount:
+		// Spool versions without journal metrics still provide the base snapshot.
+	case baseCount + len(cdrJournalGauges):
+		for _, gauge := range cdrJournalGauges {
+			if _, ok := values[cdrJournalMetricPrefix+gauge.name]; !ok {
+				return nil, errors.New("incomplete CDR journal metrics")
+			}
+		}
+		up := values[cdrJournalMetricPrefix+"replay_up"]
+		if up > 1 || (up == 1 && values[cdrJournalMetricPrefix+"pending_bytes"] > values[cdrJournalMetricPrefix+"retained_bytes"]) {
+			return nil, errors.New("inconsistent CDR journal metrics")
+		}
+	default:
+		return nil, errors.New("unexpected CDR metric")
 	}
 	return values, nil
 }
@@ -142,5 +164,11 @@ func (scraper cdrMetricsScraper) ServeHTTP(w http.ResponseWriter, r *http.Reques
 	for _, gauge := range cdrSpoolGauges {
 		name := cdrSpoolMetricPrefix + gauge.name
 		_, _ = fmt.Fprintf(w, "# HELP %s %s\n# TYPE %s gauge\n%s %d\n", name, gauge.help, name, name, values[name])
+	}
+	for _, gauge := range cdrJournalGauges {
+		name := cdrJournalMetricPrefix + gauge.name
+		if value, ok := values[name]; ok {
+			_, _ = fmt.Fprintf(w, "# HELP %s %s\n# TYPE %s gauge\n%s %d\n", name, gauge.help, name, name, value)
+		}
 	}
 }

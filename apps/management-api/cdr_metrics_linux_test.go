@@ -29,6 +29,11 @@ const testCDRMetrics = "# TYPE luminor_sbc_cdr_admission_total counter\n" +
 	"luminor_sbc_cdr_spool_limit_events 1\n" +
 	"luminor_sbc_cdr_spool_limit_bytes 8192\n"
 
+const testCDRJournalMetrics = "luminor_sbc_cdr_journal_pending_bytes 64\n" +
+	"luminor_sbc_cdr_journal_retained_bytes 128\n" +
+	"luminor_sbc_cdr_journal_replay_up 1\n" +
+	"luminor_sbc_cdr_journal_last_checkpoint_timestamp_seconds 1728000000\n"
+
 func TestCDRMetricsSocketAuthorizationAndSnapshot(t *testing.T) {
 	dir := t.TempDir()
 	if err := os.Chmod(dir, 0700); err != nil {
@@ -122,6 +127,24 @@ func TestCDRMetricsSocketAuthorizationAndSnapshot(t *testing.T) {
 	if strings.Contains(response.Body.String(), "sensitive metadata") || badRequest.Load() {
 		t.Fatal("private metadata crossed the bridge")
 	}
+	if strings.Contains(response.Body.String(), cdrJournalMetricPrefix) {
+		t.Fatal("legacy spool snapshot was expanded with synthetic journal metrics")
+	}
+	journalDown := strings.NewReplacer("pending_bytes 64", "pending_bytes 0",
+		"retained_bytes 128", "retained_bytes 0", "replay_up 1", "replay_up 0").Replace(testCDRJournalMetrics)
+	for _, snapshot := range []string{testCDRJournalMetrics, journalDown} {
+		payload.Store(testCDRMetrics + snapshot)
+		response := get(route, token)
+		if response.Code != http.StatusOK {
+			t.Fatalf("valid journal snapshot returned HTTP %d", response.Code)
+		}
+		for _, sample := range strings.Split(strings.TrimSpace(snapshot), "\n") {
+			name, _, _ := strings.Cut(sample, " ")
+			if !strings.Contains(response.Body.String(), "# TYPE "+name+" gauge\n"+sample+"\n") {
+				t.Fatalf("missing journal gauge %q", sample)
+			}
+		}
+	}
 
 	assertUnavailable := func(detail string) {
 		t.Helper()
@@ -140,6 +163,11 @@ func TestCDRMetricsSocketAuthorizationAndSnapshot(t *testing.T) {
 		strings.Replace(testCDRMetrics, "pending_events 1", "pending_events 2", 1),
 		strings.Replace(testCDRMetrics, "limit_bytes 8192", "limit_bytes 9223372036854775808", 1),
 		testCDRMetrics + "#" + strings.Repeat("a", cdrMetricsMaxBytes),
+		testCDRMetrics + "luminor_sbc_cdr_journal_replay_up 1\n",
+		testCDRMetrics + strings.Replace(testCDRJournalMetrics, "replay_up 1", "replay_up 2", 1),
+		testCDRMetrics + strings.Replace(testCDRJournalMetrics, "retained_bytes 128", "retained_bytes 63", 1),
+		testCDRMetrics + strings.Replace(testCDRJournalMetrics, "pending_bytes 64", "pending_bytes{source=\"sealed\"} 64", 1),
+		testCDRMetrics + testCDRJournalMetrics + "luminor_sbc_cdr_journal_replay_up 0\n",
 	} {
 		payload.Store(bad)
 		assertUnavailable("invalid snapshot")
