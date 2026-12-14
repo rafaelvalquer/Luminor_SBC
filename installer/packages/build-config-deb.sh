@@ -64,6 +64,7 @@ for module in routing_numbers_v2.py routing_plan_v2.py routing_v2_egress_policie
     install -Dm0644 "$root/engines/opensips/$module" "$compiler/$module"
 done
 install -Dm0644 "$root/engines/opensips/templates/p0.cfg" "$compiler/templates/p0.cfg"
+install -Dm0644 "$root/engines/opensips/templates/cdr-events.cfg" "$compiler/templates/cdr-events.cfg"
 install -Dm0644 "$root/lab/rtpengine_ng.py" "$stage/usr/lib/luminor/sbc/rtpengine_ng.py"
 install -Dm0644 "$root/installer/rtpengine-runtime.py" "$stage/usr/lib/luminor/sbc/rtpengine-runtime.py"
 install -Dm0644 "$root/installer/rtpengine_rc2.py" "$stage/usr/lib/luminor/sbc/rtpengine_rc2.py"

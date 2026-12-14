@@ -2442,6 +2442,32 @@ route[luminor_rc2_set] {
     return config
 
 
+def enable_cdr_events(config, socket, node, generation):
+    if (not re.fullmatch(r"/(?:[A-Za-z0-9_.-]+/)*[A-Za-z0-9_.-]+", socket)
+            or any(part in (".", "..") for part in socket.split("/")) or len(socket) > 107):
+        raise ValueError("CDR socket requires an absolute local Unix socket path of at most 107 bytes")
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,63}", node):
+        raise ValueError("CDR node requires a stable ASCII identifier of at most 64 bytes")
+    if not re.fullmatch(r"[0-9a-f]{32}", generation):
+        raise ValueError("CDR generation seed requires 32 lowercase hexadecimal characters")
+    modules = [f'loadmodule "{name}.so"' for name in ("cfgutils", "cachedb_local", "event_datagram")]
+    additions = [line for line in modules if line not in config.splitlines()]
+    additions.append('modparam("cachedb_local", "cachedb_url", "local://")')
+    additions.append('modparam("cfgutils", "shvset", "cdr_generation=s:unset")')
+    config = config.replace('modparam("b2b_entities", "db_mode", 0)', "\n".join(additions)
+                            + '\nmodparam("b2b_entities", "db_mode", 0)', 1)
+    marker = "    # END destination policy\n"
+    config = config.replace(marker, marker + "    $b2b_logic.ctx(cdr_origin) = $(ci{s.sha256});\n", 1)
+    local = "local_route {\n"
+    observe = "    route(luminor_cdr_local);\n"
+    if local in config:
+        config = config.replace(local, local + observe, 1)
+    else:
+        config += "\n" + local + observe + "}\n"
+    routes = TEMPLATE.with_name("cdr-events.cfg").read_text(encoding="utf-8")
+    return config + routes.replace("@SOCKET@", socket).replace("@NODE@", node).replace("@SEED@", generation)
+
+
 def compile_profile(profile, config, *, rc2_affinity=False, engine_session_limits=None):
     if engine_session_limits is None:
         engine_session_limits = {}
@@ -2952,6 +2978,9 @@ def main():
     mode.add_argument("--simulate-headers", nargs=2, metavar=("INBOUND", "SIP_FILE"), help="preview initial INVITE header rules")
     mode.add_argument("--simulate-response-headers", nargs=3, metavar=("INBOUND", "NUMBER", "SIP_FILE"),
                       help="preview header rules on an initial INVITE response")
+    parser.add_argument("--cdr-socket", help="emit CDR milestones to this private Unix datagram socket")
+    parser.add_argument("--cdr-node", help="stable node identifier for the local CDR receiver")
+    parser.add_argument("--cdr-generation", help="128-bit hexadecimal seed for the per-start CDR generation")
     parser.add_argument("--register", action="store_true", help="enable the local P1 registrant database")
     rc2_mode = parser.add_mutually_exclusive_group()
     rc2_mode.add_argument("--rc2-affinity", action="store_true", help="enable fixed local RC.2 RTPengine sets for lab output")
@@ -2962,6 +2991,9 @@ def main():
     parser.add_argument("--call-id", help="inbound SIP Call-ID for weighted simulations")
     parser.add_argument("--caller-number", help="original caller for V2 response header preview")
     args = parser.parse_args()
+    cdr = (args.cdr_socket, args.cdr_node, args.cdr_generation)
+    if any(value is not None for value in cdr) and (not all(cdr) or args.out is None):
+        parser.error("--cdr-socket, --cdr-node and --cdr-generation require one another and --out")
     simulation = args.simulate or args.simulate_v2
     preview = args.simulate_headers or args.simulate_response_headers
     if args.at is not None and not (simulation or preview):
@@ -3042,6 +3074,9 @@ def main():
                 'modparam("b2b_entities", "db_mode", 0)\n',
                 1,
             )
+            check_v2_artifact_size(profile, config)
+        if args.cdr_socket:
+            config = enable_cdr_events(config, *cdr)
             check_v2_artifact_size(profile, config)
         with args.out.open("x", encoding="utf-8", newline="\n") as output:
             output.write(config)
