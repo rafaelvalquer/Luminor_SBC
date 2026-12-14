@@ -23,18 +23,27 @@ const cdrJournalMetricPrefix = "luminor_sbc_cdr_journal_"
 
 var cdrAdmissionResults = [...]string{"rejected", "receive_error", "queue_full", "persist_error", "ack_sent", "ack_error"}
 
-var cdrSpoolGauges = [...]struct{ name, help string }{
+type cdrMetricGauge struct{ name, help string }
+
+var cdrSpoolGauges = [...]cdrMetricGauge{
 	{"pending_events", "Published records pending replay."},
 	{"pending_bytes", "Logical bytes in published records pending replay."},
 	{"limit_events", "Configured limit for pending records."},
 	{"limit_bytes", "Configured logical byte limit for pending records."},
 }
 
-var cdrJournalGauges = [...]struct{ name, help string }{
+var cdrJournalGauges = [...]cdrMetricGauge{
 	{"pending_bytes", "Bytes in journal segments pending a replay checkpoint."},
 	{"retained_bytes", "Logical bytes in the active and sealed journal segments."},
 	{"replay_up", "Whether the latest journal replay pass completed and its byte measurements are fresh."},
 	{"last_checkpoint_timestamp_seconds", "Unix timestamp of the latest journal checkpoint saved by this process, or zero."},
+}
+
+var cdrJournalFilesystemGauges = [...]cdrMetricGauge{
+	{"filesystem_stats_up", "Whether the latest journal filesystem statistics are valid and fresh."},
+	{"filesystem_available_bytes", "Bytes available to unprivileged users on the journal filesystem."},
+	{"filesystem_available_inodes", "Free inodes on the journal filesystem, or zero when inode accounting is unavailable."},
+	{"filesystem_total_inodes", "Total inodes on the journal filesystem, or zero when the filesystem does not report the total."},
 }
 
 type cdrMetricsScraper struct {
@@ -101,7 +110,9 @@ func readCDRMetrics(ctx context.Context, client *http.Client) (map[string]uint64
 		return nil, errors.New("invalid CDR metrics response size")
 	}
 	baseCount := len(cdrAdmissionResults) + len(cdrSpoolGauges)
-	values := make(map[string]uint64, baseCount+len(cdrJournalGauges))
+	journalCount := baseCount + len(cdrJournalGauges)
+	fullCount := journalCount + len(cdrJournalFilesystemGauges)
+	values := make(map[string]uint64, fullCount)
 	for _, line := range strings.Split(string(body), "\n") {
 		if line == "" || strings.HasPrefix(line, "#") {
 			continue
@@ -129,21 +140,34 @@ func readCDRMetrics(ctx context.Context, client *http.Client) (map[string]uint64
 			return nil, errors.New("inconsistent CDR spool limits")
 		}
 	}
-	switch len(values) {
-	case baseCount:
-		// Spool versions without journal metrics still provide the base snapshot.
-	case baseCount + len(cdrJournalGauges):
-		for _, gauge := range cdrJournalGauges {
+	if len(values) == baseCount {
+		return values, nil
+	}
+	if len(values) != journalCount && len(values) != fullCount {
+		return nil, errors.New("unexpected CDR metric")
+	}
+	for _, gauge := range cdrJournalGauges {
+		if _, ok := values[cdrJournalMetricPrefix+gauge.name]; !ok {
+			return nil, errors.New("incomplete CDR journal metrics")
+		}
+	}
+	if values[cdrJournalMetricPrefix+"replay_up"] > 1 ||
+		values[cdrJournalMetricPrefix+"pending_bytes"] > values[cdrJournalMetricPrefix+"retained_bytes"] {
+		return nil, errors.New("inconsistent CDR journal metrics")
+	}
+	if len(values) == fullCount {
+		for _, gauge := range cdrJournalFilesystemGauges {
 			if _, ok := values[cdrJournalMetricPrefix+gauge.name]; !ok {
-				return nil, errors.New("incomplete CDR journal metrics")
+				return nil, errors.New("incomplete CDR journal filesystem metrics")
 			}
 		}
-		up := values[cdrJournalMetricPrefix+"replay_up"]
-		if up > 1 || values[cdrJournalMetricPrefix+"pending_bytes"] > values[cdrJournalMetricPrefix+"retained_bytes"] {
-			return nil, errors.New("inconsistent CDR journal metrics")
+		up := values[cdrJournalMetricPrefix+"filesystem_stats_up"]
+		bytes := values[cdrJournalMetricPrefix+"filesystem_available_bytes"]
+		inodes := values[cdrJournalMetricPrefix+"filesystem_available_inodes"]
+		total := values[cdrJournalMetricPrefix+"filesystem_total_inodes"]
+		if up > 1 || inodes > total || (up == 0 && (bytes != 0 || inodes != 0 || total != 0)) {
+			return nil, errors.New("inconsistent CDR journal filesystem metrics")
 		}
-	default:
-		return nil, errors.New("unexpected CDR metric")
 	}
 	return values, nil
 }
@@ -165,10 +189,12 @@ func (scraper cdrMetricsScraper) ServeHTTP(w http.ResponseWriter, r *http.Reques
 		name := cdrSpoolMetricPrefix + gauge.name
 		_, _ = fmt.Fprintf(w, "# HELP %s %s\n# TYPE %s gauge\n%s %d\n", name, gauge.help, name, name, values[name])
 	}
-	for _, gauge := range cdrJournalGauges {
-		name := cdrJournalMetricPrefix + gauge.name
-		if value, ok := values[name]; ok {
-			_, _ = fmt.Fprintf(w, "# HELP %s %s\n# TYPE %s gauge\n%s %d\n", name, gauge.help, name, name, value)
+	for _, family := range [][]cdrMetricGauge{cdrJournalGauges[:], cdrJournalFilesystemGauges[:]} {
+		for _, gauge := range family {
+			name := cdrJournalMetricPrefix + gauge.name
+			if value, ok := values[name]; ok {
+				_, _ = fmt.Fprintf(w, "# HELP %s %s\n# TYPE %s gauge\n%s %d\n", name, gauge.help, name, name, value)
+			}
 		}
 	}
 }

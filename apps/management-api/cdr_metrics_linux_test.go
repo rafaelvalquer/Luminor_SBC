@@ -34,6 +34,11 @@ const testCDRJournalMetrics = "luminor_sbc_cdr_journal_pending_bytes 64\n" +
 	"luminor_sbc_cdr_journal_replay_up 1\n" +
 	"luminor_sbc_cdr_journal_last_checkpoint_timestamp_seconds 1728000000\n"
 
+const testCDRJournalFilesystemMetrics = "luminor_sbc_cdr_journal_filesystem_stats_up 1\n" +
+	"luminor_sbc_cdr_journal_filesystem_available_bytes 4096\n" +
+	"luminor_sbc_cdr_journal_filesystem_available_inodes 7\n" +
+	"luminor_sbc_cdr_journal_filesystem_total_inodes 20\n"
+
 func TestCDRMetricsSocketAuthorizationAndSnapshot(t *testing.T) {
 	dir := t.TempDir()
 	if err := os.Chmod(dir, 0700); err != nil {
@@ -132,11 +137,29 @@ func TestCDRMetricsSocketAuthorizationAndSnapshot(t *testing.T) {
 	}
 	journalDown := strings.NewReplacer("pending_bytes 64", "pending_bytes 0",
 		"retained_bytes 128", "retained_bytes 0", "replay_up 1", "replay_up 0").Replace(testCDRJournalMetrics)
-	for _, snapshot := range []string{testCDRJournalMetrics, journalDown} {
+	filesystemWithoutInodes := strings.NewReplacer("available_inodes 7", "available_inodes 0",
+		"total_inodes 20", "total_inodes 0").Replace(testCDRJournalFilesystemMetrics)
+	filesystemFull := strings.NewReplacer("available_bytes 4096", "available_bytes 0",
+		"available_inodes 7", "available_inodes 0").Replace(testCDRJournalFilesystemMetrics)
+	filesystemDown := strings.NewReplacer("stats_up 1", "stats_up 0",
+		"available_bytes 4096", "available_bytes 0").Replace(filesystemWithoutInodes)
+	for _, snapshot := range []string{
+		testCDRJournalMetrics,
+		journalDown,
+		testCDRJournalMetrics + testCDRJournalFilesystemMetrics,
+		journalDown + testCDRJournalFilesystemMetrics,
+		testCDRJournalMetrics + filesystemWithoutInodes,
+		testCDRJournalMetrics + filesystemFull,
+		testCDRJournalMetrics + filesystemDown,
+	} {
 		payload.Store(testCDRMetrics + snapshot)
 		response := get(route, token)
 		if response.Code != http.StatusOK {
 			t.Fatalf("valid journal snapshot returned HTTP %d", response.Code)
+		}
+		storageMetric := cdrJournalMetricPrefix + "filesystem_stats_up"
+		if strings.Contains(response.Body.String(), storageMetric) != strings.Contains(snapshot, storageMetric) {
+			t.Fatal("unexpected filesystem metrics presence")
 		}
 		for _, sample := range strings.Split(strings.TrimSpace(snapshot), "\n") {
 			name, _, _ := strings.Cut(sample, " ")
@@ -168,6 +191,15 @@ func TestCDRMetricsSocketAuthorizationAndSnapshot(t *testing.T) {
 		testCDRMetrics + strings.Replace(testCDRJournalMetrics, "retained_bytes 128", "retained_bytes 63", 1),
 		testCDRMetrics + strings.Replace(testCDRJournalMetrics, "pending_bytes 64", "pending_bytes{source=\"sealed\"} 64", 1),
 		testCDRMetrics + testCDRJournalMetrics + "luminor_sbc_cdr_journal_replay_up 0\n",
+		testCDRMetrics + testCDRJournalFilesystemMetrics,
+		testCDRMetrics + testCDRJournalMetrics + "luminor_sbc_cdr_journal_filesystem_stats_up 1\n",
+		testCDRMetrics + testCDRJournalMetrics + strings.Replace(testCDRJournalFilesystemMetrics, "stats_up 1", "stats_up 2", 1),
+		testCDRMetrics + testCDRJournalMetrics + strings.Replace(testCDRJournalFilesystemMetrics, "available_inodes 7", "available_inodes 21", 1),
+		testCDRMetrics + testCDRJournalMetrics + strings.Replace(testCDRJournalFilesystemMetrics, "total_inodes 20", "total_inodes 0", 1),
+		testCDRMetrics + testCDRJournalMetrics + strings.Replace(testCDRJournalFilesystemMetrics, "available_bytes 4096", "available_bytes{path=\"journal\"} 4096", 1),
+		testCDRMetrics + testCDRJournalMetrics + strings.Replace(filesystemDown, "available_bytes 0", "available_bytes 1", 1),
+		testCDRMetrics + testCDRJournalMetrics + strings.Replace(filesystemDown, "total_inodes 0", "total_inodes 1", 1),
+		testCDRMetrics + testCDRJournalMetrics + strings.NewReplacer("available_inodes 0", "available_inodes 1", "total_inodes 0", "total_inodes 2").Replace(filesystemDown),
 	} {
 		payload.Store(bad)
 		assertUnavailable("invalid snapshot")
