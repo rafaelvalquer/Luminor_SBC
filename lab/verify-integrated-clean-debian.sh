@@ -5,7 +5,12 @@ umask 077
 export LC_ALL=C
 input=${1:?input directory}
 evidence=${2:?evidence directory}
-[[ $EUID == 0 && $(ps -p 1 -o comm=) == systemd && $(cat /run/systemd/container) == systemd-nspawn ]]
+[[ $EUID == 0 && $(ps -p 1 -o comm=) == systemd ]]
+if [[ ${LUMINOR_CLEAN_VM:-0} == 1 ]]; then
+    [[ $(systemd-detect-virt --vm) == qemu && $(cat /sys/class/dmi/id/sys_vendor) == QEMU ]]
+else
+    [[ $(cat /run/systemd/container) == systemd-nspawn ]]
+fi
 [[ $(. /etc/os-release; printf '%s:%s' "$ID" "$VERSION_ID") == debian:13 ]]
 [[ $(dpkg --print-architecture) == amd64 && $(ip -o link show | wc -l) == 1 ]]
 [[ -z $(ip route show default) && -z $(ip -6 route show default) ]]
@@ -14,7 +19,7 @@ backup=${LUMINOR_CLEAN_BACKUP:-}
 verify_only=${LUMINOR_CLEAN_VERIFY_ONLY:-0}
 number=7000
 [[ $resume =~ ^[01]$ && $verify_only =~ ^[01]$ ]]
-if ((verify_only)); then [[ $resume == 0 && ! $backup ]]; fi
+if ((verify_only)); then [[ $resume == 0 ]]; fi
 if [[ $resume == 0 && $verify_only == 0 ]]; then
     [[ ! -e /opt/luminor/sbc/alpha/current && ! -e /etc/luminor/sbc/opensips.cfg ]]
 fi
@@ -32,7 +37,19 @@ counts() {
 }
 if ((verify_only)); then
     cat /opt/luminor/sbc/alpha/current/COMMIT >"$evidence/revision.txt"
-    [[ $(counts) == '0|0|0' ]]
+    if [[ $backup ]]; then
+        cmp -s "$backup/revision.txt" "$evidence/revision.txt"
+        if [[ ${LUMINOR_CLEAN_PREVIOUS_PROOF:-0} == 1 ]]; then
+            [[ ${LUMINOR_CLEAN_VM:-0} == 1 && $(cat "$backup/counts.txt") == '1|5|10' ]]
+            [[ $(counts) == '2|10|20' ]]
+        else
+            [[ $(counts) == "$(cat "$backup/counts.txt")" ]]
+        fi
+        for file in opensips.cfg rtpengine.conf; do cmp -- "$backup/$file" "/etc/luminor/sbc/$file"; done
+        number=7042
+    else
+        [[ $(counts) == '0|0|0' ]]
+    fi
     IFS='|' read -r baseline_sessions baseline_cdr baseline_messages <<<"$(counts)"
 else
 bundle=$work/alpha

@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Bundle v0.1.0 em VMs Debian 13 limpas
+
+O bundle de distribuição foi congelado em `8aad674` e verificado em duas VMs QEMU Debian 13.8 com kernels e discos próprios. A instalação passou com chamada PCMA, áudio nos dois sentidos, CDR e SIP Ladder no Chrome. O destino restaurou a rota `7042`, as configurações das engines e o histórico. As duas chamadas pós-restauração tiveram áudio, CDR e zero sessões NG ao final. O Ladder passou na repetição, após o teste inicial registrar um ACK de entrada com perna indeterminada. Esse caso permanece aberto. O ensaio de 72 horas continuou ativo. [Bundle, hashes e evidências](docs/installation/v0.1.0-debian13-validation.md)
+
 ## Instalador único v0.1.0 em Debian 13 limpo
 
 O comando único montado sobre o Alpha `4d09b71` instalou as engines, PostgreSQL, API, console, Node Agent, CDR e SIP Ladder em um Debian 13.8 amd64 descartável. Passaram as recusas de manifesto inválido e de reinstalação. A chamada PCMA entregou 200 pacotes RTP e quatro segundos de áudio por direção, com zero sessões NG ao final. O Chrome exibiu o CDR e as dez linhas do Ladder da mesma chamada. O ensaio de 72 horas seguiu ativo. O próximo passo para distribuição é repetir com o conjunto final de pacotes na VM candidata. [Comando e evidências](docs/installation/unified-debian13.md)

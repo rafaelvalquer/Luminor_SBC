@@ -6,7 +6,12 @@ export LC_ALL=C DEBIAN_FRONTEND=noninteractive
 input=${1:?read-only release and fixture directory}
 evidence=${2:?evidence directory}
 digest=${LUMINOR_UNIFIED_DIGEST:?trusted release manifest SHA-256}
-[[ $EUID == 0 && $(cat /proc/1/comm) == systemd && $(cat /run/systemd/container) == systemd-nspawn ]]
+[[ $EUID == 0 && $(cat /proc/1/comm) == systemd ]]
+if [[ ${LUMINOR_CLEAN_VM:-0} == 1 ]]; then
+    [[ $(systemd-detect-virt --vm) == qemu && $(cat /sys/class/dmi/id/sys_vendor) == QEMU ]]
+else
+    [[ $(cat /run/systemd/container) == systemd-nspawn ]]
+fi
 [[ $(find /sys/class/net -mindepth 1 -maxdepth 1 -printf '%f\n') == lo ]]
 [[ $(findmnt -n -o OPTIONS -T "$input") =~ (^|,)ro(,|$) ]]
 [[ ! -e /etc/luminor/sbc && ! -e /opt/luminor/sbc/alpha/current ]]
@@ -44,4 +49,7 @@ done
 ss -H -ltn 'sport = :8080' | awk '$4 == "127.0.0.1:8080" { found=1 } END { exit !found }'
 [[ -z $(ss -H -ltn 'sport = :5432') ]]
 apt-get install -y --no-download --no-install-recommends sip-tester tcpdump tshark ffmpeg >"$evidence/test-tools.log" 2>&1
+if [[ ${LUMINOR_CLEAN_BACKUP:-} ]]; then
+    bash "$input/restore-unified-clean-debian.sh" "$input" "$evidence" "$LUMINOR_CLEAN_BACKUP"
+fi
 LUMINOR_CLEAN_VERIFY_ONLY=1 bash "$input/verify-integrated-clean-debian.sh" "$input" "$evidence"
