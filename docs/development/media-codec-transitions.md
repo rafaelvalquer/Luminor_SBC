@@ -987,3 +987,17 @@ Em 14/12/2026, os módulos sem instrumentação e o RTPengine 12.5.1.31 de build
 A revisão independente conferiu os vínculos TM/NG e a guarda da ponte PCMU. A regressão sem a opção cobriu 488, 487, CANCEL, hold e resume. As 19 verificações nativas de mídia e quota do RTPengine passaram. O PCAP `.worktrees/rtpengine-planner-source/goal-6812d7f-codec-policy-test2/call.pcap` tem SHA-256 `8075a493e8acaa9138c961d2fd9d4c3eb02754f3a07d4002fff734b74a4c7ab9` e zero perdas. O resumo `codec-policy-wire.json` tem SHA-256 `7266b66c73e960ace867b872cd053ee22575193ad4a02824f4f9cabea796e0e8`. O RTPengine usado tem SHA-256 `702e6f7fd98f1827bcea8fa7256316cd95bd05b7c9be1dbebc9282506a0356f8`.
 
 O pacote Debian amd64 de bancada foi gerado a partir da build padrão. O inventário do pacote confirmou a inclusão do patch. As regressões offline em Linux passaram 55 testes do laboratório, cinco de SIPp e quatro do contrato POSIX.
+
+## Perda do recibo NG no OpenSIPS
+
+Um proxy UDP no loopback descartou o primeiro recibo de COMMIT na ida PCMA → G.729. O OpenSIPS retransmitiu a mesma mensagem com o mesmo cookie. O RTPengine devolveu o recibo byte a byte e o diálogo completou o teste de mídia, quota e BYE. A matriz completa executada depois do descarte passou. O PCAP `.worktrees/rtpengine-planner-source/goal-a8f4add-bye/receipt-loss/call.pcap` tem SHA-256 `05385b47e4aa3cb96b599b4664f073b05947276d1b7b282a60cd5f5774e4eb8a` e zero perdas do capturador.
+
+Em outra execução, o proxy descartou todas as respostas do primeiro cookie. O OpenSIPS confirmou a mesma geração com cookie novo e a chamada PCMA completou o ciclo com RTP, RTCP e quota esperados. O esgotamento do primeiro cookie marcou o nó como indisponível, e a chamada PCMU seguinte recebeu 503 antes do egresso. O PCAP `receipt-fresh/call.pcap` no mesmo diretório tem SHA-256 `4725763dcfcd4523f570654a2272f3813d6569fe11b4de271e30c9385e567326` e zero perdas do capturador. O gate continua aberto para a readmissão no nó que confirmou o retry e para a validação da perda no caminho PCMU.
+
+## Encerramento com re-INVITE pendente
+
+Sobre `a8f4add`, após o 180 do destino, a origem enviou BYE antes do final do re-INVITE. O OpenSIPS respondeu 200 ao BYE e 487 ao re-INVITE e confirmou ABORT no RTPengine. Durante os três segundos observados, o destino ficou sem CANCEL e BYE, e a sessão NG permaneceu. O ramo B2BL aguardava passivamente um final do destino. O PCAP de referência `.worktrees/rtpengine-planner-source/goal-a8f4add-bye/capture/call.pcap` tem SHA-256 `30d9158cdd4879b1facd603d20d15f484d0dc46e8fe8c142686a77fab6c32412`.
+
+O protótipo separado enviou CANCEL, aguardou o final da reoferta, encerrou a perna de saída e executou DELETE NG. A bancada observou oito chamadas sem sessão remanescente, cobrindo ida e volta nas duas leis com 487 remoto ou com 200 concorrente seguido de ACK antes do BYE. Os PCAPs `normal2/call.pcap` e `late2/call.pcap` no mesmo diretório de evidências têm SHA-256 `4b201146621d0eb2b5928470fed6ca681ae1958e6e4ff6a5448ff9aac9402b58` e `b809567bc437c70f7744c52831fc05690cf7ed2af6176ccee05341f7c66796f7`, com zero perdas.
+
+A revisão apontou que o encerramento precisa distinguir o CSeq do re-INVITE de finais de outras transações e expirar sem reabrir a perna de ingresso. Ainda faltam os cenários com peer silencioso e a integração à variante de recovery. O protótipo permanece na bancada e o gate segue em `FAIL`.

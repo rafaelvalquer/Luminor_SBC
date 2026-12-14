@@ -45,7 +45,7 @@ A confirmação NG prepara e troca as duas pernas para converter uma ponte G.711
 
 A mesma transação NG já confirma a volta à ponte, mantendo a quota antiga até validar o uso zero. O próximo incremento precisa vincular a política de SDP por perna no OpenSIPS à confirmação, aos abortos e ao encerramento SIP. Os gates gerais do grafo e de integração permanecem. [Volta à ponte](docs/development/media-codec-transitions.md#confirmação-ng-da-volta-de-g729-à-ponte)
 
-O OpenSIPS já passa a seleção autorizada do re-INVITE ao PREPARE da geração NG. Ida, volta e CANCEL em ambas as direções passaram em PCMA e PCMU com os módulos sem instrumentação. O próximo gate verifica a perda do recibo NG no OpenSIPS, BYE com proposta pendente, resposta tardia e recusa de COMMIT. [Evidência SIP e NG](docs/development/media-codec-transitions.md#seleção-autorizada-no-re-invite)
+O OpenSIPS já passa a seleção autorizada do re-INVITE ao PREPARE da geração NG. Ida, volta e CANCEL em ambas as direções passaram em PCMA e PCMU com os módulos sem instrumentação. Os gates seguintes exigem readmissão após a recuperação com cookie novo, correlação do final e limpeza no BYE com proposta pendente e recusa de COMMIT. [Seleção e evidências](docs/development/media-codec-transitions.md#seleção-autorizada-no-re-invite) · [Perda do recibo](docs/development/media-codec-transitions.md#perda-do-recibo-ng-no-opensips) · [BYE pendente](docs/development/media-codec-transitions.md#encerramento-com-re-invite-pendente)
 
 ## Auditoria de retomada sobre `820dd4a`
 
