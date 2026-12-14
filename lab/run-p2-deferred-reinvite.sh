@@ -35,6 +35,7 @@ reliable_media=${LUMINOR_REINVITE_RELIABLE_MEDIA:-0}
 reliable_media_enable=${LUMINOR_REINVITE_RELIABLE_MEDIA_ENABLE:-0}
 reliable_early_final=${LUMINOR_REINVITE_RELIABLE_EARLY_FINAL:-0}
 codec_policy=${LUMINOR_REINVITE_CODEC_POLICY:-0}
+ng_readmission=${LUMINOR_REINVITE_NG_READMISSION:-0}
 recovery=${LUMINOR_REINVITE_RECOVERY:-0}
 recovery_bye=${LUMINOR_REINVITE_RECOVERY_BYE:-0}
 recovery_cancel=${LUMINOR_REINVITE_RECOVERY_CANCEL:-0}
@@ -45,7 +46,7 @@ send_failure=${LUMINOR_LAB_LOCAL_SEND_FAILURE:-}
 [[ $recovery_cancel == 0 || ( $recovery_cancel == 1 && $recovery == 1 && $recovery_bye == 0 ) ]]
 if [[ -n $allocation_fault ]]; then
     [[ $recovery_cancel == 1 && -z $send_failure ]]
-    grep -Fxq 'Somente laboratório. OpenSIPS com falhas de alocação instrumentadas.' "$modules/../INSTRUMENTED"
+    grep -Fxq 'Somente laboratÃ³rio. OpenSIPS com falhas de alocaÃ§Ã£o instrumentadas.' "$modules/../INSTRUMENTED"
     case $allocation_fault in
         invite-ctx|invite-key|cancel-ctx|cancel-key) ;;
         *) exit 2 ;;
@@ -73,6 +74,7 @@ fi
 [[ $reliable_early_final == 0 || ( $reliable_early_final == 1 && $reliable_media_enable == 1 ) ]]
 [[ $codec_policy == 0 || ( $codec_policy == 1 && $mode == deferred &&
     $prack_transaction == 0 && $prack_rack == 0 && $prack_sequence == 0 && $reliable_media == 0 ) ]]
+[[ $ng_readmission == 0 || ( ( $ng_readmission == 1 || $ng_readmission == blackout ) && $codec_policy == 1 ) ]]
 if [[ $mode == deferred ]]; then
     if [[ $codec_policy == 1 ]]; then
         media_options+=(--codec-direction-limits=2,2,1,1)
@@ -81,9 +83,21 @@ if [[ $mode == deferred ]]; then
     fi
     sed -i '/^loadmodule "rtp_relay\.so"/a modparam("rtp_relay", "codec_transactions", 1)\nmodparam("rtp_relay", "codec_deferred_reoffers", 1)' opensips.cfg
 fi
+engine_command=("$engine")
+retry_mode=()
+if [[ $ng_readmission == blackout ]]; then retry_mode=(--blackout); fi
+if [[ $ng_readmission != 0 ]]; then
+    # Keep the normal 60-second health interval. Limit the per-cookie wait in the lab.
+    sed -i '/^loadmodule "rtpengine\.so"/a modparam("rtpengine", "rtpengine_retr", 2)' opensips.cfg
+    engine_command=(python3 "$here/check-p2-ng-retry-readmission.py" "${retry_mode[@]}" -- "$engine")
+fi
 if [[ $codec_policy == 1 ]]; then
     endpoint_driver="$here/check-p2-deferred-codec-policy.py"
     endpoint_args=("$(realpath -e -- "${LUMINOR_CODEC_POLICY_G729:?G.729 tone required}")")
+    if [[ $ng_readmission == blackout ]]; then
+        endpoint_driver="$here/check-p2-ng-retry-readmission.py"
+        endpoint_args=(--blackout-call)
+    fi
     for format in alaw mulaw; do
         ffmpeg -v error -f lavfi -i 'sine=frequency=440:sample_rate=8000:duration=1' -ac 1 -f "$format" "source.$format"
     done
@@ -156,7 +170,7 @@ cleanup() {
 trap cleanup EXIT
 tcpdump --immediate-mode -B 4096 -i lo -U -w call.pcap 'udp' >tcpdump.log 2>&1 &
 capture_pid=$!
-"$engine" --config-file=none --foreground --log-stderr --table=-1 \
+"${engine_command[@]}" --config-file=none --foreground --log-stderr --table=-1 \
     --interface=192.168.56.20 --listen-ng=127.0.0.1:2223 --port-min=34000 --port-max=34199 \
     --delete-delay=0 --offer-timeout=15 --silent-timeout=15 --timeout=15 \
     "${media_options[@]}" >rtpengine.log 2>&1 &
@@ -186,7 +200,12 @@ elif [[ $reliable_media == 1 ]]; then
 fi
 if (( result != 0 )); then exit "$result"; fi
 if [[ $codec_policy == 1 ]]; then
-    python3 "$endpoint_driver" --check-wire . > codec-policy-wire.json
+    if [[ $ng_readmission != blackout ]]; then
+        python3 "$endpoint_driver" --check-wire . > codec-policy-wire.json
+    fi
+    if [[ $ng_readmission != 0 ]]; then
+        python3 "$here/check-p2-ng-retry-readmission.py" "${retry_mode[@]}" --audit ng-readmission.jsonl
+    fi
     sha256sum call.pcap > call-sha256.txt
     grep -Fxq '0 packets dropped by kernel' tcpdump.log
 elif [[ $prack_rack == 1 ]]; then

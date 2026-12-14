@@ -1,0 +1,117 @@
+--- a/modules/rtpengine/rtpengine_direction.h
++++ b/modules/rtpengine/rtpengine_direction.h
+@@ -40,5 +40,11 @@
+ 		struct rtp_relay_server *, const str *call_id, const str *from, const str *to,
+ 		long long generation, unsigned int replace_flags, enum rtpe_codec_transition, const str *input, str *output);
+ 
++/* Transport failure on the first attempt is provisional for node health. */
++typedef int (*rtpe_direction_v3_f)(enum rtpe_direction_op,
++		struct rtp_relay_server *, const str *call_id, const str *from, const str *to,
++		long long generation, unsigned int replace_flags, enum rtpe_codec_transition,
++		const str *input, str *output, int last_attempt);
++
+ #endif
+ 
+--- a/modules/rtpengine/rtpengine.c
++++ b/modules/rtpengine/rtpengine.c
+@@ -480,7 +480,12 @@
+ static int rtpe_direction_v2(enum rtpe_direction_op, struct rtp_relay_server *,
+ 		const str *, const str *, const str *, long long, unsigned int, enum rtpe_codec_transition, const str *, str *);
+ 
++static int rtpe_direction_v3(enum rtpe_direction_op, struct rtp_relay_server *,
++		const str *, const str *, const str *, long long, unsigned int, enum rtpe_codec_transition,
++		const str *, str *, int);
++
+ static const cmd_export_t cmds[] = {
++	{"rtpengine_direction_v3", (cmd_function)rtpe_direction_v3, {{0,0,0}}, 0},
+ 	{"rtpengine_direction_v2", (cmd_function)rtpe_direction_v2, {{0,0,0}}, 0},
+ 	{"rtpengine_direction_v1", (cmd_function)rtpe_direction_v1, {{0,0,0}}, 0},
+ 	{"rtpengine_use_set", (cmd_function)set_rtpengine_set_f, {
+@@ -3256,7 +3261,8 @@
+ #define OSIP_IOV_MAX 1024
+ 
+ static char *
+-send_rtpe_command(struct rtpe_node *node, bencode_item_t *dict, int *outlen)
++send_rtpe_command_with_health(struct rtpe_node *node, bencode_item_t *dict, int *outlen,
++		int disable_on_failure)
+ {
+ 	struct sockaddr_un addr;
+ 	int fd, len, i, vcnt;
+@@ -3415,6 +3421,8 @@
+ 	*outlen = len;
+ 	return cp;
+ badproxy:
++	if (!disable_on_failure)
++		return NULL;
+ 	LM_ERR("proxy <%s> does not respond, disable it\n", node->rn_url.s);
+ 	node->rn_disabled = 1;
+ 	node->rn_recheck_ticks = get_ticks() + rtpengine_disable_tout;
+@@ -3422,6 +3430,12 @@
+ 
+ 	return NULL;
+ }
++
++static char *send_rtpe_command(struct rtpe_node *node, bencode_item_t *dict, int *outlen)
++{
++	return send_rtpe_command_with_health(node, dict, outlen, 1);
++}
++
+ 
+ /*
+  * select the set with the id_set id
+@@ -5084,6 +5098,15 @@
+ 		const str *call_id, const str *from, const str *to, long long generation,
+ 		unsigned int replace_flags, enum rtpe_codec_transition transition, const str *input, str *output)
+ {
++	return rtpe_direction_v3(op, server, call_id, from, to, generation, replace_flags,
++			transition, input, output, 1);
++}
++
++static int rtpe_direction_v3(enum rtpe_direction_op op, struct rtp_relay_server *server,
++		const str *call_id, const str *from, const str *to, long long generation,
++		unsigned int replace_flags, enum rtpe_codec_transition transition,
++		const str *input, str *output, int last_attempt)
++{
+ 	static const char *codec_pairs[RTPE_CODEC_TRANSITION_COUNT][2] = {
+ 		[RTPE_CODEC_PCMA_TO_G729] = {"PCMA", "G729"},
+ 		[RTPE_CODEC_PCMU_TO_G729] = {"PCMU", "G729"},
+@@ -5155,7 +5178,7 @@
+ 	if ((node->rn_flags & RTPE_TEARDOWN_NODE) ||
+ 			admin_until == MI_MAX_RECHECK_TICKS || admin_until > get_ticks())
+ 		goto unlock;
+-	wire = send_rtpe_command(node, dict, &len);
++	wire = send_rtpe_command_with_health(node, dict, &len, last_attempt);
+ 	if (!wire || !(response = bencode_decode_expect(&buffer, wire, len, BENCODE_DICTIONARY)))
+ 		goto unlock;
+ 	if (!bencode_dictionary_get_strcmp(response, "result", "error")) {
+--- a/modules/rtp_relay/rtp_relay_ctx.c
++++ b/modules/rtp_relay/rtp_relay_ctx.c
+@@ -40,6 +40,7 @@
+ static int rtp_relay_deferred_tm_idx = -1;
+ static rtpe_direction_v1_f rtp_relay_direction;
+ static rtpe_direction_v2_f rtp_relay_direction_with_codec;
++static rtpe_direction_v3_f rtp_relay_direction_retry;
+ static int rtp_relay_codec_request_idx = -1;
+ static int rtp_relay_codec_tm_idx = -1;
+ static unsigned int (*rtp_relay_reliable_reply)(const struct cell *, int);
+@@ -486,7 +487,11 @@
+ 	replace = op == RTPE_DIRECTION_ABORT ? 0 : offer->replace_flags[
+ 		op == RTPE_DIRECTION_COMMIT ? RTP_RELAY_PEER(offer->leg) : offer->leg];
+ 	for (attempt = 0; attempt < 2; attempt++) {
+-		if (op == RTPE_DIRECTION_PREPARE && offer->codec_transition != RTPE_CODEC_UNCHANGED)
++		if (rtp_relay_direction_retry)
++			rc = rtp_relay_direction_retry(op, &sess->server, id, from, to, offer->generation,
++					replace, op == RTPE_DIRECTION_PREPARE ?
++					offer->codec_transition : RTPE_CODEC_UNCHANGED, input, output, attempt != 0);
++		else if (op == RTPE_DIRECTION_PREPARE && offer->codec_transition != RTPE_CODEC_UNCHANGED)
+ 			rc = rtp_relay_direction_with_codec(op, &sess->server, id, from, to, offer->generation,
+ 					replace, offer->codec_transition, input, output);
+ 		else
+@@ -1832,6 +1837,7 @@
+ 	rtp_relay_tm_ctx_idx = rtp_relay_tmb.t_ctx_register_ptr(rtp_relay_ctx_release);
+ 	if (rtp_relay_codec_deferred_reoffers) {
+ 		rtp_relay_direction = (rtpe_direction_v1_f)find_export("rtpengine_direction_v1", 0);
++		rtp_relay_direction_retry = (rtpe_direction_v3_f)find_export("rtpengine_direction_v3", 0);
+ 		rtp_relay_deferred_tm_idx = rtp_relay_tmb.t_ctx_register_int(NULL);
+ 		if (!rtp_relay_codec_transactions || !rtp_relay_direction || rtp_relay_deferred_tm_idx < 0) {
+ 			LM_ERR("deferred codec reoffers require codec_transactions and the RTPengine provider\n");

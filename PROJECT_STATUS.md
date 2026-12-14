@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Readmissão P2 após retry NG
+
+Sobre `6f8bbd2`, o timeout do primeiro cookie do defer deixou de indisponibilizar o RTPengine. A confirmação com outro cookie passou na ida e na volta em PCMA e PCMU, com readmissão e sem alterar o intervalo de indisponibilidade. A perda nos dois cookies desabilitou o nó e conservou a ponte já estabelecida. [Evidências](docs/development/media-codec-transitions.md#readmissão-após-retry-da-geração-deferida)
+
 ## Checkpoint P2 em 14/12/2026
 
 Sobre `6812d7f`, a rota autorizada do OpenSIPS passou a vincular a escolha de codec à transação do re-INVITE e ao PREPARE da geração NG. A bancada Debian 13 confirmou ida, volta e CANCEL nos dois sentidos em PCMA e PCMU. O CANCEL preservou RTP, RTCP e o vetor de quota anterior. O controle PCMU sem seleção também assentou após a volta à ponte. Seguem abertos os gates de perda de recibo, BYE pendente, resposta tardia, recusa de COMMIT e homologação P2. [Evidências](docs/development/media-codec-transitions.md#seleção-autorizada-no-re-invite)
