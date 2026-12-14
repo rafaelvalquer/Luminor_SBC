@@ -21,6 +21,13 @@ Antes de aplicar, confira o SHA-256 do `.deb`, faça `apt-get -s --no-install-re
 
 Na Lightsail, `0.1.0-lab18.1+sip1` foi instalado em uma transação apenas de configuração. Os binários OpenSIPS e RTPengine Luminor continuaram em `0.1.0-lab18.1`. O pacote aplicado tem SHA-256 `907191c4824d33b4a16f62311ea7a8229addc1069d87f97ef45164e80c361c30`. Ele está em `~/luminor-lab/packages/p7-config-release-16a7822`. A opção SIP permaneceu desabilitada e o Alpha em execução continuou respondendo HTTP 200. [Evidências](../../DEVELOPMENT_PLAN.md#contadores-sip-do-opensips)
 
+Em 14/12/2026, o checkout `6590076` repetiu `lab/verify-config-deb-upgrade.sh` em Debian 13 amd64 offline. A atualização apenas de configuração preservou os arquivos ativos e as engines. O controle misto exigiu a versão exata do módulo OpenSIPS. O downgrade restaurou os hashes iniciais, e o instalador recusou a dependência divergente antes de aceitar o pacote compatível. O ensaio rodou em contêiner com o início de serviços desabilitado.
+
+| Pacote de bancada em `.worktrees/rtpengine-planner-source/goal-6590076-config-deb` | SHA-256 |
+| --- | --- |
+| `luminor-sbc-config_0.1.0-lab18.1+sr1_all.deb` | `ceaf012aacb93897968e14cf77fcee8fff6ee6bf0e79db1700a44d788435c779` |
+| `luminor-sbc-config_0.1.0-lab18.1+sr2_all.deb` | `429a05b27baa63fc49c89994cdf661aac71c16d4b5c0df08048a231e24612dd4` |
+
 ### Instalação inicial
 
 Na VM Debian 13 amd64 dedicada, configure o APT oficial da série OpenSIPS 3.6. Confirme que a instalação fornece `b2b_logic.so`, `rtp_relay.so` e `rtpengine.so`. Antes de ativar as unidades Luminor, libere as portas da bancada de serviços padrão que possam ter sido iniciados pelos pacotes de dependência.

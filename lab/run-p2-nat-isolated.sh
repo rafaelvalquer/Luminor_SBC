@@ -136,9 +136,9 @@ ffmpeg -v error -f lavfi -i 'sine=frequency=440:sample_rate=8000:duration=4' -ac
 ffmpeg -v error -f lavfi -i 'sine=frequency=880:sample_rate=8000:duration=4' -ac 1 -f alaw uas.alaw
 capture_filter=udp
 if [[ $mode != rtp ]]; then capture_filter='udp or tcp port 5061'; fi
-tcpdump --immediate-mode -ni any -U -s0 -w sbc.pcap "$capture_filter" > sbc-capture.log 2>&1 &
+tcpdump --immediate-mode -B 4096 -ni any -U -s0 -w sbc.pcap "$capture_filter" > sbc-capture.log 2>&1 &
 sbc_capture=$!; pids+=("$sbc_capture")
-"${client_net[@]}" tcpdump --immediate-mode -ni pbx-lan -U -s0 -w client.pcap "$capture_filter" > client-capture.log 2>&1 &
+"${client_net[@]}" tcpdump --immediate-mode -B 4096 -ni pbx-lan -U -s0 -w client.pcap "$capture_filter" > client-capture.log 2>&1 &
 client_capture=$!; pids+=("$client_capture")
 for ((attempt=0; attempt<30; attempt++)); do
     if grep -q 'listening on' sbc-capture.log && grep -q 'listening on' client-capture.log; then break; fi

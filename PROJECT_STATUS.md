@@ -4,6 +4,8 @@
 
 Em 14/12/2026, passaram as 18 chamadas locais em USERSPACE e AUTO sem módulo e dez na Lightsail com os modos KERNEL e AUTO. Na Lightsail, os contadores de kernel cresceram nas duas pernas após a renegociação e a comparação final preservou a rede do host. Quatro casos adicionais passaram após dois retries TLS de tronco. O resultado cobre PCMA, SDES e mídia ancorada. AME-PATH, AME-CODECS e AME-RENEG continuam parciais com os demais perfis, SIP Only e provas integradas. A homologação de capacidade exige a bancada com geradores externos. [Matriz e capturas](docs/development/media-p2.md#matriz-integrada-de-srtp-e-encaminhamento)
 
+O controle adicional na Lightsail validou o fallback AUTO com SDES duplo atrás de SNAT nos dois sentidos de re-INVITE. Em Debian 13 offline, a atualização do pacote de configuração, o controle de dependências e o downgrade restauraram os hashes do perfil e das engines. [NAT em AUTO](docs/development/media-p2.md#fallback-auto-com-srtp-atrás-de-nat) · [Empacotamento](docs/installation/config-deb.md#atualização-apenas-da-configuração)
+
 ## Readmissão P2 após retry NG
 
 Sobre `6f8bbd2`, o timeout do primeiro cookie do defer deixou de indisponibilizar o RTPengine. A confirmação com outro cookie passou na ida e na volta em PCMA e PCMU, com readmissão e sem alterar o intervalo de indisponibilidade. A perda nos dois cookies desabilitou o nó e conservou a ponte já estabelecida. [Evidências](docs/development/media-codec-transitions.md#readmissão-após-retry-da-geração-deferida)

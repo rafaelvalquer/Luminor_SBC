@@ -356,6 +356,17 @@ Na Lightsail, o pacote OpenSIPS `0.1.0~lab2` tinha SHA-256 `090415f804564c0bdbf4
 
 Na Lightsail, todos os PCAPs tiveram zero perdas de captura e todas as chamadas terminaram com zero sessões. O sumário sanitizado fica em `.worktrees/rtpengine-planner-source/goal-13c24bc-srtp-kernel/observations.jsonl`. As capturas integrais com sinalização e chaves de teste ficam no laboratório privado. O recorte funcional é PCMA com SDES-SRTP e mídia ancorada. Os perfis restantes, SIP Only e carga sustentada com geradores externos continuam na matriz de homologação.
 
+#### Fallback AUTO com SRTP atrás de NAT
+
+Na mesma Lightsail e sob a fila exclusiva, `lab/run-p2-nat-isolated.sh` repetiu a troca de chaves e portas nos dois sentidos com SDES duplo. O laboratório usou três namespaces, com SNAT somente no namespace do roteador de teste. O launcher confirmou o fallback para userspace por ausência da regra do relay. As duas pernas mantiveram `last_kernel_packet=0`, áudio autenticado e quatro segundos de tons antes e depois do re-INVITE. O retorno mudou da porta SNAT 41000 para 41010, com 200 pacotes na porta de cada trecho. O BYE deixou zero sessões NG. A comparação final preservou rotas, firewall e listeners do host.
+
+| Re-INVITE | SHA-256 do PCAP no SBC | SHA-256 do PCAP no cliente |
+| --- | --- | --- |
+| Chamador | `2161399a42103bea98ca3cf21c7936d7b68c36e1095a837a46965b5ed7dc5b09` | `899b577222e0da0c43cb8e1317fb24c55afca58f0e2fb592b3b07f0501f3c175` |
+| Tronco | `b184cf3136e660b1b23eaeed542b3f5a05e3f454ee717e2c1919134781f4059a` | `59da98af3e951b1e6dc9a695f785a4f0d81c423f2a70b24fe668ca1ec652db89` |
+
+As quatro capturas da tabela tiveram zero perdas. A primeira execução pelo chamador passou as asserções de mídia, com dois pacotes descartados pelo capturador do SBC. O caso foi repetido com buffer maior. O sumário sanitizado está em `.worktrees/rtpengine-planner-source/goal-13c24bc-srtp-kernel/nat-observations.jsonl`.
+
 ## Lista e preferência de codecs
 
 Um perfil pode limitar a oferta de áudio aos codecs configurados e preferir um subconjunto na ordem indicada:
