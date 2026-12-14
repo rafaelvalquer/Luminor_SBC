@@ -8,6 +8,7 @@ import json
 from pathlib import Path
 import socket
 import sys
+import time
 
 LAB = Path(__file__).resolve().parent
 spec = importlib.util.spec_from_file_location("cdr_sip_dialog", LAB / "check-p2-deferred-reinvite-sip.py")
@@ -43,13 +44,25 @@ def exercise(receiver, directions):
             establish(caller, callee)
             calls.append((caller, callee))
 
+        # Exercise an in-dialog offer from each direction. A 488 rolls back
+        # this offer and must not create another commercial call or attempt.
+        for (caller, callee), reverse in zip(calls, directions, strict=True):
+            origin, peer = (callee, caller) if reverse else (caller, callee)
+            seq, branch = origin.send_request("INVITE", body=origin.sdp("sendrecv"))
+            invite = sip.forwarded_invite(origin, peer, call_id=peer.call_id)
+            assert ";tag=" in invite.fields["to"]
+            peer.send_reply(invite, "488 Not Acceptable Here")
+            sip.expect(peer.sip, "ACK", cseq=invite.fields["cseq"].replace("INVITE", "ACK"), call_id=peer.call_id)
+            sip.expect(origin.sip, "SIP/2.0", cseq=f"{seq} INVITE", status=488, call_id=origin.call_id)
+            origin.send_request("ACK", cseq=seq, branch=branch)
+
         # Hold both 200s until both outgoing BYEs are in flight, then deliver
         # responses in reverse order. On reverse calls both ingress dialogs
         # carry exactly the same Call-ID, method and sequence.
         pending = []
         for (caller, callee), reverse in zip(calls, directions, strict=True):
             origin, peer = (callee, caller) if reverse else (caller, callee)
-            seq, _ = origin.send_request("BYE", cseq=2)
+            seq, _ = origin.send_request("BYE", cseq=3)
             outbound = sip.expect(peer.sip, "BYE", call_id=peer.call_id)
             pending.append((origin, peer, outbound, seq))
         if all(directions):
@@ -61,13 +74,21 @@ def exercise(receiver, directions):
 
     calls_by_id = defaultdict(list)
     origin_digest = hashlib.sha256(b"cdr-shared@lab.invalid").hexdigest()
-    for _ in range(6):
+    for _ in range(10):
         event = json.loads(receiver.recv(4096))["params"]
         assert event["origin"] == origin_digest
-        calls_by_id[event["call"]].append((event["sequence"], event["kind"], event["status"]))
-    expected = [(1, "cdr.started", 0), (2, "cdr.answered", 200), (3, "cdr.ended", 200)]
+        calls_by_id[event["call"]].append((event["sequence"], event["kind"], event["status"],
+                                         event.get("attempt"), event.get("leg")))
+    expected = [(1, "cdr.started", 0, None, None), (4, "cdr.started", 0, 1, "egress"),
+                (5, "cdr.ended", 200, 1, "egress"), (2, "cdr.answered", 200, None, None),
+                (3, "cdr.ended", 200, None, None)]
     assert len(calls_by_id) == 2 and all(events == expected for events in calls_by_id.values())
-    assert sip.request("list")["calls"] == []
+    # The B2BUA finishes processing the final BYE response just after the
+    # caller receives its 200. Wait for the relay's asynchronous deletion.
+    deadline = time.monotonic() + 2
+    while (active := sip.request("list")["calls"]):
+        assert time.monotonic() < deadline, active
+        time.sleep(0.05)
     return set(calls_by_id)
 
 
@@ -81,4 +102,4 @@ if __name__ == "__main__":
         reverse = exercise(receiver, (True, True))
         mixed = exercise(receiver, (False, True))
         assert reverse.isdisjoint(mixed)
-        print("PASS 4 chamadas, ambas as origens de BYE, 12 marcos correlacionados, 0 sessoes RTP residuais")
+        print("PASS 4 chamadas, ambas as origens de BYE, 20 marcos correlacionados, 0 sessoes RTP residuais")
