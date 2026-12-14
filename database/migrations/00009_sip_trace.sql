@@ -24,7 +24,7 @@ CREATE TABLE luminor.sip_trace_message (
     observed_us bigint NOT NULL CHECK (observed_us > 0),
     leg text NOT NULL CHECK (leg IN ('ingress', 'egress', 'unknown')),
     direction text NOT NULL CHECK (direction IN ('in', 'out', 'unknown')),
-    attempt integer CHECK (attempt > 0 AND leg = 'egress'),
+    attempt integer CHECK (attempt IS NULL OR (attempt > 0 AND leg = 'egress')),
     method text NOT NULL CHECK (method IN ('INVITE', 'ACK', 'BYE', 'CANCEL', 'OPTIONS', 'REGISTER', 'PRACK', 'SUBSCRIBE', 'NOTIFY', 'PUBLISH', 'INFO', 'REFER', 'MESSAGE', 'UPDATE', 'OTHER')),
     cseq bigint NOT NULL CHECK (cseq BETWEEN 0 AND 2147483647),
     status smallint CHECK (status BETWEEN 100 AND 699),
