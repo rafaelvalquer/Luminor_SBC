@@ -533,6 +533,13 @@ O lote Lightsail `~/luminor-lab/packages/p7-cdr-recovery.5wsGwOO9` validou a man
 
 Os artefatos locais estão no diretório de evidências `.worktrees/p7-journal-maintenance/`. Os resultados cobrem o contrato de manutenção, a concorrência com gravador e spool, a persistência da autorização, a integração e a regressão funcional. QG7 para I/O sob filas saturadas e framing automático na fonte permanece em aberto. [Operação do journal](docs/installation/sip-ladder.md#recuperação-controlada-de-cdr)
 
+#### Prova nativa do frame CDR
+
+Em Docker offline, o OpenSIPS 3.6.10 validou a configuração com `opensips -C`. O daemon usou `event_flatstore` no loopback e publicou uma linha de teste com marcador de versão, SHA-256 computado pelo OpenSIPS, corpo CDR e terminador. A comparação com a linha calculada fora da engine passou byte a byte. O arquivo gerado tem SHA-256 `71a121b8cfcfebfb6dc44332bc117f1ce14bbea5fcceb7670eff80c9f61ae663`. O resumo tem SHA-256 `72d734f3021cf70490db752d55b671dc9f093be339c3ceb1911f5ca886159b02` e fica em `.worktrees/p7-journal-maintenance/probe-cdr-frame-native.txt`.
+
+O próximo checkpoint deve implementar o leitor de frames antes de habilitar o gravador. A aceitação inclui cortes no corpo e no checksum, cópia íntegra depois de perda do separador, múltiplos fragmentos, auditoria de lacunas e rollback para o formato legado com o leitor capaz de ler ambos. O formato das revisões atuais permanece compatível.
+
+
 
 
 ## Adaptive Media Engine
