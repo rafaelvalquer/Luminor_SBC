@@ -1,0 +1,5 @@
+# Status da frente CLI
+
+L0 em `23607c93`. Worktree e branch exclusivas criadas com checkout principal limpo. Em Go 1.26.12 linux/amd64, `go test ./apps/luminorctl/...` compilou a CLI sem testes e `go test ./...` passou no contêiner local. Não foi configurado DSN de integração. Próxima etapa L1.
+
+Escopo A, engenharia convencional, com controles B para sessões, coleta, permissões e artefatos.
