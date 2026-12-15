@@ -137,6 +137,10 @@ for component in media signaling; do
     install -Dm0644 "$root/infrastructure/systemd/$unit" "$stage/usr/lib/systemd/system/$unit"
 done
 install -Dm0644 "$root/infrastructure/systemd/luminor-sbc-media-rc2@.service" "$stage/usr/lib/systemd/system/luminor-sbc-media-rc2@.service"
+for kind in service timer; do
+    unit=luminor-sbc-routing-archive-retention.$kind
+    install -Dm0644 "$root/infrastructure/systemd/$unit" "$stage/usr/lib/systemd/system/$unit"
+done
 examples="$stage/usr/share/luminor/sbc/examples"
 install -Dm0644 "$root/engines/opensips/templates/p0.cfg" "$examples/opensips.cfg"
 install -Dm0644 "$root/engines/rtpengine/templates/p0.conf" "$examples/rtpengine.conf"

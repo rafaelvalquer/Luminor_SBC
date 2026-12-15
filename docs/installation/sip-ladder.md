@@ -75,6 +75,26 @@ O comando abaixo se aplica ao perfil durável provisionado pelo instalador Debia
 4. Em outra janela com o nó drenado e unidades paradas, execute `/usr/lib/luminor/sbc/journal-maintenance archive cdr ID --archive-root /caminho/da/montagem` ou troque `cdr` por `routing`. Substitua `ID` pelo identificador da rotação. Confira o recibo JSON e o SHA-256 do arquivo `.cdr` ou `.r1`. O comando aceita repetição com o mesmo identificador e destino.
 5. Inicie o spool e a sinalização e confira as métricas e uma chamada de controle. Preserve o recibo junto ao arquivo. A expiração automática do CDR segue pendente.
 
+### Expiração agendada do arquivo de Routing Trace
+
+O pacote de configuração inclui um timer opt-in para os arquivos .r1 do Routing Trace. A rotina verifica recibo, tamanho e hash e protege o identificador da rotação ativa. Ela confere dispositivo e inode dos diretórios e mantém os descritores abertos até concluir a varredura. O prazo começa no arquivamento registrado no recibo. A operação preserva arquivos CDR, recibos legados sem data e recibos de expiração. OpenSIPS e spool podem continuar ativos durante a varredura.
+
+Configure /etc/luminor/sbc/routing-archive-retention.json como root:root, modo 0600. Declare a montagem de arquivo já usada pelo comando archive routing e um prazo positivo em segundos. A montagem precisa ser canônica, exclusiva dos arquivos, distinta do volume do journal, da raiz e de /var/lib. O subdiretório routing deve existir no mesmo volume com modo 0700 e proprietário root.
+
+~~~json
+{"archive_root":"/srv/luminor-archives","max_age_seconds":604800}
+~~~
+
+Neste exemplo, o prazo é de sete dias. Use um prazo aprovado para o nó. Se os volumes forem gerenciados pelo systemd, declare RequiresMountsFor com os caminhos do journal e dos arquivos em um drop-in do serviço. O comando CLI `/usr/lib/luminor/sbc/journal-maintenance expire-routing` executa a mesma varredura de forma explícita. Habilite o agendamento com `systemctl enable --now luminor-sbc-routing-archive-retention.timer` após configurar a política. O timer verifica a cada hora, com atraso aleatório de até cinco minutos, e volta ao próximo horário após reboot. Veja o JSON de cada rodada no journal de `luminor-sbc-routing-archive-retention.service`.
+
+Uma disputa com deploy, rotação ou arquivamento encerra a rodada com erro antes de expirar arquivos. A rodada seguinte volta a tentar. Uma montagem inválida, um recibo inconsistente ou um arquivo corrompido também requer diagnóstico pelo journal. Para suspender a agenda, use `systemctl disable --now luminor-sbc-routing-archive-retention.timer`. A retenção dos recibos de expiração e o custo da varredura sob carga permanecem em aberto.
+
+Em 15/12/2026, o pacote 0.1.1~p7routingexpiry3 executou no Debian 13 offline em QEMU com systemd PID 1. O timer permaneceu desabilitado na instalação. Um drop-in exclusivo do guest antecipou o disparo para o ensaio. O journal usou /dev/vdc e o arquivo usou /dev/vdd, ambos ext4. O disparo expirou um arquivo sintético vencido e retomou a exclusão de um arquivo com recibo de expiração já gravado. A repetição retornou uma lista vazia. Os hashes conferiram para arquivo vigente, UUID ativo, arquivo legado e CDR. Os cinco controles cobriram política ausente, montagem inválida, arquivo no mesmo dispositivo do journal e disputa pelos locks do deploy e da rotação.
+
+OpenSIPS, RTPengine, spool e PostgreSQL mantiveram os PIDs, InvocationID, perfis e snapshots de rede. A prova desta rodada mediu a convivência do timer com as unidades ativas. As chamadas e a coleta contínua foram verificadas na prova anterior da rotina de expiração. Em Docker, nove testes do componente cobriram também a substituição da pasta no mesmo dispositivo e durante a varredura. Passaram as 93 regressões Python e a revisão independente.
+
+Evidências em .worktrees/p7-routing-archive-retention-vm-identity/evidence/result/. SHA-256 do pacote e8fe6630779085233b870f53c90abaf2444634e3f8cc4791c913021b3e9361dc, do status 354fade332d221cbeebf7f0e04381d47e4b0fe35578bd4f0ab951dba18270ce8 e do log do disparo 394ec80945e48bf65c8254cf125b6211e94239b41a7c65e01064bab0fbff8c77. Os controles da CLI estão em .worktrees/p7-routing-expiry-package/cli.u1PBv9KT/. A retenção dos recibos e o desempenho da agenda sob carga permanecem em aberto.
+
 ### Recuperação controlada de CDR
 
 Atualize juntos o pacote de configuração e o binário do spool. Use este fluxo quando o journal CDR legado tiver uma única lacuna e houver evidência independente do primeiro byte do próximo registro íntegro. Por exemplo, use o tamanho registrado após a falha e antes de o gravador voltar a anexar dados. O offset do erro no log identifica o início da lacuna. A posição de retomada vem da evidência externa.

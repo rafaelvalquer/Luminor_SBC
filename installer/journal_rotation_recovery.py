@@ -5,6 +5,7 @@ import fcntl
 import hashlib
 import json
 import os
+from pathlib import Path
 import re
 import shutil
 import signal
@@ -290,10 +291,29 @@ def archive_locked(journal, cursor, directory, rotation_id, archive_gid, rename,
     return receipt
 
 
-def expire(journal, directory, max_age_seconds, rename, *, now_ns=None, cut="none"):
+@contextmanager
+def pinned_directory(path, expected_identity):
+    descriptor = os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        if expected_identity is not None and identity(os.fstat(descriptor)) != expected_identity:
+            raise RuntimeError(f"directory changed before expiration: {path}")
+        # Keep pathname operations on the opened directory even if its mount is detached.
+        yield Path(f"/proc/self/fd/{descriptor}")
+    finally:
+        os.close(descriptor)
+
+
+def expire(journal, directory, max_age_seconds, rename, *, now_ns=None, cut="none",
+           journal_identity=None, archive_identity=None):
     if type(max_age_seconds) is not int or max_age_seconds <= 0:
         raise ValueError("archive retention must be a positive number of seconds")
-    info = directory.lstat()
+    with (pinned_directory(journal.parent, journal_identity) as journal_parent,
+          pinned_directory(directory, archive_identity) as archive):
+        return expire_archives(journal_parent / journal.name, archive, max_age_seconds, rename, now_ns, cut)
+
+
+def expire_archives(journal, directory, max_age_seconds, rename, now_ns, cut):
+    info = directory.stat()
     if not stat.S_ISDIR(info.st_mode) or stat.S_IMODE(info.st_mode) != 0o700 or info.st_uid != os.geteuid():
         raise RuntimeError("invalid archive directory")
     owner = os.geteuid(), info.st_gid, 0o600

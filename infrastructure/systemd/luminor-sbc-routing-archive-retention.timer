@@ -1,0 +1,9 @@
+[Unit]
+Description=Schedule Luminor SBC Routing Trace archive retention
+
+[Timer]
+OnCalendar=hourly
+RandomizedDelaySec=5min
+
+[Install]
+WantedBy=timers.target

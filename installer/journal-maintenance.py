@@ -1,5 +1,5 @@
 #!/usr/bin/python3 -I
-"""Rotate and archive a provisioned Luminor journal in a maintenance window."""
+"""Maintain provisioned Luminor journals and archives."""
 
 import argparse
 from contextlib import contextmanager
@@ -29,6 +29,7 @@ SPOOL = "luminor-sbc-cdr-spool.service"
 OFFLINE_WRITER = "maintenance-offline-v1"
 DEPLOY_LOCK = BASE / "opensips.cfg.deployment-lock"
 CURSOR = ".evi-journal-cursor"
+ROUTING_RETENTION_POLICY = BASE / "routing-archive-retention.json"
 STATES = {
     "cdr": Path("/var/lib/luminor-cdr-spool"),
     "routing": Path("/var/lib/luminor-cdr-routing"),
@@ -90,7 +91,7 @@ def provisioned_journal(stream, config, owner):
             or (info.st_uid, info.st_gid, stat.S_IMODE(info.st_mode)) != (*owner, 0o750)
             or not rotation.slot(configured, owner) or configured.lstat().st_dev != device):
         raise RuntimeError("invalid provisioned journal path or metadata")
-    return configured, device
+    return configured, rotation.identity(info)
 
 
 @contextmanager
@@ -315,10 +316,34 @@ def archive_cdr(journal, cursor_path, directory, rotation_id):
 
 
 
+def expire_routing(policy_path, owner):
+    policy = json.loads(read_private(policy_path, 0, 4096))
+    if (not isinstance(policy, dict) or set(policy) != {"archive_root", "max_age_seconds"}
+            or not isinstance(policy["archive_root"], str)
+            or type(policy["max_age_seconds"]) is not int or policy["max_age_seconds"] <= 0):
+        raise RuntimeError("invalid Routing Trace archive retention policy")
+    archive_root = Path(policy["archive_root"])
+    with locked_file(DEPLOY_LOCK, 0o600, create=True):
+        config = settings(BASE / "observability-compiler.env")
+        journal, journal_identity = provisioned_journal("routing", config, owner)
+        archive_device = mount_device(archive_root)
+        if journal_identity[0] == archive_device:
+            raise RuntimeError("archives must use a different dedicated mount")
+        directory = archive_root / "routing"
+        archive_identity = rotation.identity(canonical_directory(directory))
+        if archive_identity[0] != archive_device:
+            raise RuntimeError("archive directory is not on the declared archive mount")
+        expired = rotation.expire(journal, directory, policy["max_age_seconds"], rename,
+                                  journal_identity=journal_identity, archive_identity=archive_identity)
+        return {"expired": expired}
+
+
 def run(args):
     if os.geteuid() != 0:
         raise RuntimeError("journal maintenance requires root")
     owner = pwd.getpwnam("opensips").pw_uid, grp.getgrnam("luminor-sbc-evi").gr_gid
+    if args.action == "expire-routing":
+        return expire_routing(args.policy, owner)
     spool_uid = pwd.getpwnam("luminor_cdr_writer").pw_uid
     state = STATES[args.stream]
     writer_group = grp.getgrnam("opensips").gr_gid
@@ -329,7 +354,7 @@ def run(args):
               locked_state(STATES["routing"], spool_uid, require_drained=args.stream == "routing")):
             require_stopped()
             config = settings(BASE / "observability-compiler.env")
-            journal, device = provisioned_journal(args.stream, config, owner)
+            journal, journal_identity = provisioned_journal(args.stream, config, owner)
             cursor_path = state / CURSOR
             cursor = None
             if args.action != "recover-cdr" or os.path.lexists(cursor_path):
@@ -347,7 +372,7 @@ def run(args):
                 return durable_rotate(journal, cursor, owner)
             if not cursor_passed(journal, cursor):
                 raise RuntimeError("checkpoint has not reached the successor")
-            if mount_device(args.archive_root) == device:
+            if mount_device(args.archive_root) == journal_identity[0]:
                 raise RuntimeError("archives must use a different dedicated mount")
             directory = args.archive_root / args.stream
             directory.mkdir(mode=0o700, exist_ok=True)
@@ -364,6 +389,8 @@ def main():
     commands = parser.add_subparsers(dest="action", required=True)
     rotate = commands.add_parser("rotate")
     archive = commands.add_parser("archive")
+    expire = commands.add_parser("expire-routing")
+    expire.add_argument("--policy", type=Path, default=ROUTING_RETENTION_POLICY)
     recover = commands.add_parser("recover-cdr")
     recover.set_defaults(stream="cdr")
     recover.add_argument("--segment-sha256", required=True)

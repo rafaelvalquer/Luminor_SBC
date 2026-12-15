@@ -166,6 +166,49 @@ class RoutingRotationRecoveryTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "disagree"):
                 recovery.resume(journal, "writer-1", rename, self.fail)
 
+    def test_expiry_keeps_the_original_directory_when_its_path_is_replaced(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            journal = root / "events"
+            archive = root / "archive"
+            mounted = root / "original"
+            substitute = root / "substitute"
+            rotation_id = "d" * 32
+            name = f"{rotation_id}.r1"
+            receipt = f"{rotation_id}.json"
+            for (directory, record) in ((archive, b"original\n"), (substitute, b"substitute\n")):
+                directory.mkdir(mode=0o700)
+                payload = directory / name
+                payload.write_bytes(record)
+                payload.chmod(0o600)
+                metadata = directory / receipt
+                metadata.write_text(json.dumps({"rotation": {"id": rotation_id}, "bytes": len(record),
+                                                "sha256": hashlib.sha256(record).hexdigest(),
+                                                "archived_at_ns": 1}))
+                metadata.chmod(0o600)
+            archive_identity = recovery.identity(archive.stat())
+            substitute_identity = recovery.identity(substitute.stat())
+            self.assertEqual(archive_identity[0], substitute_identity[0])
+            with self.assertRaisesRegex(RuntimeError, "directory changed"):
+                recovery.expire(journal, archive, 10, rename, archive_identity=substitute_identity)
+            self.assertTrue((archive / name).exists())
+
+            original_lock = recovery.rotation_lock
+
+            def replace_archive(path):
+                archive.rename(mounted)
+                substitute.rename(archive)
+                return original_lock(path)
+
+            with patch.object(recovery, "rotation_lock", side_effect=replace_archive):
+                self.assertEqual(recovery.expire(journal, archive, 10, rename, now_ns=20_000_000_000,
+                                                 journal_identity=recovery.identity(root.stat()), archive_identity=archive_identity), [rotation_id])
+            self.assertFalse((mounted / name).exists())
+            self.assertTrue((mounted / f"{rotation_id}.expired.json").exists())
+            self.assertEqual((archive / name).read_bytes(), b"substitute\n")
+            self.assertTrue((archive / receipt).exists())
+            self.assertFalse((archive / f"{rotation_id}.expired.json").exists())
+
     def test_expiry_resumes_from_tombstone_without_expiring_current_or_active_rotation(self):
         with tempfile.TemporaryDirectory() as temp:
             journal = Path(temp, "events")
