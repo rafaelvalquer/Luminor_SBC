@@ -145,7 +145,7 @@ type journalPublisher func([]Event) (int, error)
 const journalPendingSuffix = ".pending"
 const journalPublishBatch = 8
 
-func importDecodedJournal(ctx context.Context, path, state, node string, uid, gid uint32, cursor *journalCursor, put journalPublisher, decode journalDecoder) error {
+func importDecodedJournal(ctx context.Context, path, state, node string, uid, gid uint32, cursor *journalCursor, put journalPublisher, decode journalDecoder, allowRecovery bool) error {
 	if err := validateJournalDirectory(path, uid, gid); err != nil {
 		return err
 	}
@@ -165,7 +165,7 @@ func importDecodedJournal(ctx context.Context, path, state, node string, uid, gi
 	}
 	if active != nil {
 		if cursor.matches(successor) {
-			return readJournal(ctx, active, state, node, cursor, successor, put, nil, decode)
+			return readJournal(ctx, active, state, node, cursor, successor, put, nil, decode, nil)
 		}
 	}
 
@@ -176,7 +176,7 @@ func importDecodedJournal(ctx context.Context, path, state, node string, uid, gi
 		if active == nil {
 			return nil
 		}
-		return readJournal(ctx, active, state, node, cursor, successor, put, nil, decode)
+		return readJournal(ctx, active, state, node, cursor, successor, put, nil, decode, nil)
 	}
 	if errors.Is(err, os.ErrNotExist) {
 		return ErrInvalid
@@ -203,10 +203,17 @@ func importDecodedJournal(ctx context.Context, path, state, node string, uid, gi
 		*cursor = successor
 		return nil
 	}
-	return readJournal(ctx, sealed, state, node, cursor, predecessor, put, finish, decode)
+	var recovery *journalRecovery
+	if allowRecovery {
+		recovery, err = readJournalRecovery(path, predecessor)
+		if err != nil {
+			return err
+		}
+	}
+	return readJournal(ctx, sealed, state, node, cursor, predecessor, put, finish, decode, recovery)
 }
 
-func readJournal(ctx context.Context, file *os.File, state, node string, cursor *journalCursor, segment journalCursor, put journalPublisher, finishSealed func() error, decode journalDecoder) error {
+func readJournal(ctx context.Context, file *os.File, state, node string, cursor *journalCursor, segment journalCursor, put journalPublisher, finishSealed func() error, decode journalDecoder, recovery *journalRecovery) error {
 	info, err := file.Stat()
 	if err != nil {
 		return err
@@ -214,21 +221,32 @@ func readJournal(ctx context.Context, file *os.File, state, node string, cursor 
 	if info.Size() < cursor.Offset {
 		return ErrInvalid
 	}
-	if _, err := file.Seek(cursor.Offset, io.SeekStart); err != nil {
+	start := cursor.Offset
+	recovering := recovery != nil && recovery.Offset == start
+	if recovering {
+		if err := recovery.verify(ctx, file, node, info); err != nil {
+			return &journalRecordError{start, "invalid_recovery", err}
+		}
+		start = recovery.Resume
+	}
+	if _, err := file.Seek(start, io.SeekStart); err != nil {
 		return err
 	}
 
-	next, eof, readErr := readJournalPass(ctx, file, node, cursor.Offset, info.Size(), finishSealed != nil, put, decode)
-	if next != cursor.Offset {
+	next, eof, readErr := readJournalPass(ctx, file, node, start, info.Size(), finishSealed != nil, put, decode)
+	if next != start {
 		// The published prefix is durable. A crash before this checkpoint
 		// can repeat the confirmed prefix, with the same event identities.
 		segment.Offset = next
 		if err := saveJournalCursor(state, segment); err != nil {
 			return errors.Join(readErr, err)
 		}
+		if recovering {
+			slog.Info("CDR journal recovery applied", "fragment_offset", cursor.Offset, "resume_offset", start)
+		}
 		*cursor = segment
 	}
-	if readErr == nil && eof && finishSealed != nil && ctx.Err() == nil {
+	if readErr == nil && eof && finishSealed != nil && ctx.Err() == nil && (!recovering || next > start) {
 		return finishSealed()
 	}
 	return readErr
@@ -315,7 +333,7 @@ func replayJournal(ctx context.Context, path, state, node string, uid, gid uint3
 	lastOffset := int64(-1)
 	for ctx.Err() == nil {
 		before := cursor
-		err := importDecodedJournal(ctx, path, state, node, uid, gid, &cursor, spool.putBatch, decode)
+		err := importDecodedJournal(ctx, path, state, node, uid, gid, &cursor, spool.putBatch, decode, stream == "cdr")
 		if metrics != nil && ctx.Err() == nil {
 			metrics.observe(path, uid, gid, cursor, cursor != before, err)
 		}

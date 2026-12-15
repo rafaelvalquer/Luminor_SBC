@@ -513,6 +513,34 @@ Na terceira chamada, a entrega direta por EVI foi restaurada e o PostgreSQL conf
 
 Snapshots conferiram, o volume de teste foi descartado, a fila foi liberada e o Alpha respondeu HTTP 200. A recuperação automática depois do fragmento requer um formato que delimite cada novo registro e uma política durável para preservar e contabilizar o trecho inválido. Um evento truncado depende de outra cópia íntegra. Esse ponto permanece aberto nos requisitos transversais de [Call Intelligence e Health Intelligence](docs/development/call-health-intelligence.md).
 
+#### Recuperação controlada de um fragmento CDR
+
+O utilitário de manutenção e o binário do spool devem ser atualizados juntos. O fluxo usa uma posição de retomada obtida de evidência externa e o SHA-256 do segmento inalterado. A validação usa o parser do spool para conferir a lacuna e todas as linhas posteriores antes da selagem. O spool confere a autorização na montagem dedicada, valida novamente o segmento selado e persiste pelo menos um evento posterior antes de ultrapassar a lacuna no cursor. O arquivo recebe os bytes originais e o recibo de autorização. A recuperação de mais de uma lacuna e de fragmento terminal permanece pendente no formato legado.
+
+Em Debian 13 sob QEMU sem NIC, OpenSIPS 3.6.10 e RTPengine em userspace atenderam três chamadas sob systemd com PostgreSQL 17. O ensaio inseriu 64 bytes de uma gravação parcial depois do primeiro checkpoint, parou o spool e deixou o OpenSIPS gravar o journal real da segunda chamada. A posição incorreta foi recusada antes da selagem. A retomada recuperou todos os cinco marcos da segunda chamada a partir do journal, incluindo a primeira linha anexada ao fragmento. O PostgreSQL avançou de 1/5/1 para 2/10/2 sessões, marcos e tentativas. Depois do arquivo e da retomada, a terceira chamada gerou 3/15/3. Houve 200 pacotes PCMA por ponta, tons conferidos, zero amostras ausentes e zero sessões NG residuais a cada chamada.
+
+O lote Lightsail `~/luminor-lab/packages/p7-cdr-recovery.5wsGwOO9` validou a manutenção e o preflight Go com dados de teste e cursores controlados dentro de namespaces descartáveis. A fila exclusiva foi liberada. Os snapshots de firewall, interfaces, rotas, listeners e namespaces coincidiram. O Alpha respondeu HTTP 200. A regressão Go com race detector conferiu recusa por segunda lacuna, hash divergente, ausência de autorização e falha de persistência. Passaram `go vet`, 78 regressões Python e revisão independente.
+
+| Artefato | SHA-256 |
+| --- | --- |
+| Pacote de configuração | `082ec7866d43aee5cc23c43522f0ea288d7976f5b8ac384008b764d179af794d` |
+| Binário do spool | `0e521e0e29a3064f4048f3a3689ec9346335dd30182393447150881a0fb92c65` |
+| Console serial QEMU | `322c89d61d95ba97f7273eacdc2236d54b4e62a3a941283a7b5b9fd1a55f2584` |
+| Fonte CDR arquivada no QEMU | `8956997849259c30b96bdd3e9a75e62a65de82145520c69d2e695b13944e62e1` |
+| Fragmento QEMU, bytes 1.146 a 1.209 | `15d63861b7af45eadc5211d96e645475d5b023aded197863d5ec022aade33b3f` |
+| Resumo Lightsail | `33de0a7f0105145f86534e8375f9324d18b6df3b0a308b7f5c753786a462b2b1` |
+| Snapshots Lightsail antes e depois | `ad77ca1ea161e8adfe05d3adec728040c6563ef2be6e472be9c5eb11c3328447` |
+
+Os artefatos locais estão no diretório de evidências `.worktrees/p7-journal-maintenance/`. Os resultados cobrem o contrato de manutenção, a concorrência com gravador e spool, a persistência da autorização, a integração e a regressão funcional. QG7 para I/O sob filas saturadas e framing automático na fonte permanece em aberto. [Operação do journal](docs/installation/sip-ladder.md#recuperação-controlada-de-cdr)
+
+#### Prova nativa do frame CDR
+
+Em Docker offline, o OpenSIPS 3.6.10 validou a configuração com `opensips -C`. O daemon usou `event_flatstore` no loopback e publicou uma linha de teste com marcador de versão, SHA-256 computado pelo OpenSIPS, corpo CDR e terminador. A comparação com a linha calculada fora da engine passou byte a byte. O arquivo gerado tem SHA-256 `71a121b8cfcfebfb6dc44332bc117f1ce14bbea5fcceb7670eff80c9f61ae663`. O resumo tem SHA-256 `72d734f3021cf70490db752d55b671dc9f093be339c3ceb1911f5ca886159b02` e fica em `.worktrees/p7-journal-maintenance/probe-cdr-frame-native.txt`.
+
+O próximo checkpoint deve implementar o leitor de frames antes de habilitar o gravador. A aceitação inclui cortes no corpo e no checksum, cópia íntegra depois de perda do separador, múltiplos fragmentos, auditoria de lacunas e rollback para o formato legado com o leitor capaz de ler ambos. O formato das revisões atuais permanece compatível.
+
+
+
 
 ## Adaptive Media Engine
 

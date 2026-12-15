@@ -24,7 +24,7 @@ func importJournal(ctx context.Context, path, state, node string, uid, gid uint3
 			}
 		}
 		return len(events), nil
-	}, parseJournalLine)
+	}, parseJournalLine, true)
 }
 
 func TestJournalReplayKeepsUnconfirmedAndPartialRows(t *testing.T) {
@@ -329,7 +329,7 @@ func TestJournalRejectsShortSuccessBeforeSealedHandoff(t *testing.T) {
 	var cursor journalCursor
 	err := importDecodedJournal(context.Background(), path, state, "fixture-node", uint32(os.Geteuid()), uint32(os.Getegid()), &cursor, func([]Event) (int, error) {
 		return 1, nil
-	}, parseJournalLine)
+	}, parseJournalLine, true)
 	if !errors.Is(err, ErrInvalid) || cursor != (journalCursor{}) {
 		t.Fatalf("short success changed the sealed checkpoint: cursor = %+v, err = %v", cursor, err)
 	}
@@ -345,7 +345,7 @@ func TestJournalBatchResumesSealedAfterQueueFull(t *testing.T) {
 	spool := openExample(t, state, Limits{Events: 2, Bytes: 4096})
 	var cursor journalCursor
 	read := func() error {
-		return importDecodedJournal(context.Background(), path, state, "fixture-node", uint32(os.Geteuid()), uint32(os.Getegid()), &cursor, spool.putBatch, parseJournalLine)
+		return importDecodedJournal(context.Background(), path, state, "fixture-node", uint32(os.Geteuid()), uint32(os.Getegid()), &cursor, spool.putBatch, parseJournalLine, true)
 	}
 	if err := read(); !errors.Is(err, ErrFull) || cursor.Offset != int64(len(prefix)) {
 		t.Fatalf("sealed segment did not retain its durable prefix: cursor = %+v, err = %v", cursor, err)
@@ -394,7 +394,7 @@ func TestJournalBatchRestartsAfterCheckpointFailure(t *testing.T) {
 	}
 	var cursor journalCursor
 	replay := func(spool *Spool) error {
-		return importDecodedJournal(context.Background(), path, state, "fixture-node", uint32(os.Geteuid()), uint32(os.Getegid()), &cursor, spool.putBatch, parseJournalLine)
+		return importDecodedJournal(context.Background(), path, state, "fixture-node", uint32(os.Geteuid()), uint32(os.Getegid()), &cursor, spool.putBatch, parseJournalLine, true)
 	}
 	if err := replay(first); !errors.Is(err, os.ErrExist) || cursor != (journalCursor{}) {
 		t.Fatalf("checkpoint failure advanced cursor: %+v, error = %v", cursor, err)
@@ -429,7 +429,7 @@ func TestJournalPublicationBarrierFailureThenRestart(t *testing.T) {
 	spool := openExample(t, state, limits)
 	var cursor journalCursor
 	read := func() error {
-		return importDecodedJournal(context.Background(), path, state, "fixture-node", uint32(os.Geteuid()), uint32(os.Getegid()), &cursor, spool.putBatch, parseJournalLine)
+		return importDecodedJournal(context.Background(), path, state, "fixture-node", uint32(os.Geteuid()), uint32(os.Getegid()), &cursor, spool.putBatch, parseJournalLine, true)
 	}
 
 	// Keep the live flock, but give publication a closed directory descriptor.

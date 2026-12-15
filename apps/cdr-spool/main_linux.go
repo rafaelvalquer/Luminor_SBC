@@ -18,9 +18,30 @@ import (
 )
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == "verify-journal-recovery" {
+		if err := verifyJournalRecovery(os.Args[2:]); err != nil {
+			slog.Error("CDR journal recovery preflight failed")
+			os.Exit(1)
+		}
+		return
+	}
 	if !run() {
 		os.Exit(1)
 	}
+}
+
+func verifyJournalRecovery(args []string) error {
+	if len(args) != 4 || !filepath.IsAbs(args[0]) || args[1] == "" {
+		return cdrspool.ErrInvalid
+	}
+	uid, uidErr := strconv.ParseUint(args[2], 10, 32)
+	gid, gidErr := strconv.ParseUint(args[3], 10, 32)
+	if uidErr != nil || gidErr != nil {
+		return cdrspool.ErrInvalid
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
+	defer stop()
+	return cdrspool.ValidateJournalRecovery(ctx, args[0], args[1], uint32(uid), uint32(gid), os.Stdin)
 }
 
 func run() bool {

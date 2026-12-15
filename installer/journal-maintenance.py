@@ -6,6 +6,7 @@ from contextlib import contextmanager
 import ctypes
 import fcntl
 import grp
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -15,6 +16,7 @@ import shlex
 import stat
 import subprocess
 import sys
+import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import journal_rotation_recovery as rotation  # noqa: E402
@@ -109,7 +111,7 @@ def locked_file(path, mode, create, group=0):
 
 
 @contextmanager
-def locked_state(path, owner, *, require_drained):
+def locked_state(path, owner, *, require_drained, allow_empty=False):
     canonical_directory(path)
     descriptor = os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
     try:
@@ -117,8 +119,10 @@ def locked_state(path, owner, *, require_drained):
         if info.st_uid != owner or stat.S_IMODE(info.st_mode) != 0o700:
             raise RuntimeError("invalid spool state directory")
         fcntl.flock(descriptor, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        if require_drained and os.listdir(descriptor) != [CURSOR]:
-            raise RuntimeError("spool must be drained and have a committed checkpoint")
+        if require_drained:
+            entries = os.listdir(descriptor)
+            if entries != [CURSOR] and not (allow_empty and not entries):
+                raise RuntimeError("spool must be drained and have a committed checkpoint")
         yield
     finally:
         os.close(descriptor)
@@ -149,14 +153,15 @@ def cursor_passed(journal, cursor):
             and 0 <= cursor["Offset"] <= active.st_size)
 
 
-def durable_rotate(journal, cursor, owner):
+def durable_rotate(journal, cursor, owner, *, recovery=False):
     sealed = rotation.sidecar(journal, ".sealed")
     pending = rotation.sidecar(journal, ".pending")
     manifest = rotation.sidecar(journal, ".rotation.json")
     if not manifest.exists():
-        if not cursor_passed(journal, cursor) or cursor["Offset"] != journal.lstat().st_size:
+        if not cursor_passed(journal, cursor) or (
+                not recovery and cursor["Offset"] != journal.lstat().st_size):
             raise RuntimeError("first wait for the checkpoint to reach journal EOF")
-        if cursor["Offset"] == 0:
+        if not recovery and cursor["Offset"] == 0:
             raise RuntimeError("journal has no records to rotate")
     elif not sealed.exists():
         # While pending exists replay cannot advance. A prepared successor
@@ -179,6 +184,131 @@ def durable_rotate(journal, cursor, owner):
     return rotation.resume(journal, OFFLINE_WRITER, stopped_rename, stopped_reopen)
 
 
+RECOVERY_NAME = "cdr.recovery.json"
+MAX_RECOVERY_FRAGMENT = 4096
+
+
+def recovery_path(journal):
+    return journal.parent.parent / RECOVERY_NAME
+
+
+def read_recovery(path):
+    descriptor = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    with os.fdopen(descriptor, "rb") as stream:
+        info = os.fstat(stream.fileno())
+        if (info.st_mode != (stat.S_IFREG | 0o644) or
+                (info.st_uid, info.st_gid, info.st_nlink) != (0, 0, 1) or not 0 < info.st_size <= 1024):
+            raise RuntimeError("invalid CDR recovery authorization")
+        return json.load(stream)
+
+
+def publish_recovery(path, proof):
+    if os.path.lexists(path):
+        if read_recovery(path) != proof:
+            raise RuntimeError("a different CDR recovery authorization already exists")
+        rotation.sync_directory(path.parent)
+        return
+    with tempfile.NamedTemporaryFile(mode="w", encoding="ascii", dir=path.parent, delete=False) as temporary:
+        stage = Path(temporary.name)
+    try:
+        with stage.open("w", encoding="ascii") as stream:
+            json.dump(proof, stream, sort_keys=True)
+            stream.flush()
+            os.fchmod(stream.fileno(), 0o644)
+            os.fsync(stream.fileno())
+        rename(stage, path, 1)
+        rotation.sync_directory(path.parent)
+    finally:
+        stage.unlink(missing_ok=True)
+
+
+def recover_cdr(journal, cursor, owner, node, expected, resume):
+    if not re.fullmatch(r"[0-9a-f]{64}", expected):
+        raise RuntimeError("expected the recorded SHA-256 of the unmodified journal")
+    manifest = rotation.sidecar(journal, ".rotation.json")
+    if os.path.lexists(manifest):
+        original = tuple(rotation.read_manifest(manifest)["predecessor"])
+        predecessor = next((segment for segment in (
+            rotation.sidecar(journal, ".sealed"), rotation.sidecar(journal, ".pending"), journal
+        ) if rotation.slot(segment, owner) == original), None)
+        if predecessor is None:
+            raise RuntimeError("could not identify the rotation predecessor")
+    else:
+        predecessor = journal
+        original = rotation.slot(predecessor, owner)
+    offset = cursor["Offset"] if cursor is not None else 0
+    if cursor is not None and (cursor["Device"], cursor["Inode"]) != original:
+        raise RuntimeError("checkpoint is not on the recovery predecessor")
+    if not 0 < resume - offset <= MAX_RECOVERY_FRAGMENT:
+        raise RuntimeError("resume offset must follow the checkpoint by at most 4096 bytes")
+    size, digest = rotation.inspect_segment(predecessor, (*owner, 0o640), original)
+    if size <= resume or digest != expected:
+        raise RuntimeError("segment size or SHA-256 does not match the recovery evidence")
+    with predecessor.open("rb") as segment:
+        segment.seek(max(offset - 1, 0))
+        if offset and segment.read(1) != b"\n":
+            raise RuntimeError("checkpoint is not on a record boundary")
+        gap = segment.read(resume - offset)
+        if b"\n" in gap or len(gap) != resume - offset:
+            raise RuntimeError("authorized fragment crosses a journal line boundary")
+        line = segment.readline(MAX_RECOVERY_FRAGMENT + 1)
+        if not line.endswith(b"\n") or line == b"\n":
+            raise RuntimeError("resume offset does not lead to a complete line")
+    proof = {"version": 1, "device": original[0], "inode": original[1], "size": size,
+             "offset": offset, "resume": resume, "sha256": digest,
+             "gap_sha256": hashlib.sha256(gap).hexdigest()}
+    subprocess.run(
+        ["/opt/luminor/sbc/bin/luminor-cdr-spool", "verify-journal-recovery",
+         str(predecessor), node, str(owner[0]), str(owner[1])],
+        input=json.dumps(proof), text=True, check=True, timeout=120,
+    )
+    path = recovery_path(journal)
+    if os.path.lexists(path) and read_recovery(path) != proof:
+        raise RuntimeError("archive the previous CDR recovery before authorizing another one")
+    if cursor is None:
+        cursor = {"Device": original[0], "Inode": original[1], "Offset": offset}
+    result = durable_rotate(journal, cursor, owner, recovery=True)
+    # The reader only sees an authorization after the original has been sealed.
+    publish_recovery(path, proof)
+    return {**result, "recovery": proof}
+
+
+def archive_cdr(journal, cursor_path, directory, rotation_id):
+    path = recovery_path(journal)
+    proof = None
+    saved = directory / f"{rotation_id}.recovery.json"
+    if os.path.lexists(path):
+        if not re.fullmatch(r"[0-9a-f]{32}", rotation_id):
+            raise RuntimeError("invalid rotation identifier")
+        info = directory.lstat()
+        if info.st_mode != (stat.S_IFDIR | 0o700) or info.st_uid != 0:
+            raise RuntimeError("invalid archive directory")
+        proof = read_recovery(path)
+        manifest = rotation.sidecar(journal, ".rotation.json")
+        current = rotation.read_manifest(manifest) if os.path.lexists(manifest) else None
+        if (current is not None and current["id"] == rotation_id and
+                current["predecessor"] == [proof["device"], proof["inode"]]):
+            sealed = rotation.sidecar(journal, ".sealed")
+            if os.path.lexists(sealed):
+                active = journal.lstat()
+                size, digest = rotation.inspect_segment(
+                    sealed, (active.st_uid, active.st_gid, 0o640), tuple(current["predecessor"]))
+                if (size, digest) != (proof["size"], proof["sha256"]):
+                    raise RuntimeError("sealed CDR does not match the recovery evidence")
+            publish_recovery(saved, proof)
+        elif not os.path.lexists(saved) or read_recovery(saved) != proof:
+            raise RuntimeError("archive identifier does not match the active CDR recovery")
+    receipt = rotation.archive(journal, cursor_path, directory, rotation_id, rename, payload_suffix=".cdr")
+    if proof is not None:
+        if (receipt["sha256"] != proof["sha256"] or receipt["bytes"] != proof["size"] or
+                receipt["rotation"]["predecessor"] != [proof["device"], proof["inode"]]):
+            raise RuntimeError("archived CDR does not match the recovery evidence")
+        path.unlink()
+        rotation.sync_directory(path.parent)
+    return receipt
+
+
+
 def run(args):
     if os.geteuid() != 0:
         raise RuntimeError("journal maintenance requires root")
@@ -188,16 +318,25 @@ def run(args):
     writer_group = grp.getgrnam("opensips").gr_gid
     with (locked_file(DEPLOY_LOCK, 0o600, create=True),
           locked_file(WRITER_LOCK, 0o640, create=False, group=writer_group)):
-        with (locked_state(STATES["cdr"], spool_uid, require_drained=args.stream == "cdr"),
+        with (locked_state(STATES["cdr"], spool_uid, require_drained=args.stream == "cdr",
+                           allow_empty=args.action == "recover-cdr"),
               locked_state(STATES["routing"], spool_uid, require_drained=args.stream == "routing")):
             require_stopped()
-            journal, device = provisioned_journal(args.stream, settings(BASE / "observability-compiler.env"), owner)
+            config = settings(BASE / "observability-compiler.env")
+            journal, device = provisioned_journal(args.stream, config, owner)
             cursor_path = state / CURSOR
-            cursor = json.loads(read_private(cursor_path, spool_uid, 512))
-            if not isinstance(cursor, dict) or any(
-                    type(cursor.get(field)) is not int or cursor[field] < 0 for field in (
-                        "Device", "Inode", "Offset")):
-                raise RuntimeError("invalid spool checkpoint")
+            cursor = None
+            if args.action != "recover-cdr" or os.path.lexists(cursor_path):
+                cursor = json.loads(read_private(cursor_path, spool_uid, 512))
+                if not isinstance(cursor, dict) or any(
+                        type(cursor.get(field)) is not int or cursor[field] < 0 for field in (
+                            "Device", "Inode", "Offset")):
+                    raise RuntimeError("invalid spool checkpoint")
+            if args.action == "recover-cdr":
+                node = config["LUMINOR_OBSERVABILITY_NODE"]
+                if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,63}", node):
+                    raise RuntimeError("invalid observability node")
+                return recover_cdr(journal, cursor, owner, node, args.segment_sha256, args.resume_offset)
             if args.action == "rotate":
                 return durable_rotate(journal, cursor, owner)
             if not cursor_passed(journal, cursor):
@@ -208,8 +347,9 @@ def run(args):
             directory.mkdir(mode=0o700, exist_ok=True)
             if canonical_directory(directory).st_dev != args.archive_root.stat().st_dev:
                 raise RuntimeError("archive directory is not on the declared archive mount")
-            extension = ".cdr" if args.stream == "cdr" else ".r1"
-            return rotation.archive(journal, cursor_path, directory, args.rotation_id, rename, payload_suffix=extension)
+            if args.stream == "cdr":
+                return archive_cdr(journal, cursor_path, directory, args.rotation_id)
+            return rotation.archive(journal, cursor_path, directory, args.rotation_id, rename)
 
 
 def main():
@@ -218,6 +358,10 @@ def main():
     commands = parser.add_subparsers(dest="action", required=True)
     rotate = commands.add_parser("rotate")
     archive = commands.add_parser("archive")
+    recover = commands.add_parser("recover-cdr")
+    recover.set_defaults(stream="cdr")
+    recover.add_argument("--segment-sha256", required=True)
+    recover.add_argument("--resume-offset", type=int, required=True)
     for command in (rotate, archive):
         command.add_argument("stream", choices=tuple(STATES))
     archive.add_argument("rotation_id")
