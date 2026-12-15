@@ -1,4 +1,4 @@
-"""Confirm the applied ingress ACL and trunk rate limit in the CLI review VM."""
+"""Confirm the applied ACL and ingress and global rate limits in the CLI review VM."""
 
 from contextlib import closing
 from pathlib import Path
@@ -11,6 +11,7 @@ from rtpengine_ng import request
 from sip_cancel import CALLER, SBC, answer, cancel_pending, finish, invite, reply_fields
 
 
+SECONDARY = ("192.168.56.11", 5060)
 CALLEE = ("192.168.56.30", 5060)
 UNLISTED = ("127.0.0.1", 5060)
 ROUTE = "7002"
@@ -34,28 +35,30 @@ def no_egress(callee):
 
 
 def start_permitted(caller, callee):
-    attempt = invite(ROUTE, CALLER[0])
+    before = set(request("list")["calls"])
+    attempt = invite(ROUTE, caller.getsockname()[0])
     caller.send(attempt[0])
     outgoing, peer = callee.recvfrom(8192)
     assert outgoing.startswith(f"INVITE sip:{ROUTE}@{CALLEE[0]}".encode()), "unexpected egress request"
     fields = reply_fields(outgoing)
     assert fields.get("x-luminor-inbound-call-id") == attempt[3].replace("Call-ID", "X-Luminor-Inbound-Call-ID")
-    sessions = request("list")["calls"]
-    assert len(sessions) == 1
+    sessions = set(request("list")["calls"])
+    assert before < sessions and len(sessions - before) == 1
+    session, = sessions - before
     answer(callee, outgoing, peer, "100 Trying")
-    return attempt, outgoing, peer, sessions
+    return attempt, outgoing, peer, session
 
 
-def complete_permitted(caller, callee, pending):
+def complete_permitted(caller, callee, pending, remaining=()):
     attempt, outgoing, peer, _ = pending
     cancel_pending(caller, callee, attempt, (outgoing, peer))
     # B2BUA transaction completion and RTPengine DELETE are separate observations.
     deadline = time.monotonic() + 4
     while time.monotonic() < deadline:
-        if not request("list")["calls"]:
+        if set(request("list")["calls"]) == set(remaining):
             return
         time.sleep(0.1)
-    raise AssertionError("RTPengine retained the session after the cleanup window")
+    raise AssertionError("unexpected RTPengine sessions after the cleanup window")
 
 
 def main():
@@ -72,6 +75,7 @@ def main():
     with (
         closing(endpoint(UNLISTED, SBC)) as unlisted,
         closing(endpoint(CALLER, SBC)) as caller,
+        closing(endpoint(SECONDARY, SBC)) as secondary,
         closing(endpoint(CALLEE)) as callee,
     ):
         assert request("list")["calls"] == []
@@ -89,13 +93,32 @@ def main():
         finish(caller, excess, 503, "Trunk Call Rate Exceeded")
         assert time.monotonic() - begin < 0.9, "rate test crossed the intended window"
         no_egress(callee)
-        assert request("list")["calls"] == original[3]
+        assert request("list")["calls"] == [original[3]]
         print("PASS limite de ingresso: 503 no excedente e sessão da primeira tentativa preservada", flush=True)
         complete_permitted(caller, callee, original)
 
         time.sleep(1.2)
         complete_permitted(caller, callee, start_permitted(caller, callee))
-        print("PASS 16 SIP: origem não listada recebeu 403, excedente recebeu 503 e ingresso recuperou após a janela com limpeza após CANCEL")
+        print("PASS 16 SIP: recusa 403, 503 do trunk, limpeza após CANCEL e readmissão", flush=True)
+
+        time.sleep(1.2)
+        begin = time.monotonic()
+        first = start_permitted(caller, callee)
+        second = start_permitted(secondary, callee)
+        active = {first[3], second[3]}
+        assert len(active) == 2 and set(request("list")["calls"]) == active
+        excess = invite(ROUTE, SECONDARY[0])
+        secondary.send(excess[0])
+        finish(secondary, excess, 503, "Global Call Rate Exceeded")
+        assert time.monotonic() - begin < 0.9, "global rate test crossed the intended window"
+        no_egress(callee)
+        assert set(request("list")["calls"]) == active
+        complete_permitted(secondary, callee, second, (first[3],))
+        complete_permitted(caller, callee, first)
+
+        time.sleep(1.2)
+        complete_permitted(secondary, callee, start_permitted(secondary, callee))
+        print("PASS 16 SIP global: 503 após dois ingressos, sessões preservadas, limpeza e readmissão", flush=True)
 
 
 if __name__ == "__main__":

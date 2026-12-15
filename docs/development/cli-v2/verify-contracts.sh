@@ -368,7 +368,12 @@ if mode == "--executor":
     execute_deployment(0)
     verify_active(queued, revision)
     profile["routes"][0]["number"] = "7002"
-    profile["global_max_caps"] = 18
+    wire_fixture = Path("/etc/luminor-cli-vm-security-wire").is_file()
+    profile["global_max_caps"] = 2 if wire_fixture else 18
+    if wire_fixture:
+        subprocess.run(["ip", "addr", "add", "192.168.56.11/32", "dev", "lo"], check=True, timeout=5)
+        profile["trunks"].append({"id": "pbx_secondary", "direction": "inbound", "address": "192.168.56.11", "port": 5060})
+        profile["routes"].append({"inbound": "pbx_secondary", "outbound": "operator_a", "number": "7002"})
     profile["trunks"][0]["max_caps"] = 1
     next_revision = str(post("config/drafts", {"description": "segunda revisão", "profile": profile}, admin)["id"])
     assert cli("config", "validate", admin_token, next_revision)["result"] == "approved"
@@ -379,15 +384,15 @@ if mode == "--executor":
     assert policy["integrity_status"] == "PASS", policy
     assert policy["generation"]["revision_id"] == int(next_revision), policy
     declared = policy["declarations"]
-    assert declared["ingress_source_rules"] == 1 and declared["unmatched_source_denied"], declared
+    assert declared["ingress_source_rules"] == (2 if wire_fixture else 1) and declared["unmatched_source_denied"], declared
     assert declared["call_rate_limits_caps"] == {
-        "global": {"count": 1, "min": 18, "max": 18},
+        "global": {"count": 1, "min": profile["global_max_caps"], "max": profile["global_max_caps"]},
         "ingress": {"count": 1, "min": 1, "max": 1},
     }, declared
     assert "192.168.56.10" not in json.dumps(declared)
-    if Path("/etc/luminor-cli-vm-security-wire").is_file():
+    if wire_fixture:
         subprocess.run([sys.executable, "-E", "-B", str(Path(sys.argv[5]) / "docs/development/cli-v2/verify-sip-security-policy.py")],
-                       check=True, timeout=15)
+                       check=True, timeout=22)
     restored = cli("config", "rollback", admin_token, "--expected-active", str(changed["id"]), "--restart", revision)
     execute_deployment(0)
     verify_active(restored, revision)

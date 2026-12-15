@@ -60,7 +60,7 @@ O piloto externo P0 e o ensaio de estabilidade da frente principal têm seus pr�
 
 ### ACL e limite de ingresso no fio
 
-A opção `--security-wire` do verificador QEMU habilita a prova SIP após aplicar a revisão de teste pelo executor existente. Ela mantém o tráfego no loopback e as operações dentro da VM descartável. O ensaio usa um trunk de teste limitado a uma tentativa por segundo e verifica a recusa 403 para origem fora da ACL e o 503 para a tentativa excedente. A saída informa separadamente a sessão preservada, a limpeza após CANCEL e a admissão após a janela.
+A opção `--security-wire` do verificador QEMU habilita a prova SIP após aplicar a revisão de teste pelo executor existente. Ela mantém o tráfego no loopback e as operações dentro da VM descartável. O ensaio usa dois trunks de teste, com limite de uma tentativa por segundo no primeiro e limite global de duas tentativas por segundo. Confere a recusa 403 para origem fora da ACL e distingue o 503 individual do 503 global. A saída informa separadamente a sessão preservada, a limpeza após CANCEL e a admissão após a janela.
 
 Para usar os módulos Luminor lab26, monte o pacote amd64 autorizado como arquivo somente leitura em `/engine-proof/lab26.deb`. O verificador confere o SHA-256 registrado para lab26, extrai os módulos apenas no disco transitório da VM e valida o manifesto interno antes da ativação. O perfil de referência sem esse arquivo usa os módulos Debian da imagem. Registre qual composição executou cada prova. [Evidência do pacote lab26](../media-p2.md#cancel-e-failover-com-quota-de-transcoding)
 

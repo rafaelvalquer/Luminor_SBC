@@ -64,3 +64,5 @@ Uma repetição funcional do mesmo candidato com `--parallel --kernel --g729` ac
 O candidato atual acrescenta ao security status a projeção autorizada de declarações de ingresso, limites CAPS e quotas e períodos dos certificados da revisão aplicada. A VM confirmou os limites compilados de 18 CAPS globais e 7 CAPS de ingresso, além de rejeitar a projeção quando o artefato local divergiu. [Prova de segurança](TEST_MATRIX.md#política-de-segurança-compilada-da-revisão-aplicada)
 
 O ensaio de segurança com lab26 autenticado confirmou recusa 403 por origem, 503 por limite do trunk, preservação da primeira tentativa, limpeza pós-CANCEL e nova admissão. O controle com módulos Debian reteve uma sessão na janela de checagem da limpeza. O limite global efetivo e a capacidade sob carga seguem abertos. [Prova de fio](TEST_MATRIX.md#acl-e-limite-de-ingresso-no-fio)
+
+Na repetição com dois trunks e 2 CAPS globais, o lab26 confirmou a recusa global 503, preservou as duas sessões já admitidas e voltou a admitir após cancelamento e drenagem. A evidência é funcional no QEMU. [Prova do limite global](TEST_MATRIX.md#limite-global-de-ingresso-no-fio)
