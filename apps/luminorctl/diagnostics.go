@@ -18,6 +18,8 @@ import (
 	"text/tabwriter"
 	"time"
 
+	"github.com/rafaelvalquer/Luminor_SBC/internal/media"
+	"github.com/rafaelvalquer/Luminor_SBC/internal/sipmetrics"
 	"github.com/rafaelvalquer/Luminor_SBC/internal/system"
 )
 
@@ -163,7 +165,15 @@ func observedComponent(snapshot *system.HealthSnapshot, unit string) (system.Hea
 	return system.HealthComponent{}, false
 }
 
+type sipStatusDetail struct {
+	Statistics sipmetrics.Sample `json:"statistics"`
+}
+type mediaStatusDetail struct {
+	Statistics *media.Statistics `json:"statistics"`
+}
 type statusReport struct {
+	SIP   *sipStatusDetail   `json:"sip,omitempty"`
+	Media *mediaStatusDetail `json:"media,omitempty"`
 	system.Report
 	Host   hostIdentity           `json:"host"`
 	Health *system.HealthSnapshot `json:"health_intelligence"`

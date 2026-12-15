@@ -1,0 +1,262 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"strconv"
+	"strings"
+	"text/tabwriter"
+	"time"
+
+	"github.com/rafaelvalquer/Luminor_SBC/internal/configuration"
+	"github.com/rafaelvalquer/Luminor_SBC/internal/media"
+	"github.com/rafaelvalquer/Luminor_SBC/internal/sipmetrics"
+	"github.com/rafaelvalquer/Luminor_SBC/internal/system"
+)
+
+type trunkConfig struct {
+	ID             string  `json:"id"`
+	Direction      string  `json:"direction"`
+	Address        string  `json:"address"`
+	Port           int     `json:"port"`
+	Transport      string  `json:"transport"`
+	MaxCPS         *int    `json:"max_caps"`
+	MaxSessions    *int    `json:"max_sessions"`
+	MediaProfile   *string `json:"media_profile"`
+	Authentication string  `json:"authentication"`
+	Availability   *string `json:"availability"`
+	Utilization    *int    `json:"utilization"`
+}
+
+func (trunk *trunkConfig) UnmarshalJSON(data []byte) error {
+	type fields trunkConfig
+	var input struct {
+		fields
+		Digest json.RawMessage `json:"digest"`
+	}
+	if err := json.Unmarshal(data, &input); err != nil {
+		return err
+	}
+	*trunk = trunkConfig(input.fields)
+	trunk.Availability, trunk.Utilization = nil, nil
+	trunk.Authentication = "sem Digest no perfil"
+	if len(input.Digest) > 0 && string(input.Digest) != "null" {
+		trunk.Authentication = "Digest"
+	}
+	if trunk.Transport == "" {
+		trunk.Transport = "udp"
+	}
+	return nil
+}
+
+func trunkCommand(ctx context.Context, args []string, out, errOut io.Writer, asJSON bool) int {
+	return command(ctx, "sip trunks", "--revision ID [--token-file ARQUIVO] (config:read)", args, out, errOut, asJSON, func(flags *flag.FlagSet) action {
+		tokenPath := flags.String("token-file", os.Getenv("LUMINOR_TOKEN_FILE"), "arquivo do token administrativo")
+		revision := flags.Int64("revision", 0, "revisão de configuração consultada")
+		return func(ctx context.Context, out io.Writer, asJSON bool) error {
+			if *revision <= 0 {
+				return usageError("--revision exige um ID positivo")
+			}
+			token, err := readAccessToken(*tokenPath)
+			if err != nil {
+				return err
+			}
+			var result struct {
+				Profile struct {
+					Trunks []trunkConfig `json:"trunks"`
+				} `json:"profile"`
+			}
+			path := managementAPI + "config/versions/" + strconv.FormatInt(*revision, 10)
+			// Escapes JSON may expand the rendered config in the API's response.
+			if _, err := apiRequest(ctx, path, token, http.MethodGet, nil, &result, 4<<20); err != nil {
+				return err
+			}
+			if result.Profile.Trunks == nil {
+				return errors.New("revisão sem inventário de trunks")
+			}
+			if asJSON {
+				return emit(out, struct {
+					Schema   int           `json:"schema_version"`
+					Revision int64         `json:"revision_id"`
+					Trunks   []trunkConfig `json:"trunks"`
+				}{schemaVersion, *revision, result.Profile.Trunks})
+			}
+			fmt.Fprintf(out, "Trunks configurados · revisão %d · disponibilidade operacional Unknown\n", *revision)
+			table := tabwriter.NewWriter(out, 0, 4, 2, ' ', 0)
+			fmt.Fprintln(table, "TRUNK\tDIREÇÃO\tENDEREÇO\tPORTA\tTRANSPORTE\tCPS\tSESSÕES\tPERFIL\tAUTENTICAÇÃO")
+			for _, item := range result.Profile.Trunks {
+				fmt.Fprintf(table, "%q\t%q\t%q\t%d\t%q\t%s\t%s\t%s\t%s\n", item.ID, item.Direction, item.Address, item.Port, item.Transport, printable(item.MaxCPS), printable(item.MaxSessions), printable(item.MediaProfile), item.Authentication)
+			}
+			return table.Flush()
+		}
+	})
+}
+
+func printable(value any) string {
+	switch value := value.(type) {
+	case *int:
+		if value != nil {
+			return strconv.Itoa(*value)
+		}
+	case *string:
+		if value != nil {
+			return strconv.Quote(*value)
+		}
+	}
+	return "Unknown"
+}
+
+func routingCommand(ctx context.Context, args []string, out, errOut io.Writer, asJSON bool) int {
+	return command(ctx, "routing test", "--revision ID --inbound TRUNK --destination NÚMERO [--source NÚMERO] (config:read; somente simulação)", args, out, errOut, asJSON, func(flags *flag.FlagSet) action {
+		tokenPath := flags.String("token-file", os.Getenv("LUMINOR_TOKEN_FILE"), "arquivo do token administrativo")
+		revision := flags.Int64("revision", 0, "revisão persistida")
+		inbound := flags.String("inbound", "", "trunk de ingresso")
+		source := flags.String("source", "", "número A (simulador V2)")
+		destination := flags.String("destination", "", "número B")
+		at := flags.String("at", "", "instante RFC3339")
+		callID := flags.String("call-id", "", "identificador opcional para seleção determinística")
+		return func(ctx context.Context, out io.Writer, asJSON bool) error {
+			if *revision <= 0 || len(*inbound) == 0 || len(*inbound) > 32 ||
+				len(*destination) == 0 || len(*destination) > configuration.MaxRoutingNumberBytes ||
+				len(*source) > configuration.MaxRoutingNumberBytes || len(*callID) > 255 {
+				return usageError("revisão positiva, trunk e destino são obrigatórios e devem respeitar os limites da API")
+			}
+			if *at != "" {
+				if _, err := time.Parse(time.RFC3339, *at); err != nil {
+					return usageError("--at exige RFC3339")
+				}
+			}
+			input := map[string]any{"revision_id": *revision, "inbound": *inbound}
+			path := "routing/simulate"
+			if *source == "" {
+				input["number"] = *destination
+			} else {
+				path += "-v2"
+				input["number_a"], input["number_b"] = *source, *destination
+			}
+			if *at != "" {
+				input["at"] = *at
+			}
+			if *callID != "" {
+				input["call_id"] = *callID
+			}
+			token, err := readAccessToken(*tokenPath)
+			if err != nil {
+				return err
+			}
+			payload, err := json.Marshal(input)
+			if err != nil {
+				return err
+			}
+			var result json.RawMessage
+			if _, err := apiRequest(ctx, managementAPI+path, token, http.MethodPost, payload, &result, configuration.MaxArtifactBytes); err != nil {
+				return err
+			}
+			if !asJSON {
+				fmt.Fprintf(out, "Simulação de roteamento · revisão %d\n", *revision)
+			}
+			return emit(out, result)
+		}
+	})
+}
+
+type codecReport struct {
+	Schema     int                          `json:"schema_version"`
+	Instances  []system.TranscodingInstance `json:"instances"`
+	Configured *[]string                    `json:"configured"`
+	Available  *[]string                    `json:"available"`
+	Negotiated *[]string                    `json:"negotiated"`
+}
+
+func codecCommand(ctx context.Context, args []string, out, errOut io.Writer, asJSON bool) int {
+	return command(ctx, "media codecs", "(inventário local de engines RC.2)", args, out, errOut, asJSON, func(*flag.FlagSet) action {
+		return func(ctx context.Context, out io.Writer, asJSON bool) error {
+			probe, stop := context.WithTimeout(ctx, 2*time.Second)
+			defer stop()
+			instances := readTranscoding(probe)
+			if asJSON {
+				if err := emit(out, codecReport{Schema: schemaVersion, Instances: instances.Instances}); err != nil {
+					return err
+				}
+			} else {
+				for _, item := range instances.Instances {
+					fmt.Fprintf(out, "%s · %s · versão %q · biblioteca %q · verificada %t\n", item.Engine, item.Status, item.Version, item.LibraryPath, item.StartupVerified)
+				}
+				fmt.Fprintln(out, "Codecs configurados, disponíveis e negociados: Unknown")
+			}
+			for _, item := range instances.Instances {
+				if item.Status == "status_unavailable" {
+					return errors.New("inventário de transcodificação incompleto")
+				}
+			}
+			return nil
+		}
+	})
+}
+
+func readTranscoding(ctx context.Context) system.TranscodingReport {
+	var report system.TranscodingReport
+	probe, cancel := context.WithTimeout(ctx, 350*time.Millisecond)
+	err := agentRead(probe, agentSocket, "/v1/media/transcoding/instances", &report)
+	cancel()
+	if err == nil && len(report.Instances) == 2 {
+		return report
+	}
+	return system.InspectTranscoding(ctx)
+}
+
+func mediaStatistics(ctx context.Context) *media.Statistics {
+	probe, stop := context.WithTimeout(ctx, 450*time.Millisecond)
+	defer stop()
+	stats, err := media.ReadStatistics(probe)
+	if err != nil {
+		return nil
+	}
+	return &stats
+}
+
+func signalStatistics(ctx context.Context) sipmetrics.Sample {
+	probe, stop := context.WithTimeout(ctx, 350*time.Millisecond)
+	defer stop()
+	var sample sipmetrics.Sample
+	if agentRead(probe, agentSocket, "/v1/sip/statistics", &sample) == nil {
+		return sample
+	}
+	return nil
+}
+
+func dependencyCommand(ctx context.Context, name, reason string, args []string, out, errOut io.Writer, asJSON bool) int {
+	return command(ctx, name, "(dependência operacional)", args, out, errOut, asJSON, func(*flag.FlagSet) action {
+		return func(_ context.Context, w io.Writer, jsonOutput bool) error {
+			if jsonOutput {
+				if err := emit(w, map[string]any{"schema_version": schemaVersion, "status": "unavailable", "reason": reason}); err != nil {
+					return err
+				}
+			}
+			return errors.New(reason)
+		}
+	})
+}
+
+func telephonyCommand(ctx context.Context, args []string, out, errOut io.Writer, asJSON bool) (int, bool) {
+	if len(args) < 2 {
+		return 0, false
+	}
+	switch strings.Join(args[:2], " ") {
+	case "sip trunks":
+		return trunkCommand(ctx, args[2:], out, errOut, asJSON), true
+	case "sip sessions":
+		return dependencyCommand(ctx, "sip sessions", "Inventário de diálogos SIP ativos por perna indisponível no contrato atual", args[2:], out, errOut, asJSON), true
+	case "media codecs":
+		return codecCommand(ctx, args[2:], out, errOut, asJSON), true
+	case "routing test":
+		return routingCommand(ctx, args[2:], out, errOut, asJSON), true
+	}
+	return 0, false
+}

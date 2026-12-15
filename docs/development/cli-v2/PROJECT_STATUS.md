@@ -7,3 +7,5 @@ Escopo A, engenharia convencional, com controles B para sessões, coleta, permis
 - L1. Prepara ajuda, cancelamento e cliente administrativo limitado. Testes e vet da CLI passaram em Linux amd64 com Go 1.26.12.
 
 - L2. Adiciona Doctor local e estado observado de saúde. Testes e vet da CLI passaram em Linux amd64 com Go 1.26.12.
+
+- L3. Integra consultas SIP, mídia e simulação por revisão. Testes e vet da CLI passaram em Linux amd64 com Go 1.26.12.

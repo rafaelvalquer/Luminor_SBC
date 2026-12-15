@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/rafaelvalquer/Luminor_SBC/internal/media"
+
 	"github.com/rafaelvalquer/Luminor_SBC/internal/system"
 )
 
@@ -32,7 +33,7 @@ func runContext(parent context.Context, args []string, out, errOut io.Writer) in
 	flags.SetOutput(errOut)
 	jsonOutput := flags.Bool("json", false, "emit machine-readable output")
 	flags.Usage = func() {
-		fmt.Fprintln(errOut, "Usage: luminorctl [--json] version|status|health|doctor|sip status|media status|media sessions")
+		fmt.Fprintln(errOut, "Usage: luminorctl [--json] version|status|health|doctor|sip status|sip trunks|sip sessions|media status|media codecs|media sessions|routing test")
 		fmt.Fprintln(errOut, "       luminorctl [--json] config validate|apply|versions|rollback|deployment [options]")
 	}
 	if err := flags.Parse(args); err != nil {
@@ -53,7 +54,7 @@ func runContext(parent context.Context, args []string, out, errOut io.Writer) in
 			fmt.Fprintln(errOut, "Uso: luminorctl [--json] config validate|apply|versions|rollback|deployment [opções] [ID]")
 			return 0
 		case "sip", "media":
-			fmt.Fprintf(errOut, "Uso: luminorctl [--json] %s status%s\n", flags.Arg(0), map[string]string{"media": "|sessions"}[flags.Arg(0)])
+			fmt.Fprintf(errOut, "Uso: luminorctl [--json] %s status%s\n", flags.Arg(0), map[string]string{"media": "|codecs|sessions", "sip": "|trunks|sessions"}[flags.Arg(0)])
 			return 0
 		case "status", "health", "version":
 			fmt.Fprintf(errOut, "Uso: luminorctl [--json] %s\n", flags.Arg(0))
@@ -72,6 +73,9 @@ func runContext(parent context.Context, args []string, out, errOut io.Writer) in
 	}
 	if flags.Arg(0) == "config" {
 		return runConfig(ctx, flags.Args()[1:], out, errOut, *jsonOutput)
+	}
+	if code, handled := telephonyCommand(ctx, flags.Args(), out, errOut, *jsonOutput); handled {
+		return code
 	}
 	switch strings.Join(flags.Args(), " ") {
 	case "version":
@@ -104,7 +108,7 @@ func runContext(parent context.Context, args []string, out, errOut io.Writer) in
 				return 1
 			}
 		} else {
-			fmt.Fprintf(out, "Media sessions: %d\n", len(sessions.Calls))
+			fmt.Fprintf(out, "Media sessions listed: %d\n", len(sessions.Calls))
 			for _, id := range sessions.Calls {
 				fmt.Fprintf(out, "  %q\n", id)
 			}
@@ -123,9 +127,17 @@ func showStatus(ctx context.Context, out, errOut io.Writer, asJSON, health bool,
 	report, ok := system.Inspect(ctx, health, units...)
 	probe, stop := context.WithTimeout(ctx, 300*time.Millisecond)
 	snapshot, _ := cachedHealth(probe)
+	view := statusReport{Report: report, Host: identifyHost(), Health: snapshot}
+	if len(units) == 1 {
+		if units[0] == system.SignalingUnit {
+			view.SIP = &sipStatusDetail{Statistics: signalStatistics(ctx)}
+		} else {
+			view.Media = &mediaStatusDetail{Statistics: mediaStatistics(ctx)}
+		}
+	}
 	stop()
 	if asJSON {
-		if err := writeJSON(out, statusReport{Report: report, Host: identifyHost(), Health: snapshot}); err != nil {
+		if err := writeJSON(out, view); err != nil {
 			fmt.Fprintln(errOut, err)
 			return 1
 		}
@@ -140,6 +152,13 @@ func showStatus(ctx context.Context, out, errOut io.Writer, asJSON, health bool,
 		if report.Healthy != nil {
 			fmt.Fprintf(out, "RTPengine NG: %s\nHealthy: %t\n", report.NG, *report.Healthy)
 		}
+	}
+	if !asJSON && view.SIP != nil && view.SIP.Statistics != nil {
+		fmt.Fprintf(out, "Transações SIP UAS: %d · UAC: %d\n", view.SIP.Statistics["uas_transactions_total"], view.SIP.Statistics["uac_transactions_total"])
+	}
+	if !asJSON && view.Media != nil && view.Media.Statistics != nil {
+		stats := view.Media.Statistics
+		fmt.Fprintf(out, "Sessões reportadas pelo NG: %d · erros de relay: %d\n", stats.Sessions, stats.RelayErrors)
 	}
 	if len(units) > 1 && !asJSON {
 		renderObservedHealth(out, snapshot)
