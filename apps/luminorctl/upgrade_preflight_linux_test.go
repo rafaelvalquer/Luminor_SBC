@@ -16,6 +16,11 @@ import (
 
 func releaseFixture(t *testing.T, extraPackages ...string) (string, [sha256.Size]byte) {
 	t.Helper()
+	return catalogReleaseFixture(t, nil, extraPackages)
+}
+
+func catalogReleaseFixture(t *testing.T, catalog []byte, extraPackages []string) (string, [sha256.Size]byte) {
+	t.Helper()
 	dir := t.TempDir()
 	var packageIndex strings.Builder
 	names := make([]string, 0, legacyPackageCount+len(extraPackages))
@@ -28,10 +33,17 @@ func releaseFixture(t *testing.T, extraPackages ...string) (string, [sha256.Size
 		fmt.Fprintf(&packageIndex, "%x  %s\n", sha256.Sum256(payload), name)
 	}
 	var rootIndex strings.Builder
-	for _, name := range unifiedManifestEntries {
+	rootFiles := unifiedManifestEntries
+	if catalog != nil {
+		rootFiles = append(append([]string(nil), rootFiles...), toolkitManifest)
+	}
+	for _, name := range rootFiles {
 		payload := []byte("synthetic artifact " + name)
-		if name == packageManifest {
+		switch name {
+		case packageManifest:
 			payload = []byte(packageIndex.String())
+		case toolkitManifest:
+			payload = catalog
 		}
 		writeReleaseFixture(t, dir, name, payload)
 		fmt.Fprintf(&rootIndex, "%x  %s\n", sha256.Sum256(payload), name)
@@ -39,6 +51,33 @@ func releaseFixture(t *testing.T, extraPackages ...string) (string, [sha256.Size
 	payload := []byte(rootIndex.String())
 	writeReleaseFixture(t, dir, "SHA256SUMS", payload)
 	return dir, sha256.Sum256(payload)
+}
+
+func TestUpgradePreflightWithFullToolkit(t *testing.T) {
+	data, err := os.ReadFile(filepath.Join("..", "..", "installer", "diagnostics-packages.txt"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	catalog := []byte(strings.ReplaceAll(string(data), "\r\n", "\n"))
+	var tools []string
+	for line := range strings.SplitSeq(strings.TrimSpace(string(catalog)), "\n") {
+		name, _, _ := strings.Cut(line, " ")
+		tools = append(tools, name+"_1%3a1.0-1_amd64.deb")
+	}
+	dir, digest := catalogReleaseFixture(t, catalog, tools)
+	if count, err := verifyUpgradeRelease(t.Context(), dir, digest); err != nil || count != 37 {
+		t.Fatalf("bundle com toolkit: %d arquivos, erro %v", count, err)
+	}
+	for _, malformed := range [][]string{tools[:len(tools)-1], append(append([]string(nil), tools[:len(tools)-1]...), "tshark_1_wrong.deb")} {
+		dir, digest := catalogReleaseFixture(t, catalog, malformed)
+		if _, err := verifyUpgradeRelease(t.Context(), dir, digest); err == nil {
+			t.Fatal("aceitou inventário parcial ou com arquitetura inválida")
+		}
+	}
+	writeReleaseFixture(t, dir, toolkitManifest, []byte("modified catalog"))
+	if _, err := verifyUpgradeRelease(t.Context(), dir, digest); err == nil {
+		t.Fatal("aceitou catálogo de diagnóstico adulterado")
+	}
 }
 
 func TestUpgradePreflightWithDiagnostics(t *testing.T) {

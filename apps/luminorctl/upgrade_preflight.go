@@ -22,14 +22,17 @@ const (
 	releaseArtifactSize    = 1 << 30
 	legacyPackageCount     = 7
 	diagnosticPackageCount = 2
+	toolkitPackageCount    = 22
 	packageManifest        = "packages/SHA256SUMS"
+	toolkitManifest        = "installer/diagnostics-packages.txt"
 )
 
 var unifiedManifestEntries = []string{
 	"alpha.tar.gz", packageManifest, "installer/install.sh",
 	"installer/install-telemetry.sh", "installer/preflight.sh", "lab/install-alpha-console.sh",
 }
-var releasePackageName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._+:~-]*\.deb$`)
+var releasePackageName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._+%:~-]*\.deb$`)
+var releaseToolkitEntry = regexp.MustCompile(`^([a-z0-9][a-z0-9+.-]+) [a-zA-Z0-9][a-zA-Z0-9+._-]+$`)
 
 type releaseEntry struct {
 	name string
@@ -132,8 +135,29 @@ func releaseEntries(data []byte, count int, allowed func(string) bool) ([]releas
 	return entries, nil
 }
 
-func releasePackageEntries(data []byte) ([]releaseEntry, error) {
+func releasePackageEntries(data []byte, toolkit map[string]bool) ([]releaseEntry, error) {
 	count := bytes.Count(bytes.TrimSuffix(data, []byte("\n")), []byte("\n")) + 1
+	if toolkit != nil {
+		entries, err := releaseEntries(data, legacyPackageCount+len(toolkit), releasePackageName.MatchString)
+		if err != nil {
+			return nil, err
+		}
+		for _, entry := range entries {
+			name, _, _ := strings.Cut(entry.name, "_")
+			if seen, isTool := toolkit[name]; isTool {
+				if seen || !(strings.HasSuffix(entry.name, "_amd64.deb") || strings.HasSuffix(entry.name, "_all.deb")) {
+					return nil, errors.New("pacote de diagnóstico inválido ou duplicado no manifesto")
+				}
+				toolkit[name] = true
+			}
+		}
+		for name, seen := range toolkit {
+			if !seen {
+				return nil, fmt.Errorf("o manifesto de pacotes deve incluir %s", name)
+			}
+		}
+		return entries, nil
+	}
 	if count != legacyPackageCount && count != legacyPackageCount+diagnosticPackageCount {
 		return nil, errors.New("quantidade inesperada de entradas no manifesto de pacotes")
 	}
@@ -159,6 +183,29 @@ func releasePackageEntries(data []byte) ([]releaseEntry, error) {
 	return entries, nil
 }
 
+func readReleaseToolkit(data []byte) (map[string]bool, error) {
+	tools := make(map[string]bool, toolkitPackageCount)
+	for line := range strings.SplitSeq(strings.TrimSuffix(string(data), "\n"), "\n") {
+		fields := releaseToolkitEntry.FindStringSubmatch(line)
+		if fields == nil {
+			return nil, errors.New("entrada inválida no catálogo de diagnóstico")
+		}
+		if _, exists := tools[fields[1]]; exists {
+			return nil, errors.New("pacote duplicado no catálogo de diagnóstico")
+		}
+		tools[fields[1]] = false
+	}
+	if len(tools) != toolkitPackageCount {
+		return nil, errors.New("quantidade inesperada de ferramentas no catálogo")
+	}
+	for _, name := range []string{"htop", "sngrep", "tcpdump", "tshark", "mtr-tiny", "sysstat", "iproute2", "curl", "openssl"} {
+		if _, found := tools[name]; !found {
+			return nil, fmt.Errorf("o catálogo de diagnóstico deve incluir %s", name)
+		}
+	}
+	return tools, nil
+}
+
 func verifyUpgradeRelease(ctx context.Context, directory string, expected [sha256.Size]byte) (int, error) {
 	if err := ctx.Err(); err != nil {
 		return 0, err
@@ -172,21 +219,42 @@ func verifyUpgradeRelease(ctx context.Context, directory string, expected [sha25
 	if err != nil {
 		return 0, err
 	}
-	entries, err := releaseEntries(manifest, len(unifiedManifestEntries), func(name string) bool {
-		return slices.Contains(unifiedManifestEntries, name)
+	wanted := unifiedManifestEntries
+	if bytes.Count(bytes.TrimSuffix(manifest, []byte("\n")), []byte("\n")) == len(wanted) {
+		wanted = append(slices.Clone(wanted), toolkitManifest)
+	}
+	entries, err := releaseEntries(manifest, len(wanted), func(name string) bool {
+		return slices.Contains(wanted, name)
 	})
 	if err != nil {
 		return 0, err
 	}
 	var packages []releaseEntry
+	var toolkit map[string]bool
 	var remaining int64 = releaseArtifactSize
 	for _, entry := range entries {
+		if entry.name == toolkitManifest {
+			data, err := readReleaseManifest(ctx, root, entry.name, entry.sum)
+			if err != nil {
+				return 0, err
+			}
+			toolkit, err = readReleaseToolkit(data)
+			if err != nil {
+				return 0, err
+			}
+			break
+		}
+	}
+	for _, entry := range entries {
+		if entry.name == toolkitManifest {
+			continue
+		}
 		if entry.name == packageManifest {
 			data, err := readReleaseManifest(ctx, root, entry.name, entry.sum)
 			if err != nil {
 				return 0, err
 			}
-			packages, err = releasePackageEntries(data)
+			packages, err = releasePackageEntries(data, toolkit)
 			if err != nil {
 				return 0, err
 			}

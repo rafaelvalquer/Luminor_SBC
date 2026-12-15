@@ -11,22 +11,29 @@ repo=$(cd -- "$(dirname -- "$0")/../.." && pwd -P)
 [[ -f $alpha && -d $packages && ! -e $output && ! -L $output ]]
 deb_files=("$packages/"*.deb)
 declare -A diagnostics=()
+declare -A found=()
+catalog=$(tr -d '\r' <"$repo/installer/diagnostics-packages.txt")
+while IFS= read -r entry; do
+    [[ $entry =~ ^([a-z0-9][a-z0-9+.-]+)\ [a-zA-Z0-9][a-zA-Z0-9+._-]+$ ]]
+    name=${BASH_REMATCH[1]}
+    [[ ! ${diagnostics[$name]+seen} ]]
+    diagnostics[$name]=1
+done <<<"$catalog"
 for package in "${deb_files[@]}"; do
     [[ -f $package && ! -L $package ]]
     name=$(dpkg-deb -f "$package" Package)
-    case $name in
-        htop|sngrep)
-            if [[ ${diagnostics[$name]+seen} || ${package##*/} != "${name}_"*_amd64.deb ||
-                  $(dpkg-deb -f "$package" Architecture) != amd64 ]]; then
-                printf 'Invalid or duplicate AMD64 diagnostic package: %s\n' "$name" >&2
-                exit 1
-            fi
-            diagnostics[$name]=1
-            ;;
-    esac
+    if [[ ${diagnostics[$name]+seen} ]]; then
+        arch=$(dpkg-deb -f "$package" Architecture)
+        if [[ ${found[$name]+seen} || ${package##*/} != "${name}_"*_"${arch}.deb" ||
+              ( $arch != amd64 && $arch != all ) ]]; then
+            printf 'Invalid or duplicate diagnostic package: %s\n' "$name" >&2
+            exit 1
+        fi
+        found[$name]=1
+    fi
 done
-for name in htop sngrep; do
-    if [[ ! ${diagnostics[$name]+seen} ]]; then
+for name in "${!diagnostics[@]}"; do
+    if [[ ! ${found[$name]+seen} ]]; then
         printf 'Missing Debian diagnostic package: %s\n' "$name" >&2
         exit 1
     fi
@@ -39,8 +46,9 @@ for package in "${deb_files[@]}"; do
 done
 install -m 0755 -- "$repo/installer/install-v0.1.sh" "$repo/installer/install-telemetry.sh" \
     "$repo/installer/install.sh" "$repo/installer/preflight.sh" "$output/installer/"
+printf '%s\n' "$catalog" >"$output/installer/diagnostics-packages.txt"
 install -m 0755 -- "$repo/lab/install-alpha-console.sh" "$output/lab/"
 (cd "$output/packages" && sha256sum -- *.deb >SHA256SUMS)
 (cd "$output" && sha256sum -- alpha.tar.gz packages/SHA256SUMS installer/install.sh \
-    installer/install-telemetry.sh installer/preflight.sh lab/install-alpha-console.sh >SHA256SUMS)
+    installer/install-telemetry.sh installer/preflight.sh installer/diagnostics-packages.txt lab/install-alpha-console.sh >SHA256SUMS)
 sha256sum -- "$output/SHA256SUMS"

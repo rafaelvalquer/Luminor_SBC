@@ -82,19 +82,25 @@ contains_only() {
 mkdir "$work/packages" "$work/alpha" "$work/config"
 copy_regular "$bundle/SHA256SUMS" "$work/SHA256SUMS"
 printf '%s  %s\n' "${digest,,}" "$work/SHA256SUMS" | sha256sum --check --status || die 'release manifest digest mismatch'
-contains_only "$work/SHA256SUMS" alpha.tar.gz packages/SHA256SUMS \
-    installer/install.sh installer/install-telemetry.sh installer/preflight.sh lab/install-alpha-console.sh
+toolkit_manifest=installer/diagnostics-packages.txt
+release_helpers=(installer/install.sh installer/install-telemetry.sh installer/preflight.sh lab/install-alpha-console.sh)
+toolkit=0
+if grep -Fxq "$toolkit_manifest" <(cut -c67- "$work/SHA256SUMS"); then
+    toolkit=1
+    release_helpers+=("$toolkit_manifest")
+fi
+contains_only "$work/SHA256SUMS" alpha.tar.gz packages/SHA256SUMS "${release_helpers[@]}"
 [[ ! -L $bundle/packages ]] || die 'release package directory is a symlink'
 copy_regular "$bundle/alpha.tar.gz" "$work/alpha.tar.gz"
 copy_regular "$bundle/packages/SHA256SUMS" "$work/packages/SHA256SUMS"
 mkdir "$work/installer" "$work/lab"
-for script in installer/install.sh installer/install-telemetry.sh installer/preflight.sh lab/install-alpha-console.sh; do
+for script in "${release_helpers[@]}"; do
     copy_regular "$bundle/$script" "$work/$script"
 done
 (cd "$work" && sha256sum --strict --check --quiet SHA256SUMS) || die 'release artifact digest mismatch'
 deb_names=()
 while IFS= read -r entry; do
-    [[ $entry =~ ^[a-f0-9]{64}[[:space:]][[:space:]]([A-Za-z0-9][A-Za-z0-9._+:~\-]*\.deb)$ ]] || die 'invalid package manifest entry'
+    [[ $entry =~ ^[a-f0-9]{64}[[:space:]][[:space:]]([A-Za-z0-9][A-Za-z0-9._+%:~\-]*\.deb)$ ]] || die 'invalid package manifest entry'
     filename=${BASH_REMATCH[1]}
     copy_regular "$bundle/packages/$filename" "$work/packages/$filename"
     deb_names+=("$filename")
@@ -112,13 +118,28 @@ for file in "$work/packages/"*.deb; do
 done
 required=(opensips opensips-auth-modules luminor-sbc-config luminor-sbc-opensips-modules luminor-sbc-rtpengine luminor-sbc-cdr-spool luminor-sbc-sip-trace)
 diagnostics=(htop sngrep)
+declare -A diagnostic_binaries=()
+if ((toolkit)); then
+    diagnostics=()
+    while IFS= read -r entry; do
+        [[ $entry =~ ^([a-z0-9][a-z0-9+.-]+)\ ([a-zA-Z0-9][a-zA-Z0-9+._-]+)$ ]] || die 'invalid diagnostic catalog entry'
+        package=${BASH_REMATCH[1]}
+        [[ ! ${diagnostic_binaries[$package]+seen} && ${packages[$package]+seen} ]] || die "missing or duplicate diagnostic package $package"
+        diagnostic_binaries[$package]=${BASH_REMATCH[2]}
+        diagnostics+=("$package")
+    done <"$work/$toolkit_manifest"
+    ((${#diagnostics[@]} == 22)) || die 'unexpected diagnostic catalog inventory'
+    for package in htop sngrep iproute2 curl openssl mtr-tiny sysstat tshark tcpdump; do
+        [[ ${diagnostic_binaries[$package]+seen} ]] || die "diagnostic catalog lacks $package"
+    done
+fi
 for package in "${required[@]}"; do [[ ${packages[$package]+seen} ]] || die "release lacks $package"; done
 bundled_diagnostics=0
 for package in "${diagnostics[@]}"; do
     if [[ ${packages[$package]+seen} ]]; then
         file=${packages[$package]}
-        [[ ${file##*/} == "${package}_"*_amd64.deb && $(dpkg-deb -f "$file" Architecture) == amd64 ]] ||
-            die "invalid AMD64 diagnostic package $package"
+        arch=$(dpkg-deb -f "$file" Architecture)
+        [[ ${file##*/} == "${package}_"*_"${arch}.deb" && ( $arch == amd64 || $toolkit == 1 ) ]] || die "invalid diagnostic package $package"
         bundled_diagnostics=$((bundled_diagnostics + 1))
     fi
 done
@@ -148,7 +169,8 @@ install -m 0600 -- "$profile" "$work/profile.json"
 install -m 0600 -- "$media" "$work/config/rtpengine.conf"
 
 apt_options=(--yes --no-install-recommends)
-dependencies=(postgresql-17 postgresql-client-17 python3 iproute2 curl openssl util-linux "rtpengine-daemon=$rtpengine_version")
+dependencies=(postgresql-17 postgresql-client-17 python3 util-linux "rtpengine-daemon=$rtpengine_version")
+if ((!toolkit)); then dependencies+=(iproute2 curl openssl); fi
 local_packages=()
 for package in "${required[@]}"; do local_packages+=("${packages[$package]}"); done
 if ((bundled_diagnostics == 0)); then
@@ -218,8 +240,73 @@ fi
 policy_active=1
 printf '#!/bin/sh\nexit 101\n' >"$policy"
 chmod 0755 "$policy"
+capture_binary_permissions() {
+    python3 - "$@" <<'PY'
+import errno
+import os
+import stat
+import sys
+
+for path in sys.argv[1:]:
+    if not os.path.lexists(path):
+        continue
+    info = os.lstat(path)
+    if not stat.S_ISREG(info.st_mode) or info.st_uid or info.st_gid or info.st_mode & (stat.S_ISUID | stat.S_ISGID):
+        raise SystemExit(f"unsafe capture executable: {path}")
+    try:
+        os.getxattr(path, "security.capability", follow_symlinks=False)
+    except OSError as error:
+        if error.errno != errno.ENODATA:
+            raise
+    else:
+        raise SystemExit(f"unexpected capabilities on capture executable: {path}")
+PY
+}
+if ((toolkit)); then
+    dumpcap=/usr/bin/dumpcap
+    mtr_packet=/usr/bin/mtr-packet
+    capture_programs=("$dumpcap" /usr/bin/tcpdump /usr/bin/tshark /usr/bin/sngrep /usr/bin/ngrep /usr/sbin/iftop)
+    for path in "$dumpcap" "$mtr_packet"; do
+        [[ $(dpkg-divert --truename "$path") == "$path" ]] || die "unexpected diversion for $path"
+    done
+    capture_binary_permissions "${capture_programs[@]}"
+    if dpkg-statoverride --list "$dumpcap" >/dev/null; then die 'existing dumpcap mode override requires review'; fi
+    [[ ! -L $mtr_packet && ( ! -e $mtr_packet || -f $mtr_packet ) ]] || die 'unexpected mtr-packet executable type'
+    mtr_override=$(dpkg-statoverride --list "$mtr_packet" || true)
+    if [[ -n $mtr_override && $mtr_override != "root root 750 $mtr_packet" && $mtr_override != "root root 0750 $mtr_packet" ]]; then
+        die 'existing mtr-packet mode override requires review'
+    fi
+    sysstat_units=(sysstat.service sysstat-collect.timer sysstat-rotate.timer sysstat-summary.timer)
+    for unit in "${sysstat_units[@]}"; do
+        if systemctl is-active --quiet "$unit" || systemctl is-enabled --quiet "$unit"; then
+            die "pre-existing enabled monitoring service: $unit"
+        fi
+    done
+    if [[ -e /etc/default/sysstat ]]; then
+        setting=$(grep -E '^[[:space:]]*ENABLED=' /etc/default/sysstat || true)
+        [[ $setting == ENABLED=false || $setting == 'ENABLED="false"' ]] || die 'existing sysstat configuration must disable background collection'
+    fi
+    if [[ -z $mtr_override ]]; then
+        # Restrict the helper before mtr-tiny's maintainer script grants CAP_NET_RAW or sets setuid.
+        dpkg-statoverride --update --add root root 0750 "$mtr_packet"
+    fi
+    if [[ -e $mtr_packet && ! $(stat -c '%u:%g:%a' "$mtr_packet") =~ ^0:0:4?750$ ]]; then
+        die 'existing mtr-packet permissions require review'
+    fi
+    # Masks keep vendor presets and postinst scripts from enabling background collection.
+    systemctl mask "${sysstat_units[@]}"
+    printf '%s\n' 'sysstat sysstat/enable boolean false' 'sysstat sysstat/remove_files boolean false' \
+        'wireshark-common wireshark-common/install-setuid boolean false' | debconf-set-selections
+fi
 "${apt_runner[@]}" apt-get install "${apt_options[@]}" "${local_packages[@]}" "${dependencies[@]}"
 apt-mark manual "${diagnostics[@]}"
+if ((toolkit)); then
+    capture_binary_permissions "${capture_programs[@]}"
+    [[ ! -L $mtr_packet && $(stat -c '%u:%g:%a' "$mtr_packet") =~ ^0:0:4?750$ ]] || die 'mtr-packet is not restricted to root'
+    for package in "${diagnostics[@]}"; do
+        command -v "${diagnostic_binaries[$package]}" >/dev/null || die "missing command for $package"
+    done
+fi
 systemctl disable opensips.service rtpengine-daemon.service
 restore_policy
 [[ -z $(dpkg --audit) ]] || die 'Debian packages are not fully configured'
