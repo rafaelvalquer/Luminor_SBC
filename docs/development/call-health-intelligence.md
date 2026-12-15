@@ -978,7 +978,7 @@ Nas duas rodadas, duas chamadas simultâneas tiveram failover 503 → 200 e míd
 
 Na primeira coleta, o verificador rejeitou um ping de prontidão enviado antes de o RTPengine estar pronto. O runner passou a capturar somente após o ping de prontidão responder e o verificador estrito passou na repetição. A comparação de rotas desconsiderou apenas a contagem regressiva `expires` da rota IPv6. O fechamento precisou ser conferido após o executor devolver ao usuário a propriedade do arquivo de identificação do namespace. A checagem confirmou rotas e listeners existentes iguais e ausência do namespace em `lsns`.
 
-Os dados brutos estão em `~/luminor-lab/p7-media-19b6fdf.Du91eiJL` no servidor. As cópias verificadas estão em `.worktrees/p7-live-media-observation-20261215-113853/lightsail-stage-final/evidence/`. A projeção no PostgreSQL e a leitura pela API foram exercitadas no contêiner descrito acima. Rotação e exportação Prometheus ainda precisam de prova integrada na Lightsail.
+Os dados brutos estão em `~/luminor-lab/p7-media-19b6fdf.Du91eiJL` no servidor. As cópias verificadas estão em `.worktrees/p7-live-media-observation-20261215-113853/lightsail-stage-final/evidence/`. A projeção no PostgreSQL e a leitura pela API foram exercitadas no contêiner descrito acima. A prova integrada de rotação e Prometheus consta no checkpoint abaixo.
 
 | Artefato | SHA-256 |
 | --- | --- |
@@ -987,6 +987,27 @@ Os dados brutos estão em `~/luminor-lab/p7-media-19b6fdf.Du91eiJL` no servidor.
 | shutdown/call.pcap | 9609c839bd33fdf5d44b50af25461600ff59094c38f9924c289abf3cb81cbde3 |
 | shutdown/media.m1 | 1dedc1f7990d5922cb05e72a2e00add5a058761a4b94318af4eeb2aec57c61a8 |
 | host-invariants.log | 77307c2f07b44361ae9698a6127394342710747824a5ada87b6c9c290aa536d3 |
+
+#### Rotação do journal de mídia com coleta contínua
+
+A atividade A reaproveita a rota autenticada `/api/v1/sip/metrics`. O gerador só pede a coleta das sete séries de mídia quando `LUMINOR_SBC_SIP_METRICS=1` e o perfil contém a diretiva canônica de emissão. O Node Agent aceita o grupo completo ou a ausência do grupo. O OpenSIPS 3.6.10 expõe esses valores como gauges. A API converte os acumuladores por processo em counters `luminor_sbc_sip_rtp_relay_media_observations_*_total`. Atualize Node Agent e Management API antes de habilitar o grupo no OpenSIPS. O parser das versões anteriores rejeita as novas séries. O contador EVI contabiliza a aceitação pelo transporte. A confirmação do replay é verificada separadamente no spool.
+
+O fixture `verify-sip-metrics-api.sh` usa `LUMINOR_MEDIA_TEST_ROTATION=1`, binários Linux do Node Agent e da API, módulos pré-compilados e Prometheus 2.53.3. O executor troca os arquivos no mesmo filesystem e mantém o predecessor como pendente até observar duas coletas novas, ainda com o descritor do gravador aberto. Em seguida, envia `evi_flat_rotate` pelo socket MI privado, confirma a retirada do inode antigo em todos os processos OpenSIPS e sela o predecessor. O mesmo gravador escreve o lote seguinte no sucessor. O verificador compara as séries em um único instante de consulta e exige os patamares 0, 4 e 8, aceitando valores intermediários durante a publicação.
+
+Na bancada offline e na Lightsail, as 14 coletas consecutivas retornaram `up=1` com zero descartes e erros. A primeira coleta ocorreu após a prontidão conjunta da API e do exportador. O controle anterior retornou 503 com o exportador parado. A API retornou 401 para consulta SIP sem credencial e para uso da credencial SIP na rota de mídia. Cada ensaio reconciliou quatro chamadas com failover 503 → 200, 28 CDRs, oito decisões e oito m1. As capturas confirmaram mídia bidirecional e zero sessões residuais. O spool em Debian 13 offline leu o predecessor selado e o sucessor. O PostgreSQL reconciliou 28 CDRs, oito decisões e oito observações, com igualdade dos fatos e replay sem duplicação.
+
+A revisão independente motivou a âncora única das consultas e a comparação dos acumuladores em patamares estáveis. Em bancada, o fixture passou a criar o journal com modo 0640 para reproduzir o contrato de rotação da instalação. Na primeira transferência à Lightsail, o arquivo compactado de Windows perdeu o modo executável de dois binários. O executor passou a restaurar os modos no diretório descartável após confirmar os hashes. A prova final comparou as rotas, os listeners e a montagem do host e verificou a remoção do namespace. A prova de custo QG7 e a implantação persistente seguem abertas.
+
+As evidências locais estão em `.worktrees/p7-media-rotation-20261215-120422/`. A execução final da Lightsail está em `~/luminor-lab/p7-media-rotation.7ZkJaER1`, com cópias verificadas em `lightsail-stage/evidence/` no diretório local da prova.
+
+| Artefato | SHA-256 |
+| --- | --- |
+| with-prometheus-handoff/prometheus-history.json | 787b8f586fe66d14ebea50f0fea834aef1295b8f8df16e8df9904459bdffbd70 |
+| lightsail-stage/evidence/results/prometheus-history.json | a4af74273f4d68d52698238d567946320db7945f241feb9dc34f8fb6f55fb84d |
+| lightsail-stage/evidence/results/rotation.json | c042df29915e9b7fc642aacadc17b5e56d6efbaf4d70937026d840a6f39413ad |
+| lightsail-stage/evidence/results/call.pcap | f1164aaf0abbcbc330797e3d6219da220b80eb3cb785c60a6f937983f559138e |
+| lightsail-stage/evidence/results/post-rotation/call.pcap | 2be98288635dcf9aaac88c094c9f53bc852fdc20c26a43862bfd655c01be8d14 |
+| lightsail-stage/evidence/host-invariants.log | 29bee069aa2eadd292278aab7affe6545eeffa43c7e438a8cfebaec6b004df0a |
 
 ### Vínculo nativo entre a tentativa CDR e a sessão RTP
 

@@ -49,7 +49,7 @@ fi
 if [[ $metrics == 1 ]]; then
     # Compiler artifacts use one canonical directive per line. Reject imports
     # and ambiguous module directives instead of interpreting another grammar.
-    if ! LC_ALL=C awk '
+    if ! media_metrics=$(LC_ALL=C awk '
         /^[[:space:]]*(include_file|import_file)([^[:alnum:]_]|$)/ { exit 1 }
         /^[[:space:]]*loadmodule([^[:alnum:]_]|$)/ {
             if ($0 !~ /^[[:space:]]*loadmodule[[:space:]]+"[A-Za-z0-9_./-]+\.so"[[:space:]]*(#.*)?$/)
@@ -59,7 +59,13 @@ if [[ $metrics == 1 ]]; then
             if (quoted[2] ~ /^(httpd|prometheus|pi_http|mi_[[:alnum:]_]+)\.so$/)
                 exit 1
         }
-    ' "$config"; then
+        /^[[:space:]]*modparam[[:space:]]*\([[:space:]]*"rtp_relay"[[:space:]]*,[[:space:]]*"media_observations"[[:space:]]*,/ {
+            media_directives++
+            if ($0 == "modparam(\"rtp_relay\", \"media_observations\", 1)")
+                media_enabled++
+        }
+        END { print (media_directives == 1 && media_enabled == 1) ? 1 : 0 }
+    ' "$config"); then
         echo 'SIP metrics requires a self-contained OpenSIPS artifact without HTTP or MI module directives' >&2
         exit 69
     fi
@@ -181,6 +187,9 @@ modparam("prometheus", "statistics", "UAS_transactions UAC_transactions 2xx_tran
 EOF
         if [[ $intake == 1 ]]; then
             printf '%s\n' 'modparam("prometheus", "statistics", "rcv_requests rcv_replies drop_requests drop_replies err_requests err_replies waiting_udp")'
+        fi
+        if [[ $media_metrics == 1 ]]; then
+            printf '%s\n' 'modparam("prometheus", "statistics", "media_observations_enqueued media_observations_queue_busy media_observations_queue_full media_observations_queue_closed media_observations_evi_unavailable media_observations_evi_error media_observations_evi_ok")'
         fi
     fi
 } > "$temporary"

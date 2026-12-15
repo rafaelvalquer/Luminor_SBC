@@ -45,6 +45,11 @@ func TestOptionalMetricGroupsMustBeComplete(t *testing.T) {
 		return exposition.String()
 	}
 	tm, intake, routing := encode(transactionMetrics[:]), encode(intakeMetrics[:]), encode(routingMetrics[:])
+	nativeMedia := mediaObservationMetrics
+	for i := range nativeMedia {
+		nativeMedia[i].Kind = "gauge"
+	}
+	media := encode(nativeMedia[:])
 	for _, test := range []struct {
 		body string
 		size int
@@ -52,7 +57,9 @@ func TestOptionalMetricGroupsMustBeComplete(t *testing.T) {
 		{tm, len(transactionMetrics)},
 		{tm + intake, len(transactionMetrics) + len(intakeMetrics)},
 		{tm + routing, len(transactionMetrics) + len(routingMetrics)},
-		{tm + intake + routing, maxMetrics},
+		{tm + media, len(transactionMetrics) + len(mediaObservationMetrics)},
+		{tm + intake + routing, maxMetrics - len(mediaObservationMetrics)},
+		{tm + intake + routing + media, maxMetrics},
 	} {
 		if sample, err := parse(strings.NewReader(test.body)); err != nil || !sample.Complete() || len(sample) != test.size {
 			t.Fatalf("complete SIP sample rejected: %v, %v", sample, err)
@@ -60,6 +67,9 @@ func TestOptionalMetricGroupsMustBeComplete(t *testing.T) {
 	}
 	for _, partial := range []string{
 		intake + routing,
+		media,
+		tm + encode(nativeMedia[1:]),
+		tm + encode(mediaObservationMetrics[:]),
 		tm + encode(intakeMetrics[:len(intakeMetrics)-1]) + routing,
 		tm + intake + encode(routingMetrics[1:]),
 		tm + routing + "# TYPE opensips_core_rcv_requests counter\n",

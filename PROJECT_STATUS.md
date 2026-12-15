@@ -1,8 +1,12 @@
 # Estado do projeto
 
+## Rotação do journal de mídia com coleta contínua na P7
+
+Em contêiner e na Lightsail, o gravador do OpenSIPS manteve a coleta dos sete contadores pela API autenticada enquanto reabria o journal. Cada ensaio registrou 14 coletas bem-sucedidas, incluindo duas com o segmento anterior pendente e o descritor ainda aberto. O contador de publicação avançou de zero para quatro e depois para oito. Os dois segmentos preservaram os oito m1 conferidos com as capturas. O spool e PostgreSQL confirmaram a projeção e o replay em bancada offline. A suíte na Lightsail preservou rotas, listeners e montagem e removeu os namespaces. QG7 e a ativação persistente continuam pendentes. [Evidências da rotação e do Prometheus](docs/development/call-health-intelligence.md#rotação-do-journal-de-mídia-com-coleta-contínua)
+
 ## Emissão e encerramento do journal de mídia na Lightsail
 
-Na fila exclusiva da Lightsail, quatro chamadas fizeram failover SIP 503 → 200 em duas rodadas isoladas com o candidato `19b6fdf`. As capturas reconciliaram oito registros m1, 28 marcos CDR e oito decisões. Uma rodada confirmou a drenagem dos quatro m1 pendentes no encerramento do OpenSIPS. Terminadas as chamadas, o RTPengine informou zero sessões residuais. A validação pós-suíte confirmou as mesmas rotas e listeners preexistentes e a remoção do namespace. Rotação com o novo consumidor, Prometheus e medição de custo permanecem pendentes. [Evidências da Lightsail](docs/development/call-health-intelligence.md#emissão-de-mídia-na-lightsail)
+Na fila exclusiva da Lightsail, quatro chamadas fizeram failover SIP 503 → 200 em duas rodadas isoladas com o candidato `19b6fdf`. As capturas reconciliaram oito registros m1, 28 marcos CDR e oito decisões. Uma rodada confirmou a drenagem dos quatro m1 pendentes no encerramento do OpenSIPS. Terminadas as chamadas, o RTPengine informou zero sessões residuais. A validação pós-suíte confirmou as mesmas rotas e listeners preexistentes e a remoção do namespace. A rotação e o Prometheus foram validados no checkpoint acima. A medição de custo permanece pendente. [Evidências da Lightsail](docs/development/call-health-intelligence.md#emissão-de-mídia-na-lightsail)
 
 ## Emissão nativa de observações de mídia na P7
 

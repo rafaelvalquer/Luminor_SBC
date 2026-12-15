@@ -56,7 +56,11 @@ done
 python3 "$repo/lab/check-p7-media-concurrent-fixture.py" --profile "$proof/profile.json"
 binding=()
 shutdown=${LUMINOR_MEDIA_TEST_SHUTDOWN:-0}
-if [[ $shutdown == 1 ]]; then [[ ${LUMINOR_MEDIA_OBSERVATIONS:-0} == 1 ]]; fi
+rotation=${LUMINOR_MEDIA_TEST_ROTATION:-0}
+prometheus=${LUMINOR_MEDIA_TEST_PROMETHEUS:-0}
+if [[ $prometheus == 1 ]]; then [[ $rotation == 1 && -n $candidate ]]; fi
+if [[ $shutdown == 1 || $rotation == 1 ]]; then [[ ${LUMINOR_MEDIA_OBSERVATIONS:-0} == 1 ]]; fi
+[[ ! ( $shutdown == 1 && $rotation == 1 ) ]]
 if [[ ${LUMINOR_MEDIA_OBSERVATIONS:-0} == 1 ]]; then
     binding=(--media-observations)
 elif [[ ${LUMINOR_MEDIA_ATTEMPT_BINDING:-0} == 1 ]]; then
@@ -70,11 +74,19 @@ if (( ${#binding[@]} )); then
     sed -i -e '1i log_level=3' \
         -e '/^loadmodule "rtp_relay.so"$/a modparam("rtp_relay", "test_media_attempt_log", 1)' "$root/sip.cfg"
 fi
-if [[ $shutdown == 1 ]]; then
+if [[ $prometheus == 1 ]]; then
+    LUMINOR_SBC_SIP_METRICS=1 LUMINOR_PATCHED_MODULE_DIR="$candidate" \
+        bash "$repo/installer/opensips-runtime.sh" --prepare "$root/sip.cfg" "$root/sip.runtime.cfg"
+    mv "$root/sip.runtime.cfg" "$root/sip.cfg"
+fi
+if [[ $shutdown == 1 || $rotation == 1 ]]; then
     sed -i "/^loadmodule \"tm.so\"$/a loadmodule \"mi_datagram.so\"\nmodparam(\"mi_datagram\", \"socket_name\", \"$root/server.sock\")\nmodparam(\"mi_datagram\", \"unix_socket_mode\", 0600)" "$root/sip.cfg"
 fi
 sed -i "1i mpath=\"$moddir/\"" "$root/sip.cfg"
 chown opensips:opensips "$root" "$root/sip.cfg"
+if [[ $rotation == 1 ]]; then
+    install -m 0640 -o opensips -g opensips /dev/null "$root/routing"
+fi
 as_opensips=(setpriv --reuid=opensips --regid=opensips --clear-groups)
 "${as_opensips[@]}" opensips -C -f "$root/sip.cfg"
 
@@ -83,15 +95,28 @@ rtpengine --config-file=none --foreground --log-stderr --table=-1 --interface=19
 media=$!
 python3 "$repo/lab/rtpengine_ng.py" --wait 8 ping >/dev/null
 
-tcpdump --immediate-mode -ni lo -U -w "$proof/call.pcap" \
-    'udp port 5060 or udp port 2223 or udp portrange 20000-20199' >"$proof/tcpdump.log" 2>&1 &
-capture=$!
-for _ in {1..50}; do
-    if grep -qs 'listening on' "$proof/tcpdump.log"; then break; fi
-    kill -0 "$capture"
-    sleep .1
-done
-grep -q 'listening on' "$proof/tcpdump.log"
+start_capture() {
+    local output=$1
+    tcpdump --immediate-mode -ni lo -U -w "$output/call.pcap" \
+        'udp port 5060 or udp port 2223 or udp portrange 20000-20199' >"$output/tcpdump.log" 2>&1 &
+    capture=$!
+    for _ in {1..50}; do
+        if grep -qs 'listening on' "$output/tcpdump.log"; then break; fi
+        kill -0 "$capture"
+        sleep .1
+    done
+    grep -q 'listening on' "$output/tcpdump.log"
+}
+
+stop_capture() {
+    local output=$1
+    kill -INT "$capture"
+    wait "$capture"
+    capture=
+    grep -Fx '0 packets dropped by kernel' "$output/tcpdump.log"
+}
+
+start_capture "$proof"
 
 "${as_opensips[@]}" opensips -F -f "$root/sip.cfg" >"$proof/opensips.log" 2>&1 &
 sip=$!
@@ -101,6 +126,9 @@ for _ in {1..80}; do
     sleep .1
 done
 ss -Hlun 'sport = :5060' | grep -q '192.168.56.20:5060'
+if [[ $prometheus == 1 ]]; then
+    python3 "$repo/lab/check-p7-media-rotation.py" "$root" --scrape 0 >"$proof/scrapes-before.json"
+fi
 if [[ $shutdown == 1 ]]; then
     writer=$("${as_opensips[@]}" env PYTHONPATH="$repo/lab" python3 - "$root" <<'PY'
 from pathlib import Path
@@ -144,21 +172,49 @@ PY
     sip=
     [[ $(grep -c '^m1|' "$root/routing") == 4 ]]
 fi
-if [[ ${LUMINOR_MEDIA_OBSERVATIONS:-0} == 1 ]]; then
-    for _ in {1..30}; do
-        if [[ $(grep -c '^m1|' "$root/routing") == 4 ]]; then break; fi
-        sleep .1
-    done
-    grep '^m1|' "$root/routing" >"$proof/media.m1"
-    [[ $(wc -l <"$proof/media.m1") == 4 ]]
+save_round() {
+    local output=$1 expected_rows=4
+    if [[ ${LUMINOR_MEDIA_OBSERVATIONS:-0} == 1 ]]; then
+        for _ in {1..30}; do
+            if [[ $(grep -c '^m1|' "$root/routing") == 4 ]]; then break; fi
+            sleep .1
+        done
+        grep '^m1|' "$root/routing" >"$output/media.m1"
+        [[ $(wc -l <"$output/media.m1") == 4 ]]
+        expected_rows=8
+    fi
+    tail -n 14 "$root/journal" >"$output/journal"
+    install -m 0600 "$root/routing" "$output/routing"
+    grep '^r1|' "$output/routing" >"$output/attempts.r1"
+    [[ $(wc -l <"$output/journal") == 14 && $(wc -l <"$output/attempts.r1") == 4 ]]
+    [[ $(wc -l <"$output/routing") == "$expected_rows" ]]
+    stop_capture "$output"
+}
+
+[[ $(wc -l <"$root/journal") == 14 ]]
+save_round "$proof"
+if [[ $rotation == 1 ]]; then
+    rotation_probe=()
+    if [[ $prometheus == 1 ]]; then
+        python3 "$repo/lab/check-p7-media-rotation.py" "$root" --scrape 4 >"$proof/scrapes-at-rotation.json"
+        rotation_probe=(--scrape-during)
+    fi
+    "${as_opensips[@]}" python3 "$repo/lab/check-p7-media-rotation.py" "$root" --rotate "$sip" \
+        "${rotation_probe[@]}" >"$proof/rotation.json"
+    cmp "$proof/routing" "$root/routing.sealed"
+    post="$proof/post-rotation"
+    mkdir -m 0755 "$post"
+    cp -- "$proof/opensips.log" "$proof/opensips.pre-rotation.log"
+    pre_lines=$(wc -l <"$proof/opensips.pre-rotation.log")
+    start_capture "$post"
+    python3 "$repo/lab/check-p7-media-concurrent-fixture.py" | tee "$post/wire.log"
+    [[ $(wc -l <"$root/journal") == 28 ]]
+    save_round "$post"
+    tail -n "+$((pre_lines + 1))" "$proof/opensips.log" >"$post/opensips.log"
+    cmp "$proof/routing" "$root/routing.sealed"
+    "${as_opensips[@]}" python3 "$repo/lab/check-p7-media-rotation.py" "$root" --count 8 >"$post/counters.json"
+    if [[ $prometheus == 1 ]]; then
+        python3 "$repo/lab/check-p7-media-rotation.py" "$root" --scrape 8 >"$post/scrapes-after.json"
+        python3 "$repo/lab/check-p7-media-rotation.py" "$root" --trace >"$proof/prometheus-history.json"
+    fi
 fi
-install -m 0600 "$root/journal" "$root/routing" "$proof/"
-grep '^r1|' "$proof/routing" >"$proof/attempts.r1"
-[[ $(wc -l <"$proof/journal") == 14 && $(wc -l <"$proof/attempts.r1") == 4 ]]
-expected_rows=4
-if [[ ${LUMINOR_MEDIA_OBSERVATIONS:-0} == 1 ]]; then expected_rows=8; fi
-[[ $(wc -l <"$proof/routing") == "$expected_rows" ]]
-kill -INT "$capture"
-wait "$capture"
-capture=
-grep -Fx '0 packets dropped by kernel' "$proof/tcpdump.log"

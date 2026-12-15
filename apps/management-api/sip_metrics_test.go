@@ -76,7 +76,10 @@ func TestSIPMetricsScopeAndAvailability(t *testing.T) {
 		!strings.Contains(response.Body.String(), "# TYPE luminor_sbc_sip_tm_inuse_transactions gauge\n") ||
 		!strings.Contains(response.Body.String(), "# TYPE luminor_sbc_sip_net_waiting_udp_bytes gauge\n") ||
 		!strings.Contains(response.Body.String(), "luminor_sbc_sip_core_requests_dropped_total 2\n") ||
-		!strings.Contains(response.Body.String(), "luminor_sbc_sip_script_routing_setup_bin_5ms_total 2\n") {
+		!strings.Contains(response.Body.String(), "luminor_sbc_sip_script_routing_setup_bin_5ms_total 2\n") ||
+		strings.Count(response.Body.String(), "# TYPE luminor_sbc_sip_rtp_relay_media_observations_") != 7 ||
+		!strings.Contains(response.Body.String(), "# TYPE luminor_sbc_sip_rtp_relay_media_observations_evi_ok_total counter\n") ||
+		!strings.Contains(response.Body.String(), "luminor_sbc_sip_rtp_relay_media_observations_evi_ok_total 2\n") {
 		t.Fatalf("unexpected SIP exposition: %d %s", response.Code, response.Body.String())
 	}
 	delete(sample, "received_replies_total")
@@ -106,6 +109,15 @@ func TestSIPMetricsScopeAndAvailability(t *testing.T) {
 		t.Fatalf("partial routing group exposed: %d %s", response.Code, response.Body.String())
 	}
 	sample["routing_setup_discarded_window_total"] = 1
+	delete(sample, "media_observations_evi_ok_total")
+	if response := get(sip, secret); response.Code != 503 || strings.Contains(response.Body.String(), "# TYPE") {
+		t.Fatalf("partial media observation group exposed: %d %s", response.Code, response.Body.String())
+	}
+	for _, metric := range sipmetrics.Metrics() {
+		if metric.Group == "rtp_relay" {
+			delete(sample, metric.Name)
+		}
+	}
 	for _, metric := range sipmetrics.Metrics() {
 		if metric.Group == "core" || metric.Group == "net" {
 			delete(sample, metric.Name)
@@ -118,7 +130,7 @@ func TestSIPMetricsScopeAndAvailability(t *testing.T) {
 	for _, metric := range sipmetrics.Metrics() {
 		if metric.Group == "script" {
 			delete(sample, metric.Name)
-		} else if metric.Group != "tm" {
+		} else if metric.Group == "core" || metric.Group == "net" {
 			sample[metric.Name] = 2
 		}
 	}

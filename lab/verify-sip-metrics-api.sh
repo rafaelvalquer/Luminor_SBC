@@ -31,8 +31,8 @@ fi
     echo 'Usage: unshare --net lab/verify-sip-metrics-api.sh NODE_AGENT MANAGEMENT_API OPENSIPS_MODULES NEW_OUTPUT_DIR' >&2
     exit 2
 }
-[[ $(readlink /proc/self/ns/net) != "$(readlink /proc/1/ns/net)" ]]
-[[ $(ip -o link show | wc -l) == 1 && -z $(ip route show default) ]]
+if [[ ! -f /.dockerenv ]]; then [[ ! /proc/self/ns/net -ef /proc/1/ns/net ]]; fi
+[[ $(ip -o link show | wc -l) == 1 && -z $(ip route show default) && -z $(ip -6 route show default) ]]
 agent_bin=$(realpath -e -- "$1")
 api_bin=$(realpath -e -- "$2")
 modules=$(realpath -e -- "$3")
@@ -42,13 +42,14 @@ mkdir -m 0700 -- "$out"
 ip link set lo up
 work=$(mktemp -d /tmp/luminor-sip-api.XXXXXXXX)
 export CREDENTIALS_DIRECTORY="$work"
-agent= api=
+agent= api= prometheus=
 cleanup() {
     local status=$?
+    if [[ $prometheus ]]; then kill -TERM "$prometheus" 2>/dev/null || :; wait "$prometheus" || status=1; fi
     if [[ $api ]]; then kill -TERM "$api" 2>/dev/null || :; wait "$api" || status=1; fi
     if [[ $agent ]]; then kill -TERM "$agent" 2>/dev/null || :; wait "$agent" || status=1; fi
     rm -f -- "$work/sip_metrics_token" "$work/totp-key" "$work/api-db" "$work/agent.sock"
-    rmdir -- "$work" || status=1
+    [[ $work == /tmp/luminor-sip-api.* ]] && rm -rf -- "$work" || status=1
     exit "$status"
 }
 trap cleanup EXIT
@@ -71,6 +72,29 @@ done
 printf 'PASS: API reported 503 while the native exporter was stopped\n'
 
 script=$(realpath -e -- "$0")
+if [[ ${LUMINOR_MEDIA_TEST_ROTATION:-0} == 1 ]]; then
+    [[ $(http_status "$sip_url") == 401 ]]
+    [[ $(http_status --config <(auth_header) "$media_url") == 401 ]]
+    cat >"$work/prometheus.yml" <<EOF
+global:
+  scrape_interval: 1s
+  scrape_timeout: 800ms
+scrape_configs:
+  - job_name: luminor-sip
+    metrics_path: /api/v1/sip/metrics
+    authorization:
+      credentials_file: $work/sip_metrics_token
+    static_configs:
+      - targets: ["127.0.0.1:8080"]
+EOF
+    GOMAXPROCS=1 GOMEMLIMIT=64MiB "${LUMINOR_PROMETHEUS_BINARY:-prometheus}" \
+        --config.file="$work/prometheus.yml" --storage.tsdb.path="$work/tsdb" \
+        --web.listen-address=127.0.0.1:19090 >"$out/prometheus.log" 2>&1 &
+    prometheus=$!
+    LUMINOR_MEDIA_OBSERVATIONS=1 LUMINOR_MEDIA_TEST_PROMETHEUS=1 \
+        bash "$(dirname -- "$script")/verify-p7-media-concurrent.sh" "$out" "$modules"
+    exit
+fi
 LUMINOR_SIP_METRICS_PROBE=after-call LUMINOR_SIP_METRICS_OUT="$out" \
     python3 -B "$(dirname -- "$script")/verify-opensips-native-prometheus.py" "$out/verified" "$modules" \
     --after-call-command "$script"

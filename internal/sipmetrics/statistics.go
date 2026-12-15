@@ -57,13 +57,24 @@ var routingMetrics = [...]Metric{
 	{"script", "routing_setup_bin_2000ms", "routing_setup_bin_2000ms_total", "counter", "Valid routing setup samples above one hundred and up to two thousand milliseconds."},
 }
 
-const maxMetrics = len(transactionMetrics) + len(intakeMetrics) + len(routingMetrics)
+var mediaObservationMetrics = [...]Metric{
+	{"rtp_relay", "media_observations_enqueued", "media_observations_enqueued_total", "counter", "Media observations accepted into the writer queue."},
+	{"rtp_relay", "media_observations_queue_busy", "media_observations_queue_busy_total", "counter", "Media observations discarded because the writer queue was busy."},
+	{"rtp_relay", "media_observations_queue_full", "media_observations_queue_full_total", "counter", "Media observations discarded because the writer queue was full."},
+	{"rtp_relay", "media_observations_queue_closed", "media_observations_queue_closed_total", "counter", "Media observations discarded because the writer queue was closed."},
+	{"rtp_relay", "media_observations_evi_unavailable", "media_observations_evi_unavailable_total", "counter", "Media observations skipped because their event subscription was unavailable."},
+	{"rtp_relay", "media_observations_evi_error", "media_observations_evi_error_total", "counter", "Media observations that could not be formatted or sent to the event transport."},
+	{"rtp_relay", "media_observations_evi_ok", "media_observations_evi_ok_total", "counter", "Media observations accepted by the event transport."},
+}
+
+const maxMetrics = len(transactionMetrics) + len(intakeMetrics) + len(routingMetrics) + len(mediaObservationMetrics)
 
 func Metrics() []Metric {
 	all := make([]Metric, 0, maxMetrics)
 	all = append(all, transactionMetrics[:]...)
 	all = append(all, intakeMetrics[:]...)
-	return append(all, routingMetrics[:]...)
+	all = append(all, routingMetrics[:]...)
+	return append(all, mediaObservationMetrics[:]...)
 }
 
 type Sample map[string]uint64
@@ -99,7 +110,7 @@ func (sample *Sample) UnmarshalJSON(data []byte) error {
 
 func (sample Sample) Complete() bool {
 	known := 0
-	for _, group := range [][]Metric{transactionMetrics[:], intakeMetrics[:], routingMetrics[:]} {
+	for _, group := range [][]Metric{transactionMetrics[:], intakeMetrics[:], routingMetrics[:], mediaObservationMetrics[:]} {
 		found := 0
 		for _, metric := range group {
 			if _, present := sample[metric.Name]; present {
@@ -152,6 +163,11 @@ func parse(reader io.Reader) (Sample, error) {
 	}
 	allowed := make(map[string]Metric, maxMetrics)
 	for _, metric := range Metrics() {
+		// OpenSIPS exposes function-backed, non-resettable statistics as gauges.
+		// The media writer's values accumulate for the life of the engine.
+		if metric.Group == "rtp_relay" {
+			metric.Kind = "gauge"
+		}
 		allowed["opensips_"+metric.Group+"_"+metric.Native] = metric
 	}
 	seenTypes := make(map[string]bool, maxMetrics)
