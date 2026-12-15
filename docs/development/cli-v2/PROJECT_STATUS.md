@@ -70,3 +70,5 @@ A [prova de disponibilidade do banner](TEST_MATRIX.md#disponibilidade-e-permiss�
 A [prova de cor antes da autenticação](TEST_MATRIX.md#cores-antes-da-autenticação) verificou o azul e o reset nos atributos do console Debian. O OpenSSH e o PuTTY trataram os controles do aviso sintético de formas diferentes. Use o aviso institucional em texto simples para os clientes e mecanismos previstos.
 
 A [prova de inventário nftables](TEST_MATRIX.md#inventário-autorizado-do-nftables) confirmou leitura autorizada, recusa para usuário comum e igualdade do ruleset estático antes e depois. O security status projeta o estado da leitura e omite os nomes da tabela e da cadeia da fixture.
+
+A [comparação com a CLI da baseline](TEST_MATRIX.md#comparação-com-a-cli-da-baseline) detectou e corrigiu a troca da linha textual de `media sessions`. O candidato `66a9816d` foi validado lado a lado com a baseline para os diagnósticos legados, o limite NG e as consultas da API real.

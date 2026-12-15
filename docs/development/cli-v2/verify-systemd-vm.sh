@@ -50,6 +50,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import socket
 import stat
 import subprocess
@@ -60,6 +61,7 @@ sys.path.insert(0, "/opt/luminor-cli-vm")
 from rtpengine_ng import exchange
 
 ctl = sys.argv[1]
+legacy = Path("/opt/luminor-cli-vm/luminorctl-legacy")
 sip, media = "luminor-sbc-signaling.service", "luminor-sbc-media.service"
 marker = b"CLI_VM_JOURNAL_SYNTHETIC_CREDENTIAL"
 
@@ -70,6 +72,29 @@ def cli(*args, code=0, user=None):
     run = subprocess.run(command, text=True, capture_output=True, timeout=14)
     assert run.returncode == code, (command, run.returncode, run.stderr, run.stdout)
     return json.loads(run.stdout) if run.stdout else None
+
+def legacy_output(*args, code=0, as_json=True):
+    command = [legacy, *(["--json"] if as_json else []), *args]
+    run = subprocess.run(command, text=True, capture_output=True, timeout=14)
+    assert run.returncode == code, (args, run.returncode, run.stderr)
+    if not as_json:
+        return run.stdout
+    return json.loads(run.stdout) if run.stdout else None
+
+def compare_legacy(*args, code=0):
+    expected = legacy_output(*args, code=code)
+    actual = cli(*args, code=code)
+    if isinstance(expected, dict):
+        assert expected.keys() <= actual.keys(), (args, expected.keys(), actual.keys())
+        projection = {key: actual[key] for key in expected}
+        if code and "rtpengine_ng" in expected:
+            # A refused UDP read reports the ephemeral source port of this invocation.
+            ephemeral = r"127\.0\.0\.1:\d+(?=->127\.0\.0\.1:2223:)"
+            for report in (expected, projection):
+                report["rtpengine_ng"] = re.sub(ephemeral, "127.0.0.1:<port>", report["rtpengine_ng"])
+        assert projection == expected, (args, expected, projection)
+    else:
+        assert actual == expected, (args, actual, expected)
 
 def systemctl(*args):
     subprocess.run(["systemctl", *args], check=True, timeout=15)
@@ -150,12 +175,22 @@ print("PASS 12.1/15: interface NG corresponde ao inventário local, pool e ocios
 listed = cli("media", "sessions")
 assert listed == {"calls": [], "limit": 64, "limit_reached": False}
 print("PASS 7/9: OpenSIPS OPTIONS 200, RTPengine PONG e CLI health saudável", flush=True)
+if legacy.is_file():
+    for command in (("version",), ("status",), ("health",), ("sip", "status"),
+                    ("media", "status"), ("media", "sessions")):
+        compare_legacy(*command)
+        expected = legacy_output(*command, as_json=False)
+        actual = subprocess.check_output([ctl, *command], text=True, timeout=14)
+        assert actual.startswith(expected), (command, expected, actual)
 
 systemctl("stop", sip)
 assert cli("sip", "status")["sip"]["process_uptime_seconds"] is None
 view = cli("health", code=1)
 assert view["healthy"] is False
 assert {u["unit"]: u["active_state"] for u in view["units"]} == {sip: "inactive", media: "active"}
+if legacy.is_file():
+    compare_legacy("health", code=1)
+    compare_legacy("sip", "status")
 systemctl("start", sip)
 wait_for(sip_ok)
 assert cli("sip", "status")["sip"]["process_uptime_seconds"] is not None
@@ -185,6 +220,10 @@ for family in (4, 6):
 print("PASS 10.3: Doctor observou rotas IPv4/IPv6 e contadores reais no loopback", flush=True)
 print("PASS 10.4: Doctor distinguiu amostra NG indisponível de estatísticas observadas", flush=True)
 assert not ng_ok() and sip_ok()
+if legacy.is_file():
+    compare_legacy("health", code=1)
+    compare_legacy("media", "status", code=1)
+    compare_legacy("media", "sessions", code=1)
 Path("/run/luminor-cli-media.env").unlink()
 systemctl("restart", media)
 wait_for(ng_ok)
@@ -224,11 +263,18 @@ try:
     view = cli("media", "sessions")
     assert len(view["calls"]) == 64 and len(set(view["calls"])) == 64
     assert set(view["calls"]).issubset(created) and view["limit"] == 64 and view["limit_reached"]
+    if legacy.is_file():
+        old = legacy_output("media", "sessions")
+        assert old["limit"] == view["limit"] and old["limit_reached"] == view["limit_reached"]
+        assert len(old["calls"]) == len(set(old["calls"])) == 64 and set(old["calls"]).issubset(created)
 finally:
     for call in created:
         assert exchange({"command": "delete", "call-id": call, "from-tag": call}).get("result") == "ok"
 assert cli("media", "sessions")["calls"] == []
 print("PASS 18: RTPengine real com 65 sessões de mídia; CLI limitou a 64 e todas foram removidas", flush=True)
+if legacy.is_file():
+    compare_legacy("media", "sessions")
+    print("PASS 34 comparativo: comandos, saída legada, códigos em falhas e limite NG", flush=True)
 
 if Path("/opt/luminor-cli-vm/private").is_dir():
     reference = "luminor-sbc-media-rc2@reference.service"
@@ -373,6 +419,10 @@ install -m 0755 "$docs/verify-vm-call.sh" "$root/opt/luminor-cli-vm/"
 for feature in "${4-}" "${5-}" "${6-}" "${7-}" "${8-}" "${9-}" "${10-}" "${11-}"; do
     case "$feature" in
         --kernel) touch "$root/opt/luminor-cli-vm/verify-kernel" ;;
+        --legacy-cli)
+            printf '%s  %s\n' 73412830bd65aae29d0851dd9285a286e2f4eed674e711d53d2e427b34ea119b /legacy-proof/luminorctl-legacy | sha256sum --check --strict
+            install -m 0755 /legacy-proof/luminorctl-legacy "$root/opt/luminor-cli-vm/"
+            ;;
         --cdr)
             [ -n "${3-}" ]
             touch "$root/etc/luminor-cli-vm-cdr"

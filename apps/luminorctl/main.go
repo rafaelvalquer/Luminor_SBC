@@ -125,7 +125,7 @@ func runContext(parent context.Context, args []string, out, errOut io.Writer) in
 				return 1
 			}
 		} else {
-			fmt.Fprintf(out, "Media sessions listed: %d\n", len(sessions.Calls))
+			fmt.Fprintf(out, "Media sessions: %d\n", len(sessions.Calls))
 			for _, id := range sessions.Calls {
 				fmt.Fprintf(out, "  %q\n", id)
 			}

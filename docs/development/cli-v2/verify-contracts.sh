@@ -166,8 +166,10 @@ admin, admin_token = login("admin")
 time.sleep(1)
 _, operator_token = login("fixture-operator")
 
-def cli(area, name, token_file, *args, expected=0, http_code=None):
-    run = subprocess.run([ctl, "--json", area, name, "--token-file", token_file, *args],
+legacy = Path("/opt/luminor-cli-vm/luminorctl-legacy")
+
+def cli(area, name, token_file, *args, expected=0, http_code=None, program=ctl):
+    run = subprocess.run([program, "--json", area, name, "--token-file", token_file, *args],
                          text=True, capture_output=True, timeout=10)
     assert run.returncode == expected, (area, name, run.returncode, run.stderr)
     if http_code is not None:
@@ -178,6 +180,8 @@ profile = json.loads(Path("/opt/luminor/sbc/lib/opensips/templates/p1-trunks.exa
 revision = str(post("config/drafts", {"description": "verificação CLI", "profile": profile}, admin)["id"])
 versions = cli("config", "versions", operator_token)
 assert versions[0]["id"] == int(revision)
+if mode == "--executor" and legacy.is_file():
+    assert cli("config", "versions", operator_token, program=legacy) == versions
 trunks = cli("sip", "trunks", operator_token, "--revision", revision)
 assert len(trunks["trunks"]) == 3 and trunks["trunks"][0]["availability"] is None
 test = cli("routing", "test", operator_token, "--revision", revision, "--inbound", "pbx", "--destination", "7000")
@@ -193,7 +197,10 @@ approved = cli("config", "validate", admin_token, revision)
 assert approved["result"] == "approved"
 cli("config", "apply", admin_token, "--expected-active", "20", revision, expected=1, http_code=409)
 def deployment(id):
-    return cli("config", "deployment", admin_token, str(id))
+    current = cli("config", "deployment", admin_token, str(id))
+    if mode == "--executor" and legacy.is_file():
+        assert cli("config", "deployment", admin_token, str(id), program=legacy) == current
+    return current
 
 def active():
     return cli("config", "deployment", admin_token, "--current")["active"]
@@ -528,6 +535,9 @@ if mode == "--executor" and Path("/etc/luminor-cli-vm-tls").is_file():
     print("PASS 10.5 TLS: revisão aplicada, datas do PEM e certificado servido coincidiram na prova mTLS", flush=True)
 post("auth/logout", {}, admin)
 cli("config", "versions", admin_token, expected=1, http_code=401)
+if mode == "--executor" and legacy.is_file():
+    cli("config", "versions", admin_token, expected=1, http_code=401, program=legacy)
+    print("PASS 34 comparativo: revisões, consultas de implantação e sessão revogada na API real")
 print("PASS API, Node Agent, PostgreSQL, compilador OpenSIPS, autenticação, RBAC, trunks, simulação e fila")
 PY
 

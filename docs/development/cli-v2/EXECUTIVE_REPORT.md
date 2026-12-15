@@ -1,6 +1,6 @@
 # Relatório executivo da CLI e dos diagnósticos
 
-**Candidato validado em bancada funcional. Homologação operacional pendente.** A branch `feature/luminor-sbc-cli-v2` entrega a CLI Debian headless, os procedimentos de integração e rollback e as evidências reproduzíveis. O binário atual Linux amd64, construído com Go 1.26.12, tem SHA-256 `f80813dbf89a124332a7a04291c8ec4c8205e9e9b2b32006b0eaa951be3100ef`. A revisão anterior `fb00b28e8f51cd2de9cc217e8664a4f80d076918` tem SHA-256 `4bb88d3cb64b07ec1450f2432eaaa6a2fbfb6dc916fcba7df4f7d73fe1108956` e identifica as regressões históricas abaixo. [Artefato atual](artifacts/luminorctl-linux-amd64) · [Checksum](artifacts/SHA256SUMS)
+**Candidato validado em bancada funcional. Homologação operacional pendente.** A branch `feature/luminor-sbc-cli-v2` entrega a CLI Debian headless, os procedimentos de integração e rollback e as evidências reproduzíveis. O binário atual Linux amd64, construído com Go 1.26.12, tem SHA-256 `66a9816d335aa34b44a7b03b75b46a3a298c1375c5997fbcbaf4ca3a9ff88e34`. A revisão anterior `fb00b28e8f51cd2de9cc217e8664a4f80d076918` tem SHA-256 `4bb88d3cb64b07ec1450f2432eaaa6a2fbfb6dc916fcba7df4f7d73fe1108956` e identifica as regressões históricas abaixo. [Artefato atual](artifacts/luminorctl-linux-amd64) · [Checksum](artifacts/SHA256SUMS)
 
 ## Recursos entregues e contratos reutilizados
 
@@ -80,3 +80,5 @@ O welcome em pseudo-TTY exibiu para um usuário comum a parada e a recuperação
 A prova de cor pré-login confirmou azul e reset no console agetty. OpenSSH para Windows, OpenSSH Debian e PuTTY gráfico para Linux trataram os controles da amostra de modos distintos. [Resultados do pré-login](TEST_MATRIX.md#cores-antes-da-autenticação)
 
 A VM com encaminhamento em kernel confirmou o diagnóstico consultivo do nftables. A CLI respeitou a permissão de leitura, omitiu nomes da tabela e da cadeia e os snapshots do ruleset estático conferiram. [Prova de inventário](TEST_MATRIX.md#inventário-autorizado-do-nftables)
+
+O ensaio lado a lado com `23607c9` revelou uma regressão textual em `media sessions`. O candidato corrigido restaurou a linha legada e passou pela comparação dos campos JSON, códigos de saída, limite NG e consultas autorizadas de configuração. [Comparação com a baseline](TEST_MATRIX.md#comparação-com-a-cli-da-baseline)
