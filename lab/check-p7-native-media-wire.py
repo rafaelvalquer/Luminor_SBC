@@ -162,6 +162,30 @@ def check_quality_controls(args, body, output, expected_m1, readings):
     print("PASS: flag off, one-sided/zero quality, multiple SSRCs, limits, budget, duplicates and wrong source")
 
 
+def verify_source_switch(encoder, evidence, output):
+    rtcp = runpy.run_path(str(Path(__file__).with_name("check-p7-rtcp-quality.py")))
+    digest = hashlib.sha256(b"p7-rtcp-source-switch").hexdigest()
+    for mode in ("cq", "lq"):
+        result = json.loads((evidence / f"{mode}.json").read_text(encoding="utf-8"))
+        rtcp["validate_capture"](result, evidence / f"{mode}.pcap")
+        rtcp["validate_source_switch"](result, mode)
+
+        # The captured direct NG fixture uses JSON. Re-encode the verified
+        # snapshot to exercise the producer's Bencode parser.
+        payload = output / f"source-switch-{mode}.bencode"
+        payload.write_bytes(bencode(result["source-switch"]["delete"]))
+        command = [str(encoder), str(payload), "fixture-node", "1" * 32, "2" * 64,
+                   "1", "1000000", digest, "-", *rtcp["TAGS"]]
+        baseline = subprocess.check_output(command, text=True, timeout=5)
+        enabled = subprocess.check_output([*command, "quality"], text=True, timeout=5)
+        assert enabled == baseline, f"{mode}: ambiguous SSRCs altered the observation"
+        fields = baseline.rstrip("\n").split("|")
+        assert fields[0] == "m1" and len(fields) == 21 and fields[7] == digest
+        assert tuple(map(int, fields[9:])) == (16, 2752, 0, 4, 120, 0) * 2
+        (output / f"source-switch-{mode}.m1").write_text(baseline, encoding="ascii")
+        print(f"PASS: {mode} source switch preserves both legs' counters in m1")
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("encoder", type=Path)
@@ -169,5 +193,8 @@ if __name__ == "__main__":
     parser.add_argument("output_directory", type=Path)
     parser.add_argument("--live", type=Path)
     parser.add_argument("--quality", action="store_true")
+    parser.add_argument("--source-switch", type=Path, help="also replay the verified CQ and LQ source-switch captures")
     args = parser.parse_args()
     main(args.encoder, args.capture_directory, args.output_directory, args.live, args.quality)
+    if args.source_switch:
+        verify_source_switch(args.encoder, args.source_switch, args.output_directory)

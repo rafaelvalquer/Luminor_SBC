@@ -21,8 +21,23 @@ SOURCES = (0x12340101, 0x12340102)
 RTP_SAMPLES = 8
 NTP = (0xE0080000, 0x12340000)
 SCENARIO_ROUNDS = {"none": 0, "no-timestamp": 1, "no-rtt": 1, "rtt": 2, "scoped": 2}
+SWITCHED_SOURCE = 0x12340103
 DLSR = 1311  # 20 ms in the RTCP 1/65536-second representation.
 RTCP_SAMPLES = ((32, 3, 160), (64, 5, 320))
+
+
+def sources_for(mode, round_index):
+    if mode == "source-switch" and round_index == 1:
+        return SWITCHED_SOURCE, SOURCES[1]
+    return SOURCES
+
+
+def rtp_batch(peers, relay, sources, base_sequence):
+    for seq in range(base_sequence, base_sequence + RTP_SAMPLES):
+        for side, ssrc in enumerate(sources):
+            packet = struct.pack("!BBHII", 0x80, 8, seq, 160 * seq, ssrc) + bytes([0xD5]) * 160
+            forward(peers, relay, side, 0, packet)
+        time.sleep(0.02)
 
 
 def ntp_time(side, round_index):
@@ -85,27 +100,29 @@ def collect(call_id, report, *, scoped=False):
         try:
             answer = exchange({"command": "answer", **common, "to-tag": TAGS[1], "sdp": descriptions[1]})
             relay = (relay_ports(answer), relay_ports(offer))
-            for seq in range(RTP_SAMPLES):
-                for side, ssrc in enumerate(SOURCES):
-                    packet = struct.pack("!BBHII", 0x80, 8, seq, 160 * seq, ssrc) + bytes([0xD5]) * 160
-                    forward(peers, relay, side, 0, packet)
-                time.sleep(0.02)
-            if report != "none":
-                rounds = SCENARIO_ROUNDS[report]
-                for round_index in range(rounds):
-                    if round_index:
-                        time.sleep(1.05)
-                    if report != "no-timestamp":
-                        for side, ssrc in enumerate(SOURCES):
-                            sr = struct.pack("!BBH6I", 0x80, 200, 6, ssrc, *ntp_time(side, round_index), 1120, RTP_SAMPLES, 1280)
-                            forward(peers, relay, side, 1, sr)
-                        time.sleep(0.04)
-                    # These report values are test inputs, independent of the loss-free RTP above.
-                    for side, (fraction, cumulative, jitter) in enumerate(RTCP_SAMPLES):
-                        lsr = report_lsr(report, middle_ntp(*ntp_time(1 - side, round_index)))
-                        rr = struct.pack("!BBH7I", 0x81, 201, 7, SOURCES[side], SOURCES[1 - side],
-                                         (fraction << 24) | cumulative, RTP_SAMPLES - 1, jitter, lsr, DLSR if lsr else 0)
-                        forward(peers, relay, side, 1, rr)
+            rtp_batch(peers, relay, SOURCES, 0)
+            rounds = 2 if report == "source-switch" else SCENARIO_ROUNDS[report]
+            for round_index in range(rounds):
+                sources = sources_for(report, round_index)
+                last_seq = RTP_SAMPLES - 1
+                if round_index:
+                    time.sleep(1.05)
+                    if report == "source-switch":
+                        rtp_batch(peers, relay, sources, RTP_SAMPLES)
+                        last_seq += RTP_SAMPLES
+                if report != "no-timestamp":
+                    for side, ssrc in enumerate(sources):
+                        packets = RTP_SAMPLES * (2 if report == "source-switch" and round_index and side == 1 else 1)
+                        sr = struct.pack("!BBH6I", 0x80, 200, 6, ssrc, *ntp_time(side, round_index),
+                                         160 * last_seq, packets, packets * 160)
+                        forward(peers, relay, side, 1, sr)
+                    time.sleep(0.04)
+                # These report values are test inputs, independent of the loss-free RTP above.
+                for side, (fraction, cumulative, jitter) in enumerate(RTCP_SAMPLES):
+                    lsr = report_lsr(report, middle_ntp(*ntp_time(1 - side, round_index)))
+                    rr = struct.pack("!BBH7I", 0x81, 201, 7, sources[side], sources[1 - side],
+                                     (fraction << 24) | cumulative, last_seq, jitter, lsr, DLSR if lsr else 0)
+                    forward(peers, relay, side, 1, rr)
             query = exchange({"command": "query", "call-id": call_id})
         finally:
             # The OpenSIPS delete in this lab has a to-tag and omits from-tag.
@@ -122,7 +139,18 @@ def main():
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--mos", choices=("cq", "lq"), required=True)
     parser.add_argument("--capture", type=Path, help="verify an existing result against its PCAP")
+    parser.add_argument("--source-switch", action="store_true", help="run only the RTP source-switch case")
     args = parser.parse_args()
+    if args.source_switch:
+        if args.capture:
+            evidence = json.loads(args.output.read_text(encoding="utf-8"))
+            validate_capture(evidence, args.capture)
+        else:
+            assert request("list")["calls"] == [], "dedicated relay required"
+            evidence = {"source-switch": collect("p7-rtcp-source-switch", "source-switch")}
+            args.output.write_text(json.dumps(evidence, indent=2) + "\n", encoding="utf-8")
+        validate_source_switch(evidence, args.mos)
+        return
     if args.capture:
         evidence = json.loads(args.output.read_text(encoding="utf-8"))
         validate(evidence, args.mos)
@@ -171,6 +199,36 @@ def validate(evidence, mos):
                 assert 0 < average["round-trip time"] < 20_000_000, stats
 
 
+def validate_source_switch(evidence, mos):
+    observed = evidence["source-switch"]
+    query, delete = observed["query"], observed["delete"]
+    assert delete["tags"].keys() == query["tags"].keys() == set(TAGS)
+    assert delete["SSRC"] == query["SSRC"]
+    leg_sources = ({SOURCES[0], SWITCHED_SOURCE}, {SOURCES[1]})
+    for side, tag in enumerate(TAGS):
+        media, = delete["tags"][tag]["medias"]
+        rtp, = [stream for stream in media["streams"] if "RTP" in stream["flags"]]
+        assert rtp["stats"] == {"packets": 2 * RTP_SAMPLES, "bytes": 2 * RTP_SAMPLES * 172, "errors": 0}
+        for direction, expected in (("ingress SSRCs", leg_sources[side]), ("egress SSRCs", leg_sources[1 - side])):
+            sources = [source["SSRC"] for source in rtp[direction]]
+            assert set(sources) == expected and len(sources) == len(expected), (tag, direction, sources)
+
+    reporters = {SOURCES[1]: (1, 2)}
+    if mos == "lq":
+        reporters.update({source: (0, 1) for source in leg_sources[0]})
+    quality = delete["SSRC"]
+    assert quality.keys() == {str(source) for source in reporters}, quality.keys()
+    for source, (side, count) in reporters.items():
+        average = quality[str(source)]["average MOS"]
+        fraction, cumulative, jitter = RTCP_SAMPLES[side]
+        assert quality[str(source)]["cumulative loss"] == cumulative
+        assert (average["samples"], average["jitter"], average["packet loss"]) == (
+            count, jitter // 8, fraction * 100 // 256,
+        ), average
+    counts = {source: count for source, (_, count) in reporters.items()}
+    print(f"{mos}: both sources preserved on peer-a, quality reporter samples {counts}")
+
+
 def verify_legs(tags):
     assert tags.keys() == set(TAGS), tags.keys()
     for side, tag in enumerate(TAGS):
@@ -189,7 +247,7 @@ def validate_capture(evidence, pcap):
                "-T", "fields", "-e", "frame.number", "-e", "frame.time_epoch",
                "-e", "udp.srcport", "-e", "udp.dstport", "-e", "udp.payload"]
     rows = subprocess.check_output(command, text=True, timeout=15)
-    pending, responses, reports = {}, {}, {}
+    pending, responses, reports, session_lists = {}, {}, {}, []
     for row in rows.splitlines():
         number, timestamp, source, destination, raw = row.split("\t")
         packet = bytes.fromhex(raw)
@@ -205,10 +263,16 @@ def validate_capture(evidence, pcap):
                     key = sent["call-id"], sent["command"]
                     assert key not in responses, key
                     responses[key] = int(number), decoded, sent
+                elif sent["command"] == "list":
+                    session_lists.append((int(number), decoded))
         else:
             reports.setdefault(int(destination), []).append((int(number), Decimal(timestamp), packet))
     assert not pending, "NG request without a response in capture"
     assert len(responses) == len(evidence) * 2
+    if "source-switch" in evidence:
+        delete_frame = responses["p7-rtcp-source-switch", "delete"][0]
+        final_frame, final_list = session_lists[-1]
+        assert final_frame > delete_frame and final_list["result"] == "ok" and final_list["calls"] == []
     for mode, result in evidence.items():
         query_frame, query, _ = responses["p7-rtcp-" + mode, "query"]
         delete_frame, delete, delete_request = responses["p7-rtcp-" + mode, "delete"]
@@ -221,7 +285,7 @@ def validate_capture(evidence, pcap):
         # Bound by the prior delete as the relay can reuse ports between calls.
         previous_delete = max((frame for (_, command), (frame, _, _) in responses.items()
                                if command == "delete" and frame < query_frame), default=0)
-        rounds = SCENARIO_ROUNDS[mode]
+        rounds = 2 if mode == "source-switch" else SCENARIO_ROUNDS[mode]
         sr_rounds = 0 if mode == "no-timestamp" else rounds
         for side, (_, rtcp_port) in enumerate(relay):
             inbound = [(frame, instant, packet) for frame, instant, packet in reports.get(rtcp_port, [])
@@ -236,29 +300,36 @@ def validate_capture(evidence, pcap):
             sr = [packet for _, _, packet in inbound if packet[1] == 200]
             assert len(sr) == len(peer_sends) == sr_rounds
             assert [struct.unpack("!BBH6I", packet)[3:6] for packet in sr] == [
-                (SOURCES[side], *ntp_time(side, index)) for index in range(sr_rounds)
+                (sources_for(mode, index)[side], *ntp_time(side, index)) for index in range(sr_rounds)
             ]
             rrs = [(frame, instant, packet) for frame, instant, packet in inbound if packet[1] == 201]
             assert len(rrs) == rounds
-            rtt_values = []
+            rtt_values = {}
             for index, (frame, rr_time, packet) in enumerate(rrs):
                 version, kind, length, reporter, subject, loss, seq, jitter, lsr, delay = struct.unpack("!BBH7I", packet)
+                sources = sources_for(mode, index)
+                last_seq = RTP_SAMPLES - 1 + (RTP_SAMPLES if mode == "source-switch" and index == 1 else 0)
                 assert (version, kind, length, reporter, subject, seq) == (
-                    0x81, 201, 7, SOURCES[side], SOURCES[1 - side], RTP_SAMPLES - 1,
+                    0x81, 201, 7, sources[side], sources[1 - side], last_seq,
                 ), frame
                 fraction, cumulative, expected_jitter = RTCP_SAMPLES[side]
                 expected_lsr = report_lsr(mode, middle_ntp(*ntp_time(1 - side, index)))
                 assert (loss >> 24, loss & 0xFFFFFF, jitter) == (fraction, cumulative, expected_jitter), frame
                 assert (lsr, delay) == (expected_lsr, DLSR if expected_lsr else 0), frame
-                if mode in ("rtt", "scoped"):
+                if mode in ("rtt", "scoped", "source-switch"):
                     other_sr_time = peer_sends[lsr]
                     assert other_sr_time < rr_time
-                    rtt_values.append(int((rr_time - other_sr_time) * 1_000_000) - delay * 1_000_000 // 65536)
-            if mode in ("rtt", "scoped"):
-                average = query["SSRC"][str(SOURCES[side])]["average MOS"]
+                    rtt_values.setdefault(reporter, []).append(
+                        int((rr_time - other_sr_time) * 1_000_000) - delay * 1_000_000 // 65536
+                    )
+            for reporter, samples_us in rtt_values.items():
+                statistics = query["SSRC"].get(str(reporter))
+                if mode == "source-switch" and statistics is None:
+                    continue  # Reporter presence is verified separately for CQ and LQ.
+                average = statistics["average MOS"]
                 samples = average["samples"]
-                assert 1 <= samples <= len(rtt_values)
-                expected_us = sum(rtt_values[-samples:]) // samples
+                assert 1 <= samples <= len(samples_us)
+                expected_us = sum(samples_us[-samples:]) // samples
                 # PCAP ingress and the media worker timestamp are distinct observation points.
                 assert abs(average["round-trip time leg"] - expected_us) <= 5_000, (mode, side, average, expected_us)
         print(f"capture {mode}: NG query frame {query_frame}, delete frame {delete_frame}, "

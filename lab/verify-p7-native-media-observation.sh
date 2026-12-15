@@ -10,6 +10,8 @@ out=$(realpath -e -- "$3")
 live=()
 if [[ ${LUMINOR_MEDIA_TEST_RTCP_QUALITY:-0} == 1 ]]; then live=(--quality); fi
 if [[ $# == 4 ]]; then live+=(--live "$(realpath -e -- "$4")"); fi
+source_switch=${LUMINOR_MEDIA_TEST_RTCP_SOURCE_SWITCH_DIR:-}
+if [[ -n $source_switch ]]; then live+=(--source-switch "$(realpath -e -- "$source_switch")"); fi
 printf '%s  %s\n' 3c1efc45ba181eda6a4e65cb9fb74eb9d9b12872f29ef95ffa615b05dd83dbce "$archive" |
     sha256sum -c --strict
 build=$(mktemp -d)

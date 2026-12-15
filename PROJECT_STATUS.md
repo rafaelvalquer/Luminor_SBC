@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Qualidade RTCP durante troca unilateral de SSRC
+
+O RTPengine 12.5.1.31 conservou a fonte anterior e a atual no snapshot final de uma chamada PCMA. CQ e LQ registraram duas amostras sob o mesmo emissor estável, embora os dois Receiver Reports apontassem para fontes diferentes. Em ambos os modos, os snapshots conferidos com os PCAPs produziram m1 com os contadores das duas pernas, inclusive com a qualidade habilitada no parser. Passaram dez regressões de controle, a prova de troca em CQ e LQ, os sanitizadores e a revisão independente. A atribuição histórica exige coleta por intervalo ou por par emissor–fonte. [Reprodução e evidências](docs/development/call-health-intelligence.md#troca-unilateral-de-ssrc)
+
 ## Série OpenSIPS da variante recovery restaurada
 
 O candidato OpenSIPS 3.6.10 voltou a compilar com recovery habilitado, com e sem desligamento ordenado. Duas correções de contexto preservaram as alterações do recuperador. A remoção definitiva da mídia no fallback passou a usar a assinatura de observação terminal. Em Debian offline, as duas variantes passaram 48 chamadas no total, com recuperação nos dois sentidos, CANCEL concorrente, BYE e re-INVITE comum. O candidato ordenado também passou o failover com dois m1 e dois m2. Nenhuma chamada deixou sessão residual no RTPengine. Na Lightsail, a variante ordenada passou 21 chamadas de recuperação e concorrência e dois failovers com m2. Os snapshots do host conferiram, o Alpha respondeu HTTP 200 e a fila foi liberada. O fallback temporizado após falha de terminação condicional continua sem prova direta. [Build, regressões e hashes](docs/development/media-codec-transitions.md#série-de-patches-da-variante-recovery)

@@ -2,6 +2,13 @@
 # Run inside the disposable Debian image with /src and /package read-only and /proof writable.
 set -Eeuo pipefail
 umask 077
+capture_packets=256
+scenario=()
+if (( $# )); then
+    [[ $# == 1 && $1 == --source-switch ]]
+    capture_packets=92
+    scenario=("$1")
+fi
 [[ -e /.dockerenv && $(ip -o link show | wc -l) == 1 ]]
 [[ -z $(ip -4 route show default) && -z $(ip -6 route show default) ]]
 dpkg-deb -x /package/rtpengine.deb /tmp/rtp
@@ -23,8 +30,8 @@ for mos in cq lq; do
     daemon=$!
     pids=("$daemon")
     python3 -B /src/lab/rtpengine_ng.py --wait 5 ping
-    # The five scenarios emit 256 datagrams across NG, RTP and RTCP.
-    timeout 20s tcpdump -i lo -n -U -s 0 -c 256 -w "/proof/$mos.pcap" \
+    # Capture the known NG, RTP and RTCP datagram count for this scenario.
+    timeout 20s tcpdump -i lo -n -U -s 0 -c "$capture_packets" -w "/proof/$mos.pcap" \
         'udp and (port 2223 or portrange 20000-20099)' >"/proof/$mos-capture.log" 2>&1 &
     capture=$!
     pids+=("$capture")
@@ -34,14 +41,14 @@ for mos in cq lq; do
         sleep .05
     done
     grep -qs 'listening on' "/proof/$mos-capture.log"
-    python3 -B /src/lab/check-p7-rtcp-quality.py --output "/proof/$mos.json" --mos "$mos" | tee "/proof/$mos-replies.log"
+    python3 -B /src/lab/check-p7-rtcp-quality.py --output "/proof/$mos.json" --mos "$mos" "${scenario[@]}" | tee "/proof/$mos-replies.log"
     # Drain the final packets from the capture ring before stopping the daemon.
     wait "$capture"
     pids=("$daemon")
     cleanup
     pids=()
-    grep -Fxq '256 packets captured' "/proof/$mos-capture.log"
+    grep -Fxq "$capture_packets packets captured" "/proof/$mos-capture.log"
     grep -Fxq '0 packets dropped by kernel' "/proof/$mos-capture.log"
-    python3 -B /src/lab/check-p7-rtcp-quality.py --output "/proof/$mos.json" --mos "$mos" \
+    python3 -B /src/lab/check-p7-rtcp-quality.py --output "/proof/$mos.json" --mos "$mos" "${scenario[@]}" \
         --capture "/proof/$mos.pcap" | tee "/proof/$mos-wire.log"
 done

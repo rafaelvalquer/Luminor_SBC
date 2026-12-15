@@ -1582,3 +1582,19 @@ O modo individual projetou a primeira chamada. O OpenSIPS gravou a segunda enqua
 | evidence/captures.sha256 | 92321455f430be3f050ce58b18e7d631318b150e5af69f9cc1c70a104fce80da |
 
 O recorte preserva o padrão individual e comprova a opção persistente e o replay no laboratório local. QG7 permanece parcial. A Lightsail continua com o perfil persistente pendente pelo requisito de um filesystem separado e compatível.
+
+## Troca unilateral de SSRC
+
+Na atividade de engenharia convencional A, uma ponta PCMA usou dois SSRCs sucessivos no mesmo endereço e porta. A outra ponta manteve o seu SSRC. Cada fase encaminhou oito pacotes por perna e um par SR/RR em ambos os sentidos. O auditor correlacionou os quatro Receiver Reports com as fontes observadas e os Sender Reports correspondentes pelo LSR. Também comparou perda, jitter e RTT derivados da captura com o retorno NG. Cada PCAP termina após confirmar o resultado do delete e a lista vazia de sessões.
+
+No RTPengine 12.5.1.31, as listas de SSRC de mídia no final continham as duas fontes da ponta que alternou. CQ devolveu duas amostras para o emissor estável. LQ devolveu as mesmas duas e uma para cada um dos outros emissores. O emissor estável reportou uma fonte diferente em cada fase, embora ambas as amostras tenham sido resumidas sob o seu SSRC. O snapshot é insuficiente para atribuir a média agregada a um único par.
+
+O replay nativo reconstruiu Bencode a partir das respostas JSON verificadas no fio. ASan e UBSan confirmaram m1 byte a byte, com e sem a opção de qualidade. Ficaram 16 pacotes RTP e quatro RTCP por perna, sem erros. A revisão independente verificou os vínculos do PCAP e os controles. O recorte mede PCMA com troca unilateral em um relay direto e isolado. Permanecem pendentes a prova SIP integrada com troca de SSRC e a coleta histórica por par ou intervalo. QG7 mantém os critérios e a campanha em bancada.
+
+Use o ambiente descrito em [qualidade RTCP na resposta final NG](#qualidade-rtcp-na-resposta-final-ng) e execute o runner com --source-switch. Para reproduzir o replay, aponte LUMINOR_MEDIA_TEST_RTCP_SOURCE_SWITCH_DIR para os resultados CQ e LQ ao executar lab/verify-p7-native-media-observation.sh com o fonte fixado, a captura de failover de controle e um diretório de saída.
+
+| Evidência em .worktrees/p7-rtcp-source-switch-20261215/ | SHA-256 |
+| --- | --- |
+| switch-wire/cq.pcap | 599658b9ddd10a2508821ae50e2e600d8b48148f255735d8eb7dd03bbc33d766 |
+| switch-wire/lq.pcap | ca6c21eb255b827fe9dca6136a617f4a015053dd4bd1ea88aff45d5f3858c4d0 |
+| sanitizers/source-switch-cq.m1 e source-switch-lq.m1 | 42002d8728b913278b2261436cec4f532e2b01cb5f57e7a64a39613074ebd2d7 |
