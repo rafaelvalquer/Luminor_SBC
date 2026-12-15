@@ -71,3 +71,21 @@ O Ryzen está reservado pelo soak de 72 horas. Nenhuma carga desta bancada foi i
 | Lightsail | NG pós-BYE | `6ca855a97cb88f5944aca10d214a1d73d64d42c1b783701f7481f1d5ce18f593` |
 
 A Hostinger preservou a rodada privada `luminor-p7-native.P5FGp4Z7` em `/var/tmp`. A Lightsail preservou `performance.3u8w3x0Y` em `~/luminor-lab`. Os inventários de runtime e hashes públicos estão em [JSON](evidence/pilotos.json), com métricas principais em [CSV](evidence/pilotos.csv). Os PCAPs permanecem nesses ambientes. As capturas roteadas ficaram em `/tmp/luminor-routed-758c1660` e `/tmp/luminor-routed-4844eaffb10b` nos dois hosts. As seis capturas roteadas, incluindo os dois degraus do candidato e as rodadas invalidadas, foram copiadas com verificação de conteúdo para `pcaps-roteados` sob os diretórios privados dos dois hosts. Cada diretório contém `SHA256SUMS`.
+
+## Rampa exploratória com o candidato pareado
+
+As duas VPSs executaram o mesmo par de OpenSIPS e RTPengine. Nas medições da Hostinger, o gerador ficou na Lightsail. Na topologia invertida, a Hostinger manteve a âncora WireGuard e passou a executar os dois endpoints SIPp. O relay operou em Bridge Userspace com tabela `-1`. Os índices privados conferiram os executáveis do candidato e os perfis PCMA.
+
+| SBC | Diálogos na janela | Janela | CAPS observados | p95 / p99 INVITE → 200 no gerador | CPU cgroup do SBC | Memória cgroup SBC, máximo amostrado | Resultado |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| Hostinger | 25 | 60 s | 4,000 | 12,000 / 12,002 ms | 0,053 núcleo | 133.890.048 bytes | PASS exploratório |
+| Hostinger | 50 | 60 s | 3,999 | 11,705 / 11,782 ms | 0,091 núcleo | 206.737.408 bytes | INVALID para capacidade, déficit RTP antes do SBC |
+| Lightsail | 10 | 30 s | 2,000 | 12,467 / 12,467 ms | 0,036 núcleo | 78.110.720 bytes | PASS exploratório |
+
+Os três degraus da tabela comprovaram o patamar pelas duas pernas SIP e encerraram com zero sessões RTPengine. A Hostinger a 25 e a Lightsail a 10 preservaram o conteúdo PCMA e as sequências nas duas capturas. Na tentativa final de 50, o gerador emitiu 207.500 quadros no sentido UAS → SBC. A captura de entrada da Hostinger registrou 207.499, mesma contagem vista no encaminhamento SBC → UAC e na recepção do gerador. Os capturadores reportaram zero descartes. Esse degrau identifica uma limitação da topologia medida sem demonstrar saturação do SBC.
+
+As tentativas anteriores de 50 também foram mantidas. `75ac44f5dc5f` perdeu um quadro antes da entrada no sentido UAC → SBC e a captura comprovou apenas 49 encerramentos SIP. `8cb6a9751360` comprovou o patamar no gerador, mas a dissecação do PCAP no cgroup do SBC atingiu o teto de memória depois da carga. A revisão passou a separar a captura SIP e encerrar as engines após a drenagem NG, antes da análise offline. A tentativa `1a11c9e33e50` completou a coleta dos dois hosts com esse desenho.
+
+O orquestrador retomável executou `c5a74849dd3c` para o degrau de 25. A reexecução do mesmo checkpoint manteve uma única tentativa e verificou o hash do resultado. A CPU do cgroup inclui captura e amostragem. O pico de memória do cgroup inclui cache de captura. A latência INVITE → 200 é de sinalização no ponto observado e o p99 interno ainda depende da instrumentação de roteamento.
+
+As capturas permanecem privadas nos diretórios `/var/tmp/luminor-routed-<id>` dos dois hosts. [Dados JSON e hashes](evidence/concorrencia-pcma.json) · [Tabela CSV](evidence/concorrencia-pcma.csv)

@@ -1,0 +1,6 @@
+id,job,maquina,gerador,perfil,status,chamadas_alvo,min_estabelecidas,janela_s,caps_planejados,caps_observados,cps_observados,sip_p95_ms,sip_p99_ms,residuais_ng,cpu_cgroup_sbc_nucleos_eq,memoria_cgroup_sbc_bytes,motivo
+b2dfa1c6-d8e3-5953-ba6a-8158053a60c9,75ac44f5dc5f,hostinger,lightsail,bridge-userspace,INVALIDO,50,,60,4,,,,,0,,,Falhou a prova de 200 ao BYE de um diálogo na captura e faltou um quadro RTP na entrada do SBC.
+135cdd57-c3f9-5a83-a4e2-cc3002052aa3,8cb6a9751360,hostinger,lightsail,bridge-userspace,INVALIDO,50,50,60,4,,,12.545,13.008,,,,A análise offline da captura da Hostinger atingiu o teto de memória do cgroup após a janela de carga.
+bb4b21d8-0791-5d3e-a20f-9b3799c632e2,1a11c9e33e50,hostinger,lightsail,bridge-userspace,INVALIDO,50,50,60,4,3.9993525945963198,3.999475987023741,11.705,11.782,0,0.09058514052697082,206737408,Um quadro emitido pelo UAS faltou na entrada capturada na Hostinger. Não é falha atribuída ao SBC.
+685e54a3-00b6-5d55-956f-d25f431afd87,38c7bf6bddff,lightsail,hostinger,bridge-userspace,PASS_EXPLORATORIO,10,10,30,2,2.0000968935828447,2.00069980033016,12.467,12.467,0,0.03628484360506886,78110720,
+b4c3402c-6312-559e-8952-5f9a9285ade3,c5a74849dd3c,hostinger,lightsail,bridge-userspace,PASS_EXPLORATORIO,25,25,60,4,4.000012000036,4.000322692697211,12.0,12.002,0,0.05253545054043989,133890048,

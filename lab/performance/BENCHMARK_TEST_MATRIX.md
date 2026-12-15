@@ -8,7 +8,10 @@
 | CAL-ROTA-PAR-8 | Candidato pareado a 8 CAPS, com dois PCAPs | Reserva ativa | INVALID por déficit na entrada capturada | INVALID no ensaio com o par |
 | CAL-MIX | Bridge e PCMA ↔ G.729, CDR e tons | Reserva ativa | PASS local, 40 chamadas | Pendente |
 | SIP | SIP Only, bypass, UDP, TCP e TLS | Pendente | Pendente | Pendente |
-| BRIDGE | Kernel, Userspace e AUTO com prova de caminho efetivo | Pendente | Pendente | Pendente |
+| BRIDGE | Kernel, Userspace e AUTO com prova de caminho efetivo | Reserva ativa | Userspace em rampa exploratória. Controle kernel ausente | Userspace em rampa exploratória. Controle kernel disponível, ensaio do modo pendente |
+| HOLD-PCMA-25 | Patamar PCMA, SIP nas duas pernas, janela 60 s | Reserva ativa | PASS exploratório do SBC | PASS como gerador |
+| HOLD-PCMA-50 | Patamar PCMA, SIP nas duas pernas, janela 60 s | Reserva ativa | INVALID para capacidade por perda RTP anterior à entrada capturada | INVALID na sessão como gerador devido à divergência entre capturas |
+| HOLD-PCMA-10-REV | Topologia invertida, 30 s, áudio e drenagem | Reserva ativa | PASS como gerador | PASS exploratório do SBC |
 | PASS | G.711, G.729, Opus, G.722 se confirmado | Pendente | Pendente | Pendente |
 | STD | PCMA/PCMU ↔ G.729, PCMA ↔ PCMU, G.711 ↔ Opus/G.722 | Pendente | Pendente | Pendente |
 | RC2 | ABBA, PCMA e PCMU ↔ G.729, uni/bidirecional, workers e fallback | Pendente | Pendente | Pendente |

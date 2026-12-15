@@ -18,7 +18,7 @@ import time
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
-HOSTS = {"sbc": "luminor-hostinger-vps", "generator": "luminor-sbc-lab"}
+HOSTS = {"hostinger": "luminor-hostinger-vps", "lightsail": "luminor-sbc-lab"}
 SSH = ["ssh", "-T", "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=yes", "-o", "ConnectTimeout=8",
        "-o", "ConnectionAttempts=2", "-o", "ServerAliveInterval=5", "-o", "ServerAliveCountMax=5"]
 
@@ -44,10 +44,14 @@ def runtime_index(path):
     return (root + "\n" + "".join(f"{hashes[name]}  {name}\n" for name in RUNTIME_FILES)).encode("ascii")
 
 
-def command(role, job, runtime):
+def command(role, job, runtime, hold=None, host=None):
+    host = host or ("hostinger" if role == "sbc" else "lightsail")
+    if host == "lightsail" and role == "sbc" and runtime is None:
+        raise ValueError("a Lightsail requer seu próprio runtime validado")
     files = {
         "routed_node.sh": HERE / "routed_node.sh",
         "lab/performance/verify_routed_pcma.py": HERE / "verify_routed_pcma.py",
+        "lab/rtpengine_ng.py": ROOT / "lab/rtpengine_ng.py",
         "lab/verify-mixed-cdr-rtp.py": ROOT / "lab/verify-mixed-cdr-rtp.py",
         "lab/sipp/check-pcma-tones.py": ROOT / "lab/sipp/check-pcma-tones.py",
     }
@@ -57,6 +61,11 @@ def command(role, job, runtime):
         files["routed_generator.sh"] = HERE / "routed_generator.sh"
         for scenario in ("p0-uac.xml", "p0-uas.xml"):
             files[scenario] = ROOT / "lab/sipp" / scenario
+    if hold is not None:
+        for name in ("hold_rtp.py", "hold_sip.py", "hold_sampler.py", "hold_metrics.py"):
+            files[f"lab/performance/{name}"] = HERE / name
+        if role == "generator":
+            files["routed_hold.sh"] = HERE / "routed_hold.sh"
     archive = io.BytesIO()
     with tarfile.open(fileobj=archive, mode="w:gz") as bundle:
         for name, file in files.items():
@@ -71,24 +80,54 @@ def command(role, job, runtime):
     data = archive.getvalue()
     content = base64.b64encode(data).decode()
     digest = hashlib.sha256(data).hexdigest()
-    root = f"/tmp/luminor-routed-{job}"
+    mode, seconds, fsize = ("hold", 310, "512M") if hold is not None else ("pilot", 170, "64M")
+    root = f"/var/tmp/luminor-routed-{job}" if hold is not None else f"/tmp/luminor-routed-{job}"
     unit = f"luminor-perf-{role}-{job}"
-    lock = "/run/luminor-p7-native.lock" if role == "sbc" else '"$HOME/luminor-lab/aws-suite.lock"'
-    sudo = "" if role == "sbc" else "sudo -n "
+    lock = "/run/luminor-p7-native.lock" if host == "hostinger" else '"$HOME/luminor-lab/aws-suite.lock"'
+    sudo = "" if host == "hostinger" else "sudo -n "
     launch = (f"{sudo}systemd-run --quiet --pipe --wait --collect --unit={unit} "
-              "-p RuntimeMaxSec=170s -p TimeoutStopSec=15s -p KillMode=control-group "
-              "-p TasksMax=96 -p MemoryMax=275M -p LimitFSIZE=64M -p UMask=0077 "
+              f"-p RuntimeMaxSec={seconds}s -p TimeoutStopSec=15s -p KillMode=control-group "
+              f"-p TasksMax=96 -p MemoryMax=275M -p LimitFSIZE={fsize} -p UMask=0077 "
               f"-p WorkingDirectory={root} /usr/bin/flock -n -E 75 {lock} "
-              f"/bin/bash {root}/routed_node.sh {role} {job}")
+              f"/bin/bash {root}/routed_node.sh {role} {job} {mode} {host}")
     shell = (f"set -eu; umask 077; mkdir -m 700 {root}; cd {root}; "
              f"printf %s {content} | base64 -d > suite.tar.gz; "
              f"printf '%s  suite.tar.gz\\n' {digest} | sha256sum -c - >&2; "
              f"tar --no-same-owner -xzf suite.tar.gz; exec {launch}")
-    return [*SSH, HOSTS[role], "bash -c " + shlex.quote(shell)]
+    return [*SSH, HOSTS[host], "bash -c " + shlex.quote(shell)]
 
 
-def run(job, evidence, caps, runtime):
-    options = subprocess.check_output(["ssh", "-G", HOSTS["sbc"]], text=True, stderr=subprocess.DEVNULL)
+def hold_issues(summary):
+    generator, sbc = summary["hold"], summary["sbc"]
+    issues = []
+    if summary["sessions_after"]:
+        issues.append("sessões NG residuais")
+    if generator["uac_status"] or generator["uas_status"]:
+        issues.append("SIPp encerrou com erro")
+    for side, party in (("gerador", generator), ("SBC", sbc)):
+        if not party["capture_complete"]:
+            issues.append(f"captura incompleta no {side}")
+        for name in ("sip", "rtp", "metrics"):
+            if party[name] is None:
+                issues.append(f"{name} indefinido no {side}")
+        if party["rtp"] is not None and not party["rtp"]["valid"]:
+            issues.append(f"integridade RTP insuficiente no {side}")
+        if party["metrics"] is not None:
+            events = party["metrics"]["cgroup"]["memoria"]["delta_eventos"] or {}
+            if any(events.get(event, 0) for event in ("oom", "oom_kill", "oom_group_kill")):
+                issues.append(f"evento OOM no {side}")
+    if generator["rtp"] is not None and sbc["rtp"] is not None:
+        for name, data in generator["rtp"]["legs"].items():
+            if data["sequence_sha256"] != sbc["rtp"]["legs"][name]["sequence_sha256"]:
+                issues.append(f"sequências diferentes nas capturas de {name}")
+    return issues
+
+
+def run(job, evidence, caps, runtime, hold=None, sbc_host="hostinger"):
+    hosts = {"sbc": sbc_host, "generator": "lightsail" if sbc_host == "hostinger" else "hostinger"}
+    anchor = "sbc" if sbc_host == "hostinger" else "generator"
+    initiator = "generator" if anchor == "sbc" else "sbc"
+    options = subprocess.check_output(["ssh", "-G", HOSTS["hostinger"]], text=True, stderr=subprocess.DEVNULL)
     endpoint = ipaddress.IPv4Address(next(line.split()[1] for line in options.splitlines() if line.startswith("hostname ")))
     events = queue.Queue()
     peers = {}
@@ -126,8 +165,8 @@ def run(job, evidence, caps, runtime):
                 return line
 
     try:
-        for role in HOSTS:
-            proc = subprocess.Popen(command(role, job, runtime), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+        for role, host in hosts.items():
+            proc = subprocess.Popen(command(role, job, runtime, hold, host), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                     stderr=subprocess.PIPE, encoding="utf-8", errors="replace", bufsize=1)
             peers[role] = proc
             for stream, suffix in ((proc.stdout, "stdout"), (proc.stderr, "stderr")):
@@ -142,8 +181,8 @@ def run(job, evidence, caps, runtime):
             return len(published) == 2
 
         expect(keyed, 65)
-        send("sbc", published["generator"] + " none")
-        send("generator", published["sbc"] + f" {endpoint}:51820")
+        send(anchor, published[initiator] + " none")
+        send(initiator, published[anchor] + f" {endpoint}:51820")
 
         def running(role, line):
             if line in ("READY SBC", "READY generator"):
@@ -151,12 +190,16 @@ def run(job, evidence, caps, runtime):
             return len(ready) == 2
 
         expect(running, 20)
-        send("generator", "probe")
-        probe = expect(lambda role, line: line.startswith("ROUTED "), 16)
+        send(initiator, "probe")
+        probe = expect(lambda role, line: role == initiator and line.startswith("ROUTED "), 16)
         if probe != "ROUTED OK":
             raise RuntimeError("a rota WireGuard privada não estabeleceu")
         print("Rota privada WireGuard e handshake verificados", flush=True)
-        stages = [("smoke", 1), (f"cps{caps}", 60 * caps)]
+        if hold is None:
+            stages = [("smoke", 1), (f"cps{caps}", 60 * caps)]
+        else:
+            calls, window = hold
+            stages = [("smoke", 1), (f"hold-{calls}-{caps}-{window}", calls)]
         valid = True
         staged = {}
         for stage, calls in stages:
@@ -164,24 +207,38 @@ def run(job, evidence, caps, runtime):
                 send("sbc", "record")
                 expect(lambda role, line: role == "sbc" and line == "RECORDING", 8)
             send("generator", stage)
-            result = expect(lambda role, line: role == "generator" and line.startswith(('{"uac":', 'CASE FAILED ')), 105)
+            result = expect(lambda role, line: role == "generator"
+                            and line.startswith(('{"uac":', '{"hold":', 'CASE FAILED ')),
+                            220 if hold is not None else 105)
             if not result.startswith("{"):
                 raise RuntimeError(result)
             summary = json.loads(result)
+            if stage.startswith("hold-"):
+                (evidence / "hold-gerador.provisorio.json").write_text(json.dumps(summary, indent=2) + "\n",
+                                                                    encoding="utf-8")
             expect(lambda role, line: line == f"CASE OK {stage}", 8)
             send("sbc", "sessions")
             summary["sessions_after"] = int(expect(lambda role, line: line.startswith("SESSIONS "), 8).split()[-1])
-            if stage != "smoke":
+            if stage.startswith("hold-"):
+                data = summary["hold"]
+                send("sbc", f"stop_hold_record-{calls}-{data['media_s']}-{data['window_s']}")
+                report = expect(lambda role, line: role == "sbc" and line.startswith("HOLD_CAPTURE "), 60)
+                summary["sbc"] = json.loads(report.split(" ", 1)[1])
+                summary["issues"] = hold_issues(summary)
+                valid = not summary["issues"]
+            elif stage != "smoke":
                 send("sbc", f"stop_record-{calls}")
                 report = expect(lambda role, line: role == "sbc" and line.startswith("RECORDED "), 12)
                 summary["sbc_rtp_sha256"] = report.split()[1]
-            if summary["sessions_after"] or any(
+            if not stage.startswith("hold-") and (summary["sessions_after"] or any(
                 summary[leg]["completed"] != calls or summary[leg]["failed"] or
                 summary[leg]["received_media_packets"] != calls * 100 for leg in ("uac", "uas")
-            ):
+            )):
                 valid = False
-            summary["scope"] = "calibracao"
+            summary["hosts"] = hosts
+            summary["scope"] = "concorrencia_exploratoria" if stage.startswith("hold-") else "calibracao"
             summary["status"] = "provisorio"
+            summary["quality_valid"] = valid
             (evidence / f"{stage}.provisorio.json").write_text(json.dumps(summary, indent=2) + "\n",
                                                                encoding="utf-8")
             staged[stage] = summary
@@ -201,9 +258,10 @@ def run(job, evidence, caps, runtime):
             if proc.wait(timeout=15) != 0:
                 raise RuntimeError(f"teardown falhou: {role}")
         if not valid:
-            raise RuntimeError(f"{stage} reprovou no controle SIP/RTP")
+            reasons = ", ".join(staged[stage].get("issues", ()))
+            raise RuntimeError(f"{stage} reprovou no controle. {reasons}".rstrip())
         for stage, summary in staged.items():
-            summary["status"] = "calibracao"
+            summary["status"] = "preliminar" if stage.startswith("hold-") else "calibracao"
             (evidence / f"{stage}.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
             print(f"{stage} {json.dumps(summary)}", flush=True)
     finally:
@@ -224,10 +282,18 @@ def run(job, evidence, caps, runtime):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--caps", type=int, choices=(2, 4, 8), required=True)
+    parser.add_argument("--caps", type=int, choices=(2, 4, 5, 8), required=True)
+    parser.add_argument("--hold-calls", type=int, choices=(10, 25, 50, 75, 100))
+    parser.add_argument("--window", type=int, choices=(30, 60), default=60)
     parser.add_argument("--evidencias", type=Path, required=True)
+    parser.add_argument("--sbc-host", choices=tuple(HOSTS), default="hostinger")
     parser.add_argument("--sbc-runtime", type=Path, help="índice privado do runtime pareado")
     args = parser.parse_args()
+    if args.hold_calls is None and args.caps == 5:
+        parser.error("5 CAPS exige um degrau de concorrência")
+    if args.sbc_host == "lightsail" and args.sbc_runtime is None:
+        parser.error("a Lightsail requer o índice privado do seu próprio runtime")
+    hold = (args.hold_calls, args.window) if args.hold_calls is not None else None
     job = secrets.token_hex(6)
     base = args.evidencias.resolve(strict=True)
     if not base.is_dir() or base.is_relative_to(ROOT):
@@ -236,7 +302,7 @@ if __name__ == "__main__":
     evidence.mkdir(mode=0o700)
     print(f"Routed pilot {job}", flush=True)
     try:
-        run(job, evidence, args.caps, runtime_index(args.sbc_runtime))
+        run(job, evidence, args.caps, runtime_index(args.sbc_runtime), hold, args.sbc_host)
     except (OSError, RuntimeError, subprocess.SubprocessError, ValueError) as exc:
         (evidence / "falha.txt").write_text(str(exc) + "\n", encoding="utf-8")
         parser.exit(1, f"{exc}\n")

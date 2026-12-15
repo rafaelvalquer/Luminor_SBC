@@ -9,6 +9,7 @@ Leituras em 15/12/2026 via CIM, Docker, WSL e aliases SSH existentes. Na Lightsa
 | Ambiente | Docker Desktop Linux em WSL2, 32 CPUs e 25.147.064.320 bytes alocados | KVM | KVM |
 | Memória | 50.238.824 KiB visíveis, 7.566.316 KiB livres na leitura | 15.997 MiB, 15.095 MiB disponíveis na leitura, sem swap | 939 MiB, 401 MiB disponíveis na leitura, sem swap |
 | Disco | Pendente | 200 GiB reportados pelo dispositivo, 150 GiB livres na raiz | 40 GiB reportados pelo dispositivo, 5,3 GiB livres na raiz |
+| Controle do fast path RTPengine | Pendente | `/proc/rtpengine/control` ausente na verificação | Controle acessível no inventário, encaminhamento do candidato ainda pendente nesta frente |
 | Rede | Intel Wi-Fi 6 AX200 ativa a 130 Mb/s, Realtek PCIe GbE desconectada na leitura. Rendimento e NIC virtual pendentes | virtio_net, velocidade efetiva pendente | ENA, velocidade efetiva pendente |
 | Ocupação | Soak do Core ativo, SBC usa CPUs 0–7 e 16 GiB, gerador usa 8–11 e 2 GiB. Outros serviços Docker também ativos | Sem motores persistentes encontrados na leitura. Suíte nativa usou a reserva existente | Alpha ativo. Fila livre durante inventário e piloto |
 | Frequência | CIM retornou 3401 MHz. Frequência efetiva sob carga e mapa CCD/SMT pendentes | Pendente no guest | Pendente no guest |

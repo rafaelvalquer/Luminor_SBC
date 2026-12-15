@@ -1,0 +1,1366 @@
+{
+  "schema": 1,
+  "rodadas": [
+    {
+      "id": "b2dfa1c6-d8e3-5953-ba6a-8158053a60c9",
+      "job": "75ac44f5dc5f",
+      "maquina": "hostinger",
+      "gerador": "lightsail",
+      "cpu": "AMD EPYC 9355P",
+      "vcpus": 4,
+      "kernel": "6.12.118+deb13-amd64",
+      "commit": "9ce3c1744d85bc00feae68e2681fae94373be468",
+      "opensips": "3.6.10-1",
+      "rtpengine": "12.5.1.31-1",
+      "perfil": "bridge-userspace",
+      "codec": "PCMA",
+      "ambiente": "Debian 13 KVM, gerador externo, WireGuard",
+      "escopo": "concorrencia_exploratoria",
+      "status": "INVALIDO",
+      "motivo": "Falhou a prova de 200 ao BYE de um diálogo na captura e faltou um quadro RTP na entrada do SBC.",
+      "janela_inicio_utc": null,
+      "janela_s": 60,
+      "caps_planejados": 4,
+      "caps_observados": null,
+      "cps_observados": null,
+      "chamadas_alvo": 50,
+      "chamadas_concluidas_sip": null,
+      "min_estabelecidas": null,
+      "retransmissoes_sip": null,
+      "invite_200_ms": null,
+      "residuais_ng": 0,
+      "resumo_sha256": "424a01243ae9ec0cfcc118aab1768462e9562d69d527df0e84d4e0411dc07417",
+      "hosts": {
+        "gerador": {
+          "captura_integra": true,
+          "rtp_valido": false,
+          "pcap_sha256": "1182e7be614b60d95891920ede8d636aa5feb558054b13622784d74481570f81",
+          "amostras_sha256": "404e24430e8bf0ff281749594c4cb5d1f509e00e362bda82e6550fb6e0639ae1",
+          "fluxos": {
+            "uac_sbc": {
+              "flows": 50,
+              "frames": 207500,
+              "sequence_gaps": 0,
+              "reordered": 0,
+              "sequence_sha256": "65946a1102cdfaea5010f578933a380be61be025df0788717a6e7e0c27d46507"
+            },
+            "uas_sbc": {
+              "flows": 50,
+              "frames": 207500,
+              "sequence_gaps": 0,
+              "reordered": 0,
+              "sequence_sha256": "48d0cb1ba9888d62ddd084b6ed0476931bd94cf316f462d6e929cb0b9b1b9502"
+            },
+            "sbc_uac": {
+              "flows": 50,
+              "frames": 207500,
+              "sequence_gaps": 0,
+              "reordered": 10,
+              "sequence_sha256": "db7f989a0c44e7b9c4fbd0aee4ef0375a8abc4f0f26b4727bc28ed9c7b46ecb7"
+            },
+            "sbc_uas": {
+              "flows": 50,
+              "frames": 207499,
+              "sequence_gaps": 1,
+              "reordered": 3,
+              "sequence_sha256": "81265fc66d6cf2c6f6d7623403ee811e131e4337242be2369b349e21eadc9277"
+            }
+          },
+          "cpu_cgroup_nucleos_equivalentes": null,
+          "cpu_stat": null,
+          "memoria_cgroup_bytes": null,
+          "memoria_eventos_delta": null,
+          "rede": null,
+          "por_cpu": null,
+          "cobertura": null
+        },
+        "sbc": {
+          "captura_integra": true,
+          "rtp_valido": false,
+          "pcap_sha256": "0411861cab364dee6963d255390a3ab2d30ad070629efceda65f0ea4ea5cd971",
+          "amostras_sha256": "4f68b63cdc87a89065d1d4ab7a47adc162278323aec2e1ff295a06db1a70c999",
+          "fluxos": {
+            "uac_sbc": {
+              "flows": 50,
+              "frames": 207499,
+              "sequence_gaps": 1,
+              "reordered": 3,
+              "sequence_sha256": "6258a991707094619817a9e738962e4ef009020491e085f0b7e1a2602db58a1c"
+            },
+            "uas_sbc": {
+              "flows": 50,
+              "frames": 207500,
+              "sequence_gaps": 0,
+              "reordered": 10,
+              "sequence_sha256": "48d0cb1ba9888d62ddd084b6ed0476931bd94cf316f462d6e929cb0b9b1b9502"
+            },
+            "sbc_uac": {
+              "flows": 50,
+              "frames": 207500,
+              "sequence_gaps": 0,
+              "reordered": 10,
+              "sequence_sha256": "db7f989a0c44e7b9c4fbd0aee4ef0375a8abc4f0f26b4727bc28ed9c7b46ecb7"
+            },
+            "sbc_uas": {
+              "flows": 50,
+              "frames": 207499,
+              "sequence_gaps": 1,
+              "reordered": 3,
+              "sequence_sha256": "81265fc66d6cf2c6f6d7623403ee811e131e4337242be2369b349e21eadc9277"
+            }
+          },
+          "cpu_cgroup_nucleos_equivalentes": null,
+          "cpu_stat": null,
+          "memoria_cgroup_bytes": null,
+          "memoria_eventos_delta": null,
+          "rede": null,
+          "por_cpu": null,
+          "cobertura": null
+        }
+      }
+    },
+    {
+      "id": "135cdd57-c3f9-5a83-a4e2-cc3002052aa3",
+      "job": "8cb6a9751360",
+      "maquina": "hostinger",
+      "gerador": "lightsail",
+      "cpu": "AMD EPYC 9355P",
+      "vcpus": 4,
+      "kernel": "6.12.118+deb13-amd64",
+      "commit": "9ce3c1744d85bc00feae68e2681fae94373be468",
+      "opensips": "3.6.10-1",
+      "rtpengine": "12.5.1.31-1",
+      "perfil": "bridge-userspace",
+      "codec": "PCMA",
+      "ambiente": "Debian 13 KVM, gerador externo, WireGuard",
+      "escopo": "concorrencia_exploratoria",
+      "status": "INVALIDO",
+      "motivo": "A análise offline da captura da Hostinger atingiu o teto de memória do cgroup após a janela de carga.",
+      "janela_inicio_utc": "2026-12-15T18:49:41+00:00",
+      "janela_s": 60,
+      "caps_planejados": 4,
+      "caps_observados": null,
+      "cps_observados": null,
+      "chamadas_alvo": 50,
+      "chamadas_concluidas_sip": 50,
+      "min_estabelecidas": 50,
+      "retransmissoes_sip": 0,
+      "invite_200_ms": {
+        "p50": 11.436,
+        "p95": 12.545,
+        "p99": 13.008
+      },
+      "residuais_ng": null,
+      "resumo_sha256": "0c08d82d0205755335f5543c7fe8fff49452e0824118e255b73e182acdbb8377",
+      "hosts": {
+        "gerador": {
+          "captura_integra": true,
+          "rtp_valido": true,
+          "pcap_sha256": "c25ba398ce1d13c132a6b9e5721191ce6e453a9cf7c62af20cf50a45e420591e",
+          "amostras_sha256": "2be013be3291f1e4405a352ce571207b4b4e50f57b6f20250b16f5c929cac6c8",
+          "fluxos": {
+            "uac_sbc": {
+              "flows": 50,
+              "frames": 207500,
+              "sequence_gaps": 0,
+              "reordered": 0,
+              "window_min_frames_per_flow": 3000,
+              "max_jitter_ms": 10.391990269383385,
+              "max_arrival_gap_ms": 53.113,
+              "sequence_sha256": "5d282141625ae7a47c04275d6854736757fe91898f1a12f001675a3e3083321d"
+            },
+            "uas_sbc": {
+              "flows": 50,
+              "frames": 207500,
+              "sequence_gaps": 0,
+              "reordered": 0,
+              "window_min_frames_per_flow": 3000,
+              "max_jitter_ms": 12.58972847983977,
+              "max_arrival_gap_ms": 61.28,
+              "sequence_sha256": "c19d43ea0f50f893f503104439a7d0a05e9c9e18ea33606cceec7a32ea61bd54"
+            },
+            "sbc_uac": {
+              "flows": 50,
+              "frames": 207500,
+              "sequence_gaps": 0,
+              "reordered": 6,
+              "window_min_frames_per_flow": 3000,
+              "max_jitter_ms": 12.53746487785985,
+              "max_arrival_gap_ms": 61.263,
+              "sequence_sha256": "c5327fd89c43051ab8a3d49d8f3cee5776bbf0d380ba9860f596090b07b05d54"
+            },
+            "sbc_uas": {
+              "flows": 50,
+              "frames": 207500,
+              "sequence_gaps": 0,
+              "reordered": 9,
+              "window_min_frames_per_flow": 3000,
+              "max_jitter_ms": 10.312431712553467,
+              "max_arrival_gap_ms": 55.743,
+              "sequence_sha256": "cc150a7f5afb1f8659ca4e7030b127e1c7d1664c032a281503e582577ed2de2d"
+            }
+          },
+          "cpu_cgroup_nucleos_equivalentes": 0.09885097618665399,
+          "cpu_stat": {
+            "usage_usec": 5844957,
+            "user_usec": 2052031,
+            "system_usec": 3792925,
+            "nice_usec": 0
+          },
+          "memoria_cgroup_bytes": 227139584,
+          "memoria_eventos_delta": {
+            "low": 0,
+            "high": 0,
+            "max": 0,
+            "oom": 0,
+            "oom_kill": 0,
+            "oom_group_kill": 0
+          },
+          "rede": {
+            "interfaces_sem_loopback": 1,
+            "delta": {
+              "rx_bytes": 70988880,
+              "rx_packets": 295787,
+              "rx_errors": 0,
+              "rx_dropped": 0,
+              "rx_fifo": 0,
+              "rx_frame": 0,
+              "rx_compressed": 0,
+              "rx_multicast": 0,
+              "tx_bytes": 70981680,
+              "tx_packets": 295757,
+              "tx_errors": 0,
+              "tx_dropped": 0,
+              "tx_fifo": 0,
+              "tx_collisions": 0,
+              "tx_carrier": 0,
+              "tx_compressed": 0
+            },
+            "recepcao_pps": 5002.403558028198,
+            "transmissao_pps": 5001.896192570146,
+            "recepcao_bytes_por_s": 1200576.8539267676,
+            "transmissao_bytes_por_s": 1200455.086216835,
+            "udp_delta": {
+              "InDatagrams": 295737,
+              "NoPorts": 0,
+              "InErrors": 0,
+              "OutDatagrams": 295757,
+              "RcvbufErrors": 0,
+              "SndbufErrors": 0,
+              "InCsumErrors": 0,
+              "IgnoredMulti": 0,
+              "MemErrors": 0
+            }
+          },
+          "por_cpu": {
+            "cpu0": {
+              "execucao_pct": 6.391432026256694,
+              "steal_pct": 1.140093280359302,
+              "iowait_pct": 0.2418379685610641,
+              "delta_ticks": {
+                "user": 68,
+                "nice": 0,
+                "system": 219,
+                "idle": 5339,
+                "iowait": 14,
+                "irq": 0,
+                "softirq": 83,
+                "steal": 66
+              }
+            },
+            "cpu1": {
+              "execucao_pct": 8.861844360644497,
+              "steal_pct": 1.1312992800822763,
+              "iowait_pct": 0.18854988001371273,
+              "delta_ticks": {
+                "user": 68,
+                "nice": 0,
+                "system": 238,
+                "idle": 5240,
+                "iowait": 11,
+                "irq": 0,
+                "softirq": 211,
+                "steal": 66
+              }
+            }
+          },
+          "cobertura": {
+            "amostras": 60,
+            "inicio_utc_ns": 1797360582144190981,
+            "fim_utc_ns": 1797360641273167054,
+            "margem_inicial_s": 0.565505481,
+            "margem_final_s": 0.305518446,
+            "intervalo_monotonico_s": 59.128976015,
+            "maior_hiato_monotonico_s": 1.011111826,
+            "maior_desvio_utc_vs_monotonico_s": 7.3e-07
+          }
+        }
+      }
+    },
+    {
+      "id": "bb4b21d8-0791-5d3e-a20f-9b3799c632e2",
+      "job": "1a11c9e33e50",
+      "maquina": "hostinger",
+      "gerador": "lightsail",
+      "cpu": "AMD EPYC 9355P",
+      "vcpus": 4,
+      "kernel": "6.12.118+deb13-amd64",
+      "commit": "9ce3c1744d85bc00feae68e2681fae94373be468",
+      "opensips": "3.6.10-1",
+      "rtpengine": "12.5.1.31-1",
+      "perfil": "bridge-userspace",
+      "codec": "PCMA",
+      "ambiente": "Debian 13 KVM, gerador externo, WireGuard",
+      "escopo": "concorrencia_exploratoria",
+      "status": "INVALIDO",
+      "motivo": "Um quadro emitido pelo UAS faltou na entrada capturada na Hostinger. Não é falha atribuída ao SBC.",
+      "janela_inicio_utc": "2026-12-15T18:53:35+00:00",
+      "janela_s": 60,
+      "caps_planejados": 4,
+      "caps_observados": 3.9993525945963198,
+      "cps_observados": 3.999475987023741,
+      "chamadas_alvo": 50,
+      "chamadas_concluidas_sip": 50,
+      "min_estabelecidas": 50,
+      "retransmissoes_sip": 0,
+      "invite_200_ms": {
+        "p50": 11.186,
+        "p95": 11.705,
+        "p99": 11.782
+      },
+      "residuais_ng": 0,
+      "resumo_sha256": "3bd2fef6876dfa6698646d9032bc837dddc93cdad4287cbd08858566d173606c",
+      "hosts": {
+        "gerador": {
+          "captura_integra": true,
+          "rtp_valido": false,
+          "pcap_sha256": "bcd76ed48f8eb10b81b74f7e1d4f7fbe37682eeb9ef43738675c4cf69cce2f0b",
+          "amostras_sha256": "7f3dbdf46f0288454bba1435d2cb9a8d3a374f13e375c6a148f0b606762117fb",
+          "fluxos": {
+            "uac_sbc": {
+              "flows": 50,
+              "frames": 207500,
+              "sequence_gaps": 0,
+              "reordered": 0,
+              "window_min_frames_per_flow": 3000,
+              "max_jitter_ms": 10.239419699588783,
+              "max_arrival_gap_ms": 47.806,
+              "sequence_sha256": "35bb4674e9f3471607b80448ed846a911bab21e515cbb45e74d9112073d1bf63"
+            },
+            "uas_sbc": {
+              "flows": 50,
+              "frames": 207500,
+              "sequence_gaps": 0,
+              "reordered": 0,
+              "window_min_frames_per_flow": 3000,
+              "max_jitter_ms": 10.732785579733484,
+              "max_arrival_gap_ms": 41.244,
+              "sequence_sha256": "f78dae080a8e4ab30799a6f51459a7c969573c09e34b0722dce4d852de2e13f3"
+            },
+            "sbc_uac": {
+              "flows": 50,
+              "frames": 207499,
+              "sequence_gaps": 1,
+              "reordered": 6,
+              "window_min_frames_per_flow": 3000,
+              "max_jitter_ms": 11.467482790997504,
+              "max_arrival_gap_ms": 46.436,
+              "sequence_sha256": "76e49ff956818b77fef7a782a25d7057867343ec92cc0580814c19be033374c0"
+            },
+            "sbc_uas": {
+              "flows": 50,
+              "frames": 207500,
+              "sequence_gaps": 0,
+              "reordered": 7,
+              "window_min_frames_per_flow": 3000,
+              "max_jitter_ms": 11.012352312877194,
+              "max_arrival_gap_ms": 49.303,
+              "sequence_sha256": "c2dcb92af0ad6fd75b8ed52fad3897c840f254b91e65bf7b0d4639fb64a46ddb"
+            }
+          },
+          "cpu_cgroup_nucleos_equivalentes": 0.09862157689278143,
+          "cpu_stat": {
+            "usage_usec": 5829912,
+            "user_usec": 2132649,
+            "system_usec": 3697263,
+            "nice_usec": 0
+          },
+          "memoria_cgroup_bytes": 209154048,
+          "memoria_eventos_delta": {
+            "low": 0,
+            "high": 0,
+            "max": 0,
+            "oom": 0,
+            "oom_kill": 0,
+            "oom_group_kill": 0
+          },
+          "rede": {
+            "interfaces_sem_loopback": 1,
+            "delta": {
+              "rx_bytes": 70947360,
+              "rx_packets": 295614,
+              "rx_errors": 0,
+              "rx_dropped": 0,
+              "rx_fifo": 0,
+              "rx_frame": 0,
+              "rx_compressed": 0,
+              "rx_multicast": 0,
+              "tx_bytes": 70947360,
+              "tx_packets": 295614,
+              "tx_errors": 0,
+              "tx_dropped": 0,
+              "tx_fifo": 0,
+              "tx_collisions": 0,
+              "tx_carrier": 0,
+              "tx_compressed": 0
+            },
+            "recepcao_pps": 5000.74766678857,
+            "transmissao_pps": 5000.74766678857,
+            "recepcao_bytes_por_s": 1200179.440029257,
+            "transmissao_bytes_por_s": 1200179.440029257,
+            "udp_delta": {
+              "InDatagrams": 295644,
+              "NoPorts": 0,
+              "InErrors": 0,
+              "OutDatagrams": 295646,
+              "RcvbufErrors": 0,
+              "SndbufErrors": 0,
+              "InCsumErrors": 0,
+              "IgnoredMulti": 0,
+              "MemErrors": 0
+            }
+          },
+          "por_cpu": {
+            "cpu0": {
+              "execucao_pct": 8.377591228370738,
+              "steal_pct": 1.2849066301182115,
+              "iowait_pct": 0.25698132602364226,
+              "delta_ticks": {
+                "user": 59,
+                "nice": 0,
+                "system": 229,
+                "idle": 5258,
+                "iowait": 15,
+                "irq": 0,
+                "softirq": 201,
+                "steal": 75
+              }
+            },
+            "cpu1": {
+              "execucao_pct": 6.853797141381092,
+              "steal_pct": 1.188221112450491,
+              "iowait_pct": 0.24108834165662132,
+              "delta_ticks": {
+                "user": 78,
+                "nice": 0,
+                "system": 238,
+                "idle": 5326,
+                "iowait": 14,
+                "irq": 0,
+                "softirq": 82,
+                "steal": 69
+              }
+            }
+          },
+          "cobertura": {
+            "amostras": 60,
+            "inicio_utc_ns": 1797360815884011241,
+            "fim_utc_ns": 1797360874997971520,
+            "margem_inicial_s": 0.552639741,
+            "margem_final_s": 0.33339998,
+            "intervalo_monotonico_s": 59.113960491,
+            "maior_hiato_monotonico_s": 1.003012427,
+            "maior_desvio_utc_vs_monotonico_s": 6.71e-07
+          }
+        },
+        "sbc": {
+          "captura_integra": true,
+          "rtp_valido": false,
+          "pcap_sha256": "5c66d5de56bc9b6765b5ee8912cc5518a252f95130aa54253b36a0cd9169fb77",
+          "amostras_sha256": "2a9bf1d9510b1349c452f54dca2e3a7b077b269a626d4d617168f9518afd4477",
+          "fluxos": {
+            "uac_sbc": {
+              "flows": 50,
+              "frames": 207500,
+              "sequence_gaps": 0,
+              "reordered": 7,
+              "window_min_frames_per_flow": 3000,
+              "max_jitter_ms": 10.364486305744755,
+              "max_arrival_gap_ms": 47.785,
+              "sequence_sha256": "35bb4674e9f3471607b80448ed846a911bab21e515cbb45e74d9112073d1bf63"
+            },
+            "uas_sbc": {
+              "flows": 50,
+              "frames": 207499,
+              "sequence_gaps": 1,
+              "reordered": 6,
+              "window_min_frames_per_flow": 3000,
+              "max_jitter_ms": 10.956590685865478,
+              "max_arrival_gap_ms": 45.174,
+              "sequence_sha256": "438ed649e7700eb32c6540849f4861edd613c764805f953ed4e844e6bd1b1d48"
+            },
+            "sbc_uac": {
+              "flows": 50,
+              "frames": 207499,
+              "sequence_gaps": 1,
+              "reordered": 6,
+              "window_min_frames_per_flow": 3000,
+              "max_jitter_ms": 10.968977896154488,
+              "max_arrival_gap_ms": 45.157,
+              "sequence_sha256": "76e49ff956818b77fef7a782a25d7057867343ec92cc0580814c19be033374c0"
+            },
+            "sbc_uas": {
+              "flows": 50,
+              "frames": 207500,
+              "sequence_gaps": 0,
+              "reordered": 7,
+              "window_min_frames_per_flow": 3000,
+              "max_jitter_ms": 10.338976570366814,
+              "max_arrival_gap_ms": 47.699,
+              "sequence_sha256": "c2dcb92af0ad6fd75b8ed52fad3897c840f254b91e65bf7b0d4639fb64a46ddb"
+            }
+          },
+          "cpu_cgroup_nucleos_equivalentes": 0.09058514052697082,
+          "cpu_stat": {
+            "usage_usec": 5353221,
+            "user_usec": 2152434,
+            "system_usec": 3200786,
+            "nice_usec": 0,
+            "nr_periods": 0,
+            "nr_throttled": 0,
+            "throttled_usec": 0,
+            "nr_bursts": 0,
+            "burst_usec": 0
+          },
+          "memoria_cgroup_bytes": 206737408,
+          "memoria_eventos_delta": {
+            "low": 0,
+            "high": 0,
+            "max": 0,
+            "oom": 0,
+            "oom_kill": 0,
+            "oom_group_kill": 0
+          },
+          "rede": {
+            "interfaces_sem_loopback": 1,
+            "delta": {
+              "rx_bytes": 70939680,
+              "rx_packets": 295582,
+              "rx_errors": 0,
+              "rx_dropped": 0,
+              "rx_fifo": 0,
+              "rx_frame": 0,
+              "rx_compressed": 0,
+              "rx_multicast": 0,
+              "tx_bytes": 70939680,
+              "tx_packets": 295582,
+              "tx_errors": 0,
+              "tx_dropped": 0,
+              "tx_fifo": 0,
+              "tx_collisions": 0,
+              "tx_carrier": 0,
+              "tx_compressed": 0
+            },
+            "recepcao_pps": 5001.724570542313,
+            "transmissao_pps": 5001.724570542313,
+            "recepcao_bytes_por_s": 1200413.896930155,
+            "transmissao_bytes_por_s": 1200413.896930155,
+            "udp_delta": {
+              "InDatagrams": 295582,
+              "NoPorts": 0,
+              "InErrors": 0,
+              "OutDatagrams": 295582,
+              "RcvbufErrors": 0,
+              "SndbufErrors": 0,
+              "InCsumErrors": 0,
+              "IgnoredMulti": 0,
+              "MemErrors": 0
+            }
+          },
+          "por_cpu": {
+            "cpu0": {
+              "execucao_pct": 6.844741235392321,
+              "steal_pct": 0.5843071786310517,
+              "iowait_pct": 0.0,
+              "delta_ticks": {
+                "user": 47,
+                "nice": 0,
+                "system": 187,
+                "idle": 5545,
+                "iowait": 0,
+                "irq": 0,
+                "softirq": 176,
+                "steal": 35
+              }
+            },
+            "cpu1": {
+              "execucao_pct": 4.676500167616494,
+              "steal_pct": 0.62018102581294,
+              "iowait_pct": 0.016761649346295676,
+              "delta_ticks": {
+                "user": 73,
+                "nice": 0,
+                "system": 150,
+                "idle": 5649,
+                "iowait": 1,
+                "irq": 0,
+                "softirq": 56,
+                "steal": 37
+              }
+            },
+            "cpu2": {
+              "execucao_pct": 4.412011407481966,
+              "steal_pct": 0.704579768495219,
+              "iowait_pct": 0.0,
+              "delta_ticks": {
+                "user": 64,
+                "nice": 0,
+                "system": 152,
+                "idle": 5656,
+                "iowait": 0,
+                "irq": 0,
+                "softirq": 47,
+                "steal": 42
+              }
+            },
+            "cpu3": {
+              "execucao_pct": 4.2521008403361344,
+              "steal_pct": 0.7226890756302521,
+              "iowait_pct": 0.01680672268907563,
+              "delta_ticks": {
+                "user": 64,
+                "nice": 0,
+                "system": 156,
+                "idle": 5653,
+                "iowait": 1,
+                "irq": 0,
+                "softirq": 33,
+                "steal": 43
+              }
+            }
+          },
+          "cobertura": {
+            "amostras": 60,
+            "inicio_utc_ns": 1797360815510235133,
+            "fim_utc_ns": 1797360874606252122,
+            "margem_inicial_s": 0.179369133,
+            "margem_final_s": 0.724613878,
+            "intervalo_monotonico_s": 59.09601695,
+            "maior_hiato_monotonico_s": 1.002727952,
+            "maior_desvio_utc_vs_monotonico_s": 6.41e-07
+          }
+        }
+      }
+    },
+    {
+      "id": "685e54a3-00b6-5d55-956f-d25f431afd87",
+      "job": "38c7bf6bddff",
+      "maquina": "lightsail",
+      "gerador": "hostinger",
+      "cpu": "Intel Xeon Platinum 8259CL",
+      "vcpus": 2,
+      "kernel": "6.12.116+deb13-cloud-amd64",
+      "commit": "9ce3c1744d85bc00feae68e2681fae94373be468",
+      "opensips": "3.6.10-1",
+      "rtpengine": "12.5.1.31-1",
+      "perfil": "bridge-userspace",
+      "codec": "PCMA",
+      "ambiente": "Debian 13 KVM, gerador externo, WireGuard",
+      "escopo": "concorrencia_exploratoria",
+      "status": "PASS_EXPLORATORIO",
+      "motivo": null,
+      "janela_inicio_utc": "2026-12-15T18:56:59+00:00",
+      "janela_s": 30,
+      "caps_planejados": 2,
+      "caps_observados": 2.0000968935828447,
+      "cps_observados": 2.00069980033016,
+      "chamadas_alvo": 10,
+      "chamadas_concluidas_sip": 10,
+      "min_estabelecidas": 10,
+      "retransmissoes_sip": 0,
+      "invite_200_ms": {
+        "p50": 11.312,
+        "p95": 12.467,
+        "p99": 12.467
+      },
+      "residuais_ng": 0,
+      "resumo_sha256": "049125e85a32154959074cda35cdcb6c61ac58876f4e08c4c37b056511023d1d",
+      "hosts": {
+        "gerador": {
+          "captura_integra": true,
+          "rtp_valido": true,
+          "pcap_sha256": "a7091f409b4b0ea39fa8d1e248d32ac128845d3400e6aac58c537a4eeabcfc69",
+          "amostras_sha256": "d984a916f56598feaf5d21565cd99bb7d64af046e44c8268541da41c6f55de43",
+          "fluxos": {
+            "uac_sbc": {
+              "flows": 10,
+              "frames": 22500,
+              "sequence_gaps": 0,
+              "reordered": 0,
+              "window_min_frames_per_flow": 1500,
+              "max_jitter_ms": 3.199280247389197,
+              "max_arrival_gap_ms": 36.599,
+              "sequence_sha256": "03964db3b75a6a32a3e985b8e6b999fe2c7ac9e62c68e50ff242646accec5674"
+            },
+            "uas_sbc": {
+              "flows": 10,
+              "frames": 22500,
+              "sequence_gaps": 0,
+              "reordered": 0,
+              "window_min_frames_per_flow": 1499,
+              "max_jitter_ms": 3.5054432876518256,
+              "max_arrival_gap_ms": 40.404,
+              "sequence_sha256": "d2b63e967faf5070cf3a067c4c535dfb8ce0ad1fe984566818972c780540599b"
+            },
+            "sbc_uac": {
+              "flows": 10,
+              "frames": 22500,
+              "sequence_gaps": 0,
+              "reordered": 0,
+              "window_min_frames_per_flow": 1500,
+              "max_jitter_ms": 4.842701050071069,
+              "max_arrival_gap_ms": 48.421,
+              "sequence_sha256": "26c56588203033e91015fe3cc037e66305f92f62c4d717beac867f7657782f3d"
+            },
+            "sbc_uas": {
+              "flows": 10,
+              "frames": 22500,
+              "sequence_gaps": 0,
+              "reordered": 0,
+              "window_min_frames_per_flow": 1500,
+              "max_jitter_ms": 3.2285782006649066,
+              "max_arrival_gap_ms": 40.453,
+              "sequence_sha256": "b986892408d0398f254fbb1f379f1b5620a3fe6e5f4a28e8da9ec19205614fb2"
+            }
+          },
+          "cpu_cgroup_nucleos_equivalentes": 0.036602752477793966,
+          "cpu_stat": {
+            "usage_usec": 1062984,
+            "user_usec": 386747,
+            "system_usec": 676238,
+            "nice_usec": 0,
+            "nr_periods": 0,
+            "nr_throttled": 0,
+            "throttled_usec": 0,
+            "nr_bursts": 0,
+            "burst_usec": 0
+          },
+          "memoria_cgroup_bytes": 32890880,
+          "memoria_eventos_delta": {
+            "low": 0,
+            "high": 0,
+            "max": 0,
+            "oom": 0,
+            "oom_kill": 0,
+            "oom_group_kill": 0
+          },
+          "rede": {
+            "interfaces_sem_loopback": 1,
+            "delta": {
+              "rx_bytes": 6971760,
+              "rx_packets": 29049,
+              "rx_errors": 0,
+              "rx_dropped": 0,
+              "rx_fifo": 0,
+              "rx_frame": 0,
+              "rx_compressed": 0,
+              "rx_multicast": 0,
+              "tx_bytes": 6971760,
+              "tx_packets": 29049,
+              "tx_errors": 0,
+              "tx_dropped": 0,
+              "tx_fifo": 0,
+              "tx_collisions": 0,
+              "tx_carrier": 0,
+              "tx_compressed": 0
+            },
+            "recepcao_pps": 1000.272211743015,
+            "transmissao_pps": 1000.272211743015,
+            "recepcao_bytes_por_s": 240065.3308183236,
+            "transmissao_bytes_por_s": 240065.3308183236,
+            "udp_delta": {
+              "InDatagrams": 29049,
+              "NoPorts": 0,
+              "InErrors": 0,
+              "OutDatagrams": 29049,
+              "RcvbufErrors": 0,
+              "SndbufErrors": 0,
+              "InCsumErrors": 0,
+              "IgnoredMulti": 0,
+              "MemErrors": 0
+            }
+          },
+          "por_cpu": {
+            "cpu0": {
+              "execucao_pct": 3.281461434370771,
+              "steal_pct": 0.4397834912043302,
+              "iowait_pct": 0.0,
+              "delta_ticks": {
+                "user": 11,
+                "nice": 0,
+                "system": 28,
+                "idle": 2846,
+                "iowait": 0,
+                "irq": 0,
+                "softirq": 58,
+                "steal": 13
+              }
+            },
+            "cpu1": {
+              "execucao_pct": 2.6657552973342447,
+              "steal_pct": 0.44429254955570746,
+              "iowait_pct": 0.0,
+              "delta_ticks": {
+                "user": 7,
+                "nice": 0,
+                "system": 30,
+                "idle": 2835,
+                "iowait": 0,
+                "irq": 0,
+                "softirq": 41,
+                "steal": 13
+              }
+            },
+            "cpu2": {
+              "execucao_pct": 1.5146299483648882,
+              "steal_pct": 0.41308089500860584,
+              "iowait_pct": 0.0,
+              "delta_ticks": {
+                "user": 10,
+                "nice": 0,
+                "system": 25,
+                "idle": 2849,
+                "iowait": 0,
+                "irq": 0,
+                "softirq": 9,
+                "steal": 12
+              }
+            },
+            "cpu3": {
+              "execucao_pct": 0.8971704623878537,
+              "steal_pct": 0.5175983436853002,
+              "iowait_pct": 0.0,
+              "delta_ticks": {
+                "user": 6,
+                "nice": 0,
+                "system": 17,
+                "idle": 2857,
+                "iowait": 0,
+                "irq": 0,
+                "softirq": 3,
+                "steal": 15
+              }
+            }
+          },
+          "cobertura": {
+            "amostras": 30,
+            "inicio_utc_ns": 1797361019851661146,
+            "fim_utc_ns": 1797361048892755458,
+            "margem_inicial_s": 0.150655646,
+            "margem_final_s": 0.808250042,
+            "intervalo_monotonico_s": 29.041094673,
+            "maior_hiato_monotonico_s": 1.00208763,
+            "maior_desvio_utc_vs_monotonico_s": 5.11e-07
+          }
+        },
+        "sbc": {
+          "captura_integra": true,
+          "rtp_valido": true,
+          "pcap_sha256": "6cc2396514152d2379b75646b86c6057d6845288238823f36745dab3fbf317f9",
+          "amostras_sha256": "06d4a4d54128d9f9477e5d00670de4bb32fecef0ebaa5f06274dbb7384dcc737",
+          "fluxos": {
+            "uac_sbc": {
+              "flows": 10,
+              "frames": 22500,
+              "sequence_gaps": 0,
+              "reordered": 0,
+              "window_min_frames_per_flow": 1500,
+              "max_jitter_ms": 3.2078944093828046,
+              "max_arrival_gap_ms": 36.676,
+              "sequence_sha256": "03964db3b75a6a32a3e985b8e6b999fe2c7ac9e62c68e50ff242646accec5674"
+            },
+            "uas_sbc": {
+              "flows": 10,
+              "frames": 22500,
+              "sequence_gaps": 0,
+              "reordered": 0,
+              "window_min_frames_per_flow": 1500,
+              "max_jitter_ms": 4.640428078665126,
+              "max_arrival_gap_ms": 39.278,
+              "sequence_sha256": "d2b63e967faf5070cf3a067c4c535dfb8ce0ad1fe984566818972c780540599b"
+            },
+            "sbc_uac": {
+              "flows": 10,
+              "frames": 22500,
+              "sequence_gaps": 0,
+              "reordered": 0,
+              "window_min_frames_per_flow": 1500,
+              "max_jitter_ms": 4.95616062414209,
+              "max_arrival_gap_ms": 48.266,
+              "sequence_sha256": "26c56588203033e91015fe3cc037e66305f92f62c4d717beac867f7657782f3d"
+            },
+            "sbc_uas": {
+              "flows": 10,
+              "frames": 22500,
+              "sequence_gaps": 0,
+              "reordered": 0,
+              "window_min_frames_per_flow": 1500,
+              "max_jitter_ms": 3.2140727803800724,
+              "max_arrival_gap_ms": 40.374,
+              "sequence_sha256": "b986892408d0398f254fbb1f379f1b5620a3fe6e5f4a28e8da9ec19205614fb2"
+            }
+          },
+          "cpu_cgroup_nucleos_equivalentes": 0.03628484360506886,
+          "cpu_stat": {
+            "usage_usec": 1018447,
+            "user_usec": 435260,
+            "system_usec": 583186,
+            "nice_usec": 0
+          },
+          "memoria_cgroup_bytes": 78110720,
+          "memoria_eventos_delta": {
+            "low": 0,
+            "high": 0,
+            "max": 0,
+            "oom": 0,
+            "oom_kill": 0,
+            "oom_group_kill": 0
+          },
+          "rede": {
+            "interfaces_sem_loopback": 1,
+            "delta": {
+              "rx_bytes": 6736800,
+              "rx_packets": 28070,
+              "rx_errors": 0,
+              "rx_dropped": 0,
+              "rx_fifo": 0,
+              "rx_frame": 0,
+              "rx_compressed": 0,
+              "rx_multicast": 0,
+              "tx_bytes": 6736800,
+              "tx_packets": 28070,
+              "tx_errors": 0,
+              "tx_dropped": 0,
+              "tx_fifo": 0,
+              "tx_collisions": 0,
+              "tx_carrier": 0,
+              "tx_compressed": 0
+            },
+            "recepcao_pps": 1000.0673181758921,
+            "transmissao_pps": 1000.0673181758921,
+            "recepcao_bytes_por_s": 240016.1563622141,
+            "transmissao_bytes_por_s": 240016.1563622141,
+            "udp_delta": {
+              "InDatagrams": 28070,
+              "NoPorts": 0,
+              "InErrors": 0,
+              "OutDatagrams": 28070,
+              "RcvbufErrors": 0,
+              "SndbufErrors": 0,
+              "InCsumErrors": 0,
+              "IgnoredMulti": 0,
+              "MemErrors": 0
+            }
+          },
+          "por_cpu": {
+            "cpu0": {
+              "execucao_pct": 3.0714285714285716,
+              "steal_pct": 0.6785714285714286,
+              "iowait_pct": 0.14285714285714285,
+              "delta_ticks": {
+                "user": 21,
+                "nice": 0,
+                "system": 41,
+                "idle": 2691,
+                "iowait": 4,
+                "irq": 0,
+                "softirq": 24,
+                "steal": 19
+              }
+            },
+            "cpu1": {
+              "execucao_pct": 2.5,
+              "steal_pct": 0.7857142857142857,
+              "iowait_pct": 0.03571428571428571,
+              "delta_ticks": {
+                "user": 19,
+                "nice": 0,
+                "system": 39,
+                "idle": 2707,
+                "iowait": 1,
+                "irq": 0,
+                "softirq": 12,
+                "steal": 22
+              }
+            }
+          },
+          "cobertura": {
+            "amostras": 29,
+            "inicio_utc_ns": 1797361020690238347,
+            "fim_utc_ns": 1797361048758348489,
+            "margem_inicial_s": 0.988786347,
+            "margem_final_s": 0.943103511,
+            "intervalo_monotonico_s": 28.068110506,
+            "maior_hiato_monotonico_s": 1.008065652,
+            "maior_desvio_utc_vs_monotonico_s": 4.02e-07
+          }
+        }
+      }
+    },
+    {
+      "id": "b4c3402c-6312-559e-8952-5f9a9285ade3",
+      "job": "c5a74849dd3c",
+      "maquina": "hostinger",
+      "gerador": "lightsail",
+      "cpu": "AMD EPYC 9355P",
+      "vcpus": 4,
+      "kernel": "6.12.118+deb13-amd64",
+      "commit": "9ce3c1744d85bc00feae68e2681fae94373be468",
+      "opensips": "3.6.10-1",
+      "rtpengine": "12.5.1.31-1",
+      "perfil": "bridge-userspace",
+      "codec": "PCMA",
+      "ambiente": "Debian 13 KVM, gerador externo, WireGuard",
+      "escopo": "concorrencia_exploratoria",
+      "status": "PASS_EXPLORATORIO",
+      "motivo": null,
+      "janela_inicio_utc": "2026-12-15T18:58:36+00:00",
+      "janela_s": 60,
+      "caps_planejados": 4,
+      "caps_observados": 4.000012000036,
+      "cps_observados": 4.000322692697211,
+      "chamadas_alvo": 25,
+      "chamadas_concluidas_sip": 25,
+      "min_estabelecidas": 25,
+      "retransmissoes_sip": 0,
+      "invite_200_ms": {
+        "p50": 11.129,
+        "p95": 12.0,
+        "p99": 12.002
+      },
+      "residuais_ng": 0,
+      "resumo_sha256": "73a7055b5bc8cc7c0c680219f212b7ccfae7e4cf8c720816b93d012bb0c2842a",
+      "hosts": {
+        "gerador": {
+          "captura_integra": true,
+          "rtp_valido": true,
+          "pcap_sha256": "50fff8722750882ee50321af01e2b790766b042bc39b35a2a674b92af9e00005",
+          "amostras_sha256": "9c68bbaa210dd2de9cf164a5424e98fada4b9eb60124f705ba4e3d300de7acf5",
+          "fluxos": {
+            "uac_sbc": {
+              "flows": 25,
+              "frames": 96250,
+              "sequence_gaps": 0,
+              "reordered": 0,
+              "window_min_frames_per_flow": 3000,
+              "max_jitter_ms": 13.249292100266414,
+              "max_arrival_gap_ms": 46.026,
+              "sequence_sha256": "ec790e63288a6a8b4bcddd9700a8212ac79c264fb8e0ffd726681cbfa06326ca"
+            },
+            "uas_sbc": {
+              "flows": 25,
+              "frames": 96250,
+              "sequence_gaps": 0,
+              "reordered": 0,
+              "window_min_frames_per_flow": 3000,
+              "max_jitter_ms": 11.381057165548773,
+              "max_arrival_gap_ms": 46.3,
+              "sequence_sha256": "37d527e3d6d16d4b7f79c9fe246964094e5c7639b1f54c7a8594ed17bf08b050"
+            },
+            "sbc_uac": {
+              "flows": 25,
+              "frames": 96250,
+              "sequence_gaps": 0,
+              "reordered": 16,
+              "window_min_frames_per_flow": 3000,
+              "max_jitter_ms": 11.58843289251784,
+              "max_arrival_gap_ms": 51.406,
+              "sequence_sha256": "c0c689e42005ef248fcca4a03f39a24fff9712a20cbe871176eba2879b19b533"
+            },
+            "sbc_uas": {
+              "flows": 25,
+              "frames": 96250,
+              "sequence_gaps": 0,
+              "reordered": 5,
+              "window_min_frames_per_flow": 3000,
+              "max_jitter_ms": 13.63246057786343,
+              "max_arrival_gap_ms": 45.88,
+              "sequence_sha256": "3ec9c2de6b60cb4c45ee47b8fba83c21e8d89f7ddf36e496175ad807e1bfb44a"
+            }
+          },
+          "cpu_cgroup_nucleos_equivalentes": 0.06210979269180882,
+          "cpu_stat": {
+            "usage_usec": 3671442,
+            "user_usec": 1378146,
+            "system_usec": 2293296,
+            "nice_usec": 0
+          },
+          "memoria_cgroup_bytes": 227135488,
+          "memoria_eventos_delta": {
+            "low": 0,
+            "high": 0,
+            "max": 0,
+            "oom": 0,
+            "oom_kill": 0,
+            "oom_group_kill": 0
+          },
+          "rede": {
+            "interfaces_sem_loopback": 1,
+            "delta": {
+              "rx_bytes": 35482800,
+              "rx_packets": 147845,
+              "rx_errors": 0,
+              "rx_dropped": 0,
+              "rx_fifo": 0,
+              "rx_frame": 0,
+              "rx_compressed": 0,
+              "rx_multicast": 0,
+              "tx_bytes": 35470800,
+              "tx_packets": 147795,
+              "tx_errors": 0,
+              "tx_dropped": 0,
+              "tx_fifo": 0,
+              "tx_collisions": 0,
+              "tx_carrier": 0,
+              "tx_compressed": 0
+            },
+            "recepcao_pps": 2501.0942023653038,
+            "transmissao_pps": 2500.24835225121,
+            "recepcao_bytes_por_s": 600262.6085676729,
+            "transmissao_bytes_por_s": 600059.6045402903,
+            "udp_delta": {
+              "InDatagrams": 147795,
+              "NoPorts": 0,
+              "InErrors": 0,
+              "OutDatagrams": 147795,
+              "RcvbufErrors": 0,
+              "SndbufErrors": 0,
+              "InCsumErrors": 0,
+              "IgnoredMulti": 0,
+              "MemErrors": 0
+            }
+          },
+          "por_cpu": {
+            "cpu0": {
+              "execucao_pct": 4.9435511460827914,
+              "steal_pct": 0.5131713992473487,
+              "iowait_pct": 0.17105713308244955,
+              "delta_ticks": {
+                "user": 38,
+                "nice": 0,
+                "system": 138,
+                "idle": 5517,
+                "iowait": 10,
+                "irq": 0,
+                "softirq": 113,
+                "steal": 30
+              }
+            },
+            "cpu1": {
+              "execucao_pct": 4.348570450265366,
+              "steal_pct": 0.5136106831022085,
+              "iowait_pct": 0.18832391713747645,
+              "delta_ticks": {
+                "user": 57,
+                "nice": 0,
+                "system": 143,
+                "idle": 5546,
+                "iowait": 11,
+                "irq": 0,
+                "softirq": 54,
+                "steal": 30
+              }
+            }
+          },
+          "cobertura": {
+            "amostras": 60,
+            "inicio_utc_ns": 1797361117296531913,
+            "fim_utc_ns": 1797361176408659932,
+            "margem_inicial_s": 0.673374413,
+            "margem_final_s": 0.214497568,
+            "intervalo_monotonico_s": 59.112127748,
+            "maior_hiato_monotonico_s": 1.00423345,
+            "maior_desvio_utc_vs_monotonico_s": 8.09e-07
+          }
+        },
+        "sbc": {
+          "captura_integra": true,
+          "rtp_valido": true,
+          "pcap_sha256": "28e0f9ed092713317967b14f2ab7a62490ba4097db6cc7c1d98433f26ab9afaa",
+          "amostras_sha256": "5465dd36b69c9ccd2f16c952647fe228d5934d5e12d2f177bd8955f28a9c1764",
+          "fluxos": {
+            "uac_sbc": {
+              "flows": 25,
+              "frames": 96250,
+              "sequence_gaps": 0,
+              "reordered": 5,
+              "window_min_frames_per_flow": 3000,
+              "max_jitter_ms": 13.326551180062093,
+              "max_arrival_gap_ms": 45.44,
+              "sequence_sha256": "ec790e63288a6a8b4bcddd9700a8212ac79c264fb8e0ffd726681cbfa06326ca"
+            },
+            "uas_sbc": {
+              "flows": 25,
+              "frames": 96250,
+              "sequence_gaps": 0,
+              "reordered": 16,
+              "window_min_frames_per_flow": 3000,
+              "max_jitter_ms": 11.396157392840065,
+              "max_arrival_gap_ms": 45.643,
+              "sequence_sha256": "37d527e3d6d16d4b7f79c9fe246964094e5c7639b1f54c7a8594ed17bf08b050"
+            },
+            "sbc_uac": {
+              "flows": 25,
+              "frames": 96250,
+              "sequence_gaps": 0,
+              "reordered": 16,
+              "window_min_frames_per_flow": 3000,
+              "max_jitter_ms": 11.30633551437907,
+              "max_arrival_gap_ms": 45.599,
+              "sequence_sha256": "c0c689e42005ef248fcca4a03f39a24fff9712a20cbe871176eba2879b19b533"
+            },
+            "sbc_uas": {
+              "flows": 25,
+              "frames": 96250,
+              "sequence_gaps": 0,
+              "reordered": 5,
+              "window_min_frames_per_flow": 3000,
+              "max_jitter_ms": 13.344172186461615,
+              "max_arrival_gap_ms": 45.418,
+              "sequence_sha256": "3ec9c2de6b60cb4c45ee47b8fba83c21e8d89f7ddf36e496175ad807e1bfb44a"
+            }
+          },
+          "cpu_cgroup_nucleos_equivalentes": 0.05253545054043989,
+          "cpu_stat": {
+            "usage_usec": 3104878,
+            "user_usec": 1199639,
+            "system_usec": 1905240,
+            "nice_usec": 0,
+            "nr_periods": 0,
+            "nr_throttled": 0,
+            "throttled_usec": 0,
+            "nr_bursts": 0,
+            "burst_usec": 0
+          },
+          "memoria_cgroup_bytes": 133890048,
+          "memoria_eventos_delta": {
+            "low": 0,
+            "high": 0,
+            "max": 0,
+            "oom": 0,
+            "oom_kill": 0,
+            "oom_group_kill": 0
+          },
+          "rede": {
+            "interfaces_sem_loopback": 1,
+            "delta": {
+              "rx_bytes": 35470800,
+              "rx_packets": 147795,
+              "rx_errors": 0,
+              "rx_dropped": 0,
+              "rx_fifo": 0,
+              "rx_frame": 0,
+              "rx_compressed": 0,
+              "rx_multicast": 0,
+              "tx_bytes": 35470800,
+              "tx_packets": 147795,
+              "tx_errors": 0,
+              "tx_dropped": 0,
+              "tx_fifo": 0,
+              "tx_collisions": 0,
+              "tx_carrier": 0,
+              "tx_compressed": 0
+            },
+            "recepcao_pps": 2500.7349443760154,
+            "transmissao_pps": 2500.7349443760154,
+            "recepcao_bytes_por_s": 600176.3866502438,
+            "transmissao_bytes_por_s": 600176.3866502438,
+            "udp_delta": {
+              "InDatagrams": 147795,
+              "NoPorts": 0,
+              "InErrors": 0,
+              "OutDatagrams": 147795,
+              "RcvbufErrors": 0,
+              "SndbufErrors": 0,
+              "InCsumErrors": 0,
+              "IgnoredMulti": 0,
+              "MemErrors": 0
+            }
+          },
+          "por_cpu": {
+            "cpu0": {
+              "execucao_pct": 2.7104377104377106,
+              "steal_pct": 0.40404040404040403,
+              "iowait_pct": 0.0,
+              "delta_ticks": {
+                "user": 37,
+                "nice": 0,
+                "system": 82,
+                "idle": 5755,
+                "iowait": 0,
+                "irq": 0,
+                "softirq": 42,
+                "steal": 24
+              }
+            },
+            "cpu1": {
+              "execucao_pct": 2.479338842975207,
+              "steal_pct": 0.38792376454714117,
+              "iowait_pct": 0.0,
+              "delta_ticks": {
+                "user": 37,
+                "nice": 0,
+                "system": 85,
+                "idle": 5759,
+                "iowait": 0,
+                "irq": 0,
+                "softirq": 25,
+                "steal": 23
+              }
+            },
+            "cpu2": {
+              "execucao_pct": 3.7567385444743935,
+              "steal_pct": 0.3200808625336927,
+              "iowait_pct": 0.016846361185983826,
+              "delta_ticks": {
+                "user": 23,
+                "nice": 0,
+                "system": 110,
+                "idle": 5693,
+                "iowait": 1,
+                "irq": 0,
+                "softirq": 90,
+                "steal": 19
+              }
+            },
+            "cpu3": {
+              "execucao_pct": 2.4489106569836174,
+              "steal_pct": 0.35466981928728253,
+              "iowait_pct": 0.0,
+              "delta_ticks": {
+                "user": 39,
+                "nice": 0,
+                "system": 86,
+                "idle": 5755,
+                "iowait": 0,
+                "irq": 0,
+                "softirq": 20,
+                "steal": 21
+              }
+            }
+          },
+          "cobertura": {
+            "amostras": 60,
+            "inicio_utc_ns": 1797361116961714152,
+            "fim_utc_ns": 1797361176062339894,
+            "margem_inicial_s": 0.338992652,
+            "margem_final_s": 0.560381606,
+            "intervalo_monotonico_s": 59.100625731,
+            "maior_hiato_monotonico_s": 1.004090838,
+            "maior_desvio_utc_vs_monotonico_s": 5.51e-07
+          }
+        }
+      }
+    }
+  ]
+}

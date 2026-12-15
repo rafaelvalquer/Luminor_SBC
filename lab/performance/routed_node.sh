@@ -3,6 +3,13 @@ set -euo pipefail
 umask 077
 role=$1
 job=$2
+mode=${3:-pilot}
+host=${4:?máquina reservada}
+[[ $mode == pilot || $mode == hold ]]
+[[ $host == hostinger || $host == lightsail ]]
+if [[ $host == hostinger ]]; then
+    export PATH="/var/tmp/luminor-p7-sipp377.RvuCFBmY/path:$PATH"
+fi
 [[ $job =~ ^[a-f0-9]{12}$ && $role =~ ^(sbc|generator)$ ]]
 device="lw$job"
 run_dir=$PWD
@@ -10,12 +17,13 @@ root_link=
 keeper=
 sbc_pid=
 inner_capture=
+sampler=
 finished=
 cleanup() {
     local rc=$?
     trap - EXIT
     trap '' TERM INT HUP
-    for pid in "$inner_capture" "$sbc_pid" "$keeper"; do
+    for pid in "$inner_capture" "$sampler" "$sbc_pid" "$keeper"; do
         if [[ $pid ]]; then
             kill -TERM "$pid" 2>/dev/null || true
             wait "$pid" 2>/dev/null || true
@@ -49,7 +57,13 @@ snapshot() {
 }
 snapshot > host.before
 host_namespace=$(readlink /proc/self/ns/net)
-unshare --net sleep 170 &
+if [[ $mode == hold ]]; then
+    [[ $(df -Pk . | awk 'NR==2{print $4}') -ge 1048576 ]]
+    lifetime=310
+else
+    lifetime=170
+fi
+unshare --net sleep "$lifetime" &
 keeper=$!
 for ((attempt=0; attempt<40; attempt++)); do
     kill -0 "$keeper"
@@ -71,29 +85,38 @@ read -r -t 55 peer endpoint
 endpoint=${endpoint%$'\r'}
 [[ $peer =~ ^[A-Za-z0-9+/]{43}=$ ]]
 if [[ $role == sbc ]]; then
+    allowed=192.168.56.10/32,192.168.56.30/32
+    source_ip=192.168.56.20
+    peer_ip=192.168.56.10
+else
+    allowed=192.168.56.20/32
+    source_ip=192.168.56.10
+    peer_ip=192.168.56.20
+fi
+if [[ $host == hostinger ]]; then
     [[ $endpoint == none ]]
-    ns "$wg" set "$device" listen-port 51820 peer "$peer" allowed-ips 192.168.56.10/32,192.168.56.30/32
-    ns ip addr add 192.168.56.20/32 dev "$device"
-    ns ip route add 192.168.56.10/32 dev "$device" src 192.168.56.20
-    ns ip route add 192.168.56.30/32 dev "$device" src 192.168.56.20
-    nsenter --target "$keeper" --net -- bash "$run_dir/routed_sbc.sh" routed </dev/null &
-    sbc_pid=$!
+    ns "$wg" set "$device" listen-port 51820 peer "$peer" allowed-ips "$allowed"
 else
     [[ $endpoint =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}:51820$ ]]
-    ns "$wg" set "$device" peer "$peer" allowed-ips 192.168.56.20/32 endpoint "$endpoint" persistent-keepalive 10
-    ns ip addr add 192.168.56.10/32 dev "$device"
+    ns "$wg" set "$device" peer "$peer" allowed-ips "$allowed" endpoint "$endpoint" persistent-keepalive 10
+fi
+ns ip addr add "$source_ip/32" dev "$device"
+ns ip route add "$peer_ip/32" dev "$device" src "$source_ip"
+if [[ $role == sbc ]]; then
+    ns ip route add 192.168.56.30/32 dev "$device" src "$source_ip"
+    nsenter --target "$keeper" --net -- bash "$run_dir/routed_sbc.sh" routed "$mode" </dev/null &
+    sbc_pid=$!
+else
     ns ip addr add 192.168.56.30/32 dev "$device"
-    ns ip route add 192.168.56.20/32 dev "$device" src 192.168.56.10
     printf 'READY generator\n'
 fi
 
-while read -r -t 120 action; do
+while read -r -t 235 action; do
     action=${action%$'\r'}
     case "$action" in
         probe)
-            [[ $role == generator ]]
-            ns ip route get 192.168.56.20 from 192.168.56.10
-            if ns ping -q -I 192.168.56.10 -c 5 -i 1 -W 3 192.168.56.20 &&
+            ns ip route get "$peer_ip" from "$source_ip"
+            if ns ping -q -I "$source_ip" -c 5 -i 1 -W 3 "$peer_ip" &&
                ns "$wg" show "$device" latest-handshakes | awk '$2 > 0 {found=1} END {exit !found}'; then
                 printf 'ROUTED OK\n'
             else
@@ -109,6 +132,10 @@ while read -r -t 120 action; do
                 sleep .1
             done
             grep -q 'listening on' inner-capture.log
+            if [[ $mode == hold ]]; then
+                nsenter --target "$keeper" --net -- python3 -B lab/performance/hold_sampler.py samples.jsonl &
+                sampler=$!
+            fi
             printf 'RECORDING\n'
             ;;
         stop_record-120|stop_record-240|stop_record-480)
@@ -118,9 +145,72 @@ while read -r -t 120 action; do
             inner_capture=
             grep -Fxq '0 packets dropped by kernel' inner-capture.log
             sha256sum sbc.pcap
-            PATH=/var/tmp/luminor-p7-sipp377.RvuCFBmY/path:$PATH python3 -B \
+            python3 -B \
                 lab/performance/verify_routed_pcma.py sbc.pcap "${action#stop_record-}" > sbc-rtp.json
             printf 'RECORDED %s\n' "$(sha256sum sbc-rtp.json | cut -d ' ' -f 1)"
+            ;;
+        stop_hold_record-*)
+            [[ $role == sbc && $mode == hold && $inner_capture && $sampler ]]
+            [[ $action =~ ^stop_hold_record-(10|25|50|75|100)-([0-9]{1,3})-(30|60)$ ]]
+            count=${BASH_REMATCH[1]}
+            seconds=${BASH_REMATCH[2]}
+            window=${BASH_REMATCH[3]}
+            capture_status=0 sampler_status=0 rtp_status=0 sip_status=0 metrics_status=1
+            kill -TERM "$inner_capture" && wait "$inner_capture" || capture_status=$?
+            inner_capture=
+            kill -TERM "$sampler" && wait "$sampler" || sampler_status=$?
+            sampler=
+            if [[ $sbc_pid ]]; then
+                kill -TERM "$sbc_pid"
+                wait "$sbc_pid"
+                sbc_pid=
+            fi
+            # Evite que a dissecação offline de RTP dispute memória com as engines.
+            tcpdump -nr sbc.pcap -w sbc-sip.pcap 'udp port 5060' > sbc-sip-capture.log 2>&1 || sip_status=$?
+            if ((sip_status == 0)); then
+                python3 -B lab/performance/hold_sip.py sbc-sip.pcap --calls "$count" --window "$window" \
+                    --leg both > sbc-sip.json || sip_status=$?
+            fi
+            sip_window=()
+            if ((sip_status == 0)); then
+                sip_window=(--sip sbc-sip.json)
+                metrics_status=0
+                python3 -B lab/performance/hold_metrics.py samples.jsonl --sip sbc-sip.json \
+                    > sbc-metrics.json || metrics_status=$?
+            fi
+            python3 -B lab/performance/hold_rtp.py inspect sbc.pcap --calls "$count" --seconds "$seconds" \
+                "${sip_window[@]}" > sbc-rtp.json || rtp_status=$?
+            python3 - "$capture_status" "$sampler_status" "$rtp_status" "$sip_status" "$metrics_status" <<'PY'
+import json
+from hashlib import file_digest
+from pathlib import Path
+import sys
+
+capture_rc, sampler_rc, rtp_rc, sip_rc, metrics_rc = map(int, sys.argv[1:])
+digest = None
+if Path("samples.jsonl").is_file():
+    with Path("samples.jsonl").open("rb") as samples:
+        digest = file_digest(samples, "sha256").hexdigest()
+complete = "0 packets dropped by kernel" in Path("inner-capture.log").read_text().splitlines()
+print("HOLD_CAPTURE " + json.dumps({"rtp": json.loads(Path("sbc-rtp.json").read_text()) if rtp_rc == 0 else None,
+                                    "capture_complete": capture_rc == 0 and complete, "samples_sha256": digest,
+                                    "sip": json.loads(Path("sbc-sip.json").read_text()) if sip_rc == 0 else None,
+                                    "metrics": json.loads(Path("sbc-metrics.json").read_text()) if metrics_rc == 0 else None,
+                                    "capture_status": capture_rc, "sampler_status": sampler_rc,
+                                    "rtp_status": rtp_rc, "sip_status": sip_rc, "metrics_status": metrics_rc}))
+PY
+            ;;
+        hold-*)
+            [[ $role == generator && $mode == hold ]]
+            [[ $action =~ ^hold-(10|25|50|75|100)-(2|4|5|8)-(30|60)$ ]]
+            count=${BASH_REMATCH[1]} cps=${BASH_REMATCH[2]} window=${BASH_REMATCH[3]}
+            mkdir "$action"
+            cp -- p0-uac.xml p0-uas.xml "$action/"
+            if (cd "$action"; ns bash "$run_dir/routed_hold.sh" "$count" "$cps" "$window" "$device"); then
+                printf 'CASE OK %s\n' "$action"
+            else
+                printf 'CASE FAILED %s\n' "$action"
+            fi
             ;;
         smoke|cps2|cps4|cps8)
             [[ $role == generator ]]
@@ -144,7 +234,7 @@ while read -r -t 120 action; do
             ;;
         sessions)
             [[ $role == sbc ]]
-            ns python3 /tmp/luminor-25375d0-runtime/lab/rtpengine_ng.py list | python3 -c 'import json,sys; data=json.load(sys.stdin); assert data["result"] == "ok" and not data.get("limit_reached"); print("SESSIONS",len(data["calls"]))'
+            ns python3 "$run_dir/lab/rtpengine_ng.py" list | python3 -c 'import json,sys; data=json.load(sys.stdin); assert data["result"] == "ok" and not data.get("limit_reached"); print("SESSIONS",len(data["calls"]))'
             ;;
         finish)
             ns "$wg" show "$device" transfer | awk '{printf "WG bytes rx=%s tx=%s\n",$2,$3}'

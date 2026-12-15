@@ -1,12 +1,12 @@
 # Capacidade por máquina
 
-Medições de calibração reproduzidas constam em [Resultados preliminares](PERFORMANCE_RESULTS.md). As três máquinas continuam sem limites medidos pelo laboratório de capacidade.
+Os degraus exploratórios de Bridge Userspace chegaram a 25 diálogos simultâneos na Hostinger e 10 na Lightsail sob os critérios do executor. A tentativa de 50 na Hostinger conservou o patamar SIP, mas teve perda RTP antes da entrada observada do SBC. Os três limites de capacidade seguem pendentes. [Resultados e escopo](PERFORMANCE_RESULTS.md)
 
 | Modo | Ryzen 5950X | Hostinger 4 vCPUs | Lightsail 2 vCPUs |
 | --- | --- | --- | --- |
 | SIP Only | Pendente | Pendente | Pendente |
 | Bridge Kernel | Pendente | Pendente | Pendente |
-| Bridge Userspace | Pendente | Calibração no misto | Prova de uma chamada |
+| Bridge Userspace | Pendente | 25 simultâneas por 60 s, exploratório | 10 simultâneas por 30 s, exploratório |
 | Pass-through G.711 | Pendente | Pendente | Pendente |
 | Pass-through G.729 | Pendente | Pendente | Pendente |
 | Transcoding Standard | Pendente | Calibração PCMA ↔ G.729 no misto | Pendente |

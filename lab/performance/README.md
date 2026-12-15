@@ -53,3 +53,20 @@ PATH="$GERADOR/path:$PATH" python3 lab/inspect-routing-benchmark-native.py "$ROD
 ```
 
 Os adaptadores de entrada da análise ainda precisam integrar a instrumentação de cada modo e topologia. Use os resultados funcionais publicados em `evidence/` para conferir o formato resumido e a rastreabilidade das primeiras provas.
+
+## Rampa exploratória de concorrência
+
+Cada chamada permanece aberta além do aquecimento, da janela central e da drenagem. O executor comprova o patamar pela interseção dos intervalos ACK → BYE nas duas pernas SIP de cada PCAP. A abertura da coorte registra CAPS oferecidos e CPS estabelecidos por captura. O verificador PCMA acompanha sequências, conteúdo de áudio, lacunas e jitter de chegada nos quatro sentidos e compara os dois hosts por fluxo. O resumo Linux usa a janela SIP local em cada captura. CPU e memória do cgroup incluem o capturador e o amostrador.
+
+```bash
+python3 lab/performance/routed_calibration.py --sbc-host hostinger --sbc-runtime "$INDICE" \
+  --hold-calls 50 --caps 4 --window 60 --evidencias "$EVIDENCIAS"
+python3 lab/performance/hold_series.py --sbc-runtime "$INDICE" --degraus 10 25 50 \
+  --caps 4 --window 60 --evidencias "$SERIE_PRIVADA"
+```
+
+Use diretórios privados existentes para evidências. A série salva o checkpoint em `serie.json`, conserva tentativas e ignora degraus válidos após conferir o relatório e seu SHA-256. Para acrescentar uma tentativa a um degrau inválido use `--reexecutar-invalido` após diagnosticar o resultado. A série para na primeira invalidação. Uma falha de rede, de captura ou de evidência fica fora da estimativa de saturação.
+
+Para o controle invertido, execute `routed_calibration.py --sbc-host lightsail` com o índice próprio da Lightsail, `--hold-calls 10 --caps 2 --window 30`. A Hostinger permanece como âncora WireGuard e assume os dois endpoints. As duas máquinas mantêm suas travas próprias. As capturas completas ficam sob `/var/tmp/luminor-routed-<id>` em cada host. Cada unidade tem limite de 512 MiB por arquivo de captura, 275 MiB de memória e 310 segundos de execução. Reserve ao menos 1 GiB livre por host antes de cada rodada. O TShark usa um PCAP de SIP filtrado e as engines do SBC encerram após a verificação NG, antes da análise offline.
+
+Os degraus desta série têm duração de 30 ou 60 segundos, em Bridge Userspace com PCMA. A latência informada é INVITE → 200 observada no ponto de captura. O p99 interno e as repetições de 30 a 60 minutos continuam como critérios separados para a capacidade.

@@ -1,0 +1,230 @@
+"""Valide PCMA contínuo em PCAP local Linux RAW de uma topologia fixa da bancada."""
+import argparse
+from collections import defaultdict
+from dataclasses import dataclass
+from functools import lru_cache
+from hashlib import file_digest, sha256
+import ipaddress
+import json
+import math
+from pathlib import Path
+import struct
+
+
+ENDPOINTS = {last: ipaddress.IPv4Address(f"192.168.56.{last}").packed for last in (10, 20, 30)}
+LEGS = {
+    (ENDPOINTS[10], ENDPOINTS[20]): ("uac_sbc", (21000, 21199), (20000, 20399), 440),
+    (ENDPOINTS[30], ENDPOINTS[20]): ("uas_sbc", (22000, 22199), (20000, 20399), 880),
+    (ENDPOINTS[20], ENDPOINTS[10]): ("sbc_uac", (20000, 20399), (21000, 21199), 880),
+    (ENDPOINTS[20], ENDPOINTS[30]): ("sbc_uas", (20000, 20399), (22000, 22199), 440),
+}
+PCAP_FORMATS = {
+    b"\xd4\xc3\xb2\xa1": ("<", 1000), b"\xa1\xb2\xc3\xd4": (">", 1000),
+    b"\x4d\x3c\xb2\xa1": ("<", 1), b"\xa1\xb2\x3c\x4d": (">", 1),
+}
+
+
+def decode_alaw(encoded):
+    value = encoded ^ 0x55
+    nibble = (value & 15) << 4
+    segment = (value >> 4) & 7
+    magnitude = nibble + 8 if not segment else (nibble + 264) << (segment - 1)
+    return magnitude if value & 128 else -magnitude
+
+
+@lru_cache(maxsize=2)
+def tone_frames(frequency):
+    levels = [decode_alaw(code) for code in range(256)]
+    samples = bytes(min(range(256), key=lambda code: abs(levels[code] - sample))
+                    for sample in (4096 * math.sin(2 * math.pi * frequency * pos / 8000) for pos in range(800)))
+    return tuple(samples[start:start + 160] for start in range(0, 800, 160))
+
+
+def generate(seconds):
+    for endpoint, frequency in (("uac", 440), ("uas", 880)):
+        with Path(f"{endpoint}.alaw").open("xb") as out:
+            out.write(b"".join(tone_frames(frequency)) * (seconds * 10))
+
+
+def packets(stream):
+    header = stream.read(24)
+    if len(header) != 24 or header[:4] not in PCAP_FORMATS:
+        raise ValueError("captura não é PCAP clássico")
+    endian, multiplier = PCAP_FORMATS[header[:4]]
+    if struct.unpack_from(endian + "I", header, 20)[0] != 101:
+        raise ValueError("captura exige linktype RAW usado no WireGuard")
+    record = struct.Struct(endian + "IIII")
+    while fields := stream.read(record.size):
+        if len(fields) != record.size:
+            raise ValueError("cabeçalho de pacote truncado")
+        sec, fraction, saved, original = record.unpack(fields)
+        if saved != original or saved > 65535:
+            raise ValueError("pacote truncado na captura")
+        data = stream.read(saved)
+        if len(data) != saved:
+            raise ValueError("dados de pacote truncados")
+        yield sec * 1_000_000_000 + fraction * multiplier, data
+
+
+def routed_pcma(data):
+    if len(data) < 28 or data[0] >> 4 != 4 or data[9] != 17:
+        return
+    ip_len = (data[0] & 15) * 4
+    pair = (data[12:16], data[16:20])
+    if pair not in LEGS or len(data) != ip_len + 8 + 172:
+        return
+    sport, dport = struct.unpack_from("!HH", data, ip_len)
+    name, src, dst, hz = LEGS[pair]
+    if not src[0] <= sport <= src[1] or not dst[0] <= dport <= dst[1]:
+        return
+    rtp = ip_len + 8
+    if data[rtp] != 0x80 or data[rtp + 1] & 127 != 8:
+        return
+    seq, ts, ssrc = struct.unpack_from("!HII", data, rtp + 2)
+    return name, (sport, dport, ssrc), seq, ts, data[rtp + 12:], hz
+
+
+@dataclass
+class Stream:
+    seq: int
+    ts: int
+    phase: int
+    bits: int = 0
+    low: int = 0
+    high: int = 0
+    reordered: int = 0
+    duplicate: int = 0
+    wrong_payload: int = 0
+    wrong_timestamp: int = 0
+    invalid_offset: int = 0
+    in_window: int = 0
+    first_arrival_ns: int | None = None
+    last_arrival_ns: int | None = None
+    last_rtp_timestamp: int | None = None
+    max_arrival_gap_ns: int = 0
+    jitter_ns: float = 0.0
+    max_jitter_ns: float = 0.0
+
+    def add(self, seq, ts, payload, tones, arrival_ns, in_window):
+        offset = ((seq - self.seq + 32768) % 65536) - 32768
+        if not -16 <= offset <= 9000:
+            self.invalid_offset += 1
+            return
+        mask = 1 << (offset + 16)
+        if self.bits & mask:
+            self.duplicate += 1
+            return
+        self.bits |= mask
+        self.reordered += offset < self.high
+        self.low = min(self.low, offset)
+        self.high = max(self.high, offset)
+        self.wrong_timestamp += ((ts - self.ts) % (1 << 32)) != (160 * offset) % (1 << 32)
+        self.wrong_payload += payload != tones[(self.phase + offset) % 5]
+        if in_window:
+            self.in_window += 1
+            if self.last_arrival_ns is None:
+                self.first_arrival_ns = arrival_ns
+            else:
+                gap = arrival_ns - self.last_arrival_ns
+                step = ((ts - self.last_rtp_timestamp + (1 << 31)) % (1 << 32)) - (1 << 31)
+                difference = abs(gap - step * 125_000)
+                self.jitter_ns += (difference - self.jitter_ns) / 16
+                self.max_jitter_ns = max(self.max_jitter_ns, self.jitter_ns)
+                self.max_arrival_gap_ns = max(self.max_arrival_gap_ns, gap)
+            self.last_arrival_ns = arrival_ns
+            self.last_rtp_timestamp = ts
+
+    def fingerprint(self, flow):
+        return (flow, ((self.seq + self.low) % 65536), ((self.ts + 160 * self.low) % (1 << 32)),
+                hex(self.bits >> (self.low + 16)))
+
+
+def inspect(path, calls, seconds, window=None):
+    groups = defaultdict(dict)
+    tones = {hz: tone_frames(hz) for hz in (440, 880)}
+    expected = seconds * 50
+    with path.open("rb") as capture:
+        for clock, raw in packets(capture):
+            media = routed_pcma(raw)
+            if media is None:
+                continue
+            name, flow, seq, ts, payload, hz = media
+            streams = groups[name]
+            if flow not in streams:
+                if len(streams) >= calls * 2:
+                    raise ValueError(f"quantidade inesperada de fluxos {name}")
+                streams[flow] = Stream(seq, ts, tones[hz].index(payload) if payload in tones[hz] else 0)
+            streams[flow].add(seq, ts, payload, tones[hz], clock, window is None or window[0] <= clock < window[1])
+        capture.seek(0)
+        digest = file_digest(capture, "sha256").hexdigest()
+    result = {"pcap_sha256": digest, "expected_frames_per_flow": expected, "legs": {}}
+    valid = True
+    for name, *_ in LEGS.values():
+        streams = groups[name]
+        values = list(streams.values())
+        sizes = [s.bits.bit_count() for s in values]
+        params = {
+            "flows": len(values), "frames": sum(sizes),
+            "min_frames_per_flow": min(sizes, default=0),
+            "max_frames_per_flow": max(sizes, default=0),
+            "reordered": sum(s.reordered for s in values),
+            "duplicates": sum(s.duplicate for s in values),
+            "payload_errors": sum(s.wrong_payload for s in values),
+            "cadence_errors": sum(s.wrong_timestamp for s in values),
+            "offset_errors": sum(s.invalid_offset for s in values),
+            "max_arrival_gap_ms": max((s.max_arrival_gap_ns for s in values), default=0) / 1_000_000,
+            "max_jitter_ms": max((s.max_jitter_ns for s in values), default=0) / 1_000_000,
+            "sequence_gaps": sum(s.high - s.low + 1 - s.bits.bit_count() for s in values),
+            "sequence_sha256": sha256(json.dumps(sorted(s.fingerprint(key) for key, s in streams.items()))
+                                     .encode("ascii")).hexdigest(),
+        }
+        if window is not None:
+            params["window_frames"] = sum(s.in_window for s in values)
+            params["window_min_frames_per_flow"] = min((s.in_window for s in values), default=0)
+            window_frames = (window[1] - window[0]) // 20_000_000
+            # O relógio de chegada pode deslocar uma borda em até duas amostras.
+            arrival_limits_ns = 250_000_000
+            params["window_boundary_gap_ms"] = max(
+                (max((s.first_arrival_ns or window[1]) - window[0], window[1] - (s.last_arrival_ns or window[0]))
+                 for s in values), default=window[1] - window[0]) / 1_000_000
+            params["window_continuous"] = (
+                params["window_min_frames_per_flow"] >= window_frames - 2
+                and params["window_boundary_gap_ms"] <= arrival_limits_ns / 1_000_000
+                and params["max_arrival_gap_ms"] <= arrival_limits_ns / 1_000_000
+            )
+            valid &= params["window_continuous"]
+        valid &= len(values) == calls and all(count == expected for count in sizes) and not any(
+            params[key] for key in ("duplicates", "payload_errors", "cadence_errors", "offset_errors", "sequence_gaps"))
+        result["legs"][name] = params
+    result["valid"] = bool(valid)
+    return result
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    actions = parser.add_subparsers(dest="action", required=True)
+    gen = actions.add_parser("generate")
+    gen.add_argument("seconds", type=int)
+    check = actions.add_parser("inspect")
+    check.add_argument("capture", type=Path)
+    check.add_argument("--calls", type=int, required=True)
+    check.add_argument("--seconds", type=int, required=True)
+    check.add_argument("--sip", type=Path)
+    args = parser.parse_args()
+    if not 2 <= args.seconds <= 150:
+        parser.error("duração fora da faixa de 2 a 150 s")
+    if args.action == "generate":
+        generate(args.seconds)
+        return 0
+    if not 1 <= args.calls <= 100:
+        parser.error("quantidade de chamadas fora da faixa de 1 a 100")
+    window = None
+    if args.sip:
+        info = json.loads(args.sip.read_text(encoding="utf-8"))
+        window = info["window_start_ns"], info["window_end_ns"]
+    print(json.dumps(inspect(args.capture, args.calls, args.seconds, window), indent=2))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

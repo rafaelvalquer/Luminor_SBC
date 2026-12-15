@@ -15,6 +15,8 @@ sha256sum -c - <<EOF >&2
 EOF
 fi
 export LD_LIBRARY_PATH="$runtime/lib:$runtime/modules" PYTHONDONTWRITEBYTECODE=1
+port_max=20199
+[[ ${2:-pilot} != hold ]] || port_max=20399
 media=
 signaling=
 idle=
@@ -30,10 +32,10 @@ trap 'exit 0' TERM INT
 "$runtime/bin/opensips" -C -f "$runtime/opensips-example.cfg" > sip-parse.log 2>&1
 "$runtime/bin/rtpengine" --config-file=none --table=-1 --foreground --log-stderr \
     --interface=192.168.56.20 --listen-ng=127.0.0.1:2223 \
-    --port-min=20000 --port-max=20199 --delete-delay=0 \
+    --port-min=20000 --port-max="$port_max" --delete-delay=0 \
     --offer-timeout=15 --silent-timeout=15 --timeout=15 > media.log 2>&1 &
 media=$!
-python3 "$runtime/lab/rtpengine_ng.py" --wait 5 ping > ng-ready.json
+python3 "$PWD/lab/rtpengine_ng.py" --wait 5 ping > ng-ready.json
 "$runtime/bin/opensips" -F -P "$PWD/opensips.pid" -f "$runtime/opensips-example.cfg" > sip.log 2>&1 &
 signaling=$!
 for ((n=0; n<40; n++)); do
@@ -41,7 +43,7 @@ for ((n=0; n<40; n++)); do
     if ss -H -lun 'sport = :5060' | grep -Fq '192.168.56.20:5060'; then
         printf 'READY SBC\n'
         if [[ ${1:-} == routed ]]; then
-            sleep 220 & idle=$!
+            sleep 320 & idle=$!
             wait "$idle"
             exit 0
         fi
