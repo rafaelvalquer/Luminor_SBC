@@ -18,6 +18,10 @@ ssh -t luminor-sbc-lab 'sudo cat -- /etc/luminor/sbc/alpha/initial-admin-passwor
 
 ## Atualização a partir de uma revisão integrada
 
+Em hosts com o OpenSIPS pareado, aplique a atualização de pacotes e do Alpha de forma serial sob a fila exclusiva. O instalador verifica os pacotes e a configuração de referência antes de iniciar o PostgreSQL ou trocar a release do console. As duas releases do Alpha usam o launcher Debian no Node Agent. Após reverter os pacotes para o OpenSIPS legado, execute novamente o instalador atualizado com o bundle selecionado para restaurar a projeção legada. [Upgrade e rollback dos pacotes Debian](config-deb.md#variante-com-drenagem-ordenada-do-journal-de-mídia)
+
+Em contêiner Debian offline, os controles de erro fatal no dpkg, módulo ilegível ao Node Agent, launcher alterado, arquivos do par ausentes e downgrade parcial retornaram código 69 antes de iniciar a preparação do PostgreSQL. O caminho íntegro verificou o exemplo do pacote sem privilégios. Os controles com a distribuição legada restaurada e sem engines instaladas chegaram à etapa de PostgreSQL. Evidências em .worktrees/p7-ordered-media-shutdown-20261215-124710/alpha-paired-preflight.VCbfAtaA/.
+
 Use PowerShell 7, Git, Docker Desktop com contêineres Linux, Node.js 22 e npm 10. A compilação usa o lockfile do frontend, Go 1.26.12 e Goose 3.30.2. Escolha um diretório de saída novo para cada build. O empacotador lê os arquivos diretamente do commit indicado, de forma que alterações locais não entrem na publicação.
 
 ```powershell
@@ -83,6 +87,14 @@ flock -n "$HOME/luminor-lab/aws-suite.lock" sudo -n python3 ./verify-alpha-conso
 ```
 
 Para verificar a comparação sem criar um rascunho, execute `verify-alpha-console.py --comparison-only` sob a mesma trava. Esse modo usa duas revisões com artefatos distintos na primeira página do histórico.
+
+### Coexistência com o OpenSIPS pareado
+
+Em 15/12/2026, o guest Debian 13 sem placa de rede iniciou as engines pareadas antes do Alpha. A revisão de2ec9e passou HTTP, login/logout, inventário de rede, validação de revisão pelo Node Agent e simulador. O ensaio recusou deliberadamente a API depois que o instalador selecionou 85e3575. O instalador restaurou de2ec9e e o mesmo banco, com a revisão e as credenciais preservadas. Removido o controle de falha, a repetição promoveu 85e3575 e gravou uma segunda revisão. As duas releases tinham as mesmas 15 migrações. As três fases mantiveram o inode do launcher Debian no namespace do Node Agent e o compilador do bundle selecionado. Os PIDs das engines, os perfis e a rede conferiram. A chamada final levou 200 pacotes PCMA por ponta, com tons de 440 e 880 Hz e zero sessões RTPengine residuais.
+
+O primeiro ensaio em QEMU teve HTTP 000 porque a unidade da API não recebeu a credencial PostgreSQL pelo LoadCredential. A repetição usou um drop-in exclusivo do guest que entregou os arquivos de configuração a um diretório 0700 do UID peer da API. A prova em systemd preservou PostgreSQL, API, Node Agent e engines reais. Em controle separado na Lightsail, a unidade transitória recebeu a credencial fictícia nativamente em namespace isolado. Rotas, listeners e PIDs monitorados conferiram e o Alpha respondeu HTTP 200. Evidências remotas em /home/admin/luminor-lab/p7-alpha-credential.Z2oUsyZu.
+
+A prova QEMU está em .worktrees/p7-alpha-paired-runtime-credentials-proof/evidence/result/. SHA-256 do status 9a3645e7e6935833773b97e889f1f693fac7c0f854b3c93fe87d9ac5df418867, PCAP bac413e86635e31f15d2873e6fbaa75190b0628467ae991e577e24e6420f2df9 e launcher Debian 9dbfd8faf49d3b5d79ee75ada2de772a9cecbfa06054f2610ca145ea04681549. A execução inicial fica em .worktrees/p7-alpha-paired-runtime-proof/evidence/result/. A revisão independente cobriu a seleção do launcher, os caminhos legados e os negativos do preflight. A implantação da engine pareada na Lightsail e a ativação persistente do journal permanecem pendentes.
 
 ## Release com comparação de revisões
 

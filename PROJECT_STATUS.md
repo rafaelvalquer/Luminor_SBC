@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Alpha com o launcher do pacote OpenSIPS pareado
+
+O instalador passou a validar o par sem privilégios antes de alterar o Alpha. Num guest Debian 13 offline, uma falha induzida após selecionar a release candidata restaurou o Alpha anterior. A repetição promoveu a candidata. As três fases usaram o launcher Debian no namespace do Node Agent, validaram login, logout, rede, revisões e simulador, e mantiveram os PIDs e os perfis das engines. A chamada final confirmou mídia nos dois sentidos e zero sessões RTPengine residuais. O guest exigiu entrega de credenciais própria do teste. A Lightsail confirmou a entrega nativa em unidade transitória e o Alpha respondeu HTTP 200. A promoção do par na Lightsail, a ativação persistente do journal e a capacidade QG7 continuam pendentes. [Evidências do rollback e da validação](docs/installation/lightsail-alpha.md#coexistência-com-o-opensips-pareado)
+
 ## Core e módulos OpenSIPS pareados no pacote Debian
 
 O pacote pareado fixa os seis hashes no pacote de configuração. Em Debian 13 amd64 sob QEMU, a sequência legado → par → legado comprovou a seleção do executável e os cinco módulos reais sob systemd. Cada fase completou uma chamada PCMA com 200 pacotes por ponta, tons conferidos e zero sessões RTPengine residuais. Sem os arquivos do par, o preflight retornou 69 e o systemd recusou a ativação. O rollback preservou os perfis e o binário oficial. O APT recusou o upgrade parcial e aceitou o upgrade e rollback dos dois pacotes juntos. O contêiner offline também confirmou a coleta HTTP com Flatstore e Prometheus oficiais. A ativação persistente do journal na Lightsail, o rollout conjunto com o Alpha e o QG7 de capacidade continuam pendentes. [Evidência dos pacotes e do rollback](docs/installation/config-deb.md#evidência-de-upgrade-e-rollback-do-par)

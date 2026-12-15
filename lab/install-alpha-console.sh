@@ -30,6 +30,42 @@ done
 test -d "$source/migrations"
 test -z "$(find "$source" ! -type d ! -type f -print -quit)"
 
+launcher=/usr/lib/luminor/sbc/opensips-runtime.sh
+engine_dir=/usr/lib/luminor/sbc/opensips
+launcher_manifest=/usr/lib/luminor/sbc/opensips-runtime-v1.sha256
+package_query_status=0
+package_info=$(dpkg-query -W -f='${db:Status-Status}\t${X-Luminor-OpenSIPS-Runtime}\n' \
+    luminor-sbc-opensips-modules 2>/dev/null) || package_query_status=$?
+if (( package_query_status > 1 )); then
+    echo 'Não foi possível consultar os pacotes OpenSIPS instalados.' >&2
+    exit 69
+fi
+IFS=$'\t' read -r modules_status runtime_kind <<<"$package_info"
+paired_runtime=0
+if [[ -n $runtime_kind || -e $launcher_manifest || -L $launcher_manifest ||
+      -e $engine_dir/runtime-sha256.txt || -L $engine_dir/runtime-sha256.txt ||
+      -e $engine_dir/opensips || -L $engine_dir/opensips ]] ||
+   grep -Fqx 'paired_release=1' "$launcher" 2>/dev/null; then
+    if [[ $modules_status != installed || $runtime_kind != ordered-media-shutdown-v1 ||
+          $(dpkg-query -W -f='${db:Status-Status}' luminor-sbc-config 2>/dev/null) != installed ||
+          ! -f $launcher || -L $launcher || $(stat -c '%u:%g:%a' -- "$launcher") != 0:0:755 ]] ||
+       ! grep -Fqx 'paired_release=1' "$launcher"; then
+        echo 'Conclua a instalação conjunta dos pacotes OpenSIPS e configuração antes de atualizar o Alpha.' >&2
+        exit 69
+    fi
+    if ! launcher_digest=$(dpkg-query --control-show luminor-sbc-config md5sums |
+        awk -v path="${launcher#/}" '$2 == path { print $1 }') ||
+       [[ ! $launcher_digest =~ ^[0-9a-f]{32}$ ]] ||
+       ! printf '%s  %s\n' "$launcher_digest" "$launcher" | md5sum --check --strict --status; then
+        echo 'O launcher OpenSIPS instalado diverge do pacote de configuração.' >&2
+        exit 69
+    fi
+    validator_user=nobody
+    if id luminor-agent >/dev/null 2>&1; then validator_user=luminor-agent; fi
+    runuser -u "$validator_user" -- "$launcher" --check /usr/share/luminor/sbc/examples/opensips.cfg
+    paired_runtime=1
+fi
+
 if ! command -v pg_lsclusters >/dev/null || [[ ! -d /etc/postgresql/17/main ]]; then
     apt-get update
     DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends postgresql-17 postgresql-client-17
@@ -205,8 +241,11 @@ ExecStart=
 ExecStart=/opt/luminor/sbc/alpha/current/bin/luminor-node-agent
 Environment=GOMAXPROCS=2 GOMEMLIMIT=48MiB
 BindReadOnlyPaths=/opt/luminor/sbc/alpha/current/opensips:/opt/luminor/sbc/lib/opensips
-BindReadOnlyPaths=-/opt/luminor/sbc/alpha/current/opensips/opensips-runtime.sh:/usr/lib/luminor/sbc/opensips-runtime.sh
 UNIT
+if (( ! paired_runtime )); then
+    printf 'BindReadOnlyPaths=-/opt/luminor/sbc/alpha/current/opensips/opensips-runtime.sh:%s\n' "$launcher" \
+        >>"/etc/systemd/system/$agent.d/alpha.conf"
+fi
 
 cat >/etc/systemd/system/"$api.d"/alpha.conf <<'UNIT'
 [Unit]
