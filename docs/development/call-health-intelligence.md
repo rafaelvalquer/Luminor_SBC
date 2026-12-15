@@ -513,7 +513,7 @@ Compile `./apps/cdr-spool` para Linux amd64 com o Go fixado pelo projeto. No con
 
 O relatório separa latências SIP, CPU da sinalização, bytes de journal, CPU do spool, delta de WAL do cluster e tempo de drenagem residual. Este último inclui polling e consulta ao banco após a verificação NG. A comparação SQL valida os marcos comerciais e seus códigos SIP, as chaves das tentativas e as chaves, causas e códigos das recusas. Ela verifica a projeção resultante das duas fontes do coletor. A contagem de datagramas originais permanece indisponível nesse modo.
 
-A execução local partiu de `73f62b9`, com OpenSIPS 3.6.10, módulos do pacote `0.1.0-lab-context-clear`, RTPengine em userspace e PostgreSQL 17.12. A sinalização, a mídia, o spool e o gerador local compartilharam as CPUs 2 e 4. O banco usou a CPU 6 e um volume descartável. A matriz usou overlayfs e 128 MiB de SHM. Houve áudio PCMA bidirecional no aquecimento dos 18 blocos e o RTPengine terminou cada bloco sem sessões. A medição completou 3.600 chamadas e 3.600 recusas, além do aquecimento.
+A execução local partiu de `73f62b9`, com OpenSIPS 3.6.10, módulos do pacote `0.1.0-lab-context-clear`, RTPengine em userspace e PostgreSQL 17.12. A sinalização, a mídia, o spool e o gerador local compartilharam as CPUs 2 e 4. O banco usou a CPU 6 e um volume descartável. A verificação posterior do Docker confirmou que o SBC do ensaio de estabilidade de 72 horas ocupava simultaneamente a faixa 0–7. O cgroup do benchmark pode registrar zero throttling mesmo com essa concorrência por CPU. A matriz usou overlayfs e 128 MiB de SHM. Houve áudio PCMA bidirecional no aquecimento dos 18 blocos e o RTPengine terminou cada bloco sem sessões. A medição completou 3.600 chamadas e 3.600 recusas, além do aquecimento.
 
 | Modo | p95 de estabelecimento / recusa (ms) | CPU da sinalização / spool (s) | Mediana de drenagem residual (s) | WAL observado (bytes) | CDRs / sessões / tentativas / recusas no banco |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -523,6 +523,16 @@ A execução local partiu de `73f62b9`, com OpenSIPS 3.6.10, módulos do pacote 
 
 A mediana do delta pareado do p95 de estabelecimento foi +342 µs ao acrescentar `r1` e −212 µs ao acrescentar `a1`. Os deltas descrevem esta execução serial e precisam ser repetidos antes de atribuir efeito ao Trace. A CPU do spool inclui a drenagem. O WAL é o delta global do cluster isolado durante cada bloco. O cgroup do contêiner das engines registrou zero throttling durante as janelas SIP. Todos os cursores aplicáveis atingiram o EOF, as filas drenaram e a projeção SQL conferiu com os journals.
 
+A repetição em `78e6dd6` usou exatamente os mesmos binários e mais 18 blocos de 200 chamadas e recusas. As engines, o spool e o gerador usaram as CPUs 20 e 22. O PostgreSQL usou a CPU 24. A topologia do Docker confirmou núcleos distintos entre essas CPUs e as faixas 0–7 e 8–11 usadas pelo ensaio de 72 horas. Os demais serviços do host e o armazenamento continuaram compartilhados. Os mesmos totais SQL e as verificações de identidade, áudio, drenagem e limpeza NG passaram novamente, com zero throttling observado no cgroup do contêiner das engines.
+
+| Modo na repetição | p95 de estabelecimento / recusa (ms) | CPU da sinalização / spool (s) | Mediana de drenagem residual (s) | WAL observado (bytes) |
+| --- | ---: | ---: | ---: | ---: |
+| Só CDR | 2,048 / 0,413 | 1,75 / 8,22 | 8,28 | 9.460.360 |
+| CDR e `r1` | 2,269 / 0,456 | 1,83 / 9,20 | 8,06 | 10.538.744 |
+| CDR, `r1` e `a1` | 2,309 / 0,458 | 1,87 / 10,58 | 8,26 | 11.613.032 |
+
+Na repetição, os deltas pareados medianos do p95 foram +120 µs com `r1` e +280 µs com `a1`. A mudança de sinal entre execuções ao acrescentar `a1` impede uma conclusão sobre a magnitude desse efeito. A drenagem residual das duas execuções ficou entre 7,84 e 8,28 s nas medianas por modo.
+
 Os JSONs estão em `.worktrees/routing-qg7/`. A fumaça de 180 chamadas e 180 recusas passou antes da inclusão da comparação de identidades. A matriz final passou com essa comparação e com prontidão do spool confirmada pelo descritor de admissão. A regressão do modo anterior confirmou 400 datagramas em 80 chamadas, com 80 recusas. Os sete testes Python do compilador de rotas passaram.
 
 | Relatório | SHA-256 |
@@ -530,6 +540,7 @@ Os JSONs estão em `.worktrees/routing-qg7/`. A fumaça de 180 chamadas e 180 re
 | `cost-matrix-collector-smoke/result.json` | `72f161eb9709c4703eba6bf8539c42b2d8a0a2a3df6745fd87fe394c7946ac6f` |
 | `cost-matrix-collector-v1/result.json` | `b13bf3f2e0d8b0f8ed351edbd4456740c65c98f8b4da10c75f05b0f1e7ea0f83` |
 | `cost-matrix-collector-v1/result-legacy.json` | `5eb949af534c1ffe6d91eca2818af58d5abc90b1d868570eeaacc7ec0dc1e3c8` |
+| `cost-matrix-collector-v2/result.json` | `99f50301b47d046e569057da8982a29e16997d276012edc4a0e6249298c40531` |
 
 Para o QG7, a campanha seguinte precisa usar carga concorrente com gerador independente, em bancada dedicada e com armazenamento persistente. A matriz serial isola `r1` e `a1`. A comparação completa deve exercitar os perfis Essential, Standard e Diagnostic com os cenários de bridge, pass-through e transcoding e verificar as metas de capacidade de cada perfil aplicável.
 
