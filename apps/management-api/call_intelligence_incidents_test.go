@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"slices"
 	"testing"
 	"time"
@@ -32,7 +33,10 @@ func TestCallIncidentsRespectNodeComponentAndPhaseBoundaries(t *testing.T) {
 			incident("actual-media-window", system.MediaUnit, 30, 42),
 			incident("unknown-variant", system.RC2OptimizedUnit, 10, 45),
 		}}
-	ops.Incidents[5].ObservedIntervals = []system.HealthIncidentInterval{{From: at(30), Through: at(42)}}
+	ops.Incidents[1].ObservedIntervals = []system.HealthIncidentInterval{{From: at(11), Through: at(15)}}
+	ops.Incidents[5].ObservedIntervals = []system.HealthIncidentInterval{
+		{From: at(30), Through: at(34)}, {From: at(34), Through: at(42)},
+	}
 	other := correlateCallIncidents("node-b", windows, ops)
 	if other.Status != "no_health_coverage" || len(other.Matches) != 0 {
 		t.Fatalf("reported evidence from another node: %+v", other)
@@ -43,7 +47,17 @@ func TestCallIncidentsRespectNodeComponentAndPhaseBoundaries(t *testing.T) {
 	}
 	want := map[string][]string{"initial": {"setup"}, "answer": {"media"}, "end": {"termination"},
 		"before-media": {"setup"}, "actual-media-window": {"media", "termination"}}
+	wantPoints := map[string][]int64{
+		"initial":             {at(10).UnixMicro(), at(11).UnixMicro(), at(15).UnixMicro(), at(19).UnixMicro()},
+		"answer":              {at(20).UnixMicro()},
+		"end":                 {at(40).UnixMicro()},
+		"before-media":        {at(10).UnixMicro(), at(19).UnixMicro()},
+		"actual-media-window": {at(30).UnixMicro(), at(34).UnixMicro()},
+	}
 	for _, match := range got.Matches {
+		if !slices.Equal(match.ObservedPointsUS, wantPoints[match.Incident.ID]) {
+			t.Fatalf("unexpected points for %s: %v", match.Incident.ID, match.ObservedPointsUS)
+		}
 		if !slices.Equal(match.Phases, want[match.Incident.ID]) {
 			t.Fatalf("unexpected phases for %s: %v", match.Incident.ID, match.Phases)
 		}
@@ -78,6 +92,18 @@ func TestCallIncidentMatchRequiresObservedEvidenceInsidePhase(t *testing.T) {
 	got := correlateCallIncidents("node-a", windows, ops)
 	if len(got.Matches) != 1 || !slices.Equal(got.Matches[0].Phases, []string{"media"}) {
 		t.Fatalf("missed the retained evidence: %+v", got)
+	}
+	if !slices.Equal(got.Matches[0].ObservedPointsUS, []int64{at(21).UnixMicro()}) {
+		t.Fatalf("included a point outside the phase: %+v", got.Matches[0])
+	}
+	ops.Incidents[0].ObservedIntervals = []system.HealthIncidentInterval{{From: at(19), Through: at(31)}}
+	intervalOnly := correlateCallIncidents("node-a", windows, ops)
+	if len(intervalOnly.Matches) != 1 || !slices.Equal(intervalOnly.Matches[0].Phases, []string{"media"}) {
+		t.Fatalf("lost the interval-only coincidence: %+v", intervalOnly)
+	}
+	points, err := json.Marshal(intervalOnly.Matches[0].ObservedPointsUS)
+	if err != nil || string(points) != "[]" {
+		t.Fatalf("fabricated a point or returned a null array: %s (%v)", points, err)
 	}
 	ops.Incidents[0].ObservedIntervals = nil
 	legacy := correlateCallIncidents("node-a", windows, ops)

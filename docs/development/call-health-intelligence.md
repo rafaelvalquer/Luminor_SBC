@@ -946,6 +946,20 @@ O filtro classifica respostas SIP 5xx e 6xx como erro, 4xx como aviso e usa avis
 
 Atividade A de engenharia convencional na camada administrativa. A revisão independente verificou identidade, autorização, ordem, falha parcial e filtros. A build Vite com TypeScript e a suíte Playwright com Management API simulada aprovaram 16 testes no perfil padrão e 32 com VITE_ROUTING_V2=1 e VITE_ROUTING_V2_DEPLOY=1, em Windows com Node 22.17. A regressão verificou o 503 do Routing Trace, a troca de página, o aviso de interrupção, o failover 503 → 200 e o reaproveitamento da resposta. O ensaio SIP Ladder com API e PostgreSQL reais ficou fora do recorte local. A linha do tempo ainda depende de eventos nativos de mídia, quotas, transcoding e sistema para cobrir essas categorias.
 
+### Incidentes do nó na linha do tempo
+
+A consulta de coincidências mantém os escopos siptrace:read e system:read. Cada coincidência inclui observed_points_us, com pontos ordenados e únicos em microssegundos. A API usa o início, a última ocorrência e as extremidades dos trechos observados quando o ponto pertence a uma janela e unidade elegíveis. Uma coincidência sustentada apenas por intervalo conserva as fases no painel e devolve uma lista vazia de pontos. A API preserva a distinção entre o componente de sinalização associado ao CDR e a engine de mídia do nó.
+
+O console solicita esse histórico ao abrir as possíveis relações. O filtro Sistema usa os pontos compartilhados com o painel. A tela identifica a coincidência temporal, o componente, a severidade do incidente e seu motivo de abertura. Em falha ou recusa da consulta, os dados CDR e Routing Trace continuam consultáveis. O Playwright verificou ordenação, filtros, paginação, ausência de pontos para coincidência só por intervalo e respostas 503 e 403 com API de incidentes simulada. A suíte aprovou 33 testes com a prova nativa de failover e deixou fora o cenário separado do SIP Ladder ao vivo.
+
+No Debian 13 isolado, a chamada real de failover produziu os marcos usados para posicionar um checkpoint controlado de saúde com um par de pontos, uma coincidência apenas por intervalo e um envelope com lacuna. O Node Agent leu o checkpoint e a Management API consultou o CDR do PostgreSQL. O incidente de mídia retornou os pontos de atendimento e encerramento, o de sinalização por intervalo retornou lista vazia e o incidente com lacuna ficou fora. Os controles reais retornaram 401, 403 e 404. A retirada de system:read do operador preservou a leitura do CDR e recusou os incidentes. A revisão independente conferiu fronteiras, deduplicação, permissões e a rotulagem da severidade. Passaram go vet e go test -race do pacote da Management API em Linux offline.
+
+| Evidência local em .worktrees/p7-incidents-timeline-20261215-103111/ | SHA-256 |
+| --- | --- |
+| incident-response.json | 5eccd1eb7968a4fb58c08e20135af5907e9b9fc27096f16cefa5b4be2fe85b08 |
+| incident-controls.log | bbec8045d8a8be63c1c930756af77393cce90bd1f3e2e3730b5b95d04322dd3a |
+| playwright.log | 0a66d47348b949819796f9940720d1495e11f62c08ad4f06eb33d855236db781 |
+
 ### Linha do tempo com SIP e PostgreSQL reais
 
 A fixture Debian 13 usou só a interface loopback. O OpenSIPS recebeu 503 do primeiro destino, 200 do segundo e 200 para o BYE. A comparação independente encontrou 14 mensagens SIP e 13 HEP, com diferença de um 100 Trying automático. O verificador confirmou zero sessões no RTPengine após a chamada. A leitura dos journals produzidos pela sinalização projetou sete eventos CDR e duas decisões no PostgreSQL 17. Os dois endpoints autenticados retornaram 401 para acesso anônimo, 403 para viewer, 404 para identidade divergente e 200 para operador.

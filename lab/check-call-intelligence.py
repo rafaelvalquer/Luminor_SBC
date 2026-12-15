@@ -153,6 +153,7 @@ def check_incidents(work, output, key, overview, operator, viewer):
     assert result["matches"][0]["incident"]["id"] == matching["id"]
     assert result["matches"][0]["phases"] == ["setup", "media", "termination"]
     assert result["matches"][0]["component_basis"] == "node_media_window"
+    assert result["matches"][0]["observed_points_us"] == [overview["answered_us"], overview["ended_us"]]
     (output / "call-incidents.json").write_text(json.dumps(result, indent=2) + "\n")
 
     def edit_permission(sql):

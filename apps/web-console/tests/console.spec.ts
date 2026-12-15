@@ -176,11 +176,17 @@ test("Call Intelligence consulta os marcos sem depender de uma captura SIP", asy
     expect(Object.fromEntries(new URL(route.request().url()).searchParams)).toEqual(identity);
     incidentRequests++;
     if (incidentRequests === 1) return route.fulfill({ status: 503, json: { error: "Histórico de incidentes indisponível." } });
+    if (incidentRequests === 3) return route.fulfill({ status: 403, json: { error: "forbidden" } });
     const observed = new Date(started / 1000).toISOString();
     return route.fulfill({ json: { status: "available", partial: true, matches: [{
       incident: { id: "a".repeat(32), unit: "luminor-sbc-media.service", severity: "critical",
         started_at: observed, last_occurrence_at: observed, reason: "ng_probe_failed" },
       phases: ["setup"], component_basis: "node_media_window",
+      observed_points_us: [started + 300000, started + 400000],
+    }, {
+      incident: { id: "b".repeat(32), unit: "luminor-sbc-signaling.service", severity: "warning",
+        started_at: observed, last_occurrence_at: observed, reason: "sip_metrics_probe_failed" },
+      phases: ["setup"], component_basis: "cdr_signaling", observed_points_us: [],
     }] } });
   } });
   await page.goto("/");
@@ -233,6 +239,9 @@ test("Call Intelligence consulta os marcos sem depender de uma captura SIP", asy
     .toContainText("192.0.2.30:5060");
   expect(routingRequests).toBe(2);
   expect(incidentRequests).toBe(0);
+  await timeline.getByLabel("Categoria").selectOption("Sistema");
+  await expect(timeline.getByText(/Use “Consultar possíveis relações”/)).toBeVisible();
+  await timeline.getByLabel("Categoria").selectOption("");
   await page.getByRole("button", { name: "Consultar possíveis relações" }).click();
   await expect(page.getByRole("region", { name: "Incidentes no período da chamada" }).getByRole("alert"))
     .toContainText("O serviço solicitado está indisponível.");
@@ -241,6 +250,30 @@ test("Call Intelligence consulta os marcos sem depender de uma captura SIP", asy
   await page.getByRole("button", { name: "Consultar possíveis relações" }).click();
   await expect(page.getByRole("table", { name: "Possíveis relações temporais" })).toContainText("RTPengine");
   await expect(page.getByText("Engine de mídia do nó, com participação na chamada ainda por confirmar.")).toBeVisible();
+  await timeline.getByLabel("Severidade").selectOption("");
+  await expect(events.getByRole("row")).toHaveCount(8);
+  await expect(events.getByRole("row").nth(3)).toContainText("Coincidência temporal");
+  await expect(events.getByRole("row").nth(4)).toContainText("Coincidência temporal");
+  await expect(events.getByRole("row").nth(5)).toContainText("200");
+  await timeline.getByLabel("Categoria").selectOption("Sistema");
+  await expect(events.getByRole("row")).toHaveCount(3);
+  await expect(events).toContainText("RTPengine do nó");
+  await expect(events).toContainText("Abertura do incidente");
+  await expect(events).toContainText("Erro (incidente)");
+  await expect(events).not.toContainText("OpenSIPS");
+  await expect(timeline.getByText(/apenas no painel de incidentes/)).toBeVisible();
+  await timeline.getByLabel("Severidade").selectOption("Erro");
+  await expect(events.getByRole("row")).toHaveCount(3);
+  await page.getByRole("button", { name: "Próxima", exact: true }).click();
+  await expect(events.getByRole("row")).toHaveCount(3);
+  expect(incidentRequests).toBe(2);
+  await page.getByRole("button", { name: "Ocultar incidentes" }).click();
+  await expect(timeline.getByRole("table")).toHaveCount(0);
+  await page.getByRole("button", { name: "Consultar possíveis relações" }).click();
+  await expect(page.getByRole("region", { name: "Incidentes no período da chamada" }).getByRole("alert"))
+    .toContainText("Seu papel não tem permissão");
+  await expect(timeline.getByText(/Consulte a situação do histórico/)).toBeVisible();
+  await expect(timeline.getByRole("table")).toHaveCount(0);
 });
 
 

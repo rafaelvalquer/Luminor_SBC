@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"slices"
 	"sort"
 	"time"
 
@@ -13,9 +14,10 @@ import (
 )
 
 type callIncidentMatch struct {
-	Incident       system.HealthIncident `json:"incident"`
-	Phases         []string              `json:"phases"`
-	ComponentBasis string                `json:"component_basis"`
+	Incident         system.HealthIncident `json:"incident"`
+	Phases           []string              `json:"phases"`
+	ComponentBasis   string                `json:"component_basis"`
+	ObservedPointsUS []int64               `json:"observed_points_us"`
 }
 
 type callIncidentReport struct {
@@ -170,6 +172,7 @@ func correlateCallIncidents(node string, windows []callIncidentWindow, operation
 			}
 		}
 		if len(match.Phases) > 0 {
+			match.ObservedPointsUS = incidentObservedPointsUS(incident, windows)
 			result.Matches = append(result.Matches, match)
 		}
 	}
@@ -177,6 +180,28 @@ func correlateCallIncidents(node string, windows []callIncidentWindow, operation
 		return result.Matches[i].Incident.StartedAt.After(result.Matches[j].Incident.StartedAt)
 	})
 	return result
+}
+
+func incidentObservedPointsUS(incident system.HealthIncident, windows []callIncidentWindow) []int64 {
+	points := make([]int64, 0, 2+2*len(incident.ObservedIntervals))
+	add := func(point time.Time) {
+		for _, window := range windows {
+			if window.includesUnit(incident.Unit) && window.overlaps(point, point) {
+				points = append(points, point.UnixMicro())
+				return
+			}
+		}
+	}
+	// Only retained observation timestamps are points. Overlapping an interval
+	// with a call window does not create an observation at the window boundary.
+	add(incident.StartedAt)
+	add(incident.LastOccurrenceAt)
+	for _, interval := range incident.ObservedIntervals {
+		add(interval.From)
+		add(interval.Through)
+	}
+	slices.Sort(points)
+	return slices.Compact(points)
 }
 
 func (w callIncidentWindow) includesUnit(unit string) bool {
