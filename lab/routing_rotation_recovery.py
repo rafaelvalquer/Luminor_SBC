@@ -1,11 +1,15 @@
 """Restartable rotation state for the isolated Routing Trace proof."""
 
+from contextlib import contextmanager
 import fcntl
+import hashlib
 import json
 import os
-from pathlib import Path
+import re
+import shutil
 import signal
 import stat
+from uuid import uuid4
 
 
 def identity(info):
@@ -74,12 +78,13 @@ def read_manifest(path):
     with os.fdopen(descriptor, "rb") as stream:
         info = os.fstat(stream.fileno())
         if (info.st_nlink != 1 or info.st_mode != (stat.S_IFREG | 0o600) or info.st_uid != os.geteuid()
-                or not 0 < info.st_size <= 512):
+                or not 0 < info.st_size <= 2048):
             raise RuntimeError("invalid manifest metadata")
         return json.load(stream)
 
 
-def resume(journal, writer_identity, rename, reopen, cut="none"):
+@contextmanager
+def rotation_lock(journal):
     lock_path = sidecar(journal, ".rotation.lock")
     fd = os.open(lock_path, os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW | os.O_NONBLOCK, 0o600)
     with os.fdopen(fd, "rb") as lock:
@@ -87,6 +92,11 @@ def resume(journal, writer_identity, rename, reopen, cut="none"):
         if info.st_uid != os.geteuid() or info.st_nlink != 1 or info.st_mode != (stat.S_IFREG | 0o600):
             raise RuntimeError("invalid rotation lock")
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        yield
+
+
+def resume(journal, writer_identity, rename, reopen, cut="none"):
+    with rotation_lock(journal):
         return rotation_locked(journal, writer_identity, rename, reopen, cut)
 
 
@@ -125,8 +135,8 @@ def rotation_locked(journal, writer_identity, rename, reopen, cut):
             if info.st_uid != os.geteuid() or info.st_nlink != 1 or info.st_mode != (stat.S_IFREG | 0o600):
                 raise RuntimeError("invalid staged rotation manifest")
             manifest_stage.unlink()
-        manifest = {"predecessor": list(files["active"]), "successor": list(slot(prepared, owner)),
-                    "writer_start": writer_identity}
+        manifest = {"id": uuid4().hex, "predecessor": list(files["active"]),
+                    "successor": list(slot(prepared, owner)), "writer_start": writer_identity}
         descriptor = os.open(manifest_stage, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
         with os.fdopen(descriptor, "w") as stream:
             json.dump(manifest, stream)
@@ -159,3 +169,121 @@ def rotation_locked(journal, writer_identity, rename, reopen, cut):
     if classify(snapshot(journal, owner), manifest) != "sealed":
         raise RuntimeError("rotation did not reach a sealed predecessor")
     return manifest
+
+
+def inspect_segment(path, owner, inode=None):
+    descriptor = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    with os.fdopen(descriptor, "rb") as stream:
+        info = os.fstat(stream.fileno())
+        if (info.st_mode != (stat.S_IFREG | owner[2]) or info.st_nlink != 1 or
+                (info.st_uid, info.st_gid) != owner[:2] or (inode is not None and identity(info) != inode)):
+            raise RuntimeError(f"invalid segment during archive: {path}")
+        return info.st_size, hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+def archive(journal, cursor, directory, rotation_id, rename, cut="none"):
+    if not re.fullmatch(r"[0-9a-f]{32}", rotation_id):
+        raise RuntimeError("invalid rotation identifier")
+    info = directory.lstat()
+    if not stat.S_ISDIR(info.st_mode) or stat.S_IMODE(info.st_mode) != 0o700 or info.st_uid != os.geteuid():
+        raise RuntimeError("invalid archive directory")
+    with rotation_lock(journal):
+        sync_directory(directory.parent)
+        return archive_locked(journal, cursor, directory, rotation_id, info.st_gid, rename, cut)
+
+
+def archive_locked(journal, cursor, directory, rotation_id, archive_gid, rename, cut):
+    manifest_path = sidecar(journal, ".rotation.json")
+    destination = directory / f"{rotation_id}.r1"
+    receipt_path = directory / f"{rotation_id}.json"
+    archive_owner = os.geteuid(), archive_gid, 0o600
+    try:
+        manifest = read_manifest(manifest_path)
+    except FileNotFoundError:
+        manifest = None
+    if manifest is None or manifest["id"] != rotation_id:
+        return verified_receipt(receipt_path, destination, archive_owner, rotation_id)
+    sealed = sidecar(journal, ".sealed")
+    active = journal.lstat()
+    owner = active.st_uid, active.st_gid
+    files = snapshot(journal, owner)
+    old_inode, new_inode = tuple(manifest["predecessor"]), tuple(manifest["successor"])
+    if files["active"] != new_inode or files["prepared"] is not None or files["pending"] is not None:
+        raise RuntimeError("only a completed rotation can be archived")
+    descriptor = os.open(cursor, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    with os.fdopen(descriptor, "rb") as stream:
+        info = os.fstat(stream.fileno())
+        if info.st_mode != (stat.S_IFREG | 0o600) or info.st_nlink != 1 or not 0 < info.st_size <= 512:
+            raise RuntimeError("invalid checkpoint file")
+        checkpoint = json.load(stream)
+    active = journal.lstat()
+    if (identity(active) != new_inode or (checkpoint["Device"], checkpoint["Inode"]) != new_inode
+            or not 0 <= checkpoint["Offset"] <= active.st_size):
+        raise RuntimeError("checkpoint has not reached the successor")
+    # The cursor file itself was synced by the spool before its rename.
+    sync_directory(cursor.parent)
+
+    if files["sealed"] is not None:
+        size, digest = inspect_segment(sealed, (*owner, 0o640), old_inode)
+        receipt = {"rotation": manifest, "bytes": size, "sha256": digest}
+        if not os.path.lexists(destination):
+            temporary = sidecar(destination, ".stage")
+            write_archive_file(temporary, archive_owner, source=sealed, source_inode=old_inode)
+            if inspect_segment(temporary, archive_owner) != (size, digest):
+                raise RuntimeError("unverified staged archive")
+            rename(temporary, destination, 1)
+            sync_directory(directory)
+        if inspect_segment(destination, archive_owner) != (size, digest):
+            raise RuntimeError("archive copy differs from sealed predecessor")
+        cut_at("archive-copy", cut)
+        if not os.path.lexists(receipt_path):
+            receipt_stage = sidecar(receipt_path, ".stage")
+            write_archive_file(receipt_stage, archive_owner, receipt=receipt)
+            rename(receipt_stage, receipt_path, 1)
+            sync_directory(directory)
+        if read_manifest(receipt_path) != receipt:
+            raise RuntimeError("archive receipt differs from sealed predecessor")
+        sync_directory(directory)
+        cut_at("archive-receipt", cut)
+        if slot(sealed, owner) != old_inode:
+            raise RuntimeError("sealed predecessor changed")
+        sealed.unlink()
+        sync_directory(journal.parent)
+        cut_at("archive-unlink", cut)
+    else:
+        receipt = verified_receipt(receipt_path, destination, archive_owner, rotation_id)
+        if receipt["rotation"] != manifest:
+            raise RuntimeError("archive receipt does not match current rotation")
+        sync_directory(directory)
+        sync_directory(journal.parent)
+    manifest_path.unlink()
+    sync_directory(journal.parent)
+    return receipt
+
+
+def verified_receipt(receipt_path, destination, owner, rotation_id):
+    receipt = read_manifest(receipt_path)
+    if (receipt["rotation"]["id"] != rotation_id or
+            inspect_segment(destination, owner) != (receipt["bytes"], receipt["sha256"])):
+        raise RuntimeError("cannot verify archive copy and receipt")
+    return receipt
+
+
+def write_archive_file(path, owner, *, source=None, source_inode=None, receipt=None):
+    descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_NOFOLLOW | os.O_NONBLOCK, 0o600)
+    with os.fdopen(descriptor, "wb") as target:
+        info = os.fstat(target.fileno())
+        if info.st_nlink != 1 or info.st_mode != (stat.S_IFREG | owner[2]) or info.st_uid != owner[0]:
+            raise RuntimeError("invalid temporary archive file")
+        os.fchown(target.fileno(), owner[0], owner[1])
+        target.truncate(0)
+        if source is not None:
+            descriptor = os.open(source, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+            with os.fdopen(descriptor, "rb") as predecessor:
+                if identity(os.fstat(predecessor.fileno())) != source_inode:
+                    raise RuntimeError("sealed predecessor changed during copy")
+                shutil.copyfileobj(predecessor, target, length=128 * 1024)
+        else:
+            target.write(json.dumps(receipt).encode("ascii"))
+        target.flush()
+        os.fsync(target.fileno())

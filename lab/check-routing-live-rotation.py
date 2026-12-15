@@ -48,13 +48,14 @@ def no_open_inode(actors, identity):
     return True
 
 
-def verify_attempts(predecessor, successor):
+def verify_attempts(*segments):
     expected = set()
-    for raw in (predecessor + successor).decode("ascii").splitlines():
+    lines = b"".join(segments).decode("ascii").splitlines()
+    for raw in lines:
         fields = raw.split("|")
         assert len(fields) == 16 and fields[0] == "r1"
         expected.add((fields[1], fields[2], fields[3], fields[4], fields[11], fields[12], fields[15]))
-    assert len(expected) == len((predecessor + successor).splitlines())
+    assert len(expected) == len(lines)
     sql = """
 SELECT node, boot, logical_call, attempt, facts->>'next_hop_host',
        COALESCE(facts->>'next_hop_port', '0'), COALESCE(facts->>'retry_sip_code', '0')
@@ -156,6 +157,84 @@ def recovery_worker(cut, writer, unit, journal, commercial, mi):
     print(json.dumps(report))
 
 
+def archive_worker(cut, writer, unit, journal, commercial, mi, directory, rotation_id):
+    checked_scope(writer, unit, journal, commercial, mi)
+    cursor = Path("/var/lib", unit.removesuffix(".service") + "-routing", ".evi-journal-cursor")
+    receipt = recovery.archive(journal, cursor, directory, rotation_id, rename, cut)
+    print(json.dumps(receipt))
+
+
+def exercise_retention(out, writer, unit, journal, commercial, mi, workers, cursor, wait_for_counts,
+                       execute_rotation, facts, initial_position):
+    archive = out / "archive"
+    archive.mkdir(mode=0o700)
+    sealed = journal.with_suffix(".sealed")
+    live_manifest = journal.with_suffix(".rotation.json")
+    first_receipt = archive / f'{facts["id"]}.json'
+    first_segment = archive / f'{facts["id"]}.r1'
+    stale = out / "predecessor-cursor.json"
+    with os.fdopen(os.open(stale, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as output:
+        json.dump(initial_position, output)
+    try:
+        recovery.archive(journal, stale, archive, facts["id"], rename)
+    except RuntimeError as error:
+        assert str(error) == "checkpoint has not reached the successor", error
+    else:
+        raise AssertionError("retention accepted a cursor still on the predecessor")
+    assert sealed.exists() and not any(archive.iterdir())
+    cuts = []
+
+    def execute_archive(rotation, cut="none"):
+        completed = subprocess.run([sys.executable, "-B", __file__, "--archive-worker", cut, str(writer),
+                                    unit, str(journal), str(commercial), str(mi), str(archive), rotation],
+                                   capture_output=True, text=True, timeout=30)
+        expected = 0 if cut == "none" else -signal.SIGKILL
+        assert completed.returncode == expected, (cut, completed.returncode, completed.stderr)
+        assert descendants(writer) == workers
+        if expected:
+            cuts.append({"cut": cut, "returncode": expected})
+            return None
+        return json.loads(completed.stdout)
+
+    retained_before = sealed.stat().st_size + journal.stat().st_size
+    await_condition(lambda: sample_value("luminor_sbc_routing_trace_journal_retained_bytes", retained_before),
+                    "retained metric did not include first predecessor")
+    execute_archive(facts["id"], "archive-copy")
+    assert first_segment.is_file() and sealed.is_file() and not first_receipt.exists()
+    execute_archive(facts["id"], "archive-receipt")
+    assert first_receipt.is_file() and sealed.is_file()
+    execute_archive(facts["id"], "archive-unlink")
+    assert not sealed.exists() and live_manifest.is_file()
+    first = execute_archive(facts["id"])
+    assert not live_manifest.exists()
+    retained_after = journal.stat().st_size
+    assert retained_after < retained_before
+    await_condition(lambda: sample_value("luminor_sbc_routing_trace_journal_retained_bytes", retained_after),
+                    "retained metric did not drop after first archive")
+
+    second_facts = execute_rotation("none", "sealed")
+    assert second_facts["id"] != facts["id"] and second_facts["predecessor"] == facts["successor"]
+    # A delayed retry for the first archive cannot remove the second predecessor.
+    assert execute_archive(facts["id"]) == first
+    assert identity(sealed.stat()) == tuple(second_facts["predecessor"])
+    call(out, "second-rotation")
+    counts = (49, 7, 14)
+    wait_for_counts(counts)
+    await_condition(lambda: sample_value("luminor_sbc_routing_trace_journal_pending_bytes", 0),
+                    "second successor cursor did not drain")
+    position = json.loads(cursor.read_text())
+    assert (position["Device"], position["Inode"], position["Offset"]) == (*second_facts["successor"], journal.stat().st_size)
+    second = execute_archive(second_facts["id"])
+    assert not sealed.exists() and not live_manifest.exists()
+    final_active = journal.read_bytes()
+    second_segment = archive / f'{second_facts["id"]}.r1'
+    verify_attempts(first_segment.read_bytes(), second_segment.read_bytes(), final_active)
+    (out / "events.active").write_bytes(final_active)
+    return {"counts": counts, "archive_cuts": cuts, "archives": [first, second],
+            "retained_before_archive": retained_before, "retained_after_first_archive": retained_after,
+            "live_retained_bytes": len(final_active), "cursor": position, "stale_cursor_rejected": True}
+
+
 def exercise_recovery(out, writer, unit, journal, commercial, mi, workers, cursor, before, wait_for_counts):
     filesystem = subprocess.check_output(["findmnt", "-n", "-T", str(journal.parent), "-o", "FSTYPE"],
                                          text=True, timeout=5).strip()
@@ -181,6 +260,7 @@ def exercise_recovery(out, writer, unit, journal, commercial, mi, workers, curso
             stopped.append({"cut": cut, "returncode": completed.returncode, "state": phase})
         return facts
 
+    initial_position = json.loads(cursor.read_text())
     facts = execute("manifest", "prepared")
     assert identity(prepared.stat()) == tuple(facts["successor"]) and not pending.exists()
     started = time.time()
@@ -225,6 +305,9 @@ def exercise_recovery(out, writer, unit, journal, commercial, mi, workers, curso
               "predecessor_bytes": len(predecessor), "successor_bytes": len(successor), "counts": [42, 6, 12],
               "predecessor_sha256": hashlib.sha256(predecessor).hexdigest(),
               "successor_sha256": hashlib.sha256(successor).hexdigest(), "cursor": position}
+    if os.environ.get("LUMINOR_LAB_ROUTING_OPERATIONS") == "retain":
+        report.update(exercise_retention(out, writer, unit, journal, commercial, mi, workers, cursor,
+                                         wait_for_counts, execute, facts, initial_position))
     (out / "rotation.json").write_text(json.dumps(report, indent=2) + "\n")
     print("PASS: six controller deaths, same OpenSIPS writer, ordered recovery from manifest and inodes")
 
@@ -238,7 +321,7 @@ def main(out, writer, unit, journal, commercial, mi):
     sealed = journal.with_suffix(".sealed")
     assert not os.path.lexists(pending) and not os.path.lexists(sealed)
     original = journal.stat()
-    recovery_mode = os.environ.get("LUMINOR_LAB_ROUTING_OPERATIONS") == "recover"
+    recovery_mode = os.environ.get("LUMINOR_LAB_ROUTING_OPERATIONS") in ("recover", "retain")
     assert (original.st_dev == commercial.stat().st_dev) == recovery_mode
     preexisting = journal.read_bytes().splitlines()
     assert len(preexisting) == 4
@@ -319,6 +402,10 @@ def main(out, writer, unit, journal, commercial, mi):
 
 
 if __name__ == "__main__":
+    if sys.argv[1] == "--archive-worker":
+        _, cut, writer, unit, journal, commercial, mi, directory, rotation_id = sys.argv[1:]
+        archive_worker(cut, int(writer), unit, Path(journal), Path(commercial), Path(mi), Path(directory), rotation_id)
+        sys.exit(0)
     if sys.argv[1] == "--recovery-worker":
         _, cut, writer, unit, journal, commercial, mi = sys.argv[1:]
         recovery_worker(cut, int(writer), unit, Path(journal), Path(commercial), Path(mi))

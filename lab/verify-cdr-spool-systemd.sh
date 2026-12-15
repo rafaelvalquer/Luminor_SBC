@@ -19,7 +19,8 @@ trace_unmatched=${LUMINOR_LAB_ROUTING_UNMATCHED:-0}
 trace_unmatched_digest=${LUMINOR_LAB_ROUTING_UNMATCHED_DIGEST:-0}
 trace_availability=${LUMINOR_LAB_ROUTING_AVAILABILITY:-0}
 browser=${LUMINOR_LAB_ADMISSION_BROWSER:-0}
-[[ $routing_ops == 0 || ( ( $routing_ops == 1 || $routing_ops == live || $routing_ops == recover ) && $routing_trace == 1 ) ]]
+[[ $routing_ops == 0 || ( ( $routing_ops == 1 || $routing_ops == live ||
+    $routing_ops == recover || $routing_ops == retain ) && $routing_trace == 1 ) ]]
 [[ $routing_admission == 0 || ( $routing_admission == 1 && $routing_trace == 1 && $routing_ops == 0 ) ]]
 [[ $browser == 0 || ( $browser == 1 && $routing_admission == 1 && -n ${SUDO_USER:-} && $SUDO_USER != root ) ]]
 [[ $trace_rollback == 0 || ( $trace_rollback == 1 && $routing_admission == 1 && $browser == 0 ) ]]
@@ -209,7 +210,7 @@ if [[ $evi_mode == 1 ]]; then
         routing_journal=$evi_journal.routing
         if [[ $routing_ops != 0 ]]; then
             install -d -m0750 -o "$evi_uid" -g "$evi_gid" "$work/routing-journal"
-            if [[ $routing_ops != recover ]]; then
+            if [[ $routing_ops != recover && $routing_ops != retain ]]; then
                 journal_mount=$work/routing-journal
                 mount -t tmpfs -o "size=4m,nr_inodes=128,nodev,nosuid,noexec,mode=0750,uid=$evi_uid,gid=$evi_gid" \
                     luminor-routing-storage-test "$journal_mount"

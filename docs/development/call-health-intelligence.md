@@ -284,6 +284,26 @@ Três regressões Docker offline cobriram lock exclusivo, rejeição de inode in
 | `verified/live-rotation/events.active` | `5920c2404e110822269475c28e32313031c0cef6f9fafa5dae658931f3204d3f` |
 | `verified/live-rotation/call.pcap` | `440489e8d3fe29dd44689abada839e07ccc3c37ce2d0cf7da9bada7fded3b4c5` |
 
+##### Arquivamento após o checkpoint e segunda rotação
+
+O modo `LUMINOR_LAB_ROUTING_OPERATIONS=retain` executa duas rotações no mesmo journal em ext4. O arquivador usa o lock da rotação e exige que o checkpoint identifique o sucessor, com offset válido. Sincroniza o diretório do cursor e publica uma cópia e um recibo com tamanho e SHA-256, usando o UUID da rotação e nomes livres de sobrescrita. Valida os dois artefatos e sincroniza o destino antes de remover `.sealed`. Só remove o manifesto do journal depois de sincronizar essa remoção. Se o predecessor já tiver sido removido e o arquivo ou o recibo estiver ausente ou divergente, preserva o manifesto. Uma requisição atrasada consulta o recibo do próprio UUID e conserva o selo do ciclo atual.
+
+O lote `~/luminor-lab/packages/p7-routing-retention-dfa3dbf/v2` recusou um checkpoint controlado que ainda identificava o predecessor. Na primeira rotação, o arquivador foi interrompido por `SIGKILL` após publicar a cópia, após publicar o recibo e após remover o selo. Os três subprocessos saíram com `-9` e a retomada concluiu cada etapa preservando os bytes. A segunda rotação reutilizou um inode do primeiro ciclo, com UUID próprio. Uma requisição atrasada do primeiro arquivamento preservou o segundo selo. Os dois arquivos e o journal ativo conferiram com as identidades, próximos saltos e códigos de retry das 14 tentativas no PostgreSQL. O banco terminou com 49 CDRs e sete sessões. O cursor chegou ao offset 388 no último ativo.
+
+OpenSIPS e spool conservaram os mesmos processos e ambos os jobs Prometheus tiveram 11 amostras `up=1` na janela observada. Os bytes retidos no journal vivo passaram de 2.328 para 776 após o primeiro arquivamento e para 388 após o segundo. Os arquivos permaneceram no mesmo volume. A suíte verificou o espaço lógico do journal e a integridade dos arquivos retidos. Cinco testes Docker offline cobriram também arquivo ausente após remover o selo, recibo de UUID anterior e corrupção da cópia. O snapshot do host conferiu, a fila foi liberada e o Alpha respondeu HTTP 200. Expiração automática, destino persistente dedicado, recuperação após perda de energia e desempenho em bancada continuam pendentes.
+
+| Evidência | SHA-256 |
+| --- | --- |
+| `source.tar` | `2fa26187acbc7547f4b4474e14968e76fb938abe34cf8a902cd771d6634582e8` |
+| `bundle.tar` | `f4ae3da071805600a1839f329dbb926de90d981b08103ec347abe36d6608ba1e` |
+| `verified/routing-journal-scrape.json` | `b3485296cbbfd5031e1b3099acf4dde6aef2af1a290c84693a7cf41cd22790ab` |
+| Primeiro arquivo r1 | `3f815bb5dbb58addb6a1a43d7d50e413cc9d5056a0fb51ceb9fb060da3c31151` |
+| Segundo arquivo r1 | `fa9c5922a832c7bcd39a43753476eb0c0364e31247f474528d9d779f1a3d07aa` |
+| Primeiro recibo | `f72515b0ce2d4fc36b8216d82d3eae354d5806f4dc39053e9957cac83935eda3` |
+| Segundo recibo | `f42a12eea53aa592fadbb89400bd53dcc69259806a1985b778dedcbad45de5b7` |
+| Ativo final | `cd956002128908c400104ba54226c497123b2fccd662dec8acad6594deada43b` |
+| PCAP | `908706a9efa94e517a606911a291e619ae7004fcbb09aeba50dd1bcca769ca8b` |
+
 #### Recusas de admissão antes do B2BUA
 
 O compilador aceita `--routing-trace-admission` com `--routing-trace` e um `--routing-trace-journal` explícito. Ele registra a decisão local após a tentativa de resposta 503 nas recusas por taxa e reserva que já usam uma transação TM, antes de alocar mídia ou criar o diálogo B2BUA. O registro identifica nó, geração e digest da transação, junto com tronco de ingresso, rota, grupo quando presente, política, escopo e causa observada. O primeiro retorno de erro da reserva também pode representar falha interna e aparece como `reservation_denied`. Os retornos que identificam saturação em outro slot registram `quota_exhausted`. Uma negativa do limitador de taxa aparece como `check_denied`. A resposta original permanece a evidência local, e o PCAP comprova sua transmissão no ensaio. [OpenSIPS 3.6 TM](https://docs.opensips.org/manual/3-6/modules/tm/#t_newtran)

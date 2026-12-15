@@ -134,7 +134,8 @@ def check_live_rotation(process, work, out, unit, journal, cdr, group, engine):
     report["scrapes_during_rotation"] = assert_continuous_scrapes(process, report["exchange_started_at"])
     sample(process, PREFIX + "pending_bytes", lambda n: n == 0)
     sample(process, PREFIX + "replay_up", lambda n: n == 1)
-    sample(process, PREFIX + "retained_bytes", lambda n: n == report["predecessor_bytes"] + report["successor_bytes"])
+    retained = report.get("live_retained_bytes", report["predecessor_bytes"] + report["successor_bytes"])
+    sample(process, PREFIX + "retained_bytes", lambda n: n == retained)
     assert invocation == subprocess.check_output(["systemctl", "show", "-p", "InvocationID", "--value", unit],
                                                  text=True, timeout=5).strip()
     return report
@@ -144,7 +145,8 @@ def main(binaries, work, out, unit, journal, cdr, group, engine):
     assert re.fullmatch(r"cdr-lab-[A-Za-z0-9]{8}-spool\.service", unit)
     assert journal == work / "routing-journal/events" and cdr == work / "evi-journal/events"
     mode = os.environ.get("LUMINOR_LAB_ROUTING_OPERATIONS")
-    assert (journal.stat().st_dev != cdr.stat().st_dev) == (mode != "recover")
+    disk_mode = mode in ("recover", "retain")
+    assert (journal.stat().st_dev != cdr.stat().st_dev) == (not disk_mode)
     assert 0 < journal.stat().st_size < 4 * 1024 * 1024
     connection = HTTPConnection("127.0.0.1", 8080, timeout=2)
     try:
@@ -190,9 +192,9 @@ def main(binaries, work, out, unit, journal, cdr, group, engine):
         sample(process, PREFIX + "replay_up", lambda n: n == 1)
         sample(process, PREFIX + "pending_bytes", lambda n: n == 0)
         wait_for_counts((14, 2, 4))
-        if mode in ("live", "recover"):
+        if mode in ("live", "recover", "retain"):
             result = check_live_rotation(process, work, out, unit, journal, cdr, group, engine)
-            wait_for_counts((42, 6, 12) if mode == "recover" else (35, 5, 10))
+            wait_for_counts(tuple(result["counts"]))
             assert cdr.read_bytes().startswith(commercial_during_fault)
         else:
             result = check_rotation(process, unit, journal)
@@ -203,7 +205,7 @@ def main(binaries, work, out, unit, journal, cdr, group, engine):
                   commercial_journal_bytes_after=len(commercial_during_fault),
                   commercial_events_during_fault=14, commercial_sessions_during_fault=2,
                   routing_attempts_during_fault=2, routing_attempts_after_recovery=4,
-                  isolated_filesystem=mode != "recover", unauthorized_status=401)
+                  isolated_filesystem=not disk_mode, unauthorized_status=401)
     (out / "routing-journal-scrape.json").write_text(json.dumps(result, indent=2) + "\n")
     print("PASS: authenticated Prometheus scrapes during isolated Routing Trace failure, recovery and rotation")
 
