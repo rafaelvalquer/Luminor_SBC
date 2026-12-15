@@ -15,3 +15,4 @@
 - Doctor inclui sessões, encaminhamento observado e pools de portas do RTPengine, com aviso de esgotamento baseado no NG.
 - Doctor com `--token-file` confere o arquivo OpenSIPS diante da última revisão aplicada.
 - Media codecs mostra as capacidades do binário Debian local e o codec RTP predominante por sessão solicitada.
+- Media status inclui contextos e contadores acumulados por cadeia de transcodificação do NG primário.

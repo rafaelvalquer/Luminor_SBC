@@ -33,10 +33,11 @@ type mediaInterface struct {
 }
 
 type mediaRuntime struct {
-	Interfaces               []mediaInterface `json:"interfaces"`
-	Streams                  mediaStreams     `json:"streams"`
-	ProcessingMode           string           `json:"processing_mode"`
-	KernelForwardingObserved *bool            `json:"kernel_forwarding_observed"`
+	Interfaces               []mediaInterface         `json:"interfaces"`
+	TranscodingChains        []media.TranscodingChain `json:"transcoding_chains"`
+	Streams                  mediaStreams             `json:"streams"`
+	ProcessingMode           string                   `json:"processing_mode"`
+	KernelForwardingObserved *bool                    `json:"kernel_forwarding_observed"`
 }
 
 func mediaStatus(ctx context.Context, instances []system.TranscodingInstance) *mediaStatusDetail {
@@ -57,13 +58,18 @@ func sampleMedia(ctx context.Context) (*media.Statistics, *mediaRuntime) {
 
 func decodeMediaRuntime(data json.RawMessage) *mediaRuntime {
 	var sample struct {
-		Current    json.RawMessage `json:"currentstatistics"`
-		Interfaces json.RawMessage `json:"interfaces"`
+		Current     json.RawMessage `json:"currentstatistics"`
+		Interfaces  json.RawMessage `json:"interfaces"`
+		Transcoders json.RawMessage `json:"transcoders"`
 	}
 	if json.Unmarshal(data, &sample) != nil {
 		return nil
 	}
-	out := &mediaRuntime{Interfaces: decodeMediaInterfaces(sample.Interfaces), ProcessingMode: "unknown"}
+	out := &mediaRuntime{
+		Interfaces:        decodeMediaInterfaces(sample.Interfaces),
+		TranscodingChains: media.DecodeTranscodingChains(sample.Transcoders),
+		ProcessingMode:    "unknown",
+	}
 	var counts struct {
 		Userspace *uint64 `json:"media_userspace"`
 		Kernel    *uint64 `json:"media_kernel"`
@@ -135,6 +141,17 @@ func renderMediaRuntime(out io.Writer, runtime *mediaRuntime) {
 		return
 	}
 	fmt.Fprintf(out, "Encaminhamento observado: %s\n", runtime.ProcessingMode)
+	switch {
+	case runtime.TranscodingChains == nil:
+		fmt.Fprintln(out, "Cadeias de conversão observadas: unknown")
+	case len(runtime.TranscodingChains) == 0:
+		fmt.Fprintln(out, "Cadeias de conversão observadas: nenhuma")
+	default:
+		for _, chain := range runtime.TranscodingChains {
+			fmt.Fprintf(out, "%s → %s · %d contextos ativos · %d pacotes de entrada acumulados\n",
+				chain.Source, chain.Destination, chain.ActiveContexts, chain.InputPackets)
+		}
+	}
 	if runtime.Interfaces == nil {
 		fmt.Fprintln(out, "Interfaces de mídia: unknown")
 		return

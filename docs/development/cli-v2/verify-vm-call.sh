@@ -1,5 +1,5 @@
 #!/bin/bash
-# Ensaio funcional PCMA, executado dentro do guest isolado.
+# Ensaio funcional PCMA e conversão opcional G.729 dentro do guest isolado.
 set -euo pipefail
 umask 077
 [[ $(systemd-detect-virt --vm) == qemu && $(ip -o link show | wc -l) == 1 ]]
@@ -8,6 +8,7 @@ ip -o link show dev lo >/dev/null
 [[ -z $(ip -4 route show default) && -z $(ip -6 route show default) ]]
 fixtures=$1
 forwarding=$2
+profile=${3:-pcma}
 ctl=/opt/luminor/sbc/bin/luminorctl
 table=42
 kernel_list=/proc/rtpengine/$table/list
@@ -17,6 +18,17 @@ kernel_configured=no
 case "$forwarding" in
     userspace) ;;
     kernel) media_args=(--table="$table" --nftables-chain= --no-fallback --endpoint-learning=immediate) ;;
+    *) exit 2 ;;
+esac
+uas_scenario=p0-uas.xml
+modes=(baseline diagnostics)
+case "$profile" in
+    pcma) ;;
+    g729)
+        [[ $forwarding == userspace ]]
+        uas_scenario=p0-uas-g729.xml
+        modes=(diagnostics)
+        ;;
     *) exit 2 ;;
 esac
 work=$(mktemp -d)
@@ -49,7 +61,15 @@ cleanup() {
 trap cleanup EXIT
 for ip in 192.168.56.{10,20,30}; do ip addr replace "$ip/32" dev lo; done
 config=/run/luminor-cli-p0.cfg
-{ printf 'mpath="/usr/lib/x86_64-linux-gnu/opensips/modules/"\n'; cat "$fixtures/p0.cfg"; } >"$config"
+{
+    printf 'mpath="/usr/lib/x86_64-linux-gnu/opensips/modules/"\n'
+    if [[ $profile == g729 ]]; then
+        sed -e 's/"replace-origin replace-session-connection";/"replace-origin replace-session-connection codec-mask-PCMA codec-transcode-G729";/'             "$fixtures/p0.cfg"
+    else
+        cat "$fixtures/p0.cfg"
+    fi
+} >"$config"
+if [[ $profile == g729 ]]; then grep -q 'codec-transcode-G729' "$config"; fi
 dir=/run/systemd/system
 install -d -m 0755 "$dir/luminor-sbc-signaling.service.d" "$dir/luminor-sbc-media.service.d"
 cat >"$dir/luminor-sbc-signaling.service.d/call.conf" <<'UNIT'
@@ -92,15 +112,25 @@ grep -q '"healthy": true' "$work/health.json"
 ss -Hlun 'sport = :5060' | grep -Fq '192.168.56.20:5060'
 sed 's/milliseconds="5500"/milliseconds="7500"/' "$fixtures/p0-uac.xml" >"$work/p0-uac.xml"
 grep -q 'milliseconds="7500"' "$work/p0-uac.xml"
-for mode in baseline diagnostics; do
+if [[ $profile == g729 ]]; then
+    dpkg-query -W libbcg729-0 libbcg729-dev
+    cc -Wall -Wextra -O2 "$fixtures/make-g729-tone.c" -o "$work/make-g729-tone" -lbcg729 -lm
+    "$ctl" --json media status >"$work/initial-media.json"
+    python3 "$fixtures/verify-vm-transcode.py" initial "$work/initial-media.json"
+fi
+for mode in "${modes[@]}"; do
     mkdir "$work/$mode"
     cd "$work/$mode"
     ffmpeg -v error -f lavfi -i 'sine=frequency=440:sample_rate=8000:duration=4' -ac 1 -f alaw uac.alaw
-    ffmpeg -v error -f lavfi -i 'sine=frequency=880:sample_rate=8000:duration=4' -ac 1 -f alaw uas.alaw
+    if [[ $profile == g729 ]]; then
+        "$work/make-g729-tone" >uas.g729
+    else
+        ffmpeg -v error -f lavfi -i 'sine=frequency=880:sample_rate=8000:duration=4' -ac 1 -f alaw uas.alaw
+    fi
     tcpdump --immediate-mode -ni lo -U -s 0 -w call.pcap         'udp port 5060 or udp port 21000 or udp port 22000' >tcpdump.log 2>&1 &
     capture=$!
     pids+=("$capture")
-    sipp -sf "$fixtures/p0-uas.xml" -i 192.168.56.30 -p 5060 -mi 192.168.56.30         -min_rtp_port 22000 -max_rtp_port 22001 -m 1 -l 1 -timeout 25s -timeout_error >uas.log 2>&1 &
+    sipp -sf "$fixtures/$uas_scenario" -i 192.168.56.30 -p 5060 -mi 192.168.56.30         -min_rtp_port 22000 -max_rtp_port 22001 -m 1 -l 1 -timeout 25s -timeout_error >uas.log 2>&1 &
     receiver=$!
     pids+=("$receiver")
     sleep .5
@@ -178,7 +208,7 @@ PY
         for ((attempt=0; attempt<3; attempt++)); do
             kill -0 "$caller"
             "$ctl" --json media codecs --session "$session" >codecs.json
-            if python3 - <<'PY'
+            if python3 - "$profile" <<'PY'
 import json
 import sys
 
@@ -186,9 +216,10 @@ report = json.load(open("codecs.json"))
 rows = report["observed"]
 assert report["negotiated"] is None
 assert json.load(open("sessions.json"))["calls"][0] not in json.dumps(report)
-both = (len(rows) == 2 and {row["leg"] for row in rows} == {1, 2}
-        and all(row["media_index"] == 1 and row["codec"] in {"PCMA/8000", "PCMA/8000/1"}
-                for row in rows))
+expected = ["G729/8000", "PCMA/8000"] if sys.argv[1] == "g729" else ["PCMA/8000", "PCMA/8000"]
+observed = sorted(codec.removesuffix("/1") if codec.count("/") == 2 else codec
+                  for row in rows if row["media_index"] == 1 and (codec := row["codec"]))
+both = len(rows) == 2 and {row["leg"] for row in rows} == {1, 2} and observed == expected
 sys.exit(not both)
 PY
             then
@@ -201,7 +232,13 @@ PY
             cat codecs.json >&2
             exit 1
         fi
-        echo 'PASS 12.2: NG reportou PCMA como codec predominante nas duas pernas'
+        if [[ $profile == g729 ]]; then
+            "$ctl" --json media status >transcoding-active.json
+            python3 "$fixtures/verify-vm-transcode.py" active transcoding-active.json
+            echo 'PASS 12.2: NG observou PCMA e G.729 nas duas pernas da chamada'
+        else
+            echo 'PASS 12.2: NG reportou PCMA como codec predominante nas duas pernas'
+        fi
         "$ctl" --json sip status >signaling.json
         python3 -c 'import json; uptime=json.load(open("signaling.json"))["sip"]["process_uptime_seconds"]; assert uptime is not None and uptime > 0, "uptime ausente no SIP status da chamada"'
         "$ctl" --json health >health.json &
@@ -213,7 +250,7 @@ PY
         wait "$health"
         wait "$doctor"
         kill -0 "$caller"
-        python3 - "$forwarding" <<'PY'
+        python3 - "$forwarding" "$profile" <<'PY'
 import json
 import sys
 
@@ -225,7 +262,13 @@ assert check["result"] == "PASS", check
 assert check["evidence"]["statistics"]["sessions"] == 1
 runtime = check["evidence"]["runtime"]
 kernel = sys.argv[1] == "kernel"
-assert runtime["processing_mode"] in ({"kernel", "mixed"} if kernel else {"userspace"}), check
+if sys.argv[2] == "g729":
+    assert runtime["processing_mode"] in {"idle", "userspace"}, check
+    assert len(runtime["transcoding_chains"]) == 2
+    assert all(row["active_contexts"] == 1 and row["input_packets"] > 0
+               for row in runtime["transcoding_chains"]), check
+else:
+    assert runtime["processing_mode"] in ({"kernel", "mixed"} if kernel else {"userspace"}), check
 assert runtime["kernel_forwarding_observed"] is kernel, check
 assert any(item["port_pool"] and 0 < item["port_pool"]["used"] < item["port_pool"]["total"]
            for item in runtime["interfaces"])
@@ -240,9 +283,15 @@ PY
     printf '%s %s\n' "$forwarding" "$mode"
     if [[ $forwarding == kernel ]]; then sha256sum call.pcap; fi
     python3 "$fixtures/extract-pcma.py" call.pcap received-uac.wav --endpoint 192.168.56.10 --port 21000 | tee uac-audio.log
-    python3 "$fixtures/extract-pcma.py" call.pcap received-uas.wav --endpoint 192.168.56.30 --port 22000 | tee uas-audio.log
     grep -q ': 200 packets, 0 duplicates, 0 missing samples' uac-audio.log
-    grep -q ': 200 packets, 0 duplicates, 0 missing samples' uas-audio.log
+    if [[ $profile == g729 ]]; then
+        python3 "$fixtures/verify-vm-transcode.py" capture call.pcap
+        sha256sum call.pcap
+        ffmpeg -v error -f g729 -i received-uas.g729 -c:a pcm_s16le received-uas.wav
+    else
+        python3 "$fixtures/extract-pcma.py" call.pcap received-uas.wav --endpoint 192.168.56.30 --port 22000 | tee uas-audio.log
+        grep -q ': 200 packets, 0 duplicates, 0 missing samples' uas-audio.log
+    fi
     python3 "$fixtures/check-pcma-tones.py" received-uac.wav received-uas.wav
     "$ctl" --json media sessions | python3 -c 'import json,sys; assert not json.load(sys.stdin)["calls"]'
     if [[ $forwarding == kernel ]]; then
@@ -250,4 +299,10 @@ PY
         [[ -z $remaining ]]
     fi
 done
-printf '%s\n' "PASS QG7 funcional ($forwarding): chamada PCMA com e sem diagnóstico, áudio bilateral e zero sessões ao encerrar"
+if [[ $profile == g729 ]]; then
+    "$ctl" --json media status >transcoding-final.json
+    python3 "$fixtures/verify-vm-transcode.py" final transcoding-final.json
+    echo 'PASS 12.2: PCMA ↔ G.729, áudio bilateral e contextos liberados após BYE'
+else
+    printf '%s\n' "PASS QG7 funcional ($forwarding): chamada PCMA com e sem diagnóstico, áudio bilateral e zero sessões ao encerrar"
+fi
