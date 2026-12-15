@@ -3,6 +3,7 @@
 import argparse
 from contextlib import ExitStack, contextmanager
 import hashlib
+from itertools import permutations
 import json
 import math
 import os
@@ -20,7 +21,9 @@ REPO = LAB.parent
 OPENSIPS = "/usr/sbin/opensips"
 RTPENGINE = "/usr/bin/rtpengine"
 SIGNALING_SHM_MIB = 128
+CPU_STAT = Path("/sys/fs/cgroup/cpu.stat")
 TRACE = ("baseline", "trace", "trace", "baseline") * 2
+MODES = ("baseline", "attempts", "trace")
 
 
 @contextmanager
@@ -49,6 +52,14 @@ def cpu_ticks(parent):
     return total
 
 
+def throttled_us():
+    if CPU_STAT.is_file():
+        metrics = dict(line.split() for line in CPU_STAT.read_text().splitlines())
+        if "throttled_usec" in metrics:
+            return int(metrics["throttled_usec"])
+    return None
+
+
 def render(directory, modules, mode):
     engine = REPO / "engines/opensips"
     profile = json.loads((engine / "templates/p1-trunks.example.json").read_text())
@@ -65,7 +76,11 @@ def render(directory, modules, mode):
     cdr = directory / "commercial.journal"
     trace = directory / "routing.journal"
     source.write_text(json.dumps(profile))
-    flags = ["--routing-trace", "--routing-trace-journal", str(trace), "--routing-trace-admission"] if mode == "trace" else []
+    flags = []
+    if mode != "baseline":
+        flags.extend(("--routing-trace", "--routing-trace-journal", str(trace)))
+    if mode == "trace":
+        flags.append("--routing-trace-admission")
     subprocess.run(["python3", "-B", str(engine / "compile-trunks.py"), str(source), "--out", str(config),
                     "--cdr-socket", str(directory / "cdr.sock"), "--cdr-node", "fixture-node",
                     "--cdr-generation", "b" * 32, "--cdr-journal", str(cdr), *flags], check=True)
@@ -114,6 +129,7 @@ def measure_block(sip, refusal, directory, modules, mode, count):
         initial_cdr = cdr.stat().st_size
         initial_trace = trace.stat().st_size if trace.exists() else 0
         initial_cpu = cpu_ticks(opensips.pid)
+        initial_throttled = throttled_us()
         start = time.perf_counter_ns()
         datagrams = 0
         setup_samples, refusal_samples = [], []
@@ -131,6 +147,7 @@ def measure_block(sip, refusal, directory, modules, mode, count):
             datagrams += drain_datagrams(receiver)
         elapsed = time.perf_counter_ns() - start
         used_cpu = cpu_ticks(opensips.pid) - initial_cpu
+        final_throttled = throttled_us()
         assert not sip["request"]("list")["calls"]
         deadline = time.monotonic() + .5
         while datagrams < count * 5 and select.select([receiver], [], [], max(0, deadline - time.monotonic()))[0]:
@@ -139,14 +156,42 @@ def measure_block(sip, refusal, directory, modules, mode, count):
         commerce = cdr.read_bytes()[initial_cdr:]
         assert len(commerce.splitlines()) == count * 5
         traced = trace.read_bytes()[initial_trace:] if trace.exists() else b""
-        rows = traced.splitlines()
-        expected = count if mode == "trace" else 0
-        assert len(rows) == 2 * expected
-        assert sum(row.startswith(b"a1|") for row in rows) == expected
-        assert sum(row.startswith(b"r1|") for row in rows) == expected
+        rows = traced.splitlines(keepends=True)
+        assert all(row.endswith(b"\n") for row in rows)
+        attempts = [row for row in rows if row.startswith(b"r1|")]
+        admissions = [row for row in rows if row.startswith(b"a1|")]
+        assert len(attempts) == (count if mode != "baseline" else 0)
+        assert len(admissions) == (count if mode == "trace" else 0)
+        assert len(rows) == len(attempts) + len(admissions)
     return {"mode": mode, "setup_us": setup_samples, "refusal_us": refusal_samples,
             "signaling_cpu_ticks": used_cpu, "duration_ms": elapsed / 1_000_000,
-            "cdr_datagrams_observed": datagrams, "cdr_bytes": len(commerce), "trace_bytes": len(traced)}
+            "container_throttled_us": None if initial_throttled is None or final_throttled is None
+            else final_throttled - initial_throttled,
+            "cdr_datagrams_observed": datagrams, "cdr_bytes": len(commerce), "trace_bytes": len(traced),
+            "attempt_bytes": sum(map(len, attempts)), "admission_bytes": sum(map(len, admissions))}
+
+
+def p95(samples):
+    return sorted(samples)[math.ceil(.95 * len(samples)) - 1]
+
+
+def matrix_deltas(blocks):
+    """Compare adjacent instrumentation levels within each three-block round."""
+    paired = {}
+    for before, after in zip(MODES, MODES[1:]):
+        changes = []
+        for index in range(0, len(blocks), len(MODES)):
+            sequence = blocks[index:index + len(MODES)]
+            group = {block["mode"]: block for block in sequence}
+            first, second = group[before], group[after]
+            changes.append({"order": list(group), "delta": {
+                "setup_p95_us": p95(second["setup_us"]) - p95(first["setup_us"]),
+                "refusal_p95_us": p95(second["refusal_us"]) - p95(first["refusal_us"]),
+                "signaling_cpu_ticks": second["signaling_cpu_ticks"] - first["signaling_cpu_ticks"],
+            }})
+        medians = {key: statistics.median(row["delta"][key] for row in changes) for key in changes[0]["delta"]}
+        paired[f"{before}_to_{after}"] = {"rounds": changes, "median": medians}
+    return paired
 
 
 def main():
@@ -154,6 +199,7 @@ def main():
     parser.add_argument("modules", type=Path)
     parser.add_argument("output", type=Path)
     parser.add_argument("--calls", type=int, default=40)
+    parser.add_argument("--matrix", action="store_true", help="run all six orders of CDR, attempts and admissions")
     args = parser.parse_args()
     if not 10 <= args.calls <= 1000:
         parser.error("--calls must be between 10 and 1000 per block")
@@ -166,24 +212,25 @@ def main():
     args.output.mkdir()
     sip = runpy.run_path(str(LAB / "check-p2-deferred-reinvite-sip.py"))
     refusal = runpy.run_path(str(LAB / "check-routing-admission-sip.py"))["expect_refusal"]
+    order = tuple(mode for sequence in permutations(MODES) for mode in sequence) if args.matrix else TRACE
     blocks = []
     with service([RTPENGINE, "--config-file=none", "--foreground", "--log-stderr", "--table=-1",
                   "--interface=192.168.56.20", "--listen-ng=127.0.0.1:2223", "--port-min=20000",
                   "--port-max=20199", "--delete-delay=0"], args.output / "rtpengine.log"):
         subprocess.run(["python3", "-B", str(LAB / "rtpengine_ng.py"), "--wait", "5", "ping"],
                        stdout=subprocess.DEVNULL, check=True)
-        for index, mode in enumerate(TRACE, start=1):
+        for index, mode in enumerate(order, start=1):
             directory = args.output / f"{index:02d}-{mode}"
             directory.mkdir()
             blocks.append(measure_block(sip, refusal, directory, args.modules.resolve(), mode, args.calls))
             print(f"PASS: {mode} block {index}, {args.calls} calls and refusals", flush=True)
     summary = {}
-    for mode in ("baseline", "trace"):
+    for mode in MODES if args.matrix else ("baseline", "trace"):
         selected = [block for block in blocks if block["mode"] == mode]
-        samples = {key: sorted(value for block in selected for value in block[key]) for key in ("setup_us", "refusal_us")}
-        summary[mode] = {key: {"p50": statistics.median(values), "p95": values[math.ceil(.95 * len(values)) - 1]}
+        samples = {key: [value for block in selected for value in block[key]] for key in ("setup_us", "refusal_us")}
+        summary[mode] = {key: {"p50": statistics.median(values), "p95": p95(values)}
                          for key, values in samples.items()}
-        for key in ("signaling_cpu_ticks", "trace_bytes"):
+        for key in ("signaling_cpu_ticks", "trace_bytes", "attempt_bytes", "admission_bytes"):
             summary[mode][key] = sum(block[key] for block in selected)
     binaries = [Path(OPENSIPS), Path(RTPENGINE)]
     binaries.extend(args.modules / f"{name}.so" for name in ("tm", "b2b_logic", "b2b_entities", "rtp_relay", "rtpengine"))
@@ -193,11 +240,15 @@ def main():
             manifest[str(path)] = hashlib.file_digest(artifact, "sha256").hexdigest()
     cpu_quota = Path("/sys/fs/cgroup/cpu.max")
     filesystem = subprocess.check_output(["stat", "-f", "-c", "%T", str(args.output)], text=True).strip()
+    affinity = sorted(os.sched_getaffinity(0))
     report = {"linux": platform.release(), "sha256": manifest, "ticks_per_second": os.sysconf("SC_CLK_TCK"),
               "signaling_shm_mib": SIGNALING_SHM_MIB,
-              "cpu_affinity_count": len(os.sched_getaffinity(0)), "journal_filesystem": filesystem,
+              "cpu_affinity": affinity, "cpu_affinity_count": len(affinity), "journal_filesystem": filesystem,
+              "container_cgroup": Path("/proc/self/cgroup").read_text().strip(),
               "cpu_quota": cpu_quota.read_text().strip() if cpu_quota.exists() else None,
               "calls_per_block": args.calls, "summary": summary, "blocks": blocks}
+    if args.matrix:
+        report["paired_deltas"] = matrix_deltas(blocks)
     (args.output / "result.json").write_text(json.dumps(report, indent=2) + "\n")
     print(json.dumps(summary, sort_keys=True))
 

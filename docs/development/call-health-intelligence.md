@@ -312,3 +312,23 @@ Para repetir, monte o repositório somente para leitura em um contêiner `--netw
 | --- | --- |
 | `comparison-v2/result.json` | `990c140e2863d15e8db56650df9efe153ea22c56e702d47eeff1524de8bbb6b4` |
 | `comparison-v3/result.json` | `60a9281a2ad380a17b72c808af3fbd3fdd73a8ce2dbab58218583e4625a8e179` |
+
+##### Matriz de custo por tipo de registro
+
+A opção `--matrix` mede CDR sozinho, CDR com tentativas `r1` e CDR com tentativas e recusas `a1`. As seis ordens possíveis dão a cada condição duas passagens em cada posição. Cada ordem forma uma rodada pareada de três blocos. Os relatórios registram latências individuais, deltas dos p95 por ordem e bytes por tipo. O teste usa os mesmos binários, perfil e geração de tráfego em todos os blocos.
+
+As duas execuções na bancada local reservaram as CPUs lógicas 2 e 4 e usaram a mesma imagem, os mesmos módulos lab23 e 128 MiB de SHM. Cada execução completou 18 blocos de 250 chamadas aceitas e 250 recusas. Os três modos registraram, cada um, 7.500 datagramas CDR por execução. O modo intermediário produziu somente `r1`, e o modo completo produziu os dois tipos. O cgroup v2 registrou zero microssegundos de throttling nos blocos medidos.
+
+| Execução | p95 de estabelecimento CDR / tentativas / tentativas e recusas em ms | Mediana do delta pareado ao habilitar tentativas / recusas em µs | CPU de sinalização nos três modos em s |
+| --- | --- | --- | --- |
+| `cost-matrix-v1` | 2,145 / 2,020 / 1,872 | −454,5 / −20,3 | 2,16 / 2,08 / 2,11 |
+| `cost-matrix-v2` | 1,824 / 1,990 / 1,811 | +134,8 / −40,6 | 2,00 / 2,06 / 2,04 |
+
+Cada tentativa acrescentou aproximadamente 193 bytes e cada recusa aproximadamente 195 bytes. Os deltas de tempo e CPU continuam sujeitos a variação. A aparente redução no p95 após habilitar recusas precisa de confirmação em carga concorrente, com o coletor ativo e numa bancada dedicada. QG7 continua parcial.
+
+Para repetir, acrescente `--matrix --calls 250` ao roteiro acima e use `--cpuset-cpus 2,4 --cpus 2` no Docker quando essas CPUs estiverem disponíveis. As evidências ficam em `.worktrees/routing-qg7/`.
+
+| Relatório | SHA-256 |
+| --- | --- |
+| `cost-matrix-v1/result.json` | `ed42294a851cf045bf8b1a43ede9f22ddc8d695e45ebdd9deb2c6691265c7cd7` |
+| `cost-matrix-v2/result.json` | `cba9ab97b595d4919b8471dbb5d7d51b9c700fdb33320f815e04cc17b8b5e8f5` |
