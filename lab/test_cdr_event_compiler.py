@@ -1,6 +1,8 @@
 """Contrato do opt-in CDR no mesmo compilador usado pelas revisÃµes."""
 
+from hashlib import sha256
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -14,17 +16,119 @@ OPTIONS = ["--cdr-node", "local-opensips", "--cdr-generation", "a" * 32,
            "--cdr-socket", "/run/luminor/cdr.sock"]
 
 
+OBSERVABILITY_RUNTIME = {
+    "LUMINOR_OBSERVABILITY_NODE": "fixture-node",
+    "LUMINOR_OBSERVABILITY_GENERATION": "b" * 32,
+    "LUMINOR_OBSERVABILITY_CDR_SOCKET": "/run/luminor/observability.sock",
+    "LUMINOR_OBSERVABILITY_CDR_JOURNAL": "/var/lib/luminor/cdr.log",
+    "LUMINOR_OBSERVABILITY_ROUTING_JOURNAL": "/var/lib/luminor/routing.log",
+}
+
+
 class CDRCompilerTests(unittest.TestCase):
-    def compile(self, options, profile=None):
+    def invoke(self, directory, options, profile, runtime):
+        source = PROFILE
+        if profile is not None:
+            source = Path(directory) / "profile.json"
+            source.write_text(json.dumps(profile), encoding="utf-8")
+        environment = {key: value for key, value in os.environ.items()
+                       if not key.startswith("LUMINOR_OBSERVABILITY_")}
+        environment.update(runtime or {})
+        command = [sys.executable, "-B", ENGINE / "compile-trunks.py", source, *options]
+        return subprocess.run(command, capture_output=True, text=True, env=environment)
+
+    def compile(self, options, profile=None, runtime=None):
         with TemporaryDirectory() as directory:
             artifact = Path(directory) / "opensips.cfg"
-            source = PROFILE
-            if profile is not None:
-                source = Path(directory) / "profile.json"
-                source.write_text(json.dumps(profile), encoding="utf-8")
-            command = [sys.executable, "-B", ENGINE / "compile-trunks.py", source, "--out", artifact, *options]
-            result = subprocess.run(command, capture_output=True, text=True)
+            result = self.invoke(directory, ["--out", artifact, *options], profile, runtime)
             return result, artifact.read_text(encoding="utf-8") if artifact.exists() else None
+
+    def test_observability_runtime_preserves_undeclared_profiles(self):
+        for options in ([], OPTIONS):
+            original, baseline = self.compile(options)
+            with_runtime, artifact = self.compile(options, runtime=OBSERVABILITY_RUNTIME)
+            self.assertEqual(original.returncode, 0, original.stderr)
+            self.assertEqual(with_runtime.returncode, 0, with_runtime.stderr)
+            self.assertEqual(artifact, baseline)
+
+    def test_observability_policy_and_simulation_share_the_artifact(self):
+        profile = json.loads(PROFILE.read_text(encoding="utf-8"))
+        for policy in ({"level": "essential"}, {"level": "standard"},
+                       {"level": "standard", "sip_ladder_trunks": ["pbx"]}):
+            with self.subTest(policy=policy), TemporaryDirectory() as directory:
+                profile["observability"] = policy
+                runtime = OBSERVABILITY_RUNTIME.copy()
+                standard = policy["level"] == "standard"
+                if not standard:
+                    runtime.pop("LUMINOR_OBSERVABILITY_ROUTING_JOURNAL")
+                result, artifact = self.compile([], profile, runtime)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn('subscribe_event("E_LUMINOR_P7_CDR", "unix:/run/luminor/observability.sock")', artifact)
+                self.assertIn('subscribe_event("E_LUMINOR_CDR_JOURNAL", "flatstore:/var/lib/luminor/cdr.log")', artifact)
+                self.assertIn("fixture-node", artifact)
+                self.assertIn("b" * 32, artifact)
+                self.assertEqual("E_LUMINOR_ROUTING_ATTEMPT" in artifact, standard)
+                if standard:
+                    self.assertIn('subscribe_event("E_LUMINOR_ROUTING_ATTEMPT", "flatstore:/var/lib/luminor/routing.log")',
+                                  artifact)
+                self.assertEqual("socket=hep_udp:127.0.0.1:9061" in artifact, bool(policy.get("sip_ladder_trunks")))
+
+                result = self.invoke(directory, ["--simulate", "pbx", "7000"], profile, runtime)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                simulation = json.loads(result.stdout)
+                self.assertEqual(simulation["artifact_sha256"], sha256(artifact.encode("utf-8")).hexdigest())
+                self.assertEqual(simulation["selected"]["outbound"], "operator_a")
+
+    def test_observability_rejects_invalid_policies_without_an_artifact(self):
+        profile = json.loads(PROFILE.read_text(encoding="utf-8"))
+        for policy in (None, [], {}, {"level": "diagnostic"}, {"level": []},
+                       {"level": "standard", "routing_journal": "/tmp/injected.log"},
+                       {"level": "standard", "sip_ladder_trunks": "pbx"},
+                       {"level": "standard", "sip_ladder_trunks": [{}]},
+                       {"level": "standard", "sip_ladder_trunks": ["pbx", "pbx"]},
+                       {"level": "standard", "sip_ladder_trunks": ["missing"]},
+                       {"level": "standard", "sip_ladder_trunks": ["operator_a"]},
+                       {"level": "essential", "sip_ladder_trunks": ["pbx"]}):
+            with self.subTest(policy=policy):
+                profile["observability"] = policy
+                result, artifact = self.compile([], profile, OBSERVABILITY_RUNTIME)
+                self.assertEqual(result.returncode, 1, result.stderr)
+                self.assertIsNone(artifact)
+
+    def test_observability_requires_complete_trusted_runtime(self):
+        profile = json.loads(PROFILE.read_text(encoding="utf-8"))
+        profile["observability"] = {"level": "standard"}
+        for key in OBSERVABILITY_RUNTIME:
+            with self.subTest(missing=key):
+                runtime = OBSERVABILITY_RUNTIME.copy()
+                runtime.pop(key)
+                result, artifact = self.compile([], profile, runtime)
+                self.assertEqual(result.returncode, 69, result.stderr)
+                self.assertIsNone(artifact)
+
+    def test_observability_runtime_rejects_reserved_or_oversized_paths(self):
+        profile = json.loads(PROFILE.read_text(encoding="utf-8"))
+        profile["observability"] = {"level": "standard"}
+        for key, value in (("CDR_SOCKET", "/var/lib/luminor/cdr.log.sealed"),
+                           ("ROUTING_JOURNAL", "/var/lib/luminor/cdr.log.pending"),
+                           ("CDR_JOURNAL", "/var/lib/luminor/" + "a" * 249),
+                           ("NODE", "fixture node")):
+            with self.subTest(key=key, value=value):
+                runtime = dict(OBSERVABILITY_RUNTIME)
+                runtime["LUMINOR_OBSERVABILITY_" + key] = value
+                result, artifact = self.compile([], profile, runtime)
+                self.assertEqual(result.returncode, 69, result.stderr)
+                self.assertIsNone(artifact)
+
+    def test_observability_rejects_legacy_telemetry_options(self):
+        profile = json.loads(PROFILE.read_text(encoding="utf-8"))
+        profile["observability"] = {"level": "standard", "sip_ladder_trunks": ["pbx"]}
+        for options in (OPTIONS, [*OPTIONS, "--cdr-journal", "/var/lib/luminor/legacy.log", "--routing-trace"],
+                        [*OPTIONS, "--sip-ladder-trunk", "pbx"]):
+            with self.subTest(options=options):
+                result, artifact = self.compile(options, profile, OBSERVABILITY_RUNTIME)
+                self.assertNotEqual(result.returncode, 0, result.stderr)
+                self.assertIsNone(artifact)
 
     def test_opt_in(self):
         default, baseline = self.compile([])

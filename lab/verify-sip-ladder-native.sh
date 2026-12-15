@@ -47,11 +47,31 @@ if [[ ${LUMINOR_LADDER_EXTERNAL_CDR:-0} == 1 ]]; then
     evi_socket=/run/luminor-ladder-e2e/evi.sock
     [[ -S $evi_socket ]]
 fi
-ladder=()
-if [[ $scenario != disabled ]]; then ladder=(--sip-ladder-trunk pbx); fi
-python3 "$repo/engines/opensips/compile-trunks.py" "$root/profile.json" --out "$root/sip.cfg" \
-    --cdr-node fixture-node --cdr-generation "$(openssl rand -hex 16)" "${ladder[@]}" \
-    --cdr-socket "$evi_socket" --cdr-journal "$root/journal"
+declared=${LUMINOR_LADDER_DECLARED_PROFILE:-0}
+if [[ $declared == 1 ]]; then
+    case $scenario in disabled|failover) ;; *) exit 2 ;; esac
+    python3 - "$root/profile.json" "$scenario" <<'PY'
+import json
+from pathlib import Path
+import sys
+
+path = Path(sys.argv[1])
+profile = json.loads(path.read_bytes())
+profile["observability"] = ({"level": "essential"} if sys.argv[2] == "disabled" else
+                            {"level": "standard", "sip_ladder_trunks": ["pbx"]})
+path.write_text(json.dumps(profile), encoding="utf-8")
+PY
+    LUMINOR_OBSERVABILITY_NODE=fixture-node LUMINOR_OBSERVABILITY_GENERATION="$(openssl rand -hex 16)" \
+        LUMINOR_OBSERVABILITY_CDR_SOCKET="$evi_socket" LUMINOR_OBSERVABILITY_CDR_JOURNAL="$root/journal" \
+        LUMINOR_OBSERVABILITY_ROUTING_JOURNAL="$root/routing" \
+        python3 "$repo/engines/opensips/compile-trunks.py" "$root/profile.json" --out "$root/sip.cfg"
+else
+    ladder=()
+    if [[ $scenario != disabled ]]; then ladder=(--sip-ladder-trunk pbx); fi
+    python3 "$repo/engines/opensips/compile-trunks.py" "$root/profile.json" --out "$root/sip.cfg" \
+        --cdr-node fixture-node --cdr-generation "$(openssl rand -hex 16)" "${ladder[@]}" \
+        --cdr-socket "$evi_socket" --cdr-journal "$root/journal"
+fi
 sed -i "1i mpath=\"$moddir/\"" "$root/sip.cfg"
 chown opensips:opensips "$root" "$root/sip.cfg"
 as_opensips=(setpriv --reuid=opensips --regid=opensips --clear-groups)
@@ -74,3 +94,13 @@ if ! python3 "$repo/lab/check-sip-ladder-native.py" capture "$repo" "$root/journ
     exit 1
 fi
 python3 "$repo/lab/rtpengine_ng.py" list | python3 -c 'import json,sys; assert not json.load(sys.stdin)["calls"]'
+if [[ $declared == 1 ]]; then
+    if [[ $scenario == disabled ]]; then
+        [[ ! -e $root/routing ]]
+        printf 'observability=essential routing_attempts=0\n'
+    else
+        awk -F\| '$1 != "r1" || ($5 == 1 && $NF != 0) || ($5 == 2 && $NF != 503) { exit 1 }
+            { seen[$5]++ } END { if (NR != 2 || seen[1] != 1 || seen[2] != 1) exit 1 }' "$root/routing"
+        printf 'observability=standard routing_attempts=2\n'
+    fi
+fi

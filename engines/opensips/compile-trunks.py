@@ -3097,6 +3097,77 @@ def simulate(profile, inbound, number, instant, call_id=None, *, rc2_affinity=Fa
     return result
 
 
+class ObservabilityPolicyError(NumberPolicyError):
+    diagnostic_code = "invalid_observability_policy"
+
+
+class ObservabilityRuntimeUnavailable(RuntimeError):
+    pass
+
+
+def read_observability(policy):
+    if not isinstance(policy, dict) or not {"level"} <= policy.keys() <= {"level", "sip_ladder_trunks"}:
+        raise ObservabilityPolicyError("observability", "expected level and optional sip_ladder_trunks")
+    level = policy["level"]
+    if level not in ("essential", "standard"):
+        raise ObservabilityPolicyError("observability.level", "expected essential or standard")
+    trunks = policy.get("sip_ladder_trunks", [])
+    if (not isinstance(trunks, list) or any(not isinstance(trunk, str) for trunk in trunks)
+            or len(trunks) != len(set(trunks))):
+        raise ObservabilityPolicyError("observability.sip_ladder_trunks", "expected distinct inbound trunk identifiers")
+    if trunks and level == "essential":
+        raise ObservabilityPolicyError("observability.sip_ladder_trunks", "SIP Ladder requires standard")
+    return level, trunks
+
+
+def validate_routing_journal(path, socket, cdr_journal):
+    if (not re.fullmatch(r"/(?:[A-Za-z0-9_.-]+/)*[A-Za-z0-9_.-]+", path)
+            or any(part in (".", "..") or len(part) > 255 for part in path.split("/"))
+            or len(path) + len(".sealed") >= 4096
+            or len(path.rsplit("/", 1)[-1]) + len(".sealed") > 255
+            or path in (socket, cdr_journal, cdr_journal + ".sealed")
+            or path + ".sealed" in (cdr_journal, socket)):
+        raise ValueError("Routing Trace requires a distinct local journal path supporting the .sealed suffix")
+
+
+def observability_journal_paths(path):
+    if (not re.fullmatch(r"/(?:[A-Za-z0-9_.-]+/)*[A-Za-z0-9_.-]+", path)
+            or any(part in (".", "..") or len(part) > 255 for part in path.split("/"))
+            or len(path) + len(".pending") >= 4096
+            or len(path.rsplit("/", 1)[-1]) + len(".pending") > 255):
+        raise ObservabilityRuntimeUnavailable("invalid node observability journal path")
+    return {path, path + ".pending", path + ".sealed"}
+
+
+def apply_observability(config, profile, level, ladder_trunks):
+    keys = ("CDR_SOCKET", "NODE", "GENERATION", "CDR_JOURNAL")
+    if level == "standard":
+        keys += ("ROUTING_JOURNAL",)
+    settings = {key: os.environ.get("LUMINOR_OBSERVABILITY_" + key) for key in keys}
+    if not all(settings.values()):
+        raise ObservabilityRuntimeUnavailable("node observability runtime is not configured")
+    socket, node, seed, journal = (settings[key] for key in keys[:4])
+    inbound = {trunk["id"] for trunk in profile["trunks"] if trunk["direction"] == "inbound"}
+    if not set(ladder_trunks) <= inbound:
+        raise ObservabilityPolicyError("observability.sip_ladder_trunks", "SIP Ladder requires a configured inbound trunk")
+    paths = observability_journal_paths(journal)
+    trace_journal = settings.get("ROUTING_JOURNAL")
+    if trace_journal is not None:
+        trace_paths = observability_journal_paths(trace_journal)
+        if paths & trace_paths:
+            raise ObservabilityRuntimeUnavailable("node observability journals overlap")
+        paths |= trace_paths
+    if socket in paths:
+        raise ObservabilityRuntimeUnavailable("node observability socket overlaps a journal")
+    try:
+        config = enable_cdr_events(config, socket, node, seed, journal=journal, ladder_trunks=ladder_trunks)
+        if trace_journal is not None:
+            config = enable_routing_attempts(config, node, journal, trace_journal)
+    except ValueError as error:
+        raise ObservabilityRuntimeUnavailable("invalid node observability runtime") from error
+    check_v2_artifact_size(profile, config)
+    return config
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("profile", type=Path)
@@ -3147,12 +3218,9 @@ def main():
         if args.cdr_journal is None:
             parser.error("--routing-trace requires --cdr-journal")
         trace_journal = trace_journal if trace_journal is not None else args.cdr_journal + ".routing"
-        if (not re.fullmatch(r"/(?:[A-Za-z0-9_.-]+/)*[A-Za-z0-9_.-]+", trace_journal)
-                or any(part in (".", "..") or len(part) > 255 for part in trace_journal.split("/"))
-                or len(trace_journal) + len(".sealed") >= 4096
-                or len(trace_journal.rsplit("/", 1)[-1]) + len(".sealed") > 255
-                or trace_journal in (args.cdr_socket, args.cdr_journal, args.cdr_journal + ".sealed")
-                or trace_journal + ".sealed" in (args.cdr_journal, args.cdr_socket)):
+        try:
+            validate_routing_journal(trace_journal, args.cdr_socket, args.cdr_journal)
+        except ValueError:
             parser.error("--routing-trace requires a distinct local journal path supporting the .sealed suffix")
     if args.sip_ladder_trunk and not all(cdr):
         parser.error("--sip-ladder-trunk requires the CDR socket, node and generation")
@@ -3183,6 +3251,12 @@ def main():
     try:
         raw_profile = args.profile.read_bytes()
         profile = json.loads(raw_profile.decode("utf-8"))
+        observability = None
+        if isinstance(profile, dict) and "observability" in profile:
+            profile = profile.copy()
+            observability = read_observability(profile.pop("observability"))
+            if any(cdr) or args.routing_trace or args.sip_ladder_trunk or args.register:
+                raise ObservabilityPolicyError("observability", "cannot combine a declared profile with instrumentation options")
         media = profile.get("media_profiles", {}) if isinstance(profile, dict) else {}
         rc2_draft = (
             args.rc2_draft and isinstance(media, dict)
@@ -3190,13 +3264,16 @@ def main():
         )
         rc2_affinity = args.rc2_affinity or rc2_draft
         config = compile_profile(profile, TEMPLATE.read_text(encoding="utf-8"), rc2_affinity=rc2_affinity,
-                                 engine_session_limits=engine_session_limits, routing_trace=args.routing_trace,
+                                 engine_session_limits=engine_session_limits,
+                                 routing_trace=args.routing_trace or (observability is not None and observability[0] == "standard"),
                                  routing_admission=args.routing_trace_admission,
                                  routing_unmatched=args.routing_trace_unmatched,
                                  routing_availability=args.routing_trace_availability)
         if rc2_draft:
             config = RC2_DRAFT_REQUIREMENT + "\n" + config
             check_v2_artifact_size(profile, config)
+        if observability is not None:
+            config = apply_observability(config, profile, *observability)
         if simulation:
             instant = tariff_time(args.at) if args.at is not None else int(time.time())
             evaluate = simulate_v2 if args.simulate_v2 else simulate
@@ -3258,6 +3335,8 @@ def main():
             output.write(config)
     except NumberSimulationUnavailable:
         parser.exit(69, "FAIL: POSIX number simulation unavailable\n")
+    except ObservabilityRuntimeUnavailable as exc:
+        parser.exit(69, f"FAIL: {exc}\n")
     except (OSError, ValueError) as exc:
         if args.simulate_headers or args.simulate_response_headers:
             print(json.dumps({"errors": [str(exc)]}))

@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Perfis de observabilidade nas revisões
+
+O compilador e o Node Agent aceitam Essential e Standard declarados e preservam os artefatos de revisões sem a política. A simulação e a validação usam o mesmo artefato. Duas chamadas reais em contêiner confirmaram sete marcos CDR por chamada. Essential emitiu zero HEP e Standard emitiu 13 eventos HEP e dois fatos de tentativas. Ambas terminaram com zero sessões NG. A próxima etapa é provisionar e verificar a prontidão persistente dos journals, spool e coletor antes da publicação. A validação na Lightsail e QG7 permanecem pendentes. [Prova do contrato](docs/development/call-health-intelligence.md#política-de-observabilidade-nas-revisões)
+
 ## Perfis do coletor SIP Ladder na P7
 
 O coletor passou a aplicar Essential, Standard e Diagnostic com expiração por nó. Em quatro chamadas com OpenSIPS 3.6.10, RTPengine, spool e PostgreSQL 17 em contêineres sem rede externa, persistiram 26 marcos CDR e 43 mensagens Ladder. Treze mensagens da janela Diagnostic receberam apenas transporte e tamanho. A expiração restaurou Standard no mesmo processo e o RTPengine terminou as quatro chamadas com zero sessões NG. A migração 14 → 15 → 14 → 15 preservou o histórico e foi conferida com papéis PostgreSQL restritos. Passaram `go vet ./...`, Go com `-race`, 32 cenários Playwright e revisão independente. [Evidências e limites](docs/development/call-health-intelligence.md#verificação-do-coletor)

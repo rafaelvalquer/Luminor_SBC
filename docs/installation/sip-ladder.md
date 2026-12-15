@@ -33,6 +33,24 @@ Pare o coletor durante a janela de atualização e aplique a migração antes de
 
 Para reverter os binários, mantenha a migração aplicada. Um downgrade de schema remove os dois campos e deve ser feito depois de recuar a API e parar o coletor Diagnostic. Preserve um backup se precisar consultar os metadados removidos.
 
+## Política nas revisões de configuração
+
+O objeto opcional `observability` aceita `{"level":"essential"}` ou `{"level":"standard","sip_ladder_trunks":["pbx"]}`. Essential mantém o CDR comercial e seu journal, sem emissão de HEP. Standard acrescenta fatos de tentativas no Routing Trace e emite HEP somente para a lista de troncos de entrada autorizados. A lista pode ser omitida. Diagnostic permanece uma janela operacional do coletor Standard.
+
+O compilador herda o contrato de infraestrutura do Node Agent. Em uma instalação que já provisionou os consumidores e permissões de telemetria, configure as variáveis abaixo em `/etc/luminor/sbc/agent.env`, controlado por root. Reinicie o Node Agent para ler a configuração. As revisões sem o campo mantêm seu artefato anterior.
+
+| Variável | Valor |
+| --- | --- |
+| `LUMINOR_OBSERVABILITY_NODE` | Identidade de nó usada também pelo spool e pelo coletor |
+| `LUMINOR_OBSERVABILITY_GENERATION` | Seed estável de 32 dígitos hexadecimais minúsculos, gerada uma vez por nó |
+| `LUMINOR_OBSERVABILITY_CDR_SOCKET` | Socket Unix absoluto provisionado para os eventos CDR |
+| `LUMINOR_OBSERVABILITY_CDR_JOURNAL` | Journal absoluto consumido por `LUMINOR_CDR_EVI_JOURNAL` |
+| `LUMINOR_OBSERVABILITY_ROUTING_JOURNAL` | Journal absoluto distinto para Standard, consumido por `LUMINOR_CDR_ROUTING_JOURNAL` |
+
+A OpenSIPS usa a seed, o relógio e o PID para derivar a geração efetiva de cada arranque. Preserve a identidade, a seed e os caminhos no backup de uma instalação que precisa revalidar revisões existentes. Alterar um desses parâmetros exige uma nova revisão para o artefato novo. Um rollback para uma revisão sem instrumentação pode interromper a coleta posterior.
+
+O contrato pressupõe os diretórios de escrita e replay do spool, a unidade do coletor para troncos com Ladder e a privacidade do namespace. O parser valida a configuração SIP. As verificações de publicação ainda precisam comprovar a prontidão desses consumidores. [Prova do compilador e limites](../development/call-health-intelligence.md#política-de-observabilidade-nas-revisões)
+
 ## Evidência da primeira entrega
 
 Em OpenSIPS 3.6.10, a comparação independente no loopback registrou 14 mensagens SIP e 13 eventos HEP no failover `503 → 200`, 22 e 20 nas duas chamadas com BYE `481` e 19 e 17 no re-INVITE retransmitido e rejeitado com `488`. As diferenças se limitaram ao `100 Trying` automático das transações ingressantes. RTP, RTCP e a limpeza NG passaram nos cenários aplicáveis. Com o coletor ausente, o failover e o BYE terminaram e o CDR preservou sete marcos.
