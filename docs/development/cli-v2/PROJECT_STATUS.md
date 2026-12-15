@@ -88,3 +88,5 @@ A [checagem de recuperação](TEST_MATRIX.md#integridade-local-do-conjunto-de-re
 A [fixture para inspeção visual nativa](TEST_MATRIX.md#preparação-da-inspeção-visual-no-windows) disponibiliza sessões descartáveis para Windows Terminal e PuTTY sem publicar portas. A preparação e a limpeza foram verificadas. O registro visual dos dois clientes e a comparação de carga em bancada dedicada permanecem pendentes.
 
 A [revalidação sobre 0505cd9](TEST_MATRIX.md#revalidação-da-composição-sobre-0505cd9) combinou a série da CLI com a revisão comum às duas branches principais consultadas. O build permaneceu idêntico. A VM confirmou chamadas sobrepostas com áudio, replay do CDR e rollback pelo executor. A homologação depende da prova gráfica nativa e da bancada dedicada.
+
+A [consulta de papéis administrativos](TEST_MATRIX.md#catálogo-administrativo-de-papéis) usa o contrato `users:manage` e confirmou leitura autorizada, recusas 401 e 403 e regressão da CLI anterior. A aplicação de permissões pelas demais rotas e MFA seguem com recortes próprios de evidência.

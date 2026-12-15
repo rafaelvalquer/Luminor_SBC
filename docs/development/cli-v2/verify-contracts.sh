@@ -179,6 +179,34 @@ admin, admin_token = login("admin")
 time.sleep(1)
 _, operator_token = login("fixture-operator")
 
+def roles_from_cli(token_file=None):
+    args = [ctl, "--json", "security", "status"]
+    if token_file:
+        args.extend(["--roles-token-file", str(token_file)])
+    result = subprocess.run(args, text=True, capture_output=True, timeout=12)
+    assert result.returncode in (0, 1)
+    assert admin not in result.stdout and admin not in result.stderr
+    document = json.loads(result.stdout)
+    assert "known_port_listeners" in document
+    observed = document.get("administrative_policy")
+    if observed and observed["state"] != "observed":
+        assert result.returncode == 1
+    return observed
+
+assert roles_from_cli() is None
+roles = roles_from_cli(admin_token)
+assert roles["state"] == "observed" and roles["other_role_count"] == 0
+role_permissions = {role["name"]: set(role["permissions"]) for role in roles["roles"]}
+assert set(role_permissions) == {"admin", "operator", "viewer"}
+assert {"users:manage", "config:deploy"} <= role_permissions["admin"]
+assert "users:manage" not in role_permissions["operator"] and "config:read" in role_permissions["operator"]
+assert all(role["other_permission_count"] == 0 for role in roles["roles"])
+assert roles_from_cli(operator_token) == {"state": "forbidden"}
+invalid_roles = work / "invalid-roles"
+invalid_roles.write_text("synthetic-invalid-session\n")
+assert roles_from_cli(invalid_roles) == {"state": "unauthorized"}
+print("PASS 16 política administrativa: catálogo protegido por users:manage e recusas 401 e 403", flush=True)
+
 legacy = Path("/opt/luminor-cli-vm/luminorctl-legacy")
 
 def cli(area, name, token_file, *args, expected=0, http_code=None, program=ctl):

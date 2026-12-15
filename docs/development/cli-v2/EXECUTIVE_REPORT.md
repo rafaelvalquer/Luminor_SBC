@@ -94,3 +94,5 @@ A [auditoria Go do candidato atual](TEST_MATRIX.md#auditoria-go-do-candidato-a16
 `upgrade --check` valida localmente a cadeia de hashes do bundle unificado com um digest de referência, identifica a plataforma observada e informa a dependência do executor. [Prova de integridade do bundle](TEST_MATRIX.md#integridade-local-do-bundle-de-upgrade)
 
 `restore --check` confere os hashes do conjunto privado de recuperação exercitado no Debian e compara o commit do backup com o commit de destino fornecido. A prova usou um dump PostgreSQL 17 de dados sintéticos. [Evidência de recuperação](TEST_MATRIX.md#integridade-local-do-conjunto-de-recuperação)
+
+`security status --roles-token-file` mostra o catálogo de papéis e permissões reconhecidas a partir de uma sessão com `users:manage`. A prova real em Debian confirmou a leitura administrativa e a recusa para operador e sessão inválida. [Evidência do catálogo administrativo](TEST_MATRIX.md#catálogo-administrativo-de-papéis)

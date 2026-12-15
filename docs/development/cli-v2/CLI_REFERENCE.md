@@ -21,6 +21,7 @@ Use `luminorctl --help` ou `luminorctl <comando> --help`. Coloque `--json` antes
 | `config deployment ID` e `config deployment --current` | Consulta de operação ou estado ativo/mais recente com `config:read` |
 | `network check [--revision ID --token-file ARQUIVO] [--media-config ARQUIVO]` | Rede local, sockets de uma revisão com `config:read` e cotejo das interfaces RTPengine declaradas com inventário local e NG |
 | `security status [--certificate PEM] [--token-file ARQUIVO]` | Binding, permissões dos arquivos, inventário nftables, período de um PEM público e projeção opcional da política compilada da revisão aplicada |
+| `security status --roles-token-file ARQUIVO` | Consulta o catálogo administrativo usando uma sessão com `users:manage`. Emite `administrative_policy` com papéis e permissões observados ou com o estado da recusa |
 | `backup`, `restore`, `upgrade` sem opções | Código 1 e dependência de executor operacional homologado |
 | `restore --check --backup-dir DIR --manifest-sha256 HEX --target-revision COMMIT` | Confere o manifesto do conjunto de recuperação Debian 13 e compara a revisão do backup com a revisão Alpha de destino informada. Código 1 para divergência ou falha e 2 para argumentos inválidos |
 | `upgrade --check --release-dir DIR --manifest-sha256 HEX` | Verifica somente a integridade dos arquivos manifestados do bundle oficial. Informa versão da CLI, plataforma Linux observada e disponibilidade do executor |
