@@ -149,6 +149,11 @@ GRANT INSERT (username, password_hash, role_name) ON luminor.users TO luminor_al
 GRANT UPDATE (revoked_at) ON luminor.sessions TO luminor_alpha_api;
 GRANT UPDATE ON luminor.user_totp TO luminor_alpha_api;
 GRANT SELECT, INSERT ON luminor.configuration_revisions, luminor.configuration_validations, luminor.configuration_deployments TO luminor_alpha_api;
+GRANT SELECT ON luminor.sip_trace, luminor.sip_trace_expired, luminor.cdr_milestone,
+    luminor.call_routing_attempt, luminor.routing_admission TO luminor_alpha_api;
+GRANT SELECT (node,boot,logical_call) ON luminor.commercial_session TO luminor_alpha_api;
+GRANT SELECT (trace_id,id,observed_us,leg,direction,attempt,method,cseq,status)
+    ON luminor.sip_trace_message TO luminor_alpha_api;
 SQL
 
 create_if_absent() {

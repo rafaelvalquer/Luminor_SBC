@@ -2,12 +2,14 @@
 """Check the persistent lab console while holding the Lightsail suite lock."""
 
 import argparse
+from datetime import datetime, timedelta, timezone
 import json
 import re
 import sys
 from pathlib import Path
 from urllib.error import HTTPError
 from urllib.request import Request, build_opener, ProxyHandler
+from urllib.parse import urlencode
 
 HOST = "http://127.0.0.1:8080"
 NETWORK = "/api/v1/network/interfaces"
@@ -75,6 +77,8 @@ def main():
                         help="check authorized Node Agent collection counters")
     parser.add_argument("--comparison-only", action="store_true",
                         help="compare existing revisions without creating a demonstration draft")
+    parser.add_argument("--call-intelligence", action="store_true",
+                        help="check the Call Intelligence search and routing admissions")
     args = parser.parse_args()
     if args.comparison_only and (args.sip_exporter_offline or args.collection_metrics):
         parser.error("--comparison-only cannot be combined with metrics checks")
@@ -87,6 +91,12 @@ def main():
     check(javascript, "JavaScript compilado vazio")
     if args.comparison_only:
         check("Comparar revisões".encode() in javascript, "A comparação não está no frontend instalado")
+    if args.call_intelligence:
+        check("Consultar recusas do período".encode() in javascript, "O painel de recusas não está no frontend instalado")
+        now = datetime.now(timezone.utc)
+        interval = urlencode({"from": (now - timedelta(days=1)).isoformat(), "to": now.isoformat()})
+        admissions = f"/api/v1/call-intelligence/routing-admissions?{interval}"
+        request(admissions, 401)
     request(NETWORK, 401)
     if args.sip_exporter_offline:
         request(SIP_METRICS, 401)
@@ -102,6 +112,13 @@ def main():
     login = request("/api/v1/auth/login", 200, {"username": args.username, "password": password})
     token = login["access_token"]
     try:
+        if args.call_intelligence:
+            report = request(admissions, 200, token=token)
+            check(isinstance(report.get("decisions"), list) and isinstance(report.get("truncated"), bool),
+                  "Resposta de recusas inválida")
+            report = request(f"/api/v1/call-intelligence/calls?{interval}", 200, token=token)
+            check(isinstance(report.get("calls"), list), "Resposta da busca de chamadas inválida")
+            request("/api/v1/sip-traces", 200, token=token)
         if args.comparison_only:
             verify_comparison(token)
             return
@@ -145,6 +162,8 @@ def main():
     finally:
         request("/api/v1/auth/logout", 204, {}, token)
         request(NETWORK, 401, token=token)
+        if args.call_intelligence:
+            request(admissions, 401, token=token)
         if args.sip_exporter_offline:
             request(SIP_METRICS, 401, token=token)
         if args.collection_metrics:

@@ -60,6 +60,22 @@ ss -ltn '( sport = :8080 or sport = :5432 )'
 curl -fsS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8080/
 ```
 
+### Call Intelligence no Alpha persistente
+
+A revisão `034a85b351db943a9fbea6d303968dc1c4a12210` está ativa. A atualização a partir de `d1b9b9b` aplicou as migrações 8 a 14 após criar um backup PostgreSQL com catálogo legível. Os hashes das contas, dos arquivos de credenciais e das revisões anteriores conferiram. A API, o Node Agent e o PostgreSQL ficaram ativos. O PostgreSQL atende por socket Unix e a API por `127.0.0.1:8080`. O snapshot de rede, firewall, namespaces, listeners e estado das engines ficou idêntico. A fila exclusiva foi liberada.
+
+O smoke `verify-alpha-console.py --call-intelligence` confirmou login e HTTP 200 nas consultas de chamadas, recusas, SIP Ladder e inventário. A revisão de demonstração 24 passou pela validação e pelo simulador `pbx / 7000 → operator_a`. O logout retornou 204 e a consulta de recusas passou a retornar 401 com o mesmo token. O túnel SSH entregou o JavaScript esperado com o mesmo SHA-256 do bundle. As engines persistentes estavam inativas antes e depois. A geração de recusas com tráfego SIP real foi verificada no laboratório descartável. [Evidência da integração](../development/call-health-intelligence.md#recusas-de-admissão-antes-do-b2bua)
+
+| Evidência | SHA-256 |
+| --- | --- |
+| Bundle Alpha | `7d44c1bda84352da7172d06af1188780102db2164112ed2ddf1b30bb10f97739` |
+| Backup anterior | `de3c8b6aa2a4a406ab91a251e296bbc304b69a9f2c6a6c0a37aa3e758da2e012` |
+| JavaScript servido | `4cce8574b6b0f338a3e373d93c9d7f673a3538eb83e9bc62f71a1a2b3bc16881` |
+| Snapshot do host | `04dc96402baf2b03327cae482627337e4c6bd7eda152aee5612a5fe3f070ff87` |
+| `deploy.log` | `eaf0051e3025dabec7f1b88ee87345e9b68923fca79fcae85466e9430ec01007` |
+
+O lote está em `~/luminor-lab/packages/alpha-034a85b351db943a9fbea6d303968dc1c4a12210`.
+
 Para repetir a verificação da API com a conta inicial, execute o comando abaixo no diretório de transferência. O teste usa a credencial local em memória e cria um rascunho de demonstração por release se ele ainda estiver ausente da primeira página do histórico.
 
 ```bash
