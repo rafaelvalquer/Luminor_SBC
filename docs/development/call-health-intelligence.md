@@ -1004,3 +1004,26 @@ A segunda chamada ocorreu depois de desmontar o volume e mascarar sua montagem n
 Passaram revisão independente, sintaxe Bash e 77 regressões Python no Debian offline. A prova cobre os gates de arquitetura, segurança de caminhos e UIDs, prontidão, regressão, recuperação e integração para este escopo. O provisionamento persistente no Alpha, a publicação e o rollback via Lightsail e a comparação de desempenho QG7 ainda exigem evidência própria. A rotação de operação contínua permanece condicionada à coordenação entre produtor, cursor e arquivamento.
 
 O arquivo `verified-evidence.tar.gz` está em `.worktrees/p7-observability-provision/`, com SHA-256 `4c744bab0979e07b2348efc0268ea22623db03113103538ffa770f6f61ff1e44`. O executor salvou o bundle candidato, os scripts e os discos descartáveis na bancada com a identificação `luminor-observability.1a5KALHB`. [Instalação](../installation/sip-ladder.md#provisionamento-com-o-instalador-debian)
+
+## Prontidão das revisões no executor
+
+O executor local verifica os hashes do perfil e do artefato persistidos. Antes de publicar uma revisão declarada, Essential exige journal comercial acessível e replay CDR saudável. Standard também exige replay do journal e da entrega do Routing Trace. Com troncos autorizados para Ladder, o executor confirma o socket UDP local do coletor pelo PID systemd e namespace. Depois da ativação, o executor confere novamente os consumidores e as assinaturas de journal no runtime da OpenSIPS, incluindo os pontos de emissão HEP se exigidos. A sonda UDP do coletor comprova escuta. A entrega da captura ao banco permanece um critério funcional separado.
+
+O rollback administrativo preserva a recuperação SIP mesmo com consumidores indisponíveis. Degradação de observabilidade no alvo consta no journal do executor. A compensação automática e `recover ID` mantêm a prontidão SIP como condição de restauração.
+
+Em 15/12/2026, o clone Debian 13.8 em QEMU sem placa de rede usou a API, o PostgreSQL 17, o Node Agent e as unidades systemd reais. O cenário de journal Routing bloqueado usou o marcador de rotação `.pending` enquanto o replay CDR permaneceu saudável. A falha depois da troca parou o spool durante o início da OpenSIPS e foi aplicada por um drop-in exclusivo do guest.
+
+| Operação no guest | Resultado |
+| --- | --- |
+| Publicar Standard com CDR, Routing Trace e Ladder ativos | Aplicado com o arquivo já ativo e sem reinício SIP |
+| Publicar Essential com spool parado | Recusado antes da troca. Hash e invocação SIP preservados |
+| Publicar Standard com Routing Trace bloqueado | Recusado antes da troca. Hash e invocação SIP preservados |
+| Publicar Essential com Routing Trace bloqueado e Ladder parado | Aplicado |
+| Publicar Standard sem troncos Ladder após retomar Routing Trace | Aplicado |
+| Publicar Standard com tronco Ladder e coletor parado | Recusado antes da troca. Hash e invocação SIP preservados |
+| Perder o spool depois da troca para Standard | Falhou e restaurou o hash da revisão anterior |
+| Reverter para Standard com spool e coletor parados | Aplicado com SIP pronto e degradação registrada |
+
+Na Lightsail, sob a fila exclusiva, o mesmo executor publicou uma revisão legada, publicou a candidata e restaurou a primeira revisão. As três chamadas confirmaram o destino SIP, 200 pacotes PCMA por ponta e zero sessões NG. Os hashes dos arquivos ativos no host conferiram, as interfaces, endereços e rotas permaneceram iguais, e a suíte removeu o namespace. O HTTP local do Alpha retornou 200. A primeira comparação externa capturou apenas a contagem decrescente do DHCP. A repetição comparou os snapshots excluindo somente esses contadores e passou. No QEMU, os ensaios iniciais corrigiram a montagem do clone, o grant CONNECT da credencial de teste e o comando da injeção em `/run`.
+
+Passaram a revisão independente, `go vet ./...` e `go test -race -count=1 ./...` no Linux offline. As evidências ficam em `.worktrees/p7-deploy-observability/`. SHA-256 do resumo QEMU `962e0284e8c47e2b9b4cb7713693ef82f59247f83dd4c44c1eb7211d63f5d7e0`. SHA-256 da prova Lightsail `43413aaff9cb056c31c69c58b74e839b185f5636c0b02f18086a9ba97dbf1dce`. Falta validar os perfis declarados na implantação persistente da Lightsail, a recuperação explícita P7 pelo comando de emergência em uma nova prova e a capacidade QG7 dos perfis completos.

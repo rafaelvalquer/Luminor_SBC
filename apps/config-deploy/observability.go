@@ -1,0 +1,247 @@
+//go:build linux
+
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"mime"
+	"net"
+	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"syscall"
+	"time"
+
+	"github.com/rafaelvalquer/Luminor_SBC/internal/configuration"
+)
+
+const (
+	spoolMetricsSocket   = "/run/luminor-cdr-metrics/metrics.sock"
+	runtimeOpenSIPS      = "/run/luminor-sbc-signaling/opensips.cfg"
+	sipTraceUnit         = "luminor-sbc-sip-trace.service"
+	cdrReplayGauge       = "luminor_sbc_cdr_journal_replay_up"
+	routingReplayGauge   = "luminor_sbc_routing_trace_journal_replay_up"
+	routingDeliveryGauge = "luminor_sbc_routing_trace_delivery_replay_up"
+	maxReplayMetrics     = 64 * 1024
+)
+
+type observabilityPolicy struct {
+	cdrSubscription     string
+	routingSubscription string
+	ladder              bool
+}
+
+func observabilityRequirements(profile []byte, artifact string) (observabilityPolicy, error) {
+	var fields struct {
+		Observability json.RawMessage `json:"observability"`
+	}
+	if err := json.Unmarshal(profile, &fields); err != nil {
+		return observabilityPolicy{}, errors.New("invalid stored revision profile")
+	}
+	if len(fields.Observability) == 0 {
+		return observabilityPolicy{}, nil
+	}
+	var declared struct {
+		Level  string   `json:"level"`
+		Trunks []string `json:"sip_ladder_trunks"`
+	}
+	if err := json.Unmarshal(fields.Observability, &declared); err != nil ||
+		(declared.Level != "essential" && declared.Level != "standard") ||
+		(declared.Level == "essential" && len(declared.Trunks) != 0) {
+		return observabilityPolicy{}, errors.New("invalid stored observability policy")
+	}
+	policy := observabilityPolicy{
+		cdrSubscription: journalSubscription(artifact, "E_LUMINOR_CDR_JOURNAL"),
+		ladder:          len(declared.Trunks) != 0,
+	}
+	if declared.Level == "standard" {
+		policy.routingSubscription = journalSubscription(artifact, "E_LUMINOR_ROUTING_ATTEMPT")
+	}
+	if policy.cdrSubscription == "" || (declared.Level == "standard" && policy.routingSubscription == "") {
+		return observabilityPolicy{}, errors.New("compiled observability subscriptions are missing or invalid")
+	}
+	return policy, nil
+}
+
+func subscriptionPath(line, event string) string {
+	value, ok := strings.CutPrefix(line, fmt.Sprintf(`subscribe_event("%s", "flatstore:`, event))
+	if !ok {
+		return ""
+	}
+	path, ok := strings.CutSuffix(value, `");`)
+	if !ok || !filepath.IsAbs(path) || filepath.Clean(path) != path {
+		return ""
+	}
+	return path
+}
+
+func journalSubscription(artifact, event string) string {
+	var subscription string
+	for _, line := range strings.Split(artifact, "\n") {
+		line = strings.TrimSpace(line)
+		if subscriptionPath(line, event) != "" {
+			if subscription != "" {
+				return ""
+			}
+			subscription = line
+		}
+	}
+	return subscription
+}
+
+func (policy observabilityPolicy) consumersReady(ctx context.Context) error {
+	if policy.cdrSubscription == "" {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	transport := &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+		return (&net.Dialer{}).DialContext(ctx, "unix", spoolMetricsSocket)
+	}}
+	defer transport.CloseIdleConnections()
+	client := &http.Client{Transport: transport, CheckRedirect: func(*http.Request, []*http.Request) error {
+		return http.ErrUseLastResponse
+	}}
+	if !journalFileReady(subscriptionPath(policy.cdrSubscription, "E_LUMINOR_CDR_JOURNAL")) ||
+		readReplayMetrics(ctx, client, "/metrics", cdrReplayGauge) != nil {
+		return errors.New("CDR journal replay is unavailable")
+	}
+	if policy.routingSubscription != "" &&
+		(!journalFileReady(subscriptionPath(policy.routingSubscription, "E_LUMINOR_ROUTING_ATTEMPT")) ||
+			readReplayMetrics(ctx, client, "/routing/metrics", routingReplayGauge, routingDeliveryGauge) != nil) {
+		return errors.New("Routing Trace replay is unavailable")
+	}
+	if policy.ladder && !ladderListening(ctx) {
+		return errors.New("SIP Ladder listener is unavailable")
+	}
+	return nil
+}
+
+func journalFileReady(path string) bool {
+	info, err := os.Lstat(path)
+	return err == nil && info.Mode() == 0640 && info.Sys().(*syscall.Stat_t).Nlink == 1
+}
+
+func readReplayMetrics(ctx context.Context, client *http.Client, path string, gauges ...string) error {
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://localhost"+path, nil)
+	if err != nil {
+		return err
+	}
+	response, err := client.Do(request)
+	if err != nil {
+		return err
+	}
+	defer response.Body.Close()
+	mediaType, params, err := mime.ParseMediaType(response.Header.Get("Content-Type"))
+	if response.StatusCode != http.StatusOK || err != nil || mediaType != "text/plain" || params["version"] != "0.0.4" {
+		return errors.New("invalid spool metrics response")
+	}
+	body, err := io.ReadAll(io.LimitReader(response.Body, maxReplayMetrics+1))
+	if err != nil || len(body) > maxReplayMetrics {
+		return errors.New("invalid spool metrics size")
+	}
+	found := make(map[string]bool, len(gauges))
+	for _, gauge := range gauges {
+		found[gauge] = false
+	}
+	for _, line := range strings.Split(string(body), "\n") {
+		key, value, ok := strings.Cut(line, " ")
+		if seen, wanted := found[key]; wanted {
+			if seen || !ok || value != "1" {
+				return errors.New("replay gauge is not ready")
+			}
+			found[key] = true
+		}
+	}
+	for _, seen := range found {
+		if !seen {
+			return errors.New("replay gauge is absent")
+		}
+	}
+	return nil
+}
+
+func ladderListening(ctx context.Context) bool {
+	output, err := exec.CommandContext(ctx, "/usr/bin/systemctl", "show", "--property=MainPID", "--value", sipTraceUnit).Output()
+	if err != nil {
+		return false
+	}
+	pid, err := strconv.Atoi(strings.TrimSpace(string(output)))
+	if err != nil || pid <= 0 {
+		return false
+	}
+	current, err := os.Stat("/proc/self/ns/net")
+	if err != nil {
+		return false
+	}
+	collector, err := os.Stat(fmt.Sprintf("/proc/%d/ns/net", pid))
+	if err != nil || !os.SameFile(current, collector) {
+		return false
+	}
+	output, err = exec.CommandContext(ctx, "/usr/bin/ss", "-H", "-lunp", "sport", "=", ":9060").Output()
+	if err != nil {
+		return false
+	}
+	for _, line := range strings.Split(string(output), "\n") {
+		fields := strings.Fields(line)
+		if len(fields) >= 5 && fields[3] == "127.0.0.1:9060" && strings.Contains(line, fmt.Sprintf("pid=%d,", pid)) {
+			return true
+		}
+	}
+	return false
+}
+
+func (policy observabilityPolicy) activeReady(ctx context.Context) error {
+	if policy.cdrSubscription == "" {
+		return nil
+	}
+	if err := policy.consumersReady(ctx); err != nil {
+		return err
+	}
+	file, err := os.Open(runtimeOpenSIPS)
+	if err != nil {
+		return errors.New("active OpenSIPS runtime is unavailable")
+	}
+	defer file.Close()
+	const maxRuntimeBytes = configuration.MaxArtifactBytes + 16384
+	config, err := io.ReadAll(io.LimitReader(file, maxRuntimeBytes+1))
+	if err != nil || len(config) > maxRuntimeBytes {
+		return errors.New("active OpenSIPS runtime is invalid")
+	}
+	return policy.runtimeReady(config)
+}
+
+func (policy observabilityPolicy) runtimeReady(config []byte) error {
+	if policy.cdrSubscription == "" {
+		return nil
+	}
+	if journalSubscription(string(config), "E_LUMINOR_CDR_JOURNAL") != policy.cdrSubscription ||
+		(policy.routingSubscription != "" &&
+			journalSubscription(string(config), "E_LUMINOR_ROUTING_ATTEMPT") != policy.routingSubscription) {
+		return errors.New("active OpenSIPS runtime lacks required journal subscriptions")
+	}
+	if policy.ladder && !ladderEmitting(string(config)) {
+		return errors.New("active OpenSIPS runtime lacks SIP Ladder emission")
+	}
+	return nil
+}
+
+func ladderEmitting(config string) bool {
+	var socket, trace bool
+	for _, line := range strings.Split(config, "\n") {
+		switch strings.TrimSpace(line) {
+		case `socket=hep_udp:127.0.0.1:9061`:
+			socket = true
+		case `trace("luminor_ladder", "b", "sip", , , $var(ladder_correlation));`:
+			trace = true
+		}
+	}
+	return socket && trace
+}

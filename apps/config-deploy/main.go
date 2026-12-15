@@ -100,8 +100,9 @@ func apply(store configuration.Store, operation configuration.Deployment, legacy
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	draft, err := store.Get(ctx, operation.RevisionID)
-	if err != nil || fmt.Sprintf("%x", sha256.Sum256([]byte(draft.OpenSIPS))) != draft.OpenSIPSSHA256 {
-		return "failed", errors.New("revision artifact unavailable or inconsistent")
+	if err != nil || fmt.Sprintf("%x", sha256.Sum256(draft.Profile)) != draft.ProfileSHA256 ||
+		fmt.Sprintf("%x", sha256.Sum256([]byte(draft.OpenSIPS))) != draft.OpenSIPSSHA256 {
+		return "failed", errors.New("revision profile or artifact unavailable or inconsistent")
 	}
 	if err := configuration.CheckDeployableArtifact(draft.OpenSIPS); err != nil {
 		return "failed", err
@@ -133,9 +134,22 @@ func apply(store configuration.Store, operation configuration.Deployment, legacy
 	if err != nil || !approved {
 		return "failed", errors.New("recorded validation is no longer current")
 	}
+	policy, err := observabilityRequirements(draft.Profile, draft.OpenSIPS)
+	if err != nil {
+		return "failed", err
+	}
+	rollback := operation.Operation == "rollback"
+	if !rollback {
+		if err := policy.consumersReady(ctx); err != nil {
+			return "failed", fmt.Errorf("observability preflight: %w", err)
+		}
+	}
 	if !changed {
 		if err := signalingReady(ctx, next); err != nil {
 			return "failed", errors.New("signaling service is unavailable")
+		}
+		if err := checkActivatedObservability(policy, operation); err != nil {
+			return "failed", err
 		}
 		return "applied", nil
 	}
@@ -153,13 +167,31 @@ func apply(store configuration.Store, operation configuration.Deployment, legacy
 	if err := os.Rename(file, activeConfig); err != nil {
 		return "failed", err
 	}
-	if err := activate(next); err == nil {
+	activationErr := activate(next)
+	if activationErr == nil {
+		activationErr = checkActivatedObservability(policy, operation)
+	}
+	if activationErr == nil {
 		return "applied", nil
 	}
 	if err := restore(previous, mode); err != nil {
 		return "recovery_required", err
 	}
-	return "failed", errors.New("activation failed and the previous configuration was restored")
+	return "failed", fmt.Errorf("activation failed and the previous configuration was restored: %w", activationErr)
+}
+
+func checkActivatedObservability(policy observabilityPolicy, operation configuration.Deployment) error {
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	err := policy.activeReady(ctx)
+	if err == nil {
+		return nil
+	}
+	if operation.Operation == "rollback" {
+		log.Printf("deployment %d: rollback restored signaling with degraded observability: %v", operation.ID, err)
+		return nil
+	}
+	return fmt.Errorf("observability after activation: %w", err)
 }
 
 func backupPath(id int64) string {

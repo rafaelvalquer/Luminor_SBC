@@ -1,5 +1,11 @@
 # Estado do projeto
 
+## Prontidão de observabilidade no deploy da P7
+
+O executor passou a verificar a saúde dos consumidores antes de publicar revisões com observabilidade e a conferir o runtime depois da ativação. Em Debian 13.8 isolado, oito operações provaram os bloqueios por indisponibilidade de CDR, Routing Trace e Ladder, a compensação após falha de ativação e o rollback com telemetria parada. Na Lightsail, o binário candidato passou na regressão de publicação e rollback de revisões legadas. Três chamadas tiveram 200 pacotes PCMA por ponta e zero sessões NG. O Alpha respondeu HTTP 200 após a suíte, e a configuração ativa, as interfaces e as rotas conferiram.
+
+A prova de deploy dos perfis declarados em si foi feita no guest QEMU. A evolução da configuração persistente da Lightsail, a rotação operacional e o QG7 seguem pendentes. [Evidências](docs/development/call-health-intelligence.md#prontidão-das-revisões-no-executor)
+
 ## Provisionamento persistente da P7
 
 A instalação unificada agora provisiona os journals de CDR e Routing Trace, o spool, o SIP Ladder e o contrato de compilação quando o perfil declara observabilidade e o operador fornece um filesystem dedicado. Em QEMU Debian 13.8 sem placa de rede, o Node Agent recompilou o mesmo artefato após reiniciar. Com o spool parado, uma chamada teve áudio nos dois sentidos e gravou cinco marcos CDR e uma tentativa no volume. O spool retomou e o PostgreSQL vinculou a tentativa ao CDR e às dez mensagens do Ladder. A segunda chamada completou com o volume desmontado, áudio e zero sessões NG. Os arquivos de mesmo nome no filesystem raiz ficaram vazios.

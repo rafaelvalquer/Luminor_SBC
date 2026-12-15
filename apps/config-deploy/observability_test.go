@@ -1,0 +1,206 @@
+//go:build linux
+
+package main
+
+import (
+	"context"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+const (
+	testCdrSubscription     = "    subscribe_event(\"E_LUMINOR_CDR_JOURNAL\", \"flatstore:/var/lib/luminor-observability/cdr/events.log\");"
+	testRoutingSubscription = "    subscribe_event(\"E_LUMINOR_ROUTING_ATTEMPT\", \"flatstore:/var/lib/luminor-observability/routing/events.log\");"
+	testCdrReplayGauge      = "luminor_sbc_cdr_journal_replay_up"
+	testRoutingReplayGauge  = "luminor_sbc_routing_trace_journal_replay_up"
+	testMetricsContentType  = "text/plain; version=0.0.4; charset=utf-8"
+)
+
+func TestObservabilityRequirements(t *testing.T) {
+	for _, test := range []struct {
+		name        string
+		profile     string
+		artifact    string
+		wantCDR     bool
+		wantRouting bool
+		wantLadder  bool
+		wantError   bool
+	}{
+		{name: "legacy leaves old instrumentation optional", profile: "{}",
+			artifact: testCdrSubscription + "\n" + testRoutingSubscription},
+		{name: "null declaration", profile: "{\"observability\":null}", wantError: true},
+		{name: "essential requires CDR", profile: "{\"observability\":{\"level\":\"essential\"}}",
+			artifact: testCdrSubscription, wantCDR: true},
+		{name: "essential without candidate subscription", profile: "{\"observability\":{\"level\":\"essential\"}}",
+			artifact: "    # " + testCdrSubscription, wantError: true},
+		{name: "standard requires both journals", profile: "{\"observability\":{\"level\":\"standard\"}}",
+			artifact: testCdrSubscription + "\n" + testRoutingSubscription, wantCDR: true, wantRouting: true},
+		{name: "standard requires the declared ladder", profile: "{\"observability\":{\"level\":\"standard\",\"sip_ladder_trunks\":[\"pbx\"]}}",
+			artifact: "socket=hep_udp:127.0.0.1:9061\n" + testCdrSubscription + "\n" + testRoutingSubscription,
+			wantCDR:  true, wantRouting: true, wantLadder: true},
+		{name: "standard without routing subscription", profile: "{\"observability\":{\"level\":\"standard\"}}",
+			artifact: testCdrSubscription, wantError: true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			policy, err := observabilityRequirements([]byte(test.profile), test.artifact)
+			if (err != nil) != test.wantError {
+				t.Fatalf("observabilityRequirements error = %v, want error = %t", err, test.wantError)
+			}
+			if test.wantError {
+				return
+			}
+			if (policy.cdrSubscription != "") != test.wantCDR ||
+				(policy.routingSubscription != "") != test.wantRouting || policy.ladder != test.wantLadder {
+				t.Fatalf("observabilityRequirements returned unexpected policy %+v", policy)
+			}
+		})
+	}
+}
+
+func TestObservabilityRuntimeReady(t *testing.T) {
+	if err := (observabilityPolicy{}).runtimeReady(nil); err != nil {
+		t.Fatalf("legacy runtime must work without journal subscriptions: %v", err)
+	}
+
+	const profile = "{\"observability\":{\"level\":\"standard\"}}"
+	artifact := "startup_route {\n" + testCdrSubscription + "\n" + testRoutingSubscription + "\n}\n"
+	policy, err := observabilityRequirements([]byte(profile), artifact)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, test := range []struct {
+		name      string
+		config    string
+		wantError bool
+	}{
+		{name: "runtime retains both candidate subscriptions", config: "mpath=\"/opt/opensips/\"\n" + artifact},
+		{name: "routing guard removed subscription", config: strings.Replace(artifact, testRoutingSubscription+"\n", "", 1), wantError: true},
+		{name: "CDR subscription commented", config: strings.Replace(artifact, testCdrSubscription, "    # "+testCdrSubscription, 1), wantError: true},
+		{name: "CDR points to a different journal", config: strings.Replace(artifact, "/cdr/events.log", "/cdr/other.log", 1), wantError: true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			if err := policy.runtimeReady([]byte(test.config)); (err != nil) != test.wantError {
+				t.Fatalf("runtimeReady error = %v, want error = %t", err, test.wantError)
+			}
+		})
+	}
+}
+
+func TestJournalFileReady(t *testing.T) {
+	dir := t.TempDir()
+	active := filepath.Join(dir, "events.log")
+	linked := filepath.Join(dir, "linked.log")
+	symlink := filepath.Join(dir, "symlink.log")
+	if err := os.WriteFile(active, nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if journalFileReady(active) {
+		t.Fatal("a journal without the prescribed group read permission was accepted")
+	}
+	if err := os.Chmod(active, 0640); err != nil {
+		t.Fatal(err)
+	}
+	if !journalFileReady(active) {
+		t.Fatal("a regular, single-link journal in mode 0640 was rejected")
+	}
+	if err := os.Symlink(active, symlink); err != nil {
+		t.Fatal(err)
+	}
+	if journalFileReady(symlink) {
+		t.Fatal("a symbolic link was accepted as a journal")
+	}
+	if err := os.Link(active, linked); err != nil {
+		t.Fatal(err)
+	}
+	if journalFileReady(active) || journalFileReady(linked) {
+		t.Fatal("a multiply linked journal was accepted")
+	}
+}
+
+func TestReadReplayMetrics(t *testing.T) {
+	valid := "# HELP " + testCdrReplayGauge + " Journal replay status.\n" +
+		testCdrReplayGauge + " 1\n" + testRoutingReplayGauge + " 1\n" +
+		"luminor_sbc_cdr_unrelated_total 6\n"
+	for _, test := range []struct {
+		name        string
+		status      int
+		contentType string
+		body        string
+		canceled    bool
+		timeout     bool
+		wantError   bool
+	}{
+		{name: "targets are fresh", status: http.StatusOK, contentType: testMetricsContentType, body: valid},
+		{name: "unavailable endpoint", status: http.StatusServiceUnavailable, contentType: testMetricsContentType, body: valid, wantError: true},
+		{name: "wrong media type", status: http.StatusOK, contentType: "application/json", body: valid, wantError: true},
+		{name: "missing version", status: http.StatusOK, contentType: "text/plain", body: valid, wantError: true},
+		{name: "missing gauge", status: http.StatusOK, contentType: testMetricsContentType, body: testCdrReplayGauge + " 1\n", wantError: true},
+		{name: "stale gauge", status: http.StatusOK, contentType: testMetricsContentType,
+			body: strings.Replace(valid, testRoutingReplayGauge+" 1\n", testRoutingReplayGauge+" 0\n", 1), wantError: true},
+		{name: "nonliteral value", status: http.StatusOK, contentType: testMetricsContentType,
+			body: strings.Replace(valid, testCdrReplayGauge+" 1\n", testCdrReplayGauge+" 1.0\n", 1), wantError: true},
+		{name: "duplicate requested gauge", status: http.StatusOK, contentType: testMetricsContentType, body: valid + testCdrReplayGauge + " 1\n", wantError: true},
+		{name: "malformed duplicate", status: http.StatusOK, contentType: testMetricsContentType, body: valid + testCdrReplayGauge + "\n", wantError: true},
+		{name: "labeled lookalike", status: http.StatusOK, contentType: testMetricsContentType,
+			body: strings.Replace(valid, testRoutingReplayGauge+" 1\n", testRoutingReplayGauge+"{state=\"ok\"} 1\n", 1), wantError: true},
+		{name: "oversized response", status: http.StatusOK, contentType: testMetricsContentType, body: valid + strings.Repeat("# padding\n", 200_000), wantError: true},
+		{name: "canceled request", status: http.StatusOK, contentType: testMetricsContentType, body: valid, canceled: true, wantError: true},
+		{name: "response exceeds deadline", timeout: true, wantError: true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.Method != http.MethodGet || r.URL.Path != "/routing/metrics" {
+					t.Errorf("unexpected metrics request: %s %s", r.Method, r.URL.Path)
+				}
+				if test.timeout {
+					<-r.Context().Done()
+					return
+				}
+				w.Header().Set("Content-Type", test.contentType)
+				w.WriteHeader(test.status)
+				_, _ = w.Write([]byte(test.body))
+			}))
+			defer server.Close()
+			transport := &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+				return (&net.Dialer{}).DialContext(ctx, "tcp", server.Listener.Addr().String())
+			}}
+			defer transport.CloseIdleConnections()
+			client := &http.Client{Transport: transport}
+			deadline := 2 * time.Second
+			if test.timeout {
+				deadline = 100 * time.Millisecond
+			}
+			ctx, cancel := context.WithTimeout(t.Context(), deadline)
+			defer cancel()
+			if test.canceled {
+				cancel()
+			}
+
+			err := readReplayMetrics(ctx, client, "/routing/metrics", testCdrReplayGauge, testRoutingReplayGauge)
+			if (err != nil) != test.wantError {
+				t.Fatalf("readReplayMetrics error = %v, want error = %t", err, test.wantError)
+			}
+		})
+	}
+}
+
+func TestRuntimeVerifiesLadderEmission(t *testing.T) {
+	const cdr = `subscribe_event("E_LUMINOR_CDR_JOURNAL", "flatstore:/tmp/events.log");`
+	const socket = "socket=hep_udp:127.0.0.1:9061"
+	const trace = `trace("luminor_ladder", "b", "sip", , , $var(ladder_correlation));`
+	policy := observabilityPolicy{cdrSubscription: cdr, ladder: true}
+	if err := policy.runtimeReady([]byte(cdr + "\n" + socket + "\n    " + trace)); err != nil {
+		t.Fatal(err)
+	}
+	for _, config := range []string{cdr + "\n" + socket, cdr + "\n# " + socket + "\n" + trace} {
+		if policy.runtimeReady([]byte(config)) == nil {
+			t.Fatal("inactive SIP Ladder emission was accepted")
+		}
+	}
+}
