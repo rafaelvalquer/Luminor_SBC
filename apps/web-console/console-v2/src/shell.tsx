@@ -20,6 +20,7 @@ const pages = {
   media: { title: "Mídia e transcoding", group: "Monitoramento", icon: "simulation" },
   resources: { title: "Recursos do sistema", group: "Monitoramento", icon: "config" },
   reports: { title: "Relatórios", group: "Monitoramento", icon: "history" },
+  "packet-capture": { title: "Packet Capture", group: "Diagnóstico", icon: "network" },
   history: { title: "Histórico de configuração", group: "Administração", icon: "history" },
   wizard: { title: "Configuração inicial", group: "Administração", icon: "config" },
   users: { title: "Usuários e permissões", group: "Administração", icon: "network" },
@@ -46,9 +47,10 @@ const History = lazy(() => import("./monitoring/history").then(({ History }) => 
 const Wizard = lazy(() => import("./admin/wizard").then(({ Wizard }) => ({ default: Wizard })));
 const Reports = lazy(() => import("./admin/reports").then(({ Reports }) => ({ default: Reports })));
 const Users = lazy(() => import("./admin/users").then(({ Users }) => ({ default: Users })));
+const PacketCapture = lazy(() => import("./diagnostics/packet-capture").then(({ PacketCapture }) => ({ default: PacketCapture })));
 
 function enabled(id: Page, role: string) {
-  if (id === "wizard" || id === "users") return role === "admin";
+  if (id === "wizard" || id === "users" || id === "packet-capture") return role === "admin";
   return id === "overview" || id === "help" || id === "health" || id === "settings" || role === "admin" || role === "operator";
 }
 
@@ -164,6 +166,7 @@ export function Shell({ session, expire, signOut, theme, setTheme }: {
         {page === "wizard" && <Wizard access={access} />}
         {page === "reports" && <Reports access={access} />}
         {page === "users" && <Users access={access} refresh={refresh} />}
+        {page === "packet-capture" && <PacketCapture access={access} refresh={refresh} username={session.user.username} />}
       </Suspense></PageBoundary>
       {page === "settings" && <Panel title="Aparência da estação">
         <ThemeControl theme={theme} onChange={setTheme} />

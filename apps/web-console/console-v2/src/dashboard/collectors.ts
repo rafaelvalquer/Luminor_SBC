@@ -8,7 +8,7 @@ type Point<T> = { data: T; observed: string };
 type Sample<T> = { points: Point<T>[]; status: "loading" | "ready" | "unauthorized" | "unavailable" };
 type Loader<T> = (token: string, signal: AbortSignal) => Promise<T>;
 
-export function useSample<T>({ token, expire }: Access, loader: Loader<T>, refresh: number, enabled = true): Sample<T> {
+export function useSample<T>({ token, expire }: Access, loader: Loader<T>, refresh: number, enabled = true, intervalMs = interval): Sample<T> {
   const [sample, setSample] = useState<Sample<T>>({ points: [], status: "loading" });
 
   useEffect(() => {
@@ -50,7 +50,7 @@ export function useSample<T>({ token, expire }: Access, loader: Loader<T>, refre
       } finally {
         if (controller === current) {
           controller = undefined;
-          if (retry && !document.hidden && !disposed) timer = window.setTimeout(collect, interval);
+          if (retry && !document.hidden && !disposed) timer = window.setTimeout(collect, intervalMs);
         }
       }
     }
@@ -63,7 +63,7 @@ export function useSample<T>({ token, expire }: Access, loader: Loader<T>, refre
     void collect();
     document.addEventListener("visibilitychange", visibility);
     return () => { disposed = true; suspend(); document.removeEventListener("visibilitychange", visibility); };
-  }, [token, expire, loader, refresh, enabled]);
+  }, [token, expire, loader, refresh, enabled, intervalMs]);
 
   return enabled ? sample : { points: [], status: "unauthorized" };
 }

@@ -20,6 +20,20 @@ A Management API usa `/api/v1` na mesma origem. `src/api.ts` mantém timeout, si
 
 `system:read` atende administrador, operador e viewer. `network:read`, `media:read` e `siptrace:read` atendem administrador e operador no baseline.
 
+## Packet Capture
+
+**Diagnóstico → Packet Capture** consulta o nó local e as interfaces pela Management API. A navegação está disponível para administradores. Cada operação é autorizada novamente pelo backend e os registros pertencem ao usuário que iniciou a captura. Uma resposta 503 indica que o executor está indisponível ou ainda depende de ativação no nó.
+
+| Operação | Contrato |
+| --- | --- |
+| `GET /packet-captures/options` | Nó, interfaces com endereços IP e estado, perfis autorizados e limites operacionais. SIP é a opção inicial quando disponível. |
+| `GET /packet-captures` e `GET /packet-captures/{id}` | Histórico e detalhe da captura. A tela apresenta tempo observado, tamanho e contadores quando retornados pelo executor. |
+| `POST /packet-captures` | Nó, interface, perfil, duração e tamanho máximos, e critérios estruturados de IP, CIDR, porta ou protocolo. Perfis e parâmetros são validados pelo backend. |
+| `POST /packet-captures/{id}/stop` e `DELETE /packet-captures/{id}` | Encerramento solicitado e exclusão confirmada. O executor mantém o ciclo de vida da captura quando a página é fechada. |
+| `GET /packet-captures/{id}/download` | PCAP autorizado, sem credenciais na URL. O navegador grava em fluxo quando oferece o seletor de arquivo compatível. Nos demais navegadores, usa um download local após conferir o tamanho. [Seletor de arquivo](https://developer.mozilla.org/en-US/docs/Web/API/Window/showSaveFilePicker) |
+
+Uma captura que inclui mídia ou tráfego amplo recebe um aviso de dados sensíveis. A seleção de todas as interfaces e de perfis adicionais depende da permissão e do inventário reportados. O Call Intelligence mantém seu fluxo de consulta. O preenchimento de filtros por chamada aguarda um contrato que associe os endpoints e interfaces efetivos ao mesmo trecho da chamada.
+
 Disponibilidade por serviço depende das observações retornadas. Node Agent, Management API e PostgreSQL aguardam sinal individual de saúde. Chamadas ativas lógicas, CPS, chamadas completadas e rejeitadas, ASR, ACD/PDD agregado, quotas em uso, distribuição de codec/modo e série histórica de recursos aguardam contratos específicos. Contadores ou páginas parciais têm uso operacional dentro da sua unidade e cobertura.
 
 O dashboard consulta os endpoints de métricas com Bearer da sessão e coleta a cada 15 s enquanto visível. CPU exclui iowait conforme o contador da API e descarta deltas negativos ou zerados. Memória é a subtração entre `memory_total_bytes` e `memory_available_bytes`. As barras SIP usam `transactions_2xx_total` a `transactions_6xx_total` do TM. Sessões e fluxos de transcodificação usam as séries agregadas do RTPengine. Se o exportador de mídia retornar 404 ou 503, a lista JSON pode fornecer o limite inferior. A classificação temporal de saúde é reportada separadamente da última sonda.

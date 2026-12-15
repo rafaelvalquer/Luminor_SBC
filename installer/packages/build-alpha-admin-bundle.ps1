@@ -27,11 +27,15 @@ $snapshot = Join-Path $work 'source.tar'
 $units = @('luminor-sbc-agent.service', 'luminor-sbc-api.service')
 $consoleV2 = git -C $repo ls-tree --name-only $commit -- apps/web-console/console-v2
 if ($LASTEXITCODE -ne 0) { throw 'Falha ao inspecionar a revisão do console' }
+$packetCapture = git -C $repo ls-tree --name-only $commit -- apps/packet-capture
+if ($LASTEXITCODE -ne 0) { throw 'Falha ao inspecionar o executor de captura' }
 if ($consoleV2) {
     $units += @('luminor-sbc-deploy.service', 'luminor-sbc-deploy-recover@.service')
 }
+if ($packetCapture) { $units += 'luminor-packet-capture.service' }
 $sourcePaths = @('go.mod', 'go.sum', 'apps', 'internal', 'database/migrations', 'engines/opensips', 'installer/opensips-runtime.sh')
 $sourcePaths += $units | ForEach-Object { "infrastructure/systemd/$_" }
+if ($packetCapture) { $sourcePaths += 'infrastructure/sysusers/luminor-packet-capture.conf' }
 Invoke-Checked git (@('-C', $repo, 'archive', '-o', $snapshot, $commit) + $sourcePaths)
 Invoke-Checked tar.exe @('-xf', $snapshot, '-C', $source)
 
@@ -60,6 +64,9 @@ for name in admin-bootstrap config-deploy management-api node-agent; do
     go build -trimpath -o "/out/luminor-$name" "./apps/$name"
 done
 go build -mod=readonly -trimpath -buildvcs=false -ldflags '-s -w -X main.version=0.1.0-unified-rc' -o /out/luminorctl ./apps/luminorctl
+if [ -d apps/packet-capture ]; then
+    go build -mod=readonly -trimpath -o /out/luminor-packet-capture ./apps/packet-capture
+fi
 go install -trimpath -tags 'no_clickhouse no_mssql no_mysql no_sqlite3 no_ydb no_vertica no_libsql' github.com/pressly/goose/v3/cmd/goose@v3.30.2
 '@
 Invoke-Checked docker.exe @('run', '--rm', '--platform', 'linux/amd64', '-e', 'GOTOOLCHAIN=local', '-v', "${source}:/src:ro", '-v', "${bin}:/out", '-v', 'luminor-go-modules-1-26:/go/pkg/mod', '-w', '/src', 'golang:1.26.12-alpine', 'sh', '-ec', ($buildGo -replace "`r", ''))
@@ -77,6 +84,10 @@ Copy-Item "$source/engines/opensips/templates" "$release/opensips" -Recurse
 Copy-Item "$source/engines/opensips/templates/p1-trunks.example.json" "$release/fixtures"
 foreach ($unit in $units) {
     Copy-Item "$source/infrastructure/systemd/$unit" "$release/units"
+}
+if ($packetCapture) {
+    New-Item -ItemType Directory -Path "$release/sysusers" | Out-Null
+    Copy-Item "$source/infrastructure/sysusers/luminor-packet-capture.conf" "$release/sysusers/"
 }
 [IO.File]::WriteAllText("$release/COMMIT", "$commit`n")
 $entries = Get-ChildItem -LiteralPath $release -File -Recurse | Sort-Object FullName | ForEach-Object {

@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Diagnostics Toolkit e Packet Capture
+
+A branch de integração reúne o catálogo de diagnóstico Debian e a captura web opt-in do Console 2.0. A instalação offline do catálogo e a chamada PCMA passaram em QEMU. Chromium, Management API, PostgreSQL e o executor real passaram no fluxo de captura, parada e download. A habilitação operacional aguarda a prova sob carga na bancada dedicada. [Estado da integração](docs/development/unified-integration/PROJECT_STATUS.md#diagnostics-toolkit-e-packet-capture) · [Provisionamento](docs/installation/packet-capture.md)
+
 ## Comparativo local dos journals CDR v1 e v2 na P7
 
 Quatro blocos alternados no Docker isolado concluíram 384 chamadas, com ponte PCMA e transcoding PCMA–G.729, e projetaram 1.920 marcos CDR e 384 tentativas. A verificação por captura e banco confirmou áudio nos dois sentidos, ausência de retransmissões SIP e zero sessões RTPengine residuais nos quatro blocos. O v2 gravou cerca de 87 bytes adicionais por marco. A diferença descritiva de CPU ficou dentro da variação entre blocos. QG7 segue parcial, com campanha sustentada em bancada e gerador independente pendentes. [Método e evidências](docs/development/call-health-intelligence.md#comparativo-local-dos-journals-cdr-v1-e-v2)

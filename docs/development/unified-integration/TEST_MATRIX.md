@@ -65,3 +65,15 @@ O aceite anterior da CLI sobre `f4639a0` e a revalidação do Console 2.0 sobre 
 | QG8 Regressões | PASS nos recortes listados. Testes de bancada e combinações dependentes da instalação continuam identificados. |
 | QG9 Manutenção | PASS para a revisão do empacotamento. Lockfile compartilhado, mecanismos do Core reaproveitados e proteções dos builds distintas conforme o uso. |
 | QG10 Integração | BLOCKED para homologação até evidência dos testes obrigatórios pendentes. |
+
+## Diagnostics Toolkit e Packet Capture
+
+| Caso | Ambiente e resultado |
+| --- | --- |
+| Toolkit Debian | PASS em Debian 13 QEMU sem rede, `TOOLKIT_VM_RESULT=0`. Os 22 comandos, marcação APT, zero remoções simuladas, ausência de privilégios de captura para conta comum e sysstat desativado passaram. O tar administrativo do ensaio foi o de `5e16fe0`. A CLI atual foi verificada separadamente e aprovou os inventários reais de 37, 16 e 14 arquivos. Serial SHA-256 `3a5c55a576100cf103aa720210f87f5dbf7fbba8b39ef71141824acf754430a5`. |
+| Regressão de telefonia | PASS no ensaio offline do Toolkit, com 200 pacotes PCMA por direção, 20/20 janelas de tom, zero perdas, duplicatas ou sessões NG finais. PCAP privado SHA-256 `0c32a6cf31112c9fcde13d69c08cb9e85d83cb71a60343111e4ada9511d2eee0`. |
+| Executor local e limites | PASS no [ensaio isolado](../../../lab/verify-packet-capture.sh) com `tcpdump`, tráfego SIP na porta configurada, tráfego RTP/RTCP identificado por TShark, filtro de IP, parada manual, tempo, tamanho, PCAP legível, recuperação após morte do executor e exclusão. Testes Go cobrem retenção, arquivo simbólico e limite exato por registro PCAP. |
+| Autorização e UI real | PASS com PostgreSQL 17, API Go, processo `tcpdump` e Chromium em containers sem rede. Os testes recusaram sessão ausente, papel operador mesmo com grant, acesso por outro proprietário, perfil amplo sem permissão e filtro inválido. Chromium passou em login, início, parada e download SIP pelo fluxo Blob. Os eventos de auditoria foram conferidos no PostgreSQL. [Prova no navegador](../../../lab/verify-packet-capture-console.cjs) |
+| Implantação da captura | PENDENTE para execução em VM de referência com a unidade systemd ativada, observação da reinicialização do agente regular durante captura e verificação do fluxo nativo de salvamento do navegador. A prova funcional usou identidades separadas e `CAP_NET_RAW` em contêiner. |
+| Impacto operacional | BLOCKED para uso em produção até a comparação com e sem captura em bancada dedicada, com bridge PCMA e transcodificação G.711/G.729 simultâneas. [Procedimento e medições](PERFORMANCE_REPORT.md#impacto-operacional-de-packet-capture) |
+| ISO e Cloud | PENDENTE. O bundle e o script comuns estão prontos para o consumo pelos pipelines quando estiverem disponíveis. |

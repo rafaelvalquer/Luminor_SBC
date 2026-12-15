@@ -1,5 +1,7 @@
 # Matriz de testes
 
+O [checkpoint de Diagnostics Toolkit e Packet Capture](docs/development/unified-integration/TEST_MATRIX.md#diagnostics-toolkit-e-packet-capture) registra a instalação Debian, as provas funcionais e o gate de impacto operacional.
+
 | Test ID | Description | Environment | Expected Result | Actual Result | Status | Evidence | Commit |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | P7-CDR-JOURNAL-ABBA-16-SIPP373 | Verificar o comparativo a 16 chamadas/s com o gerador do contêiner | Docker local, SIPp 3.7.3, 36 s por classe e por bloco | Quatro blocos com SIPp zero, RTP íntegro e SQL reconciliado | Só B1 passou. Três blocos com SIPp 253 e dois diálogos bridge unidirecionais em A2. Todos reconciliaram 2.880 marcos, 576 tentativas e zero sessões residuais por bloco | FAIL | [Diagnóstico e capturas](docs/development/call-health-intelligence.md#oferta-de-16-chamadas-por-segundo) | Checkpoint 2776c1b |

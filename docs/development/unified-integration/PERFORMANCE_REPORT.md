@@ -31,3 +31,9 @@ O inventário de 15/12/2026 confirmou carga ativa da frente principal no host Do
 5. Com o piloto sustentado verificado, inicie o soak de 72 horas do candidato em supervisor persistente nos dois hosts. Registre o perfil acordado, início e fim em UTC, contadores SIPp por classe, CPU, RSS, memória, OOM, `steal`, fila, I/O, crescimento dos journals, perdas e duplicatas RTP e sessões NG. Preserve amostras privadas e capture períodos representativos e incidentes. Ao final, pare a oferta, aguarde a conclusão e drene as filas. Registre as sessões residuais, reconcilie CDR, Routing Trace e Ladder, e preserve os códigos de saída e hashes. Uma interrupção encerra a tentativa e requer nova janela contínua de 72 horas para homologação.
 
 Registre os IDs dos ensaios, versões e hashes no relatório e na matriz. Mantenha PCAPs, logs sensíveis e pacotes licenciados na área privada de evidência.
+
+## Impacto operacional de Packet Capture
+
+A prova funcional isolada confirmou o PCAP sob os limites de tempo, tamanho, armazenamento e simultaneidade. A regressão PCMA do instalador teve áudio bilateral e zero sessões residuais. A campanha com tráfego misto sob captura permanece bloqueada até a reserva da bancada dedicada.
+
+Fixe a mesma revisão, armazenamento dedicado, topologia, cadência, perfil de observabilidade e engine licenciada nos quatro blocos. Execute bridge PCMA e transcodificação G.711/G.729 ao mesmo tempo com gerador externo. Compare blocos alternados com captura desativada e habilitada. No bloco ativo separe SIP básico e um cenário autorizado com mídia, no mesmo intervalo útil. Registre CPU por processo incluindo `tcpdump`, RSS, vazão e latência de escrita, bytes e descartes do capturador, p50/p95/p99 SIP, perda e duplicação RTP, filas de CDR e sessões NG antes e depois da drenagem. Aplique os critérios do plano mestre e preserve os PCAPs em armazenamento autorizado.
