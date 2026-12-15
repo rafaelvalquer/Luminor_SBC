@@ -5,6 +5,10 @@ umask 077
 [[ $EUID == 0 && $$ == 1 && $(ip -o link show | cut -d: -f2 | xargs) == lo ]]
 [[ -z $(ip route show default) && -z $(ip -6 route show default) ]]
 input=$(realpath -e -- "$1")
+recovery=${2:-0}
+[[ $recovery == 0 || $recovery == 1 ]]
+package=luminor-sbc-config_0.1.0+rotationlab_all.deb
+if [[ $recovery == 1 ]]; then package=luminor-sbc-config_0.1.0+recoverylab_all.deb; fi
 work=$(mktemp -d /var/tmp/luminor-maintenance-probe.XXXXXXXX)
 writer=
 cleanup() {
@@ -12,6 +16,7 @@ cleanup() {
         kill -TERM -- "-$writer" 2>/dev/null || true
         wait "$writer" 2>/dev/null || true
     fi
+    if [[ $recovery == 1 ]]; then umount /opt/luminor/sbc 2>/dev/null || true; fi
     umount /usr/bin/systemctl /etc/passwd /etc/group /etc/luminor/sbc /run/lock /var/lib "$work/archive" "$work/journals" 2>/dev/null || true
     rm -rf -- "$work"
 }
@@ -26,7 +31,7 @@ mount -t tmpfs -o size=4m,mode=0700 tmpfs "$work/archive"
 mount -t tmpfs -o size=4m,mode=0755 tmpfs /var/lib
 mount -t tmpfs -o size=4m,mode=0755 tmpfs /run/lock
 mount --bind "$work/config" /etc/luminor/sbc
-dpkg-deb -x "$input/luminor-sbc-config_0.1.0+rotationlab_all.deb" "$work/package"
+dpkg-deb -x "$input/$package" "$work/package"
 tool=$work/package/usr/lib/luminor/sbc/journal-maintenance
 runtime=$work/package/usr/lib/luminor/sbc/opensips-runtime.sh
 lock=/run/lock/luminor-sbc-journal-writer.lock
@@ -73,7 +78,7 @@ cursor() {
 }
 cursor "$work/journals/cdr/events.log" luminor-cdr-spool
 cursor "$work/journals/routing/events.log" luminor-cdr-routing
-printf 'LUMINOR_OBSERVABILITY_CDR_JOURNAL=%s/cdr/events.log\nLUMINOR_OBSERVABILITY_ROUTING_JOURNAL=%s/routing/events.log\n' \
+printf 'LUMINOR_OBSERVABILITY_NODE=fixture-node\nLUMINOR_OBSERVABILITY_CDR_JOURNAL=%s/cdr/events.log\nLUMINOR_OBSERVABILITY_ROUTING_JOURNAL=%s/routing/events.log\n' \
     "$work/journals" "$work/journals" >/etc/luminor/sbc/observability-compiler.env
 ip link set lo up
 stock=/usr/lib/x86_64-linux-gnu/opensips/modules
@@ -138,3 +143,32 @@ for stream in cdr routing; do
     python3 -c 'import json,sys; receipt=json.load(open(sys.argv[2])); print(sys.argv[1], receipt["bytes"], receipt["sha256"])' "$stream" "$work/receipt"
 done
 echo 'PASS interrupted rotation, successor checkpoint, verified archive and idempotence'
+
+if [[ $recovery == 1 ]]; then
+    mkdir -p "$work/spool-deployment/bin"
+    install -m 0755 "$input/luminor-cdr-spool-recovery" "$work/spool-deployment/bin/luminor-cdr-spool"
+    mount --bind "$work/spool-deployment" /opt/luminor/sbc
+    journal=$work/journals/cdr/events.log
+    prefix=$(printf 'fixture-node|%032d|%064d|opensips|0|cdr.started|1|1728000000|0|0|-|0' 1 1)
+    next=$(printf 'fixture-node|%032d|%064d|opensips|0|cdr.answered|2|1728000001|0|200|-|0' 1 1)
+    printf '%s\n' "$prefix" >"$journal"
+    cursor "$journal" luminor-cdr-spool
+    printf '%.64s' "$prefix" >>"$journal"
+    resume=$(stat -c %s "$journal")
+    printf '%s\n' "$next" >>"$journal"
+    digest=$(sha256sum "$journal" | cut -d' ' -f1)
+    if "$tool" recover-cdr --segment-sha256 "$digest" --resume-offset "$((resume-1))" >"$work/refusal.log" 2>&1; then exit 1; fi
+    grep -Fq 'CDR journal recovery preflight failed' "$work/refusal.log"
+    [[ ! -e $journal.sealed && ! -e $work/journals/cdr.recovery.json ]]
+    "$tool" recover-cdr --segment-sha256 "$digest" --resume-offset "$resume" >"$work/recovery"
+    "$tool" recover-cdr --segment-sha256 "$digest" --resume-offset "$resume" | cmp - "$work/recovery"
+    id=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["id"])' "$work/recovery")
+    if "$tool" archive cdr "$id" --archive-root "$work/archive" >"$work/refusal.log" 2>&1; then exit 1; fi
+    grep -Fq 'checkpoint has not reached the successor' "$work/refusal.log"
+    cursor "$journal" luminor-cdr-spool
+    "$tool" archive cdr "$id" --archive-root "$work/archive" >"$work/receipt"
+    "$tool" archive cdr "$id" --archive-root "$work/archive" | cmp - "$work/receipt"
+    [[ $(sha256sum "$work/archive/cdr/$id.cdr" | cut -d' ' -f1) == "$digest" ]]
+    [[ -s $work/archive/cdr/$id.recovery.json && ! -e $work/journals/cdr.recovery.json ]]
+    printf 'PASS recovery preflight, boundary refusal, preserved source and receipt %s\n' "$digest"
+fi

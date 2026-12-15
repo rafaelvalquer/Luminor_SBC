@@ -69,6 +69,17 @@ O comando abaixo se aplica ao perfil durável provisionado pelo instalador Debia
 4. Em outra janela com o nó drenado e unidades paradas, execute `/usr/lib/luminor/sbc/journal-maintenance archive cdr ID --archive-root /caminho/da/montagem` ou troque `cdr` por `routing`. Substitua `ID` pelo identificador da rotação. Confira o recibo JSON e o SHA-256 do arquivo `.cdr` ou `.r1`. O comando aceita repetição com o mesmo identificador e destino.
 5. Inicie o spool e a sinalização e confira as métricas e uma chamada de controle. Preserve o recibo junto ao arquivo. A expiração automática do CDR segue pendente.
 
+### Recuperação controlada de CDR
+
+Atualize juntos o pacote de configuração e o binário do spool. Use este fluxo quando o journal CDR legado tiver uma única lacuna e houver evidência independente do primeiro byte do próximo registro íntegro. Por exemplo, use o tamanho registrado após a falha e antes de o gravador voltar a anexar dados. O offset do erro no log identifica o início da lacuna. A posição de retomada vem da evidência externa.
+
+1. Retire o nó de serviço, drene as chamadas e pare o OpenSIPS. Deixe o spool entregar a fila pendente e depois pare-o. Preserve o segmento e calcule o SHA-256 do arquivo original parado.
+2. Execute `/usr/lib/luminor/sbc/journal-maintenance recover-cdr --segment-sha256 SHA256 --resume-offset POSICAO`. Use a posição em bytes, com base zero. O preflight recusa o segmento com sufixo inválido. O comando sela a fonte e publica a autorização. Se for interrompido, repita com a mesma evidência antes de retomar os serviços.
+3. Inicie o spool e confirme a entrega dos CDRs posteriores e o cursor no sucessor. Retome a sinalização. Faça uma chamada de controle.
+4. Em janela coordenada, arquive como na rotação normal usando o identificador retornado. Preserve o `.cdr`, seu recibo de arquivo e o recibo `.recovery.json` com as posições e hashes. O arquivo contém também o fragmento, com o mesmo SHA-256 da fonte original.
+
+Em caso de múltiplas lacunas, fragmento só no fim do segmento ou posição desconhecida, preserve o journal para análise. A recuperação de eventos truncados depende de uma segunda cópia íntegra.
+
 ## Evidência da primeira entrega
 
 Em OpenSIPS 3.6.10, a comparação independente no loopback registrou 14 mensagens SIP e 13 eventos HEP no failover `503 → 200`, 22 e 20 nas duas chamadas com BYE `481` e 19 e 17 no re-INVITE retransmitido e rejeitado com `488`. As diferenças se limitaram ao `100 Trying` automático das transações ingressantes. RTP, RTCP e a limpeza NG passaram nos cenários aplicáveis. Com o coletor ausente, o failover e o BYE terminaram e o CDR preservou sete marcos.

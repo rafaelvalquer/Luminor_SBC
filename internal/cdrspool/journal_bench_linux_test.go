@@ -50,7 +50,7 @@ func BenchmarkJournalPass(b *testing.B) {
 				var cursor journalCursor
 				switch mode {
 				case "journal-batched":
-					err = importDecodedJournal(context.Background(), journal, state, node, uint32(os.Geteuid()), uint32(os.Getegid()), &cursor, spool.putBatch, parseJournalLine)
+					err = importDecodedJournal(context.Background(), journal, state, node, uint32(os.Geteuid()), uint32(os.Getegid()), &cursor, spool.putBatch, parseJournalLine, true)
 				case "journal":
 					err = importJournal(context.Background(), journal, state, node, uint32(os.Geteuid()), uint32(os.Getegid()), &cursor, spool.Put)
 				default:
