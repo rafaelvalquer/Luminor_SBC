@@ -14,6 +14,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -29,7 +30,14 @@ type listener struct {
 	Loopback  bool   `json:"loopback"`
 }
 
+type mediaBinding struct {
+	Name             string     `json:"name"`
+	Address          netip.Addr `json:"address"`
+	InLocalInventory *bool      `json:"in_local_inventory"`
+}
+
 type localNetwork struct {
+	MediaBindings   []mediaBinding     `json:"media_bindings"`
 	Schema          int                `json:"schema_version"`
 	Interfaces      *network.Inventory `json:"inventory"`
 	Links           json.RawMessage    `json:"links"`
@@ -40,6 +48,36 @@ type localNetwork struct {
 	MediaInterfaces *[]string          `json:"media_interfaces"`
 	NAT             *string            `json:"nat"`
 	Errors          []string           `json:"unavailable"`
+}
+
+func (report *localNetwork) fillMediaBindings(interfaces []mediaInterface) {
+	if interfaces == nil {
+		return
+	}
+	names := make([]string, 0, len(interfaces))
+	report.MediaBindings = make([]mediaBinding, 0, len(interfaces))
+	localAddresses := make(map[netip.Addr]bool)
+	if report.Interfaces != nil {
+		for _, link := range report.Interfaces.Interfaces {
+			for _, item := range link.Addresses {
+				if ip, err := netip.ParseAddr(item.Address); err == nil {
+					localAddresses[ip.Unmap().WithZone("")] = true
+				}
+			}
+		}
+	}
+	for _, item := range interfaces {
+		binding := mediaBinding{Name: item.Name, Address: item.Address}
+		if report.Interfaces != nil {
+			present := localAddresses[item.Address.Unmap().WithZone("")]
+			binding.InLocalInventory = &present
+		}
+		if !slices.Contains(names, item.Name) {
+			names = append(names, item.Name)
+		}
+		report.MediaBindings = append(report.MediaBindings, binding)
+	}
+	report.MediaInterfaces = &names
 }
 
 func boundedCommand(ctx context.Context, program string, args ...string) ([]byte, error) {
@@ -126,6 +164,10 @@ func networkCheck(ctx context.Context) localNetwork {
 		report.Listeners = listeners
 	} else {
 		report.Errors = append(report.Errors, "listeners")
+	}
+
+	if _, observed := sampleMedia(ctx); observed != nil {
+		report.fillMediaBindings(observed.Interfaces)
 	}
 	return report
 }

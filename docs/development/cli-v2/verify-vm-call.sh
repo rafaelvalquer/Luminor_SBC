@@ -58,6 +58,8 @@ for ((attempt=0; attempt<30; attempt++)); do
 done
 grep -q '"healthy": true' "$work/health.json"
 ss -Hlun 'sport = :5060' | grep -Fq '192.168.56.20:5060'
+sed 's/milliseconds="5500"/milliseconds="7500"/' "$fixtures/p0-uac.xml" >"$work/p0-uac.xml"
+grep -q 'milliseconds="7500"' "$work/p0-uac.xml"
 for mode in baseline diagnostics; do
     mkdir "$work/$mode"
     cd "$work/$mode"
@@ -70,7 +72,7 @@ for mode in baseline diagnostics; do
     receiver=$!
     pids+=("$receiver")
     sleep .5
-    sipp 192.168.56.20:5060 -sf "$fixtures/p0-uac.xml" -i 192.168.56.10 -p 5060 -mi 192.168.56.10         -min_rtp_port 21000 -max_rtp_port 21001 -m 1 -l 1 -timeout 25s -timeout_error >uac.log 2>&1 &
+    sipp 192.168.56.20:5060 -sf "$work/p0-uac.xml" -i 192.168.56.10 -p 5060 -mi 192.168.56.10         -min_rtp_port 21000 -max_rtp_port 21001 -m 1 -l 1 -timeout 25s -timeout_error >uac.log 2>&1 &
     caller=$!
     pids+=("$caller")
     if [[ $mode == diagnostics ]]; then
@@ -81,6 +83,21 @@ for mode in baseline diagnostics; do
             sleep .15
         done
         python3 -c 'import json; assert len(json.load(open("sessions.json"))["calls"]) == 1'
+        media_ready=no
+        # The engine refreshes the forwarding gauges on its own timer.
+        for ((attempt=0; attempt<5; attempt++)); do
+            kill -0 "$caller"
+            "$ctl" --json media status >media.json
+            if python3 -c 'import json; media=json.load(open("media.json"))["media"]; runtime=media["runtime"] or {}; exit(not (media["statistics"] and media["statistics"]["sessions"] == 1 and runtime.get("processing_mode") == "userspace" and runtime["streams"]["userspace"] > 0 and runtime["kernel_forwarding_observed"] is False and any(entry["port_pool"] and entry["port_pool"]["used"] > 0 for entry in runtime["interfaces"] or [])))'; then
+                media_ready=yes
+                break
+            fi
+            sleep .25
+        done
+        if [[ $media_ready != yes ]]; then
+            cat media.json >&2
+            exit 1
+        fi
         "$ctl" --json sip status >signaling.json
         python3 -c 'import json; uptime=json.load(open("signaling.json"))["sip"]["process_uptime_seconds"]; assert uptime is not None and uptime > 0, "uptime ausente no SIP status da chamada"'
         "$ctl" --json health >health.json &

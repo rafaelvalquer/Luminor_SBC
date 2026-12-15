@@ -15,7 +15,6 @@ import (
 	"time"
 
 	"github.com/rafaelvalquer/Luminor_SBC/internal/configuration"
-	"github.com/rafaelvalquer/Luminor_SBC/internal/media"
 	"github.com/rafaelvalquer/Luminor_SBC/internal/sipmetrics"
 	"github.com/rafaelvalquer/Luminor_SBC/internal/system"
 )
@@ -251,16 +250,6 @@ func readTranscoding(ctx context.Context) system.TranscodingReport {
 		return report
 	}
 	return system.InspectTranscoding(ctx)
-}
-
-func mediaStatistics(ctx context.Context) *media.Statistics {
-	probe, stop := context.WithTimeout(ctx, 450*time.Millisecond)
-	defer stop()
-	stats, err := media.ReadStatistics(probe)
-	if err != nil {
-		return nil
-	}
-	return &stats
 }
 
 func signalStatistics(ctx context.Context) sipmetrics.Sample {

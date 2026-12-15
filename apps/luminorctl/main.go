@@ -153,7 +153,7 @@ func showStatus(ctx context.Context, out, errOut io.Writer, asJSON, health bool,
 			limit, cancel := context.WithTimeout(ctx, 1200*time.Millisecond)
 			instances := readTranscoding(limit)
 			cancel()
-			view.Media = &mediaStatusDetail{Statistics: mediaStatistics(ctx), Instances: instances.Instances}
+			view.Media = mediaStatus(ctx, instances.Instances)
 		}
 	} else {
 		view.Services = inspectServices(ctx, services[2:])
@@ -201,6 +201,7 @@ func showStatus(ctx context.Context, out, errOut io.Writer, asJSON, health bool,
 			}
 		}
 		if view.Media != nil {
+			renderMediaRuntime(out, view.Media.Runtime)
 			for _, item := range view.Media.Instances {
 				fmt.Fprintf(out, "%q: %q\n", item.Engine, item.Status)
 			}

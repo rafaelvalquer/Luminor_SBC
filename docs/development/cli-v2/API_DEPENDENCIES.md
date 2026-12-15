@@ -8,12 +8,12 @@
 | sip status | Processo | Uptime do PID principal e estado da unidade via systemd. Avaliação funcional pelo histórico existente. Contadores opcionais via `GET /v1/sip/statistics` no Node Agent e listeners convencionais |
 | sip trunks | Pendente | `GET /api/v1/config/versions/{id}` com `config:read`, projeção de configuração. Telemetria por trunk ainda precisa de contrato |
 | sip sessions | Pendente | **BLOCKED** até inventário por diálogo/perna, com paginação e autorização. Call Intelligence é histórico e a lista NG representa mídia |
-| media status | Processo e NG | Agregados NG, inventário em `GET /v1/media/transcoding/instances` e fallback local existente |
+| media status | Processo e NG | Agregados, interfaces locais, pool de portas e modo observado em uma resposta NG statistics. Inventário em `GET /v1/media/transcoding/instances` e fallback local existente |
 | media codecs | Pendente | Perfis da revisão e bibliotecas verificadas. Capacidades completas de conversão por engine, codecs negociados por sessão e cotas/latências/deadlines por instância precisam de fontes próprias |
 | media sessions | Até 64 identificadores NG | Contrato preservado |
 | routing test | Pendente | `POST /api/v1/routing/simulate` ou `simulate-v2` com `config:read` |
 | config validate/apply/versions/deployment/rollback | Implementados | Mesmas rotas e permissões, adição de consulta de geração e precondição opcional |
-| network check | Inventário de interfaces no agente | Diagnóstico local somente leitura. Interfaces de mídia, NAT e coerência config/runtime precisam de mapeamento explícito do namespace |
+| network check | Inventário de interfaces no agente | Diagnóstico local somente leitura. Endereços locais de mídia da resposta NG são comparados ao inventário do namespace. NAT e endereços anunciados precisam de validação própria |
 | security status | Pendente | Binding, metadados de arquivos, nftables via permissões existentes e PEM fornecido. ACL/RBAC/TLS/CPS/quotas efetivos permanecem com verificação própria |
 | backup/restore/upgrade | Procedimentos de laboratório e manutenção | **BLOCKED** até interfaces de produção homologadas com manifesto, autorização, proteção e transição observável |
 | logs | Pendente | Journal por lista positiva de unidades, horário e prioridade |

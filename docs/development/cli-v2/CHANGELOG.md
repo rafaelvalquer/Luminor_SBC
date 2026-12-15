@@ -11,3 +11,4 @@
 - Validação complementar da candidata em VM Debian sem rede, com systemd, RC.2, chamadas PCMA, journal, console virtual e ciclo de publicação e rollback.
 - Prova de pré-login em agetty e renderização SSH em PuTTY gráfico para Linux.
 - Uptime do processo OpenSIPS medido pelo systemd e avaliação funcional visível em status de sinalização e mídia.
+- Projeção de encaminhamento e pools RTP em media status. Verificação dos endereços locais de mídia em network check.

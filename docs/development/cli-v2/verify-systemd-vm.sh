@@ -124,6 +124,17 @@ later = second["sip"]["process_uptime_seconds"]
 assert 0 < age < later < second["host"]["uptime_seconds"], (age, later)
 text_status = subprocess.check_output([ctl,"sip","status"], text=True, timeout=14)
 assert "Uptime do processo OpenSIPS" in text_status and "Health Intelligence" in text_status
+observed = cli("media", "status")["media"]
+assert observed["statistics"]["sessions"] == 0
+assert observed["runtime"]["processing_mode"] == "idle"
+assert observed["runtime"]["kernel_forwarding_observed"] is False
+assert observed["runtime"]["streams"] == {"userspace": 0, "kernel": 0, "mixed": 0}
+endpoint, = observed["runtime"]["interfaces"]
+assert endpoint["address"] == "127.0.0.1"
+assert endpoint["port_pool"] == {"min": 31000, "max": 31499, "used": 0, "free": 500, "total": 500}
+bindings = cli("network", "check")["media_bindings"]
+assert any(row["address"] == "127.0.0.1" and row["in_local_inventory"] is True for row in bindings)
+print("PASS 12.1/15: interface NG corresponde ao inventário local, pool e ociosidade confirmados", flush=True)
 listed = cli("media", "sessions")
 assert listed == {"calls": [], "limit": 64, "limit_reached": False}
 print("PASS 7/9: OpenSIPS OPTIONS 200, RTPengine PONG e CLI health saudável", flush=True)
@@ -144,6 +155,7 @@ view = cli("health", code=1)
 assert view["healthy"] is False and view["rtpengine_ng"] != "pong"
 assert all(unit["active_state"] == "active" for unit in view["units"])
 assert int(subprocess.check_output(["systemctl", "show", "-P", "MainPID", media])) > 1
+assert cli("media", "status", code=1)["media"]["runtime"] is None
 assert not ng_ok() and sip_ok()
 Path("/run/luminor-cli-media.env").unlink()
 systemctl("restart", media)

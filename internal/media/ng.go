@@ -41,11 +41,19 @@ type ngReply struct {
 }
 
 func ReadStatistics(ctx context.Context) (Statistics, error) {
+	stats, _, err := ReadStatisticsSample(ctx)
+	return stats, err
+}
+
+// ReadStatisticsSample exposes the existing bounded response for read-only diagnostics.
+// A valid response remains available when its legacy aggregate cannot be decoded.
+func ReadStatisticsSample(ctx context.Context) (Statistics, json.RawMessage, error) {
 	reply, err := request(ctx, "statistics", "ok", 0)
 	if err != nil {
-		return Statistics{}, err
+		return Statistics{}, nil, err
 	}
-	return decodeStatistics(reply.Statistics)
+	stats, err := decodeStatistics(reply.Statistics)
+	return stats, reply.Statistics, err
 }
 
 func decodeStatistics(data json.RawMessage) (Statistics, error) {

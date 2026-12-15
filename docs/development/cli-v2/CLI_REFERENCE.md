@@ -10,7 +10,7 @@ Use `luminorctl --help` ou `luminorctl <comando> --help`. Coloque `--json` antes
 | `sip status` | Unidade OpenSIPS, uptime do processo principal, avaliação funcional do agente, contadores opcionais e sockets das portas SIP convencionais |
 | `sip trunks --revision ID` | Perfil da revisão selecionada, com `config:read`. Disponibilidade e utilização em tempo real ficam nulas |
 | `sip sessions` | Código 1 e dependência explícita de inventário de diálogos ativos |
-| `media status` | Unidade RTPengine, NG, agregados disponíveis e instâncias RC.2 |
+| `media status` | Unidade RTPengine, NG, agregados disponíveis, modo observado, interfaces, pools de portas e instâncias RC.2 |
 | `media codecs [--revision ID]` | Estado das instâncias e bibliotecas verificadas. Com `config:read`, inclui as preferências e a lista permitida por perfil da revisão |
 | `media sessions` | Listagem NG de até 64 entradas e sinalização do limite. A quantidade listada pode ser parcial |
 | `routing test --revision ID --inbound TRUNK --destination NÚMERO` | Simulador legado com `config:read`. Use `--source NÚMERO` para V2, `--at RFC3339` e `--call-id ID` quando necessário |
@@ -19,7 +19,7 @@ Use `luminorctl --help` ou `luminorctl <comando> --help`. Coloque `--json` antes
 | `config apply [--restart] [--expected-active ID] ID` | Solicitação de publicação com `config:deploy` |
 | `config rollback [--restart] [--expected-active ID] ID` | Solicitação de rollback para revisão elegível com `config:deploy` |
 | `config deployment ID` e `config deployment --current` | Consulta de operação ou estado ativo/mais recente com `config:read` |
-| `network check` | Interfaces, endereços, rotas, resolvers, links e listeners de portas conhecidas. São necessárias as ferramentas locais do iproute2 |
+| `network check` | Interfaces, endereços, rotas, resolvers, links e listeners de portas conhecidas. Os endereços reportados pelo NG são cruzados com o inventário local. São necessárias as ferramentas locais do iproute2 |
 | `security status [--certificate PEM]` | Binding, permissões dos arquivos, inventário de tabelas nftables e período de certificado público opcional |
 | `backup`, `restore`, `upgrade` | Código 1 e dependência de executor operacional homologado |
 | `logs --service NOME [--lines N] [--hours N] [--priority N]` | Eventos do journal local, 1–200 linhas, 1–24 horas e prioridade máxima de 0 a 7 |
@@ -44,3 +44,6 @@ A API decide se a mudança exige `--restart`. `--expected-active 0` exige ausên
 O código 0 significa sucesso da execução, 1 indica falha operacional e 2 indica uso inválido. Diagnósticos com resultados parciais podem emitir JSON e retornar 1. Rejeições sem dados escrevem em stderr. A opção JSON legada mantém os campos de versão, unidades, saúde, sessões e configuração. Relatórios novos têm `schema_version: 1`. Campos indisponíveis usam `null`, estado explícito ou a lista de verificações indisponíveis. ANSI é exclusivo do banner em TTY elegível. O comando banner usa saída textual.
 
 Em `sip status`, `sip.process_uptime_seconds` mostra o tempo do processo principal ativo do OpenSIPS, medido desde o início da execução que o systemd registrou no relógio monotônico. `host.uptime_seconds` continua representando o host. Um processo parado ou uma leitura indisponível resulta em `null` no JSON e Unknown no texto. A avaliação funcional e o horário da amostra vêm do Health Intelligence já usado em `health`. [Propriedades do processo no systemd](https://www.freedesktop.org/software/systemd/man/258/org.freedesktop.systemd1.html)
+Em `media status`, `media.runtime` é uma projeção da mesma resposta NG `statistics` usada para os agregados. `processing_mode` descreve os fluxos observados na amostra e pode ser `idle`, `userspace`, `kernel`, `mixed` ou `unknown`. O estado `idle` significa que os contadores de fluxos estavam em zero na amostra. Esses contadores são atualizados pelo temporizador da engine. `kernel_forwarding_observed` indica a presença de fluxos no kernel ou mistos. O valor `null` indica falta de evidência suficiente. A disponibilidade do Fast Path para uma chamada depende do ambiente e do fluxo. Cada pool descreve o intervalo e o uso atual de portas RTP. [Definição dos contadores em RTPengine 12.5.1.31](https://github.com/sipwise/rtpengine/blob/mr12.5.1.31/daemon/statistics.c)
+
+Em `network check`, `media_bindings` associa o nome lógico e o endereço local que o RTPengine reportou. `in_local_inventory` indica se esse endereço está presente no inventário do namespace consultado. O valor `null` mantém explícita a ausência do inventário. Os endereços anunciados via NAT requerem validação própria.

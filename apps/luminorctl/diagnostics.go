@@ -173,6 +173,7 @@ type sipStatusDetail struct {
 	Statistics           sipmetrics.Sample `json:"statistics"`
 }
 type mediaStatusDetail struct {
+	Runtime    *mediaRuntime                `json:"runtime"`
 	Instances  []system.TranscodingInstance `json:"transcoding_instances"`
 	Statistics *media.Statistics            `json:"statistics"`
 }
