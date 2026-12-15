@@ -20,8 +20,8 @@ CASES = {
 
 def capture_streams():
     command = ["tshark", "-n", "-r", "mixed.pcap", "-Y",
-               "(ip.src == 192.168.57.20 && udp.dstport >= 31000 && udp.dstport <= 34999) || "
-               "(ip.dst == 192.168.57.20 && udp.srcport >= 31000 && udp.srcport <= 34999)",
+               "!icmp && ((ip.src == 192.168.57.20 && udp.dstport >= 31000 && udp.dstport <= 34999) || "
+               "(ip.dst == 192.168.57.20 && udp.srcport >= 31000 && udp.srcport <= 34999))",
                "-T", "fields", "-e", "ip.src", "-e", "udp.srcport", "-e", "ip.dst", "-e", "udp.dstport",
                "-e", "udp.payload"]
     endpoints = {port: (codec, address) for port, codec, _, address in CASES.values()}
@@ -118,6 +118,9 @@ def main(expected):
         summary.setdefault(scenario, {})[leg] = result
     with Path("mixed.pcap").open("rb") as capture:
         summary["pcap_sha256"] = hashlib.file_digest(capture, "sha256").hexdigest()
+    delay = Path("rtp-start-delay-ms.txt")
+    if delay.is_file():
+        summary["rtp_start_delay_ms"] = int(delay.read_text())
     summary["failures"] = failures
     Path("summary.tmp").write_text(json.dumps(summary, indent=2) + "\n")
     Path("summary.tmp").replace("summary.json")

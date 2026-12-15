@@ -700,3 +700,37 @@ O QG7 continua parcial para carga contínua de referência com gerador em host i
 | `single/mixed.pcap` | `21fe28fad631b6eee62267ce082bcd78d872f787386af8f16c1a53662ef5131a` |
 | `batch/result.json` | `3ab2954a4a15f8a2d2ce685e76b8dec1b49d78ee2df541f42cb7fcc9852fe40a` |
 | `batch/mixed.pcap` | `0d58b4fa1c5211d2e97d270ae9fe8c8fdae6817ee28d7ae1db27145d7272e580` |
+
+##### Localização do fluxo SIPp ausente
+
+Use `python3 -B lab/inspect-mixed-rtp-gaps.py <mixed.pcap>` para associar as portas de mídia anunciadas a cada diálogo SIP e localizar as direções com zero datagramas RTP observados. O relatório inclui a porta do relay, as portas de origem que efetivamente enviaram para ela durante o diálogo e os quadros de ACK, BYE e resposta ao BYE. A correlação exige uma captura com a sinalização e sem reutilização da mesma porta de mídia no mesmo endereço. O contador de ICMP vale para mensagens presentes na captura. As capturas originais foram filtradas em UDP.
+
+O gerador aceita um quarto argumento opcional, em milissegundos, para esperar antes de `rtp_stream` nas quatro pernas. O controle omite esse argumento. O modo diagnóstico mantém 3.600 ms de permanência nominal do UAC após o ACK, compensando a espera na pausa após o início do áudio. A captura desse roteiro inclui UDP e ICMP.
+
+Para observar os sockets, configure `LUMINOR_MIXED_UDP_OBSERVE=1` somente no contêiner gerador. A amostragem lê `/proc/net/udp` a cada 100 ms na faixa RTP de laboratório e grava `udp-sockets.jsonl`. Passe o arquivo ao analisador com `--sockets <udp-sockets.jsonl>`. Para cada fluxo, ele resume os vínculos encontrados entre o primeiro e o último ICMP de porta inacessível que ocorreram entre ACK e BYE. O intervalo é observado por amostragem.
+
+No controle anterior, o UAC PCMA da chamada `120-56@192.168.57.10` anunciou a porta 31238 no quadro 94.891. O SBC anunciou a porta de relay 20994 na mesma perna. A captura registrou 100 pacotes recebidos pelo UAC e nenhum RTP enviado por esse endereço à porta 20994, inclusive a partir de outras portas de origem durante o diálogo. ACK, BYE e resposta `200` aparecem nos quadros 94.917, 106.550 e 106.556. A captura da condição em lote apresentou os 960 fluxos anunciados com pacotes nos dois sentidos.
+
+A primeira execução com espera de 150 ms preservou 240 chamadas SIP por classe, mas dois UASs G.729 anunciaram as portas 34222 e 34412 e ficaram sem emissão RTP observada para os relays 23812 e 20246. Houve sete ICMP de porta inacessível do gerador para o SBC em cada porta, enquanto o diálogo SIP estava ativo. A captura mostra que o gerador rejeitou datagramas destinados às portas anunciadas. A espera de 150 ms permanece diagnóstica. O controle monitorado sem espera completou 480 chamadas, 2.400 CDRs e 96.000 pacotes RTP, sem que a anomalia aparecesse nessa execução.
+
+O teste de espera avalia a passagem do pedido de playback para a thread de RTP. No SIPp 3.7.3, `rtpstream_play` sinaliza essa passagem por `TI_PLAYFILE`, que é consumido pela thread de playback. Os PCAPs localizam a falha observada na perna geradora. A análise ainda precisa localizar a transição que deixa a porta anunciada sem recepção UDP correspondente. [Pedido de playback](https://github.com/SIPp/sipp/blob/v3.7.3/src/rtpstream.cpp#L2218-L2264) · [Consumo na thread RTP](https://github.com/SIPp/sipp/blob/v3.7.3/src/rtpstream.cpp#L502-L517)
+
+A segunda condição com espera de 150 ms, já monitorada, completou os 960 fluxos anunciados, assim como a condição monitorada de 60 segundos sem espera. A condição monitorada de 120 segundos, sem espera e na mesma taxa de 4 CPS por classe, reproduziu três lacunas PCMA. Para os três endpoints com TX zero e RX 100 na captura, o ICMP citava a tupla do relay e do endpoint e chegou antes do BYE. A tabela UDP do gerador ficou sem vínculo observado para as portas locais nessas amostras.
+
+| Endpoint SIPp | Relay | ICMP 3/3 após ACK e antes do BYE | Amostras durante os ICMPs | Vínculos UDP observados |
+| --- | ---: | ---: | ---: | ---: |
+| `192.168.57.30:32366` | 21754 | 7 | 9 | 0 |
+| `192.168.57.10:31382` | 22454 | 2 | 10 | 0 |
+| `192.168.57.30:32722` | 22112 | 7 | 10 | 0 |
+
+Os 960 diálogos SIP terminaram sem falhas ou retransmissões reportadas. O PostgreSQL confirmou 4.800 CDRs, 960 sessões e 960 tentativas, com os cursores no EOF e zero sessões RTP residuais, apesar de seis relatos de EAGAIN. A mídia reprovou o critério de fluxo completo. O diagnóstico localiza a indisponibilidade no endpoint gerador no intervalo observado. Para identificar a transição exata, resta rastrear a criação, o bind, a conexão e o fechamento dos sockets do SIPp. A espera de 150 ms permanece fora da configuração padrão.
+
+As capturas, os relatórios e as amostras estão em `.worktrees/routing-qg7/mixed-cdr-gap/`.
+
+| Relatório | SHA-256 |
+| --- | --- |
+| `archived-single.json` | `dbf1b994a319f90de79ace8084a971e1f6f0b5c834c3500278bd7e839695fe48` |
+| `delayed/gaps.json` | `0071534ae86cd10497ab97e45f943e9361db4b633ba46d3f3aa6c16db96e3052` |
+| `observed-120/gaps.json` | `14741e18cea94f2635f932e26533d0fa27d72d18af5eed95aee511752f8186ce` |
+| `observed-120/result.json` | `35ba0012593a702a9f6f1cfbe6764c131b3ff4f4f52b86cb5f5ae6e9d01fb4b5` |
+| `observed-120/udp-sockets.jsonl` | `3a1ea3fe928b21cc6fe894e0accae3cebb631ba7c99aa2fe9d74a01b688c4d85` |

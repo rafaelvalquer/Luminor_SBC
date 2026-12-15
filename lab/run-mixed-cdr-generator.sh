@@ -6,7 +6,9 @@ umask 077
 duration=${1:?seconds per class}
 tone=${2:?path to the verified raw G.729 fixture}
 output=${3:?new evidence directory}
+rtp_start_delay=${4:-0}
 [[ $duration =~ ^[0-9]{2,3}$ && $duration -ge 10 && $duration -le 300 ]]
+[[ $rtp_start_delay =~ ^(0|[1-9][0-9]{0,2})$ && $rtp_start_delay -le 250 ]]
 here=$(cd -- "$(dirname -- "$0")" && pwd)
 sip="$here/sipp"
 [[ -z $(ip -4 route show default) && -z $(ip -6 route show default) ]]
@@ -17,10 +19,17 @@ ip addr add 192.168.57.31/32 dev eth0
 mkdir -- "$output"
 cd -- "$output"
 mkdir bridge transcode
-sed 's/5500/3600/' "$sip/p0-uac.xml" > bridge/uac.xml
-sed -e 's/5500/3600/' -e 's/7000/7001/g' "$sip/p0-uac.xml" > transcode/uac.xml
+hold=$((3600-rtp_start_delay))
+sed "s/5500/$hold/" "$sip/p0-uac.xml" > bridge/uac.xml
+sed -e "s/5500/$hold/" -e 's/7000/7001/g' "$sip/p0-uac.xml" > transcode/uac.xml
 cp -- "$sip/p0-uas.xml" bridge/uas.xml
 cp -- "$sip/p0-uas-g729.xml" transcode/uas.xml
+if ((rtp_start_delay)); then
+    for scenario in bridge/uac.xml bridge/uas.xml transcode/uac.xml transcode/uas.xml; do
+        sed -i "/<nop>.*rtp_stream/i\  <pause milliseconds=\"$rtp_start_delay\"/>" "$scenario"
+    done
+fi
+printf '%d\n' "$rtp_start_delay" > rtp-start-delay-ms.txt
 ffmpeg -nostdin -v error -f lavfi -i sine=frequency=440:sample_rate=8000:duration=2 -f alaw bridge/uac.alaw
 ffmpeg -nostdin -v error -f lavfi -i sine=frequency=880:sample_rate=8000:duration=2 -f alaw bridge/uas.alaw
 cp -- bridge/uac.alaw transcode/uac.alaw
@@ -29,20 +38,25 @@ cp -- "$tone" transcode/uas.g729
 pids=()
 legs=()
 capture=
+udp_sample=
 cleanup() {
-    for pid in "${pids[@]}" "$capture"; do
+    for pid in "${pids[@]}" "$capture" "$udp_sample"; do
         if [[ $pid ]]; then kill -TERM "$pid" 2>/dev/null || true; wait "$pid" || true; fi
     done
 }
 trap cleanup EXIT
 trap 'exit 124' TERM INT
-tcpdump -B 16384 -ni eth0 -w mixed.pcap udp >capture.log 2>&1 &
+tcpdump -B 16384 -ni eth0 -w mixed.pcap 'udp or icmp' >capture.log 2>&1 &
 capture=$!
 for ((i=0; i<30; i++)); do
     if grep -q 'listening on' capture.log; then break; fi
     sleep .1
 done
 grep -q 'listening on' capture.log
+if [[ ${LUMINOR_MIXED_UDP_OBSERVE:-0} == 1 ]]; then
+    python3 -B "$here/sample-mixed-udp.py" >udp-sockets.jsonl &
+    udp_sample=$!
+fi
 
 calls=$((duration*4))
 options=(-m "$calls" -l 24 -timeout "$((duration+25))s" -timeout_error -trace_stat -fd 10)
@@ -81,6 +95,11 @@ done
 pids=()
 date -u +%FT%TZ > ended-utc.txt
 sleep .4
+if [[ $udp_sample ]]; then
+    kill -TERM "$udp_sample"
+    wait "$udp_sample" || [[ $? == 143 ]]
+    udp_sample=
+fi
 kill -INT "$capture"
 wait "$capture"
 capture=
