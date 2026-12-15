@@ -19,6 +19,7 @@ import tempfile
 LAB = Path(__file__).resolve().parent
 CAPTURE = runpy.run_path(str(LAB / "capture-unified-observability.py"))
 STREAMS = CAPTURE["STREAMS"]
+ALPHA_FILES = CAPTURE["ALPHA_FILES"]
 DB_RESTORE = LAB / "restore-unified-clean-debian.sh"
 RENAME_NOREPLACE, RENAME_EXCHANGE = 1, 2
 
@@ -44,12 +45,15 @@ def snapshot_manifest(root, trusted_hash, node):
             info = path.lstat()
             if info.st_dev != device or info.st_uid != 0:
                 raise RuntimeError(f"invalid snapshot owner or device: {relative}")
-            if info.st_mode == stat.S_IFDIR | 0o700 and relative in directories:
+            if info.st_mode == stat.S_IFDIR | 0o700 and relative in directories | {"alpha"}:
                 found_dirs.add(relative)
             elif info.st_mode == stat.S_IFREG | 0o600 and info.st_nlink == 1 and name in names:
                 files[relative] = path
             else:
                 raise RuntimeError(f"invalid snapshot entry: {relative}")
+    if "alpha" in found_dirs:
+        directories.add("alpha")
+        mandatory.update(f"alpha/{name}" for name in ("COMMIT", *ALPHA_FILES))
     if found_dirs != directories or not (mandatory | {"manifest.json"}) <= files.keys():
         raise RuntimeError("snapshot directory or mandatory file is missing")
     with files.pop("manifest.json").open("rb") as manifest_file:
@@ -84,6 +88,10 @@ def snapshot_manifest(root, trusted_hash, node):
                 actual = hashlib.file_digest(data, "sha256").hexdigest()
         if actual != manifest["files"][name]:
             raise RuntimeError(f"snapshot checksum mismatch: {name}")
+    if "alpha" in found_dirs:
+        source_commit = files["alpha/COMMIT"].read_text(encoding="ascii").strip()
+        if source_commit != CAPTURE["alpha_commit"]().parent.name:
+            raise RuntimeError("snapshot and installed Alpha revision differ")
     return counts
 
 
@@ -159,13 +167,36 @@ def apply_snapshot(root, counts, archive_root, config, queues, journal_owner, sp
                     owner = (0, 0, 0o644) if source.name.endswith(".recovery.json") else (0, info.st_gid, 0o600)
                     stage_file(source, cold / source.name, owner, stage)
 
+            alpha_targets = set()
+            if (root / "alpha").is_dir():
+                saved = tools["settings"](root / "alpha/observability-compiler.env")
+                seed_key = "LUMINOR_OBSERVABILITY_GENERATION"
+                if (not re.fullmatch(r"[a-f0-9]{32}", saved.get(seed_key, ""))
+                        or {k: v for k, v in saved.items() if k != seed_key}
+                        != {k: v for k, v in config.items() if k != seed_key}):
+                    raise RuntimeError("snapshot and installed observability paths differ")
+                for name, (destination, mode) in ALPHA_FILES.items():
+                    current = destination.lstat()
+                    if (current.st_mode, current.st_uid, current.st_gid, current.st_nlink) != (
+                            stat.S_IFREG | mode, 0, 0, 1):
+                        raise RuntimeError(f"invalid Alpha restore target: {name}")
+                    original = rotation.identity(current)
+                    stage_file(root / "alpha" / name, destination, (0, 0, mode), stage, original)
+                    alpha_targets.add(destination)
+                    if name == "opensips.cfg":
+                        candidate = stage[-1][0]
+                        subprocess.run(["/usr/lib/luminor/sbc/opensips-runtime.sh", "--check", str(candidate)],
+                                       check=True)
+
             for temporary, destination, original in stage:
                 installed = rotation.identity(temporary.lstat())
                 if original is not None:
                     current = destination.lstat()
-                    if (rotation.identity(current) != original or current.st_size
-                            or not rotation.slot(destination, journal_owner)):
-                        raise RuntimeError("destination journal changed before publication")
+                    changed = rotation.identity(current) != original
+                    if destination not in alpha_targets:
+                        changed |= current.st_size != 0 or not rotation.slot(destination, journal_owner)
+                    if changed:
+                        raise RuntimeError("restore target changed before publication")
                 tools["rename"](temporary, destination, RENAME_EXCHANGE if original is not None else RENAME_NOREPLACE)
                 applied.append((temporary, destination, original, installed))
             for directory in {target.parent for _, target, _, _ in applied}:

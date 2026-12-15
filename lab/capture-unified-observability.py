@@ -25,6 +25,37 @@ NODE_KEY = "LUMINOR_OBSERVABILITY_NODE"
 FORMAT_VERSION = 1
 PG = ["/usr/sbin/runuser", "-u", "postgres", "--"]
 
+ALPHA_RELEASES = Path("/opt/luminor/sbc/alpha/releases")
+ALPHA_CONFIG = Path("/etc/luminor/sbc")
+ALPHA_FILES = {
+    "opensips.cfg": (ALPHA_CONFIG / "opensips.cfg", 0o644),
+    "rtpengine.conf": (ALPHA_CONFIG / "rtpengine.conf", 0o644),
+    "observability-compiler.env": (ALPHA_CONFIG / "observability-compiler.env", 0o600),
+    "totp-key": (ALPHA_CONFIG / "alpha/totp-key", 0o600),
+    "initial-admin-password": (ALPHA_CONFIG / "alpha/initial-admin-password", 0o600),
+}
+
+
+def alpha_commit():
+    current = ALPHA_RELEASES.parent / "current"
+    release = current.resolve(strict=True)
+    if not current.is_symlink() or release.parent != ALPHA_RELEASES or not re.fullmatch(r"[0-9a-f]{40}", release.name):
+        raise RuntimeError("invalid installed Alpha release")
+    commit = (release / "COMMIT").read_text(encoding="ascii").strip()
+    if commit != release.name:
+        raise RuntimeError("installed Alpha release and COMMIT differ")
+    return release / "COMMIT"
+
+
+def capture_alpha(stage):
+    target = stage / "alpha"
+    target.mkdir()
+    commit = alpha_commit()
+    for name, (source, mode) in {"COMMIT": (commit, 0o644), **ALPHA_FILES}.items():
+        copy_checked(source, target / name, source.lstat().st_dev, (0, 0, mode))
+    if alpha_commit() != commit:
+        raise RuntimeError("Alpha release changed during capture")
+
 
 def fsync_dir(path):
     flags = os.O_RDONLY | os.O_DIRECTORY
@@ -167,7 +198,7 @@ def quiescent_observability(tools):
         yield config, queues, journal_owner, spool.pw_uid
 
 
-def capture(output, archive_root, tools):
+def capture(output, archive_root, tools, include_alpha=False):
     rotation = tools["rotation"]
     with quiescent_observability(tools) as (config, queues, journal_owner, spool_uid), ExitStack() as stack:
         enter = stack.enter_context
@@ -210,6 +241,8 @@ def capture(output, archive_root, tools):
             parent = enter(rotation.pinned_directory(archive_path, archive_identity))
             capture_archive(parent, cold, archive_device, suffix, tools)
 
+        if include_alpha:
+            capture_alpha(stage)
         counts = postgres_snapshot(stage)
         files = {}
         for path in sorted(stage.rglob("*")):
@@ -234,13 +267,14 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("archive_root", type=Path)
     parser.add_argument("output", type=Path)
+    parser.add_argument("--include-alpha", action="store_true")
     args = parser.parse_args()
     try:
         virt = subprocess.check_output(["systemd-detect-virt", "--vm"], text=True).strip()
         if (os.geteuid() != 0 or virt != "qemu" or Path("/proc/1/comm").read_text().strip() != "systemd"
                 or {entry.name for entry in Path("/sys/class/net").iterdir()} != {"lo"}):
             raise RuntimeError("use a dedicated, offline QEMU guest with systemd")
-        capture(args.output, args.archive_root, runpy.run_path(MAINTENANCE))
+        capture(args.output, args.archive_root, runpy.run_path(MAINTENANCE), args.include_alpha)
     except (OSError, RuntimeError, ValueError, KeyError, subprocess.SubprocessError) as error:
         parser.exit(1, f"snapshot capture failed: {error}\n")
 

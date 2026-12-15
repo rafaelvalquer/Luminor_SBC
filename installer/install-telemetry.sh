@@ -223,7 +223,13 @@ if ((durable)); then
     }
     for _ in {1..30}; do
         if telemetry_ready; then
+            alpha_active=0
+            if systemctl is-active --quiet luminor-sbc-alpha.target; then alpha_active=1; fi
             systemctl restart luminor-sbc-agent.service
+            if ((alpha_active)); then
+                # The API requires the agent, and the Alpha target requires the API.
+                systemctl start luminor-sbc-alpha.target
+            fi
             exit 0
         fi
         sleep .2
