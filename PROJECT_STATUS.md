@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Qualidade RTCP por SSRC no RTPengine
+
+A prova P7 com RTPengine 12.5.1.31 confirmou que o delete no formato observado no OpenSIPS devolve qualidade RTCP e vínculo com os SSRCs de cada perna. Em dois modos e dez sessões isoladas, a captura conferiu a perda reportada, o jitter, o RTT derivado dos relatórios e o encerramento sem resíduos. O delete com from-tag produziu resposta sem os dados de qualidade. A emissão e a persistência por tentativa no Call Intelligence permanecem pendentes, assim como a prova com failover SIP e múltiplos SSRCs. [Prova, semântica e hashes](docs/development/call-health-intelligence.md#qualidade-rtcp-na-resposta-final-ng)
+
 ## Histórico de saúde por componente na P7
 
 O Health Intelligence filtra eventos de OpenSIPS, RTPengine e instâncias RC.2 no período escolhido. A visão de componente conserva lacunas gerais do nó e as lacunas próprias de RC.2 quando aplicáveis. A seleção sobrevive à atualização e a interface informa quando o componente não consta no histórico recebido. Passaram o build, 33 regressões de navegador e a revisão independente. [Regressão e limites](docs/development/call-health-intelligence.md#histórico-de-saúde-por-componente)

@@ -1147,6 +1147,24 @@ A prova dedicada passou com PostgreSQL 17, spool e Management API em contêiner 
 | api-controls.log | 41aa7453a4f81bbbfd208052e95254bdc625af5eba4ccc4f6bf62dcea4689334 |
 | call.pcap | 2d7adff7968e8498a25ad695fd2fc3174b3959761c9730d07bb7ac11f6c67ad0 |
 
+### Qualidade RTCP na resposta final NG
+
+A prova de engenharia convencional A usou o RTPengine 12.5.1.31 do pacote integrado. O runner `lab/verify-p7-rtcp-quality.sh` inicia CQ e LQ separadamente em Debian 13, em contêiner sem rede. Monte o repositório em `/src` somente leitura, o diretório que contém `rtpengine.deb` em `/package` somente leitura e um diretório novo de evidências em `/proof`. O teste troca RTP PCMA em ambos os sentidos e verifica o encaminhamento byte a byte. Os relatórios RTCP controlados usam dois SSRCs de origem, um por perna. O SR tem um timestamp distinto por fonte e rodada. Depois do teste, o verificador lê o PCAP com tshark, casa o LSR ao SR da outra ponta e subtrai o DLSR para comparar o RTT por perna com o valor em microssegundos da engine. A tolerância é de 5 ms entre a captura e o processamento. Os relatórios são sintéticos, incluindo o DLSR. Essa comparação valida as unidades e o cálculo, sem medir latência física, perda de rede ou qualidade percebida. [RFC 3550, seção 6.4.1](https://www.rfc-editor.org/rfc/rfc3550.html#section-6.4.1)
+
+O NG devolveu jitter de 20 e 40 ms, perda reportada de 12% e 25%, perdas acumuladas informadas de três e cinco pacotes e MOS em décimos. No CQ com RTT, o delete devolveu 21.907 e 28.752 µs de RTT médio por perna. Sem RTCP, assim como no controle com RR e LSR e DLSR zerados, a resposta ficou sem a amostra de qualidade. Com LSR sem correspondência e DLSR presente, LQ apresentou jitter, perda e MOS com RTT zero. CQ não apresentou a amostra nesse controle. RTT zero nessa resposta significa RTT indisponível. O SSRC externo identifica quem gerou o relatório. O jitter e a perda descrevem o fluxo que essa ponta recebeu. Neste recorte há um único SSRC remoto por perna, o que permite atribuir a medida pela associação de ingresso e egresso. O agrupamento de vários SSRCs pelo RTPengine exige uma prova adicional antes de atribuir medidas por fluxo. [RTPengine 12.5.1.31, tratamento de RTCP e cálculo MOS](https://github.com/sipwise/rtpengine/blob/mr12.5.1.31/daemon/ssrc.c)
+
+Na captura anterior do failover, os quatro deletes do OpenSIPS incluíram to-tag e omitiram from-tag. Na bancada direta, a mesma forma conservou os streams e as medições iguais ao query. O controle com from-tag devolveu tags e SSRC vazios no delete, apesar de o query imediatamente anterior conter as medições. Todas as dez sessões foram removidas. As consultas adicionais serviram à verificação da bancada. A integração deve começar pelo delete já emitido, mantendo a medição indisponível quando a associação for ambígua e sem alterar o m1 existente. Ainda faltam a emissão versionada, a persistência por tentativa, o failover SIP com relatórios válidos, múltiplos SSRCs e o custo sustentado. [RTPengine 12.5.1.31, estatísticas NG](https://github.com/sipwise/rtpengine/blob/mr12.5.1.31/daemon/call_interfaces.c)
+
+A revisão independente inspecionou as duas capturas e motivou conferir os seletores, os streams terminais e o vínculo pelo LSR. Cada PCAP final tem 256 quadros e zero descartes de captura. A sintaxe Bash e 104 regressões Python do laboratório passaram em Debian offline. Os controles adicionais rejeitaram um cenário ausente, um vínculo de perna removido da resposta final e um PCAP trocado. A prova registra QG1, QG2, QG3, QG8, QG9 e QG10 para a bancada. O caminho de produção permanece fora da alteração.
+
+| Evidência em .worktrees/p7-rtcp-quality-wire-20261215/ | SHA-256 |
+| --- | --- |
+| cq.pcap | 8cc100156683b271315363d075d08415e91db803124d397ecff47b62d8cc3bc9 |
+| lq.pcap | d168bf7b8b041895a5af6c3b02c8cc524fc1f9fc55f059315f83cdc7ba24b186 |
+| cq.json | c674536dc993073e5af78d5160e6da966a026a8b97ba482be8bdfac54a0c4f9f |
+| lq.json | 48f9ebfd12a3996abb4921c2a2226fdb842ceff00f17d5004b58bb5c6c8a126f |
+| Binário RTPengine extraído | bcd7265c3d20767532f5dcdd825e6ce827fcb1c63a1d9f3922de7c817e7d3a9e |
+
 ### Persistência de mídia por tentativa
 
 A migração 00016 registra um fato imutável por nó, geração, chamada lógica e tentativa de egresso. O tipo media.finalized descreve os contadores recebidos no relay para RTP e RTCP nas pernas de entrada e saída. Um fluxo ausente fica omitido. Valores presentes podem ser zero. A observação inclui horário em microssegundos, digest SHA-256 do identificador NG e branch quando disponível. O esquema não depende da chegada anterior do CDR ou do Routing Trace. A consulta exige a existência da chamada comercial.

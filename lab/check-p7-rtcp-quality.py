@@ -1,0 +1,269 @@
+"""Compare RTCP receiver reports with the local RTPengine NG response."""
+
+import argparse
+from contextlib import ExitStack
+from decimal import Decimal
+import json
+from pathlib import Path
+import re
+import socket
+import struct
+import subprocess
+import time
+
+from rtpengine_ng import exchange, request
+
+
+RELAY = "127.0.0.1"
+HOSTS = ("127.0.0.2", "127.0.0.3")
+TAGS = ("peer-a", "peer-b")
+SOURCES = (0x12340101, 0x12340102)
+RTP_SAMPLES = 8
+NTP = (0xE0080000, 0x12340000)
+SCENARIO_ROUNDS = {"none": 0, "no-timestamp": 1, "no-rtt": 1, "rtt": 2, "scoped": 2}
+DLSR = 1311  # 20 ms in the RTCP 1/65536-second representation.
+RTCP_SAMPLES = ((32, 3, 160), (64, 5, 320))
+
+
+def ntp_time(side, round_index):
+    return NTP[0], NTP[1] + ((side * 2 + round_index) << 16)
+
+
+def middle_ntp(seconds, fraction):
+    return ((seconds & 0xFFFF) << 16) | (fraction >> 16)
+
+
+def report_lsr(mode, referenced):
+    if mode == "no-timestamp":
+        return 0
+    return referenced + 100 if mode == "no-rtt" else referenced
+
+
+def bound_udp(stack, host):
+    sock = stack.enter_context(socket.socket(socket.AF_INET, socket.SOCK_DGRAM))
+    sock.bind((host, 0))
+    sock.settimeout(2)
+    return sock
+
+
+def sdp(host, rtp_port, rtcp_port):
+    return "\r\n".join((
+        "v=0", f"o=- 1 1 IN IP4 {host}", "s=RTCP proof",
+        f"c=IN IP4 {host}", "t=0 0", f"m=audio {rtp_port} RTP/AVP 8",
+        f"a=rtcp:{rtcp_port}", "a=sendrecv", "",
+    ))
+
+
+def relay_ports(reply):
+    assert reply["result"] == "ok", reply
+    audio, = re.findall(r"^m=audio ([0-9]+) RTP/AVP 8\r?$", reply["sdp"], re.MULTILINE)
+    rtcp = re.findall(r"^a=rtcp:([0-9]+)", reply["sdp"], re.MULTILINE)
+    rtp = int(audio)
+    ports = (rtp, int(rtcp[0]) if rtcp else rtp + 1)
+    assert all(20000 <= port <= 20099 for port in ports), ports
+    return ports
+
+
+def forward(peers, relay, side, channel, packet):
+    peers[side][channel].sendto(packet, (RELAY, relay[side][channel]))
+    reply, endpoint = peers[1 - side][channel].recvfrom(2048)
+    assert endpoint == (RELAY, relay[1 - side][channel]), endpoint
+    assert reply == packet
+
+
+def collect(call_id, report, *, scoped=False):
+    common = {"call-id": call_id, "from-tag": TAGS[0]}
+    with ExitStack() as stack:
+        peers = [
+            [bound_udp(stack, host), bound_udp(stack, host)]
+            for host in HOSTS
+        ]
+        descriptions = [sdp(host, *(sock.getsockname()[1] for sock in pair))
+                        for host, pair in zip(HOSTS, peers, strict=True)]
+        offer = exchange({"command": "offer", **common, "sdp": descriptions[0]})
+        assert offer["result"] == "ok", offer
+        try:
+            answer = exchange({"command": "answer", **common, "to-tag": TAGS[1], "sdp": descriptions[1]})
+            relay = (relay_ports(answer), relay_ports(offer))
+            for seq in range(RTP_SAMPLES):
+                for side, ssrc in enumerate(SOURCES):
+                    packet = struct.pack("!BBHII", 0x80, 8, seq, 160 * seq, ssrc) + bytes([0xD5]) * 160
+                    forward(peers, relay, side, 0, packet)
+                time.sleep(0.02)
+            if report != "none":
+                rounds = SCENARIO_ROUNDS[report]
+                for round_index in range(rounds):
+                    if round_index:
+                        time.sleep(1.05)
+                    if report != "no-timestamp":
+                        for side, ssrc in enumerate(SOURCES):
+                            sr = struct.pack("!BBH6I", 0x80, 200, 6, ssrc, *ntp_time(side, round_index), 1120, RTP_SAMPLES, 1280)
+                            forward(peers, relay, side, 1, sr)
+                        time.sleep(0.04)
+                    # These report values are test inputs, independent of the loss-free RTP above.
+                    for side, (fraction, cumulative, jitter) in enumerate(RTCP_SAMPLES):
+                        lsr = report_lsr(report, middle_ntp(*ntp_time(1 - side, round_index)))
+                        rr = struct.pack("!BBH7I", 0x81, 201, 7, SOURCES[side], SOURCES[1 - side],
+                                         (fraction << 24) | cumulative, RTP_SAMPLES - 1, jitter, lsr, DLSR if lsr else 0)
+                        forward(peers, relay, side, 1, rr)
+            query = exchange({"command": "query", "call-id": call_id})
+        finally:
+            # The OpenSIPS delete in this lab has a to-tag and omits from-tag.
+            selector = {"from-tag": TAGS[0]} if scoped else {"to-tag": TAGS[1]}
+            delete = exchange({"command": "delete", "call-id": call_id, **selector,
+                               "flags": ["fatal"], "delete delay": 0})
+        assert query["result"] == delete["result"] == "ok", (query, delete)
+        assert request("list")["calls"] == []
+    return {"relay_ports": relay, "query": query, "delete": delete}
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--mos", choices=("cq", "lq"), required=True)
+    parser.add_argument("--capture", type=Path, help="verify an existing result against its PCAP")
+    args = parser.parse_args()
+    if args.capture:
+        evidence = json.loads(args.output.read_text(encoding="utf-8"))
+        validate(evidence, args.mos)
+        validate_capture(evidence, args.capture)
+        return
+    assert request("list")["calls"] == [], "dedicated relay required"
+    evidence = {mode: collect("p7-rtcp-" + mode, mode) for mode in ("none", "no-timestamp", "no-rtt", "rtt")}
+    evidence["scoped"] = collect("p7-rtcp-scoped", "rtt", scoped=True)
+    args.output.write_text(json.dumps(evidence, indent=2) + "\n", encoding="utf-8")
+    validate(evidence, args.mos)
+    for mode, values in evidence.items():
+        print(mode, json.dumps({
+            action: {ssrc: facts["average MOS"] for ssrc, facts in values[action]["SSRC"].items()}
+            for action in ("query", "delete")
+        }, sort_keys=True))
+
+
+def validate(evidence, mos):
+    assert evidence.keys() == SCENARIO_ROUNDS.keys(), evidence.keys()
+    for mode, observed in evidence.items():
+        query, delete = observed["query"], observed["delete"]
+        quality = query["SSRC"]
+        if mode == "scoped":
+            assert not delete["tags"] and not delete["SSRC"], delete
+        else:
+            assert delete["tags"].keys() == query["tags"].keys() and delete["SSRC"] == quality, delete
+        verify_legs(query["tags"])
+        if mode != "scoped":
+            verify_legs(delete["tags"])
+        expected = mode in ("rtt", "scoped") or (mode == "no-rtt" and mos == "lq")
+        assert quality.keys() == ({str(source) for source in SOURCES} if expected else set()), quality
+        for side, source in enumerate(SOURCES):
+            if not expected:
+                continue
+            stats = quality[str(source)]
+            average = stats["average MOS"]
+            fraction, cumulative, jitter = RTCP_SAMPLES[side]
+            assert stats["cumulative loss"] == cumulative, stats
+            assert average["jitter"] == jitter // 8, stats
+            assert average["packet loss"] == fraction * 100 // 256, stats
+            assert 10 <= average["MOS"] <= 50, stats
+            if mode == "no-rtt":
+                assert average["round-trip time"] == average["round-trip time leg"] == 0, stats
+            else:
+                assert 0 < average["round-trip time leg"] < 10_000_000, stats
+                assert 0 < average["round-trip time"] < 20_000_000, stats
+
+
+def verify_legs(tags):
+    assert tags.keys() == set(TAGS), tags.keys()
+    for side, tag in enumerate(TAGS):
+        media, = tags[tag]["medias"]
+        rtp, = [stream for stream in media["streams"] if "RTP" in stream["flags"]]
+        assert rtp["stats"] == {"packets": RTP_SAMPLES, "bytes": RTP_SAMPLES * 172, "errors": 0}
+        ingress, = rtp["ingress SSRCs"]
+        egress, = rtp["egress SSRCs"]
+        assert ingress["SSRC"] == SOURCES[side] and egress["SSRC"] == SOURCES[1 - side]
+
+
+def validate_capture(evidence, pcap):
+    command = ["tshark", "-nr", str(pcap), "-Y",
+               "udp.port == 2223 || (ip.src != 127.0.0.1 && udp.dstport >= 20000 && "
+               "udp.dstport <= 20099 && (udp.payload[1:1] == c8 || udp.payload[1:1] == c9))",
+               "-T", "fields", "-e", "frame.number", "-e", "frame.time_epoch",
+               "-e", "udp.srcport", "-e", "udp.dstport", "-e", "udp.payload"]
+    rows = subprocess.check_output(command, text=True, timeout=15)
+    pending, responses, reports = {}, {}, {}
+    for row in rows.splitlines():
+        number, timestamp, source, destination, raw = row.split("\t")
+        packet = bytes.fromhex(raw)
+        if destination == "2223" or source == "2223":
+            cookie, sep, message = packet.partition(b" ")
+            assert sep and cookie, number
+            decoded = json.loads(message)
+            if destination == "2223":
+                pending[(source, cookie)] = decoded
+            else:
+                sent = pending.pop((destination, cookie))
+                if sent["command"] in ("query", "delete"):
+                    key = sent["call-id"], sent["command"]
+                    assert key not in responses, key
+                    responses[key] = int(number), decoded, sent
+        else:
+            reports.setdefault(int(destination), []).append((int(number), Decimal(timestamp), packet))
+    assert not pending, "NG request without a response in capture"
+    assert len(responses) == len(evidence) * 2
+    for mode, result in evidence.items():
+        query_frame, query, _ = responses["p7-rtcp-" + mode, "query"]
+        delete_frame, delete, delete_request = responses["p7-rtcp-" + mode, "delete"]
+        assert query_frame < delete_frame and query == result["query"] and delete == result["delete"]
+        if mode == "scoped":
+            assert "to-tag" not in delete_request and delete_request["from-tag"] == TAGS[0]
+        else:
+            assert "from-tag" not in delete_request and delete_request["to-tag"] == TAGS[1]
+        relay = result["relay_ports"]
+        # Bound by the prior delete as the relay can reuse ports between calls.
+        previous_delete = max((frame for (_, command), (frame, _, _) in responses.items()
+                               if command == "delete" and frame < query_frame), default=0)
+        rounds = SCENARIO_ROUNDS[mode]
+        sr_rounds = 0 if mode == "no-timestamp" else rounds
+        for side, (_, rtcp_port) in enumerate(relay):
+            inbound = [(frame, instant, packet) for frame, instant, packet in reports.get(rtcp_port, [])
+                       if previous_delete < frame < query_frame]
+            assert len(inbound) == rounds + sr_rounds, (mode, side, inbound)
+            peer_port = relay[1 - side][1]
+            peer_sends = {
+                middle_ntp(*struct.unpack("!BBH6I", packet)[4:6]): instant
+                for frame, instant, packet in reports.get(peer_port, [])
+                if previous_delete < frame < query_frame and packet[1] == 200
+            }
+            sr = [packet for _, _, packet in inbound if packet[1] == 200]
+            assert len(sr) == len(peer_sends) == sr_rounds
+            assert [struct.unpack("!BBH6I", packet)[3:6] for packet in sr] == [
+                (SOURCES[side], *ntp_time(side, index)) for index in range(sr_rounds)
+            ]
+            rrs = [(frame, instant, packet) for frame, instant, packet in inbound if packet[1] == 201]
+            assert len(rrs) == rounds
+            rtt_values = []
+            for index, (frame, rr_time, packet) in enumerate(rrs):
+                version, kind, length, reporter, subject, loss, seq, jitter, lsr, delay = struct.unpack("!BBH7I", packet)
+                assert (version, kind, length, reporter, subject, seq) == (
+                    0x81, 201, 7, SOURCES[side], SOURCES[1 - side], RTP_SAMPLES - 1,
+                ), frame
+                fraction, cumulative, expected_jitter = RTCP_SAMPLES[side]
+                expected_lsr = report_lsr(mode, middle_ntp(*ntp_time(1 - side, index)))
+                assert (loss >> 24, loss & 0xFFFFFF, jitter) == (fraction, cumulative, expected_jitter), frame
+                assert (lsr, delay) == (expected_lsr, DLSR if expected_lsr else 0), frame
+                if mode in ("rtt", "scoped"):
+                    other_sr_time = peer_sends[lsr]
+                    assert other_sr_time < rr_time
+                    rtt_values.append(int((rr_time - other_sr_time) * 1_000_000) - delay * 1_000_000 // 65536)
+            if mode in ("rtt", "scoped"):
+                average = query["SSRC"][str(SOURCES[side])]["average MOS"]
+                samples = average["samples"]
+                assert 1 <= samples <= len(rtt_values)
+                expected_us = sum(rtt_values[-samples:]) // samples
+                # PCAP ingress and the media worker timestamp are distinct observation points.
+                assert abs(average["round-trip time leg"] - expected_us) <= 5_000, (mode, side, average, expected_us)
+        print(f"capture {mode}: NG query frame {query_frame}, delete frame {delete_frame}, "
+              f"{rounds * 2} receiver reports on ingress")
+
+
+if __name__ == "__main__":
+    main()
