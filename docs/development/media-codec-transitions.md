@@ -1025,3 +1025,30 @@ As builds padrão e recovery aplicam os patches correspondentes sobre a mesma ve
 O controle `LUMINOR_REINVITE_CODEC_COMMIT_QUOTA=1` usa limite zero nas classes PCMA→G.729 e PCMU→G.729. O RTPengine prepara a geração e anuncia G.729 ao destino. Antes do final, a ponte estabelecida continua com RTP e RTCP e quota zero. Depois do 200 do destino, a engine recusa o COMMIT por falta de quota. O OpenSIPS retorna 503 sem SDP à origem, confirma o 200 do destino com ACK do CSeq correto e encerra as duas pernas. O DELETE elimina a sessão e o auditor verifica que não houve confirmação de mídia.
 
 Os dois codecs passaram no Debian 13 isolado. Cada ponte entregou oito pacotes por ponta antes do 200, manteve os relatórios RTCP em passagem direta e terminou com zero sessões. O PCAP da repetição com a build final, em `.worktrees/rtpengine-planner-source/goal-25375d0-verified-commit-quota/call.pcap`, tem SHA-256 `86d6c49336388d5ceba988520c624b5de55ef339c8991692921bb7f5145d5c47` e zero perdas do capturador.
+
+
+### Série de patches da variante recovery
+
+A série do OpenSIPS 3.6.10, revisão 777caadd07, falhava com recovery habilitado. O recuperador adiciona uma declaração antes da tabela de parâmetros do relay e uma limpeza de SDP antes da remoção de mídia em falha da oferta. Dois hunks de observabilidade usavam essas posições como contexto da variante padrão. A correção conserva o código desses hunks e usa trechos comuns. As quatro combinações de recovery e desligamento ordenado aplicaram com patch -F0. A comparação dos fontes aplicados antes e depois mostrou igualdade byte a byte nas duas combinações com recovery desligado.
+
+A compilação então revelou a última chamada com três argumentos para rtp_relay_delete_ctx. No fallback do recuperador, o prazo se esgota após falha de terminação condicional do B2BUA. O timer verifica a geração e o estado sob o lock do contexto, então remove a sessão estabelecida e descarta o checkpoint. Um patch específico de recovery passa final=1 nessa chamada para considerar a resposta do delete já executado como observação terminal. A revisão independente verificou o tempo de vida do contexto, a captura opcional e o consumo da identidade da tentativa após a decodificação, que impede repetição por encerramento posterior.
+
+Em Debian 13 offline, ambas as variantes recovery compilaram com o tarball fixado. Cada variante passou quatro chamadas de recuperação com aceitação e 488 parcial nos dois sentidos, 11 controles de CANCEL, seis de BYE e três re-INVITEs comuns. As capturas tiveram zero descartes e as suítes confirmaram a limpeza de mídia. O par ordenado também passou o failover com dois m1 nas recusas e dois m2 nas alternativas atendidas. Passaram 105 regressões Python e bash -n. Os testes de recuperação verificam as sequências SIP que chegam à terminação normal. A execução específica do fallback após o prazo de falha da terminação condicional continua pendente.
+
+Na Lightsail, a variante ordenada executou quatro chamadas de recuperação, 11 controles de CANCEL, seis de BYE e dois failovers com qualidade m2. Os módulos e o core pré-compilados foram verificados pelos hashes. Os snapshots preservaram interfaces, rotas, listeners e firewall. Os quatro namespaces foram removidos, a fila exclusiva ficou livre e o Alpha respondeu HTTP 200. O servidor manteve o perfil ativo durante toda a prova.
+
+| Evidência em .worktrees/p2-recovery-series-20261215-final/ | SHA-256 |
+| --- | --- |
+| build-r1-o0/module-sha256.txt | 7337931dbd02dfac09b6bc00c7fbb198e4396d64eb928701eca5204fe249ad60 |
+| build-r1-o1/module-sha256.txt | d6934d36214814e87c1a0d8c983e30871d5be07fd1f4461979461213dfa4026b |
+| r1-o1-recovery/call.pcap | 7bc57e492618a158c708ae50e371b151629bd7127af838787743b05acce95769 |
+| r1-o1-cancel/call.pcap | 46d984fc6b3d0c8be143fafacd21cd84f7584696a22a3c14042ae95fe22088f7 |
+| r1-o1-m2/call.pcap | 78d6f4c351b48241e9fcbe233c33d4996ddc571cc817c75e58cc85f16ab7bbf6 |
+
+| Evidência em ~/luminor-lab/p2-recovery-series.18XeiazY/ | SHA-256 |
+| --- | --- |
+| recovery/call.pcap | 60ef64696b1de6770d0ce6abfd44846149b4346d1b0ceab836d96b7afcd51cc3 |
+| cancel/call.pcap | d91815eb640643e95d89e004a2ea34aded250cedc49646df074b586f637dc127 |
+| bye/call.pcap | 2af9773fa43cf5be0ff6e090a609b8b0b387bd0de29d206ce118686e6c60421b |
+| m2/call.pcap | d22df4aacc5895aa6c67155d680d1075325e85f4e3b68575c4e9922f18005d17 |
+| m2/media.mixed | 69faea343984c0d3784c5f389cdc09acaf6b58f6cb1a1a46bede611d0e025a9c |

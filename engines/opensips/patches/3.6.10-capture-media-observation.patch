@@ -113,9 +113,7 @@
  	}
  	if (protect_answer)
  		msg->msg_flags |= FL_TM_LOCAL_ANSWER_BLOCKED;
-@@ -1578,7 +1580,7 @@
- 		}
- 		if (ret < 0) {
+@@ -1580,5 +1582,5 @@
  			if (codec_mode && ctx->codec_pending_generation)
 -				rtp_relay_delete_ctx(ctx, sess, ltype);
 +				rtp_relay_delete_ctx(ctx, sess, ltype, 1);

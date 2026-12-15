@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Série OpenSIPS da variante recovery restaurada
+
+O candidato OpenSIPS 3.6.10 voltou a compilar com recovery habilitado, com e sem desligamento ordenado. Duas correções de contexto preservaram as alterações do recuperador. A remoção definitiva da mídia no fallback passou a usar a assinatura de observação terminal. Em Debian offline, as duas variantes passaram 48 chamadas no total, com recuperação nos dois sentidos, CANCEL concorrente, BYE e re-INVITE comum. O candidato ordenado também passou o failover com dois m1 e dois m2. Nenhuma chamada deixou sessão residual no RTPengine. Na Lightsail, a variante ordenada passou 21 chamadas de recuperação e concorrência e dois failovers com m2. Os snapshots do host conferiram, o Alpha respondeu HTTP 200 e a fila foi liberada. O fallback temporizado após falha de terminação condicional continua sem prova direta. [Build, regressões e hashes](docs/development/media-codec-transitions.md#série-de-patches-da-variante-recovery)
+
 ## Encerramento antecipado do ensaio de estabilidade
 
 A segunda execução foi encerrada por solicitação do operador após 4h14min46s a 8 CPS. Foram 122.296 chamadas concluídas, sem falhas ou retransmissões SIPp. Os quatro fluxos de áudio amostrados passaram e a drenagem confirmou zero sessões NG. O critério integral de 72 horas permanece pendente. [Resultado e hashes](docs/development/soak-ng-recovery.md#encerramento-antecipado-em-15122026)

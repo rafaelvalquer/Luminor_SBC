@@ -16,9 +16,7 @@
  
  static const dep_export_t mod_deps = {
  	{ /* OpenSIPS module dependencies */
-@@ -130,7 +132,15 @@
- int rtp_relay_codec_deferred_reoffers;
- int rtp_relay_codec_reliable_reoffers;
+@@ -132,5 +134,13 @@
  
 +static int media_observations;
 +

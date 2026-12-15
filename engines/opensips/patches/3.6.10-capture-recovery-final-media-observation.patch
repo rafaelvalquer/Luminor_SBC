@@ -1,0 +1,11 @@
+--- a/modules/rtp_relay/rtp_relay_ctx.c
++++ b/modules/rtp_relay/rtp_relay_ctx.c
+@@ -1202,7 +1202,7 @@
+ 	if (recovery_active(job)) {
+ 		LM_ERR("could not terminate recovery dialogue for generation %lld; deleting anchored media\n",
+ 			job->generation);
+-		rtp_relay_delete_ctx(ctx, ctx->established, RTP_RELAY_CALLER);
++		rtp_relay_delete_ctx(ctx, ctx->established, RTP_RELAY_CALLER, 1);
+ 		ctx->codec_reoffer_ended = 1;
+ 		rtp_relay_drop_recovery_checkpoint(ctx);
+ 	}
