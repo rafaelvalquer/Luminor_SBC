@@ -402,7 +402,9 @@ func operationsCommand(ctx context.Context, args []string, out, errOut io.Writer
 	switch args[0] {
 	case "upgrade":
 		return upgradeCommand(ctx, args[1:], out, errOut, asJSON), true
-	case "backup", "restore":
+	case "restore":
+		return restoreCommand(ctx, args[1:], out, errOut, asJSON), true
+	case "backup":
 		return dependencyCommand(ctx, args[0], "Operação de produção indisponível: falta interface homologada de "+args[0], args[1:], out, errOut, asJSON), true
 	}
 	if len(args) < 2 {

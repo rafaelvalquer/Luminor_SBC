@@ -92,3 +92,5 @@ O Doctor verifica a resposta HTTP local da Management API. A VM confirmou a recu
 A [auditoria Go do candidato atual](TEST_MATRIX.md#auditoria-go-do-candidato-a1637d8) passou no modo binário e na análise de fonte com testes. A suíte Go, o vet e o detector de corridas de todo o monorepo passaram sobre a exportação da mesma revisão.
 
 `upgrade --check` valida localmente a cadeia de hashes do bundle unificado com um digest de referência, identifica a plataforma observada e informa a dependência do executor. [Prova de integridade do bundle](TEST_MATRIX.md#integridade-local-do-bundle-de-upgrade)
+
+`restore --check` confere os hashes do conjunto privado de recuperação exercitado no Debian e compara o commit do backup com o commit de destino fornecido. A prova usou um dump PostgreSQL 17 de dados sintéticos. [Evidência de recuperação](TEST_MATRIX.md#integridade-local-do-conjunto-de-recuperação)

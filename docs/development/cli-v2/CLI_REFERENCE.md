@@ -22,6 +22,7 @@ Use `luminorctl --help` ou `luminorctl <comando> --help`. Coloque `--json` antes
 | `network check [--revision ID --token-file ARQUIVO] [--media-config ARQUIVO]` | Rede local, sockets de uma revisão com `config:read` e cotejo das interfaces RTPengine declaradas com inventário local e NG |
 | `security status [--certificate PEM] [--token-file ARQUIVO]` | Binding, permissões dos arquivos, inventário nftables, período de um PEM público e projeção opcional da política compilada da revisão aplicada |
 | `backup`, `restore`, `upgrade` sem opções | Código 1 e dependência de executor operacional homologado |
+| `restore --check --backup-dir DIR --manifest-sha256 HEX --target-revision COMMIT` | Confere o manifesto do conjunto de recuperação Debian 13 e compara a revisão do backup com a revisão Alpha de destino informada. Código 1 para divergência ou falha e 2 para argumentos inválidos |
 | `upgrade --check --release-dir DIR --manifest-sha256 HEX` | Verifica somente a integridade dos arquivos manifestados do bundle oficial. Informa versão da CLI, plataforma Linux observada e disponibilidade do executor |
 | `logs --service NOME [--lines N] [--hours N] [--priority N]` | Eventos do journal local, 1–200 linhas, 1–24 horas e prioridade máxima de 0 a 7 |
 | `support-bundle [--output-dir DIR] [--journal] [--token-file ARQUIVO]` | Tar gzip local no diretório do operador. Inclui contagens sanitizadas de rede e mídia. Com `config:read` e integridade confirmada, inclui IDs da revisão e da implantação aplicadas |

@@ -83,3 +83,9 @@ Para reproduzir o comparativo, compile `./apps/luminorctl` da baseline `23607c93
 Execute `luminorctl --json upgrade --check --release-dir DIRETÓRIO --manifest-sha256 HASH` no Linux. Use o digest do manifesto raiz publicado em canal confiável. A CLI verifica os dois manifestos SHA-256, a lista raiz de seis entradas e os sete arquivos de pacote, com leitura limitada ao diretório fornecido. Um bundle completo com hashes coincidentes retorna `verified_files: 14`, que inclui os dois manifestos.
 
 O bootstrap `installer/install-v0.1.sh` fica fora do manifesto raiz dessa distribuição. Identidade, arquitetura e dependências declaradas pelos pacotes têm validação própria no instalador oficial. O campo `observed_platform` descreve o sistema e a arquitetura de execução da CLI. A operação de upgrade depende de um executor homologado. [Empacotamento e validação oficiais](../../installation/unified-debian13.md)
+
+## Verificação local do conjunto de recuperação
+
+Em Linux, execute `luminorctl --json restore --check --backup-dir DIRETÓRIO --manifest-sha256 HASH --target-revision COMMIT`. Use um diretório privado com modo 0700 e o digest do manifesto raiz recebido por canal confiável. Informe o commit Alpha do ambiente de destino com os 40 dígitos hexadecimais minúsculos.
+
+O código 0 confirma os oito arquivos do formato de laboratório, o manifesto e a igualdade da revisão. A CLI faz a comparação com o commit que o operador informa. A inspeção do servidor de destino, do schema do PostgreSQL e da prontidão operacional permanece a cargo do procedimento homologado. Uma recuperação pode interromper serviços e substituir o banco, as credenciais e as configurações. [Procedimento exercitado em Debian descartável](../../installation/restored-clean-debian13.md)
