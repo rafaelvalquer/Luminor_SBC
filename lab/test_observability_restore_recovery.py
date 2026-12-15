@@ -75,6 +75,54 @@ class RestoreRecoveryTests(unittest.TestCase):
         self.assertFalse(self.state.exists())
         self.assertFalse(any(self.root.glob(".restore-*")))
 
+    def test_discards_only_individually_reserved_files(self):
+        token = "2fc8ddc2-0977-4cf9-ada4-7458dcf42459"
+        final = self.root / "existing"
+        final.write_text("original")
+        reserve = self.root / f".restore-{token}-0"
+        reserve.write_text("p")
+        reserve.chmod(0o600)
+        foreign = self.root / ".restore-someone-else"
+        foreign.write_text("keep me")
+        before = self.recovery["fingerprint"](final)
+        state = {"token": token, "files": [{
+            "final": str(final), "reserve": str(reserve), "volume": "proof-volume",
+            "original": before, "owner": (os.getuid(), os.getgid(), 0o640),
+        }]}
+
+        self.recovery["discard_preparation"](state, lambda _: None)
+        self.assertEqual(self.recovery["fingerprint"](final), before)
+        self.assertEqual(foreign.read_text(), "keep me")
+        self.assertFalse(reserve.exists())
+        self.assertFalse(self.state.exists())
+
+    def test_unknown_preparation_target_preserves_partial_files(self):
+        token = "2fc8ddc2-0977-4cf9-ada4-7458dcf42459"
+        final = self.root / "externally-created"
+        final.touch()
+        reserve = self.root / f".restore-{token}-0"
+        reserve.touch(mode=0o600)
+        state = {"token": token, "files": [{
+            "final": str(final), "reserve": str(reserve), "volume": "proof-volume",
+            "original": None, "owner": (os.getuid(), os.getgid(), 0o640),
+        }]}
+        with self.assertRaisesRegex(RuntimeError, "target changed"):
+            self.recovery["discard_preparation"](state, lambda _: None)
+        self.assertTrue(reserve.exists())
+        self.assertTrue(self.state.exists())
+
+    def test_record_write_does_not_replace_without_a_successor(self):
+        with tempfile.TemporaryDirectory(dir="/dev/shm") as directory:
+            before = Path(directory) / "record"
+            self.recovery["atomic_write"](before, b"preparing", lambda _: None)
+            with self.assertRaises(FileExistsError):
+                self.recovery["atomic_write"](before, b"wrong", lambda _: None)
+            self.assertEqual(before.read_bytes(), b"preparing")
+            successor = Path(directory) / "successor"
+            self.recovery["atomic_write"](before, b"prepared", lambda _: None, successor)
+            self.assertEqual(before.read_bytes(), b"prepared")
+            self.assertFalse(successor.exists())
+
     def test_unknown_inode_preserves_all_files_and_guard(self):
         changed = self.item("changed", True)
         self.publish(changed)

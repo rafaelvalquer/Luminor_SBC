@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """Durable publication state for the offline observability restore."""
 
+import ctypes
 import hashlib
 import json
 import os
 from pathlib import Path
 import stat
 import subprocess
-import tempfile
 import uuid
 
 
@@ -22,19 +22,31 @@ UNITS = (
 WITNESS = "luminor_lab_recovery.observability_commit"
 
 
-def atomic_write(path, body, sync_dir):
-    with tempfile.NamedTemporaryFile(dir=path.parent, prefix=".p8-state-", delete=False) as out:
-        temporary = Path(out.name)
-        try:
-            out.write(body)
-            out.flush()
-            os.fsync(out.fileno())
-            if os.path.lexists(path):
-                raise RuntimeError(f"restore state already exists: {path}")
-            os.replace(temporary, path)
-            sync_dir(path.parent)
-        finally:
-            temporary.unlink(missing_ok=True)
+def atomic_write(path, body, sync_dir, successor=None):
+    # No named inode exists until the complete record has reached disk.
+    with os.fdopen(os.open(path.parent, os.O_TMPFILE | os.O_WRONLY, 0o600), "wb") as out:
+        os.fchown(out.fileno(), -1, os.getegid())
+        out.write(body)
+        out.flush()
+        os.fsync(out.fileno())
+        link = path if successor is None else successor
+        libc = ctypes.CDLL(None, use_errno=True)
+        if libc.linkat(-100, os.fsencode(f"/proc/self/fd/{out.fileno()}"),
+                       -100, os.fsencode(link), 0x400):  # AT_FDCWD, AT_SYMLINK_FOLLOW
+            error = ctypes.get_errno()
+            raise OSError(error, os.strerror(error), link)
+        if successor is not None:
+            os.replace(successor, path)
+        sync_dir(path.parent)
+
+
+def seal_path(state):
+    return STATE.with_name(".p8-seal-" + state["token"])
+
+
+def write_state(state, sync_dir, successor=None):
+    body = (json.dumps(state, sort_keys=True) + "\n").encode("utf-8")
+    atomic_write(STATE, body, sync_dir, successor)
 
 
 def guard_services(sync_dir):
@@ -88,35 +100,50 @@ def cluster_identity(db):
     return result[:2]
 
 
-def prepare(stage, db, sync_dir):
+def prepare(stage, token, db, sync_dir):
     if os.path.lexists(STATE):
         raise RuntimeError("recover the previous restore before continuing")
     guard_services(sync_dir)
     files = []
-    for temporary, destination, original in stage:
+    for index, (_, destination, owner, original) in enumerate(stage):
         parent = destination.parent.resolve(strict=True)
         final = parent / destination.name
-        reserve = parent / temporary.name
+        reserve = parent / f".restore-{token}-{index}"
         old = fingerprint(final)
-        new = fingerprint(reserve)
-        if new is None or (original is None) != (old is None):
+        if os.path.lexists(reserve) or (original is None) != (old is None):
             raise RuntimeError(f"restore target changed before recording intent: {final.name}")
         if old is not None and (final.lstat().st_dev, old["inode"]) != original:
             raise RuntimeError(f"restore target identity changed: {final.name}")
-        sync_dir(parent)
+        info = parent.stat()
+        initial_gid = info.st_gid if info.st_mode & stat.S_ISGID else 0
         files.append({"final": str(final), "reserve": str(reserve), "volume": parent_uuid(parent),
-                      "original": old, "new": new})
-    state = {"format": 1, "token": str(uuid.uuid4()), "cluster": cluster_identity(db), "files": files}
-    atomic_write(STATE, (json.dumps(state, sort_keys=True) + "\n").encode("utf-8"), sync_dir)
+                      "original": old, "owner": owner, "initial_gid": initial_gid})
+    state = {"format": 1, "phase": "preparing", "token": token,
+             "cluster": cluster_identity(db), "files": files}
+    write_state(state, sync_dir)
     return state
 
+
+def seal(state, sync_dir):
+    for entry in state["files"]:
+        final, reserve = paths(entry)
+        if fingerprint(final) != entry["original"]:
+            raise RuntimeError(f"restore destination changed during preparation: {final}")
+        new = fingerprint(reserve)
+        if new is None or [new["uid"], new["gid"], new["mode"]] != list(entry["owner"]):
+            raise RuntimeError(f"invalid staged restore file: {reserve}")
+        entry["new"] = new
+        sync_dir(final.parent)
+    state["phase"] = "prepared"
+    write_state(state, sync_dir, seal_path(state))
 
 def load_state():
     info = STATE.lstat()
     if (info.st_mode, info.st_uid, info.st_gid, info.st_nlink) != (stat.S_IFREG | 0o600, 0, 0, 1):
         raise RuntimeError("invalid restore state file")
     state = json.loads(STATE.read_text(encoding="utf-8"))
-    if state["format"] != 1 or str(uuid.UUID(state["token"])) != state["token"]:
+    if (state["format"] != 1 or state.get("phase", "prepared") not in ("preparing", "prepared")
+            or str(uuid.UUID(state["token"])) != state["token"]):
         raise RuntimeError("invalid restore state identity")
     return state
 
@@ -138,12 +165,44 @@ def committed(state, db):
     return status == "t"
 
 
+def paths(entry):
+    final, reserve = (Path(entry[key]) for key in ("final", "reserve"))
+    if final.parent != reserve.parent or parent_uuid(final.parent) != entry["volume"]:
+        raise RuntimeError(f"restore filesystem changed: {final.parent}")
+    return final, reserve
+
+
+def discard_preparation(state, sync_dir):
+    planned = []
+    for index, entry in enumerate(state["files"]):
+        final, reserve = paths(entry)
+        if reserve.name != f".restore-{state['token']}-{index}" or fingerprint(final) != entry["original"]:
+            raise RuntimeError(f"restore target changed during interrupted preparation: {final}")
+        if os.path.lexists(reserve):
+            info = reserve.lstat()
+            uid, gid, mode = entry["owner"]
+            if (not stat.S_ISREG(info.st_mode) or info.st_nlink != 1
+                    or (info.st_uid, info.st_gid) not in ((0, entry.get("initial_gid", 0)), (uid, gid))
+                    or stat.S_IMODE(info.st_mode) not in (0o600, mode)):
+                raise RuntimeError(f"unexpected temporary restore file: {reserve}")
+        planned.append(reserve)
+    successor = seal_path(state)
+    if os.path.lexists(successor):
+        info = successor.lstat()
+        if (info.st_mode, info.st_uid, info.st_gid, info.st_nlink) != (stat.S_IFREG | 0o600, 0, 0, 1):
+            raise RuntimeError("invalid staged restore record")
+        planned.append(successor)
+    for reserve in planned:
+        reserve.unlink(missing_ok=True)
+    for parent in {path.parent for path in planned}:
+        sync_dir(parent)
+    STATE.unlink()
+    sync_dir(STATE.parent)
+
 def settle(state, did_commit, rename, sync_dir):
     actions = []
     for entry in state["files"]:
-        final, reserve = (Path(entry[key]) for key in ("final", "reserve"))
-        if final.parent != reserve.parent or parent_uuid(final.parent) != entry["volume"]:
-            raise RuntimeError(f"restore filesystem changed: {final.parent}")
+        final, reserve = paths(entry)
         old, new = entry["original"], entry["new"]
         published, staged = fingerprint(final), fingerprint(reserve)
         if did_commit:

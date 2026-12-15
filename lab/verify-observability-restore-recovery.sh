@@ -6,7 +6,7 @@ input=${1:?fixture directory}
 evidence=${2:?output directory}
 cut=${3:?cut point}
 [[ $EUID == 0 && $(systemd-detect-virt --vm) == qemu && $(ls /sys/class/net) == lo ]]
-[[ $cut == publication || $cut == commit ]]
+[[ $cut == preparation || $cut == publication || $cut == commit ]]
 lab=$(dirname -- "$0")
 root=/etc/luminor/sbc
 journal=/mnt/proof-journal
@@ -36,15 +36,22 @@ state() {
     done
 }
 state >"$evidence/pre-recovery.txt"
-if cmp -s /var/lib/p8-proof-before "$evidence/pre-recovery.txt"; then
+if [[ $cut == preparation ]]; then
+    cmp /var/lib/p8-proof-before "$evidence/pre-recovery.txt"
+    [[ $(find "$journal/cdr" -maxdepth 1 -type f -name '.restore-*' -printf '%s\n') == 1 ]]
+elif cmp -s /var/lib/p8-proof-before "$evidence/pre-recovery.txt"; then
     printf 'cut did not interrupt a published file\n' >&2
     exit 1
 fi
 python3 -B "$lab/restore-unified-observability.py" --recover >"$evidence/recovery.txt"
 [[ ! -e $root/observability-restore.pending ]]
 [[ $(systemctl show -p ActiveState --value "$spool") == inactive ]]
-if [[ $cut == publication ]]; then
-    grep -Fxq 'Rolled back interrupted restore' "$evidence/recovery.txt"
+if [[ $cut != commit ]]; then
+    if [[ $cut == preparation ]]; then
+        grep -Fxq 'Discarded interrupted restore preparation' "$evidence/recovery.txt"
+    else
+        grep -Fxq 'Rolled back interrupted restore' "$evidence/recovery.txt"
+    fi
     state | cmp /var/lib/p8-proof-before -
     [[ $(pg -c "$counts_sql") == '0|0|0' ]]
 else

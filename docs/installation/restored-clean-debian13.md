@@ -106,4 +106,16 @@ A restauração sem corte também rejeitou o erro SQL induzido e manteve a prova
 
 Evidências em `.worktrees/p8-restore-power-cut/`. O corte de publicação está em `20261215-163931-publication`. SHA-256 dos logs seriais `26d016f346af410ed7d95738290172b3e939be96f98d43a7d854bf9acf12564b` e `776746288896123192d1ed2d62238794fa72e161d0d3a67fcebef4b38ac25ae9`. O corte após o commit está em `20261215-164319-commit`. SHA-256 dos logs seriais `3ddd7282f74960a5c62b9f051c7b4e393f7225427e7242d98e85bdeca7395b36` e `293dfc45e6599b0bc994694e90b3cbf0f23f3f30453d4fbc969e1787f6f1c452`. A regressão sem corte está em `20261215-164354-durable-normal`.
 
-A prova começa depois que a intenção foi registrada de forma durável. Uma queda durante a preparação anterior pode deixar arquivos temporários órfãos em um guest descartável, com os arquivos ativos intactos. A retomada automática desses temporários permanece pendente.
+Os cortes desta prova começam depois da selagem do plano. A etapa anterior à selagem foi verificada no ensaio a seguir.
+
+## Retomada durante a preparação dos arquivos
+
+O restore registra e sincroniza o estado de preparação com os nomes reservados e os fingerprints dos destinos antes de criar os temporários. O SQL e a escrita inicial dos metadados usam arquivos anônimos em ext4. O plano selado inclui os fingerprints dos novos arquivos, é publicado atomicamente e precede o primeiro rename de destino. O leitor mantém compatibilidade com planos anteriores da versão 1 que não incluem a fase.
+
+Se o guest cai durante a preparação, a retomada verifica todos os destinos originais, confere os volumes e descarta apenas as reservas listadas. Uma reserva incompleta pode ter os metadados iniciais ou os que a cópia já aplicou. Um arquivo ativo inesperado interrompe a retomada e preserva o estado para inspeção.
+
+Em QEMU Debian offline com o backup composto, o runner encerrou o guest com SIGKILL depois de sincronizar um byte do primeiro temporário. No mesmo disco, após reboot, os oito controles de partida ficaram bloqueados. A recuperação verificou os arquivos originais, eliminou o temporário registrado e terminou com o banco anterior intacto. Uma segunda retomada não encontrou operação pendente. O corte após o commit foi repetido com o plano novo e voltou a entregar Alpha HTTP 200, CDR e Routing Trace sem alteração. A revisão independente e as 104 regressões Python passaram. A restauração sem corte repetiu o rollback SQL, a autenticação Alpha e a chamada 7042 em `.worktrees/p8-restore-preparation-cut/20261215-170013-durable-normal/`.
+
+Evidências em `.worktrees/p8-restore-preparation-cut/`. O corte na preparação está em `20261215-165519-preparation` e tem logs seriais com SHA-256 `8333e5c859cc1c4d0e278f58daf9004e15ee8b1075011b1323886e967d9baab` e `77b47909a0e178a6eeaffdf987fbe7e1b6a00ac8bf6f6218cc520ae416e38ccc`. O corte repetido após o commit está em `20261215-165733-commit`, com logs `1e8638fd64f7d14632eef700ab10a142826f08c565d19cc5688e8148fa8c3386` e `9e2650f60b2d4c3bea0e14744ad05730b8223b3c5c289c4dd4f4ba7bb665ae6f`.
+
+A comprovação cobre ext4 em guests descartáveis. O armazenamento de metadados exige suporte a `O_TMPFILE`.

@@ -13,7 +13,7 @@ import shutil
 import signal
 import stat
 import subprocess
-import tempfile
+import uuid
 
 
 LAB = Path(__file__).resolve().parent
@@ -101,17 +101,20 @@ def db(command, *args, **options):
                            str(DB_RESTORE), command, *args], text=True, **options)
 
 
-def stage_file(source, destination, owner, stage, original=None):
-    with tempfile.NamedTemporaryFile(dir=destination.parent, prefix=".restore-", delete=False) as out:
-        temporary = Path(out.name)
-        stage.append((temporary, destination, original))
-        with source.open("rb") as data:
-            shutil.copyfileobj(data, out)
+def stage_file(source, temporary, owner, cut=None):
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW
+    with os.fdopen(os.open(temporary, flags, 0o600), "wb") as out, source.open("rb") as data:
+        if cut == "preparation":
+            out.write(data.read(1))
+            out.flush()
+            os.fsync(out.fileno())
+            CAPTURE["fsync_dir"](temporary.parent)
+            pause_for_cut("preparation", cut)
+        shutil.copyfileobj(data, out)
         os.fchown(out.fileno(), *owner[:2])
         os.fchmod(out.fileno(), owner[2])
         out.flush()
         os.fsync(out.fileno())
-
 
 def pause_for_cut(checkpoint, requested):
     if checkpoint == requested:
@@ -124,7 +127,7 @@ def pause_for_cut(checkpoint, requested):
 def apply_snapshot(root, counts, archive_root, config, queues, journal_owner, spool_uid, tools, stack, cut=None):
     rotation = tools["rotation"]
     stage = []
-    state = None
+    token = str(uuid.uuid4())
     pg_started = False
     pg_succeeded = False
     input_device = root.stat().st_dev
@@ -132,10 +135,10 @@ def apply_snapshot(root, counts, archive_root, config, queues, journal_owner, sp
     if input_device == archive_device:
         raise RuntimeError("snapshot and archive must use separate mounts")
 
-    with tempfile.TemporaryDirectory(prefix="p8-restore-db-") as work:
-        sql = str(Path(work) / "restore.sql")
+    sql_flags = os.O_TMPFILE | os.O_RDWR
+    with os.fdopen(os.open(RECOVERY["STATE"].parent, sql_flags, 0o600), "w+b") as sql:
         with (root / "backup.dump").open("rb") as dump:
-            db("prepare_postgres_restore", "/dev/stdin", sql, stdin=dump, check=True)
+            db("prepare_postgres_restore", "/dev/stdin", "/dev/stdout", stdin=dump, stdout=sql, check=True)
         empty = db("pg", "-c", "SELECT (SELECT count(*) FROM luminor.commercial_session),"
                    "(SELECT count(*) FROM luminor.cdr_milestone),"
                    "(SELECT count(*) FROM luminor.sip_trace_message),"
@@ -157,13 +160,13 @@ def apply_snapshot(root, counts, archive_root, config, queues, journal_owner, sp
                         or os.path.lexists(tools["recovery_path"](journal))):
                     raise RuntimeError(f"{stream} journal destination must be empty")
                 original = rotation.identity(destination.lstat())
-                stage_file(root / f"{stream}.journal", destination, (*journal_owner, 0o640), stage, original)
+                stage.append((root / f"{stream}.journal", destination, (*journal_owner, 0o640), original))
 
                 queue = queues[stream]
                 if any(queue.iterdir()):
                     raise RuntimeError(f"{stream} queue destination must be empty")
                 for source in sorted((root / "queues" / stream).iterdir()):
-                    stage_file(source, queue / source.name, (spool_uid, queue.stat().st_gid, 0o600), stage)
+                    stage.append((source, queue / source.name, (spool_uid, queue.stat().st_gid, 0o600), None))
 
                 folder = archive_root / stream
                 info = tools["canonical_directory"](folder)
@@ -174,7 +177,7 @@ def apply_snapshot(root, counts, archive_root, config, queues, journal_owner, sp
                     raise RuntimeError(f"{stream} archive destination must be empty")
                 for source in sorted((root / "archive" / stream).iterdir()):
                     owner = (0, 0, 0o644) if source.name.endswith(".recovery.json") else (0, info.st_gid, 0o600)
-                    stage_file(source, cold / source.name, owner, stage)
+                    stage.append((source, cold / source.name, owner, None))
 
             alpha_targets = set()
             if (root / "alpha").is_dir():
@@ -190,15 +193,22 @@ def apply_snapshot(root, counts, archive_root, config, queues, journal_owner, sp
                             stat.S_IFREG | mode, 0, 0, 1):
                         raise RuntimeError(f"invalid Alpha restore target: {name}")
                     original = rotation.identity(current)
-                    stage_file(root / "alpha" / name, destination, (0, 0, mode), stage, original)
+                    stage.append((root / "alpha" / name, destination, (0, 0, mode), original))
                     alpha_targets.add(destination)
-                    if name == "opensips.cfg":
-                        candidate = stage[-1][0]
-                        subprocess.run(["/usr/lib/luminor/sbc/opensips-runtime.sh", "--check", str(candidate)],
-                                       check=True)
 
-            state = RECOVERY["prepare"](stage, db, CAPTURE["fsync_dir"])
-            for index, (temporary, destination, original) in enumerate(stage):
+            state = RECOVERY["prepare"](stage, token, db, CAPTURE["fsync_dir"])
+            staged = []
+            for index, ((source, destination, owner, original), entry) in enumerate(
+                    zip(stage, state["files"], strict=True)):
+                temporary = destination.parent / Path(entry["reserve"]).name
+                stage_file(source, temporary, owner, cut if index == 0 else None)
+                if destination == CAPTURE["ALPHA_CONFIG"] / "opensips.cfg":
+                    subprocess.run(["/usr/lib/luminor/sbc/opensips-runtime.sh", "--check", str(temporary)],
+                                   check=True)
+                staged.append((temporary, destination, original))
+
+            RECOVERY["seal"](state, CAPTURE["fsync_dir"])
+            for index, (temporary, destination, original) in enumerate(staged):
                 if original is not None:
                     current = destination.lstat()
                     changed = rotation.identity(current) != original
@@ -212,23 +222,25 @@ def apply_snapshot(root, counts, archive_root, config, queues, journal_owner, sp
                     pause_for_cut("publication", cut)
 
             pg_started = True
-            result = db("restore_postgres", sql, "|".join(map(str, counts)), state["token"],
-                        stdout=subprocess.PIPE)
+            sql.seek(0)
+            result = db("restore_postgres", "/dev/stdin", "|".join(map(str, counts)), token,
+                        stdin=sql, stdout=subprocess.PIPE)
             pg_succeeded = result.returncode == 0
             if not pg_succeeded:
                 raise RuntimeError("PostgreSQL restore failed")
             pause_for_cut("commit", cut)
         finally:
-            if state is not None:
-                did_commit = pg_started and RECOVERY["committed"](state, db)
-                if pg_succeeded and not did_commit:
-                    raise RuntimeError("PostgreSQL acknowledged restore without a durable witness")
-                RECOVERY["settle"](state, did_commit, tools["rename"], CAPTURE["fsync_dir"])
-            elif not os.path.lexists(RECOVERY["STATE"]):
-                for temporary, _, _ in stage:
-                    temporary.unlink(missing_ok=True)
-                for directory in {target.parent for _, target, _ in stage}:
-                    CAPTURE["fsync_dir"](directory)
+            if os.path.lexists(RECOVERY["STATE"]):
+                state = RECOVERY["load_state"]()
+                if state["token"] != token:
+                    raise RuntimeError("restore state belongs to another operation")
+                if state.get("phase") == "preparing":
+                    RECOVERY["discard_preparation"](state, CAPTURE["fsync_dir"])
+                else:
+                    did_commit = pg_started and RECOVERY["committed"](state, db)
+                    if pg_succeeded and not did_commit:
+                        raise RuntimeError("PostgreSQL acknowledged restore without a durable witness")
+                    RECOVERY["settle"](state, did_commit, tools["rename"], CAPTURE["fsync_dir"])
 
 
 def main():
@@ -238,11 +250,11 @@ def main():
     parser.add_argument("manifest_sha256", nargs="?")
     parser.add_argument("archive_root", type=Path, nargs="?")
     parser.add_argument("--recover", action="store_true")
-    parser.add_argument("--pause-after", choices=("publication", "commit"))
+    parser.add_argument("--pause-after", choices=("preparation", "publication", "commit"))
     args = parser.parse_args()
     try:
         virt = subprocess.check_output(["systemd-detect-virt", "--vm"], text=True).strip()
-        if (os.geteuid() != 0 or virt != "qemu" or Path("/proc/1/comm").read_text().strip() != "systemd"
+        if (os.geteuid() != 0 or os.getegid() != 0 or virt != "qemu" or Path("/proc/1/comm").read_text().strip() != "systemd"
                 or {entry.name for entry in Path("/sys/class/net").iterdir()} != {"lo"}):
             raise RuntimeError("use a dedicated, offline QEMU guest with systemd")
         tools = runpy.run_path(CAPTURE["MAINTENANCE"])
@@ -254,9 +266,13 @@ def main():
                     print("No pending observability restore")
                     return
                 state = RECOVERY["load_state"]()
-                did_commit = RECOVERY["committed"](state, db)
-                RECOVERY["settle"](state, did_commit, tools["rename"], CAPTURE["fsync_dir"])
-                print("Recovered committed restore" if did_commit else "Rolled back interrupted restore")
+                if state.get("phase") == "preparing":
+                    RECOVERY["discard_preparation"](state, CAPTURE["fsync_dir"])
+                    print("Discarded interrupted restore preparation")
+                else:
+                    did_commit = RECOVERY["committed"](state, db)
+                    RECOVERY["settle"](state, did_commit, tools["rename"], CAPTURE["fsync_dir"])
+                    print("Recovered committed restore" if did_commit else "Rolled back interrupted restore")
             return
         if not all((args.snapshot, args.manifest_sha256, args.archive_root)):
             raise RuntimeError("restore needs snapshot, manifest digest and archive directory")
