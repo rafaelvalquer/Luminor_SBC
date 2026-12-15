@@ -14,6 +14,7 @@ async function simulateAPI(page: Page, settings: {
   callIncidents?: (route: Route) => Promise<void>;
   callRouting?: (route: Route) => Promise<void>;
   callSearch?: (route: Route) => Promise<void>;
+  routingAdmissions?: (route: Route) => Promise<void>;
   health?: (route: Route) => Promise<void>;
 } = {}) {
   const role = settings.role ?? "admin";
@@ -37,6 +38,7 @@ async function simulateAPI(page: Page, settings: {
     if (path === "/api/v1/call-intelligence/calls/incidents" && settings.callIncidents) return settings.callIncidents(route);
     if (path === "/api/v1/call-intelligence/calls/routing" && settings.callRouting) return settings.callRouting(route);
     if (path === "/api/v1/call-intelligence/calls" && settings.callSearch) return settings.callSearch(route);
+    if (path === "/api/v1/call-intelligence/routing-admissions" && settings.routingAdmissions) return settings.routingAdmissions(route);
     if (path === "/api/v1/system/health/history" && settings.health) return settings.health(route);
     if (path === "/api/v1/system/status") return route.fulfill({ json: {
       healthy: true,
@@ -274,6 +276,68 @@ test("Call Intelligence passa o período e abre a chamada escolhida", async ({ p
   await page.getByRole("button", { name: "Pesquisar período" }).click();
   await page.getByRole("button", { name: "Detalhes de dddddddddddd" }).click();
   await expect(page.getByRole("region", { name: "Resumo da chamada" })).toContainText(identity.logical_call);
+});
+
+test("Call Intelligence consulta recusas sob demanda com período e nó", async ({ page }) => {
+  let requests = 0;
+  const admission = {
+    node: "lab", boot: "c".repeat(32), transaction_digest: "e".repeat(64), observed_us: 1797253200000000,
+    ingress: "pbx", route: "legacy-1", group: "operators", policy: "session", scope: "route_group", sip_code: 503,
+  };
+  await simulateAPI(page, {
+    callSearch: async (route) => {
+      expect(new URL(route.request().url()).searchParams.get("final_sip_code")).toBe("486");
+      return route.fulfill({ json: { calls: [], next: "" } });
+    },
+    routingAdmissions: async (route) => {
+      requests++;
+      const params = new URL(route.request().url()).searchParams;
+      expect([...params.keys()].sort()).toEqual(["from", "node", "to"]);
+      expect(Date.parse(params.get("to")!) - Date.parse(params.get("from")!)).toBe(3600000);
+      if (params.get("node") === "restrito") {
+        return route.fulfill({ status: 403, json: { error: "Acesso às recusas negado." } });
+      }
+      if (params.get("node") === "vazio") return route.fulfill({ json: { decisions: [], truncated: false } });
+      expect(params.get("node")).toBe("lab");
+      return route.fulfill({ json: { decisions: [
+        { ...admission, cause: "quota_exhausted" },
+        { ...admission, transaction_digest: "f".repeat(64), cause: "reservation_denied" },
+      ], truncated: true } });
+    },
+  });
+  await page.goto("/");
+  await signIn(page);
+  await page.getByRole("button", { name: "Call Intelligence" }).click();
+  await page.getByLabel("Início do período").fill("2026-12-14T19:00");
+  await page.getByLabel("Fim do período").fill("2026-12-14T20:00");
+  await page.getByLabel("Código SIP final").fill("486");
+  const search = async (node: string) => {
+    await page.getByLabel("Nó do período").fill(node);
+    await page.getByRole("button", { name: "Pesquisar período" }).click();
+  };
+  const calls = page.getByRole("region", { name: "Chamadas por período" });
+  const panel = page.getByRole("region", { name: "Recusas de admissão" });
+  const open = panel.getByRole("button", { name: "Consultar recusas do período" });
+  await search("lab");
+  await expect(calls).toContainText("Sem chamadas com início observado no período.");
+  await expect(open).toHaveAttribute("aria-expanded", "false");
+  expect(requests).toBe(0);
+  await open.click();
+  const table = panel.getByRole("table", { name: "Recusas de admissão no período" });
+  await expect(table.getByRole("row")).toHaveCount(3);
+  await expect(table.getByRole("columnheader", { name: "Resposta SIP local" })).toBeVisible();
+  await expect(table.getByRole("row").filter({ hasText: "Quota atingida" })).toContainText("Reserva de sessão · Grupo de rotas");
+  await expect(table.getByRole("row").filter({ hasText: "causa indeterminada" })).toContainText("503");
+  await expect(panel.getByRole("status")).toContainText("64 recusas mais recentes");
+  await search("restrito");
+  await expect(table).toHaveCount(0);
+  await open.click();
+  await expect(panel.getByRole("alert")).toContainText("Seu papel não tem permissão para esta operação.");
+  await expect(calls).toContainText("Sem chamadas com início observado no período.");
+  await search("vazio");
+  await open.click();
+  await expect(panel.getByRole("status")).toHaveText("Sem recusas registradas no período.");
+  expect(requests).toBe(3);
 });
 
 

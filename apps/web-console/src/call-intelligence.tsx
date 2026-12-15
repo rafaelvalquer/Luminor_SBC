@@ -196,6 +196,55 @@ function CallDetail({ access, query, refresh }: { access: Access; query: string;
 }
 
 type SearchPage = { calls: (Pick<CallReport, "identity" | "overview"> & { search_started_us: number })[]; next: string };
+type RoutingAdmissions = {
+  decisions: {
+    node: string; boot: string; transaction_digest: string; observed_us: number; ingress: string; route: string;
+    group?: string; policy: string; scope: string; cause: string; sip_code: number;
+  }[];
+  truncated: boolean;
+};
+
+const admissionPolicies: Record<string, string> = { rate: "Taxa de chamadas", session: "Reserva de sessão" };
+const admissionScopes: Record<string, string> = {
+  trunk: "Tronco", route_group: "Grupo de rotas", ip_group: "Grupo de IP", direction: "Direção",
+  global: "Global", standard_engine: "Standard", luminor_optimized_engine: "Luminor Optimized",
+};
+const admissionCauses: Record<string, string> = {
+  check_denied: "Verificação de taxa recusada",
+  quota_exhausted: "Quota atingida",
+  reservation_denied: "Reserva recusada · causa indeterminada",
+};
+
+function AdmissionResults({ access, query, refresh }: { access: Access; query: string; refresh: number }) {
+  const resource = useResource<RoutingAdmissions>(access, `/call-intelligence/routing-admissions?${query}`, refresh);
+  return <Data resource={resource}>{({ decisions, truncated }) => <>
+    {truncated && <p role="status">Exibindo as 64 recusas mais recentes. Reduza o período para consultar as demais.</p>}
+    {!decisions.length ? <p role="status">Sem recusas registradas no período.</p> :
+      <div className="table-scroll"><table aria-label="Recusas de admissão no período">
+        <thead><tr><th>Horário</th><th>Nó</th><th>Entrada</th><th>Rota</th><th>Política e escopo</th><th>Motivo</th><th>Resposta SIP local</th></tr></thead>
+        <tbody>{decisions.map((item) => <tr key={JSON.stringify([item.node, item.boot, item.transaction_digest])}>
+          <td>{instant(item.observed_us)}</td><td>{item.node}</td><td>{item.ingress}</td>
+          <td>{[item.route, item.group].filter(Boolean).join(" · ")}</td>
+          <td>{admissionPolicies[item.policy] ?? item.policy} · {admissionScopes[item.scope] ?? item.scope}</td>
+          <td>{admissionCauses[item.cause] ?? item.cause}</td><td>{item.sip_code}</td>
+        </tr>)}</tbody>
+      </table></div>}
+  </>}</Data>;
+}
+
+function RoutingAdmissionPanel({ access, query, refresh }: { access: Access; query: string; refresh: number }) {
+  const [expanded, setExpanded] = useState(false);
+  return <section className="panel" aria-label="Recusas de admissão">
+    <h2>Recusas de admissão</h2>
+    <button type="button" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
+      {expanded ? "Ocultar recusas" : "Consultar recusas do período"}
+    </button>
+    {expanded && <>
+      <p>Decisões antes do encaminhamento SIP. O filtro Código SIP final vale para a lista de chamadas.</p>
+      <AdmissionResults access={access} query={query} refresh={refresh} />
+    </>}
+  </section>;
+}
 
 function identityQuery(identity: CallIdentity) {
   return new URLSearchParams({ node: identity.node, boot: identity.boot, logical_call: identity.logical_call }).toString();
@@ -230,7 +279,7 @@ function SearchResults({ access, query, refresh, open }: {
 
 export function CallIntelligence({ access, refresh }: { access: Access; refresh: number }) {
   const [query, setQuery] = useState("");
-  const [period, setPeriod] = useState("");
+  const [period, setPeriod] = useState<{ calls: string; admissions: string } | null>(null);
   const [periodError, setPeriodError] = useState("");
   function searchPeriod(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -246,10 +295,11 @@ export function CallIntelligence({ access, refresh }: { access: Access; refresh:
     const node = String(data.get("period-node") ?? "");
     const status = String(data.get("final-sip-code") ?? "");
     if (node) params.set("node", node);
+    const admissions = params.toString();
     if (status) params.set("final_sip_code", status);
     setPeriodError("");
     setQuery("");
-    setPeriod(params.toString());
+    setPeriod({ calls: params.toString(), admissions });
   }
 
   function search(event: FormEvent<HTMLFormElement>) {
@@ -269,9 +319,10 @@ export function CallIntelligence({ access, refresh }: { access: Access; refresh:
         <div className="panel-actions"><button type="submit">Pesquisar período</button></div>
       </form>
       {periodError && <p role="alert" className="error">{periodError}</p>}
-      {period && <SearchResults key={period} access={access} query={period} refresh={refresh}
+      {period && <SearchResults key={period.calls} access={access} query={period.calls} refresh={refresh}
         open={(identity) => setQuery(identityQuery(identity))} />}
     </section>
+    {period && <RoutingAdmissionPanel key={period.admissions} access={access} query={period.admissions} refresh={refresh} />}
 
     <section className="panel" aria-label="Pesquisar chamada">
       <h2>Pesquisar chamada</h2>
