@@ -4,6 +4,8 @@
 
 Quatro blocos alternados no Docker isolado concluíram 384 chamadas, com ponte PCMA e transcoding PCMA–G.729, e projetaram 1.920 marcos CDR e 384 tentativas. A verificação por captura e banco confirmou áudio nos dois sentidos, ausência de retransmissões SIP e zero sessões RTPengine residuais nos quatro blocos. O v2 gravou cerca de 87 bytes adicionais por marco. A diferença descritiva de CPU ficou dentro da variação entre blocos. QG7 segue parcial, com campanha sustentada em bancada e gerador independente pendentes. [Método e evidências](docs/development/call-health-intelligence.md#comparativo-local-dos-journals-cdr-v1-e-v2)
 
+A extensão a 16 CPS reprovou três blocos com SIPp 3.7.3 e registrou dois diálogos bridge unidirecionais. A repetição com SIPp 3.7.7 aprovou os quatro blocos, com 2.304 chamadas, 11.520 marcos CDR e zero sessões residuais. A mediana de CPU foi de 14,345 CPU-s em v1 e 15,001 CPU-s em v2. QG7 segue parcial. [Comparativo e análise da reprovação](docs/development/call-health-intelligence.md#oferta-de-16-chamadas-por-segundo)
+
 A Lightsail passou na consulta de saúde do Alpha e o inventário mostrou somente o disco do sistema, com 86% de ocupação. O perfil persistente v2 fica bloqueado nessa VM até existir um filesystem de dados compatível com o requisito do instalador. [Inventário e evidência](docs/development/call-health-intelligence.md#pré-requisito-do-perfil-persistente-na-lightsail)
 
 ## Escrita CDR v2 opt-in na P7
