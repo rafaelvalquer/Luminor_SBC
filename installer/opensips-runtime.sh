@@ -8,8 +8,8 @@ config=${2:-}
 destination=${3:-}
 case "$mode" in
     --check) (( $# == 2 )) || exit 2 ;;
-    --prepare|--activate) (( $# == 3 )) || exit 2 ;;
-    *) echo 'Usage: opensips-runtime.sh --check CONFIG | --prepare CONFIG OUTPUT | --activate CONFIG OUTPUT' >&2; exit 2 ;;
+    --prepare|--start|--activate) (( $# == 3 )) || exit 2 ;;
+    *) echo 'Usage: opensips-runtime.sh --check CONFIG | --prepare CONFIG OUTPUT | --start CONFIG OUTPUT | --activate CONFIG OUTPUT' >&2; exit 2 ;;
 esac
 
 cdr_format=v1
@@ -24,7 +24,25 @@ if [[ $mode == --activate && ${LUMINOR_OBSERVABILITY_WRITER_LOCK:-} ]]; then
     fi
 fi
 
-patched=${LUMINOR_PATCHED_MODULE_DIR:-/usr/lib/luminor/sbc/opensips/modules}
+engine_root=/usr/lib/luminor/sbc/opensips
+patched=${LUMINOR_PATCHED_MODULE_DIR:-$engine_root/modules}
+opensips=/usr/sbin/opensips
+release_manifest=$(dirname -- "$0")/opensips-runtime-v1.sha256
+engine_manifest=$engine_root/runtime-sha256.txt
+paired_release=0
+if [[ $paired_release == 1 || -e $release_manifest || -L $release_manifest ||
+      -e $engine_manifest || -L $engine_manifest ||
+      -e $engine_root/opensips || -L $engine_root/opensips ]]; then
+    if [[ $patched != "$engine_root/modules" || ! -f $release_manifest || ! -f $engine_manifest ||
+          ! -f $engine_root/opensips || ! -x $engine_root/opensips ]] ||
+       ! cmp -s -- "$release_manifest" "$engine_manifest" ||
+       ! (cd -- "$engine_root" && sha256sum -- opensips modules/tm.so modules/b2b_entities.so \
+           modules/b2b_logic.so modules/rtp_relay.so modules/rtpengine.so) | cmp -s -- "$release_manifest" -; then
+        echo 'Ordered media shutdown requires the exact OpenSIPS core and modules matched to this configuration package' >&2
+        exit 69
+    fi
+    opensips=$engine_root/opensips
+fi
 manifest=${LUMINOR_MODULES_MANIFEST:-}
 if [[ -z $manifest ]]; then
     manifest=$patched/module-sha256.txt
@@ -213,7 +231,7 @@ while IFS= read -r requirement; do
             fi
             ;;
         '# luminor-requires: cdr-journal-frame-v2')
-            if [[ $mode == --prepare ]]; then
+            if [[ $mode != --check && $mode != --activate ]]; then
                 echo 'Framed CDR journal requires guarded signaling activation' >&2
                 exit 69
             fi
@@ -224,7 +242,7 @@ while IFS= read -r requirement; do
             ;;
     esac
 done <<< "$requirements"
-/usr/sbin/opensips -C -f "$temporary"
+"$opensips" -C -f "$temporary"
 if [[ $mode != --check ]]; then
     mv -fT -- "$temporary" "$destination"
 fi
@@ -233,7 +251,9 @@ if [[ $mode == --activate ]]; then
         # OpenSIPS closes inherited descriptors during startup. Keep the
         # lock in the supervisor until the foreground daemon exits.
         exec /usr/bin/flock --shared --nonblock --conflict-exit-code 69 --close "$writer_lock" \
-            /usr/sbin/opensips -F -f "$destination"
+            "$opensips" -F -f "$destination"
     fi
-    exec /usr/sbin/opensips -F -f "$destination"
+fi
+if [[ $mode == --start || $mode == --activate ]]; then
+    exec "$opensips" -F -f "$destination"
 fi

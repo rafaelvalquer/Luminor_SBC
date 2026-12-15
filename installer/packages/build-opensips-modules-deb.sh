@@ -14,8 +14,9 @@ if [[ ${LUMINOR_OPENSIPS_TEST_ALLOCATION_FAULTS:-0} != 0 ||
     printf '%s\n' 'Fault-injection builds are for the isolated lab only.' >&2
     exit 2
 fi
-if [[ ${LUMINOR_OPENSIPS_ORDERED_MEDIA_SHUTDOWN_CANDIDATE:-0} != 0 ]]; then
-    printf '%s\n' 'Ordered media shutdown requires packaging the OpenSIPS core and modules together.' >&2
+ordered_shutdown=${LUMINOR_OPENSIPS_ORDERED_MEDIA_SHUTDOWN_CANDIDATE:-0}
+if [[ $ordered_shutdown != 0 && $ordered_shutdown != 1 ]]; then
+    printf '%s\n' 'LUMINOR_OPENSIPS_ORDERED_MEDIA_SHUTDOWN_CANDIDATE must be 0 or 1.' >&2
     exit 2
 fi
 [[ $(dpkg --print-architecture) == amd64 ]] || { echo 'Build on Debian amd64' >&2; exit 1; }
@@ -27,8 +28,13 @@ work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
 
 bash "$root/lab/build-p2-opensips-candidate.sh" "$work/build"
+if [[ -e $work/build/INSTRUMENTED ]]; then
+    printf '%s\n' 'Instrumented OpenSIPS artifacts cannot be packaged.' >&2
+    exit 1
+fi
 stage=$work/package
-modules=$stage/usr/lib/luminor/sbc/opensips/modules
+runtime=$stage/usr/lib/luminor/sbc/opensips
+modules=$runtime/modules
 doc=$stage/usr/share/doc/luminor-sbc-opensips-modules
 install -d -m 0755 "$stage/DEBIAN" "$modules" "$doc"
 install -m 0644 "$work/build/modules/tm.so" "$work/build/modules/rtp_relay.so" "$work/build/modules/b2b_logic.so" "$work/build/modules/b2b_entities.so" "$work/build/modules/rtpengine.so" "$modules/"
@@ -73,6 +79,20 @@ Depends: opensips (= 3.6.10-1), libc6 (>= 2.41)
 Description: Luminor SBC OpenSIPS modules for mandatory media anchoring
  Patched TM, RTP Relay, RTPengine, B2B Logic and B2B Entities modules for OpenSIPS 3.6.10-1 on Debian 13.
 CONTROL
+
+if [[ $ordered_shutdown == 1 ]]; then
+    (cd -- "$work/build" && sha256sum --check --strict --status -- core-sha256.txt)
+    install -m 0755 "$work/build/opensips" "$runtime/opensips"
+    (
+        cd -- "$runtime"
+        sha256sum -- opensips modules/tm.so modules/b2b_entities.so \
+            modules/b2b_logic.so modules/rtp_relay.so modules/rtpengine.so
+    ) > "$runtime/runtime-sha256.txt"
+    install -m 0644 "$runtime/runtime-sha256.txt" "$doc/"
+    install -m 0644 "$root/engines/opensips/patches/3.6.10-order-media-writer-shutdown.patch" "$doc/"
+    sed -i '/^Description:/i X-Luminor-OpenSIPS-Runtime: ordered-media-shutdown-v1' "$stage/DEBIAN/control"
+    printf '%s\n' ' Includes a private OpenSIPS core paired with these modules for ordered media shutdown.' >> "$stage/DEBIAN/control"
+fi
 
 package="luminor-sbc-opensips-modules_${version}_amd64.deb"
 dpkg-deb --root-owner-group --build "$stage" "$output/$package"

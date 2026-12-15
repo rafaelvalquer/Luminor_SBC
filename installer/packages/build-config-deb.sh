@@ -3,10 +3,13 @@ set -euo pipefail
 export LC_ALL=C
 umask 022
 
-if ! (( $# == 2 || $# == 4 )) && [[ $# != 5 || $3 != --engine-versions ]]; then
-    printf 'Usage: bash %s DEBIAN_VERSION NEW_OUTPUT_DIR [--engine-versions OPENSIPS_MODULES_VERSION RTPENGINE_VERSION | RETRY_CALLER_ID_MODULES_DEB EXPECTED_SHA256]\n' "$0" >&2
-    exit 2
-fi
+case $# in
+    2|4|5) ;;
+    *)
+        printf 'Usage: bash %s DEBIAN_VERSION NEW_OUTPUT_DIR [--engine-versions OPENSIPS_MODULES_VERSION RTPENGINE_VERSION | APPROVED_OPENSIPS_MODULES_DEB EXPECTED_SHA256 [RTPENGINE_VERSION]]\n' "$0" >&2
+        exit 2
+        ;;
+esac
 version=$1
 if [[ ! $version =~ ^[0-9][A-Za-z0-9.+~-]*$ ]]; then
     printf 'Invalid package version\n' >&2
@@ -15,17 +18,26 @@ fi
 
 modules_version=$version
 rtpengine_version=$version
-if (($# == 5)); then
+approved_modules=
+if [[ ${3:-} == --engine-versions ]]; then
+    if (($# != 5)); then
+        printf '%s\n' '--engine-versions requires both engine versions.' >&2
+        exit 2
+    fi
     modules_version=$4
     rtpengine_version=$5
-    for engine_version in "$modules_version" "$rtpengine_version"; do
-        if [[ ! $engine_version =~ ^[0-9][A-Za-z0-9.+:~-]*$ ]] ||
-            ! dpkg --validate-version "$engine_version"; then
-            printf 'Invalid Debian engine version\n' >&2
-            exit 2
-        fi
-    done
+elif (($# >= 4)); then
+    approved_modules=$3
+    approved_checksum=$4
+    rtpengine_version=${5-$version}
 fi
+for engine_version in "$modules_version" "$rtpengine_version"; do
+    if [[ ! $engine_version =~ ^[0-9][A-Za-z0-9.+:~-]*$ ]] ||
+        ! dpkg --validate-version "$engine_version"; then
+        printf 'Invalid Debian engine version\n' >&2
+        exit 2
+    fi
+done
 
 root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd -P)
 mkdir -- "$2"
@@ -34,11 +46,11 @@ stage=$(mktemp -d)
 trap 'rm -rf -- "$stage"' EXIT
 chmod 0755 "$stage"
 
-if (($# == 4)); then
-    package_copy="$stage/retry-modules.deb"
-    cp -- "$3" "$package_copy"
+if (($# >= 4)) && [[ ${3:-} != --engine-versions ]]; then
+    package_copy="$stage/approved-modules.deb"
+    cp -- "$approved_modules" "$package_copy"
     actual=$(sha256sum < "$package_copy")
-    if [[ ! $4 =~ ^[0-9a-f]{64}$ || ${actual%% *} != "$4" ||
+    if [[ ! $approved_checksum =~ ^[0-9a-f]{64}$ || ${actual%% *} != "$approved_checksum" ||
           $(dpkg-deb -f "$package_copy" Package) != luminor-sbc-opensips-modules ||
           $(dpkg-deb -f "$package_copy" Version) != "$version" ||
           $(dpkg-deb -f "$package_copy" Architecture) != amd64 ]]; then
@@ -47,17 +59,63 @@ if (($# == 4)); then
     fi
     extracted="$stage/retry-modules"
     dpkg-deb -x "$package_copy" "$extracted"
-    install -d -m 0755 "$stage/usr/lib/luminor/sbc"
+    runtime="$extracted/usr/lib/luminor/sbc/opensips"
+    release="$stage/usr/lib/luminor/sbc"
+    install -d -m 0755 "$release"
+    runtime_kind=$(dpkg-deb -f "$package_copy" X-Luminor-OpenSIPS-Runtime)
+    case "$runtime_kind" in
+        '')
+            if [[ -e $runtime/opensips || -L $runtime/opensips ||
+                  -e $runtime/runtime-sha256.txt || -L $runtime/runtime-sha256.txt ]]; then
+                echo 'The approved OpenSIPS package is missing its paired runtime declaration' >&2
+                exit 1
+            fi
+            ;;
+        ordered-media-shutdown-v1)
+            (
+                cd -- "$runtime"
+                artifacts=(opensips modules/tm.so modules/b2b_entities.so
+                    modules/b2b_logic.so modules/rtp_relay.so modules/rtpengine.so)
+                for artifact in "${artifacts[@]}" runtime-sha256.txt; do
+                    if [[ ! -f $artifact || -L $artifact ]]; then
+                        printf 'Missing or invalid paired OpenSIPS runtime artifact: %s\n' "$artifact" >&2
+                        exit 1
+                    fi
+                done
+                if [[ $(stat -c %a opensips) != 755 || -L modules ]]; then
+                    echo 'Invalid paired OpenSIPS runtime layout' >&2
+                    exit 1
+                fi
+                sha256sum -- "${artifacts[@]}"
+            ) > "$release/opensips-runtime-v1.sha256"
+            if ! cmp -s -- "$runtime/runtime-sha256.txt" "$release/opensips-runtime-v1.sha256"; then
+                echo 'The approved OpenSIPS package runtime manifest does not match' >&2
+                exit 1
+            fi
+            ;;
+        *)
+            printf 'Unsupported OpenSIPS package runtime: %s\n' "$runtime_kind" >&2
+            exit 1
+            ;;
+    esac
     (
-        cd -- "$extracted/usr/lib/luminor/sbc/opensips/modules"
+        cd -- "$runtime/modules"
         sha256sum -- tm.so b2b_entities.so b2b_logic.so rtp_relay.so rtpengine.so
-    ) > "$stage/usr/lib/luminor/sbc/retry-caller-id-v1.sha256"
+    ) > "$release/retry-caller-id-v1.sha256"
     rm -rf -- "$extracted" "$package_copy"
 fi
 
 install -d -m 0755 "$stage/DEBIAN"
 install -Dm0755 "$root/installer/preflight.sh" "$stage/usr/lib/luminor/sbc/preflight.sh"
-install -Dm0755 "$root/installer/opensips-runtime.sh" "$stage/usr/lib/luminor/sbc/opensips-runtime.sh"
+launcher="$stage/usr/lib/luminor/sbc/opensips-runtime.sh"
+install -Dm0755 "$root/installer/opensips-runtime.sh" "$launcher"
+if [[ -f $stage/usr/lib/luminor/sbc/opensips-runtime-v1.sha256 ]]; then
+    if [[ $(grep -Fxc 'paired_release=0' "$launcher") != 1 ]]; then
+        echo 'The OpenSIPS launcher is missing its paired release selector' >&2
+        exit 1
+    fi
+    sed -i 's/^paired_release=0$/paired_release=1/' "$launcher"
+fi
 install -Dm0644 "$root/installer/journal_rotation_recovery.py" "$stage/usr/lib/luminor/sbc/journal_rotation_recovery.py"
 install -Dm0755 "$root/installer/journal-maintenance.py" "$stage/usr/lib/luminor/sbc/journal-maintenance"
 compiler="$stage/opt/luminor/sbc/lib/opensips"

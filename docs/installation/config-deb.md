@@ -108,13 +108,48 @@ bash installer/packages/build-opensips-modules-deb.sh '0.1.0~dev1' /tmp/luminor-
 (cd /tmp/luminor-modules-deb && sha256sum -c SHA256SUMS)
 ```
 
-O empacotador de módulos recusa o candidato de drenagem ordenada do journal de mídia, que precisa distribuir e validar o executável OpenSIPS e os módulos em conjunto. Também recusa as três opções de instrumentação usadas pelo laboratório.
+O empacotador de módulos recusa as três opções de instrumentação usadas pelo laboratório.
 
 O pacote exige OpenSIPS 3.6.10-1 e fornece `tm.so`, `rtp_relay.so`, `b2b_logic.so`, `b2b_entities.so` e `rtpengine.so` em `/usr/lib/luminor/sbc/opensips/modules`. Atualize os três pacotes Luminor para a mesma versão. Para verificar o pacote de módulos, extraia o `.deb` com `dpkg-deb -x`, copie o diretório de módulos do fornecedor para um diretório novo e sobreponha as cinco bibliotecas extraídas. Informe esse diretório em `LUMINOR_LAB_MODULE_DIR` no cenário de saturação SIP da P2. O pacote preserva os arquivos do fornecedor. [Ensaios de mídia da P2](../development/media-p2.md)
 
 Em 29/11/2026, o pacote 0.1.0~dev1 foi construído e extraído na VM Debian 13. O SHA-256 do pacote foi 4fbdb4c948563431f88368cf91229933ec7d64a6f4f9ffa42924a2ddf0750236. Os hashes internos conferiram. Com as duas bibliotecas extraídas, o laboratório confirmou 503/ACK para a segunda origem, um único diálogo de saída, 200 pacotes PCMA por ponta e áudio bidirecional na primeira chamada. As unidades padrão das engines permaneceram inativas. Artefatos em /var/tmp/luminor-p3-modules.kFYiiK. SHA-256 de run/call.pcap igual a f8f625d730da0f0da4d09851b4d281093b3b64469e1b8a2f3ee14f1bc285208d.
 
 A verificação seguinte, em /var/tmp/luminor-p3-runtime.4cCUtD, extraiu os pacotes e executou o mesmo preparador usado pela unidade systemd. Simulações de biblioteca ausente e checksum divergente retornaram 69. Com os arquivos íntegros, opensips -C passou, o OpenSIPS abriu 192.168.56.20:5060 apenas no namespace de teste e /proc confirmou os caminhos dos dois módulos Luminor. Uma comparação confirmou que o original foi preservado atrás das duas diretivas mpath do arquivo de execução. O teste não executou dpkg -i nem ativou unidades no namespace principal.
+
+### Variante com drenagem ordenada do journal de mídia
+
+A variante pareada instala o core privado em /usr/lib/luminor/sbc/opensips/opensips junto aos cinco módulos. O launcher usa esse mesmo executável para validar e iniciar a sinalização. Antes de escrever a configuração de execução, compara os seis hashes com os manifestos dos dois pacotes. A variante mantém o OpenSIPS oficial 3.6.10-1 como dependência para os demais módulos e as bibliotecas Debian. Use o perfil gerado pelo compilador ou os exemplos fornecidos, com os cinco módulos carregados por nome relativo. Perfis manuais que apontam diretamente para outras bibliotecas ficam fora dessa verificação de pareamento.
+
+No host de build, use a mesma versão para o pacote de módulos e o de configuração. Passe ao builder de configuração o .deb aprovado, o respectivo SHA-256 publicado com ele e, opcionalmente, a versão do pacote RTPengine que será instalado.
+
+~~~bash
+version='0.1.1~p7ordered1'
+rtpengine_version='0.1.0-lab18.1'
+LUMINOR_OPENSIPS_ORDERED_MEDIA_SHUTDOWN_CANDIDATE=1 \
+    bash installer/packages/build-opensips-modules-deb.sh "$version" /tmp/luminor-paired-modules
+(cd /tmp/luminor-paired-modules && sha256sum -c SHA256SUMS)
+modules="/tmp/luminor-paired-modules/luminor-sbc-opensips-modules_${version}_amd64.deb"
+read -r modules_sha _ < /tmp/luminor-paired-modules/SHA256SUMS
+bash installer/packages/build-config-deb.sh "$version" /tmp/luminor-paired-config \
+    "$modules" "$modules_sha" "$rtpengine_version"
+(cd /tmp/luminor-paired-config && sha256sum -c SHA256SUMS)
+~~~
+
+Defina rtpengine_version com a versão do .deb aprovado. Para upgrade, guarde os pacotes anteriores, drene as chamadas, pare a unidade de sinalização e instale a configuração e os módulos juntos com APT. Valide o perfil existente com opensips-runtime.sh --check, recarregue as unidades com systemctl daemon-reload e inicie a sinalização. Confirme o caminho do binário em /proc e realize uma chamada de teste. Em ambientes com o launcher projetado pelo bundle Alpha dentro do Node Agent, use um bundle da mesma release para que a validação administrativa também selecione o par.
+
+Para reverter, drene as chamadas, pare a sinalização e reinstale os dois .deb anteriores na mesma operação APT com --allow-downgrades. Valide o perfil, recarregue as unidades e inicie o serviço. Guarde os arquivos de /etc/luminor/sbc, o banco e os journals durante a atualização e a reversão. A capacidade e a instalação persistente do journal exigem os controles e o armazenamento da P7.
+
+#### Evidência de upgrade e rollback do par
+
+Em 15/12/2026, o ensaio instalou o conjunto legado, atualizou para 0.1.1~p7ordered1 e reverteu para o legado em Debian 13 amd64 sem placa de rede em QEMU. O systemd era PID 1 e as engines rodaram num namespace próprio. O executável registrado em /proc passou do OpenSIPS oficial para o privado e voltou ao oficial. Os mapas confirmaram os cinco módulos do pacote em cada fase. Cada chamada B2BUA entregou 200 pacotes PCMA por ponta e quatro segundos de áudio nos tons esperados. As três paradas concluíram sem sessões RTPengine residuais. O rollback preservou os perfis e o executável oficial. A prova comparou interfaces, endereços, rotas e listeners e removeu o namespace. Em contêiner sem rede, o APT recusou instalar apenas a configuração pareada. A instalação e o downgrade conjuntos passaram com as fontes de pacotes externas desativadas. A primeira execução do APT foi obtida com --no-download, que impediu a importação dos arquivos locais. A repetição mantém a rede isolada e usa fontes vazias. Evidência em .worktrees/p7-ordered-media-shutdown-20261215-124710/paired-apt-control.L1vVV1SB/.
+
+Os controles com core ausente, manifesto de configuração ausente, módulo alterado com manifesto local regenerado e ausência simultânea do core e dos dois manifestos retornaram 69 e conservaram a configuração anterior. No systemd, o último controle produziu systemctl start=1 e ExecStartPre=69, com zero sockets SIP no namespace. A primeira tentativa de boot não iniciou o executor da prova. A repetição vinculou a unidade ao target do guest e completou a suíte.
+
+Os módulos oficiais Flatstore, HTTP e Prometheus carregaram com o core privado no contêiner Debian offline. A primeira execução de preflight identificou a ausência dos módulos HTTP no contêiner. Com os pacotes locais conferidos por SHA-256, a segunda expôs media_observations_enqueued e waiting_udp pela interface local. Também passaram 92 regressões Python e a revisão independente do empacotamento.
+
+A prova em QEMU está em .worktrees/p7-paired-package-proof-upgrade-sync/evidence/result/. SHA-256 do status 795769b2a0fd3f092f5877a0e9c529d43ac0962ee8b12254326d8d9556cd3a12 e do PCAP pareado f9a830711b016d604848be008b7402a7f5d92e6506e632358597fb7386f922d6. SHA-256 dos .deb testados: módulos 0a467cc0d188db9dba83af366c959ab6311818209f38f5bb390cef5c5cbd51f3 e configuração 250778772be969dd84e43fde360b13bddc1c6d59706b4ac701690e4baa0fce05. O pacote de módulos foi reversionado após a compilação, com conteúdo, permissões e proprietários conferidos na extração. O controle do contêiner fica em .worktrees/p7-ordered-media-shutdown-20261215-124710/paired-stock-module-control.YWIB0lwQ/.
+
+A revisão QG1/QG9/QG10 inspecionou o vínculo entre os .deb, o launcher e o rollback. As chamadas e os negativos cobrem QG2/QG3/QG5/QG6/QG8 no recorte do empacotamento e da ativação base. Esta etapa preserva o código C já verificado no QG4. O ensaio de capacidade QG7, o upgrade coordenado do Alpha com o pacote pareado e a instalação persistente do journal na Lightsail seguem pendentes.
 
 ## Pacote do RTPengine Luminor
 

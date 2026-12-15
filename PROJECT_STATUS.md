@@ -1,8 +1,12 @@
 # Estado do projeto
 
+## Core e módulos OpenSIPS pareados no pacote Debian
+
+O pacote pareado fixa os seis hashes no pacote de configuração. Em Debian 13 amd64 sob QEMU, a sequência legado → par → legado comprovou a seleção do executável e os cinco módulos reais sob systemd. Cada fase completou uma chamada PCMA com 200 pacotes por ponta, tons conferidos e zero sessões RTPengine residuais. Sem os arquivos do par, o preflight retornou 69 e o systemd recusou a ativação. O rollback preservou os perfis e o binário oficial. O APT recusou o upgrade parcial e aceitou o upgrade e rollback dos dois pacotes juntos. O contêiner offline também confirmou a coleta HTTP com Flatstore e Prometheus oficiais. A ativação persistente do journal na Lightsail, o rollout conjunto com o Alpha e o QG7 de capacidade continuam pendentes. [Evidência dos pacotes e do rollback](docs/installation/config-deb.md#evidência-de-upgrade-e-rollback-do-par)
+
 ## Proteção do pacote Debian de módulos OpenSIPS
 
-O empacotador legado recusa o candidato com core pareado e as três opções de instrumentação. Os quatro controles em Debian offline retornaram código 2 antes de criar o diretório de saída. O build padrão gerou um .deb com os cinco módulos verificados pelo manifesto. O empacotamento e a seleção conjunta do core e dos módulos seguem como próximo passo, com ensaios de upgrade, rollback e ativação sob systemd. [Contrato do pacote de módulos](docs/installation/config-deb.md#pacote-de-módulos-opensips-corrigidos)
+No checkpoint aea4446, o empacotador legado recusava o candidato com core pareado e as três opções de instrumentação. Os quatro controles em Debian offline retornaram código 2 antes de criar o diretório de saída. O build padrão gerou um .deb com os cinco módulos verificados pelo manifesto. O empacotamento e a seleção conjunta do core e dos módulos seguem como próximo passo, com ensaios de upgrade, rollback e ativação sob systemd. [Contrato do pacote de módulos](docs/installation/config-deb.md#pacote-de-módulos-opensips-corrigidos)
 
 ## Drenagem ordenada do journal de mídia na P7
 

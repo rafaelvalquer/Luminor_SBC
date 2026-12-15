@@ -227,12 +227,8 @@ PY
 framed_cdr=0
 if grep -Fqx '# luminor-requires: cdr-journal-frame-v2' -- "$work/config/opensips.cfg"; then
     framed_cdr=1
-    /usr/lib/luminor/sbc/opensips-runtime.sh --check "$work/config/opensips.cfg"
-else
-    install -d -m 0750 "$work/opensips"
-    /usr/lib/luminor/sbc/opensips-runtime.sh --prepare "$work/config/opensips.cfg" "$work/opensips/opensips.cfg"
-    /usr/sbin/opensips -C -f "$work/opensips/opensips.cfg"
 fi
+/usr/lib/luminor/sbc/opensips-runtime.sh --check "$work/config/opensips.cfg"
 if [[ ! -d /etc/postgresql/17/main ]]; then pg_createcluster 17 main; fi
 bash "$work/lab/install-alpha-console.sh" "$release" "$work/alpha"
 ladder=0
