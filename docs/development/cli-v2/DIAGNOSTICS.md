@@ -77,3 +77,5 @@ A conferência usa o hash da revisão registrada e reconfirma a geração admini
 ### Capacidades de codecs no Doctor
 
 Use `luminorctl --json doctor --media-codecs` para incluir `rtpengine-codecs`. A verificação usa o inventário do binário Debian consultado por `media codecs`. O JSON apresenta o binário, a versão do pacote quando disponível, as capacidades por codec e a lista com codificação e decodificação. O check retorna `WARN` se houver inventário sem codec bidirecional e `UNKNOWN` se a consulta falhar. Para observar o codec predominante em uma sessão, use `media codecs --session CALL-ID`.
+
+A opção `routing test --message-file` permite conferir as alterações de cabeçalhos em um INVITE inicial ou em uma resposta antes de aplicar a revisão. O resultado vem do compilador através da Management API. Uma mensagem incompatível com o tipo de prévia retorna erro. A prévia reproduz os cabeçalhos fornecidos na saída do comando. [Formato e opções](CLI_REFERENCE.md)

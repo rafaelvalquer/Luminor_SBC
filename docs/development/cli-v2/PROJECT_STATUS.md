@@ -96,3 +96,5 @@ A [consulta TLS local](TEST_MATRIX.md#negociação-tls-de-um-listener-local) con
 O [amostrador da CLI](TEST_MATRIX.md#amostragem-da-cli-para-a-bancada-dedicada) passou pelas regressões de agendamento, descritor conferido, cancelamento e saídas, com ensaio de duas janelas do binário real em Debian sem rede. A série de capacidade com gerador externo e a inspeção gráfica Windows seguem pendentes.
 
 A [prova do amostrador com chamadas reais na VM](TEST_MATRIX.md#correlação-da-amostragem-com-chamadas-pcma) correlacionou a referência e os diagnósticos com os timestamps de duas chamadas PCMA sobrepostas e confirmou áudio íntegro e drenagem NG. A homologação de carga depende da reserva do SBC dedicado e de gerador externo. A inspeção dos clientes gráficos Windows continua pendente.
+
+A [prévia de cabeçalhos SIP](TEST_MATRIX.md#prévia-de-cabeçalhos-sip-pelo-simulador) usa o simulador publicado pela API para INVITE inicial e resposta ao INVITE. A prova real confirmou as regras, a revisão, as recusas e a simulação numérica legada e V2.

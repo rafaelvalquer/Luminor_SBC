@@ -98,3 +98,5 @@ A [auditoria Go do candidato atual](TEST_MATRIX.md#auditoria-go-do-candidato-a16
 `security status --roles-token-file` mostra o catálogo de papéis e permissões reconhecidas a partir de uma sessão com `users:manage`. A prova real em Debian confirmou a leitura administrativa e a recusa para operador e sessão inválida. [Evidência do catálogo administrativo](TEST_MATRIX.md#catálogo-administrativo-de-papéis)
 
 `security status` pode consultar a negociação TLS de um único listener do host com CA e nome explícitos. O ensaio Debian conferiu o hash do certificado servido em OpenSIPS e os controles negativos de confiança, nome e permissões. [Evidência do listener TLS](TEST_MATRIX.md#negociação-tls-de-um-listener-local)
+
+O comando `routing test --message-file` passou nas prévias de INVITE e resposta, vinculadas à revisão e protegidas por `config:read`. As simulações numéricas legada e V2 também foram verificadas no backend real. [Evidência de roteamento](TEST_MATRIX.md#prévia-de-cabeçalhos-sip-pelo-simulador)

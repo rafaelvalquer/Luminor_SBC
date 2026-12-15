@@ -13,6 +13,7 @@ import (
 	"strings"
 	"text/tabwriter"
 	"time"
+	"unicode/utf8"
 
 	"github.com/rafaelvalquer/Luminor_SBC/internal/configuration"
 	"github.com/rafaelvalquer/Luminor_SBC/internal/media"
@@ -105,7 +106,7 @@ func printable(value any) string {
 }
 
 func routingCommand(ctx context.Context, args []string, out, errOut io.Writer, asJSON bool) int {
-	return command(ctx, "routing test", "--revision ID --inbound TRUNK --destination NÚMERO [--source NÚMERO] (config:read; somente simulação)", args, out, errOut, asJSON, func(flags *flag.FlagSet) action {
+	return command(ctx, "routing test", "--revision ID --inbound TRUNK [--destination NÚMERO] [--source NÚMERO] [--message-file ARQUIVO] [--at RFC3339] [--call-id ID] (config:read; somente simulação)", args, out, errOut, asJSON, func(flags *flag.FlagSet) action {
 		tokenPath := flags.String("token-file", os.Getenv("LUMINOR_TOKEN_FILE"), "arquivo do token administrativo")
 		revision := flags.Int64("revision", 0, "revisão persistida")
 		inbound := flags.String("inbound", "", "trunk de ingresso")
@@ -113,27 +114,30 @@ func routingCommand(ctx context.Context, args []string, out, errOut io.Writer, a
 		destination := flags.String("destination", "", "número B")
 		at := flags.String("at", "", "instante RFC3339")
 		callID := flags.String("call-id", "", "identificador opcional para seleção determinística")
+		messageFile := flags.String("message-file", "", "arquivo UTF-8 para prévia de cabeçalhos SIP")
 		return func(ctx context.Context, out io.Writer, asJSON bool) error {
+			preview := false
+			flags.Visit(func(option *flag.Flag) {
+				preview = preview || option.Name == "message-file"
+			})
 			if *revision <= 0 || len(*inbound) == 0 || len(*inbound) > 32 ||
-				len(*destination) == 0 || len(*destination) > configuration.MaxRoutingNumberBytes ||
+				len(*destination) > configuration.MaxRoutingNumberBytes ||
 				len(*source) > configuration.MaxRoutingNumberBytes || len(*callID) > 255 {
-				return usageError("revisão positiva, trunk e destino são obrigatórios e devem respeitar os limites da API")
+				return usageError("informe revisão positiva e trunk, respeitando os limites da API")
 			}
-			if *at != "" {
-				if _, err := time.Parse(time.RFC3339, *at); err != nil {
-					return usageError("--at exige RFC3339")
-				}
+			if !preview && *destination == "" {
+				return usageError("informe --destination para simular a decisão de roteamento")
+			}
+			if preview && (*messageFile == "" || *destination == "" && (*source != "" || *callID != "")) {
+				return usageError("a prévia exige um arquivo e, para --source ou --call-id, o destino original")
 			}
 			input := map[string]any{"revision_id": *revision, "inbound": *inbound}
-			path := "routing/simulate"
-			if *source == "" {
-				input["number"] = *destination
-			} else {
-				path += "-v2"
-				input["number_a"], input["number_b"] = *source, *destination
-			}
 			if *at != "" {
-				input["at"] = *at
+				instant, err := time.Parse(time.RFC3339, *at)
+				if err != nil || instant.Nanosecond() != 0 {
+					return usageError("--at exige RFC3339 com segundos inteiros")
+				}
+				input["at"] = instant.UTC().Format(time.RFC3339)
 			}
 			if *callID != "" {
 				input["call_id"] = *callID
@@ -142,20 +146,59 @@ func routingCommand(ctx context.Context, args []string, out, errOut io.Writer, a
 			if err != nil {
 				return err
 			}
+			path, label, limit := "routing/simulate", "Simulação de roteamento", int64(configuration.MaxArtifactBytes)
+			switch {
+			case preview:
+				message, err := readRoutingMessage(*messageFile)
+				if err != nil {
+					return err
+				}
+				path, label, limit = "routing/simulate-headers", "Prévia de cabeçalhos SIP", configuration.MaxSIPPreviewJSON
+				input["message"] = message
+				if *destination != "" {
+					input["number"] = *destination
+				}
+				if *source != "" {
+					input["number_a"] = *source
+				}
+			case *source != "":
+				path += "-v2"
+				input["number_a"], input["number_b"] = *source, *destination
+			default:
+				input["number"] = *destination
+			}
 			payload, err := json.Marshal(input)
 			if err != nil {
 				return err
 			}
 			var result json.RawMessage
-			if _, err := apiRequest(ctx, managementAPI+path, token, http.MethodPost, payload, &result, configuration.MaxArtifactBytes); err != nil {
+			if _, err := apiRequest(ctx, managementAPI+path, token, http.MethodPost, payload, &result, limit); err != nil {
 				return err
 			}
 			if !asJSON {
-				fmt.Fprintf(out, "Simulação de roteamento · revisão %d\n", *revision)
+				fmt.Fprintf(out, "%s · revisão %d\n", label, *revision)
 			}
 			return emit(out, result)
 		}
 	})
+}
+
+func readRoutingMessage(path string) (string, error) {
+	file, err := openProtected(path)
+	if err != nil {
+		return "", errors.New("arquivo da mensagem SIP inacessível")
+	}
+	defer file.Close()
+	info, err := file.Stat()
+	if err != nil || !info.Mode().IsRegular() || info.Size() > configuration.MaxSIPPreviewBytes {
+		return "", errors.New("a prévia exige um arquivo regular dentro do limite da API")
+	}
+	data, err := io.ReadAll(io.LimitReader(file, configuration.MaxSIPPreviewBytes+1))
+	message := string(data)
+	if err != nil || len(data) == 0 || len(data) > configuration.MaxSIPPreviewBytes || !utf8.ValidString(message) || strings.IndexByte(message, 0) >= 0 {
+		return "", errors.New("arquivo da mensagem SIP vazio, inválido ou acima do limite da API")
+	}
+	return message, nil
 }
 
 type codecProfile struct {

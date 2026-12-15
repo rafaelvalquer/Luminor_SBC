@@ -229,10 +229,64 @@ test = cli("routing", "test", operator_token, "--revision", revision, "--inbound
 assert test["decision"]["selected"]["outbound"] == "operator_a"
 assert cli("config", "deployment", operator_token, "--current") == {"active": None, "latest": None}
 
+preview_profile = json.loads(json.dumps(profile))
+preview_profile["header_rules"] = [
+    {"name": "preview-request", "priority": 10, "direction": "outbound", "message": "request", "method": "INVITE",
+     "inbound": "pbx", "prefix": "70", "header": "X-Preview-Request", "operation": "add", "value": "checked", "enabled": True},
+    {"name": "preview-response", "priority": 10, "direction": "inbound", "message": "response", "method": "INVITE",
+     "inbound": "pbx", "prefix": "70", "header": "X-Preview-Response", "operation": "add", "value": "checked",
+     "status_codes": [200], "enabled": True},
+]
+preview_revision = str(post("config/drafts", {"description": "prévia de cabeçalhos", "profile": preview_profile}, admin)["id"])
+headers = ("From: <sip:6000@pbx.test>;tag=fixture\r\n"
+           "Call-ID: fixture-preview\r\nCSeq: 1 INVITE\r\nContent-Length: 0\r\n\r\n")
+invite = "INVITE sip:7000@sbc.test SIP/2.0\r\nTo: <sip:7000@sbc.test>\r\n" + headers
+answer = "SIP/2.0 200 OK\r\nTo: <sip:7000@sbc.test>;tag=answer\r\n" + headers
+invite_path, answer_path = work / "invite.sip", work / "answer.sip"
+invite_path.write_bytes(invite.encode())
+answer_path.write_bytes(answer.encode())
+header_args = ("--revision", preview_revision, "--inbound", "pbx")
+preview = cli("routing", "test", operator_token, *header_args, "--message-file", str(invite_path),
+              "--at", "2026-12-14T21:00:00-03:00")
+assert preview["revision_id"] == int(preview_revision)
+assert preview["decision"]["original"] == invite and preview["decision"]["added"][0]["header"] == "x-preview-request"
+assert "x-preview-request: checked" in preview["decision"]["result"]
+decision = cli("routing", "test", operator_token, *header_args, "--message-file", str(answer_path),
+               "--destination", "7000", "--source", "6000", "--call-id", "fixture-preview")["decision"]
+assert decision["original"] == answer and decision["added"][0]["header"] == "x-preview-response"
+assert decision["profile_sha256"] == preview["decision"]["profile_sha256"]
+assert decision["artifact_sha256"] == preview["decision"]["artifact_sha256"]
+cli("routing", "test", operator_token, *header_args, "--message-file", str(answer_path), expected=1, http_code=422)
+cli("routing", "test", operator_token, *header_args, "--message-file", str(invite_path), "--source", "6000", expected=2)
+
+v2_profile = json.loads(json.dumps(profile))
+v2_profile.pop("routes")
+pbx, = (trunk for trunk in v2_profile["trunks"] if trunk["id"] == "pbx")
+pbx["caller_id"] = {"allowed": ["6000", "6100"]}
+v2_profile["media_profiles"] = {"plain": {"caller": "rtp", "callee": "rtp"}}
+v2_profile["routing_v2"] = {"routes": [{
+    "id": "preview-v2-regression", "name": "Simulação numérica V2", "description": "", "enabled": True,
+    "priority": 10, "period": {}, "direction": "outbound", "inbound": "pbx",
+    "target": {"trunk": "operator_b"}, "media_profile": "plain",
+    "a": {"filter": {"source": "original", "kind": "exact", "value": "6000"},
+          "manipulation": {"source": "original", "kind": "replace", "value": "6100"}},
+    "b": {"filter": {"source": "original", "kind": "exact", "value": "7000"},
+          "manipulation": {"source": "original", "kind": "replace", "value": "7100"}},
+}]}
+v2_revision = str(post("config/drafts", {"description": "simulação numérica V2", "profile": v2_profile}, admin)["id"])
+v2 = cli("routing", "test", operator_token, "--revision", v2_revision, "--inbound", "pbx",
+         "--source", "6000", "--destination", "7000", "--call-id", "fixture-v2")["decision"]
+assert v2["selected"] == "preview-v2-regression" and v2["attempts"][0]["outbound"] == "operator_b" and v2["call_id"] == "fixture-v2"
+assert v2["a"]["original"] == "6000" and v2["b"]["original"] == "7000"
+assert v2["a"]["egress"] == "6100" and v2["b"]["egress"] == "7100"
+assert cli("config", "deployment", operator_token, "--current") == {"active": None, "latest": None}
+print("PASS 13 prévia SIP: INVITE, resposta, validação 422, revisão conferida e simulações numéricas preservadas", flush=True)
+
 cli("config", "apply", operator_token, revision, expected=1, http_code=403)
 cli("config", "validate", operator_token, revision, expected=1, http_code=403)
 invalid = work / "invalid"
 invalid.write_text("synthetic-invalid-session\n")
+cli("routing", "test", str(invalid), *header_args, "--message-file", str(invite_path), expected=1, http_code=401)
 cli("config", "versions", str(invalid), expected=1, http_code=401)
 approved = cli("config", "validate", admin_token, revision)
 assert approved["result"] == "approved"

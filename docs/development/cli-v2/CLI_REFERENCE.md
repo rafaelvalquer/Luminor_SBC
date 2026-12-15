@@ -55,3 +55,12 @@ Em `network check`, `media_bindings` associa o nome lógico e o endereço local 
 Na verificação de upgrade, forneça o SHA-256 do manifesto raiz recebido em canal confiável. O código 0 confirma a integridade dos arquivos listados. O JSON usa `scope: manifest_integrity` e informa separadamente `executor: unavailable`. A plataforma é derivada de `/etc/os-release` e da arquitetura de execução da CLI. [Procedimento e cobertura](INTEGRATION_PLAN.md#verificação-local-de-integridade-para-upgrade)
 
 Use `luminorctl --json security status --tls-target IP:PORTA --tls-name NOME --tls-ca CA.pem` para registrar uma negociação TLS com um listener do próprio host. A opção `--tls-client-pem` aceita um PEM protegido que reúne o certificado e a chave do cliente. O campo `local_tls` informa o estado e, em caso de sucesso, a versão, a cifra, o período de validade e o SHA-256 do DER público do certificado apresentado pelo servidor.
+
+A prévia de cabeçalhos requer uma mensagem SIP em UTF-8 no arquivo indicado por `--message-file`, com até 65.535 bytes. Para um INVITE inicial, informe a revisão e o trunk. Para uma resposta ao INVITE, acrescente `--destination` com o destino original e, quando exigido pelo perfil V2, `--source` com a origem. `--call-id` pode ser informado na prévia de resposta. O instante em `--at` aceita fusos RFC3339 e é enviado ao simulador em UTC com segundos inteiros.
+
+```bash
+luminorctl --json routing test --revision 12 --inbound pbx --message-file invite.sip
+luminorctl --json routing test --revision 12 --inbound pbx --message-file resposta.sip --destination 7000 --source 6000
+```
+
+A saída da prévia contém a mensagem original e a resultante, além das alterações e hashes da revisão informados pela API. Trate essa saída de acordo com a sensibilidade da mensagem fornecida.
