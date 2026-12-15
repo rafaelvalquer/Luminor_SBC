@@ -165,6 +165,19 @@ test("Call Intelligence consulta os marcos sem depender de uma captura SIP", asy
 test("Health Intelligence distingue o processo do estado funcional e mostra a lacuna", async ({ page }) => {
   await simulateAPI(page, { health: async (route) => route.fulfill({ json: {
     observed_at: "2026-12-14T20:00:00Z", stale: false, storage_available: true, history_truncated: false,
+    operations: {
+      node: "fixture-node", storage_available: true, incidents_truncated: false,
+      incidents: [{
+        id: "a".repeat(32), unit: "luminor-sbc-media.service", severity: "critical", status: "resolved",
+        initial_state: "unavailable", final_state: "healthy", started_at: "2026-12-14T18:45:00Z",
+        last_occurrence_at: "2026-12-14T18:50:00Z", recovered_at: "2026-12-14T18:55:00Z",
+        observed_ms: 20_000, reason: "ng_probe_failed", latest_evidence: "ng_pong",
+      }],
+      availability: [{
+        unit: "luminor-sbc-media.service", from: "2026-12-14T18:00:00Z", through: "2026-12-14T20:00:00Z",
+        available_ms: 60_000, unavailable_ms: 20_000, unknown_ms: 30_000,
+      }],
+    },
     components: [
       { unit: "luminor-sbc-signaling.service", process: "running", functional: "unknown", reason: "sip_metrics_probe_failed",
         assessment: { state: "degraded", phase: "sustained" } },
@@ -191,6 +204,9 @@ test("Health Intelligence distingue o processo do estado funcional e mostra a la
   await expect(page.getByRole("row", { name: /RC.2 Standard.*Em execução.*Saudável.*resposta NG recebida/ })).toBeVisible();
   await expect(page.getByRole("row", { name: /RC.2 Luminor Optimized.*Unidade reiniciada/ })).toBeVisible();
   await expect(page.getByText("Node Agent retomado")).toBeVisible();
+  await expect(page.getByRole("table", { name: "Incidentes de saúde" })).toContainText("Crítica · Resolvido");
+  await expect(page.getByRole("table", { name: "Disponibilidade observada" })).toContainText("30 s");
+  await expect(page.getByRole("table", { name: "Disponibilidade observada" })).toContainText("75%");
   await page.getByLabel("Período").selectOption("1");
   await expect(page.getByText("Nenhum evento disponível no período observado.")).toBeVisible();
 });

@@ -21,6 +21,8 @@ const (
 	healthStageName      = ".health-checkpoint.stage"
 	rc2CheckpointName    = "health-rc2-checkpoint.json"
 	rc2StageName         = ".health-rc2-checkpoint.stage"
+	opsCheckpointName    = "health-operations.json"
+	opsStageName         = ".health-operations.stage"
 	healthCheckpointMax  = 128 << 10
 )
 
@@ -46,6 +48,8 @@ type healthCheckpoint struct {
 type healthView struct {
 	checkpoint, rc2                  healthCheckpoint
 	sampled, persisted, rc2Persisted bool
+	operations                       operationsCheckpoint
+	opsPersisted                     bool
 }
 
 // HealthMonitor owns a single observation loop and its private persistent directory.
@@ -54,6 +58,7 @@ type HealthMonitor struct {
 	dir              *os.File
 	view             atomic.Pointer[healthView]
 	rc2StoreWritable bool
+	opsStoreWritable bool
 }
 
 func OpenHealthMonitor(path string) (*HealthMonitor, error) {
@@ -105,33 +110,50 @@ func (monitor *HealthMonitor) Close() error {
 	return errors.Join(monitor.root.Close(), monitor.dir.Close())
 }
 
+// EnableOperations binds the operational ledger before the monitor starts.
+func (monitor *HealthMonitor) EnableOperations(node string) error {
+	if !ValidHealthNode(node) {
+		return errors.New("invalid operational health node")
+	}
+	ledger := operationsCheckpoint{Version: 1, Node: node}
+	content, err := readHealthState(monitor.root, opsCheckpointName)
+	switch {
+	case err == nil:
+		var saved operationsCheckpoint
+		if json.Unmarshal(content, &saved) != nil || !validOperationsCheckpoint(saved, node) {
+			err = errors.New("operational health checkpoint invalid or belongs to another node")
+		} else {
+			ledger = saved
+		}
+	case errors.Is(err, os.ErrNotExist):
+		err = nil
+	}
+	if err == nil {
+		if removeErr := monitor.root.Remove(opsStageName); !errors.Is(removeErr, os.ErrNotExist) {
+			err = removeErr
+		}
+	}
+	monitor.opsStoreWritable = err == nil
+	view := *monitor.view.Load()
+	view.operations, view.opsPersisted = ledger, monitor.opsStoreWritable
+	monitor.view.Store(&view)
+	return err
+}
+
 func loadHealthCheckpoint(root *os.Root) (healthCheckpoint, error) {
 	return loadHealthSeries(root, healthCheckpointName, SignalingUnit, MediaUnit)
 }
 
 func loadHealthSeries(root *os.Root, filename, firstUnit, secondUnit string) (healthCheckpoint, error) {
-	info, err := root.Lstat(filename)
+	content, err := readHealthState(root, filename)
 	if errors.Is(err, os.ErrNotExist) {
 		return healthCheckpoint{Version: 1}, nil
 	}
 	if err != nil {
 		return healthCheckpoint{}, err
 	}
-	stat := info.Sys().(*syscall.Stat_t)
-	if info.Mode() != 0600 || info.Size() > healthCheckpointMax || stat.Uid != uint32(os.Geteuid()) || stat.Nlink != 1 {
-		return healthCheckpoint{}, errors.New("invalid health checkpoint file")
-	}
-	file, err := root.Open(filename)
-	if err != nil {
-		return healthCheckpoint{}, err
-	}
-	defer file.Close()
-	content, err := io.ReadAll(io.LimitReader(file, healthCheckpointMax+1))
-	if err != nil {
-		return healthCheckpoint{}, err
-	}
 	var snapshot healthCheckpoint
-	if len(content) > healthCheckpointMax || json.Unmarshal(content, &snapshot) != nil ||
+	if json.Unmarshal(content, &snapshot) != nil ||
 		snapshot.Version != 1 || len(snapshot.History) > healthHistoryLimit ||
 		len(snapshot.Components) != 2 || snapshot.Components[0].Unit != firstUnit ||
 		snapshot.Components[1].Unit != secondUnit || snapshot.ObservedAt.IsZero() {
@@ -140,11 +162,35 @@ func loadHealthSeries(root *os.Root, filename, firstUnit, secondUnit string) (he
 	return snapshot, nil
 }
 
+func readHealthState(root *os.Root, filename string) ([]byte, error) {
+	info, err := root.Lstat(filename)
+	if err != nil {
+		return nil, err
+	}
+	stat := info.Sys().(*syscall.Stat_t)
+	if info.Mode() != 0600 || info.Size() > healthCheckpointMax || stat.Uid != uint32(os.Geteuid()) || stat.Nlink != 1 {
+		return nil, errors.New("invalid health checkpoint file")
+	}
+	file, err := root.Open(filename)
+	if err != nil {
+		return nil, err
+	}
+	defer file.Close()
+	content, err := io.ReadAll(io.LimitReader(file, healthCheckpointMax+1))
+	if err != nil {
+		return nil, err
+	}
+	if len(content) > healthCheckpointMax {
+		return nil, errors.New("health checkpoint exceeds size limit")
+	}
+	return content, nil
+}
+
 func (monitor *HealthMonitor) save(snapshot healthCheckpoint) error {
 	return monitor.saveSeries(snapshot, healthStageName, healthCheckpointName)
 }
 
-func (monitor *HealthMonitor) saveSeries(snapshot healthCheckpoint, staging, filename string) error {
+func (monitor *HealthMonitor) saveSeries(snapshot any, staging, filename string) error {
 	file, err := monitor.root.OpenFile(staging, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
 	if err != nil {
 		return err
@@ -173,6 +219,9 @@ func (monitor *HealthMonitor) Run(ctx context.Context, sipProbe func(context.Con
 	persisted, rc2Persisted := view.persisted, view.rc2Persisted
 	agentRestarted := !snapshot.ObservedAt.IsZero()
 	rc2Resumed := !rc2.ObservedAt.IsZero()
+	operations, opsPersisted := view.operations, view.opsPersisted
+	opsLastSaved := operations.ObservedAt
+	opsResumed := true
 
 	for ctx.Err() == nil {
 		boot := readHealthBootID()
@@ -182,6 +231,10 @@ func (monitor *HealthMonitor) Run(ctx context.Context, sipProbe func(context.Con
 			return
 		}
 		now := time.Now().UTC()
+		if opsResumed && operations.Node != "" {
+			snapshot = resumeIncidentRecovery(snapshot, components, operations.Incidents)
+			rc2 = resumeIncidentRecovery(rc2, transcoding, operations.Incidents)
+		}
 		next, changed := observeHealthWithPolicy(snapshot, now, boot, components, agentRestarted, policy)
 		nextRC2, rc2Changed := observeHealthWithPolicy(rc2, now, boot, transcoding, rc2Resumed, policy)
 		agentRestarted, rc2Resumed = false, false
@@ -198,7 +251,19 @@ func (monitor *HealthMonitor) Run(ctx context.Context, sipProbe func(context.Con
 			}
 		}
 		snapshot, rc2 = next, nextRC2
-		monitor.view.Store(&healthView{checkpoint: snapshot, rc2: rc2, sampled: true, persisted: persisted, rc2Persisted: rc2Persisted})
+		if operations.Node != "" {
+			var changed bool
+			operations, changed = advanceOperations(operations, now, boot, next.Components, nextRC2.Components, opsResumed)
+			opsResumed = false
+			if monitor.opsStoreWritable && (changed || !opsPersisted || opsLastSaved.IsZero() || now.Sub(opsLastSaved) >= healthMaxAge) {
+				opsPersisted = monitor.saveSeries(operations, opsStageName, opsCheckpointName) == nil
+				if opsPersisted {
+					opsLastSaved = now
+				}
+			}
+		}
+		monitor.view.Store(&healthView{checkpoint: snapshot, rc2: rc2, sampled: true, persisted: persisted, rc2Persisted: rc2Persisted,
+			operations: operations, opsPersisted: opsPersisted})
 		select {
 		case <-ctx.Done():
 			return
@@ -332,6 +397,9 @@ func (monitor *HealthMonitor) Snapshot(now time.Time) HealthSnapshot {
 	result := HealthSnapshot{BootID: state.BootID, ObservedAt: state.ObservedAt,
 		History: append([]HealthEvent{}, state.History...), HistoryTruncated: state.HistoryTruncated,
 		StorageAvailable: view.persisted, Stale: stale}
+	if view.operations.Node != "" {
+		result.Operations = view.operations.snapshot(view.opsPersisted)
+	}
 	if stale {
 		result.BootID = ""
 	}

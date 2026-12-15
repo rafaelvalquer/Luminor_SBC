@@ -108,6 +108,7 @@ start_agent() {
     unit "$agent" -p User=nobody -p Group=nogroup -p NoNewPrivileges=yes \
         -p "BindReadOnlyPaths=$work/systemctl-lab:/usr/bin/systemctl" \
         -E "LUMINOR_SBC_HEALTH_STATE_DIR=$work/agent-state" -E "LUMINOR_SBC_SIP_METRICS=$1" \
+        -E "LUMINOR_SBC_HEALTH_NODE=health-fixture" \
         "$work/agent" --socket "$work/agent-run/node.sock"
 }
 start_sip() {
@@ -161,6 +162,9 @@ observe resumed-ng "$sip_ok" "$media_ok:unavailable:recovering"
 observe recovered-ng "$sip_ok" "$media_ok:healthy:confirmed"
 systemctl stop "$media"
 observe media-stopped "$sip_ok" "$stopped:unavailable:critical_stop"
+systemctl stop "$agent"
+start_agent 1
+observe agent-restarted-with-incident "$sip_ok" "$stopped:unavailable:critical_stop"
 start_media
 observe media-restarted "$sip_ok" "$media_ok"
 systemctl stop "$sip"
@@ -190,7 +194,7 @@ Path(sys.argv[1]).write_bytes(status + b"\n")
 PY
 systemctl stop "$sip"
 start_sip "$work/opensips.cfg"
-observe recovered "$sip_ok" "$media_ok"
+observe recovered "$sip_ok:healthy:confirmed" "$media_ok"
 python3 - "$out/ready.json" "$out/recovered.json" <<'PY'
 import json
 import sys
@@ -200,5 +204,36 @@ for old, new in zip(before["components"], after["components"], strict=True):
     assert any(event["kind"] == "unit_restarted" and event["unit"] == new["unit"]
                for event in after["history"])
 PY
+python3 - "$out" <<'PY'
+import json
+import sys
+from pathlib import Path
+root = Path(sys.argv[1])
+def operations(name):
+    data = json.loads((root / (name + ".json")).read_text())["operations"]
+    assert data["node"] == "health-fixture" and data["storage_available"], data
+    return data
+def active(data, fragment):
+    return next(row for row in data["incidents"] if fragment in row["unit"] and row["status"] == "open")
+def by_id(data, incident):
+    return next(row for row in data["incidents"] if row["id"] == incident["id"])
+def coverage(data):
+    return next(row for row in data["availability"] if row["unit"] == "luminor-sbc-media.service")
+assert operations("silent-ng")["incidents"] == []
+first = active(operations("sustained-ng"), "-media.")
+assert first["severity"] == "critical" and first["reason"] == "ng_probe_failed"
+assert by_id(operations("resumed-ng"), first)["status"] == "open"
+resolved = by_id(operations("recovered-ng"), first)
+assert resolved["status"] == "resolved" and resolved["latest_evidence"] == "ng_pong"
+stopped = active(operations("media-stopped"), "-media.")
+restarted = operations("agent-restarted-with-incident")
+assert active(restarted, "-media.")["id"] == stopped["id"] != first["id"]
+assert by_id(restarted, first) == resolved
+assert coverage(restarted)["unknown_ms"] > coverage(operations("media-stopped"))["unknown_ms"]
+assert coverage(restarted)["unavailable_ms"] == coverage(operations("media-stopped"))["unavailable_ms"]
+final = operations("recovered")
+assert all(row["status"] == "resolved" for row in final["incidents"]), final
+assert all(coverage(final)[bucket] > 0 for bucket in ("available_ms", "unavailable_ms", "unknown_ms"))
+PY
 sha256sum "$binary" "$out/"*.json "$out/options.status" >"$out/SHA256SUMS"
-printf '%s\n' 'PASS: SIP telemetry degradation with OPTIONS 200, sustained NG failure, recovery and real engine restarts'
+printf '%s\n' 'PASS: incidents preserved across agent restart, with observed coverage and real engine recovery'

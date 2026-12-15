@@ -31,6 +31,11 @@ func startHealthMonitor(ctx context.Context, directory string, collectSIP bool) 
 				slog.Warn("health history could not close its state")
 			}
 		}()
+		if node := os.Getenv("LUMINOR_SBC_HEALTH_NODE"); node != "" {
+			if err := monitor.EnableOperations(node); err != nil {
+				slog.Warn("operational health persistence unavailable", "error", err)
+			}
+		}
 		ready.Store(monitor)
 		var sipProbe func(context.Context) error
 		if collectSIP {

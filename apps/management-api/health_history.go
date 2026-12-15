@@ -30,7 +30,8 @@ func validHealthSnapshot(snapshot system.HealthSnapshot) bool {
 	}
 	rc2 := snapshot.Transcoding
 	return validHealthSeries(snapshot.Components, snapshot.History, snapshot.Stale, system.SignalingUnit, system.MediaUnit) &&
-		(rc2 == nil || validHealthSeries(rc2.Components, rc2.History, snapshot.Stale, system.RC2StandardUnit, system.RC2OptimizedUnit))
+		(rc2 == nil || validHealthSeries(rc2.Components, rc2.History, snapshot.Stale, system.RC2StandardUnit, system.RC2OptimizedUnit)) &&
+		(snapshot.Operations == nil || snapshot.Operations.Valid())
 }
 
 func validHealthSeries(components []system.HealthComponent, history []system.HealthEvent, stale bool, firstUnit, secondUnit string) bool {

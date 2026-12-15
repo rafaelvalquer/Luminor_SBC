@@ -21,6 +21,10 @@ func TestHealthHistoryProxyPreservesStaleEvidence(t *testing.T) {
 			{Unit: system.MediaUnit, Process: "unknown", Functional: system.HealthUnknown},
 		},
 		History: []system.HealthEvent{{Kind: "observation_gap", ObservedAt: stamp, Reason: "agent_resumed"}},
+		Operations: &system.HealthOperations{
+			Node: "fixture-node", ObservedAt: stamp, StorageAvailable: true,
+			Incidents: []system.HealthIncident{}, Availability: []system.HealthAvailability{},
+		},
 	}
 	agent := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet || r.URL.Path != "/v1/health/history" {
@@ -41,10 +45,18 @@ func TestHealthHistoryProxyPreservesStaleEvidence(t *testing.T) {
 	}
 	var observed system.HealthSnapshot
 	if err := json.Unmarshal(recorder.Body.Bytes(), &observed); err != nil || !observed.Stale ||
-		len(observed.History) != 1 || observed.History[0].Reason != "agent_resumed" {
+		len(observed.History) != 1 || observed.History[0].Reason != "agent_resumed" ||
+		observed.Operations == nil || observed.Operations.Node != "fixture-node" || !observed.Operations.StorageAvailable {
 		t.Fatalf("snapshot did not preserve gap: %+v, err = %v", observed, err)
 	}
+	snapshot.Operations.Node = "invalid/nested"
+	recorder = httptest.NewRecorder()
+	healthHistory(client)(recorder, httptest.NewRequest(http.MethodGet, "/api/v1/system/health/history", nil))
+	if recorder.Code != http.StatusServiceUnavailable {
+		t.Fatalf("invalid operational node passed: %d %s", recorder.Code, recorder.Body)
+	}
 
+	snapshot.Operations.Node = "fixture-node"
 	snapshot.Components[0].Process = "running"
 	recorder = httptest.NewRecorder()
 	healthHistory(client)(recorder, httptest.NewRequest(http.MethodGet, "/api/v1/system/health/history", nil))

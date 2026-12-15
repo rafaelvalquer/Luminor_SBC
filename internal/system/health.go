@@ -1,6 +1,9 @@
 package system
 
-import "time"
+import (
+	"encoding/hex"
+	"time"
+)
 
 const HealthHistoryLimit = 128
 
@@ -52,6 +55,7 @@ type HealthSnapshot struct {
 	StorageAvailable bool               `json:"storage_available"`
 	Stale            bool               `json:"stale"`
 	Transcoding      *TranscodingHealth `json:"transcoding,omitempty"`
+	Operations       *HealthOperations  `json:"operations,omitempty"`
 }
 
 // TranscodingHealth keeps optional RC.2 evidence compatible with the base health feed.
@@ -60,4 +64,117 @@ type TranscodingHealth struct {
 	History          []HealthEvent     `json:"history"`
 	HistoryTruncated bool              `json:"history_truncated"`
 	StorageAvailable bool              `json:"storage_available"`
+}
+
+const HealthClosedIncidentLimit = 32
+
+type HealthOperations struct {
+	Node               string               `json:"node"`
+	ObservedAt         time.Time            `json:"observed_at,omitzero"`
+	StorageAvailable   bool                 `json:"storage_available"`
+	IncidentsTruncated bool                 `json:"incidents_truncated"`
+	Incidents          []HealthIncident     `json:"incidents"`
+	Availability       []HealthAvailability `json:"availability"`
+}
+
+type HealthIncident struct {
+	ID               string    `json:"id"`
+	Unit             string    `json:"unit"`
+	Severity         string    `json:"severity"`
+	Status           string    `json:"status"`
+	InitialState     string    `json:"initial_state"`
+	FinalState       string    `json:"final_state"`
+	StartedAt        time.Time `json:"started_at"`
+	LastOccurrenceAt time.Time `json:"last_occurrence_at"`
+	RecoveredAt      time.Time `json:"recovered_at,omitzero"`
+	ObservedMS       int64     `json:"observed_ms"`
+	Reason           string    `json:"reason"`
+	LatestEvidence   string    `json:"latest_evidence"`
+}
+
+type HealthAvailability struct {
+	Unit          string    `json:"unit"`
+	From          time.Time `json:"from"`
+	Through       time.Time `json:"through"`
+	AvailableMS   int64     `json:"available_ms"`
+	UnavailableMS int64     `json:"unavailable_ms"`
+	UnknownMS     int64     `json:"unknown_ms"`
+}
+
+func ValidHealthNode(node string) bool {
+	if len(node) == 0 || len(node) > 64 {
+		return false
+	}
+	for index, char := range node {
+		if char >= 'a' && char <= 'z' || char >= 'A' && char <= 'Z' || char >= '0' && char <= '9' {
+			continue
+		}
+		if index == 0 || (char != '-' && char != '_' && char != '.') {
+			return false
+		}
+	}
+	return true
+}
+
+func (operations HealthOperations) Valid() bool {
+	if !ValidHealthNode(operations.Node) || operations.Incidents == nil || operations.Availability == nil ||
+		len(operations.Incidents) > HealthClosedIncidentLimit+4 || len(operations.Availability) > 4 {
+		return false
+	}
+	units := make(map[string]HealthAvailability, len(operations.Availability))
+	for _, item := range operations.Availability {
+		limit := item.Through.Sub(item.From).Milliseconds()
+		if !validOperationUnit(item.Unit) || !units[item.Unit].From.IsZero() || item.From.IsZero() || item.Through.Before(item.From) ||
+			item.Through.After(operations.ObservedAt) || item.AvailableMS < 0 || item.AvailableMS > limit ||
+			item.UnavailableMS < 0 || item.UnavailableMS > limit-item.AvailableMS ||
+			item.UnknownMS < 0 || item.UnknownMS > limit-item.AvailableMS-item.UnavailableMS {
+			return false
+		}
+		units[item.Unit] = item
+	}
+	open, ids := make(map[string]bool, 4), make(map[string]bool, len(operations.Incidents))
+	closed := 0
+	for _, incident := range operations.Incidents {
+		data, err := hex.DecodeString(incident.ID)
+		series, exists := units[incident.Unit]
+		if len(data) != 16 || err != nil || ids[incident.ID] || !exists ||
+			(incident.Severity != "critical" && incident.Severity != "warning") ||
+			(incident.InitialState != "degraded" && incident.InitialState != "unavailable") ||
+			(incident.Severity == "warning" && incident.InitialState == "unavailable") ||
+			incident.StartedAt.Before(series.From) || incident.LastOccurrenceAt.Before(incident.StartedAt) ||
+			incident.LastOccurrenceAt.After(series.Through) || incident.ObservedMS < 0 ||
+			incident.ObservedMS > incident.LastOccurrenceAt.Sub(incident.StartedAt).Milliseconds() ||
+			len(incident.Reason) == 0 || len(incident.Reason) > 64 ||
+			len(incident.LatestEvidence) == 0 || len(incident.LatestEvidence) > 64 {
+			return false
+		}
+		ids[incident.ID] = true
+		switch incident.Status {
+		case "open":
+			if open[incident.Unit] || !incident.RecoveredAt.IsZero() ||
+				(incident.Severity == "warning" && incident.FinalState != "degraded") ||
+				(incident.Severity == "critical" && incident.FinalState != "unavailable") {
+				return false
+			}
+			open[incident.Unit] = true
+		case "resolved":
+			if incident.FinalState != "healthy" || !incident.RecoveredAt.After(incident.LastOccurrenceAt) ||
+				incident.RecoveredAt.After(series.Through) {
+				return false
+			}
+			closed++
+		default:
+			return false
+		}
+	}
+	return closed <= HealthClosedIncidentLimit
+}
+
+func validOperationUnit(unit string) bool {
+	switch unit {
+	case SignalingUnit, MediaUnit, RC2StandardUnit, RC2OptimizedUnit:
+		return true
+	default:
+		return false
+	}
 }

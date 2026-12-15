@@ -1,0 +1,147 @@
+package system
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+)
+
+func TestOperationalCheckpointSurvivesBaseRewriteAndNodeMismatch(t *testing.T) {
+	directory := t.TempDir()
+	if err := os.Chmod(directory, 0700); err != nil {
+		t.Fatal(err)
+	}
+	monitor, err := OpenHealthMonitor(directory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer monitor.Close()
+	if err := monitor.EnableOperations("node-a"); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC()
+	ledger := monitor.view.Load().operations
+	ledger.ObservedAt = now
+	check := HealthComponent{Unit: SignalingUnit, ObservedAt: now, Process: "running", Functional: HealthUnknown,
+		Reason: "sip_metrics_probe_failed", Assessment: HealthAssessment{"degraded", "sustained"}}
+	ledger.observeComponent(check, "boot", false)
+	if err := monitor.saveSeries(ledger, opsStageName, opsCheckpointName); err != nil {
+		t.Fatal(err)
+	}
+	checkpoint, _ := observeHealth(healthCheckpoint{}, now, "boot", testEngineHealth(now, "current"), false)
+	if err := monitor.save(checkpoint); err != nil {
+		t.Fatal(err)
+	}
+	if err := monitor.EnableOperations("node-b"); err == nil || monitor.opsStoreWritable {
+		t.Fatal("accepted a checkpoint belonging to another node")
+	}
+	if got := monitor.Snapshot(now).Operations; got.StorageAvailable || got.Node != "node-b" || len(got.Incidents) != 0 {
+		t.Fatalf("exposed incidents from another node: %+v", got)
+	}
+	if err := monitor.EnableOperations("node-a"); err != nil {
+		t.Fatal(err)
+	}
+	if got := monitor.Snapshot(now).Operations; !got.StorageAvailable || len(got.Incidents) != 1 || got.Incidents[0].Severity != "warning" {
+		t.Fatalf("base rewrite did not preserve the warning: %+v", got)
+	}
+	if _, err := os.Stat(filepath.Join(directory, opsCheckpointName)); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestOperationalIncidentCoverageExcludesGap(t *testing.T) {
+	start := time.Date(2026, 12, 15, 1, 0, 0, 0, time.UTC)
+	state := operationsCheckpoint{Version: 1, Node: "test-node"}
+	var id string
+	for _, step := range []struct {
+		second int
+		raw    HealthStatus
+		phase  HealthAssessment
+		gap    bool
+	}{
+		{0, HealthHealthy, HealthAssessment{"healthy", "confirmed"}, false},
+		{10, HealthHealthy, HealthAssessment{"healthy", "confirmed"}, false},
+		{20, HealthUnavailable, HealthAssessment{"degraded", "transient"}, false},
+		{30, HealthUnavailable, HealthAssessment{"unavailable", "sustained"}, false},
+		{40, HealthUnavailable, HealthAssessment{"unavailable", "sustained"}, false},
+		{90, HealthUnavailable, HealthAssessment{"unavailable", "sustained"}, true},
+		{100, HealthHealthy, HealthAssessment{"unavailable", "recovering"}, false},
+		{110, HealthHealthy, HealthAssessment{"healthy", "confirmed"}, false},
+	} {
+		at := start.Add(time.Duration(step.second) * time.Second)
+		sample := HealthComponent{Unit: MediaUnit, Functional: step.raw, Process: "running", InvocationID: "same",
+			ObservedAt: at, Reason: "ng_pong", Assessment: step.phase}
+		if step.raw == HealthUnavailable {
+			sample.Reason = "ng_probe_failed"
+		}
+		state, _ = advanceOperations(state, at, "boot", []savedHealthComponent{{HealthComponent: sample}}, nil, step.gap)
+		if !validOperationsCheckpoint(state, "test-node") {
+			t.Fatalf("invalid operational checkpoint at %d: %+v", step.second, state)
+		}
+		if step.second < 30 && len(state.Incidents) != 0 {
+			t.Fatal("transient failure opened an incident")
+		}
+		if step.second == 30 {
+			id = state.Incidents[0].ID
+		}
+	}
+	got := state.snapshot(true)
+	incident, coverage := got.Incidents[0], got.Availability[0]
+	if len(got.Incidents) != 1 || incident.ID != id || incident.Status != "resolved" || incident.Severity != "critical" ||
+		!incident.LastOccurrenceAt.Equal(start.Add(90*time.Second)) || !incident.RecoveredAt.Equal(start.Add(110*time.Second)) ||
+		incident.ObservedMS != 10_000 || coverage.AvailableMS != 20_000 || coverage.UnavailableMS != 20_000 || coverage.UnknownMS != 70_000 {
+		t.Fatalf("incorrect evidence: %+v; coverage: %+v", incident, coverage)
+	}
+	got.Incidents[0].RecoveredAt = coverage.Through.Add(time.Second)
+	got.ObservedAt = got.ObservedAt.Add(2 * time.Second)
+	if got.Valid() {
+		t.Fatal("accepted recovery beyond the unit's observation coverage")
+	}
+}
+
+func TestOperationalHealthDoesNotBridgeClockRollback(t *testing.T) {
+	stamp := time.Date(2026, 12, 15, 1, 0, 0, 0, time.UTC)
+	state := operationsCheckpoint{Version: 1, Node: "test-node"}
+	check := HealthComponent{Unit: MediaUnit, Process: "running", InvocationID: "same", ObservedAt: stamp, Functional: HealthHealthy}
+	state.observeComponent(check, "boot", false)
+	check.ObservedAt, check.Functional = stamp.Add(-time.Second), HealthUnavailable
+	if !state.observeComponent(check, "boot", false) || state.observeComponent(check, "boot", false) {
+		t.Fatal("only the first backward sample should invalidate persisted continuity")
+	}
+	check.ObservedAt, check.Functional = stamp.Add(5*time.Second), HealthHealthy
+	state.observeComponent(check, "boot", false)
+	if got := state.Series[0]; got.AvailableMS != 0 || got.UnavailableMS != 0 || got.UnknownMS != 5_000 {
+		t.Fatalf("classified coverage across a clock rollback: %+v", got)
+	}
+}
+
+func TestOperationalHealthRetainsLateRecoveryAndResumesPending(t *testing.T) {
+	start := time.Date(2026, 12, 15, 1, 0, 0, 0, time.UTC)
+	state := operationsCheckpoint{Version: 1, Node: "test-node",
+		Incidents: []HealthIncident{{ID: "late", Unit: MediaUnit, Status: "open", StartedAt: start}}}
+	for index := range HealthClosedIncidentLimit {
+		state.Incidents = append(state.Incidents, HealthIncident{ID: "earlier", Status: "resolved",
+			RecoveredAt: start.Add(time.Duration(index) * time.Second)})
+	}
+	policy, err := ParseHealthPolicy("", "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	at := start.Add(time.Minute)
+	raw := HealthComponent{Unit: MediaUnit, Functional: HealthHealthy, Process: "running",
+		Reason: "ng_pong", ObservedAt: at}
+	previous := resumeIncidentRecovery(healthCheckpoint{}, []HealthComponent{raw}, state.Incidents)
+	first, _ := observeHealthWithPolicy(previous, at, "boot", []HealthComponent{raw}, false, &policy)
+	state, _ = advanceOperations(state, at, "boot", first.Components, nil, true)
+	if state.Incidents[0].Status != "open" || first.Components[0].Assessment.Phase != "recovering" {
+		t.Fatal("first success after rollback resolved an open incident")
+	}
+	raw.ObservedAt = at.Add(10 * time.Second)
+	second, _ := observeHealthWithPolicy(first, raw.ObservedAt, "boot", []HealthComponent{raw}, false, &policy)
+	state, _ = advanceOperations(state, raw.ObservedAt, "boot", second.Components, nil, false)
+	if !state.Truncated || len(state.Incidents) != HealthClosedIncidentLimit ||
+		state.Incidents[0].ID != "late" || state.Incidents[0].Status != "resolved" {
+		t.Fatal("late recovery was dropped by retention")
+	}
+}

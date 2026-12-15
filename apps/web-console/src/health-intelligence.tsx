@@ -16,6 +16,15 @@ type Snapshot = {
   observed_at?: string; components: ComponentHealth[]; history: HealthEvent[];
   history_truncated: boolean; storage_available: boolean; stale: boolean;
   transcoding?: { components: ComponentHealth[]; history: HealthEvent[]; history_truncated: boolean; storage_available: boolean };
+  operations?: Operations;
+};
+type Operations = {
+  node: string; storage_available: boolean; incidents_truncated: boolean;
+  incidents: {
+    id: string; unit: string; severity: string; status: string; initial_state: string; final_state: string;
+    started_at: string; last_occurrence_at: string; recovered_at?: string; observed_ms: number; reason: string; latest_evidence: string;
+  }[];
+  availability: { unit: string; from: string; through: string; available_ms: number; unavailable_ms: number; unknown_ms: number }[];
 };
 
 const components: Record<string, string> = {
@@ -56,6 +65,17 @@ const eventNames: Record<string, string> = {
   node_restarted: "Nó reiniciado", observation_gap: "Lacuna de observação",
 };
 const clock = new Intl.DateTimeFormat("pt-BR", { dateStyle: "medium", timeStyle: "medium" });
+const seconds = new Intl.NumberFormat("pt-BR", { style: "unit", unit: "second", unitDisplay: "short", maximumFractionDigits: 1 });
+const percent = new Intl.NumberFormat("pt-BR", { style: "percent", maximumFractionDigits: 2 });
+
+function elapsed(milliseconds: number) {
+  return seconds.format(milliseconds / 1000);
+}
+
+function availabilityRatio(available: number, unavailable: number) {
+  const measured = available + unavailable;
+  return measured > 0 ? percent.format(available / measured) : "Sem medição válida";
+}
 
 function when(value?: string) {
   if (!value || value.startsWith("0001-")) return "Indisponível";
@@ -97,6 +117,7 @@ export function HealthIntelligence({ access, refresh }: { access: Access; refres
           </tr>)}</tbody>
         </table></div>
       </section>
+      {snapshot.operations && <OperationalHealth operations={snapshot.operations} cutoff={cutoff} />}
       <section className="panel" aria-label="Histórico de saúde">
         <h2>Histórico de saúde</h2>
         <label>Período<select value={hours} onChange={(event) => setHours(Number(event.target.value))}>
@@ -119,6 +140,46 @@ export function HealthIntelligence({ access, refresh }: { access: Access; refres
       </section>
     </>;
   }}</Data>;
+}
+
+function OperationalHealth({ operations, cutoff }: { operations: Operations; cutoff: number }) {
+  const incidents = [...operations.incidents].reverse().filter((incident) =>
+    incident.status === "open" || Date.parse(incident.recovered_at ?? "") >= cutoff,
+  );
+  return <>
+    <section className="panel" aria-label="Incidentes operacionais">
+      <h2>Incidentes operacionais</h2>
+      <p>Nó {operations.node}</p>
+      {!operations.storage_available && <p role="status">Persistência dos incidentes indisponível.</p>}
+      {operations.incidents_truncated && <p role="status">O registro conserva os 32 incidentes resolvidos mais recentes.</p>}
+      {!incidents.length ? <p>Nenhum incidente registrado no período.</p> :
+        <div className="table-scroll"><table aria-label="Incidentes de saúde">
+          <thead><tr><th>Componente</th><th>Severidade e situação</th><th>Estados</th><th>Início</th><th>Última ocorrência</th><th>Recuperação</th><th>Falha observada</th><th>Evidência</th></tr></thead>
+          <tbody>{incidents.map((incident) => <tr key={incident.id}>
+            <th scope="row">{components[incident.unit] ?? incident.unit}</th>
+            <td>{incident.severity === "critical" ? "Crítica" : "Alerta"} · {incident.status === "open" ? "Aberto" : "Resolvido"}</td>
+            <td>{states[incident.initial_state]} → {states[incident.final_state]}</td>
+            <td>{when(incident.started_at)}</td><td>{when(incident.last_occurrence_at)}</td><td>{when(incident.recovered_at)}</td>
+            <td>{elapsed(incident.observed_ms)}</td>
+            <td>{reasons[incident.reason] ?? "Sem detalhe adicional"}
+              {incident.latest_evidence !== incident.reason && <> · {reasons[incident.latest_evidence] ?? "Sem detalhe adicional"}</>}
+            </td>
+          </tr>)}</tbody>
+        </table></div>}
+    </section>
+    <section className="panel" aria-label="Cobertura de observação">
+      <h2>Cobertura de observação</h2>
+      <p>Tempos acumulados das sondas de cada componente. O percentual usa os períodos disponíveis e indisponíveis observados.</p>
+      <div className="table-scroll"><table aria-label="Disponibilidade observada">
+        <thead><tr><th>Componente</th><th>Desde</th><th>Até</th><th>Disponível</th><th>Indisponível</th><th>Desconhecido</th><th>Disponibilidade</th></tr></thead>
+        <tbody>{operations.availability.map((item) => <tr key={item.unit}>
+          <th scope="row">{components[item.unit] ?? item.unit}</th><td>{when(item.from)}</td><td>{when(item.through)}</td>
+          <td>{elapsed(item.available_ms)}</td><td>{elapsed(item.unavailable_ms)}</td><td>{elapsed(item.unknown_ms)}</td>
+          <td>{availabilityRatio(item.available_ms, item.unavailable_ms)}</td>
+        </tr>)}</tbody>
+      </table></div>
+    </section>
+  </>;
 }
 
 function gapKey(event: HealthEvent) {
