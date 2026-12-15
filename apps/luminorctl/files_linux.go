@@ -3,11 +3,54 @@ package main
 import (
 	"golang.org/x/sys/unix"
 	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
 	"syscall"
 )
 
 func openProtected(path string) (*os.File, error) {
 	return os.OpenFile(path, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
+}
+
+func openReleaseDirectory(path string) (*os.File, error) {
+	fd, err := unix.Open(filepath.Clean(path), unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
+	if err != nil {
+		return nil, err
+	}
+	return os.NewFile(uintptr(fd), "release"), nil
+}
+
+func openReleaseEntry(root *os.File, name string) (*os.File, error) {
+	directory, filename, nested := strings.Cut(name, "/")
+	fd := int(root.Fd())
+	if nested {
+		child, err := unix.Openat(fd, directory, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
+		if err != nil {
+			return nil, err
+		}
+		defer unix.Close(child)
+		fd = child
+		name = filename
+	}
+	entry, err := unix.Openat(fd, name, unix.O_PATH|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
+	if err != nil {
+		return nil, err
+	}
+	defer unix.Close(entry)
+	var info unix.Stat_t
+	if err := unix.Fstat(entry, &info); err != nil {
+		return nil, err
+	}
+	if info.Mode&unix.S_IFMT != unix.S_IFREG {
+		return nil, syscall.EINVAL
+	}
+	// Open the inspected inode through its live descriptor.
+	file, err := unix.Open("/proc/self/fd/"+strconv.Itoa(entry), unix.O_RDONLY|unix.O_NONBLOCK|unix.O_CLOEXEC, 0)
+	if err != nil {
+		return nil, err
+	}
+	return os.NewFile(uintptr(file), name), nil
 }
 
 func ownedBundleParent(info os.FileInfo) bool {

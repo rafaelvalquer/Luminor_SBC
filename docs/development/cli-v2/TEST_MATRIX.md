@@ -307,3 +307,9 @@ Em 15/12/2026, a exportação Git de `a1637d88232df35ba8bc3781fe518bcdbfb61f8f` 
 O `govulncheck`, compilado das fontes em cache de `golang.org/x/vuln@v1.10.0`, usou `-db file:///database`. A análise em modo binário do candidato e a análise de fonte com `-test ./...` terminaram com código zero e zero achados do scanner no catálogo consultado. Na mesma exportação, passaram `go test ./...`, `go vet ./...` e `go test -race ./...`.
 
 Os SHA-256 dos registros locais são `7ef9663cefeaf3416fef3b64e00d312c10688fe843974045a8f433b34ce70c11` para a auditoria e `2f00f731694e7b4f14bb454d274bcf1ee7ec2dd41b83a74c9856b654c4481bf1` para os testes, vet e detector de corridas.
+
+## Integridade local do bundle de upgrade
+
+O candidato Linux amd64 SHA-256 `b2964d798cda0a3db46a713c17c35e3c073ab291f63a90486bc85a00ebd8ea1c` processou em Debian 13, dentro de contêiner sem rede, um bundle produzido por `installer/packages/build-unified-bundle.sh` com conteúdo sintético. A CLI verificou 14 arquivos no escopo `manifest_integrity`, informou `debian_13_amd64_runtime` e registrou o executor como indisponível. Os hashes antes e depois da leitura coincidiram. Um digest raiz divergente e um pacote adulterado retornaram código 1.
+
+Os testes Go cobriram a cadeia dos dois manifestos, entradas duplicadas e caminhos inesperados, links, FIFO, cancelamento e limite de leitura. O teste legado do comando sem opções confirmou código 1. Passaram `go test ./...`, `go vet ./...` e `go test -race ./...` sobre a exportação Git que produziu o candidato. A regressão com a CLI legada em QEMU encerrou com `CLI_VM_RESULT=0`. Passaram também os contratos reais em contêiner e os ensaios SSH e de transferência. O govulncheck em modo binário retornou zero achados no catálogo oficial de 11/12/2026.

@@ -27,6 +27,14 @@ func openProtected(path string) (*os.File, error) {
 	return file, nil
 }
 
+func openReleaseDirectory(_ string) (*os.File, error) {
+	return nil, errors.New("verificação de release disponível em Linux")
+}
+
+func openReleaseEntry(_ *os.File, _ string) (*os.File, error) {
+	return nil, errors.New("verificação de release disponível em Linux")
+}
+
 func ownedBundleParent(info os.FileInfo) bool { return false }
 func isTerminal(out *os.File) bool            { return false }
 

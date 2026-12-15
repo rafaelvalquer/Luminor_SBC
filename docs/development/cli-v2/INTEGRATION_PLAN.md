@@ -77,3 +77,9 @@ Para repetir a prova de transporte do Windows, execute `pwsh -File docs/developm
 Instale o aviso institucional [issue.luminor](banner/issue.luminor) como texto simples. O agetty aplicou cor na amostra ANSI de teste. OpenSSH e PuTTY transformaram os controles antes da autenticação, com resultados dependentes do cliente e do modo de captura. [Comparação do pré-login](TEST_MATRIX.md#cores-antes-da-autenticação)
 
 Para reproduzir o comparativo, compile `./apps/luminorctl` da baseline `23607c93ea07e87cc304cb52302a78a7d91e04ad` com as flags da seção Candidato e grave a saída como `luminorctl-legacy`. Monte o diretório resultante somente para leitura em `/legacy-proof` e use `--legacy-cli` no verificador QEMU. O seletor confere o hash fixado da referência antes de copiá-la ao guest. Forneça também os binários da fixture de contratos para reproduzir as consultas administrativas. [Comparação com a baseline](TEST_MATRIX.md#comparação-com-a-cli-da-baseline)
+
+## Verificação local de integridade para upgrade
+
+Execute `luminorctl --json upgrade --check --release-dir DIRETÓRIO --manifest-sha256 HASH` no Linux. Use o digest do manifesto raiz publicado em canal confiável. A CLI verifica os dois manifestos SHA-256, a lista raiz de seis entradas e os sete arquivos de pacote, com leitura limitada ao diretório fornecido. Um bundle completo com hashes coincidentes retorna `verified_files: 14`, que inclui os dois manifestos.
+
+O bootstrap `installer/install-v0.1.sh` fica fora do manifesto raiz dessa distribuição. Identidade, arquitetura e dependências declaradas pelos pacotes têm validação própria no instalador oficial. O campo `observed_platform` descreve o sistema e a arquitetura de execução da CLI. A operação de upgrade depende de um executor homologado. [Empacotamento e validação oficiais](../../installation/unified-debian13.md)

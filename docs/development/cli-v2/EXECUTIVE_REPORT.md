@@ -1,6 +1,6 @@
 # Relatório executivo da CLI e dos diagnósticos
 
-**Candidato validado em bancada funcional. Homologação operacional pendente.** A branch `feature/luminor-sbc-cli-v2` entrega a CLI Debian headless, os procedimentos de integração e rollback e as evidências reproduzíveis. O binário atual Linux amd64, construído com Go 1.26.12, tem SHA-256 `89d0e7517aa450e7035ef0950ef9f80b655f0db1c4a5a916166e38d0f890848c`. A revisão anterior `fb00b28e8f51cd2de9cc217e8664a4f80d076918` tem SHA-256 `4bb88d3cb64b07ec1450f2432eaaa6a2fbfb6dc916fcba7df4f7d73fe1108956` e identifica as regressões históricas abaixo. [Artefato atual](artifacts/luminorctl-linux-amd64) · [Checksum](artifacts/SHA256SUMS)
+**Candidato validado em bancada funcional. Homologação operacional pendente.** A branch `feature/luminor-sbc-cli-v2` entrega a CLI Debian headless, os procedimentos de integração e rollback e as evidências reproduzíveis. O binário atual Linux amd64, construído com Go 1.26.12, tem SHA-256 `b2964d798cda0a3db46a713c17c35e3c073ab291f63a90486bc85a00ebd8ea1c`. A revisão anterior `fb00b28e8f51cd2de9cc217e8664a4f80d076918` tem SHA-256 `4bb88d3cb64b07ec1450f2432eaaa6a2fbfb6dc916fcba7df4f7d73fe1108956` e identifica as regressões históricas abaixo. [Artefato atual](artifacts/luminorctl-linux-amd64) · [Checksum](artifacts/SHA256SUMS)
 
 ## Recursos entregues e contratos reutilizados
 
@@ -90,3 +90,5 @@ O Doctor pode verificar as capacidades de codecs do binário Debian com `--media
 O Doctor verifica a resposta HTTP local da Management API. A VM confirmou a recusa 401 da rota protegida sem credencial e `UNKNOWN` após desligar a API, com o ping NG saudável. [Prova da resposta HTTP](TEST_MATRIX.md#resposta-http-da-management-api-no-doctor)
 
 A [auditoria Go do candidato atual](TEST_MATRIX.md#auditoria-go-do-candidato-a1637d8) passou no modo binário e na análise de fonte com testes. A suíte Go, o vet e o detector de corridas de todo o monorepo passaram sobre a exportação da mesma revisão.
+
+`upgrade --check` valida localmente a cadeia de hashes do bundle unificado com um digest de referência, identifica a plataforma observada e informa a dependência do executor. [Prova de integridade do bundle](TEST_MATRIX.md#integridade-local-do-bundle-de-upgrade)

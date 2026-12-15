@@ -80,3 +80,5 @@ A [prova de codecs no Doctor](TEST_MATRIX.md#capacidades-do-binário-no-doctor) 
 A [prova HTTP da Management API no Doctor](TEST_MATRIX.md#resposta-http-da-management-api-no-doctor) confirmou a recusa anônima na rota protegida. Após parar o processo na fixture, o diagnóstico HTTP retornou `UNKNOWN` e o ping NG seguiu em `PASS`.
 
 A [auditoria Go de a1637d8](TEST_MATRIX.md#auditoria-go-do-candidato-a1637d8) conferiu o hash do binário publicado, retornou zero achados no catálogo oficial consultado e repetiu testes globais, vet e detector de corridas na revisão exportada.
+
+A [checagem local de upgrade](TEST_MATRIX.md#integridade-local-do-bundle-de-upgrade) verifica manifestos e arquivos do bundle unificado com digest de referência. A fixture do empacotador oficial confirmou 14 arquivos, recusa de divergências e escopo de integridade. O executor de upgrade depende de interface de produção homologada.
