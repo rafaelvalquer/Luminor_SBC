@@ -3,6 +3,34 @@
 set -euo pipefail
 umask 077
 export LC_ALL=C
+
+verify_backup() (
+    cd -- "$1" || return 1
+    local expected
+    expected=$(printf '%s\n' backup.dump counts.txt initial-admin-password opensips.cfg \
+        profile.json revision.txt rtpengine.conf totp-key)
+
+    # A valid checksum for a subset is insufficient before the database swap.
+    [[ -z $(find . -mindepth 1 -maxdepth 1 ! \( -type f -links 1 \) -printf x -quit) ]] || return 1
+    cmp -s <(printf '%s\n' "$expected" SHA256SUMS | tr '\n' '\0' | sort -z) \
+        <(find . -mindepth 1 -maxdepth 1 -printf '%f\0' | sort -z) || return 1
+    cmp -s <(printf '%s\n' "$expected") <(
+        awk 'length($1) == 64 && $1 ~ /^[0-9a-f]+$/ && substr($0, 65, 2) == "  " {
+            print substr($0, 67)
+            next
+        }
+        { print "invalid checksum entry" }
+        ' SHA256SUMS | sort
+    ) || return 1
+    sha256sum --check --strict --quiet SHA256SUMS
+)
+
+if [[ ${1:-} == --verify-backup ]]; then
+    [[ $# == 2 ]]
+    verify_backup "$2"
+    exit
+fi
+
 input=${1:?input directory}
 evidence=${2:?evidence directory}
 backup=${3:?read-only backup directory}
@@ -10,7 +38,7 @@ backup=${3:?read-only backup directory}
 [[ ${LUMINOR_CLEAN_VM:-0} == 1 && $(systemd-detect-virt --vm) == qemu ]]
 [[ $backup == /opt/lab-backup && $(findmnt -n -o OPTIONS -T "$backup") =~ (^|,)ro(,|$) ]]
 [[ $(ip -o link show | wc -l) == 1 && -z $(ip -4 route show default) && -z $(ip -6 route show default) ]]
-(cd "$backup" && sha256sum --check --strict --quiet SHA256SUMS)
+verify_backup "$backup"
 release=$(cat "$backup/revision.txt")
 app=/opt/luminor/sbc/alpha/current
 config=/etc/luminor/sbc

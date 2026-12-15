@@ -41,3 +41,9 @@ LUMINOR_LAB_CDR_PG_SOCKET=/caminho/do/socket \
 Evidências locais em `.worktrees/p8-journal-restore-evidence/`. SHA-256 de `cdrspool-race.log` `ecbe1fe1a1ed67fde0e990160a9f48ddf8bc8a822753d9b692db2121942ef973` e de `cdrspool-root.log` `8035e8d3a09eea1f89a1563f38fb12d850cc1bd626f33e632ac0664c449abb21`.
 
 A prova cobre recuperação de dados e replay com arquivos completos. A captura consistente do banco, journals, filas e arquivos frios em uma única operação ainda precisa de validação com as unidades empacotadas. Rotações pendentes e autorizações de recuperação dependem das identidades dos arquivos de origem. A retomada desses estados em outro volume exige um contrato próprio.
+
+## Validação de integridade antes da restauração
+
+O restore de laboratório exige os oito artefatos gerados pelo backup e uma entrada SHA-256 por artefato, antes de parar os serviços ou tocar no PostgreSQL de destino. Em Debian 13.7 offline, o preflight aceitou o backup completo e recusou sete variações, incluindo a ausência da chave TOTP juntamente com sua linha no manifesto. A matriz também verifica omissão só no manifesto, duplicata, corrupção, symlink, hardlink e entrada extra. Passaram as 98 regressões Python do laboratório e a revisão independente. O resultado valida inventário e integridade. A validade lógica do dump e a recuperação dos arquivos frios permanecem no ensaio de dois guests.
+
+O preflight pode ser executado separadamente com `bash lab/restore-unified-clean-debian.sh --verify-backup DIRETÓRIO`. O log da prova em `.worktrees/p8-journal-restore-evidence/backup-preflight.log` tem SHA-256 `3a88b377af6994c72b28da56fd4df72ed0e4a3ea1749c8fd4f5e6d6de32f3051`.
