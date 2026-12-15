@@ -94,3 +94,14 @@ python3 lab/performance/routed_calibration.py --sbc-host lightsail --sbc-runtime
 python3 lab/performance/routed_calibration.py --sbc-host hostinger --sbc-runtime "$INDICE_HOSTINGER" \
   --forwarding auto --hold-calls 10 --caps 2 --window 30 --evidencias "$EVIDENCIAS"
 ```
+
+## Comparação exploratória RC.2 na Hostinger
+
+A sequência local executa dez chamadas SIPp a 5 CAPS em loopback e testa PCMA e PCMU com G.729 no mesmo RTPengine. Use o índice privado da Hostinger e o pacote de entradas RC.2 verificado para a bancada. A afinidade fixa as engines nas CPUs 0–1 e SIPp e captura nas CPUs 2–3. O executor informa o diretório privado no início e preserva um checkpoint por rodada. O manifesto de resultado só é gerado após a série completa e a comparação do estado do host.
+
+```bash
+python3 lab/performance/rc2_remote.py --runtime "$INDICE_HOSTINGER" --inputs "$RC2_PRIVADO" --series 3
+python3 lab/performance/rc2_export.py "$CHECKPOINT_PRIVADO" "$MANIFESTO_RESULTADO" "$PREFIXO_EXPORTADO"
+```
+
+Para a calibração inicial selecione `--series 1`. Recupere `rodadas/comparacao.json` e `resultado.sha256` do mesmo diretório privado antes de exportar.

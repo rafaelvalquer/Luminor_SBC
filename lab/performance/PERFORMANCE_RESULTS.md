@@ -129,3 +129,7 @@ A primeira tentativa na Hostinger encontrou ausência de `nft`. A comparação p
 A Lightsail repetiu a prova na rodada `eed5b39812bb`. O contador confirmou 28.070 pacotes PCMA e a verificação do estado final incluiu o socket UDP 51820 também na Hostinger como gerador.
 
 Os registros brutos estão em `/var/tmp/luminor-routed-<id>` nos dois hosts. [Dados JSON e hashes](evidence/auto-pcma.json) · [Tabela CSV](evidence/auto-pcma.csv)
+
+## Transcoding RC.2 exploratório na Hostinger
+
+As 24 rodadas da série principal confirmaram 240 chamadas, áudio bidirecional sintético e zero sessões residuais. Cada comparação manteve a mesma carga e a mesma afinidade entre variantes. A diferença observada na CPU média por chamada foi de 4,74% em PCMA ↔ G.729 e 3,87% em PCMU ↔ G.729, com faixas sobrepostas. [Metodologia, limitações e evidências](ENGINE_COMPARISON.md#hostinger--abba-exploratório)

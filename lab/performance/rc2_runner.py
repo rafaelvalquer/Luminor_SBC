@@ -1,0 +1,264 @@
+"""Execute Standard → Optimized → Optimized → Standard com o candidato em loopback."""
+import argparse
+from contextlib import ExitStack
+from datetime import datetime, timezone
+from hashlib import file_digest
+import json
+import os
+from pathlib import Path
+import re
+import runpy
+import signal
+from statistics import mean
+import subprocess
+import sys
+import time
+
+from rc2_report import CODECS, capture_report, verify_ng
+
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "lab"))
+from rtpengine_ng import exchange
+
+PROBE = runpy.run_path(str(ROOT / "lab/verify-rc2-dual-rtpengine.py"))
+ORDER = ("reference", "optimized", "optimized", "reference")
+CHOICES = {"reference": ("standard", 22230), "optimized": ("luminor_optimized", 22231)}
+LIBRARY = {
+    "reference": "d710246a5350d00055d171c01b7446c2151b074d24f85cb87d0082fa3de08d8d",
+    "optimized": "0e681d9805e787a8976a9b655225dad75c410800b07ee747fdb1ef0e9db4b33b",
+}
+SOURCE = {
+    "PCMA/source.g711": "f93d38cfa11e64d11866d4b5be8feaff77aa52e0fe63f279fe2c475b7a623f91",
+    "PCMU/source.g711": "04414831955b95e62d595a0bcf15180f9375a15d58dbf9954c156635081a4eec",
+    "source.g729": "82822be4f33d42c73132dd72a36bfc07be269412923a9f9ffa49c364f6d216cd",
+}
+BINARIES = ("bin/opensips", "bin/rtpengine", "opensips-example.cfg")
+CALLS = 10
+CAPS = 5
+CLOCK_TICKS = os.sysconf("SC_CLK_TCK") if os.name == "posix" else None
+
+
+def digest(path):
+    with path.open("rb") as stream:
+        return file_digest(stream, "sha256").hexdigest()
+
+
+def save(path, value):
+    temp = path.with_suffix(".tmp")
+    temp.write_text(json.dumps(value, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    temp.replace(path)
+
+
+def start(cleanup, args, log, env):
+    with log.open("xb") as stream:
+        process = subprocess.Popen(args, stdout=stream, stderr=subprocess.STDOUT, env=env)
+    cleanup.callback(PROBE["stop"], process)
+    return process
+
+
+def ready(process, check):
+    until = time.monotonic() + 5
+    while process.poll() is None and time.monotonic() < until:
+        if check():
+            return
+        time.sleep(0.05)
+    raise RuntimeError(f"Processo {process.pid} indisponível na partida")
+
+
+def cpu_ticks(pid):
+    fields = Path(f"/proc/{pid}/stat").read_text().rsplit(") ", 1)[1].split()
+    return int(fields[19]), int(fields[11]) + int(fields[12])
+
+
+def frequencies():
+    return [float(line.split(":", 1)[1]) for line in Path("/proc/cpuinfo").read_text().splitlines()
+            if line.startswith("cpu MHz")]
+
+
+def statistics(port):
+    reply = exchange({"command": "statistics"}, port=port)
+    if reply.get("result") != "ok":
+        raise ValueError("RTPengine não devolveu estatísticas")
+    return reply["statistics"]["transcoders"]
+
+
+def configure(cwd, modules, variant, codec):
+    template = ROOT / "engines/opensips/templates/p1-trunks.example.json"
+    profile = json.loads(template.read_bytes())
+    profile["routes"] = [{**profile["routes"][0], "media_profile": "voz"}]
+    profile["media_profiles"] = {"voz": {"caller": "rtp", "callee": "rtp",
+                                        "transcoding_engine": CHOICES[variant][0]}}
+    save(cwd / "profile.json", profile)
+    config = cwd / "opensips.cfg"
+    subprocess.run([sys.executable, "-B", str(ROOT / "engines/opensips/compile-trunks.py"),
+                    str(cwd / "profile.json"), "--rc2-affinity", "--out", str(config)], check=True)
+    original = config.read_text(encoding="utf-8")
+    anchor = '    $var(rc2_set) = "43";'
+    if not original.count(anchor):
+        raise ValueError("Âncora RC.2 ausente na configuração gerada")
+    relay = f'    $rtp_relay = "replace-origin replace-session-connection codec-mask-{codec} codec-transcode-G729";'
+    config.write_text(f'mpath="{modules}/"\n' + original.replace(anchor, relay + "\n" + anchor), encoding="utf-8")
+    original = (ROOT / "lab/sipp/p0-uac.xml").read_text(encoding="utf-8")
+    pt = CODECS[codec]
+    scenario = (original.replace("PCMA", codec).replace("RTP/AVP 8", f"RTP/AVP {pt}")
+                .replace("rtpmap:8 ", f"rtpmap:{pt} ")
+                .replace("uac.alaw,1,8", f"uac.g711,1,{pt},{codec}/8000"))
+    (cwd / "uac.xml").write_text(scenario, encoding="utf-8")
+    return config
+
+
+def sipp(scenario, addr, port):
+    return ["taskset", "-c", "2,3", "sipp", "-sf", str(scenario), "-i", addr, "-p", "5060", "-mi", addr,
+            "-min_rtp_port", str(port), "-max_rtp_port", str(port + 4 * CALLS + 1),
+            "-m", str(CALLS), "-l", str(CALLS), "-timeout", "25s", "-timeout_error"]
+
+
+def round_run(cwd, runtime, inputs, codec, variant):
+    env = {key: value for key, value in os.environ.items() if not key.startswith("LD_")}
+    env["LD_LIBRARY_PATH"] = f"{runtime}/lib:{runtime}/modules"
+    config = configure(cwd, runtime / "modules", variant, codec)
+    rtpengine, opensips = runtime / "bin/rtpengine", runtime / "bin/opensips"
+    library = inputs / variant / "lib/libbcg729.so.0"
+    source_g711, source_g729 = inputs / codec / "source.g711", inputs / "source.g729"
+    (cwd / "uac.g711").symlink_to(source_g711)
+    (cwd / "uas.g729").symlink_to(source_g729)
+    with (cwd / "parser.log").open("xb") as log:
+        subprocess.run([str(opensips), "-C", "-f", str(config)], env=env, stdout=log,
+                       stderr=subprocess.STDOUT, check=True)
+    old = Path.cwd()
+    os.chdir(cwd)
+    try:
+        return run_processes(rtpengine, opensips, library, config, env, codec, variant, source_g711, source_g729)
+    finally:
+        os.chdir(old)
+
+
+def run_processes(rtpengine, opensips, library, config, env, codec, variant, source_g711, source_g729):
+    _, ng = CHOICES[variant]
+    capture = Path("call.pcap")
+    with ExitStack() as cleanup:
+        media = start(cleanup, ["taskset", "-c", "0,1", str(rtpengine), "--config-file=none",
+                                "--foreground", "--log-stderr", "--interface=192.168.56.20",
+                                f"--listen-ng=127.0.0.1:{ng}", "--table=-1", "--delete-delay=0",
+                                "--port-min=30000", "--port-max=30099"], Path("rtpengine.log"),
+                      dict(env, LD_PRELOAD=str(library)))
+        PROBE["ping"](ng, media)
+        if statistics(ng):
+            raise ValueError("O RTPengine começou com conversores ativos")
+        mapped = PROBE["mapped_hash"](media.pid, library)
+        if mapped != LIBRARY[variant] or os.sched_getaffinity(media.pid) != {0, 1}:
+            raise ValueError("ELF ou afinidade do RTPengine divergente")
+        sip = start(cleanup, ["taskset", "-c", "0,1", str(opensips), "-F", "-P", str(Path.cwd() / "opensips.pid"),
+                               "-f", str(config)], Path("opensips.log"), env)
+        listener = lambda: "192.168.56.20:5060" in subprocess.check_output(["ss", "-H", "-lun"], text=True)
+        ready(sip, listener)
+        trace = Path("tcpdump.log")
+        cap = start(cleanup, ["taskset", "-c", "2,3", "tcpdump", "-B", "16384", "--immediate-mode", "-U", "-i", "lo",
+                               "-w", str(capture),
+                               "udp"], trace, env)
+        ready(cap, lambda: "listening on" in trace.read_text())
+        uas = start(cleanup, sipp(ROOT / "lab/sipp/p0-uas-g729.xml", "192.168.56.30", 22000), Path("uas.log"), env)
+        ready(uas, lambda: "192.168.56.30:5060" in subprocess.check_output(["ss", "-H", "-lun"], text=True))
+        clock_before = frequencies()
+        identity, before = cpu_ticks(media.pid)
+        started = time.monotonic()
+        uac = start(cleanup, sipp(Path("uac.xml"), "192.168.56.10", 21000) +
+                    ["192.168.56.20:5060", "-r", str(CAPS), "-rp", "1000"], Path("uac.log"), env)
+        if uac.wait(timeout=27) or uas.wait(timeout=27):
+            raise RuntimeError("SIPp encerrou com falha")
+        elapsed = time.monotonic() - started
+        end_id, after = cpu_ticks(media.pid)
+        clock_after = frequencies()
+        media_status = dict(line.split(":", 1) for line in Path(f"/proc/{media.pid}/status").read_text().splitlines())
+        peak_bytes = int(media_status["VmHWM"].split()[0]) * 1024
+        threads = int(media_status["Threads"].strip())
+        if end_id != identity or after <= before or PROBE["mapped_hash"](media.pid, library) != mapped:
+            raise ValueError("Amostras de CPU ou identidade do ELF sem validade")
+        ng_after = statistics(ng)
+        sessions = exchange({"command": "list", "limit": 20}, port=ng)
+        if sessions.get("result") != "ok" or sessions.get("calls") != []:
+            raise ValueError("RTPengine manteve chamadas depois dos BYEs")
+        save(Path("ng-after.json"), ng_after)
+        time.sleep(0.25)  # Permita a entrega dos BYEs finais ao capturador.
+        cap.send_signal(signal.SIGINT)
+        if cap.wait(timeout=5) or "0 packets dropped by kernel" not in trace.read_text().splitlines():
+            raise ValueError("Captura descartou pacotes ou encerrou com erro")
+        verify_ng(ng_after, codec, CALLS)
+    report = capture_report(capture, codec, CALLS, source_g711, source_g729)
+    seconds = (after - before) / CLOCK_TICKS
+    return {**report, "perfil_sip_sha256": digest(config), "elf_sha256": mapped, "ng": ng_after, "ng_sessoes_finais": 0,
+            "rtpengine_rss_pico_bytes": peak_bytes, "rtpengine_threads": threads,
+            "cpu": {"processo_s": seconds, "janela_s": elapsed, "resolucao_s": 1 / CLOCK_TICKS,
+                    "cpu_s_por_chamada": seconds / CALLS, "mhz_antes": clock_before, "mhz_depois": clock_after}}
+
+
+def setup(runtime_index, inputs):
+    if os.readlink("/proc/self/ns/net") == os.readlink("/proc/1/ns/net"):
+        raise ValueError("Use um namespace descartável de rede")
+    links = json.loads(subprocess.check_output(["ip", "-j", "link"]))
+    if [link["ifname"] for link in links] != ["lo"]:
+        raise ValueError("Namespace deve conter apenas loopback")
+    index = json.loads(runtime_index.read_bytes())
+    runtime = Path(index["diretorio"]).resolve(strict=True)
+    if not re.fullmatch(r"/var/tmp/luminor-candidate-9ce3c17\.[A-Za-z0-9]+/runtime\.[A-Za-z0-9]+", str(runtime)):
+        raise ValueError("Runtime pareado fora da área reservada")
+    checked = {file: digest(runtime / file) for file in BINARIES}
+    if checked != index["sha256"]:
+        raise ValueError("Hashes do runtime pareado divergentes")
+    for name, expected in {**SOURCE, **{f"{v}/lib/libbcg729.so.0": d for v, d in LIBRARY.items()}}.items():
+        if digest(inputs / name) != expected:
+            raise ValueError(f"Entrada RC.2 divergente: {name}")
+    subprocess.run(["ip", "link", "set", "lo", "up"], check=True)
+    for suffix in (10, 20, 30):
+        subprocess.run(["ip", "addr", "add", f"192.168.56.{suffix}/32", "dev", "lo"], check=True)
+    return runtime, checked
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--runtime", type=Path, required=True)
+    parser.add_argument("--inputs", type=Path, required=True)
+    parser.add_argument("--evidencias", type=Path, required=True)
+    parser.add_argument("--series", type=int, choices=(1, 3), default=3)
+    args = parser.parse_args()
+    os.umask(0o077)
+    inputs = args.inputs.resolve(strict=True)
+    runtime, binaries = setup(args.runtime, inputs)
+    out = args.evidencias.resolve()
+    out.mkdir(mode=0o700)
+    report = {"escopo": "comparacao_exploratoria_local", "core": "9ce3c1744d85bc00feae68e2681fae94373be468",
+              "iniciado_em_utc": datetime.now(timezone.utc).isoformat(), "runtime_sha256": binaries,
+              "cpus_sbc": [0, 1], "cpus_gerador": [2, 3], "chamadas": CALLS, "caps": CAPS, "midia_s": 4,
+              "ordem": list(ORDER), "series": args.series, "rodadas": [], "status": "EM_ANDAMENTO"}
+    checkpoint = out / "comparacao.json"
+    save(checkpoint, report)
+    for iteration in range(1, args.series + 1):
+        for codec in CODECS:
+            for index, variant in enumerate(ORDER, 1):
+                path = out / f"serie-{iteration}-{codec}-{index}-{variant}"
+                path.mkdir(mode=0o700)
+                row = {"serie": iteration, "codec": codec, "ordem": index, "engine": variant,
+                       "diretorio": path.name, "status": "EM_ANDAMENTO"}
+                report["rodadas"].append(row)
+                save(checkpoint, report)
+                print(path.name, flush=True)
+                try:
+                    row.update(round_run(path, runtime, inputs, codec, variant), status="PASS_EXPLORATORIO")
+                except (OSError, RuntimeError, ValueError, KeyError, subprocess.SubprocessError) as error:
+                    row.update(status="INVALIDO", motivo=str(error))
+                    report["status"] = "INVALIDO"
+                    save(checkpoint, report)
+                    raise
+                save(checkpoint, report)
+    report["status"] = "PASS_EXPLORATORIO"
+    report["cpu_media_s_por_chamada"] = {
+        codec: {v: mean(row["cpu"]["cpu_s_por_chamada"] for row in report["rodadas"]
+                       if row["codec"] == codec and row["engine"] == v) for v in CHOICES}
+        for codec in CODECS
+    }
+    save(checkpoint, report)
+
+
+if __name__ == "__main__":
+    main()

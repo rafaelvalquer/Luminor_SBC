@@ -17,7 +17,7 @@
 | HOLD-PCMA-AUTO-10 | Patamar PCMA de 30 s com decisão de partida, prova do caminho e PCAPs | Reserva ativa | PASS AUTO → Userspace, módulo ausente | PASS AUTO → Kernel, tabela 42 e 20 portas |
 | PASS | G.711, G.729, Opus, G.722 se confirmado | Pendente | Pendente | Pendente |
 | STD | PCMA/PCMU ↔ G.729, PCMA ↔ PCMU, G.711 ↔ Opus/G.722 | Pendente | Pendente | Pendente |
-| RC2 | ABBA, PCMA e PCMU ↔ G.729, uni/bidirecional, workers e fallback | Pendente | Pendente | Pendente |
+| RC2 | ABBA, PCMA e PCMU ↔ G.729, uni/bidirecional, workers e fallback | Reserva ativa | PASS exploratório local bidirecional, três séries de quatro rodadas por codec. Carga externa, direção única, escalas de workers e fallback pendentes | Pendente |
 | EXTRA | Forced, Secure, RTP/SRTP, SRTP/SRTP, Intelligent Media, NAT, failover, renegociação | Pendente | Pendente | Pendente |
 | CPU | Afinidade, escalas de CPU, threads e workers | Pendente | Pendente | Pendente |
 | RATE | CAPS, CPS, concorrência estável e recuperação | Pendente | Pendente | Pendente |
