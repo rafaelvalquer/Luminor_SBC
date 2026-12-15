@@ -21,9 +21,18 @@ case "$forwarding" in
     *) exit 2 ;;
 esac
 uas_scenario=p0-uas.xml
+calls=1
+sipp_rate=()
+capture_filter='udp port 5060 or udp port 21000 or udp port 22000'
 modes=(baseline diagnostics)
 case "$profile" in
     pcma) ;;
+    parallel)
+        [[ $forwarding == userspace ]]
+        calls=2
+        sipp_rate=(-r 4 -rp 1000)
+        capture_filter='udp port 5060 or udp portrange 21000-21015 or udp portrange 22000-22015'
+        ;;
     g729)
         [[ $forwarding == userspace ]]
         uas_scenario=p0-uas-g729.xml
@@ -127,24 +136,24 @@ for mode in "${modes[@]}"; do
     else
         ffmpeg -v error -f lavfi -i 'sine=frequency=880:sample_rate=8000:duration=4' -ac 1 -f alaw uas.alaw
     fi
-    tcpdump --immediate-mode -ni lo -U -s 0 -w call.pcap         'udp port 5060 or udp port 21000 or udp port 22000' >tcpdump.log 2>&1 &
+    tcpdump --immediate-mode -ni lo -U -s 0 -w call.pcap  "$capture_filter" >tcpdump.log 2>&1 &
     capture=$!
     pids+=("$capture")
-    sipp -sf "$fixtures/$uas_scenario" -i 192.168.56.30 -p 5060 -mi 192.168.56.30         -min_rtp_port 22000 -max_rtp_port 22001 -m 1 -l 1 -timeout 25s -timeout_error >uas.log 2>&1 &
+    sipp -sf "$fixtures/$uas_scenario" -i 192.168.56.30 -p 5060 -mi 192.168.56.30         -min_rtp_port 22000 -max_rtp_port "$((22000 + 2 * calls - 1))" -m "$calls" -l "$calls" -timeout 25s -timeout_error >uas.log 2>&1 &
     receiver=$!
     pids+=("$receiver")
     sleep .5
-    sipp 192.168.56.20:5060 -sf "$work/p0-uac.xml" -i 192.168.56.10 -p 5060 -mi 192.168.56.10         -min_rtp_port 21000 -max_rtp_port 21001 -m 1 -l 1 -timeout 25s -timeout_error >uac.log 2>&1 &
+    sipp 192.168.56.20:5060 -sf "$work/p0-uac.xml" -i 192.168.56.10 -p 5060 -mi 192.168.56.10         -min_rtp_port 21000 -max_rtp_port "$((21000 + 2 * calls - 1))" -m "$calls" -l "$calls" "${sipp_rate[@]}" -timeout 25s -timeout_error >uac.log 2>&1 &
     caller=$!
     pids+=("$caller")
     if [[ $mode == diagnostics ]]; then
         for ((attempt=0; attempt<25; attempt++)); do
             kill -0 "$caller"
             "$ctl" --json media sessions >sessions.json
-            if python3 -c 'import json; exit(len(json.load(open("sessions.json"))["calls"]) != 1)'; then break; fi
+            if python3 -c 'import json,sys; exit(len(json.load(open("sessions.json"))["calls"]) != int(sys.argv[1]))' "$calls"; then break; fi
             sleep .15
         done
-        python3 -c 'import json; assert len(json.load(open("sessions.json"))["calls"]) == 1'
+        python3 -c 'import json,sys; assert len(json.load(open("sessions.json"))["calls"]) == int(sys.argv[1])' "$calls"
         media_ready=no
         # The engine refreshes the forwarding gauges on its own timer.
         attempts=5
@@ -152,7 +161,7 @@ for mode in "${modes[@]}"; do
         for ((attempt=0; attempt<attempts; attempt++)); do
             kill -0 "$caller"
             "$ctl" --json media status >media.json
-            if python3 - "$forwarding" <<'PY'
+            if python3 - "$forwarding" "$calls" <<'PY'
 import json
 import sys
 
@@ -160,7 +169,7 @@ media = json.load(open("media.json"))["media"]
 runtime = media["runtime"] or {}
 kernel = sys.argv[1] == "kernel"
 modes = {"kernel", "mixed"} if kernel else {"userspace"}
-ready = (media["statistics"] and media["statistics"]["sessions"] == 1
+ready = (media["statistics"] and media["statistics"]["sessions"] == int(sys.argv[2])
          and runtime.get("processing_mode") in modes
          and runtime["kernel_forwarding_observed"] is kernel
          and any(entry["port_pool"] and entry["port_pool"]["used"] > 0
@@ -203,12 +212,13 @@ for stream in streams:
 print(f"PASS 12.1: RTP PCMA confirmado nas duas pernas no módulo; pacotes observados {counts}")
 PY
         fi
-        session=$(python3 -c 'import json; call, = json.load(open("sessions.json"))["calls"]; print(call)')
-        verified_codecs=no
-        for ((attempt=0; attempt<3; attempt++)); do
-            kill -0 "$caller"
-            "$ctl" --json media codecs --session "$session" >codecs.json
-            if python3 - "$profile" <<'PY'
+        if [[ $profile != parallel ]]; then
+            session=$(python3 -c 'import json; call, = json.load(open("sessions.json"))["calls"]; print(call)')
+            verified_codecs=no
+            for ((attempt=0; attempt<3; attempt++)); do
+                kill -0 "$caller"
+                "$ctl" --json media codecs --session "$session" >codecs.json
+                if python3 - "$profile" <<'PY'
 import json
 import sys
 
@@ -222,22 +232,23 @@ observed = sorted(codec.removesuffix("/1") if codec.count("/") == 2 else codec
 both = len(rows) == 2 and {row["leg"] for row in rows} == {1, 2} and observed == expected
 sys.exit(not both)
 PY
-            then
-                verified_codecs=yes
-                break
+                then
+                    verified_codecs=yes
+                    break
+                fi
+                sleep .15
+            done
+            if [[ $verified_codecs != yes ]]; then
+                cat codecs.json >&2
+                exit 1
             fi
-            sleep .15
-        done
-        if [[ $verified_codecs != yes ]]; then
-            cat codecs.json >&2
-            exit 1
-        fi
-        if [[ $profile == g729 ]]; then
-            "$ctl" --json media status >transcoding-active.json
-            python3 "$fixtures/verify-vm-transcode.py" active transcoding-active.json
-            echo 'PASS 12.2: NG observou PCMA e G.729 nas duas pernas da chamada'
-        else
-            echo 'PASS 12.2: NG reportou PCMA como codec predominante nas duas pernas'
+            if [[ $profile == g729 ]]; then
+                "$ctl" --json media status >transcoding-active.json
+                python3 "$fixtures/verify-vm-transcode.py" active transcoding-active.json
+                echo 'PASS 12.2: NG observou PCMA e G.729 nas duas pernas da chamada'
+            else
+                echo 'PASS 12.2: NG reportou PCMA como codec predominante nas duas pernas'
+            fi
         fi
         "$ctl" --json sip status >signaling.json
         python3 -c 'import json; uptime=json.load(open("signaling.json"))["sip"]["process_uptime_seconds"]; assert uptime is not None and uptime > 0, "uptime ausente no SIP status da chamada"'
@@ -250,7 +261,7 @@ PY
         wait "$health"
         wait "$doctor"
         kill -0 "$caller"
-        python3 - "$forwarding" "$profile" <<'PY'
+        python3 - "$forwarding" "$profile" "$calls" <<'PY'
 import json
 import sys
 
@@ -259,7 +270,7 @@ checks = {row["id"]: row for row in json.load(open("doctor.json"))["checks"]}
 assert checks["rtpengine-ng"]["result"] == "PASS"
 check = checks["rtpengine-media-runtime"]
 assert check["result"] == "PASS", check
-assert check["evidence"]["statistics"]["sessions"] == 1
+assert check["evidence"]["statistics"]["sessions"] == int(sys.argv[3])
 runtime = check["evidence"]["runtime"]
 kernel = sys.argv[1] == "kernel"
 if sys.argv[2] == "g729":
@@ -282,6 +293,11 @@ PY
     pids=()
     printf '%s %s\n' "$forwarding" "$mode"
     if [[ $forwarding == kernel ]]; then sha256sum call.pcap; fi
+    if [[ $profile == parallel ]]; then
+        python3 -B "$fixtures/verify-vm-parallel-audio.py" call.pcap "$mode"
+        "$ctl" --json media sessions | python3 -c 'import json,sys; assert not json.load(sys.stdin)["calls"]'
+        continue
+    fi
     python3 "$fixtures/extract-pcma.py" call.pcap received-uac.wav --endpoint 192.168.56.10 --port 21000 | tee uac-audio.log
     grep -q ': 200 packets, 0 duplicates, 0 missing samples' uac-audio.log
     if [[ $profile == g729 ]]; then
@@ -303,6 +319,8 @@ if [[ $profile == g729 ]]; then
     "$ctl" --json media status >transcoding-final.json
     python3 "$fixtures/verify-vm-transcode.py" final transcoding-final.json
     echo 'PASS 12.2: PCMA ↔ G.729, áudio bilateral e contextos liberados após BYE'
+elif [[ $profile == parallel ]]; then
+    echo 'PASS QG7 funcional concorrente: duas chamadas sobrepostas em cada condição com áudio e zero sessões ao encerrar'
 else
     printf '%s\n' "PASS QG7 funcional ($forwarding): chamada PCMA com e sem diagnóstico, áudio bilateral e zero sessões ao encerrar"
 fi

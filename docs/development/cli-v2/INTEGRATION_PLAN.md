@@ -48,3 +48,12 @@ docker run --rm --network none -v "$PWD:/src:ro" -v "$TERMINAL_EVIDENCE:/evidenc
 ```
 
 No aceite dos clientes Windows, registre a versão de cada cliente e a configuração de caracteres, use um perfil com 80 colunas e abra uma sessão SSH interativa com chave de host validada. Compare a tela anterior à autenticação com a sessão após o login. Verifique o logotipo em Unicode, as cores, a tabela operacional e o prompt. Repita com a opção ASCII e com cores desativadas. Use apenas o host de teste aprovado.
+## Comparação de desempenho da CLI
+
+O verificador da VM aceita `--parallel` para repetir duas chamadas PCMA sobrepostas com taxa configurada de 4 chamadas por segundo e limite de duas sessões concorrentes. Ele exige respostas ao INVITE e ao BYE, duas portas SDP distintas em cada ponta, áudio íntegro por fluxo e zero sessões NG depois da drenagem. A janela entre o último 200 do INVITE e o primeiro BYE mede a sobreposição das chamadas estabelecidas. Os tempos INVITE–200 são observações do ensaio funcional.
+
+A campanha de capacidade usa um SBC dedicado e geradores externos. Fixe versões e hashes do SBC e da CLI, CPU e afinidade, topologia, configuração SIP/SDP, porte da fila, parâmetros do PostgreSQL, transporte, codec, duração das chamadas, concorrência e taxas oferecidas. Confirme primeiro que os geradores conseguem sustentar a taxa e que a captura preserva os pacotes. Compare separadamente PCMA em userspace e kernel e o perfil com transcodificação. Use a rampa e os critérios do plano mestre para as metas de 500 chamadas simultâneas, 100 sessões com transcodificação, 50 chamadas atendidas por segundo e estabilidade por 72 horas.
+
+Em cada degrau comparável, alterne janelas sem diagnósticos da CLI e com `health`, `doctor` e `media sessions` na cadência de operação registrada. Mantenha a observabilidade das engines no mesmo estado nas duas condições. Repita em ordem A/B/B/A com aquecimento e drenagem equivalentes. Registre chamadas oferecidas, atendidas e encerradas, falhas e retransmissões, p50/p95/p99 entre INVITE e 200, perdas e duplicatas RTP por direção, CPU e memória do SBC e dos geradores, tempo e códigos dos diagnósticos e sessões NG antes e depois. Identifique separadamente a primeira falha de cada condição e a recuperação após voltar à carga anterior.
+
+O piloto externo P0 e o ensaio de estabilidade da frente principal têm seus próprios recortes de evidência. A qualificação da CLI requer medições com e sem estes diagnósticos sobre a mesma carga. [Evidências de carga P0](../evidence-p0-debian13.md)

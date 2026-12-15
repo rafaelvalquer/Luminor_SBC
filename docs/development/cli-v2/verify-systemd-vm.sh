@@ -262,6 +262,9 @@ PY
         "$lab/verify-vm-media-nat.sh"
     fi
     "$lab/verify-vm-call.sh" "$lab/sip" userspace
+    if [ -f "$lab/sip/verify-vm-parallel-audio.py" ]; then
+        "$lab/verify-vm-call.sh" "$lab/sip" userspace parallel
+    fi
     if [ -f "$lab/verify-kernel" ]; then
         "$lab/verify-vm-call.sh" "$lab/sip" kernel
     fi
@@ -339,7 +342,7 @@ printf 'luminor-cli-v2\n' >"$root/etc/luminor-cli-vm-fixture"
 install -D -m 0755 "$docs/artifacts/luminorctl-linux-amd64" "$root/opt/luminor/sbc/bin/luminorctl"
 install -D -m 0755 "$docs/verify-systemd-vm.sh" "$root/opt/luminor-cli-vm/verify-systemd-vm.sh"
 install -m 0755 "$docs/verify-vm-call.sh" "$root/opt/luminor-cli-vm/"
-for feature in "${4-}" "${5-}" "${6-}" "${7-}" "${8-}" "${9-}"; do
+for feature in "${4-}" "${5-}" "${6-}" "${7-}" "${8-}" "${9-}" "${10-}"; do
     case "$feature" in
         --kernel) touch "$root/opt/luminor-cli-vm/verify-kernel" ;;
         --cdr)
@@ -359,6 +362,9 @@ for feature in "${4-}" "${5-}" "${6-}" "${7-}" "${8-}" "${9-}"; do
             install -m 0755 "$docs/verify-vm-media-nat.sh" "$root/opt/luminor-cli-vm/"
             install -m 0644 "$docs/verify-vm-media-nat.py" "$root/opt/luminor-cli-vm/"
             ;;
+        --parallel)
+            install -D -m 0644 "$docs/verify-vm-parallel-audio.py" "$root/opt/luminor-cli-vm/sip/verify-vm-parallel-audio.py"
+            ;;
         --g729)
             install -D -m 0644 "$repo/lab/sipp/make-g729-tone.c" "$root/opt/luminor-cli-vm/sip/make-g729-tone.c"
             install -m 0644 "$repo/lab/sipp/p0-uas-g729.xml" "$root/opt/luminor-cli-vm/sip/"
@@ -370,7 +376,7 @@ for feature in "${4-}" "${5-}" "${6-}" "${7-}" "${8-}" "${9-}"; do
         *) echo 'Opção da VM inválida' >&2; exit 2 ;;
     esac
 done
-[ "$#" -le 9 ]
+[ "$#" -le 10 ]
 install -m 0644 "$repo/lab/rtpengine_ng.py" "$root/opt/luminor-cli-vm/"
 install -d -m 0755 "$root/opt/luminor-cli-vm/sip" "$root/etc/luminor/sbc"
 install -m 0644 "$repo/engines/opensips/templates/p0.cfg" "$repo/lab/sipp/p0-uac.xml" "$repo/lab/sipp/p0-uas.xml" \
