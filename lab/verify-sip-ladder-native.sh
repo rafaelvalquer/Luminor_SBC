@@ -68,5 +68,9 @@ for _ in {1..80}; do
     sleep .1
 done
 ss -Hlun 'sport = :5060' | grep -q '192.168.56.20:5060'
-python3 "$repo/lab/check-sip-ladder-native.py" capture "$repo" "$root/journal" "$scenario"
+if ! python3 "$repo/lab/check-sip-ladder-native.py" capture "$repo" "$root/journal" "$scenario"; then
+    tail -n 30 "$root/sip.log" >&2
+    tail -n 30 "$root/media.log" >&2
+    exit 1
+fi
 python3 "$repo/lab/rtpengine_ng.py" list | python3 -c 'import json,sys; assert not json.load(sys.stdin)["calls"]'

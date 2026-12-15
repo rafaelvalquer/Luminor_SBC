@@ -4,6 +4,7 @@ import { expect, test } from "@playwright/test";
 
 const run = promisify(execFile);
 const container = process.env.LUMINOR_SIP_LADDER_BROWSER_CONTAINER;
+const withDiagnostic = process.env.LUMINOR_SIP_LADDER_BROWSER_DIAGNOSTIC === "1";
 
 test("SIP Ladder apresenta failover e re-INVITE a partir da API e do PostgreSQL reais", async ({ page }) => {
   test.skip(!container, "requer o laboratório isolado com as duas chamadas de referência");
@@ -29,13 +30,27 @@ test("SIP Ladder apresenta failover e re-INVITE a partir da API e do PostgreSQL 
   await page.getByRole("button", { name: "Entrar" }).click();
   await page.getByRole("button", { name: "SIP Ladder" }).click();
   const captured = page.getByRole("button", { name: /Abrir ladder/ });
-  await expect(captured).toHaveCount(2);
+  await expect(captured).toHaveCount(withDiagnostic ? 3 : 2);
   await captured.last().click();
   await expect(page.getByRole("row", { name: /Destino 1 → SBC.*INVITE.*503/ })).toBeVisible();
   await expect(page.getByRole("row", { name: /Destino 2 → SBC.*INVITE.*200/ })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Desfecho registrado no CDR" })).toBeVisible();
+  if (withDiagnostic) {
+    await expect(page.getByRole("row", { name: /SBC → Destino 2.*BYE/ })).toBeVisible();
+    await expect(page.getByRole("row", { name: /Sentido indeterminado/ })).toHaveCount(0);
+    await expect(page.getByText("bytes SIP", { exact: false })).toHaveCount(0);
+  }
   await page.getByRole("button", { name: "Voltar às capturas" }).click();
+  if (withDiagnostic) {
+    await captured.nth(1).click();
+    await expect(page.getByRole("row", { name: /Destino 2 → SBC.*INVITE.*200/ })).toBeVisible();
+    await expect(page.getByRole("row", { name: /Sentido indeterminado/ })).toHaveCount(0);
+    await expect(page.getByRole("row", { name: /Destino 1 → SBC.*INVITE.*503/ }))
+      .toContainText(/UDP · [1-9][0-9]* bytes SIP/);
+    await page.getByRole("button", { name: "Voltar às capturas" }).click();
+  }
   await captured.first().click();
   await expect(page.getByRole("row", { name: /SBC → Destino 1.*INVITE.*488/ })).toBeVisible();
   await expect(page.getByRole("row", { name: /Sentido indeterminado/ })).toHaveCount(0);
+  await expect(page.getByText("bytes SIP", { exact: false })).toHaveCount(0);
 });

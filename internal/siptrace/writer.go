@@ -34,6 +34,29 @@ type routeMark struct {
 	attempt *int32
 }
 
+const knownNon2xxFinals = `
+    SELECT dialog_key FROM luminor.sip_trace_message
+    WHERE trace_id = $1 AND transaction_key = $2 AND cseq = $3 AND direction = $4
+      AND method = 'INVITE' AND status BETWEEN 300 AND 699
+      AND (leg, attempt) IS NOT DISTINCT FROM ($5, $6)
+`
+
+const updateNon2xxACKs = `
+    UPDATE luminor.sip_trace_message AS ack SET leg = $5, attempt = $6
+    WHERE ack.trace_id = $1 AND ack.transaction_key = $2 AND ack.cseq = $3
+      AND ack.method = 'ACK' AND ack.status IS NULL AND ack.direction = $7 AND ack.leg = 'unknown'
+      AND EXISTS (
+        SELECT 1 FROM non2xx_finals AS final
+        WHERE final.dialog_key IS NOT DISTINCT FROM ack.dialog_key
+      )
+      AND NOT EXISTS (
+        SELECT 1 FROM luminor.sip_trace_message AS hint
+        WHERE hint.trace_id = ack.trace_id AND hint.leg <> 'unknown'
+          AND (hint.dialog_key = ack.dialog_key OR hint.transaction_key = ack.transaction_key)
+          AND (hint.leg, hint.attempt) IS DISTINCT FROM ($5, $6)
+      )
+`
+
 func (s PostgresStore) Append(ctx context.Context, event Event) (Outcome, error) {
 	tx, err := s.Pool.Begin(ctx)
 	if err != nil {
@@ -42,11 +65,13 @@ func (s PostgresStore) Append(ctx context.Context, event Event) (Outcome, error)
 	defer tx.Rollback(ctx)
 	// The trace row serializes admission and attempt assignment, even with multiple writers.
 	var id string
+	var partial bool
 	err = tx.QueryRow(ctx, `
 INSERT INTO luminor.sip_trace AS t (id, node, boot, first_us, last_us)
 SELECT $1, $2, $3, $4, $4 WHERE NOT EXISTS (SELECT 1 FROM luminor.sip_trace_expired WHERE id = $1)
 ON CONFLICT (id) DO UPDATE SET first_us = LEAST(t.first_us, EXCLUDED.first_us), last_us = GREATEST(t.last_us, EXCLUDED.last_us)
-WHERE t.node = EXCLUDED.node AND t.boot = EXCLUDED.boot RETURNING t.id`, event.ID, event.Node, event.Boot, event.ObservedUS).Scan(&id)
+WHERE t.node = EXCLUDED.node AND t.boot = EXCLUDED.boot RETURNING t.id, t.partial`,
+		event.ID, event.Node, event.Boot, event.ObservedUS).Scan(&id, &partial)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return IdentityReject, nil
 	}
@@ -103,39 +128,120 @@ VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`
 		if err := markPartial(ctx, tx, id); err != nil {
 			return "", err
 		}
-	} else if event.Method == "INVITE" && event.Status != nil && *event.Status >= 200 &&
-		*event.Status < 300 && dialog != nil {
-		if err := resolveEarlyACKs(ctx, tx, event, dialog, mark); err != nil {
+	} else if partial {
+		var reconciled bool
+		switch {
+		case event.Initial:
+			reconciled, err = resolveEarlyInviteResponses(ctx, tx, event, mark)
+		case event.Method == "INVITE" && event.Status != nil && *event.Status >= 200 &&
+			*event.Status < 300 && dialog != nil:
+			reconciled, err = resolveEarlyACKs(ctx, tx, event, [][]byte{dialog}, oppositeDirection(event.Direction), mark)
+		case event.Method == "INVITE" && event.Status != nil && *event.Status >= 300 && *event.Status <= 699:
+			reconciled, err = resolveEarlyNon2xxACKs(ctx, tx, event, mark)
+		}
+		if err != nil {
 			return "", err
+		}
+		if reconciled {
+			if err := refreshPartial(ctx, tx, id); err != nil {
+				return "", err
+			}
 		}
 	}
 	return Stored, tx.Commit(ctx)
 }
 
-func resolveEarlyACKs(ctx context.Context, tx pgx.Tx, event Event, dialog []byte, mark routeMark) error {
-	ackDirection := "out"
-	if event.Direction == "out" {
-		ackDirection = "in"
+func oppositeDirection(direction string) string {
+	if direction == "out" {
+		return "in"
 	}
+	return "out"
+}
+
+func resolveEarlyInviteResponses(ctx context.Context, tx pgx.Tx, event Event, mark routeMark) (bool, error) {
+	// classify has already rejected ambiguous transaction routes. Check the
+	// dialog of each response as well before turning it into a route anchor.
+	rows, err := tx.Query(ctx, `
+WITH resolved AS (
+    UPDATE luminor.sip_trace_message AS response SET leg = $5, attempt = $6
+    WHERE response.trace_id = $1 AND response.transaction_key = $2 AND response.cseq = $3
+      AND response.method = 'INVITE' AND response.status IS NOT NULL
+      AND response.direction = $4 AND response.leg = 'unknown'
+      AND NOT EXISTS (
+        SELECT 1 FROM luminor.sip_trace_message AS hint
+        WHERE hint.trace_id = response.trace_id AND hint.leg <> 'unknown'
+          AND hint.dialog_key = response.dialog_key
+          AND (hint.leg, hint.attempt) IS DISTINCT FROM ($5, $6)
+      )
+    RETURNING response.status, response.dialog_key
+), non2xx_finals AS (
+    SELECT dialog_key FROM resolved WHERE status BETWEEN 300 AND 699
+    UNION ALL`+knownNon2xxFinals+`
+), non2xx_acks AS (`+updateNon2xxACKs+`
+    RETURNING 1
+)
+SELECT CASE WHEN status BETWEEN 200 AND 299 THEN dialog_key END FROM resolved
+UNION
+SELECT NULL::bytea FROM non2xx_acks`, event.ID, event.TransactionKey[:], event.CSeq,
+		oppositeDirection(event.Direction), mark.leg, mark.attempt, event.Direction)
+	if err != nil {
+		return false, err
+	}
+	defer rows.Close()
+	var reconciled bool
+	var ackDialogs [][]byte
+	// There are at most maxTraceMessages rows in the locked trace. Resolve
+	// ACKs for successful dialogs in one update regardless of how many were repaired.
+	for rows.Next() {
+		reconciled = true
+		var dialog []byte
+		if err := rows.Scan(&dialog); err != nil {
+			return false, err
+		}
+		if dialog != nil {
+			ackDialogs = append(ackDialogs, dialog)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return false, err
+	}
+	if len(ackDialogs) > 0 {
+		if _, err := resolveEarlyACKs(ctx, tx, event, ackDialogs, event.Direction, mark); err != nil {
+			return false, err
+		}
+	}
+	return reconciled, nil
+}
+
+func resolveEarlyNon2xxACKs(ctx context.Context, tx pgx.Tx, event Event, mark routeMark) (bool, error) {
+	resolved, err := tx.Exec(ctx, `WITH non2xx_finals AS (`+knownNon2xxFinals+`)`+updateNon2xxACKs,
+		event.ID, event.TransactionKey[:], event.CSeq, event.Direction, mark.leg, mark.attempt,
+		oppositeDirection(event.Direction))
+	return resolved.RowsAffected() > 0, err
+}
+
+func resolveEarlyACKs(ctx context.Context, tx pgx.Tx, event Event, dialogs [][]byte, ackDirection string, mark routeMark) (bool, error) {
 	resolved, err := tx.Exec(ctx, `
 UPDATE luminor.sip_trace_message AS ack SET leg = $5, attempt = $6
-WHERE ack.trace_id = $1 AND ack.dialog_key = $2 AND ack.cseq = $3
+WHERE ack.trace_id = $1 AND ack.dialog_key = ANY($2::bytea[]) AND ack.cseq = $3
+  AND ack.transaction_key <> $7
   AND ack.method = 'ACK' AND ack.status IS NULL AND ack.direction = $4 AND ack.leg = 'unknown'
   AND NOT EXISTS (
     SELECT 1 FROM luminor.sip_trace_message AS hint
     WHERE hint.trace_id = ack.trace_id AND hint.leg <> 'unknown'
       AND (hint.dialog_key = ack.dialog_key OR hint.transaction_key = ack.transaction_key)
       AND (hint.leg, hint.attempt) IS DISTINCT FROM ($5, $6)
-  )`, event.ID, dialog, event.CSeq, ackDirection, mark.leg, mark.attempt)
-	if err != nil || resolved.RowsAffected() == 0 {
-		return err
-	}
-	// An admitted response implies the trace had room before the insert,
+  )`, event.ID, dialogs, event.CSeq, ackDirection, mark.leg, mark.attempt, event.TransactionKey[:])
+	return resolved.RowsAffected() > 0, err
+}
+
+func refreshPartial(ctx context.Context, tx pgx.Tx, id string) error {
+	// An admitted message implies the trace had room before the insert,
 	// so the partial flag cannot have been set by a rejected over-limit append.
-	_, err = tx.Exec(ctx, `
+	_, err := tx.Exec(ctx, `
 UPDATE luminor.sip_trace SET partial = EXISTS (
     SELECT 1 FROM luminor.sip_trace_message WHERE trace_id = $1 AND leg = 'unknown'
-) WHERE id = $1 AND partial`, event.ID)
+) WHERE id = $1 AND partial`, id)
 	return err
 }
 

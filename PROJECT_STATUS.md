@@ -4,7 +4,9 @@
 
 O coletor passou a aplicar Essential, Standard e Diagnostic com expiração por nó. Em quatro chamadas com OpenSIPS 3.6.10, RTPengine, spool e PostgreSQL 17 em contêineres sem rede externa, persistiram 26 marcos CDR e 43 mensagens Ladder. Treze mensagens da janela Diagnostic receberam apenas transporte e tamanho. A expiração restaurou Standard no mesmo processo e o RTPengine terminou as quatro chamadas com zero sessões NG. A migração 14 → 15 → 14 → 15 preservou o histórico e foi conferida com papéis PostgreSQL restritos. Passaram `go vet ./...`, Go com `-race`, 32 cenários Playwright e revisão independente. [Evidências e limites](docs/development/call-health-intelligence.md#verificação-do-coletor)
 
-A próxima etapa é integrar a política às fontes de observabilidade e à compilação de revisões de forma compatível com artefatos históricos. A prova do coletor foi local. O Alpha da Lightsail não recebeu esta versão. QG7 segue parcial até comparar os perfis completos em bancada dedicada com gerador independente.
+A próxima etapa é integrar a política às fontes de observabilidade e à compilação de revisões de forma compatível com artefatos históricos. A prova do coletor foi local. A validação desta versão na Lightsail está pendente. QG7 segue parcial até comparar os perfis completos em bancada dedicada com gerador independente.
+
+A prova subsequente no Chrome com API e PostgreSQL reais revelou um 200 persistido antes do INVITE da segunda tentativa. O writer passou a reconciliar respostas da mesma transação e ACKs de respostas 2xx e não 2xx, conservando lacunas ambíguas. A ordem invertida reapareceu após a correção e a resposta ficou atribuída à tentativa 2. Os controles PostgreSQL com writer restrito, rollback, Go com detector de corrida e Chrome passaram. [Prova de ordenação](docs/development/call-health-intelligence.md#resposta-sip-persistida-antes-do-invite)
 
 ## Correlação de ACK e restauração do SIP Ladder
 
