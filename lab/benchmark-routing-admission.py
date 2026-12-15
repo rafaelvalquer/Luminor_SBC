@@ -18,6 +18,7 @@ import subprocess
 import time
 
 from routing_benchmark_collector import Collector
+from routing_benchmark_media import stream_pcma
 
 LAB = Path(__file__).resolve().parent
 REPO = LAB.parent
@@ -117,7 +118,7 @@ def drain_datagrams(receiver):
         received += 1
 
 
-def call_wave(sip, refusal, endpoints, workers, *, warmup=False):
+def call_wave(sip, refusal, endpoints, workers, *, warmup=False, rtp_frames=0):
     def measure(operation):
         start = time.perf_counter_ns()
         operation()
@@ -146,13 +147,36 @@ def call_wave(sip, refusal, endpoints, workers, *, warmup=False):
             if warmup:
                 verify_audio(call)
             call.finish()
-            return setup, refused, len(call.session_ids)
+            return setup, refused, len(call.session_ids), None
 
         setup = run_together(lambda call: measure(call.establish), calls)
         session_ids = sip["request"]("list")["calls"]
         active = set(session_ids)
         assert len(active) == len(calls), (active, len(calls))
-        refused = run_together(reject, calls)
+        media = None
+        if rtp_frames:
+            tasks = []
+
+            def timed_reject(call):
+                latency = reject(call)
+                return latency, time.monotonic_ns()
+
+            def start_refusals():
+                for call in calls:
+                    tasks.append(workers.submit(timed_reject, call))
+
+            try:
+                media, last_send = stream_pcma(calls, sip["SBC"][0], rtp_frames, start_refusals)
+            finally:
+                wait(tasks)
+            results = [task.result() for task in tasks]
+            assert len(results) == len(calls), "missing SIP refusal results"
+            margin_ns = last_send - max(finished for _, finished in results)
+            assert margin_ns > 0, "refusals did not complete before the last RTP send"
+            media["refusal_margin_ms"] = margin_ns / 1_000_000
+            refused = [latency for latency, _ in results]
+        else:
+            refused = run_together(reject, calls)
         assert set(sip["request"]("list")["calls"]) == active, "refusal disturbed the active media sessions"
         if warmup:
             for call in calls:
@@ -160,10 +184,10 @@ def call_wave(sip, refusal, endpoints, workers, *, warmup=False):
             run_together(verify_audio, calls)
         run_together(lambda call: call.hangup(), calls)
         sip["wait_empty_media"]()
-        return setup, refused, len(active)
+        return setup, refused, len(active), media
 
 
-def measure_block(sip, refusal, directory, modules, mode, count, collector, endpoints):
+def measure_block(sip, refusal, directory, modules, mode, count, collector, endpoints, rtp_frames):
     config, cdr, trace = render(directory, modules, mode, collector, endpoints)
     prefix = collector.signaling_prefix if collector else []
     with (directory / "parser.log").open("wb") as parser:
@@ -215,11 +239,14 @@ def measure_block(sip, refusal, directory, modules, mode, count, collector, endp
         datagrams = 0
         setup_samples, refusal_samples = [], []
         observed_active = []
+        media_waves = []
         for _ in range(0, count, width):
-            setup, refused, active = call_wave(sip, refusal, endpoints, workers)
+            setup, refused, active, media = call_wave(sip, refusal, endpoints, workers, rtp_frames=rtp_frames)
             setup_samples.extend(setup)
             refusal_samples.extend(refused)
             observed_active.append(active)
+            if media is not None:
+                media_waves.append(media)
             if receiver:
                 datagrams += drain_datagrams(receiver)
         elapsed = time.perf_counter_ns() - start
@@ -253,6 +280,7 @@ def measure_block(sip, refusal, directory, modules, mode, count, collector, endp
             log.seek(initial_signaling_log)
             evi_backpressure = log.read().count(b"datagram_raise: Cannot raise datagram event due to 11:")
     return {"mode": mode, "setup_us": setup_samples, "refusal_us": refusal_samples, "active_per_wave": observed_active,
+            "media_waves": media_waves,
             "signaling_cpu_ticks": used_cpu, "duration_ms": elapsed / 1_000_000,
             "evi_backpressure_reports": evi_backpressure,
             "container_throttled_us": None if initial_throttled is None or final_throttled is None
@@ -291,6 +319,8 @@ def main():
     parser.add_argument("--calls", type=int, default=40)
     parser.add_argument("--parallel", type=int, choices=range(1, 9), default=1,
                         help="calls per wave, each in its own route group")
+    parser.add_argument("--rtp-frames", type=int, default=0,
+                        help="send up to 250 paced PCMA frames per leg in each measured parallel wave")
     parser.add_argument("--matrix", action="store_true", help="run all six orders of CDR, attempts and admissions")
     parser.add_argument("--collector-bin", type=Path, help="Linux CDR spool binary for the PostgreSQL-backed measurement")
     parser.add_argument("--evi-batch", action="store_true", help="enable bounded EVI reception batches in the real spool")
@@ -304,6 +334,8 @@ def main():
         parser.error("--evi-batch requires the real collector")
     if args.calls % args.parallel or (args.parallel > 1 and not args.collector_bin):
         parser.error("parallel runs require the real collector and a whole number of waves")
+    if args.rtp_frames != 0 and (not 25 <= args.rtp_frames <= 250 or args.parallel < 2):
+        parser.error("--rtp-frames requires parallel calls and between 25 and 250 frames")
     assert len(subprocess.check_output(["ip", "-o", "link", "show"], text=True).splitlines()) == 1
     for family in ("-4", "-6"):
         assert not subprocess.check_output(["ip", family, "route", "show", "default"], text=True)
@@ -335,7 +367,7 @@ def main():
             if collector:
                 collector.start_block(index)
             blocks.append(measure_block(sip, refusal, directory, args.modules.resolve(), mode, args.calls, collector,
-                                        endpoints))
+                                        endpoints, args.rtp_frames))
             print(f"PASS: {mode} block {index}, {args.calls} calls and refusals", flush=True)
     summary = {}
     for mode in MODES if args.matrix else ("baseline", "trace"):
@@ -345,6 +377,12 @@ def main():
                          for key, values in samples.items()}
         for key in ("signaling_cpu_ticks", "trace_bytes", "attempt_bytes", "admission_bytes", "evi_backpressure_reports"):
             summary[mode][key] = sum(block[key] for block in selected)
+        if args.rtp_frames:
+            waves = [wave for block in selected for wave in block["media_waves"]]
+            summary[mode]["pcma_packets_received"] = sum(wave["packets"] for wave in waves)
+            summary[mode]["pcma_tail_packets"] = sum(wave["tail_packets"] for wave in waves)
+            summary[mode]["pcma_max_send_gap_ms"] = max(wave["max_gap_ms"] for wave in waves)
+            summary[mode]["pcma_min_refusal_margin_ms"] = min(wave["refusal_margin_ms"] for wave in waves)
         if collector:
             for key in ("spool_cpu_ticks", "postgres_wal_bytes"):
                 summary[mode][key] = sum(block[key] for block in selected)
@@ -370,6 +408,7 @@ def main():
               "cpu_quota": cpu_quota.read_text().strip() if cpu_quota.exists() else None,
               "unix_dgram_queue_limit": int(evi_queue_limit.read_text()) if evi_queue_limit.exists() else None,
               "evi_batch": args.evi_batch,
+              "rtp_frames_per_leg": args.rtp_frames,
               "calls_per_block": args.calls, "calls_per_wave": args.parallel, "summary": summary, "blocks": blocks,
               "postgres_settings": collector.settings if collector else None}
     if args.matrix:

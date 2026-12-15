@@ -505,6 +505,11 @@ Cada tentativa acrescentou aproximadamente 193 bytes e cada recusa aproximadamen
 
 Para repetir, acrescente `--matrix --calls 250` ao roteiro acima e use `--cpuset-cpus 2,4 --cpus 2` no Docker quando essas CPUs estiverem disponíveis. As evidências ficam em `.worktrees/routing-qg7/`.
 
+| Relatório | SHA-256 |
+| --- | --- |
+| `cost-matrix-v1/result.json` | `ed42294a851cf045bf8b1a43ede9f22ddc8d695e45ebdd9deb2c6691265c7cd7` |
+| `cost-matrix-v2/result.json` | `cba9ab97b595d4919b8471dbb5d7d51b9c700fdb33320f815e04cc17b8b5e8f5` |
+
 ##### Matriz com spool e PostgreSQL ativos
 
 Use dois contêineres descartáveis com `--network none` e um volume exclusivo para o socket Unix. No PostgreSQL 17, deixe `listen_addresses` vazio, use `cluster_name=luminor-routing-benchmark` e mantenha `fsync` e `synchronous_commit` ativos. Inicialize o schema de `routing_bench_template` com as migrações do checkout em um cluster vazio. Monte o volume do socket do PostgreSQL em `/bench-pg` no contêiner de medição e use um cliente `psql` com bibliotecas compatíveis. O cluster usa dados sintéticos e deve ser destruído ao final do ensaio. A ferramenta cria um banco a partir do template a cada bloco.
@@ -643,7 +648,25 @@ Os artefatos estão em `.worktrees/routing-qg7/evi-batches/`.
 | `evi-spool.trace` | `ebe512fc5128e0f547155f0033ef6292819a0692aa24834329fde40046de2c21` |
 | `syscall.pb.gz` | `c2431a38ac36df692df58a82bfe0a1a3e83035c85ee0ad2b1df6d0ad284e0664` |
 
-| Relatório | SHA-256 |
+##### PCMA durante as recusas SIP
+
+A opção `--rtp-frames` do benchmark envia PCMA sintético durante cada onda medida. Use `--matrix --calls 24 --parallel 8 --rtp-frames 50` com spool real, PostgreSQL e volume Linux local. São três ondas por bloco, com oito chamadas ativas e 50 quadros PCMA de 20 ms por direção a cada chamada. Na metade da onda, o gerador envia as recusas pelos mesmos ingressos autorizados. O teste exige que todas terminem antes do último envio RTP, verifica que nenhuma chegou ao egresso e confere a mesma lista de sessões do RTPengine antes e depois das recusas.
+
+O gerador compara origem, SSRC, sequência, timestamp, payload e duplicatas de cada fluxo. O relatório distingue pacotes recebidos durante o envio e no período final de até 250 ms, registra o maior intervalo entre envios e exige todos os pacotes esperados. O aquecimento continua verificando RTP e RTCP. O cenário mede PCMA em ondas no mesmo host, com pausas entre elas, e preserva os controles SQL e de drenagem. A campanha de capacidade ainda exige mídia contínua, gerador independente e armazenamento de referência.
+
+Após o piloto, duas matrizes no Docker offline executaram 18 blocos por condição com o mesmo spool de `217832c`, limite Unix de dez datagramas e PostgreSQL 17.12. As engines, o gerador e o spool usaram as CPUs 20 e 22. O banco usou a CPU 24 e o journal ficou em volume Linux dedicado. Cada condição concluiu 432 chamadas, 432 recusas e 54 ondas. O banco confirmou 2.160 CDRs, 432 sessões, 288 tentativas e 144 decisões por condição. Os eventos conferiram com os journals, os cursores chegaram ao EOF e os blocos terminaram com zero sessões do RTPengine.
+
+| Recepção EVI | Pacotes PCMA validados | Maior intervalo de envio (ms) | Menor margem entre recusa e último envio (ms) | Relatos EAGAIN | Medianas de drenagem por modo (s) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Individual | 43.200 | 21,18 | 489,11 | 1.230 | 0,85–0,93 |
+| Onda de até oito | 43.200 | 21,97 | 490,41 | 974 | 0,85–0,86 |
+
+Nenhuma onda precisou do período final extra para completar os pacotes esperados. O modo em lote teve 256 relatos de EAGAIN a menos nesta comparação de ordem fixa. As janelas medidas duraram aproximadamente um segundo por onda, com o mesmo gerador local. Os números descrevem a regressão com mídia ativa durante recusas e mantêm o QG7 parcial. O controle em modo serial confirmou 80 chamadas, 80 recusas e 400 datagramas. A linha de comando rejeitou uma configuração de RTP fora do intervalo em modo serial.
+
+Os relatórios estão em `.worktrees/routing-qg7/sustained-pcma/`.
+
+| Artefato | SHA-256 |
 | --- | --- |
-| `cost-matrix-v1/result.json` | `ed42294a851cf045bf8b1a43ede9f22ddc8d695e45ebdd9deb2c6691265c7cd7` |
-| `cost-matrix-v2/result.json` | `cba9ab97b595d4919b8471dbb5d7d51b9c700fdb33320f815e04cc17b8b5e8f5` |
+| `single.json` | `a807d81a06ce88ce641b270130eee992c123a40041aafe85cf70307a257791ab` |
+| `batch.json` | `f9ba02d73d3cf90d5660613e6a82e144791431c247239d0ddff108a3721346a8` |
+| `legacy-media-checkpoint.json` | `e3b315a3d83e8afc4452f6dfecb1f691068b7f0290ce479865f953f014762879` |
