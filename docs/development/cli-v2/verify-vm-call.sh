@@ -119,6 +119,46 @@ for ((attempt=0; attempt<30; attempt++)); do
 done
 grep -q '"healthy": true' "$work/health.json"
 ss -Hlun 'sport = :5060' | grep -Fq '192.168.56.20:5060'
+if [[ $forwarding == kernel ]]; then
+    nft -j -s list ruleset >"$work/firewall-before.json"
+    denied=0
+    LC_ALL=C runuser -u nobody -- nft -j list tables >"$work/firewall-nobody.json" 2>"$work/firewall-nobody.err" || denied=$?
+    [[ $denied == 1 ]]
+    grep -Fq 'Operation not permitted' "$work/firewall-nobody.err"
+    "$ctl" --json security status >"$work/security-root.json"
+    unprivileged=0
+    runuser -u nobody -- "$ctl" --json security status >"$work/security-nobody.json" 2>"$work/security-nobody.err" || unprivileged=$?
+    [[ $unprivileged == 1 ]]
+    nft -j -s list ruleset >"$work/firewall-after.json"
+    python3 - "$work" <<'PY'
+import json
+import sys
+from pathlib import Path
+
+work = Path(sys.argv[1])
+before = json.loads((work / "firewall-before.json").read_text())
+after = json.loads((work / "firewall-after.json").read_text())
+chain_name = "luminor_cli_test"
+chain, = (item["chain"] for item in before["nftables"] if item.get("chain", {}).get("name") == chain_name)
+assert any(item.get("table", {}).get("name") == chain["table"] for item in before["nftables"])
+expected_fields = {
+    "schema_version", "files", "known_port_listeners", "internal_bindings",
+    "nftables_inventory", "certificate_period", "unverified_controls",
+}
+assert before == after, "the security command changed the firewall ruleset"
+for actor, expected in (("root", "inventory_read"), ("nobody", "unknown")):
+    text = (work / f"security-{actor}.json").read_text()
+    report = json.loads(text)
+    assert report["nftables_inventory"] == expected, report
+    assert report["internal_bindings"] == "observed_loopback", report
+    assert "efetividade do firewall" in report["unverified_controls"], report
+    assert report.keys() == expected_fields, report
+    assert all(json.dumps(name) not in text for name in (chain_name, chain["table"]))
+print("PASS 16 nftables: inventário autorizado, acesso comum recusado e regras preservadas", flush=True)
+PY
+fi
+
+
 sed 's/milliseconds="5500"/milliseconds="7500"/' "$fixtures/p0-uac.xml" >"$work/p0-uac.xml"
 grep -q 'milliseconds="7500"' "$work/p0-uac.xml"
 if [[ $profile == g729 ]]; then

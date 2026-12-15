@@ -78,3 +78,5 @@ O cliente OpenSSH nativo do Windows verificou os bytes do banner, a chave de hos
 O welcome em pseudo-TTY exibiu para um usuário comum a parada e a recuperação reais do RTPengine. A leitura obedeceu ao grupo do socket do Node Agent e o banner continuou a aparecer quando o Agent foi desligado. [Prova de disponibilidade do banner](TEST_MATRIX.md#disponibilidade-e-permissões-no-banner)
 
 A prova de cor pré-login confirmou azul e reset no console agetty. OpenSSH para Windows, OpenSSH Debian e PuTTY gráfico para Linux trataram os controles da amostra de modos distintos. [Resultados do pré-login](TEST_MATRIX.md#cores-antes-da-autenticação)
+
+A VM com encaminhamento em kernel confirmou o diagnóstico consultivo do nftables. A CLI respeitou a permissão de leitura, omitiu nomes da tabela e da cadeia e os snapshots do ruleset estático conferiram. [Prova de inventário](TEST_MATRIX.md#inventário-autorizado-do-nftables)
