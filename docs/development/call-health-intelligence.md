@@ -234,4 +234,15 @@ Na Lightsail, o lote `~/luminor-lab/packages/p7-routing-ops-23607c9/rotation-v2`
 | `verified/routing-journal-scrape.json` | `8789ff75283ac60470bae85afbd96eec0a6cc31e7151053a2dc54921f0f16305` |
 | `verified/calls/call.pcap` | `f6e234eaedc09256d7ffcd7b592c3e8d49d402a6f11b628e8b0d9afa7541962a` |
 
-Revisão independente, `go vet ./...`, `go test -race ./...`, sete regressões Python e duas execuções na Lightsail sustentam QG1, QG2, QG3, QG5, QG6, QG8, QG9 e QG10 neste recorte. QG4 fica fora da alteração em Go e no compilador de configuração. QG7 para coleta contínua, a retenção em volume persistente, a rotação com escritor ativo e a admissão de um novo CDR comercial durante essa falha seguem pendentes.
+O lote `~/luminor-lab/packages/p7-routing-ops-23607c9/cdr-intake-v1` também originou uma chamada nova durante a falha. No journal isolado, a alteração de modo de 0640 para 0600 preservou a escrita pelo OpenSIPS e impediu o leitor de aceitar o arquivo. O segundo failover retornou SIP 503 → 200 e BYE 200. Durante a falha, ambos os jobs do Prometheus tiveram três amostras consecutivas com `up=1`. O PostgreSQL passou de sete para 14 eventos comerciais e de uma para duas sessões, enquanto a projeção de Routing Trace ficou em duas tentativas. Depois de restaurar o modo, as duas observações acumuladas elevaram o total para quatro. A rotação posterior manteve 14 eventos, duas sessões comerciais e quatro tentativas, com fila drenada. O RTPengine retornou zero sessões ao final da segunda chamada. O snapshot conferiu, a fila foi liberada e o Alpha respondeu HTTP 200.
+
+| Evidência da segunda chamada | SHA-256 |
+| --- | --- |
+| `source.tar` | `89a3e2d93134f235f7d58957889e080ab3fff5d6b6625aba141d109dc38a0d90` |
+| `bundle.tar` | `4b7b480b907022196174c4ee6b46b3e541241e809a7f8e62fb74c60bb3ed869b` |
+| `verified/routing-journal-scrape.json` | `a01d301f6f2cbf461af444d304cd3e8bce969c011cfd534f11e83522fceb7641` |
+| `verified/calls-during-routing-fault/call.pcap` | `35da78462311791b1aa426a7a5e96982fb9a3c62d60b7951863f72e7aa0f24df` |
+
+Revisão independente, `go vet ./...`, `go test -race ./...`, sete regressões Python e as provas na Lightsail sustentam QG1, QG2, QG3, QG5, QG6, QG8, QG9 e QG10 neste recorte. QG4 fica fora da alteração em Go, no compilador de configuração e no roteiro de teste. QG7 para coleta contínua, a retenção em volume persistente e a rotação com escritor ativo seguem pendentes.
+
+A revisão prévia da próxima etapa identificou o ponto de observação das recusas por taxa e reserva após a criação da transação TM, antes da mídia e do B2BUA. O registro futuro será uma decisão local correlacionada por nó, geração e digest da identidade TM, sem criar tentativa de egresso nem sessão comercial. A captura precisa distinguir o retorno ambíguo do primeiro slot dos retornos que identificam outra quota. Os testes devem verificar recusa 503 e retransmissão, ausência de INVITE no egresso, ausência de sessão RTP adicional e readmissão após liberar a vaga. As recusas anteriores à criação da TM exigem contrato de identidade próprio. [OpenSIPS 3.6 TM](https://docs.opensips.org/manual/3-6/modules/tm/#t_newtran)

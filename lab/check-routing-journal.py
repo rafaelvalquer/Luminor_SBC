@@ -15,6 +15,11 @@ from prometheus_ingestion import prometheus, wait_for_query
 PREFIX = "luminor_sbc_routing_trace_journal_"
 DELIVERY_PREFIX = "luminor_sbc_routing_trace_"
 JOBS = {"routing": "/api/v1/cdr/routing/metrics", "cdr": "/api/v1/cdr/metrics"}
+COUNTS = """
+SELECT (SELECT count(*) FROM luminor.cdr_event),
+       (SELECT count(*) FROM luminor.commercial_session),
+       (SELECT count(*) FROM luminor.call_routing_attempt)
+"""
 
 
 def sample(process, metric, matches):
@@ -35,7 +40,7 @@ def assert_continuous_scrapes(process, fault_started):
             sum(stamp >= fault_started for stamp, _ in row["values"]) >= 3 for row in rows
         )
 
-    rows = wait_for_query(process, "up[25s]", ready)
+    rows = wait_for_query(process, "up[60s]", ready)
     samples = {row["metric"]["job"]: [value for stamp, value in row["values"] if stamp >= fault_started]
                for row in rows}
     assert all(set(values) == {"1"} for values in samples.values()), samples
@@ -44,6 +49,19 @@ def assert_continuous_scrapes(process, fault_started):
 
 def systemctl(action, unit):
     subprocess.run(["systemctl", action, unit], check=True, timeout=15)
+
+
+def wait_for_counts(expected):
+    deadline = time.monotonic() + 10
+    while time.monotonic() < deadline:
+        result = subprocess.check_output(
+            ["/usr/lib/postgresql/17/bin/psql", "-XAtq", "-c", COUNTS], text=True, timeout=2
+        )
+        actual = tuple(map(int, result.strip().split("|")))
+        if actual == expected:
+            return
+        time.sleep(.25)
+    raise RuntimeError(f"CDR, session and Routing Trace counts: got {actual}, expected {expected}")
 
 
 def check_rotation(process, unit, journal):
@@ -88,7 +106,7 @@ def check_rotation(process, unit, journal):
     return {"retained_with_sealed_bytes": retained, "retained_after_archive_bytes": remaining}
 
 
-def main(binaries, work, out, unit, journal, cdr):
+def main(binaries, work, out, unit, journal, cdr, group, engine):
     assert re.fullmatch(r"cdr-lab-[A-Za-z0-9]{8}-spool\.service", unit)
     assert journal == work / "routing-journal/events" and cdr == work / "evi-journal/events"
     assert journal.stat().st_dev != cdr.stat().st_dev
@@ -110,28 +128,46 @@ def main(binaries, work, out, unit, journal, cdr):
     with prometheus(binaries / "prometheus", config, work / "routing-tsdb", out / "routing-prometheus.log") as process:
         assert_scrapes(process)
         sample(process, PREFIX + "replay_up", lambda n: n == 1)
+        wait_for_counts((7, 1, 2))
         start = sample(process, PREFIX + "blocked_passes_total", lambda n: n >= 0)
         initial_cdr = cdr.read_bytes()
+        journal_length = journal.stat().st_size
         initial_mode = journal.stat().st_mode & 0o777
-        journal.chmod(0)
+        # Keep the OpenSIPS owner able to append. The reader rejects the journal
+        # while its metadata differs from the expected owner/group access mode.
+        journal.chmod(0o600)
         fault_started = time.time()
         try:
             sample(process, PREFIX + "replay_up", lambda n: n == 0)
             blocked = sample(process, PREFIX + "blocked_passes_total", lambda n: n > start)
+            verifier = Path(__file__).with_name("verify-opensips-cdr-source.sh")
+            subprocess.run(["timeout", "--kill-after=5s", "45s", "bash", str(verifier),
+                            str(work / "opensips-evi.cfg"), group, str(out / "calls-during-routing-fault"),
+                            engine, "failover"], check=True)
+            wait_for_counts((14, 2, 2))
+            assert journal.stat().st_size > journal_length
+            commercial_during_fault = cdr.read_bytes()
+            assert commercial_during_fault.startswith(initial_cdr) and len(commercial_during_fault) > len(initial_cdr)
             scrape_samples = assert_continuous_scrapes(process, fault_started)
             sample(process, "luminor_sbc_cdr_journal_replay_up", lambda n: n == 1)
         finally:
             journal.chmod(initial_mode)
         sample(process, PREFIX + "replay_up", lambda n: n == 1)
         sample(process, PREFIX + "pending_bytes", lambda n: n == 0)
+        wait_for_counts((14, 2, 4))
         result = check_rotation(process, unit, journal)
-        assert cdr.read_bytes() == initial_cdr
+        wait_for_counts((14, 2, 4))
+        assert cdr.read_bytes() == commercial_during_fault
     result.update(blocked_passes=blocked - start, scrape_samples_during_journal_failure=scrape_samples,
-                  commercial_journal_bytes=len(initial_cdr), isolated_filesystem=True, unauthorized_status=401)
+                  commercial_journal_bytes_before=len(initial_cdr),
+                  commercial_journal_bytes_after=len(commercial_during_fault),
+                  commercial_events_during_fault=14, commercial_sessions_during_fault=2,
+                  routing_attempts_during_fault=2, routing_attempts_after_recovery=4,
+                  isolated_filesystem=True, unauthorized_status=401)
     (out / "routing-journal-scrape.json").write_text(json.dumps(result, indent=2) + "\n")
     print("PASS: authenticated Prometheus scrapes during isolated Routing Trace failure, recovery and rotation")
 
 
 if __name__ == "__main__":
-    binaries, work, out, unit, journal, cdr = sys.argv[1:]
-    main(Path(binaries), Path(work), Path(out), unit, Path(journal), Path(cdr))
+    binaries, work, out, unit, journal, cdr, group, engine = sys.argv[1:]
+    main(Path(binaries), Path(work), Path(out), unit, Path(journal), Path(cdr), group, engine)

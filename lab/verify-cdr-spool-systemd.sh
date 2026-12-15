@@ -257,9 +257,7 @@ if [[ $evi_mode == 1 ]]; then
     in_ns bash "$repo/lab/run-cdr-evi-in-lab.sh" "$work" "$evi_socket" "$evi_group" "$out" "$evi_journal" "$spool.service"
     if [[ $routing_ops == 1 ]]; then
         PYTHONPATH="$repo/lab" in_ns python3 -B "$repo/lab/check-routing-journal.py" "$prometheus_bin" "$work" "$out" \
-            "$spool.service" "$routing_journal" "$evi_journal"
-        [[ $(in_ns "$pg/psql" -XAtq -c 'SELECT count(*) FROM luminor.call_routing_attempt') == 2 ]]
-        [[ $(in_ns "$pg/psql" -XAtq -c 'SELECT count(*) FROM luminor.commercial_session') == 1 ]]
+            "$spool.service" "$routing_journal" "$evi_journal" "$evi_group" "$(command -v rtpengine)"
         sha256sum "$out/routing-journal-scrape.json"
     fi
     exit
