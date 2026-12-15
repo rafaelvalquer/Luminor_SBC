@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Origem imediata da falha RTP e controle em loopback na P7
+
+A série com SIPp 3.8.0 na bridge reprovou o RTP em dois blocos. A sonda confirmou quatro ocorrências em que o SIPp recebeu `EPERM` no envio UDP após bind e connect válidos e fechou o mesmo socket antes do ICMP. No controle de contadores, somente o bloco com `EPERM` incrementou `OutDiscards`. Os contadores agregados do conntrack não individualizaram a causa. Em loopback privado, os seis blocos a 48 chamadas/s passaram com 5.760 chamadas, 28.800 marcos CDR e zero sessões residuais. QG7 segue parcial para a bancada com gerador independente. [Crossover, cronologia e controle](docs/development/call-health-intelligence.md#sipp-upstream-e-isolamento-da-falha-de-envio-rtp)
+
 ## Diagnóstico do RTP do gerador na P7
 
 A série espelhada a 48 chamadas/s com SIPp 3.7.7 original reconciliou 5.760 chamadas SIP, 28.800 marcos CDR e 19.200 mensagens Ladder. Dois blocos reprovaram a mídia por três chamadas PCMA unidirecionais. Houve ICMP de porta indisponível de 49 a 51 ms após o ACK. Outros seis blocos com sonda de erros UDP completaram 5.760 chamadas sem reproduzir o defeito. A causa interna segue aberta e QG7 permanece parcial. [Diagnóstico, controles e evidências](docs/development/call-health-intelligence.md#diagnóstico-do-socket-rtp-do-gerador)

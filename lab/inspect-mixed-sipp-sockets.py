@@ -28,29 +28,49 @@ PROBE_ERROR = re.compile(
 )
 
 
+PROBE_LIFETIME = re.compile(
+    r"SIPP_UDP_LIFETIME epoch=(?P<epoch>\d+\.\d+) end=(?P<end>\d+\.\d+) "
+    r"pid=(?P<pid>\d+) tid=(?P<tid>\d+) op=(?P<operation>bind|connect|close) "
+    r"fd=(?P<fd>\d+) cookie=(?P<cookie>\d+) local=(?P<local>\S+) peer=(?P<peer>\S+) "
+    r"result=(?P<result>-?\d+) errno=(?P<errno>\d+)"
+)
+
+
 def gap_window(gap):
     # Binding precedes the SDP datagram; allow for scheduler delay before it reaches the capture.
     return Decimal(gap["sdp_epoch"]) - 5, Decimal(gap.get("bye-200_epoch", gap["sdp_epoch"])) + 1
 
 
-def probe_errors(path, gap):
+def read_probe_events(path, gap, prefix, pattern, end):
     if not path.is_file():
         return []
     begin, _ = gap_window(gap)
-    end = Decimal(gap.get("bye_epoch", gap.get("bye-200_epoch", gap["sdp_epoch"])))
     address = f'{gap["endpoint"]}:{gap["port"]}'
-    errors = []
+    events = []
     with path.open() as log:
         for line in log:
-            if not line.startswith("SIPP_UDP_ERROR "):
+            if not line.startswith(prefix):
                 continue
-            match = PROBE_ERROR.fullmatch(line.rstrip())
+            match = pattern.fullmatch(line.rstrip())
             if not match:
                 raise ValueError(f"invalid UDP probe event in {path}")
             event = match.groupdict()
             if event["local"] == address and begin <= Decimal(event["epoch"]) <= end:
-                errors.append(event)
-    return errors
+                events.append(event)
+    return sorted(events, key=lambda event: Decimal(event["epoch"]))
+
+
+def probe_errors(path, gap):
+    end = Decimal(gap.get("bye_epoch", gap.get("bye-200_epoch", gap["sdp_epoch"])))
+    return read_probe_events(path, gap, "SIPP_UDP_ERROR ", PROBE_ERROR, end)
+
+
+def probe_lifetime(path, gap):
+    _, end = gap_window(gap)
+    events = read_probe_events(path, gap, "SIPP_UDP_LIFETIME ", PROBE_LIFETIME, end)
+    if any(Decimal(event["end"]) < Decimal(event["epoch"]) for event in events):
+        raise ValueError(f"UDP lifetime event ends before it starts in {path}")
+    return events
 
 
 def trace_rows(path):
@@ -121,9 +141,10 @@ def main():
             scenario, leg = ENDPOINT_LEGS[flow["endpoint"]]
             evidence = args.generator / scenario
             paths = sorted(evidence.glob(f"socket-trace-{leg}.*"))
+            log = evidence / f"{leg}.log"
             result.append({**flow, "scenario": scenario, "leg": leg,
                            "trace_files": len(paths), "socket_events": socket_trace(paths, flow),
-                           "udp_probe_errors": probe_errors(evidence / f"{leg}.log", flow)})
+                           "udp_probe_errors": probe_errors(log, flow), "udp_lifetime": probe_lifetime(log, flow)})
         return result
 
     missing = [gap for gap in report["zero_direction_flows"] if gap["sent_rtp"] == 0]
