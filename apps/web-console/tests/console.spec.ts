@@ -170,12 +170,25 @@ test("Health Intelligence distingue o processo do estado funcional e mostra a la
       { unit: "luminor-sbc-media.service", process: "running", functional: "unavailable", reason: "ng_probe_failed" },
     ],
     history: [{ kind: "observation_gap", observed_at: "2026-12-14T18:00:00Z", reason: "agent_resumed" }],
+    transcoding: {
+      components: [
+        { unit: "luminor-sbc-media-rc2@reference.service", process: "running", functional: "healthy", reason: "rc2_ready" },
+        { unit: "luminor-sbc-media-rc2@optimized.service", process: "stopped", functional: "unavailable", reason: "rc2_not_running" },
+      ],
+      history: [
+        { kind: "observation_gap", observed_at: "2026-12-14T18:00:00Z", reason: "agent_resumed" },
+        { unit: "luminor-sbc-media-rc2@optimized.service", kind: "unit_restarted", observed_at: "2026-12-14T18:15:00Z", reason: "systemd_invocation_changed" },
+      ],
+      history_truncated: false, storage_available: true,
+    },
   } }) });
   await page.goto("/");
   await signIn(page);
   await page.getByRole("button", { name: "Health Intelligence" }).click();
   await expect(page.getByRole("row", { name: /RTPengine.*Em execução.*Indisponível.*NG sem resposta/ })).toBeVisible();
   await expect(page.getByRole("row", { name: /OpenSIPS.*Em execução.*Desconhecido.*Exportador SIP sem resposta válida/ })).toBeVisible();
+  await expect(page.getByRole("row", { name: /RC.2 Standard.*Em execução.*Saudável.*resposta NG recebida/ })).toBeVisible();
+  await expect(page.getByRole("row", { name: /RC.2 Luminor Optimized.*Unidade reiniciada/ })).toBeVisible();
   await expect(page.getByText("Node Agent retomado")).toBeVisible();
   await page.getByLabel("Período").selectOption("1");
   await expect(page.getByText("Nenhum evento disponível no período observado.")).toBeVisible();

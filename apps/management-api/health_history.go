@@ -25,32 +25,40 @@ func healthHistory(client *http.Client) http.HandlerFunc {
 }
 
 func validHealthSnapshot(snapshot system.HealthSnapshot) bool {
-	if (!snapshot.Stale && snapshot.ObservedAt.IsZero()) ||
-		len(snapshot.Components) != 2 || snapshot.History == nil || len(snapshot.History) > system.HealthHistoryLimit {
+	if !snapshot.Stale && snapshot.ObservedAt.IsZero() {
 		return false
 	}
-	var signaling, media bool
-	for _, item := range snapshot.Components {
+	rc2 := snapshot.Transcoding
+	return validHealthSeries(snapshot.Components, snapshot.History, snapshot.Stale, system.SignalingUnit, system.MediaUnit) &&
+		(rc2 == nil || validHealthSeries(rc2.Components, rc2.History, snapshot.Stale, system.RC2StandardUnit, system.RC2OptimizedUnit))
+}
+
+func validHealthSeries(components []system.HealthComponent, history []system.HealthEvent, stale bool, firstUnit, secondUnit string) bool {
+	if len(components) != 2 || history == nil || len(history) > system.HealthHistoryLimit {
+		return false
+	}
+	var first, second bool
+	for _, item := range components {
 		switch item.Unit {
-		case system.SignalingUnit:
-			signaling = true
-		case system.MediaUnit:
-			media = true
+		case firstUnit:
+			first = true
+		case secondUnit:
+			second = true
 		default:
 			return false
 		}
 		if !validHealthStatus(item.Functional) || item.DurationMS < 0 ||
 			(item.Process != "running" && item.Process != "stopped" && item.Process != "unknown") ||
 			(item.Functional == system.HealthHealthy && (item.Process != "running" || item.ObservedAt.IsZero())) ||
-			(snapshot.Stale && (item.Process != "unknown" || item.Functional != system.HealthUnknown)) {
+			(stale && (item.Process != "unknown" || item.Functional != system.HealthUnknown)) {
 			return false
 		}
 	}
-	if !signaling || !media {
+	if !first || !second {
 		return false
 	}
-	for _, event := range snapshot.History {
-		if event.ObservedAt.IsZero() || (event.Unit != "" && event.Unit != system.SignalingUnit && event.Unit != system.MediaUnit) ||
+	for _, event := range history {
+		if event.ObservedAt.IsZero() || (event.Unit != "" && event.Unit != firstUnit && event.Unit != secondUnit) ||
 			(event.Previous != "" && !validHealthStatus(event.Previous)) ||
 			(event.Current != "" && !validHealthStatus(event.Current)) {
 			return false

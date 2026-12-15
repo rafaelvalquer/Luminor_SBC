@@ -170,11 +170,10 @@ systemd-analyze verify "$unit"
 systemctl daemon-reload
 systemctl start "$ref" "$opt"
 
-if [[ -n ${LUMINOR_LAB_RC2_AGENT:-} ]]; then
-    install -m 0755 "$LUMINOR_LAB_RC2_AGENT" "$work/node-agent"
-    install -d -m 0700 -o 65534 -g 65534 "$work/agent"
-    ip netns exec "$ns" setpriv --reuid=65534 --regid=65534 --clear-groups --no-new-privs \
-        "$work/node-agent" --socket "$work/agent/control.sock" > "$work/node-agent.log" 2>&1 &
+start_agent() {
+    ip netns exec "$ns" env "LUMINOR_SBC_HEALTH_STATE_DIR=${health_state:-}" \
+        setpriv --reuid=65534 --regid=65534 --clear-groups --no-new-privs \
+        "$1" --socket "$work/agent/control.sock" >> "$work/node-agent.log" 2>&1 &
     agent=$!
     for ((attempt=0; attempt<30; attempt++)); do
         if [[ -S $work/agent/control.sock ]]; then break; fi
@@ -182,6 +181,16 @@ if [[ -n ${LUMINOR_LAB_RC2_AGENT:-} ]]; then
         sleep 0.1
     done
     test -S "$work/agent/control.sock"
+}
+if [[ -n ${LUMINOR_LAB_RC2_AGENT:-} ]]; then
+    install -m 0755 "$LUMINOR_LAB_RC2_AGENT" "$work/node-agent"
+    install -d -m 0700 -o 65534 -g 65534 "$work/agent"
+    if [[ -n ${LUMINOR_LAB_RC2_PREVIOUS_AGENT:-} ]]; then
+        health_state=$work/agent/health
+        install -d -m 0700 -o 65534 -g 65534 "$health_state"
+        install -m 0755 "$LUMINOR_LAB_RC2_PREVIOUS_AGENT" "$work/node-agent-previous"
+    fi
+    start_agent "$work/node-agent"
 fi
 
 check() {
@@ -227,6 +236,43 @@ assert all(x["startup_verified"] == (x["status"] == "ready") for x in instances)
 print(json.dumps(report))' "$@"
 }
 
+observe_history() {
+    [[ -n ${health_state:-} ]] || return 0
+    local label=$1
+    shift
+    for ((attempt=0; attempt<70; attempt++)); do
+        if curl -fsS --max-time 1 --unix-socket "$work/agent/control.sock" \
+            'http://localhost/v1/health/history' > "$work/$label.json" 2>/dev/null &&
+            python3 - "$work/$label.json" "$@" 2>"$work/$label.retry" <<'PY'
+import json
+import sys
+data = json.load(open(sys.argv[1]))
+assert not data["stale"] and data["storage_available"]
+if sys.argv[2] == "previous":
+    assert "transcoding" not in data
+    assert any(event["reason"] == "agent_resumed" for event in data["history"])
+else:
+    section = data["transcoding"]
+    assert section["storage_available"]
+    assert [(row["process"], row["functional"], row["reason"]) for row in section["components"]] == [
+        tuple(value.split(":")) for value in sys.argv[2:]
+    ]
+PY
+        then cat "$work/$label.json"; return; fi
+        sleep .25
+    done
+    cat "$work/$label.retry" "$work/$label.json" "$work/node-agent.log" >&2
+    return 1
+}
+
+stop_agent() {
+    kill -TERM "$agent"
+    wait "$agent"
+    agent=
+}
+
+healthy=running:healthy:rc2_ready
+stopped=stopped:unavailable:rc2_not_running
 check "$ref"
 check "$opt"
 ref_pid=$(systemctl show -P MainPID "$ref")
@@ -235,6 +281,7 @@ test "$(stat -c %u "/proc/$ref_pid")" != "$(stat -c %u "/proc/$opt_pid")"
 ng 22230
 ng 22231
 report_instances "$work/agent/control.sock" ready ready
+observe_history first-ready "$healthy" "$healthy"
 if [[ $agent ]]; then
     setpriv --reuid=65534 --regid=65534 --clear-groups --no-new-privs \
         "$work/node-agent" --socket "$work/agent/foreign.sock" > "$work/foreign-agent.log" 2>&1 &
@@ -272,11 +319,37 @@ systemctl stop "$opt"
 if ng 22231; then exit 1; else test "$?" -eq 3; fi
 ng 22230
 report_instances "$work/agent/control.sock" ready not_running
+observe_history optimized-stopped "$healthy" "$stopped"
 systemctl start "$opt"
 check "$opt"
 report_instances "$work/agent/control.sock" ready ready
+observe_history before-rollback "$healthy" "$healthy"
+if [[ -n ${health_state:-} ]]; then
+    stop_agent
+    sha256sum "$health_state/health-rc2-checkpoint.json" > "$work/rc2-before-rollback.sha256"
+    start_agent "$work/node-agent-previous"
+    observe_history rollback previous
+    sha256sum -c "$work/rc2-before-rollback.sha256"
+    stop_agent
+    systemctl restart "$opt"
+    start_agent "$work/node-agent"
+    observe_history after-rollback "$healthy" "$healthy"
+    python3 - "$work/first-ready.json" "$work/before-rollback.json" "$work/after-rollback.json" <<'PY'
+import json
+import sys
+first, before, after = (json.load(open(path))["transcoding"] for path in sys.argv[1:])
+assert after["history"][:len(before["history"])] == before["history"]
+assert any(event["reason"] == "agent_resumed" for event in after["history"][len(before["history"]):])
+restarts = [event for event in after["history"] if event["kind"] == "unit_restarted"]
+assert len(restarts) == 2 and all(event["unit"].endswith("@optimized.service") for event in restarts)
+assert first["components"][0]["invocation_id"] == after["components"][0]["invocation_id"]
+assert len({item["components"][1]["invocation_id"] for item in (first, before, after)}) == 3
+print("PASS: RC.2 history and both Optimized restarts survived agent rollback")
+PY
+fi
 systemctl stop "$ref"
 if ng 22230; then exit 1; else test "$?" -eq 3; fi
 ng 22231
 report_instances "$work/agent/control.sock" not_running ready
+observe_history reference-stopped "$stopped" "$healthy"
 echo 'PASS: two systemd instances with independent NG startup and stop'

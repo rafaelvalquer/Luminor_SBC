@@ -14,15 +14,20 @@ import (
 
 const rc2Version = "1.0.0-rc.2"
 
+const (
+	RC2StandardUnit  = "luminor-sbc-media-rc2@reference.service"
+	RC2OptimizedUnit = "luminor-sbc-media-rc2@optimized.service"
+)
+
 var rc2Instances = [...]rc2Instance{
-	{"standard", "reference", 22230, "d710246a5350d00055d171c01b7446c2151b074d24f85cb87d0082fa3de08d8d"},
-	{"luminor_optimized", "optimized", 22231, "0e681d9805e787a8976a9b655225dad75c410800b07ee747fdb1ef0e9db4b33b"},
+	{"standard", "reference", RC2StandardUnit, 22230, "d710246a5350d00055d171c01b7446c2151b074d24f85cb87d0082fa3de08d8d"},
+	{"luminor_optimized", "optimized", RC2OptimizedUnit, 22231, "0e681d9805e787a8976a9b655225dad75c410800b07ee747fdb1ef0e9db4b33b"},
 }
 
 type rc2Instance struct {
-	engine, variant string
-	port            uint16
-	digest          string
+	engine, variant, unit string
+	port                  uint16
+	digest                string
 }
 
 type TranscodingInstance struct {
@@ -35,6 +40,8 @@ type TranscodingInstance struct {
 	Version         string `json:"version,omitempty"`
 	LibraryPath     string `json:"library_path,omitempty"`
 	LibrarySHA256   string `json:"library_sha256,omitempty"`
+	running         bool
+	invocation      string
 }
 
 type TranscodingReport struct {
@@ -92,7 +99,7 @@ func (instance rc2Instance) verifiedStartup(snapshot rc2Snapshot) (string, strin
 func inspectRC2(ctx context.Context, instance rc2Instance, namespace string,
 	readUnit func(context.Context, string) (rc2Snapshot, error), ping func(context.Context, uint16) error,
 ) TranscodingInstance {
-	report := TranscodingInstance{Engine: instance.engine, Unit: "luminor-sbc-media-rc2@" + instance.variant + ".service"}
+	report := TranscodingInstance{Engine: instance.engine, Unit: instance.unit}
 	state, err := readUnit(ctx, report.Unit)
 	if err != nil {
 		report.Status = "status_unavailable"
@@ -105,6 +112,7 @@ func inspectRC2(ctx context.Context, instance rc2Instance, namespace string,
 	case state.load != "loaded" || state.active != "active" || state.sub != "running":
 		report.Status = "not_running"
 	default:
+		report.running, report.invocation = true, state.invocation
 		path, processNamespace := instance.verifiedStartup(state)
 		if path == "" {
 			report.Status = "startup_unverified"
@@ -118,6 +126,10 @@ func inspectRC2(ctx context.Context, instance rc2Instance, namespace string,
 		after, err := readUnit(ctx, report.Unit)
 		if err != nil || after != state {
 			report.Status = "state_changed"
+			if err != nil {
+				report.Status = "status_unavailable"
+			}
+			report.running, report.invocation = false, ""
 			return report
 		}
 		report.StartupVerified = true
