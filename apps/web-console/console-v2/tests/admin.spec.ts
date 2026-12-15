@@ -66,7 +66,7 @@ test("relatório pagina registros por UTC sem calcular um total do sistema", asy
   await page.route(/\/call-intelligence\/calls\?/, (route) => {
     const params = new URL(route.request().url()).searchParams;
     expect(params.get("from")).toBe("2026-12-14T00:00:00.000Z");
-    expect(params.get("to")).toBe("2026-12-14T23:59:59.999Z");
+    expect(params.get("to")).toBe("2026-12-15T00:00:00.000Z");
     if (params.get("after") === "opaque") paged = true;
     return route.fulfill({ json: { calls: [{ identity: { node: "lab", boot: "a".repeat(32), logical_call: "c".repeat(64) },
       search_started_us: 1797253200000000, overview: { state: "completed", final_sip_code: 200, billable_us: 2_000_000 } }], next: paged ? "" : "opaque" } });

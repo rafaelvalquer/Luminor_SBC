@@ -107,3 +107,20 @@ test("HMR usa a API de simulação e mantém valor sensível fora da prévia", a
   await expect(preview).toContainText("Authorization: [oculto]");
   await expect(preview).not.toContainText("fixture-ref");
 });
+
+test("editor compartilhado projeta o diff antes de mostrar o artefato", async ({ page }) => {
+  test.skip(process.env.VITE_ROUTING_V2_DEPLOY !== "1", "Revisão de publicação opt-in");
+  await login(page);
+  await page.route("**/api/v1/config/deployments", (route) => route.fulfill({ json: {
+    active: { id: 1, revision_id: 11, operation: "publish", status: "applied" }, latest: null,
+  } }));
+  await page.route("**/api/v1/config/versions/12/compare?base=11", (route) => route.fulfill({ json: {
+    base: { ...revision, id: 11 }, target: revision, first_changed_line: 4, restart_required: true,
+    removed: ["socket=udp:192.168.60.20:5060"], added: ['modparam("tls_mgm", "ca_list", "/fixture-private-ca.pem")'],
+  } }));
+  await page.getByRole("link", { name: "Gerenciador de rotas" }).click();
+  await page.getByRole("button", { name: "Revisar publicação da revisão #12" }).click();
+  await page.getByText("Diferenças do artefato a partir da linha 4").click();
+  await expect(page.getByText("[linha sensível oculta]", { exact: true })).toBeVisible();
+  await expect(page.getByText("fixture-private-ca.pem", { exact: false })).toHaveCount(0);
+});

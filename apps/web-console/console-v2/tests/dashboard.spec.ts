@@ -51,6 +51,10 @@ test("dashboard distingue chamadas de mídia, mede CPU por delta e respeita a co
   await page.route("**/api/v1/system/health/history", (route) => route.fulfill({ json: {
     observed_at: observed, stale: true, components: [{ unit: openSIPS, process: "unknown", functional: "unknown" }],
     history: [{ kind: "observation_gap", observed_at: observed }],
+    operations: { storage_available: true, incidents_truncated: false,
+      incidents: [{ id: "fixture-incident", unit: openSIPS, severity: "critical", status: "open", last_occurrence_at: observed }],
+      availability: [{ unit: openSIPS, available_ms: 120000, unavailable_ms: 15000, unknown_ms: 10000 }],
+    },
   } }));
   await login(page);
   await expect(page.getByRole("region", { name: "Chamadas ativas" })).toContainText("Contagem de chamadas lógicas indisponível");
@@ -60,6 +64,8 @@ test("dashboard distingue chamadas de mídia, mede CPU por delta e respeita a co
   await expect(page.getByRole("list", { name: "Transações SIP por classe de resposta" })).toContainText("4xx");
   await expect(page.getByText("Coleta desatualizada")).toBeVisible();
   await expect(page.getByText("Lacuna de observação")).toBeVisible();
+  await expect(page.getByRole("region", { name: "Incidentes reportados" })).toContainText("Incidente aberto");
+  await expect(page.getByRole("table", { name: "Tempo observado por serviço" })).toContainText("120 s");
   secondSample = true;
   await page.clock.fastForward(16_000);
   await expect(page.getByRole("meter", { name: "CPU ocupada" })).toHaveAttribute("value", "25");
@@ -96,4 +102,20 @@ test("perfil de consulta não inicia coletas restritas ao operador", async ({ pa
   await expect(page.getByRole("region", { name: "Recursos do sistema" })).toContainText("Acesso restrito");
   await page.clock.fastForward(31_000);
   expect(restricted).toEqual([]);
+});
+
+test("estado operacional do cabeçalho acompanha nova amostra e perda da fonte", async ({ page }) => {
+  await setup(page);
+  let status: "ok" | "degraded" | "missing" = "ok";
+  await page.route("**/api/v1/system/status", (route) => status === "missing" ? route.fulfill({ status: 503, json: {} }) :
+    route.fulfill({ json: { healthy: status === "ok", units: [] } }));
+  await login(page);
+  const header = page.getByRole("banner");
+  await expect(header.getByText("Operacional", { exact: true })).toBeVisible();
+  status = "degraded";
+  await page.clock.fastForward(16_000);
+  await expect(header.getByText("Degradado", { exact: true })).toBeVisible();
+  status = "missing";
+  await page.clock.fastForward(16_000);
+  await expect(header.getByText("Estado desconhecido", { exact: true })).toBeVisible();
 });

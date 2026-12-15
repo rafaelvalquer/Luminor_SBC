@@ -1,11 +1,12 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
-import type { EngineReport, Session } from "../../src/api";
-import { useResource } from "../../src/resources";
+import { request, type EngineReport, type Session } from "../../src/api";
 import { Breadcrumbs, Button, ThemeControl } from "./design/controls";
 import { DataTable, Panel, ResourceState, Status } from "./design/operations";
 import type { Theme } from "./design/theme";
 import { Dashboard } from "./dashboard/dashboard";
+import { useSample } from "./dashboard/collectors";
 import { Brand } from "./session";
+import { PageBoundary } from "./page-boundary";
 
 const pages = {
   overview: { title: "Visão geral", group: "Operação", icon: "overview" },
@@ -56,16 +57,19 @@ function readPage(role: string): Page {
   return window.location.hash.startsWith("#/") && ids.includes(id as Page) && enabled(id as Page, role) ? id as Page : "overview";
 }
 
-function Summary({ engines }: { engines: ReturnType<typeof useResource<EngineReport>> }) {
-  return <>
-    {engines === null ? <ResourceState state="loading" /> : "error" in engines ?
-      <ResourceState state="unavailable" message={engines.error} /> :
-      <DataTable label="Estado de OpenSIPS e RTPengine" rows={engines.data.units} rowKey={(unit) => unit.unit} columns={[
-        { id: "unit", label: "Serviço", cell: (unit) => unitLabels[unit.unit] ?? unit.unit },
-        { id: "state", label: "Processo", cell: (unit) => unit.active_state ?? "Desconhecido" },
-        { id: "sub", label: "Estado reportado", cell: (unit) => unit.sub_state ?? "Desconhecido" },
-      ]} />}
-  </>;
+function collectEngineStatus(token: string, signal: AbortSignal) {
+  return request<EngineReport>("/system/status", { token, signal });
+}
+
+function Summary({ engines }: { engines: ReturnType<typeof useSample<EngineReport>> }) {
+  const report = engines.points.at(-1)?.data;
+  if (!report || engines.status !== "ready") return <ResourceState state={engines.status === "ready" ? "unavailable" : engines.status}
+    message={engines.status === "unauthorized" ? "Seu papel não tem permissão para esta operação." : undefined} />;
+  return <DataTable label="Estado de OpenSIPS e RTPengine" rows={report.units} rowKey={(unit) => unit.unit} columns={[
+    { id: "unit", label: "Serviço", cell: (unit) => unitLabels[unit.unit] ?? unit.unit },
+    { id: "state", label: "Processo", cell: (unit) => unit.active_state ?? "Desconhecido" },
+    { id: "sub", label: "Estado reportado", cell: (unit) => unit.sub_state ?? "Desconhecido" },
+  ]} />;
 }
 
 export function Shell({ session, expire, signOut, theme, setTheme }: {
@@ -76,7 +80,7 @@ export function Shell({ session, expire, signOut, theme, setTheme }: {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [refresh, setRefresh] = useState(0);
   const access = useMemo(() => ({ token: session.access_token, expire }), [session.access_token, expire]);
-  const engines = useResource<EngineReport>(access, "/system/status", refresh);
+  const engines = useSample(access, collectEngineStatus, refresh);
   const heading = useRef<HTMLHeadingElement>(null);
   const focusOnChange = useRef(false);
 
@@ -99,7 +103,7 @@ export function Shell({ session, expire, signOut, theme, setTheme }: {
     }
   }, [page]);
 
-  const condition = engines && "data" in engines ? engines.data.healthy ? "success" : "warning" : "unknown";
+  const condition = engines.status === "ready" ? engines.points.at(-1)?.data.healthy === true ? "success" : "warning" : "unknown";
   const visiblePages = ids.filter((id) => enabled(id, session.user.role));
 
   return <div className={collapsed ? "v2-shell v2-shell--collapsed" : "v2-shell"}>
@@ -127,7 +131,9 @@ export function Shell({ session, expire, signOut, theme, setTheme }: {
           <p>{group}</p>
           <ul>{visiblePages.filter((id) => pages[id].group === group).map((id) => <li key={id}>
             <a href={`#/${id}`} aria-current={page === id ? "page" : undefined} aria-label={pages[id].title}
-              onClick={() => { if (page === id) setMobileOpen(false); }}>
+              onClick={() => {
+                if (page === id && mobileOpen) { setMobileOpen(false); heading.current?.focus(); }
+              }}>
               <span aria-hidden="true" className={`v2-nav-symbol v2-nav-symbol--${pages[id].icon}`} />
               <span>{pages[id].title}</span>
             </a>
@@ -142,9 +148,9 @@ export function Shell({ session, expire, signOut, theme, setTheme }: {
         {!["help", "routing", "simulation", "wizard", "settings", "reports"].includes(page) &&
           <Button onClick={() => setRefresh((value) => value + 1)}>Atualizar</Button>}
       </div>
-      {page === "overview" && <Dashboard access={access} refresh={refresh} role={session.user.role}
-        engineStatus={<Summary engines={engines} />} />}
-      <Suspense fallback={<ResourceState state="loading" />}>
+      <PageBoundary key={page}><Suspense fallback={<ResourceState state="loading" />}>
+        {page === "overview" && <Dashboard access={access} refresh={refresh} role={session.user.role}
+          engineStatus={<Summary engines={engines} />} />}
         {page === "network" && <Network access={access} refresh={refresh} />}
         {page === "configuration" && <Configuration access={access} refresh={refresh} canEdit={session.user.role === "admin"} />}
         {page === "routing" && <Routing access={access} refresh={refresh} canEdit={session.user.role === "admin"} />}
@@ -158,7 +164,7 @@ export function Shell({ session, expire, signOut, theme, setTheme }: {
         {page === "wizard" && <Wizard access={access} />}
         {page === "reports" && <Reports access={access} />}
         {page === "users" && <Users access={access} refresh={refresh} />}
-      </Suspense>
+      </Suspense></PageBoundary>
       {page === "settings" && <Panel title="Aparência da estação">
         <ThemeControl theme={theme} onChange={setTheme} />
         <p className="muted">Idioma da interface: Português (Brasil).</p>

@@ -97,4 +97,21 @@ test("menu recolhível, navegação por teclado e dimensões de operador", async
   await page.getByRole("button", { name: "Menu", exact: true }).click();
   await nav.getByRole("link", { name: "Ajuda" }).click();
   await expect(nav).toBeHidden();
+  await page.getByRole("button", { name: "Menu", exact: true }).click();
+  await nav.getByRole("link", { name: "Ajuda" }).focus();
+  await page.keyboard.press("Enter");
+  await expect(nav).toBeHidden();
+  await expect(page.getByRole("heading", { name: "Ajuda" })).toBeFocused();
+});
+
+test("falha em um módulo lazy mantém o shell, a navegação e o logout", async ({ page }) => {
+  await page.route(/\/assets\/views-[\w-]+\.js$/, (route) => route.abort());
+  await page.route("**/api/v1/auth/logout", (route) => route.fulfill({ status: 204 }));
+  await enter(page);
+  await page.getByRole("link", { name: "Rede", exact: true }).click();
+  await expect(page.getByRole("region", { name: "Página indisponível" })).toBeVisible();
+  await page.getByRole("link", { name: "Ajuda", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Ajuda", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Sair", exact: true }).click();
+  await expect(page.getByText("Sessão encerrada.")).toBeVisible();
 });

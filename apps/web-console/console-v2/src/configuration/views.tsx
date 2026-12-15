@@ -7,6 +7,7 @@ import { Button, Field, Modal, Select, Tabs } from "../design/controls";
 import { DataTable, Panel, ResourceState, Status } from "../design/operations";
 import { ProfilePicker, record, scalar, type ProfileRevision } from "./profile";
 import { TrunkDraft } from "./trunk-draft";
+import { projectArtifact } from "./artifact";
 import "./shared.css";
 
 type Context = { access: Access; refresh: number };
@@ -163,7 +164,7 @@ export function Routing({ access, refresh, canEdit }: Context & { canEdit: boole
   const [tab, setTab] = useState<"manager" | "diagram">("manager");
   return <Tabs label="Roteamento" selected={tab} onSelect={setTab} items={[
     { id: "manager", label: "Editor e simulação V2", keepMounted: true,
-      content: <div className="v2-shared stack"><RoutingManager access={access} canEdit={canEdit} /></div> },
+      content: <div className="v2-shared stack"><RoutingManager access={access} canEdit={canEdit} projectArtifact={projectArtifact} /></div> },
     { id: "diagram", label: "Diagrama da revisão", content: <div className="stack"><ProfilePicker access={access} refresh={refresh}>
       {({ profile, id }) => <Panel title="Estrutura da rota configurada"><RoutingDiagram key={id} profile={profile} /></Panel>}</ProfilePicker></div> },
   ]} />;

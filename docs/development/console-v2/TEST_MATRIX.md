@@ -10,5 +10,5 @@
 | C4 | Configuração | Chrome 158, fixtures da API | Quatro casos novos. IPv4/IPv6 observados, revisão de trunk, proteção de referências sensíveis, rascunho com revisão explícita, IP Groups, listeners, diagrama e prévia HMR | PASS fixtures |
 | C5 | Monitoramento e histórico | Chrome 158, fixtures e deploy opt-in simulado | Cinco casos novos. Cursor e tentativa do CDR, parcialidade e retenção da captura SIP, lacunas de saúde, validação e diff, confirmação e geração ativa do rollback | PASS fixtures |
 | C6 | Experiência administrativa | Chrome 158, fixtures da API | Três casos novos. Assistente com 14 etapas e preservação local, relatório UTC paginado, criação de usuário com confirmação e ausência de senha no armazenamento | PASS fixtures |
-| C7 | Consolidação | Navegador e backend local autorizado | Teclado, viewports, regressão visual, falhas da API, segurança e benchmark | Pendente |
+| C7 | Consolidação | Chromium 158 local e contêiner offline com PostgreSQL 17.12 | 28 testes Console 2.0, 31 Alpha, build estática, login e ACL reais, simulações legada e A/B, revogação, galeria ausente, revisão independente, capturas e benchmark | PASS para o candidato administrativo |
 | C8 | Integração e rollback | Worktree Console 2.0 | Comparação com baseline atual, teste do artefato, rollback documentado | Pendente |

@@ -15,4 +15,10 @@ O desenvolvimento usa `127.0.0.1:4270`. A prévia estática usa `127.0.0.1:4280`
 
 A galeria em `http://127.0.0.1:4270/design.html` serve de referência durante o desenvolvimento. O build estático inclui somente o entrypoint principal.
 
+Para executar os testes simulados de rollback, use `VITE_ROUTING_V2_DEPLOY=1` no build **e** no Playwright. O build de entrega usa o valor padrão e mantém essa ação desativada. Nenhum executor é iniciado pelos testes de navegador.
+
+O ensaio real com Management API, PostgreSQL e Chromium usa `tools/run-api-smoke.sh` em contêiner descartável com `--network none` e sem portas publicadas. Monte o compilador da revisão em `/opt/luminor/sbc/lib/opensips` em modo leitura, identifique o Chromium local em `PLAYWRIGHT_CHROME_EXECUTABLE` e passe os binários do baseline, o `dist` e as migrações como argumentos. O ensaio verifica ativos estáticos, CSP, login, inventário, rascunhos compilados, simulações, ACL e revogação com um banco descartável.
+
+O script `node console-v2/tools/measure.cjs <dist-alpha> <dist-console-v2> <saída>` usa dois servidores temporários em loopback, Chrome e dados sintéticos. Passe `PLAYWRIGHT_CHROME_EXECUTABLE` para escolher o navegador. O JSON identifica os artefatos, amostras e medianas.
+
 [Plano, status e matriz](../../../docs/development/console-v2/PROJECT_STATUS.md)

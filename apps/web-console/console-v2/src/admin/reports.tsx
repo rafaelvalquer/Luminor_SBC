@@ -44,8 +44,8 @@ export function Reports({ access }: { access: Access }) {
   function search(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const start = Date.parse(`${range.from}T00:00:00Z`);
-    const end = Date.parse(`${range.to}T23:59:59.999Z`);
-    if (!Number.isFinite(start) || !Number.isFinite(end) || start > end || end - start >= 31 * day) {
+    const end = Date.parse(`${range.to}T00:00:00Z`) + day;
+    if (!Number.isFinite(start) || !Number.isFinite(end) || start >= end || end - start > 31 * day) {
       setError("Use um período válido de até 31 dias.");
       return;
     }

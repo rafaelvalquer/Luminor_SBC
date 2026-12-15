@@ -86,7 +86,7 @@ test("histórico compara revisões sem exibir material de autenticação", async
     checked_at: observedAt, actor_id: 7, result: "approved" }] }));
   await page.route("**/api/v1/config/versions/12/compare?base=11", (route) => route.fulfill({ json: {
     base: revisions[1], target: revisions[0], first_changed_line: 22, restart_required: true,
-    removed: ["transport=udp", "secret_env = FIXTURE_PRIVATE_REF"], added: ["transport=tls"],
+    removed: ["transport=udp", "secret_env = FIXTURE_PRIVATE_REF", 'modparam("tls_mgm", "certificate", "/fixture-ca.pem")'], added: ["transport=tls"],
   } }));
   await page.getByRole("link", { name: "Histórico de configuração" }).click();
   await expect(page.getByRole("region", { name: "Implantação" }).getByText("#12", { exact: true })).toBeVisible();
@@ -97,6 +97,7 @@ test("histórico compara revisões sem exibir material de autenticação", async
   await expect(page.getByText("transport=tls")).toBeVisible();
   await expect(page.getByText("[linha sensível oculta]", { exact: false })).toBeVisible();
   await expect(page.getByText("FIXTURE_PRIVATE_REF")).toHaveCount(0);
+  await expect(page.getByText("fixture-ca.pem", { exact: false })).toHaveCount(0);
 });
 
 test("rollback opt-in exige confirmação e vincula o pedido à implantação ativa", async ({ page }) => {

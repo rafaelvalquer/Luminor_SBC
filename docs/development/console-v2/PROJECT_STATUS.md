@@ -58,3 +58,11 @@ Checkpoint C5 `8c48486`.
 ## C6 · Administração
 
 Assistente de 14 etapas com inventário observado, validação de campos, retorno entre etapas e resumo de rascunho em memória. O relatório de CDR consulta um intervalo UTC com cursor opaco e apresenta somente a página retornada. Usuários e permissões usam operações administrativas já autorizadas pela API, com confirmação de criação e senha fora do armazenamento. Preferências e ajuda ficam no shell. TypeScript, build e 25 testes passaram com fixtures. Backup, restauração, auditoria e relatórios agregados dependem de contratos próprios de interface. A C7 prepara validação com a Management API e PostgreSQL locais, capturas e benchmark.
+
+Checkpoint C6 `19a3189`.
+
+## C7 · Consolidação
+
+A revisão independente apontou estado operacional desatualizado, projeção de referências TLS no diff, perda de foco no item atual do menu móvel, queda do shell por erro em módulo lazy e limite UTC incompatível com a consulta semiaberta. A atualização passou 28 testes do Console e 31 testes Alpha. Os dois módulos frontend compartilhados recebem uma projeção opcional de artefato usada pela V2. O Alpha conserva sua apresentação de revisão. O painel de saúde também aceita incidentes e duração observada quando a API retorna `operations`.
+
+A build estática final passou com Chromium 158, API, Node Agent e PostgreSQL 17.12 em contêiner sem rota padrão e sem portas publicadas. Login, assets, CSP, inventário IPv4/IPv6, rascunhos compilados, simulações legada e A/B, 403 de viewer e revogação retornaram as respostas esperadas. A galeria recebeu 404, a sessão ficou fora do armazenamento e a consulta de implantações confirmou `active` e `latest` nulos. O teste de telefonia real do Alpha continua separado.

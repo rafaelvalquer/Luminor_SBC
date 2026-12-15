@@ -5,6 +5,7 @@ import type { RevisionComparison } from "../../../src/revision-comparison";
 import { useRouteDeployment } from "../../../src/routing-v2-review";
 import { Button, Check, Confirm, Pagination, Select } from "../design/controls";
 import { DataTable, Diff, Notice, Panel, ResourceState, Status } from "../design/operations";
+import { projectArtifact } from "../configuration/artifact";
 
 type RevisionRow = Revision & { created_by?: number };
 type Operation = { id: number; revision_id: number; previous_revision_id?: number; operation: string; status: string };
@@ -57,20 +58,18 @@ function PassiveDeployments({ access, refresh }: { access: Access; refresh: numb
   return <Panel title="Implantação"><Data resource={info}>{(state) => <HistoryState state={state} />}</Data></Panel>;
 }
 
-function redacted(lines: string[]) {
-  return lines.map((line) => /auth|digest|secret|passw|private.?key|tls_(?:key|cert|ca)|credential|bearer|token/i.test(line) ?
-    "[linha sensível oculta]" : line).join("\n");
-}
-
 function Comparison({ access, base, target, refresh }: { access: Access; base: number; target: number; refresh: number }) {
   const comparison = useResource<RevisionComparison>(access, `/config/versions/${target}/compare?base=${base}`, refresh);
-  return <Data resource={comparison}>{(result) => <>
+  return <Data resource={comparison}>{(raw) => {
+    const result = projectArtifact(raw);
+    return <>
     <p>{result.restart_required ? "Os artefatos diferem e a troca exige reinício da sinalização." : "Os artefatos são idênticos."}</p>
     {result.first_changed_line && <>
       <p>Primeira diferença na linha {result.first_changed_line}</p>
-      <Diff before={redacted(result.removed)} after={redacted(result.added)} />
+      <Diff before={result.removed.join("\n")} after={result.added.join("\n")} />
     </>}
-  </>}</Data>;
+    </>;
+  }}</Data>;
 }
 
 function Validations({ access, revision, refresh }: { access: Access; revision: number; refresh: number }) {

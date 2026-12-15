@@ -23,8 +23,11 @@ const eventLabels: Record<string, string> = {
 
 type HealthRow = { unit: string; process: string; functional: string; assessment?: { state: string } };
 type HealthEvent = { kind: string; unit?: string; observed_at: string };
+type Incident = { id: string; unit: string; severity: string; status: string; last_occurrence_at: string };
+type Availability = { unit: string; available_ms: number; unavailable_ms: number; unknown_ms: number };
 type Health = { observed_at?: string; components: HealthRow[]; history: HealthEvent[]; stale: boolean;
-  transcoding?: { components: HealthRow[] } };
+  transcoding?: { components: HealthRow[] };
+  operations?: { incidents: Incident[]; availability: Availability[]; storage_available: boolean; incidents_truncated: boolean } };
 
 async function collectHealth(token: string, signal: AbortSignal) {
   const result = await request<Health>("/system/health/history", { token, signal });
@@ -65,18 +68,23 @@ function Trend({ label, values, max }: { label: string; values: readonly number[
   </div>;
 }
 
+function availabilityTime(ms: number) {
+  return `${size.format(ms / 1000)} s`;
+}
+
 export function Dashboard({ access, refresh, role, engineStatus }: {
   access: Access; refresh: number; role: string; engineStatus: ReactNode;
 }) {
-  const operations = role === "admin" || role === "operator";
-  const media = useSample(access, collectMedia, refresh, operations);
-  const resources = useSample(access, collectLinux, refresh, operations);
+  const canCollectResources = role === "admin" || role === "operator";
+  const media = useSample(access, collectMedia, refresh, canCollectResources);
+  const resources = useSample(access, collectLinux, refresh, canCollectResources);
   const sip = useSample(access, collectSIP, refresh);
   const health = useSample(access, collectHealth, refresh);
   const recentMedia = media.points.at(-1);
   const recentLinux = resources.points.at(-1);
   const recentSIP = sip.points.at(-1);
   const recentHealth = health.points.at(-1);
+  const operations = recentHealth?.data.operations;
   const usage = cpuUsage(resources.points.at(-2)?.data.cpu, recentLinux?.data.cpu);
   const fullSessions = media.points.filter((point) => !point.data.partial).map((point) => point.data.sessions);
 
@@ -144,5 +152,24 @@ export function Dashboard({ access, refresh, role, engineStatus }: {
             title: eventLabels[item.kind], detail: item.unit ? names[item.unit] ?? item.unit : undefined, tone: "info" }))} />}
       </Panel>
     </div>
+    {operations && <div className="v2-dashboard-columns">
+      <Panel title="Incidentes reportados">
+        {!operations.storage_available && <Stale label="Persistência de incidentes indisponível" />}
+        {operations.incidents_truncated && <p className="muted">Histórico limitado pela retenção da API.</p>}
+        <Timeline entries={operations.incidents.slice().sort((a, b) =>
+          Date.parse(b.last_occurrence_at) - Date.parse(a.last_occurrence_at)).slice(0, 5).map((incident) => ({
+          id: incident.id, time: incident.last_occurrence_at,
+          title: incident.status === "open" ? "Incidente aberto" : incident.status === "resolved" ? "Incidente resolvido" : "Estado desconhecido",
+          tone: incident.severity === "critical" ? "danger" : "warning", detail: names[incident.unit] ?? incident.unit,
+        }))} />
+      </Panel>
+      <Panel title="Disponibilidade observada"><DataTable label="Tempo observado por serviço" rows={operations.availability}
+        rowKey={(row) => row.unit} columns={[
+          { id: "unit", label: "Serviço", cell: (row) => names[row.unit] ?? row.unit },
+          { id: "up", label: "Disponível", cell: (row) => availabilityTime(row.available_ms) },
+          { id: "down", label: "Indisponível", cell: (row) => availabilityTime(row.unavailable_ms) },
+          { id: "unknown", label: "Desconhecido", cell: (row) => availabilityTime(row.unknown_ms) },
+        ]} /></Panel>
+    </div>}
   </div>;
 }

@@ -1,5 +1,10 @@
 # Histórico do Console 2.0
 
+## C7 · Consolidação
+
+- Incorporadas as correções da revisão independente para estado global, foco, falha de módulo, intervalo UTC e proteção do diff.
+- Verificados os contratos com API e PostgreSQL reais em contêiner offline e documentada a medição do frontend.
+
 ## C6 · Administração
 
 - Adicionados assistente de configuração em rascunho, relatório paginado de CDR e preferências.
