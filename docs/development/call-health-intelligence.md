@@ -1044,4 +1044,19 @@ A prova de 15/12/2026 usou o lote `~/luminor-lab/packages/p7-journal-maintenance
 | CDR, 53 bytes | `9c1398fbc9d3682724bbac6a905e9e9635124f8ac3832278e72a9dd5f9ede4c8` |
 | Routing Trace, 28 bytes | `1fe3d5675fb89e076f45f9758994280e32976498e7077b0e9f73fc20621045a1` |
 
-A revisão independente identificou a corrida de reinício do spool e o predecessor ampliado entre a preparação e a retomada. O ensaio local mostrou que a OpenSIPS fecha o descritor herdado. A correção mantém o lock no supervisor, e a prova na Lightsail validou a exclusão. A sintaxe Bash e 78 regressões Python passaram em Debian offline. A cobertura se aplica a QG1, QG2, QG4, QG5, QG6, QG8, QG9 e QG10 do utilitário e do pacote. O ensaio usou dados de teste, cursores controlados e um estado systemd simulado dentro do namespace. A sequência instalada com systemd, spool real, PostgreSQL e chamadas com áudio segue pendente para QG3 e integração operacional. O QG7 de carga sustentada permanece aberto. [Procedimento](../installation/sip-ladder.md#manutenção-coordenada-dos-journals)
+A revisão independente identificou a corrida de reinício do spool e o predecessor ampliado entre a preparação e a retomada. O ensaio local mostrou que a OpenSIPS fecha o descritor herdado. A correção mantém o lock no supervisor, e a prova na Lightsail validou a exclusão. A sintaxe Bash e 78 regressões Python passaram em Debian offline. A cobertura se aplica a QG1, QG2, QG4, QG5, QG6, QG8, QG9 e QG10 do utilitário e do pacote. O ensaio usou dados de teste, cursores controlados e um estado systemd simulado dentro do namespace. A sequência com chamadas e serviços reais foi validada na prova abaixo. O QG7 de carga sustentada permanece aberto. [Procedimento](../installation/sip-ladder.md#manutenção-coordenada-dos-journals)
+
+### Prova com chamadas e systemd
+
+Em Debian 13 local sob QEMU, kernel 6.12.118, PostgreSQL 17 e guest sem NIC, o pacote candidato executou com systemd PID 1, OpenSIPS 3.6.10, RTPengine em userspace e o spool do checkpoint 4d839ca. O spool conectou por socket Unix com autenticação peer. Um disco ext4 serviu aos dois journals e outro ao arquivo. Com o gravador ativo, a manutenção recusou a trava ocupada. Com o spool ativo, a chamada CLI recusou a trava de estado e o guard de unidades confirmou que o spool precisava parar.
+
+A primeira chamada teve 200 pacotes PCMA por ponta, sem duplicatas ou amostras ausentes. Os tons de 440 Hz e 880 Hz passaram em 20 de 20 janelas por sentido. Após BYE e zero sessões NG, o PostgreSQL tinha uma sessão, cinco marcos CDR e uma tentativa. O comando rotacionou os dois journals com as unidades paradas e recusou arquivar enquanto os cursores apontavam aos predecessores. Depois da retomada, uma segunda chamada repetiu o resultado de áudio e limpeza NG. O banco passou a duas sessões, dez marcos e duas tentativas. O spool real avançou ambos os cursores, e os recibos foram verificados em duas invocações por fluxo. Uma última retomada preservou as contagens.
+
+| Evidência | SHA-256 |
+| --- | --- |
+| Console serial da VM | `5968faf6f172eb1979c3b2bc54a6fe33147134f9eaa9bef49ea6aed444281158` |
+| Roteiro executado no guest | `cfbf98c027469c5eed03c398a85d17a0c33e7f1cb8cbfcc596d3a64e48e047c9` |
+| CDR arquivado, 1.146 bytes | `8dff9e3b5940b694865c189a82465f928b785a79771cce75541847da605ddf4a` |
+| Routing Trace arquivado, 187 bytes | `b2c7ca8762ea89e4b38d4c0b090d0acb8079214ee75d589d68d93db1c70de5ae` |
+
+As evidências e o lançador estão em `.worktrees/p7-journal-maintenance/` no checkout de trabalho. A prova cobre QG3 e a integração funcional da operação coordenada em QEMU. A atualização do Alpha persistente na Lightsail e a campanha QG7 permanecem pendentes.
