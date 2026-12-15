@@ -49,7 +49,16 @@ func ReadStatistics(ctx context.Context) (Statistics, error) {
 // ReadStatisticsSample exposes the existing bounded response for read-only diagnostics.
 // A valid response remains available when its legacy aggregate cannot be decoded.
 func ReadStatisticsSample(ctx context.Context) (Statistics, json.RawMessage, error) {
-	reply, err := request(ctx, "statistics", "ok", 0)
+	return readStatisticsAt(ctx, controlAddress)
+}
+
+// ReadStatisticsLoopback samples a locally verified RTPengine NG endpoint.
+func ReadStatisticsLoopback(ctx context.Context, port uint16) (Statistics, json.RawMessage, error) {
+	return readStatisticsAt(ctx, fmt.Sprintf("127.0.0.1:%d", port))
+}
+
+func readStatisticsAt(ctx context.Context, address string) (Statistics, json.RawMessage, error) {
+	reply, err := requestAt(ctx, address, "statistics", "ok", 0)
 	if err != nil {
 		return Statistics{}, nil, err
 	}

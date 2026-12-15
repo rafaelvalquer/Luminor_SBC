@@ -226,14 +226,22 @@ if Path("/opt/luminor-cli-vm/private").is_dir():
     def instances():
         return {entry["engine"]: entry for entry in cli("media", "codecs")["instances"]}
     expected = {"standard", "luminor_optimized"}
+    def local_rc2():
+        return {entry["instance"]["engine"]: entry for entry in cli("media", "status", "--rc2")["media"]["rc2_observations"]}
+    assert "rc2_observations" not in cli("media", "status")["media"]
     before = instances()
     assert set(before) == expected
+    assert all(entry["statistics"]["sessions"] == 0 for entry in local_rc2().values())
     assert all(item["status"] == "ready" and item["startup_verified"] and item["version"] == "1.0.0-rc.2" for item in before.values()), before
     for unit, engine in [(reference, "standard"), (optimized, "luminor_optimized")]:
         systemctl("stop", unit)
         observed = instances()
         assert observed[engine]["status"] == "not_running", observed
         other = (expected - {engine}).pop()
+        sampled = local_rc2()
+        assert sampled[engine]["instance"]["status"] == "not_running", sampled
+        assert sampled[engine]["statistics"] is None and sampled[engine]["runtime"] is None
+        assert sampled[other]["statistics"]["sessions"] == 0
         assert observed[other]["status"] == "ready" and observed[other]["startup_verified"], observed
         systemctl("start", unit)
         assert all(item["status"] == "ready" for item in instances().values())
@@ -245,6 +253,13 @@ PY
     fi
     if [ -f "$lab/verify-g729" ]; then
         "$lab/verify-vm-call.sh" "$lab/sip" userspace g729
+        if [ -d "$lab/private" ]; then
+            tones=$(mktemp -d)
+            cc -Wall -Wextra -O2 "$lab/sip/make-g729-tone.c" -o "$tones/make-g729-tone" -lbcg729 -lm
+            "$tones/make-g729-tone" >"$tones/reference.g729"
+            ffmpeg -v error -f lavfi -i 'sine=frequency=440:sample_rate=8000:duration=4' -ac 1 -f alaw "$tones/reference.alaw"
+            python3 "$lab/verify-vm-rc2-metrics.py" "$ctl" "$tones"
+        fi
     fi
 
     systemctl stop getty@tty3.service 2>/dev/null || :
@@ -317,6 +332,7 @@ for feature in "${4-}" "${5-}"; do
             install -D -m 0644 "$repo/lab/sipp/make-g729-tone.c" "$root/opt/luminor-cli-vm/sip/make-g729-tone.c"
             install -m 0644 "$repo/lab/sipp/p0-uas-g729.xml" "$root/opt/luminor-cli-vm/sip/"
             install -m 0644 "$docs/verify-vm-transcode.py" "$root/opt/luminor-cli-vm/sip/"
+            install -m 0644 "$docs/verify-vm-rc2-metrics.py" "$root/opt/luminor-cli-vm/"
             touch "$root/opt/luminor-cli-vm/verify-g729"
             ;;
         '') ;;

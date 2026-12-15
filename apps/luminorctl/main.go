@@ -65,7 +65,9 @@ func runContext(parent context.Context, args []string, out, errOut io.Writer) in
 	}
 	if flags.NArg() == 3 && wantsHelp(flags.Arg(2)) {
 		switch flags.Arg(0) + " " + flags.Arg(1) {
-		case "sip status", "media status", "media sessions":
+		case "media status":
+			return mediaStatusCommand(ctx, []string{"-h"}, out, errOut, *jsonOutput)
+		case "sip status", "media sessions":
 			fmt.Fprintf(errOut, "Uso: luminorctl [--json] %s %s\n", flags.Arg(0), flags.Arg(1))
 			return 0
 		}
@@ -90,6 +92,9 @@ func runContext(parent context.Context, args []string, out, errOut io.Writer) in
 	if code, handled := telephonyCommand(ctx, flags.Args(), out, errOut, *jsonOutput); handled {
 		return code
 	}
+	if flags.Arg(0) == "media" && flags.Arg(1) == "status" {
+		return mediaStatusCommand(ctx, flags.Args()[2:], out, errOut, *jsonOutput)
+	}
 	switch strings.Join(flags.Args(), " ") {
 	case "version":
 		if *jsonOutput {
@@ -102,13 +107,12 @@ func runContext(parent context.Context, args []string, out, errOut io.Writer) in
 		}
 		return 0
 	case "status":
-		return showStatus(ctx, out, errOut, *jsonOutput, false, system.SignalingUnit, system.MediaUnit)
+		return showStatus(ctx, out, errOut, *jsonOutput, false, false, system.SignalingUnit, system.MediaUnit)
 	case "health":
-		return showStatus(ctx, out, errOut, *jsonOutput, true, system.SignalingUnit, system.MediaUnit)
+		return showStatus(ctx, out, errOut, *jsonOutput, true, false, system.SignalingUnit, system.MediaUnit)
 	case "sip status":
-		return showStatus(ctx, out, errOut, *jsonOutput, false, system.SignalingUnit)
-	case "media status":
-		return showStatus(ctx, out, errOut, *jsonOutput, true, system.MediaUnit)
+		return showStatus(ctx, out, errOut, *jsonOutput, false, false, system.SignalingUnit)
+
 	case "media sessions":
 		sessions, err := media.List(ctx)
 		if err != nil {
@@ -136,7 +140,7 @@ func runContext(parent context.Context, args []string, out, errOut io.Writer) in
 	}
 }
 
-func showStatus(ctx context.Context, out, errOut io.Writer, asJSON, health bool, units ...string) int {
+func showStatus(ctx context.Context, out, errOut io.Writer, asJSON, health, rc2 bool, units ...string) int {
 	report, ok := system.Inspect(ctx, health, units...)
 	probe, stop := context.WithTimeout(ctx, 300*time.Millisecond)
 	snapshot, _ := cachedHealth(probe)
@@ -154,6 +158,9 @@ func showStatus(ctx context.Context, out, errOut io.Writer, asJSON, health bool,
 			instances := readTranscoding(limit)
 			cancel()
 			view.Media = mediaStatus(ctx, instances.Instances)
+			if rc2 {
+				view.Media.RC2 = readRC2Media(ctx)
+			}
 		}
 	} else {
 		view.Services = inspectServices(ctx, services[2:])
@@ -205,6 +212,7 @@ func showStatus(ctx context.Context, out, errOut io.Writer, asJSON, health bool,
 			for _, item := range view.Media.Instances {
 				fmt.Fprintf(out, "%q: %q\n", item.Engine, item.Status)
 			}
+			renderRC2Media(out, view.Media.RC2)
 		}
 	}
 	if !asJSON && len(units) == 1 {

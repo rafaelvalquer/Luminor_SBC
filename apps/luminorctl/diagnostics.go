@@ -176,6 +176,7 @@ type mediaStatusDetail struct {
 	Runtime    *mediaRuntime                `json:"runtime"`
 	Instances  []system.TranscodingInstance `json:"transcoding_instances"`
 	Statistics *media.Statistics            `json:"statistics"`
+	RC2        []rc2MediaObservation        `json:"rc2_observations,omitempty"`
 }
 type statusReport struct {
 	Services []checkResult      `json:"services,omitempty"`

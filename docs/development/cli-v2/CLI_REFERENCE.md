@@ -10,7 +10,7 @@ Use `luminorctl --help` ou `luminorctl <comando> --help`. Coloque `--json` antes
 | `sip status` | Unidade OpenSIPS, uptime do processo principal, avaliação funcional do agente, contadores opcionais e sockets das portas SIP convencionais |
 | `sip trunks --revision ID` | Perfil da revisão selecionada, com `config:read`. Disponibilidade e utilização em tempo real ficam nulas |
 | `sip sessions` | Código 1 e dependência explícita de inventário de diálogos ativos |
-| `media status` | Unidade RTPengine, NG, agregados disponíveis, modo observado, interfaces, pools de portas, cadeias de conversão observadas e instâncias RC.2 |
+| `media status [--rc2]` | RTPengine primário, modo, interfaces, pools, cadeias e inventário RC.2. A opção `--rc2` inclui as estatísticas NG verificadas de cada instância no namespace local |
 | `media codecs [--session CALL-ID] [--revision ID]` | Bibliotecas verificadas e capacidades do binário Debian local. `--session` amostra o codec predominante por perna NG. Com `--revision` e `config:read`, inclui as preferências e a lista permitida por perfil |
 | `media sessions` | Listagem NG de até 64 entradas e sinalização do limite. A quantidade listada pode ser parcial |
 | `routing test --revision ID --inbound TRUNK --destination NÚMERO` | Simulador legado com `config:read`. Use `--source NÚMERO` para V2, `--at RFC3339` e `--call-id ID` quando necessário |
