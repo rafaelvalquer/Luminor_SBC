@@ -40,8 +40,8 @@ func TestAssessActiveOpenSIPSConfig(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			var paths []string
 			responses := []string{tc.first, tc.revision, tc.last}
-			var trusted []byte
-			state, _, _ := assessActiveConfig(path, func(artifact []byte) { trusted = artifact }, func(path string, into any) error {
+			var inspection configInspection
+			state, _, _ := assessActiveConfig(path, &inspection, func(path string, into any) error {
 				index := len(paths)
 				paths = append(paths, path)
 				if index >= len(responses) || responses[index] == "" {
@@ -49,8 +49,14 @@ func TestAssessActiveOpenSIPSConfig(t *testing.T) {
 				}
 				return json.Unmarshal([]byte(responses[index]), into)
 			})
-			if (state == "PASS") != (string(trusted) == "abc") {
-				t.Fatalf("diagnosis=%s, verified artifact=%t", state, len(trusted) != 0)
+			if (state == "PASS") != (string(inspection.artifact) == "abc") {
+				t.Fatalf("diagnosis=%s, verified artifact=%t", state, len(inspection.artifact) != 0)
+			}
+			if tc.name == "publication started" && (inspection.deployments == nil || inspection.deployments.Latest.Status != "applying") {
+				t.Fatal("queue did not use the latest valid observation")
+			}
+			if tc.name == "unconfirmed state" && inspection.deployments != nil {
+				t.Fatal("queue retained an observation after failed confirmation")
 			}
 			if state != tc.want || !slices.Equal(paths, tc.paths) {
 				t.Fatalf("diagnosis=%s, requests=%v", state, paths)

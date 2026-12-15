@@ -6,7 +6,7 @@ Use `luminorctl --help` ou `luminorctl <comando> --help`. Coloque `--json` antes
 | --- | --- |
 | `version` | Versão do binário |
 | `status`, `health` | Estado local das unidades e Health Intelligence. Health inclui ping NG e preserva o resultado dos checks P3 |
-| `doctor [--token-file ARQUIVO] [--media-config ARQUIVO] [--postgres-database BANCO] [--cdr-token-file ARQUIVO]` | Diagnóstico local com verificações opcionais da revisão e dos certificados OpenSIPS, dos endereços declarados no RTPengine, do PostgreSQL e da fila CDR |
+| `doctor [--token-file ARQUIVO] [--media-config ARQUIVO] [--postgres-database BANCO] [--cdr-token-file ARQUIVO]` | Diagnóstico local com verificações opcionais da revisão e dos certificados OpenSIPS, da fila de implantação, dos endereços declarados no RTPengine, do PostgreSQL e da fila CDR |
 | `sip status` | Unidade OpenSIPS, uptime do processo principal, avaliação funcional do agente, contadores opcionais e sockets das portas SIP convencionais |
 | `sip trunks --revision ID` | Perfil da revisão selecionada, com `config:read`. Disponibilidade e utilização em tempo real ficam nulas |
 | `sip sessions` | Código 1 e dependência explícita de inventário de diálogos ativos |

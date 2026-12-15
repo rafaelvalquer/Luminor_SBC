@@ -172,9 +172,9 @@ def deployment(id):
 def active():
     return cli("config", "deployment", admin_token, "--current")["active"]
 
-def execute_deployment(expected):
+def execute_deployment(expected, *args):
     environment = dict(os.environ, CREDENTIALS_DIRECTORY=str(work))
-    run = subprocess.run([binaries / "luminor-config-deploy"], env=environment, text=True, capture_output=True, timeout=40)
+    run = subprocess.run([binaries / "luminor-config-deploy", *args], env=environment, text=True, capture_output=True, timeout=40)
     assert run.returncode == expected, (run.returncode, run.stderr)
     return run.stderr
 
@@ -271,9 +271,28 @@ def doctor_integrity(token_path=None, check_id="opensips-config-integrity"):
 
 active_file = Path("/etc/luminor/sbc/opensips.cfg")
 tls_check = "opensips-config-tls-certificates"
+queue_check = "config-deployment-queue"
+
+def verify_queue(expected, operation=None, occupied=False, active_deployment=None):
+    check = doctor_integrity(operator_token, queue_check)
+    assert check["result"] == expected, check
+    state = check["evidence"]
+    assert state["slot_occupied"] == occupied and state.get("active_deployment_id") == active_deployment, check
+    if operation is None:
+        assert state["latest"] is None, check
+        return
+    latest = state["latest"]
+    assert (latest["deployment_id"], latest["revision_id"], latest["operation"], latest["status"]) == (
+        operation["id"], operation["revision_id"], operation["operation"], operation["status"]), check
+    assert latest["requested_at"] == operation["requested_at"], check
+    assert latest.get("finished_at") == operation.get("finished_at"), check
 if mode == "--executor":
     assert doctor_integrity() is None
     assert doctor_integrity(check_id=tls_check) is None
+    assert doctor_integrity(check_id=queue_check) is None
+    verify_queue("PASS")
+    denied = doctor_integrity(str(invalid), queue_check)
+    assert denied["result"] == "UNKNOWN" and denied["evidence"] is None, denied
     assert doctor_integrity(operator_token, tls_check)["result"] == "SKIPPED"
     assert doctor_integrity(str(invalid), tls_check)["result"] == "UNKNOWN"
     assert doctor_integrity(operator_token)["result"] == "SKIPPED"
@@ -282,8 +301,12 @@ if mode == "--executor":
     original = active_file.read_bytes()
     unconfirmed = cli("config", "apply", admin_token, "--expected-active", "0", revision)
     assert unconfirmed["status"] == "pending" and not unconfirmed["restart_authorized"]
+    verify_queue("WARN", unconfirmed, occupied=True)
+    cli("config", "apply", admin_token, "--expected-active", "0", "--restart", revision, expected=1, http_code=409)
     assert "explicit restart authorization" in execute_deployment(1)
-    assert deployment(unconfirmed["id"])["status"] == "failed"
+    failed = deployment(unconfirmed["id"])
+    assert failed["status"] == "failed"
+    verify_queue("FAIL", failed)
     assert active() is None and active_file.read_bytes() == original
     inconsistent = json.loads(json.dumps(profile))
     inconsistent["routes"][0]["outbound"] = "missing_trunk"
@@ -353,6 +376,26 @@ if mode == "--executor":
     assert doctor_integrity(operator_token)["result"] == "PASS"
     print("PASS 10.5: Doctor conferiu revisão aplicada, recusou sessão inválida e detectou divergência no arquivo ativo")
     assert doctor_integrity(operator_token, tls_check)["result"] == "SKIPPED"
+    verify_queue("PASS", deployment(restored["id"]), active_deployment=restored["id"])
+    recovery = cli("config", "apply", admin_token, "--expected-active", str(restored["id"]), "--restart", next_revision)
+    backup = active_file.with_name(active_file.name + ".before-" + str(recovery["id"]))
+    backup.write_bytes(verified)
+    try:
+        active_file.write_bytes(verified + b"\n# fixture recovery drift\n")
+        assert "differs from the last applied revision" in execute_deployment(1)
+        unresolved = deployment(recovery["id"])
+        assert unresolved["status"] == "recovery_required", unresolved
+        verify_queue("FAIL", unresolved, occupied=True, active_deployment=restored["id"])
+        cli("config", "apply", admin_token, "--expected-active", str(restored["id"]), "--restart",
+            next_revision, expected=1, http_code=409)
+    finally:
+        active_file.write_bytes(verified)
+    execute_deployment(0, "recover", str(recovery["id"]))
+    recovered = deployment(recovery["id"])
+    assert recovered["status"] == "failed" and active()["id"] == restored["id"]
+    assert active_file.read_bytes() == verified
+    verify_queue("WARN", recovered, active_deployment=restored["id"])
+    print("PASS fila de implantação: slot livre, pendência, falha, rollback e recuperação real pelo executor", flush=True)
     print("PASS 22–26: perfil inconsistente recusado, reinício sem confirmação recusado pelo executor, duas publicações e rollback validados por hash")
 if mode == "--executor" and Path("/etc/luminor-cli-vm-tls").is_file():
     def openssl(*args):

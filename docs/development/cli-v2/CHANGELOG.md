@@ -22,3 +22,4 @@
 - Doctor com `--postgres-database` verifica uma consulta SQL local em sessão somente leitura.
 - Doctor com `--token-file` mostra a validade dos certificados TLS de servidor declarados na revisão OpenSIPS conferida.
 - Doctor com `--cdr-token-file` mostra ocupação e limites da fila do CDR Spool, com estado de saturação e sinal opcional de replay do journal.
+- Doctor com `--token-file` distingue a última solicitação de implantação da revisão aplicada e informa o estado do slot administrativo.

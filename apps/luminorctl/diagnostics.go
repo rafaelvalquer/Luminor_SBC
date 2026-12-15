@@ -390,16 +390,23 @@ func showDoctor(ctx context.Context, out io.Writer, asJSON bool, tokenFile, medi
 		})
 	}
 	if tokenFile != "" {
-		var verifiedConfig []byte
+		var inspection configInspection
 		integrity := measure(ctx, "opensips-config-integrity", "OpenSIPS", "configuração", "Consultar config deployment --current e conferir o arquivo ativo com o artefato da revisão.", func(ctx context.Context) (string, any, string) {
-			return probeActiveConfig(ctx, tokenFile, func(artifact []byte) { verifiedConfig = artifact })
+			return probeActiveConfig(ctx, tokenFile, &inspection)
 		})
 		report.record(integrity)
+		state, evidence, reason := assessDeploymentQueue(inspection.deployments)
+		report.record(checkResult{
+			ID: "config-deployment-queue", Component: "Management API", Category: "configuração",
+			Result: state, Evidence: evidence, Reason: reason,
+			ObservedAt: integrity.ObservedAt, DurationMS: integrity.DurationMS,
+			Resolution: "Consultar config deployment --current e o journal do executor para acompanhar a solicitação.",
+		})
 		report.check(ctx, "opensips-config-tls-certificates", "OpenSIPS", "configuração", "Conferir a revisão aplicada e os períodos dos certificados públicos declarados.", func(ctx context.Context) (string, any, string) {
 			if integrity.Result == "SKIPPED" {
 				return "SKIPPED", nil, "Nenhuma revisão aplicada registrada"
 			}
-			return assessConfiguredCertificates(ctx, verifiedConfig, time.Now())
+			return assessConfiguredCertificates(ctx, inspection.artifact, time.Now())
 		})
 	}
 	if asJSON {

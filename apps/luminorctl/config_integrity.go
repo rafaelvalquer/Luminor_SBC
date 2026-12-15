@@ -58,12 +58,17 @@ func observedConfigGeneration(state configuration.DeploymentState) (configGenera
 	return generation, generation.DeploymentID == 0 || generation.LatestID != 0
 }
 
-func probeActiveConfig(ctx context.Context, tokenFile string, onVerified func([]byte)) (string, any, string) {
+type configInspection struct {
+	deployments *configuration.DeploymentState
+	artifact    []byte
+}
+
+func probeActiveConfig(ctx context.Context, tokenFile string, inspection *configInspection) (string, any, string) {
 	token, err := readAccessToken(tokenFile)
 	if err != nil {
 		return "UNKNOWN", nil, "Arquivo de sessão inseguro, inválido ou indisponível"
 	}
-	return assessActiveConfig(activeOpenSIPSConfig, onVerified, func(path string, result any) error {
+	return assessActiveConfig(activeOpenSIPSConfig, inspection, func(path string, result any) error {
 		status, err := configurationRequest(ctx, token, http.MethodGet, path, nil, result)
 		if err == nil && status != http.StatusOK {
 			err = errors.New("resposta administrativa inesperada")
@@ -72,7 +77,7 @@ func probeActiveConfig(ctx context.Context, tokenFile string, onVerified func([]
 	})
 }
 
-func readConfigGeneration(get func(string, any) error) (configGeneration, bool) {
+func readConfigGeneration(get func(string, any) error) (configGeneration, *configuration.DeploymentState) {
 	var body struct {
 		Active json.RawMessage `json:"active"`
 		Latest json.RawMessage `json:"latest"`
@@ -81,14 +86,19 @@ func readConfigGeneration(get func(string, any) error) (configGeneration, bool) 
 	if err := get("deployments", &body); err != nil ||
 		json.Unmarshal(body.Active, &state.Active) != nil ||
 		json.Unmarshal(body.Latest, &state.Latest) != nil {
-		return configGeneration{}, false
+		return configGeneration{}, nil
 	}
-	return observedConfigGeneration(state)
+	generation, valid := observedConfigGeneration(state)
+	if !valid {
+		return configGeneration{}, nil
+	}
+	return generation, &state
 }
 
-func assessActiveConfig(path string, onVerified func([]byte), get func(string, any) error) (string, any, string) {
-	generation, valid := readConfigGeneration(get)
-	if !valid {
+func assessActiveConfig(path string, inspection *configInspection, get func(string, any) error) (string, any, string) {
+	generation, state := readConfigGeneration(get)
+	inspection.deployments = state
+	if state == nil {
 		return "UNKNOWN", nil, "Estado administrativo indisponível, inconsistente ou sem permissão config:read"
 	}
 	switch generation.LatestStatus {
@@ -120,8 +130,9 @@ func assessActiveConfig(path string, onVerified func([]byte), get func(string, a
 		return "UNKNOWN", generation, "Arquivo ativo inacessível, inseguro ou alterado durante a leitura"
 	}
 
-	current, valid := readConfigGeneration(get)
-	if !valid {
+	current, state := readConfigGeneration(get)
+	inspection.deployments = state
+	if state == nil {
 		return "UNKNOWN", generation, "Geração administrativa não pôde ser reconfirmada"
 	}
 	if current != generation {
@@ -131,9 +142,7 @@ func assessActiveConfig(path string, onVerified func([]byte), get func(string, a
 	if !bytes.Equal(observed[:], expected) {
 		return "FAIL", generation, "Bytes do arquivo ativo divergem do artefato da revisão aplicada"
 	}
-	if onVerified != nil {
-		onVerified(artifact)
-	}
+	inspection.artifact = artifact
 	return "PASS", generation, "Arquivo ativo corresponde ao artefato da revisão aplicada"
 }
 
