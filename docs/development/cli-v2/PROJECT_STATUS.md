@@ -13,3 +13,5 @@ Escopo A, engenharia convencional, com controles B para sessões, coleta, permis
 - L4. Consolida revisão ativa e verificações defensivas de rede. Testes e vet da CLI passaram em Linux amd64 com Go 1.26.12.
 
 - L5. Entrega journal por metadados e pacote de suporte protegido. Testes e vet da CLI passaram em Linux amd64 com Go 1.26.12.
+
+- L6. Entrega welcome de terminal e regressões determinísticas. Testes e vet da CLI passaram em Linux amd64 com Go 1.26.12.

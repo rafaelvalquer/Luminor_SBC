@@ -10,3 +10,4 @@
 | L3 | go test e go vet da CLI, Go 1.26.12 linux/amd64 | PASS |
 | L4 | go test e go vet da CLI, Go 1.26.12 linux/amd64 | PASS |
 | L5 | go test e go vet da CLI, Go 1.26.12 linux/amd64 | PASS |
+| L6 | go test e go vet da CLI, Go 1.26.12 linux/amd64 | PASS |

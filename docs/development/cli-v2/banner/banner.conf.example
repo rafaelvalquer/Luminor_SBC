@@ -1,0 +1,9 @@
+# Instalar como /etc/luminor/sbc/banner.conf, root:root 0644.
+# Habilite somente depois de validar o fragmento de perfil e o binário.
+ENABLED=no
+MODE=full
+COLOR=auto
+OPERATIONS=yes
+# NODE=sbc-01
+# ENVIRONMENT=producao
+# MANAGEMENT_IP=192.0.2.10
