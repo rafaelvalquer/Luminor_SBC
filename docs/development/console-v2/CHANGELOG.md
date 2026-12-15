@@ -1,5 +1,10 @@
 # Histórico do Console 2.0
 
+## C3 · Dashboard
+
+- Integradas métricas Linux, SIP, mídia e saúde com indicadores de disponibilidade, idade e escopo da fonte.
+- Criados gráficos de respostas SIP e tendências da aba para amostras de mídia, CPU e memória.
+
 ## C2 · Shell e sessão
 
 - Adicionada navegação responsiva em português com menu recolhível, breadcrumbs e seleção de tema.

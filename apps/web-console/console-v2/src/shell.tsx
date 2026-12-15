@@ -4,6 +4,7 @@ import { useResource } from "../../src/resources";
 import { Breadcrumbs, Button, ThemeControl } from "./design/controls";
 import { DataTable, Panel, ResourceState, Status } from "./design/operations";
 import type { Theme } from "./design/theme";
+import { Dashboard } from "./dashboard/dashboard";
 import { Brand } from "./session";
 
 const pages = {
@@ -24,7 +25,7 @@ function readPage(): Page {
 }
 
 function Summary({ engines }: { engines: ReturnType<typeof useResource<EngineReport>> }) {
-  return <Panel title="Estado das engines">
+  return <>
     {engines === null ? <ResourceState state="loading" /> : "error" in engines ?
       <ResourceState state="unavailable" message={engines.error} /> :
       <DataTable label="Estado de OpenSIPS e RTPengine" rows={engines.data.units} rowKey={(unit) => unit.unit} columns={[
@@ -32,7 +33,7 @@ function Summary({ engines }: { engines: ReturnType<typeof useResource<EngineRep
         { id: "state", label: "Processo", cell: (unit) => unit.active_state ?? "Desconhecido" },
         { id: "sub", label: "Estado reportado", cell: (unit) => unit.sub_state ?? "Desconhecido" },
       ]} />}
-  </Panel>;
+  </>;
 }
 
 export function Shell({ session, expire, signOut, theme, setTheme }: {
@@ -107,7 +108,8 @@ export function Shell({ session, expire, signOut, theme, setTheme }: {
         <h1 ref={heading} tabIndex={-1}>{pages[page].title}</h1>
         {page === "overview" && <Button onClick={() => setRefresh((value) => value + 1)}>Atualizar</Button>}
       </div>
-      {page === "overview" && <Summary engines={engines} />}
+      {page === "overview" && <Dashboard access={access} refresh={refresh} role={session.user.role}
+        engineStatus={<Summary engines={engines} />} />}
       {page === "help" && <Panel title="Operação do console">
         <p>Use Atualizar para consultar novamente o estado das engines. A Management API aplica as permissões da sua conta.</p>
         <p>Sua sessão permanece na memória desta página. Ao recarregar, entre novamente.</p>

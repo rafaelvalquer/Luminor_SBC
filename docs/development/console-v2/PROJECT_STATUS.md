@@ -34,3 +34,9 @@ Checkpoint C1 `95331c2`.
 ## C2 · Shell e sessão
 
 O preview estático abre no login e reutiliza o cliente da Management API. Login com TOTP, credencial recusada, logout, expiração, recarga, 401 e 403 passaram por fixtures no Chromium. A verificação de persistência conferiu localStorage, sessionStorage, IndexedDB e cookies durante a sessão. A navegação por teclado e as larguras de 1366, 1920, 2560, 820 e 390 px passaram. TypeScript, build e dez testes passaram. A C3 integrará as métricas às fontes disponíveis.
+
+Checkpoint C2 `63db339`.
+
+## C3 · Dashboard
+
+Fontes de sistema, saúde, SIP e RTP integradas com suas permissões e o contrato da API. CPU usa a diferença de ticks entre amostras. A contagem RTP exibe limite inferior quando vem de uma listagem truncada. A falha após uma amostra válida preserva o último valor com indicação de desatualização. As séries do navegador ficam limitadas a 12 amostras e a coleta pausa fora da tela ou da aba ativa. Chamadas lógicas e demais agregados sem fonte permanecem indisponíveis. TypeScript, build e 13 testes Chromium passaram. A validação do contrato com backend real segue para consolidação. A C4 começa com dados de configuração disponíveis nas revisões.

@@ -6,7 +6,7 @@
 | C0 | Preview independente | Vite em loopback | `tsc`, build estático em `console-v2/dist` e um smoke Chromium sem requisições à API | PASS |
 | C1 | Temas e design system | Chrome 158, galeria local e preview estático | Quatro casos de tema, persistência visual, teclado e foco, contraste mínimo 4,5:1 nos pares verificados, viewport de 390 px e mensagens SIP textuais com credenciais mascaradas | PASS |
 | C2 | Autenticação e shell | Chrome 158, fixtures da API | Cinco casos novos. Login válido e inválido, TOTP, logout, expiração, 401/403, credenciais em memória, navegação por teclado e cinco viewports | PASS fixtures |
-| C3 | Dashboard | Fixtures e contrato | Dados presentes, ausentes, parciais e desatualizados. Requisições abortadas na navegação | Pendente |
+| C3 | Dashboard | Chrome 158, fixtures JSON e Prometheus | Três casos novos. Mídia distinta de chamadas, CPU de 25% por delta, lacuna de saúde, contagem parcial, falha após amostra, permissões e interrupção ao sair | PASS fixtures |
 | C4 | Configuração | Fixtures e contrato | Rede, revisões, trunks e perfis observáveis, simulador e Routing Manager | Pendente |
 | C5 | Monitoramento | Fixtures e contrato | Cursor, mensagens SIP textuais, sinais de saúde e mídia. Separar cenários sem fonte | Pendente |
 | C6 | Experiência administrativa | Fixtures | Assistente por etapas, campos inválidos, revisão e operações críticas com confirmação | Pendente |
