@@ -23,6 +23,9 @@ test -z "$(ip -6 route show default)"
 work=$(mktemp -d)
 export PATH="/usr/lib/postgresql/17/bin:$PATH"
 cleanup() {
+    if [ -n "${ladder_fixture-}" ]; then
+        systemctl stop luminor-sbc-sip-trace.service || :
+    fi
     if [ -n "${spool_fixture-}" ]; then
         systemctl stop luminor-sbc-cdr-spool.service || :
     fi
@@ -49,6 +52,19 @@ for migration in "$repo"/database/migrations/*.sql; do
         awk '/^-- \+goose Down/ {exit} {print}' "$migration" | psql -1 -Xq -v ON_ERROR_STOP=1 -f -
     fi
 done
+if [ "$mode" = --executor ] && [ -f /etc/luminor-cli-vm-ladder ]; then
+    printf 'host=/var/run/postgresql dbname=luminor_cli user=root sslmode=disable\n' >"$work/ladder-dsn"
+    psql -Xq -v ON_ERROR_STOP=1 <<'SQL'
+GRANT USAGE ON SCHEMA luminor TO root;
+GRANT SELECT, INSERT, UPDATE (first_us, last_us, partial), DELETE ON luminor.sip_trace TO root;
+GRANT SELECT, INSERT, UPDATE (expired_us), DELETE ON luminor.sip_trace_expired TO root;
+GRANT SELECT, INSERT ON luminor.sip_trace_message TO root;
+GRANT USAGE ON SEQUENCE luminor.sip_trace_message_id_seq TO root;
+SQL
+    systemd-run --quiet --unit=luminor-sbc-sip-trace --property=Type=exec "$bin/luminor-sip-trace-collector" \
+        --node fixture-ladder --sip-listeners 192.0.2.20:5060 --listen 127.0.0.1:9060 --queue 1 --db-url-file "$work/ladder-dsn"
+    ladder_fixture=1
+fi
 password=$(od -An -N24 -tx1 /dev/urandom | tr -d ' \n')
 printf '%s\n' "$password" | "$bin/luminor-admin-bootstrap" --username admin
 psql -Xq -v ON_ERROR_STOP=1 -c "INSERT INTO luminor.users (username,password_hash,role_name) SELECT 'fixture-operator',password_hash,'operator' FROM luminor.users WHERE username='admin'"
@@ -455,3 +471,7 @@ post("auth/logout", {}, admin)
 cli("config", "versions", admin_token, expected=1, http_code=401)
 print("PASS API, Node Agent, PostgreSQL, compilador OpenSIPS, autenticação, RBAC, trunks, simulação e fila")
 PY
+
+if [ -n "${ladder_fixture-}" ]; then
+    python3 -B "$repo/docs/development/cli-v2/verify-sip-ladder-counters.py" "$ctl"
+fi
