@@ -1128,3 +1128,30 @@ Execute `python3 -B lab/inspect-observability-profile-benchmark.py DIRETORIO_DE_
 | Série de 16 chamadas/s | `observability-profiles-esddse-20261215-083138/` | `86b3813e7405348f931019d64e961c35959be3a4726ee41e93305061fa5fb008` |
 
 Os diretórios contêm `run-profiles.ps1`, `verified-diagnostic.json`, os relatórios por bloco, as capturas e os arquivos `rtp-gaps.json` das três reprovações. QG7 permanece parcial e a campanha de capacidade ainda exige bancada com gerador independente, ensaio sustentado e os demais componentes de observabilidade do plano.
+
+### Diagnóstico do socket RTP do gerador
+
+O rastreamento detalhado usa `LUMINOR_MIXED_STRACE_IO=1` junto com `LUMINOR_MIXED_STRACE` no gerador isolado. O analisador junta chamadas interrompidas do strace e correlaciona endpoint, inode UDP e janela do diálogo. Na série rastreada a 16 chamadas/s, todas as pernas de ponte anunciaram e emitiram RTP. Os mínimos de recepção PCMA por fluxo nos lados afetados foram de 86, 56 e 76 pacotes nos três blocos. Os 1.440 diálogos SIP concluíram, os 7.200 marcos CDR reconciliaram e o RTPengine terminou com zero sessões. O resultado preserva a reprovação de mídia observada sob ptrace e fica fora do comparativo de desempenho. O rastreamento recuperou `bind` e `connect` nas amostras completas, sem reproduzir o desaparecimento de uma direção.
+
+A sonda opcional `lab/sipp/trace-udp-errors.c` registra erros de `send()` e `connect()` em descritores ainda identificáveis como UDP. Os controles offline confirmaram `EDESTADDRREQ` e `EAFNOSUPPORT`, entregaram 40.000 datagramas com a sonda ativa e preservaram o retorno e o `errno`. A sonda registra metadados, incluindo endpoint e horário, sem conteúdo RTP. O launcher a injeta exclusivamente no processo SIPp descartável, com stderr redirecionado para arquivo regular. Quando o resumo do gerador acompanha os logs, o analisador confere o SHA-256 do PCAP e só associa à chamada erros da sua porta até o BYE. O peer consultado após a falha representa a conexão vigente. Descritores já fechados e falhas fora das duas funções podem ficar fora do registro.
+
+```bash
+cc -O2 -g -fPIC -shared -Wall -Wextra -Werror -Wl,-z,defs \
+  -o /caminho/privado/libsipp-udp-probe.so lab/sipp/trace-udp-errors.c -ldl -pthread
+exec env LD_PRELOAD=/caminho/privado/libsipp-udp-probe.so /caminho/sipp "$@" 2>/caminho/privado/perna.log
+```
+
+Nos três blocos Essential → Diagnostic → Essential com sonda leve, a oferta de 48 chamadas/s entregou 2.880 chamadas, 14.400 marcos, fluxo RTP por chamada e zero sessões residuais. Os quatro processos SIPp foram observados com a biblioteca carregada, e não registraram erros UDP nessa rodada. A primeira série instrumentada fica registrada como controle do diagnóstico.
+
+A série espelhada com SIPp 3.7.7 original, a 48 chamadas/s por 20 segundos por classe, terminou com 5.760 chamadas SIP, 28.800 marcos CDR, 3.840 tentativas e 19.200 mensagens Ladder. Todos os blocos tiveram zero sessões RTPengine residuais. Reprovaram o primeiro bloco Standard e o segundo Diagnostic. Houve três chamadas PCMA com RTP em um único sentido. O primeiro ICMP de porta indisponível por diálogo surgiu de 49 a 51 ms após o ACK. Os dois sentidos aparecem no conjunto das falhas. O verificador em modo estrito rejeitou a série, e a negativa de captura divergente recusou logs de outro bloco.
+
+A repetição com sonda em três blocos Standard a 48 chamadas/s entregou outras 2.880 chamadas, 14.400 marcos CDR, 2.880 tentativas, RTP nos dois sentidos e zero sessões residuais ou erros UDP registrados. Os resultados com sonda não reproduziram a falha e não identificam a causa do desaparecimento original. O código do SIPp permite fechamento antecipado após erro de `connect()` ou `send()`, mas esses caminhos ainda não foram vinculados a um diálogo reprovado. QG7 permanece parcial.
+
+| Evidência | Diretório em `.worktrees/routing-qg7/` | SHA-256 |
+| --- | --- | --- |
+| Syscalls completas, amostra Diagnostic | `p7-sipp-udp-syscalls-20261215-084632/` | `5f74820aea1d4f25bcf05dc65822f65553a6d24caa22cbec825b87342702801f` de `d1/socket-events.json` |
+| Três blocos Essential/Diagnostic com sonda | `p7-sipp-udp-light-20261215-085102/` | `8ab4fe39da2029e0b3e330c182d84dcc8600f9afd0551cc709b762fd27bb62af` de `diagnostic-summary.json` |
+| Série espelhada sem sonda | `observability-profiles-esddse-48cps-20261215-085334/` | `873db290fd45b8e1472d2d50803a23ae4670c6e16a7140cebb7c3ead777dec29` de `verified-diagnostic.json` |
+| Três blocos Standard com sonda | `p7-sipp-udp-light-standard-20261215-085812/` | `ed25d21dfc7071aeed95c9553052999d7fc1b5c5f74edb5c3ed9261f55172b85` de `diagnostic-summary.json` |
+
+A biblioteca recompilada nos controles offline tem SHA-256 `7b36ba79039f1cefb18f356a1d4dbf56112cba58f855f4b737ff7b95d3d1fbac`, igual ao binário das duas séries com sonda. O código C e o correlacionador passaram por revisão independente. As 94 regressões Python, a sintaxe Bash e os controles C passaram.

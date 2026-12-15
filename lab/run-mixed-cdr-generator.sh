@@ -98,8 +98,11 @@ case "$trace_scenario" in
 esac
 if [[ -n ${LUMINOR_MIXED_STRACE:-} ]]; then
     [[ $LUMINOR_MIXED_STRACE == /* && -x $LUMINOR_MIXED_STRACE ]]
-    trace_options=("$LUMINOR_MIXED_STRACE" -D -ff -ttt -yy -s 0
-                   -e trace=socket,bind,getsockname,connect,close,shutdown)
+    trace_calls=socket,bind,getsockname,connect,close,shutdown
+    if [[ ${LUMINOR_MIXED_STRACE_IO:-0} == 1 ]]; then
+        trace_calls+=,sendto,recvfrom,sendmsg,recvmsg
+    fi
+    trace_options=("$LUMINOR_MIXED_STRACE" -D -ff -ttt -yy -s 0 -e "trace=$trace_calls")
 fi
 start_leg() {
     local scenario=$1 leg=$2 address=$3 port=$4

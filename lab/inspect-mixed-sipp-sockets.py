@@ -13,41 +13,90 @@ ENDPOINT_LEGS = {
     "192.168.57.11": ("transcode", "uac"),
     "192.168.57.31": ("transcode", "uas"),
 }
-TRACE = re.compile(r"^(\d+\.\d+)\s+(socket|bind|getsockname|connect|close|shutdown)\((.*)\)\s+=\s+(.+)$")
+OPERATIONS = r"socket|bind|getsockname|connect|close|shutdown|sendto|recvfrom|sendmsg|recvmsg"
+TRACE = re.compile(rf"^(\d+\.\d+)\s+({OPERATIONS})\((.*)\)\s+=\s+(.+)$")
+UNFINISHED = re.compile(rf"^(\d+\.\d+)\s+({OPERATIONS})\(.*<unfinished \.\.\.>\s*$")
+RESUMED = re.compile(rf"^\d+\.\d+\s+<\.\.\. ({OPERATIONS}) resumed>(.*)$")
 SOCKADDR = re.compile(r'sin_port=htons\((\d+)\), sin_addr=inet_addr\("([^"]+)"\)')
 FD_INODE = re.compile(r"\d+<UDP:\[(\d+)\]>")
+
+
+PROBE_ERROR = re.compile(
+    r"SIPP_UDP_ERROR epoch=(?P<epoch>\d+\.\d+) pid=(?P<pid>\d+) tid=(?P<tid>\d+) "
+    r"op=(?P<operation>send|connect) fd=(?P<fd>-?\d+) errno=(?P<errno>\d+) "
+    r"local=(?P<local>\S+) peer=(?P<peer>\S+)"
+)
+
+
+def gap_window(gap):
+    # Binding precedes the SDP datagram; allow for scheduler delay before it reaches the capture.
+    return Decimal(gap["sdp_epoch"]) - 5, Decimal(gap.get("bye-200_epoch", gap["sdp_epoch"])) + 1
+
+
+def probe_errors(path, gap):
+    if not path.is_file():
+        return []
+    begin, _ = gap_window(gap)
+    end = Decimal(gap.get("bye_epoch", gap.get("bye-200_epoch", gap["sdp_epoch"])))
+    address = f'{gap["endpoint"]}:{gap["port"]}'
+    errors = []
+    with path.open() as log:
+        for line in log:
+            if not line.startswith("SIPP_UDP_ERROR "):
+                continue
+            match = PROBE_ERROR.fullmatch(line.rstrip())
+            if not match:
+                raise ValueError(f"invalid UDP probe event in {path}")
+            event = match.groupdict()
+            if event["local"] == address and begin <= Decimal(event["epoch"]) <= end:
+                errors.append(event)
+    return errors
+
+
+def trace_rows(path):
+    pending = None
+    with path.open() as stream:
+        for line_no, line in enumerate(stream, start=1):
+            unfinished = UNFINISHED.match(line)
+            if unfinished:
+                pending = line_no, unfinished[2], line.split("<unfinished ...>", 1)[0].rstrip()
+                continue
+            resumed = RESUMED.match(line)
+            if resumed:
+                if pending is None or pending[1] != resumed[1]:
+                    continue
+                line_no, _, prefix = pending
+                pending = None
+                line = prefix + resumed[2]
+            match = TRACE.match(line)
+            if match:
+                yield line_no, *match.groups()
 
 
 def socket_trace(paths, gap):
     endpoint = gap["endpoint"]
     port = gap["port"]
     annotation = re.compile(rf"<UDP:\[{re.escape(endpoint)}:{port}(?:\]|->)")
-    # Binding precedes the SDP datagram; allow for scheduler delay before it
-    # reaches the capture. Only one call advertises the endpoint/port pair.
-    begin = Decimal(gap["sdp_epoch"]) - 5
-    end = Decimal(gap.get("bye-200_epoch", gap["sdp_epoch"])) + 1
+    begin, end = gap_window(gap)
     rows = []
     inodes = set()
     for path in paths:
-        with path.open() as stream:
-            for line_no, line in enumerate(stream, start=1):
-                match = TRACE.match(line)
-                if not match:
-                    continue
-                epoch, operation, args, result = match.groups()
-                if not begin <= Decimal(epoch) <= end:
-                    continue
-                sockaddr = SOCKADDR.search(args)
-                inode = FD_INODE.search(args)
-                matches_bind = operation == "bind" and sockaddr and (sockaddr[2], int(sockaddr[1])) == (endpoint, port)
-                if matches_bind and inode:
-                    inodes.add(inode[1])
-                rows.append((epoch, operation, args, result, path.name, line_no, matches_bind))
+        for line_no, epoch, operation, args, result in trace_rows(path):
+            if not begin <= Decimal(epoch) <= end:
+                continue
+            sockaddr = SOCKADDR.search(args)
+            inode = FD_INODE.search(args)
+            matches_bind = operation == "bind" and sockaddr and (sockaddr[2], int(sockaddr[1])) == (endpoint, port)
+            if matches_bind and inode and result == "0":
+                inodes.add(inode[1])
+            rows.append((epoch, operation, args, result, path.name, line_no, matches_bind))
 
     events = []
     for epoch, operation, args, result, name, line_no, matches_bind in sorted(rows):
         created = FD_INODE.match(result) if operation == "socket" else None
-        if not (matches_bind or annotation.search(args) or (created and created[1] in inodes)):
+        inode = FD_INODE.match(args)
+        if not (matches_bind or annotation.search(args)
+                or (created and created[1] in inodes) or (inode and inode[1] in inodes)):
             continue
         events.append({"epoch": epoch, "syscall": operation, "args": args, "result": result,
                        "trace": name, "line": line_no})
@@ -60,14 +109,21 @@ def main():
     parser.add_argument("generator", type=Path)
     args = parser.parse_args()
     report = json.loads(args.gaps.read_text())
+    generator_report = args.generator / "summary.json"
+    if generator_report.is_file():
+        reference = json.loads(generator_report.read_text())
+        if reference["pcap_sha256"] != report["pcap_sha256"]:
+            raise ValueError("generator summary and RTP gap analysis name different captures")
 
     def correlate(flows):
         result = []
         for flow in flows:
             scenario, leg = ENDPOINT_LEGS[flow["endpoint"]]
-            paths = sorted((args.generator / scenario).glob(f"socket-trace-{leg}.*"))
+            evidence = args.generator / scenario
+            paths = sorted(evidence.glob(f"socket-trace-{leg}.*"))
             result.append({**flow, "scenario": scenario, "leg": leg,
-                           "trace_files": len(paths), "socket_events": socket_trace(paths, flow)})
+                           "trace_files": len(paths), "socket_events": socket_trace(paths, flow),
+                           "udp_probe_errors": probe_errors(evidence / f"{leg}.log", flow)})
         return result
 
     missing = [gap for gap in report["zero_direction_flows"] if gap["sent_rtp"] == 0]

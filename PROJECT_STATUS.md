@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Diagnóstico do RTP do gerador na P7
+
+A série espelhada a 48 chamadas/s com SIPp 3.7.7 original reconciliou 5.760 chamadas SIP, 28.800 marcos CDR e 19.200 mensagens Ladder. Dois blocos reprovaram a mídia por três chamadas PCMA unidirecionais. Houve ICMP de porta indisponível de 49 a 51 ms após o ACK. Outros seis blocos com sonda de erros UDP completaram 5.760 chamadas sem reproduzir o defeito. A causa interna segue aberta e QG7 permanece parcial. [Diagnóstico, controles e evidências](docs/development/call-health-intelligence.md#diagnóstico-do-socket-rtp-do-gerador)
+
 ## Verificação dos perfis de observabilidade na P7
 
 Os seis blocos em cada oferta de 8 e 16 chamadas/s confirmaram a projeção esperada de Essential, Standard e Diagnostic. No total, foram 3.456 chamadas SIP e 17.280 marcos CDR reconciliados, com zero sessões RTPengine residuais. Três diálogos PCMA unidirecionais reprovaram as duas séries para comparação de desempenho. As capturas apontaram indisponibilidade de porta nos endpoints do gerador durante esses diálogos. O QG7 segue parcial. [Perfis, reprovações e evidências](docs/development/call-health-intelligence.md#perfis-de-observabilidade-na-carga-mista-da-p7)

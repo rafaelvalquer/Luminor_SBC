@@ -1,0 +1,50 @@
+import runpy
+import tempfile
+import unittest
+from pathlib import Path
+
+
+helpers = runpy.run_path(str(Path(__file__).with_name("inspect-mixed-sipp-sockets.py")))
+socket_trace = helpers["socket_trace"]
+probe_errors = helpers["probe_errors"]
+
+
+class SIPpSocketTraceTest(unittest.TestCase):
+    def test_correlates_failed_resumed_send_across_threads(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            signaling = root / "socket-trace-uas.1"
+            worker = root / "socket-trace-uas.2"
+            signaling.write_text(
+                '1000.000001 socket(AF_INET, SOCK_DGRAM, IPPROTO_IP) = 5<UDP:[42]>\n'
+                '1000.000002 bind(5<UDP:[42]>, {sin_port=htons(32000), sin_addr=inet_addr("192.168.57.30")}, 16) = 0\n'
+            )
+            worker.write_text(
+                '1000.015000 sendto(5<UDP:[42]>, ""..., 172, 0, NULL, 0 <unfinished ...>\n'
+                '1000.015005 <... sendto resumed>) = -1 EDESTADDRREQ (Destination address required)\n'
+                '1000.015006 close(5<UDP:[42]>) = 0\n'
+                '1000.015007 close(5<UDP:[43]>) = 0\n'
+            )
+            gap = {"endpoint": "192.168.57.30", "port": 32000, "sdp_epoch": "1000.010000", "bye-200_epoch": "1004"}
+            events = socket_trace([signaling, worker], gap)
+            self.assertEqual([event["syscall"] for event in events], ["socket", "bind", "sendto", "close"])
+            self.assertEqual(events[2]["epoch"], "1000.015000")
+            self.assertIn("EDESTADDRREQ", events[2]["result"])
+
+
+    def test_probe_errors_do_not_mix_other_ports_or_calls(self):
+        with tempfile.TemporaryDirectory() as directory:
+            log = Path(directory) / "uac.log"
+            row = "SIPP_UDP_ERROR epoch={} pid=3 tid=4 op=send fd=5 errno=89 local={} peer=-\n"
+            log.write_text(
+                row.format("1000.02", "192.168.57.10:31000")
+                + row.format("1000.03", "192.168.57.10:31002")
+                + row.format("1004.01", "192.168.57.10:31000")
+            )
+            gap = {"endpoint": "192.168.57.10", "port": 31000, "sdp_epoch": "1000.01", "bye-200_epoch": "1004"}
+            errors = probe_errors(log, gap)
+            self.assertEqual([(event["epoch"], event["errno"]) for event in errors], [("1000.02", "89")])
+
+
+if __name__ == "__main__":
+    unittest.main()
