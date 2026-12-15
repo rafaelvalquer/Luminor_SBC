@@ -19,7 +19,7 @@ Use `luminorctl --help` ou `luminorctl <comando> --help`. Coloque `--json` antes
 | `config apply [--restart] [--expected-active ID] ID` | Solicitação de publicação com `config:deploy` |
 | `config rollback [--restart] [--expected-active ID] ID` | Solicitação de rollback para revisão elegível com `config:deploy` |
 | `config deployment ID` e `config deployment --current` | Consulta de operação ou estado ativo/mais recente com `config:read` |
-| `network check` | Interfaces, endereços, rotas, resolvers, links e listeners de portas conhecidas. Os endereços reportados pelo NG são cruzados com o inventário local. São necessárias as ferramentas locais do iproute2 |
+| `network check [--revision ID --token-file ARQUIVO]` | Interfaces, endereços, rotas, DNS, links e listeners. Os endereços do NG são cruzados com o inventário local. Com `config:read`, a opção compara os sockets especificados na revisão |
 | `security status [--certificate PEM]` | Binding, permissões dos arquivos, inventário de tabelas nftables e período de certificado público opcional |
 | `backup`, `restore`, `upgrade` | Código 1 e dependência de executor operacional homologado |
 | `logs --service NOME [--lines N] [--hours N] [--priority N]` | Eventos do journal local, 1–200 linhas, 1–24 horas e prioridade máxima de 0 a 7 |

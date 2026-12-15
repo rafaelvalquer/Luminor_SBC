@@ -172,6 +172,17 @@ doctor = {row["id"]: row for row in cli("doctor", code=1)["checks"]}
 assert doctor["rtpengine-ng"]["result"] == "UNKNOWN"
 assert doctor["rtpengine-media-runtime"]["result"] == "UNKNOWN"
 assert doctor["rtpengine-media-runtime"]["evidence"] is None
+link = doctor["link-counters"]
+assert link["result"] == "PASS", link
+loopback, = link["evidence"]
+assert loopback["ifname"] == "lo"
+assert loopback["stats64"] == {"rx": {"dropped": 0, "errors": 0}, "tx": {"dropped": 0, "errors": 0}}
+for family in (4, 6):
+    route_check = doctor[f"routes-{family}"]
+    assert route_check["result"] == "PASS", route_check
+    assert route_check["evidence"]["routes_observed"] > 0
+    assert route_check["evidence"]["default_routes_observed"] == 0
+print("PASS 10.3: Doctor observou rotas IPv4/IPv6 e contadores reais no loopback", flush=True)
 print("PASS 10.4: Doctor distinguiu amostra NG indisponível de estatísticas observadas", flush=True)
 assert not ng_ok() and sip_ok()
 Path("/run/luminor-cli-media.env").unlink()

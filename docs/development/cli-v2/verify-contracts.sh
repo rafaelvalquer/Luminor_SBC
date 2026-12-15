@@ -211,6 +211,24 @@ if mode == "--executor":
     restored = cli("config", "rollback", admin_token, "--expected-active", str(changed["id"]), "--restart", revision)
     execute_deployment(0)
     verify_active(restored, revision)
+    report = cli("network", "check", operator_token, "--revision", revision)
+    expected = report["expected_revision"]
+    assert expected["revision_id"] == int(revision)
+    assert {(row["address"], row["port"]) for row in expected["sockets"]} == {
+        ("192.168.56.20", 5060), ("127.0.0.1", 15060)
+    }, expected
+    assert all(row["in_local_inventory"] is True and row["observed_socket"] == "exact"
+               for row in expected["sockets"]), expected
+    alternate = {**profile, "listener": "192.168.56.99"}
+    absent_id = str(post("config/drafts", {"description": "listener divergente", "profile": alternate}, admin)["id"])
+    different = cli("network", "check", operator_token, "--revision", absent_id, expected=1)
+    divergent, = (row for row in different["expected_revision"]["sockets"] if row["port"] == 5060)
+    assert divergent["in_local_inventory"] is False and divergent["observed_socket"] == "absent", divergent
+    assert active()["id"] == restored["id"]
+    refused = cli("network", "check", str(invalid), "--revision", revision, expected=1)
+    assert "expected_revision" not in refused and refused["inventory"] is not None
+    assert "expected_revision" in refused["unavailable"]
+    print("PASS 15: sockets da revisão conferidos, divergência e sessão inválida detectadas")
     matched = doctor_integrity(operator_token)
     assert matched["result"] == "PASS", matched
     assert matched["evidence"]["deployment_id"] == restored["id"]

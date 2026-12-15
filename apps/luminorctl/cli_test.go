@@ -29,7 +29,7 @@ func TestCLIArguments(t *testing.T) {
 	}{
 		{"--help", 0, false}, {"doctor --help", 0, false}, {"media --help", 0, false}, {"config --help", 0, false},
 		{"banner --help", 0, false}, {"routing test --help", 0, false}, {"--json version", 0, true}, {"version", 0, false},
-		{"health extra", 2, false}, {"doctor extra", 2, false}, {"config deployment --current 1", 2, false},
+		{"network check --revision 0", 2, false}, {"health extra", 2, false}, {"doctor extra", 2, false}, {"config deployment --current 1", 2, false},
 		{"config apply nope", 2, false}, {"routing test --revision 0", 2, false}, {"sip trunks", 2, false},
 		{"logs --service unknown", 2, false}, {"--json sip sessions", 1, true}, {"--json restore", 1, true},
 		{"--json upgrade", 1, true}, {"--json backup", 1, true}, {"--json banner --login", 0, false},

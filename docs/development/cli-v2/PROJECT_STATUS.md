@@ -32,3 +32,5 @@ A revisão de `media codecs` passou a mostrar capacidades do binário Debian ins
 A [prova de transcodificação do NG primário](TEST_MATRIX.md#conversão-pcma-e-g729) confirmou PCMA ↔ G.729 em userspace. A CLI apresentou os dois contextos ativos, seus contadores e a liberação após o BYE. A captura confirmou SDP, RTP e áudio nos dois destinos. Clientes Windows nativos e medições em bancada dedicada seguem pendentes.
 
 A [prova RC.2 por instância](TEST_MATRIX.md#contadores-por-instância-rc2) confirmou `media status --rc2` com sessões, contextos e contadores atribuídos à unidade verificada. Standard e Luminor Optimized converteram PCMA ↔ G.729 com payloads idênticos e mantiveram os contadores isolados. Os contratos para workers, quotas, latência e deadlines seguem pendentes.
+
+O [cotejo da rede com a revisão OpenSIPS](TEST_MATRIX.md#cotejo-de-sockets-e-contadores-de-rede) confirmou os dois sockets esperados após rollback e detectou uma revisão divergente sem alterar a operação ativa. O Doctor conferiu rotas e contadores IPv4/IPv6 do namespace. NAT anunciado, validação visual nos clientes Windows nativos e bancada dedicada seguem pendentes.

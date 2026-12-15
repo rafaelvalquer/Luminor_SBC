@@ -17,3 +17,4 @@
 - Media codecs mostra as capacidades do binário Debian local e o codec RTP predominante por sessão solicitada.
 - Media status inclui contextos e contadores acumulados por cadeia de transcodificação do NG primário.
 - Media status com `--rc2` mostra os contadores NG de Standard e Luminor Optimized por geração verificada.
+- Network check compara sockets de uma revisão autorizada. Doctor inclui rotas e contadores de interface.

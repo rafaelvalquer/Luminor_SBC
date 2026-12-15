@@ -48,6 +48,7 @@ type localNetwork struct {
 	MediaInterfaces *[]string          `json:"media_interfaces"`
 	NAT             *string            `json:"nat"`
 	Errors          []string           `json:"unavailable"`
+	Revision        *revisionNetwork   `json:"expected_revision,omitempty"`
 }
 
 func (report *localNetwork) fillMediaBindings(interfaces []mediaInterface) {
@@ -56,16 +57,7 @@ func (report *localNetwork) fillMediaBindings(interfaces []mediaInterface) {
 	}
 	names := make([]string, 0, len(interfaces))
 	report.MediaBindings = make([]mediaBinding, 0, len(interfaces))
-	localAddresses := make(map[netip.Addr]bool)
-	if report.Interfaces != nil {
-		for _, link := range report.Interfaces.Interfaces {
-			for _, item := range link.Addresses {
-				if ip, err := netip.ParseAddr(item.Address); err == nil {
-					localAddresses[ip.Unmap().WithZone("")] = true
-				}
-			}
-		}
-	}
+	localAddresses := localInterfaceAddresses(report.Interfaces)
 	for _, item := range interfaces {
 		binding := mediaBinding{Name: item.Name, Address: item.Address}
 		if report.Interfaces != nil {
@@ -87,7 +79,15 @@ func boundedCommand(ctx context.Context, program string, args ...string) ([]byte
 }
 
 func observeListeners(ctx context.Context) ([]listener, error) {
-	data, err := boundedCommand(ctx, "/usr/bin/ss", "-H", "-lntu", "( sport = :5060 or sport = :5061 or sport = :8080 or sport = :5432 or sport = :18888 or sport = :2223 or sport = :22230 or sport = :22231 )")
+	return observeListenerScope(ctx, false)
+}
+
+func observeListenerScope(ctx context.Context, includeRevisionSockets bool) ([]listener, error) {
+	filter := "( sport = :5060 or sport = :5061 or sport = :8080 or sport = :5432 or sport = :18888 or sport = :2223 or sport = :22230 or sport = :22231"
+	if includeRevisionSockets {
+		filter += " or sport = :9061 or sport = :15060"
+	}
+	data, err := boundedCommand(ctx, "/usr/bin/ss", "-H", "-lntu", filter+" )")
 	if err != nil {
 		return nil, err
 	}
@@ -132,7 +132,7 @@ func dnsServers() ([]string, error) {
 	return addresses, nil
 }
 
-func networkCheck(ctx context.Context) localNetwork {
+func networkCheck(ctx context.Context, includeRevisionSockets bool) localNetwork {
 	report := localNetwork{Schema: schemaVersion, Errors: []string{}}
 	if inventory, err := network.CollectInterfaces(); err == nil && len(inventory.Interfaces) <= 128 {
 		report.Interfaces = &inventory
@@ -144,12 +144,12 @@ func networkCheck(ctx context.Context) localNetwork {
 		dst  *json.RawMessage
 		args []string
 	}{
-		{"links", &report.Links, []string{"-j", "-d", "-s", "link", "show"}},
-		{"routes_v4", &report.Routes4, []string{"-j", "-4", "route", "show", "table", "all"}},
-		{"routes_v6", &report.Routes6, []string{"-j", "-6", "route", "show", "table", "all"}},
+		{"links", &report.Links, linkArgs},
+		{"routes_v4", &report.Routes4, routeArgs("-4")},
+		{"routes_v6", &report.Routes6, routeArgs("-6")},
 	} {
-		data, err := boundedCommand(ctx, "/usr/sbin/ip", item.args...)
-		if err == nil && json.Valid(data) {
+		data, err := readNetworkJSON(ctx, item.args...)
+		if err == nil {
 			*item.dst = data
 		} else {
 			report.Errors = append(report.Errors, item.key)
@@ -160,7 +160,7 @@ func networkCheck(ctx context.Context) localNetwork {
 	} else {
 		report.Errors = append(report.Errors, "dns")
 	}
-	if listeners, err := observeListeners(ctx); err == nil {
+	if listeners, err := observeListenerScope(ctx, includeRevisionSockets); err == nil {
 		report.Listeners = listeners
 	} else {
 		report.Errors = append(report.Errors, "listeners")
@@ -380,6 +380,7 @@ func diagnoseOperations(ctx context.Context, report *doctorReport) {
 			}
 		})
 	}
+	diagnoseLinkRoutes(ctx, report)
 }
 
 func operationsCommand(ctx context.Context, args []string, out, errOut io.Writer, asJSON bool) (int, bool) {
@@ -395,17 +396,47 @@ func operationsCommand(ctx context.Context, args []string, out, errOut io.Writer
 	}
 	switch strings.Join(args[:2], " ") {
 	case "network check":
-		return command(ctx, "network check", "(inventário somente leitura no namespace local)", args[2:], out, errOut, asJSON, func(*flag.FlagSet) action {
+		return command(ctx, "network check", "[--revision ID --token-file ARQUIVO] (inventário no namespace local)", args[2:], out, errOut, asJSON, func(flags *flag.FlagSet) action {
+			revision := flags.Int64("revision", 0, "comparar com os sockets de uma revisão via config:read")
+			tokenPath := flags.String("token-file", os.Getenv("LUMINOR_TOKEN_FILE"), "arquivo do token administrativo")
 			return func(ctx context.Context, w io.Writer, jsonOutput bool) error {
-				report := networkCheck(ctx)
+				var selected bool
+				flags.Visit(func(option *flag.Flag) {
+					if option.Name == "revision" {
+						selected = true
+					}
+				})
+				if selected && *revision <= 0 {
+					return usageError("--revision exige ID positivo")
+				}
+				report := networkCheck(ctx, *revision > 0)
+				var revisionErr error
+				if *revision > 0 {
+					probe, stop := context.WithTimeout(ctx, time.Second)
+					report.Revision, revisionErr = compareNetworkRevision(probe, report, *revision, *tokenPath)
+					stop()
+					if revisionErr != nil {
+						report.Errors = append(report.Errors, "expected_revision")
+					}
+				}
 				if !jsonOutput {
 					fmt.Fprintln(w, "Rede local · inventário e listeners nas portas convencionais")
 				}
 				if err := emit(w, report); err != nil {
 					return err
 				}
+				if revisionErr != nil {
+					return revisionErr
+				}
 				if len(report.Errors) > 0 {
 					return errors.New("inventário de rede parcial")
+				}
+				if report.Revision != nil {
+					for _, item := range report.Revision.Sockets {
+						if item.Local == nil || !*item.Local || item.Binding != "exact" {
+							return errors.New("endereços ou sockets da revisão sem correspondência exata")
+						}
+					}
 				}
 				return nil
 			}

@@ -4,7 +4,7 @@
 | --- | --- | --- |
 | version | Implementado | Mesmo formato legado |
 | status, health | systemd e NG | Metadados do host, unidades adicionais e Health Intelligence em `GET /v1/health/history` pelo socket local. O histórico cobre OpenSIPS, RTPengine e RC.2 quando habilitado |
-| doctor | Pendente | Probes locais, histórico e amostra NG de sessões, modo de encaminhamento e portas. Com `--token-file`, confere os bytes de `opensips.cfg` com o hash da revisão aplicada usando `GET /api/v1/config/deployments` e a página de metadados de `GET /api/v1/config/versions`, sob `config:read`. Banco com credencial, certificados ativos, NAT, filas e cotejo do plano de rede ainda dependem de fontes próprias |
+| doctor | Pendente | Probes locais, histórico e amostra NG de sessões, modo de encaminhamento e portas. Com `--token-file`, confere os bytes de `opensips.cfg` com o hash da revisão aplicada usando `GET /api/v1/config/deployments` e a página de metadados de `GET /api/v1/config/versions`, sob `config:read`. O iproute2 informa rotas IPv4/IPv6 e contadores de erros e descartes. Banco com credencial, certificados ativos, NAT e filas ainda dependem de fontes próprias |
 | sip status | Processo | Uptime do PID principal e estado da unidade via systemd. Avaliação funcional pelo histórico existente. Contadores opcionais via `GET /v1/sip/statistics` no Node Agent e listeners convencionais |
 | sip trunks | Pendente | `GET /api/v1/config/versions/{id}` com `config:read`, projeção de configuração. Telemetria por trunk ainda precisa de contrato |
 | sip sessions | Pendente | **BLOCKED** até inventário por diálogo/perna, com paginação e autorização. Call Intelligence é histórico e a lista NG representa mídia |
@@ -13,7 +13,7 @@
 | media sessions | Até 64 identificadores NG | Contrato preservado |
 | routing test | Pendente | `POST /api/v1/routing/simulate` ou `simulate-v2` com `config:read` |
 | config validate/apply/versions/deployment/rollback | Implementados | Mesmas rotas e permissões, adição de consulta de geração e precondição opcional |
-| network check | Inventário de interfaces no agente | Diagnóstico local somente leitura. Endereços locais de mídia da resposta NG são comparados ao inventário do namespace. NAT e endereços anunciados precisam de validação própria |
+| network check | Inventário de interfaces no agente | Diagnóstico local somente leitura. Endereços locais de mídia da resposta NG são comparados ao inventário do namespace. Com `--revision`, o comando usa `GET /api/v1/config/versions/{id}` com `config:read` e confere os sockets emitidos no artefato OpenSIPS. NAT e endereços anunciados precisam de validação própria |
 | security status | Pendente | Binding, metadados de arquivos, nftables via permissões existentes e PEM fornecido. ACL/RBAC/TLS/CPS/quotas efetivos permanecem com verificação própria |
 | backup/restore/upgrade | Procedimentos de laboratório e manutenção | **BLOCKED** até interfaces de produção homologadas com manifesto, autorização, proteção e transição observável |
 | logs | Pendente | Journal por lista positiva de unidades, horário e prioridade |
