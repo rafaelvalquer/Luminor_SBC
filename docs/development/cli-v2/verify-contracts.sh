@@ -23,6 +23,9 @@ test -z "$(ip -6 route show default)"
 work=$(mktemp -d)
 export PATH="/usr/lib/postgresql/17/bin:$PATH"
 cleanup() {
+    if [ -n "${spool_fixture-}" ]; then
+        systemctl stop luminor-sbc-cdr-spool.service || :
+    fi
     for pid in "${api-}" "${agent-}"; do
         test -z "$pid" || kill -TERM "$pid" 2>/dev/null || :
     done
@@ -63,6 +66,18 @@ export LUMINOR_MODULES_MANIFEST=$work/stock.sha256
 (cd "$LUMINOR_PATCHED_MODULE_DIR" && sha256sum tm.so rtp_relay.so b2b_logic.so >"$LUMINOR_MODULES_MANIFEST")
 "$bin/luminor-node-agent" >"$work/agent.log" 2>&1 &
 agent=$!
+if [ "$mode" = --executor ] && [ -f /etc/luminor-cli-vm-cdr ]; then
+    install -d -m 0700 "$work/cdr-admission" "$work/cdr-state" "$work/cdr-metrics"
+    printf 'host=/var/run/postgresql dbname=luminor_cli user=root sslmode=disable\n' >"$work/cdr-dsn"
+    export LUMINOR_SBC_CDR_METRICS_SOCKET="$work/cdr-metrics/metrics.sock"
+    systemd-run --quiet --unit=luminor-sbc-cdr-spool --property=Type=exec "$bin/luminor-cdr-spool" \
+        --node cli-fixture --state-dir "$work/cdr-state" --admission-socket "$work/cdr-admission/events.sock" \
+        --metrics-socket "$LUMINOR_SBC_CDR_METRICS_SOCKET" --max-events 1 --db-url-file "$work/cdr-dsn"
+    spool_fixture=1
+    printf 'luminor-cdr-metrics-' >"$work/cdr_metrics_token"
+    od -An -N32 -tx1 /dev/urandom | tr -d ' \n' >>"$work/cdr_metrics_token"
+    export CREDENTIALS_DIRECTORY="$work"
+fi
 "$bin/luminor-management-api" --db-url-file "$work/db-url" --totp-key-file "$work/totp-key" >"$work/api.log" 2>&1 &
 api=$!
 
@@ -162,6 +177,64 @@ def execute_deployment(expected):
     run = subprocess.run([binaries / "luminor-config-deploy"], env=environment, text=True, capture_output=True, timeout=40)
     assert run.returncode == expected, (run.returncode, run.stderr)
     return run.stderr
+
+def doctor_cdr(token_path=None):
+    args = [ctl, "--json", "doctor"]
+    if token_path:
+        args += ["--cdr-token-file", str(token_path)]
+    run = subprocess.run(args, text=True, capture_output=True, timeout=10)
+    assert run.returncode in (0, 1), (run.returncode, run.stderr)
+    checks = {item["id"]: item for item in json.loads(run.stdout)["checks"]}
+    if token_path:
+        assert Path(token_path).read_text().strip() not in run.stdout + run.stderr
+    assert "cdr-fixture-call" not in run.stdout + run.stderr
+    return checks.get("cdr-spool-queue")
+
+if mode == "--executor" and Path("/etc/luminor-cli-vm-cdr").is_file():
+    assert doctor_cdr() is None
+    assert doctor_cdr(invalid)["result"] == "UNKNOWN" and doctor_cdr(invalid)["evidence"] is None
+    descriptor = work / "cdr-admission/admission.json"
+    for _ in range(40):
+        if descriptor.is_file():
+            break
+        time.sleep(.1)
+    endpoint_data = json.loads(descriptor.read_text())
+    available = doctor_cdr(operator_token)
+    assert available["result"] == "PASS" and available["evidence"]["pending_events"] == 0, available
+    assert available["evidence"]["limit_events"] == 1
+    scrape_token = work / "cdr_metrics_token"
+    assert doctor_cdr(scrape_token)["result"] == "PASS"
+    packet = json.dumps({
+        "Identity": {"Node": endpoint_data["node"], "Boot": endpoint_data["generation"],
+                     "Call": "cdr-fixture-call", "Sequence": 1},
+        "Leg": "", "Attempt": 0, "Kind": "test", "CDR": {"fixture": 1},
+    }, separators=(",", ":")).encode()
+    with socket.socket(socket.AF_UNIX, socket.SOCK_SEQPACKET) as conn:
+        conn.settimeout(5)
+        conn.connect(endpoint_data["socket"])
+        conn.sendall(packet)
+        assert conn.recv(32) == b"CDR-SPOOL/1 ACCEPTED\n"
+    full = doctor_cdr(operator_token)
+    assert full["result"] == "FAIL" and full["evidence"]["pending_events"] == 1, full
+    assert 0 < full["evidence"]["pending_bytes"] < full["evidence"]["limit_bytes"]
+    subprocess.run(["psql", "-Xq", "-v", "ON_ERROR_STOP=1", "-c",
+                    "GRANT USAGE ON SCHEMA luminor TO root; "
+                    "GRANT SELECT, INSERT ON luminor.cdr_event, luminor.commercial_session TO root"],
+                   check=True, timeout=5)
+    drained = doctor_cdr(operator_token)
+    for _ in range(6):
+        if drained["result"] == "PASS":
+            break
+        drained = doctor_cdr(operator_token)
+    assert drained["result"] == "PASS" and drained["evidence"]["pending_events"] == 0, drained
+    saved = subprocess.check_output(["psql", "-XAtq", "-v", "ON_ERROR_STOP=1", "-c",
+                                     "SELECT count(*) FROM luminor.commercial_session "
+                                     "WHERE logical_call = 'cdr-fixture-call'"], text=True, timeout=5)
+    assert saved.strip() == "1", saved
+    subprocess.run(["systemctl", "stop", "luminor-sbc-cdr-spool.service"], check=True, timeout=15)
+    unavailable = doctor_cdr(operator_token)
+    assert unavailable["result"] == "UNKNOWN" and unavailable["evidence"] is None, unavailable
+    print("PASS 10.2 CDR: leitura autorizada, saturação real, replay confirmado no PostgreSQL e origem indisponível", flush=True)
 
 def doctor_postgres(database=None, user=None):
     args = [ctl, "--json", "doctor"]

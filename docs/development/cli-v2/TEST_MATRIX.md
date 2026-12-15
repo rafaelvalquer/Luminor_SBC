@@ -157,3 +157,11 @@ O candidato Linux amd64 Go 1.26.12 tem SHA-256 `06b457cb96871ca6bd8075f6d378c2bf
 A revisão independente confirmou o contrato do compilador e o gate de autorização, hash e geração. Os testes Go cobriram datas anteriores e posteriores ao período, cancelamento e omissão do artefato quando a integridade falha. Passaram a suíte Go, vet, detector de corridas para CLI, mídia e sistema, auditoria de binário com `govulncheck@v1.10.0` e a regressão de terminal em OpenSSH, SCP legado, SFTP, rsync e PuTTY gráfico para Linux.
 
 A VM com `--kernel --g729 --nat --tls` encerrou com `CLI_VM_RESULT=0`. A prova externa à CLI comparou o PEM com o listener controlado da VM. A operação da CLI continua somente leitura sobre o artefato e os PEMs locais.
+
+## Ocupação da fila CDR no Doctor
+
+O candidato Linux amd64 Go 1.26.12 tem SHA-256 `4b65b902c16e4d37dc5993e667ecc07e42418159da585cd5770676fcbb937838`. O [ensaio de contratos](verify-contracts.sh) usou o spool real em unidade transitória systemd, PostgreSQL 17 e Management API no Debian 13.7 isolado. A fila iniciou vazia. O Doctor confirmou leitura via sessão de operador e credencial de scrape, e omitiu o resultado sem a opção. A API recusou uma sessão inválida e o Doctor preservou `UNKNOWN`, sem evidência de fila.
+
+O spool admitiu um evento em JSON canônico enquanto a role local estava sem acesso às tabelas CDR. Com limite de um evento, o Doctor observou um evento pendente e registrou `FAIL`. Após a concessão de escrita à role descartável, o replay gravou uma sessão comercial no PostgreSQL, a ocupação voltou a zero e o Doctor retornou a `PASS`. Depois de parar a origem, a consulta voltou a `UNKNOWN`. O relatório omitiu credenciais e identidade do evento. A primeira execução confirmou autorização e rejeitou o evento da fixture com espaçamento incompatível com o protocolo. A repetição corrigida encerrou com `CLI_VM_RESULT=0` sob `--kernel --g729 --nat --tls --cdr`.
+
+A revisão independente confirmou que a nova consulta reaproveita o cliente local sem redirecionamentos e conserva o comportamento das rotas JSON. Os testes Go cobriram os dois limites, campos ausentes, duplicatas e estado do replay opcional. Passaram a suíte Go, vet, detector de corridas para CLI, mídia e sistema, auditoria de binário com `govulncheck@v1.10.0` e regressões em OpenSSH, SCP legado, SFTP, rsync e PuTTY gráfico para Linux.

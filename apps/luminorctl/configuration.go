@@ -184,9 +184,24 @@ func configurationRequest(ctx context.Context, token, method, path string, paylo
 }
 
 func apiRequest(ctx context.Context, target, token, method string, payload []byte, result any, limit int64) (int, error) {
+	status, data, err := readAPIResponse(ctx, target, token, method, payload, limit)
+	if err != nil {
+		return status, err
+	}
+	if status != http.StatusOK && status != http.StatusAccepted {
+		if validation, ok := result.(*configuration.Validation); ok && status >= 400 &&
+			json.Unmarshal(data, validation) == nil && validation.ID > 0 {
+			return status, nil
+		}
+		return status, fmt.Errorf("management API returned HTTP %d", status)
+	}
+	return status, json.Unmarshal(data, result)
+}
+
+func readAPIResponse(ctx context.Context, target, token, method string, payload []byte, limit int64) (int, []byte, error) {
 	request, err := http.NewRequestWithContext(ctx, method, target, bytes.NewReader(payload))
 	if err != nil {
-		return 0, err
+		return 0, nil, err
 	}
 	request.Header.Set("Authorization", "Bearer "+token)
 	if payload != nil {
@@ -199,25 +214,18 @@ func apiRequest(ctx context.Context, target, token, method string, payload []byt
 	defer client.CloseIdleConnections()
 	response, err := client.Do(request)
 	if err != nil {
-		return 0, fmt.Errorf("management API unavailable: %w", err)
+		return 0, nil, fmt.Errorf("management API unavailable: %w", err)
 	}
 	defer response.Body.Close()
 	status := response.StatusCode
 	data, err := io.ReadAll(io.LimitReader(response.Body, limit+1))
 	if err != nil {
-		return status, err
+		return status, nil, err
 	}
 	if int64(len(data)) > limit {
-		return status, fmt.Errorf("management API response exceeds limit")
+		return status, nil, fmt.Errorf("management API response exceeds limit")
 	}
-	if status != http.StatusOK && status != http.StatusAccepted {
-		if validation, ok := result.(*configuration.Validation); ok && status >= 400 &&
-			json.Unmarshal(data, validation) == nil && validation.ID > 0 {
-			return status, nil
-		}
-		return status, fmt.Errorf("management API returned HTTP %d", status)
-	}
-	return status, json.Unmarshal(data, result)
+	return status, data, nil
 }
 
 func statusResult(out io.Writer, state configuration.DeploymentState) int {

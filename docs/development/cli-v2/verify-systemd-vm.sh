@@ -339,9 +339,13 @@ printf 'luminor-cli-v2\n' >"$root/etc/luminor-cli-vm-fixture"
 install -D -m 0755 "$docs/artifacts/luminorctl-linux-amd64" "$root/opt/luminor/sbc/bin/luminorctl"
 install -D -m 0755 "$docs/verify-systemd-vm.sh" "$root/opt/luminor-cli-vm/verify-systemd-vm.sh"
 install -m 0755 "$docs/verify-vm-call.sh" "$root/opt/luminor-cli-vm/"
-for feature in "${4-}" "${5-}" "${6-}" "${7-}"; do
+for feature in "${4-}" "${5-}" "${6-}" "${7-}" "${8-}"; do
     case "$feature" in
         --kernel) touch "$root/opt/luminor-cli-vm/verify-kernel" ;;
+        --cdr)
+            [ -n "${3-}" ]
+            touch "$root/etc/luminor-cli-vm-cdr"
+            ;;
         --tls)
             [ -n "${3-}" ]
             dpkg-query -W opensips-tls-module opensips-tls-openssl-module opensips-tlsmgm-module
@@ -362,7 +366,7 @@ for feature in "${4-}" "${5-}" "${6-}" "${7-}"; do
         *) echo 'Opção da VM inválida' >&2; exit 2 ;;
     esac
 done
-[ "$#" -le 7 ]
+[ "$#" -le 8 ]
 install -m 0644 "$repo/lab/rtpengine_ng.py" "$root/opt/luminor-cli-vm/"
 install -d -m 0755 "$root/opt/luminor-cli-vm/sip" "$root/etc/luminor/sbc"
 install -m 0644 "$repo/engines/opensips/templates/p0.cfg" "$repo/lab/sipp/p0-uac.xml" "$repo/lab/sipp/p0-uas.xml" \
@@ -389,6 +393,9 @@ if [ -n "${3-}" ]; then
     cli_docs="$source/docs/development/cli-v2"
     mkdir -p "$contract/bin" "$source/engines" "$source/installer" "$cli_docs/artifacts"
     install -m 0755 "$3"/luminor-admin-bootstrap "$3"/luminor-management-api "$3"/luminor-node-agent "$3"/luminor-config-deploy "$contract/bin/"
+    if [ -f "$root/etc/luminor-cli-vm-cdr" ]; then
+        install -m 0755 "$3/luminor-cdr-spool" "$contract/bin/"
+    fi
     cp -r "$repo/engines/opensips" "$source/engines/"
     cp -r "$repo/database" "$source/"
     install -m 0755 "$repo/installer/opensips-runtime.sh" "$source/installer/"

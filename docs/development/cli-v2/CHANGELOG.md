@@ -21,3 +21,4 @@
 - Network check e Doctor leem endereços anunciados declarados no arquivo RTPengine com `--media-config`.
 - Doctor com `--postgres-database` verifica uma consulta SQL local em sessão somente leitura.
 - Doctor com `--token-file` mostra a validade dos certificados TLS de servidor declarados na revisão OpenSIPS conferida.
+- Doctor com `--cdr-token-file` mostra ocupação e limites da fila do CDR Spool, com estado de saturação e sinal opcional de replay do journal.
