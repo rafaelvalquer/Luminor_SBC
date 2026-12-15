@@ -367,8 +367,13 @@ func collectDoctor(ctx context.Context) doctorReport {
 	return report
 }
 
-func showDoctor(ctx context.Context, out io.Writer, asJSON bool) error {
+func showDoctor(ctx context.Context, out io.Writer, asJSON bool, tokenFile string) error {
 	report := collectDoctor(ctx)
+	if tokenFile != "" {
+		report.check(ctx, "opensips-config-integrity", "OpenSIPS", "configuração", "Consultar config deployment --current e conferir o arquivo ativo com o artefato da revisão.", func(ctx context.Context) (string, any, string) {
+			return probeActiveConfig(ctx, tokenFile)
+		})
+	}
 	if asJSON {
 		if err := writeJSON(out, report); err != nil {
 			return err
@@ -408,5 +413,10 @@ func renderObservedHealth(out io.Writer, snapshot *system.HealthSnapshot, units 
 }
 
 func doctorCommand(ctx context.Context, args []string, out, errOut io.Writer, asJSON bool) int {
-	return command(ctx, "doctor", "(somente leitura; dados locais sujeitos às permissões do usuário)", args, out, errOut, asJSON, func(*flag.FlagSet) action { return showDoctor })
+	return command(ctx, "doctor", "[--token-file ARQUIVO] (habilita a conferência da revisão aplicada)", args, out, errOut, asJSON, func(flags *flag.FlagSet) action {
+		tokenFile := flags.String("token-file", "", "arquivo de sessão com permissão config:read")
+		return func(ctx context.Context, out io.Writer, asJSON bool) error {
+			return showDoctor(ctx, out, asJSON, *tokenFile)
+		}
+	})
 }

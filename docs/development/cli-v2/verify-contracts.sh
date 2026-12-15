@@ -158,8 +158,21 @@ def execute_deployment(expected):
     assert run.returncode == expected, (run.returncode, run.stderr)
     return run.stderr
 
+def doctor_integrity(token_path=None):
+    args = [ctl, "--json", "doctor"]
+    if token_path is not None:
+        args += ["--token-file", token_path]
+    run = subprocess.run(args, text=True, capture_output=True, timeout=10)
+    assert run.returncode in (0, 1), (run.returncode, run.stderr)
+    checks = {check["id"]: check for check in json.loads(run.stdout)["checks"]}
+    return checks.get("opensips-config-integrity")
+
 active_file = Path("/etc/luminor/sbc/opensips.cfg")
 if mode == "--executor":
+    assert doctor_integrity() is None
+    assert doctor_integrity(operator_token)["result"] == "SKIPPED"
+    refused = doctor_integrity(str(invalid))
+    assert refused["result"] == "UNKNOWN" and refused["evidence"] is None
     original = active_file.read_bytes()
     unconfirmed = cli("config", "apply", admin_token, "--expected-active", "0", revision)
     assert unconfirmed["status"] == "pending" and not unconfirmed["restart_authorized"]
@@ -198,6 +211,23 @@ if mode == "--executor":
     restored = cli("config", "rollback", admin_token, "--expected-active", str(changed["id"]), "--restart", revision)
     execute_deployment(0)
     verify_active(restored, revision)
+    matched = doctor_integrity(operator_token)
+    assert matched["result"] == "PASS", matched
+    assert matched["evidence"]["deployment_id"] == restored["id"]
+    assert matched["evidence"]["revision_id"] == int(revision)
+    assert matched["evidence"]["latest_status"] == "applied"
+    verified = active_file.read_bytes()
+    marker = b"# Doctor fixture: byte drift without runtime reload"
+    try:
+        active_file.write_bytes(verified + b"\n" + marker + b"\n")
+        drift = doctor_integrity(operator_token)
+        assert drift["result"] == "FAIL" and drift["evidence"] == matched["evidence"], drift
+        assert marker not in json.dumps(drift).encode()
+        assert active_file.read_bytes().endswith(marker + b"\n")
+    finally:
+        active_file.write_bytes(verified)
+    assert doctor_integrity(operator_token)["result"] == "PASS"
+    print("PASS 10.5: Doctor conferiu revisão aplicada, recusou sessão inválida e detectou divergência no arquivo ativo")
     print("PASS 22–26: perfil inconsistente recusado, reinício sem confirmação recusado pelo executor, duas publicações e rollback validados por hash")
 post("auth/logout", {}, admin)
 cli("config", "versions", admin_token, expected=1, http_code=401)

@@ -6,7 +6,7 @@ Use `luminorctl --help` ou `luminorctl <comando> --help`. Coloque `--json` antes
 | --- | --- |
 | `version` | Versão do binário |
 | `status`, `health` | Estado local das unidades e Health Intelligence. Health inclui ping NG e preserva o resultado dos checks P3 |
-| `doctor` | Diagnóstico de sistema, serviços, mídia, rede e arquivos de configuração no namespace local |
+| `doctor [--token-file ARQUIVO]` | Diagnóstico local. A opção explícita usa `config:read` para conferir a integridade do arquivo OpenSIPS diante da revisão aplicada |
 | `sip status` | Unidade OpenSIPS, uptime do processo principal, avaliação funcional do agente, contadores opcionais e sockets das portas SIP convencionais |
 | `sip trunks --revision ID` | Perfil da revisão selecionada, com `config:read`. Disponibilidade e utilização em tempo real ficam nulas |
 | `sip sessions` | Código 1 e dependência explícita de inventário de diálogos ativos |
@@ -30,6 +30,7 @@ Exemplos para um operador em Debian headless.
 
 ```bash
 luminorctl --json doctor
+luminorctl --json doctor --token-file "$LUMINOR_TOKEN_FILE"
 luminorctl sip trunks --revision 12 --token-file "$LUMINOR_TOKEN_FILE"
 luminorctl routing test --revision 12 --inbound pbx --source 6000 --destination 7000
 luminorctl config apply --expected-active 7 --restart 12
