@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Conversão nativa de respostas NG para m1 na P7
+
+A biblioteca C converte contadores do delete do RTPengine em registros m1 com cópia própria da identidade. Quatro respostas reais do PCAP concorrente passaram pela conversão, pelo spool, pelo PostgreSQL e pela API. As tentativas rejeitadas conservaram zero medido no ingresso e ausência no egresso sem tag. A vinculação ao vivo com a tentativa e a entrega assíncrona ao journal ainda precisam entrar no runtime do OpenSIPS. [Contrato e evidências](docs/development/call-health-intelligence.md#conversão-nativa-de-respostas-ng-para-m1)
+
 ## Persistência e consulta de mídia por tentativa na P7
 
 O spool projeta observações finais de mídia no PostgreSQL pela chave completa e pela tentativa. A API e o console mostram contadores de RTP e RTCP recebidos no relay. No ensaio offline, duas observações derivadas das capturas de failovers concorrentes passaram pelo journal real, replay, API e navegador. Um registro divergente ficou retido na fila e os contadores originais foram preservados. A emissão nativa nas engines e a implantação na Lightsail seguem pendentes. [Contrato e evidências](docs/development/call-health-intelligence.md#persistência-de-mídia-por-tentativa)

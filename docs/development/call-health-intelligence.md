@@ -946,6 +946,22 @@ O filtro classifica respostas SIP 5xx e 6xx como erro, 4xx como aviso e usa avis
 
 Atividade A de engenharia convencional na camada administrativa. A revisão independente verificou identidade, autorização, ordem, falha parcial e filtros. A build Vite com TypeScript e a suíte Playwright com Management API simulada aprovaram 16 testes no perfil padrão e 32 com VITE_ROUTING_V2=1 e VITE_ROUTING_V2_DEPLOY=1, em Windows com Node 22.17. A regressão verificou o 503 do Routing Trace, a troca de página, o aviso de interrupção, o failover 503 → 200 e o reaproveitamento da resposta. O ensaio SIP Ladder com API e PostgreSQL reais ficou fora do recorte local. A linha do tempo ainda depende de eventos nativos de mídia, quotas, transcoding e sistema para cobrir essas categorias.
 
+### Conversão nativa de respostas NG para m1
+
+A atividade A usa o Bencode do OpenSIPS 3.6.10, revisão 777caadd07, cujo arquivo-fonte compactado tem SHA-256 3c1efc45ba181eda6a4e65cb9fb74eb9d9b12872f29ef95ffa615b05dd83dbce. O adaptador recebe as tags explicitamente associadas à tentativa, projeta somente os contadores de entrada e copia os números para uma estrutura de tamanho fixo. O encoder valida a identidade e o horário e escreve a linha m1 num buffer do chamador. O código C novo executa sem alocação dinâmica, operações de rede ou disco. A saída só é substituída quando os dados estão válidos. O código rejeita warning ou erro do relay, tags contraditórias, overflow e contagem ambígua como RTCP multiplexado. A ausência da perna permanece distinta de contadores zerados.
+
+O runner verify-p7-native-media-observation.sh recebe o tarball fixado, o diretório com call.pcap e correlation.json e um diretório de evidências. Ele testa limites e respostas inválidas e extrai quatro replies do PCAP concorrente. Os deletes das tentativas rejeitadas retornaram zero RTP e RTCP na tag conhecida de ingresso. O egresso anônimo permaneceu ausente. Nas tentativas atendidas, as duas pernas retornaram oito pacotes RTP e um RTCP na primeira chamada e dezesseis RTP e dois RTCP na segunda. As linhas C foram reprocessadas junto aos journals capturados pelo spool real. O PostgreSQL projetou 14 CDRs, quatro decisões e quatro observações. Um replay idêntico foi drenado. Um registro divergente ficou na fila e a API preservou as medições iniciais de cada chamada.
+
+O controle com UBSan integral também no Bencode upstream interrompeu numa leitura desalinhada em bencode.c:442. A repetição manteve ASan e UBSan integrais no código novo e excluiu apenas alignment na compilação do objeto vendor. A revisão independente conferiu a posse dos dados, a projeção de tags e a preservação da ausência. A documentação do protocolo NG descreve a possibilidade de contadores na resposta ao delete. [Protocolo NG do RTPengine 12.5](https://github.com/sipwise/rtpengine/blob/mr12.5/docs/ng_control_protocol.md#delete-message)
+
+O teste fornece ao produtor a identidade, a tentativa, a branch e a orientação comprovadas pela captura. Para habilitar no runtime, o próximo vínculo é copiar a identidade do CDR no local_route para a transação TM e transferi-la à sessão RTP selecionada pelo callback, antes de perder o contexto. A tentativa precisa sobreviver ao failover e às cópias de sessões sem duplicar a observação. No delete já existente, o adaptador pode copiar os contadores antes da transferência ou liberação do buffer NG. O consumidor de uma fila limitada assume a formatação e a gravação fora dos locks. A emissão também precisa de teste de saturação, detecção de descarte, encerramento e validação na Lightsail.
+
+| Evidência em .worktrees/p7-native-media-20261215-110445/ | SHA-256 |
+| --- | --- |
+| native.m1 | ef8e0e90c997dca6029507dd70a95ce56b0d8478a952578affac119bfb5c5a41 |
+| replay/media-api.json | 96ac828c7333ec74caa767af0c0987dd32b7d446021ed72234d8353390e15bbd |
+| vendor-alignment/ng-sanitizer.log | e3b283a8fe90203ed46da5048719932cee0d9aae82a8b803cbabfae655bad0c7 |
+
 ### Persistência de mídia por tentativa
 
 A migração 00016 registra um fato imutável por nó, geração, chamada lógica e tentativa de egresso. O tipo media.finalized descreve os contadores recebidos no relay para RTP e RTCP nas pernas de entrada e saída. Um fluxo ausente fica omitido. Valores presentes podem ser zero. A observação inclui horário em microssegundos, digest SHA-256 do identificador NG e branch quando disponível. O esquema não depende da chegada anterior do CDR ou do Routing Trace. A consulta exige a existência da chamada comercial.
