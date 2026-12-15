@@ -1126,6 +1126,21 @@ O teste fornece ao produtor a identidade, a tentativa, a branch e a orientação
 | replay/media-api.json | 96ac828c7333ec74caa767af0c0987dd32b7d446021ed72234d8353390e15bbd |
 | vendor-alignment/ng-sanitizer.log | e3b283a8fe90203ed46da5048719932cee0d9aae82a8b803cbabfae655bad0c7 |
 
+
+### Medições de mídia na linha do tempo
+
+A categoria **Mídia** mostra uma observação final por tentativa, no horário retornado pela fonte. O painel **Mídia por tentativa** carrega os dados sob demanda e compartilha a resposta com a linha do tempo. Um contador de erros positivo gera Aviso. Zero medido, fluxo ausente e dados truncados recebem os respectivos tratamentos de apresentação. Um erro de autorização ou coleta mantém os eventos das outras fontes visíveis. A observação registra o que o relay mediu naquele retorno terminal. Perda, jitter, MOS e diagnóstico de causa exigem as respectivas medições.
+
+A atividade A se concentra na projeção no navegador. A revisão independente conferiu o contrato e o compartilhamento da consulta (QG1 e QG10). O build e 33 testes do console passaram em Chrome no Windows com habilitação dos fluxos de edição e publicação V2. Duas fixtures dedicadas ficaram fora dessa execução. O mock verificou carregamento, recusa por RBAC, aviso de truncamento, zeros, erros e uma requisição por consulta (QG2, QG6, QG8 e QG9). A primeira execução não encontrou o Chromium gerenciado pelo Playwright. A repetição usou o Chrome instalado via `PLAYWRIGHT_CHROME_EXECUTABLE`.
+
+A prova dedicada passou com PostgreSQL 17, spool e Management API em contêiner sem rede. A fixture verificou o PCAP de failover, reconstruiu os m1 das respostas finais NG e projetou 14 marcos, quatro decisões e duas medições de duas chamadas. O Playwright consultou uma chamada e confirmou a observação apenas na tentativa 2, depois da resposta 503 na primeira tentativa, com oito pacotes RTP e um RTCP por perna. O browser fez uma consulta a cada fonte, CDR, rota e mídia. O cenário mede a projeção de uma captura reproduzida. As provas nativas de emissão permanecem nas seções próprias, e QG7 de capacidade sustentada continua aberto.
+
+| Arquivo em .worktrees/p7-media-timeline-20261215171520/ | SHA-256 |
+| --- | --- |
+| playwright-live.log | 87cf05101e17f7f94091ee07095abfa7d71292ea31c6b0f16c6e0c26212dc754 |
+| api-controls.log | 41aa7453a4f81bbbfd208052e95254bdc625af5eba4ccc4f6bf62dcea4689334 |
+| call.pcap | 2d7adff7968e8498a25ad695fd2fc3174b3959761c9730d07bb7ac11f6c67ad0 |
+
 ### Persistência de mídia por tentativa
 
 A migração 00016 registra um fato imutável por nó, geração, chamada lógica e tentativa de egresso. O tipo media.finalized descreve os contadores recebidos no relay para RTP e RTCP nas pernas de entrada e saída. Um fluxo ausente fica omitido. Valores presentes podem ser zero. A observação inclui horário em microssegundos, digest SHA-256 do identificador NG e branch quando disponível. O esquema não depende da chegada anterior do CDR ou do Routing Trace. A consulta exige a existência da chamada comercial.

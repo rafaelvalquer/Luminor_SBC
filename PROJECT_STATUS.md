@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Medições de mídia na linha do tempo da P7
+
+O Call Intelligence mostra a medição final de mídia na tentativa correspondente, na ordem do horário registrado. A linha do tempo e o painel de contadores compartilham uma consulta sob demanda. A regressão aprovou 33 testes Playwright. A prova separada com PostgreSQL, spool e Management API reais exibiu uma medição na tentativa 2 de um failover 503 → 200 com mídia de captura reproduzida. A produção de métricas de qualidade RTP e RTCP, a correlação por sessão RC.2 e a homologação permanecem abertas. [Provas e limites](docs/development/call-health-intelligence.md#medições-de-mídia-na-linha-do-tempo)
+
 ## Recuperação dos journals e das filas em novos inodes
 
 A regressão P8 restaurou dados de um backup PostgreSQL e reproduziu seis registros CDR e Routing Trace a partir de dois pares de journals e filas copiadas. Cada spool recusou o cursor antigo sem alterar o checkpoint nem a fila. Após reconstruir os cursores, o banco terminou com três CDRs e três tentativas exatas, as filas ficaram vazias e os cursores chegaram ao EOF dos novos inodes. Passaram o Race Detector, `go vet` e a revisão independente. A próxima prova integra captura consistente, arquivos frios e rejeição de backup parcial antes de ativar o destino. [Evidências e reprodução](docs/installation/restored-clean-debian13.md#replay-dos-journals-em-novos-inodes)

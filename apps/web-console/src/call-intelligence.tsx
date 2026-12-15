@@ -131,7 +131,7 @@ type CallTimelineReport = Pick<CallReport, "milestones" | "legs" | "attempts">;
 type TimelineEvent = {
   id: string;
   observed: number;
-  category: "Sinalização" | "Roteamento" | "Sistema";
+  category: "Sinalização" | "Roteamento" | "Mídia" | "Sistema";
   severity: "Informativa" | "Aviso" | "Erro";
   scope: string;
   detail: string;
@@ -143,7 +143,8 @@ const timelineClock = new Intl.DateTimeFormat("pt-BR", {
 });
 
 function timelineEvents(
-  report: CallTimelineReport, routing: RoutingTrace["attempts"], incidents: IncidentReport["matches"],
+  report: CallTimelineReport, routing: RoutingTrace["attempts"], media: MediaTrace["attempts"],
+  incidents: IncidentReport["matches"],
 ): TimelineEvent[] {
   const events = new Map<string, TimelineEvent>();
   function addMilestones(source: Milestone[], key: string, scope: string) {
@@ -171,6 +172,16 @@ function timelineEvents(
         `SIP anterior ${entry.retry_sip_code}`].filter(Boolean).join(" · "),
     });
   }
+  for (const { attempt, observed_us, ingress, egress } of media) {
+    const id = JSON.stringify(["media", attempt]);
+    const hasErrors = [ingress.rtp, ingress.rtcp, egress.rtp, egress.rtcp]
+      .some((counters) => counters && counters.errors > 0);
+    events.set(id, {
+      id, observed: observed_us, category: "Mídia", scope: "Tentativa " + attempt,
+      severity: hasErrors ? "Aviso" : "Informativa",
+      detail: hasErrors ? "Medição final de mídia com erros registrados" : "Medição final de mídia",
+    });
+  }
   for (const { incident, component_basis, observed_points_us } of incidents) {
     const component = healthComponentLabel(incident.unit);
     const scope = component_basis === "node_media_window" ? `${component} do nó` : component;
@@ -186,14 +197,18 @@ function timelineEvents(
   return [...events.values()].sort((a, b) => a.observed - b.observed || a.id.localeCompare(b.id, "en"));
 }
 
-function CallTimeline({ report, routing, incidents, incidentsRequested, partial, category, severity, setCategory, setSeverity }: {
+function CallTimeline({ report, routing, media, mediaRequested, incidents, incidentsRequested,
+  partial, category, severity, setCategory, setSeverity }: {
   report: CallTimelineReport; routing: ReturnType<typeof useResource<RoutingTrace>>;
+  media: ReturnType<typeof useResource<MediaTrace>>; mediaRequested: boolean;
   incidents: ReturnType<typeof useResource<IncidentReport>>; incidentsRequested: boolean; partial: boolean;
   category: string; severity: string; setCategory: (value: string) => void; setSeverity: (value: string) => void;
 }) {
   const routeData = routing && "data" in routing ? routing.data : undefined;
   const health = incidents && "data" in incidents && incidents.data.status === "available" ? incidents.data : undefined;
-  const rows = timelineEvents(report, routeData?.attempts ?? [], health?.matches ?? []).filter((event) =>
+  const mediaData = media && "data" in media ? media.data : undefined;
+  const waitingForSource = (category === "Sistema" && !health) || (category === "Mídia" && !mediaData);
+  const rows = timelineEvents(report, routeData?.attempts ?? [], mediaData?.attempts ?? [], health?.matches ?? []).filter((event) =>
     (!category || event.category === category) && (!severity || event.severity === severity));
   return <section aria-label="Linha do tempo da chamada">
     <h3>Linha do tempo da chamada</h3>
@@ -205,12 +220,14 @@ function CallTimeline({ report, routing, incidents, incidentsRequested, partial,
     {(partial || routeData?.truncated) && <p role="status">
       Cobertura parcial. A linha do tempo usa os marcos desta página e as decisões de rota retornadas.
     </p>}
+    {mediaData?.truncated && <p role="status">Cobertura parcial das medições de mídia.</p>}
+    {media && "error" in media && <p role="status">Medições de mídia indisponíveis. {media.error}</p>}
     {health?.partial && <p role="status">Cobertura parcial dos incidentes do nó.</p>}
     {health?.matches.some((match) => !match.observed_points_us?.length) &&
       <p role="status">Algumas relações temporais estão disponíveis apenas no painel de incidentes.</p>}
     <div className="panel-actions">
       <label>Categoria <select value={category} onChange={(event) => setCategory(event.target.value)}>
-        <option value="">Todas</option><option>Sinalização</option><option>Roteamento</option><option>Sistema</option>
+        <option value="">Todas</option><option>Sinalização</option><option>Roteamento</option><option>Mídia</option><option>Sistema</option>
       </select></label>
       <label>Severidade <select value={severity} onChange={(event) => setSeverity(event.target.value)}>
         <option value="">Todas</option><option>Informativa</option><option>Aviso</option><option>Erro</option>
@@ -222,8 +239,12 @@ function CallTimeline({ report, routing, incidents, incidentsRequested, partial,
     {category === "Sistema" && incidentsRequested && !health && <p role="status">
       {incidents ? "Consulte a situação do histórico no painel de incidentes." : "Consultando incidentes do nó…"}
     </p>}
-    {rows.length === 0 && (category !== "Sistema" || health) ? <p role="status">
-      {routeData || category === "Sistema" ? "Sem eventos para os filtros selecionados." : "Sem marcos CDR para os filtros selecionados."}
+    {category === "Mídia" && !mediaRequested && <p role="status">
+      Use “Consultar mídia por tentativa” para carregar as medições.
+    </p>}
+    {category === "Mídia" && mediaRequested && media === null && <p role="status">Consultando medições de mídia…</p>}
+    {rows.length === 0 && !waitingForSource ? <p role="status">
+      {routeData || category === "Sistema" || category === "Mídia" ? "Sem eventos para os filtros selecionados." : "Sem marcos CDR para os filtros selecionados."}
     </p> : rows.length > 0 &&
       <div className="table-scroll"><table aria-label="Eventos da linha do tempo">
         <thead><tr><th>Horário</th><th>Categoria</th><th>Escopo</th><th>Evento</th><th>Severidade</th></tr></thead>
@@ -235,8 +256,7 @@ function CallTimeline({ report, routing, incidents, incidentsRequested, partial,
   </section>;
 }
 
-function CallMediaTrace({ access, query, refresh }: { access: Access; query: string; refresh: number }) {
-  const resource = useResource<MediaTrace>(access, `/call-intelligence/calls/media?${query}`, refresh);
+function CallMediaTrace({ resource }: { resource: ReturnType<typeof useResource<MediaTrace>> }) {
   return <Data resource={resource}>{({ attempts, truncated }) => <>
     {truncated && <p role="status">Exibindo apenas as primeiras tentativas com medições registradas.</p>}
     {attempts.length === 0 && <p role="status">Sem medições de mídia registradas para esta chamada.</p>}
@@ -272,6 +292,7 @@ function CallDetail({ access, query, refresh }: { access: Access; query: string;
   const [severity, setSeverity] = useState("");
   const routingPath = showRouting || showTimeline ? `/call-intelligence/calls/routing?${query}` : null;
   const routing = useResource<RoutingTrace>(access, routingPath, refresh);
+  const media = useResource<MediaTrace>(access, showMedia ? `/call-intelligence/calls/media?${query}` : null, refresh);
   const incidentsPath = showIncidents ? `/call-intelligence/calls/incidents?${query}` : null;
   const incidents = useResource<IncidentReport>(access, incidentsPath, refresh);
   const cursor = pages[pages.length - 1];
@@ -317,7 +338,7 @@ function CallDetail({ access, query, refresh }: { access: Access; query: string;
       <button type="button" aria-expanded={showMedia} onClick={() => setShowMedia(!showMedia)}>
         {showMedia ? "Ocultar mídia por tentativa" : "Consultar mídia por tentativa"}
       </button>
-      {showMedia && <CallMediaTrace access={access} query={query} refresh={refresh} />}
+      {showMedia && <CallMediaTrace resource={media} />}
     </section>
     <section className="panel" aria-label="Eventos observados">
       <h2>Eventos observados</h2>
@@ -327,7 +348,7 @@ function CallDetail({ access, query, refresh }: { access: Access; query: string;
       <button type="button" aria-expanded={showRouting} onClick={() => setShowRouting(!showRouting)}>
         {showRouting ? "Ocultar Routing Trace" : "Consultar Routing Trace"}
       </button>
-      {showTimeline && <CallTimeline report={{ milestones, legs, attempts }} routing={routing}
+      {showTimeline && <CallTimeline report={{ milestones, legs, attempts }} routing={routing} media={media} mediaRequested={showMedia}
         incidents={incidents} incidentsRequested={showIncidents}
         partial={pages.length > 1 || Boolean(next)} category={category} severity={severity}
         setCategory={setCategory} setSeverity={setSeverity} />}

@@ -148,7 +148,7 @@ test("Call Intelligence distingue zeros medidos de fluxos de mídia indisponíve
       identity,
       overview: { state: "ended", started_us: observed, answered_us: observed, ended_us: observed,
         setup_us: 0, total_us: 0, billable_us: 0, pdd_us: null, answer_sip_code: 200, final_sip_code: 200 },
-      milestones: [], attempts: [], legs: [], sip_trace: null, next: "",
+      milestones: [{ phase: "cdr.ended", observed_us: observed - 1, sip_response: 200 }], attempts: [], legs: [], sip_trace: null, next: "",
     } }),
     callMedia: async (route) => {
       expect(Object.fromEntries(new URL(route.request().url()).searchParams)).toEqual(identity);
@@ -161,6 +161,8 @@ test("Call Intelligence distingue zeros medidos de fluxos de mídia indisponíve
           { attempt: 2, observed_us: observed, ng_session_sha256: "d".repeat(64),
             ingress: { rtp: { packets: 0, bytes: 0, errors: 0 } },
             egress: { rtcp: { packets: 1, bytes: 80, errors: 0 } } },
+          { attempt: 3, observed_us: observed + 1, ingress: {},
+            egress: { rtp: { packets: 10, bytes: 1600, errors: 2 } } },
         ],
       } });
     },
@@ -176,15 +178,26 @@ test("Call Intelligence distingue zeros medidos de fluxos de mídia indisponíve
   const media = page.getByRole("region", { name: "Mídia por tentativa" });
   const toggle = media.getByRole("button", { name: "Consultar mídia por tentativa" });
   await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await page.getByRole("button", { name: "Consultar linha do tempo" }).click();
+  const timeline = page.getByRole("region", { name: "Linha do tempo da chamada" });
+  const category = timeline.getByLabel("Categoria");
+  const events = timeline.getByRole("table", { name: "Eventos da linha do tempo" });
+  await category.selectOption("Mídia");
+  await expect(timeline.getByText(/Use “Consultar mídia por tentativa”/)).toBeVisible();
   expect(mediaRequests).toBe(0);
   await toggle.focus();
   await toggle.press("Enter");
   await expect(media.getByRole("alert")).toContainText("Seu papel não tem permissão");
   await expect(page.getByText("Encerrada", { exact: true })).toBeVisible();
+  await expect(timeline.getByText(/Medições de mídia indisponíveis/)).toContainText("Seu papel não tem permissão");
+  await category.selectOption("Sinalização");
+  await expect(events).toContainText("Fim · SIP 200");
+  await category.selectOption("Mídia");
 
   await media.getByRole("button", { name: "Ocultar mídia por tentativa" }).click();
   await toggle.click();
   await expect(media.getByRole("status")).toContainText("Carregando");
+  await expect(timeline.getByText("Consultando medições de mídia…")).toBeVisible();
   completeMedia();
   await expect(media.getByRole("button", { name: "Ocultar mídia por tentativa" })).toHaveAttribute("aria-expanded", "true");
   const table = media.getByRole("table", { name: "Contadores de mídia da tentativa 2" });
@@ -194,6 +207,19 @@ test("Call Intelligence distingue zeros medidos de fluxos de mídia indisponíve
   await expect(table.getByRole("row", { name: "Saída RTCP 1 80 0", exact: true })).toBeVisible();
   await expect(media.getByRole("status")).toContainText("primeiras tentativas");
   await expect(media.getByText("d".repeat(64))).toHaveCount(0);
+  await expect(timeline.getByText("Cobertura parcial das medições de mídia.")).toBeVisible();
+  await expect(events.getByRole("row").nth(1)).toContainText("Tentativa 2");
+  await expect(events.getByRole("row").nth(1)).toContainText("Informativa");
+  await expect(events.getByRole("row").nth(2)).toContainText("Tentativa 3");
+  await expect(events.getByRole("row").nth(2)).toContainText("Aviso");
+  await timeline.getByLabel("Severidade").selectOption("Aviso");
+  await expect(events.getByRole("row")).toHaveCount(2);
+  await expect(events).toContainText("Medição final de mídia com erros registrados");
+  await expect(events).not.toContainText("Tentativa 2");
+  await expect(events).not.toContainText("d".repeat(64));
+  await media.getByRole("button", { name: "Ocultar mídia por tentativa" }).click();
+  await expect(events).toHaveCount(0);
+  await expect(timeline.getByText(/Use “Consultar mídia por tentativa”/)).toBeVisible();
   expect(mediaRequests).toBe(2);
 });
 

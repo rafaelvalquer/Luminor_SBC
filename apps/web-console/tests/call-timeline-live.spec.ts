@@ -68,6 +68,11 @@ test("Call Intelligence reúne o failover real do CDR e do Routing Trace", async
     await expect(media.getByRole("row").nth(1).getByRole("cell")).toHaveText(["Entrada", "RTP", "8", "1376", "0"]);
     await expect(media.getByRole("row").nth(4).getByRole("cell")).toHaveText(["Saída", "RTCP", "1", "8", "0"]);
     await expect(page.getByRole("table", { name: "Contadores de mídia da tentativa 1" })).toHaveCount(0);
+    await timeline.getByLabel("Categoria").selectOption("Mídia");
+    await expect(events.getByRole("row")).toHaveCount(2);
+    await expect(events.getByRole("row").nth(1)).toContainText("Tentativa 2");
+    await expect(events.getByRole("row").nth(1)).toContainText("Medição final de mídia");
+    await expect(events.getByRole("row").nth(1)).toContainText("Informativa");
   }
   expect(requests).toEqual(withMedia ? ["detail", "routing", "media"] : ["detail", "routing"]);
 });
