@@ -4,7 +4,7 @@
 
 A regressão P8 restaurou dados de um backup PostgreSQL e reproduziu seis registros CDR e Routing Trace a partir de dois pares de journals e filas copiadas. Cada spool recusou o cursor antigo sem alterar o checkpoint nem a fila. Após reconstruir os cursores, o banco terminou com três CDRs e três tentativas exatas, as filas ficaram vazias e os cursores chegaram ao EOF dos novos inodes. Passaram o Race Detector, `go vet` e a revisão independente. A próxima prova integra captura consistente, arquivos frios e rejeição de backup parcial antes de ativar o destino. [Evidências e reprodução](docs/installation/restored-clean-debian13.md#replay-dos-journals-em-novos-inodes)
 
-O preflight do restore também passou a recusar inventários incompletos antes de parar serviços ou alterar o banco. O controle offline aceitou um backup completo e recusou sete variações, entre elas a omissão simultânea da chave TOTP e da linha correspondente no manifesto. [Evidências do preflight](docs/installation/restored-clean-debian13.md#validação-de-integridade-antes-da-restauração)
+O preflight do restore também passou a recusar inventários incompletos antes de parar serviços ou alterar o banco. O controle offline aceitou um backup completo e recusou sete variações. O guest QEMU confirmou em ext4 somente leitura que as somas antigas aceitavam a omissão da chave TOTP e que o preflight corrigido a recusa. [Evidências do preflight](docs/installation/restored-clean-debian13.md#validação-de-integridade-antes-da-restauração)
 
 ## Varredura de retenção durante carga mista sustentada
 
