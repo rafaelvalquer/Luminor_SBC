@@ -86,6 +86,10 @@ else
     export LUMINOR_MODULES_MANIFEST=$work/stock.sha256
     (cd "$LUMINOR_PATCHED_MODULE_DIR" && sha256sum tm.so rtp_relay.so b2b_logic.so >"$LUMINOR_MODULES_MANIFEST")
 fi
+if [ "$mode" = --executor ]; then
+    install -d -m 0700 "$work/agent-health"
+    export LUMINOR_SBC_HEALTH_STATE_DIR="$work/agent-health"
+fi
 "$bin/luminor-node-agent" >"$work/agent.log" 2>&1 &
 agent=$!
 if [ "$mode" = --executor ] && [ -f /etc/luminor-cli-vm-cdr ]; then
@@ -529,4 +533,51 @@ PY
 
 if [ -n "${ladder_fixture-}" ]; then
     python3 -B "$repo/docs/development/cli-v2/verify-sip-ladder-counters.py" "$ctl"
+fi
+
+if [ "$mode" = --executor ]; then
+    # The guest's console user reaches the real agent through the socket group.
+    printf 'ENABLED=yes\nMODE=full\n' >/etc/luminor/sbc/banner.conf
+    socket=/run/luminor-sbc-agent/control.sock
+    test -S "$socket"
+    test "$(stat -c %a "$socket")" = 660
+    banner() {
+        TERM=dumb runuser -u cli-console -- script -q -e -c '/opt/luminor/sbc/bin/luminorctl banner --login' /dev/null
+    }
+    expect_banner() {
+        line=$1
+        for retry in $(seq 1 26); do
+            if banner >"$work/banner-capture" &&
+                grep -q 'SESSION BORDER CONTROLLER' "$work/banner-capture" &&
+                grep -Eq "$line" "$work/banner-capture"; then
+                return 0
+            fi
+            sleep 1
+        done
+        printf 'FAIL 29.9: estado esperado no banner: %s\n' "$line" >&2
+        cat "$work/banner-capture" >&2
+        return 1
+    }
+
+    if runuser -u cli-console -- test -w "$socket"; then
+        printf 'FAIL 29.9: usuário comum já tem acesso ao socket da fixture\n' >&2
+        exit 1
+    fi
+    expect_banner '^RTPengine +Unknown +Unknown'
+    chgrp cli-console "$socket"
+    runuser -u cli-console -- test -w "$socket"
+    expect_banner '^RTPengine +Running +Healthy'
+    systemctl stop luminor-sbc-media.service
+    media_result=0
+    expect_banner '^RTPengine +Stopped +Unavailable' || media_result=$?
+    systemctl start luminor-sbc-media.service
+    test "$media_result" -eq 0
+    expect_banner '^RTPengine +Running +Healthy'
+
+    kill -TERM "$agent"
+    wait "$agent"
+    agent=
+    test ! -S "$socket"
+    expect_banner '^RTPengine +Unknown +Unknown'
+    printf 'PASS 29.9: banner operacional para usuário comum, socket restrito, RTPengine indisponível e recuperado, Node Agent desligado\n'
 fi
