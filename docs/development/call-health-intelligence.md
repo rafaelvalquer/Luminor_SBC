@@ -853,3 +853,32 @@ O runtime anterior da Hostinger tinha hashes de módulos e RTPengine diferentes 
 | `pg-durability/migrations-applied.txt` | `8d2a0e2220f52e40ff60feb7db1741203eab2dbf6e05f960333fa6b8a9034207` |
 | `pg-durability/witness.txt` | `b308feaf464afa46b9c5bfa696dd7e456ccdcb0e572323b51b98aaced25b3380` |
 | `engine-runtime.tar.gz` | `bffef67c37e4c752db4ee8844a4a5b8964a265425b672760581ac76f7c6bdc8d` |
+
+##### Série de EVI sobre UDP nativo na Hostinger
+
+O executor recria o SBC e o gerador SIPp em dois namespaces anônimos conectados por um par veth. Cada ponta tem loopback e uma interface do ensaio, com rotas diretas e endereços `192.168.57.*`. O tráfego SIP e RTP segue pelo veth. O PostgreSQL 17.12 usa socket Unix e ext4 em `/dev/sda1`. As unidades transitórias fixam o SBC nas CPUs 0–1, o banco na CPU 2 e o gerador na CPU 3. O serviço de cada bloco usa um cgroup novo para o SBC. A trava da bancada cobre o ensaio, e o executor compara os endereços e as rotas padrão do host depois do encerramento. [Interfaces veth](https://manpages.debian.org/trixie/iproute2/ip-link.8.en.html#VETH,_VXCAN_Type_Support) · [Unidades transitórias e cgroups](https://www.freedesktop.org/software/systemd/man/latest/systemd-run.html)
+
+Com os runtimes verificados, o repositório e a fixture G.729 em staging no host, execute como root e passe a base em ext4. Sem modos explícitos, a ordem é individual, lote, lote, individual.
+
+```bash
+bash lab/run-routing-benchmark-native.sh <postgres-extraído> <engines> <gerador> <fixture-g729> /var/tmp 60
+```
+
+O analisador local recalcula o SHA-256 das capturas, verifica as contagens e extrai tempos de estabelecimento entre INVITE e o primeiro 200 por diálogo e CSeq em cada classe. O p95 usa o valor de ordem mais próximo acima do percentil. Execute com TShark instalado.
+
+```bash
+python3 -B lab/inspect-routing-benchmark-native.py <diretório-da-série>
+```
+
+O piloto de 10 s passou nos modos individual e em lote, com 80 chamadas, 400 CDRs, 160 fluxos RTP completos e zero sessões NG residuais por bloco. O PostgreSQL usou a CPU 2 e o gerador a CPU 3. A afinidade do SBC conferiu nas CPUs 0–1 em ambos os relatórios. As capturas e os snapshots do piloto foram arquivados em `.worktrees/routing-qg7/native-hostinger/native-pilot/`.
+
+Na série de 60 s por bloco, 4 CPS por classe produziram 480 chamadas, 2.400 CDRs, 480 sessões comerciais, 480 tentativas e 960 fluxos RTP por bloco. As duas classes tiveram 100 pacotes por fluxo. A revisão offline dos quatro PCAPs encontrou zero lacunas RTP, zero ICMPs de destino inacessível e zero descartes no tcpdump. Foram 2.374 CDRs persistidos enquanto havia mídia ativa em cada bloco. O pico amostrado foi de 30 sessões e a lista NG ficou vazia após cada rodada. O host preservou os endereços e rotas padrão e a trava ficou livre ao final.
+
+| Bloco | EVI | p95 SIP PCMA | p95 SIP PCMA ↔ G.729 | CPU do SBC | Pico de RAM do SBC | EAGAIN |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| 1 | Individual | 1,908 ms | 1,920 ms | 5,955 s | 83,2 MiB | 0 |
+| 2 | Lote | 2,032 ms | 2,008 ms | 5,979 s | 85,1 MiB | 0 |
+| 3 | Lote | 2,133 ms | 2,073 ms | 5,984 s | 84,9 MiB | 0 |
+| 4 | Individual | 1,905 ms | 1,928 ms | 5,888 s | 87,3 MiB | 0 |
+
+O resultado aprova a integridade funcional de 1.920 chamadas, 9.600 CDRs e 3.840 fluxos na bancada com UDP nativo. O QG7 permanece parcial para capacidade com gerador em outro host, revezamento das condições sob contrapressão EVI e perfis de observabilidade completos. Os relatórios e as quatro capturas estão em `.worktrees/routing-qg7/native-hostinger/native-abba-60/`. O SHA-256 de `benchmark-summary.json` é `841f1c879d402881e71bdbefed731c781bec0010a674726f7b1e1dbea8365a8c`. O bundle do gerador foi conferido pelo SHA-256 `ff48c03dbd6c6130bdd1c4740fcdb075d45555663406f455fb008edca7345b5e`.

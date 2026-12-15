@@ -1,0 +1,169 @@
+#!/usr/bin/env bash
+# Compare EVI modes over native UDP in two private namespaces on the reference host.
+set -euo pipefail
+umask 077
+
+here=$(cd -- "$(dirname -- "$0")" && pwd)
+pg=$(realpath -e "${1:?extracted PostgreSQL runtime}")
+engines=$(realpath -e "${2:?verified engine runtime}")
+generator=$(realpath -e "${3:?verified SIPp runtime}")
+tone=$(realpath -e "${4:?verified G.729 tone}")
+base=$(realpath -e "${5:?directory for benchmark data}")
+seconds=${6:?seconds per mode}
+shift 6
+(( EUID == 0 ))
+[[ $seconds =~ ^[0-9]{2,3}$ && $seconds -ge 10 && $seconds -le 300 ]]
+(( $# > 0 )) || set -- individual batch batch individual
+for mode; do [[ $mode == individual || $mode == batch ]]; done
+python3 -c 'import os; assert {0, 1, 2, 3} <= os.sched_getaffinity(0), "reference topology requires CPUs 0–3"'
+pg_seconds=$((90 + $# * (seconds + 120)))
+for item in "$engines/bin/opensips" "$engines/bin/rtpengine" "$engines/bin/luminor-cdr-spool" "$generator/path/sipp"; do
+    [[ -x $item ]]
+done
+printf '%s  %s\n' 72a2726e6d5cab97ee5c9450d8a6db31a965b0c80279dcbafad97b7f0c632a19 "$tone" | sha256sum -c -
+exec 9>/run/luminor-p7-native.lock
+flock -n 9
+
+out=$(mktemp -d "$base/luminor-p7-native.XXXXXXXX")
+chmod 0711 "$out"
+printf 'NATIVE_WORK=%s\n' "$out"
+job=${out##*.}
+host_ns=$(readlink /proc/self/ns/net)
+pg_unit="luminor-p7-pg-$job"
+pg_runner=
+sbc_ns=
+gen_ns=
+active_units=()
+active_runners=()
+
+snapshot() {
+    ip -br addr show | LC_ALL=C sort
+    for family in -4 -6; do
+        ip -j "$family" route show default | python3 -c '
+import json,sys
+routes = json.load(sys.stdin)
+for route in routes:
+    route.pop("expires", None)
+print(json.dumps(routes, sort_keys=True))
+'
+    done
+}
+cleanup() {
+    local rc=$?
+    for unit in "${active_units[@]}"; do systemctl stop "$unit" || rc=1; done
+    for runner in "${active_runners[@]}"; do wait "$runner" || true; done
+    if [[ $pg_runner ]]; then
+        if ! touch "$out/pg.stop"; then
+            systemctl stop "$pg_unit" || true
+            rc=1
+        fi
+        wait "$pg_runner" || rc=1
+    fi
+    for pid in "$sbc_ns" "$gen_ns"; do
+        if [[ $pid ]]; then kill -TERM "$pid" 2>/dev/null || true; wait "$pid" || true; fi
+    done
+    snapshot >"$out/host.after" || rc=1
+    cmp "$out/host.before" "$out/host.after" || rc=1
+    printf '%s\n' "$rc" >"$out/exit-status"
+    exit "$rc"
+}
+snapshot >"$out/host.before"
+trap cleanup EXIT
+trap 'exit 124' TERM INT HUP
+
+await_namespace() {
+    local pid=$1 start=$SECONDS location
+    while (( SECONDS - start < 5 )); do
+        location=$(readlink "/proc/$pid/ns/net")
+        if [[ $location != "$host_ns" ]]; then return; fi
+        sleep .05
+    done
+    printf 'private network namespace did not start\n' >&2
+    return 1
+}
+
+unshare --net sleep "$pg_seconds" 9>&- &
+sbc_ns=$!
+unshare --net sleep "$pg_seconds" 9>&- &
+gen_ns=$!
+await_namespace "$sbc_ns"
+await_namespace "$gen_ns"
+nsenter -t "$sbc_ns" -n ip link add sbcv type veth peer name genv netns "$gen_ns"
+for pid in "$sbc_ns" "$gen_ns"; do nsenter -t "$pid" -n ip link set lo up; done
+nsenter -t "$sbc_ns" -n ip addr add 192.168.57.20/24 dev sbcv
+nsenter -t "$gen_ns" -n ip addr add 192.168.57.10/24 dev genv
+for suffix in 11 30 31; do nsenter -t "$gen_ns" -n ip addr add "192.168.57.$suffix/32" dev genv; done
+nsenter -t "$sbc_ns" -n ip link set sbcv up
+nsenter -t "$gen_ns" -n ip link set genv up
+
+service=(systemd-run --quiet --pipe --wait --collect -p CPUAccounting=yes -p MemoryAccounting=yes -p IOAccounting=yes)
+"${service[@]}" --unit="$pg_unit" -p AllowedCPUs=2 -p "RuntimeMaxSec=$pg_seconds" \
+    bash "$here/run-routing-benchmark-postgres.sh" "$pg" "$here/../database/migrations" "$base" -- bash -eu -c '
+    cpu=$(sed -n "s/^Cpus_allowed_list:[[:space:]]*//p" /proc/self/status)
+    [[ $cpu == 2 ]]
+    printf "%s\n" "$cpu" >"$1/pg.cpus"
+    printf "%s\n" "$LUMINOR_BENCH_PG_SOCKET" "$LUMINOR_BENCH_PSQL" "$LUMINOR_BENCH_PG_CGROUP" >"$1/pg.tmp"
+    mv "$1/pg.tmp" "$1/pg.ready"
+    until [[ -f $1/pg.stop ]]; do sleep .2; done
+' -- "$out" >"$out/pg.log" 2>&1 9>&- &
+pg_runner=$!
+
+await_file() {
+    local file=$1 pid=$2 limit=$3 start=$SECONDS
+    until [[ -f $file ]]; do
+        if ! kill -0 "$pid" 2>/dev/null || (( SECONDS - start >= limit )); then
+            printf 'prontidão ausente: %s\n' "$file" >&2
+            return 1
+        fi
+        sleep .1
+    done
+}
+
+await_file "$out/pg.ready" "$pg_runner" 45
+mapfile -t pg_config <"$out/pg.ready"
+(( ${#pg_config[@]} == 3 ))
+
+run_case() {
+    local mode=$1 index=$2
+    local dir="$out/$index-$mode" sbc_runner gen_runner sbc_rc=0 gen_rc=0
+    local sbc_unit="luminor-p7-sbc-$job-$index" gen_unit="luminor-p7-gen-$job-$index"
+    local -a batch=()
+    mkdir -m 0711 -- "$dir"
+    [[ $mode == individual ]] || batch=(--evi-batch)
+    active_units=("$sbc_unit")
+    "${service[@]}" --unit="$sbc_unit" -p AllowedCPUs=0,1 -p "RuntimeMaxSec=$((seconds + 105))" \
+        nsenter -t "$sbc_ns" -n env "LD_LIBRARY_PATH=$engines/lib" "LUMINOR_BENCH_PG_CGROUP=${pg_config[2]}" \
+        python3 -B "$here/verify-mixed-cdr.py" "$engines/modules" "$dir/state" "$engines/bin/luminor-cdr-spool" "${pg_config[1]}" \
+        "$dir/generator/summary.json" "$dir/result.json" --seconds "$seconds" --link sbcv --pg-socket "${pg_config[0]}" \
+        --publisher-user daemon --opensips "$engines/bin/opensips" --rtpengine "$engines/bin/rtpengine" "${batch[@]}" \
+        >"$dir/sbc.log" 2>&1 9>&- &
+    sbc_runner=$!
+    active_runners=("$sbc_runner")
+    await_file "$dir/result.ready" "$sbc_runner" 25
+    active_units+=("$gen_unit")
+    "${service[@]}" --unit="$gen_unit" -p AllowedCPUs=3 -p "RuntimeMaxSec=$((seconds + 60))" \
+        nsenter -t "$gen_ns" -n env "PATH=$generator/path:$PATH" LUMINOR_MIXED_LINK=genv LUMINOR_MIXED_UDP_OBSERVE=1 \
+        bash -eu -c '
+            cpu=$(sed -n "s/^Cpus_allowed_list:[[:space:]]*//p" /proc/self/status)
+            [[ $cpu == 3 ]]
+            printf "%s\n" "$cpu" >"$1/generator.cpus"
+            shift
+            exec bash "$@"
+        ' -- "$dir" "$here/run-mixed-cdr-generator.sh" "$seconds" "$tone" "$dir/generator" \
+        >"$dir/generator.log" 2>&1 9>&- &
+    gen_runner=$!
+    active_runners+=("$gen_runner")
+    wait "$gen_runner" || gen_rc=$?
+    wait "$sbc_runner" || sbc_rc=$?
+    active_runners=()
+    active_units=()
+    printf '%s\t%s\t%s\n' "$mode" "$gen_rc" "$sbc_rc" | tee -a "$out/results.tsv"
+    (( gen_rc == 0 && sbc_rc == 0 )) || return 1
+    python3 -c 'import json,sys; assert json.load(open(sys.argv[1]))["affinity"] == [0, 1]' "$dir/result.json"
+}
+
+index=0
+for mode; do
+    index=$((index+1))
+    run_case "$mode" "$index"
+done
