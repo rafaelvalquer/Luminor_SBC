@@ -15,7 +15,7 @@ import (
 	"github.com/rafaelvalquer/Luminor_SBC/internal/configuration"
 )
 
-const configurationAPI = "http://127.0.0.1:8080/api/v1/config/"
+const managementAPI = "http://127.0.0.1:8080/api/v1/"
 
 func runConfig(ctx context.Context, args []string, out, errOut io.Writer, asJSON bool) int {
 	if len(args) == 0 {
@@ -139,7 +139,11 @@ func readAccessToken(path string) (string, error) {
 }
 
 func configurationRequest(ctx context.Context, token, method, path string, payload []byte, result any) (int, error) {
-	request, err := http.NewRequestWithContext(ctx, method, configurationAPI+path, bytes.NewReader(payload))
+	return apiRequest(ctx, managementAPI+"config/"+path, token, method, payload, result, 128<<10)
+}
+
+func apiRequest(ctx context.Context, target, token, method string, payload []byte, result any, limit int64) (int, error) {
+	request, err := http.NewRequestWithContext(ctx, method, target, bytes.NewReader(payload))
 	if err != nil {
 		return 0, err
 	}
@@ -148,7 +152,7 @@ func configurationRequest(ctx context.Context, token, method, path string, paylo
 		request.Header.Set("Content-Type", "application/json")
 	}
 	client := http.Client{
-		Transport: &http.Transport{},
+		Transport:     &http.Transport{},
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}
 	defer client.CloseIdleConnections()
@@ -158,9 +162,12 @@ func configurationRequest(ctx context.Context, token, method, path string, paylo
 	}
 	defer response.Body.Close()
 	status := response.StatusCode
-	data, err := io.ReadAll(io.LimitReader(response.Body, 128<<10))
+	data, err := io.ReadAll(io.LimitReader(response.Body, limit+1))
 	if err != nil {
 		return status, err
+	}
+	if int64(len(data)) > limit {
+		return status, fmt.Errorf("management API response exceeds limit")
 	}
 	if status != http.StatusOK && status != http.StatusAccepted {
 		if validation, ok := result.(*configuration.Validation); ok && status >= 400 &&

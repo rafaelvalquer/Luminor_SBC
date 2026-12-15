@@ -7,8 +7,9 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/signal"
 	"strings"
-	"time"
+	"syscall"
 
 	"github.com/rafaelvalquer/Luminor_SBC/internal/media"
 	"github.com/rafaelvalquer/Luminor_SBC/internal/system"
@@ -23,6 +24,9 @@ func writeJSON(out io.Writer, value any) error {
 }
 
 func run(args []string, out, errOut io.Writer) int {
+	return runContext(context.Background(), args, out, errOut)
+}
+func runContext(parent context.Context, args []string, out, errOut io.Writer) int {
 	flags := flag.NewFlagSet("luminorctl", flag.ContinueOnError)
 	flags.SetOutput(errOut)
 	jsonOutput := flags.Bool("json", false, "emit machine-readable output")
@@ -36,8 +40,32 @@ func run(args []string, out, errOut io.Writer) int {
 		}
 		return 2
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	ctx, cancel := context.WithTimeout(parent, commandTimeout)
 	defer cancel()
+	if flags.Arg(0) == "help" {
+		flags.Usage()
+		return 0
+	}
+	if wantsHelp(flags.Arg(1)) {
+		switch flags.Arg(0) {
+		case "config":
+			fmt.Fprintln(errOut, "Uso: luminorctl [--json] config validate|apply|versions|rollback|deployment [opções] [ID]")
+			return 0
+		case "sip", "media":
+			fmt.Fprintf(errOut, "Uso: luminorctl [--json] %s status%s\n", flags.Arg(0), map[string]string{"media": "|sessions"}[flags.Arg(0)])
+			return 0
+		case "status", "health", "version":
+			fmt.Fprintf(errOut, "Uso: luminorctl [--json] %s\n", flags.Arg(0))
+			return 0
+		}
+	}
+	if flags.NArg() == 3 && wantsHelp(flags.Arg(2)) {
+		switch flags.Arg(0) + " " + flags.Arg(1) {
+		case "sip status", "media status", "media sessions":
+			fmt.Fprintf(errOut, "Uso: luminorctl [--json] %s %s\n", flags.Arg(0), flags.Arg(1))
+			return 0
+		}
+	}
 	if flags.Arg(0) == "config" {
 		return runConfig(ctx, flags.Args()[1:], out, errOut, *jsonOutput)
 	}
@@ -112,4 +140,9 @@ func showStatus(ctx context.Context, out, errOut io.Writer, asJSON, health bool,
 	return 0
 }
 
-func main() { os.Exit(run(os.Args[1:], os.Stdout, os.Stderr)) }
+func main() {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	code := runContext(ctx, os.Args[1:], os.Stdout, os.Stderr)
+	stop()
+	os.Exit(code)
+}
