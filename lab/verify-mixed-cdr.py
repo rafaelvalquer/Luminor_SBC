@@ -46,17 +46,23 @@ def current_cgroup():
     raise RuntimeError("mixed CDR regression requires readable cgroup v2 CPU and memory counters")
 
 
-def render(directory, modules, cdr, trace):
+def render(directory, modules, cdr, trace, cdr_format="v1"):
     profile = json.loads((ENGINE / "templates/p1-trunks.example.json").read_text().replace("192.168.56.", "192.168.57."))
     profile["trunks"].append({"id": "pbx_transcode", "direction": "inbound", "address": "192.168.57.11", "port": 5060})
     profile["routes"][1]["inbound"] = "pbx_transcode"
     spec = directory / "trunks.json"
     config = directory / "opensips.cfg"
-    spec.write_text(json.dumps(profile))
-    subprocess.run([sys.executable, "-B", str(ENGINE / "compile-trunks.py"), str(spec), "--out", str(config),
-                    "--cdr-socket", str(directory / "evi/cdr.sock"), "--cdr-node", "fixture-node",
-                    "--cdr-generation", "b" * 32, "--cdr-journal", str(cdr),
-                    "--routing-trace", "--routing-trace-journal", str(trace)], check=True)
+    profile["observability"] = {"level": "standard", "cdr_journal_format": cdr_format}
+    spec.write_text(json.dumps(profile), encoding="utf-8")
+    env = os.environ | {
+        "LUMINOR_OBSERVABILITY_CDR_SOCKET": str(directory / "evi/cdr.sock"),
+        "LUMINOR_OBSERVABILITY_NODE": "fixture-node",
+        "LUMINOR_OBSERVABILITY_GENERATION": "b" * 32,
+        "LUMINOR_OBSERVABILITY_CDR_JOURNAL": str(cdr),
+        "LUMINOR_OBSERVABILITY_ROUTING_JOURNAL": str(trace),
+    }
+    subprocess.run([sys.executable, "-B", str(ENGINE / "compile-trunks.py"), str(spec), "--out", str(config)],
+                   check=True, env=env)
     text = config.read_text()
     marker = '    $rtp_relay_peer = "replace-origin replace-session-connection";'
     if text.count(marker) != 1:
@@ -119,6 +125,7 @@ def main():
     parser.add_argument("--seconds", type=int, default=60)
     parser.add_argument("--cps-per-class", type=int, default=4)
     parser.add_argument("--evi-batch", action="store_true")
+    parser.add_argument("--cdr-format", choices=("v1", "v2"), default="v1")
     parser.add_argument("--link", default="eth0", help="private interface already configured in the lab namespace")
     parser.add_argument("--pg-socket", type=Path, default=os.environ.get("LUMINOR_BENCH_PG_SOCKET", PG_SOCKET))
     parser.add_argument("--publisher-user", default="opensips")
@@ -154,7 +161,7 @@ def main():
     directory.mkdir(mode=0o755)
     command, journals = collector.prepare(directory, "attempts")
     cdr, trace = (journal for _, journal in journals)
-    config = render(directory, args.modules.resolve(strict=True), cdr, trace)
+    config = render(directory, args.modules.resolve(strict=True), cdr, trace, args.cdr_format)
     prefix = collector.signaling_prefix
     with (directory / "parser.log").open("wb") as parse:
         subprocess.run([*prefix, str(opensips), "-C", "-f", str(config)],
@@ -180,6 +187,7 @@ def main():
             time.sleep(.05)
         else:
             raise RuntimeError("SBC and spool did not become ready")
+        start_wal = collector.wal_bytes()
         start_cpu = counters(cgroup / "cpu.stat")
         start_memory_events = counters(cgroup / "memory.events")
         args.report.with_suffix(".ready").touch(exist_ok=False)
@@ -189,7 +197,12 @@ def main():
                for scenario in ("bridge", "transcode") for leg in ("uac", "uas")):
             raise RuntimeError("generator counts differ from selected workload")
         counts = collector.wait_projection(spool, (0, 0, 0, 0), "attempts", expected * 2, journals)
-        collector.verify_projection(cdr, trace, "attempts")
+        # Keep verification work (including the v2 SHA-256 checks) outside
+        # the CPU window that measures the SBC and collector.
+        end_cpu = counters(cgroup / "cpu.stat")
+        end_memory_events = counters(cgroup / "memory.events")
+        end_wal = collector.wal_bytes()
+        collector.verify_projection(cdr, trace, "attempts", cdr_format=args.cdr_format)
         collector.verify_rows([f"{ingress}|{host}|{expected}" for ingress, host in ROUTES], """
 SELECT facts->>'ingress', facts->>'next_hop_host', count(*)
 FROM luminor.call_routing_attempt GROUP BY 1, 2
@@ -200,11 +213,12 @@ WHERE phase = 'cdr.ended' AND producer_sequence = 3 AND sip_response = 200
 """)
         if int(answered) != expected * 2 or current_media_sessions():
             raise RuntimeError("mixed workload did not complete or left media sessions")
-        end_cpu = counters(cgroup / "cpu.stat")
-        end_memory_events = counters(cgroup / "memory.events")
         if any(end_memory_events[key] != start_memory_events[key] for key in ("oom", "oom_kill")):
             raise RuntimeError("SBC cgroup recorded an OOM during the regression")
         usage["cpu_usage_usec"] = end_cpu["usage_usec"] - start_cpu["usage_usec"]
+        usage["postgres_wal_bytes"] = end_wal - start_wal
+        usage["cdr_journal_bytes"] = cdr.stat().st_size
+        usage["routing_journal_bytes"] = trace.stat().st_size
         usage["cpu_throttled_usec"] = None
         if "throttled_usec" in start_cpu and "throttled_usec" in end_cpu:
             usage["cpu_throttled_usec"] = end_cpu["throttled_usec"] - start_cpu["throttled_usec"]
@@ -217,10 +231,14 @@ WHERE phase = 'cdr.ended' AND producer_sequence = 3 AND sip_response = 200
             with path.open("rb") as stream:
                 artifacts[str(path)] = hashlib.file_digest(stream, "sha256").hexdigest()
         report = {"seconds_per_class": args.seconds, "calls_per_second_per_class": args.cps_per_class, "evi_batch": args.evi_batch,
-                  "postgres_delta": counts, "media_sessions_remaining": 0, "generator": samples,
+                  "cdr_format": args.cdr_format, "postgres_delta": counts, "media_sessions_remaining": 0,
+                  "generator": samples,
                   "affinity": sorted(os.sched_getaffinity(0)), "link": args.link,
                   "cgroup": str(Path("/") / cgroup.relative_to(CGROUP)),
-                  "postgres_cgroup": pg_cgroup, "sha256": artifacts, **usage}
+                  "postgres_cgroup": pg_cgroup, "sha256": artifacts,
+                  "opensips_config_sha256": hashlib.sha256(config.read_bytes()).hexdigest(),
+                  "profile_sha256": hashlib.sha256((directory / "trunks.json").read_bytes()).hexdigest(),
+                  **usage}
     args.report.write_text(json.dumps(report, indent=2) + "\n")
     print(json.dumps(report))
     return int(bool(samples["failures"]))
