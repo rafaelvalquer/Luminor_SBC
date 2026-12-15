@@ -596,6 +596,23 @@ Os artefatos estão em `.worktrees/routing-qg7/evi-datagram-queue/`.
 | `syscall.pb.gz` | `6427b2fb3d8ddfa7faf8c300b562e6618baeb72c641052685fc6a58017c076a4` |
 | `sync.pb.gz` | `4d0233f930f234278b6a9730e6f0bdbf6455665585d6b89ff289565d1060033a` |
 
+##### Publicação durável em lote no replay
+
+O spool publica até oito eventos do journal comercial ou de Routing Trace por lote. Cada arquivo é sincronizado e renomeado antes da sincronização do diretório. O publicador retorna somente o prefixo confirmado por essa barreira. O cursor tem uma sincronização separada e avança até o fim do prefixo confirmado. O segmento selado só cede ao sucessor após EOF verificado. Em caso de cancelamento, os registros já lidos podem ser publicados, com limite de oito no lote corrente. A passagem para o sucessor aguarda uma nova execução. A admissão por datagrama EVI e o ACK no socket unixpacket continuam usando a publicação individual.
+
+Passaram `go vet ./...` e `go test -race -count=1 ./...` no Linux offline. Os testes exercitaram conflito e duplicata no mesmo lote, limite de fila, erro na sincronização do diretório, falha posterior no checkpoint, reabertura sem duplicatas, retorno de sucesso com lote incompleto e retomada do segmento selado sob fila cheia. A falha de sincronização foi simulada com um descritor fechado, preservando o flock até o encerramento controlado.
+
+O microbenchmark com Go 1.26.12 usou 128 registros por passagem, `GOMAXPROCS=1` e CPU lógica 24. Em cinco repetições de dez passagens com o mesmo parser e armazenamento Linux, as medianas foram 366,30 ms com publicação individual e 227,33 ms com publicação em lotes, uma redução de 38%. O microbenchmark foi medido antes do endurecimento final da verificação do retorno do publicador. As medições foram agrupadas por modo e descrevem o replay local.
+
+O candidato final repetiu a matriz integrada offline com as mesmas oito pistas, limite 10 no socket Unix e PostgreSQL 17.12. Os 18 blocos completaram 720 chamadas e 720 recusas. Todos os 3.600 CDRs, 720 sessões, 480 tentativas e 240 decisões conferiram com os journals, os cursores atingiram EOF e o RTPengine terminou os blocos sem sessões. As medianas de drenagem ficaram entre 3,023 e 3,026 s nos três modos. Foram observados 2.972 relatos de `EAGAIN`, ante 2.974 no controle anterior. A publicação em lote acelera o replay local nessa bancada. A contrapressão de datagramas observada na matriz integrada permanece.
+
+Os resultados estão em `.worktrees/routing-qg7/cdr-durable-publication/`.
+
+| Artefato | SHA-256 |
+| --- | --- |
+| `publication-bench.txt` | `727f4107e62aea9592b8ded81f08d5a00059927259a32d6e7173a64c6d9ce0ec` |
+| `matrix.json` | `299b889916ea358107e54946846ac66cb45801b2040ee96a24e6109f7b2b39d9` |
+
 | Relatório | SHA-256 |
 | --- | --- |
 | `cost-matrix-v1/result.json` | `ed42294a851cf045bf8b1a43ede9f22ddc8d695e45ebdd9deb2c6691265c7cd7` |

@@ -139,13 +139,13 @@ func validateJournalDirectory(path string, uid, gid uint32) error {
 
 type journalDecoder func([]byte, string) (Event, error)
 
+// A publisher returns the durable prefix and an error for any short batch.
+type journalPublisher func([]Event) (int, error)
+
 const journalPendingSuffix = ".pending"
+const journalPublishBatch = 8
 
-func importJournal(ctx context.Context, path, state, node string, uid, gid uint32, cursor *journalCursor, put func(Event) error) error {
-	return importDecodedJournal(ctx, path, state, node, uid, gid, cursor, put, parseJournalLine)
-}
-
-func importDecodedJournal(ctx context.Context, path, state, node string, uid, gid uint32, cursor *journalCursor, put func(Event) error, decode journalDecoder) error {
+func importDecodedJournal(ctx context.Context, path, state, node string, uid, gid uint32, cursor *journalCursor, put journalPublisher, decode journalDecoder) error {
 	if err := validateJournalDirectory(path, uid, gid); err != nil {
 		return err
 	}
@@ -206,7 +206,7 @@ func importDecodedJournal(ctx context.Context, path, state, node string, uid, gi
 	return readJournal(ctx, sealed, state, node, cursor, predecessor, put, finish, decode)
 }
 
-func readJournal(ctx context.Context, file *os.File, state, node string, cursor *journalCursor, segment journalCursor, put func(Event) error, finishSealed func() error, decode journalDecoder) error {
+func readJournal(ctx context.Context, file *os.File, state, node string, cursor *journalCursor, segment journalCursor, put journalPublisher, finishSealed func() error, decode journalDecoder) error {
 	info, err := file.Stat()
 	if err != nil {
 		return err
@@ -220,7 +220,7 @@ func readJournal(ctx context.Context, file *os.File, state, node string, cursor 
 
 	next, eof, readErr := readJournalPass(ctx, file, node, cursor.Offset, info.Size(), finishSealed != nil, put, decode)
 	if next != cursor.Offset {
-		// Each successful put is durable. A crash before this checkpoint
+		// The published prefix is durable. A crash before this checkpoint
 		// can repeat the confirmed prefix, with the same event identities.
 		segment.Offset = next
 		if err := saveJournalCursor(state, segment); err != nil {
@@ -243,36 +243,69 @@ type journalRecordError struct {
 func (err *journalRecordError) Error() string { return err.problem }
 func (err *journalRecordError) Unwrap() error { return err.cause }
 
-func readJournalPass(ctx context.Context, file *os.File, node string, offset, size int64, sealed bool, put func(Event) error, decode journalDecoder) (int64, bool, error) {
+func readJournalPass(ctx context.Context, file *os.File, node string, offset, size int64, sealed bool, put journalPublisher, decode journalDecoder) (int64, bool, error) {
 	reader := bufio.NewReaderSize(file, maxEVIDatagram+1)
+	var events [journalPublishBatch]Event
+	var ends [journalPublishBatch]int64
+	buffered := 0
+	confirmed := offset
+	flush := func() error {
+		if buffered == 0 {
+			return nil
+		}
+		n, err := put(events[:buffered])
+		if n < 0 || n > buffered || (n != buffered && err == nil) {
+			return errors.Join(ErrInvalid, err)
+		}
+		if n > 0 {
+			confirmed = ends[n-1]
+		}
+		clear(events[:buffered])
+		buffered = 0
+		return err
+	}
+	var readErr error
+	var eof bool
 	// Bound each pass so a backlog does not delay service shutdown.
 	for i := 0; i < 128 && ctx.Err() == nil; i++ {
 		line, err := reader.ReadSlice('\n')
 		if errors.Is(err, io.EOF) {
 			if sealed && len(line) != 0 {
-				return offset, false, &journalRecordError{offset, "incomplete_sealed_record", ErrInvalid}
+				readErr = &journalRecordError{offset, "incomplete_sealed_record", ErrInvalid}
+			} else if sealed && size != offset {
+				readErr = ErrInvalid
+			} else {
+				eof = len(line) == 0
 			}
-			if sealed && size != offset {
-				return offset, false, ErrInvalid
-			}
-			return offset, len(line) == 0, nil
+			break
 		}
 		if errors.Is(err, bufio.ErrBufferFull) {
-			return offset, false, &journalRecordError{offset, "oversized_record", err}
+			readErr = &journalRecordError{offset, "oversized_record", err}
+			break
 		}
 		if err != nil {
-			return offset, false, err
+			readErr = err
+			break
 		}
 		event, err := decode(line[:len(line)-1], node)
 		if err != nil {
-			return offset, false, &journalRecordError{offset, "malformed_record", err}
-		}
-		if err := put(event); err != nil {
-			return offset, false, err
+			readErr = &journalRecordError{offset, "malformed_record", err}
+			break
 		}
 		offset += int64(len(line))
+		events[buffered], ends[buffered] = event, offset
+		buffered++
+		if buffered == len(events) {
+			if err := flush(); err != nil {
+				return confirmed, false, err
+			}
+		}
 	}
-	return offset, false, nil
+	if err := flush(); err != nil {
+		// A publication error precedes any read error after that batch.
+		return confirmed, false, err
+	}
+	return confirmed, eof, readErr
 }
 
 func replayJournal(ctx context.Context, path, state, node string, uid, gid uint32, cursor journalCursor, spool *Spool, metrics *journalMetrics, decode journalDecoder, stream string) {
@@ -282,7 +315,7 @@ func replayJournal(ctx context.Context, path, state, node string, uid, gid uint3
 	lastOffset := int64(-1)
 	for ctx.Err() == nil {
 		before := cursor
-		err := importDecodedJournal(ctx, path, state, node, uid, gid, &cursor, spool.Put, decode)
+		err := importDecodedJournal(ctx, path, state, node, uid, gid, &cursor, spool.putBatch, decode)
 		if metrics != nil && ctx.Err() == nil {
 			metrics.observe(path, uid, gid, cursor, cursor != before, err)
 		}

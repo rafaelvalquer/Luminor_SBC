@@ -177,12 +177,50 @@ func (s *Spool) Put(event Event) error {
 	if s.closed {
 		return os.ErrClosed
 	}
+	if err := s.stageRecordLocked(name, record); err != nil {
+		return err
+	}
+	return s.dir.Sync()
+}
+
+// putBatch reports only the prefix protected by the directory sync. A
+// failed barrier leaves published files available for idempotent retry.
+func (s *Spool) putBatch(events []Event) (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed {
+		return 0, os.ErrClosed
+	}
+	var putErr error
+	confirmed := 0
+	for _, event := range events {
+		name, record, err := encode(event)
+		if err == nil {
+			err = s.stageRecordLocked(name, record)
+		}
+		if err != nil {
+			putErr = err
+			break
+		}
+		confirmed++
+	}
+	if confirmed > 0 {
+		if err := s.dir.Sync(); err != nil {
+			return 0, errors.Join(putErr, err)
+		}
+	}
+	return confirmed, putErr
+}
+
+// stageRecordLocked publishes a synced file but leaves the directory barrier
+// to the caller. s.mu serializes quota accounting and staging.
+func (s *Spool) stageRecordLocked(name string, record []byte) error {
 	previous, err := s.files.ReadFile(name)
 	if err == nil {
 		if !bytes.Equal(previous, record) {
 			return ErrConflict
 		}
-		return s.dir.Sync()
+		return nil
 	}
 	if !errors.Is(err, fs.ErrNotExist) {
 		return err
@@ -194,13 +232,12 @@ func (s *Spool) Put(event Event) error {
 	if err := s.writeStaged(record); err != nil {
 		return err
 	}
-	defer s.files.Remove(staged)
 	if err := s.files.Rename(staged, name); err != nil {
-		return err
+		return errors.Join(err, s.files.Remove(staged))
 	}
 	s.count++
 	s.bytes += size
-	return s.dir.Sync()
+	return nil
 }
 
 func (s *Spool) writeStaged(record []byte) error {

@@ -46,6 +46,44 @@ func openExample(t *testing.T, path string, limits Limits) *Spool {
 	return spool
 }
 
+func TestPutBatchConfirmsOnlyDurablePrefix(t *testing.T) {
+	first, second, third := eventExample(1), eventExample(2), eventExample(3)
+	conflict := second
+	conflict.CDR = json.RawMessage(`{"response":480}`)
+	for _, tc := range []struct {
+		name string
+		stop Event
+		want error
+	}{
+		{"divergent duplicate", conflict, ErrConflict},
+		{"quota exhausted", third, ErrFull},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			path := exampleDir(t)
+			limits := Limits{Events: 2, Bytes: 4096}
+			spool := openExample(t, path, limits)
+			confirmed, err := spool.putBatch([]Event{first, first, second, tc.stop, eventExample(4)})
+			if confirmed != 3 || !errors.Is(err, tc.want) {
+				t.Fatalf("confirmed = %d, err = %v", confirmed, err)
+			}
+			if err := spool.Close(); err != nil {
+				t.Fatal(err)
+			}
+			reopened := openExample(t, path, limits)
+			got := make(map[uint64]bool)
+			if err := reopened.Replay(context.Background(), func(_ context.Context, event Event) error {
+				got[event.Identity.Sequence] = true
+				return nil
+			}); err != nil {
+				t.Fatal(err)
+			}
+			if len(got) != 2 || !got[1] || !got[2] {
+				t.Fatalf("unexpected restart projection: %v", got)
+			}
+		})
+	}
+}
+
 func TestReplayAfterLostAcknowledgment(t *testing.T) {
 	ctx := context.Background()
 	path := exampleDir(t)

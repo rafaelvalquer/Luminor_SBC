@@ -11,6 +11,22 @@ import (
 	"testing"
 )
 
+// importJournal adapts single-record fixtures without changing the production
+// publisher contract.
+func importJournal(ctx context.Context, path, state, node string, uid, gid uint32, cursor *journalCursor, put func(Event) error) error {
+	return importDecodedJournal(ctx, path, state, node, uid, gid, cursor, func(events []Event) (int, error) {
+		for i, event := range events {
+			if err := ctx.Err(); err != nil {
+				return i, err
+			}
+			if err := put(event); err != nil {
+				return i, err
+			}
+		}
+		return len(events), nil
+	}, parseJournalLine)
+}
+
 func TestJournalReplayKeepsUnconfirmedAndPartialRows(t *testing.T) {
 	inbox := filepath.Join(t.TempDir(), "outbox")
 	path := filepath.Join(inbox, "events")
@@ -288,7 +304,7 @@ func TestJournalBatchCheckpointsConfirmedPrefix(t *testing.T) {
 				}
 				return nil
 			})
-			want := map[string]error{"queue-full": ErrFull, "invalid-record": ErrInvalid, "canceled": nil}[stop]
+			want := map[string]error{"queue-full": ErrFull, "invalid-record": ErrInvalid, "canceled": context.Canceled}[stop]
 			if !errors.Is(err, want) || accepted != 2 || cursor.Offset != int64(len(first+second)) {
 				t.Fatalf("accepted = %d, checkpoint = %+v, error = %v", accepted, cursor, err)
 			}
@@ -303,6 +319,63 @@ func TestJournalBatchCheckpointsConfirmedPrefix(t *testing.T) {
 				t.Fatalf("prefix not durable: %+v, error = %v", saved, err)
 			}
 		})
+	}
+}
+
+func TestJournalRejectsShortSuccessBeforeSealedHandoff(t *testing.T) {
+	path, state := rotationFixture(t), t.TempDir()
+	writeRotationJournal(t, path+".sealed", rotationRecord("started", 1, 0)+rotationRecord("answered", 2, 200))
+	writeRotationJournal(t, path, "")
+	var cursor journalCursor
+	err := importDecodedJournal(context.Background(), path, state, "fixture-node", uint32(os.Geteuid()), uint32(os.Getegid()), &cursor, func([]Event) (int, error) {
+		return 1, nil
+	}, parseJournalLine)
+	if !errors.Is(err, ErrInvalid) || cursor != (journalCursor{}) {
+		t.Fatalf("short success changed the sealed checkpoint: cursor = %+v, err = %v", cursor, err)
+	}
+}
+
+func TestJournalBatchResumesSealedAfterQueueFull(t *testing.T) {
+	path, state := rotationFixture(t), exampleDir(t)
+	prefix := rotationRecord("started", 1, 0) + rotationRecord("answered", 2, 200)
+	writeRotationJournal(t, path+".sealed", prefix+rotationRecord("ended", 3, 200))
+	// Use a distinct boot for the producer of the successor.
+	successor := strings.Replace(rotationRecord("started", 1, 0), strings.Repeat("a", 32), strings.Repeat("b", 32), 1)
+	writeRotationJournal(t, path, successor)
+	spool := openExample(t, state, Limits{Events: 2, Bytes: 4096})
+	var cursor journalCursor
+	read := func() error {
+		return importDecodedJournal(context.Background(), path, state, "fixture-node", uint32(os.Geteuid()), uint32(os.Getegid()), &cursor, spool.putBatch, parseJournalLine)
+	}
+	if err := read(); !errors.Is(err, ErrFull) || cursor.Offset != int64(len(prefix)) {
+		t.Fatalf("sealed segment did not retain its durable prefix: cursor = %+v, err = %v", cursor, err)
+	}
+	predecessor := cursor
+	delivered := make(map[Identity]int)
+	drain := func() {
+		t.Helper()
+		if err := spool.Replay(context.Background(), func(_ context.Context, event Event) error {
+			delivered[event.Identity]++
+			return nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	drain()
+	if err := read(); err != nil || cursor.matches(predecessor) || cursor.Offset != 0 {
+		t.Fatalf("sealed segment did not hand off at EOF: cursor = %+v, err = %v", cursor, err)
+	}
+	if err := read(); err != nil || cursor.Offset != int64(len(successor)) {
+		t.Fatalf("successor did not drain from zero: cursor = %+v, err = %v", cursor, err)
+	}
+	drain()
+	if len(delivered) != 4 {
+		t.Fatalf("want four unique records, got %v", delivered)
+	}
+	for id, count := range delivered {
+		if count != 1 {
+			t.Fatalf("duplicate delivery %v: %d", id, count)
+		}
 	}
 }
 
@@ -321,7 +394,7 @@ func TestJournalBatchRestartsAfterCheckpointFailure(t *testing.T) {
 	}
 	var cursor journalCursor
 	replay := func(spool *Spool) error {
-		return importJournal(context.Background(), path, state, "fixture-node", uint32(os.Geteuid()), uint32(os.Getegid()), &cursor, spool.Put)
+		return importDecodedJournal(context.Background(), path, state, "fixture-node", uint32(os.Geteuid()), uint32(os.Getegid()), &cursor, spool.putBatch, parseJournalLine)
 	}
 	if err := replay(first); !errors.Is(err, os.ErrExist) || cursor != (journalCursor{}) {
 		t.Fatalf("checkpoint failure advanced cursor: %+v, error = %v", cursor, err)
@@ -344,6 +417,52 @@ func TestJournalBatchRestartsAfterCheckpointFailure(t *testing.T) {
 	usage, err = second.Usage()
 	if err != nil || usage.PendingEvents != 3 {
 		t.Fatalf("replay with old cursor stored duplicates: %+v, error = %v", usage, err)
+	}
+}
+
+func TestJournalPublicationBarrierFailureThenRestart(t *testing.T) {
+	path, state := rotationFixture(t), exampleDir(t)
+	first := rotationRecord("started", 1, 0)
+	second := rotationRecord("answered", 2, 200)
+	writeRotationJournal(t, path, first+second+"invalid\n")
+	limits := Limits{Events: 3, Bytes: 4096}
+	spool := openExample(t, state, limits)
+	var cursor journalCursor
+	read := func() error {
+		return importDecodedJournal(context.Background(), path, state, "fixture-node", uint32(os.Geteuid()), uint32(os.Getegid()), &cursor, spool.putBatch, parseJournalLine)
+	}
+
+	// Keep the live flock, but give publication a closed directory descriptor.
+	barrier, err := os.Open(state)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := barrier.Close(); err != nil {
+		t.Fatal(err)
+	}
+	original := spool.dir
+	spool.dir = barrier
+	err = read()
+	spool.dir = original
+	if !errors.Is(err, os.ErrClosed) || cursor != (journalCursor{}) {
+		t.Fatalf("failed publication confirmed a prefix: cursor = %+v, err = %v", cursor, err)
+	}
+	saved, err := loadJournalCursor(state)
+	if err != nil || saved != (journalCursor{}) {
+		t.Fatalf("failed publication reached the checkpoint: saved = %+v, err = %v", saved, err)
+	}
+	if err := spool.Close(); err != nil {
+		t.Fatal(err)
+	}
+	spool = openExample(t, state, limits)
+	err = read()
+	var problem *journalRecordError
+	if !errors.As(err, &problem) || problem.offset != int64(len(first+second)) || cursor.Offset != problem.offset {
+		t.Fatalf("restart did not confirm exactly the valid prefix: cursor = %+v, err = %v", cursor, err)
+	}
+	usage, err := spool.Usage()
+	if err != nil || usage.PendingEvents != 2 {
+		t.Fatalf("restart did not reconcile both records: usage = %+v, err = %v", usage, err)
 	}
 }
 

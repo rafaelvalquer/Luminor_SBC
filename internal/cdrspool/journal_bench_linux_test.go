@@ -32,7 +32,7 @@ func BenchmarkJournalPass(b *testing.B) {
 	if err := os.Chmod(journal, 0640); err != nil {
 		b.Fatal(err)
 	}
-	for _, mode := range []string{"direct", "journal"} {
+	for _, mode := range []string{"direct", "journal", "journal-batched"} {
 		b.Run(mode, func(b *testing.B) {
 			b.ReportAllocs()
 			b.SetBytes(int64(len(source)))
@@ -48,9 +48,12 @@ func BenchmarkJournalPass(b *testing.B) {
 				}
 				b.StartTimer()
 				var cursor journalCursor
-				if mode == "journal" {
+				switch mode {
+				case "journal-batched":
+					err = importDecodedJournal(context.Background(), journal, state, node, uint32(os.Geteuid()), uint32(os.Getegid()), &cursor, spool.putBatch, parseJournalLine)
+				case "journal":
 					err = importJournal(context.Background(), journal, state, node, uint32(os.Geteuid()), uint32(os.Getegid()), &cursor, spool.Put)
-				} else {
+				default:
 					for _, line := range lines {
 						event, err := parseJournalLine([]byte(line), node)
 						if err != nil {
@@ -62,7 +65,7 @@ func BenchmarkJournalPass(b *testing.B) {
 					}
 				}
 				b.StopTimer()
-				if err != nil || (mode == "journal" && cursor.Offset != int64(len(source))) {
+				if err != nil || (mode != "direct" && cursor.Offset != int64(len(source))) {
 					b.Fatalf("incomplete pass: cursor = %+v, error = %v", cursor, err)
 				}
 				usage, err := spool.Usage()
