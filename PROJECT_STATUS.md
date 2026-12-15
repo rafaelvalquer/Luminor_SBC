@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Custo da varredura de recibos de expiração
+
+O controlador passou a compartilhar o checkpoint de sincronização para ausências preexistentes sob o mesmo lock. Em oito blocos alternados no Debian offline com 4.096 recibos legados, a varredura passou de 4.096 fsync para uma. A mediana de tempo em overlayfs passou de 944 para 609 ms, com inventário de recibos idêntico. O strace confirmou a redução e as 97 regressões Python passaram. A prova em bancada dedicada QG7 permanece pendente. [Método e evidências](docs/development/call-health-intelligence.md#custo-da-varredura-de-recibos-de-expiração)
+
 ## Retenção agendada dos arquivos CDR
 
 O pacote Debian inclui uma política e um timer opt-in para arquivos CDR. Uma autorização canônica de recuperação suspende a varredura, e o marcador arquivado protege o UUID correspondente. Em QEMU com dois volumes ext4, o timer expirou dois arquivos sintéticos e descartou um recibo concluído. A repetição terminou vazia. CDRs vigentes, artefatos de recuperação e arquivos de Routing Trace permaneceram íntegros. Os PIDs, perfis e a rede conferiram. A ativação persistente na Lightsail e a capacidade QG7 permanecem pendentes. [Política e evidências](docs/installation/sip-ladder.md#expiração-agendada-do-arquivo-cdr)

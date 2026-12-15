@@ -323,6 +323,16 @@ Este ensaio comprova o comportamento da política em filesystem separado no labo
 | `verified/live-rotation/events.active` | `f7e30fc3a80dae1a7d1a46ecd5a6967d7a2f613576ccbf79f8d312f7ac0e09f2` |
 | `verified/live-rotation/call.pcap` | `e3222bd813b02a626d8d0f749b126634339b7ee7d3142bcb32a3926889dc9fc8` |
 
+##### Custo da varredura de recibos de expiração
+
+A revisão identificou uma sincronização de diretório por recibo legado cujo payload já havia sido removido. O controlador agora confirma essas ausências com um único checkpoint por rodada sob o lock. Os checkpoints da remoção de payload, da publicação do carimbo e do descarte do recibo continuam na ordem anterior. Quando a política permite descartar recibos, a sincronização inicial também confirma um unlink interrompido em diretório vazio.
+
+Em 15/12/2026, o contêiner Debian offline executou oito blocos ABBAABBA para 4.096 tombstones válidos sem payload, com o prazo opcional de recibos desabilitado. O baseline fa5ebbe e o candidato varreram o mesmo diretório em overlayfs nas CPUs 4 e 6. A mediana de parede passou de 943,877 ms para 609,108 ms. As medianas de CPU foram 581,163 e 598,470 ms e o tempo de CPU variou entre blocos. Os recibos mantiveram o mesmo inventário, com SHA-256 05974035207ea5bfce51d4b31f703c9f4c410d9521a683af8eff7678e80de905.
+
+A contagem no limite da função passou de 4.096 fsync para uma em cada bloco. Um controle separado com strace 6.13 contou 20.480 chamadas fsync no baseline e cinco no candidato, considerando uma passagem de aquecimento e quatro medidas por build. Nenhuma chamada retornou erro. A regressão simulou falha do checkpoint inicial e confirmou que os recibos mantiveram as mesmas entradas e bytes. Passaram 13 testes de componente, 97 testes Python do laboratório e a revisão independente. O ensaio mede o custo da varredura de recibos sem payload. A capacidade sob carga sustentada com gerador independente e armazenamento dedicado permanece aberta no QG7.
+
+Evidências em .worktrees/p7-expiry-qg7/. SHA-256 da comparação 4c4cef0a818b0155629335323c2df180ffd52d5f6ba5a258bcfe9c842e3e7d4e, strace do baseline 5c7b4ee3de484dcec3122b6991a01b194013d9666a81f1c47eae0c6a17392807 e do candidato 35d9c442ea86eeac353c52e0bb417d7293a9980f8240e70016b21cd3dc9c45a5.
+
 #### Recusas de admissão antes do B2BUA
 
 O compilador aceita `--routing-trace-admission` com `--routing-trace` e um `--routing-trace-journal` explícito. Ele registra a decisão local após a tentativa de resposta 503 nas recusas por taxa e reserva que já usam uma transação TM, antes de alocar mídia ou criar o diálogo B2BUA. O registro identifica nó, geração e digest da transação, junto com tronco de ingresso, rota, grupo quando presente, política, escopo e causa observada. O primeiro retorno de erro da reserva também pode representar falha interna e aparece como `reservation_denied`. Os retornos que identificam saturação em outro slot registram `quota_exhausted`. Uma negativa do limitador de taxa aparece como `check_denied`. A resposta original permanece a evidência local, e o PCAP comprova sua transmissão no ensaio. [OpenSIPS 3.6 TM](https://docs.opensips.org/manual/3-6/modules/tm/#t_newtran)

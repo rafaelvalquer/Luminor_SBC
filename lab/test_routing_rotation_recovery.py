@@ -301,6 +301,28 @@ class RoutingRotationRecoveryTests(unittest.TestCase):
                 recovery.archive(journal, Path(temp, "cursor"), archive, fresh_payload, rename)
             self.assertFalse(payload.exists())
 
+    def test_expiration_shares_the_checkpoint_for_legacy_receipts_without_payload(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            journal = Path(tmp, "events")
+            directory = Path(tmp, "archive")
+            directory.mkdir(mode=0o700)
+            for letter in "abc":
+                rotation_id = letter * 32
+                tombstone = directory / f"{rotation_id}.expired.json"
+                tombstone.write_text(json.dumps({"rotation": {"id": rotation_id}, "archived_at_ns": 1,
+                                                 "bytes": 7, "sha256": hashlib.sha256(b"record\n").hexdigest()}))
+                tombstone.chmod(0o600)
+
+            with patch.object(recovery, "sync_directory", wraps=recovery.sync_directory) as sync:
+                self.assertEqual(recovery.expire(journal, directory, 10, rename, now_ns=20_000_000_000), [])
+                sync.assert_called_once()
+            before = {path.name: path.read_bytes() for path in directory.iterdir()}
+            with patch.object(recovery, "sync_directory", side_effect=OSError("sync failed")):
+                with self.assertRaisesRegex(OSError, "sync failed"):
+                    recovery.sweep_retention(journal, directory, 10, rename, receipt_max_age_seconds=10,
+                                             now_ns=20_000_000_000)
+            self.assertEqual(before, {path.name: path.read_bytes() for path in directory.iterdir()})
+
     def test_receipt_retention_recovers_after_interrupted_stamp_and_unlink(self):
         with tempfile.TemporaryDirectory() as temp:
             journal = Path(temp, "events")

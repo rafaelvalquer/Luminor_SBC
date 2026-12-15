@@ -358,9 +358,11 @@ def expire_archives(journal, directory, max_age_seconds, receipt_max_age_seconds
     if receipt_cutoff is not None:
         result["purged_receipts"] = []
     with rotation_lock(journal):
+        absences_synced = False
         if receipt_cutoff is not None:
             # Confirm a receipt unlink from an interrupted sweep, even in an empty directory.
             sync_directory(directory)
+            absences_synced = True
         try:
             active_id = read_manifest(sidecar(journal, ".rotation.json"))["id"]
         except FileNotFoundError:
@@ -397,7 +399,10 @@ def expire_archives(journal, directory, max_age_seconds, receipt_max_age_seconds
                 rename(path, tombstone, 1)
             elif not has_entry(data):
                 if completed_at is None:
-                    sync_directory(directory)
+                    # The same checkpoint confirms all preexisting absences under this lock.
+                    if not absences_synced:
+                        sync_directory(directory)
+                        absences_synced = True
                     if receipt_cutoff is not None:
                         record_completed_expiration(tombstone, receipt, owner, rename, clock, cut)
                 elif receipt_cutoff is not None and completed_at <= receipt_cutoff:
