@@ -168,3 +168,7 @@ A qualificação em loopback da Lightsail manteve 60 chamadas a 12 CAPS por 60 s
 | `3b2084e3fc6e` | 0 | 2 | FAIL_NETWORK |
 
 O gerador emitiu os 187.500 quadros esperados em cada perna de ingresso nos dois ensaios. Os capturadores registraram zero descartes, e os déficits apareceram antes da entrada observada no SBC. Os dois patamares SIP atingiram 50 chamadas e encerraram com zero sessões NG. A CPU do cgroup do SBC foi 0,088 e 0,096 núcleo equivalente. O primeiro limite do processamento do SBC segue indeterminado. A topologia inversa, com Hostinger gerando carga para a Lightsail, foi iniciada após a liberação das travas. [JSON e hashes](evidence/stress-bridge-hostinger.json) · [CSV](evidence/stress-bridge-hostinger.csv)
+
+### Topologia inversa de stress
+
+Com a Lightsail como SBC e a Hostinger como gerador, o PCAP da Lightsail registrou 187.500 quadros em cada perna de saída nas duas rodadas. Na primeira, faltaram 16 e 12 quadros nas respectivas pernas na Hostinger. Na repetição, faltaram 43 e 37. A Hostinger passou a qualificação local a 60 chamadas e 12 CAPS nas duas tentativas. A inversão trocou o papel do SBC, e a divergência permaneceu na direção física Lightsail → Hostinger. O trecho inclui o transporte WireGuard e a rede entre as duas capturas. As quatro rodadas de stress drenaram as sessões NG. [Dados da topologia inversa em JSON](evidence/stress-bridge-lightsail.json) · [CSV](evidence/stress-bridge-lightsail.csv)

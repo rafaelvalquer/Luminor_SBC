@@ -1,0 +1,3 @@
+rodada,carga,caps,janela_s,status,motivo,caps_oferecidos,p99_invite_200_ms,p99_roteamento_interno_ms,sessoes_ng_residuais,cpu_cgroup_sbc_nucleos,cpu_cgroup_gerador_nucleos
+5acd35fd76d0,50,10,60,FAIL_NETWORK,divergência entre saída do SBC e recepção do gerador,10.000671473656089,13.614,,0,0.11764091097085512,0.07317968910120472
+28a17ebd28ca,50,10,60,FAIL_NETWORK,divergência entre saída do SBC e recepção do gerador,10.000018367380674,18.038,,0,0.11886756565269406,0.06817014413977616
