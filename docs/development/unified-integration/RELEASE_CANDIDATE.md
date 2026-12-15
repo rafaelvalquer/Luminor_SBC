@@ -8,19 +8,21 @@ O candidato reúne a baseline do Core, as histórias preservadas da CLI e do Con
 | Console 2.0 e Alpha | Build estática da mesma revisão, com lockfile compartilhado e publicação desabilitada. |
 | Bundle Debian | Tar administrativo, sete pacotes .deb, scripts e manifestos. RC.2 segue o fluxo de artefatos licenciados. |
 
-O commit compilado é `b8dec367ac4168125e018ece0685319884ded442`. O bundle local fica em `.worktrees/unified-integration-evidence/luminor-sbc-unified-b8dec36.tar.gz`. Compare o digest externo antes da extração e o digest do manifesto raiz antes da instalação.
+O commit compilado é `538e692ca2fa54d3c04c9fd7b67218b51d1786bd`. O bundle local fica em `.worktrees/unified-integration-evidence/luminor-sbc-unified-538e692.tar.gz`. Compare o digest externo antes da extração e o digest do manifesto raiz antes da instalação.
 
 | Arquivo | SHA-256 |
 | --- | --- |
-| `luminor-sbc-unified-b8dec36.tar.gz` | `3aaffdc18257f679237919791f7555b08b757bc53529d4b86dcc9256dd5ae759` |
-| `SHA256SUMS` raiz | `a4b97c6d9e01671215e20b8bab8dba0c25446ad0eb215bd4e1e8142d901836d6` |
-| `alpha.tar.gz` | `95b20a69776ddf810915c0e8c2d26e55c8fa0955e1c3789d77f2e56950268ef1` |
-| `installer/install-v0.1.sh` | `b8cd2ca61f29b72a293e53ccf77c6bebdd781fd1a13df7c1338da19148512b66` |
+| `luminor-sbc-unified-538e692.tar.gz` | `12922d71b6d055166aacc6cc5ddce1c157e5f8a0d79df8ee5a88c5d8adf6ae41` |
+| `SHA256SUMS` raiz | `f5ca7d9feba6e3830254d30664a7419b88d2b7fad3131596d0b87ba52abd8615` |
+| `alpha.tar.gz` | `94a6c1cc22256c9316740f923936ba16db065151c6784add0199da346094717e` |
+| `installer/install-v0.1.sh` | `e1a1c72e2e6fa6f1eb290d28d915cfe694d8ad9111a89e73eb95652f04f52448` |
 | `bin/luminorctl` no tar administrativo | `dff36b7f3ed1788c17bd326b08de3b2b1874a511039f93ea70d5926f3d0f6da2` |
-| `luminor-cdr-spool` no pacote Debian | `d4234850c07e4110b3c34d75e2edfba39587ee504de30b11042c701ab3237ceb` |
+| `luminor-cdr-spool` no pacote Debian | `0eda6de8eb349b3e0f1b21d0837e830e4299bed94fafe144a83c81e55b0cd68e` |
 
-O pacote de configuração é `0.1.0~unified5`, o spool é `0.1.0~unified4` e o SIP Trace é `0.1.0~unified2`. Os quatro pacotes-base conferiram com o inventário existente, incluindo OpenSIPS `3.6.10-1` e a dependência RTPengine `12.5.1.31-1`. Os manifestos interno e externo e a leitura consultiva da CLI conferiram. Na reconstrução do tar administrativo, os hashes de todos os arquivos fora `COMMIT` permaneceram iguais aos de `e270175`.
+O pacote de configuração e o spool são `0.1.0~unified6` e o SIP Trace é `0.1.0~unified2`. Os quatro pacotes-base conferiram com o inventário existente, incluindo OpenSIPS `3.6.10-1` e a dependência RTPengine `12.5.1.31-1`. Os manifestos interno e externo e a leitura consultiva da CLI conferiram. O binário CLI recompilado manteve o SHA-256 de `b8dec36`.
 
-A instalação em Debian 13 limpo retornou `CLEAN_INSTALL_RESULT=0` com este bundle, chamada PCM A-law, CDR, Ladder e rollback do frontend verificado. A saída serial `guest-b8.serial.log` tem SHA-256 `0497b5213a909937d6f36cdb784e037742ed5552fd8474fe2b1775eb3b21de7c`. Os relatórios ficam em `clean-b8/evidence` na área local.
+A instalação do bundle anterior `b8dec36` retornou `CLEAN_INSTALL_RESULT=0` com chamada PCM A-law, CDR, Ladder e rollback do frontend verificado. A saída serial `guest-b8.serial.log` tem SHA-256 `0497b5213a909937d6f36cdb784e037742ed5552fd8474fe2b1775eb3b21de7c`. Os relatórios do anterior ficam em `clean-b8/evidence`, na área local.
+
+No bundle atual, `CLEAN_CDRV2_RESULT=0` confirmou instalação, validação dos frames, replay PostgreSQL, fallback sem volume e rollback para Alpha. A saída serial local `guest-cdr-v2-ordered.serial.log` tem SHA-256 `984a5739d105776baa836de330ede1c4076a1d5b741ea6fb32fa649d7888a02c`. O PCAP e os relatórios estão em `clean-cdr-v2-ordered/evidence`. Os avanços posteriores da branch incluem verificadores de laboratório e documentação. O diff confirmou as mesmas fontes dos binários, frontends e instalador.
 
 A disponibilidade comercial depende da homologação integral e das decisões de release do responsável. O PR segue em draft enquanto houver bloqueios da [matriz](TEST_MATRIX.md).

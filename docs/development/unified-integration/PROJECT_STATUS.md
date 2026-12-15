@@ -19,6 +19,10 @@ A [matriz de integração](INTEGRATION_MATRIX.md) registra os quatro commits, ba
 | I8 | `f14f67dcc134ec864f14adfec87e20cbbe62754f` | Core reconciliado com a recuperação do journal. Commit fonte `d7144bb10739f1e7ca5b7d4195471ddbad72bbe5`. |
 | I8 | `e27017579380bcde4eabfe8790934c2808964176` | Novo replay CDR versionado incorporado de `09135c370c24086ec32728d2011fa8a78a41d26f`. |
 | I9 | `b8dec367ac4168125e018ece0685319884ded442` | Corrigida a quebra de linha do executável de manutenção no pacote Debian. O cenário de rotação e recuperação passou com o pacote reconstruído. |
+| I8–I9 | `538e692ca2fa54d3c04c9fd7b67218b51d1786bd` | Merge da emissão CDR v2 de `053fd03bf7350b15e83f1be8a0a6db728b0acdda`. O tar administrativo, o spool e o pacote de configuração foram reconstruídos juntos. |
+| I8 | `296d6ef6d6e9abf4d0a65118e17ef9edc0cc80e9` | Incorpora a comparação de carga mista de `0ee55b35baacd936292111ac343989afeef20042`. O diff confirmou igualdade das fontes dos artefatos e do instalador com o commit compilado. |
+| I8 | `7434e358b33dc2a12112a94cbb223f56de3ed6f2` | Incorpora o pré-requisito de armazenamento da Lightsail de `2776c1b8d0c9e6e8cf6966e47e9ede133ab3f4bb`, exclusivamente documental. |
+| I9 | `538e692ca2fa54d3c04c9fd7b67218b51d1786bd` | Bundle aprovado no ensaio de instalação limpa Standard com CDR v2, replay, fallback sem volume e rollback do frontend. As evidências estão vinculadas ao SHA compilado. |
 
 A referência inicial de comparação permanece `dd1216c`. O primeiro avanço sincronizado do Core, `df038dc81980c3d9f01af19e4453e2ebb5a46ba8`, registrou somente evidências. O segundo trouxe alterações em CDR e manutenção, sem interseção com os arquivos das duas frentes. O candidato recompila o spool e o pacote de configuração. A [instalação](INSTALLATION_GUIDE.md) e o [rollback](ROLLBACK_PLAN.md) descrevem os fluxos de operação e retorno.
 
