@@ -352,5 +352,48 @@
       "sha256_relatorio": "a0678c4a1dff71dc701051e0680034e673edda81c8b96f0e46a43b1e625e9c57",
       "problemas": []
     }
-  ]
+  ],
+  "diagnostico_lacunas_retorno": {
+    "sha256_registro_privado": "ae8913b4501519e68a6b42882a8a0ee617b97edc13574acf4e53f3f74a7b7633",
+    "rodadas": [
+      {
+        "rodada": "86b948e862dd",
+        "ausentes_gerador": 10,
+        "extras_gerador": {},
+        "grupos_ausentes_captura_sbc_intervalo_2ms": [
+          {
+            "segundo_desde_primeiro_rtp": 24.990844,
+            "por_perna": {
+              "sbc_uac": 10
+            }
+          }
+        ]
+      },
+      {
+        "rodada": "2e4aef34070b",
+        "ausentes_gerador": 25,
+        "extras_gerador": {},
+        "grupos_ausentes_captura_sbc_intervalo_2ms": [
+          {
+            "segundo_desde_primeiro_rtp": 27.023626,
+            "por_perna": {
+              "sbc_uac": 10
+            }
+          },
+          {
+            "segundo_desde_primeiro_rtp": 42.545224,
+            "por_perna": {
+              "sbc_uac": 10
+            }
+          },
+          {
+            "segundo_desde_primeiro_rtp": 43.558779,
+            "por_perna": {
+              "sbc_uas": 5
+            }
+          }
+        ]
+      }
+    ]
+  }
 }

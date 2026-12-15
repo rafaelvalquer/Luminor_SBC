@@ -102,6 +102,8 @@ Na repetição `d96c3f3cb3d8`, as dez chamadas a 2 CAPS se mantiveram na janela 
 
 A sequência A foi interrompida em `2e4aef34070b`. O SBC capturou 22.500 quadros em cada perna, e o gerador registrou 20 lacunas em SBC → UAC e cinco em SBC → UAS. A comparação excluiu a rodada e preservou o checkpoint. A repetição B partiu do mesmo índice de runtime e das mesmas condições configuradas.
 
+A correlação offline por porta, SSRC, sequência e timestamp RTP encontrou quatro grupos de quadros presentes somente na saída capturada do SBC, agrupados por intervalos de até 2 ms. No piloto Kernel foram 10 quadros em SBC → UAC aos 24,991 s desde o primeiro RTP. No controle Userspace foram dois grupos de 10 quadros em SBC → UAC aos 27,024 s e 42,545 s e um grupo de cinco quadros em SBC → UAS aos 43,559 s. O ponto exato da perda entre as capturas segue indeterminado.
+
 | Ordem | Rodada | Modo | Resultado | CPU cgroup SBC (núcleos) | CPU do amostrador (núcleos) | CPU guest | Steal guest |
 | ---: | --- | --- | --- | ---: | ---: | ---: | ---: |
 | 1 | `d70b9ba11d3a` | userspace | PASS_EXPLORATORIO | 0,03322 | 0,00178 | 2,95% | 0,054% |
