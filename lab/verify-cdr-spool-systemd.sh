@@ -9,6 +9,23 @@ out=$(realpath -m -- "$3")
 repo=$(cd -- "$(dirname -- "$0")/.." && pwd)
 pg=/usr/lib/postgresql/17/bin
 (cd "$bundle" && sha256sum -c --strict SHA256SUMS)
+evi_mode=${LUMINOR_LAB_CDR_EVI:-0}
+scenario=${LUMINOR_LAB_CDR_SCENARIO:-}
+routing_trace=${LUMINOR_LAB_ROUTING_TRACE:-0}
+routing_ops=${LUMINOR_LAB_ROUTING_OPERATIONS:-0}
+routing_admission=${LUMINOR_LAB_ROUTING_ADMISSION:-0}
+browser=${LUMINOR_LAB_ADMISSION_BROWSER:-0}
+[[ $routing_ops == 0 || ( $routing_ops == 1 && $routing_trace == 1 ) ]]
+[[ $routing_admission == 0 || ( $routing_admission == 1 && $routing_trace == 1 && $routing_ops == 0 ) ]]
+[[ $browser == 0 || ( $browser == 1 && $routing_admission == 1 && -n ${SUDO_USER:-} && $SUDO_USER != root ) ]]
+if [[ $browser == 1 ]]; then
+    command -v socat >/dev/null
+    read -r browser_password
+    [[ $browser_password =~ ^[0-9a-f]{48}$ ]]
+fi
+[[ $evi_mode == 0 || $evi_mode == 1 ]]
+[[ $scenario != journal-rollback || $evi_mode == 1 ]]
+[[ $routing_trace == 0 || ( $routing_trace == 1 && $evi_mode == 1 && $scenario == call-intelligence ) ]]
 mkdir -m 0700 -- "$out"
 work=$(mktemp -d /var/lib/luminor-cdr-lab.XXXXXXXX)
 id=${work##*.}
@@ -18,21 +35,14 @@ api=$ns-api
 agent=$ns-agent
 group=$ns
 evi_group=$ns-evi
-evi_mode=${LUMINOR_LAB_CDR_EVI:-0}
-scenario=${LUMINOR_LAB_CDR_SCENARIO:-}
-routing_trace=${LUMINOR_LAB_ROUTING_TRACE:-0}
-routing_ops=${LUMINOR_LAB_ROUTING_OPERATIONS:-0}
-routing_admission=${LUMINOR_LAB_ROUTING_ADMISSION:-0}
-[[ $routing_ops == 0 || ( $routing_ops == 1 && $routing_trace == 1 ) ]]
-[[ $routing_admission == 0 || ( $routing_admission == 1 && $routing_trace == 1 && $routing_ops == 0 ) ]]
-[[ $evi_mode == 0 || $evi_mode == 1 ]]
-[[ $scenario != journal-rollback || $evi_mode == 1 ]]
-[[ $routing_trace == 0 || ( $routing_trace == 1 && $evi_mode == 1 && $scenario == call-intelligence ) ]]
 units=/run/systemd/system
-created_group= created_evi_group= created_ns= started_pg= journal_mount=
+created_group= created_evi_group= created_ns= started_pg= journal_mount= browser_bridge=
 cleanup() {
     local result=$?
     set +e
+    if [[ $browser_bridge ]]; then
+        systemctl stop "$browser_bridge" || result=1
+    fi
     for unit in "$api" "$spool" "$agent"; do
         if [[ -e "$units/$unit.service" ]]; then
             systemctl stop "$unit.service" || result=1
@@ -125,6 +135,18 @@ printf 'postgresql://cdr_lab_writer:%s@/%s?host=%s&sslmode=disable\n' \
     "$writer_password" "$PGDATABASE" "$work/postgres-socket" >"$work/cdr-dsn"
 unset writer_password
 printf 'postgresql://cdr_lab_api@127.0.0.1/%s?sslmode=disable\n' "$PGDATABASE" >"$work/api-dsn"
+if [[ $browser == 1 ]]; then
+    printf '%s\n' "$browser_password" | in_ns "$bundle/bin/luminor-admin-bootstrap" --username browser-admin >"$out/browser-bootstrap.log"
+    unset browser_password
+    in_ns "$pg/psql" -Xq -v ON_ERROR_STOP=1 <<'SQL'
+GRANT SELECT ON luminor.users, luminor.user_totp, luminor.sessions, luminor.role_permissions TO cdr_lab_api;
+GRANT INSERT ON luminor.sessions, luminor.audit_events TO cdr_lab_api;
+GRANT UPDATE (revoked_at) ON luminor.sessions TO cdr_lab_api;
+SQL
+    install -d -m0755 "$work/web" "$work/web/assets"
+    install -m0644 "$bundle/web/index.html" "$work/web/"
+    install -m0644 "$bundle/web/assets/"* "$work/web/assets/"
+fi
 openssl rand -hex 32 >"$work/totp"
 { printf 'luminor-cdr-metrics-'; openssl rand -hex 32; } >"$work/cdr-token"
 printf 'LUMINOR_CDR_NODE=fixture-node\n' >"$work/spool.env"
@@ -147,6 +169,9 @@ sed -e '/^Wants=/d' -e '/^After=/d' \
     -e "/^\[Service\]/a Environment=LUMINOR_SBC_CDR_METRICS_SOCKET=/run/$spool-metrics/metrics.sock" \
     -e "/^\[Service\]/a LoadCredential=cdr_metrics_token:$work/cdr-token" \
     "$repo/infrastructure/systemd/luminor-sbc-api.service" >"$units/$api.service"
+if [[ $browser == 1 ]]; then
+    sed -i -e 's/\r$//' -e "/^ExecStart=/s|$| --web-root $work/web|" "$units/$api.service"
+fi
 if [[ $evi_mode == 1 ]]; then
     evi_uid=$(id -u opensips)
     evi_gid=$(getent group "$evi_group" | cut -d: -f3)
@@ -259,6 +284,23 @@ if [[ $evi_mode == 1 ]]; then
         exit
     fi
     in_ns bash "$repo/lab/run-cdr-evi-in-lab.sh" "$work" "$evi_socket" "$evi_group" "$out" "$evi_journal" "$spool.service"
+    if [[ $browser == 1 ]]; then
+        browser_socket=$work/browser.sock
+        browser_bridge=$ns-browser.service
+        systemd-run --quiet --collect --unit="$browser_bridge" --property=Type=exec \
+            --property="NetworkNamespacePath=/run/netns/$ns" --property=NoNewPrivileges=yes \
+            --property="RestrictAddressFamilies=AF_UNIX AF_INET" --property=RuntimeMaxSec=120s \
+            "$(command -v socat)" "UNIX-LISTEN:$browser_socket,mode=0600,user=$SUDO_USER,fork" TCP4:127.0.0.1:8080
+        for _ in {1..40}; do
+            [[ ! -S $browser_socket ]] || break
+            systemctl is-active --quiet "$browser_bridge"
+            sleep .1
+        done
+        [[ $(stat -c '%a:%U' "$browser_socket") == 600:"$SUDO_USER" ]]
+        printf 'BROWSER_SOCKET %s\n' "$browser_socket"
+        read -r -t 90 browser_result
+        [[ $browser_result == PASS ]]
+    fi
     if [[ $routing_ops == 1 ]]; then
         PYTHONPATH="$repo/lab" in_ns python3 -B "$repo/lab/check-routing-journal.py" "$prometheus_bin" "$work" "$out" \
             "$spool.service" "$routing_journal" "$evi_journal" "$evi_group" "$(command -v rtpengine)"
