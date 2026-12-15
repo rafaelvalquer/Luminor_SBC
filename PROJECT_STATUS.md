@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Linha do tempo do Call Intelligence na P7
+
+O console reúne os marcos CDR da página atual e o Routing Trace da mesma chave de chamada. Filtros por categoria e severidade persistem entre páginas. O Playwright confirmou a sequência de failover simulada, a visibilidade dos marcos durante falha do Routing Trace e o aviso de interrupção do CDR. A integração de mídia, quotas, transcoding e eventos de sistema continua pendente. [Contrato e evidências](docs/development/call-health-intelligence.md#linha-do-tempo-de-sinalização-e-roteamento)
+
 ## Opção persistente de recepção EVI em lote na P7
 
 O serviço do spool passou a aceitar `LUMINOR_CDR_EVI_BATCH` pelo arquivo de ambiente, com recepção individual por padrão. Em Debian 13 offline, a atualização e a reinstalação preservaram o arquivo. Quatro chamadas PCMA passaram durante a sequência individual, spool parado, lote e retorno ao modo individual. O PostgreSQL reconciliou quatro sessões e vinte marcos com fila vazia e cursor em EOF. A prova de integração usou uma credencial fictícia em arquivo privado após a credencial nativa não aparecer no clone. Um controle com seis unidades reproduziu a falha, inclusive na unidade mínima. QG7 e a instalação persistente na Lightsail continuam pendentes. [P7-CDR-EVI-BATCH-SYSTEMD](docs/development/call-health-intelligence.md#recepção-evi-em-lote-pelo-systemd)

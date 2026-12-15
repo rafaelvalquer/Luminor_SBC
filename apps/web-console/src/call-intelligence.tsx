@@ -101,9 +101,8 @@ function CallIncidents({ access, query, refresh }: { access: Access; query: stri
   </>}</Data>;
 }
 
-function CallRoutingTrace({ access, query, refresh }: { access: Access; query: string; refresh: number }) {
-  const resource = useResource<RoutingTrace>(access, `/call-intelligence/calls/routing?${query}`, refresh);
-  return <Data resource={resource}>{({ attempts, truncated }) => <>
+function CallRoutingTrace({ attempts, truncated }: RoutingTrace) {
+  return <>
     {truncated && <p role="status">Exibindo apenas as primeiras tentativas registradas.</p>}
     {!attempts.length ? <p>Sem decisões de roteamento registradas para esta chamada.</p> :
       <div className="table-scroll"><table aria-label="Decisões de roteamento por tentativa">
@@ -120,7 +119,90 @@ function CallRoutingTrace({ access, query, refresh }: { access: Access; query: s
           </tr>;
         })}</tbody>
       </table></div>}
-  </>}</Data>;
+  </>;
+}
+
+type CallTimelineReport = Pick<CallReport, "milestones" | "legs" | "attempts">;
+type TimelineEvent = {
+  id: string;
+  observed: number;
+  category: "Sinalização" | "Roteamento";
+  severity: "Informativa" | "Aviso" | "Erro";
+  scope: string;
+  detail: string;
+};
+
+const timelineClock = new Intl.DateTimeFormat("pt-BR", {
+  year: "numeric", month: "2-digit", day: "2-digit",
+  hour: "2-digit", minute: "2-digit", second: "2-digit", fractionalSecondDigits: 3,
+});
+
+function timelineEvents(report: CallTimelineReport, routing: RoutingTrace["attempts"]): TimelineEvent[] {
+  const events = new Map<string, TimelineEvent>();
+  function addMilestones(source: Milestone[], key: string, scope: string) {
+    for (const { phase, observed_us, sip_response } of source) {
+      const id = JSON.stringify([key, phase]);
+      events.set(id, {
+        id, observed: observed_us, category: "Sinalização", scope,
+        severity: sip_response !== null && sip_response >= 500 ? "Erro" :
+          phase === "cdr.observation_lost" || (sip_response !== null && sip_response >= 400) ? "Aviso" : "Informativa",
+        detail: [phases[phase] ?? phase, sip_response !== null && `SIP ${sip_response}`].filter(Boolean).join(" · "),
+      });
+    }
+  }
+  addMilestones(report.milestones, "call", "Chamada");
+  for (const { leg, attempt, milestones } of [...report.legs, ...report.attempts]) {
+    const scope = attempt > 0 ? `Tentativa ${attempt} · Perna ${leg}` : `Perna ${leg}`;
+    addMilestones(milestones, JSON.stringify([leg, attempt]), scope);
+  }
+  for (const entry of routing) {
+    const id = JSON.stringify(["routing", entry.attempt]);
+    events.set(id, {
+      id, observed: entry.observed_us, category: "Roteamento", severity: "Informativa",
+      scope: `Tentativa ${entry.attempt}`,
+      detail: [entry.route, entry.group, routingStrategies[entry.strategy], entry.retry_sip_code &&
+        `SIP anterior ${entry.retry_sip_code}`].filter(Boolean).join(" · "),
+    });
+  }
+  return [...events.values()].sort((a, b) => a.observed - b.observed || a.id.localeCompare(b.id, "en"));
+}
+
+function CallTimeline({ report, routing, partial, category, severity, setCategory, setSeverity }: {
+  report: CallTimelineReport; routing: ReturnType<typeof useResource<RoutingTrace>>; partial: boolean;
+  category: string; severity: string; setCategory: (value: string) => void; setSeverity: (value: string) => void;
+}) {
+  const routeData = routing && "data" in routing ? routing.data : undefined;
+  const rows = timelineEvents(report, routeData?.attempts ?? []).filter((event) =>
+    (!category || event.category === category) && (!severity || event.severity === severity));
+  return <section aria-label="Linha do tempo da chamada">
+    <h3>Linha do tempo da chamada</h3>
+    <p>Ordem pelos horários registrados nas fontes.</p>
+    {routing === null && <p role="status">Consultando decisões de rota…</p>}
+    {report.milestones.some(({ phase }) => phase === "cdr.observation_lost") &&
+      <p role="status">O CDR registra uma interrupção na observação desta chamada.</p>}
+    {routing && "error" in routing && <p className="error" role="alert">Routing Trace indisponível. {routing.error}</p>}
+    {(partial || routeData?.truncated) && <p role="status">
+      Cobertura parcial. A linha do tempo usa os marcos desta página e as decisões de rota retornadas.
+    </p>}
+    <div className="panel-actions">
+      <label>Categoria <select value={category} onChange={(event) => setCategory(event.target.value)}>
+        <option value="">Todas</option><option>Sinalização</option><option>Roteamento</option>
+      </select></label>
+      <label>Severidade <select value={severity} onChange={(event) => setSeverity(event.target.value)}>
+        <option value="">Todas</option><option>Informativa</option><option>Aviso</option><option>Erro</option>
+      </select></label>
+    </div>
+    {rows.length === 0 ? <p role="status">
+      {routeData ? "Sem eventos para os filtros selecionados." : "Sem marcos CDR para os filtros selecionados."}
+    </p> :
+      <div className="table-scroll"><table aria-label="Eventos da linha do tempo">
+        <thead><tr><th>Horário</th><th>Categoria</th><th>Escopo</th><th>Evento</th><th>Severidade</th></tr></thead>
+        <tbody>{rows.map(({ id, observed, category, scope, detail, severity }) => <tr key={id}>
+          <td>{timelineClock.format(new Date(observed / 1000))}</td>
+          <td>{category}</td><td>{scope}</td><td>{detail}</td><td>{severity}</td>
+        </tr>)}</tbody>
+      </table></div>}
+  </section>;
 }
 
 function CallDetail({ access, query, refresh }: { access: Access; query: string; refresh: number }) {
@@ -128,6 +210,11 @@ function CallDetail({ access, query, refresh }: { access: Access; query: string;
   const [showLadder, setShowLadder] = useState(false);
   const [showIncidents, setShowIncidents] = useState(false);
   const [showRouting, setShowRouting] = useState(false);
+  const [showTimeline, setShowTimeline] = useState(false);
+  const [category, setCategory] = useState("");
+  const [severity, setSeverity] = useState("");
+  const routingPath = showRouting || showTimeline ? `/call-intelligence/calls/routing?${query}` : null;
+  const routing = useResource<RoutingTrace>(access, routingPath, refresh);
   const cursor = pages[pages.length - 1];
   const path = `/call-intelligence/calls/detail?${query}${cursor ? `&after=${encodeURIComponent(cursor)}` : ""}`;
   const resource = useResource<CallReport>(access, path, refresh);
@@ -166,12 +253,19 @@ function CallDetail({ access, query, refresh }: { access: Access; query: string;
         <button type="button" disabled={!next} onClick={() => setPages([...pages, next])}>Próxima</button>
       </div>}
     </section>
-    <section className="panel" aria-label="Roteamento observado">
-      <h2>Roteamento observado</h2>
+    <section className="panel" aria-label="Eventos observados">
+      <h2>Eventos observados</h2>
+      <button type="button" aria-expanded={showTimeline} onClick={() => setShowTimeline(!showTimeline)}>
+        {showTimeline ? "Ocultar linha do tempo" : "Consultar linha do tempo"}
+      </button>{" "}
       <button type="button" aria-expanded={showRouting} onClick={() => setShowRouting(!showRouting)}>
         {showRouting ? "Ocultar Routing Trace" : "Consultar Routing Trace"}
       </button>
-      {showRouting && <CallRoutingTrace access={access} query={query} refresh={refresh} />}
+      {showTimeline && <CallTimeline report={{ milestones, legs, attempts }} routing={routing}
+        partial={pages.length > 1 || Boolean(next)} category={category} severity={severity}
+        setCategory={setCategory} setSeverity={setSeverity} />}
+      {showRouting && (!showTimeline || (routing && "data" in routing)) &&
+        <Data resource={routing}>{(data) => <CallRoutingTrace {...data} />}</Data>}
     </section>
     <section className="panel" aria-label="Incidentes no período da chamada">
       <h2>Incidentes no período da chamada</h2>

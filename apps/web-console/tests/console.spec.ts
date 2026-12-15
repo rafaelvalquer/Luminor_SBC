@@ -139,8 +139,12 @@ test("Call Intelligence consulta os marcos sem depender de uma captura SIP", asy
   const identity = { node: " lab ", boot: "b".repeat(32), logical_call: "a".repeat(64) };
   const started = 1797253200000000;
   let incidentRequests = 0;
+  let routingRequests = 0;
   await simulateAPI(page, { callIntelligence: async (route) => {
     const query = new URL(route.request().url()).searchParams;
+    const after = query.get("after");
+    expect(after === null || after === "page2").toBeTruthy();
+    query.delete("after");
     expect(Object.fromEntries(query)).toEqual(identity);
     return route.fulfill({ json: {
       identity,
@@ -149,18 +153,23 @@ test("Call Intelligence consulta os marcos sem depender de uma captura SIP", asy
         ended_us: null, setup_us: 500000, total_us: null, billable_us: null,
         pdd_us: null, answer_sip_code: 200, final_sip_code: null,
       },
-      milestones: [{ phase: "cdr.answered", observed_us: started + 500000, sip_response: 200 }],
+      milestones: [
+        { phase: "cdr.observation_lost", observed_us: started + 900000, sip_response: null },
+        { phase: "cdr.answered", observed_us: started + 500000, sip_response: 200 },
+      ],
       legs: [],
-      attempts: [
+      attempts: after ? [] : [
         { leg: "egress", attempt: 1, milestones: [{ phase: "cdr.ended", observed_us: started + 200000, sip_response: 503 }] },
         { leg: "egress", attempt: 2, milestones: [{ phase: "cdr.ended", observed_us: started + 500000, sip_response: 200 }] },
       ],
-      sip_trace: null, next: "",
+      sip_trace: null, next: after ? "" : "page2",
     } });
   }, callRouting: async (route) => {
     expect(Object.fromEntries(new URL(route.request().url()).searchParams)).toEqual(identity);
-    return route.fulfill({ json: { truncated: false, attempts: [{
-      attempt: 2, observed_us: started + 200000, ingress: "pbx", route: "legacy-1", group: "operators",
+    routingRequests++;
+    if (routingRequests === 1) return route.fulfill({ status: 503, json: { error: "Routing Trace indisponível." } });
+    return route.fulfill({ json: { truncated: true, attempts: [{
+      attempt: 2, observed_us: started + 250000, ingress: "pbx", route: "legacy-1", group: "operators",
       strategy: "least_cost", next_hop_host: "192.0.2.30", next_hop_port: 5060, retry_sip_code: 503,
     }] } });
   }, callIncidents: async (route) => {
@@ -185,9 +194,44 @@ test("Call Intelligence consulta os marcos sem depender de uma captura SIP", asy
   await expect(page.getByRole("table", { name: "Marcos da tentativa 1" })).toContainText("503");
   await expect(page.getByRole("table", { name: "Marcos da tentativa 2" })).toContainText("200");
   await expect(page.getByText("Captura SIP indisponível para esta chamada.")).toBeVisible();
+  expect(routingRequests).toBe(0);
+  await page.getByRole("button", { name: "Consultar linha do tempo" }).click();
+  const timeline = page.getByRole("region", { name: "Linha do tempo da chamada" });
+  const events = timeline.getByRole("table", { name: "Eventos da linha do tempo" });
+  await expect(timeline.getByRole("alert"))
+    .toContainText("O serviço solicitado está indisponível.");
+  await expect(events.getByRole("row")).toHaveCount(5);
+  await expect(events.getByRole("row").nth(1)).toContainText("Fim · SIP 503");
+  await page.getByRole("button", { name: "Ocultar linha do tempo" }).click();
+  await page.getByRole("button", { name: "Consultar linha do tempo" }).click();
+  await expect(timeline.getByText(/Cobertura parcial/)).toBeVisible();
+  await expect(events.getByRole("row")).toHaveCount(6);
+  await expect(events.getByRole("row").nth(1)).toContainText("Fim · SIP 503");
+  await expect(events.getByRole("row").nth(2)).toContainText("legacy-1");
+  await expect(events.getByRole("row").nth(3)).toContainText("200");
+  await expect(timeline.getByText(/interrupção na observação/)).toBeVisible();
+  await timeline.getByLabel("Severidade").selectOption("Aviso");
+  await expect(events.getByRole("row")).toHaveCount(2);
+  await expect(events.getByRole("row").nth(1)).toContainText("Observação interrompida");
+  await timeline.getByLabel("Severidade").selectOption("");
+  await timeline.getByLabel("Categoria").selectOption("Roteamento");
+  await expect(events.getByRole("row")).toHaveCount(2);
+  await expect(events.getByRole("row").nth(1)).toContainText("SIP anterior 503");
+  await timeline.getByLabel("Severidade").selectOption("Erro");
+  await expect(timeline.getByText("Sem eventos para os filtros selecionados.")).toBeVisible();
+  await timeline.getByLabel("Categoria").selectOption("");
+  await expect(events.getByRole("row")).toHaveCount(2);
+  await expect(events.getByRole("row").nth(1)).toContainText("Fim · SIP 503");
+  await page.getByRole("button", { name: "Próxima", exact: true }).click();
+  await expect(timeline.getByLabel("Severidade")).toHaveValue("Erro");
+  await expect(timeline.getByText("Sem eventos para os filtros selecionados.")).toBeVisible();
+  await expect(timeline.getByText(/Cobertura parcial/)).toBeVisible();
+  await page.getByRole("button", { name: "Anterior", exact: true }).click();
+  await expect(events.getByRole("row").nth(1)).toContainText("Fim · SIP 503");
   await page.getByRole("button", { name: "Consultar Routing Trace" }).click();
   await expect(page.getByRole("table", { name: "Decisões de roteamento por tentativa" }))
     .toContainText("192.0.2.30:5060");
+  expect(routingRequests).toBe(2);
   expect(incidentRequests).toBe(0);
   await page.getByRole("button", { name: "Consultar possíveis relações" }).click();
   await expect(page.getByRole("region", { name: "Incidentes no período da chamada" }).getByRole("alert"))

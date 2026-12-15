@@ -8,11 +8,12 @@ export function errorMessage(error: unknown) {
   return error instanceof APIError ? error.message : "Não foi possível acessar a Management API.";
 }
 
-export function useResource<T>({ token, expire }: Access, path: string, refresh = 0) {
+export function useResource<T>({ token, expire }: Access, path: string | null, refresh = 0) {
   const [result, setResult] = useState<{ path: string; refresh: number; resource: Resource<T> } | null>(null);
   useEffect(() => {
-    const controller = new AbortController();
     setResult(null);
+    if (path === null) return;
+    const controller = new AbortController();
     request<T>(path, { token, signal: controller.signal }).then(
       (data) => { if (!controller.signal.aborted) setResult({ path, refresh, resource: { data } }); },
       (error: unknown) => {

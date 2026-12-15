@@ -938,6 +938,14 @@ Na Hostinger, a mesma série ABBA com o candidato SIPp 3.7.7 aprovou os quatro b
 
 O SHA-256 de `benchmark-summary.json` é `70beb39cc7eabd5099b42be3d816cdd8d7e5e8741f67b55795811348c769a740`. O relatório e as quatro capturas estão em `.worktrees/routing-qg7/native-hostinger/abba-48cps-sipp377/`. O candidato fica aprovado para esta matriz na Hostinger. A escolha do gerador de referência aguarda a investigação da lacuna no Docker e as regressões nos ambientes suportados. QG7 permanece parcial até a prova nativa com gerador em outro host e os perfis de observabilidade completos.
 
+## Linha do tempo de sinalização e roteamento
+
+A consulta usa os marcos CDR e o Routing Trace já autorizados para a chave de chamada formada por nó, geração e identificador lógico. A interface preserva o escopo de chamada, perna e tentativa. A chave de apresentação distingue fonte, escopo e marco, e a ordenação usa o timestamp original em microssegundos. O console apresenta o horário local em milissegundos. Horários iguais na tela podem corresponder a observações distintas.
+
+O filtro classifica respostas SIP 5xx e 6xx como erro, 4xx como aviso e usa aviso para a interrupção registrada pelo CDR. A decisão de rota permanece informativa e identifica separadamente uma resposta SIP anterior. Filtros persistem entre páginas. O Routing Trace é solicitado quando o operador abre a linha do tempo ou a tabela de decisões. As duas visualizações compartilham a mesma consulta. A interface indica paginação, truncamento e falha da fonte. Uma falha no Routing Trace deixa disponíveis os marcos CDR recebidos.
+
+Atividade A de engenharia convencional na camada administrativa. A revisão independente verificou identidade, autorização, ordem, falha parcial e filtros. A build Vite com TypeScript e a suíte Playwright com Management API simulada aprovaram 16 testes no perfil padrão e 32 com VITE_ROUTING_V2=1 e VITE_ROUTING_V2_DEPLOY=1, em Windows com Node 22.17. A regressão verificou o 503 do Routing Trace, a troca de página, o aviso de interrupção, o failover 503 → 200 e o reaproveitamento da resposta. O ensaio SIP Ladder com API e PostgreSQL reais ficou fora do recorte local. A linha do tempo ainda depende de eventos nativos de mídia, quotas, transcoding e sistema para cobrir essas categorias.
+
 ## Perfis de observabilidade no SIP Ladder
 
 O coletor implementa o primeiro ponto de aplicação dos perfis. Essential descarta os datagramas antes da decodificação. Standard mantém os metadados já disponíveis. Diagnostic acrescenta apenas transporte e tamanho da mensagem em uma janela UTC limitada por nó. O operador fornece a janela pela configuração local do serviço. A expiração restaura Standard na mesma execução. A autorização por tronco para emissão HEP segue a revisão existente do OpenSIPS.
