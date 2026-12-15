@@ -1,0 +1,133 @@
+"""Run the real CDR spool in the offline Routing Trace benchmark."""
+
+import json
+import os
+from pathlib import Path
+import pwd
+import subprocess
+import time
+from uuid import uuid4
+
+
+PG_SOCKET = Path("/bench-pg")
+PG_ENV = {"PGHOST": str(PG_SOCKET), "PGUSER": "postgres", "PGDATABASE": "postgres", "PGSSLMODE": "disable"}
+COUNTS = """
+SELECT (SELECT count(*) FROM luminor.cdr_event),
+       (SELECT count(*) FROM luminor.commercial_session),
+       (SELECT count(*) FROM luminor.call_routing_attempt),
+       (SELECT count(*) FROM luminor.routing_admission)
+"""
+
+
+class Collector:
+    def __init__(self, binary, psql):
+        self.binary = binary
+        self.psql = psql
+        self.database = "postgres"
+        self.run_id = uuid4().hex[:12]
+        if not (PG_SOCKET / ".s.PGSQL.5432").is_socket():
+            raise RuntimeError("expected the offline benchmark PostgreSQL socket")
+        settings = self.query("""
+SELECT current_setting('cluster_name'), current_setting('listen_addresses'),
+       current_setting('fsync'), current_setting('synchronous_commit'), current_setting('server_version_num')
+""").split("|")
+        if settings[:4] != ["luminor-routing-benchmark", "", "on", "on"] or not 170000 <= int(settings[4]) < 180000:
+            raise RuntimeError(f"unexpected PostgreSQL benchmark settings: {settings}")
+        self.settings = settings
+        publisher = pwd.getpwnam("opensips")
+        self.uid, self.gid = publisher.pw_uid, publisher.pw_gid
+        self.signaling_prefix = ["setpriv", f"--reuid={self.uid}", f"--regid={self.gid}", "--clear-groups", "--"]
+
+    def query(self, sql):
+        return subprocess.check_output([str(self.psql), "-XAtq", "-v", "ON_ERROR_STOP=1", "-c", sql],
+                                       env={**PG_ENV, "PGDATABASE": self.database, "LC_ALL": "C"}, text=True,
+                                       timeout=10).strip()
+
+    def start_block(self, index):
+        self.database = "postgres"
+        name = f"routing_bench_{self.run_id}_{index}"
+        self.query(f"CREATE DATABASE {name} TEMPLATE routing_bench_template")
+        self.database = name
+        if self.counts() != (0, 0, 0, 0):
+            raise RuntimeError("expected a fresh database for each benchmark block")
+
+    def counts(self):
+        return tuple(map(int, self.query(COUNTS).split("|")))
+
+    def wal_bytes(self):
+        return int(self.query("SELECT pg_wal_lsn_diff(pg_current_wal_insert_lsn(), '0/0')::bigint"))
+
+    def prepare(self, directory, mode):
+        directory.chmod(0o755)
+        paths = {name: directory / name for name in ("state", "admission", "evi", "journal", "routing")}
+        for path in paths.values():
+            path.mkdir(mode=0o700)
+        paths["journal"].chmod(0o750)
+        os.chown(paths["journal"], self.uid, self.gid)
+        cdr = paths["journal"] / "commercial.journal"
+        trace = paths["journal"] / "routing.journal"
+        for path in (cdr, trace) if mode != "baseline" else (cdr,):
+            path.touch(mode=0o640)
+            path.chmod(0o640)
+            os.chown(path, self.uid, self.gid)
+        credential = directory / "database.dsn"
+        credential.touch(mode=0o600)
+        credential.write_text(f"host={PG_SOCKET} port=5432 dbname={self.database} user=postgres sslmode=disable\n")
+        command = [str(self.binary), "--node", "fixture-node", "--state-dir", str(paths["state"]),
+                   "--admission-socket", str(paths["admission"] / "events.sock"), "--evi-socket", str(paths["evi"] / "cdr.sock"),
+                   "--evi-uid", str(self.uid), "--evi-gid", str(self.gid), "--evi-journal", str(cdr),
+                   "--db-url-file", str(credential)]
+        journals = [(paths["state"], cdr)]
+        if mode != "baseline":
+            command += ["--routing-state-dir", str(paths["routing"]), "--routing-journal", str(trace)]
+            journals.append((paths["routing"], trace))
+        return command, journals
+
+    def wait_projection(self, process, previous, mode, calls, journals):
+        delta = calls * 5, calls, calls if mode != "baseline" else 0, calls if mode == "trace" else 0
+        expected = tuple(before + after for before, after in zip(previous, delta, strict=True))
+        deadline = time.monotonic() + 40
+        while time.monotonic() < deadline:
+            if process.poll() is not None:
+                raise RuntimeError(f"benchmark spool exited with {process.returncode}")
+            actual = self.counts()
+            if any(value > limit for value, limit in zip(actual, expected, strict=True)):
+                raise RuntimeError(f"benchmark PostgreSQL counts exceed expected: {actual}, expected {expected}")
+            if actual == expected and all(at_eof(state, journal) for state, journal in journals):
+                return delta
+            time.sleep(.15)
+        raise RuntimeError(f"benchmark projection did not drain: {actual}, expected {expected}")
+
+    def verify_projection(self, cdr, trace, mode):
+        cdr_rows = [line.split("|") for line in cdr.read_text().splitlines()]
+        milestones = ["|".join((row[0], row[1], row[2], row[5], row[6], row[9])) for row in cdr_rows]
+        self.verify_rows(milestones, """
+SELECT node, boot, logical_call, phase, producer_sequence, coalesce(sip_response, 0)
+FROM luminor.cdr_milestone
+""", "CDR milestones")
+        if mode == "baseline":
+            return
+        trace_rows = [line.split("|") for line in trace.read_text().splitlines()]
+        attempts = ["|".join(row[1:5]) for row in trace_rows if row[0] == "r1"]
+        decisions = ["|".join((*row[1:4], *row[11:13])) for row in trace_rows if row[0] == "a1"]
+        self.verify_rows(attempts, """
+SELECT node, boot, logical_call, attempt FROM luminor.call_routing_attempt
+""", "routing attempts")
+        self.verify_rows(decisions, """
+SELECT node, boot, transaction_digest, facts->>'cause', facts->>'sip_code' FROM luminor.routing_admission
+""", "admission decisions")
+
+    def verify_rows(self, expected, sql, label):
+        if sorted(self.query(sql).splitlines()) != sorted(expected):
+            raise RuntimeError(f"PostgreSQL {label} differ from the journals")
+
+
+def at_eof(state, journal):
+    path = state / ".evi-journal-cursor"
+    try:
+        position = json.loads(path.read_text())
+    except FileNotFoundError:
+        return False
+    info = journal.stat()
+    return ((position["Device"], position["Inode"], position["Offset"]) == (info.st_dev, info.st_ino, info.st_size)
+            and not any(state.glob("*.cdr")))

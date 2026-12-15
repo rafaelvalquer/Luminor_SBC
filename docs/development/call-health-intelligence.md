@@ -505,6 +505,34 @@ Cada tentativa acrescentou aproximadamente 193 bytes e cada recusa aproximadamen
 
 Para repetir, acrescente `--matrix --calls 250` ao roteiro acima e use `--cpuset-cpus 2,4 --cpus 2` no Docker quando essas CPUs estiverem disponíveis. As evidências ficam em `.worktrees/routing-qg7/`.
 
+##### Matriz com spool e PostgreSQL ativos
+
+Use dois contêineres descartáveis com `--network none` e um volume exclusivo para o socket Unix. No PostgreSQL 17, deixe `listen_addresses` vazio, use `cluster_name=luminor-routing-benchmark` e mantenha `fsync` e `synchronous_commit` ativos. Inicialize o schema de `routing_bench_template` com as migrações do checkout em um cluster vazio. Monte o volume do socket do PostgreSQL em `/bench-pg` no contêiner de medição e use um cliente `psql` com bibliotecas compatíveis. O cluster usa dados sintéticos e deve ser destruído ao final do ensaio. A ferramenta cria um banco a partir do template a cada bloco.
+
+Compile `./apps/cdr-spool` para Linux amd64 com o Go fixado pelo projeto. No contêiner das engines, monte o repositório somente para leitura, use `NET_ADMIN` para o loopback privado e mantenha o diretório de saída no filesystem Linux local. O roteiro executa o OpenSIPS com o UID dedicado e o spool em outro UID. Com os mesmos cinco módulos candidatos disponíveis no diretório escolhido, execute `python3 -B lab/benchmark-routing-admission.py <módulos> <diretório-novo> --matrix --calls 200 --collector-bin <binário-do-spool> --psql <cliente>`. Reserve CPUs distintas para o PostgreSQL e para o contêiner das engines. Copie o JSON antes de remover os contêineres, o cluster e o volume de socket.
+
+O relatório separa latências SIP, CPU da sinalização, bytes de journal, CPU do spool, delta de WAL do cluster e tempo de drenagem residual. Este último inclui polling e consulta ao banco após a verificação NG. A comparação SQL valida os marcos comerciais e seus códigos SIP, as chaves das tentativas e as chaves, causas e códigos das recusas. Ela verifica a projeção resultante das duas fontes do coletor. A contagem de datagramas originais permanece indisponível nesse modo.
+
+A execução local partiu de `73f62b9`, com OpenSIPS 3.6.10, módulos do pacote `0.1.0-lab-context-clear`, RTPengine em userspace e PostgreSQL 17.12. A sinalização, a mídia, o spool e o gerador local compartilharam as CPUs 2 e 4. O banco usou a CPU 6 e um volume descartável. A matriz usou overlayfs e 128 MiB de SHM. Houve áudio PCMA bidirecional no aquecimento dos 18 blocos e o RTPengine terminou cada bloco sem sessões. A medição completou 3.600 chamadas e 3.600 recusas, além do aquecimento.
+
+| Modo | p95 de estabelecimento / recusa (ms) | CPU da sinalização / spool (s) | Mediana de drenagem residual (s) | WAL observado (bytes) | CDRs / sessões / tentativas / recusas no banco |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Só CDR | 2,249 / 0,453 | 1,83 / 8,62 | 7,84 | 9.505.848 | 6.000 / 1.200 / 0 / 0 |
+| CDR e `r1` | 2,539 / 0,490 | 1,90 / 9,42 | 8,05 | 10.660.488 | 6.000 / 1.200 / 1.200 / 0 |
+| CDR, `r1` e `a1` | 2,272 / 0,465 | 1,89 / 10,86 | 7,98 | 11.642.584 | 6.000 / 1.200 / 1.200 / 1.200 |
+
+A mediana do delta pareado do p95 de estabelecimento foi +342 µs ao acrescentar `r1` e −212 µs ao acrescentar `a1`. Os deltas descrevem esta execução serial e precisam ser repetidos antes de atribuir efeito ao Trace. A CPU do spool inclui a drenagem. O WAL é o delta global do cluster isolado durante cada bloco. O cgroup do contêiner das engines registrou zero throttling durante as janelas SIP. Todos os cursores aplicáveis atingiram o EOF, as filas drenaram e a projeção SQL conferiu com os journals.
+
+Os JSONs estão em `.worktrees/routing-qg7/`. A fumaça de 180 chamadas e 180 recusas passou antes da inclusão da comparação de identidades. A matriz final passou com essa comparação e com prontidão do spool confirmada pelo descritor de admissão. A regressão do modo anterior confirmou 400 datagramas em 80 chamadas, com 80 recusas. Os sete testes Python do compilador de rotas passaram.
+
+| Relatório | SHA-256 |
+| --- | --- |
+| `cost-matrix-collector-smoke/result.json` | `72f161eb9709c4703eba6bf8539c42b2d8a0a2a3df6745fd87fe394c7946ac6f` |
+| `cost-matrix-collector-v1/result.json` | `b13bf3f2e0d8b0f8ed351edbd4456740c65c98f8b4da10c75f05b0f1e7ea0f83` |
+| `cost-matrix-collector-v1/result-legacy.json` | `5eb949af534c1ffe6d91eca2818af58d5abc90b1d868570eeaacc7ec0dc1e3c8` |
+
+Para o QG7, a campanha seguinte precisa usar carga concorrente com gerador independente, em bancada dedicada e com armazenamento persistente. A matriz serial isola `r1` e `a1`. A comparação completa deve exercitar os perfis Essential, Standard e Diagnostic com os cenários de bridge, pass-through e transcoding e verificar as metas de capacidade de cada perfil aplicável.
+
 | Relatório | SHA-256 |
 | --- | --- |
 | `cost-matrix-v1/result.json` | `ed42294a851cf045bf8b1a43ede9f22ddc8d695e45ebdd9deb2c6691265c7cd7` |
