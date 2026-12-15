@@ -58,6 +58,23 @@ Em cada degrau comparável, alterne janelas sem diagnósticos da CLI e com `heal
 
 O piloto externo P0 e o ensaio de estabilidade da frente principal têm seus próprios recortes de evidência. A qualificação da CLI requer medições com e sem estes diagnósticos sobre a mesma carga. [Evidências de carga P0](../evidence-p0-debian13.md)
 
+### Amostragem da CLI durante a carga
+
+Use [sample-cli-load-window.py](sample-cli-load-window.py) no SBC dedicado, dentro do mesmo namespace e com a mesma afinidade nos quatro blocos. Mantenha a instrumentação das engines e do gerador igual entre as condições. Prepare o binário em staging somente leitura. Defina no plano do gerador o identificador de cada bloco e o início da janela útil em segundos Unix UTC, depois do aquecimento e antes da drenagem. Use os mesmos valores no amostrador.
+
+```bash
+python3 -B docs/development/cli-v2/sample-cli-load-window.py \
+  --binary "$CLI_CANDIDATE" --sha256 "$CLI_SHA256" \
+  --window-id "$WINDOW_ID" --condition "$CONDITION" \
+  --start-at "$START_UTC_EPOCH" --duration "$MEASURE_SECONDS" \
+  --interval "$DIAGNOSTIC_INTERVAL_SECONDS" --timeout "$PROBE_TIMEOUT_SECONDS" \
+  --output "$NEW_WINDOW_JSONL"
+```
+
+Execute em ordem `baseline`, `diagnostics`, `diagnostics`, `baseline`. O baseline guarda os limites da janela sem executar a CLI. O modo de diagnóstico invoca em série `health`, `doctor` e `media sessions`, com JSON solicitado e as saídas dos processos descartadas. O JSONL registra início previsto e observado, duração monotônica, código ou motivo de encerramento de cada comando, rodadas de amostragem omitidas e verificação do binário. Use o identificador e os horários para cruzar os eventos com a captura SIP/RTP e com os contadores do gerador e das engines.
+
+A sequência perde validade quando o gerador não mantém a carga prevista dentro da janela útil, quando o relógio da bancada impede correlação ou quando a saída confirma janela perdida ou candidato alterado. O estado `completed` confirma o encerramento da janela. Para interpretar a janela, confira também o resultado de cada `probe`, os códigos de saída e `skipped_slots`. Mantenha o inode em staging somente leitura durante todo o ensaio. A homologação de capacidade e estabilidade exige a série de carga na bancada.
+
 ### ACL e limite de ingresso no fio
 
 A opção `--security-wire` do verificador QEMU habilita a prova SIP após aplicar a revisão de teste pelo executor existente. Ela mantém o tráfego no loopback e as operações dentro da VM descartável. O ensaio usa dois trunks de teste, com limite de uma tentativa por segundo no primeiro e limite global de duas tentativas por segundo. Confere a recusa 403 para origem fora da ACL e distingue o 503 individual do 503 global. A saída informa separadamente a sessão preservada, a limpeza após CANCEL e a admissão após a janela.
