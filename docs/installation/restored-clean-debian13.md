@@ -22,3 +22,22 @@ A nova chamada PCMA entregou 200 pacotes RTP por perna, sem lacunas nem duplicat
 A nova sessão acrescentou cinco marcos CDR e dez mensagens SIP atribuídas, cinco por perna. No Chrome, a credencial restaurada autenticou no console do destino. O verificador abriu a captura da nova chamada pelo prefixo do identificador observado no PostgreSQL, confirmou dez linhas SIP e três desfechos CDR visíveis e encerrou a sessão. A captura de tela privada tem SHA-256 `2852d41ed1176f7ccee34bfe9ff481e3edb503b6421eb957a1854c619c19d3be`.
 
 Os dois guests e a ponte de console foram encerrados ao final. Os contêineres do ensaio de 72 horas permaneceram ativos e conservaram seus horários de início. A recuperação funcional foi verificada nessa topologia isolada. O ensaio integral da v0.1.0 mantém seus próprios critérios.
+
+## Replay dos journals em novos inodes
+
+Em 15/12/2026, a regressão `TestPostgresRestoreReplaysCopiedJournalsAndBacklog` cobriu os journals CDR e Routing Trace com predecessor selado, sucessor ativo e as duas filas duráveis. O cenário usa três chamadas sintéticas por stream. A primeira estava projetada no PostgreSQL, a segunda estava na fila e no predecessor, e a terceira só existia no sucessor. O teste executou `pg_dump` e `pg_restore` de dados no schema descartável e copiou para arquivos novos os journals e a entrada pendente das duas filas.
+
+Cada spool recusou o cursor copiado do inode de origem e preservou seus bytes e a fila. Com um checkpoint novo, ambos consumiram os dois segmentos, entregaram três registros por stream e terminaram no EOF do novo arquivo ativo. O PostgreSQL manteve três identidades CDR com payloads exatos e três tentativas de roteamento com os fatos esperados. A repetição deixou as filas vazias.
+
+A prova usou Debian 13.7 amd64 em contêiner sem rede, Go 1.26.12 com Race Detector e PostgreSQL 17.12 por socket Unix. A suíte registrou 61 testes principais aprovados. Dois controles reservados ao root passaram em invocação separada. O terceiro skip foi o subprocesso auxiliar de EVI, exercitado pelo teste do socket. `go vet ./internal/cdrspool` passou. A revisão independente conferiu o isolamento do cliente libpq, a leitura do snapshot a partir da origem e a preservação do cursor rejeitado.
+
+Para repetir, use um PostgreSQL descartável de nome `luminor-cdr-proof`, na porta lógica 5432, com `listen_addresses=''`, `fsync=on` e socket em diretório privado. Execute com o usuário de teste que pode gravar no cluster, na raiz do repositório.
+
+```sh
+LUMINOR_LAB_CDR_PG_SOCKET=/caminho/do/socket \
+    go test -race ./internal/cdrspool -run '^TestPostgresRestoreReplaysCopiedJournalsAndBacklog$' -count=1 -v
+```
+
+Evidências locais em `.worktrees/p8-journal-restore-evidence/`. SHA-256 de `cdrspool-race.log` `ecbe1fe1a1ed67fde0e990160a9f48ddf8bc8a822753d9b692db2121942ef973` e de `cdrspool-root.log` `8035e8d3a09eea1f89a1563f38fb12d850cc1bd626f33e632ac0664c449abb21`.
+
+A prova cobre recuperação de dados e replay com arquivos completos. A captura consistente do banco, journals, filas e arquivos frios em uma única operação ainda precisa de validação com as unidades empacotadas. Rotações pendentes e autorizações de recuperação dependem das identidades dos arquivos de origem. A retomada desses estados em outro volume exige um contrato próprio.
