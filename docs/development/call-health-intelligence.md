@@ -569,6 +569,33 @@ Os sete testes do compilador passaram. A regressão do modo serial confirmou 80 
 | `parallel-8.json` | `ab2410b08626f5b5ceda687a74c9a8abca315e0944231b36ea479cdc8ae5a932` |
 | `serial-regression.json` | `b91c4342e7f03a43217c7e464492fd82f5a793d64b326ef8ac273c6d63ff43e1` |
 
+##### Diagnóstico da contrapressão EVI
+
+O relatório registra `unix_dgram_queue_limit` a partir de `/proc/sys/net/unix/max_dgram_qlen`. Para comparar os limites 10 e 128, execute duas matrizes de oito pistas com `--matrix --calls 40 --parallel 8`, spool real e um volume Linux exclusivo para os journals e filas. Use `--network none --sysctl net.unix.max_dgram_qlen=<limite>` somente no contêiner das engines. Mantenha as CPUs, binários, configuração SIP, PostgreSQL, armazenamento e tamanho das ondas equivalentes entre as duas condições. Compare as ocorrências reportadas por modo e valide a projeção SQL completa antes de interpretar latência ou drenagem.
+
+O ensaio partiu de `1c30d1f` e usou as CPUs 20 e 22 para engines, spool e gerador, com PostgreSQL na CPU 24. Cada condição completou 18 blocos, 720 chamadas e 720 recusas. O PostgreSQL confirmou por condição 3.600 CDRs, 720 sessões, 480 tentativas e 240 decisões, com identidades e códigos conferidos contra os journals, cursores no EOF e zero sessões RTP residuais. O volume local foi recriado para cada condição.
+
+| Limite | Relatos de EAGAIN CDR / r1 / r1+a1 | p95 de estabelecimento CDR / r1 / r1+a1 (ms) | Mediana de drenagem residual CDR / r1 / r1+a1 (s) |
+| ---: | ---: | ---: | ---: |
+| 10 | 1.016 / 958 / 1.000 | 7,776 / 7,454 / 6,963 | 3,19 / 3,01 / 2,95 |
+| 128 | 286 / 282 / 212 | 6,101 / 6,045 / 6,153 | 3,10 / 3,02 / 3,18 |
+
+O total de relatos caiu de 2.974 para 780, cerca de 74%, com a fila maior. A drenagem ficou próxima de três segundos nos dois ensaios. As latências variaram entre rodadas e a ordem das duas condições foi fixa. A evidência demonstra maior absorção de rajadas nessa bancada. O ajuste ficou restrito ao namespace descartável.
+
+O diagnóstico separado executou oito blocos de 16 chamadas e recusas na condição de fila 10. No primeiro bloco, só CDR, um overlay do Go 1.26.12 chamou `runtime/trace.Start` antes de abrir o serviço do spool e gravou o trace fora do diretório da fila. O encerramento normal fechou o trace. Extraímos os perfis com `go tool trace -pprof=syscall` e `-pprof=sync` e aplicamos `go tool pprof -top -cum -focus=eviReceiver`. Essa build foi usada somente para localização das esperas.
+
+Na goroutine receptora, o perfil registrou 135,71 ms de espera em syscalls, 135,40 ms sob `Spool.Put` e 130,35 ms em `fsync`. A espera sob `writeStaged` foi de 75,24 ms, incluindo a sincronização do arquivo. A amostra de sincronização Go registrou cerca de 0,02 ms no leitor e não apontou o mutex do spool como custo dominante nessa execução. Os tempos são cumulativos por stack e descrevem um bloco instrumentado. A próxima comparação deve medir publicação durável em lote e verificar falhas de sincronização, retomada e idempotência antes de adotar qualquer mudança.
+
+Os artefatos estão em `.worktrees/routing-qg7/evi-datagram-queue/`.
+
+| Artefato | SHA-256 |
+| --- | --- |
+| `queue-10.json` | `fd130378bd2c7552b002465dc52caeaffb1865e6b1561d65b0bfbf2713c71e68` |
+| `queue-128.json` | `2a143cbff9543ec9de7cd759a2c419f713eba5d1e13a1a50af5bbde500cd5c02` |
+| `evi-spool.trace` | `341e32df06b200131b5162f79674cf68b450de60635add7c78af7b48060baa66` |
+| `syscall.pb.gz` | `6427b2fb3d8ddfa7faf8c300b562e6618baeb72c641052685fc6a58017c076a4` |
+| `sync.pb.gz` | `4d0233f930f234278b6a9730e6f0bdbf6455665585d6b89ff289565d1060033a` |
+
 | Relatório | SHA-256 |
 | --- | --- |
 | `cost-matrix-v1/result.json` | `ed42294a851cf045bf8b1a43ede9f22ddc8d695e45ebdd9deb2c6691265c7cd7` |

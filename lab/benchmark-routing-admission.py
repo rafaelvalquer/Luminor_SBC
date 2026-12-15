@@ -356,6 +356,7 @@ def main():
         with path.open("rb") as artifact:
             manifest[str(path)] = hashlib.file_digest(artifact, "sha256").hexdigest()
     cpu_quota = Path("/sys/fs/cgroup/cpu.max")
+    evi_queue_limit = Path("/proc/sys/net/unix/max_dgram_qlen")
     filesystem = subprocess.check_output(["stat", "-f", "-c", "%T", str(args.output)], text=True).strip()
     affinity = sorted(os.sched_getaffinity(0))
     report = {"linux": platform.release(), "sha256": manifest, "ticks_per_second": os.sysconf("SC_CLK_TCK"),
@@ -363,6 +364,7 @@ def main():
               "cpu_affinity": affinity, "cpu_affinity_count": len(affinity), "journal_filesystem": filesystem,
               "container_cgroup": Path("/proc/self/cgroup").read_text().strip(),
               "cpu_quota": cpu_quota.read_text().strip() if cpu_quota.exists() else None,
+              "unix_dgram_queue_limit": int(evi_queue_limit.read_text()) if evi_queue_limit.exists() else None,
               "calls_per_block": args.calls, "calls_per_wave": args.parallel, "summary": summary, "blocks": blocks,
               "postgres_settings": collector.settings if collector else None}
     if args.matrix:
