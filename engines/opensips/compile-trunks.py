@@ -1425,7 +1425,7 @@ def render_v2_retry_queue(route, domain_proxy, caller_id, listener):
 
 
 def render_routes(routes, listener, digest, caller_id, b2b_profiles, domain_proxy, session_policies, direction_caps,
-                  number_normalization, capture_hmr, *, routing_trace=False):
+                  number_normalization, capture_hmr, *, routing_trace=False, routing_unmatched=False):
     lines = [f'if ($rd != "{listener}") {{',
              '    send_reply(404, "Unknown Trunk Destination");', "    exit;", "}",
              "t_check_trans();",
@@ -1573,10 +1573,14 @@ def render_routes(routes, listener, digest, caller_id, b2b_profiles, domain_prox
                 '    $b2b_logic.ctx(trace_media_profile) = $var(media_profile);',
             ])
         lines.append("}")
+    unmatched = ['send_reply(404, "Unknown Trunk Destination");']
+    if routing_unmatched:
+        unmatched.append("route(luminor_routing_unmatched);")
+    unmatched.append("exit;")
     if routes:
-        lines.extend(["else {", '    send_reply(404, "Unknown Trunk Destination");', "    exit;", "}"])
+        lines.extend(["else {", *(f"    {line}" for line in unmatched), "}"])
     else:
-        lines.extend(['send_reply(404, "Unknown Trunk Destination");', "exit;"])
+        lines.extend(unmatched)
     return lines
 
 
@@ -2558,7 +2562,7 @@ modparam("tracer", "trace_id", "[luminor_ladder]uri=hep:luminor_ladder")
     return config + routes.replace("@SOCKET@", socket).replace("@NODE@", node).replace("@SEED@", generation)
 
 
-def enable_routing_attempts(config, node, journal, trace_journal, admission=False):
+def enable_routing_attempts(config, node, journal, trace_journal, admission=False, unmatched=False):
     retry = '            $b2b_logic.ctx(failover_anchor) = "1";\n'
     before, callback, after = config.partition("\nroute[luminor_failover_reply] {\n")
     if callback:
@@ -2575,6 +2579,8 @@ def enable_routing_attempts(config, node, journal, trace_journal, admission=Fals
         config = config.replace(startup, startup +
                                 f'    subscribe_event("E_LUMINOR_ROUTING_ADMISSION", "flatstore:{trace_journal}");\n', 1)
         config += TEMPLATE.with_name("routing-admission.cfg").read_text(encoding="utf-8").replace("@NODE@", node)
+    if unmatched:
+        config += TEMPLATE.with_name("routing-unmatched.cfg").read_text(encoding="utf-8").replace("@NODE@", node)
     config = config.replace(attempt, attempt.replace('        route(luminor_cdr_event);',
                             '        route(luminor_cdr_event);\n        route(luminor_routing_attempt);'), 1)
     template = TEMPLATE.with_name("routing-attempt.cfg").read_text(encoding="utf-8")
@@ -2582,7 +2588,7 @@ def enable_routing_attempts(config, node, journal, trace_journal, admission=Fals
 
 
 def compile_profile(profile, config, *, rc2_affinity=False, engine_session_limits=None, routing_trace=False,
-                    routing_admission=False):
+                    routing_admission=False, routing_unmatched=False):
     if engine_session_limits is None:
         engine_session_limits = {}
     if engine_session_limits and not rc2_affinity:
@@ -2606,7 +2612,8 @@ def compile_profile(profile, config, *, rc2_affinity=False, engine_session_limit
     response_rules = [rule for rule in header_rules if rule.response]
     mappings = read_response_code_map(profile.get("response_code_map", {}))
     destinations = render_routes(routes, listener, digest, caller_id, b2b_profiles, domain_proxy, route_policies, direction_caps,
-                                 number_normalization, bool(header_rules or mappings), routing_trace=routing_trace)
+                                 number_normalization, bool(header_rules or mappings), routing_trace=routing_trace,
+                                 routing_unmatched=routing_unmatched)
     retry_caller_id = any(route.v2 and route.uses_retry_caller_id for route in routes)
     if b2b_profiles or any(route.group and route.group.failover_retries for route in routes):
         destinations.insert(0, '$var(b2b_policy) = 0;')
@@ -3086,6 +3093,8 @@ def main():
     parser.add_argument("--routing-trace-journal", help="optional separate absolute journal path for --routing-trace")
     parser.add_argument("--routing-trace-admission", action="store_true",
                         help="also record local admission refusals in an explicitly configured routing journal")
+    parser.add_argument("--routing-trace-unmatched", action="store_true",
+                        help="also record unmatched destinations from authorized trunks in the routing journal")
     parser.add_argument("--cdr-node", help="stable node identifier for the local CDR receiver")
     parser.add_argument("--cdr-generation", help="128-bit hexadecimal seed for the per-start CDR generation")
     parser.add_argument("--sip-ladder-trunk", action="append", default=[],
@@ -3104,6 +3113,8 @@ def main():
     if args.cdr_journal is not None and not all(cdr):
         parser.error("--cdr-journal requires the CDR socket, node and generation")
     trace_journal = args.routing_trace_journal
+    if args.routing_trace_unmatched and not args.routing_trace_admission:
+        parser.error("--routing-trace-unmatched requires --routing-trace-admission")
     if args.routing_trace_admission and not (args.routing_trace and trace_journal):
         parser.error("--routing-trace-admission requires --routing-trace and an explicit --routing-trace-journal")
     if trace_journal is not None and not args.routing_trace:
@@ -3156,7 +3167,8 @@ def main():
         rc2_affinity = args.rc2_affinity or rc2_draft
         config = compile_profile(profile, TEMPLATE.read_text(encoding="utf-8"), rc2_affinity=rc2_affinity,
                                  engine_session_limits=engine_session_limits, routing_trace=args.routing_trace,
-                                 routing_admission=args.routing_trace_admission)
+                                 routing_admission=args.routing_trace_admission,
+                                 routing_unmatched=args.routing_trace_unmatched)
         if rc2_draft:
             config = RC2_DRAFT_REQUIREMENT + "\n" + config
             check_v2_artifact_size(profile, config)
@@ -3213,7 +3225,7 @@ def main():
             config = enable_cdr_events(config, *cdr, journal=args.cdr_journal, ladder_trunks=args.sip_ladder_trunk)
             if args.routing_trace:
                 config = enable_routing_attempts(config, args.cdr_node, args.cdr_journal, trace_journal,
-                                                 args.routing_trace_admission)
+                                                 args.routing_trace_admission, args.routing_trace_unmatched)
             check_v2_artifact_size(profile, config)
         with args.out.open("x", encoding="utf-8", newline="\n") as output:
             output.write(config)

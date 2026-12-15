@@ -100,3 +100,61 @@ func TestRoutingAdmissionKeepsTMIdentitySeparateFromEgress(t *testing.T) {
 		t.Fatal("commercial journal accepted an admission row")
 	}
 }
+
+func TestUnmatchedOccurrencesHaveIndependentDurableRecords(t *testing.T) {
+	row := "a2|fixture-node|" + strings.Repeat("b", 32) + "|" + strings.Repeat("a", 64) +
+		"|1800000000|42|pbx|-|-|routing|destination|no_matching_route|404"
+	first, err := parseRoutingLine([]byte(row), "fixture-node")
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := parseRoutingLine([]byte(strings.Replace(row, "|42|", "|43|", 1)), "fixture-node")
+	if err != nil || first.Identity.Call != second.Identity.Call || first.Identity.Sequence == second.Identity.Sequence ||
+		first.Attempt != 0 || first.Leg != "" {
+		t.Fatalf("unexpected unmatched occurrences: %+v %+v (%v)", first.Identity, second.Identity, err)
+	}
+	for _, invalid := range []string{
+		strings.Replace(row, "a2|", "a1|", 1),
+		strings.Replace(row, "|pbx|-|", "|pbx|legacy-1|", 1),
+		strings.Replace(row, "|404", "|503", 1),
+	} {
+		if _, err := parseRoutingLine([]byte(invalid), "fixture-node"); !errors.Is(err, ErrInvalid) {
+			t.Fatal("accepted invalid unmatched decision")
+		}
+	}
+}
+
+func TestPostgresUnmatchedKeepsFirstDeliveredObservation(t *testing.T) {
+	ctx, pool, schema := postgresExample(t)
+	table := pgx.Identifier{schema, "routing_admission"}.Sanitize()
+	if _, err := pool.Exec(ctx, "CREATE TABLE "+table+" (node text, boot text, transaction_digest text, "+
+		"observed_us bigint NOT NULL, facts jsonb NOT NULL, PRIMARY KEY (node,boot,transaction_digest))"); err != nil {
+		t.Fatal(err)
+	}
+	row := "a2|fixture-node|" + strings.Repeat("b", 32) + "|" + strings.Repeat("a", 64) +
+		"|1800000000|43|pbx|-|-|routing|destination|no_matching_route|404"
+	sink := RoutingSink(pool, schema)
+	deliver := func(raw string) error {
+		t.Helper()
+		event, err := parseRoutingLine([]byte(raw), "fixture-node")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return sink(ctx, event)
+	}
+	if err := deliver(row); err != nil {
+		t.Fatal(err)
+	}
+	if err := deliver(strings.Replace(row, "|43|", "|42|", 1)); err != nil {
+		t.Fatal(err)
+	}
+	if err := deliver(strings.Replace(row, "|pbx|", "|other|", 1)); !errors.Is(err, ErrConflict) {
+		t.Fatalf("divergent facts error = %v", err)
+	}
+	var observed int64
+	var ingress string
+	if err := pool.QueryRow(ctx, "SELECT observed_us,facts->>'ingress' FROM "+table).Scan(&observed, &ingress); err != nil ||
+		observed != 1800000000000043 || ingress != "pbx" {
+		t.Fatalf("retained observation: %d/%q (%v)", observed, ingress, err)
+	}
+}

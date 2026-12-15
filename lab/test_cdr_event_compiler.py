@@ -150,6 +150,23 @@ class CDRCompilerTests(unittest.TestCase):
                          r'route\(luminor_routing_admission, "session", "trunk", "reservation_denied"\);')
         self.assertIn('route(luminor_routing_admission, "rate", "global", "check_denied");', candidate)
 
+    def test_unmatched_trace_instruments_only_the_destination_selector_fallback(self):
+        options = [*OPTIONS, "--cdr-journal", "/var/lib/luminor/cdr.log", "--routing-trace",
+                   "--routing-trace-journal", "/var/lib/luminor/routing.log"]
+        result, _ = self.compile([*options, "--routing-trace-unmatched"])
+        self.assertNotEqual(result.returncode, 0)
+        result, baseline = self.compile([*options, "--routing-trace-admission"])
+        self.assertEqual(result.returncode, 0, result.stderr)
+        result, candidate = self.compile([*options, "--routing-trace-admission", "--routing-trace-unmatched"])
+        self.assertEqual(result.returncode, 0, result.stderr)
+        definition = candidate.index("\nroute[luminor_routing_unmatched]")
+        setup = candidate[:definition]
+        self.assertEqual(setup.count("route(luminor_routing_unmatched);"), 1)
+        self.assertRegex(setup, r'else \{\s*send_reply\(404, "Unknown Trunk Destination"\);\s*'
+                         r'route\(luminor_routing_unmatched\);\s*exit;')
+        self.assertEqual(candidate.count('send_reply(404, "Unknown Trunk Destination")'),
+                         baseline.count('send_reply(404, "Unknown Trunk Destination")'))
+
 
 if __name__ == "__main__":
     unittest.main()

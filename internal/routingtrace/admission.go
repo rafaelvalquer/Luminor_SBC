@@ -6,7 +6,7 @@ const AdmissionKind = "routing.admission_denied"
 type Admission struct {
 	ObservedUS int64  `json:"observed_us"`
 	Ingress    string `json:"ingress"`
-	Route      string `json:"route"`
+	Route      string `json:"route,omitempty"`
 	Group      string `json:"group,omitempty"`
 	Policy     string `json:"policy"`
 	Scope      string `json:"scope"`
@@ -15,8 +15,14 @@ type Admission struct {
 }
 
 func (a Admission) Valid() bool {
-	if a.ObservedUS <= 0 || a.ObservedUS > 253402300799999999 || a.SIPCode != 503 ||
-		!identifier.MatchString(a.Ingress) || !identifier.MatchString(a.Route) ||
+	if a.ObservedUS <= 0 || a.ObservedUS > 253402300799999999 || !identifier.MatchString(a.Ingress) {
+		return false
+	}
+	if a.Policy == "routing" {
+		return a.Route == "" && a.Group == "" && a.Scope == "destination" &&
+			a.Cause == "no_matching_route" && a.SIPCode == 404
+	}
+	if a.SIPCode != 503 || !identifier.MatchString(a.Route) ||
 		(a.Group != "" && !identifier.MatchString(a.Group)) || (a.Scope == "route_group" && a.Group == "") {
 		return false
 	}

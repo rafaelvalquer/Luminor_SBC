@@ -198,21 +198,23 @@ function CallDetail({ access, query, refresh }: { access: Access; query: string;
 type SearchPage = { calls: (Pick<CallReport, "identity" | "overview"> & { search_started_us: number })[]; next: string };
 type RoutingAdmissions = {
   decisions: {
-    node: string; boot: string; transaction_digest: string; observed_us: number; ingress: string; route: string;
+    node: string; boot: string; transaction_digest: string; observed_us: number; ingress: string; route?: string;
     group?: string; policy: string; scope: string; cause: string; sip_code: number;
   }[];
   truncated: boolean;
 };
 
-const admissionPolicies: Record<string, string> = { rate: "Taxa de chamadas", session: "Reserva de sessão" };
+const admissionPolicies: Record<string, string> = { rate: "Taxa de chamadas", session: "Reserva de sessão", routing: "Roteamento" };
 const admissionScopes: Record<string, string> = {
   trunk: "Tronco", route_group: "Grupo de rotas", ip_group: "Grupo de IP", direction: "Direção",
   global: "Global", standard_engine: "Standard", luminor_optimized_engine: "Luminor Optimized",
+  destination: "Destino",
 };
 const admissionCauses: Record<string, string> = {
   check_denied: "Verificação de taxa recusada",
   quota_exhausted: "Quota atingida",
   reservation_denied: "Reserva recusada · causa indeterminada",
+  no_matching_route: "Nenhuma rota correspondente",
 };
 
 function AdmissionResults({ access, query, refresh }: { access: Access; query: string; refresh: number }) {
@@ -224,7 +226,7 @@ function AdmissionResults({ access, query, refresh }: { access: Access; query: s
         <thead><tr><th>Horário</th><th>Nó</th><th>Entrada</th><th>Rota</th><th>Política e escopo</th><th>Motivo</th><th>Resposta SIP local</th></tr></thead>
         <tbody>{decisions.map((item) => <tr key={JSON.stringify([item.node, item.boot, item.transaction_digest])}>
           <td>{instant(item.observed_us)}</td><td>{item.node}</td><td>{item.ingress}</td>
-          <td>{[item.route, item.group].filter(Boolean).join(" · ")}</td>
+          <td>{[item.route, item.group].filter(Boolean).join(" · ") || unavailable}</td>
           <td>{admissionPolicies[item.policy] ?? item.policy} · {admissionScopes[item.scope] ?? item.scope}</td>
           <td>{admissionCauses[item.cause] ?? item.cause}</td><td>{item.sip_code}</td>
         </tr>)}</tbody>

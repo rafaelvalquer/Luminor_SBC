@@ -306,6 +306,24 @@ PY
             printf '%s\n' 'PASS: mixed a1/r1 journal replay kept the same admission feed'
             sha256sum "$out/"{admission,admission-first-slot,admission-rate}/call.pcap \
                 "$out/admission/admissions.json" "$routing_journal"
+            if [[ ${LUMINOR_LAB_ROUTING_UNMATCHED:-0} == 1 ]]; then
+                config="$work/opensips-unmatched.cfg"
+                python3 -B "$repo/engines/opensips/compile-trunks.py" "$work/trunks.json" \
+                    --out "$config" --cdr-socket "$socket" --cdr-node fixture-node \
+                    --cdr-generation "$generation" --cdr-journal "$journal" --routing-trace \
+                    --routing-trace-journal "$routing_journal" --routing-trace-admission --routing-trace-unmatched
+                sed -i "1i mpath=\"$modules/\"" "$config"
+                chmod 0644 "$config"
+                bash "$repo/lab/verify-opensips-cdr-source.sh" "$config" "$group" "$out/unmatched" "$engine" routing-unmatched
+                python3 -B "$repo/lab/check-routing-unmatched-api.py" "$out/unmatched" \
+                    "/var/lib/${spool_unit%.service}" "$journal" "$routing_state" "$routing_journal"
+                mv -- "$out/unmatched/unmatched.json" "$out/unmatched-before-replay.json"
+                replay_routing_journal "$out/routing-unmatched-cursor-before-replay.json"
+                python3 -B "$repo/lab/check-routing-unmatched-api.py" "$out/unmatched" \
+                    "/var/lib/${spool_unit%.service}" "$journal" "$routing_state" "$routing_journal"
+                cmp "$out/unmatched-before-replay.json" "$out/unmatched/unmatched.json"
+                sha256sum "$out/unmatched/"{call.pcap,unmatched.json}
+            fi
         fi
     fi
 fi

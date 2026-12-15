@@ -310,6 +310,23 @@ Para reproduzir, use o modo da matriz de admissão na fila exclusiva com `LUMINO
 | PCAP com coletor anterior | `1ea220505180b09633dc9a2c64775ced576daaf84263aa9fced75d95d2404b25` |
 | PCAP após retomada | `d33cd258596c98b4e272c96b36187d8be09b720da867593526ed5451fce2d9b0` |
 
+#### Descarte de INVITE sem rota
+
+`--routing-trace-unmatched` requer `--routing-trace-admission` e um journal explícito. O compilador registra `a2` somente após o 404 do fallback de seleção para INVITE inicial com tronco autorizado e após a etapa de autenticação configurada. O registro guarda nó, geração, horário, tronco e causa. O digest combina o tronco, hashes de Call-ID, From-tag, branch e sent-by do primeiro Via e o CSeq. O journal guarda o digest e omite os campos SIP brutos, a rota e o grupo. INVITEs que falham nos controles de domínio ou origem ficam fora do a2. Pedidos sem os campos mínimos da chave continuam recebendo a resposta original. [Transformações Via no OpenSIPS 3.6](https://docs.opensips.org/manual/3-6/script-tran/#via-branch)
+
+Cada ocorrência observada recebe uma sequência durável no spool. O PostgreSQL reúne as retransmissões da mesma chave em uma decisão e conserva o horário da primeira ocorrência entregue. O leitor compara todos os demais fatos e rejeita divergências. A API de admissões mantém `siptrace:read` e devolve 404 como SIP local da decisão, sem campo de rota. O console mostra **Nenhuma rota correspondente**. Atualize o leitor primeiro e use um segmento explícito novo antes de ativar `a2`. Volte a um segmento compatível com o leitor anterior em um downgrade, preservando o segmento misto e seu cursor.
+
+Na Lightsail, o lote `~/luminor-lab/packages/p7-routing-admission-4f41bda/unmatched-v2` enviou o mesmo Call-ID e CSeq em duas branches Via. Cada INVITE e sua retransmissão receberam 404. O PostgreSQL manteve duas decisões a partir de quatro ocorrências, e o replay integral devolveu as mesmas decisões e horários. O domínio incorreto recebeu 404 e o tronco não autorizado recebeu 403, ambos fora do journal. O PCAP confirmou zero INVITEs de egresso nesta etapa, sem sessão RTP nem CDR adicional. O snapshot do host conferiu, a fila exclusiva foi liberada e o Alpha respondeu HTTP 200.
+
+Passaram `go vet ./...`, `go test -race ./...`, 16 testes dos compiladores e 32 testes Playwright com respostas de teste da API. O PostgreSQL offline comprovou a retenção da primeira observação entregue e a rejeição de fatos divergentes com o mesmo digest. O pacote Debian incluiu o template. A revisão independente comparou os artefatos CDR, r1 e a1 com a opção desligada e encontrou bytes idênticos ao checkpoint anterior. A execução remota comprovou os controles de domínio e origem por IP. A prova com autenticação Digest configurada, o rollback funcional com a2 e QG7 continuam pendentes.
+
+| Evidência | SHA-256 |
+| --- | --- |
+| `source.tar` | `0f290a0aa2e4dfd550b44b954714c362f8a1cc01df7a1d8f4f799a24a7a01ef5` |
+| `bundle.tar` | `01ad0857b32875aef69dd0f8dbc4bf574ff1e56a650ea990828561aacf9d8edb` |
+| `verified/unmatched/call.pcap` | `f92f6f2137580259b85ef446dde7b21d536b1b7ab186bcc3278aa119eafc8313` |
+| `verified/unmatched/unmatched.json` | `b524cfef6e8190a00aee50910559a899a3559050d4760c7cd0d434f96522eb58` |
+
 #### Custo do Routing Trace no caminho SIP
 
 O roteiro `lab/benchmark-routing-admission.py` compara CDR ativo com CDR mais os registros `r1` (tentativa) e `a1` (recusa). Cada bloco faz uma chamada PCMA com verificação de áudio bidirecional após uma recusa de quota no aquecimento. A amostra mede, para cada chamada estabelecida, o tempo do cliente até o ACK nas duas pernas e a inspeção NG. A recusa mede duas trocas INVITE/503, incluindo retransmissão, e o envio do ACK. A latência no fio exige medição própria. O roteiro verifica cinco datagramas e cinco linhas comerciais por chamada, dois registros de trace por par de chamada e recusa no modo ligado, ausência de egresso adicional e zero sessões NG ao final.

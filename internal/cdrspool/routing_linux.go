@@ -3,6 +3,7 @@
 package cdrspool
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"strconv"
@@ -58,7 +59,7 @@ func routingSequence(attempt uint32) uint64 {
 const routingAdmissionSequence = 1 << 35
 
 func parseRoutingLine(line []byte, node string) (Event, error) {
-	if strings.HasPrefix(string(line), "a1|") {
+	if bytes.HasPrefix(line, []byte("a1|")) || bytes.HasPrefix(line, []byte("a2|")) {
 		return parseRoutingAdmissionLine(line, node)
 	}
 	return parseRoutingAttemptLine(line, node)
@@ -66,7 +67,7 @@ func parseRoutingLine(line []byte, node string) (Event, error) {
 
 func parseRoutingAdmissionLine(line []byte, node string) (Event, error) {
 	fields := strings.Split(string(line), "|")
-	if len(fields) != 13 || fields[0] != "a1" || fields[1] != node ||
+	if len(fields) != 13 || (fields[0] != "a1" && fields[0] != "a2") || fields[1] != node ||
 		!eviDigest(fields[2], 16) || !eviDigest(fields[3], 32) {
 		return Event{}, ErrInvalid
 	}
@@ -81,10 +82,13 @@ func parseRoutingAdmissionLine(line []byte, node string) (Event, error) {
 		ObservedUS: seconds*1_000_000 + int64(microseconds), Ingress: fields[6], Route: fields[7],
 		Group: fields[8], Policy: fields[9], Scope: fields[10], Cause: fields[11], SIPCode: uint16(code),
 	}
+	if admission.Route == "-" {
+		admission.Route = ""
+	}
 	if admission.Group == "-" {
 		admission.Group = ""
 	}
-	if !admission.Valid() {
+	if !admission.Valid() || (fields[0] == "a2") != (admission.Policy == "routing") {
 		return Event{}, ErrInvalid
 	}
 	payload, err := json.Marshal(admission)
@@ -92,9 +96,18 @@ func parseRoutingAdmissionLine(line []byte, node string) (Event, error) {
 		return Event{}, err
 	}
 	return Event{
-		Identity: Identity{Node: node, Boot: fields[2], Call: fields[3], Sequence: routingAdmissionSequence},
+		Identity: Identity{Node: node, Boot: fields[2], Call: fields[3], Sequence: admissionSequence(admission)},
 		Kind:     routingtrace.AdmissionKind, CDR: payload,
 	}, nil
+}
+
+func admissionSequence(admission routingtrace.Admission) uint64 {
+	if admission.Policy == "routing" {
+		// Separate physical observations in the local spool. PostgreSQL keeps
+		// one projection per stateless transaction.
+		return (1 << 40) + uint64(admission.ObservedUS)
+	}
+	return routingAdmissionSequence
 }
 
 // RoutingSink persists immutable facts independently from the commercial CDR rows.
@@ -105,13 +118,17 @@ func RoutingSink(pool *pgxpool.Pool, schema string) Sink {
 		key := event.Identity
 		if event.Kind == routingtrace.AdmissionKind {
 			var admission routingtrace.Admission
-			if event.Leg != "" || event.Attempt != 0 || key.Sequence != routingAdmissionSequence ||
-				json.Unmarshal(event.CDR, &admission) != nil || !admission.Valid() {
+			if event.Leg != "" || event.Attempt != 0 || json.Unmarshal(event.CDR, &admission) != nil ||
+				!admission.Valid() || key.Sequence != admissionSequence(admission) {
 				return ErrInvalid
+			}
+			identical := "observed_us=$4 AND facts=$5::jsonb"
+			if admission.Policy == "routing" {
+				identical = "$4::bigint > 0 AND (facts - 'observed_us')=($5::jsonb - 'observed_us')"
 			}
 			return persistRoutingFact(ctx, pool,
 				"INSERT INTO "+admissions+" (node,boot,transaction_digest,observed_us,facts) VALUES ($1,$2,$3,$4,$5::jsonb) ON CONFLICT DO NOTHING",
-				"SELECT observed_us=$4 AND facts=$5::jsonb FROM "+admissions+" WHERE (node,boot,transaction_digest)=($1,$2,$3)",
+				"SELECT "+identical+" FROM "+admissions+" WHERE (node,boot,transaction_digest)=($1,$2,$3)",
 				key.Node, key.Boot, key.Call, admission.ObservedUS, event.CDR)
 		}
 		var attempt routingtrace.Attempt

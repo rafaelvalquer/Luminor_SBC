@@ -302,6 +302,8 @@ test("Call Intelligence consulta recusas sob demanda com período e nó", async 
       return route.fulfill({ json: { decisions: [
         { ...admission, cause: "quota_exhausted" },
         { ...admission, transaction_digest: "f".repeat(64), cause: "reservation_denied" },
+        { ...admission, transaction_digest: "a".repeat(64), route: undefined, group: undefined,
+          policy: "routing", scope: "destination", cause: "no_matching_route", sip_code: 404 },
       ], truncated: true } });
     },
   });
@@ -324,10 +326,14 @@ test("Call Intelligence consulta recusas sob demanda com período e nó", async 
   expect(requests).toBe(0);
   await open.click();
   const table = panel.getByRole("table", { name: "Recusas de admissão no período" });
-  await expect(table.getByRole("row")).toHaveCount(3);
+  await expect(table.getByRole("row")).toHaveCount(4);
   await expect(table.getByRole("columnheader", { name: "Resposta SIP local" })).toBeVisible();
   await expect(table.getByRole("row").filter({ hasText: "Quota atingida" })).toContainText("Reserva de sessão · Grupo de rotas");
   await expect(table.getByRole("row").filter({ hasText: "causa indeterminada" })).toContainText("503");
+  const unmatched = table.getByRole("row").filter({ hasText: "Nenhuma rota correspondente" });
+  await expect(unmatched).toContainText("Roteamento · Destino");
+  await expect(unmatched.getByRole("cell").nth(3)).toHaveText("Indisponível");
+  await expect(unmatched).toContainText("404");
   await expect(panel.getByRole("status")).toContainText("64 recusas mais recentes");
   await search("restrito");
   await expect(table).toHaveCount(0);
