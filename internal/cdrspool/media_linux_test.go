@@ -17,6 +17,65 @@ func mediaAttemptFixture() string {
 		"|2|1800000000|42|" + strings.Repeat("e", 64) + "|br2|0|0|0|-|-|-|8|1376|0|1|8|0"
 }
 
+func mediaQualityFixture() string {
+	row := strings.Replace(mediaAttemptFixture(), "m1|", "m2|", 1)
+	row = strings.Replace(row, "|0|0|0|-|-|-|", "|8|1376|0|2|60|0|", 1)
+	return row + "|0|4294967295|2|0|0|41|-|4294967295|0|1|25|9|34|25470"
+}
+
+func TestMediaQualityJournal(t *testing.T) {
+	row := mediaQualityFixture()
+	event, err := parseRoutingLine([]byte(row), "fixture-node")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var facts mediatrace.Attempt
+	if err := json.Unmarshal(event.CDR, &facts); err != nil {
+		t.Fatal(err)
+	}
+	wantIngress := mediatrace.RTCPQuality{ReporterSSRC: 0, ReportedSourceSSRC: 4294967295, Samples: 2, MOSTenths: 41}
+	wantEgress := mediatrace.RTCPQuality{ReporterSSRC: 4294967295, ReportedSourceSSRC: 0, Samples: 1,
+		JitterMS: 25, ReportedLossPercent: 9, MOSTenths: 34, RoundTripLegUS: 25470}
+	if facts.Ingress.Quality == nil || *facts.Ingress.Quality != wantIngress ||
+		facts.Egress.Quality == nil || *facts.Egress.Quality != wantEgress ||
+		strings.Count(string(event.CDR), "round_trip_leg_us") != 1 {
+		t.Fatalf("unexpected quality: %s", event.CDR)
+	}
+	if _, err := parseJournalLine([]byte(row), "fixture-node"); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("commercial journal accepted the media event: %v", err)
+	}
+	// The reporter may receive RTP without sending any RTP of its own.
+	oneWay := strings.Replace(row, "|8|1376|0|2|60|0|", "|-|-|-|2|60|0|", 1)
+	oneWay = strings.Replace(oneWay, "|4294967295|0|1|25|9|34|25470", "|-|-|-|-|-|-|-", 1)
+	if _, err := parseRoutingLine([]byte(oneWay), "fixture-node"); err != nil {
+		t.Fatalf("one-way measurement with one reporter rejected: %v", err)
+	}
+	for _, tc := range []struct {
+		name, original, replacement string
+	}{
+		{"partial quality", "|0|4294967295|2", "|-|4294967295|2"},
+		{"no quality", "|0|4294967295|2|0|0|41|-|4294967295|0|1|25|9|34|25470", strings.Repeat("|-", 14)},
+		{"zero RTT", "|25|9|34|25470", "|25|9|34|0"},
+		{"large RTT", "|25|9|34|25470", "|25|9|34|10000001"},
+		{"large loss", "|25|9|34|", "|25|101|34|"},
+		{"large jitter", "|25|9|34|", "|4294967296|9|34|"},
+		{"zero samples", "|0|4294967295|2|", "|0|4294967295|0|"},
+		{"too many samples", "|0|4294967295|2|", "|0|4294967295|3|"},
+		{"invalid MOS", "|25|9|34|", "|25|9|9|"},
+		{"self report", "|4294967295|0|1|25", "|4294967295|4294967295|1|25"},
+		{"mismatched report", "|4294967295|0|1|25", "|4294967295|17|1|25"},
+		{"no RTCP", "|8|1376|0|2|60|0|", "|8|1376|0|-|-|-|"},
+		{"no peer RTP", "|8|1376|0|1|8|0|", "|-|-|-|1|8|0|"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			invalid := strings.Replace(row, tc.original, tc.replacement, 1)
+			if _, err := parseRoutingLine([]byte(invalid), "fixture-node"); !errors.Is(err, ErrInvalid) {
+				t.Fatalf("invalid m2 accepted: %v", err)
+			}
+		})
+	}
+}
+
 func TestMediaAttemptJournalKeepsMissingAndZeroDistinct(t *testing.T) {
 	row := mediaAttemptFixture()
 	event, err := parseRoutingLine([]byte(row), "fixture-node")
@@ -50,7 +109,8 @@ func TestMediaAttemptJournalRejectsInvalidFacts(t *testing.T) {
 	for _, fixture := range []struct {
 		name, original, replacement string
 	}{
-		{"unknown version", "m1|", "m2|"},
+		{"short version two", "m1|", "m2|"},
+		{"unknown version", "m1|", "m3|"},
 		{"different node", "fixture-node", "other-node"},
 		{"bad generation", strings.Repeat("b", 32), strings.Repeat("b", 31)},
 		{"bad call", strings.Repeat("a", 64), strings.Repeat("a", 65)},
@@ -93,6 +153,58 @@ func TestMediaAttemptSinkRejectsCorruptQueuedFacts(t *testing.T) {
 		event.CDR = []byte(malformed)
 		if err := RoutingSink(nil, "luminor")(t.Context(), event); !errors.Is(err, ErrInvalid) {
 			t.Fatalf("RoutingSink error = %v", err)
+		}
+	}
+}
+
+func TestPostgresMediaQualityKeepsTheFirstFact(t *testing.T) {
+	ctx, pool, schema := postgresExample(t)
+	table := pgx.Identifier{schema, "call_media_attempt"}.Sanitize()
+	if _, err := pool.Exec(ctx, "CREATE TABLE "+table+" (node text, boot text, logical_call text, attempt bigint, "+
+		"observed_us bigint NOT NULL, facts jsonb NOT NULL, PRIMARY KEY (node,boot,logical_call,attempt))"); err != nil {
+		t.Fatal(err)
+	}
+	m2 := mediaQualityFixture()
+	m1 := strings.Replace(strings.Join(strings.Split(m2, "|")[:mediaFields], "|"), "m2|", "m1|", 1)
+	changed := strings.Replace(m2, "|25|9|34|", "|25|10|34|", 1)
+	for _, order := range []struct {
+		call, first, conflict string
+		hasQuality            bool
+	}{
+		{"a", m2, m1, true}, {"c", m1, m2, false}, {"d", m2, changed, true},
+	} {
+		spool := openExample(t, exampleDir(t), Limits{Events: 2, Bytes: 8192})
+		deliver := func(row string) error {
+			row = strings.Replace(row, strings.Repeat("a", 64), strings.Repeat(order.call, 64), 1)
+			event, err := parseRoutingLine([]byte(row), "fixture-node")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := spool.Put(event); err != nil {
+				t.Fatal(err)
+			}
+			return spool.Replay(ctx, RoutingSink(pool, schema))
+		}
+		for range 2 {
+			if err := deliver(order.first); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := deliver(order.conflict); !errors.Is(err, ErrConflict) {
+			t.Fatalf("divergent replay error = %v", err)
+		}
+		usage, err := spool.Usage()
+		if err != nil || usage.PendingEvents != 1 {
+			t.Fatalf("rejected fact was lost: %+v, %v", usage, err)
+		}
+		var quality bool
+		var measuredLoss *string
+		if err := pool.QueryRow(ctx, "SELECT facts->'ingress' ? 'rtcp_quality', "+
+			"facts#>>'{egress,rtcp_quality,reported_loss_percent}' FROM "+table+" WHERE logical_call=$1",
+			strings.Repeat(order.call, 64)).Scan(&quality, &measuredLoss); err != nil ||
+			quality != order.hasQuality || quality && (measuredLoss == nil || *measuredLoss != "9") ||
+			!quality && measuredLoss != nil {
+			t.Fatalf("unexpected retained quality: %v, %v, %v", quality, measuredLoss, err)
 		}
 	}
 }

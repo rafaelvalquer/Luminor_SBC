@@ -12,11 +12,25 @@ type Counters struct {
 	Errors  int64 `json:"errors"`
 }
 
+// RTCPQuality describes reports sent by one leg about the opposite RTP source.
+// The relay aggregates accepted samples. A missing RTT is encoded by zero and
+// omitted in JSON, while zero jitter and loss are valid measurements.
+type RTCPQuality struct {
+	ReporterSSRC        uint32 `json:"reporter_ssrc"`
+	ReportedSourceSSRC  uint32 `json:"reported_source_ssrc"`
+	Samples             uint32 `json:"samples"`
+	JitterMS            uint32 `json:"jitter_ms"`
+	ReportedLossPercent uint32 `json:"reported_loss_percent"`
+	MOSTenths           uint32 `json:"mos_tenths"`
+	RoundTripLegUS      uint32 `json:"round_trip_leg_us,omitempty"`
+}
+
 // Direction describes traffic received from one call leg. A nil stream has
 // no observed counters. A present stream may have measured zero traffic.
 type Direction struct {
-	RTP  *Counters `json:"rtp,omitempty"`
-	RTCP *Counters `json:"rtcp,omitempty"`
+	RTP     *Counters    `json:"rtp,omitempty"`
+	RTCP    *Counters    `json:"rtcp,omitempty"`
+	Quality *RTCPQuality `json:"rtcp_quality,omitempty"`
 }
 
 // Attempt retains the final measurement attached to one egress attempt.
@@ -49,5 +63,17 @@ func (a Attempt) Valid() bool {
 		}
 		observed = true
 	}
-	return observed
+	ingress, egress := a.Ingress.Quality, a.Egress.Quality
+	return observed && validQuality(a.Ingress, a.Egress) && validQuality(a.Egress, a.Ingress) &&
+		(ingress == nil || egress == nil ||
+			ingress.ReporterSSRC == egress.ReportedSourceSSRC && ingress.ReportedSourceSSRC == egress.ReporterSSRC)
+}
+
+func validQuality(reporter, peer Direction) bool {
+	q := reporter.Quality
+	return q == nil || (peer.RTP != nil && peer.RTP.Packets > 0 &&
+		reporter.RTCP != nil && reporter.RTCP.Packets > 0 &&
+		q.ReporterSSRC != q.ReportedSourceSSRC && q.Samples > 0 &&
+		int64(q.Samples) <= reporter.RTCP.Packets && q.ReportedLossPercent <= 100 &&
+		q.MOSTenths >= 10 && q.MOSTenths <= 50 && q.RoundTripLegUS <= 10_000_000)
 }

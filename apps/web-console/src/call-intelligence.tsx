@@ -14,7 +14,11 @@ type RoutingTrace = {
   }[];
 };
 type MediaCounters = { packets: number; bytes: number; errors: number };
-type MediaDirection = { rtp?: MediaCounters; rtcp?: MediaCounters };
+type RTCPQuality = {
+  reporter_ssrc: number; reported_source_ssrc: number; samples: number; jitter_ms: number;
+  reported_loss_percent: number; mos_tenths: number; round_trip_leg_us?: number;
+};
+type MediaDirection = { rtp?: MediaCounters; rtcp?: MediaCounters; rtcp_quality?: RTCPQuality };
 type MediaTrace = {
   truncated: boolean;
   attempts: { attempt: number; observed_us: number; ingress: MediaDirection; egress: MediaDirection }[];
@@ -256,6 +260,29 @@ function CallTimeline({ report, routing, media, mediaRequested, incidents, incid
   </section>;
 }
 
+const qualityNumber = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 3 });
+const qualityPercent = new Intl.NumberFormat("pt-BR", { style: "percent" });
+
+function MediaQualityTable({ attempt, ingress, egress }: { attempt: number; ingress: MediaDirection; egress: MediaDirection }) {
+  if (!ingress.rtcp_quality && !egress.rtcp_quality) return null;
+  const directions = [["Entrada", "Saída", ingress.rtcp_quality], ["Saída", "Entrada", egress.rtcp_quality]] as const;
+  return <div className="table-scroll"><table aria-label={`Qualidade RTCP da tentativa ${attempt}`}>
+    <thead><tr><th>Perna que reportou</th><th>Fluxo recebido de</th><th>Amostras</th><th>Jitter</th>
+      <th>Perda reportada</th><th>RTT da perna</th><th>MOS estimado</th></tr></thead>
+    <tbody>{directions.map(([reporter, source, quality]) => <tr key={reporter}>
+      <th scope="row">{reporter}</th><td>{source}</td>
+      {quality ? <>
+        <td>{quality.samples}</td>
+        <td>{qualityNumber.format(quality.jitter_ms)} ms</td>
+        <td>{qualityPercent.format(quality.reported_loss_percent / 100)}</td>
+        <td>{quality.round_trip_leg_us === undefined ? "Sem medição" :
+          `${qualityNumber.format(quality.round_trip_leg_us / 1000)} ms`}</td>
+        <td>{qualityNumber.format(quality.mos_tenths / 10)}</td>
+      </> : <td colSpan={5}>Sem medição</td>}
+    </tr>)}</tbody>
+  </table></div>;
+}
+
 function CallMediaTrace({ resource }: { resource: ReturnType<typeof useResource<MediaTrace>> }) {
   return <Data resource={resource}>{({ attempts, truncated }) => <>
     {truncated && <p role="status">Exibindo apenas as primeiras tentativas com medições registradas.</p>}
@@ -277,6 +304,7 @@ function CallMediaTrace({ resource }: { resource: ReturnType<typeof useResource<
           }))}
         </tbody>
       </table></div>
+      <MediaQualityTable attempt={attempt} ingress={ingress} egress={egress} />
     </section>)}
   </>}</Data>;
 }

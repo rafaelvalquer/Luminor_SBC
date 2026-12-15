@@ -161,6 +161,13 @@ test("Call Intelligence distingue zeros medidos de fluxos de mídia indisponíve
           { attempt: 2, observed_us: observed, ng_session_sha256: "d".repeat(64),
             ingress: { rtp: { packets: 0, bytes: 0, errors: 0 } },
             egress: { rtcp: { packets: 1, bytes: 80, errors: 0 } } },
+          { attempt: 4, observed_us: observed + 2,
+            ingress: { rtp: { packets: 8, bytes: 1376, errors: 0 }, rtcp: { packets: 2, bytes: 60, errors: 0 },
+              rtcp_quality: { reporter_ssrc: 0, reported_source_ssrc: 4294967295, samples: 2,
+                jitter_ms: 0, reported_loss_percent: 0, mos_tenths: 41 } },
+            egress: { rtp: { packets: 8, bytes: 1376, errors: 0 }, rtcp: { packets: 1, bytes: 32, errors: 0 },
+              rtcp_quality: { reporter_ssrc: 4294967295, reported_source_ssrc: 0, samples: 1,
+                jitter_ms: 25, reported_loss_percent: 9, mos_tenths: 34, round_trip_leg_us: 25470 } } },
           { attempt: 3, observed_us: observed + 1, ingress: {},
             egress: { rtp: { packets: 10, bytes: 1600, errors: 2 } } },
         ],
@@ -206,6 +213,10 @@ test("Call Intelligence distingue zeros medidos de fluxos de mídia indisponíve
   await expect(table.getByRole("row", { name: "Saída RTP Sem medição", exact: true })).toBeVisible();
   await expect(table.getByRole("row", { name: "Saída RTCP 1 80 0", exact: true })).toBeVisible();
   await expect(media.getByRole("status")).toContainText("primeiras tentativas");
+  await expect(media.getByRole("table", { name: "Qualidade RTCP da tentativa 2" })).toHaveCount(0);
+  const quality = media.getByRole("table", { name: "Qualidade RTCP da tentativa 4" });
+  await expect(quality.getByRole("row", { name: "Entrada Saída 2 0 ms 0% Sem medição 4,1", exact: true })).toBeVisible();
+  await expect(quality.getByRole("row", { name: "Saída Entrada 1 25 ms 9% 25,47 ms 3,4", exact: true })).toBeVisible();
   await expect(media.getByText("d".repeat(64))).toHaveCount(0);
   await expect(timeline.getByText("Cobertura parcial das medições de mídia.")).toBeVisible();
   await expect(events.getByRole("row").nth(1)).toContainText("Tentativa 2");

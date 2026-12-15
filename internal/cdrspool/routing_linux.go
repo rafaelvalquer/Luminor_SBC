@@ -60,7 +60,7 @@ func routingSequence(attempt uint32) uint64 {
 const routingAdmissionSequence = 1 << 35
 
 func parseRoutingLine(line []byte, node string) (Event, error) {
-	if bytes.HasPrefix(line, []byte("m1|")) {
+	if bytes.HasPrefix(line, []byte("m1|")) || bytes.HasPrefix(line, []byte("m2|")) {
 		return parseMediaAttemptLine(line, node)
 	}
 	if bytes.HasPrefix(line, []byte("a1|")) || bytes.HasPrefix(line, []byte("a2|")) || bytes.HasPrefix(line, []byte("a3|")) {

@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Leitura m2 e projeção da qualidade RTCP por tentativa
+
+O spool e o Call Intelligence aceitam medições RTCP m2 junto ao m1 existente. O replay da captura de duas chamadas com failover projetou 14 marcos CDR, quatro rotas e quatro fatos de mídia no PostgreSQL 17. A API autenticada e o console exibiram qualidade apenas na tentativa atendida. Repetições idênticas foram drenadas e conflitos m1/m2 conservaram a primeira observação e o registro pendente. Esta etapa prepara a implantação do leitor antes do emissor. A emissão nativa m2 e sua ativação persistente permanecem abertas. [Contrato, regressões e hashes](docs/development/call-health-intelligence.md#replay-e-exibição-de-qualidade-rtcp-m2)
+
 ## Qualidade RTCP em failover SIP concorrente
 
 Debian offline e Lightsail confirmaram duas chamadas simultâneas com failover 503 → 200. Os deletes reais da segunda tentativa preservaram quatro medições RTCP distintas e a orientação de cada perna. As tentativas 503 ficaram sem qualidade e a última consulta NG voltou vazia. O m1 existente conferiu com os contadores da captura em ASan e UBSan. Na AWS, interfaces, rotas, firewall e listeners conferiram, o namespace foi removido e o Alpha respondeu HTTP 200. A persistência das métricas de qualidade por tentativa continua pendente. [Provas e hashes](docs/development/call-health-intelligence.md#qualidade-rtcp-em-failover-sip-concorrente)

@@ -1182,6 +1182,24 @@ Na Lightsail, a repetição sob a fila exclusiva confirmou 14 marcos, quatro ten
 | Lightsail `quality/correlation.json` | 3ed0bf6de1b91a23bf62b433de3c4acb06f8a17a9f839429db125333fc51b26e |
 | Lightsail `quality/media.m1` | 588619a0db6130c428ae31ed99357e0ee5ecb61ba1334599b7a1ba37dcd0dcad |
 
+#### Replay e exibição de qualidade RTCP m2
+
+O journal de roteamento aceita m2 como representação do mesmo fato terminal de mídia. São os 21 campos de m1, com a versão substituída por m2, seguidos de dois blocos de sete campos. Na ordem, os blocos representam a perna de entrada que reportou e a de saída que reportou. Cada bloco traz SSRC reportante, SSRC da fonte medida, amostras, jitter em milissegundos, perda percentual reportada, MOS em décimos e RTT da perna em microssegundos. Sete hífens indicam bloco ausente. Um hífen no último campo de um bloco presente indica RTT indisponível. Pelo menos um bloco precisa estar presente. Zero de jitter e perda é valor medido. O leitor exige RTCP observado da ponta que reportou e RTP positivo da fonte oposta. Se há dois blocos, os SSRCs precisam ser recíprocos. O emissor deve preservar o m1 quando os dados não permitirem associar a amostra a uma única fonte.
+
+A precedência do fato gravado continua imutável. Ambos os formatos usam a mesma chave e sequência. Uma repetição idêntica é idempotente. Uma representação divergente para a mesma tentativa mantém a primeira observação e a entrega divergente pendente. A coluna JSONB de m1 comporta os campos opcionais, dispensando migração. A API devolve "rtcp_quality" dentro da perna reportante, com o mesmo RBAC do endpoint de mídia. O console identifica as duas pontas e omite a tabela quando nenhuma tem medição. Uma perna sem dado na tabela e um RTT ausente aparecem como Sem medição.
+
+Atualize o spool antes de habilitar o emissor m2. O spool antigo interrompe o replay ao encontrar m2 no journal e rejeita na entrega os fatos m2 que já chegaram à sua fila. O rollback do consumidor depende de drenar as filas e retirar da janela de replay os segmentos com m2 pelo procedimento de retenção e recuperação existente. A API antiga consegue ler a projeção e omite a qualidade. O coletor de benchmarks precisa reconhecer m2 antes de ensaios com o emissor habilitado.
+
+O runner "lab/verify-call-timeline-live.sh" usa "LUMINOR_CALL_TIMELINE_REPLAY_QUALITY=1" para reproduzir a prova. Monte o repositório somente leitura em /src e forneça em /proof os binários do spool e da API, Goose e binaries.sha256. O subdiretório capture contém call.pcap, correlation.json, attempts.r1, media.m1, journal e input.sha256 da prova de failover. O adaptador valida o hash do PCAP e conserva o horário e a identidade m1. Na fixture sem rede, o spool projetou dois m1 de recusas e dois m2 de tentativas atendidas. O PostgreSQL 17 com fsync ativo validou replay idêntico, conflito m1→m2 e m2→m1 e conflito entre duas medições m2. O Playwright passou 33 regressões com fixtures e duas provas adicionais com API real. A prova m2 reconstrói o journal a partir da captura SIP já validada e a prova legada estabelece a chamada SIP na própria fixture. Passaram go vet, go test com Race Detector, 104 regressões Python e a revisão independente. O resultado cobre o consumidor e a apresentação. A emissão nativa m2, a homologação persistente e QG7 permanecem pendentes.
+
+| Evidência em .worktrees/p7-rtcp-m2-20261215/ | SHA-256 |
+| --- | --- |
+| quality-api.json | ef32efca907d3f11f890fc1610ae5ba8d9373b76369625d096cc4c01e54612ea |
+| postgres.log | 1228b739e827c96f9bc4fceff16543ace2d370812040c24cc8e105d28be48c91 |
+| playwright-live.log | b972227392f3d6eaae4ce5c3b4abc7bb992c8a153b54d182c0211266f1e4c942 |
+| playwright.log | d8cf931edea84b08405a89261e0a1496127e4ed503cadb1c580719740ec66674 |
+| binaries.sha256 | 9357d172ab86b34d7f756257fdeafb166dae40df76ee7b6526632a5beb6abcf5 |
+
 ### Persistência de mídia por tentativa
 
 A migração 00016 registra um fato imutável por nó, geração, chamada lógica e tentativa de egresso. O tipo media.finalized descreve os contadores recebidos no relay para RTP e RTCP nas pernas de entrada e saída. Um fluxo ausente fica omitido. Valores presentes podem ser zero. A observação inclui horário em microssegundos, digest SHA-256 do identificador NG e branch quando disponível. O esquema não depende da chegada anterior do CDR ou do Routing Trace. A consulta exige a existência da chamada comercial.

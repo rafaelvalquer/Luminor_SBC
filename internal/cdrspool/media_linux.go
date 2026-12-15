@@ -13,10 +13,19 @@ import (
 	"github.com/rafaelvalquer/Luminor_SBC/internal/mediatrace"
 )
 
+const (
+	mediaFields   = 21
+	qualityFields = 7
+)
+
 func parseMediaAttemptLine(line []byte, node string) (Event, error) {
 	fields := strings.Split(string(line), "|")
-	if len(fields) != 21 || fields[0] != "m1" || fields[1] != node ||
-		!eviDigest(fields[2], 16) || !eviDigest(fields[3], 32) {
+	v2 := fields[0] == "m2"
+	if !(fields[0] == "m1" && len(fields) == mediaFields ||
+		v2 && len(fields) == mediaFields+2*qualityFields) {
+		return Event{}, ErrInvalid
+	}
+	if fields[1] != node || !eviDigest(fields[2], 16) || !eviDigest(fields[3], 32) {
 		return Event{}, ErrInvalid
 	}
 	attempt, attemptErr := strconv.ParseUint(fields[4], 10, 32)
@@ -47,6 +56,17 @@ func parseMediaAttemptLine(line []byte, node string) (Event, error) {
 		Ingress: mediatrace.Direction{RTP: streams[0], RTCP: streams[1]},
 		Egress:  mediatrace.Direction{RTP: streams[2], RTCP: streams[3]},
 	}
+	if v2 {
+		ingress, err := parseRTCPQuality(fields[mediaFields : mediaFields+qualityFields])
+		if err != nil {
+			return Event{}, err
+		}
+		egress, err := parseRTCPQuality(fields[mediaFields+qualityFields:])
+		if err != nil || ingress == nil && egress == nil {
+			return Event{}, ErrInvalid
+		}
+		observation.Ingress.Quality, observation.Egress.Quality = ingress, egress
+	}
 	if !observation.Valid() {
 		return Event{}, ErrInvalid
 	}
@@ -57,6 +77,34 @@ func parseMediaAttemptLine(line []byte, node string) (Event, error) {
 	return Event{
 		Identity: Identity{Node: node, Boot: fields[2], Call: fields[3], Sequence: mediaSequence(observation.Number)},
 		Leg:      eviEgressLeg, Attempt: observation.Number, Kind: mediatrace.AttemptKind, CDR: payload,
+	}, nil
+}
+
+func parseRTCPQuality(fields []string) (*mediatrace.RTCPQuality, error) {
+	allMissing := true
+	for _, field := range fields {
+		allMissing = allMissing && field == "-"
+	}
+	if allMissing {
+		return nil, nil
+	}
+
+	var numbers [qualityFields]uint32
+	rtt := len(numbers) - 1
+	for index, field := range fields {
+		if index == rtt && field == "-" {
+			continue
+		}
+		value, err := strconv.ParseUint(field, 10, 32)
+		if err != nil || index == rtt && value == 0 {
+			return nil, ErrInvalid
+		}
+		numbers[index] = uint32(value)
+	}
+	return &mediatrace.RTCPQuality{
+		ReporterSSRC: numbers[0], ReportedSourceSSRC: numbers[1], Samples: numbers[2],
+		JitterMS: numbers[3], ReportedLossPercent: numbers[4], MOSTenths: numbers[5],
+		RoundTripLegUS: numbers[6],
 	}, nil
 }
 
@@ -85,7 +133,7 @@ func persistMediaAttempt(ctx context.Context, pool *pgxpool.Pool, table string, 
 		event.Attempt != attempt.Number || key.Sequence != mediaSequence(attempt.Number) {
 		return ErrInvalid
 	}
-	// The m1 parser emits this canonical JSON. Verify it again after reading
+	// The media journal parser emits this canonical JSON. Verify it again after reading
 	// the spool to reject unrecognized fields and incomplete counter triples.
 	canonical, err := json.Marshal(attempt)
 	if err != nil || !bytes.Equal(event.CDR, canonical) {

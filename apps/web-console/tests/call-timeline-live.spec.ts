@@ -4,7 +4,8 @@ import { expect, test } from "@playwright/test";
 
 const run = promisify(execFile);
 const container = process.env.LUMINOR_CALL_TIMELINE_BROWSER_CONTAINER;
-const withMedia = process.env.LUMINOR_CALL_TIMELINE_BROWSER_MEDIA === "1";
+const withQuality = process.env.LUMINOR_CALL_TIMELINE_BROWSER_QUALITY === "1";
+const withMedia = withQuality || process.env.LUMINOR_CALL_TIMELINE_BROWSER_MEDIA === "1";
 
 test("Call Intelligence reúne o failover real do CDR e do Routing Trace", async ({ page }) => {
   test.skip(!container, "requer a fixture de failover com PostgreSQL e Management API reais");
@@ -66,13 +67,21 @@ test("Call Intelligence reúne o failover real do CDR e do Routing Trace", async
     await page.getByRole("button", { name: "Consultar mídia por tentativa" }).click();
     const media = page.getByRole("table", { name: "Contadores de mídia da tentativa 2" });
     await expect(media.getByRole("row").nth(1).getByRole("cell")).toHaveText(["Entrada", "RTP", "8", "1376", "0"]);
-    await expect(media.getByRole("row").nth(4).getByRole("cell")).toHaveText(["Saída", "RTCP", "1", "8", "0"]);
-    await expect(page.getByRole("table", { name: "Contadores de mídia da tentativa 1" })).toHaveCount(0);
+    await expect(media.getByRole("row").nth(4).getByRole("cell"))
+      .toHaveText(["Saída", "RTCP", withQuality ? "2" : "1", withQuality ? "60" : "8", "0"]);
+    await expect(page.getByRole("table", { name: "Contadores de mídia da tentativa 1" })).toHaveCount(withQuality ? 1 : 0);
+    await expect(page.getByRole("table", { name: "Qualidade RTCP da tentativa 1" })).toHaveCount(0);
+    if (withQuality) {
+      const quality = page.getByRole("table", { name: "Qualidade RTCP da tentativa 2" });
+      const rows = quality.getByRole("row");
+      await expect(rows.nth(1).getByRole("cell")).toHaveText(["Saída", "1", "20 ms", "6%", /[0-9]+(?:,[0-9]+)? ms/, /[1-5](?:,[0-9])?/]);
+      await expect(rows.nth(2).getByRole("cell")).toHaveText(["Entrada", "1", "25 ms", "9%", /[0-9]+(?:,[0-9]+)? ms/, /[1-5](?:,[0-9])?/]);
+    }
     await timeline.getByLabel("Categoria").selectOption("Mídia");
-    await expect(events.getByRole("row")).toHaveCount(2);
-    await expect(events.getByRole("row").nth(1)).toContainText("Tentativa 2");
-    await expect(events.getByRole("row").nth(1)).toContainText("Medição final de mídia");
-    await expect(events.getByRole("row").nth(1)).toContainText("Informativa");
+    await expect(events.getByRole("row")).toHaveCount(withQuality ? 3 : 2);
+    const answeredMedia = events.getByRole("row").filter({ hasText: "Tentativa 2" });
+    await expect(answeredMedia).toContainText("Medição final de mídia");
+    await expect(answeredMedia).toContainText("Informativa");
   }
   expect(requests).toEqual(withMedia ? ["detail", "routing", "media"] : ["detail", "routing"]);
 });
