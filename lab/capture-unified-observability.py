@@ -1,0 +1,241 @@
+#!/usr/bin/env python3
+"""Capture a stopped Standard observability node in an offline Debian guest."""
+
+import argparse
+from contextlib import ExitStack
+import grp
+import hashlib
+import json
+import os
+from pathlib import Path
+import pwd
+import re
+import runpy
+import shutil
+import stat
+import subprocess
+import tempfile
+
+
+MAINTENANCE = "/usr/lib/luminor/sbc/journal-maintenance"
+STREAMS = {"cdr": ".cdr", "routing": ".r1"}
+WRITERS = ("luminor-sbc-sip-trace.service", "luminor-sbc-api.service",
+           "luminor-sbc-agent.service")
+NODE_KEY = "LUMINOR_OBSERVABILITY_NODE"
+FORMAT_VERSION = 1
+PG = ["/usr/sbin/runuser", "-u", "postgres", "--"]
+
+
+def fsync_dir(path):
+    flags = os.O_RDONLY | os.O_DIRECTORY
+    descriptor = os.open(path, flags)
+    try:
+        os.fsync(descriptor)
+    finally:
+        os.close(descriptor)
+
+
+def copy_checked(source, target, device, owner):
+    flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
+    with os.fdopen(os.open(source, flags), "rb") as data:
+        before = os.fstat(data.fileno())
+        if (before.st_dev != device or before.st_nlink != 1
+                or (before.st_uid, before.st_gid, before.st_mode) != (*owner[:2], stat.S_IFREG | owner[2])):
+            raise RuntimeError(f"invalid snapshot input: {source.name}")
+        with target.open("xb") as copy:
+            shutil.copyfileobj(data, copy)
+            copy.flush()
+            os.fsync(copy.fileno())
+        after = os.fstat(data.fileno())
+        if (before.st_size, before.st_mtime_ns, before.st_ctime_ns) != (
+                after.st_size, after.st_mtime_ns, after.st_ctime_ns):
+            raise RuntimeError(f"snapshot input changed: {source.name}")
+
+
+def capture_archive(source, target, device, suffix, tools):
+    info = source.stat()
+    if info.st_dev != device or info.st_uid != 0 or stat.S_IMODE(info.st_mode) != 0o700:
+        raise RuntimeError("invalid archive directory")
+    names = {entry.name for entry in source.iterdir()}
+    allowed = set()
+    archive = tools["rotation"]
+    for name in sorted(names):
+        match = re.fullmatch(r"([0-9a-f]{32})(\.expired)?\.json", name)
+        if not match:
+            continue
+        key, expired = match.groups()
+        receipt = target / name
+        data_name = key + suffix
+        proof_name = key + ".recovery.json"
+        copy_checked(source / name, receipt, device, (0, info.st_gid, 0o600))
+        allowed.add(name)
+        if expired:
+            value = archive.validate_receipt(archive.read_manifest(receipt), key,
+                                             require_time=True, payload_suffix=suffix)
+            finished = value.get("expired_at_ns")
+            if (("expired_at_ns" in value and (type(finished) is not int or finished < value["archived_at_ns"]))
+                    or {key + ".json", data_name, proof_name} & names):
+                raise RuntimeError("unfinished or conflicting archive expiration")
+            continue
+        if key + ".expired.json" in names:
+            raise RuntimeError("active and expired archive receipts coexist")
+        copy_checked(source / data_name, target / data_name, device, (0, info.st_gid, 0o600))
+        allowed.add(data_name)
+        value = archive.verified_receipt(receipt, target / data_name, (0, os.getegid(), 0o600),
+                                         key, payload_suffix=suffix)
+        if suffix == ".cdr" and proof_name in names:
+            copy_checked(source / proof_name, target / proof_name, device, (0, 0, 0o644))
+            # Validate the proof's original metadata with the same packaged parser.
+            proof = tools["read_recovery"](source / proof_name)
+            if json.loads((target / proof_name).read_text(encoding="ascii")) != proof:
+                raise RuntimeError("CDR recovery proof changed during capture")
+            if (proof.get("size"), proof.get("sha256"), [proof.get("device"), proof.get("inode")]) != (
+                    value["bytes"], value["sha256"], value["rotation"].get("predecessor")):
+                raise RuntimeError("archived CDR recovery proof differs from the receipt")
+            allowed.add(proof_name)
+    if names != allowed:
+        raise RuntimeError("unexpected archive entry or orphaned payload")
+
+
+def postgres_snapshot(stage):
+    client = ["--host=/var/run/postgresql", "--port=5432", "--username=postgres",
+              "--no-password", "--dbname=luminor_alpha"]
+    env = {"PATH": "/usr/bin:/bin", "LC_ALL": "C", "PGCONNECT_TIMEOUT": "5"}
+    psql = [*PG, "psql", "-XAtq", "-v", "ON_ERROR_STOP=1", *client]
+    check = ("SELECT current_setting('listen_addresses'), current_setting('fsync'),"
+             " (SELECT count(*) FROM pg_stat_activity WHERE datname=current_database()"
+             " AND pid<>pg_backend_pid())")
+
+    if subprocess.check_output([*psql, "-c", check], env=env, text=True).strip() != "|on|0":
+        raise RuntimeError("expected a quiet PostgreSQL database on a local socket")
+
+    # Keep pg_dump and its recorded counts on exactly the same MVCC snapshot.
+    with subprocess.Popen(psql, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True) as anchor:
+        try:
+            anchor.stdin.write(
+                "BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY;\n"
+                "SET LOCAL statement_timeout = '30s';\n"
+                "SELECT pg_export_snapshot();\n"
+                "SELECT (SELECT count(*) FROM luminor.commercial_session),"
+                "(SELECT count(*) FROM luminor.cdr_milestone),"
+                "(SELECT count(*) FROM luminor.sip_trace_message),"
+                "(SELECT count(*) FROM luminor.call_routing_attempt);\n")
+            anchor.stdin.flush()
+            snapshot = anchor.stdout.readline().strip()
+            result = anchor.stdout.readline().strip()
+            if not re.fullmatch(r"[A-Fa-f0-9]+-[A-Fa-f0-9]+-[0-9]+", snapshot):
+                raise RuntimeError("could not export PostgreSQL backup snapshot")
+            if not re.fullmatch(r"[0-9]+(?:\|[0-9]+){3}", result):
+                raise RuntimeError("could not read PostgreSQL backup counts")
+            with (stage / "backup.dump").open("xb") as dump:
+                subprocess.run([*PG, "pg_dump", *client, "--format=custom", "--no-owner", "--no-acl",
+                                "--snapshot=" + snapshot], env=env, stdout=dump, check=True)
+                dump.flush()
+                os.fsync(dump.fileno())
+        finally:
+            anchor.stdin.close()
+        if anchor.wait() != 0:
+            raise RuntimeError("PostgreSQL backup snapshot ended unsuccessfully")
+    if subprocess.check_output([*psql, "-c", check], env=env, text=True).strip() != "|on|0":
+        raise RuntimeError("a client connected during PostgreSQL capture")
+    return [int(value) for value in result.split("|")]
+
+
+def capture(output, archive_root, tools):
+    rotation = tools["rotation"]
+    journal_owner = (pwd.getpwnam("opensips").pw_uid, grp.getgrnam("luminor-sbc-evi").gr_gid)
+    spool = pwd.getpwnam("luminor_cdr_writer")
+    with ExitStack() as stack:
+        enter = stack.enter_context
+        enter(tools["locked_file"](tools["DEPLOY_LOCK"], 0o600, create=True))
+        enter(tools["locked_file"](tools["WRITER_LOCK"], 0o640, create=False,
+                                  group=grp.getgrnam("opensips").gr_gid))
+        queues = {}
+        for stream, directory in tools["STATES"].items():
+            identity = rotation.identity(tools["canonical_directory"](directory))
+            enter(tools["locked_state"](directory, spool.pw_uid, require_drained=False))
+            queues[stream] = enter(rotation.pinned_directory(directory, identity))
+        tools["require_stopped"]()
+        for unit in WRITERS:
+            status = tools["unit_status"](unit)
+            if (status.get("LoadState") != "loaded" or status.get("ActiveState") != "inactive"
+                    or status.get("MainPID") != "0" or status.get("ControlPID") != "0"):
+                raise RuntimeError(f"stop {unit} before taking a snapshot")
+
+        config = tools["settings"](tools["BASE"] / "observability-compiler.env")
+        node = config[NODE_KEY]
+        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,63}", node):
+            raise RuntimeError("invalid observability node")
+        archive_device = tools["mount_device"](archive_root)
+        output_device = tools["mount_device"](output.parent)
+        if archive_device == output_device or os.path.lexists(output):
+            raise RuntimeError("backup must use a separate mount and a new directory")
+
+        stage = Path(enter(tempfile.TemporaryDirectory(prefix=".capture-", dir=output.parent)))
+        for stream, suffix in STREAMS.items():
+            journal, identity = tools["provisioned_journal"](stream, config, journal_owner)
+            if identity[0] in (archive_device, output_device):
+                raise RuntimeError("journal, archive and backup must use separate mounts")
+            if stream == "cdr" and os.path.lexists(tools["recovery_path"](journal)):
+                raise RuntimeError("resolve active CDR recovery before capture")
+            journal_parent = enter(rotation.pinned_directory(journal.parent, identity))
+            if {entry.name for entry in journal_parent.iterdir()} - {"events.log", "events.log.rotation.lock"}:
+                raise RuntimeError(f"resolve active {stream} rotation before capture")
+            copy_checked(journal_parent / "events.log", stage / f"{stream}.journal",
+                         identity[0], (*journal_owner, 0o640))
+            queue = stage / "queues" / stream
+            queue.mkdir(parents=True)
+            queue_info = queues[stream].stat()
+            for record in sorted(queues[stream].iterdir()):
+                if record.name == tools["CURSOR"]:
+                    # Source inode/offset is forensic evidence, never a live checkpoint.
+                    target = stage / f"{stream}.source-cursor.json"
+                elif re.fullmatch(r"[0-9a-f]{64}\.cdr", record.name):
+                    target = queue / record.name
+                else:
+                    raise RuntimeError(f"unexpected {stream} queue entry")
+                copy_checked(record, target, queue_info.st_dev, (spool.pw_uid, queue_info.st_gid, 0o600))
+            cold = stage / "archive" / stream
+            cold.mkdir(parents=True)
+            archive_path = archive_root / stream
+            archive_identity = rotation.identity(tools["canonical_directory"](archive_path))
+            parent = enter(rotation.pinned_directory(archive_path, archive_identity))
+            capture_archive(parent, cold, archive_device, suffix, tools)
+
+        counts = postgres_snapshot(stage)
+        files = {}
+        for path in sorted(stage.rglob("*")):
+            if path.is_file():
+                with path.open("rb") as data:
+                    files[path.relative_to(stage).as_posix()] = hashlib.file_digest(data, "sha256").hexdigest()
+        manifest = {"format": FORMAT_VERSION, "node": node, "counts": counts, "files": files}
+        with (stage / "manifest.json").open("x", encoding="ascii") as output_manifest:
+            json.dump(manifest, output_manifest, sort_keys=True)
+            output_manifest.write("\n")
+            output_manifest.flush()
+            os.fsync(output_manifest.fileno())
+        for directory in sorted((path for path in stage.rglob("*") if path.is_dir()), reverse=True):
+            fsync_dir(directory)
+        fsync_dir(stage)
+        tools["rename"](stage, output, 1)  # RENAME_NOREPLACE
+        fsync_dir(output.parent)
+
+
+def main():
+    os.umask(0o077)
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("archive_root", type=Path)
+    parser.add_argument("output", type=Path)
+    args = parser.parse_args()
+    try:
+        virt = subprocess.check_output(["systemd-detect-virt", "--vm"], text=True).strip()
+        if (os.geteuid() != 0 or virt != "qemu" or Path("/proc/1/comm").read_text().strip() != "systemd"
+                or {entry.name for entry in Path("/sys/class/net").iterdir()} != {"lo"}):
+            raise RuntimeError("use a dedicated, offline QEMU guest with systemd")
+        capture(args.output, args.archive_root, runpy.run_path(MAINTENANCE))
+    except (OSError, RuntimeError, ValueError, KeyError, subprocess.SubprocessError) as error:
+        parser.exit(1, f"snapshot capture failed: {error}\n")
+
+
+if __name__ == "__main__":
+    main()
