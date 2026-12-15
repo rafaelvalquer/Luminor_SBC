@@ -1,0 +1,35 @@
+# Mudanças
+
+- L0. Inventário da CLI, baseline e matriz de integração.
+- L1. Ajuda, cancelamento e limite de resposta HTTP.
+- L2. Doctor somente leitura e histórico do Health Intelligence.
+- L3. SIP, mídia e simulação por revisão com contratos existentes.
+- L4. Geração de configuração, rede e controles defensivos.
+- L5. Journal por metadados e pacote local com manifesto e checksums.
+- L6. Banner próprio, hook de login opt-in e regressão determinística.
+- L7. Correções da revisão independente, validação Debian, artefato e plano de rollback.
+- Validação complementar da candidata em VM Debian sem rede, com systemd, RC.2, chamadas PCMA, journal, console virtual e ciclo de publicação e rollback.
+- Prova de pré-login em agetty e renderização SSH em PuTTY gráfico para Linux.
+- Uptime do processo OpenSIPS medido pelo systemd e avaliação funcional visível em status de sinalização e mídia.
+- Projeção de encaminhamento e pools RTP em media status. Verificação dos endereços locais de mídia em network check.
+- Doctor inclui sessões, encaminhamento observado e pools de portas do RTPengine, com aviso de esgotamento baseado no NG.
+- Doctor com `--token-file` confere o arquivo OpenSIPS diante da última revisão aplicada.
+- Media codecs mostra as capacidades do binário Debian local e o codec RTP predominante por sessão solicitada.
+- Media status inclui contextos e contadores acumulados por cadeia de transcodificação do NG primário.
+- Media status com `--rc2` mostra os contadores NG de Standard e Luminor Optimized por geração verificada.
+- Network check compara sockets de uma revisão autorizada. Doctor inclui rotas e contadores de interface.
+- Network check e Doctor leem endereços anunciados declarados no arquivo RTPengine com `--media-config`.
+- Doctor com `--postgres-database` verifica uma consulta SQL local em sessão somente leitura.
+- Doctor com `--token-file` mostra a validade dos certificados TLS de servidor declarados na revisão OpenSIPS conferida.
+- Doctor com `--cdr-token-file` mostra ocupação e limites da fila do CDR Spool, com estado de saturação e sinal opcional de replay do journal.
+- Doctor com `--token-file` distingue a última solicitação de implantação da revisão aplicada e informa o estado do slot administrativo.
+- Doctor com `--sip-ladder-counters` compara contadores recentes da execução ativa e identifica novos descartes e erros do coletor.
+- Security status com `--token-file` projeta controles de ingresso e limites da revisão OpenSIPS aplicada e conferida.
+- OpenSSH para Windows com chave de host fixada, transferência por SCP/SFTP e modo de inspeção manual para Windows Terminal e PuTTY.
+- Compatibilidade textual e JSON de `media sessions` com a CLI legada e limite NG de 64 identificadores.
+- `support-bundle` com agregados de rede e mídia e metadados de revisão conferida sob autorização.
+- Doctor com inventário opcional de codecs e verificação HTTP da Management API local.
+- `upgrade --check` confere a cadeia de SHA-256 do bundle unificado. `restore --check` confere o formato de recuperação privado e a revisão de destino informada.
+- `security status` consulta o catálogo de papéis com `users:manage` e pode conferir a negociação de um listener TLS local.
+- Amostrador de carga com janelas de referência e diagnóstico e prova funcional que correlaciona as amostras com chamadas PCMA.
+- `routing test --message-file` usa a prévia de cabeçalhos de um INVITE inicial ou da sua resposta.

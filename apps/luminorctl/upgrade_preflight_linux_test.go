@@ -1,0 +1,161 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"golang.org/x/sys/unix"
+)
+
+func releaseFixture(t *testing.T) (string, [sha256.Size]byte) {
+	t.Helper()
+	dir := t.TempDir()
+	var packageIndex strings.Builder
+	for n := range releasePackageCount {
+		name := fmt.Sprintf("test-package-%d_0.1_amd64.deb", n)
+		payload := []byte("synthetic package " + name)
+		writeReleaseFixture(t, dir, "packages/"+name, payload)
+		fmt.Fprintf(&packageIndex, "%x  %s\n", sha256.Sum256(payload), name)
+	}
+	var rootIndex strings.Builder
+	for _, name := range unifiedManifestEntries {
+		payload := []byte("synthetic artifact " + name)
+		if name == packageManifest {
+			payload = []byte(packageIndex.String())
+		}
+		writeReleaseFixture(t, dir, name, payload)
+		fmt.Fprintf(&rootIndex, "%x  %s\n", sha256.Sum256(payload), name)
+	}
+	payload := []byte(rootIndex.String())
+	writeReleaseFixture(t, dir, "SHA256SUMS", payload)
+	return dir, sha256.Sum256(payload)
+}
+
+func writeReleaseFixture(t *testing.T, dir, name string, data []byte) {
+	t.Helper()
+	path := filepath.Join(dir, name)
+	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, data, 0600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestUpgradePreflight(t *testing.T) {
+	dir, digest := releaseFixture(t)
+	var out, errOut bytes.Buffer
+	args := []string{"--json", "upgrade", "--check", "--release-dir", dir, "--manifest-sha256", fmt.Sprintf("%x", digest)}
+	if code := run(args, &out, &errOut); code != 0 {
+		t.Fatalf("exit %d: %s", code, errOut.String())
+	}
+	var report upgradeCheck
+	if err := json.Unmarshal(out.Bytes(), &report); err != nil || report.Status != "verified" ||
+		report.Verified != 14 || report.Scope != "manifest_integrity" || report.Executor != "unavailable" {
+		t.Fatalf("resposta inesperada: %s (%v)", out.String(), err)
+	}
+	ctx, stop := context.WithCancel(t.Context())
+	stop()
+	if _, err := verifyUpgradeRelease(ctx, dir, digest); err == nil {
+		t.Fatal("a verificação ignorou o cancelamento")
+	}
+	for _, check := range []struct {
+		name, file string
+	}{
+		{"manifesto raiz adulterado", "SHA256SUMS"},
+		{"manifesto de pacotes adulterado", packageManifest},
+		{"artefato raiz adulterado", "alpha.tar.gz"},
+		{"pacote adulterado", "packages/test-package-0_0.1_amd64.deb"},
+	} {
+		t.Run(check.name, func(t *testing.T) {
+			dir, digest := releaseFixture(t)
+			writeReleaseFixture(t, dir, check.file, []byte("changed"))
+			if _, err := verifyUpgradeRelease(t.Context(), dir, digest); err == nil {
+				t.Fatal("aceitou um arquivo adulterado")
+			}
+		})
+	}
+}
+
+func TestUpgradePreflightRejectsUnsafeFiles(t *testing.T) {
+	for _, name := range []string{"root-link/", "root-fifo", "packages/folder-link", "alpha.tar.gz", "packages/test-package-0_0.1_amd64.deb"} {
+		t.Run(name, func(t *testing.T) {
+			dir, digest := releaseFixture(t)
+			target := filepath.Join(dir, name)
+			var err error
+			switch name {
+			case "root-link/":
+				err = os.Symlink(dir, target)
+				dir = target + "/"
+			case "root-fifo":
+				err = unix.Mkfifo(target, 0600)
+				dir = target
+			case "packages/folder-link":
+				pkgs := filepath.Join(dir, "packages")
+				saved := filepath.Join(dir, "saved-packages")
+				if err := os.Rename(pkgs, saved); err != nil {
+					t.Fatal(err)
+				}
+				err = os.Symlink(saved, pkgs)
+			default:
+				if err := os.Remove(target); err != nil {
+					t.Fatal(err)
+				}
+				if name == "alpha.tar.gz" {
+					err = unix.Mkfifo(target, 0600)
+				} else {
+					err = os.Symlink(filepath.Join(dir, "alpha.tar.gz"), target)
+				}
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := verifyUpgradeRelease(t.Context(), dir, digest); err == nil {
+				t.Fatal("aceitou um link simbólico ou FIFO")
+			}
+		})
+	}
+}
+
+func TestReleaseManifestRejectsUnexpectedEntries(t *testing.T) {
+	allowed := releasePackageName.MatchString
+	valid := fmt.Sprintf("%064x  %s\n", 1, "test_0.1_amd64.deb")
+	for _, manifest := range []string{
+		valid + valid,
+		valid + fmt.Sprintf("%064x  %s\n", 1, "../outside.deb"),
+		valid + fmt.Sprintf("%064x  %s\n", 1, "/tmp/outside.deb"),
+		valid + fmt.Sprintf("%064x *%s\n", 1, "unexpected.deb"),
+	} {
+		if _, err := releaseEntries([]byte(manifest), 2, allowed); err == nil {
+			t.Fatal("aceitou uma lista de pacotes inválida")
+		}
+	}
+}
+
+func TestUpgradePreflightReadLimits(t *testing.T) {
+	dir, digest := releaseFixture(t)
+	if err := os.Truncate(filepath.Join(dir, "alpha.tar.gz"), releaseArtifactSize+1); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := verifyUpgradeRelease(t.Context(), dir, digest); err == nil || !strings.Contains(err.Error(), "limite de leitura") {
+		t.Fatalf("limite de artefatos ignorado: %v", err)
+	}
+	ctx, stop := context.WithCancel(t.Context())
+	defer stop()
+	reader := releaseReader{ctx, strings.NewReader("ab")}
+	buffer := make([]byte, 1)
+	if n, err := reader.Read(buffer); err != nil || n != 1 {
+		t.Fatalf("primeira leitura: %d %v", n, err)
+	}
+	stop()
+	if n, err := reader.Read(buffer); err != context.Canceled || n != 0 {
+		t.Fatalf("leitura após cancelamento: %d %v", n, err)
+	}
+}
