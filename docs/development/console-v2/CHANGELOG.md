@@ -1,5 +1,11 @@
 # Histórico do Console 2.0
 
+## C4 · Configuração
+
+- Adicionadas consultas de rede, listeners, grupos IP, trunks e perfis por revisão.
+- Criado rascunho de trunk com revisão explícita e preservação do perfil existente.
+- Reutilizado o Routing Manager e adicionados diagrama e prévia de simulação.
+
 ## C3 · Dashboard
 
 - Integradas métricas Linux, SIP, mídia e saúde com indicadores de disponibilidade, idade e escopo da fonte.

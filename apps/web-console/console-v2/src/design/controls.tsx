@@ -67,7 +67,8 @@ export function Tooltip({ label, children }: { label: string; children: string }
 }
 
 export function Tabs<T extends string>({ label, selected, items, onSelect }: {
-  label: string; selected: T; items: readonly { id: T; label: string; content: ReactNode }[]; onSelect: (id: T) => void;
+  label: string; selected: T; items: readonly { id: T; label: string; content: ReactNode; keepMounted?: boolean }[];
+  onSelect: (id: T) => void;
 }) {
   const id = useId();
   const tabs = useRef<(HTMLButtonElement | null)[]>([]);
@@ -88,7 +89,7 @@ export function Tabs<T extends string>({ label, selected, items, onSelect }: {
     </div>
     {items.map((item) => <div key={item.id} role="tabpanel" id={`${id}-${item.id}-panel`}
       aria-labelledby={`${id}-${item.id}`} tabIndex={0} hidden={item.id !== selected}>
-      {item.id === selected && item.content}
+      {(item.id === selected || item.keepMounted) && item.content}
     </div>)}
   </div>;
 }

@@ -7,7 +7,7 @@
 | C1 | Temas e design system | Chrome 158, galeria local e preview estático | Quatro casos de tema, persistência visual, teclado e foco, contraste mínimo 4,5:1 nos pares verificados, viewport de 390 px e mensagens SIP textuais com credenciais mascaradas | PASS |
 | C2 | Autenticação e shell | Chrome 158, fixtures da API | Cinco casos novos. Login válido e inválido, TOTP, logout, expiração, 401/403, credenciais em memória, navegação por teclado e cinco viewports | PASS fixtures |
 | C3 | Dashboard | Chrome 158, fixtures JSON e Prometheus | Três casos novos. Mídia distinta de chamadas, CPU de 25% por delta, lacuna de saúde, contagem parcial, falha após amostra, permissões e interrupção ao sair | PASS fixtures |
-| C4 | Configuração | Fixtures e contrato | Rede, revisões, trunks e perfis observáveis, simulador e Routing Manager | Pendente |
+| C4 | Configuração | Chrome 158, fixtures da API | Quatro casos novos. IPv4/IPv6 observados, revisão de trunk, proteção de referências sensíveis, rascunho com revisão explícita, IP Groups, listeners, diagrama e prévia HMR | PASS fixtures |
 | C5 | Monitoramento | Fixtures e contrato | Cursor, mensagens SIP textuais, sinais de saúde e mídia. Separar cenários sem fonte | Pendente |
 | C6 | Experiência administrativa | Fixtures | Assistente por etapas, campos inválidos, revisão e operações críticas com confirmação | Pendente |
 | C7 | Consolidação | Navegador e backend local autorizado | Teclado, viewports, regressão visual, falhas da API, segurança e benchmark | Pendente |

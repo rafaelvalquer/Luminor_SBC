@@ -18,8 +18,16 @@ A Management API usa `/api/v1` na mesma origem. `src/api.ts` mantém timeout, si
 | `GET /call-intelligence/calls` | `siptrace:read`. `calls`, `next`; janela `from`/`to` até 31 dias; filtros, cursor `after` | Até 64 registros por página, sem total. A consulta lista chamadas com início CDR. |
 | `GET /call-intelligence/calls/detail` | `siptrace:read`. `node`, `boot`, `logical_call`. Resumo, eventos, pernas e tentativas | Rastreio SIP pode ser parcial. PDD pode estar ausente. |
 
-`system:read` atende administrador, operador e viewer. `network:read`, `media:read` e `siptrace:read` atendem administrador e operador no baseline. As rotas, payloads e controles de revisão e de SIP Ladder serão mapeados na etapa de reutilização dos módulos.
+`system:read` atende administrador, operador e viewer. `network:read`, `media:read` e `siptrace:read` atendem administrador e operador no baseline.
 
 Disponibilidade por serviço depende das observações retornadas. Node Agent, Management API e PostgreSQL aguardam sinal individual de saúde. Chamadas ativas lógicas, CPS, chamadas completadas e rejeitadas, ASR, ACD/PDD agregado, quotas em uso, distribuição de codec/modo e série histórica de recursos aguardam contratos específicos. Contadores ou páginas parciais têm uso operacional dentro da sua unidade e cobertura.
 
 O dashboard consulta os endpoints de métricas com Bearer da sessão e coleta a cada 15 s enquanto visível. CPU exclui iowait conforme o contador da API e descarta deltas negativos ou zerados. Memória é a subtração entre `memory_total_bytes` e `memory_available_bytes`. As barras SIP usam `transactions_2xx_total` a `transactions_6xx_total` do TM. Sessões e fluxos de transcodificação usam as séries agregadas do RTPengine. Se o exportador de mídia retornar 404 ou 503, a lista JSON pode fornecer o limite inferior. A classificação temporal de saúde é reportada separadamente da última sonda.
+
+| Configuração | Contrato |
+| --- | --- |
+| Revisões | `GET /config/versions?before=` lista até 50 metadados. `GET /config/versions/{id}` retorna perfil e artefato, com `config:read`. A interface projeta os campos documentados e oculta referências de credenciais e campos TLS sensíveis. |
+| Rascunho de trunk | `POST /config/drafts`, `config:write`. JSON `{description, profile}`. O perfil completo conserva rotas, políticas e referências existentes durante a edição. O compilador efetua a validação da configuração. |
+| Inventário e configuração | Trunks, `listener`, `ip_groups` e `media_profiles` vêm da revisão. Interfaces observadas vêm de `/network/interfaces`. NAT geral por trunk, identificação de VLAN, sockets SIP observados e utilização por trunk aguardam fontes próprias. |
+| Simulação | `POST /routing/simulate`, `/routing/simulate-v2` e `/routing/simulate-headers`, `config:read`. Entrada e resultado conservam a semântica da revisão. O diagrama é uma leitura das regras e destinos do perfil. |
+| Ativação | `POST /config/publish` e `/config/rollback` exigem `config:deploy`, aprovação e controle de revisão ativa. Os controles reutilizados de publicação exigem `VITE_ROUTING_V2_DEPLOY=1`. A confirmação da ativação depende do executor separado. |

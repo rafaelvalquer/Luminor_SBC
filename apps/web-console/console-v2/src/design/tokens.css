@@ -73,6 +73,7 @@ body:has(> .console-v2) { margin: 0; }
 .console-v2 .muted { color: var(--muted); }
 .console-v2 .stack { display: grid; gap: var(--space-4); }
 .console-v2 .inline { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); }
+.console-v2 [hidden] { display: none !important; }
 .console-v2 .sr-only {
   position: absolute;
   inline-size: 1px;

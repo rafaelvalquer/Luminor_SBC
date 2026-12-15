@@ -11,7 +11,7 @@ O Alpha usa React 19.2.9, TypeScript 5.9.3, Vite 7.3.8, Playwright 1.65.1 e CSS 
 | Login, TOTP, logout e expiração | `main.tsx` e `api.ts`, sessão em memória | Novo shell com mesmo contrato | `/auth/login`, `/auth/logout` | Evolução visual |
 | Dashboard e telemetria | Status das engines, sessões de mídia, SSE | Métricas nomeadas pela fonte, idade e estado de coleta | `/system/status`, `/media/sessions`, `/media/metrics/stream` | Evolução visual |
 | Rede e recursos | Inventário, API de métricas Linux | Visualização de interfaces e recursos observados | `/network/interfaces`, `/system/metrics` | Evolução visual |
-| Trunks, listeners, IP Groups e perfis | Perfil de configuração e editor V2 | Visualização pela revisão disponível | Escrita dedicada e estado por trunk | Dependência backend |
+| Trunks, listeners, IP Groups e perfis | Perfil de configuração e editor V2 | Visualização pela revisão e edição de trunk em novo rascunho | Estado e utilização por trunk | Evolução visual e dependência backend |
 | Routing Manager e simulação | Editor V2, simulação e manipulação de números/cabeçalhos | Reusar regras, formulários e componentes de simulação | Contratos de revisões e suas operações | Reutilização direta e evolução visual |
 | CDR e investigação | Call Intelligence e SIP Ladder | Reusar componentes com navegação operacional | Pesquisa, cursores, retenção e `siptrace:read` | Reutilização direta |
 | Histórico de saúde | Estado do processo e diagnóstico funcional com histórico | Integração visual com as classificações da API | `/system/health/history` | Reutilização direta |
@@ -40,3 +40,9 @@ Checkpoint C2 `63db339`.
 ## C3 · Dashboard
 
 Fontes de sistema, saúde, SIP e RTP integradas com suas permissões e o contrato da API. CPU usa a diferença de ticks entre amostras. A contagem RTP exibe limite inferior quando vem de uma listagem truncada. A falha após uma amostra válida preserva o último valor com indicação de desatualização. As séries do navegador ficam limitadas a 12 amostras e a coleta pausa fora da tela ou da aba ativa. Chamadas lógicas e demais agregados sem fonte permanecem indisponíveis. TypeScript, build e 13 testes Chromium passaram. A validação do contrato com backend real segue para consolidação. A C4 começa com dados de configuração disponíveis nas revisões.
+
+Checkpoint C3 `9a0698c`.
+
+## C4 · Configuração
+
+Rede observada, trunks, listeners, IP Groups e perfis foram ligados aos contratos de inventário e revisão. O administrador pode propor endereço, porta e limites de trunk em um novo rascunho com revisão explícita. O restante do perfil é preservado no payload, e campos sensíveis ficam fora da apresentação. O Routing Manager funcional foi reutilizado. O diagrama lê as regras configuradas, e as simulações legada e HMR usam os endpoints já existentes. TypeScript, build e 17 testes Chromium passaram. Estado de listeners em execução e utilização por trunk aguardam fontes próprias. A C5 integra monitoramento e histórico operacional.

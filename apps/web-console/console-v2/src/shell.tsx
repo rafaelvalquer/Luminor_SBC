@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import type { EngineReport, Session } from "../../src/api";
 import { useResource } from "../../src/resources";
 import { Breadcrumbs, Button, ThemeControl } from "./design/controls";
@@ -9,6 +9,10 @@ import { Brand } from "./session";
 
 const pages = {
   overview: { title: "Visão geral", group: "Operação", icon: "overview" },
+  network: { title: "Rede", group: "Configuração", icon: "network" },
+  configuration: { title: "Configuração SIP", group: "Configuração", icon: "config" },
+  routing: { title: "Gerenciador de rotas", group: "Configuração", icon: "routing" },
+  simulation: { title: "Simulação e cabeçalhos", group: "Configuração", icon: "simulation" },
   help: { title: "Ajuda", group: "Suporte", icon: "help" },
 } as const;
 type Page = keyof typeof pages;
@@ -18,10 +22,18 @@ const roleLabels: Record<string, string> = { admin: "Administrador", operator: "
 const unitLabels: Record<string, string> = {
   "luminor-sbc-signaling.service": "OpenSIPS", "luminor-sbc-media.service": "RTPengine",
 };
+const Network = lazy(() => import("./configuration/views").then(({ Network }) => ({ default: Network })));
+const Configuration = lazy(() => import("./configuration/views").then(({ Configuration }) => ({ default: Configuration })));
+const Routing = lazy(() => import("./configuration/views").then(({ Routing }) => ({ default: Routing })));
+const SimulationPage = lazy(() => import("./configuration/simulation").then(({ SimulationPage }) => ({ default: SimulationPage })));
 
-function readPage(): Page {
+function enabled(id: Page, role: string) {
+  return pages[id].group !== "Configuração" || role === "admin" || role === "operator";
+}
+
+function readPage(role: string): Page {
   const id = window.location.hash.slice(2);
-  return window.location.hash.startsWith("#/") && ids.includes(id as Page) ? id as Page : "overview";
+  return window.location.hash.startsWith("#/") && ids.includes(id as Page) && enabled(id as Page, role) ? id as Page : "overview";
 }
 
 function Summary({ engines }: { engines: ReturnType<typeof useResource<EngineReport>> }) {
@@ -39,7 +51,7 @@ function Summary({ engines }: { engines: ReturnType<typeof useResource<EngineRep
 export function Shell({ session, expire, signOut, theme, setTheme }: {
   session: Session; expire: () => void; signOut: () => void; theme: Theme; setTheme: (theme: Theme) => void;
 }) {
-  const [page, setPage] = useState(readPage);
+  const [page, setPage] = useState(() => readPage(session.user.role));
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [refresh, setRefresh] = useState(0);
@@ -52,13 +64,13 @@ export function Shell({ session, expire, signOut, theme, setTheme }: {
     function navigate() {
       if (!window.location.hash || window.location.hash.startsWith("#/")) {
         focusOnChange.current = true;
-        setPage(readPage());
+        setPage(readPage(session.user.role));
         setMobileOpen(false);
       }
     }
     window.addEventListener("hashchange", navigate);
     return () => window.removeEventListener("hashchange", navigate);
-  }, []);
+  }, [session.user.role]);
 
   useEffect(() => {
     if (focusOnChange.current) {
@@ -68,6 +80,7 @@ export function Shell({ session, expire, signOut, theme, setTheme }: {
   }, [page]);
 
   const condition = engines && "data" in engines ? engines.data.healthy ? "success" : "warning" : "unknown";
+  const visiblePages = ids.filter((id) => enabled(id, session.user.role));
 
   return <div className={collapsed ? "v2-shell v2-shell--collapsed" : "v2-shell"}>
     <a className="v2-skip" href="#console-main">Pular para o conteúdo</a>
@@ -90,9 +103,9 @@ export function Shell({ session, expire, signOut, theme, setTheme }: {
     <aside className={mobileOpen ? "v2-sidebar v2-sidebar--open" : "v2-sidebar"}>
       <a className="v2-brand-link" href="#/overview" aria-label="Luminor SBC, visão geral"><Brand /></a>
       <nav id="console-nav" aria-label="Console administrativo">
-        {groups.map((group) => <section key={group} aria-label={group}>
+        {groups.filter((group) => visiblePages.some((id) => pages[id].group === group)).map((group) => <section key={group} aria-label={group}>
           <p>{group}</p>
-          <ul>{ids.filter((id) => pages[id].group === group).map((id) => <li key={id}>
+          <ul>{visiblePages.filter((id) => pages[id].group === group).map((id) => <li key={id}>
             <a href={`#/${id}`} aria-current={page === id ? "page" : undefined} aria-label={pages[id].title}
               onClick={() => { if (page === id) setMobileOpen(false); }}>
               <span aria-hidden="true" className={`v2-nav-symbol v2-nav-symbol--${pages[id].icon}`} />
@@ -106,10 +119,17 @@ export function Shell({ session, expire, signOut, theme, setTheme }: {
       <Breadcrumbs items={[{ label: "Console", href: "#/overview" }, { label: pages[page].title }]} />
       <div className="v2-page-heading">
         <h1 ref={heading} tabIndex={-1}>{pages[page].title}</h1>
-        {page === "overview" && <Button onClick={() => setRefresh((value) => value + 1)}>Atualizar</Button>}
+        {(page === "overview" || page === "network" || page === "configuration") &&
+          <Button onClick={() => setRefresh((value) => value + 1)}>Atualizar</Button>}
       </div>
       {page === "overview" && <Dashboard access={access} refresh={refresh} role={session.user.role}
         engineStatus={<Summary engines={engines} />} />}
+      <Suspense fallback={<ResourceState state="loading" />}>
+        {page === "network" && <Network access={access} refresh={refresh} />}
+        {page === "configuration" && <Configuration access={access} refresh={refresh} canEdit={session.user.role === "admin"} />}
+        {page === "routing" && <Routing access={access} refresh={refresh} canEdit={session.user.role === "admin"} />}
+        {page === "simulation" && <SimulationPage access={access} />}
+      </Suspense>
       {page === "help" && <Panel title="Operação do console">
         <p>Use Atualizar para consultar novamente o estado das engines. A Management API aplica as permissões da sua conta.</p>
         <p>Sua sessão permanece na memória desta página. Ao recarregar, entre novamente.</p>
