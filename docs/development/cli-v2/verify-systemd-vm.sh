@@ -258,6 +258,9 @@ if Path("/opt/luminor-cli-vm/private").is_dir():
         assert all(item["status"] == "ready" for item in instances().values())
     print("PASS 11/12: Standard e Optimized verificados na CLI; parada isolada e recuperação por unidade", flush=True)
 PY
+    if [ -f "$lab/verify-vm-media-nat.sh" ]; then
+        "$lab/verify-vm-media-nat.sh"
+    fi
     "$lab/verify-vm-call.sh" "$lab/sip" userspace
     if [ -f "$lab/verify-kernel" ]; then
         "$lab/verify-vm-call.sh" "$lab/sip" kernel
@@ -336,9 +339,13 @@ printf 'luminor-cli-v2\n' >"$root/etc/luminor-cli-vm-fixture"
 install -D -m 0755 "$docs/artifacts/luminorctl-linux-amd64" "$root/opt/luminor/sbc/bin/luminorctl"
 install -D -m 0755 "$docs/verify-systemd-vm.sh" "$root/opt/luminor-cli-vm/verify-systemd-vm.sh"
 install -m 0755 "$docs/verify-vm-call.sh" "$root/opt/luminor-cli-vm/"
-for feature in "${4-}" "${5-}"; do
+for feature in "${4-}" "${5-}" "${6-}"; do
     case "$feature" in
         --kernel) touch "$root/opt/luminor-cli-vm/verify-kernel" ;;
+        --nat)
+            install -m 0755 "$docs/verify-vm-media-nat.sh" "$root/opt/luminor-cli-vm/"
+            install -m 0644 "$docs/verify-vm-media-nat.py" "$root/opt/luminor-cli-vm/"
+            ;;
         --g729)
             install -D -m 0644 "$repo/lab/sipp/make-g729-tone.c" "$root/opt/luminor-cli-vm/sip/make-g729-tone.c"
             install -m 0644 "$repo/lab/sipp/p0-uas-g729.xml" "$root/opt/luminor-cli-vm/sip/"
@@ -350,7 +357,7 @@ for feature in "${4-}" "${5-}"; do
         *) echo 'Opção da VM inválida' >&2; exit 2 ;;
     esac
 done
-[ "$#" -le 5 ]
+[ "$#" -le 6 ]
 install -m 0644 "$repo/lab/rtpengine_ng.py" "$root/opt/luminor-cli-vm/"
 install -d -m 0755 "$root/opt/luminor-cli-vm/sip" "$root/etc/luminor/sbc"
 install -m 0644 "$repo/engines/opensips/templates/p0.cfg" "$repo/lab/sipp/p0-uac.xml" "$repo/lab/sipp/p0-uas.xml" \

@@ -37,18 +37,19 @@ type mediaBinding struct {
 }
 
 type localNetwork struct {
-	MediaBindings   []mediaBinding     `json:"media_bindings"`
-	Schema          int                `json:"schema_version"`
-	Interfaces      *network.Inventory `json:"inventory"`
-	Links           json.RawMessage    `json:"links"`
-	Routes4         json.RawMessage    `json:"routes_v4"`
-	Routes6         json.RawMessage    `json:"routes_v6"`
-	DNS             []string           `json:"dns_servers"`
-	Listeners       []listener         `json:"known_port_listeners"`
-	MediaInterfaces *[]string          `json:"media_interfaces"`
-	NAT             *string            `json:"nat"`
-	Errors          []string           `json:"unavailable"`
-	Revision        *revisionNetwork   `json:"expected_revision,omitempty"`
+	MediaBindings     []mediaBinding     `json:"media_bindings"`
+	Schema            int                `json:"schema_version"`
+	Interfaces        *network.Inventory `json:"inventory"`
+	Links             json.RawMessage    `json:"links"`
+	Routes4           json.RawMessage    `json:"routes_v4"`
+	Routes6           json.RawMessage    `json:"routes_v6"`
+	DNS               []string           `json:"dns_servers"`
+	Listeners         []listener         `json:"known_port_listeners"`
+	MediaInterfaces   *[]string          `json:"media_interfaces"`
+	NAT               *string            `json:"nat"`
+	MediaDeclarations *mediaDeclarations `json:"media_declarations,omitempty"`
+	Errors            []string           `json:"unavailable"`
+	Revision          *revisionNetwork   `json:"expected_revision,omitempty"`
 }
 
 func (report *localNetwork) fillMediaBindings(interfaces []mediaInterface) {
@@ -396,8 +397,9 @@ func operationsCommand(ctx context.Context, args []string, out, errOut io.Writer
 	}
 	switch strings.Join(args[:2], " ") {
 	case "network check":
-		return command(ctx, "network check", "[--revision ID --token-file ARQUIVO] (inventário no namespace local)", args[2:], out, errOut, asJSON, func(flags *flag.FlagSet) action {
+		return command(ctx, "network check", "[--revision ID --token-file ARQUIVO] [--media-config ARQUIVO] (inventário no namespace local)", args[2:], out, errOut, asJSON, func(flags *flag.FlagSet) action {
 			revision := flags.Int64("revision", 0, "comparar com os sockets de uma revisão via config:read")
+			mediaConfig := flags.String("media-config", "", "arquivo RTPengine para conferir endereços de mídia declarados")
 			tokenPath := flags.String("token-file", os.Getenv("LUMINOR_TOKEN_FILE"), "arquivo do token administrativo")
 			return func(ctx context.Context, w io.Writer, jsonOutput bool) error {
 				var selected bool
@@ -410,6 +412,15 @@ func operationsCommand(ctx context.Context, args []string, out, errOut io.Writer
 					return usageError("--revision exige ID positivo")
 				}
 				report := networkCheck(ctx, *revision > 0)
+				if *mediaConfig != "" {
+					declaration, err := readMediaDeclarations(*mediaConfig)
+					if err != nil {
+						report.Errors = append(report.Errors, "media_config")
+					} else {
+						declaration.compare(report.Interfaces, report.MediaBindings)
+						report.MediaDeclarations = declaration
+					}
+				}
 				var revisionErr error
 				if *revision > 0 {
 					probe, stop := context.WithTimeout(ctx, time.Second)

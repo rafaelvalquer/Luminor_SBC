@@ -368,8 +368,17 @@ func collectDoctor(ctx context.Context) doctorReport {
 	return report
 }
 
-func showDoctor(ctx context.Context, out io.Writer, asJSON bool, tokenFile string) error {
+func showDoctor(ctx context.Context, out io.Writer, asJSON bool, tokenFile, mediaConfig string) error {
 	report := collectDoctor(ctx)
+	if mediaConfig != "" {
+		report.check(ctx, "media-advertisement-config", "RTPengine", "rede", "Comparar os endereços declarados com network check --media-config e validar o SDP na ponta remota.", func(context.Context) (string, any, string) {
+			declaration, err := readMediaDeclarations(mediaConfig)
+			if err != nil {
+				return "UNKNOWN", nil, "Declarações de mídia indisponíveis ou fora do formato suportado"
+			}
+			return "PASS", declaration, "Endereços de mídia declarados no arquivo"
+		})
+	}
 	if tokenFile != "" {
 		report.check(ctx, "opensips-config-integrity", "OpenSIPS", "configuração", "Consultar config deployment --current e conferir o arquivo ativo com o artefato da revisão.", func(ctx context.Context) (string, any, string) {
 			return probeActiveConfig(ctx, tokenFile)
@@ -414,10 +423,11 @@ func renderObservedHealth(out io.Writer, snapshot *system.HealthSnapshot, units 
 }
 
 func doctorCommand(ctx context.Context, args []string, out, errOut io.Writer, asJSON bool) int {
-	return command(ctx, "doctor", "[--token-file ARQUIVO] (habilita a conferência da revisão aplicada)", args, out, errOut, asJSON, func(flags *flag.FlagSet) action {
+	return command(ctx, "doctor", "[--token-file ARQUIVO] [--media-config ARQUIVO] (diagnóstico somente leitura)", args, out, errOut, asJSON, func(flags *flag.FlagSet) action {
 		tokenFile := flags.String("token-file", "", "arquivo de sessão com permissão config:read")
+		mediaConfig := flags.String("media-config", "", "arquivo RTPengine com endereços de mídia a conferir")
 		return func(ctx context.Context, out io.Writer, asJSON bool) error {
-			return showDoctor(ctx, out, asJSON, *tokenFile)
+			return showDoctor(ctx, out, asJSON, *tokenFile, *mediaConfig)
 		}
 	})
 }

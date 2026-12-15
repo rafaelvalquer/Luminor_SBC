@@ -33,4 +33,6 @@ A [prova de transcodificação do NG primário](TEST_MATRIX.md#conversão-pcma-e
 
 A [prova RC.2 por instância](TEST_MATRIX.md#contadores-por-instância-rc2) confirmou `media status --rc2` com sessões, contextos e contadores atribuídos à unidade verificada. Standard e Luminor Optimized converteram PCMA ↔ G.729 com payloads idênticos e mantiveram os contadores isolados. Os contratos para workers, quotas, latência e deadlines seguem pendentes.
 
-O [cotejo da rede com a revisão OpenSIPS](TEST_MATRIX.md#cotejo-de-sockets-e-contadores-de-rede) confirmou os dois sockets esperados após rollback e detectou uma revisão divergente sem alterar a operação ativa. O Doctor conferiu rotas e contadores IPv4/IPv6 do namespace. NAT anunciado, validação visual nos clientes Windows nativos e bancada dedicada seguem pendentes.
+O [cotejo da rede com a revisão OpenSIPS](TEST_MATRIX.md#cotejo-de-sockets-e-contadores-de-rede) confirmou os dois sockets esperados após rollback e detectou uma revisão divergente sem alterar a operação ativa. O Doctor conferiu rotas e contadores IPv4/IPv6 do namespace. A validação visual nos clientes Windows nativos e a bancada dedicada seguem pendentes.
+
+A [prova de endereço anunciado e NAT](TEST_MATRIX.md#endereço-de-mídia-anunciado-e-nat) confirmou a declaração do arquivo RTPengine, o SDP e tráfego traduzido em ambas as pernas. A verificação usa `--media-config` em network check ou Doctor e conserva a distinção entre endereço declarado e tradução efetiva. Ainda depende de confirmação própria a configuração de NAT de cada ambiente de instalação.

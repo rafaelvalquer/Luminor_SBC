@@ -6,7 +6,7 @@ Use `luminorctl --help` ou `luminorctl <comando> --help`. Coloque `--json` antes
 | --- | --- |
 | `version` | Versão do binário |
 | `status`, `health` | Estado local das unidades e Health Intelligence. Health inclui ping NG e preserva o resultado dos checks P3 |
-| `doctor [--token-file ARQUIVO]` | Diagnóstico local. A opção explícita usa `config:read` para conferir a integridade do arquivo OpenSIPS diante da revisão aplicada |
+| `doctor [--token-file ARQUIVO] [--media-config ARQUIVO]` | Diagnóstico local, integridade da revisão OpenSIPS com `config:read` e endereços de mídia declarados no arquivo RTPengine |
 | `sip status` | Unidade OpenSIPS, uptime do processo principal, avaliação funcional do agente, contadores opcionais e sockets das portas SIP convencionais |
 | `sip trunks --revision ID` | Perfil da revisão selecionada, com `config:read`. Disponibilidade e utilização em tempo real ficam nulas |
 | `sip sessions` | Código 1 e dependência explícita de inventário de diálogos ativos |
@@ -19,7 +19,7 @@ Use `luminorctl --help` ou `luminorctl <comando> --help`. Coloque `--json` antes
 | `config apply [--restart] [--expected-active ID] ID` | Solicitação de publicação com `config:deploy` |
 | `config rollback [--restart] [--expected-active ID] ID` | Solicitação de rollback para revisão elegível com `config:deploy` |
 | `config deployment ID` e `config deployment --current` | Consulta de operação ou estado ativo/mais recente com `config:read` |
-| `network check [--revision ID --token-file ARQUIVO]` | Interfaces, endereços, rotas, DNS, links e listeners. Os endereços do NG são cruzados com o inventário local. Com `config:read`, a opção compara os sockets especificados na revisão |
+| `network check [--revision ID --token-file ARQUIVO] [--media-config ARQUIVO]` | Rede local, sockets de uma revisão com `config:read` e cotejo das interfaces RTPengine declaradas com inventário local e NG |
 | `security status [--certificate PEM]` | Binding, permissões dos arquivos, inventário de tabelas nftables e período de certificado público opcional |
 | `backup`, `restore`, `upgrade` | Código 1 e dependência de executor operacional homologado |
 | `logs --service NOME [--lines N] [--hours N] [--priority N]` | Eventos do journal local, 1–200 linhas, 1–24 horas e prioridade máxima de 0 a 7 |
