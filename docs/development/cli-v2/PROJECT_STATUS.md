@@ -98,3 +98,5 @@ O [amostrador da CLI](TEST_MATRIX.md#amostragem-da-cli-para-a-bancada-dedicada) 
 A [prova do amostrador com chamadas reais na VM](TEST_MATRIX.md#correlação-da-amostragem-com-chamadas-pcma) correlacionou a referência e os diagnósticos com os timestamps de duas chamadas PCMA sobrepostas e confirmou áudio íntegro e drenagem NG. A homologação de carga depende da reserva do SBC dedicado e de gerador externo. A inspeção dos clientes gráficos Windows continua pendente.
 
 A [prévia de cabeçalhos SIP](TEST_MATRIX.md#prévia-de-cabeçalhos-sip-pelo-simulador) usa o simulador publicado pela API para INVITE inicial e resposta ao INVITE. A prova real confirmou as regras, a revisão, as recusas e a simulação numérica legada e V2.
+
+O [aceite funcional do candidato](TEST_MATRIX.md#aceite-do-candidato-na-composição-f4639a0) repetiu a composição sobre `f4639a0` e reproduziu o binário de `e401806` byte a byte. Os dois perfis QEMU terminaram com código zero. O [relatório executivo](EXECUTIVE_REPORT.md#conferência-dos-entregáveis-e-do-aceite) identifica os entregáveis, as dependências e os gates externos.

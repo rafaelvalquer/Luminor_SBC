@@ -363,3 +363,17 @@ Em ambas as condições, cada uma das quatro direções de mídia entregou 200 p
 O candidato Linux amd64 SHA-256 `cc86950065c9313c5c7fa665171ce460451b0f7f683f049ac24015099140007e` apresentou pela Management API real o INVITE inicial e a resposta 200 OK sintéticos antes e depois das regras de cabeçalho. O operador usou uma sessão com `config:read`, e os dois resultados preservaram os hashes da mesma revisão. A API recusou sessão inválida com 401 e uma resposta enviada como prévia de INVITE com 422. O executor confirmou que as simulações deixaram a fila intacta.
 
 A prova manteve a seleção numérica legada e confirmou a regra V2, o trunk de saída e a transformação de A 6000 para 6100 e B 7000 para 7100. O horário de teste com offset RFC3339 chegou ao simulador em UTC. Os testes Go recusaram link simbólico, diretório, NUL, UTF-8 inválido e arquivo acima do contrato. Passaram Go, vet, detector de corridas, auditoria das dependências do binário e regressões SSH. Em QEMU Debian 13.7 com `--legacy-cli`, os contratos e o áudio PCMA passaram e o executor encerrou com `CLI_VM_RESULT=0`. [Verificador de contratos](verify-contracts.sh)
+
+## Aceite do candidato na composição f4639a0
+
+O GitHub confirmou `main` e `feature/luminor-sbc-v0.1` em `f4639a0cf49a8b17a38a402c99dd11d9744b44b8`. A exportação descartável recebeu os 85 caminhos da série da CLI até `e4018062ab1d9831f972e294c068b0fcb8a99094` sem sobreposição. O Go 1.26.12 produziu o Linux amd64 SHA-256 `cc86950065c9313c5c7fa665171ce460451b0f7f683f049ac24015099140007e`, idêntico byte a byte ao publicado.
+
+| Ambiente | Resultado do candidato |
+| --- | --- |
+| Go Linux amd64 sem rede | `go test ./...`, `go vet ./...`, `go test -race ./...` e auditoria do binário sem achados do govulncheck |
+| Debian 13 em contêiner | Management API, Node Agent e PostgreSQL 17 reais com RBAC, prévia SIP, simulação numérica e fila. Os checks de upgrade e restore verificaram 14 e 9 arquivos das respectivas fixtures e recusaram adulterações |
+| QEMU Debian 13.7, `--legacy-cli --tls --cdr --ladder` | Comparativo com a CLI anterior, áudio PCMA, Support Bundle e journal, TLS local e mTLS da fixture, catálogo de papéis, prévia SIP, replay CDR, descartes SIP Ladder, publicação e rollback. `CLI_VM_RESULT=0` |
+| QEMU Debian 13.7, `--kernel --g729 --nat --sample-window` | Provas do perfil NAT, PCMA em userspace e kernel, conversão bilateral PCMA ↔ G.729 e liberação dos contextos. As janelas do amostrador registraram zero e três diagnósticos enquanto os dois diálogos estavam estabelecidos. `CLI_VM_RESULT=0` |
+| Clientes de terminal na bancada | OpenSSH Debian e Windows, SCP, SFTP, rsync e PuTTY GTK/X11. Console virtual Debian conferido nas VMs |
+
+As verificações RC.2 com os binários internos Standard e Optimized continuam vinculadas aos hashes registrados nas provas anteriores. A inspeção gráfica em Windows Terminal e PuTTY para Windows, a comparação de carga no SBC dedicado com gerador externo e a aprovação da integração seguem pendentes.

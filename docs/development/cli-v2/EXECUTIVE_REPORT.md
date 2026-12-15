@@ -1,6 +1,6 @@
 # Relatório executivo da CLI e dos diagnósticos
 
-**Candidato validado em bancada funcional. Homologação operacional pendente.** A branch `feature/luminor-sbc-cli-v2` entrega a CLI Debian headless, os procedimentos de integração e rollback e as evidências reproduzíveis. O binário atual Linux amd64, construído com Go 1.26.12, tem SHA-256 `b2964d798cda0a3db46a713c17c35e3c073ab291f63a90486bc85a00ebd8ea1c`. A revisão anterior `fb00b28e8f51cd2de9cc217e8664a4f80d076918` tem SHA-256 `4bb88d3cb64b07ec1450f2432eaaa6a2fbfb6dc916fcba7df4f7d73fe1108956` e identifica as regressões históricas abaixo. [Artefato atual](artifacts/luminorctl-linux-amd64) · [Checksum](artifacts/SHA256SUMS)
+**Validação funcional do candidato Linux amd64. Homologação operacional pendente.** A branch `feature/luminor-sbc-cli-v2` entrega a CLI Debian headless, os procedimentos de integração e rollback e as evidências reproduzíveis. O binário da revisão `e4018062ab1d9831f972e294c068b0fcb8a99094` usa Go 1.26.12 e tem SHA-256 `cc86950065c9313c5c7fa665171ce460451b0f7f683f049ac24015099140007e`. Os hashes nas seções históricas identificam os candidatos de cada ensaio. [Artefato Linux amd64](artifacts/luminorctl-linux-amd64) · [Checksum](artifacts/SHA256SUMS)
 
 ## Recursos entregues e contratos reutilizados
 
@@ -9,14 +9,33 @@
 | Compatibilidade e automação | `version`, `status`, `health`, argumentos, ajuda, códigos de saída e JSON. Usa systemd, NG local e Health Intelligence |
 | Doctor | Processo e disponibilidade funcional, métricas de mídia, rede, integridade da configuração, certificados declarados, consulta PostgreSQL, fila CDR, fila de implantação e contadores SIP Ladder. Usa as fontes locais, a Management API autorizada e o journal da execução ativa |
 | SIP e mídia | `sip status`, `sip trunks`, `media status`, `media codecs` e `media sessions`. Trunks vêm da revisão, sessões RTP vêm do NG e as estatísticas RC.2 são atribuídas a cada execução observada |
-| Roteamento e administração | `routing test`, `config validate`, `config versions`, `config deployment`, `config apply` e `config rollback`. Reutilizam simulador, permissões, geração administrativa, validações e fila existente |
-| Rede e segurança | `network check` e `security status`. Leem interfaces, rotas, sockets, permissões, inventário nftables, declarações das revisões e período de PEM público quando solicitado |
+| Roteamento e administração | `routing test`, `config validate`, `config versions`, `config deployment`, `config apply` e `config rollback`. Reutilizam as simulações numéricas, a prévia de cabeçalhos, as permissões, a geração administrativa, as validações e a fila existente |
+| Rede e segurança | `network check` e `security status`. Leem interfaces, rotas, sockets, permissões, inventário nftables, declarações da revisão, catálogo administrativo autorizado e evidência da negociação de um listener TLS local |
 | Suporte | `logs` com horário e prioridade, e `support-bundle` com armazenamento local protegido, política de exclusão, limites e manifesto SHA-256 |
 | Welcome | `banner`, arquivos Linux opt-in e exemplos de pré-login. Preserva a operação de OpenSSH interativo, comandos remotos, SCP, SFTP, rsync e JSON |
 
 As listagens e opções por comando estão na [referência](CLI_REFERENCE.md). As fontes operacionais e os controles de acesso estão no [guia de diagnóstico](DIAGNOSTICS.md), na [documentação de segurança](SECURITY.md) e no [relatório de dependências](API_DEPENDENCIES.md).
 
-## Evidências de validação
+## Conferência dos entregáveis e do aceite
+
+| Entregáveis do plano | Localização e estado |
+| --- | --- |
+| 1–3. Código, binário e comandos administrativos | [Código da CLI](../../../apps/luminorctl), [binário Linux amd64](artifacts/luminorctl-linux-amd64) e [referência dos comandos](CLI_REFERENCE.md). Consultas e solicitações usam os contratos existentes |
+| 4–6. Doctor, Support Bundle e testes | [Guia de diagnóstico](DIAGNOSTICS.md) e [matriz de testes](TEST_MATRIX.md). A matriz registra as provas funcionais e a limpeza dos dados de suporte |
+| 7–11. Referência, diagnóstico, segurança, testes e dependências | [Referência](CLI_REFERENCE.md), [diagnóstico](DIAGNOSTICS.md), [segurança](SECURITY.md), [matriz](TEST_MATRIX.md) e [contratos e dependências](API_DEPENDENCIES.md) |
+| 12–15. Checksums, integração, rollback e relatório | [Manifesto](artifacts/SHA256SUMS), [plano com ativação reversível e rollback](INTEGRATION_PLAN.md) e este relatório |
+
+| Critérios da seção 26 | Estado |
+| --- | --- |
+| Comandos, Doctor, Support Bundle e dependências | Implementações e dependências externas identificadas. Os testes verificaram diagnóstico, manifesto, limites e exclusão de dados sensíveis |
+| Compatibilidade, JSON e permissões | Comparativo legado validado em QEMU, formatos e códigos verificados e permissões confirmadas em API, journal e nftables |
+| Continuidade das chamadas | Áudio, drenagem e janelas diagnósticas confirmados em VM. Capacidade e estabilidade em bancada dedicada seguem pendentes |
+| Build e testes | Binário Linux amd64 reproduzível e regressões locais aprovadas. Inspeção visual dos dois clientes Windows nativos pendente |
+| Documentação, integração e isolamento | Procedimento de integração e rollback preparado. Referências principais consultadas em modo leitura e série publicada apenas na branch exclusiva. Aplicação ao instalador depende da decisão do responsável |
+
+A campanha P7 na revisão `f4639a0` alternou publicação EVI individual e em lote. Para esta frente, a comparação exigida alterna com e sem diagnósticos do `luminorctl` e usa gerador em outro host. [Registro P7](https://github.com/rafaelvalquer/Luminor_SBC/blob/f4639a0cf49a8b17a38a402c99dd11d9744b44b8/docs/development/call-health-intelligence.md) · [Evidência do candidato](TEST_MATRIX.md#aceite-do-candidato-na-composição-f4639a0)
+
+## Evidências históricas de validação
 
 | Ambiente | Evidência observada |
 | --- | --- |
@@ -33,7 +52,7 @@ As linhas da [matriz de testes](TEST_MATRIX.md) cobrem os 35 casos da seção 24
 | Área | Estado e evidência necessária |
 | --- | --- |
 | `sip sessions` | Bloqueado até existir inventário autorizado de diálogos e pernas ativas com paginação. O histórico Call Intelligence e os IDs RTP cobrem fontes distintas |
-| `backup`, `restore` e `upgrade` | Bloqueados até existir interface operacional homologada com autorização, manifesto e transições observáveis. A CLI retorna código 1 com a dependência |
+| `backup`, `restore` e `upgrade` | A execução depende de interfaces homologadas com autorização, manifesto e transições observáveis. `restore --check` valida a integridade e a igualdade da revisão informada. `upgrade --check` confere a integridade do bundle. Sem opções, os comandos informam a dependência operacional |
 | Exposição e segurança em operação | Verificar ACLs e autenticação SIP efetivas, políticas RBAC e MFA da instalação, limites CPS e quotas, firewall efetivo, certificado apresentado e NAT nos ambientes de destino |
 | Detalhes de mídia e coletores | Disponibilidade por trunk, negociação completa, workers, quotas, latência e deadlines RC.2 e ocupação instantânea SIP Ladder exigem fontes próprias |
 | Welcome para Windows | Falta inspeção visual nos clientes nativos Windows Terminal e PuTTY para Windows. A automação deste host veda controlar emuladores de terminal. A prova em PuTTY GTK/X11 cobre Linux |
@@ -43,7 +62,7 @@ A integração e o empacotamento aguardam a decisão do responsável e os gates 
 
 ## Arquivos e histórico
 
-O diff desde `23607c93ea07e87cc304cb52302a78a7d91e04ad` está concentrado em `apps/luminorctl/`, nos auxiliares consultivos em `internal/media/` e `internal/system/` e neste diretório de documentação. O código do instalador, das engines, da Management API, do Node Agent e as migrações ficam nas branches de origem. A série tem 25 commits do inventário inicial ao candidato SIP Ladder.
+O diff desde `23607c93ea07e87cc304cb52302a78a7d91e04ad` está concentrado em `apps/luminorctl/`, nos auxiliares consultivos em `internal/media/` e `internal/system/` e neste diretório de documentação. O código do instalador, das engines, da Management API, do Node Agent e as migrações ficam nas branches de origem. A série tem 53 commits até e401806. Os 25 commits abaixo registram o recorte histórico do inventário inicial ao candidato SIP Ladder.
 
 | Etapa | Commits |
 | --- | --- |
@@ -61,7 +80,7 @@ A conferência remota após a primeira publicação do relatório encontrou as d
 
 Uma repetição funcional do mesmo candidato com `--parallel --kernel --g729` acrescentou dois diálogos PCMA sobrepostos em cada condição, com e sem diagnósticos, e confirmou 200 pacotes e áudio íntegro em cada uma das quatro pernas. O resultado de capacidade continua pendente do ensaio com geradores externos. [Prova concorrente](TEST_MATRIX.md#continuidade-com-duas-chamadas-sobrepostas)
 
-O candidato atual acrescenta ao security status a projeção autorizada de declarações de ingresso, limites CAPS e quotas e períodos dos certificados da revisão aplicada. A VM confirmou os limites compilados de 18 CAPS globais e 7 CAPS de ingresso, além de rejeitar a projeção quando o artefato local divergiu. [Prova de segurança](TEST_MATRIX.md#política-de-segurança-compilada-da-revisão-aplicada)
+A revisão de segurança compilada acrescentou ao security status a projeção autorizada de declarações de ingresso, limites CAPS e quotas e períodos dos certificados da revisão aplicada. A VM confirmou os limites compilados de 18 CAPS globais e 7 CAPS de ingresso, além de rejeitar a projeção quando o artefato local divergiu. [Prova de segurança](TEST_MATRIX.md#política-de-segurança-compilada-da-revisão-aplicada)
 
 O ensaio de segurança com lab26 autenticado confirmou recusa 403 por origem, 503 por limite do trunk, preservação da primeira tentativa, limpeza pós-CANCEL e nova admissão. O controle com módulos Debian reteve uma sessão na janela de checagem da limpeza. A capacidade sob carga segue aberta. [Prova de fio](TEST_MATRIX.md#acl-e-limite-de-ingresso-no-fio)
 
@@ -89,7 +108,7 @@ O Doctor pode verificar as capacidades de codecs do binário Debian com `--media
 
 O Doctor verifica a resposta HTTP local da Management API. A VM confirmou a recusa 401 da rota protegida sem credencial e `UNKNOWN` após desligar a API, com o ping NG saudável. [Prova da resposta HTTP](TEST_MATRIX.md#resposta-http-da-management-api-no-doctor)
 
-A [auditoria Go do candidato atual](TEST_MATRIX.md#auditoria-go-do-candidato-a1637d8) passou no modo binário e na análise de fonte com testes. A suíte Go, o vet e o detector de corridas de todo o monorepo passaram sobre a exportação da mesma revisão.
+A [auditoria Go do candidato a1637d8](TEST_MATRIX.md#auditoria-go-do-candidato-a1637d8) passou no modo binário e na análise de fonte com testes. A suíte Go, o vet e o detector de corridas de todo o monorepo passaram sobre a exportação da mesma revisão.
 
 `upgrade --check` valida localmente a cadeia de hashes do bundle unificado com um digest de referência, identifica a plataforma observada e informa a dependência do executor. [Prova de integridade do bundle](TEST_MATRIX.md#integridade-local-do-bundle-de-upgrade)
 

@@ -1,6 +1,8 @@
 # Integração controlada e rollback
 
-Baseline `23607c93ea07e87cc304cb52302a78a7d91e04ad`. A comparação em 15/12/2026 verificou `origin/main` e `origin/feature/luminor-sbc-v0.1` em `78e6dd617ac8a3a2562507a533c22741913a91e3`. A série da CLI foi aplicada em uma exportação temporária dessa revisão, reproduziu os mesmos bytes do candidato e passou pelos testes Go e pelo ensaio dos contratos reais com a API e o Node Agent daquela revisão. Revalide os clientes no ambiente de instalação após escolher o commit de integração.
+A composição do candidato com `f4639a0cf49a8b17a38a402c99dd11d9744b44b8` está registrada nas [evidências de aceite](TEST_MATRIX.md#aceite-do-candidato-na-composição-f4639a0). A aplicação ao instalador e a ativação nas instalações seguem a janela aprovada pelo responsável.
+
+Baseline `23607c93ea07e87cc304cb52302a78a7d91e04ad`. Uma comparação anterior em 15/12/2026 verificou `origin/main` e `origin/feature/luminor-sbc-v0.1` em `78e6dd617ac8a3a2562507a533c22741913a91e3`. A série da CLI foi aplicada em uma exportação temporária dessa revisão, reproduziu os mesmos bytes do candidato e passou pelos testes Go e pelo ensaio dos contratos reais com a API e o Node Agent daquela revisão. Revalide os clientes no ambiente de instalação após escolher o commit de integração.
 
 ## Candidato
 

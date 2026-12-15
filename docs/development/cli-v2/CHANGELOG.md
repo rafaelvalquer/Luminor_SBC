@@ -25,3 +25,11 @@
 - Doctor com `--token-file` distingue a última solicitação de implantação da revisão aplicada e informa o estado do slot administrativo.
 - Doctor com `--sip-ladder-counters` compara contadores recentes da execução ativa e identifica novos descartes e erros do coletor.
 - Security status com `--token-file` projeta controles de ingresso e limites da revisão OpenSIPS aplicada e conferida.
+- OpenSSH para Windows com chave de host fixada, transferência por SCP/SFTP e modo de inspeção manual para Windows Terminal e PuTTY.
+- Compatibilidade textual e JSON de `media sessions` com a CLI legada e limite NG de 64 identificadores.
+- `support-bundle` com agregados de rede e mídia e metadados de revisão conferida sob autorização.
+- Doctor com inventário opcional de codecs e verificação HTTP da Management API local.
+- `upgrade --check` confere a cadeia de SHA-256 do bundle unificado. `restore --check` confere o formato de recuperação privado e a revisão de destino informada.
+- `security status` consulta o catálogo de papéis com `users:manage` e pode conferir a negociação de um listener TLS local.
+- Amostrador de carga com janelas de referência e diagnóstico e prova funcional que correlaciona as amostras com chamadas PCMA.
+- `routing test --message-file` usa a prévia de cabeçalhos de um INVITE inicial ou da sua resposta.
