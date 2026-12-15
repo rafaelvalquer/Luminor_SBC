@@ -10,6 +10,7 @@ import (
 	"os/signal"
 	"strings"
 	"syscall"
+	"time"
 
 	"github.com/rafaelvalquer/Luminor_SBC/internal/media"
 	"github.com/rafaelvalquer/Luminor_SBC/internal/system"
@@ -31,7 +32,7 @@ func runContext(parent context.Context, args []string, out, errOut io.Writer) in
 	flags.SetOutput(errOut)
 	jsonOutput := flags.Bool("json", false, "emit machine-readable output")
 	flags.Usage = func() {
-		fmt.Fprintln(errOut, "Usage: luminorctl [--json] version|status|health|sip status|media status|media sessions")
+		fmt.Fprintln(errOut, "Usage: luminorctl [--json] version|status|health|doctor|sip status|media status|media sessions")
 		fmt.Fprintln(errOut, "       luminorctl [--json] config validate|apply|versions|rollback|deployment [options]")
 	}
 	if err := flags.Parse(args); err != nil {
@@ -65,6 +66,9 @@ func runContext(parent context.Context, args []string, out, errOut io.Writer) in
 			fmt.Fprintf(errOut, "Uso: luminorctl [--json] %s %s\n", flags.Arg(0), flags.Arg(1))
 			return 0
 		}
+	}
+	if flags.Arg(0) == "doctor" {
+		return doctorCommand(ctx, flags.Args()[1:], out, errOut, *jsonOutput)
 	}
 	if flags.Arg(0) == "config" {
 		return runConfig(ctx, flags.Args()[1:], out, errOut, *jsonOutput)
@@ -117,8 +121,11 @@ func runContext(parent context.Context, args []string, out, errOut io.Writer) in
 
 func showStatus(ctx context.Context, out, errOut io.Writer, asJSON, health bool, units ...string) int {
 	report, ok := system.Inspect(ctx, health, units...)
+	probe, stop := context.WithTimeout(ctx, 300*time.Millisecond)
+	snapshot, _ := cachedHealth(probe)
+	stop()
 	if asJSON {
-		if err := writeJSON(out, report); err != nil {
+		if err := writeJSON(out, statusReport{Report: report, Host: identifyHost(), Health: snapshot}); err != nil {
 			fmt.Fprintln(errOut, err)
 			return 1
 		}
@@ -133,6 +140,9 @@ func showStatus(ctx context.Context, out, errOut io.Writer, asJSON, health bool,
 		if report.Healthy != nil {
 			fmt.Fprintf(out, "RTPengine NG: %s\nHealthy: %t\n", report.NG, *report.Healthy)
 		}
+	}
+	if len(units) > 1 && !asJSON {
+		renderObservedHealth(out, snapshot)
 	}
 	if !ok {
 		return 1

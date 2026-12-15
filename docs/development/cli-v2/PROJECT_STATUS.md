@@ -5,3 +5,5 @@ L0 em `23607c93`. Worktree e branch exclusivas criadas com checkout principal li
 Escopo A, engenharia convencional, com controles B para sessões, coleta, permissões e artefatos.
 
 - L1. Prepara ajuda, cancelamento e cliente administrativo limitado. Testes e vet da CLI passaram em Linux amd64 com Go 1.26.12.
+
+- L2. Adiciona Doctor local e estado observado de saúde. Testes e vet da CLI passaram em Linux amd64 com Go 1.26.12.
