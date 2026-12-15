@@ -1,0 +1,102 @@
+"""Confirm the applied ingress ACL and trunk rate limit in the CLI review VM."""
+
+from contextlib import closing
+from pathlib import Path
+import select
+import socket
+import subprocess
+import time
+
+from rtpengine_ng import request
+from sip_cancel import CALLER, SBC, answer, cancel_pending, finish, invite, reply_fields
+
+
+CALLEE = ("192.168.56.30", 5060)
+UNLISTED = ("127.0.0.1", 5060)
+ROUTE = "7002"
+
+
+def endpoint(address, peer=None):
+    connection = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        connection.settimeout(2)
+        connection.bind(address)
+        if peer is not None:
+            connection.connect(peer)
+        return connection
+    except OSError:
+        connection.close()
+        raise
+
+
+def no_egress(callee):
+    assert not select.select([callee], [], [], 0.15)[0], "unexpected egress signaling"
+
+
+def start_permitted(caller, callee):
+    attempt = invite(ROUTE, CALLER[0])
+    caller.send(attempt[0])
+    outgoing, peer = callee.recvfrom(8192)
+    assert outgoing.startswith(f"INVITE sip:{ROUTE}@{CALLEE[0]}".encode()), "unexpected egress request"
+    fields = reply_fields(outgoing)
+    assert fields.get("x-luminor-inbound-call-id") == attempt[3].replace("Call-ID", "X-Luminor-Inbound-Call-ID")
+    sessions = request("list")["calls"]
+    assert len(sessions) == 1
+    answer(callee, outgoing, peer, "100 Trying")
+    return attempt, outgoing, peer, sessions
+
+
+def complete_permitted(caller, callee, pending):
+    attempt, outgoing, peer, _ = pending
+    cancel_pending(caller, callee, attempt, (outgoing, peer))
+    # B2BUA transaction completion and RTPengine DELETE are separate observations.
+    deadline = time.monotonic() + 4
+    while time.monotonic() < deadline:
+        if not request("list")["calls"]:
+            return
+        time.sleep(0.1)
+    raise AssertionError("RTPengine retained the session after the cleanup window")
+
+
+def main():
+    if not __debug__:
+        raise SystemExit("SIP security fixture requires assertions enabled")
+    assert Path("/etc/luminor-cli-vm-fixture").read_text().strip() == "luminor-cli-v2"
+    assert Path("/etc/luminor-cli-vm-security-wire").is_file()
+    assert subprocess.check_output(["systemd-detect-virt", "--vm"], text=True).strip() == "qemu"
+    assert len(subprocess.check_output(["ip", "-o", "link", "show"], text=True).splitlines()) == 1
+    subprocess.run(["ip", "-o", "link", "show", "dev", "lo"], check=True, stdout=subprocess.DEVNULL)
+    assert not subprocess.check_output(["ip", "-4", "route", "show", "default"])
+    assert not subprocess.check_output(["ip", "-6", "route", "show", "default"])
+
+    with (
+        closing(endpoint(UNLISTED, SBC)) as unlisted,
+        closing(endpoint(CALLER, SBC)) as caller,
+        closing(endpoint(CALLEE)) as callee,
+    ):
+        assert request("list")["calls"] == []
+        rejected = invite(ROUTE, UNLISTED[0])
+        unlisted.send(rejected[0])
+        finish(unlisted, rejected, 403, "Forbidden")
+        no_egress(callee)
+        assert request("list")["calls"] == []
+        print("PASS ingress ACL: 403, nenhum INVITE no trunk esperado e nenhuma sessão NG", flush=True)
+
+        begin = time.monotonic()
+        original = start_permitted(caller, callee)
+        excess = invite(ROUTE, CALLER[0])
+        caller.send(excess[0])
+        finish(caller, excess, 503, "Trunk Call Rate Exceeded")
+        assert time.monotonic() - begin < 0.9, "rate test crossed the intended window"
+        no_egress(callee)
+        assert request("list")["calls"] == original[3]
+        print("PASS limite de ingresso: 503 no excedente e sessão da primeira tentativa preservada", flush=True)
+        complete_permitted(caller, callee, original)
+
+        time.sleep(1.2)
+        complete_permitted(caller, callee, start_permitted(caller, callee))
+        print("PASS 16 SIP: origem não listada recebeu 403, excedente recebeu 503 e ingresso recuperou após a janela com limpeza após CANCEL")
+
+
+if __name__ == "__main__":
+    main()

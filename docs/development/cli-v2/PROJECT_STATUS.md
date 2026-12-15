@@ -52,3 +52,5 @@ O [relatório executivo](EXECUTIVE_REPORT.md) consolida os entregáveis da CLI e
 A [prova funcional de concorrência](TEST_MATRIX.md#continuidade-com-duas-chamadas-sobrepostas) confirmou dois diálogos PCMA sobrepostos, áudio nas quatro pernas e drenagem completa, com e sem diagnósticos. O [protocolo da bancada dedicada](INTEGRATION_PLAN.md#comparação-de-desempenho-da-cli) mantém a campanha de capacidade e estabilidade como pendência separada.
 
 A [prova do security status](TEST_MATRIX.md#política-de-segurança-compilada-da-revisão-aplicada) confirmou a projeção autorizada da revisão ativa, com regra de origem, limites CAPS compilados e datas do PEM de servidor. A aplicação efetiva de quotas e políticas de acesso continua sujeita à verificação no ambiente de destino.
+
+A [prova de ACL e limite de ingresso no fio](TEST_MATRIX.md#acl-e-limite-de-ingresso-no-fio) confirmou 403, 503, preservação da sessão admitida, limpeza após CANCEL e nova admissão com o lab26 autenticado na VM isolada. O controle com módulos Debian confirmou as recusas e reteve uma sessão durante a janela de observação da limpeza. O limite global aplicado e a capacidade sustentada seguem pendentes.

@@ -342,7 +342,7 @@ printf 'luminor-cli-v2\n' >"$root/etc/luminor-cli-vm-fixture"
 install -D -m 0755 "$docs/artifacts/luminorctl-linux-amd64" "$root/opt/luminor/sbc/bin/luminorctl"
 install -D -m 0755 "$docs/verify-systemd-vm.sh" "$root/opt/luminor-cli-vm/verify-systemd-vm.sh"
 install -m 0755 "$docs/verify-vm-call.sh" "$root/opt/luminor-cli-vm/"
-for feature in "${4-}" "${5-}" "${6-}" "${7-}" "${8-}" "${9-}" "${10-}"; do
+for feature in "${4-}" "${5-}" "${6-}" "${7-}" "${8-}" "${9-}" "${10-}" "${11-}"; do
     case "$feature" in
         --kernel) touch "$root/opt/luminor-cli-vm/verify-kernel" ;;
         --cdr)
@@ -362,6 +362,14 @@ for feature in "${4-}" "${5-}" "${6-}" "${7-}" "${8-}" "${9-}" "${10-}"; do
             install -m 0755 "$docs/verify-vm-media-nat.sh" "$root/opt/luminor-cli-vm/"
             install -m 0644 "$docs/verify-vm-media-nat.py" "$root/opt/luminor-cli-vm/"
             ;;
+        --security-wire)
+            [ -n "${3-}" ]
+            touch "$root/etc/luminor-cli-vm-security-wire"
+            if [ -f /engine-proof/lab26.deb ]; then
+                printf '%s  %s\n' 576dc1311ef56fc2ce7b499b9fd728005b2214fe49634d368db899728e70fca1 /engine-proof/lab26.deb | sha256sum --check --strict
+                dpkg-deb -x /engine-proof/lab26.deb "$root/opt/luminor-cli-vm/engine-proof"
+            fi
+            ;;
         --parallel)
             install -D -m 0644 "$docs/verify-vm-parallel-audio.py" "$root/opt/luminor-cli-vm/sip/verify-vm-parallel-audio.py"
             ;;
@@ -376,7 +384,7 @@ for feature in "${4-}" "${5-}" "${6-}" "${7-}" "${8-}" "${9-}" "${10-}"; do
         *) echo 'Opção da VM inválida' >&2; exit 2 ;;
     esac
 done
-[ "$#" -le 10 ]
+[ "$#" -le 11 ]
 install -m 0644 "$repo/lab/rtpengine_ng.py" "$root/opt/luminor-cli-vm/"
 install -d -m 0755 "$root/opt/luminor-cli-vm/sip" "$root/etc/luminor/sbc"
 install -m 0644 "$repo/engines/opensips/templates/p0.cfg" "$repo/lab/sipp/p0-uac.xml" "$repo/lab/sipp/p0-uas.xml" \
@@ -414,6 +422,8 @@ if [ -n "${3-}" ]; then
     cp -r "$repo/database" "$source/"
     install -m 0755 "$repo/installer/opensips-runtime.sh" "$source/installer/"
     install -m 0755 "$docs/verify-contracts.sh" "$cli_docs/"
+    install -m 0644 "$docs/verify-sip-security-policy.py" "$cli_docs/"
+    install -m 0644 "$repo/lab/sip_cancel.py" "$repo/lab/rtpengine_ng.py" "$cli_docs/"
     install -m 0755 "$docs/artifacts/luminorctl-linux-amd64" "$cli_docs/artifacts/"
 fi
 cat >"$root/etc/systemd/system/luminor-cli-vm.service" <<'UNIT'

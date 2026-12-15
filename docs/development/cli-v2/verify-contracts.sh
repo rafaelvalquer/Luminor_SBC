@@ -75,11 +75,17 @@ unset password
 install -d /opt/luminor/sbc/lib /run/luminor-sbc-agent
 cp -r "$repo/engines/opensips" /opt/luminor/sbc/lib/opensips
 install -D -m 0755 "$repo/installer/opensips-runtime.sh" /usr/lib/luminor/sbc/opensips-runtime.sh
-# Este ensaio valida o compilador com módulos Debian da imagem. A combinação
-# de módulos Luminor homologados depende do empacotamento da versão.
-export LUMINOR_PATCHED_MODULE_DIR=/usr/lib/x86_64-linux-gnu/opensips/modules
-export LUMINOR_MODULES_MANIFEST=$work/stock.sha256
-(cd "$LUMINOR_PATCHED_MODULE_DIR" && sha256sum tm.so rtp_relay.so b2b_logic.so >"$LUMINOR_MODULES_MANIFEST")
+proof_modules=/opt/luminor-cli-vm/engine-proof/usr/lib/luminor/sbc/opensips/modules
+if [ "$mode" = --executor ] && [ -f /etc/luminor-cli-vm-security-wire ] && [ -d "$proof_modules" ]; then
+    export LUMINOR_PATCHED_MODULE_DIR=$proof_modules
+    export LUMINOR_MODULES_MANIFEST=$proof_modules/module-sha256.txt
+    (cd "$proof_modules" && sha256sum --check --strict module-sha256.txt)
+    printf 'CLI_SIP_POLICY_MODULES=lab26\n'
+else
+    export LUMINOR_PATCHED_MODULE_DIR=/usr/lib/x86_64-linux-gnu/opensips/modules
+    export LUMINOR_MODULES_MANIFEST=$work/stock.sha256
+    (cd "$LUMINOR_PATCHED_MODULE_DIR" && sha256sum tm.so rtp_relay.so b2b_logic.so >"$LUMINOR_MODULES_MANIFEST")
+fi
 "$bin/luminor-node-agent" >"$work/agent.log" 2>&1 &
 agent=$!
 if [ "$mode" = --executor ] && [ -f /etc/luminor-cli-vm-cdr ]; then
@@ -114,7 +120,7 @@ UNIT
     systemctl daemon-reload
     systemctl restart luminor-sbc-signaling.service
 fi
-python3 - "$ctl" "$work" "$bin" "$mode" <<'PY'
+python3 -E - "$ctl" "$work" "$bin" "$mode" "$repo" <<'PY'
 import hashlib
 import json
 import os
@@ -363,7 +369,7 @@ if mode == "--executor":
     verify_active(queued, revision)
     profile["routes"][0]["number"] = "7002"
     profile["global_max_caps"] = 18
-    profile["trunks"][0]["max_caps"] = 7
+    profile["trunks"][0]["max_caps"] = 1
     next_revision = str(post("config/drafts", {"description": "segunda revisão", "profile": profile}, admin)["id"])
     assert cli("config", "validate", admin_token, next_revision)["result"] == "approved"
     changed = cli("config", "apply", admin_token, "--expected-active", str(queued["id"]), "--restart", next_revision)
@@ -376,9 +382,12 @@ if mode == "--executor":
     assert declared["ingress_source_rules"] == 1 and declared["unmatched_source_denied"], declared
     assert declared["call_rate_limits_caps"] == {
         "global": {"count": 1, "min": 18, "max": 18},
-        "ingress": {"count": 1, "min": 7, "max": 7},
+        "ingress": {"count": 1, "min": 1, "max": 1},
     }, declared
     assert "192.168.56.10" not in json.dumps(declared)
+    if Path("/etc/luminor-cli-vm-security-wire").is_file():
+        subprocess.run([sys.executable, "-E", "-B", str(Path(sys.argv[5]) / "docs/development/cli-v2/verify-sip-security-policy.py")],
+                       check=True, timeout=15)
     restored = cli("config", "rollback", admin_token, "--expected-active", str(changed["id"]), "--restart", revision)
     execute_deployment(0)
     verify_active(restored, revision)
