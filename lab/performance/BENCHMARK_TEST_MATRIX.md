@@ -14,7 +14,8 @@
 | HOLD-PCMA-10-REV | Topologia invertida, 30 s, áudio e drenagem | Reserva ativa | PASS como gerador | PASS exploratório do SBC |
 | HOLD-PCMA-KERNEL-10 | Topologia invertida, 30 s, contadores kernel por porta e PCAPs | Reserva ativa | PASS como gerador na repetição. Primeira tentativa com lacunas no PCAP | PASS exploratório na repetição, 20 portas PCMA verificadas |
 | HOLD-PCMA-300 | Patamar externo Bridge Userspace a 10 chamadas e 2 CAPS por 5 min | Reserva ativa | PASS exploratório sem lacunas RTP e com drenagem NG | PASS como gerador externo e com PCAP íntegro |
-| HOLD-PCMA-1800 | Patamar externo Bridge Userspace a 10 chamadas e 2 CAPS por 30 min | Reserva ativa | Primeira rodada em andamento | Gerador externo da primeira rodada |
+| HOLD-PCMA-1800 | Patamar externo Bridge Userspace a 10 chamadas e 2 CAPS por 30 min | Reserva ativa | PASS exploratório na primeira repetição de 30 min | PASS como gerador externo |
+| STRESS-BRIDGE-PCMA | Qualificação isolada e rampa externa a partir de 50/10 | Reserva ativa | SBC a 50/10 com duas rodadas inválidas por rede; qualificação como gerador da topologia inversa em execução | Gerador qualificado localmente a 60/12; SBC na topologia inversa em execução |
 | ABBA-PCMA-10 | Mesmo candidato, 2 CAPS e quatro rodadas de 30 s | Reserva ativa | Gerador remoto | Primeira sequência invalidada na rodada Userspace inicial (25 lacunas no gerador). A segunda sequência passou nas quatro rodadas de 10 chamadas por 30 s. |
 | HOLD-PCMA-AUTO-10 | Patamar PCMA de 30 s com decisão de partida, prova do caminho e PCAPs | Reserva ativa | PASS AUTO → Userspace, módulo ausente | PASS AUTO → Kernel, tabela 42 e 20 portas |
 | PASS | G.711, G.729, Opus, G.722 se confirmado | Pendente | Pendente | Pendente |

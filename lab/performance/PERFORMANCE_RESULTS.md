@@ -145,4 +145,26 @@ A Hostinger executou o SBC e a Lightsail gerou a carga da rodada `8d164ad77065`.
 
 Cada PCAP ocupou 136.128.766 bytes. A reanálise reproduziu os resumos RTP originais. O pico de memória inclui páginas de arquivo da captura e a preparação da rodada. As duas unidades encerraram com a comparação final do host aprovada. Em testes separados, o fechamento do canal SSH parou as unidades descartáveis nas duas VPSs. O patamar de cinco minutos é uma prova em carga fixa, abaixo dos degraus anteriores de concorrência da Hostinger.
 
-A primeira rodada de 30 min a 10 chamadas foi iniciada em `1a87dd1bc36b`. O resultado permanece pendente até a validação das capturas, das métricas e da drenagem. [Dados e hashes](evidence/pcma-refinamento.json) · [Tabela CSV](evidence/pcma-refinamento.csv)
+A primeira rodada de 30 min a 10 chamadas foi concluída em `1a87dd1bc36b`. A medição está descrita abaixo. [Dados e hashes](evidence/pcma-refinamento.json) · [Tabela CSV](evidence/pcma-refinamento.csv)
+
+## Bridge Userspace · primeira sustentação de 30 minutos
+
+A Hostinger sustentou dez chamadas PCMA a 2 CAPS na rodada `1a87dd1bc36b`, com SIPp na Lightsail. Cada perna de cada PCAP registrou 907.500 quadros durante os 1.815 s de áudio por fluxo. As capturas preservaram conteúdo e sequência, sem lacunas, duplicação ou OOM. A Hostinger registrou 14 quadros reordenados e a Lightsail sete. A drenagem terminou com zero sessões NG. O p99 INVITE → 200 no gerador foi 11,293 ms.
+
+| Host | CPU do cgroup | Pico do cgroup | Anônima máxima | Arquivos máximos | Análise RTP |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Hostinger | 0,0291 núcleo | 275,0 MiB | 38,6 MiB | 226,8 MiB | 8 s |
+| Lightsail | 0,0434 núcleo | 244,6 MiB | 44,1 MiB | 165,9 MiB | 21 s |
+
+Cada captura ocupou 784.128.768 bytes. Esta foi uma repetição válida em carga fixa e não determina o degrau máximo nem o limite recomendado. [JSON e hashes](evidence/pcma-sustentacao.json) · [CSV](evidence/pcma-sustentacao.csv)
+
+## Descoberta de stress · 50 chamadas a 10 CAPS
+
+A qualificação em loopback da Lightsail manteve 60 chamadas a 12 CAPS por 60 s, com aproximadamente 6.001 datagramas UDP/s por sentido. O maior descritor SIPp observado foi 66 e a CPU do núcleo mais ocupado ficou abaixo de 4,5% nas duas qualificações. Isso comprova a oferta local do gerador nessa carga. A verificação entre hosts foi feita separadamente.
+
+| Rodada | UAC → SBC, ausentes na entrada | UAS → SBC, ausentes na entrada | Resultado |
+| --- | ---: | ---: | --- |
+| `bf3204b69422` | 3 | 3 | FAIL_NETWORK |
+| `3b2084e3fc6e` | 0 | 2 | FAIL_NETWORK |
+
+O gerador emitiu os 187.500 quadros esperados em cada perna de ingresso nos dois ensaios. Os capturadores registraram zero descartes, e os déficits apareceram antes da entrada observada no SBC. Os dois patamares SIP atingiram 50 chamadas e encerraram com zero sessões NG. A CPU do cgroup do SBC foi 0,088 e 0,096 núcleo equivalente. O primeiro limite do processamento do SBC segue indeterminado. A topologia inversa, com Hostinger gerando carga para a Lightsail, foi iniciada após a liberação das travas. [JSON e hashes](evidence/stress-bridge-hostinger.json) · [CSV](evidence/stress-bridge-hostinger.csv)

@@ -1,0 +1,228 @@
+{
+  "schema": 1,
+  "escopo": "descoberta exploratória Bridge Userspace",
+  "configuracao": {
+    "sbc": "hostinger",
+    "gerador": "lightsail",
+    "eixo": "concorrencia",
+    "inicio": 50,
+    "teto": 400,
+    "caps": 10,
+    "chamadas": 50,
+    "crescimento": 2,
+    "modo": "userspace",
+    "sha256_runtime": "f4781fce8d57eedce6da22d0ea4c057d984de3ab3d435fbf6fc615988ee12c9e",
+    "orcamento": [
+      2304,
+      1024,
+      64,
+      1024
+    ]
+  },
+  "capacidade_qualificada": false,
+  "rodadas_finalizadas": [
+    {
+      "carga": 50,
+      "chamadas": 50,
+      "caps": 10,
+      "janela_s": 60,
+      "status": "FAIL_NETWORK",
+      "motivo": "divergência entre emissão do gerador e entrada do SBC",
+      "inicio_utc": "2026-12-15T20:27:41+00:00",
+      "fim_utc": "2026-12-15T20:31:02+00:00",
+      "job_qualificacao": "8eee030000be",
+      "qualificacao_local": {
+        "sha256_relatorio": "4c5358f1eb5729e9eaaa74e8118aede28faa049e1697195b3d1055c15d81fc5d",
+        "status": "PASS",
+        "capacidade_sip_observada": 60,
+        "caps": 11.992515857053275,
+        "cpu_nucleo_mais_ocupado_pct": 4.438775510204081,
+        "udp_datagramas_por_s": {
+          "InDatagrams": 6001.447364979279,
+          "OutDatagrams": 6001.447364979279
+        },
+        "maior_fd": 66,
+        "limite_memoria_bytes": 130252800
+      },
+      "rodada": "bf3204b69422",
+      "sha256_relatorio": "43814e17e8d8ad862fbb48af534859adcee8eefb52ae11bf5fe4786d2b35349d",
+      "caps_oferecidos": 9.99963470722192,
+      "p99_invite_200_ms": 11.352,
+      "p99_roteamento_interno_ms": null,
+      "sessoes_ng_residuais": 0,
+      "problemas": [
+        "integridade RTP insuficiente no gerador",
+        "integridade RTP insuficiente no SBC",
+        "sequências diferentes nas capturas de uac_sbc",
+        "sequências diferentes nas capturas de uas_sbc"
+      ],
+      "cpu_cgroup_sbc_nucleos": 0.08803350204250458,
+      "cpu_cgroup_gerador_nucleos": 0.10551365773938988,
+      "gerador": {
+        "pcap_sha256": "9fa7109516cae07d9dc26ad00f87692e70976026bbdbb172fc71dbd7f6f29c2e",
+        "pcap_bytes": 162243437,
+        "captura_completa": true,
+        "amostras_sha256": "0edafff34b2fac4df096eb583861c0c35c3120ae944007bc4553e9d08fe7c1a6",
+        "pernas": {
+          "uac_sbc": {
+            "frames": 187500,
+            "sequence_gaps": 0,
+            "reordered": 0,
+            "max_jitter_ms": 12.162046282589618
+          },
+          "uas_sbc": {
+            "frames": 187500,
+            "sequence_gaps": 0,
+            "reordered": 0,
+            "max_jitter_ms": 13.13630946444213
+          },
+          "sbc_uac": {
+            "frames": 187497,
+            "sequence_gaps": 3,
+            "reordered": 7,
+            "max_jitter_ms": 13.396509268671164
+          },
+          "sbc_uas": {
+            "frames": 187497,
+            "sequence_gaps": 3,
+            "reordered": 5,
+            "max_jitter_ms": 12.305451559297078
+          }
+        }
+      },
+      "sbc": {
+        "pcap_sha256": "67e2b175c621ec30962e765d76d46c55650ad1a3cece5ce818c9446f61185fae",
+        "pcap_bytes": 162242141,
+        "captura_completa": true,
+        "amostras_sha256": "303c153250fbea587bf94daea0735bc842de01dd986128280291b989ae937078",
+        "pernas": {
+          "uac_sbc": {
+            "frames": 187497,
+            "sequence_gaps": 3,
+            "reordered": 5,
+            "max_jitter_ms": 12.274942223404977
+          },
+          "uas_sbc": {
+            "frames": 187497,
+            "sequence_gaps": 3,
+            "reordered": 7,
+            "max_jitter_ms": 13.124328292063245
+          },
+          "sbc_uac": {
+            "frames": 187497,
+            "sequence_gaps": 3,
+            "reordered": 7,
+            "max_jitter_ms": 13.120029882482742
+          },
+          "sbc_uas": {
+            "frames": 187497,
+            "sequence_gaps": 3,
+            "reordered": 5,
+            "max_jitter_ms": 12.296038155615703
+          }
+        }
+      }
+    },
+    {
+      "carga": 50,
+      "chamadas": 50,
+      "caps": 10,
+      "janela_s": 60,
+      "status": "FAIL_NETWORK",
+      "motivo": "divergência entre emissão do gerador e entrada do SBC",
+      "inicio_utc": "2026-12-15T20:31:02+00:00",
+      "fim_utc": "2026-12-15T20:34:24+00:00",
+      "job_qualificacao": "3b5721338f39",
+      "qualificacao_local": {
+        "sha256_relatorio": "6955d20f6de004e42df333bb88db30ac089958f215d396e2dfd85122a7e19c4e",
+        "status": "PASS",
+        "capacidade_sip_observada": 60,
+        "caps": 11.992642615388023,
+        "cpu_nucleo_mais_ocupado_pct": 4.290822407628129,
+        "udp_datagramas_por_s": {
+          "InDatagrams": 6001.326219996096,
+          "OutDatagrams": 6001.326219996096
+        },
+        "maior_fd": 66,
+        "limite_memoria_bytes": 119894016
+      },
+      "rodada": "3b2084e3fc6e",
+      "sha256_relatorio": "c0ee10a1c53fe49fa9ffd2f63a15e6dcad3ce07979361ab444cc46e03de89dde",
+      "caps_oferecidos": 10.000297968061906,
+      "p99_invite_200_ms": 12.672,
+      "p99_roteamento_interno_ms": null,
+      "sessoes_ng_residuais": 0,
+      "problemas": [
+        "integridade RTP insuficiente no gerador",
+        "integridade RTP insuficiente no SBC",
+        "sequências diferentes nas capturas de uas_sbc"
+      ],
+      "cpu_cgroup_sbc_nucleos": 0.09585388057231672,
+      "cpu_cgroup_gerador_nucleos": 0.09962775467645235,
+      "gerador": {
+        "pcap_sha256": "3ad3491e525020d6753aef42bfe5e93a1c48b848c03f6ba3142adcb944a903dc",
+        "pcap_bytes": 162244178,
+        "captura_completa": true,
+        "amostras_sha256": "b244bbabf52e3d68564ffc281d0e42e28e1613b045e37958a5b117f100df35e8",
+        "pernas": {
+          "uac_sbc": {
+            "frames": 187500,
+            "sequence_gaps": 0,
+            "reordered": 0,
+            "max_jitter_ms": 7.878346528061752
+          },
+          "uas_sbc": {
+            "frames": 187500,
+            "sequence_gaps": 0,
+            "reordered": 0,
+            "max_jitter_ms": 8.315835773715426
+          },
+          "sbc_uac": {
+            "frames": 187498,
+            "sequence_gaps": 2,
+            "reordered": 0,
+            "max_jitter_ms": 8.291170427705094
+          },
+          "sbc_uas": {
+            "frames": 187500,
+            "sequence_gaps": 0,
+            "reordered": 1,
+            "max_jitter_ms": 8.014691130051093
+          }
+        }
+      },
+      "sbc": {
+        "pcap_sha256": "caa8a04d875d501c3b16fec2a1ea29ff4f0db8bfa8c12aaeb4808e1a46eb149c",
+        "pcap_bytes": 162243746,
+        "captura_completa": true,
+        "amostras_sha256": "6583293271bf0702cd5ed93f8a5e51830ea366e47a8656429f0ba36ff011ada0",
+        "pernas": {
+          "uac_sbc": {
+            "frames": 187500,
+            "sequence_gaps": 0,
+            "reordered": 1,
+            "max_jitter_ms": 7.940957043178049
+          },
+          "uas_sbc": {
+            "frames": 187498,
+            "sequence_gaps": 2,
+            "reordered": 0,
+            "max_jitter_ms": 8.319588305997462
+          },
+          "sbc_uac": {
+            "frames": 187498,
+            "sequence_gaps": 2,
+            "reordered": 0,
+            "max_jitter_ms": 8.324964437104484
+          },
+          "sbc_uas": {
+            "frames": 187500,
+            "sequence_gaps": 0,
+            "reordered": 1,
+            "max_jitter_ms": 7.935612758533538
+          }
+        }
+      }
+    }
+  ]
+}
