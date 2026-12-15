@@ -124,7 +124,9 @@ dpkg --validate-version "$rtpengine_version" || die 'invalid RTPengine daemon ve
 
 if ((validate_only)); then printf 'Release artifacts verified\n'; exit 0; fi
 [[ $(cat /proc/1/comm) == systemd ]] || die 'systemd must be PID 1'
-for path in /etc/luminor/sbc /opt/luminor/sbc/alpha /etc/postgresql/17/main; do
+for path in /etc/luminor/sbc /opt/luminor/sbc/alpha /etc/postgresql/17/main \
+    /opt/luminor/sbc/bin/luminorctl /opt/luminor/sbc/bin/luminor-config-deploy \
+    /etc/systemd/system/luminor-sbc-deploy.service /etc/systemd/system/luminor-sbc-deploy-recover@.service; do
     [[ ! -e $path && ! -L $path ]] || die "existing installation at $path; use the upgrade or restore workflow"
 done
 for package in "${required[@]}" rtpengine-daemon postgresql-17; do
@@ -157,6 +159,7 @@ with tarfile.open(archive) as bundle:
         assert (member.isfile() or member.isdir()) and not path.is_absolute() and '..' not in path.parts, 'invalid Alpha archive member'
 PY
 tar -xzf "$work/alpha.tar.gz" --no-same-owner --no-same-permissions -C "$work/alpha"
+(cd "$work/alpha" && sha256sum --strict --check --quiet SHA256SUMS) || die 'administrative artifact digest mismatch'
 release=$(cat "$work/alpha/COMMIT")
 [[ $release =~ ^[a-f0-9]{40}$ ]] || die 'invalid Alpha revision'
 declared=$(python3 - "$work/profile.json" <<'PY'
@@ -254,5 +257,20 @@ done
 if ! installed_ready; then
     systemctl show -p Id -p ActiveState -p SubState "${units[@]}" >&2
     die 'installed services did not become ready'
+fi
+cli_directory=/opt/luminor/sbc/bin
+if [[ -f $work/alpha/bin/luminorctl ]]; then
+    install -d -m 0755 -- "$cli_directory"
+    ln -sT -- ../alpha/current/bin/luminorctl "$cli_directory/luminorctl"
+    "$cli_directory/luminorctl" version
+fi
+if [[ -f $work/alpha/frontend.env ]]; then
+    # The operator provisions the restricted database credential and matching agent.env.
+    ln -sT -- ../alpha/current/bin/luminor-config-deploy "$cli_directory/luminor-config-deploy"
+    for unit in luminor-sbc-deploy.service luminor-sbc-deploy-recover@.service; do
+        install -m 0644 -- "$work/alpha/units/$unit" "/etc/systemd/system/$unit"
+    done
+    systemctl daemon-reload
+    systemd-analyze verify luminor-sbc-deploy.service luminor-sbc-deploy-recover@1.service
 fi
 printf 'Luminor SBC v0.1.0 installed (%s). Console: http://127.0.0.1:8080/\n' "$release"

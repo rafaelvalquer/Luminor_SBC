@@ -24,7 +24,8 @@ install -D -m 0644 "$source_dir/issue.luminor" /etc/luminor/sbc/issue.luminor
 printf 'ENABLED=yes\nMODE=full\n' >/etc/luminor/sbc/banner.conf
 ctl=/opt/luminor/sbc/bin/luminorctl
 
-"$ctl" --json version | grep -q '"version": "0.1.0-cli-v2"'
+version=${LUMINOR_CLI_TEST_VERSION:-0.1.0-cli-v2}
+"$ctl" --json version | grep -Fq "\"version\": \"$version\""
 "$ctl" banner --mode logo --ascii --no-color >"$work/logo"
 grep -q 'SESSION BORDER CONTROLLER' "$work/logo"
 ! grep -q "$(printf '\033')" "$work/logo"
