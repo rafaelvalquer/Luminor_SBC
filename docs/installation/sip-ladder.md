@@ -59,6 +59,16 @@ No modo opt-in o instalador gera a seed uma vez, usa a mesma seed na compilaçã
 
 O instalador prepara o volume sem truncar journals existentes. Na ativação com o volume indisponível, a sinalização valida e carrega um runtime temporário com as assinaturas dos journals indisponíveis desativadas. As chamadas, a emissão HEP autorizada e a sinalização permanecem possíveis. A coleta durável retorna depois de remontar o volume e reiniciar consumidor e sinalização. Preserve a cópia do contrato, os journals e os cursores do spool para recuperação. Os limites da fila protegem o spool e o volume separado protege o filesystem do sistema. O uso contínuo requer alarmes de ocupação e rotação coordenada com verificação do cursor, além da validação de capacidade da release. [Evidências do provisionamento](../development/call-health-intelligence.md#provisionamento-persistente-dos-journals)
 
+## Manutenção coordenada dos journals
+
+O comando abaixo se aplica ao perfil durável provisionado pelo instalador Debian com o lock de gravador habilitado. Execute como root em janela de manutenção do nó. Planeje uma montagem separada para os arquivos selados, com controle de acesso e retenção próprios. No modo durável, o MainPID da unidade é o supervisor flock. Para inspecionar os módulos carregados, use o processo filho OpenSIPS do cgroup.
+
+1. Retire o nó de serviço e drene as chamadas. Pare `luminor-sbc-signaling.service` e deixe `luminor-sbc-cdr-spool.service` recuperar o restante. Confirme replay saudável e filas sem pendências pelas métricas do CDR e do Routing Trace.
+2. Pare `luminor-sbc-cdr-spool.service`. Execute `/usr/lib/luminor/sbc/journal-maintenance rotate cdr` ou `/usr/lib/luminor/sbc/journal-maintenance rotate routing`. Guarde o campo `id` do JSON. Se a rotação for interrompida, repita o mesmo comando na janela com as duas unidades paradas.
+3. Inicie o spool e depois a sinalização. Gere uma observação no fluxo rotacionado. Confirme que o dispositivo e o inode do cursor `.evi-journal-cursor` apontam para o `events.log` ativo. O CDR usa `/var/lib/luminor-cdr-spool` e o Routing Trace usa `/var/lib/luminor-cdr-routing`. Confirme novamente que o replay está saudável e a fila drenou.
+4. Em outra janela com o nó drenado e unidades paradas, execute `/usr/lib/luminor/sbc/journal-maintenance archive cdr ID --archive-root /caminho/da/montagem` ou troque `cdr` por `routing`. Substitua `ID` pelo identificador da rotação. Confira o recibo JSON e o SHA-256 do arquivo `.cdr` ou `.r1`. O comando aceita repetição com o mesmo identificador e destino.
+5. Inicie o spool e a sinalização e confira as métricas e uma chamada de controle. Preserve o recibo junto ao arquivo. A expiração automática do CDR segue pendente.
+
 ## Evidência da primeira entrega
 
 Em OpenSIPS 3.6.10, a comparação independente no loopback registrou 14 mensagens SIP e 13 eventos HEP no failover `503 → 200`, 22 e 20 nas duas chamadas com BYE `481` e 19 e 17 no re-INVITE retransmitido e rejeitado com `488`. As diferenças se limitaram ao `100 Trying` automático das transações ingressantes. RTP, RTCP e a limpeza NG passaram nos cenários aplicáveis. Com o coletor ausente, o failover e o BYE terminaram e o CDR preservou sete marcos.

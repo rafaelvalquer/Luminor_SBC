@@ -6,11 +6,13 @@ import json
 import os
 from pathlib import Path
 import runpy
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
 
-import routing_rotation_recovery as recovery
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "installer"))
+import journal_rotation_recovery as recovery
 
 
 rename = runpy.run_path(str(Path(__file__).with_name("check-routing-live-rotation.py")))["rename"]
@@ -92,6 +94,34 @@ class RoutingRotationRecoveryTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "verify archive"):
                 recovery.archive(journal, cursor, directory, first["id"], rename)
             self.assertTrue(journal.with_suffix(".sealed").exists())
+
+    def test_cdr_archive_keeps_stream_and_is_not_expired_as_routing(self):
+        with tempfile.TemporaryDirectory() as temp:
+            journal = Path(temp, "events")
+            journal.write_bytes(b"cdr record\n")
+            journal.chmod(0o640)
+            directory = Path(temp, "archive")
+            directory.mkdir(mode=0o700)
+            cursor = Path(temp, "cursor")
+            cursor.touch(mode=0o600)
+            rotation = recovery.resume(journal, "writer-1", rename, lambda _: None)
+            rotation_id = rotation["id"]
+            new_dev, new_ino = rotation["successor"]
+            cursor.write_text(json.dumps({"Device": new_dev, "Inode": new_ino, "Offset": 0}))
+            with self.assertRaisesRegex(RuntimeError, "invalid archive payload suffix"):
+                recovery.archive(journal, cursor, directory, rotation_id, rename, payload_suffix=".json")
+            receipt = recovery.archive(journal, cursor, directory, rotation_id, rename, payload_suffix=".cdr")
+            self.assertEqual(receipt["payload_suffix"], ".cdr")
+            payload = directory / f"{rotation_id}.cdr"
+            self.assertEqual(payload.read_bytes(), b"cdr record\n")
+            self.assertEqual(recovery.archive(journal, cursor, directory, rotation_id, rename,
+                                              payload_suffix=".cdr"), receipt)
+            with self.assertRaisesRegex(RuntimeError, "invalid archive receipt"):
+                recovery.archive(journal, cursor, directory, rotation_id, rename)
+            self.assertEqual(recovery.expire(journal, directory, 1, rename,
+                                             now_ns=receipt["archived_at_ns"] + 2_000_000_000), [])
+            self.assertTrue(payload.exists())
+            self.assertFalse((directory / f"{rotation_id}.r1").exists())
 
     def test_missing_archive_after_unlink_preserves_manifest_and_blocks_rotation(self):
         with tempfile.TemporaryDirectory() as temp:

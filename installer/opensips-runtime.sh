@@ -12,6 +12,16 @@ case "$mode" in
     *) echo 'Usage: opensips-runtime.sh --check CONFIG | --prepare CONFIG OUTPUT | --activate CONFIG OUTPUT' >&2; exit 2 ;;
 esac
 
+writer_lock=
+if [[ $mode == --activate && ${LUMINOR_OBSERVABILITY_WRITER_LOCK:-} ]]; then
+    writer_lock=$LUMINOR_OBSERVABILITY_WRITER_LOCK
+    if [[ $writer_lock != /run/lock/luminor-sbc-journal-writer.lock || ! -f $writer_lock || -L $writer_lock ||
+          $(stat -c '%u:%G:%a:%h' -- "$writer_lock") != 0:opensips:640:1 ]]; then
+        echo 'Invalid observability writer lock' >&2
+        exit 69
+    fi
+fi
+
 patched=${LUMINOR_PATCHED_MODULE_DIR:-/usr/lib/luminor/sbc/opensips/modules}
 manifest=${LUMINOR_MODULES_MANIFEST:-}
 if [[ -z $manifest ]]; then
@@ -164,5 +174,11 @@ if [[ $mode != --check ]]; then
     mv -fT -- "$temporary" "$destination"
 fi
 if [[ $mode == --activate ]]; then
+    if [[ $writer_lock ]]; then
+        # OpenSIPS closes inherited descriptors during startup. Keep the
+        # lock in the supervisor until the foreground daemon exits.
+        exec /usr/bin/flock --shared --nonblock --conflict-exit-code 69 --close "$writer_lock" \
+            /usr/sbin/opensips -F -f "$destination"
+    fi
     exec /usr/sbin/opensips -F -f "$destination"
 fi

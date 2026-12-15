@@ -17,7 +17,9 @@ import sys
 import time
 
 from prometheus_ingestion import prom_query
-import routing_rotation_recovery as recovery
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "installer"))
+import journal_rotation_recovery as recovery
 
 
 def descendants(root):

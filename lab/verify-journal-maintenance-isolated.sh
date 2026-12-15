@@ -1,0 +1,140 @@
+#!/usr/bin/env bash
+# Exercise the packaged maintenance CLI in disposable Linux namespaces.
+set -euo pipefail
+umask 077
+[[ $EUID == 0 && $$ == 1 && $(ip -o link show | cut -d: -f2 | xargs) == lo ]]
+[[ -z $(ip route show default) && -z $(ip -6 route show default) ]]
+input=$(realpath -e -- "$1")
+work=$(mktemp -d /var/tmp/luminor-maintenance-probe.XXXXXXXX)
+writer=
+cleanup() {
+    if [[ $writer ]]; then
+        kill -TERM -- "-$writer" 2>/dev/null || true
+        wait "$writer" 2>/dev/null || true
+    fi
+    umount /usr/bin/systemctl /etc/passwd /etc/group /etc/luminor/sbc /run/lock /var/lib "$work/archive" "$work/journals" 2>/dev/null || true
+    rm -rf -- "$work"
+}
+trap cleanup EXIT
+chmod 0755 "$work"
+mkdir "$work"/{archive,journals,config,package,runtime}
+chmod 0755 "$work/config"
+chown opensips:opensips "$work/runtime"
+mount --make-rprivate /
+mount -t tmpfs -o size=4m,mode=0755 tmpfs "$work/journals"
+mount -t tmpfs -o size=4m,mode=0700 tmpfs "$work/archive"
+mount -t tmpfs -o size=4m,mode=0755 tmpfs /var/lib
+mount -t tmpfs -o size=4m,mode=0755 tmpfs /run/lock
+mount --bind "$work/config" /etc/luminor/sbc
+dpkg-deb -x "$input/luminor-sbc-config_0.1.0+rotationlab_all.deb" "$work/package"
+tool=$work/package/usr/lib/luminor/sbc/journal-maintenance
+runtime=$work/package/usr/lib/luminor/sbc/opensips-runtime.sh
+lock=/run/lock/luminor-sbc-journal-writer.lock
+install -m 0640 -o root -g opensips /dev/null "$lock"
+# The real service manager stays outside this PID/network isolation. Model
+# the stopped-unit metadata here; file locks and the daemon are real.
+cat >"$work/systemctl" <<'SH'
+#!/bin/sh
+printf '%s\n' 'LoadState=loaded' 'ActiveState=inactive' 'MainPID=0' 'ControlPID=0' \
+    'KillMode=control-group' 'Environment=LUMINOR_OBSERVABILITY_WRITER_LOCK=/run/lock/luminor-sbc-journal-writer.lock'
+SH
+chmod 0755 "$work/systemctl"
+mount --bind "$work/systemctl" /usr/bin/systemctl
+# Add fixture identities only to this namespace if it has the legacy installer.
+fixture_id=59000
+while getent passwd "$fixture_id" >/dev/null || getent group "$fixture_id" >/dev/null; do
+    ((fixture_id+=1))
+done
+if ! getent group luminor-sbc-evi >/dev/null; then
+    cp /etc/group "$work/group"
+    printf 'luminor-sbc-evi:x:%s:\n' "$fixture_id" >>"$work/group"
+    chmod 0644 "$work/group"
+    mount --bind "$work/group" /etc/group
+fi
+if ! id luminor_cdr_writer >/dev/null 2>&1; then
+    cp /etc/passwd "$work/passwd"
+    printf 'luminor_cdr_writer:x:%s:%s::/nonexistent:/usr/sbin/nologin\n' "$fixture_id" "$(id -g opensips)" >>"$work/passwd"
+    chmod 0644 "$work/passwd"
+    mount --bind "$work/passwd" /etc/passwd
+fi
+for stream in cdr routing; do
+    install -d -m 0750 -o opensips -g luminor-sbc-evi "$work/journals/$stream"
+    install -m 0640 -o opensips -g luminor-sbc-evi /dev/null "$work/journals/$stream/events.log"
+    printf 'fixture %s predecessor\n' "$stream" >"$work/journals/$stream/events.log"
+done
+for state in luminor-cdr-spool luminor-cdr-routing; do
+    install -d -m 0700 -o luminor_cdr_writer "/var/lib/$state"
+done
+cursor() {
+    local path=$1 state=$2
+    local file=/var/lib/$state/.evi-journal-cursor
+    printf '{"Device":%s,"Inode":%s,"Offset":%s}\n' $(stat -c '%d %i %s' -- "$path") >"$file"
+    chown luminor_cdr_writer "$file"
+}
+cursor "$work/journals/cdr/events.log" luminor-cdr-spool
+cursor "$work/journals/routing/events.log" luminor-cdr-routing
+printf 'LUMINOR_OBSERVABILITY_CDR_JOURNAL=%s/cdr/events.log\nLUMINOR_OBSERVABILITY_ROUTING_JOURNAL=%s/routing/events.log\n' \
+    "$work/journals" "$work/journals" >/etc/luminor/sbc/observability-compiler.env
+ip link set lo up
+stock=/usr/lib/x86_64-linux-gnu/opensips/modules
+cat >"$work/config/opensips.cfg" <<CFG
+stderror_enabled=yes
+loadmodule "$stock/proto_bin.so"
+socket=bin:127.0.0.1:15060
+route { exit; }
+CFG
+chmod 0644 "$work/config/opensips.cfg"
+export LUMINOR_OBSERVABILITY_STORAGE=$work/journals LUMINOR_OBSERVABILITY_WRITER_LOCK=$lock
+setsid setpriv --reuid opensips --regid opensips --init-groups \
+    "$runtime" --activate "$work/config/opensips.cfg" "$work/runtime/opensips.cfg" >"$work/writer.log" 2>&1 &
+writer=$!
+for _ in {1..35}; do
+    if ss -Hltn 'sport = :15060' | grep -q '127.0.0.1:15060'; then break; fi
+    sleep .2
+done
+if ! ss -Hltn 'sport = :15060' | grep -q '127.0.0.1:15060'; then cat "$work/writer.log"; exit 1; fi
+if "$tool" rotate cdr >"$work/refusal.log" 2>&1; then exit 1; fi
+grep -q 'Resource temporarily unavailable' "$work/refusal.log"
+kill -TERM -- "-$writer"
+wait "$writer" || true
+writer=
+echo 'PASS writer exclusion with OpenSIPS running under opensips UID'
+for state in luminor-cdr-spool luminor-cdr-routing; do
+    (
+        flock --exclusive --nonblock 8
+        if "$tool" rotate routing >"$work/refusal.log" 2>&1; then exit 1; fi
+        grep -q 'Resource temporarily unavailable' "$work/refusal.log"
+    ) 8<"/var/lib/$state"
+done
+echo 'PASS Routing Trace maintenance excludes both spool state locks'
+
+journal=$work/journals/cdr/events.log
+set +e
+python3 - "$tool" "$journal" <<'PY'
+import pathlib, runpy, sys
+cli = runpy.run_path(sys.argv[1])
+cli["rotation"].resume(pathlib.Path(sys.argv[2]), cli["OFFLINE_WRITER"], cli["rename"], lambda _: None, cut="pending")
+PY
+cut=$?
+set -e
+[[ $cut == 137 && -f "$journal.pending" ]]
+printf 'fixture after writer restart\n' >>"$journal"
+for stream in cdr routing; do
+    journal=$work/journals/$stream/events.log
+    state=luminor-cdr-spool
+    suffix=cdr
+    if [[ $stream == routing ]]; then state=luminor-cdr-routing; suffix=r1; fi
+    digest=$(sha256sum <"$journal")
+    "$tool" rotate "$stream" >"$work/rotation"
+    id=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["id"])' "$work/rotation")
+    if "$tool" archive "$stream" "$id" --archive-root "$work/archive" >"$work/refusal.log" 2>&1; then exit 1; fi
+    grep -q 'checkpoint has not reached the successor' "$work/refusal.log"
+    [[ $(sha256sum <"$journal.sealed") == "$digest" ]]
+    printf 'fixture %s successor\n' "$stream" >"$journal"
+    cursor "$journal" "$state"
+    "$tool" archive "$stream" "$id" --archive-root "$work/archive" >"$work/receipt"
+    "$tool" archive "$stream" "$id" --archive-root "$work/archive" | cmp - "$work/receipt"
+    [[ $(sha256sum <"$work/archive/$stream/$id.$suffix") == "$digest" && ! -e "$journal.sealed" ]]
+    python3 -c 'import json,sys; receipt=json.load(open(sys.argv[2])); print(sys.argv[1], receipt["bytes"], receipt["sha256"])' "$stream" "$work/receipt"
+done
+echo 'PASS interrupted rotation, successor checkpoint, verified archive and idempotence'

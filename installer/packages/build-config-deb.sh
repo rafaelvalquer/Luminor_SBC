@@ -58,6 +58,8 @@ fi
 install -d -m 0755 "$stage/DEBIAN"
 install -Dm0755 "$root/installer/preflight.sh" "$stage/usr/lib/luminor/sbc/preflight.sh"
 install -Dm0755 "$root/installer/opensips-runtime.sh" "$stage/usr/lib/luminor/sbc/opensips-runtime.sh"
+install -Dm0644 "$root/installer/journal_rotation_recovery.py" "$stage/usr/lib/luminor/sbc/journal_rotation_recovery.py"
+install -Dm0755 "$root/installer/journal-maintenance.py" "$stage/usr/lib/luminor/sbc/journal-maintenance"
 compiler="$stage/opt/luminor/sbc/lib/opensips"
 install -Dm0755 "$root/engines/opensips/compile-trunks.py" "$compiler/compile-trunks.py"
 for module in routing_numbers_v2.py routing_plan_v2.py routing_v2_egress_policies.py render_routing_numbers_v2.py simulate_routing_numbers_v2.py; do

@@ -1,4 +1,4 @@
-"""Restartable rotation state for the isolated Routing Trace proof."""
+"""Restartable rotation and archival for Luminor event journals."""
 
 from contextlib import contextmanager
 import fcntl
@@ -182,7 +182,8 @@ def inspect_segment(path, owner, inode=None):
         return info.st_size, hashlib.file_digest(stream, "sha256").hexdigest()
 
 
-def archive(journal, cursor, directory, rotation_id, rename, cut="none"):
+def archive(journal, cursor, directory, rotation_id, rename, cut="none", *, payload_suffix=".r1"):
+    validate_payload_suffix(payload_suffix)
     if not re.fullmatch(r"[0-9a-f]{32}", rotation_id):
         raise RuntimeError("invalid rotation identifier")
     info = directory.lstat()
@@ -192,19 +193,22 @@ def archive(journal, cursor, directory, rotation_id, rename, cut="none"):
         sync_directory(directory.parent)
         tombstone = directory / f"{rotation_id}.expired.json"
         if os.path.lexists(tombstone):
-            validate_receipt(read_manifest(tombstone), rotation_id, require_time=True)
+            validate_receipt(read_manifest(tombstone), rotation_id, require_time=True, payload_suffix=payload_suffix)
             if os.path.lexists(directory / f"{rotation_id}.json"):
                 raise RuntimeError("invalid expiration tombstone")
-            payload = directory / f"{rotation_id}.r1"
+            payload = directory / f"{rotation_id}{payload_suffix}"
             if os.path.lexists(payload):
-                verified_receipt(tombstone, payload, (os.geteuid(), info.st_gid, 0o600), rotation_id)
+                verified_receipt(tombstone, payload, (os.geteuid(), info.st_gid, 0o600), rotation_id,
+                                 payload_suffix=payload_suffix)
             raise RuntimeError("archive retention has expired")
-        return archive_locked(journal, cursor, directory, rotation_id, info.st_gid, rename, cut)
+        return archive_locked(journal, cursor, directory, rotation_id, info.st_gid, rename, cut,
+                              payload_suffix=payload_suffix)
 
 
-def archive_locked(journal, cursor, directory, rotation_id, archive_gid, rename, cut):
+def archive_locked(journal, cursor, directory, rotation_id, archive_gid, rename, cut, *, payload_suffix=".r1"):
+    validate_payload_suffix(payload_suffix)
     manifest_path = sidecar(journal, ".rotation.json")
-    destination = directory / f"{rotation_id}.r1"
+    destination = directory / f"{rotation_id}{payload_suffix}"
     receipt_path = directory / f"{rotation_id}.json"
     archive_owner = os.geteuid(), archive_gid, 0o600
     try:
@@ -212,7 +216,7 @@ def archive_locked(journal, cursor, directory, rotation_id, archive_gid, rename,
     except FileNotFoundError:
         manifest = None
     if manifest is None or manifest["id"] != rotation_id:
-        return verified_receipt(receipt_path, destination, archive_owner, rotation_id)
+        return verified_receipt(receipt_path, destination, archive_owner, rotation_id, payload_suffix=payload_suffix)
     sealed = sidecar(journal, ".sealed")
     active = journal.lstat()
     owner = active.st_uid, active.st_gid
@@ -234,8 +238,17 @@ def archive_locked(journal, cursor, directory, rotation_id, archive_gid, rename,
     sync_directory(cursor.parent)
 
     if files["sealed"] is not None:
+        # A copy or stage from an interrupted attempt already fixes the payload type.
+        other_suffix = ".cdr" if payload_suffix == ".r1" else ".r1"
+        other_payload = directory / f"{rotation_id}{other_suffix}"
+        if os.path.lexists(other_payload) or os.path.lexists(sidecar(other_payload, ".stage")):
+            raise RuntimeError("archive already contains a different payload type")
+        if os.path.lexists(receipt_path):
+            validate_receipt(read_manifest(receipt_path), rotation_id, payload_suffix=payload_suffix)
         size, digest = inspect_segment(sealed, (*owner, 0o640), old_inode)
         facts = {"rotation": manifest, "bytes": size, "sha256": digest}
+        if payload_suffix != ".r1":
+            facts["payload_suffix"] = payload_suffix
         if not os.path.lexists(destination):
             temporary = sidecar(destination, ".stage")
             write_archive_file(temporary, archive_owner, source=sealed, source_inode=old_inode)
@@ -263,7 +276,7 @@ def archive_locked(journal, cursor, directory, rotation_id, archive_gid, rename,
         sync_directory(journal.parent)
         cut_at("archive-unlink", cut)
     else:
-        receipt = verified_receipt(receipt_path, destination, archive_owner, rotation_id)
+        receipt = verified_receipt(receipt_path, destination, archive_owner, rotation_id, payload_suffix=payload_suffix)
         if receipt["rotation"] != manifest:
             raise RuntimeError("archive receipt does not match current rotation")
         sync_directory(directory)
@@ -296,7 +309,10 @@ def expire(journal, directory, max_age_seconds, rename, *, now_ns=None, cut="non
                 continue
             rotation_id = match[1]
             data = directory / f"{rotation_id}.r1"
-            receipt = validate_receipt(read_manifest(path), rotation_id, require_time=bool(match[2]))
+            receipt = read_manifest(path)
+            if receipt.get("payload_suffix") == ".cdr":
+                continue
+            validate_receipt(receipt, rotation_id, require_time=bool(match[2]))
             tombstone = directory / f"{rotation_id}.expired.json"
             if os.path.lexists(tombstone) and os.path.lexists(directory / f"{rotation_id}.json"):
                 raise RuntimeError("active and expired receipts coexist")
@@ -321,19 +337,25 @@ def expire(journal, directory, max_age_seconds, rename, *, now_ns=None, cut="non
     return expired
 
 
-def verified_receipt(receipt_path, destination, owner, rotation_id):
-    receipt = validate_receipt(read_manifest(receipt_path), rotation_id)
+def verified_receipt(receipt_path, destination, owner, rotation_id, *, payload_suffix=".r1"):
+    receipt = validate_receipt(read_manifest(receipt_path), rotation_id, payload_suffix=payload_suffix)
     if inspect_segment(destination, owner) != (receipt["bytes"], receipt["sha256"]):
         raise RuntimeError("cannot verify archive copy and receipt")
     return receipt
 
 
-def validate_receipt(receipt, rotation_id, *, require_time=False):
+def validate_payload_suffix(payload_suffix):
+    if payload_suffix not in (".r1", ".cdr"):
+        raise RuntimeError("invalid archive payload suffix")
+
+
+def validate_receipt(receipt, rotation_id, *, require_time=False, payload_suffix=".r1"):
     rotation = receipt.get("rotation")
     when = receipt.get("archived_at_ns")
     digest = receipt.get("sha256")
     size = receipt.get("bytes")
     if (not isinstance(rotation, dict) or rotation.get("id") != rotation_id
+            or receipt.get("payload_suffix", ".r1") != payload_suffix
             or type(size) is not int or size < 0
             or not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest)
             or ((require_time or "archived_at_ns" in receipt) and (type(when) is not int or when <= 0))):

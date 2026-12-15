@@ -1,5 +1,11 @@
 # Estado do projeto
 
+## Rotação coordenada dos journals da P7
+
+O pacote Debian inclui manutenção para o CDR comercial e o Routing Trace. A Lightsail confirmou exclusão do OpenSIPS ativo e dos dois estados do spool, recuperação de um corte antes da troca, rejeição de arquivo com cursor no predecessor e arquivo idempotente com recibo SHA-256. O Alpha seguiu em HTTP 200 e os snapshots de rede e namespaces conferiram. O ensaio usou registros e cursores de teste dentro do namespace.
+
+A prova da sequência completa com serviços persistentes, avanço real dos dois cursores, PostgreSQL e uma chamada antes e depois da rotação continua pendente. A implantação persistente na Lightsail, expiração operacional e QG7 permanecem em aberto. [Procedimento e evidências](docs/development/call-health-intelligence.md#manutenção-coordenada-dos-journals)
+
 ## Prontidão de observabilidade no deploy da P7
 
 O executor passou a verificar a saúde dos consumidores antes de publicar revisões com observabilidade e a conferir o runtime depois da ativação. Em Debian 13.8 isolado, oito operações provaram os bloqueios por indisponibilidade de CDR, Routing Trace e Ladder, a compensação após falha de ativação e o rollback com telemetria parada. Na Lightsail, o binário candidato passou na regressão de publicação e rollback de revisões legadas. Três chamadas tiveram 200 pacotes PCMA por ponta e zero sessões NG. O Alpha respondeu HTTP 200 após a suíte, e a configuração ativa, as interfaces e as rotas conferiram.

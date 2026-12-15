@@ -84,6 +84,9 @@ if ((durable)); then
 fi
 install -d -m 0755 /etc/tmpfiles.d
 printf '%s\n' 'd /run/luminor-sbc-evi 0750 luminor_cdr_writer luminor-sbc-evi -' >/etc/tmpfiles.d/luminor-sbc-evi.conf
+if ((durable)); then
+    printf '%s\n' 'f /run/lock/luminor-sbc-journal-writer.lock 0640 root opensips -' >>/etc/tmpfiles.d/luminor-sbc-evi.conf
+fi
 chmod 0644 /etc/tmpfiles.d/luminor-sbc-evi.conf
 systemd-tmpfiles --create /etc/tmpfiles.d/luminor-sbc-evi.conf
 pg <<'SQL'
@@ -134,6 +137,8 @@ if ((durable)); then
         cat <<'UNIT'
 ExecStartPre=
 ExecStart=
+KillMode=control-group
+Environment=LUMINOR_OBSERVABILITY_WRITER_LOCK=/run/lock/luminor-sbc-journal-writer.lock
 ExecStart=/usr/lib/luminor/sbc/opensips-runtime.sh --activate /etc/luminor/sbc/opensips.cfg /run/luminor-sbc-signaling/opensips.cfg
 UNIT
     } >>/etc/systemd/system/luminor-sbc-signaling.service.d/integrated.conf

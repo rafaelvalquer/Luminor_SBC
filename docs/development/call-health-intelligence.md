@@ -1027,3 +1027,21 @@ Em 15/12/2026, o clone Debian 13.8 em QEMU sem placa de rede usou a API, o Postg
 Na Lightsail, sob a fila exclusiva, o mesmo executor publicou uma revisão legada, publicou a candidata e restaurou a primeira revisão. As três chamadas confirmaram o destino SIP, 200 pacotes PCMA por ponta e zero sessões NG. Os hashes dos arquivos ativos no host conferiram, as interfaces, endereços e rotas permaneceram iguais, e a suíte removeu o namespace. O HTTP local do Alpha retornou 200. A primeira comparação externa capturou apenas a contagem decrescente do DHCP. A repetição comparou os snapshots excluindo somente esses contadores e passou. No QEMU, os ensaios iniciais corrigiram a montagem do clone, o grant CONNECT da credencial de teste e o comando da injeção em `/run`.
 
 Passaram a revisão independente, `go vet ./...` e `go test -race -count=1 ./...` no Linux offline. As evidências ficam em `.worktrees/p7-deploy-observability/`. SHA-256 do resumo QEMU `962e0284e8c47e2b9b4cb7713693ef82f59247f83dd4c44c1eb7211d63f5d7e0`. SHA-256 da prova Lightsail `43413aaff9cb056c31c69c58b74e839b185f5636c0b02f18086a9ba97dbf1dce`. Falta validar os perfis declarados na implantação persistente da Lightsail, a recuperação explícita P7 pelo comando de emergência em uma nova prova e a capacidade QG7 dos perfis completos.
+
+## Manutenção coordenada dos journals
+
+O pacote de configuração oferece `journal-maintenance` para o CDR comercial e o Routing Trace. O comando usa os caminhos provisionados pelo instalador, trava a publicação local, exclui o gravador por lock e trava ambos os estados do spool na ordem CDR e Routing. A fila e o cursor exigidos são os do fluxo escolhido. No modo durável, um supervisor `flock` é o MainPID de sinalização. A OpenSIPS permanece no mesmo cgroup e seu fechamento de descritores durante o arranque não libera o lock do supervisor.
+
+A troca usa `RENAME_EXCHANGE`. O manifesto permite retomar após corte entre preparação e selagem. Para retomar um predecessor que recebeu dados depois do corte, exige-se que o cursor ainda identifique esse inode e represente um prefixo dentro do arquivo. O replay drena o restante após a selagem. O arquivo só é liberado depois de o cursor apontar para o sucessor e a fila estar drenada. A cópia, seus metadados e o recibo SHA-256 são sincronizados em outra montagem antes da remoção do selado.
+
+A prova de 15/12/2026 usou o lote `~/luminor-lab/packages/p7-journal-maintenance.lVblfm6a`. O OpenSIPS 3.6.10 executou sob o UID `opensips` em namespace com apenas loopback e sem rota padrão. O candidato recusou o gravador ativo e cada diretório do spool ocupado. O teste interrompeu o CDR depois de publicar `.pending`, acrescentou dados de controle ao predecessor e retomou a operação. Recusou arquivo antes de o cursor apontar para o sucessor. Os dois arquivos passaram na reexecução idempotente. Os snapshots de interfaces, rotas, listeners selecionados e namespaces antes e depois foram iguais. O Alpha respondeu HTTP 200.
+
+| Evidência | SHA-256 |
+| --- | --- |
+| Pacote Debian candidato | `3a93da1247299ab1b391ef1a017bf06520093622be4ac9bcbebc3b87eefa0324` |
+| Resultado do ensaio | `23418ed8a03c345f5c386e7d6340fe72ff58cb41e6e71df6a8956ebeea976c28` |
+| Snapshot antes e depois | `f93ede2c015fbbebbd91633d088c0eb2c5e6fb9c898fedf09a643f17fb91ff52` |
+| CDR, 53 bytes | `9c1398fbc9d3682724bbac6a905e9e9635124f8ac3832278e72a9dd5f9ede4c8` |
+| Routing Trace, 28 bytes | `1fe3d5675fb89e076f45f9758994280e32976498e7077b0e9f73fc20621045a1` |
+
+A revisão independente identificou a corrida de reinício do spool e o predecessor ampliado entre a preparação e a retomada. O ensaio local mostrou que a OpenSIPS fecha o descritor herdado. A correção mantém o lock no supervisor, e a prova na Lightsail validou a exclusão. A sintaxe Bash e 78 regressões Python passaram em Debian offline. A cobertura se aplica a QG1, QG2, QG4, QG5, QG6, QG8, QG9 e QG10 do utilitário e do pacote. O ensaio usou dados de teste, cursores controlados e um estado systemd simulado dentro do namespace. A sequência instalada com systemd, spool real, PostgreSQL e chamadas com áudio segue pendente para QG3 e integração operacional. O QG7 de carga sustentada permanece aberto. [Procedimento](../installation/sip-ladder.md#manutenção-coordenada-dos-journals)
