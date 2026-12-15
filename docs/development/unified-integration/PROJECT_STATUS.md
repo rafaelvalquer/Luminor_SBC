@@ -27,3 +27,7 @@ A [matriz de integração](INTEGRATION_MATRIX.md) registra os quatro commits, ba
 A referência inicial de comparação permanece `dd1216c`. O primeiro avanço sincronizado do Core, `df038dc81980c3d9f01af19e4453e2ebb5a46ba8`, registrou somente evidências. O segundo trouxe alterações em CDR e manutenção, sem interseção com os arquivos das duas frentes. O candidato recompila o spool e o pacote de configuração. A [instalação](INSTALLATION_GUIDE.md) e o [rollback](ROLLBACK_PLAN.md) descrevem os fluxos de operação e retorno.
 
 A publicação usa o [PR #1 em rascunho](https://github.com/rafaelvalquer/Luminor_SBC/pull/1). O [candidato](RELEASE_CANDIDATE.md) identifica o commit compilado e o tar verificado. A resolução dos gates de bancada e a aprovação explícita do responsável condicionam a integração definitiva.
+
+## Continuação da homologação
+
+Em 15/12/2026, o inventário confirmou campanhas da frente principal ativas no host Docker. A bancada de referência e o gerador externo da integração aguardam reserva. O roteiro identifica a configuração exigida, a ordem dos blocos, os controles de isolamento, a coleta e a drenagem ao final do soak. O PR permanece em rascunho. [Procedimento de bancada](PERFORMANCE_REPORT.md#execução-na-bancada-reservada)

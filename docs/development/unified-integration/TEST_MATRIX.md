@@ -38,7 +38,7 @@
 | I5-RECUPERAÇÃO | Mesmo SHA, PostgreSQL 17.12 com dados sintéticos | PASS. Dump restaurado em banco descartável separado e contagens conferidas. `restore --check` validou nove arquivos e recusou uma revisão divergente. A restauração completa em host limpo mantém caso próprio. |
 | I7-ROLLBACK CLI | CLI integrada de `538e692` e CLI da baseline `dd1216c`, recompiladas em Linux amd64 | PASS na troca atômica e reversível do link operacional. A versão legada foi verificada no caminho público e a versão candidata retornou com o hash esperado. |
 | I5-MATRIZ OPERACIONAL | Composição instalada | PENDENTE para as combinações de transporte, codec, failover e observabilidade fora dos recortes aprovados, incluindo Opus e recuperação integral em outra VM limpa. |
-| I6-CAPACIDADE E 72 H | Bancada dedicada | BLOCKED. Requer o ambiente e a matriz comparativa do [relatório](PERFORMANCE_REPORT.md). |
+| I6-CAPACIDADE E 72 H | Bancada dedicada | BLOCKED no inventário de 15/12/2026. Requer dois hosts reservados, SBC de referência e gerador externo, além de volume separado para o CDR v2 persistente. A frente principal mantém sua campanha em execução no host Docker. [Procedimento e metas](PERFORMANCE_REPORT.md#execução-na-bancada-reservada) |
 | I7-PERSISTÊNCIA NA LIGHTSAIL | Inventário publicado pelo Core em `2776c1b` | BLOCKED até provisionar volume separado para o perfil persistente. [Inventário](../call-health-intelligence.md#pré-requisito-do-perfil-persistente-na-lightsail) |
 | I7-QG6-CATÁLOGO | `e27017579380bcde4eabfe8790934c2808964176`, Go 1.26.12 | PASS no catálogo consultado por `govulncheck@v1.10.0 -test ./...`. Zero ocorrências. |
 | I7-NPM | Lockfile compartilhado, Windows, catálogo npm | PASS. `npm audit --audit-level=high` retornou zero ocorrências. |
@@ -46,6 +46,7 @@
 | I9-CI REEMPACOTAMENTO | `b8dec367ac4168125e018ece0685319884ded442`, PR #1 | PASS. [Quality First 567](https://github.com/rafaelvalquer/Luminor_SBC/actions/runs/49523366042) |
 | I9-CI CDR V2 | `538e692ca2fa54d3c04c9fd7b67218b51d1786bd`, PR #1 | PASS. [Quality First 571](https://github.com/rafaelvalquer/Luminor_SBC/actions/runs/49525439548) |
 | I9-CI VERIFICADORES | `296d6ef6d6e9abf4d0a65118e17ef9edc0cc80e9`, PR #1 | PASS. [Quality First 576](https://github.com/rafaelvalquer/Luminor_SBC/actions/runs/49527221562) |
+| I9-CI RECONCILIAÇÃO | `85d9d547d2abf277e5559dc78b99f738ff2fdec1`, PR #1 | PASS, incluindo `govulncheck`. A execução local de `npm audit --audit-level=high --json` retornou zero ocorrências. [Quality First 580](https://github.com/rafaelvalquer/Luminor_SBC/actions/runs/49529369202) |
 
 O aceite anterior da CLI sobre `f4639a0` e a revalidação do Console 2.0 sobre as composições de sua frente são evidências históricas. [CLI](../cli-v2/TEST_MATRIX.md) · [Console](../console-v2/TEST_MATRIX.md)
 
@@ -56,7 +57,7 @@ O aceite anterior da CLI sobre `f4639a0` e a revalidação do Console 2.0 sobre 
 | QG3 SIP/SDP/RTP | PASS nos recortes verificados, incluindo a repetição de RC.2 com quotas. A matriz restante de telefonia exige prova separada. |
 | QG4 Memória | N/A para alteração nativa das engines. A integração não alterou fontes de OpenSIPS ou RTPengine. |
 | QG5 Concorrência | PASS para a suíte Go com race. As contrapartidas de telefonia e replay operacional permanecem na matriz. |
-| QG6 Segurança | BLOCKED para fechamento até o catálogo corrente do PR e a cobertura defensiva restante. |
+| QG6 Segurança | BLOCKED para fechamento das combinações operacionais defensivas pendentes. Catálogos Go e npm revalidados no checkpoint `85d9d547`. |
 | QG7 Desempenho | BLOCKED para capacidade e estabilidade. |
 | QG8 Regressões | PASS nos recortes listados. Testes de bancada e combinações dependentes da instalação continuam identificados. |
 | QG9 Manutenção | PASS para a revisão do empacotamento. Lockfile compartilhado, mecanismos do Core reaproveitados e proteções dos builds distintas conforme o uso. |
