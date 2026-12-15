@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Correlação de mídia por tentativa na P7
+
+No failover real 503 → 200, o RTPengine reutilizou o identificador NG, com dois ciclos de mídia. O primeiro delete registrou zero pacotes. A tentativa atendida confirmou oito pacotes PCMA e um RTCP por perna. Os contadores do delete e do query conferiram com a captura e o CDR de outra chamada foi rejeitado. A etapa valida a correlação no laboratório. A coleta persistente e a apresentação por tentativa no Call Intelligence seguem pendentes. [Prova e evidências](docs/development/call-health-intelligence.md#correlação-de-mídia-com-o-failover)
+
 ## Incidentes do nó na linha do tempo da P7
 
 A linha do tempo exibe horários do histórico de saúde que coincidem com janelas observadas da chamada. A API validada com PostgreSQL e Node Agent reais retornou dois pontos dentro dos limites, manteve uma coincidência apenas por intervalo no painel e excluiu um incidente cuja lacuna atravessava a chamada. O ensaio usou uma chamada SIP real e um histórico de saúde controlado. O console identifica a relação como temporal e a severidade como atributo do incidente. [Contrato e evidências](docs/development/call-health-intelligence.md#incidentes-do-nó-na-linha-do-tempo)

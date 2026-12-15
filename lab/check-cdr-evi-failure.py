@@ -1,6 +1,7 @@
 """Drive a rejected or retried CDR dialog using the existing SIP fixture."""
 from contextlib import ExitStack
 import json
+import os
 import runpy
 from pathlib import Path
 import sys
@@ -10,6 +11,9 @@ sip = runpy.run_path(str(Path(__file__).with_name("check-p2-deferred-reinvite-si
 leg = sip["Leg"]
 expect = sip["expect"]
 scenario = sys.argv[1]
+sample_media = os.getenv("LUMINOR_FAILOVER_MEDIA") == "1"
+if sample_media and scenario != "failover":
+    raise ValueError("media sampling requires the failover fixture")
 
 if scenario == "bye-481":
     for index in (0, 1):
@@ -30,7 +34,8 @@ if scenario == "bye-481":
     sys.exit(0)
 
 with ExitStack() as stack:
-    caller, primary = [leg(stack, side) for side in range(2)]
+    call = sip["Call"](stack)
+    caller, primary = call.legs
     seq, branch = caller.send_request("INVITE", body=caller.sdp("sendrecv"))
     first = sip["forwarded_invite"](caller, primary)
     if scenario == "timeout-cancel":
@@ -91,8 +96,19 @@ with ExitStack() as stack:
         caller.uri = sip["contact"](answer.fields)
         caller.send_request("ACK", cseq=seq)
         expect(alternate.sip, "ACK", cseq=second.fields["cseq"].replace("INVITE", "ACK"))
+        if sample_media:
+            caller.relay_port = sip["validate_sdp"](answer.body, "sendrecv")
+            alternate.relay_port = sip["validate_sdp"](second.body, "sendrecv")
+            call.session_ids = sip["request"]("list")["calls"]
+            assert len(call.session_ids) == 1
+            call.legs = [caller, alternate]
+            call.sample("failover-media")
+            assert call.received["failover-media"] == [sip["WIDTH"]] * 2
+            sip["request"]("query", call.session_ids[0])
         bye_seq, _ = caller.send_request("BYE")
         bye = expect(alternate.sip, "BYE", call_id=alternate.call_id)
         alternate.send_reply(bye, "200 OK")
         expect(caller.sip, "SIP/2.0", cseq=f"{bye_seq} BYE", status=200)
+        if sample_media:
+            sip["wait_empty_media"]()
         print(json.dumps({"primary": "silent" if timeout else 503, "alternate": 200, "bye": 200}))

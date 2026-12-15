@@ -946,6 +946,25 @@ O filtro classifica respostas SIP 5xx e 6xx como erro, 4xx como aviso e usa avis
 
 Atividade A de engenharia convencional na camada administrativa. A revisão independente verificou identidade, autorização, ordem, falha parcial e filtros. A build Vite com TypeScript e a suíte Playwright com Management API simulada aprovaram 16 testes no perfil padrão e 32 com VITE_ROUTING_V2=1 e VITE_ROUTING_V2_DEPLOY=1, em Windows com Node 22.17. A regressão verificou o 503 do Routing Trace, a troca de página, o aviso de interrupção, o failover 503 → 200 e o reaproveitamento da resposta. O ensaio SIP Ladder com API e PostgreSQL reais ficou fora do recorte local. A linha do tempo ainda depende de eventos nativos de mídia, quotas, transcoding e sistema para cobrir essas categorias.
 
+### Correlação de mídia com o failover
+
+O teste de engenharia convencional A usou OpenSIPS 3.6.10 e RTPengine 12.5.1.31 em userspace, em Debian 13 com loopback privado e sem rota padrão. O verificador comparou a chave de chamada dos journals, o digest SIP de ingresso, os três Call-IDs do SIP no PCAP e a sequência NG com cookies pareados pela porta de origem. Os sete marcos CDR conservaram as tentativas 1 e 2, e o Routing Trace indicou os dois próximos saltos. A associação temporal foi verificada no cenário isolado, com uma única chamada.
+
+A tentativa primária recebeu SIP 503. Seu delete retornou zero pacotes RTP e RTCP. A nova oferta reutilizou o mesmo Call-ID NG, com a branch br2 observada tanto na oferta quanto na resposta da tentativa 2. A captura registrou a troca de portas do relay entre as ofertas. O teste observou também o mesmo Call-ID NG em duas execuções com gerações CDR diferentes. O identificador do relay exige vínculo explícito com nó, geração, chamada lógica e tentativa para a instrumentação persistente.
+
+Antes do BYE, o query registrou 16 pacotes RTP e dois RTCP. O delete final devolveu os mesmos totais, depois da resposta SIP 200 ao BYE neste ensaio. As pernas de entrada e do alternativo receberam, cada uma, oito pacotes PCMA e um pacote RTCP. A sonda verificou o payload, o SSRC e a sequência nos receptores. No PCAP, os pacotes e os bytes conferiram nas entradas e saídas do relay, com 1.376 bytes RTP e oito bytes RTCP por perna. A captura registrou zero descartes e a engine encerrou com zero sessões residuais. A prova usa pacotes sintéticos e confirma contadores e encaminhamento no recorte testado. A interface NG admite estatísticas na resposta ao delete. [Protocolo NG do RTPengine 12.5](https://github.com/sipwise/rtpengine/blob/mr12.5/docs/ng_control_protocol.md#delete-message)
+
+O controle negativo usou o CDR íntegro de outra chamada real e foi rejeitado pelo digest do INVITE. O runner SIP original passou sem a amostra opcional. Passaram 90 testes Python do laboratório. A revisão independente conferiu a associação pelo contexto da chamada isolada, a branch observada, a orientação por endpoint e os cuidados com locks. A coleta persistente precisa preservar a associação nativa da tentativa e consumir a resposta NG já emitida sem adicionar operações de I/O aos locks da sinalização. Permanecem pendentes a persistência, o console de mídia, perda, jitter e métricas baseadas em RTCP e os controles com chamadas concorrentes.
+
+A fixture usa LUMINOR_FAILOVER_MEDIA=1 com LUMINOR_LADDER_DECLARED_PROFILE=1 no runner verify-sip-ladder-native.sh. Capture no loopback isolado as portas UDP SIP, NG e a faixa RTP. Use LUMINOR_LADDER_JOURNAL_COPY_DIR para preservar os journals em um diretório do contêiner sob /run. O verificador check-p7-media-call-correlation.py recebe o PCAP, o journal CDR e o journal de roteamento. O lançador e os artefatos do teste estão no diretório abaixo.
+
+| Evidência local em .worktrees/p7-media-verified-20261215-104256/ | SHA-256 |
+| --- | --- |
+| call.pcap | 26c29c48462009b2df0ef91b47bd23eb48a890ba934992e2e10d11aae50e51e5 |
+| correlation.json | 55562e19bd768fe24b8030b8eddc39a7432d04d66e1ec076b8ee0f6d0229959e |
+| wire.log | e035602f703c3f8a47696d0d1fb87ba86ec0c11d29676260863a0295a9ed4bbc |
+| negative.log | 08fef9c438bfc8825c4af5e355a3499f541dedf1df7d1ad86e8f7bfe3950f4d0 |
+
 ### Incidentes do nó na linha do tempo
 
 A consulta de coincidências mantém os escopos siptrace:read e system:read. Cada coincidência inclui observed_points_us, com pontos ordenados e únicos em microssegundos. A API usa o início, a última ocorrência e as extremidades dos trechos observados quando o ponto pertence a uma janela e unidade elegíveis. Uma coincidência sustentada apenas por intervalo conserva as fases no painel e devolve uma lista vazia de pontos. A API preserva a distinção entre o componente de sinalização associado ao CDR e a engine de mídia do nó.
