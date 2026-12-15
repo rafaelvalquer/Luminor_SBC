@@ -29,7 +29,7 @@ func TestMetricsEndpointLifecycle(t *testing.T) {
 	})
 
 	path := filepath.Join(filepath.Dir(admission), "metrics.sock")
-	server, listener, err := supervisor.metricsEndpoint(path, false)
+	server, listener, err := supervisor.metricsEndpoint(path, false, EVIConfig{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -37,18 +37,18 @@ func TestMetricsEndpointLifecycle(t *testing.T) {
 	if info, err := os.Lstat(path); err != nil || info.Mode() != os.ModeSocket|0600 {
 		t.Fatalf("expected private socket, got %v, %v", info, err)
 	}
-	if _, _, err := supervisor.metricsEndpoint(path, false); err == nil {
+	if _, _, err := supervisor.metricsEndpoint(path, false, EVIConfig{}); err == nil {
 		t.Fatal("duplicate bind succeeded")
 	}
 	publicDir := filepath.Join(filepath.Dir(admission), "public")
 	if err := os.Mkdir(publicDir, 0755); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := supervisor.metricsEndpoint(filepath.Join(publicDir, "metrics.sock"), false); err == nil {
+	if _, _, err := supervisor.metricsEndpoint(filepath.Join(publicDir, "metrics.sock"), false, EVIConfig{}); err == nil {
 		t.Fatal("bind with a public parent succeeded")
 	}
 
-	if _, _, err := supervisor.metricsEndpoint(publicDir+"/../other.sock", false); !errors.Is(err, ErrInvalid) {
+	if _, _, err := supervisor.metricsEndpoint(publicDir+"/../other.sock", false, EVIConfig{}); !errors.Is(err, ErrInvalid) {
 		t.Fatalf("expected rejection of noncanonical path, got %v", err)
 	}
 
@@ -87,6 +87,7 @@ func TestMetricsEndpointLifecycle(t *testing.T) {
 	}
 	request(http.MethodPost, "/metrics", http.StatusMethodNotAllowed)
 	request(http.MethodGet, "/unknown", http.StatusNotFound)
+	request(http.MethodGet, journalFrameCapabilityRoute, http.StatusServiceUnavailable)
 	headers, before := request(http.MethodGet, "/metrics", http.StatusOK)
 	if headers.Get("Content-Type") != "text/plain; version=0.0.4; charset=utf-8" ||
 		headers.Get("Cache-Control") != "no-store" ||

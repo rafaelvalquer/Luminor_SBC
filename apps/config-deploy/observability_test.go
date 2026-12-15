@@ -204,3 +204,48 @@ func TestRuntimeVerifiesLadderEmission(t *testing.T) {
 		}
 	}
 }
+
+func TestDeclaredCDRFrameRequiresMatchingArtifact(t *testing.T) {
+	const v2 = `{"observability":{"level":"essential","cdr_journal_format":"v2"}}`
+	const v1 = `{"observability":{"level":"essential","cdr_journal_format":"v1"}}`
+	legacy := testCdrSubscription + "\n"
+	framed := cdrFrameRequirement + "\n" + legacy + "    " + cdrFrameEmitter + "\n"
+	for _, fixture := range []struct {
+		name    string
+		profile string
+		config  string
+		ok      bool
+	}{
+		{"v1 default", `{"observability":{"level":"essential"}}`, legacy, true},
+		{"v1 explicit", v1, legacy, true},
+		{"v2 declared", v2, framed, true},
+		{"v2 without marker", v2, legacy + cdrFrameEmitter + "\n", false},
+		{"v2 without emitter", v2, cdrFrameRequirement + "\n" + legacy, false},
+		{"v2 duplicate capability", v2, cdrFrameRequirement + "\n" + framed, false},
+		{"v2 missing subscription", v2, cdrFrameRequirement + "\n" + cdrFrameEmitter, false},
+		{"undeclared framed artifact", `{}`, framed, false},
+		{"v1 has framed artifact", v1, framed, false},
+		{"future version", `{"observability":{"level":"essential","cdr_journal_format":"v3"}}`, legacy, false},
+		{"null version", `{"observability":{"level":"essential","cdr_journal_format":null}}`, legacy, false},
+	} {
+		t.Run(fixture.name, func(t *testing.T) {
+			policy, err := observabilityRequirements([]byte(fixture.profile), fixture.config)
+			if (err == nil) != fixture.ok {
+				t.Fatalf("observabilityRequirements = %+v, %v", policy, err)
+			}
+			if fixture.ok && policy.framedCDR != (fixture.profile == v2) {
+				t.Fatalf("unexpected writer format: %+v", policy)
+			}
+		})
+	}
+	policy, err := observabilityRequirements([]byte(v2), framed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := policy.runtimeReady([]byte(framed)); err != nil {
+		t.Fatal(err)
+	}
+	if err := policy.runtimeReady([]byte(legacy)); err == nil {
+		t.Fatal("runtime without framed emitter passed a v2 readiness check")
+	}
+}

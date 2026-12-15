@@ -563,6 +563,26 @@ Na Lightsail, `~/luminor-lab/packages/p7-cdr-frame.HtoDhQTQ` confirmou recusa da
 
 Passaram o Go Race Detector, `go vet`, 79 regressões Python e a revisão independente. Os testes Go cobrem cortes em todos os bytes, falha no transporte do LF, limite exato da janela, prefixo não confirmado e falha depois de persistir apenas parte do lote. Os roteiros e resumos locais ficam em `.worktrees/p7-journal-maintenance/`. A falha durante a primeira tentativa QEMU ocorreu porque a duplicata ainda ocupava a fila na hora da rotação. A repetição aguardou a drenagem real do spool. O compilador continua emitindo o formato legado. Ativação opt-in, ENOSPC nativo do gravador v2 e QG7 permanecem pendentes.
 
+#### Emissão CDR v2 com ativação guardada
+
+A chave opcional `observability.cdr_journal_format` aceita `v1` e `v2`. O compilador mantém o artefato idêntico com o valor omitido ou `v1`, e modifica apenas o evento de journal CDR em v2. O executor confere a correspondência da revisão com o artefato, o estado de replay e a capacidade do spool em execução para o inode ativo. O boot faz tentativas em uma janela curta. Com spool ausente, antigo, divergente ou cauda incompatível, o OpenSIPS mantém SIP e entrega EVI e suspende a assinatura CDR em disco nesse arranque. [Decisão de arquitetura](docs/architecture/cdr-journal-v2.md)
+
+Em Debian 13 sob QEMU sem NIC, a API persistiu os perfis e o Node Agent validou os artefatos pelo OpenSIPS. O executor aplicou v1, recusou v2 com spool antigo sem trocar o arquivo ou reiniciar a unidade, publicou v2 com o leitor atualizado e voltou a v1 por rollback. Com v2 ativo e o spool parado, o volume temporário encheu e o `event_flatstore` gravou um fragmento de 64 bytes após o offset 4.032. Após liberar o volume, outra chamada produziu cinco frames íntegros. O spool retomou sem intervenção no cursor e registrou a lacuna real. Cinco chamadas tiveram 200 pacotes PCMA por ponta, sem duplicatas ou perdas, e zero sessões RTPengine residuais. O banco acumulou quatro sessões e vinte marcos. A chamada durante ENOSPC e com o spool parado permaneceu sem CDR íntegro para importar.
+
+O lote `~/luminor-lab/packages/p7-cdr-writer.RdwPJgvI` conferiu a configuração de boot degradado e a partida com o socket do spool atrasado, em namespaces descartáveis da Lightsail. O listener de controle permaneceu no loopback do ensaio, os snapshots de firewall, interfaces, rotas, listeners e namespaces coincidiram e o Alpha respondeu HTTP 200. A regressão Linux executou `go vet ./...`, `go test -race -count=1 ./...` e 81 testes Python. A revisão independente cobriu boot concorrente, cauda incompatível, autorização, rollback e compatibilidade histórica. Quatro artefatos de `09135c3` conferiram byte a byte, incluindo Standard com SIP Ladder.
+
+| Artefato | SHA-256 |
+| --- | --- |
+| Pacote de configuração | `9214245cf52b757f9129fcd2f543148f565382034475dfe44b46676e7614d078` |
+| Binário do spool | `24ea686c032cb1b531e3b7f292632788c6cf924f55444ff7666d4fa46fc91b4e` |
+| Executor de revisões | `0f4dd0da1105c3ff9120b743832b12b08b141d2743ef3cfbb5e77aaf1c6f2b00` |
+| Console serial QEMU | `dab6c42b565544a385c214a6057c56acaefbfb8b8e790a14b95060150514aad1` |
+| Artefato v2 da revisão publicada no QEMU | `db2b3d1655ed895beffef83f0ac40bd798f9d6abe2444ee574acf0fe372631a0` |
+| Resumo Lightsail | `809256c61083ec8fe107ad870866d51b83579b88bd628a30907e943a705eae33` |
+| Snapshots Lightsail antes e depois | `ad77ca1ea161e8adfe05d3adec728040c6563ef2be6e472be9c5eb11c3328447` |
+
+A regressão funcional cobre QG1–QG6 e QG8–QG10 no recorte da emissão opt-in. A campanha QG7, a implantação persistente do perfil v2 e a homologação da P7 seguem abertas. Evidências locais em `.worktrees/p7-journal-maintenance/`.
+
 ## Adaptive Media Engine
 
 | Fase | Incremento |

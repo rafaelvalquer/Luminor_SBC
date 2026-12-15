@@ -14,9 +14,10 @@ import (
 )
 
 const (
-	cdrFrameStart  = "@LUMINOR-CDR/2@|"
-	cdrFrameEnd    = "|@END!"
-	cdrFrameWindow = 4 * (len(cdrFrameStart) + sha256.Size*2 + 1 + maxEVIDatagram + len(cdrFrameEnd) + 1)
+	cdrFrameStart    = "@LUMINOR-CDR/2@|"
+	cdrFrameEnd      = "|@END!"
+	cdrFrameMaxBytes = len(cdrFrameStart) + sha256.Size*2 + 1 + maxEVIDatagram + len(cdrFrameEnd) + 1
+	cdrFrameWindow   = 4 * cdrFrameMaxBytes
 )
 
 type journalFrameAudit struct {

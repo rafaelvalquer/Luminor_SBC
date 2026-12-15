@@ -12,12 +12,27 @@ import (
 	"strconv"
 	"strings"
 	"syscall"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/rafaelvalquer/Luminor_SBC/internal/cdrspool"
 )
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == "verify-active-journal-v2" {
+		if len(os.Args) != 3 {
+			slog.Error("CDR journal capability requires one absolute journal path")
+			os.Exit(2)
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+		err := cdrspool.VerifyActiveJournalFrame(ctx, "/run/luminor-cdr-metrics/metrics.sock", os.Args[2])
+		cancel()
+		if err != nil {
+			slog.Error("running CDR spool has not confirmed frame v2 on this journal")
+			os.Exit(1)
+		}
+		return
+	}
 	if len(os.Args) > 1 && os.Args[1] == "verify-journal-recovery" {
 		if err := verifyJournalRecovery(os.Args[2:]); err != nil {
 			slog.Error("CDR journal recovery preflight failed")

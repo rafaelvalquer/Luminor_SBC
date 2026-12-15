@@ -12,6 +12,8 @@ case "$mode" in
     *) echo 'Usage: opensips-runtime.sh --check CONFIG | --prepare CONFIG OUTPUT | --activate CONFIG OUTPUT' >&2; exit 2 ;;
 esac
 
+cdr_format=v1
+if grep -Fqx '# luminor-requires: cdr-journal-frame-v2' -- "$config"; then cdr_format=v2; fi
 writer_lock=
 if [[ $mode == --activate && ${LUMINOR_OBSERVABILITY_WRITER_LOCK:-} ]]; then
     writer_lock=$LUMINOR_OBSERVABILITY_WRITER_LOCK
@@ -84,7 +86,7 @@ write_artifact() {
 
     # Keep the guard and OpenSIPS in the same mount namespace. A missing
     # mount can expose identically named directories on the root device.
-    local storage=${LUMINOR_OBSERVABILITY_STORAGE:-} mount_device= drop_cdr=1 drop_routing=1
+    local storage=${LUMINOR_OBSERVABILITY_STORAGE:-} mount_device= drop_cdr=1 drop_routing=1 cdr_file
     [[ $storage =~ ^(/[A-Za-z0-9_.-]+)+$ ]] || {
         echo 'Observability activation requires a configured local journal mount' >&2
         return 69
@@ -92,22 +94,56 @@ write_artifact() {
     if mountpoint -q -- "$storage" && [[ $(realpath -e -- "$storage" 2>/dev/null) == "$storage" ]] &&
        mount_device=$(stat -c %d -- "$storage" 2>/dev/null) &&
        [[ $mount_device != "$(stat -c %d /)" && $mount_device != "$(stat -c %d /var/lib)" ]]; then
-        if journal_is_usable "$storage/cdr/events.log" "$mount_device"; then drop_cdr=0; fi
+        cdr_file=$storage/cdr/events.log
+        if journal_is_usable "$cdr_file" "$mount_device"; then
+            if [[ $cdr_format == v1 ]]; then
+                if legacy_journal_boundary "$cdr_file"; then
+                    drop_cdr=0
+                else
+                    echo 'CDR journal tail requires recovery or rotation before the legacy writer can append' >&2
+                fi
+            elif [[ $writer_lock ]] &&
+                grep -Fqx "    subscribe_event(\"E_LUMINOR_CDR_JOURNAL\", \"flatstore:$cdr_file\");" -- "$config" &&
+                wait_for_framed_reader "$cdr_file"; then
+                drop_cdr=0
+            else
+                echo 'CDR v2 writer could not confirm reader capability, journal identity or an append boundary' >&2
+            fi
+        fi
         if journal_is_usable "$storage/routing/events.log" "$mount_device"; then drop_routing=0; fi
     fi
     if (( ! drop_cdr && ! drop_routing )); then
         cat -- "$config"
         return
     fi
-    LC_ALL=C awk -v storage="$storage" -v drop_cdr="$drop_cdr" -v drop_routing="$drop_routing" '
+    LC_ALL=C awk -v storage="$storage" -v drop_cdr="$drop_cdr" -v drop_routing="$drop_routing" -v cdr_format="$cdr_format" '
         BEGIN {
             cdr = "    subscribe_event(\"E_LUMINOR_CDR_JOURNAL\", \"flatstore:" storage "/cdr/events.log\");"
             routing = "    subscribe_event(\"E_LUMINOR_ROUTING_ATTEMPT\", \"flatstore:" storage "/routing/events.log\");"
         }
-        (drop_cdr && $0 == cdr) || (drop_routing && $0 == routing) { suppressed=1; next }
+        (drop_cdr && ($0 == cdr || (cdr_format == "v2" &&
+            $0 ~ /^[[:space:]]*subscribe_event\("E_LUMINOR_CDR_JOURNAL",/))) ||
+            (drop_routing && $0 == routing) { suppressed=1; next }
         { print }
-        END { if (suppressed) print "Journal storage unavailable; affected subscriptions disabled for this start" > "/dev/stderr" }
+        END { if (suppressed) print "Affected journal subscriptions disabled for this start" > "/dev/stderr" }
     ' "$config"
+}
+
+legacy_journal_boundary() {
+    [[ ! -s $1 || $(tail -c 1 -- "$1" | od -An -tx1 | tr -d '[:space:]') == 0a ]]
+}
+
+wait_for_framed_reader() {
+    local deadline=$((SECONDS + 4))
+    # Type=exec orders process startup but does not wait for the Unix
+    # socket. Bound elapsed wait even when connect fails immediately.
+    while ((SECONDS < deadline)); do
+        if /opt/luminor/sbc/bin/luminor-cdr-spool verify-active-journal-v2 "$1" 2>/dev/null; then
+            return 0
+        fi
+        if ((SECONDS < deadline)); then sleep .2; fi
+    done
+    return 1
 }
 
 journal_is_usable() {
@@ -160,6 +196,12 @@ while IFS= read -r requirement; do
             if ! (cd -- "$patched" && sha256sum -- tm.so b2b_entities.so b2b_logic.so rtp_relay.so rtpengine.so) |
                  cmp -s -- "$release_manifest" -; then
                 echo 'Caller ID by retry requires the exact OpenSIPS modules matched to this configuration package' >&2
+                exit 69
+            fi
+            ;;
+        '# luminor-requires: cdr-journal-frame-v2')
+            if [[ $mode == --prepare ]]; then
+                echo 'Framed CDR journal requires guarded signaling activation' >&2
                 exit 69
             fi
             ;;

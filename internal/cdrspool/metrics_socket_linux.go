@@ -16,7 +16,7 @@ import (
 // metricsEndpoint prepares a separate Unix stream listener. The launcher owns
 // Serve and Shutdown. During spool shutdown scrapes can return 503 until the
 // launcher stops the HTTP server.
-func (supervisor *admissionSupervisor) metricsEndpoint(path string, shared bool) (*http.Server, *net.UnixListener, error) {
+func (supervisor *admissionSupervisor) metricsEndpoint(path string, shared bool, journal EVIConfig) (*http.Server, *net.UnixListener, error) {
 	mode, gid := os.FileMode(0600), -1
 	if shared {
 		if !filepath.IsAbs(path) || path != filepath.Clean(path) {
@@ -56,6 +56,9 @@ func (supervisor *admissionSupervisor) metricsEndpoint(path string, shared bool)
 	}
 
 	mux := http.NewServeMux()
+	mux.HandleFunc("GET "+journalFrameCapabilityRoute, func(w http.ResponseWriter, _ *http.Request) {
+		supervisor.serveJournalFrameCapability(w, journal)
+	})
 	mux.HandleFunc("GET /metrics", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		sample, err := supervisor.prometheusMetrics()

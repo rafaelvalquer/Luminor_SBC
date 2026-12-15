@@ -138,6 +138,7 @@ if ((durable)); then
 ExecStartPre=
 ExecStart=
 KillMode=control-group
+SupplementaryGroups=luminor-cdr-metrics
 Environment=LUMINOR_OBSERVABILITY_WRITER_LOCK=/run/lock/luminor-sbc-journal-writer.lock
 ExecStart=/usr/lib/luminor/sbc/opensips-runtime.sh --activate /etc/luminor/sbc/opensips.cfg /run/luminor-sbc-signaling/opensips.cfg
 UNIT

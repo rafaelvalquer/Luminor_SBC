@@ -227,9 +227,15 @@ assert any(item.rsplit(':', 1)[0] == sys.argv[2] for item in bindings), 'no SIP 
 print(','.join(dict.fromkeys(bindings)))
 PY
 )
-install -d -m 0750 "$work/opensips"
-/usr/lib/luminor/sbc/opensips-runtime.sh --prepare "$work/config/opensips.cfg" "$work/opensips/opensips.cfg"
-/usr/sbin/opensips -C -f "$work/opensips/opensips.cfg"
+framed_cdr=0
+if grep -Fqx '# luminor-requires: cdr-journal-frame-v2' -- "$work/config/opensips.cfg"; then
+    framed_cdr=1
+    /usr/lib/luminor/sbc/opensips-runtime.sh --check "$work/config/opensips.cfg"
+else
+    install -d -m 0750 "$work/opensips"
+    /usr/lib/luminor/sbc/opensips-runtime.sh --prepare "$work/config/opensips.cfg" "$work/opensips/opensips.cfg"
+    /usr/sbin/opensips -C -f "$work/opensips/opensips.cfg"
+fi
 if [[ ! -d /etc/postgresql/17/main ]]; then pg_createcluster 17 main; fi
 bash "$work/lab/install-alpha-console.sh" "$release" "$work/alpha"
 ladder=0
@@ -248,6 +254,11 @@ if ((ladder)); then units+=(luminor-sbc-sip-trace); fi
 installed_ready() {
     local unit
     for unit in "${units[@]}"; do systemctl is-active --quiet "$unit" || return 1; done
+    if ((framed_cdr)); then
+        grep -Fqx "    subscribe_event(\"E_LUMINOR_CDR_JOURNAL\", \"flatstore:$observability_storage/cdr/events.log\");" \
+            /run/luminor-sbc-signaling/opensips.cfg &&
+            /opt/luminor/sbc/bin/luminor-cdr-spool verify-active-journal-v2 "$observability_storage/cdr/events.log" || return 1
+    fi
     curl --max-time 1 -fs -o /dev/null http://127.0.0.1:8080/
 }
 for _ in {1..50}; do

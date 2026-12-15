@@ -19,6 +19,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/rafaelvalquer/Luminor_SBC/internal/cdrspool"
 	"github.com/rafaelvalquer/Luminor_SBC/internal/configuration"
 )
 
@@ -30,12 +31,15 @@ const (
 	routingReplayGauge   = "luminor_sbc_routing_trace_journal_replay_up"
 	routingDeliveryGauge = "luminor_sbc_routing_trace_delivery_replay_up"
 	maxReplayMetrics     = 64 * 1024
+	cdrFrameRequirement  = "# luminor-requires: cdr-journal-frame-v2"
+	cdrFrameEmitter      = `raise_event("E_LUMINOR_CDR_JOURNAL", , $avp(cdr_frame));`
 )
 
 type observabilityPolicy struct {
 	cdrSubscription     string
 	routingSubscription string
 	ladder              bool
+	framedCDR           bool
 }
 
 func observabilityRequirements(profile []byte, artifact string) (observabilityPolicy, error) {
@@ -46,20 +50,37 @@ func observabilityRequirements(profile []byte, artifact string) (observabilityPo
 		return observabilityPolicy{}, errors.New("invalid stored revision profile")
 	}
 	if len(fields.Observability) == 0 {
+		if !cdrFrameArtifactMatches(artifact, false) {
+			return observabilityPolicy{}, errors.New("framed CDR requires a declared observability profile")
+		}
 		return observabilityPolicy{}, nil
 	}
 	var declared struct {
-		Level  string   `json:"level"`
-		Trunks []string `json:"sip_ladder_trunks"`
+		Level  string          `json:"level"`
+		Trunks []string        `json:"sip_ladder_trunks"`
+		Format json.RawMessage `json:"cdr_journal_format"`
 	}
 	if err := json.Unmarshal(fields.Observability, &declared); err != nil ||
 		(declared.Level != "essential" && declared.Level != "standard") ||
 		(declared.Level == "essential" && len(declared.Trunks) != 0) {
 		return observabilityPolicy{}, errors.New("invalid stored observability policy")
 	}
+	format := "v1"
+	if len(declared.Format) != 0 {
+		var declaredFormat *string
+		if json.Unmarshal(declared.Format, &declaredFormat) != nil || declaredFormat == nil ||
+			(*declaredFormat != "v1" && *declaredFormat != "v2") {
+			return observabilityPolicy{}, errors.New("invalid declared CDR journal format")
+		}
+		format = *declaredFormat
+	}
 	policy := observabilityPolicy{
 		cdrSubscription: journalSubscription(artifact, "E_LUMINOR_CDR_JOURNAL"),
 		ladder:          len(declared.Trunks) != 0,
+		framedCDR:       format == "v2",
+	}
+	if !cdrFrameArtifactMatches(artifact, policy.framedCDR) {
+		return observabilityPolicy{}, errors.New("compiled CDR journal format does not match the declared profile")
 	}
 	if declared.Level == "standard" {
 		policy.routingSubscription = journalSubscription(artifact, "E_LUMINOR_ROUTING_ATTEMPT")
@@ -68,6 +89,22 @@ func observabilityRequirements(profile []byte, artifact string) (observabilityPo
 		return observabilityPolicy{}, errors.New("compiled observability subscriptions are missing or invalid")
 	}
 	return policy, nil
+}
+
+func cdrFrameArtifactMatches(artifact string, framed bool) bool {
+	requirements, emitters := 0, 0
+	for _, line := range strings.Split(artifact, "\n") {
+		switch strings.TrimSpace(line) {
+		case cdrFrameRequirement:
+			requirements++
+		case cdrFrameEmitter:
+			emitters++
+		}
+	}
+	if framed {
+		return requirements == 1 && emitters == 1
+	}
+	return requirements == 0 && emitters == 0
 }
 
 func subscriptionPath(line, event string) string {
@@ -109,9 +146,12 @@ func (policy observabilityPolicy) consumersReady(ctx context.Context) error {
 	client := &http.Client{Transport: transport, CheckRedirect: func(*http.Request, []*http.Request) error {
 		return http.ErrUseLastResponse
 	}}
-	if !journalFileReady(subscriptionPath(policy.cdrSubscription, "E_LUMINOR_CDR_JOURNAL")) ||
-		readReplayMetrics(ctx, client, "/metrics", cdrReplayGauge) != nil {
+	cdrPath := subscriptionPath(policy.cdrSubscription, "E_LUMINOR_CDR_JOURNAL")
+	if !journalFileReady(cdrPath) || readReplayMetrics(ctx, client, "/metrics", cdrReplayGauge) != nil {
 		return errors.New("CDR journal replay is unavailable")
+	}
+	if policy.framedCDR && cdrspool.VerifyActiveJournalFrame(ctx, spoolMetricsSocket, cdrPath) != nil {
+		return errors.New("active CDR spool has not confirmed framed journal support")
 	}
 	if policy.routingSubscription != "" &&
 		(!journalFileReady(subscriptionPath(policy.routingSubscription, "E_LUMINOR_ROUTING_ATTEMPT")) ||
@@ -226,6 +266,9 @@ func (policy observabilityPolicy) runtimeReady(config []byte) error {
 		(policy.routingSubscription != "" &&
 			journalSubscription(string(config), "E_LUMINOR_ROUTING_ATTEMPT") != policy.routingSubscription) {
 		return errors.New("active OpenSIPS runtime lacks required journal subscriptions")
+	}
+	if !cdrFrameArtifactMatches(string(config), policy.framedCDR) {
+		return errors.New("active OpenSIPS runtime has an unexpected CDR journal format")
 	}
 	if policy.ladder && !ladderEmitting(string(config)) {
 		return errors.New("active OpenSIPS runtime lacks SIP Ladder emission")

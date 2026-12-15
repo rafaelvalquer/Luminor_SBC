@@ -1,10 +1,16 @@
 # Estado do projeto
 
+## Escrita CDR v2 opt-in na P7
+
+Os perfis Essential e Standard podem declarar `observability.cdr_journal_format: "v2"`. Perfis sem a chave e com v1 explícito preservaram os bytes compilados. O deploy e o boot verificam a capacidade do spool em execução para o inode ativo. Na Lightsail, o boot preservou a sinalização com o spool ausente e habilitou v2 quando o leitor atrasado abriu o socket. O Alpha respondeu HTTP 200.
+
+Em Debian 13 offline, o deploy recusou v2 com o spool antigo e manteve a revisão em execução. Com o spool atualizado, publicou v2, atravessou um ENOSPC nativo com um fragmento de 64 bytes, recuperou os cinco marcos posteriores e voltou a v1 pelo executor. As cinco chamadas preservaram áudio PCMA em ambos os sentidos. O PostgreSQL terminou com quatro sessões e vinte marcos. A implantação persistente e QG7 permanecem pendentes. [Evidências](DEVELOPMENT_PLAN.md#emissão-cdr-v2-com-ativação-guardada)
+
 ## Replay versionado de CDR na P7
 
 O spool aceita CDR legado e frames v2 com SHA-256. A ressincronização limitada recuperou os cinco marcos de uma chamada com spool parado e registrou uma lacuna de 38 bytes. Três chamadas tiveram 200 pacotes PCMA por ponta e zero sessões RTPengine residuais. O PostgreSQL chegou a três sessões, quinze marcos e três tentativas. A retomada do gravador legado e a rotação de um frame íntegro sem LF preservaram a trilha até o sucessor. Na Lightsail, a regressão isolada conferiu selagem, cópia por SHA-256 e Alpha HTTP 200.
 
-A emissão v2 foi exercitada em uma configuração descartável do OpenSIPS. O próximo checkpoint habilita a escrita opt-in pelo compilador e trata a ordem de atualização e rollback. QG7 e a implantação persistente permanecem em aberto. [Contrato e evidências](DEVELOPMENT_PLAN.md#leitor-versionado-de-cdr)
+Esta prova do leitor usou uma configuração descartável do OpenSIPS. A ativação pelo compilador está registrada na seção Escrita CDR v2 opt-in. QG7 e a implantação persistente permanecem em aberto. [Contrato e evidências](DEVELOPMENT_PLAN.md#leitor-versionado-de-cdr)
 
 ## Recuperação de uma gravação parcial no journal CDR
 

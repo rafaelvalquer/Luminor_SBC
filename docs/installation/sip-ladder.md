@@ -82,7 +82,15 @@ Em caso de múltiplas lacunas, fragmento só no fim do segmento ou posição des
 
 ### Leitura de CDR v2
 
-Atualize o spool antes de habilitar qualquer gravador v2. O leitor aceita CDR legado e v2, preserva a trilha de lacunas no cursor e registra a recuperação após confirmar a entrega ao spool. Mantenha esse leitor ao voltar o gravador para legado enquanto houver um segmento v2 ou misto que possa precisar de replay. A emissão v2 pelo compilador segue pendente. [Formato e provas](../../DEVELOPMENT_PLAN.md#leitor-versionado-de-cdr)
+Atualize o spool antes de habilitar qualquer gravador v2. O leitor aceita CDR legado e v2, preserva a trilha de lacunas no cursor e registra a recuperação após confirmar a entrega ao spool. Mantenha esse leitor ao voltar o gravador para legado enquanto houver um segmento v2 ou misto que possa precisar de replay. O procedimento de ativação está na seção seguinte. [Formato e provas](../../DEVELOPMENT_PLAN.md#leitor-versionado-de-cdr)
+
+### Emissão CDR v2
+
+Atualize primeiro o spool e depois o pacote de configuração e o executor de revisões. Para habilitar em um perfil Essential ou Standard provisionado em armazenamento durável, adicione `"cdr_journal_format": "v2"` ao objeto `observability`. Preserve o valor `v1` ou omita a chave para continuar com os mesmos artefatos legados. Compile, valide e publique pela fila normal de revisões.
+
+A publicação exige a confirmação do spool ativo no journal CDR da revisão. No boot, se o spool estiver indisponível ou o arquivo não admitir uma escrita segura, o OpenSIPS mantém SIP e a emissão EVI em datagrama. Depois de corrigir o impedimento, confirme o replay e reinicie a sinalização ou republique a revisão na janela prevista.
+
+Para voltar o gravador a v1, preserve o leitor v2 até drenar os segmentos que o contêm. Se houver uma cauda sem LF, aguarde o replay ou rotacione um segmento já confirmado. O rollback pode restabelecer a sinalização com o journal em disco desabilitado enquanto essa fronteira estiver pendente. [Provas do deploy e rollback](../../DEVELOPMENT_PLAN.md#emissão-cdr-v2-com-ativação-guardada)
 
 ## Evidência da primeira entrega
 

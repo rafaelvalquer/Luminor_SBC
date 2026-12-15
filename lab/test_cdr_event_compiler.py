@@ -79,6 +79,55 @@ class CDRCompilerTests(unittest.TestCase):
                 self.assertEqual(simulation["artifact_sha256"], sha256(artifact.encode("utf-8")).hexdigest())
                 self.assertEqual(simulation["selected"]["outbound"], "operator_a")
 
+    def test_declared_cdr_formats_preserve_legacy_and_only_change_the_journal(self):
+        profile = json.loads(PROFILE.read_text(encoding="utf-8"))
+        for policy in ({"level": "essential"}, {"level": "standard", "sip_ladder_trunks": ["pbx"]}):
+            with self.subTest(policy=policy), TemporaryDirectory() as directory:
+                profile["observability"] = policy
+                result, legacy = self.compile([], profile, OBSERVABILITY_RUNTIME)
+                self.assertEqual(result.returncode, 0, result.stderr)
+
+                profile["observability"] = dict(policy, cdr_journal_format="v1")
+                result, explicit = self.compile([], profile, OBSERVABILITY_RUNTIME)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(explicit, legacy)
+
+                profile["observability"] = dict(policy, cdr_journal_format="v2")
+                result, framed = self.compile([], profile, OBSERVABILITY_RUNTIME)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                marker = "# luminor-requires: cdr-journal-frame-v2\n"
+                self.assertTrue(framed.startswith(marker))
+                self.assertEqual(framed.count(marker), 1)
+                v2_emit = (
+                    '    $var(cdr_frame_sum) = $(avp(cdr_row){s.sha256});\n'
+                    '    pv_printf($avp(cdr_frame), "@LUMINOR-CDR/2@|$var(cdr_frame_sum)|$avp(cdr_row)|@END!");\n'
+                    '    raise_event("E_LUMINOR_CDR_JOURNAL", , $avp(cdr_frame));\n'
+                    '    $avp(cdr_frame) := NULL;\n'
+                )
+                self.assertEqual(framed.count(v2_emit), 1)
+                self.assertEqual(
+                    framed.removeprefix(marker).replace(
+                        v2_emit, '    raise_event("E_LUMINOR_CDR_JOURNAL", , $avp(cdr_row));\n', 1),
+                    legacy,
+                )
+                simulation = self.invoke(directory, ["--simulate", "pbx", "7000"], profile, OBSERVABILITY_RUNTIME)
+                self.assertEqual(simulation.returncode, 0, simulation.stderr)
+                proof = json.loads(simulation.stdout)
+                self.assertEqual(proof["artifact_sha256"], sha256(framed.encode("utf-8")).hexdigest())
+                self.assertEqual(proof["selected"]["outbound"], "operator_a")
+
+    def test_invalid_cdr_journal_format_cannot_compile_or_simulate(self):
+        profile = json.loads(PROFILE.read_text(encoding="utf-8"))
+        for value in (None, [], "V2", "v3", 2):
+            with self.subTest(value=value), TemporaryDirectory() as directory:
+                profile["observability"] = {"level": "essential", "cdr_journal_format": value}
+                result, artifact = self.compile([], profile, OBSERVABILITY_RUNTIME)
+                self.assertEqual(result.returncode, 1, result.stderr)
+                self.assertIsNone(artifact)
+                preview = self.invoke(directory, ["--simulate", "pbx", "7000"], profile, OBSERVABILITY_RUNTIME)
+                self.assertEqual(preview.returncode, 1, preview.stderr)
+                self.assertIn("observability.cdr_journal_format", preview.stdout + preview.stderr)
+
     def test_observability_rejects_invalid_policies_without_an_artifact(self):
         profile = json.loads(PROFILE.read_text(encoding="utf-8"))
         for policy in (None, [], {}, {"level": "diagnostic"}, {"level": []},
