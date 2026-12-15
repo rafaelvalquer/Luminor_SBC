@@ -89,3 +89,26 @@ As tentativas anteriores de 50 também foram mantidas. `75ac44f5dc5f` perdeu um 
 O orquestrador retomável executou `c5a74849dd3c` para o degrau de 25. A reexecução do mesmo checkpoint manteve uma única tentativa e verificou o hash do resultado. A CPU do cgroup inclui captura e amostragem. O pico de memória do cgroup inclui cache de captura. A latência INVITE → 200 é de sinalização no ponto observado e o p99 interno ainda depende da instrumentação de roteamento.
 
 As capturas permanecem privadas nos diretórios `/var/tmp/luminor-routed-<id>` dos dois hosts. [Dados JSON e hashes](evidence/concorrencia-pcma.json) · [Tabela CSV](evidence/concorrencia-pcma.csv)
+
+## Bridge Kernel exploratório na Lightsail
+
+O ensaio usou a Lightsail como SBC, a Hostinger como gerador e as engines pareadas do Core. O modo Kernel usou a tabela 42 e uma regra limitada às portas RTP do namespace isolado. A coleta cruzou cada porta de ingresso no SBC com sua entrada PCMA na tabela. As rodadas encerraram com zero sessões NG. A remoção da tabela, a conferência das rotas e a comparação dos listeners e do firewall do host integraram a checagem de encerramento.
+
+O piloto `86b948e862dd` confirmou 28.070 pacotes PCMA em 20 portas na janela amostrada. A captura no SBC tem 22.500 quadros em cada uma das quatro pernas. O gerador registrou 22.490 na perna SBC → UAC, com uma lacuna em cada fluxo. A rodada ficou inválida pelo controle de integridade, com a divergência localizada entre os dois pontos de captura.
+
+Na repetição `d96c3f3cb3d8`, as dez chamadas a 2 CAPS se mantiveram na janela de 30 s. As duas capturas confirmaram os 22.500 quadros esperados em cada perna, com sequências e conteúdo PCMA íntegros. As 20 portas tiveram avanço de 1.403 pacotes em aproximadamente 28,07 s entre amostras internas à janela SIP. A menor cadência calculada foi 49,99 pacotes/s por porta. O p99 INVITE → 200 no gerador foi 14,62 ms. O cgroup do SBC utilizou 0,00634 núcleo equivalente. A CPU do guest, que inclui softirq e serviços concorrentes, registrou 1,63% de execução e 0,036% de steal. A janela qualifica o caminho de mídia e seu patamar exploratório.
+
+### Comparação de encaminhamento ABBA
+
+A sequência A foi interrompida em `2e4aef34070b`. O SBC capturou 22.500 quadros em cada perna, e o gerador registrou 20 lacunas em SBC → UAC e cinco em SBC → UAS. A comparação excluiu a rodada e preservou o checkpoint. A repetição B partiu do mesmo índice de runtime e das mesmas condições configuradas.
+
+| Ordem | Rodada | Modo | Resultado | CPU cgroup SBC (núcleos) | CPU do amostrador (núcleos) | CPU guest | Steal guest |
+| ---: | --- | --- | --- | ---: | ---: | ---: | ---: |
+| 1 | `d70b9ba11d3a` | userspace | PASS_EXPLORATORIO | 0,03322 | 0,00178 | 2,95% | 0,054% |
+| 2 | `5c10637fff9e` | kernel | PASS_EXPLORATORIO | 0,00648 | 0,00214 | 1,91% | 0,036% |
+| 3 | `ea81c825ffcf` | kernel | PASS_EXPLORATORIO | 0,00652 | 0,00214 | 1,63% | 0,018% |
+| 4 | `4ede250c8d35` | userspace | PASS_EXPLORATORIO | 0,03439 | 0,00214 | 2,91% | 0,393% |
+
+Média de 0,03381 núcleo no cgroup em Userspace e 0,00650 em Kernel, delta relativo de -80,8%. A CPU de execução do guest inteiro foi 2,93% em Userspace e 1,77% em Kernel. São medidas de escopos distintos. O cgroup inclui capturador e amostrador, que consulta a tabela somente no Kernel. O guest inclui softirq e serviços concorrentes. A carga fixa exploratória sustenta somente a comparação das janelas observadas.
+
+As duas sequências preservaram os logs e PCAPs nos diretórios privados da bancada. [Dados JSON, proveniência e hashes](evidence/encaminhamento-pcma.json) · [Métricas por rodada em CSV](evidence/encaminhamento-pcma.csv)

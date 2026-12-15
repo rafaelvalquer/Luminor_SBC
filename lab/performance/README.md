@@ -69,4 +69,17 @@ Use diretórios privados existentes para evidências. A série salva o checkpoin
 
 Para o controle invertido, execute `routed_calibration.py --sbc-host lightsail` com o índice próprio da Lightsail, `--hold-calls 10 --caps 2 --window 30`. A Hostinger permanece como âncora WireGuard e assume os dois endpoints. As duas máquinas mantêm suas travas próprias. As capturas completas ficam sob `/var/tmp/luminor-routed-<id>` em cada host. Cada unidade tem limite de 512 MiB por arquivo de captura, 275 MiB de memória e 310 segundos de execução. Reserve ao menos 1 GiB livre por host antes de cada rodada. O TShark usa um PCAP de SIP filtrado e as engines do SBC encerram após a verificação NG, antes da análise offline.
 
-Os degraus desta série têm duração de 30 ou 60 segundos, em Bridge Userspace com PCMA. A latência informada é INVITE → 200 observada no ponto de captura. O p99 interno e as repetições de 30 a 60 minutos continuam como critérios separados para a capacidade.
+Os degraus da série de concorrência têm duração de 30 ou 60 segundos, em Bridge Userspace com PCMA. A latência informada é INVITE → 200 observada no ponto de captura. O p99 interno e as repetições de 30 a 60 minutos continuam como critérios separados para a capacidade.
+
+## Comparação exploratória de encaminhamento na Lightsail
+
+Use o índice do candidato pareado da Lightsail. O executável e a configuração verificados são os mesmos nos dois modos. O ramo Kernel exige a tabela 42 livre e programa uma regra UDP restrita às portas de mídia, dentro do namespace de rede da rodada. A ausência de fallback, a remoção da tabela e a preservação dos listeners e do firewall do host integram a verificação. A coleta de `/proc/rtpengine/42/list` correlaciona as portas PCMA observadas no SBC com os contadores. Cada porta deve atingir ao menos 45 pacotes/s entre as amostras internas à janela SIP, para PCMA de 20 ms com cadência nominal de 50 pacotes/s. O gate de integridade RTP continua verificando as duas capturas.
+
+```bash
+python3 lab/performance/routed_calibration.py --sbc-host lightsail --sbc-runtime "$INDICE" \
+  --forwarding kernel --hold-calls 10 --caps 2 --window 30 --evidencias "$EVIDENCIAS"
+python3 lab/performance/compare_forwarding.py --sbc-runtime "$INDICE" \
+  --calls 10 --caps 2 --window 30 --evidencias "$COMPARACAO_PRIVADA"
+```
+
+A sequência é Userspace → Kernel → Kernel → Userspace. O comparador para na primeira rodada inválida, preserva os quatro modos planejados, o índice das tentativas e os logs individuais em `comparacao.json` e retoma rodadas aprovadas com verificação de hash. Para iniciar outra sequência após invalidação, use um novo diretório privado. O delta agregado é publicado somente após quatro rodadas válidas. Leia a CPU do cgroup junto à CPU por processo e às métricas do guest, que incluem softirq. O amostrador consulta a tabela do módulo no modo Kernel, elevando o trabalho de coleta desse modo. Estas janelas curtas atendem à comparação exploratória.

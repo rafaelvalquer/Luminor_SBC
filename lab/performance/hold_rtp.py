@@ -165,6 +165,7 @@ def inspect(path, calls, seconds, window=None):
         sizes = [s.bits.bit_count() for s in values]
         params = {
             "flows": len(values), "frames": sum(sizes),
+            "destination_ports": sorted({key[1] for key in streams}),
             "min_frames_per_flow": min(sizes, default=0),
             "max_frames_per_flow": max(sizes, default=0),
             "reordered": sum(s.reordered for s in values),

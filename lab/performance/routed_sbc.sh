@@ -15,6 +15,8 @@ sha256sum -c - <<EOF >&2
 EOF
 fi
 export LD_LIBRARY_PATH="$runtime/lib:$runtime/modules" PYTHONDONTWRITEBYTECODE=1
+forwarding=${3:-userspace}
+[[ $forwarding == userspace || $forwarding == kernel ]]
 port_max=20199
 [[ ${2:-pilot} != hold ]] || port_max=20399
 media=
@@ -30,10 +32,26 @@ trap 'exit 0' TERM INT
 [[ $(readlink /proc/self/ns/net) != "$(readlink /proc/1/ns/net)" &&
    -z $(ip route show default) && -z $(ip -6 route show default) ]]
 "$runtime/bin/opensips" -C -f "$runtime/opensips-example.cfg" > sip-parse.log 2>&1
-"$runtime/bin/rtpengine" --config-file=none --table=-1 --foreground --log-stderr \
-    --interface=192.168.56.20 --listen-ng=127.0.0.1:2223 \
-    --port-min=20000 --port-max="$port_max" --delete-delay=0 \
-    --offer-timeout=15 --silent-timeout=15 --timeout=15 > media.log 2>&1 &
+media_args=(--config-file=none --interface=192.168.56.20
+    --listen-ng=127.0.0.1:2223 --port-min=20000 --port-max="$port_max"
+    --delete-delay=0 --offer-timeout=15 --silent-timeout=15 --timeout=15)
+forwarding_args=(--table=-1)
+if [[ $forwarding == kernel ]]; then
+    [[ -f runtime.index && ${2:-pilot} == hold ]]
+    # O namespace e a tabela são exclusivos da rodada. Nunca toque na chain do host.
+    [[ -w /proc/rtpengine/control && ! -e /proc/rtpengine/42 ]]
+    [[ -z $(ip -4 route show table all default) && -z $(ip -6 route show table all default) ]]
+    rule_args=(--table=42 --nftables-chain=lpbench_rtp
+        --nftables-base-chain=INPUT --nftables-family=ip)
+    "$runtime/bin/rtpengine" "${media_args[@]}" "${rule_args[@]}" --nftables-start > kernel-init.log 2>&1
+    iptables-nft -D INPUT -p udp -j lpbench_rtp
+    iptables-nft -A INPUT -p udp --dport "20000:$port_max" -j lpbench_rtp
+    "$runtime/bin/rtpengine" "${media_args[@]}" "${rule_args[@]}" --nftables-status >> kernel-init.log 2>&1
+    [[ ! -e /proc/rtpengine/42 ]]
+    nft list ruleset > kernel-rules.netns.txt
+    forwarding_args=(--table=42 --no-fallback --nftables-chain=)
+fi
+"$runtime/bin/rtpengine" "${media_args[@]}" "${forwarding_args[@]}" --foreground --log-stderr > media.log 2>&1 &
 media=$!
 python3 "$PWD/lab/rtpengine_ng.py" --wait 5 ping > ng-ready.json
 "$runtime/bin/opensips" -F -P "$PWD/opensips.pid" -f "$runtime/opensips-example.cfg" > sip.log 2>&1 &

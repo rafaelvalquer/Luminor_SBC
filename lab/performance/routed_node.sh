@@ -5,6 +5,8 @@ role=$1
 job=$2
 mode=${3:-pilot}
 host=${4:?máquina reservada}
+forwarding=${5:-userspace}
+[[ $forwarding == userspace || ( $forwarding == kernel && $host == lightsail && $role == sbc && $mode == hold ) ]]
 [[ $mode == pilot || $mode == hold ]]
 [[ $host == hostinger || $host == lightsail ]]
 if [[ $host == hostinger ]]; then
@@ -32,6 +34,10 @@ cleanup() {
     if [[ $root_link ]] && ip link show dev "$device" >/dev/null 2>&1; then
         ip link delete "$device" || rc=1
     fi
+    if [[ $forwarding == kernel && -e /proc/rtpengine/42 ]]; then
+        printf "%s\n" "A tabela de teste 42 permaneceu ativa após o encerramento" >&2
+        rc=1
+    fi
     if [[ -e host.before ]]; then
         snapshot > host.after || rc=1
         cmp -s host.before host.after || rc=1
@@ -54,6 +60,10 @@ snapshot() {
     ip -br address | sort
     ip -4 route show default
     ip -6 route show default | sed -E 's/ expires [0-9]+sec//g'
+    if [[ $forwarding == kernel ]]; then
+        nft -s -j list ruleset | sha256sum || return
+        ss -H -lntu | awk '{ print $1, $4, $5 }' | sort || return
+    fi
 }
 snapshot > host.before
 host_namespace=$(readlink /proc/self/ns/net)
@@ -104,7 +114,11 @@ ns ip addr add "$source_ip/32" dev "$device"
 ns ip route add "$peer_ip/32" dev "$device" src "$source_ip"
 if [[ $role == sbc ]]; then
     ns ip route add 192.168.56.30/32 dev "$device" src "$source_ip"
-    nsenter --target "$keeper" --net -- bash "$run_dir/routed_sbc.sh" routed "$mode" </dev/null &
+    if [[ $forwarding == kernel && -e /proc/rtpengine/42 ]]; then
+        printf "%s\n" "A tabela de teste 42 já estava ocupada" >&2
+        exit 1
+    fi
+    nsenter --target "$keeper" --net -- bash "$run_dir/routed_sbc.sh" routed "$mode" "$forwarding" </dev/null &
     sbc_pid=$!
 else
     ns ip addr add 192.168.56.30/32 dev "$device"
@@ -133,7 +147,10 @@ while read -r -t 235 action; do
             done
             grep -q 'listening on' inner-capture.log
             if [[ $mode == hold ]]; then
-                nsenter --target "$keeper" --net -- python3 -B lab/performance/hold_sampler.py samples.jsonl &
+                sample_args=()
+                if [[ $forwarding == kernel ]]; then sample_args=(--kernel-table 42); fi
+                nsenter --target "$keeper" --net -- python3 -B lab/performance/hold_sampler.py \
+                    samples.jsonl "${sample_args[@]}" &
                 sampler=$!
             fi
             printf 'RECORDING\n'
@@ -180,13 +197,24 @@ while read -r -t 235 action; do
             fi
             python3 -B lab/performance/hold_rtp.py inspect sbc.pcap --calls "$count" --seconds "$seconds" \
                 "${sip_window[@]}" > sbc-rtp.json || rtp_status=$?
-            python3 - "$capture_status" "$sampler_status" "$rtp_status" "$sip_status" "$metrics_status" <<'PY'
+            kernel_status=0
+            if [[ $forwarding == kernel ]]; then
+                if ((sip_status != 0)); then
+                    kernel_status=1
+                else
+                    python3 -B lab/performance/hold_kernel.py samples.jsonl --sip sbc-sip.json --calls "$count" \
+                        > kernel.json || kernel_status=$?
+                fi
+                if [[ -e /proc/rtpengine/42 ]]; then kernel_status=1; fi
+            fi
+            python3 - "$capture_status" "$sampler_status" "$rtp_status" "$sip_status" "$metrics_status" "$kernel_status" "$forwarding" <<'PY'
 import json
 from hashlib import file_digest
 from pathlib import Path
 import sys
 
-capture_rc, sampler_rc, rtp_rc, sip_rc, metrics_rc = map(int, sys.argv[1:])
+capture_rc, sampler_rc, rtp_rc, sip_rc, metrics_rc, kernel_rc = map(int, sys.argv[1:7])
+forwarding = sys.argv[7]
 digest = None
 if Path("samples.jsonl").is_file():
     with Path("samples.jsonl").open("rb") as samples:
@@ -197,7 +225,11 @@ print("HOLD_CAPTURE " + json.dumps({"rtp": json.loads(Path("sbc-rtp.json").read_
                                     "sip": json.loads(Path("sbc-sip.json").read_text()) if sip_rc == 0 else None,
                                     "metrics": json.loads(Path("sbc-metrics.json").read_text()) if metrics_rc == 0 else None,
                                     "capture_status": capture_rc, "sampler_status": sampler_rc,
-                                    "rtp_status": rtp_rc, "sip_status": sip_rc, "metrics_status": metrics_rc}))
+                                    "rtp_status": rtp_rc, "sip_status": sip_rc, "metrics_status": metrics_rc,
+                                    "forwarding": forwarding, "kernel_status": kernel_rc,
+                                    "kernel": json.loads(Path("kernel.json").read_text())
+                                        if forwarding == "kernel" and Path("kernel.json").is_file()
+                                        and Path("kernel.json").stat().st_size > 0 else None}))
 PY
             ;;
         hold-*)

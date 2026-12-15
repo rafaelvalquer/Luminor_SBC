@@ -5,7 +5,7 @@ Os degraus exploratórios de Bridge Userspace chegaram a 25 diálogos simultâne
 | Modo | Ryzen 5950X | Hostinger 4 vCPUs | Lightsail 2 vCPUs |
 | --- | --- | --- | --- |
 | SIP Only | Pendente | Pendente | Pendente |
-| Bridge Kernel | Pendente | Pendente | Pendente |
+| Bridge Kernel | Pendente | Controle do módulo ausente na leitura | 10 simultâneas por 30 s, exploratório |
 | Bridge Userspace | Pendente | 25 simultâneas por 60 s, exploratório | 10 simultâneas por 30 s, exploratório |
 | Pass-through G.711 | Pendente | Pendente | Pendente |
 | Pass-through G.729 | Pendente | Pendente | Pendente |

@@ -44,10 +44,14 @@ def runtime_index(path):
     return (root + "\n" + "".join(f"{hashes[name]}  {name}\n" for name in RUNTIME_FILES)).encode("ascii")
 
 
-def command(role, job, runtime, hold=None, host=None):
+def command(role, job, runtime, hold=None, host=None, forwarding="userspace"):
     host = host or ("hostinger" if role == "sbc" else "lightsail")
     if host == "lightsail" and role == "sbc" and runtime is None:
         raise ValueError("a Lightsail requer seu próprio runtime validado")
+    if forwarding not in {"userspace", "kernel"} or (
+        forwarding == "kernel" and (role != "sbc" or host != "lightsail" or hold is None or runtime is None)
+    ):
+        raise ValueError("kernel exige carga sustentada curta e runtime validado na Lightsail")
     files = {
         "routed_node.sh": HERE / "routed_node.sh",
         "lab/performance/verify_routed_pcma.py": HERE / "verify_routed_pcma.py",
@@ -64,6 +68,8 @@ def command(role, job, runtime, hold=None, host=None):
     if hold is not None:
         for name in ("hold_rtp.py", "hold_sip.py", "hold_sampler.py", "hold_metrics.py"):
             files[f"lab/performance/{name}"] = HERE / name
+        if forwarding == "kernel":
+            files["lab/performance/hold_kernel.py"] = HERE / "hold_kernel.py"
         if role == "generator":
             files["routed_hold.sh"] = HERE / "routed_hold.sh"
     archive = io.BytesIO()
@@ -89,7 +95,7 @@ def command(role, job, runtime, hold=None, host=None):
               f"-p RuntimeMaxSec={seconds}s -p TimeoutStopSec=15s -p KillMode=control-group "
               f"-p TasksMax=96 -p MemoryMax=275M -p LimitFSIZE={fsize} -p UMask=0077 "
               f"-p WorkingDirectory={root} /usr/bin/flock -n -E 75 {lock} "
-              f"/bin/bash {root}/routed_node.sh {role} {job} {mode} {host}")
+              f"/bin/bash {root}/routed_node.sh {role} {job} {mode} {host} {forwarding}")
     shell = (f"set -eu; umask 077; mkdir -m 700 {root}; cd {root}; "
              f"printf %s {content} | base64 -d > suite.tar.gz; "
              f"printf '%s  suite.tar.gz\\n' {digest} | sha256sum -c - >&2; "
@@ -97,7 +103,7 @@ def command(role, job, runtime, hold=None, host=None):
     return [*SSH, HOSTS[host], "bash -c " + shlex.quote(shell)]
 
 
-def hold_issues(summary):
+def hold_issues(summary, forwarding="userspace"):
     generator, sbc = summary["hold"], summary["sbc"]
     issues = []
     if summary["sessions_after"]:
@@ -116,6 +122,15 @@ def hold_issues(summary):
             events = party["metrics"]["cgroup"]["memoria"]["delta_eventos"] or {}
             if any(events.get(event, 0) for event in ("oom", "oom_kill", "oom_group_kill")):
                 issues.append(f"evento OOM no {side}")
+    if forwarding == "kernel":
+        kernel = sbc.get("kernel")
+        if not kernel or not kernel["valid"] or sbc["kernel_status"] != 0:
+            issues.append("encaminhamento kernel sem evidência válida por porta")
+        elif sbc["rtp"] is not None:
+            media_ports = {port for leg in ("uac_sbc", "uas_sbc")
+                           for port in sbc["rtp"]["legs"][leg]["destination_ports"]}
+            if media_ports != set(kernel["ports"]):
+                issues.append("portas RTP capturadas divergem da tabela de kernel")
     if generator["rtp"] is not None and sbc["rtp"] is not None:
         for name, data in generator["rtp"]["legs"].items():
             if data["sequence_sha256"] != sbc["rtp"]["legs"][name]["sequence_sha256"]:
@@ -123,7 +138,7 @@ def hold_issues(summary):
     return issues
 
 
-def run(job, evidence, caps, runtime, hold=None, sbc_host="hostinger"):
+def run(job, evidence, caps, runtime, hold=None, sbc_host="hostinger", forwarding="userspace"):
     hosts = {"sbc": sbc_host, "generator": "lightsail" if sbc_host == "hostinger" else "hostinger"}
     anchor = "sbc" if sbc_host == "hostinger" else "generator"
     initiator = "generator" if anchor == "sbc" else "sbc"
@@ -166,7 +181,8 @@ def run(job, evidence, caps, runtime, hold=None, sbc_host="hostinger"):
 
     try:
         for role, host in hosts.items():
-            proc = subprocess.Popen(command(role, job, runtime, hold, host), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+            role_mode = forwarding if role == "sbc" else "userspace"
+            proc = subprocess.Popen(command(role, job, runtime, hold, host, role_mode), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                     stderr=subprocess.PIPE, encoding="utf-8", errors="replace", bufsize=1)
             peers[role] = proc
             for stream, suffix in ((proc.stdout, "stdout"), (proc.stderr, "stderr")):
@@ -224,7 +240,7 @@ def run(job, evidence, caps, runtime, hold=None, sbc_host="hostinger"):
                 send("sbc", f"stop_hold_record-{calls}-{data['media_s']}-{data['window_s']}")
                 report = expect(lambda role, line: role == "sbc" and line.startswith("HOLD_CAPTURE "), 60)
                 summary["sbc"] = json.loads(report.split(" ", 1)[1])
-                summary["issues"] = hold_issues(summary)
+                summary["issues"] = hold_issues(summary, forwarding)
                 valid = not summary["issues"]
             elif stage != "smoke":
                 send("sbc", f"stop_record-{calls}")
@@ -236,6 +252,7 @@ def run(job, evidence, caps, runtime, hold=None, sbc_host="hostinger"):
             )):
                 valid = False
             summary["hosts"] = hosts
+            summary["forwarding"] = forwarding
             summary["scope"] = "concorrencia_exploratoria" if stage.startswith("hold-") else "calibracao"
             summary["status"] = "provisorio"
             summary["quality_valid"] = valid
@@ -287,6 +304,7 @@ if __name__ == "__main__":
     parser.add_argument("--window", type=int, choices=(30, 60), default=60)
     parser.add_argument("--evidencias", type=Path, required=True)
     parser.add_argument("--sbc-host", choices=tuple(HOSTS), default="hostinger")
+    parser.add_argument("--forwarding", choices=("userspace", "kernel"), default="userspace")
     parser.add_argument("--sbc-runtime", type=Path, help="índice privado do runtime pareado")
     args = parser.parse_args()
     if args.hold_calls is None and args.caps == 5:
@@ -294,6 +312,8 @@ if __name__ == "__main__":
     if args.sbc_host == "lightsail" and args.sbc_runtime is None:
         parser.error("a Lightsail requer o índice privado do seu próprio runtime")
     hold = (args.hold_calls, args.window) if args.hold_calls is not None else None
+    if args.forwarding == "kernel" and (args.sbc_host != "lightsail" or hold is None):
+        parser.error("kernel exige a Lightsail e um degrau de concorrência")
     job = secrets.token_hex(6)
     base = args.evidencias.resolve(strict=True)
     if not base.is_dir() or base.is_relative_to(ROOT):
@@ -302,7 +322,7 @@ if __name__ == "__main__":
     evidence.mkdir(mode=0o700)
     print(f"Routed pilot {job}", flush=True)
     try:
-        run(job, evidence, args.caps, runtime_index(args.sbc_runtime), hold, args.sbc_host)
+        run(job, evidence, args.caps, runtime_index(args.sbc_runtime), hold, args.sbc_host, args.forwarding)
     except (OSError, RuntimeError, subprocess.SubprocessError, ValueError) as exc:
         (evidence / "falha.txt").write_text(str(exc) + "\n", encoding="utf-8")
         parser.exit(1, f"{exc}\n")
