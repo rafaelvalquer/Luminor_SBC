@@ -1,75 +1,81 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
-#include <stdbool.h>
+#include <limits.h>
 
 #include "media_queue.h"
 
-_Static_assert(ATOMIC_BOOL_LOCK_FREE == 2, "the shared queue requires lock-free atomics");
+#define TICKET_MASK (ULONG_MAX >> 1)
+#define ADMISSION_CLOSED (~TICKET_MASK)
+#define RESERVATION_ATTEMPTS 16
+
+_Static_assert(ATOMIC_LONG_LOCK_FREE == 2 && ULONG_MAX >= UINT64_MAX,
+	"the shared queue requires lock-free 64-bit tickets");
+_Static_assert(LUMINOR_MEDIA_QUEUE_CAPACITY > 1 &&
+	(LUMINOR_MEDIA_QUEUE_CAPACITY & (LUMINOR_MEDIA_QUEUE_CAPACITY - 1)) == 0,
+	"ring capacity must divide the ticket space");
 
 void luminor_media_queue_init(struct luminor_media_queue *queue)
 {
-	atomic_init(&queue->locked, false);
-	atomic_init(&queue->accepting, true);
-	queue->head = 0;
-	queue->count = 0;
+	atomic_init(&queue->admission, 0);
+	queue->read_ticket = 0;
+	for (unsigned long i = 0; i < LUMINOR_MEDIA_QUEUE_CAPACITY; i++)
+		atomic_init(&queue->slots[i].sequence, i);
 }
 
 void luminor_media_queue_close(struct luminor_media_queue *queue)
 {
-	atomic_store_explicit(&queue->accepting, false, memory_order_release);
-}
-
-static bool try_lock(struct luminor_media_queue *queue)
-{
-	bool unlocked = false;
-
-	return atomic_compare_exchange_strong_explicit(&queue->locked, &unlocked, true,
-		memory_order_acquire, memory_order_relaxed);
-}
-
-static void unlock(struct luminor_media_queue *queue)
-{
-	atomic_store_explicit(&queue->locked, false, memory_order_release);
+	/* Shares the reservation's linearization point. Tickets acquired before
+	 * this operation may still be published and are visible to the drainer. */
+	atomic_fetch_or_explicit(&queue->admission, ADMISSION_CLOSED, memory_order_acq_rel);
 }
 
 enum luminor_media_queue_result luminor_media_queue_offer(
 	struct luminor_media_queue *queue, const struct luminor_media_observation *observation)
 {
-	enum luminor_media_queue_result result;
-	unsigned int slot;
+	unsigned long ticket = atomic_load_explicit(&queue->admission, memory_order_relaxed);
 
-	if (!atomic_load_explicit(&queue->accepting, memory_order_acquire))
-		return LUMINOR_MEDIA_QUEUE_CLOSED;
-	if (!try_lock(queue))
-		return LUMINOR_MEDIA_QUEUE_BUSY;
+	for (unsigned int i = 0; i < RESERVATION_ATTEMPTS; i++) {
+		struct luminor_media_queue_slot *slot;
+		unsigned long next;
 
-	if (!atomic_load_explicit(&queue->accepting, memory_order_acquire))
-		result = LUMINOR_MEDIA_QUEUE_CLOSED;
-	else if (queue->count == LUMINOR_MEDIA_QUEUE_CAPACITY)
-		result = LUMINOR_MEDIA_QUEUE_FULL;
-	else {
-		slot = (queue->head + queue->count) % LUMINOR_MEDIA_QUEUE_CAPACITY;
-		queue->entries[slot] = *observation;
-		queue->count++;
-		result = LUMINOR_MEDIA_QUEUE_OK;
+		if (ticket & ADMISSION_CLOSED)
+			return LUMINOR_MEDIA_QUEUE_CLOSED;
+		slot = &queue->slots[ticket % LUMINOR_MEDIA_QUEUE_CAPACITY];
+		if (atomic_load_explicit(&slot->sequence, memory_order_acquire) != ticket) {
+			/* The prior copy still occupies this slot, or another producer
+			 * already claimed our ticket. Only the former means FULL. */
+			unsigned long current = atomic_load_explicit(&queue->admission, memory_order_relaxed);
+			if (current == ticket)
+				return LUMINOR_MEDIA_QUEUE_FULL;
+			ticket = current;
+			continue;
+		}
+		next = (ticket + 1) & TICKET_MASK;
+		if (atomic_compare_exchange_strong_explicit(&queue->admission, &ticket, next,
+				memory_order_relaxed, memory_order_relaxed)) {
+			slot->observation = *observation;
+			atomic_store_explicit(&slot->sequence, next, memory_order_release);
+			return LUMINOR_MEDIA_QUEUE_OK;
+		}
 	}
-	unlock(queue);
-	return result;
+	return (ticket & ADMISSION_CLOSED) ? LUMINOR_MEDIA_QUEUE_CLOSED : LUMINOR_MEDIA_QUEUE_BUSY;
 }
 
 enum luminor_media_queue_result luminor_media_queue_take(
 	struct luminor_media_queue *queue, struct luminor_media_observation *out)
 {
-	enum luminor_media_queue_result result = LUMINOR_MEDIA_QUEUE_EMPTY;
+	unsigned long ticket = queue->read_ticket;
+	struct luminor_media_queue_slot *slot = &queue->slots[ticket % LUMINOR_MEDIA_QUEUE_CAPACITY];
+	unsigned long next = (ticket + 1) & TICKET_MASK;
 
-	if (!try_lock(queue))
-		return LUMINOR_MEDIA_QUEUE_BUSY;
-
-	if (queue->count) {
-		*out = queue->entries[queue->head];
-		queue->head = (queue->head + 1) % LUMINOR_MEDIA_QUEUE_CAPACITY;
-		queue->count--;
-		result = LUMINOR_MEDIA_QUEUE_OK;
+	if (atomic_load_explicit(&slot->sequence, memory_order_acquire) != next) {
+		unsigned long admission = atomic_load_explicit(&queue->admission, memory_order_acquire);
+		return (admission & TICKET_MASK) == ticket ? LUMINOR_MEDIA_QUEUE_EMPTY : LUMINOR_MEDIA_QUEUE_BUSY;
 	}
-	unlock(queue);
-	return result;
+
+	*out = slot->observation;
+	/* Only after the copy may a producer reuse this slot on the next lap. */
+	atomic_store_explicit(&slot->sequence,
+		(ticket + LUMINOR_MEDIA_QUEUE_CAPACITY) & TICKET_MASK, memory_order_release);
+	queue->read_ticket = next;
+	return LUMINOR_MEDIA_QUEUE_OK;
 }

@@ -16,23 +16,29 @@ enum luminor_media_queue_result {
 	LUMINOR_MEDIA_QUEUE_CLOSED,
 };
 
-/* Initialize in shared memory before starting any producer or consumer.
- * Only the two atomic flags may be accessed without the queue guard. */
+struct luminor_media_queue_slot {
+	atomic_ulong sequence;
+	struct luminor_media_observation observation;
+};
+
+/* Shared across processes. Initialize before forking. Only the dedicated
+ * consumer accesses read_ticket. Producers share admission and each owns
+ * its reserved slot until publishing the copy. */
 struct luminor_media_queue {
-	atomic_bool locked;
-	atomic_bool accepting;
-	unsigned int head;
-	unsigned int count;
-	struct luminor_media_observation entries[LUMINOR_MEDIA_QUEUE_CAPACITY];
+	atomic_ulong admission;
+	unsigned long read_ticket;
+	struct luminor_media_queue_slot slots[LUMINOR_MEDIA_QUEUE_CAPACITY];
 };
 
 void luminor_media_queue_init(struct luminor_media_queue *queue);
 void luminor_media_queue_close(struct luminor_media_queue *queue);
 
-/* Each operation tries the guard once. On failure take leaves out unchanged.
- * A close allows a producer already inside the guard to finish its copy. */
+/* Offer is bounded. BUSY means concurrent producers advanced admission
+ * across all retries. The consumer never writes the admission counter. */
 enum luminor_media_queue_result luminor_media_queue_offer(
 	struct luminor_media_queue *queue, const struct luminor_media_observation *observation);
+/* A reserved but unpublished FIFO head returns BUSY, including after close.
+ * Every result other than OK leaves out unchanged. */
 enum luminor_media_queue_result luminor_media_queue_take(
 	struct luminor_media_queue *queue, struct luminor_media_observation *out);
 

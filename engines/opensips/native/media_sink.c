@@ -170,7 +170,7 @@ void luminor_media_sink_run(int worker)
 			continue;
 		}
 		if (++waits > MEDIA_POLL_MS) {
-			LM_WARN("media writer could not acquire the queue during shutdown\n");
+			LM_WARN("media writer timed out waiting for a reserved observation during shutdown\n");
 			break;
 		}
 		poll(NULL, 0, 1);
