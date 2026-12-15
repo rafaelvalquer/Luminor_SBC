@@ -13,6 +13,12 @@ const pages = {
   configuration: { title: "Configuração SIP", group: "Configuração", icon: "config" },
   routing: { title: "Gerenciador de rotas", group: "Configuração", icon: "routing" },
   simulation: { title: "Simulação e cabeçalhos", group: "Configuração", icon: "simulation" },
+  calls: { title: "Chamadas e CDRs", group: "Monitoramento", icon: "network" },
+  ladder: { title: "SIP Ladder", group: "Monitoramento", icon: "routing" },
+  health: { title: "Health Intelligence", group: "Monitoramento", icon: "health" },
+  media: { title: "Mídia e transcoding", group: "Monitoramento", icon: "simulation" },
+  resources: { title: "Recursos do sistema", group: "Monitoramento", icon: "config" },
+  history: { title: "Histórico de configuração", group: "Administração", icon: "history" },
   help: { title: "Ajuda", group: "Suporte", icon: "help" },
 } as const;
 type Page = keyof typeof pages;
@@ -26,9 +32,15 @@ const Network = lazy(() => import("./configuration/views").then(({ Network }) =>
 const Configuration = lazy(() => import("./configuration/views").then(({ Configuration }) => ({ default: Configuration })));
 const Routing = lazy(() => import("./configuration/views").then(({ Routing }) => ({ default: Routing })));
 const SimulationPage = lazy(() => import("./configuration/simulation").then(({ SimulationPage }) => ({ default: SimulationPage })));
+const Calls = lazy(() => import("./monitoring/pages").then(({ Calls }) => ({ default: Calls })));
+const Ladder = lazy(() => import("./monitoring/pages").then(({ Ladder }) => ({ default: Ladder })));
+const Health = lazy(() => import("./monitoring/pages").then(({ Health }) => ({ default: Health })));
+const Media = lazy(() => import("./monitoring/pages").then(({ Media }) => ({ default: Media })));
+const Resources = lazy(() => import("./monitoring/pages").then(({ Resources }) => ({ default: Resources })));
+const History = lazy(() => import("./monitoring/history").then(({ History }) => ({ default: History })));
 
 function enabled(id: Page, role: string) {
-  return pages[id].group !== "Configuração" || role === "admin" || role === "operator";
+  return id === "overview" || id === "help" || id === "health" || role === "admin" || role === "operator";
 }
 
 function readPage(role: string): Page {
@@ -119,7 +131,7 @@ export function Shell({ session, expire, signOut, theme, setTheme }: {
       <Breadcrumbs items={[{ label: "Console", href: "#/overview" }, { label: pages[page].title }]} />
       <div className="v2-page-heading">
         <h1 ref={heading} tabIndex={-1}>{pages[page].title}</h1>
-        {(page === "overview" || page === "network" || page === "configuration") &&
+        {page !== "help" && page !== "routing" && page !== "simulation" &&
           <Button onClick={() => setRefresh((value) => value + 1)}>Atualizar</Button>}
       </div>
       {page === "overview" && <Dashboard access={access} refresh={refresh} role={session.user.role}
@@ -129,6 +141,12 @@ export function Shell({ session, expire, signOut, theme, setTheme }: {
         {page === "configuration" && <Configuration access={access} refresh={refresh} canEdit={session.user.role === "admin"} />}
         {page === "routing" && <Routing access={access} refresh={refresh} canEdit={session.user.role === "admin"} />}
         {page === "simulation" && <SimulationPage access={access} />}
+        {page === "calls" && <Calls access={access} refresh={refresh} />}
+        {page === "ladder" && <Ladder access={access} refresh={refresh} />}
+        {page === "health" && <Health access={access} refresh={refresh} />}
+        {page === "media" && <Media access={access} refresh={refresh} />}
+        {page === "resources" && <Resources access={access} refresh={refresh} />}
+        {page === "history" && <History access={access} refresh={refresh} canEdit={session.user.role === "admin"} />}
       </Suspense>
       {page === "help" && <Panel title="Operação do console">
         <p>Use Atualizar para consultar novamente o estado das engines. A Management API aplica as permissões da sua conta.</p>

@@ -46,3 +46,9 @@ Checkpoint C3 `9a0698c`.
 ## C4 · Configuração
 
 Rede observada, trunks, listeners, IP Groups e perfis foram ligados aos contratos de inventário e revisão. O administrador pode propor endereço, porta e limites de trunk em um novo rascunho com revisão explícita. O restante do perfil é preservado no payload, e campos sensíveis ficam fora da apresentação. O Routing Manager funcional foi reutilizado. O diagrama lê as regras configuradas, e as simulações legada e HMR usam os endpoints já existentes. TypeScript, build e 17 testes Chromium passaram. Estado de listeners em execução e utilização por trunk aguardam fontes próprias. A C5 integra monitoramento e histórico operacional.
+
+Checkpoint C4 `38e6c3a`.
+
+## C5 · Monitoramento e histórico
+
+Call Intelligence, SIP Ladder, Health Intelligence, telemetria SSE e diagnóstico RC.2 usam os componentes da frente principal com estilos escopados. O histórico usa cursores, compara artefatos e mascara linhas de autenticação. A ação de rollback opt-in exige autorização explícita do reinício e confirmação, vinculando o pedido à implantação ativa. TypeScript, build e 22 testes Chromium passaram com rollback simulado. Chamadas lógicas ativas, qualidade RTP por chamada e quotas por engine seguem dependentes das APIs correspondentes. A C6 começa pelo assistente em modo de rascunho e relatórios paginados.

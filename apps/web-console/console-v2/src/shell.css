@@ -38,6 +38,8 @@
 .console-v2 .v2-nav-symbol--config::after { content: ""; inline-size: .5rem; block-size: .5rem; border: 1px solid; }
 .console-v2 .v2-nav-symbol--routing::after { content: "↱"; font: 700 .85rem/1 var(--font); }
 .console-v2 .v2-nav-symbol--simulation::after { content: "≈"; font: 700 .85rem/1 var(--font); }
+.console-v2 .v2-nav-symbol--health::after { content: "+"; font: 700 .85rem/1 var(--font); }
+.console-v2 .v2-nav-symbol--history::after { content: "◷"; font: 700 .8rem/1 var(--font); }
 .console-v2 .v2-shell--collapsed .v2-sidebar section > p,
 .console-v2 .v2-shell--collapsed .v2-sidebar li a span:last-child,
 .console-v2 .v2-shell--collapsed .v2-brand > span:last-child { display: none; }

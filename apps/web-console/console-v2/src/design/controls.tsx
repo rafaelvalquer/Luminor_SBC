@@ -116,13 +116,13 @@ export function Modal({ title, children, close, drawer = false }: {
   </dialog>;
 }
 
-export function Confirm({ title, action, children, close, confirm }: {
-  title: string; action: string; children: ReactNode; close: () => void; confirm: () => void;
+export function Confirm({ title, action, children, close, confirm, disabled }: {
+  title: string; action: string; children: ReactNode; close: () => void; confirm: () => void; disabled?: boolean;
 }) {
   return <Modal title={title} close={close}>
     {children}
     <div className="inline"><Button data-dialog-initial onClick={close}>Cancelar</Button>
-      <Button tone="danger" onClick={confirm}>{action}</Button></div>
+      <Button tone="danger" onClick={confirm} disabled={disabled}>{action}</Button></div>
   </Modal>;
 }
 

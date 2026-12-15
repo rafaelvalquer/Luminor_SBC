@@ -1,5 +1,10 @@
 # Histórico do Console 2.0
 
+## C5 · Monitoramento
+
+- Integrados Call Intelligence, SIP Ladder, Health Intelligence, telemetria e diagnósticos RC.2.
+- Adicionado histórico de revisões, validações, diferenças e confirmação de rollback opt-in.
+
 ## C4 · Configuração
 
 - Adicionadas consultas de rede, listeners, grupos IP, trunks e perfis por revisão.
