@@ -1,4 +1,4 @@
-"""Confirm the applied ACL and ingress and global rate limits in the CLI review VM."""
+"""Confirm applied SIP ingress policy and session cleanup in the CLI review VM."""
 
 import argparse
 from contextlib import closing
@@ -51,16 +51,46 @@ def start_permitted(caller, callee):
     return attempt, outgoing, peer, session
 
 
-def complete_permitted(caller, callee, pending, remaining=()):
-    attempt, outgoing, peer, _ = pending
-    cancel_pending(caller, callee, attempt, (outgoing, peer))
+def wait_for_sessions(remaining):
     # B2BUA transaction completion and RTPengine DELETE are separate observations.
+    expected = set(remaining)
     deadline = time.monotonic() + 4
     while time.monotonic() < deadline:
-        if set(request("list")["calls"]) == set(remaining):
+        if set(request("list")["calls"]) == expected:
             return
         time.sleep(0.1)
     raise AssertionError("unexpected RTPengine sessions after the cleanup window")
+
+
+def complete_permitted(caller, callee, pending, remaining=()):
+    attempt, outgoing, peer, _ = pending
+    cancel_pending(caller, callee, attempt, (outgoing, peer))
+    wait_for_sessions(remaining)
+
+
+def verify_busy_cleanup(caller, callee):
+    time.sleep(CAPS_COOLDOWN)
+    attempt, outgoing, peer, _ = start_permitted(caller, callee)
+    answer(callee, outgoing, peer, "486 Busy Here", tag=True)
+    finish(caller, attempt, 486, "Busy Here")
+
+    original = reply_fields(outgoing)
+    for _ in range(8):
+        packet, source = callee.recvfrom(8192)
+        if packet.startswith(b"ACK "):
+            ack = reply_fields(packet)
+            assert source == peer and ack["call-id"] == original["call-id"]
+            assert ack["via"] == original["via"] and ack["from"] == original["from"]
+            assert ack["to"] == original["to"] + ";tag=lab-callee"
+            assert ack["cseq"] == original["cseq"].replace("INVITE", "ACK")
+            break
+    else:
+        raise AssertionError("callee did not receive ACK for the 486")
+
+    wait_for_sessions(())
+    time.sleep(CAPS_COOLDOWN)
+    complete_permitted(caller, callee, start_permitted(caller, callee))
+    print("PASS 16 SIP ocupado: 486 e ACK correlacionados, limpeza e readmissão", flush=True)
 
 
 def verify_trunk_quota(caller, callee):
@@ -145,6 +175,7 @@ def main():
         print("PASS 16 SIP global: 503 após dois ingressos, sessões preservadas, limpeza e readmissão", flush=True)
         if args.trunk_quota:
             verify_trunk_quota(caller, callee)
+            verify_busy_cleanup(caller, callee)
 
 
 if __name__ == "__main__":

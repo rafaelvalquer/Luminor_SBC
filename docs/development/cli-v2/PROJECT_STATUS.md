@@ -58,3 +58,5 @@ A [prova de ACL e limite de ingresso no fio](TEST_MATRIX.md#acl-e-limite-de-ingr
 A [prova do limite global de ingresso](TEST_MATRIX.md#limite-global-de-ingresso-no-fio) confirmou recusa global 503, preservação de duas sessões NG, limpeza individual após CANCEL e readmissão após a janela com OpenSIPS lab26. A qualificação sob carga sustentada permanece pendente.
 
 A [prova da quota de sessões por trunk](TEST_MATRIX.md#quota-de-sessões-por-trunk-no-fio) confirmou o 503 específico após a janela de CAPS, a preservação da sessão pendente e a readmissão após CANCEL com lab26. A execução também confirmou os limites individual e global na mesma fixture.
+
+A [prova de liberação após 486](TEST_MATRIX.md#liberação-de-sessão-após-486) confirmou o encerramento das transações observadas, lista NG vazia e readmissão no mesmo trunk de uma vaga com lab26. A observação anterior com módulos Debian continua registrada na matriz.

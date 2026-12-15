@@ -67,3 +67,5 @@ Para usar os módulos Luminor lab26, monte o pacote amd64 autorizado como arquiv
 No pacote lab26 conferido, a prova completou a limpeza pós-CANCEL e a readmissão. A execução com módulos Debian confirmou as recusas e manteve uma sessão listada durante a janela da checagem de limpeza. Use a [matriz de evidência](TEST_MATRIX.md#acl-e-limite-de-ingresso-no-fio) ao comparar as duas composições.
 
 Quando o manifesto lab26 está presente na VM, o executor também aplica uma vaga de sessão no trunk primário. O ensaio mantém uma chamada pendente durante a janela de CAPS, exige a recusa específica de quota para a tentativa seguinte e confirma nova admissão depois do CANCEL. [Prova da quota de sessões](TEST_MATRIX.md#quota-de-sessões-por-trunk-no-fio)
+
+A repetição com lab26 verifica a outra forma de encerramento da tentativa pendente. O destino devolve `486 Busy Here`, o teste confere as transações nas duas pernas e exige lista NG vazia e nova admissão pelo trunk. [Prova da liberação após 486](TEST_MATRIX.md#liberação-de-sessão-após-486)
