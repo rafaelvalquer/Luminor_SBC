@@ -6,7 +6,7 @@ Os degraus exploratórios de Bridge Userspace chegaram a 25 diálogos simultâne
 | --- | --- | --- | --- |
 | SIP Only | Pendente | Pendente | Pendente |
 | Bridge Kernel | Pendente | Controle do módulo ausente na leitura | 10 simultâneas por 30 s, exploratório |
-| Bridge Userspace | Em reserva pelo soak | 25 simultâneas por 60 s com gerador externo. 496 a 100 CAPS por 60 s em diagnóstico local | 10 simultâneas por 30 s com gerador externo |
+| Bridge Userspace | 496 a 100 CAPS por 60 s em diagnóstico local Docker/WSL2, runtime legado | 25 simultâneas por 60 s com gerador externo. 496 a 100 CAPS por 60 s em diagnóstico local | 10 simultâneas por 30 s com gerador externo |
 | Pass-through G.711 | Pendente | Pendente | Pendente |
 | Pass-through G.729 | Pendente | Pendente | Pendente |
 | Transcoding Standard | Em reserva pelo soak | PCMA/PCMU ↔ G.729, 400 a 200 CAPS, ABBA local de 4 s | Pendente |

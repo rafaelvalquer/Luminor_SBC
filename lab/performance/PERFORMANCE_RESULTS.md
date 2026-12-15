@@ -193,3 +193,11 @@ A repetição RC.2 a 400 chamadas e 200 CAPS validou oito rodadas de quatro segu
 As duas rodadas sustentaram 400 chamadas por 60 s, com RTP íntegro e zero sessões NG finais. SIPp e a captura usaram CPUs 2–3. Cada configuração tem uma rodada válida nesse patamar. A medição de eficiência de escala exige o limite sustentável de cada configuração. [Dados e hashes](evidence/bridge-affinity.json)
 
 A Hostinger passou o degrau Bridge de 496 chamadas a 100 CAPS com duas vCPUs para o SBC. A janela de 60 s registrou 99,96 CAPS e 1,86 milhão de quadros por perna, com zero lacunas, duplicatas e sessões residuais. O p99 SIP foi 19,014 ms, o maior jitter foi 10,69 ms e o cgroup compartilhado usou 1,361 núcleo equivalente. Os dois SIPp atingiram 502 descritores amostrados por processo. O patamar de 496 alcança o orçamento conservador de partida do executor. [Dados Bridge](evidence/bridge-local.json)
+
+### RC.2 com gerador externo
+
+A Hostinger e a Lightsail concluíram quatro rodadas ABBA PCMA a 10 chamadas e 2 CAPS com 60 s de patamar. As variantes convergiram nos hashes de áudio, nos 37.500 quadros por perna e em zero sessões residuais. A Optimized usou em média 3,65% menos CPU do RTPengine na carga. As duas tentativas PCMU foram invalidadas por perdas anteriores à entrada do SBC. [Resultados e diagnóstico](ENGINE_COMPARISON.md)
+
+### Bridge local no Ryzen
+
+O Ryzen passou 100/20, 200/40, 400/80 e 496/100 em quatro janelas independentes de 60 s de Bridge PCMA Userspace. O ambiente foi Docker Desktop/WSL2 com kernel 6.6.87.2, runtime legado separado do pareado das VPSs, contêiner sem rede e CPUs lógicas 16 e 18 para o SBC, 20 e 22 para SIPp e captura. O guest informou um par SMT distinto para cada CPU escolhida. No degrau de 496, o RTPengine usou 1,37 núcleo e o cgroup completo usou 2,74 núcleos equivalentes. O p99 SIP foi 32,16 ms e o jitter máximo foi 14,08 ms. As quatro pernas tiveram 1,86 milhão de quadros cada, zero lacunas e duplicatas. Houve zero sessões NG residuais. O launcher confirmou teardown e liberou a trava nativa após a prova. [JSON e hashes](evidence/bridge-ryzen-local.json) · [CSV](evidence/bridge-ryzen-local.csv) · [Gráfico](evidence/bridge-ryzen-load.svg)

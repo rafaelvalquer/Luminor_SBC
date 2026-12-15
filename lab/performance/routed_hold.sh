@@ -1,8 +1,11 @@
 #!/bin/bash
 set -euo pipefail
 umask 077
-[[ $(readlink /proc/self/ns/net) != "$(readlink /proc/1/ns/net)" &&
-   -z $(ip route show default) && -z $(ip -6 route show default) ]]
+[[ -z $(ip route show default) && -z $(ip -6 route show default) ]]
+if [[ $(readlink /proc/self/ns/net) == "$(readlink /proc/1/ns/net)" ]]; then
+    [[ ${LUMINOR_PERF_CONTAINER:-} == 1 && -f /.dockerenv && $(ip -o link show | wc -l) -eq 1 ]]
+    ip link show dev lo >/dev/null
+fi
 calls=$1 cps=$2 window=$3 device=$4
 shift 4
 target=192.168.56.20
@@ -91,9 +94,12 @@ if ((sip_status == 0)); then
 fi
 analysis_started=$SECONDS
 if [[ $rc2_codec ]]; then
-    python3 -B "$tools/rc2_routed_media.py" hold.pcap hold-sip.pcap --codec "$rc2_codec" \
-        --calls "$calls" --seconds "$media" --window "$window" --inputs "$root/rc2" \
-        > rtp.json || rtp_status=$?
+    rc2_args=(hold.pcap hold-sip.pcap --codec "$rc2_codec"
+        --calls "$calls" --seconds "$media" --window "$window" --inputs "$root/rc2")
+    python3 -B "$tools/rc2_routed_media.py" "${rc2_args[@]}" > rtp.json || rtp_status=$?
+    if ((rtp_status != 0 && sip_status == 0)); then
+        python3 -B "$tools/rc2_routed_media.py" "${rc2_args[@]}" --counts-only > rc2-counts.json || true
+    fi
 else
     python3 -B "$tools/hold_rtp.py" inspect hold.pcap --calls "$calls" --seconds "$media" "${sip_window[@]}" "${rtp_args[@]}" \
         > rtp.json || rtp_status=$?
@@ -111,7 +117,9 @@ sip_data = json.loads(Path("sip.json").read_text()) if sip == 0 else None
 rtp_data = json.loads(Path("rtp.json").read_text()) if rtp == 0 else None
 with Path("samples.jsonl").open("rb") as file:
     sampler_hash = file_digest(file, "sha256").hexdigest()
-print(json.dumps({"hold": {"calls": calls, "caps_configured": caps, "window_s": window, "media_s": media,
+counts = Path("rc2-counts.json")
+print(json.dumps({"hold": {"rc2_counts": json.loads(counts.read_bytes()) if counts.is_file() and counts.stat().st_size else None,
+                           "calls": calls, "caps_configured": caps, "window_s": window, "media_s": media,
                            "uac_status": uac, "uas_status": uas, "capture_complete": complete and capture == 0,
                            "sip": sip_data, "rtp": rtp_data, "samples_sha256": sampler_hash,
                            "pcap_bytes": Path("hold.pcap").stat().st_size, "rtp_analysis_s": analysis_s,

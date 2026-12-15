@@ -204,6 +204,22 @@ def hold_issues(summary, forwarding="userspace", sbc_host="hostinger"):
     return issues
 
 
+def rc2_link_deficits(generator, sbc):
+    if not generator["capture_complete"] or not sbc["capture_complete"]:
+        return {}
+    counts = []
+    for side in (generator, sbc):
+        legs = (side.get("rtp") or {}).get("legs", {})
+        counts.append(side.get("rc2_counts") or {name: leg["pacotes"] for name, leg in legs.items()})
+    origin, relay = counts
+    names = ("g711_entrada", "g729_entrada", "g711_saida", "g729_saida")
+    if any(name not in origin or name not in relay for name in names):
+        return {}
+    deltas = {name: (origin[name] - relay[name]) if name.endswith("_entrada") else (relay[name] - origin[name])
+              for name in names}
+    return {name: delta for name, delta in deltas.items() if delta > 0}
+
+
 def run(job, evidence, caps, runtime, hold=None, sbc_host="hostinger", forwarding="userspace", rc2=None,
         budget=DEFAULT_BUDGET):
     plan = hold_plan(hold[0], caps, hold[1], budget) if hold is not None else None
@@ -294,7 +310,8 @@ def run(job, evidence, caps, runtime, hold=None, sbc_host="hostinger", forwardin
                 send("sbc", "record")
                 expect(lambda role, line: role == "sbc" and line == "RECORDING", 8)
             if stage.startswith("hold-"):
-                print(f"Patamar PCMA iniciado: {calls} chamadas, {caps} CAPS, janela de {plan.window} s", flush=True)
+                codec = rc2.codec if rc2 else "PCMA"
+                print(f"Patamar {codec} iniciado: {calls} chamadas, {caps} CAPS, janela de {plan.window} s", flush=True)
             send("generator", stage)
             result = expect(lambda role, line: role == "generator"
                             and line.startswith(('{"uac":', '{"hold":', 'CASE FAILED ')),
@@ -325,8 +342,13 @@ def run(job, evidence, caps, runtime, hold=None, sbc_host="hostinger", forwardin
                         rc2.variant, rc2.codec, 0
                     ):
                         summary["issues"].append("Prova de identidade e drenagem RC.2 ausente")
+                    deficits = rc2_link_deficits(summary["hold"], summary["sbc"])
+                    if deficits:
+                        summary["issues"].append("FAIL_NETWORK déficit de quadros entre os pontos de captura")
+                        summary["rc2_link_deficits"] = deficits
                     summary["rc2_variant"] = rc2.variant
                     summary["rc2_codec"] = rc2.codec
+                    summary["rc2_runtime_index_sha256"] = hashlib.sha256(runtime).hexdigest()
                 valid = not summary["issues"]
             elif stage != "smoke":
                 send("sbc", f"stop_record-{calls}")

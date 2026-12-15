@@ -236,7 +236,7 @@ while read -r -t "$idle_limit" action; do
                 [[ ! -e /proc/rtpengine/control && ! -e /proc/rtpengine/42 ]]
             fi
             if [[ $rc2_codec ]]; then
-                ns python3 -B lab/performance/routed_rc2.py after rc2 "$count" "$seconds" > rc2-after.json
+                ns python3 -B lab/performance/routed_rc2.py after rc2 "$count" "$seconds" > rc2-after.json || true
             fi
             if [[ $sbc_pid ]]; then
                 kill -TERM "$sbc_pid"
@@ -258,9 +258,12 @@ while read -r -t "$idle_limit" action; do
             fi
             analysis_started=$SECONDS
             if [[ $rc2_codec ]]; then
-                python3 -B lab/performance/rc2_routed_media.py sbc.pcap sbc-sip.pcap --codec "$rc2_codec" \
-                    --calls "$count" --seconds "$seconds" --window "$window" --inputs rc2 --audio \
-                    > sbc-rtp.json || rtp_status=$?
+                rc2_args=(sbc.pcap sbc-sip.pcap --codec "$rc2_codec"
+                    --calls "$count" --seconds "$seconds" --window "$window" --inputs rc2)
+                python3 -B lab/performance/rc2_routed_media.py "${rc2_args[@]}" --audio > sbc-rtp.json || rtp_status=$?
+                if ((rtp_status != 0 && sip_status == 0)); then
+                    python3 -B lab/performance/rc2_routed_media.py "${rc2_args[@]}" --counts-only > rc2-counts.json || true
+                fi
             else
                 python3 -B lab/performance/hold_rtp.py inspect sbc.pcap --calls "$count" --seconds "$seconds" \
                     "${sip_window[@]}" > sbc-rtp.json || rtp_status=$?
@@ -288,15 +291,19 @@ if Path("samples.jsonl").is_file():
     with Path("samples.jsonl").open("rb") as samples:
         digest = file_digest(samples, "sha256").hexdigest()
 complete = "0 packets dropped by kernel" in Path("inner-capture.log").read_text().splitlines()
-print("HOLD_CAPTURE " + json.dumps({"rtp": json.loads(Path("sbc-rtp.json").read_text()) if rtp_rc == 0 else None,
+counts = Path("rc2-counts.json")
+proof = Path("rc2-after.json")
+print("HOLD_CAPTURE " + json.dumps({"rc2_counts": json.loads(counts.read_bytes())
+                                        if counts.is_file() and counts.stat().st_size else None,
+                                    "rtp": json.loads(Path("sbc-rtp.json").read_text()) if rtp_rc == 0 else None,
                                     "capture_complete": capture_rc == 0 and complete, "samples_sha256": digest,
                                     "sip": json.loads(Path("sbc-sip.json").read_text()) if sip_rc == 0 else None,
                                     "metrics": json.loads(Path("sbc-metrics.json").read_text()) if metrics_rc == 0 else None,
                                     "capture_status": capture_rc, "sampler_status": sampler_rc,
                                     "rtp_status": rtp_rc, "sip_status": sip_rc, "metrics_status": metrics_rc,
                                     "forwarding": forwarding, "kernel_status": kernel_rc,
-                                    "rc2": json.loads(Path("rc2-after.json").read_text())
-                                        if Path("rc2-after.json").is_file() else None,
+                                    "rc2": json.loads(proof.read_bytes())
+                                        if proof.is_file() and proof.stat().st_size else None,
                                     "pcap_bytes": Path("sbc.pcap").stat().st_size, "rtp_analysis_s": int(sys.argv[8]),
                                     "auto_path": json.loads(Path("auto-path.json").read_text())
                                         if forwarding == "auto" else None,

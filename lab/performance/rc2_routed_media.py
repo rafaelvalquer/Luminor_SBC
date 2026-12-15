@@ -13,7 +13,7 @@ import subprocess
 import tempfile
 from typing import BinaryIO
 
-from hold_plan import MAX_MEDIA_SECONDS
+from hold_plan import MAX_MEDIA_SECONDS, media_ports
 from hold_rtp import packets
 from hold_sip import SBC, UAC, UAS, joint_window, verify
 from rc2_report import CODECS, OUTPUT, sdp_ports
@@ -23,6 +23,7 @@ REORDER_PACKETS = 32
 PTIME_NS = 20_000_000
 SAMPLES_PER_PACKET = 160
 TONE_WINDOW = 1600
+MIN_TONE_FRACTION = .9
 PERIOD = 200
 
 
@@ -189,7 +190,7 @@ def verify_audio(path, leg, seconds):
                     raise ValueError("Decodificação deixou uma janela PCM truncada")
                 total += 1
                 good += tone_is_present(block, leg.tone)
-            if decoder.wait(timeout=5) or total != seconds*5 or good < math.ceil(total*.9):
+            if decoder.wait(timeout=5) or total != seconds*5 or good < math.ceil(total * MIN_TONE_FRACTION):
                 raise ValueError(f"Tom de {leg.tone} Hz insuficiente em {leg.name}: {good}/{total} janelas")
         finally:
             if decoder.poll() is None:
@@ -209,8 +210,20 @@ def fixture_digest(source, size):
     return digest.hexdigest()
 
 
+def count_legs(capture, sip_capture, codec, calls):
+    """Conte pacotes no endpoint anunciado, inclusive em fluxos com lacunas."""
+    specs = legs(codec)
+    ports = sdp_ports(sip_capture, CODECS[codec], calls)
+    counts = {leg.name: 0 for leg in specs.values()}
+    with capture.open("rb") as pcap:
+        for _, pair, *_ in media_packets(pcap, specs, ports):
+            counts[specs[pair].name] += 1
+    return counts
+
+
 def inspect(capture, sip_capture, codec, calls, seconds, window_seconds, inputs, audio=False):
-    if not 1 <= calls <= 100 or not 1 <= window_seconds <= seconds <= MAX_MEDIA_SECONDS:
+    media_ports(calls)
+    if not 1 <= window_seconds <= seconds <= MAX_MEDIA_SECONDS:
         raise ValueError("Patamar de mídia fora do orçamento")
     specs = legs(codec)
     sip = joint_window(verify(sip_capture, calls, window_seconds),
@@ -286,9 +299,14 @@ if __name__ == "__main__":
     parser.add_argument("--window", type=int, required=True)
     parser.add_argument("--inputs", type=Path, required=True)
     parser.add_argument("--audio", action="store_true")
+    parser.add_argument("--counts-only", action="store_true")
     a = parser.parse_args()
     try:
-        print(json.dumps(inspect(a.capture, a.sip_capture, a.codec, a.calls, a.seconds, a.window,
-                                 a.inputs, audio=a.audio), indent=2))
+        if a.counts_only:
+            result = count_legs(a.capture, a.sip_capture, a.codec, a.calls)
+        else:
+            result = inspect(a.capture, a.sip_capture, a.codec, a.calls, a.seconds, a.window,
+                             a.inputs, audio=a.audio)
+        print(json.dumps(result, indent=2))
     except (OSError, ValueError, subprocess.SubprocessError) as exc:
         parser.exit(1, f"Falha de validação RC.2: {exc}\n")

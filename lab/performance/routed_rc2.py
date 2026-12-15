@@ -97,8 +97,8 @@ def proof(directory, variant, port, codec, stage, calls, media):
             if time.monotonic() >= until:
                 raise RuntimeError("RTPengine RC.2 não respondeu no socket NG esperado")
             time.sleep(.1)
-    digest = PROBE["mapped_hash"](pid, directory/"libbcg729.so.0")
-    if digest != LIBRARY[variant]:
+    elf_digest = PROBE["mapped_hash"](pid, directory/"libbcg729.so.0")
+    if elf_digest != LIBRARY[variant]:
         raise ValueError("ELF RC.2 mapeado divergiu da variante pedida")
     branches = statistics(port)
     query = exchange({"command": "list", "limit": 120}, port=port)
@@ -109,7 +109,7 @@ def proof(directory, variant, port, codec, stage, calls, media):
             raise ValueError("RTPengine RC.2 iniciou com histórico de transcoding")
     else:
         verify_ng(branches, codec, int(calls), frames_per_call=int(media)*50)
-    print(json.dumps({"variant": variant, "codec": codec, "ng_port": port, "elf_sha256": digest,
+    print(json.dumps({"variant": variant, "codec": codec, "ng_port": port, "elf_sha256": elf_digest,
                       "perfil_sip_sha256": digest(Path("opensips.cfg")),
                       "cpu_affinity": sorted(os.sched_getaffinity(pid)),
                       "chains": branches, "sessions_after": 0}))

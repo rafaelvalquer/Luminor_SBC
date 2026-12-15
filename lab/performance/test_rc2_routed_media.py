@@ -1,16 +1,17 @@
 """Regressões do validador RC.2 roteado e do pacote por papel."""
 from hashlib import sha256
 import io
+import json
 import math
 from pathlib import Path
 import struct
 import tarfile
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 from rc2_routed_media import PTIME_NS, Stream, fixture_digest, tone_is_present
-from routed_calibration import command
-from routed_rc2 import RoutedRc2
+from routed_calibration import command, rc2_link_deficits
+from routed_rc2 import LIBRARY, PROBE, RoutedRc2, proof
 
 
 class RoutedRc2Test(unittest.TestCase):
@@ -61,6 +62,41 @@ class RoutedRc2Test(unittest.TestCase):
         self.assertTrue(tone_is_present(pcm, 440))
         self.assertFalse(tone_is_present(pcm, 880))
         self.assertFalse(tone_is_present(bytes(3200), 440))
+
+    def test_identity_proof_uses_distinct_hashes_for_elf_and_sip_config(self):
+        config = b"profile bytes"
+        runtime = "/tmp/candidate"
+        library = LIBRARY["reference"]
+        with (
+            patch("routed_rc2.Path.read_text", side_effect=["7", runtime]),
+            patch("routed_rc2.Path.open", return_value=io.BytesIO(config)),
+            patch("routed_rc2.os.readlink", return_value=f"{runtime}/bin/rtpengine"),
+            patch("routed_rc2.os.sched_getaffinity", return_value={0, 1}, create=True),
+            patch.dict(PROBE, mapped_hash=Mock(return_value=library)),
+            patch("routed_rc2.exchange", side_effect=[{"result": "pong"}, {"result": "ok", "calls": []}]),
+            patch("routed_rc2.statistics", return_value=[]),
+            patch("builtins.print") as output,
+        ):
+            proof(Path("rc2"), "reference", 22230, "PCMA", "before", 0, 0)
+        self.assertEqual(json.loads(output.call_args.args[0]), {
+            "variant": "reference", "codec": "PCMA", "ng_port": 22230, "elf_sha256": library,
+            "perfil_sip_sha256": sha256(config).hexdigest(), "cpu_affinity": [0, 1],
+            "chains": [], "sessions_after": 0,
+        })
+
+    def test_link_deficit_requires_complete_captures_and_tracks_direction(self):
+        gen_counts = {"g711_entrada": 37500, "g729_entrada": 37500,
+                      "g711_saida": 37497, "g729_saida": 37490}
+        sbc_counts = {"g711_entrada": 37492, "g729_entrada": 37497,
+                      "g711_saida": 37497, "g729_saida": 37492}
+        generator = {"capture_complete": True, "rc2_counts": gen_counts}
+        sbc = {"capture_complete": True, "rtp": {"legs": {
+            name: {"pacotes": count} for name, count in sbc_counts.items()
+        }}}
+        self.assertEqual(rc2_link_deficits(generator, sbc),
+                         {"g711_entrada": 8, "g729_entrada": 3, "g729_saida": 2})
+        sbc["capture_complete"] = False
+        self.assertEqual(rc2_link_deficits(generator, sbc), {})
 
     def test_bundle_retains_binary_integrity_and_role_isolation(self):
         rc2 = RoutedRc2("PCMU", "reference", b"tone\r\nalaw", b"compressed\r\n", b"ELF\r\n")

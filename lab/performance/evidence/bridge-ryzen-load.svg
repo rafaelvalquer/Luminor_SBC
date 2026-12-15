@@ -1,0 +1,105 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1050" height="680" viewBox="0 0 1050 680" role="img" aria-labelledby="title desc">
+<title id="title">Bridge PCMA local no Ryzen 9 5950X</title>
+<desc id="desc">Quatro patamares de 60 segundos em Docker/WSL2 entre 100 e 496 chamadas com CPU, memória, p99 SIP e jitter.</desc>
+<rect width="1050" height="680" fill="#f7f9fb"/>
+<g font-family="system-ui, sans-serif">
+<text x="30.0" y="41.0" font-size="26" text-anchor="start" font-weight="700" fill="#243544">Bridge PCMA local no Ryzen 9 5950X</text>
+<text x="30.0" y="69.0" font-size="15" text-anchor="start" font-weight="400" fill="#243544">Docker/WSL2 · runtime legado 25375d0 · 60 s por patamar · CPUs lógicas 16 e 18 no SBC</text>
+<rect x="28" y="88" width="486" height="256" rx="8" fill="#fff" stroke="#dce4eb"/>
+<text x="44.0" y="117.0" font-size="16" text-anchor="start" font-weight="700" fill="#243544">CPU por carga (núcleos equivalentes)</text>
+<path d="M88 285.0H482" stroke="#dce4eb"/>
+<text x="81.0" y="289.0" font-size="13" text-anchor="end" font-weight="400" fill="#243544">0</text>
+<path d="M88 239.3H482" stroke="#dce4eb"/>
+<text x="81.0" y="243.3" font-size="13" text-anchor="end" font-weight="400" fill="#243544">1</text>
+<path d="M88 193.7H482" stroke="#dce4eb"/>
+<text x="81.0" y="197.7" font-size="13" text-anchor="end" font-weight="400" fill="#243544">2</text>
+<path d="M88 148.0H482" stroke="#dce4eb"/>
+<text x="81.0" y="152.0" font-size="13" text-anchor="end" font-weight="400" fill="#243544">3</text>
+<text x="88.0" y="305.0" font-size="13" text-anchor="middle" font-weight="400" fill="#243544">100</text>
+<text x="187.5" y="305.0" font-size="13" text-anchor="middle" font-weight="400" fill="#243544">200</text>
+<text x="386.5" y="305.0" font-size="13" text-anchor="middle" font-weight="400" fill="#243544">400</text>
+<text x="482.0" y="305.0" font-size="13" text-anchor="middle" font-weight="400" fill="#243544">496</text>
+<text x="285.0" y="327.0" font-size="13" text-anchor="middle" font-weight="400" fill="#243544">Chamadas simultâneas</text>
+<polyline points="88.0,261.7 187.5,215.8 386.5,191.4 482.0,159.7" fill="none" stroke="#085985" stroke-width="2.5"/>
+<circle cx="88.0" cy="261.7" r="3.5" fill="#085985"><title>Cgroup · 0.51</title></circle>
+<circle cx="187.5" cy="215.8" r="3.5" fill="#085985"><title>Cgroup · 1.52</title></circle>
+<circle cx="386.5" cy="191.4" r="3.5" fill="#085985"><title>Cgroup · 2.05</title></circle>
+<circle cx="482.0" cy="159.7" r="3.5" fill="#085985"><title>Cgroup · 2.74</title></circle>
+<path d="M96 132h18" stroke="#085985" stroke-width="2.5"/>
+<text x="119.0" y="137.0" font-size="12" text-anchor="start" font-weight="400" fill="#243544">Cgroup</text>
+<polyline points="88.0,273.0 187.5,252.4 386.5,237.2 482.0,222.5" fill="none" stroke="#a53b25" stroke-width="2.5"/>
+<circle cx="88.0" cy="273.0" r="3.5" fill="#a53b25"><title>RTPengine · 0.26</title></circle>
+<circle cx="187.5" cy="252.4" r="3.5" fill="#a53b25"><title>RTPengine · 0.71</title></circle>
+<circle cx="386.5" cy="237.2" r="3.5" fill="#a53b25"><title>RTPengine · 1.05</title></circle>
+<circle cx="482.0" cy="222.5" r="3.5" fill="#a53b25"><title>RTPengine · 1.37</title></circle>
+<path d="M203 132h18" stroke="#a53b25" stroke-width="2.5"/>
+<text x="226.0" y="137.0" font-size="12" text-anchor="start" font-weight="400" fill="#243544">RTPengine</text>
+<rect x="535" y="88" width="486" height="256" rx="8" fill="#fff" stroke="#dce4eb"/>
+<text x="551.0" y="117.0" font-size="16" text-anchor="start" font-weight="700" fill="#243544">Memória de pico do cgroup (MiB)</text>
+<path d="M595 285.0H989" stroke="#dce4eb"/>
+<text x="588.0" y="289.0" font-size="13" text-anchor="end" font-weight="400" fill="#243544">0</text>
+<path d="M595 250.8H989" stroke="#dce4eb"/>
+<text x="588.0" y="254.8" font-size="13" text-anchor="end" font-weight="400" fill="#243544">256</text>
+<path d="M595 216.5H989" stroke="#dce4eb"/>
+<text x="588.0" y="220.5" font-size="13" text-anchor="end" font-weight="400" fill="#243544">512</text>
+<path d="M595 182.2H989" stroke="#dce4eb"/>
+<text x="588.0" y="186.2" font-size="13" text-anchor="end" font-weight="400" fill="#243544">768</text>
+<path d="M595 148.0H989" stroke="#dce4eb"/>
+<text x="588.0" y="152.0" font-size="13" text-anchor="end" font-weight="400" fill="#243544">1024</text>
+<text x="595.0" y="305.0" font-size="13" text-anchor="middle" font-weight="400" fill="#243544">100</text>
+<text x="694.5" y="305.0" font-size="13" text-anchor="middle" font-weight="400" fill="#243544">200</text>
+<text x="893.5" y="305.0" font-size="13" text-anchor="middle" font-weight="400" fill="#243544">400</text>
+<text x="989.0" y="305.0" font-size="13" text-anchor="middle" font-weight="400" fill="#243544">496</text>
+<text x="792.0" y="327.0" font-size="13" text-anchor="middle" font-weight="400" fill="#243544">Chamadas simultâneas</text>
+<polyline points="595.0,205.2 694.5,163.3 893.5,148.0 989.0,148.0" fill="none" stroke="#085985" stroke-width="2.5"/>
+<circle cx="595.0" cy="205.2" r="3.5" fill="#085985"><title>Cgroup · 596.28</title></circle>
+<circle cx="694.5" cy="163.3" r="3.5" fill="#085985"><title>Cgroup · 909.69</title></circle>
+<circle cx="893.5" cy="148.0" r="3.5" fill="#085985"><title>Cgroup · 1024.00</title></circle>
+<circle cx="989.0" cy="148.0" r="3.5" fill="#085985"><title>Cgroup · 1024.00</title></circle>
+<rect x="28" y="360" width="486" height="256" rx="8" fill="#fff" stroke="#dce4eb"/>
+<text x="44.0" y="389.0" font-size="16" text-anchor="start" font-weight="700" fill="#243544">p99 de INVITE → 200 OK (ms)</text>
+<path d="M88 557.0H482" stroke="#dce4eb"/>
+<text x="81.0" y="561.0" font-size="13" text-anchor="end" font-weight="400" fill="#243544">0</text>
+<path d="M88 522.8H482" stroke="#dce4eb"/>
+<text x="81.0" y="526.8" font-size="13" text-anchor="end" font-weight="400" fill="#243544">10</text>
+<path d="M88 488.5H482" stroke="#dce4eb"/>
+<text x="81.0" y="492.5" font-size="13" text-anchor="end" font-weight="400" fill="#243544">20</text>
+<path d="M88 454.2H482" stroke="#dce4eb"/>
+<text x="81.0" y="458.2" font-size="13" text-anchor="end" font-weight="400" fill="#243544">30</text>
+<path d="M88 420.0H482" stroke="#dce4eb"/>
+<text x="81.0" y="424.0" font-size="13" text-anchor="end" font-weight="400" fill="#243544">40</text>
+<text x="88.0" y="577.0" font-size="13" text-anchor="middle" font-weight="400" fill="#243544">100</text>
+<text x="187.5" y="577.0" font-size="13" text-anchor="middle" font-weight="400" fill="#243544">200</text>
+<text x="386.5" y="577.0" font-size="13" text-anchor="middle" font-weight="400" fill="#243544">400</text>
+<text x="482.0" y="577.0" font-size="13" text-anchor="middle" font-weight="400" fill="#243544">496</text>
+<text x="285.0" y="599.0" font-size="13" text-anchor="middle" font-weight="400" fill="#243544">Chamadas simultâneas</text>
+<polyline points="88.0,545.6 187.5,512.8 386.5,463.2 482.0,446.9" fill="none" stroke="#085985" stroke-width="2.5"/>
+<circle cx="88.0" cy="545.6" r="3.5" fill="#085985"><title>SIP · 3.33</title></circle>
+<circle cx="187.5" cy="512.8" r="3.5" fill="#085985"><title>SIP · 12.91</title></circle>
+<circle cx="386.5" cy="463.2" r="3.5" fill="#085985"><title>SIP · 27.37</title></circle>
+<circle cx="482.0" cy="446.9" r="3.5" fill="#085985"><title>SIP · 32.16</title></circle>
+<rect x="535" y="360" width="486" height="256" rx="8" fill="#fff" stroke="#dce4eb"/>
+<text x="551.0" y="389.0" font-size="16" text-anchor="start" font-weight="700" fill="#243544">Maior jitter RTP (ms)</text>
+<path d="M595 557.0H989" stroke="#dce4eb"/>
+<text x="588.0" y="561.0" font-size="13" text-anchor="end" font-weight="400" fill="#243544">0</text>
+<path d="M595 522.8H989" stroke="#dce4eb"/>
+<text x="588.0" y="526.8" font-size="13" text-anchor="end" font-weight="400" fill="#243544">5</text>
+<path d="M595 488.5H989" stroke="#dce4eb"/>
+<text x="588.0" y="492.5" font-size="13" text-anchor="end" font-weight="400" fill="#243544">10</text>
+<path d="M595 454.2H989" stroke="#dce4eb"/>
+<text x="588.0" y="458.2" font-size="13" text-anchor="end" font-weight="400" fill="#243544">15</text>
+<path d="M595 420.0H989" stroke="#dce4eb"/>
+<text x="588.0" y="424.0" font-size="13" text-anchor="end" font-weight="400" fill="#243544">20</text>
+<text x="595.0" y="577.0" font-size="13" text-anchor="middle" font-weight="400" fill="#243544">100</text>
+<text x="694.5" y="577.0" font-size="13" text-anchor="middle" font-weight="400" fill="#243544">200</text>
+<text x="893.5" y="577.0" font-size="13" text-anchor="middle" font-weight="400" fill="#243544">400</text>
+<text x="989.0" y="577.0" font-size="13" text-anchor="middle" font-weight="400" fill="#243544">496</text>
+<text x="792.0" y="599.0" font-size="13" text-anchor="middle" font-weight="400" fill="#243544">Chamadas simultâneas</text>
+<polyline points="595.0,493.6 694.5,493.2 893.5,441.6 989.0,460.5" fill="none" stroke="#085985" stroke-width="2.5"/>
+<circle cx="595.0" cy="493.6" r="3.5" fill="#085985"><title>RTP · 9.25</title></circle>
+<circle cx="694.5" cy="493.2" r="3.5" fill="#085985"><title>RTP · 9.31</title></circle>
+<circle cx="893.5" cy="441.6" r="3.5" fill="#085985"><title>RTP · 16.85</title></circle>
+<circle cx="989.0" cy="460.5" r="3.5" fill="#085985"><title>RTP · 14.08</title></circle>
+<text x="30.0" y="651.0" font-size="14" text-anchor="start" font-weight="400" fill="#243544">A CPU do cgroup inclui SBC, gerador e captura. Os patamares são diagnósticos em loopback.</text>
+</g>
+</svg>

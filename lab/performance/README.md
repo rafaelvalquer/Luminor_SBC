@@ -139,3 +139,34 @@ python3 lab/performance/stress_bridge.py --diagnostico-local --sbc-vcpus 1 \
   --sbc-runtime "$INDICE_HOSTINGER" --chamadas 400 --caps 80 \
   --reserve-ram-mib 1024 --evidencias "$DIAGNOSTICO_PRIVADO"
 ```
+
+## Série RC.2 com gerador externo
+
+Use um diretório privado por ABBA. Cada rodada passa pelo executor roteado, pelas travas das duas máquinas, pela validação de mídia e pela confirmação de teardown. A retomada relê as evidências de rodadas fechadas. Uma invalidação impede a publicação do comparativo e preserva os logs. O modo --counts-only do validador pode identificar déficits nas capturas de uma rodada reprovada sem reclassificá-la como válida.
+
+```bash
+python3 lab/performance/rc2_routed_series.py --runtime "$INDICE_HOSTINGER" \
+  --inputs "$RC2_PRIVADO" --codec PCMA --calls 10 --caps 2 --window 60 \
+  --evidencias "$ABBA_PRIVADO"
+```
+
+## Diagnóstico Bridge local no Ryzen com Docker/WSL2
+
+Use a imagem local luminor-sbc-lab:candidate-20261129 e o volume luminor-ngfix-assets somente para leitura. A prova usa o runtime legado com binários verificados pelo executor. O SBC usa as CPUs 16 e 18. O SIPp e a captura usam 20 e 22. Antes do teste, confira se os contêineres do soak terminaram e se as CPUs escolhidas estão disponíveis. O contêiner admite apenas loopback sem rota padrão, limita RAM e PIDs, e usa uma trava em volume Linux. Guarde o PCAP e os logs no contêiner encerrado ou copie para o armazenamento privado antes de removê-lo.
+
+```bash
+git archive --format=tar --output="$BUNDLE/scripts.tar" HEAD \
+  lab/performance lab/rtpengine_ng.py lab/sipp/p0-uac.xml lab/sipp/p0-uas.xml
+cp lab/performance/{ryzen_bridge,routed_sbc,routed_hold}.sh "$BUNDLE"
+docker volume create --label luminor.scope=performance-lab luminor-benchmark-ryzen-lock
+docker run --name "$CONTAINER_EXCLUSIVO" --pull never --network none \
+  --cpuset-cpus 16,18,20,22 --memory 1g --pids-limit 512 --cap-drop ALL \
+  --cap-add NET_ADMIN --cap-add NET_RAW --cap-add SETUID --cap-add SETGID \
+  --cap-add CHOWN --cap-add KILL --cap-add DAC_OVERRIDE --security-opt no-new-privileges \
+  --env LUMINOR_PERF_CONTAINER=1 \
+  --mount type=volume,src=luminor-ngfix-assets,dst=/runtime,readonly \
+  --mount type=volume,src=luminor-benchmark-ryzen-lock,dst=/reservation \
+  --mount "type=bind,src=$BUNDLE,dst=/bundle,readonly" \
+  --entrypoint /usr/bin/timeout luminor-sbc-lab:candidate-20261129 \
+  --signal=TERM --kill-after=12s 210s /bin/bash /bundle/ryzen_bridge.sh 400 80
+```

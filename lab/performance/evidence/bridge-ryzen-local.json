@@ -1,0 +1,107 @@
+{
+  "schema": 1,
+  "escopo": "bridge_userspace_diagnostico_local",
+  "maquina": "Ryzen 9 5950X",
+  "ambiente": "Docker Desktop/WSL2",
+  "kernel": "6.6.87.2-microsoft-standard-WSL2",
+  "docker_image": "sha256:691f8c48405afe1ea21f376076c4c16dac46af77627b1b91dc7af54ae1e5fedf",
+  "cpus_sbc": [
+    16,
+    18
+  ],
+  "cpus_gerador_captura": [
+    20,
+    22
+  ],
+  "smt_pares_reportados": [
+    "16-17",
+    "18-19",
+    "20-21",
+    "22-23"
+  ],
+  "runtime_legado": "25375d0",
+  "sha256_entradas": {
+    "sipp": "172f9e32572897911d335bb5e2d926291bd7d91230f100245a6d26f64c215a0d",
+    "opensips": "29f2d909bf0d4443dd74f71d53913f2881d7866cae97d4376575114327534087",
+    "rtpengine": "702e6f7fd98f1827bcea8fa7256316cd95bd05b7c9be1dbebc9282506a0356f8",
+    "opensips-example.cfg": "6cadd6ed64ed7403bd17be4c3d869a188c2df0ca19332fa9e021ba4a8e909870"
+  },
+  "rodadas": [
+    {
+      "container": "luminor-perf-ryzen-bridge-100-21h-e",
+      "chamadas": 100,
+      "caps_configurados": 20,
+      "caps_observados": 19.994752892119827,
+      "cps_estabelecidos": 20.000864683846938,
+      "janela_s": 60,
+      "quadros_por_perna": 375000,
+      "lacunas": 0,
+      "duplicatas": 0,
+      "p99_sip_ms": 3.332,
+      "jitter_max_ms": 9.253658042639943,
+      "cpu_rtpengine_nucleos": 0.2637902236522966,
+      "cpu_cgroup_nucleos": 0.5106314624973997,
+      "memoria_cgroup_pico_bytes": 625242112,
+      "sessoes_ng_finais": 0,
+      "sha256_pcap": "79e75b7f4b5168e11c6fff124088773d34e79f04caf02718c6575b03a3ff68b1",
+      "sha256_relatorio": "a7618426b15cbd7331fa61c72c92625eb01a4de323c88717b435c8237adcdb66"
+    },
+    {
+      "container": "luminor-perf-ryzen-bridge-200-21h",
+      "chamadas": 200,
+      "caps_configurados": 40,
+      "caps_observados": 39.989478145348286,
+      "cps_estabelecidos": 39.995964226323295,
+      "janela_s": 60,
+      "quadros_por_perna": 750000,
+      "lacunas": 0,
+      "duplicatas": 0,
+      "p99_sip_ms": 12.914,
+      "jitter_max_ms": 9.314579554972074,
+      "cpu_rtpengine_nucleos": 0.7133272713833845,
+      "cpu_cgroup_nucleos": 1.5155951417916502,
+      "memoria_cgroup_pico_bytes": 953876480,
+      "sessoes_ng_finais": 0,
+      "sha256_pcap": "4570e834f02a50302b9ea18f7ff0a44aaaf0ad85f622ae9edc74957be73a3d03",
+      "sha256_relatorio": "3b72dad69ad556b7c0780c6503d9871438a6244c26a892c727930ae86de7e95f"
+    },
+    {
+      "container": "luminor-perf-ryzen-bridge-400-21h",
+      "chamadas": 400,
+      "caps_configurados": 80,
+      "caps_observados": 80.00136343175774,
+      "cps_estabelecidos": 79.93710812786091,
+      "janela_s": 60,
+      "quadros_por_perna": 1500000,
+      "lacunas": 0,
+      "duplicatas": 0,
+      "p99_sip_ms": 27.373,
+      "jitter_max_ms": 16.848004487354622,
+      "cpu_rtpengine_nucleos": 1.045625201847614,
+      "cpu_cgroup_nucleos": 2.0492014060507273,
+      "memoria_cgroup_pico_bytes": 1073741824,
+      "sessoes_ng_finais": 0,
+      "sha256_pcap": "96b1a63236310c27ff1df7db4ace95f3a8c25630637a58661462e15a38cfd6e2",
+      "sha256_relatorio": "a88827f7ed452b21597c89bea611a3f9b1937a18cf3d9f40a83c37f99925f536"
+    },
+    {
+      "container": "luminor-perf-ryzen-bridge-496-21h",
+      "chamadas": 496,
+      "caps_configurados": 100,
+      "caps_observados": 100.01216309539059,
+      "cps_estabelecidos": 99.96407351782057,
+      "janela_s": 60,
+      "quadros_por_perna": 1860000,
+      "lacunas": 0,
+      "duplicatas": 0,
+      "p99_sip_ms": 32.157,
+      "jitter_max_ms": 14.080990741349908,
+      "cpu_rtpengine_nucleos": 1.3696880169571422,
+      "cpu_cgroup_nucleos": 2.743881405178944,
+      "memoria_cgroup_pico_bytes": 1073737728,
+      "sessoes_ng_finais": 0,
+      "sha256_pcap": "b2ed248647c9a85cb7a9e7d2618e0524384ee30c003150890452836db5eb01d5",
+      "sha256_relatorio": "0073829f172de8d68de359c7fa3990ae5a88a7d328beeae791d9bd4da218d8d8"
+    }
+  ]
+}

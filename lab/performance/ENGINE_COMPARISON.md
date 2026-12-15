@@ -59,3 +59,18 @@ O maior p99 INVITE → 200 OK subiu de 30,26 ms no degrau de 200 para 458,27 ms 
 ## SIMD e ABI no pacote RC.2
 
 A auditoria estática conferiu o tarball autenticado, as duas bibliotecas dinâmicas e os dois arquivos estáticos. As duas bibliotecas dinâmicas exportam as mesmas sete funções G.729. Os símbolos globais de decodificação em lote estão nos arquivos estáticos. A Optimized contém 103 instruções com operandos YMM no ELF dinâmico, incluindo operações AVX2, e 212 no arquivo estático. A Reference contém instruções com operandos XMM e nenhuma com YMM ou ZMM. O executor ABBA carrega os ELFs dinâmicos e confirma sua identidade durante cada rodada. A ocupação dos lotes não se aplica à ABI dinâmica exercitada. A contagem estática não mede instruções executadas, fallback, latência por quadro nem deadlines. Esses pontos exigem perfil dinâmico. [Símbolos, hashes e contagem](evidence/rc2-static-abi.json)
+
+## Série externa na Hostinger com gerador Lightsail
+
+O ABBA PCMA passou a 10 chamadas e 2 CAPS, com 60 s de patamar e 75 s de mídia por chamada. Os quatro pares de capturas confirmaram 37.500 quadros por perna, igualdade integral dos hashes de saída nas duas variantes, ambas as cadeias NG e zero sessões residuais. A inspeção do host confirmou o mesmo SHA-256 do índice do runtime nas quatro rodadas e uma única diferença entre as configurações SIP, a seleção do conjunto Optimized. O validador localizou o tom em 3.570 de 3.750 janelas PCMA e em 3.750 de 3.750 janelas G.729, com contagens idênticas nas variantes.
+
+| Variante | CPU média do RTPengine, núcleos equivalentes | CPU média por chamada, fração de núcleo |
+| --- | ---: | ---: |
+| Standard | 0,06932 | 0,006932 |
+| Optimized | 0,06679 | 0,006679 |
+
+A diferença média foi de 3,65% a favor da Optimized na carga fixa. As medições se sobrepuseram. O maior p99 INVITE → 200 OK foi 13,809 ms na ponta geradora. O maior jitter foi 12,39 ms. A série explora custo de CPU em processamento contínuo e deixa em aberto o ganho de capacidade. [JSON e hashes](evidence/rc2-routed-pcma-10.json) · [CSV](evidence/rc2-routed-pcma-10.csv)
+
+As duas tentativas PCMU Reference a 10/2 foram invalidadas. Cada perna de origem emitiu 37.500 quadros. Faltaram 8 e 3 quadros antes da entrada capturada no SBC na primeira tentativa, e 3 e 5 na segunda. As duas pernas de saída conferiram entre capturas e com a quantidade que chegou à direção correspondente de entrada. Os capturadores reportaram zero descartes e a consulta NG confirmou zero sessões residuais. A rodada diagnóstica a 25 chamadas e 5 CAPS também foi invalidada. O novo relatório preservou automaticamente os dois lados e localizou o déficit de 6 entre 93.750 quadros G.729 na entrada do SBC, com snapshots preservados e teardown em ambas as pontas. O ABBA PCMU permanece pendente devido à perda no caminho Lightsail → Hostinger. [Contagens por perna e hashes](evidence/rc2-routed-pcmu-10-network.json)
+
+A tentativa PCMA Optimized a 25 chamadas e 5 CAPS encontrou déficit de 6 quadros PCMA e 48 quadros G.729 entre o gerador e a entrada do SBC. As duas saídas conferiram entre os PCAPs, com zero sessões residuais. A rodada foi invalidada para comparação de capacidade. [Contagens e hashes do degrau 25/5](evidence/rc2-routed-pcma-25-network.json)

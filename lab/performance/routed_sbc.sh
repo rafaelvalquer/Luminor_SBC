@@ -36,8 +36,11 @@ cleanup() {
 }
 trap cleanup EXIT
 trap 'exit 0' TERM INT
-[[ $(readlink /proc/self/ns/net) != "$(readlink /proc/1/ns/net)" &&
-   -z $(ip route show default) && -z $(ip -6 route show default) ]]
+[[ -z $(ip route show default) && -z $(ip -6 route show default) ]]
+if [[ $(readlink /proc/self/ns/net) == "$(readlink /proc/1/ns/net)" ]]; then
+    [[ ${LUMINOR_PERF_CONTAINER:-} == 1 && -f /.dockerenv && $(ip -o link show | wc -l) -eq 1 ]]
+    ip link show dev lo >/dev/null
+fi
 sip_config="$runtime/opensips-example.cfg"
 ng_port=2223
 rc2=
