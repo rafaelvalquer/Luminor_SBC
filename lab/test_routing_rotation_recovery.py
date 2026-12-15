@@ -1,6 +1,7 @@
 """Check filesystem state transitions without running OpenSIPS."""
 
 import fcntl
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -119,6 +120,50 @@ class RoutingRotationRecoveryTests(unittest.TestCase):
             self.assertEqual(recovery.read_manifest(journal.with_suffix(".rotation.json")), facts)
             with self.assertRaisesRegex(RuntimeError, "disagree"):
                 recovery.resume(journal, "writer-1", rename, self.fail)
+
+    def test_expiry_resumes_from_tombstone_without_expiring_current_or_active_rotation(self):
+        with tempfile.TemporaryDirectory() as temp:
+            journal = Path(temp, "events")
+            directory = Path(temp, "archive")
+            directory.mkdir(mode=0o700)
+            old, fresh, guarded = ("a" * 32, "b" * 32, "c" * 32)
+            for rotation_id, archived_at in ((old, 5_000_000_000), (fresh, 5_000_000_001), (guarded, 1)):
+                payload = directory / f"{rotation_id}.r1"
+                payload.write_bytes(b"fixture record\n")
+                payload.chmod(0o600)
+                receipt = directory / f"{rotation_id}.json"
+                receipt.write_text(json.dumps({"rotation": {"id": rotation_id}, "bytes": 15,
+                                               "sha256": hashlib.sha256(payload.read_bytes()).hexdigest(),
+                                               "archived_at_ns": archived_at}))
+                receipt.chmod(0o600)
+            manifest = journal.with_suffix(".rotation.json")
+            manifest.write_text(json.dumps({"id": guarded}))
+            manifest.chmod(0o600)
+            now = 15_000_000_000
+            self.assertEqual(recovery.expire(journal, directory, 10, rename, now_ns=now - 1), [])
+            with patch.object(recovery, "cut_at", side_effect=RuntimeError("test interruption")):
+                with self.assertRaisesRegex(RuntimeError, "test interruption"):
+                    recovery.expire(journal, directory, 10, rename, now_ns=now, cut="expiry-mark")
+            self.assertTrue((directory / f"{old}.expired.json").exists())
+            payload = directory / f"{old}.r1"
+            self.assertTrue(payload.exists())
+            payload.write_bytes(b"changed record\n")
+            with self.assertRaisesRegex(RuntimeError, "verify archive"):
+                recovery.expire(journal, directory, 10, rename, now_ns=now)
+            self.assertTrue(payload.exists())
+            payload.write_bytes(b"fixture record\n")
+            self.assertEqual(recovery.expire(journal, directory, 10, rename, now_ns=now), [old])
+            self.assertEqual(recovery.expire(journal, directory, 10, rename, now_ns=now), [])
+            self.assertTrue((directory / f"{fresh}.r1").exists())
+            self.assertTrue((directory / f"{guarded}.r1").exists())
+            with self.assertRaisesRegex(RuntimeError, "expired"):
+                recovery.archive(journal, Path(temp, "cursor"), directory, old, rename)
+            tombstone = directory / f"{old}.expired.json"
+            expired = recovery.read_manifest(tombstone)
+            expired["sha256"] = "invalid"
+            tombstone.write_text(json.dumps(expired))
+            with self.assertRaisesRegex(RuntimeError, "invalid archive receipt"):
+                recovery.expire(journal, directory, 10, rename, now_ns=now)
 
 
 if __name__ == "__main__":

@@ -63,7 +63,12 @@ case $scenario in
             sleep .05
         done
         grep -q 'listening on' "$out/tcpdump.log"
-        python3 -B "$repo/lab/check-routing-live-rotation.py" "$out" "$sip" "$6" "$7" "$8" "$9"
+        rotation=(python3 -B "$repo/lab/check-routing-live-rotation.py" "$out" "$sip" "$6" "$7" "$8" "$9")
+        if [[ ${LUMINOR_LAB_ROUTING_OPERATIONS:-0} == expire ]]; then
+            bash "$repo/lab/with-routing-archive-volume.sh" "$out" "${rotation[@]}"
+        else
+            "${rotation[@]}"
+        fi
         kill -INT "$capture"
         wait "$capture"
         capture=

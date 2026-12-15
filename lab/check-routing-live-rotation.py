@@ -164,10 +164,53 @@ def archive_worker(cut, writer, unit, journal, commercial, mi, directory, rotati
     print(json.dumps(receipt))
 
 
+def exercise_expiration(out, archive, scopes, receipts):
+    writer, unit, journal, commercial, mi = scopes
+    first, second = receipts
+    old_id, new_id = (item["rotation"]["id"] for item in receipts)
+    age = 3600
+    assert first["archived_at_ns"] < second["archived_at_ns"]
+    now = first["archived_at_ns"] + age * 1_000_000_000
+    assert os.stat(archive).st_dev != journal.stat().st_dev
+
+    def sweep(clock, cut="none"):
+        result = subprocess.run([sys.executable, "-B", __file__, "--expiry-worker", cut, str(writer),
+                                 unit, str(journal), str(commercial), str(mi), str(archive), str(age), str(clock)],
+                                capture_output=True, text=True, timeout=15)
+        assert result.returncode == (0 if cut == "none" else -signal.SIGKILL), (cut, result.stderr)
+        return json.loads(result.stdout) if cut == "none" else None
+
+    assert sweep(now - 1) == []
+    old_data, new_data = (archive / f"{rotation}.r1" for rotation in (old_id, new_id))
+    old_tombstone = archive / f"{old_id}.expired.json"
+    assert old_data.exists() and not old_tombstone.exists()
+    free_before = os.statvfs(archive).f_bfree
+    sweep(now, "expiry-mark")
+    assert old_data.exists() and old_tombstone.exists() and not (archive / f"{old_id}.json").exists()
+    sweep(now, "expiry-unlink")
+    assert not old_data.exists() and old_tombstone.exists()
+    assert sweep(now) == []
+    storage = os.statvfs(archive)
+    released = (storage.f_bfree - free_before) * storage.f_frsize
+    assert released > 0 and not old_data.exists()
+    owner = os.geteuid(), archive.stat().st_gid, 0o600
+    assert recovery.inspect_segment(new_data, owner) == (second["bytes"], second["sha256"])
+    assert recovery.read_manifest(old_tombstone) == first
+    for name in (old_tombstone.name, f"{new_id}.json"):
+        (out / name).write_bytes((archive / name).read_bytes())
+    return {"expired": [old_id], "retained": [new_id],
+            "expiry_cuts": {"expiry-mark": -signal.SIGKILL, "expiry-unlink": -signal.SIGKILL},
+            "archive_device": archive.stat().st_dev, "journal_device": journal.stat().st_dev,
+            "archive_bytes_released": released, "expiry_age_seconds": age}
+
+
 def exercise_retention(out, writer, unit, journal, commercial, mi, workers, cursor, wait_for_counts,
                        execute_rotation, facts, initial_position):
     archive = out / "archive"
-    archive.mkdir(mode=0o700)
+    expiry_mode = os.environ.get("LUMINOR_LAB_ROUTING_OPERATIONS") == "expire"
+    if not expiry_mode:
+        archive.mkdir(mode=0o700)
+    original_entries = set(archive.iterdir())
     sealed = journal.with_suffix(".sealed")
     live_manifest = journal.with_suffix(".rotation.json")
     first_receipt = archive / f'{facts["id"]}.json'
@@ -181,7 +224,7 @@ def exercise_retention(out, writer, unit, journal, commercial, mi, workers, curs
         assert str(error) == "checkpoint has not reached the successor", error
     else:
         raise AssertionError("retention accepted a cursor still on the predecessor")
-    assert sealed.exists() and not any(archive.iterdir())
+    assert sealed.exists() and set(archive.iterdir()) == original_entries
     cuts = []
 
     def execute_archive(rotation, cut="none"):
@@ -230,9 +273,29 @@ def exercise_retention(out, writer, unit, journal, commercial, mi, workers, curs
     second_segment = archive / f'{second_facts["id"]}.r1'
     verify_attempts(first_segment.read_bytes(), second_segment.read_bytes(), final_active)
     (out / "events.active").write_bytes(final_active)
+    expiration = {}
+    if expiry_mode:
+        old_evidence = first_segment.read_bytes()
+        expiration = exercise_expiration(out, archive, (writer, unit, journal, commercial, mi), (first, second))
+        rejected = subprocess.run([sys.executable, "-B", __file__, "--archive-worker", "none", str(writer),
+                                   unit, str(journal), str(commercial), str(mi), str(archive), facts["id"]],
+                                  capture_output=True, text=True, timeout=15)
+        assert rejected.returncode == 1 and "archive retention has expired" in rejected.stderr
+        wait_for_counts(counts)
+        assert journal.read_bytes() == final_active and json.loads(cursor.read_text()) == position
+        call(out, "after-expiry")
+        counts = (56, 8, 16)
+        wait_for_counts(counts)
+        final_active = journal.read_bytes()
+        await_condition(lambda: json.loads(cursor.read_text())["Offset"] == len(final_active),
+                        "cursor did not drain the call after expiration")
+        position = json.loads(cursor.read_text())
+        assert (position["Device"], position["Inode"]) == tuple(second_facts["successor"])
+        verify_attempts(old_evidence, second_segment.read_bytes(), final_active)
+        (out / "events.active").write_bytes(final_active)
     return {"counts": counts, "archive_cuts": cuts, "archives": [first, second],
             "retained_before_archive": retained_before, "retained_after_first_archive": retained_after,
-            "live_retained_bytes": len(final_active), "cursor": position, "stale_cursor_rejected": True}
+            "live_retained_bytes": len(final_active), "cursor": position, "stale_cursor_rejected": True, **expiration}
 
 
 def exercise_recovery(out, writer, unit, journal, commercial, mi, workers, cursor, before, wait_for_counts):
@@ -305,7 +368,7 @@ def exercise_recovery(out, writer, unit, journal, commercial, mi, workers, curso
               "predecessor_bytes": len(predecessor), "successor_bytes": len(successor), "counts": [42, 6, 12],
               "predecessor_sha256": hashlib.sha256(predecessor).hexdigest(),
               "successor_sha256": hashlib.sha256(successor).hexdigest(), "cursor": position}
-    if os.environ.get("LUMINOR_LAB_ROUTING_OPERATIONS") == "retain":
+    if os.environ.get("LUMINOR_LAB_ROUTING_OPERATIONS") in ("retain", "expire"):
         report.update(exercise_retention(out, writer, unit, journal, commercial, mi, workers, cursor,
                                          wait_for_counts, execute, facts, initial_position))
     (out / "rotation.json").write_text(json.dumps(report, indent=2) + "\n")
@@ -321,7 +384,7 @@ def main(out, writer, unit, journal, commercial, mi):
     sealed = journal.with_suffix(".sealed")
     assert not os.path.lexists(pending) and not os.path.lexists(sealed)
     original = journal.stat()
-    recovery_mode = os.environ.get("LUMINOR_LAB_ROUTING_OPERATIONS") in ("recover", "retain")
+    recovery_mode = os.environ.get("LUMINOR_LAB_ROUTING_OPERATIONS") in ("recover", "retain", "expire")
     assert (original.st_dev == commercial.stat().st_dev) == recovery_mode
     preexisting = journal.read_bytes().splitlines()
     assert len(preexisting) == 4
@@ -402,6 +465,12 @@ def main(out, writer, unit, journal, commercial, mi):
 
 
 if __name__ == "__main__":
+    if sys.argv[1] == "--expiry-worker":
+        _, cut, writer, unit, journal, commercial, mi, archive, age, clock = sys.argv[1:]
+        journal, commercial, mi = map(Path, (journal, commercial, mi))
+        checked_scope(int(writer), unit, journal, commercial, mi)
+        print(json.dumps(recovery.expire(journal, Path(archive), int(age), rename, now_ns=int(clock), cut=cut)))
+        sys.exit(0)
     if sys.argv[1] == "--archive-worker":
         _, cut, writer, unit, journal, commercial, mi, directory, rotation_id = sys.argv[1:]
         archive_worker(cut, int(writer), unit, Path(journal), Path(commercial), Path(mi), Path(directory), rotation_id)

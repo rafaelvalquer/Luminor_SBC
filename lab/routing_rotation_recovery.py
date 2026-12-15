@@ -9,6 +9,7 @@ import re
 import shutil
 import signal
 import stat
+import time
 from uuid import uuid4
 
 
@@ -189,6 +190,15 @@ def archive(journal, cursor, directory, rotation_id, rename, cut="none"):
         raise RuntimeError("invalid archive directory")
     with rotation_lock(journal):
         sync_directory(directory.parent)
+        tombstone = directory / f"{rotation_id}.expired.json"
+        if os.path.lexists(tombstone):
+            validate_receipt(read_manifest(tombstone), rotation_id, require_time=True)
+            if os.path.lexists(directory / f"{rotation_id}.json"):
+                raise RuntimeError("invalid expiration tombstone")
+            payload = directory / f"{rotation_id}.r1"
+            if os.path.lexists(payload):
+                verified_receipt(tombstone, payload, (os.geteuid(), info.st_gid, 0o600), rotation_id)
+            raise RuntimeError("archive retention has expired")
         return archive_locked(journal, cursor, directory, rotation_id, info.st_gid, rename, cut)
 
 
@@ -225,7 +235,7 @@ def archive_locked(journal, cursor, directory, rotation_id, archive_gid, rename,
 
     if files["sealed"] is not None:
         size, digest = inspect_segment(sealed, (*owner, 0o640), old_inode)
-        receipt = {"rotation": manifest, "bytes": size, "sha256": digest}
+        facts = {"rotation": manifest, "bytes": size, "sha256": digest}
         if not os.path.lexists(destination):
             temporary = sidecar(destination, ".stage")
             write_archive_file(temporary, archive_owner, source=sealed, source_inode=old_inode)
@@ -238,10 +248,12 @@ def archive_locked(journal, cursor, directory, rotation_id, archive_gid, rename,
         cut_at("archive-copy", cut)
         if not os.path.lexists(receipt_path):
             receipt_stage = sidecar(receipt_path, ".stage")
+            receipt = {**facts, "archived_at_ns": time.time_ns()}
             write_archive_file(receipt_stage, archive_owner, receipt=receipt)
             rename(receipt_stage, receipt_path, 1)
             sync_directory(directory)
-        if read_manifest(receipt_path) != receipt:
+        receipt = read_manifest(receipt_path)
+        if any(receipt.get(key) != value for key, value in facts.items()):
             raise RuntimeError("archive receipt differs from sealed predecessor")
         sync_directory(directory)
         cut_at("archive-receipt", cut)
@@ -261,11 +273,71 @@ def archive_locked(journal, cursor, directory, rotation_id, archive_gid, rename,
     return receipt
 
 
+def expire(journal, directory, max_age_seconds, rename, *, now_ns=None, cut="none"):
+    if type(max_age_seconds) is not int or max_age_seconds <= 0:
+        raise ValueError("archive retention must be a positive number of seconds")
+    info = directory.lstat()
+    if not stat.S_ISDIR(info.st_mode) or stat.S_IMODE(info.st_mode) != 0o700 or info.st_uid != os.geteuid():
+        raise RuntimeError("invalid archive directory")
+    owner = os.geteuid(), info.st_gid, 0o600
+    now = time.time_ns() if now_ns is None else now_ns
+    cutoff = now - max_age_seconds * 1_000_000_000
+    expired = []
+    with rotation_lock(journal):
+        try:
+            active_id = read_manifest(sidecar(journal, ".rotation.json"))["id"]
+        except FileNotFoundError:
+            active_id = None
+        # Visit each UUID once, including a tombstone left by an interrupted sweep.
+        receipts = sorted(directory.glob("*.json"))
+        for path in receipts:
+            match = re.fullmatch(r"([0-9a-f]{32})(\.expired)?\.json", path.name)
+            if not match or match[1] == active_id:
+                continue
+            rotation_id = match[1]
+            data = directory / f"{rotation_id}.r1"
+            receipt = validate_receipt(read_manifest(path), rotation_id, require_time=bool(match[2]))
+            tombstone = directory / f"{rotation_id}.expired.json"
+            if os.path.lexists(tombstone) and os.path.lexists(directory / f"{rotation_id}.json"):
+                raise RuntimeError("active and expired receipts coexist")
+            if match[2] is None:
+                when = receipt.get("archived_at_ns")
+                # Existing receipts without a recorded archive time are retained.
+                if type(when) is not int or when <= 0 or when > cutoff:
+                    continue
+                verified_receipt(path, data, owner, rotation_id)
+                rename(path, tombstone, 1)
+            elif not os.path.lexists(data):
+                sync_directory(directory)
+                continue
+            else:
+                verified_receipt(path, data, owner, rotation_id)
+            sync_directory(directory)
+            cut_at("expiry-mark", cut)
+            data.unlink()
+            cut_at("expiry-unlink", cut)
+            sync_directory(directory)
+            expired.append(rotation_id)
+    return expired
+
+
 def verified_receipt(receipt_path, destination, owner, rotation_id):
-    receipt = read_manifest(receipt_path)
-    if (receipt["rotation"]["id"] != rotation_id or
-            inspect_segment(destination, owner) != (receipt["bytes"], receipt["sha256"])):
+    receipt = validate_receipt(read_manifest(receipt_path), rotation_id)
+    if inspect_segment(destination, owner) != (receipt["bytes"], receipt["sha256"]):
         raise RuntimeError("cannot verify archive copy and receipt")
+    return receipt
+
+
+def validate_receipt(receipt, rotation_id, *, require_time=False):
+    rotation = receipt.get("rotation")
+    when = receipt.get("archived_at_ns")
+    digest = receipt.get("sha256")
+    size = receipt.get("bytes")
+    if (not isinstance(rotation, dict) or rotation.get("id") != rotation_id
+            or type(size) is not int or size < 0
+            or not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest)
+            or ((require_time or "archived_at_ns" in receipt) and (type(when) is not int or when <= 0))):
+        raise RuntimeError("invalid archive receipt")
     return receipt
 
 

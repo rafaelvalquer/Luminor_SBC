@@ -304,6 +304,25 @@ OpenSIPS e spool conservaram os mesmos processos e ambos os jobs Prometheus tive
 | Ativo final | `cd956002128908c400104ba54226c497123b2fccd662dec8acad6594deada43b` |
 | PCAP | `908706a9efa94e517a606911a291e619ae7004fcbb09aeba50dd1bcca769ca8b` |
 
+##### Expiração em filesystem de arquivo separado
+
+O executor de retenção registra o horário do arquivamento no recibo e preserva recibos legados sem data. A varredura usa o mesmo lock do journal, preserva o UUID da rotação ativa e inclui o limite de idade no corte. Para um arquivo vencido, confere o tamanho e SHA-256, promove o recibo a `.expired.json` sem sobrescrever e sincroniza o diretório antes de remover os dados. Uma retomada conserva a decisão de expiração, verifica os dados se ainda existirem e sincroniza a remoção. Uma solicitação atrasada do arquivador recebe a indicação de expiração para aquele UUID.
+
+O lote `~/luminor-lab/packages/p7-routing-expiry-a4eb8d4/v3` executou `LUMINOR_LAB_ROUTING_OPERATIONS=expire`. O destino foi uma imagem ext4 de 32 MiB no SSD existente da Lightsail, montada por loop em namespace privado. O relógio da fixture simulou uma hora de retenção. A primeira cópia foi preservada até um nanossegundo antes do limite, expirada no limite e ficou com o recibo de expiração. A segunda cópia permaneceu íntegra. O controlador saiu com `-9` após promover o recibo e novamente após o unlink, antes da sincronização. A retomada confirmou a remoção e liberou 2.048 bytes de blocos dentro da imagem ext4.
+
+O spool manteve o cursor durante a expiração. Um novo failover 503 → 200 com BYE 200 depois da varredura levou o PostgreSQL a 56 CDRs, oito sessões e 16 tentativas conferidas. Os dois scrapes permaneceram em `up=1` em 11 amostras da janela. O contraste offline cobriu idade exata, UUID ativo protegido, corrupção de dados e tombstone inválido. O primeiro lote ajustou a asserção de diretório inicial para considerar `lost+found`. Na execução final, `e2fsck -fn` aprovou a imagem desmontada. Nenhum dispositivo loop permaneceu associado, o namespace foi removido, a fila foi liberada e o Alpha respondeu HTTP 200.
+
+Este ensaio comprova o comportamento da política em filesystem separado no laboratório. A agenda persistente, a retenção dos próprios recibos de expiração, um destino de produção dedicado e a prova sob carga continuam pendentes.
+
+| Evidência | SHA-256 |
+| --- | --- |
+| `source.tar` | `c84997a0133af696b9634f3b4303ac8d6f84fa8aa840d6db5065df70abd34b37` |
+| `bundle.tar` | `f4ae3da071805600a1839f329dbb926de90d981b08103ec347abe36d6608ba1e` |
+| `verified/routing-journal-scrape.json` | `0ccf2820bd7be28c6d93df3783df502e684cd97bcd73724d470450a71c32edac` |
+| `verified/live-rotation/archive.ext4` | `465bb19a2e17be04de3612f1912eb84e8fd830c32578b6df6640f176fa0fa502` |
+| `verified/live-rotation/events.active` | `f7e30fc3a80dae1a7d1a46ecd5a6967d7a2f613576ccbf79f8d312f7ac0e09f2` |
+| `verified/live-rotation/call.pcap` | `e3222bd813b02a626d8d0f749b126634339b7ee7d3142bcb32a3926889dc9fc8` |
+
 #### Recusas de admissão antes do B2BUA
 
 O compilador aceita `--routing-trace-admission` com `--routing-trace` e um `--routing-trace-journal` explícito. Ele registra a decisão local após a tentativa de resposta 503 nas recusas por taxa e reserva que já usam uma transação TM, antes de alocar mídia ou criar o diálogo B2BUA. O registro identifica nó, geração e digest da transação, junto com tronco de ingresso, rota, grupo quando presente, política, escopo e causa observada. O primeiro retorno de erro da reserva também pode representar falha interna e aparece como `reservation_denied`. Os retornos que identificam saturação em outro slot registram `quota_exhausted`. Uma negativa do limitador de taxa aparece como `check_denied`. A resposta original permanece a evidência local, e o PCAP comprova sua transmissão no ensaio. [OpenSIPS 3.6 TM](https://docs.opensips.org/manual/3-6/modules/tm/#t_newtran)

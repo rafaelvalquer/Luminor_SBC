@@ -145,7 +145,7 @@ def main(binaries, work, out, unit, journal, cdr, group, engine):
     assert re.fullmatch(r"cdr-lab-[A-Za-z0-9]{8}-spool\.service", unit)
     assert journal == work / "routing-journal/events" and cdr == work / "evi-journal/events"
     mode = os.environ.get("LUMINOR_LAB_ROUTING_OPERATIONS")
-    disk_mode = mode in ("recover", "retain")
+    disk_mode = mode in ("recover", "retain", "expire")
     assert (journal.stat().st_dev != cdr.stat().st_dev) == (not disk_mode)
     assert 0 < journal.stat().st_size < 4 * 1024 * 1024
     connection = HTTPConnection("127.0.0.1", 8080, timeout=2)
@@ -192,7 +192,7 @@ def main(binaries, work, out, unit, journal, cdr, group, engine):
         sample(process, PREFIX + "replay_up", lambda n: n == 1)
         sample(process, PREFIX + "pending_bytes", lambda n: n == 0)
         wait_for_counts((14, 2, 4))
-        if mode in ("live", "recover", "retain"):
+        if mode in ("live", "recover", "retain", "expire"):
             result = check_live_rotation(process, work, out, unit, journal, cdr, group, engine)
             wait_for_counts(tuple(result["counts"]))
             assert cdr.read_bytes().startswith(commercial_during_fault)
