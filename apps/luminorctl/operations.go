@@ -1,0 +1,349 @@
+package main
+
+import (
+	"context"
+	"crypto/x509"
+	"encoding/json"
+	"encoding/pem"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"net"
+	"net/netip"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/rafaelvalquer/Luminor_SBC/internal/media"
+	"github.com/rafaelvalquer/Luminor_SBC/internal/network"
+)
+
+type listener struct {
+	Transport string `json:"transport"`
+	Address   string `json:"address"`
+	Port      uint16 `json:"port"`
+	Loopback  bool   `json:"loopback"`
+}
+
+type localNetwork struct {
+	Schema          int                `json:"schema_version"`
+	Interfaces      *network.Inventory `json:"inventory"`
+	Links           json.RawMessage    `json:"links"`
+	Routes4         json.RawMessage    `json:"routes_v4"`
+	Routes6         json.RawMessage    `json:"routes_v6"`
+	DNS             []string           `json:"dns_servers"`
+	Listeners       []listener         `json:"known_port_listeners"`
+	MediaInterfaces *[]string          `json:"media_interfaces"`
+	NAT             *string            `json:"nat"`
+	Errors          []string           `json:"unavailable"`
+}
+
+func boundedCommand(ctx context.Context, program string, args ...string) ([]byte, error) {
+	probe, stop := context.WithTimeout(ctx, 650*time.Millisecond)
+	defer stop()
+	return localCommand(probe, 128<<10, program, args...)
+}
+
+func observeListeners(ctx context.Context) ([]listener, error) {
+	data, err := boundedCommand(ctx, "/usr/bin/ss", "-H", "-lntu", "( sport = :5060 or sport = :5061 or sport = :8080 or sport = :5432 or sport = :18888 or sport = :2223 or sport = :22230 or sport = :22231 )")
+	if err != nil {
+		return nil, err
+	}
+	items := make([]listener, 0)
+	for line := range strings.SplitSeq(strings.TrimSpace(string(data)), "\n") {
+		fields := strings.Fields(line)
+		if len(fields) == 0 {
+			continue
+		}
+		if len(fields) != 6 || (fields[0] != "tcp" && fields[0] != "udp") {
+			return nil, errors.New("formato de listener desconhecido")
+		}
+		host, p, err := net.SplitHostPort(fields[4])
+		port, pErr := strconv.ParseUint(p, 10, 16)
+		if err != nil || pErr != nil || port == 0 {
+			return nil, errors.New("listener inválido")
+		}
+		ip, parseErr := netip.ParseAddr(host)
+		if parseErr != nil && host != "*" {
+			return nil, errors.New("endereço de listener inválido")
+		}
+		items = append(items, listener{fields[0], host, uint16(port), ip.Unmap().IsLoopback()})
+	}
+	return items, nil
+}
+
+func dnsServers() ([]string, error) {
+	data, err := readLocal("/etc/resolv.conf", 16<<10)
+	if err != nil {
+		return nil, err
+	}
+	addresses := make([]string, 0)
+	for line := range strings.SplitSeq(string(data), "\n") {
+		fields := strings.Fields(line)
+		if len(fields) < 2 || fields[0] != "nameserver" {
+			continue
+		}
+		if addr, err := netip.ParseAddr(fields[1]); err == nil {
+			addresses = append(addresses, addr.String())
+		}
+	}
+	return addresses, nil
+}
+
+func networkCheck(ctx context.Context) localNetwork {
+	report := localNetwork{Schema: schemaVersion, Errors: []string{}}
+	if inventory, err := network.CollectInterfaces(); err == nil && len(inventory.Interfaces) <= 128 {
+		report.Interfaces = &inventory
+	} else {
+		report.Errors = append(report.Errors, "interfaces")
+	}
+	for _, item := range []struct {
+		key  string
+		dst  *json.RawMessage
+		args []string
+	}{
+		{"links", &report.Links, []string{"-j", "-d", "-s", "link", "show"}},
+		{"routes_v4", &report.Routes4, []string{"-j", "-4", "route", "show", "table", "all"}},
+		{"routes_v6", &report.Routes6, []string{"-j", "-6", "route", "show", "table", "all"}},
+	} {
+		data, err := boundedCommand(ctx, "/usr/sbin/ip", item.args...)
+		if err == nil && json.Valid(data) {
+			*item.dst = data
+		} else {
+			report.Errors = append(report.Errors, item.key)
+		}
+	}
+	if dns, err := dnsServers(); err == nil {
+		report.DNS = dns
+	} else {
+		report.Errors = append(report.Errors, "dns")
+	}
+	if listeners, err := observeListeners(ctx); err == nil {
+		report.Listeners = listeners
+	} else {
+		report.Errors = append(report.Errors, "listeners")
+	}
+	return report
+}
+
+type filePolicy struct {
+	Path  string `json:"path"`
+	Mode  string `json:"mode,omitempty"`
+	State string `json:"state"`
+}
+
+func inspectFile(path string, credential bool) filePolicy {
+	item := filePolicy{Path: path, State: "unknown"}
+	info, err := os.Lstat(path)
+	if err != nil {
+		if os.IsNotExist(err) {
+			item.State = "absent"
+		}
+		return item
+	}
+	item.Mode = fmt.Sprintf("%04o", info.Mode().Perm())
+	if !info.Mode().IsRegular() {
+		item.State = "non_regular"
+	} else if info.Mode().Perm()&0022 != 0 || credential && info.Mode().Perm()&0077 != 0 {
+		item.State = "broad_permissions"
+	} else {
+		item.State = "mode_observed"
+	}
+	return item
+}
+
+func configFiles() []filePolicy {
+	return []filePolicy{
+		inspectFile("/etc/luminor/sbc/opensips.cfg", false),
+		inspectFile("/etc/luminor/sbc/rtpengine.conf", false),
+		inspectFile("/etc/luminor/sbc/api-db-url", true),
+		inspectFile("/etc/luminor/sbc/totp-key", true),
+	}
+}
+
+type certificatePeriod struct {
+	NotBefore time.Time `json:"not_before"`
+	NotAfter  time.Time `json:"not_after"`
+	State     string    `json:"state"`
+}
+
+func checkCertificate(path string, now time.Time) (*certificatePeriod, error) {
+	absolute, err := filepath.Abs(path)
+	if err != nil {
+		return nil, err
+	}
+	if file := inspectFile(absolute, false); file.State != "mode_observed" {
+		return nil, errors.New("certificado público inacessível ou modo inesperado")
+	}
+	data, err := readLocal(absolute, 64<<10)
+	if err != nil {
+		return nil, errors.New("certificado público indisponível")
+	}
+	block, _ := pem.Decode(data)
+	if block == nil || block.Type != "CERTIFICATE" {
+		return nil, errors.New("certificado PEM público requerido")
+	}
+	cert, err := x509.ParseCertificate(block.Bytes)
+	if err != nil {
+		return nil, errors.New("certificado PEM inválido")
+	}
+	state := "within_period"
+	if now.Before(cert.NotBefore) || now.After(cert.NotAfter) {
+		state = "outside_period"
+	}
+	return &certificatePeriod{cert.NotBefore, cert.NotAfter, state}, nil
+}
+
+type securityReport struct {
+	Schema           int                `json:"schema_version"`
+	Files            []filePolicy       `json:"files"`
+	Listeners        []listener         `json:"known_port_listeners"`
+	InternalBindings string             `json:"internal_bindings"`
+	Firewall         string             `json:"nftables_inventory"`
+	Certificate      *certificatePeriod `json:"certificate_period"`
+	Unverified       []string           `json:"unverified_controls"`
+}
+
+func securityStatus(ctx context.Context, certificate string) (securityReport, error) {
+	report := securityReport{Schema: schemaVersion, Files: configFiles(), InternalBindings: "unknown", Firewall: "unknown",
+		Unverified: []string{"efetividade do firewall", "ACLs e autenticação SIP ativas", "RBAC e MFA efetivos", "TLS negociado", "CPS e quotas aplicados"}}
+	listeners, listenErr := observeListeners(ctx)
+	report.Listeners = listeners
+	var confirmed, problem bool
+	for _, item := range listeners {
+		switch item.Port {
+		case 8080, 18888, 2223, 22230, 22231:
+			confirmed = true
+			if !item.Loopback {
+				problem = true
+			}
+		}
+	}
+	if confirmed {
+		report.InternalBindings = "observed_loopback"
+		if problem {
+			report.InternalBindings = "non_loopback_listener_observed"
+		}
+	}
+	data, nftErr := boundedCommand(ctx, "/usr/sbin/nft", "-j", "list", "tables")
+	if nftErr == nil {
+		var inventory struct {
+			Tables []json.RawMessage `json:"nftables"`
+		}
+		if json.Unmarshal(data, &inventory) == nil && inventory.Tables != nil {
+			report.Firewall = "inventory_read"
+		}
+	}
+	if certificate != "" {
+		cert, err := checkCertificate(certificate, time.Now())
+		if err != nil {
+			return report, err
+		}
+		report.Certificate = cert
+		problem = problem || cert.State == "outside_period"
+	}
+	for _, file := range report.Files {
+		problem = problem || file.State == "broad_permissions" || file.State == "non_regular"
+	}
+	if problem || listenErr != nil || report.Firewall == "unknown" {
+		return report, errors.New("verificações de segurança incompletas ou com alertas")
+	}
+	return report, nil
+}
+
+func diagnoseOperations(ctx context.Context, report *doctorReport) {
+	report.check(ctx, "rtpengine-ng", "RTPengine", "funcional", "Verificar o socket NG no namespace do RTPengine.", func(ctx context.Context) (string, any, string) {
+		if err := media.Ping(ctx); err != nil {
+			return "FAIL", nil, "Ping NG local sem pong verificável"
+		}
+		return "PASS", "pong", "Resposta ao ping NG"
+	})
+	report.check(ctx, "interfaces", "Linux", "rede", "Verificar o namespace e as interfaces.", func(context.Context) (string, any, string) {
+		inventory, err := network.CollectInterfaces()
+		if err != nil {
+			return "UNKNOWN", nil, "Inventário indisponível"
+		}
+		return "PASS", len(inventory.Interfaces), "Interfaces enumeradas"
+	})
+	report.check(ctx, "listeners", "Linux", "rede", "Consultar network check no namespace apropriado.", func(ctx context.Context) (string, any, string) {
+		items, err := observeListeners(ctx)
+		if err != nil {
+			return "UNKNOWN", nil, "Listeners indisponíveis"
+		}
+		if len(items) == 0 {
+			return "WARN", items, "Nenhum listener observado nas portas convencionais"
+		}
+		return "PASS", items, "Listeners convencionais observados"
+	})
+	report.check(ctx, "dns", "Linux", "rede", "Verificar a política local de resolução.", func(context.Context) (string, any, string) {
+		addresses, err := dnsServers()
+		if err != nil {
+			return "UNKNOWN", nil, "Configuração local de DNS indisponível"
+		}
+		if len(addresses) == 0 {
+			return "WARN", 0, "Nenhum nameserver explícito"
+		}
+		return "PASS", len(addresses), "Nameservers configurados no resolvedor local"
+	})
+	for _, file := range configFiles()[:2] {
+		report.check(ctx, filepath.Base(file.Path), "Configuração", "configuração", "Verificar caminho, proprietário e modo da configuração ativa.", func(context.Context) (string, any, string) {
+			switch file.State {
+			case "mode_observed":
+				return "PASS", file, "Arquivo regular com modo observado"
+			case "absent", "broad_permissions", "non_regular":
+				return "FAIL", file, "Presença ou modo incompatível"
+			default:
+				return "UNKNOWN", nil, "Metadados indisponíveis"
+			}
+		})
+	}
+}
+
+func operationsCommand(ctx context.Context, args []string, out, errOut io.Writer, asJSON bool) (int, bool) {
+	if len(args) == 0 {
+		return 0, false
+	}
+	switch args[0] {
+	case "backup", "restore", "upgrade":
+		return dependencyCommand(ctx, args[0], "Operação de produção indisponível: falta interface homologada de "+args[0], args[1:], out, errOut, asJSON), true
+	}
+	if len(args) < 2 {
+		return 0, false
+	}
+	switch strings.Join(args[:2], " ") {
+	case "network check":
+		return command(ctx, "network check", "(inventário somente leitura no namespace local)", args[2:], out, errOut, asJSON, func(*flag.FlagSet) action {
+			return func(ctx context.Context, w io.Writer, jsonOutput bool) error {
+				report := networkCheck(ctx)
+				if !jsonOutput {
+					fmt.Fprintln(w, "Rede local · inventário e listeners nas portas convencionais")
+				}
+				if err := emit(w, report); err != nil {
+					return err
+				}
+				if len(report.Errors) > 0 {
+					return errors.New("inventário de rede parcial")
+				}
+				return nil
+			}
+		}), true
+	case "security status":
+		return command(ctx, "security status", "[--certificate ARQUIVO_PEM_PÚBLICO] (nftables sujeito às permissões do usuário)", args[2:], out, errOut, asJSON, func(flags *flag.FlagSet) action {
+			cert := flags.String("certificate", "", "certificado público para verificar datas")
+			return func(ctx context.Context, w io.Writer, jsonOutput bool) error {
+				report, err := securityStatus(ctx, *cert)
+				if !jsonOutput {
+					fmt.Fprintln(w, "Segurança · controles observados")
+				}
+				if writeErr := emit(w, report); writeErr != nil {
+					return writeErr
+				}
+				return err
+			}
+		}), true
+	}
+	return 0, false
+}

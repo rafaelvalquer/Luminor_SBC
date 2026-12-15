@@ -286,6 +286,7 @@ func collectDoctor(ctx context.Context) doctorReport {
 		}
 		return "PASS", snapshot.ObservedAt, "Amostra de saúde disponível"
 	})
+	diagnoseOperations(ctx, &report)
 	return report
 }
 

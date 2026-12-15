@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"runtime"
 	"strconv"
 	"strings"
 
@@ -27,13 +28,17 @@ func runConfig(ctx context.Context, args []string, out, errOut io.Writer, asJSON
 	flags.SetOutput(errOut)
 	tokenFile := flags.String("token-file", os.Getenv("LUMINOR_TOKEN_FILE"), "file containing the management API access token")
 	var restart bool
-	var before int64
+	var before, expected int64
+	var current bool
 	switch command {
 	case "apply", "rollback":
+		flags.Int64Var(&expected, "expected-active", -1, "require the current active deployment ID (0 means none)")
 		flags.BoolVar(&restart, "restart", false, "authorize restarting OpenSIPS in the maintenance window")
 	case "versions":
 		flags.Int64Var(&before, "before", 0, "list versions older than this revision ID")
-	case "validate", "deployment":
+	case "deployment":
+		flags.BoolVar(&current, "current", false, "show active and latest deployment state")
+	case "validate":
 	default:
 		fmt.Fprintln(errOut, "Unknown configuration command")
 		return 2
@@ -44,13 +49,16 @@ func runConfig(ctx context.Context, args []string, out, errOut io.Writer, asJSON
 		}
 		return 2
 	}
+	if expected < -1 || current && flags.NArg() != 0 {
+		return 2
+	}
 	var id int64
 	if command == "versions" {
 		if flags.NArg() != 0 || before < 0 {
 			fmt.Fprintln(errOut, "Invalid versions arguments")
 			return 2
 		}
-	} else {
+	} else if !current {
 		var err error
 		id, err = strconv.ParseInt(flags.Arg(0), 10, 64)
 		if flags.NArg() != 1 || err != nil || id <= 0 {
@@ -64,6 +72,7 @@ func runConfig(ctx context.Context, args []string, out, errOut io.Writer, asJSON
 		return 1
 	}
 	var versionList []configuration.Revision
+	var deploymentState configuration.DeploymentState
 	var operation configuration.Deployment
 	var validation configuration.Validation
 	method, path := http.MethodGet, command
@@ -78,6 +87,10 @@ func runConfig(ctx context.Context, args []string, out, errOut io.Writer, asJSON
 	case "deployment":
 		path = "deployments/" + strconv.FormatInt(id, 10)
 		result = &operation
+		if current {
+			path = "deployments"
+			result = &deploymentState
+		}
 	case "validate":
 		method = http.MethodPost
 		payload, _ = json.Marshal(map[string]int64{"revision_id": id})
@@ -87,10 +100,11 @@ func runConfig(ctx context.Context, args []string, out, errOut io.Writer, asJSON
 		if command == "apply" {
 			path = "publish"
 		}
-		payload, _ = json.Marshal(struct {
-			ID      int64 `json:"revision_id"`
-			Restart bool  `json:"restart_authorized"`
-		}{ID: id, Restart: restart})
+		input := map[string]any{"revision_id": id, "restart_authorized": restart}
+		if expected >= 0 {
+			input["expected_active_deployment_id"] = expected
+		}
+		payload, _ = json.Marshal(input)
 		result = &operation
 	}
 	status, err := configurationRequest(ctx, token, method, path, payload, result)
@@ -112,10 +126,13 @@ func runConfig(ctx context.Context, args []string, out, errOut io.Writer, asJSON
 		case "validate":
 			fmt.Fprintf(out, "Revision %d: %s (validation %d)\n", validation.RevisionID, validation.Result, validation.ID)
 		default:
+			if current {
+				return statusResult(out, deploymentState)
+			}
 			fmt.Fprintf(out, "Deployment %d: %s (revision %d)\n", operation.ID, operation.Status, operation.RevisionID)
 		}
 	}
-	if status >= 400 {
+	if status >= 400 || command == "deployment" && !current && (operation.Status == "failed" || operation.Status == "recovery_required" || operation.Status == "rejected") {
 		return 1
 	}
 	return 0
@@ -125,11 +142,15 @@ func readAccessToken(path string) (string, error) {
 	if path == "" {
 		return "", fmt.Errorf("set --token-file or LUMINOR_TOKEN_FILE")
 	}
-	file, err := os.Open(path)
+	file, err := openProtected(path)
 	if err != nil {
 		return "", fmt.Errorf("could not open token file")
 	}
 	defer file.Close()
+	stat, statErr := file.Stat()
+	if statErr != nil || !stat.Mode().IsRegular() || runtime.GOOS == "linux" && stat.Mode().Perm()&0077 != 0 {
+		return "", fmt.Errorf("token file must be a protected regular file")
+	}
 	data, err := io.ReadAll(io.LimitReader(file, 1025))
 	token := strings.TrimSpace(string(data))
 	if err != nil || len(data) > 1024 || token == "" || strings.ContainsAny(token, " \t\r\n") {
@@ -177,4 +198,18 @@ func apiRequest(ctx context.Context, target, token, method string, payload []byt
 		return status, fmt.Errorf("management API returned HTTP %d", status)
 	}
 	return status, json.Unmarshal(data, result)
+}
+
+func statusResult(out io.Writer, state configuration.DeploymentState) int {
+	for _, item := range []struct {
+		label     string
+		operation *configuration.Deployment
+	}{{"Ativa", state.Active}, {"Mais recente", state.Latest}} {
+		if item.operation == nil {
+			fmt.Fprintf(out, "%s: nenhuma\n", item.label)
+			continue
+		}
+		fmt.Fprintf(out, "%s: solicitação %d · revisão %d · %q\n", item.label, item.operation.ID, item.operation.RevisionID, item.operation.Status)
+	}
+	return 0
 }

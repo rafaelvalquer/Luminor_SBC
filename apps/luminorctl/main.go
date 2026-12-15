@@ -33,6 +33,7 @@ func runContext(parent context.Context, args []string, out, errOut io.Writer) in
 	flags.SetOutput(errOut)
 	jsonOutput := flags.Bool("json", false, "emit machine-readable output")
 	flags.Usage = func() {
+		fmt.Fprintln(errOut, "       luminorctl [--json] network check|security status|backup|restore|upgrade [options]")
 		fmt.Fprintln(errOut, "Usage: luminorctl [--json] version|status|health|doctor|sip status|sip trunks|sip sessions|media status|media codecs|media sessions|routing test")
 		fmt.Fprintln(errOut, "       luminorctl [--json] config validate|apply|versions|rollback|deployment [options]")
 	}
@@ -73,6 +74,9 @@ func runContext(parent context.Context, args []string, out, errOut io.Writer) in
 	}
 	if flags.Arg(0) == "config" {
 		return runConfig(ctx, flags.Args()[1:], out, errOut, *jsonOutput)
+	}
+	if code, handled := operationsCommand(ctx, flags.Args(), out, errOut, *jsonOutput); handled {
+		return code
 	}
 	if code, handled := telephonyCommand(ctx, flags.Args(), out, errOut, *jsonOutput); handled {
 		return code

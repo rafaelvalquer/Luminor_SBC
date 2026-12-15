@@ -1,0 +1,28 @@
+//go:build !linux
+
+package main
+
+import (
+	"errors"
+	"os"
+)
+
+func openProtected(path string) (*os.File, error) {
+	info, err := os.Lstat(path)
+	if err != nil {
+		return nil, err
+	}
+	if !info.Mode().IsRegular() {
+		return nil, errors.New("arquivo regular requerido")
+	}
+	file, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	actual, err := file.Stat()
+	if err != nil || !os.SameFile(info, actual) {
+		file.Close()
+		return nil, errors.New("arquivo alterado durante a abertura")
+	}
+	return file, nil
+}
