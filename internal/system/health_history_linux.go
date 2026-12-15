@@ -28,6 +28,8 @@ type savedHealthComponent struct {
 	HealthComponent
 	LastInvocation   string    `json:"last_known_invocation,omitempty"`
 	LastInvocationAt time.Time `json:"last_known_invocation_at,omitzero"`
+	RecoveryPending  bool      `json:"recovery_pending,omitempty"`
+	streak           healthStreak
 }
 
 type healthCheckpoint struct {
@@ -162,7 +164,7 @@ func (monitor *HealthMonitor) saveSeries(snapshot healthCheckpoint, staging, fil
 }
 
 // Run periodically observes the engines independently of HTTP scrapes.
-func (monitor *HealthMonitor) Run(ctx context.Context, sipProbe func(context.Context) error) {
+func (monitor *HealthMonitor) Run(ctx context.Context, sipProbe func(context.Context) error, policy *HealthPolicy) {
 	ticker := time.NewTicker(healthInterval)
 	defer ticker.Stop()
 	view := monitor.view.Load()
@@ -180,8 +182,8 @@ func (monitor *HealthMonitor) Run(ctx context.Context, sipProbe func(context.Con
 			return
 		}
 		now := time.Now().UTC()
-		next, changed := observeHealth(snapshot, now, boot, components, agentRestarted)
-		nextRC2, rc2Changed := observeHealth(rc2, now, boot, transcoding, rc2Resumed)
+		next, changed := observeHealthWithPolicy(snapshot, now, boot, components, agentRestarted, policy)
+		nextRC2, rc2Changed := observeHealthWithPolicy(rc2, now, boot, transcoding, rc2Resumed, policy)
 		agentRestarted, rc2Resumed = false, false
 		if changed || !persisted || next.ObservedAt.Sub(lastSaved) >= healthMaxAge {
 			persisted = monitor.save(next) == nil
@@ -219,6 +221,10 @@ func readHealthBootID() string {
 }
 
 func observeHealth(previous healthCheckpoint, now time.Time, boot string, components []HealthComponent, agentRestarted bool) (healthCheckpoint, bool) {
+	return observeHealthWithPolicy(previous, now, boot, components, agentRestarted, nil)
+}
+
+func observeHealthWithPolicy(previous healthCheckpoint, now time.Time, boot string, components []HealthComponent, agentRestarted bool, policy *HealthPolicy) (healthCheckpoint, bool) {
 	knownBoot, knownBootAt := previous.LastKnownBootID, previous.LastKnownBootAt
 	if knownBoot == "" && previous.BootID != "" {
 		// Older checkpoints only kept the most recent boot observation.
@@ -264,21 +270,45 @@ func observeHealth(previous healthCheckpoint, now time.Time, boot string, compon
 			nextComponent.LastValidAt = current.ObservedAt
 		}
 		sameBoot := boot != "" && boot == knownBoot
+		restarted := sameBoot && old.LastInvocation != "" && current.InvocationID != "" && old.LastInvocation != current.InvocationID
 		if sameBoot || boot == "" {
 			nextComponent.LastInvocation = old.LastInvocation
 			nextComponent.LastInvocationAt = old.LastInvocationAt
 		}
 		if boot != "" && current.InvocationID != "" {
-			if sameBoot && old.LastInvocation != "" && old.LastInvocation != current.InvocationID {
+			if restarted {
 				emit(HealthEvent{Kind: "unit_restarted", Unit: current.Unit, ObservedAt: current.ObservedAt,
 					PreviousObservedAt: old.LastInvocationAt, Reason: "systemd_invocation_changed"})
 				nextComponent.ObservedSince = current.ObservedAt
 			}
 			nextComponent.LastInvocation, nextComponent.LastInvocationAt = current.InvocationID, current.ObservedAt
 		}
-		if old.Unit == "" || old.Process != current.Process || old.Functional != current.Functional {
+		assessmentChanged := false
+		if policy != nil {
+			assessment, streak := policy.assess(old, current, gap || restarted || !sameBoot ||
+				(old.InvocationID != "" && old.InvocationID != current.InvocationID))
+			nextComponent.Assessment, nextComponent.streak = assessment, streak
+			switch assessment.Phase {
+			case "unmeasured":
+				nextComponent.RecoveryPending = old.RecoveryPending
+			case "confirmed":
+				nextComponent.RecoveryPending = false
+			default:
+				nextComponent.RecoveryPending = true
+			}
+			assessmentChanged = old.Assessment != assessment
+		}
+		rawChanged := old.Unit == "" || old.Process != current.Process || old.Functional != current.Functional || old.Reason != current.Reason
+		if rawChanged || assessmentChanged {
+			reason := current.Reason
+			if !rawChanged {
+				reason = "health_assessment_changed"
+			}
 			emit(HealthEvent{Kind: "state_observed", Unit: current.Unit, ObservedAt: current.ObservedAt,
-				PreviousObservedAt: old.ObservedAt, Previous: old.Functional, Current: current.Functional, Reason: current.Reason})
+				PreviousObservedAt: old.ObservedAt, Previous: old.Functional, Current: current.Functional,
+				Reason: reason, Assessment: nextComponent.Assessment})
+		}
+		if rawChanged {
 			nextComponent.ObservedSince = current.ObservedAt
 		}
 		if gap {
@@ -330,6 +360,7 @@ func visibleHealthComponents(entries []savedHealthComponent, stale bool) []Healt
 		if stale {
 			component.Process, component.Functional, component.Reason = "unknown", HealthUnknown, "observation_gap"
 			component.ObservedSince = time.Time{}
+			component.Assessment = HealthAssessment{}
 		}
 		components = append(components, component)
 	}

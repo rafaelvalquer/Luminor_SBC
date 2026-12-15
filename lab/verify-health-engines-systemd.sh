@@ -122,16 +122,20 @@ start_media() {
 observe() {
     local name=$1
     shift
-    for _ in {1..80}; do
+    for _ in {1..130}; do
         if curl -fsS --max-time 1 --unix-socket "$work/agent-run/node.sock" \
             http://localhost/v1/health/history >"$out/$name.json" 2>/dev/null &&
             python3 - "$out/$name.json" "$@" <<'PY'
 import json
 import sys
 data = json.load(open(sys.argv[1]))
-actual = [(item["process"], item["functional"], item["reason"]) for item in data["components"]]
 assert not data["stale"] and data["storage_available"]
-assert actual == [tuple(arg.split(":")) for arg in sys.argv[2:]], actual
+expected = [arg.split(":") for arg in sys.argv[2:]]
+assert len(data["components"]) == len(expected)
+for item, wanted in zip(data["components"], expected, strict=True):
+    policy = item.get("assessment") or {}
+    actual = [item["process"], item["functional"], item["reason"], policy.get("state"), policy.get("phase")]
+    assert actual[:len(wanted)] == wanted, actual
 PY
         then return; fi 2>"$out/$name.retry"
         sleep .25
@@ -150,17 +154,20 @@ systemctl stop "$agent"
 start_agent 1
 observe ready "$sip_ok" "$media_ok"
 systemctl kill --signal=STOP "$media"
-observe silent-ng "$sip_ok" running:unavailable:ng_probe_failed
+observe silent-ng "$sip_ok" running:unavailable:ng_probe_failed:degraded:transient
+observe sustained-ng "$sip_ok" running:unavailable:ng_probe_failed:unavailable:sustained
 systemctl kill --signal=CONT "$media"
-observe resumed-ng "$sip_ok" "$media_ok"
+observe resumed-ng "$sip_ok" "$media_ok:unavailable:recovering"
+observe recovered-ng "$sip_ok" "$media_ok:healthy:confirmed"
 systemctl stop "$media"
-observe media-stopped "$sip_ok" "$stopped"
+observe media-stopped "$sip_ok" "$stopped:unavailable:critical_stop"
 start_media
 observe media-restarted "$sip_ok" "$media_ok"
 systemctl stop "$sip"
 observe sip-stopped "$stopped" "$media_ok"
 start_sip "$work/opensips-base.cfg"
-observe sip-without-exporter running:unknown:sip_metrics_probe_failed "$media_ok"
+observe sip-without-exporter running:unknown:sip_metrics_probe_failed:degraded:transient "$media_ok"
+observe sip-exporter-sustained running:unknown:sip_metrics_probe_failed:degraded:sustained "$media_ok"
 in_ns python3 - "$out/options.status" <<'PY'
 import socket
 import sys
@@ -194,4 +201,4 @@ for old, new in zip(before["components"], after["components"], strict=True):
                for event in after["history"])
 PY
 sha256sum "$binary" "$out/"*.json "$out/options.status" >"$out/SHA256SUMS"
-printf '%s\n' 'PASS: opt-in, SIP exporter loss with OPTIONS 200, silent NG and real engine restarts'
+printf '%s\n' 'PASS: SIP telemetry degradation with OPTIONS 200, sustained NG failure, recovery and real engine restarts'

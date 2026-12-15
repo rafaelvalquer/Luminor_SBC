@@ -47,10 +47,10 @@ func validHealthSeries(components []system.HealthComponent, history []system.Hea
 		default:
 			return false
 		}
-		if !validHealthStatus(item.Functional) || item.DurationMS < 0 ||
+		if !validHealthStatus(item.Functional) || item.DurationMS < 0 || !validComponentAssessment(item) ||
 			(item.Process != "running" && item.Process != "stopped" && item.Process != "unknown") ||
 			(item.Functional == system.HealthHealthy && (item.Process != "running" || item.ObservedAt.IsZero())) ||
-			(stale && (item.Process != "unknown" || item.Functional != system.HealthUnknown)) {
+			(stale && (item.Process != "unknown" || item.Functional != system.HealthUnknown || item.Assessment != (system.HealthAssessment{}))) {
 			return false
 		}
 	}
@@ -58,7 +58,8 @@ func validHealthSeries(components []system.HealthComponent, history []system.Hea
 		return false
 	}
 	for _, event := range history {
-		if event.ObservedAt.IsZero() || (event.Unit != "" && event.Unit != firstUnit && event.Unit != secondUnit) ||
+		if event.ObservedAt.IsZero() || !validEventAssessment(event) ||
+			(event.Unit != "" && event.Unit != firstUnit && event.Unit != secondUnit) ||
 			(event.Previous != "" && !validHealthStatus(event.Previous)) ||
 			(event.Current != "" && !validHealthStatus(event.Current)) {
 			return false
@@ -70,6 +71,65 @@ func validHealthSeries(components []system.HealthComponent, history []system.Hea
 		}
 	}
 	return true
+}
+
+func validEventAssessment(event system.HealthEvent) bool {
+	if event.Assessment == (system.HealthAssessment{}) {
+		return true
+	}
+	if event.Kind != "state_observed" || event.Unit == "" || !validHealthAssessment(event.Assessment) {
+		return false
+	}
+	switch event.Assessment.Phase {
+	case "confirmed", "recovering":
+		return event.Current == system.HealthHealthy
+	case "unmeasured":
+		return event.Current == system.HealthUnknown
+	case "critical_stop":
+		return event.Current == system.HealthUnavailable
+	default:
+		return event.Current == system.HealthUnavailable ||
+			event.Assessment.State == "degraded" && event.Current == system.HealthUnknown
+	}
+}
+
+func validComponentAssessment(item system.HealthComponent) bool {
+	if item.Assessment == (system.HealthAssessment{}) {
+		return true
+	}
+	if item.ObservedAt.IsZero() || !validHealthAssessment(item.Assessment) {
+		return false
+	}
+	switch item.Assessment.Phase {
+	case "confirmed", "recovering":
+		return item.Process == "running" && item.Functional == system.HealthHealthy
+	case "critical_stop":
+		return item.Process == "stopped" && item.Functional == system.HealthUnavailable
+	case "transient", "sustained":
+		return item.Process == "running" && (item.Functional == system.HealthUnavailable ||
+			item.Assessment.State == "degraded" && item.Functional == system.HealthUnknown && item.Reason == "sip_metrics_probe_failed")
+	default:
+		return item.Functional == system.HealthUnknown
+	}
+}
+
+func validHealthAssessment(assessment system.HealthAssessment) bool {
+	switch assessment.Phase {
+	case "critical_stop":
+		return assessment.State == "unavailable"
+	case "sustained":
+		return assessment.State == "degraded" || assessment.State == "unavailable"
+	case "recovering":
+		return assessment.State == "degraded" || assessment.State == "unavailable"
+	case "transient":
+		return assessment.State == "degraded"
+	case "confirmed":
+		return assessment.State == "healthy"
+	case "unmeasured":
+		return assessment.State == "unknown"
+	default:
+		return false
+	}
 }
 
 func validHealthStatus(value system.HealthStatus) bool {

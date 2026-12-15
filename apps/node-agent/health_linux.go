@@ -4,6 +4,7 @@ import (
 	"context"
 	"log/slog"
 	"net/http"
+	"os"
 	"sync/atomic"
 	"time"
 
@@ -39,7 +40,14 @@ func startHealthMonitor(ctx context.Context, directory string, collectSIP bool) 
 				return err
 			}
 		}
-		monitor.Run(ctx, sipProbe)
+		policy, err := system.ParseHealthPolicy(os.Getenv("LUMINOR_SBC_HEALTH_FAILURE_SAMPLES"),
+			os.Getenv("LUMINOR_SBC_HEALTH_RECOVERY_SAMPLES"), os.Getenv("LUMINOR_SBC_HEALTH_WINDOW_SECONDS"))
+		if err != nil {
+			slog.Warn("health policy could not start", "error", err)
+			monitor.Run(ctx, sipProbe, nil)
+			return
+		}
+		monitor.Run(ctx, sipProbe, &policy)
 	}()
 	return func(w http.ResponseWriter, _ *http.Request) {
 			monitor := ready.Load()

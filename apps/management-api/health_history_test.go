@@ -74,6 +74,12 @@ func TestHealthSnapshotRejectsUnsupportedHealthyClaims(t *testing.T) {
 	if !validHealthSnapshot(snapshot) {
 		t.Fatal("rejected observed healthy process")
 	}
+	snapshot.Components[1].Assessment = system.HealthAssessment{State: "healthy", Phase: "confirmed"}
+	snapshot.Components[1].Process, snapshot.Components[1].Functional = "stopped", system.HealthUnavailable
+	if validHealthSnapshot(snapshot) {
+		t.Fatal("accepted a confirmed healthy assessment for a stopped process")
+	}
+	snapshot.Components[1].Process, snapshot.Components[1].Functional = "running", system.HealthHealthy
 	snapshot.Transcoding = &system.TranscodingHealth{
 		Components: []system.HealthComponent{
 			{Unit: system.RC2StandardUnit, Process: "unknown", Functional: system.HealthUnknown},
