@@ -1,0 +1,13 @@
+--- a/modules/rtp_relay/rtp_relay.c
++++ b/modules/rtp_relay/rtp_relay.c
+@@ -718,9 +718,10 @@ static int pv_set_rtp_relay_ctx(struct sip_msg *msg, pv_param_t *param,
+ 				shm_free(sync->s);
+ 				sync->s = 0;
+ 				sync->len = 0;
+ 			}
++			ret = 1;
+ 		}
+ 	}
+ 	RTP_RELAY_CTX_UNLOCK(ctx);
+ 	return ret;
+ }

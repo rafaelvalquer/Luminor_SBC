@@ -809,6 +809,33 @@ O modo `LUMINOR_LAB_SYSTEMD_GROUP_MEDIA=1` passou com a release Alpha `919a4b7` 
 
 O rollback recusou a geração antiga com 409 e restaurou o hash legado com a geração vigente. As chamadas de referência, publicação e rollback entregaram 200 pacotes PCMA por ponta e zero sessões finais. As evidências estão em `~/luminor-lab/packages/p2-tariff-media-systemd-919a4b7/verified`. A captura candidata tem SHA-256 `31621d83a592d46d1710e71a128dab1300305e410199e7c0cd13a6342f128305`, a decisão após o vencimento `5c3d1317c1a8d50367b2bcacb280c4af224b44e5abb45a144f207eb6a9199b47` e o estado das três implantações `aa8e1db4d2e2440081b62585bdd0c666a421658579001c646646cf85f3f18618`. Após o ensaio, os snapshots do host conferiram, a fila foi liberada e o Alpha respondeu HTTP 200.
 
+### Retorno da limpeza dos flags do RTP relay
+
+No OpenSIPS 3.6.10, limpar um valor de contexto com `NULL` ou string vazia liberava o campo sob o lock do RTP relay e retornava erro. O interpretador registrava a atribuição como falha, inclusive ao limpar um campo que já estava vazio. O B2BUA pode restaurar os flags em um contexto de mídia reutilizado. A limpeza continua necessária nessa restauração, pois o valor anterior pode estar preenchido. As versões consultadas das branches oficiais `3.6` e `master` exibiam o mesmo retorno. [Setter da versão fixada](https://github.com/OpenSIPS/opensips/blob/3.6.10/modules/rtp_relay/rtp_relay.c#L667-L725) · [Contexto do relay](https://github.com/OpenSIPS/opensips/blob/3.6.10/modules/rtp_relay/rtp_relay_ctx.c)
+
+O patch `3.6.10-report-rtp-context-clear-success.patch` retorna sucesso após a limpeza de um campo válido. Mantém a mesma liberação, o mesmo lock e os retornos negativos para falhas de resolução, criação e atualização do contexto. A revisão independente conferiu o reuso por perna, o efeito no retorno e a ausência de alterações nas referências. A alternativa de omitir a atribuição poderia deixar flags prévios. O patch segue a licença GPL-2.0-or-later do arquivo upstream. Remova-o quando a release fixada retornar sucesso para as duas formas de limpeza e passar a prova pareada.
+
+O pacote `0.1.0-lab-context-clear` foi compilado offline em Debian amd64 com o tarball OpenSIPS 3.6.10 fixado pelo build, dependência de pacote `opensips (= 3.6.10-1)` e manifesto interno verificado. O controle foi compilado do checkpoint `319376b` com o mesmo tarball. Os dois módulos RTP relay exportaram o mesmo conjunto de 53 símbolos. A seção de código dos módulos TM, B2B Logic, B2B Entities e RTPengine foi idêntica nas duas builds. No teste local e na Lightsail, o controle registrou quatro erros ao limpar por `NULL` e string vazia, incluindo as repetições. O candidato respondeu 200 com as mesmas leituras de volta e zero erros.
+
+O lote `~/luminor-lab/packages/rtp-context-clear-319376b/v3` extraiu o pacote em diretório descartável e executou a fila exclusiva com RTPengine lab25.2. O failover V2 503 → 200 passou com o perfil RTP sem flags e com a política explícita que filtrou PT9 e PT101, mantendo PT8 na oferta dos dois destinos. Cada chamada confirmou 200 pacotes PCMA por perna e quatro segundos de áudio bidirecional. CANCEL chegou à perna alternativa, com 200 para CANCEL e 487 para INVITE. O cenário misto DTMF sobre TLS preservou RFC 4733 no lado previsto e comprovou PCMA autenticado sobre SRTP. Todas as sessões NG foram removidas. O Docker anterior não confirmou `strict-payloads` com seu daemon original. A repetição offline passou com lab25.2. Duas preparações da Lightsail omitiram arquivos do executor RTPengine. A matriz final usou o checkout integral. As configurações e os listeners do host conferiram, e o Alpha respondeu HTTP 200.
+
+Para reproduzir a prova mínima, use `lab/verify-rtp-context-clear.sh` tanto com os módulos do controle quanto com os do candidato. A regressão de áudio usa `lab/verify-p5-failover.sh` com `LUMINOR_LAB_COMPILED=1`, `LUMINOR_LAB_ROUTING_V2=1` e `LUMINOR_LAB_CHECK_RTP_CONTEXT_CLEAR=1`. Execute com `LUMINOR_LAB_FAILOVER_MEDIA=0` e `1`. O ensaio qualifica o módulo no laboratório. A instalação persistente e os gates de homologação geral continuam pendentes.
+
+O lote complementar `~/luminor-lab/packages/rtp-context-clear-319376b/live-v2` repetiu a rota que havia registrado dois avisos. Com o novo módulo, os dois controles 486 passaram sem erro de atribuição. Os quatro 503 locais geraram duas decisões a3 no journal escrito diretamente pelo OpenSIPS. A API e o replay mantiveram 45 CDRs, nove sessões comerciais, dez tentativas e oito decisões. Essa prova usa o mesmo bundle e o mesmo executor do [lote V2 original](call-health-intelligence.md#escrita-direta-no-journal-com-rota-v2-dinâmica).
+
+| Evidência | SHA-256 |
+| --- | --- |
+| Pacote OpenSIPS controle | `7801d708aed3fda089dcb2d387a84cd1c36d46092411d803a0bb159abe95a450` |
+| Pacote OpenSIPS candidato | `ccb731b52ba04372e63f47dca889691d22c0504b259cb0e827dbf7c1a8de55eb` |
+| Módulo `rtp_relay.so` candidato | `3c90695a502efbeeaea56e6ad105c0c94f7dbf26d90b4a74703f1004fd1b2625` |
+| Pacote RTPengine lab25.2 | `0d114c2c48c416b9a6874641e2394057dc0fd21e6cc0370c50f74a0ee6abc647` |
+| `v3/clear/audio-0/call/call.pcap` | `ab8823732a1fbd9e5412008c5fc564decd396442dcd0685f42105c0ed92e574b` |
+| `v3/clear/audio-1/call/call.pcap` | `16e4e8559a2eb145560166f0f124e40465576739c4025984a9a8a527939c2aaa` |
+| `v3/clear/cancel/call/call.pcap` | `d7709e3d4dbefa52336520a135832499f95b1dffa080f91b57a4141ac6939e71` |
+| `v3/clear/dtmf/call/call.pcap` | `8a437c49969b5bfd6636749f94d739569f607f5295d7d7f1d29196a511c47051` |
+| `live-v2/verified/availability/initial.json` | `ea1466e96476ee0526c2882a421523daf2091c5de2afe49f05a643d797575761` |
+| `live-v2/verified/availability/call.pcap` | `ec90c5bc64b15def3a5f871e8d68e5bf130182cd51a4c95ea282fb0e5fd66382` |
+
 ### CANCEL e failover com quota de transcoding
 
 Na Lightsail Debian 13.7, o RTPengine lab25.2 operou com uma vaga para pedidos explícitos de transcoding. No caso direto, o INVITE pendente ofereceu G.729 ao tronco, e a tentativa concorrente recebeu 503 sem INVITE de saída. O CANCEL completou nas duas pernas, com 200, 487 e ACK correlacionados. O PCAP confirmou o `delete` NG da sessão. Uma nova oferta NG ocupou a vaga após o CANCEL e a chamada SIP seguinte entregou 200 pacotes PT8 ao chamador e 200 PT18 ao tronco, com os tons esperados.

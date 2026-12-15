@@ -29,6 +29,7 @@ cd opensips-3.6.10
 printf '%s\n' "$revision" > .gitrevision
 patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-reject-unanchored-invite.patch"
 patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-anchor-b2b-retry.patch"
+patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-report-rtp-context-clear-success.patch"
 patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-preserve-b2b-failure-reply.patch"
 patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-release-b2b-retry-media.patch"
 patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-reject-b2b-initial-answer.patch"

@@ -27,6 +27,8 @@ silent=${LUMINOR_LAB_FAILOVER_SILENT:-0}
 [[ $silent == 0 || ( $silent == 1 && ${LUMINOR_LAB_COMPILED:-0} == 1 && $retries == 1 &&
     $cancel == 0 && $early == 0 && $exhaust == 0 && ${LUMINOR_LAB_SIP_TRANSPORT:-udp} == udp ) ]]
 media=${LUMINOR_LAB_FAILOVER_MEDIA:-0}
+check_context_clear=${LUMINOR_LAB_CHECK_RTP_CONTEXT_CLEAR:-0}
+[[ $check_context_clear == 0 || ( $check_context_clear == 1 && ${LUMINOR_LAB_COMPILED:-0} == 1 ) ]]
 sdes=${LUMINOR_LAB_SDES_CALLEE:-0}
 sdes_caller=${LUMINOR_LAB_SDES_CALLER:-0}
 reinvite=${LUMINOR_LAB_SDES_REINVITE:-0}
@@ -852,5 +854,13 @@ assert group["disabled_members"] == ["maintenance"]
 assert group["failover"]["trunks"] == ["operator_b"]
 print("PASS: maintenance trunk excluded from simulation and captured failover")
 PY
+fi
+if [[ $check_context_clear == 1 && $call_exit == 0 ]]; then
+    grep -F 'setting PV failed' "$out/engines/opensips.log" > "$out/rtp-context-clear-errors.log" || [[ $? == 1 ]]
+    if [[ -s $out/rtp-context-clear-errors.log ]]; then
+        cat "$out/rtp-context-clear-errors.log" >&2
+        exit 1
+    fi
+    printf '%s\n' 'PASS: no pseudo-variable assignment errors in the RTP relay scenario'
 fi
 exit "$call_exit"
