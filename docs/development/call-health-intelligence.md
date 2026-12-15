@@ -836,3 +836,20 @@ O modo em lote repetiu a prova depois da revisão de isolamento. As 80 chamadas,
 | --- | --- |
 | `mixed.pcap` | `1ab295b6d3391ffc70b4dd859d50a08e52392e79fc83b6654b498fc89e256d46` |
 | `result.json` | `c2a7c4884cb7bbab1abdd4fb611ea34d7cd5fc3986f63b92c19baa529dbef21f` |
+
+##### PostgreSQL e engines na bancada de referência
+
+A Hostinger reservou `/var/tmp` no ext4 de `/dev/sda1` para os dados do ensaio. O PostgreSQL 17.12 e suas dependências foram baixados pelo APT, conferidos pelos hashes dos índices e extraídos para uma área de laboratório. O processo roda como usuário sem privilégios, sem instalação de pacote ou de unidade permanente. O cluster ouve somente por socket Unix com modo 0700 e autenticação peer. Somente o root local mapeia para o papel PostgreSQL `postgres`. [Conexões e permissões do PostgreSQL](https://www.postgresql.org/docs/17/runtime-config-connection.html) · [Download pelo APT](https://manpages.debian.org/trixie/apt/apt-get.8.en.html)
+
+O executor recebe a raiz do runtime extraído, o diretório de migrações e a base de dados de referência. Ele cria um cluster novo, aplica as migrações em `routing_bench_template`, disponibiliza `LUMINOR_BENCH_PG_SOCKET`, `LUMINOR_BENCH_PSQL` e `LUMINOR_BENCH_PG_CGROUP` ao comando informado após `--`, e encerra o banco ao sair. Para o QG7, mantenha o comando de coordenação na unidade do banco e lance o verificador SBC em uma segunda unidade transitória de cgroup. Passe os três valores explicitamente à unidade do SBC e use `--opensips`, `--rtpengine` e `--publisher-user` com as escolhas da bancada. O verificador rejeita cgroups iguais ou hierarquicamente sobrepostos e exige um UID de sinalização distinto do dono do socket. A prova usou `nobody` para o banco e o candidato OpenSIPS foi verificado como `daemon`.
+
+A Hostinger aplicou 14 migrações e criou uma projeção vazia a partir do template. Uma gravação de controle foi confirmada após CHECKPOINT, parada e nova partida em um namespace sem rede externa. O cluster informou `fsync`, `synchronous_commit`, `full_page_writes` e checksums ativos. Foram recusadas uma tentativa por UID externo ao socket e outra por UID com acesso ao arquivo e fora do mapa peer. Ao final, o socket e o PID do cluster estavam ausentes e o snapshot TCP de 5432 conferiu. Uma consulta ao template pelo socket confirmou o acesso da unidade de prova do SBC ao PostgreSQL em outro cgroup. Os negativos locais rejeitaram armazenamento em RAM e cgroup compartilhado antes de iniciar serviços.
+
+O runtime anterior da Hostinger tinha hashes de módulos e RTPengine diferentes dos usados no comparativo P7. A bancada recebeu um novo bundle com os mesmos binários e módulos conferidos do Docker. Foram confirmados OpenSIPS 3.6.10, RTPengine 12.5.1.31-1, spool e cinco módulos. As dependências foram verificadas, e o candidato RTPengine respondeu `pong` e retornou zero sessões em um namespace descartável. Essa preparação ainda exige prova de carga integrada sobre UDP nativo com gerador externo e séries alternadas para QG7.
+
+| Artefato em `.worktrees/routing-qg7/native-hostinger/` | SHA-256 |
+| --- | --- |
+| `pg-packages/package-manifest.txt` | `82178717afc4c3f31358bc6d8bdf41c3eec81188708dd00d3fdec2e7843a8678` |
+| `pg-durability/migrations-applied.txt` | `8d2a0e2220f52e40ff60feb7db1741203eab2dbf6e05f960333fa6b8a9034207` |
+| `pg-durability/witness.txt` | `b308feaf464afa46b9c5bfa696dd7e456ccdcb0e572323b51b98aaced25b3380` |
+| `engine-runtime.tar.gz` | `bffef67c37e4c752db4ee8844a4a5b8964a265425b672760581ac76f7c6bdc8d` |

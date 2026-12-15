@@ -11,7 +11,7 @@ import subprocess
 import sys
 import time
 
-from routing_benchmark_collector import Collector
+from routing_benchmark_collector import Collector, PG_SOCKET
 from rtpengine_ng import request
 
 
@@ -108,6 +108,10 @@ def main():
     parser.add_argument("--seconds", type=int, default=60)
     parser.add_argument("--evi-batch", action="store_true")
     parser.add_argument("--link", default="eth0", help="private interface already configured in the lab namespace")
+    parser.add_argument("--pg-socket", type=Path, default=os.environ.get("LUMINOR_BENCH_PG_SOCKET", PG_SOCKET))
+    parser.add_argument("--publisher-user", default="opensips")
+    parser.add_argument("--opensips", type=Path, default=Path("/usr/sbin/opensips"))
+    parser.add_argument("--rtpengine", type=Path, default=Path("/usr/bin/rtpengine"))
     args = parser.parse_args()
     if not 10 <= args.seconds <= 300:
         parser.error("--seconds must be between 10 and 300 per class")
@@ -115,9 +119,19 @@ def main():
         parser.error("the result paths must be fresh")
     check_network(args.link)
     cgroup = current_cgroup()
+    pg_cgroup = os.environ.get("LUMINOR_BENCH_PG_CGROUP")
+    if pg_cgroup:
+        if not pg_cgroup.startswith("/"):
+            raise RuntimeError("benchmark PostgreSQL cgroup must be absolute")
+        postgres_group = (CGROUP / pg_cgroup[1:]).resolve(strict=True)
+        if cgroup.is_relative_to(postgres_group) or postgres_group.is_relative_to(cgroup):
+            raise RuntimeError("PostgreSQL and SBC must run in separate cgroups")
     bench = runpy.run_path(str(LAB / "benchmark-routing-admission.py"))
     service = bench["service"]
-    collector = Collector(args.collector.resolve(strict=True), args.psql.resolve(strict=True), args.evi_batch)
+    opensips = args.opensips.resolve(strict=True)
+    rtpengine = args.rtpengine.resolve(strict=True)
+    collector = Collector(args.collector.resolve(strict=True), args.psql.resolve(strict=True), args.evi_batch,
+                          pg_socket=args.pg_socket, publisher_user=args.publisher_user)
     collector.start_block(1)
     directory = args.state.resolve()
     directory.mkdir(mode=0o755)
@@ -126,10 +140,10 @@ def main():
     config = render(directory, args.modules.resolve(strict=True), cdr, trace)
     prefix = collector.signaling_prefix
     with (directory / "parser.log").open("wb") as parse:
-        subprocess.run([*prefix, bench["OPENSIPS"], "-C", "-f", str(config)],
+        subprocess.run([*prefix, str(opensips), "-C", "-f", str(config)],
                        stdout=parse, stderr=subprocess.STDOUT, check=True)
     with ExitStack() as stack:
-        media = stack.enter_context(service([bench["RTPENGINE"], "--config-file=none", "--table=-1",
+        media = stack.enter_context(service([str(rtpengine), "--config-file=none", "--table=-1",
                                              "--foreground", "--log-stderr", "--interface=" + SBC,
                                              "--listen-ng=127.0.0.1:2223", "--port-min=20000",
                                              "--port-max=23999", "--delete-delay=0"], directory / "media.log"))
@@ -137,7 +151,7 @@ def main():
                        stdout=subprocess.DEVNULL, check=True)
         spool_env = {key: value for key, value in os.environ.items() if not key.startswith("LUMINOR_CDR_")}
         spool = stack.enter_context(service(command, directory / "spool.log", env=spool_env))
-        sip = stack.enter_context(service([*prefix, bench["OPENSIPS"], "-F", "-m", "128", "-f", str(config)],
+        sip = stack.enter_context(service([*prefix, str(opensips), "-F", "-m", "128", "-f", str(config)],
                                            directory / "sip.log"))
         deadline = time.monotonic() + 5
         while time.monotonic() < deadline:
@@ -180,7 +194,7 @@ WHERE phase = 'cdr.ended' AND producer_sequence = 3 AND sip_response = 200
             usage["cpu_throttled_usec"] = end_cpu["throttled_usec"] - start_cpu["throttled_usec"]
         usage["evi_backpressure_reports"] = (directory / "sip.log").read_bytes().count(
             b"datagram_raise: Cannot raise datagram event due to 11:")
-        binaries = [Path(bench["OPENSIPS"]), Path(bench["RTPENGINE"]), collector.binary]
+        binaries = [opensips, rtpengine, collector.binary]
         binaries.extend(args.modules / f"{name}.so" for name in ("tm", "b2b_logic", "b2b_entities", "rtp_relay", "rtpengine"))
         artifacts = {}
         for path in binaries:
@@ -189,7 +203,8 @@ WHERE phase = 'cdr.ended' AND producer_sequence = 3 AND sip_response = 200
         report = {"seconds_per_class": args.seconds, "calls_per_second_per_class": 4, "evi_batch": args.evi_batch,
                   "postgres_delta": counts, "media_sessions_remaining": 0, "generator": samples,
                   "affinity": sorted(os.sched_getaffinity(0)), "link": args.link,
-                  "cgroup": str(cgroup.relative_to(CGROUP)) if cgroup != CGROUP else "/", "sha256": artifacts, **usage}
+                  "cgroup": str(Path("/") / cgroup.relative_to(CGROUP)),
+                  "postgres_cgroup": pg_cgroup, "sha256": artifacts, **usage}
     args.report.write_text(json.dumps(report, indent=2) + "\n")
     print(json.dumps(report))
     return int(bool(samples["failures"]))

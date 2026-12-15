@@ -4,13 +4,14 @@ import json
 import os
 from pathlib import Path
 import pwd
+import re
 import subprocess
 import time
 from uuid import uuid4
 
 
 PG_SOCKET = Path("/bench-pg")
-PG_ENV = {"PGHOST": str(PG_SOCKET), "PGUSER": "postgres", "PGDATABASE": "postgres", "PGSSLMODE": "disable"}
+PG_ENV = {"PGUSER": "postgres", "PGSSLMODE": "disable", "LC_ALL": "C"}
 COUNTS = """
 SELECT (SELECT count(*) FROM luminor.cdr_event),
        (SELECT count(*) FROM luminor.commercial_session),
@@ -20,13 +21,17 @@ SELECT (SELECT count(*) FROM luminor.cdr_event),
 
 
 class Collector:
-    def __init__(self, binary, psql, evi_batch=False):
+    def __init__(self, binary, psql, evi_batch=False, *, pg_socket=PG_SOCKET, publisher_user="opensips"):
         self.binary = binary
         self.psql = psql
         self.evi_batch = evi_batch
         self.database = "postgres"
         self.run_id = uuid4().hex[:12]
-        if not (PG_SOCKET / ".s.PGSQL.5432").is_socket():
+        self.pg_socket = pg_socket.resolve(strict=True)
+        if not re.fullmatch(r"/[A-Za-z0-9_./-]+", str(self.pg_socket)):
+            raise RuntimeError("unsupported characters in the benchmark socket directory")
+        socket_file = self.pg_socket / ".s.PGSQL.5432"
+        if not socket_file.is_socket():
             raise RuntimeError("expected the offline benchmark PostgreSQL socket")
         settings = self.query("""
 SELECT current_setting('cluster_name'), current_setting('listen_addresses'),
@@ -35,13 +40,15 @@ SELECT current_setting('cluster_name'), current_setting('listen_addresses'),
         if settings[:4] != ["luminor-routing-benchmark", "", "on", "on"] or not 170000 <= int(settings[4]) < 180000:
             raise RuntimeError(f"unexpected PostgreSQL benchmark settings: {settings}")
         self.settings = settings
-        publisher = pwd.getpwnam("opensips")
+        publisher = pwd.getpwnam(publisher_user)
         self.uid, self.gid = publisher.pw_uid, publisher.pw_gid
+        if self.uid in (0, socket_file.stat().st_uid):
+            raise RuntimeError("the benchmark SIP publisher requires a separate non-root UID")
         self.signaling_prefix = ["setpriv", f"--reuid={self.uid}", f"--regid={self.gid}", "--clear-groups", "--"]
 
     def query(self, sql):
         return subprocess.check_output([str(self.psql), "-XAtq", "-v", "ON_ERROR_STOP=1", "-c", sql],
-                                       env={**PG_ENV, "PGDATABASE": self.database, "LC_ALL": "C"}, text=True,
+                                       env={**PG_ENV, "PGHOST": str(self.pg_socket), "PGDATABASE": self.database}, text=True,
                                        timeout=10).strip()
 
     def start_block(self, index):
@@ -73,7 +80,7 @@ SELECT current_setting('cluster_name'), current_setting('listen_addresses'),
             os.chown(path, self.uid, self.gid)
         credential = directory / "database.dsn"
         credential.touch(mode=0o600)
-        credential.write_text(f"host={PG_SOCKET} port=5432 dbname={self.database} user=postgres sslmode=disable\n")
+        credential.write_text(f"host={self.pg_socket} port=5432 dbname={self.database} user=postgres sslmode=disable\n")
         command = [str(self.binary), "--node", "fixture-node", "--state-dir", str(paths["state"]),
                    "--admission-socket", str(paths["admission"] / "events.sock"), "--evi-socket", str(paths["evi"] / "cdr.sock"),
                    "--evi-uid", str(self.uid), "--evi-gid", str(self.gid), "--evi-journal", str(cdr),
