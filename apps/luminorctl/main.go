@@ -33,7 +33,7 @@ func runContext(parent context.Context, args []string, out, errOut io.Writer) in
 	flags.SetOutput(errOut)
 	jsonOutput := flags.Bool("json", false, "emit machine-readable output")
 	flags.Usage = func() {
-		fmt.Fprintln(errOut, "       luminorctl [--json] network check|security status|backup|restore|upgrade [options]")
+		fmt.Fprintln(errOut, "       luminorctl [--json] network check|security status|backup|restore|upgrade|logs|support-bundle [options]")
 		fmt.Fprintln(errOut, "Usage: luminorctl [--json] version|status|health|doctor|sip status|sip trunks|sip sessions|media status|media codecs|media sessions|routing test")
 		fmt.Fprintln(errOut, "       luminorctl [--json] config validate|apply|versions|rollback|deployment [options]")
 	}
@@ -68,6 +68,12 @@ func runContext(parent context.Context, args []string, out, errOut io.Writer) in
 			fmt.Fprintf(errOut, "Uso: luminorctl [--json] %s %s\n", flags.Arg(0), flags.Arg(1))
 			return 0
 		}
+	}
+	switch flags.Arg(0) {
+	case "logs":
+		return logCommand(ctx, flags.Args()[1:], out, errOut, *jsonOutput)
+	case "support-bundle":
+		return bundleCommand(ctx, flags.Args()[1:], out, errOut, *jsonOutput)
 	}
 	if flags.Arg(0) == "doctor" {
 		return doctorCommand(ctx, flags.Args()[1:], out, errOut, *jsonOutput)

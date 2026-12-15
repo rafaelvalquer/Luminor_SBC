@@ -26,3 +26,6 @@ func openProtected(path string) (*os.File, error) {
 	}
 	return file, nil
 }
+
+func ownedBundleParent(info os.FileInfo) bool { return false }
+func isTerminal(out *os.File) bool            { return false }
