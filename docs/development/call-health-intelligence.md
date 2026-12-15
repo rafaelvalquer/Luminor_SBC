@@ -364,7 +364,7 @@ O lote `~/luminor-lab/packages/p7-routing-availability-1a51cb9` verificou os tr�
 
 Na prova `end-to-end-v3` em fila exclusiva, a janela dos quatro INVITEs recusados deixou os journals comerciais e de tentativas do próprio produtor iguais. A suíte copiou apenas as quatro linhas `a3` emitidas para o segmento do spool em execução. A API devolveu os dois digests esperados, manteve as seis admissões anteriores e retornou 401 sem sessão e 403 para viewer. Um replay desde o início retornou a mesma resposta e preservou 37 CDRs, sete sessões comerciais e oito tentativas. O primeiro executor não localizou o bundle Alpha devido à profundidade do diretório. A segunda tentativa excedeu o comprimento permitido para o socket Unix. A execução final usou o diretório temporário curto do laboratório e conservou as evidências. O namespace foi removido, a fila foi liberada, os snapshots conferiram e o Alpha respondeu HTTP 200.
 
-Passaram 10 testes do compilador CDR, 26 testes do Routing V2, `go vet ./...`, regressões Go com detector de corrida nos componentes alterados, deduplicação e conflito a2/a3 com PostgreSQL 17 offline, regressão Playwright do painel e inclusão do template no pacote Debian. A revisão independente incluiu as três guardas e a compatibilidade dos leitores. A cobertura funcional de V2 com rota dinâmica, rollout persistente, escritor conectado diretamente ao segmento do spool e QG7 com coleta ativa em bancada dedicada seguem pendentes.
+Passaram 10 testes do compilador CDR, 26 testes do Routing V2, `go vet ./...`, regressões Go com detector de corrida nos componentes alterados, deduplicação e conflito a2/a3 com PostgreSQL 17 offline, regressão Playwright do painel e inclusão do template no pacote Debian. A revisão independente incluiu as três guardas e a compatibilidade dos leitores. O rollout persistente e QG7 com coleta ativa em bancada dedicada seguem pendentes.
 
 | Evidência | SHA-256 |
 | --- | --- |
@@ -375,6 +375,22 @@ Passaram 10 testes do compilador CDR, 26 testes do Routing V2, `go vet ./...`, r
 | `end-to-end-v3/bundle.tar` | `1efacfcaf0a7050114f20d70789b428ea8d1a53584fba84ad4afbf71a1c49f28` |
 | `end-to-end-v3/verified/availability/a3.log` | `493ee70a400c5a11d374b8d1c3685c44b9b00766ead7138cf9e48d88aa41678a` |
 | `end-to-end-v3/verified/availability/initial.json` | `f9753ee189d1711f731e3e6de20fd078beceea50d8de106781d6c4d8bfbb6d40` |
+
+##### Escrita direta no journal com rota V2 dinâmica
+
+O lote `~/luminor-lab/packages/p7-routing-availability-1a51cb9/live-v2-v3` executou `LUMINOR_LAB_ROUTING_AVAILABILITY=v2` no modo da matriz de admissão. O OpenSIPS rodou com seu UID e grupo de laboratório e escreveu diretamente no mesmo journal do spool systemd, no namespace compartilhado da suíte. O controle com apenas o tronco B elegível encaminhou para `sip:837000@192.168.56.31:5060`. Depois de os dois troncos voltarem a responder às sondas, o controle encaminhou para `sip:827000@192.168.56.30:5060`. O PCAP confirmou ambas as R-URIs e as respostas 486 dos destinos sintéticos.
+
+Entre os controles, as quatro respostas locais `503 No Healthy Trunk` geraram quatro registros a3 e duas decisões para `probe-dynamic` e `operators`. Os journals comercial e de tentativas mantiveram os mesmos registros durante as recusas, sem INVITE de egresso ou sessão RTP. Os dois controles elevaram as contagens de CDR, sessões e tentativas de 37/7/8 para 45/9/10. O spool chegou ao EOF de ambos os journals. A API manteve as seis decisões anteriores, devolveu as duas novas com os digests calculados pelo cliente e preservou os mesmos resultados após reprocessar o segmento. Os controles 401 e 403 passaram.
+
+A execução inicial identificou campos obrigatórios ausentes no perfil de teste. A segunda expôs que o B2BUA gera um From tag próprio. A repetição usou o estado das sondas para rotular os pedidos e conferiu as duas URIs completas. Também houve dois avisos `setting PV failed` na reposição dos flags do RTP relay nos controles 486. A prova cobre a sinalização, o journal e a projeção. A correção e a verificação com SDP e áudio ficam registradas na [dívida técnica](technical-debt.md). Os snapshots de rede e firewall conferiram, as unidades e o namespace descartáveis foram removidos, a fila foi liberada e o Alpha respondeu HTTP 200.
+
+| Evidência | SHA-256 |
+| --- | --- |
+| `source.tar` | `c9ce2863dedaefc76b183401e3d887b19232b69ef299bbf6474d43c6635e457b` |
+| `bundle.tar` | `1efacfcaf0a7050114f20d70789b428ea8d1a53584fba84ad4afbf71a1c49f28` |
+| `verified/availability/availability.json` | `08aad07c48b332d1da34d3dcc348897c903f5266f4667b3da2a13c05130b905e` |
+| `verified/availability/initial.json` | `381c4ae63f0a9ebe25917885dd89b848b39e0ef83c9fe6713821548f6c3ad25f` |
+| `verified/availability/call.pcap` | `9fddeb6c0001473d2b44064deb60e30509ff32e9cfcbd4638efc5822b29fd590` |
 
 #### Custo do Routing Trace no caminho SIP
 

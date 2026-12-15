@@ -11,7 +11,7 @@ import ssl
 import uuid
 
 
-def serve(directory):
+def serve(directory, routing_v2=False):
     with ExitStack() as stack:
         selector = stack.enter_context(selectors.DefaultSelector())
         for address in ("192.168.56.30", "192.168.56.31"):
@@ -31,9 +31,17 @@ def serve(directory):
                         continue
                     status = "200 OK"
                 elif start.startswith("INVITE "):
-                    case = next(name for name in ("retry", "during", "recovered", "unavailable")
-                                if f"case-{name}" in headers["From"])
+                    if routing_v2:
+                        # The B2BUA supplies its own From tag. Label the observation by the fixture's probe state.
+                        if (directory / "silence-all").is_file():
+                            case = "unavailable"
+                        else:
+                            case = "recovered" if (directory / "respond").is_file() else "during"
+                    else:
+                        case = next(name for name in ("retry", "during", "recovered", "unavailable")
+                                    if f"case-{name}" in headers["From"])
                     print(f"INVITE {case} {address}")
+                    print(f"RURI {case} {start.split()[1]}")
                     status = ("503 Service Unavailable" if address.endswith(".30") and (directory / "retry").is_file()
                               else "486 Busy Here")
                 else:
@@ -80,13 +88,14 @@ async def serve_stream(directory, transport):
     async with await asyncio.start_server(respond, "192.168.56.30", port, ssl=context):
         await asyncio.Future()
 
-def invite(case):
+def invite(case, caller_user=None):
     identifier = uuid.uuid4().hex
     # Use the first slot when both equal-weight members are available.
     while int(hashlib.md5(f"{identifier}@192.168.56.10".encode()).hexdigest()[:7], 16) % 2:
         identifier = uuid.uuid4().hex
     uri = "sip:7000@192.168.56.20:5060"
-    from_header = f"From: <sip:case-{case}@192.168.56.10>;tag={identifier}"
+    caller_user = caller_user or f"case-{case}"
+    from_header = f"From: <sip:{caller_user}@192.168.56.10>;tag={identifier}"
     via = f"Via: SIP/2.0/UDP 192.168.56.10:5060;branch=z9hG4bK{identifier};rport"
     call_id = f"Call-ID: {identifier}@192.168.56.10"
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as caller:
@@ -114,10 +123,11 @@ if __name__ == "__main__":
     parser.add_argument("mode", choices=("serve", "invite"))
     parser.add_argument("value")
     parser.add_argument("--transport", choices=("udp", "tcp", "tls"), default="udp")
+    parser.add_argument("--routing-v2", action="store_true")
     args = parser.parse_args()
     if args.mode == "serve":
         if args.transport == "udp":
-            serve(Path(args.value))
+            serve(Path(args.value), args.routing_v2)
         else:
             asyncio.run(serve_stream(Path(args.value), args.transport))
     else:

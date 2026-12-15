@@ -327,6 +327,29 @@ PY
                 cmp "$out/availability/"{initial,replay}.json
                 sha256sum "$out/availability/"{availability.json,a3.log,initial.json}
             fi
+            if [[ ${LUMINOR_LAB_ROUTING_AVAILABILITY:-0} == v2 ]]; then
+                profile="$work/trunks-availability-v2.json"
+                config="$work/opensips-availability-v2.cfg"
+                python3 -B "$repo/lab/render-routing-availability-v2.py" \
+                    "$repo/engines/opensips/templates/p1-trunks.example.json" "$profile"
+                python3 -B "$repo/engines/opensips/compile-trunks.py" "$profile" --out "$config" \
+                    --cdr-socket "$socket" --cdr-node fixture-node --cdr-generation "$generation" \
+                    --cdr-journal "$journal" --routing-trace --routing-trace-journal "$routing_journal" \
+                    --routing-trace-admission --routing-trace-availability
+                sed -i "1i mpath=\"$modules/\"" "$config"
+                chmod 0644 "$config"
+                bash "$repo/lab/verify-opensips-cdr-source.sh" "$config" "$group" "$out/availability" \
+                    "$engine" routing-availability-v2 "$journal" "$routing_journal"
+                for phase in initial replay; do
+                    python3 -B "$repo/lab/check-routing-availability-api.py" "$out" "$phase" \
+                        "/var/lib/${spool_unit%.service}" "$journal" "$routing_state" "$routing_journal"
+                    if [[ $phase == initial ]]; then
+                        replay_routing_journal "$out/availability/cursor-before-replay.json"
+                    fi
+                done
+                cmp "$out/availability/"{initial,replay}.json
+                sha256sum "$out/availability/"{availability.json,initial.json,call.pcap}
+            fi
             if [[ ${LUMINOR_LAB_ROUTING_UNMATCHED:-0} == 1 ]]; then
                 config="$work/opensips-unmatched.cfg"
                 python3 -B "$repo/engines/opensips/compile-trunks.py" "$work/trunks.json" \

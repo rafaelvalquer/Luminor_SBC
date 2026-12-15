@@ -2,7 +2,7 @@
 # Exercise a rendered OpenSIPS profile in the isolated CDR suite network.
 set -euo pipefail
 umask 077
-[[ ( $# == 4 || $# == 5 ) && $EUID == 0 ]]
+[[ ( $# == 4 || $# == 5 || ( $# == 7 && $5 == routing-availability-v2 ) ) && $EUID == 0 ]]
 [[ $(stat -Lc %i /proc/self/ns/net) != "$(stat -Lc %i /proc/1/ns/net)" &&
    $(ip -o link show | wc -l) == 1 &&
    -z $(ip -4 route show default) && -z $(ip -6 route show default) ]]
@@ -23,10 +23,10 @@ cdr_gid=$(getent group "$group" | cut -d: -f3)
 as_opensips() {
     setpriv --reuid="$opensips_user" --regid="$opensips_gid" --groups="$opensips_gid,$cdr_gid" -- "$@"
 }
-sip= media= capture= decoder= capture_tmp=
+sip= media= capture= decoder= capture_tmp= probe_responder=
 cleanup() {
     local result=$?
-    for pid in "$sip" "$media" "$capture" "$decoder"; do
+    for pid in "$probe_responder" "$sip" "$media" "$capture" "$decoder"; do
         if [[ $pid ]]; then kill -TERM "$pid" 2>/dev/null || true; wait "$pid" || true; fi
     done
     if [[ $capture_tmp ]]; then rm -rf -- "$capture_tmp"; fi
@@ -53,6 +53,26 @@ for _ in {1..40}; do
 done
 ss -Hlun 'sport = :5060' | grep -Fq '192.168.56.20:5060'
 case $scenario in
+    routing-availability-v2)
+        tcpdump --immediate-mode -ni lo -U -w "$out/call.pcap" 'udp port 5060' >"$out/tcpdump.log" 2>&1 &
+        capture=$!
+        for _ in {1..40}; do
+            if grep -q 'listening on' "$out/tcpdump.log"; then break; fi
+            kill -0 "$capture"
+            sleep .05
+        done
+        grep -q 'listening on' "$out/tcpdump.log"
+        touch "$out/respond"
+        python3 -u "$repo/lab/sipp/probe-trunks.py" serve "$out" --routing-v2 >"$out/responder.log" 2>&1 &
+        probe_responder=$!
+        python3 -B "$repo/lab/check-routing-availability-v2.py" "$out" "$6" "$7" "$sip" "$probe_responder" | tee "$out/availability.json"
+        kill -TERM "$probe_responder"
+        wait "$probe_responder" || true
+        probe_responder=
+        kill -INT "$capture"
+        wait "$capture"
+        capture=
+        ;;
     routing-unmatched-digest|routing-unmatched-digest-missing)
         capture_tmp=$(mktemp -d -- "$out/.capture.XXXXXXXX")
         mkfifo -m0600 "$capture_tmp/wire"

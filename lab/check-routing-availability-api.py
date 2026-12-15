@@ -13,8 +13,9 @@ root, phase, cdr_state, cdr_journal, routing_state, routing_journal = sys.argv[1
 out, cdr_state, cdr_journal, routing_state, routing_journal = map(
     Path, (root, cdr_state, cdr_journal, routing_state, routing_journal))
 helpers = runpy.run_path(str(Path(__file__).with_name("check-routing-trace-rollback.py")))
-helpers["wait_for_projection"]((37, 7, 8, 8), (cdr_state, routing_state), (cdr_journal, routing_journal))
 fixture = json.loads((out / "availability/availability.json").read_text())
+counts = (45, 9, 10, 8) if fixture["route"] == "probe-dynamic" else (37, 7, 8, 8)
+helpers["wait_for_projection"](counts, (cdr_state, routing_state), (cdr_journal, routing_journal))
 previous = json.loads((out / "admission/admissions.json").read_text())
 operator, viewer = issue_tokens()
 now = datetime.now(timezone.utc)
@@ -27,8 +28,8 @@ status, body = read_api(endpoint, operator, params)
 assert status == 200 and not body["truncated"] and len(body["decisions"]) == 8
 availability = [item for item in body["decisions"] if item["cause"] == "no_healthy_trunk"]
 assert sorted(item["transaction_digest"] for item in availability) == fixture["transaction_digests"]
-assert all(item["route"] == "legacy-1" and item["group"] == "probe" and item["sip_code"] == 503 and
+assert all(item["route"] == fixture["route"] and item["group"] == fixture["group"] and item["sip_code"] == 503 and
            item["policy"] == "routing" and item["scope"] == "route_group" for item in availability)
 assert [item for item in body["decisions"] if item not in availability] == previous["decisions"]
 (out / "availability" / f"{phase}.json").write_text(json.dumps(body, indent=2) + "\n")
-print(f"PASS: {phase} returned both observed 503 decisions and preserved the six prior admissions and commercial counts")
+print(f"PASS: {phase} returned both observed 503 decisions, all six prior admissions and validated counts {counts}")
