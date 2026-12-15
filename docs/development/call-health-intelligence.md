@@ -761,3 +761,20 @@ Os oito arquivos do trace integral e os quatro da rodada PCMA tinham rodapé de 
 | `result.json` | `2439e97063221f017d246e767ce84d5c186f48c6b2acc286cfdeec2f8afc8b60` | `aa3198cdcf15e4183e7327c01490ea89b60390010a827e5eadd0328e9700ef20` |
 
 Os artefatos e arquivos por perna estão em `.worktrees/routing-qg7/mixed-cdr-syscalls/` e `.worktrees/routing-qg7/mixed-cdr-syscalls-bridge/` no worktree de validação.
+
+##### Faixa RTP para ensaios prolongados
+
+Ao preparar o controle de 240 s, a primeira tentativa usou a faixa anterior de mil portas por perna. O PCAP parcial registrou `1-57@192.168.57.10` e `501-57@192.168.57.10` anunciando a mesma porta 31000. O ensaio foi interrompido. O SIPp 3.7.3 avança duas portas por chamada para acomodar RTP e RTCP. [Alocação no SIPp 3.7.3](https://github.com/SIPp/sipp/blob/v3.7.3/src/rtpstream.cpp#L1698-L1725)
+
+A faixa passou a ter 2.500 portas por endereço, suficiente para até 1.200 chamadas por perna e margem para tentativas de bind. O validador agrupa pelo endereço e confirma que cada porta pertence à faixa esperada. O observador UDP cobre as novas faixas. A repetição sobre a captura válida de 120 s gerou o mesmo SHA-256 do relatório original, e a captura histórica com falha preservou os mesmos contadores por perna.
+
+A revisão da captura histórica confirmou que os 16 ICMP 3/3 partiram das pernas do gerador. No SIPp 3.7.3, falhas de `connect` e erros de envio tratados como permanentes podem fechar o socket RTP. Atribuir um desses caminhos à lacuna requer o retorno da chamada de sistema e a cronologia do fechamento na execução afetada. [Conexão RTP](https://github.com/SIPp/sipp/blob/v3.7.3/src/rtpstream.cpp#L451-L463) · [Envio RTP](https://github.com/SIPp/sipp/blob/v3.7.3/src/rtpstream.cpp#L679-L695)
+
+O controle com faixa corrigida executou 240 s a 8 CPS com receptor individual e sem `strace`. Em cada classe, 960 chamadas concluíram e ambas as pernas enviaram e receberam 100 pacotes por fluxo. Foram reconciliados 9.600 CDRs, 1.920 sessões e 1.920 tentativas. Houve 9.586 eventos persistidos com mídia ativa. A correlação confirmou 3.840 fluxos anunciados, portas únicas por endereço, zero lacunas, zero ICMPs de destino inacessível e zero sessões NG residuais. As quatro amostras de tom passaram. A validação ficou no Docker em CPUs separadas do ensaio de estabilidade.
+
+| Artefato em `.worktrees/routing-qg7/mixed-cdr-range-240/` | SHA-256 |
+| --- | --- |
+| `mixed.pcap` | `b5e44eec1ee31b5ba6b5d7b722a4ec20acd173dba1af741d766c87640774da5b` |
+| `gaps.json` | `dc8e1b788b0a08f1f1fa1d9bff501e084a9b11500307085feafa73cc6ced323e` |
+| `result.json` | `bbaa71cbbe3c12a8e4483fc544c40bb20b008a5e33dbc294b882848087b6b1a0` |
+| `summary.json` | `2e0236d7d496507b8a3dfed7ea93e5c7f011b7b96c64c16e95d5d44e2b7d8504` |

@@ -20,7 +20,7 @@ def sample():
         for row in table:
             columns = row.split()
             local, peer = address(columns[1]), address(columns[2])
-            if local[0] in ENDPOINTS | {"0.0.0.0"} and 31000 <= local[1] <= 34999:
+            if local[0] in ENDPOINTS | {"0.0.0.0"} and 31000 <= local[1] <= 36499:
                 records.append([*local, *peer])
     return {"epoch_ns": time.time_ns(), "sockets": records}
 

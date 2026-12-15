@@ -77,9 +77,11 @@ start_leg() {
     if (("${#trace_options[@]}")) && [[ $trace_scenario == all || $trace_scenario == "$scenario" ]]; then
         runner=("${trace_options[@]}" -o "socket-trace-$leg" sipp)
     fi
+    # SIPp reserves two UDP ports per call. Leave room for bind retries.
+    local max_port=$((port + 2499))
     shift 4
     (cd "$scenario"; exec "${runner[@]}" "$@" -sf "$leg.xml" -i "$address" -p 5060 -mi "$address" \
-        -min_rtp_port "$port" -max_rtp_port "$((port+999))" "${options[@]}" -stf "$leg.csv") \
+        -min_rtp_port "$port" -max_rtp_port "$max_port" "${options[@]}" -stf "$leg.csv") \
         >"$scenario/$leg.log" 2>&1 &
     pids+=("$!")
     legs+=("$scenario/$leg")

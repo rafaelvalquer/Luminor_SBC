@@ -20,16 +20,17 @@ CASES = {
 
 def capture_streams():
     command = ["tshark", "-n", "-r", "mixed.pcap", "-Y",
-               "!icmp && ((ip.src == 192.168.57.20 && udp.dstport >= 31000 && udp.dstport <= 34999) || "
-               "(ip.dst == 192.168.57.20 && udp.srcport >= 31000 && udp.srcport <= 34999))",
+               "!icmp && ((ip.src == 192.168.57.20 && udp.dstport >= 31000 && udp.dstport <= 36499) || "
+               "(ip.dst == 192.168.57.20 && udp.srcport >= 31000 && udp.srcport <= 36499))",
                "-T", "fields", "-e", "ip.src", "-e", "udp.srcport", "-e", "ip.dst", "-e", "udp.dstport",
                "-e", "udp.payload"]
-    endpoints = {port: (codec, address) for port, codec, _, address in CASES.values()}
-    flows = {port: {} for port in endpoints}
-    sent = {port: set() for port in endpoints}
-    duplicates = dict.fromkeys(endpoints, 0)
+    endpoints = {address: (base, codec) for base, codec, _, address in CASES.values()}
+    groups = [base for base, _, _, _ in CASES.values()]
+    flows = {port: {} for port in groups}
+    sent = {port: set() for port in groups}
+    duplicates = dict.fromkeys(groups, 0)
     chosen = {}
-    samples = {port: {} for port in endpoints}
+    samples = {port: {} for port in groups}
     with subprocess.Popen(command, stdout=subprocess.PIPE, text=True) as tshark:
         for line in tshark.stdout:
             source, source_port, address, port, payload = line.rstrip("\n").split("\t")
@@ -37,13 +38,16 @@ def capture_streams():
             if outbound:
                 address, port = source, source_port
             port = int(port)
-            group = port // 1000 * 1000
             packet = bytes.fromhex(payload)
-            codec, expected_address = endpoints[group]
-            if len(packet) <= 12 or packet[0] != 0x80 or packet[1] & 0x7f != codec:
+            if len(packet) <= 12 or packet[0] != 0x80 or packet[1] & 0x7f not in (8, 18):
                 continue
-            if address != expected_address:
+            if address not in endpoints:
                 raise RuntimeError(f"RTP used unexpected endpoint {address}:{port}")
+            group, codec = endpoints[address]
+            if packet[1] & 0x7f != codec:
+                continue
+            if not group <= port <= group + 2499:
+                raise RuntimeError(f"RTP used port outside the endpoint range: {address}:{port}")
             sequence, timestamp = struct.unpack_from("!HI", packet, 2)
             stream = port, packet[8:12]
             if outbound:
