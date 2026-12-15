@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Retenção agendada dos arquivos CDR
+
+O pacote Debian inclui uma política e um timer opt-in para arquivos CDR. Uma autorização canônica de recuperação suspende a varredura, e o marcador arquivado protege o UUID correspondente. Em QEMU com dois volumes ext4, o timer expirou dois arquivos sintéticos e descartou um recibo concluído. A repetição terminou vazia. CDRs vigentes, artefatos de recuperação e arquivos de Routing Trace permaneceram íntegros. Os PIDs, perfis e a rede conferiram. A ativação persistente na Lightsail e a capacidade QG7 permanecem pendentes. [Política e evidências](docs/installation/sip-ladder.md#expiração-agendada-do-arquivo-cdr)
+
 ## Prazo configurável dos recibos de expiração de Routing Trace
 
 A política do timer aceita um prazo opt-in para os recibos de expiração. A CLI só grava a data de conclusão depois de remover o payload e sincronizar o diretório. Recibos antigos sem payload começam a contar na primeira confirmação com a política ativa. Em QEMU Debian 13 com ext4, o timer descartou um recibo antigo, expirou dois arquivos sintéticos e registrou três conclusões, incluindo a do recibo legado. Arquivos protegidos, PIDs e rede conferiram. Políticas inválidas e um recibo inconsistente foram recusados. A ativação persistente na Lightsail e a capacidade QG7 permanecem pendentes. [Política e evidências](docs/installation/sip-ladder.md#prazo-dos-recibos-de-expiração-do-routing-trace)

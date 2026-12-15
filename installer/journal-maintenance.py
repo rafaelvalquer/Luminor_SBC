@@ -29,7 +29,10 @@ SPOOL = "luminor-sbc-cdr-spool.service"
 OFFLINE_WRITER = "maintenance-offline-v1"
 DEPLOY_LOCK = BASE / "opensips.cfg.deployment-lock"
 CURSOR = ".evi-journal-cursor"
-ROUTING_RETENTION_POLICY = BASE / "routing-archive-retention.json"
+RETENTION_POLICIES = {
+    "routing": BASE / "routing-archive-retention.json",
+    "cdr": BASE / "cdr-archive-retention.json",
+}
 STATES = {
     "cdr": Path("/var/lib/luminor-cdr-spool"),
     "routing": Path("/var/lib/luminor-cdr-routing"),
@@ -316,39 +319,51 @@ def archive_cdr(journal, cursor_path, directory, rotation_id):
 
 
 
-def expire_routing(policy_path, owner):
+def expire_archive(stream, policy_path, owner):
     policy = json.loads(read_private(policy_path, 0, 4096))
     required = {"archive_root", "max_age_seconds"}
     if (not isinstance(policy, dict) or not required <= policy.keys()
             or policy.keys() - required - {"receipt_max_age_seconds"}
             or not isinstance(policy["archive_root"], str)
             or type(policy["max_age_seconds"]) is not int or policy["max_age_seconds"] <= 0):
-        raise RuntimeError("invalid Routing Trace archive retention policy")
+        raise RuntimeError("invalid archive retention policy")
     receipt_age = policy.get("receipt_max_age_seconds")
     if "receipt_max_age_seconds" in policy and (type(receipt_age) is not int or receipt_age <= 0):
-        raise RuntimeError("invalid Routing Trace receipt retention age")
+        raise RuntimeError("invalid archive receipt retention age")
     archive_root = Path(policy["archive_root"])
     with locked_file(DEPLOY_LOCK, 0o600, create=True):
         config = settings(BASE / "observability-compiler.env")
-        journal, journal_identity = provisioned_journal("routing", config, owner)
+        journal, journal_identity = provisioned_journal(stream, config, owner)
         archive_device = mount_device(archive_root)
         if journal_identity[0] == archive_device:
             raise RuntimeError("archives must use a different dedicated mount")
-        directory = archive_root / "routing"
+        directory = archive_root / stream
         archive_identity = rotation.identity(canonical_directory(directory))
         if archive_identity[0] != archive_device:
             raise RuntimeError("archive directory is not on the declared archive mount")
-        return rotation.sweep_retention(journal, directory, policy["max_age_seconds"], rename,
-                                        receipt_max_age_seconds=receipt_age, journal_identity=journal_identity,
-                                        archive_identity=archive_identity)
+        journal_root = journal.parent.parent
+        root_identity = rotation.identity(canonical_directory(journal_root))
+        if root_identity[0] != journal_identity[0]:
+            raise RuntimeError("journal mount changed before expiration")
+        with rotation.pinned_directory(journal_root, root_identity) as pinned_root:
+            if stream == "cdr" and rotation.has_entry(pinned_root / RECOVERY_NAME):
+                skipped = {"expired": [], "skipped": "cdr-recovery-active"}
+                if receipt_age is not None:
+                    skipped["purged_receipts"] = []
+                return skipped
+            return rotation.sweep_retention(pinned_root / stream / journal.name, directory,
+                                            policy["max_age_seconds"], rename,
+                                            receipt_max_age_seconds=receipt_age, journal_identity=journal_identity,
+                                            archive_identity=archive_identity,
+                                            payload_suffix=".cdr" if stream == "cdr" else ".r1")
 
 
 def run(args):
     if os.geteuid() != 0:
         raise RuntimeError("journal maintenance requires root")
     owner = pwd.getpwnam("opensips").pw_uid, grp.getgrnam("luminor-sbc-evi").gr_gid
-    if args.action == "expire-routing":
-        return expire_routing(args.policy, owner)
+    if args.action in ("expire-routing", "expire-cdr"):
+        return expire_archive(args.stream, args.policy, owner)
     spool_uid = pwd.getpwnam("luminor_cdr_writer").pw_uid
     state = STATES[args.stream]
     writer_group = grp.getgrnam("opensips").gr_gid
@@ -394,8 +409,10 @@ def main():
     commands = parser.add_subparsers(dest="action", required=True)
     rotate = commands.add_parser("rotate")
     archive = commands.add_parser("archive")
-    expire = commands.add_parser("expire-routing")
-    expire.add_argument("--policy", type=Path, default=ROUTING_RETENTION_POLICY)
+    for stream, path in RETENTION_POLICIES.items():
+        expire = commands.add_parser(f"expire-{stream}")
+        expire.set_defaults(stream=stream)
+        expire.add_argument("--policy", type=Path, default=path)
     recover = commands.add_parser("recover-cdr")
     recover.set_defaults(stream="cdr")
     recover.add_argument("--segment-sha256", required=True)

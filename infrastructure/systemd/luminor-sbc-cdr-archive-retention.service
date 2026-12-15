@@ -1,0 +1,14 @@
+[Unit]
+Description=Luminor SBC CDR archive retention
+ConditionPathExists=/etc/luminor/sbc/cdr-archive-retention.json
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/luminor/sbc/journal-maintenance expire-cdr
+NoNewPrivileges=yes
+PrivateDevices=yes
+PrivateNetwork=yes
+PrivateTmp=yes
+ProtectSystem=full
+ReadWritePaths=/etc/luminor/sbc
+UMask=0077

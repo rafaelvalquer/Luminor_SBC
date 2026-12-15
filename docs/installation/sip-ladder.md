@@ -73,7 +73,7 @@ O comando abaixo se aplica ao perfil durável provisionado pelo instalador Debia
 2. Pare `luminor-sbc-cdr-spool.service`. Execute `/usr/lib/luminor/sbc/journal-maintenance rotate cdr` ou `/usr/lib/luminor/sbc/journal-maintenance rotate routing`. Guarde o campo `id` do JSON. Se a rotação for interrompida, repita o mesmo comando na janela com as duas unidades paradas.
 3. Inicie o spool e depois a sinalização. Gere uma observação no fluxo rotacionado. Confirme que o dispositivo e o inode do cursor `.evi-journal-cursor` apontam para o `events.log` ativo. O CDR usa `/var/lib/luminor-cdr-spool` e o Routing Trace usa `/var/lib/luminor-cdr-routing`. Confirme novamente que o replay está saudável e a fila drenou.
 4. Em outra janela com o nó drenado e unidades paradas, execute `/usr/lib/luminor/sbc/journal-maintenance archive cdr ID --archive-root /caminho/da/montagem` ou troque `cdr` por `routing`. Substitua `ID` pelo identificador da rotação. Confira o recibo JSON e o SHA-256 do arquivo `.cdr` ou `.r1`. O comando aceita repetição com o mesmo identificador e destino.
-5. Inicie o spool e a sinalização e confira as métricas e uma chamada de controle. Preserve o recibo junto ao arquivo. A expiração automática do CDR segue pendente.
+5. Inicie o spool e a sinalização e confira as métricas e uma chamada de controle. Preserve o recibo junto ao arquivo. [Expiração agendada do CDR](#expiração-agendada-do-arquivo-cdr).
 
 ### Expiração agendada do arquivo de Routing Trace
 
@@ -106,6 +106,20 @@ Em 15/12/2026, o pacote 0.1.1~p7receipts1 passou em Debian 13 offline sob QEMU, 
 Os controles recusaram quatro políticas inválidas e um recibo com carimbo e payload ainda presente. As regressões cobriram o prazo inclusivo, a retomada após queda antes da atualização atômica do recibo, o descarte interrompido e a tentativa tardia de arquivar. A revisão independente conferiu os locks, a ordem de sincronização e o comportamento legado. Passaram 11 testes do componente e 95 regressões Python do laboratório.
 
 Evidências em .worktrees/p7-routing-expiration-receipts-vm/evidence/result/. SHA-256 do pacote 75f52767cb23d320b680fe19507e47609cd83965568535c74f4e520d9907b0a4, do status 2eb0373e782100f844970e3d6c067ad41c180e8914ffc8488806b9bbb3be4637 e do journal do disparo 4e1eea6e05c9123ce06a2b59c4534c491ef48087c9f7a9ea7b52752b91b0a61e.
+
+### Expiração agendada do arquivo CDR
+
+O timer CDR vem desabilitado e tem política própria em /etc/luminor/sbc/cdr-archive-retention.json. Use o mesmo esquema da política de Routing Trace, com archive_root apontando para a montagem de arquivo e max_age_seconds definindo o prazo de guarda do payload. O campo receipt_max_age_seconds é opcional. A montagem deve ser distinta do journal ativo e conter o subdiretório cdr já criado pelo arquivador.
+
+O prazo se aplica aos arquivos .cdr normais após o arquivamento. Se houver uma autorização canônica de recuperação, o comando informa cdr-recovery-active e pula a rodada completa. Após concluir o arquivamento da recuperação, o marcador UUID.recovery.json continua protegendo a cópia e os recibos daquele UUID. A varredura conserva essa evidência também quando o marcador está ilegível. Use o procedimento de recuperação para interpretar esses arquivos.
+
+O comando `/usr/lib/luminor/sbc/journal-maintenance expire-cdr` executa a varredura explicitamente. Para agendar, use `systemctl enable --now luminor-sbc-cdr-archive-retention.timer` depois de configurar a política e as montagens. O timer é horário, com atraso aleatório de até cinco minutos. A política e o timer de Routing Trace seguem com seu próprio ciclo.
+
+Em 15/12/2026, o pacote 0.1.1~p7cdrretention1 passou em Debian 13 sob QEMU sem NIC, com systemd PID 1 e discos ext4 separados. O timer veio desabilitado. O disparo da fixture expirou dois payloads CDR e descartou um recibo de expiração. Na repetição, ambas as listas ficaram vazias. Os hashes conferiram para CDR vigente, CDR de recuperação com payload, recibo de recuperação concluída e arquivos do Routing Trace. OpenSIPS, RTPengine, spool e PostgreSQL conservaram seus PIDs e os snapshots dos perfis e da rede conferiram.
+
+Os cinco controles cobriram política ausente, prazo inválido, montagem inadequada, dispositivo compartilhado e autorização ativa. A autorização ativa suspendeu a rodada com e sem o prazo de recibos. Em Docker, os 12 testes de componente incluíram a preservação de marcadores de recuperação danificados e a separação de CDR e Routing Trace. Passaram as 96 regressões Python e a revisão independente dos locks e da seleção por UUID.
+
+Provas em .worktrees/p7-cdr-archive-retention-vm/evidence/result/. SHA-256 do pacote 2bdd503eb0f4683da5334e94f79848f6a4c7473a147b41651ef52212b472c484, do status 2ebb5c9ba9a08266ae853fe5faad8678b34beb891e3a3983b2581629f5e8a1c5 e do journal do disparo 4c32567d58ae3882fcd19365d5a9e210056bee39d66f99c9d6419d8c89a14583.
 
 ### Recuperação controlada de CDR
 

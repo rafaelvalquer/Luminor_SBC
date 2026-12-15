@@ -25,6 +25,14 @@ def sidecar(path, suffix):
     return path.with_name(path.name + suffix)
 
 
+def has_entry(path):
+    try:
+        path.lstat()
+    except FileNotFoundError:
+        return False
+    return True
+
+
 def sync_directory(path):
     descriptor = os.open(path, os.O_RDONLY | os.O_DIRECTORY)
     try:
@@ -313,7 +321,8 @@ def expire(journal, directory, max_age_seconds, rename, *, now_ns=None, cut="non
 
 
 def sweep_retention(journal, directory, max_age_seconds, rename, *, receipt_max_age_seconds=None,
-                    now_ns=None, cut="none", journal_identity=None, archive_identity=None):
+                    now_ns=None, cut="none", journal_identity=None, archive_identity=None, payload_suffix=".r1"):
+    validate_payload_suffix(payload_suffix)
     if type(max_age_seconds) is not int or max_age_seconds <= 0:
         raise ValueError("archive retention must be a positive number of seconds")
     if receipt_max_age_seconds is not None and (
@@ -322,7 +331,7 @@ def sweep_retention(journal, directory, max_age_seconds, rename, *, receipt_max_
     with (pinned_directory(journal.parent, journal_identity) as journal_parent,
           pinned_directory(directory, archive_identity) as archive):
         return expire_archives(journal_parent / journal.name, archive, max_age_seconds,
-                               receipt_max_age_seconds, rename, now_ns, cut)
+                               receipt_max_age_seconds, rename, now_ns, cut, payload_suffix)
 
 
 def record_completed_expiration(tombstone, receipt, owner, rename, clock, cut):
@@ -336,7 +345,7 @@ def record_completed_expiration(tombstone, receipt, owner, rename, clock, cut):
     sync_directory(tombstone.parent)
 
 
-def expire_archives(journal, directory, max_age_seconds, receipt_max_age_seconds, rename, now_ns, cut):
+def expire_archives(journal, directory, max_age_seconds, receipt_max_age_seconds, rename, now_ns, cut, payload_suffix):
     info = directory.stat()
     if not stat.S_ISDIR(info.st_mode) or stat.S_IMODE(info.st_mode) != 0o700 or info.st_uid != os.geteuid():
         raise RuntimeError("invalid archive directory")
@@ -363,27 +372,30 @@ def expire_archives(journal, directory, max_age_seconds, receipt_max_age_seconds
             if not match or match[1] == active_id:
                 continue
             rotation_id = match[1]
-            data = directory / f"{rotation_id}.r1"
-            receipt = read_manifest(path)
-            if receipt.get("payload_suffix") == ".cdr":
+            if payload_suffix == ".cdr" and has_entry(directory / f"{rotation_id}.recovery.json"):
                 continue
-            validate_receipt(receipt, rotation_id, require_time=bool(match[2]))
+            data = directory / f"{rotation_id}{payload_suffix}"
+            receipt = read_manifest(path)
+            other_suffix = ".cdr" if payload_suffix == ".r1" else ".r1"
+            if receipt.get("payload_suffix", ".r1") == other_suffix:
+                continue
+            validate_receipt(receipt, rotation_id, require_time=bool(match[2]), payload_suffix=payload_suffix)
             tombstone = directory / f"{rotation_id}.expired.json"
-            if os.path.lexists(tombstone) and os.path.lexists(directory / f"{rotation_id}.json"):
+            if has_entry(tombstone) and has_entry(directory / f"{rotation_id}.json"):
                 raise RuntimeError("active and expired receipts coexist")
             completed_at = receipt.get("expired_at_ns")
             if "expired_at_ns" in receipt and (
                     not match[2] or type(completed_at) is not int
-                    or completed_at < receipt["archived_at_ns"] or os.path.lexists(data)):
+                    or completed_at < receipt["archived_at_ns"] or has_entry(data)):
                 raise RuntimeError("invalid completed expiration receipt")
             if match[2] is None:
                 when = receipt.get("archived_at_ns")
                 # Existing receipts without a recorded archive time are retained.
                 if type(when) is not int or when <= 0 or when > cutoff:
                     continue
-                verified_receipt(path, data, owner, rotation_id)
+                verified_receipt(path, data, owner, rotation_id, payload_suffix=payload_suffix)
                 rename(path, tombstone, 1)
-            elif not os.path.lexists(data):
+            elif not has_entry(data):
                 if completed_at is None:
                     sync_directory(directory)
                     if receipt_cutoff is not None:
@@ -395,7 +407,7 @@ def expire_archives(journal, directory, max_age_seconds, receipt_max_age_seconds
                     result["purged_receipts"].append(rotation_id)
                 continue
             else:
-                verified_receipt(path, data, owner, rotation_id)
+                verified_receipt(path, data, owner, rotation_id, payload_suffix=payload_suffix)
             sync_directory(directory)
             cut_at("expiry-mark", cut)
             data.unlink()

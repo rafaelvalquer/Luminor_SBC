@@ -209,6 +209,45 @@ class RoutingRotationRecoveryTests(unittest.TestCase):
             self.assertTrue((archive / receipt).exists())
             self.assertFalse((archive / f"{rotation_id}.expired.json").exists())
 
+    def test_cdr_retention_preserves_recovery_artifacts_and_routing_archive(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            journal = root / "events"
+            archive = root / "archive"
+            archive.mkdir(mode=0o700)
+            data = b"fixture\n"
+            ordinary, recovered, recovered_receipt, routing, expired = (letter * 32 for letter in "abcde")
+            for rotation_id in (ordinary, recovered, recovered_receipt, routing, expired):
+                suffix = ".r1" if rotation_id == routing else ".cdr"
+                receipt_suffix = ".expired.json" if rotation_id in (recovered_receipt, expired) else ".json"
+                receipt = archive / f"{rotation_id}{receipt_suffix}"
+                facts = {"rotation": {"id": rotation_id}, "bytes": len(data), "archived_at_ns": 1,
+                         "sha256": hashlib.sha256(data).hexdigest(), "payload_suffix": suffix}
+                if receipt_suffix == ".expired.json":
+                    facts["expired_at_ns"] = 2
+                else:
+                    payload = archive / f"{rotation_id}{suffix}"
+                    payload.write_bytes(data)
+                    payload.chmod(0o600)
+                receipt.write_text(json.dumps(facts))
+                receipt.chmod(0o600)
+            # Preserve recovery evidence even if the marker cannot be validated.
+            (archive / f"{recovered}.recovery.json").write_text("invalid marker")
+            (archive / f"{recovered_receipt}.recovery.json").symlink_to(archive / "missing-marker")
+            protected = {path: path.read_bytes() for path in archive.iterdir()
+                         if path.name.startswith((recovered, recovered_receipt, routing)) and not path.is_symlink()}
+
+            result = recovery.sweep_retention(journal, archive, 1, rename, receipt_max_age_seconds=1,
+                                              now_ns=10_000_000_000, payload_suffix=".cdr")
+            self.assertEqual(result, {"expired": [ordinary], "purged_receipts": [expired]})
+            for path, contents in protected.items():
+                self.assertEqual(path.read_bytes(), contents)
+            self.assertTrue((archive / f"{recovered_receipt}.recovery.json").is_symlink())
+            self.assertFalse((archive / f"{ordinary}.cdr").exists())
+            self.assertTrue((archive / f"{ordinary}.expired.json").exists())
+            with self.assertRaisesRegex(RuntimeError, "archive retention has expired"):
+                recovery.archive(journal, root / "cursor", archive, ordinary, rename, payload_suffix=".cdr")
+
     def test_receipt_retention_waits_from_confirmed_removal_and_protects_other_receipts(self):
         with tempfile.TemporaryDirectory() as temp:
             journal = Path(temp, "events")
