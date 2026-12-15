@@ -13,6 +13,7 @@ import (
 	"os"
 	"os/exec"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -167,8 +168,9 @@ func observedComponent(snapshot *system.HealthSnapshot, unit string) (system.Hea
 }
 
 type sipStatusDetail struct {
-	Listeners  []listener        `json:"conventional_listeners"`
-	Statistics sipmetrics.Sample `json:"statistics"`
+	ProcessUptimeSeconds *float64          `json:"process_uptime_seconds"`
+	Listeners            []listener        `json:"conventional_listeners"`
+	Statistics           sipmetrics.Sample `json:"statistics"`
 }
 type mediaStatusDetail struct {
 	Instances  []system.TranscodingInstance `json:"transcoding_instances"`
@@ -385,7 +387,7 @@ func showDoctor(ctx context.Context, out io.Writer, asJSON bool) error {
 	return nil
 }
 
-func renderObservedHealth(out io.Writer, snapshot *system.HealthSnapshot) {
+func renderObservedHealth(out io.Writer, snapshot *system.HealthSnapshot, units ...string) {
 	if snapshot == nil || snapshot.Stale || snapshot.ObservedAt.IsZero() {
 		fmt.Fprintln(out, "Health Intelligence: Unknown")
 		return
@@ -394,6 +396,9 @@ func renderObservedHealth(out io.Writer, snapshot *system.HealthSnapshot) {
 	table := tabwriter.NewWriter(out, 0, 4, 2, ' ', 0)
 	fmt.Fprintln(table, "COMPONENTE\tPROCESSO\tFUNCIONAL\tAVALIAÇÃO")
 	for _, service := range services {
+		if len(units) > 0 && !slices.Contains(units, service.unit) {
+			continue
+		}
 		if item, ok := observedComponent(snapshot, service.unit); ok {
 			fmt.Fprintf(table, "%s\t%q\t%q\t%q\n", service.name, item.Process, item.Functional, item.Assessment.State)
 		}

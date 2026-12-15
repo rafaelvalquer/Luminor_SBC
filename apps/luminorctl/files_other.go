@@ -29,3 +29,5 @@ func openProtected(path string) (*os.File, error) {
 
 func ownedBundleParent(info os.FileInfo) bool { return false }
 func isTerminal(out *os.File) bool            { return false }
+
+func monotonicMicros() int64 { return 0 }

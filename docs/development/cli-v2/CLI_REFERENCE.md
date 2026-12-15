@@ -7,7 +7,7 @@ Use `luminorctl --help` ou `luminorctl <comando> --help`. Coloque `--json` antes
 | `version` | Versão do binário |
 | `status`, `health` | Estado local das unidades e Health Intelligence. Health inclui ping NG e preserva o resultado dos checks P3 |
 | `doctor` | Diagnóstico de sistema, serviços, mídia, rede e arquivos de configuração no namespace local |
-| `sip status` | Unidade OpenSIPS, contadores do agente quando habilitados e sockets das portas SIP convencionais |
+| `sip status` | Unidade OpenSIPS, uptime do processo principal, avaliação funcional do agente, contadores opcionais e sockets das portas SIP convencionais |
 | `sip trunks --revision ID` | Perfil da revisão selecionada, com `config:read`. Disponibilidade e utilização em tempo real ficam nulas |
 | `sip sessions` | Código 1 e dependência explícita de inventário de diálogos ativos |
 | `media status` | Unidade RTPengine, NG, agregados disponíveis e instâncias RC.2 |
@@ -42,3 +42,5 @@ luminorctl banner --mode logo --ascii --no-color
 A API decide se a mudança exige `--restart`. `--expected-active 0` exige ausência de implantação ativa. A aceitação HTTP 202 identifica um pedido em `pending`. Consulte o ID para acompanhar `applying`, `applied`, `failed` ou `recovery_required`. O código 0 de `config deployment ID` confirma a consulta. O estado da operação vem no campo `status`.
 
 O código 0 significa sucesso da execução, 1 indica falha operacional e 2 indica uso inválido. Diagnósticos com resultados parciais podem emitir JSON e retornar 1. Rejeições sem dados escrevem em stderr. A opção JSON legada mantém os campos de versão, unidades, saúde, sessões e configuração. Relatórios novos têm `schema_version: 1`. Campos indisponíveis usam `null`, estado explícito ou a lista de verificações indisponíveis. ANSI é exclusivo do banner em TTY elegível. O comando banner usa saída textual.
+
+Em `sip status`, `sip.process_uptime_seconds` mostra o tempo do processo principal ativo do OpenSIPS, medido desde o início da execução que o systemd registrou no relógio monotônico. `host.uptime_seconds` continua representando o host. Um processo parado ou uma leitura indisponível resulta em `null` no JSON e Unknown no texto. A avaliação funcional e o horário da amostra vêm do Health Intelligence já usado em `health`. [Propriedades do processo no systemd](https://www.freedesktop.org/software/systemd/man/258/org.freedesktop.systemd1.html)

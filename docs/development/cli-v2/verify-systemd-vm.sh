@@ -116,17 +116,27 @@ wait_for(ng_ok)
 view = cli("health")
 assert view["healthy"] is True and view["rtpengine_ng"] == "pong"
 assert all(unit["active_state"] == "active" for unit in view["units"])
+first = cli("sip", "status")
+time.sleep(0.35)
+second = cli("sip", "status")
+age = first["sip"]["process_uptime_seconds"]
+later = second["sip"]["process_uptime_seconds"]
+assert 0 < age < later < second["host"]["uptime_seconds"], (age, later)
+text_status = subprocess.check_output([ctl,"sip","status"], text=True, timeout=14)
+assert "Uptime do processo OpenSIPS" in text_status and "Health Intelligence" in text_status
 listed = cli("media", "sessions")
 assert listed == {"calls": [], "limit": 64, "limit_reached": False}
 print("PASS 7/9: OpenSIPS OPTIONS 200, RTPengine PONG e CLI health saudável", flush=True)
 
 systemctl("stop", sip)
+assert cli("sip", "status")["sip"]["process_uptime_seconds"] is None
 view = cli("health", code=1)
 assert view["healthy"] is False
 assert {u["unit"]: u["active_state"] for u in view["units"]} == {sip: "inactive", media: "active"}
 systemctl("start", sip)
 wait_for(sip_ok)
-print("PASS 8: OpenSIPS indisponível e recuperação confirmados na CLI", flush=True)
+assert cli("sip", "status")["sip"]["process_uptime_seconds"] is not None
+print("PASS 8/11.1: idade monotônica crescente do processo OpenSIPS, distinta do host, nula após parada e disponível na recuperação", flush=True)
 
 Path("/run/luminor-cli-media.env").write_text("NG_PORT=22239\n")
 systemctl("restart", media)

@@ -81,13 +81,16 @@ for mode in baseline diagnostics; do
             sleep .15
         done
         python3 -c 'import json; assert len(json.load(open("sessions.json"))["calls"]) == 1'
+        "$ctl" --json sip status >signaling.json
+        python3 -c 'import json; uptime=json.load(open("signaling.json"))["sip"]["process_uptime_seconds"]; assert uptime is not None and uptime > 0, "uptime ausente no SIP status da chamada"'
         "$ctl" --json health >health.json &
         health=$!
         pids+=("$health")
         ( "$ctl" --json doctor >doctor.json || test "$?" -eq 1 ) &
         doctor=$!
         pids+=("$doctor")
-        wait "$health" "$doctor"
+        wait "$health"
+        wait "$doctor"
         kill -0 "$caller"
         python3 -c 'import json; assert json.load(open("health.json"))["healthy"] and json.load(open("doctor.json"))["checks"]'
     fi

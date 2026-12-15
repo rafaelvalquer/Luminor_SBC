@@ -148,7 +148,7 @@ func showStatus(ctx context.Context, out, errOut io.Writer, asJSON, health bool,
 			if listeners != nil {
 				listeners = slices.DeleteFunc(listeners, func(item listener) bool { return item.Port != 5060 && item.Port != 5061 })
 			}
-			view.SIP = &sipStatusDetail{Statistics: signalStatistics(ctx), Listeners: listeners}
+			view.SIP = &sipStatusDetail{ProcessUptimeSeconds: signalingUptime(ctx), Statistics: signalStatistics(ctx), Listeners: listeners}
 		} else {
 			limit, cancel := context.WithTimeout(ctx, 1200*time.Millisecond)
 			instances := readTranscoding(limit)
@@ -191,6 +191,11 @@ func showStatus(ctx context.Context, out, errOut io.Writer, asJSON, health bool,
 			fmt.Fprintf(out, "%s: %s · %s\n", item.Component, item.Result, item.Reason)
 		}
 		if view.SIP != nil {
+			if view.SIP.ProcessUptimeSeconds != nil {
+				fmt.Fprintf(out, "Uptime do processo OpenSIPS: %.3f s\n", *view.SIP.ProcessUptimeSeconds)
+			} else {
+				fmt.Fprintln(out, "Uptime do processo OpenSIPS: Unknown")
+			}
 			for _, item := range view.SIP.Listeners {
 				fmt.Fprintf(out, "%s listener %q:%d\n", item.Transport, item.Address, item.Port)
 			}
@@ -200,6 +205,9 @@ func showStatus(ctx context.Context, out, errOut io.Writer, asJSON, health bool,
 				fmt.Fprintf(out, "%q: %q\n", item.Engine, item.Status)
 			}
 		}
+	}
+	if !asJSON && len(units) == 1 {
+		renderObservedHealth(out, snapshot, units[0])
 	}
 	if len(units) > 1 && !asJSON {
 		renderObservedHealth(out, snapshot)

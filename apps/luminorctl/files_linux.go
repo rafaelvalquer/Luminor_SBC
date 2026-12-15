@@ -21,3 +21,11 @@ func isTerminal(out *os.File) bool {
 	_, err := unix.IoctlGetTermios(int(out.Fd()), unix.TCGETS)
 	return err == nil
 }
+
+func monotonicMicros() int64 {
+	var clock unix.Timespec
+	if err := unix.ClockGettime(unix.CLOCK_MONOTONIC, &clock); err != nil {
+		return 0
+	}
+	return int64(clock.Sec)*1_000_000 + int64(clock.Nsec)/1_000
+}
