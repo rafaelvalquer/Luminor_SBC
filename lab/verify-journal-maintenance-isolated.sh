@@ -6,9 +6,11 @@ umask 077
 [[ -z $(ip route show default) && -z $(ip -6 route show default) ]]
 input=$(realpath -e -- "$1")
 recovery=${2:-0}
-[[ $recovery == 0 || $recovery == 1 ]]
+[[ $recovery == 0 || $recovery == 1 || $recovery == 2 ]]
 package=luminor-sbc-config_0.1.0+rotationlab_all.deb
+spool_binary=luminor-cdr-spool-recovery
 if [[ $recovery == 1 ]]; then package=luminor-sbc-config_0.1.0+recoverylab_all.deb; fi
+if [[ $recovery == 2 ]]; then package=luminor-sbc-config_0.1.0+framelab_all.deb; spool_binary=luminor-cdr-spool-frame-final; fi
 work=$(mktemp -d /var/tmp/luminor-maintenance-probe.XXXXXXXX)
 writer=
 cleanup() {
@@ -16,7 +18,7 @@ cleanup() {
         kill -TERM -- "-$writer" 2>/dev/null || true
         wait "$writer" 2>/dev/null || true
     fi
-    if [[ $recovery == 1 ]]; then umount /opt/luminor/sbc 2>/dev/null || true; fi
+    if [[ $recovery != 0 ]]; then umount /opt/luminor/sbc 2>/dev/null || true; fi
     umount /usr/bin/systemctl /etc/passwd /etc/group /etc/luminor/sbc /run/lock /var/lib "$work/archive" "$work/journals" 2>/dev/null || true
     rm -rf -- "$work"
 }
@@ -144,9 +146,9 @@ for stream in cdr routing; do
 done
 echo 'PASS interrupted rotation, successor checkpoint, verified archive and idempotence'
 
-if [[ $recovery == 1 ]]; then
+if [[ $recovery != 0 ]]; then
     mkdir -p "$work/spool-deployment/bin"
-    install -m 0755 "$input/luminor-cdr-spool-recovery" "$work/spool-deployment/bin/luminor-cdr-spool"
+    install -m 0755 "$input/$spool_binary" "$work/spool-deployment/bin/luminor-cdr-spool"
     mount --bind "$work/spool-deployment" /opt/luminor/sbc
     journal=$work/journals/cdr/events.log
     prefix=$(printf 'fixture-node|%032d|%064d|opensips|0|cdr.started|1|1728000000|0|0|-|0' 1 1)
@@ -171,4 +173,31 @@ if [[ $recovery == 1 ]]; then
     [[ $(sha256sum "$work/archive/cdr/$id.cdr" | cut -d' ' -f1) == "$digest" ]]
     [[ -s $work/archive/cdr/$id.recovery.json && ! -e $work/journals/cdr.recovery.json ]]
     printf 'PASS recovery preflight, boundary refusal, preserved source and receipt %s\n' "$digest"
+fi
+
+if [[ $recovery == 2 ]]; then
+    journal=$work/journals/cdr/events.log
+    state=luminor-cdr-spool
+    body='fixture-node|00000000000000000000000000000001|0000000000000000000000000000000000000000000000000000000000000001|opensips|0|cdr.started|1|1728000000|0|0|-|0'
+    checksum=$(printf '%s' "$body" | sha256sum | cut -d' ' -f1)
+    printf '@LUMINOR-CDR/2@|%s|%s|@END!' "$checksum" "$body" >"$journal"
+    digest=$(sha256sum "$journal" | cut -d' ' -f1)
+    cursor "$journal" "$state"
+    if "$tool" rotate cdr >"$work/refusal.log" 2>&1; then exit 1; fi
+    grep -Fq 'cannot seal a partial journal record' "$work/refusal.log"
+    [[ -f $journal.pending && ! -e $journal.sealed ]]
+    python3 - "/var/lib/$state/.evi-journal-cursor" <<'PY'
+import json, pathlib, sys
+p = pathlib.Path(sys.argv[1])
+checkpoint = json.loads(p.read_bytes())
+checkpoint["FrameSeparatorPending"] = True
+p.write_text(json.dumps(checkpoint))
+PY
+    "$tool" rotate cdr >"$work/frame-rotation"
+    id=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["id"])' "$work/frame-rotation")
+    [[ $(sha256sum "$journal.sealed" | cut -d' ' -f1) == "$digest" ]]
+    cursor "$journal" "$state"
+    "$tool" archive cdr "$id" --archive-root "$work/archive" >"$work/frame-receipt"
+    [[ $(sha256sum "$work/archive/cdr/$id.cdr" | cut -d' ' -f1) == "$digest" ]]
+    printf 'PASS confirmed CDR frame without LF sealed and archived %s\n' "$digest"
 fi
