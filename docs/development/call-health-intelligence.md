@@ -269,4 +269,15 @@ O primeiro lote passou o failover, mas o parser padrão da VM recusou o perfil c
 | `verified/admission/admissions.json` | `f2c30a6545e38be3a2df3090e3168942612cd21c33c7fec5c7dff320fb354840` |
 | `verified/admission-modules.sha256` | `5c9013f3aa0d453684b9c5975457fc6010ee6cdced12fc24b6912606cda5f83f` |
 
-Passaram `go vet ./...`, `go test -race ./...`, 15 testes dos compiladores e a inclusão do template no pacote Debian. A revisão independente confirmou a saída idêntica no perfil de referência com a opção desligada. QG1, QG2, QG3, QG5, QG6, QG8, QG9 e QG10 têm evidência neste recorte de quota de grupo. QG4 fica fora da alteração, que reutiliza os módulos sem patch C novo. QG7, prova no fio de recusa por taxa e do primeiro slot e rollback funcional do journal misto continuam pendentes.
+O lote `~/luminor-lab/packages/p7-routing-admission-4f41bda/admission-matrix-v1` repetiu a quota de grupo e acrescentou dois perfis. O primeiro tinha uma vaga no tronco e duas no grupo e classificou a recusa como `reservation_denied` em `trunk`. O segundo usava taxa global de uma chamada por segundo e registrou `check_denied` em `global`. Em cada cenário, o PCAP confirmou seis INVITEs no ingresso, quatro respostas 503 e dois INVITEs no egresso, das chamadas admitidas antes e depois das recusas. A readmissão por taxa também aguardou a janela vencer. O RTPengine preservou a sessão ativa durante a recusa e ficou vazio ao final de cada perfil. As três projeções somaram seis decisões distintas, oito tentativas de egresso e sete sessões comerciais, incluindo a regressão inicial de failover. A API devolveu as mesmas decisões após o replay misto. O snapshot conferiu, a fila foi liberada e o Alpha respondeu HTTP 200.
+
+| Evidência do lote completo | SHA-256 |
+| --- | --- |
+| `source.tar` | `dc45e8493c5981b3dc1631a50bf42add21d05ea1b795bceee19338f7650ea621` |
+| `bundle.tar` | `f88330ecc2833fcb9aa541ae4abb6d7fd7b71f5762cce3057242aeba47636770` |
+| `verified/admission/call.pcap` | `65b5e6d094dfde89f09baa826b0f91c6dccdcacb9ce570869a4640b02788fb5f` |
+| `verified/admission-first-slot/call.pcap` | `9a947a900ca9526f44bbce162b230ac5e83b8edd1d96079d6c93ced064894457` |
+| `verified/admission-rate/call.pcap` | `bb955cca926ac01d2b778e1a39db53797469fb7c9136b537563cf45a748d9d34` |
+| `verified/admission/admissions.json` | `f591bcc3acca036ba98cdf9942c2781e5eafc174d56ca160b529b4063a04f755` |
+
+Passaram `go vet ./...`, `go test -race ./...`, 15 testes dos compiladores e a inclusão do template no pacote Debian. A revisão independente confirmou a saída idêntica no perfil de referência com a opção desligada. QG1, QG2, QG3, QG5, QG6, QG8, QG9 e QG10 têm evidência para os cenários de admissão exercitados. QG4 fica fora da alteração, que reutiliza os módulos sem patch C novo. QG7 e rollback funcional do journal misto continuam pendentes.

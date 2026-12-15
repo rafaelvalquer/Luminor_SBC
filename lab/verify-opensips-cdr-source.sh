@@ -52,11 +52,15 @@ for _ in {1..40}; do
 done
 ss -Hlun 'sport = :5060' | grep -Fq '192.168.56.20:5060'
 case $scenario in
-    routing-admission)
+    routing-admission|routing-admission-first-slot|routing-admission-rate)
         tcpdump --immediate-mode -ni lo -U -w "$out/call.pcap" 'udp port 5060' >"$out/tcpdump.log" 2>&1 &
         capture=$!
         sleep .2
-        python3 -B "$repo/lab/check-routing-admission-sip.py" | tee "$out/sip-outcome.json"
+        admission_case=group
+        if [[ $scenario != routing-admission ]]; then
+            admission_case=${scenario#routing-admission-}
+        fi
+        python3 -B "$repo/lab/check-routing-admission-sip.py" "$admission_case" | tee "$out/sip-outcome.json"
         kill -INT "$capture"
         wait "$capture"
         capture=

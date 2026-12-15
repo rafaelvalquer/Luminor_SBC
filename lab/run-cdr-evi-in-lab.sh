@@ -263,24 +263,39 @@ if [[ ${LUMINOR_LAB_CDR_SCENARIO:-} == call-intelligence ]]; then
                 install -m0644 -- "$admission_modules/$name.so" "$modules/$name.so"
             done
             sha256sum "$modules/"{tm,b2b_logic,b2b_entities,rtp_relay,rtpengine}.so > "$out/admission-modules.sha256"
-            python3 - "$work/trunks.json" "$work/trunks-admission.json" <<'PY'
+            for admission_case in group first-slot rate; do
+                profile="$work/trunks-admission-$admission_case.json"
+                config="$work/opensips-admission-$admission_case.cfg"
+                python3 - "$work/trunks.json" "$profile" "$admission_case" <<'PY'
 import json
 from pathlib import Path
 import sys
-source, destination = map(Path, sys.argv[1:])
+source, destination = map(Path, sys.argv[1:3])
+case = sys.argv[3]
 profile = json.loads(source.read_text())
-profile["trunks"][0]["max_sessions"] = 2
-profile["route_groups"]["operators"]["max_sessions"] = 1
+if case == "group":
+    profile["trunks"][0]["max_sessions"] = 2
+    profile["route_groups"]["operators"]["max_sessions"] = 1
+elif case == "first-slot":
+    profile["trunks"][0]["max_sessions"] = 1
+    profile["route_groups"]["operators"]["max_sessions"] = 2
+else:
+    profile["global_max_caps"] = 1
 destination.write_text(json.dumps(profile))
 PY
-            python3 -B "$repo/engines/opensips/compile-trunks.py" "$work/trunks-admission.json" \
-                --out "$work/opensips-admission.cfg" --cdr-socket "$socket" --cdr-node fixture-node \
-                --cdr-generation "$generation" --cdr-journal "$journal" --routing-trace \
-                --routing-trace-journal "$routing_journal" --routing-trace-admission
-            sed -i "1i mpath=\"$modules/\"" "$work/opensips-admission.cfg"
-            chmod 0644 "$work/opensips-admission.cfg"
-            bash "$repo/lab/verify-opensips-cdr-source.sh" "$work/opensips-admission.cfg" "$group" \
-                "$out/admission" "$engine" routing-admission
+                python3 -B "$repo/engines/opensips/compile-trunks.py" "$profile" \
+                    --out "$config" --cdr-socket "$socket" --cdr-node fixture-node \
+                    --cdr-generation "$generation" --cdr-journal "$journal" --routing-trace \
+                    --routing-trace-journal "$routing_journal" --routing-trace-admission
+                sed -i "1i mpath=\"$modules/\"" "$config"
+                chmod 0644 "$config"
+                admission_run=admission
+                if [[ $admission_case != group ]]; then
+                    admission_run=admission-$admission_case
+                fi
+                bash "$repo/lab/verify-opensips-cdr-source.sh" "$config" "$group" \
+                    "$out/$admission_run" "$engine" "routing-$admission_run"
+            done
             python3 -B "$repo/lab/check-routing-admission-api.py" "$out/admission" \
                 "/var/lib/${spool_unit%.service}" "$journal" "$routing_state" "$routing_journal"
             mv -- "$out/admission/admissions.json" "$out/admission-before-replay.json"
@@ -289,7 +304,8 @@ PY
                 "/var/lib/${spool_unit%.service}" "$journal" "$routing_state" "$routing_journal"
             cmp "$out/admission-before-replay.json" "$out/admission/admissions.json"
             printf '%s\n' 'PASS: mixed a1/r1 journal replay kept the same admission feed'
-            sha256sum "$out/admission/"{call.pcap,admissions.json} "$routing_journal"
+            sha256sum "$out/"{admission,admission-first-slot,admission-rate}/call.pcap \
+                "$out/admission/admissions.json" "$routing_journal"
         fi
     fi
 fi
