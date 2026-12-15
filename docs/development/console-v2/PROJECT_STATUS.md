@@ -23,4 +23,8 @@ O Alpha usa React 19.2.9, TypeScript 5.9.3, Vite 7.3.8, Playwright 1.65.1 e CSS 
 
 Os estilos do Alpha são globais e o arquivo `main.tsx` reúne páginas distintas. O Console 2.0 usa raiz visual própria. Componentes compartilhados serão importados por módulo e receberão tratamento visual dentro do novo escopo.
 
-QG1, QG2, QG6, QG8, QG9 e QG10 da C0 verificados com a worktree de baseline, o preview sem consultas à API, builds estáticos separados e regressões do Alpha. Chrome 158 executou 31 testes de fixtures do Alpha com Routing Manager e publicação simulada habilitados. O caso SIP Ladder com API, PostgreSQL e chamadas reais ficou fora desta execução. O smoke do preview passou em loopback. A C1 segue com tokens, controles e comportamento por teclado.
+QG1, QG2, QG6, QG8, QG9 e QG10 da C0 verificados com a worktree de baseline, o preview sem consultas à API, builds estáticos separados e regressões do Alpha. Chrome 158 executou 31 testes de fixtures do Alpha com Routing Manager e publicação simulada habilitados. O caso SIP Ladder com API, PostgreSQL e chamadas reais ficou fora desta execução. O smoke do preview passou em loopback. Checkpoint `87a6a14`.
+
+## C1 · Design System
+
+Tokens e componentes escopados disponíveis na galeria local. Os cinco testes Chromium passaram com tema do sistema, preferência manual, contraste, navegação por teclado, conteúdo SIP textual e smoke estático. A primeira passagem apontou foco em Fechar na confirmação. O diálogo recebeu foco explícito em Cancelar, com retorno ao acionador no Escape. TypeScript e build estático passaram, e a galeria fica fora de `dist`. A C2 integra os controles à autenticação e à navegação.
