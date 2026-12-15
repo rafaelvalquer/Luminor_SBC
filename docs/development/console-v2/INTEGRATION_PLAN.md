@@ -6,6 +6,8 @@ O código foi desenvolvido a partir de `5d2efb193b502278b2d5cd307f29be90225a5dab
 
 TypeScript, build estática e Playwright passaram na cópia, com 28 casos do Console 2.0 e 31 do Alpha. O caso Alpha que exige duas chamadas ficou reservado ao laboratório de telefonia. Tanto o candidato da branch exclusiva quanto o build da cópia passaram separadamente com a Management API, Node Agent, migrações e PostgreSQL 17.12. Os contêineres usaram rede desabilitada e nenhuma porta publicada. As validações cobriram HTML, MIME e CSP de assets, login, ACL, revogação, inventário IPv4/IPv6 e compilação de rascunhos com simulação legada e A/B.
 
+A frente principal avançou para `678c8bce2b833f584f7d6ac390ab3dcd293d2fbf` durante a entrega. A comparação confirmou conteúdo idêntico de frontend e migrações em relação a `23607c9`. O pacote extraído e a build de compatibilidade passaram novamente com a API, Node Agent e compilador de trunks de `678c8bc`.
+
 ## Artefato e pré-requisitos
 
 - A build estática usa o lockfile do Alpha, Node.js 22.12+ na compilação e `VITE_ROUTING_V2_DEPLOY` desabilitada. A execução serve somente o HTML e os assets. Node.js fica restrito ao build e às ferramentas de teste.
@@ -16,7 +18,7 @@ TypeScript, build estática e Playwright passaram na cópia, com 28 casos do Con
 ## Ativação após decisão do responsável
 
 1. Registre o commit e os hashes do Alpha em execução, o caminho atual de `-web-root` e a configuração usada para iniciar a Management API. Preserve o artefato atual em um diretório versionado disponível para retorno.
-2. Compare o alvo aprovado com `23607c9`. Se houver diferenças nos módulos compartilhados ou nos contratos, repita TypeScript, builds, regressões dos dois consoles e o ensaio com API real nesse alvo.
+2. Compare o alvo aprovado com `678c8bc`. Se houver diferenças nos módulos compartilhados ou nos contratos, repita TypeScript, builds, regressões dos dois consoles e o ensaio com API real nesse alvo.
 3. Extraia o candidato em diretório separado, valide o manifesto e confira HTML, JavaScript, CSS e CSP com a Management API em uma instância isolada. Confirme login, logout, ACL e a ausência dos controles de ativação. Use as contas e escopos do ambiente aprovado.
 4. Faça a troca de `-web-root` para o novo diretório no mecanismo de inicialização autorizado. Verifique novamente HTML, assets, login, logout e leitura operacional. Registre a versão servida e o resultado da verificação.
 

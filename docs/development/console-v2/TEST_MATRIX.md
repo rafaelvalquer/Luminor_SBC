@@ -13,6 +13,7 @@
 | C7 | Consolidação | Chromium 158 local e contêiner offline com PostgreSQL 17.12 | 28 testes Console 2.0, 31 Alpha, build estática, login e ACL reais, simulações legada e A/B, revogação, galeria ausente, revisão independente, capturas e benchmark | PASS para o candidato administrativo |
 | C8 | Compatibilidade frontend | Cópia descartável de `23607c9`, Chromium 158 e fixtures | TypeScript, build, 28 Console 2.0 e 31 Alpha aprovados. Caso Alpha de telefonia real reservado ao laboratório | PASS |
 | C8 | Compatibilidade com backend e pacote | API e Node Agent de `23607c9`, PostgreSQL 17.12 e contêineres offline | Candidato da C7 e build da cópia passaram separadamente. Assets e CSP, login, inventário IPv4/IPv6, rascunhos compilados, simulação legada e A/B, ACL e revogação. Manifesto validado após extração do pacote | PASS |
+| C8 | Revalidação após avanço remoto | API, Node Agent, compilador de trunks e migrações de `678c8bc`, PostgreSQL 17.12 e contêineres offline | Sem diferenças de frontend ou migrações em relação a `23607c9`. Ensaio real repetido com o pacote extraído e a build da cópia | PASS |
 | C8 | Ativação e retorno | Procedimento para integração futura | Caminho estático anterior preservado no procedimento, com verificação de HTML, assets, CSP, login, ACL e logout após retorno | Documentado. Execução depende da decisão de integração |
 
 ## Evidências da comparação C8

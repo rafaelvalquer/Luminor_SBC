@@ -73,4 +73,6 @@ A revisão independente reavaliou as cinco correções e encerrou sem bloqueador
 
 A comparação e a prova de compatibilidade usaram o alvo `23607c9` em cópia descartável. TypeScript, build e 59 regressões Chromium passaram nesse alvo. Tanto o pacote candidato quanto a build de compatibilidade passaram separadamente com a Management API, Node Agent e PostgreSQL reais do alvo em contêiner offline. O manifesto conferiu todos os 15 arquivos estáticos do pacote extraído.
 
+A prova real foi repetida após o avanço remoto para `678c8bc`. O frontend e as migrações coincidiram com `23607c9`. O pacote extraído e a build de compatibilidade passaram com os novos binários e compilador de trunks em contêiner offline.
+
 Os checkpoints desta frente ficam na branch exclusiva. O candidato está preparado para decisão de integração. O procedimento de ativação e retorno, as dependências e as provas que exigem telefonia real estão na documentação de entrega. [Plano de integração](INTEGRATION_PLAN.md) · [Relatório de entrega](ENTREGA.md)

@@ -27,9 +27,9 @@ Chamadas lógicas ativas, CPS, histórico agregado de ASR/ACD/PDD, utilização 
 
 ## Resultados e próximos passos
 
-Passaram 28 testes Playwright do Console 2.0 e 31 do Alpha em cada baseline avaliado. A API real em contêiner offline verificou autenticação, ACL, revogação, inventário, compilação e simulação nas builds estáticas com os backends `5d2efb1` e `23607c9`. O build, o manifesto e o conteúdo do pacote foram verificados. O bundle completo passou de 289.060 para 352.421 bytes e os recursos iniciais do login passaram de 288.600 para 243.812 bytes na bancada de benchmark.
+Passaram 28 testes Playwright do Console 2.0 e 31 do Alpha no baseline e na cópia de compatibilidade. A API real em contêiner offline verificou autenticação, ACL, revogação, inventário, compilação e simulação com os backends `5d2efb1`, `23607c9` e `678c8bc`. O build, o manifesto e o conteúdo do pacote foram verificados. O bundle completo passou de 289.060 para 352.421 bytes e os recursos iniciais do login passaram de 288.600 para 243.812 bytes na bancada de benchmark.
 
-O principal risco de integração é a evolução da API e dos componentes compartilhados após `23607c9`. O plano vincula a decisão ao commit alvo e à repetição das provas quando os contratos mudarem. O próximo passo externo é aprovar o alvo de integração e, quando autorizado, executar o procedimento de ativação com o artefato Alpha disponível para retorno.
+O principal risco de integração é a evolução da API e dos componentes compartilhados após `678c8bc`. O plano vincula a decisão ao commit alvo e à repetição das provas quando os contratos mudarem. O próximo passo externo é aprovar o alvo de integração e, quando autorizado, executar o procedimento de ativação com o artefato Alpha disponível para retorno.
 
 ## Commits
 
@@ -43,4 +43,4 @@ O principal risco de integração é a evolução da API e dos componentes compa
 | C5 | `8c48486` |
 | C6 | `19a3189` |
 | C7 | Veja o [checkpoint de consolidação](PROJECT_STATUS.md#c7--consolidação). |
-| C8 | Commit deste relatório e do plano de integração. |
+| C8 | `ae3eacf`, seguido pelo registro da revalidação no alvo `678c8bc`. |
