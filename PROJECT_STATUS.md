@@ -6,6 +6,8 @@ A regressão P8 restaurou dados de um backup PostgreSQL e reproduziu seis regist
 
 O preflight do restore também passou a recusar inventários incompletos antes de parar serviços ou alterar o banco. O controle offline aceitou um backup completo e recusou sete variações. O guest QEMU confirmou em ext4 somente leitura que as somas antigas aceitavam a omissão da chave TOTP e que o preflight corrigido a recusa. [Evidências do preflight](docs/installation/restored-clean-debian13.md#validação-de-integridade-antes-da-restauração)
 
+O restore PostgreSQL da mesma release passou a validar as contagens dentro da transação do dump. Com as 16 migrações, dump truncado, contagem divergente e erro SQL tardio foram recusados. O banco anterior preservou dados, OID e ACL. A prova válida recuperou CDR, Ladder e Routing Trace. [Evidências da transação](docs/installation/restored-clean-debian13.md#transação-do-restore-postgresql)
+
 ## Varredura de retenção durante carga mista sustentada
 
 A série ABBA local com 60 s por bloco e 8 CPS totais completou 1.920 chamadas PCMA e PCMA–G.729, 9.600 marcos CDR, 1.920 tentativas de rota e 3.840 fluxos RTP. As quatro varreduras sintéticas ocorreram com RTP nas quatro pontas. O PCAP confirmou 48 novos diálogos atendidos dentro das janelas de varredura. A CPU agregada do SBC passou de 42,248 s no controle para 43,615 s nos blocos com varredura. A revisão automática recusou a transferência de código e a execução na Hostinger por falta de autorização explícita para o destino. O QG7 entre hosts permanece pendente. [Metodologia e resultados](docs/development/call-health-intelligence.md#retenção-em-carga-mista-sustentada)

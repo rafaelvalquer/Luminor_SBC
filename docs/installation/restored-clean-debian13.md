@@ -49,3 +49,13 @@ O restore de laboratório exige os oito artefatos gerados pelo backup e uma entr
 O preflight pode ser executado separadamente com `bash lab/restore-unified-clean-debian.sh --verify-backup DIRETÓRIO`. O log da prova em `.worktrees/p8-journal-restore-evidence/backup-preflight.log` tem SHA-256 `3a88b377af6994c72b28da56fd4df72ed0e4a3ea1749c8fd4f5e6d6de32f3051`.
 
 Em QEMU sem NIC com systemd PID 1, o fixture aceitou o conjunto completo e recusou o conjunto sem o arquivo e a linha TOTP, embora a antiga verificação por SHA-256 isolada tenha aceitado o segundo. A primeira partida falhou ao montar 9p, indisponível no kernel local. A repetição usou dois discos virtio ext4 montados somente para leitura. No diretório de evidências, o log da repetição tem SHA-256 `0d115cb0326e84049413fcf57308e2388f715d8b7555d7cdadc5b130c0d60c0d` e o da primeira partida `e04fe2c17af45f91975aa8e3512881528c7897fd789c8a0cd858cde46bdb741c`. O executor local é `run-preflight-qemu.sh`.
+
+## Transação do restore PostgreSQL
+
+O restore do guest valida o inventário, a revisão do bundle e o formato das contagens e decodifica o dump antes de parar os serviços. O PostgreSQL aplica os objetos e dados do dump e confere as contagens na mesma transação. O banco de destino preserva o nome, OID e ACL de conexão. Após o commit, os instaladores da mesma release reaplicam as permissões de schema e tabelas.
+
+A prova rodou em Debian 13.7 sem rede, com PostgreSQL 17.12 por socket Unix e as 16 migrações da release. Um dump truncado foi recusado na preparação. Uma divergência nas contagens e um erro SQL tardio reverteram os DDLs e os dados. A linha original, a ausência de tentativas de rota, a versão do schema, o OID e a ACL conferiram após cada falha. O restore válido recuperou uma sessão, um marco CDR, uma mensagem Ladder e o fato de Routing Trace esperado. Passaram as 98 regressões Python e a revisão independente.
+
+Para repetir no contêiner Debian sem NIC com PostgreSQL 17 e um binário Goose compilado, execute `bash lab/verify-unified-postgres-transaction.sh /caminho/absoluto/goose`. A evidência `.worktrees/p8-journal-restore-evidence/restore-postgres-transaction.log` tem SHA-256 `1c4fe0688b82903395ad05d253df41ab9953630b530c6b57e749e6da9eda42ec`.
+
+A transação cobre os objetos presentes no dump da mesma release. A retomada dos serviços após falha, os arquivos frios e a recuperação coordenada dos journals permanecem na prova com os guests empacotados.

@@ -25,6 +25,40 @@ verify_backup() (
     sha256sum --check --strict --quiet SHA256SUMS
 )
 
+pg() {
+    runuser -u postgres -- env -i PATH=/usr/bin:/bin \
+        psql -XAtq -v ON_ERROR_STOP=1 --host=/var/run/postgresql --port=5432 \
+        --username=postgres --dbname=luminor_alpha "$@"
+}
+
+counts_sql='SELECT (SELECT count(*) FROM luminor.commercial_session),(SELECT count(*) FROM luminor.cdr_milestone),(SELECT count(*) FROM luminor.sip_trace_message)'
+
+prepare_postgres_restore() {
+    # Decode the whole archive before stopping services. psql gets a complete
+    # script even if pg_restore encounters a corrupt data block.
+    pg_restore --clean --if-exists --no-owner --no-privileges --file=- <"$1" >"$2"
+}
+
+restore_postgres() {
+    local expected=$2 check
+    [[ $expected =~ ^[0-9]+\|[0-9]+\|[0-9]+$ ]] || return 1
+    check=$(cat <<SQL
+DO \$\$
+BEGIN
+    IF (SELECT concat_ws('|', sessions, milestones, messages)
+        FROM ($counts_sql) AS restored(sessions, milestones, messages)) <> '$expected' THEN
+        RAISE EXCEPTION 'restored PostgreSQL counts differ from the backup';
+    END IF;
+END \$\$;
+SQL
+)
+    pg --single-transaction --file=- --command="$check" <"$1"
+}
+
+if [[ ${BASH_SOURCE[0]} != "$0" ]]; then
+    return
+fi
+
 if [[ ${1:-} == --verify-backup ]]; then
     [[ $# == 2 ]]
     verify_backup "$2"
@@ -48,26 +82,25 @@ mapfile -t trace_env <"$config/sip-trace.env"
 [[ ${#trace_env[@]} == 2 && ${trace_env[0]} == LUMINOR_SIP_TRACE_NODE=unified-node ]]
 [[ ${trace_env[1]} == LUMINOR_SIP_TRACE_LISTENERS=192.168.56.20:5060,127.0.0.1:15060 ]]
 listeners=${trace_env[1]#*=}
-pg() { runuser -u postgres -- psql -XAtq -v ON_ERROR_STOP=1 -d luminor_alpha "$@"; }
-counts() {
-    pg -c 'SELECT (SELECT count(*) FROM luminor.commercial_session),(SELECT count(*) FROM luminor.cdr_milestone),(SELECT count(*) FROM luminor.sip_trace_message)'
-}
+expected_counts=$(cat "$backup/counts.txt")
+[[ $expected_counts =~ ^[0-9]+\|[0-9]+\|[0-9]+$ ]]
+work=$(mktemp -d)
+trap 'rm -rf -- "$work"' EXIT
+bundle=$work/alpha
+mkdir "$bundle"
+prepare_postgres_restore "$backup/backup.dump" "$work/restore.sql"
+tar -xzf "$input/alpha.tar.gz" -C "$bundle"
+[[ $(cat "$bundle/COMMIT") == "$release" ]]
+(cd "$bundle" && sha256sum --strict --check --quiet SHA256SUMS)
 systemctl stop luminor-sbc-signaling.service luminor-sbc-cdr-spool.service luminor-sbc-sip-trace.service \
     luminor-sbc-alpha.target luminor-sbc-api.service luminor-sbc-agent.service postgresql@17-main.service
 systemctl start postgresql@17-main.service
-[[ $(counts) == '0|0|0' ]]
-runuser -u postgres -- dropdb luminor_alpha
-runuser -u postgres -- createdb luminor_alpha
-runuser -u postgres -- pg_restore --exit-on-error --single-transaction --no-owner --no-privileges \
-    --dbname=luminor_alpha <"$backup/backup.dump"
-[[ $(counts) == "$(cat "$backup/counts.txt")" ]]
+[[ $(pg -c "$counts_sql") == '0|0|0' ]]
+restore_postgres "$work/restore.sql" "$expected_counts"
 install -m 0600 "$backup/totp-key" "$backup/initial-admin-password" "$config/alpha/"
-bundle=$(mktemp -d)
-trap 'rm -rf -- "$bundle"' EXIT
-tar -xzf "$input/alpha.tar.gz" -C "$bundle"
 bash "$input/lab/install-alpha-console.sh" "$release" "$bundle" >"$evidence/alpha-restored.log" 2>&1
 bash "$input/installer/install-telemetry.sh" unified-node "$listeners" 1
 install -m 0644 "$backup/opensips.cfg" "$backup/rtpengine.conf" "$config/"
 systemctl restart luminor-sbc-media.service luminor-sbc-signaling.service
-counts >"$evidence/restored-counts.txt"
+pg -c "$counts_sql" >"$evidence/restored-counts.txt"
 (cd "$backup" && sha256sum backup.dump opensips.cfg rtpengine.conf profile.json) >"$evidence/restored.sha256"
