@@ -291,7 +291,24 @@ O lote `~/luminor-lab/packages/p7-routing-admission-4f41bda/admission-matrix-v1`
 | `verified/admission-rate/call.pcap` | `bb955cca926ac01d2b778e1a39db53797469fb7c9136b537563cf45a748d9d34` |
 | `verified/admission/admissions.json` | `f591bcc3acca036ba98cdf9942c2781e5eafc174d56ca160b529b4063a04f755` |
 
-Passaram `go vet ./...`, `go test -race ./...`, 15 testes dos compiladores e a inclusão do template no pacote Debian. A revisão independente confirmou a saída idêntica no perfil de referência com a opção desligada. QG1, QG2, QG3, QG5, QG6, QG8, QG9 e QG10 têm evidência para os cenários de admissão exercitados. QG4 fica fora da alteração, que reutiliza os módulos sem patch C novo. QG7 e rollback funcional do journal misto continuam pendentes.
+Passaram `go vet ./...`, `go test -race ./...`, 15 testes dos compiladores e a inclusão do template no pacote Debian. A revisão independente confirmou a saída idêntica no perfil de referência com a opção desligada. QG1, QG2, QG3, QG5, QG6, QG8, QG9 e QG10 têm evidência para os cenários de admissão exercitados. QG4 fica fora da alteração, que reutiliza os módulos sem patch C novo. QG7 continua pendente.
+
+#### Rollback coordenado do Routing Trace
+
+O lote `~/luminor-lab/packages/p7-routing-admission-4f41bda/rollback-v2` alternou o coletor atualizado, o coletor da prova anterior à admissão e o atualizado de novo. Os módulos OpenSIPS e o banco permaneceram os mesmos. Cada troca ocorreu com o gravador encerrado e o spool drenado. O procedimento preservou o journal misto e seu cursor, entregou ao coletor anterior um arquivo separado com registros `r1` e restaurou o par de journal e cursor original na retomada. O ensaio verificou o digest esperado do coletor anterior, o executável em execução e os cursores de ambos os fluxos no EOF com filas vazias.
+
+Durante o rollback, uma nova chamada com failover SIP 503 → 200 e BYE 200 gerou sete CDRs e duas tentativas `r1`. Ao reativar o coletor atual, duas novas chamadas e duas recusas acrescentaram dez CDRs, duas tentativas e dois registros `a1`. As seis decisões anteriores retornaram com o mesmo conteúdo da API. As linhas existentes de CDR, sessões e tentativas permaneceram idênticas no PostgreSQL. Os arquivos preservaram os bytes anteriores, e o segmento legado ficou intacto na retomada do misto.
+
+Para reproduzir, use o modo da matriz de admissão na fila exclusiva com `LUMINOR_LAB_ROUTING_ROLLBACK=1` e `LUMINOR_LAB_ROUTING_ROLLBACK_SHA256` igual ao digest do binário anterior aprovado. Inclua esse executável no bundle em `bin/luminor-cdr-spool-trace-rollback`. As duas versões usam o mesmo schema na prova. O snapshot do host conferiu, o namespace foi descartado, a fila foi liberada e o Alpha respondeu HTTP 200. Interrupção abrupta entre as operações de troca e rollback de schema continuam fora deste ensaio.
+
+| Evidência | SHA-256 |
+| --- | --- |
+| `source.tar` | `df98b23c2888102d7681a599f8a3c5b873a0a6b0eb7deb51e3d0fdbbc8adfa80` |
+| `bundle.tar` | `a5f60dc61d85b11ff5939d80e41a87d79b50c486aa3c5241d690fba1469f6e14` |
+| `verified/routing-rollback.json` | `bb13c93f8a80cd2d7aa45c592c04394656e2c30cebfd60e25d0790a761dafb91` |
+| `verified/trace-rollback-binaries.sha256` | `d3601d683dbbb5fd486390ec91d349dc42396bbdea31d8a75c86b895c315d4b4` |
+| PCAP com coletor anterior | `1ea220505180b09633dc9a2c64775ced576daaf84263aa9fced75d95d2404b25` |
+| PCAP após retomada | `d33cd258596c98b4e272c96b36187d8be09b720da867593526ed5451fce2d9b0` |
 
 #### Custo do Routing Trace no caminho SIP
 

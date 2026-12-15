@@ -14,10 +14,12 @@ scenario=${LUMINOR_LAB_CDR_SCENARIO:-}
 routing_trace=${LUMINOR_LAB_ROUTING_TRACE:-0}
 routing_ops=${LUMINOR_LAB_ROUTING_OPERATIONS:-0}
 routing_admission=${LUMINOR_LAB_ROUTING_ADMISSION:-0}
+trace_rollback=${LUMINOR_LAB_ROUTING_ROLLBACK:-0}
 browser=${LUMINOR_LAB_ADMISSION_BROWSER:-0}
 [[ $routing_ops == 0 || ( $routing_ops == 1 && $routing_trace == 1 ) ]]
 [[ $routing_admission == 0 || ( $routing_admission == 1 && $routing_trace == 1 && $routing_ops == 0 ) ]]
 [[ $browser == 0 || ( $browser == 1 && $routing_admission == 1 && -n ${SUDO_USER:-} && $SUDO_USER != root ) ]]
+[[ $trace_rollback == 0 || ( $trace_rollback == 1 && $routing_admission == 1 && $browser == 0 ) ]]
 if [[ $browser == 1 ]]; then
     command -v socat >/dev/null
     read -r browser_password
@@ -111,6 +113,17 @@ install -m0755 "$bundle/bin/"{luminor-management-api,luminor-cdr-spool,goose} "$
 if [[ $scenario == journal-rollback ]]; then
     install -m0755 "$bundle/bin/"{luminor-management-api,luminor-cdr-spool}-rollback "$work/"
     (cd "$work" && sha256sum luminor-{management-api,cdr-spool}{,-rollback}) >"$out/rollback-binaries.sha256"
+fi
+if [[ $trace_rollback == 1 ]]; then
+    [[ ${LUMINOR_LAB_ROUTING_ROLLBACK_SHA256:-} =~ ^[0-9a-f]{64}$ ]]
+    printf '%s  %s\n' "$LUMINOR_LAB_ROUTING_ROLLBACK_SHA256" "$bundle/bin/luminor-cdr-spool-trace-rollback" |
+        sha256sum -c --strict
+    if cmp -s "$bundle/bin/luminor-cdr-spool" "$bundle/bin/luminor-cdr-spool-trace-rollback"; then
+        echo 'The rollback fixture must be a distinct collector build' >&2
+        exit 1
+    fi
+    install -m0755 "$bundle/bin/luminor-cdr-spool-trace-rollback" "$work/"
+    (cd "$work" && sha256sum luminor-cdr-spool{,-trace-rollback}) >"$out/trace-rollback-binaries.sha256"
 fi
 install -m0644 "$repo/lab/"{check-cdr-spool-systemd,prometheus_ingestion}.py "$work/"
 in_ns runuser -u postgres -- "$pg/initdb" -D "$work/db" --auth-host=trust --auth-local=peer >"$out/initdb.log"
@@ -284,6 +297,11 @@ if [[ $evi_mode == 1 ]]; then
         exit
     fi
     in_ns bash "$repo/lab/run-cdr-evi-in-lab.sh" "$work" "$evi_socket" "$evi_group" "$out" "$evi_journal" "$spool.service"
+    if [[ $trace_rollback == 1 ]]; then
+        in_ns python3 -B "$repo/lab/check-routing-trace-rollback.py" "$work" "$out" "$spool.service" \
+            "$evi_journal" "$routing_journal" "$evi_group" "$(command -v rtpengine)"
+        sha256sum "$out/routing-rollback.json" "$out/trace-rollback-binaries.sha256"
+    fi
     if [[ $browser == 1 ]]; then
         browser_socket=$work/browser.sock
         browser_bridge=$ns-browser.service
