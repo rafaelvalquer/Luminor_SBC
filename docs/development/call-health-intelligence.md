@@ -1589,7 +1589,7 @@ Na atividade de engenharia convencional A, uma ponta PCMA usou dois SSRCs sucess
 
 No RTPengine 12.5.1.31, as listas de SSRC de mídia no final continham as duas fontes da ponta que alternou. CQ devolveu duas amostras para o emissor estável. LQ devolveu as mesmas duas e uma para cada um dos outros emissores. O emissor estável reportou uma fonte diferente em cada fase, embora ambas as amostras tenham sido resumidas sob o seu SSRC. O snapshot é insuficiente para atribuir a média agregada a um único par.
 
-O replay nativo reconstruiu Bencode a partir das respostas JSON verificadas no fio. ASan e UBSan confirmaram m1 byte a byte, com e sem a opção de qualidade. Ficaram 16 pacotes RTP e quatro RTCP por perna, sem erros. A revisão independente verificou os vínculos do PCAP e os controles. O recorte mede PCMA com troca unilateral em um relay direto e isolado. Permanecem pendentes a prova SIP integrada com troca de SSRC e a coleta histórica por par ou intervalo. QG7 mantém os critérios e a campanha em bancada.
+O replay nativo reconstruiu Bencode a partir das respostas JSON verificadas no fio. ASan e UBSan confirmaram m1 byte a byte, com e sem a opção de qualidade. Ficaram 16 pacotes RTP e quatro RTCP por perna, sem erros. A revisão independente verificou os vínculos do PCAP e os controles. O recorte mede PCMA com troca unilateral em um relay direto e isolado. A prova SIP integrada está no checkpoint abaixo. A coleta histórica por par ou intervalo segue pendente. QG7 mantém os critérios e a campanha em bancada.
 
 Use o ambiente descrito em [qualidade RTCP na resposta final NG](#qualidade-rtcp-na-resposta-final-ng) e execute o runner com --source-switch. Para reproduzir o replay, aponte LUMINOR_MEDIA_TEST_RTCP_SOURCE_SWITCH_DIR para os resultados CQ e LQ ao executar lab/verify-p7-native-media-observation.sh com o fonte fixado, a captura de failover de controle e um diretório de saída.
 
@@ -1598,3 +1598,20 @@ Use o ambiente descrito em [qualidade RTCP na resposta final NG](#qualidade-rtcp
 | switch-wire/cq.pcap | 599658b9ddd10a2508821ae50e2e600d8b48148f255735d8eb7dd03bbc33d766 |
 | switch-wire/lq.pcap | ca6c21eb255b827fe9dca6136a617f4a015053dd4bd1ea88aff45d5f3858c4d0 |
 | sanitizers/source-switch-cq.m1 e source-switch-lq.m1 | 42002d8728b913278b2261436cec4f532e2b01cb5f57e7a64a39613074ebd2d7 |
+
+## Troca de SSRC em failover SIP concorrente
+
+As duas chamadas sobrepuseram as tentativas iniciais, receberam 503 nos destinos primários e completaram o failover para outros destinos. Na rodada de controle, ambas as tentativas atendidas produziram m2. Na rodada com troca, o chamador da segunda chamada mudou de SSRC no segundo lote, após o BYE e o delete da primeira. O relay conservou o endereço e a porta, encaminhou mídia PCMA nos dois sentidos e encerrou sem deixar sessões NG.
+
+O PCAP correlacionou as pernas SIP, os dois failovers, os 14 marcos CDR e as quatro tentativas com as respectivas respostas delete. O auditor conferiu as listas de SSRC sem duplicatas, os pares SR/RR e os RTTs. As tentativas recusadas permaneceram em m1 com contagem de mídia zero. A chamada atendida sem troca produziu m2. A tentativa atendida com troca preservou em m1 16 RTP e quatro RTCP por perna. O replay da captura com ASan e UBSan conferiu os quatro registros publicados, inclusive seus vínculos e horários.
+
+O PostgreSQL 17 temporário recebeu os dois journals pelo spool com UIDs distintos. A consulta verificou as chaves de nó, geração, chamada e tentativa, e a qualidade por direção de cada fato. Houve 14 marcos CDR, quatro rotas e quatro observações de mídia. Somente o atendimento estável apresentou campos de qualidade.
+
+Para repetir no runner lab/verify-p7-media-concurrent.sh, use formato Standard com LUMINOR_MEDIA_OBSERVATIONS=1, LUMINOR_MEDIA_TEST_RTCP_QUALITY=1 e LUMINOR_MEDIA_TEST_NATIVE_RTCP_QUALITY=1. Acrescente LUMINOR_MEDIA_TEST_RTCP_SOURCE_SWITCH=1 na rodada com troca. Execute lab/verify-p7-native-media-observation.sh com a opção de qualidade do replay e passe o media.mixed dessa rodada como quarto argumento. O lançador do replay SQL está em projection/run.sh no diretório de evidências. A revisão independente conferiu o vínculo com a tentativa e a rejeição de SSRCs duplicados. A evidência cobre uma única troca após o fim da outra chamada. Histórico por intervalo, ativação persistente e QG7 continuam pendentes.
+
+| Evidência em .worktrees/p7-rtcp-integrated-switch-20261215/ | SHA-256 |
+| --- | --- |
+| final/switch/call.pcap | 40c5180f5cbf2ccccb360125c40055a2d064f983a0ca88a6d2dfb64e52ab8207 |
+| final/switch/media.mixed | 90735a40d46a75491fa6adaca50927d8b807adc1185a0f0f5dc02d545948b4f5 |
+| final/switch/correlation.json | 594ede4431a1d9d4addc03b95b89caf46bc0e9f7322e81502a7210e5cc33f1e2 |
+| projection/media.txt | 453b18592ceebce474a887c09d9b68e6315352d6933cbdff241eb2f9b4c52625 |

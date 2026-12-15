@@ -33,6 +33,7 @@ def main(encoder, evidence, output, live, quality=False):
     assert len(report["calls"]) == 2 and report["remaining_ng_sessions"] == 0
     lines = []
     quality_count = 0
+    switched_count = 0
     for call in report["calls"]:
         key = call["call"]
         for attempt in call["attempts"]:
@@ -67,15 +68,19 @@ def main(encoder, evidence, output, live, quality=False):
                 str(attempt["attempt"]), str(sec), str(usec), call["ng_id_sha256"], branch, *counts]) + "\n"
             if quality and attempt["sip"] == 200:
                 quality_count += 1
-                readings = attempt["rtcp_quality"]
-                assert set(readings) == {"from_tag", "to_tag"}
-                expected_m1 = expected_body
-                expected_body = append_quality(expected_m1, readings)
-                check_quality_controls(args, body, output, expected_m1, readings)
+                if "rtcp_source_switch" in attempt:
+                    assert sorted(attempt["rtcp_source_switch"].values()) == [1, 1, 2]
+                    switched_count += 1
+                else:
+                    readings = attempt["rtcp_quality"]
+                    assert set(readings) == {"from_tag", "to_tag"}
+                    expected_m1 = expected_body
+                    expected_body = append_quality(expected_m1, readings)
+                    check_quality_controls(args, body, output, expected_m1, readings)
             assert record == expected_body, f"media record mismatch for NG reply frame {frame}"
             lines.append(record)
     assert len(lines) == 4
-    assert quality_count == (2 if quality else 0)
+    assert quality_count == (2 if quality else 0) and switched_count <= 1
     (output / ("native.mixed" if quality else "native.m1")).write_text("".join(lines), encoding="ascii")
     print("PASS: four real NG replies encoded; rejected egress absent, answered counters exact")
     if live is not None:

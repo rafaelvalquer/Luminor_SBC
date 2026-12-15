@@ -196,12 +196,15 @@ class Call:
         caller.send_request("ACK", cseq=cseq)
         expect(callee.sip, "ACK", cseq=invite.fields["cseq"].replace("INVITE", "ACK"), call_id=callee.call_id)
 
+    def source_id(self, side):
+        return self.ssrc_base + side
+
     def sample(self, name):
         hits = [set(), set()]
         first = self.sequence
         for seq in range(first, first + WIDTH):
             for index, leg in enumerate(self.legs):
-                packet = struct.pack("!BBHII", 0x80, 8, seq, seq * 160, self.ssrc_base + index)
+                packet = struct.pack("!BBHII", 0x80, 8, seq, seq * 160, self.source_id(index))
                 packet += bytes([self.samples[index]]) * 160
                 leg.rtp.sendto(packet, (SBC[0], leg.relay_port))
             deadline = time.monotonic() + .02
@@ -217,7 +220,7 @@ class Call:
                     v, payload, received, timestamp, ssrc = struct.unpack("!BBHII", packet[:12])
                     if received < first:
                         continue
-                    assert (v, payload, timestamp, ssrc) == (0x80, 8, received * 160, self.ssrc_base + (1 - index)), (name, packet[:12].hex())
+                    assert (v, payload, timestamp, ssrc) == (0x80, 8, received * 160, self.source_id(1 - index)), (name, packet[:12].hex())
                     assert packet[12:] == bytes([self.samples[1 - index]]) * 160
                     assert received not in hits[index] and first <= received <= seq, (name, index, received)
                     hits[index].add(received)
@@ -228,12 +231,12 @@ class Call:
 
     def sample_rtcp(self, name):
         for index, leg in enumerate(self.legs):
-            payload = struct.pack("!BBHI", 0x80, 201, 1, self.ssrc_base + index)
+            payload = struct.pack("!BBHI", 0x80, 201, 1, self.source_id(index))
             leg.rtcp.sendto(payload, (SBC[0], leg.relay_port + 1))
         for index, leg in enumerate(self.legs):
             payload, source = leg.rtcp.recvfrom(2048)
             assert source == (SBC[0], leg.relay_port + 1), (name, source)
-            assert payload == struct.pack("!BBHI", 0x80, 201, 1, self.ssrc_base + (1 - index)), (name, payload.hex())
+            assert payload == struct.pack("!BBHI", 0x80, 201, 1, self.source_id(1 - index)), (name, payload.hex())
 
     def renegotiate(self, side, kind, *, rejected=488, cancel=False):
         origin, peer = (self.legs[side], self.legs[1 - side])

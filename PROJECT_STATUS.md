@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Troca de SSRC durante failover SIP
+
+Duas chamadas PCMA com failover 503 → 200 compartilharam o mesmo OpenSIPS e RTPengine. A segunda trocou o SSRC de ingresso depois do BYE da primeira e continuou com mídia bidirecional. A chamada estável produziu m2. A chamada com troca preservou a tentativa atendida e os contadores em m1. O spool reconciliou 14 marcos CDR, quatro rotas e quatro fatos em PostgreSQL. A qualidade apareceu apenas no atendimento estável. A prova funcional é offline. O histórico por intervalo e a ativação persistente continuam pendentes. [Reprodução e evidências](docs/development/call-health-intelligence.md#troca-de-ssrc-em-failover-sip-concorrente)
+
 ## Qualidade RTCP durante troca unilateral de SSRC
 
 O RTPengine 12.5.1.31 conservou a fonte anterior e a atual no snapshot final de uma chamada PCMA. CQ e LQ registraram duas amostras sob o mesmo emissor estável, embora os dois Receiver Reports apontassem para fontes diferentes. Em ambos os modos, os snapshots conferidos com os PCAPs produziram m1 com os contadores das duas pernas, inclusive com a qualidade habilitada no parser. Passaram dez regressões de controle, a prova de troca em CQ e LQ, os sanitizadores e a revisão independente. A atribuição histórica exige coleta por intervalo ou por par emissor–fonte. [Reprodução e evidências](docs/development/call-health-intelligence.md#troca-unilateral-de-ssrc)

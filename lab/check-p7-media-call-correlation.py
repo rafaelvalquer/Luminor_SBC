@@ -116,16 +116,22 @@ def packet_counts(pcap, first, last, stats, addresses, samples, after_delete, rt
     return legs
 
 
-def verify_quality(pcap, first, last, stats, samples):
+def verify_quality(pcap, first, last, stats, samples, source_switch=False):
     """Bind quality to the reporting SSRC, then verify the opposite media source."""
     legs, senders = {}, {}
     for tag, leg in stats["tags"].items():
         media, = leg["medias"]
         rtp, = [stream for stream in media["streams"] if "RTP" in stream["flags"]]
         rtcp, = [stream for stream in media["streams"] if "RTCP" in stream["flags"]]
-        reporter, = [stream["SSRC"] for stream in rtp["ingress SSRCs"]]
-        subject, = [stream["SSRC"] for stream in rtp["egress SSRCs"]]
-        assert reporter != subject, (tag, reporter, subject)
+        ingress = rtp["ingress SSRCs"]
+        egress = rtp["egress SSRCs"]
+        reporters = {stream["SSRC"] for stream in ingress}
+        subjects = {stream["SSRC"] for stream in egress}
+        assert not reporters & subjects
+        count = 2 if source_switch and tag == "from_tag" else 1
+        assert len(ingress) == len(reporters) == count
+        count = 2 if source_switch and tag == "to_tag" else 1
+        assert len(egress) == len(subjects) == count
         endpoint = rtcp["endpoint"]
         predicate = (f"frame.number > {first} && frame.number < {last} && "
                      f"ip.src == {endpoint['address']} && ip.dst == {SBC} && "
@@ -136,22 +142,40 @@ def verify_quality(pcap, first, last, stats, samples):
             assert len(packet) >= 8 and packet[0] >> 6 == 2, frame
             if packet[1] == 200:
                 _, _, length, source, sec, frac, *_ = struct.unpack("!BBH6I", packet)
-                assert length == 6 and source == reporter, frame
+                assert length == 6 and source in reporters, frame
                 lsr = ((sec & 0xFFFF) << 16) | (frac >> 16)
                 assert (source, lsr) not in senders, frame
                 senders[source, lsr] = Decimal(instant)
             else:
                 version, kind, length, source, target, loss, _, jitter, lsr, delay = struct.unpack("!BBH7I", packet)
-                assert (version, kind, length, source, target) == (0x81, 201, 7, reporter, subject), frame
-                receivers.append((Decimal(instant), loss, jitter, lsr, delay))
+                assert (version, kind, length) == (0x81, 201, 7), frame
+                assert source in reporters and target in subjects, frame
+                receivers.append((source, target, Decimal(instant), loss, jitter, lsr, delay))
         assert len(receivers) == samples, (tag, receivers)
-        legs[tag] = reporter, subject, receivers
+        assert {row[0] for row in receivers} == reporters
+        assert {row[1] for row in receivers} == subjects
+        legs[tag] = receivers
     assert len(senders) == 2 * samples
-    assert stats["SSRC"].keys() == {str(reporter) for reporter, _, _ in legs.values()}
-    assert {reporter for reporter, _, _ in legs.values()} == {subject for _, subject, _ in legs.values()}
-    assert len({reporter for reporter, _, _ in legs.values()}) == 2
+    for left, right in zip(legs["from_tag"], legs["to_tag"], strict=True):
+        assert left[:2] == right[1::-1]
+    assert stats["SSRC"].keys() == {str(row[0]) for receivers in legs.values() for row in receivers}
+    if source_switch:
+        readings = {}
+        for receivers in legs.values():
+            for reporter, subject, instant, _, _, lsr, delay in receivers:
+                sent = senders[subject, lsr]
+                assert sent < instant and delay > 0
+                readings.setdefault(reporter, []).append(int((instant - sent) * 1_000_000) - delay * 1_000_000 // 65536)
+        assert sorted(map(len, readings.values())) == [1, 1, 2]
+        for reporter, rtts in readings.items():
+            average = stats["SSRC"][str(reporter)]["average MOS"]
+            assert average["samples"] == len(rtts)
+            assert abs(average["round-trip time leg"] - sum(rtts) // len(rtts)) <= 5_000
+        return {str(reporter): len(values) for reporter, values in readings.items()}
     result = {}
-    for tag, (reporter, subject, receivers) in legs.items():
+    for tag, receivers in legs.items():
+        reporter, subject = receivers[0][:2]
+        receivers = [row[2:] for row in receivers]
         quality = stats["SSRC"][str(reporter)]
         average = quality["average MOS"]
         assert average["samples"] == samples
@@ -174,7 +198,7 @@ def verify_quality(pcap, first, last, stats, samples):
     return result
 
 
-def verify_call(pcap, cdr, routing, exchanges, endpoints, samples, after_delete=None, quality=False):
+def verify_call(pcap, cdr, routing, exchanges, endpoints, samples, after_delete=None, quality=False, source_switch=False):
     caller, primary_peer, alternate = endpoints
 
     def sip(predicate):
@@ -253,11 +277,12 @@ def verify_call(pcap, cdr, routing, exchanges, endpoints, samples, after_delete=
     if quality:
         assert not old_stats["SSRC"], "the refused attempt contained quality from another session"
         assert sample["SSRC"] == final_stats["SSRC"]
-        report["attempts"][1]["rtcp_quality"] = verify_quality(pcap, inbound_answer, query_frame, final_stats, samples)
+        readings = verify_quality(pcap, inbound_answer, query_frame, final_stats, samples, source_switch)
+        report["attempts"][1]["rtcp_source_switch" if source_switch else "rtcp_quality"] = readings
     return report
 
 
-def verify(pcap, cdr_path, routing_path, concurrent=False, quality=False):
+def verify(pcap, cdr_path, routing_path, concurrent=False, quality=False, source_switch=False):
     cdr = [row.split("|") for row in cdr_path.read_text().splitlines()]
     routing = [row.split("|") for row in routing_path.read_text().splitlines()]
     exchanges = ng_exchanges(pcap)
@@ -268,7 +293,7 @@ def verify(pcap, cdr_path, routing_path, concurrent=False, quality=False):
     calls = []
     for samples, lane in enumerate(lanes, 1):
         first_delete = calls[0]["attempts"][1]["ng_delete_reply_frame"] if calls else None
-        calls.append(verify_call(pcap, cdr, routing, exchanges, lane, samples, after_delete=first_delete, quality=quality))
+        calls.append(verify_call(pcap, cdr, routing, exchanges, lane, samples, after_delete=first_delete, quality=quality, source_switch=source_switch and bool(calls)))
     assert len(cdr) == 7 * len(calls) and len(routing) == 2 * len(calls)
     assert len({row["call"]["logical_call"] for row in calls}) == len(calls)
     assert len({row["ng_id_sha256"] for row in calls}) == len(calls)
@@ -289,7 +314,11 @@ def verify(pcap, cdr_path, routing_path, concurrent=False, quality=False):
             and {sha256(call.encode()).hexdigest() for call in reply["calls"]} == active_ids
         ]
         assert overlapping_lists, "the two NG sessions were never observed active together"
-        if quality:
+        if source_switch:
+            control = calls[0]["attempts"][1]["rtcp_quality"]
+            switched = calls[1]["attempts"][1]["rtcp_source_switch"]
+            assert {str(leg["reporter_ssrc"]) for leg in control.values()}.isdisjoint(switched)
+        elif quality:
             per_call = [row["attempts"][1]["rtcp_quality"].values() for row in calls]
             assert len({leg["reporter_ssrc"] for pair in per_call for leg in pair}) == 4
             assert len({(leg["jitter_ms"], leg["reported_loss_percent"]) for pair in per_call for leg in pair}) == 4
@@ -304,7 +333,10 @@ if __name__ == "__main__":
         parser.add_argument(name, type=Path)
     parser.add_argument("--concurrent", action="store_true", help="verify the overlapping two-lane fixture")
     parser.add_argument("--rtcp-quality", action="store_true", help="verify SR/RR quality in the concurrent fixture")
+    parser.add_argument("--rtcp-source-switch", action="store_true", help="verify the source change in the surviving call")
     args = parser.parse_args()
+    if args.rtcp_source_switch and not args.rtcp_quality:
+        parser.error("--rtcp-source-switch requires --rtcp-quality")
     if args.rtcp_quality and not args.concurrent:
         parser.error("--rtcp-quality requires --concurrent")
-    verify(args.pcap, args.cdr, args.routing, args.concurrent, args.rtcp_quality)
+    verify(args.pcap, args.cdr, args.routing, args.concurrent, args.rtcp_quality, args.rtcp_source_switch)

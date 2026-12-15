@@ -74,11 +74,15 @@ if [[ $native_quality == 1 ]]; then
     [[ $quality == 1 && ${LUMINOR_MEDIA_OBSERVATIONS:-0} == 1 && -n $candidate ]]
 fi
 if [[ $quality_fallback == 1 ]]; then [[ $native_quality == 1 ]]; fi
+source_switch=${LUMINOR_MEDIA_TEST_RTCP_SOURCE_SWITCH:-0}
+[[ $source_switch == 0 || ( $source_switch == 1 && $native_quality == 1 && $quality_fallback == 0 ) ]]
+switch_probe=()
+if [[ $source_switch == 1 ]]; then switch_probe=(--rtcp-source-switch); fi
 quality_probe=()
 quality_daemon=()
 if [[ $quality == 1 ]]; then
     [[ $shutdown == 0 && $abandoned == 0 && ${LUMINOR_MEDIA_TEST_ROTATION:-0} == 0 ]]
-    quality_probe=(--rtcp-quality)
+    quality_probe=(--rtcp-quality "${switch_probe[@]}")
     quality_daemon=(--mos=lq)
 fi
 if [[ $abandoned_timeout == 1 ]]; then [[ $abandoned == 1 ]]; fi
@@ -288,7 +292,7 @@ save_round() {
         local expected_quality=0 out_media=media.m1
         if [[ $native_quality == 1 ]]; then
             out_media=media.mixed
-            if [[ $quality_fallback == 0 ]]; then expected_quality=2; fi
+            if [[ $quality_fallback == 0 ]]; then expected_quality=$((2 - source_switch)); fi
         fi
         for _ in {1..30}; do
             if [[ $(grep -Ec '^m[12][|]' "$root/routing") == 4 ]]; then break; fi
@@ -311,7 +315,7 @@ save_round() {
 save_round "$proof"
 if [[ $quality == 1 ]]; then
     python3 "$repo/lab/check-p7-media-call-correlation.py" "$proof/call.pcap" "$proof/journal" "$proof/attempts.r1" \
-        --concurrent --rtcp-quality >"$proof/correlation.json"
+        --concurrent "${quality_probe[@]}" >"$proof/correlation.json"
 fi
 if [[ $rotation == 1 ]]; then
     rotation_probe=()

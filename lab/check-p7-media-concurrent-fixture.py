@@ -46,16 +46,24 @@ def profile(path):
 class QualityCall(SIP["Call"]):
     """Emit SR/RR pairs with distinct loss and jitter per reporter."""
 
+    switched_source = False
+
+    def source_id(self, side):
+        if self.switched_source and side == 0:
+            return self.ssrc_base + 2
+        return super().source_id(side)
+
     def sample_rtcp(self, name):
-        ssrcs = [self.ssrc_base + side for side in range(2)]
+        ssrcs = [self.source_id(side) for side in range(2)]
         # Distinct SR timestamps on both legs and in successive samples.
         ntp = [self.sequence * 2 + side + 1 for side in range(2)]
         last_seq = self.sequence - 1
         sent = sum(self.received[phase][0] for phase in self.received)
+        packet_counts = [SIP["WIDTH"] if self.switched_source else sent, sent]
         self.forward_rtcp(name, [
             struct.pack("!BBH6I", 0x80, 200, 6, ssrc, 0xE0080000, stamp << 16,
-                        last_seq * 160, sent, sent * 160)
-            for ssrc, stamp in zip(ssrcs, ntp, strict=True)
+                        last_seq * 160, count, count * 160)
+            for ssrc, stamp, count in zip(ssrcs, ntp, packet_counts, strict=True)
         ])
         time.sleep(.045)
         # Synthetic reports exercise the NG observation independently of the loss-free RTP.
@@ -144,7 +152,7 @@ class Lane:
         }
 
 
-def drive(quality=False):
+def drive(quality=False, source_switch=False):
     with ExitStack() as stack:
         first = Lane(stack, LANES[0], 0x12340000, quality)
         second = Lane(stack, LANES[1], 0x12340001 + 0x100, quality)
@@ -164,6 +172,8 @@ def drive(quality=False):
         if quality:
             # The relay admits one quality sample per reporting SSRC per second.
             time.sleep(1.05)
+        if source_switch:
+            second.call.switched_source = True
         second.sample("surviving", active={second.ng_id}, quiet=first.call.legs + [first.primary])
         request("query", second.ng_id)
         second.finish(surviving=set())
@@ -174,8 +184,11 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--profile", type=Path)
     parser.add_argument("--rtcp-quality", action="store_true")
+    parser.add_argument("--rtcp-source-switch", action="store_true")
     args = parser.parse_args()
+    if args.rtcp_source_switch and (not args.rtcp_quality or args.profile is not None):
+        parser.error("--rtcp-source-switch requires the RTCP call fixture")
     if args.profile is None:
-        drive(args.rtcp_quality)
+        drive(args.rtcp_quality, args.rtcp_source_switch)
     else:
         profile(args.profile)

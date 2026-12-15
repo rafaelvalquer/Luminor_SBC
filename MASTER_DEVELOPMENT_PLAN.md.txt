@@ -2773,6 +2773,8 @@ Executar o desenvolvimento em fases.
 
 Call Intelligence e Health Intelligence integram a P7. O [plano de execução](docs/development/call-health-intelligence.md) estabelece correlação por chave do CDR, observação assíncrona pelo Node Agent, histórico persistente e gates de integração e performance.
 
+Quando o snapshot final do RTPengine mistura amostras de mais de uma fonte, a projeção conserva os contadores por tentativa e deixa a qualidade por direção indisponível. O próximo incremento depende de uma fonte que preserve o vínculo entre emissor RTCP, fonte reportada e intervalo. [Prova em failover SIP e PostgreSQL](docs/development/call-health-intelligence.md#troca-de-ssrc-em-failover-sip-concorrente)
+
 ## P8 — Security & Reliability
 
 - Hardening.
