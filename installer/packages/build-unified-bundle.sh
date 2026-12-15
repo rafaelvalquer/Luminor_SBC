@@ -12,6 +12,7 @@ repo=$(cd -- "$(dirname -- "$0")/../.." && pwd -P)
 deb_files=("$packages/"*.deb)
 declare -A diagnostics=()
 declare -A found=()
+core=(opensips opensips-auth-modules luminor-sbc-config luminor-sbc-opensips-modules luminor-sbc-rtpengine luminor-sbc-cdr-spool luminor-sbc-sip-trace)
 catalog=$(tr -d '\r' <"$repo/installer/diagnostics-packages.txt")
 while IFS= read -r entry; do
     [[ $entry =~ ^([a-z0-9][a-z0-9+.-]+)\ [a-zA-Z0-9][a-zA-Z0-9+._-]+$ ]]
@@ -22,16 +23,30 @@ done <<<"$catalog"
 for package in "${deb_files[@]}"; do
     [[ -f $package && ! -L $package ]]
     name=$(dpkg-deb -f "$package" Package)
+    if [[ ! $name =~ ^[a-z0-9][a-z0-9+.-]+$ || ${found[$name]+seen} ]]; then
+        printf 'Invalid or duplicate Debian package: %s\n' "$name" >&2
+        exit 1
+    fi
     if [[ ${diagnostics[$name]+seen} ]]; then
         arch=$(dpkg-deb -f "$package" Architecture)
-        if [[ ${found[$name]+seen} || ${package##*/} != "${name}_"*_"${arch}.deb" ||
+        if [[ ${package##*/} != "${name}_"*_"${arch}.deb" ||
               ( $arch != amd64 && $arch != all ) ]]; then
             printf 'Invalid or duplicate diagnostic package: %s\n' "$name" >&2
             exit 1
         fi
-        found[$name]=1
+    fi
+    found[$name]=1
+done
+for name in "${core[@]}"; do
+    if [[ ! ${found[$name]+seen} ]]; then
+        printf 'Missing SBC package: %s\n' "$name" >&2
+        exit 1
     fi
 done
+if ((${#found[@]} != ${#core[@]} + ${#diagnostics[@]})); then
+    printf 'Unexpected Debian package inventory\n' >&2
+    exit 1
+fi
 for name in "${!diagnostics[@]}"; do
     if [[ ! ${found[$name]+seen} ]]; then
         printf 'Missing Debian diagnostic package: %s\n' "$name" >&2

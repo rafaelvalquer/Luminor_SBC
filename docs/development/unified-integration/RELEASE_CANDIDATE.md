@@ -40,3 +40,15 @@ A revisão `5e16fe07690c89b6a863873abc6941bae17602b0` recompilou o tar administr
 | `sngrep_1.8.2-1_amd64.deb` | `b0f0a8bd61440542054fe2e7b19a4f5fd058fdbe815768656861e5e5db724271` |
 
 O `upgrade --check` recompilado aprovou 16 arquivos do bundle atual e 14 do bundle legado. O inventário incompleto e a adulteração do `.deb` de `sngrep` foram recusados. [Guia de instalação](INSTALLATION_GUIDE.md) · [Quality First 626](https://github.com/rafaelvalquer/Luminor_SBC/actions/runs/49593138482)
+
+## Bundle do Toolkit e Packet Capture
+
+O tar administrativo de `6122fba9c82ce06bf211d098f3b5e210c9079bc4` inclui Console 2.0, Management API, migração `00017`, executor e unidade opt-in. A distribuição contém 29 pacotes Debian, dos quais 22 são os do catálogo autenticado. O instalador aprovou `--validate-input` sem rede e a CLI aprovou os 37 arquivos do manifesto. O pacote incompleto com apenas o Toolkit foi recusado pelo empacotador.
+
+| Arquivo | SHA-256 |
+| --- | --- |
+| `luminor-sbc-6122fba-diagnostics.tar.gz` | `7b82ec290c8fc426174ecf65ea4f01aa98eaabffa5e3033b9291eac3513f60f8` |
+| `SHA256SUMS` raiz | `262b8af0db28a8e2a70b04c44932efc24a6f85fdf82f1cef449c9e793d52ea7f` |
+| `alpha.tar.gz` | `212ac2d011672c12b1008663a89424300f7e99111b5503342f43353ae0ce8712` |
+
+O tar fica em `.worktrees/unified-integration-evidence/packet-capture/luminor-sbc-6122fba-diagnostics.tar.gz`. A instalação off-line do Toolkit em QEMU utilizou uma compilação administrativa anterior. A API, o executor e o Console foram verificados juntos em contêineres isolados. O aceite operacional depende dos casos pendentes na [matriz](TEST_MATRIX.md#diagnostics-toolkit-e-packet-capture).
