@@ -72,3 +72,5 @@ Com uma vaga por trunk, a VM confirmou `503 Trunk Session Capacity Unavailable` 
 A VM com lab26 também confirmou que a resposta `486 Busy Here` liberou a sessão NG e que o mesmo trunk voltou a admitir. O resultado cobre uma chamada pendente no perfil ensaiado. [Prova da liberação após 486](TEST_MATRIX.md#liberação-de-sessão-após-486)
 
 A revisão `918ed7a` do projeto contém alterações no spool CDR. A série da CLI aplicada a uma exportação dessa revisão reproduziu o candidato publicado byte a byte. Os testes Go, vet e o detector de corridas passaram. A VM verificou o Doctor com os serviços recompilados, incluindo saturação do spool CDR, replay em PostgreSQL e indisponibilidade da origem. [Prova de integração](TEST_MATRIX.md#revalidação-da-composição-com-o-spool-cdr)
+
+O cliente OpenSSH nativo do Windows verificou os bytes do banner, a chave de host, o login e a operação de SCP e SFTP com o mesmo candidato. A inspeção gráfica em Windows Terminal e PuTTY para Windows continua como gate próprio. [Prova do OpenSSH para Windows](TEST_MATRIX.md#openssh-nativo-do-windows)

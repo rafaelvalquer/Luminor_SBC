@@ -62,3 +62,5 @@ A [prova da quota de sessões por trunk](TEST_MATRIX.md#quota-de-sessões-por-tr
 A [prova de liberação após 486](TEST_MATRIX.md#liberação-de-sessão-após-486) confirmou o encerramento das transações observadas, lista NG vazia e readmissão no mesmo trunk de uma vaga com lab26. A observação anterior com módulos Debian continua registrada na matriz.
 
 A [revalidação da composição com o spool CDR](TEST_MATRIX.md#revalidação-da-composição-com-o-spool-cdr) aplicou a série da CLI sobre a exportação descartável de `918ed7a`. O candidato reproduziu o SHA-256 publicado e a VM confirmou a saturação, o replay e a indisponibilidade do novo spool pelo Doctor. A integração segue sob decisão do responsável.
+
+A [prova com OpenSSH nativo do Windows](TEST_MATRIX.md#openssh-nativo-do-windows) confirmou pré-login institucional, SGR e Unicode após autenticação, recusa de chave de host divergente e compatibilidade com comandos remotos, SCP e SFTP. A inspeção visual em Windows Terminal e PuTTY para Windows segue pendente.

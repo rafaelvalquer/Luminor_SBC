@@ -87,6 +87,20 @@ cmp "$work/payload" "$work/download"
 cmp "$work/payload" /home/fixture/scp-fixture
 printf 'PASS OpenSSH interativo e não interativo, SCP legado e SFTP\n'
 
+if [ "${3-}" = --windows-stdio ]; then
+    [ "$(ip -o link show | wc -l)" -eq 1 ]
+    ip -o link show dev lo >/dev/null
+    [ -z "$(ip -4 route show default)" ]
+    [ -z "$(ip -6 route show default)" ]
+    ssh-keygen -l -f "$4" >/dev/null
+    install -o fixture -g fixture -m 0600 "$4" /home/fixture/.ssh/authorized_keys
+    install -m 0644 "$work/host.pub" /run/luminor-ssh-fixture.pub
+    # The host runner stops the container after the final client assertion.
+    sleep 120
+    exit 0
+fi
+
+
 if command -v rsync >/dev/null; then
     rsync -e "ssh -i $work/key -p 22022 -o BatchMode=yes -o UserKnownHostsFile=$work/known" "$work/payload" "$ssh_host:rsync-fixture" >/dev/null
     cmp "$work/payload" /home/fixture/rsync-fixture
