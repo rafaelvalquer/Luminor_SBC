@@ -1,16 +1,23 @@
-# Inventário inicial e dependências
+# Matriz de requisitos e contratos
 
-| Seção 35 / extensão | Estado inicial e fonte |
-| --- | --- |
-| version, status, health, sip status | Implementados com systemd e ping NG. Agent expõe histórico funcional e avaliação temporal |
-| media status, media sessions | Implementados por systemd/NG. Lista limitada a 64 |
-| media codecs | Inventário RC.2 existente. Capacidades completas e codecs negociados sem contrato geral |
-| doctor | Pendente. Reutilizar systemd, Node Agent, NG e inventário local |
-| sip trunks | Consultar perfil de revisão via Management API com projeção sem credenciais |
-| sip sessions | Sessões lógicas ativas por perna sem contrato verificado. CDR e RTP não substituem diálogos |
-| routing test | Usar simuladores autenticados legado e V2 |
-| config validate/apply/versions/deployment/rollback | Implementados. API preserva RBAC, auditoria e semântica de fila |
-| network check, security status | Pendente. Inventário do Node Agent e fontes locais disponíveis. Avaliação de políticas exige evidência adicional |
-| backup, restore, upgrade | Scripts de laboratório e procedimentos de manutenção. Falta interface operacional de produção estável |
-| logs, support-bundle | Pendentes. Usar journal por unidades conhecidas e projeção positiva no pacote |
-| banner | Pendente. Usar dados locais e snapshot de saúde existente |
+| Requisito | Baseline em 23607c9 | Candidato e dependências |
+| --- | --- | --- |
+| version | Implementado | Mesmo formato legado |
+| status, health | systemd e NG | Metadados do host, unidades adicionais e Health Intelligence em `GET /v1/health/history` pelo socket local. O histórico cobre OpenSIPS, RTPengine e RC.2 quando habilitado |
+| doctor | Pendente | Probes locais e histórico. Validação de integridade da configuração ativa, teste funcional do banco com credencial, certificados ativos, NAT, filas e cotejo do plano de rede permanecem dependentes de contratos/evidências dedicadas |
+| sip status | Processo | Contadores opcionais via `GET /v1/sip/statistics` no Node Agent e listeners convencionais |
+| sip trunks | Pendente | `GET /api/v1/config/versions/{id}` com `config:read`, projeção de configuração. Telemetria por trunk ainda precisa de contrato |
+| sip sessions | Pendente | **BLOCKED** até inventário por diálogo/perna, com paginação e autorização. Call Intelligence é histórico e a lista NG representa mídia |
+| media status | Processo e NG | Agregados NG, inventário em `GET /v1/media/transcoding/instances` e fallback local existente |
+| media codecs | Pendente | Perfis da revisão e bibliotecas verificadas. Capacidades completas de conversão por engine, codecs negociados por sessão e cotas/latências/deadlines por instância precisam de fontes próprias |
+| media sessions | Até 64 identificadores NG | Contrato preservado |
+| routing test | Pendente | `POST /api/v1/routing/simulate` ou `simulate-v2` com `config:read` |
+| config validate/apply/versions/deployment/rollback | Implementados | Mesmas rotas e permissões, adição de consulta de geração e precondição opcional |
+| network check | Inventário de interfaces no agente | Diagnóstico local somente leitura. Interfaces de mídia, NAT e coerência config/runtime precisam de mapeamento explícito do namespace |
+| security status | Pendente | Binding, metadados de arquivos, nftables via permissões existentes e PEM fornecido. ACL/RBAC/TLS/CPS/quotas efetivos permanecem com verificação própria |
+| backup/restore/upgrade | Procedimentos de laboratório e manutenção | **BLOCKED** até interfaces de produção homologadas com manifesto, autorização, proteção e transição observável |
+| logs | Pendente | Journal por lista positiva de unidades, horário e prioridade |
+| support-bundle | Pendente | Arquivo local protegido com manifesto e SHA-256 |
+| banner | Pendente | CLI e exemplos opt-in. O histórico existente não mede funcionalmente API, agente, banco, spool e SIP Ladder para o login |
+
+O perfil de revisão é uma fonte de configuração autorizada. A CLI projeta campos de trunk e mídia. Os campos de disponibilidade operacional aparecem como desconhecidos quando a fonte não os fornece. As integrações bloqueadas preservam código 1 e diagnóstico explícito.

@@ -1,3 +1,44 @@
-# Referência da CLI
+# Referência do luminorctl
 
-Consulte `luminorctl --help` e a ajuda de cada comando. Códigos 0, 1 e 2 significam sucesso, falha operacional e uso inválido.
+Use `luminorctl --help` ou `luminorctl <comando> --help`. Coloque `--json` antes do comando e as opções de configuração antes do ID posicional. Em comandos autenticados use `--token-file ARQUIVO` ou `LUMINOR_TOKEN_FILE`. Use um arquivo regular de modo 0600, acessível ao usuário atual.
+
+| Comando | Opções e comportamento |
+| --- | --- |
+| `version` | Versão do binário |
+| `status`, `health` | Estado local das unidades e Health Intelligence. Health inclui ping NG e preserva o resultado dos checks P3 |
+| `doctor` | Diagnóstico de sistema, serviços, mídia, rede e arquivos de configuração no namespace local |
+| `sip status` | Unidade OpenSIPS, contadores do agente quando habilitados e sockets das portas SIP convencionais |
+| `sip trunks --revision ID` | Perfil da revisão selecionada, com `config:read`. Disponibilidade e utilização em tempo real ficam nulas |
+| `sip sessions` | Código 1 e dependência explícita de inventário de diálogos ativos |
+| `media status` | Unidade RTPengine, NG, agregados disponíveis e instâncias RC.2 |
+| `media codecs [--revision ID]` | Estado das instâncias e bibliotecas verificadas. Com `config:read`, inclui as preferências e a lista permitida por perfil da revisão |
+| `media sessions` | Listagem NG de até 64 entradas e sinalização do limite. A quantidade listada pode ser parcial |
+| `routing test --revision ID --inbound TRUNK --destination NÚMERO` | Simulador legado com `config:read`. Use `--source NÚMERO` para V2, `--at RFC3339` e `--call-id ID` quando necessário |
+| `config versions [--before ID]` | Lista paginada via `config:read` |
+| `config validate ID` | Validação de revisão registrada pela API com `config:write` |
+| `config apply [--restart] [--expected-active ID] ID` | Solicitação de publicação com `config:deploy` |
+| `config rollback [--restart] [--expected-active ID] ID` | Solicitação de rollback para revisão elegível com `config:deploy` |
+| `config deployment ID` e `config deployment --current` | Consulta de operação ou estado ativo/mais recente com `config:read` |
+| `network check` | Interfaces, endereços, rotas, resolvers, links e listeners de portas conhecidas. São necessárias as ferramentas locais do iproute2 |
+| `security status [--certificate PEM]` | Binding, permissões dos arquivos, inventário de tabelas nftables e período de certificado público opcional |
+| `backup`, `restore`, `upgrade` | Código 1 e dependência de executor operacional homologado |
+| `logs --service NOME [--lines N] [--hours N] [--priority N]` | Eventos do journal local, 1–200 linhas, 1–24 horas e prioridade máxima de 0 a 7 |
+| `support-bundle [--output-dir DIR] [--journal]` | Tar gzip local no diretório do operador, por padrão seu diretório pessoal |
+| `banner [--mode full\|simple\|logo] [--ascii] [--no-color]` | Apresentação textual. `--login` ativa as guardas de login e respeita a configuração do host |
+
+Exemplos para um operador em Debian headless.
+
+```bash
+luminorctl --json doctor
+luminorctl sip trunks --revision 12 --token-file "$LUMINOR_TOKEN_FILE"
+luminorctl routing test --revision 12 --inbound pbx --source 6000 --destination 7000
+luminorctl config apply --expected-active 7 --restart 12
+luminorctl config deployment --current
+luminorctl logs --service opensips --lines 25 --hours 2 --priority 4
+luminorctl support-bundle --output-dir "$HOME" --journal
+luminorctl banner --mode logo --ascii --no-color
+```
+
+A API decide se a mudança exige `--restart`. `--expected-active 0` exige ausência de implantação ativa. A aceitação HTTP 202 identifica um pedido em `pending`. Consulte o ID para acompanhar `applying`, `applied`, `failed` ou `recovery_required`. O código 0 de `config deployment ID` confirma a consulta. O estado da operação vem no campo `status`.
+
+O código 0 significa sucesso da execução, 1 indica falha operacional e 2 indica uso inválido. Diagnósticos com resultados parciais podem emitir JSON e retornar 1. Rejeições sem dados escrevem em stderr. A opção JSON legada mantém os campos de versão, unidades, saúde, sessões e configuração. Relatórios novos têm `schema_version: 1`. Campos indisponíveis usam `null`, estado explícito ou a lista de verificações indisponíveis. ANSI é exclusivo do banner em TTY elegível. O comando banner usa saída textual.

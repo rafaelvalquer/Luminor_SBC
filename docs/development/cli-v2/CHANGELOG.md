@@ -1,3 +1,10 @@
 # Mudanças
 
-- L0. Baseline, inventário, dependências e evidência inicial.
+- L0. Inventário da CLI, baseline e matriz de integração.
+- L1. Ajuda, cancelamento e limite de resposta HTTP.
+- L2. Doctor somente leitura e histórico do Health Intelligence.
+- L3. SIP, mídia e simulação por revisão com contratos existentes.
+- L4. Geração de configuração, rede e controles defensivos.
+- L5. Journal por metadados e pacote local com manifesto e checksums.
+- L6. Banner próprio, hook de login opt-in e regressão determinística.
+- L7. Correções da revisão independente, validação Debian, artefato e plano de rollback.

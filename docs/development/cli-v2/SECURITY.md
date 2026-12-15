@@ -1,3 +1,11 @@
-# Segurança
+# Segurança da CLI
 
-Critérios antes do diff. API autenticada em loopback, processos fixos com argumentos delimitados, logs por lista positiva, pacote local de campos aprovados com criação exclusiva e welcome sem credenciais.
+As operações administrativas usam HTTP pelo endereço de loopback fixo da Management API. O cliente não usa proxy nem acompanha redirecionamentos. A API aplica RBAC e as transições da fila e registra as validações. Tokens são lidos até 1024 bytes de arquivos regulares protegidos, com abertura sem seguir o link da entrada no Linux. O caminho vai em parâmetro ou variável de ambiente. O token fica no cabeçalho de autorização.
+
+O Node Agent usa seu socket local existente. Acesso ao socket inclui outras funções do agente. Preserve os grupos e as permissões originais. O banner usa somente a leitura do histórico nesse socket, por até 180 ms, e mostra Unknown quando não consegue obtê-lo. O IP de gerenciamento aparece apenas quando definido explicitamente em configuração operacional. O arquivo de pré-autenticação contém texto ASCII institucional.
+
+Comandos do sistema usam executáveis fixos, argumentos estruturados, contexto e limites. O journal aceita unidades conhecidas e publica apenas hora e prioridade. Mensagem, hostname, cursor e campos livres ficam fora da projeção. Sessões RTP consultadas explicitamente na CLI podem conter identificadores sensíveis e devem ficar no ambiente autorizado.
+
+O bundle usa tar gzip de até 256 KiB, com limite também no conteúdo antes da compressão. Entradas vêm de uma lista positiva com componentes fixos, resultados do Doctor, arquitetura, versão, uptime e, mediante opção, horário e prioridade de eventos recentes. Credenciais, topologia, identidade de nó e boot, configurações, números, conteúdo SIP/SDP, áudio e identificadores de chamada ficam fora do arquivo. Use um diretório de sua propriedade e sem escrita por grupo ou terceiros. Um subdiretório exclusivo usa 0700, e o arquivo é aberto com exclusividade em 0600 e publicado por rename após gravação e sync. O manifesto registra política, categorias e indisponibilidades. O pacote permanece local.
+
+Os testes cobrem autorização HTTP, redirecionamentos, respostas inválidas, limites, credenciais de fixture, links simbólicos, armazenamento concorrente, cancelamento, exposição de controles terminais e compatibilidade do protocolo de login. A revisão independente de arquitetura e segurança precedeu a consolidação.

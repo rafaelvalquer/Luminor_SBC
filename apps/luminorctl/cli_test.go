@@ -17,6 +17,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/rafaelvalquer/Luminor_SBC/internal/configuration"
 	"github.com/rafaelvalquer/Luminor_SBC/internal/system"
 )
 
@@ -223,5 +224,27 @@ func TestBoundedProcess(t *testing.T) {
 	data, err := localCommand(ctx, 3, "/usr/bin/printf", "oversized")
 	if err == nil || len(data) > 3 {
 		t.Fatalf("overflow: %q %v", data, err)
+	}
+}
+
+func TestConfigurationResponseShape(t *testing.T) {
+	empty := configuration.Validation{}
+	for _, payload := range []string{"null", "{}", "{\"id\":11,\"revision_id\":8,\"status\":\"pending\"}"} {
+		var deployment configuration.Deployment
+		if err := json.Unmarshal([]byte(payload), &deployment); err != nil {
+			t.Fatal(err)
+		}
+		if validConfigurationResult("apply", 7, http.StatusAccepted, false, deployment, empty) {
+			t.Errorf("unconfirmed request: %s", payload)
+		}
+	}
+	deployment := configuration.Deployment{ID: 11, RevisionID: 7, Status: "pending"}
+	if !validConfigurationResult("apply", 7, http.StatusAccepted, false, deployment, empty) ||
+		validConfigurationResult("apply", 7, http.StatusOK, false, deployment, empty) {
+		t.Fatal("HTTP 202 required for queued operations")
+	}
+	deployment.Status = "failed"
+	if !validConfigurationResult("deployment", 11, http.StatusOK, false, deployment, empty) {
+		t.Fatal("legacy deployment lookup must report failed operations")
 	}
 }

@@ -112,6 +112,10 @@ func runConfig(ctx context.Context, args []string, out, errOut io.Writer, asJSON
 		fmt.Fprintln(errOut, err)
 		return 1
 	}
+	if !validConfigurationResult(command, id, status, current, operation, validation) {
+		fmt.Fprintln(errOut, "Resposta administrativa incompatível com a solicitação")
+		return 1
+	}
 	if asJSON {
 		if err := writeJSON(out, result); err != nil {
 			fmt.Fprintln(errOut, err)
@@ -130,12 +134,28 @@ func runConfig(ctx context.Context, args []string, out, errOut io.Writer, asJSON
 				return statusResult(out, deploymentState)
 			}
 			fmt.Fprintf(out, "Deployment %d: %s (revision %d)\n", operation.ID, operation.Status, operation.RevisionID)
+			if command == "apply" || command == "rollback" {
+				fmt.Fprintf(out, "Alvo SBC local · solicitação registrada; acompanhe com config deployment %d\n", operation.ID)
+			}
 		}
 	}
-	if status >= 400 || command == "deployment" && !current && (operation.Status == "failed" || operation.Status == "recovery_required" || operation.Status == "rejected") {
+	if status >= 400 {
 		return 1
 	}
 	return 0
+}
+
+func validConfigurationResult(command string, id int64, status int, current bool, operation configuration.Deployment, validation configuration.Validation) bool {
+	switch command {
+	case "apply", "rollback":
+		return status == http.StatusAccepted && operation.ID > 0 && operation.RevisionID == id && operation.Status == "pending"
+	case "deployment":
+		return status == http.StatusOK && (current || operation.ID == id && operation.RevisionID > 0 && operation.Status != "")
+	case "validate":
+		return validation.ID > 0 && validation.RevisionID == id && validation.Result != "" && (status == http.StatusOK || status >= 400)
+	default:
+		return status == http.StatusOK
+	}
 }
 
 func readAccessToken(path string) (string, error) {

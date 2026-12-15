@@ -63,21 +63,13 @@ func trunkCommand(ctx context.Context, args []string, out, errOut io.Writer, asJ
 			if *revision <= 0 {
 				return usageError("--revision exige um ID positivo")
 			}
-			token, err := readAccessToken(*tokenPath)
+			profile, err := readProfile[struct {
+				Trunks []trunkConfig `json:"trunks"`
+			}](ctx, *tokenPath, *revision)
 			if err != nil {
 				return err
 			}
-			var result struct {
-				Profile struct {
-					Trunks []trunkConfig `json:"trunks"`
-				} `json:"profile"`
-			}
-			path := managementAPI + "config/versions/" + strconv.FormatInt(*revision, 10)
-			// Escapes JSON may expand the rendered config in the API's response.
-			if _, err := apiRequest(ctx, path, token, http.MethodGet, nil, &result, 4<<20); err != nil {
-				return err
-			}
-			if result.Profile.Trunks == nil {
+			if profile.Trunks == nil {
 				return errors.New("revisão sem inventário de trunks")
 			}
 			if asJSON {
@@ -85,12 +77,12 @@ func trunkCommand(ctx context.Context, args []string, out, errOut io.Writer, asJ
 					Schema   int           `json:"schema_version"`
 					Revision int64         `json:"revision_id"`
 					Trunks   []trunkConfig `json:"trunks"`
-				}{schemaVersion, *revision, result.Profile.Trunks})
+				}{schemaVersion, *revision, profile.Trunks})
 			}
 			fmt.Fprintf(out, "Trunks configurados · revisão %d · disponibilidade operacional Unknown\n", *revision)
 			table := tabwriter.NewWriter(out, 0, 4, 2, ' ', 0)
 			fmt.Fprintln(table, "TRUNK\tDIREÇÃO\tENDEREÇO\tPORTA\tTRANSPORTE\tCPS\tSESSÕES\tPERFIL\tAUTENTICAÇÃO")
-			for _, item := range result.Profile.Trunks {
+			for _, item := range profile.Trunks {
 				fmt.Fprintf(table, "%q\t%q\t%q\t%d\t%q\t%s\t%s\t%s\t%s\n", item.ID, item.Direction, item.Address, item.Port, item.Transport, printable(item.MaxCPS), printable(item.MaxSessions), printable(item.MediaProfile), item.Authentication)
 			}
 			return table.Flush()
@@ -166,29 +158,79 @@ func routingCommand(ctx context.Context, args []string, out, errOut io.Writer, a
 	})
 }
 
+type codecProfile struct {
+	Allowed   []string `json:"allowed_codecs"`
+	Preferred []string `json:"preferred_codecs"`
+	Engine    string   `json:"transcoding_engine"`
+}
+
+func readProfile[T any](ctx context.Context, tokenPath string, revision int64) (T, error) {
+	var draft struct {
+		Profile T `json:"profile"`
+	}
+	token, err := readAccessToken(tokenPath)
+	if err != nil {
+		return draft.Profile, err
+	}
+	target := managementAPI + "config/versions/" + strconv.FormatInt(revision, 10)
+	_, err = apiRequest(ctx, target, token, http.MethodGet, nil, &draft, 4<<20)
+	return draft.Profile, err
+}
+
 type codecReport struct {
 	Schema     int                          `json:"schema_version"`
 	Instances  []system.TranscodingInstance `json:"instances"`
-	Configured *[]string                    `json:"configured"`
+	Configured map[string]codecProfile      `json:"configured"`
+	Revision   int64                        `json:"revision_id,omitempty"`
 	Available  *[]string                    `json:"available"`
 	Negotiated *[]string                    `json:"negotiated"`
 }
 
 func codecCommand(ctx context.Context, args []string, out, errOut io.Writer, asJSON bool) int {
-	return command(ctx, "media codecs", "(inventário local de engines RC.2)", args, out, errOut, asJSON, func(*flag.FlagSet) action {
+	return command(ctx, "media codecs", "[--revision ID --token-file ARQUIVO] (inventário local e perfis com config:read)", args, out, errOut, asJSON, func(flags *flag.FlagSet) action {
+		revision := flags.Int64("revision", 0, "consultar codecs configurados na revisão")
+		tokenPath := flags.String("token-file", os.Getenv("LUMINOR_TOKEN_FILE"), "arquivo do token administrativo")
 		return func(ctx context.Context, out io.Writer, asJSON bool) error {
 			probe, stop := context.WithTimeout(ctx, 2*time.Second)
 			defer stop()
+			if *revision < 0 {
+				return usageError("--revision exige ID positivo")
+			}
 			instances := readTranscoding(probe)
+			report := codecReport{Schema: schemaVersion, Instances: instances.Instances, Revision: *revision}
+			var configErr error
+			if *revision > 0 {
+				profile, err := readProfile[struct {
+					Media map[string]codecProfile `json:"media_profiles"`
+				}](ctx, *tokenPath, *revision)
+				configErr = err
+				if err == nil {
+					report.Configured = profile.Media
+					if report.Configured == nil {
+						report.Configured = map[string]codecProfile{}
+					}
+				}
+			}
 			if asJSON {
-				if err := emit(out, codecReport{Schema: schemaVersion, Instances: instances.Instances}); err != nil {
+				if err := emit(out, report); err != nil {
 					return err
 				}
 			} else {
 				for _, item := range instances.Instances {
 					fmt.Fprintf(out, "%s · %s · versão %q · biblioteca %q · verificada %t\n", item.Engine, item.Status, item.Version, item.LibraryPath, item.StartupVerified)
 				}
-				fmt.Fprintln(out, "Codecs configurados, disponíveis e negociados: Unknown")
+				if report.Configured == nil {
+					fmt.Fprintln(out, "Codecs configurados: Unknown")
+				} else {
+					fmt.Fprintf(out, "Perfis configurados · revisão %d\n", *revision)
+					if err := emit(out, report.Configured); err != nil {
+						return err
+					}
+				}
+				fmt.Fprintln(out, "Capacidades em runtime e codecs negociados: Unknown")
+			}
+			if configErr != nil {
+				return configErr
 			}
 			for _, item := range instances.Instances {
 				if item.Status == "status_unavailable" {

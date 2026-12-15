@@ -15,6 +15,7 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"sync"
 	"text/tabwriter"
 	"time"
 
@@ -117,7 +118,7 @@ func identifyHost() hostIdentity {
 	}
 	if data, err := readLocal("/proc/uptime", 256); err == nil {
 		value, _, _ := strings.Cut(string(data), " ")
-		if seconds, err := strconv.ParseFloat(value, 64); err == nil && seconds >= 0 && seconds < 1e12 {
+		if seconds, err := strconv.ParseFloat(value, 64); err == nil && seconds >= 0 && seconds < 9e9 {
 			host.Uptime = &seconds
 		}
 	}
@@ -166,14 +167,17 @@ func observedComponent(snapshot *system.HealthSnapshot, unit string) (system.Hea
 }
 
 type sipStatusDetail struct {
+	Listeners  []listener        `json:"conventional_listeners"`
 	Statistics sipmetrics.Sample `json:"statistics"`
 }
 type mediaStatusDetail struct {
-	Statistics *media.Statistics `json:"statistics"`
+	Instances  []system.TranscodingInstance `json:"transcoding_instances"`
+	Statistics *media.Statistics            `json:"statistics"`
 }
 type statusReport struct {
-	SIP   *sipStatusDetail   `json:"sip,omitempty"`
-	Media *mediaStatusDetail `json:"media,omitempty"`
+	Services []checkResult      `json:"services,omitempty"`
+	SIP      *sipStatusDetail   `json:"sip,omitempty"`
+	Media    *mediaStatusDetail `json:"media,omitempty"`
 	system.Report
 	Host   hostIdentity           `json:"host"`
 	Health *system.HealthSnapshot `json:"health_intelligence"`
@@ -201,12 +205,20 @@ type doctorReport struct {
 type observation func(context.Context) (string, any, string)
 
 func (report *doctorReport) check(ctx context.Context, id, component, category, resolution string, observe observation) {
+	report.record(measure(ctx, id, component, category, resolution, observe))
+}
+
+func (report *doctorReport) record(check checkResult) {
+	report.Checks = append(report.Checks, check)
+	report.Summary[check.Result]++
+}
+
+func measure(ctx context.Context, id, component, category, resolution string, observe observation) checkResult {
 	start := time.Now()
 	probe, cancel := context.WithTimeout(ctx, 600*time.Millisecond)
 	defer cancel()
 	state, evidence, reason := observe(probe)
-	report.Checks = append(report.Checks, checkResult{id, component, category, state, evidence, start.UTC(), time.Since(start).Milliseconds(), reason, resolution})
-	report.Summary[state]++
+	return checkResult{id, component, category, state, evidence, start.UTC(), time.Since(start).Milliseconds(), reason, resolution}
 }
 
 func unitObservation(ctx context.Context, target service) (string, any, string) {
@@ -240,12 +252,27 @@ func unitObservation(ctx context.Context, target service) (string, any, string) 
 	}
 }
 
+func inspectServices(ctx context.Context, targets []service) []checkResult {
+	results := make([]checkResult, len(targets))
+	var group sync.WaitGroup
+	workers := make(chan struct{}, 3)
+	for i, target := range targets {
+		group.Go(func() {
+			workers <- struct{}{}
+			defer func() { <-workers }()
+			results[i] = measure(ctx, target.unit, target.name, "unidade", "Consultar a unidade local e o journal autorizado.", func(ctx context.Context) (string, any, string) {
+				return unitObservation(ctx, target)
+			})
+		})
+	}
+	group.Wait()
+	return results
+}
+
 func collectDoctor(ctx context.Context) doctorReport {
 	report := doctorReport{Schema: schemaVersion, Host: identifyHost(), Summary: map[string]int{"PASS": 0, "WARN": 0, "FAIL": 0, "UNKNOWN": 0, "SKIPPED": 0}}
-	for _, service := range services {
-		report.check(ctx, service.unit, service.name, "processo", "Consultar a unidade local e o journal autorizado.", func(ctx context.Context) (string, any, string) {
-			return unitObservation(ctx, service)
-		})
+	for _, result := range inspectServices(ctx, services) {
+		report.record(result)
 	}
 	report.check(ctx, "kernel", "Linux", "sistema", "", func(context.Context) (string, any, string) {
 		kernel, kErr := readLocal("/proc/sys/kernel/osrelease", 256)
@@ -260,7 +287,23 @@ func collectDoctor(ctx context.Context) doctorReport {
 		if err != nil {
 			return "UNKNOWN", nil, "Medição de memória indisponível"
 		}
-		return "PASS", stats.Memory, "Memória medida pelo kernel"
+		evidence := map[string]any{"memory": stats.Memory, "swap_total_kib": nil, "swap_free_kib": nil}
+		if data, err := readLocal("/proc/meminfo", 16<<10); err == nil {
+			for line := range strings.SplitSeq(string(data), "\n") {
+				parts := strings.Fields(line)
+				if len(parts) == 3 && parts[2] == "kB" {
+					if n, err := strconv.ParseUint(parts[1], 10, 64); err == nil {
+						switch parts[0] {
+						case "SwapTotal:":
+							evidence["swap_total_kib"] = n
+						case "SwapFree:":
+							evidence["swap_free_kib"] = n
+						}
+					}
+				}
+			}
+		}
+		return "PASS", evidence, "Memória medida pelo kernel"
 	})
 	for _, disk := range []struct{ id, option string }{{"disk", "-Pk"}, {"inodes", "-Pi"}} {
 		report.check(ctx, disk.id, "Linux", "sistema", "Verificar utilização do volume do sistema.", func(ctx context.Context) (string, any, string) {
@@ -279,13 +322,44 @@ func collectDoctor(ctx context.Context) doctorReport {
 			return "PASS", used, "Percentual de uso observado"
 		})
 	}
+	var snapshot *system.HealthSnapshot
 	report.check(ctx, "health-intelligence", "Node Agent", "funcional", "Verificar a coleta de saúde e a permissão existente sobre o socket.", func(ctx context.Context) (string, any, string) {
-		snapshot, err := cachedHealth(ctx)
+		var err error
+		snapshot, err = cachedHealth(ctx)
 		if err != nil || snapshot.Stale || snapshot.ObservedAt.IsZero() {
 			return "UNKNOWN", nil, "Amostra ausente, inacessível ou desatualizada"
 		}
 		return "PASS", snapshot.ObservedAt, "Amostra de saúde disponível"
 	})
+	for _, target := range services {
+		item, observed := observedComponent(snapshot, target.unit)
+		if !observed {
+			continue
+		}
+		report.check(ctx, target.unit+"/functional", target.name, "funcional", "Consultar a última amostra funcional e as evidências da engine.", func(context.Context) (string, any, string) {
+			result := "UNKNOWN"
+			switch item.Assessment.State {
+			case "healthy":
+				result = "PASS"
+			case "degraded":
+				result = "WARN"
+			case "unavailable":
+				result = "FAIL"
+			default:
+				switch item.Functional {
+				case system.HealthHealthy:
+					result = "PASS"
+				case system.HealthUnavailable:
+					result = "FAIL"
+				}
+			}
+			if target.optional && item.Process == "stopped" {
+				result = "SKIPPED"
+			}
+			evidence := map[string]any{"functional": item.Functional, "assessment": item.Assessment, "sample_time": item.ObservedAt}
+			return result, evidence, "Avaliação existente do Health Intelligence"
+		})
+	}
 	diagnoseOperations(ctx, &report)
 	return report
 }

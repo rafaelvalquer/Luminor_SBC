@@ -12,6 +12,7 @@ import (
 	"net"
 	"net/netip"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -175,11 +176,18 @@ func checkCertificate(path string, now time.Time) (*certificatePeriod, error) {
 	if err != nil {
 		return nil, err
 	}
-	if file := inspectFile(absolute, false); file.State != "mode_observed" {
+	file, err := openProtected(absolute)
+	if err != nil {
+		return nil, errors.New("certificado público indisponível")
+	}
+	defer file.Close()
+	info, err := file.Stat()
+	if err != nil || !info.Mode().IsRegular() || info.Mode().Perm()&0022 != 0 {
 		return nil, errors.New("certificado público inacessível ou modo inesperado")
 	}
-	data, err := readLocal(absolute, 64<<10)
-	if err != nil {
+	const limit = 64 << 10
+	data, err := io.ReadAll(io.LimitReader(file, limit+1))
+	if err != nil || len(data) > limit {
 		return nil, errors.New("certificado público indisponível")
 	}
 	block, _ := pem.Decode(data)
@@ -248,7 +256,7 @@ func securityStatus(ctx context.Context, certificate string) (securityReport, er
 	for _, file := range report.Files {
 		problem = problem || file.State == "broad_permissions" || file.State == "non_regular"
 	}
-	if problem || listenErr != nil || report.Firewall == "unknown" {
+	if problem || listenErr != nil || report.InternalBindings == "unknown" || report.Firewall == "unknown" {
 		return report, errors.New("verificações de segurança incompletas ou com alertas")
 	}
 	return report, nil
@@ -257,9 +265,20 @@ func securityStatus(ctx context.Context, certificate string) (securityReport, er
 func diagnoseOperations(ctx context.Context, report *doctorReport) {
 	report.check(ctx, "rtpengine-ng", "RTPengine", "funcional", "Verificar o socket NG no namespace do RTPengine.", func(ctx context.Context) (string, any, string) {
 		if err := media.Ping(ctx); err != nil {
-			return "FAIL", nil, "Ping NG local sem pong verificável"
+			return "UNKNOWN", nil, "Ping NG local sem pong verificável; conferir namespace e amostra funcional"
 		}
 		return "PASS", "pong", "Resposta ao ping NG"
+	})
+	report.check(ctx, "postgresql-ready", "PostgreSQL", "funcional", "Verificar o cluster, o socket e o estado do PostgreSQL.", func(ctx context.Context) (string, any, string) {
+		_, err := localCommand(ctx, 4096, "/usr/bin/pg_isready", "-q", "-h", "/var/run/postgresql", "-p", "5432", "-t", "1")
+		if err == nil {
+			return "PASS", "accepting_connections", "PostgreSQL aceita conexões no socket convencional"
+		}
+		var exit *exec.ExitError
+		if errors.As(err, &exit) && exit.ExitCode() == 1 {
+			return "FAIL", "rejecting_connections", "PostgreSQL rejeita conexões no socket convencional"
+		}
+		return "UNKNOWN", nil, "Prontidão do PostgreSQL não confirmada no socket convencional"
 	})
 	report.check(ctx, "interfaces", "Linux", "rede", "Verificar o namespace e as interfaces.", func(context.Context) (string, any, string) {
 		inventory, err := network.CollectInterfaces()
@@ -287,6 +306,21 @@ func diagnoseOperations(ctx context.Context, report *doctorReport) {
 			return "WARN", 0, "Nenhum nameserver explícito"
 		}
 		return "PASS", len(addresses), "Nameservers configurados no resolvedor local"
+	})
+	report.check(ctx, "compiler", "Compilador", "configuração", "Verificar os componentes instalados pelo pacote de configuração.", func(context.Context) (string, any, string) {
+		path := "/opt/luminor/sbc/lib/opensips/compile-trunks.py"
+		python, pyErr := os.Stat("/usr/bin/python3")
+		compiler, compileErr := os.Stat(path)
+		if pyErr != nil || compileErr != nil || !compiler.Mode().IsRegular() || python.Mode().Perm()&0111 == 0 {
+			return "UNKNOWN", nil, "Compilador ou Python indisponível no caminho do pacote"
+		}
+		return "PASS", "regular_file", "Compilador instalado e interpretador acessível"
+	})
+	report.check(ctx, "kernel-rtpengine", "RTPengine", "mídia", "Correlacionar módulo, regras do kernel e fluxos da engine.", func(context.Context) (string, any, string) {
+		if dir, err := os.Stat("/sys/module/xt_RTPENGINE"); err == nil && dir.IsDir() {
+			return "PASS", "module_present", "Módulo observado; encaminhamento por fluxo não verificado"
+		}
+		return "UNKNOWN", nil, "Fast Path não confirmado"
 	})
 	for _, file := range configFiles()[:2] {
 		report.check(ctx, filepath.Base(file.Path), "Configuração", "configuração", "Verificar caminho, proprietário e modo da configuração ativa.", func(context.Context) (string, any, string) {

@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"slices"
 	"strings"
 	"syscall"
 	"time"
@@ -139,15 +140,24 @@ func showStatus(ctx context.Context, out, errOut io.Writer, asJSON, health bool,
 	report, ok := system.Inspect(ctx, health, units...)
 	probe, stop := context.WithTimeout(ctx, 300*time.Millisecond)
 	snapshot, _ := cachedHealth(probe)
+	stop()
 	view := statusReport{Report: report, Host: identifyHost(), Health: snapshot}
 	if len(units) == 1 {
 		if units[0] == system.SignalingUnit {
-			view.SIP = &sipStatusDetail{Statistics: signalStatistics(ctx)}
+			listeners, _ := observeListeners(ctx)
+			if listeners != nil {
+				listeners = slices.DeleteFunc(listeners, func(item listener) bool { return item.Port != 5060 && item.Port != 5061 })
+			}
+			view.SIP = &sipStatusDetail{Statistics: signalStatistics(ctx), Listeners: listeners}
 		} else {
-			view.Media = &mediaStatusDetail{Statistics: mediaStatistics(ctx)}
+			limit, cancel := context.WithTimeout(ctx, 1200*time.Millisecond)
+			instances := readTranscoding(limit)
+			cancel()
+			view.Media = &mediaStatusDetail{Statistics: mediaStatistics(ctx), Instances: instances.Instances}
 		}
+	} else {
+		view.Services = inspectServices(ctx, services[2:])
 	}
-	stop()
 	if asJSON {
 		if err := writeJSON(out, view); err != nil {
 			fmt.Fprintln(errOut, err)
@@ -171,6 +181,25 @@ func showStatus(ctx context.Context, out, errOut io.Writer, asJSON, health bool,
 	if !asJSON && view.Media != nil && view.Media.Statistics != nil {
 		stats := view.Media.Statistics
 		fmt.Fprintf(out, "Sessões reportadas pelo NG: %d · erros de relay: %d\n", stats.Sessions, stats.RelayErrors)
+	}
+	if !asJSON {
+		fmt.Fprintf(out, "Luminor SBC %q · node %q\n", view.Host.Version, view.Host.Node)
+		if view.Host.Uptime != nil {
+			fmt.Fprintf(out, "Uptime: %.0f s\n", *view.Host.Uptime)
+		}
+		for _, item := range view.Services {
+			fmt.Fprintf(out, "%s: %s · %s\n", item.Component, item.Result, item.Reason)
+		}
+		if view.SIP != nil {
+			for _, item := range view.SIP.Listeners {
+				fmt.Fprintf(out, "%s listener %q:%d\n", item.Transport, item.Address, item.Port)
+			}
+		}
+		if view.Media != nil {
+			for _, item := range view.Media.Instances {
+				fmt.Fprintf(out, "%q: %q\n", item.Engine, item.Status)
+			}
+		}
 	}
 	if len(units) > 1 && !asJSON {
 		renderObservedHealth(out, snapshot)

@@ -1,17 +1,18 @@
 # Status da frente CLI
 
-L0 em `23607c93`. Worktree e branch exclusivas criadas com checkout principal limpo. Em Go 1.26.12 linux/amd64, `go test ./apps/luminorctl/...` compilou a CLI sem testes e `go test ./...` passou no contêiner local. Não foi configurado DSN de integração. Próxima etapa L1.
+Classificação A, engenharia convencional, com controles B para autenticação, processos, coleta, armazenamento e exposição em login. O checkout exclusivo partiu da revisão `23607c93ea07e87cc304cb52302a78a7d91e04ad`.
 
-Escopo A, engenharia convencional, com controles B para sessões, coleta, permissões e artefatos.
+| Etapa | Commit | Evidência |
+| --- | --- | --- |
+| L0 | `38c3a9a` | Inventário da seção 35 e regressão da baseline no contêiner |
+| L1 | `92ef168` | Ajuda, cancelamento e cliente HTTP limitado |
+| L2 | `d167371` | Doctor e Health Intelligence |
+| L3 | `805fbcf` | SIP, mídia e simulação sobre os contratos da API |
+| L4 | `9b9a4b1` | Configuração ativa, rede e política defensiva |
+| L5 | `4ceddc3` | Journal por metadados e bundle com verificação de armazenamento |
+| L6 | `8e44135` | Banner, testes CLI e detector de corridas |
+| L7 | Commit do candidato | Revisão independente, arquivo Linux amd64 e checksum, validações Debian e plano de integração |
 
-- L1. Prepara ajuda, cancelamento e cliente administrativo limitado. Testes e vet da CLI passaram em Linux amd64 com Go 1.26.12.
+O candidato Linux amd64 e seus SHA-256 estão em [artifacts](artifacts). O build e o smoke Debian foram verificados localmente. A integração em loopback verificou API, Node Agent, PostgreSQL, RBAC, simulador e fila persistida. O terminal foi verificado em pseudo-TTY, OpenSSH, SCP, SFTP e rsync. Os comandos de configuração reutilizam a API e sua fila. As novas superfícies incluem Doctor, inventário e simulação, rede, segurança, eventos de journal, pacote de suporte e welcome interativo. Os controles de armazenamento e autenticação passaram por revisão independente, com correções no ciclo de gravação do pacote, no certificado e na validação de resposta administrativa.
 
-- L2. Adiciona Doctor local e estado observado de saúde. Testes e vet da CLI passaram em Linux amd64 com Go 1.26.12.
-
-- L3. Integra consultas SIP, mídia e simulação por revisão. Testes e vet da CLI passaram em Linux amd64 com Go 1.26.12.
-
-- L4. Consolida revisão ativa e verificações defensivas de rede. Testes e vet da CLI passaram em Linux amd64 com Go 1.26.12.
-
-- L5. Entrega journal por metadados e pacote de suporte protegido. Testes e vet da CLI passaram em Linux amd64 com Go 1.26.12.
-
-- L6. Entrega welcome de terminal e regressões determinísticas. Testes e vet da CLI passaram em Linux amd64 com Go 1.26.12.
+O escopo da branch inclui somente a CLI e esta documentação exclusiva, com o binário e o hash do candidato. A atualização de referências confirmou o avanço de `origin/main` e da branch de desenvolvimento para `678c8bce`, sem sobreposição de arquivos. Homologação permanece pendente para ensaio com SBC integrado e unidades systemd, executor e rollback reais, RC.2, clientes gráficos, console virtual e desempenho com tráfego. O próximo passo depende de uma bancada Debian dedicada e da decisão de integração do responsável.

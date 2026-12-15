@@ -119,7 +119,9 @@ type bundleCheck struct {
 }
 
 func collectBundle(ctx context.Context, journalEnabled bool) (map[string]any, bundleManifest) {
-	report := collectDoctor(ctx)
+	probe, stop := context.WithTimeout(ctx, 3*time.Second)
+	report := collectDoctor(probe)
+	stop()
 	checks := make([]bundleCheck, 0, len(report.Checks))
 	manifest := bundleManifest{
 		Schema: schemaVersion, Created: time.Now().UTC(), Policy: "luminor-support-allowlist-v1",
@@ -240,14 +242,15 @@ func saveBundle(ctx context.Context, parent string, data []byte) (string, error)
 		return "", err
 	}
 	archive := filepath.Join(dir, "luminor-support.tar.gz")
+	partial := filepath.Join(dir, "luminor-support.part")
 	success := false
 	defer func() {
 		if !success {
-			_ = root.Remove(archive)
+			_ = root.Remove(partial)
 			_ = root.Remove(dir)
 		}
 	}()
-	file, err := root.OpenFile(archive, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
+	file, err := root.OpenFile(partial, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
 	if err != nil {
 		return "", err
 	}
@@ -256,6 +259,9 @@ func saveBundle(ctx context.Context, parent string, data []byte) (string, error)
 		writeErr = file.Sync()
 	}
 	if err := errors.Join(writeErr, file.Close(), ctx.Err()); err != nil {
+		return "", err
+	}
+	if err := root.Rename(partial, archive); err != nil {
 		return "", err
 	}
 	success = true
