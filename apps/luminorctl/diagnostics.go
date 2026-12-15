@@ -385,8 +385,16 @@ func showDoctor(ctx context.Context, out io.Writer, asJSON bool, tokenFile, medi
 		})
 	}
 	if tokenFile != "" {
-		report.check(ctx, "opensips-config-integrity", "OpenSIPS", "configuração", "Consultar config deployment --current e conferir o arquivo ativo com o artefato da revisão.", func(ctx context.Context) (string, any, string) {
-			return probeActiveConfig(ctx, tokenFile)
+		var verifiedConfig []byte
+		integrity := measure(ctx, "opensips-config-integrity", "OpenSIPS", "configuração", "Consultar config deployment --current e conferir o arquivo ativo com o artefato da revisão.", func(ctx context.Context) (string, any, string) {
+			return probeActiveConfig(ctx, tokenFile, func(artifact []byte) { verifiedConfig = artifact })
+		})
+		report.record(integrity)
+		report.check(ctx, "opensips-config-tls-certificates", "OpenSIPS", "configuração", "Conferir a revisão aplicada e os períodos dos certificados públicos declarados.", func(ctx context.Context) (string, any, string) {
+			if integrity.Result == "SKIPPED" {
+				return "SKIPPED", nil, "Nenhuma revisão aplicada registrada"
+			}
+			return assessConfiguredCertificates(ctx, verifiedConfig, time.Now())
 		})
 	}
 	if asJSON {

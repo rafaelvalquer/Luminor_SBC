@@ -40,7 +40,8 @@ func TestAssessActiveOpenSIPSConfig(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			var paths []string
 			responses := []string{tc.first, tc.revision, tc.last}
-			state, _, _ := assessActiveConfig(path, func(path string, into any) error {
+			var trusted []byte
+			state, _, _ := assessActiveConfig(path, func(artifact []byte) { trusted = artifact }, func(path string, into any) error {
 				index := len(paths)
 				paths = append(paths, path)
 				if index >= len(responses) || responses[index] == "" {
@@ -48,6 +49,9 @@ func TestAssessActiveOpenSIPSConfig(t *testing.T) {
 				}
 				return json.Unmarshal([]byte(responses[index]), into)
 			})
+			if (state == "PASS") != (string(trusted) == "abc") {
+				t.Fatalf("diagnosis=%s, verified artifact=%t", state, len(trusted) != 0)
+			}
 			if state != tc.want || !slices.Equal(paths, tc.paths) {
 				t.Fatalf("diagnosis=%s, requests=%v", state, paths)
 			}
@@ -55,13 +59,13 @@ func TestAssessActiveOpenSIPSConfig(t *testing.T) {
 	}
 }
 
-func TestHashActiveConfigRejectsUnsafeFiles(t *testing.T) {
+func TestReadActiveConfigRejectsUnsafeFiles(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "opensips.cfg")
 	if err := os.WriteFile(path, make([]byte, configuration.MaxArtifactBytes+4097), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := hashActiveConfig(path); err == nil {
+	if _, err := readActiveConfig(path); err == nil {
 		t.Fatal("oversized artifact accepted")
 	}
 	if err := os.WriteFile(path, []byte("conf"), 0600); err != nil {
@@ -71,7 +75,7 @@ func TestHashActiveConfigRejectsUnsafeFiles(t *testing.T) {
 	if err := os.Symlink(path, link); err != nil {
 		t.Skipf("symlinks unavailable: %v", err)
 	}
-	if _, err := hashActiveConfig(link); err == nil {
+	if _, err := readActiveConfig(link); err == nil {
 		t.Fatal("symbolic link accepted")
 	}
 }

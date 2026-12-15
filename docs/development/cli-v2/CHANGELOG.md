@@ -20,3 +20,4 @@
 - Network check compara sockets de uma revisão autorizada. Doctor inclui rotas e contadores de interface.
 - Network check e Doctor leem endereços anunciados declarados no arquivo RTPengine com `--media-config`.
 - Doctor com `--postgres-database` verifica uma consulta SQL local em sessão somente leitura.
+- Doctor com `--token-file` mostra a validade dos certificados TLS de servidor declarados na revisão OpenSIPS conferida.

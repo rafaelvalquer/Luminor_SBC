@@ -87,6 +87,8 @@ python3 - "$ctl" "$work" "$bin" "$mode" <<'PY'
 import hashlib
 import json
 import os
+import socket
+import ssl
 from pathlib import Path
 import subprocess
 import sys
@@ -185,18 +187,22 @@ assert unauthorized["postgresql-ready"]["result"] == "PASS"
 assert unauthorized["postgresql-query"]["result"] == "FAIL"
 print("PASS 10.2: consulta PostgreSQL local via peer, com prontidão preservada sem autorização", flush=True)
 
-def doctor_integrity(token_path=None):
+def doctor_integrity(token_path=None, check_id="opensips-config-integrity"):
     args = [ctl, "--json", "doctor"]
     if token_path is not None:
         args += ["--token-file", token_path]
     run = subprocess.run(args, text=True, capture_output=True, timeout=10)
     assert run.returncode in (0, 1), (run.returncode, run.stderr)
     checks = {check["id"]: check for check in json.loads(run.stdout)["checks"]}
-    return checks.get("opensips-config-integrity")
+    return checks.get(check_id)
 
 active_file = Path("/etc/luminor/sbc/opensips.cfg")
+tls_check = "opensips-config-tls-certificates"
 if mode == "--executor":
     assert doctor_integrity() is None
+    assert doctor_integrity(check_id=tls_check) is None
+    assert doctor_integrity(operator_token, tls_check)["result"] == "SKIPPED"
+    assert doctor_integrity(str(invalid), tls_check)["result"] == "UNKNOWN"
     assert doctor_integrity(operator_token)["result"] == "SKIPPED"
     refused = doctor_integrity(str(invalid))
     assert refused["result"] == "UNKNOWN" and refused["evidence"] is None
@@ -273,7 +279,62 @@ if mode == "--executor":
         active_file.write_bytes(verified)
     assert doctor_integrity(operator_token)["result"] == "PASS"
     print("PASS 10.5: Doctor conferiu revisão aplicada, recusou sessão inválida e detectou divergência no arquivo ativo")
+    assert doctor_integrity(operator_token, tls_check)["result"] == "SKIPPED"
     print("PASS 22–26: perfil inconsistente recusado, reinício sem confirmação recusado pelo executor, duas publicações e rollback validados por hash")
+if mode == "--executor" and Path("/etc/luminor-cli-vm-tls").is_file():
+    def openssl(*args):
+        subprocess.run(["openssl", *args], cwd=work, check=True,
+                       stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, timeout=5)
+
+    openssl("req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:P-256",
+            "-nodes", "-keyout", "root-key.pem", "-out", "root.pem", "-days", "2",
+            "-subj", "/CN=Luminor CLI Lab CA", "-addext", "basicConstraints=critical,CA:TRUE")
+    for peer in ("listener", "client"):
+        openssl("req", "-new", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:P-256",
+                "-nodes", "-keyout", peer + "-key.pem", "-out", peer + ".csr",
+                "-subj", "/CN=" + peer + ".cli.test")
+        extensions = "subjectAltName=DNS:" + peer + ".cli.test\n"
+        (work / "extensions").write_text(extensions)
+        openssl("x509", "-req", "-in", peer + ".csr", "-CA", "root.pem", "-CAkey", "root-key.pem",
+                "-CAcreateserial", "-out", peer + ".pem", "-days", "1", "-extfile", "extensions")
+    tls_profile = json.loads(json.dumps(profile))
+    for trunk in tls_profile["trunks"]:
+        trunk.update(transport="tls", port=5061)
+    tls_profile["tls"] = {
+        "certificate": str(work / "listener.pem"),
+        "private_key": str(work / "listener-key.pem"),
+        "ingress_ca": str(work / "root.pem"),
+        "egress_ca": str(work / "root.pem"),
+    }
+    tls_revision = str(post("config/drafts", {"description": "prova TLS da CLI", "profile": tls_profile}, admin)["id"])
+    assert cli("config", "validate", admin_token, tls_revision)["result"] == "approved"
+    tls_deploy = cli("config", "apply", admin_token, "--expected-active", str(restored["id"]), "--restart", tls_revision)
+    execute_deployment(0)
+    verify_active(tls_deploy, tls_revision)
+
+    report = doctor_integrity(operator_token, tls_check)
+    assert report["result"] == "PASS", report
+    server, = report["evidence"]
+    assert server["domain"] == "p1_ingress" and server["period"]["state"] == "within_period"
+    assert str(work) not in json.dumps(report) and "PRIVATE KEY" not in json.dumps(report)
+
+    public = work / "listener.pem"
+    trusted = ssl.create_default_context(cafile=str(work / "root.pem"))
+    trusted.load_cert_chain(work / "client.pem", work / "client-key.pem")
+    with socket.create_connection(("192.168.56.20", 5061), timeout=3) as sock:
+        with trusted.wrap_socket(sock, server_hostname="listener.cli.test") as conn:
+            assert conn.getpeercert(binary_form=True) == ssl.PEM_cert_to_DER_cert(public.read_text())
+
+    saved = work / "saved.pem"
+    public.rename(saved)
+    try:
+        public.symlink_to(saved)
+        assert doctor_integrity(operator_token, tls_check)["result"] == "UNKNOWN"
+    finally:
+        public.unlink(missing_ok=True)
+        saved.rename(public)
+    assert doctor_integrity(operator_token, tls_check)["result"] == "PASS"
+    print("PASS 10.5 TLS: revisão aplicada, datas do PEM e certificado servido coincidiram na prova mTLS", flush=True)
 post("auth/logout", {}, admin)
 cli("config", "versions", admin_token, expected=1, http_code=401)
 print("PASS API, Node Agent, PostgreSQL, compilador OpenSIPS, autenticação, RBAC, trunks, simulação e fila")

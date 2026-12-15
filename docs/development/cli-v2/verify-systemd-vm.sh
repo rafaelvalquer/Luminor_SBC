@@ -339,9 +339,14 @@ printf 'luminor-cli-v2\n' >"$root/etc/luminor-cli-vm-fixture"
 install -D -m 0755 "$docs/artifacts/luminorctl-linux-amd64" "$root/opt/luminor/sbc/bin/luminorctl"
 install -D -m 0755 "$docs/verify-systemd-vm.sh" "$root/opt/luminor-cli-vm/verify-systemd-vm.sh"
 install -m 0755 "$docs/verify-vm-call.sh" "$root/opt/luminor-cli-vm/"
-for feature in "${4-}" "${5-}" "${6-}"; do
+for feature in "${4-}" "${5-}" "${6-}" "${7-}"; do
     case "$feature" in
         --kernel) touch "$root/opt/luminor-cli-vm/verify-kernel" ;;
+        --tls)
+            [ -n "${3-}" ]
+            dpkg-query -W opensips-tls-module opensips-tls-openssl-module opensips-tlsmgm-module
+            touch "$root/etc/luminor-cli-vm-tls"
+            ;;
         --nat)
             install -m 0755 "$docs/verify-vm-media-nat.sh" "$root/opt/luminor-cli-vm/"
             install -m 0644 "$docs/verify-vm-media-nat.py" "$root/opt/luminor-cli-vm/"
@@ -357,7 +362,7 @@ for feature in "${4-}" "${5-}" "${6-}"; do
         *) echo 'Opção da VM inválida' >&2; exit 2 ;;
     esac
 done
-[ "$#" -le 6 ]
+[ "$#" -le 7 ]
 install -m 0644 "$repo/lab/rtpengine_ng.py" "$root/opt/luminor-cli-vm/"
 install -d -m 0755 "$root/opt/luminor-cli-vm/sip" "$root/etc/luminor/sbc"
 install -m 0644 "$repo/engines/opensips/templates/p0.cfg" "$repo/lab/sipp/p0-uac.xml" "$repo/lab/sipp/p0-uas.xml" \
@@ -399,7 +404,7 @@ Type=oneshot
 ExecStart=/bin/sh -c '/opt/luminor-cli-vm/verify-systemd-vm.sh guest; result=$?; echo CLI_VM_RESULT=$result; systemctl --no-block poweroff'
 StandardOutput=journal+console
 StandardError=journal+console
-TimeoutStartSec=240
+TimeoutStartSec=300
 [Install]
 WantedBy=multi-user.target
 UNIT
@@ -410,7 +415,7 @@ initrd=/boot/initrd.img-${kernel##*/vmlinuz-}
 test -s "$kernel" && test -s "$initrd"
 truncate -s 4G "$work/root.ext4"
 mke2fs -q -F -t ext4 -d "$root" "$work/root.ext4"
-timeout 300 qemu-system-x86_64 -machine accel=tcg -cpu max -smp 2 -m 1536 -nic none \
+timeout 360 qemu-system-x86_64 -machine accel=tcg -cpu max -smp 2 -m 1536 -nic none \
     -display none -serial stdio -monitor none -no-reboot -kernel "$kernel" -initrd "$initrd" \
     -drive "file=$work/root.ext4,format=raw,if=virtio" \
     -append "root=/dev/vda rw console=ttyS0 noresume quiet systemd.log_level=warning" >"$work/serial.log" 2>&1 || {

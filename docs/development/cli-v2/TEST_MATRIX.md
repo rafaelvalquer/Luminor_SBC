@@ -149,3 +149,11 @@ O candidato Linux amd64 Go 1.26.12 tem SHA-256 `1843aca6dcdda6c7c996a5fee59347e4
 A revisão independente confirmou a lista de caracteres, a consulta fixa, o prazo e o tratamento de diagnósticos. Ela levou ao uso de flags explícitas de host e porta no wrapper Debian e a uma cópia executável exclusiva da fixture para testar a identidade sem acesso. Passaram a suíte Go, vet, detector de corridas para CLI, mídia e sistema, auditoria de binário com `govulncheck@v1.10.0` e os ensaios em OpenSSH, SCP legado, SFTP, rsync e PuTTY gráfico para Linux.
 
 A execução integrada com `--kernel --g729 --nat` terminou com `CLI_VM_RESULT=0`. Também passaram os ensaios de áudio PCMA em userspace e kernel, transcodificação G.729, isolamento RC.2, NAT IPv4 e publicação com rollback por hash.
+
+## Certificados TLS da revisão no Doctor
+
+O candidato Linux amd64 Go 1.26.12 tem SHA-256 `06b457cb96871ca6bd8075f6d378c2bf0e7214383d0f3946f5fb28f6ad1abf1d`. No Debian 13.7 com OpenSIPS e os três módulos TLS oficiais 3.6.10-1, o [ensaio de contratos](verify-contracts.sh) validou e publicou pelo executor uma revisão TLS com CA efêmera, conferiu o hash ativo e consultou o Doctor usando uma sessão de operador. O check mostrou o período válido do domínio `p1_ingress`. Um cliente da fixture com certificado próprio verificou o servidor pela CA e confirmou igualdade exata entre o certificado recebido e o PEM indicado pela revisão. Ao substituir temporariamente o PEM por um link simbólico, o Doctor registrou `UNKNOWN`. Após restaurar o arquivo regular, voltou a `PASS`. A CLI preservou `SKIPPED` na ausência confirmada de revisão ou de TLS e `UNKNOWN` diante de sessão inválida.
+
+A revisão independente confirmou o contrato do compilador e o gate de autorização, hash e geração. Os testes Go cobriram datas anteriores e posteriores ao período, cancelamento e omissão do artefato quando a integridade falha. Passaram a suíte Go, vet, detector de corridas para CLI, mídia e sistema, auditoria de binário com `govulncheck@v1.10.0` e a regressão de terminal em OpenSSH, SCP legado, SFTP, rsync e PuTTY gráfico para Linux.
+
+A VM com `--kernel --g729 --nat --tls` encerrou com `CLI_VM_RESULT=0`. A prova externa à CLI comparou o PEM com o listener controlado da VM. A operação da CLI continua somente leitura sobre o artefato e os PEMs locais.

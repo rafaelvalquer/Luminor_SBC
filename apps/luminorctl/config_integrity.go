@@ -58,12 +58,12 @@ func observedConfigGeneration(state configuration.DeploymentState) (configGenera
 	return generation, generation.DeploymentID == 0 || generation.LatestID != 0
 }
 
-func probeActiveConfig(ctx context.Context, tokenFile string) (string, any, string) {
+func probeActiveConfig(ctx context.Context, tokenFile string, onVerified func([]byte)) (string, any, string) {
 	token, err := readAccessToken(tokenFile)
 	if err != nil {
 		return "UNKNOWN", nil, "Arquivo de sessão inseguro, inválido ou indisponível"
 	}
-	return assessActiveConfig(activeOpenSIPSConfig, func(path string, result any) error {
+	return assessActiveConfig(activeOpenSIPSConfig, onVerified, func(path string, result any) error {
 		status, err := configurationRequest(ctx, token, http.MethodGet, path, nil, result)
 		if err == nil && status != http.StatusOK {
 			err = errors.New("resposta administrativa inesperada")
@@ -86,7 +86,7 @@ func readConfigGeneration(get func(string, any) error) (configGeneration, bool) 
 	return observedConfigGeneration(state)
 }
 
-func assessActiveConfig(path string, get func(string, any) error) (string, any, string) {
+func assessActiveConfig(path string, onVerified func([]byte), get func(string, any) error) (string, any, string) {
 	generation, valid := readConfigGeneration(get)
 	if !valid {
 		return "UNKNOWN", nil, "Estado administrativo indisponível, inconsistente ou sem permissão config:read"
@@ -115,7 +115,7 @@ func assessActiveConfig(path string, get func(string, any) error) (string, any, 
 	if err != nil || len(expected) != sha256.Size {
 		return "UNKNOWN", generation, "Checksum administrativo inválido"
 	}
-	observed, err := hashActiveConfig(path)
+	artifact, err := readActiveConfig(path)
 	if err != nil {
 		return "UNKNOWN", generation, "Arquivo ativo inacessível, inseguro ou alterado durante a leitura"
 	}
@@ -127,13 +127,17 @@ func assessActiveConfig(path string, get func(string, any) error) (string, any, 
 	if current != generation {
 		return "UNKNOWN", generation, "Geração administrativa mudou durante a leitura"
 	}
-	if !bytes.Equal(observed, expected) {
+	observed := sha256.Sum256(artifact)
+	if !bytes.Equal(observed[:], expected) {
 		return "FAIL", generation, "Bytes do arquivo ativo divergem do artefato da revisão aplicada"
+	}
+	if onVerified != nil {
+		onVerified(artifact)
 	}
 	return "PASS", generation, "Arquivo ativo corresponde ao artefato da revisão aplicada"
 }
 
-func hashActiveConfig(path string) ([]byte, error) {
+func readActiveConfig(path string) ([]byte, error) {
 	f, err := openProtected(path)
 	if err != nil {
 		return nil, err
@@ -145,9 +149,8 @@ func hashActiveConfig(path string) ([]byte, error) {
 		before.Size() <= 0 || before.Size() > limit {
 		return nil, errors.New("arquivo ativo sem metadados válidos")
 	}
-	digest := sha256.New()
-	size, err := io.Copy(digest, io.LimitReader(f, limit+1))
-	if err != nil || size != before.Size() {
+	data, err := io.ReadAll(io.LimitReader(f, limit+1))
+	if err != nil || int64(len(data)) != before.Size() {
 		return nil, errors.New("leitura do arquivo ativo incompleta ou acima do limite")
 	}
 	after, err := os.Lstat(path)
@@ -155,5 +158,5 @@ func hashActiveConfig(path string) ([]byte, error) {
 		before.Mode() != after.Mode() || !before.ModTime().Equal(after.ModTime()) {
 		return nil, errors.New("arquivo ativo mudou durante a leitura")
 	}
-	return digest.Sum(nil), nil
+	return data, nil
 }
