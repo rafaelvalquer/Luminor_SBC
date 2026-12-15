@@ -1,18 +1,18 @@
 # Integração controlada e rollback
 
-Baseline `23607c93ea07e87cc304cb52302a78a7d91e04ad`. Comparação em 14/12/2026 com `origin/main` e `origin/feature/luminor-sbc-v0.1` em `678c8bce2b833f584f7d6ac390ab3dcd293d2fbf`. As branches avançaram em telemetria CDR e journal de roteamento sem sobreposição em `apps/luminorctl` ou neste diretório. Revalide os clientes perante as APIs após escolher o commit de integração.
+Baseline `23607c93ea07e87cc304cb52302a78a7d91e04ad`. A comparação em 15/12/2026 verificou `origin/main` e `origin/feature/luminor-sbc-v0.1` em `78e6dd617ac8a3a2562507a533c22741913a91e3`. A série da CLI foi aplicada em uma exportação temporária dessa revisão, reproduziu os mesmos bytes do candidato e passou pelos testes Go e pelo ensaio dos contratos reais com a API e o Node Agent daquela revisão. Revalide os clientes no ambiente de instalação após escolher o commit de integração.
 
 ## Candidato
 
 Use Go 1.26.12 e confira o arquivo [SHA256SUMS](artifacts/SHA256SUMS). Na raiz do monorepo, a compilação reproduzível usa:
 
 ```bash
-CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -buildvcs=false \
+CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -mod=readonly -trimpath -buildvcs=false \
   -ldflags '-s -w -X main.version=0.1.0-cli-v2' \
   -o luminorctl-linux-amd64 ./apps/luminorctl
 ```
 
-Para o instalador oficial, mantenha `/opt/luminor/sbc/bin/luminorctl`, escolha a versão da distribuição via linker e valide os arquivos da nova release com o manifesto do pacote. As dependências de execução das consultas locais incluem systemd, iproute2, coreutils e, conforme o comando, journalctl, pg_isready e nftables. Os módulos Go mantêm as versões fixadas no monorepo. Preserve a licença do repositório e os avisos de dependências no empacotamento escolhido.
+Para o instalador oficial, mantenha `/opt/luminor/sbc/bin/luminorctl`, escolha a versão da distribuição via linker e valide os arquivos da nova release com o manifesto do pacote. As dependências de execução das consultas locais incluem systemd, iproute2, coreutils e, conforme o comando, journalctl, pg_isready, psql e nftables. Os módulos Go mantêm as versões fixadas no monorepo. Preserve a licença do repositório e os avisos de dependências no empacotamento escolhido.
 
 ## Welcome
 
@@ -28,7 +28,7 @@ Para desativar a apresentação pós-login, defina `ENABLED=no` e retire o fragm
 
 Prepare uma imagem Docker Debian 13 amd64 de bancada com QEMU, kernel Debian e initramfs, e2fsprogs, systemd, OpenSIPS, RTPengine, PostgreSQL 17, iproute2, Python 3, SIPp, tcpdump, tshark e FFmpeg. O executor [verify-systemd-vm.sh](verify-systemd-vm.sh) copia os componentes de teste para um disco transitório, verifica o hash do candidato e exige QEMU, systemd, marcador do guest e somente loopback antes de executar operações. Use um checkout montado em modo somente leitura.
 
-Monte o diretório privado de artefatos RC.2 somente quando autorizado. Para incluir o ciclo administrativo, monte também um diretório com os executáveis Go existentes do mesmo commit de integração, `luminor-admin-bootstrap`, `luminor-management-api`, `luminor-node-agent` e `luminor-config-deploy`. A VM de teste roda com `-nic none`. O contêiner também roda com rede desativada:
+Monte o diretório privado de artefatos RC.2 somente quando autorizado. Para incluir o ciclo administrativo, monte também um diretório com os executáveis Go existentes do mesmo commit de integração, `luminor-admin-bootstrap`, `luminor-management-api`, `luminor-node-agent` e `luminor-config-deploy`. Para `--cdr`, adicione `luminor-cdr-spool`. Para `--ladder`, adicione `luminor-sip-trace-collector`. Para `--tls`, inclua na imagem os módulos tls, tls-openssl e tlsmgm da mesma versão do OpenSIPS. A VM de teste roda com `-nic none`. O contêiner também roda com rede desativada:
 
 ```bash
 docker run --rm --network none \

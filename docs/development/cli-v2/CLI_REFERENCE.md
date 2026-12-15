@@ -1,6 +1,6 @@
 # Referência do luminorctl
 
-Use `luminorctl --help` ou `luminorctl <comando> --help`. Coloque `--json` antes do comando e as opções de configuração antes do ID posicional. Em comandos autenticados use `--token-file ARQUIVO` ou `LUMINOR_TOKEN_FILE`. Use um arquivo regular de modo 0600, acessível ao usuário atual.
+Use `luminorctl --help` ou `luminorctl <comando> --help`. Coloque `--json` antes do comando e as opções de configuração antes do ID posicional. Use um arquivo regular de modo 0600, acessível ao usuário atual. Os comandos administrativos aceitam `--token-file ARQUIVO` ou `LUMINOR_TOKEN_FILE`. No Doctor, habilite os diagnósticos autenticados pelas opções explícitas `--token-file` e `--cdr-token-file`.
 
 | Comando | Opções e comportamento |
 | --- | --- |
