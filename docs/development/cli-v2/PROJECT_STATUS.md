@@ -53,6 +53,6 @@ A [prova funcional de concorrência](TEST_MATRIX.md#continuidade-com-duas-chamad
 
 A [prova do security status](TEST_MATRIX.md#política-de-segurança-compilada-da-revisão-aplicada) confirmou a projeção autorizada da revisão ativa, com regra de origem, limites CAPS compilados e datas do PEM de servidor. A aplicação efetiva de quotas e políticas de acesso continua sujeita à verificação no ambiente de destino.
 
-A [prova de ACL e limite de ingresso no fio](TEST_MATRIX.md#acl-e-limite-de-ingresso-no-fio) confirmou 403, 503, preservação da sessão admitida, limpeza após CANCEL e nova admissão com o lab26 autenticado na VM isolada. O controle com módulos Debian confirmou as recusas e reteve uma sessão durante a janela de observação da limpeza. O limite global aplicado e a capacidade sustentada seguem pendentes.
+A [prova de ACL e limite de ingresso no fio](TEST_MATRIX.md#acl-e-limite-de-ingresso-no-fio) confirmou 403, 503, preservação da sessão admitida, limpeza após CANCEL e nova admissão com o lab26 autenticado na VM isolada. O controle com módulos Debian confirmou as recusas e reteve uma sessão durante a janela de observação da limpeza. O ensaio dessa etapa cobriu o limite individual. A qualificação de capacidade sustentada segue pendente.
 
 A [prova do limite global de ingresso](TEST_MATRIX.md#limite-global-de-ingresso-no-fio) confirmou recusa global 503, preservação de duas sessões NG, limpeza individual após CANCEL e readmissão após a janela com OpenSIPS lab26. A qualificação sob carga sustentada permanece pendente.
