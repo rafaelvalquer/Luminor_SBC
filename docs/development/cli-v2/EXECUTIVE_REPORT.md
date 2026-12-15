@@ -70,3 +70,5 @@ Na repetição com dois trunks e 2 CAPS globais, o lab26 confirmou a recusa glob
 Com uma vaga por trunk, a VM confirmou `503 Trunk Session Capacity Unavailable` enquanto a sessão original seguia pendente. O cancelamento liberou a vaga e o mesmo trunk voltou a admitir. A execução autenticou o lab26 e encerrou com `CLI_VM_RESULT=0`. [Prova da quota](TEST_MATRIX.md#quota-de-sessões-por-trunk-no-fio)
 
 A VM com lab26 também confirmou que a resposta `486 Busy Here` liberou a sessão NG e que o mesmo trunk voltou a admitir. O resultado cobre uma chamada pendente no perfil ensaiado. [Prova da liberação após 486](TEST_MATRIX.md#liberação-de-sessão-após-486)
+
+A revisão `918ed7a` do projeto contém alterações no spool CDR. A série da CLI aplicada a uma exportação dessa revisão reproduziu o candidato publicado byte a byte. Os testes Go, vet e o detector de corridas passaram. A VM verificou o Doctor com os serviços recompilados, incluindo saturação do spool CDR, replay em PostgreSQL e indisponibilidade da origem. [Prova de integração](TEST_MATRIX.md#revalidação-da-composição-com-o-spool-cdr)

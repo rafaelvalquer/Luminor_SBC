@@ -69,3 +69,5 @@ No pacote lab26 conferido, a prova completou a limpeza pós-CANCEL e a readmiss�
 Quando o manifesto lab26 está presente na VM, o executor também aplica uma vaga de sessão no trunk primário. O ensaio mantém uma chamada pendente durante a janela de CAPS, exige a recusa específica de quota para a tentativa seguinte e confirma nova admissão depois do CANCEL. [Prova da quota de sessões](TEST_MATRIX.md#quota-de-sessões-por-trunk-no-fio)
 
 A repetição com lab26 verifica a outra forma de encerramento da tentativa pendente. O destino devolve `486 Busy Here`, o teste confere as transações nas duas pernas e exige lista NG vazia e nova admissão pelo trunk. [Prova da liberação após 486](TEST_MATRIX.md#liberação-de-sessão-após-486)
+
+A repetição aplicou a série até `85e099f0d5f5471b4eee0ea639967a25a5caec65` a uma exportação descartável de `918ed7a9afd8c58a6368d10f5bd3e5710cfc41ab`, revisão comum às duas branches do projeto na consulta. O binário continuou idêntico byte a byte e o Doctor conferiu os estados da fila com o spool CDR recompilado dessa composição. [Prova de integração](TEST_MATRIX.md#revalidação-da-composição-com-o-spool-cdr)
