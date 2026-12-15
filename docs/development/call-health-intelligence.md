@@ -778,3 +778,27 @@ O controle com faixa corrigida executou 240 s a 8 CPS com receptor individual e 
 | `gaps.json` | `dc8e1b788b0a08f1f1fa1d9bff501e084a9b11500307085feafa73cc6ced323e` |
 | `result.json` | `bbaa71cbbe3c12a8e4483fc544c40bb20b008a5e33dbc294b882848087b6b1a0` |
 | `summary.json` | `2e0236d7d496507b8a3dfed7ea93e5c7f011b7b96c64c16e95d5d44e2b7d8504` |
+
+##### Comparação EVI por 240 segundos
+
+A repetição com `--evi-batch` usou os mesmos binários, checksums, topologia Docker, afinidade, origem de áudio e oferta do controle individual. Foram conciliadas as seguintes contagens.
+
+| Observação | Individual | Em lote |
+| --- | ---: | ---: |
+| Chamadas concluídas | 1.920 | 1.920 |
+| Eventos CDR persistidos | 9.600 | 9.600 |
+| CDRs persistidos com mídia ativa | 9.586 | 9.578 |
+| Sessões e tentativas no PostgreSQL | 1.920 / 1.920 | 1.920 / 1.920 |
+| Fluxos RTP completos | 3.840 | 3.840 |
+| Maior número de sessões NG amostradas | 30 | 30 |
+| Sessões NG após a drenagem | 0 | 0 |
+| Relatos de EAGAIN | 0 | 0 |
+
+O comparativo demonstra integridade de CDR e RTP sob a oferta local de 8 CPS. A contrapressão ficou abaixo do nível observável nos dois modos. A medição de capacidade QG7 exige séries alternadas com oferta suficiente para observar a pressão, gerador em outro host, armazenamento de referência e os perfis de observabilidade previstos. O ensaio de 72 horas continuou em contêineres e núcleos separados. As regressões Go com `-race -count=1` passaram em `internal/cdrspool`, `internal/system`, `apps/node-agent` e `apps/management-api`.
+
+| Artefato em `.worktrees/routing-qg7/mixed-cdr-range-240-batch/` | SHA-256 |
+| --- | --- |
+| `mixed.pcap` | `c54ad1a7ec673659149e6d651defb6ab2e71653323715629188cfd2436601cea` |
+| `gaps.json` | `e19764da3e8ca6abd2df46713e9032cb9814f7b0fe728857af64abcb79562fc8` |
+| `result.json` | `59afd94cee964f54d358961304fe15162def0698696e1e907653cd8a8c9ed307` |
+| `summary.json` | `e60e6427381c3f84be254e7abbcaa5f001630161fb75043e471d3376ad60e5fa` |
