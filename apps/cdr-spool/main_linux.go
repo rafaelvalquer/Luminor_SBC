@@ -77,6 +77,18 @@ func run() bool {
 	schema := flag.String("db-schema", "luminor", "PostgreSQL schema containing the CDR migration")
 	dsnPath := flag.String("db-url-file", "", "path to PostgreSQL DSN file, defaults to systemd cdr-postgres-dsn")
 	flag.Parse()
+	if value, present := os.LookupEnv("LUMINOR_CDR_EVI_BATCH"); present {
+		explicit := false
+		flag.Visit(func(option *flag.Flag) {
+			if option.Name == "evi-batch" {
+				explicit = true
+			}
+		})
+		if !explicit && flag.Set("evi-batch", value) != nil {
+			slog.Error("LUMINOR_CDR_EVI_BATCH must be a boolean")
+			return false
+		}
+	}
 	if flag.NArg() != 0 || config.AdmissionSocket == "" || config.StateDir == "" || config.Node == "" || *schema == "" {
 		flag.Usage()
 		return false

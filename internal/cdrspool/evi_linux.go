@@ -97,6 +97,7 @@ func (receiver *eviReceiver) serve(node string, spool *Spool, batch bool) error 
 			return err
 		}
 		limit = eviBatchLimit
+		slog.Info("CDR EVI reception batches enabled", "max_datagrams", limit)
 	}
 	return serveEVIDatagrams(node, spool, receiver.uid, limit, func(payload, ancillary []byte, wait bool) (int, int, int, error) {
 		if wait {

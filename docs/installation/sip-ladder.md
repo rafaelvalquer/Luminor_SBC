@@ -59,6 +59,12 @@ No modo opt-in o instalador gera a seed uma vez, usa a mesma seed na compilaçã
 
 O instalador prepara o volume sem truncar journals existentes. Na ativação com o volume indisponível, a sinalização valida e carrega um runtime temporário com as assinaturas dos journals indisponíveis desativadas. As chamadas, a emissão HEP autorizada e a sinalização permanecem possíveis. A coleta durável retorna depois de remontar o volume e reiniciar consumidor e sinalização. Preserve a cópia do contrato, os journals e os cursores do spool para recuperação. Os limites da fila protegem o spool e o volume separado protege o filesystem do sistema. O uso contínuo requer alarmes de ocupação e rotação coordenada com verificação do cursor, além da validação de capacidade da release. [Evidências do provisionamento](../development/call-health-intelligence.md#provisionamento-persistente-dos-journals)
 
+### Recepção EVI em lote no serviço
+
+Em um nó com journal CDR persistente já provisionado, o operador pode definir `LUMINOR_CDR_EVI_BATCH=true` em `/etc/luminor/sbc/cdr-spool.env`. O spool usa recepção individual quando a chave está ausente ou contém `false`. A opção requer o socket EVI e o journal recuperável com diretório, UID e GID do produtor validados. A flag CLI explícita `--evi-batch=true|false` prevalece. Uma chave com valor inválido ou vazio interrompe o arranque antes da leitura da credencial.
+
+Em janela de manutenção, drene o nó e confirme a fila do spool antes de editar o arquivo como root. Reinicie `luminor-sbc-cdr-spool.service` e confirme a unidade ativa, o socket de métricas e o replay saudável. No arranque em lote, o journal do systemd registra `CDR EVI reception batches enabled` com `max_datagrams=8`. Confirme a projeção após uma chamada de controle. Para voltar à recepção individual, altere a chave para `false` e repita o reinício e as verificações. A alteração usa o mesmo diretório de estado, o mesmo journal e os mesmos cursores.
+
 ## Manutenção coordenada dos journals
 
 O comando abaixo se aplica ao perfil durável provisionado pelo instalador Debian com o lock de gravador habilitado. Execute como root em janela de manutenção do nó. Planeje uma montagem separada para os arquivos selados, com controle de acesso e retenção próprios. No modo durável, o MainPID da unidade é o supervisor flock. Para inspecionar os módulos carregados, use o processo filho OpenSIPS do cgroup.

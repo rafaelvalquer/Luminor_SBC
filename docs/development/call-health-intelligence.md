@@ -1201,3 +1201,20 @@ O analisador `lab/inspect-observability-profile-benchmark.py --compare-evi-batch
 | `p7-evi-wave-coverage-bin-91f4ee5/` | `luminor-cdr-spool` instrumentado | `04d8b86afcf12f6522fbcc19ea666893c7bfc4debd4f29d3fca9a6b3debc3bbe` |
 
 Os diretórios de evidência guardam os lançadores, os resultados por bloco e as capturas. A recepção em lote continua opt-in. QG7 segue parcial para operação sustentada em bancada com gerador independente e armazenamento de referência.
+
+### Recepção EVI em lote pelo systemd
+
+A atividade de engenharia convencional A levou ao arquivo de ambiente a opção de recepção já validada pela CLI. A revisão independente conferiu a precedência da flag explícita, os pré-requisitos e a garantia de que o pacote não escreve no arquivo de configuração. O Go passou em gofmt, go vet ./... e go test -race ./... em Linux offline. Os controles da CLI cobriram ausência, true/false explícitos e valores inválidos. O systemd rejeitou valor inválido e lote sem journal antes de tentar ler a credencial.
+
+A VM Debian 13 executou sem interface de rede, com SIPp em loopback e journal em ext4 separado. A unidade instalada carregou cdr-spool.env e preservou seu hash na atualização do pacote anterior e na reinstalação com a opção ativa. O arranque com LoadCredential falhou no clone porque o arquivo de credencial não apareceu dentro da unidade. Para isolar o ensaio, um drop-in exclusivo da VM forneceu o DSN fictício por arquivo privado. Essa execução verifica o EnvironmentFile e o comportamento do spool, com a entrega nativa da credencial em aberto nesse clone.
+
+O modo individual projetou a primeira chamada. O OpenSIPS gravou a segunda enquanto o spool esteve parado. Ao ativar o lote, o serviço confirmou max_datagrams=8 no journal do systemd e recuperou os cinco marcos da segunda chamada. A terceira foi coletada em lote e a quarta após retorno ao modo individual. O PID da sinalização permaneceu igual. Depois de cada drenagem a fila estava vazia, o cursor estava no EOF do mesmo inode, e a projeção chegou a quatro sessões, vinte marcos e vinte eventos. Cada chamada teve 200 pacotes PCMA por ponta, tons verificados e zero sessões RTPengine residuais.
+
+| Artefato em .worktrees/p7-evi-batch-systemd-20261215-094544/ | SHA-256 |
+| --- | --- |
+| luminor-sbc-cdr-spool_0.1.0+evibatchlab1_amd64.deb | 48b2515c58c59b42372f0ccd852612b5d8b14643e27b2c346dec949e9c77efcf |
+| guest.serial.log | 21dd9376889ede0e43636886a5c453895230b616d241afcd8b9b9185e8a3effd |
+| evidence/projections.txt | 61d5ddb187051e9511edf484e964ec1354ec78893a0cf01fa2ade01455644722 |
+| evidence/captures.sha256 | 92321455f430be3f050ce58b18e7d631318b150e5af69f9cc1c70a104fce80da |
+
+O recorte preserva o padrão individual e comprova a opção persistente e o replay no laboratório local. QG7 permanece parcial. A Lightsail continua com o perfil persistente pendente pelo requisito de um filesystem separado e compatível.
