@@ -4,6 +4,10 @@
 
 O pacote Debian inclui um timer opt-in para expirar arquivos r1 arquivados. A CLI valida a política, os mounts dedicados, dispositivo e inode, e mantém os diretórios abertos durante a varredura. Em QEMU Debian 13 offline com dois discos ext4, um disparo do timer expirou um arquivo sintético vencido e retomou uma expiração interrompida. O arquivo vigente, a rotação ativa, o recibo legado e o CDR ficaram íntegros. OpenSIPS, RTPengine, spool e PostgreSQL mantiveram os mesmos processos ativos. A retenção dos próprios recibos, a ativação com armazenamento persistente na Lightsail e QG7 permanecem pendentes. [Procedimento e evidências](docs/installation/sip-ladder.md#expiração-agendada-do-arquivo-de-routing-trace)
 
+## Reinício do ensaio de 72 horas após timeout da sonda NG
+
+A primeira execução terminou após 13h35min34s quando o supervisor encerrou as engines após timeout isolado do subprocesso NG. Um controle reproduziu espera de disco no 9P durante a partida. Com runtime em volume nativo e coleta NG em processo único, o piloto a 8 CPS concluiu 480 chamadas, confirmou os quatro fluxos de áudio e drenou a zero sessões. A nova janela começou em 15/12/2026 às 13h54min06s de Brasília. [Diagnóstico e evidências](docs/development/soak-ng-recovery.md)
+
 ## Par OpenSIPS validado na Lightsail em unidades transitórias
 
 A Lightsail validou os pacotes Debian em três fases sob a fila exclusiva, com o binário oficial, o core pareado e o retorno ao oficial. As três chamadas B2BUA entregaram 200 pacotes PCMA por ponta, tons corretos e zero sessões RTPengine residuais. O preflight recusou o par incompleto com código 69 antes de escutar SIP. Perfis, inventário de pacotes, processos administrativos, SSH, firewall, rotas, interfaces e listeners conferiram antes e depois. O Alpha respondeu HTTP 200 e o namespace foi removido. A promoção persistente do par, o volume dedicado para journals e o QG7 continuam pendentes. [Evidências da Lightsail](docs/installation/config-deb.md#par-opensips-na-lightsail)

@@ -1,0 +1,59 @@
+#!/bin/bash
+set -euo pipefail
+umask 077
+duration=${1:?pass pilot duration or 259200}
+[[ $duration == 60 || $duration == 259200 ]]
+bench=$(cd -- "$(dirname -- "$0")" && pwd -P)
+fixtures=${SOAK_FIXTURES:-/fixtures}
+sip_input=${SOAK_SIP_INPUT:-/sip-input}
+calls=$((duration*4))
+cd /evidence
+[[ ! -e run-exit-code.txt && ! -e started-utc.txt ]]
+pids=()
+capture=
+cleanup() {
+    for pid in "${pids[@]}" "$capture"; do
+        if [[ $pid ]]; then kill -TERM "$pid" 2>/dev/null || true; wait "$pid" || true; fi
+    done
+}
+trap 'exit 124' TERM INT
+trap 'status=$?; cleanup; printf "%s\n" "$status" > run-exit-code.tmp; mv -f run-exit-code.tmp run-exit-code.txt' EXIT
+mkdir -p bridge transcode
+ip addr add 192.168.56.30/32 dev eth0
+ip addr add 192.168.56.31/32 dev eth0
+sed 's/5500/3600/' "$sip_input/p0-uac.xml" > bridge/uac.xml
+sed -e 's/5500/3600/' -e 's/7000/7001/g' "$sip_input/p0-uac.xml" > transcode/uac.xml
+cp "$sip_input/p0-uas.xml" bridge/uas.xml
+cp "$sip_input/p0-uas-g729.xml" transcode/uas.xml
+ffmpeg -nostdin -v error -f lavfi -i sine=frequency=440:sample_rate=8000:duration=2 -f alaw bridge/uac.alaw
+ffmpeg -nostdin -v error -f lavfi -i sine=frequency=880:sample_rate=8000:duration=2 -f alaw bridge/uas.alaw
+cp bridge/uac.alaw transcode/uac.alaw
+cp "$fixtures/uas.g729" transcode/uas.g729
+if [[ $duration == 60 ]]; then
+    tcpdump -B 16384 -ni eth0 -w mixed.pcap udp >capture.log 2>&1 &
+    capture=$!
+    for ((i=0; i<30; i++)); do
+        if grep -q 'listening on' capture.log; then break; fi
+        sleep .1
+    done
+    grep -q 'listening on' capture.log
+fi
+options=(-m "$calls" -l 24 -timeout "$((duration+25))s" -timeout_error -trace_stat -fd 10)
+(cd bridge; exec sipp -sf uas.xml -i 192.168.56.30 -p 5060 -mi 192.168.56.30 -min_rtp_port 32000 -max_rtp_port 32999 "${options[@]}" -stf uas.csv) >bridge/uas.log 2>&1 & pids+=("$!")
+(cd transcode; exec sipp -sf uas.xml -i 192.168.56.31 -p 5060 -mi 192.168.56.31 -min_rtp_port 34000 -max_rtp_port 34999 "${options[@]}" -stf uas.csv) >transcode/uas.log 2>&1 & pids+=("$!")
+sleep .4
+(cd bridge; exec sipp 192.168.56.20:5060 -sf uac.xml -i 192.168.56.10 -p 5060 -mi 192.168.56.10 -min_rtp_port 31000 -max_rtp_port 31999 -r 4 -rp 1000 "${options[@]}" -stf uac.csv) >bridge/uac.log 2>&1 & pids+=("$!")
+(cd transcode; exec sipp 192.168.56.20:5060 -sf uac.xml -i 192.168.56.10 -p 5061 -mi 192.168.56.10 -min_rtp_port 33000 -max_rtp_port 33999 -r 4 -rp 1000 "${options[@]}" -stf uac.csv) >transcode/uac.log 2>&1 & pids+=("$!")
+date -u +%FT%TZ > started-utc.txt
+for pid in "${pids[@]}"; do wait "$pid"; done
+pids=()
+date -u +%FT%TZ > ended-utc.txt
+if [[ $capture ]]; then
+    sleep .4
+    kill -INT "$capture"
+    wait "$capture"
+    capture=
+    grep -Fxq '0 packets dropped by kernel' capture.log
+    sha256sum mixed.pcap > mixed.pcap.sha256
+fi
+python3 "$bench/docker-mixed-summary.py" "$calls"
