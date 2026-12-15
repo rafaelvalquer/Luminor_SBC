@@ -9,3 +9,4 @@
 - L6. Banner próprio, hook de login opt-in e regressão determinística.
 - L7. Correções da revisão independente, validação Debian, artefato e plano de rollback.
 - Validação complementar da candidata em VM Debian sem rede, com systemd, RC.2, chamadas PCMA, journal, console virtual e ciclo de publicação e rollback.
+- Prova de pré-login em agetty e renderização SSH em PuTTY gráfico para Linux.

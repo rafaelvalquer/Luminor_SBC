@@ -202,6 +202,24 @@ if Path("/opt/luminor-cli-vm/private").is_dir():
 PY
     "$lab/verify-vm-call.sh" "$lab/sip"
 
+    systemctl stop getty@tty3.service 2>/dev/null || :
+    systemd-run --quiet --unit=luminor-cli-prelogin -p Type=exec \
+        /sbin/agetty --issue-file /etc/luminor/sbc/issue.luminor --noclear tty3 linux
+    for attempt in $(seq 1 35); do
+        if grep -aq 'login:' /dev/vcs3; then break; fi
+        sleep .15
+    done
+    grep -aq 'login:' /dev/vcs3
+    grep -aq 'SESSION BORDER CONTROLLER' /dev/vcs3
+    grep -aq 'Luminor Software | luminorsoftware.com.br' /dev/vcs3
+    grep -aq 'Acesso restrito a pessoas autorizadas' /dev/vcs3
+    if grep -aEq '192\.168\.|0\.1\.0|RTPengine|Uptime|Gerenciamento|Unknown' /dev/vcs3; then
+        echo 'FAIL: dado operacional na tela anterior à autenticação' >&2
+        exit 1
+    fi
+    systemctl stop luminor-cli-prelogin
+    echo 'PASS 29.2: agetty em tty3 apresentou identidade e aviso antes da autenticação, sem dados operacionais'
+
     useradd --create-home --shell /bin/bash cli-console
     printf 'ENABLED=yes\nMODE=simple\n' >/etc/luminor/sbc/banner.conf
     chmod 0644 /etc/luminor/sbc/banner.conf
@@ -252,6 +270,7 @@ install -d -m 0755 "$root/opt/luminor-cli-vm/sip" "$root/etc/luminor/sbc"
 install -m 0644 "$repo/engines/opensips/templates/p0.cfg" "$repo/lab/sipp/p0-uac.xml" "$repo/lab/sipp/p0-uas.xml" \
     "$repo/lab/sipp/extract-pcma.py" "$repo/lab/sipp/check-pcma-tones.py" "$root/opt/luminor-cli-vm/sip/"
 install -D -m 0644 "$docs/banner/99-luminor-banner.sh" "$root/etc/profile.d/99-luminor-banner.sh"
+install -m 0644 "$docs/banner/issue.luminor" "$root/etc/luminor/sbc/issue.luminor"
 for unit in opensips.service rtpengine-daemon.service ssh.service postgresql.service postgresql@17-main.service; do
     ln -sfn /dev/null "$root/etc/systemd/system/$unit"
 done

@@ -37,3 +37,14 @@ docker run --rm --network none \
 ```
 
 A prova PCMA verifica continuidade e limpeza em duas chamadas comparáveis. Use uma bancada dedicada para homologar capacidade, estabilidade e custo de diagnósticos sob carga.
+### Prova gráfica do SSH
+
+Em um contêiner Debian descartável com iproute2, Python 3, OpenSSH, PuTTY, putty-tools, Xvfb, x11-utils, fontes monoespaçadas e ImageMagick, use `--ssh --putty` no verificador. O candidato e as chaves são locais ao ensaio. Para guardar a captura, passe o caminho de um arquivo em um diretório montado somente para evidências:
+
+```bash
+docker run --rm --network none -v "$PWD:/src:ro" -v "$TERMINAL_EVIDENCE:/evidence" \
+  "$DEBIAN_TERMINAL_IMAGE" sh /src/docs/development/cli-v2/banner/verify-terminal.sh \
+  /src/docs/development/cli-v2/banner --ssh --putty /evidence/luminor-putty-linux.png
+```
+
+No aceite dos clientes Windows, registre a versão de cada cliente e a configuração de caracteres, use um perfil com 80 colunas e abra uma sessão SSH interativa com chave de host validada. Compare a tela anterior à autenticação com a sessão após o login. Verifique o logotipo em Unicode, as cores, a tabela operacional e o prompt. Repita com a opção ASCII e com cores desativadas. Use apenas o host de teste aprovado.

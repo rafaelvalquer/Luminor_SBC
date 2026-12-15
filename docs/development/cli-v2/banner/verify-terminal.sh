@@ -6,7 +6,15 @@ set -eu
 source_dir=$1
 candidate=$source_dir/../artifacts/luminorctl-linux-amd64
 work=$(mktemp -d)
-trap 'rm -rf -- "$work"' EXIT
+putty_pid=
+xvfb_pid=
+cleanup() {
+    for child in "$putty_pid" "$xvfb_pid"; do
+        if [ -n "$child" ]; then kill "$child" 2>/dev/null || :; wait "$child" 2>/dev/null || :; fi
+    done
+    rm -rf -- "$work"
+}
+trap cleanup EXIT
 export TERM=xterm
 export LANG=C.UTF-8
 
@@ -55,6 +63,7 @@ KbdInteractiveAuthentication no
 UsePAM no
 PermitRootLogin no
 AllowUsers fixture
+SetEnv LANG=C.UTF-8
 Banner /etc/luminor/sbc/issue.luminor
 Subsystem sftp internal-sftp
 CONFIG
@@ -82,4 +91,49 @@ if command -v rsync >/dev/null; then
     rsync -e "ssh -i $work/key -p 22022 -o BatchMode=yes -o UserKnownHostsFile=$work/known" "$work/payload" "$ssh_host:rsync-fixture" >/dev/null
     cmp "$work/payload" /home/fixture/rsync-fixture
     printf 'PASS rsync por OpenSSH\n'
+fi
+
+if [ "${3-}" = --putty ]; then
+    [ "$(ip -o link show | wc -l)" -eq 1 ]
+    ip -o link show dev lo >/dev/null
+    [ -z "$(ip -4 route show default)" ]
+    [ -z "$(ip -6 route show default)" ]
+    puttygen "$work/key" -O private -o "$work/key.ppk"
+    fingerprint=$(ssh-keygen -lf "$work/host.pub" | awk '{print $2}')
+    Xvfb :91 -screen 0 1000x720x24 -nolisten tcp >"$work/xvfb.log" 2>&1 &
+    xvfb_pid=$!
+    export DISPLAY=:91
+    for attempt in $(seq 1 40); do
+        if xdpyinfo >/dev/null 2>&1; then break; fi
+        sleep .15
+    done
+    xdpyinfo >/dev/null 2>&1
+    putty -version
+    putty -ssh -t -i "$work/key.ppk" -hostkey "$fingerprint" -P 22022 \
+        -geometry 80x28 -title 'Luminor CLI acceptance' -sessionlog "$work/putty.log" \
+        "$ssh_host" >"$work/putty.out" 2>&1 &
+    putty_pid=$!
+    for attempt in $(seq 1 50); do
+        if grep -qa 'Unknown' "$work/putty.log" 2>/dev/null; then break; fi
+        if ! kill -0 "$putty_pid" 2>/dev/null; then cat "$work/putty.out" >&2; exit 1; fi
+        sleep .15
+    done
+    python3 - "$work/putty.log" <<'PY'
+import sys
+from pathlib import Path
+
+session = Path(sys.argv[1]).read_bytes()
+before, marker, after = session.partition(b"Acesso restrito a pessoas autorizadas.")
+assert marker and b"Luminor Software | luminorsoftware.com.br" in before
+assert all(item not in before for item in (b"Uptime", b"Unknown", b"Gerenciamento", b"0.1.0"))
+assert b"SESSION BORDER CONTROLLER" in after and b"Unknown" in after
+assert b"\x1b[94m" in after, "SGR azul não chegou ao PuTTY"
+assert "█".encode() in after, "logotipo Unicode não chegou ao PuTTY"
+PY
+    if [ -n "${4-}" ]; then
+        xwininfo -root -tree | grep -i putty
+        import -window root "$4"
+        test -s "$4"
+    fi
+    printf 'PASS PuTTY X11: SSH com host key verificada, pré-login institucional, ANSI, Unicode e Unknown após o login\n'
 fi

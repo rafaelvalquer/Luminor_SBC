@@ -19,7 +19,9 @@ Os resultados de fixture e contêiner abaixo registram o que foi observado naque
 | 29.9/3–6 | SGR ANSI, Unicode Block, fallback ASCII, 80 colunas, TERM=dumb e NO_COLOR | PASS em fixture e pseudo-TTY |
 | 29.9/7–10 | Status Unknown, amostra vencida e timeout Unix de 180 ms. Login funcional sem agente | PASS em fixture e contêiner |
 | 29.9/13–15 | Desativação, ausência de dados do nó no pré-login, guardas em non-TTY e uso do socket condicionado à permissão existente | PASS em fixture e OpenSSH. Revisão do cliente gráfico pendente |
-| PuTTY e Windows Terminal | Renderização visual e fluxo de login nos clientes gráficos. O aviso antes da autenticação também pede verificação no getty local | PENDING |
+| 29.2 | Aviso pré-login em agetty na tty3 do Debian. A captura de /dev/vcs3 confirmou identidade, site, aviso de acesso e prompt de login. Versão, rede de teste, estado operacional e uptime ficaram fora da tela | PASS em VM Debian |
+| PuTTY | PuTTY 0.83 de 64 bits para Linux, GTK/X11, janela de 80 colunas, SSH em loopback e chave de host conferida. Log confirmou aviso e ausência de dados operacionais antes da autenticação. A sessão exibiu ANSI, Unicode e Unknown após o login | PASS em PuTTY para Linux |
+| Windows Terminal e PuTTY para Windows | Inspeção visual do login nos clientes nativos Windows | PENDING |
 | Continuidade das chamadas | Uma chamada de referência e uma com health, Doctor e media sessions em paralelo. Ambas completaram SIPp, com 200 pacotes PCMA por perna, zero duplicatas e zero amostras ausentes. Tons 440/880 Hz em 20/20 janelas e zero sessões após BYE | PASS funcional em VM Debian |
 | Carga operacional | Comparação de CPU/latência com carga em bancada dedicada | BLOCKED |
 | Semântica do journal real | Marcador sintético presente na unidade original e ausente da projeção. Journal consultado como root e como nobody, com verificação do hash e dos modos 0600/0700 do bundle | PASS em VM Debian |
@@ -42,3 +44,8 @@ O executável verificado foi o candidato de `4ac2625`, SHA-256 `4557e574596657b2
 
 O [verificador do guest](verify-systemd-vm.sh) usou o [ensaio PCMA](verify-vm-call.sh), as unidades RC.2 do projeto e o [verificador de contratos](verify-contracts.sh). O artefato interno RC.2 autenticado veio da bancada local, por montagem somente leitura. O instalador existente conferiu o tarball, as somas externas e os ELFs antes de ativar as instâncias. O material privado e as capturas sintéticas ficaram no disco temporário do guest.
 A execução completa encerrou com `CLI_VM_RESULT=0`. O primeiro ensaio PCMA iniciou OpenSIPS antes de o NG estar pronto e registrou uma chamada sem relay. O executor passou a aguardar PONG antes de iniciar a sinalização. A revisão independente também exigiu marcador do guest, guardas IPv4 e IPv6 independentes, modo 0644 para a configuração de teste do console e códigos HTTP exatos nas negativas. A repetição confirmou as correções.
+## Evidência de terminal
+
+O [verificador Debian](verify-systemd-vm.sh) repetiu as provas de sinalização, mídia e journal e conferiu a tela anterior à autenticação em uma tty separada. O processo terminou com `CLI_VM_RESULT=0` e o mesmo SHA-256 do candidato.
+
+O [verificador SSH](banner/verify-terminal.sh) iniciou o PuTTY para Linux em Xvfb sem transporte TCP para o display. O SSH escutou somente em loopback e a chave de host foi comparada com a chave do servidor descartável. O log de sessão separou o aviso institucional e a tela operacional. A revisão visual confirmou o logotipo em azul e ciano, a tabela alinhada, o valor Unknown e o prompt disponível. A captura de teste ficou fora do Git com SHA-256 `df306b75917a70df57a129ab10dc5d087e04319ce521280981471392ebcea45d`. O teste também repetiu OpenSSH interativo e não interativo, SCP legado, SFTP e rsync.
