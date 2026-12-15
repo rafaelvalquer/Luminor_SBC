@@ -93,6 +93,7 @@ function when(value?: string) {
 
 export function HealthIntelligence({ access, refresh }: { access: Access; refresh: number }) {
   const [hours, setHours] = useState(24);
+  const [unit, setUnit] = useState("");
   const resource = useResource<Snapshot>(access, "/system/health/history", refresh);
   return <Data resource={resource}>{(snapshot) => {
     const observed = Date.parse(snapshot.observed_at ?? "");
@@ -102,8 +103,17 @@ export function HealthIntelligence({ access, refresh }: { access: Access; refres
     const rc2Events = snapshot.transcoding?.history
       .filter((event) => event.unit || !baseEvents.has(gapKey(event)))
       .map((event) => ({ ...event, scope: "RC.2" })) ?? [];
-    const events = [...snapshot.history.map((event) => ({ ...event, scope: "Nó" })), ...rc2Events]
-      .filter((event) => Date.parse(event.observed_at) >= cutoff)
+    const history = [...snapshot.history.map((event) => ({ ...event, scope: "Nó" })), ...rc2Events];
+    const units = new Set(instances.map((item) => item.unit));
+    for (const event of history) {
+      if (event.unit) units.add(event.unit);
+    }
+    // Keep node gaps in component views, even when there are no component transitions.
+    const events = history.filter((event) =>
+      Date.parse(event.observed_at) >= cutoff &&
+      (!unit || event.unit === unit || (!event.unit && (event.scope === "Nó" ||
+        snapshot.transcoding?.components.some((item) => item.unit === unit)))),
+    )
       .reverse()
       .sort((left, right) => Date.parse(right.observed_at) - Date.parse(left.observed_at));
     return <>
@@ -134,6 +144,12 @@ export function HealthIntelligence({ access, refresh }: { access: Access; refres
           <option value={168}>Últimos 7 dias observados</option>
           <option value={720}>Últimos 30 dias observados</option>
         </select></label>
+        <label>Componente do histórico<select value={unit} onChange={(event) => setUnit(event.target.value)}>
+          <option value="">Todos os componentes</option>
+          {unit && !units.has(unit) && <option value={unit}>{healthComponentLabel(unit)}</option>}
+          {[...units].map((id) => <option key={id} value={id}>{healthComponentLabel(id)}</option>)}
+        </select></label>
+        {unit && !units.has(unit) && <p role="status">O componente selecionado está ausente do histórico recebido.</p>}
         {(snapshot.history_truncated || snapshot.transcoding?.history_truncated) && <p role="status">O limite de retenção do histórico foi atingido.</p>}
         {!events.length ? <p role="status">Nenhum evento disponível no período observado.</p> :
           <div className="table-scroll"><table aria-label="Eventos de saúde">

@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Histórico de saúde por componente na P7
+
+O Health Intelligence filtra eventos de OpenSIPS, RTPengine e instâncias RC.2 no período escolhido. A visão de componente conserva lacunas gerais do nó e as lacunas próprias de RC.2 quando aplicáveis. A seleção sobrevive à atualização e a interface informa quando o componente não consta no histórico recebido. Passaram o build, 33 regressões de navegador e a revisão independente. [Regressão e limites](docs/development/call-health-intelligence.md#histórico-de-saúde-por-componente)
+
 ## Medições de mídia na linha do tempo da P7
 
 O Call Intelligence mostra a medição final de mídia na tentativa correspondente, na ordem do horário registrado. A linha do tempo e o painel de contadores compartilham uma consulta sob demanda. A regressão aprovou 33 testes Playwright. A prova separada com PostgreSQL, spool e Management API reais exibiu uma medição na tentativa 2 de um failover 503 → 200 com mídia de captura reproduzida. A produção de métricas de qualidade RTP e RTCP, a correlação por sessão RC.2 e a homologação permanecem abertas. [Provas e limites](docs/development/call-health-intelligence.md#medições-de-mídia-na-linha-do-tempo)

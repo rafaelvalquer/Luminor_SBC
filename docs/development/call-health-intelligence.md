@@ -87,6 +87,12 @@ Na Lightsail, o lote `~/luminor-lab/packages/p7-intelligence-search-health-d2388
 
 O resultado cobre o reinício do agente e a travessia da autenticação e API. A prova de reinício de OpenSIPS/RTPengine, a classificação de função com engines ativas, MI, RC.2 e os incidentes permanecem etapas próprias.
 
+### Histórico de saúde por componente
+
+O seletor **Componente do histórico** restringe as transições à unidade escolhida. Lacunas gerais do nó permanecem visíveis, e as exclusivas de RC.2 aparecem nas instâncias RC.2. Lacunas iguais vindas das duas fontes aparecem uma vez. O período continua ancorado na última observação do Node Agent. Ao atualizar, a tela conserva os filtros e sinaliza quando o componente selecionado deixa de aparecer no histórico recebido. O filtro opera sobre o snapshot já carregado. Incidentes e totais de disponibilidade conservam seus próprios escopos.
+
+A revisão independente conferiu a identidade das unidades, a deduplicação e a atualização. A regressão Chrome em Windows confirmou RTPengine e RC.2 Optimized, período de uma hora e reapresentação sem RC.2. O build V2 com publicação e 33 testes Playwright passaram. Dois testes com fixtures externas ficaram fora desse lote. O log .worktrees/p7-health-component-history-20261215/playwright.log tem SHA-256 bbad3ab6fa4d4205dc68b93b963d63d7a2bda2acf90fec5f29a79b89c862b372. O recorte administrativo cobre QG1, QG2, QG8, QG9 e QG10, sem alterações no contrato, nas permissões ou nas sondas.
+
 ### Pesquisa cronológica Call Intelligence
 
 `GET /api/v1/call-intelligence/calls?from=RFC3339&to=RFC3339` consulta uma janela de até 31 dias, com início inclusivo e fim exclusivo. Os filtros opcionais são `node` e `final_sip_code`, e `after` é o cursor opaco vinculado à combinação de período e filtros. A resposta contém `calls` e `next`. Cada chamada tem `identity`, `overview` e `search_started_us`. A consulta usa a permissão `siptrace:read`. A ausência de marco de início mantém a consulta exata disponível. A busca por período inclui chamadas cujo início de pesquisa cai na janela e o filtro de resposta SIP usa o marco final da sessão.

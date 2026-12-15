@@ -366,6 +366,7 @@ test("Call Intelligence consulta os marcos sem depender de uma captura SIP", asy
 
 
 test("Health Intelligence distingue o processo do estado funcional e mostra a lacuna", async ({ page }) => {
+  let includeRC2 = true;
   await simulateAPI(page, { health: async (route) => route.fulfill({ json: {
     observed_at: "2026-12-14T20:00:00Z", stale: false, storage_available: true, history_truncated: false,
     operations: {
@@ -386,18 +387,22 @@ test("Health Intelligence distingue o processo do estado funcional e mostra a la
         assessment: { state: "degraded", phase: "sustained" } },
       { unit: "luminor-sbc-media.service", process: "running", functional: "unavailable", reason: "ng_probe_failed" },
     ],
-    history: [{ kind: "observation_gap", observed_at: "2026-12-14T18:00:00Z", reason: "agent_resumed" }],
-    transcoding: {
+    history: [
+      { kind: "observation_gap", observed_at: "2026-12-14T18:00:00Z", reason: "agent_resumed" },
+      { unit: "luminor-sbc-media.service", kind: "unit_restarted", observed_at: "2026-12-14T18:30:00Z", reason: "systemd_invocation_changed" },
+    ],
+    transcoding: includeRC2 ? {
       components: [
         { unit: "luminor-sbc-media-rc2@reference.service", process: "running", functional: "healthy", reason: "rc2_ready" },
         { unit: "luminor-sbc-media-rc2@optimized.service", process: "stopped", functional: "unavailable", reason: "rc2_not_running" },
       ],
       history: [
         { kind: "observation_gap", observed_at: "2026-12-14T18:00:00Z", reason: "agent_resumed" },
+        { kind: "observation_gap", observed_at: "2026-12-14T18:05:00Z", reason: "agent_resumed" },
         { unit: "luminor-sbc-media-rc2@optimized.service", kind: "unit_restarted", observed_at: "2026-12-14T18:15:00Z", reason: "systemd_invocation_changed" },
       ],
       history_truncated: false, storage_available: true,
-    },
+    } : undefined,
   } }) });
   await page.goto("/");
   await signIn(page);
@@ -406,12 +411,30 @@ test("Health Intelligence distingue o processo do estado funcional e mostra a la
   await expect(page.getByRole("row", { name: /OpenSIPS.*Em execução.*Desconhecido.*Exportador SIP sem resposta válida.*Degradado.*Falha sustentada/ })).toBeVisible();
   await expect(page.getByRole("row", { name: /RC.2 Standard.*Em execução.*Saudável.*resposta NG recebida/ })).toBeVisible();
   await expect(page.getByRole("row", { name: /RC.2 Luminor Optimized.*Unidade reiniciada/ })).toBeVisible();
-  await expect(page.getByText("Node Agent retomado")).toBeVisible();
+  const history = page.getByRole("table", { name: "Eventos de saúde" });
+  const filter = page.getByLabel("Componente do histórico");
+  await expect(history.getByText("Node Agent retomado")).toHaveCount(2);
+  await filter.selectOption("luminor-sbc-media.service");
+  await expect(history.getByRole("row")).toHaveCount(3);
+  await expect(history.getByRole("row", { name: /RTPengine.*Unidade reiniciada/ })).toBeVisible();
+  await expect(history.getByText("Node Agent retomado")).toHaveCount(1);
+  await expect(history).not.toContainText("RC.2");
+  await filter.selectOption("luminor-sbc-media-rc2@optimized.service");
+  await expect(history.getByRole("row")).toHaveCount(4);
+  await expect(history.getByRole("row", { name: /RC.2 Luminor Optimized.*Unidade reiniciada/ })).toBeVisible();
+  await expect(history.getByText("Node Agent retomado")).toHaveCount(2);
+  await expect(history).not.toContainText("RTPengine");
   await expect(page.getByRole("table", { name: "Incidentes de saúde" })).toContainText("Crítica · Resolvido");
   await expect(page.getByRole("table", { name: "Disponibilidade observada" })).toContainText("30 s");
   await expect(page.getByRole("table", { name: "Disponibilidade observada" })).toContainText("75%");
   await page.getByLabel("Período").selectOption("1");
   await expect(page.getByText("Nenhum evento disponível no período observado.")).toBeVisible();
+  includeRC2 = false;
+  await page.getByRole("button", { name: "Atualizar", exact: true }).click();
+  await expect(page.getByText("O componente selecionado está ausente do histórico recebido.")).toBeVisible();
+  await expect(filter).toHaveValue("luminor-sbc-media-rc2@optimized.service");
+  await expect(page.getByLabel("Período")).toHaveValue("1");
+  await expect(history).toHaveCount(0);
 });
 
 test("Call Intelligence passa o período e abre a chamada escolhida", async ({ page }) => {
