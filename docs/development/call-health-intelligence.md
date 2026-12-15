@@ -613,6 +613,36 @@ Os resultados estão em `.worktrees/routing-qg7/cdr-durable-publication/`.
 | `publication-bench.txt` | `727f4107e62aea9592b8ded81f08d5a00059927259a32d6e7173a64c6d9ce0ec` |
 | `matrix.json` | `299b889916ea358107e54946846ac66cb45801b2040ee96a24e6109f7b2b39d9` |
 
+##### Recepção EVI em ondas limitadas
+
+O spool aceita `--evi-batch` quando o produtor grava os eventos no journal comercial configurado em `--evi-journal`. A opção vem desativada e requer o socket EVI e o diretório de journal compatível com o UID e GID do produtor. A primeira leitura espera um datagrama. As sete leituras seguintes drenam apenas o que já está disponível, contando mensagens rejeitadas no limite de oito. Cada mensagem passa pelas verificações de credenciais, truncamento e formato. Descritores auxiliares recebidos são fechados no descarte.
+
+O receptor publica a onda recebida antes de retornar um erro de leitura. Em caso de erro parcial de gravação, tenta individualmente os eventos após o prefixo durável. A recuperação do datagrama que falta depende do registro correspondente ter sido gravado no journal. A confirmação ao produtor unixpacket segue depois da publicação durável individual.
+
+Para repetir a comparação, use a mesma build do spool e a configuração da matriz SIP com oito pistas. Execute `--matrix --calls 40 --parallel 8` primeiro com a recepção individual e depois com `--evi-batch` no roteiro. Mantenha `net.unix.max_dgram_qlen=10` no namespace de medição. O JSON registra `evi_batch` para identificar a condição.
+
+O ensaio partiu de `8f44edd` e usou o mesmo binário Go nas duas condições (`85514777ece6c799647c543d6f9f30e213c3f6639cbb13225233de1f6ad0a6cc`). Cada condição executou 18 blocos, 720 chamadas e 720 recusas, com PostgreSQL 17.12, volume Linux dedicado e áudio PCMA no aquecimento. Por condição, o PostgreSQL confirmou 3.600 CDRs, 720 sessões, 480 tentativas e 240 decisões. O conteúdo conferiu com os journals, os cursores chegaram ao EOF e o RTPengine terminou os blocos com zero sessões.
+
+| Recepção | Relatos EAGAIN CDR / r1 / r1+a1 | p95 de estabelecimento CDR / r1 / r1+a1 (ms) | Mediana de drenagem residual CDR / r1 / r1+a1 (s) |
+| --- | ---: | ---: | ---: |
+| Individual | 998 / 978 / 989 | 6,998 / 8,343 / 6,707 | 3,12 / 3,03 / 3,02 |
+| Onda de até oito | 917 / 900 / 910 | 6,207 / 6,582 / 7,005 | 3,11 / 3,02 / 3,11 |
+
+O total de relatos caiu de 2.965 para 2.727, cerca de 8%. A drenagem permaneceu em torno de três segundos. A ordem entre condições foi fixa e a carga consistiu em ondas curtas. O QG7 segue pendente para carga sustentada com gerador independente e armazenamento de referência.
+
+Passaram `go vet ./...` e `go test -race -count=1 ./...` em Linux. Os testes cobriram o UID do produtor nos dois modos, payload truncado, fechamento de descritores auxiliares com e sem truncamento, recusa de configuração sem journal apropriado, limite de oito por onda, erro por conflito no meio do lote e persistência da última onda parcial no fechamento. A revisão independente verificou a validação por datagrama e a ordem entre publicação e encerramento do leitor.
+
+O trace Go separado, com a opção ativa no primeiro bloco sem Routing Trace, confirmou `serveEVIDatagrams → persistEVIWave → Spool.putBatch`. O perfil somou 80,45 ms de espera em syscalls nessa stack, dentro dos 93,06 ms em `persistEVIWave`. O trace confirma o caminho executado e foi coletado fora do comparativo de desempenho.
+
+Os artefatos estão em `.worktrees/routing-qg7/evi-batches/`.
+
+| Artefato | SHA-256 |
+| --- | --- |
+| `single.json` | `6d8db5b4f1f5fad11a8459924f04d808c7011c35b4fc9ced229a48bc414b2490` |
+| `batch.json` | `034039be66c60843720cce35321c1be01a27d0e65034c46c363b58907c65beea` |
+| `evi-spool.trace` | `ebe512fc5128e0f547155f0033ef6292819a0692aa24834329fde40046de2c21` |
+| `syscall.pb.gz` | `c2431a38ac36df692df58a82bfe0a1a3e83035c85ee0ad2b1df6d0ad284e0664` |
+
 | Relatório | SHA-256 |
 | --- | --- |
 | `cost-matrix-v1/result.json` | `ed42294a851cf045bf8b1a43ede9f22ddc8d695e45ebdd9deb2c6691265c7cd7` |

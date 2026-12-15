@@ -21,6 +21,7 @@ import (
 const (
 	maxEVIDatagram = 4096
 	eviEgressLeg   = "egress"
+	eviBatchLimit  = 8
 )
 
 type eviReceiver struct {
@@ -86,32 +87,94 @@ func (receiver *eviReceiver) close() error {
 
 // serve receives one-way EVI notifications and queues them through the same
 // durable spool as acknowledged admission. No reply is sent to the engine.
-func (receiver *eviReceiver) serve(node string, spool *Spool) error {
-	var payload [maxEVIDatagram]byte
-	ancillary := make([]byte, syscall.CmsgSpace(syscall.SizeofUcred))
-	var rejected, persistErrors uint64
-	for {
-		n, oob, flags, _, err := receiver.conn.ReadMsgUnix(payload[:], ancillary)
+func (receiver *eviReceiver) serve(node string, spool *Spool, batch bool) error {
+	var raw syscall.RawConn
+	limit := 1
+	if batch {
+		var err error
+		raw, err = receiver.conn.SyscallConn()
 		if err != nil {
 			return err
 		}
-		trusted := eviSender(ancillary[:oob], receiver.uid)
-		if flags&(syscall.MSG_TRUNC|syscall.MSG_CTRUNC) != 0 || !trusted {
+		limit = eviBatchLimit
+	}
+	return serveEVIDatagrams(node, spool, receiver.uid, limit, func(payload, ancillary []byte, wait bool) (int, int, int, error) {
+		if wait {
+			n, oob, flags, _, err := receiver.conn.ReadMsgUnix(payload, ancillary)
+			return n, oob, flags, err
+		}
+		return readAvailableEVI(raw, payload, ancillary)
+	})
+}
+
+func serveEVIDatagrams(node string, spool *Spool, uid uint32, limit int, read func([]byte, []byte, bool) (int, int, int, error)) error {
+	var payload [maxEVIDatagram]byte
+	var records [eviBatchLimit]Event
+	ancillary := make([]byte, syscall.CmsgSpace(syscall.SizeofUcred))
+	var rejected, persistErrors uint64
+	for {
+		events := records[:0]
+		var readErr error
+		for i := 0; i < limit; i++ {
+			n, oob, flags, err := read(payload[:], ancillary, i == 0)
+			readErr = err
+			if readErr != nil {
+				if oob > 0 {
+					eviSender(ancillary[:oob], uid)
+				}
+				if i != 0 && (errors.Is(readErr, syscall.EAGAIN) || errors.Is(readErr, syscall.EINTR)) {
+					readErr = nil
+				}
+				break
+			}
+			trusted := eviSender(ancillary[:oob], uid)
+			if trusted && flags&(syscall.MSG_TRUNC|syscall.MSG_CTRUNC) == 0 {
+				event, err := parseEVINotification(payload[:n], node)
+				if err == nil {
+					events = append(events, event)
+					continue
+				}
+			}
 			rejected++
 			logEVIFailure("EVI datagram rejected", rejected)
-			continue
 		}
-		event, err := parseEVINotification(payload[:n], node)
-		if err != nil {
-			rejected++
-			logEVIFailure("EVI datagram rejected", rejected)
-			continue
-		}
-		if err := spool.Put(event); err != nil {
-			persistErrors++
-			logEVIFailure("EVI record could not be persisted", persistErrors)
+		persistErrors += persistEVIWave(spool, events, persistErrors)
+		clear(events)
+		if readErr != nil {
+			return readErr
 		}
 	}
+}
+
+func readAvailableEVI(raw syscall.RawConn, payload, ancillary []byte) (n, oob, flags int, err error) {
+	var receiveErr error
+	err = raw.Read(func(fd uintptr) bool {
+		n, oob, flags, _, receiveErr = syscall.Recvmsg(int(fd), payload, ancillary, syscall.MSG_DONTWAIT|syscall.MSG_CMSG_CLOEXEC)
+		// Even EAGAIN or EINTR completes this nonblocking read. The next
+		// wave starts with a regular blocking ReadMsgUnix.
+		return true
+	})
+	if err == nil {
+		err = receiveErr
+	}
+	return
+}
+
+// A rejected record must not discard other datagrams already removed
+// from the socket. Retry the unconfirmed suffix using individual writes.
+func persistEVIWave(spool *Spool, events []Event, previousFailures uint64) uint64 {
+	if len(events) > 1 {
+		confirmed, _ := spool.putBatch(events)
+		events = events[confirmed:]
+	}
+	var failed uint64
+	for _, event := range events {
+		if err := spool.Put(event); err != nil {
+			failed++
+			logEVIFailure("EVI record could not be persisted", previousFailures+failed)
+		}
+	}
+	return failed
 }
 
 // Keep logs bounded even if an EVI publisher keeps sending invalid events.

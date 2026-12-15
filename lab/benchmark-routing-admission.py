@@ -293,12 +293,15 @@ def main():
                         help="calls per wave, each in its own route group")
     parser.add_argument("--matrix", action="store_true", help="run all six orders of CDR, attempts and admissions")
     parser.add_argument("--collector-bin", type=Path, help="Linux CDR spool binary for the PostgreSQL-backed measurement")
+    parser.add_argument("--evi-batch", action="store_true", help="enable bounded EVI reception batches in the real spool")
     parser.add_argument("--psql", type=Path, help="offline PostgreSQL client for the benchmark sidecar")
     args = parser.parse_args()
     if not 10 <= args.calls <= 1000:
         parser.error("--calls must be between 10 and 1000 per block")
     if bool(args.collector_bin) != bool(args.psql):
         parser.error("--collector-bin and --psql must be provided together")
+    if args.evi_batch and not args.collector_bin:
+        parser.error("--evi-batch requires the real collector")
     if args.calls % args.parallel or (args.parallel > 1 and not args.collector_bin):
         parser.error("parallel runs require the real collector and a whole number of waves")
     assert len(subprocess.check_output(["ip", "-o", "link", "show"], text=True).splitlines()) == 1
@@ -307,7 +310,8 @@ def main():
     subprocess.run(["ip", "link", "set", "lo", "up"], check=True)
     for endpoint in (10, 20, 30, 31):
         subprocess.run(["ip", "addr", "add", f"192.168.56.{endpoint}/32", "dev", "lo"], check=True)
-    collector = Collector(args.collector_bin.resolve(strict=True), args.psql.resolve(strict=True)) if args.collector_bin else None
+    collector = Collector(args.collector_bin.resolve(strict=True), args.psql.resolve(strict=True),
+                          evi_batch=args.evi_batch) if args.collector_bin else None
     args.output = args.output.resolve()
     args.output.mkdir(mode=0o755)
     sip = runpy.run_path(str(LAB / "check-p2-deferred-reinvite-sip.py"))
@@ -365,6 +369,7 @@ def main():
               "container_cgroup": Path("/proc/self/cgroup").read_text().strip(),
               "cpu_quota": cpu_quota.read_text().strip() if cpu_quota.exists() else None,
               "unix_dgram_queue_limit": int(evi_queue_limit.read_text()) if evi_queue_limit.exists() else None,
+              "evi_batch": args.evi_batch,
               "calls_per_block": args.calls, "calls_per_wave": args.parallel, "summary": summary, "blocks": blocks,
               "postgres_settings": collector.settings if collector else None}
     if args.matrix:

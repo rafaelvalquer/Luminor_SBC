@@ -140,6 +140,11 @@ func TestEVISenderHelper(t *testing.T) {
 }
 
 func TestEVISocketVerifiesPublisherUID(t *testing.T) {
+	t.Run("single", func(t *testing.T) { testEVISocketVerifiesPublisherUID(t, false) })
+	t.Run("batch", func(t *testing.T) { testEVISocketVerifiesPublisherUID(t, true) })
+}
+
+func testEVISocketVerifiesPublisherUID(t *testing.T, batch bool) {
 	uid, gid := uint32(os.Geteuid()), uint32(os.Getegid())
 	if uid == 0 {
 		uid, gid = 65531, 65531
@@ -162,14 +167,15 @@ func TestEVISocketVerifiesPublisherUID(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer spool.Close()
-	done := make(chan error, 1)
-	go func() { done <- receiver.serve("sbc-a", spool) }()
+	var done chan error
 	defer func() {
 		if err := receiver.close(); err != nil {
 			t.Error(err)
 		}
-		if err := <-done; !errors.Is(err, net.ErrClosed) {
-			t.Error(err)
+		if done != nil {
+			if err := <-done; !errors.Is(err, net.ErrClosed) {
+				t.Error(err)
+			}
 		}
 	}()
 	for target, mode := range map[string]os.FileMode{directory: 0750, path: 0660} {
@@ -193,7 +199,9 @@ func TestEVISocketVerifiesPublisherUID(t *testing.T) {
 	}
 	send := func(publisher uint32, raw string) {
 		t.Helper()
-		cmd := exec.CommandContext(t.Context(), executable, "-test.run", "^TestEVISenderHelper$")
+		ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+		defer cancel()
+		cmd := exec.CommandContext(ctx, executable, "-test.run", "^TestEVISenderHelper$")
 		cmd.Env = append(os.Environ(), "LUMINOR_TEST_EVI_PATH="+path, "LUMINOR_TEST_EVI_PAYLOAD="+raw)
 		if os.Geteuid() == 0 {
 			cmd.SysProcAttr = &syscall.SysProcAttr{Credential: &syscall.Credential{Uid: publisher, Gid: gid}}
@@ -202,23 +210,25 @@ func TestEVISocketVerifiesPublisherUID(t *testing.T) {
 			t.Fatalf("send as %d: %v: %s", publisher, err, log)
 		}
 	}
+	// Populate both the blocking receive and opportunistic drain before
+	// starting the service. Each invalid datagram has a distinct identity.
+	send(uid, eviFixture(1))
 	if os.Geteuid() == 0 {
 		// Another UID has the writer group and can submit the packet. The
 		// receiver must still ignore it based on kernel credentials.
 		send(uid-1, eviFixture(2))
 	}
 	send(uid, eviFixture(3)+strings.Repeat(" ", maxEVIDatagram))
-	send(uid, eviFixture(1))
+	send(uid, eviOutcomeFixture(cdrStarted, 4, 1796550000, 0, `,"leg":"egress","attempt":1`))
+	done = make(chan error, 1)
+	go func() { done <- receiver.serve("sbc-a", spool, batch) }()
 	deadline := time.Now().Add(5 * time.Second)
 	for {
 		usage, err := spool.Usage()
 		if err != nil {
 			t.Fatal(err)
 		}
-		if usage.PendingEvents != 0 {
-			if usage.PendingEvents != 1 {
-				t.Fatalf("unexpected datagrams queued: %+v", usage)
-			}
+		if usage.PendingEvents >= 2 {
 			break
 		}
 		if time.Now().After(deadline) {
@@ -226,11 +236,129 @@ func TestEVISocketVerifiesPublisherUID(t *testing.T) {
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
-	var records []Event
+	records := make(map[uint64]bool)
 	if err := spool.Replay(context.Background(), func(_ context.Context, event Event) error {
-		records = append(records, event)
+		records[event.Identity.Sequence] = true
 		return nil
-	}); err != nil || len(records) != 1 || records[0].Kind != cdrStarted {
+	}); err != nil || len(records) != 2 || !records[1] || !records[4] {
 		t.Fatalf("unexpected replay: %+v, %v", records, err)
+	}
+}
+
+func TestAvailableEVIClosesPassedDescriptor(t *testing.T) {
+	directory := t.TempDir()
+	path := filepath.Join(directory, "rights.sock")
+	addr := &net.UnixAddr{Name: path, Net: "unixgram"}
+	receiver, err := net.ListenUnixgram("unixgram", addr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer receiver.Close()
+	raw, err := receiver.SyscallConn()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var payload [16]byte
+	ancillary := make([]byte, syscall.CmsgSpace(4))
+	if _, _, _, err := readAvailableEVI(raw, payload[:], ancillary); !errors.Is(err, syscall.EAGAIN) {
+		t.Fatalf("initial opportunistic read: %v", err)
+	}
+	sender, err := net.ListenUnixgram("unixgram", &net.UnixAddr{Name: filepath.Join(directory, "sender.sock"), Net: "unixgram"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer sender.Close()
+	file, err := os.Open("/dev/null")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer file.Close()
+	for _, count := range []int{1, 4} {
+		outgoing := make([]int, count)
+		for i := range outgoing {
+			outgoing[i] = int(file.Fd())
+		}
+		if _, _, err := sender.WriteMsgUnix([]byte("fixture"), syscall.UnixRights(outgoing...), addr); err != nil {
+			t.Fatal(err)
+		}
+		n, oob, flags, err := readAvailableEVI(raw, payload[:], ancillary)
+		if err != nil || string(payload[:n]) != "fixture" || (flags&syscall.MSG_CTRUNC != 0) != (count > 1) {
+			t.Fatalf("reading passed descriptor: n=%d, flags=%d, err=%v", n, flags, err)
+		}
+		messages, err := syscall.ParseSocketControlMessage(ancillary[:oob])
+		if err != nil || len(messages) != 1 {
+			t.Fatalf("want one control message, got %v, %v", messages, err)
+		}
+		fds, err := syscall.ParseUnixRights(&messages[0])
+		if err != nil || len(fds) == 0 || (len(fds) < count) != (count > 1) {
+			t.Fatalf("unexpected delivered descriptors: %v, %v", fds, err)
+		}
+		for _, fd := range fds {
+			fdFlags, _, errno := syscall.Syscall(syscall.SYS_FCNTL, uintptr(fd), syscall.F_GETFD, 0)
+			if errno != 0 || fdFlags&syscall.FD_CLOEXEC == 0 {
+				t.Errorf("descriptor %d has flags=%d, errno=%v", fd, fdFlags, errno)
+			}
+		}
+		if eviSender(ancillary[:oob], uint32(os.Geteuid())) {
+			t.Fatal("trusted a datagram carrying descriptors")
+		}
+		for _, fd := range fds {
+			_, _, errno := syscall.Syscall(syscall.SYS_FCNTL, uintptr(fd), syscall.F_GETFD, 0)
+			if errno != syscall.EBADF {
+				t.Errorf("descriptor %d was not closed: errno=%v", fd, errno)
+			}
+		}
+	}
+}
+
+func TestEVIWaveKeepsSuffixAfterConflict(t *testing.T) {
+	spool := openExample(t, exampleDir(t), Limits{Events: 4, Bytes: 8192})
+	first, second := eventExample(1), eventExample(2)
+	conflict := first
+	conflict.Kind = "different"
+	if failed := persistEVIWave(spool, []Event{first, conflict, second}, 0); failed != 1 {
+		t.Fatalf("want only the conflicting record rejected, got %d failures", failed)
+	}
+	usage, err := spool.Usage()
+	if err != nil || usage.PendingEvents != 2 {
+		t.Fatalf("valid suffix was dropped: %+v, %v", usage, err)
+	}
+}
+
+func TestEVIBatchBoundsReadsAndFlushesOnClose(t *testing.T) {
+	spool := openExample(t, exampleDir(t), Limits{Events: 12, Bytes: 8192})
+	const uid = 42
+	const total = eviBatchLimit + 2
+	credentials := syscall.UnixCredentials(&syscall.Ucred{Pid: 1, Uid: uid, Gid: uid})
+	received, waves := 0, 0
+	err := serveEVIDatagrams("sbc-a", spool, uid, eviBatchLimit, func(payload, ancillary []byte, wait bool) (int, int, int, error) {
+		if wait {
+			usage, err := spool.Usage()
+			if err != nil || usage.PendingEvents != received || received != waves*eviBatchLimit {
+				t.Fatalf("blocking read arrived before flushing its bounded predecessor: %+v, err = %v", usage, err)
+			}
+			waves++
+		}
+		if received == total {
+			return 0, 0, 0, net.ErrClosed
+		}
+		received++
+		record := strings.Replace(eviFixture(1), strings.Repeat("c", 64), fmt.Sprintf("%064x", received), 1)
+		return copy(payload, record), copy(ancillary, credentials), 0, nil
+	})
+	usage, usageErr := spool.Usage()
+	if !errors.Is(err, net.ErrClosed) || usageErr != nil || usage.PendingEvents != total || waves != 2 {
+		t.Fatalf("close did not persist the final partial wave: usage = %+v, waves = %d, err = %v, usageErr = %v",
+			usage, waves, err, usageErr)
+	}
+}
+
+func TestEVIBatchRequiresRecoveryJournal(t *testing.T) {
+	config := ServiceConfig{StateDir: t.TempDir(), EVI: EVIConfig{Socket: "/unused.sock", Batch: true}}
+	for _, path := range []string{"", "relative.journal", filepath.Join(config.StateDir, "journal")} {
+		config.EVI.Journal = path
+		if err := Run(t.Context(), config, func(context.Context, Event) error { return nil }); !errors.Is(err, ErrInvalid) {
+			t.Fatalf("want ErrInvalid without a suitable journal directory (%q), got %v", path, err)
+		}
 	}
 }

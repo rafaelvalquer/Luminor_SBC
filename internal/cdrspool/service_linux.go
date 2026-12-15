@@ -44,6 +44,7 @@ type EVIConfig struct {
 	Journal      string
 	PublisherUID uint32
 	WriterGID    uint32
+	Batch        bool // Requires the writer to publish a recoverable journal.
 }
 
 // Run admits records until canceled and attempts transactional replay in a
@@ -51,6 +52,17 @@ type EVIConfig struct {
 func Run(ctx context.Context, config ServiceConfig, sink Sink) (result error) {
 	if sink == nil || !filepath.IsAbs(config.StateDir) || config.StateDir != filepath.Clean(config.StateDir) {
 		return ErrInvalid
+	}
+	if path := config.EVI.Journal; path != "" && (!filepath.IsAbs(path) || filepath.Clean(path) != path) {
+		return ErrInvalid
+	}
+	if config.EVI.Batch {
+		if config.EVI.Socket == "" || config.EVI.Journal == "" {
+			return ErrInvalid
+		}
+		if err := validateJournalDirectory(config.EVI.Journal, config.EVI.PublisherUID, config.EVI.WriterGID); err != nil {
+			return err
+		}
 	}
 	private := filepath.Dir(config.AdmissionSocket)
 	if err := validateDirectories(private, config.StateDir, config.MetricsSocket, config.EVI.Socket, config.EVI.Journal); err != nil {
@@ -82,7 +94,7 @@ func Run(ctx context.Context, config ServiceConfig, sink Sink) (result error) {
 		done := make(chan struct{})
 		go func() {
 			defer close(done)
-			ended <- receiver.serve(config.Node, supervisor.spool)
+			ended <- receiver.serve(config.Node, supervisor.spool, config.EVI.Batch)
 		}()
 		defer func() {
 			stop, cancel := context.WithTimeout(context.Background(), stopDeadline)
@@ -91,9 +103,6 @@ func Run(ctx context.Context, config ServiceConfig, sink Sink) (result error) {
 		}()
 	}
 	if config.EVI.Journal != "" {
-		if !filepath.IsAbs(config.EVI.Journal) || filepath.Clean(config.EVI.Journal) != config.EVI.Journal {
-			return ErrInvalid
-		}
 		cursor, err := loadJournalCursor(config.StateDir)
 		if err != nil {
 			return err

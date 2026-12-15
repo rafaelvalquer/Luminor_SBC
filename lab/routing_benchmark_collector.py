@@ -20,9 +20,10 @@ SELECT (SELECT count(*) FROM luminor.cdr_event),
 
 
 class Collector:
-    def __init__(self, binary, psql):
+    def __init__(self, binary, psql, evi_batch=False):
         self.binary = binary
         self.psql = psql
+        self.evi_batch = evi_batch
         self.database = "postgres"
         self.run_id = uuid4().hex[:12]
         if not (PG_SOCKET / ".s.PGSQL.5432").is_socket():
@@ -77,6 +78,8 @@ SELECT current_setting('cluster_name'), current_setting('listen_addresses'),
                    "--admission-socket", str(paths["admission"] / "events.sock"), "--evi-socket", str(paths["evi"] / "cdr.sock"),
                    "--evi-uid", str(self.uid), "--evi-gid", str(self.gid), "--evi-journal", str(cdr),
                    "--db-url-file", str(credential)]
+        if self.evi_batch:
+            command.append("--evi-batch")
         journals = [(paths["state"], cdr)]
         if mode != "baseline":
             command += ["--routing-state-dir", str(paths["routing"]), "--routing-journal", str(trace)]

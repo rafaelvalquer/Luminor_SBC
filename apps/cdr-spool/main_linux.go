@@ -31,6 +31,7 @@ func run() bool {
 	flag.StringVar(&config.MetricsSocket, "metrics-socket", "", "optional Unix stream socket for metrics")
 	flag.StringVar(&config.EVI.Socket, "evi-socket", os.Getenv("LUMINOR_CDR_EVI_SOCKET"), "optional private OpenSIPS EVI datagram socket")
 	flag.StringVar(&config.EVI.Journal, "evi-journal", os.Getenv("LUMINOR_CDR_EVI_JOURNAL"), "optional local OpenSIPS EVI journal to replay")
+	flag.BoolVar(&config.EVI.Batch, "evi-batch", false, "batch queued EVI datagrams when the publisher writes to the configured journal")
 	flag.StringVar(&config.RoutingStateDir, "routing-state-dir", os.Getenv("LUMINOR_CDR_ROUTING_STATE_DIR"), "private queue directory for the optional routing journal")
 	flag.StringVar(&config.RoutingJournal, "routing-journal", os.Getenv("LUMINOR_CDR_ROUTING_JOURNAL"), "optional explicit Routing Trace journal path")
 	eviUID := flag.String("evi-uid", os.Getenv("LUMINOR_CDR_EVI_UID"), "numeric UID of the OpenSIPS EVI publisher")
@@ -42,6 +43,10 @@ func run() bool {
 	flag.Parse()
 	if flag.NArg() != 0 || config.AdmissionSocket == "" || config.StateDir == "" || config.Node == "" || *schema == "" {
 		flag.Usage()
+		return false
+	}
+	if config.EVI.Batch && (config.EVI.Socket == "" || config.EVI.Journal == "") {
+		slog.Error("EVI batching requires an EVI socket and a recoverable journal")
 		return false
 	}
 	if config.EVI.Journal != "" || config.EVI.Socket != "" || config.RoutingJournal != "" || *eviUID != "" || *eviGID != "" {
