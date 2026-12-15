@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Emissão nativa de observações de mídia na P7
+
+O candidato OpenSIPS gravou quatro registros m1 a partir de deletes NG reais de duas chamadas simultâneas com failover 503 → 200. A captura confirmou os contadores, a orientação das pernas e zero sessões residuais. O spool real projetou 14 marcos CDR, quatro decisões de rota e quatro observações no PostgreSQL. A API devolveu os contadores esperados para cada chamada. O teste de encerramento confirmou quatro registros pendentes via MI e a gravação dos quatro após retomar o consumidor. A emissão opcional está validada em bancada offline. A rotação com o novo consumidor, a exposição das métricas no Prometheus, QG7 e a homologação na Lightsail seguem pendentes. [Contrato e evidências](docs/development/call-health-intelligence.md#emissão-nativa-de-mídia-no-journal)
+
 ## Vínculo nativo entre tentativa CDR e sessão RTP na P7
 
 O OpenSIPS correlacionou quatro tentativas de duas chamadas simultâneas com as sessões NG corretas durante failover SIP 503 → 200. As duas rodadas isoladas confirmaram mídia bidirecional e zero sessões residuais. O controle com a opção desligada não emitiu vínculos. A regressão de re-INVITE preservou o vínculo da tentativa inicial e o verificador rejeitou a troca dos digests entre as chamadas. A opção é de laboratório e exige reinício na primeira ativação. O próximo passo é entregar as observações m1 ao journal a partir do delete NG existente, com fila limitada e gravação fora dos locks. A Lightsail segue pendente para o produtor integrado. [Contrato e evidências](docs/development/call-health-intelligence.md#vínculo-nativo-entre-a-tentativa-cdr-e-a-sessão-rtp)

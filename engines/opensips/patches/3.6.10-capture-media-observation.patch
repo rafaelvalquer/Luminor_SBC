@@ -1,0 +1,502 @@
+--- a/modules/rtp_relay/rtp_relay.h
++++ b/modules/rtp_relay/rtp_relay.h
+@@ -31,6 +31,23 @@
+ #define RTP_RELAY_SESS_DELETE_ALL_BRANCHES (1U << 0)
+ #define RTP_RELAY_SESS_PENDING_CODEC_DELETE (1U << 1)
+ 
++/* Readers of the appended field must first see this bit in the legacy prefix. */
++#define RTP_RELAY_SESS_MEDIA_CAPTURE (1U << 2)
++
++/* The session owns these bytes. A zero tag length means no verified offer. */
++struct rtp_relay_media_key {
++	unsigned char call_digest[32], node_digest[32];
++	char tags[2][128];
++	int tag_len[2];
++	int attempted;
++};
++
++struct rtp_relay_media_exchange {
++	struct rtp_relay_media_key *key;
++	struct luminor_media_stats *stats;
++	int offer_leg, branch, matched, decoded;
++};
++
+ struct rtp_relay_session {
+ 	struct sip_msg *msg;
+ 	int branch;
+@@ -39,6 +56,7 @@
+ 	str *from_tag;
+ 	str *to_tag;
+ 	str *body;
++	struct rtp_relay_media_exchange *media;
+ };
+ 
+ struct rtp_relay_server {
+--- a/modules/rtp_relay/rtp_relay_ctx.h
++++ b/modules/rtp_relay/rtp_relay_ctx.h
+@@ -104,12 +104,14 @@
+ 	struct rtp_relay_leg *peer;
+ };
+ 
+-/* Immutable owned bytes. A TM cell or one RTP session owns the allocation. */
++/* A TM cell or one RTP session owns the allocation. The NG key is frozen
++ * by the initial offer while the RTP context is locked. */
+ struct rtp_relay_media_attempt {
+ 	char node[65];
+ 	char generation[33];
+ 	char call[65];
+ 	int attempt;
++	struct rtp_relay_media_key media;
+ };
+ 
+ extern int rtp_relay_test_media_attempt_log;
+--- a/modules/rtp_relay/rtp_relay_ctx.c
++++ b/modules/rtp_relay/rtp_relay_ctx.c
+@@ -20,6 +20,8 @@
+ 
+ #include "rtp_relay_ctx.h"
+ #include "rtp_relay_load.h"
++#include "luminor_media_sink.h"
++#include <sys/time.h>
+ #include "../rtpengine/rtpengine_direction.h"
+ #include <limits.h>
+ #include "../../mem/shm_mem.h"
+@@ -115,13 +117,13 @@
+ static int rtp_relay_answer_generation(struct rtp_relay_session *,
+ 		struct rtp_relay_ctx *, struct rtp_relay_sess *, int leg, str *body, long long generation, int final);
+ static int rtp_relay_delete(struct rtp_relay_session *info,
+-		struct rtp_relay_ctx *ctx, struct rtp_relay_sess *sess, int leg);
++		struct rtp_relay_ctx *ctx, struct rtp_relay_sess *sess, int leg, int final);
+ static int handle_rtp_relay_ctx_leg_reply(struct rtp_relay_ctx *ctx,
+ 		struct sip_msg *rpl, struct sip_msg *req, struct rtp_relay_sess *sess, int type);
+ static void rtp_relay_fill_dlg(struct rtp_relay_ctx *ctx, str *dlg_callid,
+ 		unsigned id, unsigned entry, str *callid, str *from_tag, str *to_tag);
+ static void rtp_relay_delete_ctx(struct rtp_relay_ctx *ctx,
+-		struct rtp_relay_sess *sess, int leg);
++		struct rtp_relay_sess *sess, int leg, int final);
+ 
+ 
+ str *rtp_relay_flags_get_str(enum rtp_relay_var_flags flags)
+@@ -381,7 +383,7 @@
+ 	if (rtp_relay_ctx_established(ctx)) {
+ 		/* Relay transports may already be destroyed in the attendant. */
+ 		if (!rtp_relay_shutting_down)
+-			rtp_relay_delete_ctx(ctx, ctx->established, RTP_RELAY_CALLER);
++			rtp_relay_delete_ctx(ctx, ctx->established, RTP_RELAY_CALLER, 1);
+ 		ctx->codec_reoffer_ended = 1;
+ 		ctx->codec_reoffer = (struct rtp_relay_deferred_offer){0};
+ 		ctx->codec_reoffer_terminal = (struct rtp_relay_deferred_offer){0};
+@@ -394,7 +396,7 @@
+ 			struct rtp_relay_sess *sess = rtp_relay_initial_codec_sess(ctx);
+ 
+ 			if (sess)
+-				rtp_relay_delete_ctx(ctx, sess, RTP_RELAY_CALLER);
++				rtp_relay_delete_ctx(ctx, sess, RTP_RELAY_CALLER, 1);
+ 		}
+ 		RTP_RELAY_CTX_UNLOCK(ctx);
+ 	}
+@@ -916,7 +918,7 @@
+ 			sess = codec_mode ? rtp_relay_initial_codec_sess(ctx) : rtp_relay_get_sess(ctx, ctx->last_branch);
+ 			if (sess && ((codec_mode && ctx->codec_pending_generation)
+ 						|| (rtp_sess_pending(sess) && rtp_sess_ongoing(sess)))) {
+-				rtp_relay_delete_ctx(ctx, sess, RTP_RELAY_CALLER);
++				rtp_relay_delete_ctx(ctx, sess, RTP_RELAY_CALLER, 1);
+ 				if (!codec_mode || !ctx->codec_pending_generation) {
+ 					rtp_sess_reset_pending(sess);
+ 					rtp_sess_reset_ongoing(sess);
+@@ -1027,7 +1029,7 @@
+ 		shm_str_clean(&ctx->codec_provisional_sdp);
+ 		sess = rtp_relay_initial_codec_sess(ctx);
+ 		if (sess && rtp_sess_pending(sess))
+-			rtp_relay_delete_ctx(ctx, sess, RTP_RELAY_CALLER);
++			rtp_relay_delete_ctx(ctx, sess, RTP_RELAY_CALLER, 1);
+ 	}
+ 	if (protect_answer)
+ 		msg->msg_flags |= FL_TM_LOCAL_ANSWER_BLOCKED;
+@@ -1578,7 +1580,7 @@
+ 		}
+ 		if (ret < 0) {
+ 			if (codec_mode && ctx->codec_pending_generation)
+-				rtp_relay_delete_ctx(ctx, sess, ltype);
++				rtp_relay_delete_ctx(ctx, sess, ltype, 1);
+ 			shm_free(ctx->b2b_proposed.s);
+ 			ctx->b2b_proposed = (str) STR_NULL;
+ 		}
+@@ -2074,6 +2076,7 @@
+ 		int leg, str *body, long long generation)
+ {
+ 	str ret_body, transaction_flags;
++	struct rtp_relay_media_exchange capture;
+ 	str *global_flags = ctx && ctx->flags.s ? &ctx->flags : NULL;
+ 	int ret;
+ 
+@@ -2126,6 +2129,17 @@
+ 			return -1;
+ 		global_flags = &transaction_flags;
+ 	}
++	/* Only the first offer can establish orientation for this attempt. */
++	if (luminor_media_sink_enabled() && sess->media_attempt &&
++			!sess->media_attempt->media.attempted && !ctx->established &&
++			str_match(&sess->relay->name, &rtpengine_provider_name)) {
++		capture = (struct rtp_relay_media_exchange){
++			.key = &sess->media_attempt->media, .offer_leg = leg, .branch = sess->index
++		};
++		capture.key->attempted = 1;
++		info->flags |= RTP_RELAY_SESS_MEDIA_CAPTURE;
++		info->media = &capture;
++	}
+ 	ret = sess->relay->funcs.offer(info, &sess->server, body,
+ 			RTP_RELAY_FLAGS(RTP_RELAY_PEER(leg), RTP_RELAY_FLAGS_IP),
+ 			RTP_RELAY_FLAGS(RTP_RELAY_PEER(leg), RTP_RELAY_FLAGS_TYPE),
+@@ -2134,6 +2148,8 @@
+ 			global_flags,
+ 			RTP_RELAY_FLAGS(leg, RTP_RELAY_FLAGS_SELF),
+ 			RTP_RELAY_FLAGS(RTP_RELAY_PEER(leg), RTP_RELAY_FLAGS_PEER));
++	info->flags &= ~RTP_RELAY_SESS_MEDIA_CAPTURE;
++	info->media = NULL;
+ 	if (generation)
+ 		pkg_free(transaction_flags.s);
+ 	if (ret < 0) {
+@@ -2244,9 +2260,34 @@
+ 	return rtp_relay_answer_generation(info, ctx, sess, leg, body, 0, 0);
+ }
+ 
++/* Called only after the terminal NG reply has supplied owned counters. */
++static void media_attempt_observe(const struct rtp_relay_sess *sess,
++		struct luminor_media_observation *obs)
++{
++	const struct rtp_relay_media_attempt *id = sess->media_attempt;
++	struct timeval tv;
++	int n;
++
++	if (gettimeofday(&tv, NULL) < 0)
++		return;
++	obs->observed_us = (int64_t)tv.tv_sec * 1000000 + tv.tv_usec;
++	memcpy(obs->node, id->node, sizeof id->node);
++	memcpy(obs->generation, id->generation, sizeof id->generation);
++	memcpy(obs->logical_call, id->call, sizeof id->call);
++	obs->attempt = id->attempt;
++	n = string2hex((const char *)id->media.call_digest, sizeof id->media.call_digest,
++			obs->ng_session_sha256);
++	obs->ng_session_sha256[n] = '\0';
++	if (sess->index != RTP_RELAY_ALL_BRANCHES)
++		snprintf(obs->branch, sizeof obs->branch, "br%d", sess->index);
++	luminor_media_sink_offer(obs);
++}
++
+ static int rtp_relay_delete(struct rtp_relay_session *info,
+-		struct rtp_relay_ctx *ctx, struct rtp_relay_sess *sess, int leg)
+-{
++		struct rtp_relay_ctx *ctx, struct rtp_relay_sess *sess, int leg, int final)
++{
++	struct luminor_media_observation observation;
++	struct rtp_relay_media_exchange capture;
+ 	int ret;
+ 	if (!sess->relay) {
+ 		LM_BUG("no relay found!\n");
+@@ -2277,9 +2318,29 @@
+ 	}
+ 	if (ctx->codec_reoffer_sequence && ctx->established == sess)
+ 		info->flags |= RTP_RELAY_SESS_PENDING_CODEC_DELETE;
++	if (final && luminor_media_sink_enabled() && sess->media_attempt &&
++			sess->media_attempt->media.tag_len[RTP_RELAY_CALLER]) {
++		memset(&observation, 0, sizeof observation);
++		capture = (struct rtp_relay_media_exchange){
++			.key = &sess->media_attempt->media, .stats = &observation.stats,
++			.branch = sess->index
++		};
++		info->flags |= RTP_RELAY_SESS_MEDIA_CAPTURE;
++		info->media = &capture;
++	}
+ 	ret = sess->relay->funcs.delete(info, &sess->server,
+ 			(ctx && ctx->delete.s?&ctx->flags:NULL),
+ 			RTP_RELAY_FLAGS(leg, RTP_RELAY_FLAGS_DELETE));
++	if (info->flags & RTP_RELAY_SESS_MEDIA_CAPTURE) {
++		info->flags &= ~RTP_RELAY_SESS_MEDIA_CAPTURE;
++		info->media = NULL;
++		if (ret >= 0 && capture.decoded) {
++			media_attempt_observe(sess, &observation);
++			/* A retry of the same teardown must not publish a new timestamp. */
++			shm_free(sess->media_attempt);
++			sess->media_attempt = NULL;
++		}
++	}
+ 	if (ret < 0)
+ 		return -1;
+ 	if (ctx->codec_pending_generation && ctx->codec_pending_generation == sess->codec_generation) {
+@@ -2416,7 +2477,7 @@
+ }
+ 
+ static void rtp_relay_delete_ctx(struct rtp_relay_ctx *ctx,
+-		struct rtp_relay_sess *sess, int leg)
++		struct rtp_relay_sess *sess, int leg, int final)
+ {
+ 	struct rtp_relay_session info;
+ 	memset(&info, 0, sizeof info);
+@@ -2425,7 +2486,7 @@
+ 		info.callid = &ctx->dlg_callid;
+ 	info.to_tag = &ctx->to_tag;
+ 	info.branch = RTP_RELAY_ALL_BRANCHES /* sess->index, but we need to remove everything */;
+-	if (rtp_relay_delete(&info, ctx, sess, leg) < 0 && ctx->codec_reoffer_sequence)
++	if (rtp_relay_delete(&info, ctx, sess, leg, final) < 0 && ctx->codec_reoffer_sequence)
+ 		LM_ERR("could not remove RTP session after deferred reoffer\n");
+ }
+ 
+@@ -2466,7 +2527,7 @@
+ 		ltype = 0;
+ 
+ 	RTP_RELAY_CTX_LOCK(ctx);
+-	rtp_relay_delete_ctx(ctx, ctx->established, ltype);
++	rtp_relay_delete_ctx(ctx, ctx->established, ltype, 1);
+ 	RTP_RELAY_CTX_UNLOCK(ctx);
+ 	lock_start_write(rtp_relay_contexts_lock);
+ 	if (list_is_valid(&ctx->list))
+@@ -2742,7 +2803,8 @@
+ 				info.to_tag = &ctx->to_tag;
+ 				info.branch = sess->index;
+ 			}
+-			if (rtp_relay_delete(&info, ctx, sess, type) < 0 &&
++			if (rtp_relay_delete(&info, ctx, sess, type,
++					rtp_relay_ctx_b2b(ctx) && !rtp_relay_ctx_established(ctx)) < 0 &&
+ 					ctx->codec_pending_generation &&
+ 					ctx->codec_pending_generation == sess->codec_generation)
+ 				return -1; /* Keep the pinned node for cleanup on dialog termination. */
+@@ -2837,7 +2899,7 @@
+ 	if (!rtp_sess_late(sess)) {
+ 		memset(&info, 0, sizeof info);
+ 		info.msg = (rpl == FAKED_REPLY ? req : rpl);
+-		rtp_relay_delete(&info, ctx, sess, RTP_RELAY_CALLEE);
++		rtp_relay_delete(&info, ctx, sess, RTP_RELAY_CALLEE, 0);
+ 		rtp_sess_reset_ongoing(sess);
+ 	}
+ 	/* the tag belongs to the branch that failed */
+@@ -3234,7 +3296,7 @@
+ 	if (del_sess) {
+ 		if (tmp->dlg)
+ 			rtp_relay_delete_ctx(tmp->ctx, del_sess,
+-					(tmp->state == RTP_RELAY_TMP_OFFER?RTP_RELAY_CALLER:RTP_RELAY_CALLEE));
++					(tmp->state == RTP_RELAY_TMP_OFFER?RTP_RELAY_CALLER:RTP_RELAY_CALLEE), 0);
+ 		rtp_relay_ctx_free_sess(tmp->ctx, del_sess);
+ 	}
+ 	if (tmp->dlg)
+@@ -3782,7 +3844,7 @@
+ 		LM_ERR("could not get dummy msg!\n");
+ 		return -1;
+ 	}
+-	ret = rtp_relay_delete(&info, ctx, sess, flags);
++	ret = rtp_relay_delete(&info, ctx, sess, flags, 0);
+ 	release_dummy_sip_msg(info.msg);
+ 	return ret;
+ }
+--- a/modules/rtpengine/rtpengine.c
++++ b/modules/rtpengine/rtpengine.c
+@@ -85,6 +85,8 @@
+ #include "rtpengine.h"
+ #include "rtpengine_funcs.h"
+ #include "bencode.h"
++#include "media_ng.h"
++#include "../../sha256.h"
+ #include "../../reactor_defs.h"
+ #include "../../reactor_proc.h"
+ #include "../../io_wait.h"
+@@ -2910,9 +2912,64 @@
+ 	send_rtpe_command(node, cleanup, &reply_len);
+ }
+ 
++/* Freeze the resolved NG identity while the request dictionary still owns
++ * its strings. NG omits to-tag on many initial offers; the resolved peer
++ * tag remains available in the flags used to construct that request. */
++static void rtpe_media_request(enum rtpe_operation op, struct ng_flags_parse *ng,
++		const str *node, struct rtp_relay_media_exchange *media)
++{
++	struct rtp_relay_media_key *key = media->key;
++	unsigned char call_digest[32], node_digest[32];
++	str callid, sender, branch;
++	const str *peer;
++	char expected_branch[24];
++	int n, src = media->offer_leg, dst;
++
++	if (!node->s || node->len <= 0 ||
++			!bencode_dictionary_get_str(ng->dict, "call-id", &callid) || callid.len <= 0)
++		return;
++	sha256((const unsigned char *)callid.s, callid.len, call_digest, 0);
++	sha256((const unsigned char *)node->s, node->len, node_digest, 0);
++	if (bencode_dictionary_get_str(ng->dict, "via-branch", &branch)) {
++		n = snprintf(expected_branch, sizeof expected_branch, "br%d", media->branch);
++		if (media->branch < 0 || n != branch.len ||
++				memcmp(branch.s, expected_branch, n))
++			return;
++	} else if (op == OP_OFFER && media->branch != RTP_RELAY_ALL_BRANCHES) {
++		return;
++	}
++	if (op == OP_DELETE) {
++		media->matched = !memcmp(key->call_digest, call_digest, sizeof call_digest) &&
++				!memcmp(key->node_digest, node_digest, sizeof node_digest);
++		return;
++	}
++	if (op != OP_OFFER || (src != RTP_RELAY_CALLER && src != RTP_RELAY_CALLEE))
++		return;
++	dst = src == RTP_RELAY_CALLER ? RTP_RELAY_CALLEE : RTP_RELAY_CALLER;
++	if (!bencode_dictionary_get_str(ng->dict, "from-tag", &sender))
++		return;
++	if (str_match(&sender, &ng->from_tag))
++		peer = &ng->to_tag;
++	else if (str_match(&sender, &ng->to_tag))
++		peer = &ng->from_tag;
++	else
++		return;
++	if (!peer->s || peer->len <= 0 || sender.len <= 0 ||
++			(size_t)sender.len > sizeof key->tags[src] ||
++			(size_t)peer->len > sizeof key->tags[dst] || str_match(&sender, peer))
++		return;
++	memcpy(key->tags[src], sender.s, sender.len);
++	memcpy(key->tags[dst], peer->s, peer->len);
++	key->tag_len[src] = sender.len;
++	key->tag_len[dst] = peer->len;
++	memcpy(key->call_digest, call_digest, sizeof call_digest);
++	memcpy(key->node_digest, node_digest, sizeof node_digest);
++}
++
+ static bencode_item_t *rtpe_function_call(bencode_buffer_t *bencbuf, struct sip_msg *msg,
+ 	enum rtpe_operation op, str *flags_str, str *body_in, pv_spec_t *spvar,
+-	struct rtpe_set *set, str *snode, bencode_item_t *extra_dict, int pinned_delete)
++	struct rtpe_set *set, str *snode, bencode_item_t *extra_dict, int pinned_delete,
++	struct rtp_relay_media_exchange *media)
+ {
+ 	struct ng_flags_parse ng_flags;
+ 	bencode_item_t *resp;
+@@ -3073,6 +3130,8 @@
+ 			}
+ 		}
+ 	} while (cp == NULL);
++	if (media && !bencode_dictionary_get_strcmp(resp, "result", "ok"))
++		rtpe_media_request(op, &ng_flags, &node->rn_url, media);
+ 	RTPE_STOP_READ();
+ 	rtpe_free_ignore_node(ignore_list);
+ 	LM_DBG("proxy reply: %.*s\n", ret, cp);
+@@ -3136,7 +3195,8 @@
+ 
+ 
+ static int rtpe_function_call_simple_target(struct sip_msg *msg, enum rtpe_operation op,
+-		str *flags_str, struct rtpe_set *set, str *node, pv_spec_t *spvar, int pinned_delete)
++		str *flags_str, struct rtpe_set *set, str *node, pv_spec_t *spvar, int pinned_delete,
++		struct rtp_relay_media_exchange *media)
+ {
+ 	bencode_buffer_t bencbuf;
+ 	struct rtpe_ctx *ctx;
+@@ -3145,7 +3205,7 @@
+ 	if (set_rtpengine_set_from_avp(msg) == -1)
+ 		return -1;
+ 
+-	ret = rtpe_function_call(&bencbuf, msg, op, flags_str, NULL, spvar, set, node, NULL, pinned_delete);
++	ret = rtpe_function_call(&bencbuf, msg, op, flags_str, NULL, spvar, set, node, NULL, pinned_delete, media);
+ 	if (!ret)
+ 		return -1;
+ 	if (pinned_delete && bencode_dictionary_get_strcmp(ret, "result", "ok")) {
+@@ -3153,6 +3213,12 @@
+ 		return -1;
+ 	}
+ 
++	if (op == OP_DELETE && media && media->matched) {
++		struct rtp_relay_media_key *key = media->key;
++		str ingress = {key->tags[RTP_RELAY_CALLER], key->tag_len[RTP_RELAY_CALLER]};
++		str egress = {key->tags[RTP_RELAY_CALLEE], key->tag_len[RTP_RELAY_CALLEE]};
++		media->decoded = luminor_media_from_ng(ret, &ingress, &egress, media->stats) == 0;
++	}
+ 	if (op == OP_DELETE && rtpengine_stats_used) {
+ 		/* if statistics are to be used, store stats in the ctx, if possible */
+ 		if ((ctx = rtpe_ctx_get())) {
+@@ -3178,16 +3244,16 @@
+ static int rtpe_function_call_simple(struct sip_msg *msg, enum rtpe_operation op,
+ 		str *flags_str, struct rtpe_set *set, str *node, pv_spec_t *spvar)
+ {
+-	return rtpe_function_call_simple_target(msg, op, flags_str, set, node, spvar, 0);
+-}
+-
+-static bencode_item_t *rtpe_function_call_ok(bencode_buffer_t *bencbuf, struct sip_msg *msg,
++	return rtpe_function_call_simple_target(msg, op, flags_str, set, node, spvar, 0, NULL);
++}
++
++static bencode_item_t *rtpe_function_call_ok_target(bencode_buffer_t *bencbuf, struct sip_msg *msg,
+ 		enum rtpe_operation op, str *flags_str, str *body, pv_spec_t *spvar,
+-		struct rtpe_set *set, str *node, bencode_item_t *dict)
++		struct rtpe_set *set, str *node, bencode_item_t *dict, struct rtp_relay_media_exchange *media)
+ {
+ 	bencode_item_t *ret;
+ 
+-	ret = rtpe_function_call(bencbuf, msg, op, flags_str, body, spvar, set, node, dict, 0);
++	ret = rtpe_function_call(bencbuf, msg, op, flags_str, body, spvar, set, node, dict, 0, media);
+ 	if (!ret)
+ 		return NULL;
+ 
+@@ -3198,6 +3264,13 @@
+ 	}
+ 
+ 	return ret;
++}
++
++static bencode_item_t *rtpe_function_call_ok(bencode_buffer_t *bencbuf, struct sip_msg *msg,
++		enum rtpe_operation op, str *flags_str, str *body, pv_spec_t *spvar,
++		struct rtpe_set *set, str *node, bencode_item_t *dict)
++{
++	return rtpe_function_call_ok_target(bencbuf, msg, op, flags_str, body, spvar, set, node, dict, NULL);
+ }
+ 
+ 
+@@ -4138,7 +4211,8 @@
+ 
+ static int
+ rtpengine_offer_answer_body(struct sip_msg *msg, str *flags, str *node,
+-		pv_spec_t *spvar, str *body, str *outbody, struct rtpe_set *set, int op)
++		pv_spec_t *spvar, str *body, str *outbody, struct rtpe_set *set, int op,
++		struct rtp_relay_media_exchange *media)
+ {
+ 	bencode_buffer_t bencbuf;
+ 	bencode_item_t *dict;
+@@ -4154,7 +4228,7 @@
+ 		oldbody = *body;
+ 	}
+ 
+-	dict = rtpe_function_call_ok(&bencbuf, msg, op, flags, &oldbody, spvar, set, node, NULL);
++	dict = rtpe_function_call_ok_target(&bencbuf, msg, op, flags, &oldbody, spvar, set, node, NULL, media);
+ 	if (!dict)
+ 		return -1;
+ 
+@@ -4198,7 +4272,7 @@
+ 	str newbody;
+ 	pv_value_t val;
+ 	int ret = rtpengine_offer_answer_body(msg, flags, node,
+-			spvar, body, (bpvar?&newbody:NULL), NULL, op);
++			spvar, body, (bpvar?&newbody:NULL), NULL, op, NULL);
+ 	if (ret < 0)
+ 		return -1;
+ 	/* if we have a variable to store into, use it */
+@@ -5330,7 +5404,8 @@
+ 	if (!newflags)
+ 		return -1;
+ 	ret = rtpengine_offer_answer_body(sess->msg, newflags, node,
+-			&media_pvar, sess->body, body, rset, OP_OFFER);
++			&media_pvar, sess->body, body, rset, OP_OFFER,
++			(sess->flags & RTP_RELAY_SESS_MEDIA_CAPTURE) ? sess->media : NULL);
+ 	pkg_free(newflags->s);
+ 	if (ret >= 0) {
+ 		if (pv_get_spec_value(sess->msg, &media_pvar, &val) >= 0)
+@@ -5360,7 +5435,7 @@
+ 	if (!newflags)
+ 		return -1;
+ 	ret = rtpengine_offer_answer_body(sess->msg, newflags, &server->node,
+-			NULL, sess->body, body, rset, OP_ANSWER);
++			NULL, sess->body, body, rset, OP_ANSWER, NULL);
+ 	pkg_free(newflags->s);
+ 	return ret;
+ }
+@@ -5385,7 +5460,8 @@
+ 		return -1;
+ 	msg = (sess->msg?sess->msg:get_dummy_sip_msg());
+ 	ret = rtpe_function_call_simple_target(msg, OP_DELETE, newflags, rset, &server->node, NULL,
+-			(sess->flags & RTP_RELAY_SESS_PENDING_CODEC_DELETE) && server->node.len);
++			(sess->flags & RTP_RELAY_SESS_PENDING_CODEC_DELETE) && server->node.len,
++			(sess->flags & RTP_RELAY_SESS_MEDIA_CAPTURE) ? sess->media : NULL);
+ 	if (is_dummy_sip_msg(msg) == 0)
+ 		release_dummy_sip_msg(msg);
+ 	pkg_free(newflags->s);

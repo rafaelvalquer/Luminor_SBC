@@ -112,7 +112,8 @@ write_artifact() {
         fi
         if journal_is_usable "$storage/routing/events.log" "$mount_device"; then drop_routing=0; fi
     fi
-    if (( ! drop_cdr && ! drop_routing )); then
+    if (( ! drop_cdr && ! drop_routing )) &&
+       ! grep -Fq 'E_LUMINOR_MEDIA_OBSERVATION' -- "$config"; then
         cat -- "$config"
         return
     fi
@@ -120,10 +121,13 @@ write_artifact() {
         BEGIN {
             cdr = "    subscribe_event(\"E_LUMINOR_CDR_JOURNAL\", \"flatstore:" storage "/cdr/events.log\");"
             routing = "    subscribe_event(\"E_LUMINOR_ROUTING_ATTEMPT\", \"flatstore:" storage "/routing/events.log\");"
+            media = "    subscribe_event(\"E_LUMINOR_MEDIA_OBSERVATION\", \"flatstore:" storage "/routing/events.log\");"
         }
         (drop_cdr && ($0 == cdr || (cdr_format == "v2" &&
             $0 ~ /^[[:space:]]*subscribe_event\("E_LUMINOR_CDR_JOURNAL",/))) ||
-            (drop_routing && $0 == routing) { suppressed=1; next }
+            (drop_routing && $0 == routing) ||
+            ($0 ~ /^[[:space:]]*subscribe_event[[:space:]]*\([[:space:]]*"E_LUMINOR_MEDIA_OBSERVATION"[[:space:]]*,/ &&
+                (drop_routing || $0 != media)) { suppressed=1; next }
         { print }
         END { if (suppressed) print "Affected journal subscriptions disabled for this start" > "/dev/stderr" }
     ' "$config"

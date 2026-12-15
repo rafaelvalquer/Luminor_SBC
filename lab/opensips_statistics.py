@@ -15,14 +15,15 @@ STATISTICS = {
 }
 
 
-def sample_statistics(directory):
+def request_mi(directory, method, params=None):
     path = directory / "server.sock"
     server = path.lstat()
     if not stat.S_ISSOCK(server.st_mode) or stat.S_IMODE(server.st_mode) != 0o600 or server.st_uid != os.geteuid():
         raise RuntimeError("OpenSIPS MI socket is not private to the laboratory executor")
     identity = token_hex(8)
-    request = {"jsonrpc": "2.0", "method": "get_statistics", "id": identity,
-               "params": [[key.split(":", 1)[1] for key in sorted(STATISTICS)]]}
+    request = {"jsonrpc": "2.0", "method": method, "id": identity}
+    if params is not None:
+        request["params"] = params
     # OpenSIPS replies from a different datagram socket. Check the kernel-supplied UID and JSON-RPC id.
     reply_path = directory / "client.sock"
     creds = struct.Struct("3i")
@@ -44,8 +45,12 @@ def sample_statistics(directory):
     response = json.loads(data)
     if response.get("jsonrpc") != "2.0" or response.get("id") != identity or "error" in response:
         raise RuntimeError("OpenSIPS did not return the requested MI sample")
-    sample = response.get("result")
-    if not isinstance(sample, dict) or set(sample) != STATISTICS or any(
+    return response.get("result")
+
+
+def sample_statistics(directory, metrics=STATISTICS):
+    sample = request_mi(directory, "get_statistics", [[key.split(":", 1)[1] for key in sorted(metrics)]])
+    if not isinstance(sample, dict) or set(sample) != metrics or any(
             type(value) is not int or value < 0 for value in sample.values()):
         raise RuntimeError("OpenSIPS returned incomplete or invalid statistics")
     return sample

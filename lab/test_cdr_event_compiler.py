@@ -106,6 +106,25 @@ class CDRCompilerTests(unittest.TestCase):
         self.assertEqual(result.returncode, 2)
         self.assertIsNone(artifact)
 
+    def test_native_media_observations_require_standard_and_share_the_routing_journal(self):
+        profile = json.loads(PROFILE.read_text(encoding="utf-8"))
+        profile["observability"] = {"level": "standard"}
+        result, baseline = self.compile(["--media-attempt-binding"], profile, OBSERVABILITY_RUNTIME)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        result, artifact = self.compile(["--media-observations"], profile, OBSERVABILITY_RUNTIME)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        process = 'modparam("rtp_relay", "media_observations", 1)\n'
+        subscriber = ('    subscribe_event("E_LUMINOR_MEDIA_OBSERVATION", '
+                      '"flatstore:/var/lib/luminor/routing.log");\n')
+        self.assertEqual(artifact.count(process), 1)
+        self.assertEqual(artifact.count(subscriber), 1)
+        self.assertEqual(artifact.replace(process, "").replace(subscriber, ""), baseline)
+
+        profile["observability"] = {"level": "essential"}
+        result, artifact = self.compile(["--media-observations"], profile, OBSERVABILITY_RUNTIME)
+        self.assertEqual(result.returncode, 2)
+        self.assertIsNone(artifact)
+
     def test_declared_cdr_formats_preserve_legacy_and_only_change_the_journal(self):
         profile = json.loads(PROFILE.read_text(encoding="utf-8"))
         for policy in ({"level": "essential"}, {"level": "standard", "sip_ladder_trunks": ["pbx"]}):

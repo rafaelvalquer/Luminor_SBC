@@ -2,11 +2,13 @@
 # Compile the native media boundary against the pinned OpenSIPS Bencode code.
 set -euo pipefail
 umask 077
-[[ $# == 3 ]]
+[[ $# == 3 || $# == 4 ]]
 repo=$(cd "$(dirname "$0")/.." && pwd)
 archive=$(realpath -e -- "$1")
 capture=$(realpath -e -- "$2")
 out=$(realpath -e -- "$3")
+live=()
+if [[ $# == 4 ]]; then live=(--live "$(realpath -e -- "$4")"); fi
 printf '%s  %s\n' 3c1efc45ba181eda6a4e65cb9fb74eb9d9b12872f29ef95ffa615b05dd83dbce "$archive" |
     sha256sum -c --strict
 build=$(mktemp -d)
@@ -23,6 +25,8 @@ cc -std=gnu11 -Wall -Wextra -Werror "${sanitize[@]}" "${headers[@]}" \
     "$repo/lab/test-p7-native-media-ng.c" "$native/media_ng.c" "$build/bencode.o" -o "$build/test-ng"
 cc -std=c11 -Wall -Wextra -Werror -pedantic "${sanitize[@]}" -I "$native" \
     "$repo/lab/test-p7-native-media-observation.c" "$native/media_observation.c" -o "$build/test-observation"
+cc -std=c11 -Wall -Wextra -Werror -pedantic "${sanitize[@]}" -I "$native" \
+    "$repo/lab/test-p7-native-media-queue.c" "$native/media_queue.c" -o "$build/test-queue"
 cc -std=gnu11 -Wall -Wextra -Werror "${sanitize[@]}" "${headers[@]}" \
     "$repo/lab/encode-p7-native-media-ng.c" "$native/media_ng.c" "$native/media_observation.c" \
     "$build/bencode.o" -o "$build/encode"
@@ -30,8 +34,9 @@ cc -std=gnu11 -Wall -Wextra -Werror "${sanitize[@]}" "${headers[@]}" \
     ulimit -f 256
     export ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1
     timeout 15 "$build/test-observation" >"$out/format.m1" 2>"$out/format-sanitizer.log"
+    timeout 20 "$build/test-queue" >"$out/queue-controls.log" 2>"$out/queue-sanitizer.log"
     timeout 15 "$build/test-ng" >"$out/ng-controls.log" 2>"$out/ng-sanitizer.log"
-    timeout 30 python3 -B "$repo/lab/check-p7-native-media-wire.py" "$build/encode" "$capture" "$out" \
+    timeout 30 python3 -B "$repo/lab/check-p7-native-media-wire.py" "$build/encode" "$capture" "$out" "${live[@]}" \
         >"$out/wire-controls.log" 2>"$out/wire-sanitizer.log"
 )
-cat "$out/ng-controls.log" "$out/wire-controls.log"
+cat "$out/queue-controls.log" "$out/ng-controls.log" "$out/wire-controls.log"

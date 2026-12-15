@@ -1,14 +1,30 @@
 """Verify the native m1 boundary against the pinned lab's real delete replies."""
 
+import argparse
 from decimal import Decimal
 import hashlib
 import json
 from pathlib import Path
 import subprocess
-import sys
 
 
-def main(encoder, evidence, output):
+def verify_emission(lines, live):
+    expected_rows = [line.rstrip("\n").split("|") for line in lines]
+    actual_rows = [line.split("|") for line in live.read_text(encoding="ascii").splitlines()]
+    actual_by_key = {tuple(row[1:5]): row for row in actual_rows}
+    assert len(actual_rows) == len(actual_by_key) == len(expected_rows)
+    for expected in expected_rows:
+        actual = actual_by_key.pop(tuple(expected[1:5]))
+        assert actual[:5] == expected[:5] and actual[7:] == expected[7:], "live m1 differs from captured NG"
+        seconds, micros = map(int, actual[5:7])
+        assert seconds > 0 and 0 <= micros < 1_000_000
+        reference = int(expected[5]) * 1_000_000 + int(expected[6])
+        assert 0 <= seconds * 1_000_000 + micros - reference < 2_000_000
+    assert not actual_by_key
+    print("PASS: four live m1 records match capture, with timestamps after the NG replies")
+
+
+def main(encoder, evidence, output, live):
     pcap = evidence / "call.pcap"
     report = json.loads((evidence / "correlation.json").read_text())
     assert hashlib.sha256(pcap.read_bytes()).hexdigest() == report["capture_sha256"]
@@ -53,8 +69,15 @@ def main(encoder, evidence, output):
     assert len(lines) == 4
     (output / "native.m1").write_text("".join(lines), encoding="ascii")
     print("PASS: four real NG replies encoded; rejected egress absent, answered counters exact")
+    if live is not None:
+        verify_emission(lines, live)
 
 
 if __name__ == "__main__":
-    binary, capture_directory, output_directory = map(Path, sys.argv[1:])
-    main(binary, capture_directory, output_directory)
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("encoder", type=Path)
+    parser.add_argument("capture_directory", type=Path)
+    parser.add_argument("output_directory", type=Path)
+    parser.add_argument("--live", type=Path)
+    args = parser.parse_args()
+    main(args.encoder, args.capture_directory, args.output_directory, args.live)

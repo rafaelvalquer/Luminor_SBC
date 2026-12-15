@@ -946,6 +946,30 @@ O filtro classifica respostas SIP 5xx e 6xx como erro, 4xx como aviso e usa avis
 
 Atividade A de engenharia convencional na camada administrativa. A revisão independente verificou identidade, autorização, ordem, falha parcial e filtros. A build Vite com TypeScript e a suíte Playwright com Management API simulada aprovaram 16 testes no perfil padrão e 32 com VITE_ROUTING_V2=1 e VITE_ROUTING_V2_DEPLOY=1, em Windows com Node 22.17. A regressão verificou o 503 do Routing Trace, a troca de página, o aviso de interrupção, o failover 503 → 200 e o reaproveitamento da resposta. O ensaio SIP Ladder com API e PostgreSQL reais ficou fora do recorte local. A linha do tempo ainda depende de eventos nativos de mídia, quotas, transcoding e sistema para cobrir essas categorias.
 
+### Emissão nativa de mídia no journal
+
+A atividade A usa `--media-observations` com o perfil Standard do laboratório. A opção ativa o vínculo TM, o consumidor do módulo RTP relay e a assinatura de `E_LUMINOR_MEDIA_OBSERVATION` no mesmo journal de roteamento. A primeira ativação exige reinício do OpenSIPS. O parser do spool precisa aceitar linhas m1 e a migração 16 deve estar aplicada. A configuração padrão mantém o consumidor desativado.
+
+A primeira oferta NG conserva a orientação e até 128 bytes de cada tag. O delete terminal existente copia os contadores antes de liberar ou transferir o reply. A captura confere o identificador da sessão e o nó que recebeu a oferta, e usa o ramo da tentativa mesmo quando o delete usa a sessão inteira. Deletes intermediários de migração MI e diálogos restaurados sem a identidade deixam lacunas. O dado publicado é o contador recebido pelo relay na direção observada.
+
+A fila em memória compartilhada comporta 128 observações. O produtor faz uma tentativa de aquisição e copia dados próprios, sem E/S. O consumidor dedicado formata e grava fora dos locks SIP e RTP. Os contadores da fila e de EVI ficam disponíveis via MI no módulo `rtp_relay`. A aceitação pela fila é volátil. O contador de confirmação EVI indica retorno do transporte. A durabilidade continua sujeita ao journal e à política de armazenamento. O guard da instalação protege o caminho canônico e suprime a assinatura se a montagem estiver indisponível.
+
+O candidato executou três rodadas em loopback isolado. A emissão ao vivo conferiu os quatro registros com o PCAP, preservou zero no ingresso e ausência no egresso das tentativas 503. Nas atendidas, as duas pernas registraram 8 RTP e 1 RTCP na primeira chamada e 16 RTP e 2 RTCP na segunda. A configuração padrão repetiu o fluxo sem processo gravador e sem m1. No encerramento com o gravador suspenso, a MI confirmou quatro enqueues e zero publicações. Após retomar o processo durante o encerramento, o journal continha os quatro registros. As três rodadas terminaram com zero sessões residuais e zero perdas na captura.
+
+O spool recebeu o journal misto capturado byte a byte. O PostgreSQL 17 reconciliou 14 CDRs, quatro decisões e quatro observações. A repetição do cursor conservou os fatos e uma observação conflitante ficou na fila. A API verificou as duas chamadas, ausência de medição, ordenação de 64 em 65 tentativas e respostas 400, 401, 403 e 404. O controle de montagem em tmpfs preservou só a assinatura canônica e suprimiu a emissão quando a montagem faltou.
+
+QG1–QG6 e QG8–QG10 têm evidência no recorte offline. A revisão independente confirmou o ownership e verificou as correções de drenagem e do guard. ASan e UBSan passaram no decoder, no encoder e na fila, incluindo 2.000 registros de quatro processos. QG7, rotação com o novo consumidor, coleta contínua no Prometheus, continuidade de medições em migração MI e homologação na Lightsail ficam pendentes.
+
+| Artefato em `.worktrees/p7-live-media-observation-20261215-113853/` | SHA-256 |
+| --- | --- |
+| live-final/call.pcap | 24a3889b2267977c29968042a32145d70b2b74ccc63175c15db8a0cfc584bfe6 |
+| live-final/routing | de76660b85fa5c1fd0ab10a0d57bc834c3ae0cb3514f042df7190ff32bfbbe53 |
+| live-final/media.m1 | 4ad8ce0ba16c5b4b1316fdfd52fa5d9ef85cbb4220818b72214aa346325859c6 |
+| shutdown/shutdown-metrics.json | ceb875d571c9f160019c77cd9a18c9d0360cff211a75246ac0c25b4b86511963 |
+| replay/media-api.json | 893fb694bf927e0da0c8ec03e0f7408511018d7f757365804d03608290f91f29 |
+| candidate/modules/rtp_relay.so | 97e3db51522d6f6bb535012c8e2c882a489accd7c98b9829b73003322a1b8c78 |
+| candidate/modules/rtpengine.so | 7b2519f260b708d351fb2f91ee3e92dad1f4191c9542f6dfa6849ac245d3dfcb |
+
 ### Vínculo nativo entre a tentativa CDR e a sessão RTP
 
 A atividade A habilita a prova com `--media-attempt-binding` em configuração instrumentada com CDR. O compilador usa nó, geração de execução, chamada lógica e número incrementado para o INVITE inicial de saída. A primeira ativação exige reiniciar o OpenSIPS para reservar o slot TM. O analisador de configuração exige declarar a função para subrotas nomeadas, e a execução em C exige `LOCAL_ROUTE`, célula local e INVITE sem tag de destino. As configurações Basic e Standard sem a opção foram comparadas byte a byte com `bf0347c`.

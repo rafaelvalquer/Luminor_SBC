@@ -3162,7 +3162,8 @@ def observability_journal_paths(path):
     return {path, path + ".pending", path + ".sealed"}
 
 
-def apply_observability(config, profile, level, ladder_trunks, journal_format, *, media_attempt_binding=False):
+def apply_observability(config, profile, level, ladder_trunks, journal_format, *, media_attempt_binding=False,
+                        media_observations=False):
     keys = ("CDR_SOCKET", "NODE", "GENERATION", "CDR_JOURNAL")
     if level == "standard":
         keys += ("ROUTING_JOURNAL",)
@@ -3189,6 +3190,14 @@ def apply_observability(config, profile, level, ladder_trunks, journal_format, *
             config = f"{CDR_JOURNAL_V2_REQUIREMENT}\n{config}"
         if trace_journal is not None:
             config = enable_routing_attempts(config, node, journal, trace_journal)
+        if media_observations:
+            relay = 'loadmodule "rtp_relay.so"\n'
+            routing = f'    subscribe_event("E_LUMINOR_ROUTING_ATTEMPT", "flatstore:{trace_journal}");\n'
+            if config.count(relay) != 1 or config.count(routing) != 1:
+                raise ValueError("media observations require one RTP relay and one routing subscription")
+            config = config.replace(relay, relay + 'modparam("rtp_relay", "media_observations", 1)\n', 1)
+            config = config.replace(routing, routing +
+                                    f'    subscribe_event("E_LUMINOR_MEDIA_OBSERVATION", "flatstore:{trace_journal}");\n', 1)
     except ValueError as error:
         raise ObservabilityRuntimeUnavailable("invalid node observability runtime") from error
     check_v2_artifact_size(profile, config)
@@ -3216,6 +3225,8 @@ def main():
                         help="also record refusals when a probed route group has no eligible members")
     parser.add_argument("--media-attempt-binding", action="store_true",
                         help="bind initial CDR attempts to the native media relay in lab output")
+    parser.add_argument("--media-observations", action="store_true",
+                        help="write native final media observations with a declared Standard lab profile")
     parser.add_argument("--cdr-node", help="stable node identifier for the local CDR receiver")
     parser.add_argument("--cdr-generation", help="128-bit hexadecimal seed for the per-start CDR generation")
     parser.add_argument("--sip-ladder-trunk", action="append", default=[],
@@ -3231,6 +3242,8 @@ def main():
     parser.add_argument("--caller-number", help="original caller for V2 response header preview")
     args = parser.parse_args()
     cdr = (args.cdr_socket, args.cdr_node, args.cdr_generation)
+    if args.media_observations and args.out is None:
+        parser.error("--media-observations requires --out")
     if args.media_attempt_binding and args.out is None:
         parser.error("--media-attempt-binding requires --out")
     if args.cdr_journal is not None and not all(cdr):
@@ -3287,6 +3300,8 @@ def main():
             observability = read_observability(profile.pop("observability"))
             if any(cdr) or args.routing_trace or args.sip_ladder_trunk or args.register:
                 raise ObservabilityPolicyError("observability", "cannot combine a declared profile with instrumentation options")
+        if args.media_observations and (observability is None or observability[0] != "standard"):
+            parser.error("--media-observations requires a declared Standard profile")
         if args.media_attempt_binding and observability is None and not all(cdr):
             parser.error("--media-attempt-binding requires CDR instrumentation")
         media = profile.get("media_profiles", {}) if isinstance(profile, dict) else {}
@@ -3306,7 +3321,8 @@ def main():
             check_v2_artifact_size(profile, config)
         if observability is not None:
             config = apply_observability(config, profile, *observability,
-                                         media_attempt_binding=args.media_attempt_binding)
+                                         media_attempt_binding=args.media_attempt_binding or args.media_observations,
+                                         media_observations=args.media_observations)
         if simulation:
             instant = tariff_time(args.at) if args.at is not None else int(time.time())
             evaluate = simulate_v2 if args.simulate_v2 else simulate

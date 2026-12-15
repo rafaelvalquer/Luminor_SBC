@@ -80,6 +80,13 @@ if [[ $send_failure == 1 ]]; then
     printf '%s\n' 'local-send-failure' > "$out/INSTRUMENTED"
 fi
 patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-bind-media-attempt.patch"
+patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-publish-media-observation.patch"
+patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-capture-media-observation.patch"
+native="$repo/engines/opensips/native"
+install -m 0644 "$native"/media_observation.{c,h} "$native"/media_queue.{c,h} modules/rtp_relay/
+install -m 0644 "$native/media_sink.h" modules/rtp_relay/luminor_media_sink.h
+install -m 0644 "$native/media_sink.c" modules/rtp_relay/luminor_media_sink.c
+install -m 0644 "$native"/media_ng.{c,h} "$native/media_observation.h" modules/rtpengine/
 if ! make -j2 modules modules='modules/tm modules/rtp_relay modules/b2b_logic modules/b2b_entities modules/rtpengine' > "$out/build.log" 2>&1; then
     tail -n 40 "$out/build.log" >&2
     exit 1

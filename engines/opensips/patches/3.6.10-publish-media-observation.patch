@@ -1,0 +1,70 @@
+--- a/modules/rtp_relay/rtp_relay.c
++++ b/modules/rtp_relay/rtp_relay.c
+@@ -27,6 +27,7 @@
+ #include "rtp_relay_load.h"
+ #include "rtp_relay_ctx.h"
+ #include "rtp_relay.h"
++#include "luminor_media_sink.h"
+ 
+ #define RTP_RELAY_PV_PEER 0x1
+ #define RTP_RELAY_PV_VAR 0x2
+@@ -48,6 +49,7 @@
+ 
+ static int mod_preinit(void);
+ static int mod_init(void);
++static void mod_destroy(void);
+ 
+ static const dep_export_t mod_deps = {
+ 	{ /* OpenSIPS module dependencies */
+@@ -130,7 +132,15 @@
+ int rtp_relay_codec_deferred_reoffers;
+ int rtp_relay_codec_reliable_reoffers;
+ 
++static int media_observations;
++
++static proc_export_t rtp_relay_procs[] = {
++	{ "Luminor media writer", NULL, NULL, luminor_media_sink_run, 0, PROC_FLAG_HAS_IPC },
++	{ NULL, NULL, NULL, NULL, 0, 0 },
++};
++
+ static const param_export_t mod_params[] = {
++	{"media_observations", INT_PARAM, &media_observations},
+ 	{"codec_transactions", INT_PARAM, &rtp_relay_codec_transactions},
+ 	{"codec_transition_reoffers", INT_PARAM, &rtp_relay_codec_transition_reoffers},
+ 	{"codec_deferred_reoffers", INT_PARAM, &rtp_relay_codec_deferred_reoffers},
+@@ -171,11 +181,11 @@
+ 	mi_cmds,
+ 	mod_pvars,			/* exported pseudo-variables */
+ 	0,					/* exported transformations */
+-	0,					/* extra processes */
++	rtp_relay_procs,			/* extra processes */
+ 	mod_preinit,
+ 	mod_init,
+ 	0,					/* reply processing */
+-	rtp_relay_ctx_shutdown,	/* destroy function */
++	mod_destroy,			/* destroy function */
+ 	0,
+ 	0					/* reload confirm function */
+ };
+@@ -205,7 +215,20 @@
+ 		LM_ERR("could not initialize rtp_relay ctx\n");
+ 		return -1;
+ 	}
+-	return 0;
++	if (media_observations) {
++		if (luminor_media_sink_init() < 0) {
++			LM_ERR("could not initialize media observations\n");
++			return -1;
++		}
++		rtp_relay_procs[0].no = 1;
++	}
++	return 0;
++}
++
++static void mod_destroy(void)
++{
++	rtp_relay_ctx_shutdown();
++	luminor_media_sink_destroy();
+ }
+ 
+ static int pv_init_rtp_relay_var(pv_spec_p sp, int param)
