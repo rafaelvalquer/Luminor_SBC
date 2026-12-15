@@ -14,7 +14,7 @@
 | routing test | Pendente | `POST /api/v1/routing/simulate` ou `simulate-v2` com `config:read` |
 | config validate/apply/versions/deployment/rollback | Implementados | Mesmas rotas e permissões, adição de consulta de geração e precondição opcional |
 | network check | Inventário de interfaces no agente | Diagnóstico local somente leitura. Endereços locais de mídia da resposta NG são comparados ao inventário do namespace. Com `--revision`, o comando usa `GET /api/v1/config/versions/{id}` com `config:read` e confere os sockets emitidos no artefato OpenSIPS. A opção `--media-config` lê endereços anunciados declarados e confere os endereços locais frente ao inventário e ao NG. A tradução efetiva por fluxo precisa de prova de tráfego |
-| security status | Pendente | Binding, metadados de arquivos, nftables via permissões existentes e PEM fornecido. ACL/RBAC/TLS/CPS/quotas efetivos permanecem com verificação própria |
+| security status | Pendente | Binding, metadados, nftables via permissões existentes e PEM fornecido. Com `--token-file`, usa `config:read` e a integridade da revisão aplicada para mostrar regras de origem e de Digest SHA-256, limites compilados e períodos dos certificados TLS declarados. Aplicação efetiva, RBAC e MFA e TLS negociado ainda exigem evidência própria |
 | backup/restore/upgrade | Procedimentos de laboratório e manutenção | **BLOCKED** até interfaces de produção homologadas com manifesto, autorização, proteção e transição observável |
 | logs | Pendente | Journal por lista positiva de unidades, horário e prioridade |
 | support-bundle | Pendente | Arquivo local protegido com manifesto e SHA-256 |

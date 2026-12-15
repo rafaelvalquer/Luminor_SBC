@@ -20,7 +20,7 @@ Use `luminorctl --help` ou `luminorctl <comando> --help`. Coloque `--json` antes
 | `config rollback [--restart] [--expected-active ID] ID` | Solicitação de rollback para revisão elegível com `config:deploy` |
 | `config deployment ID` e `config deployment --current` | Consulta de operação ou estado ativo/mais recente com `config:read` |
 | `network check [--revision ID --token-file ARQUIVO] [--media-config ARQUIVO]` | Rede local, sockets de uma revisão com `config:read` e cotejo das interfaces RTPengine declaradas com inventário local e NG |
-| `security status [--certificate PEM]` | Binding, permissões dos arquivos, inventário de tabelas nftables e período de certificado público opcional |
+| `security status [--certificate PEM] [--token-file ARQUIVO]` | Binding, permissões dos arquivos, inventário nftables, período de um PEM público e projeção opcional da política compilada da revisão aplicada |
 | `backup`, `restore`, `upgrade` | Código 1 e dependência de executor operacional homologado |
 | `logs --service NOME [--lines N] [--hours N] [--priority N]` | Eventos do journal local, 1–200 linhas, 1–24 horas e prioridade máxima de 0 a 7 |
 | `support-bundle [--output-dir DIR] [--journal]` | Tar gzip local no diretório do operador, por padrão seu diretório pessoal |

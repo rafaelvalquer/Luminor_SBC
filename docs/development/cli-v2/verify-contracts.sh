@@ -286,6 +286,16 @@ def doctor_integrity(token_path=None, check_id="opensips-config-integrity"):
     return checks.get(check_id)
 
 active_file = Path("/etc/luminor/sbc/opensips.cfg")
+def active_security(token_path=None):
+    args = [ctl, "--json", "security", "status"]
+    if token_path is not None:
+        args += ["--token-file", token_path]
+    run = subprocess.run(args, text=True, capture_output=True, timeout=10)
+    assert run.returncode in (0, 1), run.returncode
+    if token_path is not None:
+        assert Path(token_path).read_text().strip() not in run.stdout + run.stderr
+    return json.loads(run.stdout).get("active_policy")
+
 tls_check = "opensips-config-tls-certificates"
 queue_check = "config-deployment-queue"
 
@@ -304,6 +314,10 @@ def verify_queue(expected, operation=None, occupied=False, active_deployment=Non
     assert latest.get("finished_at") == operation.get("finished_at"), check
 if mode == "--executor":
     assert doctor_integrity() is None
+    assert active_security() is None
+    assert active_security(operator_token)["integrity_status"] == "SKIPPED"
+    refused_policy = active_security(str(invalid))
+    assert refused_policy["integrity_status"] == "UNKNOWN" and "declarations" not in refused_policy
     assert doctor_integrity(check_id=tls_check) is None
     assert doctor_integrity(check_id=queue_check) is None
     verify_queue("PASS")
@@ -348,11 +362,23 @@ if mode == "--executor":
     execute_deployment(0)
     verify_active(queued, revision)
     profile["routes"][0]["number"] = "7002"
+    profile["global_max_caps"] = 18
+    profile["trunks"][0]["max_caps"] = 7
     next_revision = str(post("config/drafts", {"description": "segunda revisão", "profile": profile}, admin)["id"])
     assert cli("config", "validate", admin_token, next_revision)["result"] == "approved"
     changed = cli("config", "apply", admin_token, "--expected-active", str(queued["id"]), "--restart", next_revision)
     execute_deployment(0)
     verify_active(changed, next_revision)
+    policy = active_security(operator_token)
+    assert policy["integrity_status"] == "PASS", policy
+    assert policy["generation"]["revision_id"] == int(next_revision), policy
+    declared = policy["declarations"]
+    assert declared["ingress_source_rules"] == 1 and declared["unmatched_source_denied"], declared
+    assert declared["call_rate_limits_caps"] == {
+        "global": {"count": 1, "min": 18, "max": 18},
+        "ingress": {"count": 1, "min": 7, "max": 7},
+    }, declared
+    assert "192.168.56.10" not in json.dumps(declared)
     restored = cli("config", "rollback", admin_token, "--expected-active", str(changed["id"]), "--restart", revision)
     execute_deployment(0)
     verify_active(restored, revision)
@@ -387,6 +413,8 @@ if mode == "--executor":
         assert drift["result"] == "FAIL" and drift["evidence"] == matched["evidence"], drift
         assert marker not in json.dumps(drift).encode()
         assert active_file.read_bytes().endswith(marker + b"\n")
+        drift_policy = active_security(operator_token)
+        assert drift_policy["integrity_status"] == "FAIL" and "declarations" not in drift_policy, drift_policy
     finally:
         active_file.write_bytes(verified)
     assert doctor_integrity(operator_token)["result"] == "PASS"
@@ -449,6 +477,10 @@ if mode == "--executor" and Path("/etc/luminor-cli-vm-tls").is_file():
     server, = report["evidence"]
     assert server["domain"] == "p1_ingress" and server["period"]["state"] == "within_period"
     assert str(work) not in json.dumps(report) and "PRIVATE KEY" not in json.dumps(report)
+    tls_policy = active_security(operator_token)
+    assert tls_policy["tls_certificate_status"] == "PASS" and tls_policy["tls_certificates"] == report["evidence"]
+    assert str(work) not in json.dumps(tls_policy) and "PRIVATE KEY" not in json.dumps(tls_policy)
+    print("PASS 16: política compilada de ingresso, limites CAPS e PEM verificados na revisão aplicada", flush=True)
 
     public = work / "listener.pem"
     trusted = ssl.create_default_context(cafile=str(work / "root.pem"))

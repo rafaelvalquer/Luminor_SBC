@@ -249,18 +249,23 @@ func checkCertificate(path string, now time.Time) (*certificatePeriod, error) {
 }
 
 type securityReport struct {
-	Schema           int                `json:"schema_version"`
-	Files            []filePolicy       `json:"files"`
-	Listeners        []listener         `json:"known_port_listeners"`
-	InternalBindings string             `json:"internal_bindings"`
-	Firewall         string             `json:"nftables_inventory"`
-	Certificate      *certificatePeriod `json:"certificate_period"`
-	Unverified       []string           `json:"unverified_controls"`
+	Schema           int                   `json:"schema_version"`
+	Files            []filePolicy          `json:"files"`
+	Listeners        []listener            `json:"known_port_listeners"`
+	InternalBindings string                `json:"internal_bindings"`
+	Firewall         string                `json:"nftables_inventory"`
+	Certificate      *certificatePeriod    `json:"certificate_period"`
+	Unverified       []string              `json:"unverified_controls"`
+	ActivePolicy     *activeSecurityPolicy `json:"active_policy,omitempty"`
 }
 
-func securityStatus(ctx context.Context, certificate string) (securityReport, error) {
+func securityStatus(ctx context.Context, certificate, tokenFile string) (securityReport, error) {
 	report := securityReport{Schema: schemaVersion, Files: configFiles(), InternalBindings: "unknown", Firewall: "unknown",
 		Unverified: []string{"efetividade do firewall", "ACLs e autenticação SIP ativas", "RBAC e MFA efetivos", "TLS negociado", "CPS e quotas aplicados"}}
+	var policyErr error
+	if tokenFile != "" {
+		report.ActivePolicy, policyErr = observeActiveSecurityPolicy(ctx, tokenFile)
+	}
 	listeners, listenErr := observeListeners(ctx)
 	report.Listeners = listeners
 	var confirmed, problem bool
@@ -298,6 +303,9 @@ func securityStatus(ctx context.Context, certificate string) (securityReport, er
 	}
 	for _, file := range report.Files {
 		problem = problem || file.State == "broad_permissions" || file.State == "non_regular"
+	}
+	if policyErr != nil {
+		return report, policyErr
 	}
 	if problem || listenErr != nil || report.InternalBindings == "unknown" || report.Firewall == "unknown" {
 		return report, errors.New("verificações de segurança incompletas ou com alertas")
@@ -453,10 +461,11 @@ func operationsCommand(ctx context.Context, args []string, out, errOut io.Writer
 			}
 		}), true
 	case "security status":
-		return command(ctx, "security status", "[--certificate ARQUIVO_PEM_PÚBLICO] (nftables sujeito às permissões do usuário)", args[2:], out, errOut, asJSON, func(flags *flag.FlagSet) action {
+		return command(ctx, "security status", "[--certificate ARQUIVO_PEM_PÚBLICO] [--token-file ARQUIVO] (nftables sujeito às permissões do usuário)", args[2:], out, errOut, asJSON, func(flags *flag.FlagSet) action {
 			cert := flags.String("certificate", "", "certificado público para verificar datas")
+			tokenFile := flags.String("token-file", "", "sessão config:read para conferir a política da revisão aplicada")
 			return func(ctx context.Context, w io.Writer, jsonOutput bool) error {
-				report, err := securityStatus(ctx, *cert)
+				report, err := securityStatus(ctx, *cert, *tokenFile)
 				if !jsonOutput {
 					fmt.Fprintln(w, "Segurança · controles observados")
 				}

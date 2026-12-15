@@ -24,3 +24,4 @@
 - Doctor com `--cdr-token-file` mostra ocupação e limites da fila do CDR Spool, com estado de saturação e sinal opcional de replay do journal.
 - Doctor com `--token-file` distingue a última solicitação de implantação da revisão aplicada e informa o estado do slot administrativo.
 - Doctor com `--sip-ladder-counters` compara contadores recentes da execução ativa e identifica novos descartes e erros do coletor.
+- Security status com `--token-file` projeta controles de ingresso e limites da revisão OpenSIPS aplicada e conferida.
