@@ -158,7 +158,7 @@ SELECT node, boot, transaction_digest, facts->>'cause', facts->>'sip_code' FROM 
                     if key in ingress:
                         raise RuntimeError("duplicate routing attempt in mixed workload")
                     ingress[key] = row[7]
-                elif raw.startswith(b"m1|"):
+                elif raw.startswith((b"m1|", b"m2|")):
                     key, facts = media_observation(raw)
                     if key in measurements:
                         raise RuntimeError("duplicate media observation in mixed workload")
@@ -184,7 +184,12 @@ FROM luminor.call_media_attempt
             if key in actual or observed_us != facts.get("observed_us"):
                 raise RuntimeError("invalid PostgreSQL media observation identity")
             actual[key] = facts
-        if actual != measurements:
+        # Python equality treats booleans as integers. Compare canonical JSON
+        # so a corrupted SQL boolean never matches a measured zero or one.
+        if actual.keys() != measurements.keys() or any(
+            json.dumps(actual[key], sort_keys=True) != json.dumps(facts, sort_keys=True)
+            for key, facts in measurements.items()
+        ):
             raise RuntimeError("PostgreSQL media facts differ from the mixed journal")
         return {
             "media_observation_count": len(measurements),
@@ -198,12 +203,12 @@ FROM luminor.call_media_attempt
 
 
 def media_observation(raw):
-    """Decode the m1 disk format independently of the spool decoder."""
+    """Decode the media disk formats independently of the spool decoder."""
     if not raw.endswith(b"\n") or len(raw) > 768:
         raise RuntimeError("incomplete or oversized media observation")
     fields = raw[:-1].decode("ascii").split("|")
-    if len(fields) != 21:
-        raise RuntimeError("invalid media observation length")
+    if len(fields) != {"m1": 21, "m2": 35}.get(fields[0]):
+        raise RuntimeError("invalid media observation version or length")
     _, node, boot, call_id, attempt, seconds, micros, digest, branch, *streams = fields
     if (not all(re.fullmatch(r"[0-9]+", value) for value in (attempt, seconds, micros))
             or not 1 <= int(attempt) < 2**32 or not 1 <= int(seconds) <= 253402300799
@@ -223,7 +228,43 @@ def media_observation(raw):
             if any(not re.fullmatch(r"[0-9]+", value) or int(value) >= 2**63 for value in readings):
                 raise RuntimeError("invalid media counter triple")
             facts[leg][stream] = dict(zip(("packets", "bytes", "errors"), map(int, readings), strict=True))
+    if fields[0] == "m2":
+        legs = ("ingress", "egress")
+        quality = {}
+        for index, leg in enumerate(legs):
+            offset = 21 + index * 7
+            sample = media_quality(fields[offset:offset + 7])
+            if sample is None:
+                continue
+            peer = legs[1 - index]
+            if (sample["samples"] > facts[leg].get("rtcp", {}).get("packets", 0)
+                    or facts[peer].get("rtp", {}).get("packets", 0) == 0):
+                raise RuntimeError("quality observation has no corresponding media counters")
+            quality[leg] = sample
+            facts[leg]["rtcp_quality"] = sample
+        if not quality:
+            raise RuntimeError("m2 media observation has no quality")
+        if len(quality) == 2:
+            left, right = (quality[leg] for leg in legs)
+            if (left["reporter_ssrc"], left["reported_source_ssrc"]) != (right["reported_source_ssrc"], right["reporter_ssrc"]):
+                raise RuntimeError("quality SSRCs disagree between legs")
     return (node, boot, call_id, int(attempt)), facts
+
+
+def media_quality(fields):
+    if fields == ["-"] * 7:
+        return None
+    names = ("reporter_ssrc", "reported_source_ssrc", "samples", "jitter_ms",
+             "reported_loss_percent", "mos_tenths", "round_trip_leg_us")
+    present = fields[:6] if fields[-1] == "-" else fields
+    if any(not re.fullmatch(r"[0-9]+", field) or int(field) >= 2**32 for field in present):
+        raise RuntimeError("invalid quality observation")
+    sample = dict(zip(names[:len(present)], map(int, present), strict=True))
+    if (sample["reporter_ssrc"] == sample["reported_source_ssrc"] or sample["samples"] == 0
+            or sample["reported_loss_percent"] > 100 or not 10 <= sample["mos_tenths"] <= 50
+            or not 1 <= sample.get("round_trip_leg_us", 1) <= 10_000_000):
+        raise RuntimeError("invalid quality observation")
+    return sample
 
 
 def read_cdr_rows(path, cdr_format):
