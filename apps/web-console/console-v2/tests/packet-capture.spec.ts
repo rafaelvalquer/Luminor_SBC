@@ -72,7 +72,7 @@ test("inicia por teclado, retoma o histórico, para, baixa PCAP autenticado e ex
   const network = page.getByLabel("Interface de rede");
   await expect(network.locator("option")).toHaveText(["Selecione a interface", "vlan50"]);
   await expect(page.getByLabel("Tipo de tráfego")).toHaveValue("sip");
-  await expect(page.getByLabel("Tipo de tráfego").locator("option")).toHaveText(["Selecione o tipo de tráfego", "Somente SIP", "TCP"]);
+  await expect(page.getByLabel("Tipo de tráfego").locator("option")).toHaveText(["Selecione o tipo de tráfego", "Somente SIP"]);
   await page.getByText("Interfaces observadas", { exact: true }).click();
   await expect(page.getByRole("row", { name: /eth4.*Inativa/ })).toBeVisible();
   await network.selectOption("vlan50");
