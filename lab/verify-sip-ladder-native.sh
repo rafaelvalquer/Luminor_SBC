@@ -48,6 +48,11 @@ if [[ ${LUMINOR_LADDER_EXTERNAL_CDR:-0} == 1 ]]; then
     [[ -S $evi_socket ]]
 fi
 declared=${LUMINOR_LADDER_DECLARED_PROFILE:-0}
+journal_copy=${LUMINOR_LADDER_JOURNAL_COPY_DIR:-}
+if [[ -n $journal_copy ]]; then
+    journal_copy=$(realpath -e -- "$journal_copy")
+    [[ $declared == 1 && $scenario == failover && -d $journal_copy && $journal_copy == /run/* ]]
+fi
 if [[ $declared == 1 ]]; then
     case $scenario in disabled|failover) ;; *) exit 2 ;; esac
     python3 - "$root/profile.json" "$scenario" <<'PY'
@@ -101,6 +106,9 @@ if [[ $declared == 1 ]]; then
     else
         awk -F\| '$1 != "r1" || ($5 == 1 && $NF != 0) || ($5 == 2 && $NF != 503) { exit 1 }
             { seen[$5]++ } END { if (NR != 2 || seen[1] != 1 || seen[2] != 1) exit 1 }' "$root/routing"
+        if [[ -n $journal_copy ]]; then
+            install -m 0600 "$root/journal" "$root/routing" "$journal_copy/"
+        fi
         printf 'observability=standard routing_attempts=2\n'
     fi
 fi

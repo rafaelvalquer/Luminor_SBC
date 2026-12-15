@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Prova ponta a ponta da linha do tempo na P7
+
+Em Debian 13 isolado, uma chamada real teve failover SIP 503 → 200 e encerrou com BYE 200. O spool projetou sete eventos CDR e duas decisões no PostgreSQL. No navegador, a Management API real retornou a linha do tempo com os dois destinos, o motivo de retry e os filtros. As duas rotas da API também passaram pelos controles 401, 403, 404 e 200. A prova cobre sinalização e roteamento. As categorias de mídia, quotas, transcoding e sistema seguem pendentes. [Fixture e evidências](docs/development/call-health-intelligence.md#linha-do-tempo-com-sip-e-postgresql-reais)
+
 ## Linha do tempo do Call Intelligence na P7
 
 O console reúne os marcos CDR da página atual e o Routing Trace da mesma chave de chamada. Filtros por categoria e severidade persistem entre páginas. O Playwright confirmou a sequência de failover simulada, a visibilidade dos marcos durante falha do Routing Trace e o aviso de interrupção do CDR. A integração de mídia, quotas, transcoding e eventos de sistema continua pendente. [Contrato e evidências](docs/development/call-health-intelligence.md#linha-do-tempo-de-sinalização-e-roteamento)

@@ -1,0 +1,65 @@
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
+import { expect, test } from "@playwright/test";
+
+const run = promisify(execFile);
+const container = process.env.LUMINOR_CALL_TIMELINE_BROWSER_CONTAINER;
+
+test("Call Intelligence reúne o failover real do CDR e do Routing Trace", async ({ page }) => {
+  test.skip(!container, "requer a fixture de failover com PostgreSQL e Management API reais");
+  if (!container || !/^luminor-timeline-[0-9]{14}$/.test(container)) throw new Error("Contêiner de teste inválido");
+
+  const identify = await run("docker", ["exec", container, "cat", "/run/luminor-timeline/identity.json"], { timeout: 5000 });
+  const identity: { node: string; boot: string; logical_call: string } = JSON.parse(identify.stdout);
+  const requests: string[] = [];
+  await page.route("**/api/v1/**", async (route) => {
+    const url = new URL(route.request().url());
+    if (url.pathname === "/api/v1/auth/login") {
+      // The isolated fixture owns the real PostgreSQL sessions. The browser receives a placeholder.
+      return route.fulfill({ json: {
+        access_token: "timeline-browser",
+        expires_at: new Date(Date.now() + 60_000).toISOString(),
+        user: { username: "timeline-operator", role: "operator" },
+      } });
+    }
+    const source = /^\/api\/v1\/call-intelligence\/calls\/(detail|routing)$/.exec(url.pathname)?.[1];
+    if (!source) return route.fulfill({ status: 503 });
+    expect(Object.fromEntries(url.searchParams)).toEqual(identity);
+    requests.push(source);
+    const reply = await run("docker", ["exec", container, "python3", "-B", "/src/lab/call_timeline_browser_fixture.py", source], { timeout: 5000 });
+    const result = JSON.parse(reply.stdout);
+    expect(result.status).toBe(200);
+    return route.fulfill({ status: result.status, json: result.body });
+  });
+
+  await page.goto("/");
+  await page.getByLabel("Usuário").fill("timeline-operator");
+  await page.getByLabel("Senha").fill("fixture");
+  await page.getByRole("button", { name: "Entrar" }).click();
+  await page.getByRole("button", { name: "Call Intelligence" }).click();
+  await page.getByLabel("Nó", { exact: true }).fill(identity.node);
+  await page.getByLabel("Geração do OpenSIPS").fill(identity.boot);
+  await page.getByLabel("Luminor Call ID").fill(identity.logical_call);
+  await page.getByRole("button", { name: "Consultar chamada" }).click();
+  await expect(page.getByText("Encerrada", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Consultar linha do tempo" }).click();
+  const timeline = page.getByRole("region", { name: "Linha do tempo da chamada" });
+  const events = timeline.getByRole("table", { name: "Eventos da linha do tempo" });
+  await expect(events.getByRole("row")).toHaveCount(10);
+  const rows = await events.getByRole("row").allTextContents();
+  const rejected = rows.findIndex((row) => row.includes("Fim · SIP 503"));
+  const answered = rows.findIndex((row) => row.includes("Atendimento · SIP 200"));
+  expect(rejected).toBeGreaterThan(0);
+  expect(answered).toBeGreaterThan(rejected);
+
+  await timeline.getByLabel("Categoria").selectOption("Roteamento");
+  await expect(events.getByRole("row")).toHaveCount(3);
+  await expect(events.getByRole("row").nth(1)).toContainText("Tentativa 1");
+  await expect(events.getByRole("row").nth(2)).toContainText("Tentativa 2");
+  await expect(events.getByRole("row").nth(2)).toContainText("SIP anterior 503");
+  await page.getByRole("button", { name: "Consultar Routing Trace" }).click();
+  const routes = page.getByRole("table", { name: "Decisões de roteamento por tentativa" }).getByRole("row");
+  await expect(routes.nth(1)).toContainText("192.168.56.30:5060");
+  await expect(routes.nth(2)).toContainText("192.168.56.31:5060");
+  expect(requests).toEqual(["detail", "routing"]);
+});

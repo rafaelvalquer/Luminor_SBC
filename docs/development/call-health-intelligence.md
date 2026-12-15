@@ -946,6 +946,21 @@ O filtro classifica respostas SIP 5xx e 6xx como erro, 4xx como aviso e usa avis
 
 Atividade A de engenharia convencional na camada administrativa. A revisão independente verificou identidade, autorização, ordem, falha parcial e filtros. A build Vite com TypeScript e a suíte Playwright com Management API simulada aprovaram 16 testes no perfil padrão e 32 com VITE_ROUTING_V2=1 e VITE_ROUTING_V2_DEPLOY=1, em Windows com Node 22.17. A regressão verificou o 503 do Routing Trace, a troca de página, o aviso de interrupção, o failover 503 → 200 e o reaproveitamento da resposta. O ensaio SIP Ladder com API e PostgreSQL reais ficou fora do recorte local. A linha do tempo ainda depende de eventos nativos de mídia, quotas, transcoding e sistema para cobrir essas categorias.
 
+### Linha do tempo com SIP e PostgreSQL reais
+
+A fixture Debian 13 usou só a interface loopback. O OpenSIPS recebeu 503 do primeiro destino, 200 do segundo e 200 para o BYE. A comparação independente encontrou 14 mensagens SIP e 13 HEP, com diferença de um 100 Trying automático. O verificador confirmou zero sessões no RTPengine após a chamada. A leitura dos journals produzidos pela sinalização projetou sete eventos CDR e duas decisões no PostgreSQL 17. Os dois endpoints autenticados retornaram 401 para acesso anônimo, 403 para viewer, 404 para identidade divergente e 200 para operador.
+
+O Playwright usou o frontend compilado e encaminhou exclusivamente as consultas de detalhe e roteamento ao serviço real no contêiner. O login do navegador usou uma sessão fictícia de teste. Os controles diretos exerceram as permissões reais da API. A tela mostrou nove eventos, o 503 anterior à resposta de atendimento e os dois próximos saltos. O filtro de Roteamento manteve as duas decisões e a abertura da tabela reaproveitou a consulta. A suíte com opt-in de roteamento aprovou 33 testes, com o cenário separado SIP Ladder ao vivo omitido. O roteiro SIP original passou também sem a cópia opcional dos journals.
+
+Para reproduzir, monte a árvore em /src somente leitura e um diretório de artefatos em /proof no contêiner Debian 13 sem rede. A fixture atual usa luminor-cli-v2-vm-tls:7807c4d, com as capacidades NET_ADMIN e NET_RAW no contêiner. O diretório /proof deve conter goose, os dois pacotes das engines indicados no script, a Management API, o spool e binaries.sha256. Execute bash /src/lab/verify-call-timeline-live.sh. Com o marcador TIMELINE FIXTURE READY, defina LUMINOR_CALL_TIMELINE_BROWSER_CONTAINER com o nome do contêiner no formato luminor-timeline-YYYYMMDDHHMMSS e execute o teste call-timeline-live.spec.ts com Playwright. Preserve os logs e descarte a fixture ao final. A revisão independente conferiu separação dos sockets, ownership dos arquivos de sessão e o destino da cópia dos journals.
+
+| Artefato em .worktrees/p7-timeline-live-final-20261215-102339/ | SHA-256 |
+| --- | --- |
+| "wire.log" | bf9b761f897f8c0553ec699aa4f94c3d635fcd739682531c2a1c14c9cce40efa |
+| "api-detail.json" | eab147eaadebe0e452044f4803bb27f6f035f41b45758a442168fcecaf1b0cfa |
+| "api-routing.json" | 22516e539761b66eb23d04d40d9cfd34360cb01ca8ba53762d5db6bdd6637407 |
+| "playwright.log" | 2cc89b6eb00afb92722bbfa6847ba9801d8aaa4957a03e7309a5068b33e35540 |
+
 ## Perfis de observabilidade no SIP Ladder
 
 O coletor implementa o primeiro ponto de aplicação dos perfis. Essential descarta os datagramas antes da decodificação. Standard mantém os metadados já disponíveis. Diagnostic acrescenta apenas transporte e tamanho da mensagem em uma janela UTC limitada por nó. O operador fornece a janela pela configuração local do serviço. A expiração restaura Standard na mesma execução. A autorização por tronco para emissão HEP segue a revisão existente do OpenSIPS.
