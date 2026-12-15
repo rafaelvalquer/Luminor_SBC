@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -42,6 +43,8 @@ func TestPostgresACKBeforeInviteSuccess(t *testing.T) {
 		sameDirection     bool
 		ambiguous         bool
 		wantUnknown       bool
+		otherUnknown      bool
+		expectRollback    bool
 	}{
 		{name: "ingress", leg: "ingress", ackPayload: ack},
 		{name: "egress", leg: "egress", outgoing: true, ackPayload: ack},
@@ -50,8 +53,13 @@ func TestPostgresACKBeforeInviteSuccess(t *testing.T) {
 		{name: "different CSeq", ackPayload: strings.Replace(ack, "42 ACK", "43 ACK", 1), wantUnknown: true},
 		{name: "same direction", ackPayload: ack, sameDirection: true, wantUnknown: true},
 		{name: "ambiguous attempt", outgoing: true, ackPayload: ack, ambiguous: true, wantUnknown: true},
+		{name: "other unknown remains", leg: "ingress", ackPayload: ack, otherUnknown: true},
+		{name: "rollback without update", ackPayload: ack, expectRollback: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			if tc.expectRollback && os.Getenv("LUMINOR_SIP_TRACE_TEST_ACK_UPDATE_DENIED") != "1" {
+				t.Skip("requires a collector role without permission to update ACK metadata")
+			}
 			id := fmt.Sprintf("%x", sha256.Sum256([]byte(t.Name())))
 			_, err := pool.Exec(ctx, "DELETE FROM luminor.sip_trace WHERE id=$1", id)
 			if err != nil {
@@ -104,6 +112,10 @@ WHERE m.trace_id=$1 AND m.method='ACK'`, id).Scan(&row, &observed, &leg, &attemp
 			ackEvent := makeEvent(tc.ackPayload, tc.outgoing != tc.sameDirection, 3)
 			appendEvent(ackEvent)
 			row, observed, leg, _, partial := readACK()
+			if tc.otherUnknown {
+				bye := strings.NewReplacer("ACK sip:", "BYE sip:", "42 ACK", "43 BYE", "tag=private-to", "tag=other").Replace(ack)
+				appendEvent(makeEvent(bye, false, 4))
+			}
 			if !tc.inOrder {
 				if leg != "unknown" || !partial {
 					t.Fatalf("ACK before 2xx: leg=%s partial=%t", leg, partial)
@@ -111,6 +123,22 @@ WHERE m.trace_id=$1 AND m.method='ACK'`, id).Scan(&row, &observed, &leg, &attemp
 				if tc.ambiguous {
 					provisional := strings.NewReplacer("200 OK", "180 Ringing", "z9hG4bKprivate", "z9hG4bKother").Replace(success)
 					appendEvent(makeEvent(provisional, !tc.outgoing, 1))
+				}
+				if tc.expectRollback {
+					outcome, err := store.Append(ctx, anchor)
+					pgErr, ok := err.(*pgconn.PgError)
+					if outcome != "" || !ok || pgErr.Code != "42501" {
+						t.Fatalf("append without UPDATE: %s %v", outcome, err)
+					}
+					gotRow, gotObserved, leg, attempt, partial := readACK()
+					if gotRow != row || gotObserved != observed || leg != "unknown" || attempt != 0 || !partial {
+						t.Fatalf("rollback changed ACK %d %d %s %d %t", gotRow, gotObserved, leg, attempt, partial)
+					}
+					var count int
+					if err := pool.QueryRow(ctx, "SELECT count(*) FROM luminor.sip_trace_message WHERE trace_id=$1", id).Scan(&count); err != nil || count != 2 {
+						t.Fatalf("rollback retained 2xx: messages=%d err=%v", count, err)
+					}
+					return
 				}
 				appendEvent(anchor)
 			}
@@ -121,7 +149,7 @@ WHERE m.trace_id=$1 AND m.method='ACK'`, id).Scan(&row, &observed, &leg, &attemp
 				wantAttempt = 1
 			}
 			gotRow, gotObserved, leg, attempt, partial := readACK()
-			if gotRow != row || gotObserved != observed || leg != wantLeg || attempt != wantAttempt || partial != tc.wantUnknown {
+			if gotRow != row || gotObserved != observed || leg != wantLeg || attempt != wantAttempt || partial != (tc.wantUnknown || tc.otherUnknown) {
 				t.Fatalf("ACK after 2xx: row=%d observed=%d leg=%s attempt=%d partial=%t", gotRow, gotObserved, leg, attempt, partial)
 			}
 			var count int

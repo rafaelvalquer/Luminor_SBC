@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Correlação de ACK e restauração do SIP Ladder
+
+O coletor `0.1.0+ack1` passa a classificar ACKs gravados antes do `2xx` do INVITE quando a correlação é inequívoca. A regressão PostgreSQL reproduziu o problema nas duas pernas e confirmou a correção, incluindo rollback sem a permissão de atualização. A restauração em segunda VM Debian 13.8 concluiu a chamada para `7042` com áudio bidirecional, cinco marcos CDR, dez mensagens Ladder classificadas e zero sessões NG. O Chrome confirmou a chamada restaurada. O ensaio de 72 horas permaneceu ativo. [Evidências e hashes](docs/installation/v0.1.0-debian13-validation.md#correlação-do-ack-fora-de-ordem)
+
 ## Bundle v0.1.0 em VMs Debian 13 limpas
 
 O bundle de distribuição foi congelado em `8aad674` e verificado em duas VMs QEMU Debian 13.8 com kernels e discos próprios. A instalação passou com chamada PCMA, áudio nos dois sentidos, CDR e SIP Ladder no Chrome. O destino restaurou a rota `7042`, as configurações das engines e o histórico. As duas chamadas pós-restauração tiveram áudio, CDR e zero sessões NG ao final. O Ladder passou na repetição, após o teste inicial registrar um ACK de entrada com perna indeterminada. Esse caso permanece aberto. O ensaio de 72 horas continuou ativo. [Bundle, hashes e evidências](docs/installation/v0.1.0-debian13-validation.md)
