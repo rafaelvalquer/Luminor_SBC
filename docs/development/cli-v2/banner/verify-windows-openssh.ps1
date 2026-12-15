@@ -125,6 +125,15 @@ Host luminor-fixture
     foreach ($file in 'legacy', 'sftp-copy') {
         if ((Get-FileHash $file).Hash -ne (Get-FileHash $payload).Hash) { throw "Conteúdo divergente em $file" }
     }
+    $probeNotice = 'Luminor ANSI prelogin fixture'
+    docker.exe exec $container sh -ec 'printf "\033[94mLuminor ANSI prelogin fixture\033[0m\n" >/etc/luminor/sbc/issue.luminor'
+    & $ssh -F ssh_config -T luminor-fixture 'printf wire' > noninteractive.txt 2> prelogin.txt
+    $pre = [IO.File]::ReadAllText((Join-Path $work 'prelogin.txt'))
+    $remoteOutput = [IO.File]::ReadAllText((Join-Path $work 'noninteractive.txt'))
+    if ($pre.TrimEnd("`r", "`n") -cne $probeNotice -or $remoteOutput -cne 'wire') {
+        throw 'Aviso ANSI esperado como texto em stderr, com stdout reservado ao comando remoto'
+    }
+    Write-Output 'PASS 29.2 ANSI OpenSSH Windows: aviso textual sem SGR em stderr redirecionado'
     & $ssh -V
     Write-Output "PASS OpenSSH Windows: SHA-256 $actual, chave de host fixada e divergência recusada, pré-login, SGR, Unicode, SSH remoto, SCP e SFTP"
 } finally {

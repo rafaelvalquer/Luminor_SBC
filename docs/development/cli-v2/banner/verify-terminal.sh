@@ -87,6 +87,16 @@ cmp "$work/payload" "$work/download"
 cmp "$work/payload" /home/fixture/scp-fixture
 printf 'PASS OpenSSH interativo e não interativo, SCP legado e SFTP\n'
 
+write_ansi_issue() {
+    printf '\033[94mLuminor ANSI prelogin fixture\033[0m\n' >/etc/luminor/sbc/issue.luminor
+}
+
+write_ansi_issue
+test "$(ssh_run -T "$ssh_host" 'printf wire' 2>"$work/ssh-ansi.err")" = wire
+test "$(cat "$work/ssh-ansi.err")" = '\033[94mLuminor ANSI prelogin fixture\033[0m'
+printf 'PASS 29.2 ANSI OpenSSH Debian: ESC escapado como texto em stderr redirecionado\n'
+install -m 0644 "$source_dir/issue.luminor" /etc/luminor/sbc/issue.luminor
+
 if [ "${3-}" = --windows-stdio ]; then
     [ "$(ip -o link show | wc -l)" -eq 1 ]
     ip -o link show dev lo >/dev/null
@@ -123,15 +133,20 @@ if [ "${3-}" = --putty ]; then
     done
     xdpyinfo >/dev/null 2>&1
     putty -version
-    putty -ssh -t -i "$work/key.ppk" -hostkey "$fingerprint" -P 22022 \
-        -geometry 80x28 -title 'Luminor CLI acceptance' -sessionlog "$work/putty.log" \
-        "$ssh_host" >"$work/putty.out" 2>&1 &
-    putty_pid=$!
-    for attempt in $(seq 1 50); do
-        if grep -qa 'Unknown' "$work/putty.log" 2>/dev/null; then break; fi
-        if ! kill -0 "$putty_pid" 2>/dev/null; then cat "$work/putty.out" >&2; exit 1; fi
-        sleep .15
-    done
+    capture_putty() {
+        putty -ssh -t -i "$work/key.ppk" -hostkey "$fingerprint" -P 22022 \
+            -geometry 80x28 -title 'Luminor CLI acceptance' -sessionlog "$1" \
+            "$ssh_host" >"$work/putty.out" 2>&1 &
+        putty_pid=$!
+        for attempt in $(seq 1 50); do
+            if grep -qa 'Unknown' "$1" 2>/dev/null; then return 0; fi
+            if ! kill -0 "$putty_pid" 2>/dev/null; then break; fi
+            sleep .15
+        done
+        cat "$work/putty.out" >&2
+        return 1
+    }
+    capture_putty "$work/putty.log"
     python3 - "$work/putty.log" <<'PY'
 import sys
 from pathlib import Path
@@ -150,4 +165,20 @@ PY
         test -s "$4"
     fi
     printf 'PASS PuTTY X11: SSH com host key verificada, pré-login institucional, ANSI, Unicode e Unknown após o login\n'
+    kill "$putty_pid" 2>/dev/null || :
+    wait "$putty_pid" 2>/dev/null || :
+    putty_pid=
+    write_ansi_issue
+    capture_putty "$work/putty-ansi.log"
+    python3 - "$work/putty-ansi.log" <<'PY'
+import sys
+from pathlib import Path
+
+data = Path(sys.argv[1]).read_bytes()
+before, marker, after = data.partition(b"Luminor ANSI prelogin fixture")
+assert marker and b"Unknown" in after
+assert before.endswith(b"| [94m") and after.startswith(b"[0m\r\n")
+assert b"\x1b[94m" in after, "SGR pós-login não chegou ao PuTTY"
+print("PASS 29.2 ANSI PuTTY X11: ESC removido e parâmetros SGR em texto no aviso")
+PY
 fi

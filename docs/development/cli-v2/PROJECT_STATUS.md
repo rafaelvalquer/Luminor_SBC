@@ -66,3 +66,5 @@ A [revalidação da composição com o spool CDR](TEST_MATRIX.md#revalidação-d
 A [prova com OpenSSH nativo do Windows](TEST_MATRIX.md#openssh-nativo-do-windows) confirmou pré-login institucional, SGR e Unicode após autenticação, recusa de chave de host divergente e compatibilidade com comandos remotos, SCP e SFTP. A inspeção visual em Windows Terminal e PuTTY para Windows segue pendente.
 
 A [prova de disponibilidade do banner](TEST_MATRIX.md#disponibilidade-e-permissões-no-banner) confirmou a permissão do socket para um usuário comum e os estados do RTPengine durante parada e recuperação. Após desligar o Node Agent, o banner continuou disponível e exibiu Unknown.
+
+A [prova de cor antes da autenticação](TEST_MATRIX.md#cores-antes-da-autenticação) verificou o azul e o reset nos atributos do console Debian. O OpenSSH e o PuTTY trataram os controles do aviso sintético de formas diferentes. Use o aviso institucional em texto simples para os clientes e mecanismos previstos.

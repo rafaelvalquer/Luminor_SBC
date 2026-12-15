@@ -297,6 +297,34 @@ PY
     systemctl stop luminor-cli-prelogin
     echo 'PASS 29.2: agetty em tty3 apresentou identidade e aviso antes da autenticação, sem dados operacionais'
 
+    ansi_issue=/run/luminor-cli-ansi-issue
+    printf '\033[94mLuminor ANSI prelogin fixture\033[0m plain-control\n' >"$ansi_issue"
+    systemd-run --quiet --unit=luminor-cli-prelogin-ansi -p Type=exec \
+        /sbin/agetty --issue-file "$ansi_issue" --noclear tty3 linux
+    for attempt in $(seq 1 35); do
+        if grep -aq 'Luminor ANSI prelogin fixture' /dev/vcs3; then break; fi
+        sleep .15
+    done
+    python3 - <<'PY'
+from pathlib import Path
+
+screen = Path("/dev/vcsa3").read_bytes()
+rows, columns = screen[:2]
+assert columns == 80 and len(screen) >= 4 + 2 * rows * columns
+characters, attributes = screen[4::2], screen[5::2]
+colored = b"Luminor ANSI prelogin fixture"
+plain = b"plain-control"
+start = characters.index(colored + b" " + plain)
+assert start // columns == (start + len(colored) + len(plain)) // columns
+foreground = [value & 0x0F for value in attributes[start:start + len(colored)]]
+reset = [value & 0x0F for value in attributes[start + len(colored) + 1:start + len(colored) + 1 + len(plain)]]
+assert len(set(foreground)) == len(set(reset)) == 1 and foreground[0] != reset[0], (foreground, reset)
+print(f"PASS 29.2 ANSI console Debian: atributos de primeiro plano {foreground[0]} e {reset[0]} após reset")
+PY
+    systemctl stop luminor-cli-prelogin-ansi
+    rm -f -- "$ansi_issue"
+
+
     useradd --create-home --shell /bin/bash cli-console
     printf 'ENABLED=yes\nMODE=simple\n' >/etc/luminor/sbc/banner.conf
     chmod 0644 /etc/luminor/sbc/banner.conf

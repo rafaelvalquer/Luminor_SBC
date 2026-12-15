@@ -76,3 +76,5 @@ A revisão `918ed7a` do projeto contém alterações no spool CDR. A série da C
 O cliente OpenSSH nativo do Windows verificou os bytes do banner, a chave de host, o login e a operação de SCP e SFTP com o mesmo candidato. A inspeção gráfica em Windows Terminal e PuTTY para Windows continua como gate próprio. [Prova do OpenSSH para Windows](TEST_MATRIX.md#openssh-nativo-do-windows)
 
 O welcome em pseudo-TTY exibiu para um usuário comum a parada e a recuperação reais do RTPengine. A leitura obedeceu ao grupo do socket do Node Agent e o banner continuou a aparecer quando o Agent foi desligado. [Prova de disponibilidade do banner](TEST_MATRIX.md#disponibilidade-e-permissões-no-banner)
+
+A prova de cor pré-login confirmou azul e reset no console agetty. OpenSSH para Windows, OpenSSH Debian e PuTTY gráfico para Linux trataram os controles da amostra de modos distintos. [Resultados do pré-login](TEST_MATRIX.md#cores-antes-da-autenticação)
