@@ -1,5 +1,11 @@
 # Histórico do Console 2.0
 
+## C2 · Shell e sessão
+
+- Adicionada navegação responsiva em português com menu recolhível, breadcrumbs e seleção de tema.
+- Integrados os contratos existentes de login, TOTP, logout e estado das engines.
+- Verificados expiração, recarga e armazenamento do navegador com fixtures.
+
 ## C1 · Design System
 
 - Adicionados tokens, temas e componentes de controle e operação.

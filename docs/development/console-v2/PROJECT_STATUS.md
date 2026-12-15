@@ -28,3 +28,9 @@ QG1, QG2, QG6, QG8, QG9 e QG10 da C0 verificados com a worktree de baseline, o p
 ## C1 · Design System
 
 Tokens e componentes escopados disponíveis na galeria local. Os cinco testes Chromium passaram com tema do sistema, preferência manual, contraste, navegação por teclado, conteúdo SIP textual e smoke estático. A primeira passagem apontou foco em Fechar na confirmação. O diálogo recebeu foco explícito em Cancelar, com retorno ao acionador no Escape. TypeScript e build estático passaram, e a galeria fica fora de `dist`. A C2 integra os controles à autenticação e à navegação.
+
+Checkpoint C1 `95331c2`.
+
+## C2 · Shell e sessão
+
+O preview estático abre no login e reutiliza o cliente da Management API. Login com TOTP, credencial recusada, logout, expiração, recarga, 401 e 403 passaram por fixtures no Chromium. A verificação de persistência conferiu localStorage, sessionStorage, IndexedDB e cookies durante a sessão. A navegação por teclado e as larguras de 1366, 1920, 2560, 820 e 390 px passaram. TypeScript, build e dez testes passaram. A C3 integrará as métricas às fontes disponíveis.

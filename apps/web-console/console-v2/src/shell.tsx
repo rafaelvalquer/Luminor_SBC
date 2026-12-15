@@ -1,0 +1,117 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import type { EngineReport, Session } from "../../src/api";
+import { useResource } from "../../src/resources";
+import { Breadcrumbs, Button, ThemeControl } from "./design/controls";
+import { DataTable, Panel, ResourceState, Status } from "./design/operations";
+import type { Theme } from "./design/theme";
+import { Brand } from "./session";
+
+const pages = {
+  overview: { title: "Visão geral", group: "Operação", icon: "overview" },
+  help: { title: "Ajuda", group: "Suporte", icon: "help" },
+} as const;
+type Page = keyof typeof pages;
+const ids = Object.keys(pages) as Page[];
+const groups = [...new Set(ids.map((id) => pages[id].group))];
+const roleLabels: Record<string, string> = { admin: "Administrador", operator: "Operador", viewer: "Consulta" };
+const unitLabels: Record<string, string> = {
+  "luminor-sbc-signaling.service": "OpenSIPS", "luminor-sbc-media.service": "RTPengine",
+};
+
+function readPage(): Page {
+  const id = window.location.hash.slice(2);
+  return window.location.hash.startsWith("#/") && ids.includes(id as Page) ? id as Page : "overview";
+}
+
+function Summary({ engines }: { engines: ReturnType<typeof useResource<EngineReport>> }) {
+  return <Panel title="Estado das engines">
+    {engines === null ? <ResourceState state="loading" /> : "error" in engines ?
+      <ResourceState state="unavailable" message={engines.error} /> :
+      <DataTable label="Estado de OpenSIPS e RTPengine" rows={engines.data.units} rowKey={(unit) => unit.unit} columns={[
+        { id: "unit", label: "Serviço", cell: (unit) => unitLabels[unit.unit] ?? unit.unit },
+        { id: "state", label: "Processo", cell: (unit) => unit.active_state ?? "Desconhecido" },
+        { id: "sub", label: "Estado reportado", cell: (unit) => unit.sub_state ?? "Desconhecido" },
+      ]} />}
+  </Panel>;
+}
+
+export function Shell({ session, expire, signOut, theme, setTheme }: {
+  session: Session; expire: () => void; signOut: () => void; theme: Theme; setTheme: (theme: Theme) => void;
+}) {
+  const [page, setPage] = useState(readPage);
+  const [collapsed, setCollapsed] = useState(false);
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const [refresh, setRefresh] = useState(0);
+  const access = useMemo(() => ({ token: session.access_token, expire }), [session.access_token, expire]);
+  const engines = useResource<EngineReport>(access, "/system/status", refresh);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const focusOnChange = useRef(false);
+
+  useEffect(() => {
+    function navigate() {
+      if (!window.location.hash || window.location.hash.startsWith("#/")) {
+        focusOnChange.current = true;
+        setPage(readPage());
+        setMobileOpen(false);
+      }
+    }
+    window.addEventListener("hashchange", navigate);
+    return () => window.removeEventListener("hashchange", navigate);
+  }, []);
+
+  useEffect(() => {
+    if (focusOnChange.current) {
+      heading.current?.focus();
+      focusOnChange.current = false;
+    }
+  }, [page]);
+
+  const condition = engines && "data" in engines ? engines.data.healthy ? "success" : "warning" : "unknown";
+
+  return <div className={collapsed ? "v2-shell v2-shell--collapsed" : "v2-shell"}>
+    <a className="v2-skip" href="#console-main">Pular para o conteúdo</a>
+    <header className="v2-topbar">
+      <div className="inline">
+        <Button className="v2-mobile-toggle" aria-expanded={mobileOpen} aria-controls="console-nav"
+          onClick={() => setMobileOpen(!mobileOpen)}>Menu</Button>
+        <Button className="v2-desktop-toggle" aria-expanded={!collapsed} aria-controls="console-nav"
+          onClick={() => setCollapsed(!collapsed)}>{collapsed ? "Expandir menu" : "Recolher menu"}</Button>
+        <span className="v2-environment">Prévia</span>
+        <span className="muted">Nó local</span>
+        <Status tone={condition}>{condition === "success" ? "Operacional" : condition === "warning" ? "Degradado" : "Estado desconhecido"}</Status>
+      </div>
+      <div className="inline v2-user">
+        <div><strong>{session.user.username}</strong><small>{roleLabels[session.user.role] ?? session.user.role}</small></div>
+        <ThemeControl theme={theme} onChange={setTheme} />
+        <Button onClick={signOut}>Sair</Button>
+      </div>
+    </header>
+    <aside className={mobileOpen ? "v2-sidebar v2-sidebar--open" : "v2-sidebar"}>
+      <a className="v2-brand-link" href="#/overview" aria-label="Luminor SBC, visão geral"><Brand /></a>
+      <nav id="console-nav" aria-label="Console administrativo">
+        {groups.map((group) => <section key={group} aria-label={group}>
+          <p>{group}</p>
+          <ul>{ids.filter((id) => pages[id].group === group).map((id) => <li key={id}>
+            <a href={`#/${id}`} aria-current={page === id ? "page" : undefined} aria-label={pages[id].title}
+              onClick={() => { if (page === id) setMobileOpen(false); }}>
+              <span aria-hidden="true" className={`v2-nav-symbol v2-nav-symbol--${pages[id].icon}`} />
+              <span>{pages[id].title}</span>
+            </a>
+          </li>)}</ul>
+        </section>)}
+      </nav>
+    </aside>
+    <main className="v2-workspace stack" id="console-main" tabIndex={-1}>
+      <Breadcrumbs items={[{ label: "Console", href: "#/overview" }, { label: pages[page].title }]} />
+      <div className="v2-page-heading">
+        <h1 ref={heading} tabIndex={-1}>{pages[page].title}</h1>
+        {page === "overview" && <Button onClick={() => setRefresh((value) => value + 1)}>Atualizar</Button>}
+      </div>
+      {page === "overview" && <Summary engines={engines} />}
+      {page === "help" && <Panel title="Operação do console">
+        <p>Use Atualizar para consultar novamente o estado das engines. A Management API aplica as permissões da sua conta.</p>
+        <p>Sua sessão permanece na memória desta página. Ao recarregar, entre novamente.</p>
+      </Panel>}
+    </main>
+  </div>;
+}
