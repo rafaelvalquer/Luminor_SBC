@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/rafaelvalquer/Luminor_SBC/internal/configuration"
+	"github.com/rafaelvalquer/Luminor_SBC/internal/media"
 	"github.com/rafaelvalquer/Luminor_SBC/internal/sipmetrics"
 	"github.com/rafaelvalquer/Luminor_SBC/internal/system"
 )
@@ -181,22 +182,41 @@ type codecReport struct {
 	Instances  []system.TranscodingInstance `json:"instances"`
 	Configured map[string]codecProfile      `json:"configured"`
 	Revision   int64                        `json:"revision_id,omitempty"`
-	Available  *[]string                    `json:"available"`
+	Available  []string                     `json:"available"`
+	LocalBuild *codecBuild                  `json:"local_build"`
+	Observed   []media.SessionAudioCodec    `json:"observed"`
 	Negotiated *[]string                    `json:"negotiated"`
 }
 
 func codecCommand(ctx context.Context, args []string, out, errOut io.Writer, asJSON bool) int {
-	return command(ctx, "media codecs", "[--revision ID --token-file ARQUIVO] (inventário local e perfis com config:read)", args, out, errOut, asJSON, func(flags *flag.FlagSet) action {
+	return command(ctx, "media codecs", "[--session CALL-ID] [--revision ID --token-file ARQUIVO] (binário local, mídia observada e perfis com config:read)", args, out, errOut, asJSON, func(flags *flag.FlagSet) action {
 		revision := flags.Int64("revision", 0, "consultar codecs configurados na revisão")
+		session := flags.String("session", "", "consultar o codec predominante da sessão RTPengine")
 		tokenPath := flags.String("token-file", os.Getenv("LUMINOR_TOKEN_FILE"), "arquivo do token administrativo")
 		return func(ctx context.Context, out io.Writer, asJSON bool) error {
-			probe, stop := context.WithTimeout(ctx, 2*time.Second)
-			defer stop()
 			if *revision < 0 {
 				return usageError("--revision exige ID positivo")
 			}
+			var sessionSet bool
+			flags.Visit(func(option *flag.Flag) {
+				if option.Name == "session" {
+					sessionSet = true
+				}
+			})
+			if sessionSet && !media.ValidCallID(*session) {
+				return usageError("--session exige um Call-ID válido de até 256 bytes")
+			}
+			probe, stop := context.WithTimeout(ctx, 2*time.Second)
 			instances := readTranscoding(probe)
+			stop()
 			report := codecReport{Schema: schemaVersion, Instances: instances.Instances, Revision: *revision}
+			report.LocalBuild, report.Available = debianCodecBuild(ctx)
+			var observedErr error
+			if *session != "" {
+				query, cancel := context.WithTimeout(ctx, 450*time.Millisecond)
+				report.Observed, observedErr = media.SessionAudioCodecs(query, *session)
+				cancel()
+			}
 			var configErr error
 			if *revision > 0 {
 				profile, err := readProfile[struct {
@@ -226,10 +246,17 @@ func codecCommand(ctx context.Context, args []string, out, errOut io.Writer, asJ
 						return err
 					}
 				}
-				fmt.Fprintln(out, "Capacidades em runtime e codecs negociados: Unknown")
+				renderCodecBuild(out, report.LocalBuild)
+				if *session != "" {
+					renderObservedCodecs(out, report.Observed)
+				}
+				fmt.Fprintln(out, "Codecs negociados: Unknown")
 			}
 			if configErr != nil {
 				return configErr
+			}
+			if observedErr != nil {
+				return errors.New("amostra de codecs da sessão RTPengine indisponível")
 			}
 			for _, item := range instances.Instances {
 				if item.Status == "status_unavailable" {
@@ -239,6 +266,31 @@ func codecCommand(ctx context.Context, args []string, out, errOut io.Writer, asJ
 			return nil
 		}
 	})
+}
+
+func renderCodecBuild(out io.Writer, build *codecBuild) {
+	if build == nil {
+		fmt.Fprintln(out, "Capacidades do binário local: Unknown")
+		return
+	}
+	fmt.Fprintf(out, "Capacidades do binário local %s · versão do pacote %q\n", build.Binary, build.PackageVersion)
+	for _, item := range build.Capabilities {
+		fmt.Fprintf(out, "%s · %s\n", item.Codec, item.Support)
+	}
+}
+
+func renderObservedCodecs(out io.Writer, observed []media.SessionAudioCodec) {
+	if len(observed) == 0 {
+		fmt.Fprintln(out, "Codecs predominantes observados: Unknown")
+		return
+	}
+	for _, row := range observed {
+		codec := "Unknown"
+		if row.Codec != nil {
+			codec = *row.Codec
+		}
+		fmt.Fprintf(out, "Codec predominante · perna NG %d · mídia %d · %s\n", row.Leg, row.MediaIndex, codec)
+	}
 }
 
 func readTranscoding(ctx context.Context) system.TranscodingReport {

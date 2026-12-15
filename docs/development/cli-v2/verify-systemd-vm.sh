@@ -124,6 +124,18 @@ later = second["sip"]["process_uptime_seconds"]
 assert 0 < age < later < second["host"]["uptime_seconds"], (age, later)
 text_status = subprocess.check_output([ctl,"sip","status"], text=True, timeout=14)
 assert "Uptime do processo OpenSIPS" in text_status and "Health Intelligence" in text_status
+build = cli("media", "codecs")
+assert {"PCMA", "PCMU", "G729"}.issubset(build["available"]), build
+assert build["local_build"]["binary"] == "/usr/bin/rtpengine"
+assert build["local_build"]["package_version"] == "12.5.1.31-1"
+capabilities = {row["codec"]: row["support"] for row in build["local_build"]["capabilities"]}
+assert capabilities["PCMA"] == "encode_decode" and capabilities["QCELP"] == "decode_only"
+assert "QCELP" not in build["available"]
+assert build["observed"] is None and build["negotiated"] is None
+missing = cli("media", "codecs", "--session", "cli-no-such-session", code=1)
+assert missing["observed"] is None and missing["available"] == build["available"]
+assert "cli-no-such-session" not in json.dumps(missing)
+print("PASS 12.2: inventário do binário Debian distingue suporte bidirecional e só decodificação", flush=True)
 observed = cli("media", "status")["media"]
 assert observed["statistics"]["sessions"] == 0
 assert observed["runtime"]["processing_mode"] == "idle"

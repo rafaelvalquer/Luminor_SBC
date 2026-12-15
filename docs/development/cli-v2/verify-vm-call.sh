@@ -173,6 +173,35 @@ for stream in streams:
 print(f"PASS 12.1: RTP PCMA confirmado nas duas pernas no módulo; pacotes observados {counts}")
 PY
         fi
+        session=$(python3 -c 'import json; call, = json.load(open("sessions.json"))["calls"]; print(call)')
+        verified_codecs=no
+        for ((attempt=0; attempt<3; attempt++)); do
+            kill -0 "$caller"
+            "$ctl" --json media codecs --session "$session" >codecs.json
+            if python3 - <<'PY'
+import json
+import sys
+
+report = json.load(open("codecs.json"))
+rows = report["observed"]
+assert report["negotiated"] is None
+assert json.load(open("sessions.json"))["calls"][0] not in json.dumps(report)
+both = (len(rows) == 2 and {row["leg"] for row in rows} == {1, 2}
+        and all(row["media_index"] == 1 and row["codec"] in {"PCMA/8000", "PCMA/8000/1"}
+                for row in rows))
+sys.exit(not both)
+PY
+            then
+                verified_codecs=yes
+                break
+            fi
+            sleep .15
+        done
+        if [[ $verified_codecs != yes ]]; then
+            cat codecs.json >&2
+            exit 1
+        fi
+        echo 'PASS 12.2: NG reportou PCMA como codec predominante nas duas pernas'
         "$ctl" --json sip status >signaling.json
         python3 -c 'import json; uptime=json.load(open("signaling.json"))["sip"]["process_uptime_seconds"]; assert uptime is not None and uptime > 0, "uptime ausente no SIP status da chamada"'
         "$ctl" --json health >health.json &

@@ -38,6 +38,7 @@ type ngReply struct {
 	Result     string          `json:"result"`
 	Calls      []string        `json:"calls"`
 	Statistics json.RawMessage `json:"statistics"`
+	Tags       json.RawMessage `json:"tags"`
 }
 
 func ReadStatistics(ctx context.Context) (Statistics, error) {
@@ -115,16 +116,23 @@ func request(ctx context.Context, command, expected string, limit int) (ngReply,
 	return requestAt(ctx, controlAddress, command, expected, limit)
 }
 
+type ngRequest struct {
+	Command string `json:"command"`
+	Limit   int    `json:"limit,omitempty"`
+	CallID  string `json:"call-id,omitempty"`
+}
+
 func requestAt(ctx context.Context, address, command, expected string, limit int) (ngReply, error) {
+	return exchange(ctx, address, expected, ngRequest{Command: command, Limit: limit})
+}
+
+func exchange(ctx context.Context, address, expected string, input ngRequest) (ngReply, error) {
 	var random [12]byte
 	if _, err := rand.Read(random[:]); err != nil {
 		return ngReply{}, err
 	}
 	cookie := hex.EncodeToString(random[:])
-	payload, err := json.Marshal(struct {
-		Command string `json:"command"`
-		Limit   int    `json:"limit,omitempty"`
-	}{command, limit})
+	payload, err := json.Marshal(input)
 	if err != nil {
 		return ngReply{}, err
 	}
@@ -160,7 +168,7 @@ func requestAt(ctx context.Context, address, command, expected string, limit int
 		return ngReply{}, fmt.Errorf("decode RTPengine reply: %w", err)
 	}
 	if reply.Result != expected {
-		return ngReply{}, fmt.Errorf("RTPengine rejected %s or returned an unexpected result", command)
+		return ngReply{}, fmt.Errorf("RTPengine rejected %s or returned an unexpected result", input.Command)
 	}
 	return reply, nil
 }

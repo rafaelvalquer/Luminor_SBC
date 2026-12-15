@@ -9,7 +9,7 @@
 | sip trunks | Pendente | `GET /api/v1/config/versions/{id}` com `config:read`, projeção de configuração. Telemetria por trunk ainda precisa de contrato |
 | sip sessions | Pendente | **BLOCKED** até inventário por diálogo/perna, com paginação e autorização. Call Intelligence é histórico e a lista NG representa mídia |
 | media status | Processo e NG | Agregados, interfaces locais, pool de portas e modo observado em uma resposta NG statistics. Inventário em `GET /v1/media/transcoding/instances` e fallback local existente |
-| media codecs | Pendente | Perfis da revisão e bibliotecas verificadas. Capacidades completas de conversão por engine, codecs negociados por sessão e cotas/latências/deadlines por instância precisam de fontes próprias |
+| media codecs | Pendente | Perfis da revisão, bibliotecas verificadas e capacidades de codificação/decodificação de `/usr/bin/rtpengine --codecs`. A consulta NG local por sessão projeta o codec RTP predominante por perna. A negociação completa, as conversões por instância e as cotas/latências/deadlines precisam de fontes próprias |
 | media sessions | Até 64 identificadores NG | Contrato preservado |
 | routing test | Pendente | `POST /api/v1/routing/simulate` ou `simulate-v2` com `config:read` |
 | config validate/apply/versions/deployment/rollback | Implementados | Mesmas rotas e permissões, adição de consulta de geração e precondição opcional |
