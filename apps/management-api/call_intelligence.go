@@ -110,6 +110,7 @@ func parseCallIntelligenceQuery(raw string) (callIntelligenceIdentity, callIntel
 func registerCallIntelligence(router chi.Router, pool *pgxpool.Pool) {
 	registerCallIntelligenceSearch(router, pool)
 	router.Get("/api/v1/call-intelligence/calls/routing", callRoutingTrace(pool))
+	router.Get("/api/v1/call-intelligence/calls/media", callMediaTrace(pool))
 	router.Get("/api/v1/call-intelligence/calls/detail", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		id, cursor, valid := parseCallIntelligenceQuery(r.URL.RawQuery)

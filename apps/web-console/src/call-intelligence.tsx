@@ -13,6 +13,12 @@ type RoutingTrace = {
     next_hop_host: string; next_hop_port?: number; media_profile?: string; requested_media_engine?: string; retry_sip_code?: number;
   }[];
 };
+type MediaCounters = { packets: number; bytes: number; errors: number };
+type MediaDirection = { rtp?: MediaCounters; rtcp?: MediaCounters };
+type MediaTrace = {
+  truncated: boolean;
+  attempts: { attempt: number; observed_us: number; ingress: MediaDirection; egress: MediaDirection }[];
+};
 type IncidentReport = {
   status: string; partial: boolean;
   matches: {
@@ -229,11 +235,38 @@ function CallTimeline({ report, routing, incidents, incidentsRequested, partial,
   </section>;
 }
 
+function CallMediaTrace({ access, query, refresh }: { access: Access; query: string; refresh: number }) {
+  const resource = useResource<MediaTrace>(access, `/call-intelligence/calls/media?${query}`, refresh);
+  return <Data resource={resource}>{({ attempts, truncated }) => <>
+    {truncated && <p role="status">Exibindo apenas as primeiras tentativas com medições registradas.</p>}
+    {attempts.length === 0 && <p role="status">Sem medições de mídia registradas para esta chamada.</p>}
+    {attempts.map(({ attempt, observed_us, ingress, egress }) => <section key={attempt}>
+      <h3>Tentativa {attempt}</h3>
+      <p>Registro final em {instant(observed_us)}</p>
+      <div className="table-scroll"><table aria-label={`Contadores de mídia da tentativa ${attempt}`}>
+        <thead><tr><th>Perna de origem</th><th>Fluxo</th><th>Pacotes recebidos</th><th>Bytes recebidos</th><th>Erros</th></tr></thead>
+        <tbody>{([["Entrada", ingress], ["Saída", egress]] as const).flatMap(([leg, direction]) =>
+          (["rtp", "rtcp"] as const).map((flow) => {
+            const counters = direction[flow];
+            return <tr key={`${leg}:${flow}`}>
+              <td>{leg}</td><td>{flow.toUpperCase()}</td>
+              {counters ? [counters.packets, counters.bytes, counters.errors].map((count, index) =>
+                <td key={index}>{Number.isSafeInteger(count) ? count : "Fora do intervalo exibível"}</td>
+              ) : <td colSpan={3}>Sem medição</td>}
+            </tr>;
+          }))}
+        </tbody>
+      </table></div>
+    </section>)}
+  </>}</Data>;
+}
+
 function CallDetail({ access, query, refresh }: { access: Access; query: string; refresh: number }) {
   const [pages, setPages] = useState([""]);
   const [showLadder, setShowLadder] = useState(false);
   const [showIncidents, setShowIncidents] = useState(false);
   const [showRouting, setShowRouting] = useState(false);
+  const [showMedia, setShowMedia] = useState(false);
   const [showTimeline, setShowTimeline] = useState(false);
   const [category, setCategory] = useState("");
   const [severity, setSeverity] = useState("");
@@ -278,6 +311,13 @@ function CallDetail({ access, query, refresh }: { access: Access; query: string;
         <button type="button" disabled={pages.length === 1} onClick={() => setPages(pages.slice(0, -1))}>Anterior</button>
         <button type="button" disabled={!next} onClick={() => setPages([...pages, next])}>Próxima</button>
       </div>}
+    </section>
+    <section className="panel" aria-label="Mídia por tentativa">
+      <h2>Mídia por tentativa</h2>
+      <button type="button" aria-expanded={showMedia} onClick={() => setShowMedia(!showMedia)}>
+        {showMedia ? "Ocultar mídia por tentativa" : "Consultar mídia por tentativa"}
+      </button>
+      {showMedia && <CallMediaTrace access={access} query={query} refresh={refresh} />}
     </section>
     <section className="panel" aria-label="Eventos observados">
       <h2>Eventos observados</h2>

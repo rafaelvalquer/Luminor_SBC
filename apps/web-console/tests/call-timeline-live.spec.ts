@@ -4,6 +4,7 @@ import { expect, test } from "@playwright/test";
 
 const run = promisify(execFile);
 const container = process.env.LUMINOR_CALL_TIMELINE_BROWSER_CONTAINER;
+const withMedia = process.env.LUMINOR_CALL_TIMELINE_BROWSER_MEDIA === "1";
 
 test("Call Intelligence reúne o failover real do CDR e do Routing Trace", async ({ page }) => {
   test.skip(!container, "requer a fixture de failover com PostgreSQL e Management API reais");
@@ -22,8 +23,8 @@ test("Call Intelligence reúne o failover real do CDR e do Routing Trace", async
         user: { username: "timeline-operator", role: "operator" },
       } });
     }
-    const source = /^\/api\/v1\/call-intelligence\/calls\/(detail|routing)$/.exec(url.pathname)?.[1];
-    if (!source) return route.fulfill({ status: 503 });
+    const source = /^\/api\/v1\/call-intelligence\/calls\/(detail|routing|media)$/.exec(url.pathname)?.[1];
+    if (!source || (source === "media" && !withMedia)) return route.fulfill({ status: 503 });
     expect(Object.fromEntries(url.searchParams)).toEqual(identity);
     requests.push(source);
     const reply = await run("docker", ["exec", container, "python3", "-B", "/src/lab/call_timeline_browser_fixture.py", source], { timeout: 5000 });
@@ -61,5 +62,12 @@ test("Call Intelligence reúne o failover real do CDR e do Routing Trace", async
   const routes = page.getByRole("table", { name: "Decisões de roteamento por tentativa" }).getByRole("row");
   await expect(routes.nth(1)).toContainText("192.168.56.30:5060");
   await expect(routes.nth(2)).toContainText("192.168.56.31:5060");
-  expect(requests).toEqual(["detail", "routing"]);
+  if (withMedia) {
+    await page.getByRole("button", { name: "Consultar mídia por tentativa" }).click();
+    const media = page.getByRole("table", { name: "Contadores de mídia da tentativa 2" });
+    await expect(media.getByRole("row").nth(1).getByRole("cell")).toHaveText(["Entrada", "RTP", "8", "1376", "0"]);
+    await expect(media.getByRole("row").nth(4).getByRole("cell")).toHaveText(["Saída", "RTCP", "1", "8", "0"]);
+    await expect(page.getByRole("table", { name: "Contadores de mídia da tentativa 1" })).toHaveCount(0);
+  }
+  expect(requests).toEqual(withMedia ? ["detail", "routing", "media"] : ["detail", "routing"]);
 });

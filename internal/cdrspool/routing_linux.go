@@ -11,6 +11,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/rafaelvalquer/Luminor_SBC/internal/mediatrace"
 	"github.com/rafaelvalquer/Luminor_SBC/internal/routingtrace"
 )
 
@@ -59,6 +60,9 @@ func routingSequence(attempt uint32) uint64 {
 const routingAdmissionSequence = 1 << 35
 
 func parseRoutingLine(line []byte, node string) (Event, error) {
+	if bytes.HasPrefix(line, []byte("m1|")) {
+		return parseMediaAttemptLine(line, node)
+	}
 	if bytes.HasPrefix(line, []byte("a1|")) || bytes.HasPrefix(line, []byte("a2|")) || bytes.HasPrefix(line, []byte("a3|")) {
 		return parseRoutingAdmissionLine(line, node)
 	}
@@ -123,8 +127,12 @@ func admissionSequence(admission routingtrace.Admission) uint64 {
 func RoutingSink(pool *pgxpool.Pool, schema string) Sink {
 	table := pgx.Identifier{schema, "call_routing_attempt"}.Sanitize()
 	admissions := pgx.Identifier{schema, "routing_admission"}.Sanitize()
+	media := pgx.Identifier{schema, "call_media_attempt"}.Sanitize()
 	return func(ctx context.Context, event Event) error {
 		key := event.Identity
+		if event.Kind == mediatrace.AttemptKind {
+			return persistMediaAttempt(ctx, pool, media, event)
+		}
 		if event.Kind == routingtrace.AdmissionKind {
 			var admission routingtrace.Admission
 			if event.Leg != "" || event.Attempt != 0 || json.Unmarshal(event.CDR, &admission) != nil ||

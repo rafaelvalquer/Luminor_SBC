@@ -15,7 +15,7 @@ from urllib.parse import urlencode
 ROOT = Path("/run/luminor-timeline")
 ROUTES = {
     source: f"/api/v1/call-intelligence/calls/{source}"
-    for source in ("detail", "routing")
+    for source in ("detail", "routing", "media")
 }
 
 
@@ -47,7 +47,7 @@ def initialize(identity):
             ["runuser", "-u", "postgres", "--", "psql", "-Xq", "-v", "ON_ERROR_STOP=1", "-d", "timeline"],
             input=sql, text=True, check=True, timeout=10,
         )
-    for source in ROUTES:
+    for source in ("detail", "routing"):
         assert request(source, identity)["status"] == 401
         assert request(source, identity, tokens["viewer"])["status"] == 403
         assert request(source, {**identity, "node": "unknown-node"}, tokens["operator"])["status"] == 404

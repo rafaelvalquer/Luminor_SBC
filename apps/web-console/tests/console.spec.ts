@@ -13,6 +13,7 @@ async function simulateAPI(page: Page, settings: {
   callIntelligence?: (route: Route) => Promise<void>;
   callIncidents?: (route: Route) => Promise<void>;
   callRouting?: (route: Route) => Promise<void>;
+  callMedia?: (route: Route) => Promise<void>;
   callSearch?: (route: Route) => Promise<void>;
   routingAdmissions?: (route: Route) => Promise<void>;
   health?: (route: Route) => Promise<void>;
@@ -37,6 +38,7 @@ async function simulateAPI(page: Page, settings: {
     if (path === "/api/v1/call-intelligence/calls/detail" && settings.callIntelligence) return settings.callIntelligence(route);
     if (path === "/api/v1/call-intelligence/calls/incidents" && settings.callIncidents) return settings.callIncidents(route);
     if (path === "/api/v1/call-intelligence/calls/routing" && settings.callRouting) return settings.callRouting(route);
+    if (path === "/api/v1/call-intelligence/calls/media" && settings.callMedia) return settings.callMedia(route);
     if (path === "/api/v1/call-intelligence/calls" && settings.callSearch) return settings.callSearch(route);
     if (path === "/api/v1/call-intelligence/routing-admissions" && settings.routingAdmissions) return settings.routingAdmissions(route);
     if (path === "/api/v1/system/health/history" && settings.health) return settings.health(route);
@@ -133,6 +135,66 @@ test("SIP Ladder mostra a sequência por perna e sinaliza retenção expirada", 
   expired = true;
   await page.getByRole("button", { name: "Atualizar" }).click();
   await expect(page.getByRole("alert")).toContainText("Esta captura expirou");
+});
+
+test("Call Intelligence distingue zeros medidos de fluxos de mídia indisponíveis", async ({ page }) => {
+  const identity = { node: " lab ", boot: "b".repeat(32), logical_call: "a".repeat(64) };
+  const observed = 1797253200000000;
+  let mediaRequests = 0;
+  let completeMedia = () => {};
+  const pendingMedia = new Promise<void>((resolve) => { completeMedia = resolve; });
+  await simulateAPI(page, {
+    callIntelligence: async (route) => route.fulfill({ json: {
+      identity,
+      overview: { state: "ended", started_us: observed, answered_us: observed, ended_us: observed,
+        setup_us: 0, total_us: 0, billable_us: 0, pdd_us: null, answer_sip_code: 200, final_sip_code: 200 },
+      milestones: [], attempts: [], legs: [], sip_trace: null, next: "",
+    } }),
+    callMedia: async (route) => {
+      expect(Object.fromEntries(new URL(route.request().url()).searchParams)).toEqual(identity);
+      ++mediaRequests;
+      if (mediaRequests === 1) return route.fulfill({ status: 403 });
+      await pendingMedia;
+      return route.fulfill({ json: {
+        truncated: true,
+        attempts: [
+          { attempt: 2, observed_us: observed, ng_session_sha256: "d".repeat(64),
+            ingress: { rtp: { packets: 0, bytes: 0, errors: 0 } },
+            egress: { rtcp: { packets: 1, bytes: 80, errors: 0 } } },
+        ],
+      } });
+    },
+  });
+  await page.goto("/");
+  await signIn(page);
+  await page.getByRole("button", { name: "Call Intelligence" }).click();
+  await page.getByLabel("Nó", { exact: true }).fill(identity.node);
+  await page.getByLabel("Geração do OpenSIPS").fill(identity.boot);
+  await page.getByLabel("Luminor Call ID").fill(identity.logical_call);
+  await page.getByRole("button", { name: "Consultar chamada" }).click();
+
+  const media = page.getByRole("region", { name: "Mídia por tentativa" });
+  const toggle = media.getByRole("button", { name: "Consultar mídia por tentativa" });
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  expect(mediaRequests).toBe(0);
+  await toggle.focus();
+  await toggle.press("Enter");
+  await expect(media.getByRole("alert")).toContainText("Seu papel não tem permissão");
+  await expect(page.getByText("Encerrada", { exact: true })).toBeVisible();
+
+  await media.getByRole("button", { name: "Ocultar mídia por tentativa" }).click();
+  await toggle.click();
+  await expect(media.getByRole("status")).toContainText("Carregando");
+  completeMedia();
+  await expect(media.getByRole("button", { name: "Ocultar mídia por tentativa" })).toHaveAttribute("aria-expanded", "true");
+  const table = media.getByRole("table", { name: "Contadores de mídia da tentativa 2" });
+  await expect(table.getByRole("row", { name: "Entrada RTP 0 0 0", exact: true })).toBeVisible();
+  await expect(table.getByRole("row", { name: "Entrada RTCP Sem medição", exact: true })).toBeVisible();
+  await expect(table.getByRole("row", { name: "Saída RTP Sem medição", exact: true })).toBeVisible();
+  await expect(table.getByRole("row", { name: "Saída RTCP 1 80 0", exact: true })).toBeVisible();
+  await expect(media.getByRole("status")).toContainText("primeiras tentativas");
+  await expect(media.getByText("d".repeat(64))).toHaveCount(0);
+  expect(mediaRequests).toBe(2);
 });
 
 test("Call Intelligence consulta os marcos sem depender de uma captura SIP", async ({ page }) => {

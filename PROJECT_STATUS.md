@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Persistência e consulta de mídia por tentativa na P7
+
+O spool projeta observações finais de mídia no PostgreSQL pela chave completa e pela tentativa. A API e o console mostram contadores de RTP e RTCP recebidos no relay. No ensaio offline, duas observações derivadas das capturas de failovers concorrentes passaram pelo journal real, replay, API e navegador. Um registro divergente ficou retido na fila e os contadores originais foram preservados. A emissão nativa nas engines e a implantação na Lightsail seguem pendentes. [Contrato e evidências](docs/development/call-health-intelligence.md#persistência-de-mídia-por-tentativa)
+
 ## Correlação de mídia com failovers concorrentes na P7
 
 Duas chamadas tiveram ofertas primárias pendentes antes dos 503, fizeram failover e ficaram ativas no RTPengine. Após o primeiro delete, a sobrevivente entregou oito pacotes RTP e um RTCP adicionais por sentido. O verificador reconciliou catorze marcos CDR, quatro tentativas e zero sessões residuais. A troca dos hashes de ingresso entre os CDRs foi rejeitada. A persistência dos contadores por tentativa e a leitura no console seguem pendentes. [Bancada e evidências](docs/development/call-health-intelligence.md#correlação-de-mídia-em-chamadas-concorrentes)
