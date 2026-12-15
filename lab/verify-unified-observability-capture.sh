@@ -4,7 +4,8 @@ set -euo pipefail
 umask 077
 input=${1:?package fixtures}
 evidence=${2:?evidence directory}
-capture=${3:?capture helper}
+capture=${3:?capture or restore helper}
+restore_digest=${4:-}
 [[ $EUID == 0 && $(systemd-detect-virt --vm) == qemu && $(ls /sys/class/net) == lo ]]
 root=/etc/luminor/sbc
 journal=/mnt/proof-journal
@@ -24,7 +25,11 @@ dpkg -i "$input/modules.deb" "$input/rtpengine.deb" "$input/config.deb" >>"$evid
 for path in "$root" "$journal" "$archive" "$backup"; do install -d -m 0755 "$path"; done
 mount /dev/vdc "$journal"
 mount /dev/vdd "$archive"
-mount /dev/vde "$backup"
+if [[ $restore_digest ]]; then
+    mount -o ro /dev/vde "$backup"
+else
+    mount /dev/vde "$backup"
+fi
 getent group luminor-sbc-evi >/dev/null || groupadd --system luminor-sbc-evi
 id luminor_cdr_writer >/dev/null 2>&1 || useradd --system --no-create-home --shell /usr/sbin/nologin luminor_cdr_writer
 for stream in cdr routing; do
@@ -39,7 +44,9 @@ install -m 0600 /dev/null "$deploy"
 install -d "/run/systemd/system/$signaling.d"
 printf '[Service]\nKillMode=control-group\nEnvironment=LUMINOR_OBSERVABILITY_WRITER_LOCK=%s\n' "$writer" \
     >"/run/systemd/system/$signaling.d/capture-proof.conf"
-printf 'host=/run/nonexistent-p8-socket dbname=luminor_alpha user=luminor_cdr_writer sslmode=disable\n' >"$root/proof-dsn"
+endpoint=/run/nonexistent-p8-socket
+[[ ! $restore_digest ]] || endpoint=/var/run/postgresql
+printf 'host=%s dbname=luminor_alpha user=luminor_cdr_writer sslmode=disable\n' "$endpoint" >"$root/proof-dsn"
 chown luminor_cdr_writer "$root/proof-dsn"
 cat >"/run/systemd/system/$spool" <<UNIT
 [Service]
@@ -67,6 +74,11 @@ runuser -u postgres -- createdb luminor_alpha
 runuser -u postgres -- "$input/goose" -dir "$input/migrations" postgres \
     'host=/var/run/postgresql dbname=luminor_alpha sslmode=disable' up >"$evidence/migrations.log" 2>&1
 pg() { runuser -u postgres -- psql -XAtq -v ON_ERROR_STOP=1 -d luminor_alpha "$@"; }
+if [[ $restore_digest ]]; then
+    bash "$(dirname -- "$capture")/verify-unified-observability-restore.sh" \
+        "$evidence" "$backup/complete" "$restore_digest" "$capture"
+    exit
+fi
 pg -c "INSERT INTO luminor.commercial_session VALUES ('fixture-node',repeat('b',32),repeat('a',64))"
 python3 - "$journal" "$archive" <<'PY'
 import hashlib

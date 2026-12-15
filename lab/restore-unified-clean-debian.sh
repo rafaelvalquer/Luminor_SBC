@@ -40,19 +40,26 @@ prepare_postgres_restore() {
 }
 
 restore_postgres() {
-    local expected=$2 check
-    [[ $expected =~ ^[0-9]+\|[0-9]+\|[0-9]+$ ]] || return 1
+    local expected=$2 check counters="$counts_sql" fields="sessions, milestones, messages"
+    local -a witness=()
+    if [[ $expected =~ ^[0-9]+\|[0-9]+\|[0-9]+\|[0-9]+$ ]]; then
+        counters+=',(SELECT count(*) FROM luminor.call_routing_attempt)'
+        fields+=', attempts'
+        witness=(--command="SELECT 'LUMINOR_RESTORE_XID=' || pg_current_xact_id()")
+    elif [[ ! $expected =~ ^[0-9]+\|[0-9]+\|[0-9]+$ ]]; then
+        return 1
+    fi
     check=$(cat <<SQL
 DO \$\$
 BEGIN
-    IF (SELECT concat_ws('|', sessions, milestones, messages)
-        FROM ($counts_sql) AS restored(sessions, milestones, messages)) <> '$expected' THEN
+    IF (SELECT concat_ws('|', $fields)
+        FROM ($counters) AS restored($fields)) <> '$expected' THEN
         RAISE EXCEPTION 'restored PostgreSQL counts differ from the backup';
     END IF;
 END \$\$;
 SQL
 )
-    pg --single-transaction --file=- --command="$check" <"$1"
+    pg --single-transaction "${witness[@]}" --file=- --command="$check" <"$1"
 }
 
 if [[ ${BASH_SOURCE[0]} != "$0" ]]; then

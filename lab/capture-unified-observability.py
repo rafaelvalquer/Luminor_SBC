@@ -2,7 +2,7 @@
 """Capture a stopped Standard observability node in an offline Debian guest."""
 
 import argparse
-from contextlib import ExitStack
+from contextlib import ExitStack, contextmanager
 import grp
 import hashlib
 import json
@@ -141,7 +141,8 @@ def postgres_snapshot(stage):
     return [int(value) for value in result.split("|")]
 
 
-def capture(output, archive_root, tools):
+@contextmanager
+def quiescent_observability(tools):
     rotation = tools["rotation"]
     journal_owner = (pwd.getpwnam("opensips").pw_uid, grp.getgrnam("luminor-sbc-evi").gr_gid)
     spool = pwd.getpwnam("luminor_cdr_writer")
@@ -163,6 +164,13 @@ def capture(output, archive_root, tools):
                 raise RuntimeError(f"stop {unit} before taking a snapshot")
 
         config = tools["settings"](tools["BASE"] / "observability-compiler.env")
+        yield config, queues, journal_owner, spool.pw_uid
+
+
+def capture(output, archive_root, tools):
+    rotation = tools["rotation"]
+    with quiescent_observability(tools) as (config, queues, journal_owner, spool_uid), ExitStack() as stack:
+        enter = stack.enter_context
         node = config[NODE_KEY]
         if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,63}", node):
             raise RuntimeError("invalid observability node")
@@ -194,7 +202,7 @@ def capture(output, archive_root, tools):
                     target = queue / record.name
                 else:
                     raise RuntimeError(f"unexpected {stream} queue entry")
-                copy_checked(record, target, queue_info.st_dev, (spool.pw_uid, queue_info.st_gid, 0o600))
+                copy_checked(record, target, queue_info.st_dev, (spool_uid, queue_info.st_gid, 0o600))
             cold = stage / "archive" / stream
             cold.mkdir(parents=True)
             archive_path = archive_root / stream

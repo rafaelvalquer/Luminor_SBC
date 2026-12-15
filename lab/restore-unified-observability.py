@@ -1,0 +1,240 @@
+#!/usr/bin/env python3
+"""Restore a Standard observability snapshot into an empty offline Debian guest."""
+
+import argparse
+from contextlib import ExitStack
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import runpy
+import shutil
+import stat
+import subprocess
+import sys
+import tempfile
+
+
+LAB = Path(__file__).resolve().parent
+CAPTURE = runpy.run_path(str(LAB / "capture-unified-observability.py"))
+STREAMS = CAPTURE["STREAMS"]
+DB_RESTORE = LAB / "restore-unified-clean-debian.sh"
+RENAME_NOREPLACE, RENAME_EXCHANGE = 1, 2
+
+
+def unique_fields(fields):
+    result = dict(fields)
+    if len(result) != len(fields):
+        raise ValueError("duplicate snapshot manifest key")
+    return result
+
+
+def snapshot_manifest(root, trusted_hash, node):
+    directories = {"queues", "archive", *(f"{branch}/{stream}"
+                   for branch in ("queues", "archive") for stream in STREAMS)}
+    mandatory = {"backup.dump", *(f"{stream}.journal" for stream in STREAMS)}
+    device = root.stat().st_dev
+    files = {}
+    found_dirs = set()
+    for parent, subdirs, names in root.walk(follow_symlinks=False):
+        for name in (*subdirs, *names):
+            path = parent / name
+            relative = path.relative_to(root).as_posix()
+            info = path.lstat()
+            if info.st_dev != device or info.st_uid != 0:
+                raise RuntimeError(f"invalid snapshot owner or device: {relative}")
+            if info.st_mode == stat.S_IFDIR | 0o700 and relative in directories:
+                found_dirs.add(relative)
+            elif info.st_mode == stat.S_IFREG | 0o600 and info.st_nlink == 1 and name in names:
+                files[relative] = path
+            else:
+                raise RuntimeError(f"invalid snapshot entry: {relative}")
+    if found_dirs != directories or not (mandatory | {"manifest.json"}) <= files.keys():
+        raise RuntimeError("snapshot directory or mandatory file is missing")
+    with files.pop("manifest.json").open("rb") as manifest_file:
+        if hashlib.file_digest(manifest_file, "sha256").hexdigest() != trusted_hash:
+            raise RuntimeError("snapshot manifest hash mismatch")
+        manifest_file.seek(0)
+        manifest = json.load(manifest_file, object_pairs_hook=unique_fields)
+    if (not isinstance(manifest, dict) or set(manifest) != {"format", "node", "counts", "files"}
+            or type(manifest["format"]) is not int or manifest["format"] != CAPTURE["FORMAT_VERSION"]
+            or manifest["node"] != node):
+        raise RuntimeError("snapshot format or node mismatch")
+    counts = manifest["counts"]
+    if not isinstance(counts, list) or len(counts) != 4 or any(type(n) is not int or n < 0 for n in counts):
+        raise RuntimeError("invalid snapshot counts")
+    if not isinstance(manifest["files"], dict) or files.keys() != manifest["files"].keys():
+        raise RuntimeError("snapshot inventory differs from manifest")
+    for name, path in files.items():
+        valid = (name in mandatory or re.fullmatch(r"(cdr|routing)\.source-cursor\.json", name)
+                 or re.fullmatch(r"queues/(cdr|routing)/[0-9a-f]{64}\.cdr", name)
+                 or re.fullmatch(r"archive/cdr/[0-9a-f]{32}\.(cdr|json|expired\.json|recovery\.json)", name)
+                 or re.fullmatch(r"archive/routing/[0-9a-f]{32}\.(r1|json|expired\.json)", name))
+        if not valid:
+            raise RuntimeError(f"unexpected snapshot file: {name}")
+        with path.open("rb") as data:
+            if name.startswith("queues/"):
+                digest = data.read(32)
+                payload = data.read(64 * 1024 - 31)
+                if len(payload) + 32 > 64 * 1024 or hashlib.sha256(payload).digest() != digest:
+                    raise RuntimeError(f"corrupt spool entry: {name}")
+                actual = hashlib.sha256(digest + payload).hexdigest()
+            else:
+                actual = hashlib.file_digest(data, "sha256").hexdigest()
+        if actual != manifest["files"][name]:
+            raise RuntimeError(f"snapshot checksum mismatch: {name}")
+    return counts
+
+
+def db(command, *args, **options):
+    return subprocess.run(["/bin/bash", "-c", 'source "$1"; shift; "$@"', "p8",
+                           str(DB_RESTORE), command, *args], text=True, **options)
+
+
+def stage_file(source, destination, owner, stage, original=None):
+    with tempfile.NamedTemporaryFile(dir=destination.parent, prefix=".restore-", delete=False) as out:
+        temporary = Path(out.name)
+        stage.append((temporary, destination, original))
+        with source.open("rb") as data:
+            shutil.copyfileobj(data, out)
+        os.fchown(out.fileno(), *owner[:2])
+        os.fchmod(out.fileno(), owner[2])
+        out.flush()
+        os.fsync(out.fileno())
+
+
+def apply_snapshot(root, counts, archive_root, config, queues, journal_owner, spool_uid, tools, stack):
+    rotation = tools["rotation"]
+    stage = []
+    applied = []
+    pg_started = False
+    pg_confirmed = False
+    input_device = root.stat().st_dev
+    archive_device = tools["mount_device"](archive_root)
+    if input_device == archive_device:
+        raise RuntimeError("snapshot and archive must use separate mounts")
+
+    with tempfile.TemporaryDirectory(prefix="p8-restore-db-") as work:
+        sql = str(Path(work) / "restore.sql")
+        with (root / "backup.dump").open("rb") as dump:
+            db("prepare_postgres_restore", "/dev/stdin", sql, stdin=dump, check=True)
+        empty = db("pg", "-c", "SELECT (SELECT count(*) FROM luminor.commercial_session),"
+                   "(SELECT count(*) FROM luminor.cdr_milestone),"
+                   "(SELECT count(*) FROM luminor.sip_trace_message),"
+                   "(SELECT count(*) FROM luminor.call_routing_attempt),"
+                   "(SELECT count(*) FROM pg_stat_activity WHERE datname=current_database()"
+                   " AND pid<>pg_backend_pid()), current_setting('listen_addresses')",
+                   check=True, stdout=subprocess.PIPE).stdout.strip()
+        if empty != "0|0|0|0|0|":
+            raise RuntimeError("expected an empty destination PostgreSQL database on a local socket")
+        try:
+            for stream in STREAMS:
+                journal, identity = tools["provisioned_journal"](stream, config, journal_owner)
+                if identity[0] in (input_device, archive_device):
+                    raise RuntimeError("snapshot, journal and archive must use separate mounts")
+                parent = stack.enter_context(rotation.pinned_directory(journal.parent, identity))
+                destination = parent / journal.name
+                if (sorted(p.name for p in parent.iterdir()) != [journal.name]
+                        or destination.stat().st_size != 0
+                        or os.path.lexists(tools["recovery_path"](journal))):
+                    raise RuntimeError(f"{stream} journal destination must be empty")
+                original = rotation.identity(destination.lstat())
+                stage_file(root / f"{stream}.journal", destination, (*journal_owner, 0o640), stage, original)
+
+                queue = queues[stream]
+                if any(queue.iterdir()):
+                    raise RuntimeError(f"{stream} queue destination must be empty")
+                for source in sorted((root / "queues" / stream).iterdir()):
+                    stage_file(source, queue / source.name, (spool_uid, queue.stat().st_gid, 0o600), stage)
+
+                folder = archive_root / stream
+                info = tools["canonical_directory"](folder)
+                if info.st_dev != archive_device or info.st_uid != 0 or stat.S_IMODE(info.st_mode) != 0o700:
+                    raise RuntimeError(f"invalid {stream} archive destination")
+                cold = stack.enter_context(rotation.pinned_directory(folder, rotation.identity(info)))
+                if any(cold.iterdir()):
+                    raise RuntimeError(f"{stream} archive destination must be empty")
+                for source in sorted((root / "archive" / stream).iterdir()):
+                    owner = (0, 0, 0o644) if source.name.endswith(".recovery.json") else (0, info.st_gid, 0o600)
+                    stage_file(source, cold / source.name, owner, stage)
+
+            for temporary, destination, original in stage:
+                installed = rotation.identity(temporary.lstat())
+                if original is not None:
+                    current = destination.lstat()
+                    if (rotation.identity(current) != original or current.st_size
+                            or not rotation.slot(destination, journal_owner)):
+                        raise RuntimeError("destination journal changed before publication")
+                tools["rename"](temporary, destination, RENAME_EXCHANGE if original is not None else RENAME_NOREPLACE)
+                applied.append((temporary, destination, original, installed))
+            for directory in {target.parent for _, target, _, _ in applied}:
+                CAPTURE["fsync_dir"](directory)
+
+            pg_started = True
+            result = db("restore_postgres", sql, "|".join(map(str, counts)), stdout=subprocess.PIPE)
+            if result.returncode:
+                xid = re.search(r"^LUMINOR_RESTORE_XID=([0-9]+)$", result.stdout, re.MULTILINE)
+                if xid:
+                    status = db("pg", "-c", f"SELECT pg_xact_status('{xid[1]}'::xid8)",
+                                stdout=subprocess.PIPE)
+                    if status.returncode == 0 and status.stdout.strip() == "aborted":
+                        pg_started = False
+                raise RuntimeError("PostgreSQL restore failed")
+            pg_confirmed = True
+        finally:
+            if not pg_started:
+                for temporary, destination, original, installed in reversed(applied):
+                    if rotation.identity(destination.lstat()) != installed:
+                        raise RuntimeError("restore destination changed before rollback")
+                    if original is not None:
+                        if rotation.identity(temporary.lstat()) != original:
+                            raise RuntimeError("original journal changed before rollback")
+                        tools["rename"](temporary, destination, RENAME_EXCHANGE)
+                    else:
+                        destination.unlink()
+            if not pg_started or pg_confirmed:
+                for temporary, _, _ in stage:
+                    temporary.unlink(missing_ok=True)
+                for directory in {target.parent for _, target, _ in stage}:
+                    CAPTURE["fsync_dir"](directory)
+            else:
+                print("PostgreSQL commit could not be confirmed; preserving staged files and keeping units stopped",
+                      file=sys.stderr)
+
+
+def main():
+    os.umask(0o077)
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("snapshot", type=Path)
+    parser.add_argument("manifest_sha256")
+    parser.add_argument("archive_root", type=Path)
+    args = parser.parse_args()
+    try:
+        virt = subprocess.check_output(["systemd-detect-virt", "--vm"], text=True).strip()
+        if (os.geteuid() != 0 or virt != "qemu" or Path("/proc/1/comm").read_text().strip() != "systemd"
+                or {entry.name for entry in Path("/sys/class/net").iterdir()} != {"lo"}):
+            raise RuntimeError("use a dedicated, offline QEMU guest with systemd")
+        tools = runpy.run_path(CAPTURE["MAINTENANCE"])
+        tools["mount_device"](args.snapshot.parent)
+        info = tools["canonical_directory"](args.snapshot)
+        if (info.st_dev != args.snapshot.parent.stat().st_dev
+                or not os.statvfs(args.snapshot).f_flag & os.ST_RDONLY):
+            raise RuntimeError("snapshot must be on a dedicated read-only mount")
+
+        rotation = tools["rotation"]
+        with ExitStack() as stack:
+            root = stack.enter_context(rotation.pinned_directory(args.snapshot, rotation.identity(info)))
+            config = tools["settings"](tools["BASE"] / "observability-compiler.env")
+            counts = snapshot_manifest(root, args.manifest_sha256, config[CAPTURE["NODE_KEY"]])
+            locked = stack.enter_context(CAPTURE["quiescent_observability"](tools))
+            active_config, queues, journal_owner, spool_uid = locked
+            if active_config != config:
+                raise RuntimeError("observability configuration changed during restore preflight")
+            apply_snapshot(root, counts, args.archive_root, config, queues, journal_owner, spool_uid, tools, stack)
+    except (OSError, RuntimeError, ValueError, KeyError, subprocess.SubprocessError) as error:
+        parser.exit(1, f"snapshot restore failed: {error}\n")
+
+
+if __name__ == "__main__":
+    main()

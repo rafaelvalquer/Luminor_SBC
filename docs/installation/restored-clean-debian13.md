@@ -70,4 +70,16 @@ Em 15/12/2026, o roteiro `lab/verify-unified-observability-capture.sh` passou em
 
 O runner e os logs ficam em `.worktrees/p8-observability-capture/20261215-154621/`. SHA-256 de `vm/run/manifest.json` `135303280bc1123a7f8e8ec274b7ae0bee95bb54fe335da9bd745572ca46df53` e de `vm/run/source-before.sha256` `fbadaf6f9e31feb7a1e4e8028837739ec4ed4dddc1b4587dc83a300b5604e838`. As duas primeiras partidas pararam na preparação da fixture, primeiro por um perfil ausente do volume de pacotes e depois pelo provisionamento de diretórios e permissões do PostgreSQL. O resultado aprovado é da fixture corrigida.
 
-A captura ainda precisa ser consumida pelo restore de um segundo guest. Nesse ensaio, verifique o manifesto antes de alterar o destino, restaure os arquivos frios e confirme replay, cursores reconstruídos e retomada dos serviços.
+O restore do segundo guest está documentado na seção seguinte.
+
+## Restore da observabilidade em um segundo guest
+
+O helper `lab/restore-unified-observability.py` exige um snapshot em volume dedicado somente para leitura, o SHA-256 do manifesto obtido na origem, e os journals, as filas, os arquivos frios e o PostgreSQL de destino vazios. Ele confere o nó, o inventário e os hashes antes de publicar arquivos. A operação usa os mesmos locks da captura e conserva os inodes iniciais dos journals enquanto a transação PostgreSQL está pendente. Os cursores históricos ficam na mídia de backup.
+
+O ensaio em QEMU sem NIC usou a captura ext4 de SHA-256 `1b14fdf800e01c4b94aac8d755f89e4639fc774eb7fde05bbba14774d7f7188a`, Debian 13.7, PostgreSQL 17.12 e o pacote de configuração `0.1.1~p7sweepqg7`. O guest recusou hash e nó divergentes. Uma dependência SQL criada no destino forçou erro depois da publicação dos arquivos. A transação abortou, os journals retornaram aos mesmos inodes vazios e o spool continuou parado. A primeira partida descobriu um erro ao abrir o dump no subprocesso com um descritor do Python. A execução aprovada passou o dump aberto pela entrada padrão.
+
+Após a restauração válida, os arquivos frios conferiram byte a byte e os grants foram aplicados com o spool ainda parado. A conta do spool confirmou acesso via peer no socket Unix. O serviço consumiu as duas filas, gravou os dois cursores nos novos inodes e preservou duas sessões CDR e uma tentativa de Routing Trace após reiniciar. Passaram a repetição da captura no guest de origem, a regressão do restore PostgreSQL de três contagens, as 98 regressões Python e a revisão independente.
+
+O runner e os logs estão em `.worktrees/p8-observability-restore/20261215-155805/`. SHA-256 de `vm/run/sql-rollback.log` `eb58bd51e21fccfab769d371abf965d38fd8ff44bbc88b9b58eb30c8ce005e81`, de `vm/run/systemd.log` `bbb902739a216ce02264ce01e8d969e9ee2dc2e9a4b14cafa9f5af9928327e61` e de `restore-vm.serial.log` `176faa0ccb8c79f9b5855c1f888eefc23bce3659213e2023585ca53cb419ee4f`.
+
+A verificação de rollback usa `pg_xact_status` para distinguir uma transação abortada de um commit incerto. Se o resultado for incerto, o helper preserva os arquivos e mantém as unidades paradas. A retomada depois da perda do guest inteiro requer uma prova própria, assim como a restauração coordenada com Alpha, configuração e chamada real na mesma execução. [Funções de estado transacional do PostgreSQL 17](https://www.postgresql.org/docs/17/functions-info.html#FUNCTIONS-PG-SNAPSHOT)
