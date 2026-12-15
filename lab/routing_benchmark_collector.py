@@ -1,5 +1,6 @@
 """Run the real CDR spool in the offline Routing Trace benchmark."""
 
+from collections import Counter
 import hashlib
 import json
 import os
@@ -60,8 +61,11 @@ SELECT current_setting('cluster_name'), current_setting('listen_addresses'),
         if self.counts() != (0, 0, 0, 0):
             raise RuntimeError("expected a fresh database for each benchmark block")
 
-    def counts(self):
-        return tuple(map(int, self.query(COUNTS).split("|")))
+    def counts(self, *, include_media=False):
+        sql = COUNTS
+        if include_media:
+            sql += ", (SELECT count(*) FROM luminor.call_media_attempt)"
+        return tuple(map(int, self.query(sql).split("|")))
 
     def wal_bytes(self):
         return int(self.query("SELECT pg_wal_lsn_diff(pg_current_wal_insert_lsn(), '0/0')::bigint"))
@@ -94,19 +98,28 @@ SELECT current_setting('cluster_name'), current_setting('listen_addresses'),
             journals.append((paths["routing"], trace))
         return command, journals
 
-    def wait_projection(self, process, previous, mode, calls, journals):
+    def wait_projection(self, process, previous, mode, calls, journals, *, expected_media=None):
         delta = calls * 5, calls, calls if mode != "baseline" else 0, calls if mode == "trace" else 0
         expected = tuple(before + after for before, after in zip(previous, delta, strict=True))
+        if expected_media is not None:
+            expected += (expected_media,)
+        actual = None
         deadline = time.monotonic() + 40
         while time.monotonic() < deadline:
             if process.poll() is not None:
                 raise RuntimeError(f"benchmark spool exited with {process.returncode}")
-            actual = self.counts()
+            # A momentary EOF of the routing journal does not prove the
+            # asynchronous media writer has published its last observation.
+            actual = self.counts(include_media=expected_media is not None)
             if any(value > limit for value, limit in zip(actual, expected, strict=True)):
                 raise RuntimeError(f"benchmark PostgreSQL counts exceed expected: {actual}, expected {expected}")
             if actual == expected and all(at_eof(state, journal) for state, journal in journals):
                 return delta
             time.sleep(.15)
+        if expected_media is not None:
+            media = actual[-1] if actual is not None else None
+            raise TimeoutError(f"benchmark projection did not drain: {actual}, expected {expected}; "
+                               f"media observations projected: {media}, expected {expected_media}")
         raise RuntimeError(f"benchmark projection did not drain: {actual}, expected {expected}")
 
     def verify_projection(self, cdr, trace, mode, *, cdr_format="v1"):
@@ -128,9 +141,89 @@ SELECT node, boot, logical_call, attempt FROM luminor.call_routing_attempt
 SELECT node, boot, transaction_digest, facts->>'cause', facts->>'sip_code' FROM luminor.routing_admission
 """, "admission decisions")
 
+    def verify_media_projection(self, cdr, trace, *, enabled, calls_by_ingress, cdr_format):
+        # Select answered egress attempts, ignoring the commercial BYE milestone.
+        answered = {
+            (*row[:3], int(row[11])) for row in read_cdr_rows(cdr, cdr_format)
+            if row[5] == "cdr.ended" and row[9] == "200" and int(row[11]) > 0
+        }
+        ingress = {}
+        measurements = {}
+        media_bytes = 0
+        with trace.open("rb") as stream:
+            for raw in stream:
+                if raw.startswith(b"r1|"):
+                    row = raw.rstrip(b"\n").decode("ascii").split("|")
+                    key = (*row[1:4], int(row[4]))
+                    if key in ingress:
+                        raise RuntimeError("duplicate routing attempt in mixed workload")
+                    ingress[key] = row[7]
+                elif raw.startswith(b"m1|"):
+                    key, facts = media_observation(raw)
+                    if key in measurements:
+                        raise RuntimeError("duplicate media observation in mixed workload")
+                    measurements[key] = facts
+                    media_bytes += len(raw)
+        if answered != ingress.keys() or Counter(ingress.values()) != calls_by_ingress:
+            raise RuntimeError("answered egress attempts do not reconcile by ingress")
+        measured_by_ingress = Counter(ingress[key] for key in measurements.keys() & ingress.keys())
+        if measurements.keys() != (answered if enabled else set()):
+            raise RuntimeError(f"unexpected media observation coverage: got {len(measurements)} by {dict(measured_by_ingress)}, "
+                               f"missing {len(answered - measurements.keys()) if enabled else 0}, "
+                               f"extra {len(measurements.keys() - (answered if enabled else set()))}")
+        if any(facts[leg].get("rtp", {}).get("packets", 0) <= 0
+               for facts in measurements.values() for leg in ("ingress", "egress")):
+            raise RuntimeError("expected measured RTP on both legs of every observed attempt")
+        actual = {}
+        for line in self.query("""
+SELECT jsonb_build_array(node, boot, logical_call, attempt, observed_us, facts)
+FROM luminor.call_media_attempt
+""").splitlines():
+            node, boot, call_id, attempt, observed_us, facts = json.loads(line)
+            key = node, boot, call_id, attempt
+            if key in actual or observed_us != facts.get("observed_us"):
+                raise RuntimeError("invalid PostgreSQL media observation identity")
+            actual[key] = facts
+        if actual != measurements:
+            raise RuntimeError("PostgreSQL media facts differ from the mixed journal")
+        return {
+            "media_observation_count": len(measurements),
+            "media_observation_journal_bytes": media_bytes,
+            "media_observations_by_ingress": {name: measured_by_ingress[name] for name in calls_by_ingress},
+        }
+
     def verify_rows(self, expected, sql, label):
         if sorted(self.query(sql).splitlines()) != sorted(expected):
             raise RuntimeError(f"PostgreSQL {label} differ from the journals")
+
+
+def media_observation(raw):
+    """Decode the m1 disk format independently of the spool decoder."""
+    if not raw.endswith(b"\n") or len(raw) > 768:
+        raise RuntimeError("incomplete or oversized media observation")
+    fields = raw[:-1].decode("ascii").split("|")
+    if len(fields) != 21:
+        raise RuntimeError("invalid media observation length")
+    _, node, boot, call_id, attempt, seconds, micros, digest, branch, *streams = fields
+    if (not all(re.fullmatch(r"[0-9]+", value) for value in (attempt, seconds, micros))
+            or not 1 <= int(attempt) < 2**32 or not 1 <= int(seconds) <= 253402300799
+            or int(micros) >= 1_000_000 or not re.fullmatch(r"[0-9a-f]{64}", digest)
+            or (branch != "-" and not re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,63}", branch))):
+        raise RuntimeError("invalid media observation identity")
+    observed_us = int(seconds) * 1_000_000 + int(micros)
+    facts = {"attempt": int(attempt), "observed_us": observed_us, "ng_session_sha256": digest}
+    if branch != "-":
+        facts["ng_branch"] = branch
+    for offset, leg in ((0, "ingress"), (6, "egress")):
+        facts[leg] = {}
+        for index, stream in ((offset, "rtp"), (offset + 3, "rtcp")):
+            readings = streams[index:index + 3]
+            if readings == ["-"] * 3:
+                continue
+            if any(not re.fullmatch(r"[0-9]+", value) or int(value) >= 2**63 for value in readings):
+                raise RuntimeError("invalid media counter triple")
+            facts[leg][stream] = dict(zip(("packets", "bytes", "errors"), map(int, readings), strict=True))
+    return (node, boot, call_id, int(attempt)), facts
 
 
 def read_cdr_rows(path, cdr_format):

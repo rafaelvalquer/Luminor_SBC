@@ -47,7 +47,8 @@ def current_cgroup():
     raise RuntimeError("mixed CDR regression requires readable cgroup v2 CPU and memory counters")
 
 
-def render(directory, modules, cdr, trace, cdr_format="v1", profile_level=None):
+def render(directory, modules, cdr, trace, cdr_format="v1", profile_level=None, *,
+           media_observations=False, media_writer_socket=None):
     profile = json.loads((ENGINE / "templates/p1-trunks.example.json").read_text().replace("192.168.56.", "192.168.57."))
     profile["trunks"].append({"id": "pbx_transcode", "direction": "inbound", "address": "192.168.57.11", "port": 5060})
     profile["routes"][1]["inbound"] = "pbx_transcode"
@@ -66,8 +67,10 @@ def render(directory, modules, cdr, trace, cdr_format="v1", profile_level=None):
     }
     if trace is not None:
         env["LUMINOR_OBSERVABILITY_ROUTING_JOURNAL"] = str(trace)
-    subprocess.run([sys.executable, "-B", str(ENGINE / "compile-trunks.py"), str(spec), "--out", str(config)],
-                   check=True, env=env)
+    command = [sys.executable, "-B", str(ENGINE / "compile-trunks.py"), str(spec), "--out", str(config)]
+    if media_observations:
+        command.append("--media-observations")
+    subprocess.run(command, check=True, env=env)
     text = config.read_text()
     marker = '    $rtp_relay_peer = "replace-origin replace-session-connection";'
     if text.count(marker) != 1:
@@ -75,6 +78,14 @@ def render(directory, modules, cdr, trace, cdr_format="v1", profile_level=None):
     transcode = ('    if ($rU == "7001") {\n'
                  '        $rtp_relay = "replace-origin replace-session-connection codec-mask-PCMA codec-transcode-G729";\n'
                  '    }\n')
+    if media_writer_socket is not None:
+        loader = 'loadmodule "tm.so"\n'
+        if text.count(loader) != 1:
+            raise RuntimeError("expected one TM module load in the benchmark configuration")
+        settings = ('loadmodule "mi_datagram.so"\n'
+                    f'modparam("mi_datagram", "socket_name", "{media_writer_socket}")\n'
+                    'modparam("mi_datagram", "unix_socket_mode", 0600)\n')
+        text = text.replace(loader, loader + settings, 1)
     config.write_text(f'mpath="{modules}/"\n' + text.replace(marker, transcode + marker))
     config.chmod(0o644)
     return config
@@ -82,6 +93,56 @@ def render(directory, modules, cdr, trace, cdr_format="v1", profile_level=None):
 
 def counters(path):
     return {name: int(value) for name, value in (line.split() for line in path.read_text().splitlines())}
+
+
+def media_writer_sample(prefix, directory, kind):
+    # Reuse the authenticated-by-UID MI laboratory client. Both benchmark
+    # variants run the same private MI module and sample it outside the window.
+    probe = """
+import json, sys
+from pathlib import Path
+from opensips_statistics import request_mi, sample_statistics
+
+directory = Path(sys.argv[1])
+if sys.argv[2] == "process":
+    reply = request_mi(directory, "ps")
+    result = [entry["PID"] for entry in reply["Processes"] if entry["Type"] == "Luminor media writer"]
+else:
+    metrics = {f"rtp_relay:media_observations_{name}" for name in (
+        "enqueued", "queue_busy", "queue_full", "queue_closed", "evi_unavailable", "evi_error", "evi_ok")}
+    result = sample_statistics(directory, metrics)
+print(json.dumps(result))
+"""
+    return json.loads(subprocess.check_output(
+        [*prefix, sys.executable, "-B", "-c", probe, str(directory), kind], cwd=LAB, text=True, timeout=5
+    ))
+
+
+def media_writer_counters(prefix, directory, expected):
+    sample = media_writer_sample(prefix, directory, "counters")
+    for name, count in sample.items():
+        expected_count = expected if name.endswith(("_enqueued", "_evi_ok")) else 0
+        if count != expected_count:
+            raise RuntimeError(f"unexpected media writer counters: {sample}")
+    return sample
+
+
+def media_writer_pid(prefix, directory, parent, enabled):
+    sample = media_writer_sample(prefix, directory, "process")
+    if len(sample) != int(enabled):
+        raise RuntimeError("unexpected media writer processes in mixed workload")
+    if not enabled:
+        return None
+    (writer,) = sample
+    children = Path(f"/proc/{parent}/task/{parent}/children").read_text().split()
+    if type(writer) is not int or writer < 1 or str(writer) not in children:
+        raise RuntimeError("the media writer is outside the benchmark OpenSIPS process")
+    return writer
+
+
+def process_cpu_ticks(pid):
+    fields = Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()
+    return int(fields[11]) + int(fields[12])
 
 
 def current_media_sessions():
@@ -130,6 +191,10 @@ def main():
     parser.add_argument("--seconds", type=int, default=60)
     parser.add_argument("--cps-per-class", type=int, default=4)
     parser.add_argument("--evi-batch", action="store_true")
+    parser.add_argument("--media-observations", action="store_true",
+                        help="enable the native media journal writer in the Standard profile")
+    parser.add_argument("--measure-media-writer", action="store_true",
+                        help="measure final writer counters and process CPU using private MI")
     parser.add_argument("--cdr-format", choices=("v1", "v2"), default="v1")
     parser.add_argument("--observability-profile", choices=ladder.PROFILE_LEVELS)
     parser.add_argument("--sip-trace-collector", type=Path)
@@ -150,6 +215,8 @@ def main():
         parser.error("the result paths must be fresh")
     if bool(args.observability_profile) != bool(args.sip_trace_collector):
         parser.error("--observability-profile and --sip-trace-collector must be supplied together")
+    if (args.media_observations or args.measure_media_writer) and args.observability_profile != "standard":
+        parser.error("media observation options require --observability-profile standard")
     check_network(args.link)
     cgroup = current_cgroup()
     pg_cgroup = os.environ.get("LUMINOR_BENCH_PG_CGROUP")
@@ -172,8 +239,14 @@ def main():
     command, journals = collector.prepare(directory, mode)
     cdr = journals[0][1]
     trace = journals[1][1] if mode == "attempts" else None
+    mi = None
+    if args.measure_media_writer:
+        mi = directory / "mi"
+        mi.mkdir(mode=0o700)
+        os.chown(mi, collector.uid, collector.gid)
     config = render(directory, args.modules.resolve(strict=True), cdr, trace, args.cdr_format,
-                    args.observability_profile)
+                    args.observability_profile, media_observations=args.media_observations,
+                    media_writer_socket=mi / "server.sock" if mi is not None else None)
     trace_collector = args.sip_trace_collector.resolve(strict=True) if args.sip_trace_collector else None
     ladder_calls = expected if trace_collector and mode == "attempts" else 0
     ladder_log = directory / "sip-trace.log"
@@ -210,12 +283,17 @@ def main():
                 hep_sockets = subprocess.check_output(["ss", "-Hlunp", "sport", "=", ":9060"], text=True)
                 ladder_ready = any(ladder.HEP_LISTENER in line and f"pid={trace_process.pid}," in line
                                    for line in hep_sockets.splitlines())
-            if ladder_ready and f"{SBC}:5060" in sockets and (directory / "admission/admission.json").is_file():
+            mi_ready = mi is None or (mi / "server.sock").is_socket()
+            if mi_ready and ladder_ready and f"{SBC}:5060" in sockets and (directory / "admission/admission.json").is_file():
                 break
             time.sleep(.05)
         else:
             raise RuntimeError("SBC and spool did not become ready")
+        writer_pid = None
+        if mi is not None:
+            writer_pid = media_writer_pid(prefix, mi, sip.pid, args.media_observations)
         start_wal = collector.wal_bytes()
+        writer_start_ticks = process_cpu_ticks(writer_pid) if writer_pid is not None else 0
         start_cpu = counters(cgroup / "cpu.stat")
         start_memory_events = counters(cgroup / "memory.events")
         args.report.with_suffix(".ready").touch(exist_ok=False)
@@ -224,7 +302,19 @@ def main():
         if any(samples[scenario][leg]["completed"] != expected or samples[scenario][leg]["failed"]
                for scenario in ("bridge", "transcode") for leg in ("uac", "uas")):
             raise RuntimeError("generator counts differ from selected workload")
-        counts = collector.wait_projection(spool, (0, 0, 0, 0), mode, expected * 2, journals)
+        expected_media = expected * 2 if args.media_observations else (0 if args.measure_media_writer else None)
+        try:
+            counts = collector.wait_projection(spool, (0, 0, 0, 0), mode, expected * 2, journals,
+                                               expected_media=expected_media)
+        except TimeoutError as exc:
+            if mi is not None and args.media_observations:
+                try:
+                    writer = media_writer_sample(prefix, mi, "counters")
+                except (OSError, subprocess.SubprocessError, ValueError) as mi_error:
+                    exc.add_note(f"could not read media writer counters: {mi_error}")
+                else:
+                    exc.add_note(f"media writer counters: {writer}")
+            raise
         if trace_collector:
             ladder.wait_projection(trace_process, collector, ladder_calls)
         # Keep verification work (including the v2 SHA-256 checks) outside
@@ -232,12 +322,24 @@ def main():
         end_cpu = counters(cgroup / "cpu.stat")
         end_memory_events = counters(cgroup / "memory.events")
         end_wal = collector.wal_bytes()
+        if mi is not None:
+            writer_end_ticks = process_cpu_ticks(writer_pid) if writer_pid is not None else 0
+            usage["media_writer_cpu_ticks"] = writer_end_ticks - writer_start_ticks
+            usage["media_writer_clock_ticks_per_second"] = os.sysconf("SC_CLK_TCK")
+            usage["media_writer_counters"] = (
+                media_writer_counters(prefix, mi, expected * 2) if args.media_observations else None
+            )
         collector.verify_projection(cdr, trace, mode, cdr_format=args.cdr_format)
         if trace is not None:
             collector.verify_rows([f"{ingress}|{host}|{expected}" for ingress, host in ROUTES], """
 SELECT facts->>'ingress', facts->>'next_hop_host', count(*)
 FROM luminor.call_routing_attempt GROUP BY 1, 2
 """, "mixed routing split")
+        if args.media_observations or args.measure_media_writer:
+            usage.update(collector.verify_media_projection(
+                cdr, trace, enabled=args.media_observations,
+                calls_by_ingress={ingress: expected for ingress, _ in ROUTES}, cdr_format=args.cdr_format
+            ))
         if trace_collector:
             ladder_result = ladder.verify_projection(collector, args.observability_profile, ladder_calls)
         answered = collector.query("""
@@ -268,6 +370,7 @@ WHERE phase = 'cdr.ended' AND producer_sequence = 3 AND sip_response = 200
                 artifacts[str(path)] = hashlib.file_digest(stream, "sha256").hexdigest()
         report = {"seconds_per_class": args.seconds, "calls_per_second_per_class": args.cps_per_class, "evi_batch": args.evi_batch,
                   "cdr_format": args.cdr_format, "postgres_delta": counts, "media_sessions_remaining": 0,
+                  "media_observations": args.media_observations, "measure_media_writer": args.measure_media_writer,
                   "generator": samples,
                   "affinity": sorted(os.sched_getaffinity(0)), "link": args.link,
                   "cgroup": str(Path("/") / cgroup.relative_to(CGROUP)),

@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Fila de mídia corrigida e custo medido em carga mista na P7
+
+A fila passou a reservar e publicar por posição após reproduzir um descarte com espaço livre. O candidato corrigido entregou 1.920 observações nos dois blocos ativos da série ABBA, sem descartes, com PCMA e PCMA–G.729 a 48 chamadas/s no loopback. Os quatro blocos completaram 3.840 chamadas e 19.200 marcos CDR. A mediana da CPU agregada por chamada passou de 35,71 para 36,40 ms, uma variação de 1,92% na carga fixa. Na Lightsail, a rotação voltou a publicar os oito registros com 14 coletas bem-sucedidas. A validação de capacidade em bancada dedicada, o encerramento com reserva abandonada e a ativação persistente continuam pendentes. [Medição e limites](docs/development/call-health-intelligence.md#fila-de-mídia-e-custo-na-carga-mista)
+
 ## Rotação do journal de mídia com coleta contínua na P7
 
 Em contêiner e na Lightsail, o gravador do OpenSIPS manteve a coleta dos sete contadores pela API autenticada enquanto reabria o journal. Cada ensaio registrou 14 coletas bem-sucedidas, incluindo duas com o segmento anterior pendente e o descritor ainda aberto. O contador de publicação avançou de zero para quatro e depois para oito. Os dois segmentos preservaram os oito m1 conferidos com as capturas. O spool e PostgreSQL confirmaram a projeção e o replay em bancada offline. A suíte na Lightsail preservou rotas, listeners e montagem e removeu os namespaces. QG7 e a ativação persistente continuam pendentes. [Evidências da rotação e do Prometheus](docs/development/call-health-intelligence.md#rotação-do-journal-de-mídia-com-coleta-contínua)

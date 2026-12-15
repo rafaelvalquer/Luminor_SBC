@@ -952,7 +952,7 @@ A atividade A usa `--media-observations` com o perfil Standard do laboratório. 
 
 A primeira oferta NG conserva a orientação e até 128 bytes de cada tag. O delete terminal existente copia os contadores antes de liberar ou transferir o reply. A captura confere o identificador da sessão e o nó que recebeu a oferta, e usa o ramo da tentativa mesmo quando o delete usa a sessão inteira. Deletes intermediários de migração MI e diálogos restaurados sem a identidade deixam lacunas. O dado publicado é o contador recebido pelo relay na direção observada.
 
-A fila em memória compartilhada comporta 128 observações. O produtor faz uma tentativa de aquisição e copia dados próprios, sem E/S. O consumidor dedicado formata e grava fora dos locks SIP e RTP. Os contadores da fila e de EVI ficam disponíveis via MI no módulo `rtp_relay`. A aceitação pela fila é volátil. O contador de confirmação EVI indica retorno do transporte. A durabilidade continua sujeita ao journal e à política de armazenamento. O guard da instalação protege o caminho canônico e suprime a assinatura se a montagem estiver indisponível.
+A fila em memória compartilhada comporta 128 observações. O produtor reserva um ticket em até 16 tentativas de CAS, copia os dados e publica a posição com release. O consumidor dedicado lê em FIFO com acquire e formata e grava fora dos locks SIP e RTP. Cada posição pode ser reutilizada apenas depois de o consumidor concluir a cópia. Durante o encerramento, reservas anteriores ao fechamento podem terminar de publicar. Uma reserva abandonada na cabeça pode impedir a drenagem das publicações seguintes até o limite de espera, com aviso no log. Os contadores da fila e de EVI ficam disponíveis via MI no módulo `rtp_relay`. A aceitação pela fila é volátil. O contador de confirmação EVI indica retorno do transporte. A durabilidade continua sujeita ao journal e à política de armazenamento. O guard da instalação protege o caminho canônico e suprime a assinatura se a montagem estiver indisponível.
 
 O candidato executou três rodadas em loopback isolado. A emissão ao vivo conferiu os quatro registros com o PCAP, preservou zero no ingresso e ausência no egresso das tentativas 503. Nas atendidas, as duas pernas registraram 8 RTP e 1 RTCP na primeira chamada e 16 RTP e 2 RTCP na segunda. A configuração padrão repetiu o fluxo sem processo gravador e sem m1. No encerramento com o gravador suspenso, a MI confirmou quatro enqueues e zero publicações. Após retomar o processo durante o encerramento, o journal continha os quatro registros. As três rodadas terminaram com zero sessões residuais e zero perdas na captura.
 
@@ -1008,6 +1008,33 @@ As evidências locais estão em `.worktrees/p7-media-rotation-20261215-120422/`.
 | lightsail-stage/evidence/results/call.pcap | f1164aaf0abbcbc330797e3d6219da220b80eb3cb785c60a6f937983f559138e |
 | lightsail-stage/evidence/results/post-rotation/call.pcap | 2be98288635dcf9aaac88c094c9f53bc852fdc20c26a43862bfd655c01be8d14 |
 | lightsail-stage/evidence/host-invariants.log | 29bee069aa2eadd292278aab7affe6545eeffa43c7e438a8cfebaec6b004df0a |
+
+#### Contenção do gravador no ensaio de carga mista
+
+O smoke QG7 em loopback isolado ofereceu 4 chamadas/s em cada uma das duas classes por 10 segundos. SIPp 3.8.0 concluiu 80 chamadas e o verificador reconciliou 80 decisões de rota. A classe PCMA gerou 40 registros m1 e a classe PCMA–G.729 gerou 39. A MI registrou 79 enqueues, 79 publicações e um descarte `media_observations_queue_busy`. As métricas de lotação, fechamento, falha de assinatura e falha EVI ficaram em zero. A inspeção da fila mostrou que a sondagem do consumidor e os produtores disputavam o mesmo flag, inclusive com espaço disponível. O resultado reprova a integridade do candidato anterior para este recorte.
+
+A execução está em `.worktrees/routing-qg7/p7-native-media-cost-20261215-122324/smoke/`. O journal `routing.journal` tem SHA-256 `722a8cf67eb31f3a5ad9af87bbb6ee5cef0836fc53cb46055136881ae536edf8`. O PCAP `generator/mixed.pcap` tem SHA-256 `4fca9abb3a7933e367849e374eb82e8f729af6ade86536cd2a30e8919eeb7c88`. Os contadores constam em `sbc.log`.
+
+#### Fila de mídia e custo na carga mista
+
+A fila MPSC separa a reserva de produtores da sondagem do consumidor. O gravador não escreve no contador de admissão. Cada produtor publica sua posição depois de copiar o payload, e o gravador só libera a posição após copiar o registro. Os testes cobriram lotação real, rollover, publicação pendente no fechamento e concorrência. ASan e UBSan passaram em 120 mil registros entre processos. TSan passou com quatro produtores em threads e 40 mil registros. No microensaio ABBA de 100 mil registros por rodada, a fila antiga relatou 2.581 a 5.054 retornos `BUSY` e a candidata relatou zero nas quatro rodadas. A memória compartilhada passou de 56.336 para 57.360 bytes. A revisão independente confirmou a ordem de publicação e identificou o limite de drenagem se uma reserva anterior ao fechamento ficar abandonada.
+
+No smoke corrigido a 8 chamadas/s, cada classe projetou 40 registros m1 e os contadores de descarte ficaram em zero. Na série principal, 20 segundos por bloco renderam 960 chamadas em cada bloco, com duas classes e EVI em lote. O mesmo build rodou em sequência desligada, ligada, ligada e desligada. OpenSIPS, RTPengine e spool usaram as CPUs 20 e 22, PostgreSQL usou a CPU 24 e SIPp 3.8.0 usou as CPUs 26 e 28. O PCAP mediu entre 23,998 e 24,002 chamadas/s por classe. O comparador aceitou apenas as diretivas do produtor como diferença de configuração, exigiu paridade da cadência medida e esperou a projeção do último m1 antes de fechar as janelas de CPU e WAL.
+
+| Mediana por bloco | Emissão desligada | Emissão ligada |
+| --- | ---: | ---: |
+| CPU agregada por chamada (ms) | 35,715 | 36,399 |
+| Pico de memória do cgroup (MiB) | 422,65 | 423,01 |
+| WAL do PostgreSQL (bytes) | 16.754.108 | 18.339.668 |
+| Bytes do journal atribuídos a m1 | 0 | 226.920,5 |
+| INVITE → 200 p95 em PCMA (ms) | 12,358 | 11,163 |
+| INVITE → 200 p95 em PCMA–G.729 (ms) | 12,179 | 9,986 |
+
+Os blocos ativos registraram 50 e 60 ms de CPU no processo gravador, com resolução de 10 ms. A CPU agregada inclui engines, coletores e sondagens comuns. O WAL mediano aumentou 9,46%. Os eventos de contrapressão EVI tiveram medianas de 285,5 e 366,5 por bloco. O replay comercial reconciliou todos os registros projetados. A latência p99 variou entre os controles e foi preservada por bloco. O ensaio mede custo com taxa oferecida fixa, e a campanha sustentada com geradores independentes continua pendente.
+
+A matriz aprovou 3.840 chamadas, 19.200 marcos CDR, 3.840 decisões, 1.920 observações nos blocos ativos e zero nos controles. Os PCAPs confirmaram mídia bidirecional, sem novas perdas verificadas e sem sessões RTP residuais. A evidência local inclui o smoke corrigido em `.worktrees/routing-qg7/p7-native-media-cost-20261215-122950/` e a série em `.worktrees/routing-qg7/p7-native-media-cost-20261215-123104/`. O relatório `comparison.json` tem SHA-256 `953dce2320366994024675731d24c3d4103947549f9585a9d990e5d1b7db9220`. O módulo `rtp_relay.so` medido tem SHA-256 `f4e2b88a61ea6567f4f9289c118524bb92697970691b5eca15d6794488ad2456`. O microensaio está em `.worktrees/p7-mpsc-db16e30-queue-evidence/` no checkout principal.
+
+A repetição funcional com o módulo corrigido na Lightsail reconciliou os oito m1 e confirmou 14 scrapes, dois deles durante a troca. A fila exclusiva preservou as rotas, os listeners e as montagens do host, e o namespace foi removido. Evidências em `~/luminor-lab/p7-media-rotation.pgwPkAoc`, com cópias na worktree em `.worktrees/p7-media-queue-contention-20261215-122705/lightsail-stage/evidence/`. O histórico Prometheus tem SHA-256 `32aaff20dcfa0cd044bef68eb3575850691b6e6cdcc2fa45b16d38131bffac5e` e o relatório de rotação, SHA-256 `7e31285fdea9007c5f969155ea59939c0e026621f499de2b08374dbe9bfd47af`.
 
 ### Vínculo nativo entre a tentativa CDR e a sessão RTP
 
