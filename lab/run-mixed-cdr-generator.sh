@@ -60,10 +60,25 @@ fi
 
 calls=$((duration*4))
 options=(-m "$calls" -l 24 -timeout "$((duration+25))s" -timeout_error -trace_stat -fd 10)
+trace_options=()
+trace_scenario=${LUMINOR_MIXED_TRACE_SCENARIO:-all}
+case "$trace_scenario" in
+    all|bridge|transcode) ;;
+    *) printf 'invalid trace scenario: %s\n' "$trace_scenario" >&2; exit 2 ;;
+esac
+if [[ -n ${LUMINOR_MIXED_STRACE:-} ]]; then
+    [[ $LUMINOR_MIXED_STRACE == /* && -x $LUMINOR_MIXED_STRACE ]]
+    trace_options=("$LUMINOR_MIXED_STRACE" -D -ff -ttt -yy -s 0
+                   -e trace=socket,bind,getsockname,connect,close,shutdown)
+fi
 start_leg() {
     local scenario=$1 leg=$2 address=$3 port=$4
+    local -a runner=(sipp)
+    if (("${#trace_options[@]}")) && [[ $trace_scenario == all || $trace_scenario == "$scenario" ]]; then
+        runner=("${trace_options[@]}" -o "socket-trace-$leg" sipp)
+    fi
     shift 4
-    (cd "$scenario"; exec sipp "$@" -sf "$leg.xml" -i "$address" -p 5060 -mi "$address" \
+    (cd "$scenario"; exec "${runner[@]}" "$@" -sf "$leg.xml" -i "$address" -p 5060 -mi "$address" \
         -min_rtp_port "$port" -max_rtp_port "$((port+999))" "${options[@]}" -stf "$leg.csv") \
         >"$scenario/$leg.log" 2>&1 &
     pids+=("$!")

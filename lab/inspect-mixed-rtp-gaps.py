@@ -38,7 +38,9 @@ def inspect(path, socket_samples=()):
             relays.setdefault(call, int(port))
         if method == "ACK" or method == "BYE" or (status == "200" and cseq == "BYE"):
             role = method if method else "BYE-200"
-            controls.setdefault(call, {}).setdefault(role, int(frame))
+            control = controls.setdefault(call, {})
+            control.setdefault(role, int(frame))
+            control.setdefault(role.lower() + "_epoch", epoch)
 
     sent, received = Counter(), Counter()
     relay_packets = defaultdict(list)
@@ -65,21 +67,22 @@ def inspect(path, socket_samples=()):
             unreachable[ip, int(target_port)].append({"frame": int(frame), "epoch": epoch,
                                                        "quoted_source_port": int(source_port)})
     gaps = []
+    complete = {}
     for (address, port, call), (frame, seconds, epoch) in offers.items():
         if offered_ports[address, port] != 1:
             raise RuntimeError(f"RTP port reused in the capture: {address}:{port}")
         outbound, inbound = sent[address, port], received[address, port]
+        dialog = controls.get(call, {})
+        relay = relays.get(call)
+        flow = {"endpoint": address, "port": port, "call_id": call, "sdp_frame": frame,
+                "sdp_offset_seconds": seconds, "sdp_epoch": epoch, "sent_rtp": outbound,
+                "received_rtp": inbound, "relay_port": relay, **dialog}
         if outbound == 0 or inbound == 0:
-            dialog = controls.get(call, {})
-            relay = relays.get(call)
             sources = Counter()
             if relay is not None and "BYE-200" in dialog:
                 sources = Counter(source for observed, source in relay_packets[address, relay]
                                   if frame <= observed <= dialog["BYE-200"])
-            gap = {"endpoint": address, "port": port, "call_id": call,
-                   "sdp_frame": frame, "sdp_offset_seconds": seconds, "sdp_epoch": epoch,
-                   "sent_rtp": outbound, "received_rtp": inbound, "relay_port": relay,
-                   "rtp_source_ports_to_relay": dict(sources), **dialog}
+            gap = {**flow, "rtp_source_ports_to_relay": dict(sources)}
             related = [error for error in unreachable[address, port]
                        if frame <= error["frame"] <= dialog.get("BYE-200", frame)
                        and error["quoted_source_port"] == relay]
@@ -99,12 +102,14 @@ def inspect(path, socket_samples=()):
                 gap["udp_socket_observation"] = {"samples_during_icmp_interval": len(observed),
                                                   "bindings": dict(bindings)}
             gaps.append(gap)
+        elif address not in complete and all(key in dialog for key in ("ACK", "BYE-200")):
+            complete[address] = flow
     if not offers:
         raise RuntimeError("no mixed-lab SDP sessions found in the capture")
     with path.open("rb") as capture:
         digest = hashlib.file_digest(capture, "sha256").hexdigest()
     return {"pcap_sha256": digest, "advertised_flows": len(offers), "zero_direction_flows": gaps,
-            "icmp_unreachable_observed": icmp_count}
+            "sample_complete_flows": list(complete.values()), "icmp_unreachable_observed": icmp_count}
 
 
 if __name__ == "__main__":

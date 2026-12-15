@@ -734,3 +734,30 @@ As capturas, os relatórios e as amostras estão em `.worktrees/routing-qg7/mixe
 | `observed-120/gaps.json` | `14741e18cea94f2635f932e26533d0fa27d72d18af5eed95aee511752f8186ce` |
 | `observed-120/result.json` | `35ba0012593a702a9f6f1cfbe6764c131b3ff4f4f52b86cb5f5ae6e9d01fb4b5` |
 | `observed-120/udp-sockets.jsonl` | `3a1ea3fe928b21cc6fe894e0accae3cebb631ba7c99aa2fe9d74a01b688c4d85` |
+
+##### Rastreamento das chamadas de sistema do SIPp
+
+`LUMINOR_MIXED_STRACE` aceita o caminho absoluto do tracer no contêiner gerador descartável. O roteiro rastreia os próprios filhos SIPp, com um arquivo por tarefa e prefixos independentes por perna. O filtro inclui `socket`, `bind`, `getsockname`, `connect`, `close` e `shutdown`. Os tempos de parede em microssegundos permitem a correlação com a captura da mesma rodada. O PCAP fornece a evidência de envio e recepção RTP. [Manual do strace](https://man7.org/linux/man-pages/man1/strace.1.html)
+
+O ensaio usou `strace 6.13+ds-1` e `libunwind8 1.8.1-0.1`, extraídos em pasta temporária no contêiner sem instalar no host ou publicar portas. Os pacotes foram conferidos contra os hashes do índice APT da imagem. O contêiner do gerador conservou as capabilities da regressão normal. [Pacote Debian](https://packages.debian.org/trixie/strace)
+
+Use `LUMINOR_MIXED_TRACE_SCENARIO=bridge` ou `transcode` para limitar o trace às pernas da classe escolhida. O padrão rastreia as quatro pernas. Depois de conferir a saída dos processos SIPp e o rodapé dos arquivos do trace, gere os relatórios com os artefatos da mesma execução.
+
+```bash
+python3 -B lab/inspect-mixed-rtp-gaps.py "$run/mixed.pcap" --sockets "$run/udp-sockets.jsonl" > gaps.json
+python3 -B lab/inspect-mixed-sipp-sockets.py gaps.json "$run" > socket-events.json
+```
+
+A correlação enumera os arquivos disponíveis e associa bind, socket e eventos seguintes ao endereço e à porta SDP. `trace_files=0` indica perna sem rastreamento. Uma lista de eventos vazia deve ser interpretada com o filtro e a janela utilizados. O tracer observa somente as syscalls selecionadas e pode alterar a temporização do SIPp.
+
+Duas rodadas Docker de 120 s compararam rastreamento nas quatro pernas com rastreamento restrito ao PCMA. Ambas usaram o receptor EVI individual, 4 CPS por classe, PostgreSQL ativo e afinidade separada do ensaio de estabilidade. Cada rodada concluiu 960 chamadas, 4.800 CDRs, 960 sessões e 960 tentativas persistidas. Foram observados 4.776 eventos persistidos com mídia ativa por rodada. Os 1.920 fluxos anunciados por rodada enviaram e receberam 100 pacotes, as amostras de tom passaram, o ICMP de porta inacessível ficou em zero e a listagem final NG ficou vazia.
+
+Os oito arquivos do trace integral e os quatro da rodada PCMA tinham rodapé de término. Nas quatro pernas amostradas na primeira captura, a sequência foi `socket → bind → connect → close`, com bind anterior ao SDP e close posterior ao 200 do BYE. As duas pernas PCMA amostradas na segunda captura repetiram a sequência. A falha das três portas observada no controle anterior continua sem causa estabelecida. QG7 permanece parcial e a comparação de capacidade exige bancada com gerador em outro host e armazenamento de referência.
+
+| Artefato | Trace integral | Trace PCMA |
+| --- | --- | --- |
+| `mixed.pcap` | `3a9bea07e8d583b8a218767d1f09ccd9e8b2921536c5a6e6d455fac7e973320a` | `000d8e7db2582db90791db09469cc6a33f9432309af470135ef1335c20ffe578` |
+| `socket-events.json` | `a78f4254b4aefb943da78d64ad6e7ecabe27690cc39b3b4c7daf75200cfb6c18` | `60ae2caa07fba8e4a9776cf53529d3f1a8faae3d63ad48dba93af7e7ab383a62` |
+| `result.json` | `2439e97063221f017d246e767ce84d5c186f48c6b2acc286cfdeec2f8afc8b60` | `aa3198cdcf15e4183e7327c01490ea89b60390010a827e5eadd0328e9700ef20` |
+
+Os artefatos e arquivos por perna estão em `.worktrees/routing-qg7/mixed-cdr-syscalls/` e `.worktrees/routing-qg7/mixed-cdr-syscalls-bridge/` no worktree de validação.
