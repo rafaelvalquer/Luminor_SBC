@@ -623,7 +623,7 @@ Os 46 itens reproduzem a seção 50 do plano mestre. ISOLADO indica evidência f
 | 40 | Confirmar funcionamento após restauração. | ISOLADO | `P8-V010-VM-RESTORE`. Chamada restaurada completou com áudio bidirecional, CDR e as dez mensagens SIP classificadas no Ladder. |
 | 41 | Executar testes de carga. | PENDENTE | `P0-BASE` · `AME-PERF`. Executar carga integrada e guardar medições dos geradores externos. |
 | 42 | Executar testes de segurança. | PARCIAL | `P0-ACL` · `P3-NFT` · `P4-AUTH` · `QG-GO-1-26-12`. Executar suíte defensiva final e registrar controles especializados quando exigidos. |
-| 43 | Executar teste contínuo de estabilidade. | PENDENTE | Ensaio de 72 h ativo. Após 8h03min55s, cada classe tinha 116.111 chamadas concluídas e dois timeouts no UAC. Acompanhar conclusão, drenagem, áudio e investigação das falhas. [Amostra intermediária](docs/development/evidence-p0-debian13.md#carga-mista-e-estabilidade-no-docker) |
+| 43 | Executar teste contínuo de estabilidade. | PENDENTE | Após 10h45min36s, os UACs concluíram 154.898 chamadas PCMA e 154.899 PCMA ↔ G.729. Cada classe registrou três timeouts no UAC e zero falhas no UAS. Acompanhar conclusão, drenagem, áudio e investigação das falhas. [Amostras intermediárias](docs/development/evidence-p0-debian13.md#carga-mista-e-estabilidade-no-docker) |
 | 44 | Gerar relatório de homologação. | PENDENTE | Gerar relatório do candidato com evidência de todos os itens. |
 | 45 | Gerar pacote de distribuição. | ISOLADO | `P8-V010-VM-INSTALL` · `QG-GO-BUNDLE`. Bundle v0.1.0 de `8aad674` montado e conferido pelos hashes na VM. |
 | 46 | Disponibilizar documentação completa. | PARCIAL | Consolidar guias de instalação, operação, recuperação e homologação. |
