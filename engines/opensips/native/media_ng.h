@@ -10,4 +10,9 @@
 int luminor_media_from_ng(bencode_item_t *reply, const str *ingress_tag,
 		const str *egress_tag, struct luminor_media_stats *out);
 
+/* On ambiguity or absence return -1 without changing out or the m1 counters. */
+int luminor_media_quality_from_ng(bencode_item_t *reply, const str *ingress_tag,
+		const str *egress_tag, const struct luminor_media_stats *stats,
+		struct luminor_rtcp_quality out[2]);
+
 #endif

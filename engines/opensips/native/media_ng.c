@@ -1,7 +1,9 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 #include "media_ng.h"
 
+#include <inttypes.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <string.h>
 
 /* Only the projection is bounded here. The reply tree belongs to OpenSIPS. */
@@ -245,4 +247,155 @@ int luminor_media_from_ng(bencode_item_t *reply, const str *ingress_tag,
 		}
 	}
 	return -1;
+}
+
+/* The terminal per-SSRC average identifies the reporter, not the source it
+ * measured. Accept it only if both RTP streams establish one reciprocal pair. */
+struct ssrc_pair {
+	uint32_t received;
+	uint32_t sent;
+};
+
+static int read_one_ssrc(const bencode_item_t *list, uint32_t *out, int *budget)
+{
+	struct field field[] = {{"SSRC", NULL}};
+	int64_t value;
+
+	if (!list || list->type != BENCODE_LIST || !list->child ||
+			list->child->sibling || read_fields(list->child, field, 1, budget) < 0 ||
+			nonnegative(field[0].value, &value) < 0 || value > UINT32_MAX)
+		return -1;
+	*out = (uint32_t)value;
+	return 0;
+}
+
+static int read_quality_pair(const bencode_item_t *tag, const str *owner,
+		struct ssrc_pair *pair, int *budget)
+{
+	struct field parts[] = {{"tag", NULL}, {"medias", NULL}};
+	struct field media[] = {{"protocol", NULL}, {"flags", NULL}, {"streams", NULL}};
+	const bencode_item_t *list, *stream;
+	int rtp = 0, rtcp = 0;
+
+	if (read_fields(tag, parts, 2, budget) < 0 ||
+			!bytes_equal(parts[0].value, owner->s, owner->len))
+		return -1;
+	list = parts[1].value;
+	if (!list || list->type != BENCODE_LIST || !list->child ||
+			list->child->sibling || read_fields(list->child, media, 3, budget) < 0 ||
+			!rtp_protocol(media[0].value) || read_flags(media[1].value, budget) < 0)
+		return -1;
+	list = media[2].value;
+	if (!list || list->type != BENCODE_LIST)
+		return -1;
+	for (stream = list->child; stream; stream = stream->sibling) {
+		struct field fields[] = {{"flags", NULL}, {"ingress SSRCs", NULL}, {"egress SSRCs", NULL}};
+		int role;
+
+		if (--*budget < 0 || read_fields(stream, fields, 3, budget) < 0)
+			return -1;
+		role = read_flags(fields[0].value, budget);
+		if (role == FLAG_RTCP) {
+			if (rtcp++)
+				return -1;
+			continue;
+		}
+		if (role != FLAG_RTP || rtp++ ||
+				read_one_ssrc(fields[1].value, &pair->received, budget) < 0 ||
+				read_one_ssrc(fields[2].value, &pair->sent, budget) < 0)
+			return -1;
+	}
+	return rtp == 1 && rtcp == 1 ? 0 : -1;
+}
+
+static int read_quality_mean(const bencode_item_t *report, struct luminor_rtcp_quality *q,
+		int *budget)
+{
+	struct field mean[] = {{"average MOS", NULL}};
+	struct field fields[] = {
+		{"samples", NULL}, {"jitter", NULL}, {"packet loss", NULL},
+		{"MOS", NULL}, {"round-trip time leg", NULL}
+	};
+	uint32_t values[5];
+	int64_t value;
+	size_t i;
+
+	if (read_fields(report, mean, 1, budget) < 0 ||
+			read_fields(mean[0].value, fields, 5, budget) < 0)
+		return -1;
+	for (i = 0; i < 5; i++) {
+		if (nonnegative(fields[i].value, &value) < 0 || value > UINT32_MAX)
+			return -1;
+		values[i] = (uint32_t)value;
+	}
+	q->samples = values[0];
+	q->jitter_ms = values[1];
+	q->reported_loss_percent = values[2];
+	q->mos_tenths = values[3];
+	q->round_trip_leg_us = values[4];
+	return q->samples ? 0 : -1;
+}
+
+int luminor_media_quality_from_ng(bencode_item_t *reply, const str *ingress_tag,
+		const str *egress_tag, const struct luminor_media_stats *stats,
+		struct luminor_rtcp_quality out[2])
+{
+	struct field root[] = {
+		{"result", NULL}, {"tags", NULL}, {"SSRC", NULL}, {"warning", NULL},
+		{"error-reason", NULL}
+	};
+	struct luminor_rtcp_quality candidate[2] = {0};
+	struct ssrc_pair pair[2] = {0};
+	const str *owners[2] = {ingress_tag, egress_tag};
+	const bencode_item_t *key, *item, *map;
+	char names[2][11];
+	int budget = MAX_VISITS;
+	unsigned int side, seen = 0;
+
+	if (!stats || !out || !ingress_tag || !egress_tag ||
+			!ingress_tag->s || !egress_tag->s ||
+			ingress_tag->len < 1 || egress_tag->len < 1 ||
+			(ingress_tag->len == egress_tag->len &&
+			 !memcmp(ingress_tag->s, egress_tag->s, ingress_tag->len)) ||
+			read_fields(reply, root, 5, &budget) < 0 ||
+			!literal(root[0].value, "ok") || root[3].value || root[4].value ||
+			!root[1].value || root[1].value->type != BENCODE_DICTIONARY ||
+			!root[2].value || root[2].value->type != BENCODE_DICTIONARY)
+		return -1;
+
+	map = root[1].value;
+	for (key = map->child; key; key = item->sibling) {
+		item = key->sibling;
+		for (side = 0; side < 2 && !bytes_equal(key, owners[side]->s, owners[side]->len); side++)
+			;
+		if (--budget < 0 || side == 2 || (seen & (1U << side)) ||
+				read_quality_pair(item, owners[side], &pair[side], &budget) < 0)
+			return -1;
+		seen |= 1U << side;
+	}
+	if (seen != 3 || pair[0].received == pair[1].received ||
+			pair[0].received != pair[1].sent || pair[1].received != pair[0].sent)
+		return -1;
+
+	for (side = 0; side < 2; side++)
+		snprintf(names[side], sizeof names[side], "%" PRIu32, pair[side].received);
+	map = root[2].value;
+	seen = 0;
+	for (key = map->child; key; key = item->sibling) {
+		item = key->sibling;
+		for (side = 0; side < 2 && !literal(key, names[side]); side++)
+			;
+		if (--budget < 0 || side == 2 || (seen & (1U << side)))
+			return -1;
+		candidate[side].reporter_ssrc = pair[side].received;
+		candidate[side].reported_source_ssrc = pair[side].sent;
+		if (read_quality_mean(item, &candidate[side], &budget) < 0 ||
+				!luminor_rtcp_quality_valid(&candidate[side], stats, side))
+			return -1;
+		seen |= 1U << side;
+	}
+	if (!seen)
+		return -1;
+	memcpy(out, candidate, sizeof candidate);
+	return 0;
 }

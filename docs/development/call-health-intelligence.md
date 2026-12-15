@@ -1200,6 +1200,25 @@ O runner "lab/verify-call-timeline-live.sh" usa "LUMINOR_CALL_TIMELINE_REPLAY_QU
 | playwright.log | d8cf931edea84b08405a89261e0a1496127e4ed503cadb1c580719740ec66674 |
 | binaries.sha256 | 9357d172ab86b34d7f756257fdeafb166dae40df76ee7b6526632a5beb6abcf5 |
 
+#### Emissão nativa m2 pelo OpenSIPS
+
+O patch incremental para OpenSIPS 3.6.10 reaproveita a resposta do delete final do RTPengine. Somente o módulo que anuncia a capacidade na sessão fornece o campo acrescentado ao fim da estrutura de troca. O adaptador lê o campo antes de liberar o Bencode e copia os números para a observação de tamanho fixo. O gravador existente escolhe m1 ou m2 fora do worker de sinalização. A opção acrescenta 7.168 bytes aos 128 slots da fila. A coleta tem orçamento independente de 4.096 visitas e reaproveita o fluxo de controle NG e o transporte EVI existentes. A alternativa de emitir um query adicional adicionaria uma operação de controle no encerramento, dispensada pela resposta terminal confirmada na versão fixada.
+
+A opção de módulo "media_rtcp_quality=1" só pode ser ligada junto com "media_observations=1". O padrão continua m1. Atualize o spool antes de habilitar a opção no artefato OpenSIPS. A configuração da fixture usa "LUMINOR_MEDIA_TEST_RTCP_QUALITY=1" e "LUMINOR_MEDIA_TEST_NATIVE_RTCP_QUALITY=1". O compilador de perfis continua sem gerar a opção. Uma amostra só é atribuída quando os dois tags confirmados identificam um par recíproco e único de SSRCs no snapshot do delete. Se houver múltiplos SSRCs, fonte ou tag ambígua, contador fora de faixa ou orçamento excedido, o gravador preserva m1. Uma perna sem relatório pode coexistir com outra válida. A média do NG identifica quem reporta. A prova atual cobre chamadas com uma fonte por perna durante o ensaio. A associação histórica de amostras através de transições de SSRC permanece pendente. [Código fixado do RTPengine 12.5.1.31](https://github.com/sipwise/rtpengine/blob/mr12.5.1.31/daemon/call_interfaces.c)
+
+Em Debian offline, cada par novo fez dois failovers 503 → 200. O modo desligado emitiu quatro m1. O modo ligado emitiu dois m1 para as recusas e dois m2 para as alternativas atendidas. O controle de desligamento ordenado drenou quatro m1. As duas combinações de relay e adaptador NG de gerações diferentes preservaram quatro m1 e zero sessões residuais. A inicialização recusou valores de opção inválidos e qualidade habilitada sem observações. ASan e UBSan verificaram o maior formato, buffer curto, os controles de associação e orçamento e a igualdade dos quatro registros nativos com o PCAP. Passaram 105 testes Python e a revisão independente. A variante "recovery=1" continua impedida por um hunk de "3.6.10-publish-media-observation.patch", reproduzido também no checkpoint anterior 9192629. As variantes padrão e ordenada com "recovery=0" passaram.
+
+Na Lightsail, o core e os módulos pareados foram carregados em namespace exclusivo sob a fila. Dois failovers produziram 14 marcos CDR, quatro fatos de rota e dois m1 e dois m2, com zero sessões NG residuais e zero descarte na captura. As verificações de interfaces, rotas, listeners e firewall conferiram. O namespace foi removido e o Alpha respondeu HTTP 200. O replay local consumiu os registros remotos sem converter m1 em m2: o adaptador só conferiu os hashes e o vínculo com o PCAP antes de montar o journal. PostgreSQL, API real e Playwright confirmaram qualidade apenas nas tentativas atendidas. A prova funcional não instala permanentemente o candidato e não estabelece capacidade comercial.
+
+| Evidência | SHA-256 |
+| --- | --- |
+| Lightsail `~/luminor-lab/p7-rtcp-sip.n724uH8J/quality/call.pcap` | 11db99d8626d727b02ca25da74257b1475e25ee3144fbfd6ecad45c2fa231ba3 |
+| Lightsail `quality/correlation.json` | e2ba37979137e5b3019d0c5fcf531a9d03b08e683f52f0c40194cebb0b49d9b4 |
+| Lightsail `quality/media.mixed` | ec2be639b782edfa5a3e01a746edd052f23ef6ff1fd74d8e8ce929ff6d736c58 |
+| Local `.worktrees/p7-rtcp-native-m2-20261215/lightsail-e2e/quality-api.json` | 875e00683b98aac1dd5e7c8755a74774979615c2c231f0c2498d6975004d006c |
+| Local `lightsail-e2e/playwright-live.log` | 1a28253830e5b97aa51f60bad0b1525a09dfccb573fd23cda37a9779ea321586 |
+| Local `final-sanitizers/wire-controls.log` | 9439448bad636faa89ba661d0278902178a69abfe4ceaab55e31e3dbcb78a950 |
+
 ### Persistência de mídia por tentativa
 
 A migração 00016 registra um fato imutável por nó, geração, chamada lógica e tentativa de egresso. O tipo media.finalized descreve os contadores recebidos no relay para RTP e RTCP nas pernas de entrada e saída. Um fluxo ausente fica omitido. Valores presentes podem ser zero. A observação inclui horário em microssegundos, digest SHA-256 do identificador NG e branch quando disponível. O esquema não depende da chegada anterior do CDR ou do Routing Trace. A consulta exige a existência da chamada comercial.

@@ -45,7 +45,7 @@ int main(int argc, char **argv)
 	int rc;
 	str ingress, egress;
 
-	if (argc != 11 ||
+	if ((argc != 11 && (argc != 12 || strcmp(argv[11], "quality"))) ||
 			copy_arg(observation.node, sizeof observation.node, argv[2]) ||
 			copy_arg(observation.generation, sizeof observation.generation, argv[3]) ||
 			copy_arg(observation.logical_call, sizeof observation.logical_call, argv[4]) ||
@@ -76,12 +76,15 @@ int main(int argc, char **argv)
 	document = bencode_decode_expect(&buffer, reply, (int)length, BENCODE_DICTIONARY);
 	rc = !document || document->str_len != length ? -1 :
 		luminor_media_from_ng(document, &ingress, &egress, &observation.stats);
+	if (!rc && argc == 12)
+		luminor_media_quality_from_ng(document, &ingress, &egress,
+				&observation.stats, observation.quality);
 	bencode_buffer_free(&buffer);
 	memset(reply, 0, length);
 
 	if (rc)
 		return 3;
-	rc = luminor_media_format_m1(&observation, line, sizeof line);
+	rc = luminor_media_format(&observation, line, sizeof line);
 	if (rc < 0)
 		return 3;
 	return fwrite(line, 1, (size_t)rc, stdout) == (size_t)rc ? 0 : 2;

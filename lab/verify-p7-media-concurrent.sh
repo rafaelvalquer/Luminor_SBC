@@ -68,6 +68,12 @@ else
     unset LUMINOR_MEDIA_FIXTURE_STARTUP_MARKER
 fi
 quality=${LUMINOR_MEDIA_TEST_RTCP_QUALITY:-0}
+native_quality=${LUMINOR_MEDIA_TEST_NATIVE_RTCP_QUALITY:-0}
+quality_fallback=${LUMINOR_MEDIA_TEST_EXPECT_RTCP_FALLBACK:-0}
+if [[ $native_quality == 1 ]]; then
+    [[ $quality == 1 && ${LUMINOR_MEDIA_OBSERVATIONS:-0} == 1 && -n $candidate ]]
+fi
+if [[ $quality_fallback == 1 ]]; then [[ $native_quality == 1 ]]; fi
 quality_probe=()
 quality_daemon=()
 if [[ $quality == 1 ]]; then
@@ -97,6 +103,10 @@ LUMINOR_OBSERVABILITY_NODE=fixture-node LUMINOR_OBSERVABILITY_GENERATION="$(open
 if (( ${#binding[@]} )); then
     sed -i -e '1i log_level=3' \
         -e '/^loadmodule "rtp_relay.so"$/a modparam("rtp_relay", "test_media_attempt_log", 1)' "$root/sip.cfg"
+fi
+if [[ $native_quality == 1 ]]; then
+    sed -i '/^modparam("rtp_relay", "media_observations", 1)$/a modparam("rtp_relay", "media_rtcp_quality", 1)' "$root/sip.cfg"
+    grep -Fxq 'modparam("rtp_relay", "media_rtcp_quality", 1)' "$root/sip.cfg"
 fi
 if [[ $prometheus == 1 ]]; then
     LUMINOR_SBC_SIP_METRICS=1 LUMINOR_PATCHED_MODULE_DIR="$candidate" \
@@ -275,12 +285,18 @@ fi
 save_round() {
     local output=$1 expected_rows=4
     if [[ ${LUMINOR_MEDIA_OBSERVATIONS:-0} == 1 ]]; then
+        local expected_quality=0 out_media=media.m1
+        if [[ $native_quality == 1 ]]; then
+            out_media=media.mixed
+            if [[ $quality_fallback == 0 ]]; then expected_quality=2; fi
+        fi
         for _ in {1..30}; do
-            if [[ $(grep -c '^m1|' "$root/routing") == 4 ]]; then break; fi
+            if [[ $(grep -Ec '^m[12][|]' "$root/routing") == 4 ]]; then break; fi
             sleep .1
         done
-        grep '^m1|' "$root/routing" >"$output/media.m1"
-        [[ $(wc -l <"$output/media.m1") == 4 ]]
+        grep -E '^m[12][|]' "$root/routing" >"$output/$out_media"
+        [[ $(wc -l <"$output/$out_media") == 4 ]]
+        [[ $(grep -c '^m2|' "$output/$out_media" || true) == "$expected_quality" ]]
         expected_rows=8
     fi
     tail -n 14 "$root/journal" >"$output/journal"

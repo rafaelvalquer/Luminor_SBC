@@ -86,6 +86,7 @@ fi
 patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-bind-media-attempt.patch"
 patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-publish-media-observation.patch"
 patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-capture-media-observation.patch"
+patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-capture-rtcp-quality.patch"
 if [[ $ordered_shutdown == 1 ]]; then
     patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-order-media-writer-shutdown.patch"
 fi

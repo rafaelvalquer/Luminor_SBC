@@ -8,7 +8,8 @@ archive=$(realpath -e -- "$1")
 capture=$(realpath -e -- "$2")
 out=$(realpath -e -- "$3")
 live=()
-if [[ $# == 4 ]]; then live=(--live "$(realpath -e -- "$4")"); fi
+if [[ ${LUMINOR_MEDIA_TEST_RTCP_QUALITY:-0} == 1 ]]; then live=(--quality); fi
+if [[ $# == 4 ]]; then live+=(--live "$(realpath -e -- "$4")"); fi
 printf '%s  %s\n' 3c1efc45ba181eda6a4e65cb9fb74eb9d9b12872f29ef95ffa615b05dd83dbce "$archive" |
     sha256sum -c --strict
 build=$(mktemp -d)

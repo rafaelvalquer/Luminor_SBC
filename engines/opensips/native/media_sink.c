@@ -124,7 +124,7 @@ static void media_publish(const struct luminor_media_observation *observation)
 		increment(MEDIA_EVI_UNAVAILABLE);
 		return;
 	}
-	length = luminor_media_format_m1(observation, line, sizeof(line));
+	length = luminor_media_format(observation, line, sizeof(line));
 	if (length < 0) {
 		increment(MEDIA_EVI_ERROR);
 		return;

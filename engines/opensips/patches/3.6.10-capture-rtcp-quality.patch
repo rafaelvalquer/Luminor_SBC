@@ -1,0 +1,141 @@
+--- a/modules/rtp_relay/rtp_relay.h
++++ b/modules/rtp_relay/rtp_relay.h
+@@ -33,6 +33,8 @@
+ 
+ /* Readers of the appended field must first see this bit in the legacy prefix. */
+ #define RTP_RELAY_SESS_MEDIA_CAPTURE (1U << 2)
++/* Only a caller advertising this bit provides the quality field below. */
++#define RTP_RELAY_SESS_RTCP_QUALITY (1U << 3)
+ 
+ /* The session owns these bytes. A zero tag length means no verified offer. */
+ struct rtp_relay_media_key {
+@@ -46,6 +48,7 @@
+ 	struct rtp_relay_media_key *key;
+ 	struct luminor_media_stats *stats;
+ 	int offer_leg, branch, matched, decoded;
++	struct luminor_rtcp_quality *quality; /* Two caller-owned sides, delete only. */
+ };
+ 
+ struct rtp_relay_session {
+--- a/modules/rtp_relay/rtp_relay_ctx.h
++++ b/modules/rtp_relay/rtp_relay_ctx.h
+@@ -115,6 +115,7 @@
+ };
+ 
+ extern int rtp_relay_test_media_attempt_log;
++extern int rtp_relay_media_rtcp_quality;
+ int rtp_relay_media_attempt(struct sip_msg *, str *, str *, str *, int *);
+ 
+ struct rtp_relay_sess {
+--- a/modules/rtp_relay/rtp_relay.c
++++ b/modules/rtp_relay/rtp_relay.c
+@@ -141,6 +141,7 @@
+ 
+ static const param_export_t mod_params[] = {
+ 	{"media_observations", INT_PARAM, &media_observations},
++	{"media_rtcp_quality", INT_PARAM, &rtp_relay_media_rtcp_quality},
+ 	{"codec_transactions", INT_PARAM, &rtp_relay_codec_transactions},
+ 	{"codec_transition_reoffers", INT_PARAM, &rtp_relay_codec_transition_reoffers},
+ 	{"codec_deferred_reoffers", INT_PARAM, &rtp_relay_codec_deferred_reoffers},
+@@ -211,6 +212,11 @@
+ 
+ static int mod_init(void)
+ {
++	if (rtp_relay_media_rtcp_quality != 0 &&
++			(rtp_relay_media_rtcp_quality != 1 || !media_observations)) {
++		LM_ERR("media_rtcp_quality must be 0 or 1 and requires media_observations when enabled\n");
++		return -1;
++	}
+ 	if (rtp_relay_ctx_init() < 0) {
+ 		LM_ERR("could not initialize rtp_relay ctx\n");
+ 		return -1;
+--- a/modules/rtp_relay/rtp_relay_ctx.c
++++ b/modules/rtp_relay/rtp_relay_ctx.c
+@@ -42,6 +42,7 @@
+ static int rtp_relay_tm_ctx_idx = -1;
+ static int media_attempt_tm_idx = -1;
+ int rtp_relay_test_media_attempt_log;
++int rtp_relay_media_rtcp_quality;
+ static int rtp_relay_deferred_tm_idx = -1;
+ static rtpe_direction_v1_f rtp_relay_direction;
+ static rtpe_direction_v2_f rtp_relay_direction_with_codec;
+@@ -2287,7 +2288,7 @@
+ 		struct rtp_relay_ctx *ctx, struct rtp_relay_sess *sess, int leg, int final)
+ {
+ 	struct luminor_media_observation observation;
+-	struct rtp_relay_media_exchange capture;
++	struct rtp_relay_media_exchange capture = {0};
+ 	int ret;
+ 	if (!sess->relay) {
+ 		LM_BUG("no relay found!\n");
+@@ -2326,20 +2327,22 @@
+ 			.branch = sess->index
+ 		};
+ 		info->flags |= RTP_RELAY_SESS_MEDIA_CAPTURE;
++		if (rtp_relay_media_rtcp_quality) {
++			capture.quality = observation.quality;
++			info->flags |= RTP_RELAY_SESS_RTCP_QUALITY;
++		}
+ 		info->media = &capture;
+ 	}
+ 	ret = sess->relay->funcs.delete(info, &sess->server,
+ 			(ctx && ctx->delete.s?&ctx->flags:NULL),
+ 			RTP_RELAY_FLAGS(leg, RTP_RELAY_FLAGS_DELETE));
+-	if (info->flags & RTP_RELAY_SESS_MEDIA_CAPTURE) {
+-		info->flags &= ~RTP_RELAY_SESS_MEDIA_CAPTURE;
+-		info->media = NULL;
+-		if (ret >= 0 && capture.decoded) {
+-			media_attempt_observe(sess, &observation);
+-			/* A retry of the same teardown must not publish a new timestamp. */
+-			shm_free(sess->media_attempt);
+-			sess->media_attempt = NULL;
+-		}
++	info->flags &= ~(RTP_RELAY_SESS_MEDIA_CAPTURE | RTP_RELAY_SESS_RTCP_QUALITY);
++	info->media = NULL;
++	if (ret >= 0 && capture.decoded) {
++		media_attempt_observe(sess, &observation);
++		/* A retry of the same teardown must not publish a new timestamp. */
++		shm_free(sess->media_attempt);
++		sess->media_attempt = NULL;
+ 	}
+ 	if (ret < 0)
+ 		return -1;
+--- a/modules/rtpengine/rtpengine.c
++++ b/modules/rtpengine/rtpengine.c
+@@ -3196,7 +3196,7 @@
+ 
+ static int rtpe_function_call_simple_target(struct sip_msg *msg, enum rtpe_operation op,
+ 		str *flags_str, struct rtpe_set *set, str *node, pv_spec_t *spvar, int pinned_delete,
+-		struct rtp_relay_media_exchange *media)
++		struct rtp_relay_media_exchange *media, int capture_quality)
+ {
+ 	bencode_buffer_t bencbuf;
+ 	struct rtpe_ctx *ctx;
+@@ -3218,6 +3218,8 @@
+ 		str ingress = {key->tags[RTP_RELAY_CALLER], key->tag_len[RTP_RELAY_CALLER]};
+ 		str egress = {key->tags[RTP_RELAY_CALLEE], key->tag_len[RTP_RELAY_CALLEE]};
+ 		media->decoded = luminor_media_from_ng(ret, &ingress, &egress, media->stats) == 0;
++		if (media->decoded && capture_quality && media->quality)
++			luminor_media_quality_from_ng(ret, &ingress, &egress, media->stats, media->quality);
+ 	}
+ 	if (op == OP_DELETE && rtpengine_stats_used) {
+ 		/* if statistics are to be used, store stats in the ctx, if possible */
+@@ -3244,7 +3246,7 @@
+ static int rtpe_function_call_simple(struct sip_msg *msg, enum rtpe_operation op,
+ 		str *flags_str, struct rtpe_set *set, str *node, pv_spec_t *spvar)
+ {
+-	return rtpe_function_call_simple_target(msg, op, flags_str, set, node, spvar, 0, NULL);
++	return rtpe_function_call_simple_target(msg, op, flags_str, set, node, spvar, 0, NULL, 0);
+ }
+ 
+ static bencode_item_t *rtpe_function_call_ok_target(bencode_buffer_t *bencbuf, struct sip_msg *msg,
+@@ -5461,7 +5463,8 @@
+ 	msg = (sess->msg?sess->msg:get_dummy_sip_msg());
+ 	ret = rtpe_function_call_simple_target(msg, OP_DELETE, newflags, rset, &server->node, NULL,
+ 			(sess->flags & RTP_RELAY_SESS_PENDING_CODEC_DELETE) && server->node.len,
+-			(sess->flags & RTP_RELAY_SESS_MEDIA_CAPTURE) ? sess->media : NULL);
++			(sess->flags & RTP_RELAY_SESS_MEDIA_CAPTURE) ? sess->media : NULL,
++			sess->flags & RTP_RELAY_SESS_RTCP_QUALITY);
+ 	if (is_dummy_sip_msg(msg) == 0)
+ 		release_dummy_sip_msg(msg);
+ 	pkg_free(newflags->s);

@@ -23,9 +23,11 @@ def prepare(source, destination):
     calls = report["calls"]
     assert len(calls) == 2
     originals = {}
-    for line in (source / "media.m1").read_text().splitlines():
+    native = (source / "media.mixed").is_file()
+    journal = source / ("media.mixed" if native else "media.m1")
+    for line in journal.read_text().splitlines():
         fields = line.split("|")
-        assert len(fields) == 21 and fields[0] == "m1"
+        assert len(fields) == ({"m1": 21, "m2": 35} if native else {"m1": 21}).get(fields[0])
         key = tuple(fields[1:5])
         assert key not in originals
         originals[key] = fields
@@ -42,13 +44,19 @@ def prepare(source, destination):
             quality = attempt.get("rtcp_quality", {})
             if number == 2:
                 assert attempt["sip"] == 200 and quality.keys() == {"from_tag", "to_tag"}
-                fields[0] = "m2"
+                suffix = []
                 for tag in ("from_tag", "to_tag"):
                     row = quality[tag]
                     assert row.keys() == set(QUALITY_FIELDS)
-                    fields.extend(str(row[field]) for field in QUALITY_FIELDS)
+                    suffix.extend(str(row[field]) if row[field] or field != "round_trip_leg_us" else "-"
+                                  for field in QUALITY_FIELDS)
+                if native:
+                    assert fields[0] == "m2" and fields[21:] == suffix
+                else:
+                    fields[0] = "m2"
+                    fields.extend(suffix)
             else:
-                assert attempt["sip"] == 503 and not quality
+                assert attempt["sip"] == 503 and not quality and fields[0] == "m1"
             rows.append("|".join(fields))
             expected[logical][str(number)] = quality
     assert not originals

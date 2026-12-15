@@ -19,6 +19,31 @@ struct luminor_media_stats {
 	struct luminor_media_counters streams[4];
 };
 
+/* One receiver's aggregated reports about the opposite RTP source.
+ * Zero samples means absent. Zero RTT means unmeasured. */
+struct luminor_rtcp_quality {
+	uint32_t reporter_ssrc;
+	uint32_t reported_source_ssrc;
+	uint32_t samples;
+	uint32_t jitter_ms;
+	uint32_t reported_loss_percent;
+	uint32_t mos_tenths;
+	uint32_t round_trip_leg_us;
+};
+
+static inline int luminor_rtcp_quality_valid(const struct luminor_rtcp_quality *q,
+		const struct luminor_media_stats *stats, unsigned int side)
+{
+	const struct luminor_media_counters *incoming = &stats->streams[side * 2 + 1];
+	const struct luminor_media_counters *source = &stats->streams[(1 - side) * 2];
+
+	return !q->samples || (incoming->present == 1 && incoming->packets >= q->samples &&
+			source->present == 1 && source->packets > 0 &&
+			q->reporter_ssrc != q->reported_source_ssrc &&
+			q->reported_loss_percent <= 100 && q->mos_tenths >= 10 &&
+			q->mos_tenths <= 50 && q->round_trip_leg_us <= 10000000);
+}
+
 /* Owns every byte. No member points into SIP, NG or dialog storage. */
 struct luminor_media_observation {
 	char node[65];
@@ -29,11 +54,16 @@ struct luminor_media_observation {
 	char ng_session_sha256[65];
 	char branch[65];
 	struct luminor_media_stats stats;
+	struct luminor_rtcp_quality quality[2]; /* Ingress and egress reporters. */
 };
 
 /* Returns the number of bytes including LF, excluding NUL, or -1.
  * On failure the output is unchanged. This function performs no I/O. */
 int luminor_media_format_m1(const struct luminor_media_observation *observation,
 	char *out, size_t capacity);
+
+/* Serialize m2 only when at least one unambiguous quality block is present. */
+int luminor_media_format(const struct luminor_media_observation *observation,
+		char *out, size_t capacity);
 
 #endif

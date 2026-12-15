@@ -33,6 +33,41 @@ static void rejects(const struct luminor_media_observation *bad)
 	assert(strcmp(out, "unchanged") == 0);
 }
 
+static void quality_limits(void)
+{
+	struct luminor_media_observation observation = event;
+	char m1[LUMINOR_MEDIA_LINE_SIZE], out[LUMINOR_MEDIA_LINE_SIZE] = "unchanged";
+	int len;
+
+	memset(observation.node, 'n', sizeof observation.node - 1);
+	memset(observation.branch, 'b', sizeof observation.branch - 1);
+	observation.attempt = UINT32_MAX;
+	observation.observed_us = INT64_C(253402300799999999);
+	for (size_t i = 0; i < 4; i++) {
+		observation.stats.streams[i] = (struct luminor_media_counters){
+			.packets = INT64_MAX, .bytes = INT64_MAX, .errors = INT64_MAX, .present = 1,
+		};
+	}
+	observation.quality[0] = (struct luminor_rtcp_quality){
+		.reporter_ssrc = UINT32_MAX, .reported_source_ssrc = UINT32_MAX - 1,
+		.samples = UINT32_MAX, .jitter_ms = UINT32_MAX,
+		.reported_loss_percent = 100, .mos_tenths = 50, .round_trip_leg_us = 10000000,
+	};
+	observation.quality[1] = observation.quality[0];
+	observation.quality[1].reporter_ssrc = UINT32_MAX - 1;
+	observation.quality[1].reported_source_ssrc = UINT32_MAX;
+
+	len = luminor_media_format(&observation, out, sizeof out);
+	assert(len > 0 && (size_t)len < sizeof out && strncmp(out, "m2|", 3) == 0);
+	assert(strstr(out, "|4294967295|4294967294|4294967295|4294967295|100|50|10000000|"));
+	strcpy(out, "unchanged");
+	assert(luminor_media_format(&observation, out, (size_t)len) == -1);
+	assert(strcmp(out, "unchanged") == 0);
+	observation.quality[1].reported_source_ssrc--;
+	assert(luminor_media_format_m1(&observation, m1, sizeof m1) > 0);
+	assert(luminor_media_format(&observation, out, sizeof out) > 0 && strcmp(out, m1) == 0);
+}
+
 int main(void)
 {
 	const char expected[] = "m1|fixture-node|" GENERATION "|" CALL
@@ -90,5 +125,6 @@ int main(void)
 	altered = event;
 	memset(&altered.stats, 0, sizeof altered.stats);
 	rejects(&altered);
+	quality_limits();
 	return 0;
 }

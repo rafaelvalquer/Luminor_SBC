@@ -36,8 +36,8 @@ static int digest(const char *value, size_t size)
 	return value[i] == '\0';
 }
 
-int luminor_media_format_m1(const struct luminor_media_observation *event,
-		char *out, size_t capacity)
+static int format_media(const struct luminor_media_observation *event,
+		char *out, size_t capacity, int quality)
 {
 	char line[LUMINOR_MEDIA_LINE_SIZE];
 	size_t i, used;
@@ -53,8 +53,8 @@ int luminor_media_format_m1(const struct luminor_media_observation *event,
 			(event->branch[0] && !token(event->branch, sizeof event->branch)))
 		return -1;
 
-	written = snprintf(line, sizeof line, "m1|%s|%s|%s|%" PRIu32 "|%" PRId64
-			"|%" PRId64 "|%s|%s", event->node, event->generation,
+	written = snprintf(line, sizeof line, "m%d|%s|%s|%s|%" PRIu32 "|%" PRId64
+			"|%" PRId64 "|%s|%s", quality ? 2 : 1, event->node, event->generation,
 			event->logical_call, event->attempt,
 			event->observed_us / INT64_C(1000000), event->observed_us % INT64_C(1000000),
 			event->ng_session_sha256, event->branch[0] ? event->branch : "-");
@@ -81,10 +81,54 @@ int luminor_media_format_m1(const struct luminor_media_observation *event,
 		used += (size_t)written;
 	}
 
+	if (quality) {
+		for (i = 0; i < 2; i++) {
+			const struct luminor_rtcp_quality *q = &event->quality[i];
+
+			if (!q->samples) {
+				written = snprintf(line + used, sizeof line - used, "|-|-|-|-|-|-|-");
+			} else {
+				char rtt[11] = "-";
+				if (q->round_trip_leg_us)
+					snprintf(rtt, sizeof rtt, "%" PRIu32, q->round_trip_leg_us);
+				written = snprintf(line + used, sizeof line - used,
+						"|%" PRIu32 "|%" PRIu32 "|%" PRIu32 "|%" PRIu32 "|%" PRIu32 "|%" PRIu32 "|%s",
+						q->reporter_ssrc, q->reported_source_ssrc, q->samples, q->jitter_ms,
+						q->reported_loss_percent, q->mos_tenths, rtt);
+			}
+			if (written < 0 || (size_t)written >= sizeof line - used)
+				return -1;
+			used += (size_t)written;
+		}
+	}
+
 	if (!measured || used + 1 >= sizeof line || used + 1 >= capacity)
 		return -1;
 	line[used++] = '\n';
 	line[used] = '\0';
 	memcpy(out, line, used + 1);
 	return (int)used;
+}
+
+int luminor_media_format_m1(const struct luminor_media_observation *event,
+		char *out, size_t capacity)
+{
+	return format_media(event, out, capacity, 0);
+}
+
+int luminor_media_format(const struct luminor_media_observation *event,
+		char *out, size_t capacity)
+{
+	int quality = 0;
+
+	if (event) {
+		const struct luminor_rtcp_quality *a = &event->quality[0], *b = &event->quality[1];
+		quality = (a->samples || b->samples) &&
+			luminor_rtcp_quality_valid(a, &event->stats, 0) &&
+			luminor_rtcp_quality_valid(b, &event->stats, 1) &&
+			(!a->samples || !b->samples ||
+			 (a->reporter_ssrc == b->reported_source_ssrc &&
+			  a->reported_source_ssrc == b->reporter_ssrc));
+	}
+	return format_media(event, out, capacity, quality);
 }

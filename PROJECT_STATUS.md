@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Emissão nativa m2 com failover na Lightsail
+
+O OpenSIPS emitiu m2 por tentativa atendida no failover SIP da fila exclusiva da Lightsail. As duas recusas emitiram m1, as duas chamadas atendidas emitiram m2 e o RTPengine encerrou sem sessões residuais. O replay local dos bytes remotos conferiu com o PostgreSQL, a API e o navegador. A opção está desligada por padrão e os módulos mistos preservaram m1. A prova usou processos em namespace descartável e o Alpha respondeu HTTP 200. Permanecem abertas a ativação persistente, a atribuição durante mudança histórica de SSRC e a capacidade sustentada. [Procedimento e evidências](docs/development/call-health-intelligence.md#emissão-nativa-m2-pelo-opensips)
+
 ## Leitura m2 e projeção da qualidade RTCP por tentativa
 
 O spool e o Call Intelligence aceitam medições RTCP m2 junto ao m1 existente. O replay da captura de duas chamadas com failover projetou 14 marcos CDR, quatro rotas e quatro fatos de mídia no PostgreSQL 17. A API autenticada e o console exibiram qualidade apenas na tentativa atendida. Repetições idênticas foram drenadas e conflitos m1/m2 conservaram a primeira observação e o registro pendente. Esta etapa prepara a implantação do leitor antes do emissor. O comparador de benchmarks já reconcilia m1 e m2 e rejeita divergências nos campos de qualidade. A emissão nativa m2 e sua ativação persistente permanecem abertas. [Contrato, regressões e hashes](docs/development/call-health-intelligence.md#replay-e-exibição-de-qualidade-rtcp-m2)
