@@ -97,7 +97,7 @@ python3 lab/performance/routed_calibration.py --sbc-host hostinger --sbc-runtime
 
 ## Comparação exploratória RC.2 na Hostinger
 
-A sequência local executa dez chamadas SIPp a 5 CAPS em loopback e testa PCMA e PCMU com G.729 no mesmo RTPengine. Use o índice privado da Hostinger e o pacote de entradas RC.2 verificado para a bancada. A afinidade fixa as engines nas CPUs 0–1 e SIPp e captura nas CPUs 2–3. O executor informa o diretório privado no início e preserva um checkpoint por rodada. O manifesto de resultado só é gerado após a série completa e a comparação do estado do host.
+A sequência local testa PCMA e PCMU com G.729 no mesmo RTPengine. O padrão é de dez chamadas SIPp a 5 CAPS em loopback. Use --calls e --caps para definir patamares maiores, com rampa de até três segundos para a fixture de quatro segundos. Use o índice privado da Hostinger e o pacote de entradas RC.2 verificado para a bancada. A afinidade fixa as engines nas CPUs 0–1 e SIPp e captura nas CPUs 2–3. O executor informa o diretório privado no início e preserva um checkpoint por rodada. O manifesto é gerado após a comparação do estado do host. O exportador aceita apenas séries completas e válidas.
 
 ```bash
 python3 lab/performance/rc2_remote.py --runtime "$INDICE_HOSTINGER" --inputs "$RC2_PRIVADO" --series 3
@@ -108,7 +108,7 @@ Para a calibração inicial selecione `--series 1`. Recupere `rodadas/comparacao
 
 ## Refinamento e sustentação de Bridge Userspace
 
-Use `--window 300` ou `600` para refinamento e `1800` ou `3600` para sustentação. Janelas longas exigem o runtime pareado e Bridge Userspace. A combinação de chamadas, CAPS e duração determina o limite por arquivo e o espaço exigido nos dois hosts. O executor recusa capturas projetadas acima de 2.304 MiB por host e preserva uma reserva de 1 GiB além do limite da captura. A unidade verifica a disponibilidade antes de criar o namespace. Os PCAPs integrais continuam em área privada.
+Use `--window 300` ou `600` para refinamento e `1800` ou `3600` para sustentação. Janelas longas exigem o runtime pareado e Bridge Userspace. A combinação de chamadas, CAPS e duração determina o limite por arquivo e o espaço exigido nos dois hosts. O executor usa por padrão um teto de 2.304 MiB por host e uma reserva de 1 GiB além do limite da captura. A unidade verifica a disponibilidade antes de criar o namespace. Os PCAPs integrais continuam em área privada.
 
 ```bash
 python3 lab/performance/hold_series.py --sbc-runtime "$INDICE_HOSTINGER" --degraus 10 \
@@ -129,3 +129,13 @@ python3 lab/performance/stress_bridge.py --sbc hostinger --sbc-runtime "$INDICE_
 Os pools RTP e os limites da unidade são calculados pela carga, duração e orçamento. O gerador atual conserva a guarda por processo para os descritores de áudio. A partir de um PASS, o executor aumenta a carga por um fator configurável até o teto. Ao comprovar uma falha na saída do SBC com entrada íntegra, refina entre os degraus com janela de cinco minutos. Uma falha de rede ou captura permite uma tentativa adicional e preserva as duas evidências. A guarda de RAM considera a reserva do host e limita somente a unidade transitória. Os resultados têm escopo de descoberta até a homologação dos critérios de capacidade, incluindo p99 interno.
 
 O executor também aceita `--rc2-codec`, `--rc2-variant` e `--rc2-inputs` em conjunto para rodadas Userspace de transcodificação roteada. A comparação entre variantes deve cruzar os hashes integrais de áudio assumindo a mesma fonte, carga e janela. Cada rodada comprova o caminho, mede as cadeias NG e ancora os primeiros 200 pacotes de saída nas referências RC.2 existentes.
+
+## Diagnóstico Bridge local na Hostinger
+
+O diagnóstico executa uma janela de 60 s sem depender do enlace entre as VPSs. O SBC pode usar uma ou duas vCPUs, com SIPp e captura fixados nas CPUs 2–3. As duas engines e os endpoints ficam no mesmo namespace descartável, sem rota padrão. O PCAP integral comprova as quatro pernas e o checkpoint exige drenagem NG e teardown. O cgroup compartilhado tem teto de 1 GiB e o uso de CPU inclui o gerador e a captura.
+
+```bash
+python3 lab/performance/stress_bridge.py --diagnostico-local --sbc-vcpus 1 \
+  --sbc-runtime "$INDICE_HOSTINGER" --chamadas 400 --caps 80 \
+  --reserve-ram-mib 1024 --evidencias "$DIAGNOSTICO_PRIVADO"
+```

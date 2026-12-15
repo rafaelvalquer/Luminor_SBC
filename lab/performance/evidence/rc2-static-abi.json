@@ -1,0 +1,122 @@
+{
+  "schema": 1,
+  "escopo": "inventario_estatico_sem_perfil_de_execucao",
+  "sha256_tarball": "63792ebdd7a6df3b4a11950c7d03f15eba1016529cc35256ed5a72769f104f50",
+  "comandos": [
+    "readelf --dyn-syms --wide",
+    "readelf --syms --wide",
+    "objdump -d -M intel --no-show-raw-insn"
+  ],
+  "variantes": {
+    "reference": {
+      "so.0": {
+        "sha256": "d710246a5350d00055d171c01b7446c2151b074d24f85cb87d0082fa3de08d8d",
+        "global_functions": [
+          "bcg729Encoder",
+          "closeBcg729EncoderChannel",
+          "initBcg729EncoderChannel",
+          "bcg729GetRFC3389Payload",
+          "bcg729Decoder",
+          "initBcg729DecoderChannel",
+          "closeBcg729DecoderChannel"
+        ],
+        "vector_lines": {
+          "xmm": 13601,
+          "ymm": 0,
+          "zmm": 0
+        },
+        "wide_simd_mnemonics": []
+      },
+      "a": {
+        "sha256": "01f218b73c7e8e998155b69c71087284ce5adb9689704c881dd18427d5642b33",
+        "global_functions": [
+          "lum_decode_active_batch_cached",
+          "lum_decode_batch_has_avx2",
+          "lum_decode_batch_uses_simd",
+          "lum_decode_active_batch"
+        ],
+        "vector_lines": {
+          "xmm": 12311,
+          "ymm": 0,
+          "zmm": 0
+        },
+        "wide_simd_mnemonics": []
+      }
+    },
+    "optimized": {
+      "so.0": {
+        "sha256": "0e681d9805e787a8976a9b655225dad75c410800b07ee747fdb1ef0e9db4b33b",
+        "global_functions": [
+          "bcg729Encoder",
+          "closeBcg729EncoderChannel",
+          "initBcg729EncoderChannel",
+          "bcg729GetRFC3389Payload",
+          "bcg729Decoder",
+          "initBcg729DecoderChannel",
+          "closeBcg729DecoderChannel"
+        ],
+        "vector_lines": {
+          "xmm": 14285,
+          "ymm": 103,
+          "zmm": 0
+        },
+        "wide_simd_mnemonics": [
+          "vextracti128",
+          "vinserti128",
+          "vmovdqa",
+          "vmovdqu",
+          "vmovmskps",
+          "vpaddd",
+          "vpblendd",
+          "vpbroadcastd",
+          "vpcmpgtd",
+          "vpcmpgtq",
+          "vpmaddwd",
+          "vpmovmskb",
+          "vpmovsxwd",
+          "vpmuldq",
+          "vpmulld",
+          "vpslld",
+          "vpsrad",
+          "vpsrlq"
+        ]
+      },
+      "a": {
+        "sha256": "b5aea2199ac31a69bf9d2f992291efcfd2eb14554d66014c031609811156e9e3",
+        "global_functions": [
+          "lum_decode_active_batch_cached",
+          "lum_decode_batch_has_avx2",
+          "lum_decode_batch_uses_simd",
+          "lum_decode_active_batch_postfilter_coverage",
+          "lum_decode_active_batch"
+        ],
+        "vector_lines": {
+          "xmm": 13094,
+          "ymm": 212,
+          "zmm": 0
+        },
+        "wide_simd_mnemonics": [
+          "vextracti128",
+          "vinserti128",
+          "vmovdqa",
+          "vmovdqu",
+          "vmovmskps",
+          "vpaddd",
+          "vpblendd",
+          "vpbroadcastd",
+          "vpcmpgtd",
+          "vpcmpgtq",
+          "vpmaddwd",
+          "vpmovmskb",
+          "vpmovsxwd",
+          "vpmuldq",
+          "vpmulld",
+          "vpslld",
+          "vpsrad",
+          "vpsrlq",
+          "vpsubd"
+        ]
+      }
+    }
+  }
+}

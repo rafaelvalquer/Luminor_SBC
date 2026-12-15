@@ -104,10 +104,11 @@ def classify_local(report, drained):
     return PASS if rtp["valid"] else INVALID
 
 
-def qualify(path, host, calls, caps, window, budget, local_runtime=None, job=None):
+def qualify(path, host, calls, caps, window, budget, local_runtime=None, job=None, local_sbc_vcpus=2):
     job = job or secrets.token_hex(6)
     ssh, payload = command("generator", job, local_runtime, (calls, window), host, caps=caps,
-                           budget=budget, qualify=True, local_bridge=local_runtime is not None)
+                           budget=budget, qualify=True, local_bridge=local_runtime is not None,
+                           local_sbc_vcpus=local_sbc_vcpus)
     plan = hold_plan(calls, caps, window, budget)
     stdout, stderr = path/"qualify-stdout.log", path/"qualify-stderr.log"
     with stdout.open("xb") as output, stderr.open("xb") as errors:
@@ -140,6 +141,7 @@ def qualify(path, host, calls, caps, window, budget, local_runtime=None, job=Non
         atomic_json(path/"diagnostico.json", {
             "escopo": "bridge_userspace_local", "host": host, "job": job, "status": status,
             "sessoes_ng_finais": 0 if drained else None, "sha256_runtime_index": sha256(local_runtime).hexdigest(),
+            "cpus_sbc": list(range(local_sbc_vcpus)), "cpus_gerador_captura": [2, 3],
             "relatorio": report,
         })
         return status, job
@@ -290,6 +292,7 @@ def main():
     parser.add_argument("--inicio", type=int, default=50)
     parser.add_argument("--teto", type=int)
     parser.add_argument("--diagnostico-local", action="store_true", help="Bridge Userspace na Hostinger sem WireGuard")
+    parser.add_argument("--sbc-vcpus", type=int, choices=(1, 2), help="CPUs do SBC no diagnóstico local")
     parser.add_argument("--caps", type=int, default=10)
     parser.add_argument("--chamadas", type=int, default=50)
     parser.add_argument("--crescimento", type=float, default=2)
@@ -315,7 +318,8 @@ def main():
             atomic_json(checkpoint, result)
             try:
                 status, _ = qualify(path, args.sbc, args.chamadas, args.caps, 60, budget,
-                                    local_runtime=runtime_index(args.sbc_runtime), job=job)
+                                    local_runtime=runtime_index(args.sbc_runtime), job=job,
+                                    local_sbc_vcpus=args.sbc_vcpus or 2)
             except ResourceLimit as error:
                 status = RESOURCE
                 result["motivo"] = str(error)
@@ -326,6 +330,8 @@ def main():
             atomic_json(checkpoint, result)
         print(f"{job}: {status}", flush=True)
         return 0 if status == PASS else 1
+    if args.sbc_vcpus is not None:
+        parser.error("--sbc-vcpus exige --diagnostico-local")
     if args.teto is None:
         parser.error("--teto é obrigatório na rampa adaptativa")
     return run(args)

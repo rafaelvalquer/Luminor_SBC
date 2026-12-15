@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "host": "hostinger",
+  "escopo": "diagnostico_bridge_userspace_loopback",
+  "cpus_gerador_captura": [
+    2,
+    3
+  ],
+  "rodadas": [
+    {
+      "job": "536e6ec4cf15",
+      "cpus_sbc": [
+        0
+      ],
+      "chamadas": 400,
+      "caps_observados": 79.99890928805382,
+      "janela_s": 60,
+      "sip_p99_ms": 14.442,
+      "jitter_rtp_max_ms": 11.917975071692727,
+      "rtpengine_nucleos": 0.355870395426893,
+      "opensips_nucleos": 0.0020200779305216254,
+      "cgroup_nucleos": 0.7859545653711343,
+      "sessoes_ng_finais": 0,
+      "sha256_pcap": "89b48e7178af37d2606fe1df6fdf0986e45bc563c941334355505ced21b07a56",
+      "sha256_checkpoint": "1fae041c167a7d23fa5029ae3614f0ee0c5506555c85ee40db0acb69bd428e18"
+    },
+    {
+      "job": "922ccc4e9765",
+      "cpus_sbc": [
+        0,
+        1
+      ],
+      "chamadas": 400,
+      "caps_observados": 79.97876854344831,
+      "janela_s": 60,
+      "sip_p99_ms": 15.191,
+      "jitter_rtp_max_ms": 7.96965659665222,
+      "rtpengine_nucleos": 0.511860351414033,
+      "opensips_nucleos": 0.0021860001867222167,
+      "cgroup_nucleos": 1.0314539643501586,
+      "sessoes_ng_finais": 0,
+      "sha256_pcap": "c015467040727555b3aa8a018793dabc085dcb56b8aa90f305ac93141ba555cf",
+      "sha256_checkpoint": "a61fdf06a75caa80546bd9cc7044cb9cac9445f0141e9976a3872743eb991e20"
+    }
+  ]
+}

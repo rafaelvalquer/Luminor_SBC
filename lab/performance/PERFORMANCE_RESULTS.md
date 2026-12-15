@@ -180,3 +180,16 @@ A Hostinger validou 100 chamadas a 50 CAPS e 200 a 100 CAPS, com oito rodadas AB
 ### Bridge local na Hostinger
 
 O Bridge PCMA Userspace passou 100 chamadas a 20 CAPS e 200 a 40 CAPS, cada degrau com 60 s de sobreposição. As quatro pernas de cada rodada tiveram zero lacunas, e a lista NG esvaziou. A 200, os 750.000 quadros por perna foram integralmente validados. O maior jitter foi 9,28 ms, o p99 INVITE → 200 OK foi 1,969 ms e a CPU do cgroup compartilhado foi 0,471 núcleo equivalente. A captura integral de 691.907.758 bytes pressionou o teto de memória do cgroup sem OOM. A primeira tentativa de 400 chamadas a 80 CAPS descartou 249.747 pacotes no capturador. A repetição com 1 GiB no cgroup passou, com 1,5 milhão de quadros por perna, zero lacunas, zero sessões NG finais e PCAP de 1.383.820.304 bytes. O p99 SIP foi 15,191 ms e a CPU do cgroup compartilhado foi 1,031 núcleo equivalente. O gerador da Lightsail passou em loopback a 160 chamadas e 32 CAPS, com pico médio por núcleo de 8,52% durante o patamar. A guarda encerrou o degrau de 240/48 antes da oferta. [JSON com hashes](evidence/bridge-local.json) · [CSV](evidence/bridge-local.csv)
+
+A repetição RC.2 a 400 chamadas e 200 CAPS validou oito rodadas de quatro segundos. Em PCMA, Optimized consumiu em média 4,89% menos CPU por chamada. Em PCMU, a diferença foi 10,10%. O p99 INVITE → 200 OK variou entre 23,39 e 458,27 ms. O pior ponto ocorreu em PCMU Standard. O jitter máximo ficou em 9,13 ms. [Evidência ABBA](evidence/rc2-abba-400.json)
+
+### Afinidade de CPU no Bridge local a 400/80
+
+| vCPUs do SBC | CAPS observados | p99 SIP (ms) | Maior jitter RTP (ms) | CPU equivalente do RTPengine | CPU equivalente do cgroup |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 80,00 | 14,442 | 11,92 | 0,356 | 0,786 |
+| 2 | 79,98 | 15,191 | 7,97 | 0,512 | 1,031 |
+
+As duas rodadas sustentaram 400 chamadas por 60 s, com RTP íntegro e zero sessões NG finais. SIPp e a captura usaram CPUs 2–3. Cada configuração tem uma rodada válida nesse patamar. A medição de eficiência de escala exige o limite sustentável de cada configuração. [Dados e hashes](evidence/bridge-affinity.json)
+
+A Hostinger passou o degrau Bridge de 496 chamadas a 100 CAPS com duas vCPUs para o SBC. A janela de 60 s registrou 99,96 CAPS e 1,86 milhão de quadros por perna, com zero lacunas, duplicatas e sessões residuais. O p99 SIP foi 19,014 ms, o maior jitter foi 10,69 ms e o cgroup compartilhado usou 1,361 núcleo equivalente. Os dois SIPp atingiram 502 descritores amostrados por processo. O patamar de 496 alcança o orçamento conservador de partida do executor. [Dados Bridge](evidence/bridge-local.json)

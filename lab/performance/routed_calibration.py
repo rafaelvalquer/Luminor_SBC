@@ -48,7 +48,7 @@ def runtime_index(path):
     return (root + "\n" + "".join(f"{hashes[name]}  {name}\n" for name in RUNTIME_FILES)).encode("ascii")
 
 
-def command(role, job, runtime, hold=None, host=None, forwarding="userspace", caps=2, rc2=None, budget=DEFAULT_BUDGET, qualify=False, local_bridge=False):
+def command(role, job, runtime, hold=None, host=None, forwarding="userspace", caps=2, rc2=None, budget=DEFAULT_BUDGET, qualify=False, local_bridge=False, local_sbc_vcpus=2):
     host = host or ("hostinger" if role == "sbc" else "lightsail")
     if host == "lightsail" and role == "sbc" and runtime is None:
         raise ValueError("a Lightsail requer seu próprio runtime validado")
@@ -98,7 +98,7 @@ def command(role, job, runtime, hold=None, host=None, forwarding="userspace", ca
                 files[source.relative_to(ROOT).as_posix()] = source
         else:
             files["p0-uas-g729.xml"] = ROOT / "lab/sipp/p0-uas-g729.xml"
-    if local_bridge and (not qualify or host != "hostinger" or runtime is None):
+    if local_bridge and (not qualify or host != "hostinger" or runtime is None or local_sbc_vcpus not in (1, 2)):
         raise ValueError("Bridge local exige runtime pareado, Hostinger e namespace isolado")
     if qualify:
         if not plan or role != "generator" or rc2:
@@ -133,7 +133,7 @@ def command(role, job, runtime, hold=None, host=None, forwarding="userspace", ca
     lock = "/run/luminor-p7-native.lock" if host == "hostinger" else '"$HOME/luminor-lab/aws-suite.lock"'
     sudo = "" if host == "hostinger" else "sudo -n "
     scope = "local-bridge" if local_bridge else "direct"
-    entry = (f"{root}/routed_qualify.sh {job} {host} {scope}{hold_args}" if qualify else
+    entry = (f"{root}/routed_qualify.sh {job} {host} {scope} {local_sbc_vcpus}{hold_args}" if qualify else
              f"{root}/routed_node.sh {role} {job} {mode} {host} {forwarding}{hold_args}")
     memory_mib = 1024 if local_bridge else 275
     launch = (f"{sudo}systemd-run --quiet --pipe --wait --collect --unit={unit} "

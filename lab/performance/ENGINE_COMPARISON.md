@@ -46,3 +46,16 @@ A série 9032bd50f9b7 passou oito rodadas, com as mesmas afinidades, quatro segu
 Em PCMA, as duas rodadas Optimized ficaram abaixo das duas Standard. Em PCMU, as faixas se sobrepuseram. Trata-se de uma sequência ABBA por codec, em loopback na Hostinger. A medição de CPU cobre toda a coorte, com a mesma janela entre variantes do mesmo patamar. [JSON e hashes](evidence/rc2-abba-200.json) · [CSV por rodada](evidence/rc2-abba-200.csv) · [Gráfico por carga](evidence/rc2-load.svg)
 
 No degrau local de 400 chamadas e 200 CAPS, a primeira tentativa, 3b00443390be, reprovou no verificador SIP após uma inversão de 1 µs entre dois diálogos independentes. O capturador marcou zero descartes nessa tentativa. A validação local passou a aceitar esse desvio entre diálogos, com contagem explícita e ordem estrita de cada diálogo. A tentativa 6506c80655f2 foi invalidada após 138.885 descartes do capturador.
+
+A repetição 8b3a21490671 passou as oito rodadas com 400 chamadas a 200 CAPS. O teto da unidade foi de 1 GiB, com buffer de captura de 64 MiB. Cada rodada comprovou 80.000 quadros em cada direção, zero sessões residuais e 1,75 a 2,07 s de sobreposição nas quatro pernas. Nenhuma inversão SIP foi registrada na repetição.
+
+| Codec | Standard, ms CPU/chamada | Optimized, ms CPU/chamada | Economia média de CPU |
+| --- | ---: | ---: | ---: |
+| PCMA ↔ G.729 | 14,06 | 13,38 | 4,89% |
+| PCMU ↔ G.729 | 13,49 | 12,13 | 10,10% |
+
+O maior p99 INVITE → 200 OK subiu de 30,26 ms no degrau de 200 para 458,27 ms no degrau de 400, com alta variação entre rodadas. O pico apareceu em PCMU Standard. O maior p99 foi 167,62 ms na PCMA Standard e 55,99 ms na PCMA Optimized. O maior jitter foi 9,13 ms. Esses picos marcam degradação observada na sinalização local. A atribuição da causa exige separar gerador, sinalização e mídia e repetir o degrau. [JSON com hashes](evidence/rc2-abba-400.json) · [CSV](evidence/rc2-abba-400.csv) · [Gráfico por carga](evidence/rc2-load.svg)
+
+## SIMD e ABI no pacote RC.2
+
+A auditoria estática conferiu o tarball autenticado, as duas bibliotecas dinâmicas e os dois arquivos estáticos. As duas bibliotecas dinâmicas exportam as mesmas sete funções G.729. Os símbolos globais de decodificação em lote estão nos arquivos estáticos. A Optimized contém 103 instruções com operandos YMM no ELF dinâmico, incluindo operações AVX2, e 212 no arquivo estático. A Reference contém instruções com operandos XMM e nenhuma com YMM ou ZMM. O executor ABBA carrega os ELFs dinâmicos e confirma sua identidade durante cada rodada. A ocupação dos lotes não se aplica à ABI dinâmica exercitada. A contagem estática não mede instruções executadas, fallback, latência por quadro nem deadlines. Esses pontos exigem perfil dinâmico. [Símbolos, hashes e contagem](evidence/rc2-static-abi.json)

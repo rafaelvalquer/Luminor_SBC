@@ -20,10 +20,10 @@
 | HOLD-PCMA-AUTO-10 | Patamar PCMA de 30 s com decisão de partida, prova do caminho e PCAPs | Reserva ativa | PASS AUTO → Userspace, módulo ausente | PASS AUTO → Kernel, tabela 42 e 20 portas |
 | PASS | G.711, G.729, Opus, G.722 se confirmado | Pendente | Pendente | Pendente |
 | STD | PCMA/PCMU ↔ G.729, PCMA ↔ PCMU, G.711 ↔ Opus/G.722 | Pendente | Pendente | Pendente |
-| Bridge diagnóstico local | Hostinger, PCMA Userspace, 60 s, 100/20, 200/40 e 400/80 | PASS exploratório em loopback com quatro pernas e drenagem | Reserva ativa | [Dados](evidence/bridge-local.json) |
-| RC2 | ABBA, PCMA e PCMU ↔ G.729, uni/bidirecional, workers e fallback | Reserva ativa | PASS exploratório local bidirecional, três séries de quatro rodadas por codec a 10 chamadas e uma série por codec a 100 chamadas e 50 CAPS e outra a 200 chamadas e 100 CAPS. Carga externa, direção única, escalas de workers e fallback pendentes | Pendente |
+| Bridge diagnóstico local | PCMA Userspace, 60 s, 100/20, 200/40, 400/80 e 496/100 | Reserva ativa | PASS exploratório em loopback com quatro pernas e drenagem. [Dados](evidence/bridge-local.json) | Pendente |
+| RC2 | ABBA, PCMA e PCMU ↔ G.729, uni/bidirecional, workers e fallback | Reserva ativa | PASS exploratório local bidirecional, três séries de quatro rodadas por codec a 10 chamadas e uma série por codec a 100 chamadas e 50 CAPS e duas adicionais a 200/100 e 400/200. Carga externa, direção única, escalas de workers e fallback pendentes | Pendente |
 | EXTRA | Forced, Secure, RTP/SRTP, SRTP/SRTP, Intelligent Media, NAT, failover, renegociação | Pendente | Pendente | Pendente |
-| CPU | Afinidade, escalas de CPU, threads e workers | Pendente | Pendente | Pendente |
+| CPU | Afinidade, escalas de CPU, threads e workers | Reserva ativa | Bridge local a 400/80 passou com 1 e 2 vCPUs do SBC. Escala dos demais modos e eficiência multicore pendentes. [Dados](evidence/bridge-affinity.json) | Pendente |
 | RATE | CAPS, CPS, concorrência estável e recuperação | Pendente | Pendente | Pendente |
 | MIX | Perfis A–F | Pendente | Pendente | Pendente |
 | OBS | Perfis isolados e combinados a carga fixa | Pendente | Pendente | Pendente |
