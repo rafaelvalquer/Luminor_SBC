@@ -1083,3 +1083,24 @@ As quatro capturas, relatórios, configurações, pins e o roteiro `run-abba.ps1
 Em 15/12/2026, o inventário por SSH em leitura sob a fila da Lightsail confirmou Debian 13, 939 MiB de RAM, target Alpha ativo e habilitado e HTTP 200 em `127.0.0.1:8080`. `/` e `/var/lib` estão em `/dev/nvme0n1p1`, com 5,5 GiB livres e 86% de ocupação. O único disco visível contém a raiz e partições de boot. O instalador exige um filesystem persistente separado dos dispositivos de `/` e `/var/lib`, com limite próprio. Criar um arquivo de loop no filesystem raiz prenderia a reserva e o risco de ocupação ao disco que se quer proteger. O perfil persistente permanece bloqueado nesta VM até haver armazenamento compatível com o contrato. Os ensaios isolados continuam disponíveis.
 
 A evidência `lightsail-persistent-preflight.txt` está em `.worktrees/routing-qg7/cdr-format-abba-20261215-080501/`. SHA-256 `8915e17b37c3976af522a3a2e08b6a8e433cb7d4ebba79beb1dfe2b2e94388a4`.
+
+### Oferta de 16 chamadas por segundo
+
+A série de 36 segundos por classe com SIPp 3.7.3 ofereceu 8 CPS de ponte e 8 CPS de transcoding. Cada bloco completou 576 chamadas SIP e reconciliou 2.880 marcos CDR e 576 tentativas no PostgreSQL, com pico observado de 58 sessões RTPengine e zero residuais. A1, B2 e A2 reprovaram. Os relatórios registraram respectivamente quatro, três e três processos SIPp com código 253. B1 passou. O código indica falha da verificação RTP do SIPp. Os logs sobre remoção de descritor do epoll também apareceram em B1, cuja saída foi zero. [Códigos de saída do SIPp](https://manpages.debian.org/trixie/sip-tester/sipp.1.en.html)
+
+Na captura A2, a inspeção encontrou dois diálogos bridge com RTP em um único sentido, em sentidos opostos. Cada endpoint que deixou de enviar RTP emitiu sete mensagens ICMP de porta indisponível durante o diálogo. Os dois diálogos completaram BYE/200. O resultado preserva a reprovação do gerador e da mídia, mesmo com projeção CDR completa, e exclui a série da comparação de custo dos formatos.
+
+O diretório `.worktrees/routing-qg7/cdr-format-abba-16cps-20261215-081306/` contém os quatro blocos e o roteiro. SHA-256 de `diagnostic-summary.json` `ecc0c2cc07502f9194dca812e03f6405e163ba93b9294a142df72662db0e8682`. SHA-256 da captura A2 `ccf0b62f96e4cfbe1cbd20b891bdf24808e344840d47af56d0c1ea857f27089c`.
+
+A repetição manteve a carga, os binários das engines e do spool, as configurações, as regras de conferência e os perfis. Apenas o gerador mudou para o SIPp 3.7.7 de SHA-256 `0e5f7d9d62a4082284a998db52a18490ccb04cbb0e2e2f6bd31d09872e55a4ac`. A primeira tentativa do wrapper encerrou no comando de versão, cujo retorno é 99. A repetição tratou esse código apenas para a impressão da versão. Os testes de chamada mantiveram todos os códigos de saída estritos.
+
+| Bloco | CPU do SBC (CPU-s) | Journal CDR (bytes) | INVITE → 200 p95 PCMA (ms) | p95 PCMA–G.729 (ms) |
+| --- | ---: | ---: | ---: | ---: |
+| A1 · v1 | 14,602 | 665.496 | 3,136 | 3,187 |
+| B1 · v2 | 15,257 | 916.344 | 3,435 | 3,224 |
+| B2 · v2 | 14,744 | 916.124 | 3,439 | 3,559 |
+| A2 · v1 | 14,087 | 665.488 | 2,963 | 3,053 |
+
+Os quatro blocos passaram com 2.304 chamadas, 11.520 marcos CDR e 2.304 tentativas reconciliados. Cada bloco teve 288 fluxos RTP por classe e por ponta, as janelas de tom exigidas, pico de 58 sessões RTPengine e zero sessões após a drenagem. O verificador conferiu as capturas, a igualdade dos perfis e dos artefatos após normalização e a rejeição da rodada com 3.7.3. A mediana de CPU passou de 14,345 para 15,001 CPU-s (+4,6%). Os dois formatos usam Standard. Esse delta mede apenas o contraste local de formatos e o QG7 continua parcial até a campanha sustentada de perfis completos em bancada com gerador independente.
+
+A série aprovada está em `.worktrees/routing-qg7/cdr-format-abba-16cps-sipp377-20261215-081915/`. SHA-256 de `summary-abba.json` `7299df7b66346bab432a7efefda7122d04ebe446bd4f9e95fc2bba91d210bad6`. SHA-256 do arquivo `a2/rtp-gaps.json` da série anterior `f545f912b12e0b78ad3cdeec90cff819aafcdbce9e6087948e83518227a5431b`.
