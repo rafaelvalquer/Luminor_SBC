@@ -318,7 +318,7 @@ Cada ocorrência observada recebe uma sequência durável no spool. O PostgreSQL
 
 Na Lightsail, o lote `~/luminor-lab/packages/p7-routing-admission-4f41bda/unmatched-v2` enviou o mesmo Call-ID e CSeq em duas branches Via. Cada INVITE e sua retransmissão receberam 404. O PostgreSQL manteve duas decisões a partir de quatro ocorrências, e o replay integral devolveu as mesmas decisões e horários. O domínio incorreto recebeu 404 e o tronco não autorizado recebeu 403, ambos fora do journal. O PCAP confirmou zero INVITEs de egresso nesta etapa, sem sessão RTP nem CDR adicional. O snapshot do host conferiu, a fila exclusiva foi liberada e o Alpha respondeu HTTP 200.
 
-Passaram `go vet ./...`, `go test -race ./...`, 16 testes dos compiladores e 32 testes Playwright com respostas de teste da API. O PostgreSQL offline comprovou a retenção da primeira observação entregue e a rejeição de fatos divergentes com o mesmo digest. O pacote Debian incluiu o template. A revisão independente comparou os artefatos CDR, r1 e a1 com a opção desligada e encontrou bytes idênticos ao checkpoint anterior. A execução remota comprovou os controles de domínio e origem por IP. O rollback funcional com a2 e QG7 continuam pendentes.
+Passaram `go vet ./...`, `go test -race ./...`, 16 testes dos compiladores e 32 testes Playwright com respostas de teste da API. O PostgreSQL offline comprovou a retenção da primeira observação entregue e a rejeição de fatos divergentes com o mesmo digest. O pacote Debian incluiu o template. A revisão independente comparou os artefatos CDR, r1 e a1 com a opção desligada e encontrou bytes idênticos ao checkpoint anterior. A execução remota comprovou os controles de domínio e origem por IP. QG7 continua pendente.
 
 | Evidência | SHA-256 |
 | --- | --- |
@@ -326,6 +326,19 @@ Passaram `go vet ./...`, `go test -race ./...`, 16 testes dos compiladores e 32 
 | `bundle.tar` | `01ad0857b32875aef69dd0f8dbc4bf574ff1e56a650ea990828561aacf9d8edb` |
 | `verified/unmatched/call.pcap` | `f92f6f2137580259b85ef446dde7b21d536b1b7ab186bcc3278aa119eafc8313` |
 | `verified/unmatched/unmatched.json` | `b524cfef6e8190a00aee50910559a899a3559050d4760c7cd0d434f96522eb58` |
+
+##### Rollback coordenado com descartes sem rota
+
+O lote `~/luminor-lab/packages/p7-routing-admission-4f41bda/unmatched-rollback-v2` executou o [rollback coordenado](#rollback-coordenado-do-routing-trace) com `LUMINOR_LAB_ROUTING_UNMATCHED=1`. Antes da troca, o journal misto continha oito registros r1, seis a1 e quatro ocorrências a2, deduplicadas em duas decisões de descarte. Enquanto o coletor anterior importou uma chamada com failover 503 → 200 e BYE 200 no segmento r1, os bytes do journal misto e do cursor permaneceram iguais. O PostgreSQL e os oito resultados anteriores da API foram preservados.
+
+Ao restaurar o coletor atual, as contagens de CDRs, sessões comerciais, tentativas e decisões passaram de 44/8/10/8 para 54/10/12/10. Novos descartes 404 produziram quatro ocorrências a2 e duas decisões, elevando o último total a 12. Essas decisões conferiram com o trecho recém-gravado do journal. Nesse passo, os registros comerciais ficaram iguais e o SIP de teste confirmou zero INVITEs de egresso e zero sessões RTP residuais. O namespace foi removido, a fila foi liberada, o snapshot do host conferiu e o Alpha respondeu HTTP 200. O primeiro ensaio parou por falta do caminho dos módulos CAC no ambiente de execução. A repetição usou os módulos lab23 já verificados.
+
+| Evidência | SHA-256 |
+| --- | --- |
+| `source.tar` | `4c9fb513bd08cd3f3ae1d3fca2bf23b33193c66cccea453d896d8be00adb60e7` |
+| `bundle.tar` | `872c8a1b0997c111f427eaab5fe1a4454ccbf915aae05bdc248f3e5105844797` |
+| `verified/routing-rollback.json` | `0f8b381ad8ba99de75e3b4ea2e56b155d2755400feb41053bd6c3039c454d997` |
+| `verified/routing-rollback/current-unmatched/call.pcap` | `deae16bb84961c80fdcdc8d1cc0c217c723881dc1f0af35483b63fa41d909e17` |
 
 ##### Autenticação Digest no descarte sem rota
 

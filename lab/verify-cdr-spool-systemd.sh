@@ -22,8 +22,8 @@ browser=${LUMINOR_LAB_ADMISSION_BROWSER:-0}
 [[ $routing_admission == 0 || ( $routing_admission == 1 && $routing_trace == 1 && $routing_ops == 0 ) ]]
 [[ $browser == 0 || ( $browser == 1 && $routing_admission == 1 && -n ${SUDO_USER:-} && $SUDO_USER != root ) ]]
 [[ $trace_rollback == 0 || ( $trace_rollback == 1 && $routing_admission == 1 && $browser == 0 ) ]]
-[[ $trace_unmatched == 0 || ( $trace_unmatched == 1 && $routing_admission == 1 && $trace_rollback == 0 && $browser == 0 ) ]]
-[[ $trace_unmatched_digest == 0 || ( $trace_unmatched_digest == 1 && $trace_unmatched == 1 ) ]]
+[[ $trace_unmatched == 0 || ( $trace_unmatched == 1 && $routing_admission == 1 && $browser == 0 ) ]]
+[[ $trace_unmatched_digest == 0 || ( $trace_unmatched_digest == 1 && $trace_unmatched == 1 && $trace_rollback == 0 ) ]]
 if [[ $browser == 1 ]]; then
     command -v socat >/dev/null
     read -r browser_password
@@ -303,7 +303,7 @@ if [[ $evi_mode == 1 ]]; then
     in_ns bash "$repo/lab/run-cdr-evi-in-lab.sh" "$work" "$evi_socket" "$evi_group" "$out" "$evi_journal" "$spool.service"
     if [[ $trace_rollback == 1 ]]; then
         in_ns python3 -B "$repo/lab/check-routing-trace-rollback.py" "$work" "$out" "$spool.service" \
-            "$evi_journal" "$routing_journal" "$evi_group" "$(command -v rtpengine)"
+            "$evi_journal" "$routing_journal" "$evi_group" "$(command -v rtpengine)" "$trace_unmatched"
         sha256sum "$out/routing-rollback.json" "$out/trace-rollback-binaries.sha256"
     fi
     if [[ $browser == 1 ]]; then
