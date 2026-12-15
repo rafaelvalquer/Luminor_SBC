@@ -670,3 +670,33 @@ Os relatórios estão em `.worktrees/routing-qg7/sustained-pcma/`.
 | `single.json` | `a807d81a06ce88ce641b270130eee992c123a40041aafe85cf70307a257791ab` |
 | `batch.json` | `f9ba02d73d3cf90d5660613e6a82e144791431c247239d0ddff108a3721346a8` |
 | `legacy-media-checkpoint.json` | `e3b315a3d83e8afc4452f6dfecb1f691068b7f0290ce479865f953f014762879` |
+
+##### Carga mista SIPp com coleta CDR ativa
+
+Use uma rede Docker interna descartável com subnet `192.168.57.0/24` e sem portas publicadas. Reserve `192.168.57.20` para o SBC e `192.168.57.10` para o gerador SIPp, que adiciona três endereços locais no próprio contêiner. O PostgreSQL fica em outro contêiner sem rede, acessado pelo volume do socket Unix. Prepare o template de migrações, o cliente `psql` compatível e os módulos OpenSIPS como na matriz de Routing Trace. Separe a afinidade dos três processos e use armazenamento Linux para os journals e a fila. Compartilhe somente a evidência do gerador com o SBC e monte esse diretório como leitura no SBC.
+
+No SBC, execute `python3 -B lab/verify-mixed-cdr.py <módulos> <estado-novo> <spool> <psql> <summary-do-SIPp> <relatório-novo> --seconds 60 --evi-batch`. Quando o verificador publicar o arquivo de prontidão com sufixo `.ready`, inicie no gerador `bash lab/run-mixed-cdr-generator.sh 60 <tom-g729> <evidência-nova>`. O segundo roteiro usa os cenários SIPp P0 e uma fixture G.729 gerada por `lab/sipp/make-g729-tone.c`. O `summary.json` é publicado após os SIPp encerrarem e a captura conferir.
+
+O gerador oferece quatro chamadas por segundo em cada classe. O SBC insere a política de transcodificação no perfil descartável de `7001` e preserva a ponte PCMA em `7000`. O relatório associa os ingressos aos próximos saltos, exige CDRs persistidos durante a janela de mídia e reconcilia as chaves com os journals após a drenagem. A captura verifica os fluxos por endereço, porta, SSRC, sequência e cadência do timestamp. A decodificação confere o tom em um fluxo amostrado por perna. O RTP em cada chamada dura dois segundos, dentro de um diálogo com cerca de 3,6 segundos após o ACK.
+
+A imagem local `luminor-sbc-lab:candidate-20261129` (`691f8c48405a`) forneceu SIPp 3.7.3, FFmpeg 7.1.5, TShark 4.4.19 e RTPengine 12.5.1.31-1. A fixture G.729 usada tem SHA-256 `72a2726e6d5cab97ee5c9450d8a6db31a965b0c80279dcbafad97b7f0c632a19`. Os critérios da regressão exigem a quantidade esperada de fluxos e pelo menos 95 pacotes únicos por fluxo.
+
+A validação registra os fluxos enviados por cada perna SIPp e os fluxos recebidos do SBC. Quando a captura pode ser analisada e há falhas de mídia, o gerador publica o resultado com a lista de falhas. O SBC ainda verifica os CDRs, publica o relatório e retorna erro para o ensaio integrado.
+
+O ensaio partiu de `918ed7a`, com CPUs 20 e 22 para o SBC, 26 e 28 para o gerador e 24 para PostgreSQL 17.12. O piloto de 10 segundos fechou 80 chamadas e 400 CDRs. Nas execuções finais de 60 segundos, cada condição completou 240 chamadas por classe, sem falhas ou retransmissões SIP. O PostgreSQL confirmou 2.400 CDRs, 480 sessões e 240 tentativas em cada um dos dois destinos, com os cursores no EOF e zero sessões NG residuais. Uma amostra por condição encontrou 2.362 CDRs no banco enquanto ainda havia mídia ativa.
+
+| Recepção EVI | PCMA ponte UAC / UAS | Transcoding UAC / UAS | Pico amostrado de sessões | CPU do contêiner SBC | Pico de RAM do contêiner SBC |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Individual | 23.998 / 23.895 pacotes | 24.000 / 24.000 pacotes | 30 | 10,63 s | 333,6 MiB |
+| Em lote | 24.000 / 24.000 pacotes | 24.000 / 24.000 pacotes | 30 | 11,17 s | 330,6 MiB |
+
+As duas condições registraram zero EAGAIN, OOM e throttling no SBC. Em ambas, os quatro fluxos decodificados conferiram os tons em 10 de 10 janelas. A condição individual reprovou a integridade RTP. A captura observou 239 fluxos enviados pelo UAC de ponte e 239 fluxos entregues ao UAS correspondente, diante de 240 chamadas SIP concluídas. O verificador reteve o erro e a reconciliação SQL passou. Duas capturas preliminares do controle também tiveram fluxos ausentes. A rodada em lote passou e apresentou 240 fluxos e 100 pacotes únicos por fluxo em cada uma das quatro pernas. Os resultados registram uma lacuna de mídia detectada já no envio observado do gerador. A causa da lacuna e o efeito do modo de recepção EVI ainda precisam de prova.
+
+O QG7 continua parcial para carga contínua de referência com gerador em host independente. Os relatórios, PCAPs, retornos SIPp e CSVs ficam em `.worktrees/routing-qg7/mixed-cdr-load/`.
+
+| Artefato | SHA-256 |
+| --- | --- |
+| `single/result.json` | `e64fb52b65cc4c41ae051fe75a677a02caa6fa2937ddafa4894aafdfdd1e70d5` |
+| `single/mixed.pcap` | `21fe28fad631b6eee62267ce082bcd78d872f787386af8f16c1a53662ef5131a` |
+| `batch/result.json` | `3ab2954a4a15f8a2d2ce685e76b8dec1b49d78ee2df541f42cb7fcc9852fe40a` |
+| `batch/mixed.pcap` | `0d58b4fa1c5211d2e97d270ae9fe8c8fdae6817ee28d7ae1db27145d7272e580` |

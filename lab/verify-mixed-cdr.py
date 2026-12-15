@@ -1,0 +1,179 @@
+"""Run the SBC side of a private mixed-media SIPp and CDR regression."""
+
+import argparse
+from contextlib import ExitStack
+import hashlib
+import json
+import os
+from pathlib import Path
+import runpy
+import subprocess
+import sys
+import time
+
+from routing_benchmark_collector import Collector
+from rtpengine_ng import request
+
+
+LAB = Path(__file__).resolve().parent
+ENGINE = LAB.parent / "engines/opensips"
+SBC = "192.168.57.20"
+ROUTES = (("pbx", "192.168.57.30"), ("pbx_transcode", "192.168.57.31"))
+CGROUP = Path("/sys/fs/cgroup")
+
+
+def check_network():
+    for family in ("-4", "-6"):
+        if subprocess.check_output(["ip", family, "route", "show", "default"], text=True).strip():
+            raise RuntimeError("mixed CDR regression requires a network without a default route")
+    addresses = json.loads(subprocess.check_output(["ip", "-j", "-4", "addr", "show", "dev", "eth0"]))
+    if [item["local"] for item in addresses[0]["addr_info"]] != [SBC]:
+        raise RuntimeError("unexpected SBC address for the private regression")
+
+
+def render(directory, modules, cdr, trace):
+    profile = json.loads((ENGINE / "templates/p1-trunks.example.json").read_text().replace("192.168.56.", "192.168.57."))
+    profile["trunks"].append({"id": "pbx_transcode", "direction": "inbound", "address": "192.168.57.11", "port": 5060})
+    profile["routes"][1]["inbound"] = "pbx_transcode"
+    spec = directory / "trunks.json"
+    config = directory / "opensips.cfg"
+    spec.write_text(json.dumps(profile))
+    subprocess.run([sys.executable, "-B", str(ENGINE / "compile-trunks.py"), str(spec), "--out", str(config),
+                    "--cdr-socket", str(directory / "evi/cdr.sock"), "--cdr-node", "fixture-node",
+                    "--cdr-generation", "b" * 32, "--cdr-journal", str(cdr),
+                    "--routing-trace", "--routing-trace-journal", str(trace)], check=True)
+    text = config.read_text()
+    marker = '    $rtp_relay_peer = "replace-origin replace-session-connection";'
+    if text.count(marker) != 1:
+        raise RuntimeError("expected one common media initialization in the compiled routing profile")
+    transcode = ('    if ($rU == "7001") {\n'
+                 '        $rtp_relay = "replace-origin replace-session-connection codec-mask-PCMA codec-transcode-G729";\n'
+                 '    }\n')
+    config.write_text(f'mpath="{modules}/"\n' + text.replace(marker, transcode + marker))
+    config.chmod(0o644)
+    return config
+
+
+def counters(path):
+    return {name: int(value) for name, value in (line.split() for line in path.read_text().splitlines())}
+
+
+def await_mix(summary, processes, collector, timeout):
+    deadline = time.monotonic() + timeout
+    poll_projection_at = time.monotonic()
+    peak_sessions = 0
+    peak_memory = 0
+    projected_while_active = 0
+    while time.monotonic() < deadline:
+        if any(process.poll() is not None for process in processes):
+            raise RuntimeError("one of the SBC processes exited during the mixed regression")
+        active = len(request("list")["calls"])
+        peak_sessions = max(peak_sessions, active)
+        peak_memory = max(peak_memory, int((CGROUP / "memory.current").read_text()))
+        if active and not (summary.parent / "ended-utc.txt").exists() and time.monotonic() >= poll_projection_at:
+            projected_while_active = max(projected_while_active, collector.counts()[0])
+            poll_projection_at = time.monotonic() + 5
+        if summary.is_file():
+            if projected_while_active == 0:
+                raise RuntimeError("no CDR projection was observed during active media")
+            return {"peak_sessions": peak_sessions, "peak_memory_bytes": peak_memory,
+                    "cdr_events_while_media_active": projected_while_active}
+        time.sleep(.5)
+    raise TimeoutError("SIPp generator did not finish the mixed regression")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("modules", type=Path)
+    parser.add_argument("state", type=Path)
+    parser.add_argument("collector", type=Path)
+    parser.add_argument("psql", type=Path)
+    parser.add_argument("generator_summary", type=Path)
+    parser.add_argument("report", type=Path)
+    parser.add_argument("--seconds", type=int, default=60)
+    parser.add_argument("--evi-batch", action="store_true")
+    args = parser.parse_args()
+    if not 10 <= args.seconds <= 300:
+        parser.error("--seconds must be between 10 and 300 per class")
+    if args.generator_summary.exists() or args.report.exists():
+        parser.error("the result paths must be fresh")
+    check_network()
+    bench = runpy.run_path(str(LAB / "benchmark-routing-admission.py"))
+    service = bench["service"]
+    collector = Collector(args.collector.resolve(strict=True), args.psql.resolve(strict=True), args.evi_batch)
+    collector.start_block(1)
+    directory = args.state.resolve()
+    directory.mkdir(mode=0o755)
+    command, journals = collector.prepare(directory, "attempts")
+    cdr, trace = (journal for _, journal in journals)
+    config = render(directory, args.modules.resolve(strict=True), cdr, trace)
+    prefix = collector.signaling_prefix
+    with (directory / "parser.log").open("wb") as parse:
+        subprocess.run([*prefix, bench["OPENSIPS"], "-C", "-f", str(config)],
+                       stdout=parse, stderr=subprocess.STDOUT, check=True)
+    with ExitStack() as stack:
+        media = stack.enter_context(service([bench["RTPENGINE"], "--config-file=none", "--table=-1",
+                                             "--foreground", "--log-stderr", "--interface=" + SBC,
+                                             "--listen-ng=127.0.0.1:2223", "--port-min=20000",
+                                             "--port-max=23999", "--delete-delay=0"], directory / "media.log"))
+        subprocess.run([sys.executable, "-B", str(LAB / "rtpengine_ng.py"), "--wait", "5", "ping"],
+                       stdout=subprocess.DEVNULL, check=True)
+        spool_env = {key: value for key, value in os.environ.items() if not key.startswith("LUMINOR_CDR_")}
+        spool = stack.enter_context(service(command, directory / "spool.log", env=spool_env))
+        sip = stack.enter_context(service([*prefix, bench["OPENSIPS"], "-F", "-m", "128", "-f", str(config)],
+                                           directory / "sip.log"))
+        deadline = time.monotonic() + 5
+        while time.monotonic() < deadline:
+            if any(process.poll() is not None for process in (sip, media, spool)):
+                raise RuntimeError("an SBC process exited before readiness")
+            sockets = subprocess.check_output(["ss", "-Hlun", "sport", "=", ":5060"], text=True)
+            if f"{SBC}:5060" in sockets and (directory / "admission/admission.json").is_file():
+                break
+            time.sleep(.05)
+        else:
+            raise RuntimeError("SBC and spool did not become ready")
+        start_cpu = counters(CGROUP / "cpu.stat")
+        start_memory_events = counters(CGROUP / "memory.events")
+        args.report.with_suffix(".ready").touch(exist_ok=False)
+        usage = await_mix(args.generator_summary, [sip, media, spool], collector, args.seconds + 65)
+        expected = args.seconds * 4
+        samples = json.loads(args.generator_summary.read_text())
+        if any(samples[scenario][leg]["completed"] != expected or samples[scenario][leg]["failed"]
+               for scenario in ("bridge", "transcode") for leg in ("uac", "uas")):
+            raise RuntimeError("generator counts differ from selected workload")
+        counts = collector.wait_projection(spool, (0, 0, 0, 0), "attempts", expected * 2, journals)
+        collector.verify_projection(cdr, trace, "attempts")
+        collector.verify_rows([f"{ingress}|{host}|{expected}" for ingress, host in ROUTES], """
+SELECT facts->>'ingress', facts->>'next_hop_host', count(*)
+FROM luminor.call_routing_attempt GROUP BY 1, 2
+""", "mixed routing split")
+        answered = collector.query("""
+SELECT count(*) FROM luminor.cdr_milestone
+WHERE phase = 'cdr.ended' AND producer_sequence = 3 AND sip_response = 200
+""")
+        if int(answered) != expected * 2 or request("list")["calls"]:
+            raise RuntimeError("mixed workload did not complete or left media sessions")
+        end_cpu = counters(CGROUP / "cpu.stat")
+        end_memory_events = counters(CGROUP / "memory.events")
+        if any(end_memory_events[key] != start_memory_events[key] for key in ("oom", "oom_kill")):
+            raise RuntimeError("SBC cgroup recorded an OOM during the regression")
+        usage["cpu_usage_usec"] = end_cpu["usage_usec"] - start_cpu["usage_usec"]
+        usage["cpu_throttled_usec"] = end_cpu["throttled_usec"] - start_cpu["throttled_usec"]
+        usage["evi_backpressure_reports"] = (directory / "sip.log").read_bytes().count(
+            b"datagram_raise: Cannot raise datagram event due to 11:")
+        binaries = [Path(bench["OPENSIPS"]), Path(bench["RTPENGINE"]), collector.binary]
+        binaries.extend(args.modules / f"{name}.so" for name in ("tm", "b2b_logic", "b2b_entities", "rtp_relay", "rtpengine"))
+        artifacts = {}
+        for path in binaries:
+            with path.open("rb") as stream:
+                artifacts[str(path)] = hashlib.file_digest(stream, "sha256").hexdigest()
+        report = {"seconds_per_class": args.seconds, "calls_per_second_per_class": 4, "evi_batch": args.evi_batch,
+                  "postgres_delta": counts, "media_sessions_remaining": 0, "generator": samples,
+                  "affinity": sorted(os.sched_getaffinity(0)), "sha256": artifacts, **usage}
+    args.report.write_text(json.dumps(report, indent=2) + "\n")
+    print(json.dumps(report))
+    return int(bool(samples["failures"]))
+
+
+if __name__ == "__main__":
+    sys.exit(main())

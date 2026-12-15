@@ -1,0 +1,129 @@
+"""Validate the generator output of the mixed PCMA/G.729 regression."""
+
+import csv
+import hashlib
+import json
+from pathlib import Path
+import runpy
+import struct
+import subprocess
+import sys
+
+
+CASES = {
+    ("bridge", "uac"): (31000, 8, 880, "192.168.57.10"),
+    ("bridge", "uas"): (32000, 8, 440, "192.168.57.30"),
+    ("transcode", "uac"): (33000, 8, 880, "192.168.57.11"),
+    ("transcode", "uas"): (34000, 18, 440, "192.168.57.31"),
+}
+
+
+def capture_streams():
+    command = ["tshark", "-n", "-r", "mixed.pcap", "-Y",
+               "(ip.src == 192.168.57.20 && udp.dstport >= 31000 && udp.dstport <= 34999) || "
+               "(ip.dst == 192.168.57.20 && udp.srcport >= 31000 && udp.srcport <= 34999)",
+               "-T", "fields", "-e", "ip.src", "-e", "udp.srcport", "-e", "ip.dst", "-e", "udp.dstport",
+               "-e", "udp.payload"]
+    endpoints = {port: (codec, address) for port, codec, _, address in CASES.values()}
+    flows = {port: {} for port in endpoints}
+    sent = {port: set() for port in endpoints}
+    duplicates = dict.fromkeys(endpoints, 0)
+    chosen = {}
+    samples = {port: {} for port in endpoints}
+    with subprocess.Popen(command, stdout=subprocess.PIPE, text=True) as tshark:
+        for line in tshark.stdout:
+            source, source_port, address, port, payload = line.rstrip("\n").split("\t")
+            outbound = source != "192.168.57.20"
+            if outbound:
+                address, port = source, source_port
+            port = int(port)
+            group = port // 1000 * 1000
+            packet = bytes.fromhex(payload)
+            codec, expected_address = endpoints[group]
+            if len(packet) <= 12 or packet[0] != 0x80 or packet[1] & 0x7f != codec:
+                continue
+            if address != expected_address:
+                raise RuntimeError(f"RTP used unexpected endpoint {address}:{port}")
+            sequence, timestamp = struct.unpack_from("!HI", packet, 2)
+            stream = port, packet[8:12]
+            if outbound:
+                sent[group].add(stream)
+                continue
+            packets = flows[group].setdefault(stream, {})
+            if sequence in packets:
+                if timestamp != packets[sequence]:
+                    raise RuntimeError(f"RTP sequence reused with a changed timestamp: {address}:{port}")
+                duplicates[group] += 1
+                continue
+            packets[sequence] = timestamp
+            if chosen.setdefault(group, stream) == stream:
+                samples[group][sequence] = packet[12:]
+        if tshark.wait():
+            raise RuntimeError("could not read generator RTP capture")
+
+    def ordered(packets):
+        first = next(iter(packets))
+        return sorted(packets, key=lambda seq: ((seq - first + 32768) % 65536) - 32768)
+
+    for group_flows in flows.values():
+        for packets in group_flows.values():
+            order = ordered(packets)
+            for previous, current in zip(order, order[1:]):
+                step = (current - previous) % 65536
+                if (packets[current] - packets[previous]) % (1 << 32) != 160 * step:
+                    raise RuntimeError("RTP timestamps do not advance with the 20 ms sequence cadence")
+    audio = {group: b"".join(packets[seq] for seq in ordered(packets)) for group, packets in samples.items() if packets}
+    return flows, sent, duplicates, audio
+
+
+def check_tone(encoded, codec, frequency, tone_fraction):
+    format_args = ["-f", "g729"] if codec == 18 else ["-f", "alaw", "-ar", "8000", "-ac", "1"]
+    pcm = subprocess.run(["ffmpeg", "-v", "error", *format_args, "-i", "pipe:0",
+                          "-ac", "1", "-ar", "8000", "-f", "s16le", "pipe:1"],
+                         input=encoded, capture_output=True, check=True).stdout
+    samples = [value for (value,) in struct.iter_unpack("<h", pcm)]
+    windows = [samples[i:i + 1600] for i in range(0, len(samples) - 1599, 1600)]
+    matches = 0
+    for window in windows:
+        mean = sum(window) / len(window)
+        centered = [value - mean for value in window]
+        energy = sum(value ** 2 for value in centered)
+        matches += energy >= len(window) * 100 ** 2 and tone_fraction(centered, frequency, energy) >= .8
+    if len(windows) < 9 or matches < .9 * len(windows):
+        raise RuntimeError(f"insufficient audio tone {frequency} Hz: {matches}/{len(windows)}")
+    return {"matched": matches, "windows": len(windows), "frequency_hz": frequency}
+
+
+def main(expected):
+    tone_fraction = runpy.run_path(str(Path(__file__).with_name("sipp") / "check-pcma-tones.py"))["tone_fraction"]
+    flows, sent, duplicates, samples = capture_streams()
+    summary = {}
+    failures = []
+    for (scenario, leg), (port, codec, frequency, _) in CASES.items():
+        with Path(scenario, f"{leg}.csv").open() as stream:
+            row = list(csv.DictReader(stream, delimiter=";"))[-1]
+        stream_sizes = [len(packets) for packets in flows[port].values()]
+        result = {"completed": int(row["SuccessfulCall(C)"]), "failed": int(row["FailedCall(C)"]),
+                  "retransmissions": int(row["Retransmissions(C)"]), "rtp": sum(stream_sizes), "payload_type": codec,
+                  "rtp_flows": len(stream_sizes), "min_rtp_per_flow": min(stream_sizes, default=0),
+                  "rtp_sent_flows": len(sent[port]), "rtp_duplicates": duplicates[port]}
+        if (result["completed"] != expected or result["failed"] or len(stream_sizes) != expected
+                or len(sent[port]) != expected or result["min_rtp_per_flow"] < 95):
+            failures.append(f"mixed SIP/RTP failed for {scenario}/{leg}")
+        if port in samples:
+            try:
+                result["tone"] = check_tone(samples[port], codec, frequency, tone_fraction)
+            except RuntimeError as error:
+                failures.append(f"{scenario}/{leg}: {error}")
+        summary.setdefault(scenario, {})[leg] = result
+    with Path("mixed.pcap").open("rb") as capture:
+        summary["pcap_sha256"] = hashlib.file_digest(capture, "sha256").hexdigest()
+    summary["failures"] = failures
+    Path("summary.tmp").write_text(json.dumps(summary, indent=2) + "\n")
+    Path("summary.tmp").replace("summary.json")
+    print(json.dumps(summary))
+    return int(bool(failures))
+
+
+if __name__ == "__main__":
+    sys.exit(main(int(sys.argv[1])))
