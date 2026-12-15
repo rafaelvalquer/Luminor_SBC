@@ -318,10 +318,15 @@ def archive_cdr(journal, cursor_path, directory, rotation_id):
 
 def expire_routing(policy_path, owner):
     policy = json.loads(read_private(policy_path, 0, 4096))
-    if (not isinstance(policy, dict) or set(policy) != {"archive_root", "max_age_seconds"}
+    required = {"archive_root", "max_age_seconds"}
+    if (not isinstance(policy, dict) or not required <= policy.keys()
+            or policy.keys() - required - {"receipt_max_age_seconds"}
             or not isinstance(policy["archive_root"], str)
             or type(policy["max_age_seconds"]) is not int or policy["max_age_seconds"] <= 0):
         raise RuntimeError("invalid Routing Trace archive retention policy")
+    receipt_age = policy.get("receipt_max_age_seconds")
+    if "receipt_max_age_seconds" in policy and (type(receipt_age) is not int or receipt_age <= 0):
+        raise RuntimeError("invalid Routing Trace receipt retention age")
     archive_root = Path(policy["archive_root"])
     with locked_file(DEPLOY_LOCK, 0o600, create=True):
         config = settings(BASE / "observability-compiler.env")
@@ -333,9 +338,9 @@ def expire_routing(policy_path, owner):
         archive_identity = rotation.identity(canonical_directory(directory))
         if archive_identity[0] != archive_device:
             raise RuntimeError("archive directory is not on the declared archive mount")
-        expired = rotation.expire(journal, directory, policy["max_age_seconds"], rename,
-                                  journal_identity=journal_identity, archive_identity=archive_identity)
-        return {"expired": expired}
+        return rotation.sweep_retention(journal, directory, policy["max_age_seconds"], rename,
+                                        receipt_max_age_seconds=receipt_age, journal_identity=journal_identity,
+                                        archive_identity=archive_identity)
 
 
 def run(args):

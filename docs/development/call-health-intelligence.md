@@ -312,7 +312,7 @@ O lote `~/luminor-lab/packages/p7-routing-expiry-a4eb8d4/v3` executou `LUMINOR_L
 
 O spool manteve o cursor durante a expiração. Um novo failover 503 → 200 com BYE 200 depois da varredura levou o PostgreSQL a 56 CDRs, oito sessões e 16 tentativas conferidas. Os dois scrapes permaneceram em `up=1` em 11 amostras da janela. O contraste offline cobriu idade exata, UUID ativo protegido, corrupção de dados e tombstone inválido. O primeiro lote ajustou a asserção de diretório inicial para considerar `lost+found`. Na execução final, `e2fsck -fn` aprovou a imagem desmontada. Nenhum dispositivo loop permaneceu associado, o namespace foi removido, a fila foi liberada e o Alpha respondeu HTTP 200.
 
-Este ensaio comprova o comportamento da política em filesystem separado no laboratório. A agenda opt-in passou no systemd com dois volumes ext4 em QEMU. A retenção dos próprios recibos de expiração, um destino de produção dedicado e a prova sob carga continuam pendentes. [Agenda do Routing Trace](../installation/sip-ladder.md#expiração-agendada-do-arquivo-de-routing-trace)
+Este ensaio comprova o comportamento da política em filesystem separado no laboratório. A agenda opt-in passou no systemd com dois volumes ext4 em QEMU. A retenção opt-in dos recibos passou no systemd com volumes ext4 em QEMU. Um destino de produção dedicado e a prova sob carga continuam pendentes. [Prazo dos recibos](../installation/sip-ladder.md#prazo-dos-recibos-de-expiração-do-routing-trace) [Agenda do Routing Trace](../installation/sip-ladder.md#expiração-agendada-do-arquivo-de-routing-trace)
 
 | Evidência | SHA-256 |
 | --- | --- |

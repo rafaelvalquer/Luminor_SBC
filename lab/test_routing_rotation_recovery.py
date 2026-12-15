@@ -209,6 +209,106 @@ class RoutingRotationRecoveryTests(unittest.TestCase):
             self.assertTrue((archive / receipt).exists())
             self.assertFalse((archive / f"{rotation_id}.expired.json").exists())
 
+    def test_receipt_retention_waits_from_confirmed_removal_and_protects_other_receipts(self):
+        with tempfile.TemporaryDirectory() as temp:
+            journal = Path(temp, "events")
+            archive = Path(temp, "archive")
+            archive.mkdir(mode=0o700)
+            second = 1_000_000_000
+            fresh_payload, legacy, active, cdr, future, completed = (letter * 32 for letter in "abcdef")
+            data = b"record\n"
+
+            def receipt(rotation_id, *, expired=True, expires_at=None, suffix=".r1"):
+                facts = {"rotation": {"id": rotation_id}, "bytes": len(data), "archived_at_ns": 5 * second,
+                         "sha256": hashlib.sha256(data).hexdigest(), "payload_suffix": suffix}
+                if expires_at is not None:
+                    facts["expired_at_ns"] = expires_at
+                path = archive / f"{rotation_id}{'.expired' if expired else ''}.json"
+                path.write_text(json.dumps(facts))
+                path.chmod(0o600)
+                return path
+
+            new = receipt(fresh_payload, expired=False)
+            payload = archive / f"{fresh_payload}.r1"
+            payload.write_bytes(data)
+            payload.chmod(0o600)
+            legacy_receipt = receipt(legacy)
+            active_receipt = receipt(active, expires_at=6 * second)
+            cdr_receipt = receipt(cdr, expires_at=6 * second, suffix=".cdr")
+            future_receipt = receipt(future, expires_at=40 * second)
+            old_receipt = receipt(completed, expires_at=10 * second)
+            active_manifest = Path(temp, "events.rotation.json")
+            active_manifest.write_text(json.dumps({"id": active}))
+            active_manifest.chmod(0o600)
+
+            def sweep(now):
+                return recovery.sweep_retention(journal, archive, 10, rename,
+                                                receipt_max_age_seconds=10, now_ns=now)
+
+            self.assertEqual(recovery.expire(journal, archive, 10, rename, now_ns=14 * second), [])
+            self.assertNotIn("expired_at_ns", recovery.read_manifest(legacy_receipt))
+            self.assertEqual(sweep(20 * second), {"expired": [fresh_payload], "purged_receipts": [completed]})
+            self.assertFalse(new.exists())
+            self.assertFalse(payload.exists())
+            self.assertFalse(old_receipt.exists())
+            for path in (legacy_receipt, archive / f"{fresh_payload}.expired.json"):
+                self.assertEqual(recovery.read_manifest(path)["expired_at_ns"], 20 * second)
+            self.assertEqual(sweep(30 * second - 1), {"expired": [], "purged_receipts": []})
+            self.assertEqual(sweep(30 * second), {"expired": [], "purged_receipts": [fresh_payload, legacy]})
+            self.assertTrue(active_receipt.exists())
+            self.assertTrue(cdr_receipt.exists())
+            self.assertTrue(future_receipt.exists())
+            with self.assertRaises(FileNotFoundError):
+                recovery.archive(journal, Path(temp, "cursor"), archive, fresh_payload, rename)
+            self.assertFalse(payload.exists())
+
+    def test_receipt_retention_recovers_after_interrupted_stamp_and_unlink(self):
+        with tempfile.TemporaryDirectory() as temp:
+            journal = Path(temp, "events")
+            archive = Path(temp, "archive")
+            archive.mkdir(mode=0o700)
+            rotation_id = "a" * 32
+            second = 1_000_000_000
+            data = b"record\n"
+            payload = archive / f"{rotation_id}.r1"
+            payload.write_bytes(data)
+            payload.chmod(0o600)
+            tombstone = archive / f"{rotation_id}.expired.json"
+            tombstone.write_text(json.dumps({"rotation": {"id": rotation_id}, "bytes": len(data),
+                                             "archived_at_ns": second, "sha256": hashlib.sha256(data).hexdigest()}))
+            tombstone.chmod(0o600)
+
+            def sweep(now, cut="none"):
+                return recovery.sweep_retention(journal, archive, 10, rename,
+                                                receipt_max_age_seconds=10, now_ns=now, cut=cut)
+
+            def interrupt(phase, cut):
+                if phase == cut:
+                    raise RuntimeError("test interruption")
+
+            with patch.object(recovery, "cut_at", side_effect=interrupt):
+                with self.assertRaisesRegex(RuntimeError, "test interruption"):
+                    sweep(20 * second, "expiry-receipt-written")
+            self.assertNotIn("expired_at_ns", recovery.read_manifest(tombstone))
+            self.assertFalse(payload.exists())
+            self.assertEqual(sweep(30 * second), {"expired": [], "purged_receipts": []})
+            self.assertEqual(recovery.read_manifest(tombstone)["expired_at_ns"], 30 * second)
+            payload.write_bytes(data)
+            payload.chmod(0o600)
+            with self.assertRaisesRegex(RuntimeError, "invalid completed"):
+                sweep(40 * second)
+            self.assertTrue(payload.exists())
+            self.assertTrue(tombstone.exists())
+            payload.unlink()
+
+            with patch.object(recovery, "cut_at", side_effect=interrupt):
+                with self.assertRaisesRegex(RuntimeError, "test interruption"):
+                    sweep(40 * second, "expiry-receipt-unlink")
+            with patch.object(recovery, "sync_directory", wraps=recovery.sync_directory) as sync:
+                self.assertEqual(sweep(41 * second), {"expired": [], "purged_receipts": []})
+                sync.assert_called_once()
+            self.assertFalse(tombstone.exists())
+
     def test_expiry_resumes_from_tombstone_without_expiring_current_or_active_rotation(self):
         with tempfile.TemporaryDirectory() as temp:
             journal = Path(temp, "events")

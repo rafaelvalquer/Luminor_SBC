@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Prazo configurável dos recibos de expiração de Routing Trace
+
+A política do timer aceita um prazo opt-in para os recibos de expiração. A CLI só grava a data de conclusão depois de remover o payload e sincronizar o diretório. Recibos antigos sem payload começam a contar na primeira confirmação com a política ativa. Em QEMU Debian 13 com ext4, o timer descartou um recibo antigo, expirou dois arquivos sintéticos e registrou três conclusões, incluindo a do recibo legado. Arquivos protegidos, PIDs e rede conferiram. Políticas inválidas e um recibo inconsistente foram recusados. A ativação persistente na Lightsail e a capacidade QG7 permanecem pendentes. [Política e evidências](docs/installation/sip-ladder.md#prazo-dos-recibos-de-expiração-do-routing-trace)
+
 ## Expiração agendada dos arquivos de Routing Trace
 
 O pacote Debian inclui um timer opt-in para expirar arquivos r1 arquivados. A CLI valida a política, os mounts dedicados, dispositivo e inode, e mantém os diretórios abertos durante a varredura. Em QEMU Debian 13 offline com dois discos ext4, um disparo do timer expirou um arquivo sintético vencido e retomou uma expiração interrompida. O arquivo vigente, a rotação ativa, o recibo legado e o CDR ficaram íntegros. OpenSIPS, RTPengine, spool e PostgreSQL mantiveram os mesmos processos ativos. A retenção dos próprios recibos, a ativação com armazenamento persistente na Lightsail e QG7 permanecem pendentes. [Procedimento e evidências](docs/installation/sip-ladder.md#expiração-agendada-do-arquivo-de-routing-trace)
