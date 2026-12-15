@@ -126,6 +126,30 @@ class CDRCompilerTests(unittest.TestCase):
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIsNone(artifact)
 
+    def test_routing_admission_requires_an_explicit_journal_and_preserves_sip_replies(self):
+        profile = json.loads(PROFILE.read_text(encoding="utf-8"))
+        profile["trunks"][0]["max_sessions"] = 2
+        profile["global_max_caps"] = 3
+        profile["routes"][0] = {"inbound": "pbx", "route_group": "carriers", "number": "7000"}
+        profile["route_groups"] = {"carriers": {
+            "strategy": "priority", "currency": "BRL", "max_sessions": 1,
+            "members": [{"trunk": "operator_a", "priority": 1, "cost_micros_per_minute": 10}],
+        }}
+        common = [*OPTIONS, "--cdr-journal", "/var/lib/luminor/cdr.log", "--routing-trace"]
+        result, baseline = self.compile(common, profile)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn("luminor_routing_admission", baseline)
+        result, _ = self.compile([*common, "--routing-trace-admission"], profile)
+        self.assertNotEqual(result.returncode, 0)
+        result, candidate = self.compile([*common, "--routing-trace-journal", "/srv/trace/admission",
+                                         "--routing-trace-admission"], profile)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertRegex(candidate, r't_reply\(503, "Route Group Session Capacity Unavailable"\);\s+'
+                         r'route\(luminor_routing_admission, "session", "route_group", "quota_exhausted"\);')
+        self.assertRegex(candidate, r't_reply\(503, "Trunk Session Capacity Unavailable"\);\s+'
+                         r'route\(luminor_routing_admission, "session", "trunk", "reservation_denied"\);')
+        self.assertIn('route(luminor_routing_admission, "rate", "global", "check_denied");', candidate)
+
 
 if __name__ == "__main__":
     unittest.main()

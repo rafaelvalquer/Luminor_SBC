@@ -66,6 +66,7 @@ done
 install -Dm0644 "$root/engines/opensips/templates/p0.cfg" "$compiler/templates/p0.cfg"
 install -Dm0644 "$root/engines/opensips/templates/cdr-events.cfg" "$compiler/templates/cdr-events.cfg"
 install -Dm0644 "$root/engines/opensips/templates/routing-attempt.cfg" "$compiler/templates/routing-attempt.cfg"
+install -Dm0644 "$root/engines/opensips/templates/routing-admission.cfg" "$compiler/templates/routing-admission.cfg"
 install -Dm0644 "$root/lab/rtpengine_ng.py" "$stage/usr/lib/luminor/sbc/rtpengine_ng.py"
 install -Dm0644 "$root/installer/rtpengine-runtime.py" "$stage/usr/lib/luminor/sbc/rtpengine-runtime.py"
 install -Dm0644 "$root/installer/rtpengine_rc2.py" "$stage/usr/lib/luminor/sbc/rtpengine_rc2.py"

@@ -55,43 +55,99 @@ func routingSequence(attempt uint32) uint64 {
 	return (1 << 34) + uint64(attempt)
 }
 
+const routingAdmissionSequence = 1 << 35
+
+func parseRoutingLine(line []byte, node string) (Event, error) {
+	if strings.HasPrefix(string(line), "a1|") {
+		return parseRoutingAdmissionLine(line, node)
+	}
+	return parseRoutingAttemptLine(line, node)
+}
+
+func parseRoutingAdmissionLine(line []byte, node string) (Event, error) {
+	fields := strings.Split(string(line), "|")
+	if len(fields) != 13 || fields[0] != "a1" || fields[1] != node ||
+		!eviDigest(fields[2], 16) || !eviDigest(fields[3], 32) {
+		return Event{}, ErrInvalid
+	}
+	seconds, secErr := strconv.ParseInt(fields[4], 10, 64)
+	microseconds, usecErr := strconv.ParseUint(fields[5], 10, 20)
+	code, codeErr := strconv.ParseUint(fields[12], 10, 16)
+	if secErr != nil || usecErr != nil || codeErr != nil ||
+		seconds < 1 || seconds > 253402300799 || microseconds >= 1_000_000 {
+		return Event{}, ErrInvalid
+	}
+	admission := routingtrace.Admission{
+		ObservedUS: seconds*1_000_000 + int64(microseconds), Ingress: fields[6], Route: fields[7],
+		Group: fields[8], Policy: fields[9], Scope: fields[10], Cause: fields[11], SIPCode: uint16(code),
+	}
+	if admission.Group == "-" {
+		admission.Group = ""
+	}
+	if !admission.Valid() {
+		return Event{}, ErrInvalid
+	}
+	payload, err := json.Marshal(admission)
+	if err != nil {
+		return Event{}, err
+	}
+	return Event{
+		Identity: Identity{Node: node, Boot: fields[2], Call: fields[3], Sequence: routingAdmissionSequence},
+		Kind:     routingtrace.AdmissionKind, CDR: payload,
+	}, nil
+}
+
 // RoutingSink persists immutable facts independently from the commercial CDR rows.
 func RoutingSink(pool *pgxpool.Pool, schema string) Sink {
 	table := pgx.Identifier{schema, "call_routing_attempt"}.Sanitize()
+	admissions := pgx.Identifier{schema, "routing_admission"}.Sanitize()
 	return func(ctx context.Context, event Event) error {
+		key := event.Identity
+		if event.Kind == routingtrace.AdmissionKind {
+			var admission routingtrace.Admission
+			if event.Leg != "" || event.Attempt != 0 || key.Sequence != routingAdmissionSequence ||
+				json.Unmarshal(event.CDR, &admission) != nil || !admission.Valid() {
+				return ErrInvalid
+			}
+			return persistRoutingFact(ctx, pool,
+				"INSERT INTO "+admissions+" (node,boot,transaction_digest,observed_us,facts) VALUES ($1,$2,$3,$4,$5::jsonb) ON CONFLICT DO NOTHING",
+				"SELECT observed_us=$4 AND facts=$5::jsonb FROM "+admissions+" WHERE (node,boot,transaction_digest)=($1,$2,$3)",
+				key.Node, key.Boot, key.Call, admission.ObservedUS, event.CDR)
+		}
 		var attempt routingtrace.Attempt
 		if event.Kind != routingtrace.AttemptKind || event.Leg != eviEgressLeg ||
 			json.Unmarshal(event.CDR, &attempt) != nil || !attempt.Valid() ||
 			event.Attempt != attempt.Number || event.Identity.Sequence != routingSequence(attempt.Number) {
 			return ErrInvalid
 		}
-		tx, err := pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.ReadCommitted})
-		if err != nil {
-			return err
-		}
-		defer tx.Rollback(ctx)
-		if _, err := tx.Exec(ctx, "SET LOCAL synchronous_commit = on"); err != nil {
-			return err
-		}
-		key := event.Identity
-		tag, err := tx.Exec(ctx, "INSERT INTO "+table+
-			" (node,boot,logical_call,attempt,observed_us,facts) VALUES ($1,$2,$3,$4,$5,$6::jsonb) ON CONFLICT DO NOTHING",
+		return persistRoutingFact(ctx, pool,
+			"INSERT INTO "+table+" (node,boot,logical_call,attempt,observed_us,facts) VALUES ($1,$2,$3,$4,$5,$6::jsonb) ON CONFLICT DO NOTHING",
+			"SELECT observed_us=$5 AND facts=$6::jsonb FROM "+table+" WHERE (node,boot,logical_call,attempt)=($1,$2,$3,$4)",
 			key.Node, key.Boot, key.Call, int64(attempt.Number), attempt.ObservedUS, event.CDR)
-		if err != nil {
+	}
+}
+
+func persistRoutingFact(ctx context.Context, pool *pgxpool.Pool, insert, compare string, args ...any) error {
+	tx, err := pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.ReadCommitted})
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	if _, err := tx.Exec(ctx, "SET LOCAL synchronous_commit = on"); err != nil {
+		return err
+	}
+	tag, err := tx.Exec(ctx, insert, args...)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		var identical bool
+		if err := tx.QueryRow(ctx, compare, args...).Scan(&identical); err != nil {
 			return err
 		}
-		if tag.RowsAffected() == 0 {
-			var identical bool
-			err := tx.QueryRow(ctx, "SELECT observed_us=$5 AND facts=$6::jsonb FROM "+table+
-				" WHERE (node,boot,logical_call,attempt)=($1,$2,$3,$4)",
-				key.Node, key.Boot, key.Call, int64(attempt.Number), attempt.ObservedUS, event.CDR).Scan(&identical)
-			if err != nil {
-				return err
-			}
-			if !identical {
-				return ErrConflict
-			}
+		if !identical {
+			return ErrConflict
 		}
-		return tx.Commit(ctx)
 	}
+	return tx.Commit(ctx)
 }

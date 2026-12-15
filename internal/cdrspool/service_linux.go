@@ -198,7 +198,7 @@ func startRoutingReplay(ctx context.Context, config ServiceConfig, admissionDir 
 	go func() {
 		defer close(journalDone)
 		replayJournal(run, path, state, config.Node, config.EVI.PublisherUID, config.EVI.WriterGID,
-			cursor, spool, &metrics.journal, parseRoutingAttemptLine, "routing")
+			cursor, spool, &metrics.journal, parseRoutingLine, "routing")
 	}()
 	go func() {
 		defer close(sinkDone)

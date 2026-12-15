@@ -20,7 +20,8 @@ def issue_tokens():
     subprocess.run(["/usr/lib/postgresql/17/bin/psql", "-Xq", "-v", "ON_ERROR_STOP=1"], input=f"""
 INSERT INTO luminor.users (username,password_hash,role_name) VALUES
     ('fixture-intelligence-operator','$argon2id$fixture','operator'),
-    ('fixture-intelligence-viewer','$argon2id$fixture','viewer');
+    ('fixture-intelligence-viewer','$argon2id$fixture','viewer')
+ON CONFLICT (username) DO NOTHING;
 INSERT INTO luminor.sessions (token_hash,user_id,expires_at)
 SELECT decode('{digest(operator)}','hex'),id,now()+interval '5 minutes'
 FROM luminor.users WHERE username='fixture-intelligence-operator';

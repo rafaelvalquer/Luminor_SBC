@@ -156,6 +156,8 @@ func routes(client *http.Client, store auth.Store, shutdown context.Context, col
 	registerUsers(router.With(requirePermission(store, "users:manage")), store)
 	registerSIPTraces(router.With(requirePermission(store, "siptrace:read")), store.Pool)
 	registerCallIntelligence(router.With(requirePermission(store, "siptrace:read")), store.Pool)
+	router.With(requirePermission(store, "siptrace:read")).
+		Get("/api/v1/call-intelligence/routing-admissions", routingAdmissions(store.Pool))
 	router.With(requirePermission(store, "siptrace:read"), requirePermission(store, "system:read")).
 		Get("/api/v1/call-intelligence/calls/incidents", callIntelligenceIncidents(store.Pool, client))
 	registerTOTP(router.With(requirePermission(store, "")), store)

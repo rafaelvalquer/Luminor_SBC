@@ -2341,7 +2341,14 @@ def read_profile(profile, *, rc2_affinity=False):
             session_limits, group_limits, global_caps, direction_limits, routing_plan, number_normalization, header_rules)
 
 
-def render_session_reservation(quotas, indent):
+def admission_refusal(reason, policy, scope, cause, observe, indent):
+    lines = [f'{indent}t_reply(503, "{reason}");']
+    if observe:
+        lines.append(f'{indent}route(luminor_routing_admission, "{policy}", "{scope}", "{cause}");')
+    return lines + [f'{indent}exit;']
+
+
+def render_session_reservation(quotas, indent, observe=False):
     if len(quotas) > 4:
         vector = ",".join(f"{bucket}:{limit}" for bucket, limit, _ in quotas)
         reserve = f'b2b_reserve_session_vector("{vector}")'
@@ -2352,10 +2359,14 @@ def render_session_reservation(quotas, indent):
     if len(quotas) > 1:
         lines.append('    $var(session_reserve_result) = $retcode;')
     for index, (_, _, category) in enumerate(quotas[1:], start=2):
-        lines.extend([f'    if ($var(session_reserve_result) == -{index}) {{',
-                      f'        t_reply(503, "{category} Session Capacity Unavailable");',
-                      '        exit;', '    }'])
-    lines.extend([f'    t_reply(503, "{quotas[0][2]} Session Capacity Unavailable");', '    exit;', '}'])
+        lines.append(f'    if ($var(session_reserve_result) == -{index}) {{')
+        lines.extend(admission_refusal(f"{category} Session Capacity Unavailable", "session",
+                                      category.lower().replace(" ", "_"), "quota_exhausted", observe, "        "))
+        lines.append('    }')
+    category = quotas[0][2]
+    lines.extend(admission_refusal(f"{category} Session Capacity Unavailable", "session",
+                                  category.lower().replace(" ", "_"), "reservation_denied", observe, "    "))
+    lines.append('}')
     return [indent + line for line in lines]
 
 
@@ -2547,7 +2558,7 @@ modparam("tracer", "trace_id", "[luminor_ladder]uri=hep:luminor_ladder")
     return config + routes.replace("@SOCKET@", socket).replace("@NODE@", node).replace("@SEED@", generation)
 
 
-def enable_routing_attempts(config, node, journal, trace_journal):
+def enable_routing_attempts(config, node, journal, trace_journal, admission=False):
     retry = '            $b2b_logic.ctx(failover_anchor) = "1";\n'
     before, callback, after = config.partition("\nroute[luminor_failover_reply] {\n")
     if callback:
@@ -2560,13 +2571,18 @@ def enable_routing_attempts(config, node, journal, trace_journal):
         raise ValueError("routing trace requires the CDR journal and outgoing attempt hook")
     config = config.replace(startup, startup +
                             f'    subscribe_event("E_LUMINOR_ROUTING_ATTEMPT", "flatstore:{trace_journal}");\n', 1)
+    if admission:
+        config = config.replace(startup, startup +
+                                f'    subscribe_event("E_LUMINOR_ROUTING_ADMISSION", "flatstore:{trace_journal}");\n', 1)
+        config += TEMPLATE.with_name("routing-admission.cfg").read_text(encoding="utf-8").replace("@NODE@", node)
     config = config.replace(attempt, attempt.replace('        route(luminor_cdr_event);',
                             '        route(luminor_cdr_event);\n        route(luminor_routing_attempt);'), 1)
     template = TEMPLATE.with_name("routing-attempt.cfg").read_text(encoding="utf-8")
     return config + template.replace("@NODE@", node)
 
 
-def compile_profile(profile, config, *, rc2_affinity=False, engine_session_limits=None, routing_trace=False):
+def compile_profile(profile, config, *, rc2_affinity=False, engine_session_limits=None, routing_trace=False,
+                    routing_admission=False):
     if engine_session_limits is None:
         engine_session_limits = {}
     if engine_session_limits and not rc2_affinity:
@@ -2736,38 +2752,26 @@ event_route[E_RTPENGINE_NOTIFICATION] {
             '        exit;',
             '    }',
         ])
+    def add_rate_check(condition, reason, scope):
+        admission.append(f'    if ({condition}) {{')
+        admission.extend(admission_refusal(reason, "rate", scope, "check_denied", routing_admission, "        "))
+        admission.append('    }')
+
     for trunk, limit in sorted(caps.items()):
-        admission.extend([
-            f'    if ($var(ingress_trunk) == "{trunk}" && !rl_check("luminor_ingress_{trunk}", {limit}, "SBT")) {{',
-            '        t_reply(503, "Trunk Call Rate Exceeded");',
-            '        exit;',
-            '    }',
-        ])
+        add_rate_check(f'$var(ingress_trunk) == "{trunk}" && !rl_check("luminor_ingress_{trunk}", {limit}, "SBT")',
+                       "Trunk Call Rate Exceeded", "trunk")
     if route_group_caps:
-        admission.extend([
-            '    if ($var(route_group_max_caps) > 0 && !rl_check($var(route_group_pipe), $var(route_group_max_caps), "SBT")) {',
-            '        t_reply(503, "Route Group Call Rate Exceeded");',
-            '        exit;',
-            '    }',
-        ])
+        add_rate_check('$var(route_group_max_caps) > 0 && !rl_check($var(route_group_pipe), $var(route_group_max_caps), "SBT")',
+                       "Route Group Call Rate Exceeded", "route_group")
     for direction, limit in sorted(direction_caps.items()):
-        admission.extend([
-            f'    if ($var(admission_direction) == "{direction}" && !rl_check("luminor_direction_{direction}", {limit}, "SBT")) {{',
-            '        t_reply(503, "Direction Call Rate Exceeded");',
-            '        exit;',
-            '    }',
-        ])
+        add_rate_check(f'$var(admission_direction) == "{direction}" && !rl_check("luminor_direction_{direction}", {limit}, "SBT")',
+                       "Direction Call Rate Exceeded", "direction")
     if global_caps:
-        admission.extend([
-            f'    if (!rl_check("luminor_global_ingress", {global_caps}, "SBT")) {{',
-            '        t_reply(503, "Global Call Rate Exceeded");',
-            '        exit;',
-            '    }',
-        ])
+        add_rate_check(f'!rl_check("luminor_global_ingress", {global_caps}, "SBT")', "Global Call Rate Exceeded", "global")
     for quotas, policy in policies.items():
         qualifier = 'if' if policy == 1 else 'else if'
         admission.append(f'    {qualifier} ($var(session_policy) == {policy}) {{')
-        admission.extend(render_session_reservation(quotas, '        '))
+        admission.extend(render_session_reservation(quotas, '        ', routing_admission))
         admission.append('    }')
     if global_caps or limited_conditions:
         admission.append(f'    if ({match_admission}t_was_cancelled()) {{')
@@ -3080,6 +3084,8 @@ def main():
     parser.add_argument("--cdr-journal", help="append replayable CDR records to this private local file")
     parser.add_argument("--routing-trace", action="store_true", help="append bounded outgoing attempt facts to the adjacent routing journal")
     parser.add_argument("--routing-trace-journal", help="optional separate absolute journal path for --routing-trace")
+    parser.add_argument("--routing-trace-admission", action="store_true",
+                        help="also record local admission refusals in an explicitly configured routing journal")
     parser.add_argument("--cdr-node", help="stable node identifier for the local CDR receiver")
     parser.add_argument("--cdr-generation", help="128-bit hexadecimal seed for the per-start CDR generation")
     parser.add_argument("--sip-ladder-trunk", action="append", default=[],
@@ -3098,6 +3104,8 @@ def main():
     if args.cdr_journal is not None and not all(cdr):
         parser.error("--cdr-journal requires the CDR socket, node and generation")
     trace_journal = args.routing_trace_journal
+    if args.routing_trace_admission and not (args.routing_trace and trace_journal):
+        parser.error("--routing-trace-admission requires --routing-trace and an explicit --routing-trace-journal")
     if trace_journal is not None and not args.routing_trace:
         parser.error("--routing-trace-journal requires --routing-trace")
     if args.routing_trace:
@@ -3147,7 +3155,8 @@ def main():
         )
         rc2_affinity = args.rc2_affinity or rc2_draft
         config = compile_profile(profile, TEMPLATE.read_text(encoding="utf-8"), rc2_affinity=rc2_affinity,
-                                 engine_session_limits=engine_session_limits, routing_trace=args.routing_trace)
+                                 engine_session_limits=engine_session_limits, routing_trace=args.routing_trace,
+                                 routing_admission=args.routing_trace_admission)
         if rc2_draft:
             config = RC2_DRAFT_REQUIREMENT + "\n" + config
             check_v2_artifact_size(profile, config)
@@ -3203,7 +3212,8 @@ def main():
                     raise ValueError("SIP Ladder requires a configured inbound trunk")
             config = enable_cdr_events(config, *cdr, journal=args.cdr_journal, ladder_trunks=args.sip_ladder_trunk)
             if args.routing_trace:
-                config = enable_routing_attempts(config, args.cdr_node, args.cdr_journal, trace_journal)
+                config = enable_routing_attempts(config, args.cdr_node, args.cdr_journal, trace_journal,
+                                                 args.routing_trace_admission)
             check_v2_artifact_size(profile, config)
         with args.out.open("x", encoding="utf-8", newline="\n") as output:
             output.write(config)

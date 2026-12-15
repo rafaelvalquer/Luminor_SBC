@@ -22,7 +22,9 @@ evi_mode=${LUMINOR_LAB_CDR_EVI:-0}
 scenario=${LUMINOR_LAB_CDR_SCENARIO:-}
 routing_trace=${LUMINOR_LAB_ROUTING_TRACE:-0}
 routing_ops=${LUMINOR_LAB_ROUTING_OPERATIONS:-0}
+routing_admission=${LUMINOR_LAB_ROUTING_ADMISSION:-0}
 [[ $routing_ops == 0 || ( $routing_ops == 1 && $routing_trace == 1 ) ]]
+[[ $routing_admission == 0 || ( $routing_admission == 1 && $routing_trace == 1 && $routing_ops == 0 ) ]]
 [[ $evi_mode == 0 || $evi_mode == 1 ]]
 [[ $scenario != journal-rollback || $evi_mode == 1 ]]
 [[ $routing_trace == 0 || ( $routing_trace == 1 && $evi_mode == 1 && $scenario == call-intelligence ) ]]
@@ -174,6 +176,8 @@ if [[ $evi_mode == 1 ]]; then
         in_ns "$pg/psql" -Xq -v ON_ERROR_STOP=1 <<'SQL'
 GRANT SELECT, INSERT ON luminor.call_routing_attempt TO cdr_lab_writer;
 GRANT SELECT ON luminor.call_routing_attempt TO cdr_lab_api;
+GRANT SELECT, INSERT ON luminor.routing_admission TO cdr_lab_writer;
+GRANT SELECT ON luminor.routing_admission TO cdr_lab_api;
 SQL
     fi
     sed -i -e 's/\r$//' -e "/^RuntimeDirectory=/s|$| $spool-evi|" \

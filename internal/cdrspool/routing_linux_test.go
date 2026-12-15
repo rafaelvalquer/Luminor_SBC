@@ -72,3 +72,31 @@ func TestRoutingJournalUsesBoundedIndependentIdentity(t *testing.T) {
 		}
 	}
 }
+
+func TestRoutingAdmissionKeepsTMIdentitySeparateFromEgress(t *testing.T) {
+	line := "a1|fixture-node|" + strings.Repeat("b", 32) + "|" + strings.Repeat("a", 64) +
+		"|1800000000|42|pbx|legacy-1|operators|session|route_group|quota_exhausted|503"
+	event, err := parseRoutingLine([]byte(line), "fixture-node")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var facts routingtrace.Admission
+	if err := json.Unmarshal(event.CDR, &facts); err != nil || event.Kind != routingtrace.AdmissionKind ||
+		event.Attempt != 0 || event.Leg != "" || event.Identity.Sequence == routingSequence(1) ||
+		event.Identity.Call != strings.Repeat("a", 64) || facts.Cause != "quota_exhausted" {
+		t.Fatalf("unexpected admission: %+v %+v (%v)", event, facts, err)
+	}
+	for _, raw := range []string{
+		strings.Replace(line, "|operators|", "|-|", 1),
+		strings.Replace(line, "|session|", "|rate|", 1),
+		strings.Replace(line, "|503", "|200", 1),
+		strings.Replace(line, "|42|", "|1000000|", 1),
+	} {
+		if _, err := parseRoutingLine([]byte(raw), "fixture-node"); !errors.Is(err, ErrInvalid) {
+			t.Fatal("accepted an invalid admission row")
+		}
+	}
+	if _, err := parseJournalLine([]byte(line), "fixture-node"); err == nil {
+		t.Fatal("commercial journal accepted an admission row")
+	}
+}

@@ -15,6 +15,30 @@ repo=$(cd "$(dirname "$0")/.." && pwd)
 pg=/usr/lib/postgresql/17/bin
 engine=$(command -v rtpengine)
 generation=$(openssl rand -hex 16)
+
+replay_routing_journal() {
+    local saved_cursor=$1
+    systemctl stop "$spool_unit"
+    mv -- "$routing_state/.evi-journal-cursor" "$saved_cursor"
+    systemctl start "$spool_unit"
+    for _ in {1..80}; do
+        if python3 - "$routing_state/.evi-journal-cursor" "$routing_journal" <<'PY'
+import json
+from pathlib import Path
+import sys
+cursor, journal = map(Path, sys.argv[1:])
+info = journal.stat()
+position = json.loads(cursor.read_text())
+assert (position["Device"], position["Inode"], position["Offset"]) == (info.st_dev, info.st_ino, info.st_size)
+assert not any(cursor.parent.glob("*.cdr"))
+PY
+        then break; fi 2>"$out/routing-replay.retry"
+        sleep .25
+    done
+    [[ ! -s $out/routing-replay.retry ]]
+    cmp "$saved_cursor" "$routing_state/.evi-journal-cursor"
+}
+
 scenario=${LUMINOR_LAB_CDR_SCENARIO:-success}
 if [[ $scenario == call-intelligence ]]; then scenario=failover; fi
 case $scenario in
@@ -227,24 +251,45 @@ if [[ ${LUMINOR_LAB_CDR_SCENARIO:-} == call-intelligence ]]; then
         [[ $spool_unit =~ ^cdr-lab-[A-Za-z0-9]{8}-spool\.service$ ]]
         routing_state=/var/lib/${spool_unit%.service}-routing
         [[ $(systemctl show "$spool_unit" --property=NetworkNamespacePath --value) == /run/netns/cdr-lab-* ]]
-        systemctl stop "$spool_unit"
-        mv -- "$routing_state/.evi-journal-cursor" "$out/routing-cursor-before-replay.json"
-        systemctl start "$spool_unit"
-        for _ in {1..80}; do
-            if python3 - "$routing_state/.evi-journal-cursor" "$routing_journal" <<'PY'
+        replay_routing_journal "$out/routing-cursor-before-replay.json"
+        [[ $("$pg/psql" -XAtq -c 'SELECT count(*) FROM luminor.call_routing_attempt') == 2 ]]
+        printf '%s\n' 'PASS: reset routing cursor replayed the original bytes without adding another attempt'
+        if [[ ${LUMINOR_LAB_ROUTING_ADMISSION:-0} == 1 ]]; then
+            admission_modules=$(realpath -e -- "${LUMINOR_LAB_ADMISSION_MODULE_DIR:?expected verified OpenSIPS CAC modules}")
+            for name in tm b2b_logic b2b_entities rtp_relay rtpengine; do
+                [[ -f $admission_modules/$name.so ]]
+                [[ -L $modules/$name.so ]]
+                rm -- "$modules/$name.so"
+                install -m0644 -- "$admission_modules/$name.so" "$modules/$name.so"
+            done
+            sha256sum "$modules/"{tm,b2b_logic,b2b_entities,rtp_relay,rtpengine}.so > "$out/admission-modules.sha256"
+            python3 - "$work/trunks.json" "$work/trunks-admission.json" <<'PY'
 import json
 from pathlib import Path
 import sys
-cursor, journal = map(Path, sys.argv[1:])
-assert cursor.is_file() and json.loads(cursor.read_text())["Offset"] == journal.stat().st_size
-assert not any(cursor.parent.glob("*.cdr"))
+source, destination = map(Path, sys.argv[1:])
+profile = json.loads(source.read_text())
+profile["trunks"][0]["max_sessions"] = 2
+profile["route_groups"]["operators"]["max_sessions"] = 1
+destination.write_text(json.dumps(profile))
 PY
-            then break; fi 2>"$out/routing-replay.retry"
-            sleep .25
-        done
-        [[ ! -s $out/routing-replay.retry ]]
-        [[ $("$pg/psql" -XAtq -c 'SELECT count(*) FROM luminor.call_routing_attempt') == 2 ]]
-        cmp "$out/routing-cursor-before-replay.json" "$routing_state/.evi-journal-cursor"
-        printf '%s\n' 'PASS: reset routing cursor replayed the original bytes without adding another attempt'
+            python3 -B "$repo/engines/opensips/compile-trunks.py" "$work/trunks-admission.json" \
+                --out "$work/opensips-admission.cfg" --cdr-socket "$socket" --cdr-node fixture-node \
+                --cdr-generation "$generation" --cdr-journal "$journal" --routing-trace \
+                --routing-trace-journal "$routing_journal" --routing-trace-admission
+            sed -i "1i mpath=\"$modules/\"" "$work/opensips-admission.cfg"
+            chmod 0644 "$work/opensips-admission.cfg"
+            bash "$repo/lab/verify-opensips-cdr-source.sh" "$work/opensips-admission.cfg" "$group" \
+                "$out/admission" "$engine" routing-admission
+            python3 -B "$repo/lab/check-routing-admission-api.py" "$out/admission" \
+                "/var/lib/${spool_unit%.service}" "$journal" "$routing_state" "$routing_journal"
+            mv -- "$out/admission/admissions.json" "$out/admission-before-replay.json"
+            replay_routing_journal "$out/routing-admission-cursor-before-replay.json"
+            python3 -B "$repo/lab/check-routing-admission-api.py" "$out/admission" \
+                "/var/lib/${spool_unit%.service}" "$journal" "$routing_state" "$routing_journal"
+            cmp "$out/admission-before-replay.json" "$out/admission/admissions.json"
+            printf '%s\n' 'PASS: mixed a1/r1 journal replay kept the same admission feed'
+            sha256sum "$out/admission/"{call.pcap,admissions.json} "$routing_journal"
+        fi
     fi
 fi
