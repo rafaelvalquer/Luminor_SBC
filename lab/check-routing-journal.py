@@ -4,6 +4,7 @@ from http.client import HTTPConnection
 import json
 import os
 from pathlib import Path
+import pwd
 import re
 import subprocess
 import sys
@@ -106,6 +107,39 @@ def check_rotation(process, unit, journal):
     return {"retained_with_sealed_bytes": retained, "retained_after_archive_bytes": remaining}
 
 
+def check_live_rotation(process, work, out, unit, journal, cdr, group, engine):
+    mi = work / "live-rotation-mi"
+    mi.mkdir(mode=0o700)
+    os.chown(mi, pwd.getpwnam("opensips").pw_uid, journal.stat().st_gid)
+    config = work / "opensips-live-rotation.cfg"
+    original = (work / "opensips-evi.cfg").read_text()
+    loader = 'loadmodule "tm.so"'
+    assert original.count(loader) == 1 and original.count("udp_workers=2") == 1
+    # Pin the trace to a worker that already opened the predecessor. Another
+    # worker could open the successor on its first event, before the MI call.
+    original = original.replace("udp_workers=2", "udp_workers=1", 1)
+    config.write_text(original.replace(loader, loader + '\nloadmodule "mi_datagram.so"\n'
+                                      f'modparam("mi_datagram", "socket_name", "{mi}/server.sock")\n'
+                                      'modparam("mi_datagram", "unix_socket_mode", 0600)', 1))
+    config.chmod(0o644)
+    invocation = subprocess.check_output(["systemctl", "show", "-p", "InvocationID", "--value", unit],
+                                         text=True, timeout=5).strip()
+    assert invocation
+    verifier = Path(__file__).with_name("verify-opensips-cdr-source.sh")
+    output = out / "live-rotation"
+    subprocess.run(["timeout", "--kill-after=5s", "130s", "bash", str(verifier), str(config), group,
+                    str(output), engine, "routing-live-rotation", unit, str(journal), str(cdr), str(mi / "server.sock")],
+                   check=True)
+    report = json.loads((output / "rotation.json").read_text())
+    report["scrapes_during_rotation"] = assert_continuous_scrapes(process, report["exchange_started_at"])
+    sample(process, PREFIX + "pending_bytes", lambda n: n == 0)
+    sample(process, PREFIX + "replay_up", lambda n: n == 1)
+    sample(process, PREFIX + "retained_bytes", lambda n: n == report["predecessor_bytes"] + report["successor_bytes"])
+    assert invocation == subprocess.check_output(["systemctl", "show", "-p", "InvocationID", "--value", unit],
+                                                 text=True, timeout=5).strip()
+    return report
+
+
 def main(binaries, work, out, unit, journal, cdr, group, engine):
     assert re.fullmatch(r"cdr-lab-[A-Za-z0-9]{8}-spool\.service", unit)
     assert journal == work / "routing-journal/events" and cdr == work / "evi-journal/events"
@@ -155,9 +189,14 @@ def main(binaries, work, out, unit, journal, cdr, group, engine):
         sample(process, PREFIX + "replay_up", lambda n: n == 1)
         sample(process, PREFIX + "pending_bytes", lambda n: n == 0)
         wait_for_counts((14, 2, 4))
-        result = check_rotation(process, unit, journal)
-        wait_for_counts((14, 2, 4))
-        assert cdr.read_bytes() == commercial_during_fault
+        if os.environ.get("LUMINOR_LAB_ROUTING_OPERATIONS") == "live":
+            result = check_live_rotation(process, work, out, unit, journal, cdr, group, engine)
+            wait_for_counts((35, 5, 10))
+            assert cdr.read_bytes().startswith(commercial_during_fault)
+        else:
+            result = check_rotation(process, unit, journal)
+            wait_for_counts((14, 2, 4))
+            assert cdr.read_bytes() == commercial_during_fault
     result.update(blocked_passes=blocked - start, scrape_samples_during_journal_failure=scrape_samples,
                   commercial_journal_bytes_before=len(initial_cdr),
                   commercial_journal_bytes_after=len(commercial_during_fault),

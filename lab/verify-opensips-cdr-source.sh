@@ -2,7 +2,8 @@
 # Exercise a rendered OpenSIPS profile in the isolated CDR suite network.
 set -euo pipefail
 umask 077
-[[ ( $# == 4 || $# == 5 || ( $# == 7 && $5 == routing-availability-v2 ) ) && $EUID == 0 ]]
+[[ ( $# == 4 || $# == 5 || ( $# == 7 && $5 == routing-availability-v2 ) ||
+    ( $# == 9 && $5 == routing-live-rotation ) ) && $EUID == 0 ]]
 [[ $(stat -Lc %i /proc/self/ns/net) != "$(stat -Lc %i /proc/1/ns/net)" &&
    $(ip -o link show | wc -l) == 1 &&
    -z $(ip -4 route show default) && -z $(ip -6 route show default) ]]
@@ -53,6 +54,20 @@ for _ in {1..40}; do
 done
 ss -Hlun 'sport = :5060' | grep -Fq '192.168.56.20:5060'
 case $scenario in
+    routing-live-rotation)
+        tcpdump --immediate-mode -ni lo -U -w "$out/call.pcap" 'udp port 5060' >"$out/tcpdump.log" 2>&1 &
+        capture=$!
+        for _ in {1..40}; do
+            if grep -q 'listening on' "$out/tcpdump.log"; then break; fi
+            kill -0 "$capture"
+            sleep .05
+        done
+        grep -q 'listening on' "$out/tcpdump.log"
+        python3 -B "$repo/lab/check-routing-live-rotation.py" "$out" "$sip" "$6" "$7" "$8" "$9"
+        kill -INT "$capture"
+        wait "$capture"
+        capture=
+        ;;
     routing-availability-v2)
         tcpdump --immediate-mode -ni lo -U -w "$out/call.pcap" 'udp port 5060' >"$out/tcpdump.log" 2>&1 &
         capture=$!

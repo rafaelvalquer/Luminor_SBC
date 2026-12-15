@@ -243,7 +243,28 @@ O lote `~/luminor-lab/packages/p7-routing-ops-23607c9/cdr-intake-v1` também ori
 | `verified/routing-journal-scrape.json` | `a01d301f6f2cbf461af444d304cd3e8bce969c011cfd534f11e83522fceb7641` |
 | `verified/calls-during-routing-fault/call.pcap` | `35da78462311791b1aa426a7a5e96982fb9a3c62d60b7951863f72e7aa0f24df` |
 
-Revisão independente, `go vet ./...`, `go test -race ./...`, sete regressões Python e as provas na Lightsail sustentam QG1, QG2, QG3, QG5, QG6, QG8, QG9 e QG10 neste recorte. QG4 fica fora da alteração em Go, no compilador de configuração e no roteiro de teste. QG7 para coleta contínua, a retenção em volume persistente e a rotação com escritor ativo seguem pendentes.
+Revisão independente, `go vet ./...`, `go test -race ./...`, sete regressões Python e as provas na Lightsail sustentam QG1, QG2, QG3, QG5, QG6, QG8, QG9 e QG10 neste recorte. QG4 fica fora da alteração em Go, no compilador de configuração e no roteiro de teste. QG7 para coleta contínua e a retenção em volume persistente seguem pendentes.
+
+##### Rotação com OpenSIPS ativo
+
+O importador trata `<journal>.pending` como uma troca em andamento. Abre o ativo antes de verificar o marcador e pausa a importação desse journal, inclusive com cursor ausente. O journal comercial e a entrega dos eventos já enfileirados seguem seus ciclos. Durante a troca, as métricas do Trace incluem espaço ativo e em transição, com `replay_up=0`. O importador volta a ler pelo predecessor imutável quando ele passa a `.sealed`. Depois de alcançar o sucessor, o segmento selado contribui para bytes retidos e os bytes pendentes passam a refletir apenas o ativo. Os testes Go verificaram cursor existente, cursor ausente, ordem de leitura e a métrica depois da troca.
+
+A prova usa `LUMINOR_LAB_ROUTING_OPERATIONS=live` na suíte CDR isolada. Cria o arquivo `.pending` com os mesmos UID, GID e modo do journal, sincroniza os dados e o diretório e troca os nomes atomicamente no mesmo filesystem. O comando `evi_flat_rotate` passa por um socket Unix MI privado. A resposta confirma o pedido. O ensaio só publica `.sealed` depois de verificar os PIDs do OpenSIPS e a ausência de descritores no inode anterior. Se houver falha na reabertura, os dois arquivos precisam permanecer preservados até confirmar a retirada dos escritores. O ensaio usa um worker UDP para reproduzir a escrita tardia no mesmo processo. Recuperação após interrupção abrupta, retenção em volume persistente e rotação sob carga com vários workers ainda exigem validação antes de um procedimento persistente. [OpenSIPS 3.6 event_flatstore](https://docs.opensips.org/manual/3-6/modules/event_flatstore/)
+
+Na Lightsail, o lote `~/luminor-lab/packages/p7-routing-active-6bc30cd/v3` gerou uma chamada antes da troca, outra entre a troca e o MI e uma terceira após o selamento. As três passaram pelo failover 503 → 200 e BYE 200. A chamada intermediária acrescentou dois registros ao predecessor. Após o MI, todos os descritores do inode anterior foram liberados sem trocar os PIDs observados. O spool manteve a mesma invocação, importou o selado e chegou ao offset 388 no novo inode, sem bytes pendentes. Os oito registros do selado e os dois do sucessor conferiram com as identidades, destinos e códigos de retry no PostgreSQL. O banco terminou com 35 CDRs, cinco sessões e dez tentativas. Durante a pausa do Trace, o replay comercial permaneceu saudável. A série do Prometheus mostrou quatro scrapes CDR e cinco do Trace com `up=1` durante a janela observada. Ao final, houve zero sessões RTP, snapshots iguais, namespace removido, fila liberada e Alpha HTTP 200.
+
+Na primeira execução, um worker que ainda não tinha aberto o journal passou a escrever no sucessor antes do MI. A fixture seguinte fixou a chamada no worker que já mantinha o descritor anterior. A segunda execução confirmou a escrita tardia e identificou que o MI usa um socket distinto para responder. O cliente final aceitou a resposta por datagrama Unix e verificou UID e PID do remetente.
+
+O controle `coordinated-control` repetiu o procedimento anterior com o mesmo spool novo. O relatório de scrapes e retenção reproduziu o SHA-256 `a01d301f6f2cbf461af444d304cd3e8bce969c011cfd534f11e83522fceb7641` do lote coordenado. O importador passou `go vet` e os testes com detector de corrida em Docker offline.
+
+| Evidência | SHA-256 |
+| --- | --- |
+| `source.tar` | `90b0c7bf8b56b917f573ab057c6dd5c73ede81b46befccdf48b732c61a1ac690` |
+| `bundle.tar` | `f4ae3da071805600a1839f329dbb926de90d981b08103ec347abe36d6608ba1e` |
+| `verified/routing-journal-scrape.json` | `53f1a74e13740c8abec3cdb58c8f14f596f4dd8303007258913307333a4b4636` |
+| `verified/live-rotation/events.sealed` | `613045908e7a580e0e0691160365e7bec5ea9b71e35db6dd3a8bd6272cf13616` |
+| `verified/live-rotation/events.active` | `47ef28071b06abd300d195a4f4927e83a6424ada9e202f654910a2c0ef46ad78` |
+| `verified/live-rotation/call.pcap` | `eacf60e6170ff70f974d9666bb99ef4b4c36fc5390deb055352c0dde55ba3dc6` |
 
 #### Recusas de admissão antes do B2BUA
 

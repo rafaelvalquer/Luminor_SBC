@@ -19,7 +19,7 @@ trace_unmatched=${LUMINOR_LAB_ROUTING_UNMATCHED:-0}
 trace_unmatched_digest=${LUMINOR_LAB_ROUTING_UNMATCHED_DIGEST:-0}
 trace_availability=${LUMINOR_LAB_ROUTING_AVAILABILITY:-0}
 browser=${LUMINOR_LAB_ADMISSION_BROWSER:-0}
-[[ $routing_ops == 0 || ( $routing_ops == 1 && $routing_trace == 1 ) ]]
+[[ $routing_ops == 0 || ( ( $routing_ops == 1 || $routing_ops == live ) && $routing_trace == 1 ) ]]
 [[ $routing_admission == 0 || ( $routing_admission == 1 && $routing_trace == 1 && $routing_ops == 0 ) ]]
 [[ $browser == 0 || ( $browser == 1 && $routing_admission == 1 && -n ${SUDO_USER:-} && $SUDO_USER != root ) ]]
 [[ $trace_rollback == 0 || ( $trace_rollback == 1 && $routing_admission == 1 && $browser == 0 ) ]]
@@ -207,7 +207,7 @@ if [[ $evi_mode == 1 ]]; then
     install -m0640 -o "$evi_uid" -g "$evi_gid" /dev/null "$evi_journal"
     if [[ $routing_trace == 1 ]]; then
         routing_journal=$evi_journal.routing
-        if [[ $routing_ops == 1 ]]; then
+        if [[ $routing_ops != 0 ]]; then
             install -d -m0750 "$work/routing-journal"
             journal_mount=$work/routing-journal
             mount -t tmpfs -o "size=4m,nr_inodes=128,nodev,nosuid,noexec,mode=0750,uid=$evi_uid,gid=$evi_gid" \
@@ -326,7 +326,7 @@ if [[ $evi_mode == 1 ]]; then
         read -r -t 90 browser_result
         [[ $browser_result == PASS ]]
     fi
-    if [[ $routing_ops == 1 ]]; then
+    if [[ $routing_ops != 0 ]]; then
         PYTHONPATH="$repo/lab" in_ns python3 -B "$repo/lab/check-routing-journal.py" "$prometheus_bin" "$work" "$out" \
             "$spool.service" "$routing_journal" "$evi_journal" "$evi_group" "$(command -v rtpengine)"
         sha256sum "$out/routing-journal-scrape.json"

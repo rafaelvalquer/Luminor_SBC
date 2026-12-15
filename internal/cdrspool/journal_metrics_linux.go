@@ -63,24 +63,35 @@ func journalUsage(path string, uid, gid uint32, cursor journalCursor) (pending, 
 	if activeErr != nil && !errors.Is(activeErr, os.ErrNotExist) {
 		return 0, 0, activeErr
 	}
-	sealed, sealedSize, sealedErr := openSize(path + ".sealed")
-	if sealedErr != nil && !errors.Is(sealedErr, os.ErrNotExist) &&
-		!(activeErr == nil && errors.Is(sealedErr, syscall.ENAMETOOLONG)) {
-		return 0, 0, sealedErr
+	predecessor, predecessorSize, predecessorErr := openSize(path + journalPendingSuffix)
+	rotationPending := predecessorErr == nil
+	if !rotationPending {
+		if !errors.Is(predecessorErr, os.ErrNotExist) && !(activeErr == nil && errors.Is(predecessorErr, syscall.ENAMETOOLONG)) {
+			return 0, 0, predecessorErr
+		}
+		predecessor, predecessorSize, predecessorErr = openSize(path + ".sealed")
 	}
-	if activeErr != nil && sealedErr != nil {
+	if predecessorErr != nil && !errors.Is(predecessorErr, os.ErrNotExist) &&
+		!(activeErr == nil && errors.Is(predecessorErr, syscall.ENAMETOOLONG)) {
+		return 0, 0, predecessorErr
+	}
+	if (activeErr != nil && predecessorErr != nil) || (activeErr == nil && predecessor.matches(active)) {
 		return 0, 0, ErrInvalid
 	}
 
-	retained = activeSize + sealedSize
+	if rotationPending {
+		err = ErrInvalid
+	}
+	retained = activeSize + predecessorSize
 	pending = retained
 	switch {
 	case cursor.Inode == 0:
-		return pending, retained, nil
+		return pending, retained, err
 	case cursor.matches(active) && uint64(cursor.Offset) <= activeSize:
-		return activeSize - uint64(cursor.Offset), retained, nil
-	case cursor.matches(sealed) && uint64(cursor.Offset) <= sealedSize:
-		return pending - uint64(cursor.Offset), retained, nil
+		pending = activeSize - uint64(cursor.Offset)
+		return pending, retained, err
+	case cursor.matches(predecessor) && uint64(cursor.Offset) <= predecessorSize:
+		return pending - uint64(cursor.Offset), retained, err
 	default:
 		return 0, 0, ErrInvalid
 	}
@@ -112,7 +123,7 @@ func (metrics *journalMetrics) renderJournal(output *strings.Builder, now time.T
 		{"filesystem_available_inodes", "Free inodes reported for the journal filesystem.", storage.inodes},
 		{"filesystem_total_inodes", "Total inodes on the journal filesystem, or zero when not reported.", storage.totalInodes},
 		{"pending_bytes", "Logical bytes in the journal awaiting a durable spool checkpoint.", pending},
-		{"retained_bytes", "Logical bytes in the active and sealed journal files.", retained},
+		{"retained_bytes", "Logical bytes in the active and predecessor journal files.", retained},
 		{"replay_up", "Whether the latest journal replay pass completed and its byte measurements are fresh.", up},
 		{"last_checkpoint_timestamp_seconds", "Unix time of the latest durable journal checkpoint in this process.", uint64(metrics.checkpoint)},
 	} {

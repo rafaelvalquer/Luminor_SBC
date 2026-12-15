@@ -86,6 +86,56 @@ func TestSpoolRestartIgnoresJournalMetadata(t *testing.T) {
 	}
 }
 
+func TestPendingRotationBlocksRestartUntilPredecessorIsSealed(t *testing.T) {
+	path := rotationFixture(t)
+	state := t.TempDir()
+	uid, gid := uint32(os.Geteuid()), uint32(os.Getegid())
+	first := rotationRecord("started", 1, 0)
+	second := rotationRecord("answered", 2, 200)
+	writeRotationJournal(t, path, first)
+	var cursor journalCursor
+	if err := importJournal(context.Background(), path, state, "fixture-node", uid, gid, &cursor, func(Event) error { return nil }); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(path, path+journalPendingSuffix); err != nil {
+		t.Fatal(err)
+	}
+	writeRotationJournal(t, path, second)
+	for _, checkpoint := range []journalCursor{cursor, {}} {
+		current := checkpoint
+		if err := importJournal(context.Background(), path, state, "fixture-node", uid, gid, &current, func(Event) error {
+			t.Fatal("read from an unsealed rotation")
+			return nil
+		}); !errors.Is(err, ErrInvalid) || current != checkpoint {
+			t.Fatalf("rotation advanced cursor: %+v, err = %v", current, err)
+		}
+	}
+	if pending, retained, err := journalUsage(path, uid, gid, cursor); !errors.Is(err, ErrInvalid) ||
+		pending != uint64(len(second)) || retained != uint64(len(first+second)) {
+		t.Fatalf("rotation usage: pending %d, retained %d, err = %v", pending, retained, err)
+	}
+	if err := os.Rename(path+journalPendingSuffix, path+".sealed"); err != nil {
+		t.Fatal(err)
+	}
+	var seen []uint64
+	cursor = journalCursor{} // Recover without any previously accepted checkpoint.
+	for range 2 {
+		if err := importJournal(context.Background(), path, state, "fixture-node", uid, gid, &cursor, func(event Event) error {
+			seen = append(seen, event.Identity.Sequence)
+			return nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if !slices.Equal(seen, []uint64{1, 2}) {
+		t.Fatalf("unexpected handoff order: %v", seen)
+	}
+	if pending, retained, err := journalUsage(path, uid, gid, cursor); err != nil || pending != 0 ||
+		retained != uint64(len(first+second)) {
+		t.Fatalf("sealed predecessor counted as pending: pending %d, retained %d, err = %v", pending, retained, err)
+	}
+}
+
 func TestJournalRotationResumesSealedThenActive(t *testing.T) {
 	path := rotationFixture(t)
 	state := t.TempDir()

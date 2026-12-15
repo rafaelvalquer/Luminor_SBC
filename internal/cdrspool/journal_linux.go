@@ -139,6 +139,8 @@ func validateJournalDirectory(path string, uid, gid uint32) error {
 
 type journalDecoder func([]byte, string) (Event, error)
 
+const journalPendingSuffix = ".pending"
+
 func importJournal(ctx context.Context, path, state, node string, uid, gid uint32, cursor *journalCursor, put func(Event) error) error {
 	return importDecodedJournal(ctx, path, state, node, uid, gid, cursor, put, parseJournalLine)
 }
@@ -153,13 +155,21 @@ func importDecodedJournal(ctx context.Context, path, state, node string, uid, gi
 	}
 	if active != nil {
 		defer active.Close()
+	}
+	// The rotation marker must exist before the writer switches names. Check
+	// after opening the active file so a fresh spool cannot skip its predecessor.
+	if _, err := os.Lstat(path + journalPendingSuffix); err == nil {
+		return ErrInvalid
+	} else if !errors.Is(err, os.ErrNotExist) && !(active != nil && errors.Is(err, syscall.ENAMETOOLONG)) {
+		return err
+	}
+	if active != nil {
 		if cursor.matches(successor) {
 			return readJournal(ctx, active, state, node, cursor, successor, put, nil, decode)
 		}
 	}
 
-	// The writer must be stopped before renaming the old inode. A sealed
-	// segment is immutable and always comes before the new active file.
+	// A sealed segment is immutable, including after a live writer handoff.
 	sealed, predecessor, err := openJournal(path+".sealed", uid, gid)
 	absent := errors.Is(err, os.ErrNotExist) || (active != nil && errors.Is(err, syscall.ENAMETOOLONG))
 	if absent && cursor.Inode == 0 {
@@ -175,6 +185,11 @@ func importDecodedJournal(ctx context.Context, path, state, node string, uid, gi
 		return err
 	}
 	defer sealed.Close()
+	if active != nil && predecessor.matches(successor) {
+		// The active file was opened before the name switch and the sealed
+		// file after publication. Retry with a consistent pair.
+		return ErrInvalid
+	}
 	if cursor.Inode != 0 && !cursor.matches(predecessor) {
 		return ErrInvalid
 	}
