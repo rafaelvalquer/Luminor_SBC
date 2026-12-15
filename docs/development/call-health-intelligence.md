@@ -1165,6 +1165,23 @@ A revisão independente inspecionou as duas capturas e motivou conferir os selet
 | lq.json | 48f9ebfd12a3996abb4921c2a2226fdb842ceff00f17d5004b58bb5c6c8a126f |
 | Binário RTPengine extraído | bcd7265c3d20767532f5dcdd825e6ce827fcb1c63a1d9f3922de7c817e7d3a9e |
 
+#### Qualidade RTCP em failover SIP concorrente
+
+Com `LUMINOR_MEDIA_TEST_RTCP_QUALITY=1`, a fixture concorrente usa SR/RR sintéticos distintos por ponta e o modo LQ. As duas ofertas primárias estão em andamento antes dos 503. As duas alternativas atendem e recebem PCMA nos dois sentidos. A segunda chamada continua enviando oito pacotes RTP e um par SR/RR por ponta depois do delete da primeira. O verificador correlaciona o INVITE com o CDR e Routing Trace, delimita as operações NG de cada sessão e confere se from_tag termina no chamador e to_tag no destino atendido. Os SSRCs de entrada e saída identificam, respectivamente, a ponta que reportou e a fonte medida neste cenário com um fluxo por perna. O RTT por perna foi comparado com SR, LSR e DLSR da captura, com tolerância de 5 ms. Os controles negativos rejeitaram a inversão das tags e a troca das amostras entre chamadas.
+
+No Debian 13 offline, a rodada padrão e a rodada com relatórios completos passaram. Na segunda, as quatro pontas reportaram respectivamente jitter de 20/25/30/35 ms e perda de 6/9/12/15%. Os valores foram fornecidos pelos relatórios de teste. O PCAP verificou encaminhamento sem perdas. Os deletes dos dois 503 não retornaram qualidade. Cada delete 200 preservou o mesmo conjunto de medições do query anterior, com uma amostra por ponta na primeira chamada e duas na segunda. Os quatro m1 existentes conferiram com as respostas capturadas sob ASan e UBSan. A revisão independente conferiu as capturas e motivou o negativo de inversão das pernas. Passaram 104 testes Python. A primeira montagem local exigiu copiar os módulos para um diretório Linux legível pelo usuário OpenSIPS.
+
+Na Lightsail, a repetição sob a fila exclusiva confirmou 14 marcos, quatro tentativas de rota, quatro m1, duas chamadas finalizadas e nenhuma sessão NG residual. As interfaces, rotas, listeners e o firewall conferiram antes e depois, o namespace foi removido e o Alpha respondeu HTTP 200. A primeira execução concluiu as chamadas, mas o leitor sem privilégios não pôde abrir o arquivo de evidência da identidade do namespace. A repetição verificou esse arquivo com leitura privilegiada. A bancada cobre a fronteira NG. A próxima etapa integra qualidade versionada ao journal, à projeção e à consulta por tentativa. Múltiplos SSRCs por perna e o custo sustentado ficam abertos.
+
+| Evidência | SHA-256 |
+| --- | --- |
+| Local `.worktrees/p7-rtcp-sip-20261215-final/quality/call.pcap` | f498cce07a38fe8b110d144ba9de13da1d8d9e12c76e910754b4f84bc8ff24f9 |
+| Local `quality/correlation.json` | 6f1c546a1b6f3aded61c86ea26723d3b7749ebc202e7e69e9f2310b289b4ac3c |
+| Local `native/wire-controls.log` | 37ebbbed7fea6309ebfc21d8d9e637589740cf0614250c9ddb052d4304e07e1c |
+| Lightsail `~/luminor-lab/p7-rtcp-sip.ylvdOKor/quality/call.pcap` | de6c5992c1956c85bfef2051bf9ec193c77f54ae3dee10b900b2fe708f484046 |
+| Lightsail `quality/correlation.json` | 3ed0bf6de1b91a23bf62b433de3c4acb06f8a17a9f839429db125333fc51b26e |
+| Lightsail `quality/media.m1` | 588619a0db6130c428ae31ed99357e0ee5ecb61ba1334599b7a1ba37dcd0dcad |
+
 ### Persistência de mídia por tentativa
 
 A migração 00016 registra um fato imutável por nó, geração, chamada lógica e tentativa de egresso. O tipo media.finalized descreve os contadores recebidos no relay para RTP e RTCP nas pernas de entrada e saída. Um fluxo ausente fica omitido. Valores presentes podem ser zero. A observação inclui horário em microssegundos, digest SHA-256 do identificador NG e branch quando disponível. O esquema não depende da chegada anterior do CDR ou do Routing Trace. A consulta exige a existência da chamada comercial.

@@ -7,6 +7,7 @@ import json
 from pathlib import Path
 import runpy
 import select
+import struct
 import time
 
 from rtpengine_ng import request
@@ -42,10 +43,44 @@ def profile(path):
     }))
 
 
+class QualityCall(SIP["Call"]):
+    """Emit SR/RR pairs with distinct loss and jitter per reporter."""
+
+    def sample_rtcp(self, name):
+        ssrcs = [self.ssrc_base + side for side in range(2)]
+        # Distinct SR timestamps on both legs and in successive samples.
+        ntp = [self.sequence * 2 + side + 1 for side in range(2)]
+        last_seq = self.sequence - 1
+        sent = sum(self.received[phase][0] for phase in self.received)
+        self.forward_rtcp(name, [
+            struct.pack("!BBH6I", 0x80, 200, 6, ssrc, 0xE0080000, stamp << 16,
+                        last_seq * 160, sent, sent * 160)
+            for ssrc, stamp in zip(ssrcs, ntp, strict=True)
+        ])
+        time.sleep(.045)
+        # Synthetic reports exercise the NG observation independently of the loss-free RTP.
+        lane = (self.ssrc_base >> 8) & 1
+        self.forward_rtcp(name, [
+            struct.pack("!BBH7I", 0x81, 201, 7, ssrc, ssrcs[1 - side],
+                        ((16 + 16 * lane + 8 * side) << 24) | (side + 1),
+                        last_seq, 160 + 80 * lane + 40 * side, ntp[1 - side], 1311)
+            for side, ssrc in enumerate(ssrcs)
+        ])
+
+    def forward_rtcp(self, name, packets):
+        for leg, packet in zip(self.legs, packets, strict=True):
+            leg.rtcp.sendto(packet, (SIP["SBC"][0], leg.relay_port + 1))
+        for side, leg in enumerate(self.legs):
+            packet, source = leg.rtcp.recvfrom(2048)
+            assert source == (SIP["SBC"][0], leg.relay_port + 1), (name, source)
+            assert packet == packets[1 - side], (name, packet.hex())
+
+
 class Lane:
-    def __init__(self, stack, addresses, ssrc_base):
+    def __init__(self, stack, addresses, ssrc_base, quality=False):
         caller, primary, alternate = addresses
-        self.call = SIP["Call"](stack, (caller, primary), ssrc_base=ssrc_base)
+        call = QualityCall if quality else SIP["Call"]
+        self.call = call(stack, (caller, primary), ssrc_base=ssrc_base)
         self.caller, self.primary = self.call.legs
         self.alternate = SIP["Leg"](stack, 1, (caller, alternate))
 
@@ -109,10 +144,10 @@ class Lane:
         }
 
 
-def drive():
+def drive(quality=False):
     with ExitStack() as stack:
-        first = Lane(stack, LANES[0], 0x12340000)
-        second = Lane(stack, LANES[1], 0x12340001 + 0x100)
+        first = Lane(stack, LANES[0], 0x12340000, quality)
+        second = Lane(stack, LANES[1], 0x12340001 + 0x100, quality)
         first.offer()
         second.offer()
         active = {first.ng_id, second.ng_id}
@@ -126,6 +161,9 @@ def drive():
         second.sample("both-active", active=active, quiet=first.call.legs + [first.primary])
         request("query", first.ng_id)
         first.finish(surviving={second.ng_id})
+        if quality:
+            # The relay admits one quality sample per reporting SSRC per second.
+            time.sleep(1.05)
         second.sample("surviving", active={second.ng_id}, quiet=first.call.legs + [first.primary])
         request("query", second.ng_id)
         second.finish(surviving=set())
@@ -135,8 +173,9 @@ def drive():
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--profile", type=Path)
+    parser.add_argument("--rtcp-quality", action="store_true")
     args = parser.parse_args()
     if args.profile is None:
-        drive()
+        drive(args.rtcp_quality)
     else:
         profile(args.profile)

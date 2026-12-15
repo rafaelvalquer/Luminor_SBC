@@ -13,7 +13,7 @@ sip_bin=$(realpath -e -- "${LUMINOR_LAB_OPENSIPS_BIN:-$(command -v opensips)}")
 
 repo=$(cd "$(dirname "$0")/.." && pwd)
 proof=$(realpath -e -- "${1:-/proof}")
-for artifact in call.pcap journal routing opensips.log rtpengine.log tcpdump.log wire.log profile.json; do
+for artifact in call.pcap journal routing opensips.log rtpengine.log tcpdump.log wire.log profile.json correlation.json; do
     [[ ! -e "$proof/$artifact" && ! -L "$proof/$artifact" ]]
 done
 candidate=
@@ -67,6 +67,14 @@ if [[ $abandoned_startup == 1 ]]; then
 else
     unset LUMINOR_MEDIA_FIXTURE_STARTUP_MARKER
 fi
+quality=${LUMINOR_MEDIA_TEST_RTCP_QUALITY:-0}
+quality_probe=()
+quality_daemon=()
+if [[ $quality == 1 ]]; then
+    [[ $shutdown == 0 && $abandoned == 0 && ${LUMINOR_MEDIA_TEST_ROTATION:-0} == 0 ]]
+    quality_probe=(--rtcp-quality)
+    quality_daemon=(--mos=lq)
+fi
 if [[ $abandoned_timeout == 1 ]]; then [[ $abandoned == 1 ]]; fi
 if [[ $abandoned_timeout != 1 ]]; then unset LUMINOR_MEDIA_TEST_ABANDONED_TIMEOUT; fi
 rotation=${LUMINOR_MEDIA_TEST_ROTATION:-0}
@@ -107,7 +115,7 @@ as_opensips=(setpriv --reuid=opensips --regid=opensips --clear-groups)
 "${as_opensips[@]}" "$sip_bin" -C -f "$root/sip.cfg"
 
 rtpengine --config-file=none --foreground --log-stderr --table=-1 --interface=192.168.56.20 \
-    --listen-ng=127.0.0.1:2223 --port-min=20000 --port-max=20199 --delete-delay=0 >"$proof/rtpengine.log" 2>&1 &
+    --listen-ng=127.0.0.1:2223 --port-min=20000 --port-max=20199 --delete-delay=0 "${quality_daemon[@]}" >"$proof/rtpengine.log" 2>&1 &
 media=$!
 python3 "$repo/lab/rtpengine_ng.py" --wait 8 ping >/dev/null
 
@@ -236,7 +244,7 @@ PY
     [[ $(awk '/^PPid:/ {print $2}' "/proc/$writer/status") == "$sip" ]]
     kill -STOP "$writer"
 fi
-python3 "$repo/lab/check-p7-media-concurrent-fixture.py" | tee "$proof/wire.log"
+python3 "$repo/lab/check-p7-media-concurrent-fixture.py" "${quality_probe[@]}" | tee "$proof/wire.log"
 if [[ $shutdown == 1 ]]; then
     "${as_opensips[@]}" env PYTHONPATH="$repo/lab" python3 - "$root" >"$proof/shutdown-metrics.json" <<'PY'
 import json
@@ -285,6 +293,10 @@ save_round() {
 
 [[ $(wc -l <"$root/journal") == 14 ]]
 save_round "$proof"
+if [[ $quality == 1 ]]; then
+    python3 "$repo/lab/check-p7-media-call-correlation.py" "$proof/call.pcap" "$proof/journal" "$proof/attempts.r1" \
+        --concurrent --rtcp-quality >"$proof/correlation.json"
+fi
 if [[ $rotation == 1 ]]; then
     rotation_probe=()
     if [[ $prometheus == 1 ]]; then

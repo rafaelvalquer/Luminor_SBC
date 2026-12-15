@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Qualidade RTCP em failover SIP concorrente
+
+Debian offline e Lightsail confirmaram duas chamadas simultâneas com failover 503 → 200. Os deletes reais da segunda tentativa preservaram quatro medições RTCP distintas e a orientação de cada perna. As tentativas 503 ficaram sem qualidade e a última consulta NG voltou vazia. O m1 existente conferiu com os contadores da captura em ASan e UBSan. Na AWS, interfaces, rotas, firewall e listeners conferiram, o namespace foi removido e o Alpha respondeu HTTP 200. A persistência das métricas de qualidade por tentativa continua pendente. [Provas e hashes](docs/development/call-health-intelligence.md#qualidade-rtcp-em-failover-sip-concorrente)
+
 ## Qualidade RTCP por SSRC no RTPengine
 
 A prova P7 com RTPengine 12.5.1.31 confirmou que o delete no formato observado no OpenSIPS devolve qualidade RTCP e vínculo com os SSRCs de cada perna. Em dois modos e dez sessões isoladas, a captura conferiu a perda reportada, o jitter, o RTT derivado dos relatórios e o encerramento sem resíduos. O delete com from-tag produziu resposta sem os dados de qualidade. A emissão e a persistência por tentativa no Call Intelligence permanecem pendentes, assim como a prova com failover SIP e múltiplos SSRCs. [Prova, semântica e hashes](docs/development/call-health-intelligence.md#qualidade-rtcp-na-resposta-final-ng)
