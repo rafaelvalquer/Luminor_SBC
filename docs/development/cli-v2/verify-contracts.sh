@@ -31,11 +31,14 @@ cleanup() {
 }
 trap cleanup EXIT
 chmod 0711 "$work"
+install -m 0755 "$ctl" "$work/luminorctl-peer-fixture"
 install -d -m 0700 -o postgres -g postgres "$work/db"
 runuser -u postgres -- initdb -D "$work/db" --auth-host=trust --auth-local=peer >/dev/null
-runuser -u postgres -- pg_ctl -D "$work/db" -o "-h 127.0.0.1 -k $work/db" -l "$work/db/postgres.log" -w start >/dev/null
+install -d -m 2775 -o postgres -g postgres /var/run/postgresql
+runuser -u postgres -- pg_ctl -D "$work/db" -o "-h 127.0.0.1 -k /var/run/postgresql" -l "$work/db/postgres.log" -w start >/dev/null
 export PGHOST=127.0.0.1 PGUSER=postgres PGDATABASE=luminor_cli
 createdb "$PGDATABASE"
+psql -Xq -v ON_ERROR_STOP=1 -c 'CREATE ROLE root LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE'
 for migration in "$repo"/database/migrations/*.sql; do
     if grep -q '^-- +goose NO TRANSACTION' "$migration"; then
         awk '/^-- \+goose Down/ {exit} {print}' "$migration" | psql -Xq -v ON_ERROR_STOP=1 -f -
@@ -157,6 +160,30 @@ def execute_deployment(expected):
     run = subprocess.run([binaries / "luminor-config-deploy"], env=environment, text=True, capture_output=True, timeout=40)
     assert run.returncode == expected, (run.returncode, run.stderr)
     return run.stderr
+
+def doctor_postgres(database=None, user=None):
+    args = [ctl, "--json", "doctor"]
+    if database is not None:
+        args += ["--postgres-database", database]
+    if user is not None:
+        args = ["runuser", "-u", user, "--", str(work / "luminorctl-peer-fixture"), *args[1:]]
+    run = subprocess.run(args, text=True, capture_output=True, timeout=10,
+                         env=dict(os.environ, PGHOST="192.0.2.1", PGUSER="ambient-marker"))
+    assert run.returncode in (0, 1), (run.returncode, run.stderr)
+    checks = {item["id"]: item for item in json.loads(run.stdout)["checks"]}
+    assert "ambient-marker" not in run.stdout + run.stderr
+    if database is not None:
+        assert database not in run.stdout + run.stderr
+    return checks
+
+assert "postgresql-query" not in doctor_postgres()
+assert doctor_postgres("luminor_cli")["postgresql-query"]["result"] == "PASS"
+assert doctor_postgres("absent_cli_db")["postgresql-query"]["result"] == "FAIL"
+assert doctor_postgres("host=192.0.2.1")["postgresql-query"]["result"] == "UNKNOWN"
+unauthorized = doctor_postgres("luminor_cli", user="nobody")
+assert unauthorized["postgresql-ready"]["result"] == "PASS"
+assert unauthorized["postgresql-query"]["result"] == "FAIL"
+print("PASS 10.2: consulta PostgreSQL local via peer, com prontidão preservada sem autorização", flush=True)
 
 def doctor_integrity(token_path=None):
     args = [ctl, "--json", "doctor"]

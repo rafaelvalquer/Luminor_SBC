@@ -368,8 +368,13 @@ func collectDoctor(ctx context.Context) doctorReport {
 	return report
 }
 
-func showDoctor(ctx context.Context, out io.Writer, asJSON bool, tokenFile, mediaConfig string) error {
+func showDoctor(ctx context.Context, out io.Writer, asJSON bool, tokenFile, mediaConfig, postgresDatabase string) error {
 	report := collectDoctor(ctx)
+	if postgresDatabase != "" {
+		report.check(ctx, "postgresql-query", "PostgreSQL", "funcional", "Conferir o cliente psql, o socket PostgreSQL e o acesso da identidade local ao banco.", func(ctx context.Context) (string, any, string) {
+			return probePostgreSQL(ctx, postgresDatabase)
+		})
+	}
 	if mediaConfig != "" {
 		report.check(ctx, "media-advertisement-config", "RTPengine", "rede", "Comparar os endereços declarados com network check --media-config e validar o SDP na ponta remota.", func(context.Context) (string, any, string) {
 			declaration, err := readMediaDeclarations(mediaConfig)
@@ -423,11 +428,12 @@ func renderObservedHealth(out io.Writer, snapshot *system.HealthSnapshot, units 
 }
 
 func doctorCommand(ctx context.Context, args []string, out, errOut io.Writer, asJSON bool) int {
-	return command(ctx, "doctor", "[--token-file ARQUIVO] [--media-config ARQUIVO] (diagnóstico somente leitura)", args, out, errOut, asJSON, func(flags *flag.FlagSet) action {
+	return command(ctx, "doctor", "[--token-file ARQUIVO] [--media-config ARQUIVO] [--postgres-database BANCO] (diagnóstico somente leitura)", args, out, errOut, asJSON, func(flags *flag.FlagSet) action {
 		tokenFile := flags.String("token-file", "", "arquivo de sessão com permissão config:read")
 		mediaConfig := flags.String("media-config", "", "arquivo RTPengine com endereços de mídia a conferir")
+		postgresDatabase := flags.String("postgres-database", "", "banco PostgreSQL a consultar com a identidade local")
 		return func(ctx context.Context, out io.Writer, asJSON bool) error {
-			return showDoctor(ctx, out, asJSON, *tokenFile, *mediaConfig)
+			return showDoctor(ctx, out, asJSON, *tokenFile, *mediaConfig, *postgresDatabase)
 		}
 	})
 }

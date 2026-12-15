@@ -36,3 +36,5 @@ A [prova RC.2 por instância](TEST_MATRIX.md#contadores-por-instância-rc2) conf
 O [cotejo da rede com a revisão OpenSIPS](TEST_MATRIX.md#cotejo-de-sockets-e-contadores-de-rede) confirmou os dois sockets esperados após rollback e detectou uma revisão divergente sem alterar a operação ativa. O Doctor conferiu rotas e contadores IPv4/IPv6 do namespace. A validação visual nos clientes Windows nativos e a bancada dedicada seguem pendentes.
 
 A [prova de endereço anunciado e NAT](TEST_MATRIX.md#endereço-de-mídia-anunciado-e-nat) confirmou a declaração do arquivo RTPengine, o SDP e tráfego traduzido em ambas as pernas. A verificação usa `--media-config` em network check ou Doctor e conserva a distinção entre endereço declarado e tradução efetiva. Ainda depende de confirmação própria a configuração de NAT de cada ambiente de instalação.
+
+A [prova de conectividade PostgreSQL](TEST_MATRIX.md#consulta-postgresql-no-doctor) confirmou a consulta SQL somente leitura com a identidade local pelo socket Unix. O Doctor distinguiu aceitação de conexões de autorização para a consulta. A verificação usa `--postgres-database` e foi reproduzida no PostgreSQL 17 da VM.
