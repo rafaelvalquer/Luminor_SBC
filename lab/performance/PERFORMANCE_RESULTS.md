@@ -114,3 +114,18 @@ A correlação offline por porta, SSRC, sequência e timestamp RTP encontrou qua
 Média de 0,03381 núcleo no cgroup em Userspace e 0,00650 em Kernel, delta relativo de -80,8%. A CPU de execução do guest inteiro foi 2,93% em Userspace e 1,77% em Kernel. São medidas de escopos distintos. O cgroup inclui capturador e amostrador, que consulta a tabela somente no Kernel. O guest inclui softirq e serviços concorrentes. A carga fixa exploratória sustenta somente a comparação das janelas observadas.
 
 As duas sequências preservaram os logs e PCAPs nos diretórios privados da bancada. [Dados JSON, proveniência e hashes](evidence/encaminhamento-pcma.json) · [Métricas por rodada em CSV](evidence/encaminhamento-pcma.csv)
+
+## Bridge AUTO nas duas VPSs
+
+O executor reutilizou a política AUTO do candidato com os binários verificados dos dois runtimes. Cada rodada sustentou 10 chamadas a 2 CAPS por 30 s. Os PCAPs coincidiram nas sequências RTP dos dois lados e confirmaram 22.500 quadros PCMA por perna ao longo da chamada completa. As duas rodadas terminaram com zero sessões NG e a comparação do estado do host passou.
+
+| SBC | Rodada | Caminho efetivo | Evidência na janela SIP |
+| --- | --- | --- | --- |
+| Lightsail | `a573805205d9` | Kernel | 20 portas PCMA na tabela 42, 28.100 pacotes e cadência mínima de 50,01 pacotes/s por porta |
+| Hostinger | `28cce97b5ff0` | Userspace por fallback | Controle do módulo ausente, tabela -1 no processo e 29.040 datagramas UDP recebidos e 29.040 enviados no namespace do SBC |
+
+A primeira tentativa na Hostinger encontrou ausência de `nft`. A comparação passou a usar `iptables-save` e `ip6tables-save`, já presentes nesse host. A tentativa `e546a654bcfa` comprovou o plano de mídia, mas encerrou com o listener UDP 51820 da própria rodada ainda transitório no snapshot. A comparação foi repetida depois de o executor passar a aguardar por até dois segundos a liberação do socket. Localmente, o pacote do executor passou a seguir pela entrada SSH para evitar o limite de tamanho da linha de comando do Windows. A verificação de SHA-256 continua aplicada antes da extração.
+
+A Lightsail repetiu a prova na rodada `eed5b39812bb`. O contador confirmou 28.070 pacotes PCMA e a verificação do estado final incluiu o socket UDP 51820 também na Hostinger como gerador.
+
+Os registros brutos estão em `/var/tmp/luminor-routed-<id>` nos dois hosts. [Dados JSON e hashes](evidence/auto-pcma.json) · [Tabela CSV](evidence/auto-pcma.csv)

@@ -16,6 +16,9 @@ import tarfile
 import threading
 import time
 
+from hold_kernel import MIN_PCMA_PACKETS_PER_S
+
+
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 HOSTS = {"hostinger": "luminor-hostinger-vps", "lightsail": "luminor-sbc-lab"}
@@ -48,10 +51,10 @@ def command(role, job, runtime, hold=None, host=None, forwarding="userspace"):
     host = host or ("hostinger" if role == "sbc" else "lightsail")
     if host == "lightsail" and role == "sbc" and runtime is None:
         raise ValueError("a Lightsail requer seu próprio runtime validado")
-    if forwarding not in {"userspace", "kernel"} or (
-        forwarding == "kernel" and (role != "sbc" or host != "lightsail" or hold is None or runtime is None)
-    ):
-        raise ValueError("kernel exige carga sustentada curta e runtime validado na Lightsail")
+    if forwarding not in {"userspace", "kernel", "auto"} or (
+        forwarding != "userspace" and (role != "sbc" or hold is None or runtime is None)
+    ) or (forwarding == "kernel" and host != "lightsail"):
+        raise ValueError("AUTO e Kernel exigem rodada curta e runtime pareado do SBC. Kernel exige Lightsail.")
     files = {
         "routed_node.sh": HERE / "routed_node.sh",
         "lab/performance/verify_routed_pcma.py": HERE / "verify_routed_pcma.py",
@@ -68,8 +71,11 @@ def command(role, job, runtime, hold=None, host=None, forwarding="userspace"):
     if hold is not None:
         for name in ("hold_rtp.py", "hold_sip.py", "hold_sampler.py", "hold_metrics.py"):
             files[f"lab/performance/{name}"] = HERE / name
-        if forwarding == "kernel":
+        if forwarding in {"kernel", "auto"} and host == "lightsail":
             files["lab/performance/hold_kernel.py"] = HERE / "hold_kernel.py"
+        if forwarding == "auto":
+            files["lab/performance/routed_auto.py"] = HERE / "routed_auto.py"
+            files["installer/rtpengine-runtime.py"] = ROOT / "installer/rtpengine-runtime.py"
         if role == "generator":
             files["routed_hold.sh"] = HERE / "routed_hold.sh"
     archive = io.BytesIO()
@@ -96,14 +102,26 @@ def command(role, job, runtime, hold=None, host=None, forwarding="userspace"):
               f"-p TasksMax=96 -p MemoryMax=275M -p LimitFSIZE={fsize} -p UMask=0077 "
               f"-p WorkingDirectory={root} /usr/bin/flock -n -E 75 {lock} "
               f"/bin/bash {root}/routed_node.sh {role} {job} {mode} {host} {forwarding}")
-    shell = (f"set -eu; umask 077; mkdir -m 700 {root}; cd {root}; "
-             f"printf %s {content} | base64 -d > suite.tar.gz; "
+    shell = (f'set -eu; umask 077; IFS= read -r -t 45 payload; mkdir -m 700 {root}; cd {root}; '
+             'printf %s "$payload" | tr -d "\\r" | base64 -d > suite.tar.gz; unset payload; '
              f"printf '%s  suite.tar.gz\\n' {digest} | sha256sum -c - >&2; "
              f"tar --no-same-owner -xzf suite.tar.gz; exec {launch}")
-    return [*SSH, HOSTS[host], "bash -c " + shlex.quote(shell)]
+    return [*SSH, HOSTS[host], "bash -c " + shlex.quote(shell)], content
 
 
-def hold_issues(summary, forwarding="userspace"):
+def auto_userspace_carries_rtp(metrics, calls):
+    if metrics is None:
+        return False
+    elapsed = metrics["cobertura"]["intervalo_monotonico_s"]
+    udp = metrics["rede"]["udp_delta"]
+    if elapsed <= 0 or udp is None:
+        return False
+    # Cada diálogo produz duas pernas de 50 pacotes/s em cada sentido.
+    minimum = 2 * calls * MIN_PCMA_PACKETS_PER_S * elapsed
+    return all(udp.get(counter, 0) >= minimum for counter in ("InDatagrams", "OutDatagrams"))
+
+
+def hold_issues(summary, forwarding="userspace", sbc_host="hostinger"):
     generator, sbc = summary["hold"], summary["sbc"]
     issues = []
     if summary["sessions_after"]:
@@ -122,7 +140,16 @@ def hold_issues(summary, forwarding="userspace"):
             events = party["metrics"]["cgroup"]["memoria"]["delta_eventos"] or {}
             if any(events.get(event, 0) for event in ("oom", "oom_kill", "oom_group_kill")):
                 issues.append(f"evento OOM no {side}")
-    if forwarding == "kernel":
+    if forwarding == "auto":
+        auto = sbc.get("auto_path") or {}
+        expected = ("kernel", 42, "requesting kernel table 42") if sbc_host == "lightsail" else (
+            "userspace", -1, "kernel module unavailable"
+        )
+        if (auto.get("effective"), auto.get("table"), auto.get("decision")) != expected:
+            issues.append("caminho efetivo AUTO divergente da condição esperada")
+        if sbc_host == "hostinger" and not auto_userspace_carries_rtp(sbc["metrics"], generator["calls"]):
+            issues.append("AUTO sem evidência do tráfego PCMA nos sockets UDP do SBC")
+    if forwarding == "kernel" or (forwarding == "auto" and sbc_host == "lightsail"):
         kernel = sbc.get("kernel")
         if not kernel or not kernel["valid"] or sbc["kernel_status"] != 0:
             issues.append("encaminhamento kernel sem evidência válida por porta")
@@ -182,13 +209,15 @@ def run(job, evidence, caps, runtime, hold=None, sbc_host="hostinger", forwardin
     try:
         for role, host in hosts.items():
             role_mode = forwarding if role == "sbc" else "userspace"
-            proc = subprocess.Popen(command(role, job, runtime, hold, host, role_mode), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+            ssh_command, archive = command(role, job, runtime, hold, host, role_mode)
+            proc = subprocess.Popen(ssh_command, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                     stderr=subprocess.PIPE, encoding="utf-8", errors="replace", bufsize=1)
             peers[role] = proc
             for stream, suffix in ((proc.stdout, "stdout"), (proc.stderr, "stderr")):
                 worker = threading.Thread(target=collect, args=(role, stream, suffix), daemon=True)
                 worker.start()
                 workers.append(worker)
+            send(role, archive)
         published, ready = {}, set()
 
         def keyed(role, line):
@@ -240,7 +269,7 @@ def run(job, evidence, caps, runtime, hold=None, sbc_host="hostinger", forwardin
                 send("sbc", f"stop_hold_record-{calls}-{data['media_s']}-{data['window_s']}")
                 report = expect(lambda role, line: role == "sbc" and line.startswith("HOLD_CAPTURE "), 60)
                 summary["sbc"] = json.loads(report.split(" ", 1)[1])
-                summary["issues"] = hold_issues(summary, forwarding)
+                summary["issues"] = hold_issues(summary, forwarding, sbc_host)
                 valid = not summary["issues"]
             elif stage != "smoke":
                 send("sbc", f"stop_record-{calls}")
@@ -304,7 +333,7 @@ if __name__ == "__main__":
     parser.add_argument("--window", type=int, choices=(30, 60), default=60)
     parser.add_argument("--evidencias", type=Path, required=True)
     parser.add_argument("--sbc-host", choices=tuple(HOSTS), default="hostinger")
-    parser.add_argument("--forwarding", choices=("userspace", "kernel"), default="userspace")
+    parser.add_argument("--forwarding", choices=("userspace", "kernel", "auto"), default="userspace")
     parser.add_argument("--sbc-runtime", type=Path, help="índice privado do runtime pareado")
     args = parser.parse_args()
     if args.hold_calls is None and args.caps == 5:
@@ -312,8 +341,10 @@ if __name__ == "__main__":
     if args.sbc_host == "lightsail" and args.sbc_runtime is None:
         parser.error("a Lightsail requer o índice privado do seu próprio runtime")
     hold = (args.hold_calls, args.window) if args.hold_calls is not None else None
-    if args.forwarding == "kernel" and (args.sbc_host != "lightsail" or hold is None):
-        parser.error("kernel exige a Lightsail e um degrau de concorrência")
+    if args.forwarding != "userspace" and (hold is None or args.sbc_runtime is None):
+        parser.error("AUTO e Kernel exigem um degrau de concorrência e runtime pareado")
+    if args.forwarding == "kernel" and args.sbc_host != "lightsail":
+        parser.error("kernel exige a Lightsail")
     job = secrets.token_hex(6)
     base = args.evidencias.resolve(strict=True)
     if not base.is_dir() or base.is_relative_to(ROOT):

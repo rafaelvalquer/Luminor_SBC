@@ -83,3 +83,14 @@ python3 lab/performance/compare_forwarding.py --sbc-runtime "$INDICE" \
 ```
 
 A sequência é Userspace → Kernel → Kernel → Userspace. O comparador para na primeira rodada inválida, preserva os quatro modos planejados, o índice das tentativas e os logs individuais em `comparacao.json` e retoma rodadas aprovadas com verificação de hash. Para iniciar outra sequência após invalidação, use um novo diretório privado. O delta agregado é publicado somente após quatro rodadas válidas. Leia a CPU do cgroup junto à CPU por processo e às métricas do guest, que incluem softirq. O amostrador consulta a tabela do módulo no modo Kernel, elevando o trabalho de coleta desse modo. Estas janelas curtas atendem à comparação exploratória.
+
+## Prova exploratória de Bridge AUTO
+
+Execute com o índice privado do candidato da respectiva máquina. A Lightsail prepara a regra somente no namespace e deve comprovar o encaminhamento nas portas da tabela 42. A Hostinger usa o controle sem módulo, exige seleção de tabela `-1` e comprova tráfego em ambas as direções com os contadores dos sockets UDP na janela SIP. Os dois caminhos exigem a validação dos PCAPs e o encerramento completo.
+
+```bash
+python3 lab/performance/routed_calibration.py --sbc-host lightsail --sbc-runtime "$INDICE_LIGHTSAIL" \
+  --forwarding auto --hold-calls 10 --caps 2 --window 30 --evidencias "$EVIDENCIAS"
+python3 lab/performance/routed_calibration.py --sbc-host hostinger --sbc-runtime "$INDICE_HOSTINGER" \
+  --forwarding auto --hold-calls 10 --caps 2 --window 30 --evidencias "$EVIDENCIAS"
+```

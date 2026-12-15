@@ -8,12 +8,13 @@
 | CAL-ROTA-PAR-8 | Candidato pareado a 8 CAPS, com dois PCAPs | Reserva ativa | INVALID por déficit na entrada capturada | INVALID no ensaio com o par |
 | CAL-MIX | Bridge e PCMA ↔ G.729, CDR e tons | Reserva ativa | PASS local, 40 chamadas | Pendente |
 | SIP | SIP Only, bypass, UDP, TCP e TLS | Pendente | Pendente | Pendente |
-| BRIDGE | Kernel, Userspace e AUTO com prova de caminho efetivo | Reserva ativa | Userspace em rampa exploratória. Controle kernel ausente | PASS exploratório Kernel e Userspace em rodadas isoladas. AUTO pendente |
+| BRIDGE | Kernel, Userspace e AUTO com prova de caminho efetivo | Reserva ativa | PASS exploratório Userspace e AUTO em fallback sem módulo | PASS exploratório Kernel, Userspace e AUTO com encaminhamento kernel |
 | HOLD-PCMA-25 | Patamar PCMA, SIP nas duas pernas, janela 60 s | Reserva ativa | PASS exploratório do SBC | PASS como gerador |
 | HOLD-PCMA-50 | Patamar PCMA, SIP nas duas pernas, janela 60 s | Reserva ativa | INVALID para capacidade por perda RTP anterior à entrada capturada | INVALID na sessão como gerador devido à divergência entre capturas |
 | HOLD-PCMA-10-REV | Topologia invertida, 30 s, áudio e drenagem | Reserva ativa | PASS como gerador | PASS exploratório do SBC |
 | HOLD-PCMA-KERNEL-10 | Topologia invertida, 30 s, contadores kernel por porta e PCAPs | Reserva ativa | PASS como gerador na repetição. Primeira tentativa com lacunas no PCAP | PASS exploratório na repetição, 20 portas PCMA verificadas |
 | ABBA-PCMA-10 | Mesmo candidato, 2 CAPS e quatro rodadas de 30 s | Reserva ativa | Gerador remoto | Primeira sequência invalidada na rodada Userspace inicial (25 lacunas no gerador). A segunda sequência passou nas quatro rodadas de 10 chamadas por 30 s. |
+| HOLD-PCMA-AUTO-10 | Patamar PCMA de 30 s com decisão de partida, prova do caminho e PCAPs | Reserva ativa | PASS AUTO → Userspace, módulo ausente | PASS AUTO → Kernel, tabela 42 e 20 portas |
 | PASS | G.711, G.729, Opus, G.722 se confirmado | Pendente | Pendente | Pendente |
 | STD | PCMA/PCMU ↔ G.729, PCMA ↔ PCMU, G.711 ↔ Opus/G.722 | Pendente | Pendente | Pendente |
 | RC2 | ABBA, PCMA e PCMU ↔ G.729, uni/bidirecional, workers e fallback | Pendente | Pendente | Pendente |
