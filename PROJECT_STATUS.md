@@ -2,7 +2,7 @@
 
 ## Opção persistente de recepção EVI em lote na P7
 
-O serviço do spool passou a aceitar `LUMINOR_CDR_EVI_BATCH` pelo arquivo de ambiente, com recepção individual por padrão. Em Debian 13 offline, a atualização e a reinstalação preservaram o arquivo. Quatro chamadas PCMA passaram durante a sequência individual, spool parado, lote e retorno ao modo individual. O PostgreSQL reconciliou quatro sessões e vinte marcos com fila vazia e cursor em EOF. A prova de integração usou uma credencial fictícia em arquivo privado após a credencial nativa não aparecer no clone. QG7 e a instalação persistente na Lightsail continuam pendentes. [P7-CDR-EVI-BATCH-SYSTEMD](docs/development/call-health-intelligence.md#recepção-evi-em-lote-pelo-systemd)
+O serviço do spool passou a aceitar `LUMINOR_CDR_EVI_BATCH` pelo arquivo de ambiente, com recepção individual por padrão. Em Debian 13 offline, a atualização e a reinstalação preservaram o arquivo. Quatro chamadas PCMA passaram durante a sequência individual, spool parado, lote e retorno ao modo individual. O PostgreSQL reconciliou quatro sessões e vinte marcos com fila vazia e cursor em EOF. A prova de integração usou uma credencial fictícia em arquivo privado após a credencial nativa não aparecer no clone. Um controle com seis unidades reproduziu a falha, inclusive na unidade mínima. QG7 e a instalação persistente na Lightsail continuam pendentes. [P7-CDR-EVI-BATCH-SYSTEMD](docs/development/call-health-intelligence.md#recepção-evi-em-lote-pelo-systemd)
 
 
 ## Recepção EVI em lote na carga mista da P7
