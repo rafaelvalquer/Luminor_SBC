@@ -64,6 +64,14 @@ const eventNames: Record<string, string> = {
   state_observed: "Estado observado", unit_restarted: "Unidade reiniciada",
   node_restarted: "Nó reiniciado", observation_gap: "Lacuna de observação",
 };
+
+export function healthComponentLabel(unit: string) {
+  return components[unit] ?? unit;
+}
+
+export function healthEvidenceLabel(reason: string) {
+  return reasons[reason] ?? "Sem detalhe adicional";
+}
 const clock = new Intl.DateTimeFormat("pt-BR", { dateStyle: "medium", timeStyle: "medium" });
 const seconds = new Intl.NumberFormat("pt-BR", { style: "unit", unit: "second", unitDisplay: "short", maximumFractionDigits: 1 });
 const percent = new Intl.NumberFormat("pt-BR", { style: "percent", maximumFractionDigits: 2 });

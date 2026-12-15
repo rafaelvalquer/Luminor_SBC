@@ -1,10 +1,18 @@
 import { useState, type FormEvent } from "react";
 import { Data, useResource, type Access } from "./resources";
 import { SIPTraceDetail } from "./sip-ladder";
+import { healthComponentLabel, healthEvidenceLabel } from "./health-intelligence";
 
 type CallIdentity = { node: string; boot: string; logical_call: string };
 type Milestone = { phase: string; observed_us: number; sip_response: number | null };
 type Attempt = { leg: string; attempt: number; milestones: Milestone[] };
+type IncidentReport = {
+  status: string; partial: boolean;
+  matches: {
+    incident: { id: string; unit: string; severity: string; started_at: string; last_occurrence_at: string; reason: string };
+    phases: string[]; component_basis: string;
+  }[];
+};
 type CallReport = {
   identity: CallIdentity;
   overview: {
@@ -37,6 +45,9 @@ const phases: Record<string, string> = {
 };
 const clock = new Intl.DateTimeFormat("pt-BR", { dateStyle: "medium", timeStyle: "medium" });
 const milliseconds = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 3 });
+const incidentPhases: Record<string, string> = {
+  setup: "Estabelecimento", media: "Período atendido", termination: "Encerramento",
+};
 
 function instant(us: number | null) {
   return us === null ? unavailable : clock.format(new Date(us / 1000));
@@ -58,9 +69,33 @@ function Milestones({ events, label }: { events: Milestone[]; label: string }) {
   </table></div>;
 }
 
+function CallIncidents({ access, query, refresh }: { access: Access; query: string; refresh: number }) {
+  const resource = useResource<IncidentReport>(access, `/call-intelligence/calls/incidents?${query}`, refresh);
+  return <Data resource={resource}>{({ status, partial, matches }) => <>
+    {status === "insufficient_call_evidence" && <p>Os marcos disponíveis não delimitam uma observação da chamada.</p>}
+    {status === "no_health_coverage" && <p>Histórico operacional indisponível para o nó e o período da chamada.</p>}
+    {status === "available" && <>
+      {partial && <p role="status">A consulta tem cobertura parcial.</p>}
+      {matches.length === 0 ? <p>Sem incidentes coincidentes no histórico consultado.</p> :
+        <div className="table-scroll"><table aria-label="Possíveis relações temporais">
+          <thead><tr><th>Componente</th><th>Período da chamada</th><th>Primeira ocorrência</th><th>Última ocorrência</th><th>Evidência</th></tr></thead>
+          <tbody>{matches.map(({ incident, phases, component_basis }) => <tr key={incident.id}>
+            <th scope="row">{healthComponentLabel(incident.unit)}</th>
+            <td>{phases.map((phase) => incidentPhases[phase] ?? phase).join(", ")}</td>
+            <td>{clock.format(new Date(incident.started_at))}</td><td>{clock.format(new Date(incident.last_occurrence_at))}</td>
+            <td>{incident.severity === "critical" ? "Crítica" : "Alerta"} · {healthEvidenceLabel(incident.reason)}
+              {component_basis === "node_media_window" && <div>Engine de mídia do nó, com participação na chamada ainda por confirmar.</div>}
+            </td>
+          </tr>)}</tbody>
+        </table></div>}
+    </>}
+  </>}</Data>;
+}
+
 function CallDetail({ access, query, refresh }: { access: Access; query: string; refresh: number }) {
   const [pages, setPages] = useState([""]);
   const [showLadder, setShowLadder] = useState(false);
+  const [showIncidents, setShowIncidents] = useState(false);
   const cursor = pages[pages.length - 1];
   const path = `/call-intelligence/calls/detail?${query}${cursor ? `&after=${encodeURIComponent(cursor)}` : ""}`;
   const resource = useResource<CallReport>(access, path, refresh);
@@ -98,6 +133,16 @@ function CallDetail({ access, query, refresh }: { access: Access; query: string;
         <button type="button" disabled={pages.length === 1} onClick={() => setPages(pages.slice(0, -1))}>Anterior</button>
         <button type="button" disabled={!next} onClick={() => setPages([...pages, next])}>Próxima</button>
       </div>}
+    </section>
+    <section className="panel" aria-label="Incidentes no período da chamada">
+      <h2>Incidentes no período da chamada</h2>
+      <button type="button" aria-expanded={showIncidents} onClick={() => setShowIncidents(!showIncidents)}>
+        {showIncidents ? "Ocultar incidentes" : "Consultar possíveis relações"}
+      </button>
+      {showIncidents && <>
+        <p>As coincidências de horário indicam possíveis relações. Atribuir uma falha exige evidência direta.</p>
+        <CallIncidents access={access} query={query} refresh={refresh} />
+      </>}
     </section>
     <section className="panel" aria-label="Captura SIP associada">
       <h2>SIP Ladder</h2>

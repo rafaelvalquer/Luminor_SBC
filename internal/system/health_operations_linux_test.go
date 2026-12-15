@@ -93,6 +93,10 @@ func TestOperationalIncidentCoverageExcludesGap(t *testing.T) {
 		incident.ObservedMS != 10_000 || coverage.AvailableMS != 20_000 || coverage.UnavailableMS != 20_000 || coverage.UnknownMS != 70_000 {
 		t.Fatalf("incorrect evidence: %+v; coverage: %+v", incident, coverage)
 	}
+	if len(incident.ObservedIntervals) != 1 || !incident.ObservedIntervals[0].From.Equal(start.Add(30*time.Second)) ||
+		!incident.ObservedIntervals[0].Through.Equal(start.Add(40*time.Second)) {
+		t.Fatalf("incident interval included an observation gap: %+v", incident.ObservedIntervals)
+	}
 	got.Incidents[0].RecoveredAt = coverage.Through.Add(time.Second)
 	got.ObservedAt = got.ObservedAt.Add(2 * time.Second)
 	if got.Valid() {

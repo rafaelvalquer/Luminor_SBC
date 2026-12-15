@@ -66,7 +66,10 @@ type TranscodingHealth struct {
 	StorageAvailable bool              `json:"storage_available"`
 }
 
-const HealthClosedIncidentLimit = 32
+const (
+	HealthClosedIncidentLimit   = 32
+	HealthIncidentIntervalLimit = 4
+)
 
 type HealthOperations struct {
 	Node               string               `json:"node"`
@@ -78,18 +81,25 @@ type HealthOperations struct {
 }
 
 type HealthIncident struct {
-	ID               string    `json:"id"`
-	Unit             string    `json:"unit"`
-	Severity         string    `json:"severity"`
-	Status           string    `json:"status"`
-	InitialState     string    `json:"initial_state"`
-	FinalState       string    `json:"final_state"`
-	StartedAt        time.Time `json:"started_at"`
-	LastOccurrenceAt time.Time `json:"last_occurrence_at"`
-	RecoveredAt      time.Time `json:"recovered_at,omitzero"`
-	ObservedMS       int64     `json:"observed_ms"`
-	Reason           string    `json:"reason"`
-	LatestEvidence   string    `json:"latest_evidence"`
+	ID                 string                   `json:"id"`
+	Unit               string                   `json:"unit"`
+	Severity           string                   `json:"severity"`
+	Status             string                   `json:"status"`
+	InitialState       string                   `json:"initial_state"`
+	FinalState         string                   `json:"final_state"`
+	StartedAt          time.Time                `json:"started_at"`
+	LastOccurrenceAt   time.Time                `json:"last_occurrence_at"`
+	RecoveredAt        time.Time                `json:"recovered_at,omitzero"`
+	ObservedMS         int64                    `json:"observed_ms"`
+	Reason             string                   `json:"reason"`
+	LatestEvidence     string                   `json:"latest_evidence"`
+	ObservedIntervals  []HealthIncidentInterval `json:"observed_intervals,omitempty"`
+	IntervalsTruncated bool                     `json:"intervals_truncated,omitempty"`
+}
+
+type HealthIncidentInterval struct {
+	From    time.Time `json:"from"`
+	Through time.Time `json:"through"`
 }
 
 type HealthAvailability struct {
@@ -145,7 +155,7 @@ func (operations HealthOperations) Valid() bool {
 			incident.LastOccurrenceAt.After(series.Through) || incident.ObservedMS < 0 ||
 			incident.ObservedMS > incident.LastOccurrenceAt.Sub(incident.StartedAt).Milliseconds() ||
 			len(incident.Reason) == 0 || len(incident.Reason) > 64 ||
-			len(incident.LatestEvidence) == 0 || len(incident.LatestEvidence) > 64 {
+			len(incident.LatestEvidence) == 0 || len(incident.LatestEvidence) > 64 || !validIncidentIntervals(incident) {
 			return false
 		}
 		ids[incident.ID] = true
@@ -168,6 +178,21 @@ func (operations HealthOperations) Valid() bool {
 		}
 	}
 	return closed <= HealthClosedIncidentLimit
+}
+
+func validIncidentIntervals(incident HealthIncident) bool {
+	if len(incident.ObservedIntervals) > HealthIncidentIntervalLimit {
+		return false
+	}
+	previous := incident.StartedAt
+	for _, interval := range incident.ObservedIntervals {
+		if interval.From.Before(previous) || !interval.Through.After(interval.From) ||
+			interval.Through.After(incident.LastOccurrenceAt) {
+			return false
+		}
+		previous = interval.Through
+	}
+	return true
 }
 
 func validOperationUnit(unit string) bool {

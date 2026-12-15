@@ -11,6 +11,7 @@ async function simulateAPI(page: Page, settings: {
   compare?: (route: Route) => Promise<void>;
   sipTrace?: (route: Route) => Promise<void>;
   callIntelligence?: (route: Route) => Promise<void>;
+  callIncidents?: (route: Route) => Promise<void>;
   callSearch?: (route: Route) => Promise<void>;
   health?: (route: Route) => Promise<void>;
 } = {}) {
@@ -32,6 +33,7 @@ async function simulateAPI(page: Page, settings: {
     expect(request.headers().authorization).toBe(`Bearer ${token}`);
     if (path.startsWith("/api/v1/sip-traces") && settings.sipTrace) return settings.sipTrace(route);
     if (path === "/api/v1/call-intelligence/calls/detail" && settings.callIntelligence) return settings.callIntelligence(route);
+    if (path === "/api/v1/call-intelligence/calls/incidents" && settings.callIncidents) return settings.callIncidents(route);
     if (path === "/api/v1/call-intelligence/calls" && settings.callSearch) return settings.callSearch(route);
     if (path === "/api/v1/system/health/history" && settings.health) return settings.health(route);
     if (path === "/api/v1/system/status") return route.fulfill({ json: {
@@ -129,6 +131,7 @@ test("SIP Ladder mostra a sequência por perna e sinaliza retenção expirada", 
 test("Call Intelligence consulta os marcos sem depender de uma captura SIP", async ({ page }) => {
   const identity = { node: " lab ", boot: "b".repeat(32), logical_call: "a".repeat(64) };
   const started = 1797253200000000;
+  let incidentRequests = 0;
   await simulateAPI(page, { callIntelligence: async (route) => {
     const query = new URL(route.request().url()).searchParams;
     expect(Object.fromEntries(query)).toEqual(identity);
@@ -147,6 +150,16 @@ test("Call Intelligence consulta os marcos sem depender de uma captura SIP", asy
       ],
       sip_trace: null, next: "",
     } });
+  }, callIncidents: async (route) => {
+    expect(Object.fromEntries(new URL(route.request().url()).searchParams)).toEqual(identity);
+    incidentRequests++;
+    if (incidentRequests === 1) return route.fulfill({ status: 503, json: { error: "Histórico de incidentes indisponível." } });
+    const observed = new Date(started / 1000).toISOString();
+    return route.fulfill({ json: { status: "available", partial: true, matches: [{
+      incident: { id: "a".repeat(32), unit: "luminor-sbc-media.service", severity: "critical",
+        started_at: observed, last_occurrence_at: observed, reason: "ng_probe_failed" },
+      phases: ["setup"], component_basis: "node_media_window",
+    }] } });
   } });
   await page.goto("/");
   await signIn(page);
@@ -159,6 +172,15 @@ test("Call Intelligence consulta os marcos sem depender de uma captura SIP", asy
   await expect(page.getByRole("table", { name: "Marcos da tentativa 1" })).toContainText("503");
   await expect(page.getByRole("table", { name: "Marcos da tentativa 2" })).toContainText("200");
   await expect(page.getByText("Captura SIP indisponível para esta chamada.")).toBeVisible();
+  expect(incidentRequests).toBe(0);
+  await page.getByRole("button", { name: "Consultar possíveis relações" }).click();
+  await expect(page.getByRole("region", { name: "Incidentes no período da chamada" }).getByRole("alert"))
+    .toContainText("O serviço solicitado está indisponível.");
+  await expect(page.getByText("Atendida", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Ocultar incidentes" }).click();
+  await page.getByRole("button", { name: "Consultar possíveis relações" }).click();
+  await expect(page.getByRole("table", { name: "Possíveis relações temporais" })).toContainText("RTPengine");
+  await expect(page.getByText("Engine de mídia do nó, com participação na chamada ainda por confirmar.")).toBeVisible();
 });
 
 

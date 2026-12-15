@@ -115,6 +115,7 @@ func (checkpoint *operationsCheckpoint) observeComponent(current HealthComponent
 		}
 	}
 	observedFault := continuous && faultObserved(current) && faultObserved(series.Last)
+	previousThrough := series.Through
 	series.Through, series.Last, series.Boot = current.ObservedAt, current, boot
 
 	for i := range checkpoint.Incidents {
@@ -132,6 +133,7 @@ func (checkpoint *operationsCheckpoint) observeComponent(current HealthComponent
 		}
 		if observedFault {
 			incident.ObservedMS += elapsed.Milliseconds()
+			appendObservedIncidentInterval(incident, previousThrough, current.ObservedAt)
 		}
 		if current.Assessment.State == "unavailable" && incident.Severity != "critical" {
 			incident.Severity, incident.FinalState = "critical", "unavailable"
@@ -154,6 +156,20 @@ func (checkpoint *operationsCheckpoint) observeComponent(current HealthComponent
 		StartedAt: current.ObservedAt, LastOccurrenceAt: current.ObservedAt, Reason: current.Reason, LatestEvidence: current.Reason,
 	})
 	return true
+}
+
+func appendObservedIncidentInterval(incident *HealthIncident, from, through time.Time) {
+	intervals := append([]HealthIncidentInterval(nil), incident.ObservedIntervals...)
+	if last := len(intervals) - 1; last >= 0 && intervals[last].Through.Equal(from) {
+		intervals[last].Through = through
+	} else {
+		intervals = append(intervals, HealthIncidentInterval{From: from, Through: through})
+		if len(intervals) > HealthIncidentIntervalLimit {
+			intervals = intervals[1:]
+			incident.IntervalsTruncated = true
+		}
+	}
+	incident.ObservedIntervals = intervals
 }
 
 func resumeIncidentRecovery(checkpoint healthCheckpoint, samples []HealthComponent, incidents []HealthIncident) healthCheckpoint {
@@ -193,6 +209,9 @@ func (checkpoint operationsCheckpoint) snapshot(persisted bool) *HealthOperation
 	result := &HealthOperations{Node: checkpoint.Node, ObservedAt: checkpoint.ObservedAt, StorageAvailable: persisted,
 		Incidents: append([]HealthIncident{}, checkpoint.Incidents...), IncidentsTruncated: checkpoint.Truncated,
 		Availability: make([]HealthAvailability, 0, len(checkpoint.Series))}
+	for i := range result.Incidents {
+		result.Incidents[i].ObservedIntervals = append([]HealthIncidentInterval(nil), result.Incidents[i].ObservedIntervals...)
+	}
 	for _, item := range checkpoint.Series {
 		result.Availability = append(result.Availability, item.HealthAvailability)
 	}

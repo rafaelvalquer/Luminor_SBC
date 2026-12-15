@@ -170,3 +170,28 @@ Duas execuções de `lab/verify-health-engines-systemd.sh` passaram na fila excl
 Evidências finais em `~/luminor-lab/packages/p7-health-operations-5d2efb1-final/verified`. O Node Agent Linux amd64 tem SHA-256 `343da772831b55e0a097ae07fe1eecb0ef3957dfe5460e8953698e1cefd95e29`, o verificador `2c87c994bf6709ece2de239db0d83f8610be9dc0a69950dc986972e21ce6f0e1` e o manifesto de observações `feabca9837ba15db5d59a122af6597c1433111ae35b3199ebfc92e91705ef526`.
 
 QG1, QG2, QG5, QG6, QG8, QG9 e QG10 cobertos pela revisão independente, pelos gates Go offline, pelo teste de recuo do relógio, pela retenção de uma resolução tardia, pelo contexto de outro nó e pelo reinício na Lightsail. A API administrativa foi verificada com fixture de Node Agent. O console passou 28 regressões Playwright no build Routing V2 e quatro cenários opt-in ficaram fora do lote. A execução funcional consultou o Node Agent pelo socket local. QG3, QG4 e QG7 ficam fora da alteração administrativa, que preserva os caminhos SIP, RTP e C. O ensaio integral com API autenticada, a correlação com chamadas e o benchmark de observabilidade seguem no plano.
+
+### Incidentes no período da chamada
+
+`GET /api/v1/call-intelligence/calls/incidents` usa a chave completa do CDR e exige `siptrace:read` e `system:read`. A consulta é opcional no detalhe. A indisponibilidade do Node Agent afeta apenas o painel de incidentes e o histórico de saúde. O endpoint não abre sessões nem consulta as engines diretamente.
+
+A consulta compara o nó do CDR com o nó exato do histórico operacional. Usa os marcos observados de estabelecimento, atendimento e encerramento. Quando falta um limite, conserva os pontos disponíveis e informa cobertura parcial. A janela de mídia depende do atendimento registrado e a janela de encerramento usa o ponto observado. Uma perda de observação ou um marco incoerente impede estender a janela por inferência.
+
+A relação exige que o início, a última ocorrência ou um trecho observado da falha coincida com a fase. O ledger mantém até quatro trechos observados por incidente. As lacunas entre eles não são preenchidas. Registros anteriores sem trechos usam os pontos confirmados. O painel mostra possíveis relações temporais. OpenSIPS é identificado pelo CDR de sinalização. RTPengine aparece como a engine de mídia do nó, com participação na chamada ainda por confirmar, inclusive no estabelecimento. A atribuição à variante RC.2 depende dos eventos de mídia por chamada.
+
+A API indica ausência de cobertura local, falta de evidência da chamada e consulta parcial. Os valores agregados de tempo desconhecido sinalizam cobertura parcial, pois eles não localizam cada lacuna da janela consultada. O painel preserva a leitura dos marcos e do SIP Ladder quando o serviço de histórico está indisponível.
+
+Na Lightsail, o lote `~/luminor-lab/packages/p7-call-health-relation-da0d8ed/call-intelligence` executou uma chamada SIP real em namespace descartável, com failover 503 → 200, BYE 200, sete eventos CDR e uma sessão. A API e o Node Agent foram reais. As ocorrências do ledger foram preparadas a partir dos horários medidos do CDR para verificar a consulta, as fases e um incidente que atravessava toda a chamada sem amostras de falha dentro dela. Apareceu apenas a coincidência sustentada por trechos observados em estabelecimento, período atendido e encerramento. A consulta anônima recebeu 401. Viewer e operador sem `system:read` receberam 403. A indisponibilidade deliberada do agente retornou 503 na correlação enquanto o detalhe da chamada continuou retornando 200. A suíte preservou rede, firewall e listeners e o Alpha respondeu HTTP 200.
+
+| Artefato | SHA-256 |
+| --- | --- |
+| `source.tar` | `6c1c86d8b63d654b1dae0e180eccf10fecaee8695e62b28153ea55fe95165d0c` |
+| `bundle.tar` | `ea71f01642fcfe0aa11c95c38ba3d21307232c6489583882483e3abeaed66eef` |
+| `verified/cdr.json` | `44e3ffac64626be34d27e66016c143a49bb98f5adeb9d86da5499facbebf2303` |
+| `verified/call-incidents.json` | `456ac848f90573895375731f98e12aec3760c5f95c2d91285441726c08902341` |
+
+Passaram `go vet ./...` e `go test -race ./...` em Docker offline. Os casos de fronteira incluem nós distintos, perda de observação, marcos incoerentes, recuperação posterior, registros legados e limite de resposta do agente. Passaram 28 testes Playwright em build com Routing V2. Quatro casos opt-in de backend ficaram fora desse lote de navegador.
+
+Um segundo lote da Lightsail, `~/luminor-lab/packages/p7-call-health-native-da0d8ed/verified`, usou as sondas reais de NG e do exportador. O Node Agent conservou um trecho de falha do exportador de 19.999 ms delimitado por amostras consecutivas, com reinício e recuperação registrados no ledger. O SHA-256 de `recovered.json` é `b1e3cb79c1fb8a6499cdb242dadf96b7335138160cee5c3028c35f243bfb676c`. Os snapshots conferiram, a fila foi liberada e o Alpha respondeu HTTP 200.
+
+QG1, QG2, QG3, QG5, QG6, QG8, QG9 e QG10 cobertos nesta etapa pela revisão independente, pelo controle de volume e limites, pelas permissões verificadas e pelas provas SIP e Health na Lightsail. A prova da correlação combinou telefonia real com um ledger preparado para os controles determinísticos. A geração do ledger por sondas foi comprovada em ensaio separado. QG4 e QG7 ficam fora do escopo da consulta, que roda no plano administrativo e não muda o caminho das engines. Atribuição de causa, participação efetiva da RC.2 por chamada e carga integrada continuam no plano.

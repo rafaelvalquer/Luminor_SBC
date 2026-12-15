@@ -164,7 +164,7 @@ GRANT SELECT ON luminor.users, luminor.sessions, luminor.role_permissions, lumin
 GRANT SELECT (node,boot,logical_call) ON luminor.commercial_session TO cdr_lab_api;
 SQL
 fi
-if [[ $scenario == health-intelligence ]]; then
+if [[ $scenario == health-intelligence || $scenario == call-intelligence ]]; then
     install -m0755 "$bundle/bin/luminor-node-agent" "$work/"
     install -d -m0700 -o opensips -g "$group" "$work/health-state"
     in_ns "$pg/psql" -Xq -v ON_ERROR_STOP=1 -c 'GRANT SELECT ON luminor.users, luminor.sessions, luminor.role_permissions TO cdr_lab_api'
@@ -178,6 +178,7 @@ NetworkNamespacePath=/run/netns/$ns
 RuntimeDirectory=$agent
 RuntimeDirectoryMode=0750
 Environment=LUMINOR_SBC_HEALTH_STATE_DIR=$work/health-state
+Environment=LUMINOR_SBC_HEALTH_NODE=fixture-node
 ExecStart=$work/luminor-node-agent --socket /run/$agent/control.sock
 NoNewPrivileges=yes
 CapabilityBoundingSet=

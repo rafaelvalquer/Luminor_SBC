@@ -216,6 +216,6 @@ if [[ $scenario == recover || $scenario == rotate-recover ]]; then
 fi
 sha256sum "$out/cdr.json"
 if [[ ${LUMINOR_LAB_CDR_SCENARIO:-} == call-intelligence ]]; then
-    python3 -B "$repo/lab/check-call-intelligence.py" "$out"
-    sha256sum "$out/call-intelligence.json" "$out/call-search.json"
+    python3 -B "$repo/lab/check-call-intelligence.py" "$out" "$work"
+    sha256sum "$out/call-intelligence.json" "$out/call-search.json" "$out/call-incidents.json"
 fi
