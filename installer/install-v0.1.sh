@@ -111,8 +111,19 @@ for file in "$work/packages/"*.deb; do
     packages[$package]=$file
 done
 required=(opensips opensips-auth-modules luminor-sbc-config luminor-sbc-opensips-modules luminor-sbc-rtpengine luminor-sbc-cdr-spool luminor-sbc-sip-trace)
-[[ ${#packages[@]} == ${#required[@]} ]] || die 'unexpected Debian package inventory'
+diagnostics=(htop sngrep)
 for package in "${required[@]}"; do [[ ${packages[$package]+seen} ]] || die "release lacks $package"; done
+bundled_diagnostics=0
+for package in "${diagnostics[@]}"; do
+    if [[ ${packages[$package]+seen} ]]; then
+        file=${packages[$package]}
+        [[ ${file##*/} == "${package}_"*_amd64.deb && $(dpkg-deb -f "$file" Architecture) == amd64 ]] ||
+            die "invalid AMD64 diagnostic package $package"
+        bundled_diagnostics=$((bundled_diagnostics + 1))
+    fi
+done
+((bundled_diagnostics == 0 || bundled_diagnostics == ${#diagnostics[@]})) || die 'release must include both diagnostic packages'
+((${#packages[@]} == ${#required[@]} + bundled_diagnostics)) || die 'unexpected Debian package inventory'
 opensips_version=$(dpkg-deb -f "${packages[opensips]}" Version)
 [[ $opensips_version == "$(dpkg-deb -f "${packages[opensips-auth-modules]}" Version)" ]] || die 'OpenSIPS modules version mismatch'
 dpkg --compare-versions "$opensips_version" ge 3.6 && dpkg --compare-versions "$opensips_version" lt '3.7~' || die 'OpenSIPS 3.6 LTS is required'
@@ -138,6 +149,21 @@ install -m 0600 -- "$media" "$work/config/rtpengine.conf"
 
 apt_options=(--yes --no-install-recommends)
 dependencies=(postgresql-17 postgresql-client-17 python3 iproute2 curl openssl util-linux "rtpengine-daemon=$rtpengine_version")
+local_packages=()
+for package in "${required[@]}"; do local_packages+=("${packages[$package]}"); done
+if ((bundled_diagnostics == 0)); then
+    # Existing seven-package bundles resolve the tools from the Debian APT cache or repositories.
+    dependencies+=("${diagnostics[@]}")
+else
+    for package in "${diagnostics[@]}"; do
+        installed=$(dpkg-query -W -f='${db:Status-Status}:${Version}' "$package" 2>/dev/null || true)
+        bundled_version=$(dpkg-deb -f "${packages[$package]}" Version)
+        if [[ $installed == installed:* ]] && dpkg --compare-versions "${installed#installed:}" ge "$bundled_version"; then
+            continue
+        fi
+        local_packages+=("${packages[$package]}")
+    done
+fi
 apt_runner=()
 if ((offline)); then
     # Keep normal local-file handling in APT but prohibit network acquisition.
@@ -192,7 +218,8 @@ fi
 policy_active=1
 printf '#!/bin/sh\nexit 101\n' >"$policy"
 chmod 0755 "$policy"
-"${apt_runner[@]}" apt-get install "${apt_options[@]}" "$work/packages/"*.deb "${dependencies[@]}"
+"${apt_runner[@]}" apt-get install "${apt_options[@]}" "${local_packages[@]}" "${dependencies[@]}"
+apt-mark manual "${diagnostics[@]}"
 systemctl disable opensips.service rtpengine-daemon.service
 restore_policy
 [[ -z $(dpkg --audit) ]] || die 'Debian packages are not fully configured'

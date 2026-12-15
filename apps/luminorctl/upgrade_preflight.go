@@ -17,11 +17,12 @@ import (
 )
 
 const (
-	upgradeUnavailable  = "Operação de produção indisponível: falta interface homologada de upgrade"
-	releaseManifestSize = 16 << 10
-	releaseArtifactSize = 1 << 30
-	releasePackageCount = 7
-	packageManifest     = "packages/SHA256SUMS"
+	upgradeUnavailable     = "Operação de produção indisponível: falta interface homologada de upgrade"
+	releaseManifestSize    = 16 << 10
+	releaseArtifactSize    = 1 << 30
+	legacyPackageCount     = 7
+	diagnosticPackageCount = 2
+	packageManifest        = "packages/SHA256SUMS"
 )
 
 var unifiedManifestEntries = []string{
@@ -131,6 +132,33 @@ func releaseEntries(data []byte, count int, allowed func(string) bool) ([]releas
 	return entries, nil
 }
 
+func releasePackageEntries(data []byte) ([]releaseEntry, error) {
+	count := bytes.Count(bytes.TrimSuffix(data, []byte("\n")), []byte("\n")) + 1
+	if count != legacyPackageCount && count != legacyPackageCount+diagnosticPackageCount {
+		return nil, errors.New("quantidade inesperada de entradas no manifesto de pacotes")
+	}
+	entries, err := releaseEntries(data, count, releasePackageName.MatchString)
+	if err != nil {
+		return nil, err
+	}
+	if count == legacyPackageCount+diagnosticPackageCount {
+		tools := map[string]bool{"htop": false, "sngrep": false}
+		for _, entry := range entries {
+			name, _, _ := strings.Cut(entry.name, "_")
+			if seen, isTool := tools[name]; isTool {
+				if seen || !strings.HasSuffix(entry.name, "_amd64.deb") {
+					return nil, errors.New("pacote de diagnóstico inválido ou duplicado no manifesto")
+				}
+				tools[name] = true
+			}
+		}
+		if !tools["htop"] || !tools["sngrep"] {
+			return nil, errors.New("o manifesto deve incluir htop e sngrep")
+		}
+	}
+	return entries, nil
+}
+
 func verifyUpgradeRelease(ctx context.Context, directory string, expected [sha256.Size]byte) (int, error) {
 	if err := ctx.Err(); err != nil {
 		return 0, err
@@ -158,7 +186,7 @@ func verifyUpgradeRelease(ctx context.Context, directory string, expected [sha25
 			if err != nil {
 				return 0, err
 			}
-			packages, err = releaseEntries(data, releasePackageCount, releasePackageName.MatchString)
+			packages, err = releasePackageEntries(data)
 			if err != nil {
 				return 0, err
 			}

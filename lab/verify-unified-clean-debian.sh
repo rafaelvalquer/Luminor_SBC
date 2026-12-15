@@ -60,6 +60,30 @@ if bash "$input/installer/install-v0.1.sh" "${args[@]}" --manifest-sha256 "$dige
 fi
 grep -Fq 'existing installation' "$evidence/reinstall-rejected.log"
 sha256sum --check --quiet "$evidence/profile-before.sha256"
+for tool in htop sngrep; do
+    [[ $(command -v "$tool") == "/usr/bin/$tool" ]]
+    [[ $(dpkg-query -W -f='${db:Status-Abbrev}' "$tool") == 'ii ' ]]
+    [[ $(apt-mark showmanual "$tool") == "$tool" ]]
+done
+runuser -u nobody -- /usr/bin/htop --version >"$evidence/diagnostics.txt"
+runuser -u nobody -- /usr/bin/sngrep -V >>"$evidence/diagnostics.txt"
+python3 - <<'PY'
+import errno
+import os
+import stat
+
+for path in ("/usr/bin/htop", "/usr/bin/sngrep"):
+    metadata = os.stat(path)
+    assert not metadata.st_mode & (stat.S_ISUID | stat.S_ISGID), path
+    try:
+        capabilities = os.getxattr(path, "security.capability")
+    except OSError as error:
+        if error.errno != errno.ENODATA:
+            raise
+    else:
+        raise AssertionError((path, capabilities))
+PY
+if pgrep -x sngrep >/dev/null; then echo 'Unexpected running sngrep process' >&2; exit 1; fi
 for unit in luminor-sbc-alpha.target luminor-sbc-signaling.service luminor-sbc-cdr-spool.service luminor-sbc-sip-trace.service; do
     systemctl is-enabled --quiet "$unit"
 done

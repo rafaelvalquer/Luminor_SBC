@@ -14,12 +14,15 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-func releaseFixture(t *testing.T) (string, [sha256.Size]byte) {
+func releaseFixture(t *testing.T, extraPackages ...string) (string, [sha256.Size]byte) {
 	t.Helper()
 	dir := t.TempDir()
 	var packageIndex strings.Builder
-	for n := range releasePackageCount {
-		name := fmt.Sprintf("test-package-%d_0.1_amd64.deb", n)
+	names := make([]string, 0, legacyPackageCount+len(extraPackages))
+	for n := range legacyPackageCount {
+		names = append(names, fmt.Sprintf("test-package-%d_0.1_amd64.deb", n))
+	}
+	for _, name := range append(names, extraPackages...) {
 		payload := []byte("synthetic package " + name)
 		writeReleaseFixture(t, dir, "packages/"+name, payload)
 		fmt.Fprintf(&packageIndex, "%x  %s\n", sha256.Sum256(payload), name)
@@ -36,6 +39,20 @@ func releaseFixture(t *testing.T) (string, [sha256.Size]byte) {
 	payload := []byte(rootIndex.String())
 	writeReleaseFixture(t, dir, "SHA256SUMS", payload)
 	return dir, sha256.Sum256(payload)
+}
+
+func TestUpgradePreflightWithDiagnostics(t *testing.T) {
+	htop, sngrep := "htop_3.4.1-5_amd64.deb", "sngrep_1.8.2-1_amd64.deb"
+	dir, digest := releaseFixture(t, htop, sngrep)
+	if count, err := verifyUpgradeRelease(t.Context(), dir, digest); err != nil || count != 16 {
+		t.Fatalf("bundle com diagnóstico: %d arquivos, erro %v", count, err)
+	}
+	for _, names := range [][]string{{htop}, {htop, "other_1_amd64.deb"}, {htop, "htop_2_amd64.deb"}, {htop, "sngrep_1_arm64.deb"}} {
+		dir, digest := releaseFixture(t, names...)
+		if _, err := verifyUpgradeRelease(t.Context(), dir, digest); err == nil {
+			t.Fatalf("aceitou inventário de diagnóstico inválido: %v", names)
+		}
+	}
 }
 
 func writeReleaseFixture(t *testing.T, dir, name string, data []byte) {

@@ -22,6 +22,17 @@ Copie o binário para a VM Debian 13 que executa as [unidades do SBC](config-deb
 
 Quando a bancada estiver disponível, verifique o código de saída e o JSON com as engines ativas, com uma unidade parada e com a porta NG indisponível. Em uma chamada, compare a lista de sessões antes, durante e depois do BYE.
 
+## Ferramentas de suporte no host
+
+O instalador unificado disponibiliza `htop` e `sngrep` no terminal Debian. Use a conta de suporte autorizada e a política de acesso ao host. As permissões de `luminorctl`, da API e dos arquivos de diagnóstico continuam sendo aplicadas separadamente.
+
+- `htop` mostra os processos e o consumo de CPU e memória que a conta consegue consultar.
+- `sngrep` pode abrir um PCAP de diagnóstico que a conta já esteja autorizada a ler, com `sngrep -I /caminho/privado/chamada.pcap`. A coleta ao vivo exige autorização explícita e o acesso privilegiado já concedido pela política do host. Trate PCAPs como dados sensíveis e use o armazenamento privado de suporte.
+
+O instalador instala os pacotes Debian com as permissões originais. A instalação e a atualização de pacotes não iniciam capturas nem concedem privilégios de captura aos usuários comuns. Confira a disponibilidade sem capturar tráfego com `htop --version` e `sngrep -V`. [Instalador unificado](unified-debian13.md)
+
+Para verificar a distribuição antes da instalação ou atualização, use `luminorctl upgrade --check` com o digest do manifesto raiz publicado. A CLI atual verifica 16 arquivos nos bundles com as duas ferramentas e 14 nos bundles históricos. Uma CLI anterior à inclusão das ferramentas pode verificar os bundles históricos. Para validar um bundle novo, use a CLI atual ou `install-v0.1.sh --validate-input` de procedência confirmada.
+
 ## Configuração
 
 Na VM Debian 13, salve somente o `access_token` da [API administrativa](management-api.md) em um arquivo de modo `0600`. Passe seu caminho por `LUMINOR_TOKEN_FILE` ou pela opção `--token-file` de cada comando. Use os IDs retornados pela API em lugar dos valores de exemplo.
