@@ -92,6 +92,14 @@ func parseSIPLadderSample(line string) (sipLadderSample, bool) {
 	micros, err := strconv.ParseInt(fields.Time, 10, 64)
 	_, counters, found := strings.Cut(fields.Message, sipLadderCounterMessage)
 	values := strings.Fields(counters)
+	if len(values) == len(sipLadderCounterNames)+1 {
+		// Accept the current collector format while keeping the legacy evidence fields.
+		name, value, _ := strings.Cut(values[len(sipLadderCounterNames)], "=")
+		if _, err := strconv.ParseUint(value, 10, 64); err != nil || name != "profile_skipped" {
+			return sipLadderSample{}, false
+		}
+		values = values[:len(sipLadderCounterNames)]
+	}
 	if err != nil || micros <= 0 || micros > 253402300799999999 || !found || len(values) != len(sipLadderCounterNames) {
 		return sipLadderSample{}, false
 	}
