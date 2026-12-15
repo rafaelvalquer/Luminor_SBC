@@ -1,0 +1,66 @@
+from copy import deepcopy
+import unittest
+
+from hold_plan import ResourceLimit, SafetyBudget, hold_plan
+from stress_bridge import CAPTURE, GEN, INVALID, NETWORK, PASS, RESOURCE, SBC, classify, next_load
+
+
+def leg():
+    return {
+        "flows": 100, "min_frames_per_flow": 4000, "max_frames_per_flow": 4000,
+        "window_continuous": True, "sequence_sha256": "same",
+        "duplicates": 0, "payload_errors": 0, "cadence_errors": 0, "offset_errors": 0, "sequence_gaps": 0,
+    }
+
+
+def report():
+    side = {"capture_complete": True, "sip": {"caps_observed": 20}, "caps_configured": 20,
+            "metrics": {"cgroup": {"memoria": {"delta_eventos": {"oom": 0}}}},
+            "rtp": {"legs": {name: leg() for name in ("uac_sbc", "uas_sbc", "sbc_uac", "sbc_uas")}}}
+    return {"quality_valid": False, "status": "provisorio",
+            "hold": dict(deepcopy(side), calls=100, media_s=80), "sbc": deepcopy(side)}
+
+
+class StressBridgeTest(unittest.TestCase):
+    def test_only_proven_sbc_failure_brackets_refinement(self):
+        self.assertEqual(next_load([], 50, 400, 2), (50, 60))
+        passed = [{"carga": 50, "status": PASS}, {"carga": 100, "status": PASS}]
+        self.assertEqual(next_load(passed, 50, 400, 2), (200, 60))
+        self.assertEqual(next_load(passed + [{"carga": 200, "status": NETWORK}], 50, 400, 2), (200, 60))
+        self.assertEqual(next_load(passed + [{"carga": 200, "status": SBC}], 50, 400, 2), (150, 300))
+        self.assertIsNone(next_load(passed + [{"carga": 105, "status": SBC}], 50, 400, 2))
+
+    def test_localizes_corruption_with_four_observable_segments(self):
+        row = report()
+        self.assertEqual(classify(row)[0], INVALID)
+        row["hold"]["rtp"]["legs"]["uac_sbc"]["payload_errors"] = 1
+        self.assertEqual(classify(row)[0], GEN)
+        row = report()
+        row["sbc"]["rtp"]["legs"]["uac_sbc"]["sequence_sha256"] = "loss"
+        self.assertEqual(classify(row)[0], NETWORK)
+        row = report()
+        row["sbc"]["rtp"]["legs"]["sbc_uas"]["sequence_gaps"] = 1
+        self.assertEqual(classify(row)[0], SBC)
+        row["sbc"]["rtp"]["legs"]["uac_sbc"]["window_continuous"] = False
+        self.assertEqual(classify(row)[0], INVALID)
+        row["hold"]["capture_complete"] = False
+        self.assertEqual(classify(row)[0], CAPTURE)
+        row["sbc"]["metrics"]["cgroup"]["memoria"]["delta_eventos"]["oom"] = 1
+        self.assertEqual(classify(row)[0], RESOURCE)
+
+    def test_uses_resource_bounds_instead_of_legacy_call_caps(self):
+        p = hold_plan(200, 20, 60)
+        self.assertEqual(p.media_ports[0], (20000, 20799))
+        self.assertGreater(p.file_mib, 512)
+        self.assertGreaterEqual(p.media_ports[1][1], 21399)
+        with self.assertRaisesRegex(ResourceLimit, "select"):
+            hold_plan(500, 20, 60)
+        with self.assertRaisesRegex(ResourceLimit, "Captura"):
+            hold_plan(200, 20, 60, SafetyBudget(capture_mib=512))
+
+    def test_pass_requires_offered_rate(self):
+        row = report()
+        row.update(quality_valid=True, status="preliminar")
+        self.assertEqual(classify(row)[0], PASS)
+        row["hold"]["sip"]["caps_observed"] = 12
+        self.assertEqual(classify(row)[0], GEN)

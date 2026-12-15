@@ -18,6 +18,11 @@ fi
 [[ $job =~ ^[a-f0-9]{12}$ && $role =~ ^(sbc|generator)$ ]]
 device="lw$job"
 run_dir=$PWD
+rc2_codec=
+if [[ -f rc2/profile.json ]]; then
+    [[ $mode == hold && $forwarding == userspace ]]
+    rc2_codec=$(python3 -B lab/performance/routed_rc2.py config rc2)
+fi
 root_link=
 keeper=
 controller_watcher=
@@ -91,14 +96,21 @@ if [[ $mode == hold ]]; then
     expected_calls=${6:?chamadas reservadas}
     expected_caps=${7:?CAPS reservados}
     expected_window=${8:?janela reservada}
-    limits=$(python3 -B lab/performance/hold_plan.py node "$expected_calls" "$expected_caps" "$expected_window")
-    read -r lifetime idle_limit free_kib expected_media <<< "$limits"
+    safety_args=("${9:?captura máxima}" "${10:?reserva de disco}" "${11:?reserva de RAM}" "${12:?descritores do gerador}")
+    limits=$(python3 -B lab/performance/hold_plan.py node "$expected_calls" "$expected_caps" "$expected_window" "${safety_args[@]}")
+    read -r lifetime idle_limit free_kib expected_media min_ram_kib sbc_rtp_max watch <<< "$limits"
     available_kib=$(df -Pk . | awk 'NR==2{print $4}')
     if [[ ! $available_kib =~ ^[0-9]+$ || $available_kib -lt $free_kib ]]; then
-        printf 'Espaço abaixo da reserva no host (%s KiB livres e %s KiB necessários)\n' "$available_kib" "$free_kib" >&2
+        printf 'FAIL_RESOURCE_LIMIT disco com %s KiB livres para %s KiB necessários\n' "$available_kib" "$free_kib" >&2
         exit 1
     fi
-    if ((expected_window > 60)); then
+    available_ram=$(awk '/^MemAvailable:/ {print $2}' /proc/meminfo)
+    if [[ ! $available_ram =~ ^[0-9]+$ || $available_ram -lt $min_ram_kib ]]; then
+        printf 'FAIL_RESOURCE_LIMIT RAM com %s KiB disponíveis para %s KiB necessários\n' "$available_ram" "$min_ram_kib" >&2
+        exit 1
+    fi
+    if ((watch)); then
+        python3 -B lab/performance/routed_resource.py "luminor-perf-${role}-${job}.service" "${safety_args[2]}" > memory-limit.bytes
         exec 3<&0
         python3 -B lab/performance/routed_watch.py "luminor-perf-${role}-${job}.service" 3 </dev/null \
             > controller-watcher.log 2>&1 &
@@ -114,6 +126,7 @@ if [[ $mode == hold ]]; then
 else
     lifetime=170
     idle_limit=235
+    sbc_rtp_max=20199
 fi
 unshare --net sleep "$lifetime" &
 keeper=$!
@@ -160,7 +173,7 @@ if [[ $role == sbc ]]; then
         printf "%s\n" "A tabela de teste 42 já estava ocupada" >&2
         exit 1
     fi
-    nsenter --target "$keeper" --net -- bash "$run_dir/routed_sbc.sh" routed "$mode" "$forwarding" "$host" "$lifetime" </dev/null &
+    nsenter --target "$keeper" --net -- bash "$run_dir/routed_sbc.sh" routed "$mode" "$forwarding" "$host" "$lifetime" "$sbc_rtp_max" </dev/null &
     sbc_pid=$!
 else
     ns ip addr add 192.168.56.30/32 dev "$device"
@@ -222,6 +235,9 @@ while read -r -t "$idle_limit" action; do
             if [[ $forwarding == auto && ! $kernel_expected ]]; then
                 [[ ! -e /proc/rtpengine/control && ! -e /proc/rtpengine/42 ]]
             fi
+            if [[ $rc2_codec ]]; then
+                ns python3 -B lab/performance/routed_rc2.py after rc2 "$count" "$seconds" > rc2-after.json
+            fi
             if [[ $sbc_pid ]]; then
                 kill -TERM "$sbc_pid"
                 wait "$sbc_pid"
@@ -241,14 +257,20 @@ while read -r -t "$idle_limit" action; do
                     > sbc-metrics.json || metrics_status=$?
             fi
             analysis_started=$SECONDS
-            python3 -B lab/performance/hold_rtp.py inspect sbc.pcap --calls "$count" --seconds "$seconds" \
-                "${sip_window[@]}" > sbc-rtp.json || rtp_status=$?
+            if [[ $rc2_codec ]]; then
+                python3 -B lab/performance/rc2_routed_media.py sbc.pcap sbc-sip.pcap --codec "$rc2_codec" \
+                    --calls "$count" --seconds "$seconds" --window "$window" --inputs rc2 --audio \
+                    > sbc-rtp.json || rtp_status=$?
+            else
+                python3 -B lab/performance/hold_rtp.py inspect sbc.pcap --calls "$count" --seconds "$seconds" \
+                    "${sip_window[@]}" > sbc-rtp.json || rtp_status=$?
+            fi
             kernel_status=0
             if [[ $kernel_expected ]]; then
                 if ((sip_status != 0)); then
                     kernel_status=1
                 else
-                    python3 -B lab/performance/hold_kernel.py samples.jsonl --sip sbc-sip.json --calls "$count" \
+                    python3 -B lab/performance/hold_kernel.py samples.jsonl --sip sbc-sip.json --calls "$count" --max-port "$sbc_rtp_max" \
                         > kernel.json || kernel_status=$?
                 fi
                 if [[ -e /proc/rtpengine/42 ]]; then kernel_status=1; fi
@@ -273,6 +295,8 @@ print("HOLD_CAPTURE " + json.dumps({"rtp": json.loads(Path("sbc-rtp.json").read_
                                     "capture_status": capture_rc, "sampler_status": sampler_rc,
                                     "rtp_status": rtp_rc, "sip_status": sip_rc, "metrics_status": metrics_rc,
                                     "forwarding": forwarding, "kernel_status": kernel_rc,
+                                    "rc2": json.loads(Path("rc2-after.json").read_text())
+                                        if Path("rc2-after.json").is_file() else None,
                                     "pcap_bytes": Path("sbc.pcap").stat().st_size, "rtp_analysis_s": int(sys.argv[8]),
                                     "auto_path": json.loads(Path("auto-path.json").read_text())
                                         if forwarding == "auto" else None,
@@ -287,7 +311,8 @@ PY
             count=$expected_calls cps=$expected_caps window=$expected_window
             mkdir "$action"
             cp -- p0-uac.xml p0-uas.xml "$action/"
-            if (cd "$action"; ns bash "$run_dir/routed_hold.sh" "$count" "$cps" "$window" "$device"); then
+            if [[ $rc2_codec ]]; then cp -- p0-uas-g729.xml "$action/"; fi
+            if (cd "$action"; ns bash "$run_dir/routed_hold.sh" "$count" "$cps" "$window" "$device" "${safety_args[@]}"); then
                 printf 'CASE OK %s\n' "$action"
             else
                 printf 'CASE FAILED %s\n' "$action"
@@ -315,7 +340,11 @@ PY
             ;;
         sessions)
             [[ $role == sbc ]]
-            ns python3 "$run_dir/lab/rtpengine_ng.py" list | python3 -c 'import json,sys; data=json.load(sys.stdin); assert data["result"] == "ok" and not data.get("limit_reached"); print("SESSIONS",len(data["calls"]))'
+            if [[ $rc2_codec ]]; then
+                ns python3 -B lab/performance/routed_rc2.py sessions rc2
+            else
+                ns python3 "$run_dir/lab/rtpengine_ng.py" list | python3 -c 'import json,sys; data=json.load(sys.stdin); assert data["result"] == "ok" and not data.get("limit_reached"); print("SESSIONS",len(data["calls"]))'
+            fi
             ;;
         finish)
             ns "$wg" show "$device" transfer | awk '{printf "WG bytes rx=%s tx=%s\n",$2,$3}'

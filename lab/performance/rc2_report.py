@@ -18,6 +18,7 @@ OUTPUT = {
              "29c19c3f4ceef1cf6b93520e6178dbdcc5b5bcbbde65a3a083d13b2d1f447463"),
 }
 FRAMES = 200
+PRIVATE_INPUTS_SHA256 = "913ebd60f34d67898d384ef97335b2df58b27ef58f09da22c5c38c7315b4f900"
 
 
 def rows(capture, query, fields):
@@ -131,12 +132,12 @@ def capture_report(capture, codec, calls, source_g711, source_g729):
     return {"sip": sip, "sobreposicao_audio_s": overlap, "rtp": reports, "pcap_sha256": digest}
 
 
-def verify_ng(rows, codec, calls):
+def verify_ng(rows, codec, calls, frames_per_call=FRAMES):
     chains = {f"{codec}/8000 -> G729/8000": 160, f"G729/8000 -> {codec}/8000": 20}
     if len(rows) != len(chains) or {r["chain"] for r in rows} != set(chains):
         raise ValueError("Cadeias NG não correspondem às conversões bidirecionais")
     for row in rows:
-        packets = calls * FRAMES
+        packets = calls * frames_per_call
         if (row["num"], row["packets"], row["bytes"], row["samples"]) != (
             0, packets, packets * chains[row["chain"]], packets * 160
         ):

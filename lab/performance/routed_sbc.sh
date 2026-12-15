@@ -24,8 +24,8 @@ if [[ $forwarding == auto ]]; then
     [[ ! -e /proc/rtpengine/42 ]]
     if [[ $host == hostinger ]]; then [[ ! -e /proc/rtpengine/control ]]; fi
 fi
-port_max=20199
-[[ ${2:-pilot} != hold ]] || port_max=20399
+port_max=${6:-20199}
+[[ $port_max =~ ^[0-9]{5}$ && $port_max -ge 20199 && $port_max -le 65535 ]]
 media=
 signaling=
 idle=
@@ -38,9 +38,19 @@ trap cleanup EXIT
 trap 'exit 0' TERM INT
 [[ $(readlink /proc/self/ns/net) != "$(readlink /proc/1/ns/net)" &&
    -z $(ip route show default) && -z $(ip -6 route show default) ]]
-"$runtime/bin/opensips" -C -f "$runtime/opensips-example.cfg" > sip-parse.log 2>&1
+sip_config="$runtime/opensips-example.cfg"
+ng_port=2223
+rc2=
+if [[ -f rc2/profile.json ]]; then
+    [[ ${1:-} == routed && ${2:-} == hold && $forwarding == userspace && -f runtime.index ]]
+    rc2=yes
+    ng_port=$(python3 -B lab/performance/routed_rc2.py configure rc2 "$runtime")
+    [[ $ng_port =~ ^2223[01]$ ]]
+    sip_config="$PWD/opensips.cfg"
+fi
+"$runtime/bin/opensips" -C -f "$sip_config" > sip-parse.log 2>&1
 media_args=(--config-file=none --interface=192.168.56.20
-    --listen-ng=127.0.0.1:2223 --port-min=20000 --port-max="$port_max"
+    --listen-ng="127.0.0.1:$ng_port" --port-min=20000 --port-max="$port_max"
     --delete-delay=0 --offer-timeout=15 --silent-timeout=15 --timeout=15)
 forwarding_args=(--table=-1)
 if [[ $forwarding == kernel || ( $forwarding == auto && $host == lightsail ) ]]; then
@@ -73,11 +83,19 @@ timeout = 15
 EOF
     LUMINOR_MEDIA_MODE=AUTO LUMINOR_MEDIA_KERNEL_TABLE=42 LUMINOR_MEDIA_NFT_CHAIN=lpbench_rtp \
         python3 -B lab/performance/routed_auto.py "$runtime/bin/rtpengine" "$PWD/auto-media.conf" > media.log 2>&1 &
+elif [[ $rc2 ]]; then
+    LD_PRELOAD="$PWD/rc2/libbcg729.so.0" "$runtime/bin/rtpengine" "${media_args[@]}" "${forwarding_args[@]}" \
+        --foreground --log-stderr > media.log 2>&1 &
 else
     "$runtime/bin/rtpengine" "${media_args[@]}" "${forwarding_args[@]}" --foreground --log-stderr > media.log 2>&1 &
 fi
 media=$!
-python3 "$PWD/lab/rtpengine_ng.py" --wait 5 ping > ng-ready.json
+if [[ $rc2 ]]; then
+    printf '%s\n' "$media" > rc2-media.pid
+    python3 -B lab/performance/routed_rc2.py before rc2 > rc2-before.json
+else
+    python3 "$PWD/lab/rtpengine_ng.py" --wait 5 ping > ng-ready.json
+fi
 if [[ $forwarding == auto ]]; then
     [[ $(readlink "/proc/$media/exe") == "$runtime/bin/rtpengine" ]]
     if [[ $host == lightsail ]]; then
@@ -92,7 +110,7 @@ if [[ $forwarding == auto ]]; then
         printf '%s\n' '{"effective":"userspace","table":-1,"decision":"kernel module unavailable"}' > auto-path.json
     fi
 fi
-"$runtime/bin/opensips" -F -P "$PWD/opensips.pid" -f "$runtime/opensips-example.cfg" > sip.log 2>&1 &
+"$runtime/bin/opensips" -F -P "$PWD/opensips.pid" -f "$sip_config" > sip.log 2>&1 &
 signaling=$!
 for ((n=0; n<40; n++)); do
     kill -0 "$signaling" "$media"

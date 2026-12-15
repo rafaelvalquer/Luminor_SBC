@@ -1,0 +1,62 @@
+#!/bin/bash
+set -euo pipefail
+umask 077
+
+job=$1 host=$2 calls=$3 caps=$4 window=$5
+shift 5
+[[ $job =~ ^[a-f0-9]{12}$ && $host =~ ^(hostinger|lightsail)$ ]]
+if [[ $host == hostinger ]]; then
+    export PATH="/var/tmp/luminor-p7-sipp377.RvuCFBmY/path:$PATH"
+fi
+root=$PWD
+limits=$(python3 -B lab/performance/hold_plan.py node "$calls" "$caps" "$window" "$@")
+read -r lifetime idle_min disk_min media_s ram_min sbc_port_max watch <<< "$limits"
+disk=$(df -Pk . | awk 'NR==2 {print $4}')
+ram=$(awk '/^MemAvailable:/ {print $2}' /proc/meminfo)
+if (( disk < disk_min || ram < ram_min )); then
+    printf 'FAIL_RESOURCE_LIMIT gerador com disco ou RAM abaixo da reserva\n' >&2
+    exit 1
+fi
+python3 -B lab/performance/routed_resource.py "luminor-perf-generator-$job.service" "$3" > memory-limit.bytes
+watcher=
+cleanup() {
+    if [[ $watcher ]]; then
+        kill -TERM "$watcher" 2>/dev/null || true
+        wait "$watcher" 2>/dev/null || true
+    fi
+}
+trap cleanup EXIT
+trap 'exit 124' TERM INT HUP
+exec 3<&0
+python3 -B lab/performance/routed_watch.py "luminor-perf-generator-$job.service" 3 </dev/null \
+    > controller-watcher.log 2>&1 &
+watcher=$!
+exec 3<&-
+for ((attempt=0; attempt<20; attempt++)); do
+    kill -0 "$watcher"
+    if [[ -f controller-watcher.ready ]]; then break; fi
+    sleep .05
+done
+[[ -f controller-watcher.ready ]]
+snapshot() {
+    ip -br address | sort
+    ip -4 route show default
+    ip -6 route show default | sed -E 's/ expires [0-9]+sec//g'
+    ss -H -lntu | awk '{ print $1, $5, $6 }' | sort
+}
+snapshot > host.before
+sha256sum "$(command -v sipp)" > sipp.sha256
+sipp -v > sipp-version.log 2>&1 || true
+grep -iq 'SIPp' sipp-version.log
+rc=0
+unshare --net /bin/bash -c '
+    set -euo pipefail
+    ip link set lo up
+    ip addr add 192.168.56.10/32 dev lo
+    ip addr add 192.168.56.30/32 dev lo
+    exec /bin/bash "$1/routed_hold.sh" "${@:2:4}" "${@:6}"
+' qualify "$root" "$calls" "$caps" "$window" lo "$@" || rc=$?
+snapshot > host.after
+cmp host.before host.after
+if ((rc == 0)); then printf 'TEARDOWN OK\n'; fi
+exit "$rc"

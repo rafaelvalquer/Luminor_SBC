@@ -11,7 +11,7 @@ import tarfile
 from routed_calibration import HERE, HOSTS, ROOT, SSH, runtime_index
 
 
-STAGED_SHA256 = "913ebd60f34d67898d384ef97335b2df58b27ef58f09da22c5c38c7315b4f900"
+from rc2_report import PRIVATE_INPUTS_SHA256 as STAGED_SHA256
 
 
 def bundle(runtime, inputs):

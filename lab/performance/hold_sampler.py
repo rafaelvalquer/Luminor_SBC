@@ -38,18 +38,22 @@ def process(pid):
     if len(fields) < 22:
         return None
     switches = {}
+    try:
+        highest_fd = max((int(fd) for fd in os.listdir(directory / "fd")), default=-1)
+    except (OSError, ValueError):
+        highest_fd = None
     for line in (read(directory / "status") or "").splitlines():
         if "ctxt_switches:" in line:
             key, value = line.split(":")
             switches[key] = int(value)
     return {"pid": int(pid), "comm": before.split("(", 1)[1], "start_ticks": int(fields[19]),
             "utime_ticks": int(fields[11]), "stime_ticks": int(fields[12]), "rss_pages": int(fields[21]),
-            "ctx": switches}
+            "ctx": switches, "highest_fd": highest_fd}
 
 
 def sample(cgroup, kernel_table=None):
     fields = ("cpu.stat", "cpu.max", "cpuset.cpus.effective", "memory.current", "memory.peak",
-              "memory.events", "memory.stat", "memory.swap.current", "io.stat")
+              "memory.events", "memory.stat", "memory.max", "memory.swap.current", "io.stat", "pids.current", "pids.max")
     sources = {field: read(cgroup / field) for field in fields}
     network = (read("/proc/net/dev") or "").splitlines()[2:]
     udp = [line for line in (read("/proc/net/snmp") or "").splitlines() if line.startswith("Udp:")]
@@ -57,7 +61,12 @@ def sample(cgroup, kernel_table=None):
     output = {"utc_ns": time.time_ns(), "monotonic_ns": time.monotonic_ns(), "cpus": cpu_rows(),
             "frequency_mhz": cpu_frequency(), "cgroup": sources, "net_dev": network, "udp": udp,
             "processes": procs, "clock_ticks_per_second": os.sysconf("SC_CLK_TCK"),
-            "page_size_bytes": os.sysconf("SC_PAGE_SIZE")}
+            "page_size_bytes": os.sysconf("SC_PAGE_SIZE"),
+            "socket_limits": {name: read(f"/proc/sys/net/{path}") for name, path in {
+                "rmem_default": "core/rmem_default", "rmem_max": "core/rmem_max",
+                "wmem_default": "core/wmem_default", "wmem_max": "core/wmem_max",
+                "conntrack_count": "netfilter/nf_conntrack_count", "conntrack_max": "netfilter/nf_conntrack_max",
+            }.items()}}
     if kernel_table is not None:
         output["kernel_table"] = read(kernel_table)
     return output

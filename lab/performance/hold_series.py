@@ -12,7 +12,7 @@ import sys
 import tempfile
 from uuid import uuid4
 
-from hold_plan import CALLS as LEVELS, CAPS, WINDOWS, hold_plan, hold_scope
+from hold_plan import CALLS as LEVELS, WINDOWS, hold_plan, hold_scope
 
 
 HERE = Path(__file__).resolve().parent
@@ -213,9 +213,9 @@ def run(base, runtime, levels, caps, window, retry_invalid=False, *, executor=EX
     runtime = runtime.resolve(strict=True)
     if not base.is_dir() or base.is_relative_to(ROOT):
         raise ValueError("use um diretório privado existente, fora deste checkout")
-    if caps not in CAPS or window not in WINDOWS:
+    if caps < 1 or window not in WINDOWS:
         raise ValueError("CAPS ou janela fora da matriz exploratória")
-    if not levels or any(level not in LEVELS for level in levels) or list(levels) != sorted(set(levels)):
+    if not levels or any(level < 1 for level in levels) or list(levels) != sorted(set(levels)):
         raise ValueError("degraus devem ser únicos, suportados e em ordem crescente")
     for level in levels:
         hold_plan(level, caps, window)
@@ -252,8 +252,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--evidencias", type=Path, required=True)
     parser.add_argument("--sbc-runtime", type=Path, required=True)
-    parser.add_argument("--degraus", type=int, nargs="+", choices=LEVELS, default=LEVELS)
-    parser.add_argument("--caps", type=int, choices=CAPS, default=4)
+    parser.add_argument("--degraus", type=int, nargs="+", default=LEVELS)
+    parser.add_argument("--caps", type=int, default=4)
     parser.add_argument("--window", type=int, choices=WINDOWS, default=60)
     parser.add_argument("--reexecutar-invalido", action="store_true",
                         help="adicione uma tentativa após um degrau inválido ou interrompido")

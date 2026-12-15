@@ -1,15 +1,45 @@
-"""Defina os limites de captura, carga e vida útil dos patamares PCMA."""
+"""Dimensione a carga e a captura sem tratar limites da bancada como capacidade do SBC."""
 from dataclasses import dataclass
 from math import ceil
 import sys
 
 
-CALLS = (10, 25, 50, 75, 100)
-CAPS = (2, 4, 5, 8)
-WINDOWS = (30, 60, 300, 600, 1800, 3600)
-MAX_MEDIA_SECONDS = 3660
+CALLS = (10, 25, 50, 75, 100)  # Degraus sugeridos da série legada.
+CAPS = (2, 4, 5, 8)  # Taxas do piloto fixo; o executor de patamares recebe inteiros.
+WINDOWS = (30, 60, 300, 420, 600, 1800, 3600)
+MAX_MEDIA_SECONDS = 4320
 MIB = 1024 * 1024
-MAX_PCAP_MIB = 2304
+SIPP_SELECT_FDS = 1024
+SIPP_FD_HEADROOM = 32
+
+
+@dataclass(frozen=True)
+class SafetyBudget:
+    capture_mib: int = 2304
+    reserve_disk_mib: int = 1024
+    reserve_ram_mib: int = 64
+    generator_fds: int = SIPP_SELECT_FDS
+
+    def as_args(self):
+        return self.capture_mib, self.reserve_disk_mib, self.reserve_ram_mib, self.generator_fds
+
+
+DEFAULT_BUDGET = SafetyBudget()
+
+
+class ResourceLimit(ValueError):
+    """Uma restrição mensurável da bancada ou do executor impede este degrau."""
+
+
+def media_ports(calls):
+    if type(calls) is not int or calls < 1:
+        raise ValueError("Quantidade de chamadas deve ser positiva")
+    ports = ((20000, 20000 + max(400, 4*calls) - 1),
+             (21000, 21000 + max(200, 2*calls) - 1),
+             (22000, 22000 + max(200, 2*calls) - 1))
+    if any(end > 65535 for _, end in ports):
+        raise ResourceLimit("O patamar excede o espaço UDP do pool RTP reservado")
+    return ports
 
 
 @dataclass(frozen=True)
@@ -24,6 +54,9 @@ class HoldPlan:
     analysis_deadline_s: int
     file_mib: int
     free_kib: int
+    min_ram_kib: int
+    media_ports: tuple
+    watch: bool
 
     @property
     def scope(self):
@@ -38,30 +71,51 @@ def hold_scope(window):
     return "concorrencia_exploratoria"
 
 
-def hold_plan(calls, caps, window):
-    if calls not in CALLS or caps not in CAPS or window not in WINDOWS:
-        raise ValueError("Chamadas, CAPS ou janela fora da matriz PCMA")
+def hold_plan(calls, caps, window, budget=DEFAULT_BUDGET):
+    if type(caps) is not int or caps < 1 or window not in WINDOWS:
+        raise ValueError("Informe CAPS positivos e uma janela suportada")
+    ports = media_ports(calls)
+    if caps > calls:
+        raise ValueError("A coorte deve conter ao menos um segundo da taxa solicitada")
+    if (min(budget.capture_mib, budget.reserve_disk_mib, budget.reserve_ram_mib) <= 0 or
+            not SIPP_FD_HEADROOM < budget.generator_fds <= SIPP_SELECT_FDS):
+        raise ValueError("Orçamento inválido para o gerador SIPp atual")
+    if 2*calls + SIPP_FD_HEADROOM > budget.generator_fds:
+        raise ResourceLimit("SIPp de um único UAC/UAS excederia os descritores seguros de select()")
     ramp = ceil(calls / caps)
     hold = window + ramp + 13
     media = hold - 3
     sipp_timeout = hold + ramp + 25
-    if window <= 60:
-        return HoldPlan(window, hold, media, sipp_timeout, 310, 235, 220, 60, 512, 1024 * 1024)
-    # Quatro pernas de 50 pps. RAW IPv4 tem 200 bytes/pacote e 16 bytes por registro PCAP.
-    # A folga cobre SIP, eventual RTCP e cabeçalhos auxiliares.
-    file_mib = ceil(4 * 50 * calls * media * 216 * 1.15 / MIB) + 32
-    if file_mib > MAX_PCAP_MIB:
-        raise ValueError("Captura prevista excede o limite da bancada entre VPSs")
-    return HoldPlan(window, hold, media, sipp_timeout, sipp_timeout + 525, sipp_timeout + 320,
-                    sipp_timeout + 220, 180, file_mib, (file_mib + 1024) * 1024)
+    if media > MAX_MEDIA_SECONDS:
+        raise ResourceLimit("Aquecimento e duração excedem o intervalo do validador de mídia")
+    # Quatro pernas de 50 pps. RAW IPv4 tem 200 bytes e o registro PCAP acrescenta 16.
+    file_mib = ceil(4*50*calls*media*216*1.15 / MIB) + 32
+    if file_mib > budget.capture_mib:
+        raise ResourceLimit("Captura prevista excede o orçamento da bancada entre VPSs")
+    free_kib = (file_mib + budget.reserve_disk_mib) * 1024
+    # Reserva conservadora para engines/gerador e buffers por chamada. É uma guarda
+    # de partida, não uma medição do consumo nem um limite comercial.
+    min_ram_kib = (budget.reserve_ram_mib + 40 + ceil(calls/2)) * 1024
+    extended = window > 60 or calls > 100 or caps > 8 or sipp_timeout > 150
+    analysis = 180 if extended else 60
+    generator = sipp_timeout + (160 if extended else 70)
+    idle = generator + (60 if extended else 15)
+    runtime = idle + analysis + 110
+    return HoldPlan(window, hold, media, sipp_timeout, runtime, idle, generator, analysis,
+                    file_mib, free_kib, min_ram_kib, ports, extended)
 
 
 if __name__ == "__main__":
-    action, calls, caps, window = sys.argv[1:]
-    plan = hold_plan(int(calls), int(caps), int(window))
+    action, calls, caps, window, *limits = sys.argv[1:]
+    budget = SafetyBudget(*map(int, limits)) if limits else DEFAULT_BUDGET
+    try:
+        plan = hold_plan(int(calls), int(caps), int(window), budget)
+    except ResourceLimit as error:
+        raise SystemExit(f"FAIL_RESOURCE_LIMIT {error}") from error
+    sbc, uac, uas = plan.media_ports
     if action == "node":
-        print(plan.runtime_s, plan.idle_s, plan.free_kib, plan.media_s)
+        print(plan.runtime_s, plan.idle_s, plan.free_kib, plan.media_s, plan.min_ram_kib, sbc[1], int(plan.watch))
     elif action == "load":
-        print(plan.hold_s, plan.media_s, plan.sipp_timeout_s)
+        print(plan.hold_s, plan.media_s, plan.sipp_timeout_s, uac[1], uas[1])
     else:
         raise SystemExit("Ação desconhecida")

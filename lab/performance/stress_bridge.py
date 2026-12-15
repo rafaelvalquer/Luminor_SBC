@@ -1,0 +1,283 @@
+"""Descubra patamares Bridge com qualificação independente do gerador e diagnóstico."""
+import argparse
+import json
+from math import ceil
+from pathlib import Path
+import secrets
+import subprocess
+import sys
+
+from campaign import REFINEMENT_TOLERANCE
+from hold_plan import DEFAULT_BUDGET, ResourceLimit, SafetyBudget, hold_plan
+from hold_series import ROOT, atomic_json, controller_lock, digest, executor_alive, now
+from routed_calibration import HOSTS, command
+
+
+PASS = "PASS"
+SBC = "FAIL_SBC"
+GEN = "FAIL_GENERATOR"
+NETWORK = "FAIL_NETWORK"
+CAPTURE = "FAIL_CAPTURE"
+RESOURCE = "FAIL_RESOURCE_LIMIT"
+INVALID = "INVALID_EVIDENCE"
+UNSUPPORTED = "UNSUPPORTED"
+RUNNING = "EM_ANDAMENTO"
+INBOUND = ("uac_sbc", "uas_sbc")
+OUTBOUND = ("sbc_uac", "sbc_uas")
+
+
+def oom(metrics):
+    if not metrics:
+        return False
+    events = metrics["cgroup"]["memoria"]["delta_eventos"] or {}
+    return any(events.get(key, 0) for key in ("oom", "oom_kill", "oom_group_kill"))
+
+
+def leg_valid(leg, calls, seconds):
+    return (
+        leg["flows"] == calls and leg["min_frames_per_flow"] == seconds*50
+        and leg["max_frames_per_flow"] == seconds*50 and leg["window_continuous"]
+        and not any(leg[key] for key in ("duplicates", "payload_errors", "cadence_errors",
+                                        "offset_errors", "sequence_gaps"))
+    )
+
+
+def classify(report, failure=""):
+    if "FAIL_RESOURCE_LIMIT" in failure:
+        return RESOURCE, "guarda de recursos da bancada"
+    if "FAIL_CAPTURE" in failure:
+        return CAPTURE, "captura inválida ou interrompida"
+    if "UNSUPPORTED" in failure:
+        return UNSUPPORTED, "modo indisponível na bancada"
+    if not report or "hold" not in report or "sbc" not in report:
+        return INVALID, "relatório dos dois pontos de captura ausente"
+    generator, sbc = report["hold"], report["sbc"]
+    if any(oom(side.get("metrics")) for side in (generator, sbc)):
+        return RESOURCE, "OOM no cgroup da rodada"
+    if not generator["capture_complete"] or not sbc["capture_complete"]:
+        return CAPTURE, "o capturador perdeu pacotes ou encerrou com erro"
+    if report.get("quality_valid") and report.get("status") == "preliminar":
+        actual = (generator.get("sip") or {}).get("caps_observed")
+        if actual is None or actual < .99 * generator["caps_configured"]:
+            return GEN, "taxa de tentativas observada abaixo da oferta reservada"
+        return PASS, "patamar exploratório confirmado com drenagem"
+    if not generator.get("rtp") or not sbc.get("rtp") or not generator.get("sip") or not sbc.get("sip"):
+        return INVALID, "SIP ou RTP sem cobertura suficiente para atribuição"
+    glegs, slegs = generator["rtp"]["legs"], sbc["rtp"]["legs"]
+    calls, seconds = generator["calls"], generator["media_s"]
+    if not all(leg_valid(glegs[key], calls, seconds) for key in INBOUND):
+        return GEN, "o PCAP na própria origem não comprova emissão PCMA íntegra"
+    if any(glegs[key]["sequence_sha256"] != slegs[key]["sequence_sha256"] for key in INBOUND):
+        return NETWORK, "divergência entre emissão do gerador e entrada do SBC"
+    if not all(leg_valid(slegs[key], calls, seconds) for key in INBOUND):
+        return INVALID, "a entrada do SBC perdeu integridade de mídia ou de janela"
+    if not all(leg_valid(slegs[key], calls, seconds) for key in OUTBOUND):
+        return SBC, "entrada íntegra nos dois sentidos e saída do relay degradada"
+    if any(glegs[key]["sequence_sha256"] != slegs[key]["sequence_sha256"] for key in OUTBOUND):
+        return NETWORK, "divergência entre saída do SBC e recepção do gerador"
+    return INVALID, "a evidência não localiza a falha no produto"
+
+
+def next_load(attempts, start, ceiling, growth):
+    observed = {entry["carga"]: entry["status"] for entry in attempts}
+    passed = {load for load, status in observed.items() if status == PASS}
+    failed = {load for load, status in observed.items() if status == SBC}
+    lower = max(passed, default=0)
+    higher = min(failed, default=None)
+    if higher is not None:
+        if not lower or lower >= higher or (higher-lower) <= max(1, lower*REFINEMENT_TOLERANCE):
+            return None
+        return (lower+higher)//2, 300
+    if lower >= ceiling:
+        return None
+    return min(ceiling, ceil(lower*growth)) if lower else start, 60
+
+
+def qualify(path, host, calls, caps, window, budget):
+    job = secrets.token_hex(6)
+    ssh, payload = command("generator", job, None, (calls, window), host, caps=caps,
+                           budget=budget, qualify=True)
+    plan = hold_plan(calls, caps, window, budget)
+    stdout, stderr = path/"qualify-stdout.log", path/"qualify-stderr.log"
+    with stdout.open("xb") as output, stderr.open("xb") as errors:
+        with subprocess.Popen(ssh, stdin=subprocess.PIPE, stdout=output, stderr=errors) as process:
+            try:
+                process.stdin.write((payload+"\n").encode("ascii"))
+                process.stdin.flush()
+                result = process.wait(timeout=plan.runtime_s+45)
+            finally:
+                process.stdin.close()
+                if process.poll() is None:
+                    try:
+                        process.wait(timeout=12)
+                    except subprocess.TimeoutExpired:
+                        process.kill()
+                        process.wait(timeout=5)
+    lines = stdout.read_text(encoding="utf-8", errors="replace").splitlines()
+    if "FAIL_RESOURCE_LIMIT" in stderr.read_text(encoding="utf-8", errors="replace"):
+        return RESOURCE, job
+    report = next((json.loads(line)["hold"] for line in lines if line.startswith('{"hold":')), None)
+    if result or "TEARDOWN OK" not in lines or not report or not report.get("metrics"):
+        return INVALID, job
+    if not report["capture_complete"]:
+        return CAPTURE, job
+    if oom(report["metrics"]):
+        return RESOURCE, job
+    if not report["rtp"] or not report["rtp"]["valid"] or report["uac_status"] or report["uas_status"]:
+        return GEN, job
+    sip = report["sip"]
+    cpu = report["metrics"]["sistema"]["por_cpu"]
+    udp = report["metrics"]["rede"]["udp_delta"]
+    workers = [proc for proc in report["metrics"]["processos"]["processos"] if proc["nome"] == "sipp"]
+    if (not sip or sip["caps_observed"] is None or not cpu or not udp or len(workers) != 2
+            or any(proc.get("maior_fd_amostrado") is None for proc in workers)):
+        return INVALID, job
+    if (sip["caps_observed"] < caps*.99 or any(entry["execucao_pct"] > 90 for entry in cpu.values())
+            or any(proc["maior_fd_amostrado"] >= budget.generator_fds - 8 for proc in workers)
+            or any(udp.get(field, 0) for field in ("RcvbufErrors", "SndbufErrors", "InErrors"))):
+        return GEN, job
+    atomic_json(path / "qualificacao.json", {
+        "host": host, "job": job, "chamadas": calls, "caps": caps, "janela": window,
+        "relatorio": report, "status": PASS,
+    })
+    return PASS, job
+
+
+def final_report(path):
+    reports = sorted(path.glob("routed-*/hold-*.json"))
+    matches = [item for item in reports if not item.name.endswith(".provisorio.json")]
+    return matches[0] if len(matches) == 1 and matches[0].resolve().is_relative_to(path.resolve()) else None
+
+
+def assess_attempt(path, ret):
+    reports = sorted(path.glob("routed-*/hold-*.json"))
+    primary = [item for item in reports if not item.name.endswith(".provisorio.json")]
+    candidates = primary or [item for item in reports if not item.name.startswith("hold-gerador.")]
+    report = json.loads(candidates[0].read_bytes()) if len(candidates) == 1 else None
+    logs = [path/"executor.log", *path.glob("routed-*/*-stderr.log")]
+    failure = "\n".join(log.read_text(encoding="utf-8", errors="replace") for log in logs if log.is_file())
+    status, reason = classify(report, failure)
+    if status == PASS and ret != 0:
+        return INVALID, "a execução retornou erro após emitir o relatório"
+    return status, reason
+
+
+def run(args):
+    root = args.evidencias.resolve(strict=True)
+    if not root.is_dir() or root.is_relative_to(ROOT):
+        raise ValueError("Use área privada existente e externa ao checkout")
+    if not 1 <= args.inicio <= args.teto or not 1.2 <= args.crescimento <= 2:
+        raise ValueError("Verifique o teto explícito e o fator de crescimento")
+    budget = SafetyBudget(args.max_pcap_mib, args.reserve_disk_mib, args.reserve_ram_mib, args.generator_fds)
+    runtime = args.sbc_runtime.resolve(strict=True)
+    gen = "lightsail" if args.sbc == "hostinger" else "hostinger"
+    config = {"sbc": args.sbc, "gerador": gen, "eixo": args.eixo, "inicio": args.inicio, "teto": args.teto,
+              "caps": args.caps, "chamadas": args.chamadas, "crescimento": args.crescimento,
+              "modo": args.forwarding,
+              "sha256_runtime": digest(runtime), "orcamento": list(budget.as_args())}
+    checkpoint = root/"stress.json"
+    with controller_lock(root/".stress.lock"):
+        state = json.loads(checkpoint.read_bytes()) if checkpoint.exists() else {
+            "schema": 1, "configuracao": config, "tentativas": [], "capacidade_qualificada": False,
+        }
+        if state["configuracao"] != config:
+            raise ValueError("Parâmetros divergem do checkpoint")
+        entries = state["tentativas"]
+        if entries and entries[-1]["status"] == RUNNING:
+            pid = entries[-1].get("pid_executor")
+            if pid and executor_alive(pid):
+                raise ValueError("Uma tentativa anterior continua ativa")
+            entries[-1].update(status=INVALID, motivo="interrupção do controlador antes da publicação")
+            atomic_json(checkpoint, state)
+        while True:
+            previous = entries[-1] if entries else None
+            if digest(runtime) != config["sha256_runtime"]:
+                raise ValueError("O índice do runtime mudou durante a campanha")
+            for done in entries:
+                if done["status"] != PASS:
+                    continue
+                base = (root/done["diretorio"]).resolve()
+                report = final_report(base)
+                qualification = base/"qualificacao.json"
+                if (not base.is_relative_to(root) or report is None or not qualification.is_file()
+                        or digest(report) != done.get("sha256_relatorio")
+                        or digest(qualification) != done.get("sha256_qualificacao")):
+                    raise ValueError("O histórico aprovado perdeu a vinculação com as evidências")
+            if previous and previous["status"] not in (PASS, SBC):
+                tries = sum(row["carga"] == previous["carga"] for row in entries)
+                if previous["status"] not in (CAPTURE, NETWORK) or tries >= 2:
+                    return 1
+                step = previous["carga"], previous["janela_s"]
+            else:
+                step = next_load(entries, args.inicio, args.teto, args.crescimento)
+            if not step:
+                return 0
+            level, window = step
+            calls, caps = (level, args.caps) if args.eixo == "concorrencia" else (max(args.chamadas, level), level)
+            row = {"carga": level, "chamadas": calls, "caps": caps, "janela_s": window, "status": RUNNING,
+                   "inicio_utc": now(), "diretorio": f"tentativa-{len(entries)+1:03d}-{secrets.token_hex(4)}"}
+            attempt = root/row["diretorio"]
+            attempt.mkdir(mode=0o700)
+            entries.append(row)
+            atomic_json(checkpoint, state)
+            try:
+                hold_plan(calls, caps, window, budget)
+                print(f"Qualificando {gen} para a oferta de {calls} chamadas e {caps} CAPS", flush=True)
+                qualified, job = qualify(attempt, gen, ceil(1.2*calls), ceil(1.2*caps), 60, budget)
+                row.update(qualificacao=qualified, job_qualificacao=job)
+                atomic_json(checkpoint, state)
+                if qualified != PASS:
+                    row.update(status=qualified, motivo="a qualificação isolada não confirmou a folga do gerador")
+                else:
+                    print(f"Executando {calls} chamadas a {caps} CAPS, janela {window} s", flush=True)
+                    cli = [sys.executable, "-X", "utf8", "-B", "-u", str(Path(__file__).with_name("routed_calibration.py")),
+                           "--sbc-host", args.sbc, "--sbc-runtime", str(runtime), "--forwarding", args.forwarding,
+                           "--caps", str(caps), "--hold-calls", str(calls), "--window", str(window),
+                           "--evidencias", str(attempt), "--max-pcap-mib", str(budget.capture_mib),
+                           "--reserve-disk-mib", str(budget.reserve_disk_mib), "--reserve-ram-mib",
+                           str(budget.reserve_ram_mib), "--generator-fds", str(budget.generator_fds)]
+                    with (attempt/"executor.log").open("xb") as log:
+                        child = subprocess.Popen(cli, stdout=log, stderr=subprocess.STDOUT)
+                        row["pid_executor"] = child.pid
+                        atomic_json(checkpoint, state)
+                        result = child.wait()
+                    row["status"], row["motivo"] = assess_attempt(attempt, result)
+                    if digest(runtime) != config["sha256_runtime"]:
+                        row.update(status=INVALID, motivo="O índice de runtime mudou durante o degrau")
+                    if row["status"] == PASS:
+                        report = final_report(attempt)
+                        if report is None:
+                            row.update(status=INVALID, motivo="Relatório final ausente ou ambíguo")
+                        else:
+                            row["sha256_relatorio"] = digest(report)
+                            row["sha256_qualificacao"] = digest(attempt/"qualificacao.json")
+            except ResourceLimit as error:
+                row.update(status=RESOURCE, motivo=str(error))
+            except (OSError, ValueError, KeyError, subprocess.SubprocessError) as error:
+                row.update(status=INVALID, motivo=str(error))
+            row["fim_utc"] = now()
+            atomic_json(checkpoint, state)
+            print(f"{level}: {row['status']} – {row['motivo']}", flush=True)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--evidencias", type=Path, required=True)
+    parser.add_argument("--sbc-runtime", type=Path, required=True)
+    parser.add_argument("--sbc", choices=HOSTS, default="hostinger")
+    parser.add_argument("--forwarding", choices=("userspace", "kernel", "auto"), default="userspace")
+    parser.add_argument("--eixo", choices=("concorrencia", "caps"), default="concorrencia")
+    parser.add_argument("--inicio", type=int, default=50)
+    parser.add_argument("--teto", type=int, required=True)
+    parser.add_argument("--caps", type=int, default=10)
+    parser.add_argument("--chamadas", type=int, default=50)
+    parser.add_argument("--crescimento", type=float, default=2)
+    parser.add_argument("--max-pcap-mib", type=int, default=DEFAULT_BUDGET.capture_mib)
+    parser.add_argument("--reserve-disk-mib", type=int, default=DEFAULT_BUDGET.reserve_disk_mib)
+    parser.add_argument("--reserve-ram-mib", type=int, default=DEFAULT_BUDGET.reserve_ram_mib)
+    parser.add_argument("--generator-fds", type=int, default=DEFAULT_BUDGET.generator_fds)
+    return run(parser.parse_args())
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

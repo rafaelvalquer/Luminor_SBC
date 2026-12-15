@@ -17,7 +17,7 @@ import threading
 import time
 
 from hold_kernel import MIN_PCMA_PACKETS_PER_S
-from hold_plan import CALLS, CAPS, WINDOWS, hold_plan
+from hold_plan import DEFAULT_BUDGET, WINDOWS, SafetyBudget, hold_plan
 
 
 HERE = Path(__file__).resolve().parent
@@ -48,7 +48,7 @@ def runtime_index(path):
     return (root + "\n" + "".join(f"{hashes[name]}  {name}\n" for name in RUNTIME_FILES)).encode("ascii")
 
 
-def command(role, job, runtime, hold=None, host=None, forwarding="userspace", caps=2):
+def command(role, job, runtime, hold=None, host=None, forwarding="userspace", caps=2, rc2=None, budget=DEFAULT_BUDGET, qualify=False):
     host = host or ("hostinger" if role == "sbc" else "lightsail")
     if host == "lightsail" and role == "sbc" and runtime is None:
         raise ValueError("a Lightsail requer seu próprio runtime validado")
@@ -56,9 +56,11 @@ def command(role, job, runtime, hold=None, host=None, forwarding="userspace", ca
         forwarding != "userspace" and (role != "sbc" or hold is None or runtime is None)
     ) or (forwarding == "kernel" and host != "lightsail"):
         raise ValueError("AUTO e Kernel exigem rodada curta e runtime pareado do SBC. Kernel exige Lightsail.")
-    plan = hold_plan(hold[0], caps, hold[1]) if hold is not None else None
+    plan = hold_plan(hold[0], caps, hold[1], budget) if hold is not None else None
     if plan and plan.window > 60 and role == "sbc" and (runtime is None or forwarding != "userspace"):
         raise ValueError("Janelas longas exigem SBC Userspace e runtime pareado")
+    if rc2 and (not plan or forwarding != "userspace" or (role == "sbc" and runtime is None)):
+        raise ValueError("RC.2 roteado exige um patamar Userspace e runtime pareado no SBC")
     files = {
         "routed_node.sh": HERE / "routed_node.sh",
         "lab/performance/verify_routed_pcma.py": HERE / "verify_routed_pcma.py",
@@ -73,8 +75,9 @@ def command(role, job, runtime, hold=None, host=None, forwarding="userspace", ca
         for scenario in ("p0-uac.xml", "p0-uas.xml"):
             files[scenario] = ROOT / "lab/sipp" / scenario
     if hold is not None:
-        if plan.window > 60:
+        if plan.watch:
             files["lab/performance/routed_watch.py"] = HERE / "routed_watch.py"
+            files["lab/performance/routed_resource.py"] = HERE / "routed_resource.py"
         for name in ("hold_rtp.py", "hold_sip.py", "hold_sampler.py", "hold_metrics.py", "hold_plan.py"):
             files[f"lab/performance/{name}"] = HERE / name
         if forwarding in {"kernel", "auto"} and host == "lightsail":
@@ -84,10 +87,29 @@ def command(role, job, runtime, hold=None, host=None, forwarding="userspace", ca
             files["installer/rtpengine-runtime.py"] = ROOT / "installer/rtpengine-runtime.py"
         if role == "generator":
             files["routed_hold.sh"] = HERE / "routed_hold.sh"
+    if rc2:
+        for name in ("routed_rc2.py", "rc2_runner.py", "rc2_report.py", "rc2_routed_media.py"):
+            files[f"lab/performance/{name}"] = HERE / name
+        files["lab/verify-rc2-dual-rtpengine.py"] = ROOT / "lab/verify-rc2-dual-rtpengine.py"
+        if role == "sbc":
+            compiler = ROOT / "engines/opensips"
+            for source in (*compiler.glob("*.py"), compiler / "templates/p0.cfg",
+                           compiler / "templates/p1-trunks.example.json", ROOT / "lab/sipp/p0-uac.xml"):
+                files[source.relative_to(ROOT).as_posix()] = source
+        else:
+            files["p0-uas-g729.xml"] = ROOT / "lab/sipp/p0-uas-g729.xml"
+    if qualify:
+        if not plan or role != "generator" or rc2:
+            raise ValueError("Qualificação isolada exige um patamar PCMA no gerador")
+        files["routed_qualify.sh"] = HERE / "routed_qualify.sh"
+        files["lab/performance/routed_watch.py"] = HERE / "routed_watch.py"
+        files["lab/performance/routed_resource.py"] = HERE / "routed_resource.py"
+    contents = {name: file.read_bytes().replace(b"\r\n", b"\n") for name, file in files.items()}
+    if rc2:
+        contents.update(rc2.files(role))
     archive = io.BytesIO()
     with tarfile.open(fileobj=archive, mode="w:gz") as bundle:
-        for name, file in files.items():
-            data = file.read_bytes().replace(b"\r\n", b"\n")
+        for name, data in contents.items():
             entry = tarfile.TarInfo(name)
             entry.mode, entry.size = 0o600, len(data)
             bundle.addfile(entry, io.BytesIO(data))
@@ -99,16 +121,19 @@ def command(role, job, runtime, hold=None, host=None, forwarding="userspace", ca
     content = base64.b64encode(data).decode()
     digest = hashlib.sha256(data).hexdigest()
     mode, seconds, fsize = ("hold", plan.runtime_s, f"{plan.file_mib}M") if plan else ("pilot", 170, "64M")
-    hold_args = f" {hold[0]} {caps} {hold[1]}" if plan else ""
+    hold_args = " " + " ".join(map(str, (hold[0], caps, hold[1], *budget.as_args()))) if plan else ""
+    descriptor_limit = budget.generator_fds if role == "generator" else max(1024, 4*hold[0]+256) if plan else 1024
     root = f"/var/tmp/luminor-routed-{job}" if hold is not None else f"/tmp/luminor-routed-{job}"
     unit = f"luminor-perf-{role}-{job}"
     lock = "/run/luminor-p7-native.lock" if host == "hostinger" else '"$HOME/luminor-lab/aws-suite.lock"'
     sudo = "" if host == "hostinger" else "sudo -n "
+    entry = (f"{root}/routed_qualify.sh {job} {host}{hold_args}" if qualify else
+             f"{root}/routed_node.sh {role} {job} {mode} {host} {forwarding}{hold_args}")
     launch = (f"{sudo}systemd-run --quiet --pipe --wait --collect --unit={unit} "
               f"-p RuntimeMaxSec={seconds}s -p TimeoutStopSec=15s -p KillMode=control-group "
-              f"-p TasksMax=96 -p MemoryMax=275M -p LimitFSIZE={fsize} -p UMask=0077 "
+              f"-p TasksMax=96 -p MemoryMax=275M -p LimitNOFILE={descriptor_limit} -p LimitFSIZE={fsize} -p UMask=0077 "
               f"-p WorkingDirectory={root} /usr/bin/flock -n -E 75 {lock} "
-              f"/bin/bash {root}/routed_node.sh {role} {job} {mode} {host} {forwarding}{hold_args}")
+              f"/bin/bash {entry}")
     shell = (f'set -eu; umask 077; IFS= read -r -t 45 payload; mkdir -m 700 {root}; cd {root}; '
              'printf %s "$payload" | tr -d "\\r" | base64 -d > suite.tar.gz; unset payload; '
              f"printf '%s  suite.tar.gz\\n' {digest} | sha256sum -c - >&2; "
@@ -172,8 +197,9 @@ def hold_issues(summary, forwarding="userspace", sbc_host="hostinger"):
     return issues
 
 
-def run(job, evidence, caps, runtime, hold=None, sbc_host="hostinger", forwarding="userspace"):
-    plan = hold_plan(hold[0], caps, hold[1]) if hold is not None else None
+def run(job, evidence, caps, runtime, hold=None, sbc_host="hostinger", forwarding="userspace", rc2=None,
+        budget=DEFAULT_BUDGET):
+    plan = hold_plan(hold[0], caps, hold[1], budget) if hold is not None else None
     hosts = {"sbc": sbc_host, "generator": "lightsail" if sbc_host == "hostinger" else "hostinger"}
     anchor = "sbc" if sbc_host == "hostinger" else "generator"
     initiator = "generator" if anchor == "sbc" else "sbc"
@@ -217,7 +243,7 @@ def run(job, evidence, caps, runtime, hold=None, sbc_host="hostinger", forwardin
     try:
         for role, host in hosts.items():
             role_mode = forwarding if role == "sbc" else "userspace"
-            ssh_command, archive = command(role, job, runtime, hold, host, role_mode, caps)
+            ssh_command, archive = command(role, job, runtime, hold, host, role_mode, caps, rc2, budget)
             proc = subprocess.Popen(ssh_command, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                     stderr=subprocess.PIPE, encoding="utf-8", errors="replace", bufsize=1)
             peers[role] = proc
@@ -252,7 +278,8 @@ def run(job, evidence, caps, runtime, hold=None, sbc_host="hostinger", forwardin
             stages = [("smoke", 1), (f"cps{caps}", 60 * caps)]
         else:
             calls, window = hold
-            stages = [("smoke", 1), (f"hold-{calls}-{caps}-{window}", calls)]
+            stages = [] if rc2 else [("smoke", 1)]
+            stages.append((f"hold-{calls}-{caps}-{window}", calls))
         valid = True
         staged = {}
         for stage, calls in stages:
@@ -285,6 +312,14 @@ def run(job, evidence, caps, runtime, hold=None, sbc_host="hostinger", forwardin
                                 plan.analysis_deadline_s)
                 summary["sbc"] = json.loads(report.split(" ", 1)[1])
                 summary["issues"] = hold_issues(summary, forwarding, sbc_host)
+                if rc2:
+                    proof = summary["sbc"].get("rc2") or {}
+                    if (proof.get("variant"), proof.get("codec"), proof.get("sessions_after")) != (
+                        rc2.variant, rc2.codec, 0
+                    ):
+                        summary["issues"].append("Prova de identidade e drenagem RC.2 ausente")
+                    summary["rc2_variant"] = rc2.variant
+                    summary["rc2_codec"] = rc2.codec
                 valid = not summary["issues"]
             elif stage != "smoke":
                 send("sbc", f"stop_record-{calls}")
@@ -343,18 +378,37 @@ def run(job, evidence, caps, runtime, hold=None, sbc_host="hostinger", forwardin
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--caps", type=int, choices=CAPS, required=True)
-    parser.add_argument("--hold-calls", type=int, choices=CALLS)
+    parser.add_argument("--caps", type=int, required=True)
+    parser.add_argument("--hold-calls", type=int)
     parser.add_argument("--window", type=int, choices=WINDOWS, default=60)
+    parser.add_argument("--max-pcap-mib", type=int, default=DEFAULT_BUDGET.capture_mib)
+    parser.add_argument("--reserve-disk-mib", type=int, default=DEFAULT_BUDGET.reserve_disk_mib)
+    parser.add_argument("--reserve-ram-mib", type=int, default=DEFAULT_BUDGET.reserve_ram_mib)
+    parser.add_argument("--generator-fds", type=int, default=DEFAULT_BUDGET.generator_fds)
     parser.add_argument("--evidencias", type=Path, required=True)
     parser.add_argument("--sbc-host", choices=tuple(HOSTS), default="hostinger")
     parser.add_argument("--forwarding", choices=("userspace", "kernel", "auto"), default="userspace")
     parser.add_argument("--sbc-runtime", type=Path, help="índice privado do runtime pareado")
+    parser.add_argument("--rc2-codec", choices=("PCMA", "PCMU"))
+    parser.add_argument("--rc2-variant", choices=("reference", "optimized"))
+    parser.add_argument("--rc2-inputs", type=Path)
     args = parser.parse_args()
+    rc2 = None
+    if any((args.rc2_codec, args.rc2_variant, args.rc2_inputs)):
+        if not all((args.rc2_codec, args.rc2_variant, args.rc2_inputs, args.hold_calls, args.sbc_runtime)):
+            parser.error("RC.2 exige codec, variante, pacote privado, patamar e runtime pareado")
+        if args.forwarding != "userspace":
+            parser.error("RC.2 roteado exige Userspace")
+        from routed_rc2 import read_profile
+        try:
+            rc2 = read_profile(args.rc2_codec, args.rc2_variant, args.rc2_inputs)
+        except (OSError, ValueError, tarfile.TarError) as error:
+            parser.error(str(error))
     if args.hold_calls is None and args.window > 60:
         parser.error("Janelas longas exigem um degrau de concorrência")
-    if args.hold_calls is None and args.caps == 5:
-        parser.error("5 CAPS exige um degrau de concorrência")
+    if args.hold_calls is None and args.caps not in (2, 4, 8):
+        parser.error("O piloto clássico aceita 2, 4 ou 8 CAPS. Use --hold-calls para taxas dinâmicas.")
+    budget = SafetyBudget(args.max_pcap_mib, args.reserve_disk_mib, args.reserve_ram_mib, args.generator_fds)
     if args.sbc_host == "lightsail" and args.sbc_runtime is None:
         parser.error("a Lightsail requer o índice privado do seu próprio runtime")
     hold = (args.hold_calls, args.window) if args.hold_calls is not None else None
@@ -372,7 +426,7 @@ if __name__ == "__main__":
     evidence.mkdir(mode=0o700)
     print(f"Routed pilot {job}", flush=True)
     try:
-        run(job, evidence, args.caps, runtime_index(args.sbc_runtime), hold, args.sbc_host, args.forwarding)
+        run(job, evidence, args.caps, runtime_index(args.sbc_runtime), hold, args.sbc_host, args.forwarding, rc2, budget)
     except (OSError, RuntimeError, subprocess.SubprocessError, ValueError) as exc:
         (evidence / "falha.txt").write_text(str(exc) + "\n", encoding="utf-8")
         parser.exit(1, f"{exc}\n")

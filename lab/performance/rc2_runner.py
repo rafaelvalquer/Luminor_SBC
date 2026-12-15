@@ -100,12 +100,15 @@ def configure(cwd, modules, variant, codec):
     relay = f'    $rtp_relay = "replace-origin replace-session-connection codec-mask-{codec} codec-transcode-G729";'
     config.write_text(f'mpath="{modules}/"\n' + original.replace(anchor, relay + "\n" + anchor), encoding="utf-8")
     original = (ROOT / "lab/sipp/p0-uac.xml").read_text(encoding="utf-8")
-    pt = CODECS[codec]
-    scenario = (original.replace("PCMA", codec).replace("RTP/AVP 8", f"RTP/AVP {pt}")
-                .replace("rtpmap:8 ", f"rtpmap:{pt} ")
-                .replace("uac.alaw,1,8", f"uac.g711,1,{pt},{codec}/8000"))
-    (cwd / "uac.xml").write_text(scenario, encoding="utf-8")
+    (cwd / "uac.xml").write_text(render_uac(original, codec), encoding="utf-8")
     return config
+
+
+def render_uac(original, codec):
+    pt = CODECS[codec]
+    return (original.replace("PCMA", codec).replace("RTP/AVP 8", f"RTP/AVP {pt}")
+            .replace("rtpmap:8 ", f"rtpmap:{pt} ")
+            .replace("uac.alaw,1,8", f"uac.g711,1,{pt},{codec}/8000"))
 
 
 def sipp(scenario, addr, port):

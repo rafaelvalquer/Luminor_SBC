@@ -16,6 +16,8 @@ DIGEST = re.compile(r"[0-9a-f]{64}")
 COMMIT = re.compile(r"[0-9a-f]{40}")
 IDENTITY = ("commit", "maquina", "perfil", "cpus", "engine", "eixo", "comparabilidade_sha256")
 ENGINES = {"standard", "optimized", "nao-aplicavel"}
+REFINEMENT_TOLERANCE = 0.05
+MAX_RECORDED_LOAD = 10_000_000
 PHASE = {"concorrencia": (60, 420, 1800), "caps": (60, 420, 1800), "abba": (420,)}
 ZERO_CHECKS = (
     "sessoes_sip_residuais", "sessoes_ng_residuais", "portas_vazadas",
@@ -160,7 +162,7 @@ def assess(row, base):
         return "INVALID", "tendência de memória indeterminada"
     observed = metrics.get("caps_oferecidos" if axis == "caps" else "sessoes_estabelecidas_min")
     load = row.get("carga")
-    if not number(observed) or not integer(load, 1, 10_000):
+    if not number(observed) or not integer(load, 1, MAX_RECORDED_LOAD):
         return "INVALID", "carga observada ou planejada inválida"
     failures = [key for key, count in checks.items() if count]
     if 1000 * established < 999 * offered:
@@ -192,7 +194,7 @@ def suggest(plan_data, rows):
         remaining = [step for step in plan_data["degraus"] if step > lower]
         if remaining:
             return {"acao": "descoberta", "carga": remaining[0]}
-    elif upper - lower > 1:
+    elif upper - lower > max(1, lower * REFINEMENT_TOLERANCE):
         return {"acao": "refinamento", "carga": (upper + lower) // 2}
     return {"acao": "validar_sustentacao" if lower else "investigar_carga_inicial", "carga": lower}
 

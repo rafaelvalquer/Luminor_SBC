@@ -4,14 +4,32 @@ umask 077
 [[ $(readlink /proc/self/ns/net) != "$(readlink /proc/1/ns/net)" &&
    -z $(ip route show default) && -z $(ip -6 route show default) ]]
 calls=$1 cps=$2 window=$3 device=$4
-[[ $device =~ ^lw[a-f0-9]{12}$ ]]
+shift 4
+target=192.168.56.20
+sip_leg=both
+rtp_args=()
+if [[ $device == lo ]]; then
+    [[ $(ip -o link show | wc -l) -eq 1 ]]
+    target=192.168.56.30
+    sip_leg=direct
+    rtp_args=(--direct)
+else
+    [[ $device =~ ^lw[a-f0-9]{12}$ ]]
+fi
 root=$(cd -- "$(dirname -- "$0")" && pwd -P)
 tools="$root/lab/performance"
-limits=$(python3 -B "$tools/hold_plan.py" load "$calls" "$cps" "$window")
-read -r hold media timeout_s <<< "$limits"
-sed "s/5500/$((hold*1000))/" p0-uac.xml > hold-uac.xml
-sed "s/12000/$(((hold+20)*1000))/" p0-uas.xml > hold-uas.xml
-python3 -B "$tools/hold_rtp.py" generate "$media"
+limits=$(python3 -B "$tools/hold_plan.py" load "$calls" "$cps" "$window" "$@")
+read -r hold media timeout_s uac_rtp_max uas_rtp_max <<< "$limits"
+rc2_codec=
+if [[ -f $root/rc2/profile.json ]]; then
+    [[ $device != lo ]]
+    rc2_codec=$(python3 -B "$tools/routed_rc2.py" config "$root/rc2")
+    python3 -B "$tools/routed_rc2.py" generator "$root/rc2" "$hold" "$media"
+else
+    sed "s/5500/$((hold*1000))/" p0-uac.xml > hold-uac.xml
+    sed "s/12000/$(((hold+20)*1000))/" p0-uas.xml > hold-uas.xml
+    python3 -B "$tools/hold_rtp.py" generate "$media"
+fi
 
 capture=
 callee=
@@ -33,7 +51,7 @@ grep -q 'listening on' capture.log
 python3 -B "$tools/hold_sampler.py" samples.jsonl &
 sampler=$!
 sipp -sf hold-uas.xml -i 192.168.56.30 -p 5060 -mi 192.168.56.30 \
-    -min_rtp_port 22000 -max_rtp_port 22199 -m "$calls" -l "$calls" \
+    -min_rtp_port 22000 -max_rtp_port "$uas_rtp_max" -m "$calls" -l "$calls" \
     -timeout "${timeout_s}s" -timeout_error -trace_stat -stf uas.csv > uas.log 2>&1 &
 callee=$!
 for ((attempt=0; attempt<30; attempt++)); do
@@ -43,8 +61,8 @@ for ((attempt=0; attempt<30; attempt++)); do
 done
 ss -H -lun 'sport = :5060' | grep -Fq '192.168.56.30:5060'
 uac_status=0 uas_status=0 capture_status=0
-sipp 192.168.56.20:5060 -sf hold-uac.xml -i 192.168.56.10 -p 5060 -mi 192.168.56.10 \
-    -min_rtp_port 21000 -max_rtp_port 21199 -r "$cps" -rp 1000 -m "$calls" -l "$calls" \
+sipp "$target":5060 -sf hold-uac.xml -i 192.168.56.10 -p 5060 -mi 192.168.56.10 \
+    -min_rtp_port 21000 -max_rtp_port "$uac_rtp_max" -r "$cps" -rp 1000 -m "$calls" -l "$calls" \
     -timeout "${timeout_s}s" -timeout_error -trace_stat -stf uac.csv > uac.log 2>&1 || uac_status=$?
 wait "$callee" || uas_status=$?
 callee=
@@ -58,7 +76,7 @@ sampler=
 sip_status=0 rtp_status=0 metrics_status=1
 tcpdump -nr hold.pcap -w hold-sip.pcap 'udp port 5060' > sip-capture.log 2>&1 || sip_status=$?
 if ((sip_status == 0)); then
-    python3 -B "$tools/hold_sip.py" hold-sip.pcap --calls "$calls" --window "$window" --leg both \
+    python3 -B "$tools/hold_sip.py" hold-sip.pcap --calls "$calls" --window "$window" --leg "$sip_leg" \
         > sip.json || sip_status=$?
 fi
 sip_window=()
@@ -68,8 +86,14 @@ if ((sip_status == 0)); then
     python3 -B "$tools/hold_metrics.py" samples.jsonl --sip sip.json > metrics.json || metrics_status=$?
 fi
 analysis_started=$SECONDS
-python3 -B "$tools/hold_rtp.py" inspect hold.pcap --calls "$calls" --seconds "$media" "${sip_window[@]}" \
-    > rtp.json || rtp_status=$?
+if [[ $rc2_codec ]]; then
+    python3 -B "$tools/rc2_routed_media.py" hold.pcap hold-sip.pcap --codec "$rc2_codec" \
+        --calls "$calls" --seconds "$media" --window "$window" --inputs "$root/rc2" \
+        > rtp.json || rtp_status=$?
+else
+    python3 -B "$tools/hold_rtp.py" inspect hold.pcap --calls "$calls" --seconds "$media" "${sip_window[@]}" "${rtp_args[@]}" \
+        > rtp.json || rtp_status=$?
+fi
 python3 - "$calls" "$cps" "$window" "$media" "$uac_status" "$uas_status" "$capture_status" "$sip_status" "$rtp_status" "$metrics_status" "$((SECONDS - analysis_started))" <<'PY'
 import json
 from hashlib import file_digest

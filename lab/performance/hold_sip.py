@@ -12,7 +12,7 @@ import subprocess
 UAC = "192.168.56.10"
 SBC = "192.168.56.20"
 UAS = "192.168.56.30"
-LEGS = {"uac": (UAC, SBC), "uas": (SBC, UAS)}
+LEGS = {"uac": (UAC, SBC), "uas": (SBC, UAS), "direct": (UAC, UAS)}
 NANOSECONDS = 1_000_000_000
 FIELDS = (
     "frame.time_epoch", "ip.src", "sip.Call-ID", "sip.CSeq.seq", "sip.CSeq.method",

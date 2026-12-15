@@ -11,7 +11,7 @@ LOCAL = re.compile(r"^[ \t]*local[ \t]+inet([46])[ \t]+[^\r\n]*:(\d+)[ \t]*\r?$"
 PCMA = re.compile(r"RTP payload type[ \t]+8:[ \t]+\d+ bytes,[ \t]+(\d+) packets")
 
 
-def packet_counters(table):
+def packet_counters(table, max_port=20399):
     if not isinstance(table, str):
         raise ValueError("amostra sem conteúdo da tabela kernel")
     entries = list(LOCAL.finditer(table))
@@ -23,7 +23,7 @@ def packet_counters(table):
             continue
         family, port_text = entry.groups()
         port = int(port_text)
-        if family != "4" or not 20000 <= port <= 20399:
+        if family != "4" or not 20000 <= port <= max_port:
             raise ValueError("fluxo PCMA kernel fora da faixa IPv4 reservada")
         if len(counts) != 1 or port in counters:
             raise ValueError("contador PCMA ambíguo na tabela kernel")
@@ -31,7 +31,7 @@ def packet_counters(table):
     return counters
 
 
-def summarize(samples, sip, calls):
+def summarize(samples, sip, calls, max_port=20399):
     report = {
         "valid": False, "reason": None, "ports": [],
         "window_start_ns": None, "window_end_ns": None,
@@ -44,8 +44,8 @@ def summarize(samples, sip, calls):
         if type(start) is not int or type(end) is not int or not 0 <= start < end:
             raise ValueError("janela SIP inválida")
         report.update(window_start_ns=start, window_end_ns=end)
-        if type(calls) is not int or not 1 <= calls <= 200:
-            raise ValueError("quantidade de chamadas fora da faixa de 1 a 200")
+        if type(calls) is not int or not 1 <= calls <= (max_port - 19999)//4:
+            raise ValueError("quantidade de chamadas fora do pool kernel reservado")
 
         previous_ns = -1
         first = previous = None
@@ -63,7 +63,7 @@ def summarize(samples, sip, calls):
             report["last_sample_ns"] = timestamp
             report["sample_count"] += 1
 
-            current = packet_counters(sample.get("kernel_table"))
+            current = packet_counters(sample.get("kernel_table"), max_port)
             if len(current) != 2 * calls:
                 raise ValueError("quantidade de portas PCMA kernel difere de duas por chamada")
             if first is None:
@@ -107,12 +107,13 @@ def main():
     parser.add_argument("samples", type=Path)
     parser.add_argument("--sip", type=Path, required=True)
     parser.add_argument("--calls", type=int, required=True)
+    parser.add_argument("--max-port", type=int, default=20399)
     args = parser.parse_args()
     try:
         with args.sip.open(encoding="utf-8") as source:
             sip = json.load(source)
         with args.samples.open(encoding="utf-8") as source:
-            report = summarize((json.loads(line) for line in source), sip, args.calls)
+            report = summarize((json.loads(line) for line in source), sip, args.calls, args.max_port)
     except (OSError, UnicodeError, json.JSONDecodeError):
         report = {"valid": False, "reason": "não foi possível ler as evidências SIP e kernel"}
     print(json.dumps(report))

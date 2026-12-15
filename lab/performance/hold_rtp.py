@@ -10,7 +10,7 @@ import math
 from pathlib import Path
 import struct
 
-from hold_plan import MAX_MEDIA_SECONDS
+from hold_plan import MAX_MEDIA_SECONDS, media_ports
 
 
 ENDPOINTS = {last: ipaddress.IPv4Address(f"192.168.56.{last}").packed for last in (10, 20, 30)}
@@ -20,6 +20,21 @@ LEGS = {
     (ENDPOINTS[20], ENDPOINTS[10]): ("sbc_uac", (20000, 20399), (21000, 21199), 880),
     (ENDPOINTS[20], ENDPOINTS[30]): ("sbc_uas", (20000, 20399), (22000, 22199), 440),
 }
+def configured_legs(calls, direct=False):
+    sbc, uac, uas = media_ports(calls)
+    if direct:
+        return {
+            (ENDPOINTS[10], ENDPOINTS[30]): ("uac_uas", uac, uas, 440),
+            (ENDPOINTS[30], ENDPOINTS[10]): ("uas_uac", uas, uac, 880),
+        }
+    return {
+        (ENDPOINTS[10], ENDPOINTS[20]): ("uac_sbc", uac, sbc, 440),
+        (ENDPOINTS[30], ENDPOINTS[20]): ("uas_sbc", uas, sbc, 880),
+        (ENDPOINTS[20], ENDPOINTS[10]): ("sbc_uac", sbc, uac, 880),
+        (ENDPOINTS[20], ENDPOINTS[30]): ("sbc_uas", sbc, uas, 440),
+    }
+
+
 PCAP_FORMATS = {
     b"\xd4\xc3\xb2\xa1": ("<", 1000), b"\xa1\xb2\xc3\xd4": (">", 1000),
     b"\x4d\x3c\xb2\xa1": ("<", 1), b"\xa1\xb2\x3c\x4d": (">", 1),
@@ -48,13 +63,13 @@ def generate(seconds):
             out.write(b"".join(tone_frames(frequency)) * (seconds * 10))
 
 
-def packets(stream):
+def packets(stream, ethernet=False):
     header = stream.read(24)
     if len(header) != 24 or header[:4] not in PCAP_FORMATS:
         raise ValueError("captura não é PCAP clássico")
     endian, multiplier = PCAP_FORMATS[header[:4]]
-    if struct.unpack_from(endian + "I", header, 20)[0] != 101:
-        raise ValueError("captura exige linktype RAW usado no WireGuard")
+    if struct.unpack_from(endian + "I", header, 20)[0] != (1 if ethernet else 101):
+        raise ValueError("Linktype PCAP divergente da interface de ensaio")
     record = struct.Struct(endian + "IIII")
     while fields := stream.read(record.size):
         if len(fields) != record.size:
@@ -65,18 +80,22 @@ def packets(stream):
         data = stream.read(saved)
         if len(data) != saved:
             raise ValueError("dados de pacote truncados")
+        if ethernet:
+            if len(data) < 14 or data[12:14] != b"\x08\x00":
+                continue
+            data = data[14:]
         yield sec * 1_000_000_000 + fraction * multiplier, data
 
 
-def routed_pcma(data):
+def routed_pcma(data, leg_config=LEGS):
     if len(data) < 28 or data[0] >> 4 != 4 or data[9] != 17:
         return
     ip_len = (data[0] & 15) * 4
     pair = (data[12:16], data[16:20])
-    if pair not in LEGS or len(data) != ip_len + 8 + 172:
+    if pair not in leg_config or len(data) != ip_len + 8 + 172:
         return
     sport, dport = struct.unpack_from("!HH", data, ip_len)
-    name, src, dst, hz = LEGS[pair]
+    name, src, dst, hz = leg_config[pair]
     if not src[0] <= sport <= src[1] or not dst[0] <= dport <= dst[1]:
         return
     rtp = ip_len + 8
@@ -152,13 +171,14 @@ class Stream:
                 hex(int.from_bytes(self.bits, "little") >> (self.low + 16)))
 
 
-def inspect(path, calls, seconds, window=None):
+def inspect(path, calls, seconds, window=None, direct=False):
     groups = defaultdict(dict)
+    leg_config = configured_legs(calls, direct)
     tones = {hz: tone_frames(hz) for hz in (440, 880)}
     expected = seconds * 50
     with path.open("rb") as capture:
-        for clock, raw in packets(capture):
-            media = routed_pcma(raw)
+        for clock, raw in packets(capture, ethernet=direct):
+            media = routed_pcma(raw, leg_config)
             if media is None:
                 continue
             name, flow, seq, ts, payload, hz = media
@@ -172,7 +192,7 @@ def inspect(path, calls, seconds, window=None):
         digest = file_digest(capture, "sha256").hexdigest()
     result = {"pcap_sha256": digest, "expected_frames_per_flow": expected, "legs": {}}
     valid = True
-    for name, *_ in LEGS.values():
+    for name, *_ in leg_config.values():
         streams = groups[name]
         values = list(streams.values())
         sizes = [s.unique for s in values]
@@ -224,19 +244,22 @@ def main():
     check.add_argument("--calls", type=int, required=True)
     check.add_argument("--seconds", type=int, required=True)
     check.add_argument("--sip", type=Path)
+    check.add_argument("--direct", action="store_true")
     args = parser.parse_args()
     if not 2 <= args.seconds <= MAX_MEDIA_SECONDS:
         parser.error(f"duração fora da faixa de 2 a {MAX_MEDIA_SECONDS} s")
     if args.action == "generate":
         generate(args.seconds)
         return 0
-    if not 1 <= args.calls <= 100:
-        parser.error("quantidade de chamadas fora da faixa de 1 a 100")
+    try:
+        media_ports(args.calls)
+    except ValueError as error:
+        parser.error(str(error))
     window = None
     if args.sip:
         info = json.loads(args.sip.read_text(encoding="utf-8"))
         window = info["window_start_ns"], info["window_end_ns"]
-    print(json.dumps(inspect(args.capture, args.calls, args.seconds, window), indent=2))
+    print(json.dumps(inspect(args.capture, args.calls, args.seconds, window, direct=args.direct), indent=2))
     return 0
 
 

@@ -116,3 +116,16 @@ python3 lab/performance/hold_series.py --sbc-runtime "$INDICE_HOSTINGER" --degra
 ```
 
 A análise PCMA verifica pacotes, tons e continuidade ao longo de múltiplas voltas da sequência RTP. O vigia remoto para a sua própria unidade quando o canal do controlador fecha durante uma rodada longa. O limite de vida do systemd continua valendo e os resultados ficam provisórios até as duas unidades confirmarem o encerramento. Para retomar um checkpoint, use o mesmo diretório, runtime e parâmetros.
+
+## Descoberta adaptativa com gerador externo
+
+A rampa começa qualificando UAC e UAS SIPp sem SBC em loopback isolado, a 120% do degrau proposto. Exige o patamar na captura integral, ausência de erros UDP e folga de CPU e descritores. A qualificação em loopback cobre o gerador. O túnel e a rede são verificados pela segunda captura na rodada roteada.
+
+```bash
+python3 lab/performance/stress_bridge.py --sbc hostinger --sbc-runtime "$INDICE_HOSTINGER" \
+  --eixo concorrencia --inicio 50 --teto 400 --caps 10 --evidencias "$CAMPANHA_PRIVADA"
+```
+
+Os pools RTP e os limites da unidade são calculados pela carga, duração e orçamento. O gerador atual conserva a guarda por processo para os descritores de áudio. A partir de um PASS, o executor aumenta a carga por um fator configurável até o teto. Ao comprovar uma falha na saída do SBC com entrada íntegra, refina entre os degraus com janela de cinco minutos. Uma falha de rede ou captura permite uma tentativa adicional e preserva as duas evidências. A guarda de RAM considera a reserva do host e limita somente a unidade transitória. Os resultados têm escopo de descoberta até a homologação dos critérios de capacidade, incluindo p99 interno.
+
+O executor também aceita `--rc2-codec`, `--rc2-variant` e `--rc2-inputs` em conjunto para rodadas Userspace de transcodificação roteada. A comparação entre variantes deve cruzar os hashes integrais de áudio assumindo a mesma fonte, carga e janela. Cada rodada comprova o caminho, mede as cadeias NG e ancora os primeiros 200 pacotes de saída nas referências RC.2 existentes.

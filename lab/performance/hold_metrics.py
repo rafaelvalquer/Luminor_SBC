@@ -163,7 +163,13 @@ def cgroup_summary(samples, seconds):
             "limite": limit,
         },
         "io_delta": io_summary(groups),
+        "processos_limite": {
+            "amostragem": gauge([row.get("pids.current") for row in groups]),
+            "teto": groups[0].get("pids.max", "").strip() if groups[0].get("pids.max") else None,
+        },
         "memoria": {
+            "limite_bytes": int(groups[0]["memory.max"].strip())
+                if (groups[0].get("memory.max") or "").strip().isdigit() else None,
             "bytes": gauge([row.get("memory.current") for row in groups]),
             "pico_historico_cgroup_bytes": gauge([row.get("memory.peak") for row in groups]),
             "swap_bytes": gauge([row.get("memory.swap.current") for row in groups]),
@@ -241,6 +247,7 @@ def network_summary(samples, seconds):
         raise ValueError("lista de interfaces privadas mudou na janela")
     counters_by_interface = [delta([row[iface] for row in rows], "/proc/net/dev") for iface in rows[0]]
     total = {key: sum(row[key] for row in counters_by_interface) for key in NET_FIELDS} if rows[0] else None
+    udp = delta([udp_rows(sample["udp"]) for sample in samples], "UDP")
     return {
         "interfaces_sem_loopback": len(rows[0]),
         "delta": total,
@@ -248,7 +255,14 @@ def network_summary(samples, seconds):
         "transmissao_pps": total["tx_packets"] / seconds if total is not None else None,
         "recepcao_bytes_por_s": total["rx_bytes"] / seconds if total is not None else None,
         "transmissao_bytes_por_s": total["tx_bytes"] / seconds if total is not None else None,
-        "udp_delta": delta([udp_rows(sample["udp"]) for sample in samples], "UDP"),
+        "udp_delta": udp,
+        "udp_datagramas_por_s": {
+            field: udp[field] / seconds for field in ("InDatagrams", "OutDatagrams") if field in udp
+        } if udp else None,
+        "limites_socket": {name: int(value) if value is not None else None
+                           for name, value in samples[0].get("socket_limits", {}).items()
+                           if name != "conntrack_count"},
+        "conntrack": gauge([sample.get("socket_limits", {}).get("conntrack_count") for sample in samples]),
     }
 
 
@@ -293,6 +307,8 @@ def process_summary(samples, seconds):
             "cpu_s_observados": cpu_seconds,
             "equivalentes_de_nucleo_na_janela": cpu_seconds / seconds if cpu_seconds is not None else None,
             "rss_maximo_amostrado_paginas": peak_pages,
+            "maior_fd_amostrado": max((row["highest_fd"] for row in rows
+                                     if row.get("highest_fd") is not None), default=None),
             "rss_maximo_amostrado_bytes": peak_pages * page_bytes if page_bytes else None,
             "delta_trocas_contexto": context,
         })
