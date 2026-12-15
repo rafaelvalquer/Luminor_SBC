@@ -4,7 +4,7 @@
 
 O pacote Debian inclui manutenção para o CDR comercial e o Routing Trace. A Lightsail confirmou exclusão do OpenSIPS ativo e dos dois estados do spool, recuperação de um corte antes da troca, rejeição de arquivo com cursor no predecessor e arquivo idempotente com recibo SHA-256. O Alpha seguiu em HTTP 200 e os snapshots de rede e namespaces conferiram. O ensaio usou registros e cursores de teste dentro do namespace.
 
-A prova da sequência completa com serviços persistentes, avanço real dos dois cursores, PostgreSQL e uma chamada antes e depois da rotação continua pendente. A implantação persistente na Lightsail, expiração operacional e QG7 permanecem em aberto. [Procedimento e evidências](docs/development/call-health-intelligence.md#manutenção-coordenada-dos-journals)
+Em Debian 13 offline sob QEMU, as unidades systemd passaram por parada e retomada com o spool e PostgreSQL reais. Uma chamada antes e outra depois tiveram áudio PCMA nos dois sentidos e zero sessões RTPengine após o BYE. O histórico acumulou duas sessões, dez marcos CDR e duas tentativas. Os dois cursores passaram ao sucessor, e a cópia com recibo foi conferida em segundo disco ext4. A implantação persistente na Lightsail, expiração operacional e QG7 permanecem em aberto. [Procedimento e evidências](docs/development/call-health-intelligence.md#manutenção-coordenada-dos-journals)
 
 ## Prontidão de observabilidade no deploy da P7
 
