@@ -19,8 +19,14 @@ func (a Admission) Valid() bool {
 		return false
 	}
 	if a.Policy == "routing" {
-		return a.Route == "" && a.Group == "" && a.Scope == "destination" &&
-			a.Cause == "no_matching_route" && a.SIPCode == 404
+		switch a.Cause {
+		case "no_matching_route":
+			return a.Route == "" && a.Group == "" && a.Scope == "destination" && a.SIPCode == 404
+		case "no_healthy_trunk":
+			return identifier.MatchString(a.Route) && identifier.MatchString(a.Group) &&
+				a.Scope == "route_group" && a.SIPCode == 503
+		}
+		return false
 	}
 	if a.SIPCode != 503 || !identifier.MatchString(a.Route) ||
 		(a.Group != "" && !identifier.MatchString(a.Group)) || (a.Scope == "route_group" && a.Group == "") {

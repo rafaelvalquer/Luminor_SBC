@@ -17,6 +17,7 @@ routing_admission=${LUMINOR_LAB_ROUTING_ADMISSION:-0}
 trace_rollback=${LUMINOR_LAB_ROUTING_ROLLBACK:-0}
 trace_unmatched=${LUMINOR_LAB_ROUTING_UNMATCHED:-0}
 trace_unmatched_digest=${LUMINOR_LAB_ROUTING_UNMATCHED_DIGEST:-0}
+trace_availability=${LUMINOR_LAB_ROUTING_AVAILABILITY:-0}
 browser=${LUMINOR_LAB_ADMISSION_BROWSER:-0}
 [[ $routing_ops == 0 || ( $routing_ops == 1 && $routing_trace == 1 ) ]]
 [[ $routing_admission == 0 || ( $routing_admission == 1 && $routing_trace == 1 && $routing_ops == 0 ) ]]
@@ -24,6 +25,8 @@ browser=${LUMINOR_LAB_ADMISSION_BROWSER:-0}
 [[ $trace_rollback == 0 || ( $trace_rollback == 1 && $routing_admission == 1 && $browser == 0 ) ]]
 [[ $trace_unmatched == 0 || ( $trace_unmatched == 1 && $routing_admission == 1 && $browser == 0 ) ]]
 [[ $trace_unmatched_digest == 0 || ( $trace_unmatched_digest == 1 && $trace_unmatched == 1 && $trace_rollback == 0 ) ]]
+[[ $trace_availability == 0 || ( $trace_availability == 1 && $routing_admission == 1 &&
+    $trace_unmatched == 0 && $trace_rollback == 0 && $browser == 0 ) ]]
 if [[ $browser == 1 ]]; then
     command -v socat >/dev/null
     read -r browser_password

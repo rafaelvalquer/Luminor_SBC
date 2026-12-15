@@ -306,6 +306,27 @@ PY
             printf '%s\n' 'PASS: mixed a1/r1 journal replay kept the same admission feed'
             sha256sum "$out/"{admission,admission-first-slot,admission-rate}/call.pcap \
                 "$out/admission/admissions.json" "$routing_journal"
+            if [[ ${LUMINOR_LAB_ROUTING_AVAILABILITY:-0} == 1 ]]; then
+                if ! LUMINOR_LAB_PROBE_ROUTING=1 LUMINOR_LAB_PROBE_TRACE_AVAILABILITY=1 \
+                    LUMINOR_LAB_PROBE_STRATEGY=priority LUMINOR_LAB_MODULE_DIR="$modules" \
+                    bash "$repo/lab/verify-p5-trunk-probes.sh" "$work/availability"; then
+                    if [[ -d $work/availability ]]; then mv -- "$work/availability" "$out/availability"; fi
+                    exit 1
+                fi
+                mv -- "$work/availability" "$out/availability"
+                awk -F'|' '$1 == "a3"' "$out/availability/routing.log" > "$out/availability/a3.log"
+                [[ $(wc -l < "$out/availability/a3.log") == 4 ]]
+                cat "$out/availability/a3.log" >> "$routing_journal"
+                for phase in initial replay; do
+                    python3 -B "$repo/lab/check-routing-availability-api.py" "$out" "$phase" \
+                        "/var/lib/${spool_unit%.service}" "$journal" "$routing_state" "$routing_journal"
+                    if [[ $phase == initial ]]; then
+                        replay_routing_journal "$out/availability/cursor-before-replay.json"
+                    fi
+                done
+                cmp "$out/availability/"{initial,replay}.json
+                sha256sum "$out/availability/"{availability.json,a3.log,initial.json}
+            fi
             if [[ ${LUMINOR_LAB_ROUTING_UNMATCHED:-0} == 1 ]]; then
                 config="$work/opensips-unmatched.cfg"
                 python3 -B "$repo/engines/opensips/compile-trunks.py" "$work/trunks.json" \

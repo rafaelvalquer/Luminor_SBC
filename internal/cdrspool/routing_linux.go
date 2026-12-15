@@ -59,7 +59,7 @@ func routingSequence(attempt uint32) uint64 {
 const routingAdmissionSequence = 1 << 35
 
 func parseRoutingLine(line []byte, node string) (Event, error) {
-	if bytes.HasPrefix(line, []byte("a1|")) || bytes.HasPrefix(line, []byte("a2|")) {
+	if bytes.HasPrefix(line, []byte("a1|")) || bytes.HasPrefix(line, []byte("a2|")) || bytes.HasPrefix(line, []byte("a3|")) {
 		return parseRoutingAdmissionLine(line, node)
 	}
 	return parseRoutingAttemptLine(line, node)
@@ -67,7 +67,7 @@ func parseRoutingLine(line []byte, node string) (Event, error) {
 
 func parseRoutingAdmissionLine(line []byte, node string) (Event, error) {
 	fields := strings.Split(string(line), "|")
-	if len(fields) != 13 || (fields[0] != "a1" && fields[0] != "a2") || fields[1] != node ||
+	if len(fields) != 13 || fields[1] != node ||
 		!eviDigest(fields[2], 16) || !eviDigest(fields[3], 32) {
 		return Event{}, ErrInvalid
 	}
@@ -88,7 +88,16 @@ func parseRoutingAdmissionLine(line []byte, node string) (Event, error) {
 	if admission.Group == "-" {
 		admission.Group = ""
 	}
-	if !admission.Valid() || (fields[0] == "a2") != (admission.Policy == "routing") {
+	version := "a1"
+	if admission.Policy == "routing" {
+		switch admission.Cause {
+		case "no_matching_route":
+			version = "a2"
+		case "no_healthy_trunk":
+			version = "a3"
+		}
+	}
+	if !admission.Valid() || fields[0] != version {
 		return Event{}, ErrInvalid
 	}
 	payload, err := json.Marshal(admission)

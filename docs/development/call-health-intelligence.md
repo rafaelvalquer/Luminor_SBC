@@ -354,6 +354,28 @@ Para repetir, ative `LUMINOR_LAB_ROUTING_UNMATCHED_DIGEST=1` junto aos modos de 
 | `verified/unmatched-digest-missing/sip-headers.tsv` | `84286c4ad91011a6f85f368fb51e385fffa81706bf1d5ebb9d0b2116cd92fb61` |
 | `verified/unmatched-digest/digest-decisions.json` | `b311f6ce1f97a52e68415d99b817f44eb86fe776c761374d909ffd3287f1a2d9` |
 
+#### Recusa de grupo sem tronco elegível
+
+`--routing-trace-availability` requer `--routing-trace-admission` e journal explícito. Depois da resposta local existente `503 No Healthy Trunk`, o compilador registra `a3` para seleção por prioridade, peso ou tarifa quando nenhum membro do grupo tem estado de probe elegível. Esse estado inclui o intervalo anterior à primeira resposta da sonda. A observação usa rota e grupo selecionados, incluindo o identificador legado ou V2, e fica fora do CDR comercial. O digest tem domínio próprio e usa tronco de entrada, rota e grupo, hashes dos identificadores SIP, primeiro Via e CSeq. Retransmissões na mesma rota e grupo preservam a primeira observação entregue. Uma mudança de rota ou grupo entre duas retransmissões produz outra decisão.
+
+A tabela de admissões existente armazena os novos fatos sem migração. Para ativar, atualize **o coletor e a Management API** antes do escritor e inicie um segmento explícito novo. A API anterior rejeita uma consulta cujo resultado inclua fatos `a3`. Para reverter o coletor, preserve journal e cursor do segmento novo e use um segmento compatível, com a API ainda no leitor atual. Para reverter a API, disponibilize um leitor compatível com os fatos que permanecerem consultáveis. O console exibe **Nenhum tronco elegível pelas sondas**.
+
+O lote `~/luminor-lab/packages/p7-routing-availability-1a51cb9` verificou os três seletores com OpenSIPS e RTPengine em namespaces loopback. Cada estratégia produziu quatro respostas 503 e quatro ocorrências com dois digests calculados pelo cliente. As recusas ficaram sem INVITE de egresso e sem sessão RTP. Quando só um membro respondeu às sondas, recebeu a chamada de controle. Após a recuperação, o membro preferido voltou a receber chamadas. A imagem Docker anterior não carregou a rota de failover de prioridade com o módulo padrão de mídia. Peso e tarifa passaram offline. Os três casos passaram na Lightsail com módulos lab23.
+
+Na prova `end-to-end-v3` em fila exclusiva, a janela dos quatro INVITEs recusados deixou os journals comerciais e de tentativas do próprio produtor iguais. A suíte copiou apenas as quatro linhas `a3` emitidas para o segmento do spool em execução. A API devolveu os dois digests esperados, manteve as seis admissões anteriores e retornou 401 sem sessão e 403 para viewer. Um replay desde o início retornou a mesma resposta e preservou 37 CDRs, sete sessões comerciais e oito tentativas. O primeiro executor não localizou o bundle Alpha devido à profundidade do diretório. A segunda tentativa excedeu o comprimento permitido para o socket Unix. A execução final usou o diretório temporário curto do laboratório e conservou as evidências. O namespace foi removido, a fila foi liberada, os snapshots conferiram e o Alpha respondeu HTTP 200.
+
+Passaram 10 testes do compilador CDR, 26 testes do Routing V2, `go vet ./...`, regressões Go com detector de corrida nos componentes alterados, deduplicação e conflito a2/a3 com PostgreSQL 17 offline, regressão Playwright do painel e inclusão do template no pacote Debian. A revisão independente incluiu as três guardas e a compatibilidade dos leitores. A cobertura funcional de V2 com rota dinâmica, rollout persistente, escritor conectado diretamente ao segmento do spool e QG7 com coleta ativa em bancada dedicada seguem pendentes.
+
+| Evidência | SHA-256 |
+| --- | --- |
+| `priority/availability.json` | `be9ae8d9acc0341e9a5c30c7113948c6d97d33c884a03843288e380b14eb496e` |
+| `weighted/availability.json` | `f1ffbc5f7e9630cc41781feaeacbcca9412519855f99761c9c0f2435a7e0bc17` |
+| `tariff/availability.json` | `3e5183fab38d8fb71104e6e8b907be4e5b759a1a8850645050c05d25e4b23c` |
+| `end-to-end-v3/source.tar` | `62592aa3f7d03affd8b3e159398a3ac048648bebbd56ee42f92c74d7fb6cb575` |
+| `end-to-end-v3/bundle.tar` | `1efacfcaf0a7050114f20d70789b428ea8d1a53584fba84ad4afbf71a1c49f28` |
+| `end-to-end-v3/verified/availability/a3.log` | `493ee70a400c5a11d374b8d1c3685c44b9b00766ead7138cf9e48d88aa41678a` |
+| `end-to-end-v3/verified/availability/initial.json` | `f9753ee189d1711f731e3e6de20fd078beceea50d8de106781d6c4d8bfbb6d40` |
+
 #### Custo do Routing Trace no caminho SIP
 
 O roteiro `lab/benchmark-routing-admission.py` compara CDR ativo com CDR mais os registros `r1` (tentativa) e `a1` (recusa). Cada bloco faz uma chamada PCMA com verificação de áudio bidirecional após uma recusa de quota no aquecimento. A amostra mede, para cada chamada estabelecida, o tempo do cliente até o ACK nas duas pernas e a inspeção NG. A recusa mede duas trocas INVITE/503, incluindo retransmissão, e o envio do ACK. A latência no fio exige medição própria. O roteiro verifica cinco datagramas e cinco linhas comerciais por chamada, dois registros de trace por par de chamada e recusa no modo ligado, ausência de egresso adicional e zero sessões NG ao final.

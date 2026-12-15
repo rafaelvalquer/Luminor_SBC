@@ -16,6 +16,8 @@ python3 "$repo/lab/render-p0.py" --uac 192.168.56.10 --sbc 192.168.56.20 --uas 1
 routing=${LUMINOR_LAB_PROBE_ROUTING:-0}
 strategy=${LUMINOR_LAB_PROBE_STRATEGY:-priority}
 transport=${LUMINOR_LAB_PROBE_TRANSPORT:-udp}
+trace_availability=${LUMINOR_LAB_PROBE_TRACE_AVAILABILITY:-0}
+[[ $trace_availability == 0 || ( $trace_availability == 1 && $routing == 1 && $transport == udp ) ]]
 if [[ $routing == 1 && $transport != udp ]]; then
     echo 'Routing scenarios require UDP; use stream mode for OPTIONS only.' >&2
     exit 2
@@ -72,7 +74,13 @@ if transport == "tls":
     }
 print(json.dumps(profile))
 PY
-python3 "$repo/engines/opensips/compile-trunks.py" "$out/profile.json" --out "$out/generated.cfg"
+trace_options=()
+if [[ $trace_availability == 1 ]]; then
+    trace_options+=(--cdr-socket "$out/cdr.sock" --cdr-journal "$out/cdr.log" --cdr-node fixture-node
+        --cdr-generation 12345678901234567890123456789012 --routing-trace --routing-trace-admission
+        --routing-trace-journal "$out/routing.log" --routing-trace-availability)
+fi
+python3 "$repo/engines/opensips/compile-trunks.py" "$out/profile.json" --out "$out/generated.cfg" "${trace_options[@]}"
 mv "$out/generated.cfg" "$out/config/opensips.cfg"
 engine= responder=
 cleanup() {
@@ -125,7 +133,16 @@ if [[ $routing == 1 ]]; then
     touch "$out/silence-all"
     wait_count 2 'Luminor trunk probe operator_a down (timeout)'
     wait_count 1 'Luminor trunk probe operator_b down (timeout)'
-    python3 "$repo/lab/sipp/probe-trunks.py" invite unavailable
+    if [[ $trace_availability == 1 ]]; then
+        python3 -B "$repo/lab/check-routing-availability-sip.py" "$out" | tee "$out/availability.json"
+        rm -- "$out/silence-all"
+        wait_count 3 'Luminor trunk probe operator_a up (200)'
+        wait_count 2 'Luminor trunk probe operator_b up (200)'
+        python3 "$repo/lab/sipp/probe-trunks.py" invite recovered
+        [[ $(grep -c '^a3|' "$out/routing.log") == 4 ]]
+    else
+        python3 "$repo/lab/sipp/probe-trunks.py" invite unavailable
+    fi
     if grep -F 'INVITE unavailable ' "$out/responder.log"; then exit 1; fi
     echo 'PASS: no healthy trunk returned 503 without an outbound INVITE'
 fi

@@ -124,15 +124,30 @@ func TestUnmatchedOccurrencesHaveIndependentDurableRecords(t *testing.T) {
 	}
 }
 
-func TestPostgresUnmatchedKeepsFirstDeliveredObservation(t *testing.T) {
+func TestPostgresStatelessAdmissionKeepsFirstDeliveredObservation(t *testing.T) {
+	for _, fixture := range []struct {
+		version string
+		facts   string
+	}{
+		{"a2", "pbx|-|-|routing|destination|no_matching_route|404"},
+		{"a3", "pbx|legacy-1|operators|routing|route_group|no_healthy_trunk|503"},
+	} {
+		t.Run(fixture.version, func(t *testing.T) {
+			assertPostgresStatelessAdmission(t, fixture.version, fixture.facts)
+		})
+	}
+}
+
+func assertPostgresStatelessAdmission(t *testing.T, version, facts string) {
+	t.Helper()
 	ctx, pool, schema := postgresExample(t)
 	table := pgx.Identifier{schema, "routing_admission"}.Sanitize()
 	if _, err := pool.Exec(ctx, "CREATE TABLE "+table+" (node text, boot text, transaction_digest text, "+
 		"observed_us bigint NOT NULL, facts jsonb NOT NULL, PRIMARY KEY (node,boot,transaction_digest))"); err != nil {
 		t.Fatal(err)
 	}
-	row := "a2|fixture-node|" + strings.Repeat("b", 32) + "|" + strings.Repeat("a", 64) +
-		"|1800000000|43|pbx|-|-|routing|destination|no_matching_route|404"
+	row := version + "|fixture-node|" + strings.Repeat("b", 32) + "|" + strings.Repeat("a", 64) +
+		"|1800000000|43|" + facts
 	sink := RoutingSink(pool, schema)
 	deliver := func(raw string) error {
 		t.Helper()
@@ -156,5 +171,29 @@ func TestPostgresUnmatchedKeepsFirstDeliveredObservation(t *testing.T) {
 	if err := pool.QueryRow(ctx, "SELECT observed_us,facts->>'ingress' FROM "+table).Scan(&observed, &ingress); err != nil ||
 		observed != 1800000000000043 || ingress != "pbx" {
 		t.Fatalf("retained observation: %d/%q (%v)", observed, ingress, err)
+	}
+}
+
+func TestAvailabilityAdmissionRequiresExactVersionAndRouteGroup(t *testing.T) {
+	row := "a3|fixture-node|" + strings.Repeat("b", 32) + "|" + strings.Repeat("a", 64) +
+		"|1800000000|42|pbx|legacy-1|operators|routing|route_group|no_healthy_trunk|503"
+	event, err := parseRoutingLine([]byte(row), "fixture-node")
+	var facts routingtrace.Admission
+	if err != nil || json.Unmarshal(event.CDR, &facts) != nil || facts.Route != "legacy-1" ||
+		facts.Group != "operators" || event.Identity.Sequence != (1<<40)+1800000000000042 {
+		t.Fatalf("unexpected availability admission: %+v %+v (%v)", event, facts, err)
+	}
+	for _, invalid := range []string{
+		strings.Replace(row, "a3|", "a2|", 1),
+		strings.Replace(row, "a3|", "a1|", 1),
+		strings.Replace(row, "a3|", "a4|", 1),
+		strings.Replace(row, "|legacy-1|", "|-|", 1),
+		strings.Replace(row, "|operators|", "|-|", 1),
+		strings.Replace(row, "|route_group|", "|destination|", 1),
+		strings.Replace(row, "|503", "|404", 1),
+	} {
+		if _, err := parseRoutingLine([]byte(invalid), "fixture-node"); !errors.Is(err, ErrInvalid) {
+			t.Fatalf("accepted invalid availability admission: %s", invalid)
+		}
 	}
 }

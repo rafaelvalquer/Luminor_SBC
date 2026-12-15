@@ -1036,7 +1036,7 @@ def read_routes(rows, trunks, profiles, number_profiles, groups, direction_limit
     return sorted(routes, key=Route.precedence)
 
 
-def render_tariff_selection(group, called_number="$rU", *, international=False, member_var=None):
+def render_tariff_selection(group, called_number="$rU", *, international=False, member_var=None, availability_trace=None):
     # Compare compact ranks in OpenSIPS while preserving exact integer prices.
     ranks = {key: rank for rank, key in enumerate(sorted({
         (cost, member.priority, member.trunk)
@@ -1068,15 +1068,18 @@ def render_tariff_selection(group, called_number="$rU", *, international=False, 
         else:
             lines.extend(candidate)
     if probed:
-        lines.extend(reject_no_healthy_trunk("$var(best_tariff) < 0"))
+        lines.extend(reject_no_healthy_trunk("$var(best_tariff) < 0", availability_trace))
     return lines
 
 
-def reject_no_healthy_trunk(condition):
-    return [f"if ({condition}) {{", '    send_reply(503, "No Healthy Trunk");', "    exit;", "}"]
+def reject_no_healthy_trunk(condition, availability_trace):
+    lines = [f"if ({condition}) {{", '    send_reply(503, "No Healthy Trunk");']
+    if availability_trace:
+        lines.append(f"    {availability_trace}")
+    return lines + ["    exit;", "}"]
 
 
-def render_weighted_selection(group, *, member_var=None):
+def render_weighted_selection(group, *, member_var=None, availability_trace=None):
     if group.availability == "probe":
         lines = ["$var(weight_total) = 0;"]
         # Keep the same eligible weights when computing the slot and boundaries.
@@ -1088,7 +1091,7 @@ def render_weighted_selection(group, *, member_var=None):
                 f"    $var(weight_total) = $var(weight_total) + {member.weight};",
                 "}",
             ])
-        lines.extend(reject_no_healthy_trunk("$var(weight_total) == 0"))
+        lines.extend(reject_no_healthy_trunk("$var(weight_total) == 0", availability_trace))
         lines.extend(['$var(weighted_target) = "";',
                       '$var(weight_slot) = $(ci{s.md5}{s.substr,0,7}{s.hex2dec}) % $var(weight_total);'])
         for index, member in enumerate(group.members):
@@ -1116,7 +1119,7 @@ def render_weighted_selection(group, *, member_var=None):
     return lines
 
 
-def render_probe_selection(route, number_uri, domain_proxy, *, member_var=None):
+def render_probe_selection(route, number_uri, domain_proxy, *, member_var=None, availability_trace=None):
     lines = ['$var(healthy_target) = "";']
     if member_var is None:
         lines.append('$var(healthy_queue) = "";')
@@ -1154,7 +1157,7 @@ def render_probe_selection(route, number_uri, domain_proxy, *, member_var=None):
                 "    }",
             ])
         lines.append("}")
-    lines.extend(reject_no_healthy_trunk('$var(healthy_target) == ""'))
+    lines.extend(reject_no_healthy_trunk('$var(healthy_target) == ""', availability_trace))
     if retries and member_var is None:
         lines.extend(['if ($var(healthy_retries) > 0) {',
                       '    $b2b_logic.ctx(failover_uris) = $var(healthy_queue);', '}'])
@@ -1425,7 +1428,7 @@ def render_v2_retry_queue(route, domain_proxy, caller_id, listener):
 
 
 def render_routes(routes, listener, digest, caller_id, b2b_profiles, domain_proxy, session_policies, direction_caps,
-                  number_normalization, capture_hmr, *, routing_trace=False, routing_unmatched=False):
+                  number_normalization, capture_hmr, *, routing_trace=False, routing_unmatched=False, routing_availability=False):
     lines = [f'if ($rd != "{listener}") {{',
              '    send_reply(404, "Unknown Trunk Destination");', "    exit;", "}",
              "t_check_trans();",
@@ -1480,16 +1483,23 @@ def render_routes(routes, listener, digest, caller_id, b2b_profiles, domain_prox
             number_uri = f'"{route.scheme}:" + $var(e164_prefix) + $rU'
             uri = f'{number_uri} + {target}'
         lines.append(f'{qualifier} ($var(ingress_trunk) == "{route.inbound}" && {condition}) {{')
+        route_id = route.v2.id if route.v2 else f"legacy-{index + 1}"
+        availability_trace = None
+        if routing_availability and route.group and route.group.availability == "probe":
+            availability_trace = f'route(luminor_routing_unavailable, "{route_id}", "{route.group_id}");'
         regex_rule = None if route.v2 else route.manipulation.regex_replacement
         if route.v2:
             if member_selected_early:
                 if weighted:
-                    selection = render_weighted_selection(route.group, member_var=member_var)
+                    selection = render_weighted_selection(route.group, member_var=member_var,
+                                                          availability_trace=availability_trace)
                 elif tariffed:
                     selection = render_tariff_selection(route.group, "$var(routing_v2_b_normalized)",
-                                                        international=True, member_var=member_var)
+                                                        international=True, member_var=member_var,
+                                                        availability_trace=availability_trace)
                 else:
-                    selection = render_probe_selection(route, number_uri, domain_proxy, member_var=member_var)
+                    selection = render_probe_selection(route, number_uri, domain_proxy, member_var=member_var,
+                                                       availability_trace=availability_trace)
                 lines.extend(f"    {line}" for line in selection)
             lines.extend(f"    {line}" for line in render_v2_egress(route, caller_id[route.inbound], listener))
         elif route.selector != "number" and regex_rule:
@@ -1522,13 +1532,15 @@ def render_routes(routes, listener, digest, caller_id, b2b_profiles, domain_prox
         probed = route.group is not None and route.group.availability == "probe"
         if probed and not (weighted or tariffed or member_selected_early):
             lines.extend(f"    {line}" for line in render_probe_selection(
-                route, number_uri, domain_proxy, member_var=member_var))
+                route, number_uri, domain_proxy, member_var=member_var, availability_trace=availability_trace))
         elif weighted and not member_selected_early:
-            lines.extend(f'    {line}' for line in render_weighted_selection(route.group, member_var=member_var))
+            lines.extend(f'    {line}' for line in render_weighted_selection(
+                route.group, member_var=member_var, availability_trace=availability_trace))
         elif tariffed and not member_selected_early:
             called_number = "$var(routing_v2_b_normalized)" if route.v2 else "$rU"
             lines.extend(f'    {line}' for line in render_tariff_selection(
-                route.group, called_number, international=route.v2 is not None, member_var=member_var))
+                route.group, called_number, international=route.v2 is not None, member_var=member_var,
+                availability_trace=availability_trace))
         failover = route.group and route.group.failover_retries
         # Member profiles keep the route's transport and DTMF requirements.
         if failover or route.media in b2b_profiles:
@@ -1562,7 +1574,6 @@ def render_routes(routes, listener, digest, caller_id, b2b_profiles, domain_prox
             lines.append(f'    if ($var({member_var}) == "{member.trunk}") {{ '
                          f'$var(media_profile) = "{member.media_profile}"; }}')
         if routing_trace:
-            route_id = route.v2.id if route.v2 else f"legacy-{index + 1}"
             group_id = route.group_id if route.group else "-"
             strategy = route.group.strategy if route.group else "direct"
             lines.extend([
@@ -2562,7 +2573,7 @@ modparam("tracer", "trace_id", "[luminor_ladder]uri=hep:luminor_ladder")
     return config + routes.replace("@SOCKET@", socket).replace("@NODE@", node).replace("@SEED@", generation)
 
 
-def enable_routing_attempts(config, node, journal, trace_journal, admission=False, unmatched=False):
+def enable_routing_attempts(config, node, journal, trace_journal, *, admission=False, unmatched=False, availability=False):
     retry = '            $b2b_logic.ctx(failover_anchor) = "1";\n'
     before, callback, after = config.partition("\nroute[luminor_failover_reply] {\n")
     if callback:
@@ -2579,8 +2590,17 @@ def enable_routing_attempts(config, node, journal, trace_journal, admission=Fals
         config = config.replace(startup, startup +
                                 f'    subscribe_event("E_LUMINOR_ROUTING_ADMISSION", "flatstore:{trace_journal}");\n', 1)
         config += TEMPLATE.with_name("routing-admission.cfg").read_text(encoding="utf-8").replace("@NODE@", node)
-    if unmatched:
-        config += TEMPLATE.with_name("routing-unmatched.cfg").read_text(encoding="utf-8").replace("@NODE@", node)
+    if unmatched or availability:
+        stateless = TEMPLATE.with_name("routing-stateless.cfg").read_text(encoding="utf-8").replace("@NODE@", node)
+        if unmatched:
+            config += (stateless.replace("@COMMENT@", "Observe only the authorized destination selector's stateless reply.")
+                       .replace("@ROUTE@", "luminor_routing_unmatched").replace("@SEED@", "unmatched-v1")
+                       .replace("@VERSION@", "a2").replace("@FACTS@", "-|-|routing|destination|no_matching_route|404"))
+        if availability:
+            config += (stateless.replace("unmatched_", "unavailable_")
+                       .replace("@COMMENT@", "Observe the authorized selector's refusal when no probed member is eligible.")
+                       .replace("@ROUTE@", "luminor_routing_unavailable").replace("@SEED@", "unavailable-v1:$param(1):$param(2)")
+                       .replace("@VERSION@", "a3").replace("@FACTS@", "$param(1)|$param(2)|routing|route_group|no_healthy_trunk|503"))
     config = config.replace(attempt, attempt.replace('        route(luminor_cdr_event);',
                             '        route(luminor_cdr_event);\n        route(luminor_routing_attempt);'), 1)
     template = TEMPLATE.with_name("routing-attempt.cfg").read_text(encoding="utf-8")
@@ -2588,7 +2608,7 @@ def enable_routing_attempts(config, node, journal, trace_journal, admission=Fals
 
 
 def compile_profile(profile, config, *, rc2_affinity=False, engine_session_limits=None, routing_trace=False,
-                    routing_admission=False, routing_unmatched=False):
+                    routing_admission=False, routing_unmatched=False, routing_availability=False):
     if engine_session_limits is None:
         engine_session_limits = {}
     if engine_session_limits and not rc2_affinity:
@@ -2613,7 +2633,7 @@ def compile_profile(profile, config, *, rc2_affinity=False, engine_session_limit
     mappings = read_response_code_map(profile.get("response_code_map", {}))
     destinations = render_routes(routes, listener, digest, caller_id, b2b_profiles, domain_proxy, route_policies, direction_caps,
                                  number_normalization, bool(header_rules or mappings), routing_trace=routing_trace,
-                                 routing_unmatched=routing_unmatched)
+                                 routing_unmatched=routing_unmatched, routing_availability=routing_availability)
     retry_caller_id = any(route.v2 and route.uses_retry_caller_id for route in routes)
     if b2b_profiles or any(route.group and route.group.failover_retries for route in routes):
         destinations.insert(0, '$var(b2b_policy) = 0;')
@@ -3095,6 +3115,8 @@ def main():
                         help="also record local admission refusals in an explicitly configured routing journal")
     parser.add_argument("--routing-trace-unmatched", action="store_true",
                         help="also record unmatched destinations from authorized trunks in the routing journal")
+    parser.add_argument("--routing-trace-availability", action="store_true",
+                        help="also record refusals when a probed route group has no eligible members")
     parser.add_argument("--cdr-node", help="stable node identifier for the local CDR receiver")
     parser.add_argument("--cdr-generation", help="128-bit hexadecimal seed for the per-start CDR generation")
     parser.add_argument("--sip-ladder-trunk", action="append", default=[],
@@ -3115,6 +3137,8 @@ def main():
     trace_journal = args.routing_trace_journal
     if args.routing_trace_unmatched and not args.routing_trace_admission:
         parser.error("--routing-trace-unmatched requires --routing-trace-admission")
+    if args.routing_trace_availability and not args.routing_trace_admission:
+        parser.error("--routing-trace-availability requires --routing-trace-admission")
     if args.routing_trace_admission and not (args.routing_trace and trace_journal):
         parser.error("--routing-trace-admission requires --routing-trace and an explicit --routing-trace-journal")
     if trace_journal is not None and not args.routing_trace:
@@ -3168,7 +3192,8 @@ def main():
         config = compile_profile(profile, TEMPLATE.read_text(encoding="utf-8"), rc2_affinity=rc2_affinity,
                                  engine_session_limits=engine_session_limits, routing_trace=args.routing_trace,
                                  routing_admission=args.routing_trace_admission,
-                                 routing_unmatched=args.routing_trace_unmatched)
+                                 routing_unmatched=args.routing_trace_unmatched,
+                                 routing_availability=args.routing_trace_availability)
         if rc2_draft:
             config = RC2_DRAFT_REQUIREMENT + "\n" + config
             check_v2_artifact_size(profile, config)
@@ -3225,7 +3250,9 @@ def main():
             config = enable_cdr_events(config, *cdr, journal=args.cdr_journal, ladder_trunks=args.sip_ladder_trunk)
             if args.routing_trace:
                 config = enable_routing_attempts(config, args.cdr_node, args.cdr_journal, trace_journal,
-                                                 args.routing_trace_admission, args.routing_trace_unmatched)
+                                                 admission=args.routing_trace_admission,
+                                                 unmatched=args.routing_trace_unmatched,
+                                                 availability=args.routing_trace_availability)
             check_v2_artifact_size(profile, config)
         with args.out.open("x", encoding="utf-8", newline="\n") as output:
             output.write(config)

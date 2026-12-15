@@ -7,6 +7,7 @@ from io import StringIO
 import json
 import os
 from pathlib import Path
+import re
 import runpy
 import sys
 from tempfile import TemporaryDirectory
@@ -184,8 +185,8 @@ class RoutingPlanCompilerTests(unittest.TestCase):
         profile["routing_v2"] = {"routes": list(rows)}
         return profile
 
-    def compile(self, profile):
-        return COMPILER["compile_profile"](profile, (ENGINE / "templates" / "p0.cfg").read_text())
+    def compile(self, profile, **options):
+        return COMPILER["compile_profile"](profile, (ENGINE / "templates" / "p0.cfg").read_text(), **options)
 
     def member_media_profile(self):
         profile = self.profile(route(target={"group": "pair"}))
@@ -572,6 +573,11 @@ class RoutingPlanCompilerTests(unittest.TestCase):
         self.assertIn('if ($var(routing_v2_retry_open) == 1 && $var(routing_v2_probe_retry_1) == 1)', config)
         self.assertIn('loadmodule "textops.so"', config)
         self.assertNotIn("{re.subst,", config)
+        traced = self.compile(profile, routing_availability=True)
+        observer = 'route(luminor_routing_unavailable, "default", "egress");'
+        self.assertEqual(traced.count(observer), 1)
+        self.assertRegex(traced, re.escape('send_reply(503, "No Healthy Trunk");') + r"\s+" + re.escape(observer))
+        self.assertLess(traced.index(observer), traced.index('$var(routing_v2_b_route_base) ='))
         decision = COMPILER["simulate_v2"](profile, "pbx", "6000", "22040303", 100)
         self.assertEqual(decision["group"]["availability"], "probe")
         self.assertIs(decision["runtime_health_applied"], False)

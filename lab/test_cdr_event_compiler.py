@@ -167,6 +167,44 @@ class CDRCompilerTests(unittest.TestCase):
         self.assertEqual(candidate.count('send_reply(404, "Unknown Trunk Destination")'),
                          baseline.count('send_reply(404, "Unknown Trunk Destination")'))
 
+    def test_availability_trace_only_observes_existing_probe_refusals(self):
+        profile = json.loads(PROFILE.read_text(encoding="utf-8"))
+        profile["trunk_probes"] = {"interval": 5, "trunks": ["operator_a"]}
+        profile["routes"] = [{"inbound": "pbx", "route_group": "carriers", "prefix": "70"}]
+        member = {"trunk": "operator_a", "priority": 1, "cost_micros_per_minute": 10}
+        group = {"currency": "BRL", "members": [member]}
+        profile["route_groups"] = {"carriers": group}
+        options = [*OPTIONS, "--cdr-journal", "/srv/cdr/events", "--routing-trace",
+                   "--routing-trace-journal", "/srv/cdr/routing"]
+        opt = "--routing-trace-availability"
+        result, artifact = self.compile([*options, opt], profile)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIsNone(artifact)
+        options += ["--routing-trace-admission"]
+        for strategy in ("priority", "weighted", "least_cost"):
+            with self.subTest(strategy=strategy):
+                group.update(strategy=strategy, availability="probe")
+                if strategy == "weighted":
+                    member["weight"] = 1
+                else:
+                    member.pop("weight", None)
+                if strategy == "least_cost":
+                    member["tariffs"] = [{"prefix": "70", "cost_micros_per_minute": 5,
+                                          "valid_from": "2020-01-01T00:00:00Z", "valid_until": "2037-01-01T00:00:00Z"}]
+                result, baseline = self.compile(options, profile)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                result, candidate = self.compile([*options, opt], profile)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertNotIn("luminor_routing_unavailable", baseline)
+                self.assertRegex(candidate, r'send_reply\(503, "No Healthy Trunk"\);\s+'
+                                 r'route\(luminor_routing_unavailable, "legacy-1", "carriers"\);\s*exit;')
+                self.assertIn("unavailable-v1:$param(1):$param(2):", candidate)
+                self.assertIn("|$param(1)|$param(2)|routing|route_group|no_healthy_trunk|503", candidate)
+                group["availability"] = "static"
+                result, static = self.compile([*options, opt], profile)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertNotIn('route(luminor_routing_unavailable,', static)
+
 
 if __name__ == "__main__":
     unittest.main()

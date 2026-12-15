@@ -215,6 +215,7 @@ const admissionCauses: Record<string, string> = {
   quota_exhausted: "Quota atingida",
   reservation_denied: "Reserva recusada · causa indeterminada",
   no_matching_route: "Nenhuma rota correspondente",
+  no_healthy_trunk: "Nenhum tronco elegível pelas sondas",
 };
 
 function AdmissionResults({ access, query, refresh }: { access: Access; query: string; refresh: number }) {
