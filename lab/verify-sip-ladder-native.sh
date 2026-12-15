@@ -71,11 +71,20 @@ PY
         LUMINOR_OBSERVABILITY_ROUTING_JOURNAL="$root/routing" \
         python3 "$repo/engines/opensips/compile-trunks.py" "$root/profile.json" --out "$root/sip.cfg"
 else
+    binding=()
+    if [[ ${LUMINOR_MEDIA_ATTEMPT_BINDING:-0} == 1 ]]; then
+        [[ $scenario == reinvite ]]
+        binding=(--media-attempt-binding)
+    fi
     ladder=()
     if [[ $scenario != disabled ]]; then ladder=(--sip-ladder-trunk pbx); fi
     python3 "$repo/engines/opensips/compile-trunks.py" "$root/profile.json" --out "$root/sip.cfg" \
         --cdr-node fixture-node --cdr-generation "$(openssl rand -hex 16)" "${ladder[@]}" \
-        --cdr-socket "$evi_socket" --cdr-journal "$root/journal"
+        --cdr-socket "$evi_socket" --cdr-journal "$root/journal" "${binding[@]}"
+    if (( ${#binding[@]} )); then
+        sed -i -e '1i log_level=3' \
+            -e '/^loadmodule "rtp_relay.so"$/a modparam("rtp_relay", "test_media_attempt_log", 1)' "$root/sip.cfg"
+    fi
 fi
 sed -i "1i mpath=\"$moddir/\"" "$root/sip.cfg"
 chown opensips:opensips "$root" "$root/sip.cfg"
@@ -99,6 +108,11 @@ if ! python3 "$repo/lab/check-sip-ladder-native.py" capture "$repo" "$root/journ
     exit 1
 fi
 python3 "$repo/lab/rtpengine_ng.py" list | python3 -c 'import json,sys; assert not json.load(sys.stdin)["calls"]'
+if [[ ${LUMINOR_MEDIA_ATTEMPT_BINDING:-0} == 1 ]]; then
+    [[ $(grep -c 'P7_MEDIA_BIND' "$root/sip.log") == 1 ]]
+    grep -q 'P7_MEDIA_BIND .* attempt=1 ng_sha256=' "$root/sip.log"
+    printf 'reinvite_media_bindings=1 initial_attempt_only=1 remaining_sessions=0\n'
+fi
 if [[ $declared == 1 ]]; then
     if [[ $scenario == disabled ]]; then
         [[ ! -e $root/routing ]]

@@ -79,6 +79,7 @@ if [[ $send_failure == 1 ]]; then
     python3 "$repo/lab/inject-p2-recovery-send-failure.py" "$PWD"
     printf '%s\n' 'local-send-failure' > "$out/INSTRUMENTED"
 fi
+patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-bind-media-attempt.patch"
 if ! make -j2 modules modules='modules/tm modules/rtp_relay modules/b2b_logic modules/b2b_entities modules/rtpengine' > "$out/build.log" 2>&1; then
     tail -n 40 "$out/build.log" >&2
     exit 1

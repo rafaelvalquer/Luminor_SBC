@@ -2480,7 +2480,8 @@ route[luminor_rc2_set] {
     return config
 
 
-def enable_cdr_events(config, socket, node, generation, journal=None, ladder_trunks=(), *, journal_format="v1"):
+def enable_cdr_events(config, socket, node, generation, journal=None, ladder_trunks=(), *, journal_format="v1",
+                      media_attempt_binding=False):
     if (not re.fullmatch(r"/(?:[A-Za-z0-9_.-]+/)*[A-Za-z0-9_.-]+", socket)
             or any(part in (".", "..") for part in socket.split("/")) or len(socket) > 107):
         raise ValueError("CDR socket requires an absolute local Unix socket path of at most 107 bytes")
@@ -2579,6 +2580,15 @@ modparam("tracer", "trace_id", "[luminor_ladder]uri=hep:luminor_ladder")
     routes = TEMPLATE.with_name("cdr-events.cfg").read_text(encoding="utf-8")
     routes = routes.replace("@JOURNAL_SUBSCRIBE@", journal_subscribe).replace("@JOURNAL_EMIT@", journal_emit)
     routes = routes.replace("@LADDER_CDR_CALL@\n", ladder_cdr_call)
+    media_attempt = ""
+    if media_attempt_binding:
+        media_attempt = (
+            '        if (!rtp_relay_media_attempt("@NODE@", $shv(cdr_generation), '
+            '$var(cdr_call), $var(cdr_attempt))) {\n'
+            '            xlog("L_DBG", "CDR media attempt binding unavailable\\n");\n'
+            '        }\n'
+        )
+    routes = routes.replace("@MEDIA_ATTEMPT_BIND@", media_attempt)
     return config + routes.replace("@SOCKET@", socket).replace("@NODE@", node).replace("@SEED@", generation)
 
 
@@ -3152,7 +3162,7 @@ def observability_journal_paths(path):
     return {path, path + ".pending", path + ".sealed"}
 
 
-def apply_observability(config, profile, level, ladder_trunks, journal_format):
+def apply_observability(config, profile, level, ladder_trunks, journal_format, *, media_attempt_binding=False):
     keys = ("CDR_SOCKET", "NODE", "GENERATION", "CDR_JOURNAL")
     if level == "standard":
         keys += ("ROUTING_JOURNAL",)
@@ -3174,7 +3184,7 @@ def apply_observability(config, profile, level, ladder_trunks, journal_format):
         raise ObservabilityRuntimeUnavailable("node observability socket overlaps a journal")
     try:
         config = enable_cdr_events(config, socket, node, seed, journal=journal, ladder_trunks=ladder_trunks,
-                                   journal_format=journal_format)
+                                   journal_format=journal_format, media_attempt_binding=media_attempt_binding)
         if journal_format == "v2":
             config = f"{CDR_JOURNAL_V2_REQUIREMENT}\n{config}"
         if trace_journal is not None:
@@ -3204,6 +3214,8 @@ def main():
                         help="also record unmatched destinations from authorized trunks in the routing journal")
     parser.add_argument("--routing-trace-availability", action="store_true",
                         help="also record refusals when a probed route group has no eligible members")
+    parser.add_argument("--media-attempt-binding", action="store_true",
+                        help="bind initial CDR attempts to the native media relay in lab output")
     parser.add_argument("--cdr-node", help="stable node identifier for the local CDR receiver")
     parser.add_argument("--cdr-generation", help="128-bit hexadecimal seed for the per-start CDR generation")
     parser.add_argument("--sip-ladder-trunk", action="append", default=[],
@@ -3219,6 +3231,8 @@ def main():
     parser.add_argument("--caller-number", help="original caller for V2 response header preview")
     args = parser.parse_args()
     cdr = (args.cdr_socket, args.cdr_node, args.cdr_generation)
+    if args.media_attempt_binding and args.out is None:
+        parser.error("--media-attempt-binding requires --out")
     if args.cdr_journal is not None and not all(cdr):
         parser.error("--cdr-journal requires the CDR socket, node and generation")
     trace_journal = args.routing_trace_journal
@@ -3273,6 +3287,8 @@ def main():
             observability = read_observability(profile.pop("observability"))
             if any(cdr) or args.routing_trace or args.sip_ladder_trunk or args.register:
                 raise ObservabilityPolicyError("observability", "cannot combine a declared profile with instrumentation options")
+        if args.media_attempt_binding and observability is None and not all(cdr):
+            parser.error("--media-attempt-binding requires CDR instrumentation")
         media = profile.get("media_profiles", {}) if isinstance(profile, dict) else {}
         rc2_draft = (
             args.rc2_draft and isinstance(media, dict)
@@ -3289,7 +3305,8 @@ def main():
             config = RC2_DRAFT_REQUIREMENT + "\n" + config
             check_v2_artifact_size(profile, config)
         if observability is not None:
-            config = apply_observability(config, profile, *observability)
+            config = apply_observability(config, profile, *observability,
+                                         media_attempt_binding=args.media_attempt_binding)
         if simulation:
             instant = tariff_time(args.at) if args.at is not None else int(time.time())
             evaluate = simulate_v2 if args.simulate_v2 else simulate
@@ -3340,7 +3357,8 @@ def main():
                 inbound = {entry["id"] for entry in profile["trunks"] if entry["direction"] == "inbound"}
                 if not set(args.sip_ladder_trunk) <= inbound:
                     raise ValueError("SIP Ladder requires a configured inbound trunk")
-            config = enable_cdr_events(config, *cdr, journal=args.cdr_journal, ladder_trunks=args.sip_ladder_trunk)
+            config = enable_cdr_events(config, *cdr, journal=args.cdr_journal, ladder_trunks=args.sip_ladder_trunk,
+                                       media_attempt_binding=args.media_attempt_binding)
             if args.routing_trace:
                 config = enable_routing_attempts(config, args.cdr_node, args.cdr_journal, trace_journal,
                                                  admission=args.routing_trace_admission,

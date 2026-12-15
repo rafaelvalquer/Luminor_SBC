@@ -36,10 +36,16 @@ for address in 192.168.56.{10,11,20,30,31,32,33}; do
 done
 
 python3 "$repo/lab/check-p7-media-concurrent-fixture.py" --profile "$proof/profile.json"
+binding=()
+if [[ ${LUMINOR_MEDIA_ATTEMPT_BINDING:-0} == 1 ]]; then binding=(--media-attempt-binding); fi
 LUMINOR_OBSERVABILITY_NODE=fixture-node LUMINOR_OBSERVABILITY_GENERATION="$(openssl rand -hex 16)" \
     LUMINOR_OBSERVABILITY_CDR_SOCKET="$root/evi.sock" LUMINOR_OBSERVABILITY_CDR_JOURNAL="$root/journal" \
     LUMINOR_OBSERVABILITY_ROUTING_JOURNAL="$root/routing" \
-    python3 "$repo/engines/opensips/compile-trunks.py" "$proof/profile.json" --out "$root/sip.cfg"
+    python3 "$repo/engines/opensips/compile-trunks.py" "$proof/profile.json" --out "$root/sip.cfg" "${binding[@]}"
+if (( ${#binding[@]} )); then
+    sed -i -e '1i log_level=3' \
+        -e '/^loadmodule "rtp_relay.so"$/a modparam("rtp_relay", "test_media_attempt_log", 1)' "$root/sip.cfg"
+fi
 sed -i "1i mpath=\"$moddir/\"" "$root/sip.cfg"
 chown opensips:opensips "$root" "$root/sip.cfg"
 as_opensips=(setpriv --reuid=opensips --regid=opensips --clear-groups)

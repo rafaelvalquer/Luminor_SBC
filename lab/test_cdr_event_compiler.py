@@ -79,6 +79,33 @@ class CDRCompilerTests(unittest.TestCase):
                 self.assertEqual(simulation["artifact_sha256"], sha256(artifact.encode("utf-8")).hexdigest())
                 self.assertEqual(simulation["selected"]["outbound"], "operator_a")
 
+    def test_media_attempt_binding_is_opt_in_and_uses_cdr_attempt(self):
+        profile = json.loads(PROFILE.read_text(encoding="utf-8"))
+        legacy = (OPTIONS, None, None, "local-opensips")
+        profile["observability"] = {"level": "standard"}
+        standard = ([], profile, OBSERVABILITY_RUNTIME, "fixture-node")
+        for options, declared, runtime, node in (legacy, standard):
+            with self.subTest(node=node):
+                result, baseline = self.compile(options, declared, runtime)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertNotIn("rtp_relay_media_attempt", baseline)
+                result, bound = self.compile([*options, "--media-attempt-binding"], declared, runtime)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                line = (
+                    f'        if (!rtp_relay_media_attempt("{node}", $shv(cdr_generation), '
+                    '$var(cdr_call), $var(cdr_attempt))) {\n'
+                    '            xlog("L_DBG", "CDR media attempt binding unavailable\\n");\n'
+                    '        }\n'
+                )
+                self.assertEqual(bound.count(line), 1)
+                self.assertEqual(bound.replace(line, ""), baseline)
+                end = bound.index(line)
+                initial_invite = bound.rfind('    if (is_method("INVITE"))', 0, end)
+                self.assertIn('cache_add("local", "cdr.count.', bound[initial_invite:end])
+        result, artifact = self.compile(["--media-attempt-binding"])
+        self.assertEqual(result.returncode, 2)
+        self.assertIsNone(artifact)
+
     def test_declared_cdr_formats_preserve_legacy_and_only_change_the_journal(self):
         profile = json.loads(PROFILE.read_text(encoding="utf-8"))
         for policy in ({"level": "essential"}, {"level": "standard", "sip_ladder_trunks": ["pbx"]}):

@@ -1,0 +1,214 @@
+--- a/modules/rtp_relay/rtp_relay.c
++++ b/modules/rtp_relay/rtp_relay.c
+@@ -68,6 +68,9 @@
+ 		{CMD_PARAM_INT|CMD_PARAM_OPT, 0, 0},
+ 		{0,0,0}},
+ 		REQUEST_ROUTE|FAILURE_ROUTE|BRANCH_ROUTE|LOCAL_ROUTE},
++	{"rtp_relay_media_attempt", (cmd_function)rtp_relay_media_attempt, {
++		{CMD_PARAM_STR, 0, 0}, {CMD_PARAM_STR, 0, 0}, {CMD_PARAM_STR, 0, 0},
++		{CMD_PARAM_INT, 0, 0}, {0,0,0}}, REQUEST_ROUTE|LOCAL_ROUTE},
+ 	{"register_rtp_relay", (cmd_function)rtp_relay_reg,
+ 		{{0,0,0}},0},
+ 	{"load_rtp_relay", (cmd_function)rtp_relay_load,
+@@ -138,6 +141,7 @@
+ 	{"route_copy_offer",  STR_PARAM, &rtp_relay_route_copy_offer_name},
+ 	{"route_copy_answer", STR_PARAM, &rtp_relay_route_copy_answer_name},
+ 	{"route_copy_delete", STR_PARAM, &rtp_relay_route_copy_delete_name},
++	{"test_media_attempt_log", INT_PARAM, &rtp_relay_test_media_attempt_log},
+ 	{0, 0, 0}
+ };
+ 
+--- a/modules/rtp_relay/rtp_relay_ctx.c
++++ b/modules/rtp_relay/rtp_relay_ctx.c
+@@ -23,6 +23,7 @@
+ #include "../rtpengine/rtpengine_direction.h"
+ #include <limits.h>
+ #include "../../mem/shm_mem.h"
++#include "../../sha256.h"
+ #include "../tm/tm_load.h"
+ #include "../dialog/dlg_load.h"
+ #include "../../bin_interface.h"
+@@ -37,6 +38,8 @@
+ static struct tm_binds rtp_relay_tmb;
+ static struct dlg_binds rtp_relay_dlg;
+ static int rtp_relay_tm_ctx_idx = -1;
++static int media_attempt_tm_idx = -1;
++int rtp_relay_test_media_attempt_log;
+ static int rtp_relay_deferred_tm_idx = -1;
+ static rtpe_direction_v1_f rtp_relay_direction;
+ static rtpe_direction_v2_f rtp_relay_direction_with_codec;
+@@ -261,6 +264,8 @@
+ 
+ static void rtp_relay_ctx_free_sess(struct rtp_relay_ctx *ctx, struct rtp_relay_sess *s)
+ {
++	if (s->media_attempt)
++		shm_free(s->media_attempt);
+ 	if (ctx->established == s)
+ 		ctx->established = NULL;
+ 	rtp_relay_ctx_release_leg(s->legs[RTP_RELAY_CALLER]);
+@@ -1197,6 +1202,7 @@
+ 	if (!sess)
+ 		return NULL;
+ 	memcpy(sess, old, sizeof *sess);
++	sess->media_attempt = NULL;
+ 	sess->codec_generation = 0;
+ 	INIT_LIST_HEAD(&sess->list);
+ 
+@@ -1279,6 +1285,104 @@
+ 		handle_rtp_relay_ctx_leg_reply(ctx, p->rpl, p->req, rpl->sess, rpl->type);
+ 	}
+ 	RTP_RELAY_CTX_UNLOCK(ctx);
++}
++
++static int media_node_valid(const str *s)
++{
++	int i;
++
++	if (!s || !s->s || s->len < 1 || s->len > 64)
++		return 0;
++	for (i = 0; i < s->len; i++) {
++		char c = s->s[i];
++		if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
++				(c >= '0' && c <= '9') || (i && (c == '.' || c == '-' || c == '_')))
++			continue;
++		return 0;
++	}
++	return 1;
++}
++
++static int media_hex_valid(const str *s, int len)
++{
++	int i;
++
++	if (!s || !s->s || s->len != len)
++		return 0;
++	for (i = 0; i < len; i++)
++		if (!((s->s[i] >= '0' && s->s[i] <= '9') ||
++				(s->s[i] >= 'a' && s->s[i] <= 'f')))
++			return 0;
++	return 1;
++}
++
++static void media_attempt_release(void *p)
++{
++	shm_free(p);
++}
++
++int rtp_relay_media_attempt(struct sip_msg *msg, str *node, str *generation,
++		str *call, int *attempt)
++{
++	struct cell *t;
++	struct rtp_relay_media_attempt *identity;
++
++	if (media_attempt_tm_idx < 0 || route_type != LOCAL_ROUTE ||
++			msg->REQ_METHOD != METHOD_INVITE || parse_to_header(msg) < 0 ||
++			get_to(msg)->tag_value.len || !attempt || *attempt < 1 ||
++			!media_node_valid(node) || !media_hex_valid(generation, 32) ||
++			!media_hex_valid(call, 64))
++		return -1;
++	t = rtp_relay_tmb.t_gett();
++	if (!t || t == T_UNDEFINED || !(t->flags & T_IS_LOCAL_FLAG) ||
++			rtp_relay_tmb.t_ctx_get_ptr(t, media_attempt_tm_idx))
++		return -1;
++	identity = shm_malloc(sizeof *identity);
++	if (!identity)
++		return -1;
++	memset(identity, 0, sizeof *identity);
++	memcpy(identity->node, node->s, node->len);
++	memcpy(identity->generation, generation->s, generation->len);
++	memcpy(identity->call, call->s, call->len);
++	identity->attempt = *attempt;
++	rtp_relay_tmb.t_ctx_put_ptr(t, media_attempt_tm_idx, identity);
++	return 1;
++}
++
++/* The originating worker executes local_route then LOCAL_REQUEST_OUT on t.
++ * Transfer ownership before dispatch. A stale identity on a reused session
++ * must also be cleared if this initial INVITE lacks a CDR attempt. */
++static void media_attempt_bind(struct cell *t, struct rtp_relay_ctx *ctx,
++		struct rtp_relay_sess *sess)
++{
++	struct rtp_relay_media_attempt *identity, *old, snapshot;
++	const str *callid;
++	unsigned char digest[32];
++	char hex[65];
++	int branch = 0, log_binding = 0;
++
++	identity = rtp_relay_tmb.t_ctx_get_ptr(t, media_attempt_tm_idx);
++	rtp_relay_tmb.t_ctx_put_ptr(t, media_attempt_tm_idx, NULL);
++	RTP_RELAY_CTX_LOCK(ctx);
++	old = sess->media_attempt;
++	sess->media_attempt = identity;
++	if (identity && rtp_relay_test_media_attempt_log) {
++		callid = ctx->callid.len ? &ctx->callid : &ctx->dlg_callid;
++		if (callid->len > 0) {
++			snapshot = *identity;
++			branch = sess->index;
++			sha256((const unsigned char *)callid->s, callid->len, digest, 0);
++			log_binding = 1;
++		}
++	}
++	RTP_RELAY_CTX_UNLOCK(ctx);
++	if (old)
++		shm_free(old);
++	if (log_binding) {
++		hex[string2hex((const char *)digest, sizeof digest, hex)] = '\0';
++		LM_INFO("P7_MEDIA_BIND node=%s generation=%s call=%s attempt=%d ng_sha256=%s branch=%d\n",
++				snapshot.node, snapshot.generation, snapshot.call, snapshot.attempt, hex, branch);
++	}
+ }
+ 
+ static void rtp_relay_b2b_tm_req(struct cell* t, int type, struct tmcb_params *p)
+@@ -1419,6 +1523,10 @@
+ 		/* to-tag is always the B2B key */
+ 		rtp_relay_fill_dlg(ctx, rtp_relay_b2b.get_key(), 0, 0, NULL, &dummy_from_tag, &dummy_to_tag);
+ 	}
++
++	if (media_attempt_tm_idx >= 0 && p->req->REQ_METHOD == METHOD_INVITE &&
++			!get_to(p->req)->tag_value.len)
++		media_attempt_bind(t, ctx, sess);
+ 
+ 	/* register our own callback to be able to answer the session */
+ 	param = shm_malloc(sizeof *param);
+@@ -1835,6 +1943,11 @@
+ 
+ 	INIT_LIST_HEAD(rtp_relay_contexts);
+ 	rtp_relay_tm_ctx_idx = rtp_relay_tmb.t_ctx_register_ptr(rtp_relay_ctx_release);
++	if (is_script_func_used("rtp_relay_media_attempt", 4)) {
++		media_attempt_tm_idx = rtp_relay_tmb.t_ctx_register_ptr(media_attempt_release);
++		if (media_attempt_tm_idx < 0)
++			return -1;
++	}
+ 	if (rtp_relay_codec_deferred_reoffers) {
+ 		rtp_relay_direction = (rtpe_direction_v1_f)find_export("rtpengine_direction_v1", 0);
+ 		rtp_relay_direction_retry = (rtpe_direction_v3_f)find_export("rtpengine_direction_v3", 0);
+@@ -3045,6 +3158,7 @@
+ 		goto error;
+ 	s = ctx->established;
+ 	memcpy(tmp->sess, s, sizeof *s);
++	tmp->sess->media_attempt = NULL;
+ 	tmp->sess->codec_generation = 0;
+ 	if (set != -1)
+ 		tmp->sess->server.set = set;
+--- a/modules/rtp_relay/rtp_relay_ctx.h
++++ b/modules/rtp_relay/rtp_relay_ctx.h
+@@ -104,7 +104,19 @@
+ 	struct rtp_relay_leg *peer;
+ };
+ 
++/* Immutable owned bytes. A TM cell or one RTP session owns the allocation. */
++struct rtp_relay_media_attempt {
++	char node[65];
++	char generation[33];
++	char call[65];
++	int attempt;
++};
++
++extern int rtp_relay_test_media_attempt_log;
++int rtp_relay_media_attempt(struct sip_msg *, str *, str *, str *, int *);
++
+ struct rtp_relay_sess {
++	struct rtp_relay_media_attempt *media_attempt;
+ 	int index;
+ 	unsigned int state;
+ 	struct rtp_relay *relay;

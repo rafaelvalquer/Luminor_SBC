@@ -946,6 +946,25 @@ O filtro classifica respostas SIP 5xx e 6xx como erro, 4xx como aviso e usa avis
 
 Atividade A de engenharia convencional na camada administrativa. A revisão independente verificou identidade, autorização, ordem, falha parcial e filtros. A build Vite com TypeScript e a suíte Playwright com Management API simulada aprovaram 16 testes no perfil padrão e 32 com VITE_ROUTING_V2=1 e VITE_ROUTING_V2_DEPLOY=1, em Windows com Node 22.17. A regressão verificou o 503 do Routing Trace, a troca de página, o aviso de interrupção, o failover 503 → 200 e o reaproveitamento da resposta. O ensaio SIP Ladder com API e PostgreSQL reais ficou fora do recorte local. A linha do tempo ainda depende de eventos nativos de mídia, quotas, transcoding e sistema para cobrir essas categorias.
 
+### Vínculo nativo entre a tentativa CDR e a sessão RTP
+
+A atividade A habilita a prova com `--media-attempt-binding` em configuração instrumentada com CDR. O compilador usa nó, geração de execução, chamada lógica e número incrementado para o INVITE inicial de saída. A primeira ativação exige reiniciar o OpenSIPS para reservar o slot TM. O analisador de configuração exige declarar a função para subrotas nomeadas, e a execução em C exige `LOCAL_ROUTE`, célula local e INVITE sem tag de destino. As configurações Basic e Standard sem a opção foram comparadas byte a byte com `bf0347c`.
+
+O mesmo worker executa a rota local e o callback TM de saída. O slot guarda uma cópia em memória compartilhada e a libera se a transação terminar antes da transferência. O callback transfere a propriedade à sessão que preparará a oferta. O ponteiro fica protegido pelo lock do contexto RTP e os clones começam sem dono. O diagnóstico de teste registra o digest do identificador NG e a branch depois de liberar esse lock. O slot fica desativado quando a configuração não usa a função.
+
+O candidato OpenSIPS 3.6.10 passou por duas chamadas concorrentes com failover 503 → 200. A captura habilitada confirmou quatro vínculos e dois identificadores NG. As primárias usaram índice interno −1 e as segundas tentativas usaram `br2`. Nas rodadas com e sem a opção, o journal reconciliou 14 marcos CDR e quatro decisões, com mídia bidirecional, zero sessões residuais e zero perdas na captura. O controle desabilitado produziu zero diagnósticos. A troca dos digests entre as chamadas foi rejeitada. Com um re-INVITE em diálogo e retransmissão, a verificação encontrou um único vínculo, da tentativa inicial, 19 mensagens SIP observadas no fio e zero sessões residuais.
+
+QG1–QG6, QG8 e QG9 têm evidência para o recorte de laboratório. Houve revisão independente de ownership, ordem dos callbacks e locks. Um teste unitário dos corpos C usou doubles de TM e memória compartilhada para comprovar validação, falha de alocação, descarte sem callback e ausência de alocações residuais com ASan e UBSan. Cppcheck passou nesse recorte. O build integrado aplicou o patch sem fuzz e os 91 testes Python passaram. QG10 tem build e evidências vinculados. QG7 para o caminho ativo e a homologação na Lightsail ficam pendentes. Antes de habilitar o produtor persistente, defina a transferência do vínculo em substituição de sessão via MI e a política para diálogos restaurados.
+
+Artefatos em `.worktrees/p7-native-binding-20261215-112010/` e prova unitária em `.worktrees/p7-sip-binding-d5a9249cba2540e3ad0a6f9b10e5d260/` na raiz do checkout principal.
+
+| Artefato | SHA-256 |
+| --- | --- |
+| enabled-final/call.pcap | e94ddd14e6d1b95a20c78b9571bf74cbb6a5f163b7be1e423233bbcfeca4eef7 |
+| disabled-final/call.pcap | cdbd5a62ce299851129793ea88d4a03e3dc9f83653997c3de5e273b6775e5a79 |
+| reinvite.log | 2c7c8b2d8ec7ac11c12e594eccb9abf8750c14650695d9fdd67a45fe82e0730c |
+| candidate-v2/modules/rtp_relay.so | 1c192050832664cd5de1eaca9d62598e714ff265a4da6e2bda8faebd26722e2d |
+
 ### Conversão nativa de respostas NG para m1
 
 A atividade A usa o Bencode do OpenSIPS 3.6.10, revisão 777caadd07, cujo arquivo-fonte compactado tem SHA-256 3c1efc45ba181eda6a4e65cb9fb74eb9d9b12872f29ef95ffa615b05dd83dbce. O adaptador recebe as tags explicitamente associadas à tentativa, projeta somente os contadores de entrada e copia os números para uma estrutura de tamanho fixo. O encoder valida a identidade e o horário e escreve a linha m1 num buffer do chamador. O código C novo executa sem alocação dinâmica, operações de rede ou disco. A saída só é substituída quando os dados estão válidos. O código rejeita warning ou erro do relay, tags contraditórias, overflow e contagem ambígua como RTCP multiplexado. A ausência da perna permanece distinta de contadores zerados.

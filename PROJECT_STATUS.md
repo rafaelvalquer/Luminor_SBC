@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Vínculo nativo entre tentativa CDR e sessão RTP na P7
+
+O OpenSIPS correlacionou quatro tentativas de duas chamadas simultâneas com as sessões NG corretas durante failover SIP 503 → 200. As duas rodadas isoladas confirmaram mídia bidirecional e zero sessões residuais. O controle com a opção desligada não emitiu vínculos. A regressão de re-INVITE preservou o vínculo da tentativa inicial e o verificador rejeitou a troca dos digests entre as chamadas. A opção é de laboratório e exige reinício na primeira ativação. O próximo passo é entregar as observações m1 ao journal a partir do delete NG existente, com fila limitada e gravação fora dos locks. A Lightsail segue pendente para o produtor integrado. [Contrato e evidências](docs/development/call-health-intelligence.md#vínculo-nativo-entre-a-tentativa-cdr-e-a-sessão-rtp)
+
 ## Conversão nativa de respostas NG para m1 na P7
 
 A biblioteca C converte contadores do delete do RTPengine em registros m1 com cópia própria da identidade. Quatro respostas reais do PCAP concorrente passaram pela conversão, pelo spool, pelo PostgreSQL e pela API. As tentativas rejeitadas conservaram zero medido no ingresso e ausência no egresso sem tag. A vinculação ao vivo com a tentativa e a entrega assíncrona ao journal ainda precisam entrar no runtime do OpenSIPS. [Contrato e evidências](docs/development/call-health-intelligence.md#conversão-nativa-de-respostas-ng-para-m1)
