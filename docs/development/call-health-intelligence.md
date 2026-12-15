@@ -965,6 +965,21 @@ A fixture usa LUMINOR_FAILOVER_MEDIA=1 com LUMINOR_LADDER_DECLARED_PROFILE=1 no 
 | wire.log | e035602f703c3f8a47696d0d1fb87ba86ec0c11d29676260863a0295a9ed4bbc |
 | negative.log | 08fef9c438bfc8825c4af5e355a3499f541dedf1df7d1ad86e8f7bfe3950f4d0 |
 
+### Correlação de mídia em chamadas concorrentes
+
+A atividade de engenharia convencional A repetiu a prova em OpenSIPS 3.6.10 e RTPengine 12.5.1.31 em userspace em um contêiner Debian 13 sem rede. As duas chamadas usaram endpoints distintos. As duas ofertas primárias estavam pendentes antes dos 503, e a segunda recebeu a recusa primeiro. A lista NG confirmou dois identificadores simultâneos após os dois atendimentos. A fixture enviou payload PCMA e SSRC distintos por chamada, verificou sequência, conteúdo, RTCP e silêncio nos destinos recusados. O verificador vinculou a oferta NG ao endereço no SDP inicial dentro da janela do INVITE, identificou o call-id NG das operações seguintes e validou os journals pela chave CDR completa.
+
+A primeira chamada acumulou oito pacotes RTP e um RTCP por perna. A segunda acumulou dezesseis RTP e dois RTCP por perna. Nos dois sentidos da segunda chamada, oito RTP e um RTCP por perna foram observados depois da resposta ao delete da primeira. O query e o delete final conferiram com os contadores do PCAP, que registrou zero descartes. Os journals registraram catorze marcos e quatro decisões de rota. A captura terminou com zero sessões NG. No negativo, trocar apenas os hashes de ingresso entre os dois CDRs preservou a contagem de marcos, mas o verificador detectou destinos incompatíveis no Routing Trace.
+
+O ensaio é reproduzível com verify-p7-media-concurrent.sh no contêiner isolado, com as engines do laboratório instaladas e um diretório vazio de evidências. Use check-p7-media-call-correlation.py com --concurrent e os arquivos call.pcap, journal e routing. A revisão independente conferiu a janela de duas ofertas pendentes, a contagem por portas negociadas após o primeiro delete e os limites de identidade. O verificador também aprovou uma chamada isolada nova com a amostra PCMA. Passaram 90 testes Python de lab e 5 de lab/sipp. A prova sustenta a correlação nesta topologia com dois ingressos distintos. A persistência precisa de uma associação emitida pela engine entre geração, chamada, tentativa e identidade de mídia, inclusive quando ingressos ou rotas são compartilhados.
+
+| Evidência em .worktrees/p7-media-concurrent-20261215-105017/ | SHA-256 |
+| --- | --- |
+| call.pcap | 2d7adff7968e8498a25ad695fd2fc3174b3959761c9730d07bb7ac11f6c67ad0 |
+| correlation.json | bee0291c59bf6348e22d6586736dd206e2e34c61d58212e5350aed297ce74c81 |
+| wire.log | 60e0226bc983183931a4fabfdeb396fa31c8c723f954cb7e637fa83279d7159b |
+| negative.log | d8ce02d5acd3cae65e27706e06ee7ffeb287d16627cc98bf4447c12353525ad8 |
+
 ### Incidentes do nó na linha do tempo
 
 A consulta de coincidências mantém os escopos siptrace:read e system:read. Cada coincidência inclui observed_points_us, com pontos ordenados e únicos em microssegundos. A API usa o início, a última ocorrência e as extremidades dos trechos observados quando o ponto pertence a uma janela e unidade elegíveis. Uma coincidência sustentada apenas por intervalo conserva as fases no painel e devolve uma lista vazia de pontos. A API preserva a distinção entre o componente de sinalização associado ao CDR e a engine de mídia do nó.

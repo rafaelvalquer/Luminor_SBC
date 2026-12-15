@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Correlação de mídia com failovers concorrentes na P7
+
+Duas chamadas tiveram ofertas primárias pendentes antes dos 503, fizeram failover e ficaram ativas no RTPengine. Após o primeiro delete, a sobrevivente entregou oito pacotes RTP e um RTCP adicionais por sentido. O verificador reconciliou catorze marcos CDR, quatro tentativas e zero sessões residuais. A troca dos hashes de ingresso entre os CDRs foi rejeitada. A persistência dos contadores por tentativa e a leitura no console seguem pendentes. [Bancada e evidências](docs/development/call-health-intelligence.md#correlação-de-mídia-em-chamadas-concorrentes)
+
 ## Correlação de mídia por tentativa na P7
 
 No failover real 503 → 200, o RTPengine reutilizou o identificador NG, com dois ciclos de mídia. O primeiro delete registrou zero pacotes. A tentativa atendida confirmou oito pacotes PCMA e um RTCP por perna. Os contadores do delete e do query conferiram com a captura e o CDR de outra chamada foi rejeitado. A etapa valida a correlação no laboratório. A coleta persistente e a apresentação por tentativa no Call Intelligence seguem pendentes. [Prova e evidências](docs/development/call-health-intelligence.md#correlação-de-mídia-com-o-failover)

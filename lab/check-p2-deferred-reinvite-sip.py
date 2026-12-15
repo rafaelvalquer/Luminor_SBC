@@ -163,8 +163,10 @@ class Leg:
 
 
 class Call:
-    def __init__(self, stack, endpoints=ENDPOINTS):
+    def __init__(self, stack, endpoints=ENDPOINTS, *, ssrc_base=0x12340000):
         self.legs = [Leg(stack, side, endpoints) for side in range(2)]
+        self.ssrc_base = ssrc_base
+        self.samples = (0x55 ^ (ssrc_base & 0xff), 0xd5 ^ (ssrc_base & 0xff))
         self.sequence = 1000
         self.received = {}
 
@@ -199,8 +201,8 @@ class Call:
         first = self.sequence
         for seq in range(first, first + WIDTH):
             for index, leg in enumerate(self.legs):
-                packet = struct.pack("!BBHII", 0x80, 8, seq, seq * 160, 0x12340000 + index)
-                packet += bytes([0x55 if index == 0 else 0xd5]) * 160
+                packet = struct.pack("!BBHII", 0x80, 8, seq, seq * 160, self.ssrc_base + index)
+                packet += bytes([self.samples[index]]) * 160
                 leg.rtp.sendto(packet, (SBC[0], leg.relay_port))
             deadline = time.monotonic() + .02
             while True:
@@ -215,8 +217,8 @@ class Call:
                     v, payload, received, timestamp, ssrc = struct.unpack("!BBHII", packet[:12])
                     if received < first:
                         continue
-                    assert (v, payload, timestamp, ssrc) == (0x80, 8, received * 160, 0x12340000 + (1 - index)), (name, packet[:12].hex())
-                    assert packet[12:] == bytes([0xd5 if index == 0 else 0x55]) * 160
+                    assert (v, payload, timestamp, ssrc) == (0x80, 8, received * 160, self.ssrc_base + (1 - index)), (name, packet[:12].hex())
+                    assert packet[12:] == bytes([self.samples[1 - index]]) * 160
                     assert received not in hits[index] and first <= received <= seq, (name, index, received)
                     hits[index].add(received)
         self.sequence += WIDTH
@@ -226,12 +228,12 @@ class Call:
 
     def sample_rtcp(self, name):
         for index, leg in enumerate(self.legs):
-            payload = struct.pack("!BBHI", 0x80, 201, 1, 0x12340000 + index)
+            payload = struct.pack("!BBHI", 0x80, 201, 1, self.ssrc_base + index)
             leg.rtcp.sendto(payload, (SBC[0], leg.relay_port + 1))
         for index, leg in enumerate(self.legs):
             payload, source = leg.rtcp.recvfrom(2048)
             assert source == (SBC[0], leg.relay_port + 1), (name, source)
-            assert payload == struct.pack("!BBHI", 0x80, 201, 1, 0x12340000 + (1 - index)), (name, payload.hex())
+            assert payload == struct.pack("!BBHI", 0x80, 201, 1, self.ssrc_base + (1 - index)), (name, payload.hex())
 
     def renegotiate(self, side, kind, *, rejected=488, cancel=False):
         origin, peer = (self.legs[side], self.legs[1 - side])
