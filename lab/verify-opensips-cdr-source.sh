@@ -23,12 +23,13 @@ cdr_gid=$(getent group "$group" | cut -d: -f3)
 as_opensips() {
     setpriv --reuid="$opensips_user" --regid="$opensips_gid" --groups="$opensips_gid,$cdr_gid" -- "$@"
 }
-sip= media= capture=
+sip= media= capture= decoder= capture_tmp=
 cleanup() {
     local result=$?
-    for pid in "$sip" "$media" "$capture"; do
+    for pid in "$sip" "$media" "$capture" "$decoder"; do
         if [[ $pid ]]; then kill -TERM "$pid" 2>/dev/null || true; wait "$pid" || true; fi
     done
+    if [[ $capture_tmp ]]; then rm -rf -- "$capture_tmp"; fi
     exit "$result"
 }
 trap cleanup EXIT
@@ -52,6 +53,33 @@ for _ in {1..40}; do
 done
 ss -Hlun 'sport = :5060' | grep -Fq '192.168.56.20:5060'
 case $scenario in
+    routing-unmatched-digest|routing-unmatched-digest-missing)
+        capture_tmp=$(mktemp -d -- "$out/.capture.XXXXXXXX")
+        mkfifo -m0600 "$capture_tmp/wire"
+        (
+            unset LUMINOR_SIP_PBX_PASSWORD
+            exec tshark -l -n -r - -T fields -e ip.src -e ip.dst -e sip.Method -e sip.Status-Code
+        ) <"$capture_tmp/wire" >"$out/sip-headers.tsv" 2>"$out/tshark.log" &
+        decoder=$!
+        : >"$out/tcpdump.log"
+        env -u LUMINOR_SIP_PBX_PASSWORD tcpdump --immediate-mode -ni lo -U -w - 'udp port 5060' \
+            >"$capture_tmp/wire" 2>"$out/tcpdump.log" &
+        capture=$!
+        for _ in {1..40}; do
+            if grep -q 'listening on' "$out/tcpdump.log"; then break; fi
+            kill -0 "$capture"
+            sleep .05
+        done
+        grep -q 'listening on' "$out/tcpdump.log"
+        digest_args=()
+        if [[ $scenario == routing-unmatched-digest-missing ]]; then digest_args+=(--secret-missing); fi
+        python3 -B "$repo/lab/check-routing-unmatched-digest-sip.py" "${digest_args[@]}" | tee "$out/sip-outcome.json"
+        kill -INT "$capture"
+        wait "$capture"
+        capture=
+        wait "$decoder"
+        decoder=
+        ;;
     routing-unmatched)
         ip addr replace "192.168.56.41/32" dev lo
         tcpdump --immediate-mode -ni lo -U -w "$out/call.pcap" 'udp port 5060' >"$out/tcpdump.log" 2>&1 &

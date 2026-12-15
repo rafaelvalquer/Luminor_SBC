@@ -318,7 +318,7 @@ Cada ocorrência observada recebe uma sequência durável no spool. O PostgreSQL
 
 Na Lightsail, o lote `~/luminor-lab/packages/p7-routing-admission-4f41bda/unmatched-v2` enviou o mesmo Call-ID e CSeq em duas branches Via. Cada INVITE e sua retransmissão receberam 404. O PostgreSQL manteve duas decisões a partir de quatro ocorrências, e o replay integral devolveu as mesmas decisões e horários. O domínio incorreto recebeu 404 e o tronco não autorizado recebeu 403, ambos fora do journal. O PCAP confirmou zero INVITEs de egresso nesta etapa, sem sessão RTP nem CDR adicional. O snapshot do host conferiu, a fila exclusiva foi liberada e o Alpha respondeu HTTP 200.
 
-Passaram `go vet ./...`, `go test -race ./...`, 16 testes dos compiladores e 32 testes Playwright com respostas de teste da API. O PostgreSQL offline comprovou a retenção da primeira observação entregue e a rejeição de fatos divergentes com o mesmo digest. O pacote Debian incluiu o template. A revisão independente comparou os artefatos CDR, r1 e a1 com a opção desligada e encontrou bytes idênticos ao checkpoint anterior. A execução remota comprovou os controles de domínio e origem por IP. A prova com autenticação Digest configurada, o rollback funcional com a2 e QG7 continuam pendentes.
+Passaram `go vet ./...`, `go test -race ./...`, 16 testes dos compiladores e 32 testes Playwright com respostas de teste da API. O PostgreSQL offline comprovou a retenção da primeira observação entregue e a rejeição de fatos divergentes com o mesmo digest. O pacote Debian incluiu o template. A revisão independente comparou os artefatos CDR, r1 e a1 com a opção desligada e encontrou bytes idênticos ao checkpoint anterior. A execução remota comprovou os controles de domínio e origem por IP. O rollback funcional com a2 e QG7 continuam pendentes.
 
 | Evidência | SHA-256 |
 | --- | --- |
@@ -326,6 +326,20 @@ Passaram `go vet ./...`, `go test -race ./...`, 16 testes dos compiladores e 32 
 | `bundle.tar` | `01ad0857b32875aef69dd0f8dbc4bf574ff1e56a650ea990828561aacf9d8edb` |
 | `verified/unmatched/call.pcap` | `f92f6f2137580259b85ef446dde7b21d536b1b7ab186bcc3278aa119eafc8313` |
 | `verified/unmatched/unmatched.json` | `b524cfef6e8190a00aee50910559a899a3559050d4760c7cd0d434f96522eb58` |
+
+##### Autenticação Digest no descarte sem rota
+
+O lote `~/luminor-lab/packages/p7-routing-admission-4f41bda/unmatched-digest-v3` configurou Digest SHA-256 no tronco de entrada e gerou uma credencial temporária. Foram observados três desafios 407 e outro 407 após uma tentativa com senha incorreta. Um processo iniciado sem o segredo respondeu 503. Só os dois INVITEs com credencial válida chegaram ao seletor e receberam 404. O cliente calculou o digest esperado de cada um, e a consulta autenticada retornou exatamente essas duas novas decisões a2. Os 37 eventos CDR, as sete sessões comerciais e as oito tentativas de egresso ficaram estáveis. O RTPengine terminou sem sessões.
+
+Para repetir, ative `LUMINOR_LAB_ROUTING_UNMATCHED_DIGEST=1` junto aos modos de admissão e destino sem rota da suíte CDR. O capturador envia os pacotes por um FIFO privado ao TShark, que grava apenas IPs, método e status. Uma tentativa intermediária falhou ao tentar gravar a captura em diretório privado após a redução de privilégios do capturador. A execução aprovada usou o FIFO e removeu esse diretório. Os artefatos Digest ficaram sem PCAP bruto. O snapshot do host conferiu, a fila foi liberada e o Alpha respondeu HTTP 200.
+
+| Evidência | SHA-256 |
+| --- | --- |
+| `source.tar` | `55455ad576e7bd9620c3617943e4a86c308ee2162254b50eeac3aed59e9a47d3` |
+| `bundle.tar` | `872c8a1b0997c111f427eaab5fe1a4454ccbf915aae05bdc248f3e5105844797` |
+| `verified/unmatched-digest/sip-headers.tsv` | `7f60f3c1d6c6a7b97a6234220cc8bc2920be2c0585babad4e88055006e19138e` |
+| `verified/unmatched-digest-missing/sip-headers.tsv` | `84286c4ad91011a6f85f368fb51e385fffa81706bf1d5ebb9d0b2116cd92fb61` |
+| `verified/unmatched-digest/digest-decisions.json` | `b311f6ce1f97a52e68415d99b817f44eb86fe776c761374d909ffd3287f1a2d9` |
 
 #### Custo do Routing Trace no caminho SIP
 

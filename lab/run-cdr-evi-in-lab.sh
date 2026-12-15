@@ -323,6 +323,33 @@ PY
                     "/var/lib/${spool_unit%.service}" "$journal" "$routing_state" "$routing_journal"
                 cmp "$out/unmatched-before-replay.json" "$out/unmatched/unmatched.json"
                 sha256sum "$out/unmatched/"{call.pcap,unmatched.json}
+                if [[ ${LUMINOR_LAB_ROUTING_UNMATCHED_DIGEST:-0} == 1 ]]; then
+                    digest_profile="$work/trunks-unmatched-digest.json"
+                    digest_config="$work/opensips-unmatched-digest.cfg"
+                    python3 - "$work/trunks.json" "$digest_profile" <<'PY'
+import json
+from pathlib import Path
+import sys
+original, output = map(Path, sys.argv[1:])
+profile = json.loads(original.read_text())
+pbx = next(trunk for trunk in profile["trunks"] if trunk["id"] == "pbx")
+pbx["digest"] = {"username": "pbx", "realm": "routing-trace.lab.invalid", "secret_env": "LUMINOR_SIP_PBX_PASSWORD"}
+output.write_text(json.dumps(profile))
+PY
+                    python3 -B "$repo/engines/opensips/compile-trunks.py" "$digest_profile" \
+                        --out "$digest_config" --cdr-socket "$socket" --cdr-node fixture-node \
+                        --cdr-generation "$generation" --cdr-journal "$journal" --routing-trace \
+                        --routing-trace-journal "$routing_journal" --routing-trace-admission --routing-trace-unmatched
+                    sed -i "1i mpath=\"$modules/\"" "$digest_config"
+                    chmod 0644 "$digest_config"
+                    env -u LUMINOR_SIP_PBX_PASSWORD bash "$repo/lab/verify-opensips-cdr-source.sh" \
+                        "$digest_config" "$group" "$out/unmatched-digest-missing" "$engine" routing-unmatched-digest-missing
+                    LUMINOR_SIP_PBX_PASSWORD=$(openssl rand -hex 24) bash "$repo/lab/verify-opensips-cdr-source.sh" \
+                        "$digest_config" "$group" "$out/unmatched-digest" "$engine" routing-unmatched-digest
+                    python3 -B "$repo/lab/check-routing-unmatched-digest-api.py" "$out" \
+                        "/var/lib/${spool_unit%.service}" "$journal" "$routing_state" "$routing_journal"
+                    sha256sum "$out/unmatched-digest/"{sip-headers.tsv,digest-decisions.json}
+                fi
             fi
         fi
     fi
