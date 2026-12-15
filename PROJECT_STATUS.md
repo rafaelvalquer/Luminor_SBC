@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Par OpenSIPS validado na Lightsail em unidades transitórias
+
+A Lightsail validou os pacotes Debian em três fases sob a fila exclusiva, com o binário oficial, o core pareado e o retorno ao oficial. As três chamadas B2BUA entregaram 200 pacotes PCMA por ponta, tons corretos e zero sessões RTPengine residuais. O preflight recusou o par incompleto com código 69 antes de escutar SIP. Perfis, inventário de pacotes, processos administrativos, SSH, firewall, rotas, interfaces e listeners conferiram antes e depois. O Alpha respondeu HTTP 200 e o namespace foi removido. A promoção persistente do par, o volume dedicado para journals e o QG7 continuam pendentes. [Evidências da Lightsail](docs/installation/config-deb.md#par-opensips-na-lightsail)
+
 ## Alpha com o launcher do pacote OpenSIPS pareado
 
 O instalador passou a validar o par sem privilégios antes de alterar o Alpha. Num guest Debian 13 offline, uma falha induzida após selecionar a release candidata restaurou o Alpha anterior. A repetição promoveu a candidata. As três fases usaram o launcher Debian no namespace do Node Agent, validaram login, logout, rede, revisões e simulador, e mantiveram os PIDs e os perfis das engines. A chamada final confirmou mídia nos dois sentidos e zero sessões RTPengine residuais. O guest exigiu entrega de credenciais própria do teste. A Lightsail confirmou a entrega nativa em unidade transitória e o Alpha respondeu HTTP 200. A promoção do par na Lightsail, a ativação persistente do journal e a capacidade QG7 continuam pendentes. [Evidências do rollback e da validação](docs/installation/lightsail-alpha.md#coexistência-com-o-opensips-pareado)

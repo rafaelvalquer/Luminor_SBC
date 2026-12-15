@@ -151,6 +151,16 @@ A prova em QEMU está em .worktrees/p7-paired-package-proof-upgrade-sync/evidenc
 
 A revisão QG1/QG9/QG10 inspecionou o vínculo entre os .deb, o launcher e o rollback. As chamadas e os negativos cobrem QG2/QG3/QG5/QG6/QG8 no recorte do empacotamento e da ativação base. Esta etapa preserva o código C já verificado no QG4. O ensaio de capacidade QG7, o upgrade coordenado do Alpha com o pacote pareado e a instalação persistente do journal na Lightsail seguem pendentes.
 
+#### Par OpenSIPS na Lightsail
+
+Em 15/12/2026, os cinco .deb de teste foram conferidos e extraídos na Lightsail sob a fila exclusiva. As unidades transitórias projetaram a árvore de cada pacote em montagem privada e executaram as engines em namespace só com loopback, sem rota padrão. A primeira tentativa mostrou que /run é montado com noexec e parou antes das chamadas. A repetição usou scratch temporário executável sob /var/lib e limpou esse diretório e o namespace.
+
+O executável observado passou de /usr/sbin/opensips ao core privado e voltou ao oficial. Foram conferidos os cinco módulos em /proc a cada fase. Cada chamada B2BUA completou 200 pacotes PCMA por ponta, sem duplicatas ou amostras ausentes. A análise confirmou quatro segundos de áudio, com tons de 880 e 440 Hz, e a lista do RTPengine terminou vazia nas três fases. O controle com core ausente falhou antes de escutar SIP, com systemctl start=1 e ExecStartPre=69.
+
+O inventário dpkg, os perfis, os PIDs de SSH e dos serviços administrativos, o estado das engines, o firewall, as interfaces, as rotas e os listeners conferiram. As engines do host estavam inativas antes e depois e o Alpha respondeu HTTP 200. O rollback desta prova consistiu em reprojetar os pacotes legados em outra unidade transitória. O ensaio de instalação e downgrade com dpkg e APT foi realizado no recorte offline descrito acima.
+
+As evidências remotas estão em /home/admin/luminor-lab/p7-paired-package.nnssbjmO/evidence e a cópia local em .worktrees/p7-paired-opensips-lightsail-exec-proof/evidence/. O SHA-256 do status é cd71b4e49772d598aab0c110d0b367b7d586922606cbaeaa67daeb6c665ed2b3 e o do PCAP pareado é ed20aabd8405651d6db6b9d06478c936261acc6fecca628df8a4a4c680902397. O snapshot comparativo invariants.diff ficou vazio. A promoção persistente do par, o volume dedicado para ativar os journals e o QG7 permanecem pendentes.
+
 ## Pacote do RTPengine Luminor
 
 No Debian 13 amd64, prepare as dependências de compilação e a fonte original 12.5.1.31. O builder verifica o arquivo-fonte e usa `dpkg-shlibdeps` para registrar as dependências do binário. [Requisitos e hash da fonte](../development/media-p2.md#filtragem-estrita-de-payload-rtp)
