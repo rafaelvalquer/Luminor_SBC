@@ -7,6 +7,8 @@
 3. Rode `systemctl daemon-reload` e reinicie apenas `luminor-sbc-api.service`. Confira que a API continua limitada ao loopback. Abra um contexto novo do navegador e valide HTML, CSP, login, ACL, leitura e logout. Compare revisão ativa, PIDs e estados das engines com os valores iniciais.
 4. Para retornar ao Console 2.0, retire o drop-in próprio, recarregue o systemd e reinicie a API. O arquivo `frontend.env` da release seleciona novamente o diretório V2.
 
+Nos ensaios de `e270175` e `b8dec36` em Debian 13 limpo, a API serviu os bytes do Console 2.0 antes da troca e os bytes do Alpha depois do restart. Os PIDs das engines e as dez mensagens do Ladder permaneceram conferidos. A prova de login e RBAC com API real ocorreu separadamente.
+
 ```ini
 [Service]
 ExecStart=

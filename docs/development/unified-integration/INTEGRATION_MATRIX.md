@@ -17,3 +17,9 @@ A base comum CLI/Console é `5d2efb193b502278b2d5cd307f29be90225a5dab`. A baseli
 | Instalação | Requer adaptação | Seleção do frontend versionado, binário CLI no caminho operacional e integração do executor sob seus pré-requisitos. |
 | Métricas globais e atualização/restauração automática | Dependência futura | Conservar a indisponibilidade prevista pelos contratos dos clientes. |
 | Capacidade e soak | Bloqueador de homologação operacional | Exige bancada dedicada e comparação da composição final com a baseline. |
+
+## Fronteiras compartilhadas
+
+- A CLI modifica `internal/media/ng.go` e acrescenta observações consultivas em `internal/media/` e `internal/system/`. API e Node Agent continuam usando as leituras agregadas. A extensão de requisição NG mantém o limite, o endereço local e o formato dos comandos anteriores.
+- O Console reutiliza `routing-v2-manager.tsx` e `routing-v2-review.tsx`, com projeção de artefato opcional. Call Intelligence, SIP Ladder e Health Intelligence são importados dos módulos compartilhados da revisão atual do Core.
+- A CLI e o Console preservam `go.mod`, `go.sum`, `apps/web-console/package-lock.json` e as migrações do Core. A evolução de replay mudou o spool e a manutenção do pacote de configuração após a baseline. A composição recompila esses artefatos e preserva os pacotes-base das engines.

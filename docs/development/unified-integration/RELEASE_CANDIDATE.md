@@ -8,17 +8,19 @@ O candidato reúne a baseline do Core, as histórias preservadas da CLI e do Con
 | Console 2.0 e Alpha | Build estática da mesma revisão, com lockfile compartilhado e publicação desabilitada. |
 | Bundle Debian | Tar administrativo, sete pacotes .deb, scripts e manifestos. RC.2 segue o fluxo de artefatos licenciados. |
 
-O commit compilado é `e27017579380bcde4eabfe8790934c2808964176`. O bundle local fica em `.worktrees/unified-integration-evidence/luminor-sbc-unified-e270175.tar.gz`. Compare o digest externo antes da extração e o digest do manifesto raiz antes da instalação.
+O commit compilado é `b8dec367ac4168125e018ece0685319884ded442`. O bundle local fica em `.worktrees/unified-integration-evidence/luminor-sbc-unified-b8dec36.tar.gz`. Compare o digest externo antes da extração e o digest do manifesto raiz antes da instalação.
 
 | Arquivo | SHA-256 |
 | --- | --- |
-| `luminor-sbc-unified-e270175.tar.gz` | `ba0c76761325ed7e2be3e2c313bd0a1f51353a20745f6ed71ca196de8d9c7eb3` |
-| `SHA256SUMS` raiz | `19a26a50b8477e463d93e03408bbd2c218df20fbb4d091f3b4b24be45bcc1f5d` |
-| `alpha.tar.gz` | `c6b89a037187e7f320904e14bf09085827268baea0b511618ec3f9f7f532494b` |
+| `luminor-sbc-unified-b8dec36.tar.gz` | `3aaffdc18257f679237919791f7555b08b757bc53529d4b86dcc9256dd5ae759` |
+| `SHA256SUMS` raiz | `a4b97c6d9e01671215e20b8bab8dba0c25446ad0eb215bd4e1e8142d901836d6` |
+| `alpha.tar.gz` | `95b20a69776ddf810915c0e8c2d26e55c8fa0955e1c3789d77f2e56950268ef1` |
 | `installer/install-v0.1.sh` | `b8cd2ca61f29b72a293e53ccf77c6bebdd781fd1a13df7c1338da19148512b66` |
 | `bin/luminorctl` no tar administrativo | `dff36b7f3ed1788c17bd326b08de3b2b1874a511039f93ea70d5926f3d0f6da2` |
 | `luminor-cdr-spool` no pacote Debian | `d4234850c07e4110b3c34d75e2edfba39587ee504de30b11042c701ab3237ceb` |
 
-O pacote de configuração e o spool são `0.1.0~unified4`. SIP Trace permanece `0.1.0~unified2`. Os quatro pacotes-base conferiram com o inventário existente, incluindo OpenSIPS `3.6.10-1` e a dependência RTPengine `12.5.1.31-1`. Os manifestos interno e externo e a leitura consultiva da CLI conferiram. O tar local fica no ambiente de integração.
+O pacote de configuração é `0.1.0~unified5`, o spool é `0.1.0~unified4` e o SIP Trace é `0.1.0~unified2`. Os quatro pacotes-base conferiram com o inventário existente, incluindo OpenSIPS `3.6.10-1` e a dependência RTPengine `12.5.1.31-1`. Os manifestos interno e externo e a leitura consultiva da CLI conferiram. Na reconstrução do tar administrativo, os hashes de todos os arquivos fora `COMMIT` permaneceram iguais aos de `e270175`.
+
+A instalação em Debian 13 limpo retornou `CLEAN_INSTALL_RESULT=0` com este bundle, chamada PCM A-law, CDR, Ladder e rollback do frontend verificado. A saída serial `guest-b8.serial.log` tem SHA-256 `0497b5213a909937d6f36cdb784e037742ed5552fd8474fe2b1775eb3b21de7c`. Os relatórios ficam em `clean-b8/evidence` na área local.
 
 A disponibilidade comercial depende da homologação integral e das decisões de release do responsável. O PR segue em draft enquanto houver bloqueios da [matriz](TEST_MATRIX.md).

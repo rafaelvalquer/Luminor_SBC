@@ -5,7 +5,7 @@ A baseline comparável é `dd1216c51883d25af4cbd831d2d6e975ba76f6e3`. A passagem
 | Cenário de capacidade | Estado |
 | --- | --- |
 | Pass-through em userspace | BLOCKED para capacidade. Há recorte funcional no guest. |
-| Pass-through no kernel | BLOCKED para capacidade. Requer bancada com caminho kernel verificável por fluxo. |
+| Pass-through no kernel | BLOCKED para capacidade. A VM confirmou pacotes nas duas pernas no módulo kernel e áudio PCMA com e sem diagnósticos. |
 | Transcoding Standard | BLOCKED até medir em bancada, com versão e pacote licenciados fixados. |
 | Transcoding Luminor Optimized | BLOCKED nas mesmas condições e com identificação da engine efetiva. |
 | Soak de 72 h da composição final | BLOCKED. Requer nova campanha dedicada. |

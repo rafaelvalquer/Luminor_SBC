@@ -2,6 +2,8 @@
 
 Use uma instância descartável Debian 13 amd64 com systemd, endereços locais configurados, perfil SIP restrito e APT preparado conforme o modo escolhido. A CLI permanece em `/opt/luminor/sbc/bin/luminorctl`. O bundle inclui dois frontends estáticos versionados e o Console 2.0 é selecionado pelo arquivo `frontend.env` autenticado no manifesto. A API é servida no loopback.
 
+O pacote RTPengine fixado exige bibliotecas FFmpeg a partir de 7.1.6. Na bancada, os índices autenticados de Trixie, Trixie Security e Trixie Updates foram carregados e as dependências foram baixadas antes de desligar a rede do guest. O recorte com apenas Trixie oferecia FFmpeg 7.1.5 e falhou na resolução.
+
 1. Rode `installer/packages/build-alpha-admin-bundle.ps1 -OutputDirectory <novo-diretório> -Revision <SHA>` no ambiente Windows com Node.js 22.17.0, Docker e Go 1.26.12 na imagem de build. O script usa o lockfile e desabilita a publicação do frontend.
 2. Reúna os sete pacotes indicados no [guia Debian](../../installation/unified-debian13.md). Confira a versão e os hashes das engines, e gere os pacotes de configuração, CDR e SIP Ladder pelos scripts existentes para a revisão candidata.
 3. Monte o bundle com `installer/packages/build-unified-bundle.sh ADMIN_TAR_GZ PACKAGE_DIR OUTPUT_DIR`. Valide os manifestos internos e distribua o SHA-256 de referência do manifesto raiz por canal confiável. Confira a origem do próprio script antes de executá-lo.

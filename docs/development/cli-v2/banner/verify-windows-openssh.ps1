@@ -58,6 +58,7 @@ with socket.create_connection(("127.0.0.1", 22022), timeout=5) as stream:
         $lifetimeSeconds = 900
     }
     docker.exe run --pull=never --detach --rm --network none --name $container `
+        --env LUMINOR_CLI_TEST_VERSION `
         --mount "type=bind,source=$docs,target=/checkout,readonly" `
         --mount "type=bind,source=$work/id.pub,target=/input/id.pub,readonly" `
         --mount "type=bind,source=$work/proxy.py,target=/input/proxy.py,readonly" `
