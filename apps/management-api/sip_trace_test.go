@@ -61,6 +61,8 @@ func TestSIPTracePostgresAuthorizationAndPagination(t *testing.T) {
 	defer pool.Exec(ctx, `DELETE FROM luminor.sip_trace_expired WHERE id=$1`, dead)
 	exec(`INSERT INTO luminor.sip_trace_message (trace_id,observed_us,leg,direction,method,cseq,transaction_key)
 		SELECT $1, n, 'ingress', 'in', 'INVITE', n, decode(repeat('00',32),'hex') FROM generate_series(1,101) AS n`, id)
+	exec(`UPDATE luminor.sip_trace_message SET diagnostic_transport='udp', diagnostic_sip_bytes=432
+		WHERE trace_id=$1 AND cseq=101`, id)
 	exec(`INSERT INTO luminor.commercial_session (node,boot,logical_call) VALUES ('fixture',$1,$2)`, boot, id)
 	defer pool.Exec(ctx, `DELETE FROM luminor.commercial_session WHERE node='fixture' AND boot=$1 AND logical_call=$2`, boot, id)
 	exec(`INSERT INTO luminor.cdr_milestone (node,boot,logical_call,leg,attempt,phase,observed_us,sip_response,producer_sequence)
@@ -113,9 +115,15 @@ func TestSIPTracePostgresAuthorizationAndPagination(t *testing.T) {
 		len(first.Milestones) != 1 || first.Milestones[0].Status == nil || *first.Milestones[0].Status != 503 {
 		t.Fatalf("unexpected first page (%v): %+v", err, first)
 	}
+	if strings.Contains(result.Body.String(), "\"diagnostic\"") {
+		t.Fatal("historical messages must omit diagnostic metadata")
+	}
 	result = check("/"+id+"?after="+first.Next, operator, http.StatusOK)
 	var last sipTraceDetail
 	if err := json.Unmarshal(result.Body.Bytes(), &last); err != nil || len(last.Messages) != 1 || last.Messages[0].CSeq != 101 || last.Next != "" {
 		t.Fatalf("unexpected second page (%v): %+v", err, last)
+	}
+	if got := last.Messages[0].Diagnostic; got == nil || *got != (sipTraceDiagnostic{Transport: "udp", SIPBytes: 432}) {
+		t.Fatalf("unexpected diagnostic metadata: %+v", got)
 	}
 }

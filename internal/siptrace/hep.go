@@ -27,9 +27,22 @@ type Event struct {
 	Initial                           bool
 	TransactionKey                    [32]byte
 	DialogKey                         *[32]byte
+	Diagnostic                        *DiagnosticMetadata
 }
 
+// DiagnosticMetadata is the only additional data an active diagnostic window may retain.
+type DiagnosticMetadata struct {
+	Transport string
+	SIPBytes  int32
+}
+
+type diagnosticWindow struct{ startUS, endUS int64 }
+
 func decodeHEP(packet []byte, listeners map[netip.AddrPort]bool) (Event, error) {
+	return decodeHEPWindow(packet, listeners, diagnosticWindow{})
+}
+
+func decodeHEPWindow(packet []byte, listeners map[netip.AddrPort]bool, window diagnosticWindow) (Event, error) {
 	var event Event
 	if len(packet) < 6 || len(packet) > maxDatagram || !bytes.Equal(packet[:4], []byte("HEP3")) || int(binary.BigEndian.Uint16(packet[4:6])) != len(packet) {
 		return event, errDatagram
@@ -134,10 +147,19 @@ func decodeHEP(packet []byte, listeners map[netip.AddrPort]bool) (Event, error) 
 		dialogKey = new([32]byte)
 		dialog.Sum(dialogKey[:0])
 	}
+	observedUS := int64(seconds)*1_000_000 + int64(micros)
+	var diagnostic *DiagnosticMetadata
+	if observedUS >= window.startUS && observedUS < window.endUS {
+		transport := "udp"
+		if chunks[2][0] == 6 {
+			transport = "tcp"
+		}
+		diagnostic = &DiagnosticMetadata{Transport: transport, SIPBytes: int32(len(chunks[15]))}
+	}
 	return Event{
 		ID: id, Node: node, Boot: boot, Direction: direction, Method: msg.method,
-		ObservedUS: int64(seconds)*1_000_000 + int64(micros), CSeq: msg.cseq, Status: msg.status,
+		ObservedUS: observedUS, CSeq: msg.cseq, Status: msg.status,
 		Initial: msg.initial, TransactionKey: transactionKey,
-		DialogKey: dialogKey,
+		DialogKey: dialogKey, Diagnostic: diagnostic,
 	}, nil
 }

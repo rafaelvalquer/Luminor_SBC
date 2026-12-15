@@ -6,6 +6,7 @@ type Message = {
   id: string; observed_us: number; leg: "ingress" | "egress" | "unknown";
   direction: "in" | "out" | "unknown"; attempt: number | null;
   method: string; cseq: number; status: number | null;
+  diagnostic?: { transport: "udp" | "tcp"; sip_bytes: number };
 };
 type Milestone = { attempt: number; phase: string; status: number | null; observed_us: number };
 type TracePage = { traces: Trace[]; next: string };
@@ -54,7 +55,10 @@ export function SIPTraceDetail({ access, id, refresh }: { access: Access; id: st
       <div className="table-scroll"><table aria-label="Sequência SIP">
         <thead><tr><th>Horário</th><th>Sentido</th><th>Método</th><th>CSeq</th><th>Resposta SIP</th></tr></thead>
         <tbody>{messages.map((message) => <tr key={message.id}>
-          <td>{when(message.observed_us)}</td><td>{eventPath(message)}</td><td>{message.method}</td>
+          <td>{when(message.observed_us)}</td><td>{eventPath(message)}</td>
+          <td>{message.method}{message.diagnostic && <div className="muted">
+            {message.diagnostic.transport.toUpperCase()} · {message.diagnostic.sip_bytes} bytes SIP
+          </div>}</td>
           <td>{message.cseq}</td><td>{message.status ?? "—"}</td>
         </tr>)}</tbody>
       </table></div>}

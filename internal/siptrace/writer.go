@@ -80,11 +80,23 @@ WHERE t.node = EXCLUDED.node AND t.boot = EXCLUDED.boot RETURNING t.id`, event.I
 	if event.DialogKey != nil {
 		dialog = event.DialogKey[:]
 	}
-	if _, err := tx.Exec(ctx, `
+	const standardInsert = `
 INSERT INTO luminor.sip_trace_message
     (trace_id, observed_us, leg, direction, attempt, method, cseq, status, transaction_key, dialog_key)
-VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`, id, event.ObservedUS, mark.leg, event.Direction,
-		mark.attempt, event.Method, event.CSeq, event.Status, event.TransactionKey[:], dialog); err != nil {
+VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`
+	const diagnosticInsert = `
+INSERT INTO luminor.sip_trace_message
+    (trace_id, observed_us, leg, direction, attempt, method, cseq, status, transaction_key, dialog_key,
+     diagnostic_transport, diagnostic_sip_bytes)
+VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`
+	stmt := standardInsert
+	args := []any{id, event.ObservedUS, mark.leg, event.Direction, mark.attempt, event.Method,
+		event.CSeq, event.Status, event.TransactionKey[:], dialog}
+	if event.Diagnostic != nil {
+		stmt = diagnosticInsert
+		args = append(args, event.Diagnostic.Transport, event.Diagnostic.SIPBytes)
+	}
+	if _, err := tx.Exec(ctx, stmt, args...); err != nil {
 		return "", err
 	}
 	if mark.leg == "unknown" {

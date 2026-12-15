@@ -555,3 +555,7 @@ O contrato de rascunhos aceita as duas escolhas RC.2 e conserva bytes e hashes h
 O console Alpha edita a escolha por perfil existente, preserva o conteúdo restante e mostra a engine solicitada na simulação. Chromium, API, Node Agent e PostgreSQL reais comprovaram a reabertura do rascunho e o bloqueio de publicação. A próxima etapa implementa saúde e admissão por engine e registra fallback e engine efetiva. [Prova no console](docs/installation/transcoding-rc2.md#escolha-no-console-alpha)
 
 O Node Agent passou a distinguir serviço ativo, biblioteca verificada na partida e resposta NG. A Lightsail validou parada, reinício e recusa por namespace distinto com o Agent sem privilégios. A admissão por recurso e a decisão sobre fallback são os próximos gates. [Diagnóstico das instâncias](docs/installation/transcoding-rc2.md#diagnóstico-de-partida-e-resposta-ng)
+
+### Continuidade dos perfis de observabilidade
+
+O coletor SIP Ladder aplica Essential, Standard e Diagnostic por nó. A compatibilidade das revisões mantidas pela Management API passa pela recompilação determinística no Node Agent. A próxima integração deve preservar os hashes do artefato quando a política estiver ausente, manter o CDR comercial e as tentativas base em Essential e tratar a autorização de captura por tronco na emissão do OpenSIPS. A comparação dos perfis ainda depende da profundidade de Routing Trace e dos eventos individuais de mídia. [Prova funcional e limites](docs/development/call-health-intelligence.md#verificação-do-coletor)

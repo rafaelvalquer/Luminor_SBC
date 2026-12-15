@@ -111,7 +111,7 @@ GRANT SELECT, INSERT, UPDATE (leg, attempt) ON luminor.sip_trace_message TO lumi
 GRANT USAGE ON SEQUENCE luminor.sip_trace_message_id_seq TO luminor_sip_trace_writer;
 GRANT SELECT ON luminor.sip_trace,luminor.sip_trace_expired,luminor.cdr_milestone TO luminor_alpha_api;
 GRANT SELECT (node,boot,logical_call) ON luminor.commercial_session TO luminor_alpha_api;
-GRANT SELECT (trace_id,id,observed_us,leg,direction,attempt,method,cseq,status) ON luminor.sip_trace_message TO luminor_alpha_api;
+GRANT SELECT (trace_id,id,observed_us,leg,direction,attempt,method,cseq,status,diagnostic_transport,diagnostic_sip_bytes) ON luminor.sip_trace_message TO luminor_alpha_api;
 SQL
 config=/etc/luminor/sbc
 printf 'LUMINOR_CDR_NODE=clean-node\n' >"$config/cdr-spool.env"

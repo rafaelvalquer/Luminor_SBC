@@ -28,14 +28,20 @@ type sipTraceSummary struct {
 }
 
 type sipTraceMessage struct {
-	ID         int64  `json:"id,string"`
-	ObservedUS int64  `json:"observed_us"`
-	Leg        string `json:"leg"`
-	Direction  string `json:"direction"`
-	Attempt    *int32 `json:"attempt"`
-	Method     string `json:"method"`
-	CSeq       int64  `json:"cseq"`
-	Status     *int16 `json:"status"`
+	ID         int64               `json:"id,string"`
+	ObservedUS int64               `json:"observed_us"`
+	Leg        string              `json:"leg"`
+	Direction  string              `json:"direction"`
+	Attempt    *int32              `json:"attempt"`
+	Method     string              `json:"method"`
+	CSeq       int64               `json:"cseq"`
+	Status     *int16              `json:"status"`
+	Diagnostic *sipTraceDiagnostic `json:"diagnostic,omitempty"`
+}
+
+type sipTraceDiagnostic struct {
+	Transport string `json:"transport"`
+	SIPBytes  int32  `json:"sip_bytes"`
 }
 
 type sipTraceMilestone struct {
@@ -179,7 +185,7 @@ func getSIPTrace(ctx context.Context, pool *pgxpool.Pool, id string, stamp, mess
 	if err != nil {
 		return result, err
 	}
-	rows, err := tx.Query(ctx, `SELECT id,observed_us,leg,direction,attempt,method,cseq,status
+	rows, err := tx.Query(ctx, `SELECT id,observed_us,leg,direction,attempt,method,cseq,status,diagnostic_transport,diagnostic_sip_bytes
 		FROM luminor.sip_trace_message WHERE trace_id=$1 AND (observed_us,id) > ($2,$3)
 		ORDER BY observed_us,id LIMIT $4`, id, stamp, messageID, sipTracePageSize+1)
 	if err != nil {
@@ -187,7 +193,12 @@ func getSIPTrace(ctx context.Context, pool *pgxpool.Pool, id string, stamp, mess
 	}
 	result.Messages, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (sipTraceMessage, error) {
 		var m sipTraceMessage
-		err := row.Scan(&m.ID, &m.ObservedUS, &m.Leg, &m.Direction, &m.Attempt, &m.Method, &m.CSeq, &m.Status)
+		var transport *string
+		var sipBytes *int32
+		err := row.Scan(&m.ID, &m.ObservedUS, &m.Leg, &m.Direction, &m.Attempt, &m.Method, &m.CSeq, &m.Status, &transport, &sipBytes)
+		if transport != nil && sipBytes != nil {
+			m.Diagnostic = &sipTraceDiagnostic{Transport: *transport, SIPBytes: *sipBytes}
+		}
 		return m, err
 	})
 	if err != nil {

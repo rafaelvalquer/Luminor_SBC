@@ -196,6 +196,7 @@ func TestPostgresClassificationRetentionAndBounds(t *testing.T) {
 	appendEvent(entry, Stored)
 	egress := makeEvent(strings.Replace(initial, "z9hG4bKprivate", "z9hG4bKegress-1", 1), fixtureID, true)
 	appendEvent(egress, Stored)
+	egress.Diagnostic = &DiagnosticMetadata{Transport: "udp", SIPBytes: int32(len(initial))}
 	appendEvent(egress, Stored)
 	second := makeEvent(strings.Replace(initial, "z9hG4bKprivate", "z9hG4bKegress-2", 1), fixtureID, true)
 	appendEvent(second, Stored)
@@ -216,6 +217,14 @@ array_agg(m.leg || CASE WHEN m.attempt IS NOT NULL THEN m.attempt::text ELSE '' 
 FROM luminor.sip_trace t JOIN luminor.sip_trace_message m ON m.trace_id=t.id WHERE t.id=$1 GROUP BY t.id`, entry.ID).Scan(&labels, &partial)
 	if err != nil || strings.Join(labels, ",") != "ingress,egress1,egress1,egress2,egress2,unknown" || !partial {
 		t.Fatalf("incorrect routing projection %v partial=%v err=%v", labels, partial, err)
+	}
+	var ordinary, enriched int
+	err = pool.QueryRow(ctx, `SELECT
+    count(*) FILTER (WHERE diagnostic_transport IS NULL AND diagnostic_sip_bytes IS NULL),
+    count(*) FILTER (WHERE diagnostic_transport = 'udp' AND diagnostic_sip_bytes = $2)
+FROM luminor.sip_trace_message WHERE trace_id=$1`, entry.ID, len(initial)).Scan(&ordinary, &enriched)
+	if err != nil || ordinary != 5 || enriched != 1 {
+		t.Fatalf("unexpected diagnostic persistence: standard=%d enriched=%d err=%v", ordinary, enriched, err)
 	}
 	_, err = pool.Exec(ctx, `INSERT INTO luminor.sip_trace_message (trace_id, observed_us, leg, direction, method, cseq, transaction_key)
 SELECT $1,$2,'ingress','in','INVITE',0,$3 FROM generate_series(1, $4::int)`, entry.ID, entry.ObservedUS,

@@ -115,7 +115,8 @@ test("SIP Ladder mostra a sequência por perna e sinaliza retenção expirada", 
     if (expired) return route.fulfill({ status: 410 });
     return route.fulfill({ json: { trace, next: "", milestones: [], messages: [
       { id: "1", observed_us: trace.first_us, leg: "ingress", direction: "in", attempt: null, method: "INVITE", cseq: 1, status: null },
-      { id: "2", observed_us: trace.first_us + 1000, leg: "egress", direction: "in", attempt: 1, method: "INVITE", cseq: 1, status: 503 },
+      { id: "2", observed_us: trace.first_us + 1000, leg: "egress", direction: "in", attempt: 1, method: "INVITE", cseq: 1, status: 503,
+        diagnostic: { transport: "udp", sip_bytes: 432 } },
       { id: "3", observed_us: trace.first_us + 2000, leg: "egress", direction: "in", attempt: 2, method: "INVITE", cseq: 1, status: 200 },
     ] } });
   } });
@@ -126,6 +127,8 @@ test("SIP Ladder mostra a sequência por perna e sinaliza retenção expirada", 
   await expect(page.getByRole("row", { name: /Chamador → SBC.*INVITE/ })).toBeVisible();
   await expect(page.getByRole("row", { name: /Destino 1 → SBC.*503/ })).toBeVisible();
   await expect(page.getByRole("row", { name: /Destino 2 → SBC.*200/ })).toBeVisible();
+  await expect(page.getByRole("row", { name: /Destino 1 → SBC.*503/ })).toContainText("UDP · 432 bytes SIP");
+  await expect(page.getByText("bytes SIP", { exact: false })).toHaveCount(1);
   await expect(page.getByText("Captura parcial.", { exact: false })).toBeVisible();
   expired = true;
   await page.getByRole("button", { name: "Atualizar" }).click();

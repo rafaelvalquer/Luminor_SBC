@@ -29,6 +29,8 @@ func run() int {
 	dsn := flag.String("db-url-file", "", "file with PostgreSQL DSN, defaults to systemd sip-trace-postgres-dsn")
 	retention := flag.Duration("retention", 24*time.Hour, "metadata retention period")
 	queue := flag.Int("queue", 1024, "maximum queued metadata events")
+	level := flag.String("observability-level", os.Getenv("LUMINOR_SIP_TRACE_LEVEL"), "SIP trace level: essential, standard or diagnostic (default standard)")
+	until := flag.String("diagnostic-until", os.Getenv("LUMINOR_SIP_TRACE_DIAGNOSTIC_UNTIL"), "diagnostic expiry in UTC RFC3339, at most 24 hours ahead")
 	flag.Parse()
 	if flag.NArg() != 0 || *node == "" || *listeners == "" {
 		flag.Usage()
@@ -39,7 +41,18 @@ func run() int {
 		slog.Error("invalid SIP trace HEP listener")
 		return 2
 	}
-	config := siptrace.Config{Listen: parsed, Node: *node, Retention: *retention, Queue: *queue, Report: report}
+	config := siptrace.Config{
+		Listen: parsed, Node: *node, Retention: *retention, Queue: *queue, Report: report,
+		ObservabilityLevel: *level,
+	}
+	if *until != "" {
+		deadline, err := time.Parse(time.RFC3339, *until)
+		if err != nil || !strings.HasSuffix(*until, "Z") {
+			slog.Error("invalid SIP trace diagnostic expiry, expected UTC RFC3339")
+			return 2
+		}
+		config.DiagnosticUntil = deadline
+	}
 	for _, listener := range strings.Split(*listeners, ",") {
 		item, err := netip.ParseAddrPort(strings.TrimSpace(listener))
 		if err != nil {
@@ -100,5 +113,5 @@ func postgresConfig(path string) *pgxpool.Config {
 func report(s siptrace.Stats) {
 	slog.Info("SIP trace collector counters", "stored", s.Stored, "invalid", s.Invalid, "queue_full", s.QueueFull,
 		"trace_limit", s.TraceLimit, "identity_rejected", s.IdentityRejected, "persist_errors", s.PersistErrors,
-		"prune_errors", s.PruneErrors, "pruned", s.Pruned)
+		"prune_errors", s.PruneErrors, "pruned", s.Pruned, "profile_skipped", s.ProfileSkipped)
 }

@@ -10,30 +10,76 @@ import (
 )
 
 type Config struct {
-	Listen       netip.AddrPort
-	SIPListeners []netip.AddrPort
-	Node         string
-	Queue        int
-	Retention    time.Duration
-	Report       func(Stats)
+	Listen             netip.AddrPort
+	SIPListeners       []netip.AddrPort
+	Node               string
+	Queue              int
+	Retention          time.Duration
+	ObservabilityLevel string
+	DiagnosticUntil    time.Time
+	Report             func(Stats)
 }
 
 const opensipsHEPPort = 9061
 
+type receivePolicy struct {
+	essential bool
+	start     time.Time
+	expires   time.Time
+	deadline  time.Time
+}
+
+func newReceivePolicy(config Config, now time.Time) (receivePolicy, error) {
+	var policy receivePolicy
+	switch config.ObservabilityLevel {
+	case "", "standard", "essential":
+		if !config.DiagnosticUntil.IsZero() {
+			return policy, errors.New("SIP trace diagnostic expiry requires diagnostic level")
+		}
+		policy.essential = config.ObservabilityLevel == "essential"
+	case "diagnostic":
+		if config.DiagnosticUntil.IsZero() || config.DiagnosticUntil.Sub(now) > 24*time.Hour {
+			return policy, errors.New("SIP trace diagnostic expiry is required and cannot exceed 24 hours")
+		}
+		if config.DiagnosticUntil.After(now) {
+			policy.start = now
+			policy.expires = config.DiagnosticUntil
+			// Keep the monotonic deadline alongside the configured wall-clock expiry.
+			policy.deadline = now.Add(config.DiagnosticUntil.Sub(now))
+		}
+	default:
+		return policy, errors.New("invalid SIP trace observability level")
+	}
+	return policy, nil
+}
+
+func (p *receivePolicy) diagnosticAt(received time.Time) diagnosticWindow {
+	if p.deadline.IsZero() {
+		return diagnosticWindow{}
+	}
+	if !received.Before(p.deadline) || !received.Before(p.expires) {
+		p.deadline = time.Time{}
+		return diagnosticWindow{}
+	}
+	return diagnosticWindow{startUS: p.start.UnixMicro(), endUS: p.expires.UnixMicro()}
+}
+
 // Stats contains counters only. No labels are derived from packets or call IDs.
 type Stats struct {
 	Stored, Invalid, QueueFull, TraceLimit, IdentityRejected, PersistErrors, PruneErrors, Pruned uint64
+	ProfileSkipped                                                                               uint64
 }
 
 type counters struct {
 	stored, invalid, queueFull, traceLimit, identityRejected, persistErrors, pruneErrors, pruned atomic.Uint64
+	profileSkipped                                                                               atomic.Uint64
 }
 
 func (c *counters) snapshot() Stats {
 	return Stats{
 		Stored: c.stored.Load(), Invalid: c.invalid.Load(), QueueFull: c.queueFull.Load(),
 		TraceLimit: c.traceLimit.Load(), IdentityRejected: c.identityRejected.Load(), PersistErrors: c.persistErrors.Load(),
-		PruneErrors: c.pruneErrors.Load(), Pruned: c.pruned.Load(),
+		PruneErrors: c.pruneErrors.Load(), Pruned: c.pruned.Load(), ProfileSkipped: c.profileSkipped.Load(),
 	}
 }
 
@@ -41,6 +87,10 @@ func Run(ctx context.Context, config Config, store Store) error {
 	listeners, err := validateConfig(config)
 	if err != nil || store == nil {
 		return errors.New("invalid SIP trace collector configuration")
+	}
+	policy, err := newReceivePolicy(config, time.Now())
+	if err != nil {
+		return err
 	}
 	network := "udp4"
 	if config.Listen.Addr().Is6() {
@@ -51,7 +101,7 @@ func Run(ctx context.Context, config Config, store Store) error {
 		return errors.New("could not open SIP trace loopback listener")
 	}
 	defer conn.Close()
-	return collect(ctx, config, listeners, conn, opensipsHEPPort, store)
+	return collect(ctx, config, listeners, conn, opensipsHEPPort, store, policy)
 }
 
 func validateConfig(config Config) (map[netip.AddrPort]bool, error) {
@@ -72,7 +122,7 @@ func validateConfig(config Config) (map[netip.AddrPort]bool, error) {
 	return listeners, nil
 }
 
-func collect(ctx context.Context, config Config, listeners map[netip.AddrPort]bool, conn *net.UDPConn, sourcePort uint16, store Store) error {
+func collect(ctx context.Context, config Config, listeners map[netip.AddrPort]bool, conn *net.UDPConn, sourcePort uint16, store Store, policy receivePolicy) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	stop := context.AfterFunc(ctx, func() { _ = conn.Close() })
@@ -100,13 +150,18 @@ func collect(ctx context.Context, config Config, listeners map[netip.AddrPort]bo
 			stats.invalid.Add(1)
 			continue
 		}
-		event, decodeErr := decodeHEP(buffer[:length], listeners)
+		if policy.essential {
+			clear(buffer[:length])
+			stats.profileSkipped.Add(1)
+			continue
+		}
+		now := time.Now()
+		event, decodeErr := decodeHEPWindow(buffer[:length], listeners, policy.diagnosticAt(now))
 		clear(buffer[:length])
 		if decodeErr != nil {
 			stats.invalid.Add(1)
 			continue
 		}
-		now := time.Now()
 		if event.Node != config.Node || event.ObservedUS < now.Add(-config.Retention).UnixMicro() || event.ObservedUS > now.Add(time.Minute).UnixMicro() {
 			stats.identityRejected.Add(1)
 			continue

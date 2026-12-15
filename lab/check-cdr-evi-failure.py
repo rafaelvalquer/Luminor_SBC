@@ -61,8 +61,7 @@ with ExitStack() as stack:
         caller.send_request("ACK", cseq=seq, branch=branch)
         print(json.dumps({"primary": status, "final": status}))
     else:
-        leg.__init__.__globals__["ENDPOINTS"] = (caller.address, "192.168.56.31")
-        alternate = leg(stack, 1)
+        alternate = leg(stack, 1, (caller.address, "192.168.56.31"))
         timeout = scenario in ("timeout-failover", "timeout-exhausted")
         if not timeout:
             primary.send_reply(first, "503 Service Unavailable")

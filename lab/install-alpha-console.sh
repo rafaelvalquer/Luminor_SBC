@@ -152,7 +152,7 @@ GRANT SELECT, INSERT ON luminor.configuration_revisions, luminor.configuration_v
 GRANT SELECT ON luminor.sip_trace, luminor.sip_trace_expired, luminor.cdr_milestone,
     luminor.call_routing_attempt, luminor.routing_admission TO luminor_alpha_api;
 GRANT SELECT (node,boot,logical_call) ON luminor.commercial_session TO luminor_alpha_api;
-GRANT SELECT (trace_id,id,observed_us,leg,direction,attempt,method,cseq,status)
+GRANT SELECT (trace_id,id,observed_us,leg,direction,attempt,method,cseq,status,diagnostic_transport,diagnostic_sip_bytes)
     ON luminor.sip_trace_message TO luminor_alpha_api;
 SQL
 

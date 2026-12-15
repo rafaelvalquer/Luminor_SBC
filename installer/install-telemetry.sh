@@ -37,7 +37,7 @@ GRANT SELECT ON luminor.sip_trace,luminor.sip_trace_expired,luminor.cdr_mileston
 GRANT SELECT ON luminor.call_routing_attempt TO luminor_alpha_api;
 GRANT SELECT ON luminor.routing_admission TO luminor_alpha_api;
 GRANT SELECT (node,boot,logical_call) ON luminor.commercial_session TO luminor_alpha_api;
-GRANT SELECT (trace_id,id,observed_us,leg,direction,attempt,method,cseq,status) ON luminor.sip_trace_message TO luminor_alpha_api;
+GRANT SELECT (trace_id,id,observed_us,leg,direction,attempt,method,cseq,status,diagnostic_transport,diagnostic_sip_bytes) ON luminor.sip_trace_message TO luminor_alpha_api;
 SQL
 
 printf 'LUMINOR_CDR_NODE=%s\n' "$node" >"$config/cdr-spool.env"

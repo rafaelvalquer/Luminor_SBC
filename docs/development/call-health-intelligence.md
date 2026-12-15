@@ -937,3 +937,28 @@ Na Hostinger, a mesma série ABBA com o candidato SIPp 3.7.7 aprovou os quatro b
 | 4 | Individual | 45 | 2,695 ms | 2,757 ms | 4.495 |
 
 O SHA-256 de `benchmark-summary.json` é `70beb39cc7eabd5099b42be3d816cdd8d7e5e8741f67b55795811348c769a740`. O relatório e as quatro capturas estão em `.worktrees/routing-qg7/native-hostinger/abba-48cps-sipp377/`. O candidato fica aprovado para esta matriz na Hostinger. A escolha do gerador de referência aguarda a investigação da lacuna no Docker e as regressões nos ambientes suportados. QG7 permanece parcial até a prova nativa com gerador em outro host e os perfis de observabilidade completos.
+
+## Perfis de observabilidade no SIP Ladder
+
+O coletor implementa o primeiro ponto de aplicação dos perfis. Essential descarta os datagramas antes da decodificação. Standard mantém os metadados já disponíveis. Diagnostic acrescenta apenas transporte e tamanho da mensagem em uma janela UTC limitada por nó. O operador fornece a janela pela configuração local do serviço. A expiração restaura Standard na mesma execução. A autorização por tronco para emissão HEP segue a revisão existente do OpenSIPS.
+
+A próxima integração precisa definir um contrato opcional no compilador e no Node Agent que preserve o artefato de revisões históricas byte a byte. As fontes CDR comercial, Routing Trace e eventos individuais de mídia têm controles próprios. A comparação QG7 dos perfis completos exige ativá-los na mesma bancada, com gerador independente e armazenamento de referência. [Operação e atualização](../installation/sip-ladder.md#perfis-do-coletor)
+
+### Verificação do coletor
+
+Em 15/12/2026, os binários Linux amd64 do candidato sobre `f4639a0` rodaram com OpenSIPS 3.6.10, RTPengine 12.5.1.31-1, spool CDR e PostgreSQL 17. Os contêineres usaram `--network none` e CPUs separadas do soak. O verificador comparou as mensagens SIP e os eventos HEP reais e consultou a lista NG após cada chamada.
+
+| Fase | Cenário SIP | Marcos CDR | Mensagens Ladder | Com diagnóstico |
+| --- | --- | ---: | ---: | ---: |
+| Essential | Failover 503 → 200 | 7 | 0 | 0 |
+| Standard padrão | Failover 503 → 200 | 7 | 13 | 0 |
+| Diagnostic ativo | Failover 503 → 200 | 7 | 13 | 13 |
+| Diagnostic expirado no mesmo processo | Re-INVITE retransmitido e rejeitado | 5 | 17 | 0 |
+
+O Essential informou 13 descartes de perfil, sem erro. O diagnóstico ativo registrou UDP com tamanho positivo dentro do limite. A cobertura HEP da porta local conferiu com o fio após contabilizar o `100 Trying` automático. Os quatro cenários terminaram sem sessões NG. O primeiro ensaio com um módulo RTP relay antigo recusou `rtp_relay_engage` na rota B2B. A repetição usou os cinco módulos já conferidos na bancada P7. O verificador de failover também passou a fornecer explicitamente o endereço alternativo após a fixture mudar para argumentos com valor padrão.
+
+QG1 e QG9 foram revisados com escopo no coletor e nas interfaces novas. QG2, QG3 e QG8 tiveram as quatro chamadas e os controles Go, PostgreSQL e Chrome. QG4 e QG5 foram verificados no código Go e com detector de corridas, incluindo o limite da fila e o teste do writer. Para QG6, Goose 3.30.2 confirmou `14 → 15 → 14 → 15` com registros históricos e papéis preexistentes. API e leitor puderam consultar os dois campos, mantiveram a negativa de acesso a `transaction_key` e o writer restrito gravou TCP com 32.768 bytes. O banco rejeitou par incompleto, transporte inválido e tamanho acima do limite. O teste HTTP real do PostgreSQL cobriu 401, 403, omissão no histórico, paginação e campos do diagnóstico. `go vet ./...`, `go test -race -count=1 ./...` e 32 cenários Playwright passaram. O cenário de navegador com API viva da suíte Playwright continua opt-in e ficou fora desta execução.
+
+Para QG10, a revisão independente verificou expiração e privilégios. O pacote Debian incluiu a unidade systemd e as migrações 00009, 00012 e 00015. A instalação com histórico grande requer janela de atualização para limitar o efeito do lock do `CHECK`. O uso de Diagnostic depende de relógio UTC confiável ao iniciar o serviço. O Alpha da Lightsail permaneceu na versão anterior. QG7 segue parcial e o pacote de laboratório não constitui homologação da release.
+
+Os arquivos de laboratório `run.sh`, `check.sql`, `wire-candidate.log` e `database.tsv` ficaram em `%TEMP%/luminor-p7-ladder-d8e481fd/`. SHA-256 do resumo SQL: `ae3d3d15b8fc5fefbca7cb3d985892e0c4fc4bdf98904c6962a3eb8b0d4125de`. SHA-256 do log: `abefa7dc97320f6e6b2534db7a2041b803a8339db12a159a18edbf0c0918dcb2`. SHA-256 do pacote: `7e409edec7f121ffcfbba4a7b55b247da59bcaeef5b3098f39efb6f8510ee2b`.
