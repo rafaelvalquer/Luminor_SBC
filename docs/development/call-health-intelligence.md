@@ -292,3 +292,23 @@ O lote `~/luminor-lab/packages/p7-routing-admission-4f41bda/admission-matrix-v1`
 | `verified/admission/admissions.json` | `f591bcc3acca036ba98cdf9942c2781e5eafc174d56ca160b529b4063a04f755` |
 
 Passaram `go vet ./...`, `go test -race ./...`, 15 testes dos compiladores e a inclusão do template no pacote Debian. A revisão independente confirmou a saída idêntica no perfil de referência com a opção desligada. QG1, QG2, QG3, QG5, QG6, QG8, QG9 e QG10 têm evidência para os cenários de admissão exercitados. QG4 fica fora da alteração, que reutiliza os módulos sem patch C novo. QG7 e rollback funcional do journal misto continuam pendentes.
+
+#### Custo do Routing Trace no caminho SIP
+
+O roteiro `lab/benchmark-routing-admission.py` compara CDR ativo com CDR mais os registros `r1` (tentativa) e `a1` (recusa). Cada bloco faz uma chamada PCMA com verificação de áudio bidirecional após uma recusa de quota no aquecimento. A amostra mede, para cada chamada estabelecida, o tempo do cliente até o ACK nas duas pernas e a inspeção NG. A recusa mede duas trocas INVITE/503, incluindo retransmissão, e o envio do ACK. A latência no fio exige medição própria. O roteiro verifica cinco datagramas e cinco linhas comerciais por chamada, dois registros de trace por par de chamada e recusa no modo ligado, ausência de egresso adicional e zero sessões NG ao final.
+
+As rodadas `comparison-v2` e `comparison-v3` usaram a mesma imagem local `luminor-sbc-lab:candidate-20261129` (`691f8c48405a`), OpenSIPS 3.6.10, módulos CAC lab23, RTPengine 12.5.1.31-1 em userspace, cota de duas CPUs com 32 CPUs na máscara de afinidade e journal em overlayfs. Cada rodada repetiu a ordem ABBA duas vezes, com 500 chamadas aceitas e 500 recusas por bloco. A primeira tentativa grande com 32 MiB de SHM esgotou memória no baseline durante a criação de uma transação TM. As duas rodadas válidas tiveram 128 MiB de SHM nos dois modos. A CPU soma ticks a 100 Hz do processo de sinalização e seus filhos, durante o bloco.
+
+| Rodada | p50 estabelecimento em ms | p95 estabelecimento em ms | p95 recusa em ms | CPU da sinalização em s | Trace adicional |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `comparison-v2`, desligado → ligado | 1,448 → 1,512 | 2,004 → 2,976 | 0,421 → 0,538 | 2,87 → 3,29 | 775.561 bytes |
+| `comparison-v3`, desligado → ligado | 1,564 → 1,541 | 2,246 → 2,151 | 0,455 → 0,433 | 3,14 → 3,15 | 775.494 bytes |
+
+O p95 e o delta de CPU variaram entre rodadas. Cada par de chamada estabelecida e recusa acrescentou cerca de 388 bytes ao journal. Os resultados dão evidência parcial ao QG7. A homologação requer separar o custo de cada tipo de registro e repetir com carga concorrente, armazenamento persistente, spool e PostgreSQL ativos e gerador independente. A Lightsail ficou fora da medição de desempenho.
+
+Para repetir, monte o repositório somente para leitura em um contêiner `--network none --cap-add NET_ADMIN --cpus 2` e sobreponha os cinco módulos lab23 à pasta normal de módulos OpenSIPS. Rode `python3 -B lab/benchmark-routing-admission.py <módulos> <diretório-novo> --calls 500` com o diretório de execução no overlayfs. Copie as evidências para o host depois de concluir a medição. Os JSONs da bancada local estão em `.worktrees/routing-qg7/`, com amostras por bloco, hashes dos executáveis e módulos e parâmetros do ambiente.
+
+| Relatório | SHA-256 |
+| --- | --- |
+| `comparison-v2/result.json` | `990c140e2863d15e8db56650df9efe153ea22c56e702d47eeff1524de8bbb6b4` |
+| `comparison-v3/result.json` | `60a9281a2ad380a17b72c808af3fbd3fdd73a8ce2dbab58218583e4625a8e179` |

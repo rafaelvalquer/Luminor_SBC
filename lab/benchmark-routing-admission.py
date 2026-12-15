@@ -1,0 +1,206 @@
+"""Compare the SIP path with and without Routing Trace in an offline container."""
+
+import argparse
+from contextlib import ExitStack, contextmanager
+import hashlib
+import json
+import math
+import os
+from pathlib import Path
+import platform
+import runpy
+import select
+import socket
+import statistics
+import subprocess
+import time
+
+LAB = Path(__file__).resolve().parent
+REPO = LAB.parent
+OPENSIPS = "/usr/sbin/opensips"
+RTPENGINE = "/usr/bin/rtpengine"
+SIGNALING_SHM_MIB = 128
+TRACE = ("baseline", "trace", "trace", "baseline") * 2
+
+
+@contextmanager
+def service(command, log):
+    with log.open("wb") as stream:
+        process = subprocess.Popen(command, stdout=stream, stderr=subprocess.STDOUT)
+        try:
+            yield process
+        finally:
+            if process.poll() is None:
+                process.terminate()
+                try:
+                    process.wait(timeout=8)
+                except subprocess.TimeoutExpired:
+                    process.kill()
+                    process.wait(timeout=3)
+                    raise
+
+
+def cpu_ticks(parent):
+    tasks = Path(f"/proc/{parent}/task/{parent}/children").read_text().split()
+    total = 0
+    for pid in [str(parent), *tasks]:
+        fields = Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()
+        total += int(fields[11]) + int(fields[12])
+    return total
+
+
+def render(directory, modules, mode):
+    engine = REPO / "engines/opensips"
+    profile = json.loads((engine / "templates/p1-trunks.example.json").read_text())
+    profile["trunks"][0]["max_sessions"] = 2
+    profile["routes"][0] = {"inbound": "pbx", "number": "7000", "route_group": "operators"}
+    profile["route_groups"] = {"operators": {
+        "strategy": "least_cost", "currency": "BRL", "max_sessions": 1,
+        "members": [{"trunk": f"operator_{member}", "priority": index, "cost_micros_per_minute": index}
+                    for index, member in enumerate(("a", "b"), start=1)],
+        "failover": {"retries": 1, "responses": [503]},
+    }}
+    source = directory / "trunks.json"
+    config = directory / "opensips.cfg"
+    cdr = directory / "commercial.journal"
+    trace = directory / "routing.journal"
+    source.write_text(json.dumps(profile))
+    flags = ["--routing-trace", "--routing-trace-journal", str(trace), "--routing-trace-admission"] if mode == "trace" else []
+    subprocess.run(["python3", "-B", str(engine / "compile-trunks.py"), str(source), "--out", str(config),
+                    "--cdr-socket", str(directory / "cdr.sock"), "--cdr-node", "fixture-node",
+                    "--cdr-generation", "b" * 32, "--cdr-journal", str(cdr), *flags], check=True)
+    config.write_text(f'mpath="{modules}/"\n' + config.read_text())
+    return config, cdr, trace
+
+
+def drain_datagrams(receiver):
+    received = 0
+    while True:
+        try:
+            receiver.recv(4096)
+        except BlockingIOError:
+            return received
+        received += 1
+
+
+def measure_block(sip, refusal, directory, modules, mode, count):
+    config, cdr, trace = render(directory, modules, mode)
+    with (directory / "parser.log").open("wb") as parser:
+        subprocess.run([OPENSIPS, "-C", "-f", str(config)], stdout=parser, stderr=subprocess.STDOUT, check=True)
+    with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as receiver, ExitStack() as services:
+        receiver.bind(str(directory / "cdr.sock"))
+        receiver.setblocking(False)
+        opensips = services.enter_context(service(
+            [OPENSIPS, "-F", "-m", str(SIGNALING_SHM_MIB), "-f", str(config)], directory / "opensips.log"
+        ))
+        deadline = time.monotonic() + 5
+        while time.monotonic() < deadline:
+            sockets = subprocess.check_output(["ss", "-Hlun", "sport", "=", ":5060"], text=True)
+            if "192.168.56.20:5060" in sockets:
+                break
+            if opensips.poll() is not None:
+                raise RuntimeError("OpenSIPS exited before the benchmark")
+            time.sleep(.05)
+        else:
+            raise TimeoutError("OpenSIPS socket did not become ready")
+        with ExitStack() as stack:
+            check = sip["Call"](stack)
+            check.setup()
+            refusal(sip, check.legs[0], "Route Group Session Capacity Unavailable")
+            check.sample("warmup")
+            assert check.received["warmup"] == [sip["WIDTH"]] * 2
+            check.finish()
+        drain_datagrams(receiver)
+        initial_cdr = cdr.stat().st_size
+        initial_trace = trace.stat().st_size if trace.exists() else 0
+        initial_cpu = cpu_ticks(opensips.pid)
+        start = time.perf_counter_ns()
+        datagrams = 0
+        setup_samples, refusal_samples = [], []
+        for _ in range(count):
+            with ExitStack() as stack:
+                call = sip["Call"](stack)
+                timer = time.perf_counter_ns()
+                call.setup()
+                setup_samples.append((time.perf_counter_ns() - timer) / 1000)
+                timer = time.perf_counter_ns()
+                refusal(sip, call.legs[0], "Route Group Session Capacity Unavailable")
+                refusal_samples.append((time.perf_counter_ns() - timer) / 1000)
+                assert not select.select([call.legs[1].sip], [], [], 0)[0], "refused INVITE reached egress"
+                call.finish()
+            datagrams += drain_datagrams(receiver)
+        elapsed = time.perf_counter_ns() - start
+        used_cpu = cpu_ticks(opensips.pid) - initial_cpu
+        assert not sip["request"]("list")["calls"]
+        deadline = time.monotonic() + .5
+        while datagrams < count * 5 and select.select([receiver], [], [], max(0, deadline - time.monotonic()))[0]:
+            datagrams += drain_datagrams(receiver)
+        assert datagrams == count * 5, datagrams
+        commerce = cdr.read_bytes()[initial_cdr:]
+        assert len(commerce.splitlines()) == count * 5
+        traced = trace.read_bytes()[initial_trace:] if trace.exists() else b""
+        rows = traced.splitlines()
+        expected = count if mode == "trace" else 0
+        assert len(rows) == 2 * expected
+        assert sum(row.startswith(b"a1|") for row in rows) == expected
+        assert sum(row.startswith(b"r1|") for row in rows) == expected
+    return {"mode": mode, "setup_us": setup_samples, "refusal_us": refusal_samples,
+            "signaling_cpu_ticks": used_cpu, "duration_ms": elapsed / 1_000_000,
+            "cdr_datagrams_observed": datagrams, "cdr_bytes": len(commerce), "trace_bytes": len(traced)}
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("modules", type=Path)
+    parser.add_argument("output", type=Path)
+    parser.add_argument("--calls", type=int, default=40)
+    args = parser.parse_args()
+    if not 10 <= args.calls <= 1000:
+        parser.error("--calls must be between 10 and 1000 per block")
+    assert len(subprocess.check_output(["ip", "-o", "link", "show"], text=True).splitlines()) == 1
+    for family in ("-4", "-6"):
+        assert not subprocess.check_output(["ip", family, "route", "show", "default"], text=True)
+    subprocess.run(["ip", "link", "set", "lo", "up"], check=True)
+    for endpoint in (10, 20, 30, 31):
+        subprocess.run(["ip", "addr", "add", f"192.168.56.{endpoint}/32", "dev", "lo"], check=True)
+    args.output.mkdir()
+    sip = runpy.run_path(str(LAB / "check-p2-deferred-reinvite-sip.py"))
+    refusal = runpy.run_path(str(LAB / "check-routing-admission-sip.py"))["expect_refusal"]
+    blocks = []
+    with service([RTPENGINE, "--config-file=none", "--foreground", "--log-stderr", "--table=-1",
+                  "--interface=192.168.56.20", "--listen-ng=127.0.0.1:2223", "--port-min=20000",
+                  "--port-max=20199", "--delete-delay=0"], args.output / "rtpengine.log"):
+        subprocess.run(["python3", "-B", str(LAB / "rtpengine_ng.py"), "--wait", "5", "ping"],
+                       stdout=subprocess.DEVNULL, check=True)
+        for index, mode in enumerate(TRACE, start=1):
+            directory = args.output / f"{index:02d}-{mode}"
+            directory.mkdir()
+            blocks.append(measure_block(sip, refusal, directory, args.modules.resolve(), mode, args.calls))
+            print(f"PASS: {mode} block {index}, {args.calls} calls and refusals", flush=True)
+    summary = {}
+    for mode in ("baseline", "trace"):
+        selected = [block for block in blocks if block["mode"] == mode]
+        samples = {key: sorted(value for block in selected for value in block[key]) for key in ("setup_us", "refusal_us")}
+        summary[mode] = {key: {"p50": statistics.median(values), "p95": values[math.ceil(.95 * len(values)) - 1]}
+                         for key, values in samples.items()}
+        for key in ("signaling_cpu_ticks", "trace_bytes"):
+            summary[mode][key] = sum(block[key] for block in selected)
+    binaries = [Path(OPENSIPS), Path(RTPENGINE)]
+    binaries.extend(args.modules / f"{name}.so" for name in ("tm", "b2b_logic", "b2b_entities", "rtp_relay", "rtpengine"))
+    manifest = {}
+    for path in binaries:
+        with path.open("rb") as artifact:
+            manifest[str(path)] = hashlib.file_digest(artifact, "sha256").hexdigest()
+    cpu_quota = Path("/sys/fs/cgroup/cpu.max")
+    filesystem = subprocess.check_output(["stat", "-f", "-c", "%T", str(args.output)], text=True).strip()
+    report = {"linux": platform.release(), "sha256": manifest, "ticks_per_second": os.sysconf("SC_CLK_TCK"),
+              "signaling_shm_mib": SIGNALING_SHM_MIB,
+              "cpu_affinity_count": len(os.sched_getaffinity(0)), "journal_filesystem": filesystem,
+              "cpu_quota": cpu_quota.read_text().strip() if cpu_quota.exists() else None,
+              "calls_per_block": args.calls, "summary": summary, "blocks": blocks}
+    (args.output / "result.json").write_text(json.dumps(report, indent=2) + "\n")
+    print(json.dumps(summary, sort_keys=True))
+
+
+if __name__ == "__main__":
+    main()
