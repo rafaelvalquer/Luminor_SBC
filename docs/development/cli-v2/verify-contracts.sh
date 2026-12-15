@@ -587,6 +587,33 @@ if mode == "--executor" and Path("/etc/luminor-cli-vm-tls").is_file():
         with trusted.wrap_socket(sock, server_hostname="listener.cli.test") as conn:
             assert conn.getpeercert(binary_form=True) == ssl.PEM_cert_to_DER_cert(public.read_text())
 
+    combined = work / "client-identity.pem"
+    combined.write_bytes((work / "client.pem").read_bytes() + (work / "client-key.pem").read_bytes())
+    combined.chmod(0o600)
+    fingerprint = hashlib.sha256(ssl.PEM_cert_to_DER_cert(public.read_text())).hexdigest()
+
+    def inspect_listener(name, root, identity):
+        args = [ctl, "--json", "security", "status", "--tls-target", "192.168.56.20:5061",
+                "--tls-name", name, "--tls-ca", str(root), "--tls-client-pem", str(identity)]
+        result = subprocess.run(args, text=True, capture_output=True, timeout=12)
+        assert result.returncode in (0, 1)
+        for marker in (str(work), "PRIVATE KEY", "listener.cli.test"):
+            assert marker not in result.stdout and marker not in result.stderr
+        document = json.loads(result.stdout)
+        assert "known_port_listeners" in document
+        return result.returncode, document["local_tls"]
+
+    _, observation = inspect_listener("listener.cli.test", work / "root.pem", combined)
+    assert observation["state"] == "observed" and observation["peer_sha256"] == fingerprint
+    assert observation["version"] in ("TLS 1.2", "TLS 1.3") and observation["cipher_suite"]
+    assert observation["peer_validity"]["state"] == "within_period"
+    assert inspect_listener("wrong.cli.test", work / "root.pem", combined) == (1, {"state": "handshake_failed"})
+    assert inspect_listener("listener.cli.test", work / "client.pem", combined) == (1, {"state": "handshake_failed"})
+    combined.chmod(0o644)
+    assert inspect_listener("listener.cli.test", work / "root.pem", combined) == (1, {"state": "invalid_client_identity"})
+    combined.chmod(0o600)
+    print("PASS 16 TLS local: certificado servido, cadeia, nome, cifra e recusas conferidos", flush=True)
+
     saved = work / "saved.pem"
     public.rename(saved)
     try:

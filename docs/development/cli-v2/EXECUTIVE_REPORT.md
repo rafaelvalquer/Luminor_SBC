@@ -96,3 +96,5 @@ A [auditoria Go do candidato atual](TEST_MATRIX.md#auditoria-go-do-candidato-a16
 `restore --check` confere os hashes do conjunto privado de recuperação exercitado no Debian e compara o commit do backup com o commit de destino fornecido. A prova usou um dump PostgreSQL 17 de dados sintéticos. [Evidência de recuperação](TEST_MATRIX.md#integridade-local-do-conjunto-de-recuperação)
 
 `security status --roles-token-file` mostra o catálogo de papéis e permissões reconhecidas a partir de uma sessão com `users:manage`. A prova real em Debian confirmou a leitura administrativa e a recusa para operador e sessão inválida. [Evidência do catálogo administrativo](TEST_MATRIX.md#catálogo-administrativo-de-papéis)
+
+`security status` pode consultar a negociação TLS de um único listener do host com CA e nome explícitos. O ensaio Debian conferiu o hash do certificado servido em OpenSIPS e os controles negativos de confiança, nome e permissões. [Evidência do listener TLS](TEST_MATRIX.md#negociação-tls-de-um-listener-local)

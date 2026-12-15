@@ -258,14 +258,29 @@ type securityReport struct {
 	Unverified           []string              `json:"unverified_controls"`
 	ActivePolicy         *activeSecurityPolicy `json:"active_policy,omitempty"`
 	AdministrativePolicy *administrativePolicy `json:"administrative_policy,omitempty"`
+	LocalTLS             *localTLSReport       `json:"local_tls,omitempty"`
 }
 
-func securityStatus(ctx context.Context, certificate, tokenFile, rolesTokenFile string) (securityReport, error) {
+func securityStatus(ctx context.Context, certificate, tokenFile, rolesTokenFile string, tlsProbe localTLSOptions) (securityReport, error) {
 	report := securityReport{Schema: schemaVersion, Files: configFiles(), InternalBindings: "unknown", Firewall: "unknown",
 		Unverified: []string{"efetividade do firewall", "ACLs e autenticação SIP ativas", "RBAC e MFA efetivos", "TLS negociado", "CPS e quotas aplicados"}}
 	var policyErr error
+	if tlsProbe.enabled() {
+		address, err := tlsProbe.endpoint()
+		if err != nil {
+			return report, err
+		}
+		report.LocalTLS, policyErr = observeLocalTLS(ctx, address, tlsProbe)
+		if report.LocalTLS.State == "observed" {
+			if i := slices.Index(report.Unverified, "TLS negociado"); i >= 0 {
+				report.Unverified[i] = "TLS negociado nos demais listeners"
+			}
+		}
+	}
 	if tokenFile != "" {
-		report.ActivePolicy, policyErr = observeActiveSecurityPolicy(ctx, tokenFile)
+		var activeErr error
+		report.ActivePolicy, activeErr = observeActiveSecurityPolicy(ctx, tokenFile)
+		policyErr = errors.Join(policyErr, activeErr)
 	}
 	if rolesTokenFile != "" {
 		var rolesErr error
@@ -474,12 +489,22 @@ func operationsCommand(ctx context.Context, args []string, out, errOut io.Writer
 			}
 		}), true
 	case "security status":
-		return command(ctx, "security status", "[--certificate ARQUIVO_PEM_PÚBLICO] [--token-file ARQUIVO] [--roles-token-file ARQUIVO] (nftables sujeito às permissões do usuário)", args[2:], out, errOut, asJSON, func(flags *flag.FlagSet) action {
+		return command(ctx, "security status", "[--certificate ARQUIVO_PEM_PÚBLICO] [--token-file ARQUIVO] [--roles-token-file ARQUIVO] [--tls-target IP:PORTA --tls-name NOME --tls-ca PEM [--tls-client-pem PEM]] (nftables sujeito às permissões do usuário)", args[2:], out, errOut, asJSON, func(flags *flag.FlagSet) action {
 			cert := flags.String("certificate", "", "certificado público para verificar datas")
 			tokenFile := flags.String("token-file", "", "sessão config:read para conferir a política da revisão aplicada")
 			rolesTokenFile := flags.String("roles-token-file", "", "sessão users:manage para consultar o catálogo de papéis")
+			var tlsProbe localTLSOptions
+			flags.StringVar(&tlsProbe.target, "tls-target", "", "IP literal e porta de um listener local")
+			flags.StringVar(&tlsProbe.name, "tls-name", "", "identidade do servidor TLS a verificar")
+			flags.StringVar(&tlsProbe.ca, "tls-ca", "", "arquivo PEM de autoridades confiáveis")
+			flags.StringVar(&tlsProbe.clientPEM, "tls-client-pem", "", "arquivo PEM protegido com certificado e chave do cliente")
 			return func(ctx context.Context, w io.Writer, jsonOutput bool) error {
-				report, err := securityStatus(ctx, *cert, *tokenFile, *rolesTokenFile)
+				if tlsProbe.enabled() {
+					if _, err := tlsProbe.endpoint(); err != nil {
+						return err
+					}
+				}
+				report, err := securityStatus(ctx, *cert, *tokenFile, *rolesTokenFile, tlsProbe)
 				if !jsonOutput {
 					fmt.Fprintln(w, "Segurança · controles observados")
 				}

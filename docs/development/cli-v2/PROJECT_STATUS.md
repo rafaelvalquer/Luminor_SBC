@@ -90,3 +90,5 @@ A [fixture para inspeção visual nativa](TEST_MATRIX.md#preparação-da-inspeç
 A [revalidação sobre 0505cd9](TEST_MATRIX.md#revalidação-da-composição-sobre-0505cd9) combinou a série da CLI com a revisão comum às duas branches principais consultadas. O build permaneceu idêntico. A VM confirmou chamadas sobrepostas com áudio, replay do CDR e rollback pelo executor. A homologação depende da prova gráfica nativa e da bancada dedicada.
 
 A [consulta de papéis administrativos](TEST_MATRIX.md#catálogo-administrativo-de-papéis) usa o contrato `users:manage` e confirmou leitura autorizada, recusas 401 e 403 e regressão da CLI anterior. A aplicação de permissões pelas demais rotas e MFA seguem com recortes próprios de evidência.
+
+A [consulta TLS local](TEST_MATRIX.md#negociação-tls-de-um-listener-local) conferiu no OpenSIPS real a cadeia, o nome, a versão, a cifra e o certificado público servido. A VM confirmou também as recusas de CA e nome incompatíveis e de PEM com permissões amplas. A inspeção visual nativa e a bancada dedicada seguem pendentes.
