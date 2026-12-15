@@ -147,3 +147,28 @@ func renderMediaRuntime(out io.Writer, runtime *mediaRuntime) {
 		fmt.Fprintln(out)
 	}
 }
+
+func assessMediaRuntime(stats *media.Statistics, runtime *mediaRuntime) (string, any, string) {
+	if stats == nil && runtime == nil {
+		return "UNKNOWN", nil, "Estatísticas NG indisponíveis"
+	}
+	evidence := struct {
+		Statistics *media.Statistics `json:"statistics"`
+		Runtime    *mediaRuntime     `json:"runtime"`
+	}{stats, runtime}
+	complete := stats != nil && runtime != nil && runtime.ProcessingMode != "unknown" && len(runtime.Interfaces) > 0
+	if runtime != nil {
+		for _, entry := range runtime.Interfaces {
+			switch {
+			case entry.PortPool == nil:
+				complete = false
+			case *entry.PortPool.Free == 0:
+				return "WARN", evidence, fmt.Sprintf("Pool de portas esgotado na interface %q (%q)", entry.Name, entry.Address.String())
+			}
+		}
+	}
+	if !complete {
+		return "UNKNOWN", evidence, "Amostra NG parcial de sessões, encaminhamento ou portas"
+	}
+	return "PASS", evidence, fmt.Sprintf("Modo %s, %d sessões; pools observados com portas livres", runtime.ProcessingMode, stats.Sessions)
+}

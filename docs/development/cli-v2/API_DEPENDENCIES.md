@@ -4,7 +4,7 @@
 | --- | --- | --- |
 | version | Implementado | Mesmo formato legado |
 | status, health | systemd e NG | Metadados do host, unidades adicionais e Health Intelligence em `GET /v1/health/history` pelo socket local. O histórico cobre OpenSIPS, RTPengine e RC.2 quando habilitado |
-| doctor | Pendente | Probes locais e histórico. Validação de integridade da configuração ativa, teste funcional do banco com credencial, certificados ativos, NAT, filas e cotejo do plano de rede permanecem dependentes de contratos/evidências dedicadas |
+| doctor | Pendente | Probes locais, histórico e amostra NG de sessões, modo de encaminhamento e portas. Validação de integridade da configuração ativa, teste funcional do banco com credencial, certificados ativos, NAT, filas e cotejo do plano de rede permanecem dependentes de contratos/evidências dedicadas |
 | sip status | Processo | Uptime do PID principal e estado da unidade via systemd. Avaliação funcional pelo histórico existente. Contadores opcionais via `GET /v1/sip/statistics` no Node Agent e listeners convencionais |
 | sip trunks | Pendente | `GET /api/v1/config/versions/{id}` com `config:read`, projeção de configuração. Telemetria por trunk ainda precisa de contrato |
 | sip sessions | Pendente | **BLOCKED** até inventário por diálogo/perna, com paginação e autorização. Call Intelligence é histórico e a lista NG representa mídia |

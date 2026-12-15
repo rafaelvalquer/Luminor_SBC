@@ -6,6 +6,7 @@ import (
 	"net/netip"
 	"testing"
 
+	"github.com/rafaelvalquer/Luminor_SBC/internal/media"
 	"github.com/rafaelvalquer/Luminor_SBC/internal/network"
 )
 
@@ -88,5 +89,52 @@ func TestMediaRuntimeTextQuotesAddressZone(t *testing.T) {
 	})
 	if bytes.ContainsRune(out.Bytes(), '\x1b') || !bytes.Contains(out.Bytes(), []byte(`fe80::1%fixture\x1b`)) {
 		t.Fatalf("address zone was not quoted: %q", out.String())
+	}
+}
+
+func TestAssessMediaRuntime(t *testing.T) {
+	free := uint64(1)
+	full := uint64(0)
+	for _, tt := range []struct {
+		name    string
+		stats   *media.Statistics
+		runtime *mediaRuntime
+		want    string
+	}{
+		{name: "NG unavailable", want: "UNKNOWN"},
+		{name: "aggregate only", stats: &media.Statistics{}, want: "UNKNOWN"},
+		{
+			name:    "valid idle sample",
+			stats:   &media.Statistics{},
+			runtime: &mediaRuntime{ProcessingMode: "idle", Interfaces: []mediaInterface{{PortPool: &mediaPortPool{Free: &free}}}},
+			want:    "PASS",
+		},
+		{
+			name:    "interfaces without pools",
+			stats:   &media.Statistics{},
+			runtime: &mediaRuntime{ProcessingMode: "userspace", Interfaces: []mediaInterface{{}}},
+			want:    "UNKNOWN",
+		},
+		{
+			name:    "missing forwarding counters",
+			stats:   &media.Statistics{},
+			runtime: &mediaRuntime{ProcessingMode: "unknown", Interfaces: []mediaInterface{{PortPool: &mediaPortPool{Free: &free}}}},
+			want:    "UNKNOWN",
+		},
+		{
+			name: "saturation confirmed despite partial sample",
+			runtime: &mediaRuntime{ProcessingMode: "unknown", Interfaces: []mediaInterface{
+				{Name: "incomplete"},
+				{Name: "full", Address: netip.MustParseAddr("127.0.0.1"), PortPool: &mediaPortPool{Free: &full}},
+			}},
+			want: "WARN",
+		},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			state, evidence, reason := assessMediaRuntime(tt.stats, tt.runtime)
+			if state != tt.want || reason == "" || (evidence == nil) != (tt.stats == nil && tt.runtime == nil) {
+				t.Fatalf("unexpected diagnosis: %s / %v / %q", state, evidence, reason)
+			}
+		})
 	}
 }

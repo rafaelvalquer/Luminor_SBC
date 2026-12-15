@@ -12,3 +12,4 @@
 - Prova de pré-login em agetty e renderização SSH em PuTTY gráfico para Linux.
 - Uptime do processo OpenSIPS medido pelo systemd e avaliação funcional visível em status de sinalização e mídia.
 - Projeção de encaminhamento e pools RTP em media status. Verificação dos endereços locais de mídia em network check.
+- Doctor inclui sessões, encaminhamento observado e pools de portas do RTPengine, com aviso de esgotamento baseado no NG.

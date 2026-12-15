@@ -109,7 +109,21 @@ for mode in baseline diagnostics; do
         wait "$health"
         wait "$doctor"
         kill -0 "$caller"
-        python3 -c 'import json; assert json.load(open("health.json"))["healthy"] and json.load(open("doctor.json"))["checks"]'
+        python3 - <<'PY'
+import json
+
+assert json.load(open("health.json"))["healthy"]
+checks = {row["id"]: row for row in json.load(open("doctor.json"))["checks"]}
+assert checks["rtpengine-ng"]["result"] == "PASS"
+check = checks["rtpengine-media-runtime"]
+assert check["result"] == "PASS", check
+assert check["evidence"]["statistics"]["sessions"] == 1
+runtime = check["evidence"]["runtime"]
+assert runtime["processing_mode"] == "userspace"
+assert runtime["kernel_forwarding_observed"] is False
+assert any(0 < item["port_pool"]["used"] < item["port_pool"]["total"] for item in runtime["interfaces"])
+print("PASS 10.4: Doctor observou sessão, portas ocupadas e encaminhamento userspace")
+PY
     fi
     wait "$caller"
     wait "$receiver"

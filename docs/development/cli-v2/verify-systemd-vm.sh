@@ -156,6 +156,11 @@ assert view["healthy"] is False and view["rtpengine_ng"] != "pong"
 assert all(unit["active_state"] == "active" for unit in view["units"])
 assert int(subprocess.check_output(["systemctl", "show", "-P", "MainPID", media])) > 1
 assert cli("media", "status", code=1)["media"]["runtime"] is None
+doctor = {row["id"]: row for row in cli("doctor", code=1)["checks"]}
+assert doctor["rtpengine-ng"]["result"] == "UNKNOWN"
+assert doctor["rtpengine-media-runtime"]["result"] == "UNKNOWN"
+assert doctor["rtpengine-media-runtime"]["evidence"] is None
+print("PASS 10.4: Doctor distinguiu amostra NG indisponível de estatísticas observadas", flush=True)
 assert not ng_ok() and sip_ok()
 Path("/run/luminor-cli-media.env").unlink()
 systemctl("restart", media)

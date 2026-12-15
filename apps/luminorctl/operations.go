@@ -311,6 +311,10 @@ func diagnoseOperations(ctx context.Context, report *doctorReport) {
 		}
 		return "PASS", "pong", "Resposta ao ping NG"
 	})
+	report.check(ctx, "rtpengine-media-runtime", "RTPengine", "mídia", "Consultar media status e conferir a ocupação dos pools e os contadores da engine.", func(ctx context.Context) (string, any, string) {
+		stats, runtime := sampleMedia(ctx)
+		return assessMediaRuntime(stats, runtime)
+	})
 	report.check(ctx, "postgresql-ready", "PostgreSQL", "funcional", "Verificar o cluster, o socket e o estado do PostgreSQL.", func(ctx context.Context) (string, any, string) {
 		_, err := localCommand(ctx, 4096, "/usr/bin/pg_isready", "-q", "-h", "/var/run/postgresql", "-p", "5432", "-t", "1")
 		if err == nil {
