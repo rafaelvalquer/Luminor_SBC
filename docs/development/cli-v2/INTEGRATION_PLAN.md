@@ -101,3 +101,9 @@ pwsh -NoProfile -File docs/development/cli-v2/banner/verify-windows-openssh.ps1 
 O verificador confere o SHA-256 do candidato, inicia o SSH em um contêiner Debian sem rede e imprime os comandos para os dois clientes. O transporte passa por `docker exec` até o loopback do contêiner, sem publicar porta. O PuTTY recebe a chave de host explícita, usa o arquivo PPK descartável e desativa agente e compartilhamento de conexão. O OpenSSH usa o arquivo de configuração temporário com verificação estrita. A fixture dura até 15 minutos. Feche as sessões e pressione Enter no verificador para descartar o contêiner e as chaves. [Opções de linha de comando do PuTTY](https://www.putty.be/0.83/htmldoc/Chapter3.html)
 
 Em cada cliente, registre a versão, ajuste UTF-8 e 80 colunas e confira o aviso institucional, logo, hierarquia das cores, tabela operacional e prompt. `stty size` informa a largura em colunas na segunda posição. Capture a sessão padrão e a saída do comando ASCII sem cores impresso pelo verificador. Registre o SHA-256 mostrado, o cliente, a largura e o resultado de cada cenário. A fixture usa apenas dados sintéticos.
+
+### Revalidação sobre a revisão 0505cd9
+
+Em 15/12/2026, o GitHub confirmou `main` e `feature/luminor-sbc-v0.1` em `0505cd990d10a5a29d189106a15b48bbdfb30e6b`. A exportação descartável dessa revisão recebeu os 78 arquivos adicionados ou modificados entre a baseline e `475ce754f77257086179578ca410c83296bf12bb`. A comparação de caminhos confirmou ausência de sobreposição com as duas branches consultadas. A compilação com Go 1.26.12 reproduziu o candidato byte a byte.
+
+A mesma composição forneceu os binários do bootstrap, Management API, Node Agent, executor de configuração e CDR Spool. O ensaio dos contratos em contêiner e a VM Debian com `--legacy-cli --parallel --cdr` passaram. [Evidência da composição e recorte da prova](TEST_MATRIX.md#revalidação-da-composição-sobre-0505cd9)

@@ -325,3 +325,11 @@ A VM QEMU com `--legacy-cli` encerrou com `CLI_VM_RESULT=0`, preservou as saída
 ## Preparação da inspeção visual no Windows
 
 No candidato Linux amd64 `16efaf410c0aedd3f6eb773bbb56233d34aec9cd12787a95669cbef5d8f9fcbd`, a execução de `verify-windows-openssh.ps1 -Visual` confirmou o hash, recusou uma chave de host divergente e gerou a chave PuTTY da fixture em contêiner sem rede. A finalização removeu o contêiner e o diretório temporário. A revisão independente conferiu o isolamento, as chaves e a limpeza. A preparação visual fixou TERM=xterm mesmo quando a sessão do executor usou TERM=dumb. Passaram o modo padrão com OpenSSH nativo e os ensaios Debian de OpenSSH, SCP, SFTP, rsync e PuTTY GTK/X11. A renderização gráfica em Windows Terminal e PuTTY para Windows permanece pendente. [Procedimento local](INTEGRATION_PLAN.md#inspeção-nos-clientes-windows-nativos)
+
+## Revalidação da composição sobre 0505cd9
+
+A exportação descartável de `0505cd990d10a5a29d189106a15b48bbdfb30e6b` com a série da CLI até `475ce754f77257086179578ca410c83296bf12bb` reproduziu byte a byte o candidato Linux amd64 SHA-256 `16efaf410c0aedd3f6eb773bbb56233d34aec9cd12787a95669cbef5d8f9fcbd`. Passaram `go test ./...`, `go vet ./...`, `go test -race ./...` e os contratos em Debian com PostgreSQL 17, Management API e Node Agent recompilados.
+
+O [verificador QEMU](verify-systemd-vm.sh) em Debian 13.7 terminou com `CLI_VM_RESULT=0` usando `--legacy-cli --parallel --cdr` e somente loopback. O comparativo confirmou saídas anteriores, limite NG e consultas administrativas. O executor validou aplicação, rollback e recuperação com hashes conferidos. A saturação do CDR Spool foi observada pelo Doctor e o replay foi confirmado no PostgreSQL após restabelecer a permissão de escrita da fixture. O diagnóstico voltou a indicar origem indisponível ao parar o spool.
+
+Duas chamadas PCMA se sobrepuseram por 7,272 s no controle e por 7,264 s com os diagnósticos. Os tempos INVITE–200 observados foram 11,794 e 21,637 ms no controle e 18,257 e 21,742 ms com diagnósticos. As quatro pernas de cada condição tiveram áudio íntegro e a lista NG ficou vazia após drenagem. O tamanho da amostra e o QEMU delimitam a prova à continuidade funcional. A comparação de carga em bancada dedicada e a inspeção visual nativa no Windows seguem pendentes.
