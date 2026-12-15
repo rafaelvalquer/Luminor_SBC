@@ -2,12 +2,14 @@
 #include <errno.h>
 #include <poll.h>
 
+#include "../../config.h"
 #include "../../dprint.h"
 #include "../../evi/evi_modules.h"
 #include "../../ipc.h"
 #include "../../mem/shm_mem.h"
 #include "../../statistics.h"
 #include "../../status_report.h"
+#include "../../shutdown.h"
 #include "media_queue.h"
 #include "luminor_media_sink.h"
 
@@ -133,11 +135,52 @@ static void media_publish(const struct luminor_media_observation *observation)
 	increment(evi_raise_event(media_event, &params) < 0 ? MEDIA_EVI_ERROR : MEDIA_EVI_OK);
 }
 
+#ifdef OPENSIPS_ORDERED_MEDIA_SHUTDOWN
+static void media_drain_ordered(void)
+{
+	struct luminor_media_observation observation;
+	enum luminor_media_queue_result result;
+	unsigned int abandoned = 0;
+
+	/* The attendant owns the shutdown deadline and can still stop this
+	 * consumer if a producer or event transport cannot finish in time. */
+	for (unsigned int waits = 0; !shutdown_producers_reaped(); ) {
+		if (luminor_media_queue_take(&sink->queue, &observation) == LUMINOR_MEDIA_QUEUE_OK) {
+			media_publish(&observation);
+			continue;
+		}
+		if (++waits > GRACEFUL_SHUTDOWN_TIMEOUT * 100) {
+			LM_WARN("media writer could not confirm producer exit during shutdown\n");
+			return;
+		}
+		poll(NULL, 0, 10);
+	}
+
+	for (;;) {
+		result = luminor_media_queue_take(&sink->queue, &observation);
+		if (result == LUMINOR_MEDIA_QUEUE_EMPTY)
+			break;
+		if (result == LUMINOR_MEDIA_QUEUE_OK) {
+			media_publish(&observation);
+		} else if (luminor_media_queue_discard_unpublished_head(&sink->queue)) {
+			abandoned++;
+		} else {
+			LM_ERR("media writer found an inconsistent reservation after producer exit\n");
+			break;
+		}
+	}
+	if (abandoned)
+		LM_WARN("media writer skipped %u abandoned reservations after producer exit\n", abandoned);
+}
+#endif
+
 void luminor_media_sink_run(int worker)
 {
 	struct pollfd ipc = { .fd = IPC_FD_READ_SELF, .events = POLLIN };
 	struct luminor_media_observation observation;
+#ifndef OPENSIPS_ORDERED_MEDIA_SHUTDOWN
 	enum luminor_media_queue_result result;
+#endif
 	int drained, ready;
 
 	(void) worker;
@@ -161,6 +204,9 @@ void luminor_media_sink_run(int worker)
 	}
 
 	luminor_media_queue_close(&sink->queue);
+#ifdef OPENSIPS_ORDERED_MEDIA_SHUTDOWN
+	media_drain_ordered();
+#else
 	for (unsigned int waits = 0; ; ) {
 		result = luminor_media_queue_take(&sink->queue, &observation);
 		if (result == LUMINOR_MEDIA_QUEUE_EMPTY)
@@ -175,4 +221,5 @@ void luminor_media_sink_run(int worker)
 		}
 		poll(NULL, 0, 1);
 	}
+#endif
 }

@@ -42,4 +42,9 @@ enum luminor_media_queue_result luminor_media_queue_offer(
 enum luminor_media_queue_result luminor_media_queue_take(
 	struct luminor_media_queue *queue, struct luminor_media_observation *out);
 
+/* Consumer only. The caller must have closed admission and obtained proof
+ * that no producer can publish again. Skips one reserved, unpublished head.
+ * A ready observation remains the next result of take(). */
+int luminor_media_queue_discard_unpublished_head(struct luminor_media_queue *queue);
+
 #endif

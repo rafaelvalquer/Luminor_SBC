@@ -6,6 +6,10 @@ out=$(realpath -m -- "${1:?use a new output directory}")
 recovery=${LUMINOR_OPENSIPS_RECOVERY_CANDIDATE:-0}
 allocation_faults=${LUMINOR_OPENSIPS_TEST_ALLOCATION_FAULTS:-0}
 send_failure=${LUMINOR_OPENSIPS_TEST_LOCAL_SEND_FAILURE:-0}
+ordered_shutdown=${LUMINOR_OPENSIPS_ORDERED_MEDIA_SHUTDOWN_CANDIDATE:-0}
+abandoned_ticket=${LUMINOR_OPENSIPS_TEST_ABANDONED_MEDIA_TICKET:-0}
+[[ $ordered_shutdown == 0 || $ordered_shutdown == 1 ]]
+[[ $abandoned_ticket == 0 || ( $abandoned_ticket == 1 && $allocation_faults == 0 && $send_failure == 0 ) ]]
 [[ $allocation_faults == 0 || ( $allocation_faults == 1 && $recovery == 1 ) ]]
 [[ $send_failure == 0 || ( $send_failure == 1 && $recovery == 1 && $allocation_faults == 0 ) ]]
 version=$(dpkg-query -W -f='${Version}' opensips)
@@ -82,11 +86,26 @@ fi
 patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-bind-media-attempt.patch"
 patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-publish-media-observation.patch"
 patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-capture-media-observation.patch"
+if [[ $ordered_shutdown == 1 ]]; then
+    patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-order-media-writer-shutdown.patch"
+fi
 native="$repo/engines/opensips/native"
 install -m 0644 "$native"/media_observation.{c,h} "$native"/media_queue.{c,h} modules/rtp_relay/
 install -m 0644 "$native/media_sink.h" modules/rtp_relay/luminor_media_sink.h
 install -m 0644 "$native/media_sink.c" modules/rtp_relay/luminor_media_sink.c
 install -m 0644 "$native"/media_ng.{c,h} "$native/media_observation.h" modules/rtpengine/
+if [[ $abandoned_ticket == 1 ]]; then
+    python3 "$repo/lab/inject-p7-abandoned-media-ticket.py" "$PWD"
+    printf '%s\n' 'p7-abandoned-media-ticket' > "$out/INSTRUMENTED"
+fi
+if [[ $ordered_shutdown == 1 ]]; then
+    if ! make -j2 opensips >"$out/core-build.log" 2>&1; then
+        tail -n 40 "$out/core-build.log" >&2
+        exit 1
+    fi
+    install -m 0755 opensips "$out/opensips"
+    (cd "$out" && sha256sum opensips) > "$out/core-sha256.txt"
+fi
 if ! make -j2 modules modules='modules/tm modules/rtp_relay modules/b2b_logic modules/b2b_entities modules/rtpengine' > "$out/build.log" 2>&1; then
     tail -n 40 "$out/build.log" >&2
     exit 1

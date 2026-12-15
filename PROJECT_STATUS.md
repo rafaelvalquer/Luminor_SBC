@@ -1,8 +1,12 @@
 # Estado do projeto
 
+## Drenagem ordenada do journal de mídia na P7
+
+O OpenSIPS candidato espera o processo principal recolher os produtores antes de descartar uma reserva que ficou sem publicação. O ensaio offline reproduziu a perda no core padrão e recuperou o registro seguinte no candidato. Os controles de timeout e falha de arranque encerraram com erro e preservaram a restrição de só avançar com confirmação. Na regressão offline, seis chamadas PCMA com failover 503 → 200 confirmaram mídia nos dois sentidos e zero sessões residuais. Na Lightsail, duas rodadas do candidato limpo validaram quatro chamadas e oito m1, com zero sessões residuais. A instalação persistente do par core/módulo e o QG7 de capacidade seguem pendentes. [Provas da ordem de encerramento](docs/development/call-health-intelligence.md#drenagem-ordenada-do-journal-de-mídia)
+
 ## Fila de mídia corrigida e custo medido em carga mista na P7
 
-A fila passou a reservar e publicar por posição após reproduzir um descarte com espaço livre. O candidato corrigido entregou 1.920 observações nos dois blocos ativos da série ABBA, sem descartes, com PCMA e PCMA–G.729 a 48 chamadas/s no loopback. Os quatro blocos completaram 3.840 chamadas e 19.200 marcos CDR. A mediana da CPU agregada por chamada passou de 35,71 para 36,40 ms, uma variação de 1,92% na carga fixa. Na Lightsail, a rotação voltou a publicar os oito registros com 14 coletas bem-sucedidas. A validação de capacidade em bancada dedicada, o encerramento com reserva abandonada e a ativação persistente continuam pendentes. [Medição e limites](docs/development/call-health-intelligence.md#fila-de-mídia-e-custo-na-carga-mista)
+A fila passou a reservar e publicar por posição após reproduzir um descarte com espaço livre. O candidato corrigido entregou 1.920 observações nos dois blocos ativos da série ABBA, sem descartes, com PCMA e PCMA–G.729 a 48 chamadas/s no loopback. Os quatro blocos completaram 3.840 chamadas e 19.200 marcos CDR. A mediana da CPU agregada por chamada passou de 35,71 para 36,40 ms, uma variação de 1,92% na carga fixa. Na Lightsail, a rotação voltou a publicar os oito registros com 14 coletas bem-sucedidas. A validação de capacidade em bancada dedicada e a ativação persistente continuam pendentes. [Medição e limites](docs/development/call-health-intelligence.md#fila-de-mídia-e-custo-na-carga-mista)
 
 ## Rotação do journal de mídia com coleta contínua na P7
 

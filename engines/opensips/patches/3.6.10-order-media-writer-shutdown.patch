@@ -1,0 +1,321 @@
+--- a/sr_module.h
++++ b/sr_module.h
+@@ -107,6 +107,8 @@
+ #define PROC_FLAG_INITCHILD    (1<<0)
+ #define PROC_FLAG_HAS_IPC      (1<<1)
+ #define PROC_FLAG_NEEDS_SCRIPT (1<<2)
++/* Dedicated consumers only: no producers may carry this flag. */
++#define PROC_FLAG_SHUTDOWN_LATE (1<<3)
+ 
+ #define MOD_WARN_EXIT		   (1<<1)
+ #define MOD_WARN_SKIP		   (1<<2)
+--- a/pt.h
++++ b/pt.h
+@@ -118,6 +118,8 @@
+ #define OSS_PROC_TO_TERMINATE  (1<<7) /* proc is waited to terminate */
+ #define OSS_PROC_SELFEXIT      (1<<8) /* proc does controlled exit */
+ 
++#define OSS_PROC_SHUTDOWN_LATE (1<<9) /* consumer waits for producer reap */
++
+ #define is_process_running(_idx) \
+ 	( (pt[_idx].flags&OSS_PROC_IS_RUNNING)?1:0 )
+ 
+--- a/sr_module.c
++++ b/sr_module.c
+@@ -43,6 +43,7 @@
+ #include "globals.h"
+ #include "mem/mem.h"
+ #include "pt.h"
++#include "shutdown.h"
+ #include "ut.h"
+ #include "daemonize.h"
+ 
+@@ -889,6 +890,11 @@
+ 	unsigned int flags;
+ 	int x;
+ 
++	/* Every IPC worker must inherit the same group shutdown state, even if
++	 * its module precedes the dedicated consumer in the export list. */
++	if (count_module_procs(PROC_FLAG_SHUTDOWN_LATE) && prepare_late_shutdown() < 0)
++		return -1;
++
+ 	for( m=modules ; m ; m=m->next) {
+ 		if (m->exports->procs==NULL)
+ 			continue;
+@@ -916,6 +922,8 @@
+ 					flags |= OSS_PROC_NEEDS_SCRIPT;
+ 				if ( (m->exports->procs[n].flags&PROC_FLAG_HAS_IPC)==0)
+ 					flags |= OSS_PROC_NO_IPC;
++				if (m->exports->procs[n].flags & PROC_FLAG_SHUTDOWN_LATE)
++					flags |= OSS_PROC_SHUTDOWN_LATE;
+ 				struct internal_fork_params ifp = {
+ 					.proc_desc = m->exports->procs[n].name,
+ 					.flags = flags,
+--- a/modules/rtp_relay/rtp_relay.c
++++ b/modules/rtp_relay/rtp_relay.c
+@@ -135,7 +135,7 @@
+ static int media_observations;
+ 
+ static proc_export_t rtp_relay_procs[] = {
+-	{ "Luminor media writer", NULL, NULL, luminor_media_sink_run, 0, PROC_FLAG_HAS_IPC },
++	{ "Luminor media writer", NULL, NULL, luminor_media_sink_run, 0, PROC_FLAG_HAS_IPC | PROC_FLAG_SHUTDOWN_LATE },
+ 	{ NULL, NULL, NULL, NULL, 0, 0 },
+ };
+ 
+--- a/shutdown.h
++++ b/shutdown.h
+@@ -23,6 +23,16 @@
+ #ifndef _shutdown_h
+ #define _shutdown_h
+ 
++#define OPENSIPS_ORDERED_MEDIA_SHUTDOWN 1
++
++/* Only the attendant registers late workers, before forking the group. */
++int prepare_late_shutdown(void);
++int late_shutdown_registered(void);
++void shutdown_incomplete_group(void);
++int defer_group_sigterm(void);
++/* Dedicated consumers may release abandoned work only with a valid proof. */
++int shutdown_producers_reaped(void);
++
+ void shutdown_opensips( int status);
+ void kill_all_children(int signum);
+ void cleanup(int show_status);
+--- a/main.c
++++ b/main.c
+@@ -888,6 +888,9 @@
+ 	ret = main_loop();
+ 
+ error:
++	/* A partially started group cannot grant a producer reap barrier. */
++	if (late_shutdown_registered())
++		shutdown_incomplete_group();
+ 	/*kill everything*/
+ 	kill_all_children(SIGTERM);
+ 	/*clean-up*/
+--- a/signals.c
++++ b/signals.c
+@@ -78,6 +78,9 @@
+ 					LM_DBG("unknown child process %d ended. Ignoring\n",chld);
+ 					continue;
+ 				}
++				if (late_shutdown_registered() &&
++						!WIFEXITED(chld_status) && !WIFSIGNALED(chld_status))
++					continue;
+ 				if (pt[i].flags & OSS_PROC_SELFEXIT) {
+ 					LM_NOTICE("process %d/%d did selfexit with "
+ 						"status %d\n", i, chld,  WTERMSIG(chld_status));
+@@ -176,7 +179,7 @@
+ 			case SIGTERM:
+ 					/* ignore any SIGTERM if not in shutdown sequance (this 
+ 					 * is marked by the attendent process) */
+-					if (sr_get_core_status()!=STATE_TERMINATING)
++					if (sr_get_core_status()!=STATE_TERMINATING || defer_group_sigterm())
+ 						return;
+ 					/* if some shutdown already in progress, ignore this one */
+ 					if (sig_flag==0) sig_flag=signo;
+--- a/shutdown.c
++++ b/shutdown.c
+@@ -22,6 +22,7 @@
+ 
+ #include <sys/types.h>
+ #include <sys/wait.h>
++#include <time.h>
+ #include <stdlib.h>
+ #include <signal.h>
+ #include <unistd.h>
+@@ -41,6 +42,60 @@
+ #include "net/net_udp.h"
+ #include "net/net_tcp.h"
+ #include "shutdown.h"
++
++/* Allocated before the first worker forks in a group with late consumers. No process-table
++ * layout change: modules compiled against the pinned ABI may share the core. */
++enum late_shutdown_state { LATE_IDLE, LATE_WAITING, LATE_PRODUCERS_REAPED, LATE_EXPIRED };
++_Static_assert(__atomic_always_lock_free(sizeof(unsigned int), 0),
++	"late shutdown state must be lock-free for signal handlers");
++static unsigned int *late_state;
++
++int prepare_late_shutdown(void)
++{
++	if (late_state)
++		return 0;
++	late_state = shm_malloc(sizeof(*late_state));
++	if (!late_state) {
++		LM_ERR("cannot allocate late shutdown state\n");
++		return -1;
++	}
++	__atomic_store_n(late_state, LATE_IDLE, __ATOMIC_RELAXED);
++	return 0;
++}
++
++int late_shutdown_registered(void)
++{
++	return late_state != NULL;
++}
++
++int defer_group_sigterm(void)
++{
++	/* Use the same IPC predicate as the attendant. Workers with IPC stop at
++	 * the termination RPC, outside their current handler and its locks. */
++	return late_state && (IPC_FD_WRITE(process_no) > 0 ||
++		(pt[process_no].flags & OSS_PROC_SHUTDOWN_LATE)) &&
++		__atomic_load_n(late_state, __ATOMIC_ACQUIRE) != LATE_IDLE;
++}
++
++int shutdown_producers_reaped(void)
++{
++	return late_state &&
++		__atomic_load_n(late_state, __ATOMIC_ACQUIRE) == LATE_PRODUCERS_REAPED;
++}
++
++/* In the same 10 ms units as the upstream cleanup budget. Never extend the
++ * graceful phase on EINTR, unrelated children, or a failed monotonic clock. */
++static int remaining_grace_ticks(const struct timespec *end)
++{
++	struct timespec now;
++	long long ns;
++
++	if (clock_gettime(CLOCK_MONOTONIC, &now) < 0)
++		return 0;
++	ns = ((long long)end->tv_sec - now.tv_sec) * 1000000000LL +
++		end->tv_nsec - now.tv_nsec;
++	return ns > 0 ? (int)((ns + 9999999) / 10000000) : 0;
++}
+ 
+ /**
+  * Clean up on exit. This should be called before exiting.
+@@ -80,6 +135,10 @@
+ 	}
+ #endif
+ 	cleanup_log_level();
++	if (late_state) {
++		shm_free(late_state);
++		late_state = NULL;
++	}
+ 
+ 	if (pt && (0
+ #if defined F_MALLOC || defined Q_MALLOC
+@@ -166,12 +225,24 @@
+ /* Implements full shutdown sequence (terminate processes and cleanup)
+  * To be called ONLY from MAIN process, not from workers !!!
+  */
+-void shutdown_opensips( int status )
++static void shutdown_group(int status, int complete_group)
+ {
+ 	pid_t  proc;
+ 	int i, n, p;
+ 	int chld_status;
+-
++	int ordered = late_shutdown_registered();
++	int proof_possible = 0, late = 0;
++	struct timespec end = {0, 0};
++
++	if (ordered) {
++		proof_possible = complete_group && pt && pt[0].pid == getpid() &&
++			sr_get_core_status() == STATE_RUNNING;
++		if (clock_gettime(CLOCK_MONOTONIC, &end) == 0)
++			end.tv_sec += GRACEFUL_SHUTDOWN_TIMEOUT;
++		else
++			end = (struct timespec){0, 0};
++		__atomic_store_n(late_state, LATE_WAITING, __ATOMIC_RELEASE);
++	}
+ 	sr_set_core_status_terminating();
+ 
+ 	distroy_log_event_cons();
+@@ -186,6 +257,21 @@
+ 		 *   >0 - process fully running
+ 		 */
+ 		if (pt[i].pid!=-1) {
++			if (ordered) {
++				if (pt[i].pid <= 0 || !is_process_running(i)) {
++					/* A partial slot cannot be authenticated as reaped. */
++					proof_possible = 0;
++					if (pt[i].pid == 0) {
++						n++;
++						continue;
++					}
++				}
++				if (pt[i].flags & OSS_PROC_SHUTDOWN_LATE) {
++					late++;
++					n++;
++					continue;
++				}
++			}
+ 			/* use IPC (if avaiable) for a graceful termination */
+ 			if ( IPC_FD_WRITE(i)>0 ) {
+ 				LM_DBG("Asking process %d [%s] to terminate\n", i, pt[i].desc);
+@@ -204,17 +290,37 @@
+ 	/* now wait for the processes to finish */
+ 	i = GRACEFUL_SHUTDOWN_TIMEOUT * 100;
+ 	while( i && n ) {
++		if (ordered) {
++			i = remaining_grace_ticks(&end);
++			if (!i)
++				break;
++			/* Only the attendant forks; it has left the event loop. Every
++			 * normal registered child is now either reaped or counted in n. */
++			if (proof_possible && late && n == late) {
++				__atomic_store_n(late_state, LATE_PRODUCERS_REAPED, __ATOMIC_RELEASE);
++				proof_possible = 0;
++			}
++		}
+ 		proc = waitpid( -1, &chld_status, WNOHANG);
+ 		if (proc<=0) {
++			if (ordered && proc < 0 && errno != EINTR) {
++				i = 0;
++				break;
++			}
+ 			/* no process exited so far, do a small sleep before retry */
+ 			usleep(10000);
+-			i--;
++			if (!ordered)
++				i--;
+ 		} else {
++			if (ordered && !WIFEXITED(chld_status) && !WIFSIGNALED(chld_status))
++				continue;
+ 			if ( (p=get_process_ID_by_PID(proc)) == -1 ) {
+ 				LM_DBG("unknown child process %d ended. Ignoring\n",proc);
+ 			} else {
+ 				LM_INFO("process %d(%d) [%s] terminated, "
+ 					"still waiting for %d more\n", p, proc, pt[p].desc, n-1);
++				if (ordered && (pt[p].flags & OSS_PROC_SHUTDOWN_LATE))
++					late--;
+ 				/* mark the child process as terminated / not running */
+ 				pt[p].pid = -1;
+ 				status |= chld_status;
+@@ -225,6 +331,19 @@
+ 
+ 	if (i==0 && n!=0) {
+ 		LM_DBG("force termination for all processes\n");
++		if (ordered) {
++			__atomic_store_n(late_state, LATE_EXPIRED, __ATOMIC_RELEASE);
++			/* No speculative reaping, group kill or shared-memory teardown.
++			 * A child in an uninterruptible syscall may still be alive. */
++			LM_ERR("ordered shutdown deadline expired with %d children outstanding\n", n);
++			for (p = 1; p < counted_max_processes; p++)
++				if (pt[p].pid > 0 && !(pt[p].flags & OSS_PROC_DOING_DUMP) &&
++						waitpid(pt[p].pid, &chld_status, WNOHANG) == 0)
++					kill(pt[p].pid, SIGKILL);
++			if (pid_file) unlink(pid_file);
++			if (pgid_file) unlink(pgid_file);
++			_exit(1);
++		}
+ 		kill_all_children(SIGKILL);
+ 	}
+ 
+@@ -246,3 +365,14 @@
+ 	stderr_dprint_tmp("Thank you for running " NAME "\n");
+ 	exit( status );
+ }
++
++void shutdown_opensips(int status)
++{
++	shutdown_group(status, 1);
++}
++
++void shutdown_incomplete_group(void)
++{
++	/* STATE_RUNNING can precede fallible post-fork setup. */
++	shutdown_group(1, 0);
++}

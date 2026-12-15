@@ -8,6 +8,8 @@ if [[ ! -f /.dockerenv ]]; then
 fi
 [[ -z $(ip -4 route show default) && -z $(ip -6 route show default) ]]
 ip link show lo >/dev/null
+sip_bin=$(realpath -e -- "${LUMINOR_LAB_OPENSIPS_BIN:-$(command -v opensips)}")
+[[ -x $sip_bin ]]
 
 repo=$(cd "$(dirname "$0")/.." && pwd)
 proof=$(realpath -e -- "${1:-/proof}")
@@ -56,11 +58,25 @@ done
 python3 "$repo/lab/check-p7-media-concurrent-fixture.py" --profile "$proof/profile.json"
 binding=()
 shutdown=${LUMINOR_MEDIA_TEST_SHUTDOWN:-0}
+abandoned=${LUMINOR_MEDIA_TEST_ABANDONED_TICKET:-0}
+abandoned_timeout=${LUMINOR_MEDIA_TEST_ABANDONED_TIMEOUT:-0}
+abandoned_startup=${LUMINOR_MEDIA_TEST_ABANDONED_STARTUP:-0}
+if [[ $abandoned_startup == 1 ]]; then
+    [[ $abandoned == 1 && $abandoned_timeout == 0 ]]
+    export LUMINOR_MEDIA_FIXTURE_STARTUP_MARKER="$root/published.marker"
+else
+    unset LUMINOR_MEDIA_FIXTURE_STARTUP_MARKER
+fi
+if [[ $abandoned_timeout == 1 ]]; then [[ $abandoned == 1 ]]; fi
+if [[ $abandoned_timeout != 1 ]]; then unset LUMINOR_MEDIA_TEST_ABANDONED_TIMEOUT; fi
 rotation=${LUMINOR_MEDIA_TEST_ROTATION:-0}
 prometheus=${LUMINOR_MEDIA_TEST_PROMETHEUS:-0}
 if [[ $prometheus == 1 ]]; then [[ $rotation == 1 && -n $candidate ]]; fi
 if [[ $shutdown == 1 || $rotation == 1 ]]; then [[ ${LUMINOR_MEDIA_OBSERVATIONS:-0} == 1 ]]; fi
 [[ ! ( $shutdown == 1 && $rotation == 1 ) ]]
+if [[ $abandoned == 1 ]]; then
+    [[ ${LUMINOR_MEDIA_OBSERVATIONS:-0} == 1 && $shutdown == 0 && $rotation == 0 && $prometheus == 0 ]]
+fi
 if [[ ${LUMINOR_MEDIA_OBSERVATIONS:-0} == 1 ]]; then
     binding=(--media-observations)
 elif [[ ${LUMINOR_MEDIA_ATTEMPT_BINDING:-0} == 1 ]]; then
@@ -79,7 +95,7 @@ if [[ $prometheus == 1 ]]; then
         bash "$repo/installer/opensips-runtime.sh" --prepare "$root/sip.cfg" "$root/sip.runtime.cfg"
     mv "$root/sip.runtime.cfg" "$root/sip.cfg"
 fi
-if [[ $shutdown == 1 || $rotation == 1 ]]; then
+if [[ $shutdown == 1 || $rotation == 1 || $abandoned == 1 ]]; then
     sed -i "/^loadmodule \"tm.so\"$/a loadmodule \"mi_datagram.so\"\nmodparam(\"mi_datagram\", \"socket_name\", \"$root/server.sock\")\nmodparam(\"mi_datagram\", \"unix_socket_mode\", 0600)" "$root/sip.cfg"
 fi
 sed -i "1i mpath=\"$moddir/\"" "$root/sip.cfg"
@@ -88,7 +104,7 @@ if [[ $rotation == 1 ]]; then
     install -m 0640 -o opensips -g opensips /dev/null "$root/routing"
 fi
 as_opensips=(setpriv --reuid=opensips --regid=opensips --clear-groups)
-"${as_opensips[@]}" opensips -C -f "$root/sip.cfg"
+"${as_opensips[@]}" "$sip_bin" -C -f "$root/sip.cfg"
 
 rtpengine --config-file=none --foreground --log-stderr --table=-1 --interface=192.168.56.20 \
     --listen-ng=127.0.0.1:2223 --port-min=20000 --port-max=20199 --delete-delay=0 >"$proof/rtpengine.log" 2>&1 &
@@ -118,14 +134,90 @@ stop_capture() {
 
 start_capture "$proof"
 
-"${as_opensips[@]}" opensips -F -f "$root/sip.cfg" >"$proof/opensips.log" 2>&1 &
+"${as_opensips[@]}" "$sip_bin" -F -f "$root/sip.cfg" >"$proof/opensips.log" 2>&1 &
 sip=$!
+if [[ $abandoned_startup == 1 ]]; then
+    result=0
+    wait "$sip" || result=$?
+    sip=
+    stop_capture "$proof"
+    [[ $result == 1 && ! -s $root/routing ]]
+    grep -Fq 'P7 fixture interrupted startup after RUNNING with a pending ticket' "$proof/opensips.log"
+    grep -Fq 'ordered shutdown deadline expired' "$proof/opensips.log"
+    ! grep -Fq 'media writer skipped' "$proof/opensips.log"
+    printf 'PASS: incomplete startup preserved the unpublished head and failed cleanly\n'
+    exit
+fi
 for _ in {1..80}; do
     if ss -Hlun 'sport = :5060' | grep -q '192.168.56.20:5060'; then break; fi
     kill -0 "$sip"
     sleep .1
 done
 ss -Hlun 'sport = :5060' | grep -q '192.168.56.20:5060'
+if [[ $abandoned == 1 ]]; then
+    for _ in {1..100}; do
+        if grep -q 'P7 fixture published the second media slot' "$proof/opensips.log"; then break; fi
+        kill -0 "$sip"
+        sleep .02
+    done
+    grep -q 'P7 fixture reserved the first media slot' "$proof/opensips.log"
+    grep -q 'P7 fixture published the second media slot' "$proof/opensips.log"
+    [[ ! -s $root/routing ]]
+    shutdown_writer=$("${as_opensips[@]}" env PYTHONPATH="$repo/lab" python3 - "$root" "$sip" <<'PY'
+from pathlib import Path
+import sys
+import time
+
+from opensips_statistics import request_mi
+
+directory = Path(sys.argv[1])
+for _ in range(100):
+    try:
+        if request_mi(directory, "sr_get_status", {"group": "core"}).get("Details") == "running":
+            workers = request_mi(directory, "ps")["Processes"]
+            if any(worker["Type"] == "attendant" and worker["PID"] == int(sys.argv[2]) for worker in workers):
+                (writer,) = [worker["PID"] for worker in workers if worker["Type"] == "Luminor media writer"]
+                assert type(writer) is int and writer > 1
+                print(writer)
+                break
+    except (OSError, RuntimeError):
+        pass
+    time.sleep(.01)
+else:
+    raise RuntimeError("OpenSIPS did not finish initialization before the negative control")
+PY
+)
+    [[ $(awk '/^PPid:/ {print $2}' "/proc/$shutdown_writer/status") == "$sip" ]]
+    kill -TERM "$sip"
+    if [[ ${LUMINOR_MEDIA_TEST_EXTRA_WRITER_TERM:-0} == 1 ]]; then
+        for _ in {1..100}; do
+            if grep -q 'P7 fixture producer holds its reservation during shutdown' "$proof/opensips.log"; then break; fi
+            sleep .01
+        done
+        grep -q 'P7 fixture producer holds its reservation during shutdown' "$proof/opensips.log"
+        [[ $(awk '/^PPid:/ {print $2}' "/proc/$shutdown_writer/status") == "$sip" ]]
+        kill -TERM "$shutdown_writer"
+    fi
+    result=0
+    wait "$sip" || result=$?
+    sip=
+    stop_capture "$proof"
+    if [[ $abandoned_timeout == 1 ]]; then
+        [[ $result == 1 && ! -s $root/routing ]]
+        grep -Fq 'ordered shutdown deadline expired' "$proof/opensips.log"
+        ! grep -Fq 'media writer skipped' "$proof/opensips.log"
+        printf 'PASS: timeout preserved the unpublished head and failed cleanly\n'
+        exit
+    fi
+    [[ $result == 0 ]]
+    if [[ ! -s $root/routing ]]; then
+        echo 'P7 fixture recovered no published observation after the abandoned reservation' >&2
+        exit 1
+    fi
+    install -m 0600 "$root/routing" "$proof/routing"
+    python3 "$repo/lab/check-p7-abandoned-media-ticket.py" "$proof" > "$proof/abandoned-ticket.json"
+    exit
+fi
 if [[ $prometheus == 1 ]]; then
     python3 "$repo/lab/check-p7-media-rotation.py" "$root" --scrape 0 >"$proof/scrapes-before.json"
 fi

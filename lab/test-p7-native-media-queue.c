@@ -61,6 +61,53 @@ static void check_pending_at_close(struct luminor_media_queue *queue)
 	assert(luminor_media_queue_take(queue, &out) == LUMINOR_MEDIA_QUEUE_EMPTY);
 }
 
+static void check_abandoned_at_close(struct luminor_media_queue *queue)
+{
+	const struct luminor_media_observation second = { .attempt = 2 };
+	struct luminor_media_observation out = { .attempt = 99 };
+	int ready[2], retire[2], status;
+	unsigned long admission = 0;
+	pid_t first, follower;
+	char token = 'R';
+
+	assert(pipe(ready) == 0 && pipe(retire) == 0);
+	first = fork();
+	assert(first >= 0);
+	if (first == 0) {
+		close(ready[0]);
+		close(retire[1]);
+		/* Reproduce the reservation CAS, then leave without publication. */
+		assert(atomic_compare_exchange_strong(&queue->admission, &admission, 1));
+		assert(write(ready[1], &token, 1) == 1);
+		assert(read(retire[0], &token, 1) == 1);
+		_exit(0);
+	}
+
+	close(ready[1]);
+	close(retire[0]);
+	assert(read(ready[0], &token, 1) == 1);
+	close(ready[0]);
+	follower = fork();
+	assert(follower >= 0);
+	if (follower == 0) {
+		assert(luminor_media_queue_offer(queue, &second) == LUMINOR_MEDIA_QUEUE_OK);
+		_exit(0);
+	}
+	assert(waitpid(follower, &status, 0) == follower && WIFEXITED(status) && WEXITSTATUS(status) == 0);
+	assert(luminor_media_queue_discard_unpublished_head(queue) == 0);
+	luminor_media_queue_close(queue);
+	assert(luminor_media_queue_take(queue, &out) == LUMINOR_MEDIA_QUEUE_BUSY && out.attempt == 99);
+
+	assert(write(retire[1], &token, 1) == 1);
+	close(retire[1]);
+	assert(waitpid(first, &status, 0) == first && WIFEXITED(status) && WEXITSTATUS(status) == 0);
+	assert(luminor_media_queue_discard_unpublished_head(queue) == 1);
+	assert(luminor_media_queue_discard_unpublished_head(queue) == 0);
+	assert(luminor_media_queue_take(queue, &out) == LUMINOR_MEDIA_QUEUE_OK && out.attempt == 2);
+	assert(luminor_media_queue_take(queue, &out) == LUMINOR_MEDIA_QUEUE_EMPTY);
+	assert(luminor_media_queue_discard_unpublished_head(queue) == 0);
+}
+
 static void check_ticket_rollover(struct luminor_media_queue *queue)
 {
 	const unsigned long mask = ULONG_MAX >> 1;
@@ -163,13 +210,15 @@ int main(void)
 	luminor_media_queue_init(queue);
 	check_pending_at_close(queue);
 	luminor_media_queue_init(queue);
+	check_abandoned_at_close(queue);
+	luminor_media_queue_init(queue);
 	check_ticket_rollover(queue);
 	luminor_media_queue_init(queue);
 	check_processes(queue, 1);
 	luminor_media_queue_init(queue);
 	check_processes(queue, PRODUCERS);
 	assert(munmap(queue, sizeof(*queue)) == 0);
-	puts("PASS: 128 slots, read-only consumer poll, full/close, delayed publication, ticket rollover,"
+	puts("PASS: 128 slots, read-only consumer poll, full/close, delayed and abandoned publication, ticket rollover,"
 		" FIFO, 2,000 single-producer and 8,000 multi-producer records");
 	return 0;
 }

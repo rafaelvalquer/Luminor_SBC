@@ -60,6 +60,14 @@ enum luminor_media_queue_result luminor_media_queue_offer(
 	return (ticket & ADMISSION_CLOSED) ? LUMINOR_MEDIA_QUEUE_CLOSED : LUMINOR_MEDIA_QUEUE_BUSY;
 }
 
+static void release_head(struct luminor_media_queue *queue, struct luminor_media_queue_slot *slot,
+	unsigned long ticket)
+{
+	atomic_store_explicit(&slot->sequence,
+		(ticket + LUMINOR_MEDIA_QUEUE_CAPACITY) & TICKET_MASK, memory_order_release);
+	queue->read_ticket = (ticket + 1) & TICKET_MASK;
+}
+
 enum luminor_media_queue_result luminor_media_queue_take(
 	struct luminor_media_queue *queue, struct luminor_media_observation *out)
 {
@@ -74,8 +82,19 @@ enum luminor_media_queue_result luminor_media_queue_take(
 
 	*out = slot->observation;
 	/* Only after the copy may a producer reuse this slot on the next lap. */
-	atomic_store_explicit(&slot->sequence,
-		(ticket + LUMINOR_MEDIA_QUEUE_CAPACITY) & TICKET_MASK, memory_order_release);
-	queue->read_ticket = next;
+	release_head(queue, slot, ticket);
 	return LUMINOR_MEDIA_QUEUE_OK;
+}
+
+int luminor_media_queue_discard_unpublished_head(struct luminor_media_queue *queue)
+{
+	unsigned long admission = atomic_load_explicit(&queue->admission, memory_order_acquire);
+	unsigned long ticket = queue->read_ticket;
+	struct luminor_media_queue_slot *slot = &queue->slots[ticket % LUMINOR_MEDIA_QUEUE_CAPACITY];
+
+	if (!(admission & ADMISSION_CLOSED) || (admission & TICKET_MASK) == ticket ||
+			atomic_load_explicit(&slot->sequence, memory_order_acquire) != ticket)
+		return 0;
+	release_head(queue, slot, ticket);
+	return 1;
 }
