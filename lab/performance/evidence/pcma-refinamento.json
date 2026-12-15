@@ -1,0 +1,88 @@
+{
+  "schema": 1,
+  "modo": "bridge-userspace",
+  "codec": "PCMA/8000, 20 ms",
+  "core": "9ce3c1744d85bc00feae68e2681fae94373be468",
+  "opensips": "3.6.10-1",
+  "rtpengine": "12.5.1.31-1",
+  "escopo": "concorrencia_refinamento",
+  "status": "PASS_EXPLORATORIO",
+  "sha256_relatorio_privado": "38e54360e0b7fc090f84702d272cb50e38154c6df842b25737f8d047f75ce67a",
+  "sha256_runtime_sbc": {
+    "bin/opensips": "c6466285f748a37686862b4545eb8fc1e22cba43e9b602914a359ec146caf0d5",
+    "bin/rtpengine": "bcd7265c3d20767532f5dcdd825e6ce827fcb1c63a1d9f3922de7c817e7d3a9e",
+    "opensips-example.cfg": "cd91320f4d19c38ea3a70b9a49b3ba3f0eefd8762675cac143490a111f218b3e"
+  },
+  "provas_desconexao": [
+    {
+      "host": "hostinger",
+      "unidade": "luminor-perf-generator-eacc7621392f.service",
+      "controle_confirmado": true,
+      "estado_final": "inactive",
+      "segundos_desde_eof": 0.031,
+      "sha256_vigia": "3c74ddc25f1fe162e4014524ddec5fbaff62e1565bbce54d7768a96c441d807b"
+    },
+    {
+      "host": "lightsail",
+      "unidade": "luminor-perf-generator-3f8a4bdb9d70.service",
+      "controle_confirmado": true,
+      "estado_final": "inactive",
+      "segundos_desde_eof": 0.047,
+      "sha256_vigia": "3c74ddc25f1fe162e4014524ddec5fbaff62e1565bbce54d7768a96c441d807b"
+    }
+  ],
+  "medicoes": [
+    {
+      "rodada": "8d164ad77065",
+      "host": "hostinger",
+      "papel": "sbc",
+      "inicio_utc": "2026-12-15T19:48:05.691553+00:00",
+      "janela_s": 300,
+      "midia_por_fluxo_s": 315,
+      "chamadas": 10,
+      "caps_observados": 2.000100449489241,
+      "p99_invite_200_ms": 6.621,
+      "quadros_por_perna": 157500,
+      "maior_jitter_rtp_ms": 9.17018576191961,
+      "reordenados": 4,
+      "amostras_linux": 299,
+      "cpu_cgroup_nucleos": 0.02915970684623498,
+      "memoria_pico_cgroup_bytes": 180523008,
+      "oom": 0,
+      "oom_kill": 0,
+      "captura_completa": true,
+      "sucesso_sip": true,
+      "sessoes_residuais_sbc": 0,
+      "sha256_pcap": "9d87228195c44b247276b4609282a2990b2fb5d0218f0530b323022243946387",
+      "sha256_amostras": "5bf7834645196cffe0302e4c6eeee8c43f1152fd628757c4a5bfc9df5397065a",
+      "reanalise_rtp_s": 1.564247101,
+      "bytes_do_pcap": 136128766
+    },
+    {
+      "rodada": "8d164ad77065",
+      "host": "lightsail",
+      "papel": "gerador",
+      "inicio_utc": "2026-12-15T19:48:05.691417+00:00",
+      "janela_s": 300,
+      "midia_por_fluxo_s": 315,
+      "chamadas": 10,
+      "caps_observados": 2.00003155605344,
+      "p99_invite_200_ms": 11.678,
+      "quadros_por_perna": 157500,
+      "maior_jitter_rtp_ms": 9.176993809090536,
+      "reordenados": 2,
+      "amostras_linux": 300,
+      "cpu_cgroup_nucleos": 0.042913569754703666,
+      "memoria_pico_cgroup_bytes": 261783552,
+      "oom": 0,
+      "oom_kill": 0,
+      "captura_completa": true,
+      "sucesso_sip": true,
+      "sessoes_residuais_sbc": 0,
+      "sha256_pcap": "15a6738949b7c9ffbcd767fd598eacfd907069916d130d82ba678a6acf69b2be",
+      "sha256_amostras": "9060ad638fd28fe5196ba5aabf438f15484934242d4824522a32f5287a56b69c",
+      "reanalise_rtp_s": 3.42801308,
+      "bytes_do_pcap": 136128766
+    }
+  ]
+}

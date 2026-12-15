@@ -4,12 +4,11 @@ umask 077
 [[ $(readlink /proc/self/ns/net) != "$(readlink /proc/1/ns/net)" &&
    -z $(ip route show default) && -z $(ip -6 route show default) ]]
 calls=$1 cps=$2 window=$3 device=$4
-[[ $calls =~ ^(10|25|50|75|100)$ && $cps =~ ^(2|4|5|8)$ && $window =~ ^(30|60)$ ]]
 [[ $device =~ ^lw[a-f0-9]{12}$ ]]
-hold=$((window + (calls+cps-1)/cps + 13))
-media=$((hold - 3))
 root=$(cd -- "$(dirname -- "$0")" && pwd -P)
 tools="$root/lab/performance"
+limits=$(python3 -B "$tools/hold_plan.py" load "$calls" "$cps" "$window")
+read -r hold media timeout_s <<< "$limits"
 sed "s/5500/$((hold*1000))/" p0-uac.xml > hold-uac.xml
 sed "s/12000/$(((hold+20)*1000))/" p0-uas.xml > hold-uas.xml
 python3 -B "$tools/hold_rtp.py" generate "$media"
@@ -33,7 +32,6 @@ done
 grep -q 'listening on' capture.log
 python3 -B "$tools/hold_sampler.py" samples.jsonl &
 sampler=$!
-timeout_s=$((hold+(calls+cps-1)/cps+25))
 sipp -sf hold-uas.xml -i 192.168.56.30 -p 5060 -mi 192.168.56.30 \
     -min_rtp_port 22000 -max_rtp_port 22199 -m "$calls" -l "$calls" \
     -timeout "${timeout_s}s" -timeout_error -trace_stat -stf uas.csv > uas.log 2>&1 &
@@ -69,15 +67,16 @@ if ((sip_status == 0)); then
     metrics_status=0
     python3 -B "$tools/hold_metrics.py" samples.jsonl --sip sip.json > metrics.json || metrics_status=$?
 fi
+analysis_started=$SECONDS
 python3 -B "$tools/hold_rtp.py" inspect hold.pcap --calls "$calls" --seconds "$media" "${sip_window[@]}" \
     > rtp.json || rtp_status=$?
-python3 - "$calls" "$cps" "$window" "$media" "$uac_status" "$uas_status" "$capture_status" "$sip_status" "$rtp_status" "$metrics_status" <<'PY'
+python3 - "$calls" "$cps" "$window" "$media" "$uac_status" "$uas_status" "$capture_status" "$sip_status" "$rtp_status" "$metrics_status" "$((SECONDS - analysis_started))" <<'PY'
 import json
 from hashlib import file_digest
 from pathlib import Path
 import sys
 
-calls, caps, window, media, uac, uas, capture, sip, rtp, metrics = map(int, sys.argv[1:])
+calls, caps, window, media, uac, uas, capture, sip, rtp, metrics, analysis_s = map(int, sys.argv[1:])
 with Path("capture.log").open() as log:
     complete = any(line.strip() == "0 packets dropped by kernel" for line in log)
 sip_data = json.loads(Path("sip.json").read_text()) if sip == 0 else None
@@ -87,5 +86,6 @@ with Path("samples.jsonl").open("rb") as file:
 print(json.dumps({"hold": {"calls": calls, "caps_configured": caps, "window_s": window, "media_s": media,
                            "uac_status": uac, "uas_status": uas, "capture_complete": complete and capture == 0,
                            "sip": sip_data, "rtp": rtp_data, "samples_sha256": sampler_hash,
+                           "pcap_bytes": Path("hold.pcap").stat().st_size, "rtp_analysis_s": analysis_s,
                            "metrics": json.loads(Path("metrics.json").read_text()) if metrics == 0 else None}}))
 PY

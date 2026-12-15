@@ -99,7 +99,7 @@ for ((n=0; n<40; n++)); do
     if ss -H -lun 'sport = :5060' | grep -Fq '192.168.56.20:5060'; then
         printf 'READY SBC\n'
         if [[ ${1:-} == routed ]]; then
-            sleep 320 & idle=$!
+            sleep "${5:-320}" & idle=$!
             wait "$idle"
             exit 0
         fi

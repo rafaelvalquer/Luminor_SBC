@@ -20,6 +20,7 @@ device="lw$job"
 run_dir=$PWD
 root_link=
 keeper=
+controller_watcher=
 sbc_pid=
 inner_capture=
 sampler=
@@ -28,7 +29,7 @@ cleanup() {
     local rc=$?
     trap - EXIT
     trap '' TERM INT HUP
-    for pid in "$inner_capture" "$sampler" "$sbc_pid" "$keeper"; do
+    for pid in "$controller_watcher" "$inner_capture" "$sampler" "$sbc_pid" "$keeper"; do
         if [[ $pid ]]; then
             kill -TERM "$pid" 2>/dev/null || true
             wait "$pid" 2>/dev/null || true
@@ -87,10 +88,32 @@ snapshot() {
 snapshot > host.before
 host_namespace=$(readlink /proc/self/ns/net)
 if [[ $mode == hold ]]; then
-    [[ $(df -Pk . | awk 'NR==2{print $4}') -ge 1048576 ]]
-    lifetime=310
+    expected_calls=${6:?chamadas reservadas}
+    expected_caps=${7:?CAPS reservados}
+    expected_window=${8:?janela reservada}
+    limits=$(python3 -B lab/performance/hold_plan.py node "$expected_calls" "$expected_caps" "$expected_window")
+    read -r lifetime idle_limit free_kib expected_media <<< "$limits"
+    available_kib=$(df -Pk . | awk 'NR==2{print $4}')
+    if [[ ! $available_kib =~ ^[0-9]+$ || $available_kib -lt $free_kib ]]; then
+        printf 'Espaço abaixo da reserva no host (%s KiB livres e %s KiB necessários)\n' "$available_kib" "$free_kib" >&2
+        exit 1
+    fi
+    if ((expected_window > 60)); then
+        exec 3<&0
+        python3 -B lab/performance/routed_watch.py "luminor-perf-${role}-${job}.service" 3 </dev/null \
+            > controller-watcher.log 2>&1 &
+        controller_watcher=$!
+        exec 3<&-
+        for ((attempt=0; attempt<20; attempt++)); do
+            kill -0 "$controller_watcher"
+            if [[ -f controller-watcher.ready ]]; then break; fi
+            sleep .05
+        done
+        [[ -f controller-watcher.ready ]]
+    fi
 else
     lifetime=170
+    idle_limit=235
 fi
 unshare --net sleep "$lifetime" &
 keeper=$!
@@ -137,14 +160,14 @@ if [[ $role == sbc ]]; then
         printf "%s\n" "A tabela de teste 42 já estava ocupada" >&2
         exit 1
     fi
-    nsenter --target "$keeper" --net -- bash "$run_dir/routed_sbc.sh" routed "$mode" "$forwarding" "$host" </dev/null &
+    nsenter --target "$keeper" --net -- bash "$run_dir/routed_sbc.sh" routed "$mode" "$forwarding" "$host" "$lifetime" </dev/null &
     sbc_pid=$!
 else
     ns ip addr add 192.168.56.30/32 dev "$device"
     printf 'READY generator\n'
 fi
 
-while read -r -t 235 action; do
+while read -r -t "$idle_limit" action; do
     action=${action%$'\r'}
     case "$action" in
         probe)
@@ -187,10 +210,10 @@ while read -r -t 235 action; do
             ;;
         stop_hold_record-*)
             [[ $role == sbc && $mode == hold && $inner_capture && $sampler ]]
-            [[ $action =~ ^stop_hold_record-(10|25|50|75|100)-([0-9]{1,3})-(30|60)$ ]]
-            count=${BASH_REMATCH[1]}
-            seconds=${BASH_REMATCH[2]}
-            window=${BASH_REMATCH[3]}
+            [[ $action == "stop_hold_record-$expected_calls-$expected_media-$expected_window" ]]
+            count=$expected_calls
+            seconds=$expected_media
+            window=$expected_window
             capture_status=0 sampler_status=0 rtp_status=0 sip_status=0 metrics_status=1
             kill -TERM "$inner_capture" && wait "$inner_capture" || capture_status=$?
             inner_capture=
@@ -217,6 +240,7 @@ while read -r -t 235 action; do
                 python3 -B lab/performance/hold_metrics.py samples.jsonl --sip sbc-sip.json \
                     > sbc-metrics.json || metrics_status=$?
             fi
+            analysis_started=$SECONDS
             python3 -B lab/performance/hold_rtp.py inspect sbc.pcap --calls "$count" --seconds "$seconds" \
                 "${sip_window[@]}" > sbc-rtp.json || rtp_status=$?
             kernel_status=0
@@ -229,7 +253,7 @@ while read -r -t 235 action; do
                 fi
                 if [[ -e /proc/rtpengine/42 ]]; then kernel_status=1; fi
             fi
-            python3 - "$capture_status" "$sampler_status" "$rtp_status" "$sip_status" "$metrics_status" "$kernel_status" "$forwarding" <<'PY'
+            python3 - "$capture_status" "$sampler_status" "$rtp_status" "$sip_status" "$metrics_status" "$kernel_status" "$forwarding" "$((SECONDS - analysis_started))" <<'PY'
 import json
 from hashlib import file_digest
 from pathlib import Path
@@ -249,6 +273,7 @@ print("HOLD_CAPTURE " + json.dumps({"rtp": json.loads(Path("sbc-rtp.json").read_
                                     "capture_status": capture_rc, "sampler_status": sampler_rc,
                                     "rtp_status": rtp_rc, "sip_status": sip_rc, "metrics_status": metrics_rc,
                                     "forwarding": forwarding, "kernel_status": kernel_rc,
+                                    "pcap_bytes": Path("sbc.pcap").stat().st_size, "rtp_analysis_s": int(sys.argv[8]),
                                     "auto_path": json.loads(Path("auto-path.json").read_text())
                                         if forwarding == "auto" else None,
                                     "kernel": json.loads(Path("kernel.json").read_text())
@@ -258,8 +283,8 @@ PY
             ;;
         hold-*)
             [[ $role == generator && $mode == hold ]]
-            [[ $action =~ ^hold-(10|25|50|75|100)-(2|4|5|8)-(30|60)$ ]]
-            count=${BASH_REMATCH[1]} cps=${BASH_REMATCH[2]} window=${BASH_REMATCH[3]}
+            [[ $action == "hold-$expected_calls-$expected_caps-$expected_window" ]]
+            count=$expected_calls cps=$expected_caps window=$expected_window
             mkdir "$action"
             cp -- p0-uac.xml p0-uas.xml "$action/"
             if (cd "$action"; ns bash "$run_dir/routed_hold.sh" "$count" "$cps" "$window" "$device"); then

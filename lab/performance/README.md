@@ -105,3 +105,14 @@ python3 lab/performance/rc2_export.py "$CHECKPOINT_PRIVADO" "$MANIFESTO_RESULTAD
 ```
 
 Para a calibração inicial selecione `--series 1`. Recupere `rodadas/comparacao.json` e `resultado.sha256` do mesmo diretório privado antes de exportar.
+
+## Refinamento e sustentação de Bridge Userspace
+
+Use `--window 300` ou `600` para refinamento e `1800` ou `3600` para sustentação. Janelas longas exigem o runtime pareado e Bridge Userspace. A combinação de chamadas, CAPS e duração determina o limite por arquivo e o espaço exigido nos dois hosts. O executor recusa capturas projetadas acima de 2.304 MiB por host e preserva uma reserva de 1 GiB além do limite da captura. A unidade verifica a disponibilidade antes de criar o namespace. Os PCAPs integrais continuam em área privada.
+
+```bash
+python3 lab/performance/hold_series.py --sbc-runtime "$INDICE_HOSTINGER" --degraus 10 \
+  --caps 2 --window 1800 --evidencias "$SERIE_PRIVADA"
+```
+
+A análise PCMA verifica pacotes, tons e continuidade ao longo de múltiplas voltas da sequência RTP. O vigia remoto para a sua própria unidade quando o canal do controlador fecha durante uma rodada longa. O limite de vida do systemd continua valendo e os resultados ficam provisórios até as duas unidades confirmarem o encerramento. Para retomar um checkpoint, use o mesmo diretório, runtime e parâmetros.

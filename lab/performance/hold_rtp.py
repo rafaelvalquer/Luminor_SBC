@@ -1,7 +1,7 @@
 """Valide PCMA contínuo em PCAP local Linux RAW de uma topologia fixa da bancada."""
 import argparse
 from collections import defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from functools import lru_cache
 from hashlib import file_digest, sha256
 import ipaddress
@@ -9,6 +9,8 @@ import json
 import math
 from pathlib import Path
 import struct
+
+from hold_plan import MAX_MEDIA_SECONDS
 
 
 ENDPOINTS = {last: ipaddress.IPv4Address(f"192.168.56.{last}").packed for last in (10, 20, 30)}
@@ -89,7 +91,9 @@ class Stream:
     seq: int
     ts: int
     phase: int
-    bits: int = 0
+    expected: int
+    bits: bytearray = field(init=False, repr=False)
+    unique: int = 0
     low: int = 0
     high: int = 0
     reordered: int = 0
@@ -105,20 +109,29 @@ class Stream:
     jitter_ns: float = 0.0
     max_jitter_ns: float = 0.0
 
+    def __post_init__(self):
+        self.bits = bytearray((self.expected + 32 + 7) // 8)
+
     def add(self, seq, ts, payload, tones, arrival_ns, in_window):
-        offset = ((seq - self.seq + 32768) % 65536) - 32768
-        if not -16 <= offset <= 9000:
+        # O timestamp distingue as voltas da sequência de 16 bits.
+        ticks = ((ts - self.ts + 2**31) % 2**32) - 2**31
+        offset, remainder = divmod(ticks, 160)
+        if remainder or (self.seq + offset) % 65536 != seq:
+            self.wrong_timestamp += 1
+            return
+        if not -16 <= offset < self.expected + 16:
             self.invalid_offset += 1
             return
-        mask = 1 << (offset + 16)
-        if self.bits & mask:
+        index, bit = divmod(offset + 16, 8)
+        mask = 1 << bit
+        if self.bits[index] & mask:
             self.duplicate += 1
             return
-        self.bits |= mask
+        self.bits[index] |= mask
+        self.unique += 1
         self.reordered += offset < self.high
         self.low = min(self.low, offset)
         self.high = max(self.high, offset)
-        self.wrong_timestamp += ((ts - self.ts) % (1 << 32)) != (160 * offset) % (1 << 32)
         self.wrong_payload += payload != tones[(self.phase + offset) % 5]
         if in_window:
             self.in_window += 1
@@ -136,7 +149,7 @@ class Stream:
 
     def fingerprint(self, flow):
         return (flow, ((self.seq + self.low) % 65536), ((self.ts + 160 * self.low) % (1 << 32)),
-                hex(self.bits >> (self.low + 16)))
+                hex(int.from_bytes(self.bits, "little") >> (self.low + 16)))
 
 
 def inspect(path, calls, seconds, window=None):
@@ -153,7 +166,7 @@ def inspect(path, calls, seconds, window=None):
             if flow not in streams:
                 if len(streams) >= calls * 2:
                     raise ValueError(f"quantidade inesperada de fluxos {name}")
-                streams[flow] = Stream(seq, ts, tones[hz].index(payload) if payload in tones[hz] else 0)
+                streams[flow] = Stream(seq, ts, tones[hz].index(payload) if payload in tones[hz] else 0, expected)
             streams[flow].add(seq, ts, payload, tones[hz], clock, window is None or window[0] <= clock < window[1])
         capture.seek(0)
         digest = file_digest(capture, "sha256").hexdigest()
@@ -162,7 +175,7 @@ def inspect(path, calls, seconds, window=None):
     for name, *_ in LEGS.values():
         streams = groups[name]
         values = list(streams.values())
-        sizes = [s.bits.bit_count() for s in values]
+        sizes = [s.unique for s in values]
         params = {
             "flows": len(values), "frames": sum(sizes),
             "destination_ports": sorted({key[1] for key in streams}),
@@ -175,7 +188,7 @@ def inspect(path, calls, seconds, window=None):
             "offset_errors": sum(s.invalid_offset for s in values),
             "max_arrival_gap_ms": max((s.max_arrival_gap_ns for s in values), default=0) / 1_000_000,
             "max_jitter_ms": max((s.max_jitter_ns for s in values), default=0) / 1_000_000,
-            "sequence_gaps": sum(s.high - s.low + 1 - s.bits.bit_count() for s in values),
+            "sequence_gaps": sum(s.high - s.low + 1 - s.unique for s in values),
             "sequence_sha256": sha256(json.dumps(sorted(s.fingerprint(key) for key, s in streams.items()))
                                      .encode("ascii")).hexdigest(),
         }
@@ -212,8 +225,8 @@ def main():
     check.add_argument("--seconds", type=int, required=True)
     check.add_argument("--sip", type=Path)
     args = parser.parse_args()
-    if not 2 <= args.seconds <= 150:
-        parser.error("duração fora da faixa de 2 a 150 s")
+    if not 2 <= args.seconds <= MAX_MEDIA_SECONDS:
+        parser.error(f"duração fora da faixa de 2 a {MAX_MEDIA_SECONDS} s")
     if args.action == "generate":
         generate(args.seconds)
         return 0

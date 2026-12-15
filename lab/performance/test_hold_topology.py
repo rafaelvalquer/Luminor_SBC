@@ -1,5 +1,6 @@
 import unittest
 
+from hold_plan import hold_plan
 from hold_sip import joint_window, NANOSECONDS
 from routed_calibration import auto_userspace_carries_rtp, command
 
@@ -37,6 +38,21 @@ class HoldTopologyTest(unittest.TestCase):
         self.assertTrue(auto_userspace_carries_rtp(metrics, 10))
         metrics["rede"]["udp_delta"]["InDatagrams"] = 0
         self.assertFalse(auto_userspace_carries_rtp(metrics, 10))
+
+    def test_long_windows_bind_both_hosts_to_the_same_resource_plan(self):
+        plan = hold_plan(10, 2, 1800)
+        self.assertGreater(plan.file_mib, 512)
+        self.assertGreater(plan.runtime_s, plan.generator_deadline_s + plan.analysis_deadline_s)
+        self.assertGreater(plan.idle_s, plan.generator_deadline_s)
+        for role, host, runtime in (("sbc", "hostinger", b"index"), ("generator", "lightsail", None)):
+            ssh, _ = command(role, "0" * 12, runtime, (10, 1800), host)
+            self.assertIn(f"RuntimeMaxSec={plan.runtime_s}s", ssh[-1])
+            self.assertIn(f"LimitFSIZE={plan.file_mib}M", ssh[-1])
+            self.assertIn(f"hold {host} userspace 10 2 1800", ssh[-1])
+        with self.assertRaisesRegex(ValueError, "Captura prevista"):
+            hold_plan(100, 2, 3600)
+        with self.assertRaisesRegex(ValueError, "Userspace"):
+            command("sbc", "0" * 12, b"index", (10, 1800), "lightsail", "kernel")
 
     def test_joint_window_uses_intersection(self):
         def span(start, end):

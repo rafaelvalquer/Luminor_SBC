@@ -49,7 +49,7 @@ def process(pid):
 
 def sample(cgroup, kernel_table=None):
     fields = ("cpu.stat", "cpu.max", "cpuset.cpus.effective", "memory.current", "memory.peak",
-              "memory.events", "memory.swap.current", "io.stat")
+              "memory.events", "memory.stat", "memory.swap.current", "io.stat")
     sources = {field: read(cgroup / field) for field in fields}
     network = (read("/proc/net/dev") or "").splitlines()[2:]
     udp = [line for line in (read("/proc/net/snmp") or "").splitlines() if line.startswith("Udp:")]

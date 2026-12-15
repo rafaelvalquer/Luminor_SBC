@@ -12,11 +12,12 @@ import sys
 import tempfile
 from uuid import uuid4
 
+from hold_plan import CALLS as LEVELS, CAPS, WINDOWS, hold_plan, hold_scope
+
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 EXECUTOR = HERE / "routed_calibration.py"
-LEVELS = (10, 25, 50, 75, 100)
 PASS = "PASS_EXPLORATORIO"
 INVALID = "INVALIDO"
 RUNNING = "EM_ANDAMENTO"
@@ -123,12 +124,12 @@ def report_path(attempt, expected_calls, caps, window):
     report = read_json(candidates[0])
     hold = report["hold"]
     sip = hold["sip"]
-    if not (report["scope"] == "concorrencia_exploratoria" and report["status"] == "preliminar"
+    if not (report["scope"] == hold_scope(window) and report["status"] == "preliminar"
             and report["quality_valid"] is True and report["sessions_after"] == 0
             and hold["calls"] == expected_calls and hold["caps_configured"] == caps
             and hold["window_s"] == window and sip["min_established"] == expected_calls
             and sip["window_end_ns"] - sip["window_start_ns"] == window * 1_000_000_000):
-        raise ValueError("relatório final não comprova o degrau exploratório")
+        raise ValueError("relatório final sem prova do patamar reservado")
     return candidates[0]
 
 
@@ -212,10 +213,12 @@ def run(base, runtime, levels, caps, window, retry_invalid=False, *, executor=EX
     runtime = runtime.resolve(strict=True)
     if not base.is_dir() or base.is_relative_to(ROOT):
         raise ValueError("use um diretório privado existente, fora deste checkout")
-    if caps not in (2, 4, 5, 8) or window not in (30, 60):
+    if caps not in CAPS or window not in WINDOWS:
         raise ValueError("CAPS ou janela fora da matriz exploratória")
     if not levels or any(level not in LEVELS for level in levels) or list(levels) != sorted(set(levels)):
         raise ValueError("degraus devem ser únicos, suportados e em ordem crescente")
+    for level in levels:
+        hold_plan(level, caps, window)
     config = {"degraus": list(levels), "caps": caps, "janela_s": window, "sha256_indice_runtime": digest(runtime)}
     checkpoint = base / "serie.json"
     with controller_lock(base / ".hold-series.lock"):
@@ -250,8 +253,8 @@ def main():
     parser.add_argument("--evidencias", type=Path, required=True)
     parser.add_argument("--sbc-runtime", type=Path, required=True)
     parser.add_argument("--degraus", type=int, nargs="+", choices=LEVELS, default=LEVELS)
-    parser.add_argument("--caps", type=int, choices=(2, 4, 5, 8), default=4)
-    parser.add_argument("--window", type=int, choices=(30, 60), default=60)
+    parser.add_argument("--caps", type=int, choices=CAPS, default=4)
+    parser.add_argument("--window", type=int, choices=WINDOWS, default=60)
     parser.add_argument("--reexecutar-invalido", action="store_true",
                         help="adicione uma tentativa após um degrau inválido ou interrompido")
     args = parser.parse_args()

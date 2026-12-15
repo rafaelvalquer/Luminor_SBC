@@ -17,6 +17,7 @@ import threading
 import time
 
 from hold_kernel import MIN_PCMA_PACKETS_PER_S
+from hold_plan import CALLS, CAPS, WINDOWS, hold_plan
 
 
 HERE = Path(__file__).resolve().parent
@@ -47,7 +48,7 @@ def runtime_index(path):
     return (root + "\n" + "".join(f"{hashes[name]}  {name}\n" for name in RUNTIME_FILES)).encode("ascii")
 
 
-def command(role, job, runtime, hold=None, host=None, forwarding="userspace"):
+def command(role, job, runtime, hold=None, host=None, forwarding="userspace", caps=2):
     host = host or ("hostinger" if role == "sbc" else "lightsail")
     if host == "lightsail" and role == "sbc" and runtime is None:
         raise ValueError("a Lightsail requer seu próprio runtime validado")
@@ -55,6 +56,9 @@ def command(role, job, runtime, hold=None, host=None, forwarding="userspace"):
         forwarding != "userspace" and (role != "sbc" or hold is None or runtime is None)
     ) or (forwarding == "kernel" and host != "lightsail"):
         raise ValueError("AUTO e Kernel exigem rodada curta e runtime pareado do SBC. Kernel exige Lightsail.")
+    plan = hold_plan(hold[0], caps, hold[1]) if hold is not None else None
+    if plan and plan.window > 60 and role == "sbc" and (runtime is None or forwarding != "userspace"):
+        raise ValueError("Janelas longas exigem SBC Userspace e runtime pareado")
     files = {
         "routed_node.sh": HERE / "routed_node.sh",
         "lab/performance/verify_routed_pcma.py": HERE / "verify_routed_pcma.py",
@@ -69,7 +73,9 @@ def command(role, job, runtime, hold=None, host=None, forwarding="userspace"):
         for scenario in ("p0-uac.xml", "p0-uas.xml"):
             files[scenario] = ROOT / "lab/sipp" / scenario
     if hold is not None:
-        for name in ("hold_rtp.py", "hold_sip.py", "hold_sampler.py", "hold_metrics.py"):
+        if plan.window > 60:
+            files["lab/performance/routed_watch.py"] = HERE / "routed_watch.py"
+        for name in ("hold_rtp.py", "hold_sip.py", "hold_sampler.py", "hold_metrics.py", "hold_plan.py"):
             files[f"lab/performance/{name}"] = HERE / name
         if forwarding in {"kernel", "auto"} and host == "lightsail":
             files["lab/performance/hold_kernel.py"] = HERE / "hold_kernel.py"
@@ -92,7 +98,8 @@ def command(role, job, runtime, hold=None, host=None, forwarding="userspace"):
     data = archive.getvalue()
     content = base64.b64encode(data).decode()
     digest = hashlib.sha256(data).hexdigest()
-    mode, seconds, fsize = ("hold", 310, "512M") if hold is not None else ("pilot", 170, "64M")
+    mode, seconds, fsize = ("hold", plan.runtime_s, f"{plan.file_mib}M") if plan else ("pilot", 170, "64M")
+    hold_args = f" {hold[0]} {caps} {hold[1]}" if plan else ""
     root = f"/var/tmp/luminor-routed-{job}" if hold is not None else f"/tmp/luminor-routed-{job}"
     unit = f"luminor-perf-{role}-{job}"
     lock = "/run/luminor-p7-native.lock" if host == "hostinger" else '"$HOME/luminor-lab/aws-suite.lock"'
@@ -101,7 +108,7 @@ def command(role, job, runtime, hold=None, host=None, forwarding="userspace"):
               f"-p RuntimeMaxSec={seconds}s -p TimeoutStopSec=15s -p KillMode=control-group "
               f"-p TasksMax=96 -p MemoryMax=275M -p LimitFSIZE={fsize} -p UMask=0077 "
               f"-p WorkingDirectory={root} /usr/bin/flock -n -E 75 {lock} "
-              f"/bin/bash {root}/routed_node.sh {role} {job} {mode} {host} {forwarding}")
+              f"/bin/bash {root}/routed_node.sh {role} {job} {mode} {host} {forwarding}{hold_args}")
     shell = (f'set -eu; umask 077; IFS= read -r -t 45 payload; mkdir -m 700 {root}; cd {root}; '
              'printf %s "$payload" | tr -d "\\r" | base64 -d > suite.tar.gz; unset payload; '
              f"printf '%s  suite.tar.gz\\n' {digest} | sha256sum -c - >&2; "
@@ -166,6 +173,7 @@ def hold_issues(summary, forwarding="userspace", sbc_host="hostinger"):
 
 
 def run(job, evidence, caps, runtime, hold=None, sbc_host="hostinger", forwarding="userspace"):
+    plan = hold_plan(hold[0], caps, hold[1]) if hold is not None else None
     hosts = {"sbc": sbc_host, "generator": "lightsail" if sbc_host == "hostinger" else "hostinger"}
     anchor = "sbc" if sbc_host == "hostinger" else "generator"
     initiator = "generator" if anchor == "sbc" else "sbc"
@@ -209,7 +217,7 @@ def run(job, evidence, caps, runtime, hold=None, sbc_host="hostinger", forwardin
     try:
         for role, host in hosts.items():
             role_mode = forwarding if role == "sbc" else "userspace"
-            ssh_command, archive = command(role, job, runtime, hold, host, role_mode)
+            ssh_command, archive = command(role, job, runtime, hold, host, role_mode, caps)
             proc = subprocess.Popen(ssh_command, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                     stderr=subprocess.PIPE, encoding="utf-8", errors="replace", bufsize=1)
             peers[role] = proc
@@ -251,10 +259,12 @@ def run(job, evidence, caps, runtime, hold=None, sbc_host="hostinger", forwardin
             if stage != "smoke":
                 send("sbc", "record")
                 expect(lambda role, line: role == "sbc" and line == "RECORDING", 8)
+            if stage.startswith("hold-"):
+                print(f"Patamar PCMA iniciado: {calls} chamadas, {caps} CAPS, janela de {plan.window} s", flush=True)
             send("generator", stage)
             result = expect(lambda role, line: role == "generator"
                             and line.startswith(('{"uac":', '{"hold":', 'CASE FAILED ')),
-                            220 if hold is not None else 105)
+                            plan.generator_deadline_s if stage.startswith("hold-") else 105)
             if not result.startswith("{"):
                 raise RuntimeError(result)
             summary = json.loads(result)
@@ -266,8 +276,13 @@ def run(job, evidence, caps, runtime, hold=None, sbc_host="hostinger", forwardin
             summary["sessions_after"] = int(expect(lambda role, line: line.startswith("SESSIONS "), 8).split()[-1])
             if stage.startswith("hold-"):
                 data = summary["hold"]
-                send("sbc", f"stop_hold_record-{calls}-{data['media_s']}-{data['window_s']}")
-                report = expect(lambda role, line: role == "sbc" and line.startswith("HOLD_CAPTURE "), 60)
+                if (data["calls"], data["caps_configured"], data["media_s"], data["window_s"]) != (
+                    calls, caps, plan.media_s, plan.window
+                ):
+                    raise ValueError("Relatório do gerador divergiu do patamar reservado")
+                send("sbc", f"stop_hold_record-{calls}-{plan.media_s}-{plan.window}")
+                report = expect(lambda role, line: role == "sbc" and line.startswith("HOLD_CAPTURE "),
+                                plan.analysis_deadline_s)
                 summary["sbc"] = json.loads(report.split(" ", 1)[1])
                 summary["issues"] = hold_issues(summary, forwarding, sbc_host)
                 valid = not summary["issues"]
@@ -282,7 +297,7 @@ def run(job, evidence, caps, runtime, hold=None, sbc_host="hostinger", forwardin
                 valid = False
             summary["hosts"] = hosts
             summary["forwarding"] = forwarding
-            summary["scope"] = "concorrencia_exploratoria" if stage.startswith("hold-") else "calibracao"
+            summary["scope"] = plan.scope if stage.startswith("hold-") else "calibracao"
             summary["status"] = "provisorio"
             summary["quality_valid"] = valid
             (evidence / f"{stage}.provisorio.json").write_text(json.dumps(summary, indent=2) + "\n",
@@ -328,19 +343,23 @@ def run(job, evidence, caps, runtime, hold=None, sbc_host="hostinger", forwardin
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--caps", type=int, choices=(2, 4, 5, 8), required=True)
-    parser.add_argument("--hold-calls", type=int, choices=(10, 25, 50, 75, 100))
-    parser.add_argument("--window", type=int, choices=(30, 60), default=60)
+    parser.add_argument("--caps", type=int, choices=CAPS, required=True)
+    parser.add_argument("--hold-calls", type=int, choices=CALLS)
+    parser.add_argument("--window", type=int, choices=WINDOWS, default=60)
     parser.add_argument("--evidencias", type=Path, required=True)
     parser.add_argument("--sbc-host", choices=tuple(HOSTS), default="hostinger")
     parser.add_argument("--forwarding", choices=("userspace", "kernel", "auto"), default="userspace")
     parser.add_argument("--sbc-runtime", type=Path, help="índice privado do runtime pareado")
     args = parser.parse_args()
+    if args.hold_calls is None and args.window > 60:
+        parser.error("Janelas longas exigem um degrau de concorrência")
     if args.hold_calls is None and args.caps == 5:
         parser.error("5 CAPS exige um degrau de concorrência")
     if args.sbc_host == "lightsail" and args.sbc_runtime is None:
         parser.error("a Lightsail requer o índice privado do seu próprio runtime")
     hold = (args.hold_calls, args.window) if args.hold_calls is not None else None
+    if args.window > 60 and (args.forwarding != "userspace" or args.sbc_runtime is None):
+        parser.error("Janelas longas exigem SBC Userspace e runtime pareado")
     if args.forwarding != "userspace" and (hold is None or args.sbc_runtime is None):
         parser.error("AUTO e Kernel exigem um degrau de concorrência e runtime pareado")
     if args.forwarding == "kernel" and args.sbc_host != "lightsail":

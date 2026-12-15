@@ -3,7 +3,7 @@ import tempfile
 from pathlib import Path
 import unittest
 
-from hold_rtp import LEGS, inspect, tone_frames
+from hold_rtp import LEGS, Stream, inspect, tone_frames
 
 
 def write_capture(path, *, crowded=False, dropped=False):
@@ -35,6 +35,21 @@ class HoldRtpTest(unittest.TestCase):
             self.assertTrue(result["valid"])
             self.assertEqual(result["legs"]["uac_sbc"]["max_arrival_gap_ms"], 20)
             self.assertEqual(result["legs"]["uac_sbc"]["max_jitter_ms"], 0)
+
+    def test_distinguishes_packets_across_multiple_sequence_cycles(self):
+        expected = 131_100
+        start_seq, start_ts = 65530, 2**32 - 320
+        tones = tone_frames(440)
+        stream = Stream(start_seq, start_ts, 0, expected)
+        for i in range(expected):
+            seq, ts = (start_seq + i) % 65536, (start_ts + 160 * i) % 2**32
+            stream.add(seq, ts, tones[i % 5], tones, i * 20_000_000, True)
+        self.assertEqual((stream.unique, stream.high, stream.in_window), (expected, expected - 1, expected))
+        self.assertEqual((stream.duplicate, stream.wrong_timestamp, stream.wrong_payload), (0, 0, 0))
+        stream.add(start_seq, start_ts, tones[0], tones, expected * 20_000_000, True)
+        stream.add(start_seq + 1, start_ts + 1, tones[0], tones, expected * 20_000_000, True)
+        self.assertEqual((stream.duplicate, stream.wrong_timestamp), (1, 1))
+        self.assertLess(len(stream.bits), 17_000)
 
     def test_burst_cannot_satisfy_continuity_by_count_alone(self):
         with tempfile.TemporaryDirectory() as directory:

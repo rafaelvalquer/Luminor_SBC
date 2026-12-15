@@ -152,6 +152,7 @@ def cgroup_summary(samples, seconds):
         raise ValueError("cpu.stat sem uso do cgroup para toda a janela")
     limit = cpu_limit(groups)
     cores = cpu["usage_usec"] / 1_000_000 / seconds
+    memory = [counters(row.get("memory.stat")) or {} for row in groups]
     return {
         "cpu": {
             "equivalentes_de_nucleo": cores,
@@ -166,6 +167,8 @@ def cgroup_summary(samples, seconds):
             "bytes": gauge([row.get("memory.current") for row in groups]),
             "pico_historico_cgroup_bytes": gauge([row.get("memory.peak") for row in groups]),
             "swap_bytes": gauge([row.get("memory.swap.current") for row in groups]),
+            "anon_bytes": gauge([row.get("anon") for row in memory]),
+            "file_bytes": gauge([row.get("file") for row in memory]),
             "delta_eventos": delta([counters(row.get("memory.events")) for row in groups], "memory.events"),
         },
     }

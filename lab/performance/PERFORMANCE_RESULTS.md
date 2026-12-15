@@ -133,3 +133,16 @@ Os registros brutos estão em `/var/tmp/luminor-routed-<id>` nos dois hosts. [Da
 ## Transcoding RC.2 exploratório na Hostinger
 
 As 24 rodadas da série principal confirmaram 240 chamadas, áudio bidirecional sintético e zero sessões residuais. Cada comparação manteve a mesma carga e a mesma afinidade entre variantes. A diferença observada na CPU média por chamada foi de 4,74% em PCMA ↔ G.729 e 3,87% em PCMU ↔ G.729, com faixas sobrepostas. [Metodologia, limitações e evidências](ENGINE_COMPARISON.md#hostinger--abba-exploratório)
+
+## Bridge Userspace · refinamento de cinco minutos
+
+A Hostinger executou o SBC e a Lightsail gerou a carga da rodada `8d164ad77065`. As duas pernas SIP mantiveram dez diálogos simultâneos por 300 s a 2 CAPS e encerraram com zero sessões NG. Ao longo dos 315 s de áudio por fluxo, cada captura registrou 157.500 quadros PCMA em cada uma das quatro pernas. As sequências e o conteúdo corresponderam entre os hosts, sem lacunas. O maior jitter observado foi de 9,18 ms, e o p99 INVITE → 200 no gerador foi de 11,678 ms.
+
+| Host | Função | CPU do cgroup | Pico de memória do cgroup | Reanálise do PCAP |
+| --- | --- | ---: | ---: | ---: |
+| Hostinger | SBC | 0,0292 núcleo | 172,2 MiB | 1,56 s |
+| Lightsail | Gerador | 0,0429 núcleo | 249,7 MiB | 3,43 s |
+
+Cada PCAP ocupou 136.128.766 bytes. A reanálise reproduziu os resumos RTP originais. O pico de memória inclui páginas de arquivo da captura e a preparação da rodada. As duas unidades encerraram com a comparação final do host aprovada. Em testes separados, o fechamento do canal SSH parou as unidades descartáveis nas duas VPSs. O patamar de cinco minutos é uma prova em carga fixa, abaixo dos degraus anteriores de concorrência da Hostinger.
+
+A primeira rodada de 30 min a 10 chamadas foi iniciada em `1a87dd1bc36b`. O resultado permanece pendente até a validação das capturas, das métricas e da drenagem. [Dados e hashes](evidence/pcma-refinamento.json) · [Tabela CSV](evidence/pcma-refinamento.csv)
