@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Recepção EVI em lote na carga mista da P7
+
+O comparativo a 48 chamadas/s em loopback privado reduziu os relatos EAGAIN de 2.055 para 117, com 3.840 chamadas, 19.200 marcos CDR, 3.840 tentativas e 19.200 mensagens Ladder reconciliados. Os quatro blocos tiveram áudio bidirecional e zero sessões residuais. O ensaio separado de cobertura confirmou 876 ondas com múltiplos eventos no modo em lote. QG7 segue parcial para a bancada com gerador independente. [Comparativo e evidências](docs/development/call-health-intelligence.md#contrapressão-evi-em-lotes-na-carga-mista)
+
 ## Origem imediata da falha RTP e controle em loopback na P7
 
 A série com SIPp 3.8.0 na bridge reprovou o RTP em dois blocos. A sonda confirmou quatro ocorrências em que o SIPp recebeu `EPERM` no envio UDP após bind e connect válidos e fechou o mesmo socket antes do ICMP. No controle de contadores, somente o bloco com `EPERM` incrementou `OutDiscards`. Os contadores agregados do conntrack não individualizaram a causa. Em loopback privado, os seis blocos a 48 chamadas/s passaram com 5.760 chamadas, 28.800 marcos CDR e zero sessões residuais. QG7 segue parcial para a bancada com gerador independente. [Crossover, cronologia e controle](docs/development/call-health-intelligence.md#sipp-upstream-e-isolamento-da-falha-de-envio-rtp)

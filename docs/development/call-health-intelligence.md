@@ -1176,3 +1176,28 @@ No controle sem bridge, o SIPp 3.8.0 completou os seis blocos Essential → Stan
 | `sipp-3.8.0-profiles-loopback-48cps-20261215-091922/` | `verified-loopback.json` | `4baec4bd1add6b966af66d9c5b9f2254feb87deea939ba440e19b72135f8f0ee` |
 
 Os lançadores, capturas e fontes das sondas estão junto aos relatórios. O correlacionador ordena os eventos do mesmo endpoint por timestamp e mantém o cookie de cada registro para distinguir descritores reutilizados. A sonda temporária de ciclo de vida foi validada em 162 sockets, incluindo reuso de descritor e encerramento entre threads, e em um controle conjunto de 20.000 datagramas UDP. A nova regressão do correlacionador e as demais suítes somaram 95 testes Python aprovados. A triagem independente de rede revisou interpretação e limites dos contadores.
+
+### Contrapressão EVI em lotes na carga mista
+
+O comparativo local usou o perfil Standard, journal CDR v2, SIPp 3.8.0 e os mesmos binários SBC e spool. O gerador e o SBC compartilharam um namespace privado em loopback, com CPUs distintas. O PostgreSQL executou em outra CPU, sem rede e com volume próprio. A ordem A–B–B–A alternou recepção individual (A) e `--evi-batch` (B). Cada bloco ofereceu cerca de 24 chamadas/s em cada classe, ponte PCMA e PCMA–G.729, por 20 segundos. O verificador conferiu os hashes dos binários, do perfil, da configuração e do PCAP e verificou a opção EVI contra o manifesto.
+
+| Bloco | Recepção | Relatos EAGAIN | CPU SBC (CPU-s) | INVITE → 200 p95 PCMA / PCMA–G.729 (ms) |
+| --- | --- | ---: | ---: | ---: |
+| A1 | Individual | 1.045 | 25,251 | 5,406 / 5,314 |
+| B1 | Lote | 49 | 25,469 | 5,471 / 5,151 |
+| B2 | Lote | 68 | 24,886 | 6,134 / 5,706 |
+| A2 | Individual | 1.010 | 25,065 | 5,619 / 5,605 |
+
+Todos os blocos tiveram mídia verificada nos dois sentidos e zero sessões RTPengine após a drenagem. O PostgreSQL reconciliou 3.840 chamadas, 19.200 marcos CDR, 3.840 tentativas e 19.200 mensagens SIP Ladder. Os cursores atingiram EOF e o conteúdo conferiu com os journals. Os relatos EAGAIN passaram de 2.055 para 117, uma redução de 94,3% nesta bancada e neste perfil. A mediana de CPU do SBC foi 25,158 CPU-s no modo individual e 25,178 CPU-s em lote. A mediana de WAL do cluster foi 16,715 MB e 17,367 MB, respectivamente. CPU, WAL e latência são resultados descritivos de duas repetições por modo.
+
+Uma segunda execução usou um spool Go instrumentado exclusivamente para verificar o caminho do código, com a mesma oferta. Depois do encerramento por SIGTERM, `go tool covdata` confirmou 3.827 iterações de recepção no modo individual, com zero entradas no ramo em lote de `persistEVIWave`. No modo em lote foram 1.435 iterações e 876 entradas nesse ramo. O ramo instrumentado é o que envia múltiplos registros EVI à publicação em lote. A cobertura conta ondas do receptor, que podem incluir registros já vistos pelo journal. A integridade final vem da reconciliação independente da projeção SQL. Os dois blocos de cobertura tiveram 960 chamadas cada, 4.800 marcos CDR por bloco e zero mídia residual.
+
+O analisador `lab/inspect-observability-profile-benchmark.py --compare-evi-batch` rejeitou um relatório cujo modo divergia do manifesto. A revisão independente conferiu a igualdade das condições, o controle negativo e a compatibilidade do caminho padrão. O relatório anterior de perfis com seis blocos foi regenerado byte a byte.
+
+| Evidência em `.worktrees/routing-qg7/` | Artefato | SHA-256 |
+| --- | --- | --- |
+| `p7-evi-wave-loopback-48cps-20261215-093221/` | `verified-batch-comparison.json` | `6a4541d0446e66358ce2e5e9b012494ec150f233ed6d941b437a4c0594da3b24` |
+| `p7-evi-wave-coverage-48cps-20261215-093641/` | `verified-coverage.json` | `afbf012eff89cf1370d289265f26e4d305c2fc47a637a4ace0b5d67c0ff133cd` |
+| `p7-evi-wave-coverage-bin-91f4ee5/` | `luminor-cdr-spool` instrumentado | `04d8b86afcf12f6522fbcc19ea666893c7bfc4debd4f29d3fca9a6b3debc3bbe` |
+
+Os diretórios de evidência guardam os lançadores, os resultados por bloco e as capturas. A recepção em lote continua opt-in. QG7 segue parcial para operação sustentada em bancada com gerador independente e armazenamento de referência.

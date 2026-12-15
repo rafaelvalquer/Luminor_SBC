@@ -1,8 +1,9 @@
-"""Verify the mixed Essential/Standard/Diagnostic benchmark and report per-profile metrics."""
+"""Verify mixed observability and EVI batch benchmarks."""
 import argparse
 import hashlib
 import json
 from pathlib import Path
+import re
 import runpy
 from statistics import median
 
@@ -11,6 +12,7 @@ BLOCKS = (
     ("e1", "essential"), ("s1", "standard"), ("d1", "diagnostic"),
     ("d2", "diagnostic"), ("s2", "standard"), ("e2", "essential"),
 )
+EVI_BLOCKS = (("a1", "off"), ("b1", "on"), ("b2", "on"), ("a2", "off"))
 CONDITIONS = ("seconds_per_class", "calls_per_second_per_class", "affinity", "evi_batch",
               "sha256", "media_session_sampler", "link")
 METRICS = (
@@ -19,19 +21,29 @@ METRICS = (
 )
 
 
-def summarize(root, *, diagnostic=False):
+def summarize(root, *, diagnostic=False, compare_evi_batch=False):
     adjacent = Path(__file__).resolve().parent
     checked_bytes = runpy.run_path(str(adjacent / "inspect-cdr-format-benchmark.py"))["checked_bytes"]
     establishment = runpy.run_path(str(adjacent / "inspect-routing-benchmark-native.py"))["establishment"]
     exits = json.loads((root / "block-exits.json").read_text(encoding="utf-8-sig"))
-    if [(row["block"], row["profile"]) for row in exits] != list(BLOCKS):
-        raise ValueError("Expected six Essential/Standard/Diagnostic mirror blocks")
+    if compare_evi_batch:
+        description = "A–B–B–A Standard EVI batch"
+        if ([(row["block"], row["batch"]) for row in exits] != list(EVI_BLOCKS)
+                or any(row["profile"] != "standard" for row in exits)):
+            raise ValueError(f"Expected {description} blocks")
+    else:
+        description = "six Essential/Standard/Diagnostic mirror"
+        if [(row["block"], row["profile"]) for row in exits] != list(BLOCKS):
+            raise ValueError(f"Expected {description} blocks")
     series_exit = int(any(row["generator"] or row["sbc"] for row in exits))
     if series_exit and not diagnostic:
+        if compare_evi_batch:
+            raise ValueError(f"Expected successful {description} blocks")
         raise ValueError("Expected six successful Essential/Standard/Diagnostic mirror blocks")
     results = []
     reference = None
     configs = {}
+    sipp_hash = None
     for outcome in exits:
         block, profile = outcome["block"], outcome["profile"]
         case = root / block
@@ -53,7 +65,20 @@ def summarize(root, *, diagnostic=False):
         features = (b'loadmodule "proto_hep.so"', b"E_LUMINOR_ROUTING_ATTEMPT")
         if any((flag in normalized) == essential for flag in features):
             raise ValueError(f"Unexpected HEP or Routing Trace instrumentation in {block}")
-        conditions = (trunks, *(report[key] for key in CONDITIONS))
+        fields = CONDITIONS
+        if compare_evi_batch:
+            if report["evi_batch"] is not (outcome["batch"] == "on"):
+                raise ValueError(f"Unexpected EVI batch mode in {block}")
+            fields = tuple(key for key in CONDITIONS if key != "evi_batch")
+            generator_line = (case / "generator.log").read_text(encoding="utf-8").partition("\n")[0]
+            identity = re.match(r"([a-f0-9]{64})  /tmp/generator-bin/sipp$", generator_line)
+            if identity is None:
+                raise ValueError(f"SIPp binary identity is missing in {block}")
+            if sipp_hash is None:
+                sipp_hash = identity[1]
+            elif sipp_hash != identity[1]:
+                raise ValueError(f"SIPp binary differs in {block}")
+        conditions = (trunks, *(report[key] for key in fields))
         if reference is None:
             reference = conditions
         if conditions != reference:
@@ -81,6 +106,7 @@ def summarize(root, *, diagnostic=False):
                 raise ValueError(f"PCAP hash mismatch in {block}")
         results.append({
             "block": block, "profile": profile, "calls": calls, "postgres_delta": report["postgres_delta"],
+            **({"batch": outcome["batch"]} if compare_evi_batch else {}),
             "sip_ladder": ladder, "pcap_sha256": generator["pcap_sha256"],
             "exit": expected_exit, "generator_failures": generator["failures"],
             "sip_establishment": establishment(pcap, per_class),
@@ -88,12 +114,18 @@ def summarize(root, *, diagnostic=False):
         })
     summary = {
         "seconds_per_class": reference[1], "cps_per_class": reference[2], "sbc_affinity": reference[3],
-        "evi_batch": reference[4], "blocks": results, "series_exit": series_exit,
+        **({"evi_batch": reference[4]} if not compare_evi_batch else {}),
+        "blocks": results, "series_exit": series_exit,
     }
+    if compare_evi_batch:
+        summary.update(comparison="evi_batch", sipp_sha256=sipp_hash)
+        group, labels = "batch", ("off", "on")
+    else:
+        group, labels = "profile", ("essential", "standard", "diagnostic")
     if not series_exit:
         summary["medians"] = {
-            profile: {key: median(row[key] for row in results if row["profile"] == profile) for key in METRICS}
-            for profile in ("essential", "standard", "diagnostic")
+            label: {key: median(row[key] for row in results if row[group] == label) for key in METRICS}
+            for label in labels
         }
     return summary
 
@@ -103,7 +135,9 @@ if __name__ == "__main__":
     parser.add_argument("evidence", type=Path)
     parser.add_argument("--diagnostic", action="store_true",
                         help="report complete failed blocks and preserve the nonzero series status")
+    parser.add_argument("--compare-evi-batch", action="store_true",
+                        help="verify mirrored A–B–B–A Standard blocks with EVI batching off and on")
     args = parser.parse_args()
-    summary = summarize(args.evidence, diagnostic=args.diagnostic)
+    summary = summarize(args.evidence, diagnostic=args.diagnostic, compare_evi_batch=args.compare_evi_batch)
     print(json.dumps(summary, indent=2))
     raise SystemExit(summary["series_exit"])
