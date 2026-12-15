@@ -4,7 +4,8 @@
 | --- | --- | --- | --- | --- |
 | INV | CPU, sistema, virtualização, memória, disco, rede e ocupação | Parcial | Parcial | Parcial |
 | CAL-PCMA | B2BUA, PCMA bidirecional, tons, drenagem NG e rede do host | Reserva ativa | Exercitado no misto | PASS funcional |
-| CAL-ROTA | WireGuard, captura nos dois hosts, RTP PCMA e tons nos quatro sentidos | Reserva ativa | PASS calibração a 2 e 4 CAPS como SBC | PASS calibração a 2 e 4 CAPS como gerador |
+| CAL-ROTA | WireGuard, captura nos dois hosts, RTP PCMA e tons nos quatro sentidos | Reserva ativa | PASS legado a 2, 4 e 8 CAPS e pareado a 4 CAPS | PASS como gerador |
+| CAL-ROTA-PAR-8 | Candidato pareado a 8 CAPS, com dois PCAPs | Reserva ativa | INVALID por déficit na entrada capturada | INVALID no ensaio com o par |
 | CAL-MIX | Bridge e PCMA ↔ G.729, CDR e tons | Reserva ativa | PASS local, 40 chamadas | Pendente |
 | SIP | SIP Only, bypass, UDP, TCP e TLS | Pendente | Pendente | Pendente |
 | BRIDGE | Kernel, Userspace e AUTO com prova de caminho efetivo | Pendente | Pendente | Pendente |

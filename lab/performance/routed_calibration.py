@@ -8,6 +8,7 @@ import ipaddress
 import json
 from pathlib import Path
 import queue
+import re
 import secrets
 import shlex
 import subprocess
@@ -22,7 +23,28 @@ SSH = ["ssh", "-T", "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=yes", "-
        "-o", "ConnectionAttempts=2", "-o", "ServerAliveInterval=5", "-o", "ServerAliveCountMax=5"]
 
 
-def command(role, job):
+RUNTIME_FILES = ("bin/opensips", "bin/rtpengine", "opensips-example.cfg")
+
+
+def runtime_index(path):
+    if path is None:
+        return None
+    with path.open(encoding="utf-8") as source:
+        value = json.load(source)
+    if not isinstance(value, dict) or not isinstance(value.get("diretorio"), str):
+        raise ValueError("índice de runtime inválido")
+    root = value["diretorio"]
+    if not re.fullmatch(r"/var/tmp/luminor-candidate-[0-9a-f]{7}\.[A-Za-z0-9]+/runtime\.[A-Za-z0-9]+", root):
+        raise ValueError("use um runtime preparado no diretório privado do candidato")
+    hashes = value.get("sha256")
+    if not isinstance(hashes, dict) or set(hashes) != set(RUNTIME_FILES) or any(
+        not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest) for digest in hashes.values()
+    ):
+        raise ValueError("índice de runtime exige os três SHA-256 verificados")
+    return (root + "\n" + "".join(f"{hashes[name]}  {name}\n" for name in RUNTIME_FILES)).encode("ascii")
+
+
+def command(role, job, runtime):
     files = {
         "routed_node.sh": HERE / "routed_node.sh",
         "lab/performance/verify_routed_pcma.py": HERE / "verify_routed_pcma.py",
@@ -42,6 +64,10 @@ def command(role, job):
             entry = tarfile.TarInfo(name)
             entry.mode, entry.size = 0o600, len(data)
             bundle.addfile(entry, io.BytesIO(data))
+        if runtime is not None and role == "sbc":
+            entry = tarfile.TarInfo("runtime.index")
+            entry.mode, entry.size = 0o600, len(runtime)
+            bundle.addfile(entry, io.BytesIO(runtime))
     data = archive.getvalue()
     content = base64.b64encode(data).decode()
     digest = hashlib.sha256(data).hexdigest()
@@ -61,7 +87,7 @@ def command(role, job):
     return [*SSH, HOSTS[role], "bash -c " + shlex.quote(shell)]
 
 
-def run(job, evidence, caps):
+def run(job, evidence, caps, runtime):
     options = subprocess.check_output(["ssh", "-G", HOSTS["sbc"]], text=True, stderr=subprocess.DEVNULL)
     endpoint = ipaddress.IPv4Address(next(line.split()[1] for line in options.splitlines() if line.startswith("hostname ")))
     events = queue.Queue()
@@ -101,7 +127,7 @@ def run(job, evidence, caps):
 
     try:
         for role in HOSTS:
-            proc = subprocess.Popen(command(role, job), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+            proc = subprocess.Popen(command(role, job, runtime), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                     stderr=subprocess.PIPE, encoding="utf-8", errors="replace", bufsize=1)
             peers[role] = proc
             for stream, suffix in ((proc.stdout, "stdout"), (proc.stderr, "stderr")):
@@ -200,6 +226,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--caps", type=int, choices=(2, 4, 8), required=True)
     parser.add_argument("--evidencias", type=Path, required=True)
+    parser.add_argument("--sbc-runtime", type=Path, help="índice privado do runtime pareado")
     args = parser.parse_args()
     job = secrets.token_hex(6)
     base = args.evidencias.resolve(strict=True)
@@ -209,7 +236,7 @@ if __name__ == "__main__":
     evidence.mkdir(mode=0o700)
     print(f"Routed pilot {job}", flush=True)
     try:
-        run(job, evidence, args.caps)
+        run(job, evidence, args.caps, runtime_index(args.sbc_runtime))
     except (OSError, RuntimeError, subprocess.SubprocessError, ValueError) as exc:
         (evidence / "falha.txt").write_text(str(exc) + "\n", encoding="utf-8")
         parser.exit(1, f"{exc}\n")

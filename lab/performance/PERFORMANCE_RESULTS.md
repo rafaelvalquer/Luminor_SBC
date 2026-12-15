@@ -17,6 +17,22 @@ A versão integrada repetiu o teste em `4844eaffb10b` a 2 CAPS durante 60 s. For
 
 O novo executor Linux também repetiu o smoke da Lightsail no diretório privado `smoke.uxndYsYB`. O código de saída foi zero, a unidade foi coletada e os hashes do estado do host conferiram antes e depois. O resumo `smoke.json` tem SHA-256 `3b3a994fd6af02965e406645cb0fe0e02932f5e4f684799e9fc2d0a7a45e9e5d`.
 
+A primeira rodada de 8 CAPS, `bfa11628d6cf`, concluiu 480 chamadas em cada ponta. O analisador original comparava o conteúdo na ordem de chegada e rejeitou o bloco. A análise offline, ordenada pela sequência RTP após verificar cadência e duplicatas, encontrou 48.000 quadros em cada sentido nos dois PCAPs e zero fluxos com conteúdo divergente. Houve reordenação em oito fluxos por direção na captura do SBC e em oito fluxos de cada sentido descendente na captura do gerador. A rodada original permanece inválida para inferência de capacidade porque o anteparo de mídia encerrou a série antes da consulta de drenagem. A repetição corrigida, `2e5daf5fe53a`, completou 480 chamadas por ponta, 48.000 quadros em cada sentido e zero sessões NG após os BYEs. Ambas as unidades confirmaram teardown. Continua sendo uma calibração de 60 s com runtime legado.
+
+## Candidato pareado
+
+Na Lightsail foi gerado o pacote de configuração de `9ce3c17` a partir da suíte arquivada. As engines pareadas vieram do bundle de referência, com hashes conferidos e os insumos de build correspondentes por comparação no Git. Os dois workflows Quality First desse commit passaram no GitHub sem disponibilizar pacotes. [Execução 49606619042](https://github.com/rafaelvalquer/Luminor_SBC/actions/runs/49606619042) · [Execução 49606619247](https://github.com/rafaelvalquer/Luminor_SBC/actions/runs/49606619247)
+
+| Componente da composição isolada | SHA-256 |
+| --- | --- |
+| Configuração do candidato | `72cccc30d113e0dabdface36eab337e9b758a79c778eff6f874a92e75096152c` |
+| OpenSIPS pareado e módulos | `0a467cc0d188db9dba83af366c959ab6311818209f38f5bb390cef5c5cbd51f3` |
+| RTPengine | `ed99c71cf7a2411f4283e146d39c88d4deec80bd4e478fb170ae6231f1adfa17` |
+
+A suíte `verify-p7-paired-opensips-lightsail.sh` passou com a projeção desses pacotes em unidades transitórias. O `invariants.diff` veio vazio e o Alpha permaneceu acessível. A composição e a evidência foram preservadas em `candidate.E7uI9dn3`, sob o diretório privado do piloto da Lightsail. Os pacotes foram verificados e extraídos em diretório privado na Hostinger, sem instalação. O binário OpenSIPS pareado, o RTPengine e o perfil PCMA conferiram antes do piloto no Core fixado. O parser aprovou o perfil no namespace isolado.
+
+Na rodada pareada a 8 CAPS, `37859db87e7a`, os dois SIPp concluíram 480 chamadas. A direção UAC → SBC teve 48.000 quadros na captura da Lightsail e 47.982 na Hostinger. A direção SBC → UAS teve 47.982 nas duas capturas. O déficit correspondeu a 18 fluxos com 99 quadros cada e apareceu antes do encaminhamento pelo SBC. Os dois capturadores reportaram zero descarte. A rodada ficou inválida para capacidade e a série parou antes da consulta NG final. O [gráfico do déficit RTP](evidence/deficit-rtp-pareado.svg) compara as duas janelas pareadas. As unidades foram removidas e os snapshots dos hosts conferiram. No degrau de 4 CAPS, `8466227eb7b4`, o candidato completou 240 chamadas por ponta, sem falhas nem retransmissões. Os quatro sentidos entregaram 24.000 quadros cada, com conteúdo verificado e zero sessões NG após os BYEs. Os pilotos roteados anteriores usaram um runtime legado e continuam identificados separadamente.
+
 O Ryzen está reservado pelo soak de 72 horas. Nenhuma carga desta bancada foi iniciada nele.
 
 ## Evidências privadas
@@ -31,6 +47,21 @@ O Ryzen está reservado pelo soak de 72 horas. Nenhuma carga desta bancada foi i
 | Lightsail | Tons | `9d85663783413a9a35b54af15055adff80446f5470d2371e0488a7627608f7fe` |
 | Hostinger, piloto roteado | PCAP no SBC | `a1a2897fe951f76787a59de7e64a837a4efb82a14871e2ac5099a278aeb7a9d5` |
 | Lightsail, piloto roteado | PCAP no gerador | `87ff7b3f74fd3b398dc498b246b57bd06b03e9d154b80de42eef2e887bd2cd53` |
+| Hostinger, candidato a 4 CAPS | PCAP no SBC | `55c8bf3ce5bbc0ac2b8185b8f3845621a8cc5b5787d6f5dff2da632e39633757` |
+| Lightsail, candidato a 4 CAPS | PCAP no gerador | `5fd12f76b9c2384bad06457b9c145c3807cd6bfb2287e4a0bfa02488c03ef824` |
+| Hostinger, candidato a 4 CAPS | Resumo RTP e áudio | `f36d3693e4bfb004ee84bed7dd6841f375a0a0d80fe551b2826f2c9244731af9` |
+| Lightsail, candidato a 4 CAPS | Resumo RTP e áudio | `cdb47b6098fc085ef20cfadc332d8fabe6ddd8450d6814fa22bcd56dfe591ea4` |
+| Hostinger, candidato a 8 CAPS | PCAP no SBC | `968b781790d78f9ed11a2ce5c78248dd76785cccde0634d9e137816586157153` |
+| Lightsail, candidato a 8 CAPS | PCAP no gerador | `d44c591f1af791fc4c25526254856c91db4803579e27e6cb82866b17c4abef13` |
+| Hostinger, candidato a 8 CAPS | Contagens RTP | `83394883272917831abec9ea8df123fd4a7091ecef0b622b813a3cc306bdc366` |
+| Lightsail, candidato a 8 CAPS | Contagens RTP | `91ca3d63929e4b17395b9627cb91f93f1630d445a29ed528d942aa837c56f3a9` |
+| Hostinger, repetição de 8 CAPS | Resumo RTP e áudio | `b7f52cad8e5f72503e1d7373947c13f4f57027c858155e46461c460ca6a11db9` |
+| Lightsail, repetição de 8 CAPS | PCAP no gerador | `2a6bfe6dbef707b0ab1514f75030f223016a752a75adc9bd2b6c2ed18ae9f34a` |
+| Lightsail, repetição de 8 CAPS | Resumo RTP e áudio | `146495b2be70ffc341c9b4913353656be32626a4b99e2303497ceb3e1368acb9` |
+| Hostinger, primeira rodada de 8 CAPS | PCAP no SBC | `fb5e5f5ccb41aec39bc46cda2d4e52be449241c96e98a2cf06e5d1a9c72cc9ad` |
+| Lightsail, primeira rodada de 8 CAPS | PCAP no gerador | `0b85c8e002da1b09580a04d20cdba4d981b819f0713360543e4ab2c3c6ba7472` |
+| Hostinger, primeira rodada de 8 CAPS | Diagnóstico RTP | `66436cf17e1ef3c2b221a3906469c0f1f08f554b3c4acd6c1366be05b83554c0` |
+| Lightsail, primeira rodada de 8 CAPS | Diagnóstico RTP | `43addc3e2578d4e1ba786cd5befbcd228038ed34a111c85b84ecc4ed298b1d5b` |
 | Hostinger, 2 CAPS | PCAP no SBC | `39532b8d5b47a8a381f6f5cb344eaadfd22972575b809d2a2d4bc61f4047cb28` |
 | Hostinger, 2 CAPS | Resumo RTP e áudio | `186fae2d18b8519c4cce34cc4287e9e95cc4425481cedc3712783d15f67c7e11` |
 | Lightsail, 2 CAPS | PCAP no gerador | `938baaf3cd46a63c9894353e0d346880fc770a50d08b5cbb99432f1476d3b913` |
@@ -39,4 +70,4 @@ O Ryzen está reservado pelo soak de 72 horas. Nenhuma carga desta bancada foi i
 | Lightsail, piloto roteado | Resumo RTP e áudio | `fdd8a2bc1a7243028867800a3a1a45b78b39639e7064b9868bb78fabeed329c7` |
 | Lightsail | NG pós-BYE | `6ca855a97cb88f5944aca10d214a1d73d64d42c1b783701f7481f1d5ce18f593` |
 
-A Hostinger preservou a rodada privada `luminor-p7-native.P5FGp4Z7` em `/var/tmp`. A Lightsail preservou `performance.3u8w3x0Y` em `~/luminor-lab`. Os inventários de runtime e hashes públicos estão em [JSON](evidence/pilotos.json), com métricas principais em [CSV](evidence/pilotos.csv). Os PCAPs permanecem nesses ambientes. As capturas roteadas ficaram em `/tmp/luminor-routed-758c1660` e `/tmp/luminor-routed-4844eaffb10b` nos dois hosts.
+A Hostinger preservou a rodada privada `luminor-p7-native.P5FGp4Z7` em `/var/tmp`. A Lightsail preservou `performance.3u8w3x0Y` em `~/luminor-lab`. Os inventários de runtime e hashes públicos estão em [JSON](evidence/pilotos.json), com métricas principais em [CSV](evidence/pilotos.csv). Os PCAPs permanecem nesses ambientes. As capturas roteadas ficaram em `/tmp/luminor-routed-758c1660` e `/tmp/luminor-routed-4844eaffb10b` nos dois hosts. As seis capturas roteadas, incluindo os dois degraus do candidato e as rodadas invalidadas, foram copiadas com verificação de conteúdo para `pcaps-roteados` sob os diretórios privados dos dois hosts. Cada diretório contém `SHA256SUMS`.

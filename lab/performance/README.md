@@ -40,7 +40,7 @@ O executor usa os aliases SSH existentes e dois peers WireGuard com rotas `/32`.
 python3 lab/performance/routed_calibration.py --caps 4 --evidencias "$EVIDENCIAS"
 ```
 
-O perfil usa o runtime já preparado em `/tmp/luminor-25375d0-runtime` na Hostinger e o `wg` extraído em `/tmp/luminor-routed-74656c36/tools/usr/bin/wg` nos dois hosts. Os executáveis e a configuração são conferidos por SHA-256. Se esses artefatos tiverem sido removidos, prepare a mesma versão em uma área privada. Essa calibração admite 2, 4 ou 8 CAPS por 60 segundos e uma chamada inicial. Ela guarda capturas privadas nos hosts e só publica o resumo final depois da drenagem e da limpeza confirmada.
+O perfil padrão de calibração usa o runtime já preparado em `/tmp/luminor-25375d0-runtime` na Hostinger e o `wg` extraído em `/tmp/luminor-routed-74656c36/tools/usr/bin/wg` nos dois hosts. Os executáveis e a configuração são conferidos por SHA-256. Se esses artefatos tiverem sido removidos, prepare a mesma versão em uma área privada. Essa calibração admite 2, 4 ou 8 CAPS por 60 segundos e uma chamada inicial. Ela guarda capturas privadas nos hosts e só publica o resumo final depois da drenagem e da limpeza confirmada. Para testar o par preparado a partir do Core fixado, passe `--sbc-runtime INDICE.json`. O índice privado contém `diretorio` e `sha256` para `bin/opensips`, `bin/rtpengine` e `opensips-example.cfg`. Preserve também o manifesto de módulos e os hashes dos pacotes.
 
 ## Calibração mista Hostinger
 

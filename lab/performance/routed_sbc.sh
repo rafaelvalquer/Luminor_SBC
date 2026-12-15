@@ -1,12 +1,19 @@
 #!/bin/bash
 set -euo pipefail
 umask 077
-runtime=/tmp/luminor-25375d0-runtime
+if [[ -f runtime.index ]]; then
+    IFS= read -r runtime < runtime.index
+    [[ $runtime =~ ^/var/tmp/luminor-candidate-[0-9a-f]{7}\.[A-Za-z0-9]+/runtime\.[A-Za-z0-9]+$ ]]
+    [[ $(realpath -e "$runtime") == "$runtime" ]]
+    (cd "$runtime"; tail -n +2 "$OLDPWD/runtime.index" | sha256sum -c --strict - >&2)
+else
+    runtime=/tmp/luminor-25375d0-runtime
 sha256sum -c - <<EOF >&2
 29f2d909bf0d4443dd74f71d53913f2881d7866cae97d4376575114327534087  $runtime/bin/opensips
 702e6f7fd98f1827bcea8fa7256316cd95bd05b7c9be1dbebc9282506a0356f8  $runtime/bin/rtpengine
 6cadd6ed64ed7403bd17be4c3d869a188c2df0ca19332fa9e021ba4a8e909870  $runtime/opensips-example.cfg
 EOF
+fi
 export LD_LIBRARY_PATH="$runtime/lib:$runtime/modules" PYTHONDONTWRITEBYTECODE=1
 media=
 signaling=

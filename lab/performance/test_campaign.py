@@ -6,6 +6,8 @@ import unittest
 from uuid import uuid4
 
 import campaign
+from routed_calibration import RUNTIME_FILES, runtime_index
+from verify_routed_pcma import in_rtp_order
 
 
 class CampaignTests(unittest.TestCase):
@@ -92,6 +94,20 @@ class CampaignTests(unittest.TestCase):
         green = [dict(base, fase="margem", carga=80) for _ in range(3)]
         self.assertIsNone(campaign.limits(sustained)[0]["recomendado_validado"])
         self.assertEqual(campaign.limits(sustained + green)[0]["recomendado_validado"], 80)
+
+    def test_runtime_index_rejects_paths_outside_prepared_candidate(self):
+        path = self.root / "index.json"
+        manifest = {"diretorio": "/etc", "sha256": dict.fromkeys(RUNTIME_FILES, "a" * 64)}
+        path.write_text(json.dumps(manifest), encoding="utf-8")
+        with self.assertRaises(ValueError):
+            runtime_index(path)
+        manifest["diretorio"] = "/var/tmp/luminor-candidate-9ce3c17.abcd/runtime.ABCD"
+        path.write_text(json.dumps(manifest), encoding="utf-8")
+        self.assertIn(b"bin/opensips", runtime_index(path))
+
+    def test_rtp_order_handles_arrival_inversion_and_timestamp_wrap(self):
+        arrival = {0: (64, b"b"), 65535: ((1 << 32) - 96, b"a"), 1: (224, b"c")}
+        self.assertEqual(in_rtp_order(arrival), [65535, 0, 1])
 
     def test_ramp_plan_and_refinement(self):
         settings = campaign.read_json(campaign.HERE / "matrix.json")

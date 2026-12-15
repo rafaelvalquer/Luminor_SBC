@@ -1,6 +1,6 @@
 """Confira quatro sentidos PCMA de um piloto roteado, sem exportar áudio."""
 import argparse
-from collections import defaultdict
+from collections import Counter, defaultdict
 from hashlib import file_digest, sha256
 import json
 from pathlib import Path
@@ -18,8 +18,8 @@ PYTHON_LAB = Path(__file__).resolve().parents[1]
 
 
 def in_rtp_order(frames):
-    first = next(iter(frames.values()))
-    return sorted(frames, key=lambda seq: (frames[seq] - first + (1 << 31)) % (1 << 32))
+    first = next(iter(frames.values()))[0]
+    return sorted(frames, key=lambda seq: (frames[seq][0] - first + (1 << 31)) % (1 << 32))
 
 
 def verify(path, calls):
@@ -27,7 +27,6 @@ def verify(path, calls):
                "-T", "fields", "-e", "ip.src", "-e", "ip.dst", "-e", "udp.dstport", "-e", "udp.payload"]
     streams = defaultdict(dict)
     samples = defaultdict(dict)
-    payloads = {}
     first_flow = {}
     with subprocess.Popen(command, stdout=subprocess.PIPE, text=True) as reader:
         for line in reader.stdout:
@@ -46,11 +45,7 @@ def verify(path, calls):
             frames = streams[name].setdefault(flow, {})
             if seq in frames:
                 raise ValueError(f"duplicata RTP em {name}")
-            frames[seq] = stamp
-            key = (name, flow)
-            if key not in payloads:
-                payloads[key] = sha256()
-            payloads[key].update(packet[12:])
+            frames[seq] = stamp, sha256(packet[12:]).digest()
             if first_flow.setdefault(name, flow) == flow:
                 samples[name][seq] = packet[12:]
         if reader.wait():
@@ -58,24 +53,32 @@ def verify(path, calls):
     tone = runpy.run_path(str(PYTHON_LAB / "verify-mixed-cdr-rtp.py"))["check_tone"]
     fraction = runpy.run_path(str(PYTHON_LAB / "sipp/check-pcma-tones.py"))["tone_fraction"]
     report = {}
-    tone_digests = {}
+    digest_by_tone = defaultdict(Counter)
+    digest_by_leg = defaultdict(Counter)
     for name, _, _, hz in LEG.values():
         if len(streams[name]) != calls:
             raise ValueError(f"{name}: {len(streams[name])} fluxos para {calls} chamadas")
-        for flow, frames in streams[name].items():
+        reordered = 0
+        for frames in streams[name].values():
             order = in_rtp_order(frames)
             if len(frames) != 100:
                 raise ValueError(f"{name}: {len(frames)} quadros no fluxo, esperados 100")
             for previous, current in zip(order, order[1:]):
-                if (current - previous) % 65536 != 1 or (frames[current] - frames[previous]) % (1 << 32) != 160:
+                timestamp_delta = (frames[current][0] - frames[previous][0]) % (1 << 32)
+                if (current - previous) % 65536 != 1 or timestamp_delta != 160:
                     raise ValueError(f"{name}: quebra de cadência RTP")
-            packet_hash = payloads[name, flow].hexdigest()
-            if tone_digests.setdefault(hz, packet_hash) != packet_hash:
-                raise ValueError(f"{name}: payload diverge do tom de referência")
+            reordered += list(frames) != order
+            packet_hash = sha256(b"".join(frames[seq][1] for seq in order)).hexdigest()
+            digest_by_tone[hz][packet_hash] += 1
+            digest_by_leg[name][packet_hash] += 1
         reference = streams[name][first_flow[name]]
         audio = b"".join(samples[name][seq] for seq in in_rtp_order(reference))
-        report[name] = {"fluxos": calls, "quadros": calls * 100, "tom_amostrado": tone(audio, 8, hz, fraction),
-                        "payload_sha256_por_fluxo": tone_digests[hz]}
+        report[name] = {"fluxos": calls, "quadros": calls * 100, "fluxos_com_reordenacao": reordered,
+                        "tom_amostrado": tone(audio, 8, hz, fraction)}
+    for name, _, _, hz in LEG.values():
+        reference = digest_by_tone[hz].most_common(1)[0][0]
+        report[name]["fluxos_com_payload_divergente"] = calls - digest_by_leg[name][reference]
+        report[name]["payload_sha256_referencia"] = reference
     with path.open("rb") as capture:
         report["sha256"] = file_digest(capture, "sha256").hexdigest()
     return report
@@ -87,6 +90,9 @@ if __name__ == "__main__":
     parser.add_argument("calls", type=int, choices=range(1, 481), metavar="CHAMADAS")
     args = parser.parse_args()
     try:
-        print(json.dumps(verify(args.capture, args.calls), indent=2, ensure_ascii=False))
+        report = verify(args.capture, args.calls)
+        print(json.dumps(report, indent=2, ensure_ascii=False))
+        if any(report[name]["fluxos_com_payload_divergente"] for name, *_ in LEG.values()):
+            parser.exit(1, "fluxos com payload divergente do tom de referência\n")
     except (RuntimeError, OSError, ValueError) as exc:
         parser.exit(1, f"{exc}\n")

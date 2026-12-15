@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 400" role="img" aria-labelledby="titulo descricao">
+  <title id="titulo">Déficit RTP entre o gerador e a entrada do SBC</title>
+  <desc id="descricao">Candidato pareado do Core 9ce3c17. A 4 CAPS, 24000 de 24000 quadros chegaram ao SBC. A 8 CAPS, 47982 de 48000 chegaram, um déficit de 0,0375%, e a rodada foi invalidada.</desc>
+  <rect width="900" height="400" fill="#f8fafb"/>
+  <g font-family="system-ui, sans-serif" fill="#192a33">
+    <text x="44" y="44" font-size="25" font-weight="700">Déficit RTP entre o gerador e a entrada do SBC</text>
+    <text x="44" y="72" font-size="15" fill="#455661">PCMA UAC → SBC · Lightsail → Hostinger · candidato Core 9ce3c17 · janelas de 60 s</text>
+    <text x="44" y="109" font-size="14">Quadros ausentes na entrada do SBC (%)</text>
+    <g stroke="#d2dbe0" stroke-width="1">
+      <path d="M125 137H839 M125 169H839 M125 201H839 M125 233H839 M125 265H839 M125 297H839"/>
+    </g>
+    <g fill="#455661" font-size="13" text-anchor="end">
+      <text x="113" y="142">0,05</text><text x="113" y="174">0,04</text><text x="113" y="206">0,03</text>
+      <text x="113" y="238">0,02</text><text x="113" y="270">0,01</text><text x="113" y="302">0</text>
+    </g>
+    <path d="M125 137V297H839" fill="none" stroke="#52636d" stroke-width="2"/>
+    <circle cx="335" cy="297" r="8" fill="#08656a"/><text x="335" y="276" fill="#08656a" font-weight="700" text-anchor="middle" font-size="15">0% · 0 de 24.000</text>
+    <text x="335" y="326" text-anchor="middle" font-size="15">4 CAPS · calibração aprovada</text>
+    <circle cx="663" cy="177" r="8" fill="#af401f"/><text x="663" y="158" fill="#af401f" font-weight="700" text-anchor="middle" font-size="15">0,0375% · 18 de 48.000</text>
+    <text x="663" y="326" text-anchor="middle" font-size="15">8 CAPS · rodada invalidada</text>
+    <text x="482" y="353" text-anchor="middle" font-size="14" fill="#455661">Carga oferecida em tentativas por segundo</text>
+    <text x="44" y="382" font-size="13" fill="#455661">Contagens em capturas independentes com zero descarte registrado pelos capturadores.</text>
+  </g>
+</svg>
