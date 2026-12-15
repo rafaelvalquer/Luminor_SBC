@@ -1,5 +1,10 @@
 # Estado do projeto
 
+## Encerramento antecipado do ensaio de estabilidade
+
+A segunda execução foi encerrada por solicitação do operador após 4h14min46s a 8 CPS. Foram 122.296 chamadas concluídas, sem falhas ou retransmissões SIPp. Os quatro fluxos de áudio amostrados passaram e a drenagem confirmou zero sessões NG. O critério integral de 72 horas permanece pendente. [Resultado e hashes](docs/development/soak-ng-recovery.md#encerramento-antecipado-em-15122026)
+
+
 ## Leitura m2 e projeção da qualidade RTCP por tentativa
 
 O spool e o Call Intelligence aceitam medições RTCP m2 junto ao m1 existente. O replay da captura de duas chamadas com failover projetou 14 marcos CDR, quatro rotas e quatro fatos de mídia no PostgreSQL 17. A API autenticada e o console exibiram qualidade apenas na tentativa atendida. Repetições idênticas foram drenadas e conflitos m1/m2 conservaram a primeira observação e o registro pendente. Esta etapa prepara a implantação do leitor antes do emissor. O comparador de benchmarks já reconcilia m1 e m2 e rejeita divergências nos campos de qualidade. A emissão nativa m2 e sua ativação persistente permanecem abertas. [Contrato, regressões e hashes](docs/development/call-health-intelligence.md#replay-e-exibição-de-qualidade-rtcp-m2)

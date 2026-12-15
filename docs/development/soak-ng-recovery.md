@@ -27,3 +27,26 @@ Os quatro testes do coletor passaram em contêiner sem rede, cobrindo timeout co
 | Tons decodificados | `aacfa81b8ccdbd4d192576e4973c5d0f573dc9d130fcbbb96719c7e4fe57a618` |
 
 A nova janela começou em 15/12/2026 às **13h54min06s de Brasília**, com 4 CPS PCMA e 4 CPS PCMA ↔ G.729, na rede Docker interna `luminor-mixed-a094`. O SBC usa 8 vCPUs e limite de 16 GiB e o gerador usa 4 vCPUs e 2 GiB. Os contêineres são `luminor-ngfix-native-soak-sbc` e `luminor-ngfix-native-soak-generator`. As evidências locais estão nos volumes de mesmo nome com sufixo `-evidence`. O resultado integral permanece pendente até a conclusão e a drenagem. A homologação de capacidade em bancada com gerador externo tem critérios próprios.
+
+## Encerramento antecipado em 15/12/2026
+
+Por solicitação do operador, às 18h08min52s de Brasília, o SIPp parou de abrir novas chamadas por encerramento suave. A carga durou 4h14min46s a partir de 13h54min06s. Às 18h08min56s, uma consulta `list` ainda com o RTPengine ativo retornou zero sessões NG. O resumo posterior do SBC também registrou zero. Os receptores SIPp foram encerrados após a confirmação da drenagem.
+
+| Medição | Resultado |
+| --- | --- |
+| Chamadas concluídas | 61.148 em ponte PCMA e 61.148 com transcodificação PCMA ↔ G.729, confirmadas em UAC e UAS |
+| Falhas e retransmissões SIPp | Zero nos quatro contadores |
+| Áudio amostrado no encerramento | Tom esperado em 10/10 janelas em cada um dos quatro fluxos PCMA e G.729, selecionando um fluxo completo por perna. Zero descartes no capturador |
+| Recursos amostrados do SBC | 512 amostras, CPU média de 0,2113 vCPU, pico de 326,09 MiB e zero OOM ou throttling |
+| Controle NG | Pico amostrado de 30 sessões, zero erros de sonda e zero sessões após a drenagem |
+
+O validador do gerador retornou 1 porque os 61.148 completamentos por classe ficaram abaixo da meta de 1.036.800 exigida pela janela completa. O coletor registrou `generator_failed`, com `traffic_seconds` zerado pelo tratamento de saída diferente de zero. A duração acima foi calculada pelos horários gravados pelo gerador. A execução foi encerrada e analisada. O critério de 72 horas segue pendente.
+
+| Evidência local | SHA-256 |
+| --- | --- |
+| Captura RTP | `72471e5d7877eb962d583db0d3e252cfc76f2484a51c8a023eb839612c21db7c` |
+| Tons decodificados | `aacfa81b8ccdbd4d192576e4973c5d0f573dc9d130fcbbb96719c7e4fe57a618` |
+| Consulta NG após a drenagem | `6ca855a97cb88f5944aca10d214a1d73d64d42c1b783701f7481f1d5ce18f593` |
+| Amostras do SBC | `35d6e22773ad8f6facb301429eb76cea1b1ad60c9b8fb943d991a40ee7da98b7` |
+
+Os arquivos brutos permanecem em `.worktrees/soak-ng-recovery-evidence/early-close` no workspace do laboratório.
