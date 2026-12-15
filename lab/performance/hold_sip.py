@@ -129,7 +129,7 @@ def cohort_rate(timestamps):
     return (len(timestamps) - 1) * NANOSECONDS / span if span else None
 
 
-def analyze(packets, calls, window_seconds, leg="uac"):
+def analyze(packets, calls, window_seconds, leg="uac", *, capture_skew_ns=0):
     """Conte somente diálogos com INVITE, resposta, ACK e encerramento comprovados."""
     if calls < 1 or window_seconds < 1:
         raise ValueError("quantidade de chamadas e janela devem ser positivas")
@@ -137,10 +137,17 @@ def analyze(packets, calls, window_seconds, leg="uac"):
     dialogs = {}
     retransmissions = 0
     last_time = -1
+    last_by_call = {}
+    inversions = max_skew = 0
     for packet in packets:
-        if packet.at < last_time:
+        skew = last_time - packet.at
+        if skew > capture_skew_ns or packet.at < last_by_call.get(packet.call_id, -1):
             raise ValueError("relógio da captura SIP retrocedeu")
-        last_time = packet.at
+        if skew > 0:
+            inversions += 1
+            max_skew = max(max_skew, skew)
+        last_time = max(last_time, packet.at)
+        last_by_call[packet.call_id] = packet.at
         validate_direction(packet, origin, target)
         dialog = dialogs.get(packet.call_id)
         if dialog is None:
@@ -177,12 +184,13 @@ def analyze(packets, calls, window_seconds, leg="uac"):
         "min_established": calls, "max_established": calls,
         "attempts": len(dialogs), "completed": len(completed), "failed": 0,
         "retransmissions": retransmissions, "invite_200_ms": percentiles,
+        **({"capture_time_inversions": inversions, "capture_max_skew_ns": max_skew} if capture_skew_ns else {}),
         "caps_observed": cohort_rate([dialog.invite.at for dialog in completed]),
         "cps_established_observed": cohort_rate([dialog.answer.at for dialog in completed]),
     }
 
 
-def verify(path, calls, window_seconds, leg="uac"):
+def verify(path, calls, window_seconds, leg="uac", *, capture_skew_ns=0):
     origin, target = LEGS[leg]
     display_filter = (
         f"sip && udp.srcport == 5060 && udp.dstport == 5060 && "
@@ -192,7 +200,8 @@ def verify(path, calls, window_seconds, leg="uac"):
     for field in FIELDS:
         command.extend(("-e", field))
     rows = subprocess.run(command, capture_output=True, encoding="utf-8", check=True).stdout
-    return analyze((Packet.from_fields(line) for line in rows.splitlines()), calls, window_seconds, leg)
+    packets = (Packet.from_fields(line) for line in rows.splitlines())
+    return analyze(packets, calls, window_seconds, leg, capture_skew_ns=capture_skew_ns)
 
 
 def joint_window(uac, uas, seconds):

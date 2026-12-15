@@ -8,7 +8,8 @@ from pathlib import Path
 from statistics import mean
 
 from rc2_report import CODECS, OUTPUT, verify_ng
-from rc2_runner import CAPS, CALLS, LIBRARY, ORDER
+from hold_plan import hold_plan
+from rc2_runner import LIBRARY, ORDER
 
 
 def load(checkpoint, manifest):
@@ -20,9 +21,9 @@ def load(checkpoint, manifest):
 
 
 def summarize(report, digest):
-    if (report["status"], report["chamadas"], report["caps"], report["midia_s"], report["ordem"]) != (
-        "PASS_EXPLORATORIO", CALLS, CAPS, 4, list(ORDER)
-    ) or report["series"] not in (1, 3):
+    calls, caps = report["chamadas"], report["caps"]
+    hold_plan(calls, caps, 30)
+    if (report["status"], report["midia_s"], report["ordem"]) != ("PASS_EXPLORATORIO", 4, list(ORDER)) or report["series"] not in (1, 3):
         raise ValueError("Checkpoint fora da matriz RC.2 ou incompleto")
     planned = [(series, codec, index, variant) for series in range(1, report["series"] + 1)
                for codec in CODECS for index, variant in enumerate(ORDER, 1)]
@@ -33,10 +34,10 @@ def summarize(report, digest):
     for r in measured:
         codec, engine = r["codec"], r["engine"]
         if (r["status"], r["sip"]["completed"], r["ng_sessoes_finais"], r["elf_sha256"]) != (
-            "PASS_EXPLORATORIO", CALLS, 0, LIBRARY[engine]
+            "PASS_EXPLORATORIO", calls, 0, LIBRARY[engine]
         ) or r["sobreposicao_audio_s"] < 1:
             raise ValueError("Uma rodada não comprova coorte, mídia, ELF e drenagem")
-        verify_ng(r["ng"], codec, CALLS)
+        verify_ng(r["ng"], codec, calls)
         if (r["rtp"]["g711_saida"]["audio_sha256"], r["rtp"]["g729_saida"]["audio_sha256"]) != OUTPUT[codec]:
             raise ValueError("Os hashes de saída divergem da referência")
         cpu = r["cpu"]["cpu_s_por_chamada"]
@@ -44,7 +45,7 @@ def summarize(report, digest):
             raise ValueError("Amostra de CPU inválida")
         rows.append({
             "serie": r["serie"], "ordem": r["ordem"], "codec": codec, "engine": engine,
-            "status": r["status"], "chamadas": CALLS, "caps_configurados": CAPS,
+            "status": r["status"], "chamadas": calls, "caps_configurados": caps,
             "caps_observados": r["sip"]["caps_observed"],
             "sobreposicao_audio_s": r["sobreposicao_audio_s"],
             "p99_invite_200_ms": r["sip"]["invite_200_ms"]["p99"],

@@ -2,7 +2,7 @@ from copy import deepcopy
 import unittest
 
 from hold_plan import ResourceLimit, SafetyBudget, hold_plan
-from stress_bridge import CAPTURE, GEN, INVALID, NETWORK, PASS, RESOURCE, SBC, classify, next_load
+from stress_bridge import CAPTURE, GEN, INVALID, NETWORK, PASS, RESOURCE, SBC, classify, classify_local, next_load
 
 
 def leg():
@@ -64,3 +64,14 @@ class StressBridgeTest(unittest.TestCase):
         self.assertEqual(classify(row)[0], PASS)
         row["hold"]["sip"]["caps_observed"] = 12
         self.assertEqual(classify(row)[0], GEN)
+
+    def test_local_diagnostic_requires_drain_and_preserves_ambiguous_media_failure(self):
+        row = report()["hold"]
+        row.update(uac_status=0, uas_status=0)
+        row["rtp"]["valid"] = True
+        self.assertEqual(classify_local(row, True), PASS)
+        self.assertEqual(classify_local(row, False), INVALID)
+        row["rtp"]["valid"] = False
+        self.assertEqual(classify_local(row, True), INVALID)
+        row["sip"]["caps_observed"] = 12
+        self.assertEqual(classify_local(row, True), GEN)

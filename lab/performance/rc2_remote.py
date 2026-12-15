@@ -22,6 +22,7 @@ def bundle(runtime, inputs):
     compiler = ROOT / "engines/opensips"
     paths = [
         HERE / "hold_sip.py",
+        HERE / "hold_plan.py",
         HERE / "rc2_runner.py",
         HERE / "rc2_report.py",
         ROOT / "lab/rtpengine_ng.py",
@@ -48,10 +49,22 @@ def main():
     parser.add_argument("--runtime", type=Path, required=True)
     parser.add_argument("--inputs", type=Path, required=True)
     parser.add_argument("--series", type=int, choices=(1, 3), default=3)
+    parser.add_argument("--calls", type=int, default=10)
+    parser.add_argument("--caps", type=int, default=5)
+    parser.add_argument("--unit-memory-mib", type=int, default=350)
     args = parser.parse_args()
+    if not 350 <= args.unit_memory_mib <= 1024:
+        parser.error("Use um teto de 350 a 1024 MiB para a unidade diagnóstica")
+    from hold_plan import hold_plan
+    hold_plan(args.calls, args.caps, 30)
+    if args.calls > 3*args.caps:
+        parser.error("Use uma rampa de até três segundos para a fixture de quatro segundos")
     content = bundle(args.runtime, args.inputs)
     job = secrets.token_hex(6)
     root = f"/var/tmp/luminor-rc2-load-{job}"
+    file_mib = max(32, args.calls//4+16)
+    disk_min_kib = (1024 + file_mib * args.series * 8) * 1024
+    ram_min_kib = (1024 + args.unit_memory_mib) * 1024
     transport = f"set -eu; umask 077; mkdir -m 700 {root}; cat > {root}/suite.tar.gz"
     run = f"""set -euo pipefail
 umask 077
@@ -70,13 +83,19 @@ snapshot() {{
   iptables-save | sed '/^#/d' | sha256sum
   ip6tables-save | sed '/^#/d' | sha256sum
 }}
+disk=$(df -Pk . | awk 'NR==2 {{print $4}}')
+ram=$(awk '/^MemAvailable:/ {{print $2}}' /proc/meminfo)
+if ((disk < {disk_min_kib} || ram < {ram_min_kib})); then
+    printf '%s\n' 'FAIL_RESOURCE_LIMIT RAM ou disco abaixo das reservas' >&2
+    exit 1
+fi
 snapshot > host.before
 rc=0
 PATH=/var/tmp/luminor-p7-sipp377.RvuCFBmY/path:$PATH unshare --net python3 -B -u \
-  lab/performance/rc2_runner.py --runtime runtime.json --inputs inputs --series {args.series} --evidencias rodadas || rc=$?
+  lab/performance/rc2_runner.py --runtime runtime.json --inputs inputs --series {args.series} --calls {args.calls} --caps {args.caps} --evidencias rodadas || rc=$?
 snapshot > host.after
 cmp host.before host.after
-if ((rc == 0)); then sha256sum rodadas/comparacao.json > resultado.sha256; fi
+if test -f rodadas/comparacao.json; then sha256sum rodadas/comparacao.json > resultado.sha256; fi
 printf '%s\\n' 'TEARDOWN OK'
 exit "$rc"
 """
@@ -86,7 +105,7 @@ exit "$rc"
     unit = (
         f"systemd-run --quiet --pipe --wait --collect --unit=luminor-rc2-load-{job} "
         "-p RuntimeMaxSec=850s -p TimeoutStopSec=15s -p KillMode=control-group "
-        "-p TasksMax=128 -p MemoryMax=350M -p LimitFSIZE=32M -p UMask=0077 "
+        f"-p TasksMax=128 -p MemoryMax={args.unit_memory_mib}M -p LimitNOFILE={max(1024, 4*args.calls+256)} -p LimitFSIZE={file_mib}M -p UMask=0077 "
         "/usr/bin/flock -n -E 75 /run/luminor-p7-native.lock /bin/bash -c " + shlex.quote(run)
     )
     return subprocess.run([*ssh, unit], check=False).returncode

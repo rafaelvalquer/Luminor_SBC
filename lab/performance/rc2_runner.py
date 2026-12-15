@@ -14,6 +14,7 @@ import subprocess
 import sys
 import time
 
+from hold_plan import hold_plan
 from rc2_report import CODECS, capture_report, verify_ng
 
 
@@ -111,13 +112,13 @@ def render_uac(original, codec):
             .replace("uac.alaw,1,8", f"uac.g711,1,{pt},{codec}/8000"))
 
 
-def sipp(scenario, addr, port):
-    return ["taskset", "-c", "2,3", "sipp", "-sf", str(scenario), "-i", addr, "-p", "5060", "-mi", addr,
-            "-min_rtp_port", str(port), "-max_rtp_port", str(port + 4 * CALLS + 1),
-            "-m", str(CALLS), "-l", str(CALLS), "-timeout", "25s", "-timeout_error"]
+def sipp(scenario, addr, port, calls):
+    return ["taskset", "-c", "2,3", "prlimit", "--nofile=1024:1024", "--", "sipp", "-sf", str(scenario), "-i", addr, "-p", "5060", "-mi", addr,
+            "-min_rtp_port", str(port), "-max_rtp_port", str(port + max(200, 2*calls) - 1),
+            "-m", str(calls), "-l", str(calls), "-timeout", "25s", "-timeout_error"]
 
 
-def round_run(cwd, runtime, inputs, codec, variant):
+def round_run(cwd, runtime, inputs, codec, variant, calls, caps):
     env = {key: value for key, value in os.environ.items() if not key.startswith("LD_")}
     env["LD_LIBRARY_PATH"] = f"{runtime}/lib:{runtime}/modules"
     config = configure(cwd, runtime / "modules", variant, codec)
@@ -132,19 +133,19 @@ def round_run(cwd, runtime, inputs, codec, variant):
     old = Path.cwd()
     os.chdir(cwd)
     try:
-        return run_processes(rtpengine, opensips, library, config, env, codec, variant, source_g711, source_g729)
+        return run_processes(rtpengine, opensips, library, config, env, codec, variant, source_g711, source_g729, calls, caps)
     finally:
         os.chdir(old)
 
 
-def run_processes(rtpengine, opensips, library, config, env, codec, variant, source_g711, source_g729):
+def run_processes(rtpengine, opensips, library, config, env, codec, variant, source_g711, source_g729, calls, caps):
     _, ng = CHOICES[variant]
     capture = Path("call.pcap")
     with ExitStack() as cleanup:
         media = start(cleanup, ["taskset", "-c", "0,1", str(rtpengine), "--config-file=none",
                                 "--foreground", "--log-stderr", "--interface=192.168.56.20",
                                 f"--listen-ng=127.0.0.1:{ng}", "--table=-1", "--delete-delay=0",
-                                "--port-min=30000", "--port-max=30099"], Path("rtpengine.log"),
+                                "--port-min=30000", f"--port-max={30000+max(100,4*calls+16)-1}"], Path("rtpengine.log"),
                       dict(env, LD_PRELOAD=str(library)))
         PROBE["ping"](ng, media)
         if statistics(ng):
@@ -157,17 +158,19 @@ def run_processes(rtpengine, opensips, library, config, env, codec, variant, sou
         listener = lambda: "192.168.56.20:5060" in subprocess.check_output(["ss", "-H", "-lun"], text=True)
         ready(sip, listener)
         trace = Path("tcpdump.log")
-        cap = start(cleanup, ["taskset", "-c", "2,3", "tcpdump", "-B", "16384", "--immediate-mode", "-U", "-i", "lo",
+        capture_opts = ["--immediate-mode", "-U"] if calls <= CALLS else []
+        capture_buffer_kib = 65536 if calls >= 400 else 16384
+        cap = start(cleanup, ["taskset", "-c", "2,3", "tcpdump", "-B", str(capture_buffer_kib), *capture_opts, "-i", "lo",
                                "-w", str(capture),
                                "udp"], trace, env)
         ready(cap, lambda: "listening on" in trace.read_text())
-        uas = start(cleanup, sipp(ROOT / "lab/sipp/p0-uas-g729.xml", "192.168.56.30", 22000), Path("uas.log"), env)
+        uas = start(cleanup, sipp(ROOT / "lab/sipp/p0-uas-g729.xml", "192.168.56.30", 22000, calls), Path("uas.log"), env)
         ready(uas, lambda: "192.168.56.30:5060" in subprocess.check_output(["ss", "-H", "-lun"], text=True))
         clock_before = frequencies()
         identity, before = cpu_ticks(media.pid)
         started = time.monotonic()
-        uac = start(cleanup, sipp(Path("uac.xml"), "192.168.56.10", 21000) +
-                    ["192.168.56.20:5060", "-r", str(CAPS), "-rp", "1000"], Path("uac.log"), env)
+        uac = start(cleanup, sipp(Path("uac.xml"), "192.168.56.10", 21000, calls) +
+                    ["192.168.56.20:5060", "-r", str(caps), "-rp", "1000"], Path("uac.log"), env)
         if uac.wait(timeout=27) or uas.wait(timeout=27):
             raise RuntimeError("SIPp encerrou com falha")
         elapsed = time.monotonic() - started
@@ -183,17 +186,18 @@ def run_processes(rtpengine, opensips, library, config, env, codec, variant, sou
         if sessions.get("result") != "ok" or sessions.get("calls") != []:
             raise ValueError("RTPengine manteve chamadas depois dos BYEs")
         save(Path("ng-after.json"), ng_after)
-        time.sleep(0.25)  # Permita a entrega dos BYEs finais ao capturador.
+        # Aguarde a aposentadoria dos blocos parciais da captura em buffer.
+        time.sleep(0.25 if capture_opts else 2.0)
         cap.send_signal(signal.SIGINT)
         if cap.wait(timeout=5) or "0 packets dropped by kernel" not in trace.read_text().splitlines():
             raise ValueError("Captura descartou pacotes ou encerrou com erro")
-        verify_ng(ng_after, codec, CALLS)
-    report = capture_report(capture, codec, CALLS, source_g711, source_g729)
+        verify_ng(ng_after, codec, calls)
+    report = capture_report(capture, codec, calls, source_g711, source_g729)
     seconds = (after - before) / CLOCK_TICKS
     return {**report, "perfil_sip_sha256": digest(config), "elf_sha256": mapped, "ng": ng_after, "ng_sessoes_finais": 0,
             "rtpengine_rss_pico_bytes": peak_bytes, "rtpengine_threads": threads,
             "cpu": {"processo_s": seconds, "janela_s": elapsed, "resolucao_s": 1 / CLOCK_TICKS,
-                    "cpu_s_por_chamada": seconds / CALLS, "mhz_antes": clock_before, "mhz_depois": clock_after}}
+                    "cpu_s_por_chamada": seconds / calls, "mhz_antes": clock_before, "mhz_depois": clock_after}}
 
 
 def setup(runtime_index, inputs):
@@ -224,7 +228,12 @@ def main():
     parser.add_argument("--inputs", type=Path, required=True)
     parser.add_argument("--evidencias", type=Path, required=True)
     parser.add_argument("--series", type=int, choices=(1, 3), default=3)
+    parser.add_argument("--calls", type=int, default=CALLS)
+    parser.add_argument("--caps", type=int, default=CAPS)
     args = parser.parse_args()
+    hold_plan(args.calls, args.caps, 30)
+    if args.calls > 3*args.caps:
+        parser.error("A fixture de quatro segundos exige rampa de até três segundos")
     os.umask(0o077)
     inputs = args.inputs.resolve(strict=True)
     runtime, binaries = setup(args.runtime, inputs)
@@ -232,7 +241,7 @@ def main():
     out.mkdir(mode=0o700)
     report = {"escopo": "comparacao_exploratoria_local", "core": "9ce3c1744d85bc00feae68e2681fae94373be468",
               "iniciado_em_utc": datetime.now(timezone.utc).isoformat(), "runtime_sha256": binaries,
-              "cpus_sbc": [0, 1], "cpus_gerador": [2, 3], "chamadas": CALLS, "caps": CAPS, "midia_s": 4,
+              "cpus_sbc": [0, 1], "cpus_gerador": [2, 3], "chamadas": args.calls, "caps": args.caps, "midia_s": 4,
               "ordem": list(ORDER), "series": args.series, "rodadas": [], "status": "EM_ANDAMENTO"}
     checkpoint = out / "comparacao.json"
     save(checkpoint, report)
@@ -247,7 +256,7 @@ def main():
                 save(checkpoint, report)
                 print(path.name, flush=True)
                 try:
-                    row.update(round_run(path, runtime, inputs, codec, variant), status="PASS_EXPLORATORIO")
+                    row.update(round_run(path, runtime, inputs, codec, variant, args.calls, args.caps), status="PASS_EXPLORATORIO")
                 except (OSError, RuntimeError, ValueError, KeyError, subprocess.SubprocessError) as error:
                     row.update(status="INVALIDO", motivo=str(error))
                     report["status"] = "INVALIDO"

@@ -55,6 +55,22 @@ class HoldSipTest(unittest.TestCase):
         self.assertAlmostEqual(report["caps_observed"], 1000 / 115)
         self.assertAlmostEqual(report["cps_established_observed"], 1000 / 215)
 
+    def test_local_capture_allows_one_tick_only_between_distinct_dialogs(self):
+        first = call("a", 0, 100, 110, 5_000)
+        second = call("b", 101, 102, 103, 5_001)
+        second[0] = replace(second[0], at=first[1].at - 1000)
+        ordered = [first[0], first[1], *second[:3], *sorted(first[2:] + second[3:], key=lambda p: p.at)]
+        with self.assertRaisesRegex(ValueError, "retrocedeu"):
+            analyze(ordered, 2, 1)
+        report = analyze(ordered, 2, 1, capture_skew_ns=1000)
+        self.assertEqual(report["capture_time_inversions"], 1)
+        self.assertEqual(report["capture_max_skew_ns"], 1000)
+        with self.assertRaisesRegex(ValueError, "retrocedeu"):
+            analyze(ordered, 2, 1, capture_skew_ns=999)
+        same_dialog = [first[0], first[1], replace(first[2], at=first[1].at - 1), *first[3:]]
+        with self.assertRaisesRegex(ValueError, "retrocedeu"):
+            analyze(same_dialog, 1, 1, capture_skew_ns=1000)
+
     def test_observed_rates_need_distinct_timestamps(self):
         packets = call("a", 0, 100, 110, 5_000)
         single = analyze(packets, 1, 1)

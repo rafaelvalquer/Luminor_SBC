@@ -2,8 +2,9 @@
 set -euo pipefail
 umask 077
 
-job=$1 host=$2 calls=$3 caps=$4 window=$5
-shift 5
+job=$1 host=$2 scope=$3 calls=$4 caps=$5 window=$6
+shift 6
+[[ $scope == direct || ( $scope == local-bridge && $host == hostinger && -f runtime.index ) ]]
 [[ $job =~ ^[a-f0-9]{12}$ && $host =~ ^(hostinger|lightsail)$ ]]
 if [[ $host == hostinger ]]; then
     export PATH="/var/tmp/luminor-p7-sipp377.RvuCFBmY/path:$PATH"
@@ -54,8 +55,26 @@ unshare --net /bin/bash -c '
     ip link set lo up
     ip addr add 192.168.56.10/32 dev lo
     ip addr add 192.168.56.30/32 dev lo
-    exec /bin/bash "$1/routed_hold.sh" "${@:2:4}" "${@:6}"
-' qualify "$root" "$calls" "$caps" "$window" lo "$@" || rc=$?
+    root=$1 scope=$2 port_max=$3
+    shift 3
+    if [[ $scope == direct ]]; then
+        exec /bin/bash "$root/routed_hold.sh" "$1" "$2" "$3" lo "${@:4}"
+    fi
+    ip addr add 192.168.56.20/32 dev lo
+    taskset -c 0,1 /bin/bash "$root/routed_sbc.sh" routed hold userspace hostinger 1800 "$port_max" > local-sbc.log 2>&1 &
+    sbc=$!
+    trap "kill -TERM $sbc 2>/dev/null || true; wait $sbc || true" EXIT
+    for ((attempt=0; attempt<60; attempt++)); do
+        if grep -Fxq "READY SBC" local-sbc.log; then break; fi
+        kill -0 "$sbc"
+        sleep .1
+    done
+    grep -Fxq "READY SBC" local-sbc.log
+    taskset -c 2,3 prlimit --nofile="$7:$7" -- /bin/bash "$root/routed_hold.sh" "$1" "$2" "$3" local-bridge "${@:4}"
+    python3 -B lab/rtpengine_ng.py list > local-ng.json
+    python3 -c "import json; assert json.load(open(\"local-ng.json\"))[\"calls\"] == []"
+    printf "%s\n" "NG DRAINED"
+' qualify "$root" "$scope" "$sbc_port_max" "$calls" "$caps" "$window" "$@" || rc=$?
 snapshot > host.after
 cmp host.before host.after
 if ((rc == 0)); then printf 'TEARDOWN OK\n'; fi

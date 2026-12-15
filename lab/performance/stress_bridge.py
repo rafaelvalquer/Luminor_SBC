@@ -1,5 +1,6 @@
 """Descubra patamares Bridge com qualificação independente do gerador e diagnóstico."""
 import argparse
+from hashlib import sha256
 import json
 from math import ceil
 from pathlib import Path
@@ -10,7 +11,7 @@ import sys
 from campaign import REFINEMENT_TOLERANCE
 from hold_plan import DEFAULT_BUDGET, ResourceLimit, SafetyBudget, hold_plan
 from hold_series import ROOT, atomic_json, controller_lock, digest, executor_alive, now
-from routed_calibration import HOSTS, command
+from routed_calibration import HOSTS, command, runtime_index
 
 
 PASS = "PASS"
@@ -93,10 +94,20 @@ def next_load(attempts, start, ceiling, growth):
     return min(ceiling, ceil(lower*growth)) if lower else start, 60
 
 
-def qualify(path, host, calls, caps, window, budget):
-    job = secrets.token_hex(6)
-    ssh, payload = command("generator", job, None, (calls, window), host, caps=caps,
-                           budget=budget, qualify=True)
+def classify_local(report, drained):
+    sip, rtp = report["sip"], report["rtp"]
+    if not drained or not sip or not rtp or report["uac_status"] or report["uas_status"]:
+        return INVALID
+    if (sip["caps_observed"] or 0) < report["caps_configured"]*.99:
+        return GEN
+    # Uma captura em loopback não tem a confirmação independente dos dois hosts.
+    return PASS if rtp["valid"] else INVALID
+
+
+def qualify(path, host, calls, caps, window, budget, local_runtime=None, job=None):
+    job = job or secrets.token_hex(6)
+    ssh, payload = command("generator", job, local_runtime, (calls, window), host, caps=caps,
+                           budget=budget, qualify=True, local_bridge=local_runtime is not None)
     plan = hold_plan(calls, caps, window, budget)
     stdout, stderr = path/"qualify-stdout.log", path/"qualify-stderr.log"
     with stdout.open("xb") as output, stderr.open("xb") as errors:
@@ -123,6 +134,15 @@ def qualify(path, host, calls, caps, window, budget):
         return CAPTURE, job
     if oom(report["metrics"]):
         return RESOURCE, job
+    if local_runtime is not None:
+        drained = "NG DRAINED" in lines
+        status = classify_local(report, drained)
+        atomic_json(path/"diagnostico.json", {
+            "escopo": "bridge_userspace_local", "host": host, "job": job, "status": status,
+            "sessoes_ng_finais": 0 if drained else None, "sha256_runtime_index": sha256(local_runtime).hexdigest(),
+            "relatorio": report,
+        })
+        return status, job
     if not report["rtp"] or not report["rtp"]["valid"] or report["uac_status"] or report["uas_status"]:
         return GEN, job
     sip = report["sip"]
@@ -268,7 +288,8 @@ def main():
     parser.add_argument("--forwarding", choices=("userspace", "kernel", "auto"), default="userspace")
     parser.add_argument("--eixo", choices=("concorrencia", "caps"), default="concorrencia")
     parser.add_argument("--inicio", type=int, default=50)
-    parser.add_argument("--teto", type=int, required=True)
+    parser.add_argument("--teto", type=int)
+    parser.add_argument("--diagnostico-local", action="store_true", help="Bridge Userspace na Hostinger sem WireGuard")
     parser.add_argument("--caps", type=int, default=10)
     parser.add_argument("--chamadas", type=int, default=50)
     parser.add_argument("--crescimento", type=float, default=2)
@@ -276,7 +297,38 @@ def main():
     parser.add_argument("--reserve-disk-mib", type=int, default=DEFAULT_BUDGET.reserve_disk_mib)
     parser.add_argument("--reserve-ram-mib", type=int, default=DEFAULT_BUDGET.reserve_ram_mib)
     parser.add_argument("--generator-fds", type=int, default=DEFAULT_BUDGET.generator_fds)
-    return run(parser.parse_args())
+    args = parser.parse_args()
+    if args.diagnostico_local:
+        if (args.sbc, args.forwarding) != ("hostinger", "userspace") or args.teto is not None:
+            parser.error("Use Hostinger, Userspace e um único patamar local (--chamadas e --caps)")
+        path = args.evidencias.resolve(strict=True)
+        if not path.is_dir() or path.is_relative_to(ROOT):
+            parser.error("Use um diretório privado vazio fora do checkout")
+        budget = SafetyBudget(args.max_pcap_mib, args.reserve_disk_mib, args.reserve_ram_mib, args.generator_fds)
+        with controller_lock(path/".stress.lock"):
+            if any(item.name != ".stress.lock" for item in path.iterdir()):
+                parser.error("Use um diretório privado vazio fora do checkout")
+            job = secrets.token_hex(6)
+            result = {"escopo": "diagnostico_local", "job": job, "status": RUNNING,
+                      "chamadas": args.chamadas, "caps": args.caps, "inicio_utc": now()}
+            checkpoint = path/"checkpoint.json"
+            atomic_json(checkpoint, result)
+            try:
+                status, _ = qualify(path, args.sbc, args.chamadas, args.caps, 60, budget,
+                                    local_runtime=runtime_index(args.sbc_runtime), job=job)
+            except ResourceLimit as error:
+                status = RESOURCE
+                result["motivo"] = str(error)
+            except (OSError, ValueError, KeyError, subprocess.SubprocessError) as error:
+                status = INVALID
+                result["motivo"] = str(error)
+            result.update(status=status, fim_utc=now())
+            atomic_json(checkpoint, result)
+        print(f"{job}: {status}", flush=True)
+        return 0 if status == PASS else 1
+    if args.teto is None:
+        parser.error("--teto é obrigatório na rampa adaptativa")
+    return run(args)
 
 
 if __name__ == "__main__":

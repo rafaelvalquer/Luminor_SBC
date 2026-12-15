@@ -22,3 +22,27 @@ Cada rodada comprovou 2.000 pacotes e 320.000 amostras processadas em cada cadei
 A tentativa `9399140af36f` foi invalidada porque o PCAP registrou sete encerramentos SIP, apesar de os dois SIPp registrarem dez chamadas completas e os contadores NG fecharem em ambas as direções. A repetição `adcd8abbc7a7` passou as oito rodadas em captura imediata. Os checkpoints dessa repetição e da série principal foram conferidos por SHA-256 após o teardown. Os PCAPs, os logs e os snapshots do host permanecem em `/var/tmp/luminor-rc2-load-<id>`. [JSON com proveniência e hashes](evidence/rc2-abba.json) · [CSV por rodada](evidence/rc2-abba.csv)
 
 O caminho roteado RC.2 recebeu seleção de variante, verificação do ELF nas duas extremidades do intervalo de execução, validação do SDP e contadores NG pela duração real. O parser contínuo foi exercitado offline em quatro capturas históricas de PCMA/PCMU, Reference e Optimized, convertidas para linktype RAW. As quatro pernas e os hashes de referência conferiram. As amostras WAV preservadas passaram as 20 janelas de tom em cada sentido. A execução RC.2 externa e a comparação ABBA perto do limite continuam pendentes.
+
+## Hostinger · diagnóstico a 100 chamadas e 50 CAPS
+
+A tentativa 970fe7cb7faa foi interrompida na terceira rodada após o contador do tcpdump registrar 32 descartes do capturador. As duas primeiras rodadas PCMA passaram. A repetição 47745cb20fe3 usou captura em buffer e passou uma sequência ABBA completa por codec. Cada rodada validou as 100 chamadas, 20.000 quadros de transcoding em cada direção, 2,04 a 2,08 s de áudio simultâneo, os hashes de saída e zero sessões residuais.
+
+| Codec | Standard, ms CPU/chamada | Optimized, ms CPU/chamada | Variação da média da Optimized |
+| --- | ---: | ---: | ---: |
+| PCMA ↔ G.729 | 15,30 | 15,90 | +3,92% |
+| PCMU ↔ G.729 | 16,05 | 16,00 | −0,31% |
+
+As faixas por rodada se sobrepuseram nos dois codecs. O maior p99 INVITE → 200 OK foi 19,64 ms no PCAP, e o maior jitter RTP foi 6,88 ms. A janela de mídia por chamada foi de quatro segundos, com o gerador e o SBC no mesmo host. Esta série caracteriza o comparativo local de CPU a carga fixa. [JSON com hashes](evidence/rc2-abba-100.json) · [CSV por rodada](evidence/rc2-abba-100.csv)
+
+## Hostinger · diagnóstico a 200 chamadas e 100 CAPS
+
+A série 9032bd50f9b7 passou oito rodadas, com as mesmas afinidades, quatro segundos de mídia por chamada, captura integral em buffer e 40.000 quadros transcodificados por direção em cada rodada. A taxa observada ficou entre 99,88 e 99,93 CAPS, com 2,00 a 2,08 s de sobreposição de áudio. O maior p99 INVITE → 200 OK foi 30,26 ms e o maior jitter foi 6,94 ms. Os hashes de áudio e a drenagem foram confirmados nas oito rodadas.
+
+| Codec | Standard, ms CPU/chamada | Optimized, ms CPU/chamada | Economia média de CPU |
+| --- | ---: | ---: | ---: |
+| PCMA ↔ G.729 | 15,00 | 13,63 | 9,17% |
+| PCMU ↔ G.729 | 14,28 | 14,03 | 1,75% |
+
+Em PCMA, as duas rodadas Optimized ficaram abaixo das duas Standard. Em PCMU, as faixas se sobrepuseram. Trata-se de uma sequência ABBA por codec, em loopback na Hostinger. A medição de CPU cobre toda a coorte, com a mesma janela entre variantes do mesmo patamar. [JSON e hashes](evidence/rc2-abba-200.json) · [CSV por rodada](evidence/rc2-abba-200.csv) · [Gráfico por carga](evidence/rc2-load.svg)
+
+No degrau local de 400 chamadas e 200 CAPS, a primeira tentativa, 3b00443390be, reprovou no verificador SIP após uma inversão de 1 µs entre dois diálogos independentes. O capturador marcou zero descartes nessa tentativa. A validação local passou a aceitar esse desvio entre diálogos, com contagem explícita e ordem estrita de cada diálogo. A tentativa 6506c80655f2 foi invalidada após 138.885 descartes do capturador.

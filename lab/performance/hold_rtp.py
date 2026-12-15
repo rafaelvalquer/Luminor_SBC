@@ -171,13 +171,13 @@ class Stream:
                 hex(int.from_bytes(self.bits, "little") >> (self.low + 16)))
 
 
-def inspect(path, calls, seconds, window=None, direct=False):
+def inspect(path, calls, seconds, window=None, direct=False, ethernet=False):
     groups = defaultdict(dict)
     leg_config = configured_legs(calls, direct)
     tones = {hz: tone_frames(hz) for hz in (440, 880)}
     expected = seconds * 50
     with path.open("rb") as capture:
-        for clock, raw in packets(capture, ethernet=direct):
+        for clock, raw in packets(capture, ethernet=direct or ethernet):
             media = routed_pcma(raw, leg_config)
             if media is None:
                 continue
@@ -245,6 +245,7 @@ def main():
     check.add_argument("--seconds", type=int, required=True)
     check.add_argument("--sip", type=Path)
     check.add_argument("--direct", action="store_true")
+    check.add_argument("--ethernet", action="store_true")
     args = parser.parse_args()
     if not 2 <= args.seconds <= MAX_MEDIA_SECONDS:
         parser.error(f"duração fora da faixa de 2 a {MAX_MEDIA_SECONDS} s")
@@ -259,7 +260,7 @@ def main():
     if args.sip:
         info = json.loads(args.sip.read_text(encoding="utf-8"))
         window = info["window_start_ns"], info["window_end_ns"]
-    print(json.dumps(inspect(args.capture, args.calls, args.seconds, window, direct=args.direct), indent=2))
+    print(json.dumps(inspect(args.capture, args.calls, args.seconds, window, direct=args.direct, ethernet=args.ethernet), indent=2))
     return 0
 
 

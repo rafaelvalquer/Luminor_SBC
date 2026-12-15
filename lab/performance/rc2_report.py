@@ -87,7 +87,9 @@ def validate_stream(frames, size, golden):
 
 
 def capture_report(capture, codec, calls, source_g711, source_g729):
-    sip = joint_window(verify(capture, calls, 2), verify(capture, calls, 2, "uas"), 2)
+    # A captura em loopback pode intercalar diálogos por um tick do PCAP de microssegundos.
+    sip = joint_window(verify(capture, calls, 2, capture_skew_ns=1000),
+                       verify(capture, calls, 2, "uas", capture_skew_ns=1000), 2)
     pt = CODECS[codec]
     outputs = OUTPUT[codec]
     specifications = {
@@ -98,7 +100,7 @@ def capture_report(capture, codec, calls, source_g711, source_g729):
     }
     ports = sdp_ports(capture, pt, calls)
     flows = defaultdict(lambda: defaultdict(list))
-    query = "udp && udp.dstport >= 21000 && udp.dstport < 30100"
+    query = "udp && udp.dstport >= 21000"
     fields = ("frame.time_epoch", "ip.src", "ip.dst", "udp.srcport", "udp.dstport", "udp.payload")
     for epoch, src, dst, sport, dport, raw in rows(capture, query, fields):
         pair = (src, dst)

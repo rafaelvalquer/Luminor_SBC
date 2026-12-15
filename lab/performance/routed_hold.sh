@@ -8,7 +8,11 @@ shift 4
 target=192.168.56.20
 sip_leg=both
 rtp_args=()
-if [[ $device == lo ]]; then
+if [[ $device == local-bridge ]]; then
+    [[ $(ip -o link show | wc -l) -eq 1 ]]
+    device=lo
+    rtp_args=(--ethernet)
+elif [[ $device == lo ]]; then
     [[ $(ip -o link show | wc -l) -eq 1 ]]
     target=192.168.56.30
     sip_leg=direct

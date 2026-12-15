@@ -48,7 +48,7 @@ def runtime_index(path):
     return (root + "\n" + "".join(f"{hashes[name]}  {name}\n" for name in RUNTIME_FILES)).encode("ascii")
 
 
-def command(role, job, runtime, hold=None, host=None, forwarding="userspace", caps=2, rc2=None, budget=DEFAULT_BUDGET, qualify=False):
+def command(role, job, runtime, hold=None, host=None, forwarding="userspace", caps=2, rc2=None, budget=DEFAULT_BUDGET, qualify=False, local_bridge=False):
     host = host or ("hostinger" if role == "sbc" else "lightsail")
     if host == "lightsail" and role == "sbc" and runtime is None:
         raise ValueError("a Lightsail requer seu próprio runtime validado")
@@ -98,12 +98,16 @@ def command(role, job, runtime, hold=None, host=None, forwarding="userspace", ca
                 files[source.relative_to(ROOT).as_posix()] = source
         else:
             files["p0-uas-g729.xml"] = ROOT / "lab/sipp/p0-uas-g729.xml"
+    if local_bridge and (not qualify or host != "hostinger" or runtime is None):
+        raise ValueError("Bridge local exige runtime pareado, Hostinger e namespace isolado")
     if qualify:
         if not plan or role != "generator" or rc2:
             raise ValueError("Qualificação isolada exige um patamar PCMA no gerador")
         files["routed_qualify.sh"] = HERE / "routed_qualify.sh"
         files["lab/performance/routed_watch.py"] = HERE / "routed_watch.py"
         files["lab/performance/routed_resource.py"] = HERE / "routed_resource.py"
+    if local_bridge:
+        files["routed_sbc.sh"] = HERE / "routed_sbc.sh"
     contents = {name: file.read_bytes().replace(b"\r\n", b"\n") for name, file in files.items()}
     if rc2:
         contents.update(rc2.files(role))
@@ -113,7 +117,7 @@ def command(role, job, runtime, hold=None, host=None, forwarding="userspace", ca
             entry = tarfile.TarInfo(name)
             entry.mode, entry.size = 0o600, len(data)
             bundle.addfile(entry, io.BytesIO(data))
-        if runtime is not None and role == "sbc":
+        if runtime is not None and (role == "sbc" or local_bridge):
             entry = tarfile.TarInfo("runtime.index")
             entry.mode, entry.size = 0o600, len(runtime)
             bundle.addfile(entry, io.BytesIO(runtime))
@@ -122,16 +126,19 @@ def command(role, job, runtime, hold=None, host=None, forwarding="userspace", ca
     digest = hashlib.sha256(data).hexdigest()
     mode, seconds, fsize = ("hold", plan.runtime_s, f"{plan.file_mib}M") if plan else ("pilot", 170, "64M")
     hold_args = " " + " ".join(map(str, (hold[0], caps, hold[1], *budget.as_args()))) if plan else ""
-    descriptor_limit = budget.generator_fds if role == "generator" else max(1024, 4*hold[0]+256) if plan else 1024
+    descriptor_limit = (budget.generator_fds if role == "generator" and not local_bridge
+                        else max(1024, 4*hold[0]+256) if plan else 1024)
     root = f"/var/tmp/luminor-routed-{job}" if hold is not None else f"/tmp/luminor-routed-{job}"
     unit = f"luminor-perf-{role}-{job}"
     lock = "/run/luminor-p7-native.lock" if host == "hostinger" else '"$HOME/luminor-lab/aws-suite.lock"'
     sudo = "" if host == "hostinger" else "sudo -n "
-    entry = (f"{root}/routed_qualify.sh {job} {host}{hold_args}" if qualify else
+    scope = "local-bridge" if local_bridge else "direct"
+    entry = (f"{root}/routed_qualify.sh {job} {host} {scope}{hold_args}" if qualify else
              f"{root}/routed_node.sh {role} {job} {mode} {host} {forwarding}{hold_args}")
+    memory_mib = 1024 if local_bridge else 275
     launch = (f"{sudo}systemd-run --quiet --pipe --wait --collect --unit={unit} "
               f"-p RuntimeMaxSec={seconds}s -p TimeoutStopSec=15s -p KillMode=control-group "
-              f"-p TasksMax=96 -p MemoryMax=275M -p LimitNOFILE={descriptor_limit} -p LimitFSIZE={fsize} -p UMask=0077 "
+              f"-p TasksMax=96 -p MemoryMax={memory_mib}M -p LimitNOFILE={descriptor_limit} -p LimitFSIZE={fsize} -p UMask=0077 "
               f"-p WorkingDirectory={root} /usr/bin/flock -n -E 75 {lock} "
               f"/bin/bash {entry}")
     shell = (f'set -eu; umask 077; IFS= read -r -t 45 payload; mkdir -m 700 {root}; cd {root}; '
