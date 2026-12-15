@@ -23,3 +23,17 @@ Para o instalador oficial, mantenha `/opt/luminor/sbc/bin/luminorctl`, escolha a
 5. Rode [verify-terminal.sh](banner/verify-terminal.sh) em contêiner Debian descartável com checkout somente leitura, e depois a matriz de PuTTY, Windows Terminal e console virtual na bancada. O hook depende dos arquivos de inicialização do shell de login. [Manual do Debian sobre shells de login](https://www.debian.org/doc/manuals/debian-handbook/sect.shell-environment.en.html)
 
 Para desativar a apresentação pós-login, defina `ENABLED=no` e retire o fragmento próprio durante manutenção. Para desativar o pré-login, reverta apenas a referência Luminor que foi adicionada ao getty ou ao drop-in do SSH e valide a configuração anterior. Para rollback do binário, recoloque a versão guardada, verifique o hash e rode `version`, `health` e a consulta administrativa. O responsável pelo projeto decide a integração, o empacotamento e a janela de ativação.
+
+## Verificação local com systemd
+
+Prepare uma imagem Docker Debian 13 amd64 de bancada com QEMU, kernel Debian e initramfs, e2fsprogs, systemd, OpenSIPS, RTPengine, PostgreSQL 17, iproute2, Python 3, SIPp, tcpdump, tshark e FFmpeg. O executor [verify-systemd-vm.sh](verify-systemd-vm.sh) copia os componentes de teste para um disco transitório, verifica o hash do candidato e exige QEMU, systemd, marcador do guest e somente loopback antes de executar operações. Use um checkout montado em modo somente leitura.
+
+Monte o diretório privado de artefatos RC.2 somente quando autorizado. Para incluir o ciclo administrativo, monte também um diretório com os executáveis Go existentes do mesmo commit de integração, `luminor-admin-bootstrap`, `luminor-management-api`, `luminor-node-agent` e `luminor-config-deploy`. A VM de teste roda com `-nic none`. O contêiner também roda com rede desativada:
+
+```bash
+docker run --rm --network none \
+  -v "$PWD:/src:ro" -v "$RC2_ASSETS:/private:ro" -v "$GO_FIXTURES:/fixture:ro" \
+  "$DEBIAN_VM_IMAGE" sh /src/docs/development/cli-v2/verify-systemd-vm.sh /src /private /fixture
+```
+
+A prova PCMA verifica continuidade e limpeza em duas chamadas comparáveis. Use uma bancada dedicada para homologar capacidade, estabilidade e custo de diagnósticos sob carga.

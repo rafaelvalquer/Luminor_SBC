@@ -1,0 +1,309 @@
+#!/bin/sh
+# Execute somente em contêiner Docker descartável, com --network none.
+set -eu
+umask 077
+
+guest() {
+    [ "$(systemd-detect-virt --vm)" = qemu ]
+    [ "$(cat /proc/1/comm)" = systemd ]
+    [ "$(cat /etc/luminor-cli-vm-fixture)" = luminor-cli-v2 ]
+    [ "$(ip -o link show | wc -l)" -eq 1 ]
+    ip -o link show dev lo >/dev/null
+    [ -z "$(ip -4 route show default)" ]
+    [ -z "$(ip -6 route show default)" ]
+    printf 'VM_DEBIAN=%s KERNEL=%s SYSTEMD=%s\n' "$(cat /etc/debian_version)" "$(uname -r)" "$(systemctl --version | head -1)"
+    dpkg-query -W opensips rtpengine-daemon systemd
+    lab=/opt/luminor-cli-vm
+    ctl=/opt/luminor/sbc/bin/luminorctl
+    sha256sum "$ctl"
+    chmod 0755 "$lab"
+    cat >"$lab/opensips.cfg" <<'CFG'
+mpath="/usr/lib/x86_64-linux-gnu/opensips/modules/"
+socket=udp:127.0.0.1:5060
+udp_workers=1
+loadmodule "proto_udp.so"
+loadmodule "signaling.so"
+loadmodule "sl.so"
+loadmodule "tm.so"
+route { if ($rm == "OPTIONS") { send_reply(200, "OK"); } exit; }
+CFG
+    cat >/run/systemd/system/luminor-sbc-signaling.service <<'UNIT'
+[Service]
+Type=exec
+ExecStartPre=/usr/bin/echo CLI_VM_JOURNAL_SYNTHETIC_CREDENTIAL
+ExecStart=/usr/sbin/opensips -F -P /run/luminor-cli-opensips.pid -f /opt/luminor-cli-vm/opensips.cfg
+UNIT
+    cat >/run/systemd/system/luminor-sbc-media.service <<'UNIT'
+[Service]
+Type=exec
+Environment=NG_PORT=2223
+EnvironmentFile=-/run/luminor-cli-media.env
+ExecStart=/usr/bin/rtpengine --config-file=none --foreground --log-stderr --table=-1 --pidfile=/run/luminor-cli-rtpengine.pid --interface=127.0.0.1 --listen-ng=127.0.0.1:${NG_PORT} --port-min=31000 --port-max=31499 --delete-delay=0
+UNIT
+    if [ -d "$lab/private" ]; then
+        python3 "$lab/verify-transcoding-rc2.py" --install "$lab/private/luminor-transcoding-engine-1.0.0-rc.2-linux-x86-64-internal.tar.gz" "$lab/private/SHA256SUMS" >"$lab/rc2-verification.json"
+    fi
+    systemctl daemon-reload
+    systemctl start luminor-sbc-signaling.service luminor-sbc-media.service
+    python3 - "$ctl" <<'PY'
+import hashlib
+import json
+import os
+from pathlib import Path
+import socket
+import stat
+import subprocess
+import sys
+import tarfile
+import time
+sys.path.insert(0, "/opt/luminor-cli-vm")
+from rtpengine_ng import exchange
+
+ctl = sys.argv[1]
+sip, media = "luminor-sbc-signaling.service", "luminor-sbc-media.service"
+marker = b"CLI_VM_JOURNAL_SYNTHETIC_CREDENTIAL"
+
+def cli(*args, code=0, user=None):
+    command = [ctl, "--json", *args]
+    if user:
+        command = ["runuser", "-u", user, "--", *command]
+    run = subprocess.run(command, text=True, capture_output=True, timeout=14)
+    assert run.returncode == code, (command, run.returncode, run.stderr, run.stdout)
+    return json.loads(run.stdout) if run.stdout else None
+
+def systemctl(*args):
+    subprocess.run(["systemctl", *args], check=True, timeout=15)
+
+def wait_for(probe):
+    for _ in range(35):
+        if probe():
+            return
+        time.sleep(0.15)
+    raise AssertionError("prazo da sonda")
+
+def sip_ok():
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+        sock.bind(("127.0.0.1", 0))
+        port = sock.getsockname()[1]
+        request = "\r\n".join([
+            "OPTIONS sip:127.0.0.1 SIP/2.0",
+            f"Via: SIP/2.0/UDP 127.0.0.1:{port};branch=z9hG4bK-cli-vm",
+            "From: <sip:fixture@127.0.0.1>;tag=cli-vm",
+            "To: <sip:127.0.0.1>",
+            "Call-ID: cli-vm-options",
+            "CSeq: 1 OPTIONS",
+            "Max-Forwards: 3",
+            "Content-Length: 0", "", "",
+        ])
+        sock.settimeout(0.2)
+        sock.sendto(request.encode(), ("127.0.0.1", 5060))
+        try:
+            return sock.recv(4096).startswith(b"SIP/2.0 200")
+        except TimeoutError:
+            return False
+
+def ng_ok():
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+        sock.settimeout(0.2)
+        sock.sendto(b"cli-vm d7:command4:pinge", ("127.0.0.1", 2223))
+        try:
+            return b"4:pong" in sock.recv(256)
+        except TimeoutError:
+            return False
+
+wait_for(sip_ok)
+wait_for(ng_ok)
+view = cli("health")
+assert view["healthy"] is True and view["rtpengine_ng"] == "pong"
+assert all(unit["active_state"] == "active" for unit in view["units"])
+listed = cli("media", "sessions")
+assert listed == {"calls": [], "limit": 64, "limit_reached": False}
+print("PASS 7/9: OpenSIPS OPTIONS 200, RTPengine PONG e CLI health saudável", flush=True)
+
+systemctl("stop", sip)
+view = cli("health", code=1)
+assert view["healthy"] is False
+assert {u["unit"]: u["active_state"] for u in view["units"]} == {sip: "inactive", media: "active"}
+systemctl("start", sip)
+wait_for(sip_ok)
+print("PASS 8: OpenSIPS indisponível e recuperação confirmados na CLI", flush=True)
+
+Path("/run/luminor-cli-media.env").write_text("NG_PORT=22239\n")
+systemctl("restart", media)
+view = cli("health", code=1)
+assert view["healthy"] is False and view["rtpengine_ng"] != "pong"
+assert all(unit["active_state"] == "active" for unit in view["units"])
+assert int(subprocess.check_output(["systemctl", "show", "-P", "MainPID", media])) > 1
+assert not ng_ok() and sip_ok()
+Path("/run/luminor-cli-media.env").unlink()
+systemctl("restart", media)
+wait_for(ng_ok)
+assert cli("health")["healthy"] is True
+print("PASS 10: RTPengine em execução sem resposta na porta NG configurada na CLI e recuperação", flush=True)
+
+systemctl("is-active", "systemd-journald")
+raw = subprocess.check_output(["journalctl", "--quiet", "--no-pager", "--system", "-u", sip])
+assert marker in raw
+authorized = cli("logs", "--service", "opensips", "--lines", "20")
+assert len(authorized["events"]) > 0
+assert all(set(event) == {"time", "priority"} for event in authorized["events"])
+assert marker not in json.dumps(authorized).encode()
+cli("logs", "--service", "opensips", user="nobody", code=1)
+report = cli("support-bundle", "--output-dir", "/root", "--journal")
+bundle = Path(report["path"])
+assert stat.S_IMODE(bundle.stat().st_mode) == 0o600
+assert stat.S_IMODE(bundle.parent.stat().st_mode) == 0o700
+assert hashlib.sha256(bundle.read_bytes()).hexdigest() == report["sha256"]
+with tarfile.open(bundle, "r:gz") as archive:
+    assert all(marker not in archive.extractfile(entry).read() for entry in archive if entry.isfile())
+    manifest = json.load(archive.extractfile("manifest.json"))
+    entry = "services/opensips-events.json"
+    data = archive.extractfile(entry).read()
+    assert json.loads(data) and hashlib.sha256(data).hexdigest() == manifest["sha256"][entry]
+print("PASS 27/28: journal real, filtro por permissão, metadados e bundle sem a credencial de teste", flush=True)
+
+created = []
+try:
+    for index in range(65):
+        call = f"cli-vm-limit-{index}"
+        answer = exchange({"command": "offer", "call-id": call, "from-tag": call,
+                           "sdp": "v=0\r\no=- 1 1 IN IP4 127.0.0.1\r\ns=CLI\r\nc=IN IP4 127.0.0.1\r\n"
+                                  "t=0 0\r\nm=audio 25000 RTP/AVP 8\r\na=rtpmap:8 PCMA/8000\r\n"})
+        assert answer.get("result") == "ok", answer
+        created.append(call)
+    view = cli("media", "sessions")
+    assert len(view["calls"]) == 64 and len(set(view["calls"])) == 64
+    assert set(view["calls"]).issubset(created) and view["limit"] == 64 and view["limit_reached"]
+finally:
+    for call in created:
+        assert exchange({"command": "delete", "call-id": call, "from-tag": call}).get("result") == "ok"
+assert cli("media", "sessions")["calls"] == []
+print("PASS 18: RTPengine real com 65 sessões de mídia; CLI limitou a 64 e todas foram removidas", flush=True)
+
+if Path("/opt/luminor-cli-vm/private").is_dir():
+    reference = "luminor-sbc-media-rc2@reference.service"
+    optimized = "luminor-sbc-media-rc2@optimized.service"
+    systemctl("start", reference, optimized)
+    def instances():
+        return {entry["engine"]: entry for entry in cli("media", "codecs")["instances"]}
+    expected = {"standard", "luminor_optimized"}
+    before = instances()
+    assert set(before) == expected
+    assert all(item["status"] == "ready" and item["startup_verified"] and item["version"] == "1.0.0-rc.2" for item in before.values()), before
+    for unit, engine in [(reference, "standard"), (optimized, "luminor_optimized")]:
+        systemctl("stop", unit)
+        observed = instances()
+        assert observed[engine]["status"] == "not_running", observed
+        other = (expected - {engine}).pop()
+        assert observed[other]["status"] == "ready" and observed[other]["startup_verified"], observed
+        systemctl("start", unit)
+        assert all(item["status"] == "ready" for item in instances().values())
+    print("PASS 11/12: Standard e Optimized verificados na CLI; parada isolada e recuperação por unidade", flush=True)
+PY
+    "$lab/verify-vm-call.sh" "$lab/sip"
+
+    useradd --create-home --shell /bin/bash cli-console
+    printf 'ENABLED=yes\nMODE=simple\n' >/etc/luminor/sbc/banner.conf
+    chmod 0644 /etc/luminor/sbc/banner.conf
+    systemctl stop getty@tty2.service 2>/dev/null || :
+    LC_ALL=C.UTF-8 systemd-run --quiet --unit=luminor-cli-vt -p Type=exec \
+        /sbin/agetty --autologin cli-console --noclear tty2 linux
+    for attempt in $(seq 1 35); do
+        if grep -aq 'SESSION BORDER CONTROLLER' /dev/vcs2; then break; fi
+        sleep .15
+    done
+    grep -aq 'SESSION BORDER CONTROLLER' /dev/vcs2
+    systemctl stop luminor-cli-vt
+    echo 'PASS 29.9/2: agetty em tty2 do console virtual Debian abriu shell e apresentou o banner'
+    if [ -d "$lab/contract/bin" ]; then
+        sh "$lab/contract/src/docs/development/cli-v2/verify-contracts.sh" "$lab/contract/src" "$lab/contract/bin" --executor
+    fi
+}
+
+if [ "${1-}" = guest ]; then
+    guest
+    exit
+fi
+
+[ -f /.dockerenv ]
+[ "$(id -u)" -eq 0 ]
+[ "$(ip -o link show | wc -l)" -eq 1 ]
+[ -z "$(ip route show default)" ]
+repo=$1
+docs=$repo/docs/development/cli-v2
+(cd "$docs/artifacts" && sha256sum --check SHA256SUMS)
+work=$(mktemp -d)
+trap 'rm -rf -- "$work"' EXIT
+root=$work/root
+mkdir -p "$root"
+for dir in bin boot etc home lib lib64 opt root sbin usr var; do
+    cp -a "/$dir" "$root/"
+done
+mkdir -p "$root/dev" "$root/proc" "$root/sys" "$root/run" "$root/tmp"
+chmod 1777 "$root/tmp"
+: >"$root/etc/machine-id"
+printf 'luminor-cli-v2\n' >"$root/etc/luminor-cli-vm-fixture"
+: >"$root/etc/resolv.conf"
+install -D -m 0755 "$docs/artifacts/luminorctl-linux-amd64" "$root/opt/luminor/sbc/bin/luminorctl"
+install -D -m 0755 "$docs/verify-systemd-vm.sh" "$root/opt/luminor-cli-vm/verify-systemd-vm.sh"
+install -m 0755 "$docs/verify-vm-call.sh" "$root/opt/luminor-cli-vm/"
+install -m 0644 "$repo/lab/rtpengine_ng.py" "$root/opt/luminor-cli-vm/"
+install -d -m 0755 "$root/opt/luminor-cli-vm/sip" "$root/etc/luminor/sbc"
+install -m 0644 "$repo/engines/opensips/templates/p0.cfg" "$repo/lab/sipp/p0-uac.xml" "$repo/lab/sipp/p0-uas.xml" \
+    "$repo/lab/sipp/extract-pcma.py" "$repo/lab/sipp/check-pcma-tones.py" "$root/opt/luminor-cli-vm/sip/"
+install -D -m 0644 "$docs/banner/99-luminor-banner.sh" "$root/etc/profile.d/99-luminor-banner.sh"
+for unit in opensips.service rtpengine-daemon.service ssh.service postgresql.service postgresql@17-main.service; do
+    ln -sfn /dev/null "$root/etc/systemd/system/$unit"
+done
+if [ -n "${2-}" ]; then
+    private="$root/opt/luminor-cli-vm/private"
+    install -d -m 0700 "$private"
+    archive=luminor-transcoding-engine-1.0.0-rc.2-linux-x86-64-internal.tar.gz
+    install -m 0600 "$2/$archive" "$2/SHA256SUMS" "$private/"
+    install -m 0755 "$repo/installer/verify-transcoding-rc2.py" "$root/opt/luminor-cli-vm/"
+    install -d -m 0755 "$root/usr/lib/luminor/sbc" "$root/etc/luminor/sbc"
+    install -m 0755 "$repo/installer/rtpengine-runtime.py" "$repo/installer/rtpengine_rc2.py" "$repo/lab/rtpengine_ng.py" "$root/usr/lib/luminor/sbc/"
+    install -m 0644 "$repo/infrastructure/systemd/luminor-sbc-media-rc2@.service" "$root/etc/systemd/system/"
+    install -m 0644 "$repo/engines/rtpengine/templates/rtpengine-rc2-reference.conf" "$repo/engines/rtpengine/templates/rtpengine-rc2-optimized.conf" "$root/etc/luminor/sbc/"
+fi
+if [ -n "${3-}" ]; then
+    contract="$root/opt/luminor-cli-vm/contract"
+    source="$contract/src"
+    cli_docs="$source/docs/development/cli-v2"
+    mkdir -p "$contract/bin" "$source/engines" "$source/installer" "$cli_docs/artifacts"
+    install -m 0755 "$3"/luminor-admin-bootstrap "$3"/luminor-management-api "$3"/luminor-node-agent "$3"/luminor-config-deploy "$contract/bin/"
+    cp -r "$repo/engines/opensips" "$source/engines/"
+    cp -r "$repo/database" "$source/"
+    install -m 0755 "$repo/installer/opensips-runtime.sh" "$source/installer/"
+    install -m 0755 "$docs/verify-contracts.sh" "$cli_docs/"
+    install -m 0755 "$docs/artifacts/luminorctl-linux-amd64" "$cli_docs/artifacts/"
+fi
+cat >"$root/etc/systemd/system/luminor-cli-vm.service" <<'UNIT'
+[Unit]
+Description=Luminor CLI isolated VM verification
+After=systemd-journald.service
+[Service]
+Type=oneshot
+ExecStart=/bin/sh -c '/opt/luminor-cli-vm/verify-systemd-vm.sh guest; result=$?; echo CLI_VM_RESULT=$result; systemctl --no-block poweroff'
+StandardOutput=journal+console
+StandardError=journal+console
+TimeoutStartSec=240
+[Install]
+WantedBy=multi-user.target
+UNIT
+mkdir -p "$root/etc/systemd/system/multi-user.target.wants"
+ln -s ../luminor-cli-vm.service "$root/etc/systemd/system/multi-user.target.wants/luminor-cli-vm.service"
+kernel=$(find /boot -maxdepth 1 -name 'vmlinuz-*' | sort | tail -1)
+initrd=/boot/initrd.img-${kernel##*/vmlinuz-}
+test -s "$kernel" && test -s "$initrd"
+truncate -s 4G "$work/root.ext4"
+mke2fs -q -F -t ext4 -d "$root" "$work/root.ext4"
+timeout 300 qemu-system-x86_64 -machine accel=tcg -cpu max -smp 2 -m 1536 -nic none \
+    -display none -serial stdio -monitor none -no-reboot -kernel "$kernel" -initrd "$initrd" \
+    -drive "file=$work/root.ext4,format=raw,if=virtio" \
+    -append "root=/dev/vda rw console=ttyS0 noresume quiet systemd.log_level=warning" >"$work/serial.log" 2>&1 || {
+    tail -100 "$work/serial.log"
+    exit 1
+}
+tail -100 "$work/serial.log"
+grep -q 'CLI_VM_RESULT=0' "$work/serial.log"

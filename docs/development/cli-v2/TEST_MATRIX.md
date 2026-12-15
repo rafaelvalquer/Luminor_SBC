@@ -6,22 +6,23 @@ Os resultados de fixture e contêiner abaixo registram o que foi observado naque
 | --- | --- | --- |
 | L0 | `go test ./apps/luminorctl/...` e `go test ./...` em Go 1.26.12 linux/amd64 na baseline | PASS |
 | 1–6, 34–35 | TestCLIArguments, regressões globais, build ELF amd64, verificação do SHA-256 e execução no Debian 13.7. Compatibilidade de argumentos, códigos, JSON, texto sem ANSI e esquema legado | PASS em fixture e smoke |
-| 7–8 | OpenSIPS e unidades reais em ambos os estados com a candidata | BLOCKED sem SBC com systemd |
-| 9–10 | RTPengine 12.5.1.31-1 real em loopback, NG pong e lista vazia com limite 64. Após parar a engine, a CLI retorna 1. Estado processo ativo sem NG real requer teste de serviço dedicado | PASS para NG disponível e indisponível. BLOCKED para processo ativo sem NG |
-| 11–12 | Engines RC.2 reais e suas indisponibilidades | BLOCKED sem duas instâncias instaladas |
+| 7–8 | OpenSIPS 3.6.10-1 em unidade systemd, SIP OPTIONS 200, parada confirmada pela CLI e recuperação | PASS em VM Debian |
+| 9–10 | RTPengine 12.5.1.31-1 ativo, PONG e health 0. Daemon real manteve PID e estado ativo com NG em outra porta, enquanto health retornou 1. Restabelecimento em 2223 retornou 0 | PASS em VM Debian |
+| 11–12 | Standard e Optimized com bibliotecas RC.2 autenticadas e unidades do projeto. Parada de cada instância retornou not_running e preservou ready na outra. As duas voltaram a ready após reinício | PASS em VM Debian |
 | 13–17 | Ausência do Agent no contêiner, servidor Unix de teste com timeout, API 503, renderização de amostra vencida e diagnóstico parcial | PASS em fixture e contêiner |
-| 18 | Contrato legado da listagem, limite 64 e regressão existente em `internal/media`. Lista vazia via NG real | PASS no contrato. Ensaio com chamadas pendente |
+| 18 | 65 sessões de mídia criadas via NG real. A CLI devolveu 64 identificadores únicos e limit_reached. A lista voltou a vazia após DELETE. Uma chamada SIP em curso também apareceu na lista | PASS em VM Debian |
 | 19–21 | Requisições autorizadas e respostas HTTP 401/403. Postgres 17, API e Node Agent reais em Debian 13.7. Login admin e operator, consultas permitidas, recusa de alterações pelo operator, sessão inválida e token revogado no logout. Modo 0600 e recusa de link em fixture | PASS |
-| 22–26 | Revisão persistida, trunks projetados, simulador legado selecionando operator_a, validação no OpenSIPS stock, precondição obsoleta recusada e pedido HTTP 202 persistido como pending. Fixture cobre respostas vazias ou incoerentes | PASS para API e fila. Execução, rollback e validação de perfis inconsistentes no fluxo instalado pendentes |
-| 27–33 | Metadados do journal, marcadores sintéticos em campos excluídos, checksums, limite, link, falha de diretório, cancelamento e quatro gravações concorrentes | PASS em fixture. Bundle real também gerado no Debian |
+| 22–26 | PostgreSQL, API, Node Agent e executor reais. Trunks, simulador, código 409 para geração obsoleta e 422 para perfil inconsistente. Executor recusou mudança sem autorização, preservou o arquivo e registrou failed. Duas publicações e rollback chegaram a applied com hashes ativos conferidos | PASS em contêiner e VM Debian |
+| 27–33 | Metadados do journal, marcadores sintéticos em campos excluídos, checksums, limite, link, falha de diretório, cancelamento e quatro gravações concorrentes | PASS em fixture e VM Debian. Journal autorizado devolveu apenas horário e prioridade, nobody recebeu falha e a credencial sintética foi excluída do bundle |
 | 29.9/1, 11–12 | OpenSSH 10.0p1 em Debian 13.7. Login com TTY, comando sem TTY, comando remoto com TTY, SCP legado, SFTP e rsync | PASS em loopback |
-| 29.9/2 | Perfil Bash em pseudo-TTY no Debian 13.7 | PASS para perfil. Console virtual com getty pendente |
+| 29.9/2 | Bash em pseudo-TTY e login via agetty em tty2, com presença do banner confirmada em /dev/vcs2 | PASS em contêiner e VM Debian |
 | 29.9/3–6 | SGR ANSI, Unicode Block, fallback ASCII, 80 colunas, TERM=dumb e NO_COLOR | PASS em fixture e pseudo-TTY |
 | 29.9/7–10 | Status Unknown, amostra vencida e timeout Unix de 180 ms. Login funcional sem agente | PASS em fixture e contêiner |
 | 29.9/13–15 | Desativação, ausência de dados do nó no pré-login, guardas em non-TTY e uso do socket condicionado à permissão existente | PASS em fixture e OpenSSH. Revisão do cliente gráfico pendente |
-| PuTTY, Windows Terminal e console virtual | Requer clientes e um host de login dedicado com acesso ao console | BLOCKED |
-| Carga operacional | Comparação de CPU/latência com chamadas em andamento em bancada dedicada | BLOCKED |
-| Semântica do journal real | Eventos de unidades instaladas com usuário autorizado e sem permissão | BLOCKED sem journal do SBC |
+| PuTTY e Windows Terminal | Renderização visual e fluxo de login nos clientes gráficos. O aviso antes da autenticação também pede verificação no getty local | PENDING |
+| Continuidade das chamadas | Uma chamada de referência e uma com health, Doctor e media sessions em paralelo. Ambas completaram SIPp, com 200 pacotes PCMA por perna, zero duplicatas e zero amostras ausentes. Tons 440/880 Hz em 20/20 janelas e zero sessões após BYE | PASS funcional em VM Debian |
+| Carga operacional | Comparação de CPU/latência com carga em bancada dedicada | BLOCKED |
+| Semântica do journal real | Marcador sintético presente na unidade original e ausente da projeção. Journal consultado como root e como nobody, com verificação do hash e dos modos 0600/0700 do bundle | PASS em VM Debian |
 
 ## Gates
 
@@ -30,8 +31,14 @@ Os resultados de fixture e contêiner abaixo registram o que foi observado naque
 | QG1, QG9 | PASS. Revisão arquitetural pré-diff e revisão independente dos contratos após L6. Uso de systemd, NG, APIs e coletores do repositório |
 | QG2, QG5, QG8 | PASS para a suíte Go, vet e detector de corridas. Testes da CLI cobrem argumentos e formatos, isolamento de saída, limites e concorrência de armazenamento |
 | QG3, QG4 | N/A para alterações da CLI. Aceite operacional das chamadas e da mídia permanece pendente |
-| QG6 | PASS nos controles de código e fixtures executados. Auditoria passiva de dependências no código com testes e no binário via govulncheck. Privilégios do ambiente integrado ainda precisam de evidência |
-| QG7 | Timeout de 180 ms na consulta de login verificado. Em 30 execuções sem Agent, mediana/máximo de 38,0/57,5 ms para banner completo e 35,6/52,3 ms para version, incluindo spawn no contêiner. Custo com tráfego, estabilidade e comparação com baseline em bancada permanecem BLOCKED |
-| QG10 | Build, manifesto, docs e revisão concluídos para o candidato. Homologação e integração ficam BLOCKED até a matriz operacional e decisão do responsável |
+| QG6 | PASS nos controles de código e fixtures executados. Auditoria passiva de dependências no código com testes e no binário via govulncheck. A VM verificou os códigos HTTP 401/403 e o acesso ao journal como root e nobody |
+| QG7 | Timeout de 180 ms na consulta de login verificado. Em 30 execuções sem Agent, mediana/máximo de 38,0/57,5 ms para banner completo e 35,6/52,3 ms para version, incluindo spawn no contêiner. A comparação funcional com duas chamadas na VM passou. Capacidade, estabilidade e custo sob carga permanecem BLOCKED sem bancada dedicada |
+| QG10 | Build, manifesto, docs e revisão concluídos para o candidato. Homologação depende da matriz de clientes e da bancada de capacidade. Integração depende de decisão do responsável |
 
 O ensaio de contratos pode ser repetido com [verify-contracts.sh](verify-contracts.sh) em imagem Debian 13 descartável com PostgreSQL 17, OpenSIPS 3.6, iproute2, Python 3 e binários Go da mesma revisão para Management API, Node Agent e bootstrap. Ele exige rede Docker desativada e cria banco e usuários exclusivos do ensaio. O executável `config-deploy` e os módulos Luminor de produção não participam dessa verificação.
+## Evidência da VM local
+
+O executável verificado foi o candidato de `4ac2625`, SHA-256 `4557e574596657b283231f09f57b68dc51c080a088f8118c1cd66dc31c69416d`. O guest QEMU TCG usou Debian 13.7, kernel 6.12.118+deb13-cloud-amd64, systemd 257.13-1~deb13u1, OpenSIPS 3.6.10-1 e RTPengine 12.5.1.31-1. systemd era PID 1. A VM foi iniciada sem interface virtual de rede depois de o contêiner hospedeiro ser criado com a rede desativada. As únicas rotas exercitadas pertenciam ao loopback do guest.
+
+O [verificador do guest](verify-systemd-vm.sh) usou o [ensaio PCMA](verify-vm-call.sh), as unidades RC.2 do projeto e o [verificador de contratos](verify-contracts.sh). O artefato interno RC.2 autenticado veio da bancada local, por montagem somente leitura. O instalador existente conferiu o tarball, as somas externas e os ELFs antes de ativar as instâncias. O material privado e as capturas sintéticas ficaram no disco temporário do guest.
+A execução completa encerrou com `CLI_VM_RESULT=0`. O primeiro ensaio PCMA iniciou OpenSIPS antes de o NG estar pronto e registrou uma chamada sem relay. O executor passou a aguardar PONG antes de iniciar a sinalização. A revisão independente também exigiu marcador do guest, guardas IPv4 e IPv6 independentes, modo 0644 para a configuração de teste do console e códigos HTTP exatos nas negativas. A repetição confirmou as correções.

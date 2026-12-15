@@ -5,10 +5,21 @@ umask 077
 repo=$1
 bin=$2
 ctl=$repo/docs/development/cli-v2/artifacts/luminorctl-linux-amd64
-test -f /.dockerenv
+mode=${3-}
+case "$mode" in
+    "") test -f /.dockerenv ;;
+    --executor)
+        test "$(systemd-detect-virt --vm)" = qemu
+        test "$(cat /proc/1/comm)" = systemd
+        test "$(cat /etc/luminor-cli-vm-fixture)" = luminor-cli-v2
+        ;;
+    *) exit 2 ;;
+esac
 test "$(id -u)" = 0
 test "$(ip -o link show | wc -l)" = 1
-test -z "$(ip route show default)"
+ip -o link show dev lo >/dev/null
+test -z "$(ip -4 route show default)"
+test -z "$(ip -6 route show default)"
 work=$(mktemp -d)
 export PATH="/usr/lib/postgresql/17/bin:$PATH"
 cleanup() {
@@ -52,15 +63,35 @@ agent=$!
 "$bin/luminor-management-api" --db-url-file "$work/db-url" --totp-key-file "$work/totp-key" >"$work/api.log" 2>&1 &
 api=$!
 
-python3 - "$ctl" "$work" <<'PY'
+if [ "$mode" = --executor ]; then
+    cp "$work/db-url" "$work/postgres-dsn"
+    install -D -m 0644 "$repo/engines/opensips/templates/p0.cfg" /etc/luminor/sbc/opensips.cfg
+    cat >/run/luminor-cli-opensips.env <<CONFIG
+LUMINOR_PATCHED_MODULE_DIR=$LUMINOR_PATCHED_MODULE_DIR
+LUMINOR_MODULES_MANIFEST=$LUMINOR_MODULES_MANIFEST
+CONFIG
+    cat >/run/systemd/system/luminor-sbc-signaling.service.d/call.conf <<'UNIT'
+[Service]
+EnvironmentFile=/run/luminor-cli-opensips.env
+ExecStart=
+ExecStartPre=/usr/lib/luminor/sbc/opensips-runtime.sh --prepare /etc/luminor/sbc/opensips.cfg /run/luminor-cli-active.cfg
+ExecStart=/usr/sbin/opensips -F -P /run/luminor-cli-opensips.pid -f /run/luminor-cli-active.cfg
+UNIT
+    systemctl daemon-reload
+    systemctl restart luminor-sbc-signaling.service
+fi
+python3 - "$ctl" "$work" "$bin" "$mode" <<'PY'
+import hashlib
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
 import time
+import urllib.error
 import urllib.request
 
-ctl, work = sys.argv[1], Path(sys.argv[2])
+ctl, work, binaries, mode = sys.argv[1], Path(sys.argv[2]), Path(sys.argv[3]), sys.argv[4]
 endpoint = "http://127.0.0.1:8080/api/v1/"
 def post(path, payload, token=None):
     headers = {"Content-Type": "application/json"}
@@ -89,10 +120,12 @@ admin, admin_token = login("admin")
 time.sleep(1)
 _, operator_token = login("fixture-operator")
 
-def cli(area, name, token_file, *args, expected=0):
+def cli(area, name, token_file, *args, expected=0, http_code=None):
     run = subprocess.run([ctl, "--json", area, name, "--token-file", token_file, *args],
                          text=True, capture_output=True, timeout=10)
     assert run.returncode == expected, (area, name, run.returncode, run.stderr)
+    if http_code is not None:
+        assert not run.stdout and f"HTTP {http_code}" in run.stderr, (area, name, run.stdout, run.stderr)
     return json.loads(run.stdout) if run.stdout else None
 
 profile = json.loads(Path("/opt/luminor/sbc/lib/opensips/templates/p1-trunks.example.json").read_text())
@@ -105,19 +138,68 @@ test = cli("routing", "test", operator_token, "--revision", revision, "--inbound
 assert test["decision"]["selected"]["outbound"] == "operator_a"
 assert cli("config", "deployment", operator_token, "--current") == {"active": None, "latest": None}
 
-cli("config", "apply", operator_token, revision, expected=1)
-cli("config", "validate", operator_token, revision, expected=1)
+cli("config", "apply", operator_token, revision, expected=1, http_code=403)
+cli("config", "validate", operator_token, revision, expected=1, http_code=403)
 invalid = work / "invalid"
 invalid.write_text("synthetic-invalid-session\n")
-cli("config", "versions", str(invalid), expected=1)
+cli("config", "versions", str(invalid), expected=1, http_code=401)
 approved = cli("config", "validate", admin_token, revision)
 assert approved["result"] == "approved"
-cli("config", "apply", admin_token, "--expected-active", "20", revision, expected=1)
+cli("config", "apply", admin_token, "--expected-active", "20", revision, expected=1, http_code=409)
+def deployment(id):
+    return cli("config", "deployment", admin_token, str(id))
+
+def active():
+    return cli("config", "deployment", admin_token, "--current")["active"]
+
+def execute_deployment(expected):
+    environment = dict(os.environ, CREDENTIALS_DIRECTORY=str(work))
+    run = subprocess.run([binaries / "luminor-config-deploy"], env=environment, text=True, capture_output=True, timeout=40)
+    assert run.returncode == expected, (run.returncode, run.stderr)
+    return run.stderr
+
+active_file = Path("/etc/luminor/sbc/opensips.cfg")
+if mode == "--executor":
+    original = active_file.read_bytes()
+    unconfirmed = cli("config", "apply", admin_token, "--expected-active", "0", revision)
+    assert unconfirmed["status"] == "pending" and not unconfirmed["restart_authorized"]
+    assert "explicit restart authorization" in execute_deployment(1)
+    assert deployment(unconfirmed["id"])["status"] == "failed"
+    assert active() is None and active_file.read_bytes() == original
+    inconsistent = json.loads(json.dumps(profile))
+    inconsistent["routes"][0]["outbound"] = "missing_trunk"
+    try:
+        post("config/drafts", {"description": "perfil inconsistente", "profile": inconsistent}, admin)
+    except urllib.error.HTTPError as rejected:
+        assert rejected.code == 422, rejected.code
+    else:
+        raise AssertionError("rascunho inconsistente aceito")
+
 queued = cli("config", "apply", admin_token, "--expected-active", "0", "--restart", revision)
 assert queued["status"] == "pending" and queued["restart_authorized"]
 assert cli("config", "deployment", admin_token, str(queued["id"]))["status"] == "pending"
-assert cli("config", "deployment", admin_token, "--current")["active"] is None
+assert active() is None
+if mode == "--executor":
+    def verify_active(operation, target):
+        assert deployment(operation["id"])["status"] == "applied"
+        assert active()["id"] == operation["id"] and active()["revision_id"] == int(target)
+        versions = cli("config", "versions", admin_token)
+        digest = next(item["opensips_sha256"] for item in versions if item["id"] == int(target))
+        assert hashlib.sha256(active_file.read_bytes()).hexdigest() == digest
+
+    execute_deployment(0)
+    verify_active(queued, revision)
+    profile["routes"][0]["number"] = "7002"
+    next_revision = str(post("config/drafts", {"description": "segunda revisão", "profile": profile}, admin)["id"])
+    assert cli("config", "validate", admin_token, next_revision)["result"] == "approved"
+    changed = cli("config", "apply", admin_token, "--expected-active", str(queued["id"]), "--restart", next_revision)
+    execute_deployment(0)
+    verify_active(changed, next_revision)
+    restored = cli("config", "rollback", admin_token, "--expected-active", str(changed["id"]), "--restart", revision)
+    execute_deployment(0)
+    verify_active(restored, revision)
+    print("PASS 22–26: perfil inconsistente recusado, reinício sem confirmação recusado pelo executor, duas publicações e rollback validados por hash")
 post("auth/logout", {}, admin)
-cli("config", "versions", admin_token, expected=1)
-print("PASS API, Node Agent, PostgreSQL, compilador OpenSIPS, autenticação, RBAC, trunks, simulação e fila sem executor")
+cli("config", "versions", admin_token, expected=1, http_code=401)
+print("PASS API, Node Agent, PostgreSQL, compilador OpenSIPS, autenticação, RBAC, trunks, simulação e fila")
 PY

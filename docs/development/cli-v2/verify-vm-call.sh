@@ -1,0 +1,107 @@
+#!/bin/bash
+# Ensaio funcional PCMA, executado dentro do guest isolado.
+set -euo pipefail
+umask 077
+[[ $(systemd-detect-virt --vm) == qemu && $(ip -o link show | wc -l) == 1 ]]
+[[ $(cat /etc/luminor-cli-vm-fixture) == luminor-cli-v2 ]]
+ip -o link show dev lo >/dev/null
+[[ -z $(ip -4 route show default) && -z $(ip -6 route show default) ]]
+fixtures=$1
+ctl=/opt/luminor/sbc/bin/luminorctl
+work=$(mktemp -d)
+pids=()
+cleanup() {
+    local result=$?
+    for pid in "${pids[@]}"; do
+        kill "$pid" 2>/dev/null || :
+        wait "$pid" 2>/dev/null || :
+    done
+    if ((result)); then
+        for file in "$work"/*/{uac,uas,tcpdump}.log; do
+            [[ ! -f $file ]] || tail -25 -- "$file"
+        done
+        journalctl -q --no-pager -u luminor-sbc-signaling.service -n 10
+    fi
+    rm -rf -- "$work"
+}
+trap cleanup EXIT
+for ip in 192.168.56.{10,20,30}; do ip addr add "$ip/32" dev lo; done
+config=/run/luminor-cli-p0.cfg
+{ printf 'mpath="/usr/lib/x86_64-linux-gnu/opensips/modules/"\n'; cat "$fixtures/p0.cfg"; } >"$config"
+dir=/run/systemd/system
+install -d -m 0755 "$dir/luminor-sbc-signaling.service.d" "$dir/luminor-sbc-media.service.d"
+cat >"$dir/luminor-sbc-signaling.service.d/call.conf" <<'UNIT'
+[Service]
+ExecStart=
+ExecStart=/usr/sbin/opensips -F -P /run/luminor-cli-opensips.pid -f /run/luminor-cli-p0.cfg
+UNIT
+cat >"$dir/luminor-sbc-media.service.d/call.conf" <<'UNIT'
+[Service]
+ExecStart=
+ExecStart=/usr/bin/rtpengine --config-file=none --foreground --log-stderr --table=-1 --pidfile=/run/luminor-cli-rtpengine.pid --interface=192.168.56.20 --listen-ng=127.0.0.1:2223 --port-min=31000 --port-max=31499 --delete-delay=0
+UNIT
+systemctl daemon-reload
+systemctl stop luminor-sbc-signaling.service
+systemctl restart luminor-sbc-media.service
+ng_ready() {
+    python3 -c 'import sys; sys.path.insert(0,"/opt/luminor-cli-vm"); from rtpengine_ng import exchange; assert exchange({"command":"ping"}).get("result") == "pong"' 2>/dev/null
+}
+for ((attempt=0; attempt<20; attempt++)); do
+    if ng_ready; then break; fi
+    sleep .15
+done
+ng_ready
+systemctl start luminor-sbc-signaling.service
+for ((attempt=0; attempt<30; attempt++)); do
+    if "$ctl" --json health >"$work/health.json" &&         ss -Hlun 'sport = :5060' | grep -Fq '192.168.56.20:5060'; then break; fi
+    sleep .2
+done
+grep -q '"healthy": true' "$work/health.json"
+ss -Hlun 'sport = :5060' | grep -Fq '192.168.56.20:5060'
+for mode in baseline diagnostics; do
+    mkdir "$work/$mode"
+    cd "$work/$mode"
+    ffmpeg -v error -f lavfi -i 'sine=frequency=440:sample_rate=8000:duration=4' -ac 1 -f alaw uac.alaw
+    ffmpeg -v error -f lavfi -i 'sine=frequency=880:sample_rate=8000:duration=4' -ac 1 -f alaw uas.alaw
+    tcpdump --immediate-mode -ni lo -U -s 0 -w call.pcap         'udp port 5060 or udp port 21000 or udp port 22000' >tcpdump.log 2>&1 &
+    capture=$!
+    pids+=("$capture")
+    sipp -sf "$fixtures/p0-uas.xml" -i 192.168.56.30 -p 5060 -mi 192.168.56.30         -min_rtp_port 22000 -max_rtp_port 22001 -m 1 -l 1 -timeout 25s -timeout_error >uas.log 2>&1 &
+    receiver=$!
+    pids+=("$receiver")
+    sleep .5
+    sipp 192.168.56.20:5060 -sf "$fixtures/p0-uac.xml" -i 192.168.56.10 -p 5060 -mi 192.168.56.10         -min_rtp_port 21000 -max_rtp_port 21001 -m 1 -l 1 -timeout 25s -timeout_error >uac.log 2>&1 &
+    caller=$!
+    pids+=("$caller")
+    if [[ $mode == diagnostics ]]; then
+        for ((attempt=0; attempt<25; attempt++)); do
+            kill -0 "$caller"
+            "$ctl" --json media sessions >sessions.json
+            if python3 -c 'import json; exit(len(json.load(open("sessions.json"))["calls"]) != 1)'; then break; fi
+            sleep .15
+        done
+        python3 -c 'import json; assert len(json.load(open("sessions.json"))["calls"]) == 1'
+        "$ctl" --json health >health.json &
+        health=$!
+        pids+=("$health")
+        ( "$ctl" --json doctor >doctor.json || test "$?" -eq 1 ) &
+        doctor=$!
+        pids+=("$doctor")
+        wait "$health" "$doctor"
+        kill -0 "$caller"
+        python3 -c 'import json; assert json.load(open("health.json"))["healthy"] and json.load(open("doctor.json"))["checks"]'
+    fi
+    wait "$caller"
+    wait "$receiver"
+    kill -TERM "$capture"
+    wait "$capture"
+    pids=()
+    printf '%s\n' "$mode"
+    python3 "$fixtures/extract-pcma.py" call.pcap received-uac.wav --endpoint 192.168.56.10 --port 21000 | tee uac-audio.log
+    python3 "$fixtures/extract-pcma.py" call.pcap received-uas.wav --endpoint 192.168.56.30 --port 22000 | tee uas-audio.log
+    grep -q ': 200 packets, 0 duplicates, 0 missing samples' uac-audio.log
+    grep -q ': 200 packets, 0 duplicates, 0 missing samples' uas-audio.log
+    python3 "$fixtures/check-pcma-tones.py" received-uac.wav received-uas.wav
+    "$ctl" --json media sessions | python3 -c 'import json,sys; assert not json.load(sys.stdin)["calls"]'
+done
+echo 'PASS QG7 funcional: chamada PCMA com e sem diagnóstico, áudio bilateral e zero sessões ao encerrar'
