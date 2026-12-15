@@ -1,5 +1,7 @@
 # Matriz de testes
 
+O [checkpoint de Diagnostics Toolkit e Packet Capture](docs/development/unified-integration/TEST_MATRIX.md#diagnostics-toolkit-e-packet-capture) registra a instalação Debian, as provas funcionais e o gate de impacto operacional.
+
 | Test ID | Description | Environment | Expected Result | Actual Result | Status | Evidence | Commit |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | P7-ARCHIVE-SWEEP-FSYNC | Quantificar sincronizações redundantes ao varrer recibos sem payload | Debian offline, overlayfs, CPUs 4 e 6, série ABBAABBA com 4.096 tombstones sintéticos | Manter inventário, reduzir fsync e abortar falha de sincronização antes de carimbar | 4.096 → 1 fsync por bloco. Mediana de parede 944 → 609 ms. Strace confirmou 20.480 → 5 em cinco passagens por build, incluindo aquecimento. Digests iguais. 97 regressões Python passaram | PASS | [Contagem e controles](docs/development/call-health-intelligence.md#custo-da-varredura-de-recibos-de-expiração) | Microensaio local. QG7 de capacidade pendente |

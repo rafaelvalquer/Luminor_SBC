@@ -152,8 +152,9 @@ export function RouteDeploymentStatus({ deployment }: { deployment: RouteDeploym
   );
 }
 
-export function RouteRevisionReview({ access, base, target, deployment, rc2Draft }: {
+export function RouteRevisionReview({ access, base, target, deployment, rc2Draft, projectArtifact }: {
   access: Access; base: number; target: Revision; deployment: RouteDeployment; rc2Draft: boolean;
+  projectArtifact?: (comparison: RevisionComparison) => RevisionComparison;
 }) {
   const [validation, setValidation] = useState<Validation | null>(null);
   const [validating, setValidating] = useState(false);
@@ -210,7 +211,7 @@ export function RouteRevisionReview({ access, base, target, deployment, rc2Draft
           <div><dt>SHA-256 do perfil</dt><dd><code>{target.profile_sha256}</code></dd></div>
           <div><dt>SHA-256 do artefato</dt><dd><code>{target.opensips_sha256}</code></dd></div>
         </dl>
-        <RevisionChanges comparison={result} />
+        <RevisionChanges comparison={projectArtifact ? projectArtifact(result) : result} />
         {canPublish && <div className="route-form">
           {activeRevision === undefined && <p>A primeira publicação exige autorização de reinício.</p>}
           <label className="route-checkbox">

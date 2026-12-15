@@ -152,6 +152,20 @@ func agentRequest(ctx context.Context, client *http.Client, path string, dest an
 
 func routes(client *http.Client, store auth.Store, shutdown context.Context, collectors scrapeCredentials) http.Handler {
 	router := chi.NewRouter()
+	registerPacketCaptures(router, packetCaptureAPI{
+		client:    newPacketCaptureClient(packetCaptureSocket),
+		authorize: store.Authorize,
+		shutdown:  shutdown,
+		audit: func(ctx context.Context, actor int64, id, event string) error {
+			if store.Pool == nil {
+				return errors.New("identity database unavailable")
+			}
+			_, err := store.Pool.Exec(ctx, `
+				INSERT INTO luminor.audit_events (actor_id, packet_capture_id, event_type)
+				VALUES (NULLIF($1::bigint, 0), NULLIF($2::text, ''), $3)`, actor, id, event)
+			return err
+		},
+	})
 	registerConfiguration(router, client, store)
 	registerUsers(router.With(requirePermission(store, "users:manage")), store)
 	registerSIPTraces(router.With(requirePermission(store, "siptrace:read")), store.Pool)

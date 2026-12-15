@@ -1,0 +1,158 @@
+.console-v2 .v2-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-block-size: 2.5rem;
+  padding: .45rem .8rem;
+  border: 1px solid var(--line);
+  border-radius: calc(var(--radius) * .8);
+  background: var(--surface);
+  color: var(--ink);
+  font-weight: 600;
+  cursor: pointer;
+}
+.console-v2 .v2-button:hover:not(:disabled) { border-color: var(--accent); }
+.console-v2 .v2-button:disabled { opacity: .65; cursor: default; }
+.console-v2 .v2-button--primary { background: var(--accent-fill); color: var(--on-accent); border-color: transparent; }
+.console-v2 .v2-button--danger { background: var(--danger-surface); color: var(--danger); border-color: var(--danger); }
+.console-v2 .v2-field { display: grid; gap: var(--space-1); min-inline-size: 0; }
+.console-v2 .v2-field label, .console-v2 label.v2-field { font-weight: 600; }
+.console-v2 .v2-field small { color: var(--muted); }
+.console-v2 .v2-field .v2-error { color: var(--danger); }
+.console-v2 .v2-field :is(input, select, textarea) {
+  min-block-size: 2.5rem;
+  min-inline-size: 0;
+  padding: .45rem .65rem;
+  border: 1px solid var(--line);
+  border-radius: calc(var(--radius) * .8);
+  background: var(--surface);
+  color: var(--ink);
+  font-weight: 400;
+}
+.console-v2 .v2-field [aria-invalid="true"] { border-color: var(--danger); }
+.console-v2 .v2-check { display: inline-flex; align-items: center; gap: var(--space-2); min-block-size: 2rem; }
+.console-v2 .v2-check input { margin: 0; accent-color: var(--accent-fill); inline-size: 1.125rem; block-size: 1.125rem; }
+.console-v2 .v2-switch input {
+  appearance: none;
+  position: relative;
+  inline-size: 2.25rem;
+  block-size: 1.25rem;
+  border: 1px solid var(--muted);
+  border-radius: 1rem;
+}
+.console-v2 .v2-switch input::after {
+  content: "";
+  position: absolute;
+  inset: .15rem auto .15rem .16rem;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: var(--muted);
+}
+.console-v2 .v2-switch input:checked { background: var(--accent-surface); border-color: var(--accent); }
+.console-v2 .v2-switch input:checked::after { inset-inline: auto .16rem; background: var(--accent); }
+.console-v2 .v2-dropdown { position: relative; inline-size: max-content; }
+.console-v2 .v2-dropdown summary { list-style: none; }
+.console-v2 .v2-dropdown summary::-webkit-details-marker { display: none; }
+.console-v2 .v2-dropdown-panel {
+  position: absolute;
+  z-index: 3;
+  inset: calc(100% + .3rem) auto auto 0;
+  min-inline-size: min(12rem, 75vw);
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-2);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+}
+.console-v2 .v2-tip { position: relative; }
+.console-v2 .v2-tip [role="tooltip"] {
+  position: absolute;
+  z-index: 4;
+  inset: auto 0 100% auto;
+  min-inline-size: min(12rem, 70vw);
+  display: none;
+  border-radius: var(--radius);
+  padding: var(--space-2);
+  background: var(--ink);
+  color: var(--canvas);
+  font-size: .875rem;
+}
+.console-v2 .v2-tip:hover [role="tooltip"], .console-v2 .v2-tip:focus-within [role="tooltip"] { display: block; }
+.console-v2 .v2-tabs [role="tablist"] { display: flex; gap: var(--space-2); overflow-x: auto; border-block-end: 1px solid var(--line); }
+.console-v2 .v2-tabs [role="tab"] {
+  min-block-size: 2.5rem;
+  padding-inline: var(--space-3);
+  background: transparent;
+  color: var(--muted);
+  border: 0;
+  border-block-end: 2px solid transparent;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.console-v2 .v2-tabs [aria-selected="true"] { color: var(--accent); border-color: var(--accent); }
+.console-v2 .v2-tabs [role="tabpanel"] { padding-block: var(--space-4); }
+.console-v2 .v2-modal {
+  inline-size: min(32rem, calc(100vw - 2rem));
+  max-block-size: calc(100dvh - 2rem);
+  padding: var(--space-5);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  color: var(--ink);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+.console-v2 .v2-modal::backdrop { background: #071522a0; }
+.console-v2 .v2-drawer { margin: 0 0 0 auto; max-block-size: 100dvh; min-block-size: 100dvh; }
+.console-v2 .v2-modal header, .console-v2 .v2-panel header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.console-v2 .v2-modal header { margin-block-end: var(--space-4); }
+.console-v2 .v2-breadcrumbs ol { display: flex; flex-wrap: wrap; gap: var(--space-2); padding: 0; margin: 0; list-style: none; }
+.console-v2 .v2-breadcrumbs li + li::before { content: "/"; color: var(--muted); margin-inline-end: var(--space-2); }
+.console-v2 .v2-date-range { display: flex; gap: var(--space-3); flex-wrap: wrap; margin: 0; border: 1px solid var(--line); border-radius: var(--radius); }
+.console-v2 .v2-panel { min-inline-size: 0; display: grid; align-content: start; gap: var(--space-3);
+  padding: var(--space-5); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); }
+.console-v2 .v2-panel h2 { font-size: 1rem; line-height: 1.35; }
+.console-v2 .v2-metric { font: 650 clamp(1.4rem, 3vw, 2.125rem)/1.2 var(--font); font-variant-numeric: tabular-nums; }
+.console-v2 .v2-status {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  max-inline-size: 100%;
+  padding: .2rem .55rem;
+  border-radius: var(--radius);
+  font-size: .82rem;
+  font-weight: 650;
+}
+.console-v2 .v2-status > span { inline-size: .48rem; block-size: .48rem; border-radius: 50%; background: currentColor; flex: 0 0 auto; }
+.console-v2 .v2-status--unknown { background: var(--surface-raised); color: var(--muted); }
+.console-v2 .v2-status--success { background: var(--success-surface); color: var(--success); }
+.console-v2 .v2-status--warning { background: var(--warning-surface); color: var(--warning); }
+.console-v2 .v2-status--danger { background: var(--danger-surface); color: var(--danger); }
+.console-v2 .v2-status--info { background: var(--info-surface); color: var(--info); }
+.console-v2 .v2-notice { padding: var(--space-3); border-radius: var(--radius); }
+.console-v2 .v2-health-row { padding-block: var(--space-2); border-block-end: 1px solid var(--line); }
+.console-v2 .v2-health-row dl { display: flex; flex-wrap: wrap; gap: var(--space-4); }
+.console-v2 .v2-health-row dt { color: var(--muted); font-size: .85rem; }
+.console-v2 .v2-gauge > div { display: flex; justify-content: space-between; gap: var(--space-3); }
+.console-v2 .v2-gauge meter { inline-size: 100%; accent-color: var(--accent-fill); }
+.console-v2 .v2-state { display: grid; justify-items: start; gap: var(--space-2); padding: var(--space-3) 0; }
+.console-v2 .v2-skeleton { inline-size: min(12rem, 75%); block-size: .65rem; border-radius: 1rem; background: var(--line); }
+.console-v2 .v2-table-wrap { overflow: auto; min-inline-size: 0; scrollbar-gutter: stable; }
+.console-v2 .v2-table-wrap table { border-collapse: collapse; inline-size: 100%; text-align: start; }
+.console-v2 .v2-table-wrap :is(th, td) { padding: var(--space-2) var(--space-3); text-align: start; border-block-end: 1px solid var(--line); }
+.console-v2 .v2-table-wrap th { background: var(--surface-raised); color: var(--muted); font-size: .85rem; }
+.console-v2 .v2-timeline { display: grid; gap: var(--space-3); margin: 0; padding: 0; list-style: none; }
+.console-v2 .v2-timeline li { display: grid; justify-items: start; gap: var(--space-1); border-inline-start: 2px solid var(--line); padding-inline-start: var(--space-3); }
+.console-v2 .v2-timeline time { color: var(--muted); font-size: .82rem; }
+.console-v2 .v2-code { max-inline-size: 100%; border: 1px solid var(--line); margin: 0;
+  padding: var(--space-3); background: var(--surface-raised); border-radius: var(--radius); color: var(--ink);
+  white-space: pre-wrap; overflow-wrap: anywhere; font: 400 .85rem/1.5 var(--mono); }
+.console-v2 .v2-diff { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: var(--space-3); }
+.console-v2 .v2-diff h3 { font-size: .85rem; margin-block-end: var(--space-1); }

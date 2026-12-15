@@ -29,6 +29,20 @@ for path in bin/goose bin/luminor-admin-bootstrap bin/luminor-management-api bin
 done
 test -d "$source/migrations"
 test -z "$(find "$source" ! -type d ! -type f -print -quit)"
+if [[ -e $source/frontend.env ]]; then
+    cmp -s "$source/frontend.env" <(printf '%s\n' \
+        'LUMINOR_SBC_WEB_ROOT=/opt/luminor/sbc/alpha/current/web-console-v2')
+    (
+        cd "$source"
+        diff -q <(find web-console-v2 -type f -print | LC_ALL=C sort) \
+            <(cut -c67- SHA256SUMS | sed -n '/^web-console-v2\//p' | LC_ALL=C sort)
+        for path in frontend.env web-console-v2/index.html bin/luminorctl bin/luminor-config-deploy \
+            units/luminor-sbc-deploy.service units/luminor-sbc-deploy-recover@.service; do
+            test -f "$path"
+            grep -Fxq "$path" <(cut -c67- SHA256SUMS)
+        done
+    )
+fi
 
 launcher=/usr/lib/luminor/sbc/opensips-runtime.sh
 engine_dir=/usr/lib/luminor/sbc/opensips
@@ -260,7 +274,9 @@ LoadCredential=
 LoadCredential=db_url:/etc/luminor/sbc/alpha/db-url
 LoadCredential=totp_key:/etc/luminor/sbc/alpha/totp-key
 ExecStart=
-ExecStart=/opt/luminor/sbc/alpha/current/bin/luminor-management-api --web-root /opt/luminor/sbc/alpha/current/web
+Environment=LUMINOR_SBC_WEB_ROOT=/opt/luminor/sbc/alpha/current/web
+EnvironmentFile=-/opt/luminor/sbc/alpha/current/frontend.env
+ExecStart=/opt/luminor/sbc/alpha/current/bin/luminor-management-api --web-root ${LUMINOR_SBC_WEB_ROOT}
 Environment=GOMAXPROCS=2 GOMEMLIMIT=96MiB
 UNIT
 chmod 0644 "/etc/systemd/system/$target" "/etc/systemd/system/$api.d/alpha.conf" \
