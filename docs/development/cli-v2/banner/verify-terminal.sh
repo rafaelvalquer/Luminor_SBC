@@ -105,8 +105,11 @@ if [ "${3-}" = --windows-stdio ]; then
     ssh-keygen -l -f "$4" >/dev/null
     install -o fixture -g fixture -m 0600 "$4" /home/fixture/.ssh/authorized_keys
     install -m 0644 "$work/host.pub" /run/luminor-ssh-fixture.pub
-    # The host runner stops the container after the final client assertion.
-    sleep 120
+    # Bound the lifetime even if the host runner is interrupted.
+    case "${5-120}" in
+        120 | 900) sleep "${5-120}" ;;
+        *) exit 2 ;;
+    esac
     exit 0
 fi
 

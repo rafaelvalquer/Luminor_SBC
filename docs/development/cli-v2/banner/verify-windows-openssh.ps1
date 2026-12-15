@@ -1,5 +1,5 @@
 #requires -Version 7.4
-param([string]$Image = 'luminor-cli-v2-putty:5457316')
+param([string]$Image = 'luminor-cli-v2-putty:5457316', [switch]$Visual)
 
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
@@ -51,11 +51,17 @@ with socket.create_connection(("127.0.0.1", 22022), timeout=5) as stream:
         sys.stdout.buffer.flush()
 '@
     [IO.File]::WriteAllText((Join-Path $work 'proxy.py'), $proxy, $encoding)
+    $extraMount = @()
+    $lifetimeSeconds = 120
+    if ($Visual) {
+        $extraMount = @('--mount', "type=bind,source=$work/id,target=/input/id,readonly")
+        $lifetimeSeconds = 900
+    }
     docker.exe run --pull=never --detach --rm --network none --name $container `
         --mount "type=bind,source=$docs,target=/checkout,readonly" `
         --mount "type=bind,source=$work/id.pub,target=/input/id.pub,readonly" `
         --mount "type=bind,source=$work/proxy.py,target=/input/proxy.py,readonly" `
-        $Image sh /checkout/banner/verify-terminal.sh /checkout/banner --ssh --windows-stdio /input/id.pub | Out-Null
+        @extraMount $Image sh /checkout/banner/verify-terminal.sh /checkout/banner --ssh --windows-stdio /input/id.pub $lifetimeSeconds | Out-Null
     $started = $true
 
     $hostKey = $null
@@ -93,6 +99,35 @@ Host luminor-fixture
     if ($mismatchExit -ne 255 -or (Get-Item mismatch.txt).Length -ne 0 -or
         -not (Select-String -Quiet -SimpleMatch 'Host key verification failed.' mismatch.err)) {
         throw 'Chave de host divergente não foi recusada antes da execução'
+    }
+
+    if ($Visual) {
+        $fingerprintLine = docker.exe exec $container ssh-keygen -lf /run/luminor-ssh-fixture.pub
+        $fingerprint = ($fingerprintLine -split '\s+')[1]
+        if ($fingerprint -notmatch '^SHA256:[A-Za-z0-9+/]{43}$') { throw 'Fingerprint da fixture inválido' }
+        docker.exe exec $container puttygen /input/id -O private -o /run/luminor-visual.ppk
+        docker.exe cp "${container}:/run/luminor-visual.ppk" (Join-Path $work 'id.ppk')
+        $quotedWork = $work.Replace("'", "''")
+
+        Write-Host @"
+Fixture Debian isolada por até 15 minutos. SHA-256 do candidato: $actual
+Chave de host: $fingerprint
+
+Abra outra aba do Windows Terminal com PowerShell, ajuste para 80 colunas e execute:
+Set-Location -LiteralPath '$quotedWork'
+`$env:TERM = 'xterm'
+ssh.exe -F ./ssh_config -tt luminor-fixture
+
+Em PowerShell, inicie o PuTTY para Windows instalado (ajuste o caminho de putty.exe se preciso):
+Set-Location -LiteralPath '$quotedWork'
+putty.exe -ssh -P 22022 -noagent -noshare -hostkey '$fingerprint' -i ./id.ppk -proxycmd 'docker.exe exec -i $container python3 /input/proxy.py' fixture@luminor-fixture
+
+Confira o aviso institucional e a apresentação operacional em sessões UTF-8 de 80 colunas.
+No prompt de cada sessão, confira também a apresentação sem cores e sem Unicode com:
+ /opt/luminor/sbc/bin/luminorctl banner --mode full --ascii --no-color
+"@
+        Read-Host 'Depois de fechar as duas sessões, pressione Enter para descartar a fixture' | Out-Null
+        return
     }
 
     $env:TERM = 'xterm'
@@ -146,7 +181,7 @@ Host luminor-fixture
         Pop-Location
         foreach ($name in 'id', 'id.pub', 'proxy.py', 'known_hosts', 'wrong_hosts', 'ssh_config', 'postlogin.txt',
                 'prelogin.txt', 'mismatch.txt', 'mismatch.err', 'noninteractive.txt', 'remote-tty.txt', 'payload',
-                'legacy', 'sftp_batch', 'sftp-copy') {
+                'legacy', 'sftp_batch', 'sftp-copy', 'id.ppk') {
             $file = Join-Path $work $name
             if (Test-Path -LiteralPath $file) { Remove-Item -LiteralPath $file }
         }

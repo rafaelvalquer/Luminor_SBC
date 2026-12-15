@@ -89,3 +89,15 @@ O bootstrap `installer/install-v0.1.sh` fica fora do manifesto raiz dessa distri
 Em Linux, execute `luminorctl --json restore --check --backup-dir DIRETÓRIO --manifest-sha256 HASH --target-revision COMMIT`. Use um diretório privado com modo 0700 e o digest do manifesto raiz recebido por canal confiável. Informe o commit Alpha do ambiente de destino com os 40 dígitos hexadecimais minúsculos.
 
 O código 0 confirma os oito arquivos do formato de laboratório, o manifesto e a igualdade da revisão. A CLI faz a comparação com o commit que o operador informa. A inspeção do servidor de destino, do schema do PostgreSQL e da prontidão operacional permanece a cargo do procedimento homologado. Uma recuperação pode interromper serviços e substituir o banco, as credenciais e as configurações. [Procedimento exercitado em Debian descartável](../../installation/restored-clean-debian13.md)
+
+### Inspeção nos clientes Windows nativos
+
+Com Docker Desktop em modo Linux, PowerShell 7.4 ou superior e os clientes Windows Terminal e PuTTY já instalados, rode na raiz do checkout exclusivo:
+
+```powershell
+pwsh -NoProfile -File docs/development/cli-v2/banner/verify-windows-openssh.ps1 -Visual
+```
+
+O verificador confere o SHA-256 do candidato, inicia o SSH em um contêiner Debian sem rede e imprime os comandos para os dois clientes. O transporte passa por `docker exec` até o loopback do contêiner, sem publicar porta. O PuTTY recebe a chave de host explícita, usa o arquivo PPK descartável e desativa agente e compartilhamento de conexão. O OpenSSH usa o arquivo de configuração temporário com verificação estrita. A fixture dura até 15 minutos. Feche as sessões e pressione Enter no verificador para descartar o contêiner e as chaves. [Opções de linha de comando do PuTTY](https://www.putty.be/0.83/htmldoc/Chapter3.html)
+
+Em cada cliente, registre a versão, ajuste UTF-8 e 80 colunas e confira o aviso institucional, logo, hierarquia das cores, tabela operacional e prompt. `stty size` informa a largura em colunas na segunda posição. Capture a sessão padrão e a saída do comando ASCII sem cores impresso pelo verificador. Registre o SHA-256 mostrado, o cliente, a largura e o resultado de cada cenário. A fixture usa apenas dados sintéticos.
