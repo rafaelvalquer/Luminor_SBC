@@ -10,9 +10,22 @@ generator=$(realpath -e "${3:?verified SIPp runtime}")
 tone=$(realpath -e "${4:?verified G.729 tone}")
 base=$(realpath -e "${5:?directory for benchmark data}")
 seconds=${6:?seconds per mode}
+cps=${LUMINOR_MIXED_CPS:-4}
 shift 6
 (( EUID == 0 ))
-[[ $seconds =~ ^[0-9]{2,3}$ && $seconds -ge 10 && $seconds -le 300 ]]
+[[ $seconds =~ ^[1-9][0-9]{1,2}$ && $seconds -le 300 && $cps =~ ^[1-9][0-9]{0,2}$ ]] || {
+    printf 'invalid duration or CPS per class\n' >&2
+    exit 2
+}
+# The pinned SIPp RTP worker uses select() with a fixed-size descriptor set.
+(( cps <= 80 )) || {
+    printf 'maximum of 80 CPS per class for the SIPp RTP descriptor budget\n' >&2
+    exit 2
+}
+(( seconds * cps <= 1200 )) || {
+    printf 'maximum of 1200 calls per class in the private RTP port range\n' >&2
+    exit 2
+}
 (( $# > 0 )) || set -- individual batch batch individual
 for mode; do [[ $mode == individual || $mode == batch ]]; done
 python3 -c 'import os; assert {0, 1, 2, 3} <= os.sched_getaffinity(0), "reference topology requires CPUs 0–3"'
@@ -134,7 +147,7 @@ run_case() {
     "${service[@]}" --unit="$sbc_unit" -p AllowedCPUs=0,1 -p "RuntimeMaxSec=$((seconds + 105))" \
         nsenter -t "$sbc_ns" -n env "LD_LIBRARY_PATH=$engines/lib" "LUMINOR_BENCH_PG_CGROUP=${pg_config[2]}" \
         python3 -B "$here/verify-mixed-cdr.py" "$engines/modules" "$dir/state" "$engines/bin/luminor-cdr-spool" "${pg_config[1]}" \
-        "$dir/generator/summary.json" "$dir/result.json" --seconds "$seconds" --link sbcv --pg-socket "${pg_config[0]}" \
+        "$dir/generator/summary.json" "$dir/result.json" --seconds "$seconds" --cps-per-class "$cps" --link sbcv --pg-socket "${pg_config[0]}" \
         --publisher-user daemon --opensips "$engines/bin/opensips" --rtpengine "$engines/bin/rtpengine" "${batch[@]}" \
         >"$dir/sbc.log" 2>&1 9>&- &
     sbc_runner=$!
@@ -142,7 +155,7 @@ run_case() {
     await_file "$dir/result.ready" "$sbc_runner" 25
     active_units+=("$gen_unit")
     "${service[@]}" --unit="$gen_unit" -p AllowedCPUs=3 -p "RuntimeMaxSec=$((seconds + 60))" \
-        nsenter -t "$gen_ns" -n env "PATH=$generator/path:$PATH" LUMINOR_MIXED_LINK=genv LUMINOR_MIXED_UDP_OBSERVE=1 \
+        nsenter -t "$gen_ns" -n env "PATH=$generator/path:$PATH" LUMINOR_MIXED_LINK=genv LUMINOR_MIXED_UDP_OBSERVE=1 "LUMINOR_MIXED_CPS=$cps" \
         bash -eu -c '
             cpu=$(sed -n "s/^Cpus_allowed_list:[[:space:]]*//p" /proc/self/status)
             [[ $cpu == 3 ]]
@@ -158,12 +171,18 @@ run_case() {
     active_runners=()
     active_units=()
     printf '%s\t%s\t%s\n' "$mode" "$gen_rc" "$sbc_rc" | tee -a "$out/results.tsv"
-    (( gen_rc == 0 && sbc_rc == 0 )) || return 1
+    if (( gen_rc != 0 || sbc_rc != 0 )); then
+        # Keep the comparison balanced when a failed block still has a complete report.
+        [[ -f $dir/result.json ]] || return 1
+        series_rc=1
+    fi
     python3 -c 'import json,sys; assert json.load(open(sys.argv[1]))["affinity"] == [0, 1]' "$dir/result.json"
 }
 
 index=0
+series_rc=0
 for mode; do
     index=$((index+1))
     run_case "$mode" "$index"
 done
+exit "$series_rc"

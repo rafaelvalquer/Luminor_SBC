@@ -882,3 +882,58 @@ Na série de 60 s por bloco, 4 CPS por classe produziram 480 chamadas, 2.400 CDR
 | 4 | Individual | 1,905 ms | 1,928 ms | 5,888 s | 87,3 MiB | 0 |
 
 O resultado aprova a integridade funcional de 1.920 chamadas, 9.600 CDRs e 3.840 fluxos na bancada com UDP nativo. O QG7 permanece parcial para capacidade com gerador em outro host, revezamento das condições sob contrapressão EVI e perfis de observabilidade completos. Os relatórios e as quatro capturas estão em `.worktrees/routing-qg7/native-hostinger/native-abba-60/`. O SHA-256 de `benchmark-summary.json` é `841f1c879d402881e71bdbefed731c781bec0010a674726f7b1e1dbea8365a8c`. O bundle do gerador foi conferido pelo SHA-256 `ff48c03dbd6c6130bdd1c4740fcdb075d45555663406f455fb008edca7345b5e`.
+
+##### Escada de oferta e contrapressão EVI
+
+O executor aceita `LUMINOR_MIXED_CPS` por classe e passa o mesmo valor ao gerador e ao verificador. O padrão continua em 4 CPS por classe. O limite de chamadas simultâneas no SIPp é cinco segundos de oferta mais quatro chamadas por processo. O ensaio valida até 80 CPS por classe para respeitar a capacidade de descritores do gerador e até 1.200 chamadas por classe para caber na faixa de 2.500 portas RTP/RTCP por endereço. A unicidade de endereço e porta é aferida também no PCAP. O analisador calcula a oferta observada usando os primeiros INVITEs de cada classe. [Opções do SIPp](https://manpages.debian.org/trixie/sip-tester/sipp.1.en.html#Call_rate_options:) · [Alocação de portas](https://github.com/SIPp/sipp/blob/v3.7.3/src/rtpstream.cpp#L1688-L1746)
+
+```bash
+LUMINOR_MIXED_CPS=16 bash lab/run-routing-benchmark-native.sh <postgres-extraído> <engines> <gerador> <fixture-g729> /var/tmp 20
+```
+
+Na escada individual de 20 s por degrau, os binários, codecs, CPUs, veth e PostgreSQL em ext4 foram mantidos. A primeira contrapressão observada apareceu a 32 CPS totais. A escada encerrou no degrau de 48 CPS, em que o SIPp retornou 253 no UAC da classe de transcoding. O PCAP desse degrau confirmou todos os fluxos e a reconciliação SQL preservou os 4.800 CDRs. O resultado funcional do degrau ficou reprovado.
+
+| CPS totais solicitados | CPS observados PCMA / PCMA ↔ G.729 | Chamadas | CDRs | Relatos de EAGAIN | Estado |
+| ---: | ---: | ---: | ---: | ---: | --- |
+| 8 | 4,000 / 4,000 | 160 | 800 | 0 | PASS |
+| 16 | 8,000 / 8,000 | 320 | 1.600 | 0 | PASS |
+| 32 | 15,998 / 15,998 | 640 | 3.200 | 4 | PASS |
+| 48 | 23,998 / 23,998 | 960 | 4.800 | 42 | FAIL · SIPp 253 |
+
+A análise offline confirmou portas anunciadas únicas e os fluxos nas duas direções nos quatro degraus. A lista NG usada inicialmente limitava a contagem a 64. Os picos de 64 nas rodadas iniciais representam um limite inferior. A rodada seguinte passou a amostrar `statistics.currentstatistics.sessionstotal`, que consulta a contagem total do RTPengine. Em 45 s a 32 CPS ela observou pico de 116 sessões, zero sessões residuais e 7.200 eventos reconciliados. O UAC de ponte saiu com código 253, o bloco reprovou e a série parou nesse ponto. [Contador total no RTPengine](https://github.com/sipwise/rtpengine/blob/mr12.5.1.31/daemon/statistics.c#L295-L315)
+
+A execução local em Docker a 16 CPS também registrou 253 no UAC de ponte apesar de 320 fluxos completos, zero descartes da captura e 800 CDRs conferidos. O retorno do SIPp e a evidência de mídia são preservados juntos. O SIPp inclui comparações internas de payload no encerramento das threads, por isso o código exige diagnóstico da perna afetada. [Códigos de saída](https://manpages.debian.org/trixie/sip-tester/sipp.1.en.html) · [Comparação RTP no SIPp](https://github.com/SIPp/sipp/blob/v3.7.3/src/rtpstream.cpp#L783-L807)
+
+O relatório `ladder-summary.json` tem SHA-256 `64f7327c70534d9ff59255221be1031fc810af88aeeb299313c76918d7eabd12` e as quatro capturas estão em `.worktrees/routing-qg7/native-hostinger/ladder-20/`. O bloco de 45 s está em `.worktrees/routing-qg7/native-hostinger/abba-45-attempt/`.
+
+A série seguinte de 20 s a 32 CPS aprovou a primeira rodada individual e a primeira em lote. A segunda em lote reprovou com SIPp 253 no UAC de ponte. Os três blocos reconciliaram 3.200 CDRs cada, registraram pico de 116 sessões, zero sessões residuais e zero EAGAIN. Os artefatos estão em `.worktrees/routing-qg7/native-hostinger/abba-20-attempt/`.
+
+Uma rodada diagnóstica Docker com `-rtpcheck_debug` só no UAC de ponte terminou com os quatro códigos zero. O SIPp registrou 7.670 comparações de payload divergentes e 330 verificações sem dados naquele instante, embora as duas threads de playback tenham retornado zero. O PCAP conferiu 320 fluxos e o SQL conferiu 800 CDRs. O `debugafile` tem SHA-256 `662a105a9975c33741b97c42fb196b1c4ccc141c663daa4b6fa5c3450c92ff7d`, no diretório `.worktrees/routing-qg7/mixed-cdr-rate-16-docker-debug/`. A origem dos retornos 253 anteriores permanece em aberto. A versão SIPp 3.7.5 registra correções de RTPCHECK e de encerramento do RTPstream e serve como candidato a uma validação separada. [Notas de versão](https://github.com/SIPp/sipp/blob/v3.7.5/CHANGES.md)
+
+O executor preserva o código de falha da série e continua pelos blocos seguintes quando os processos encerram e o relatório do bloco reprovado está completo. O analisador é estrito por padrão. Com `--diagnostic`, ele escreve as medições disponíveis e os códigos de cada bloco, devolvendo o código de saída original da série.
+
+A série ABBA de 20 segundos a 48 CPS completou os quatro blocos e terminou com status 1. Cada bloco registrou oferta entre 23,998 e 23,999 CPS por classe, 960 chamadas completas, 4.800 CDRs reconciliados, pico total de 174 sessões e zero sessões após a drenagem. Os três primeiros blocos registraram SIPp 253 e o quarto encerrou com todos os processos em zero. A inspeção offline confirmou 1.920 fluxos RTP completos por bloco, portas anunciadas únicas e zero descartes na captura.
+
+| Bloco | EVI | EAGAIN | p95 SIP PCMA | p95 SIP PCMA ↔ G.729 | Código do gerador / SBC |
+| --- | --- | ---: | ---: | ---: | --- |
+| 1 | Individual | 15 | 3,046 ms | 3,145 ms | 1 / 1 |
+| 2 | Lote | 0 | 2,584 ms | 2,764 ms | 1 / 1 |
+| 3 | Lote | 0 | 2,441 ms | 2,672 ms | 1 / 1 |
+| 4 | Individual | 45 | 3,029 ms | 3,005 ms | 0 / 0 |
+
+O comparativo sob contrapressão preservou 19.200 CDRs e a falha do gerador. Os contadores do modo em lote ficaram em zero nesta execução. A classificação da capacidade QG7 permanece parcial e precisa de séries aprovadas com gerador independente, além dos perfis completos. Os artefatos estão em `.worktrees/routing-qg7/native-hostinger/abba-48cps-20/`; o SHA-256 de `diagnostic-summary.json` é `b8b0fb6f622199b9e5be42393030950a600d5fa656551040f3f6613137fa82d0`.
+
+O candidato SIPp 3.7.7 foi compilado em Docker com TLS, SCTP, PCAP e SHA-256, preservando a versão 3.7.3 nos ambientes de referência. O tarball tem SHA-256 `e55b15f567760e9febeef366a1ab51a5239d197a132ce931b78c826d22d31e69`, igual ao digest publicado. O executável gerado tem SHA-256 `0e5f7d9d62a4082284a998db52a18490ccb04cbb0e2e2f6bd31d09872e55a4ac`. [Release SIPp 3.7.7](https://github.com/SIPp/sipp/releases/tag/v3.7.7)
+
+No Docker, o candidato completou 960 chamadas e 4.800 CDRs a 48 CPS com os quatro códigos SIPp em zero. O validador de mídia reprovou o bloco. O PCAP registrou quatro portas anunciadas sem emissão RTP na classe de transcoding, dois UACs e dois UASs, além de 17 ICMPs de porta inacessível nessas portas. A amostragem UDP registrou 50 observações durante os intervalos de ICMP com as portas correspondentes sem vínculo. Houve 478 dos 480 fluxos esperados em cada perna da classe. A captura tem SHA-256 `81a3d1e457ddf7dc1626045f5ec59f66e5f5bcc3848fef93175f367520c8fe26` e está em `.worktrees/routing-qg7/mixed-cdr-rate-48-sipp377/`.
+
+Na Hostinger, a mesma série ABBA com o candidato SIPp 3.7.7 aprovou os quatro blocos de 20 segundos. Cada classe recebeu entre 23,998 e 23,999 CPS. Por bloco, o PostgreSQL registrou 4.800 CDRs, 960 sessões e 960 tentativas. A captura confirmou 1.920 fluxos RTP completos, portas únicas, zero descartes e os tons amostrados por classe. O pico NG foi de 174 sessões e a consulta final ficou vazia. Os quatro códigos do gerador e do SBC ficaram em zero. A trava foi liberada e o snapshot do host conferiu.
+
+| Bloco | EVI | EAGAIN | p95 SIP PCMA | p95 SIP PCMA ↔ G.729 | CDRs com mídia ativa |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 1 | Individual | 28 | 2,894 ms | 2,940 ms | 4.488 |
+| 2 | Lote | 0 | 2,432 ms | 2,620 ms | 4.506 |
+| 3 | Lote | 0 | 2,883 ms | 2,933 ms | 4.498 |
+| 4 | Individual | 45 | 2,695 ms | 2,757 ms | 4.495 |
+
+O SHA-256 de `benchmark-summary.json` é `70beb39cc7eabd5099b42be3d816cdd8d7e5e8741f67b55795811348c769a740`. O relatório e as quatro capturas estão em `.worktrees/routing-qg7/native-hostinger/abba-48cps-sipp377/`. O candidato fica aprovado para esta matriz na Hostinger. A escolha do gerador de referência aguarda a investigação da lacuna no Docker e as regressões nos ambientes suportados. QG7 permanece parcial até a prova nativa com gerador em outro host e os perfis de observabilidade completos.

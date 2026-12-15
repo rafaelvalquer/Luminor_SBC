@@ -12,7 +12,7 @@ import sys
 import time
 
 from routing_benchmark_collector import Collector, PG_SOCKET
-from rtpengine_ng import request
+from rtpengine_ng import exchange
 
 
 LAB = Path(__file__).resolve().parent
@@ -73,6 +73,16 @@ def counters(path):
     return {name: int(value) for name, value in (line.split() for line in path.read_text().splitlines())}
 
 
+def current_media_sessions():
+    reply = exchange({"command": "statistics"})
+    stats = reply.get("statistics")
+    current = stats.get("currentstatistics") if isinstance(stats, dict) else None
+    sessions = current.get("sessionstotal") if isinstance(current, dict) else None
+    if reply.get("result") != "ok" or type(sessions) is not int or sessions < 0:
+        raise RuntimeError("RTPengine did not provide a valid current session count")
+    return sessions
+
+
 def await_mix(summary, processes, collector, cgroup, timeout):
     deadline = time.monotonic() + timeout
     poll_projection_at = time.monotonic()
@@ -82,7 +92,7 @@ def await_mix(summary, processes, collector, cgroup, timeout):
     while time.monotonic() < deadline:
         if any(process.poll() is not None for process in processes):
             raise RuntimeError("one of the SBC processes exited during the mixed regression")
-        active = len(request("list")["calls"])
+        active = current_media_sessions()
         peak_sessions = max(peak_sessions, active)
         peak_memory = max(peak_memory, int((cgroup / "memory.current").read_text()))
         if active and not (summary.parent / "ended-utc.txt").exists() and time.monotonic() >= poll_projection_at:
@@ -91,7 +101,8 @@ def await_mix(summary, processes, collector, cgroup, timeout):
         if summary.is_file():
             if projected_while_active == 0:
                 raise RuntimeError("no CDR projection was observed during active media")
-            return {"peak_sessions": peak_sessions, "peak_memory_bytes": peak_memory,
+            return {"peak_sessions": peak_sessions, "media_session_sampler": "ng-statistics-sessionstotal",
+                    "peak_memory_bytes": peak_memory,
                     "cdr_events_while_media_active": projected_while_active}
         time.sleep(.5)
     raise TimeoutError("SIPp generator did not finish the mixed regression")
@@ -106,6 +117,7 @@ def main():
     parser.add_argument("generator_summary", type=Path)
     parser.add_argument("report", type=Path)
     parser.add_argument("--seconds", type=int, default=60)
+    parser.add_argument("--cps-per-class", type=int, default=4)
     parser.add_argument("--evi-batch", action="store_true")
     parser.add_argument("--link", default="eth0", help="private interface already configured in the lab namespace")
     parser.add_argument("--pg-socket", type=Path, default=os.environ.get("LUMINOR_BENCH_PG_SOCKET", PG_SOCKET))
@@ -115,6 +127,11 @@ def main():
     args = parser.parse_args()
     if not 10 <= args.seconds <= 300:
         parser.error("--seconds must be between 10 and 300 per class")
+    expected = args.seconds * args.cps_per_class
+    if not 1 <= args.cps_per_class <= 80:
+        parser.error("--cps-per-class must be between 1 and 80")
+    if expected > 1200:
+        parser.error("rate and duration must produce between 1 and 1200 calls per class")
     if args.generator_summary.exists() or args.report.exists():
         parser.error("the result paths must be fresh")
     check_network(args.link)
@@ -167,7 +184,6 @@ def main():
         start_memory_events = counters(cgroup / "memory.events")
         args.report.with_suffix(".ready").touch(exist_ok=False)
         usage = await_mix(args.generator_summary, [sip, media, spool], collector, cgroup, args.seconds + 65)
-        expected = args.seconds * 4
         samples = json.loads(args.generator_summary.read_text())
         if any(samples[scenario][leg]["completed"] != expected or samples[scenario][leg]["failed"]
                for scenario in ("bridge", "transcode") for leg in ("uac", "uas")):
@@ -182,7 +198,7 @@ FROM luminor.call_routing_attempt GROUP BY 1, 2
 SELECT count(*) FROM luminor.cdr_milestone
 WHERE phase = 'cdr.ended' AND producer_sequence = 3 AND sip_response = 200
 """)
-        if int(answered) != expected * 2 or request("list")["calls"]:
+        if int(answered) != expected * 2 or current_media_sessions():
             raise RuntimeError("mixed workload did not complete or left media sessions")
         end_cpu = counters(cgroup / "cpu.stat")
         end_memory_events = counters(cgroup / "memory.events")
@@ -200,7 +216,7 @@ WHERE phase = 'cdr.ended' AND producer_sequence = 3 AND sip_response = 200
         for path in binaries:
             with path.open("rb") as stream:
                 artifacts[str(path)] = hashlib.file_digest(stream, "sha256").hexdigest()
-        report = {"seconds_per_class": args.seconds, "calls_per_second_per_class": 4, "evi_batch": args.evi_batch,
+        report = {"seconds_per_class": args.seconds, "calls_per_second_per_class": args.cps_per_class, "evi_batch": args.evi_batch,
                   "postgres_delta": counts, "media_sessions_remaining": 0, "generator": samples,
                   "affinity": sorted(os.sched_getaffinity(0)), "link": args.link,
                   "cgroup": str(Path("/") / cgroup.relative_to(CGROUP)),

@@ -7,7 +7,21 @@ duration=${1:?seconds per class}
 tone=${2:?path to the verified raw G.729 fixture}
 output=${3:?new evidence directory}
 rtp_start_delay=${4:-0}
-[[ $duration =~ ^[0-9]{2,3}$ && $duration -ge 10 && $duration -le 300 ]]
+cps=${LUMINOR_MIXED_CPS:-4}
+[[ $duration =~ ^[1-9][0-9]{1,2}$ && $duration -le 300 && $cps =~ ^[1-9][0-9]{0,2}$ ]] || {
+    printf 'invalid duration or CPS per class\n' >&2
+    exit 2
+}
+# The pinned SIPp RTP worker uses select() with a fixed-size descriptor set.
+(( cps <= 80 )) || {
+    printf 'maximum of 80 CPS per class for the SIPp RTP descriptor budget\n' >&2
+    exit 2
+}
+calls=$((duration * cps))
+(( calls <= 1200 )) || {
+    printf 'maximum of 1200 calls per class in the private RTP port range\n' >&2
+    exit 2
+}
 [[ $rtp_start_delay =~ ^(0|[1-9][0-9]{0,2})$ && $rtp_start_delay -le 250 ]]
 here=$(cd -- "$(dirname -- "$0")" && pwd)
 sip="$here/sipp"
@@ -74,8 +88,8 @@ if [[ ${LUMINOR_MIXED_UDP_OBSERVE:-0} == 1 ]]; then
     udp_sample=$!
 fi
 
-calls=$((duration*4))
-options=(-m "$calls" -l 24 -timeout "$((duration+25))s" -timeout_error -trace_stat -fd 10)
+concurrent=$((5 * cps + 4))
+options=(-m "$calls" -l "$concurrent" -timeout "$((duration+25))s" -timeout_error -trace_stat -fd 10)
 trace_options=()
 trace_scenario=${LUMINOR_MIXED_TRACE_SCENARIO:-all}
 case "$trace_scenario" in
@@ -116,8 +130,8 @@ for ((i=0; i<50; i++)); do
 done
 uas_ready
 date -u +%FT%TZ > started-utc.txt
-start_leg bridge uac 192.168.57.10 31000 192.168.57.20:5060 -r 4 -rp 1000
-start_leg transcode uac 192.168.57.11 33000 192.168.57.20:5060 -r 4 -rp 1000
+start_leg bridge uac 192.168.57.10 31000 192.168.57.20:5060 -r "$cps" -rp 1000
+start_leg transcode uac 192.168.57.11 33000 192.168.57.20:5060 -r "$cps" -rp 1000
 for index in "${!pids[@]}"; do
     status=0
     wait "${pids[index]}" || status=$?
