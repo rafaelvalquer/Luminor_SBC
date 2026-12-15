@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Proteção do pacote Debian de módulos OpenSIPS
+
+O empacotador legado recusa o candidato com core pareado e as três opções de instrumentação. Os quatro controles em Debian offline retornaram código 2 antes de criar o diretório de saída. O build padrão gerou um .deb com os cinco módulos verificados pelo manifesto. O empacotamento e a seleção conjunta do core e dos módulos seguem como próximo passo, com ensaios de upgrade, rollback e ativação sob systemd. [Contrato do pacote de módulos](docs/installation/config-deb.md#pacote-de-módulos-opensips-corrigidos)
+
 ## Drenagem ordenada do journal de mídia na P7
 
 O OpenSIPS candidato espera o processo principal recolher os produtores antes de descartar uma reserva que ficou sem publicação. O ensaio offline reproduziu a perda no core padrão e recuperou o registro seguinte no candidato. Os controles de timeout e falha de arranque encerraram com erro e preservaram a restrição de só avançar com confirmação. Na regressão offline, seis chamadas PCMA com failover 503 → 200 confirmaram mídia nos dois sentidos e zero sessões residuais. Na Lightsail, duas rodadas do candidato limpo validaram quatro chamadas e oito m1, com zero sessões residuais. A instalação persistente do par core/módulo e o QG7 de capacidade seguem pendentes. [Provas da ordem de encerramento](docs/development/call-health-intelligence.md#drenagem-ordenada-do-journal-de-mídia)

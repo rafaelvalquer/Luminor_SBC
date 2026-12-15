@@ -8,8 +8,14 @@ if (($# != 2)) || [[ ! $1 =~ ^[0-9][A-Za-z0-9.+~-]*$ ]]; then
     printf 'Usage: bash %s DEBIAN_VERSION NEW_OUTPUT_DIR\n' "$0" >&2
     exit 2
 fi
-if [[ ${LUMINOR_OPENSIPS_TEST_ALLOCATION_FAULTS:-0} != 0 || ${LUMINOR_OPENSIPS_TEST_LOCAL_SEND_FAILURE:-0} != 0 ]]; then
+if [[ ${LUMINOR_OPENSIPS_TEST_ALLOCATION_FAULTS:-0} != 0 ||
+      ${LUMINOR_OPENSIPS_TEST_LOCAL_SEND_FAILURE:-0} != 0 ||
+      ${LUMINOR_OPENSIPS_TEST_ABANDONED_MEDIA_TICKET:-0} != 0 ]]; then
     printf '%s\n' 'Fault-injection builds are for the isolated lab only.' >&2
+    exit 2
+fi
+if [[ ${LUMINOR_OPENSIPS_ORDERED_MEDIA_SHUTDOWN_CANDIDATE:-0} != 0 ]]; then
+    printf '%s\n' 'Ordered media shutdown requires packaging the OpenSIPS core and modules together.' >&2
     exit 2
 fi
 [[ $(dpkg --print-architecture) == amd64 ]] || { echo 'Build on Debian amd64' >&2; exit 1; }
