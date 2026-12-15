@@ -283,3 +283,11 @@ O candidato Linux amd64 SHA-256 `057bfb935073a3b7adfa30b019a4f16bc49a619259e61b8
 Em QEMU Debian 13.7 sem rede externa, o pacote real trouxe contagens IPv4 e IPv6, modo e contadores agregados de mídia e manifesto com versão da CLI e política `luminor-support-allowlist-v2`. Os checksums das entradas conferiram. Após publicação e rollback reais, um operador com `config:read` obteve exatamente os IDs da revisão aplicada e da implantação. O pacote omitiu esses IDs sem opção, com sessão viewer cuja consulta de configuração retornou HTTP 403 e com divergência no arquivo local. O comparativo com a CLI legada também passou.
 
 Passaram os testes Go, vet, detector de corridas para CLI, mídia e sistema, os contratos padrão e as regressões SSH e de transferência de arquivos. A VM com `--tls --cdr --security-wire --legacy-cli` encerrou com `CLI_VM_RESULT=0`. [Verificador de contratos](verify-contracts.sh) · [Verificador QEMU](verify-systemd-vm.sh)
+
+## Capacidades do binário no Doctor
+
+Na VM Debian 13.7 sem rede externa, o candidato Linux amd64 SHA-256 `3b021434d937881939ed9f23599b9f77aa85006ceb3defdd22bc4853c6d9336e` apresentou em `doctor --media-codecs` o mesmo inventário de `media codecs`, inclusive PCMA, PCMU e G.729 bidirecionais e QCELP somente decodificável. A execução padrão do Doctor ficou sem o check opcional.
+
+O [verificador](verify-systemd-vm.sh) cobriu a falha ao mascarar o executável somente no namespace de montagem da invocação do Doctor. O check retornou `UNKNOWN` com evidência nula e o ping NG continuou em `PASS`. A consulta feita fora desse namespace recuperou o inventário original. A mesma VM confirmou a conversão PCMA ↔ G.729 no fio, preservou as saídas comparadas com a CLI legada e encerrou com `CLI_VM_RESULT=0`.
+
+Passaram `go test ./...`, `go vet ./...`, o detector de corridas da CLI, mídia e sistema, e as regressões OpenSSH, PuTTY para Linux, SCP, SFTP e rsync. O candidato foi compilado a partir de uma exportação Git com Go 1.26.12.

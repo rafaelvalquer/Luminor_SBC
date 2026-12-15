@@ -161,6 +161,26 @@ missing = cli("media", "codecs", "--session", "cli-no-such-session", code=1)
 assert missing["observed"] is None and missing["available"] == build["available"]
 assert "cli-no-such-session" not in json.dumps(missing)
 print("PASS 12.2: inventário do binário Debian distingue suporte bidirecional e só decodificação", flush=True)
+
+default_doctor = {row["id"]: row for row in cli("doctor", code=1)["checks"]}
+assert "rtpengine-codecs" not in default_doctor
+with_codecs = {row["id"]: row for row in cli("doctor", "--media-codecs", code=1)["checks"]}
+codec_check = with_codecs["rtpengine-codecs"]
+assert codec_check["result"] == "PASS" and with_codecs["rtpengine-ng"]["result"] == "PASS"
+assert codec_check["evidence"] == {"local_build": build["local_build"], "available": build["available"]}
+
+# Replace the executable only for this invocation. The RTPengine service stays in its own mount namespace view.
+unavailable = subprocess.run(
+    ["unshare", "--mount", "--propagation", "private", "sh", "-ec",
+     'mount --bind /bin/false /usr/bin/rtpengine; exec "$1" --json doctor --media-codecs',
+     "doctor-codec-fixture", ctl], text=True, capture_output=True, timeout=14,
+)
+assert unavailable.returncode == 1, unavailable.stderr
+masked = {row["id"]: row for row in json.loads(unavailable.stdout)["checks"]}
+assert masked["rtpengine-codecs"]["result"] == "UNKNOWN" and masked["rtpengine-codecs"]["evidence"] is None
+assert masked["rtpengine-ng"]["result"] == "PASS" and ng_ok()
+assert cli("media", "codecs")["local_build"] == build["local_build"]
+print("PASS 10.4 Doctor codecs: coleta opt-in, inventário equivalente e indisponibilidade isolada do binário", flush=True)
 observed = cli("media", "status")["media"]
 assert observed["statistics"]["sessions"] == 0
 assert observed["runtime"]["processing_mode"] == "idle"

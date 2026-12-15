@@ -368,8 +368,11 @@ func collectDoctor(ctx context.Context) doctorReport {
 	return report
 }
 
-func showDoctor(ctx context.Context, out io.Writer, asJSON bool, tokenFile, mediaConfig, postgresDatabase, cdrTokenFile string, sipLadderCounters bool) error {
+func showDoctor(ctx context.Context, out io.Writer, asJSON bool, tokenFile, mediaConfig, postgresDatabase, cdrTokenFile string, sipLadderCounters, mediaCodecs bool) error {
 	report := collectDoctor(ctx)
+	if mediaCodecs {
+		report.check(ctx, "rtpengine-codecs", "RTPengine", "mídia", "Conferir o pacote RTPengine instalado no nó.", probeLocalCodecs)
+	}
 	if sipLadderCounters {
 		report.check(ctx, "sip-ladder-counters", "SIP Ladder", "funcional", "Conferir o journal da execução atual e a persistência de metadados do coletor.", probeSIPLadderCounters)
 	}
@@ -451,14 +454,15 @@ func renderObservedHealth(out io.Writer, snapshot *system.HealthSnapshot, units 
 }
 
 func doctorCommand(ctx context.Context, args []string, out, errOut io.Writer, asJSON bool) int {
-	return command(ctx, "doctor", "[--token-file ARQUIVO] [--media-config ARQUIVO] [--postgres-database BANCO] [--cdr-token-file ARQUIVO] [--sip-ladder-counters] (diagnóstico somente leitura)", args, out, errOut, asJSON, func(flags *flag.FlagSet) action {
+	return command(ctx, "doctor", "[--token-file ARQUIVO] [--media-config ARQUIVO] [--postgres-database BANCO] [--cdr-token-file ARQUIVO] [--sip-ladder-counters] [--media-codecs] (diagnóstico somente leitura)", args, out, errOut, asJSON, func(flags *flag.FlagSet) action {
 		tokenFile := flags.String("token-file", "", "arquivo de sessão com permissão config:read")
 		mediaConfig := flags.String("media-config", "", "arquivo RTPengine com endereços de mídia a conferir")
 		postgresDatabase := flags.String("postgres-database", "", "banco PostgreSQL a consultar com a identidade local")
 		cdrTokenFile := flags.String("cdr-token-file", "", "sessão system:read ou credencial de scrape das métricas CDR")
 		sipLadderCounters := flags.Bool("sip-ladder-counters", false, "comparar contadores recentes do coletor SIP Ladder no journal")
+		mediaCodecs := flags.Bool("media-codecs", false, "consultar capacidades do binário RTPengine instalado")
 		return func(ctx context.Context, out io.Writer, asJSON bool) error {
-			return showDoctor(ctx, out, asJSON, *tokenFile, *mediaConfig, *postgresDatabase, *cdrTokenFile, *sipLadderCounters)
+			return showDoctor(ctx, out, asJSON, *tokenFile, *mediaConfig, *postgresDatabase, *cdrTokenFile, *sipLadderCounters, *mediaCodecs)
 		}
 	})
 }

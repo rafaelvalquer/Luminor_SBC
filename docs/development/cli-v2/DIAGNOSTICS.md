@@ -73,3 +73,7 @@ A fonte informa eventos aceitos e descartados em um intervalo. A ocupação inst
 Use `luminorctl --json security status --token-file ARQUIVO` com `config:read` para incluir `active_policy`. O resultado separa a integridade da revisão, o reconhecimento das declarações do compilador e a validade dos certificados públicos de servidor. A projeção mostra a quantidade de verificações de origem, a presença da recusa padrão no bloco de ingresso e a quantidade de desafios Digest SHA-256. Para limites em CAPS, o relatório fornece quantidade, mínimo e máximo por escopo. A contagem de grupos considera cada pipe compilado uma vez. A projeção de sessões resume políticas de reserva e os valores de quota presentes em suas diretivas.
 
 A conferência usa o hash da revisão registrada e reconfirma a geração administrativa. Divergência, sessão inválida ou formato sem bloco canônico de ingresso deixam as declarações indisponíveis. As faixas são valores compilados. A eficácia dos controles em execução depende de evidência do ambiente.
+
+### Capacidades de codecs no Doctor
+
+Use `luminorctl --json doctor --media-codecs` para incluir `rtpengine-codecs`. A verificação usa o inventário do binário Debian consultado por `media codecs`. O JSON apresenta o binário, a versão do pacote quando disponível, as capacidades por codec e a lista com codificação e decodificação. O check retorna `WARN` se houver inventário sem codec bidirecional e `UNKNOWN` se a consulta falhar. Para observar o codec predominante em uma sessão, use `media codecs --session CALL-ID`.

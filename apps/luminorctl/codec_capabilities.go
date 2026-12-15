@@ -43,6 +43,21 @@ func debianCodecBuild(ctx context.Context) (*codecBuild, []string) {
 	return build, available
 }
 
+func probeLocalCodecs(ctx context.Context) (string, any, string) {
+	build, available := debianCodecBuild(ctx)
+	if build == nil {
+		return "UNKNOWN", nil, "Capacidades do binário local do RTPengine indisponíveis"
+	}
+	evidence := struct {
+		Build     *codecBuild `json:"local_build"`
+		Available []string    `json:"available"`
+	}{build, available}
+	if len(available) == 0 {
+		return "WARN", evidence, "Inventário local sem codec com codificação e decodificação verificadas"
+	}
+	return "PASS", evidence, "Capacidades do binário local observadas"
+}
+
 func parseCodecCapabilities(text string) ([]codecCapability, []string) {
 	var capabilities []codecCapability
 	available := make([]string, 0)
