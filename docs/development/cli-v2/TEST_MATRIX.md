@@ -299,3 +299,11 @@ O candidato Linux amd64 SHA-256 `89d0e7517aa450e7035ef0950ef9f80b655f0db1c4a5a91
 Os testes Go verificaram a ausência do cabeçalho de autorização, a recusa esperada, o redirecionamento sem segundo acesso, a resposta 401 com outro conteúdo, o limite do corpo e o prazo da consulta. Uma resposta de sucesso em rota protegida produziu `WARN`, inclusive com corpo acima do limite. O relatório publicou o código HTTP e o resultado da observação.
 
 Passaram a suíte Go, vet, o detector de corridas da CLI, mídia e sistema e as regressões SSH em Debian e Windows. A VM com `--legacy-cli` executou o comparativo com a baseline, a chamada PCMA e os contratos reais e encerrou com `CLI_VM_RESULT=0`. [Verificador de contratos](verify-contracts.sh) · [Verificador QEMU](verify-systemd-vm.sh)
+
+## Auditoria Go do candidato a1637d8
+
+Em 15/12/2026, a exportação Git de `a1637d88232df35ba8bc3781fe518bcdbfb61f8f` foi analisada em contêiner Linux amd64 com Go 1.26.12 e sem interface de rede externa. O binário conferiu pelo SHA-256 `89d0e7517aa450e7035ef0950ef9f80b655f0db1c4a5a916166e38d0f890848c`. O catálogo oficial foi baixado em 15/12/2026 às 06:38 UTC, com índice atualizado em 11/12/2026 às 21:51:05 UTC e SHA-256 do ZIP `67c6de7baab4bbcd65ab825ad0d10bb57ad2e7cca45fa7219fb84b42f568aae2`. [Catálogo oficial do Go](https://go.dev/doc/security/vuln/database)
+
+O `govulncheck`, compilado das fontes em cache de `golang.org/x/vuln@v1.10.0`, usou `-db file:///database`. A análise em modo binário do candidato e a análise de fonte com `-test ./...` terminaram com código zero e zero achados do scanner no catálogo consultado. Na mesma exportação, passaram `go test ./...`, `go vet ./...` e `go test -race ./...`.
+
+Os SHA-256 dos registros locais são `7ef9663cefeaf3416fef3b64e00d312c10688fe843974045a8f433b34ce70c11` para a auditoria e `2f00f731694e7b4f14bb454d274bcf1ee7ec2dd41b83a74c9856b654c4481bf1` para os testes, vet e detector de corridas.

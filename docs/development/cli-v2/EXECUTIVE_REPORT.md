@@ -88,3 +88,5 @@ O pacote de suporte inclui contagens sanitizadas de rede e mídia. A consulta op
 O Doctor pode verificar as capacidades de codecs do binário Debian com `--media-codecs`. A VM confirmou a equivalência com o inventário existente e a resposta `UNKNOWN` quando a consulta ao binário falha com o NG saudável. [Prova de codecs no Doctor](TEST_MATRIX.md#capacidades-do-binário-no-doctor)
 
 O Doctor verifica a resposta HTTP local da Management API. A VM confirmou a recusa 401 da rota protegida sem credencial e `UNKNOWN` após desligar a API, com o ping NG saudável. [Prova da resposta HTTP](TEST_MATRIX.md#resposta-http-da-management-api-no-doctor)
+
+A [auditoria Go do candidato atual](TEST_MATRIX.md#auditoria-go-do-candidato-a1637d8) passou no modo binário e na análise de fonte com testes. A suíte Go, o vet e o detector de corridas de todo o monorepo passaram sobre a exportação da mesma revisão.

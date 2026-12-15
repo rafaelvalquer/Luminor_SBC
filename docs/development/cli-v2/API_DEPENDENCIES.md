@@ -21,3 +21,5 @@
 | banner | Pendente | CLI e exemplos opt-in. O histórico existente não mede funcionalmente API, agente, banco, spool e SIP Ladder para o login |
 
 O perfil de revisão é uma fonte de configuração autorizada. A CLI projeta campos de trunk e mídia. Os campos de disponibilidade operacional aparecem como desconhecidos quando a fonte não os fornece. As integrações bloqueadas preservam código 1 e diagnóstico explícito.
+
+As listagens MI `b2b_list` e `b2be_list` do OpenSIPS 3.6 operam sem parâmetros. O contrato de `sip sessions` precisa apresentar diálogo e perna reais, identidade, estado, origem, destino, tempo de atividade e rota, com paginação e autorização. O acesso da CLI depende desse contrato dedicado. [B2B_LOGIC](https://docs.opensips.org/manual/3-6/modules/b2b_logic/#b2b_list) · [B2B_ENTITIES](https://docs.opensips.org/manual/3-6/modules/b2b_entities/#b2be_list)
