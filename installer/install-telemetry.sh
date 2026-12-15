@@ -26,12 +26,14 @@ GRANT CONNECT ON DATABASE luminor_alpha TO luminor_cdr_writer, luminor_sip_trace
 GRANT USAGE ON SCHEMA luminor TO luminor_cdr_writer, luminor_sip_trace_writer;
 GRANT SELECT, INSERT ON luminor.cdr_event, luminor.commercial_session TO luminor_cdr_writer;
 GRANT SELECT, INSERT ON luminor.cdr_milestone TO luminor_cdr_writer;
+GRANT SELECT, INSERT ON luminor.call_routing_attempt TO luminor_cdr_writer;
 GRANT UPDATE (observed_us,sip_response,producer_sequence) ON luminor.cdr_milestone TO luminor_cdr_writer;
 GRANT SELECT, INSERT, UPDATE (first_us,last_us,partial), DELETE ON luminor.sip_trace TO luminor_sip_trace_writer;
 GRANT SELECT, INSERT, UPDATE (expired_us), DELETE ON luminor.sip_trace_expired TO luminor_sip_trace_writer;
 GRANT SELECT, INSERT, UPDATE (leg, attempt) ON luminor.sip_trace_message TO luminor_sip_trace_writer;
 GRANT USAGE ON SEQUENCE luminor.sip_trace_message_id_seq TO luminor_sip_trace_writer;
 GRANT SELECT ON luminor.sip_trace,luminor.sip_trace_expired,luminor.cdr_milestone TO luminor_alpha_api;
+GRANT SELECT ON luminor.call_routing_attempt TO luminor_alpha_api;
 GRANT SELECT (node,boot,logical_call) ON luminor.commercial_session TO luminor_alpha_api;
 GRANT SELECT (trace_id,id,observed_us,leg,direction,attempt,method,cseq,status) ON luminor.sip_trace_message TO luminor_alpha_api;
 SQL

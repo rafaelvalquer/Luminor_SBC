@@ -1,0 +1,97 @@
+//go:build linux
+
+package cdrspool
+
+import (
+	"context"
+	"encoding/json"
+	"strconv"
+	"strings"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/rafaelvalquer/Luminor_SBC/internal/routingtrace"
+)
+
+func parseRoutingAttemptLine(line []byte, node string) (Event, error) {
+	fields := strings.Split(string(line), "|")
+	if len(fields) != 16 || fields[0] != "r1" || fields[1] != node || !eviDigest(fields[2], 16) || !eviDigest(fields[3], 32) {
+		return Event{}, ErrInvalid
+	}
+	attempt, aErr := strconv.ParseUint(fields[4], 10, 32)
+	seconds, sErr := strconv.ParseInt(fields[5], 10, 64)
+	microseconds, uErr := strconv.ParseUint(fields[6], 10, 20)
+	port, pErr := strconv.ParseUint(fields[12], 10, 16)
+	retry, rErr := strconv.ParseUint(fields[15], 10, 16)
+	if aErr != nil || sErr != nil || uErr != nil || pErr != nil || rErr != nil ||
+		seconds < 1 || seconds > 253402300799 || microseconds >= 1_000_000 {
+		return Event{}, ErrInvalid
+	}
+	optional := func(value string) string {
+		if value == "-" {
+			return ""
+		}
+		return value
+	}
+	route := routingtrace.Attempt{
+		Number: uint32(attempt), ObservedUS: seconds*1_000_000 + int64(microseconds),
+		Ingress: fields[7], Route: fields[8], Group: optional(fields[9]), Strategy: fields[10],
+		Host: fields[11], Port: uint16(port), Profile: optional(fields[13]), MediaEngine: optional(fields[14]), RetryCode: uint16(retry),
+	}
+	if !route.Valid() {
+		return Event{}, ErrInvalid
+	}
+	payload, err := json.Marshal(route)
+	if err != nil {
+		return Event{}, err
+	}
+	return Event{
+		Identity: Identity{Node: node, Boot: fields[2], Call: fields[3], Sequence: routingSequence(route.Number)},
+		Leg:      eviEgressLeg, Attempt: route.Number, Kind: routingtrace.AttemptKind, CDR: payload,
+	}, nil
+}
+
+func routingSequence(attempt uint32) uint64 {
+	return (1 << 34) + uint64(attempt)
+}
+
+// RoutingSink persists immutable facts independently from the commercial CDR rows.
+func RoutingSink(pool *pgxpool.Pool, schema string) Sink {
+	table := pgx.Identifier{schema, "call_routing_attempt"}.Sanitize()
+	return func(ctx context.Context, event Event) error {
+		var attempt routingtrace.Attempt
+		if event.Kind != routingtrace.AttemptKind || event.Leg != eviEgressLeg ||
+			json.Unmarshal(event.CDR, &attempt) != nil || !attempt.Valid() ||
+			event.Attempt != attempt.Number || event.Identity.Sequence != routingSequence(attempt.Number) {
+			return ErrInvalid
+		}
+		tx, err := pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.ReadCommitted})
+		if err != nil {
+			return err
+		}
+		defer tx.Rollback(ctx)
+		if _, err := tx.Exec(ctx, "SET LOCAL synchronous_commit = on"); err != nil {
+			return err
+		}
+		key := event.Identity
+		tag, err := tx.Exec(ctx, "INSERT INTO "+table+
+			" (node,boot,logical_call,attempt,observed_us,facts) VALUES ($1,$2,$3,$4,$5,$6::jsonb) ON CONFLICT DO NOTHING",
+			key.Node, key.Boot, key.Call, int64(attempt.Number), attempt.ObservedUS, event.CDR)
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() == 0 {
+			var identical bool
+			err := tx.QueryRow(ctx, "SELECT observed_us=$5 AND facts=$6::jsonb FROM "+table+
+				" WHERE (node,boot,logical_call,attempt)=($1,$2,$3,$4)",
+				key.Node, key.Boot, key.Call, int64(attempt.Number), attempt.ObservedUS, event.CDR).Scan(&identical)
+			if err != nil {
+				return err
+			}
+			if !identical {
+				return ErrConflict
+			}
+		}
+		return tx.Commit(ctx)
+	}
+}

@@ -52,7 +52,34 @@ def main(output, work):
     assert status == 200 and filtered["calls"] == [], "upper period boundary must be exclusive"
     (output / "call-search.json").write_text(json.dumps(results, indent=2) + "\n")
     check_incidents(work, output, key, overview, operator, viewer)
+    if os.getenv("LUMINOR_LAB_ROUTING_TRACE") == "1":
+        check_routing(output, key, operator, viewer)
     print("PASS: native SIP failover, search, correlation with observed intervals and both permission checks")
+
+
+def check_routing(output, key, operator, viewer):
+    endpoint = "/api/v1/call-intelligence/calls/routing"
+    assert read_api(endpoint, params=key)[0] == 401
+    assert read_api(endpoint, viewer, key)[0] == 403
+    assert read_api(endpoint, operator, {**key, "logical_call": "unknown"})[0] == 404
+    for _ in range(60):
+        status, trace = read_api(endpoint, operator, key)
+        if status == 200 and len(trace["attempts"]) == 2:
+            break
+        time.sleep(.25)
+    else:
+        raise AssertionError((status, trace))
+    assert not trace["truncated"]
+    first, second = trace["attempts"]
+    assert [row["attempt"] for row in trace["attempts"]] == [1, 2]
+    assert [row["next_hop_host"] for row in trace["attempts"]] == ["192.168.56.30", "192.168.56.31"]
+    assert [row["next_hop_port"] for row in trace["attempts"]] == [5060, 5060]
+    assert all(row["group"] == "operators" and row["strategy"] == "least_cost" and row["ingress"] == "pbx"
+               for row in trace["attempts"]), trace
+    assert first["observed_us"] <= second["observed_us"] and "retry_sip_code" not in first
+    assert second["retry_sip_code"] == 503
+    (output / "call-routing.json").write_text(json.dumps(trace, indent=2) + "\n")
+    print("PASS: live routing journal records two distinct next hops and the retry response")
 
 
 def check_incidents(work, output, key, overview, operator, viewer):

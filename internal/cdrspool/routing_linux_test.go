@@ -1,0 +1,74 @@
+//go:build linux
+
+package cdrspool
+
+import (
+	"encoding/json"
+	"errors"
+	"strings"
+	"testing"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/rafaelvalquer/Luminor_SBC/internal/routingtrace"
+)
+
+func TestPostgresRoutingSinkKeepsTheFirstObservation(t *testing.T) {
+	ctx, pool, schema := postgresExample(t)
+	table := pgx.Identifier{schema, "call_routing_attempt"}.Sanitize()
+	if _, err := pool.Exec(ctx, "CREATE TABLE "+table+" (node text, boot text, logical_call text, attempt bigint, "+
+		"observed_us bigint NOT NULL, facts jsonb NOT NULL, PRIMARY KEY (node,boot,logical_call,attempt))"); err != nil {
+		t.Fatal(err)
+	}
+	row := "r1|fixture-node|" + strings.Repeat("b", 32) + "|" + strings.Repeat("a", 64) +
+		"|1|1800000000|42|pbx|legacy-1|-|direct|192.0.2.25|5061|-|-|0"
+	withHost := func(host string) Event {
+		t.Helper()
+		event, err := parseRoutingAttemptLine([]byte(strings.Replace(row, "192.0.2.25", host, 1)), "fixture-node")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return event
+	}
+	sink := RoutingSink(pool, schema)
+	for range 2 {
+		if err := sink(ctx, withHost("192.0.2.25")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := sink(ctx, withHost("192.0.2.26")); !errors.Is(err, ErrConflict) {
+		t.Fatalf("divergent replay error = %v", err)
+	}
+	var host string
+	if err := pool.QueryRow(ctx, "SELECT facts->>'next_hop_host' FROM "+table).Scan(&host); err != nil || host != "192.0.2.25" {
+		t.Fatalf("first observation = %q, error = %v", host, err)
+	}
+}
+
+func TestRoutingJournalUsesBoundedIndependentIdentity(t *testing.T) {
+	valid := "r1|fixture-node|" + strings.Repeat("b", 32) + "|" + strings.Repeat("a", 64) +
+		"|2|1800000000|42|pbx|legacy-1|operators|least_cost|2001:db8::25|5061|voice|luminor_optimized|503"
+	event, err := parseRoutingAttemptLine([]byte(valid), "fixture-node")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var facts routingtrace.Attempt
+	if err := json.Unmarshal(event.CDR, &facts); err != nil || event.Kind != routingtrace.AttemptKind ||
+		event.Identity.Sequence != routingSequence(2) || facts.Host != "2001:db8::25" ||
+		facts.ObservedUS != 1800000000000042 || facts.RetryCode != 503 {
+		t.Fatalf("unexpected observed attempt: %+v, %+v (%v)", event, facts, err)
+	}
+	if _, err := parseJournalLine([]byte(valid), "fixture-node"); err == nil {
+		t.Fatal("commercial journal cannot consume routing rows")
+	}
+	for _, raw := range []string{
+		strings.Replace(valid, "fixture-node", "another-node", 1),
+		strings.Replace(valid, "|2|1800000000", "|1|1800000000", 1),
+		strings.Replace(valid, "2001:db8::25", "user@example.net", 1),
+		strings.Replace(valid, "|operators|", "|operators|injected|", 1),
+		valid + "|extra",
+	} {
+		if _, err := parseRoutingAttemptLine([]byte(raw), "fixture-node"); err == nil {
+			t.Fatal("accepted an invalid routing row")
+		}
+	}
+}

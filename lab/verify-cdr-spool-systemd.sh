@@ -20,8 +20,10 @@ group=$ns
 evi_group=$ns-evi
 evi_mode=${LUMINOR_LAB_CDR_EVI:-0}
 scenario=${LUMINOR_LAB_CDR_SCENARIO:-}
+routing_trace=${LUMINOR_LAB_ROUTING_TRACE:-0}
 [[ $evi_mode == 0 || $evi_mode == 1 ]]
 [[ $scenario != journal-rollback || $evi_mode == 1 ]]
+[[ $routing_trace == 0 || ( $routing_trace == 1 && $evi_mode == 1 && $scenario == call-intelligence ) ]]
 units=/run/systemd/system
 created_group= created_evi_group= created_ns= started_pg= journal_mount=
 cleanup() {
@@ -59,6 +61,10 @@ cleanup() {
     done
     if [[ -d "/var/lib/private/$spool" ]]; then rm -rf -- "/var/lib/private/$spool"; fi
     if [[ -L "/var/lib/$spool" ]]; then rm -- "/var/lib/$spool"; fi
+    if [[ $routing_trace == 1 ]]; then
+        if [[ -d "/var/lib/private/$spool-routing" ]]; then rm -rf -- "/var/lib/private/$spool-routing"; fi
+        if [[ -L "/var/lib/$spool-routing" ]]; then rm -- "/var/lib/$spool-routing"; fi
+    fi
     if [[ $journal_mount ]]; then
         if ! mountpoint -q -- "$journal_mount" || { umount -- "$journal_mount" && ! mountpoint -q -- "$journal_mount"; }; then
             journal_mount=
@@ -150,6 +156,15 @@ if [[ $evi_mode == 1 ]]; then
             luminor-cdr-storage-test "$journal_mount"
     fi
     install -m0640 -o "$evi_uid" -g "$evi_gid" /dev/null "$evi_journal"
+    if [[ $routing_trace == 1 ]]; then
+        install -m0640 -o "$evi_uid" -g "$evi_gid" /dev/null "$evi_journal.routing"
+        sed -i -e 's/\r$//' -e "/^StateDirectory=/s|$| $spool-routing|" \
+            -e "/^ExecStart=/s|$| --routing-state-dir /var/lib/$spool-routing|" "$units/$spool.service"
+        in_ns "$pg/psql" -Xq -v ON_ERROR_STOP=1 <<'SQL'
+GRANT SELECT, INSERT ON luminor.call_routing_attempt TO cdr_lab_writer;
+GRANT SELECT ON luminor.call_routing_attempt TO cdr_lab_api;
+SQL
+    fi
     sed -i -e 's/\r$//' -e "/^RuntimeDirectory=/s|$| $spool-evi|" \
         -e "/^\[Service\]/a SupplementaryGroups=$evi_group" \
         -e "/^ExecStart=/s|$| --evi-socket $evi_socket --evi-uid $evi_uid --evi-gid $evi_gid --evi-journal $evi_journal|" \

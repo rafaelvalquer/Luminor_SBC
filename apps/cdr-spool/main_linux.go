@@ -31,6 +31,7 @@ func run() bool {
 	flag.StringVar(&config.MetricsSocket, "metrics-socket", "", "optional Unix stream socket for metrics")
 	flag.StringVar(&config.EVI.Socket, "evi-socket", os.Getenv("LUMINOR_CDR_EVI_SOCKET"), "optional private OpenSIPS EVI datagram socket")
 	flag.StringVar(&config.EVI.Journal, "evi-journal", os.Getenv("LUMINOR_CDR_EVI_JOURNAL"), "optional local OpenSIPS EVI journal to replay")
+	flag.StringVar(&config.RoutingStateDir, "routing-state-dir", os.Getenv("LUMINOR_CDR_ROUTING_STATE_DIR"), "private queue directory for the optional routing journal")
 	eviUID := flag.String("evi-uid", os.Getenv("LUMINOR_CDR_EVI_UID"), "numeric UID of the OpenSIPS EVI publisher")
 	eviGID := flag.String("evi-gid", os.Getenv("LUMINOR_CDR_EVI_GID"), "numeric GID of the dedicated EVI writer group")
 	flag.IntVar(&config.Limits.Events, "max-events", 4096, "maximum queued event count")
@@ -89,6 +90,9 @@ func run() bool {
 		return false
 	}
 	defer pool.Close()
+	if config.RoutingStateDir != "" {
+		config.RoutingSink = cdrspool.RoutingSink(pool, *schema)
+	}
 	if err := cdrspool.Run(ctx, config, cdrspool.PostgresSink(pool, *schema)); err != nil {
 		slog.Error("CDR spool stopped", "error", err)
 		return false

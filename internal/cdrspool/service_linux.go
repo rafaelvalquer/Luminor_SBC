@@ -24,6 +24,8 @@ const (
 // belongs to the producer and is traversable only by its read-only metrics group.
 type ServiceConfig struct {
 	Node, StateDir, AdmissionSocket, MetricsSocket string
+	RoutingStateDir                                string
+	RoutingSink                                    Sink
 	EVI                                            EVIConfig
 	Limits                                         Limits
 }
@@ -103,7 +105,7 @@ func Run(ctx context.Context, config ServiceConfig, sink Sink) (result error) {
 		go func() {
 			defer close(journalDone)
 			replayJournal(journalCtx, config.EVI.Journal, config.StateDir, config.Node,
-				config.EVI.PublisherUID, config.EVI.WriterGID, cursor, supervisor.spool, supervisor.journal)
+				config.EVI.PublisherUID, config.EVI.WriterGID, cursor, supervisor.spool, supervisor.journal, parseJournalLine)
 		}()
 		defer func() {
 			stopJournal()
@@ -111,6 +113,14 @@ func Run(ctx context.Context, config ServiceConfig, sink Sink) (result error) {
 			defer done()
 			result = errors.Join(result, waitAdmission(stop, journalDone))
 		}()
+	}
+	if config.RoutingStateDir != "" {
+		stopRouting, err := startRoutingReplay(ctx, config, private)
+		if err != nil {
+			slog.Warn("routing trace replay unavailable; CDR remains active", "kind", fmt.Sprintf("%T", err))
+		} else {
+			defer func() { result = errors.Join(result, stopRouting()) }()
+		}
 	}
 	if config.MetricsSocket != "" {
 		server, listener, err := supervisor.metricsEndpoint(config.MetricsSocket, true)
@@ -150,6 +160,45 @@ func Run(ctx context.Context, config ServiceConfig, sink Sink) (result error) {
 	case err := <-ended:
 		return err
 	}
+}
+
+func startRoutingReplay(ctx context.Context, config ServiceConfig, admissionDir string) (func() error, error) {
+	state := config.RoutingStateDir
+	if config.EVI.Journal == "" || config.RoutingSink == nil || !filepath.IsAbs(state) || filepath.Clean(state) != state {
+		return nil, ErrInvalid
+	}
+	if err := validateDirectories(admissionDir, config.StateDir, config.MetricsSocket, config.EVI.Socket,
+		config.EVI.Journal, filepath.Join(state, journalCursorName)); err != nil {
+		return nil, err
+	}
+	spool, err := Open(state, Limits{Events: min(config.Limits.Events, 1024), Bytes: min(config.Limits.Bytes, 4<<20)})
+	if err != nil {
+		return nil, err
+	}
+	cursor, err := loadJournalCursor(state)
+	if err != nil {
+		return nil, errors.Join(err, spool.Close())
+	}
+	run, cancel := context.WithCancel(ctx)
+	journalDone, sinkDone := make(chan struct{}), make(chan struct{})
+	go func() {
+		defer close(journalDone)
+		replayJournal(run, config.EVI.Journal+".routing", state, config.Node, config.EVI.PublisherUID, config.EVI.WriterGID,
+			cursor, spool, nil, parseRoutingAttemptLine)
+	}()
+	go func() {
+		defer close(sinkDone)
+		replayPending(run, spool, config.RoutingSink)
+	}()
+	return func() error {
+		cancel()
+		stop, done := context.WithTimeout(context.Background(), stopDeadline)
+		defer done()
+		if err := errors.Join(waitAdmission(stop, journalDone), waitAdmission(stop, sinkDone)); err != nil {
+			return err
+		}
+		return spool.Close()
+	}, nil
 }
 
 func writeAdmissionDescriptor(path string, descriptor admissionDescriptor) error {

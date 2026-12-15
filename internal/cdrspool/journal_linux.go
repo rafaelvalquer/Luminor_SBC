@@ -137,7 +137,13 @@ func validateJournalDirectory(path string, uid, gid uint32) error {
 	return nil
 }
 
+type journalDecoder func([]byte, string) (Event, error)
+
 func importJournal(ctx context.Context, path, state, node string, uid, gid uint32, cursor *journalCursor, put func(Event) error) error {
+	return importDecodedJournal(ctx, path, state, node, uid, gid, cursor, put, parseJournalLine)
+}
+
+func importDecodedJournal(ctx context.Context, path, state, node string, uid, gid uint32, cursor *journalCursor, put func(Event) error, decode journalDecoder) error {
 	if err := validateJournalDirectory(path, uid, gid); err != nil {
 		return err
 	}
@@ -148,7 +154,7 @@ func importJournal(ctx context.Context, path, state, node string, uid, gid uint3
 	if active != nil {
 		defer active.Close()
 		if cursor.matches(successor) {
-			return readJournal(ctx, active, state, node, cursor, successor, put, nil)
+			return readJournal(ctx, active, state, node, cursor, successor, put, nil, decode)
 		}
 	}
 
@@ -160,7 +166,7 @@ func importJournal(ctx context.Context, path, state, node string, uid, gid uint3
 		if active == nil {
 			return nil
 		}
-		return readJournal(ctx, active, state, node, cursor, successor, put, nil)
+		return readJournal(ctx, active, state, node, cursor, successor, put, nil, decode)
 	}
 	if errors.Is(err, os.ErrNotExist) {
 		return ErrInvalid
@@ -182,10 +188,10 @@ func importJournal(ctx context.Context, path, state, node string, uid, gid uint3
 		*cursor = successor
 		return nil
 	}
-	return readJournal(ctx, sealed, state, node, cursor, predecessor, put, finish)
+	return readJournal(ctx, sealed, state, node, cursor, predecessor, put, finish, decode)
 }
 
-func readJournal(ctx context.Context, file *os.File, state, node string, cursor *journalCursor, segment journalCursor, put func(Event) error, finishSealed func() error) error {
+func readJournal(ctx context.Context, file *os.File, state, node string, cursor *journalCursor, segment journalCursor, put func(Event) error, finishSealed func() error, decode journalDecoder) error {
 	info, err := file.Stat()
 	if err != nil {
 		return err
@@ -197,7 +203,7 @@ func readJournal(ctx context.Context, file *os.File, state, node string, cursor 
 		return err
 	}
 
-	next, eof, readErr := readJournalPass(ctx, file, node, cursor.Offset, info.Size(), finishSealed != nil, put)
+	next, eof, readErr := readJournalPass(ctx, file, node, cursor.Offset, info.Size(), finishSealed != nil, put, decode)
 	if next != cursor.Offset {
 		// Each successful put is durable. A crash before this checkpoint
 		// can repeat the confirmed prefix, with the same event identities.
@@ -222,7 +228,7 @@ type journalRecordError struct {
 func (err *journalRecordError) Error() string { return err.problem }
 func (err *journalRecordError) Unwrap() error { return err.cause }
 
-func readJournalPass(ctx context.Context, file *os.File, node string, offset, size int64, sealed bool, put func(Event) error) (int64, bool, error) {
+func readJournalPass(ctx context.Context, file *os.File, node string, offset, size int64, sealed bool, put func(Event) error, decode journalDecoder) (int64, bool, error) {
 	reader := bufio.NewReaderSize(file, maxEVIDatagram+1)
 	// Bound each pass so a backlog does not delay service shutdown.
 	for i := 0; i < 128 && ctx.Err() == nil; i++ {
@@ -242,7 +248,7 @@ func readJournalPass(ctx context.Context, file *os.File, node string, offset, si
 		if err != nil {
 			return offset, false, err
 		}
-		event, err := parseJournalLine(line[:len(line)-1], node)
+		event, err := decode(line[:len(line)-1], node)
 		if err != nil {
 			return offset, false, &journalRecordError{offset, "malformed_record", err}
 		}
@@ -254,14 +260,14 @@ func readJournalPass(ctx context.Context, file *os.File, node string, offset, si
 	return offset, false, nil
 }
 
-func replayJournal(ctx context.Context, path, state, node string, uid, gid uint32, cursor journalCursor, spool *Spool, metrics *journalMetrics) {
+func replayJournal(ctx context.Context, path, state, node string, uid, gid uint32, cursor journalCursor, spool *Spool, metrics *journalMetrics, decode journalDecoder) {
 	ticker := time.NewTicker(time.Second)
 	defer ticker.Stop()
 	lastProblem := ""
 	lastOffset := int64(-1)
 	for ctx.Err() == nil {
 		before := cursor
-		err := importJournal(ctx, path, state, node, uid, gid, &cursor, spool.Put)
+		err := importDecodedJournal(ctx, path, state, node, uid, gid, &cursor, spool.Put, decode)
 		if metrics != nil && ctx.Err() == nil {
 			metrics.observe(path, uid, gid, cursor, cursor != before, err)
 		}

@@ -12,6 +12,7 @@ async function simulateAPI(page: Page, settings: {
   sipTrace?: (route: Route) => Promise<void>;
   callIntelligence?: (route: Route) => Promise<void>;
   callIncidents?: (route: Route) => Promise<void>;
+  callRouting?: (route: Route) => Promise<void>;
   callSearch?: (route: Route) => Promise<void>;
   health?: (route: Route) => Promise<void>;
 } = {}) {
@@ -34,6 +35,7 @@ async function simulateAPI(page: Page, settings: {
     if (path.startsWith("/api/v1/sip-traces") && settings.sipTrace) return settings.sipTrace(route);
     if (path === "/api/v1/call-intelligence/calls/detail" && settings.callIntelligence) return settings.callIntelligence(route);
     if (path === "/api/v1/call-intelligence/calls/incidents" && settings.callIncidents) return settings.callIncidents(route);
+    if (path === "/api/v1/call-intelligence/calls/routing" && settings.callRouting) return settings.callRouting(route);
     if (path === "/api/v1/call-intelligence/calls" && settings.callSearch) return settings.callSearch(route);
     if (path === "/api/v1/system/health/history" && settings.health) return settings.health(route);
     if (path === "/api/v1/system/status") return route.fulfill({ json: {
@@ -150,6 +152,12 @@ test("Call Intelligence consulta os marcos sem depender de uma captura SIP", asy
       ],
       sip_trace: null, next: "",
     } });
+  }, callRouting: async (route) => {
+    expect(Object.fromEntries(new URL(route.request().url()).searchParams)).toEqual(identity);
+    return route.fulfill({ json: { truncated: false, attempts: [{
+      attempt: 2, observed_us: started + 200000, ingress: "pbx", route: "legacy-1", group: "operators",
+      strategy: "least_cost", next_hop_host: "192.0.2.30", next_hop_port: 5060, retry_sip_code: 503,
+    }] } });
   }, callIncidents: async (route) => {
     expect(Object.fromEntries(new URL(route.request().url()).searchParams)).toEqual(identity);
     incidentRequests++;
@@ -172,6 +180,9 @@ test("Call Intelligence consulta os marcos sem depender de uma captura SIP", asy
   await expect(page.getByRole("table", { name: "Marcos da tentativa 1" })).toContainText("503");
   await expect(page.getByRole("table", { name: "Marcos da tentativa 2" })).toContainText("200");
   await expect(page.getByText("Captura SIP indisponível para esta chamada.")).toBeVisible();
+  await page.getByRole("button", { name: "Consultar Routing Trace" }).click();
+  await expect(page.getByRole("table", { name: "Decisões de roteamento por tentativa" }))
+    .toContainText("192.0.2.30:5060");
   expect(incidentRequests).toBe(0);
   await page.getByRole("button", { name: "Consultar possíveis relações" }).click();
   await expect(page.getByRole("region", { name: "Incidentes no período da chamada" }).getByRole("alert"))

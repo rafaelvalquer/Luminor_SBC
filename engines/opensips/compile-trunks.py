@@ -1425,7 +1425,7 @@ def render_v2_retry_queue(route, domain_proxy, caller_id, listener):
 
 
 def render_routes(routes, listener, digest, caller_id, b2b_profiles, domain_proxy, session_policies, direction_caps,
-                  number_normalization, capture_hmr):
+                  number_normalization, capture_hmr, *, routing_trace=False):
     lines = [f'if ($rd != "{listener}") {{',
              '    send_reply(404, "Unknown Trunk Destination");', "    exit;", "}",
              "t_check_trans();",
@@ -1561,6 +1561,17 @@ def render_routes(routes, listener, digest, caller_id, b2b_profiles, domain_prox
         for member in dynamic_media:
             lines.append(f'    if ($var({member_var}) == "{member.trunk}") {{ '
                          f'$var(media_profile) = "{member.media_profile}"; }}')
+        if routing_trace:
+            route_id = route.v2.id if route.v2 else f"legacy-{index + 1}"
+            group_id = route.group_id if route.group else "-"
+            strategy = route.group.strategy if route.group else "direct"
+            lines.extend([
+                f'    $b2b_logic.ctx(trace_ingress) = "{route.inbound}";',
+                f'    $b2b_logic.ctx(trace_route) = "{route_id}";',
+                f'    $b2b_logic.ctx(trace_group) = "{group_id}";',
+                f'    $b2b_logic.ctx(trace_strategy) = "{strategy}";',
+                '    $b2b_logic.ctx(trace_media_profile) = $var(media_profile);',
+            ])
         lines.append("}")
     if routes:
         lines.extend(["else {", '    send_reply(404, "Unknown Trunk Destination");', "    exit;", "}"])
@@ -2536,7 +2547,26 @@ modparam("tracer", "trace_id", "[luminor_ladder]uri=hep:luminor_ladder")
     return config + routes.replace("@SOCKET@", socket).replace("@NODE@", node).replace("@SEED@", generation)
 
 
-def compile_profile(profile, config, *, rc2_affinity=False, engine_session_limits=None):
+def enable_routing_attempts(config, node, journal):
+    retry = '            $b2b_logic.ctx(failover_anchor) = "1";\n'
+    before, callback, after = config.partition("\nroute[luminor_failover_reply] {\n")
+    if callback:
+        if after.count(retry) != 1:
+            raise ValueError("routing trace requires one native retry dispatch")
+        config = before + callback + after.replace(retry, '            $b2b_logic.ctx(trace_retry) = $rs;\n' + retry, 1)
+    startup = f'    subscribe_event("E_LUMINOR_CDR_JOURNAL", "flatstore:{journal}");\n'
+    attempt = '        route(luminor_cdr_event);\n    }\n\n    $var(cdr_direct) = 0;'
+    if config.count(startup) != 1 or config.count(attempt) != 1:
+        raise ValueError("routing trace requires the CDR journal and outgoing attempt hook")
+    config = config.replace(startup, startup +
+                            f'    subscribe_event("E_LUMINOR_ROUTING_ATTEMPT", "flatstore:{journal}.routing");\n', 1)
+    config = config.replace(attempt, attempt.replace('        route(luminor_cdr_event);',
+                            '        route(luminor_cdr_event);\n        route(luminor_routing_attempt);'), 1)
+    template = TEMPLATE.with_name("routing-attempt.cfg").read_text(encoding="utf-8")
+    return config + template.replace("@NODE@", node)
+
+
+def compile_profile(profile, config, *, rc2_affinity=False, engine_session_limits=None, routing_trace=False):
     if engine_session_limits is None:
         engine_session_limits = {}
     if engine_session_limits and not rc2_affinity:
@@ -2560,7 +2590,7 @@ def compile_profile(profile, config, *, rc2_affinity=False, engine_session_limit
     response_rules = [rule for rule in header_rules if rule.response]
     mappings = read_response_code_map(profile.get("response_code_map", {}))
     destinations = render_routes(routes, listener, digest, caller_id, b2b_profiles, domain_proxy, route_policies, direction_caps,
-                                 number_normalization, bool(header_rules or mappings))
+                                 number_normalization, bool(header_rules or mappings), routing_trace=routing_trace)
     retry_caller_id = any(route.v2 and route.uses_retry_caller_id for route in routes)
     if b2b_profiles or any(route.group and route.group.failover_retries for route in routes):
         destinations.insert(0, '$var(b2b_policy) = 0;')
@@ -3048,6 +3078,7 @@ def main():
                       help="preview header rules on an initial INVITE response")
     parser.add_argument("--cdr-socket", help="emit CDR milestones to this private Unix datagram socket")
     parser.add_argument("--cdr-journal", help="append replayable CDR records to this private local file")
+    parser.add_argument("--routing-trace", action="store_true", help="append bounded outgoing attempt facts to the adjacent routing journal")
     parser.add_argument("--cdr-node", help="stable node identifier for the local CDR receiver")
     parser.add_argument("--cdr-generation", help="128-bit hexadecimal seed for the per-start CDR generation")
     parser.add_argument("--sip-ladder-trunk", action="append", default=[],
@@ -3065,6 +3096,9 @@ def main():
     cdr = (args.cdr_socket, args.cdr_node, args.cdr_generation)
     if args.cdr_journal is not None and not all(cdr):
         parser.error("--cdr-journal requires the CDR socket, node and generation")
+    if args.routing_trace and (args.cdr_journal is None or len(args.cdr_journal) + len(".routing") >= 4096
+                               or len(args.cdr_journal.rsplit("/", 1)[-1]) + len(".routing") > 255):
+        parser.error("--routing-trace requires a CDR journal path supporting the .routing suffix")
     if args.sip_ladder_trunk and not all(cdr):
         parser.error("--sip-ladder-trunk requires the CDR socket, node and generation")
     if any(value is not None for value in cdr) and (not all(cdr) or args.out is None):
@@ -3100,8 +3134,8 @@ def main():
             and any(isinstance(entry, dict) and "transcoding_engine" in entry for entry in media.values())
         )
         rc2_affinity = args.rc2_affinity or rc2_draft
-        config = compile_profile(profile, TEMPLATE.read_text(encoding="utf-8"),
-                                 rc2_affinity=rc2_affinity, engine_session_limits=engine_session_limits)
+        config = compile_profile(profile, TEMPLATE.read_text(encoding="utf-8"), rc2_affinity=rc2_affinity,
+                                 engine_session_limits=engine_session_limits, routing_trace=args.routing_trace)
         if rc2_draft:
             config = RC2_DRAFT_REQUIREMENT + "\n" + config
             check_v2_artifact_size(profile, config)
@@ -3156,6 +3190,8 @@ def main():
                 if not set(args.sip_ladder_trunk) <= inbound:
                     raise ValueError("SIP Ladder requires a configured inbound trunk")
             config = enable_cdr_events(config, *cdr, journal=args.cdr_journal, ladder_trunks=args.sip_ladder_trunk)
+            if args.routing_trace:
+                config = enable_routing_attempts(config, args.cdr_node, args.cdr_journal)
             check_v2_artifact_size(profile, config)
         with args.out.open("x", encoding="utf-8", newline="\n") as output:
             output.write(config)

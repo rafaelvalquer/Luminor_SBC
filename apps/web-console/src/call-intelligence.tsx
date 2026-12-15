@@ -6,6 +6,13 @@ import { healthComponentLabel, healthEvidenceLabel } from "./health-intelligence
 type CallIdentity = { node: string; boot: string; logical_call: string };
 type Milestone = { phase: string; observed_us: number; sip_response: number | null };
 type Attempt = { leg: string; attempt: number; milestones: Milestone[] };
+type RoutingTrace = {
+  truncated: boolean;
+  attempts: {
+    attempt: number; observed_us: number; ingress: string; route: string; group?: string; strategy: string;
+    next_hop_host: string; next_hop_port?: number; media_profile?: string; requested_media_engine?: string; retry_sip_code?: number;
+  }[];
+};
 type IncidentReport = {
   status: string; partial: boolean;
   matches: {
@@ -48,6 +55,8 @@ const milliseconds = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 3 }
 const incidentPhases: Record<string, string> = {
   setup: "Estabelecimento", media: "Período atendido", termination: "Encerramento",
 };
+const routingStrategies: Record<string, string> = { direct: "Direta", priority: "Prioridade", least_cost: "Menor custo", weighted: "Ponderada" };
+const requestedEngines: Record<string, string> = { standard: "Standard", luminor_optimized: "Luminor Optimized" };
 
 function instant(us: number | null) {
   return us === null ? unavailable : clock.format(new Date(us / 1000));
@@ -92,10 +101,33 @@ function CallIncidents({ access, query, refresh }: { access: Access; query: stri
   </>}</Data>;
 }
 
+function CallRoutingTrace({ access, query, refresh }: { access: Access; query: string; refresh: number }) {
+  const resource = useResource<RoutingTrace>(access, `/call-intelligence/calls/routing?${query}`, refresh);
+  return <Data resource={resource}>{({ attempts, truncated }) => <>
+    {truncated && <p role="status">Exibindo apenas as primeiras tentativas registradas.</p>}
+    {!attempts.length ? <p>Sem decisões de roteamento registradas para esta chamada.</p> :
+      <div className="table-scroll"><table aria-label="Decisões de roteamento por tentativa">
+        <thead><tr><th>Tentativa</th><th>Observada em</th><th>Entrada</th><th>Rota e política</th><th>Próximo salto</th><th>Mídia solicitada</th><th>SIP anterior</th></tr></thead>
+        <tbody>{attempts.map((entry) => {
+          const host = entry.next_hop_host;
+          const target = entry.next_hop_port ? `${host.includes(":") ? `[${host}]` : host}:${entry.next_hop_port}` : host;
+          return <tr key={entry.attempt}>
+            <th scope="row">{entry.attempt}</th><td>{instant(entry.observed_us)}</td><td>{entry.ingress}</td>
+            <td>{[entry.route, entry.group, routingStrategies[entry.strategy]].filter(Boolean).join(" · ")}</td>
+            <td>{target}</td>
+            <td>{[entry.media_profile, entry.requested_media_engine && requestedEngines[entry.requested_media_engine]].filter(Boolean).join(" · ") || unavailable}</td>
+            <td>{entry.retry_sip_code ?? unavailable}</td>
+          </tr>;
+        })}</tbody>
+      </table></div>}
+  </>}</Data>;
+}
+
 function CallDetail({ access, query, refresh }: { access: Access; query: string; refresh: number }) {
   const [pages, setPages] = useState([""]);
   const [showLadder, setShowLadder] = useState(false);
   const [showIncidents, setShowIncidents] = useState(false);
+  const [showRouting, setShowRouting] = useState(false);
   const cursor = pages[pages.length - 1];
   const path = `/call-intelligence/calls/detail?${query}${cursor ? `&after=${encodeURIComponent(cursor)}` : ""}`;
   const resource = useResource<CallReport>(access, path, refresh);
@@ -133,6 +165,13 @@ function CallDetail({ access, query, refresh }: { access: Access; query: string;
         <button type="button" disabled={pages.length === 1} onClick={() => setPages(pages.slice(0, -1))}>Anterior</button>
         <button type="button" disabled={!next} onClick={() => setPages([...pages, next])}>Próxima</button>
       </div>}
+    </section>
+    <section className="panel" aria-label="Roteamento observado">
+      <h2>Roteamento observado</h2>
+      <button type="button" aria-expanded={showRouting} onClick={() => setShowRouting(!showRouting)}>
+        {showRouting ? "Ocultar Routing Trace" : "Consultar Routing Trace"}
+      </button>
+      {showRouting && <CallRoutingTrace access={access} query={query} refresh={refresh} />}
     </section>
     <section className="panel" aria-label="Incidentes no período da chamada">
       <h2>Incidentes no período da chamada</h2>

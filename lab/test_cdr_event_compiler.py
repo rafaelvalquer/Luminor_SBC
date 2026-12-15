@@ -84,6 +84,28 @@ class CDRCompilerTests(unittest.TestCase):
             self.assertRegex(artifact, rf'if \(b2b_has_valid_{transport}\(\)\) .+?\n'
                                        rf'\s+else .+?488.+?\n\s+b2b_handle_reply\("require-{transport}-answer"\);')
 
+    def test_routing_trace_has_a_separate_journal_and_retry_hook(self):
+        profile = json.loads(PROFILE.read_text(encoding="utf-8"))
+        profile["routes"][0] = {"inbound": "pbx", "route_group": "carriers", "number": "7000"}
+        profile["route_groups"] = {"carriers": {
+            "strategy": "least_cost", "currency": "BRL", "failover": {"retries": 1, "responses": [503]},
+            "members": [{"trunk": f"operator_{name}", "priority": i, "cost_micros_per_minute": i}
+                        for i, name in enumerate(("a", "b"), 1)],
+        }}
+        options = [*OPTIONS, "--cdr-journal", "/var/lib/luminor/cdr.log"]
+        result, default = self.compile(options, profile)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn("E_LUMINOR_ROUTING_ATTEMPT", default)
+        result, artifact = self.compile([*options, "--routing-trace"], profile)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('subscribe_event("E_LUMINOR_ROUTING_ATTEMPT", "flatstore:/var/lib/luminor/cdr.log.routing")', artifact)
+        setup, callback = artifact.split("route[luminor_failover_reply]", 1)
+        self.assertNotIn("ctx(trace_retry) = $rs;", setup)
+        self.assertIn("ctx(trace_retry) = $rs;", callback)
+        result, artifact = self.compile([*OPTIONS, "--routing-trace"], profile)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIsNone(artifact)
+
     def test_partial_and_invalid_settings_leave_no_artifact(self):
         for options in (OPTIONS[:2], [*OPTIONS[:-1], "../cdr.sock"], [*OPTIONS[:-1], "/run/../cdr.sock"],
                         [*OPTIONS[:-1], "/run/" + "s" * 103], [*OPTIONS[:-1], '/run/"socket'],
