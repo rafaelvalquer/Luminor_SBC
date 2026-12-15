@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Comparativo local dos journals CDR v1 e v2 na P7
+
+Quatro blocos alternados no Docker isolado concluíram 384 chamadas, com ponte PCMA e transcoding PCMA–G.729, e projetaram 1.920 marcos CDR e 384 tentativas. A verificação por captura e banco confirmou áudio nos dois sentidos, ausência de retransmissões SIP e zero sessões RTPengine residuais nos quatro blocos. O v2 gravou cerca de 87 bytes adicionais por marco. A diferença descritiva de CPU ficou dentro da variação entre blocos. QG7 segue parcial, com campanha sustentada em bancada e gerador independente pendentes. [Método e evidências](docs/development/call-health-intelligence.md#comparativo-local-dos-journals-cdr-v1-e-v2)
+
 ## Escrita CDR v2 opt-in na P7
 
 Os perfis Essential e Standard podem declarar `observability.cdr_journal_format: "v2"`. Perfis sem a chave e com v1 explícito preservaram os bytes compilados. O deploy e o boot verificam a capacidade do spool em execução para o inode ativo. Na Lightsail, o boot preservou a sinalização com o spool ausente e habilitou v2 quando o leitor atrasado abriu o socket. O Alpha respondeu HTTP 200.

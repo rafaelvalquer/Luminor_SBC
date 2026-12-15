@@ -1,5 +1,6 @@
 """Run the real CDR spool in the offline Routing Trace benchmark."""
 
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -108,9 +109,9 @@ SELECT current_setting('cluster_name'), current_setting('listen_addresses'),
             time.sleep(.15)
         raise RuntimeError(f"benchmark projection did not drain: {actual}, expected {expected}")
 
-    def verify_projection(self, cdr, trace, mode):
-        cdr_rows = [line.split("|") for line in cdr.read_text().splitlines()]
-        milestones = ["|".join((row[0], row[1], row[2], row[5], row[6], row[9])) for row in cdr_rows]
+    def verify_projection(self, cdr, trace, mode, *, cdr_format="v1"):
+        milestones = ["|".join((row[0], row[1], row[2], row[5], row[6], row[9]))
+                      for row in read_cdr_rows(cdr, cdr_format)]
         self.verify_rows(milestones, """
 SELECT node, boot, logical_call, phase, producer_sequence, coalesce(sip_response, 0)
 FROM luminor.cdr_milestone
@@ -132,12 +133,49 @@ SELECT node, boot, transaction_digest, facts->>'cause', facts->>'sip_code' FROM 
             raise RuntimeError(f"PostgreSQL {label} differ from the journals")
 
 
+def read_cdr_rows(path, cdr_format):
+    """Read intact CDR rows for the selected benchmark format."""
+    if cdr_format not in ("v1", "v2"):
+        raise ValueError("unsupported CDR journal format")
+    start, end = b"@LUMINOR-CDR/2@|", b"|@END!"
+    max_body_bytes = 4096
+    max_record_bytes = max_body_bytes + 1  # terminating LF
+    if cdr_format == "v2":
+        max_record_bytes += len(start) + 64 + 1 + len(end)
+    with path.open("rb") as stream:
+        for number, line in enumerate(iter(lambda: stream.readline(max_record_bytes + 1), b""), 1):
+            error = f"invalid CDR journal {cdr_format} record at line {number}"
+            if len(line) > max_record_bytes:
+                raise RuntimeError(f"{error}: record exceeds size limit")
+            if not line.endswith(b"\n"):
+                raise RuntimeError(f"{error}: missing final LF")
+            body = line[:-1]
+            if cdr_format == "v2":
+                if not body.startswith(start) or not body.endswith(end):
+                    raise RuntimeError(f"{error}: invalid frame markers")
+                checksum, separator, body = body[len(start):-len(end)].partition(b"|")
+                if not separator or b"@" in body or checksum != hashlib.sha256(body).hexdigest().encode("ascii"):
+                    raise RuntimeError(f"{error}: invalid frame body or checksum")
+            elif body.startswith(b"@"):
+                raise RuntimeError(f"{error}: unexpected frame marker")
+            try:
+                fields = body.decode("utf-8").split("|")
+            except UnicodeDecodeError as exc:
+                raise RuntimeError(f"{error}: invalid UTF-8") from exc
+            if (len(body) > max_body_bytes or len(fields) != 12 or
+                    any(not re.fullmatch(r"[0-9]+", fields[i]) for i in (4, 6, 7, 8, 9, 11))):
+                raise RuntimeError(f"{error}: invalid legacy row")
+            yield fields
+
+
 def at_eof(state, journal):
     path = state / ".evi-journal-cursor"
     try:
         position = json.loads(path.read_text())
     except FileNotFoundError:
         return False
+    if any(position.get(field) for field in ("FrameGaps", "FrameGapBytes", "FrameGapChain")):
+        raise RuntimeError("unexpected CDR frame recovery in the benchmark journal")
     info = journal.stat()
     return ((position["Device"], position["Inode"], position["Offset"]) == (info.st_dev, info.st_ino, info.st_size)
             and not any(state.glob("*.cdr")))

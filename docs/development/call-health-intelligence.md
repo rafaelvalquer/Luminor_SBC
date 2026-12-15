@@ -1060,3 +1060,20 @@ A primeira chamada teve 200 pacotes PCMA por ponta, sem duplicatas ou amostras a
 | Routing Trace arquivado, 187 bytes | `b2c7ca8762ea89e4b38d4c0b090d0acb8079214ee75d589d68d93db1c70de5ae` |
 
 As evidências e o lançador estão em `.worktrees/p7-journal-maintenance/` no checkout de trabalho. A prova cobre QG3 e a integração funcional da operação coordenada em QEMU. A atualização do Alpha persistente na Lightsail e a campanha QG7 permanecem pendentes.
+
+## Comparativo local dos journals CDR v1 e v2
+
+O perfil Standard alternou v1, v2, v2 e v1. Cada bloco ofereceu 4 chamadas/s de ponte PCMA e 4 chamadas/s de transcoding PCMA–G.729 por 12 segundos por classe. Os quatro blocos usaram os mesmos binários e módulos e emissão individual de EVI. O verificador comparou os hashes do perfil e da configuração de cada bloco e conferiu igualdade após normalizar os caminhos exclusivos do bloco e a emissão CDR correspondente ao formato. O SBC e o gerador usaram conjuntos distintos de CPUs no mesmo host Docker. O PostgreSQL 17.12 usou outra CPU, volume persistente entre os blocos, socket Unix e rede desativada. O banco operou com `fsync`, `synchronous_commit`, `full_page_writes` e checksums ativos.
+
+| Bloco | CPU do SBC (CPU-s) | Journal CDR (bytes) | WAL (bytes) | INVITE → 200 p95 PCMA (ms) | p95 PCMA–G.729 (ms) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| A1 · v1 | 2,733 | 110.952 | 824.928 | 3,832 | 3,109 |
+| B1 · v2 | 2,995 | 152.587 | 826.488 | 3,316 | 3,412 |
+| B2 · v2 | 2,971 | 152.712 | 811.080 | 3,112 | 3,481 |
+| A2 · v1 | 3,120 | 110.952 | 925.664 | 4,818 | 4,069 |
+
+Cada bloco encerrou 96 chamadas, com 480 marcos CDR, 96 tentativas, zero sessões RTPengine restantes, zero retransmissões SIP e prova de áudio por classe nos dois sentidos. O spool drenou os journals e a projeção PostgreSQL foi conferida contra os registros. O verificador exige LF, valida delimitadores e SHA-256 dos frames v2 e recusa lacunas registradas no cursor. A medição termina depois de drenar a projeção e antes da auditoria adicional dos arquivos feita pelo verificador. A validação do spool real está incluída no tempo medido. A CPU abrange engines, spool e sondagens do verificador até a drenagem. O WAL é o delta do cluster. Todos os blocos tiveram CDRs já projetados em pelo menos uma amostra com sessões RTPengine ativas. A sondagem é cumulativa e sua cadência não permite comparar vazão simultânea de CDR entre formatos.
+
+O envelope acrescenta 87 bytes por marco. A mediana do journal cresceu de 110.952 para 152.649,5 bytes por bloco, cerca de 37,6%. Variações no conteúdo dos registros também afetam o tamanho medido. A mediana de CPU subiu de 2,927 para 2,983 CPU-s, enquanto os dois blocos v1 diferiram em 0,387 CPU-s. A janela curta e as duas repetições permitem registrar o custo observado, com incerteza suficiente para manter em aberto a conclusão sobre regressão de CPU e latência. A série cobre a comparação funcional local. QG7 segue parcial até a campanha sustentada com gerador independente, perfis completos e armazenamento de referência.
+
+As quatro capturas, relatórios, configurações, pins e o roteiro `run-abba.ps1` estão em `.worktrees/routing-qg7/cdr-format-abba-20261215-080501/`. O SHA-256 de `summary-abba.json` é `c9671fd01fda17f50196c5ec227e9da30bcd30238ba2af185fa8ced207912cbd`. Para recalcular o resumo, execute `python3 -B lab/inspect-cdr-format-benchmark.py DIRETORIO_DE_EVIDENCIAS` no ambiente Linux com tshark.
