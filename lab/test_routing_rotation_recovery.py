@@ -59,6 +59,21 @@ class RoutingRotationRecoveryTests(unittest.TestCase):
             self.assertFalse(journal.with_suffix(".sealed").exists())
             self.assertEqual(journal.with_suffix(".pending").read_bytes(), b"partial record")
 
+    def test_confirmed_cdr_frame_without_lf_can_be_sealed(self):
+        with tempfile.TemporaryDirectory() as temp:
+            journal = Path(temp, "events")
+            original = b"frame bytes|@END!"
+            journal.write_bytes(original)
+            journal.chmod(0o640)
+            with self.assertRaisesRegex(RuntimeError, "partial journal"):
+                recovery.resume(journal, "writer-1", rename, lambda _: None)
+            self.assertFalse(journal.with_suffix(".sealed").exists())
+            with self.assertRaisesRegex(RuntimeError, "partial CDR"):
+                journal.with_suffix(".pending").write_bytes(original[:-1])
+                recovery.resume(journal, "writer-1", rename, lambda _: None, confirmed_cdr_frame=True)
+            journal.with_suffix(".pending").write_bytes(original)
+            recovery.resume(journal, "writer-1", rename, lambda _: None, confirmed_cdr_frame=True)
+            self.assertEqual(journal.with_suffix(".sealed").read_bytes(), original)
     def test_refuses_an_inode_outside_manifest(self):
         manifest = {"predecessor": [7, 8], "successor": [7, 9]}
         with self.assertRaisesRegex(RuntimeError, "disagree"):

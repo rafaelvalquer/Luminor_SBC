@@ -542,6 +542,27 @@ O próximo checkpoint deve implementar o leitor de frames antes de habilitar o g
 
 
 
+#### Leitor versionado de CDR
+
+O formato v2 usa `@LUMINOR-CDR/2@|`, o SHA-256 hexadecimal minúsculo do corpo, `|`, o corpo validado pelo parser CDR e o terminador `|@END!`. O gravador de laboratório confirmou o novo terminador byte a byte. Seu último byte difere do primeiro byte do marcador e evita completar um trailer truncado com o início do próximo registro. A janela máxima de ressincronização é 16.736 bytes por evento. O leitor CDR aceita frames consecutivos na mesma linha. Os journals legados mantêm leitura estrita por linha e Routing Trace mantém seu formato atual.
+
+O cursor guarda total de intervalos descartados, bytes e uma cadeia SHA-256 vinculada ao dispositivo, inode, posição e digest da lacuna. Esses campos avançam com o prefixo que o spool confirmou como durável e passam ao sucessor. Os bytes do fragmento ficam no segmento original. Frame completo no EOF é confirmado pelo checksum e pelo terminador. O cursor permite reconhecer um LF tardio e autoriza a selagem sem LF somente no CDR, no mesmo inode e no EOF. Uma cauda selada incompleta, sem frame íntegro posterior, bloqueia o avanço e preserva os bytes.
+
+No Debian 13 QEMU offline, OpenSIPS 3.6.10, RTPengine em userspace, systemd e PostgreSQL 17 atenderam três chamadas. A primeira gravou o formato legado. A segunda gravou v2 com o spool parado e dois prefixos truncados adjacentes antes do primeiro frame. A retomada recuperou os cinco marcos e registrou um intervalo contíguo de 38 bytes. A terceira chamada voltou à escrita legada. O PostgreSQL passou de 1/5/1 para 2/10/2 e 3/15/3 sessões, marcos e tentativas. Cada chamada teve 200 pacotes PCMA por ponta, tons em 20 de 20 janelas e zero sessões NG depois do BYE. A duplicata do último frame, anexada sem LF, foi confirmada sem duplicar os marcos. Após a fila drenar, o segmento foi arquivado byte a byte e a cadeia de auditoria passou ao sucessor.
+
+Na Lightsail, `~/luminor-lab/packages/p7-cdr-frame.HtoDhQTQ` confirmou recusa da selagem sem autorização pelo checkpoint de teste, retomada, arquivo íntegro e regressão da recuperação legada. A suíte foi executada na fila exclusiva em namespaces descartáveis. Firewall, rotas, interfaces, listeners e namespaces conferiram e o Alpha respondeu HTTP 200.
+
+| Artefato | SHA-256 |
+| --- | --- |
+| Pacote de configuração | `2aa93cc43c75170eb101177ee85db4221fd9b1e88b8eb1099eb872c044c097ce` |
+| Spool com leitor v2 | `0c28115f11221502eae8ea2eb21048bf149ee1c9c7b5417c0e4087ab8317ef7d` |
+| Console serial QEMU | `75e3d6968640a399917f9586a3515e054207342bd81bc7b3b5c472113a043740` |
+| Segmento misto arquivado no QEMU | `a34bc4c794297e4a0e3342e1dc176beec9b585675336b59d06d65f8ce3fa7c94` |
+| Frame nativo com terminador final | `cab62b122c57fe9121f9187528b56d54832d074ff685ce0e5b101be9278cb3fc` |
+| Resumo Lightsail | `1879f66ee688877f9050d4cd9f90c7145280b0ae5b67f240f0bcdc1f854b27d8` |
+
+Passaram o Go Race Detector, `go vet`, 79 regressões Python e a revisão independente. Os testes Go cobrem cortes em todos os bytes, falha no transporte do LF, limite exato da janela, prefixo não confirmado e falha depois de persistir apenas parte do lote. Os roteiros e resumos locais ficam em `.worktrees/p7-journal-maintenance/`. A falha durante a primeira tentativa QEMU ocorreu porque a duplicata ainda ocupava a fila na hora da rotação. A repetição aguardou a drenagem real do spool. O compilador continua emitindo o formato legado. Ativação opt-in, ENOSPC nativo do gravador v2 e QG7 permanecem pendentes.
+
 ## Adaptive Media Engine
 
 | Fase | Incremento |

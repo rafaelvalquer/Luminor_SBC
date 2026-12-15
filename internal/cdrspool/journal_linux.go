@@ -26,6 +26,8 @@ type journalCursor struct {
 	Device uint64
 	Inode  uint64
 	Offset int64
+	journalFrameAudit
+	FrameSeparatorPending bool `json:"FrameSeparatorPending,omitempty"`
 }
 
 func loadJournalCursor(state string) (journalCursor, error) {
@@ -37,7 +39,7 @@ func loadJournalCursor(state string) (journalCursor, error) {
 	if err != nil {
 		return cursor, err
 	}
-	if err := json.Unmarshal(raw, &cursor); err != nil || cursor.Inode == 0 || cursor.Offset < 0 {
+	if err := json.Unmarshal(raw, &cursor); err != nil || cursor.Inode == 0 || cursor.Offset < 0 || !cursor.journalFrameAudit.valid() {
 		return journalCursor{}, ErrInvalid
 	}
 	return cursor, nil
@@ -145,7 +147,7 @@ type journalPublisher func([]Event) (int, error)
 const journalPendingSuffix = ".pending"
 const journalPublishBatch = 8
 
-func importDecodedJournal(ctx context.Context, path, state, node string, uid, gid uint32, cursor *journalCursor, put journalPublisher, decode journalDecoder, allowRecovery bool) error {
+func importDecodedJournal(ctx context.Context, path, state, node string, uid, gid uint32, cursor *journalCursor, put journalPublisher, decode journalDecoder, commercial bool) error {
 	if err := validateJournalDirectory(path, uid, gid); err != nil {
 		return err
 	}
@@ -165,7 +167,7 @@ func importDecodedJournal(ctx context.Context, path, state, node string, uid, gi
 	}
 	if active != nil {
 		if cursor.matches(successor) {
-			return readJournal(ctx, active, state, node, cursor, successor, put, nil, decode, nil)
+			return readJournal(ctx, active, state, node, cursor, successor, put, nil, decode, nil, commercial)
 		}
 	}
 
@@ -176,7 +178,7 @@ func importDecodedJournal(ctx context.Context, path, state, node string, uid, gi
 		if active == nil {
 			return nil
 		}
-		return readJournal(ctx, active, state, node, cursor, successor, put, nil, decode, nil)
+		return readJournal(ctx, active, state, node, cursor, successor, put, nil, decode, nil, commercial)
 	}
 	if errors.Is(err, os.ErrNotExist) {
 		return ErrInvalid
@@ -197,6 +199,7 @@ func importDecodedJournal(ctx context.Context, path, state, node string, uid, gi
 		if active == nil {
 			return nil // Keep the predecessor checkpoint until a successor exists.
 		}
+		successor.journalFrameAudit = cursor.journalFrameAudit
 		if err := saveJournalCursor(state, successor); err != nil {
 			return err
 		}
@@ -204,16 +207,16 @@ func importDecodedJournal(ctx context.Context, path, state, node string, uid, gi
 		return nil
 	}
 	var recovery *journalRecovery
-	if allowRecovery {
+	if commercial {
 		recovery, err = readJournalRecovery(path, predecessor)
 		if err != nil {
 			return err
 		}
 	}
-	return readJournal(ctx, sealed, state, node, cursor, predecessor, put, finish, decode, recovery)
+	return readJournal(ctx, sealed, state, node, cursor, predecessor, put, finish, decode, recovery, commercial)
 }
 
-func readJournal(ctx context.Context, file *os.File, state, node string, cursor *journalCursor, segment journalCursor, put journalPublisher, finishSealed func() error, decode journalDecoder, recovery *journalRecovery) error {
+func readJournal(ctx context.Context, file *os.File, state, node string, cursor *journalCursor, segment journalCursor, put journalPublisher, finishSealed func() error, decode journalDecoder, recovery *journalRecovery, commercial bool) error {
 	info, err := file.Stat()
 	if err != nil {
 		return err
@@ -233,20 +236,26 @@ func readJournal(ctx context.Context, file *os.File, state, node string, cursor 
 		return err
 	}
 
-	next, eof, readErr := readJournalPass(ctx, file, node, start, info.Size(), finishSealed != nil, put, decode)
-	if next != start {
+	segment.Offset = start
+	segment.journalFrameAudit = cursor.journalFrameAudit
+	segment.FrameSeparatorPending = commercial && !recovering && cursor.FrameSeparatorPending
+	next, eof, readErr := readJournalPass(ctx, file, node, segment, info.Size(), finishSealed != nil, put, decode, commercial)
+	if next.Offset != start {
 		// The published prefix is durable. A crash before this checkpoint
 		// can repeat the confirmed prefix, with the same event identities.
-		segment.Offset = next
-		if err := saveJournalCursor(state, segment); err != nil {
+		if err := saveJournalCursor(state, next); err != nil {
 			return errors.Join(readErr, err)
 		}
 		if recovering {
 			slog.Info("CDR journal recovery applied", "fragment_offset", cursor.Offset, "resume_offset", start)
 		}
-		*cursor = segment
+		if next.FrameGaps > cursor.FrameGaps {
+			slog.Info("CDR frame recovery committed", "fragment_ranges", next.FrameGaps-cursor.FrameGaps,
+				"fragment_bytes", next.FrameGapBytes-cursor.FrameGapBytes, "offset", next.Offset)
+		}
+		*cursor = next
 	}
-	if readErr == nil && eof && finishSealed != nil && ctx.Err() == nil && (!recovering || next > start) {
+	if readErr == nil && eof && finishSealed != nil && ctx.Err() == nil && (!recovering || next.Offset > start) {
 		return finishSealed()
 	}
 	return readErr
@@ -261,12 +270,26 @@ type journalRecordError struct {
 func (err *journalRecordError) Error() string { return err.problem }
 func (err *journalRecordError) Unwrap() error { return err.cause }
 
-func readJournalPass(ctx context.Context, file *os.File, node string, offset, size int64, sealed bool, put journalPublisher, decode journalDecoder) (int64, bool, error) {
-	reader := bufio.NewReaderSize(file, maxEVIDatagram+1)
+func readJournalPass(ctx context.Context, file *os.File, node string, position journalCursor, size int64, sealed bool, put journalPublisher, decode journalDecoder, commercial bool) (journalCursor, bool, error) {
+	reader := bufio.NewReaderSize(io.LimitReader(file, size-position.Offset), maxEVIDatagram+1)
 	var events [journalPublishBatch]Event
-	var ends [journalPublishBatch]int64
+	var ends [journalPublishBatch]journalCursor
 	buffered := 0
-	confirmed := offset
+	confirmed := position
+	if commercial && position.FrameSeparatorPending {
+		if first, _ := reader.Peek(1); len(first) > 0 {
+			position.FrameSeparatorPending = false
+			if first[0] == '\n' {
+				if _, err := reader.Discard(1); err != nil {
+					return confirmed, false, err
+				}
+				// This separator follows an event confirmed by a prior
+				// checkpoint, so its removal does not depend on a new event.
+				position.Offset++
+				confirmed = position
+			}
+		}
+	}
 	flush := func() error {
 		if buffered == 0 {
 			return nil
@@ -286,32 +309,29 @@ func readJournalPass(ctx context.Context, file *os.File, node string, offset, si
 	var eof bool
 	// Bound each pass so a backlog does not delay service shutdown.
 	for i := 0; i < 128 && ctx.Err() == nil; i++ {
-		line, err := reader.ReadSlice('\n')
-		if errors.Is(err, io.EOF) {
-			if sealed && len(line) != 0 {
-				readErr = &journalRecordError{offset, "incomplete_sealed_record", ErrInvalid}
-			} else if sealed && size != offset {
-				readErr = ErrInvalid
-			} else {
-				eof = len(line) == 0
+		var event Event
+		var err error
+		first, _ := reader.Peek(1)
+		if commercial && len(first) > 0 && first[0] == cdrFrameStart[0] {
+			if reader.Size() < cdrFrameWindow {
+				reader = bufio.NewReaderSize(reader, cdrFrameWindow)
 			}
-			break
+			event, err = readFramedCDR(reader, node, &position, size-position.Offset, sealed)
+		} else {
+			event, err = readLegacyJournalRecord(reader, node, &position, decode, sealed)
 		}
-		if errors.Is(err, bufio.ErrBufferFull) {
-			readErr = &journalRecordError{offset, "oversized_record", err}
+		if errors.Is(err, io.EOF) {
+			eof = position.Offset == size
+			if sealed && !eof {
+				readErr = ErrInvalid
+			}
 			break
 		}
 		if err != nil {
 			readErr = err
 			break
 		}
-		event, err := decode(line[:len(line)-1], node)
-		if err != nil {
-			readErr = &journalRecordError{offset, "malformed_record", err}
-			break
-		}
-		offset += int64(len(line))
-		events[buffered], ends[buffered] = event, offset
+		events[buffered], ends[buffered] = event, position
 		buffered++
 		if buffered == len(events) {
 			if err := flush(); err != nil {
@@ -326,6 +346,24 @@ func readJournalPass(ctx context.Context, file *os.File, node string, offset, si
 	return confirmed, eof, readErr
 }
 
+func readLegacyJournalRecord(reader *bufio.Reader, node string, position *journalCursor, decode journalDecoder, sealed bool) (Event, error) {
+	line, err := reader.ReadSlice('\n')
+	if errors.Is(err, io.EOF) && sealed && len(line) != 0 {
+		return Event{}, &journalRecordError{position.Offset, "incomplete_sealed_record", ErrInvalid}
+	}
+	if errors.Is(err, bufio.ErrBufferFull) || len(line) > maxEVIDatagram+1 {
+		return Event{}, &journalRecordError{position.Offset, "oversized_record", bufio.ErrBufferFull}
+	}
+	if err != nil {
+		return Event{}, err
+	}
+	event, err := decode(line[:len(line)-1], node)
+	if err != nil {
+		return Event{}, &journalRecordError{position.Offset, "malformed_record", err}
+	}
+	position.Offset += int64(len(line))
+	return event, nil
+}
 func replayJournal(ctx context.Context, path, state, node string, uid, gid uint32, cursor journalCursor, spool *Spool, metrics *journalMetrics, decode journalDecoder, stream string) {
 	ticker := time.NewTicker(time.Second)
 	defer ticker.Stop()

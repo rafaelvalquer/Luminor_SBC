@@ -157,6 +157,7 @@ def durable_rotate(journal, cursor, owner, *, recovery=False):
     sealed = rotation.sidecar(journal, ".sealed")
     pending = rotation.sidecar(journal, ".pending")
     manifest = rotation.sidecar(journal, ".rotation.json")
+    predecessor = journal
     if not manifest.exists():
         if not cursor_passed(journal, cursor) or (
                 not recovery and cursor["Offset"] != journal.lstat().st_size):
@@ -181,7 +182,12 @@ def durable_rotate(journal, cursor, owner, *, recovery=False):
     def stopped_reopen(_predecessor):
         require_stopped()
 
-    return rotation.resume(journal, OFFLINE_WRITER, stopped_rename, stopped_reopen)
+    confirmed_cdr_frame = (
+        journal.parent.name == "cdr" and cursor.get("FrameSeparatorPending") is True
+        and cursor_passed(predecessor, cursor) and cursor["Offset"] == predecessor.lstat().st_size
+    )
+    return rotation.resume(journal, OFFLINE_WRITER, stopped_rename, stopped_reopen,
+                           confirmed_cdr_frame=confirmed_cdr_frame)
 
 
 RECOVERY_NAME = "cdr.recovery.json"

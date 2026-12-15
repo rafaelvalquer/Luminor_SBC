@@ -1,5 +1,11 @@
 # Estado do projeto
 
+## Replay versionado de CDR na P7
+
+O spool aceita CDR legado e frames v2 com SHA-256. A ressincronização limitada recuperou os cinco marcos de uma chamada com spool parado e registrou uma lacuna de 38 bytes. Três chamadas tiveram 200 pacotes PCMA por ponta e zero sessões RTPengine residuais. O PostgreSQL chegou a três sessões, quinze marcos e três tentativas. A retomada do gravador legado e a rotação de um frame íntegro sem LF preservaram a trilha até o sucessor. Na Lightsail, a regressão isolada conferiu selagem, cópia por SHA-256 e Alpha HTTP 200.
+
+A emissão v2 foi exercitada em uma configuração descartável do OpenSIPS. O próximo checkpoint habilita a escrita opt-in pelo compilador e trata a ordem de atualização e rollback. QG7 e a implantação persistente permanecem em aberto. [Contrato e evidências](DEVELOPMENT_PLAN.md#leitor-versionado-de-cdr)
+
 ## Recuperação de uma gravação parcial no journal CDR
 
 O pacote e o spool da P7 recuperam um único fragmento em journal legado quando há evidência externa da posição de retomada e do SHA-256 do segmento. Em Debian 13 offline, três chamadas PCMA passaram. A segunda foi atendida com o spool parado, depois de um fragmento de 64 bytes. A retomada levou o PostgreSQL de uma sessão, cinco marcos e uma tentativa a duas sessões, dez marcos e duas tentativas. A terceira chamada confirmou o sucessor, com 3/15/3. A Lightsail confirmou recusa da posição errada, cópia original com recibo e Alpha HTTP 200.

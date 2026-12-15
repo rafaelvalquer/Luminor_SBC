@@ -80,6 +80,10 @@ Atualize juntos o pacote de configuração e o binário do spool. Use este fluxo
 
 Em caso de múltiplas lacunas, fragmento só no fim do segmento ou posição desconhecida, preserve o journal para análise. A recuperação de eventos truncados depende de uma segunda cópia íntegra.
 
+### Leitura de CDR v2
+
+Atualize o spool antes de habilitar qualquer gravador v2. O leitor aceita CDR legado e v2, preserva a trilha de lacunas no cursor e registra a recuperação após confirmar a entrega ao spool. Mantenha esse leitor ao voltar o gravador para legado enquanto houver um segmento v2 ou misto que possa precisar de replay. A emissão v2 pelo compilador segue pendente. [Formato e provas](../../DEVELOPMENT_PLAN.md#leitor-versionado-de-cdr)
+
 ## Evidência da primeira entrega
 
 Em OpenSIPS 3.6.10, a comparação independente no loopback registrou 14 mensagens SIP e 13 eventos HEP no failover `503 → 200`, 22 e 20 nas duas chamadas com BYE `481` e 19 e 17 no re-INVITE retransmitido e rejeitado com `488`. As diferenças se limitaram ao `100 Trying` automático das transações ingressantes. RTP, RTCP e a limpeza NG passaram nos cenários aplicáveis. Com o coletor ausente, o failover e o BYE terminaram e o CDR preservou sete marcos.

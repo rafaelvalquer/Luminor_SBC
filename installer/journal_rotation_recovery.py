@@ -29,12 +29,16 @@ def sync_directory(path):
         os.close(descriptor)
 
 
-def sync_predecessor(path):
+def sync_predecessor(path, *, confirmed_cdr_frame=False):
     with path.open("rb") as stream:
         if os.fstat(stream.fileno()).st_size:
             stream.seek(-1, os.SEEK_END)
             if stream.read(1) != b"\n":
-                raise RuntimeError("cannot seal a partial journal record")
+                if not confirmed_cdr_frame or stream.tell() < len(b"|@END!"):
+                    raise RuntimeError("cannot seal a partial journal record")
+                stream.seek(-len(b"|@END!"), os.SEEK_END)
+                if stream.read() != b"|@END!":
+                    raise RuntimeError("cannot seal a partial CDR frame")
         os.fsync(stream.fileno())
 
 
@@ -96,12 +100,12 @@ def rotation_lock(journal):
         yield
 
 
-def resume(journal, writer_identity, rename, reopen, cut="none"):
+def resume(journal, writer_identity, rename, reopen, cut="none", *, confirmed_cdr_frame=False):
     with rotation_lock(journal):
-        return rotation_locked(journal, writer_identity, rename, reopen, cut)
+        return rotation_locked(journal, writer_identity, rename, reopen, cut, confirmed_cdr_frame)
 
 
-def rotation_locked(journal, writer_identity, rename, reopen, cut):
+def rotation_locked(journal, writer_identity, rename, reopen, cut, confirmed_cdr_frame):
     active = journal.lstat()
     owner = active.st_uid, active.st_gid
     manifest_path = sidecar(journal, ".rotation.json")
@@ -163,7 +167,7 @@ def rotation_locked(journal, writer_identity, rename, reopen, cut):
     if phase == "exchanged":
         reopen(tuple(manifest["predecessor"]))
         cut_at("mi", cut)
-        sync_predecessor(pending)
+        sync_predecessor(pending, confirmed_cdr_frame=confirmed_cdr_frame)
         rename(pending, sealed, 1)
         sync_directory(journal.parent)
         cut_at("sealed", cut)
