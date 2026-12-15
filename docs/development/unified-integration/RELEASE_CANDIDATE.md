@@ -26,3 +26,17 @@ A instalação do bundle anterior `b8dec36` retornou `CLEAN_INSTALL_RESULT=0` co
 No bundle atual, `CLEAN_CDRV2_RESULT=0` confirmou instalação, validação dos frames, replay PostgreSQL, fallback sem volume e rollback para Alpha. A saída serial local `guest-cdr-v2-ordered.serial.log` tem SHA-256 `984a5739d105776baa836de330ede1c4076a1d5b741ea6fb32fa649d7888a02c`. O PCAP e os relatórios estão em `clean-cdr-v2-ordered/evidence`. Os avanços posteriores da branch incluem verificadores de laboratório e documentação. O diff confirmou as mesmas fontes dos binários, frontends e instalador.
 
 A disponibilidade comercial depende da homologação integral e das decisões de release do responsável. O PR segue em draft enquanto houver bloqueios da [matriz](TEST_MATRIX.md).
+
+## Bundle com ferramentas de diagnóstico
+
+A revisão `5e16fe07690c89b6a863873abc6941bae17602b0` recompilou o tar administrativo e inclui os pacotes `htop` `3.4.1-5` e `sngrep` `1.8.2-1` baixados pelo APT do Debian Trixie amd64. Os componentes de telefonia conservam os pacotes do candidato anterior. O bundle fica em `.worktrees/unified-integration-evidence/installer-diagnostics/final/luminor-sbc-diagnostics.tar.gz`.
+
+| Arquivo | SHA-256 |
+| --- | --- |
+| `luminor-sbc-diagnostics.tar.gz` | `561e23c6066bd58908afe891a6d2acea5cba1cd7ebdab155f921870f6fd5a761` |
+| `SHA256SUMS` raiz | `5a64cc04648904c6ba906b9559becb2c9ad3dc83b00dfcfc16967823af3ab94a` |
+| `alpha.tar.gz` | `9cd1c0eaa0fef10c39af2075ef8889f4654f2baf04c7518101e61400a517377e` |
+| `htop_3.4.1-5_amd64.deb` | `42725cc15e215e9286bf169fe734fbf47826dae209f319f6d0370cb950112fbf` |
+| `sngrep_1.8.2-1_amd64.deb` | `b0f0a8bd61440542054fe2e7b19a4f5fd058fdbe815768656861e5e5db724271` |
+
+O `upgrade --check` recompilado aprovou 16 arquivos do bundle atual e 14 do bundle legado. O inventário incompleto e a adulteração do `.deb` de `sngrep` foram recusados. [Guia de instalação](INSTALLATION_GUIDE.md) · [Quality First 626](https://github.com/rafaelvalquer/Luminor_SBC/actions/runs/49593138482)

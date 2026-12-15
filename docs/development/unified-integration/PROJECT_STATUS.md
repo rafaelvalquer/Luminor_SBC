@@ -31,3 +31,5 @@ A publicação usa o [PR #1 em rascunho](https://github.com/rafaelvalquer/Lumino
 ## Continuação da homologação
 
 Em 15/12/2026, o inventário confirmou campanhas da frente principal ativas no host Docker. A bancada de referência e o gerador externo da integração aguardam reserva. O roteiro identifica a configuração exigida, a ordem dos blocos, os controles de isolamento, a coleta e a drenagem ao final do soak. O PR permanece em rascunho. [Procedimento de bancada](PERFORMANCE_REPORT.md#execução-na-bancada-reservada)
+
+A revisão `5e16fe07690c89b6a863873abc6941bae17602b0` incluiu `htop` e `sngrep` no instalador Debian e no bundle offline. A CLI aceita os inventários legado e atual. O teste de instalação verifica a disponibilidade no terminal, a retenção no APT e os limites de privilégio. Os fluxos ISO e Cloud aguardam os pipelines de distribuição próprios. [Matriz](TEST_MATRIX.md) · [Bundle e hashes](RELEASE_CANDIDATE.md#bundle-com-ferramentas-de-diagnóstico)
