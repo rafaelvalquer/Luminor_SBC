@@ -1,0 +1,68 @@
+{
+  "schema": 1,
+  "escopo": "qualificacao_local_pcma_udp_sem_sbc",
+  "linux": "Docker/WSL2",
+  "janela_s": 60,
+  "cpus_gerador_captura": [
+    20,
+    22
+  ],
+  "caps_configurados": 192,
+  "rodadas": [
+    {
+      "container": "luminor-perf-ryzen-gen-960-22h",
+      "captura": "sincrono",
+      "chamadas": 960,
+      "caps_observados": 191.91768392378205,
+      "p99_sip_ms": 17.746,
+      "descartes_kernel": 719450,
+      "pcap_bytes": 1575225612,
+      "gravador": {
+        "bytes": 1575225612,
+        "sincronizacoes": 24,
+        "maior_sincronizacao_ms": 3922.488737
+      },
+      "sha256_relatorio": "2584f2a839800c9be6f8bfbce27504a1edeb999b846d270569b1a52fa69ba6e3",
+      "sha256_log_captura": "1154ece49505b30c843bd770ac80794b2c3fe8c5bdcc755a1b059d57fb52626d",
+      "status": "FAIL_CAPTURE"
+    },
+    {
+      "container": "luminor-perf-ryzen-gen-960-async",
+      "captura": "assincrono_ate_quatro_lotes",
+      "chamadas": 960,
+      "caps_observados": 192.0017170038843,
+      "p99_sip_ms": 24.007,
+      "descartes_kernel": 0,
+      "pcap_bytes": 1657962132,
+      "gravador": {
+        "bytes": 1657962132,
+        "sincronizacoes": 25,
+        "maior_sincronizacao_ms": 187.328459
+      },
+      "sha256_relatorio": "38f84b6905683a15574f2529e24458e1cd87e98c18239f1f9d280fc21ebb5365",
+      "sha256_log_captura": "9af560774174792ea2ca9e173b7f493b8bdfb05211891d882882f102b6cfdc1e",
+      "status": "PASS_GERADOR_EXPLORATORIO",
+      "sha256_pcap": "6454ac9551a097947b986f7390d616f42cd2b88d399ae1445d55ff311a6d34e4",
+      "cpu_percentual": {
+        "cpu20": 80.3426849934099,
+        "cpu22": 80.11049723756906
+      },
+      "sipp_maior_fd": [
+        967,
+        967
+      ],
+      "udp": {
+        "InDatagrams": 5634979,
+        "NoPorts": 0,
+        "InErrors": 0,
+        "OutDatagrams": 5634985,
+        "RcvbufErrors": 0,
+        "SndbufErrors": 0,
+        "InCsumErrors": 0,
+        "IgnoredMulti": 0,
+        "MemErrors": 0
+      },
+      "quadros_por_perna": 3600000
+    }
+  ]
+}

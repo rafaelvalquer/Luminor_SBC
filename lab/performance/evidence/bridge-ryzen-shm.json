@@ -1,0 +1,1686 @@
+{
+  "schema": 1,
+  "rodadas": [
+    {
+      "container": "luminor-perf-ryzen-bridge-640-21h",
+      "profile": "bridge_userspace_pcma_ryzen_local",
+      "status": "FAIL_SBC",
+      "motivo": "pool SHM OpenSIPS esgotou ao criar contexto RTP relay",
+      "chamadas_ofertadas": 640,
+      "chamadas_estabelecidas": 614,
+      "caps_configurados": 128,
+      "janela_alvo_s": 60,
+      "opensips_shm_mib": 32,
+      "erros_contexto_relay": 61,
+      "sipp_maior_fd_amostrado": [
+        621,
+        633
+      ],
+      "sessoes_ng_finais": 0,
+      "descartes_captura": 0,
+      "pcap_bytes": 2124338768,
+      "docker_oom_killed": false,
+      "sha256_evidencias": {
+        "sip.log": "86e65ceb30c23487fc7eefebc9156cfd7ac5287c94c18e3d937a177bfcabbc14",
+        "uac.log": "972e1e7da141c0008018904c14bb4af530df923a0d23f88ba0ea01c1749fd489",
+        "capture.log": "3062f2ff787c603aedce2e1368aca482f0d0571ebf34cd06adb82a5e56142204",
+        "bridge.json": "ef2f74cfe3d204340e5f0823e7fe9ab9b577e5a3c86ea04b4d2794d5fb94fc12",
+        "ng-after.json": "6ca855a97cb88f5944aca10d214a1d73d64d42c1b783701f7481f1d5ce18f593",
+        "samples.jsonl": "2cb1195372f89fcdbe7fb047a9511db39a3743c820aa37d5521316efc15ed1aa"
+      },
+      "sha256_pcap": "0651ace5b51dfcba50a38c1dbe98a5f3d3209d52bf5dcdc62cb78fdfd8147426"
+    },
+    {
+      "container": "luminor-perf-ryzen-bridge-580-shm32",
+      "profile": "bridge_userspace_pcma_ryzen_local",
+      "status": "PASS_EXPLORATORIO",
+      "chamadas_ofertadas": 580,
+      "chamadas_estabelecidas": 580,
+      "caps_configurados": 116,
+      "caps_observados": 115.93378759087987,
+      "janela_s": 60,
+      "opensips_shm_mib": 32,
+      "p99_sip_ms": 86.173,
+      "p95_sip_ms": 51.773,
+      "jitter_max_ms": 18.60401947959712,
+      "quadros_por_perna": 2175000,
+      "cpu_cgroup_nucleos": 2.23424390516594,
+      "sipp_maior_fd_amostrado": [
+        587,
+        587
+      ],
+      "sessoes_ng_finais": 0,
+      "descartes_captura": 0,
+      "pcap_bytes": 2006672826,
+      "sha256_pcap": "12a270fe98c0f199497861c55443fe1587403c6fd06e87a2c94773687ff9e414",
+      "sha256_relatorio": "ebb66bb2962f33b911ea75846e8ed7d0540352669cff22af7bfb0af988e5e0b0",
+      "sha256_inputs": "1da06592b93089944ae25b901ce297482bf94c3ce49520422e89637820737599"
+    },
+    {
+      "container": "luminor-perf-ryzen-bridge-640-shm64",
+      "profile": "bridge_userspace_pcma_ryzen_local",
+      "status": "PASS_EXPLORATORIO",
+      "chamadas_ofertadas": 640,
+      "chamadas_estabelecidas": 640,
+      "caps_configurados": 128,
+      "caps_observados": 127.88954826169284,
+      "janela_s": 60,
+      "opensips_shm_mib": 64,
+      "p99_sip_ms": 51.686,
+      "p95_sip_ms": 17.495,
+      "jitter_max_ms": 18.62929475029926,
+      "quadros_por_perna": 2400000,
+      "cpu_cgroup_nucleos": 2.993762196552479,
+      "sipp_maior_fd_amostrado": [
+        647,
+        647
+      ],
+      "sessoes_ng_finais": 0,
+      "descartes_captura": 0,
+      "pcap_bytes": 2214257543,
+      "sha256_pcap": "4d0ab7d8b3c07428072c5b23e7c44d48322c88860f4905f5f77a3b780676fdd4",
+      "sha256_relatorio": "8423f33b8f691f143bd4f4ccbde286a89527bd5cd0a1cf29b5213b6c492ed72b",
+      "sha256_inputs": "1da06592b93089944ae25b901ce297482bf94c3ce49520422e89637820737599"
+    },
+    {
+      "container": "luminor-perf-ryzen-bridge-610-shm32-refine",
+      "profile": "bridge_userspace_pcma_ryzen_local",
+      "status": "FAIL_CAPTURE",
+      "motivo": "tcpdump excedeu limite da captura e a telemetria teve hiato acima da regra de 3 s",
+      "chamadas_ofertadas": 610,
+      "chamadas_estabelecidas": 610,
+      "caps_configurados": 122,
+      "janela_alvo_s": 300,
+      "opensips_shm_mib": 32,
+      "captura_descartes_kernel": 1589016,
+      "p99_sip_ms": 59.067,
+      "maior_hiato_s": 4.750270837,
+      "sessoes_ng_finais": 0,
+      "pcap_bytes": 8662139815,
+      "sha256_pcap": "81ece800b7d768f184c17d2592694fd5d967b6069b5f7777291257d30a8bcb97",
+      "sha256_relatorio": "6892f5ac6bb47004767f93dd279b43371790170809a421654c52042656fabfc8",
+      "sha256_amostras": "d7033eb75076d79ddd38eed85bfaea1651af49f12f70ec16212e9afb88aa0d6f"
+    },
+    {
+      "container": "luminor-perf-ryzen-bridge-800-shm64",
+      "status": "FAIL_CAPTURE",
+      "profile": "bridge_userspace_pcma_ryzen_local",
+      "chamadas_ofertadas": 800,
+      "chamadas_estabelecidas": 800,
+      "caps_configurados": 160,
+      "caps_observados": 159.91440276373717,
+      "janela_alvo_s": 60,
+      "opensips_shm_mib": 64,
+      "p99_sip_ms": 83.441,
+      "sessoes_ng_finais": 0,
+      "captura_descartes_kernel": 1148549,
+      "gravador": {
+        "bytes": 2635741411,
+        "sincronizacoes": 40,
+        "maior_sincronizacao_ms": 9740.8363
+      },
+      "telemetria_workers": {
+        "threads_observadas": 144,
+        "threads_cobertas": 144,
+        "threads": [
+          {
+            "engine": "rtpengine",
+            "nome": "poller",
+            "pid": 52,
+            "tid": 80,
+            "nucleos_equivalentes": 0.04967732842287075,
+            "cpus_amostradas": [
+              16,
+              18
+            ]
+          },
+          {
+            "engine": "rtpengine",
+            "nome": "poller",
+            "pid": 52,
+            "tid": 84,
+            "nucleos_equivalentes": 0.04950661595406363,
+            "cpus_amostradas": [
+              16,
+              18
+            ]
+          },
+          {
+            "engine": "rtpengine",
+            "nome": "poller",
+            "pid": 52,
+            "tid": 93,
+            "nucleos_equivalentes": 0.049335903485256516,
+            "cpus_amostradas": [
+              16,
+              18
+            ]
+          },
+          {
+            "engine": "rtpengine",
+            "nome": "poller",
+            "pid": 52,
+            "tid": 94,
+            "nucleos_equivalentes": 0.049335903485256516,
+            "cpus_amostradas": [
+              16,
+              18
+            ]
+          },
+          {
+            "engine": "rtpengine",
+            "nome": "poller",
+            "pid": 52,
+            "tid": 69,
+            "nucleos_equivalentes": 0.04899447854764229,
+            "cpus_amostradas": [
+              16,
+              18
+            ]
+          },
+          {
+            "engine": "rtpengine",
+            "nome": "poller",
+            "pid": 52,
+            "tid": 77,
+            "nucleos_equivalentes": 0.04899447854764229,
+            "cpus_amostradas": [
+              16,
+              18
+            ]
+          },
+          {
+            "engine": "rtpengine",
+            "nome": "poller",
+            "pid": 52,
+            "tid": 78,
+            "nucleos_equivalentes": 0.04899447854764229,
+            "cpus_amostradas": [
+              16,
+              18
+            ]
+          },
+          {
+            "engine": "rtpengine",
+            "nome": "poller",
+            "pid": 52,
+            "tid": 87,
+            "nucleos_equivalentes": 0.04899447854764229,
+            "cpus_amostradas": [
+              16,
+              18
+            ]
+          },
+          {
+            "engine": "rtpengine",
+            "nome": "poller",
+            "pid": 52,
+            "tid": 70,
+            "nucleos_equivalentes": 0.048823766078835165,
+            "cpus_amostradas": [
+              16,
+              18
+            ]
+          },
+          {
+            "engine": "rtpengine",
+            "nome": "poller",
+            "pid": 52,
+            "tid": 85,
+            "nucleos_equivalentes": 0.048823766078835165,
+            "cpus_amostradas": [
+              16,
+              18
+            ]
+          },
+          {
+            "engine": "rtpengine",
+            "nome": "poller",
+            "pid": 52,
+            "tid": 86,
+            "nucleos_equivalentes": 0.048823766078835165,
+            "cpus_amostradas": [
+              16,
+              18
+            ]
+          },
+          {
+            "engine": "rtpengine",
+            "nome": "poller",
+            "pid": 52,
+            "tid": 74,
+            "nucleos_equivalentes": 0.04865305361002805,
+            "cpus_amostradas": [
+              16,
+              18
+            ]
+          },
+          {
+            "engine": "rtpengine",
+            "nome": "poller",
+            "pid": 52,
+            "tid": 67,
+            "nucleos_equivalentes": 0.048482341141220936,
+            "cpus_amostradas": [
+              16,
+              18
+            ]
+          },
+          {
+            "engine": "rtpengine",
+            "nome": "poller",
+            "pid": 52,
+            "tid": 72,
+            "nucleos_equivalentes": 0.048482341141220936,
+            "cpus_amostradas": [
+              16,
+              18
+            ]
+          },
+          {
+            "engine": "rtpengine",
+            "nome": "poller",
+            "pid": 52,
+            "tid": 73,
+            "nucleos_equivalentes": 0.048482341141220936,
+            "cpus_amostradas": [
+              16,
+              18
+            ]
+          },
+          {
+            "engine": "rtpengine",
+            "nome": "poller",
+            "pid": 52,
+            "tid": 88,
+            "nucleos_equivalentes": 0.048482341141220936,
+            "cpus_amostradas": [
+              16,
+              18
+            ]
+          },
+          {
+            "engine": "rtpengine",
+            "nome": "poller",
+            "pid": 52,
+            "tid": 91,
+            "nucleos_equivalentes": 0.048482341141220936,
+            "cpus_amostradas": [
+              16,
+              18
+            ]
+          },
+          {
+            "engine": "rtpengine",
+            "nome": "poller",
+            "pid": 52,
+            "tid": 95,
+            "nucleos_equivalentes": 0.048482341141220936,
+            "cpus_amostradas": [
+              16,
+              18
+            ]
+          },
+          {
+            "engine": "rtpengine",
+            "nome": "poller",
+            "pid": 52,
+            "tid": 92,
+            "nucleos_equivalentes": 0.04831162867241382,
+            "cpus_amostradas": [
+              16,
+              18
+            ]
+          },
+          {
+            "engine": "rtpengine",
+            "nome": "poller",
+            "pid": 52,
+            "tid": 79,
+            "nucleos_equivalentes": 0.0481409162036067,
+            "cpus_amostradas": [
+              16,
+              18
+            ]
+          },
+          {
+            "engine": "rtpengine",
+            "nome": "poller",
+            "pid": 52,
+            "tid": 83,
+            "nucleos_equivalentes": 0.0481409162036067,
+            "cpus_amostradas": [
+              16,
+              18
+            ]
+          },
+          {
+            "engine": "rtpengine",
+            "nome": "poller",
+            "pid": 52,
+            "tid": 66,
+            "nucleos_equivalentes": 0.047628778797185356,
+            "cpus_amostradas": [
+              16,
+              18
+            ]
+          },
+          {
+            "engine": "rtpengine",
+            "nome": "poller",
+            "pid": 52,
+            "tid": 81,
+            "nucleos_equivalentes": 0.047628778797185356,
+            "cpus_amostradas": [
+              16,
+              18
+            ]
+          },
+          {
+            "engine": "rtpengine",
+            "nome": "poller",
+            "pid": 52,
+            "tid": 71,
+            "nucleos_equivalentes": 0.047458066328378234,
+            "cpus_amostradas": [
+              16,
+              18
+            ]
+          },
+          {
+            "engine": "rtpengine",
+            "nome": "poller",
+            "pid": 52,
+            "tid": 65,
+            "nucleos_equivalentes": 0.04728735385957113,
+            "cpus_amostradas": [
+              16,
+              18
+            ]
+          },
+          {
+            "engine": "rtpengine",
+            "nome": "poller",
+            "pid": 52,
+            "tid": 68,
+            "nucleos_equivalentes": 0.047116641390764005,
+            "cpus_amostradas": [
+              16,
+              18
+            ]
+          },
+          {
+            "engine": "rtpengine",
+            "nome": "poller",
+            "pid": 52,
+            "tid": 89,
+            "nucleos_equivalentes": 0.047116641390764005,
+            "cpus_amostradas": [
+              16,
+              18
+            ]
+          },
+          {
+            "engine": "rtpengine",
+            "nome": "poller",
+            "pid": 52,
+            "tid": 82,
+            "nucleos_equivalentes": 0.04694592892195689,
+            "cpus_amostradas": [
+              16,
+              18
+            ]
+          },
+          {
+            "engine": "rtpengine",
+            "nome": "poller",
+            "pid": 52,
+            "tid": 90,
+            "nucleos_equivalentes": 0.04694592892195689,
+            "cpus_amostradas": [
+              16,
+              18
+            ]
+          },
+          {
+            "engine": "rtpengine",
+            "nome": "poller",
+            "pid": 52,
+            "tid": 75,
+            "nucleos_equivalentes": 0.04677521645314978,
+            "cpus_amostradas": [
+              16,
+              18
+            ]
+          },
+          {
+            "engine": "rtpengine",
+            "nome": "poller",
+            "pid": 52,
+            "tid": 64,
+            "nucleos_equivalentes": 0.04660450398434266,
+            "cpus_amostradas": [
+              16,
+              18
+            ]
+          },
+          {
+            "engine": "rtpengine",
+            "nome": "poller",
+            "pid": 52,
+            "tid": 76,
+            "nucleos_equivalentes": 0.04609236657792132,
+            "cpus_amostradas": [
+              16,
+              18
+            ]
+          },
+          {
+            "engine": "opensips",
+            "nome": "opensips",
+            "pid": 202,
+            "tid": 202,
+            "nucleos_equivalentes": 0.0015364122192640438,
+            "cpus_amostradas": [
+              16,
+              18
+            ]
+          },
+          {
+            "engine": "rtpengine",
+            "nome": "kill calls",
+            "pid": 52,
+            "tid": 61,
+            "nucleos_equivalentes": 0.0013656997504569279,
+            "cpus_amostradas": [
+              16,
+              18
+            ]
+          },
+          {
+            "engine": "opensips",
+            "nome": "opensips",
+            "pid": 204,
+            "tid": 204,
+            "nucleos_equivalentes": 0.00034142493761423197,
+            "cpus_amostradas": [
+              16,
+              18
+            ]
+          },
+          {
+            "engine": "opensips",
+            "nome": "opensips",
+            "pid": 205,
+            "tid": 205,
+            "nucleos_equivalentes": 0.00034142493761423197,
+            "cpus_amostradas": [
+              16,
+              18
+            ]
+          },
+          {
+            "engine": "opensips",
+            "nome": "opensips",
+            "pid": 209,
+            "tid": 209,
+            "nucleos_equivalentes": 0.00017071246880711599,
+            "cpus_amostradas": [
+              16,
+              18
+            ]
+          },
+          {
+            "engine": "rtpengine",
+            "nome": "rtpengine",
+            "pid": 52,
+            "tid": 52,
+            "nucleos_equivalentes": 0.0,
+            "cpus_amostradas": [
+              18
+            ]
+          },
+          {
+            "engine": "rtpengine",
+            "nome": "signals",
+            "pid": 52,
+            "tid": 56,
+            "nucleos_equivalentes": 0.0,
+            "cpus_amostradas": [
+              16,
+              18
+            ]
+          },
+          {
+            "engine": "rtpengine",
+            "nome": "release socks",
+            "pid": 52,
+            "tid": 58,
+            "nucleos_equivalentes": 0.0,
+            "cpus_amostradas": [
+              16,
+              18
+            ]
+          },
+          {
+            "engine": "rtpengine",
+            "nome": "call stats",
+            "pid": 52,
+            "tid": 59,
+            "nucleos_equivalentes": 0.0,
+            "cpus_amostradas": [
+              16,
+              18
+            ]
+          },
+          {
+            "engine": "rtpengine",
+            "nome": "ICE slow",
+            "pid": 52,
+            "tid": 60,
+            "nucleos_equivalentes": 0.0,
+            "cpus_amostradas": [
+              16,
+              18
+            ]
+          },
+          {
+            "engine": "rtpengine",
+            "nome": "DTLS refresh",
+            "pid": 52,
+            "tid": 62,
+            "nucleos_equivalentes": 0.0,
+            "cpus_amostradas": [
+              18
+            ]
+          },
+          {
+            "engine": "rtpengine",
+            "nome": "ICE",
+            "pid": 52,
+            "tid": 63,
+            "nucleos_equivalentes": 0.0,
+            "cpus_amostradas": [
+              16
+            ]
+          },
+          {
+            "engine": "rtpengine",
+            "nome": "media player",
+            "pid": 52,
+            "tid": 96,
+            "nucleos_equivalentes": 0.0,
+            "cpus_amostradas": [
+              16
+            ]
+          },
+          {
+            "engine": "rtpengine",
+            "nome": "media player",
+            "pid": 52,
+            "tid": 97,
+            "nucleos_equivalentes": 0.0,
+            "cpus_amostradas": [
+              16
+            ]
+          },
+          {
+            "engine": "rtpengine",
+            "nome": "media player",
+            "pid": 52,
+            "tid": 98,
+            "nucleos_equivalentes": 0.0,
+            "cpus_amostradas": [
+              16
+            ]
+          },
+          {
+            "engine": "rtpengine",
+            "nome": "media player",
+            "pid": 52,
+            "tid": 99,
+            "nucleos_equivalentes": 0.0,
+            "cpus_amostradas": [
+              16,
+              18
+            ]
+          },
+          {
+            "engine": "rtpengine",
+            "nome": "media player",
+            "pid": 52,
+            "tid": 100,
+            "nucleos_equivalentes": 0.0,
+            "cpus_amostradas": [
+              16,
+              18
+            ]
+          },
+          {
+            "engine": "rtpengine",
+            "nome": "media player",
+            "pid": 52,
+            "tid": 101,
+            "nucleos_equivalentes": 0.0,
+            "cpus_amostradas": [
+              16
+            ]
+          },
+          {
+            "engine": "rtpengine",
+            "nome": "media player",
+            "pid": 52,
+            "tid": 102,
+            "nucleos_equivalentes": 0.0,
+            "cpus_amostradas": [
+              16
+            ]
+          },
+          {
+            "engine": "rtpengine",
+            "nome": "media player",
+            "pid": 52,
+            "tid": 103,
+            "nucleos_equivalentes": 0.0,
+            "cpus_amostradas": [
+              16,
+              18
+            ]
+          },
+          {
+            "engine": "rtpengine",
+            "nome": "media player",
+            "pid": 52,
+            "tid": 104,
+            "nucleos_equivalentes": 0.0,
+            "cpus_amostradas": [
+              16
+            ]
+          },
+          {
+            "engine": "rtpengine",
+            "nome": "media player",
+            "pid": 52,
+            "tid": 105,
+            "nucleos_equivalentes": 0.0,
+            "cpus_amostradas": [
+              16,
+              18
+            ]
+          },
+          {
+            "engine": "rtpengine",
+            "nome": "media player",
+            "pid": 52,
+            "tid": 106,
+            "nucleos_equivalentes": 0.0,
+            "cpus_amostradas": [
+              16
+            ]
+          },
+          {
+            "engine": "rtpengine",
+            "nome": "media player",
+            "pid": 52,
+            "tid": 107,
+            "nucleos_equivalentes": 0.0,
+            "cpus_amostradas": [
+              16
+            ]
+          },
+          {
+            "engine": "rtpengine",
+            "nome": "media player",
+            "pid": 52,
+            "tid": 108,
+            "nucleos_equivalentes": 0.0,
+            "cpus_amostradas": [
+              16
+            ]
+          },
+          {
+            "engine": "rtpengine",
+            "nome": "media player",
+            "pid": 52,
+            "tid": 109,
+            "nucleos_equivalentes": 0.0,
+            "cpus_amostradas": [
+              16,
+              18
+            ]
+          },
+          {
+            "engine": "rtpengine",
+            "nome": "media player",
+            "pid": 52,
+            "tid": 110,
+            "nucleos_equivalentes": 0.0,
+            "cpus_amostradas": [
+              16,
+              18
+            ]
+          },
+          {
+            "engine": "rtpengine",
+            "nome": "media player",
+            "pid": 52,
+            "tid": 111,
+            "nucleos_equivalentes": 0.0,
+            "cpus_amostradas": [
+              16
+            ]
+          },
+          {
+            "engine": "rtpengine",
+            "nome": "media player",
+            "pid": 52,
+            "tid": 112,
+            "nucleos_equivalentes": 0.0,
+            "cpus_amostradas": [
+              16,
+              18
+            ]
+          },
+          {
+            "engine": "rtpengine",
+            "nome": "media player",
+            "pid": 52,
+            "tid": 113,
+            "nucleos_equivalentes": 0.0,
+            "cpus_amostradas": [
+              16,
+              18
+            ]
+          },
+          {
+            "engine": "rtpengine",
+            "nome": "media player",
+            "pid": 52,
+            "tid": 114,
+            "nucleos_equivalentes": 0.0,
+            "cpus_amostradas": [
+              16,
+              18
+            ]
+          },
+          {
+            "engine": "rtpengine",
+            "nome": "media player",
+            "pid": 52,
+            "tid": 115,
+            "nucleos_equivalentes": 0.0,
+            "cpus_amostradas": [
+              16
+            ]
+          },
+          {
+            "engine": "rtpengine",
+            "nome": "media player",
+            "pid": 52,
+            "tid": 116,
+            "nucleos_equivalentes": 0.0,
+            "cpus_amostradas": [
+              16
+            ]
+          },
+          {
+            "engine": "rtpengine",
+            "nome": "media player",
+            "pid": 52,
+            "tid": 117,
+            "nucleos_equivalentes": 0.0,
+            "cpus_amostradas": [
+              16,
+              18
+            ]
+          },
+          {
+            "engine": "rtpengine",
+            "nome": "media player",
+            "pid": 52,
+            "tid": 118,
+            "nucleos_equivalentes": 0.0,
+            "cpus_amostradas": [
+              16,
+              18
+            ]
+          },
+          {
+            "engine": "rtpengine",
+            "nome": "media player",
+            "pid": 52,
+            "tid": 119,
+            "nucleos_equivalentes": 0.0,
+            "cpus_amostradas": [
+              16
+            ]
+          },
+          {
+            "engine": "rtpengine",
+            "nome": "media player",
+            "pid": 52,
+            "tid": 120,
+            "nucleos_equivalentes": 0.0,
+            "cpus_amostradas": [
+              16,
+              18
+            ]
+          },
+          {
+            "engine": "rtpengine",
+            "nome": "media player",
+            "pid": 52,
+            "tid": 121,
+            "nucleos_equivalentes": 0.0,
+            "cpus_amostradas": [
+              16,
+              18
+            ]
+          },
+          {
+            "engine": "rtpengine",
+            "nome": "media player",
+            "pid": 52,
+            "tid": 122,
+            "nucleos_equivalentes": 0.0,
+            "cpus_amostradas": [
+              16
+            ]
+          },
+          {
+            "engine": "rtpengine",
+            "nome": "media player",
+            "pid": 52,
+            "tid": 123,
+            "nucleos_equivalentes": 0.0,
+            "cpus_amostradas": [
+              16
+            ]
+          },
+          {
+            "engine": "rtpengine",
+            "nome": "media player",
+            "pid": 52,
+            "tid": 124,
+            "nucleos_equivalentes": 0.0,
+            "cpus_amostradas": [
+              16,
+              18
+            ]
+          },
+          {
+            "engine": "rtpengine",
+            "nome": "media player",
+            "pid": 52,
+            "tid": 125,
+            "nucleos_equivalentes": 0.0,
+            "cpus_amostradas": [
+              16,
+              18
+            ]
+          },
+          {
+            "engine": "rtpengine",
+            "nome": "media player",
+            "pid": 52,
+            "tid": 126,
+            "nucleos_equivalentes": 0.0,
+            "cpus_amostradas": [
+              16,
+              18
+            ]
+          },
+          {
+            "engine": "rtpengine",
+            "nome": "media player",
+            "pid": 52,
+            "tid": 127,
+            "nucleos_equivalentes": 0.0,
+            "cpus_amostradas": [
+              16,
+              18
+            ]
+          },
+          {
+            "engine": "rtpengine",
+            "nome": "media player",
+            "pid": 52,
+            "tid": 128,
+            "nucleos_equivalentes": 0.0,
+            "cpus_amostradas": [
+              16
+            ]
+          },
+          {
+            "engine": "rtpengine",
+            "nome": "media player",
+            "pid": 52,
+            "tid": 129,
+            "nucleos_equivalentes": 0.0,
+            "cpus_amostradas": [
+              16,
+              18
+            ]
+          },
+          {
+            "engine": "rtpengine",
+            "nome": "media player",
+            "pid": 52,
+            "tid": 130,
+            "nucleos_equivalentes": 0.0,
+            "cpus_amostradas": [
+              16,
+              18
+            ]
+          },
+          {
+            "engine": "rtpengine",
+            "nome": "media player",
+            "pid": 52,
+            "tid": 131,
+            "nucleos_equivalentes": 0.0,
+            "cpus_amostradas": [
+              16,
+              18
+            ]
+          },
+          {
+            "engine": "rtpengine",
+            "nome": "media player",
+            "pid": 52,
+            "tid": 132,
+            "nucleos_equivalentes": 0.0,
+            "cpus_amostradas": [
+              16,
+              18
+            ]
+          },
+          {
+            "engine": "rtpengine",
+            "nome": "media player",
+            "pid": 52,
+            "tid": 133,
+            "nucleos_equivalentes": 0.0,
+            "cpus_amostradas": [
+              16,
+              18
+            ]
+          },
+          {
+            "engine": "rtpengine",
+            "nome": "media player",
+            "pid": 52,
+            "tid": 134,
+            "nucleos_equivalentes": 0.0,
+            "cpus_amostradas": [
+              16,
+              18
+            ]
+          },
+          {
+            "engine": "rtpengine",
+            "nome": "media player",
+            "pid": 52,
+            "tid": 135,
+            "nucleos_equivalentes": 0.0,
+            "cpus_amostradas": [
+              16,
+              18
+            ]
+          },
+          {
+            "engine": "rtpengine",
+            "nome": "media player",
+            "pid": 52,
+            "tid": 136,
+            "nucleos_equivalentes": 0.0,
+            "cpus_amostradas": [
+              16,
+              18
+            ]
+          },
+          {
+            "engine": "rtpengine",
+            "nome": "media player",
+            "pid": 52,
+            "tid": 137,
+            "nucleos_equivalentes": 0.0,
+            "cpus_amostradas": [
+              16,
+              18
+            ]
+          },
+          {
+            "engine": "rtpengine",
+            "nome": "media player",
+            "pid": 52,
+            "tid": 138,
+            "nucleos_equivalentes": 0.0,
+            "cpus_amostradas": [
+              16,
+              18
+            ]
+          },
+          {
+            "engine": "rtpengine",
+            "nome": "media player",
+            "pid": 52,
+            "tid": 139,
+            "nucleos_equivalentes": 0.0,
+            "cpus_amostradas": [
+              16,
+              18
+            ]
+          },
+          {
+            "engine": "rtpengine",
+            "nome": "media player",
+            "pid": 52,
+            "tid": 140,
+            "nucleos_equivalentes": 0.0,
+            "cpus_amostradas": [
+              16,
+              18
+            ]
+          },
+          {
+            "engine": "rtpengine",
+            "nome": "media player",
+            "pid": 52,
+            "tid": 141,
+            "nucleos_equivalentes": 0.0,
+            "cpus_amostradas": [
+              16,
+              18
+            ]
+          },
+          {
+            "engine": "rtpengine",
+            "nome": "media player",
+            "pid": 52,
+            "tid": 142,
+            "nucleos_equivalentes": 0.0,
+            "cpus_amostradas": [
+              16,
+              18
+            ]
+          },
+          {
+            "engine": "rtpengine",
+            "nome": "media player",
+            "pid": 52,
+            "tid": 143,
+            "nucleos_equivalentes": 0.0,
+            "cpus_amostradas": [
+              16,
+              18
+            ]
+          },
+          {
+            "engine": "rtpengine",
+            "nome": "media player",
+            "pid": 52,
+            "tid": 144,
+            "nucleos_equivalentes": 0.0,
+            "cpus_amostradas": [
+              16,
+              18
+            ]
+          },
+          {
+            "engine": "rtpengine",
+            "nome": "media player",
+            "pid": 52,
+            "tid": 145,
+            "nucleos_equivalentes": 0.0,
+            "cpus_amostradas": [
+              16,
+              18
+            ]
+          },
+          {
+            "engine": "rtpengine",
+            "nome": "media player",
+            "pid": 52,
+            "tid": 146,
+            "nucleos_equivalentes": 0.0,
+            "cpus_amostradas": [
+              16,
+              18
+            ]
+          },
+          {
+            "engine": "rtpengine",
+            "nome": "media player",
+            "pid": 52,
+            "tid": 147,
+            "nucleos_equivalentes": 0.0,
+            "cpus_amostradas": [
+              16,
+              18
+            ]
+          },
+          {
+            "engine": "rtpengine",
+            "nome": "media player",
+            "pid": 52,
+            "tid": 148,
+            "nucleos_equivalentes": 0.0,
+            "cpus_amostradas": [
+              16,
+              18
+            ]
+          },
+          {
+            "engine": "rtpengine",
+            "nome": "media player",
+            "pid": 52,
+            "tid": 149,
+            "nucleos_equivalentes": 0.0,
+            "cpus_amostradas": [
+              18
+            ]
+          },
+          {
+            "engine": "rtpengine",
+            "nome": "media player",
+            "pid": 52,
+            "tid": 150,
+            "nucleos_equivalentes": 0.0,
+            "cpus_amostradas": [
+              16,
+              18
+            ]
+          },
+          {
+            "engine": "rtpengine",
+            "nome": "media player",
+            "pid": 52,
+            "tid": 151,
+            "nucleos_equivalentes": 0.0,
+            "cpus_amostradas": [
+              16,
+              18
+            ]
+          },
+          {
+            "engine": "rtpengine",
+            "nome": "media player",
+            "pid": 52,
+            "tid": 152,
+            "nucleos_equivalentes": 0.0,
+            "cpus_amostradas": [
+              18
+            ]
+          },
+          {
+            "engine": "rtpengine",
+            "nome": "media player",
+            "pid": 52,
+            "tid": 153,
+            "nucleos_equivalentes": 0.0,
+            "cpus_amostradas": [
+              16
+            ]
+          },
+          {
+            "engine": "rtpengine",
+            "nome": "media player",
+            "pid": 52,
+            "tid": 154,
+            "nucleos_equivalentes": 0.0,
+            "cpus_amostradas": [
+              18
+            ]
+          },
+          {
+            "engine": "rtpengine",
+            "nome": "media player",
+            "pid": 52,
+            "tid": 155,
+            "nucleos_equivalentes": 0.0,
+            "cpus_amostradas": [
+              16
+            ]
+          },
+          {
+            "engine": "rtpengine",
+            "nome": "media player",
+            "pid": 52,
+            "tid": 156,
+            "nucleos_equivalentes": 0.0,
+            "cpus_amostradas": [
+              16
+            ]
+          },
+          {
+            "engine": "rtpengine",
+            "nome": "media player",
+            "pid": 52,
+            "tid": 157,
+            "nucleos_equivalentes": 0.0,
+            "cpus_amostradas": [
+              16,
+              18
+            ]
+          },
+          {
+            "engine": "rtpengine",
+            "nome": "media player",
+            "pid": 52,
+            "tid": 158,
+            "nucleos_equivalentes": 0.0,
+            "cpus_amostradas": [
+              16,
+              18
+            ]
+          },
+          {
+            "engine": "rtpengine",
+            "nome": "media player",
+            "pid": 52,
+            "tid": 159,
+            "nucleos_equivalentes": 0.0,
+            "cpus_amostradas": [
+              18
+            ]
+          },
+          {
+            "engine": "rtpengine",
+            "nome": "codec timer",
+            "pid": 52,
+            "tid": 160,
+            "nucleos_equivalentes": 0.0,
+            "cpus_amostradas": [
+              18
+            ]
+          },
+          {
+            "engine": "rtpengine",
+            "nome": "codec timer",
+            "pid": 52,
+            "tid": 161,
+            "nucleos_equivalentes": 0.0,
+            "cpus_amostradas": [
+              18
+            ]
+          },
+          {
+            "engine": "rtpengine",
+            "nome": "codec timer",
+            "pid": 52,
+            "tid": 162,
+            "nucleos_equivalentes": 0.0,
+            "cpus_amostradas": [
+              18
+            ]
+          },
+          {
+            "engine": "rtpengine",
+            "nome": "codec timer",
+            "pid": 52,
+            "tid": 163,
+            "nucleos_equivalentes": 0.0,
+            "cpus_amostradas": [
+              18
+            ]
+          },
+          {
+            "engine": "rtpengine",
+            "nome": "codec timer",
+            "pid": 52,
+            "tid": 164,
+            "nucleos_equivalentes": 0.0,
+            "cpus_amostradas": [
+              16,
+              18
+            ]
+          },
+          {
+            "engine": "rtpengine",
+            "nome": "codec timer",
+            "pid": 52,
+            "tid": 165,
+            "nucleos_equivalentes": 0.0,
+            "cpus_amostradas": [
+              16,
+              18
+            ]
+          },
+          {
+            "engine": "rtpengine",
+            "nome": "codec timer",
+            "pid": 52,
+            "tid": 166,
+            "nucleos_equivalentes": 0.0,
+            "cpus_amostradas": [
+              18
+            ]
+          },
+          {
+            "engine": "rtpengine",
+            "nome": "codec timer",
+            "pid": 52,
+            "tid": 167,
+            "nucleos_equivalentes": 0.0,
+            "cpus_amostradas": [
+              18
+            ]
+          },
+          {
+            "engine": "rtpengine",
+            "nome": "codec timer",
+            "pid": 52,
+            "tid": 168,
+            "nucleos_equivalentes": 0.0,
+            "cpus_amostradas": [
+              16,
+              18
+            ]
+          },
+          {
+            "engine": "rtpengine",
+            "nome": "codec timer",
+            "pid": 52,
+            "tid": 169,
+            "nucleos_equivalentes": 0.0,
+            "cpus_amostradas": [
+              18
+            ]
+          },
+          {
+            "engine": "rtpengine",
+            "nome": "codec timer",
+            "pid": 52,
+            "tid": 170,
+            "nucleos_equivalentes": 0.0,
+            "cpus_amostradas": [
+              18
+            ]
+          },
+          {
+            "engine": "rtpengine",
+            "nome": "codec timer",
+            "pid": 52,
+            "tid": 171,
+            "nucleos_equivalentes": 0.0,
+            "cpus_amostradas": [
+              18
+            ]
+          },
+          {
+            "engine": "rtpengine",
+            "nome": "codec timer",
+            "pid": 52,
+            "tid": 172,
+            "nucleos_equivalentes": 0.0,
+            "cpus_amostradas": [
+              18
+            ]
+          },
+          {
+            "engine": "rtpengine",
+            "nome": "codec timer",
+            "pid": 52,
+            "tid": 173,
+            "nucleos_equivalentes": 0.0,
+            "cpus_amostradas": [
+              18
+            ]
+          },
+          {
+            "engine": "rtpengine",
+            "nome": "codec timer",
+            "pid": 52,
+            "tid": 174,
+            "nucleos_equivalentes": 0.0,
+            "cpus_amostradas": [
+              16,
+              18
+            ]
+          },
+          {
+            "engine": "rtpengine",
+            "nome": "codec timer",
+            "pid": 52,
+            "tid": 175,
+            "nucleos_equivalentes": 0.0,
+            "cpus_amostradas": [
+              16,
+              18
+            ]
+          },
+          {
+            "engine": "rtpengine",
+            "nome": "codec timer",
+            "pid": 52,
+            "tid": 176,
+            "nucleos_equivalentes": 0.0,
+            "cpus_amostradas": [
+              18
+            ]
+          },
+          {
+            "engine": "rtpengine",
+            "nome": "codec timer",
+            "pid": 52,
+            "tid": 177,
+            "nucleos_equivalentes": 0.0,
+            "cpus_amostradas": [
+              18
+            ]
+          },
+          {
+            "engine": "rtpengine",
+            "nome": "codec timer",
+            "pid": 52,
+            "tid": 178,
+            "nucleos_equivalentes": 0.0,
+            "cpus_amostradas": [
+              18
+            ]
+          },
+          {
+            "engine": "rtpengine",
+            "nome": "codec timer",
+            "pid": 52,
+            "tid": 179,
+            "nucleos_equivalentes": 0.0,
+            "cpus_amostradas": [
+              16,
+              18
+            ]
+          },
+          {
+            "engine": "rtpengine",
+            "nome": "codec timer",
+            "pid": 52,
+            "tid": 180,
+            "nucleos_equivalentes": 0.0,
+            "cpus_amostradas": [
+              16,
+              18
+            ]
+          },
+          {
+            "engine": "rtpengine",
+            "nome": "codec timer",
+            "pid": 52,
+            "tid": 181,
+            "nucleos_equivalentes": 0.0,
+            "cpus_amostradas": [
+              16,
+              18
+            ]
+          },
+          {
+            "engine": "rtpengine",
+            "nome": "codec timer",
+            "pid": 52,
+            "tid": 182,
+            "nucleos_equivalentes": 0.0,
+            "cpus_amostradas": [
+              16,
+              18
+            ]
+          },
+          {
+            "engine": "rtpengine",
+            "nome": "codec timer",
+            "pid": 52,
+            "tid": 183,
+            "nucleos_equivalentes": 0.0,
+            "cpus_amostradas": [
+              16,
+              18
+            ]
+          },
+          {
+            "engine": "rtpengine",
+            "nome": "codec timer",
+            "pid": 52,
+            "tid": 184,
+            "nucleos_equivalentes": 0.0,
+            "cpus_amostradas": [
+              16,
+              18
+            ]
+          },
+          {
+            "engine": "rtpengine",
+            "nome": "codec timer",
+            "pid": 52,
+            "tid": 185,
+            "nucleos_equivalentes": 0.0,
+            "cpus_amostradas": [
+              16,
+              18
+            ]
+          },
+          {
+            "engine": "rtpengine",
+            "nome": "codec timer",
+            "pid": 52,
+            "tid": 186,
+            "nucleos_equivalentes": 0.0,
+            "cpus_amostradas": [
+              16
+            ]
+          },
+          {
+            "engine": "rtpengine",
+            "nome": "codec timer",
+            "pid": 52,
+            "tid": 187,
+            "nucleos_equivalentes": 0.0,
+            "cpus_amostradas": [
+              16
+            ]
+          },
+          {
+            "engine": "rtpengine",
+            "nome": "codec timer",
+            "pid": 52,
+            "tid": 188,
+            "nucleos_equivalentes": 0.0,
+            "cpus_amostradas": [
+              16,
+              18
+            ]
+          },
+          {
+            "engine": "rtpengine",
+            "nome": "codec timer",
+            "pid": 52,
+            "tid": 189,
+            "nucleos_equivalentes": 0.0,
+            "cpus_amostradas": [
+              16,
+              18
+            ]
+          },
+          {
+            "engine": "rtpengine",
+            "nome": "codec timer",
+            "pid": 52,
+            "tid": 190,
+            "nucleos_equivalentes": 0.0,
+            "cpus_amostradas": [
+              16,
+              18
+            ]
+          },
+          {
+            "engine": "rtpengine",
+            "nome": "codec timer",
+            "pid": 52,
+            "tid": 191,
+            "nucleos_equivalentes": 0.0,
+            "cpus_amostradas": [
+              16,
+              18
+            ]
+          },
+          {
+            "engine": "opensips",
+            "nome": "opensips",
+            "pid": 199,
+            "tid": 199,
+            "nucleos_equivalentes": 0.0,
+            "cpus_amostradas": [
+              18
+            ]
+          },
+          {
+            "engine": "opensips",
+            "nome": "opensips",
+            "pid": 206,
+            "tid": 206,
+            "nucleos_equivalentes": 0.0,
+            "cpus_amostradas": [
+              16,
+              18
+            ]
+          },
+          {
+            "engine": "opensips",
+            "nome": "opensips",
+            "pid": 207,
+            "tid": 207,
+            "nucleos_equivalentes": 0.0,
+            "cpus_amostradas": [
+              16,
+              18
+            ]
+          },
+          {
+            "engine": "opensips",
+            "nome": "opensips",
+            "pid": 208,
+            "tid": 208,
+            "nucleos_equivalentes": 0.0,
+            "cpus_amostradas": [
+              16,
+              18
+            ]
+          }
+        ]
+      },
+      "cpu_por_engine": {
+        "opensips": 0.0023899745632996235,
+        "rtpengine": 1.5434114304851354
+      },
+      "sha256_relatorio": "1bdadedce5a09f6ec7d586e9c598f8778e39661a795e8a09a1b98b4ec92db27c",
+      "sha256_log_captura": "d6db63c8246e7ed43fa4e9001ec658c052d4e5505073a63ede1ecfbcc41cf2c9"
+    }
+  ],
+  "ambiente": "Ryzen 9 5950X, Docker Desktop/WSL2, runtime legado verificado",
+  "cpus_sbc": [
+    16,
+    18
+  ],
+  "cpus_gerador_captura": [
+    20,
+    22
+  ]
+}

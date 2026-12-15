@@ -315,9 +315,43 @@ def process_summary(samples, seconds):
     return {"clock_ticks_per_second": ticks_per_second, "page_size_bytes": page_bytes, "processos": summary}
 
 
+def worker_summary(samples, seconds):
+    ticks_per_second = constant_sample_value(samples, "clock_ticks_per_second")
+    if not ticks_per_second:
+        raise ValueError("Resolução de CPU dos workers desconhecida")
+    observed = defaultdict(list)
+    for sample in samples:
+        current = {}
+        for task in sample["workers"]:
+            identity = task["pid"], task["tid"], task["start_ticks"]
+            if identity in current:
+                raise ValueError("Worker duplicado na amostra de CPU")
+            current[identity] = task
+        for identity, task in current.items():
+            observed[identity].append(task)
+    complete = []
+    for rows in observed.values():
+        if len(rows) != len(samples):
+            continue
+        first, last = rows[0], rows[-1]
+        ticks = [row["cpu_ticks"] for row in rows]
+        if any(after < before for before, after in zip(ticks, ticks[1:])):
+            raise ValueError("Contador de CPU do worker regrediu")
+        complete.append({
+            "engine": last["engine"], "nome": last["comm"], "pid": first["pid"], "tid": first["tid"],
+            "nucleos_equivalentes": (ticks[-1] - ticks[0]) / ticks_per_second / seconds,
+            "cpus_amostradas": sorted({row["last_cpu"] for row in rows}),
+        })
+    return {"threads_observadas": len(observed), "threads_cobertas": len(complete),
+            "threads": sorted(complete, key=lambda row: row["nucleos_equivalentes"], reverse=True)}
+
+
 def summarize(samples, sip):
     selected, coverage = select_samples(samples, sip["window_start_ns"], sip["window_end_ns"])
     seconds = coverage["intervalo_monotonico_s"]
+    worker_samples = sum("workers" in sample for sample in selected)
+    if worker_samples not in (0, len(selected)):
+        raise ValueError("Coleta de workers presente apenas em parte da janela")
     return {
         "cobertura": coverage,
         "escopo": {
@@ -332,6 +366,7 @@ def summarize(samples, sip):
         "sistema": cpu_summary(selected),
         "rede": network_summary(selected, seconds),
         "processos": process_summary(selected, seconds),
+        **({"workers": worker_summary(selected, seconds)} if worker_samples else {}),
     }
 
 

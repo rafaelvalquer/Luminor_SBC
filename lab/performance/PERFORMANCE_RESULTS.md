@@ -201,3 +201,21 @@ A Hostinger e a Lightsail concluíram quatro rodadas ABBA PCMA a 10 chamadas e 2
 ### Bridge local no Ryzen
 
 O Ryzen passou 100/20, 200/40, 400/80 e 496/100 em quatro janelas independentes de 60 s de Bridge PCMA Userspace. O ambiente foi Docker Desktop/WSL2 com kernel 6.6.87.2, runtime legado separado do pareado das VPSs, contêiner sem rede e CPUs lógicas 16 e 18 para o SBC, 20 e 22 para SIPp e captura. O guest informou um par SMT distinto para cada CPU escolhida. No degrau de 496, o RTPengine usou 1,37 núcleo e o cgroup completo usou 2,74 núcleos equivalentes. O p99 SIP foi 32,16 ms e o jitter máximo foi 14,08 ms. As quatro pernas tiveram 1,86 milhão de quadros cada, zero lacunas e duplicatas. Houve zero sessões NG residuais. O launcher confirmou teardown e liberou a trava nativa após a prova. [JSON e hashes](evidence/bridge-ryzen-local.json) · [CSV](evidence/bridge-ryzen-local.csv) · [Gráfico](evidence/bridge-ryzen-load.svg)
+
+### Ryzen · limite observado da memória compartilhada do OpenSIPS
+
+| SHM | Chamadas e CAPS oferecidos | Janela-alvo | Estabelecidas | Resultado |
+| ---: | ---: | ---: | ---: | --- |
+| 32 MiB | 580/116 | 60 s | 580 | PASS exploratório |
+| 32 MiB | 640/128 | 60 s | 614 | FAIL_SBC por alocação SHM |
+| 64 MiB | 640/128 | 60 s | 640 | PASS exploratório |
+
+As três rodadas usaram o mesmo binário do SBC, versão do SIPp, cgroup de 2 GiB, CPUs e captura integral em Docker sem rede. A falha a 640 com 32 MiB deixou 40 bytes livres no alocador do OpenSIPS e registrou 61 erros de criação de contexto do RTP relay. A captura teve zero descartes e a lista NG terminou vazia. A primeira falha fica atribuída ao pool configurado da aplicação. O Docker não registrou OOM do cgroup.
+
+Com 64 MiB, a repetição entregou 2,4 milhões de quadros em cada uma das quatro pernas e drenou a zero. A oferta observada foi de 127,89 CAPS e o p99 INVITE → 200 OK foi 51,686 ms. Os dois SIPp ficaram abaixo da guarda de descritores. Com 32 MiB a 580, os picos foram de 587 e 587, com p99 SIP de 86,173 ms. A opção -m do OpenSIPS configura o pool SHM e foi aplicada apenas neste contêiner de benchmark. [Evidência e hashes](evidence/bridge-ryzen-shm.json) · [OpenSIPS 3.6.10](https://github.com/OpenSIPS/opensips/blob/3.6.10/main.c#L392-L406)
+
+O refinamento a 610 chamadas e 122 CAPS por 300 s com SHM de 32 MiB completou os 610 diálogos e não registrou falta de SHM. A rodada foi invalidada por 1.589.016 descartes do tcpdump e hiato de 4,750 s na telemetria. O cgroup registrou 46.886 eventos no teto de memória e zero OOM. A lista NG retornou vazia. Esse degrau não fecha o intervalo de capacidade com qualidade validada. [Dados e hashes](evidence/bridge-ryzen-shm.json)
+
+O controle direto do gerador Ryzen sem SBC confirmou 960 chamadas a 192 CAPS por 60 s. Cada perna teve 3,6 milhões de quadros, com zero lacunas e captura completa. As CPUs 20 e 22 registraram ocupações de 80,34% e 80,11%, os dois processos chegaram a 967 descritores amostrados e os contadores UDP de erro ficaram em zero. O controle comprova oferta de 120% para um degrau de 800 chamadas a 160 CAPS e não mede capacidade do SBC. [Dados do gerador](evidence/ryzen-generator-960.json)
+
+A 800 chamadas e 160 CAPS com SHM de 64 MiB, os 800 diálogos foram estabelecidos e drenaram a zero. O capturador descartou 1.148.549 pacotes, enquanto o gravador registrou uma sincronização de 9,741 s. A qualidade de mídia integral ficou sem evidência nesse degrau. A telemetria cobriu 144 threads do OpenSIPS e do RTPengine ao longo do patamar e foi preservada para diagnóstico, sem validar capacidade. [Resultados por thread e evidência da invalidação](evidence/bridge-ryzen-shm.json)

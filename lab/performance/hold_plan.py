@@ -1,5 +1,6 @@
 """Dimensione a carga e a captura sem tratar limites da bancada como capacidade do SBC."""
 from dataclasses import dataclass
+from hashlib import file_digest
 from math import ceil
 import sys
 
@@ -11,6 +12,9 @@ MAX_MEDIA_SECONDS = 4320
 MIB = 1024 * 1024
 SIPP_SELECT_FDS = 1024
 SIPP_FD_HEADROOM = 32
+RYZEN_PCMA_PROFILE = "ryzen-pcma-sipp373"
+RC2_PROFILES = ("rc2-routed-generator", "rc2-routed-sbc")
+RYZEN_SIPP_SHA256 = "172f9e32572897911d335bb5e2d926291bd7d91230f100245a6d26f64c215a0d"
 
 
 @dataclass(frozen=True)
@@ -71,7 +75,7 @@ def hold_scope(window):
     return "concorrencia_exploratoria"
 
 
-def hold_plan(calls, caps, window, budget=DEFAULT_BUDGET):
+def hold_plan(calls, caps, window, budget=DEFAULT_BUDGET, *, profile=None):
     if type(caps) is not int or caps < 1 or window not in WINDOWS:
         raise ValueError("Informe CAPS positivos e uma janela suportada")
     ports = media_ports(calls)
@@ -80,7 +84,11 @@ def hold_plan(calls, caps, window, budget=DEFAULT_BUDGET):
     if (min(budget.capture_mib, budget.reserve_disk_mib, budget.reserve_ram_mib) <= 0 or
             not SIPP_FD_HEADROOM < budget.generator_fds <= SIPP_SELECT_FDS):
         raise ValueError("Orçamento inválido para o gerador SIPp atual")
-    if 2*calls + SIPP_FD_HEADROOM > budget.generator_fds:
+    if profile not in (None, RYZEN_PCMA_PROFILE, *RC2_PROFILES):
+        raise ValueError("Perfil de carga desconhecido")
+    ryzen = profile == RYZEN_PCMA_PROFILE
+    descriptors_per_call = 1 if ryzen else 2
+    if descriptors_per_call*calls + SIPP_FD_HEADROOM > budget.generator_fds:
         raise ResourceLimit("SIPp de um único UAC/UAS excederia os descritores seguros de select()")
     ramp = ceil(calls / caps)
     hold = window + ramp + 13
@@ -88,11 +96,18 @@ def hold_plan(calls, caps, window, budget=DEFAULT_BUDGET):
     sipp_timeout = hold + ramp + 25
     if media > MAX_MEDIA_SECONDS:
         raise ResourceLimit("Aquecimento e duração excedem o intervalo do validador de mídia")
-    # Quatro pernas de 50 pps. RAW IPv4 tem 200 bytes e o registro PCAP acrescenta 16.
-    file_mib = ceil(4*50*calls*media*216*1.15 / MIB) + 32
+    # Quatro pernas de 50 pps; 16 bytes de registro PCAP por pacote.
+    # RC.2 usa duas pernas de G.711 (216 bytes) e duas de G.729 (76 bytes).
+    record_bytes = 146 if profile in RC2_PROFILES else 230 if ryzen else 216
+    file_mib = ceil(4*50*calls*media*record_bytes*1.15 / MIB) + 32
     if file_mib > budget.capture_mib:
-        raise ResourceLimit("Captura prevista excede o orçamento da bancada entre VPSs")
-    free_kib = (file_mib + budget.reserve_disk_mib) * 1024
+        raise ResourceLimit("Captura prevista excede o orçamento da bancada")
+    scratch_mib = 0
+    if profile in RC2_PROFILES:
+        # Duas fixtures no gerador e duas saídas temporárias por chamada no SBC.
+        streams = calls if profile == "rc2-routed-sbc" else 1
+        scratch_mib = ceil(streams * 180 * 50 * media / MIB)
+    free_kib = (file_mib + scratch_mib + budget.reserve_disk_mib) * 1024
     # Reserva conservadora para engines/gerador e buffers por chamada. É uma guarda
     # de partida, não uma medição do consumo nem um limite comercial.
     min_ram_kib = (budget.reserve_ram_mib + 40 + ceil(calls/2)) * 1024
@@ -106,10 +121,17 @@ def hold_plan(calls, caps, window, budget=DEFAULT_BUDGET):
 
 
 if __name__ == "__main__":
+    if len(sys.argv) == 3 and sys.argv[1] == "verify-ryzen-sipp":
+        with open(sys.argv[2], "rb") as binary:
+            if file_digest(binary, "sha256").hexdigest() != RYZEN_SIPP_SHA256:
+                raise SystemExit("FAIL_RESOURCE_LIMIT SIPp diverge do binário IPv4 PCMA qualificado")
+        print("SIPp Ryzen SHA-256 OK")
+        raise SystemExit(0)
     action, calls, caps, window, *limits = sys.argv[1:]
+    profile = limits.pop() if len(limits) == 5 else None
     budget = SafetyBudget(*map(int, limits)) if limits else DEFAULT_BUDGET
     try:
-        plan = hold_plan(int(calls), int(caps), int(window), budget)
+        plan = hold_plan(int(calls), int(caps), int(window), budget, profile=profile)
     except ResourceLimit as error:
         raise SystemExit(f"FAIL_RESOURCE_LIMIT {error}") from error
     sbc, uac, uas = plan.media_ports

@@ -1,7 +1,7 @@
 from copy import deepcopy
 import unittest
 
-from hold_plan import ResourceLimit, SafetyBudget, hold_plan
+from hold_plan import RYZEN_PCMA_PROFILE, ResourceLimit, SafetyBudget, hold_plan
 from stress_bridge import CAPTURE, GEN, INVALID, NETWORK, PASS, RESOURCE, SBC, classify, classify_local, next_load
 
 
@@ -57,6 +57,32 @@ class StressBridgeTest(unittest.TestCase):
             hold_plan(500, 20, 60)
         with self.assertRaisesRegex(ResourceLimit, "Captura"):
             hold_plan(200, 20, 60, SafetyBudget(capture_mib=512))
+
+    def test_ryzen_sipp_profile_budgets_ethernet_and_keeps_default_fd_guard(self):
+        budget = SafetyBudget(capture_mib=4096)
+        plan = hold_plan(800, 160, 60, budget, profile=RYZEN_PCMA_PROFILE)
+        self.assertEqual(plan.file_mib, 3059)
+        self.assertEqual(plan.media_ports[0], (20000, 23199))
+        with self.assertRaisesRegex(ResourceLimit, "select"):
+            hold_plan(800, 160, 60, budget)
+        self.assertGreater(hold_plan(992, 200, 60, budget, profile=RYZEN_PCMA_PROFILE).file_mib, plan.file_mib)
+        with self.assertRaisesRegex(ResourceLimit, "select"):
+            hold_plan(993, 200, 60, budget, profile=RYZEN_PCMA_PROFILE)
+        with self.assertRaisesRegex(ResourceLimit, "Captura"):
+            hold_plan(800, 160, 60, SafetyBudget(), profile=RYZEN_PCMA_PROFILE)
+        with self.assertRaisesRegex(ResourceLimit, "select"):
+            hold_plan(800, 160, 60, SafetyBudget(capture_mib=4096, generator_fds=820), profile=RYZEN_PCMA_PROFILE)
+
+    def test_rc2_long_window_reserves_g729_capture_and_sbc_decode_scratch(self):
+        bridge = hold_plan(10, 2, 1800)
+        generator = hold_plan(10, 2, 1800, profile="rc2-routed-generator")
+        sbc = hold_plan(10, 2, 1800, profile="rc2-routed-sbc")
+        self.assertEqual(generator.media_s, bridge.media_s)
+        self.assertEqual(generator.file_mib, sbc.file_mib)
+        self.assertLess(generator.file_mib, bridge.file_mib)
+        self.assertEqual(generator.free_kib, 1693696)
+        self.assertEqual(sbc.free_kib, 1837056)
+        self.assertGreater(generator.free_kib, (generator.file_mib + 1024) * 1024)
 
     def test_pass_requires_offered_rate(self):
         row = report()

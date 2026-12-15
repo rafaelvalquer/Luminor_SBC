@@ -170,3 +170,9 @@ docker run --name "$CONTAINER_EXCLUSIVO" --pull never --network none \
   --entrypoint /usr/bin/timeout luminor-sbc-lab:candidate-20261129 \
   --signal=TERM --kill-after=12s 210s /bin/bash /bundle/ryzen_bridge.sh 400 80
 ```
+
+Acima de 496 chamadas no Ryzen, a própria prova verifica o SHA-256 do SIPp 3.7.3 do contêiner e amostra os dois processos desde o aquecimento até a drenagem. A guarda de desenho é um descritor por diálogo mais 32 de folga no cenário PCMA/UDP IPv4, com teto de 1.024 no SIPp e dimensionamento separado do relay. O orçamento conta registros Ethernet e o launcher limita o tamanho de cada arquivo. Use 2 GiB de RAM nesse diagnóstico. O terceiro argumento do launcher escolhe o pool SHM de 32 ou 64 MiB, e o quarto escolhe 60 ou 300 segundos. A janela de 300 s exige prazo de contêiner maior e reserva de disco de 2 GiB além da captura. [Alocação de sockets no SIPp 3.7.3](https://github.com/SIPp/sipp/blob/v3.7.3/src/rtpstream.cpp#L1698-L1763)
+
+O modo opcional LUMINOR_PERF_CAPTURE_SINK=1 grava todos os bytes do PCAP. O gravador sincroniza lotes de até 64 MiB em thread separada e libera o cache das regiões já gravadas, com até oito lotes pendentes. O controle direto de gerador seleciona generator no quinto argumento. Um exemplo de qualificação usa ryzen_bridge.sh 960 192 64 60 generator. Para a rodada com SBC, o quinto argumento é bridge ou pode ser omitido. Use prazo de 900 s para o refinamento com janela de 300 s e preserve a captura e os logs no contêiner encerrado.
+
+O modo LUMINOR_PERF_SAMPLE_WORKERS=1 registra uso de CPU por TID das duas engines no contêiner. O resumo identifica a cobertura e as CPUs observadas de cada thread. A escolha LUMINOR_PERF_RYZEN_SBC_CPUS aceita 16, 16,18 ou 16,18,24,26. SIPp e captura continuam nas CPUs 20 e 22. Inclua todas as CPUs escolhidas no argumento --cpuset-cpus. Registre a afinidade efetiva antes de comparar cargas.

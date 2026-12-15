@@ -25,6 +25,18 @@ else
 fi
 root=$(cd -- "$(dirname -- "$0")" && pwd -P)
 tools="$root/lab/performance"
+buffer_kib=16384
+if [[ ${5:-} == ryzen-pcma-sipp373 ]]; then
+    [[ ${LUMINOR_PERF_CONTAINER:-} == 1 && -f /.dockerenv &&
+       ( ${rtp_args[*]} == --ethernet || ${rtp_args[*]} == --direct ) &&
+       $(ulimit -Sn) == 1024 && $(ulimit -Hn) == 1024 &&
+       ! -e $root/rc2/profile.json ]]
+    python3 -B "$tools/hold_plan.py" verify-ryzen-sipp "$(command -v sipp)" >&2
+    buffer_kib=65536
+fi
+if [[ ${5:-} == rc2-routed-generator ]]; then
+    [[ $device != lo && -f $root/rc2/profile.json ]]
+fi
 limits=$(python3 -B "$tools/hold_plan.py" load "$calls" "$cps" "$window" "$@")
 read -r hold media timeout_s uac_rtp_max uas_rtp_max <<< "$limits"
 rc2_codec=
@@ -39,23 +51,40 @@ else
 fi
 
 capture=
+capture_writer=
 callee=
 sampler=
 cleanup() {
-    for pid in "$callee" "$capture" "$sampler"; do
-        if [[ $pid ]]; then kill -TERM "$pid" 2>/dev/null || true; wait "$pid" || true; fi
+    for pid in "$callee" "$capture" "$capture_writer" "$sampler"; do
+        if [[ $pid ]]; then kill -TERM "$pid" 2>/dev/null || true; fi
     done
+    for pid in "$callee" "$capture" "$capture_writer" "$sampler"; do
+        if [[ $pid ]]; then wait "$pid" || true; fi
+    done
+    if [[ -p capture.pipe ]]; then rm -f -- capture.pipe; fi
 }
 trap cleanup EXIT
 trap 'exit 124' TERM INT HUP
-tcpdump -B 16384 -ni "$device" -w hold.pcap udp > capture.log 2>&1 &
+if [[ ${LUMINOR_PERF_CAPTURE_SINK:-} == 1 ]]; then
+    [[ ${LUMINOR_PERF_CONTAINER:-} == 1 && -f /.dockerenv && $device == lo ]]
+    mkfifo -m 600 capture.pipe
+    python3 -B "$tools/capture_sink.py" hold.pcap < capture.pipe > capture-sink.json &
+    capture_writer=$!
+    tcpdump -B "$buffer_kib" -ni "$device" -w - udp > capture.pipe 2> capture.log &
+else
+    tcpdump -B "$buffer_kib" -ni "$device" -w hold.pcap udp > capture.log 2>&1 &
+fi
 capture=$!
 for ((attempt=0; attempt<30; attempt++)); do
     if grep -q 'listening on' capture.log; then break; fi
     sleep .1
 done
 grep -q 'listening on' capture.log
-python3 -B "$tools/hold_sampler.py" samples.jsonl &
+sampler_args=()
+if [[ ${LUMINOR_PERF_SAMPLE_WORKERS:-} == 1 && ${LUMINOR_PERF_CONTAINER:-} == 1 ]]; then
+    sampler_args=(--workers)
+fi
+python3 -B "$tools/hold_sampler.py" samples.jsonl "${sampler_args[@]}" &
 sampler=$!
 sipp -sf hold-uas.xml -i 192.168.56.30 -p 5060 -mi 192.168.56.30 \
     -min_rtp_port 22000 -max_rtp_port "$uas_rtp_max" -m "$calls" -l "$calls" \
@@ -77,6 +106,11 @@ callee=
 sleep 1
 kill -TERM "$capture" && wait "$capture" || capture_status=$?
 capture=
+if [[ $capture_writer ]]; then
+    wait "$capture_writer" || capture_status=$?
+    capture_writer=
+    rm -- capture.pipe
+fi
 kill -TERM "$sampler"
 wait "$sampler"
 sampler=
@@ -93,7 +127,9 @@ if ((sip_status == 0)); then
     python3 -B "$tools/hold_metrics.py" samples.jsonl --sip sip.json > metrics.json || metrics_status=$?
 fi
 analysis_started=$SECONDS
-if [[ $rc2_codec ]]; then
+if ((capture_status != 0)) || ! grep -Fxq '0 packets dropped by kernel' capture.log; then
+    rtp_status=1
+elif [[ $rc2_codec ]]; then
     rc2_args=(hold.pcap hold-sip.pcap --codec "$rc2_codec"
         --calls "$calls" --seconds "$media" --window "$window" --inputs "$root/rc2")
     python3 -B "$tools/rc2_routed_media.py" "${rc2_args[@]}" > rtp.json || rtp_status=$?

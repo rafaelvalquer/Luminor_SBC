@@ -56,7 +56,8 @@ def command(role, job, runtime, hold=None, host=None, forwarding="userspace", ca
         forwarding != "userspace" and (role != "sbc" or hold is None or runtime is None)
     ) or (forwarding == "kernel" and host != "lightsail"):
         raise ValueError("AUTO e Kernel exigem rodada curta e runtime pareado do SBC. Kernel exige Lightsail.")
-    plan = hold_plan(hold[0], caps, hold[1], budget) if hold is not None else None
+    profile = f"rc2-routed-{role}" if rc2 else None
+    plan = hold_plan(hold[0], caps, hold[1], budget, profile=profile) if hold is not None else None
     if plan and plan.window > 60 and role == "sbc" and (runtime is None or forwarding != "userspace"):
         raise ValueError("Janelas longas exigem SBC Userspace e runtime pareado")
     if rc2 and (not plan or forwarding != "userspace" or (role == "sbc" and runtime is None)):
@@ -222,7 +223,8 @@ def rc2_link_deficits(generator, sbc):
 
 def run(job, evidence, caps, runtime, hold=None, sbc_host="hostinger", forwarding="userspace", rc2=None,
         budget=DEFAULT_BUDGET):
-    plan = hold_plan(hold[0], caps, hold[1], budget) if hold is not None else None
+    profile = "rc2-routed-generator" if rc2 else None
+    plan = hold_plan(hold[0], caps, hold[1], budget, profile=profile) if hold is not None else None
     hosts = {"sbc": sbc_host, "generator": "lightsail" if sbc_host == "hostinger" else "hostinger"}
     anchor = "sbc" if sbc_host == "hostinger" else "generator"
     initiator = "generator" if anchor == "sbc" else "sbc"

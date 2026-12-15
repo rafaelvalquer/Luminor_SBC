@@ -97,6 +97,7 @@ if [[ $mode == hold ]]; then
     expected_caps=${7:?CAPS reservados}
     expected_window=${8:?janela reservada}
     safety_args=("${9:?captura máxima}" "${10:?reserva de disco}" "${11:?reserva de RAM}" "${12:?descritores do gerador}")
+    if [[ $rc2_codec ]]; then safety_args+=("rc2-routed-$role"); fi
     limits=$(python3 -B lab/performance/hold_plan.py node "$expected_calls" "$expected_caps" "$expected_window" "${safety_args[@]}")
     read -r lifetime idle_limit free_kib expected_media min_ram_kib sbc_rtp_max watch <<< "$limits"
     available_kib=$(df -Pk . | awk 'NR==2{print $4}')

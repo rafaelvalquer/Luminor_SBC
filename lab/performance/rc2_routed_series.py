@@ -19,7 +19,8 @@ def series(args):
     base = args.evidencias.resolve(strict=True)
     if not base.is_dir() or base.is_relative_to(ROOT):
         raise ValueError("Use diretório privado fora do checkout")
-    hold_plan(args.calls, args.caps, args.window)
+    for role in ("generator", "sbc"):
+        hold_plan(args.calls, args.caps, args.window, profile=f"rc2-routed-{role}")
     runtime = runtime_index(args.runtime)
     profiles = {variant: read_profile(args.codec, variant, args.inputs) for variant in set(ORDER)}
     dimensions = args.calls, args.caps, args.window, args.codec

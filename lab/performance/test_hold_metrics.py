@@ -5,7 +5,7 @@ import unittest
 from unittest.mock import patch
 from io import StringIO
 
-from hold_metrics import main, SECOND, summarize
+from hold_metrics import main, SECOND, summarize, worker_summary
 
 
 def sample(n):
@@ -116,6 +116,27 @@ class HoldMetricsTest(unittest.TestCase):
                  patch("sys.stdout", new_callable=StringIO) as stdout:
                 main()
             self.assertEqual(json.loads(stdout.getvalue())["cobertura"]["amostras"], 4)
+
+
+class WorkerSummaryTest(unittest.TestCase):
+    def test_worker_deltas_keep_identity_and_report_migration(self):
+        first = {"pid": 10, "tid": 11, "start_ticks": 90, "engine": "rtpengine",
+                 "comm": "media", "cpu_ticks": 10, "last_cpu": 16}
+        rows = [
+            {"clock_ticks_per_second": 100, "workers": [first]},
+            {"clock_ticks_per_second": 100, "workers": [
+                dict(first, cpu_ticks=85, last_cpu=18),
+                dict(first, tid=12, start_ticks=95, cpu_ticks=3),
+            ]},
+        ]
+        result = worker_summary(rows, 1)
+        self.assertEqual(result["threads_observadas"], 2)
+        self.assertEqual(result["threads_cobertas"], 1)
+        self.assertEqual(result["threads"][0]["nucleos_equivalentes"], .75)
+        self.assertEqual(result["threads"][0]["cpus_amostradas"], [16, 18])
+        rows[1]["workers"][0]["cpu_ticks"] = 8
+        with self.assertRaisesRegex(ValueError, "regrediu"):
+            worker_summary(rows, 1)
 
 
 if __name__ == "__main__":

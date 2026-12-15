@@ -113,7 +113,14 @@ if [[ $forwarding == auto ]]; then
         printf '%s\n' '{"effective":"userspace","table":-1,"decision":"kernel module unavailable"}' > auto-path.json
     fi
 fi
-"$runtime/bin/opensips" -F -P "$PWD/opensips.pid" -f "$sip_config" > sip.log 2>&1 &
+opensips_memory=()
+if [[ -n ${LUMINOR_PERF_SBC_SHM_MIB:-} ]]; then
+    [[ ${LUMINOR_PERF_CONTAINER:-} == 1 && -f /.dockerenv &&
+       $(ip -o link show | wc -l) -eq 1 && $forwarding == userspace &&
+       ( $LUMINOR_PERF_SBC_SHM_MIB == 32 || $LUMINOR_PERF_SBC_SHM_MIB == 64 ) ]]
+    opensips_memory=(-m "$LUMINOR_PERF_SBC_SHM_MIB")
+fi
+"$runtime/bin/opensips" "${opensips_memory[@]}" -F -P "$PWD/opensips.pid" -f "$sip_config" > sip.log 2>&1 &
 signaling=$!
 for ((n=0; n<40; n++)); do
     kill -0 "$signaling" "$media"

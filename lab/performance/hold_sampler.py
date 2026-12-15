@@ -51,7 +51,27 @@ def process(pid):
             "ctx": switches, "highest_fd": highest_fd}
 
 
-def sample(cgroup, kernel_table=None):
+def workers(processes):
+    for process_info in processes:
+        if process_info["comm"] not in ("opensips", "rtpengine"):
+            continue
+        pid = process_info["pid"]
+        for thread in (Path("/proc") / str(pid) / "task").glob("[0-9]*"):
+            raw = read(thread / "stat")
+            if not raw:
+                continue
+            before, after = raw.rsplit(")", 1)
+            fields = after.split()
+            if len(fields) < 37:
+                continue
+            yield {
+                "pid": pid, "tid": int(thread.name), "engine": process_info["comm"],
+                "comm": before.split("(", 1)[1], "start_ticks": int(fields[19]),
+                "cpu_ticks": int(fields[11]) + int(fields[12]), "last_cpu": int(fields[36]),
+            }
+
+
+def sample(cgroup, kernel_table=None, *, sample_workers=False):
     fields = ("cpu.stat", "cpu.max", "cpuset.cpus.effective", "memory.current", "memory.peak",
               "memory.events", "memory.stat", "memory.max", "memory.swap.current", "io.stat", "pids.current", "pids.max")
     sources = {field: read(cgroup / field) for field in fields}
@@ -69,6 +89,8 @@ def sample(cgroup, kernel_table=None):
             }.items()}}
     if kernel_table is not None:
         output["kernel_table"] = read(kernel_table)
+    if sample_workers:
+        output["workers"] = list(workers(procs))
     return output
 
 
@@ -76,6 +98,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
     parser.add_argument("--kernel-table", type=int, choices=(42,))
+    parser.add_argument("--workers", action="store_true")
     args = parser.parse_args()
     line = next(row for row in Path("/proc/self/cgroup").read_text().splitlines() if row.startswith("0::/"))
     cgroup = CGROUP_ROOT / line.split("::", 1)[1].lstrip("/")
@@ -90,7 +113,7 @@ def main():
     signal.signal(signal.SIGINT, stop)
     with args.output.open("x", encoding="utf-8", buffering=1) as output:
         while not stopped:
-            print(json.dumps(sample(cgroup, kernel_table), separators=(",", ":")), file=output)
+            print(json.dumps(sample(cgroup, kernel_table, sample_workers=args.workers), separators=(",", ":")), file=output)
             time.sleep(1)
 
 

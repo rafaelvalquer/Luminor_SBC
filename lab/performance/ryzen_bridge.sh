@@ -2,8 +2,18 @@
 set -euo pipefail
 umask 077
 ulimit -c 0
-[[ $# == 2 && $1 =~ ^[0-9]+$ && $2 =~ ^[0-9]+$ ]]
+[[ $# -ge 2 && $# -le 5 && $1 =~ ^[0-9]+$ && $2 =~ ^[0-9]+$ ]]
 calls=$1 caps=$2
+shm_mib=${3:-32} window=${4:-60} topology=${5:-bridge}
+[[ $topology == bridge || $topology == generator ]]
+[[ $shm_mib == 32 || $shm_mib == 64 ]]
+[[ $window == 60 || $window == 300 ]]
+export LUMINOR_PERF_SBC_SHM_MIB=$shm_mib
+sbc_cpus=${LUMINOR_PERF_RYZEN_SBC_CPUS:-16,18}
+case "$sbc_cpus" in
+    16|16,18|16,18,24,26) ;;
+    *) echo "Afinidade do SBC fora da matriz Ryzen" >&2; exit 2 ;;
+esac
 [[ ${LUMINOR_PERF_CONTAINER:-} == 1 && -f /.dockerenv && $(ip -o link show | wc -l) -eq 1 ]]
 [[ -z $(ip route show default) && -z $(ip -6 route show default) ]]
 [[ -d /reservation ]]
@@ -17,38 +27,63 @@ cp /runtime/opensips-example.cfg /tmp/luminor-25375d0-runtime/
 cp -a /runtime/bin /runtime/modules /runtime/lib /tmp/luminor-25375d0-runtime/
 for script in routed_sbc.sh routed_hold.sh; do tr -d '\015' < /bundle/"$script" > "$script"; done
 cp lab/sipp/p0-uac.xml lab/sipp/p0-uas.xml .
-python3 -B lab/performance/hold_plan.py node "$calls" "$caps" 60 2048 256 256 1024 > hold-plan.txt
-read -r _ _ disk_min _ _ sbc_port_max _ < hold-plan.txt
+budget=(2048 256 256 1024)
+if ((calls > 496)); then
+    budget=(4096 1024 512 1024 ryzen-pcma-sipp373)
+    if [[ $topology == bridge ]]; then (( $(ulimit -Sn) >= 4*calls+256 )); fi
+    python3 -B lab/performance/hold_plan.py verify-ryzen-sipp /usr/bin/sipp
+fi
+if ((window == 300)); then
+    budget[0]=12288
+    budget[1]=2048
+fi
+python3 -B lab/performance/hold_plan.py node "$calls" "$caps" "$window" "${budget[@]}" > hold-plan.txt
+read -r lifetime _ disk_min _ ram_min sbc_port_max _ < hold-plan.txt
 disk=$(df -Pk . | awk 'NR==2 {print $4}')
-(( disk >= disk_min ))
+available_ram=$(awk '/^MemAvailable:/ {print $2}' /proc/meminfo)
+(( disk >= disk_min && available_ram >= ram_min ))
+ulimit -f "$((disk_min - budget[1]*1024))"
 sha256sum /usr/bin/sipp /tmp/luminor-25375d0-runtime/bin/{opensips,rtpengine} /tmp/luminor-25375d0-runtime/opensips-example.cfg > inputs.sha256
 uname -r > kernel.txt
 cat /sys/fs/cgroup/cpuset.cpus.effective > cpuset.txt
-for n in 16 18 20 22; do cat "/sys/devices/system/cpu/cpu$n/topology/thread_siblings_list"; done > siblings.txt
+printf "SBC=%s\\nSIPp_e_captura=20,22\\n" "$sbc_cpus" > affinity.txt
+IFS=, read -r -a sbc_cpu_list <<< "$sbc_cpus"
+for n in "${sbc_cpu_list[@]}" 20 22; do cat "/sys/devices/system/cpu/cpu$n/topology/thread_siblings_list"; done > siblings.txt
+printf "%s\n" "$shm_mib" > opensips-shm-mib.txt
 ip -br addr > network.before
 ip addr add 192.168.56.10/32 dev lo
-ip addr add 192.168.56.20/32 dev lo
 ip addr add 192.168.56.30/32 dev lo
-taskset -c 16,18 bash routed_sbc.sh routed hold userspace hostinger 320 "$sbc_port_max" > sbc.log 2>&1 &
-sbc=$!
-trap 'kill -TERM "$sbc" 2>/dev/null || true; wait "$sbc" || true' EXIT
-for ((attempt=0; attempt<65; attempt++)); do
-    if grep -Fxq 'READY SBC' sbc.log; then break; fi
-    kill -0 "$sbc"
-    sleep .1
-done
-grep -Fxq 'READY SBC' sbc.log
-taskset -c 20,22 prlimit --nofile=1024:1024 -- bash routed_hold.sh "$calls" "$caps" 60 local-bridge 2048 256 256 1024 > bridge.json
-python3 -B lab/rtpengine_ng.py list > ng-after.json
-python3 - "$calls" "$caps" <<'PY'
+if [[ $topology == bridge ]]; then
+    ip addr add 192.168.56.20/32 dev lo
+    taskset -c "$sbc_cpus" bash routed_sbc.sh routed hold userspace hostinger "$lifetime" "$sbc_port_max" > sbc.log 2>&1 &
+    sbc=$!
+    trap 'kill -TERM "$sbc" 2>/dev/null || true; wait "$sbc" || true' EXIT
+    for ((attempt=0; attempt<65; attempt++)); do
+        if grep -Fxq 'READY SBC' sbc.log; then break; fi
+        kill -0 "$sbc"
+        sleep .1
+    done
+    grep -Fxq 'READY SBC' sbc.log
+    device=local-bridge
+else
+    device=lo
+fi
+taskset -c 20,22 prlimit --nofile=1024:1024 -- bash routed_hold.sh "$calls" "$caps" "$window" "$device" "${budget[@]}" > bridge.json
+if [[ $topology == bridge ]]; then
+    python3 -B lab/rtpengine_ng.py list > ng-after.json
+fi
+python3 - "$calls" "$caps" "$window" "$topology" <<'PY'
 import json
+import os
 import sys
 from pathlib import Path
 proof = json.loads(Path("bridge.json").read_text())["hold"]
-calls, caps = map(int, sys.argv[1:])
+calls, caps, window = map(int, sys.argv[1:4])
+topology = sys.argv[4]
 if not proof["capture_complete"] or not proof["rtp"] or not proof["rtp"]["valid"]:
     raise SystemExit("Captura ou RTP inválido")
-if not proof["sip"] or proof["sip"]["min_established"] != calls or proof["sip"]["completed"] != calls:
+if (not proof["sip"] or proof["sip"]["min_established"] != calls or proof["sip"]["completed"] != calls
+        or proof["window_s"] != window):
     raise SystemExit("Patamar SIP incompleto")
 if abs((proof["sip"]["caps_observed"] or 0)/caps - 1) > .01 or proof["uac_status"] or proof["uas_status"]:
     raise SystemExit("Carga ofertada ou SIPp divergiu")
@@ -58,14 +93,39 @@ if not metrics or not metrics["rede"]["udp_delta"] or not metrics["processos"]["
 events = metrics["cgroup"]["memoria"]["delta_eventos"]
 if events is None or any(events.get(name, 0) for name in ("oom", "oom_kill", "oom_group_kill")):
     raise SystemExit("Contadores OOM indisponíveis ou acima de zero")
-if json.loads(Path("ng-after.json").read_text())["calls"]:
-    raise SystemExit("Sessões NG residuais")
+if calls > 496:
+    processes = {}
+    for line in Path("samples.jsonl").read_text().splitlines():
+        for proc in json.loads(line)["processes"]:
+            if proc["comm"] == "sipp" and proc["highest_fd"] is not None:
+                key = proc["pid"], proc["start_ticks"]
+                processes[key] = max(processes.get(key, -1), proc["highest_fd"])
+    if len(processes) != 2 or not all(calls - 1 <= fd < 992 for fd in processes.values()):
+        raise SystemExit("Faltou amostra dos endpoints ativos ou a reserva de descritores foi consumida")
+    Path("sipp-fd-peak.json").write_text(json.dumps(sorted(processes.values())) + "\n")
+if topology == "bridge":
+    if os.environ.get("LUMINOR_PERF_SAMPLE_WORKERS") == "1":
+        workers = (metrics.get("workers") or {}).get("threads", [])
+        engines = {"opensips", "rtpengine"}
+        expected = {(p["nome"], p["pid"]) for p in metrics["processos"]["processos"]
+                    if p["nome"] in engines and p["observado_em_toda_a_janela"]}
+        leaders = {(row["engine"], row["pid"]) for row in workers if row["pid"] == row["tid"]}
+        if {engine for engine, _ in expected} != engines or not expected <= leaders:
+            raise SystemExit("Amostragem de workers não cobre os dois processos de engine")
+    if json.loads(Path("ng-after.json").read_text())["calls"]:
+        raise SystemExit("Sessões NG residuais")
+    log = Path("sip.log").read_text(encoding="utf-8")
+    if any(token in log for token in ("free shm memory", "oom for creating RTP relay context")):
+        raise SystemExit("OpenSIPS registrou falha de alocação SHM")
 PY
-kill -TERM "$sbc"
-wait "$sbc"
-trap - EXIT
-if ss -H -lun | grep -Eq '192\.168\.56\.20:5060|127\.0\.0\.1:2223'; then
+if [[ $topology == bridge ]]; then
+    kill -TERM "$sbc"
+    wait "$sbc"
+    trap - EXIT
+fi
+ss -H -lun > sockets.after
+if grep -Eq '192\\.168\\.56\\.(10|20|30):5060|127\\.0\\.0\\.1:2223' sockets.after; then
     echo "Socket SIP ou NG residual no namespace" >&2
     exit 1
 fi
-printf "PASS Ryzen Bridge PCMA %s/%s, 60s\n" "$calls" "$caps"
+printf "PASS Ryzen %s PCMA %s/%s, %s s\\n" "$topology" "$calls" "$caps" "$window"
