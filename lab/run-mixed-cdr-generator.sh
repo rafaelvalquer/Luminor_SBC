@@ -11,11 +11,27 @@ rtp_start_delay=${4:-0}
 [[ $rtp_start_delay =~ ^(0|[1-9][0-9]{0,2})$ && $rtp_start_delay -le 250 ]]
 here=$(cd -- "$(dirname -- "$0")" && pwd)
 sip="$here/sipp"
-[[ -z $(ip -4 route show default) && -z $(ip -6 route show default) ]]
-ip -o -4 addr show dev eth0 | grep -Fq '192.168.57.10/24'
-ip addr add 192.168.57.11/32 dev eth0
-ip addr add 192.168.57.30/32 dev eth0
-ip addr add 192.168.57.31/32 dev eth0
+[[ -z $(ip -4 route show table all default) && -z $(ip -6 route show table all default) ]]
+link=${LUMINOR_MIXED_LINK:-eth0}
+endpoints=(192.168.57.10 192.168.57.11 192.168.57.30 192.168.57.31)
+if [[ $link == eth0 ]]; then
+    ip -o -4 addr show dev "$link" | grep -Fq '192.168.57.10/24'
+    ip addr add 192.168.57.11/32 dev "$link"
+    ip addr add 192.168.57.30/32 dev "$link"
+    ip addr add 192.168.57.31/32 dev "$link"
+else
+    addresses=$(ip -o -4 addr show dev "$link")
+    for address in "${endpoints[@]}"; do
+        [[ $addresses == *" inet $address/"* ]] || {
+            printf 'missing %s on private interface %s\n' "$address" "$link" >&2
+            exit 2
+        }
+    done
+fi
+for address in "${endpoints[@]}"; do
+    route=$(ip -4 route get 192.168.57.20 from "$address")
+    [[ " $route " == *" dev $link "* && " $route " != *' via '* ]]
+done
 mkdir -- "$output"
 cd -- "$output"
 mkdir bridge transcode
@@ -46,7 +62,7 @@ cleanup() {
 }
 trap cleanup EXIT
 trap 'exit 124' TERM INT
-tcpdump -B 16384 -ni eth0 -w mixed.pcap 'udp or icmp' >capture.log 2>&1 &
+tcpdump -B 16384 -ni "$link" -w mixed.pcap 'udp or icmp' >capture.log 2>&1 &
 capture=$!
 for ((i=0; i<30; i++)); do
     if grep -q 'listening on' capture.log; then break; fi
@@ -102,12 +118,10 @@ uas_ready
 date -u +%FT%TZ > started-utc.txt
 start_leg bridge uac 192.168.57.10 31000 192.168.57.20:5060 -r 4 -rp 1000
 start_leg transcode uac 192.168.57.11 33000 192.168.57.20:5060 -r 4 -rp 1000
-failed=0
 for index in "${!pids[@]}"; do
     status=0
     wait "${pids[index]}" || status=$?
     printf '%s\t%d\n' "${legs[index]}" "$status" | tee -a sipp-exits.tsv
-    if ((status != 0)); then failed=1; fi
 done
 pids=()
 date -u +%FT%TZ > ended-utc.txt
@@ -121,5 +135,4 @@ kill -INT "$capture"
 wait "$capture"
 capture=
 grep -Fxq '0 packets dropped by kernel' capture.log
-[[ $failed == 0 ]]
 python3 -B "$here/verify-mixed-cdr-rtp.py" "$calls"

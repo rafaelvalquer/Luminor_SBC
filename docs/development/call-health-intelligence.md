@@ -802,3 +802,37 @@ O comparativo demonstra integridade de CDR e RTP sob a oferta local de 8 CPS. A 
 | `gaps.json` | `e19764da3e8ca6abd2df46713e9032cb9814f7b0fe728857af64abcb79562fc8` |
 | `result.json` | `59afd94cee964f54d358961304fe15162def0698696e1e907653cd8a8c9ed307` |
 | `summary.json` | `e60e6427381c3f84be254e7abbcaa5f001630161fb75043e471d3376ad60e5fa` |
+
+##### Gerador SIPp em outro host pelo SSH da Lightsail
+
+O SBC e o spool usaram Docker com `--network none` e PostgreSQL 17.12 em contêiner separado por socket Unix. A Lightsail executou as quatro pernas SIPp sob a fila exclusiva. Cada ponta usou um namespace com apenas loopback, cinco endereços `192.168.57.{10,11,20,30,31}/32` e nenhuma rota padrão. O adaptador troca pelo SSH existente apenas os datagramas do perfil de laboratório, com IPs, portas, tamanho do quadro e tempo de execução delimitados. O controlador exige chave de host conhecida, verifica o SHA-256 do pacote enviado e publica o resumo local de modo atômico após conferir a captura.
+
+Para reproduzir, inicie o verificador [da carga mista](#carga-mista-sipp-com-coleta-cdr-ativa) no contêiner `luminor-routing-run-<id-hex>` com `--link lo`, `--seconds 10` e relatório em `/proof/result.json`. Monte os artefatos do gerador em `/generator` como leitura e use `/generator/run/summary.json` no verificador. Provisione os cinco aliases somente no namespace descartável do SBC. Após `result.ready`, execute no controlador a partir do worktree.
+
+```text
+python -B lab/verify-mixed-cdr-external.py luminor-routing-run-<id-hex> <diretório-da-prova> /tmp/luminor-mixed-cdr-<id-hex> 10 <fixture-g729>
+```
+
+O identificador contém dez caracteres hexadecimais. A prova usa `<diretório-da-prova>/generator` para o volume do gerador, o mesmo intervalo de 10 a 60 segundos nas duas pontas e uma pasta nova no remoto. Acompanhe também a saída do SBC e confira `result.json`. Ative `--evi-batch` no SBC para repetir o outro modo. O relatório lido no SBC preserva a falha se um processo SIPp sair com código diferente de zero, inclusive quando o PCAP e a projeção SQL permitem análise completa.
+
+A regressão local confirmou contadores no cgroup Docker aninhado e uma interface pré-configurada alternativa. A revisão independente encontrou a necessidade de consultar cada rota pelo IP de origem usado pelo processo e distinguir um contador de throttling ausente de um valor zero. A solução rejeita roteamento padrão em qualquer tabela e registra `null` quando o controlador CPU deixa de expor o contador opcional. [Interface de CPU em cgroup v2](https://docs.kernel.org/admin-guide/cgroup-v2.html#cpu-interface-files)
+
+Na primeira tentativa, a fixture foi endereçada relativamente ao diretório anterior e o gerador encerrou antes de chamar. Uma segunda execução completou os fluxos e encontrou divergência nos campos de validade do snapshot. Outra execução concluiu as 80 chamadas, porém o UAS de ponte retornou 253. A reanálise preservou esse erro e identificou 160 fluxos RTP sem direção ausente. A comparação final passou a usar identidades de interfaces e rotas em JSON, excluindo o temporizador `expires`. [Código de saída do SIPp](https://manpages.debian.org/trixie/sip-tester/sipp.1.en.html)
+
+Na rodada aprovada do modo individual, foram 80 chamadas, 400 CDRs, 80 sessões e 80 tentativas reconciliadas, com 361 CDRs persistidos enquanto havia mídia ativa. A captura confirmou 160 fluxos, 100 pacotes por fluxo, tom nas quatro pernas e zero drops no kernel. O RTPengine terminou com zero sessões. A comparação do host preservou endereços e rotas padrão, a fila foi liberada e o Alpha respondeu HTTP 200 após a rodada. O transporte TCP/SSH introduz enfileiramento próprio. QG7 segue parcial para a comparação de capacidade sobre UDP nativo, com armazenamento de referência.
+
+| Artefato | SHA-256 |
+| --- | --- |
+| `mixed-cdr-external-ssh/mixed.pcap` | `e742ba245984696e42e110411a655b4ef4e9860d228022b0623df30858f495b4` |
+| `mixed-cdr-external-ssh/result.json` | `3eee4462e52b9da5341cbcd4f862f9e89efadea83d1cce369160e0cb34df33ae` |
+| `mixed-cdr-external-ssh/gaps.json` | `1cea4ac0f99f32bca4ff018edccbc961a35cafa5999ee6a16d95ef6daa4ed48e` |
+| `external-stage/repro-3bff41ce6c/mixed.pcap` | `640fa43be8b044902747c319d8db8f5180b0c9039f7f3b83ade6074d975591a1` |
+
+Os artefatos estão em `.worktrees/routing-qg7/` no worktree de validação.
+
+O modo em lote repetiu a prova depois da revisão de isolamento. As 80 chamadas, 400 CDRs, 80 sessões, 80 tentativas e 160 fluxos RTP conferiram. Houve 372 CDRs persistidos com mídia ativa e zero sessões NG residuais. O controlador preservou o código do gerador, o caminho do remoto e o estado da coleta. O wrapper foi recusado em Docker sem um namespace de rede filho antes de alterar endereços. Um controle separado rejeitou endereço obrigatório ausente, rota padrão na tabela 89 e rota por interface inesperada. O relay também passou pelos controles de quadros truncados ou acima do limite, payload inválido e tuple fora da fixture.
+
+| Artefato em `mixed-cdr-external-ssh-batch/` | SHA-256 |
+| --- | --- |
+| `mixed.pcap` | `1ab295b6d3391ffc70b4dd859d50a08e52392e79fc83b6654b498fc89e256d46` |
+| `result.json` | `c2a7c4884cb7bbab1abdd4fb611ea34d7cd5fc3986f63b92c19baa529dbef21f` |

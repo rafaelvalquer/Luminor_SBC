@@ -103,6 +103,11 @@ def main(expected):
     flows, sent, duplicates, samples = capture_streams()
     summary = {}
     failures = []
+    expected_legs = {f"{scenario}/{leg}" for scenario, leg in CASES}
+    exits = [line.split("	") for line in Path("sipp-exits.tsv").read_text().splitlines()]
+    if len(exits) != len(expected_legs) or {leg for leg, _ in exits} != expected_legs:
+        raise RuntimeError("SIPp exit report differs from the expected legs")
+    failures.extend(f"SIPp exited with {status} for {leg}" for leg, status in exits if status != "0")
     for (scenario, leg), (port, codec, frequency, _) in CASES.items():
         with Path(scenario, f"{leg}.csv").open() as stream:
             row = list(csv.DictReader(stream, delimiter=";"))[-1]

@@ -22,13 +22,28 @@ ROUTES = (("pbx", "192.168.57.30"), ("pbx_transcode", "192.168.57.31"))
 CGROUP = Path("/sys/fs/cgroup")
 
 
-def check_network():
+def check_network(link):
     for family in ("-4", "-6"):
-        if subprocess.check_output(["ip", family, "route", "show", "default"], text=True).strip():
+        if subprocess.check_output(["ip", family, "route", "show", "table", "all", "default"], text=True).strip():
             raise RuntimeError("mixed CDR regression requires a network without a default route")
-    addresses = json.loads(subprocess.check_output(["ip", "-j", "-4", "addr", "show", "dev", "eth0"]))
-    if [item["local"] for item in addresses[0]["addr_info"]] != [SBC]:
+    interfaces = json.loads(subprocess.check_output(["ip", "-j", "-4", "addr", "show", "dev", link]))
+    addresses = {item["local"] for interface in interfaces for item in interface["addr_info"]}
+    if SBC not in addresses or (link == "eth0" and addresses != {SBC}):
         raise RuntimeError("unexpected SBC address for the private regression")
+    for endpoint in ("192.168.57.10", "192.168.57.11", *(host for _, host in ROUTES)):
+        route, = json.loads(subprocess.check_output(
+            ["ip", "-j", "-4", "route", "get", endpoint, "from", SBC]))
+        if route.get("dev") != link or route.get("gateway"):
+            raise RuntimeError(f"unexpected route to {endpoint} for the private regression")
+
+
+def current_cgroup():
+    for line in Path("/proc/self/cgroup").read_text().splitlines():
+        if line.startswith("0::/"):
+            path = CGROUP / line[4:]
+            if all((path / name).is_file() for name in ("cpu.stat", "memory.current", "memory.events")):
+                return path
+    raise RuntimeError("mixed CDR regression requires readable cgroup v2 CPU and memory counters")
 
 
 def render(directory, modules, cdr, trace):
@@ -58,7 +73,7 @@ def counters(path):
     return {name: int(value) for name, value in (line.split() for line in path.read_text().splitlines())}
 
 
-def await_mix(summary, processes, collector, timeout):
+def await_mix(summary, processes, collector, cgroup, timeout):
     deadline = time.monotonic() + timeout
     poll_projection_at = time.monotonic()
     peak_sessions = 0
@@ -69,7 +84,7 @@ def await_mix(summary, processes, collector, timeout):
             raise RuntimeError("one of the SBC processes exited during the mixed regression")
         active = len(request("list")["calls"])
         peak_sessions = max(peak_sessions, active)
-        peak_memory = max(peak_memory, int((CGROUP / "memory.current").read_text()))
+        peak_memory = max(peak_memory, int((cgroup / "memory.current").read_text()))
         if active and not (summary.parent / "ended-utc.txt").exists() and time.monotonic() >= poll_projection_at:
             projected_while_active = max(projected_while_active, collector.counts()[0])
             poll_projection_at = time.monotonic() + 5
@@ -92,12 +107,14 @@ def main():
     parser.add_argument("report", type=Path)
     parser.add_argument("--seconds", type=int, default=60)
     parser.add_argument("--evi-batch", action="store_true")
+    parser.add_argument("--link", default="eth0", help="private interface already configured in the lab namespace")
     args = parser.parse_args()
     if not 10 <= args.seconds <= 300:
         parser.error("--seconds must be between 10 and 300 per class")
     if args.generator_summary.exists() or args.report.exists():
         parser.error("the result paths must be fresh")
-    check_network()
+    check_network(args.link)
+    cgroup = current_cgroup()
     bench = runpy.run_path(str(LAB / "benchmark-routing-admission.py"))
     service = bench["service"]
     collector = Collector(args.collector.resolve(strict=True), args.psql.resolve(strict=True), args.evi_batch)
@@ -132,10 +149,10 @@ def main():
             time.sleep(.05)
         else:
             raise RuntimeError("SBC and spool did not become ready")
-        start_cpu = counters(CGROUP / "cpu.stat")
-        start_memory_events = counters(CGROUP / "memory.events")
+        start_cpu = counters(cgroup / "cpu.stat")
+        start_memory_events = counters(cgroup / "memory.events")
         args.report.with_suffix(".ready").touch(exist_ok=False)
-        usage = await_mix(args.generator_summary, [sip, media, spool], collector, args.seconds + 65)
+        usage = await_mix(args.generator_summary, [sip, media, spool], collector, cgroup, args.seconds + 65)
         expected = args.seconds * 4
         samples = json.loads(args.generator_summary.read_text())
         if any(samples[scenario][leg]["completed"] != expected or samples[scenario][leg]["failed"]
@@ -153,12 +170,14 @@ WHERE phase = 'cdr.ended' AND producer_sequence = 3 AND sip_response = 200
 """)
         if int(answered) != expected * 2 or request("list")["calls"]:
             raise RuntimeError("mixed workload did not complete or left media sessions")
-        end_cpu = counters(CGROUP / "cpu.stat")
-        end_memory_events = counters(CGROUP / "memory.events")
+        end_cpu = counters(cgroup / "cpu.stat")
+        end_memory_events = counters(cgroup / "memory.events")
         if any(end_memory_events[key] != start_memory_events[key] for key in ("oom", "oom_kill")):
             raise RuntimeError("SBC cgroup recorded an OOM during the regression")
         usage["cpu_usage_usec"] = end_cpu["usage_usec"] - start_cpu["usage_usec"]
-        usage["cpu_throttled_usec"] = end_cpu["throttled_usec"] - start_cpu["throttled_usec"]
+        usage["cpu_throttled_usec"] = None
+        if "throttled_usec" in start_cpu and "throttled_usec" in end_cpu:
+            usage["cpu_throttled_usec"] = end_cpu["throttled_usec"] - start_cpu["throttled_usec"]
         usage["evi_backpressure_reports"] = (directory / "sip.log").read_bytes().count(
             b"datagram_raise: Cannot raise datagram event due to 11:")
         binaries = [Path(bench["OPENSIPS"]), Path(bench["RTPENGINE"]), collector.binary]
@@ -169,7 +188,8 @@ WHERE phase = 'cdr.ended' AND producer_sequence = 3 AND sip_response = 200
                 artifacts[str(path)] = hashlib.file_digest(stream, "sha256").hexdigest()
         report = {"seconds_per_class": args.seconds, "calls_per_second_per_class": 4, "evi_batch": args.evi_batch,
                   "postgres_delta": counts, "media_sessions_remaining": 0, "generator": samples,
-                  "affinity": sorted(os.sched_getaffinity(0)), "sha256": artifacts, **usage}
+                  "affinity": sorted(os.sched_getaffinity(0)), "link": args.link,
+                  "cgroup": str(cgroup.relative_to(CGROUP)) if cgroup != CGROUP else "/", "sha256": artifacts, **usage}
     args.report.write_text(json.dumps(report, indent=2) + "\n")
     print(json.dumps(report))
     return int(bool(samples["failures"]))
