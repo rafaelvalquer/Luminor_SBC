@@ -143,7 +143,8 @@ def check_live_rotation(process, work, out, unit, journal, cdr, group, engine):
 def main(binaries, work, out, unit, journal, cdr, group, engine):
     assert re.fullmatch(r"cdr-lab-[A-Za-z0-9]{8}-spool\.service", unit)
     assert journal == work / "routing-journal/events" and cdr == work / "evi-journal/events"
-    assert journal.stat().st_dev != cdr.stat().st_dev
+    mode = os.environ.get("LUMINOR_LAB_ROUTING_OPERATIONS")
+    assert (journal.stat().st_dev != cdr.stat().st_dev) == (mode != "recover")
     assert 0 < journal.stat().st_size < 4 * 1024 * 1024
     connection = HTTPConnection("127.0.0.1", 8080, timeout=2)
     try:
@@ -189,9 +190,9 @@ def main(binaries, work, out, unit, journal, cdr, group, engine):
         sample(process, PREFIX + "replay_up", lambda n: n == 1)
         sample(process, PREFIX + "pending_bytes", lambda n: n == 0)
         wait_for_counts((14, 2, 4))
-        if os.environ.get("LUMINOR_LAB_ROUTING_OPERATIONS") == "live":
+        if mode in ("live", "recover"):
             result = check_live_rotation(process, work, out, unit, journal, cdr, group, engine)
-            wait_for_counts((35, 5, 10))
+            wait_for_counts((42, 6, 12) if mode == "recover" else (35, 5, 10))
             assert cdr.read_bytes().startswith(commercial_during_fault)
         else:
             result = check_rotation(process, unit, journal)
@@ -202,7 +203,7 @@ def main(binaries, work, out, unit, journal, cdr, group, engine):
                   commercial_journal_bytes_after=len(commercial_during_fault),
                   commercial_events_during_fault=14, commercial_sessions_during_fault=2,
                   routing_attempts_during_fault=2, routing_attempts_after_recovery=4,
-                  isolated_filesystem=True, unauthorized_status=401)
+                  isolated_filesystem=mode != "recover", unauthorized_status=401)
     (out / "routing-journal-scrape.json").write_text(json.dumps(result, indent=2) + "\n")
     print("PASS: authenticated Prometheus scrapes during isolated Routing Trace failure, recovery and rotation")
 

@@ -7,6 +7,8 @@ import os
 from pathlib import Path
 import re
 import runpy
+import secrets
+import signal
 import socket
 import stat
 import struct
@@ -15,6 +17,7 @@ import sys
 import time
 
 from prometheus_ingestion import prom_query
+import routing_rotation_recovery as recovery
 
 
 def descendants(root):
@@ -51,7 +54,7 @@ def verify_attempts(predecessor, successor):
         fields = raw.split("|")
         assert len(fields) == 16 and fields[0] == "r1"
         expected.add((fields[1], fields[2], fields[3], fields[4], fields[11], fields[12], fields[15]))
-    assert len(expected) == 10
+    assert len(expected) == len((predecessor + successor).splitlines())
     sql = """
 SELECT node, boot, logical_call, attempt, facts->>'next_hop_host',
        COALESCE(facts->>'next_hop_port', '0'), COALESCE(facts->>'retry_sip_code', '0')
@@ -73,8 +76,8 @@ def rename(source, destination, mode):
         raise OSError(error, os.strerror(error), str(source), None, str(destination))
 
 
-def rotate(server, journal, workers):
-    client = server.with_name("client.sock")
+def rotate(server, journal, workers, after_send=None):
+    client = server.with_name(f"client-{os.getpid()}-{secrets.token_hex(3)}.sock")
     owner = server.stat()
     assert stat.S_ISSOCK(owner.st_mode) and stat.S_IMODE(owner.st_mode) == 0o600
     with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as connection:
@@ -86,6 +89,8 @@ def rotate(server, journal, workers):
             client.chmod(0o600)
             request = {"jsonrpc": "2.0", "id": 1, "method": "evi_flat_rotate", "params": {"path_to_file": str(journal)}}
             connection.sendto(json.dumps(request).encode("ascii"), str(server))
+            if after_send:
+                after_send()
             payload, control, flags, _ = connection.recvmsg(4096, socket.CMSG_SPACE(struct.calcsize("3i")))
             assert not flags & (socket.MSG_TRUNC | socket.MSG_CTRUNC)
             credentials, = [struct.unpack("3i", data) for level, kind, data in control
@@ -125,7 +130,7 @@ def call(out, label):
     (out / f"{label}.json").write_text(completed)
 
 
-def main(out, writer, unit, journal, commercial, mi):
+def checked_scope(writer, unit, journal, commercial, mi):
     match = re.fullmatch(r"cdr-lab-([A-Za-z0-9]{8})-spool\.service", unit)
     assert match
     work = Path(f"/var/lib/luminor-cdr-lab.{match[1]}")
@@ -135,6 +140,97 @@ def main(out, writer, unit, journal, commercial, mi):
     assert ns_inode != Path("/proc/1/ns/net").stat().st_ino
     assert ns_inode == Path(f"/proc/{writer}/ns/net").stat().st_ino
     assert ns_inode == Path(f"/run/netns/cdr-lab-{match[1]}").stat().st_ino
+
+
+def recovery_worker(cut, writer, unit, journal, commercial, mi):
+    checked_scope(writer, unit, journal, commercial, mi)
+    workers = descendants(writer)
+    assert writer in workers and len(workers) > 1
+
+    def reopen(predecessor):
+        rotate(mi, journal, workers, lambda: recovery.cut_at("mi-sent", cut))
+        await_condition(lambda: descendants(writer) == workers and no_open_inode(workers, predecessor)
+                        and descendants(writer) == workers, "predecessor still has an open writer descriptor")
+
+    report = recovery.resume(journal, workers[writer], rename, reopen, cut)
+    print(json.dumps(report))
+
+
+def exercise_recovery(out, writer, unit, journal, commercial, mi, workers, cursor, before, wait_for_counts):
+    filesystem = subprocess.check_output(["findmnt", "-n", "-T", str(journal.parent), "-o", "FSTYPE"],
+                                         text=True, timeout=5).strip()
+    assert filesystem not in ("tmpfs", "ramfs")
+    pending = journal.with_suffix(".pending")
+    sealed = journal.with_suffix(".sealed")
+    prepared = journal.with_suffix(".next")
+    manifest = journal.with_suffix(".rotation.json")
+    original_identity = identity(journal.stat())
+    stopped = []
+
+    def execute(cut, phase):
+        completed = subprocess.run([sys.executable, "-B", __file__, "--recovery-worker", cut, str(writer),
+                                    unit, str(journal), str(commercial), str(mi)],
+                                   capture_output=True, text=True, timeout=30)
+        expected = 0 if cut == "none" else -signal.SIGKILL
+        assert completed.returncode == expected, (cut, completed.returncode, completed.stderr)
+        facts = recovery.read_manifest(manifest)
+        owner = journal.stat().st_uid, journal.stat().st_gid
+        assert recovery.classify(recovery.snapshot(journal, owner), facts) == phase
+        assert descendants(writer) == workers
+        if expected:
+            stopped.append({"cut": cut, "returncode": completed.returncode, "state": phase})
+        return facts
+
+    facts = execute("manifest", "prepared")
+    assert identity(prepared.stat()) == tuple(facts["successor"]) and not pending.exists()
+    started = time.time()
+    execute("pending", "staged")
+    assert identity(journal.stat()) == original_identity and not prepared.exists()
+    execute("exchange", "exchanged")
+    assert identity(pending.stat()) == original_identity and journal.stat().st_size == 0
+    call(out, "exchange-controller-killed")
+    wait_for_counts((28, 4, 6))
+    predecessor = pending.read_bytes()
+    assert predecessor.startswith(before) and predecessor.endswith(b"\n") and len(predecessor.splitlines()) == 8
+    assert journal.stat().st_size == 0
+    execute("mi-sent", "exchanged")
+    execute("mi", "exchanged")
+    assert no_open_inode(workers, original_identity) and pending.read_bytes() == predecessor
+    call(out, "mi-controller-killed")
+    wait_for_counts((35, 5, 6))
+    assert len(journal.read_bytes().splitlines()) == 2 and pending.read_bytes() == predecessor
+    position = json.loads(cursor.read_text())
+    assert (position["Device"], position["Inode"], position["Offset"]) == (*original_identity, len(before))
+    await_condition(lambda: sample_value("luminor_sbc_routing_trace_journal_replay_up", 0)
+                    and sample_value("luminor_sbc_cdr_journal_replay_up", 1)
+                    and sample_value("luminor_sbc_routing_trace_journal_retained_bytes", len(predecessor) + journal.stat().st_size)
+                    and continuous(started), "both scrapes must stay up while rotation is interrupted")
+    execute("sealed", "sealed")
+    wait_for_counts((35, 5, 10))
+    execute("none", "sealed")
+    call(out, "resumed-after-seal")
+    wait_for_counts((42, 6, 12))
+    successor = journal.read_bytes()
+    assert len(successor.splitlines()) == 4 and successor.endswith(b"\n") and sealed.read_bytes() == predecessor
+    await_condition(lambda: sample_value("luminor_sbc_routing_trace_journal_pending_bytes", 0), "cursor did not drain")
+    position = json.loads(cursor.read_text())
+    assert (position["Device"], position["Inode"], position["Offset"]) == (*facts["successor"], len(successor))
+    assert not pending.exists() and not prepared.exists() and descendants(writer) == workers
+    verify_attempts(predecessor, successor)
+    (out / "events.sealed").write_bytes(predecessor)
+    (out / "events.active").write_bytes(successor)
+    (out / "handoff.json").write_text(json.dumps(facts, indent=2) + "\n")
+    report = {"exchange_started_at": started, "writer": writer, "workers": sorted(workers), "cuts": stopped,
+              "filesystem": filesystem,
+              "predecessor_bytes": len(predecessor), "successor_bytes": len(successor), "counts": [42, 6, 12],
+              "predecessor_sha256": hashlib.sha256(predecessor).hexdigest(),
+              "successor_sha256": hashlib.sha256(successor).hexdigest(), "cursor": position}
+    (out / "rotation.json").write_text(json.dumps(report, indent=2) + "\n")
+    print("PASS: six controller deaths, same OpenSIPS writer, ordered recovery from manifest and inodes")
+
+
+def main(out, writer, unit, journal, commercial, mi):
+    checked_scope(writer, unit, journal, commercial, mi)
     helpers = runpy.run_path(str(Path(__file__).with_name("check-routing-journal.py")))
     wait_for_counts = helpers["wait_for_counts"]
     cursor = Path("/var/lib", unit.removesuffix(".service") + "-routing", ".evi-journal-cursor")
@@ -142,7 +238,8 @@ def main(out, writer, unit, journal, commercial, mi):
     sealed = journal.with_suffix(".sealed")
     assert not os.path.lexists(pending) and not os.path.lexists(sealed)
     original = journal.stat()
-    assert original.st_dev != commercial.stat().st_dev
+    recovery_mode = os.environ.get("LUMINOR_LAB_ROUTING_OPERATIONS") == "recover"
+    assert (original.st_dev == commercial.stat().st_dev) == recovery_mode
     preexisting = journal.read_bytes().splitlines()
     assert len(preexisting) == 4
 
@@ -157,6 +254,9 @@ def main(out, writer, unit, journal, commercial, mi):
     await_condition(checkpointed, "routing cursor did not reach predecessor EOF")
     workers = descendants(writer)
     assert len(workers) > 1 and not no_open_inode(workers, identity(original))
+    if recovery_mode:
+        exercise_recovery(out, writer, unit, journal, commercial, mi, workers, cursor, before, wait_for_counts)
+        return
     directory = os.open(journal.parent, os.O_RDONLY | os.O_DIRECTORY)
     try:
         with pending.open("xb") as successor:
@@ -219,5 +319,9 @@ def main(out, writer, unit, journal, commercial, mi):
 
 
 if __name__ == "__main__":
+    if sys.argv[1] == "--recovery-worker":
+        _, cut, writer, unit, journal, commercial, mi = sys.argv[1:]
+        recovery_worker(cut, int(writer), unit, Path(journal), Path(commercial), Path(mi))
+        sys.exit(0)
     out, writer, unit, journal, commercial, mi = sys.argv[1:]
     main(Path(out), int(writer), unit, Path(journal), Path(commercial), Path(mi))
