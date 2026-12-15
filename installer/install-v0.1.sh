@@ -8,10 +8,10 @@ die() { printf 'FAIL %s\n' "$*" >&2; exit 1; }
 usage() {
     printf '%s\n' 'Usage: install-v0.1.sh --release-dir DIR --manifest-sha256 HEX' \
         '       --profile FILE --media FILE --private-ip IPv4 --node NAME' \
-        '       [--sip-ladder-trunk NAME] [--offline] [--validate-input]'
+        '       [--sip-ladder-trunk NAME] [--observability-storage MOUNT] [--offline] [--validate-input]'
 }
 
-bundle='' digest='' profile='' media='' private_ip='' node=''
+bundle='' digest='' profile='' media='' private_ip='' node='' observability_storage=''
 offline=0 validate_only=0
 trunks=()
 while (($#)); do
@@ -19,12 +19,13 @@ while (($#)); do
         --help|-h) usage; exit 0 ;;
         --offline) offline=1; shift ;;
         --validate-input) validate_only=1; shift ;;
-        --release-dir|--manifest-sha256|--profile|--media|--private-ip|--node|--sip-ladder-trunk)
+        --release-dir|--manifest-sha256|--profile|--media|--private-ip|--node|--sip-ladder-trunk|--observability-storage)
             (($# >= 2)) || die "missing value for $1"
             case $1 in
                 --release-dir) bundle=$2 ;; --manifest-sha256) digest=$2 ;;
                 --profile) profile=$2 ;; --media) media=$2 ;; --private-ip) private_ip=$2 ;;
                 --node) node=$2 ;; --sip-ladder-trunk) trunks+=(--sip-ladder-trunk "$2") ;;
+                --observability-storage) observability_storage=$2 ;;
             esac
             shift 2 ;;
         *) usage >&2; die "unknown argument: $1" ;;
@@ -35,6 +36,19 @@ done
     die 'Debian 13 amd64 is required'
 [[ -d $bundle && -f $profile && -f $media && $digest =~ ^[a-fA-F0-9]{64}$ &&
    $private_ip =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}$ && $node =~ ^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$ ]] || die 'invalid or missing input'
+if [[ $observability_storage ]]; then
+    [[ $observability_storage =~ ^/([A-Za-z0-9_.-]+/)*[A-Za-z0-9_.-]+$ ]] || die 'invalid observability mount path'
+    [[ -d $observability_storage && $(realpath -e -- "$observability_storage") == "$observability_storage" ]] ||
+        die 'observability storage must be a canonical directory'
+    mountpoint -q -- "$observability_storage" || die 'observability journals require a dedicated mount'
+    storage_device=$(stat -c %d -- "$observability_storage")
+    [[ $storage_device != "$(stat -c %d /)" && $storage_device != "$(stat -c %d /var/lib)" ]] ||
+        die 'observability journals must use a filesystem separate from /var/lib'
+    mode=$(stat -c %a -- "$observability_storage")
+    [[ $(stat -c %u -- "$observability_storage") == 0 ]] && (( (8#$mode & 0022) == 0 )) ||
+        die 'observability mount must be owned and writable only by root'
+    ((${#trunks[@]} == 0)) || die 'declare SIP Ladder trunks inside the observability profile'
+fi
 bundle=$(realpath -e -- "$bundle")
 installer=$(cd -- "$(dirname -- "$0")" && pwd -P)
 helper=$installer/../lab/install-alpha-console.sh
@@ -120,13 +134,6 @@ done
 install -m 0600 -- "$profile" "$work/profile.json"
 install -m 0600 -- "$media" "$work/config/rtpengine.conf"
 
-if [[ -e $policy || -L $policy ]]; then
-    saved_policy=$(mktemp /usr/sbin/.luminor-policy.XXXXXXXX)
-    mv -Tf -- "$policy" "$saved_policy"
-fi
-policy_active=1
-printf '#!/bin/sh\nexit 101\n' >"$policy"
-chmod 0755 "$policy"
 apt_options=(--yes --no-install-recommends)
 dependencies=(postgresql-17 postgresql-client-17 python3 iproute2 curl openssl util-linux "rtpengine-daemon=$rtpengine_version")
 apt_runner=()
@@ -135,27 +142,15 @@ if ((offline)); then
     apt_runner=(unshare --net)
     apt_options+=(-o Acquire::Retries=0)
 fi
-"${apt_runner[@]}" apt-get install "${apt_options[@]}" "$work/packages/"*.deb "${dependencies[@]}"
-systemctl disable opensips.service rtpengine-daemon.service
-restore_policy
-[[ -z $(dpkg --audit) ]] || die 'Debian packages are not fully configured'
-
-python3 - "$work/config/rtpengine.conf" "$private_ip" "$work/alpha.tar.gz" <<'PY'
-import configparser
-import ipaddress
-import subprocess
+if ! command -v python3 >/dev/null; then
+    "${apt_runner[@]}" apt-get install "${apt_options[@]}" python3
+fi
+python3 - "$work/alpha.tar.gz" <<'PY'
+from pathlib import PurePosixPath
 import sys
 import tarfile
-from pathlib import PurePosixPath
 
-media, private, archive = sys.argv[1:]
-settings = configparser.ConfigParser(interpolation=None)
-with open(media, encoding='utf-8') as stream:
-    settings.read_file(stream)
-assert settings['rtpengine']['interface'] == private, 'media interface does not match --private-ip'
-assert settings['rtpengine']['listen-ng'] == '127.0.0.1:2223', 'NG must use the local control socket'
-addresses = __import__('json').loads(subprocess.check_output(['ip', '-j', '-4', 'address', 'show']))
-assert any(item['local'] == str(ipaddress.IPv4Address(private)) for link in addresses for item in link.get('addr_info', [])), 'private IP must already be configured'
+archive = sys.argv[1]
 with tarfile.open(archive) as bundle:
     for member in bundle:
         path = PurePosixPath(member.name)
@@ -164,8 +159,56 @@ PY
 tar -xzf "$work/alpha.tar.gz" --no-same-owner --no-same-permissions -C "$work/alpha"
 release=$(cat "$work/alpha/COMMIT")
 [[ $release =~ ^[a-f0-9]{40}$ ]] || die 'invalid Alpha revision'
-python3 -B "$work/alpha/opensips/compile-trunks.py" "$work/profile.json" --out "$work/config/opensips.cfg" \
-    --cdr-node "$node" --cdr-generation "$(openssl rand -hex 16)" --cdr-socket /run/luminor-sbc-evi/events.sock "${trunks[@]}"
+declared=$(python3 - "$work/profile.json" <<'PY'
+import json
+import sys
+
+with open(sys.argv[1], encoding="utf-8") as source:
+    profile = json.load(source)
+print(int(isinstance(profile, dict) and "observability" in profile))
+PY
+)
+seed=$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')
+compile=(python3 -B "$work/alpha/opensips/compile-trunks.py" "$work/profile.json" --out "$work/config/opensips.cfg")
+if ((declared)); then
+    [[ $observability_storage ]] || die 'declared observability requires --observability-storage'
+    LUMINOR_OBSERVABILITY_NODE="$node" LUMINOR_OBSERVABILITY_GENERATION="$seed" \
+        LUMINOR_OBSERVABILITY_CDR_SOCKET=/run/luminor-sbc-evi/events.sock \
+        LUMINOR_OBSERVABILITY_CDR_JOURNAL="$observability_storage/cdr/events.log" \
+        LUMINOR_OBSERVABILITY_ROUTING_JOURNAL="$observability_storage/routing/events.log" "${compile[@]}"
+else
+    [[ ! $observability_storage ]] || die '--observability-storage requires a declared observability profile'
+    "${compile[@]}" --cdr-node "$node" --cdr-generation "$seed" \
+        --cdr-socket /run/luminor-sbc-evi/events.sock "${trunks[@]}"
+fi
+
+if [[ -e $policy || -L $policy ]]; then
+    saved_policy=$(mktemp /usr/sbin/.luminor-policy.XXXXXXXX)
+    mv -Tf -- "$policy" "$saved_policy"
+fi
+policy_active=1
+printf '#!/bin/sh\nexit 101\n' >"$policy"
+chmod 0755 "$policy"
+"${apt_runner[@]}" apt-get install "${apt_options[@]}" "$work/packages/"*.deb "${dependencies[@]}"
+systemctl disable opensips.service rtpengine-daemon.service
+restore_policy
+[[ -z $(dpkg --audit) ]] || die 'Debian packages are not fully configured'
+
+python3 - "$work/config/rtpengine.conf" "$private_ip" <<'PY'
+import configparser
+import ipaddress
+import subprocess
+import sys
+
+media, private = sys.argv[1:]
+settings = configparser.ConfigParser(interpolation=None)
+with open(media, encoding='utf-8') as stream:
+    settings.read_file(stream)
+assert settings['rtpengine']['interface'] == private, 'media interface does not match --private-ip'
+assert settings['rtpengine']['listen-ng'] == '127.0.0.1:2223', 'NG must use the local control socket'
+addresses = __import__('json').loads(subprocess.check_output(['ip', '-j', '-4', 'address', 'show']))
+assert any(item['local'] == str(ipaddress.IPv4Address(private)) for link in addresses for item in link.get('addr_info', [])), 'private IP must already be configured'
+PY
 listeners=$(python3 - "$work/config/opensips.cfg" "$private_ip" <<'PY'
 import re
 import sys
@@ -187,16 +230,29 @@ install -d -m 0750 "$work/opensips"
 if [[ ! -d /etc/postgresql/17/main ]]; then pg_createcluster 17 main; fi
 bash "$work/lab/install-alpha-console.sh" "$release" "$work/alpha"
 ladder=0
-if ((${#trunks[@]})); then ladder=1; fi
-bash "$work/installer/install-telemetry.sh" "$node" "$listeners" "$ladder"
+if ((declared || ${#trunks[@]})); then ladder=1; fi
+telemetry=("$node" "$listeners" "$ladder")
+if ((declared)); then telemetry+=("$observability_storage" "$seed"); fi
+bash "$work/installer/install-telemetry.sh" "${telemetry[@]}"
 install -m 0644 -- "$work/config/opensips.cfg" "$work/config/rtpengine.conf" /etc/luminor/sbc/
 config_package=${packages[luminor-sbc-config]}
 config_hash=$(sha256sum "$config_package" | cut -d ' ' -f1)
 bash "$work/installer/install.sh" --package "$config_package" --sha256 "$config_hash" \
     --config-dir "$work/config" --private-ip "$private_ip" --non-interactive --start
 systemctl enable luminor-sbc-signaling.service
-for unit in luminor-sbc-signaling luminor-sbc-media luminor-sbc-api luminor-sbc-agent luminor-sbc-cdr-spool postgresql@17-main; do
-    systemctl is-active --quiet "$unit"
+units=(luminor-sbc-signaling luminor-sbc-media luminor-sbc-api luminor-sbc-agent luminor-sbc-cdr-spool postgresql@17-main)
+if ((ladder)); then units+=(luminor-sbc-sip-trace); fi
+installed_ready() {
+    local unit
+    for unit in "${units[@]}"; do systemctl is-active --quiet "$unit" || return 1; done
+    curl --max-time 1 -fs -o /dev/null http://127.0.0.1:8080/
+}
+for _ in {1..50}; do
+    if installed_ready; then break; fi
+    sleep .2
 done
-if ((ladder)); then systemctl is-active --quiet luminor-sbc-sip-trace.service; fi
+if ! installed_ready; then
+    systemctl show -p Id -p ActiveState -p SubState "${units[@]}" >&2
+    die 'installed services did not become ready'
+fi
 printf 'Luminor SBC v0.1.0 installed (%s). Console: http://127.0.0.1:8080/\n' "$release"

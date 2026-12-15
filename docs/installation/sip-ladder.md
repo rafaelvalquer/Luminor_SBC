@@ -51,6 +51,14 @@ A OpenSIPS usa a seed, o relógio e o PID para derivar a geração efetiva de ca
 
 O contrato pressupõe os diretórios de escrita e replay do spool, a unidade do coletor para troncos com Ladder e a privacidade do namespace. O parser valida a configuração SIP. As verificações de publicação ainda precisam comprovar a prontidão desses consumidores. [Prova do compilador e limites](../development/call-health-intelligence.md#política-de-observabilidade-nas-revisões)
 
+### Provisionamento com o instalador Debian
+
+Para uma instalação limpa com `observability` no JSON, passe `--observability-storage /caminho/absoluto` ao instalador unificado. Monte previamente um filesystem persistente com limite próprio, separado dos dispositivos de `/` e `/var/lib`. Use um ponto de montagem canônico, de root, sem escrita de grupo ou outros, e com permissão de travessia para os serviços. Preserve o ponto de montagem ao reiniciar a máquina. Para uma montagem no fstab, use `nofail` e um prazo limitado de espera do dispositivo para o boot prosseguir se o volume faltar. O instalador recusa a combinação com `--sip-ladder-trunk`. A lista de troncos fica no próprio perfil.
+
+No modo opt-in o instalador gera a seed uma vez, usa a mesma seed na compilação inicial e grava o contrato em `/etc/luminor/sbc/observability-compiler.env`. O drop-in do Node Agent carrega esse arquivo depois de `agent.env`. O spool mantém estados separados para CDR e Routing Trace, com journals sob `cdr/events.log` e `routing/events.log`. O coletor escuta no loopback com os mesmos nó e listeners SIP. A prontidão inicial exige os endpoints Unix de replay e o socket privado do coletor.
+
+O instalador prepara o volume sem truncar journals existentes. Na ativação com o volume indisponível, a sinalização valida e carrega um runtime temporário com as assinaturas dos journals indisponíveis desativadas. As chamadas, a emissão HEP autorizada e a sinalização permanecem possíveis. A coleta durável retorna depois de remontar o volume e reiniciar consumidor e sinalização. Preserve a cópia do contrato, os journals e os cursores do spool para recuperação. Os limites da fila protegem o spool e o volume separado protege o filesystem do sistema. O uso contínuo requer alarmes de ocupação e rotação coordenada com verificação do cursor, além da validação de capacidade da release. [Evidências do provisionamento](../development/call-health-intelligence.md#provisionamento-persistente-dos-journals)
+
 ## Evidência da primeira entrega
 
 Em OpenSIPS 3.6.10, a comparação independente no loopback registrou 14 mensagens SIP e 13 eventos HEP no failover `503 → 200`, 22 e 20 nas duas chamadas com BYE `481` e 19 e 17 no re-INVITE retransmitido e rejeitado com `488`. As diferenças se limitaram ao `100 Trying` automático das transações ingressantes. RTP, RTCP e a limpeza NG passaram nos cenários aplicáveis. Com o coletor ausente, o failover e o BYE terminaram e o CDR preservou sete marcos.

@@ -2,12 +2,73 @@
 # Provision the local CDR writer and optional SIP Ladder for the unified installer.
 set -euo pipefail
 umask 077
-[[ $EUID == 0 && $# == 3 ]]
+[[ $EUID == 0 && ( $# == 3 || $# == 5 ) ]]
 node=$1
 listeners=$2
 ladder=$3
 [[ $node =~ ^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$ && $ladder =~ ^[01]$ ]]
 config=/etc/luminor/sbc
+durable=0
+evi_socket=/run/luminor-sbc-evi/events.sock
+metrics_socket=/run/luminor-cdr-metrics/metrics.sock
+compiler_env=$config/observability-compiler.env
+die() { printf 'FAIL %s\n' "$*" >&2; exit 1; }
+
+emit_compiler_env() {
+    printf 'LUMINOR_OBSERVABILITY_NODE=%s\nLUMINOR_OBSERVABILITY_GENERATION=%s\n' "$node" "$seed"
+    printf 'LUMINOR_OBSERVABILITY_CDR_SOCKET=%s\nLUMINOR_OBSERVABILITY_CDR_JOURNAL=%s\n' "$evi_socket" "$cdr_journal"
+    printf 'LUMINOR_OBSERVABILITY_ROUTING_JOURNAL=%s\n' "$routing_journal"
+}
+
+if (($# == 5)); then
+    durable=1
+    storage=$4
+    seed=$5
+    [[ $ladder == 1 && $seed =~ ^[a-f0-9]{32}$ &&
+       $storage =~ ^(/[A-Za-z0-9_.-]+)+$ && -d $storage &&
+       $(realpath -e -- "$storage") == "$storage" ]] || die 'invalid observability storage or identity'
+    [[ $(stat -c %u -- "$storage") == 0 ]] || die 'observability storage must belong to root'
+    storage_mode=$(stat -c %a -- "$storage")
+    storage_device=$(stat -c %d -- "$storage")
+    if ((8#$storage_mode & 022)) || ! mountpoint -q -- "$storage" ||
+       [[ $storage_device == "$(stat -c %d /)" || $storage_device == "$(stat -c %d /var/lib)" ]]; then
+        die 'observability requires a separate root-owned mount without group or other write access'
+    fi
+    storage_unit=$(systemd-escape --path --suffix=mount -- "$storage")
+    cdr_journal=$storage/cdr/events.log
+    routing_journal=$storage/routing/events.log
+    if [[ -e $compiler_env || -L $compiler_env ]]; then
+        [[ -f $compiler_env && ! -L $compiler_env && $(stat -c '%u:%g:%a:%h' -- "$compiler_env") == 0:0:600:1 ]] &&
+            emit_compiler_env | cmp -s -- "$compiler_env" - || die 'existing observability compiler contract differs'
+    fi
+elif [[ -e $compiler_env || -L $compiler_env ]]; then
+    die 'existing durable observability requires storage and seed'
+fi
+
+prepare_journal() (
+    local file=$1 directory
+    directory=$(dirname -- "$file")
+    if [[ ! -e $directory && ! -L $directory ]]; then
+        mkdir -m 0750 -- "$directory"
+        chown -- "$evi_uid:$evi_gid" "$directory"
+    fi
+    [[ -d $directory && ! -L $directory &&
+       $(stat -c '%u:%g:%a:%d' -- "$directory") == "$evi_uid:$evi_gid:750:$storage_device" ]] ||
+        die "invalid journal directory metadata: $directory"
+    if [[ ! -e $file && ! -L $file ]]; then
+        local temporary
+        temporary=$(mktemp -- "$storage/.journal.XXXXXXXX")
+        trap 'rm -f -- "$temporary"' EXIT
+        chmod 0640 -- "$temporary"
+        chown -- "$evi_uid:$evi_gid" "$temporary"
+        mv -T --no-copy --update=none-fail -- "$temporary" "$file"
+        trap - EXIT
+    fi
+    [[ -f $file && ! -L $file &&
+       $(stat -c '%u:%g:%a:%h:%d' -- "$file") == "$evi_uid:$evi_gid:640:1:$storage_device" ]] ||
+        die "invalid active journal metadata: $file"
+)
+
 pg() { runuser -u postgres -- psql -Xq -v ON_ERROR_STOP=1 -d luminor_alpha "$@"; }
 for role in luminor_cdr_writer luminor_sip_trace_writer; do
     if ! id "$role" >/dev/null 2>&1; then
@@ -15,6 +76,12 @@ for role in luminor_cdr_writer luminor_sip_trace_writer; do
     fi
 done
 if ! getent group luminor-sbc-evi >/dev/null; then groupadd --system luminor-sbc-evi; fi
+evi_uid=$(id -u opensips)
+evi_gid=$(getent group luminor-sbc-evi | cut -d: -f3)
+if ((durable)); then
+    prepare_journal "$cdr_journal"
+    prepare_journal "$routing_journal"
+fi
 install -d -m 0755 /etc/tmpfiles.d
 printf '%s\n' 'd /run/luminor-sbc-evi 0750 luminor_cdr_writer luminor-sbc-evi -' >/etc/tmpfiles.d/luminor-sbc-evi.conf
 chmod 0644 /etc/tmpfiles.d/luminor-sbc-evi.conf
@@ -49,24 +116,55 @@ cat >/etc/systemd/system/luminor-sbc-signaling.service.d/integrated.conf <<'UNIT
 [Unit]
 Wants=luminor-sbc-cdr-spool.service
 After=luminor-sbc-cdr-spool.service
+UNIT
+if ((durable)); then
+    printf 'Wants=%s\nAfter=%s\n' "$storage_unit" "$storage_unit" >>/etc/systemd/system/luminor-sbc-signaling.service.d/integrated.conf
+fi
+cat >>/etc/systemd/system/luminor-sbc-signaling.service.d/integrated.conf <<'UNIT'
 [Service]
 DynamicUser=no
 User=opensips
 Group=opensips
 SupplementaryGroups=luminor-sbc-evi
 UNIT
+if ((durable)); then
+    {
+        printf 'Environment=LUMINOR_OBSERVABILITY_STORAGE=%s\n' "$storage"
+        printf 'ReadWritePaths=-%s/cdr -%s/routing\n' "$storage" "$storage"
+        cat <<'UNIT'
+ExecStartPre=
+ExecStart=
+ExecStart=/usr/lib/luminor/sbc/opensips-runtime.sh --activate /etc/luminor/sbc/opensips.cfg /run/luminor-sbc-signaling/opensips.cfg
+UNIT
+    } >>/etc/systemd/system/luminor-sbc-signaling.service.d/integrated.conf
+fi
 cat >/etc/systemd/system/luminor-sbc-cdr-spool.service.d/integrated.conf <<UNIT
 [Unit]
 Wants=postgresql@17-main.service
 After=systemd-tmpfiles-setup.service postgresql@17-main.service
+UNIT
+if ((durable)); then
+    printf 'RequiresMountsFor=%s\nConditionPathIsMountPoint=%s\n' "$storage" "$storage" >>/etc/systemd/system/luminor-sbc-cdr-spool.service.d/integrated.conf
+fi
+cat >>/etc/systemd/system/luminor-sbc-cdr-spool.service.d/integrated.conf <<UNIT
 [Service]
 DynamicUser=no
 User=luminor_cdr_writer
 SupplementaryGroups=luminor-sbc-evi
 ReadWritePaths=/run/luminor-sbc-evi
 ExecStart=
-ExecStart=/opt/luminor/sbc/bin/luminor-cdr-spool --node $node --state-dir /var/lib/luminor-cdr-spool --admission-socket /run/luminor-cdr-admission/events.sock --evi-socket /run/luminor-sbc-evi/events.sock --evi-uid $(id -u opensips) --evi-gid $(getent group luminor-sbc-evi | cut -d: -f3)
 UNIT
+if ((durable)); then
+    printf 'StateDirectory=luminor-cdr-routing\n' >>/etc/systemd/system/luminor-sbc-cdr-spool.service.d/integrated.conf
+fi
+spool_start=(/opt/luminor/sbc/bin/luminor-cdr-spool --node "$node" --state-dir /var/lib/luminor-cdr-spool
+             --admission-socket /run/luminor-cdr-admission/events.sock --evi-socket "$evi_socket"
+             --evi-uid "$evi_uid" --evi-gid "$evi_gid")
+if ((durable)); then
+    spool_start+=(--evi-journal "$cdr_journal" --routing-journal "$routing_journal"
+                  --routing-state-dir /var/lib/luminor-cdr-routing --metrics-socket "$metrics_socket")
+fi
+printf 'ExecStart=%s\n' "${spool_start[*]}" >>/etc/systemd/system/luminor-sbc-cdr-spool.service.d/integrated.conf
 if ((ladder)); then
     printf 'LUMINOR_SIP_TRACE_NODE=%s\nLUMINOR_SIP_TRACE_LISTENERS=%s\n' "$node" "$listeners" >"$config/sip-trace.env"
     printf 'host=/var/run/postgresql dbname=luminor_alpha user=luminor_sip_trace_writer sslmode=disable\n' >"$config/sip-trace-postgres-dsn"
@@ -81,7 +179,49 @@ UNIT
 fi
 chmod 0644 /etc/systemd/system/luminor-sbc-{signaling,cdr-spool}.service.d/integrated.conf
 if ((ladder)); then chmod 0644 /etc/systemd/system/luminor-sbc-sip-trace.service.d/integrated.conf; fi
+if ((durable)); then
+    if [[ ! -e $compiler_env ]]; then
+        (
+            temporary=$(mktemp -- "$config/.observability.XXXXXXXX")
+            trap 'rm -f -- "$temporary"' EXIT
+            emit_compiler_env >"$temporary"
+            chown 0:0 -- "$temporary"
+            mv -T --no-copy --update=none-fail -- "$temporary" "$compiler_env"
+        )
+    fi
+    install -d -m 0755 /etc/systemd/system/luminor-sbc-agent.service.d
+    printf '[Service]\nEnvironmentFile=%s\n' "$compiler_env" >/etc/systemd/system/luminor-sbc-agent.service.d/observability.conf
+    chmod 0644 /etc/systemd/system/luminor-sbc-agent.service.d/observability.conf
+fi
 systemctl daemon-reload
+if ((durable)); then
+    systemctl enable luminor-sbc-cdr-spool.service luminor-sbc-sip-trace.service
+    systemctl restart luminor-sbc-cdr-spool.service luminor-sbc-sip-trace.service
+    telemetry_ready() {
+        local pid cdr_metrics routing_metrics
+        systemctl is-active --quiet luminor-sbc-cdr-spool.service &&
+            systemctl is-active --quiet luminor-sbc-sip-trace.service || return 1
+        [[ -S $evi_socket ]] || return 1
+        cdr_metrics=$(curl --unix-socket "$metrics_socket" --max-time 0.4 -fs http://localhost/metrics) || return 1
+        grep -Fxq 'luminor_sbc_cdr_journal_replay_up 1' <<<"$cdr_metrics" || return 1
+        routing_metrics=$(curl --unix-socket "$metrics_socket" --max-time 0.4 -fs http://localhost/routing/metrics) || return 1
+        grep -Fxq 'luminor_sbc_routing_trace_journal_replay_up 1' <<<"$routing_metrics" &&
+            grep -Fxq 'luminor_sbc_routing_trace_delivery_replay_up 1' <<<"$routing_metrics" || return 1
+        pid=$(systemctl show --property=MainPID --value luminor-sbc-sip-trace.service) || return 1
+        [[ $pid =~ ^[1-9][0-9]*$ ]] || return 1
+        ss -H -lunp 'sport = :9060' | awk -v pid="$pid" '
+            $4 == "127.0.0.1:9060" && index($0, "pid=" pid ",") { ready=1 }
+            END { exit !ready }'
+    }
+    for _ in {1..30}; do
+        if telemetry_ready; then
+            systemctl restart luminor-sbc-agent.service
+            exit 0
+        fi
+        sleep .2
+    done
+    die 'durable observability consumers did not become ready'
+fi
 systemctl enable --now luminor-sbc-cdr-spool.service
 if ((ladder)); then systemctl enable --now luminor-sbc-sip-trace.service; fi
 for _ in {1..50}; do

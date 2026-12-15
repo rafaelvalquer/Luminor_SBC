@@ -17,6 +17,8 @@ fi
 resume=${LUMINOR_CLEAN_RESUME:-0}
 backup=${LUMINOR_CLEAN_BACKUP:-}
 verify_only=${LUMINOR_CLEAN_VERIFY_ONLY:-0}
+without_storage=${LUMINOR_CLEAN_WITHOUT_OBSERVABILITY_STORAGE:-0}
+[[ $without_storage == 0 || ( $without_storage == 1 && $verify_only == 1 && ${LUMINOR_CLEAN_VM:-0} == 1 ) ]]
 number=7000
 [[ $resume =~ ^[01]$ && $verify_only =~ ^[01]$ ]]
 if ((verify_only)); then [[ $resume == 0 ]]; fi
@@ -47,7 +49,7 @@ if ((verify_only)); then
         fi
         for file in opensips.cfg rtpengine.conf; do cmp -- "$backup/$file" "/etc/luminor/sbc/$file"; done
         number=7042
-    else
+    elif (( ! without_storage )); then
         [[ $(counts) == '0|0|0' ]]
     fi
     IFS='|' read -r baseline_sessions baseline_cdr baseline_messages <<<"$(counts)"
@@ -176,7 +178,11 @@ bash "$input/install.sh" --package "$package" --sha256 "$hash" --config-dir "$wo
     --private-ip 192.168.56.20 --non-interactive --start >"$evidence/engines-install.log" 2>&1
 fi
 for unit in luminor-sbc-signaling luminor-sbc-media luminor-sbc-cdr-spool luminor-sbc-sip-trace luminor-sbc-api luminor-sbc-agent postgresql@17-main; do
-    systemctl is-active --quiet "$unit"
+    if ((without_storage)) && [[ $unit == luminor-sbc-cdr-spool ]]; then
+        [[ $(systemctl is-active "$unit") == inactive ]]
+    else
+        systemctl is-active --quiet "$unit"
+    fi
     systemctl show "$unit" -p Id -p ActiveState -p MainPID -p InvocationID >>"$evidence/services.txt"
 done
 for _ in {1..40}; do
@@ -215,14 +221,38 @@ ffmpeg -nostdin -v error -f lavfi -i 'sine=frequency=440:sample_rate=8000:durati
 ffmpeg -nostdin -v error -f lavfi -i 'sine=frequency=880:sample_rate=8000:duration=4' -ac 1 -f alaw uas.alaw
 sed "s/7000/$number/g" "$input/sipp/p0-uac.xml" >uac.xml
 sed "s/7000/$number/g" "$input/sipp/p0-uas.xml" >uas.xml
-capture= callee=
-cleanup() { for child in "$callee" "$capture"; do if [[ $child ]]; then kill -TERM "$child" 2>/dev/null || true; wait "$child" || true; fi; done; }
+capture= callee= spool_paused=0
+cleanup() {
+    local result=$? child
+    for child in "$callee" "$capture"; do
+        if [[ $child ]]; then kill -TERM "$child" 2>/dev/null || true; wait "$child" || true; fi
+    done
+    if ((spool_paused)); then systemctl start luminor-sbc-cdr-spool.service || true; fi
+    return "$result"
+}
 trap cleanup EXIT
+replay_journal=${LUMINOR_CLEAN_REPLAY_JOURNAL:-}
+if [[ $replay_journal ]]; then
+    [[ $verify_only == 1 && ${LUMINOR_CLEAN_VM:-0} == 1 && -f $replay_journal ]]
+    signaling_pid=$(systemctl show -p MainPID --value luminor-sbc-signaling.service)
+    spool_paused=1
+    systemctl stop luminor-sbc-cdr-spool.service
+    [[ $(systemctl show -p MainPID --value luminor-sbc-signaling.service) == "$signaling_pid" ]]
+fi
 tcpdump --immediate-mode -ni lo -U -w call.pcap 'udp port 5060 or udp portrange 20000-20199 or udp port 21000 or udp port 22000' >"$evidence/capture.log" 2>&1 & capture=$!
 sipp -sf uas.xml -i 192.168.56.30 -p 5060 -mi 192.168.56.30 -min_rtp_port 22000 -max_rtp_port 22001 -m 1 -timeout 15s -timeout_error >"$evidence/uas.log" 2>&1 & callee=$!
 sleep .4
 sipp 192.168.56.20:5060 -sf uac.xml -i 192.168.56.10 -p 5060 -mi 192.168.56.10 -min_rtp_port 21000 -max_rtp_port 21001 -m 1 -timeout 15s -timeout_error >"$evidence/uac.log" 2>&1
 wait "$callee"; callee=
+if [[ $replay_journal ]]; then
+    [[ $(systemctl is-active luminor-sbc-cdr-spool.service) == inactive ]]
+    [[ $(systemctl show -p MainPID --value luminor-sbc-signaling.service) == "$signaling_pid" ]]
+    [[ $(pg -Atc 'SELECT count(*) FROM luminor.cdr_milestone') == "$baseline_cdr" ]]
+    [[ $(wc -l <"$replay_journal") == 5 ]]
+    systemctl start luminor-sbc-cdr-spool.service
+    spool_paused=0
+    printf 'OpenSIPS PID %s remained active with spool stopped\n' "$signaling_pid" >"$evidence/replay-gap.txt"
+fi
 sleep .3
 kill -INT "$capture"; wait "$capture"; capture=
 grep -Fxq '0 packets dropped by kernel' "$evidence/capture.log"
@@ -236,6 +266,12 @@ import json, sys
 with open(sys.argv[1]) as capture:
     assert not json.load(capture)['calls']
 PY
+if ((without_storage)); then
+    IFS='|' read -r sessions cdr messages <<<"$(counts)"
+    (( sessions == baseline_sessions && cdr == baseline_cdr ))
+    printf 'SIP, audio and NG teardown passed while CDR storage was unavailable\n' >"$evidence/without-storage.txt"
+    exit 0
+fi
 for _ in {1..45}; do
     IFS='|' read -r sessions cdr messages <<<"$(counts)"
     if (( sessions == baseline_sessions + 1 && cdr == baseline_cdr + 5 && messages >= baseline_messages + 9 )); then break; fi

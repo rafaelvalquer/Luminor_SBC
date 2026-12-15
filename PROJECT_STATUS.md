@@ -1,8 +1,14 @@
 # Estado do projeto
 
+## Provisionamento persistente da P7
+
+A instalação unificada agora provisiona os journals de CDR e Routing Trace, o spool, o SIP Ladder e o contrato de compilação quando o perfil declara observabilidade e o operador fornece um filesystem dedicado. Em QEMU Debian 13.8 sem placa de rede, o Node Agent recompilou o mesmo artefato após reiniciar. Com o spool parado, uma chamada teve áudio nos dois sentidos e gravou cinco marcos CDR e uma tentativa no volume. O spool retomou e o PostgreSQL vinculou a tentativa ao CDR e às dez mensagens do Ladder. A segunda chamada completou com o volume desmontado, áudio e zero sessões NG. Os arquivos de mesmo nome no filesystem raiz ficaram vazios.
+
+A validação de deploy e rollback com a fila da Lightsail, a rotação operacional e QG7 permanecem pendentes. [Evidências do guest](docs/development/call-health-intelligence.md#provisionamento-persistente-dos-journals)
+
 ## Perfis de observabilidade nas revisões
 
-O compilador e o Node Agent aceitam Essential e Standard declarados e preservam os artefatos de revisões sem a política. A simulação e a validação usam o mesmo artefato. Duas chamadas reais em contêiner confirmaram sete marcos CDR por chamada. Essential emitiu zero HEP e Standard emitiu 13 eventos HEP e dois fatos de tentativas. Ambas terminaram com zero sessões NG. A próxima etapa é provisionar e verificar a prontidão persistente dos journals, spool e coletor antes da publicação. A validação na Lightsail e QG7 permanecem pendentes. [Prova do contrato](docs/development/call-health-intelligence.md#política-de-observabilidade-nas-revisões)
+O compilador e o Node Agent aceitam Essential e Standard declarados e preservam os artefatos de revisões sem a política. A simulação e a validação usam o mesmo artefato. Duas chamadas reais em contêiner confirmaram sete marcos CDR por chamada. Essential emitiu zero HEP e Standard emitiu 13 eventos HEP e dois fatos de tentativas. Ambas terminaram com zero sessões NG. A validação na Lightsail e QG7 permanecem pendentes. [Prova do contrato](docs/development/call-health-intelligence.md#política-de-observabilidade-nas-revisões)
 
 ## Perfis do coletor SIP Ladder na P7
 

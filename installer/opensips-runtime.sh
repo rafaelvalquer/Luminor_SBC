@@ -8,8 +8,8 @@ config=${2:-}
 destination=${3:-}
 case "$mode" in
     --check) (( $# == 2 )) || exit 2 ;;
-    --prepare) (( $# == 3 )) || exit 2 ;;
-    *) echo 'Usage: opensips-runtime.sh --check CONFIG | --prepare CONFIG OUTPUT' >&2; exit 2 ;;
+    --prepare|--activate) (( $# == 3 )) || exit 2 ;;
+    *) echo 'Usage: opensips-runtime.sh --check CONFIG | --prepare CONFIG OUTPUT | --activate CONFIG OUTPUT' >&2; exit 2 ;;
 esac
 
 patched=${LUMINOR_PATCHED_MODULE_DIR:-/usr/lib/luminor/sbc/opensips/modules}
@@ -66,7 +66,47 @@ fi
     exit 69
 }
 
-if [[ $mode == --prepare ]]; then
+write_artifact() {
+    if [[ $mode != --activate ]]; then
+        cat -- "$config"
+        return
+    fi
+
+    # Keep the guard and OpenSIPS in the same mount namespace. A missing
+    # mount can expose identically named directories on the root device.
+    local storage=${LUMINOR_OBSERVABILITY_STORAGE:-} mount_device= drop_cdr=1 drop_routing=1
+    [[ $storage =~ ^(/[A-Za-z0-9_.-]+)+$ ]] || {
+        echo 'Observability activation requires a configured local journal mount' >&2
+        return 69
+    }
+    if mountpoint -q -- "$storage" && [[ $(realpath -e -- "$storage" 2>/dev/null) == "$storage" ]] &&
+       mount_device=$(stat -c %d -- "$storage" 2>/dev/null) &&
+       [[ $mount_device != "$(stat -c %d /)" && $mount_device != "$(stat -c %d /var/lib)" ]]; then
+        if journal_is_usable "$storage/cdr/events.log" "$mount_device"; then drop_cdr=0; fi
+        if journal_is_usable "$storage/routing/events.log" "$mount_device"; then drop_routing=0; fi
+    fi
+    if (( ! drop_cdr && ! drop_routing )); then
+        cat -- "$config"
+        return
+    fi
+    LC_ALL=C awk -v storage="$storage" -v drop_cdr="$drop_cdr" -v drop_routing="$drop_routing" '
+        BEGIN {
+            cdr = "    subscribe_event(\"E_LUMINOR_CDR_JOURNAL\", \"flatstore:" storage "/cdr/events.log\");"
+            routing = "    subscribe_event(\"E_LUMINOR_ROUTING_ATTEMPT\", \"flatstore:" storage "/routing/events.log\");"
+        }
+        (drop_cdr && $0 == cdr) || (drop_routing && $0 == routing) { suppressed=1; next }
+        { print }
+        END { if (suppressed) print "Journal storage unavailable; affected subscriptions disabled for this start" > "/dev/stderr" }
+    ' "$config"
+}
+
+journal_is_usable() {
+    local file=$1 expected_device=$2
+    [[ -f $file && ! -L $file && -w $file && $(realpath -e -- "$file") == "$file" &&
+       $(stat -c '%d:%a:%h' -- "$file") == "$expected_device:640:1" ]]
+}
+
+if [[ $mode != --check ]]; then
     temporary=$(mktemp -- "$(dirname -- "$destination")/.opensips-runtime.XXXXXXXX")
 else
     temporary=$(mktemp)
@@ -74,7 +114,7 @@ fi
 trap 'rm -f -- "$temporary"' EXIT
 {
     printf 'mpath="%s/"\nmpath="%s/"\n' "${patched%/}" "$stock"
-    cat -- "$config"
+    write_artifact
     if [[ $metrics == 1 ]]; then
         # Add the exporter after the artifact so its modules are not available
         # to earlier artifact module-parameter directives.
@@ -120,6 +160,9 @@ while IFS= read -r requirement; do
     esac
 done <<< "$requirements"
 /usr/sbin/opensips -C -f "$temporary"
-if [[ $mode == --prepare ]]; then
+if [[ $mode != --check ]]; then
     mv -fT -- "$temporary" "$destination"
+fi
+if [[ $mode == --activate ]]; then
+    exec /usr/sbin/opensips -F -f "$destination"
 fi
