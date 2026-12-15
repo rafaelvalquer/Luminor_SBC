@@ -335,6 +335,9 @@ func diagnoseOperations(ctx context.Context, report *doctorReport) {
 		}
 		return "UNKNOWN", nil, "Prontidão do PostgreSQL não confirmada no socket convencional"
 	})
+	report.check(ctx, "management-api-http", "Management API", "funcional", "Conferir o listener local e a proteção da rota de estado.", func(ctx context.Context) (string, any, string) {
+		return probeManagementHTTP(ctx, managementAPI+"system/status")
+	})
 	report.check(ctx, "interfaces", "Linux", "rede", "Verificar o namespace e as interfaces.", func(context.Context) (string, any, string) {
 		inventory, err := network.CollectInterfaces()
 		if err != nil {

@@ -76,3 +76,5 @@ A [comparação com a CLI da baseline](TEST_MATRIX.md#comparação-com-a-cli-da-
 O [pacote de suporte sanitizado](TEST_MATRIX.md#projeção-sanitizada-do-pacote-de-suporte) passou a incluir contagens de rotas e mídia, a versão no manifesto e os IDs da revisão aplicada sob opção explícita e integridade confirmada. A VM confirmou a omissão dos IDs sem opção, com perfil viewer e com divergência local.
 
 A [prova de codecs no Doctor](TEST_MATRIX.md#capacidades-do-binário-no-doctor) confirmou a equivalência do inventário local de `--media-codecs` e a classificação da indisponibilidade da consulta com o serviço de mídia respondendo.
+
+A [prova HTTP da Management API no Doctor](TEST_MATRIX.md#resposta-http-da-management-api-no-doctor) confirmou a recusa anônima na rota protegida. Após parar o processo na fixture, o diagnóstico HTTP retornou `UNKNOWN` e o ping NG seguiu em `PASS`.

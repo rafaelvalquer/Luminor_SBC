@@ -291,3 +291,11 @@ Na VM Debian 13.7 sem rede externa, o candidato Linux amd64 SHA-256 `3b021434d93
 O [verificador](verify-systemd-vm.sh) cobriu a falha ao mascarar o executável somente no namespace de montagem da invocação do Doctor. O check retornou `UNKNOWN` com evidência nula e o ping NG continuou em `PASS`. A consulta feita fora desse namespace recuperou o inventário original. A mesma VM confirmou a conversão PCMA ↔ G.729 no fio, preservou as saídas comparadas com a CLI legada e encerrou com `CLI_VM_RESULT=0`.
 
 Passaram `go test ./...`, `go vet ./...`, o detector de corridas da CLI, mídia e sistema, e as regressões OpenSSH, PuTTY para Linux, SCP, SFTP e rsync. O candidato foi compilado a partir de uma exportação Git com Go 1.26.12.
+
+## Resposta HTTP da Management API no Doctor
+
+O candidato Linux amd64 SHA-256 `89d0e7517aa450e7035ef0950ef9f80b655f0db1c4a5a916166e38d0f890848c` consultou a rota protegida local sem credencial. Em contêiner Debian e na VM QEMU sem rede externa, a Management API real retornou a recusa esperada e o Doctor registrou `PASS` com evidência 401. Após parar o processo da API na VM, o check registrou `UNKNOWN` com evidência nula e o ping NG registrou `PASS`.
+
+Os testes Go verificaram a ausência do cabeçalho de autorização, a recusa esperada, o redirecionamento sem segundo acesso, a resposta 401 com outro conteúdo, o limite do corpo e o prazo da consulta. Uma resposta de sucesso em rota protegida produziu `WARN`, inclusive com corpo acima do limite. O relatório publicou o código HTTP e o resultado da observação.
+
+Passaram a suíte Go, vet, o detector de corridas da CLI, mídia e sistema e as regressões SSH em Debian e Windows. A VM com `--legacy-cli` executou o comparativo com a baseline, a chamada PCMA e os contratos reais e encerrou com `CLI_VM_RESULT=0`. [Verificador de contratos](verify-contracts.sh) · [Verificador QEMU](verify-systemd-vm.sh)

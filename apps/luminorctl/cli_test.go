@@ -50,6 +50,53 @@ func TestCLIArguments(t *testing.T) {
 	}
 }
 
+func TestManagementHTTPProbe(t *testing.T) {
+	redirect := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		t.Error("a sonda seguiu um redirecionamento")
+	}))
+	defer redirect.Close()
+	for _, tc := range []struct {
+		name, body, want string
+		status           int
+	}{
+		{"rejected", `{"error":"unauthorized"}`, "PASS", http.StatusUnauthorized},
+		{"unknown-body", `{"error":"other"}`, "UNKNOWN", http.StatusUnauthorized},
+		{"unexpected-success", `{"fixture":"private"}`, "WARN", http.StatusOK},
+		{"redirect", "", "UNKNOWN", http.StatusFound},
+		{"too-large", strings.Repeat("x", 513), "UNKNOWN", http.StatusUnauthorized},
+		{"large-success", strings.Repeat("x", 513), "WARN", http.StatusOK},
+		{"slow", "", "UNKNOWN", http.StatusUnauthorized},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if _, sent := r.Header["Authorization"]; r.Method != http.MethodGet || sent {
+					t.Error("a sonda alterou a forma da consulta sem credencial")
+				}
+				if tc.name == "slow" {
+					<-r.Context().Done()
+					return
+				}
+				w.Header().Set("Location", redirect.URL)
+				w.WriteHeader(tc.status)
+				fmt.Fprint(w, tc.body)
+			}))
+			defer server.Close()
+			ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+			defer cancel()
+			result, evidence, _ := probeManagementHTTP(ctx, server.URL)
+			if tc.name == "slow" && ctx.Err() != nil {
+				t.Fatal("a sonda consumiu todo o prazo do chamador")
+			}
+			if result != tc.want {
+				t.Fatalf("resultado %s, esperado %s (evidência %v)", result, tc.want, evidence)
+			}
+			if evidence != nil && evidence != tc.status {
+				t.Fatalf("evidência deve conter somente o código HTTP: %v", evidence)
+			}
+		})
+	}
+}
+
 func TestAdministrativeHTTP(t *testing.T) {
 	stopped := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		t.Error("credentialed request followed a redirect")

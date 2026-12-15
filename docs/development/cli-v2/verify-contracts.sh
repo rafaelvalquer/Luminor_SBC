@@ -166,6 +166,15 @@ def login(username):
     token_file.write_text(token + "\n")
     return token, str(token_file)
 
+def observe_api_http():
+    run = subprocess.run([ctl, "--json", "doctor"], text=True, capture_output=True, timeout=12)
+    assert run.returncode in (0, 1), run.stderr
+    return next(row for row in json.loads(run.stdout)["checks"] if row["id"] == "management-api-http")
+
+http_check = observe_api_http()
+assert http_check["result"] == "PASS" and http_check["evidence"] == 401, http_check
+print("PASS 10.2 HTTP: Management API real recusou a consulta sem credencial", flush=True)
+
 admin, admin_token = login("admin")
 time.sleep(1)
 _, operator_token = login("fixture-operator")
@@ -573,6 +582,23 @@ if [ -n "${ladder_fixture-}" ]; then
 fi
 
 if [ "$mode" = --executor ]; then
+    kill -TERM "$api"
+    wait "$api"
+    api=
+    python3 -E - "$ctl" <<'PY'
+import json
+import subprocess
+import sys
+
+run = subprocess.run([sys.argv[1], "--json", "doctor"], text=True, capture_output=True, timeout=12)
+assert run.returncode in (0, 1), run.stderr
+checks = {row["id"]: row for row in json.loads(run.stdout)["checks"]}
+http = checks["management-api-http"]
+assert http["result"] == "UNKNOWN" and http["evidence"] is None, http
+assert checks["rtpengine-ng"]["result"] == "PASS", checks["rtpengine-ng"]
+print("PASS 10.2 HTTP: Management API encerrada, HTTP desconhecido e NG saudável", flush=True)
+PY
+
     # The guest's console user reaches the real agent through the socket group.
     printf 'ENABLED=yes\nMODE=full\n' >/etc/luminor/sbc/banner.conf
     socket=/run/luminor-sbc-agent/control.sock

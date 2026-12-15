@@ -13,3 +13,5 @@ Os testes cobrem autorização HTTP, redirecionamentos, respostas inválidas, li
 Com `--token-file`, security status consulta somente a revisão aplicada autorizada por `config:read`. As declarações são lidas após a confirmação do hash e da geração. Contagens e faixas de limites formam o resumo. A projeção omite IPs de origem, nomes de trunks, grupos, realms, variáveis de segredo e bytes do artefato. A validade em disco usa o PEM público de servidor e publica datas. Os controles efetivos permanecem identificados como pendentes no relatório.
 
 O inventário nftables é consultivo. Em QEMU, o comando projetou `inventory_read` para root e `unknown` para um usuário sem acesso ao nftables. A comparação dos snapshots estáticos confirmou que a consulta preservou o ruleset da fixture. [Prova de inventário](TEST_MATRIX.md#inventário-autorizado-do-nftables)
+
+A sonda `management-api-http` do Doctor consulta uma rota fixa de leitura no loopback. A requisição omite credenciais, prescinde de proxy e encerra no primeiro redirecionamento. A leitura do corpo tem limite de 512 bytes. O relatório projeta somente o código HTTP e a classificação da observação.

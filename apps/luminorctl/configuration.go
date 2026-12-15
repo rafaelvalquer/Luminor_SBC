@@ -203,7 +203,9 @@ func readAPIResponse(ctx context.Context, target, token, method string, payload 
 	if err != nil {
 		return 0, nil, err
 	}
-	request.Header.Set("Authorization", "Bearer "+token)
+	if token != "" {
+		request.Header.Set("Authorization", "Bearer "+token)
+	}
 	if payload != nil {
 		request.Header.Set("Content-Type", "application/json")
 	}
