@@ -1,6 +1,7 @@
 """Compare the SIP path with and without Routing Trace in an offline container."""
 
 import argparse
+from concurrent.futures import ThreadPoolExecutor, wait
 from contextlib import ExitStack, contextmanager
 import hashlib
 from itertools import permutations
@@ -64,7 +65,7 @@ def throttled_us():
     return None
 
 
-def render(directory, modules, mode, collector):
+def render(directory, modules, mode, collector, endpoints):
     engine = REPO / "engines/opensips"
     profile = json.loads((engine / "templates/p1-trunks.example.json").read_text())
     profile["trunks"][0]["max_sessions"] = 2
@@ -75,6 +76,18 @@ def render(directory, modules, mode, collector):
                     for index, member in enumerate(("a", "b"), start=1)],
         "failover": {"retries": 1, "responses": [503]},
     }}
+    primary_group = profile["route_groups"]["operators"]
+    primary, fallback = primary_group["members"]
+    for index, (caller, callee) in enumerate(endpoints[1:], start=1):
+        ingress, egress, group = f"caller_{index}", f"egress_{index}", f"group_{index}"
+        profile["trunks"].extend((
+            {"id": ingress, "direction": "inbound", "address": caller, "port": 5060, "max_sessions": 2},
+            {"id": egress, "direction": "outbound", "address": callee, "port": 5060},
+        ))
+        profile["routes"].append({"inbound": ingress, "number": "7000", "route_group": group})
+        profile["route_groups"][group] = {
+            **primary_group, "members": [{**primary, "trunk": egress}, fallback],
+        }
     source = directory / "trunks.json"
     config = directory / "opensips.cfg"
     journal = directory / "journal" if collector else directory
@@ -104,8 +117,54 @@ def drain_datagrams(receiver):
         received += 1
 
 
-def measure_block(sip, refusal, directory, modules, mode, count, collector):
-    config, cdr, trace = render(directory, modules, mode, collector)
+def call_wave(sip, refusal, endpoints, workers, *, warmup=False):
+    def measure(operation):
+        start = time.perf_counter_ns()
+        operation()
+        return (time.perf_counter_ns() - start) / 1000
+
+    def reject(call):
+        latency = measure(lambda: refusal(sip, call.legs[0], "Route Group Session Capacity Unavailable"))
+        assert not select.select([call.legs[1].sip], [], [], 0)[0], "refused INVITE reached egress"
+        return latency
+
+    def verify_audio(call):
+        call.sample("warmup")
+        assert call.received["warmup"] == [sip["WIDTH"]] * 2
+
+    def run_together(operation, calls):
+        tasks = [workers.submit(operation, call) for call in calls]
+        wait(tasks)
+        return [task.result() for task in tasks]
+
+    with ExitStack() as stack:
+        calls = [sip["Call"](stack, pair) for pair in endpoints]
+        if workers is None:
+            call = calls[0]
+            setup = [measure(call.setup)]
+            refused = [reject(call)]
+            if warmup:
+                verify_audio(call)
+            call.finish()
+            return setup, refused, len(call.session_ids)
+
+        setup = run_together(lambda call: measure(call.establish), calls)
+        session_ids = sip["request"]("list")["calls"]
+        active = set(session_ids)
+        assert len(active) == len(calls), (active, len(calls))
+        refused = run_together(reject, calls)
+        assert set(sip["request"]("list")["calls"]) == active, "refusal disturbed the active media sessions"
+        if warmup:
+            for call in calls:
+                call.session_ids = session_ids
+            run_together(verify_audio, calls)
+        run_together(lambda call: call.hangup(), calls)
+        sip["wait_empty_media"]()
+        return setup, refused, len(active)
+
+
+def measure_block(sip, refusal, directory, modules, mode, count, collector, endpoints):
+    config, cdr, trace = render(directory, modules, mode, collector, endpoints)
     prefix = collector.signaling_prefix if collector else []
     with (directory / "parser.log").open("wb") as parser:
         subprocess.run([*prefix, OPENSIPS, "-C", "-f", str(config)], stdout=parser, stderr=subprocess.STDOUT, check=True)
@@ -124,8 +183,9 @@ def measure_block(sip, refusal, directory, modules, mode, count, collector):
             receiver = services.enter_context(socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM))
             receiver.bind(str(directory / "cdr.sock"))
             receiver.setblocking(False)
+        signaling_log = directory / "opensips.log"
         opensips = services.enter_context(service(
-            [*prefix, OPENSIPS, "-F", "-m", str(SIGNALING_SHM_MIB), "-f", str(config)], directory / "opensips.log"
+            [*prefix, OPENSIPS, "-F", "-m", str(SIGNALING_SHM_MIB), "-f", str(config)], signaling_log
         ))
         deadline = time.monotonic() + 5
         while time.monotonic() < deadline:
@@ -137,37 +197,29 @@ def measure_block(sip, refusal, directory, modules, mode, count, collector):
             time.sleep(.05)
         else:
             raise TimeoutError("OpenSIPS socket did not become ready")
-        with ExitStack() as stack:
-            check = sip["Call"](stack)
-            check.setup()
-            refusal(sip, check.legs[0], "Route Group Session Capacity Unavailable")
-            check.sample("warmup")
-            assert check.received["warmup"] == [sip["WIDTH"]] * 2
-            check.finish()
+        width = len(endpoints)
+        workers = services.enter_context(ThreadPoolExecutor(width)) if width > 1 else None
+        call_wave(sip, refusal, endpoints, workers, warmup=True)
         if collector:
-            warm = collector.wait_projection(spool, (0, 0, 0, 0), mode, 1, journals)
+            warm = collector.wait_projection(spool, (0, 0, 0, 0), mode, width, journals)
             initial_wal = collector.wal_bytes()
             initial_spool_cpu = cpu_ticks(spool.pid)
         else:
             drain_datagrams(receiver)
         initial_cdr = cdr.stat().st_size
         initial_trace = trace.stat().st_size if trace.exists() else 0
+        initial_signaling_log = signaling_log.stat().st_size
         initial_cpu = cpu_ticks(opensips.pid)
         initial_throttled = throttled_us()
         start = time.perf_counter_ns()
         datagrams = 0
         setup_samples, refusal_samples = [], []
-        for _ in range(count):
-            with ExitStack() as stack:
-                call = sip["Call"](stack)
-                timer = time.perf_counter_ns()
-                call.setup()
-                setup_samples.append((time.perf_counter_ns() - timer) / 1000)
-                timer = time.perf_counter_ns()
-                refusal(sip, call.legs[0], "Route Group Session Capacity Unavailable")
-                refusal_samples.append((time.perf_counter_ns() - timer) / 1000)
-                assert not select.select([call.legs[1].sip], [], [], 0)[0], "refused INVITE reached egress"
-                call.finish()
+        observed_active = []
+        for _ in range(0, count, width):
+            setup, refused, active = call_wave(sip, refusal, endpoints, workers)
+            setup_samples.extend(setup)
+            refusal_samples.extend(refused)
+            observed_active.append(active)
             if receiver:
                 datagrams += drain_datagrams(receiver)
         elapsed = time.perf_counter_ns() - start
@@ -197,8 +249,12 @@ def measure_block(sip, refusal, directory, modules, mode, count, collector):
         assert len(attempts) == (count if mode != "baseline" else 0)
         assert len(admissions) == (count if mode == "trace" else 0)
         assert len(rows) == len(attempts) + len(admissions)
-    return {"mode": mode, "setup_us": setup_samples, "refusal_us": refusal_samples,
+        with signaling_log.open("rb") as log:
+            log.seek(initial_signaling_log)
+            evi_backpressure = log.read().count(b"datagram_raise: Cannot raise datagram event due to 11:")
+    return {"mode": mode, "setup_us": setup_samples, "refusal_us": refusal_samples, "active_per_wave": observed_active,
             "signaling_cpu_ticks": used_cpu, "duration_ms": elapsed / 1_000_000,
+            "evi_backpressure_reports": evi_backpressure,
             "container_throttled_us": None if initial_throttled is None or final_throttled is None
             else final_throttled - initial_throttled,
             "cdr_datagrams_observed": datagrams if receiver else None, "cdr_bytes": len(commerce), "trace_bytes": len(traced),
@@ -233,6 +289,8 @@ def main():
     parser.add_argument("modules", type=Path)
     parser.add_argument("output", type=Path)
     parser.add_argument("--calls", type=int, default=40)
+    parser.add_argument("--parallel", type=int, choices=range(1, 9), default=1,
+                        help="calls per wave, each in its own route group")
     parser.add_argument("--matrix", action="store_true", help="run all six orders of CDR, attempts and admissions")
     parser.add_argument("--collector-bin", type=Path, help="Linux CDR spool binary for the PostgreSQL-backed measurement")
     parser.add_argument("--psql", type=Path, help="offline PostgreSQL client for the benchmark sidecar")
@@ -241,6 +299,8 @@ def main():
         parser.error("--calls must be between 10 and 1000 per block")
     if bool(args.collector_bin) != bool(args.psql):
         parser.error("--collector-bin and --psql must be provided together")
+    if args.calls % args.parallel or (args.parallel > 1 and not args.collector_bin):
+        parser.error("parallel runs require the real collector and a whole number of waves")
     assert len(subprocess.check_output(["ip", "-o", "link", "show"], text=True).splitlines()) == 1
     for family in ("-4", "-6"):
         assert not subprocess.check_output(["ip", family, "route", "show", "default"], text=True)
@@ -251,6 +311,12 @@ def main():
     args.output = args.output.resolve()
     args.output.mkdir(mode=0o755)
     sip = runpy.run_path(str(LAB / "check-p2-deferred-reinvite-sip.py"))
+    endpoints = [sip["ENDPOINTS"]]
+    for index in range(1, args.parallel):
+        pair = f"192.168.56.{100 + index}", f"192.168.56.{140 + index}"
+        for address in pair:
+            subprocess.run(["ip", "addr", "add", f"{address}/32", "dev", "lo"], check=True)
+        endpoints.append(pair)
     refusal = runpy.run_path(str(LAB / "check-routing-admission-sip.py"))["expect_refusal"]
     order = tuple(mode for sequence in permutations(MODES) for mode in sequence) if args.matrix else TRACE
     blocks = []
@@ -264,7 +330,8 @@ def main():
             directory.mkdir()
             if collector:
                 collector.start_block(index)
-            blocks.append(measure_block(sip, refusal, directory, args.modules.resolve(), mode, args.calls, collector))
+            blocks.append(measure_block(sip, refusal, directory, args.modules.resolve(), mode, args.calls, collector,
+                                        endpoints))
             print(f"PASS: {mode} block {index}, {args.calls} calls and refusals", flush=True)
     summary = {}
     for mode in MODES if args.matrix else ("baseline", "trace"):
@@ -272,7 +339,7 @@ def main():
         samples = {key: [value for block in selected for value in block[key]] for key in ("setup_us", "refusal_us")}
         summary[mode] = {key: {"p50": statistics.median(values), "p95": p95(values)}
                          for key, values in samples.items()}
-        for key in ("signaling_cpu_ticks", "trace_bytes", "attempt_bytes", "admission_bytes"):
+        for key in ("signaling_cpu_ticks", "trace_bytes", "attempt_bytes", "admission_bytes", "evi_backpressure_reports"):
             summary[mode][key] = sum(block[key] for block in selected)
         if collector:
             for key in ("spool_cpu_ticks", "postgres_wal_bytes"):
@@ -296,7 +363,7 @@ def main():
               "cpu_affinity": affinity, "cpu_affinity_count": len(affinity), "journal_filesystem": filesystem,
               "container_cgroup": Path("/proc/self/cgroup").read_text().strip(),
               "cpu_quota": cpu_quota.read_text().strip() if cpu_quota.exists() else None,
-              "calls_per_block": args.calls, "summary": summary, "blocks": blocks,
+              "calls_per_block": args.calls, "calls_per_wave": args.parallel, "summary": summary, "blocks": blocks,
               "postgres_settings": collector.settings if collector else None}
     if args.matrix:
         report["paired_deltas"] = matrix_deltas(blocks)

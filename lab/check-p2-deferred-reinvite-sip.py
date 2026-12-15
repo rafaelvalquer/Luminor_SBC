@@ -100,9 +100,9 @@ def validate_sdp(body, direction, payload_type=8):
 
 
 class Leg:
-    def __init__(self, stack, side):
+    def __init__(self, stack, side, endpoints=ENDPOINTS):
         self.side = side
-        self.address = ENDPOINTS[side]
+        self.address = endpoints[side]
         self.contact = f"<sip:lab{side}@{self.address}:5060>"
         self.local_tag = secrets.token_hex(6)
         self.origin = f"<sip:lab{side}@{self.address}>;tag={self.local_tag}"
@@ -163,12 +163,17 @@ class Leg:
 
 
 class Call:
-    def __init__(self, stack):
-        self.legs = [Leg(stack, side) for side in range(2)]
+    def __init__(self, stack, endpoints=ENDPOINTS):
+        self.legs = [Leg(stack, side, endpoints) for side in range(2)]
         self.sequence = 1000
         self.received = {}
 
     def setup(self, codec="PCMA"):
+        self.establish(codec)
+        self.session_ids = request("list")["calls"]
+        assert len(self.session_ids) == 1, self.session_ids
+
+    def establish(self, codec="PCMA"):
         caller, callee = self.legs
         payload_type = {"PCMA": 8, "PCMU": 0}[codec]
         cseq, _ = caller.send_request("INVITE", body=caller.sdp("sendrecv", codec=codec))
@@ -188,8 +193,6 @@ class Call:
         caller.route = response.fields.get("record-route")
         caller.send_request("ACK", cseq=cseq)
         expect(callee.sip, "ACK", cseq=invite.fields["cseq"].replace("INVITE", "ACK"), call_id=callee.call_id)
-        self.session_ids = request("list")["calls"]
-        assert len(self.session_ids) == 1, self.session_ids
 
     def sample(self, name):
         hits = [set(), set()]
@@ -219,7 +222,7 @@ class Call:
         self.sequence += WIDTH
         self.received[name] = list(map(len, hits))
         self.sample_rtcp(name)
-        assert request("list")["calls"] == self.session_ids, name
+        assert set(request("list")["calls"]) == set(self.session_ids), name
 
     def sample_rtcp(self, name):
         for index, leg in enumerate(self.legs):
@@ -268,15 +271,22 @@ class Call:
         self.sample(f"{kind}-settled")
 
     def finish(self):
+        self.hangup()
+        wait_empty_media()
+
+    def hangup(self):
         origin, peer = self.legs
         cseq, _ = origin.send_request("BYE")
         bye = expect(peer.sip, "BYE", call_id=peer.call_id)
         peer.send_reply(bye, "200 OK")
         expect(origin.sip, "SIP/2.0", cseq=f"{cseq} BYE", status=200, call_id=origin.call_id)
-        deadline = time.monotonic() + 2
-        while request("list")["calls"] and time.monotonic() < deadline:
-            time.sleep(.05)
-        assert request("list")["calls"] == [], "RTPengine kept a session after BYE"
+
+
+def wait_empty_media():
+    deadline = time.monotonic() + 2
+    while request("list")["calls"]:
+        assert time.monotonic() < deadline, "RTPengine kept a session after BYE"
+        time.sleep(.05)
 
 
 def run(mode, side, status, cancel=False):

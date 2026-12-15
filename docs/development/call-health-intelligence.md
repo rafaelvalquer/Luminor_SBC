@@ -544,6 +544,31 @@ Os JSONs estão em `.worktrees/routing-qg7/`. A fumaça de 180 chamadas e 180 re
 
 Para o QG7, a campanha seguinte precisa usar carga concorrente com gerador independente, em bancada dedicada e com armazenamento persistente. A matriz serial isola `r1` e `a1`. A comparação completa deve exercitar os perfis Essential, Standard e Diagnostic com os cenários de bridge, pass-through e transcoding e verificar as metas de capacidade de cada perfil aplicável.
 
+##### Matriz SIP em ondas simultâneas
+
+A opção `--parallel N` requer o spool real, PostgreSQL e um número de chamadas por bloco divisível por `N`. Use `--matrix --calls 80 --parallel 8` para repetir a matriz de oito chamadas. Cada pista usa endereços de origem e destino próprios e um grupo com uma vaga. A onda conclui todos os estabelecimentos antes de enviar uma recusa por grupo. A lista do RTPengine comprova a quantidade de sessões coexistentes, preserva os IDs durante as recusas e volta a zero após os BYEs. O aquecimento verifica PCMA em ambas as direções de cada pista, com áudio concorrente na versão final do roteiro.
+
+As latências por chamada começam dentro de cada tarefa e vão até os ACKs, com a consulta NG feita separadamente por onda. A duração do bloco inclui a coordenação das ondas. Compare os três modos dentro da mesma execução. A largura da onda altera o perfil de endereços e grupos, e o roteiro cronometra SIP com alocação de mídia. A carga RTP fica no aquecimento. Use um gerador em outro host e mídia sustentada para o teste de capacidade.
+
+O contador `evi_backpressure_reports` usa as ocorrências de `EAGAIN` reportadas pelo OpenSIPS no envio de datagramas durante o bloco. A reconciliação com os journals verifica integridade no PostgreSQL, sem separar por qual canal cada marco foi admitido.
+
+Os testes no Docker offline partiram de `4dc935c` e usaram o mesmo pacote de engines e PostgreSQL 17.12 da matriz serial. Engines, gerador e spool usaram as CPUs 20 e 22, com o PostgreSQL na CPU 24. O piloto da revisão intermediária fechou 18 blocos de 40 chamadas em ondas de quatro, com journal em overlayfs. A revisão final fechou 18 blocos de 80 chamadas em ondas de oito, com journal e spool em volume Linux dedicado, identificado por `stat -f` como `ext2/ext3`. O volume foi descartado após a coleta das evidências. O Docker não registrou throttling no contêiner das engines durante as janelas SIP.
+
+| Matriz | Chamadas aceitas e recusas | CDRs / sessões / tentativas / decisões | p95 de estabelecimento CDR / r1 / r1+a1 (ms) | Relatos EAGAIN |
+| --- | ---: | ---: | ---: | ---: |
+| Piloto N=4 | 720 de cada | 3.600 / 720 / 480 / 240 | 3,873 / 3,844 / 4,026 | 2.694 |
+| Final N=8 | 1.440 de cada | 7.200 / 1.440 / 960 / 480 | 6,456 / 7,235 / 7,070 | 5.975 |
+
+Na matriz final, as medianas de drenagem residual ficaram entre 4,75 e 4,85 s. Os cursores atingiram EOF e todos os marcos, códigos e chaves previstos conferiram no PostgreSQL. O delta pareado mediano do p95 foi +743 µs ao ativar tentativas e −303 µs ao acrescentar recusas. Ainda é necessária uma campanha de capacidade para atribuir diferenças ao Trace. A contrapressão apareceu nos três modos, com 1.979 / 1.998 / 1.998 ocorrências na matriz final. O próximo diagnóstico é medir onde o recebimento EVI passa a esperar pela persistência durável antes de propor mudanças nessa disciplina.
+
+Os sete testes do compilador passaram. A regressão do modo serial confirmou 80 chamadas, 80 recusas e 400 datagramas. A linha de comando recusou três pistas com dez chamadas por bloco sem o coletor real. Os relatórios ficam em `.worktrees/routing-qg7/cost-matrix-parallel/`.
+
+| Relatório | SHA-256 |
+| --- | --- |
+| `parallel-4.json` | `6cbe670a6c61bd499a65accdcfcbea760d4256346637ef9155d55bc2bdfe6f46` |
+| `parallel-8.json` | `ab2410b08626f5b5ceda687a74c9a8abca315e0944231b36ea479cdc8ae5a932` |
+| `serial-regression.json` | `b91c4342e7f03a43217c7e464492fd82f5a793d64b326ef8ac273c6d63ff43e1` |
+
 | Relatório | SHA-256 |
 | --- | --- |
 | `cost-matrix-v1/result.json` | `ed42294a851cf045bf8b1a43ede9f22ddc8d695e45ebdd9deb2c6691265c7cd7` |
