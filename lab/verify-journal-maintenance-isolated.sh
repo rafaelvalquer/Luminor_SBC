@@ -6,20 +6,27 @@ umask 077
 [[ -z $(ip route show default) && -z $(ip -6 route show default) ]]
 input=$(realpath -e -- "$1")
 recovery=${2:-0}
-[[ $recovery == 0 || $recovery == 1 || $recovery == 2 ]]
+[[ $recovery == 0 || $recovery == 1 || $recovery == 2 || $recovery == 3 ]]
 package=luminor-sbc-config_0.1.0+rotationlab_all.deb
 spool_binary=luminor-cdr-spool-recovery
 if [[ $recovery == 1 ]]; then package=luminor-sbc-config_0.1.0+recoverylab_all.deb; fi
 if [[ $recovery == 2 ]]; then package=luminor-sbc-config_0.1.0+framelab_all.deb; spool_binary=luminor-cdr-spool-frame-final; fi
+if [[ $recovery == 3 ]]; then package=luminor-sbc-config_0.1.0+writerlab_all.deb; spool_binary=luminor-cdr-spool-writer; fi
 work=$(mktemp -d /var/tmp/luminor-maintenance-probe.XXXXXXXX)
 writer=
+capability_pid=
 cleanup() {
+    if [[ $capability_pid ]]; then
+        kill -TERM -- "-$capability_pid" 2>/dev/null || true
+        wait "$capability_pid" 2>/dev/null || true
+    fi
     if [[ $writer ]]; then
         kill -TERM -- "-$writer" 2>/dev/null || true
         wait "$writer" 2>/dev/null || true
     fi
     if [[ $recovery != 0 ]]; then umount /opt/luminor/sbc 2>/dev/null || true; fi
     umount /usr/bin/systemctl /etc/passwd /etc/group /etc/luminor/sbc /run/lock /var/lib "$work/archive" "$work/journals" 2>/dev/null || true
+    if [[ $recovery == 3 ]]; then umount /run 2>/dev/null || true; fi
     rm -rf -- "$work"
 }
 trap cleanup EXIT
@@ -31,6 +38,10 @@ mount --make-rprivate /
 mount -t tmpfs -o size=4m,mode=0755 tmpfs "$work/journals"
 mount -t tmpfs -o size=4m,mode=0700 tmpfs "$work/archive"
 mount -t tmpfs -o size=4m,mode=0755 tmpfs /var/lib
+if [[ $recovery == 3 ]]; then
+    mount -t tmpfs -o size=8m,mode=0755 tmpfs /run
+    install -d -m 0755 /run/lock
+fi
 mount -t tmpfs -o size=4m,mode=0755 tmpfs /run/lock
 mount --bind "$work/config" /etc/luminor/sbc
 dpkg-deb -x "$input/$package" "$work/package"
@@ -148,6 +159,7 @@ echo 'PASS interrupted rotation, successor checkpoint, verified archive and idem
 
 if [[ $recovery != 0 ]]; then
     mkdir -p "$work/spool-deployment/bin"
+    chmod 0755 "$work/spool-deployment" "$work/spool-deployment/bin"
     install -m 0755 "$input/$spool_binary" "$work/spool-deployment/bin/luminor-cdr-spool"
     mount --bind "$work/spool-deployment" /opt/luminor/sbc
     journal=$work/journals/cdr/events.log
@@ -200,4 +212,68 @@ PY
     "$tool" archive cdr "$id" --archive-root "$work/archive" >"$work/frame-receipt"
     [[ $(sha256sum "$work/archive/cdr/$id.cdr" | cut -d' ' -f1) == "$digest" ]]
     printf 'PASS confirmed CDR frame without LF sealed and archived %s\n' "$digest"
+fi
+
+if [[ $recovery == 3 ]]; then
+    cdr_file=$work/journals/cdr/events.log
+    capability_cfg=$work/config/frame-activation.cfg
+    {
+        printf '# luminor-requires: cdr-journal-frame-v2\n'
+        cat "$work/config/opensips.cfg"
+        printf 'loadmodule "%s/event_flatstore.so"\n' "$stock"
+        printf 'modparam("event_flatstore", "suppress_event_name", 1)\n'
+        printf 'startup_route {\n    xlog("L_INFO", "fixture startup");\n    subscribe_event("E_LUMINOR_CDR_JOURNAL", "flatstore:%s");\n}\n' "$cdr_file"
+    } >"$capability_cfg"
+    chmod 0644 "$capability_cfg"
+    if "$runtime" --prepare "$capability_cfg" "$work/runtime/opensips.cfg" >"$work/refusal.log" 2>&1; then exit 1; fi
+    grep -Fq 'Framed CDR journal requires guarded signaling activation' "$work/refusal.log"
+    start_writer() {
+        setsid setpriv --reuid opensips --regid opensips --init-groups \
+            "$runtime" --activate "$capability_cfg" "$work/runtime/opensips.cfg" >"$work/frame-writer.log" 2>&1 &
+        writer=$!
+        for _ in {1..60}; do
+            if ss -Hltn 'sport = :15060' | grep -q '127.0.0.1:15060'; then return; fi
+            sleep .12
+        done
+        cat "$work/frame-writer.log" >&2
+        return 1
+    }
+    stop_writer() {
+        kill -TERM -- "-$writer"
+        wait "$writer" || true
+        writer=
+    }
+    start_writer
+    grep -Fq 'could not confirm reader capability, journal identity or an append boundary' "$work/frame-writer.log"
+    if grep -Fq 'subscribe_event("E_LUMINOR_CDR_JOURNAL"' "$work/runtime/opensips.cfg"; then exit 1; fi
+    stop_writer
+    echo 'PASS boot without spool kept signaling and suppressed the framed journal'
+
+    user_uid=$(id -u luminor_cdr_writer)
+    opensips_uid=$(id -u opensips)
+    opensips_gid=$(id -g opensips)
+    evi_gid=$(getent group luminor-sbc-evi | cut -d: -f3)
+    install -d -m 0700 -o "$user_uid" -g "$opensips_gid" \
+        /run/luminor-cdr-metrics "$work/admission" "$work/evi" /var/lib/frame-spool
+    printf 'host=%s dbname=fixture user=fixture sslmode=disable\n' "$work/no-postgres" >"$work/frame-dsn"
+    chown "$user_uid" "$work/frame-dsn"
+    setsid bash -c 'sleep 1.2; exec "$@"' -- setpriv \
+        --reuid "$user_uid" --regid "$opensips_gid" --groups "$evi_gid" \
+        /opt/luminor/sbc/bin/luminor-cdr-spool --node fixture-node --state-dir /var/lib/frame-spool \
+        --admission-socket "$work/admission/admission.sock" --evi-socket "$work/evi/events.sock" \
+        --evi-journal "$cdr_file" --evi-uid "$opensips_uid" --evi-gid "$evi_gid" \
+        --db-url-file "$work/frame-dsn" --metrics-socket /run/luminor-cdr-metrics/metrics.sock \
+        >"$work/frame-spool.log" 2>&1 &
+    capability_pid=$!
+    start_writer
+    if ! /opt/luminor/sbc/bin/luminor-cdr-spool verify-active-journal-v2 "$cdr_file" ||
+        ! grep -Fq 'subscribe_event("E_LUMINOR_CDR_JOURNAL"' "$work/runtime/opensips.cfg"; then
+        cat "$work/frame-spool.log" "$work/frame-writer.log" >&2
+        exit 1
+    fi
+    stop_writer
+    kill -TERM -- "-$capability_pid"
+    wait "$capability_pid"
+    capability_pid=
+    echo 'PASS guarded activation waited for the live spool and matched the journal inode'
 fi

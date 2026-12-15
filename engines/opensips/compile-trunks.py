@@ -45,6 +45,7 @@ RETRYABLE_SIP_RESPONSES = (408, 500, 502, 503, 504)
 MAX_V2_ARTIFACT_BYTES = 512 << 10
 RETRY_CALLER_ID_REQUIREMENT = "# luminor-requires: retry-caller-id-v1"
 RC2_DRAFT_REQUIREMENT = "# luminor-requires: rc2-media-draft-v1"
+CDR_JOURNAL_V2_REQUIREMENT = "# luminor-requires: cdr-journal-frame-v2"
 
 MAPPABLE_REASONS = {500: "Server Internal Error", 502: "Bad Gateway",
                     503: "Service Unavailable", 504: "Server Time-out"}
@@ -2479,7 +2480,7 @@ route[luminor_rc2_set] {
     return config
 
 
-def enable_cdr_events(config, socket, node, generation, journal=None, ladder_trunks=()):
+def enable_cdr_events(config, socket, node, generation, journal=None, ladder_trunks=(), *, journal_format="v1"):
     if (not re.fullmatch(r"/(?:[A-Za-z0-9_.-]+/)*[A-Za-z0-9_.-]+", socket)
             or any(part in (".", "..") for part in socket.split("/")) or len(socket) > 107):
         raise ValueError("CDR socket requires an absolute local Unix socket path of at most 107 bytes")
@@ -2507,9 +2508,17 @@ def enable_cdr_events(config, socket, node, generation, journal=None, ladder_tru
             '    pv_printf($avp(cdr_row), "@NODE@|$shv(cdr_generation)|$var(cdr_call)|$var(cdr_origin)|'
             '$pp|$var(cdr_stage)|$var(cdr_sequence)|$var(cdr_sec)|$var(cdr_usec)|'
             '$var(cdr_status)|$var(cdr_rx)|$var(cdr_attempt)");\n'
-            '    raise_event("E_LUMINOR_CDR_JOURNAL", , $avp(cdr_row));\n'
-            '    $avp(cdr_row) := NULL;\n'
         )
+        if journal_format == "v2":
+            journal_emit += (
+                '    $var(cdr_frame_sum) = $(avp(cdr_row){s.sha256});\n'
+                '    pv_printf($avp(cdr_frame), "@LUMINOR-CDR/2@|$var(cdr_frame_sum)|$avp(cdr_row)|@END!");\n'
+                '    raise_event("E_LUMINOR_CDR_JOURNAL", , $avp(cdr_frame));\n'
+                '    $avp(cdr_frame) := NULL;\n'
+            )
+        else:
+            journal_emit += '    raise_event("E_LUMINOR_CDR_JOURNAL", , $avp(cdr_row));\n'
+        journal_emit += '    $avp(cdr_row) := NULL;\n'
     config = config.replace('modparam("b2b_entities", "db_mode", 0)', "\n".join(additions)
                             + '\nmodparam("b2b_entities", "db_mode", 0)', 1)
     marker = "    # END destination policy\n"
@@ -3106,8 +3115,9 @@ class ObservabilityRuntimeUnavailable(RuntimeError):
 
 
 def read_observability(policy):
-    if not isinstance(policy, dict) or not {"level"} <= policy.keys() <= {"level", "sip_ladder_trunks"}:
-        raise ObservabilityPolicyError("observability", "expected level and optional sip_ladder_trunks")
+    allowed = {"level", "sip_ladder_trunks", "cdr_journal_format"}
+    if not isinstance(policy, dict) or not {"level"} <= policy.keys() <= allowed:
+        raise ObservabilityPolicyError("observability", "expected level, optional sip_ladder_trunks and cdr_journal_format")
     level = policy["level"]
     if level not in ("essential", "standard"):
         raise ObservabilityPolicyError("observability.level", "expected essential or standard")
@@ -3117,7 +3127,10 @@ def read_observability(policy):
         raise ObservabilityPolicyError("observability.sip_ladder_trunks", "expected distinct inbound trunk identifiers")
     if trunks and level == "essential":
         raise ObservabilityPolicyError("observability.sip_ladder_trunks", "SIP Ladder requires standard")
-    return level, trunks
+    journal_format = policy.get("cdr_journal_format", "v1")
+    if journal_format not in ("v1", "v2"):
+        raise ObservabilityPolicyError("observability.cdr_journal_format", "expected v1 or v2")
+    return level, trunks, journal_format
 
 
 def validate_routing_journal(path, socket, cdr_journal):
@@ -3139,7 +3152,7 @@ def observability_journal_paths(path):
     return {path, path + ".pending", path + ".sealed"}
 
 
-def apply_observability(config, profile, level, ladder_trunks):
+def apply_observability(config, profile, level, ladder_trunks, journal_format):
     keys = ("CDR_SOCKET", "NODE", "GENERATION", "CDR_JOURNAL")
     if level == "standard":
         keys += ("ROUTING_JOURNAL",)
@@ -3160,7 +3173,10 @@ def apply_observability(config, profile, level, ladder_trunks):
     if socket in paths:
         raise ObservabilityRuntimeUnavailable("node observability socket overlaps a journal")
     try:
-        config = enable_cdr_events(config, socket, node, seed, journal=journal, ladder_trunks=ladder_trunks)
+        config = enable_cdr_events(config, socket, node, seed, journal=journal, ladder_trunks=ladder_trunks,
+                                   journal_format=journal_format)
+        if journal_format == "v2":
+            config = f"{CDR_JOURNAL_V2_REQUIREMENT}\n{config}"
         if trace_journal is not None:
             config = enable_routing_attempts(config, node, journal, trace_journal)
     except ValueError as error:

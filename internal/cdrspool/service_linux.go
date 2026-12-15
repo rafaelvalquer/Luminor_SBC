@@ -134,7 +134,7 @@ func Run(ctx context.Context, config ServiceConfig, sink Sink) (result error) {
 		}
 	}
 	if config.MetricsSocket != "" {
-		server, listener, err := supervisor.metricsEndpoint(config.MetricsSocket, true)
+		server, listener, err := supervisor.metricsEndpoint(config.MetricsSocket, true, config.EVI)
 		if err != nil {
 			return err
 		}
