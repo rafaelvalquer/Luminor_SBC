@@ -4,17 +4,10 @@ import { errorMessage, type Access } from "../../../src/resources";
 import type { Profile } from "../../../src/routing-v2-model";
 import { Button, Field } from "../design/controls";
 import { Notice } from "../design/operations";
-import { record, type ProfileRevision } from "./profile";
+import { privateIPv4, record, type ProfileRevision } from "./profile";
 
 type Trunk = Profile["trunks"][number];
 type Changes = { address: string; port: number; max_sessions?: number; max_caps?: number };
-
-function privateIPv4(address: string) {
-  const octets = address.split(".");
-  if (octets.length !== 4 || octets.some((value) => !/^(?:0|[1-9][0-9]{0,2})$/.test(value) || Number(value) > 255)) return false;
-  const [network, subnet] = octets.map(Number);
-  return network === 10 || (network === 172 && subnet >= 16 && subnet <= 31) || (network === 192 && subnet === 168);
-}
 
 export function TrunkDraft({ access, revision, trunk }: { access: Access; revision: ProfileRevision; trunk: Trunk }) {
   const original = record(trunk);

@@ -18,7 +18,11 @@ const pages = {
   health: { title: "Health Intelligence", group: "Monitoramento", icon: "health" },
   media: { title: "Mídia e transcoding", group: "Monitoramento", icon: "simulation" },
   resources: { title: "Recursos do sistema", group: "Monitoramento", icon: "config" },
+  reports: { title: "Relatórios", group: "Monitoramento", icon: "history" },
   history: { title: "Histórico de configuração", group: "Administração", icon: "history" },
+  wizard: { title: "Configuração inicial", group: "Administração", icon: "config" },
+  users: { title: "Usuários e permissões", group: "Administração", icon: "network" },
+  settings: { title: "Preferências", group: "Administração", icon: "config" },
   help: { title: "Ajuda", group: "Suporte", icon: "help" },
 } as const;
 type Page = keyof typeof pages;
@@ -38,9 +42,13 @@ const Health = lazy(() => import("./monitoring/pages").then(({ Health }) => ({ d
 const Media = lazy(() => import("./monitoring/pages").then(({ Media }) => ({ default: Media })));
 const Resources = lazy(() => import("./monitoring/pages").then(({ Resources }) => ({ default: Resources })));
 const History = lazy(() => import("./monitoring/history").then(({ History }) => ({ default: History })));
+const Wizard = lazy(() => import("./admin/wizard").then(({ Wizard }) => ({ default: Wizard })));
+const Reports = lazy(() => import("./admin/reports").then(({ Reports }) => ({ default: Reports })));
+const Users = lazy(() => import("./admin/users").then(({ Users }) => ({ default: Users })));
 
 function enabled(id: Page, role: string) {
-  return id === "overview" || id === "help" || id === "health" || role === "admin" || role === "operator";
+  if (id === "wizard" || id === "users") return role === "admin";
+  return id === "overview" || id === "help" || id === "health" || id === "settings" || role === "admin" || role === "operator";
 }
 
 function readPage(role: string): Page {
@@ -131,7 +139,7 @@ export function Shell({ session, expire, signOut, theme, setTheme }: {
       <Breadcrumbs items={[{ label: "Console", href: "#/overview" }, { label: pages[page].title }]} />
       <div className="v2-page-heading">
         <h1 ref={heading} tabIndex={-1}>{pages[page].title}</h1>
-        {page !== "help" && page !== "routing" && page !== "simulation" &&
+        {!["help", "routing", "simulation", "wizard", "settings", "reports"].includes(page) &&
           <Button onClick={() => setRefresh((value) => value + 1)}>Atualizar</Button>}
       </div>
       {page === "overview" && <Dashboard access={access} refresh={refresh} role={session.user.role}
@@ -147,10 +155,21 @@ export function Shell({ session, expire, signOut, theme, setTheme }: {
         {page === "media" && <Media access={access} refresh={refresh} />}
         {page === "resources" && <Resources access={access} refresh={refresh} />}
         {page === "history" && <History access={access} refresh={refresh} canEdit={session.user.role === "admin"} />}
+        {page === "wizard" && <Wizard access={access} />}
+        {page === "reports" && <Reports access={access} />}
+        {page === "users" && <Users access={access} refresh={refresh} />}
       </Suspense>
+      {page === "settings" && <Panel title="Aparência da estação">
+        <ThemeControl theme={theme} onChange={setTheme} />
+        <p className="muted">Idioma da interface: Português (Brasil).</p>
+      </Panel>}
       {page === "help" && <Panel title="Operação do console">
         <p>Use Atualizar para consultar novamente o estado das engines. A Management API aplica as permissões da sua conta.</p>
-        <p>Sua sessão permanece na memória desta página. Ao recarregar, entre novamente.</p>
+        <dl className="v2-details">
+          <div><dt>Revisões</dt><dd>Confira a revisão aplicada antes de comparar configurações ou solicitar uma restauração.</dd></div>
+          <div><dt>Dados desatualizados</dt><dd>Use o horário da última medição para interpretar a condição de coleta.</dd></div>
+          <div><dt>Acesso</dt><dd>Sua sessão fica na memória da página. Ao recarregar, entre novamente.</dd></div>
+        </dl>
       </Panel>}
     </main>
   </div>;

@@ -9,6 +9,6 @@
 | C3 | Dashboard | Chrome 158, fixtures JSON e Prometheus | Três casos novos. Mídia distinta de chamadas, CPU de 25% por delta, lacuna de saúde, contagem parcial, falha após amostra, permissões e interrupção ao sair | PASS fixtures |
 | C4 | Configuração | Chrome 158, fixtures da API | Quatro casos novos. IPv4/IPv6 observados, revisão de trunk, proteção de referências sensíveis, rascunho com revisão explícita, IP Groups, listeners, diagrama e prévia HMR | PASS fixtures |
 | C5 | Monitoramento e histórico | Chrome 158, fixtures e deploy opt-in simulado | Cinco casos novos. Cursor e tentativa do CDR, parcialidade e retenção da captura SIP, lacunas de saúde, validação e diff, confirmação e geração ativa do rollback | PASS fixtures |
-| C6 | Experiência administrativa | Fixtures | Assistente por etapas, campos inválidos, revisão e operações críticas com confirmação | Pendente |
+| C6 | Experiência administrativa | Chrome 158, fixtures da API | Três casos novos. Assistente com 14 etapas e preservação local, relatório UTC paginado, criação de usuário com confirmação e ausência de senha no armazenamento | PASS fixtures |
 | C7 | Consolidação | Navegador e backend local autorizado | Teclado, viewports, regressão visual, falhas da API, segurança e benchmark | Pendente |
 | C8 | Integração e rollback | Worktree Console 2.0 | Comparação com baseline atual, teste do artefato, rollback documentado | Pendente |

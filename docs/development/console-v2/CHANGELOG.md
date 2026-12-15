@@ -1,5 +1,10 @@
 # Histórico do Console 2.0
 
+## C6 · Administração
+
+- Adicionados assistente de configuração em rascunho, relatório paginado de CDR e preferências.
+- Integradas consulta de papéis e criação de usuários com confirmação.
+
 ## C5 · Monitoramento
 
 - Integrados Call Intelligence, SIP Ladder, Health Intelligence, telemetria e diagnósticos RC.2.

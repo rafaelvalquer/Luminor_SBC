@@ -1,0 +1,9 @@
+.console-v2 .v2-wizard-layout { display: grid; grid-template-columns: minmax(12rem, .65fr) minmax(0, 1.6fr); align-items: start; gap: var(--space-4); }
+.console-v2 .v2-step-list { display: grid; gap: var(--space-1); padding-inline-start: 1.5rem; margin: 0; }
+.console-v2 .v2-step-list .v2-button { border: 0; justify-content: flex-start; text-align: left; padding-inline: .45rem; min-block-size: 2rem; }
+.console-v2 .v2-step-list [aria-current="step"] .v2-button { color: var(--accent); background: var(--accent-surface); opacity: 1; }
+.console-v2 .v2-report-form { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-3); }
+@media (max-width: 720px) {
+  .console-v2 .v2-wizard-layout { grid-template-columns: minmax(0, 1fr); }
+  .console-v2 .v2-step-list { grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); }
+}

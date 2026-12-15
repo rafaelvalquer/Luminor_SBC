@@ -52,3 +52,9 @@ Checkpoint C4 `38e6c3a`.
 ## C5 · Monitoramento e histórico
 
 Call Intelligence, SIP Ladder, Health Intelligence, telemetria SSE e diagnóstico RC.2 usam os componentes da frente principal com estilos escopados. O histórico usa cursores, compara artefatos e mascara linhas de autenticação. A ação de rollback opt-in exige autorização explícita do reinício e confirmação, vinculando o pedido à implantação ativa. TypeScript, build e 22 testes Chromium passaram com rollback simulado. Chamadas lógicas ativas, qualidade RTP por chamada e quotas por engine seguem dependentes das APIs correspondentes. A C6 começa pelo assistente em modo de rascunho e relatórios paginados.
+
+Checkpoint C5 `8c48486`.
+
+## C6 · Administração
+
+Assistente de 14 etapas com inventário observado, validação de campos, retorno entre etapas e resumo de rascunho em memória. O relatório de CDR consulta um intervalo UTC com cursor opaco e apresenta somente a página retornada. Usuários e permissões usam operações administrativas já autorizadas pela API, com confirmação de criação e senha fora do armazenamento. Preferências e ajuda ficam no shell. TypeScript, build e 25 testes passaram com fixtures. Backup, restauração, auditoria e relatórios agregados dependem de contratos próprios de interface. A C7 prepara validação com a Management API e PostgreSQL locais, capturas e benchmark.

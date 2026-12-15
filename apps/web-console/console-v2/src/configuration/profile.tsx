@@ -43,3 +43,10 @@ export function record(value: unknown): Record<string, unknown> {
 export function scalar(value: unknown): string {
   return typeof value === "string" || typeof value === "number" ? String(value) : "—";
 }
+
+export function privateIPv4(address: string) {
+  const octets = address.split(".");
+  if (octets.length !== 4 || octets.some((value) => !/^(?:0|[1-9][0-9]{0,2})$/.test(value) || Number(value) > 255)) return false;
+  const [network, subnet] = octets.map(Number);
+  return network === 10 || (network === 172 && subnet >= 16 && subnet <= 31) || (network === 192 && subnet === 168);
+}
