@@ -1,8 +1,12 @@
 # Estado do projeto
 
+## Emissão e encerramento do journal de mídia na Lightsail
+
+Na fila exclusiva da Lightsail, quatro chamadas fizeram failover SIP 503 → 200 em duas rodadas isoladas com o candidato `19b6fdf`. As capturas reconciliaram oito registros m1, 28 marcos CDR e oito decisões. Uma rodada confirmou a drenagem dos quatro m1 pendentes no encerramento do OpenSIPS. Terminadas as chamadas, o RTPengine informou zero sessões residuais. A validação pós-suíte confirmou as mesmas rotas e listeners preexistentes e a remoção do namespace. Rotação com o novo consumidor, Prometheus e medição de custo permanecem pendentes. [Evidências da Lightsail](docs/development/call-health-intelligence.md#emissão-de-mídia-na-lightsail)
+
 ## Emissão nativa de observações de mídia na P7
 
-O candidato OpenSIPS gravou quatro registros m1 a partir de deletes NG reais de duas chamadas simultâneas com failover 503 → 200. A captura confirmou os contadores, a orientação das pernas e zero sessões residuais. O spool real projetou 14 marcos CDR, quatro decisões de rota e quatro observações no PostgreSQL. A API devolveu os contadores esperados para cada chamada. O teste de encerramento confirmou quatro registros pendentes via MI e a gravação dos quatro após retomar o consumidor. A emissão opcional está validada em bancada offline. A rotação com o novo consumidor, a exposição das métricas no Prometheus, QG7 e a homologação na Lightsail seguem pendentes. [Contrato e evidências](docs/development/call-health-intelligence.md#emissão-nativa-de-mídia-no-journal)
+O candidato OpenSIPS gravou quatro registros m1 a partir de deletes NG reais de duas chamadas simultâneas com failover 503 → 200. A captura confirmou os contadores, a orientação das pernas e zero sessões residuais. O spool real projetou 14 marcos CDR, quatro decisões de rota e quatro observações no PostgreSQL. A API devolveu os contadores esperados para cada chamada. O teste de encerramento confirmou quatro registros pendentes via MI e a gravação dos quatro após retomar o consumidor. A emissão opcional está validada em bancada offline. A rotação com o novo consumidor, a exposição das métricas no Prometheus, QG7 seguem pendentes. A prova funcional na Lightsail consta no checkpoint acima. [Contrato e evidências](docs/development/call-health-intelligence.md#emissão-nativa-de-mídia-no-journal)
 
 ## Vínculo nativo entre tentativa CDR e sessão RTP na P7
 

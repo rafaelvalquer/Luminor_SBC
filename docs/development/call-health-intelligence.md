@@ -958,7 +958,7 @@ O candidato executou três rodadas em loopback isolado. A emissão ao vivo confe
 
 O spool recebeu o journal misto capturado byte a byte. O PostgreSQL 17 reconciliou 14 CDRs, quatro decisões e quatro observações. A repetição do cursor conservou os fatos e uma observação conflitante ficou na fila. A API verificou as duas chamadas, ausência de medição, ordenação de 64 em 65 tentativas e respostas 400, 401, 403 e 404. O controle de montagem em tmpfs preservou só a assinatura canônica e suprimiu a emissão quando a montagem faltou.
 
-QG1–QG6 e QG8–QG10 têm evidência no recorte offline. A revisão independente confirmou o ownership e verificou as correções de drenagem e do guard. ASan e UBSan passaram no decoder, no encoder e na fila, incluindo 2.000 registros de quatro processos. QG7, rotação com o novo consumidor, coleta contínua no Prometheus, continuidade de medições em migração MI e homologação na Lightsail ficam pendentes.
+QG1–QG6 e QG8–QG10 têm evidência no recorte offline. A revisão independente confirmou o ownership e verificou as correções de drenagem e do guard. ASan e UBSan passaram no decoder, no encoder e na fila, incluindo 2.000 registros de quatro processos. QG7, rotação com o novo consumidor, coleta contínua no Prometheus, continuidade de medições em migração MI e a homologação operacional ficam pendentes.
 
 | Artefato em `.worktrees/p7-live-media-observation-20261215-113853/` | SHA-256 |
 | --- | --- |
@@ -969,6 +969,24 @@ QG1–QG6 e QG8–QG10 têm evidência no recorte offline. A revisão independen
 | replay/media-api.json | 893fb694bf927e0da0c8ec03e0f7408511018d7f757365804d03608290f91f29 |
 | candidate/modules/rtp_relay.so | 97e3db51522d6f6bb535012c8e2c882a489accd7c98b9829b73003322a1b8c78 |
 | candidate/modules/rtpengine.so | 7b2519f260b708d351fb2f91ee3e92dad1f4191c9542f6dfa6849ac245d3dfcb |
+
+#### Emissão de mídia na Lightsail
+
+O candidato `19b6fdf` rodou com os cinco módulos conferidos por SHA-256, sobre OpenSIPS 3.6.10-1 e RTPengine lab18.1 já instalados. O executor usou a fila exclusiva e um namespace descartável com apenas loopback e sem rota padrão própria. O runner `verify-p7-media-concurrent.sh` aceita o diretório dos módulos como segundo argumento e valida o namespace antes de criar endereços. Para reproduzir, chame-o dentro de `unshare --net` sob a trava da fila, com `LUMINOR_LAB_NETNS=1`, `LUMINOR_MEDIA_OBSERVATIONS=1` e o RTPengine instalado no PATH. Repita com `LUMINOR_MEDIA_TEST_SHUTDOWN=1` para provar a drenagem.
+
+Nas duas rodadas, duas chamadas simultâneas tiveram failover 503 → 200 e mídia bidirecional. Os PCAPs provaram quatro m1 por rodada com os mesmos contadores e direções dos deletes NG, 14 marcos CDR, quatro decisões e zero sessões residuais. O teste de encerramento confirmou quatro enqueues pendentes e zero publicações antes da retomada do consumidor. Após a retomada, os quatro m1 estavam no journal. O ensaio não exigiu substituir os módulos instalados ou reiniciar serviços persistentes.
+
+Na primeira coleta, o verificador rejeitou um ping de prontidão enviado antes de o RTPengine estar pronto. O runner passou a capturar somente após o ping de prontidão responder e o verificador estrito passou na repetição. A comparação de rotas desconsiderou apenas a contagem regressiva `expires` da rota IPv6. O fechamento precisou ser conferido após o executor devolver ao usuário a propriedade do arquivo de identificação do namespace. A checagem confirmou rotas e listeners existentes iguais e ausência do namespace em `lsns`.
+
+Os dados brutos estão em `~/luminor-lab/p7-media-19b6fdf.Du91eiJL` no servidor. As cópias verificadas estão em `.worktrees/p7-live-media-observation-20261215-113853/lightsail-stage-final/evidence/`. A projeção no PostgreSQL e a leitura pela API foram exercitadas no contêiner descrito acima. Rotação e exportação Prometheus ainda precisam de prova integrada na Lightsail.
+
+| Artefato | SHA-256 |
+| --- | --- |
+| live/call.pcap | 8516f22bb67521b8daf8f6bf7d41018ff20297d2ef6ae0403dcaa02a3e5f7cc1 |
+| live/media.m1 | 2c775db71220bccc7346cd0eddff06bc40c4260b01f28f0c09fcf36ca9dd28a1 |
+| shutdown/call.pcap | 9609c839bd33fdf5d44b50af25461600ff59094c38f9924c289abf3cb81cbde3 |
+| shutdown/media.m1 | 1dedc1f7990d5922cb05e72a2e00add5a058761a4b94318af4eeb2aec57c61a8 |
+| host-invariants.log | 77307c2f07b44361ae9698a6127394342710747824a5ada87b6c9c290aa536d3 |
 
 ### Vínculo nativo entre a tentativa CDR e a sessão RTP
 

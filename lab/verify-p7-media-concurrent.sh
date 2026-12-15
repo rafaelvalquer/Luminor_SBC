@@ -1,8 +1,11 @@
 #!/usr/bin/env bash
-# Disposable Debian container with --network none, NET_ADMIN and NET_RAW.
+# Disposable Debian container or Linux network namespace with no external interfaces.
 set -euo pipefail
 umask 077
-[[ $# -le 1 && $EUID == 0 && -f /.dockerenv && $(ip -o link show | wc -l) == 1 ]]
+[[ $# -le 2 && $EUID == 0 && $(ip -o link show | wc -l) == 1 ]]
+if [[ ! -f /.dockerenv ]]; then
+    [[ ${LUMINOR_LAB_NETNS:-0} == 1 && ! /proc/self/ns/net -ef /proc/1/ns/net ]]
+fi
 [[ -z $(ip -4 route show default) && -z $(ip -6 route show default) ]]
 ip link show lo >/dev/null
 
@@ -11,6 +14,14 @@ proof=$(realpath -e -- "${1:-/proof}")
 for artifact in call.pcap journal routing opensips.log rtpengine.log tcpdump.log wire.log profile.json; do
     [[ ! -e "$proof/$artifact" && ! -L "$proof/$artifact" ]]
 done
+candidate=
+candidate_modules=(tm rtp_relay b2b_logic b2b_entities rtpengine)
+if [[ $# == 2 ]]; then
+    candidate=$(realpath -e -- "$2")
+    for module in "${candidate_modules[@]}"; do
+        [[ -f $candidate/$module.so && ! -L $candidate/$module.so ]]
+    done
+fi
 root=$(mktemp -d /dev/shm/luminor-media-concurrent.XXXXXX)
 moddir="$root/modules"
 mkdir -m 0755 "$moddir"
@@ -29,6 +40,12 @@ cleanup() {
     rm -rf -- "$root"
 }
 trap cleanup EXIT
+
+if [[ -n $candidate ]]; then
+    for module in "${candidate_modules[@]}"; do
+        ln -sfn "$candidate/$module.so" "$moddir/$module.so"
+    done
+fi
 
 ip link set lo up
 for address in 192.168.56.{10,11,20,30,31,32,33}; do
@@ -61,20 +78,21 @@ chown opensips:opensips "$root" "$root/sip.cfg"
 as_opensips=(setpriv --reuid=opensips --regid=opensips --clear-groups)
 "${as_opensips[@]}" opensips -C -f "$root/sip.cfg"
 
+rtpengine --config-file=none --foreground --log-stderr --table=-1 --interface=192.168.56.20 \
+    --listen-ng=127.0.0.1:2223 --port-min=20000 --port-max=20199 --delete-delay=0 >"$proof/rtpengine.log" 2>&1 &
+media=$!
+python3 "$repo/lab/rtpengine_ng.py" --wait 8 ping >/dev/null
+
 tcpdump --immediate-mode -ni lo -U -w "$proof/call.pcap" \
     'udp port 5060 or udp port 2223 or udp portrange 20000-20199' >"$proof/tcpdump.log" 2>&1 &
 capture=$!
 for _ in {1..50}; do
-    if grep -q 'listening on' "$proof/tcpdump.log"; then break; fi
+    if grep -qs 'listening on' "$proof/tcpdump.log"; then break; fi
     kill -0 "$capture"
     sleep .1
 done
 grep -q 'listening on' "$proof/tcpdump.log"
 
-rtpengine --config-file=none --foreground --log-stderr --table=-1 --interface=192.168.56.20 \
-    --listen-ng=127.0.0.1:2223 --port-min=20000 --port-max=20199 --delete-delay=0 >"$proof/rtpengine.log" 2>&1 &
-media=$!
-python3 "$repo/lab/rtpengine_ng.py" --wait 8 ping >/dev/null
 "${as_opensips[@]}" opensips -F -f "$root/sip.cfg" >"$proof/opensips.log" 2>&1 &
 sip=$!
 for _ in {1..80}; do
