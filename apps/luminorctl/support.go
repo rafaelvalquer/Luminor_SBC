@@ -103,6 +103,7 @@ func logCommand(ctx context.Context, args []string, out, errOut io.Writer, asJSO
 
 type bundleManifest struct {
 	Schema      int               `json:"schema_version"`
+	Version     string            `json:"cli_version"`
 	Created     time.Time         `json:"created_at"`
 	Policy      string            `json:"sanitization_policy"`
 	Components  []string          `json:"components"`
@@ -118,15 +119,15 @@ type bundleCheck struct {
 	DurationMS int64  `json:"duration_ms"`
 }
 
-func collectBundle(ctx context.Context, journalEnabled bool) (map[string]any, bundleManifest) {
+func collectBundle(ctx context.Context, journalEnabled bool, tokenFile string) (map[string]any, bundleManifest) {
 	probe, stop := context.WithTimeout(ctx, 3*time.Second)
 	report := collectDoctor(probe)
 	stop()
 	checks := make([]bundleCheck, 0, len(report.Checks))
 	manifest := bundleManifest{
-		Schema: schemaVersion, Created: time.Now().UTC(), Policy: "luminor-support-allowlist-v1",
+		Schema: schemaVersion, Version: version, Created: time.Now().UTC(), Policy: "luminor-support-allowlist-v2",
 		Components: []string{}, Unavailable: []string{},
-		Excluded: []string{"identidade do nó e boot", "endereços e topologia", "mensagens de log", "SIP/SDP e áudio", "sessões", "perfis e credenciais"},
+		Excluded: []string{"identidade do nó e boot", "endereços e rotas individuais", "mensagens de log", "SIP/SDP e áudio", "identificadores e detalhes de sessões", "perfis e credenciais"},
 	}
 	for _, item := range services {
 		manifest.Components = append(manifest.Components, item.unit)
@@ -142,6 +143,8 @@ func collectBundle(ctx context.Context, journalEnabled bool) (map[string]any, bu
 		"versions/cli.json":   map[string]string{"version": version},
 		"system/runtime.json": map[string]any{"arch": report.Host.Arch, "uptime_seconds": report.Host.Uptime},
 	}
+	addBundleObservations(entries, &manifest, report.Checks)
+	addBundleRevision(ctx, entries, &manifest, tokenFile)
 	if journalEnabled {
 		for _, component := range []string{"opensips", "rtpengine"} {
 			name := "services/" + component + "-events.json"
@@ -269,12 +272,13 @@ func saveBundle(ctx context.Context, parent string, data []byte) (string, error)
 }
 
 func bundleCommand(ctx context.Context, args []string, out, errOut io.Writer, asJSON bool) int {
-	return command(ctx, "support-bundle", "[--output-dir DIRETÓRIO] [--journal]", args, out, errOut, asJSON, func(flags *flag.FlagSet) action {
+	return command(ctx, "support-bundle", "[--output-dir DIRETÓRIO] [--journal] [--token-file ARQUIVO]", args, out, errOut, asJSON, func(flags *flag.FlagSet) action {
 		home, _ := os.UserHomeDir()
 		parent := flags.String("output-dir", home, "diretório local do operador")
 		logs := flags.Bool("journal", false, "incluir horário e prioridade de eventos recentes de OpenSIPS e RTPengine")
+		tokenFile := flags.String("token-file", "", "arquivo da sessão config:read para incluir os IDs da revisão aplicada e verificada")
 		return func(ctx context.Context, w io.Writer, asJSON bool) error {
-			entries, manifest := collectBundle(ctx, *logs)
+			entries, manifest := collectBundle(ctx, *logs, *tokenFile)
 			data, err := encodeBundle(ctx, entries, manifest, maxBundleBytes)
 			if err != nil {
 				return err

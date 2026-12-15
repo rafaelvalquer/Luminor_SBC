@@ -6,7 +6,7 @@ O Doctor inclui ID, componente, categoria, resultado, evidência, hora, duraçã
 
 Use `network check` para comparar o inventário do namespace, seus contadores e os listeners nas portas usuais. O diagnóstico de DNS lista os servidores configurados e não gera consultas externas. `security status` informa quais controles ficaram sem evidência. A validade do certificado é calculada por intervalo de datas no PEM público fornecido. Cadeia, hostname e TLS em uso exigem validação própria.
 
-Abra o bundle somente em ambiente apropriado e confira `sha256sum -c checksums.sha256` no diretório extraído. Revise o manifesto e a lista de fontes indisponíveis antes de compartilhar.
+O pacote de suporte inclui, quando observados, contagens de rotas por família IP e o modo e os contadores agregados de mídia. Uma contagem zero é uma observação válida. Uma fonte ausente fica indicada no manifesto. Confira `sha256sum -c checksums.sha256` no diretório extraído e revise o manifesto antes de compartilhar.
 
 No Doctor, `rtpengine-media-runtime` usa o mesmo coletor de `media status`. O JSON inclui sessões, contadores cumulativos de erros do relay, modo observado e ocupação dos pools. O texto resume as sessões e o modo. Um pool sem portas livres produz WARN. Na ausência de um aviso de esgotamento, uma amostra parcial ou indisponível produz UNKNOWN. A saída preserva os campos observados. O estado do módulo de kernel aparece em uma verificação separada. Os contadores NG indicam se houve encaminhamento em kernel na amostra.
 
@@ -20,7 +20,7 @@ O ensaio confere que o guest tem somente loopback e nenhuma rota padrão IPv4 ou
 
 Use `luminorctl --json doctor --token-file ARQUIVO` com uma sessão que tenha `config:read` e acesso ao arquivo local. A verificação `opensips-config-integrity` usa um prazo total de 600 ms para as consultas à API. Ela lê a geração, obtém o hash da revisão aplicada na página de metadados, confere `/etc/luminor/sbc/opensips.cfg` e reconfirma a geração. O resultado mostra IDs e estado administrativo. O conteúdo, o checksum local e a credencial ficam fora da saída.
 
-`PASS` confirma igualdade dos bytes com o artefato aplicado. `FAIL` indica divergência exata, inclusive quando um arquivo legado ganha um prefixo `mpath` do instalador. Use `config validate ID` para validar a sintaxe do artefato registrado. Sem revisão aplicada, a verificação retorna `SKIPPED`. Durante publicação, recuperação ou mudança de geração, ou se a leitura estiver indisponível, retorna `UNKNOWN`. O uso normal sem a opção e o support bundle continuam restritos às consultas que já faziam.
+`PASS` confirma igualdade dos bytes com o artefato aplicado. `FAIL` indica divergência exata, inclusive quando um arquivo legado ganha um prefixo `mpath` do instalador. Use `config validate ID` para validar a sintaxe do artefato registrado. Sem revisão aplicada, a verificação retorna `SKIPPED`. Durante publicação, recuperação ou mudança de geração, ou se a leitura estiver indisponível, retorna `UNKNOWN`. Use `support-bundle --token-file ARQUIVO` para incluir apenas os IDs da revisão e da implantação confirmadas por essa verificação. Forneça um arquivo protegido com uma sessão `config:read`. Um resultado diferente de `PASS` registra a fonte como indisponível no manifesto. O padrão usa a coleta local.
 
 ## Codecs do binário e da sessão
 
@@ -60,7 +60,7 @@ Com `--token-file`, o Doctor também verifica os certificados TLS de servidor de
 
 Use `luminorctl --json doctor --cdr-token-file ARQUIVO` para consultar a fila do CDR Spool pela Management API local. O arquivo protegido pode conter uma sessão com `system:read` ou a credencial dedicada de scrape CDR. O check `cdr-spool-queue` relê a ocupação e os limites de eventos e bytes a cada invocação. Atingir qualquer limite resulta em `FAIL`. A indisponibilidade da última avaliação de replay do journal resulta em `WARN` quando a origem publica esse indicador. Credencial recusada ou amostra ausente ou inconsistente resulta em `UNKNOWN`.
 
-A fonte depende do socket de métricas habilitado no CDR Spool e configurado na API. O perfil integrado legado pode executar o spool sem habilitar esse socket. Nesse caso, o estado do processo aparece em seu próprio check e a métrica permanece `UNKNOWN`. O relatório de fila inclui apenas os indicadores agregados. O comando support-bundle continua usando a coleta local sem credenciais.
+A fonte depende do socket de métricas habilitado no CDR Spool e configurado na API. O perfil integrado legado pode executar o spool sem habilitar esse socket. Nesse caso, o estado do processo aparece em seu próprio check e a métrica permanece `UNKNOWN`. O relatório de fila inclui apenas os indicadores agregados. A coleta padrão do support-bundle usa fontes locais, incluindo as contagens NG disponíveis.
 
 Com `--token-file`, `config-deployment-queue` usa a mesma consulta com `config:read` da integridade OpenSIPS. A evidência separa os IDs da implantação e revisão ativas da última solicitação. Esta inclui tipo, estado e horários registrados pelo PostgreSQL. O campo `slot_occupied` identifica se há uma solicitação pendente, em aplicação ou aguardando recuperação. Novas solicitações permanecem bloqueadas enquanto esse slot está ocupado.
 

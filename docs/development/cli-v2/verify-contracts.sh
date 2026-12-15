@@ -68,6 +68,9 @@ fi
 password=$(od -An -N24 -tx1 /dev/urandom | tr -d ' \n')
 printf '%s\n' "$password" | "$bin/luminor-admin-bootstrap" --username admin
 psql -Xq -v ON_ERROR_STOP=1 -c "INSERT INTO luminor.users (username,password_hash,role_name) SELECT 'fixture-operator',password_hash,'operator' FROM luminor.users WHERE username='admin'"
+if [ "$mode" = --executor ]; then
+    psql -Xq -v ON_ERROR_STOP=1 -c "INSERT INTO luminor.users (username,password_hash,role_name) SELECT 'fixture-viewer',password_hash,'viewer' FROM luminor.users WHERE username='admin'"
+fi
 printf 'postgresql://postgres@127.0.0.1/luminor_cli?sslmode=disable\n' >"$work/db-url"
 od -An -N32 -tx1 /dev/urandom | tr -d ' \n' >"$work/totp-key"
 printf '%s\n' "$password" >"$work/password"
@@ -132,6 +135,7 @@ import socket
 import ssl
 from pathlib import Path
 import subprocess
+import tarfile
 import sys
 import time
 import urllib.error
@@ -434,6 +438,27 @@ if mode == "--executor":
     assert "expected_revision" not in refused and refused["inventory"] is not None
     assert "expected_revision" in refused["unavailable"]
     print("PASS 15: sockets da revisão conferidos, divergência e sessão inválida detectadas")
+    def bundle_revision(token_file=None):
+        command = [ctl, "--json", "support-bundle", "--output-dir", str(work)]
+        if token_file is not None:
+            command.extend(["--token-file", token_file])
+        report = json.loads(subprocess.check_output(command, text=True, timeout=12))
+        with tarfile.open(report["path"], "r:gz") as archive:
+            manifest = json.load(archive.extractfile("manifest.json"))
+            for entry, digest in manifest["sha256"].items():
+                assert hashlib.sha256(archive.extractfile(entry).read()).hexdigest() == digest
+            name = "configuration/applied-revision.json"
+            content = json.load(archive.extractfile(name)) if name in archive.getnames() else None
+            if token_file and content is None:
+                assert name in report["unavailable"] and name in manifest["unavailable"]
+            return content
+
+    viewer, viewer_token = login("fixture-viewer")
+    cli("config", "versions", viewer_token, expected=1, http_code=403)
+    assert bundle_revision() is None
+    assert bundle_revision(viewer_token) is None
+    assert bundle_revision(operator_token) == {"deployment_id": restored["id"], "revision_id": int(revision)}
+    post("auth/logout", {}, viewer)
     matched = doctor_integrity(operator_token)
     assert matched["result"] == "PASS", matched
     assert matched["evidence"]["deployment_id"] == restored["id"]
@@ -447,11 +472,13 @@ if mode == "--executor":
         assert drift["result"] == "FAIL" and drift["evidence"] == matched["evidence"], drift
         assert marker not in json.dumps(drift).encode()
         assert active_file.read_bytes().endswith(marker + b"\n")
+        assert bundle_revision(operator_token) is None
         drift_policy = active_security(operator_token)
         assert drift_policy["integrity_status"] == "FAIL" and "declarations" not in drift_policy, drift_policy
     finally:
         active_file.write_bytes(verified)
     assert doctor_integrity(operator_token)["result"] == "PASS"
+    print("PASS 19 bundle: revisão autorizada, omissão sem token, HTTP 403 e ausência com configuração divergente")
     print("PASS 10.5: Doctor conferiu revisão aplicada, recusou sessão inválida e detectou divergência no arquivo ativo")
     assert doctor_integrity(operator_token, tls_check)["result"] == "SKIPPED"
     verify_queue("PASS", deployment(restored["id"]), active_deployment=restored["id"])

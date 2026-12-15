@@ -17,7 +17,7 @@
 | security status | Pendente | Binding, metadados, nftables via permissões existentes e PEM fornecido. Com `--token-file`, usa `config:read` e a integridade da revisão aplicada para mostrar regras de origem e de Digest SHA-256, limites compilados e períodos dos certificados TLS declarados. Aplicação efetiva, RBAC e MFA e TLS negociado ainda exigem evidência própria |
 | backup/restore/upgrade | Procedimentos de laboratório e manutenção | **BLOCKED** até interfaces de produção homologadas com manifesto, autorização, proteção e transição observável |
 | logs | Pendente | Journal por lista positiva de unidades, horário e prioridade |
-| support-bundle | Pendente | Arquivo local protegido com manifesto e SHA-256 |
+| support-bundle | Pendente | Arquivo local protegido com manifesto e SHA-256. Reutiliza as amostras locais do Doctor para as contagens de rede e mídia. A opção explícita `--token-file` usa os mesmos GETs de integridade do Doctor, com `config:read`, e projeta somente IDs da revisão e da implantação confirmadas |
 | banner | Pendente | CLI e exemplos opt-in. O histórico existente não mede funcionalmente API, agente, banco, spool e SIP Ladder para o login |
 
 O perfil de revisão é uma fonte de configuração autorizada. A CLI projeta campos de trunk e mídia. Os campos de disponibilidade operacional aparecem como desconhecidos quando a fonte não os fornece. As integrações bloqueadas preservam código 1 e diagnóstico explícito.

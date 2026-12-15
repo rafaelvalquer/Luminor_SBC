@@ -1,6 +1,6 @@
 # Relatório executivo da CLI e dos diagnósticos
 
-**Candidato validado em bancada funcional. Homologação operacional pendente.** A branch `feature/luminor-sbc-cli-v2` entrega a CLI Debian headless, os procedimentos de integração e rollback e as evidências reproduzíveis. O binário atual Linux amd64, construído com Go 1.26.12, tem SHA-256 `66a9816d335aa34b44a7b03b75b46a3a298c1375c5997fbcbaf4ca3a9ff88e34`. A revisão anterior `fb00b28e8f51cd2de9cc217e8664a4f80d076918` tem SHA-256 `4bb88d3cb64b07ec1450f2432eaaa6a2fbfb6dc916fcba7df4f7d73fe1108956` e identifica as regressões históricas abaixo. [Artefato atual](artifacts/luminorctl-linux-amd64) · [Checksum](artifacts/SHA256SUMS)
+**Candidato validado em bancada funcional. Homologação operacional pendente.** A branch `feature/luminor-sbc-cli-v2` entrega a CLI Debian headless, os procedimentos de integração e rollback e as evidências reproduzíveis. O binário atual Linux amd64, construído com Go 1.26.12, tem SHA-256 `057bfb935073a3b7adfa30b019a4f16bc49a619259e61b80ba7ebf870f9078bf`. A revisão anterior `fb00b28e8f51cd2de9cc217e8664a4f80d076918` tem SHA-256 `4bb88d3cb64b07ec1450f2432eaaa6a2fbfb6dc916fcba7df4f7d73fe1108956` e identifica as regressões históricas abaixo. [Artefato atual](artifacts/luminorctl-linux-amd64) · [Checksum](artifacts/SHA256SUMS)
 
 ## Recursos entregues e contratos reutilizados
 
@@ -82,3 +82,5 @@ A prova de cor pré-login confirmou azul e reset no console agetty. OpenSSH para
 A VM com encaminhamento em kernel confirmou o diagnóstico consultivo do nftables. A CLI respeitou a permissão de leitura, omitiu nomes da tabela e da cadeia e os snapshots do ruleset estático conferiram. [Prova de inventário](TEST_MATRIX.md#inventário-autorizado-do-nftables)
 
 O ensaio lado a lado com `23607c9` revelou uma regressão textual em `media sessions`. O candidato corrigido restaurou a linha legada e passou pela comparação dos campos JSON, códigos de saída, limite NG e consultas autorizadas de configuração. [Comparação com a baseline](TEST_MATRIX.md#comparação-com-a-cli-da-baseline)
+
+O pacote de suporte inclui contagens sanitizadas de rede e mídia. A consulta opcional da revisão aplicada publica apenas os IDs confirmados por uma sessão autorizada. A VM conferiu o conteúdo do tar e a autorização na API real. [Prova do pacote de suporte](TEST_MATRIX.md#projeção-sanitizada-do-pacote-de-suporte)

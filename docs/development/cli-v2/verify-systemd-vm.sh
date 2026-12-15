@@ -246,6 +246,21 @@ assert hashlib.sha256(bundle.read_bytes()).hexdigest() == report["sha256"]
 with tarfile.open(bundle, "r:gz") as archive:
     assert all(marker not in archive.extractfile(entry).read() for entry in archive if entry.isfile())
     manifest = json.load(archive.extractfile("manifest.json"))
+    assert manifest["cli_version"] == cli("version")["version"]
+    assert manifest["sanitization_policy"] == "luminor-support-allowlist-v2"
+    network = json.load(archive.extractfile("network/route-counts.json"))
+    assert set(network) == {"ipv4", "ipv6"}
+    for snapshot in network.values():
+        assert set(snapshot) == {"routes_observed", "default_routes_observed"}
+        assert snapshot["routes_observed"] > 0 and snapshot["default_routes_observed"] == 0
+    aggregates = json.load(archive.extractfile("media/aggregates.json"))
+    assert aggregates["processing_mode"] == "idle"
+    assert set(aggregates["statistics"]) == {"sessions", "transcoded_media", "relayed_packets", "relay_errors"}
+    assert aggregates["statistics"]["sessions"] == 0
+    assert "configuration/applied-revision.json" not in archive.getnames()
+    for name, digest in manifest["sha256"].items():
+        assert hashlib.sha256(archive.extractfile(name).read()).hexdigest() == digest
+    print("PASS 19 bundle: contagens de rede e mídia, manifesto e checksums", flush=True)
     entry = "services/opensips-events.json"
     data = archive.extractfile(entry).read()
     assert json.loads(data) and hashlib.sha256(data).hexdigest() == manifest["sha256"][entry]

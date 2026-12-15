@@ -6,6 +6,7 @@ import (
 	"compress/gzip"
 	"context"
 	"crypto/sha256"
+	"encoding/json"
 	"fmt"
 	"io"
 	"os"
@@ -15,6 +16,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/rafaelvalquer/Luminor_SBC/internal/media"
 )
 
 func TestJournalAndBundleProjection(t *testing.T) {
@@ -27,7 +30,18 @@ func TestJournalAndBundleProjection(t *testing.T) {
 	if _, err := parseJournal([]byte(payload+payload), 1); err == nil {
 		t.Fatal("missing journal limit")
 	}
-	data, err := encodeBundle(t.Context(), map[string]any{"services/opensips-events.json": events}, bundleManifest{Created: time.Now().UTC()}, maxBundleBytes)
+	entries := map[string]any{"services/opensips-events.json": events}
+	manifest := bundleManifest{Created: time.Now().UTC(), Version: version, Policy: "luminor-support-allowlist-v2"}
+	addBundleObservations(entries, &manifest, []checkResult{
+		{ID: "routes-4", Evidence: map[string]int{"routes_observed": 0, "default_routes_observed": 0, "private": 99}},
+		{ID: "routes-6", Evidence: map[string]int{"default_routes_observed": 0}},
+		{ID: "rtpengine-media-runtime", Evidence: mediaRuntimeEvidence{
+			Statistics: &media.Statistics{Sessions: 3},
+			Runtime:    &mediaRuntime{ProcessingMode: "userspace", Interfaces: []mediaInterface{{Name: "private-interface"}}},
+		}},
+	})
+	addBundleRevision(t.Context(), entries, &manifest, "")
+	data, err := encodeBundle(t.Context(), entries, manifest, maxBundleBytes)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -51,14 +65,29 @@ func TestJournalAndBundleProjection(t *testing.T) {
 			t.Fatal(err)
 		}
 		contents[header.Name] = data
-		if header.Mode != 0600 || bytes.Contains(data, []byte(secret)) || bytes.Contains(data, []byte("node-private")) {
+		if header.Mode != 0600 || bytes.Contains(data, []byte(secret)) || bytes.Contains(data, []byte("node-private")) || bytes.Contains(data, []byte("private-interface")) {
 			t.Fatalf("invalid mode or sensitive data in %s", header.Name)
 		}
 	}
-	for _, name := range []string{"services/opensips-events.json", "manifest.json"} {
+	for _, name := range []string{"services/opensips-events.json", "network/route-counts.json", "media/aggregates.json", "manifest.json"} {
 		if len(contents[name]) == 0 || !strings.Contains(string(contents["checksums.sha256"]), fmt.Sprintf("%x  %s", sha256.Sum256(contents[name]), name)) {
 			t.Fatalf("missing checksum for %s", name)
 		}
+	}
+	expected := map[string]string{
+		"network/route-counts.json": "{" + `"ipv4":{"routes_observed":0,"default_routes_observed":0}` + "}",
+		"media/aggregates.json":     `{"processing_mode":"userspace","statistics":{"sessions":3,"transcoded_media":0,"relayed_packets":0,"relay_errors":0}}`,
+	}
+	for name, want := range expected {
+		var compact bytes.Buffer
+		if err := json.Compact(&compact, contents[name]); err != nil || compact.String() != want {
+			t.Fatalf("projeção inesperada %s: %s (%v)", name, contents[name], err)
+		}
+	}
+	var stored bundleManifest
+	if err := json.Unmarshal(contents["manifest.json"], &stored); err != nil || stored.Version != version ||
+		stored.Policy != "luminor-support-allowlist-v2" || len(stored.Collected) != 3 {
+		t.Fatalf("manifesto inesperado: %+v (%v)", stored, err)
 	}
 	if _, err := encodeBundle(t.Context(), map[string]any{"huge.json": strings.Repeat("x", maxBundleBytes)}, bundleManifest{}, maxBundleBytes); err == nil {
 		t.Fatal("missing bundle limit")

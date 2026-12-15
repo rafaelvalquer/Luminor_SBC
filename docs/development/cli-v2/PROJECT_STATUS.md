@@ -72,3 +72,5 @@ A [prova de cor antes da autenticação](TEST_MATRIX.md#cores-antes-da-autentica
 A [prova de inventário nftables](TEST_MATRIX.md#inventário-autorizado-do-nftables) confirmou leitura autorizada, recusa para usuário comum e igualdade do ruleset estático antes e depois. O security status projeta o estado da leitura e omite os nomes da tabela e da cadeia da fixture.
 
 A [comparação com a CLI da baseline](TEST_MATRIX.md#comparação-com-a-cli-da-baseline) detectou e corrigiu a troca da linha textual de `media sessions`. O candidato `66a9816d` foi validado lado a lado com a baseline para os diagnósticos legados, o limite NG e as consultas da API real.
+
+O [pacote de suporte sanitizado](TEST_MATRIX.md#projeção-sanitizada-do-pacote-de-suporte) passou a incluir contagens de rotas e mídia, a versão no manifesto e os IDs da revisão aplicada sob opção explícita e integridade confirmada. A VM confirmou a omissão dos IDs sem opção, com perfil viewer e com divergência local.

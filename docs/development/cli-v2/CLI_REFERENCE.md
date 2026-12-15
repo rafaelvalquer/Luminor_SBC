@@ -23,7 +23,7 @@ Use `luminorctl --help` ou `luminorctl <comando> --help`. Coloque `--json` antes
 | `security status [--certificate PEM] [--token-file ARQUIVO]` | Binding, permissões dos arquivos, inventário nftables, período de um PEM público e projeção opcional da política compilada da revisão aplicada |
 | `backup`, `restore`, `upgrade` | Código 1 e dependência de executor operacional homologado |
 | `logs --service NOME [--lines N] [--hours N] [--priority N]` | Eventos do journal local, 1–200 linhas, 1–24 horas e prioridade máxima de 0 a 7 |
-| `support-bundle [--output-dir DIR] [--journal]` | Tar gzip local no diretório do operador, por padrão seu diretório pessoal |
+| `support-bundle [--output-dir DIR] [--journal] [--token-file ARQUIVO]` | Tar gzip local no diretório do operador. Inclui contagens sanitizadas de rede e mídia. Com `config:read` e integridade confirmada, inclui IDs da revisão e da implantação aplicadas |
 | `banner [--mode full\|simple\|logo] [--ascii] [--no-color]` | Apresentação textual. `--login` ativa as guardas de login e respeita a configuração do host |
 
 Exemplos para um operador em Debian headless.

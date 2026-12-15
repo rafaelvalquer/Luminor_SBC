@@ -165,14 +165,16 @@ func renderMediaRuntime(out io.Writer, runtime *mediaRuntime) {
 	}
 }
 
+type mediaRuntimeEvidence struct {
+	Statistics *media.Statistics `json:"statistics"`
+	Runtime    *mediaRuntime     `json:"runtime"`
+}
+
 func assessMediaRuntime(stats *media.Statistics, runtime *mediaRuntime) (string, any, string) {
 	if stats == nil && runtime == nil {
 		return "UNKNOWN", nil, "Estatísticas NG indisponíveis"
 	}
-	evidence := struct {
-		Statistics *media.Statistics `json:"statistics"`
-		Runtime    *mediaRuntime     `json:"runtime"`
-	}{stats, runtime}
+	evidence := mediaRuntimeEvidence{stats, runtime}
 	complete := stats != nil && runtime != nil && runtime.ProcessingMode != "unknown" && len(runtime.Interfaces) > 0
 	if runtime != nil {
 		for _, entry := range runtime.Interfaces {
