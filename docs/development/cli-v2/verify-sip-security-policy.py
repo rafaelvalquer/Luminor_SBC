@@ -1,5 +1,6 @@
 """Confirm the applied ACL and ingress and global rate limits in the CLI review VM."""
 
+import argparse
 from contextlib import closing
 from pathlib import Path
 import select
@@ -15,6 +16,7 @@ SECONDARY = ("192.168.56.11", 5060)
 CALLEE = ("192.168.56.30", 5060)
 UNLISTED = ("127.0.0.1", 5060)
 ROUTE = "7002"
+CAPS_COOLDOWN = 1.2
 
 
 def endpoint(address, peer=None):
@@ -61,9 +63,31 @@ def complete_permitted(caller, callee, pending, remaining=()):
     raise AssertionError("unexpected RTPengine sessions after the cleanup window")
 
 
+def verify_trunk_quota(caller, callee):
+    # CAPS is checked before the reservation. Keep the call pending across both rate windows.
+    time.sleep(CAPS_COOLDOWN)
+    original = start_permitted(caller, callee)
+    time.sleep(CAPS_COOLDOWN)
+    excess = invite(ROUTE, CALLER[0])
+    caller.send(excess[0])
+    finish(caller, excess, 503, "Trunk Session Capacity Unavailable")
+    no_egress(callee)
+    assert request("list")["calls"] == [original[3]]
+    complete_permitted(caller, callee, original)
+
+    time.sleep(CAPS_COOLDOWN)
+    complete_permitted(caller, callee, start_permitted(caller, callee))
+    print("PASS 16 SIP quota: 503 com o trunk ocupado, sessão preservada, cancelamento e readmissão", flush=True)
+
+
 def main():
     if not __debug__:
         raise SystemExit("SIP security fixture requires assertions enabled")
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--trunk-quota", action="store_true")
+    args = parser.parse_args()
+    if args.trunk_quota:
+        assert Path("/opt/luminor-cli-vm/engine-proof/usr/lib/luminor/sbc/opensips/modules/module-sha256.txt").is_file()
     assert Path("/etc/luminor-cli-vm-fixture").read_text().strip() == "luminor-cli-v2"
     assert Path("/etc/luminor-cli-vm-security-wire").is_file()
     assert subprocess.check_output(["systemd-detect-virt", "--vm"], text=True).strip() == "qemu"
@@ -97,11 +121,11 @@ def main():
         print("PASS limite de ingresso: 503 no excedente e sessão da primeira tentativa preservada", flush=True)
         complete_permitted(caller, callee, original)
 
-        time.sleep(1.2)
+        time.sleep(CAPS_COOLDOWN)
         complete_permitted(caller, callee, start_permitted(caller, callee))
         print("PASS 16 SIP: recusa 403, 503 do trunk, limpeza após CANCEL e readmissão", flush=True)
 
-        time.sleep(1.2)
+        time.sleep(CAPS_COOLDOWN)
         begin = time.monotonic()
         first = start_permitted(caller, callee)
         second = start_permitted(secondary, callee)
@@ -116,9 +140,11 @@ def main():
         complete_permitted(secondary, callee, second, (first[3],))
         complete_permitted(caller, callee, first)
 
-        time.sleep(1.2)
+        time.sleep(CAPS_COOLDOWN)
         complete_permitted(secondary, callee, start_permitted(secondary, callee))
         print("PASS 16 SIP global: 503 após dois ingressos, sessões preservadas, limpeza e readmissão", flush=True)
+        if args.trunk_quota:
+            verify_trunk_quota(caller, callee)
 
 
 if __name__ == "__main__":

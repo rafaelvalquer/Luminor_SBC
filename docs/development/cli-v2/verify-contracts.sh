@@ -375,6 +375,11 @@ if mode == "--executor":
         profile["trunks"].append({"id": "pbx_secondary", "direction": "inbound", "address": "192.168.56.11", "port": 5060})
         profile["routes"].append({"inbound": "pbx_secondary", "outbound": "operator_a", "number": "7002"})
     profile["trunks"][0]["max_caps"] = 1
+    quota_fixture = wire_fixture and Path(
+        "/opt/luminor-cli-vm/engine-proof/usr/lib/luminor/sbc/opensips/modules/module-sha256.txt"
+    ).is_file()
+    if quota_fixture:
+        profile["trunks"][0]["max_sessions"] = 1
     next_revision = str(post("config/drafts", {"description": "segunda revisão", "profile": profile}, admin)["id"])
     assert cli("config", "validate", admin_token, next_revision)["result"] == "approved"
     changed = cli("config", "apply", admin_token, "--expected-active", str(queued["id"]), "--restart", next_revision)
@@ -390,9 +395,13 @@ if mode == "--executor":
         "ingress": {"count": 1, "min": 1, "max": 1},
     }, declared
     assert "192.168.56.10" not in json.dumps(declared)
+    if quota_fixture:
+        assert declared["session_policies"] == 1, declared
+        assert declared["session_quotas"] == {"count": 1, "min": 1, "max": 1}, declared
     if wire_fixture:
-        subprocess.run([sys.executable, "-E", "-B", str(Path(sys.argv[5]) / "docs/development/cli-v2/verify-sip-security-policy.py")],
-                       check=True, timeout=22)
+        wire_args = ["--trunk-quota"] if quota_fixture else []
+        subprocess.run([sys.executable, "-E", "-B", str(Path(sys.argv[5]) / "docs/development/cli-v2/verify-sip-security-policy.py"),
+                        *wire_args], check=True, timeout=30)
     restored = cli("config", "rollback", admin_token, "--expected-active", str(changed["id"]), "--restart", revision)
     execute_deployment(0)
     verify_active(restored, revision)

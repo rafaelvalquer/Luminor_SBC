@@ -56,3 +56,5 @@ A [prova do security status](TEST_MATRIX.md#política-de-segurança-compilada-da
 A [prova de ACL e limite de ingresso no fio](TEST_MATRIX.md#acl-e-limite-de-ingresso-no-fio) confirmou 403, 503, preservação da sessão admitida, limpeza após CANCEL e nova admissão com o lab26 autenticado na VM isolada. O controle com módulos Debian confirmou as recusas e reteve uma sessão durante a janela de observação da limpeza. O ensaio dessa etapa cobriu o limite individual. A qualificação de capacidade sustentada segue pendente.
 
 A [prova do limite global de ingresso](TEST_MATRIX.md#limite-global-de-ingresso-no-fio) confirmou recusa global 503, preservação de duas sessões NG, limpeza individual após CANCEL e readmissão após a janela com OpenSIPS lab26. A qualificação sob carga sustentada permanece pendente.
+
+A [prova da quota de sessões por trunk](TEST_MATRIX.md#quota-de-sessões-por-trunk-no-fio) confirmou o 503 específico após a janela de CAPS, a preservação da sessão pendente e a readmissão após CANCEL com lab26. A execução também confirmou os limites individual e global na mesma fixture.

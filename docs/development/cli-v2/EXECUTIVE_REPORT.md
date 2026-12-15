@@ -66,3 +66,5 @@ O candidato atual acrescenta ao security status a projeção autorizada de decla
 O ensaio de segurança com lab26 autenticado confirmou recusa 403 por origem, 503 por limite do trunk, preservação da primeira tentativa, limpeza pós-CANCEL e nova admissão. O controle com módulos Debian reteve uma sessão na janela de checagem da limpeza. A capacidade sob carga segue aberta. [Prova de fio](TEST_MATRIX.md#acl-e-limite-de-ingresso-no-fio)
 
 Na repetição com dois trunks e 2 CAPS globais, o lab26 confirmou a recusa global 503, preservou as duas sessões já admitidas e voltou a admitir após cancelamento e drenagem. A evidência é funcional no QEMU. [Prova do limite global](TEST_MATRIX.md#limite-global-de-ingresso-no-fio)
+
+Com uma vaga por trunk, a VM confirmou `503 Trunk Session Capacity Unavailable` enquanto a sessão original seguia pendente. O cancelamento liberou a vaga e o mesmo trunk voltou a admitir. A execução autenticou o lab26 e encerrou com `CLI_VM_RESULT=0`. [Prova da quota](TEST_MATRIX.md#quota-de-sessões-por-trunk-no-fio)
