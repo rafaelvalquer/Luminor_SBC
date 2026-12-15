@@ -94,4 +94,16 @@ O provisionador de telemetria agora restaura o target Alpha quando ele estava at
 
 O disco sintético da origem em `.worktrees/p8-composed-alpha-proof/20261215-161812/` tem SHA-256 `77512819a2215d9b89dfa55c619455d968a39a8ee18405a7b2972f0836508fcb`. O resultado do destino fica em `.worktrees/p8-composed-alpha-proof/20261215-162646-restore/`. SHA-256 do PCAP `8f16b83eddf3d2c428d37941c4f30f857eb4d77198ae313f3050857e00bb2110` e de `vm/run/sql-rollback.log` `8bf93147039ecb63cca126352057eed9d51284e008e2e936f540eb5ee455aead`.
 
-Falta provar a recuperação após a perda abrupta do guest durante a publicação coordenada de arquivos e banco.
+Os cortes antes e depois do commit foram verificados na prova seguinte.
+
+## Retomada após queda do guest durante a publicação
+
+O restore grava um plano privado com UUID dos volumes, inodes e hashes antes da primeira publicação. Os arquivos preparados e os diretórios são sincronizados antes do plano. O systemd mantém Alpha, sinalização, spool, SIP Ladder e retenção bloqueados enquanto o plano está presente. A transação do banco grava a testemunha do restore com commit síncrono. A retomada só decide depois de verificar a identidade do cluster e todos os pares de arquivos. A limpeza sincroniza os diretórios antes de retirar o plano.
+
+Dois clones QEMU sem NIC usaram o mesmo backup composto, os mesmos pacotes Debian e volumes ext4 com `cache=none`. No primeiro, o runner aplicou SIGKILL ao QEMU após sincronizar a primeira troca e antes da transação. No reboot, o restore desfez a troca e preservou os hashes e inodes originais. No segundo, o SIGKILL ocorreu após o commit e antes da limpeza. A testemunha confirmou o commit e a retomada preservou os arquivos restaurados. Os oito controles de partida ficaram bloqueados nos dois reboots. Depois da confirmação do segundo corte, o Alpha voltou a HTTP 200 e o banco manteve um CDR com cinco marcos, dez mensagens Ladder e uma tentativa de Routing Trace, sem fila pendente. A repetição da retomada terminou sem alteração.
+
+A restauração sem corte também rejeitou o erro SQL induzido e manteve a prova funcional do Alpha e da chamada 7042. Passaram os 101 testes Python, a regressão PostgreSQL de três contagens e a revisão independente. Três controles locais exercitaram limpeza parcial e recusa de um arquivo alterado.
+
+Evidências em `.worktrees/p8-restore-power-cut/`. O corte de publicação está em `20261215-163931-publication`. SHA-256 dos logs seriais `26d016f346af410ed7d95738290172b3e939be96f98d43a7d854bf9acf12564b` e `776746288896123192d1ed2d62238794fa72e161d0d3a67fcebef4b38ac25ae9`. O corte após o commit está em `20261215-164319-commit`. SHA-256 dos logs seriais `3ddd7282f74960a5c62b9f051c7b4e393f7225427e7242d98e85bdeca7395b36` e `293dfc45e6599b0bc994694e90b3cbf0f23f3f30453d4fbc969e1787f6f1c452`. A regressão sem corte está em `20261215-164354-durable-normal`.
+
+A prova começa depois que a intenção foi registrada de forma durável. Uma queda durante a preparação anterior pode deixar arquivos temporários órfãos em um guest descartável, com os arquivos ativos intactos. A retomada automática desses temporários permanece pendente.

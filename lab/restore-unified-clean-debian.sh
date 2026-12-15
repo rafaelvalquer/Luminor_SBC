@@ -41,7 +41,7 @@ prepare_postgres_restore() {
 
 restore_postgres() {
     local expected=$2 check counters="$counts_sql" fields="sessions, milestones, messages"
-    local -a witness=()
+    local -a witness=() receipt=()
     if [[ $expected =~ ^[0-9]+\|[0-9]+\|[0-9]+\|[0-9]+$ ]]; then
         counters+=',(SELECT count(*) FROM luminor.call_routing_attempt)'
         fields+=', attempts'
@@ -59,7 +59,14 @@ BEGIN
 END \$\$;
 SQL
 )
-    pg --single-transaction "${witness[@]}" --file=- --command="$check" <"$1"
+    if [[ ${3:-} ]]; then
+        [[ $3 =~ ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$ ]] || return 1
+        receipt=(--command="SET LOCAL synchronous_commit = on;
+            CREATE SCHEMA IF NOT EXISTS luminor_lab_recovery;
+            CREATE TABLE IF NOT EXISTS luminor_lab_recovery.observability_commit (token uuid PRIMARY KEY);
+            INSERT INTO luminor_lab_recovery.observability_commit VALUES ('$3');")
+    fi
+    pg --single-transaction "${witness[@]}" --file=- --command="$check" "${receipt[@]}" <"$1"
 }
 
 if [[ ${BASH_SOURCE[0]} != "$0" ]]; then

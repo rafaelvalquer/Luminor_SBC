@@ -160,7 +160,7 @@ def postgres_snapshot(stage):
                 raise RuntimeError("could not read PostgreSQL backup counts")
             with (stage / "backup.dump").open("xb") as dump:
                 subprocess.run([*PG, "pg_dump", *client, "--format=custom", "--no-owner", "--no-acl",
-                                "--snapshot=" + snapshot], env=env, stdout=dump, check=True)
+                                "--exclude-schema=luminor_lab_recovery", "--snapshot=" + snapshot], env=env, stdout=dump, check=True)
                 dump.flush()
                 os.fsync(dump.fileno())
         finally:
