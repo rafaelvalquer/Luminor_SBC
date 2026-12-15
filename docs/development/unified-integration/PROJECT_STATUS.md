@@ -7,3 +7,16 @@ O GitHub confirmou a baseline `dd1216c51883d25af4cbd831d2d6e975ba76f6e3` em amba
 A primeira imagem Debian tentada localmente não continha Go. A repetição usa a imagem Go 1.26.12 com cache de módulos local e rede desabilitada. O laboratório remoto da frente principal fica fora destas execuções.
 
 A [matriz de integração](INTEGRATION_MATRIX.md) registra os quatro commits, bases e classificação. A [matriz de testes](TEST_MATRIX.md) registra os resultados por ambiente e revisão.
+
+## Composição
+
+| Etapa | Commit integrado | Estado |
+| --- | --- | --- |
+| I1 | `e3f97fc731c00a222c07c8d6832e2c425de399fe` | CLI incorporada com histórico. Build Linux amd64, regressões Go e contrato real aprovados. |
+| I2 | `3f3d9d4f23a7a62f5c29d2a49b528a3963d576bf` | Console incorporado com histórico. TypeScript, ambos os builds, fixtures Playwright e smoke com API real aprovados. |
+| I3–I4 | `18c5ba23b29ff0ec91419cfce758793efda078e3` | Empacotamento integrado, manifesto e banner em Linux verificados. |
+| I5 | `85e3575f734e523bfbd955248aed3f703f9cfc85` | Corrigida a leitura do SIP Ladder para o logger atual. A execução original encontrou o contador adicional e falhou ao interpretar a amostra válida. |
+| I8 | `f14f67dcc134ec864f14adfec87e20cbbe62754f` | Core reconciliado com a recuperação do journal. Commit fonte `d7144bb10739f1e7ca5b7d4195471ddbad72bbe5`. |
+| I8 | `e27017579380bcde4eabfe8790934c2808964176` | Novo replay CDR versionado incorporado de `09135c370c24086ec32728d2011fa8a78a41d26f`. |
+
+A referência inicial de comparação permanece `dd1216c`. O primeiro avanço sincronizado do Core, `df038dc81980c3d9f01af19e4453e2ebb5a46ba8`, registrou somente evidências. O segundo trouxe alterações em CDR e manutenção, sem interseção com os arquivos das duas frentes. O candidato recompila o spool e o pacote de configuração. A [instalação](INSTALLATION_GUIDE.md) e o [rollback](ROLLBACK_PLAN.md) descrevem os fluxos de operação e retorno.
