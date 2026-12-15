@@ -7,25 +7,47 @@ umask 077
 ip -o link show dev lo >/dev/null
 [[ -z $(ip -4 route show default) && -z $(ip -6 route show default) ]]
 fixtures=$1
+forwarding=$2
 ctl=/opt/luminor/sbc/bin/luminorctl
+table=42
+kernel_list=/proc/rtpengine/$table/list
+rule_args=(--config-file=none --table="$table" --nftables-chain=luminor_cli_test --nftables-base-chain=INPUT --nftables-family=ip)
+media_args=("--table=-1")
+kernel_configured=no
+case "$forwarding" in
+    userspace) ;;
+    kernel) media_args=(--table="$table" --nftables-chain= --no-fallback --endpoint-learning=immediate) ;;
+    *) exit 2 ;;
+esac
 work=$(mktemp -d)
 pids=()
 cleanup() {
-    local result=$?
+    local result=$? rules
     for pid in "${pids[@]}"; do
         kill "$pid" 2>/dev/null || :
         wait "$pid" 2>/dev/null || :
     done
+    if [[ $kernel_configured == yes ]]; then
+        systemctl stop luminor-sbc-media.service || result=1
+        rtpengine "${rule_args[@]}" --nftables-stop || result=1
+        [[ ! -e $kernel_list ]] || result=1
+        rules=$(nft list ruleset) || result=1
+        [[ $rules != *luminor_cli_test* ]] || result=1
+        if ((result == 0)); then
+            echo 'PASS 12.1: tabela de encaminhamento e regra de teste removidas'
+        fi
+    fi
     if ((result)); then
         for file in "$work"/*/{uac,uas,tcpdump}.log; do
             [[ ! -f $file ]] || tail -25 -- "$file"
         done
-        journalctl -q --no-pager -u luminor-sbc-signaling.service -n 10
+        journalctl -q --no-pager -u luminor-sbc-signaling.service -u luminor-sbc-media.service -n 20 || :
     fi
     rm -rf -- "$work"
+    exit "$result"
 }
 trap cleanup EXIT
-for ip in 192.168.56.{10,20,30}; do ip addr add "$ip/32" dev lo; done
+for ip in 192.168.56.{10,20,30}; do ip addr replace "$ip/32" dev lo; done
 config=/run/luminor-cli-p0.cfg
 { printf 'mpath="/usr/lib/x86_64-linux-gnu/opensips/modules/"\n'; cat "$fixtures/p0.cfg"; } >"$config"
 dir=/run/systemd/system
@@ -35,11 +57,21 @@ cat >"$dir/luminor-sbc-signaling.service.d/call.conf" <<'UNIT'
 ExecStart=
 ExecStart=/usr/sbin/opensips -F -P /run/luminor-cli-opensips.pid -f /run/luminor-cli-p0.cfg
 UNIT
-cat >"$dir/luminor-sbc-media.service.d/call.conf" <<'UNIT'
-[Service]
-ExecStart=
-ExecStart=/usr/bin/rtpengine --config-file=none --foreground --log-stderr --table=-1 --pidfile=/run/luminor-cli-rtpengine.pid --interface=192.168.56.20 --listen-ng=127.0.0.1:2223 --port-min=31000 --port-max=31499 --delete-delay=0
-UNIT
+if [[ $forwarding == kernel ]]; then
+    modprobe xt_RTPENGINE
+    test ! -e "$kernel_list"
+    dpkg-query -W rtpengine-kernel-dkms linux-headers-"$(uname -r)" nftables
+    sha256sum "$(modinfo -n xt_RTPENGINE)"
+    kernel_configured=yes
+    rtpengine "${rule_args[@]}" --nftables-start
+    rtpengine "${rule_args[@]}" --nftables-status
+fi
+{
+    printf '[Service]\nExecStart=\n'
+    printf 'ExecStart=/usr/bin/rtpengine --config-file=none --foreground --log-stderr'
+    printf ' %s' "${media_args[@]}"
+    printf ' --pidfile=/run/luminor-cli-rtpengine.pid --interface=192.168.56.20 --listen-ng=127.0.0.1:2223 --port-min=31000 --port-max=31499 --delete-delay=0\n'
+} >"$dir/luminor-sbc-media.service.d/call.conf"
 systemctl daemon-reload
 systemctl stop luminor-sbc-signaling.service
 systemctl restart luminor-sbc-media.service
@@ -85,10 +117,27 @@ for mode in baseline diagnostics; do
         python3 -c 'import json; assert len(json.load(open("sessions.json"))["calls"]) == 1'
         media_ready=no
         # The engine refreshes the forwarding gauges on its own timer.
-        for ((attempt=0; attempt<5; attempt++)); do
+        attempts=5
+        if [[ $forwarding == kernel ]]; then attempts=15; fi
+        for ((attempt=0; attempt<attempts; attempt++)); do
             kill -0 "$caller"
             "$ctl" --json media status >media.json
-            if python3 -c 'import json; media=json.load(open("media.json"))["media"]; runtime=media["runtime"] or {}; exit(not (media["statistics"] and media["statistics"]["sessions"] == 1 and runtime.get("processing_mode") == "userspace" and runtime["streams"]["userspace"] > 0 and runtime["kernel_forwarding_observed"] is False and any(entry["port_pool"] and entry["port_pool"]["used"] > 0 for entry in runtime["interfaces"] or [])))'; then
+            if python3 - "$forwarding" <<'PY'
+import json
+import sys
+
+media = json.load(open("media.json"))["media"]
+runtime = media["runtime"] or {}
+kernel = sys.argv[1] == "kernel"
+modes = {"kernel", "mixed"} if kernel else {"userspace"}
+ready = (media["statistics"] and media["statistics"]["sessions"] == 1
+         and runtime.get("processing_mode") in modes
+         and runtime["kernel_forwarding_observed"] is kernel
+         and any(entry["port_pool"] and entry["port_pool"]["used"] > 0
+                 for entry in runtime["interfaces"] or []))
+sys.exit(not ready)
+PY
+            then
                 media_ready=yes
                 break
             fi
@@ -97,6 +146,32 @@ for mode in baseline diagnostics; do
         if [[ $media_ready != yes ]]; then
             cat media.json >&2
             exit 1
+        fi
+        if [[ $forwarding == kernel ]]; then
+            python3 - "$kernel_list" <<'PY'
+from pathlib import Path
+import json
+import re
+import sys
+
+sys.path.insert(0, "/opt/luminor-cli-vm")
+from rtpengine_ng import exchange, summarize_session
+
+call, = json.load(open("sessions.json"))["calls"]
+raw = exchange({"command": "query", "call-id": call})
+streams = [stream for stream in summarize_session(raw, call)["streams"] if stream["rtp"]]
+assert len(streams) == 2 and len({stream["local_port"] for stream in streams}) == 2
+assert all(stream["kernelized"] for stream in streams), streams
+entries = Path(sys.argv[1]).read_text().split("local inet4 ")[1:]
+counts = []
+for stream in streams:
+    entry, = (block for block in entries
+              if block.partition("\n")[0].endswith(f":{stream['local_port']}"))
+    match = re.search(r"RTP payload type\s+8:\s+\d+ bytes,\s+([1-9]\d*) packets", entry)
+    assert match, entry
+    counts.append(int(match[1]))
+print(f"PASS 12.1: RTP PCMA confirmado nas duas pernas no módulo; pacotes observados {counts}")
+PY
         fi
         "$ctl" --json sip status >signaling.json
         python3 -c 'import json; uptime=json.load(open("signaling.json"))["sip"]["process_uptime_seconds"]; assert uptime is not None and uptime > 0, "uptime ausente no SIP status da chamada"'
@@ -109,8 +184,9 @@ for mode in baseline diagnostics; do
         wait "$health"
         wait "$doctor"
         kill -0 "$caller"
-        python3 - <<'PY'
+        python3 - "$forwarding" <<'PY'
 import json
+import sys
 
 assert json.load(open("health.json"))["healthy"]
 checks = {row["id"]: row for row in json.load(open("doctor.json"))["checks"]}
@@ -119,10 +195,12 @@ check = checks["rtpengine-media-runtime"]
 assert check["result"] == "PASS", check
 assert check["evidence"]["statistics"]["sessions"] == 1
 runtime = check["evidence"]["runtime"]
-assert runtime["processing_mode"] == "userspace"
-assert runtime["kernel_forwarding_observed"] is False
-assert any(0 < item["port_pool"]["used"] < item["port_pool"]["total"] for item in runtime["interfaces"])
-print("PASS 10.4: Doctor observou sessão, portas ocupadas e encaminhamento userspace")
+kernel = sys.argv[1] == "kernel"
+assert runtime["processing_mode"] in ({"kernel", "mixed"} if kernel else {"userspace"}), check
+assert runtime["kernel_forwarding_observed"] is kernel, check
+assert any(item["port_pool"] and 0 < item["port_pool"]["used"] < item["port_pool"]["total"]
+           for item in runtime["interfaces"])
+print(f"PASS 10.4: Doctor observou sessão, portas ocupadas e modo {runtime['processing_mode']}")
 PY
     fi
     wait "$caller"
@@ -130,12 +208,17 @@ PY
     kill -TERM "$capture"
     wait "$capture"
     pids=()
-    printf '%s\n' "$mode"
+    printf '%s %s\n' "$forwarding" "$mode"
+    if [[ $forwarding == kernel ]]; then sha256sum call.pcap; fi
     python3 "$fixtures/extract-pcma.py" call.pcap received-uac.wav --endpoint 192.168.56.10 --port 21000 | tee uac-audio.log
     python3 "$fixtures/extract-pcma.py" call.pcap received-uas.wav --endpoint 192.168.56.30 --port 22000 | tee uas-audio.log
     grep -q ': 200 packets, 0 duplicates, 0 missing samples' uac-audio.log
     grep -q ': 200 packets, 0 duplicates, 0 missing samples' uas-audio.log
     python3 "$fixtures/check-pcma-tones.py" received-uac.wav received-uas.wav
     "$ctl" --json media sessions | python3 -c 'import json,sys; assert not json.load(sys.stdin)["calls"]'
+    if [[ $forwarding == kernel ]]; then
+        remaining=$(cat "$kernel_list")
+        [[ -z $remaining ]]
+    fi
 done
-echo 'PASS QG7 funcional: chamada PCMA com e sem diagnóstico, áudio bilateral e zero sessões ao encerrar'
+printf '%s\n' "PASS QG7 funcional ($forwarding): chamada PCMA com e sem diagnóstico, áudio bilateral e zero sessões ao encerrar"

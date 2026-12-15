@@ -227,7 +227,10 @@ if Path("/opt/luminor-cli-vm/private").is_dir():
         assert all(item["status"] == "ready" for item in instances().values())
     print("PASS 11/12: Standard e Optimized verificados na CLI; parada isolada e recuperação por unidade", flush=True)
 PY
-    "$lab/verify-vm-call.sh" "$lab/sip"
+    "$lab/verify-vm-call.sh" "$lab/sip" userspace
+    if [ -f "$lab/verify-kernel" ]; then
+        "$lab/verify-vm-call.sh" "$lab/sip" kernel
+    fi
 
     systemctl stop getty@tty3.service 2>/dev/null || :
     systemd-run --quiet --unit=luminor-cli-prelogin -p Type=exec \
@@ -292,6 +295,11 @@ printf 'luminor-cli-v2\n' >"$root/etc/luminor-cli-vm-fixture"
 install -D -m 0755 "$docs/artifacts/luminorctl-linux-amd64" "$root/opt/luminor/sbc/bin/luminorctl"
 install -D -m 0755 "$docs/verify-systemd-vm.sh" "$root/opt/luminor-cli-vm/verify-systemd-vm.sh"
 install -m 0755 "$docs/verify-vm-call.sh" "$root/opt/luminor-cli-vm/"
+case "${4-}" in
+    --kernel) touch "$root/opt/luminor-cli-vm/verify-kernel" ;;
+    '') ;;
+    *) echo 'Opção da VM inválida' >&2; exit 2 ;;
+esac
 install -m 0644 "$repo/lab/rtpengine_ng.py" "$root/opt/luminor-cli-vm/"
 install -d -m 0755 "$root/opt/luminor-cli-vm/sip" "$root/etc/luminor/sbc"
 install -m 0644 "$repo/engines/opensips/templates/p0.cfg" "$repo/lab/sipp/p0-uac.xml" "$repo/lab/sipp/p0-uas.xml" \
