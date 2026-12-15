@@ -102,6 +102,17 @@ class CDRCompilerTests(unittest.TestCase):
         setup, callback = artifact.split("route[luminor_failover_reply]", 1)
         self.assertNotIn("ctx(trace_retry) = $rs;", setup)
         self.assertIn("ctx(trace_retry) = $rs;", callback)
+        explicit = [*options, "--routing-trace-journal", "/srv/routing/events"]
+        result, artifact = self.compile([*explicit, "--routing-trace"], profile)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('subscribe_event("E_LUMINOR_ROUTING_ATTEMPT", "flatstore:/srv/routing/events")', artifact)
+        for invalid in (explicit, *([*options, "--routing-trace", "--routing-trace-journal", path]
+                                    for path in ("/var/lib/luminor/cdr.log", "/var/lib/luminor/cdr.log.sealed",
+                                                 "/srv/../routing/events"))):
+            with self.subTest(options=invalid):
+                result, artifact = self.compile(invalid, profile)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIsNone(artifact)
         result, artifact = self.compile([*OPTIONS, "--routing-trace"], profile)
         self.assertNotEqual(result.returncode, 0)
         self.assertIsNone(artifact)

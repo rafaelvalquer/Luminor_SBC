@@ -207,6 +207,8 @@ func routes(client *http.Client, store auth.Store, shutdown context.Context, col
 	collectionScrape := collectionMetrics(client)
 	router.Get("/api/v1/system/collection/metrics", collectors.collection.allowScrape(collectionScrape, requirePermission(store, "system:read")(collectionScrape)))
 	router.Get("/api/v1/cdr/metrics", collectors.cdr.credential.allowScrape(collectors.cdr, requirePermission(store, "system:read")(collectors.cdr)))
+	routingMetrics := http.HandlerFunc(collectors.cdr.serveRouting)
+	router.Get("/api/v1/cdr/routing/metrics", collectors.cdr.credential.allowScrape(routingMetrics, requirePermission(store, "system:read")(routingMetrics)))
 	mediaPermission := requirePermission(store, "media:read")
 	mediaRead := router.With(mediaPermission)
 	mediaRead.Get("/api/v1/media/transcoding/instances", func(w http.ResponseWriter, r *http.Request) {

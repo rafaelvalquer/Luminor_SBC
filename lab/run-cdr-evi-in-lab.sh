@@ -9,6 +9,7 @@ delivery_socket=$2
 group=$3
 out=$4
 journal=$5
+routing_journal=${LUMINOR_LAB_ROUTING_JOURNAL:-$journal.routing}
 spool_unit=$6
 repo=$(cd "$(dirname "$0")/.." && pwd)
 pg=/usr/lib/postgresql/17/bin
@@ -51,7 +52,9 @@ PYTHON
 journal_arg=()
 if [[ $scenario != missing-socket ]]; then
     journal_arg=(--cdr-journal "$journal")
-    if [[ ${LUMINOR_LAB_ROUTING_TRACE:-0} == 1 ]]; then journal_arg+=(--routing-trace); fi
+    if [[ ${LUMINOR_LAB_ROUTING_TRACE:-0} == 1 ]]; then
+        journal_arg+=(--routing-trace --routing-trace-journal "$routing_journal")
+    fi
 fi
 python3 -B "$repo/engines/opensips/compile-trunks.py" "$work/trunks.json" --out "$work/opensips-evi.cfg" \
     --cdr-socket "$socket" --cdr-node fixture-node --cdr-generation "$generation" "${journal_arg[@]}"
@@ -220,7 +223,7 @@ if [[ ${LUMINOR_LAB_CDR_SCENARIO:-} == call-intelligence ]]; then
     python3 -B "$repo/lab/check-call-intelligence.py" "$out" "$work"
     sha256sum "$out/call-intelligence.json" "$out/call-search.json" "$out/call-incidents.json"
     if [[ ${LUMINOR_LAB_ROUTING_TRACE:-0} == 1 ]]; then
-        sha256sum "$out/call-routing.json" "$journal.routing"
+        sha256sum "$out/call-routing.json" "$routing_journal"
         [[ $spool_unit =~ ^cdr-lab-[A-Za-z0-9]{8}-spool\.service$ ]]
         routing_state=/var/lib/${spool_unit%.service}-routing
         [[ $(systemctl show "$spool_unit" --property=NetworkNamespacePath --value) == /run/netns/cdr-lab-* ]]
@@ -228,7 +231,7 @@ if [[ ${LUMINOR_LAB_CDR_SCENARIO:-} == call-intelligence ]]; then
         mv -- "$routing_state/.evi-journal-cursor" "$out/routing-cursor-before-replay.json"
         systemctl start "$spool_unit"
         for _ in {1..80}; do
-            if python3 - "$routing_state/.evi-journal-cursor" "$journal.routing" <<'PY'
+            if python3 - "$routing_state/.evi-journal-cursor" "$routing_journal" <<'PY'
 import json
 from pathlib import Path
 import sys

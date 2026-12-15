@@ -21,6 +21,8 @@ evi_group=$ns-evi
 evi_mode=${LUMINOR_LAB_CDR_EVI:-0}
 scenario=${LUMINOR_LAB_CDR_SCENARIO:-}
 routing_trace=${LUMINOR_LAB_ROUTING_TRACE:-0}
+routing_ops=${LUMINOR_LAB_ROUTING_OPERATIONS:-0}
+[[ $routing_ops == 0 || ( $routing_ops == 1 && $routing_trace == 1 ) ]]
 [[ $evi_mode == 0 || $evi_mode == 1 ]]
 [[ $scenario != journal-rollback || $evi_mode == 1 ]]
 [[ $routing_trace == 0 || ( $routing_trace == 1 && $evi_mode == 1 && $scenario == call-intelligence ) ]]
@@ -157,9 +159,18 @@ if [[ $evi_mode == 1 ]]; then
     fi
     install -m0640 -o "$evi_uid" -g "$evi_gid" /dev/null "$evi_journal"
     if [[ $routing_trace == 1 ]]; then
-        install -m0640 -o "$evi_uid" -g "$evi_gid" /dev/null "$evi_journal.routing"
+        routing_journal=$evi_journal.routing
+        if [[ $routing_ops == 1 ]]; then
+            install -d -m0750 "$work/routing-journal"
+            journal_mount=$work/routing-journal
+            mount -t tmpfs -o "size=4m,nr_inodes=128,nodev,nosuid,noexec,mode=0750,uid=$evi_uid,gid=$evi_gid" \
+                luminor-routing-storage-test "$journal_mount"
+            routing_journal=$journal_mount/events
+            export LUMINOR_LAB_ROUTING_JOURNAL=$routing_journal
+        fi
+        install -m0640 -o "$evi_uid" -g "$evi_gid" /dev/null "$routing_journal"
         sed -i -e 's/\r$//' -e "/^StateDirectory=/s|$| $spool-routing|" \
-            -e "/^ExecStart=/s|$| --routing-state-dir /var/lib/$spool-routing|" "$units/$spool.service"
+            -e "/^ExecStart=/s|$| --routing-state-dir /var/lib/$spool-routing --routing-journal $routing_journal|" "$units/$spool.service"
         in_ns "$pg/psql" -Xq -v ON_ERROR_STOP=1 <<'SQL'
 GRANT SELECT, INSERT ON luminor.call_routing_attempt TO cdr_lab_writer;
 GRANT SELECT ON luminor.call_routing_attempt TO cdr_lab_api;
@@ -244,6 +255,13 @@ if [[ $evi_mode == 1 ]]; then
         exit
     fi
     in_ns bash "$repo/lab/run-cdr-evi-in-lab.sh" "$work" "$evi_socket" "$evi_group" "$out" "$evi_journal" "$spool.service"
+    if [[ $routing_ops == 1 ]]; then
+        PYTHONPATH="$repo/lab" in_ns python3 -B "$repo/lab/check-routing-journal.py" "$prometheus_bin" "$work" "$out" \
+            "$spool.service" "$routing_journal" "$evi_journal"
+        [[ $(in_ns "$pg/psql" -XAtq -c 'SELECT count(*) FROM luminor.call_routing_attempt') == 2 ]]
+        [[ $(in_ns "$pg/psql" -XAtq -c 'SELECT count(*) FROM luminor.commercial_session') == 1 ]]
+        sha256sum "$out/routing-journal-scrape.json"
+    fi
     exit
 fi
 in_ns python3 "$work/check-cdr-spool-systemd.py" exercise "$prometheus_bin" "$work" "$out" "$spool.service" "$api.service"

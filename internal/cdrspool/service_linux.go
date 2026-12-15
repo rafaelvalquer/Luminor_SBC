@@ -25,6 +25,7 @@ const (
 type ServiceConfig struct {
 	Node, StateDir, AdmissionSocket, MetricsSocket string
 	RoutingStateDir                                string
+	RoutingJournal                                 string
 	RoutingSink                                    Sink
 	EVI                                            EVIConfig
 	Limits                                         Limits
@@ -63,7 +64,7 @@ func Run(ctx context.Context, config ServiceConfig, sink Sink) (result error) {
 	replayDone := make(chan struct{})
 	go func() {
 		defer close(replayDone)
-		replayPending(ctx, supervisor.spool, sink)
+		replayPending(ctx, supervisor.spool, sink, nil)
 	}()
 	defer func() {
 		cancel()
@@ -105,7 +106,7 @@ func Run(ctx context.Context, config ServiceConfig, sink Sink) (result error) {
 		go func() {
 			defer close(journalDone)
 			replayJournal(journalCtx, config.EVI.Journal, config.StateDir, config.Node,
-				config.EVI.PublisherUID, config.EVI.WriterGID, cursor, supervisor.spool, supervisor.journal, parseJournalLine)
+				config.EVI.PublisherUID, config.EVI.WriterGID, cursor, supervisor.spool, supervisor.journal, parseJournalLine, "cdr")
 		}()
 		defer func() {
 			stopJournal()
@@ -114,11 +115,12 @@ func Run(ctx context.Context, config ServiceConfig, sink Sink) (result error) {
 			result = errors.Join(result, waitAdmission(stop, journalDone))
 		}()
 	}
-	if config.RoutingStateDir != "" {
-		stopRouting, err := startRoutingReplay(ctx, config, private)
+	if config.RoutingStateDir != "" || config.RoutingJournal != "" {
+		stopRouting, metrics, err := startRoutingReplay(ctx, config, private)
 		if err != nil {
 			slog.Warn("routing trace replay unavailable; CDR remains active", "kind", fmt.Sprintf("%T", err))
 		} else {
+			supervisor.routing = metrics
 			defer func() { result = errors.Join(result, stopRouting()) }()
 		}
 	}
@@ -162,33 +164,45 @@ func Run(ctx context.Context, config ServiceConfig, sink Sink) (result error) {
 	}
 }
 
-func startRoutingReplay(ctx context.Context, config ServiceConfig, admissionDir string) (func() error, error) {
+func startRoutingReplay(ctx context.Context, config ServiceConfig, admissionDir string) (func() error, *routingReplayMetrics, error) {
 	state := config.RoutingStateDir
-	if config.EVI.Journal == "" || config.RoutingSink == nil || !filepath.IsAbs(state) || filepath.Clean(state) != state {
-		return nil, ErrInvalid
+	path := config.RoutingJournal
+	if path == "" && config.EVI.Journal != "" {
+		path = config.EVI.Journal + ".routing"
 	}
-	if err := validateDirectories(admissionDir, config.StateDir, config.MetricsSocket, config.EVI.Socket,
-		config.EVI.Journal, filepath.Join(state, journalCursorName)); err != nil {
-		return nil, err
+	if config.RoutingSink == nil || !filepath.IsAbs(state) || filepath.Clean(state) != state ||
+		!filepath.IsAbs(path) || filepath.Clean(path) != path || path == config.EVI.Journal ||
+		path == config.EVI.Journal+".sealed" || path+".sealed" == config.EVI.Journal ||
+		len(path)+len(".sealed") >= 4096 || len(filepath.Base(path))+len(".sealed") > 255 {
+		return nil, nil, ErrInvalid
 	}
-	spool, err := Open(state, Limits{Events: min(config.Limits.Events, 1024), Bytes: min(config.Limits.Bytes, 4<<20)})
+	directories := []string{config.MetricsSocket, config.EVI.Socket, config.EVI.Journal, filepath.Join(state, journalCursorName)}
+	if filepath.Dir(path) != filepath.Dir(config.EVI.Journal) {
+		directories = append(directories, path)
+	}
+	if err := validateDirectories(admissionDir, config.StateDir, directories...); err != nil {
+		return nil, nil, err
+	}
+	limits := Limits{Events: min(config.Limits.Events, 1024), Bytes: min(config.Limits.Bytes, 4<<20)}
+	spool, err := Open(state, limits)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	cursor, err := loadJournalCursor(state)
 	if err != nil {
-		return nil, errors.Join(err, spool.Close())
+		return nil, nil, errors.Join(err, spool.Close())
 	}
+	metrics := &routingReplayMetrics{limits: limits}
 	run, cancel := context.WithCancel(ctx)
 	journalDone, sinkDone := make(chan struct{}), make(chan struct{})
 	go func() {
 		defer close(journalDone)
-		replayJournal(run, config.EVI.Journal+".routing", state, config.Node, config.EVI.PublisherUID, config.EVI.WriterGID,
-			cursor, spool, nil, parseRoutingAttemptLine)
+		replayJournal(run, path, state, config.Node, config.EVI.PublisherUID, config.EVI.WriterGID,
+			cursor, spool, &metrics.journal, parseRoutingAttemptLine, "routing")
 	}()
 	go func() {
 		defer close(sinkDone)
-		replayPending(run, spool, config.RoutingSink)
+		replayPending(run, spool, config.RoutingSink, metrics)
 	}()
 	return func() error {
 		cancel()
@@ -198,7 +212,7 @@ func startRoutingReplay(ctx context.Context, config ServiceConfig, admissionDir 
 			return err
 		}
 		return spool.Close()
-	}, nil
+	}, metrics, nil
 }
 
 func writeAdmissionDescriptor(path string, descriptor admissionDescriptor) error {
@@ -245,20 +259,27 @@ func overlaps(first, second string) bool {
 	return inside(first, second) || inside(second, first)
 }
 
-func replayPending(ctx context.Context, spool *Spool, sink Sink) {
+func replayPending(ctx context.Context, spool *Spool, sink Sink, metrics *routingReplayMetrics) {
 	ticker := time.NewTicker(replayInterval)
 	defer ticker.Stop()
 	var previouslyFailed bool
+	stream := "cdr"
+	if metrics != nil {
+		stream = "routing"
+	}
 	for ctx.Err() == nil {
 		replayCtx, cancel := context.WithTimeout(ctx, replayDeadline)
 		err := spool.Replay(replayCtx, sink)
 		cancel()
+		if ctx.Err() == nil && metrics != nil {
+			metrics.observeDelivery(spool, err)
+		}
 		if err != nil && ctx.Err() == nil && !previouslyFailed {
 			// PostgreSQL errors may include private connection or event details.
-			slog.Warn("CDR replay unavailable; records remain queued", "kind", fmt.Sprintf("%T", err))
+			slog.Warn("Spool replay unavailable; records remain queued", "stream", stream, "kind", fmt.Sprintf("%T", err))
 		}
 		if err == nil && previouslyFailed {
-			slog.Info("CDR replay recovered")
+			slog.Info("Spool replay recovered", "stream", stream)
 		}
 		previouslyFailed = err != nil
 		select {

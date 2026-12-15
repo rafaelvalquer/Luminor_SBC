@@ -22,6 +22,7 @@ type journalMetrics struct {
 	retained   uint64
 	up         bool
 	storage    journalStorage
+	blocked    uint64
 }
 
 func (metrics *journalMetrics) observe(path string, uid, gid uint32, cursor journalCursor, advanced bool, importErr error) {
@@ -32,6 +33,9 @@ func (metrics *journalMetrics) observe(path string, uid, gid uint32, cursor jour
 	defer metrics.mu.Unlock()
 	metrics.checked = now
 	metrics.storage = storage
+	if importErr != nil {
+		metrics.blocked++
+	}
 	if advanced {
 		metrics.checkpoint = now.Unix()
 	}
@@ -83,6 +87,10 @@ func journalUsage(path string, uid, gid uint32, cursor journalCursor) (pending, 
 }
 
 func (metrics *journalMetrics) render(output *strings.Builder, now time.Time) {
+	metrics.renderJournal(output, now, "luminor_sbc_cdr_journal_", false)
+}
+
+func (metrics *journalMetrics) renderJournal(output *strings.Builder, now time.Time, prefix string, includeBlocked bool) {
 	metrics.mu.Lock()
 	defer metrics.mu.Unlock()
 
@@ -108,8 +116,13 @@ func (metrics *journalMetrics) render(output *strings.Builder, now time.Time) {
 		{"replay_up", "Whether the latest journal replay pass completed and its byte measurements are fresh.", up},
 		{"last_checkpoint_timestamp_seconds", "Unix time of the latest durable journal checkpoint in this process.", uint64(metrics.checkpoint)},
 	} {
-		name := "luminor_sbc_cdr_journal_" + gauge.name
+		name := prefix + gauge.name
 		fmt.Fprintf(output, "# HELP %s %s\n# TYPE %s gauge\n%s %d\n", name, gauge.help, name, name, gauge.value)
+	}
+	if includeBlocked {
+		name := prefix + "blocked_passes_total"
+		fmt.Fprintf(output, "# HELP %s Journal import passes that stopped before completing.\n# TYPE %s counter\n%s %d\n",
+			name, name, name, metrics.blocked)
 	}
 }
 

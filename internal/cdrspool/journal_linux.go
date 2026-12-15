@@ -260,7 +260,7 @@ func readJournalPass(ctx context.Context, file *os.File, node string, offset, si
 	return offset, false, nil
 }
 
-func replayJournal(ctx context.Context, path, state, node string, uid, gid uint32, cursor journalCursor, spool *Spool, metrics *journalMetrics, decode journalDecoder) {
+func replayJournal(ctx context.Context, path, state, node string, uid, gid uint32, cursor journalCursor, spool *Spool, metrics *journalMetrics, decode journalDecoder, stream string) {
 	ticker := time.NewTicker(time.Second)
 	defer ticker.Stop()
 	lastProblem := ""
@@ -279,14 +279,14 @@ func replayJournal(ctx context.Context, path, state, node string, uid, gid uint3
 			}
 			if problem != lastProblem || offset != lastOffset {
 				if recordErr == nil {
-					slog.Warn("CDR journal replay paused; cursor retained")
+					slog.Warn("Journal replay paused; cursor retained", "stream", stream)
 				} else {
-					slog.Warn("CDR journal replay paused; cursor retained", "record_problem", problem, "record_offset", recordErr.offset)
+					slog.Warn("Journal replay paused; cursor retained", "stream", stream, "record_problem", problem, "record_offset", recordErr.offset)
 				}
 			}
 			lastProblem, lastOffset = problem, offset
 		} else if lastProblem != "" {
-			slog.Info("CDR journal replay resumed")
+			slog.Info("Journal replay resumed", "stream", stream)
 			lastProblem = ""
 		}
 		select {

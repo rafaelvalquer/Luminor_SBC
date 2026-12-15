@@ -16,6 +16,7 @@ type admissionSupervisor struct {
 	socketPath string
 	counters   *admissionCounters
 	journal    *journalMetrics
+	routing    *routingReplayMetrics
 
 	mu       sync.Mutex
 	current  *admissionEndpoint

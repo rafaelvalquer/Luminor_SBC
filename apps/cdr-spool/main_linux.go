@@ -32,6 +32,7 @@ func run() bool {
 	flag.StringVar(&config.EVI.Socket, "evi-socket", os.Getenv("LUMINOR_CDR_EVI_SOCKET"), "optional private OpenSIPS EVI datagram socket")
 	flag.StringVar(&config.EVI.Journal, "evi-journal", os.Getenv("LUMINOR_CDR_EVI_JOURNAL"), "optional local OpenSIPS EVI journal to replay")
 	flag.StringVar(&config.RoutingStateDir, "routing-state-dir", os.Getenv("LUMINOR_CDR_ROUTING_STATE_DIR"), "private queue directory for the optional routing journal")
+	flag.StringVar(&config.RoutingJournal, "routing-journal", os.Getenv("LUMINOR_CDR_ROUTING_JOURNAL"), "optional explicit Routing Trace journal path")
 	eviUID := flag.String("evi-uid", os.Getenv("LUMINOR_CDR_EVI_UID"), "numeric UID of the OpenSIPS EVI publisher")
 	eviGID := flag.String("evi-gid", os.Getenv("LUMINOR_CDR_EVI_GID"), "numeric GID of the dedicated EVI writer group")
 	flag.IntVar(&config.Limits.Events, "max-events", 4096, "maximum queued event count")
@@ -43,7 +44,7 @@ func run() bool {
 		flag.Usage()
 		return false
 	}
-	if config.EVI.Journal != "" || config.EVI.Socket != "" || *eviUID != "" || *eviGID != "" {
+	if config.EVI.Journal != "" || config.EVI.Socket != "" || config.RoutingJournal != "" || *eviUID != "" || *eviGID != "" {
 		uid, uidErr := strconv.ParseUint(*eviUID, 10, 32)
 		gid, gidErr := strconv.ParseUint(*eviGID, 10, 32)
 		if config.EVI.Socket == "" || uidErr != nil || gidErr != nil || uid == 0 || gid == 0 ||

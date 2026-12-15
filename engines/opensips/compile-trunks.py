@@ -2547,7 +2547,7 @@ modparam("tracer", "trace_id", "[luminor_ladder]uri=hep:luminor_ladder")
     return config + routes.replace("@SOCKET@", socket).replace("@NODE@", node).replace("@SEED@", generation)
 
 
-def enable_routing_attempts(config, node, journal):
+def enable_routing_attempts(config, node, journal, trace_journal):
     retry = '            $b2b_logic.ctx(failover_anchor) = "1";\n'
     before, callback, after = config.partition("\nroute[luminor_failover_reply] {\n")
     if callback:
@@ -2559,7 +2559,7 @@ def enable_routing_attempts(config, node, journal):
     if config.count(startup) != 1 or config.count(attempt) != 1:
         raise ValueError("routing trace requires the CDR journal and outgoing attempt hook")
     config = config.replace(startup, startup +
-                            f'    subscribe_event("E_LUMINOR_ROUTING_ATTEMPT", "flatstore:{journal}.routing");\n', 1)
+                            f'    subscribe_event("E_LUMINOR_ROUTING_ATTEMPT", "flatstore:{trace_journal}");\n', 1)
     config = config.replace(attempt, attempt.replace('        route(luminor_cdr_event);',
                             '        route(luminor_cdr_event);\n        route(luminor_routing_attempt);'), 1)
     template = TEMPLATE.with_name("routing-attempt.cfg").read_text(encoding="utf-8")
@@ -3079,6 +3079,7 @@ def main():
     parser.add_argument("--cdr-socket", help="emit CDR milestones to this private Unix datagram socket")
     parser.add_argument("--cdr-journal", help="append replayable CDR records to this private local file")
     parser.add_argument("--routing-trace", action="store_true", help="append bounded outgoing attempt facts to the adjacent routing journal")
+    parser.add_argument("--routing-trace-journal", help="optional separate absolute journal path for --routing-trace")
     parser.add_argument("--cdr-node", help="stable node identifier for the local CDR receiver")
     parser.add_argument("--cdr-generation", help="128-bit hexadecimal seed for the per-start CDR generation")
     parser.add_argument("--sip-ladder-trunk", action="append", default=[],
@@ -3096,9 +3097,20 @@ def main():
     cdr = (args.cdr_socket, args.cdr_node, args.cdr_generation)
     if args.cdr_journal is not None and not all(cdr):
         parser.error("--cdr-journal requires the CDR socket, node and generation")
-    if args.routing_trace and (args.cdr_journal is None or len(args.cdr_journal) + len(".routing") >= 4096
-                               or len(args.cdr_journal.rsplit("/", 1)[-1]) + len(".routing") > 255):
-        parser.error("--routing-trace requires a CDR journal path supporting the .routing suffix")
+    trace_journal = args.routing_trace_journal
+    if trace_journal is not None and not args.routing_trace:
+        parser.error("--routing-trace-journal requires --routing-trace")
+    if args.routing_trace:
+        if args.cdr_journal is None:
+            parser.error("--routing-trace requires --cdr-journal")
+        trace_journal = trace_journal if trace_journal is not None else args.cdr_journal + ".routing"
+        if (not re.fullmatch(r"/(?:[A-Za-z0-9_.-]+/)*[A-Za-z0-9_.-]+", trace_journal)
+                or any(part in (".", "..") or len(part) > 255 for part in trace_journal.split("/"))
+                or len(trace_journal) + len(".sealed") >= 4096
+                or len(trace_journal.rsplit("/", 1)[-1]) + len(".sealed") > 255
+                or trace_journal in (args.cdr_socket, args.cdr_journal, args.cdr_journal + ".sealed")
+                or trace_journal + ".sealed" in (args.cdr_journal, args.cdr_socket)):
+            parser.error("--routing-trace requires a distinct local journal path supporting the .sealed suffix")
     if args.sip_ladder_trunk and not all(cdr):
         parser.error("--sip-ladder-trunk requires the CDR socket, node and generation")
     if any(value is not None for value in cdr) and (not all(cdr) or args.out is None):
@@ -3191,7 +3203,7 @@ def main():
                     raise ValueError("SIP Ladder requires a configured inbound trunk")
             config = enable_cdr_events(config, *cdr, journal=args.cdr_journal, ladder_trunks=args.sip_ladder_trunk)
             if args.routing_trace:
-                config = enable_routing_attempts(config, args.cdr_node, args.cdr_journal)
+                config = enable_routing_attempts(config, args.cdr_node, args.cdr_journal, trace_journal)
             check_v2_artifact_size(profile, config)
         with args.out.open("x", encoding="utf-8", newline="\n") as output:
             output.write(config)

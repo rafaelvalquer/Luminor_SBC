@@ -1,0 +1,137 @@
+"""Validate Routing Trace isolation and coordinated journal rotation in the disposable CDR suite."""
+
+from http.client import HTTPConnection
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+import time
+
+from prometheus_ingestion import prometheus, wait_for_query
+
+
+PREFIX = "luminor_sbc_routing_trace_journal_"
+DELIVERY_PREFIX = "luminor_sbc_routing_trace_"
+JOBS = {"routing": "/api/v1/cdr/routing/metrics", "cdr": "/api/v1/cdr/metrics"}
+
+
+def sample(process, metric, matches):
+    rows = wait_for_query(process, metric, lambda rows: len(rows) == 1 and matches(int(rows[0]["value"][1])))
+    return int(rows[0]["value"][1])
+
+
+def assert_scrapes(process):
+    expected = {job: "1" for job in JOBS}
+    return wait_for_query(process, "up", lambda rows: {
+        row["metric"]["job"]: row["value"][1] for row in rows
+    } == expected)
+
+
+def assert_continuous_scrapes(process, fault_started):
+    def ready(rows):
+        return {row["metric"]["job"] for row in rows} == JOBS.keys() and all(
+            sum(stamp >= fault_started for stamp, _ in row["values"]) >= 3 for row in rows
+        )
+
+    rows = wait_for_query(process, "up[25s]", ready)
+    samples = {row["metric"]["job"]: [value for stamp, value in row["values"] if stamp >= fault_started]
+               for row in rows}
+    assert all(set(values) == {"1"} for values in samples.values()), samples
+    return samples
+
+
+def systemctl(action, unit):
+    subprocess.run(["systemctl", action, unit], check=True, timeout=15)
+
+
+def check_rotation(process, unit, journal):
+    sealed = journal.with_suffix(".sealed")
+    original = journal.read_bytes()
+    successor = original.splitlines(keepends=True)[-1]
+    assert successor.endswith(b"\n") and len(successor) < len(original)
+    systemctl("stop", unit)
+    assert not sealed.exists()
+    journal.rename(sealed)
+    metadata = sealed.stat()
+    with journal.open("xb") as active:
+        os.fchown(active.fileno(), metadata.st_uid, metadata.st_gid)
+        os.fchmod(active.fileno(), 0o640)
+        active.write(successor)
+        active.flush()
+        os.fsync(active.fileno())
+    systemctl("start", unit)
+    retained = sample(process, PREFIX + "retained_bytes", lambda n: n == len(original) + len(successor))
+    sample(process, PREFIX + "pending_bytes", lambda n: n == 0)
+    sample(process, PREFIX + "replay_up", lambda n: n == 1)
+    cursor = Path("/var/lib", unit.removesuffix(".service") + "-routing", ".evi-journal-cursor")
+    stat = journal.stat()
+    position = json.loads(cursor.read_text())
+    assert (position["Device"], position["Inode"], position["Offset"]) == (stat.st_dev, stat.st_ino, stat.st_size)
+    sample(process, DELIVERY_PREFIX + "spool_pending_events", lambda n: n == 0)
+    sample(process, DELIVERY_PREFIX + "delivery_replay_up", lambda n: n == 1)
+    sample(process, DELIVERY_PREFIX + "delivery_failed_passes_total", lambda n: n == 0)
+    systemctl("stop", unit)
+    # The lab preserves a verified copy before removing the sealed segment.
+    archive = journal.parent.parent / "routing-sealed.archive"
+    with archive.open("xb") as output:
+        output.write(sealed.read_bytes())
+        output.flush()
+        os.fsync(output.fileno())
+    assert archive.read_bytes() == original
+    sealed.unlink()
+    systemctl("start", unit)
+    remaining = sample(process, PREFIX + "retained_bytes", lambda n: n == len(successor))
+    sample(process, PREFIX + "replay_up", lambda n: n == 1)
+    assert_scrapes(process)
+    return {"retained_with_sealed_bytes": retained, "retained_after_archive_bytes": remaining}
+
+
+def main(binaries, work, out, unit, journal, cdr):
+    assert re.fullmatch(r"cdr-lab-[A-Za-z0-9]{8}-spool\.service", unit)
+    assert journal == work / "routing-journal/events" and cdr == work / "evi-journal/events"
+    assert journal.stat().st_dev != cdr.stat().st_dev
+    assert 0 < journal.stat().st_size < 4 * 1024 * 1024
+    connection = HTTPConnection("127.0.0.1", 8080, timeout=2)
+    try:
+        connection.request("GET", JOBS["routing"])
+        assert connection.getresponse().status == 401
+    finally:
+        connection.close()
+    config = work / "routing-prometheus.json"
+    config.write_text(json.dumps({"global": {"scrape_interval": "1s", "scrape_timeout": "750ms"},
+        "scrape_configs": [
+            {"job_name": name, "metrics_path": path, "follow_redirects": False,
+             "authorization": {"credentials_file": str(work / "cdr-token")},
+             "static_configs": [{"targets": ["127.0.0.1:8080"]}]}
+            for name, path in JOBS.items()]}))
+    subprocess.run([str(binaries / "promtool"), "check", "config", str(config)], check=True, timeout=10)
+    with prometheus(binaries / "prometheus", config, work / "routing-tsdb", out / "routing-prometheus.log") as process:
+        assert_scrapes(process)
+        sample(process, PREFIX + "replay_up", lambda n: n == 1)
+        start = sample(process, PREFIX + "blocked_passes_total", lambda n: n >= 0)
+        initial_cdr = cdr.read_bytes()
+        initial_mode = journal.stat().st_mode & 0o777
+        journal.chmod(0)
+        fault_started = time.time()
+        try:
+            sample(process, PREFIX + "replay_up", lambda n: n == 0)
+            blocked = sample(process, PREFIX + "blocked_passes_total", lambda n: n > start)
+            scrape_samples = assert_continuous_scrapes(process, fault_started)
+            sample(process, "luminor_sbc_cdr_journal_replay_up", lambda n: n == 1)
+        finally:
+            journal.chmod(initial_mode)
+        sample(process, PREFIX + "replay_up", lambda n: n == 1)
+        sample(process, PREFIX + "pending_bytes", lambda n: n == 0)
+        result = check_rotation(process, unit, journal)
+        assert cdr.read_bytes() == initial_cdr
+    result.update(blocked_passes=blocked - start, scrape_samples_during_journal_failure=scrape_samples,
+                  commercial_journal_bytes=len(initial_cdr), isolated_filesystem=True, unauthorized_status=401)
+    (out / "routing-journal-scrape.json").write_text(json.dumps(result, indent=2) + "\n")
+    print("PASS: authenticated Prometheus scrapes during isolated Routing Trace failure, recovery and rotation")
+
+
+if __name__ == "__main__":
+    binaries, work, out, unit, journal, cdr = sys.argv[1:]
+    main(Path(binaries), Path(work), Path(out), unit, Path(journal), Path(cdr))

@@ -66,6 +66,15 @@ func (supervisor *admissionSupervisor) metricsEndpoint(path string, shared bool)
 		w.Header().Set("Content-Type", "text/plain; version=0.0.4; charset=utf-8")
 		_, _ = io.WriteString(w, sample)
 	})
+	mux.HandleFunc("GET /routing/metrics", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		if supervisor.routing == nil {
+			http.Error(w, "Routing Trace metrics unavailable", http.StatusServiceUnavailable)
+			return
+		}
+		w.Header().Set("Content-Type", "text/plain; version=0.0.4; charset=utf-8")
+		_, _ = io.WriteString(w, supervisor.routing.render(time.Now()))
+	})
 	server := &http.Server{
 		Handler:        mux,
 		ReadTimeout:    2 * time.Second,

@@ -88,11 +88,11 @@ func newCDRMetricsScraper(path string, credential *metricsCredential) (cdrMetric
 	return scraper, nil
 }
 
-func readCDRMetrics(ctx context.Context, client *http.Client) (map[string]uint64, error) {
+func readSpoolMetrics(ctx context.Context, client *http.Client, path string) (map[string]uint64, error) {
 	if client == nil {
 		return nil, errors.New("CDR metrics socket is not configured")
 	}
-	request, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://localhost/metrics", nil)
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://localhost"+path, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -109,10 +109,7 @@ func readCDRMetrics(ctx context.Context, client *http.Client) (map[string]uint64
 	if err != nil || len(body) > cdrMetricsMaxBytes {
 		return nil, errors.New("invalid CDR metrics response size")
 	}
-	baseCount := len(cdrAdmissionResults) + len(cdrSpoolGauges)
-	journalCount := baseCount + len(cdrJournalGauges)
-	fullCount := journalCount + len(cdrJournalFilesystemGauges)
-	values := make(map[string]uint64, fullCount)
+	values := make(map[string]uint64)
 	for _, line := range strings.Split(string(body), "\n") {
 		if line == "" || strings.HasPrefix(line, "#") {
 			continue
@@ -124,6 +121,17 @@ func readCDRMetrics(ctx context.Context, client *http.Client) (map[string]uint64
 		}
 		values[key] = number
 	}
+	return values, nil
+}
+
+func readCDRMetrics(ctx context.Context, client *http.Client) (map[string]uint64, error) {
+	values, err := readSpoolMetrics(ctx, client, "/metrics")
+	if err != nil {
+		return nil, err
+	}
+	baseCount := len(cdrAdmissionResults) + len(cdrSpoolGauges)
+	journalCount := baseCount + len(cdrJournalGauges)
+	fullCount := journalCount + len(cdrJournalFilesystemGauges)
 	for _, result := range cdrAdmissionResults {
 		if _, ok := values[cdrAdmissionMetric+"{outcome="+strconv.Quote(result)+"}"]; !ok {
 			return nil, errors.New("incomplete CDR admission metrics")
