@@ -333,6 +333,20 @@ A contagem no limite da função passou de 4.096 fsync para uma em cada bloco. U
 
 Evidências em .worktrees/p7-expiry-qg7/. SHA-256 da comparação 4c4cef0a818b0155629335323c2df180ffd52d5f6ba5a258bcfe9c842e3e7d4e, strace do baseline 5c7b4ee3de484dcec3122b6991a01b194013d9666a81f1c47eae0c6a17392807 e do candidato 35d9c442ea86eeac353c52e0bb417d7293a9980f8240e70016b21cd3dc9c45a5.
 
+##### Coexistência da retenção com RTP e coleta
+
+Em 15/12/2026, o Debian 13 offline em QEMU executou o pacote 0.1.1~p7sweepqg7 com ext4 dedicado aos journals e arquivos. O OpenSIPS e o RTPengine atenderam em namespace isolado, e o perfil Standard projetou os eventos no spool e PostgreSQL reais. A série ABBA usou duas chamadas por bloco, com intervalos de lançamento entre 19,688 e 19,773 s. Os blocos A deixaram os timers parados. Cada bloco B acionou CDR na primeira chamada e Routing Trace na segunda. Cada varredura expirou 24 arquivos sintéticos e descartou 16 recibos.
+
+As oito chamadas preservaram 400 pacotes PCMA por ponta, sem amostras perdidas ou duplicadas. A análise confirmou oito segundos de áudio com tons de 880 e 440 Hz, zero sessões RTPengine residuais e snapshots iguais de serviços, perfis e rede. O PostgreSQL registrou oito sessões, oito tentativas e 40 marcos. Os journals continham 40 registros CDR e oito Routing Trace.
+
+A conversão dos tempos ExecMain por âncoras monotônicas e realtime teve incerteza de até 4,004 ms. Os quatro processos iniciaram entre o primeiro e o último RTP em ambas as pernas. Nas interseções garantidas das quatro execuções houve 223/223, 200/200, 220/220 e 222/221 pacotes por ponta. As durações das varreduras variaram de 4,001 a 4,735 s. A sonda amostrou os dois endpoints compatíveis com Prometheus no socket Unix do spool. Foram 368 pares HTTP 200 com replay_up=1, dos quais 32 dentro da execução comprovada das unidades. O maior intervalo entre pares foi de 1.002,057 ms.
+
+A mediana de estabelecimento foi de 87,431 ms no controle e 91,577 ms com varredura programada depois do estabelecimento. A mediana dos maiores intervalos RTP por chamada foi de 49,749 ms em A e 71,801 ms em B. São dados descritivos com quatro chamadas por grupo. O ensaio comprova coexistência funcional na carga fixa, com homologação de capacidade QG7 ainda pendente.
+
+A primeira tentativa parou por atraso na preparação da chamada. Mover a análise de PCAP para depois da coleta corrigiu a cadência, mas a unidade foi descarregada antes de registrar os horários ExecMain da segunda tentativa. Na terceira, a leitura pelos serviços D-Bus falhou no guest. A prova final manteve a unidade até consultar o systemd pelo socket privado e capturou âncoras de relógio em cada intervalo. A análise foi executada fora do guest, no mesmo contêiner Debian offline.
+
+As evidências finais estão em .worktrees/p7-archive-retention-coexistence-vm-clock/evidence/result/. SHA-256 de comparison.json 84a07dd435fe823ffdfe720c27744e55ff7578d7b28faa3630dc8fbb2edc0ebf, telemetria c17b809c0c967af8dcf958c1cf8ca84fe7018705092f4dd14bd6d77bfdc73cd4 e status 43e4d546f158306c7b4279b746929ab7fb07612614edfad7a015b3076769b897. PCAP B1/1 b9496521703e8ef13ad47c340306f27ae583c278d060494de44e267cfc456535.
+
 #### Recusas de admissão antes do B2BUA
 
 O compilador aceita `--routing-trace-admission` com `--routing-trace` e um `--routing-trace-journal` explícito. Ele registra a decisão local após a tentativa de resposta 503 nas recusas por taxa e reserva que já usam uma transação TM, antes de alocar mídia ou criar o diálogo B2BUA. O registro identifica nó, geração e digest da transação, junto com tronco de ingresso, rota, grupo quando presente, política, escopo e causa observada. O primeiro retorno de erro da reserva também pode representar falha interna e aparece como `reservation_denied`. Os retornos que identificam saturação em outro slot registram `quota_exhausted`. Uma negativa do limitador de taxa aparece como `check_denied`. A resposta original permanece a evidência local, e o PCAP comprova sua transmissão no ensaio. [OpenSIPS 3.6 TM](https://docs.opensips.org/manual/3-6/modules/tm/#t_newtran)

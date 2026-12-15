@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Coexistência dos timers de retenção com chamadas e coleta
+
+Em QEMU com ext4 e coleta Standard, o comparativo ABBA confirmou três resultados no mesmo ensaio. As oito chamadas entregaram 400 pacotes PCMA por ponta e terminaram com zero sessões RTPengine residuais. Quatro varreduras de CDR ou Routing Trace começaram com RTP ativo nos dois sentidos, e 32 pares de amostras HTTP dentro dos intervalos comprovados retornaram 200 e replay_up=1. O PostgreSQL registrou oito sessões, oito tentativas e 40 marcos. A mediana dos maiores intervalos RTP por chamada passou de 49,749 ms para 71,801 ms com a varredura. O QG7 de capacidade permanece pendente. [Evidências e limites](docs/development/call-health-intelligence.md#coexistência-da-retenção-com-rtp-e-coleta)
+
 ## Custo da varredura de recibos de expiração
 
 O controlador passou a compartilhar o checkpoint de sincronização para ausências preexistentes sob o mesmo lock. Em oito blocos alternados no Debian offline com 4.096 recibos legados, a varredura passou de 4.096 fsync para uma. A mediana de tempo em overlayfs passou de 944 para 609 ms, com inventário de recibos idêntico. O strace confirmou a redução e as 97 regressões Python passaram. A prova em bancada dedicada QG7 permanece pendente. [Método e evidências](docs/development/call-health-intelligence.md#custo-da-varredura-de-recibos-de-expiração)
