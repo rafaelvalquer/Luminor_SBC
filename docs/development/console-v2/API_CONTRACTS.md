@@ -1,0 +1,23 @@
+# Contratos do Console 2.0
+
+A Management API usa `/api/v1` na mesma origem. `src/api.ts` mantém timeout, sinal de abort, Bearer de sessão em memória, cancelamento de requisições e redirecionamentos desabilitados. O servidor continua responsável por validar permissões.
+
+| Operação | Resposta e escopo | Uso e limites |
+| --- | --- | --- |
+| `POST /auth/login` | `{access_token, expires_at, user}`. JSON com `username`, `password` e `otp` opcional | Autenticação em memória. Resposta 401 para credencial inválida. |
+| `POST /auth/logout` | 204, token da sessão | Revogar sessão. Tratar expiração e falha de revogação. |
+| `GET /system/status` | `system:read`. `healthy`, `units`, `rtpengine_ng` | Estado reportado das engines. Pode retornar 200 com estado degradado e 503 se a coleta estiver indisponível. |
+| `GET /system/health/history` | `system:read`. Estado atual, histórico, timestamps, componentes e RC.2 opcional | Uma amostra a cada 10 s, desatualização após 30 s e até 128 eventos por série. `assessment` vem da API. |
+| `GET /media/sessions` | `media:read`. `calls`, `limit`, `limit_reached` | Sessões RTP listadas, até 64. Usar limite inferior quando a listagem for parcial. |
+| `GET /media/metrics/stream` | `media:read`. SSE com `statistics`, `unavailable`, `unauthorized` e `forbidden` | Sessões RTP, fluxos transcodificados, pacotes/s, bytes/s e contadores cumulativos. Um stream por console. A API limita concorrência e reautoriza. |
+| `GET /media/transcoding/instances` | `media:read`. Duas instâncias RC.2, status, unidade e detalhes de versão/verificação opcionais | Diagnóstico por instância. Sessões, workers, quotas e latência por engine aguardam fonte. |
+| `GET /system/metrics` | `network:read`. Formato Prometheus com ticks de CPU, memória e bytes de interface | CPU por delta de duas amostras. Memória por total e disponível da mesma amostra. Contadores de rede do namespace observado. |
+| `GET /sip/metrics` | `system:read`. Contadores de transações TM por categoria, requisições, respostas e métricas opcionais | Transações SIP têm unidade e semântica próprias. O exportador pode estar desabilitado. |
+| `GET /cdr/metrics` | `system:read`. Coleta, spool, journal e espaço no filesystem do journal quando disponível | A capacidade do filesystem do journal tem escopo próprio. |
+| `GET /network/interfaces` | `network:read`. Interfaces, MTU, flags, endereços e família | Inventário observado, sem operação de escrita Linux. |
+| `GET /call-intelligence/calls` | `siptrace:read`. `calls`, `next`; janela `from`/`to` até 31 dias; filtros, cursor `after` | Até 64 registros por página, sem total. A consulta lista chamadas com início CDR. |
+| `GET /call-intelligence/calls/detail` | `siptrace:read`. `node`, `boot`, `logical_call`. Resumo, eventos, pernas e tentativas | Rastreio SIP pode ser parcial. PDD pode estar ausente. |
+
+`system:read` atende administrador, operador e viewer. `network:read`, `media:read` e `siptrace:read` atendem administrador e operador no baseline. As rotas, payloads e controles de revisão e de SIP Ladder serão mapeados na etapa de reutilização dos módulos.
+
+Disponibilidade por serviço depende das observações retornadas. Node Agent, Management API e PostgreSQL aguardam sinal individual de saúde. Chamadas ativas lógicas, CPS, chamadas completadas e rejeitadas, ASR, ACD/PDD agregado, quotas em uso, distribuição de codec/modo e série histórica de recursos aguardam contratos específicos. Contadores ou páginas parciais têm uso operacional dentro da sua unidade e cobertura.

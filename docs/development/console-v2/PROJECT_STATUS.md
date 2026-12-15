@@ -1,0 +1,26 @@
+# Estado do Console 2.0
+
+Baseline `5d2efb193b502278b2d5cd307f29be90225a5dab`, obtido de `origin/feature/luminor-sbc-v0.1`. O Console 2.0 trabalha em `feature/luminor-sbc-console-v2`, na worktree `.worktrees/console-v2`. A atividade é engenharia convencional. O código e os testes ficam em `apps/web-console/console-v2` e os commits desta frente são publicados somente na branch exclusiva.
+
+## C0 · Auditoria e isolamento
+
+O Alpha usa React 19.2.9, TypeScript 5.9.3, Vite 7.3.8, Playwright 1.65.1 e CSS simples. O entrypoint atual concentra autenticação, layout, rede e simulação. O cliente HTTP e os componentes operacionais possuem módulos próprios. Os componentes de chamadas, SIP Ladder e saúde estão ativos na frente principal e são candidatos à reutilização. O preview independente usa o mesmo lockfile, uma porta de loopback própria e um diretório de build separado.
+
+| Funcionalidade | Implementação no baseline | Console 2.0 | Dependência | Classificação |
+| --- | --- | --- | --- | --- |
+| Login, TOTP, logout e expiração | `main.tsx` e `api.ts`, sessão em memória | Novo shell com mesmo contrato | `/auth/login`, `/auth/logout` | Evolução visual |
+| Dashboard e telemetria | Status das engines, sessões de mídia, SSE | Métricas nomeadas pela fonte, idade e estado de coleta | `/system/status`, `/media/sessions`, `/media/metrics/stream` | Evolução visual |
+| Rede e recursos | Inventário, API de métricas Linux | Visualização de interfaces e recursos observados | `/network/interfaces`, `/system/metrics` | Evolução visual |
+| Trunks, listeners, IP Groups e perfis | Perfil de configuração e editor V2 | Visualização pela revisão disponível | Escrita dedicada e estado por trunk | Dependência backend |
+| Routing Manager e simulação | Editor V2, simulação e manipulação de números/cabeçalhos | Reusar regras, formulários e componentes de simulação | Contratos de revisões e suas operações | Reutilização direta e evolução visual |
+| CDR e investigação | Call Intelligence e SIP Ladder | Reusar componentes com navegação operacional | Pesquisa, cursores, retenção e `siptrace:read` | Reutilização direta |
+| Histórico de saúde | Estado do processo e diagnóstico funcional com histórico | Integração visual com as classificações da API | `/system/health/history` | Reutilização direta |
+| Histórico de revisões | Lista, validação, comparação e editor | Acesso dedicado e ações governadas pelo servidor | Habilitação do executor e permissões | Evolução visual |
+| Engines de mídia | Diagnóstico RC.2 e coleta agregada | Inventário de engines e atividade de mídia | Métricas por engine, codec e quota | Dependência backend |
+| Assistente, ajuda e preferências | Sem assistente dedicado | Rascunho local e consulta à documentação | Publicação de um perfil completo depende do fluxo de revisão | Nova interface |
+| Relatórios | Busca por cursor e métricas agregadas operacionais | Recortes suportados pelas fontes existentes | Agregados por trunk, causas, codec e CSV amplo | Dependência backend |
+| Serviços, engines e banco de dados | Componentes protegidos pelo plano | Integração via contratos existentes | Frente principal | Fora do escopo |
+
+Os estilos do Alpha são globais e o arquivo `main.tsx` reúne páginas distintas. O Console 2.0 usa raiz visual própria. Componentes compartilhados serão importados por módulo e receberão tratamento visual dentro do novo escopo.
+
+QG1, QG2, QG6, QG8, QG9 e QG10 da C0 verificados com a worktree de baseline, o preview sem consultas à API, builds estáticos separados e regressões do Alpha. Chrome 158 executou 31 testes de fixtures do Alpha com Routing Manager e publicação simulada habilitados. O caso SIP Ladder com API, PostgreSQL e chamadas reais ficou fora desta execução. O smoke do preview passou em loopback. A C1 segue com tokens, controles e comportamento por teclado.
