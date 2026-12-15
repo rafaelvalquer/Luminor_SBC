@@ -1,5 +1,10 @@
 # Histórico do Console 2.0
 
+## C8 · Preparação para integração
+
+- Verificada a compatibilidade com `23607c9` por regressões e ensaios com backend real.
+- Conferido o pacote estático e documentados o procedimento de ativação, o retorno ao Alpha e as dependências restantes.
+
 ## C7 · Consolidação
 
 - Incorporadas as correções da revisão independente para estado global, foco, falha de módulo, intervalo UTC e proteção do diff.

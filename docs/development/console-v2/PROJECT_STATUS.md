@@ -66,3 +66,11 @@ Checkpoint C6 `19a3189`.
 A revisão independente apontou estado operacional desatualizado, projeção de referências TLS no diff, perda de foco no item atual do menu móvel, queda do shell por erro em módulo lazy e limite UTC incompatível com a consulta semiaberta. A atualização passou 28 testes do Console e 31 testes Alpha. Os dois módulos frontend compartilhados recebem uma projeção opcional de artefato usada pela V2. O Alpha conserva sua apresentação de revisão. O painel de saúde também aceita incidentes e duração observada quando a API retorna `operations`.
 
 A build estática final passou com Chromium 158, API, Node Agent e PostgreSQL 17.12 em contêiner sem rota padrão e sem portas publicadas. Login, assets, CSP, inventário IPv4/IPv6, rascunhos compilados, simulações legada e A/B, 403 de viewer e revogação retornaram as respostas esperadas. A galeria recebeu 404, a sessão ficou fora do armazenamento e a consulta de implantações confirmou `active` e `latest` nulos. O teste de telefonia real do Alpha continua separado.
+
+A revisão independente reavaliou as cinco correções e encerrou sem bloqueadores residuais. Checkpoint C7 `f06dd25`.
+
+## C8 · Preparação para integração
+
+A comparação e a prova de compatibilidade usaram o alvo `23607c9` em cópia descartável. TypeScript, build e 59 regressões Chromium passaram nesse alvo. Tanto o pacote candidato quanto a build de compatibilidade passaram separadamente com a Management API, Node Agent e PostgreSQL reais do alvo em contêiner offline. O manifesto conferiu todos os 15 arquivos estáticos do pacote extraído.
+
+Os checkpoints desta frente ficam na branch exclusiva. O candidato está preparado para decisão de integração. O procedimento de ativação e retorno, as dependências e as provas que exigem telefonia real estão na documentação de entrega. [Plano de integração](INTEGRATION_PLAN.md) · [Relatório de entrega](ENTREGA.md)
