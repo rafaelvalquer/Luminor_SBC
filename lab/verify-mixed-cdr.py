@@ -11,6 +11,7 @@ import subprocess
 import sys
 import time
 
+import mixed_sip_ladder as ladder
 from routing_benchmark_collector import Collector, PG_SOCKET
 from rtpengine_ng import exchange
 
@@ -46,21 +47,25 @@ def current_cgroup():
     raise RuntimeError("mixed CDR regression requires readable cgroup v2 CPU and memory counters")
 
 
-def render(directory, modules, cdr, trace, cdr_format="v1"):
+def render(directory, modules, cdr, trace, cdr_format="v1", profile_level=None):
     profile = json.loads((ENGINE / "templates/p1-trunks.example.json").read_text().replace("192.168.56.", "192.168.57."))
     profile["trunks"].append({"id": "pbx_transcode", "direction": "inbound", "address": "192.168.57.11", "port": 5060})
     profile["routes"][1]["inbound"] = "pbx_transcode"
     spec = directory / "trunks.json"
     config = directory / "opensips.cfg"
-    profile["observability"] = {"level": "standard", "cdr_journal_format": cdr_format}
+    level = "essential" if profile_level == "essential" else "standard"
+    profile["observability"] = {"level": level, "cdr_journal_format": cdr_format}
+    if level == "standard" and profile_level is not None:
+        profile["observability"]["sip_ladder_trunks"] = [ladder.TRACED_INGRESS]
     spec.write_text(json.dumps(profile), encoding="utf-8")
     env = os.environ | {
         "LUMINOR_OBSERVABILITY_CDR_SOCKET": str(directory / "evi/cdr.sock"),
         "LUMINOR_OBSERVABILITY_NODE": "fixture-node",
         "LUMINOR_OBSERVABILITY_GENERATION": "b" * 32,
         "LUMINOR_OBSERVABILITY_CDR_JOURNAL": str(cdr),
-        "LUMINOR_OBSERVABILITY_ROUTING_JOURNAL": str(trace),
     }
+    if trace is not None:
+        env["LUMINOR_OBSERVABILITY_ROUTING_JOURNAL"] = str(trace)
     subprocess.run([sys.executable, "-B", str(ENGINE / "compile-trunks.py"), str(spec), "--out", str(config)],
                    check=True, env=env)
     text = config.read_text()
@@ -126,6 +131,8 @@ def main():
     parser.add_argument("--cps-per-class", type=int, default=4)
     parser.add_argument("--evi-batch", action="store_true")
     parser.add_argument("--cdr-format", choices=("v1", "v2"), default="v1")
+    parser.add_argument("--observability-profile", choices=ladder.PROFILE_LEVELS)
+    parser.add_argument("--sip-trace-collector", type=Path)
     parser.add_argument("--link", default="eth0", help="private interface already configured in the lab namespace")
     parser.add_argument("--pg-socket", type=Path, default=os.environ.get("LUMINOR_BENCH_PG_SOCKET", PG_SOCKET))
     parser.add_argument("--publisher-user", default="opensips")
@@ -141,6 +148,8 @@ def main():
         parser.error("rate and duration must produce between 1 and 1200 calls per class")
     if args.generator_summary.exists() or args.report.exists():
         parser.error("the result paths must be fresh")
+    if bool(args.observability_profile) != bool(args.sip_trace_collector):
+        parser.error("--observability-profile and --sip-trace-collector must be supplied together")
     check_network(args.link)
     cgroup = current_cgroup()
     pg_cgroup = os.environ.get("LUMINOR_BENCH_PG_CGROUP")
@@ -159,9 +168,15 @@ def main():
     collector.start_block(1)
     directory = args.state.resolve()
     directory.mkdir(mode=0o755)
-    command, journals = collector.prepare(directory, "attempts")
-    cdr, trace = (journal for _, journal in journals)
-    config = render(directory, args.modules.resolve(strict=True), cdr, trace, args.cdr_format)
+    mode = "baseline" if args.observability_profile == "essential" else "attempts"
+    command, journals = collector.prepare(directory, mode)
+    cdr = journals[0][1]
+    trace = journals[1][1] if mode == "attempts" else None
+    config = render(directory, args.modules.resolve(strict=True), cdr, trace, args.cdr_format,
+                    args.observability_profile)
+    trace_collector = args.sip_trace_collector.resolve(strict=True) if args.sip_trace_collector else None
+    ladder_calls = expected if trace_collector and mode == "attempts" else 0
+    ladder_log = directory / "sip-trace.log"
     prefix = collector.signaling_prefix
     with (directory / "parser.log").open("wb") as parse:
         subprocess.run([*prefix, str(opensips), "-C", "-f", str(config)],
@@ -175,14 +190,27 @@ def main():
                        stdout=subprocess.DEVNULL, check=True)
         spool_env = {key: value for key, value in os.environ.items() if not key.startswith("LUMINOR_CDR_")}
         spool = stack.enter_context(service(command, directory / "spool.log", env=spool_env))
+        processes = [media, spool]
+        if trace_collector:
+            trace_command = ladder.collector_command(trace_collector, directory, args.observability_profile,
+                                                     SBC, args.seconds)
+            trace_env = {key: value for key, value in os.environ.items() if not key.startswith("LUMINOR_SIP_TRACE_")}
+            trace_process = stack.enter_context(service(trace_command, ladder_log, env=trace_env))
+            processes.append(trace_process)
         sip = stack.enter_context(service([*prefix, str(opensips), "-F", "-m", "128", "-f", str(config)],
                                            directory / "sip.log"))
+        processes.append(sip)
         deadline = time.monotonic() + 5
         while time.monotonic() < deadline:
-            if any(process.poll() is not None for process in (sip, media, spool)):
+            if any(process.poll() is not None for process in processes):
                 raise RuntimeError("an SBC process exited before readiness")
             sockets = subprocess.check_output(["ss", "-Hlun", "sport", "=", ":5060"], text=True)
-            if f"{SBC}:5060" in sockets and (directory / "admission/admission.json").is_file():
+            ladder_ready = True
+            if trace_collector:
+                hep_sockets = subprocess.check_output(["ss", "-Hlunp", "sport", "=", ":9060"], text=True)
+                ladder_ready = any(ladder.HEP_LISTENER in line and f"pid={trace_process.pid}," in line
+                                   for line in hep_sockets.splitlines())
+            if ladder_ready and f"{SBC}:5060" in sockets and (directory / "admission/admission.json").is_file():
                 break
             time.sleep(.05)
         else:
@@ -191,22 +219,27 @@ def main():
         start_cpu = counters(cgroup / "cpu.stat")
         start_memory_events = counters(cgroup / "memory.events")
         args.report.with_suffix(".ready").touch(exist_ok=False)
-        usage = await_mix(args.generator_summary, [sip, media, spool], collector, cgroup, args.seconds + 65)
+        usage = await_mix(args.generator_summary, processes, collector, cgroup, args.seconds + 65)
         samples = json.loads(args.generator_summary.read_text())
         if any(samples[scenario][leg]["completed"] != expected or samples[scenario][leg]["failed"]
                for scenario in ("bridge", "transcode") for leg in ("uac", "uas")):
             raise RuntimeError("generator counts differ from selected workload")
-        counts = collector.wait_projection(spool, (0, 0, 0, 0), "attempts", expected * 2, journals)
+        counts = collector.wait_projection(spool, (0, 0, 0, 0), mode, expected * 2, journals)
+        if trace_collector:
+            ladder.wait_projection(trace_process, collector, ladder_calls)
         # Keep verification work (including the v2 SHA-256 checks) outside
         # the CPU window that measures the SBC and collector.
         end_cpu = counters(cgroup / "cpu.stat")
         end_memory_events = counters(cgroup / "memory.events")
         end_wal = collector.wal_bytes()
-        collector.verify_projection(cdr, trace, "attempts", cdr_format=args.cdr_format)
-        collector.verify_rows([f"{ingress}|{host}|{expected}" for ingress, host in ROUTES], """
+        collector.verify_projection(cdr, trace, mode, cdr_format=args.cdr_format)
+        if trace is not None:
+            collector.verify_rows([f"{ingress}|{host}|{expected}" for ingress, host in ROUTES], """
 SELECT facts->>'ingress', facts->>'next_hop_host', count(*)
 FROM luminor.call_routing_attempt GROUP BY 1, 2
 """, "mixed routing split")
+        if trace_collector:
+            ladder_result = ladder.verify_projection(collector, args.observability_profile, ladder_calls)
         answered = collector.query("""
 SELECT count(*) FROM luminor.cdr_milestone
 WHERE phase = 'cdr.ended' AND producer_sequence = 3 AND sip_response = 200
@@ -218,7 +251,7 @@ WHERE phase = 'cdr.ended' AND producer_sequence = 3 AND sip_response = 200
         usage["cpu_usage_usec"] = end_cpu["usage_usec"] - start_cpu["usage_usec"]
         usage["postgres_wal_bytes"] = end_wal - start_wal
         usage["cdr_journal_bytes"] = cdr.stat().st_size
-        usage["routing_journal_bytes"] = trace.stat().st_size
+        usage["routing_journal_bytes"] = trace.stat().st_size if trace is not None else 0
         usage["cpu_throttled_usec"] = None
         if "throttled_usec" in start_cpu and "throttled_usec" in end_cpu:
             usage["cpu_throttled_usec"] = end_cpu["throttled_usec"] - start_cpu["throttled_usec"]
@@ -226,6 +259,9 @@ WHERE phase = 'cdr.ended' AND producer_sequence = 3 AND sip_response = 200
             b"datagram_raise: Cannot raise datagram event due to 11:")
         binaries = [opensips, rtpengine, collector.binary]
         binaries.extend(args.modules / f"{name}.so" for name in ("tm", "b2b_logic", "b2b_entities", "rtp_relay", "rtpengine"))
+        if trace_collector:
+            binaries.append(trace_collector)
+            binaries.extend(args.modules / f"{name}.so" for name in ("tracer", "proto_hep"))
         artifacts = {}
         for path in binaries:
             with path.open("rb") as stream:
@@ -239,6 +275,9 @@ WHERE phase = 'cdr.ended' AND producer_sequence = 3 AND sip_response = 200
                   "opensips_config_sha256": hashlib.sha256(config.read_bytes()).hexdigest(),
                   "profile_sha256": hashlib.sha256((directory / "trunks.json").read_bytes()).hexdigest(),
                   **usage}
+    if trace_collector:
+        ladder_result["counters"] = ladder.verify_counters(ladder_log, ladder_result["messages"])
+        report.update(observability_profile=args.observability_profile, sip_ladder=ladder_result)
     args.report.write_text(json.dumps(report, indent=2) + "\n")
     print(json.dumps(report))
     return int(bool(samples["failures"]))

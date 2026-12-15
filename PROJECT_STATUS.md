@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Verificação dos perfis de observabilidade na P7
+
+Os seis blocos em cada oferta de 8 e 16 chamadas/s confirmaram a projeção esperada de Essential, Standard e Diagnostic. No total, foram 3.456 chamadas SIP e 17.280 marcos CDR reconciliados, com zero sessões RTPengine residuais. Três diálogos PCMA unidirecionais reprovaram as duas séries para comparação de desempenho. As capturas apontaram indisponibilidade de porta nos endpoints do gerador durante esses diálogos. O QG7 segue parcial. [Perfis, reprovações e evidências](docs/development/call-health-intelligence.md#perfis-de-observabilidade-na-carga-mista-da-p7)
+
 ## Comparativo local dos journals CDR v1 e v2 na P7
 
 Quatro blocos alternados no Docker isolado concluíram 384 chamadas, com ponte PCMA e transcoding PCMA–G.729, e projetaram 1.920 marcos CDR e 384 tentativas. A verificação por captura e banco confirmou áudio nos dois sentidos, ausência de retransmissões SIP e zero sessões RTPengine residuais nos quatro blocos. O v2 gravou cerca de 87 bytes adicionais por marco. A diferença descritiva de CPU ficou dentro da variação entre blocos. QG7 segue parcial, com campanha sustentada em bancada e gerador independente pendentes. [Método e evidências](docs/development/call-health-intelligence.md#comparativo-local-dos-journals-cdr-v1-e-v2)

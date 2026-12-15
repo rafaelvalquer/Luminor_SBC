@@ -1104,3 +1104,27 @@ A repetição manteve a carga, os binários das engines e do spool, as configura
 Os quatro blocos passaram com 2.304 chamadas, 11.520 marcos CDR e 2.304 tentativas reconciliados. Cada bloco teve 288 fluxos RTP por classe e por ponta, as janelas de tom exigidas, pico de 58 sessões RTPengine e zero sessões após a drenagem. O verificador conferiu as capturas, a igualdade dos perfis e dos artefatos após normalização e a rejeição da rodada com 3.7.3. A mediana de CPU passou de 14,345 para 15,001 CPU-s (+4,6%). Os dois formatos usam Standard. Esse delta mede apenas o contraste local de formatos e o QG7 continua parcial até a campanha sustentada de perfis completos em bancada com gerador independente.
 
 A série aprovada está em `.worktrees/routing-qg7/cdr-format-abba-16cps-sipp377-20261215-081915/`. SHA-256 de `summary-abba.json` `7299df7b66346bab432a7efefda7122d04ebe446bd4f9e95fc2bba91d210bad6`. SHA-256 do arquivo `a2/rtp-gaps.json` da série anterior `f545f912b12e0b78ad3cdeec90cff819aafcdbce9e6087948e83518227a5431b`.
+
+## Perfis de observabilidade na carga mista da P7
+
+A opção `--observability-profile` do verificador misto executa Essential, Standard ou Diagnostic com o coletor SIP Ladder real e um journal CDR v2 comum. Essential mantém CDR e desliga Routing Trace e emissão HEP. Standard ativa Routing Trace e captura Ladder para o tronco PCMA autorizado. Diagnostic usa o mesmo artefato OpenSIPS de Standard e acrescenta transporte UDP e tamanho da mensagem no coletor durante a janela. O tronco PCMA–G.729 fica fora da lista autorizada nos dois modos. O verificador confirma que o coletor ocupa o socket HEP de loopback, vincula cada trace à sessão comercial e à tentativa autorizada, valida dez mensagens por chamada nas duas pernas e recusa chaves fora do conjunto esperado. A expiração de Diagnostic segue a prova funcional específica do coletor.
+
+| Série espelhada | Chamadas SIP | Marcos CDR | Tentativas | Mensagens Ladder | Com diagnóstico | Resultado de mídia |
+| --- | ---: | ---: | ---: | ---: | ---: | --- |
+| 8 chamadas/s | 1.152 | 5.760 | 768 | 3.840 | 1.920 | FAIL. Mídia unidirecional no segundo Diagnostic |
+| 16 chamadas/s | 2.304 | 11.520 | 1.536 | 7.680 | 3.840 | FAIL. Mídia unidirecional no primeiro Diagnostic e no segundo Essential |
+
+Cada série percorreu Essential → Standard → Diagnostic → Diagnostic → Standard → Essential, com 24 segundos por classe e por bloco. O gerador foi SIPp 3.7.7. PostgreSQL 17.12, SBC e gerador usaram conjuntos distintos de CPU, no mesmo host Docker, com banco em volume persistente por série e socket Unix. Todos os blocos confirmaram projeção e zero sessões RTPengine residuais. Essential teve zero registros Routing Trace e Ladder. Standard registrou o Ladder autorizado com metadados Diagnostic nulos. Diagnostic preencheu os dois campos em todas as mensagens do tronco autorizado. Os contadores de invalidez, fila cheia e rejeição do coletor foram zero em todos os blocos.
+
+O SIPp saiu com código zero nos três blocos reprovados. A captura identificou um diálogo PCMA unidirecional em cada um. Em todos, um endpoint do gerador deixou de emitir RTP e enviou sete mensagens ICMP de porta indisponível durante o diálogo, embora o relay tenha enviado 100 pacotes à porta anunciada. Os dois sentidos apareceram no conjunto das falhas. A série não identifica o motivo interno da indisponibilidade da porta. O próximo diagnóstico deve correlacionar a alocação e liberação do socket do gerador com as ofertas SDP e com a captura. As séries reprovadas preservam a evidência funcional das projeções e ficam fora da comparação de custo e da homologação de capacidade QG7.
+
+O smoke inicial conferiu 0, 480 e 480 registros Ladder. O verificador reprovou a leitura do log por esperar um campo de mensagem que o logger padrão não emite. A correção foi coberta por regressão que também recusa descartes e traces incompletos ou fora do tronco autorizado. A revisão independente conferiu o vínculo SQL, o isolamento e o limite da medição. A recompilação padrão, sem a opção de perfis, preservou os bytes v1 e v2 do checkpoint anterior.
+
+Execute `python3 -B lab/inspect-observability-profile-benchmark.py DIRETORIO_DE_EVIDENCIAS` em Linux com tshark para revalidar uma série. O modo `--diagnostic` preserva o código de falha e registra as projeções dos blocos completos sem publicar medianas comparativas.
+
+| Evidência | Diretório em `.worktrees/routing-qg7/` | SHA-256 do resumo verificado |
+| --- | --- | --- |
+| Série de 8 chamadas/s | `observability-profiles-esddse-8cps-20261215-083525/` | `46fd3401299f8db4d5114de073ca1813e4067557c3dcedffb6a8c4759ce06d89` |
+| Série de 16 chamadas/s | `observability-profiles-esddse-20261215-083138/` | `86b3813e7405348f931019d64e961c35959be3a4726ee41e93305061fa5fb008` |
+
+Os diretórios contêm `run-profiles.ps1`, `verified-diagnostic.json`, os relatórios por bloco, as capturas e os arquivos `rtp-gaps.json` das três reprovações. QG7 permanece parcial e a campanha de capacidade ainda exige bancada com gerador independente, ensaio sustentado e os demais componentes de observabilidade do plano.
