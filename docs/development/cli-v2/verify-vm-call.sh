@@ -27,7 +27,7 @@ capture_filter='udp port 5060 or udp port 21000 or udp port 22000'
 modes=(baseline diagnostics)
 case "$profile" in
     pcma) ;;
-    parallel)
+    parallel|parallel-window)
         [[ $forwarding == userspace ]]
         calls=2
         sipp_rate=(-r 4 -rp 1000)
@@ -186,7 +186,16 @@ for mode in "${modes[@]}"; do
     sipp 192.168.56.20:5060 -sf "$work/p0-uac.xml" -i 192.168.56.10 -p 5060 -mi 192.168.56.10         -min_rtp_port 21000 -max_rtp_port "$((21000 + 2 * calls - 1))" -m "$calls" -l "$calls" "${sipp_rate[@]}" -timeout 25s -timeout_error >uac.log 2>&1 &
     caller=$!
     pids+=("$caller")
-    if [[ $mode == diagnostics ]]; then
+    if [[ $profile == parallel-window ]]; then
+        sha=$(sha256sum "$ctl")
+        sha=${sha%% *}
+        python3 -B "$fixtures/sample-cli-load-window.py" --binary "$ctl" --sha256 "$sha" \
+            --window-id "qemu-$mode" --condition "$mode" --output window.jsonl \
+            --start-at "$(( $(date +%s) + 2 ))" --duration 4 --interval 5 --timeout 4 &
+        sampler=$!
+        pids+=("$sampler")
+        wait "$sampler"
+    elif [[ $mode == diagnostics ]]; then
         for ((attempt=0; attempt<25; attempt++)); do
             kill -0 "$caller"
             "$ctl" --json media sessions >sessions.json
@@ -333,8 +342,10 @@ PY
     pids=()
     printf '%s %s\n' "$forwarding" "$mode"
     if [[ $forwarding == kernel ]]; then sha256sum call.pcap; fi
-    if [[ $profile == parallel ]]; then
-        python3 -B "$fixtures/verify-vm-parallel-audio.py" call.pcap "$mode"
+    if [[ $profile == parallel || $profile == parallel-window ]]; then
+        verification=(call.pcap "$mode")
+        if [[ $profile == parallel-window ]]; then verification+=(window.jsonl "$sha"); fi
+        python3 -B "$fixtures/verify-vm-parallel-audio.py" "${verification[@]}"
         "$ctl" --json media sessions | python3 -c 'import json,sys; assert not json.load(sys.stdin)["calls"]'
         continue
     fi
@@ -359,6 +370,8 @@ if [[ $profile == g729 ]]; then
     "$ctl" --json media status >transcoding-final.json
     python3 "$fixtures/verify-vm-transcode.py" final transcoding-final.json
     echo 'PASS 12.2: PCMA ↔ G.729, áudio bilateral e contextos liberados após BYE'
+elif [[ $profile == parallel-window ]]; then
+    echo 'PASS amostragem funcional: áudio PCMA e janelas correlacionadas com a captura SIP'
 elif [[ $profile == parallel ]]; then
     echo 'PASS QG7 funcional concorrente: duas chamadas sobrepostas em cada condição com áudio e zero sessões ao encerrar'
 else

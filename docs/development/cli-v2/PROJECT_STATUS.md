@@ -94,3 +94,5 @@ A [consulta de papéis administrativos](TEST_MATRIX.md#catálogo-administrativo-
 A [consulta TLS local](TEST_MATRIX.md#negociação-tls-de-um-listener-local) conferiu no OpenSIPS real a cadeia, o nome, a versão, a cifra e o certificado público servido. A VM confirmou também as recusas de CA e nome incompatíveis e de PEM com permissões amplas. A inspeção visual nativa e a bancada dedicada seguem pendentes.
 
 O [amostrador da CLI](TEST_MATRIX.md#amostragem-da-cli-para-a-bancada-dedicada) passou pelas regressões de agendamento, descritor conferido, cancelamento e saídas, com ensaio de duas janelas do binário real em Debian sem rede. A série de capacidade com gerador externo e a inspeção gráfica Windows seguem pendentes.
+
+A [prova do amostrador com chamadas reais na VM](TEST_MATRIX.md#correlação-da-amostragem-com-chamadas-pcma) correlacionou a referência e os diagnósticos com os timestamps de duas chamadas PCMA sobrepostas e confirmou áudio íntegro e drenagem NG. A homologação de carga depende da reserva do SBC dedicado e de gerador externo. A inspeção dos clientes gráficos Windows continua pendente.

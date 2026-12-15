@@ -75,6 +75,10 @@ Execute em ordem `baseline`, `diagnostics`, `diagnostics`, `baseline`. O baselin
 
 A sequência perde validade quando o gerador não mantém a carga prevista dentro da janela útil, quando o relógio da bancada impede correlação ou quando a saída confirma janela perdida ou candidato alterado. O estado `completed` confirma o encerramento da janela. Para interpretar a janela, confira também o resultado de cada `probe`, os códigos de saída e `skipped_slots`. Mantenha o inode em staging somente leitura durante todo o ensaio. A homologação de capacidade e estabilidade exige a série de carga na bancada.
 
+### Ensaio do amostrador com chamadas em VM
+
+Use `--sample-window` no [verificador QEMU](verify-systemd-vm.sh) para acrescentar duas rodadas de PCMA com duas chamadas sobrepostas, uma de referência e uma com diagnósticos. Essa opção seleciona a prova com amostrador se estiver junto de `--parallel`. O guest isolado compara os eventos do JSONL com os timestamps SIP da captura, desde o último 200 dos INVITEs até o primeiro BYE. A prova confere o áudio em cada perna ao longo das chamadas e a drenagem NG. O escopo funcional da VM é distinto da campanha de capacidade em bancada.
+
 ### ACL e limite de ingresso no fio
 
 A opção `--security-wire` do verificador QEMU habilita a prova SIP após aplicar a revisão de teste pelo executor existente. Ela mantém o tráfego no loopback e as operações dentro da VM descartável. O ensaio usa dois trunks de teste, com limite de uma tentativa por segundo no primeiro e limite global de duas tentativas por segundo. Confere a recusa 403 para origem fora da ACL e distingue o 503 individual do 503 global. A saída informa separadamente a sessão preservada, a limpeza após CANCEL e a admissão após a janela.

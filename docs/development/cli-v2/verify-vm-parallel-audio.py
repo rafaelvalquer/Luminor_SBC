@@ -1,6 +1,7 @@
 """Verify overlapping calls and bidirectional PCMA in the isolated CLI VM."""
 
 from decimal import Decimal
+import json
 from pathlib import Path
 import runpy
 import subprocess
@@ -14,7 +15,7 @@ SBC = "192.168.56.20"
 def verify_signaling(capture):
     rows = subprocess.check_output(
         ["tshark", "-n", "-r", capture, "-Y", "sip", "-T", "fields", "-E", "occurrence=f",
-         "-e", "frame.time_relative", "-e", "ip.src", "-e", "ip.dst", "-e", "sip.Call-ID",
+         "-e", "frame.time_epoch", "-e", "ip.src", "-e", "ip.dst", "-e", "sip.Call-ID",
          "-e", "sip.Method", "-e", "sip.CSeq.method", "-e", "sip.Status-Code", "-e", "sdp.media.port"],
         text=True,
     ).splitlines()
@@ -48,7 +49,7 @@ def verify_signaling(capture):
     for peer, calls in ports.items():
         assert len(calls) == len(set(calls.values())) == 2, (peer, len(calls))
         assert all(port in PEERS[peer] for port in calls.values()), peer
-    return ports, overlap, delays
+    return ports, max(answers.values()), min(ends.values()), delays
 
 
 def verify_audio(capture, ports):
@@ -68,9 +69,42 @@ def verify_audio(capture, ports):
                 print(f"PASS PCMA {peer}:{port}: {verify(str(output), frequency)}", flush=True)
 
 
+def verify_window(path, mode, confirmed, first_bye, digest):
+    records = [json.loads(line) for line in Path(path).read_text().splitlines()]
+    labels = [] if mode == "baseline" else ["health", "doctor", "media sessions"]
+    assert [record["event"] for record in records] == ["scheduled", "started", *["probe"] * len(labels), "finished"]
+    scheduled, started, *probes, finished = records
+    assert scheduled["schema_version"] == 1 and scheduled["window_id"] == f"qemu-{mode}"
+    assert scheduled["condition"] == mode and scheduled["binary_sha256"] == digest
+    assert finished["outcome"] == "completed" and finished["candidate_verified"] is True
+    assert finished["probes"] == len(labels) and finished["skipped_slots"] == 0
+    lower = int(confirmed * 1_000_000_000)
+    upper = int(first_bye * 1_000_000_000)
+    began, ended = started["utc_ns"], finished["utc_ns"]
+    assert lower <= began < ended <= upper, "janela fora dos dois diálogos estabelecidos"
+    assert scheduled["duration_s"] == 4 and 3_800_000_000 <= finished["elapsed_ns"] <= 5_000_000_000
+    assert abs(ended - began - finished["elapsed_ns"]) <= 650_000_000, "delta UTC e monotônico divergentes"
+
+    previous = began
+    assert [probe["command"] for probe in probes] == labels
+    for probe in probes:
+        assert probe["outcome"] == "exited" and probe["slot"] == 0
+        assert probe["exit_code"] in ((0, 1) if probe["command"] == "doctor" else (0,))
+        assert previous <= probe["started_utc_ns"] <= probe["utc_ns"] <= ended, "diagnóstico fora da janela ou sobreposto"
+        previous = probe["utc_ns"]
+    span = (ended - began) / 1_000_000_000
+    print(f"PASS janela {mode}: {len(probes)} diagnósticos em {span:.3f} s entre os 200 INVITE e o primeiro BYE", flush=True)
+
+
 if __name__ == "__main__":
-    capture, mode = sys.argv[1:]
+    if not __debug__:
+        raise SystemExit("execute o verificador com as asserções habilitadas")
+    capture, mode, *window = sys.argv[1:]
     assert mode in ("baseline", "diagnostics")
-    ports, overlap, delays = verify_signaling(capture)
+    ports, confirmed, first_bye, delays = verify_signaling(capture)
+    overlap = first_bye - confirmed
+    if window:
+        path, digest = window
+        verify_window(path, mode, confirmed, first_bye, digest)
     verify_audio(capture, ports)
     print(f"PASS {mode}: 2 chamadas, sobreposição {overlap:.3f} s, INVITE a 200 {delays[0]:.3f}/{delays[1]:.3f} ms")

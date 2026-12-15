@@ -344,7 +344,9 @@ PY
     fi
     "$lab/verify-vm-call.sh" "$lab/sip" userspace
     if [ -f "$lab/sip/verify-vm-parallel-audio.py" ]; then
-        "$lab/verify-vm-call.sh" "$lab/sip" userspace parallel
+        profile=parallel
+        if [ -f "$lab/sip/sample-cli-load-window.py" ]; then profile=parallel-window; fi
+        "$lab/verify-vm-call.sh" "$lab/sip" userspace "$profile"
     fi
     if [ -f "$lab/verify-kernel" ]; then
         "$lab/verify-vm-call.sh" "$lab/sip" kernel
@@ -483,8 +485,11 @@ for feature in "${4-}" "${5-}" "${6-}" "${7-}" "${8-}" "${9-}" "${10-}" "${11-}"
                 dpkg-deb -x /engine-proof/lab26.deb "$root/opt/luminor-cli-vm/engine-proof"
             fi
             ;;
-        --parallel)
+        --parallel|--sample-window)
             install -D -m 0644 "$docs/verify-vm-parallel-audio.py" "$root/opt/luminor-cli-vm/sip/verify-vm-parallel-audio.py"
+            if [ "$feature" = --sample-window ]; then
+                install -m 0644 "$docs/sample-cli-load-window.py" "$root/opt/luminor-cli-vm/sip/"
+            fi
             ;;
         --g729)
             install -D -m 0644 "$repo/lab/sipp/make-g729-tone.c" "$root/opt/luminor-cli-vm/sip/make-g729-tone.c"

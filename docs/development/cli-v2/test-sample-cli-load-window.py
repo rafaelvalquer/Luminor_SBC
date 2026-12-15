@@ -3,6 +3,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import runpy
 import signal
 import subprocess
 import sys
@@ -90,6 +91,32 @@ class WindowTest(unittest.TestCase):
         events = self.run_window(duration=3, interval=1, timeout=3)
         self.assertEqual(events[-1]["skipped_slots"], 2)
         self.assertTrue(all(entry["slot"] == 0 for entry in events if entry["event"] == "probe"))
+
+    def test_pcap_window_correlation_rejects_shifted_and_overlapping_probes(self):
+        verify = runpy.run_path(str(SAMPLER.with_name("verify-vm-parallel-audio.py")))["verify_window"]
+        labels = ("health", "doctor", "media sessions")
+        records = [
+            {"event": "scheduled", "schema_version": 1, "window_id": "qemu-diagnostics",
+             "condition": "diagnostics", "binary_sha256": "fixture", "duration_s": 4},
+            {"event": "started", "utc_ns": 11_000_000_000},
+            *[{"event": "probe", "command": label, "outcome": "exited", "exit_code": 0, "slot": 0,
+               "started_utc_ns": tick * 1_000_000_000, "utc_ns": tick * 1_000_000_000 + 100_000_000}
+              for label, tick in zip(labels, (11, 12, 13))],
+            {"event": "finished", "utc_ns": 15_000_000_000, "elapsed_ns": 4_000_000_000,
+             "outcome": "completed", "candidate_verified": True, "probes": 3, "skipped_slots": 0},
+        ]
+        def validate():
+            self.output.write_text("\n".join(map(json.dumps, records)))
+            verify(self.output, "diagnostics", 10, 16, "fixture")
+
+        validate()
+        records[2]["started_utc_ns"] = 9_900_000_000
+        with self.assertRaisesRegex(AssertionError, "diagnóstico fora da janela"):
+            validate()
+        records[2]["started_utc_ns"] = 11_000_000_000
+        records[3]["started_utc_ns"] = 11_050_000_000
+        with self.assertRaisesRegex(AssertionError, "sobreposto"):
+            validate()
 
     def assert_child_stopped(self):
         pid = int(self.child.read_text().splitlines()[0])
