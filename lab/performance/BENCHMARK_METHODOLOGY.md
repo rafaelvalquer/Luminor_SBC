@@ -1,0 +1,22 @@
+# Metodologia de medição
+
+Use UAC e UAS de laboratório, preferencialmente fora do host que executa o SBC, através de rede privada dedicada. A fonte e o destino de cada fluxo precisam estar previamente autorizados. Verifique a ausência de rota padrão IPv4 e IPv6 no namespace de carga. Preserve as regras e listeners do host. Complete um controle direto de cada gerador, com a mesma taxa de pacotes e o mesmo codec previstos, antes de usá-lo para medir o SBC.
+
+Cada rodada precisa de um UUID, horário e fuso, commit, versão e hash dos executáveis, módulos e artefatos licenciados, kernel, CPU efetiva, perfis, duração, packetization, topologia e gerador. Guarde configurações saneadas, estatísticas e os PCAPs sintéticos na área privada. Exporte hashes e métricas agregadas.
+
+## Janelas e contadores
+
+- Na descoberta use smoke, aquecimento, 60 s estáveis e drenagem. Refine em 5 a 10 min e confirme os degraus críticos em 30 a 60 min, três vezes.
+- Conte tentativas iniciais únicas por tempo para CAPS, separando retransmissões, tentativas de failover e retries. Conte estabelecimentos únicos observados na janela para CPS. Conte diálogos atendidos e ativos ao longo da janela para concorrência.
+- Para transcoding, confirme SDP e payload de cada perna, engine carregada, contadores de frames e áudio decodificado por direção. Registre o worker, a quota, o codec e o caminho de fallback. Para Kernel, confirme contadores de pacotes no módulo e faça a correlação com portas, SSRC e sessões NG.
+- Verifique o p99 interno de roteamento de até 5 ms em separado do intervalo INVITE → 200 OK observado pelo endpoint. Use 99,9% de estabelecimento para cenários válidos. Em cenários de rejeição esperada, reconcilie as respostas planejadas separadamente.
+- Colete RTP/RTCP por direção, PPS, perda, atraso, duplicatas, jitter, fora de ordem, SSRC e continuidade dos tons. Para frames use contadores, duração p95/p99 e deadlines. Exija zero áudio unilateral, zero descartes introduzidos pelo SBC e zero frames perdidos por saturação no limite recomendado.
+- Meça CPU total, por núcleo, processo e worker, frequência, steal, throttling e context switches no Linux. Colete RSS, pico de memória e swap, OOM, UDP receive errors, disco e rede. Calcule CPU por chamada a partir do mesmo intervalo da concorrência ou da quantidade de chamadas concluídas, indicando a unidade.
+- Após os BYEs, confirme zero sessões SIP e NG residuais, zero portas vazadas e zero duplicatas de chamadas e CDRs. Compare a série de memória e réplicas para detectar crescimento anormal.
+- Para Lightsail, mantenha IDs e épocas separados para burst e baseline com o mesmo estado de perfis. Sem a série de créditos, a execução fica sem classificação de capacidade sustentável.
+
+## Contrato da análise offline
+
+Cada arquivo sob `rodadas/` contém um objeto JSON com identificador `id`, `escopo`, `commit`, `comparabilidade_sha256`, `maquina`, `perfil`, `engine`, `cpus`, `eixo`, `fase`, `carga`, `janela_s`, `metricas`, indicadores de verificação e `evidencias`. O mapa de evidências contém arquivos relativos e SHA-256 verificados na leitura. Use chaves obrigatórias `sip`, `modo`, `host`, `gerador`, `drenagem`, `manifesto_runtime` e `manifesto_rodada`, mais `rtp` e `audio` quando há mídia. `engine` é exigido para Standard e Optimized. O manifesto da rodada registra UUID, `inicio_utc`, `fim_utc`, dimensões da campanha, fase, janela, carga e o mapa `sha256` das outras evidências. O analisador exclui tentativas que reutilizam evidência de SIP ou do gerador. Os indicadores e nomes de métricas validados estão em [campaign.py](campaign.py).
+
+O hash de comparabilidade deve incluir o conjunto de condições invariantes e identificar o gerador, instrumentação e ambiente. A verificação de cada indicador depende do adaptador e dos artefatos brutos. Em caso de perda da captura, privação do gerador, problema de rede ou evidência incompleta, classifique a rodada como inválida. Somente falhas atribuídas ao SBC entram na busca de saturação. Preserve a tentativa inválida e registre uma nova rodada após corrigir a causa.

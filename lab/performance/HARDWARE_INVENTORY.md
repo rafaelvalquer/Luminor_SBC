@@ -1,0 +1,16 @@
+# Inventário de hardware
+
+Leituras em 15/12/2026 via CIM, Docker, WSL e aliases SSH existentes. Na Lightsail a leitura usou a trava da fila. A utilização observada é pontual.
+
+| Campo | Ryzen 9 5950X | Hostinger | AWS Lightsail |
+| --- | --- | --- | --- |
+| CPU reportada | AMD Ryzen 9 5950X, 16 núcleos e 32 threads | AMD EPYC 9355P, 4 vCPUs expostas, 1 thread por núcleo virtual | Intel Xeon Platinum 8259CL a 2,50 GHz, 2 vCPUs, 2 threads por núcleo virtual |
+| Sistema | Windows 11 Pro 10.0.26300, WSL2 Linux 6.6.87.2 | Debian 13, Linux 6.12.118+deb13-amd64 | Debian 13, Linux 6.12.116+deb13-cloud-amd64 |
+| Ambiente | Docker Desktop Linux em WSL2, 32 CPUs e 25.147.064.320 bytes alocados | KVM | KVM |
+| Memória | 50.238.824 KiB visíveis, 7.566.316 KiB livres na leitura | 15.997 MiB, 15.095 MiB disponíveis na leitura, sem swap | 939 MiB, 401 MiB disponíveis na leitura, sem swap |
+| Disco | Pendente | 200 GiB reportados pelo dispositivo, 150 GiB livres na raiz | 40 GiB reportados pelo dispositivo, 5,3 GiB livres na raiz |
+| Rede | Intel Wi-Fi 6 AX200 ativa a 130 Mb/s, Realtek PCIe GbE desconectada na leitura. Rendimento e NIC virtual pendentes | virtio_net, velocidade efetiva pendente | ENA, velocidade efetiva pendente |
+| Ocupação | Soak do Core ativo, SBC usa CPUs 0–7 e 16 GiB, gerador usa 8–11 e 2 GiB. Outros serviços Docker também ativos | Sem motores persistentes encontrados na leitura. Suíte nativa usou a reserva existente | Alpha ativo. Fila livre durante inventário e piloto |
+| Frequência | CIM retornou 3401 MHz. Frequência efetiva sob carga e mapa CCD/SMT pendentes | Pendente no guest | Pendente no guest |
+
+O Ryzen será identificado como Docker Desktop/WSL2 nas medições dessa instalação. A lista WSL mostrou apenas `docker-desktop` em execução. O guest WSL2 apresenta AVX2, FMA, BMI2, SSE4.2 e 32 CPUs lógicas. O par de irmãos reportado para CPU 0 é 0–1. A disponibilidade de Linux nativo, o mapa completo de CCDs e os limites de NIC permanecem pendentes. O kernel dos guests reportou contadores cumulativos de steal e zero eventos de throttling no cgroup consultado. Uma amostra de um segundo apresentou delta de steal zero nas duas VPSs. A capacidade sustentada exige coleta contínua. O AWS CLI estava presente, sem perfil listado no usuário consultado. Créditos de burst, baseline e curvas de rede ainda precisam de telemetria autorizada.

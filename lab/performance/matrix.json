@@ -1,0 +1,156 @@
+{
+  "commit": "9ce3c1744d85bc00feae68e2681fae94373be468",
+  "maquinas": {
+    "ryzen": {
+      "escalas": [
+        1,
+        2,
+        4,
+        8,
+        16,
+        32
+      ]
+    },
+    "hostinger": {
+      "escalas": [
+        1,
+        2,
+        4
+      ]
+    },
+    "lightsail": {
+      "escalas": [
+        1,
+        2
+      ]
+    }
+  },
+  "classes": {
+    "bridge": {
+      "comparar_rc2": false,
+      "teto": {
+        "concorrencia": 10000,
+        "caps": 500,
+        "abba": 0
+      },
+      "rampa": {
+        "concorrencia": [
+          50,
+          100,
+          250,
+          500,
+          750,
+          1000,
+          1500,
+          2000,
+          3000,
+          4000
+        ],
+        "caps": [
+          1,
+          2,
+          5,
+          10,
+          20,
+          30,
+          50,
+          75,
+          100,
+          150,
+          200
+        ]
+      }
+    },
+    "transcoding": {
+      "comparar_rc2": false,
+      "teto": {
+        "concorrencia": 4000,
+        "caps": 500,
+        "abba": 0
+      },
+      "rampa": {
+        "concorrencia": [
+          10,
+          25,
+          50,
+          75,
+          100,
+          150,
+          200,
+          300,
+          500
+        ],
+        "caps": [
+          1,
+          2,
+          5,
+          10,
+          20,
+          30,
+          50,
+          75,
+          100,
+          150,
+          200
+        ]
+      }
+    },
+    "rc2": {
+      "comparar_rc2": true,
+      "teto": {
+        "concorrencia": 4000,
+        "caps": 500,
+        "abba": 4000
+      },
+      "rampa": {
+        "concorrencia": [
+          10,
+          25,
+          50,
+          75,
+          100,
+          150,
+          200,
+          300,
+          500
+        ],
+        "caps": [
+          1,
+          2,
+          5,
+          10,
+          20,
+          30,
+          50,
+          75,
+          100,
+          150,
+          200
+        ]
+      }
+    }
+  },
+  "perfis": {
+    "sip-only": "bridge",
+    "media-bypass": "bridge",
+    "bridge-userspace": "bridge",
+    "bridge-kernel": "bridge",
+    "bridge-auto": "bridge",
+    "passthrough": "bridge",
+    "transcoding-standard": "transcoding",
+    "transcoding-rc2": "rc2",
+    "forced": "transcoding",
+    "secure": "bridge",
+    "intelligent-media": "transcoding",
+    "nat": "bridge",
+    "failover": "bridge",
+    "renegociacao": "bridge",
+    "misto-a": "transcoding",
+    "misto-b": "transcoding",
+    "misto-c": "transcoding",
+    "misto-d": "transcoding",
+    "misto-e": "transcoding",
+    "misto-f": "transcoding",
+    "observabilidade": "transcoding"
+  }
+}

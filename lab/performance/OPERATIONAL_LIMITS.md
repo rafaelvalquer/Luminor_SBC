@@ -1,0 +1,7 @@
+# Limites operacionais
+
+Nenhum limite operacional foi estabelecido para Ryzen, Hostinger ou Lightsail.
+
+A faixa verde exige três execuções válidas em janelas de 30 a 60 minutos, com margem inicial de 20% sobre o maior degrau sustentado. Calcule limites separados para concorrência, transcoding e CAPS. Verifique a CPU do núcleo mais ocupado, deadlines de frames, rede e memória sob a carga correspondente. Para VPSs use a série de baseline sustentado ao recomendar operação contínua.
+
+A faixa amarela exige um degrau funcional acima do recomendado, caracterizado com métricas de recursos. A faixa vermelha começa na primeira falha atribuída ao SBC. Refaça o controle do gerador e da captura antes de aceitar a atribuição. Enquanto o primeiro degrau reprovado não for encontrado, o máximo observado indica apenas o ponto atingido na série.

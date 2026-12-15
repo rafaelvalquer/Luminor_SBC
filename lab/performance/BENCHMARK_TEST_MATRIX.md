@@ -1,0 +1,21 @@
+# Matriz do Performance Lab
+
+| Caso | Escopo pretendido | Ryzen | Hostinger | Lightsail |
+| --- | --- | --- | --- | --- |
+| INV | CPU, sistema, virtualização, memória, disco, rede e ocupação | Parcial | Parcial | Parcial |
+| CAL-PCMA | B2BUA, PCMA bidirecional, tons, drenagem NG e rede do host | Reserva ativa | Exercitado no misto | PASS funcional |
+| CAL-ROTA | WireGuard, captura nos dois hosts, RTP PCMA e tons nos quatro sentidos | Reserva ativa | PASS calibração a 2 e 4 CAPS como SBC | PASS calibração a 2 e 4 CAPS como gerador |
+| CAL-MIX | Bridge e PCMA ↔ G.729, CDR e tons | Reserva ativa | PASS local, 40 chamadas | Pendente |
+| SIP | SIP Only, bypass, UDP, TCP e TLS | Pendente | Pendente | Pendente |
+| BRIDGE | Kernel, Userspace e AUTO com prova de caminho efetivo | Pendente | Pendente | Pendente |
+| PASS | G.711, G.729, Opus, G.722 se confirmado | Pendente | Pendente | Pendente |
+| STD | PCMA/PCMU ↔ G.729, PCMA ↔ PCMU, G.711 ↔ Opus/G.722 | Pendente | Pendente | Pendente |
+| RC2 | ABBA, PCMA e PCMU ↔ G.729, uni/bidirecional, workers e fallback | Pendente | Pendente | Pendente |
+| EXTRA | Forced, Secure, RTP/SRTP, SRTP/SRTP, Intelligent Media, NAT, failover, renegociação | Pendente | Pendente | Pendente |
+| CPU | Afinidade, escalas de CPU, threads e workers | Pendente | Pendente | Pendente |
+| RATE | CAPS, CPS, concorrência estável e recuperação | Pendente | Pendente | Pendente |
+| MIX | Perfis A–F | Pendente | Pendente | Pendente |
+| OBS | Perfis isolados e combinados a carga fixa | Pendente | Pendente | Pendente |
+| LIMIT | Descoberta, refinamento, 3 repetições sustentadas e verificação da margem | Pendente | Pendente | Pendente |
+
+As linhas de capacidade exigem a qualificação P2 e verificação da disponibilidade de cada modo no candidato. Um modo incompleto recebe `NÃO SUPORTADO` somente após inspeção do candidato. Em função da ocupação do Ryzen, a ordem de ensaio por máquina pode variar dentro da fase.

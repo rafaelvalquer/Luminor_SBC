@@ -1,0 +1,5 @@
+id,data_local,maquina,escopo,status,commit_suite,commit_runtime,concluidas,caps_por_classe,classes,ng_pico_amostrado,ng_residuais,rtp_por_classe_e_direcao,pcap_descartes,sip_p99_pcma_ms,sip_p99_pcma_g729_ms,pcap_sha256
+b86d0378-4979-4b57-9259-135389599b8d,2026-12-15,hostinger,calibracao,PASS,9ce3c1744d85bc00feae68e2681fae94373be468,,40,2,2,14,0,2000,0,16.504,16.274,e8de7beeb95e0891a00a8759b406ccd8841d2a1267a7265b9d24ce2eda4e5279
+c728e164-0f3c-4d03-9858-391093537353,2026-12-15,lightsail,funcional,PASS,9ce3c1744d85bc00feae68e2681fae94373be468,,1,,,,0,200,0,,,bafcc1d56ba081e4ac8b872bb7520e4c72f17ef56cb1d568e3144d2f1220b929
+ec751468-3f37-422f-b210-88605c545526,2026-12-15,hostinger,calibracao,PASS,9ce3c1744d85bc00feae68e2681fae94373be468,,240,4,1,,0,24000,0,,,a1a2897fe951f76787a59de7e64a837a4efb82a14871e2ac5099a278aeb7a9d5
+ef2fbab4-4e50-4794-8e44-7f06361af902,2026-12-15,hostinger,calibracao,PASS,9ce3c1744d85bc00feae68e2681fae94373be468,,120,2,1,,0,12000,0,,,39532b8d5b47a8a381f6f5cb344eaadfd22972575b809d2a2d4bc61f4047cb28
