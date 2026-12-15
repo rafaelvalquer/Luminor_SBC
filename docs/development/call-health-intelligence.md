@@ -347,6 +347,27 @@ A primeira tentativa parou por atraso na preparação da chamada. Mover a análi
 
 As evidências finais estão em .worktrees/p7-archive-retention-coexistence-vm-clock/evidence/result/. SHA-256 de comparison.json 84a07dd435fe823ffdfe720c27744e55ff7578d7b28faa3630dc8fbb2edc0ebf, telemetria c17b809c0c967af8dcf958c1cf8ca84fe7018705092f4dd14bd6d77bfdc73cd4 e status 43e4d546f158306c7b4279b746929ab7fb07612614edfad7a015b3076769b897. PCAP B1/1 b9496521703e8ef13ad47c340306f27ae583c278d060494de44e267cfc456535.
 
+##### Retenção em carga mista sustentada
+
+Em 15/12/2026, o Docker Debian offline executou uma série ABBA de 60 s por bloco, com 4 CPS em PCMA e 4 CPS em PCMA–G.729. O perfil Standard usou CDR v2 e EVI em lote. O SBC ficou nas CPUs 20 e 22, o gerador SIPp 3.8.0 nas CPUs 26 e 28 e o PostgreSQL 17.12 na CPU 24. O gerador compartilhou o loopback do namespace privado do SBC e o PostgreSQL usou socket Unix com durabilidade ativa. Os journals, o estado e o banco usaram volumes Linux, com statfs da família ext. O bind Windows recebeu os artefatos.
+
+O roteiro prepara o mesmo inventário sintético em A e B: 128 payloads de 32 KiB e 64 recibos concluídos por fluxo. A opção --retention-fixture sweep inicia um subprocesso de varredura cerca de 15 s depois de observar mídia ativa. A opção control prepara os mesmos arquivos e mantém o controle sem varredura. O subprocesso usa a rotina de retenção do produto sobre o diretório de fixture e entra na CPU agregada do SBC. Os timers e as guardas de montagem já foram verificados no ensaio em QEMU.
+
+| Bloco | p95 SIP PCMA | p95 SIP PCMA–G.729 | CPU agregada do SBC |
+| --- | ---: | ---: | ---: |
+| A1 | 5,301 ms | 5,406 ms | 21,467 s |
+| B1 | 5,002 ms | 5,146 ms | 21,992 s |
+| B2 | 4,821 ms | 5,154 ms | 21,623 s |
+| A2 | 5,225 ms | 5,158 ms | 20,781 s |
+
+Os quatro blocos completaram 1.920 chamadas e 3.840 fluxos RTP, com tons verificados, zero duplicatas, zero falhas SIPp e zero sessões RTPengine residuais. O PostgreSQL reconciliou 9.600 marcos CDR, 1.920 sessões e 1.920 tentativas. A coleta projetou de 2.366 a 2.376 marcos enquanto havia mídia ativa em cada bloco. A CPU agregada passou de 42,248 s em A para 43,615 s em B, diferença observada de 3,24%. Os dois blocos por condição e a carga fixa limitam a interpretação da diferença.
+
+O verificador inspect-archive-sweep-window.py confere o SHA-256 do PCAP e cruza as janelas do processo com SIP e RTP. As quatro varreduras duraram de 1,408 a 1,610 s. Dentro de cada janela, o PCAP registrou RTP nos dois sentidos nas quatro pontas e seis pares INVITE/200 de cada classe. Isso confirma 48 novos diálogos atendidos durante as varreduras. O controle de supervisão aceitou a saída zero do subprocesso de execução única e rejeitou a saída antecipada de um daemon. Passaram as 97 regressões Python do laboratório.
+
+A série usa gerador no mesmo host, em CPUs separadas. A medição de capacidade com gerador externo e armazenamento de referência segue pendente. A revisão automática recusou a transferência do bundle e a execução na Hostinger antes de qualquer envio, por falta de autorização explícita de destino e exportação. O pré-inventário não confirmou um enlace UDP privado ativo entre os dois hosts.
+
+Evidências em .worktrees/p7-retention-local-abba/run-20261215-145845/. SHA-256 de lifecycle-summary.json 43c3def30a7af87666a48c24a561e141af266f36c95caefe46f830e8480a1899, block-exits.json 8b2574f9c39523d6d817b40d0a4afef7db03e5b70020042105083061c071072e e das janelas B1/B2 5dabe71b59dc477ba1df97b399cacba0f23d0bcd22e9cbb920703ca0bb2784e6 e a491597a42a23cb66a3923808c5eb946191cb55c6931fb9f153f3d47258a42da. A transcrição da revisão automática está em .worktrees/p7-retention-local-abba/hostinger-auto-review.txt.
+
 #### Recusas de admissão antes do B2BUA
 
 O compilador aceita `--routing-trace-admission` com `--routing-trace` e um `--routing-trace-journal` explícito. Ele registra a decisão local após a tentativa de resposta 503 nas recusas por taxa e reserva que já usam uma transação TM, antes de alocar mídia ou criar o diálogo B2BUA. O registro identifica nó, geração e digest da transação, junto com tronco de ingresso, rota, grupo quando presente, política, escopo e causa observada. O primeiro retorno de erro da reserva também pode representar falha interna e aparece como `reservation_denied`. Os retornos que identificam saturação em outro slot registram `quota_exhausted`. Uma negativa do limitador de taxa aparece como `check_denied`. A resposta original permanece a evidência local, e o PCAP comprova sua transmissão no ensaio. [OpenSIPS 3.6 TM](https://docs.opensips.org/manual/3-6/modules/tm/#t_newtran)

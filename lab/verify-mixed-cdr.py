@@ -11,6 +11,7 @@ import subprocess
 import sys
 import time
 
+import mixed_archive_sweep
 import mixed_sip_ladder as ladder
 from routing_benchmark_collector import Collector, PG_SOCKET
 from rtpengine_ng import exchange
@@ -155,22 +156,33 @@ def current_media_sessions():
     return sessions
 
 
-def await_mix(summary, processes, collector, cgroup, timeout):
+def await_mix(summary, processes, collector, cgroup, timeout, *, launch_sweep=None, sweep_delay=None):
     deadline = time.monotonic() + timeout
     poll_projection_at = time.monotonic()
     peak_sessions = 0
     peak_memory = 0
     projected_while_active = 0
+    first_active = None
+    sweep_process = None
     while time.monotonic() < deadline:
         if any(process.poll() is not None for process in processes):
             raise RuntimeError("one of the SBC processes exited during the mixed regression")
         active = current_media_sessions()
         peak_sessions = max(peak_sessions, active)
+        generation_active = active and not (summary.parent / "ended-utc.txt").exists()
+        if generation_active and launch_sweep is not None and sweep_process is None:
+            now = time.monotonic()
+            if first_active is None:
+                first_active = now
+            if now - first_active >= sweep_delay:
+                sweep_process = launch_sweep()
         peak_memory = max(peak_memory, int((cgroup / "memory.current").read_text()))
-        if active and not (summary.parent / "ended-utc.txt").exists() and time.monotonic() >= poll_projection_at:
+        if generation_active and time.monotonic() >= poll_projection_at:
             projected_while_active = max(projected_while_active, collector.counts()[0])
             poll_projection_at = time.monotonic() + 5
         if summary.is_file():
+            if launch_sweep is not None and (sweep_process is None or sweep_process.poll() != 0):
+                raise RuntimeError("archive fixture did not sweep successfully before the generator finished")
             if projected_while_active == 0:
                 raise RuntimeError("no CDR projection was observed during active media")
             return {"peak_sessions": peak_sessions, "media_session_sampler": "ng-statistics-sessionstotal",
@@ -191,6 +203,7 @@ def main():
     parser.add_argument("--seconds", type=int, default=60)
     parser.add_argument("--cps-per-class", type=int, default=4)
     parser.add_argument("--evi-batch", action="store_true")
+    parser.add_argument("--retention-fixture", choices=("control", "sweep"))
     parser.add_argument("--media-observations", action="store_true",
                         help="enable the native media journal writer in the Standard profile")
     parser.add_argument("--measure-media-writer", action="store_true",
@@ -235,6 +248,10 @@ def main():
     collector.start_block(1)
     directory = args.state.resolve()
     directory.mkdir(mode=0o755)
+    retention = None
+    if args.retention_fixture:
+        retention = directory / "archive-sweep-fixture"
+        mixed_archive_sweep.prepare(retention)
     mode = "baseline" if args.observability_profile == "essential" else "attempts"
     command, journals = collector.prepare(directory, mode)
     cdr = journals[0][1]
@@ -297,7 +314,22 @@ def main():
         start_cpu = counters(cgroup / "cpu.stat")
         start_memory_events = counters(cgroup / "memory.events")
         args.report.with_suffix(".ready").touch(exist_ok=False)
-        usage = await_mix(args.generator_summary, processes, collector, cgroup, args.seconds + 65)
+        launch_sweep = None
+        if args.retention_fixture == "sweep":
+            def launch_sweep():
+                return stack.enter_context(service(
+                    [sys.executable, "-B", str(Path(mixed_archive_sweep.__file__)), str(retention)],
+                    directory / "archive-sweep.json", one_shot=True,
+                ))
+
+        usage = await_mix(args.generator_summary, processes, collector, cgroup, args.seconds + 65,
+                          launch_sweep=launch_sweep, sweep_delay=args.seconds / 4)
+        if retention is not None:
+            sweeps = (json.loads((directory / "archive-sweep.json").read_text())
+                      if args.retention_fixture == "sweep" else {})
+            usage["archive_retention"] = {"mode": args.retention_fixture, "sweeps": sweeps,
+                                          "synthetic_payloads_per_stream": mixed_archive_sweep.PAYLOADS,
+                                          "synthetic_receipts_per_stream": mixed_archive_sweep.RECEIPTS}
         samples = json.loads(args.generator_summary.read_text())
         if any(samples[scenario][leg]["completed"] != expected or samples[scenario][leg]["failed"]
                for scenario in ("bridge", "transcode") for leg in ("uac", "uas")):

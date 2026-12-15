@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Varredura de retenção durante carga mista sustentada
+
+A série ABBA local com 60 s por bloco e 8 CPS totais completou 1.920 chamadas PCMA e PCMA–G.729, 9.600 marcos CDR, 1.920 tentativas de rota e 3.840 fluxos RTP. As quatro varreduras sintéticas ocorreram com RTP nas quatro pontas. O PCAP confirmou 48 novos diálogos atendidos dentro das janelas de varredura. A CPU agregada do SBC passou de 42,248 s no controle para 43,615 s nos blocos com varredura. A revisão automática recusou a transferência de código e a execução na Hostinger por falta de autorização explícita para o destino. O QG7 entre hosts permanece pendente. [Metodologia e resultados](docs/development/call-health-intelligence.md#retenção-em-carga-mista-sustentada)
+
 ## Coexistência dos timers de retenção com chamadas e coleta
 
 Em QEMU com ext4 e coleta Standard, o comparativo ABBA confirmou três resultados no mesmo ensaio. As oito chamadas entregaram 400 pacotes PCMA por ponta e terminaram com zero sessões RTPengine residuais. Quatro varreduras de CDR ou Routing Trace começaram com RTP ativo nos dois sentidos, e 32 pares de amostras HTTP dentro dos intervalos comprovados retornaram 200 e replay_up=1. O PostgreSQL registrou oito sessões, oito tentativas e 40 marcos. A mediana dos maiores intervalos RTP por chamada passou de 49,749 ms para 71,801 ms com a varredura. O QG7 de capacidade permanece pendente. [Evidências e limites](docs/development/call-health-intelligence.md#coexistência-da-retenção-com-rtp-e-coleta)

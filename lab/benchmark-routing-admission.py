@@ -31,13 +31,14 @@ MODES = ("baseline", "attempts", "trace")
 
 
 @contextmanager
-def service(command, log, *, env=None):
+def service(command, log, *, env=None, one_shot=False):
     with log.open("wb") as stream:
         process = subprocess.Popen(command, stdout=stream, stderr=subprocess.STDOUT, env=env)
         try:
             yield process
-            if process.poll() is not None:
-                raise RuntimeError(f"{command[0]} exited unexpectedly with {process.returncode}; see {log}")
+            status = process.poll()
+            if status is not None and (not one_shot or status != 0):
+                raise RuntimeError(f"{command[0]} exited unexpectedly with {status}; see {log}")
         finally:
             if process.poll() is None:
                 process.terminate()
