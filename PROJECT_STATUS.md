@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Persistência de RTCP após atribuição verificada
+
+O sink do spool gravou 12 observações dos PCAPs de failover em PostgreSQL 17 e preservou a contagem após reentrega. A migração exige o fato de mídia pai da mesma sessão NG e grava apenas métricas numéricas. A prova com o papel do spool cobriu reentrega concorrente, divergência, falta do pai e exclusão concorrente. O coletor em serviço ainda precisa receber as janelas autorizadas para poder chamar o sink. [Contrato e evidências](docs/development/call-health-intelligence.md#persistência-das-observações-rtcp-atribuídas)
+
 ## Atribuição das observações RTCP à tentativa e à perna
 
 O replay Go atribuiu os seis Receiver Reports do failover a duas tentativas atendidas e às quatro pernas correspondentes. O resolvedor exige Capture ID, sessão NG, endpoints ordenados e instante dentro da janela verificada. Foram rejeitadas a sobreposição de vínculos distintos, a ordem invertida e as portas divergentes. A auditoria também detectou a troca de chamadas e pernas. O próximo ponto de integração é obter as janelas verificadas em serviço e atualizar o vínculo quando a mídia mudar de endereço. [Contrato e evidências](docs/development/call-health-intelligence.md#atribuição-rtcp-por-janela-de-mídia)

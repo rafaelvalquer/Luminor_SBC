@@ -28,14 +28,21 @@ type RTCPObservation struct {
 }
 
 type RTCPSender struct {
-	NTPSeconds, NTPFraction, RTPTimestamp, Packets, Octets uint32
+	NTPSeconds   uint32 `json:"ntp_seconds"`
+	NTPFraction  uint32 `json:"ntp_fraction"`
+	RTPTimestamp uint32 `json:"rtp_timestamp"`
+	Packets      uint32 `json:"packets"`
+	Octets       uint32 `json:"octets"`
 }
 
 type RTCPReport struct {
-	SourceSSRC, HighestSequence, JitterTicks uint32
-	LastSenderReport, DelaySinceSenderReport uint32
-	CumulativeLoss                           int32
-	FractionLost                             uint8
+	SourceSSRC             uint32 `json:"source_ssrc"`
+	HighestSequence        uint32 `json:"highest_sequence"`
+	JitterTicks            uint32 `json:"jitter_ticks"`
+	LastSenderReport       uint32 `json:"last_sender_report"`
+	DelaySinceSenderReport uint32 `json:"delay_since_sender_report"`
+	CumulativeLoss         int32  `json:"cumulative_loss"`
+	FractionLost           uint8  `json:"fraction_lost"`
 }
 
 // DecodeRTCPHEP accepts the pinned RTPengine HEP RTCP JSON dialect. A nil

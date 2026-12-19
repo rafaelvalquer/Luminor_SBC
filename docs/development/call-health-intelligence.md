@@ -1677,3 +1677,20 @@ A prova usa endpoints fixos, IP de relay observado, um único domínio de captur
 | attempts.json | 43291b888cd35250940eb1bda60f21990c29882e9f592a69a46172586f2c18b4 |
 | correlation.json | ac5352bf95d8e62646d0aa28d062432ca1d80518483d0ffc09141583347459e4 |
 | switch.hex | 35ad1b4503ec214f90f67c5a040ac2d8103e7c5d0f6534186e30d6382bfb0d2d |
+
+### Persistência das observações RTCP atribuídas
+
+A migração 00017 cria o histórico por tentativa e perna. A gravação usa o resolvedor de janelas e exige que o fato terminal da mídia tenha a mesma sessão NG e timestamp igual ou posterior ao evento. O writer tem SELECT e INSERT. A FK permite que o expurgo do fato pai remova suas observações; uma exclusão concorrente também é devolvida ao chamador como pai ainda não verificado. Nenhum endereço, endpoint em digest, Call-ID bruto, SDES ou payload HEP entra no JSON de métricas.
+
+Cada datagrama recebido resulta em uma linha atômica, inclusive um SR com mais de um bloco RR. A chave de reentrega combina identidade da chamada e tentativa, perna, Capture ID, instante em microssegundos, emissor e tipo RTCP. Uma reentrega idêntica retorna sucesso. Dois conteúdos divergentes sob a mesma chave geram conflito e preservam a primeira observação. O exportador HEP não traz sequência que permita separar com segurança uma colisão nessa chave. A origem autenticada e o tratamento operacional de conflitos continuam a cargo do futuro ingresso.
+
+Na prova PostgreSQL 17 offline, o sink usou o papel luminor_cdr_writer no cluster descartável. A migração foi aplicada e a reentrega concorrente de quatro observações idênticas conservou uma linha de dois blocos. Uma alteração de jitter na mesma chave foi recusada, com os dados originais preservados. Passaram o retry após falta do pai, a recusa de sessão divergente e a cascata concorrente. O replay repetido dos bytes HEP de duas chamadas gravou seis SRs e seis RRs. Os testes anteriores dos fatos m1 e m2 também passaram. A instalação fresca foi simulada com o papel criado após a migração. O trecho de grants do instalador concedeu somente SELECT e INSERT e também executou com a tabela nova ausente. Passaram go vet ./... e go test -race ./... com os replays de captura configurados.
+
+Para reproduzir, use um PostgreSQL descartável com cluster_name=luminor-cdr-proof, fsync ativo e somente socket Unix. Defina LUMINOR_LAB_CDR_PG_SOCKET para o socket, LUMINOR_RTCP_HEP_ATTEMPT_DIR para o manifesto e os datagramas da prova anterior, e execute go test -race ./internal/cdrspool -run 'TestPostgres(RTCPObservation|Media)'. A ativação do receptor, o fornecimento de janelas em serviço, a exposição do histórico via API e as medições de carga continuam pendentes.
+
+| Evidência em .worktrees/p7-rtcp-hep-20261219/pg-store/ | SHA-256 |
+| --- | --- |
+| replay.log | 97a5d4c6ff33512a46faaaec1920587b34daad424d5a553d2369b84c8f656dc1 |
+| pg-init.log | 9c893131928d76e7eb7a69847c618b348d8f690350f0063ab95c1c1903e75239 |
+| bootstrap.log | 4ed577d651ffcb42d4f7f6b0b254ef329a5a7996666984098bda4c2e8c70ea4e |
+| full-go.log | aae964aff1c7f4f42f7f713f83faba04e3da4d46ac841e53cba77a2cb27b3918 |
