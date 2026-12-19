@@ -1615,3 +1615,11 @@ Para repetir no runner lab/verify-p7-media-concurrent.sh, use formato Standard c
 | final/switch/media.mixed | 90735a40d46a75491fa6adaca50927d8b807adc1185a0f0f5dc02d545948b4f5 |
 | final/switch/correlation.json | 594ede4431a1d9d4addc03b95b89caf46bc0e9f7322e81502a7210e5cc33f1e2 |
 | projection/media.txt | 453b18592ceebce474a887c09d9b68e6315352d6933cbdff241eb2f9b4c52625 |
+
+## Origem das amostras RTCP por fonte
+
+O tarball fixado do RTPengine 12.5.1.31 conserva os dois identificadores quando ssrc_receiver_report recebe o bloco RTCP. Em daemon/ssrc.c, rr.from identifica o emissor e rr.ssrc identifica a fonte reportada. O cálculo usa rr.ssrc para consultar o Sender Report, mas ssrc_stats_block grava apenas RTT, jitter, perda, horário e MOS. O agrupamento posterior por emissor perde a fonte reportada. Em daemon/call_interfaces.c, ng_stats_ssrc também reduz a série MOS progression por tempo. Nem as entradas da série nem a média trazem o segundo SSRC. Os dois Receiver Reports da ponta estável no PCAP do ensaio anterior, associados a fontes diferentes, confirmaram essa limitação do snapshot.
+
+O exportador HEP existente em daemon/rtcp.c mantém o emissor e source_ssrc nos blocos RR. A mesma saída pode carregar dados SDES. Uma adoção para o Call Intelligence exige verificar a atribuição a pernas e tentativas, filtrar dados identificáveis antes da persistência e medir o custo do exportador. A outra opção é preservar o par ao admitir a amostra em ssrc_receiver_report e exportar somente agregados limitados. Comparar essas opções com a mesma carga é o próximo gate de arquitetura. A revisão deve avaliar a tradução de SSRC no transcoding e a diferença entre relatórios recebidos e gerados pelo relay.
+
+O histórico só pode atribuir qualidade quando o evento preserva tentativa, perna, emissor, fonte reportada e intervalo observado. As amostras sem atribuição continuam indisponíveis. No próximo ensaio, use as duas chamadas concorrentes já reproduzíveis para conferir que a fonte antiga e a nova geram intervalos distintos. Inclua troca de SSRC com transcoding, duas fontes na mesma perna, repetição do evento, fonte sem RTT e saturação da coleta. Mantenha os contadores finais m1/m2 e verifique que a coleta continua limitada e sem dependências síncronas no caminho de mídia. O ensaio atual ainda não mede esses pontos.
