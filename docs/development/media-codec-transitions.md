@@ -1033,7 +1033,7 @@ A série do OpenSIPS 3.6.10, revisão 777caadd07, falhava com recovery habilitad
 
 A compilação então revelou a última chamada com três argumentos para rtp_relay_delete_ctx. No fallback do recuperador, o prazo se esgota após falha de terminação condicional do B2BUA. O timer verifica a geração e o estado sob o lock do contexto, então remove a sessão estabelecida e descarta o checkpoint. Um patch específico de recovery passa final=1 nessa chamada para considerar a resposta do delete já executado como observação terminal. A revisão independente verificou o tempo de vida do contexto, a captura opcional e o consumo da identidade da tentativa após a decodificação, que impede repetição por encerramento posterior.
 
-Em Debian 13 offline, ambas as variantes recovery compilaram com o tarball fixado. Cada variante passou quatro chamadas de recuperação com aceitação e 488 parcial nos dois sentidos, 11 controles de CANCEL, seis de BYE e três re-INVITEs comuns. As capturas tiveram zero descartes e as suítes confirmaram a limpeza de mídia. O par ordenado também passou o failover com dois m1 nas recusas e dois m2 nas alternativas atendidas. Passaram 105 regressões Python e bash -n. Os testes de recuperação verificam as sequências SIP que chegam à terminação normal. A execução específica do fallback após o prazo de falha da terminação condicional continua pendente.
+Em Debian 13 offline, ambas as variantes recovery compilaram com o tarball fixado. Cada variante passou quatro chamadas de recuperação com aceitação e 488 parcial nos dois sentidos, 11 controles de CANCEL, seis de BYE e três re-INVITEs comuns. As capturas tiveram zero descartes e as suítes confirmaram a limpeza de mídia. O par ordenado também passou o failover com dois m1 nas recusas e dois m2 nas alternativas atendidas. Passaram 105 regressões Python e bash -n. Os testes de recuperação verificam as sequências SIP que chegam à terminação normal. A execução específica está em [fallback temporizado com falha de terminação](#fallback-temporizado-com-falha-de-terminação).
 
 Na Lightsail, a variante ordenada executou quatro chamadas de recuperação, 11 controles de CANCEL, seis de BYE e dois failovers com qualidade m2. Os módulos e o core pré-compilados foram verificados pelos hashes. Os snapshots preservaram interfaces, rotas, listeners e firewall. Os quatro namespaces foram removidos, a fila exclusiva ficou livre e o Alpha respondeu HTTP 200. O servidor manteve o perfil ativo durante toda a prova.
 
@@ -1052,3 +1052,24 @@ Na Lightsail, a variante ordenada executou quatro chamadas de recuperação, 11 
 | bye/call.pcap | 2af9773fa43cf5be0ff6e090a609b8b0b387bd0de29d206ce118686e6c60421b |
 | m2/call.pcap | d22df4aacc5895aa6c67155d680d1075325e85f4e3b68575c4e9922f18005d17 |
 | m2/media.mixed | 69faea343984c0d3784c5f389cdc09acaf6b58f6cb1a1a46bede611d0e025a9c |
+
+## Fallback temporizado com falha de terminação
+
+A build de laboratório injeta a falha somente no retorno de b2bl_terminate_recovery_v1. O timer, o controle de geração, a remoção da mídia e a publicação no journal são os mesmos do candidato recovery. O modo exige o marcador INSTRUMENTED e a flag LUMINOR_LAB_RECOVERY_TERMINATION_FAILURE=1. O empacotador Debian recusou a flag de build correspondente. A revisão independente conferiu o isolamento, os controles e a ordem de remoção, observação e BYE.
+
+Em Debian 13 offline e na Lightsail, a segunda perna rejeitou o re-INVITE de recuperação com 488. A mídia continuou durante as tentativas de terminação condicional. Quatro recusas cobriram os ticks 3–6 e 9–12. Ao expirar o prazo de três ticks, a resposta do delete NG confirmou a remoção e o journal publicou um m1 ligado à chamada lógica. O endpoint aguardou o registro e a lista NG vazia antes de enviar o BYE. O auditor conferiu que o delete precedeu o BYE e que permaneceu um único m1 por chamada. O ensaio passou nos dois sentidos, com zero descartes do capturador. Quatro controles offline preservaram a recuperação e a terminação normal.
+
+A primeira execução na Lightsail concluiu as chamadas, mas o auditor reprovou dois pings emitidos antes de o relay começar a escutar. A repetição iniciou a captura depois do ping de prontidão, preservando a verificação estrita dos pares NG. Os snapshots da execução aprovada conferiram para interfaces, rotas padrão, firewall e listeners. O namespace foi removido e o Alpha retornou HTTP 200.
+
+| Evidência offline em .worktrees/p2-recovery-fallback-20261215/fallback-final/ | SHA-256 |
+| --- | --- |
+| call.pcap | 322b33b87cde0d36840a68f1dda41706060cbb1ee0cd1e8a6a0bf6d89469438d |
+| journal | abc14f9ca423c6f5c4cdb9483970cdb06c1b9ea6805156ca1019e5e9dded9b93 |
+| routing | af24ae9edda002fb8d91b8af3e1e489f4e525557489626f6aa7695d8ca330b2e |
+
+| Evidência na Lightsail em ~/luminor-lab/p2-recovery-fallback.bfl1JxeG/fallback/ | SHA-256 |
+| --- | --- |
+| call.pcap | bf7aa79bb1e88bfce3db48650814389e7acb8c1956556e5e3488976c15190bfc |
+| journal | 503b76d47886e3e6d81c4541fc469829f34f14961329370f8c8a7c6c30a8a488 |
+| routing | 5c3a421a745441180acd50c9faf4a1b61d0739ff4da06b7b0ef73d7f00c7c337 |
+| reliable-media-wire.json | 2431ed978cdb29f1224982fc85bee15e902421ff5bae782977816588224d8764 |

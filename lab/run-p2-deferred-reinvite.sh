@@ -22,8 +22,30 @@ for suffix in 10 20 30; do ip addr add "192.168.56.$suffix/32" dev lo; done
 export PYTHONPATH="$repo/lab" PYTHONDONTWRITEBYTECODE=1
 export UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1
 
-python3 -B "$repo/engines/opensips/compile-trunks.py" \
-    "$repo/engines/opensips/templates/p1-trunks.example.json" --out opensips.cfg
+profile="$repo/engines/opensips/templates/p1-trunks.example.json"
+binding=()
+termination_failure=${LUMINOR_LAB_RECOVERY_TERMINATION_FAILURE:-0}
+[[ $termination_failure == 0 || $termination_failure == 1 ]]
+if [[ $termination_failure == 1 ]]; then
+    grep -Fxq 'recovery-termination-failure' "$modules/../INSTRUMENTED"
+    python3 -B - "$profile" <<'PYTHON'
+import json
+from pathlib import Path
+import sys
+
+profile = json.loads(Path(sys.argv[1]).read_text())
+profile["observability"] = {"level": "standard", "sip_ladder_trunks": []}
+Path("fallback-profile.json").write_text(json.dumps(profile))
+PYTHON
+    profile=fallback-profile.json
+    binding=(--media-observations)
+    export LUMINOR_OBSERVABILITY_NODE=fixture-node
+    export LUMINOR_OBSERVABILITY_GENERATION="$(openssl rand -hex 16)"
+    export LUMINOR_OBSERVABILITY_CDR_SOCKET="$out/evi.sock"
+    export LUMINOR_OBSERVABILITY_CDR_JOURNAL="$out/journal"
+    export LUMINOR_OBSERVABILITY_ROUTING_JOURNAL="$out/routing"
+fi
+python3 -B "$repo/engines/opensips/compile-trunks.py" "$profile" --out opensips.cfg "${binding[@]}"
 sed -i "1i mpath=\"$modules/\"" opensips.cfg
 media_options=()
 endpoint_driver="$here/check-p2-deferred-reinvite-sip.py"
@@ -46,7 +68,10 @@ send_failure=${LUMINOR_LAB_LOCAL_SEND_FAILURE:-}
 [[ $recovery == 0 || $recovery == 1 ]]
 [[ $recovery_bye == 0 || ( $recovery_bye == 1 && $recovery == 1 ) ]]
 [[ $recovery_cancel == 0 || ( $recovery_cancel == 1 && $recovery == 1 && $recovery_bye == 0 ) ]]
-if [[ -n $allocation_fault ]]; then
+if [[ $termination_failure == 1 ]]; then
+    [[ $mode == deferred && $recovery == 1 && $recovery_cancel == 0 && $recovery_bye == 0 ]]
+    [[ -z $allocation_fault && -z $send_failure ]]
+elif [[ -n $allocation_fault ]]; then
     [[ $recovery_cancel == 1 && -z $send_failure ]]
     grep -Fxq 'Somente laboratório. OpenSIPS com falhas de alocação instrumentadas.' "$modules/../INSTRUMENTED"
     case $allocation_fault in
@@ -180,8 +205,11 @@ cleanup() {
     done
 }
 trap cleanup EXIT
-tcpdump --immediate-mode -B 4096 -i lo -U -w call.pcap 'udp' >tcpdump.log 2>&1 &
-capture_pid=$!
+start_capture() {
+    tcpdump --immediate-mode -B 4096 -i lo -U -w call.pcap 'udp' >tcpdump.log 2>&1 &
+    capture_pid=$!
+}
+if [[ $termination_failure == 0 ]]; then start_capture; fi
 media_timeout=15
 if [[ $codec_bye == 1 ]]; then media_timeout=120; fi
 "${engine_command[@]}" --config-file=none --foreground --log-stderr --table=-1 \
@@ -190,6 +218,16 @@ if [[ $codec_bye == 1 ]]; then media_timeout=120; fi
     "${media_options[@]}" >rtpengine.log 2>&1 &
 engine_pid=$!
 python3 "$repo/lab/rtpengine_ng.py" --wait 5 ping >/dev/null
+if [[ $termination_failure == 1 ]]; then
+    # Exclude startup pings sent before the relay can receive datagrams.
+    start_capture
+    for _ in {1..50}; do
+        if grep -qs 'listening on' tcpdump.log; then break; fi
+        kill -0 "$capture_pid"
+        sleep .02
+    done
+    grep -qs 'listening on' tcpdump.log
+fi
 opensips -F -f opensips.cfg >opensips.log 2>&1 &
 sip_pid=$!
 for _ in {1..50}; do
@@ -213,6 +251,10 @@ elif [[ $reliable_media == 1 ]]; then
     python3 "$endpoint_driver" --check-wire . > reliable-media-wire.json
 fi
 if (( result != 0 )); then exit "$result"; fi
+if [[ $termination_failure == 1 ]]; then
+    sha256sum call.pcap journal routing > fallback-sha256.txt
+    grep -Fxq '0 packets dropped by kernel' tcpdump.log
+fi
 if [[ $codec_policy == 1 ]]; then
     if [[ $ng_readmission != blackout ]]; then
         python3 "$endpoint_driver" --check-wire . > codec-policy-wire.json

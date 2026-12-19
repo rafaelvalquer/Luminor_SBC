@@ -6,12 +6,15 @@ out=$(realpath -m -- "${1:?use a new output directory}")
 recovery=${LUMINOR_OPENSIPS_RECOVERY_CANDIDATE:-0}
 allocation_faults=${LUMINOR_OPENSIPS_TEST_ALLOCATION_FAULTS:-0}
 send_failure=${LUMINOR_OPENSIPS_TEST_LOCAL_SEND_FAILURE:-0}
+termination_failure=${LUMINOR_OPENSIPS_TEST_RECOVERY_TERMINATION_FAILURE:-0}
 ordered_shutdown=${LUMINOR_OPENSIPS_ORDERED_MEDIA_SHUTDOWN_CANDIDATE:-0}
 abandoned_ticket=${LUMINOR_OPENSIPS_TEST_ABANDONED_MEDIA_TICKET:-0}
 [[ $ordered_shutdown == 0 || $ordered_shutdown == 1 ]]
 [[ $abandoned_ticket == 0 || ( $abandoned_ticket == 1 && $allocation_faults == 0 && $send_failure == 0 ) ]]
 [[ $allocation_faults == 0 || ( $allocation_faults == 1 && $recovery == 1 ) ]]
 [[ $send_failure == 0 || ( $send_failure == 1 && $recovery == 1 && $allocation_faults == 0 ) ]]
+[[ $termination_failure == 0 || ( $termination_failure == 1 && $recovery == 1 &&
+    $allocation_faults == 0 && $send_failure == 0 && $abandoned_ticket == 0 ) ]]
 version=$(dpkg-query -W -f='${Version}' opensips)
 [[ $version == 3.6.10-1 ]] || { echo "Expected OpenSIPS 3.6.10-1, got $version" >&2; exit 1; }
 revision=$(/usr/sbin/opensips -V | sed -n 's/^git revision: //p')
@@ -82,6 +85,10 @@ fi
 if [[ $send_failure == 1 ]]; then
     python3 "$repo/lab/inject-p2-recovery-send-failure.py" "$PWD"
     printf '%s\n' 'local-send-failure' > "$out/INSTRUMENTED"
+fi
+if [[ $termination_failure == 1 ]]; then
+    python3 "$repo/lab/inject-p2-recovery-termination-failure.py" "$PWD"
+    printf '%s\n' 'recovery-termination-failure' > "$out/INSTRUMENTED"
 fi
 patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-bind-media-attempt.patch"
 patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-publish-media-observation.patch"

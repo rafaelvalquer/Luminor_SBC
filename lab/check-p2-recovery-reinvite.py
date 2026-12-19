@@ -1,4 +1,5 @@
 from contextlib import ExitStack
+from hashlib import sha256
 import json
 import os
 import re
@@ -107,7 +108,51 @@ def expect_termination(call, timeout):
     wait_deletion()
 
 
-def probe(side, partial_failure, mode):
+def rejection_ticks():
+    return [int(tick) for tick in re.findall(
+        r"luminor lab conditional recovery termination unavailable tick=(\d+)",
+        Path("opensips.log").read_text())]
+
+
+def timed_fallback(call, origin, peer, previous_ticks):
+    deadline = time.monotonic() + 8
+    observed_pending = False
+    while time.monotonic() < deadline:
+        sessions = sip.request("list")["calls"]
+        if not sessions:
+            break
+        assert sessions == call.session_ids
+        observed_pending |= len(rejection_ticks()) > previous_ticks
+        assert not select.select([origin.sip, peer.sip], [], [], .04)[0]
+    else:
+        raise AssertionError("RTPengine kept the session after the recovery deadline")
+    ticks = rejection_ticks()[previous_ticks:]
+    assert observed_pending and len(ticks) >= 2 and ticks[-1] - ticks[0] >= 3, ticks
+
+    digest = sha256(call.session_ids[0].encode()).hexdigest()
+    ingress_hash = sha256(call.legs[0].call_id.encode()).hexdigest()
+    identity, = {tuple(fields[:3]) for fields in read_journal(Path("journal")) if fields[3] == ingress_hash}
+    while time.monotonic() < deadline:
+        media = [fields for fields in read_journal(Path("routing"))
+                 if fields[0] == "m1" and tuple(fields[1:4]) == identity]
+        if media:
+            observation, = media
+            assert observation[7] == digest
+            break
+        assert not select.select([origin.sip, peer.sip], [], [], .04)[0]
+    else:
+        raise AssertionError("No terminal media observation before the endpoint BYE")
+
+    cseq, _ = origin.send_request("BYE")
+    bye = sip.expect(peer.sip, "BYE", call_id=peer.call_id)
+    peer.send_reply(bye, "200 OK")
+    sip.expect(origin.sip, "SIP/2.0", cseq=f"{cseq} BYE", status=200, call_id=origin.call_id)
+    wait_deletion()
+    return {"fallback_ticks": ticks, "bye_cseq": cseq,
+            "ng_id_sha256": digest}
+
+
+def probe(side, partial_failure, mode, fallback):
     with ExitStack() as stack:
         call = sip.Call(stack)
         call.setup()
@@ -148,8 +193,12 @@ def probe(side, partial_failure, mode):
         call.sample("one-answer")
         assert call.received["one-answer"] == call.received["before-488"]
         confirmed_before = confirmations()
+        previous_ticks = len(rejection_ticks()) if fallback else 0
         reply_and_ack(peer, offers[1 - side], not partial_failure)
-        if partial_failure:
+        evidence = {}
+        if fallback:
+            evidence = timed_fallback(call, origin, peer, previous_ticks)
+        elif partial_failure:
             expect_termination(call, 5)
         else:
             wait_for_confirmation(confirmed_before)
@@ -164,18 +213,53 @@ def probe(side, partial_failure, mode):
                           "calls": [leg.call_id for leg in call.legs],
                           "addresses": [leg.address for leg in call.legs],
                           "out_cseqs": [int(offers[i].fields["cseq"].split()[0]) for i in range(2)],
-                          "rtp": call.received, "sessions_remaining": 0}), flush=True)
+                          "rtp": call.received, "sessions_remaining": 0, **evidence}), flush=True)
+
+
+def read_journal(path):
+    if not path.exists():
+        return []
+    data = path.read_text()
+    return [line.split("|") for line in data[:data.rfind("\n") + 1].splitlines()]
+
+
+def audit_fallback(row, frames, rejected, exchanges, journal, routing):
+    side = row["side"]
+    ingress_bye, forwarded_bye = [
+        f for f in frames if f["method"] == "BYE" and f["status"] is None and f["call_id"] in row["calls"]
+    ]
+    assert ingress_bye["call_id"] == row["calls"][side]
+    assert ingress_bye["source"] == row["addresses"][side] and ingress_bye["cseq"] == row["bye_cseq"]
+    assert forwarded_bye["call_id"] == row["calls"][1 - side]
+    deletion, = [(request, response) for request, command, response, reply in exchanges
+                 if command["command"] == "delete" and rejected < request < response < ingress_bye["frame"]
+                 and sha256(command["call-id"].encode()).hexdigest() == row["ng_id_sha256"]
+                 and reply["result"] == "ok" and "warning" not in reply]
+    ingress_hash = sha256(row["calls"][0].encode()).hexdigest()
+    call, = {tuple(fields[:3]) for fields in journal if fields[3] == ingress_hash}
+    observation, = [fields for fields in routing if fields[0] == "m1" and tuple(fields[1:4]) == call]
+    assert observation[7] == row["ng_id_sha256"]
+    return {"delete": deletion[0], "delete_reply": deletion[1], "ingress_bye": ingress_bye["frame"],
+            "fallback_ticks": row["fallback_ticks"], "ng_id_sha256": row["ng_id_sha256"]}
 
 
 def audit(directory):
     rows = [json.loads(line) for line in (directory / "endpoints.jsonl").read_text().splitlines()]
-    expected = 2 if os.environ.get("LUMINOR_TEST_RECOVERY_MODE") == "asymmetric" else 4
+    fallback = os.environ.get("LUMINOR_LAB_RECOVERY_TERMINATION_FAILURE") == "1"
+    expected = 2 if fallback or os.environ.get("LUMINOR_TEST_RECOVERY_MODE") == "asymmetric" else 4
     if "LUMINOR_TEST_RECOVERY_SIDE" in os.environ:
         expected //= 2
     assert len(rows) == expected
     frames = list(rack.read_sip_frames(directory / "signaling-wire.tsv"))
     wire = {int(fields[0]): bytes.fromhex(fields[-1]) for line in
             (directory / "signaling-wire.tsv").read_text().splitlines() if (fields := line.split("\t"))}
+    if fallback:
+        correlate = run_path(str(Path(__file__).with_name("check-p7-media-call-correlation.py")))
+        exchanges = correlate["ng_exchanges"](directory / "call.pcap")
+        journal = read_journal(directory / "journal")
+        routing = read_journal(directory / "routing")
+        assert sum(fields[0] == "m1" for fields in routing) == len(rows)
+        assert exchanges[-1][1]["command"] == "list" and exchanges[-1][3]["calls"] == []
     report = []
     for row in rows:
         origin_index = row["side"]
@@ -215,7 +299,10 @@ def audit(directory):
                 assert len({item[0] for item in versions}) == 1 and all(
                     left[1] < right[1] for left, right in zip(versions, versions[1:])), versions
             legs.append({"recovery_invite": request["frame"], "answer": answer["frame"], "cseq": cseq})
-        report.append({"mode": row["mode"], "origin_ack": acknowledgements[0]["frame"], "legs": legs})
+        evidence = {}
+        if fallback:
+            evidence = audit_fallback(row, frames, legs[1 - origin_index]["answer"], exchanges, journal, routing)
+        report.append({"mode": row["mode"], "origin_ack": acknowledgements[0]["frame"], "legs": legs, **evidence})
     print(json.dumps(report))
 
 
@@ -226,9 +313,13 @@ def main():
     mode = os.environ.get("LUMINOR_TEST_RECOVERY_MODE", "normal")
     sides = (int(os.environ["LUMINOR_TEST_RECOVERY_SIDE"]),) if "LUMINOR_TEST_RECOVERY_SIDE" in os.environ else (0, 1)
     assert mode in ("normal", "early", "asymmetric"), mode
-    for partial_failure in (False,) if mode == "asymmetric" else (False, True):
+    fallback = os.environ.get("LUMINOR_LAB_RECOVERY_TERMINATION_FAILURE") == "1"
+    if fallback:
+        assert mode == "normal" and sides == (0, 1)
+    cases = (True,) if fallback else (False,) if mode == "asymmetric" else (False, True)
+    for partial_failure in cases:
         for side in sides:
-            probe(side, partial_failure, mode)
+            probe(side, partial_failure, mode, fallback)
 
 
 if __name__ == "__main__":

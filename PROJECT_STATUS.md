@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Fallback temporizado de mídia após falha de terminação
+
+O OpenSIPS manteve a sessão RTP nas tentativas de terminação condicional. Após três ticks, removeu a sessão e publicou exatamente um m1 por chamada lógica antes de o endpoint enviar BYE. O teste passou nos dois sentidos em Debian offline e na Lightsail. Quatro chamadas de controle offline preservaram a recuperação normal. A Lightsail conservou interfaces, rotas, firewall e listeners, removeu o namespace de teste e respondeu HTTP 200 no Alpha. A instrumentação é restrita à build de laboratório. [Manifestos e ordem dos eventos](docs/development/media-codec-transitions.md#fallback-temporizado-com-falha-de-terminação)
+
 ## Troca de SSRC durante failover SIP
 
 Duas chamadas PCMA com failover 503 → 200 compartilharam o mesmo OpenSIPS e RTPengine. A segunda trocou o SSRC de ingresso depois do BYE da primeira e continuou com mídia bidirecional. A chamada estável produziu m2. A chamada com troca preservou a tentativa atendida e os contadores em m1. O spool reconciliou 14 marcos CDR, quatro rotas e quatro fatos em PostgreSQL. A qualidade apareceu apenas no atendimento estável. A prova funcional é offline. O histórico por intervalo e a ativação persistente continuam pendentes. [Reprodução e evidências](docs/development/call-health-intelligence.md#troca-de-ssrc-em-failover-sip-concorrente)
@@ -10,7 +14,7 @@ O RTPengine 12.5.1.31 conservou a fonte anterior e a atual no snapshot final de 
 
 ## Série OpenSIPS da variante recovery restaurada
 
-O candidato OpenSIPS 3.6.10 voltou a compilar com recovery habilitado, com e sem desligamento ordenado. Duas correções de contexto preservaram as alterações do recuperador. A remoção definitiva da mídia no fallback passou a usar a assinatura de observação terminal. Em Debian offline, as duas variantes passaram 48 chamadas no total, com recuperação nos dois sentidos, CANCEL concorrente, BYE e re-INVITE comum. O candidato ordenado também passou o failover com dois m1 e dois m2. Nenhuma chamada deixou sessão residual no RTPengine. Na Lightsail, a variante ordenada passou 21 chamadas de recuperação e concorrência e dois failovers com m2. Os snapshots do host conferiram, o Alpha respondeu HTTP 200 e a fila foi liberada. O fallback temporizado após falha de terminação condicional continua sem prova direta. [Build, regressões e hashes](docs/development/media-codec-transitions.md#série-de-patches-da-variante-recovery)
+O candidato OpenSIPS 3.6.10 voltou a compilar com recovery habilitado, com e sem desligamento ordenado. Duas correções de contexto preservaram as alterações do recuperador. A remoção definitiva da mídia no fallback passou a usar a assinatura de observação terminal. Em Debian offline, as duas variantes passaram 48 chamadas no total, com recuperação nos dois sentidos, CANCEL concorrente, BYE e re-INVITE comum. O candidato ordenado também passou o failover com dois m1 e dois m2. Nenhuma chamada deixou sessão residual no RTPengine. Na Lightsail, a variante ordenada passou 21 chamadas de recuperação e concorrência e dois failovers com m2. Os snapshots do host conferiram, o Alpha respondeu HTTP 200 e a fila foi liberada. A prova direta do fallback está no checkpoint acima. [Build, regressões e hashes](docs/development/media-codec-transitions.md#série-de-patches-da-variante-recovery)
 
 ## Encerramento antecipado do ensaio de estabilidade
 
