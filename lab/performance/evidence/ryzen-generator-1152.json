@@ -1,0 +1,123 @@
+{
+  "status": "PASS_CONTROLE_GERADOR",
+  "container": "luminor-perf-ryzen-pcma-pairs-generator-1152",
+  "ambiente": "Ryzen 9 5950X, Docker Desktop/WSL2, rede isolada",
+  "kernel": "6.6.87.2-microsoft-standard-WSL2",
+  "cpus_gerador_captura": [
+    20,
+    22,
+    24,
+    26
+  ],
+  "chamadas": 1152,
+  "caps_configurados": 232,
+  "caps_entre_pares_observados": 232.036351016521,
+  "caps_observados": 232.23812175653535,
+  "cps_estabelecidos_observados": 232.24379181674573,
+  "janela_s": 60,
+  "sipp_fd_max_amostrado": [
+    583,
+    583,
+    583,
+    583
+  ],
+  "udp_delta": {
+    "InDatagrams": 6832124,
+    "NoPorts": 0,
+    "InErrors": 0,
+    "OutDatagrams": 6832275,
+    "RcvbufErrors": 0,
+    "SndbufErrors": 0,
+    "InCsumErrors": 0,
+    "IgnoredMulti": 0,
+    "MemErrors": 0
+  },
+  "cgroup_eventos_memoria": {
+    "low": 0,
+    "high": 0,
+    "max": 0,
+    "oom": 0,
+    "oom_kill": 0,
+    "oom_group_kill": 0
+  },
+  "captura_descartes_kernel": 0,
+  "pcap_bytes": 1989552912,
+  "pcap_sha256": "96e7c89f0237c86a03db2b38b455a400dd885dcda6ce95e762f5cc8dd1ab6470",
+  "gravador": {
+    "bytes": 1989552912,
+    "sincronizacoes": 30,
+    "maior_sincronizacao_ms": 97.346908
+  },
+  "sockets_residuais": 0,
+  "pares": [
+    {
+      "sip_port": 5060,
+      "caps_configured": 116,
+      "chamadas": 576,
+      "caps_observados": 116.0181755082605,
+      "p99_sip_ms": 34.766
+    },
+    {
+      "sip_port": 5061,
+      "caps_configured": 116,
+      "chamadas": 576,
+      "caps_observados": 116.03648429229247,
+      "p99_sip_ms": 47.828
+    }
+  ],
+  "rtp": {
+    "uac_uas": {
+      "flows": 1152,
+      "frames": 4320000,
+      "min_frames_per_flow": 3750,
+      "max_frames_per_flow": 3750,
+      "reordered": 0,
+      "duplicates": 0,
+      "payload_errors": 0,
+      "cadence_errors": 0,
+      "offset_errors": 0,
+      "max_arrival_gap_ms": 66.303,
+      "max_jitter_ms": 12.663877998103898,
+      "sequence_gaps": 0,
+      "sequence_sha256": "aa98079087ae6e97555c4dd070c960d9672b7881b125d7f070dfcad6cbb6c00d",
+      "window_frames": 3456504,
+      "window_min_frames_per_flow": 3000,
+      "window_boundary_gap_ms": 28.288,
+      "window_continuous": true,
+      "sdp_ports_match": true
+    },
+    "uas_uac": {
+      "flows": 1152,
+      "frames": 4320000,
+      "min_frames_per_flow": 3750,
+      "max_frames_per_flow": 3750,
+      "reordered": 0,
+      "duplicates": 0,
+      "payload_errors": 0,
+      "cadence_errors": 0,
+      "offset_errors": 0,
+      "max_arrival_gap_ms": 86.59,
+      "max_jitter_ms": 14.552561218807575,
+      "sequence_gaps": 0,
+      "sequence_sha256": "1b90a353d06e181f40d8726247025b599fc8d3e9f9a16491efa63e8a96f72dad",
+      "window_frames": 3456303,
+      "window_min_frames_per_flow": 2999,
+      "window_boundary_gap_ms": 29.824,
+      "window_continuous": true,
+      "sdp_ports_match": true
+    }
+  },
+  "sha256_arquivos": {
+    "bridge.json": "03fb523a974a6e7acda37e08d6638b2b97b57b4ce70f88880ba4ba3044b090ba",
+    "sip.json": "72bb7d06b03b3782933a45c17e83d01d9b63e94782330dcb7a090967c3d4e93b",
+    "rtp.json": "55cf0454f994fc796ed5aacfab76a720b40abf4b8890e1569226c7ece65b0168",
+    "sdp-ports.json": "24854818c802cc7b9b2d95c24ce8dc13bcaf4213449ac933c08528a92c729258",
+    "samples.jsonl": "a1493609a1106321a091afe06db7b19e6083b75737a117d81f83c2185d4887c2",
+    "capture.log": "3c043ae053308a8401b08322d24ddf3e4160898a20c0dca0eaad714ca9d48918",
+    "inputs.sha256": "1da06592b93089944ae25b901ce297482bf94c3ce49520422e89637820737599",
+    "sockets.after": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "partitions.json": "d61af7e7c29bca282c8cc20ef6a942976ac209699775e79cfdac5631a981effe",
+    "affinity.txt": "23d1a72a902eaf453b775664c85db4bad22fbc71e5a18e9794de7d9b9b7fcc12",
+    "siblings.txt": "93d59214b29c1053a8bf2975681f3b8da10143aee0fec52148e3d044bbe429d7"
+  }
+}

@@ -6,6 +6,10 @@ ulimit -c 0
 calls=$1 caps=$2
 shm_mib=${3:-32} window=${4:-60} topology=${5:-bridge}
 [[ $topology == bridge || $topology == generator ]]
+partitions=${LUMINOR_PERF_RYZEN_PARTITIONS:-}
+if [[ $partitions ]]; then
+    [[ $partitions =~ ^[2-8]$ && $shm_mib == 64 ]]
+fi
 [[ $shm_mib == 32 || $shm_mib == 64 ]]
 [[ $window == 60 || $window == 300 ]]
 export LUMINOR_PERF_SBC_SHM_MIB=$shm_mib
@@ -13,6 +17,12 @@ sbc_cpus=${LUMINOR_PERF_RYZEN_SBC_CPUS:-16,18}
 case "$sbc_cpus" in
     16|16,18|16,18,24,26) ;;
     *) echo "Afinidade do SBC fora da matriz Ryzen" >&2; exit 2 ;;
+esac
+generator_cpus=${LUMINOR_PERF_RYZEN_GENERATOR_CPUS:-20,22}
+case "$generator_cpus" in
+    20,22) ;;
+    20,22,24,26) [[ $partitions && $sbc_cpus != 16,18,24,26 ]] ;;
+    *) echo "Afinidade do gerador fora da matriz Ryzen" >&2; exit 2 ;;
 esac
 [[ ${LUMINOR_PERF_CONTAINER:-} == 1 && -f /.dockerenv && $(ip -o link show | wc -l) -eq 1 ]]
 [[ -z $(ip route show default) && -z $(ip -6 route show default) ]]
@@ -28,7 +38,7 @@ cp -a /runtime/bin /runtime/modules /runtime/lib /tmp/luminor-25375d0-runtime/
 for script in routed_sbc.sh routed_hold.sh; do tr -d '\015' < /bundle/"$script" > "$script"; done
 cp lab/sipp/p0-uac.xml lab/sipp/p0-uas.xml .
 budget=(2048 256 256 1024)
-if ((calls > 496)); then
+if [[ $partitions ]] || ((calls > 496)); then
     budget=(4096 1024 512 1024 ryzen-pcma-sipp373)
     if [[ $topology == bridge ]]; then (( $(ulimit -Sn) >= 4*calls+256 )); fi
     python3 -B lab/performance/hold_plan.py verify-ryzen-sipp /usr/bin/sipp
@@ -37,7 +47,17 @@ if ((window == 300)); then
     budget[0]=12288
     budget[1]=2048
 fi
-python3 -B lab/performance/hold_plan.py node "$calls" "$caps" "$window" "${budget[@]}" > hold-plan.txt
+node_plan=(node)
+if [[ $partitions ]]; then
+    node_plan=(node-partitioned "$partitions")
+    budget[1]=2048
+    budget[0]=${LUMINOR_PERF_RYZEN_CAPTURE_MAX_MIB:-${budget[0]}}
+    [[ ${budget[0]} == 4096 || ${budget[0]} == 6144 || ${budget[0]} == 12288 ]]
+    python3 -B lab/performance/pcma_shard_plan.py --source /tmp/luminor-25375d0-runtime/opensips-example.cfg \
+        --output pcma-shard --calls "$calls" --caps "$caps" --window "$window" \
+        --partitions "$partitions" --capture-mib "${budget[0]}"
+fi
+python3 -B lab/performance/hold_plan.py "${node_plan[@]}" "$calls" "$caps" "$window" "${budget[@]}" > hold-plan.txt
 read -r lifetime _ disk_min _ ram_min sbc_port_max _ < hold-plan.txt
 disk=$(df -Pk . | awk 'NR==2 {print $4}')
 available_ram=$(awk '/^MemAvailable:/ {print $2}' /proc/meminfo)
@@ -46,9 +66,10 @@ ulimit -f "$((disk_min - budget[1]*1024))"
 sha256sum /usr/bin/sipp /tmp/luminor-25375d0-runtime/bin/{opensips,rtpengine} /tmp/luminor-25375d0-runtime/opensips-example.cfg > inputs.sha256
 uname -r > kernel.txt
 cat /sys/fs/cgroup/cpuset.cpus.effective > cpuset.txt
-printf "SBC=%s\\nSIPp_e_captura=20,22\\n" "$sbc_cpus" > affinity.txt
+printf 'SBC=%s\nSIPp_e_captura=%s\n' "$sbc_cpus" "$generator_cpus" > affinity.txt
 IFS=, read -r -a sbc_cpu_list <<< "$sbc_cpus"
-for n in "${sbc_cpu_list[@]}" 20 22; do cat "/sys/devices/system/cpu/cpu$n/topology/thread_siblings_list"; done > siblings.txt
+IFS=, read -r -a generator_cpu_list <<< "$generator_cpus"
+for n in "${sbc_cpu_list[@]}" "${generator_cpu_list[@]}"; do cat "/sys/devices/system/cpu/cpu$n/topology/thread_siblings_list"; done > siblings.txt
 printf "%s\n" "$shm_mib" > opensips-shm-mib.txt
 ip -br addr > network.before
 ip addr add 192.168.56.10/32 dev lo
@@ -68,7 +89,7 @@ if [[ $topology == bridge ]]; then
 else
     device=lo
 fi
-taskset -c 20,22 prlimit --nofile=1024:1024 -- bash routed_hold.sh "$calls" "$caps" "$window" "$device" "${budget[@]}" > bridge.json
+taskset -c "$generator_cpus" prlimit --nofile=1024:1024 -- bash routed_hold.sh "$calls" "$caps" "$window" "$device" "${budget[@]}" > bridge.json
 if [[ $topology == bridge ]]; then
     python3 -B lab/rtpengine_ng.py list > ng-after.json
 fi
@@ -85,7 +106,13 @@ if not proof["capture_complete"] or not proof["rtp"] or not proof["rtp"]["valid"
 if (not proof["sip"] or proof["sip"]["min_established"] != calls or proof["sip"]["completed"] != calls
         or proof["window_s"] != window):
     raise SystemExit("Patamar SIP incompleto")
-if abs((proof["sip"]["caps_observed"] or 0)/caps - 1) > .01 or proof["uac_status"] or proof["uas_status"]:
+pairs = proof["sip"].get("partitions")
+partition_count = int(os.environ.get("LUMINOR_PERF_RYZEN_PARTITIONS", "1"))
+rates = [(pair["uac"]["caps_observed"], pair["caps_configured"]) for pair in pairs] if pairs else [
+    (proof["sip"]["caps_observed"], caps)]
+if (len(rates) != partition_count or sum(planned for _, planned in rates) != caps or
+        any(abs((observed or 0) / planned - 1) > .01 for observed, planned in rates) or
+        proof["uac_status"] or proof["uas_status"]):
     raise SystemExit("Carga ofertada ou SIPp divergiu")
 metrics = proof["metrics"]
 if not metrics or not metrics["rede"]["udp_delta"] or not metrics["processos"]["processos"]:
@@ -93,14 +120,15 @@ if not metrics or not metrics["rede"]["udp_delta"] or not metrics["processos"]["
 events = metrics["cgroup"]["memoria"]["delta_eventos"]
 if events is None or any(events.get(name, 0) for name in ("oom", "oom_kill", "oom_group_kill")):
     raise SystemExit("Contadores OOM indisponíveis ou acima de zero")
-if calls > 496:
+if calls > 496 or partition_count > 1:
     processes = {}
     for line in Path("samples.jsonl").read_text().splitlines():
         for proc in json.loads(line)["processes"]:
             if proc["comm"] == "sipp" and proc["highest_fd"] is not None:
                 key = proc["pid"], proc["start_ticks"]
                 processes[key] = max(processes.get(key, -1), proc["highest_fd"])
-    if len(processes) != 2 or not all(calls - 1 <= fd < 992 for fd in processes.values()):
+    if len(processes) != 2 * partition_count or not all(
+            calls // partition_count - 1 <= fd < 992 for fd in processes.values()):
         raise SystemExit("Faltou amostra dos endpoints ativos ou a reserva de descritores foi consumida")
     Path("sipp-fd-peak.json").write_text(json.dumps(sorted(processes.values())) + "\n")
 if topology == "bridge":
@@ -124,7 +152,7 @@ if [[ $topology == bridge ]]; then
     trap - EXIT
 fi
 ss -H -lun > sockets.after
-if grep -Eq '192\\.168\\.56\\.(10|20|30):5060|127\\.0\\.0\\.1:2223' sockets.after; then
+if grep -Eq '192\\.168\\.56\\.(10|20|30):506[0-7]|127\\.0\\.0\\.1:2223' sockets.after; then
     echo "Socket SIP ou NG residual no namespace" >&2
     exit 1
 fi

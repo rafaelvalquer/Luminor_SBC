@@ -60,6 +60,18 @@ class HoldRtpTest(unittest.TestCase):
             self.assertEqual(result["legs"]["uac_sbc"]["window_frames"], 100)
             self.assertFalse(result["legs"]["uac_sbc"]["window_continuous"])
 
+    def test_valid_packets_on_unnegotiated_ports_fail_sdp_check(self):
+        with tempfile.TemporaryDirectory() as directory:
+            capture = Path(directory) / "media.pcap"
+            write_capture(capture)
+            expected = {name: {(src[0], dst[0])} for name, src, dst, _ in LEGS.values()}
+            self.assertTrue(inspect(capture, 1, 2, allowed_ports=expected)["valid"])
+            expected["uac_sbc"] = {(21002, 20000)}
+            result = inspect(capture, 1, 2, allowed_ports=expected)
+            self.assertFalse(result["valid"])
+            self.assertFalse(result["legs"]["uac_sbc"]["sdp_ports_match"])
+            self.assertEqual(result["legs"]["uac_sbc"]["frames"], 100)
+
     def test_missing_packet_counts_as_loss(self):
         with tempfile.TemporaryDirectory() as directory:
             capture = Path(directory) / "media.pcap"

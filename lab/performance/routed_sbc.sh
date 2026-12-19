@@ -44,6 +44,13 @@ fi
 sip_config="$runtime/opensips-example.cfg"
 ng_port=2223
 rc2=
+if [[ -n ${LUMINOR_PERF_RYZEN_PARTITIONS:-} ]]; then
+    [[ ${LUMINOR_PERF_RYZEN_PARTITIONS} =~ ^[2-8]$ &&
+       ${LUMINOR_PERF_CONTAINER:-} == 1 && -f /.dockerenv &&
+       $(ip -o link show | wc -l) -eq 1 && ${1:-} == routed && ${2:-} == hold &&
+       $forwarding == userspace && ! -e runtime.index && ! -e rc2/profile.json ]]
+    sip_config="$PWD/pcma-shard/opensips-benchmark.cfg"
+fi
 if [[ -f rc2/profile.json ]]; then
     [[ ${1:-} == routed && ${2:-} == hold && $forwarding == userspace && -f runtime.index ]]
     rc2=yes

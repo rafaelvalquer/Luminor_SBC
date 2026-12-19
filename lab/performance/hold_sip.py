@@ -129,7 +129,7 @@ def cohort_rate(timestamps):
     return (len(timestamps) - 1) * NANOSECONDS / span if span else None
 
 
-def analyze(packets, calls, window_seconds, leg="uac", *, capture_skew_ns=0):
+def analyze(packets, calls, window_seconds, leg="uac", *, capture_skew_ns=0, include_extents=False):
     """Conte somente diálogos com INVITE, resposta, ACK e encerramento comprovados."""
     if calls < 1 or window_seconds < 1:
         raise ValueError("quantidade de chamadas e janela devem ser positivas")
@@ -178,42 +178,63 @@ def analyze(packets, calls, window_seconds, leg="uac", *, capture_skew_ns=0):
         f"p{p}": latencies[ceil(len(latencies) * p / 100) - 1] / 1_000_000
         for p in (50, 95, 99)
     }
+    invites = [dialog.invite.at for dialog in completed]
+    answers = [dialog.answer.at for dialog in completed]
+    extents = {"invite_ns": [min(invites), max(invites)], "answer_ns": [min(answers), max(answers)],
+               "invite_200_ns": latencies, "call_ids": list(dialogs)}
     return {
+        **({"establishment_extents": extents} if include_extents else {}),
         "window_start_ns": window_start, "window_end_ns": window_start + width,
         "plateau_start_ns": plateau_start, "plateau_end_ns": plateau_end,
         "min_established": calls, "max_established": calls,
         "attempts": len(dialogs), "completed": len(completed), "failed": 0,
         "retransmissions": retransmissions, "invite_200_ms": percentiles,
         **({"capture_time_inversions": inversions, "capture_max_skew_ns": max_skew} if capture_skew_ns else {}),
-        "caps_observed": cohort_rate([dialog.invite.at for dialog in completed]),
-        "cps_established_observed": cohort_rate([dialog.answer.at for dialog in completed]),
+        "caps_observed": cohort_rate(invites),
+        "cps_established_observed": cohort_rate(answers),
     }
 
 
-def verify(path, calls, window_seconds, leg="uac", *, capture_skew_ns=0):
+def leg_filter(leg, ports):
     origin, target = LEGS[leg]
-    display_filter = (
-        f"sip && udp.srcport == 5060 && udp.dstport == 5060 && "
-        f"((ip.src == {origin} && ip.dst == {target}) || (ip.src == {target} && ip.dst == {origin}))"
-    )
+    origin_port, target_port = ports
+    if any(type(port) is not int or not 1 <= port <= 65535 for port in ports):
+        raise ValueError("porta SIP inválida")
+    forward = f"ip.src == {origin} && ip.dst == {target} && udp.srcport == {origin_port} && udp.dstport == {target_port}"
+    reverse = f"ip.src == {target} && ip.dst == {origin} && udp.srcport == {target_port} && udp.dstport == {origin_port}"
+    return f"(({forward}) || ({reverse}))"
+
+
+def sip_decode_args(ports):
+    return [arg for port in sorted(set(ports) - {5060}) for arg in ("-d", f"udp.port=={port},sip")]
+
+
+def verify(path, calls, window_seconds, leg="uac", *, capture_skew_ns=0,
+           ports=(5060, 5060), include_extents=False):
+    display_filter = f"sip && {leg_filter(leg, ports)}"
     command = ["tshark", "-n", "-r", str(path), "-Y", display_filter, "-T", "fields", "-E", "occurrence=f"]
+    command.extend(sip_decode_args(ports))
     for field in FIELDS:
         command.extend(("-e", field))
     rows = subprocess.run(command, capture_output=True, encoding="utf-8", check=True).stdout
     packets = (Packet.from_fields(line) for line in rows.splitlines())
-    return analyze(packets, calls, window_seconds, leg, capture_skew_ns=capture_skew_ns)
+    return analyze(packets, calls, window_seconds, leg, capture_skew_ns=capture_skew_ns,
+                   include_extents=include_extents)
+
+
+def common_window(reports, seconds):
+    start = max(report["plateau_start_ns"] for report in reports)
+    end = min(report["plateau_end_ns"] for report in reports)
+    width = seconds * NANOSECONDS
+    if end - start < width:
+        raise ValueError("os patamares SIP não têm uma janela comum suficiente")
+    chosen = start + (end - start - width) // 2
+    return {"window_start_ns": chosen, "window_end_ns": chosen + width,
+            "plateau_start_ns": start, "plateau_end_ns": end}
 
 
 def joint_window(uac, uas, seconds):
-    start = max(uac["plateau_start_ns"], uas["plateau_start_ns"])
-    end = min(uac["plateau_end_ns"], uas["plateau_end_ns"])
-    width = seconds * NANOSECONDS
-    if end - start < width:
-        raise ValueError("as duas pernas não mantiveram o patamar na mesma janela")
-    chosen = start + (end - start - width) // 2
-    return {**uac, "window_start_ns": chosen, "window_end_ns": chosen + width,
-            "plateau_start_ns": start, "plateau_end_ns": end,
-            "uas": uas}
+    return {**uac, **common_window((uac, uas), seconds), "uas": uas}
 
 
 def main():

@@ -38,8 +38,23 @@ fi
 if [[ ${5:-} == rc2-routed-generator ]]; then
     [[ $device != lo && -f $root/rc2/profile.json ]]
 fi
-limits=$(python3 -B "$tools/hold_plan.py" load "$calls" "$cps" "$window" "$@")
-read -r hold media timeout_s uac_rtp_max uas_rtp_max <<< "$limits"
+partitions=${LUMINOR_PERF_RYZEN_PARTITIONS:-}
+sip_filter='udp port 5060'
+if [[ $partitions ]]; then
+    [[ $partitions =~ ^[2-8]$ && ${5:-} == ryzen-pcma-sipp373 &&
+       ( ${rtp_args[*]} == --ethernet || ${rtp_args[*]} == --direct ) && -f pcma-shard/partitions.json ]]
+    partition_args=(--calls "$calls" --caps "$cps" --window "$window"
+                    --partitions "$partitions" --capture-mib "$1")
+    if [[ $sip_leg == direct ]]; then partition_args+=(--direct); fi
+    table=$(python3 -B "$tools/pcma_shard_plan.py" "${partition_args[@]}" --partition-table)
+    read -r hold media timeout_s <<< "${table%%$'\n'*}"
+    mapfile -t load_table <<< "${table#*$'\n'}"
+    sip_filter="udp portrange 5060-$((5059 + partitions))"
+else
+    limits=$(python3 -B "$tools/hold_plan.py" load "$calls" "$cps" "$window" "$@")
+    read -r hold media timeout_s uac_rtp_max uas_rtp_max <<< "$limits"
+    load_table=("0 $calls $cps 5060 21000 $uac_rtp_max 22000 $uas_rtp_max")
+fi
 rc2_codec=
 if [[ -f $root/rc2/profile.json ]]; then
     [[ $device != lo ]]
@@ -53,13 +68,14 @@ fi
 
 capture=
 capture_writer=
-callee=
+callees=()
+callers=()
 sampler=
 cleanup() {
-    for pid in "$callee" "$capture" "$capture_writer" "$sampler"; do
+    for pid in "${callees[@]}" "${callers[@]}" "$capture" "$capture_writer" "$sampler"; do
         if [[ $pid ]]; then kill -TERM "$pid" 2>/dev/null || true; fi
     done
-    for pid in "$callee" "$capture" "$capture_writer" "$sampler"; do
+    for pid in "${callees[@]}" "${callers[@]}" "$capture" "$capture_writer" "$sampler"; do
         if [[ $pid ]]; then wait "$pid" || true; fi
     done
     if [[ -p capture.pipe ]]; then rm -f -- capture.pipe; fi
@@ -87,22 +103,37 @@ if [[ ${LUMINOR_PERF_SAMPLE_WORKERS:-} == 1 && ${LUMINOR_PERF_CONTAINER:-} == 1 
 fi
 python3 -B "$tools/hold_sampler.py" samples.jsonl "${sampler_args[@]}" &
 sampler=$!
-sipp -sf hold-uas.xml -i 192.168.56.30 -p 5060 -mi 192.168.56.30 \
-    -min_rtp_port 22000 -max_rtp_port "$uas_rtp_max" -m "$calls" -l "$calls" \
-    -timeout "${timeout_s}s" -timeout_error -trace_stat -stf uas.csv > uas.log 2>&1 &
-callee=$!
-for ((attempt=0; attempt<30; attempt++)); do
-    if ss -H -lun 'sport = :5060' | grep -Fq '192.168.56.30:5060'; then break; fi
-    kill -0 "$callee"
-    sleep .1
+for row in "${load_table[@]}"; do
+    read -r index cohort rate port uac_min uac_max uas_min uas_max <<< "$row"
+    suffix=
+    if ((index)); then suffix="-$index"; fi
+    sipp -sf hold-uas.xml -i 192.168.56.30 -p "$port" -mi 192.168.56.30 \
+        -min_rtp_port "$uas_min" -max_rtp_port "$uas_max" -m "$cohort" -l "$cohort" \
+        -timeout "${timeout_s}s" -timeout_error -trace_stat -stf "uas$suffix.csv" > "uas$suffix.log" 2>&1 &
+    callees+=("$!")
+    for ((attempt=0; attempt<30; attempt++)); do
+        if ss -H -lun "sport = :$port" | grep -Fq "192.168.56.30:$port"; then break; fi
+        kill -0 "$!"
+        sleep .1
+    done
+    ss -H -lun "sport = :$port" | grep -Fq "192.168.56.30:$port"
 done
-ss -H -lun 'sport = :5060' | grep -Fq '192.168.56.30:5060'
 uac_status=0 uas_status=0 capture_status=0
-sipp "$target":5060 -sf hold-uac.xml -i 192.168.56.10 -p 5060 -mi 192.168.56.10 \
-    -min_rtp_port 21000 -max_rtp_port "$uac_rtp_max" -r "$cps" -rp 1000 -m "$calls" -l "$calls" \
-    -timeout "${timeout_s}s" -timeout_error -trace_stat -stf uac.csv > uac.log 2>&1 || uac_status=$?
-wait "$callee" || uas_status=$?
-callee=
+for row in "${load_table[@]}"; do
+    read -r index cohort rate port uac_min uac_max uas_min uas_max <<< "$row"
+    suffix=
+    if ((index)); then suffix="-$index"; fi
+    target_port=5060
+    if [[ $sip_leg == direct ]]; then target_port=$port; fi
+    sipp "$target":$target_port -sf hold-uac.xml -i 192.168.56.10 -p "$port" -mi 192.168.56.10 \
+        -min_rtp_port "$uac_min" -max_rtp_port "$uac_max" -r "$rate" -rp 1000 -m "$cohort" -l "$cohort" \
+        -timeout "${timeout_s}s" -timeout_error -trace_stat -stf "uac$suffix.csv" > "uac$suffix.log" 2>&1 &
+    callers+=("$!")
+done
+for pid in "${callers[@]}"; do wait "$pid" || uac_status=$?; done
+callers=()
+for pid in "${callees[@]}"; do wait "$pid" || uas_status=$?; done
+callees=()
 # Deixe a última resposta BYE sair do buffer de captura antes de encerrar.
 sleep 1
 kill -TERM "$capture" && wait "$capture" || capture_status=$?
@@ -116,10 +147,15 @@ kill -TERM "$sampler"
 wait "$sampler"
 sampler=
 sip_status=0 rtp_status=0 metrics_status=1
-tcpdump -nr hold.pcap -w hold-sip.pcap 'udp port 5060' > sip-capture.log 2>&1 || sip_status=$?
+tcpdump -nr hold.pcap -w hold-sip.pcap "$sip_filter" > sip-capture.log 2>&1 || sip_status=$?
 if ((sip_status == 0)); then
-    python3 -B "$tools/hold_sip.py" hold-sip.pcap --calls "$calls" --window "$window" --leg "$sip_leg" \
-        > sip.json || sip_status=$?
+    if [[ $partitions ]]; then
+        python3 -B "$tools/pcma_shard_plan.py" "${partition_args[@]}" --sip-capture hold-sip.pcap --output . \
+            > sip.json || sip_status=$?
+    else
+        python3 -B "$tools/hold_sip.py" hold-sip.pcap --calls "$calls" --window "$window" --leg "$sip_leg" \
+            > sip.json || sip_status=$?
+    fi
 fi
 sip_window=()
 if ((sip_status == 0)); then
@@ -128,7 +164,8 @@ if ((sip_status == 0)); then
     python3 -B "$tools/hold_metrics.py" samples.jsonl --sip sip.json > metrics.json || metrics_status=$?
 fi
 analysis_started=$SECONDS
-if ((capture_status != 0)) || ! grep -Fxq '0 packets dropped by kernel' capture.log; then
+if ((capture_status != 0)) || ! grep -Fxq '0 packets dropped by kernel' capture.log ||
+   [[ $partitions && $sip_status != 0 ]]; then
     rtp_status=1
 elif [[ $rc2_codec ]]; then
     rc2_args=(hold.pcap hold-sip.pcap --codec "$rc2_codec"
@@ -138,6 +175,7 @@ elif [[ $rc2_codec ]]; then
         python3 -B "$tools/rc2_routed_media.py" "${rc2_args[@]}" --counts-only > rc2-counts.json || true
     fi
 else
+    if [[ $partitions ]]; then rtp_args+=(--sdp-ports sdp-ports.json); fi
     python3 -B "$tools/hold_rtp.py" inspect hold.pcap --calls "$calls" --seconds "$media" "${sip_window[@]}" "${rtp_args[@]}" \
         > rtp.json || rtp_status=$?
 fi

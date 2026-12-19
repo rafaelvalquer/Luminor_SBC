@@ -75,7 +75,7 @@ def hold_scope(window):
     return "concorrencia_exploratoria"
 
 
-def hold_plan(calls, caps, window, budget=DEFAULT_BUDGET, *, profile=None):
+def hold_plan(calls, caps, window, budget=DEFAULT_BUDGET, *, profile=None, partitions=1):
     if type(caps) is not int or caps < 1 or window not in WINDOWS:
         raise ValueError("Informe CAPS positivos e uma janela suportada")
     ports = media_ports(calls)
@@ -87,8 +87,11 @@ def hold_plan(calls, caps, window, budget=DEFAULT_BUDGET, *, profile=None):
     if profile not in (None, RYZEN_PCMA_PROFILE, *RC2_PROFILES):
         raise ValueError("Perfil de carga desconhecido")
     ryzen = profile == RYZEN_PCMA_PROFILE
+    if (type(partitions) is not int or partitions < 1 or
+            (partitions > 1 and (not ryzen or calls % partitions or caps % partitions))):
+        raise ValueError("Divisão uniforme exige perfil Ryzen PCMA e chamadas/CAPS divisíveis")
     descriptors_per_call = 1 if ryzen else 2
-    if descriptors_per_call*calls + SIPP_FD_HEADROOM > budget.generator_fds:
+    if descriptors_per_call*(calls // partitions) + SIPP_FD_HEADROOM > budget.generator_fds:
         raise ResourceLimit("SIPp de um único UAC/UAS excederia os descritores seguros de select()")
     ramp = ceil(calls / caps)
     hold = window + ramp + 13
@@ -127,11 +130,16 @@ if __name__ == "__main__":
                 raise SystemExit("FAIL_RESOURCE_LIMIT SIPp diverge do binário IPv4 PCMA qualificado")
         print("SIPp Ryzen SHA-256 OK")
         raise SystemExit(0)
-    action, calls, caps, window, *limits = sys.argv[1:]
+    action, *arguments = sys.argv[1:]
+    partitions = 1
+    if action == "node-partitioned":
+        action = "node"
+        partitions = int(arguments.pop(0))
+    calls, caps, window, *limits = arguments
     profile = limits.pop() if len(limits) == 5 else None
     budget = SafetyBudget(*map(int, limits)) if limits else DEFAULT_BUDGET
     try:
-        plan = hold_plan(int(calls), int(caps), int(window), budget, profile=profile)
+        plan = hold_plan(int(calls), int(caps), int(window), budget, profile=profile, partitions=partitions)
     except ResourceLimit as error:
         raise SystemExit(f"FAIL_RESOURCE_LIMIT {error}") from error
     sbc, uac, uas = plan.media_ports

@@ -7,7 +7,7 @@ import re
 import struct
 import subprocess
 
-from hold_sip import SBC, UAC, UAS, joint_window, verify
+from hold_sip import SBC, UAC, UAS, joint_window, sip_decode_args, verify
 
 
 CODECS = {"PCMA": 8, "PCMU": 0}
@@ -21,23 +21,30 @@ FRAMES = 200
 PRIVATE_INPUTS_SHA256 = "913ebd60f34d67898d384ef97335b2df58b27ef58f09da22c5c38c7315b4f900"
 
 
-def rows(capture, query, fields):
+def rows(capture, query, fields, *, sip_ports=()):
     args = ["tshark", "-n", "-r", str(capture), "-Y", query, "-T", "fields", "-E", "occurrence=f"]
+    args.extend(sip_decode_args(sip_ports))
     for field in fields:
         args.extend(("-e", field))
     run = subprocess.run(args, check=True, encoding="ascii", stdout=subprocess.PIPE)
     return (row.split("\t") for row in run.stdout.splitlines())
 
 
-def sdp_ports(capture, pt, calls):
+def sdp_ports(capture, pt, calls, *, egress_pt=18, sip_filter=None):
     expected = {
         (UAC, SBC, "INVITE", ""): pt, (SBC, UAC, "", "200"): pt,
-        (SBC, UAS, "INVITE", ""): 18, (UAS, SBC, "", "200"): 18,
+        (SBC, UAS, "INVITE", ""): egress_pt, (UAS, SBC, "", "200"): egress_pt,
     }
+    return negotiated_ports(capture, expected, calls, sip_filter=sip_filter)
+
+
+def negotiated_ports(capture, expected, calls, *, sip_filter=None, sip_ports=()):
     groups = defaultdict(dict)
     query = 'sdp && sip.CSeq.method == "INVITE" && (sip.Method == "INVITE" || sip.Status-Code == 200)'
+    if sip_filter:
+        query += f" && ({sip_filter})"
     fields = ("ip.src", "ip.dst", "sip.Method", "sip.Status-Code", "sip.Call-ID", "udp.payload")
-    for src, dst, method, status, dialog, raw in rows(capture, query, fields):
+    for src, dst, method, status, dialog, raw in rows(capture, query, fields, sip_ports=sip_ports):
         key = (src, dst, method, status)
         payload = bytes.fromhex(raw.replace(":", ""))
         body = payload.split(b"\r\n\r\n", 1)[1]

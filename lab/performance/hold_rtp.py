@@ -171,9 +171,11 @@ class Stream:
                 hex(int.from_bytes(self.bits, "little") >> (self.low + 16)))
 
 
-def inspect(path, calls, seconds, window=None, direct=False, ethernet=False):
+def inspect(path, calls, seconds, window=None, direct=False, ethernet=False, *, allowed_ports=None):
     groups = defaultdict(dict)
     leg_config = configured_legs(calls, direct)
+    if allowed_ports is not None and set(allowed_ports) != {value[0] for value in leg_config.values()}:
+        raise ValueError("prova de portas SDP precisa cobrir todas as pernas RTP")
     tones = {hz: tone_frames(hz) for hz in (440, 880)}
     expected = seconds * 50
     with path.open("rb") as capture:
@@ -229,6 +231,10 @@ def inspect(path, calls, seconds, window=None, direct=False, ethernet=False):
             valid &= params["window_continuous"]
         valid &= len(values) == calls and all(count == expected for count in sizes) and not any(
             params[key] for key in ("duplicates", "payload_errors", "cadence_errors", "offset_errors", "sequence_gaps"))
+        if allowed_ports is not None:
+            observed = {flow[:2] for flow in streams}
+            params["sdp_ports_match"] = observed == allowed_ports[name]
+            valid &= params["sdp_ports_match"]
         result["legs"][name] = params
     result["valid"] = bool(valid)
     return result
@@ -244,6 +250,7 @@ def main():
     check.add_argument("--calls", type=int, required=True)
     check.add_argument("--seconds", type=int, required=True)
     check.add_argument("--sip", type=Path)
+    check.add_argument("--sdp-ports", type=Path)
     check.add_argument("--direct", action="store_true")
     check.add_argument("--ethernet", action="store_true")
     args = parser.parse_args()
@@ -260,7 +267,13 @@ def main():
     if args.sip:
         info = json.loads(args.sip.read_text(encoding="utf-8"))
         window = info["window_start_ns"], info["window_end_ns"]
-    print(json.dumps(inspect(args.capture, args.calls, args.seconds, window, direct=args.direct, ethernet=args.ethernet), indent=2))
+    allowed = None
+    if args.sdp_ports:
+        allowed = {name: {tuple(ports) for ports in pairs}
+                   for name, pairs in json.loads(args.sdp_ports.read_bytes()).items()}
+    result = inspect(args.capture, args.calls, args.seconds, window, direct=args.direct, ethernet=args.ethernet,
+                     allowed_ports=allowed)
+    print(json.dumps(result, indent=2))
     return 0
 
 
