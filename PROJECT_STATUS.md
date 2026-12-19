@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Associação do HEP RTCP à tentativa em failover SIP
+
+Duas chamadas PCMA concorreram e fizeram failover de 503 para 200. O auditor ligou os datagramas HEP às tentativas atendidas por identidade NG, endereço e ordem observada no PCAP. A chamada estável teve dois Receiver Reports e a chamada com troca de SSRC teve quatro. A troca das identidades entre chamadas foi rejeitada. O teste é offline. A fila da Lightsail estava ocupada na verificação. [Resultados](docs/development/call-health-intelligence.md#hep-rtcp-em-failover-sip)
+
 ## Exportação HEP durante troca unilateral de SSRC
 
 O RTPengine 12.5.1.31 exportou separadamente os Receiver Reports do emissor estável para a fonte antiga e a nova. A prova PCMA em CQ e LQ conferiu quatro pares no fio, zero sessões residuais e a presença de um CNAME sintético em SDES. O resumo do auditor guardou contagens. A atribuição à tentativa SIP, a filtragem antes da persistência e o custo sob carga continuam abertos. [Prova e hashes](docs/development/call-health-intelligence.md#rr-e-sdes-no-exportador-hep)

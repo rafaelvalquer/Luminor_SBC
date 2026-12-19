@@ -38,12 +38,10 @@ cleanup() {
 trap cleanup EXIT
 collector=
 if (( ${#homer[@]} )); then
-    python3 -u -c 'import socket
-with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
-    sock.bind(("127.0.0.1", 19063))
-    print("ready")
-    while True:
-        sock.recv(65535)' >/proof/hep-listener.log 2>&1 &
+    for artifact in hep-listener.log cq-hep.json lq-hep.json; do
+        [[ ! -e "/proof/$artifact" && ! -L "/proof/$artifact" ]]
+    done
+    python3 -B /src/lab/check-p7-rtcp-hep.py --discard >/proof/hep-listener.log 2>&1 &
     collector=$!
     pids=("$collector")
     for _ in {1..40}; do

@@ -30,12 +30,12 @@ mkdir -m 0755 "$moddir"
 for module in /usr/lib/x86_64-linux-gnu/opensips/modules/*.so; do ln -s "$module" "$moddir/"; done
 
 export PYTHONDONTWRITEBYTECODE=1
-sip= media= capture= writer=
+sip= media= capture= writer= hep_sink=
 addresses=()
 cleanup() {
     if [[ -n $writer ]]; then kill -CONT "$writer" 2>/dev/null || true; fi
     if [[ -n $capture ]]; then kill -INT "$capture" 2>/dev/null || true; wait "$capture" || true; fi
-    for pid in "$sip" "$media"; do
+    for pid in "$sip" "$media" "$hep_sink"; do
         if [[ -n $pid ]]; then kill -TERM "$pid" 2>/dev/null || true; wait "$pid" || true; fi
     done
     for address in "${addresses[@]}"; do ip addr del "$address/32" dev lo || true; done
@@ -78,6 +78,13 @@ source_switch=${LUMINOR_MEDIA_TEST_RTCP_SOURCE_SWITCH:-0}
 [[ $source_switch == 0 || ( $source_switch == 1 && $native_quality == 1 && $quality_fallback == 0 ) ]]
 switch_probe=()
 if [[ $source_switch == 1 ]]; then switch_probe=(--rtcp-source-switch); fi
+hep=${LUMINOR_MEDIA_TEST_RTCP_HEP:-0}
+[[ $hep == 0 || ( $hep == 1 && $source_switch == 1 ) ]]
+if [[ $hep == 1 ]]; then
+    for artifact in hep-listener.log hep.json; do
+        [[ ! -e "$proof/$artifact" && ! -L "$proof/$artifact" ]]
+    done
+fi
 quality_probe=()
 quality_daemon=()
 if [[ $quality == 1 ]]; then
@@ -128,6 +135,20 @@ fi
 as_opensips=(setpriv --reuid=opensips --regid=opensips --clear-groups)
 "${as_opensips[@]}" "$sip_bin" -C -f "$root/sip.cfg"
 
+capture_filter='udp port 5060 or udp port 2223 or udp portrange 20000-20199'
+if [[ $hep == 1 ]]; then
+    python3 -B "$repo/lab/check-p7-rtcp-hep.py" --discard >"$proof/hep-listener.log" 2>&1 &
+    hep_sink=$!
+    for _ in {1..40}; do
+        if grep -Fxq ready "$proof/hep-listener.log"; then break; fi
+        kill -0 "$hep_sink"
+        sleep .05
+    done
+    grep -Fxq ready "$proof/hep-listener.log"
+    quality_daemon+=(--homer=127.0.0.1:19063 --homer-id=271)
+    capture_filter+=' or udp port 19063'
+fi
+
 rtpengine --config-file=none --foreground --log-stderr --table=-1 --interface=192.168.56.20 \
     --listen-ng=127.0.0.1:2223 --port-min=20000 --port-max=20199 --delete-delay=0 "${quality_daemon[@]}" >"$proof/rtpengine.log" 2>&1 &
 media=$!
@@ -136,7 +157,7 @@ python3 "$repo/lab/rtpengine_ng.py" --wait 8 ping >/dev/null
 start_capture() {
     local output=$1
     tcpdump --immediate-mode -ni lo -U -w "$output/call.pcap" \
-        'udp port 5060 or udp port 2223 or udp portrange 20000-20199' >"$output/tcpdump.log" 2>&1 &
+        "$capture_filter" >"$output/tcpdump.log" 2>&1 &
     capture=$!
     for _ in {1..50}; do
         if grep -qs 'listening on' "$output/tcpdump.log"; then break; fi
@@ -316,6 +337,10 @@ save_round "$proof"
 if [[ $quality == 1 ]]; then
     python3 "$repo/lab/check-p7-media-call-correlation.py" "$proof/call.pcap" "$proof/journal" "$proof/attempts.r1" \
         --concurrent "${quality_probe[@]}" >"$proof/correlation.json"
+fi
+if [[ $hep == 1 ]]; then
+    python3 -B "$repo/lab/check-p7-rtcp-hep.py" "$proof/call.pcap" \
+        --correlation "$proof/correlation.json" >"$proof/hep.json"
 fi
 if [[ $rotation == 1 ]]; then
     rotation_probe=()

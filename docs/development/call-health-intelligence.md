@@ -1635,3 +1635,15 @@ O SDES exportou o marcador sintético como item CNAME de tipo 1. Os relatórios 
 | cq.pcap | 1ef23fbacd503868e41f6f7eaf41c2102f32c01a5db70b455d32cf3f6b737202 |
 | lq.pcap | 08ad196a6fcded39bd9b60064e5df8678c88e80996b0033a4733425e5da9f7ec |
 | cq-hep.json | 0d9c91133486b39c1a2789fd383811ecd62699f36b5933ffb80bcd92f5c80381 |
+
+### HEP RTCP em failover SIP
+
+Em Debian offline, o runner de failover SIP recebeu o opt-in LUMINOR_MEDIA_TEST_RTCP_HEP=1 junto ao cenário de RTCP com troca unilateral. O exportador enviou somente para o receptor descartável em 127.0.0.1:19063. A captura verificada tem 220 datagramas e zero descartes. O verificador liga a identidade NG e o endpoint HEP à janela entre o atendimento SIP e a consulta NG, usa o mesmo PCAP do relatório CDR e distingue as duas chamadas. A chamada estável gerou dois Receiver Reports. A que mudou de fonte gerou quatro, com os dois SSRCs reportados em momentos diferentes. As recusas 503 ficaram sem RTCP capturado. A última lista NG estava vazia. O controle sem HEP conservou dois m2. Na rodada com troca houve três m1 e um m2, que o replay nativo conferiu com ASan e UBSan.
+
+A permutação das identidades NG da captura reprovou a associação. A revisão independente conferiu o vínculo ao PCAP e os novos destinos de evidência. O receptor descartou datagramas em vez de persistir conteúdo. Essa prova cobre PCMA com endpoints sintéticos distintos em loopback. Persistência filtrada, traduções de SSRC em transcoding e comportamento sob carga continuam pendentes. A Lightsail estava com a fila exclusiva ocupada e esta repetição foi executada offline.
+
+| Evidência em .worktrees/p7-rtcp-hep-20261219/sip-final/switch/ | SHA-256 |
+| --- | --- |
+| call.pcap | 1c7f8725564478e5c03fc7e2a426ed7ef3d7208aa0f96a872015c8dd42255d33 |
+| hep.json | 9904c4d93fa18c989f57f3dc64327fb579e907b569728e70261d9bd2ed748a5a |
+| correlation.json | ac5352bf95d8e62646d0aa28d062432ca1d80518483d0ffc09141583347459e4 |
