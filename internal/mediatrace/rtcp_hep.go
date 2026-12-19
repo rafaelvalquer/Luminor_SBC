@@ -68,11 +68,10 @@ func DecodeRTCPHEP(packet []byte, captureID uint32) (*RTCPObservation, error) {
 	}
 	srcIP, _ := netip.AddrFromSlice(source)
 	dstIP, _ := netip.AddrFromSlice(destination)
-	srcIP, dstIP = srcIP.Unmap(), dstIP.Unmap()
-	srcPort, dstPort := binary.BigEndian.Uint16(chunks[7]), binary.BigEndian.Uint16(chunks[8])
+	src := canonicalRTCPEndpoint(netip.AddrPortFrom(srcIP, binary.BigEndian.Uint16(chunks[7])))
+	dst := canonicalRTCPEndpoint(netip.AddrPortFrom(dstIP, binary.BigEndian.Uint16(chunks[8])))
 	seconds, micros := binary.BigEndian.Uint32(chunks[9]), binary.BigEndian.Uint32(chunks[10])
-	if srcPort == 0 || dstPort == 0 || srcIP.IsUnspecified() || dstIP.IsUnspecified() ||
-		seconds == 0 || micros >= 1_000_000 {
+	if !validRTCPEndpoint(src) || !validRTCPEndpoint(dst) || seconds == 0 || micros >= 1_000_000 {
 		return nil, ErrRTCPDatagram
 	}
 
@@ -109,8 +108,8 @@ func DecodeRTCPHEP(packet []byte, captureID uint32) (*RTCPObservation, error) {
 	observation := &RTCPObservation{
 		ObservedUS: int64(seconds)*1_000_000 + int64(micros), CaptureID: captureID,
 		SessionKey: session, ReporterSSRC: reporter,
-		SourceKey:      rtcpEndpointKey(session, netip.AddrPortFrom(srcIP, srcPort)),
-		DestinationKey: rtcpEndpointKey(session, netip.AddrPortFrom(dstIP, dstPort)),
+		SourceKey:      rtcpEndpointKey(session, src),
+		DestinationKey: rtcpEndpointKey(session, dst),
 	}
 	if kind == 200 {
 		sender, err := rtcpNumbers(fields["sender_information"],

@@ -1,0 +1,66 @@
+"""Build verified lab RTCP intervals from the fixed-endpoint failover PCAP."""
+
+from decimal import Decimal
+from hashlib import sha256
+import json
+from pathlib import Path
+from runpy import run_path
+import sys
+
+wire = run_path(str(Path(__file__).with_name("check-p7-media-call-correlation.py")))
+
+
+def rtcp_paths(stats):
+    paths = {}
+    for tag, leg in stats["tags"].items():
+        media, = leg["medias"]
+        stream, = [item for item in media["streams"] if "RTCP" in item["flags"]]
+        remote = stream["endpoint"]
+        assert remote["family"] == stream["family"] == "IPv4"
+        paths[tag] = (f'{remote["address"]}:{remote["port"]}', f'{stream["local address"]}:{stream["local port"]}')
+    assert paths.keys() == {"from_tag", "to_tag"} and len(set(paths.values())) == 2
+    return paths
+
+
+def export(pcap, correlated):
+    report = json.loads(correlated.read_text(encoding="utf-8"))
+    assert sha256(pcap.read_bytes()).hexdigest() == report["capture_sha256"]
+    assert report["remaining_ng_sessions"] == 0 and len(report["calls"]) == 2
+    exchanges = wire["ng_exchanges"](pcap)
+    timestamps = {
+        int(frame): int(Decimal(instant) * 1_000_000)
+        for frame, instant in wire["fields"](pcap, "udp", "frame.number", "frame.time_epoch")
+    }
+    intervals = []
+    for call in report["calls"]:
+        rejected, answered = call["attempts"]
+        assert rejected["sip"] == 503 and answered["sip"] == 200
+        session = [
+            row for row in exchanges if (identifier := row[1].get("call-id"))
+            and sha256(identifier.encode()).hexdigest() == call["ng_id_sha256"]
+        ]
+        assert [row[1]["command"] for row in session] == ["offer", "delete", "offer", "answer", "query", "delete"]
+        _, refusal, _, answer, query, delete = session
+        start = call["ingress_answer_frame"]
+        end, delete_request, delete_reply, final = delete
+        assert refusal[2] == rejected["ng_delete_reply_frame"] < answer[2] < start
+        assert start < query[0] < query[2] == call["ng_query_reply_frame"] < end
+        assert delete_reply == answered["ng_delete_reply_frame"]
+        assert answer[1]["via-branch"] == answered["ng_branch"]
+        assert "via-branch" not in delete_request and delete_request["to-tag"] == answer[1]["to-tag"]
+        assert final["result"] == query[3]["result"] == "ok" and "warning" not in final
+        paths = rtcp_paths(query[3])
+        assert paths == rtcp_paths(final)
+        for tag, (remote, relay) in paths.items():
+            assert remote.rsplit(":", 1)[0] == answered["legs"][tag]["endpoint"]
+            intervals.append({
+                **call["call"], "attempt": answered["attempt"], "leg": "ingress" if tag == "from_tag" else "egress",
+                "capture_id": 271, "session": call["ng_id_sha256"], "source": remote, "relay": relay,
+                "start_us": timestamps[start], "end_us": timestamps[end],
+            })
+    assert len(intervals) == 4
+    print(json.dumps(intervals, sort_keys=True, indent=2))
+
+
+if __name__ == "__main__":
+    export(Path(sys.argv[1]), Path(sys.argv[2]))

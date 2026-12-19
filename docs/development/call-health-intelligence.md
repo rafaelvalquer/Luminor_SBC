@@ -1661,3 +1661,19 @@ O replay extraiu os payloads UDP destinados à porta de HEP dos PCAPs CQ, LQ e d
 | cq.hex | 97fe84cb2d29bf947b244d9166137a46af8e8db2db356b234a9159ec593ad6bd |
 | lq.hex | 9751b959b9b2189fa9a264e98d80547c72f04d4158616fef0a6a9396bf581391 |
 | switch.hex | 35ad1b4503ec214f90f67c5a040ac2d8103e7c5d0f6534186e30d6382bfb0d2d |
+
+### Atribuição RTCP por janela de mídia
+
+O resolvedor Go usa Capture ID, digest de sessão NG, par ordenado de digests dos endpoints e o timestamp HEP. Aceita somente uma referência comercial e de perna para o instante consultado. Uma repetição do mesmo vínculo é idempotente. Vínculos diferentes que cobrem o mesmo evento geram ambiguidade. Os limites são início inclusivo e fim exclusivo, o que evita dupla atribuição quando uma janela termina no início da outra.
+
+Para o replay offline, lab/export-p7-rtcp-attempt-intervals.py lê call.pcap e correlation.json da prova de failover. O exportador confere o SHA-256 do PCAP, o branch no answer NG e a correspondência do to-tag no delete. Também verifica se os IPs e portas dos endpoints e do relay coincidem nas respostas query e delete. A janela começa no atendimento SIP após o answer NG e termina no pedido de delete. O delete final observado omite via-branch. O ramo pertence à associação já verificada no answer, e o pedido final é ligado por sessão, to-tag e ordem no fio.
+
+O teste TestResolveRTCPAttemptCapture lê attempts.json, correlation.json e switch.hex do diretório LUMINOR_RTCP_HEP_ATTEMPT_DIR. Os seis Sender Reports e seis Receiver Reports corresponderam às duas tentativas atendidas, com um RR por perna na chamada estável e dois por perna na chamada que mudou de fonte. O relatório SIP/NG precedente fornece a identidade comercial e a perna esperadas por sessão e emissor. Uma permutação de identidades ou pernas reprova essa conferência mesmo com as contagens totais intactas. Casos sintéticos cobriram reuso de endpoints em janelas adjacentes, sobreposição, porta divergente, Capture ID divergente e intervalo inválido. A revisão independente conferiu a janela e a associação.
+
+A prova usa endpoints fixos, IP de relay observado, um único domínio de captura e timestamps no mesmo host. A coincidência do query e do delete confirma os endpoints da fixture e não estabelece o histórico de um caminho que sofreu rebinding ou renegociação. O coletor em serviço ainda precisa receber janelas autorizadas e completas por produtor, atualizar os endpoints a cada troca verificável e resolver divergências de relógio antes de gravar as amostras. O fato terminal de mídia e a rota SIP não fornecem essas janelas.
+
+| Evidência em .worktrees/p7-rtcp-hep-20261219/go-replay/ | SHA-256 |
+| --- | --- |
+| attempts.json | 43291b888cd35250940eb1bda60f21990c29882e9f592a69a46172586f2c18b4 |
+| correlation.json | ac5352bf95d8e62646d0aa28d062432ca1d80518483d0ffc09141583347459e4 |
+| switch.hex | 35ad1b4503ec214f90f67c5a040ac2d8103e7c5d0f6534186e30d6382bfb0d2d |

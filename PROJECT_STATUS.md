@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Atribuição das observações RTCP à tentativa e à perna
+
+O replay Go atribuiu os seis Receiver Reports do failover a duas tentativas atendidas e às quatro pernas correspondentes. O resolvedor exige Capture ID, sessão NG, endpoints ordenados e instante dentro da janela verificada. Foram rejeitadas a sobreposição de vínculos distintos, a ordem invertida e as portas divergentes. A auditoria também detectou a troca de chamadas e pernas. O próximo ponto de integração é obter as janelas verificadas em serviço e atualizar o vínculo quando a mídia mudar de endereço. [Contrato e evidências](docs/development/call-health-intelligence.md#atribuição-rtcp-por-janela-de-mídia)
+
 ## Normalização de RTCP HEP antes da coleta persistente
 
 O decoder Go já lê o HEP do RTPengine e produz observações numéricas separadas por emissor e fonte. O replay dos PCAPs comprovou o descarte do SDES, o isolamento de duas chamadas concorrentes e a preservação dos contadores. A validação do envelope é compartilhada com SIP Ladder. A associação a uma tentativa em serviço ainda depende de autenticar a origem e resolver os endpoints e o intervalo de validade. [Contrato e evidências](docs/development/call-health-intelligence.md#normalização-de-rtcp-hep)
