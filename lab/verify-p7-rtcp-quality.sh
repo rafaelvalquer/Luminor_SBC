@@ -4,10 +4,23 @@ set -Eeuo pipefail
 umask 077
 capture_packets=256
 scenario=()
+homer=()
+capture_filter='udp and (port 2223 or portrange 20000-20099)'
 if (( $# )); then
-    [[ $# == 1 && $1 == --source-switch ]]
-    capture_packets=92
-    scenario=("$1")
+    [[ $# == 1 ]]
+    case $1 in
+        --source-switch)
+            capture_packets=92
+            scenario=(--source-switch)
+            ;;
+        --source-switch-hep)
+            capture_packets=103
+            scenario=(--source-switch --synthetic-sdes)
+            homer=(--homer=127.0.0.1:19063 --homer-id=271)
+            capture_filter='udp and (port 2223 or portrange 20000-20099 or port 19063)'
+            ;;
+        *) exit 2 ;;
+    esac
 fi
 [[ -e /.dockerenv && $(ip -o link show | wc -l) == 1 ]]
 [[ -z $(ip -4 route show default) && -z $(ip -6 route show default) ]]
@@ -23,16 +36,34 @@ cleanup() {
     fi
 }
 trap cleanup EXIT
+collector=
+if (( ${#homer[@]} )); then
+    python3 -u -c 'import socket
+with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+    sock.bind(("127.0.0.1", 19063))
+    print("ready")
+    while True:
+        sock.recv(65535)' >/proof/hep-listener.log 2>&1 &
+    collector=$!
+    pids=("$collector")
+    for _ in {1..40}; do
+        if grep -Fxq ready /proof/hep-listener.log; then break; fi
+        kill -0 "$collector"
+        sleep .05
+    done
+    grep -Fxq ready /proof/hep-listener.log
+fi
 for mos in cq lq; do
     "$rtp" --config-file=none --foreground --log-stderr --table=-1 --interface=127.0.0.1 \
-        --listen-ng=127.0.0.1:2223 --port-min=20000 --port-max=20099 --delete-delay=0 --mos="$mos" --log-level=7 \
+        --listen-ng=127.0.0.1:2223 --port-min=20000 --port-max=20099 --delete-delay=0 --mos="$mos" --log-level=7 "${homer[@]}" \
         >"/proof/$mos-rtpengine.log" 2>&1 &
     daemon=$!
     pids=("$daemon")
+    if [[ -n $collector ]]; then pids+=("$collector"); fi
     python3 -B /src/lab/rtpengine_ng.py --wait 5 ping
     # Capture the known NG, RTP and RTCP datagram count for this scenario.
     timeout 20s tcpdump -i lo -n -U -s 0 -c "$capture_packets" -w "/proof/$mos.pcap" \
-        'udp and (port 2223 or portrange 20000-20099)' >"/proof/$mos-capture.log" 2>&1 &
+        "$capture_filter" >"/proof/$mos-capture.log" 2>&1 &
     capture=$!
     pids+=("$capture")
     for _ in {1..40}; do
@@ -44,11 +75,15 @@ for mos in cq lq; do
     python3 -B /src/lab/check-p7-rtcp-quality.py --output "/proof/$mos.json" --mos "$mos" "${scenario[@]}" | tee "/proof/$mos-replies.log"
     # Drain the final packets from the capture ring before stopping the daemon.
     wait "$capture"
-    pids=("$daemon")
-    cleanup
+    kill -TERM "$daemon"
+    wait "$daemon" || true
     pids=()
+    if [[ -n $collector ]]; then pids+=("$collector"); fi
     grep -Fxq "$capture_packets packets captured" "/proof/$mos-capture.log"
     grep -Fxq '0 packets dropped by kernel' "/proof/$mos-capture.log"
     python3 -B /src/lab/check-p7-rtcp-quality.py --output "/proof/$mos.json" --mos "$mos" "${scenario[@]}" \
         --capture "/proof/$mos.pcap" | tee "/proof/$mos-wire.log"
+    if [[ -n $collector ]]; then
+        python3 -B /src/lab/check-p7-rtcp-hep.py "/proof/$mos.pcap" | tee "/proof/$mos-hep.json"
+    fi
 done

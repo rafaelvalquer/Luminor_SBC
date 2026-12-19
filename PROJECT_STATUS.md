@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Exportação HEP durante troca unilateral de SSRC
+
+O RTPengine 12.5.1.31 exportou separadamente os Receiver Reports do emissor estável para a fonte antiga e a nova. A prova PCMA em CQ e LQ conferiu quatro pares no fio, zero sessões residuais e a presença de um CNAME sintético em SDES. O resumo do auditor guardou contagens. A atribuição à tentativa SIP, a filtragem antes da persistência e o custo sob carga continuam abertos. [Prova e hashes](docs/development/call-health-intelligence.md#rr-e-sdes-no-exportador-hep)
+
 ## Fallback temporizado de mídia após falha de terminação
 
 O OpenSIPS manteve a sessão RTP nas tentativas de terminação condicional. Após três ticks, removeu a sessão e publicou exatamente um m1 por chamada lógica antes de o endpoint enviar BYE. O teste passou nos dois sentidos em Debian offline e na Lightsail. Quatro chamadas de controle offline preservaram a recuperação normal. A Lightsail conservou interfaces, rotas, firewall e listeners, removeu o namespace de teste e respondeu HTTP 200 no Alpha. A instrumentação é restrita à build de laboratório. [Manifestos e ordem dos eventos](docs/development/media-codec-transitions.md#fallback-temporizado-com-falha-de-terminação)

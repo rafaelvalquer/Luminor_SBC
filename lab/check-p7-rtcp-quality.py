@@ -22,6 +22,7 @@ RTP_SAMPLES = 8
 NTP = (0xE0080000, 0x12340000)
 SCENARIO_ROUNDS = {"none": 0, "no-timestamp": 1, "no-rtt": 1, "rtt": 2, "scoped": 2}
 SWITCHED_SOURCE = 0x12340103
+SYNTHETIC_CNAME = b"fixture-rtcp-cname.invalid"
 DLSR = 1311  # 20 ms in the RTCP 1/65536-second representation.
 RTCP_SAMPLES = ((32, 3, 160), (64, 5, 320))
 
@@ -86,7 +87,7 @@ def forward(peers, relay, side, channel, packet):
     assert reply == packet
 
 
-def collect(call_id, report, *, scoped=False):
+def collect(call_id, report, *, scoped=False, synthetic_sdes=False):
     common = {"call-id": call_id, "from-tag": TAGS[0]}
     with ExitStack() as stack:
         peers = [
@@ -123,6 +124,10 @@ def collect(call_id, report, *, scoped=False):
                     rr = struct.pack("!BBH7I", 0x81, 201, 7, sources[side], sources[1 - side],
                                      (fraction << 24) | cumulative, last_seq, jitter, lsr, DLSR if lsr else 0)
                     forward(peers, relay, side, 1, rr)
+            if synthetic_sdes:
+                body = struct.pack("!IBB", SWITCHED_SOURCE, 1, len(SYNTHETIC_CNAME)) + SYNTHETIC_CNAME + b"\0"
+                body += bytes(-len(body) % 4)
+                forward(peers, relay, 0, 1, struct.pack("!BBH", 0x81, 202, len(body) // 4) + body)
             query = exchange({"command": "query", "call-id": call_id})
         finally:
             # The OpenSIPS delete in this lab has a to-tag and omits from-tag.
@@ -140,14 +145,18 @@ def main():
     parser.add_argument("--mos", choices=("cq", "lq"), required=True)
     parser.add_argument("--capture", type=Path, help="verify an existing result against its PCAP")
     parser.add_argument("--source-switch", action="store_true", help="run only the RTP source-switch case")
+    parser.add_argument("--synthetic-sdes", action="store_true", help="send a lab-only SDES item in the source switch")
     args = parser.parse_args()
+    if args.synthetic_sdes and not args.source_switch:
+        parser.error("--synthetic-sdes requires --source-switch")
     if args.source_switch:
         if args.capture:
             evidence = json.loads(args.output.read_text(encoding="utf-8"))
             validate_capture(evidence, args.capture)
         else:
             assert request("list")["calls"] == [], "dedicated relay required"
-            evidence = {"source-switch": collect("p7-rtcp-source-switch", "source-switch")}
+            evidence = {"source-switch": collect("p7-rtcp-source-switch", "source-switch",
+                                                   synthetic_sdes=args.synthetic_sdes)}
             args.output.write_text(json.dumps(evidence, indent=2) + "\n", encoding="utf-8")
         validate_source_switch(evidence, args.mos)
         return

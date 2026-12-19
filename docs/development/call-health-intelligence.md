@@ -1623,3 +1623,15 @@ O tarball fixado do RTPengine 12.5.1.31 conserva os dois identificadores quando 
 O exportador HEP existente em daemon/rtcp.c mantém o emissor e source_ssrc nos blocos RR. A mesma saída pode carregar dados SDES. Uma adoção para o Call Intelligence exige verificar a atribuição a pernas e tentativas, filtrar dados identificáveis antes da persistência e medir o custo do exportador. A outra opção é preservar o par ao admitir a amostra em ssrc_receiver_report e exportar somente agregados limitados. Comparar essas opções com a mesma carga é o próximo gate de arquitetura. A revisão deve avaliar a tradução de SSRC no transcoding e a diferença entre relatórios recebidos e gerados pelo relay.
 
 O histórico só pode atribuir qualidade quando o evento preserva tentativa, perna, emissor, fonte reportada e intervalo observado. As amostras sem atribuição continuam indisponíveis. No próximo ensaio, use as duas chamadas concorrentes já reproduzíveis para conferir que a fonte antiga e a nova geram intervalos distintos. Inclua troca de SSRC com transcoding, duas fontes na mesma perna, repetição do evento, fonte sem RTT e saturação da coleta. Mantenha os contadores finais m1/m2 e verifique que a coleta continua limitada e sem dependências síncronas no caminho de mídia. O ensaio atual ainda não mede esses pontos.
+
+### RR e SDES no exportador HEP
+
+A prova de engenharia convencional usou RTPengine 12.5.1.31 do pacote fixado. O runner lab/verify-p7-rtcp-quality.sh, com --source-switch-hep, usa somente loopback em Docker sem rede. O receptor UDP local descarta os datagramas e o PCAP tem apenas dados da fixture. Cada execução CQ e LQ capturou 103 datagramas com zero descartes. O auditor vinculou endereços, portas, horário e identidade NG do HEP aos quatro Sender Reports, quatro Receiver Reports e um SDES de entrada. Confirmou todos os campos dos blocos RR e quatro pares distintos. O emissor estável reportou as duas fontes em eventos separados. O snapshot NG continuou agrupando as duas amostras do emissor estável.
+
+O SDES exportou o marcador sintético como item CNAME de tipo 1. Os relatórios do auditor guardaram somente contagens e a indicação de presença do SDES. Precisamos separar campos permitidos antes de persistir eventos reais. A retirada de um datagrama HEP da cópia do PCAP fez o auditor reprovar pela falta de correspondência. Os cinco controles anteriores foram repetidos em CQ e LQ. A revisão independente conferiu a correlação e o item SDES. A prova cobre os bytes no fio de ambas as chamadas e a lista NG vazia. Seguem pendentes a entrega a um consumidor, o vínculo à tentativa comercial e a comparação de custo com agregados emitidos na engine.
+
+| Evidência em .worktrees/p7-rtcp-hep-20261219/hep-final/ | SHA-256 |
+| --- | --- |
+| cq.pcap | 1ef23fbacd503868e41f6f7eaf41c2102f32c01a5db70b455d32cf3f6b737202 |
+| lq.pcap | 08ad196a6fcded39bd9b60064e5df8678c88e80996b0033a4733425e5da9f7ec |
+| cq-hep.json | 0d9c91133486b39c1a2789fd383811ecd62699f36b5933ffb80bcd92f5c80381 |
