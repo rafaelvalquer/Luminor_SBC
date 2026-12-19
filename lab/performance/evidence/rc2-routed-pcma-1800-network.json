@@ -1,0 +1,78 @@
+{
+  "schema": 1,
+  "status": "INVALIDO_REDE",
+  "job": "29c4d323d190",
+  "host_sbc": "hostinger",
+  "host_gerador": "lightsail",
+  "codec": "PCMA",
+  "engine": "optimized",
+  "chamadas": 10,
+  "chamadas_concluidas": 10,
+  "caps_configurados": 2,
+  "caps_observados": 2.000367178508766,
+  "janela_sip_s": 1800,
+  "media_s_por_chamada": 1815,
+  "p99_invite_200_ms": 43.363,
+  "qualidade_rtp_validada": false,
+  "sessoes_ng_finais": 0,
+  "ng_g729_para_pcma_pacotes": 907495,
+  "rc2_after_emitido": false,
+  "motivos": [
+    "rtp indefinido no gerador",
+    "rtp indefinido no SBC",
+    "Prova de identidade e drenagem RC.2 ausente",
+    "FAIL_NETWORK déficit de quadros entre os pontos de captura"
+  ],
+  "quadros_gerador": {
+    "g711_entrada": 907500,
+    "g729_entrada": 907500,
+    "g711_saida": 907495,
+    "g729_saida": 907500
+  },
+  "quadros_sbc": {
+    "g711_entrada": 907500,
+    "g729_entrada": 907495,
+    "g711_saida": 907495,
+    "g729_saida": 907500
+  },
+  "deficit_entre_pontos": {
+    "g729_entrada": 5
+  },
+  "prova_identidade_antes": {
+    "sha256_elf": "0e681d9805e787a8976a9b655225dad75c410800b07ee747fdb1ef0e9db4b33b",
+    "sha256_config_sip": "7a33cf3dae9efc92c59ed0bf989a62dde70cd328f83f5061ac68f60f9c1bc018",
+    "sha256_indice_runtime": "7c3e71030a5c5f6c1ac37e3526590d0a92668f890690b68d5bfe142b576ec8ea",
+    "sha256_rc2_before": "f446cb8ffa30783320662b034ef6ce6907cfacba802d0259402f21285f7b8c09"
+  },
+  "ciclo_de_vida": {
+    "unidades_encerradas": true,
+    "teardown_ambos": true,
+    "fila_lightsail_livre_apos_rodada": true
+  },
+  "capturas": {
+    "gerador": {
+      "pcap": "/var/tmp/luminor-routed-29c4d323d190/hold-10-2-1800/hold.pcap",
+      "bytes": 530031193,
+      "sha256": "8d0e3582945020aa4fc1080e953f649f15919d9c412d1a4bde401073a587ab03",
+      "capturados": 3630105,
+      "descartes_kernel": 0,
+      "sha256_snapshot_antes_e_depois": "3407dee1cb60569b6af8dfbe084af1dbfecfb11eaa25af43a913f6b90f16e0f3"
+    },
+    "sbc": {
+      "pcap": "/var/tmp/luminor-routed-29c4d323d190/sbc.pcap",
+      "bytes": 530030813,
+      "sha256": "b8f6680c226c5cbf4c5089cbe7c1507174faf06a9b472e4ceba1020a62cd4515",
+      "capturados": 3630100,
+      "descartes_kernel": 0,
+      "sha256_snapshot_antes_e_depois": "09b4b3dea17ce4d19b58c02d692c165ae82f2e5efb7871d40238623951479c39"
+    }
+  },
+  "sha256_relatorio_provisorio": "d8c140647ad2e5bca161ca2127adb63af48ff979a05751c21312206850ee0918",
+  "sha256_logs": {
+    "generator-stdout.log": "92e5f4bd4f94cbb4ba4c581e9d2cd0eb788581a7f73466c5a16c8390036dfd7f",
+    "generator-stderr.log": "dab654247172a65ba540ecb3798feb77b3522e842ba614fec8e3d248216ed188",
+    "sbc-stdout.log": "14297cdc1bfeb6632b7f2a5d429784dc2de6b25735cc799baff269e72b771e4c",
+    "sbc-stderr.log": "81b4e85b048c42983124ed49d63e2f7d08e9d8f99c7bd7a2aca05a8bcc4a8847",
+    "falha.txt": "54376956e3f744e43cfafa53465282e195d9b073950ac2721cfc56e81ef04fa7"
+  }
+}

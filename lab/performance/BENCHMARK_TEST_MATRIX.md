@@ -14,6 +14,7 @@
 | HOLD-PCMA-10-REV | Topologia invertida, 30 s, áudio e drenagem | Pendente | PASS como gerador | PASS exploratório do SBC |
 | HOLD-PCMA-KERNEL-10 | Topologia invertida, 30 s, contadores kernel por porta e PCAPs | Pendente | PASS como gerador na repetição. Primeira tentativa com lacunas no PCAP | PASS exploratório na repetição, 20 portas PCMA verificadas |
 | HOLD-PCMA-300 | Patamar externo Bridge Userspace a 10 chamadas e 2 CAPS por 5 min | Pendente | PASS exploratório sem lacunas RTP e com drenagem NG | PASS como gerador externo e com PCAP íntegro |
+| RC2-PCMA-1800 | PCMA Optimized ↔ G.729, 10 chamadas e 2 CAPS por 30 min | Pendente | INVÁLIDO por perda entre o gerador e o SBC, com captura sem descartes. [Prova](evidence/rc2-routed-pcma-1800-network.json) | Gerador concluiu a janela SIP de 30 min |
 | HOLD-PCMA-1800 | Patamar externo Bridge Userspace a 10 chamadas e 2 CAPS por 30 min | Pendente | PASS exploratório na primeira repetição de 30 min | PASS como gerador externo |
 | STRESS-BRIDGE-PCMA | Qualificação isolada e rampa externa a partir de 50/10 | Pendente | SBC a 50/10 com duas rodadas inválidas por rede. Gerador qualificado a 60/12 | Gerador qualificado a 60/12. SBC a 50/10 com duas rodadas inválidas por rede |
 | ABBA-PCMA-10 | Mesmo candidato, 2 CAPS e quatro rodadas de 30 s | Pendente | Gerador remoto | Primeira sequência invalidada na rodada Userspace inicial (25 lacunas no gerador). A segunda sequência passou nas quatro rodadas de 10 chamadas por 30 s. |
