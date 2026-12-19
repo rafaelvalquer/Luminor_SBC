@@ -11,6 +11,21 @@ def available_kib():
     raise ValueError("MemAvailable não está disponível")
 
 
+def effective_memory_limit(group, root):
+    current = root / group.lstrip("/")
+    limits = []
+    while current.is_relative_to(root):
+        configured = (current / "memory.max").read_text(encoding="ascii").strip()
+        if configured != "max":
+            limits.append(int(configured))
+        if current == root:
+            break
+        current = current.parent
+    if not limits:
+        raise ValueError("Limite efetivo de memória do cgroup indisponível")
+    return min(limits)
+
+
 def guard_memory(unit, reserve_mib):
     if not re.fullmatch(r"luminor-perf-(?:sbc|generator)-[a-f0-9]{12}\.service", unit):
         raise ValueError("Unidade transitória inválida")
@@ -28,6 +43,11 @@ def guard_memory(unit, reserve_mib):
 
 if __name__ == "__main__":
     try:
-        print(guard_memory(sys.argv[1], int(sys.argv[2])))
+        if sys.argv[1:] == ["effective-memory-limit"]:
+            groups = Path("/proc/self/cgroup").read_text(encoding="ascii").splitlines()
+            group, = [line[3:] for line in groups if line.startswith("0::/")]
+            print(effective_memory_limit(group, Path("/sys/fs/cgroup")))
+        else:
+            print(guard_memory(sys.argv[1], int(sys.argv[2])))
     except (OSError, ValueError) as error:
         raise SystemExit(f"FAIL_RESOURCE_LIMIT {error}") from error

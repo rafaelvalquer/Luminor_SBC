@@ -8,9 +8,15 @@ shm_mib=${3:-32} window=${4:-60} topology=${5:-bridge}
 [[ $topology == bridge || $topology == generator ]]
 partitions=${LUMINOR_PERF_RYZEN_PARTITIONS:-}
 if [[ $partitions ]]; then
-    [[ $partitions =~ ^[2-8]$ && $shm_mib == 64 ]]
+    [[ $partitions =~ ^[2-8]$ ]]
+    case "$shm_mib" in
+        64) ;;
+        96|128) [[ $topology == bridge ]] ;;
+        *) exit 2 ;;
+    esac
+else
+    [[ $shm_mib == 32 || $shm_mib == 64 ]]
 fi
-[[ $shm_mib == 32 || $shm_mib == 64 ]]
 [[ $window == 60 || $window == 300 ]]
 export LUMINOR_PERF_SBC_SHM_MIB=$shm_mib
 sbc_cpus=${LUMINOR_PERF_RYZEN_SBC_CPUS:-16,18}
@@ -52,7 +58,10 @@ if [[ $partitions ]]; then
     node_plan=(node-partitioned "$partitions")
     budget[1]=2048
     budget[0]=${LUMINOR_PERF_RYZEN_CAPTURE_MAX_MIB:-${budget[0]}}
-    [[ ${budget[0]} == 4096 || ${budget[0]} == 6144 || ${budget[0]} == 12288 ]]
+    case "${budget[0]}" in
+        4096|6144|12288|24576) ;;
+        *) exit 2 ;;
+    esac
     python3 -B lab/performance/pcma_shard_plan.py --source /tmp/luminor-25375d0-runtime/opensips-example.cfg \
         --output pcma-shard --calls "$calls" --caps "$caps" --window "$window" \
         --partitions "$partitions" --capture-mib "${budget[0]}"

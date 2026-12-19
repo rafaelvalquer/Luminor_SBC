@@ -84,11 +84,21 @@ trap cleanup EXIT
 trap 'exit 124' TERM INT HUP
 if [[ ${LUMINOR_PERF_CAPTURE_SINK:-} == 1 ]]; then
     [[ ${LUMINOR_PERF_CONTAINER:-} == 1 && -f /.dockerenv && $device == lo ]]
+    queue_batches=${LUMINOR_PERF_RYZEN_CAPTURE_QUEUE_BATCHES:-8}
+    if [[ $queue_batches == 16 ]]; then
+        [[ ${5:-} == ryzen-pcma-sipp373 ]]
+        cgroup_bytes=$(python3 -B "$tools/routed_resource.py" effective-memory-limit)
+        ((cgroup_bytes >= 3 * 1024**3))
+        printf '%s\n' "$cgroup_bytes" > capture-memory-max.bytes
+    else
+        [[ $queue_batches == 8 ]]
+    fi
     mkfifo -m 600 capture.pipe
-    python3 -B "$tools/capture_sink.py" hold.pcap < capture.pipe > capture-sink.json &
+    python3 -B "$tools/capture_sink.py" hold.pcap --queue-batches "$queue_batches" < capture.pipe > capture-sink.json &
     capture_writer=$!
     tcpdump -B "$buffer_kib" -ni "$device" -w - udp > capture.pipe 2> capture.log &
 else
+    [[ ${LUMINOR_PERF_RYZEN_CAPTURE_QUEUE_BATCHES:-8} == 8 ]]
     tcpdump -B "$buffer_kib" -ni "$device" -w hold.pcap udp > capture.log 2>&1 &
 fi
 capture=$!

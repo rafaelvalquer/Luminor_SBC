@@ -19,8 +19,10 @@ def sync_range(fd, start_byte, end_byte):
     return monotonic_ns() - start
 
 
-def capture_sink(source, path, *, run_bytes=64*MIB):
-    written = submitted = flushes = longest = 0
+def capture_sink(source, path, *, run_bytes=64*MIB, queue_batches=8):
+    if queue_batches not in (8, 16):
+        raise ValueError("A fila de gravação admite oito ou dezesseis lotes")
+    written = submitted = flushes = longest = peak_queue = wait_ns = 0
     pending = deque()
     with path.open("xb", buffering=MIB) as output, ThreadPoolExecutor(max_workers=1) as sync:
         while block := source.read(MIB):
@@ -31,22 +33,29 @@ def capture_sink(source, path, *, run_bytes=64*MIB):
                 submitted = written
                 flushes += 1
                 # Limite a quantidade de dados aguardando sincronização.
-                if len(pending) >= 8:
+                peak_queue = max(peak_queue, len(pending))
+                if len(pending) >= queue_batches:
+                    start = monotonic_ns()
                     longest = max(longest, pending.popleft().result())
+                    wait_ns = max(wait_ns, monotonic_ns() - start)
         output.flush()
         if written > submitted:
             pending.append(sync.submit(sync_range, output.fileno(), submitted, written))
             flushes += 1
+        peak_queue = max(peak_queue, len(pending))
         for result in pending:
             longest = max(longest, result.result())
-    return {"bytes": written, "sincronizacoes": flushes, "maior_sincronizacao_ms": longest / 1_000_000}
+    return {"bytes": written, "sincronizacoes": flushes, "maior_sincronizacao_ms": longest / 1_000_000,
+            "limite_lotes_pendentes": queue_batches, "pico_fila_lotes": peak_queue,
+            "maior_espera_fila_ms": wait_ns / 1_000_000}
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("capture", type=Path)
+    parser.add_argument("--queue-batches", type=int, choices=(8, 16), default=8)
     args = parser.parse_args()
-    result = capture_sink(sys.stdin.buffer, args.capture)
+    result = capture_sink(sys.stdin.buffer, args.capture, queue_batches=args.queue_batches)
     if result["bytes"] < 24:
         parser.exit(1, "PCAP sem cabeçalho completo\n")
     print(json.dumps(result))

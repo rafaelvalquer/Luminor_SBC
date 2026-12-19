@@ -123,8 +123,12 @@ fi
 opensips_memory=()
 if [[ -n ${LUMINOR_PERF_SBC_SHM_MIB:-} ]]; then
     [[ ${LUMINOR_PERF_CONTAINER:-} == 1 && -f /.dockerenv &&
-       $(ip -o link show | wc -l) -eq 1 && $forwarding == userspace &&
-       ( $LUMINOR_PERF_SBC_SHM_MIB == 32 || $LUMINOR_PERF_SBC_SHM_MIB == 64 ) ]]
+       $(ip -o link show | wc -l) -eq 1 && $forwarding == userspace ]]
+    case "$LUMINOR_PERF_SBC_SHM_MIB" in
+        32|64) ;;
+        96|128) [[ ${LUMINOR_PERF_RYZEN_PARTITIONS:-} =~ ^[2-8]$ && -f pcma-shard/partitions.json ]] ;;
+        *) exit 2 ;;
+    esac
     opensips_memory=(-m "$LUMINOR_PERF_SBC_SHM_MIB")
 fi
 "$runtime/bin/opensips" "${opensips_memory[@]}" -F -P "$PWD/opensips.pid" -f "$sip_config" > sip.log 2>&1 &
