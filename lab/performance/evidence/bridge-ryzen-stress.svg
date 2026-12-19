@@ -1,0 +1,76 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1132" height="510" viewBox="0 0 1132 510" role="img" aria-labelledby="titulo descricao">
+<title id="titulo">Bridge PCMA no Ryzen 9 5950X</title>
+<desc id="descricao">Patamares com qualidade RTP comprovada, separados por duração, pool de memória compartilhada e número de pares SIPp.</desc>
+<rect width="1132" height="510" fill="#f3f6fa"/>
+<g font-family="system-ui, sans-serif" fill="#172c41">
+<text x="32.0" y="45.0" font-size="29" text-anchor="start" font-weight="700" fill="#172c41">Bridge PCMA no Ryzen 9 5950X</text>
+<text x="32.0" y="73.0" font-size="15" text-anchor="start" font-weight="400" fill="#4d657a">Docker/WSL2 · encaminhamento em userspace · duas CPUs lógicas reservadas ao SBC</text>
+<rect x="30" y="102" width="524" height="301" rx="12" fill="#fff" stroke="#dbe5ef"/>
+<text x="53.0" y="136.0" font-size="16" text-anchor="start" font-weight="650" fill="#172c41">CPU do RTPengine em núcleos equivalentes</text>
+<line x1="91" x2="520" y1="351.0" y2="351.0" stroke="#e0e7ef"/>
+<text x="81.0" y="355.0" font-size="12" text-anchor="end" font-weight="400" fill="#4d657a">0</text>
+<line x1="91" x2="520" y1="303.0" y2="303.0" stroke="#e0e7ef"/>
+<text x="81.0" y="307.0" font-size="12" text-anchor="end" font-weight="400" fill="#4d657a">0,5</text>
+<line x1="91" x2="520" y1="255.0" y2="255.0" stroke="#e0e7ef"/>
+<text x="81.0" y="259.0" font-size="12" text-anchor="end" font-weight="400" fill="#4d657a">1</text>
+<line x1="91" x2="520" y1="207.0" y2="207.0" stroke="#e0e7ef"/>
+<text x="81.0" y="211.0" font-size="12" text-anchor="end" font-weight="400" fill="#4d657a">1,5</text>
+<line x1="91" x2="520" y1="159.0" y2="159.0" stroke="#e0e7ef"/>
+<text x="81.0" y="163.0" font-size="12" text-anchor="end" font-weight="400" fill="#4d657a">2</text>
+<text x="91.0" y="373.0" font-size="12" text-anchor="middle" font-weight="400" fill="#4d657a">0</text>
+<text x="162.5" y="373.0" font-size="12" text-anchor="middle" font-weight="400" fill="#4d657a">200</text>
+<text x="234.0" y="373.0" font-size="12" text-anchor="middle" font-weight="400" fill="#4d657a">400</text>
+<text x="305.5" y="373.0" font-size="12" text-anchor="middle" font-weight="400" fill="#4d657a">600</text>
+<text x="377.0" y="373.0" font-size="12" text-anchor="middle" font-weight="400" fill="#4d657a">800</text>
+<text x="448.5" y="373.0" font-size="12" text-anchor="middle" font-weight="400" fill="#4d657a">1.000</text>
+<text x="520.0" y="373.0" font-size="12" text-anchor="middle" font-weight="400" fill="#4d657a">1.200</text>
+<text x="305.5" y="394.0" font-size="13" text-anchor="middle" font-weight="400" fill="#172c41">Chamadas simultâneas</text>
+<circle cx="126.8" cy="325.7" r="5.5" fill="#215b8f" stroke="white" stroke-width="1.25"><title>100 chamadas · 32 MiB · 60 s · 0,264</title></circle>
+<circle cx="162.5" cy="282.5" r="5.5" fill="#215b8f" stroke="white" stroke-width="1.25"><title>200 chamadas · 32 MiB · 60 s · 0,713</title></circle>
+<circle cx="234.0" cy="250.6" r="5.5" fill="#215b8f" stroke="white" stroke-width="1.25"><title>400 chamadas · 32 MiB · 60 s · 1,046</title></circle>
+<circle cx="268.3" cy="219.5" r="5.5" fill="#215b8f" stroke="white" stroke-width="1.25"><title>496 chamadas · 32 MiB · 60 s · 1,370</title></circle>
+<polygon points="309.1,247.0 316.1,254.0 309.1,261.0 302.1,254.0" fill="#6346a2" stroke="white" stroke-width="1.25"><title>610 chamadas · 32 MiB · 300 s · 1,011</title></polygon>
+<rect x="372.0" y="226.6" width="10" height="10" fill="#b84e24" stroke="white" stroke-width="1.25"><title>800 chamadas · 64 MiB · 60 s · um par · 1,244</title></rect>
+<polygon points="434.2,202.4 440.2,214.4 428.2,214.4" fill="#167357" stroke="white" stroke-width="1.25"><title>960 chamadas · 64 MiB · 60 s · dois pares · 1,475</title></polygon>
+<polygon points="520.0,184.7 526.0,196.7 514.0,196.7" fill="#167357" stroke="white" stroke-width="1.25"><title>1200 chamadas · 64 MiB · 60 s · dois pares · 1,659</title></polygon>
+<rect x="577" y="102" width="524" height="301" rx="12" fill="#fff" stroke="#dbe5ef"/>
+<text x="600.0" y="136.0" font-size="16" text-anchor="start" font-weight="650" fill="#172c41">p99 INVITE → 200 OK em milissegundos</text>
+<line x1="638" x2="1067" y1="351.0" y2="351.0" stroke="#e0e7ef"/>
+<text x="628.0" y="355.0" font-size="12" text-anchor="end" font-weight="400" fill="#4d657a">0</text>
+<line x1="638" x2="1067" y1="303.0" y2="303.0" stroke="#e0e7ef"/>
+<text x="628.0" y="307.0" font-size="12" text-anchor="end" font-weight="400" fill="#4d657a">25</text>
+<line x1="638" x2="1067" y1="255.0" y2="255.0" stroke="#e0e7ef"/>
+<text x="628.0" y="259.0" font-size="12" text-anchor="end" font-weight="400" fill="#4d657a">50</text>
+<line x1="638" x2="1067" y1="207.0" y2="207.0" stroke="#e0e7ef"/>
+<text x="628.0" y="211.0" font-size="12" text-anchor="end" font-weight="400" fill="#4d657a">75</text>
+<line x1="638" x2="1067" y1="159.0" y2="159.0" stroke="#e0e7ef"/>
+<text x="628.0" y="163.0" font-size="12" text-anchor="end" font-weight="400" fill="#4d657a">100</text>
+<text x="638.0" y="373.0" font-size="12" text-anchor="middle" font-weight="400" fill="#4d657a">0</text>
+<text x="709.5" y="373.0" font-size="12" text-anchor="middle" font-weight="400" fill="#4d657a">200</text>
+<text x="781.0" y="373.0" font-size="12" text-anchor="middle" font-weight="400" fill="#4d657a">400</text>
+<text x="852.5" y="373.0" font-size="12" text-anchor="middle" font-weight="400" fill="#4d657a">600</text>
+<text x="924.0" y="373.0" font-size="12" text-anchor="middle" font-weight="400" fill="#4d657a">800</text>
+<text x="995.5" y="373.0" font-size="12" text-anchor="middle" font-weight="400" fill="#4d657a">1.000</text>
+<text x="1067.0" y="373.0" font-size="12" text-anchor="middle" font-weight="400" fill="#4d657a">1.200</text>
+<text x="852.5" y="394.0" font-size="13" text-anchor="middle" font-weight="400" fill="#172c41">Chamadas simultâneas</text>
+<circle cx="673.8" cy="344.6" r="5.5" fill="#215b8f" stroke="white" stroke-width="1.25"><title>100 chamadas · 32 MiB · 60 s · 3,332</title></circle>
+<circle cx="709.5" cy="326.2" r="5.5" fill="#215b8f" stroke="white" stroke-width="1.25"><title>200 chamadas · 32 MiB · 60 s · 12,914</title></circle>
+<circle cx="781.0" cy="298.4" r="5.5" fill="#215b8f" stroke="white" stroke-width="1.25"><title>400 chamadas · 32 MiB · 60 s · 27,373</title></circle>
+<circle cx="815.3" cy="289.3" r="5.5" fill="#215b8f" stroke="white" stroke-width="1.25"><title>496 chamadas · 32 MiB · 60 s · 32,157</title></circle>
+<circle cx="845.4" cy="185.5" r="5.5" fill="#215b8f" stroke="white" stroke-width="1.25"><title>580 chamadas · 32 MiB · 60 s · 86,173</title></circle>
+<polygon points="856.1,252.0 863.1,259.0 856.1,266.0 849.1,259.0" fill="#6346a2" stroke="white" stroke-width="1.25"><title>610 chamadas · 32 MiB · 300 s · 47,928</title></polygon>
+<rect x="861.8" y="246.8" width="10" height="10" fill="#b84e24" stroke="white" stroke-width="1.25"><title>640 chamadas · 64 MiB · 60 s · um par · 51,686</title></rect>
+<rect x="919.0" y="198.0" width="10" height="10" fill="#b84e24" stroke="white" stroke-width="1.25"><title>800 chamadas · 64 MiB · 60 s · um par · 77,089</title></rect>
+<polygon points="981.2,280.2 987.2,292.2 975.2,292.2" fill="#167357" stroke="white" stroke-width="1.25"><title>960 chamadas · 64 MiB · 60 s · dois pares · 33,232</title></polygon>
+<polygon points="1067.0,273.2 1073.0,285.2 1061.0,285.2" fill="#167357" stroke="white" stroke-width="1.25"><title>1200 chamadas · 64 MiB · 60 s · dois pares · 36,896</title></polygon>
+<circle cx="41.0" cy="435.0" r="5.5" fill="#215b8f" stroke="white" stroke-width="1.25"><title>32 MiB · 60 s</title></circle>
+<text x="56.0" y="440.0" font-size="14" text-anchor="start" font-weight="400" fill="#172c41">32 MiB · 60 s</text>
+<polygon points="240.0,428.0 247.0,435.0 240.0,442.0 233.0,435.0" fill="#6346a2" stroke="white" stroke-width="1.25"><title>32 MiB · 300 s</title></polygon>
+<text x="255.0" y="440.0" font-size="14" text-anchor="start" font-weight="400" fill="#172c41">32 MiB · 300 s</text>
+<rect x="456.0" y="430.0" width="10" height="10" fill="#b84e24" stroke="white" stroke-width="1.25"><title>64 MiB · 60 s · um par</title></rect>
+<text x="476.0" y="440.0" font-size="14" text-anchor="start" font-weight="400" fill="#172c41">64 MiB · 60 s · um par</text>
+<polygon points="746.0,428.0 752.0,440.0 740.0,440.0" fill="#167357" stroke="white" stroke-width="1.25"><title>64 MiB · 60 s · dois pares</title></polygon>
+<text x="761.0" y="440.0" font-size="14" text-anchor="start" font-weight="400" fill="#172c41">64 MiB · 60 s · dois pares</text>
+<text x="32.0" y="479.0" font-size="13" text-anchor="start" font-weight="400" fill="#4d657a">Cada ponto representa uma rodada validada. A configuração do gerador e da captura variou entre as séries.</text>
+</g>
+</svg>
