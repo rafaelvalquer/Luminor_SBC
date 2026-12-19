@@ -6,7 +6,7 @@ Os degraus exploratórios de Bridge Userspace chegaram a 25 diálogos simultâne
 | --- | --- | --- | --- |
 | SIP Only | Pendente | Pendente | Pendente |
 | Bridge Kernel | Pendente | Controle do módulo ausente na leitura | 10 simultâneas por 30 s, exploratório |
-| Bridge Userspace | 580 a 116 CAPS por 60 s com SHM de 32 MiB e 640 a 128 CAPS com 64 MiB, diagnóstico local Docker/WSL2 | 25 simultâneas por 60 s com gerador externo. 496 a 100 CAPS por 60 s em diagnóstico local | 10 simultâneas por 30 s com gerador externo |
+| Bridge Userspace | 610 a 122 CAPS por 300 s com SHM de 32 MiB e 800 a 160 CAPS por 60 s com 64 MiB, diagnóstico local Docker/WSL2. [Evidência](evidence/bridge-ryzen-shm.json) | 25 simultâneas por 60 s com gerador externo. 496 a 100 CAPS por 60 s em diagnóstico local | 10 simultâneas por 30 s com gerador externo |
 | Pass-through G.711 | Pendente | Pendente | Pendente |
 | Pass-through G.729 | Pendente | Pendente | Pendente |
 | Transcoding Standard | Em reserva pelo soak | PCMA/PCMU ↔ G.729, 400 a 200 CAPS, ABBA local de 4 s | Pendente |
