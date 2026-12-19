@@ -8,9 +8,11 @@ import (
 	"net/netip"
 	"regexp"
 	"strings"
+
+	"github.com/rafaelvalquer/Luminor_SBC/internal/hepframe"
 )
 
-const maxDatagram = 32 << 10
+const maxDatagram = hepframe.MaxDatagram
 
 var (
 	errDatagram = errors.New("invalid SIP trace datagram")
@@ -44,27 +46,9 @@ func decodeHEP(packet []byte, listeners map[netip.AddrPort]bool) (Event, error) 
 
 func decodeHEPWindow(packet []byte, listeners map[netip.AddrPort]bool, window diagnosticWindow) (Event, error) {
 	var event Event
-	if len(packet) < 6 || len(packet) > maxDatagram || !bytes.Equal(packet[:4], []byte("HEP3")) || int(binary.BigEndian.Uint16(packet[4:6])) != len(packet) {
+	chunks, err := hepframe.Decode(packet)
+	if err != nil {
 		return event, errDatagram
-	}
-	var chunks [18][]byte
-	for offset := 6; offset < len(packet); {
-		if len(packet)-offset < 6 {
-			return event, errDatagram
-		}
-		vendor := binary.BigEndian.Uint16(packet[offset:])
-		kind := binary.BigEndian.Uint16(packet[offset+2:])
-		size := int(binary.BigEndian.Uint16(packet[offset+4:]))
-		if size < 6 || size > len(packet)-offset {
-			return event, errDatagram
-		}
-		if vendor == 0 && kind > 0 && int(kind) < len(chunks) {
-			if chunks[kind] != nil || kind == 16 {
-				return event, errDatagram
-			}
-			chunks[kind] = packet[offset+6 : offset+size]
-		}
-		offset += size
 	}
 	if len(chunks[1]) != 1 || len(chunks[2]) != 1 || len(chunks[7]) != 2 || len(chunks[8]) != 2 ||
 		len(chunks[9]) != 4 || len(chunks[10]) != 4 || len(chunks[11]) != 1 || chunks[11][0] != 1 ||

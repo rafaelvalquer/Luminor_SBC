@@ -1,0 +1,210 @@
+package mediatrace
+
+import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/binary"
+	"encoding/json"
+	"errors"
+	"io"
+	"net/netip"
+	"strconv"
+
+	"github.com/rafaelvalquer/Luminor_SBC/internal/hepframe"
+)
+
+var ErrRTCPDatagram = errors.New("invalid RTPengine RTCP observation")
+
+// RTCPObservation contains the numeric parts of a report received by the relay
+// before any SSRC translation. It has no raw addresses, identifiers or SDES.
+type RTCPObservation struct {
+	ObservedUS            int64
+	CaptureID             uint32
+	SessionKey, SourceKey [32]byte
+	DestinationKey        [32]byte
+	ReporterSSRC          uint32
+	Sender                *RTCPSender
+	Reports               []RTCPReport
+}
+
+type RTCPSender struct {
+	NTPSeconds, NTPFraction, RTPTimestamp, Packets, Octets uint32
+}
+
+type RTCPReport struct {
+	SourceSSRC, HighestSequence, JitterTicks uint32
+	LastSenderReport, DelaySinceSenderReport uint32
+	CumulativeLoss                           int32
+	FractionLost                             uint8
+}
+
+// DecodeRTCPHEP accepts the pinned RTPengine HEP RTCP JSON dialect. A nil
+// observation and nil error denotes SDES-only input. CaptureID identifies the
+// configured producer, while authentication and attempt attribution are external.
+func DecodeRTCPHEP(packet []byte, captureID uint32) (*RTCPObservation, error) {
+	chunks, err := hepframe.Decode(packet)
+	if err != nil || captureID == 0 || !bytes.Equal(chunks[2], []byte{17}) ||
+		!bytes.Equal(chunks[11], []byte{5}) || len(chunks[12]) != 4 ||
+		binary.BigEndian.Uint32(chunks[12]) != captureID || len(chunks[1]) != 1 ||
+		len(chunks[7]) != 2 || len(chunks[8]) != 2 || len(chunks[9]) != 4 || len(chunks[10]) != 4 ||
+		len(chunks[17]) == 0 || len(chunks[17]) > 512 {
+		return nil, ErrRTCPDatagram
+	}
+
+	var source, destination []byte
+	switch chunks[1][0] {
+	case 2:
+		source, destination = chunks[3], chunks[4]
+		if len(source) != 4 || len(destination) != 4 || chunks[5] != nil || chunks[6] != nil {
+			return nil, ErrRTCPDatagram
+		}
+	case 10:
+		source, destination = chunks[5], chunks[6]
+		if len(source) != 16 || len(destination) != 16 || chunks[3] != nil || chunks[4] != nil {
+			return nil, ErrRTCPDatagram
+		}
+	default:
+		return nil, ErrRTCPDatagram
+	}
+	srcIP, _ := netip.AddrFromSlice(source)
+	dstIP, _ := netip.AddrFromSlice(destination)
+	srcIP, dstIP = srcIP.Unmap(), dstIP.Unmap()
+	srcPort, dstPort := binary.BigEndian.Uint16(chunks[7]), binary.BigEndian.Uint16(chunks[8])
+	seconds, micros := binary.BigEndian.Uint32(chunks[9]), binary.BigEndian.Uint32(chunks[10])
+	if srcPort == 0 || dstPort == 0 || srcIP.IsUnspecified() || dstIP.IsUnspecified() ||
+		seconds == 0 || micros >= 1_000_000 {
+		return nil, ErrRTCPDatagram
+	}
+
+	fields, err := rtcpObject(chunks[15])
+	if err != nil {
+		return nil, err
+	}
+	kind, err := rtcpNumber(fields["type"], 8)
+	if err != nil {
+		if fields["type"] == nil && fields["ssrc"] == nil && fields["report_count"] == nil &&
+			fields["report_blocks"] == nil && fields["sender_information"] == nil && fields["sdes_information"] != nil {
+			return nil, nil
+		}
+		return nil, err
+	}
+	if kind != 200 && kind != 201 {
+		return nil, ErrRTCPDatagram
+	}
+	reporter, err := rtcpNumber(fields["ssrc"], 32)
+	if err != nil {
+		return nil, err
+	}
+	count, err := rtcpNumber(fields["report_count"], 5)
+	if err != nil {
+		return nil, err
+	}
+	blocks := json.NewDecoder(bytes.NewReader(fields["report_blocks"]))
+	first, err := blocks.Token()
+	if err != nil || first != json.Delim('[') {
+		return nil, ErrRTCPDatagram
+	}
+
+	session := sha256.Sum256(chunks[17])
+	observation := &RTCPObservation{
+		ObservedUS: int64(seconds)*1_000_000 + int64(micros), CaptureID: captureID,
+		SessionKey: session, ReporterSSRC: reporter,
+		SourceKey:      rtcpEndpointKey(session, netip.AddrPortFrom(srcIP, srcPort)),
+		DestinationKey: rtcpEndpointKey(session, netip.AddrPortFrom(dstIP, dstPort)),
+	}
+	if kind == 200 {
+		sender, err := rtcpNumbers(fields["sender_information"],
+			"ntp_timestamp_sec", "ntp_timestamp_usec", "rtp_timestamp", "packets", "octets")
+		if err != nil {
+			return nil, err
+		}
+		observation.Sender = &RTCPSender{
+			NTPSeconds: sender[0], NTPFraction: sender[1], RTPTimestamp: sender[2], Packets: sender[3], Octets: sender[4],
+		}
+	} else if fields["sender_information"] != nil {
+		return nil, ErrRTCPDatagram
+	}
+	observation.Reports = make([]RTCPReport, 0, count)
+	for blocks.More() {
+		if len(observation.Reports) == int(count) {
+			return nil, ErrRTCPDatagram
+		}
+		var block json.RawMessage
+		if err := blocks.Decode(&block); err != nil {
+			return nil, ErrRTCPDatagram
+		}
+		values, err := rtcpNumbers(block, "source_ssrc", "highest_seq_no", "ia_jitter", "lsr", "dlsr",
+			"packets_lost", "fraction_lost")
+		if err != nil || values[5] > 0xffffff || values[6] > 255 {
+			return nil, ErrRTCPDatagram
+		}
+		observation.Reports = append(observation.Reports, RTCPReport{
+			SourceSSRC: values[0], HighestSequence: values[1], JitterTicks: values[2], LastSenderReport: values[3],
+			DelaySinceSenderReport: values[4], CumulativeLoss: int32(values[5]<<8) >> 8, FractionLost: uint8(values[6]),
+		})
+	}
+	end, err := blocks.Token()
+	if err != nil || end != json.Delim(']') || len(observation.Reports) != int(count) {
+		return nil, ErrRTCPDatagram
+	}
+	return observation, nil
+}
+
+func rtcpEndpointKey(session [32]byte, endpoint netip.AddrPort) [32]byte {
+	return sha256.Sum256(append(session[:len(session):len(session)], endpoint.String()...))
+}
+
+func rtcpNumber(raw json.RawMessage, bits int) (uint32, error) {
+	value, err := strconv.ParseUint(string(raw), 10, bits)
+	if err != nil {
+		return 0, ErrRTCPDatagram
+	}
+	return uint32(value), nil
+}
+
+func rtcpNumbers(raw json.RawMessage, names ...string) ([]uint32, error) {
+	fields, err := rtcpObject(raw)
+	if err != nil {
+		return nil, err
+	}
+	numbers := make([]uint32, len(names))
+	for index, name := range names {
+		numbers[index], err = rtcpNumber(fields[name], 32)
+		if err != nil {
+			return nil, err
+		}
+	}
+	return numbers, nil
+}
+
+func rtcpObject(raw []byte) (map[string]json.RawMessage, error) {
+	decoder := json.NewDecoder(bytes.NewReader(raw))
+	token, err := decoder.Token()
+	if err != nil || token != json.Delim('{') {
+		return nil, ErrRTCPDatagram
+	}
+	fields := make(map[string]json.RawMessage)
+	for decoder.More() {
+		key, err := decoder.Token()
+		if err != nil || len(fields) == 24 {
+			return nil, ErrRTCPDatagram
+		}
+		name := key.(string) // An object key from encoding/json is always a string.
+		if _, duplicate := fields[name]; duplicate {
+			return nil, ErrRTCPDatagram
+		}
+		var value json.RawMessage
+		if err := decoder.Decode(&value); err != nil {
+			return nil, ErrRTCPDatagram
+		}
+		fields[name] = value
+	}
+	end, err := decoder.Token()
+	if err != nil || end != json.Delim('}') {
+		return nil, ErrRTCPDatagram
+	}
+	if _, err := decoder.Token(); err != io.EOF {
+		return nil, ErrRTCPDatagram
+	}
+	return fields, nil
+}

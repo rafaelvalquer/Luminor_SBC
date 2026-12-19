@@ -1647,3 +1647,17 @@ A permutação das identidades NG da captura reprovou a associação. A revisão
 | call.pcap | 1c7f8725564478e5c03fc7e2a426ed7ef3d7208aa0f96a872015c8dd42255d33 |
 | hep.json | 9904c4d93fa18c989f57f3dc64327fb579e907b569728e70261d9bd2ed748a5a |
 | correlation.json | ac5352bf95d8e62646d0aa28d062432ca1d80518483d0ffc09141583347459e4 |
+
+### Normalização de RTCP HEP
+
+O decoder Go compartilha a validação do envelope HEP3 com o SIP Ladder. O modo RTCP aceita o protocolo RTCP JSON do RTPengine fixado, transportado por UDP, com Capture ID esperado e até 31 blocos por SR ou RR. Só devolve horários, contadores e identificadores numéricos ou derivados. A saída preserva a perda acumulada com sinal de 24 bits, a fração NTP binária do SR, o jitter em unidades do relógio RTP e LSR/DLSR. Ela mantém os SSRCs recebidos, anteriores à tradução. Um pacote exclusivamente SDES é descartado. Em um SR acompanhado de SDES, só os dados numéricos do SR e de seus blocos saem do decoder. Objetos ambíguos com chaves repetidas são recusados, inclusive quando o JSON resulta de mais de um SR ou RR no mesmo datagrama composto.
+
+O conjunto normalizado leva um digest da sessão NG e digests de endpoints separados por sessão. Esses valores servem à correlação. Capture ID identifica uma configuração de captura e ainda exige autenticação ou isolamento do remetente no futuro ingresso. A sessão NG sozinha pode sobreviver ao failover e não permite escolher a tentativa. O vínculo persistente exige evidência conjunta da tentativa, dos endpoints e do intervalo observado. O decoder permanece fora do caminho de sinalização e mídia e esta etapa não instala um coletor.
+
+O replay extraiu os payloads UDP destinados à porta de HEP dos PCAPs CQ, LQ e do failover, com tshark em Docker offline. O teste TestDecodeRTCPHEPCaptures lê os arquivos cq.hex, lq.hex e switch.hex no diretório LUMINOR_RTCP_HEP_CAPTURE_DIR. Passaram quatro SRs e quatro pares por captura direta, com um SDES descartado em cada. Na captura SIP, seis SRs corresponderam a duas sessões com dois e quatro pares. Os controles recusaram tipo SIP e NG, Capture ID divergente, chaves duplicadas, contagem incorreta, perda fora de faixa e IPv4 não especificado em formato mapeado. A revisão independente conferiu a normalização do endereço antes do digest e a compatibilidade do envelope SIP. Passaram go vet ./... e go test -race ./... com o replay habilitado, sem banco configurado para as suítes transacionais opcionais.
+
+| Evidência em .worktrees/p7-rtcp-hep-20261219/go-replay/ | SHA-256 |
+| --- | --- |
+| cq.hex | 97fe84cb2d29bf947b244d9166137a46af8e8db2db356b234a9159ec593ad6bd |
+| lq.hex | 9751b959b9b2189fa9a264e98d80547c72f04d4158616fef0a6a9396bf581391 |
+| switch.hex | 35ad1b4503ec214f90f67c5a040ac2d8103e7c5d0f6534186e30d6382bfb0d2d |

@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Normalização de RTCP HEP antes da coleta persistente
+
+O decoder Go já lê o HEP do RTPengine e produz observações numéricas separadas por emissor e fonte. O replay dos PCAPs comprovou o descarte do SDES, o isolamento de duas chamadas concorrentes e a preservação dos contadores. A validação do envelope é compartilhada com SIP Ladder. A associação a uma tentativa em serviço ainda depende de autenticar a origem e resolver os endpoints e o intervalo de validade. [Contrato e evidências](docs/development/call-health-intelligence.md#normalização-de-rtcp-hep)
+
 ## Associação do HEP RTCP à tentativa em failover SIP
 
 Duas chamadas PCMA concorreram e fizeram failover de 503 para 200. O auditor ligou os datagramas HEP às tentativas atendidas por identidade NG, endereço e ordem observada no PCAP. A chamada estável teve dois Receiver Reports e a chamada com troca de SSRC teve quatro. A troca das identidades entre chamadas foi rejeitada. O teste é offline. A fila da Lightsail estava ocupada na verificação. [Resultados](docs/development/call-health-intelligence.md#hep-rtcp-em-failover-sip)
