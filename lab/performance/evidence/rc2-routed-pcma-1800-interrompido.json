@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "rodada": "4819f0b6f0a9",
+  "status": "INTERROMPIDO",
+  "motivo": "desconexão do controlador antes da validação final",
+  "chamadas_planejadas": 10,
+  "caps_planejados": 2,
+  "janela_planejada_s": 1800,
+  "variante": "optimized",
+  "codec": "PCMA",
+  "encerramento_unidades_utc": "2026-12-15T22:15Z",
+  "captura_bytes": {
+    "hostinger": 474783368,
+    "lightsail": 474857344
+  },
+  "descartes_tcpdump": {
+    "hostinger": 0,
+    "lightsail": 0
+  },
+  "prova_final": null,
+  "marcador_desconexao_lightsail": true,
+  "sha256_stdout": {
+    "sbc": "afb68a723af002b4c547b5f9a1553d8fc94b9c02e016e87fb8acf5ad251fb21d",
+    "generator": "648e3a23336f23dde71d06f791c2f3c2a8dd8b8b94304117404418650b81d310"
+  },
+  "arquivo_reversivel_de_execucao_anterior": {
+    "rodada": "1a87dd1bc36b",
+    "host": "lightsail",
+    "arquivo": "hold-10-2-1800/hold.pcap.gz",
+    "sha256_gzip": "17dc10073543a82e651d3ddc79c2b905f2d2e57546bbee39a5b6107711b1644e",
+    "sha256_pcap": "83958a45f50c61c4330f5464ab5a3012389e8e554375e430c4ab673cd97fd6a6",
+    "bytes_gzip": 76132645
+  }
+}

@@ -32,7 +32,8 @@ if [[ ${5:-} == ryzen-pcma-sipp373 ]]; then
        $(ulimit -Sn) == 1024 && $(ulimit -Hn) == 1024 &&
        ! -e $root/rc2/profile.json ]]
     python3 -B "$tools/hold_plan.py" verify-ryzen-sipp "$(command -v sipp)" >&2
-    buffer_kib=65536
+    buffer_kib=${LUMINOR_PERF_RYZEN_CAPTURE_KIB:-65536}
+    [[ $buffer_kib == 65536 || $buffer_kib == 131072 ]]
 fi
 if [[ ${5:-} == rc2-routed-generator ]]; then
     [[ $device != lo && -f $root/rc2/profile.json ]]

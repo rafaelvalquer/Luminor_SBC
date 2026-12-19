@@ -113,7 +113,7 @@ A correlação offline por porta, SSRC, sequência e timestamp RTP encontrou qua
 
 Média de 0,03381 núcleo no cgroup em Userspace e 0,00650 em Kernel, delta relativo de -80,8%. A CPU de execução do guest inteiro foi 2,93% em Userspace e 1,77% em Kernel. São medidas de escopos distintos. O cgroup inclui capturador e amostrador, que consulta a tabela somente no Kernel. O guest inclui softirq e serviços concorrentes. A carga fixa exploratória sustenta somente a comparação das janelas observadas.
 
-As duas sequências preservaram os logs e PCAPs nos diretórios privados da bancada. [Dados JSON, proveniência e hashes](evidence/encaminhamento-pcma.json) · [Métricas por rodada em CSV](evidence/encaminhamento-pcma.csv)
+As duas sequências preservaram os logs e PCAPs nos diretórios privados da bancada. [Dados JSON, proveniência e hashes](evidence/encaminhamento-pcma.json) · [Métricas por rodada em CSV](evidence/encaminhamento-pcma.csv) · [Gráfico Kernel e Userspace](evidence/bridge-shm-kernel-comparison.svg)
 
 ## Bridge AUTO nas duas VPSs
 
@@ -219,3 +219,7 @@ O refinamento a 610 chamadas e 122 CAPS por 300 s com SHM de 32 MiB completou os
 O controle direto do gerador Ryzen sem SBC confirmou 960 chamadas a 192 CAPS por 60 s. Cada perna teve 3,6 milhões de quadros, com zero lacunas e captura completa. As CPUs 20 e 22 registraram ocupações de 80,34% e 80,11%, os dois processos chegaram a 967 descritores amostrados e os contadores UDP de erro ficaram em zero. O controle comprova oferta de 120% para um degrau de 800 chamadas a 160 CAPS e não mede capacidade do SBC. [Dados do gerador](evidence/ryzen-generator-960.json)
 
 A 800 chamadas e 160 CAPS com SHM de 64 MiB, os 800 diálogos foram estabelecidos e drenaram a zero. O capturador descartou 1.148.549 pacotes, enquanto o gravador registrou uma sincronização de 9,741 s. A qualidade de mídia integral ficou sem evidência nesse degrau. A telemetria cobriu 144 threads do OpenSIPS e do RTPengine ao longo do patamar e foi preservada para diagnóstico, sem validar capacidade. [Resultados por thread e evidência da invalidação](evidence/bridge-ryzen-shm.json)
+
+Em novo refinamento com o gravador assíncrono e oito lotes pendentes, o Ryzen completou 610 chamadas a 122 CAPS por 300 s. Os descartes do capturador caíram de 1.589.016 para quatro, com zero eventos no limite de memória do cgroup e zero sessões NG finais. O controle ainda ficou inválido para capacidade por falta de uma captura integral sem descartes. [Contagens da repetição](evidence/bridge-ryzen-shm.json)
+
+Com o buffer de captura de 128 MiB, o Ryzen validou **610 chamadas por 300 s** com SHM de 32 MiB. O patamar mediu 121,99 CAPS e p99 SIP de 47,928 ms. A captura integral registrou 9.607.500 quadros por perna, zero lacunas, duplicatas ou descartes e áudio PCMA compatível com a fonte em todos os fluxos. Os SIPp chegaram a 617 descritores cada e a lista NG terminou vazia. O intervalo observado com SHM de 32 MiB ficou entre o último sucesso a 610 e a falha de alocação a 640. A largura do intervalo foi 4,9% sobre o último sucesso. [Prova do patamar](evidence/bridge-ryzen-shm.json)
