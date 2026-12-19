@@ -1,0 +1,246 @@
+{
+  "browser": "158.0.8127.109",
+  "node": "v22.17.0",
+  "viewport": {
+    "width": 1366,
+    "height": 900
+  },
+  "repetitions": 7,
+  "alpha": {
+    "cold": {
+      "loginFieldVisibleMs": 1001.3,
+      "domInteractiveMs": 931.6,
+      "firstPaintMs": 1008,
+      "initialAssetBytes": 288600,
+      "heapBytes": 3834012
+    },
+    "build": {
+      "count": 3,
+      "total": 289060,
+      "gzip": 87011,
+      "items": [
+        {
+          "file": "index.html",
+          "bytes": 460,
+          "gzip": 292
+        },
+        {
+          "file": "assets/index-B46L9Ig4.js",
+          "bytes": 280837,
+          "gzip": 84166
+        },
+        {
+          "file": "assets/index-BIaElfw-.css",
+          "bytes": 7763,
+          "gzip": 2553
+        }
+      ]
+    },
+    "observations": [
+      {
+        "loginFieldVisibleMs": 971.1118999999999,
+        "domInteractiveMs": 895.4000000059605,
+        "firstPaintMs": 1084,
+        "initialAssetBytes": 288600,
+        "heapBytes": 3834495
+      },
+      {
+        "loginFieldVisibleMs": 1001.2621999999997,
+        "domInteractiveMs": 931.5999999940395,
+        "firstPaintMs": 1008,
+        "initialAssetBytes": 288600,
+        "heapBytes": 3833636
+      },
+      {
+        "loginFieldVisibleMs": 1009.3715000000002,
+        "domInteractiveMs": 943.1000000089407,
+        "firstPaintMs": 1024,
+        "initialAssetBytes": 288600,
+        "heapBytes": 3834012
+      },
+      {
+        "loginFieldVisibleMs": 1005.6141000000007,
+        "domInteractiveMs": 934.2999999970198,
+        "firstPaintMs": 1004,
+        "initialAssetBytes": 288600,
+        "heapBytes": 3833592
+      },
+      {
+        "loginFieldVisibleMs": 995.3012999999992,
+        "domInteractiveMs": 926.7999999970198,
+        "firstPaintMs": 1004,
+        "initialAssetBytes": 288600,
+        "heapBytes": 3834012
+      },
+      {
+        "loginFieldVisibleMs": 1017.5377999999982,
+        "domInteractiveMs": 942.7000000029802,
+        "firstPaintMs": 1020,
+        "initialAssetBytes": 288600,
+        "heapBytes": 3834012
+      },
+      {
+        "loginFieldVisibleMs": 77.87960000000021,
+        "domInteractiveMs": 9.900000005960464,
+        "firstPaintMs": 92,
+        "initialAssetBytes": 288600,
+        "heapBytes": 3833657
+      }
+    ]
+  },
+  "consoleV2": {
+    "cold": {
+      "loginFieldVisibleMs": 995.1,
+      "domInteractiveMs": 929.8,
+      "firstPaintMs": 1004,
+      "initialAssetBytes": 243812,
+      "heapBytes": 3828934
+    },
+    "build": {
+      "count": 15,
+      "total": 352421,
+      "gzip": 112012,
+      "items": [
+        {
+          "file": "index.html",
+          "bytes": 492,
+          "gzip": 309
+        },
+        {
+          "file": "assets/admin-BEgBfBo3.css",
+          "bytes": 759,
+          "gzip": 379
+        },
+        {
+          "file": "assets/artifact-BUYzCoTw.js",
+          "bytes": 6045,
+          "gzip": 2328
+        },
+        {
+          "file": "assets/history-zEQ3BHUN.js",
+          "bytes": 5290,
+          "gzip": 2109
+        },
+        {
+          "file": "assets/index-BxdjpX3d.css",
+          "bytes": 15752,
+          "gzip": 3692
+        },
+        {
+          "file": "assets/index-DcIL21mz.js",
+          "bytes": 228060,
+          "gzip": 72142
+        },
+        {
+          "file": "assets/pages-C5ALdWXg.js",
+          "bytes": 23691,
+          "gzip": 7151
+        },
+        {
+          "file": "assets/profile-Domq2hZH.js",
+          "bytes": 1287,
+          "gzip": 759
+        },
+        {
+          "file": "assets/reports-CyJex5cA.js",
+          "bytes": 2727,
+          "gzip": 1413
+        },
+        {
+          "file": "assets/shared-Dx4-ctsf.css",
+          "bytes": 3566,
+          "gzip": 994
+        },
+        {
+          "file": "assets/simulation-DWNVcnYk.js",
+          "bytes": 5253,
+          "gzip": 2143
+        },
+        {
+          "file": "assets/transcoding-diagnostics-D7sIeD53.js",
+          "bytes": 3634,
+          "gzip": 1656
+        },
+        {
+          "file": "assets/users-rFH8Ru4y.js",
+          "bytes": 3261,
+          "gzip": 1616
+        },
+        {
+          "file": "assets/views-B0qKCx94.js",
+          "bytes": 47856,
+          "gzip": 13296
+        },
+        {
+          "file": "assets/wizard-BNvZFh8U.js",
+          "bytes": 4748,
+          "gzip": 2025
+        }
+      ]
+    },
+    "observations": [
+      {
+        "loginFieldVisibleMs": 987.6354000000001,
+        "domInteractiveMs": 922.8000000119209,
+        "firstPaintMs": 1036,
+        "initialAssetBytes": 243812,
+        "heapBytes": 3829090
+      },
+      {
+        "loginFieldVisibleMs": 998.9744000000001,
+        "domInteractiveMs": 929.7999999970198,
+        "firstPaintMs": 1004,
+        "initialAssetBytes": 243812,
+        "heapBytes": 3828934
+      },
+      {
+        "loginFieldVisibleMs": 1006.5525000000007,
+        "domInteractiveMs": 943.6000000089407,
+        "firstPaintMs": 1008,
+        "initialAssetBytes": 243812,
+        "heapBytes": 3828910
+      },
+      {
+        "loginFieldVisibleMs": 995.0987000000005,
+        "domInteractiveMs": 924.5,
+        "firstPaintMs": 1004,
+        "initialAssetBytes": 243812,
+        "heapBytes": 3828955
+      },
+      {
+        "loginFieldVisibleMs": 987.9256000000005,
+        "domInteractiveMs": 915.5999999940395,
+        "firstPaintMs": 1000,
+        "initialAssetBytes": 243812,
+        "heapBytes": 3829043
+      },
+      {
+        "loginFieldVisibleMs": 998.3610000000008,
+        "domInteractiveMs": 934.0999999940395,
+        "firstPaintMs": 1012,
+        "initialAssetBytes": 243812,
+        "heapBytes": 3828606
+      },
+      {
+        "loginFieldVisibleMs": 992.1425999999992,
+        "domInteractiveMs": 930.4000000059605,
+        "firstPaintMs": 992,
+        "initialAssetBytes": 243812,
+        "heapBytes": 3828923
+      }
+    ]
+  },
+  "operatorFlow": {
+    "dashboardMs": 152.5,
+    "trunksTableMs": 846.9,
+    "chartRequestCounts": {
+      "/api/v1/auth/login": 1,
+      "/api/v1/media/metrics": 1,
+      "/api/v1/system/metrics": 1,
+      "/api/v1/sip/metrics": 1,
+      "/api/v1/system/health/history": 1,
+      "/api/v1/system/status": 1
+    },
+    "screenshotFlowMs": 4066.9
+  }
+}

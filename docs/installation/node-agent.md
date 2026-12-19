@@ -33,3 +33,9 @@ O DEB e o bundle Alpha incluem os módulos Python junto ao compilador. O ensaio 
 O usuário do agente precisa ler os módulos e executar o inicializador do OpenSIPS instalado pelo pacote de configuração. A rota local `POST /v1/config/validate` recompila o perfil e compara seu artefato com `X-Luminor-Artifact-SHA256`. O inicializador verifica o manifesto dos módulos e executa `opensips -C` em um arquivo temporário privado. O executor publica o artefato compilado byte a byte. A variável `LUMINOR_OPENSIPS_MODULE_DIR` é opcional e permite reconhecer revisões gravadas pelo executor anterior com um prefixo `mpath`.
 
 A validação nativa utiliza o preparador em /usr/lib/luminor/sbc/opensips-runtime.sh, distribuído pelo pacote de configuração. Instale o pacote de módulos da mesma versão. O preparador valida os hashes e prioriza esses módulos, usando a mesma ordem de busca da unidade de sinalização. Arquivos ausentes ou divergentes tornam a validação indisponível.
+
+## Executor local de Packet Capture
+
+O executor irmão `luminor-packet-capture` usa um socket Unix próprio em `/run/luminor-packet-capture/control.sock`. Somente a identidade administrada da API entra no grupo exclusivo do socket. O agente de status e configuração conserva sua unidade e seu conjunto de capabilities. O executor e seu subprocesso `tcpdump` executam como `luminor-capture` com `CAP_NET_RAW`, sem shell e com `NoNewPrivileges`. A interface real, os filtros e a política de configuração são validados no nó antes de iniciar a coleta.
+
+O executor registra no journal as transições por identificador e responsável, sem payload SIP/RTP, filtro ou caminho privado. As métricas agregam atividade, bytes utilizados, descartes, estados e motivos de limite. A recuperação após reinicialização marca registros deixados ativos como falhos e remove PCAPs cuja finalização ficou interrompida. [Provisionamento do executor](packet-capture.md)

@@ -1,0 +1,5 @@
+.console-v2 .v2-gallery { max-inline-size: 94rem; margin: auto; padding: clamp(1rem, 3vw, 2.5rem); }
+.console-v2 .v2-gallery-title { display: flex; align-items: end; justify-content: space-between; flex-wrap: wrap; gap: 1rem; }
+.console-v2 .v2-gallery-title h1 { font-size: clamp(1.5rem, 3vw, 2.25rem); }
+.console-v2 .v2-gallery-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr)); gap: 1rem; }
+.console-v2 .v2-gallery-services { list-style: none; margin: 0; padding: 0; }

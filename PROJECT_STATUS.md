@@ -551,3 +551,7 @@ O Alpha `15bb044` preserva a edição ao atualizar a lista de revisões. Chromiu
 | P7–P9 | Backlog remanescente | PARTIAL | `DEVELOPMENT_PLAN.md` | Matriz inicial | Pendente | Dependências por fase | Avançar a partir do laboratório |
 
 Ambiente de desenvolvimento observado em 28/11/2026: Windows NT 10.0.19045, `ssh.exe` disponível, Git 2.56.1.windows.1 invocado por caminho absoluto e repositório inicializado. Plano fornecido como `MASTER_DEVELOPMENT_PLAN.md.txt`.
+
+## Diagnostics Toolkit e Packet Capture
+
+A branch de integração reúne o catálogo de diagnóstico Debian e a captura web opt-in do Console 2.0. A instalação offline do catálogo e a chamada PCMA passaram em QEMU. Chromium, Management API, PostgreSQL e o executor real passaram no fluxo de captura, parada e download. A habilitação operacional aguarda a prova sob carga na bancada dedicada. [Estado da integração](docs/development/unified-integration/PROJECT_STATUS.md#diagnostics-toolkit-e-packet-capture) · [Provisionamento](docs/installation/packet-capture.md)

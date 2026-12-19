@@ -1,0 +1,37 @@
+[Unit]
+Description=Luminor SBC local packet capture executor
+RequiresMountsFor=/var/lib/luminor-packet-capture
+ConditionPathIsMountPoint=/var/lib/luminor-packet-capture
+ConditionPathExists=/etc/luminor/sbc/packet-capture.json
+
+[Service]
+Type=exec
+User=luminor-capture
+Group=luminor-capture-api
+ExecStartPre=+/opt/luminor/sbc/alpha/current/bin/luminor-packet-capture --check-storage
+ExecStart=/opt/luminor/sbc/alpha/current/bin/luminor-packet-capture
+RuntimeDirectory=luminor-packet-capture
+RuntimeDirectoryMode=0750
+UMask=0077
+NoNewPrivileges=yes
+CapabilityBoundingSet=CAP_NET_RAW
+AmbientCapabilities=CAP_NET_RAW
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+ProtectKernelModules=yes
+RestrictSUIDSGID=yes
+RestrictAddressFamilies=AF_UNIX AF_PACKET AF_INET AF_INET6 AF_NETLINK
+ReadWritePaths=/var/lib/luminor-packet-capture
+MemoryMax=192M
+TasksMax=24
+Restart=on-failure
+RestartSec=5s
+KillMode=mixed
+TimeoutStopSec=10s
+
+[Install]
+WantedBy=multi-user.target

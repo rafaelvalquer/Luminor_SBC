@@ -24,14 +24,33 @@ foreach ($directory in $source, $release) {
 }
 
 $snapshot = Join-Path $work 'source.tar'
-Invoke-Checked git @('-C', $repo, 'archive', '-o', $snapshot, $commit, 'go.mod', 'go.sum', 'apps', 'internal', 'database/migrations', 'engines/opensips', 'installer/opensips-runtime.sh', 'infrastructure/systemd/luminor-sbc-agent.service', 'infrastructure/systemd/luminor-sbc-api.service')
+$units = @('luminor-sbc-agent.service', 'luminor-sbc-api.service')
+$consoleV2 = git -C $repo ls-tree --name-only $commit -- apps/web-console/console-v2
+if ($LASTEXITCODE -ne 0) { throw 'Falha ao inspecionar a revisão do console' }
+$packetCapture = git -C $repo ls-tree --name-only $commit -- apps/packet-capture
+if ($LASTEXITCODE -ne 0) { throw 'Falha ao inspecionar o executor de captura' }
+if ($consoleV2) {
+    $units += @('luminor-sbc-deploy.service', 'luminor-sbc-deploy-recover@.service')
+}
+if ($packetCapture) { $units += 'luminor-packet-capture.service' }
+$sourcePaths = @('go.mod', 'go.sum', 'apps', 'internal', 'database/migrations', 'engines/opensips', 'installer/opensips-runtime.sh')
+$sourcePaths += $units | ForEach-Object { "infrastructure/systemd/$_" }
+if ($packetCapture) { $sourcePaths += 'infrastructure/sysusers/luminor-packet-capture.conf' }
+Invoke-Checked git (@('-C', $repo, 'archive', '-o', $snapshot, $commit) + $sourcePaths)
 Invoke-Checked tar.exe @('-xf', $snapshot, '-C', $source)
 
 Push-Location (Join-Path $source 'apps/web-console')
+$priorDeployFlag = $env:VITE_ROUTING_V2_DEPLOY
 try {
+    $env:VITE_ROUTING_V2_DEPLOY = '0'
     Invoke-Checked npm.cmd @('ci', '--no-audit', '--no-fund')
     Invoke-Checked npm.cmd @('run', 'build')
+    if ($consoleV2) {
+        Invoke-Checked npm.cmd @('exec', '--', 'tsc', '-p', 'console-v2/tsconfig.json')
+        Invoke-Checked npm.cmd @('exec', '--', 'vite', 'build', '--config', 'console-v2/vite.config.js')
+    }
 } finally {
+    $env:VITE_ROUTING_V2_DEPLOY = $priorDeployFlag
     Pop-Location
 }
 
@@ -44,18 +63,32 @@ export CGO_ENABLED=0 GOOS=linux GOARCH=amd64 GOBIN=/out
 for name in admin-bootstrap config-deploy management-api node-agent; do
     go build -trimpath -o "/out/luminor-$name" "./apps/$name"
 done
-go build -trimpath -o /out/luminorctl ./apps/luminorctl
+go build -mod=readonly -trimpath -buildvcs=false -ldflags '-s -w -X main.version=0.1.0-unified-rc' -o /out/luminorctl ./apps/luminorctl
+if [ -d apps/packet-capture ]; then
+    go build -mod=readonly -trimpath -o /out/luminor-packet-capture ./apps/packet-capture
+fi
 go install -trimpath -tags 'no_clickhouse no_mssql no_mysql no_sqlite3 no_ydb no_vertica no_libsql' github.com/pressly/goose/v3/cmd/goose@v3.30.2
 '@
 Invoke-Checked docker.exe @('run', '--rm', '--platform', 'linux/amd64', '-e', 'GOTOOLCHAIN=local', '-v', "${source}:/src:ro", '-v', "${bin}:/out", '-v', 'luminor-go-modules-1-26:/go/pkg/mod', '-w', '/src', 'golang:1.26.12-alpine', 'sh', '-ec', ($buildGo -replace "`r", ''))
 
 Copy-Item "$source/apps/web-console/dist/*" "$release/web" -Recurse
+if ($consoleV2) {
+    New-Item -ItemType Directory -Path "$release/web-console-v2" | Out-Null
+    Copy-Item "$source/apps/web-console/console-v2/dist/*" "$release/web-console-v2" -Recurse
+    [IO.File]::WriteAllText("$release/frontend.env", "LUMINOR_SBC_WEB_ROOT=/opt/luminor/sbc/alpha/current/web-console-v2`n")
+}
 Copy-Item "$source/database/migrations/*.sql" "$release/migrations"
 Copy-Item "$source/engines/opensips/*.py" "$release/opensips"
 Copy-Item "$source/installer/opensips-runtime.sh" "$release/opensips"
 Copy-Item "$source/engines/opensips/templates" "$release/opensips" -Recurse
 Copy-Item "$source/engines/opensips/templates/p1-trunks.example.json" "$release/fixtures"
-Copy-Item "$source/infrastructure/systemd/luminor-sbc-agent.service", "$source/infrastructure/systemd/luminor-sbc-api.service" "$release/units"
+foreach ($unit in $units) {
+    Copy-Item "$source/infrastructure/systemd/$unit" "$release/units"
+}
+if ($packetCapture) {
+    New-Item -ItemType Directory -Path "$release/sysusers" | Out-Null
+    Copy-Item "$source/infrastructure/sysusers/luminor-packet-capture.conf" "$release/sysusers/"
+}
 [IO.File]::WriteAllText("$release/COMMIT", "$commit`n")
 $entries = Get-ChildItem -LiteralPath $release -File -Recurse | Sort-Object FullName | ForEach-Object {
     $relative = [IO.Path]::GetRelativePath($release, $_.FullName).Replace('\', '/')

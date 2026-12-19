@@ -1,12 +1,23 @@
 # Instalador único da v0.1.0 para Debian 13
 
-O instalador reúne os pacotes de sinalização e mídia, PostgreSQL, migrações, API, console estático e CDR. O SIP Ladder pode ser habilitado explicitamente para cada tronco de entrada autorizado. O comando pressupõe Debian 13 amd64 limpo, systemd como PID 1 e a interface SIP já configurada. A API e o controle NG ficam no loopback.
+O instalador reúne os pacotes de sinalização e mídia, PostgreSQL, migrações, API, console estático, CDR e o Diagnostics Toolkit. O SIP Ladder pode ser habilitado explicitamente para cada tronco de entrada autorizado. O comando pressupõe Debian 13 amd64 limpo, systemd como PID 1 e a interface SIP já configurada. A API e o controle NG ficam no loopback.
 
 ## Preparar o conjunto distribuível
 
-Use `installer/packages/build-unified-bundle.sh ALPHA_TAR_GZ PACKAGE_DIR OUTPUT_DIR`. O diretório de pacotes deve conter OpenSIPS 3.6, os módulos de autenticação da mesma versão e os cinco pacotes Luminor de configuração, módulos OpenSIPS, RTPengine, CDR e SIP Ladder. A montagem imprime o SHA-256 do manifesto raiz que será fornecido a `--manifest-sha256`. Distribua o digest por um canal confiável junto com a referência do bundle.
+Use `installer/packages/build-unified-bundle.sh ALPHA_TAR_GZ PACKAGE_DIR OUTPUT_DIR`. O diretório de pacotes deve conter OpenSIPS 3.6, os módulos de autenticação da mesma versão, os cinco pacotes Luminor de configuração, módulos OpenSIPS, RTPengine, CDR e SIP Ladder e os `.deb` oficiais do catálogo [`installer/diagnostics-packages.txt`](../../installer/diagnostics-packages.txt). O manifesto cobre o catálogo e o conteúdo dos `.deb`. A montagem imprime o digest raiz para `--manifest-sha256`. Distribua esse digest por um canal confiável.
 
-O host precisa ter os repositórios Debian Trixie e Debian Security configurados para resolver as dependências. O instalador respeita o pin exato do `rtpengine-daemon` declarado pelo pacote Luminor. Em operação offline, preserve os índices APT e pré-carregue o cache dos pacotes Debian correspondentes. O instalador faz o APT rodar sem acesso à rede nessa modalidade.
+Em um host de preparação Debian 13 amd64, atualize os índices APT autenticados e baixe as versões candidatas do Debian a partir da raiz do checkout:
+
+```bash
+mapfile -t packages < <(cut -d ' ' -f 1 installer/diagnostics-packages.txt)
+(cd "$PACKAGE_DIR" && apt-get download "${packages[@]}")
+```
+
+O catálogo mantém `htop` e `sngrep`. `bind9-dnsutils` fornece o pacote virtual `dnsutils` no Debian 13. [Pacote virtual no Debian](https://packages.debian.org/trixie/dnsutils)
+
+O host precisa ter os repositórios Debian Trixie e Debian Security configurados para resolver as dependências. O instalador respeita o pin exato do `rtpengine-daemon` declarado pelo pacote Luminor. Em operação offline, preserve os índices APT e pré-carregue o cache das dependências transitivas para a mesma imagem Debian. Os bundles históricos de sete e nove pacotes continuam aceitos com a cobertura original de diagnósticos. Para o de sete pacotes, inclua `htop` e `sngrep` no cache. O instalador faz o APT rodar sem acesso à rede nessa modalidade.
+
+Para instalações a partir de ISO ou Cloud, a imagem Debian deve entregar o bundle verificado e executar `installer/install-v0.1.sh`. Esse é o mesmo ponto de entrada do script e instala as ferramentas em `/usr/bin`. Os pipelines de ISO e Cloud próprios ainda estão pendentes nesta frente.
 
 ## Executar a instalação
 
@@ -25,6 +36,10 @@ sudo bash installer/install-v0.1.sh \
 Acrescente `--sip-ladder-trunk pbx` se o tronco `pbx` deve emitir HEP. Repita a opção para outros troncos autorizados. Para habilitar captura, mantenha a dupla OpenSIPS e coletor em um namespace de rede confiável. Use `--offline` quando o cache APT estiver preparado. Use `--validate-input` para conferir o inventário, as dependências fixadas e os hashes antes da instalação.
 
 O instalador recusa uma instalação existente para preservar a configuração e as credenciais. Em uma instalação nova, o usuário administrativo é `admin`. Recupere a senha inicial no host, no arquivo protegido `/etc/luminor/sbc/alpha/initial-admin-password`, e abra `http://127.0.0.1:8080/` por um túnel SSH quando o acesso for remoto. O login e os arquivos de mídia e sinalização ficam no host. Para atualização ou recuperação, use o [fluxo de restauração](restored-clean-debian13.md).
+
+O APT registra as ferramentas do catálogo como instaladas manualmente. Isso preserva os pacotes durante a limpeza automática sem bloquear atualizações do Debian. O instalador preserva versões iguais ou mais recentes já configuradas na imagem base. Para atualizar um SBC já instalado, use o fluxo de atualização e recuperação. Um segundo provisionamento do SBC continua recusado antes de sobrescrever o ambiente existente. Em uma atualização que restaura o SBC em outro host, use o bundle atual. [Diagnóstico e permissões](luminorctl.md#ferramentas-de-suporte-no-host) · [apt-mark](https://manpages.debian.org/trixie/apt/apt-mark.8.en.html)
+
+No bundle do Toolkit, a coleta periódica do `sysstat` fica desativada por debconf e pelos masks das unidades. O `dumpcap` permanece sem privilégios de captura e o helper do `mtr-tiny` é restrito à conta root por override persistente do `dpkg`. Imagens com coleta `sysstat` já habilitada, privilégios de captura preexistentes em `dumpcap` ou overrides e diversões incompatíveis exigem revisão administrativa antes do provisionamento. [sysstat no Debian](https://packages.debian.org/trixie/sysstat) · [tshark no Debian](https://packages.debian.org/trixie/tshark) · [mtr-tiny no Debian](https://packages.debian.org/trixie/mtr-tiny)
 
 ## Validação em Debian 13 limpo
 

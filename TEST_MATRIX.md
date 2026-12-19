@@ -1,5 +1,7 @@
 # Matriz de testes
 
+O [checkpoint de Diagnostics Toolkit e Packet Capture](docs/development/unified-integration/TEST_MATRIX.md#diagnostics-toolkit-e-packet-capture) registra a instalação Debian, as provas funcionais e o gate de impacto operacional.
+
 | Test ID | Description | Environment | Expected Result | Actual Result | Status | Evidence | Commit |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | P2-RECOVERY-TIMED-FALLBACK | Remover mídia e gravar uma observação terminal quando a terminação condicional continua falhando | Debian 13 offline e Lightsail sob fila exclusiva, OpenSIPS 3.6.10-1, RTPengine 12.5.1.31 e namespace descartável | Preservar a sessão durante o retry, remover após o prazo e gravar um m1 antes do BYE, nos dois sentidos | Duas chamadas offline e duas na Lightsail passaram, sem perda de captura ou sessão residual. Quatro controles offline e 105 testes Python passaram. O empacotador recusou a configuração de laboratório. Alpha HTTP 200 | PASS | [Capturas e hashes](docs/development/media-codec-transitions.md#fallback-temporizado-com-falha-de-terminação) | Variante recovery instrumentada e isolada |

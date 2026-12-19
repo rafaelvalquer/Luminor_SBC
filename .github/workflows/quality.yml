@@ -63,3 +63,12 @@ jobs:
         env:
           VITE_ROUTING_V2: '1'
           VITE_ROUTING_V2_DEPLOY: '1'
+      - run: npm exec -- tsc -p console-v2/tsconfig.json
+      - run: npm exec -- vite build --config console-v2/vite.config.js
+        env:
+          VITE_ROUTING_V2_DEPLOY: '0'
+      - run: |
+          npm exec -- vite build --config console-v2/vite.config.js
+          npm exec -- playwright test --config console-v2/playwright.config.ts
+        env:
+          VITE_ROUTING_V2_DEPLOY: '1'

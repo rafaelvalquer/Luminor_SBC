@@ -1,0 +1,126 @@
+import { expect, test, type Page } from "@playwright/test";
+
+const revision = { id: 12, description: "Perfil de referência", created_at: "2026-12-14T15:00:00Z",
+  profile_sha256: "a".repeat(64), opensips_sha256: "b".repeat(64) };
+const numberPolicy = { filter: { kind: "any", source: "original" }, manipulation: { kind: "keep", source: "original" } };
+const profile = {
+  listener: "192.168.60.20",
+  trunks: [
+    { id: "pbx", direction: "inbound", address: "192.168.60.10", port: 5060,
+      digest: { username: "identidade-fixture-privada", secret_env: "LUMINOR_FIXTURE_ENV_REF" }, max_sessions: 20, max_caps: 10 },
+    { id: "operadora", direction: "outbound", address: "192.168.60.30", port: 5060 },
+  ],
+  ip_groups: { filiais: { members: ["pbx"], max_sessions: 20 } },
+  media_profiles: { pcma: { caller: "rtp", callee: "rtp", allowed_codecs: ["PCMA"], preferred_codecs: ["PCMA"] } },
+  routing_v2: { routes: [{ id: "principal", name: "Rota principal", description: "", enabled: true, priority: 100,
+    period: {}, direction: "outbound", inbound: "pbx", target: { trunk: "operadora" }, media_profile: "pcma", a: numberPolicy, b: numberPolicy }] },
+};
+
+async function login(page: Page, role = "admin") {
+  await page.route("**/api/v1/**", (route) => route.fulfill({ status: 503, json: {} }));
+  await page.route("**/api/v1/auth/login", (route) => route.fulfill({ json: { access_token: "config-fixture-token",
+    expires_at: new Date(Date.now() + 120_000).toISOString(), user: { username: "noc", role } } }));
+  await page.route("**/api/v1/config/versions", (route) => route.fulfill({ json: [revision] }));
+  await page.route("**/api/v1/config/versions/12", (route) => route.fulfill({ json: { ...revision, profile, opensips_config: "artefato-fixture-privado" } }));
+  await page.route("**/api/v1/network/interfaces", (route) => route.fulfill({ json: { interfaces: [{ index: 2, name: "ens5", mtu: 1500,
+    flags: ["up"], addresses: [{ family: "ipv4", address: "192.168.60.20", prefix_length: 24 },
+      { family: "ipv6", address: "fd00::2", prefix_length: 64 }] }] } }));
+  await page.goto("/");
+  await page.getByLabel("Usuário").fill("noc");
+  await page.getByLabel("Senha", { exact: true }).fill("dummy");
+  await page.getByRole("button", { name: "Entrar" }).click();
+}
+
+test("inventário observado e configuração por revisão têm fontes distintas", async ({ page }) => {
+  await login(page, "operator");
+  await page.getByRole("link", { name: "Rede", exact: true }).click();
+  const network = page.getByRole("table", { name: "Interfaces do Node Agent" });
+  await expect(network).toContainText("fd00::2/64");
+  await expect(network).toContainText("ens5");
+  await page.getByRole("link", { name: "Configuração SIP" }).click();
+  const trunks = page.getByRole("table", { name: "Trunks da revisão" });
+  await expect(trunks).toContainText("operadora");
+  await page.getByLabel("Direção").selectOption("inbound");
+  await expect(trunks).not.toContainText("operadora");
+  await page.getByRole("button", { name: "pbx", exact: true }).click();
+  await expect(page.getByRole("dialog")).toContainText("Digest SHA-256");
+  await expect(page.getByRole("dialog")).not.toContainText(/identidade-fixture-privada|LUMINOR_FIXTURE_ENV_REF|artefato-fixture-privado/);
+  await expect(page.getByLabel("IPv4 privado")).toHaveCount(0);
+  await page.getByRole("button", { name: "Fechar" }).click();
+  await page.getByRole("tab", { name: "SIP Listeners" }).click();
+  await expect(page.getByRole("table", { name: "Listeners da revisão" })).toContainText("5060");
+  await page.getByRole("tab", { name: "IP Groups" }).click();
+  await expect(page.getByRole("table", { name: "Grupos IP da revisão" })).toContainText("filiais");
+  await page.getByRole("tab", { name: "Perfis de mídia" }).click();
+  await expect(page.getByRole("table", { name: "Perfis de mídia da revisão" })).toContainText("PCMA");
+});
+
+test("edição de trunk valida IPv4, exige revisão e preserva o restante do perfil", async ({ page }) => {
+  let drafts = 0;
+  await login(page);
+  await page.route("**/api/v1/config/drafts", (route) => {
+    drafts++;
+    const body = route.request().postDataJSON();
+    expect(body.profile).toEqual({ ...profile, trunks: [{ ...profile.trunks[0], address: "192.168.60.11" }, profile.trunks[1]] });
+    return route.fulfill({ status: 201, json: { ...revision, id: 13 } });
+  });
+  await page.getByRole("link", { name: "Configuração SIP" }).click();
+  await page.getByRole("button", { name: "pbx", exact: true }).click();
+  await page.getByLabel("IPv4 privado").fill("203.0.113.8");
+  await page.getByRole("button", { name: "Revisar alterações" }).click();
+  await expect(page.getByRole("alert")).toContainText("IPv4 privado");
+  await page.getByLabel("IPv4 privado").fill("192.168.60.11");
+  await page.getByRole("button", { name: "Revisar alterações" }).click();
+  expect(drafts).toBe(0);
+  await page.getByRole("button", { name: "Criar rascunho" }).click();
+  await expect(page.getByText("Rascunho #13 criado.")).toBeVisible();
+  expect(drafts).toBe(1);
+});
+
+test("Routing Manager reutilizado e diagrama derivado da revisão", async ({ page }) => {
+  await login(page, "operator");
+  await page.getByRole("link", { name: "Gerenciador de rotas" }).click();
+  await expect(page.getByRole("heading", { name: "Revisão de origem" })).toBeVisible();
+  await page.getByRole("tab", { name: "Diagrama da revisão" }).click();
+  const diagram = page.getByRole("list", { name: "Estrutura configurada da rota" });
+  await expect(diagram).toContainText("pbx");
+  await expect(diagram).toContainText("operadora");
+  await expect(page.getByText("Prioridade 100")).toBeVisible();
+});
+
+test("HMR usa a API de simulação e mantém valor sensível fora da prévia", async ({ page }) => {
+  await login(page, "operator");
+  const message = "INVITE sip:demo@example.invalid SIP/2.0\nAuthorization: Digest fixture-ref\n\n";
+  await page.route("**/api/v1/routing/simulate-headers", (route) => {
+    expect(route.request().postDataJSON()).toEqual({ revision_id: 12, inbound: "pbx", message });
+    return route.fulfill({ json: { revision_id: 12, decision: { original: message, result: message, added: [], removed: [],
+      changed: [{ header: "Authorization", before: ["fixture-ref"], after: ["fixture-ref"], rule: null }],
+      profile_sha256: revision.profile_sha256, artifact_sha256: revision.opensips_sha256 } } });
+  });
+  await page.getByRole("link", { name: "Simulação e cabeçalhos" }).click();
+  await page.getByLabel("Tipo de simulação").selectOption("invite");
+  await page.getByLabel("Revisão", { exact: true }).fill("12");
+  await page.getByLabel("Trunk de ingresso").fill("pbx");
+  await page.getByLabel("Mensagem SIP", { exact: true }).fill(message);
+  await page.getByRole("button", { name: "Simular" }).click();
+  const preview = page.getByRole("region", { name: "Prévia HMR · Revisão #12" });
+  await expect(preview).toContainText("Authorization: [oculto]");
+  await expect(preview).not.toContainText("fixture-ref");
+});
+
+test("editor compartilhado projeta o diff antes de mostrar o artefato", async ({ page }) => {
+  test.skip(process.env.VITE_ROUTING_V2_DEPLOY !== "1", "Revisão de publicação opt-in");
+  await login(page);
+  await page.route("**/api/v1/config/deployments", (route) => route.fulfill({ json: {
+    active: { id: 1, revision_id: 11, operation: "publish", status: "applied" }, latest: null,
+  } }));
+  await page.route("**/api/v1/config/versions/12/compare?base=11", (route) => route.fulfill({ json: {
+    base: { ...revision, id: 11 }, target: revision, first_changed_line: 4, restart_required: true,
+    removed: ["socket=udp:192.168.60.20:5060"], added: ['modparam("tls_mgm", "ca_list", "/fixture-private-ca.pem")'],
+  } }));
+  await page.getByRole("link", { name: "Gerenciador de rotas" }).click();
+  await page.getByRole("button", { name: "Revisar publicação da revisão #12" }).click();
+  await page.getByText("Diferenças do artefato a partir da linha 4").click();
+  await expect(page.getByText("[linha sensível oculta]", { exact: true })).toBeVisible();
+  await expect(page.getByText("fixture-private-ca.pem", { exact: false })).toHaveCount(0);
+});
