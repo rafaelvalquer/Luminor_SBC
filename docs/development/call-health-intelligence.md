@@ -1694,3 +1694,16 @@ Para reproduzir, use um PostgreSQL descartável com cluster_name=luminor-cdr-pro
 | pg-init.log | 9c893131928d76e7eb7a69847c618b348d8f690350f0063ab95c1c1903e75239 |
 | bootstrap.log | 4ed577d651ffcb42d4f7f6b0b254ef329a5a7996666984098bda4c2e8c70ea4e |
 | full-go.log | aae964aff1c7f4f42f7f713f83faba04e3da4d46ac841e53cba77a2cb27b3918 |
+
+### Consulta do histórico RTCP por tentativa
+
+GET /api/v1/call-intelligence/calls/media/rtcp aceita node, boot, logical_call e attempt, com after opcional para continuar a página. Exige a mesma permissão siptrace:read do Call Intelligence. A resposta contém attempt, items e next. Cada item contém horário, perna, SSRC do emissor, tipo 200 ou 201 e os campos numéricos de SR e RR disponíveis. Jitter conserva a unidade de ticks RTP. A resposta não expõe conteúdo RTCP bruto, endereços nem SDES.
+
+A migração 00018 acrescenta o índice cronológico e a permissão SELECT para o papel da API. A consulta exige sessão comercial e tentativa de mídia no mesmo snapshot. A página limita os resultados a 64 e usa uma chave estável que inclui o tipo de pacote e o identificador de captura para desempate. O cursor está vinculado à chave comercial e à tentativa. Identificadores de captura não aparecem nos itens. O valor está no cursor de paginação, que não tem finalidade de segredo. Eventos tardios anteriores ao cursor aparecem ao consultar desde a primeira página. Uma tentativa existente sem observações devolve uma lista vazia. Um fato incompleto ou inesperado devolve 503 para evitar que campos ausentes sejam exibidos como zero.
+
+Em PostgreSQL 17 offline, Goose aplicou as migrações até 00018. O teste com leitura sob SET ROLE luminor_alpha_api gravou pelo sink e consultou os 12 registros HEP das duas chamadas SIP previamente capturadas. A prova HTTP do middleware confirmou 401 sem credencial e 403 para viewer. Com operator, o empate no corte entre SR e RR, a troca de Capture ID no mesmo instante e o isolamento por geração passaram. A consulta também recusou cursor de outra tentativa e dados inválidos. A revisão independente conferiu o limite, os grants e a validação de campos obrigatórios. O histórico continua sem uma fonte de janelas em serviço e sem a visualização no console.
+
+| Evidência em .worktrees/p7-rtcp-hep-20261219/api-history/ | SHA-256 |
+| --- | --- |
+| replay.log | e60198338dc600c27598fa6959802982fbdf1e3c0c6ce4bc19f812a27426f447 |
+| migrations.log | 39c9dcc68d13b37cef88887a6262f31e6540eab4ec5ad5aa066b70dde3f0ae32 |

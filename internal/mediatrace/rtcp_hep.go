@@ -27,6 +27,12 @@ type RTCPObservation struct {
 	Reports               []RTCPReport
 }
 
+// RTCPObservationFacts is the numeric payload shared by the spool and API.
+type RTCPObservationFacts struct {
+	Sender  *RTCPSender  `json:"sender,omitempty"`
+	Reports []RTCPReport `json:"reports"`
+}
+
 type RTCPSender struct {
 	NTPSeconds   uint32 `json:"ntp_seconds"`
 	NTPFraction  uint32 `json:"ntp_fraction"`

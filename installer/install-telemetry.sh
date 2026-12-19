@@ -109,6 +109,8 @@ GRANT USAGE ON SEQUENCE luminor.sip_trace_message_id_seq TO luminor_sip_trace_wr
 GRANT SELECT ON luminor.sip_trace,luminor.sip_trace_expired,luminor.cdr_milestone TO luminor_alpha_api;
 GRANT SELECT ON luminor.call_routing_attempt TO luminor_alpha_api;
 GRANT SELECT ON luminor.call_media_attempt TO luminor_alpha_api;
+SELECT 'GRANT SELECT ON luminor.call_media_rtcp_observation TO luminor_alpha_api'
+WHERE to_regclass('luminor.call_media_rtcp_history_order') IS NOT NULL \gexec
 GRANT SELECT ON luminor.routing_admission TO luminor_alpha_api;
 GRANT SELECT (node,boot,logical_call) ON luminor.commercial_session TO luminor_alpha_api;
 GRANT SELECT (trace_id,id,observed_us,leg,direction,attempt,method,cseq,status,diagnostic_transport,diagnostic_sip_bytes) ON luminor.sip_trace_message TO luminor_alpha_api;

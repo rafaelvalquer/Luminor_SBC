@@ -59,10 +59,7 @@ func RTCPObservationSink(pool *pgxpool.Pool, schema string) func(context.Context
 		if reports == nil {
 			reports = []mediatrace.RTCPReport{}
 		}
-		facts, err := json.Marshal(struct {
-			Sender  *mediatrace.RTCPSender  `json:"sender,omitempty"`
-			Reports []mediatrace.RTCPReport `json:"reports"`
-		}{observation.Sender, reports})
+		facts, err := json.Marshal(mediatrace.RTCPObservationFacts{Sender: observation.Sender, Reports: reports})
 		if err != nil {
 			return err
 		}

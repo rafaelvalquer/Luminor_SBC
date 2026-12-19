@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Histórico RTCP por tentativa na API do Call Intelligence
+
+A API já consulta o histórico RTCP por tentativa com a permissão de leitura do Call Intelligence. O PostgreSQL devolveu as 12 observações do replay das duas chamadas. A prova também confirmou o isolamento por chamada e geração, a paginação com timestamps iguais e a rejeição de campos incompletos. A visualização no console e a ingestão em serviço continuam pendentes. [Contrato e evidências](docs/development/call-health-intelligence.md#consulta-do-histórico-rtcp-por-tentativa)
+
 ## Persistência de RTCP após atribuição verificada
 
 O sink do spool gravou 12 observações dos PCAPs de failover em PostgreSQL 17 e preservou a contagem após reentrega. A migração exige o fato de mídia pai da mesma sessão NG e grava apenas métricas numéricas. A prova com o papel do spool cobriu reentrega concorrente, divergência, falta do pai e exclusão concorrente. O coletor em serviço ainda precisa receber as janelas autorizadas para poder chamar o sink. [Contrato e evidências](docs/development/call-health-intelligence.md#persistência-das-observações-rtcp-atribuídas)
