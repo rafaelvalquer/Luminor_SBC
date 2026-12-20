@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "escopo": "capturas privadas transferidas para retenção local após validar conteúdo integral",
+  "arquivos": [
+    {
+      "job": "790592d95689",
+      "nome_retido": "790592d95689-hold.pcap.gz",
+      "bytes_pcap": 126077982,
+      "bytes_gzip": 12359531,
+      "sha256_pcap": "7fc0b77b2b5de3022b4c00f7842da86277cfb10dee334cc5878f339ac62a2f1c",
+      "sha256_gzip": "6adfc630da200b6f6e14653eba635df15a92b70398c5645b5224113e1cae1c70",
+      "arquivo_origem": "/var/tmp/luminor-routed-790592d95689/hold.pcap"
+    },
+    {
+      "job": "c13dae9cb6f6",
+      "nome_retido": "c13dae9cb6f6-hold.pcap.gz",
+      "bytes_pcap": 128111928,
+      "bytes_gzip": 12608232,
+      "sha256_pcap": "72c77b4cbeb49241688e7c9c6932acd5cb9902c25893da98d90b92c598b41c0d",
+      "sha256_gzip": "85f3bac828ac9e54fd36e0c9cf683ef8fa37703ad9da1074ea0026c9df1a955c",
+      "arquivo_origem": "/var/tmp/luminor-routed-c13dae9cb6f6/hold.pcap"
+    },
+    {
+      "job": "17bd57ddd72a",
+      "nome_retido": "17bd57ddd72a-hold.pcap.gz",
+      "bytes_pcap": 130145434,
+      "bytes_gzip": 12865821,
+      "sha256_pcap": "a684de8003999a8d7bc250fb17b2b67ea450af6e428e1aee6775da93ce1419d4",
+      "sha256_gzip": "37e498f2ddc8b9965c48dd355f7672f0729a651a6b16deb719f9790390a54a88",
+      "arquivo_origem": "/var/tmp/luminor-routed-17bd57ddd72a/hold.pcap"
+    }
+  ]
+}

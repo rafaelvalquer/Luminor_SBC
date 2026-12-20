@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "escopo": "Lightsail, qualificação direta antes de ampliar a coorte Kernel acima de 150",
+  "ram_disponivel_kib": 210916,
+  "disco_livre_kib": 2018592,
+  "controle": {
+    "job": "d5f527deabe9",
+    "status": "FAIL_RESOURCE_LIMIT",
+    "chamadas": 192,
+    "caps": 40,
+    "janela_s": 60,
+    "ram_min_kib": 204800,
+    "disco_min_kib": 1780736,
+    "sha256_stderr": "db2fb0c0d6127227f71bbd0ea5c5bc186f7260d8688e734216dc892f69191df1",
+    "motivo": "FAIL_RESOURCE_LIMIT gerador com disco ou RAM abaixo da reserva"
+  },
+  "refinamento_planejado": {
+    "chamadas": 137,
+    "caps": 27,
+    "janela_s": 300,
+    "ram_min_kib": 177152,
+    "disco_min_kib": 3182592
+  }
+}

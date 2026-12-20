@@ -115,3 +115,10 @@ O ABBA de aquecimento Userspace da Lightsail completou quatro coortes de 12/4 po
 | Hostinger mix, duas rodadas a 80 CAPS por 30 s | Projeção parcial. Journal integral em ambas. [Mix](evidence/mixed-caps-stress-hostinger.json) |
 | Hostinger Journal ABBA, v1/v2 com spool fixado | Quatro blocos aprovados com 500 registros cada. [Journal](evidence/observability-journal-native-hostinger.json) |
 | Hostinger Ladder com CDR e Journal v2 | 100 chamadas e 50 traces com 500 mensagens reconciliadas. [Ladder](evidence/observability-ladder-native-hostinger.json) |
+
+| Prova Lightsail | Resultado |
+| --- | --- |
+| Bridge Userspace 62 e 63, 16 CAPS, 30 s | Mídia válida. p99 interno de 4,779 e 14,815 ms. [Controles](evidence/lightsail-ng-ordinal-threshold.json) |
+| Bridge Userspace instrumentado 64/16 por 30 s | SIP, RTP, drenagem e prova de rastreio passaram. O p99 de 23,634 ms descreve a instrumentação. [Rastreio](evidence/lightsail-ng-ordinal-threshold.json) |
+| Bridge Kernel 137/27 e repetição 150/30, FIFO, 60 s | SIP, RTP, captura, Kernel e drenagem passaram. p99 de 14,857 e 13,310 ms excederam a meta. [FIFO](evidence/bridge-kernel-lightsail-150-capture-sink.json) |
+| Gerador direto 192/40, reserva para ampliar Bridge | FAIL_RESOURCE_LIMIT antes da carga. RAM 202.596/204.800 KiB. [Pré-teste](evidence/lightsail-generator-192-preflight-r2.json) |

@@ -549,3 +549,17 @@ O mix em partes iguais de Bridge PCMA e PCMA ↔ G.729 passou os degraus de 20, 
 O Bridge PCMA Kernel local cumpriu as verificações de SIP, RTP, NG e p99 interno em janelas de 60 s a 100/20 e 125/25, com p99 de 4,653 e 4,370 ms. A primeira tentativa a 125/25 teve 8.612 descartes na captura. As duas tentativas originais a 150/30 tiveram 21.909 e 21.955 descartes. O caminho FIFO com oito blocos de 8 MiB e escrita sincronizada validou a mídia a 150/30 por 60 s, incluindo 562.500 pacotes por perna, 300 portas Kernel e 518.926.560 bytes capturados e verificados. O cgroup registrou 40 eventos de limite, zero OOM e zero descarte da captura. O p99 de 13,664 ms reprovou o degrau. [Rampa e perdas](evidence/bridge-kernel-lightsail-capacity-growth.json) · [Retenção FIFO](evidence/bridge-kernel-lightsail-150-sink-retention.json)
 
 O 63º INVITE concentrou o maior tempo de roteamento nos degraus Kernel de 64, 80, 100 e 125 e nos controles Userspace de 100 e 125. As maiores latências individuais ocorreram entre a oferta NG e sua resposta. Com 100 ou mais amostras, o p99 por posto mais próximo pode excluir a maior latência. [Kernel 64/80](evidence/lightsail-bridge-kernel-ingress-order-64-80.json) · [Kernel 100/125](evidence/bridge-kernel-lightsail-capacity-growth.json) · [Userspace 100/125](evidence/lightsail-bridge-userspace-ingress-order-100-125.json)
+
+### Lightsail · diagnóstico dos descritores do RTPengine
+
+Nos controles Userspace a 16 CAPS, o p99 interno passou a 62 chamadas com 4,779 ms. A 63 chamadas o p99 mediu 14,815 ms, com a maior observação no 63º INVITE. Ambas as coortes preservaram todos os fluxos RTP e drenaram as sessões. No diagnóstico separado a 64 chamadas, o rastreio de socket, bind e epoll_ctl do processo RTPengine isolado capturou as três alocações seguintes dentro do intervalo NG de cada INVITE.
+
+| INVITE por ordem de ingresso | Descritor do socket | Duração de socket() | Oferta até resposta NG |
+| --- | ---: | ---: | ---: |
+| 15 | 64 | 12,857 ms | 15,088 ms |
+| 31 | 128 | 16,156 ms | 18,864 ms |
+| 63 | 256 | 20,004 ms | 23,133 ms |
+
+O FDSize passou de 64 na partida a 512 antes do encerramento. O tempo de socket explica a maior parcela das três esperas NG no ensaio rastreado. As durações incluem efeitos de instrumentação e escalonamento do guest. O mecanismo interno do kernel não foi isolado. [Prova por INVITE](evidence/lightsail-ng-ordinal-threshold.json) · [Gráfico](evidence/lightsail-ng-ordinal.svg) · [Retenção](evidence/lightsail-ng-ordinal-retention.json)
+
+A segunda rodada Kernel a 150/30 com FIFO confirmou SIP, mídia e drenagem, incluindo 562.500 pacotes por perna e 300 portas Kernel. O cgroup registrou 24 eventos de limite e zero OOM. A captura integral teve 518.925.937 bytes e zero descartes. O p99 de 13,310 ms voltou a exceder a meta. O degrau intermediário de 137/27 por 60 s também preservou mídia com FIFO e excedeu o p99 com 14,857 ms. [Provas da captura FIFO](evidence/bridge-kernel-lightsail-150-capture-sink.json) · [Retenção 150 R2](evidence/bridge-kernel-lightsail-150-sink-r2-retention.json) · [Retenção 137](evidence/bridge-kernel-lightsail-137-sink-retention.json)

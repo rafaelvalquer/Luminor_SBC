@@ -1,0 +1,235 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 710" role="img" aria-labelledby="title desc">
+<title id="title">Lightsail · latência interna por INVITE</title>
+<desc id="desc">Dois controles sem instrumentação de syscalls e um diagnóstico do RTPengine. O 63º INVITE concentra o maior atraso na última coorte de cada tipo.</desc>
+<rect width="960" height="710" fill="#f4f7fa"/>
+<g font-family="DejaVu Sans, Arial, sans-serif">
+<text x="30" y="49" font-size="28" fill="#11283a" font-weight="700">Lightsail · latência interna por INVITE</text>
+<text x="30" y="79" font-size="15" fill="#495e70">Bridge PCMA Userspace · 16 CAPS de abertura · patamar de 30 s</text>
+<rect x="27" y="101" width="906" height="165" rx="8" fill="#fff" stroke="#dce5ed"/>
+<text x="46" y="127" font-size="16" fill="#11283a" font-weight="700">62 chamadas · captura SIP/NG</text>
+<text x="738" y="127" font-size="14" fill="#205f91">p99 4,779 ms</text>
+<line x1="95" y1="262.00" x2="916" y2="262.00" stroke="#dce5ed"/>
+<text x="53" y="266.0" font-size="11" fill="#495e70">0 ms</text>
+<line x1="95" y1="239.12" x2="916" y2="239.12" stroke="#a34a29" stroke-dasharray="4 4"/>
+<text x="53" y="243.1153846153846" font-size="11" fill="#495e70">5 ms</text>
+<line x1="95" y1="193.35" x2="916" y2="193.35" stroke="#dce5ed"/>
+<text x="53" y="197.34615384615387" font-size="11" fill="#495e70">15 ms</text>
+<line x1="95" y1="147.58" x2="916" y2="147.58" stroke="#dce5ed"/>
+<text x="53" y="151.57692307692307" font-size="11" fill="#495e70">25 ms</text>
+<circle cx="95.00" cy="244.42" r="2.8" fill="#205f91"/>
+<circle cx="108.03" cy="258.67" r="2.8" fill="#205f91"/>
+<circle cx="121.06" cy="257.76" r="2.8" fill="#205f91"/>
+<circle cx="134.10" cy="258.42" r="2.8" fill="#205f91"/>
+<circle cx="147.13" cy="258.32" r="2.8" fill="#205f91"/>
+<circle cx="160.16" cy="258.24" r="2.8" fill="#205f91"/>
+<circle cx="173.19" cy="258.45" r="2.8" fill="#205f91"/>
+<circle cx="186.22" cy="258.54" r="2.8" fill="#205f91"/>
+<circle cx="199.25" cy="258.59" r="2.8" fill="#205f91"/>
+<circle cx="212.29" cy="258.57" r="2.8" fill="#205f91"/>
+<circle cx="225.32" cy="258.68" r="2.8" fill="#205f91"/>
+<circle cx="238.35" cy="258.56" r="2.8" fill="#205f91"/>
+<circle cx="251.38" cy="258.34" r="2.8" fill="#205f91"/>
+<circle cx="264.41" cy="257.81" r="2.8" fill="#205f91"/>
+<circle cx="277.44" cy="258.54" r="2.8" fill="#205f91"/>
+<circle cx="290.48" cy="258.38" r="2.8" fill="#205f91"/>
+<circle cx="303.51" cy="258.41" r="2.8" fill="#205f91"/>
+<circle cx="316.54" cy="258.48" r="2.8" fill="#205f91"/>
+<circle cx="329.57" cy="258.45" r="2.8" fill="#205f91"/>
+<circle cx="342.60" cy="258.46" r="2.8" fill="#205f91"/>
+<circle cx="355.63" cy="258.56" r="2.8" fill="#205f91"/>
+<circle cx="368.67" cy="258.57" r="2.8" fill="#205f91"/>
+<circle cx="381.70" cy="256.75" r="2.8" fill="#205f91"/>
+<circle cx="394.73" cy="258.71" r="2.8" fill="#205f91"/>
+<circle cx="407.76" cy="258.36" r="2.8" fill="#205f91"/>
+<circle cx="420.79" cy="258.64" r="2.8" fill="#205f91"/>
+<circle cx="433.83" cy="258.43" r="2.8" fill="#205f91"/>
+<circle cx="446.86" cy="258.56" r="2.8" fill="#205f91"/>
+<circle cx="459.89" cy="257.56" r="2.8" fill="#205f91"/>
+<circle cx="472.92" cy="257.46" r="2.8" fill="#205f91"/>
+<circle cx="485.95" cy="258.29" r="2.8" fill="#205f91"/>
+<circle cx="498.98" cy="258.35" r="2.8" fill="#205f91"/>
+<circle cx="512.02" cy="258.50" r="2.8" fill="#205f91"/>
+<circle cx="525.05" cy="258.41" r="2.8" fill="#205f91"/>
+<circle cx="538.08" cy="258.25" r="2.8" fill="#205f91"/>
+<circle cx="551.11" cy="258.30" r="2.8" fill="#205f91"/>
+<circle cx="564.14" cy="258.73" r="2.8" fill="#205f91"/>
+<circle cx="577.17" cy="257.04" r="2.8" fill="#205f91"/>
+<circle cx="590.21" cy="256.89" r="2.8" fill="#205f91"/>
+<circle cx="603.24" cy="258.40" r="2.8" fill="#205f91"/>
+<circle cx="616.27" cy="258.53" r="2.8" fill="#205f91"/>
+<circle cx="629.30" cy="258.63" r="2.8" fill="#205f91"/>
+<circle cx="642.33" cy="258.46" r="2.8" fill="#205f91"/>
+<circle cx="655.37" cy="258.48" r="2.8" fill="#205f91"/>
+<circle cx="668.40" cy="258.38" r="2.8" fill="#205f91"/>
+<circle cx="681.43" cy="254.94" r="2.8" fill="#205f91"/>
+<circle cx="694.46" cy="258.36" r="2.8" fill="#205f91"/>
+<circle cx="707.49" cy="258.48" r="2.8" fill="#205f91"/>
+<circle cx="720.52" cy="258.32" r="2.8" fill="#205f91"/>
+<circle cx="733.56" cy="258.31" r="2.8" fill="#205f91"/>
+<circle cx="746.59" cy="258.26" r="2.8" fill="#205f91"/>
+<circle cx="759.62" cy="258.39" r="2.8" fill="#205f91"/>
+<circle cx="772.65" cy="256.04" r="2.8" fill="#205f91"/>
+<circle cx="785.68" cy="240.13" r="2.8" fill="#205f91"/>
+<circle cx="798.71" cy="257.74" r="2.8" fill="#205f91"/>
+<circle cx="811.75" cy="258.56" r="2.8" fill="#205f91"/>
+<circle cx="824.78" cy="258.56" r="2.8" fill="#205f91"/>
+<circle cx="837.81" cy="258.57" r="2.8" fill="#205f91"/>
+<circle cx="850.84" cy="258.22" r="2.8" fill="#205f91"/>
+<circle cx="863.87" cy="258.27" r="2.8" fill="#205f91"/>
+<circle cx="876.90" cy="256.87" r="2.8" fill="#205f91"/>
+<circle cx="889.94" cy="258.45" r="2.8" fill="#205f91"/>
+<rect x="27" y="283" width="906" height="165" rx="8" fill="#fff" stroke="#dce5ed"/>
+<text x="46" y="309" font-size="16" fill="#11283a" font-weight="700">63 chamadas · captura SIP/NG</text>
+<text x="738" y="309" font-size="14" fill="#a34a29">p99 14,815 ms</text>
+<line x1="95" y1="444.00" x2="916" y2="444.00" stroke="#dce5ed"/>
+<text x="53" y="448.0" font-size="11" fill="#495e70">0 ms</text>
+<line x1="95" y1="421.12" x2="916" y2="421.12" stroke="#a34a29" stroke-dasharray="4 4"/>
+<text x="53" y="425.11538461538464" font-size="11" fill="#495e70">5 ms</text>
+<line x1="95" y1="375.35" x2="916" y2="375.35" stroke="#dce5ed"/>
+<text x="53" y="379.34615384615387" font-size="11" fill="#495e70">15 ms</text>
+<line x1="95" y1="329.58" x2="916" y2="329.58" stroke="#dce5ed"/>
+<text x="53" y="333.5769230769231" font-size="11" fill="#495e70">25 ms</text>
+<circle cx="95.00" cy="424.57" r="2.8" fill="#205f91"/>
+<circle cx="108.03" cy="440.24" r="2.8" fill="#205f91"/>
+<circle cx="121.06" cy="440.15" r="2.8" fill="#205f91"/>
+<circle cx="134.10" cy="440.48" r="2.8" fill="#205f91"/>
+<circle cx="147.13" cy="440.15" r="2.8" fill="#205f91"/>
+<circle cx="160.16" cy="440.29" r="2.8" fill="#205f91"/>
+<circle cx="173.19" cy="440.33" r="2.8" fill="#205f91"/>
+<circle cx="186.22" cy="440.34" r="2.8" fill="#205f91"/>
+<circle cx="199.25" cy="440.68" r="2.8" fill="#205f91"/>
+<circle cx="212.29" cy="440.52" r="2.8" fill="#205f91"/>
+<circle cx="225.32" cy="440.52" r="2.8" fill="#205f91"/>
+<circle cx="238.35" cy="440.49" r="2.8" fill="#205f91"/>
+<circle cx="251.38" cy="439.96" r="2.8" fill="#205f91"/>
+<circle cx="264.41" cy="440.53" r="2.8" fill="#205f91"/>
+<circle cx="277.44" cy="439.24" r="2.8" fill="#205f91"/>
+<circle cx="290.48" cy="440.56" r="2.8" fill="#205f91"/>
+<circle cx="303.51" cy="440.55" r="2.8" fill="#205f91"/>
+<circle cx="316.54" cy="440.29" r="2.8" fill="#205f91"/>
+<circle cx="329.57" cy="440.74" r="2.8" fill="#205f91"/>
+<circle cx="342.60" cy="440.64" r="2.8" fill="#205f91"/>
+<circle cx="355.63" cy="440.21" r="2.8" fill="#205f91"/>
+<circle cx="368.67" cy="440.51" r="2.8" fill="#205f91"/>
+<circle cx="381.70" cy="438.49" r="2.8" fill="#205f91"/>
+<circle cx="394.73" cy="439.16" r="2.8" fill="#205f91"/>
+<circle cx="407.76" cy="440.43" r="2.8" fill="#205f91"/>
+<circle cx="420.79" cy="440.58" r="2.8" fill="#205f91"/>
+<circle cx="433.83" cy="440.35" r="2.8" fill="#205f91"/>
+<circle cx="446.86" cy="440.35" r="2.8" fill="#205f91"/>
+<circle cx="459.89" cy="440.61" r="2.8" fill="#205f91"/>
+<circle cx="472.92" cy="440.38" r="2.8" fill="#205f91"/>
+<circle cx="485.95" cy="440.19" r="2.8" fill="#205f91"/>
+<circle cx="498.98" cy="440.70" r="2.8" fill="#205f91"/>
+<circle cx="512.02" cy="440.66" r="2.8" fill="#205f91"/>
+<circle cx="525.05" cy="440.43" r="2.8" fill="#205f91"/>
+<circle cx="538.08" cy="440.62" r="2.8" fill="#205f91"/>
+<circle cx="551.11" cy="440.69" r="2.8" fill="#205f91"/>
+<circle cx="564.14" cy="440.40" r="2.8" fill="#205f91"/>
+<circle cx="577.17" cy="440.29" r="2.8" fill="#205f91"/>
+<circle cx="590.21" cy="440.66" r="2.8" fill="#205f91"/>
+<circle cx="603.24" cy="440.33" r="2.8" fill="#205f91"/>
+<circle cx="616.27" cy="440.31" r="2.8" fill="#205f91"/>
+<circle cx="629.30" cy="440.86" r="2.8" fill="#205f91"/>
+<circle cx="642.33" cy="440.79" r="2.8" fill="#205f91"/>
+<circle cx="655.37" cy="440.45" r="2.8" fill="#205f91"/>
+<circle cx="668.40" cy="440.37" r="2.8" fill="#205f91"/>
+<circle cx="681.43" cy="440.36" r="2.8" fill="#205f91"/>
+<circle cx="694.46" cy="440.72" r="2.8" fill="#205f91"/>
+<circle cx="707.49" cy="439.73" r="2.8" fill="#205f91"/>
+<circle cx="720.52" cy="439.90" r="2.8" fill="#205f91"/>
+<circle cx="733.56" cy="440.39" r="2.8" fill="#205f91"/>
+<circle cx="746.59" cy="440.58" r="2.8" fill="#205f91"/>
+<circle cx="759.62" cy="440.38" r="2.8" fill="#205f91"/>
+<circle cx="772.65" cy="440.32" r="2.8" fill="#205f91"/>
+<circle cx="785.68" cy="440.48" r="2.8" fill="#205f91"/>
+<circle cx="798.71" cy="440.77" r="2.8" fill="#205f91"/>
+<circle cx="811.75" cy="440.46" r="2.8" fill="#205f91"/>
+<circle cx="824.78" cy="440.55" r="2.8" fill="#205f91"/>
+<circle cx="837.81" cy="440.70" r="2.8" fill="#205f91"/>
+<circle cx="850.84" cy="440.13" r="2.8" fill="#205f91"/>
+<circle cx="863.87" cy="440.63" r="2.8" fill="#205f91"/>
+<circle cx="876.90" cy="440.24" r="2.8" fill="#205f91"/>
+<circle cx="889.94" cy="440.38" r="2.8" fill="#205f91"/>
+<circle cx="902.97" cy="376.19" r="2.8" fill="#a34a29"/>
+<rect x="27" y="465" width="906" height="165" rx="8" fill="#fff" stroke="#dce5ed"/>
+<text x="46" y="491" font-size="16" fill="#11283a" font-weight="700">64 chamadas · rastreio de sockets</text>
+<text x="738" y="491" font-size="14" fill="#a34a29">p99 23,634 ms</text>
+<line x1="95" y1="626.00" x2="916" y2="626.00" stroke="#dce5ed"/>
+<text x="53" y="630.0" font-size="11" fill="#495e70">0 ms</text>
+<line x1="95" y1="603.12" x2="916" y2="603.12" stroke="#a34a29" stroke-dasharray="4 4"/>
+<text x="53" y="607.1153846153846" font-size="11" fill="#495e70">5 ms</text>
+<line x1="95" y1="557.35" x2="916" y2="557.35" stroke="#dce5ed"/>
+<text x="53" y="561.3461538461538" font-size="11" fill="#495e70">15 ms</text>
+<line x1="95" y1="511.58" x2="916" y2="511.58" stroke="#dce5ed"/>
+<text x="53" y="515.5769230769231" font-size="11" fill="#495e70">25 ms</text>
+<circle cx="95.00" cy="601.31" r="2.8" fill="#a34a29"/>
+<circle cx="108.03" cy="618.32" r="2.8" fill="#205f91"/>
+<circle cx="121.06" cy="618.09" r="2.8" fill="#205f91"/>
+<circle cx="134.10" cy="618.76" r="2.8" fill="#205f91"/>
+<circle cx="147.13" cy="612.69" r="2.8" fill="#205f91"/>
+<circle cx="160.16" cy="617.32" r="2.8" fill="#205f91"/>
+<circle cx="173.19" cy="618.31" r="2.8" fill="#205f91"/>
+<circle cx="186.22" cy="618.70" r="2.8" fill="#205f91"/>
+<circle cx="199.25" cy="618.65" r="2.8" fill="#205f91"/>
+<circle cx="212.29" cy="618.50" r="2.8" fill="#205f91"/>
+<circle cx="225.32" cy="618.24" r="2.8" fill="#205f91"/>
+<circle cx="238.35" cy="618.52" r="2.8" fill="#205f91"/>
+<circle cx="251.38" cy="615.29" r="2.8" fill="#205f91"/>
+<circle cx="264.41" cy="614.78" r="2.8" fill="#205f91"/>
+<circle cx="277.44" cy="554.54" r="2.8" fill="#a34a29"/>
+<circle cx="290.48" cy="618.70" r="2.8" fill="#205f91"/>
+<circle cx="303.51" cy="619.06" r="2.8" fill="#205f91"/>
+<circle cx="316.54" cy="618.86" r="2.8" fill="#205f91"/>
+<circle cx="329.57" cy="618.25" r="2.8" fill="#205f91"/>
+<circle cx="342.60" cy="617.94" r="2.8" fill="#205f91"/>
+<circle cx="355.63" cy="614.75" r="2.8" fill="#205f91"/>
+<circle cx="368.67" cy="618.42" r="2.8" fill="#205f91"/>
+<circle cx="381.70" cy="616.27" r="2.8" fill="#205f91"/>
+<circle cx="394.73" cy="619.13" r="2.8" fill="#205f91"/>
+<circle cx="407.76" cy="618.90" r="2.8" fill="#205f91"/>
+<circle cx="420.79" cy="618.89" r="2.8" fill="#205f91"/>
+<circle cx="433.83" cy="618.40" r="2.8" fill="#205f91"/>
+<circle cx="446.86" cy="618.34" r="2.8" fill="#205f91"/>
+<circle cx="459.89" cy="617.40" r="2.8" fill="#205f91"/>
+<circle cx="472.92" cy="619.32" r="2.8" fill="#205f91"/>
+<circle cx="485.95" cy="537.34" r="2.8" fill="#a34a29"/>
+<circle cx="498.98" cy="618.41" r="2.8" fill="#205f91"/>
+<circle cx="512.02" cy="618.70" r="2.8" fill="#205f91"/>
+<circle cx="525.05" cy="618.81" r="2.8" fill="#205f91"/>
+<circle cx="538.08" cy="619.03" r="2.8" fill="#205f91"/>
+<circle cx="551.11" cy="618.62" r="2.8" fill="#205f91"/>
+<circle cx="564.14" cy="613.08" r="2.8" fill="#205f91"/>
+<circle cx="577.17" cy="619.01" r="2.8" fill="#205f91"/>
+<circle cx="590.21" cy="611.34" r="2.8" fill="#205f91"/>
+<circle cx="603.24" cy="619.29" r="2.8" fill="#205f91"/>
+<circle cx="616.27" cy="619.62" r="2.8" fill="#205f91"/>
+<circle cx="629.30" cy="618.81" r="2.8" fill="#205f91"/>
+<circle cx="642.33" cy="618.85" r="2.8" fill="#205f91"/>
+<circle cx="655.37" cy="618.66" r="2.8" fill="#205f91"/>
+<circle cx="668.40" cy="618.69" r="2.8" fill="#205f91"/>
+<circle cx="681.43" cy="619.64" r="2.8" fill="#205f91"/>
+<circle cx="694.46" cy="610.13" r="2.8" fill="#205f91"/>
+<circle cx="707.49" cy="618.78" r="2.8" fill="#205f91"/>
+<circle cx="720.52" cy="618.71" r="2.8" fill="#205f91"/>
+<circle cx="733.56" cy="612.01" r="2.8" fill="#205f91"/>
+<circle cx="746.59" cy="618.31" r="2.8" fill="#205f91"/>
+<circle cx="759.62" cy="618.57" r="2.8" fill="#205f91"/>
+<circle cx="772.65" cy="615.60" r="2.8" fill="#205f91"/>
+<circle cx="785.68" cy="597.98" r="2.8" fill="#a34a29"/>
+<circle cx="798.71" cy="603.21" r="2.8" fill="#205f91"/>
+<circle cx="811.75" cy="617.87" r="2.8" fill="#205f91"/>
+<circle cx="824.78" cy="619.29" r="2.8" fill="#205f91"/>
+<circle cx="837.81" cy="618.54" r="2.8" fill="#205f91"/>
+<circle cx="850.84" cy="618.68" r="2.8" fill="#205f91"/>
+<circle cx="863.87" cy="618.70" r="2.8" fill="#205f91"/>
+<circle cx="876.90" cy="605.29" r="2.8" fill="#205f91"/>
+<circle cx="889.94" cy="593.72" r="2.8" fill="#a34a29"/>
+<circle cx="902.97" cy="517.83" r="2.8" fill="#a34a29"/>
+<circle cx="916.00" cy="614.56" r="2.8" fill="#205f91"/>
+<text x="255.44444444444446" y="526" font-size="12" fill="#a34a29" font-weight="700">FD 64</text>
+<text x="463.95238095238096" y="526" font-size="12" fill="#a34a29" font-weight="700">FD 128</text>
+<text x="836.968253968254" y="526" font-size="12" fill="#a34a29" font-weight="700">FD 256</text>
+<text x="29" y="657" font-size="13" fill="#495e70">Eixo horizontal em ordem do 1º ao 64º INVITE. A linha tracejada marca 5 ms.</text>
+<text x="29" y="682" font-size="13" fill="#495e70">A captura com strace mede diagnóstico. O p99 tem sua própria série sem instrumentação.</text>
+</g></svg>

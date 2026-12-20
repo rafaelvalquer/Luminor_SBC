@@ -50,7 +50,8 @@ fi
 disk=$(df -Pk . | awk 'NR==2 {print $4}')
 ram=$(awk '/^MemAvailable:/ {print $2}' /proc/meminfo)
 if (( disk < disk_min || ram < ram_min )); then
-    printf 'FAIL_RESOURCE_LIMIT gerador com disco ou RAM abaixo da reserva\n' >&2
+    printf 'FAIL_RESOURCE_LIMIT gerador com disco ou RAM abaixo da reserva: RAM %s/%s KiB, disco %s/%s KiB\n' \
+        "$ram" "$ram_min" "$disk" "$disk_min" >&2
     exit 1
 fi
 python3 -B lab/performance/routed_resource.py "luminor-perf-generator-$job.service" "$3" > memory-limit.bytes

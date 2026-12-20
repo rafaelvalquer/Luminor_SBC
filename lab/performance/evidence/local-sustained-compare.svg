@@ -4,7 +4,7 @@
 <rect width="1200" height="690" fill="#f4f7fa"/>
 <g font-family="DejaVu Sans, Arial, sans-serif">
 <text x="22" y="45" font-size="32" fill="#11283a" font-weight="700">Carga exploratória e sustentação local</text>
-<text x="22" y="73" font-size="16" fill="#495e70">Performance Lab · checkpoint 5459d3f · p99 interno com meta de 5 ms</text>
+<text x="22" y="73" font-size="16" fill="#495e70">Performance Lab · p99 interno com meta de 5 ms</text>
 <text x="339" y="111" font-size="18" fill="#11283a" font-weight="700">Exploração e refinamento</text>
 <text x="756" y="111" font-size="18" fill="#11283a" font-weight="700">Janelas de 30 min</text>
 <rect x="22" y="129" width="1156" height="133" rx="10" fill="#fff" stroke="#dce5ed"/>
@@ -27,10 +27,10 @@
 <text x="339" y="338" font-size="15" fill="#495e70">30 CAPS de abertura · 5 min</text>
 <rect x="339" y="347" width="224" height="5" rx="2" fill="#dce5ed"/><rect x="339" y="347" width="37.33" height="5" rx="2" fill="#a34a29"/>
 <text x="339" y="372" font-size="14" fill="#a34a29">SIP/RTP válidos · p99 14,462 ms</text>
-<text x="339" y="461" font-size="23" fill="#11283a" font-weight="700">36 chamadas</text>
-<text x="339" y="486" font-size="15" fill="#495e70">8 CAPS de abertura · 5 min</text>
-<rect x="339" y="495" width="224" height="5" rx="2" fill="#dce5ed"/><rect x="339" y="495" width="37.33" height="5" rx="2" fill="#205f91"/>
-<text x="339" y="520" font-size="14" fill="#205f91">SIP/RTP válidos · p99 2,125 ms</text>
+<text x="339" y="461" font-size="23" fill="#11283a" font-weight="700">150 chamadas</text>
+<text x="339" y="486" font-size="15" fill="#495e70">30 CAPS de abertura · 1 min</text>
+<rect x="339" y="495" width="224" height="5" rx="2" fill="#dce5ed"/><rect x="339" y="495" width="7.47" height="5" rx="2" fill="#a34a29"/>
+<text x="339" y="520" font-size="14" fill="#a34a29">SIP/RTP válidos · p99 13,664 ms</text>
 <text x="756" y="165" font-size="23" fill="#11283a" font-weight="700">40 chamadas</text>
 <text x="756" y="190" font-size="15" fill="#495e70">4 CAPS de abertura · 3 × 30 min</text>
 <rect x="756" y="199" width="224" height="5" rx="2" fill="#dce5ed"/><rect x="756" y="199" width="224.00" height="5" rx="2" fill="#205f91"/>
@@ -45,7 +45,7 @@
 <text x="756" y="520" font-size="14" fill="#a34a29">p99 10,415 ms · sustentação pendente</text>
 <a href="bridge-ryzen-partitioned.json"><text x="339" y="244" font-size="13" fill="#205f91" font-weight="700">Série exploratória · JSON</text></a>
 <a href="rc2-local-pcma-150-300.json"><text x="339" y="392" font-size="13" fill="#205f91" font-weight="700">Refinamento · JSON</text></a>
-<a href="bridge-kernel-lightsail-36-300.json"><text x="339" y="540" font-size="13" fill="#205f91" font-weight="700">Refinamento · JSON</text></a>
+<a href="bridge-kernel-lightsail-150-capture-sink.json"><text x="339" y="540" font-size="13" fill="#205f91" font-weight="700">Captura integral · JSON</text></a>
 <a href="bridge-kernel-lightsail-20-1800.json"><text x="756" y="540" font-size="13" fill="#205f91" font-weight="700">Janela · JSON</text></a>
 <a href="bridge-ryzen-40-4-1800-r1.json"><text x="756" y="244" font-size="13" fill="#205f91" font-weight="700">R1 · JSON</text></a>
 <a href="bridge-ryzen-40-4-1800-r2.json"><text x="842" y="244" font-size="13" fill="#205f91" font-weight="700">R2 · JSON</text></a>
@@ -54,7 +54,7 @@
 <a href="rc2-local-pcma-40-4-1800-r2.json"><text x="842" y="392" font-size="13" fill="#205f91" font-weight="700">R2 · JSON</text></a>
 <a href="rc2-local-pcma-40-4-1800-r3.json"><text x="928" y="392" font-size="13" fill="#205f91" font-weight="700">R3 · JSON</text></a>
 <text x="22" y="591" font-size="15" fill="#495e70">A barra indica a duração de cada janela na escala de 0 a 30 min. CAPS descrevem a abertura da coorte.</text>
-<text x="22" y="618" font-size="15" fill="#495e70">Ryzen e Hostinger · janela de margem planejada a 32 chamadas e 4 CAPS, redução de 20% sobre 40.</text>
+<text x="22" y="618" font-size="15" fill="#495e70">Margem local · Ryzen 32 chamadas, p99 1,966 ms · Hostinger 32 chamadas, p99 6,286 ms</text>
 <text x="22" y="647" font-size="13" fill="#495e70">Core de referência 9ce3c1744d85bc00feae68e2681fae94373be468</text>
 <text x="22" y="670" font-size="13" fill="#495e70">Ryzen · manifesto legado 1da06592b930…  ·  Hostinger · ELF Optimized 0e681d9805e7…  ·  Lightsail · índice de runtime fd6c39607f9c…</text>
 </g></svg>

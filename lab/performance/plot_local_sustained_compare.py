@@ -1,4 +1,4 @@
-"""Gere o gráfico de carga observada e sustentação local no checkpoint 5459d3f.
+"""Gere o gráfico de carga observada e sustentação local da campanha Performance Lab.
 
 Execute na raiz: python -B lab/performance/plot_local_sustained_compare.py
 """
@@ -11,7 +11,7 @@ EVIDENCE = Path(__file__).resolve().parent / "evidence"
 INK, MUTED = "#11283a", "#495e70"
 PALE, GRID = "#f4f7fa", "#dce5ed"
 BLUE, RUST = "#205f91", "#a34a29"
-CHECKPOINT, CORE = "5459d3f", "9ce3c1744d85bc00feae68e2681fae94373be468"
+CORE = "9ce3c1744d85bc00feae68e2681fae94373be468"
 
 
 def read(name):
@@ -71,10 +71,22 @@ def main():
     host, = (row for row in read(host_name)["rodadas"] if row.get("engine") == "optimized")
     assert ryzen["status"] == "PASS_EXPLORATORIO" and not ryzen["p99_interno_dentro_da_meta"]
     assert host["status"] == "PASS_REFINAMENTO" and not host["roteamento"]["p99_dentro_da_meta"]
-    light_names = ("bridge-kernel-lightsail-36-300", "bridge-kernel-lightsail-20-1800")
-    light_short, light_long = (read(name) for name in light_names)
-    assert light_short["status"] == "PASS_REFINAMENTO_LOCAL" and light_long["status"] == "FAIL_P99_INTERNO"
-    assert light_short["core"] == light_long["core"] == CORE
+    light_names = ("bridge-kernel-lightsail-150-capture-sink", "bridge-kernel-lightsail-20-1800")
+    light_short = read(light_names[0])["rodadas"][0]
+    light_long = read(light_names[1])
+    assert light_short["calls"] == 150 and light_short["status"] == light_long["status"] == "FAIL_P99_INTERNO"
+    assert light_long["core"] == CORE
+    ryzen_margin = read("bridge-ryzen-32-4-1800-margin")
+    host_margin_32 = read("rc2-local-pcma-32-4-1800-margin")
+    assert p99(ryzen_margin) <= 5 < p99(host_margin_32)
+    margin_caption = (
+        f"Margem local · Ryzen 32 chamadas, p99 {number(p99(ryzen_margin), 3)} ms · "
+        f"Hostinger 32 chamadas, p99 {number(p99(host_margin_32), 3)} ms"
+    )
+    host_margin_28 = EVIDENCE / "rc2-local-pcma-28-4-1800-margin.json"
+    if host_margin_28.is_file():
+        result = read(host_margin_28.stem)
+        margin_caption += f" · Hostinger 28 chamadas, p99 {number(p99(result), 3)} ms"
     proof_ryzen, tail_ryzen, baseline_ryzen = repeated("bridge-ryzen")
     proof_host, tail_host, baseline_host = repeated("rc2-local-pcma")
     assert host["sha256_elf"] == baseline_host["rc2"]["elf_sha256"]
@@ -88,7 +100,7 @@ def main():
         f'<rect width="1200" height="690" fill="{PALE}"/>',
         '<g font-family="DejaVu Sans, Arial, sans-serif">',
         label(22, 45, "Carga exploratória e sustentação local", 32, bold=True),
-        label(22, 73, f"Performance Lab · checkpoint {CHECKPOINT} · p99 interno com meta de 5 ms", 16, MUTED),
+        label(22, 73, "Performance Lab · p99 interno com meta de 5 ms", 16, MUTED),
         label(339, 111, "Exploração e refinamento", 18, bold=True),
         label(756, 111, "Janelas de 30 min", 18, bold=True),
     ]
@@ -111,7 +123,7 @@ def main():
     output += cell(339, 313, host["chamadas"], host["caps_configurados"], host["janela_s"], 1,
                    f"SIP/RTP válidos · p99 {number(p99(host), 3)} ms", passed=False)
     output += cell(339, 461, light_short["calls"], light_short["caps_configurados"], light_short["janela_s"], 1,
-                   f"SIP/RTP válidos · p99 {number(p99(light_short), 3)} ms", passed=True)
+                   f"SIP/RTP válidos · p99 {number(p99(light_short), 3)} ms", passed=False)
     output += cell(756, 165, 40, 4, 1800, len(proof_ryzen), tail_ryzen, passed=True)
     output += cell(756, 313, 40, 4, 1800, len(proof_host), tail_host, passed=True)
     output += cell(756, 461, light_long["calls"], light_long["caps_configurados"], light_long["janela_s"], 1,
@@ -119,7 +131,7 @@ def main():
     output.extend((
         link(339, 244, "Série exploratória · JSON", ryzen_name),
         link(339, 392, "Refinamento · JSON", host_name),
-        link(339, 540, "Refinamento · JSON", light_names[0]),
+        link(339, 540, "Captura integral · JSON", light_names[0]),
         link(756, 540, "Janela · JSON", light_names[1]),
     ))
     for y, names in ((244, proof_ryzen), (392, proof_host)):
@@ -127,7 +139,7 @@ def main():
             output.append(link(756 + index * 86, y, f"R{index + 1} · JSON", name))
     output.extend((
         label(22, 591, "A barra indica a duração de cada janela na escala de 0 a 30 min. CAPS descrevem a abertura da coorte.", 15, MUTED),
-        label(22, 618, "Ryzen e Hostinger · janela de margem planejada a 32 chamadas e 4 CAPS, redução de 20% sobre 40.", 15, MUTED),
+        label(22, 618, margin_caption, 15, MUTED),
         label(22, 647, f"Core de referência {CORE}", 13, MUTED),
         label(22, 670, f'Ryzen · manifesto legado {baseline_ryzen["sha256_manifesto_runtime"][:12]}…  ·  '
               f'Hostinger · ELF Optimized {baseline_host["rc2"]["elf_sha256"][:12]}…  ·  '

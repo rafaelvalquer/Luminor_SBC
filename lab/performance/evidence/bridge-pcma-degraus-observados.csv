@@ -2,4 +2,4 @@ perfil,cpus_sbc,janela_s,chamadas,caps_observados,p99_interno_ms,evidencia,sha25
 Ryzen · Userspace,4,60,2400,480.198,96.996,bridge-ryzen-partitioned.json,27cc70201293e264114a8d75d5d86f27e8bf9a3dc810720f2800df0fea643fbd
 Hostinger · Userspace,2,60,496,99.965,,bridge-local.json,76f3e458fcadc5f73dc6e475c631f137d20e5410bafd5d3ba3d7c358af69a198
 Lightsail · Userspace,1,60,150,28.987,14.355,bridge-lightsail-loopback.json,0e4c9b66d993f8602aebbdbad5c00912f49c17aa185b8c2920f99434c236483a
-Lightsail · Kernel,1,60,80,15.99,14.249,bridge-kernel-lightsail-local.json,e540ff14a5fbb9f43963d4c04e0d613ff7782fde0ab3925c7e1d845827e72deb
+Lightsail · Kernel,1,60,150,29.986,13.664,bridge-kernel-lightsail-150-capture-sink.json,731a2e65d2c2d57d4c3e861f122eb087e382741d1b924f15f406583bf9327ed0
