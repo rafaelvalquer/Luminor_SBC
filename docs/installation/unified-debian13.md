@@ -55,9 +55,17 @@ O campo opcional `receipt_max_age_seconds` define o prazo de guarda dos recibos 
 
 Em Debian offline, o pacote de teste `luminor-sbc-config_0.1.0+rotationlab_all.deb` com SHA-256 `7cc8e2aad50204960a68da5e04d2e099685a2790f848c2270e06133aa9cd3784` passou pela verificação das unidades e pelo ensaio `lab/verify-journal-maintenance-isolated.sh`. O ensaio cobriu política ausente, arquivo na mesma montagem, lock ocupado, restauração pendente e hash incorreto. Expirou o arquivo antigo, preservou o recente, repetiu a varredura sem efeitos e purgou o recibo quando o prazo venceu. Conferiu os hashes de CDR e Routing Trace e os hashes e inodes do journal ativo e do cursor W2. A primeira execução offline precisou extrair os módulos OpenSIPS oficiais para a fixture.
 
-Em outro contêiner Debian, com systemd como PID 1, o timer iniciou desabilitado no pacote e apresentou o próximo horário após a ativação de teste. O serviço foi iniciado manualmente. Ele pulou execuções sem política e durante restauração, e depois expirou um arquivo com política válida. O journal ativo e o cursor mantiveram os hashes. O teste verificou o agendamento e a execução manual da unidade. O disparo automático após reboot de VM permanece pendente.
+Em outro contêiner Debian, com systemd como PID 1, o timer iniciou desabilitado no pacote e apresentou o próximo horário após a ativação de teste. O serviço foi iniciado manualmente. Ele pulou execuções sem política e durante restauração, e depois expirou um arquivo com política válida. O journal ativo e o cursor mantiveram os hashes.
 
 A Lightsail executou a mesma suíte isolada sob a fila exclusiva com o bundle em `~/luminor-lab/packages/p7-w2-retention-530d4f077b22`. SHA-256 do manifesto `530d4f077b22c1ea4233d797f2203542608261a81fb35cc207dcad2f90960879`. Interfaces, rotas, firewall e listeners foram preservados e o console respondeu HTTP 200. A revisão independente confirmou o escopo opt-in e as travas. Os logs estão em `.worktrees/p7-w2-retention/`.
+
+#### Disparo agendado após reboot
+
+O ensaio usou uma cópia offline do Debian QEMU restaurado, com seus volumes ext4 independentes e o arquivo frio W2 de 2.111 bytes. No primeiro boot, o timer estava desabilitado. A preparação instalou a política de teste `root:root` com modo `0600`, prazo de um segundo e habilitou o timer para o próximo boot. A fixture preservou `OnCalendar=hourly` e usou apenas `RandomizedDelaySec=0` e `AccuracySec=1s` no drop-in de laboratório. O RTC do segundo guest foi iniciado às 05:59:05 UTC para observar o próximo horário. O relógio do host e as unidades distribuídas foram preservados.
+
+Na tentativa intermediária, o timer disparou e a CLI antiga da imagem rejeitou a ação W2. A repetição extraiu CLI, helper e unidades do mesmo pacote `luminor-sbc-config_0.1.0+rotationlab_all.deb` e conferiu a montagem ext4 e o modo executável antes do boot. Depois de confirmar outro ID de boot, o systemd disparou a unidade às 06:00:00 UTC e ela terminou com sucesso às 06:00:01. A única carga expirada foi `49b55d457ff54875babc7c36489d4730`. O recibo de expiração ficou presente e os hashes dos três journals ativos e das 36 entradas nas filas W2 permaneceram iguais.
+
+Seriais em `.worktrees/p8-w2-qemu/retention-r5/` no worktree da P7. SHA-256 da preparação `c3582672d52d455d787bf9195069f400501d8c266ca4c6508eeb5b78c1f13f2f` e do reboot `2f8ea74c80e6b7db1477c51b8686b739ef0ddf508b5cc46cc87d6a7430028d83`.
 
 ## Validação em Debian 13 limpo
 

@@ -1,8 +1,12 @@
 # Estado do projeto
 
+## Retenção RTCP W2 agendada após reboot
+
+No Debian QEMU offline, o timer opt-in voltou ativo após reboot e chamou a unidade de retenção no horário. O pacote de configuração W2 expirou o arquivo de 2.111 bytes e publicou o recibo. Os três journals ativos e as 36 entradas nas filas W2 conservaram os hashes. O teste preservou a configuração de produção e usou RTC e precisão de calendário próprios da fixture. [Procedimento e evidências](docs/installation/unified-debian13.md#disparo-agendado-após-reboot)
+
 ## Corte de energia do restore RTCP W2 em QEMU
 
-Três guests Debian 13 offline retomaram a restauração após SIGKILL do QEMU na preparação, na publicação e após o commit. As 15 unidades ficaram bloqueadas em cada reboot. As duas primeiras retomadas preservaram o destino vazio. A terceira conservou o arquivo frio de 2.111 bytes com recibo, oito entradas W2, 28 entradas HEP e as sete contagens do PostgreSQL. UID, GID, modos, bytes e idempotência também passaram. A revisão independente e as 108 regressões Python foram aprovadas. Continuam pendentes o disparo agendado da retenção W2 após reboot e a combinação W2 com codec-defer. [Procedimento, contagens e hashes](docs/installation/restored-clean-debian13.md#corte-de-energia-do-restore-rtcp-w2)
+Três guests Debian 13 offline retomaram a restauração após SIGKILL do QEMU na preparação, na publicação e após o commit. As 15 unidades ficaram bloqueadas em cada reboot. As duas primeiras retomadas preservaram o destino vazio. A terceira conservou o arquivo frio de 2.111 bytes com recibo, oito entradas W2, 28 entradas HEP e as sete contagens do PostgreSQL. UID, GID, modos, bytes e idempotência também passaram. A revisão independente e as 108 regressões Python foram aprovadas. A combinação W2 com codec-defer continua pendente. [Procedimento, contagens e hashes](docs/installation/restored-clean-debian13.md#corte-de-energia-do-restore-rtcp-w2)
 
 ## Backup e restauração transacional RTCP W2
 
