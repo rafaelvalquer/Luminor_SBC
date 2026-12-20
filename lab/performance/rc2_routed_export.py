@@ -16,21 +16,23 @@ from routed_calibration import runtime_index
 OUTPUTS = ("g711_saida", "g729_saida")
 
 
-def row_from_report(round_dir, calls, caps, window, codec, variant, sbc):
+def row_from_report(round_dir, calls, caps, window, codec, variant, sbc, *, local=False):
     path = report_path(round_dir, calls, caps, window)
     report = read_json(path)
-    other = "lightsail" if sbc == "hostinger" else "hostinger"
+    other = sbc if local else ("lightsail" if sbc == "hostinger" else "hostinger")
     if (report["hosts"], report["forwarding"], report["rc2_variant"], report["rc2_codec"]) != (
         {"sbc": sbc, "generator": other}, "userspace", variant, codec
-    ):
+    ) or local != (report.get("topologia") == "local-bridge"):
         raise ValueError("Topologia, variante ou codec diverge da ordem da série")
-    source, target = report["hold"], report["sbc"]
-    proof = target["rc2"]
+    source = report["hold"]
+    target = source if local else report["sbc"]
+    proof = report["rc2"] if local else target["rc2"]
     if (proof["variant"], proof["codec"], proof["elf_sha256"], proof["ng_port"], proof["sessions_after"]) != (
         variant, codec, LIBRARY[variant], CHOICES[variant][1], 0
     ):
         raise ValueError("Identidade do ELF ou drenagem diverge da variante")
-    if any(not (side["capture_complete"] and side["rtp"]["valid"]) for side in (source, target)):
+    observed = (source,) if local else (source, target)
+    if any(not (side["capture_complete"] and side["rtp"]["valid"]) for side in observed):
         raise ValueError("Captura ou validação RTP incompleta")
     frames = source["media_s"] * 50
     verify_ng(proof["chains"], codec, calls, frames_per_call=frames)
@@ -38,9 +40,10 @@ def row_from_report(round_dir, calls, caps, window, codec, variant, sbc):
     if src_legs.keys() != dst_legs.keys() or len(dst_legs) != 4:
         raise ValueError("Quatro pernas não comprovadas")
     for name, leg in dst_legs.items():
-        incoming = src_legs[name]
-        if (incoming["sequence_sha256"], incoming["audio_sha256"]) != (leg["sequence_sha256"], leg["audio_sha256"]):
-            raise ValueError(f"Mídia divergiu entre os pontos de captura em {name}")
+        if not local:
+            incoming = src_legs[name]
+            if (incoming["sequence_sha256"], incoming["audio_sha256"]) != (leg["sequence_sha256"], leg["audio_sha256"]):
+                raise ValueError(f"Mídia divergiu entre os pontos de captura em {name}")
         if (leg["fluxos"], leg["pacotes"]) != (calls, calls * frames):
             raise ValueError(f"Coorte ou quantidade de quadros divergiu em {name}")
     for name in OUTPUTS:
@@ -48,9 +51,14 @@ def row_from_report(round_dir, calls, caps, window, codec, variant, sbc):
         total, good = leg["janelas_de_tom_total"], leg["janelas_de_tom_validas"]
         windows_per_stream = source["media_s"] * 5
         if (not total or total % windows_per_stream or total > calls * windows_per_stream
-                or not ceil(total * MIN_TONE_FRACTION) <= good <= total):
+                or not ceil(total * MIN_TONE_FRACTION) <= good <= total
+                or (local and total != calls * windows_per_stream)):
             raise ValueError(f"Tom decodificado ausente ou abaixo do critério em {name}")
     metrics = target["metrics"]
+    if local:
+        events = metrics["cgroup"]["memoria"]["delta_eventos"]
+        if events is None or any(events.get(name, 0) for name in ("oom", "oom_kill", "oom_group_kill")):
+            raise ValueError("Cgroup do diagnóstico local sem prova de memória íntegra")
     workers = [p for p in metrics["processos"]["processos"]
                if p["nome"] == "rtpengine" and p["observado_em_toda_a_janela"]]
     if len(workers) != 1:
@@ -60,6 +68,9 @@ def row_from_report(round_dir, calls, caps, window, codec, variant, sbc):
     offered = source["sip"]["caps_observed"]
     if not isfinite(cpu) or cpu <= 0 or not isfinite(offered) or abs(offered / caps - 1) > .01:
         raise ValueError("CPU ou CAPS fora da condição de comparação")
+    captures = ({"sha256_pcap_local": source["rtp"]["pcap_sha256"]} if local else {
+        "sha256_pcap_sbc": target["rtp"]["pcap_sha256"], "sha256_pcap_gerador": source["rtp"]["pcap_sha256"],
+    })
     return {
         "job": path.parent.name.removeprefix("routed-"),
         "codec": codec, "engine": variant, "chamadas": calls, "caps_configurados": caps,
@@ -74,7 +85,7 @@ def row_from_report(round_dir, calls, caps, window, codec, variant, sbc):
         "sbc_frequencia_mediana_mhz": metrics["sistema"]["frequencia_mediana_mhz"],
         "sha256_elf": proof["elf_sha256"], "sha256_conf_sip": proof["perfil_sip_sha256"],
         "sha256_indice_runtime_no_executor": report.get("rc2_runtime_index_sha256"),
-        "sha256_pcap_sbc": target["rtp"]["pcap_sha256"], "sha256_pcap_gerador": source["rtp"]["pcap_sha256"],
+        **captures,
         "sha256_audio_g711": dst_legs["g711_saida"]["audio_sha256"],
         "sha256_audio_g729": dst_legs["g729_saida"]["audio_sha256"], "sha256_relatorio": digest(path),
         **{f"{name}_{key}": dst_legs[name][key] for name in OUTPUTS
@@ -82,10 +93,10 @@ def row_from_report(round_dir, calls, caps, window, codec, variant, sbc):
     }
 
 
-def compare(rounds, runtime, calls, caps, window, codec, sbc):
+def compare(rounds, runtime, calls, caps, window, codec, sbc, *, local=False):
     if len(rounds) != len(ORDER) or len(set(rounds)) != len(rounds):
         raise ValueError("Informe quatro diretórios distintos na ordem ABBA")
-    rows = [row_from_report(path, calls, caps, window, codec, variant, sbc)
+    rows = [row_from_report(path, calls, caps, window, codec, variant, sbc, local=local)
             for path, variant in zip(rounds, ORDER, strict=True)]
     bundle_hash = sha256(runtime_index(runtime)).hexdigest()
     if any(r["sha256_indice_runtime_no_executor"] not in (None, bundle_hash) for r in rows):
@@ -102,7 +113,8 @@ def compare(rounds, runtime, calls, caps, window, codec, sbc):
             raise ValueError(f"Configuração SIP variou em {variant}")
         stats[variant] = mean(r["rtpengine_cpu_por_chamada"] for r in group)
     return {
-        "schema": 1, "escopo": "comparacao_exploratoria_rc2_roteada",
+        "schema": 1,
+        "escopo": "comparacao_exploratoria_rc2_local" if local else "comparacao_exploratoria_rc2_roteada",
         "codec": codec, "sbc": sbc, "ordem": list(ORDER), "status": "PASS_EXPLORATORIO",
         "sha256_runtime": read_json(runtime)["sha256"], "sha256_indice_runtime": digest(runtime),
         "sha256_indice_runtime_empacotado": bundle_hash,
@@ -121,6 +133,7 @@ def main():
     parser.add_argument("--prefixo", type=Path, required=True)
     parser.add_argument("--sbc", choices=("hostinger", "lightsail"), default="hostinger")
     parser.add_argument("--codec", choices=tuple(CODECS), required=True)
+    parser.add_argument("--local", action="store_true")
     parser.add_argument("--calls", type=int, default=10)
     parser.add_argument("--caps", type=int, default=2)
     parser.add_argument("--window", type=int, default=60)
@@ -128,7 +141,7 @@ def main():
     try:
         runtime_index(args.runtime)
         data = compare([d.resolve(strict=True) for d in args.rounds],
-                       args.runtime, args.calls, args.caps, args.window, args.codec, args.sbc)
+                       args.runtime, args.calls, args.caps, args.window, args.codec, args.sbc, local=args.local)
     except (OSError, KeyError, TypeError, ValueError) as error:
         parser.exit(2, f"{error}\n")
     args.prefixo.with_suffix(".json").write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n",
