@@ -23,25 +23,31 @@ else
     [[ $window == 60 || $window == 300 ]]
 fi
 export LUMINOR_PERF_SBC_SHM_MIB=$shm_mib
-sbc_cpus=${LUMINOR_PERF_RYZEN_SBC_CPUS:-16,18}
-case "$sbc_cpus" in
-    16|16,18|16,18,24,26) ;;
-    16,18,28,30) [[ $partitions && $topology == bridge ]] ;;
-    0,2,4,6,16,18,28,30) [[ $partitions && $topology == bridge ]] ;;
-    *) echo "Afinidade do SBC fora da matriz Ryzen" >&2; exit 2 ;;
-esac
-generator_cpus=${LUMINOR_PERF_RYZEN_GENERATOR_CPUS:-20,22}
-case "$generator_cpus" in
-    20,22) ;;
-    20,22,24,26) [[ $partitions && $sbc_cpus != 16,18,24,26 ]] ;;
-    12,14,20,22,24,26) [[ $partitions && $sbc_cpus != 16,18,24,26 ]] ;;
-    *) echo "Afinidade do gerador fora da matriz Ryzen" >&2; exit 2 ;;
-esac
+cpu_profile=${LUMINOR_PERF_RYZEN_CPU_PROFILE:-}
+if [[ $cpu_profile ]]; then
+    if [[ ! $partitions || $window != 60 || $topology != bridge ||
+          ${LUMINOR_PERF_RYZEN_SBC_CPUS+x} || ${LUMINOR_PERF_RYZEN_GENERATOR_CPUS+x} ]]; then
+        echo "FAIL_RESOURCE_LIMIT perfil de CPU exige Bridge particionado de 60 s e afinidade definida pelo perfil" >&2
+        exit 2
+    fi
+else
+    sbc_cpus=${LUMINOR_PERF_RYZEN_SBC_CPUS:-16,18}
+    case "$sbc_cpus" in
+        16|16,18|16,18,24,26) ;;
+        16,18,28,30) [[ $partitions && $topology == bridge ]] ;;
+        0,2,4,6,16,18,28,30) [[ $partitions && $topology == bridge ]] ;;
+        *) echo "Afinidade do SBC fora da matriz Ryzen" >&2; exit 2 ;;
+    esac
+    generator_cpus=${LUMINOR_PERF_RYZEN_GENERATOR_CPUS:-20,22}
+    case "$generator_cpus" in
+        20,22) ;;
+        20,22,24,26) [[ $partitions && $sbc_cpus != 16,18,24,26 ]] ;;
+        12,14,20,22,24,26) [[ $partitions && $sbc_cpus != 16,18,24,26 ]] ;;
+        *) echo "Afinidade do gerador fora da matriz Ryzen" >&2; exit 2 ;;
+    esac
+fi
 [[ ${LUMINOR_PERF_CONTAINER:-} == 1 && -f /.dockerenv && $(ip -o link show | wc -l) -eq 1 ]]
 [[ -z $(ip route show default) && -z $(ip -6 route show default) ]]
-if [[ $sbc_cpus == 0,2,4,6,16,18,28,30 ]]; then
-    [[ $generator_cpus == 12,14,20,22,24,26 ]]
-fi
 check_affinity() {
     local expected=$1 actual
     actual=$(taskset -c "$expected" awk '/^Cpus_allowed_list:/ { print $2 }' /proc/self/status)
@@ -50,20 +56,25 @@ check_affinity() {
         return 1
     fi
 }
-check_affinity "$generator_cpus"
-if [[ $topology == bridge ]]; then
-    check_affinity "$sbc_cpus"
-    if [[ $partitions ]]; then
-        read -r -a benchmark_cpus <<< "${sbc_cpus//,/ } ${generator_cpus//,/ }"
-        declare -A sibling_groups=()
-        for cpu in "${benchmark_cpus[@]}"; do
-            siblings=$(<"/sys/devices/system/cpu/cpu$cpu/topology/thread_siblings_list")
-            if [[ ! $siblings || ${sibling_groups[$siblings]:-} ]]; then
-                echo "FAIL_RESOURCE_LIMIT CPUs compartilham núcleo na topologia exposta" >&2
-                exit 2
-            fi
-            sibling_groups[$siblings]=1
-        done
+if [[ ! $cpu_profile ]]; then
+    if [[ $sbc_cpus == 0,2,4,6,16,18,28,30 ]]; then
+        [[ $generator_cpus == 12,14,20,22,24,26 ]]
+    fi
+    check_affinity "$generator_cpus"
+    if [[ $topology == bridge ]]; then
+        check_affinity "$sbc_cpus"
+        if [[ $partitions ]]; then
+            read -r -a benchmark_cpus <<< "${sbc_cpus//,/ } ${generator_cpus//,/ }"
+            declare -A sibling_groups=()
+            for cpu in "${benchmark_cpus[@]}"; do
+                siblings=$(<"/sys/devices/system/cpu/cpu$cpu/topology/thread_siblings_list")
+                if [[ ! $siblings || ${sibling_groups[$siblings]:-} ]]; then
+                    echo "FAIL_RESOURCE_LIMIT CPUs compartilham núcleo na topologia exposta" >&2
+                    exit 2
+                fi
+                sibling_groups[$siblings]=1
+            done
+        fi
     fi
 fi
 [[ -d /reservation ]]
@@ -73,6 +84,16 @@ export PATH=/usr/local/sbin:/usr/sbin:/usr/bin:/sbin:/bin
 mkdir -m 700 /evidence /tmp/luminor-25375d0-runtime
 cd /evidence
 tar -xf /bundle/scripts.tar
+if [[ $cpu_profile ]]; then
+    if [[ $(uname -r) != *microsoft-standard-WSL2* ]]; then
+        echo "FAIL_RESOURCE_LIMIT perfil de CPU exige o kernel WSL2 observado" >&2
+        exit 2
+    fi
+    selected=$(python3 -B lab/performance/ryzen_affinity.py "$cpu_profile")
+    read -r sbc_cpus generator_cpus <<< "$selected"
+    check_affinity "$generator_cpus"
+    check_affinity "$sbc_cpus"
+fi
 cp /runtime/opensips-example.cfg /tmp/luminor-25375d0-runtime/
 cp -a /runtime/bin /runtime/modules /runtime/lib /tmp/luminor-25375d0-runtime/
 for script in routed_sbc.sh routed_hold.sh; do tr -d '\015' < /bundle/"$script" > "$script"; done
@@ -125,9 +146,11 @@ sha256sum /usr/bin/sipp /tmp/luminor-25375d0-runtime/bin/{opensips,rtpengine} /t
 uname -r > kernel.txt
 cat /sys/fs/cgroup/cpuset.cpus.effective > cpuset.txt
 printf 'SBC=%s\nSIPp_e_captura=%s\n' "$sbc_cpus" "$generator_cpus" > affinity.txt
-IFS=, read -r -a sbc_cpu_list <<< "$sbc_cpus"
-IFS=, read -r -a generator_cpu_list <<< "$generator_cpus"
-for n in "${sbc_cpu_list[@]}" "${generator_cpu_list[@]}"; do cat "/sys/devices/system/cpu/cpu$n/topology/thread_siblings_list"; done > siblings.txt
+if [[ ! $cpu_profile ]]; then
+    IFS=, read -r -a sbc_cpu_list <<< "$sbc_cpus"
+    IFS=, read -r -a generator_cpu_list <<< "$generator_cpus"
+    for n in "${sbc_cpu_list[@]}" "${generator_cpu_list[@]}"; do cat "/sys/devices/system/cpu/cpu$n/topology/thread_siblings_list"; done > siblings.txt
+fi
 printf "%s\n" "$shm_mib" > opensips-shm-mib.txt
 ip -br addr > network.before
 ip addr add 192.168.56.10/32 dev lo
