@@ -30,6 +30,18 @@ Em contêiner Debian offline, a regressão extraiu os dois `.deb`, conferiu os m
 
 Os logs e manifestos da bancada ficam em `.worktrees/p7-w2-deferred/w2-debian-parity-v1`. Os quatro `w2-journal.json` têm contagens idênticas e SHA-256 `92bcb093a10f805e76503837ee316409be70f73f01269b569b76793f5e4b63fc`. O primeiro build RTPengine rejeitou dois hunks ao ler um arquivo Git com CRLF. A repetição aplicou todos os patches à mesma fonte fixada após normalizar o fim de linha no filtro.
 
+Após aprovar os dois pacotes, gere o candidato de configuração com os hashes do release revisado:
+
+```bash
+version=0.1.0~test1+w2deferred1
+bash installer/packages/build-config-deb.sh "$version" /tmp/luminor-config-w2 \
+  --w2-deferred-pair \
+  "/tmp/luminor-opensips-w2/luminor-sbc-opensips-modules_${version}_amd64.deb" "$APPROVED_OPENSIPS_SHA256" \
+  "/tmp/luminor-rtpengine-w2/luminor-sbc-rtpengine_${version}_amd64.deb" "$APPROVED_RTPENGINE_SHA256"
+```
+
+O pacote de configuração fixa as duas dependências de engine e inclui `/usr/lib/luminor/sbc/rtcp-w2-deferred-pair-v1.manifest`. O manifesto identifica o contrato `sip-ng-receipts-v1`, as duas versões, os hashes dos dois pacotes e os hashes de sete binários extraídos, com caminhos relativos ao diretório das engines. O build de bancada gerou `luminor-sbc-config_0.1.0~test1+w2deferred1_all.deb` com SHA-256 `ece5567c19cdda259bcdb05cca20616bd0befb5ae4f14308f41d7067a8b166e4`. A extração confirmou os sete hashes. O ensaio também aprovou os três modos anteriores de build e recusou dez combinações de versão reservada, SHA-256 incorreto, engine anterior, alteração no binário e diretório de runtime vinculado fora da extração. Os resultados estão em `.worktrees/p7-w2-deferred/w2-debian-config-pair-v3`.
+
 O instalador unificado recusa durante o preflight qualquer engine com o marcador candidato. Em Debian offline, o bundle W2 anterior passou a verificação com e sem o identificador de captura. Os bundles com OpenSIPS candidato, RTPengine candidato ou os dois foram recusados em `--validate-input` e em modo de instalação, com e sem captura W2. Os 12 controles negativos e os dois inventários dpkg idênticos estão em `.worktrees/p7-w2-deferred/w2-debian-installer-preflight-v1`.
 
 A ativação operacional segue bloqueada. A aceitação depende da verificação de ambos os artefatos antes de modificar o sistema e da validação do par no launcher com os controles de journal existentes.

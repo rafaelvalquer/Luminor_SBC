@@ -4,9 +4,9 @@ export LC_ALL=C
 umask 022
 
 case $# in
-    2|4|5) ;;
+    2|4|5|7) ;;
     *)
-        printf 'Usage: bash %s DEBIAN_VERSION NEW_OUTPUT_DIR [--engine-versions OPENSIPS_MODULES_VERSION RTPENGINE_VERSION | APPROVED_OPENSIPS_MODULES_DEB EXPECTED_SHA256 [RTPENGINE_VERSION]]\n' "$0" >&2
+        printf 'Usage: bash %s DEBIAN_VERSION NEW_OUTPUT_DIR [--engine-versions OPENSIPS_MODULES_VERSION RTPENGINE_VERSION | APPROVED_OPENSIPS_MODULES_DEB EXPECTED_SHA256 [RTPENGINE_VERSION] | --w2-deferred-pair OPENSIPS_DEB OPENSIPS_SHA256 RTPENGINE_DEB RTPENGINE_SHA256]\n' "$0" >&2
         exit 2
         ;;
 esac
@@ -19,7 +19,22 @@ fi
 modules_version=$version
 rtpengine_version=$version
 approved_modules=
-if [[ ${3:-} == --engine-versions ]]; then
+approved_media=
+w2_deferred_pair=0
+if [[ ${3:-} == --w2-deferred-pair ]]; then
+    if (($# != 7)) || [[ $version != *+w2deferred1 ]]; then
+        printf '%s\n' '--w2-deferred-pair requires two approved engine packages, their SHA-256 digests, and a +w2deferred1 version.' >&2
+        exit 2
+    fi
+    w2_deferred_pair=1
+    approved_modules=$4
+    approved_checksum=$5
+    approved_media=$6
+    approved_media_checksum=$7
+elif (($# == 7)) || [[ $version == *+w2deferred* ]]; then
+    printf '%s\n' 'The reserved +w2deferred namespace requires --w2-deferred-pair.' >&2
+    exit 2
+elif [[ ${3:-} == --engine-versions ]]; then
     if (($# != 5)); then
         printf '%s\n' '--engine-versions requires both engine versions.' >&2
         exit 2
@@ -37,6 +52,10 @@ for engine_version in "$modules_version" "$rtpengine_version"; do
         printf 'Invalid Debian engine version\n' >&2
         exit 2
     fi
+    if ((!w2_deferred_pair)) && [[ $engine_version == *+w2deferred* ]]; then
+        printf '%s\n' 'W2 deferred engine versions require --w2-deferred-pair.' >&2
+        exit 2
+    fi
 done
 
 root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd -P)
@@ -44,9 +63,10 @@ mkdir -- "$2"
 output=$(cd -- "$2" && pwd -P)
 stage=$(mktemp -d)
 trap 'rm -rf -- "$stage"' EXIT
+stage=$(realpath -e -- "$stage")
 chmod 0755 "$stage"
 
-if (($# >= 4)) && [[ ${3:-} != --engine-versions ]]; then
+if ((w2_deferred_pair)) || { (($# >= 4)) && [[ ${3:-} != --engine-versions ]]; }; then
     package_copy="$stage/approved-modules.deb"
     cp -- "$approved_modules" "$package_copy"
     actual=$(sha256sum < "$package_copy")
@@ -57,9 +77,25 @@ if (($# >= 4)) && [[ ${3:-} != --engine-versions ]]; then
         echo 'The approved OpenSIPS modules package does not match' >&2
         exit 1
     fi
+    deferred_capability=$(dpkg-deb -f "$package_copy" X-Luminor-RTCP-W2-Deferred)
+    if ((w2_deferred_pair)); then
+        if [[ $deferred_capability != sip-ng-receipts-v1 ||
+              $(dpkg-deb -f "$package_copy" X-Luminor-RTCP-Windows) != w2 ||
+              $(dpkg-deb -f "$package_copy" X-Luminor-OpenSIPS-Runtime) != ordered-media-shutdown-v1 ]]; then
+            echo 'The approved OpenSIPS package lacks the paired W2 deferred runtime' >&2
+            exit 1
+        fi
+    elif [[ $deferred_capability ]]; then
+        echo 'A W2 deferred OpenSIPS package requires --w2-deferred-pair' >&2
+        exit 1
+    fi
     extracted="$stage/retry-modules"
     dpkg-deb -x "$package_copy" "$extracted"
     runtime="$extracted/usr/lib/luminor/sbc/opensips"
+    if ((w2_deferred_pair)) && [[ $(realpath -e -- "$runtime" 2>/dev/null) != "$runtime" ]]; then
+        echo 'Invalid W2 deferred OpenSIPS runtime directory' >&2
+        exit 1
+    fi
     release="$stage/usr/lib/luminor/sbc"
     install -d -m 0755 "$release"
     runtime_kind=$(dpkg-deb -f "$package_copy" X-Luminor-OpenSIPS-Runtime)
@@ -103,6 +139,50 @@ if (($# >= 4)) && [[ ${3:-} != --engine-versions ]]; then
         sha256sum -- tm.so b2b_entities.so b2b_logic.so rtp_relay.so rtpengine.so
     ) > "$release/retry-caller-id-v1.sha256"
     rm -rf -- "$extracted" "$package_copy"
+fi
+
+if ((w2_deferred_pair)); then
+    media_copy="$stage/approved-media.deb"
+    cp -- "$approved_media" "$media_copy"
+    actual=$(sha256sum < "$media_copy")
+    if [[ ! $approved_media_checksum =~ ^[0-9a-f]{64}$ || ${actual%% *} != "$approved_media_checksum" ||
+          $(dpkg-deb -f "$media_copy" Package) != luminor-sbc-rtpengine ||
+          $(dpkg-deb -f "$media_copy" Version) != "$rtpengine_version" ||
+          $(dpkg-deb -f "$media_copy" Architecture) != amd64 ||
+          $(dpkg-deb -f "$media_copy" X-Luminor-RTCP-W2) != unix-monologues-v1 ||
+          $(dpkg-deb -f "$media_copy" X-Luminor-RTCP-W2-Deferred) != sip-ng-receipts-v1 ]]; then
+        echo 'The approved RTPengine package does not match the W2 deferred pair' >&2
+        exit 1
+    fi
+    extracted="$stage/approved-media"
+    dpkg-deb -x "$media_copy" "$extracted"
+    media_runtime="$extracted/usr/lib/luminor/sbc/rtpengine"
+    if [[ $(realpath -e -- "$media_runtime" 2>/dev/null) != "$media_runtime" ]]; then
+        echo 'Invalid W2 deferred RTPengine runtime directory' >&2
+        exit 1
+    fi
+    (
+        cd -- "$media_runtime"
+        if [[ ! -f rtpengine || -L rtpengine || $(stat -c %a rtpengine) != 755 ||
+              ! -f SHA256SUMS || -L SHA256SUMS ]]; then
+            echo 'Invalid W2 deferred RTPengine runtime layout' >&2
+            exit 1
+        fi
+        sha256sum -- rtpengine
+    ) > "$stage/rtpengine.sha256"
+    if ! cmp -s -- "$media_runtime/SHA256SUMS" "$stage/rtpengine.sha256"; then
+        echo 'The approved RTPengine package runtime manifest does not match' >&2
+        exit 1
+    fi
+    {
+        printf '%s\n' 'schema=sip-ng-receipts-v1' \
+            "opensips_version=$modules_version" "rtpengine_version=$rtpengine_version" \
+            "opensips_deb_sha256=$approved_checksum" "rtpengine_deb_sha256=$approved_media_checksum"
+        sed 's/  /  opensips\//' "$release/opensips-runtime-v1.sha256"
+        sed 's/  /  rtpengine\//' "$stage/rtpengine.sha256"
+    } > "$release/rtcp-w2-deferred-pair-v1.manifest"
+    chmod 0644 "$release/rtcp-w2-deferred-pair-v1.manifest"
+    rm -rf -- "$extracted" "$media_copy" "$stage/rtpengine.sha256"
 fi
 
 install -d -m 0755 "$stage/DEBIAN"
@@ -165,6 +245,9 @@ X-Luminor-RTCP-W2-Runtime: w2
 Description: Luminor SBC engine configuration and service units
  Optional standalone units, baseline configuration examples and preflight tooling.
 CONTROL
+if ((w2_deferred_pair)); then
+    sed -i '/^Description:/i X-Luminor-RTCP-W2-Deferred: sip-ng-receipts-v1' "$stage/DEBIAN/control"
+fi
 
 package="luminor-sbc-config_${version}_all.deb"
 dpkg-deb --root-owner-group --build "$stage" "$output/$package"

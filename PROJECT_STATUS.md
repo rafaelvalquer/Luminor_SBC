@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Manifesto Debian do par de engines W2
+
+O empacotador de configuração aceita os dois `.deb` candidatos com SHA-256 aprovado e fixa as versões em `Depends`. O manifesto inclui as duas versões, os hashes dos pacotes e os sete hashes do core, módulos e daemon extraídos. Em Debian offline, os três modos de empacotamento anteriores continuaram funcionando e dez controles negativos foram recusados, incluindo alterações de binário na mesma versão e diretórios de runtime vinculados fora da extração. O instalador ainda bloqueia a ativação. Próximo passo: consumir o manifesto no preflight anterior ao APT e nos dois launchers, com controles de troca de pacote e journal. [Comando, hash e evidências](docs/installation/config-deb.md#pacotes-candidatos-w2-com-re-invite-adiado)
+
 ## Bloqueio de instalação dos candidatos W2
 
 O instalador unificado recusa qualquer engine candidata com o marcador de re-INVITE W2 adiado durante a verificação do inventário, antes do APT. Em Debian offline, o bundle W2 anterior passou o preflight com a captura desligada e habilitada. O candidato OpenSIPS isolado, o RTPengine isolado e o par foram recusados em 12 controles entre validação e instalação, com e sem captura W2. O inventário do dpkg ficou idêntico. [Evidências e condições para ativação](docs/installation/config-deb.md#pacotes-candidatos-w2-com-re-invite-adiado)
