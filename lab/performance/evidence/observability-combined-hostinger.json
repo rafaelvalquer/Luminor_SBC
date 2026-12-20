@@ -1,0 +1,294 @@
+{
+  "schema": 1,
+  "status": "PASS_EXPLORATORIO",
+  "escopo": "Hostinger nativa com CDR v2, Routing Trace, SIP Ladder, Prometheus TM e captura SIP e mídia",
+  "perfil_nativo": {
+    "seconds_per_class": 20,
+    "cps_per_class": 5,
+    "blocks": [
+      {
+        "block": 1,
+        "evi": "individual",
+        "calls": 200,
+        "cdr": 1000,
+        "pcap_sha256": "1c508271be97a9fd3715fcb3c0c4a21c2bb2de72fb8920b3724792f385c1a8ce",
+        "media_session_sampler": "ng-statistics-sessionstotal",
+        "sip_establishment": {
+          "pcma": {
+            "p50_ms": 2.119,
+            "p95_ms": 2.953,
+            "p99_ms": 13.025,
+            "measured_cps": 4.999
+          },
+          "pcma_g729": {
+            "p50_ms": 2.013,
+            "p95_ms": 2.806,
+            "p99_ms": 11.973,
+            "measured_cps": 4.999
+          }
+        },
+        "cpu_usage_usec": 3457682,
+        "cpu_throttled_usec": 0,
+        "peak_memory_bytes": 132837376,
+        "peak_sessions": 36,
+        "cdr_events_while_media_active": 966,
+        "evi_backpressure_reports": 0,
+        "calls_by_class": {
+          "bridge": 100,
+          "transcode": 100
+        },
+        "ng_by_class": {
+          "bridge": {
+            "offered": 100,
+            "answered": 100,
+            "deleted": 100,
+            "remaining": 0
+          },
+          "transcode": {
+            "offered": 100,
+            "answered": 100,
+            "deleted": 100,
+            "remaining": 0
+          }
+        },
+        "ng_pcap_sha256": "246612e4352a7cd055c73b833881044631a38bc950e23beb78f9633f5144776a",
+        "cdr_milestones_by_class": {
+          "bridge": 500,
+          "transcode": 500
+        }
+      }
+    ],
+    "caps_by_class": {
+      "bridge": 5,
+      "transcode": 5
+    }
+  },
+  "journal": "v2",
+  "postgres_delta": [
+    1000,
+    200,
+    200,
+    0
+  ],
+  "sessoes_ng_finais": 0,
+  "sip_ladder": {
+    "traces": 100,
+    "messages": 1000,
+    "diagnostic_messages": 0,
+    "counters": {
+      "stored": 1000,
+      "invalid": 0,
+      "queue_full": 0,
+      "trace_limit": 0,
+      "identity_rejected": 0,
+      "persist_errors": 0,
+      "prune_errors": 0,
+      "pruned": 0,
+      "profile_skipped": 0
+    }
+  },
+  "prometheus_tm": {
+    "listener": "127.0.0.1:18888",
+    "before": {
+      "UAS_transactions": 0,
+      "UAC_transactions": 0,
+      "2xx_transactions": 0,
+      "3xx_transactions": 0,
+      "4xx_transactions": 0,
+      "5xx_transactions": 0,
+      "6xx_transactions": 0,
+      "inuse_transactions": 0,
+      "received_replies": 0,
+      "local_replies": 0
+    },
+    "active_samples": [
+      {
+        "UAS_transactions": 4,
+        "UAC_transactions": 8,
+        "2xx_transactions": 8,
+        "3xx_transactions": 0,
+        "4xx_transactions": 0,
+        "5xx_transactions": 0,
+        "6xx_transactions": 0,
+        "inuse_transactions": 12,
+        "received_replies": 4,
+        "local_replies": 8
+      },
+      {
+        "UAS_transactions": 24,
+        "UAC_transactions": 48,
+        "2xx_transactions": 48,
+        "3xx_transactions": 0,
+        "4xx_transactions": 0,
+        "5xx_transactions": 0,
+        "6xx_transactions": 0,
+        "inuse_transactions": 72,
+        "received_replies": 24,
+        "local_replies": 48
+      },
+      {
+        "UAS_transactions": 52,
+        "UAC_transactions": 96,
+        "2xx_transactions": 104,
+        "3xx_transactions": 0,
+        "4xx_transactions": 0,
+        "5xx_transactions": 0,
+        "6xx_transactions": 0,
+        "inuse_transactions": 148,
+        "received_replies": 52,
+        "local_replies": 96
+      },
+      {
+        "UAS_transactions": 92,
+        "UAC_transactions": 156,
+        "2xx_transactions": 184,
+        "3xx_transactions": 0,
+        "4xx_transactions": 0,
+        "5xx_transactions": 0,
+        "6xx_transactions": 0,
+        "inuse_transactions": 188,
+        "received_replies": 92,
+        "local_replies": 156
+      },
+      {
+        "UAS_transactions": 132,
+        "UAC_transactions": 216,
+        "2xx_transactions": 264,
+        "3xx_transactions": 0,
+        "4xx_transactions": 0,
+        "5xx_transactions": 0,
+        "6xx_transactions": 0,
+        "inuse_transactions": 214,
+        "received_replies": 132,
+        "local_replies": 216
+      },
+      {
+        "UAS_transactions": 172,
+        "UAC_transactions": 276,
+        "2xx_transactions": 344,
+        "3xx_transactions": 0,
+        "4xx_transactions": 0,
+        "5xx_transactions": 0,
+        "6xx_transactions": 0,
+        "inuse_transactions": 220,
+        "received_replies": 172,
+        "local_replies": 276
+      },
+      {
+        "UAS_transactions": 212,
+        "UAC_transactions": 336,
+        "2xx_transactions": 424,
+        "3xx_transactions": 0,
+        "4xx_transactions": 0,
+        "5xx_transactions": 0,
+        "6xx_transactions": 0,
+        "inuse_transactions": 220,
+        "received_replies": 212,
+        "local_replies": 336
+      },
+      {
+        "UAS_transactions": 252,
+        "UAC_transactions": 396,
+        "2xx_transactions": 504,
+        "3xx_transactions": 0,
+        "4xx_transactions": 0,
+        "5xx_transactions": 0,
+        "6xx_transactions": 0,
+        "inuse_transactions": 220,
+        "received_replies": 252,
+        "local_replies": 396
+      },
+      {
+        "UAS_transactions": 292,
+        "UAC_transactions": 456,
+        "2xx_transactions": 584,
+        "3xx_transactions": 0,
+        "4xx_transactions": 0,
+        "5xx_transactions": 0,
+        "6xx_transactions": 0,
+        "inuse_transactions": 270,
+        "received_replies": 292,
+        "local_replies": 456
+      },
+      {
+        "UAS_transactions": 332,
+        "UAC_transactions": 516,
+        "2xx_transactions": 664,
+        "3xx_transactions": 0,
+        "4xx_transactions": 0,
+        "5xx_transactions": 0,
+        "6xx_transactions": 0,
+        "inuse_transactions": 264,
+        "received_replies": 332,
+        "local_replies": 516
+      },
+      {
+        "UAS_transactions": 368,
+        "UAC_transactions": 568,
+        "2xx_transactions": 736,
+        "3xx_transactions": 0,
+        "4xx_transactions": 0,
+        "5xx_transactions": 0,
+        "6xx_transactions": 0,
+        "inuse_transactions": 258,
+        "received_replies": 368,
+        "local_replies": 568
+      },
+      {
+        "UAS_transactions": 388,
+        "UAC_transactions": 588,
+        "2xx_transactions": 776,
+        "3xx_transactions": 0,
+        "4xx_transactions": 0,
+        "5xx_transactions": 0,
+        "6xx_transactions": 0,
+        "inuse_transactions": 198,
+        "received_replies": 388,
+        "local_replies": 588
+      }
+    ],
+    "after": {
+      "UAS_transactions": 400,
+      "UAC_transactions": 600,
+      "2xx_transactions": 800,
+      "3xx_transactions": 0,
+      "4xx_transactions": 0,
+      "5xx_transactions": 0,
+      "6xx_transactions": 0,
+      "inuse_transactions": 0,
+      "received_replies": 400,
+      "local_replies": 600
+    }
+  },
+  "captura_operacional": {
+    "mode": "sip-media",
+    "filter": "udp and (port 5060 or portrange 20000-23999)",
+    "file_limit_bytes": 134217728,
+    "bytes": 16671035,
+    "peak_rss_bytes": 10129408,
+    "cpu_ticks_before_stop": 2,
+    "ticks_per_second": 100,
+    "packets_dropped_by_kernel": 0,
+    "pcap_sha256": "fd98daf6d3284d77d7fce34306fc2bfc1500745a6b27106bcf7a3f591358df82",
+    "sip_packets": 2200,
+    "media_packets": 80000,
+    "post_qualification_bye_packets": 16,
+    "qualification_packet_multiset_matches": true
+  },
+  "sha256_runtime": {
+    "opensips": "29f2d909bf0d4443dd74f71d53913f2881d7866cae97d4376575114327534087",
+    "rtpengine": "79c51373dcb442aa3b0b20d90797a09ab08359c71d626f975faf73a0292455e5",
+    "luminor-cdr-spool": "4c10f6754aa27045a0c2cdc3bd02f6b52d8b0cb0580d8f8830f945a977437031",
+    "tm.so": "8dad1f61ee70d920d0f5b537b7e21c70eccd7cda146e8e14e158db6153d04630",
+    "b2b_logic.so": "1952221174b9e82a9de9155a2a4f46a97e7e0b56cbae5c845055dd6c76b7f327",
+    "b2b_entities.so": "80f0fdc5d7abb8eb4f32d1465c4836a9a6e282642ded8d23ffdae1e82250169c",
+    "rtp_relay.so": "3c90695a502efbeeaea56e6ad105c0c94f7dbf26d90b4a74703f1004fd1b2625",
+    "rtpengine.so": "7e151fcc67f28521573d59aadc4d127edfab94a26a6db86c0ae5117e3f14c9b0",
+    "httpd.so": "7db8c065cd643996f83807e41a1aae772c5515d2e132624dd6233d8f51e1af50",
+    "prometheus.so": "e57ae908ba85c32174e3c05b5dfaed6eef203abffcecaaec3fdfcd2894cee870",
+    "luminor-sip-trace-collector": "18a5d5b69c89d8d309c940891f05615f457344752201a9f78b2bc3ea5fa7d46c",
+    "tracer.so": "66a6bff5debb7ccd133734df7cd7903115a4e9db13519cf8f9a01081db9984a6",
+    "proto_hep.so": "252f813d495ebcb3983c0bce525e8f3620b136f2ada105a6eefa0e16ea8083ed"
+  },
+  "sha256_suite": "2d99ff9ccfd7972ea7f63f2f5c35eff235087e7f42b644f2834ce9929f18ab3a"
+}

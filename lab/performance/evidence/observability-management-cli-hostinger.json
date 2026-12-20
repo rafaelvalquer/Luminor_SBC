@@ -1,0 +1,356 @@
+{
+  "schema": 1,
+  "status": "PASS_EXPLORATORIO",
+  "escopo": "Hostinger nativa com CDR v2, Routing Trace, SIP Ladder, Prometheus TM e captura SIP e mídia",
+  "perfil_nativo": {
+    "seconds_per_class": 20,
+    "cps_per_class": 5,
+    "blocks": [
+      {
+        "block": 1,
+        "evi": "individual",
+        "calls": 200,
+        "cdr": 1000,
+        "pcap_sha256": "a1550482474a05d700081aa9d97cc24b6a87f00cebfafb62e46e7c4d30618f3c",
+        "media_session_sampler": "ng-statistics-sessionstotal",
+        "sip_establishment": {
+          "pcma": {
+            "p50_ms": 1.365,
+            "p95_ms": 2.946,
+            "p99_ms": 8.637,
+            "measured_cps": 5.0
+          },
+          "pcma_g729": {
+            "p50_ms": 1.62,
+            "p95_ms": 2.59,
+            "p99_ms": 19.313,
+            "measured_cps": 5.0
+          }
+        },
+        "cpu_usage_usec": 3351415,
+        "cpu_throttled_usec": 0,
+        "peak_memory_bytes": 199016448,
+        "peak_sessions": 37,
+        "cdr_events_while_media_active": 954,
+        "evi_backpressure_reports": 0,
+        "calls_by_class": {
+          "bridge": 100,
+          "transcode": 100
+        },
+        "ng_by_class": {
+          "bridge": {
+            "offered": 100,
+            "answered": 100,
+            "deleted": 100,
+            "remaining": 0
+          },
+          "transcode": {
+            "offered": 100,
+            "answered": 100,
+            "deleted": 100,
+            "remaining": 0
+          }
+        },
+        "ng_pcap_sha256": "89e145616bcae9fa018a95ad250d37ef94c5e90050427940bd9bb316589f4fd9",
+        "cdr_milestones_by_class": {
+          "bridge": 500,
+          "transcode": 500
+        }
+      }
+    ],
+    "caps_by_class": {
+      "bridge": 5,
+      "transcode": 5
+    }
+  },
+  "journal": "v2",
+  "postgres_delta": [
+    1000,
+    200,
+    200,
+    0
+  ],
+  "sessoes_ng_finais": 0,
+  "sip_ladder": {
+    "traces": 100,
+    "messages": 1000,
+    "diagnostic_messages": 0,
+    "counters": {
+      "stored": 1000,
+      "invalid": 0,
+      "queue_full": 0,
+      "trace_limit": 0,
+      "identity_rejected": 0,
+      "persist_errors": 0,
+      "prune_errors": 0,
+      "pruned": 0,
+      "profile_skipped": 0
+    }
+  },
+  "prometheus_tm": {
+    "listener": "127.0.0.1:18888",
+    "before": {
+      "UAS_transactions": 0,
+      "UAC_transactions": 0,
+      "2xx_transactions": 0,
+      "3xx_transactions": 0,
+      "4xx_transactions": 0,
+      "5xx_transactions": 0,
+      "6xx_transactions": 0,
+      "inuse_transactions": 0,
+      "received_replies": 0,
+      "local_replies": 0
+    },
+    "active_samples": [
+      {
+        "UAS_transactions": 4,
+        "UAC_transactions": 8,
+        "2xx_transactions": 8,
+        "3xx_transactions": 0,
+        "4xx_transactions": 0,
+        "5xx_transactions": 0,
+        "6xx_transactions": 0,
+        "inuse_transactions": 12,
+        "received_replies": 4,
+        "local_replies": 8
+      },
+      {
+        "UAS_transactions": 25,
+        "UAC_transactions": 50,
+        "2xx_transactions": 50,
+        "3xx_transactions": 0,
+        "4xx_transactions": 0,
+        "5xx_transactions": 0,
+        "6xx_transactions": 0,
+        "inuse_transactions": 75,
+        "received_replies": 25,
+        "local_replies": 50
+      },
+      {
+        "UAS_transactions": 55,
+        "UAC_transactions": 101,
+        "2xx_transactions": 110,
+        "3xx_transactions": 0,
+        "4xx_transactions": 0,
+        "5xx_transactions": 0,
+        "6xx_transactions": 0,
+        "inuse_transactions": 156,
+        "received_replies": 55,
+        "local_replies": 101
+      },
+      {
+        "UAS_transactions": 96,
+        "UAC_transactions": 162,
+        "2xx_transactions": 192,
+        "3xx_transactions": 0,
+        "4xx_transactions": 0,
+        "5xx_transactions": 0,
+        "6xx_transactions": 0,
+        "inuse_transactions": 210,
+        "received_replies": 96,
+        "local_replies": 162
+      },
+      {
+        "UAS_transactions": 136,
+        "UAC_transactions": 222,
+        "2xx_transactions": 272,
+        "3xx_transactions": 0,
+        "4xx_transactions": 0,
+        "5xx_transactions": 0,
+        "6xx_transactions": 0,
+        "inuse_transactions": 250,
+        "received_replies": 136,
+        "local_replies": 222
+      },
+      {
+        "UAS_transactions": 176,
+        "UAC_transactions": 282,
+        "2xx_transactions": 352,
+        "3xx_transactions": 0,
+        "4xx_transactions": 0,
+        "5xx_transactions": 0,
+        "6xx_transactions": 0,
+        "inuse_transactions": 250,
+        "received_replies": 176,
+        "local_replies": 282
+      },
+      {
+        "UAS_transactions": 216,
+        "UAC_transactions": 342,
+        "2xx_transactions": 432,
+        "3xx_transactions": 0,
+        "4xx_transactions": 0,
+        "5xx_transactions": 0,
+        "6xx_transactions": 0,
+        "inuse_transactions": 250,
+        "received_replies": 216,
+        "local_replies": 342
+      },
+      {
+        "UAS_transactions": 256,
+        "UAC_transactions": 402,
+        "2xx_transactions": 512,
+        "3xx_transactions": 0,
+        "4xx_transactions": 0,
+        "5xx_transactions": 0,
+        "6xx_transactions": 0,
+        "inuse_transactions": 250,
+        "received_replies": 256,
+        "local_replies": 402
+      },
+      {
+        "UAS_transactions": 296,
+        "UAC_transactions": 462,
+        "2xx_transactions": 592,
+        "3xx_transactions": 0,
+        "4xx_transactions": 0,
+        "5xx_transactions": 0,
+        "6xx_transactions": 0,
+        "inuse_transactions": 250,
+        "received_replies": 296,
+        "local_replies": 462
+      },
+      {
+        "UAS_transactions": 336,
+        "UAC_transactions": 522,
+        "2xx_transactions": 672,
+        "3xx_transactions": 0,
+        "4xx_transactions": 0,
+        "5xx_transactions": 0,
+        "6xx_transactions": 0,
+        "inuse_transactions": 300,
+        "received_replies": 336,
+        "local_replies": 522
+      },
+      {
+        "UAS_transactions": 370,
+        "UAC_transactions": 570,
+        "2xx_transactions": 740,
+        "3xx_transactions": 0,
+        "4xx_transactions": 0,
+        "5xx_transactions": 0,
+        "6xx_transactions": 0,
+        "inuse_transactions": 282,
+        "received_replies": 370,
+        "local_replies": 570
+      },
+      {
+        "UAS_transactions": 390,
+        "UAC_transactions": 590,
+        "2xx_transactions": 780,
+        "3xx_transactions": 0,
+        "4xx_transactions": 0,
+        "5xx_transactions": 0,
+        "6xx_transactions": 0,
+        "inuse_transactions": 222,
+        "received_replies": 390,
+        "local_replies": 590
+      }
+    ],
+    "after": {
+      "UAS_transactions": 400,
+      "UAC_transactions": 600,
+      "2xx_transactions": 800,
+      "3xx_transactions": 0,
+      "4xx_transactions": 0,
+      "5xx_transactions": 0,
+      "6xx_transactions": 0,
+      "inuse_transactions": 0,
+      "received_replies": 400,
+      "local_replies": 600
+    }
+  },
+  "captura_operacional": {
+    "mode": "sip-media",
+    "filter": "udp and (port 5060 or portrange 20000-23999)",
+    "file_limit_bytes": 134217728,
+    "bytes": 16670953,
+    "peak_rss_bytes": 10088448,
+    "cpu_ticks_before_stop": 2,
+    "ticks_per_second": 100,
+    "packets_dropped_by_kernel": 0,
+    "pcap_sha256": "5882c75fc7eace42bfbfe831685704c7c97102b73ab78e77819302563d9172be",
+    "sip_packets": 2200,
+    "media_packets": 80000,
+    "post_qualification_bye_packets": 16,
+    "qualification_packet_multiset_matches": true
+  },
+  "consultas_operacionais": {
+    "api": "GET /api/v1/call-intelligence/calls",
+    "cli": "luminorctl --json media sessions",
+    "listener": "127.0.0.1:8080",
+    "unauthenticated_status": 401,
+    "revoked_status": 401,
+    "active_samples": [
+      {
+        "calls_api": 0,
+        "sessions_cli": 4
+      },
+      {
+        "calls_api": 28,
+        "sessions_cli": 36
+      },
+      {
+        "calls_api": 58,
+        "sessions_cli": 36
+      },
+      {
+        "calls_api": 64,
+        "sessions_cli": 36
+      },
+      {
+        "calls_api": 64,
+        "sessions_cli": 36
+      },
+      {
+        "calls_api": 64,
+        "sessions_cli": 36
+      },
+      {
+        "calls_api": 64,
+        "sessions_cli": 36
+      },
+      {
+        "calls_api": 64,
+        "sessions_cli": 20
+      }
+    ],
+    "after": {
+      "calls_api": 64,
+      "sessions_cli": 0
+    }
+  },
+  "sha256_runtime": {
+    "opensips": "29f2d909bf0d4443dd74f71d53913f2881d7866cae97d4376575114327534087",
+    "rtpengine": "79c51373dcb442aa3b0b20d90797a09ab08359c71d626f975faf73a0292455e5",
+    "luminor-cdr-spool": "4c10f6754aa27045a0c2cdc3bd02f6b52d8b0cb0580d8f8830f945a977437031",
+    "tm.so": "8dad1f61ee70d920d0f5b537b7e21c70eccd7cda146e8e14e158db6153d04630",
+    "b2b_logic.so": "1952221174b9e82a9de9155a2a4f46a97e7e0b56cbae5c845055dd6c76b7f327",
+    "b2b_entities.so": "80f0fdc5d7abb8eb4f32d1465c4836a9a6e282642ded8d23ffdae1e82250169c",
+    "rtp_relay.so": "3c90695a502efbeeaea56e6ad105c0c94f7dbf26d90b4a74703f1004fd1b2625",
+    "rtpengine.so": "7e151fcc67f28521573d59aadc4d127edfab94a26a6db86c0ae5117e3f14c9b0",
+    "admin-bootstrap": "e8974eef90c9e5dbc74b5a698b839948ec0397e264e111d990b9944c749d90b9",
+    "management-api": "72ab40ff74674c0245f8b97f55bc7cd80ea1b18626fe782b60ea85385e07c657",
+    "luminorctl": "2d2ce93083f9b58bd604f625cbb7316f33a07c3d1fb55c9095f0998229c5067d",
+    "httpd.so": "7db8c065cd643996f83807e41a1aae772c5515d2e132624dd6233d8f51e1af50",
+    "prometheus.so": "e57ae908ba85c32174e3c05b5dfaed6eef203abffcecaaec3fdfcd2894cee870",
+    "luminor-sip-trace-collector": "18a5d5b69c89d8d309c940891f05615f457344752201a9f78b2bc3ea5fa7d46c",
+    "tracer.so": "66a6bff5debb7ccd133734df7cd7903115a4e9db13519cf8f9a01081db9984a6",
+    "proto_hep.so": "252f813d495ebcb3983c0bce525e8f3620b136f2ada105a6eefa0e16ea8083ed"
+  },
+  "sha256_suite": "ab70776b61833a8a94119d004b7ae12f689c106339d37c50cccb845f9efd7cbd",
+  "proveniencia_binarios_op": {
+    "schema": 1,
+    "status": "BUILD_OFFLINE_VERIFICADO",
+    "core": "9ce3c1744d85bc00feae68e2681fae94373be468",
+    "imagem": "sha256:3b99e9aac875be108f84977411858dff8155b1ee26f154a4c025139f7b3353ff",
+    "sha256_src_tar": "e0dcfac147f9da7e6d692a1a617863836c8808f73bf32e7be3b209cb1a9e1f73",
+    "go": "1.26.12 linux/amd64",
+    "sha256_binarios": {
+      "admin-bootstrap": "e8974eef90c9e5dbc74b5a698b839948ec0397e264e111d990b9944c749d90b9",
+      "luminorctl": "2d2ce93083f9b58bd604f625cbb7316f33a07c3d1fb55c9095f0998229c5067d",
+      "management-api": "72ab40ff74674c0245f8b97f55bc7cd80ea1b18626fe782b60ea85385e07c657",
+      "node-agent": "138309976c1321898487dafe73bd02454ee9a27b00e38ce837b9881e29507ced"
+    }
+  }
+}

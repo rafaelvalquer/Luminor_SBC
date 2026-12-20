@@ -149,3 +149,16 @@ A Hostinger estendeu as coortes de pass-through PCMU a 150 chamadas. SIP, RTP e 
 | 125/25 por 300 s, teto físico 640 MiB | Captura integral e 1.968.750 quadros por perna. p99 interno 6,757 ms. [Prova](evidence/discovery-gzip-lightsail.json) |
 | 125/25 por 60 s, controle negativo no teto de 32 MiB | FAIL_CAPTURE com falha comprovada do gravador. Limite de arquivo, drenagem e teardown passaram. [Controle](evidence/discovery-gzip-lightsail.json) |
 | Mesmo PCAP real no leitor normal e no leitor gzip | Mesmas métricas RTP, SHA-256 e quadros por perna. As regressões também cobrem perda, duplicação, cadência, conteúdo incorreto, rajada e corrupção do gzip. [Prova](evidence/discovery-gzip-lightsail.json) |
+
+| Observabilidade Hostinger | Resultado |
+| --- | --- |
+| Prometheus TM no runtime fixado | PASS funcional com PCMA, listener em loopback e transações 0 → 3 → 0. [Prova](evidence/observability-prometheus-hostinger.json) |
+| Captura operacional ABCCBA, 20 CAPS por 20 s | Seis blocos válidos, CDR v2 reconciliado e zero descartes nas quatro capturas adicionais. [Prova](evidence/observability-operational-capture-hostinger.json) |
+| CDR v2, Routing Trace, SIP Ladder, Prometheus e captura juntos | 200 chamadas, 1.000 marcos, 100 traces, 1.000 mensagens e zero sessões finais. [Prova](evidence/observability-combined-hostinger.json) |
+| API autenticada e CLI de mídia durante a carga combinada | Oito amostras, busca paginada, 36 sessões no pico CLI e zero após drenagem. Respostas 401 antes do login e após revogação. [Prova](evidence/observability-management-cli-hostinger.json) |
+
+| Provas combinadas adicionais | Resultado |
+| --- | --- |
+| Console 2.0 no Chrome headless sobre a API privada, durante o mix Hostinger | Cinco consultas de Call Intelligence e 58 chamadas renderizadas. Login do Console, HTTP 200 nas consultas e HTTP 204 na saída. [Prova](evidence/observability-browser-hostinger.json) |
+| Lightsail Kernel Discovery gzip 36/8 por 30 min, R1 | PASS exploratório com p99 de 1,291 ms, mídia íntegra, zero descartes e sessões NG finais zero. [Prova](evidence/discovery-gzip-lightsail.json) |
+| Pré-teste Lightsail 36/8 por 30 min, primeira tentativa de R2 | FAIL_RESOURCE_LIMIT antes da carga, recuperado via retenção da captura parcial de 32 MiB. [Prova](evidence/discovery-gzip-lightsail.json) |

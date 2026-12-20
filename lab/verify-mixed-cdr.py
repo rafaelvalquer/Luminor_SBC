@@ -55,7 +55,7 @@ def current_cgroup():
 
 
 def render(directory, modules, cdr, trace, cdr_format="v1", profile_level=None, *,
-           media_observations=False, media_writer_socket=None):
+           media_observations=False, media_writer_socket=None, native_metrics_config=None):
     profile = json.loads((ENGINE / "templates/p1-trunks.example.json").read_text().replace("192.168.56.", "192.168.57."))
     profile["trunks"].append({"id": "pbx_transcode", "direction": "inbound", "address": "192.168.57.11", "port": 5060})
     profile["routes"][1]["inbound"] = "pbx_transcode"
@@ -93,6 +93,11 @@ def render(directory, modules, cdr, trace, cdr_format="v1", profile_level=None, 
                     f'modparam("mi_datagram", "socket_name", "{media_writer_socket}")\n'
                     'modparam("mi_datagram", "unix_socket_mode", 0600)\n')
         text = text.replace(loader, loader + settings, 1)
+    if native_metrics_config is not None:
+        loader = 'loadmodule "tm.so"\n'
+        if text.count(loader) != 1:
+            raise RuntimeError("expected one TM module load for native metrics")
+        text = text.replace(loader, loader + native_metrics_config, 1)
     config.write_text(f'mpath="{modules}/"\n' + text.replace(marker, transcode + marker))
     config.chmod(0o644)
     return config
@@ -224,9 +229,10 @@ def begin_ng_capture(stack, directory, service):
     return path, log
 
 
-def await_mix(summary, processes, collector, cgroup, timeout):
+def await_mix(summary, processes, collector, cgroup, timeout, *, native_scrape=None, native_samples=None,
+              operational_queries=None):
     deadline = time.monotonic() + timeout
-    poll_projection_at = time.monotonic()
+    poll_projection_at = poll_native_at = poll_operator_at = time.monotonic()
     peak_sessions = 0
     peak_memory = 0
     projected_while_active = 0
@@ -239,6 +245,12 @@ def await_mix(summary, processes, collector, cgroup, timeout):
         if active and not (summary.parent / "ended-utc.txt").exists() and time.monotonic() >= poll_projection_at:
             projected_while_active = max(projected_while_active, collector.counts()[0])
             poll_projection_at = time.monotonic() + 5
+        if active and native_scrape is not None and time.monotonic() >= poll_native_at:
+            native_samples.append(native_scrape()[1])
+            poll_native_at = time.monotonic() + 2
+        if active and operational_queries is not None and time.monotonic() >= poll_operator_at:
+            operational_queries.sample()
+            poll_operator_at = time.monotonic() + 3
         if summary.is_file():
             if projected_while_active == 0:
                 raise RuntimeError("no CDR projection was observed during active media")
@@ -270,6 +282,12 @@ def main():
     parser.add_argument("--cdr-format", choices=("v1", "v2"), default="v1")
     parser.add_argument("--observability-profile", choices=ladder.PROFILE_LEVELS)
     parser.add_argument("--sip-trace-collector", type=Path)
+    parser.add_argument("--packet-capture", choices=("off", "sip", "sip-media"))
+    parser.add_argument("--native-sip-metrics", action="store_true")
+    parser.add_argument("--operational-queries", type=Path, help="offline build of the management API and CLI")
+    parser.add_argument("--operational-web-root", type=Path, help="pinned built Console assets")
+    parser.add_argument("--operational-browser", action="store_true",
+                        help="wait for the private browser fixture over its Unix relay")
     parser.add_argument("--link", default="eth0", help="private interface already configured in the lab namespace")
     parser.add_argument("--pg-socket", type=Path, default=os.environ.get("LUMINOR_BENCH_PG_SOCKET", PG_SOCKET))
     parser.add_argument("--publisher-user", default="opensips")
@@ -298,7 +316,16 @@ def main():
         parser.error("--observability-profile and --sip-trace-collector must be supplied together")
     if (args.media_observations or args.measure_media_writer) and args.observability_profile != "standard":
         parser.error("media observation options require --observability-profile standard")
+    if args.packet_capture is not None and (not explicit or args.link != "sbcv"):
+        parser.error("operational capture requires explicit class rates on the private SBC interface")
+    if args.operational_browser and args.operational_web_root is None:
+        parser.error("--operational-browser requires the pinned web root")
+    if args.operational_web_root is not None and not args.operational_queries:
+        parser.error("--operational-web-root requires --operational-queries")
+    if (args.native_sip_metrics or args.operational_queries) and (not explicit or args.link != "sbcv"):
+        parser.error("native metrics and operational queries require explicit rates on the private SBC interface")
     check_network(args.link)
+    native_metrics = runpy.run_path(str(LAB / "verify-opensips-native-prometheus.py")) if args.native_sip_metrics else None
     cgroup = current_cgroup()
     pg_cgroup = os.environ.get("LUMINOR_BENCH_PG_CGROUP")
     if pg_cgroup:
@@ -327,7 +354,8 @@ def main():
         os.chown(mi, collector.uid, collector.gid)
     config = render(directory, args.modules.resolve(strict=True), cdr, trace, args.cdr_format,
                     args.observability_profile, media_observations=args.media_observations,
-                    media_writer_socket=mi / "server.sock" if mi is not None else None)
+                    media_writer_socket=mi / "server.sock" if mi is not None else None,
+                    native_metrics_config=native_metrics["METRICS_CONFIG"] if native_metrics else None)
     trace_collector = args.sip_trace_collector.resolve(strict=True) if args.sip_trace_collector else None
     ladder_calls = calls_by_ingress[ladder.TRACED_INGRESS] if trace_collector and mode == "attempts" else 0
     ladder_log = directory / "sip-trace.log"
@@ -376,12 +404,35 @@ def main():
         if explicit:
             ng_stack = stack.enter_context(ExitStack())
             ng_capture, ng_log = begin_ng_capture(ng_stack, directory, service)
+        operational = None
+        if args.packet_capture in ("sip", "sip-media"):
+            from mixed_operational_capture import OperationalCapture
+
+            operational = stack.enter_context(OperationalCapture(directory, args.link, args.packet_capture))
+            processes.append(operational.process)
+        queries = browser_result = None
+        if args.operational_queries:
+            from mixed_operational_queries import browser_evidence, start_operational_queries
+
+            web_root = args.operational_web_root.resolve(strict=True) if args.operational_web_root else None
+            queries, api, browser_result = stack.enter_context(start_operational_queries(
+                directory, args.operational_queries.resolve(strict=True), collector, service,
+                web_root=web_root, browser=args.operational_browser))
+            processes.append(api)
+        native_before = native_metrics["wait_ready"](sip)[1] if native_metrics else None
+        native_samples = []
         start_wal = collector.wal_bytes()
         writer_start_ticks = process_cpu_ticks(writer_pid) if writer_pid is not None else 0
         start_cpu = counters(cgroup / "cpu.stat")
         start_memory_events = counters(cgroup / "memory.events")
         args.report.with_suffix(".ready").touch(exist_ok=False)
-        usage = await_mix(args.generator_summary, processes, collector, cgroup, args.seconds + args.media_seconds + 65)
+        usage = await_mix(args.generator_summary, processes, collector, cgroup, args.seconds + args.media_seconds + 65,
+                          native_scrape=native_metrics["scrape"] if native_metrics else None,
+                          native_samples=native_samples, operational_queries=queries)
+        if operational is not None:
+            usage["operational_capture"] = operational.stop_and_sample(process_cpu_ticks)
+        elif args.packet_capture == "off":
+            usage["operational_capture"] = {"mode": "off"}
         samples = json.loads(args.generator_summary.read_text())
         if samples.get("media_seconds", 0) != args.media_seconds:
             raise RuntimeError("generator media duration differs from the selected workload")
@@ -410,6 +461,19 @@ def main():
         end_cpu = counters(cgroup / "cpu.stat")
         end_memory_events = counters(cgroup / "memory.events")
         end_wal = collector.wal_bytes()
+        if native_metrics:
+            native_after = native_metrics["wait_idle"]()[1]
+            if (not native_samples or not any(item["inuse_transactions"] > 0 for item in native_samples)
+                    or native_before["inuse_transactions"] or native_after["inuse_transactions"]
+                    or native_after["UAS_transactions"] <= native_before["UAS_transactions"]):
+                raise RuntimeError("native SIP metrics did not show transaction activity and release")
+            usage["native_sip_metrics"] = {"listener": "127.0.0.1:18888", "before": native_before,
+                                           "active_samples": native_samples, "after": native_after}
+        if queries is not None:
+            proof = browser_evidence(browser_result) if browser_result is not None else None
+            usage["operational_queries"] = queries.finish(browser_result=proof)
+        if operational is not None:
+            usage["operational_capture"].update(operational.verify(args.generator_summary.parent / "mixed.pcap"))
         if mi is not None:
             writer_end_ticks = process_cpu_ticks(writer_pid) if writer_pid is not None else 0
             usage["media_writer_cpu_ticks"] = writer_end_ticks - writer_start_ticks
@@ -474,6 +538,10 @@ GROUP BY ingress
             b"datagram_raise: Cannot raise datagram event due to 11:")
         binaries = [opensips, rtpengine, collector.binary]
         binaries.extend(args.modules / f"{name}.so" for name in ("tm", "b2b_logic", "b2b_entities", "rtp_relay", "rtpengine"))
+        if args.operational_queries:
+            binaries.extend(args.operational_queries / name for name in ("admin-bootstrap", "management-api", "luminorctl"))
+        if native_metrics:
+            binaries.extend(args.modules / name for name in native_metrics["NATIVE_MODULES"])
         if trace_collector:
             binaries.append(trace_collector)
             binaries.extend(args.modules / f"{name}.so" for name in ("tracer", "proto_hep"))

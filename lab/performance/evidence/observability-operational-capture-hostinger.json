@@ -1,0 +1,420 @@
+{
+  "schema": 1,
+  "status": "PASS_EXPLORATORIO",
+  "sequencia": [
+    "off",
+    "sip",
+    "sip-media",
+    "sip-media",
+    "sip",
+    "off"
+  ],
+  "seconds_per_class": 20,
+  "caps_by_class": {
+    "bridge": 10,
+    "transcode": 10
+  },
+  "sha256_config_normalizada": "3fc23fa5d9a7deb692ff4222f4c29c86c840dc294f9dabdbdb3d583e3636e684",
+  "medias": {
+    "off": {
+      "cpu_sbc_s": 5.5345165,
+      "peak_memory_sbc_bytes": 98226176,
+      "bytes_retidos": 0,
+      "cpu_capturador_s_antes_da_parada": 0.0
+    },
+    "sip": {
+      "cpu_sbc_s": 5.0465395,
+      "peak_memory_sbc_bytes": 108918784,
+      "bytes_retidos": 2147176.5,
+      "cpu_capturador_s_antes_da_parada": 0.0
+    },
+    "sip-media": {
+      "cpu_sbc_s": 5.0563345,
+      "peak_memory_sbc_bytes": 135864320,
+      "bytes_retidos": 33347191,
+      "cpu_capturador_s_antes_da_parada": 0.03
+    }
+  },
+  "rodadas": [
+    {
+      "mode": "off",
+      "capture": {
+        "mode": "off"
+      },
+      "block": 1,
+      "evi": "individual",
+      "calls": 400,
+      "cdr": 2000,
+      "pcap_sha256": "9b107698506d99027ad51ef572f7b2bc4954991448ba883a32c8c433f6ffb6e2",
+      "media_session_sampler": "ng-statistics-sessionstotal",
+      "sip_establishment": {
+        "pcma": {
+          "p50_ms": 1.301,
+          "p95_ms": 4.812,
+          "p99_ms": 15.507,
+          "measured_cps": 10.001
+        },
+        "pcma_g729": {
+          "p50_ms": 1.699,
+          "p95_ms": 6.245,
+          "p99_ms": 17.465,
+          "measured_cps": 10.001
+        }
+      },
+      "cpu_usage_usec": 6140410,
+      "cpu_throttled_usec": 0,
+      "peak_memory_bytes": 98426880,
+      "peak_sessions": 72,
+      "cdr_events_while_media_active": 1934,
+      "evi_backpressure_reports": 53,
+      "calls_by_class": {
+        "bridge": 200,
+        "transcode": 200
+      },
+      "ng_by_class": {
+        "bridge": {
+          "offered": 200,
+          "answered": 200,
+          "deleted": 200,
+          "remaining": 0
+        },
+        "transcode": {
+          "offered": 200,
+          "answered": 200,
+          "deleted": 200,
+          "remaining": 0
+        }
+      },
+      "ng_pcap_sha256": "b433559777f6d59e034552954a9351b13e91fa991903e48905cd65fc80f28c7b",
+      "cdr_milestones_by_class": {
+        "bridge": 1000,
+        "transcode": 1000
+      }
+    },
+    {
+      "mode": "sip",
+      "capture": {
+        "mode": "sip",
+        "filter": "udp port 5060",
+        "file_limit_bytes": 134217728,
+        "bytes": 2147134,
+        "peak_rss_bytes": 10121216,
+        "cpu_ticks_before_stop": 0,
+        "ticks_per_second": 100,
+        "packets_dropped_by_kernel": 0,
+        "pcap_sha256": "fa31c5094241ded6c76d6c58598d095fe7f6c6a944aa88d21c72f25d9e7e7169",
+        "sip_packets": 4400,
+        "media_packets": 0,
+        "post_qualification_bye_packets": 16,
+        "qualification_packet_multiset_matches": true
+      },
+      "block": 2,
+      "evi": "individual",
+      "calls": 400,
+      "cdr": 2000,
+      "pcap_sha256": "0c828e359ad14c4837ca9bce6454ae1b1c50af56cf42ed67515c8edac06289fa",
+      "media_session_sampler": "ng-statistics-sessionstotal",
+      "sip_establishment": {
+        "pcma": {
+          "p50_ms": 1.672,
+          "p95_ms": 2.561,
+          "p99_ms": 19.043,
+          "measured_cps": 10.0
+        },
+        "pcma_g729": {
+          "p50_ms": 1.719,
+          "p95_ms": 2.589,
+          "p99_ms": 18.793,
+          "measured_cps": 10.0
+        }
+      },
+      "cpu_usage_usec": 4766696,
+      "cpu_throttled_usec": 0,
+      "peak_memory_bytes": 114548736,
+      "peak_sessions": 74,
+      "cdr_events_while_media_active": 1934,
+      "evi_backpressure_reports": 0,
+      "calls_by_class": {
+        "bridge": 200,
+        "transcode": 200
+      },
+      "ng_by_class": {
+        "bridge": {
+          "offered": 200,
+          "answered": 200,
+          "deleted": 200,
+          "remaining": 0
+        },
+        "transcode": {
+          "offered": 200,
+          "answered": 200,
+          "deleted": 200,
+          "remaining": 0
+        }
+      },
+      "ng_pcap_sha256": "7e1cd7b94b8f6915631c89db705170ca107a1bd2afd6ed2c62f1bd03c290a3f0",
+      "cdr_milestones_by_class": {
+        "bridge": 1000,
+        "transcode": 1000
+      }
+    },
+    {
+      "mode": "sip-media",
+      "capture": {
+        "mode": "sip-media",
+        "filter": "udp and (port 5060 or portrange 20000-23999)",
+        "file_limit_bytes": 134217728,
+        "bytes": 33347142,
+        "peak_rss_bytes": 10072064,
+        "cpu_ticks_before_stop": 3,
+        "ticks_per_second": 100,
+        "packets_dropped_by_kernel": 0,
+        "pcap_sha256": "2f50559735d12c674d13be6a48a350af547b2a3bf2f90e11f1c9a350f31ea89e",
+        "sip_packets": 4400,
+        "media_packets": 160000,
+        "post_qualification_bye_packets": 16,
+        "qualification_packet_multiset_matches": true
+      },
+      "block": 3,
+      "evi": "individual",
+      "calls": 400,
+      "cdr": 2000,
+      "pcap_sha256": "388683f7e61c04022413cf242da3f1a1de7c86e5d97ec656a9c57f271ab06015",
+      "media_session_sampler": "ng-statistics-sessionstotal",
+      "sip_establishment": {
+        "pcma": {
+          "p50_ms": 1.766,
+          "p95_ms": 2.997,
+          "p99_ms": 15.622,
+          "measured_cps": 10.0
+        },
+        "pcma_g729": {
+          "p50_ms": 1.788,
+          "p95_ms": 3.03,
+          "p99_ms": 15.66,
+          "measured_cps": 10.0
+        }
+      },
+      "cpu_usage_usec": 5304952,
+      "cpu_throttled_usec": 0,
+      "peak_memory_bytes": 136232960,
+      "peak_sessions": 72,
+      "cdr_events_while_media_active": 1936,
+      "evi_backpressure_reports": 0,
+      "calls_by_class": {
+        "bridge": 200,
+        "transcode": 200
+      },
+      "ng_by_class": {
+        "bridge": {
+          "offered": 200,
+          "answered": 200,
+          "deleted": 200,
+          "remaining": 0
+        },
+        "transcode": {
+          "offered": 200,
+          "answered": 200,
+          "deleted": 200,
+          "remaining": 0
+        }
+      },
+      "ng_pcap_sha256": "914d33f239974353798a6eee9b4212cb56aa3beb61b2fa6c0286a907a7278d88",
+      "cdr_milestones_by_class": {
+        "bridge": 1000,
+        "transcode": 1000
+      }
+    },
+    {
+      "mode": "sip-media",
+      "capture": {
+        "mode": "sip-media",
+        "filter": "udp and (port 5060 or portrange 20000-23999)",
+        "file_limit_bytes": 134217728,
+        "bytes": 33347240,
+        "peak_rss_bytes": 10104832,
+        "cpu_ticks_before_stop": 3,
+        "ticks_per_second": 100,
+        "packets_dropped_by_kernel": 0,
+        "pcap_sha256": "84f1a5860973dd6a01b8cd6a8388555afbc09d7e55101b68087f115fd2fb77ee",
+        "sip_packets": 4400,
+        "media_packets": 160000,
+        "post_qualification_bye_packets": 16,
+        "qualification_packet_multiset_matches": true
+      },
+      "block": 4,
+      "evi": "individual",
+      "calls": 400,
+      "cdr": 2000,
+      "pcap_sha256": "a60e2260859d46420519245e49aa857729130df90c080720648380356991300e",
+      "media_session_sampler": "ng-statistics-sessionstotal",
+      "sip_establishment": {
+        "pcma": {
+          "p50_ms": 1.563,
+          "p95_ms": 2.52,
+          "p99_ms": 18.961,
+          "measured_cps": 10.0
+        },
+        "pcma_g729": {
+          "p50_ms": 1.591,
+          "p95_ms": 2.491,
+          "p99_ms": 18.975,
+          "measured_cps": 10.0
+        }
+      },
+      "cpu_usage_usec": 4807717,
+      "cpu_throttled_usec": 0,
+      "peak_memory_bytes": 135495680,
+      "peak_sessions": 74,
+      "cdr_events_while_media_active": 1934,
+      "evi_backpressure_reports": 0,
+      "calls_by_class": {
+        "bridge": 200,
+        "transcode": 200
+      },
+      "ng_by_class": {
+        "bridge": {
+          "offered": 200,
+          "answered": 200,
+          "deleted": 200,
+          "remaining": 0
+        },
+        "transcode": {
+          "offered": 200,
+          "answered": 200,
+          "deleted": 200,
+          "remaining": 0
+        }
+      },
+      "ng_pcap_sha256": "ce305f31ba79df7233b4b9fd8e2409d246d0200e3e90ab073d11b64b632f1234",
+      "cdr_milestones_by_class": {
+        "bridge": 1000,
+        "transcode": 1000
+      }
+    },
+    {
+      "mode": "sip",
+      "capture": {
+        "mode": "sip",
+        "filter": "udp port 5060",
+        "file_limit_bytes": 134217728,
+        "bytes": 2147219,
+        "peak_rss_bytes": 10088448,
+        "cpu_ticks_before_stop": 0,
+        "ticks_per_second": 100,
+        "packets_dropped_by_kernel": 0,
+        "pcap_sha256": "6d89fa2700bfc3aca793b90faeabcc99bc8aaa1aace6dc3bdd566ffdd8fbf2f8",
+        "sip_packets": 4400,
+        "media_packets": 0,
+        "post_qualification_bye_packets": 16,
+        "qualification_packet_multiset_matches": true
+      },
+      "block": 5,
+      "evi": "individual",
+      "calls": 400,
+      "cdr": 2000,
+      "pcap_sha256": "d16f3cf263f62c54a7f2de96e4ea992844146ce777429a2e42d0413919500e03",
+      "media_session_sampler": "ng-statistics-sessionstotal",
+      "sip_establishment": {
+        "pcma": {
+          "p50_ms": 1.618,
+          "p95_ms": 2.972,
+          "p99_ms": 14.995,
+          "measured_cps": 10.0
+        },
+        "pcma_g729": {
+          "p50_ms": 1.678,
+          "p95_ms": 2.859,
+          "p99_ms": 15.073,
+          "measured_cps": 10.0
+        }
+      },
+      "cpu_usage_usec": 5326383,
+      "cpu_throttled_usec": 0,
+      "peak_memory_bytes": 103288832,
+      "peak_sessions": 74,
+      "cdr_events_while_media_active": 1934,
+      "evi_backpressure_reports": 0,
+      "calls_by_class": {
+        "bridge": 200,
+        "transcode": 200
+      },
+      "ng_by_class": {
+        "bridge": {
+          "offered": 200,
+          "answered": 200,
+          "deleted": 200,
+          "remaining": 0
+        },
+        "transcode": {
+          "offered": 200,
+          "answered": 200,
+          "deleted": 200,
+          "remaining": 0
+        }
+      },
+      "ng_pcap_sha256": "4a77f257fccb6600cee4ef619aee37649d5e5bcc520de205bf71da544b621993",
+      "cdr_milestones_by_class": {
+        "bridge": 1000,
+        "transcode": 1000
+      }
+    },
+    {
+      "mode": "off",
+      "capture": {
+        "mode": "off"
+      },
+      "block": 6,
+      "evi": "individual",
+      "calls": 400,
+      "cdr": 2000,
+      "pcap_sha256": "d0d799ac3e102f79d5dcd6d5f415566af3828d913bbf54455174745dbb6b96eb",
+      "media_session_sampler": "ng-statistics-sessionstotal",
+      "sip_establishment": {
+        "pcma": {
+          "p50_ms": 1.777,
+          "p95_ms": 2.728,
+          "p99_ms": 15.369,
+          "measured_cps": 10.0
+        },
+        "pcma_g729": {
+          "p50_ms": 1.823,
+          "p95_ms": 2.806,
+          "p99_ms": 15.08,
+          "measured_cps": 10.0
+        }
+      },
+      "cpu_usage_usec": 4928623,
+      "cpu_throttled_usec": 0,
+      "peak_memory_bytes": 98025472,
+      "peak_sessions": 72,
+      "cdr_events_while_media_active": 1934,
+      "evi_backpressure_reports": 0,
+      "calls_by_class": {
+        "bridge": 200,
+        "transcode": 200
+      },
+      "ng_by_class": {
+        "bridge": {
+          "offered": 200,
+          "answered": 200,
+          "deleted": 200,
+          "remaining": 0
+        },
+        "transcode": {
+          "offered": 200,
+          "answered": 200,
+          "deleted": 200,
+          "remaining": 0
+        }
+      },
+      "ng_pcap_sha256": "01e0d4ab671b879e6dc6c7e152883efcb26b8610ab82eb71346209ea050f6e97",
+      "cdr_milestones_by_class": {
+        "bridge": 1000,
+        "transcode": 1000
+      }
+    }
+  ],
+  "sha256_suíte": "24b1b1d1aa213239b31b1940d5fdc8081249356071e69fc2615900d3701d53c7",
+  "escopo": "Hostinger native, Standard CDR v2, publicação EVI individual, mesma captura de qualificação nos seis blocos"
+}

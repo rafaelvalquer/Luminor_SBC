@@ -46,6 +46,32 @@ if [[ -v LUMINOR_MIXED_MEDIA_SECONDS ]]; then
     fi
 fi
 observability_options=()
+pg_operational_options=()
+if [[ -v LUMINOR_MIXED_OPERATIONS_BIN_DIR ]]; then
+    operators=$(realpath -e -- "$LUMINOR_MIXED_OPERATIONS_BIN_DIR")
+    [[ -d $operators ]]
+    for binary in admin-bootstrap management-api luminorctl; do [[ -x $operators/$binary ]]; done
+    observability_options+=(--operational-queries "$operators")
+    pg_operational_options+=(--setenv=LUMINOR_MIXED_PG_API=1)
+fi
+if [[ -v LUMINOR_MIXED_OPERATIONS_WEB_ROOT ]]; then
+    [[ -v LUMINOR_MIXED_OPERATIONS_BIN_DIR ]]
+    web_root=$(realpath -e -- "$LUMINOR_MIXED_OPERATIONS_WEB_ROOT")
+    [[ -d $web_root && -f $web_root/index.html ]]
+    observability_options+=(--operational-web-root "$web_root")
+fi
+readiness_seconds=25
+browser_seconds=0
+if [[ -v LUMINOR_MIXED_OPERATIONS_BROWSER ]]; then
+    [[ $LUMINOR_MIXED_OPERATIONS_BROWSER == 1 && -v LUMINOR_MIXED_OPERATIONS_WEB_ROOT ]]
+    observability_options+=(--operational-browser)
+    readiness_seconds=65
+    browser_seconds=45
+fi
+if [[ -v LUMINOR_MIXED_NATIVE_SIP_METRICS ]]; then
+    [[ $LUMINOR_MIXED_NATIVE_SIP_METRICS == 1 ]]
+    observability_options+=(--native-sip-metrics)
+fi
 if [[ -v LUMINOR_MIXED_CDR_FORMAT ]]; then
     case "$LUMINOR_MIXED_CDR_FORMAT" in
         v1|v2) observability_options+=(--cdr-format "$LUMINOR_MIXED_CDR_FORMAT") ;;
@@ -65,12 +91,32 @@ shift 6
 (( EUID == 0 ))
 (( $# > 0 )) || set -- individual batch batch individual
 for mode; do [[ $mode == individual || $mode == batch ]]; done
+packet_capture=()
+if [[ -v LUMINOR_MIXED_PACKET_CAPTURE ]]; then
+    [[ -v LUMINOR_MIXED_BRIDGE_CPS && -v LUMINOR_MIXED_TRANSCODE_CPS ]]
+    case "$LUMINOR_MIXED_PACKET_CAPTURE" in
+        off|sip|sip-media) [[ $# == 1 ]] ;;
+        off,sip,sip-media,sip-media,sip,off) [[ $# == 6 ]] ;;
+        *) printf 'modo ou série de captura operacional inválido\n' >&2; exit 2 ;;
+    esac
+    for mode; do [[ $mode == individual ]]; done
+    IFS=, read -r -a packet_capture <<< "$LUMINOR_MIXED_PACKET_CAPTURE"
+fi
 python3 -c 'import os; assert {0, 1, 2, 3} <= os.sched_getaffinity(0), "reference topology requires CPUs 0–3"'
-pg_seconds=$((90 + $# * (seconds + media_seconds + 120)))
-if ((media_seconds)); then
+pg_seconds=$((90 + $# * (seconds + media_seconds + browser_seconds + 120)))
+if ((media_seconds || ${#packet_capture[@]})); then
     available_kib=$(df --output=avail -k -- "$base" | tail -1)
-    (( available_kib >= 524288 + $# * 262144 )) || {
-        printf 'long media needs 512 MiB free plus 256 MiB per retained block\n' >&2
+    operational_kib=0
+    if ((${#packet_capture[@]})); then
+        file_mib=$(PYTHONPATH="$here" python3 -B -c 'from mixed_operational_capture import FILE_MIB; print(FILE_MIB)')
+        for selection in "${packet_capture[@]}"; do
+            if [[ $selection != off ]]; then
+                operational_kib=$((operational_kib + file_mib * 1024))
+            fi
+        done
+    fi
+    ((available_kib >= 524288 + $# * 262144 + operational_kib)) || {
+        printf 'reserve 512 MiB, 256 MiB per qualification block and the operational capture allowance\n' >&2
         exit 2
     }
 fi
@@ -159,7 +205,7 @@ nsenter -t "$sbc_ns" -n ip link set sbcv up
 nsenter -t "$gen_ns" -n ip link set genv up
 
 service=(systemd-run --quiet --pipe --wait --collect -p CPUAccounting=yes -p MemoryAccounting=yes -p IOAccounting=yes)
-"${service[@]}" --unit="$pg_unit" -p AllowedCPUs=2 -p "RuntimeMaxSec=$pg_seconds" \
+"${service[@]}" --unit="$pg_unit" -p AllowedCPUs=2 -p "RuntimeMaxSec=$pg_seconds" "${pg_operational_options[@]}" \
     bash "$here/run-routing-benchmark-postgres.sh" "$pg" "$here/../database/migrations" "$base" -- bash -eu -c '
     cpu=$(sed -n "s/^Cpus_allowed_list:[[:space:]]*//p" /proc/self/status)
     [[ $cpu == 2 ]]
@@ -199,10 +245,13 @@ run_case() {
         generator_rates+=("LUMINOR_MIXED_MEDIA_SECONDS=$media_seconds")
         sbc_rates+=(--media-seconds "$media_seconds")
     fi
+    if ((${#packet_capture[@]})); then
+        sbc_rates+=(--packet-capture "${packet_capture[index - 1]}")
+    fi
     mkdir -m 0711 -- "$dir"
     [[ $mode == individual ]] || batch=(--evi-batch)
     active_units=("$sbc_unit")
-    "${service[@]}" --unit="$sbc_unit" -p AllowedCPUs=0,1 -p "RuntimeMaxSec=$((seconds + media_seconds + 105))" \
+    "${service[@]}" --unit="$sbc_unit" -p AllowedCPUs=0,1 -p "RuntimeMaxSec=$((seconds + media_seconds + browser_seconds + 105))" \
         nsenter -t "$sbc_ns" -n env "${sbc_toolchain[@]}" "LD_LIBRARY_PATH=$engines/lib" "LUMINOR_BENCH_PG_CGROUP=${pg_config[2]}" \
         python3 -B "$here/verify-mixed-cdr.py" "$engines/modules" "$dir/state" "$engines/bin/luminor-cdr-spool" "${pg_config[1]}" \
         "$dir/generator/summary.json" "$dir/result.json" --seconds "$seconds" "${sbc_rates[@]}" --link sbcv --pg-socket "${pg_config[0]}" \
@@ -211,7 +260,7 @@ run_case() {
         >"$dir/sbc.log" 2>&1 9>&- &
     sbc_runner=$!
     active_runners=("$sbc_runner")
-    await_file "$dir/result.ready" "$sbc_runner" 25
+    await_file "$dir/result.ready" "$sbc_runner" "$readiness_seconds"
     active_units+=("$gen_unit")
     "${service[@]}" --unit="$gen_unit" -p AllowedCPUs=3 -p "RuntimeMaxSec=$((seconds + media_seconds + 60))" \
         nsenter -t "$gen_ns" -n env "PATH=$generator/path:$PATH" LUMINOR_MIXED_LINK=genv LUMINOR_MIXED_UDP_OBSERVE=1 "LUMINOR_MIXED_CPS=$cps" "${generator_rates[@]}" \

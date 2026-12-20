@@ -53,11 +53,13 @@ trap 'exit 124' TERM INT
 
 "${owner[@]}" "$pg/initdb" -D "$data" -L "$runtime/usr/share/postgresql/17" -U postgres \
     --encoding=UTF8 --no-locale --data-checksums --auth=peer --no-instructions >"$work/initdb.log"
-cat >"$data/pg_hba.conf" <<'HBA'
-local all postgres peer map=luminor_bench
-local all all reject
-HBA
+printf 'local all postgres peer map=luminor_bench\n' >"$data/pg_hba.conf"
 printf 'luminor_bench root postgres\n' >"$data/pg_ident.conf"
+if [[ ${LUMINOR_MIXED_PG_API:-0} == 1 ]]; then
+    printf 'local all luminor_bench_api peer map=luminor_bench\n' >>"$data/pg_hba.conf"
+    printf 'luminor_bench root luminor_bench_api\n' >>"$data/pg_ident.conf"
+fi
+printf 'local all all reject\n' >>"$data/pg_hba.conf"
 cat >>"$data/postgresql.conf" <<EOF
 listen_addresses = ''
 unix_socket_directories = '$socket'
@@ -87,6 +89,9 @@ printf '%s\n' "$settings" >"$work/settings.txt"
 findmnt -n -o SOURCE,FSTYPE --target "$data" >"$work/storage.txt"
 
 "${psql[@]}" -d postgres -c 'CREATE DATABASE routing_bench_template'
+if [[ ${LUMINOR_MIXED_PG_API:-0} == 1 ]]; then
+    "${psql[@]}" -d postgres -c 'CREATE ROLE luminor_bench_api LOGIN'
+fi
 for sql in "${sql_files[@]}"; do
     flags=(-1)
     if grep -q '^-- +goose NO TRANSACTION' "$sql"; then flags=(); fi

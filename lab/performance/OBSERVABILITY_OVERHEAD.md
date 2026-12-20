@@ -89,3 +89,31 @@ A 150 chamadas e 30 CAPS, ambas as gravações diretas perderam mais de 21 mil p
 O refinamento da publicação individual na Hostinger reconciliou 11.100 marcos CDR no degrau de 74 CAPS em 30 s, com 1.182 relatos de EAGAIN. A 76 CAPS, o journal continha 11.400 marcos íntegros ao encerramento e a projeção encerrou com 11.366. Os contadores de registros e o SHA-256 do journal preservam a distinção entre gravação e prazo de projeção. [Provas do mix](evidence/mixed-caps-stress-hostinger.json)
 
 A 100/20 na Lightsail, o FIFO com gzip usou 16,12% de CPU de execução na vCPU de geração e captura. As duas rodadas FIFO sem gzip haviam usado 13,39% e 13,68%. O arquivo retido caiu de aproximadamente 346 MB para 32,5 MB com todos os bytes do PCAP verificáveis. No refinamento de cinco minutos, o mesmo perfil reteve 169 MB de um PCAP de 1,81 GB. O ensaio usa os tons PCMA repetíveis da bancada. [Capturas gzip](evidence/discovery-gzip-lightsail.json) · [Controles sem gzip](evidence/bridge-kernel-lightsail-100-recorder-controls.json)
+
+### Captura operacional em série pareada
+
+Na Hostinger, a série de seis blocos alternou captura desligada, SIP e SIP com mídia na ordem ABCCBA. Cada bloco gerou 400 chamadas em 20 s com 20 CAPS agregados, CDR v2 e EVI individual sob a mesma afinidade. O PCAP de qualificação no gerador e a captura NG continuaram ativos nos seis blocos. As chamadas, a mídia e os 2.000 marcos CDR por bloco reconciliaram.
+
+| Captura operacional | CPU média do cgroup | Memória de pico média | Arquivo adicional médio |
+| --- | ---: | ---: | ---: |
+| Desligada | 5,535 CPU-s | 98,23 MB | 0 |
+| SIP | 5,047 CPU-s | 108,92 MB | 2,15 MB |
+| SIP e mídia | 5,056 CPU-s | 135,86 MB | 33,35 MB |
+
+Os quatro capturadores tiveram zero descartes. SIP com mídia reteve 160.000 pacotes de mídia por bloco. A validação conferiu portas e payload de cada pacote encontrado na janela do PCAP de qualificação. Houve 16 pacotes SIP de encerramento adicionais, depois do fim do PCAP do gerador, por bloco com captura. Na primeira tentativa essa cauda foi detectada pelo comparador integral. A repetição distinguiu a cauda da janela comparável e manteve a rejeição de diferenças de conteúdo dentro da janela. Os tempos de CPU de duas observações por modo descrevem a dispersão medida. [Prova da série](evidence/observability-operational-capture-hostinger.json)
+
+### Prometheus, Call Intelligence e consultas operacionais
+
+Os módulos de pacote OpenSIPS 3.6.10-1 foram extraídos fora do runtime global e validados com o candidato fixado no loopback privado. Em uma chamada PCMA, o indicador de transações TM em andamento foi de 0 a 3 e voltou a 0. As primeiras tentativas identificaram um template ausente e a opção USERSPACE exigida pelo launcher. [Prova funcional](evidence/observability-prometheus-hostinger.json)
+
+A rodada combinada de 200 chamadas preservou SIP e áudio, projetou 1.000 marcos CDR v2 e confirmou 100 traces do SIP Ladder com 1.000 mensagens. Houve 12 amostras TM durante mídia no ensaio com CDR, Routing Trace, Ladder, Prometheus e PCAP operacional. O indicador de transações em andamento voltou a zero. [Prova combinada](evidence/observability-combined-hostinger.json)
+
+Outra rodada acrescentou consultas reais da API de Call Intelligence com a identidade descartável do laboratório e a CLI no mesmo namespace. As oito amostras de CLI chegaram a 36 sessões e voltaram a zero. A busca paginada pela API retornou até 64 chamadas na página. A API respondeu 401 antes da autenticação e após a revogação. O PostgreSQL reconciliou os 1.000 marcos de 200 chamadas. [Prova API e CLI](evidence/observability-management-cli-hostinger.json)
+
+A composição validada cobre CDR v2, Routing Trace, SIP Ladder, Prometheus, captura, busca na API e CLI de sessões. O perfil F completo ainda depende de consultas executadas pelo Console e de Health Intelligence com unidades de sinalização e mídia identificadas individualmente no laboratório.
+
+### Console em consulta real durante o tráfego misto
+
+A versão fixada do Console foi compilada offline e servida pela Management API isolada. A prova conferiu o SHA-256 do HTML e do JavaScript nas respostas HTTP. O Chrome headless autenticou no Console, acionou cinco consultas reais de Call Intelligence e renderizou 58 chamadas. A saída pelo Console recebeu HTTP 204. Na mesma janela passaram CDR v2, Routing Trace, SIP Ladder, Prometheus TM, captura SIP com mídia, Management API e CLI. A integração de navegador usou um socket Unix privado com encaminhamento SSH no loopback local. O ensaio verificou a remoção do socket, do FIFO e dos arquivos temporários da API. [Prova P8 com Console](evidence/observability-browser-hostinger.json)
+
+O componente pendente do perfil F é Health Intelligence amostrado simultaneamente e associado às duas unidades descartáveis da bancada. A configuração combinada medida usa o Node Agent ausente para a API e os endpoints de chamada consultam o banco real da rodada.

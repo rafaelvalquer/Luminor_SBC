@@ -1,0 +1,87 @@
+{
+  "compiled_sha256": "6cadd6ed64ed7403bd17be4c3d869a188c2df0ca19332fa9e021ba4a8e909870",
+  "http_status": {
+    "/": 400,
+    "/mi": 400,
+    "/mi/which": 400,
+    "/unknown": 400
+  },
+  "pcap_sha256": "8ebaae5e0a8f3f70f4824cfd7aedcb38257ca507f57edb8ea8112ba492121e87",
+  "rtpengine_sessions": {
+    "after": 0,
+    "before": 0,
+    "during": 1
+  },
+  "runtime_sha256": "4491c3a61d8bd466947b8cc813c2770d1a282d3444c760aad239f828819885ea",
+  "tm": {
+    "after": {
+      "2xx_transactions": 4,
+      "3xx_transactions": 0,
+      "4xx_transactions": 0,
+      "5xx_transactions": 0,
+      "6xx_transactions": 0,
+      "UAC_transactions": 3,
+      "UAS_transactions": 2,
+      "inuse_transactions": 0,
+      "local_replies": 3,
+      "received_replies": 2
+    },
+    "before": {
+      "2xx_transactions": 0,
+      "3xx_transactions": 0,
+      "4xx_transactions": 0,
+      "5xx_transactions": 0,
+      "6xx_transactions": 0,
+      "UAC_transactions": 0,
+      "UAS_transactions": 0,
+      "inuse_transactions": 0,
+      "local_replies": 0,
+      "received_replies": 0
+    },
+    "during": {
+      "2xx_transactions": 2,
+      "3xx_transactions": 0,
+      "4xx_transactions": 0,
+      "5xx_transactions": 0,
+      "6xx_transactions": 0,
+      "UAC_transactions": 2,
+      "UAS_transactions": 1,
+      "inuse_transactions": 3,
+      "local_replies": 2,
+      "received_replies": 1
+    }
+  },
+  "schema": 1,
+  "status": "PASS_FUNCIONAL",
+  "escopo": "Prometheus nativo OpenSIPS TM, chamada PCMA em namespace Hostinger",
+  "core": "9ce3c1744d85bc00feae68e2681fae94373be468",
+  "listener": "127.0.0.1:18888",
+  "rotas_e_listeners_host_verificados": true,
+  "sha256_suíte": "f23071ea55e21d67775a7c55194fb9980f8f5815a571110f841aa4a2aae69e6b",
+  "sha256_snapshot": "7fcb1b5993d5dc053dac7a866c29659cff66f70468f38faf2bcd7600f64327c9",
+  "sha256_pacotes": {
+    "packages/libmicrohttpd12t64_1.0.1-4_amd64.deb": "e4161f63d26b4835a79b936f50b4cc90fb10b718f3b6623ac609856adde4c76b",
+    "packages/opensips-http-modules_3.6.10-1_amd64.deb": "d0c8fa735627dad843da4a3881d9695d49f9e6bacf908fdf443b61d9c12f172b",
+    "packages/opensips-prometheus-module_3.6.10-1_amd64.deb": "a7c8a63ba378ec6da88855cac795b3b16c60a933b108d3792b9965cfee991c8a"
+  },
+  "sha256_modulos": {
+    "httpd.so": "7db8c065cd643996f83807e41a1aae772c5515d2e132624dd6233d8f51e1af50",
+    "prometheus.so": "e57ae908ba85c32174e3c05b5dfaed6eef203abffcecaaec3fdfcd2894cee870",
+    "tm.so": "db0b3de8d7f27f572b0a394ce185d4b9a9711af8c61f29f0974d0fa5f57fb9b1",
+    "b2b_logic.so": "b69d7bee99b13a15ef39eaffcd30b042a6b3fb92d1fe557e15d1ee11a6d912a0",
+    "b2b_entities.so": "db7d8eaac213b9af78a916c92ed3769d715aab8a04864bae7fdc8644279e8600",
+    "rtpengine.so": "85b0277f74ae62e929414390494b415cfa5a815237852695c8e0a19540e9842b",
+    "rtp_relay.so": "b68546de05738514c6dddd900dbd679ec9a56c0fd7007f183a87cc933ee081e1"
+  },
+  "sha256_runtime": {
+    "bin/opensips": "c6466285f748a37686862b4545eb8fc1e22cba43e9b602914a359ec146caf0d5",
+    "bin/rtpengine": "bcd7265c3d20767532f5dcdd825e6ce827fcb1c63a1d9f3922de7c817e7d3a9e",
+    "opensips-example.cfg": "cd91320f4d19c38ea3a70b9a49b3ba3f0eefd8762675cac143490a111f218b3e"
+  },
+  "sha256_amostras": {
+    "before": "1129ecefb8c3f3183b9dedced543810d9b7d5671e949d382ff12a52939e34322",
+    "during": "94765415b2b9dda379dbf1bb96081e570b8180b7fc9d5a0a5108b2ca264b6b41",
+    "after": "6a1337ab0c6f2d5ac67fe64be5592e61ca5c68211425797346a15a8af4addcc4"
+  },
+  "escopo_ajuste_launcher": "Caminho privado do RTPengine verificado. USERSPACE explicitado."
+}

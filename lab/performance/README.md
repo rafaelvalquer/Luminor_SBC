@@ -299,3 +299,7 @@ python -B lab/performance/stress_bridge.py --diagnostico-local --sbc lightsail \
 ```
 
 A prova expõe o tamanho e o SHA-256 do arquivo compactado e do PCAP descompactado. O diagnóstico mantém as verificações SIP, RTP, Kernel, drenagem NG e a meta de p99 interno. Os demais modos de carga continuam com seus perfis de captura já validados.
+
+### Prova operacional do Console na bancada nativa
+
+O executor nativo aceita os assets estáticos do Core fixado através de `LUMINOR_MIXED_OPERATIONS_WEB_ROOT`, junto do pacote de API e CLI indicado em `LUMINOR_MIXED_OPERATIONS_BIN_DIR`. A opção `LUMINOR_MIXED_OPERATIONS_BROWSER=1` abre somente `state/operator/console.sock` no diretório privado do bloco e espera a prova de navegador via arquivos de controle. Use a porta local de um túnel SSH ligado a esse socket e um navegador descartável com `check-console-operations.cjs`. A senha de teste passa uma vez pelo FIFO `browser-password.fifo`. O navegador indica prontidão, consulta o Call Intelligence durante a carga e confirma o logout. Os marcadores `browser.ready` e `browser-result.json` sincronizam o início da oferta e a verificação final. [Prova do Console](evidence/observability-browser-hostinger.json)
