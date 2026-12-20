@@ -103,7 +103,14 @@
     "maior_cpu_pct": 8.515773142561628,
     "status": "PASS",
     "sha256_checkpoint": "9f2bbdcf58c5935332b04f856602ac3e8fa8f713e1a3529f3f8111622bdfb3fb",
-    "sha256_pcap": "999d7fcb502d89a1afc9a1058498263294a7618fe2142e00caa3fad25b5cf67b"
+    "sha256_pcap": "999d7fcb502d89a1afc9a1058498263294a7618fe2142e00caa3fad25b5cf67b",
+    "retencao": {
+      "formato": "gzip",
+      "arquivo": "/var/tmp/luminor-routed-029e3b13d2d0/hold.pcap.gz",
+      "bytes": 28104156,
+      "sha256_gzip": "b3f471b5344f07f32585b27d588678b97dd37ba9bc792b927bd24e38114b229b",
+      "sha256_descompactado": "999d7fcb502d89a1afc9a1058498263294a7618fe2142e00caa3fad25b5cf67b"
+    }
   },
   "guarda_lightsail": {
     "job": "db27ea4faa16",

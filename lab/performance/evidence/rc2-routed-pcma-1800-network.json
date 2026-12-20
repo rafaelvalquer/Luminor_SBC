@@ -56,7 +56,14 @@
       "sha256": "8d0e3582945020aa4fc1080e953f649f15919d9c412d1a4bde401073a587ab03",
       "capturados": 3630105,
       "descartes_kernel": 0,
-      "sha256_snapshot_antes_e_depois": "3407dee1cb60569b6af8dfbe084af1dbfecfb11eaa25af43a913f6b90f16e0f3"
+      "sha256_snapshot_antes_e_depois": "3407dee1cb60569b6af8dfbe084af1dbfecfb11eaa25af43a913f6b90f16e0f3",
+      "retencao": {
+        "formato": "gzip",
+        "arquivo": "/var/tmp/luminor-routed-29c4d323d190/hold-10-2-1800/hold.pcap.gz",
+        "bytes": 187093273,
+        "sha256_gzip": "3bd44d92f53c6a20f824247df3c8b8ec8a1dc4738526ecdb6a2453fcc1acfcd5",
+        "sha256_descompactado": "8d0e3582945020aa4fc1080e953f649f15919d9c412d1a4bde401073a587ab03"
+      }
     },
     "sbc": {
       "pcap": "/var/tmp/luminor-routed-29c4d323d190/sbc.pcap",

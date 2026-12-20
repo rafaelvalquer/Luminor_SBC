@@ -1,0 +1,76 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1060" height="438" viewBox="0 0 1060 438" role="img" aria-labelledby="titulo desc">
+<title id="titulo">Memória e jitter do Bridge PCMA no Ryzen 9 5950X</title>
+<desc id="desc">Oito rodadas com mídia comprovada. A 2.200 chamadas, o RTPengine registrou RSS de 192,5 MiB e jitter máximo de 19,692 ms.</desc>
+<rect width="1060" height="438" fill="#f3f6fa"/>
+<g font-family="system-ui, sans-serif" fill="#172c41">
+<text x="28" y="43" font-size="25" font-weight="700">Memória e jitter do Bridge PCMA</text>
+<text x="28" y="68" font-size="14" fill="#4d657a">Ryzen 9 5950X · Docker/WSL2 · Userspace · rodadas com mídia validada</text>
+<rect x="28" y="88" width="492" height="259" rx="12" fill="#fff" stroke="#dbe5ef"/>
+<text x="46.0" y="115.0" font-size="15" text-anchor="start">RSS máximo do RTPengine (MiB)</text>
+<line x1="85" x2="495" y1="299.0" y2="299.0" stroke="#dbe5ef"/>
+<text x="75.0" y="303.0" font-size="12" text-anchor="end">0</text>
+<line x1="85" x2="495" y1="258.2" y2="258.2" stroke="#dbe5ef"/>
+<text x="75.0" y="262.2" font-size="12" text-anchor="end">50</text>
+<line x1="85" x2="495" y1="217.5" y2="217.5" stroke="#dbe5ef"/>
+<text x="75.0" y="221.5" font-size="12" text-anchor="end">100</text>
+<line x1="85" x2="495" y1="176.8" y2="176.8" stroke="#dbe5ef"/>
+<text x="75.0" y="180.8" font-size="12" text-anchor="end">150</text>
+<line x1="85" x2="495" y1="136.0" y2="136.0" stroke="#dbe5ef"/>
+<text x="75.0" y="140.0" font-size="12" text-anchor="end">200</text>
+<text x="85.0" y="317.0" font-size="12" text-anchor="middle">1.000</text>
+<text x="153.3" y="317.0" font-size="12" text-anchor="middle">1.200</text>
+<text x="221.7" y="317.0" font-size="12" text-anchor="middle">1.400</text>
+<text x="290.0" y="317.0" font-size="12" text-anchor="middle">1.600</text>
+<text x="358.3" y="317.0" font-size="12" text-anchor="middle">1.800</text>
+<text x="426.7" y="317.0" font-size="12" text-anchor="middle">2.000</text>
+<text x="495.0" y="317.0" font-size="12" text-anchor="middle">2.200</text>
+<text x="290.0" y="336.0" font-size="12" text-anchor="middle">Chamadas simultâneas</text>
+<circle cx="187.5" cy="172.1" r="5.5" fill="#215b8f" stroke="#215b8f" stroke-width="2"><title>1300 chamadas · 2 CPUs · 60 s · 155,750 MiB</title></circle>
+<circle cx="221.7" cy="168.8" r="5.5" fill="#215b8f" stroke="#215b8f" stroke-width="2"><title>1400 chamadas · 2 CPUs · 60 s · 159,750 MiB</title></circle>
+<circle cx="93.2" cy="180.2" r="5.5" fill="white" stroke="#215b8f" stroke-width="2"><title>1024 chamadas · 2 CPUs · 300 s · 145,750 MiB</title></circle>
+<circle cx="290.0" cy="162.5" r="5.5" fill="#007087" stroke="#007087" stroke-width="2"><title>1600 chamadas · 4 CPUs · 60 s · 167,500 MiB</title></circle>
+<circle cx="358.3" cy="155.6" r="5.5" fill="#007087" stroke="#007087" stroke-width="2"><title>1800 chamadas · 4 CPUs · 60 s · 176,000 MiB</title></circle>
+<circle cx="392.5" cy="152.3" r="5.5" fill="#007087" stroke="#007087" stroke-width="2"><title>1900 chamadas · 4 CPUs · 60 s · 180,000 MiB</title></circle>
+<circle cx="426.7" cy="147.6" r="5.5" fill="#007087" stroke="#007087" stroke-width="2"><title>2000 chamadas · 4 CPUs · 60 s · 185,750 MiB</title></circle>
+<circle cx="495.0" cy="142.1" r="5.5" fill="#007087" stroke="#007087" stroke-width="2"><title>2200 chamadas · 4 CPUs · 60 s · 192,500 MiB</title></circle>
+<rect x="540" y="88" width="492" height="259" rx="12" fill="#fff" stroke="#dbe5ef"/>
+<text x="558.0" y="115.0" font-size="15" text-anchor="start">Maior jitter entre as quatro pernas RTP (ms)</text>
+<line x1="597" x2="1007" y1="299.0" y2="299.0" stroke="#dbe5ef"/>
+<text x="587.0" y="303.0" font-size="12" text-anchor="end">0</text>
+<line x1="597" x2="1007" y1="271.8" y2="271.8" stroke="#dbe5ef"/>
+<text x="587.0" y="275.8" font-size="12" text-anchor="end">5</text>
+<line x1="597" x2="1007" y1="244.7" y2="244.7" stroke="#dbe5ef"/>
+<text x="587.0" y="248.7" font-size="12" text-anchor="end">10</text>
+<line x1="597" x2="1007" y1="217.5" y2="217.5" stroke="#dbe5ef"/>
+<text x="587.0" y="221.5" font-size="12" text-anchor="end">15</text>
+<line x1="597" x2="1007" y1="190.3" y2="190.3" stroke="#dbe5ef"/>
+<text x="587.0" y="194.3" font-size="12" text-anchor="end">20</text>
+<line x1="597" x2="1007" y1="163.2" y2="163.2" stroke="#dbe5ef"/>
+<text x="587.0" y="167.2" font-size="12" text-anchor="end">25</text>
+<line x1="597" x2="1007" y1="136.0" y2="136.0" stroke="#dbe5ef"/>
+<text x="587.0" y="140.0" font-size="12" text-anchor="end">30</text>
+<text x="597.0" y="317.0" font-size="12" text-anchor="middle">1.000</text>
+<text x="665.3" y="317.0" font-size="12" text-anchor="middle">1.200</text>
+<text x="733.7" y="317.0" font-size="12" text-anchor="middle">1.400</text>
+<text x="802.0" y="317.0" font-size="12" text-anchor="middle">1.600</text>
+<text x="870.3" y="317.0" font-size="12" text-anchor="middle">1.800</text>
+<text x="938.7" y="317.0" font-size="12" text-anchor="middle">2.000</text>
+<text x="1007.0" y="317.0" font-size="12" text-anchor="middle">2.200</text>
+<text x="802.0" y="336.0" font-size="12" text-anchor="middle">Chamadas simultâneas</text>
+<circle cx="699.5" cy="168.4" r="5.5" fill="#215b8f" stroke="#215b8f" stroke-width="2"><title>1300 chamadas · 2 CPUs · 60 s · 24,045 ms</title></circle>
+<circle cx="733.7" cy="175.1" r="5.5" fill="#215b8f" stroke="#215b8f" stroke-width="2"><title>1400 chamadas · 2 CPUs · 60 s · 22,808 ms</title></circle>
+<circle cx="605.2" cy="209.9" r="5.5" fill="white" stroke="#215b8f" stroke-width="2"><title>1024 chamadas · 2 CPUs · 300 s · 16,394 ms</title></circle>
+<circle cx="802.0" cy="199.5" r="5.5" fill="#007087" stroke="#007087" stroke-width="2"><title>1600 chamadas · 4 CPUs · 60 s · 18,319 ms</title></circle>
+<circle cx="870.3" cy="194.6" r="5.5" fill="#007087" stroke="#007087" stroke-width="2"><title>1800 chamadas · 4 CPUs · 60 s · 19,215 ms</title></circle>
+<circle cx="904.5" cy="207.4" r="5.5" fill="#007087" stroke="#007087" stroke-width="2"><title>1900 chamadas · 4 CPUs · 60 s · 16,856 ms</title></circle>
+<circle cx="938.7" cy="188.8" r="5.5" fill="#007087" stroke="#007087" stroke-width="2"><title>2000 chamadas · 4 CPUs · 60 s · 20,275 ms</title></circle>
+<circle cx="1007.0" cy="192.0" r="5.5" fill="#007087" stroke="#007087" stroke-width="2"><title>2200 chamadas · 4 CPUs · 60 s · 19,692 ms</title></circle>
+<circle cx="38" cy="375" r="5.5" fill="#215b8f" stroke="#215b8f" stroke-width="2"/>
+<text x="52.0" y="380.0" font-size="14" text-anchor="start">2 CPUs · 60 s</text>
+<circle cx="265" cy="375" r="5.5" fill="#007087" stroke="#007087" stroke-width="2"/>
+<text x="279.0" y="380.0" font-size="14" text-anchor="start">4 CPUs · 60 s</text>
+<circle cx="492" cy="375" r="5.5" fill="white" stroke="#215b8f" stroke-width="2"/>
+<text x="506.0" y="380.0" font-size="14" text-anchor="start">2 CPUs · 300 s</text>
+<text x="28.0" y="411.0" font-size="13" text-anchor="start">RSS do processo. A memória do capturador, dos caches e do PCAP em tmpfs é medida à parte.</text>
+</g>
+</svg>
