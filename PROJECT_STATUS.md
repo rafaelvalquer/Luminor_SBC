@@ -1,4 +1,7 @@
 # Estado do projeto
+## Exportação CSV da busca de Call Intelligence
+
+O console exporta a página já carregada da busca autorizada, com identidade comercial e todos os campos do resumo CDR retornado. O arquivo preserva UTC com seis dígitos fracionários, durações em microssegundos, células ausentes e zeros distintos. Campos textuais recebem escape CSV e tratamento defensivo de fórmulas de planilha. Valores fora da precisão inteira segura do navegador impedem a geração do arquivo com feedback explícito. A revisão independente confirmou a correção. Build TypeScript/Vite e 20 testes Playwright com Chrome local e API simulada passaram, incluindo dois novos testes de conteúdo, paginação, negativa de acesso e precisão. A exportação não requer novas consultas ao backend. Homologação com backend real, exportação comercial consolidada e exportação de traces continuam pendentes. [Contrato e evidência](docs/development/call-health-intelligence.md#exportação-csv-da-página-de-busca)
 
 ## Preflight W2 com área temporária em disco
 

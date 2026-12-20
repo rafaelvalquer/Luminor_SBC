@@ -48,6 +48,16 @@ Os grupos abaixo preservam o escopo da especificação de Call Intelligence e He
 
 A primeira entrega de código usa as tabelas de CDR para consulta exata por chave e prova funções em condições reais antes de ampliar filtros ou instrumentar as engines. O programa completo permanece aberto até validação integrada dos dois módulos.
 
+## Exportação CSV da página de busca
+
+No Call Intelligence, pesquise um período e, nos resultados, selecione **Exportar página CSV**. O download `luminor-chamadas-pagina.csv` contém a página corrente na ordem exibida. A ação usa exclusivamente os dados já recebidos por `GET /api/v1/call-intelligence/calls` com a permissão existente `siptrace:read`. Carregamento, resultado vazio e recusa de acesso não disponibilizam o botão. A ação não pagina automaticamente nem solicita detalhes SIP, mídia ou payloads.
+
+O arquivo UTF-8 usa vírgulas como separadores, CRLF entre registros e aspas duplicadas dentro de campos textuais. As colunas são `node`, `boot`, `logical_call`, `search_started_utc`, `state`, `started_utc`, `progressed_utc`, `answered_utc`, `ended_utc`, `observation_lost_utc`, `setup_us`, `total_us`, `billable_us`, `pdd_us`, `answer_sip_code` e `final_sip_code`. Os horários são UTC com seis casas decimais, as durações preservam a unidade em microssegundos e as células ausentes saem vazias. Um zero observado permanece zero. O prefixo de apóstrofo protege campos textuais com início interpretável como fórmula de planilha. Caso o navegador não represente um inteiro com precisão segura, o console informa o erro e não gera o arquivo. Alterar para uma página ou busca válida permite exportar novamente.
+
+Em 20/12/2026, `npm run build` passou no worktree `codex/p7-call-export-page`. O SHA-256 do artefato JavaScript `index-B2WrOkw6.js` é `4eb3c45e50329a1beb74955c769513dc449f8e4d6f76f503978a79b534ec36eb`. Com Chrome local, `npm test -- tests/console.spec.ts --reporter=line` aprovou os 20 casos em 21,9 s. Os dois novos casos verificaram conteúdo byte a byte, escape, horários, null e zero, paginação, ausência de requisições adicionais para download, recusa de acesso, ausência de botão em carregamento/resultado vazio, recusa de timestamp e duração imprecisos antes de criar ObjectURL e retomada do download com filtro seguro. A revisão independente encontrou a perda potencial de precisão e aprovou a correção após a repetição dos testes. Os resultados usam a API simulada. O backend e as permissões não tiveram alterações. A exportação de CDR comercial consolidado, todos os resultados de uma consulta, traces e a validação diante de um backend real permanecem no backlog da P7.
+
+QG1, QG2, QG6, QG8, QG9 e QG10 têm evidência para o recorte de UI. O download funciona no navegador sobre uma página limitada e não solicita trabalho adicional às engines ou ao banco. A prova de integração no backend real e a homologação de capacidade do plano mestre permanecem abertas.
+
 ## Fundação verificada
 
 ### Call Intelligence

@@ -36,8 +36,10 @@ type CallReport = {
   overview: {
     state: string;
     started_us: number | null;
+    progressed_us: number | null;
     answered_us: number | null;
     ended_us: number | null;
+    observation_lost_us: number | null;
     setup_us: number | null;
     total_us: number | null;
     billable_us: number | null;
@@ -415,6 +417,77 @@ function CallDetail({ access, query, refresh }: { access: Access; query: string;
 }
 
 type SearchPage = { calls: (Pick<CallReport, "identity" | "overview"> & { search_started_us: number })[]; next: string };
+
+function requireCsvSafeInteger(value: number) {
+  if (!Number.isSafeInteger(value)) throw new RangeError("CSV integer precision");
+}
+
+function csvCell(value: string | number | null): string {
+  if (value == null) return "";
+  if (typeof value === "number") {
+    requireCsvSafeInteger(value);
+    return String(value);
+  }
+  // Quoting alone does not prevent a spreadsheet from interpreting text as a formula.
+  const text = /^[=+\-@＝＋－＠]/u.test(value.trimStart()) || /^[\t\r\n]/u.test(value) ? `'${value}` : value;
+  return `"${text.replaceAll('"', '""')}"`;
+}
+
+function csvInstant(us: number | null) {
+  if (us == null) return null;
+  requireCsvSafeInteger(us);
+  const ms = Math.floor(us / 1000);
+  const fraction = String(us - ms * 1000).padStart(3, "0");
+  return new Date(ms).toISOString().replace("Z", `${fraction}Z`);
+}
+
+function downloadCallPage(calls: SearchPage["calls"]) {
+  const columns = [
+    "node", "boot", "logical_call", "search_started_utc", "state", "started_utc", "progressed_utc",
+    "answered_utc", "ended_utc", "observation_lost_utc", "setup_us", "total_us", "billable_us", "pdd_us",
+    "answer_sip_code", "final_sip_code",
+  ];
+  const rows = calls.map(({ identity, overview, search_started_us }) => [
+    identity.node, identity.boot, identity.logical_call, csvInstant(search_started_us), overview.state,
+    csvInstant(overview.started_us), csvInstant(overview.progressed_us), csvInstant(overview.answered_us),
+    csvInstant(overview.ended_us), csvInstant(overview.observation_lost_us), overview.setup_us,
+    overview.total_us, overview.billable_us, overview.pdd_us, overview.answer_sip_code, overview.final_sip_code,
+  ]);
+  const csv = [columns, ...rows].map((row) => row.map(csvCell).join(",")).join("\r\n") + "\r\n";
+  const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = "luminor-chamadas-pagina.csv";
+  try {
+    document.body.append(link);
+    link.click();
+  } finally {
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 0);
+  }
+}
+
+function CallPageExport({ calls, page }: { calls: SearchPage["calls"]; page: number }) {
+  const [error, setError] = useState("");
+  function exportPage() {
+    try {
+      downloadCallPage(calls);
+      setError("");
+    } catch (cause) {
+      setError(cause instanceof RangeError
+        ? "Não foi possível exportar a página sem perder precisão numérica."
+        : "Não foi possível exportar a página CSV.");
+    }
+  }
+  return <>
+    <div className="panel-actions">
+      <span>Página {page} · {calls.length} {calls.length === 1 ? "chamada" : "chamadas"}</span>
+      <button type="button" onClick={exportPage}>Exportar página CSV</button>
+    </div>
+    {error && <p className="error" role="alert">{error}</p>}
+  </>;
+}
+
 type RoutingAdmissions = {
   decisions: {
     node: string; boot: string; transaction_digest: string; observed_us: number; ingress: string; route?: string;
@@ -480,7 +553,8 @@ function SearchResults({ access, query, refresh, open }: {
   const resource = useResource<SearchPage>(access,
     `/call-intelligence/calls?${query}${cursor ? `&after=${encodeURIComponent(cursor)}` : ""}`, refresh);
   return <Data resource={resource}>{({ calls, next }) => <>
-    {!calls.length ? <p role="status">Sem chamadas com início observado no período.</p> :
+    {!calls.length ? <p role="status">Sem chamadas com início observado no período.</p> : <>
+      <CallPageExport calls={calls} page={pages.length} />
       <div className="table-scroll"><table aria-label="Chamadas no período">
         <thead><tr><th>Início usado na busca</th><th>Nó</th><th>Último estado observado</th><th>Resposta SIP no encerramento</th><th>Chamada</th></tr></thead>
         <tbody>{calls.map(({ identity, overview, search_started_us }) => <tr key={identityQuery(identity)}>
@@ -490,7 +564,8 @@ function SearchResults({ access, query, refresh, open }: {
           <td>{overview.final_sip_code ?? unavailable}</td>
           <td><button type="button" onClick={() => open(identity)}>Detalhes de {identity.logical_call.substring(0, 12)}</button></td>
         </tr>)}</tbody>
-      </table></div>}
+      </table></div>
+    </>}
     {(pages.length > 1 || next) && <div className="panel-actions">
       <button type="button" disabled={pages.length === 1} onClick={() => setPages(pages.slice(0, -1))}>Anterior</button>
       <button type="button" disabled={!next} onClick={() => setPages([...pages, next])}>Próxima</button>

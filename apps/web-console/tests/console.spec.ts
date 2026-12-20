@@ -1,4 +1,5 @@
 import { expect, test, type Page, type Route } from "@playwright/test";
+import { readFile } from "node:fs/promises";
 import type { Revision } from "../src/api";
 
 const token = "test-session";
@@ -570,6 +571,138 @@ test("Call Intelligence passa o período e abre a chamada escolhida", async ({ p
   await page.getByRole("button", { name: "Pesquisar período" }).click();
   await page.getByRole("button", { name: "Detalhes de dddddddddddd" }).click();
   await expect(page.getByRole("region", { name: "Resumo da chamada" })).toContainText(identity.logical_call);
+});
+
+test("Call Intelligence exporta apenas a página autorizada da busca como CSV", async ({ page }) => {
+  const identity = { node: 'nó,"laboratório"\r\nlinha', boot: " =1+1", logical_call: "\tidentidade" };
+  const secondIdentity = { node: "página-2", boot: "boot-2", logical_call: "@chamada-2" };
+  const started = 1797253200000123;
+  const overview = {
+    state: "ended", started_us: started, progressed_us: started, answered_us: null, ended_us: null,
+    observation_lost_us: started + 1000000, setup_us: 0, total_us: null, billable_us: 0, pdd_us: null,
+    answer_sip_code: null, final_sip_code: 486,
+  };
+  let requests = 0;
+  let releaseSecondPage = () => {};
+  const secondPageReady = new Promise<void>((resolve) => { releaseSecondPage = resolve; });
+  await simulateAPI(page, {
+    callSearch: async (route) => {
+      requests++;
+      const params = new URL(route.request().url()).searchParams;
+      if (params.get("node") === "restrito") return route.fulfill({ status: 403, json: { error: "Busca negada." } });
+      if (params.get("node") === "vazio") return route.fulfill({ json: { calls: [], next: "" } });
+      const secondPage = params.get("after") === "cursor-segunda-pagina";
+      if (secondPage) await secondPageReady;
+      return route.fulfill({ json: {
+        calls: [{ identity: secondPage ? secondIdentity : identity, overview, search_started_us: started,
+          unrecognized_private_field: "não exportar" }],
+        next: secondPage ? "" : "cursor-segunda-pagina",
+      } });
+    },
+  });
+  await page.goto("/");
+  await signIn(page);
+  await page.getByRole("button", { name: "Call Intelligence" }).click();
+  const exportButton = page.getByRole("button", { name: "Exportar página CSV" });
+  await expect(exportButton).toHaveCount(0);
+  await page.getByLabel("Início do período").fill("2026-12-14T19:00");
+  await page.getByLabel("Fim do período").fill("2026-12-14T20:00");
+  await page.getByRole("button", { name: "Pesquisar período" }).click();
+
+  const header = '"node","boot","logical_call","search_started_utc","state","started_utc","progressed_utc","answered_utc","ended_utc","observation_lost_utc","setup_us","total_us","billable_us","pdd_us","answer_sip_code","final_sip_code"\r\n';
+  const overviewCells = '"2026-12-14T13:00:00.000123Z","ended","2026-12-14T13:00:00.000123Z","2026-12-14T13:00:00.000123Z",,,"2026-12-14T13:00:01.000123Z",0,,0,,,486\r\n';
+  async function exportCSV() {
+    const pending = page.waitForEvent("download");
+    await exportButton.focus();
+    await exportButton.press("Enter");
+    const download = await pending;
+    expect(download.suggestedFilename()).toBe("luminor-chamadas-pagina.csv");
+    return readFile((await download.path())!, "utf8");
+  }
+  await expect(page.getByText("Página 1 · 1 chamada")).toBeVisible();
+  expect(await exportCSV()).toBe(header + `"nó,""laboratório""\r\nlinha","' =1+1","'\tidentidade",${overviewCells}`);
+  expect(requests).toBe(1);
+
+  await page.getByRole("button", { name: "Próxima", exact: true }).click();
+  await expect(exportButton).toHaveCount(0);
+  releaseSecondPage();
+  await expect(page.getByText("Página 2 · 1 chamada")).toBeVisible();
+  expect(await exportCSV()).toBe(header + `"página-2","boot-2","'@chamada-2",${overviewCells}`);
+  expect(requests).toBe(2);
+
+  await page.getByRole("button", { name: "Anterior", exact: true }).click();
+  await expect(page.getByText("Página 1 · 1 chamada")).toBeVisible();
+  expect(await exportCSV()).toBe(header + `"nó,""laboratório""\r\nlinha","' =1+1","'\tidentidade",${overviewCells}`);
+  expect(requests).toBe(3);
+
+  await page.getByLabel("Nó do período").fill("vazio");
+  await page.getByRole("button", { name: "Pesquisar período" }).click();
+  await expect(page.getByText("Sem chamadas com início observado no período.")).toBeVisible();
+  await expect(exportButton).toHaveCount(0);
+  await page.getByLabel("Nó do período").fill("restrito");
+  await page.getByRole("button", { name: "Pesquisar período" }).click();
+  await expect(page.getByText("Seu papel não tem permissão para esta operação.")).toBeVisible();
+  await expect(exportButton).toHaveCount(0);
+});
+
+test("Call Intelligence recusa exportação quando a precisão numérica está indisponível", async ({ page }) => {
+  const identity = { node: "lab", boot: "boot", logical_call: "chamada" };
+  const started = 1797253200000123;
+  const unsafe = Number.MAX_SAFE_INTEGER + 1;
+  const overview = {
+    state: "ended", started_us: started, progressed_us: null, answered_us: null, ended_us: started,
+    observation_lost_us: null, setup_us: 0, total_us: 0, billable_us: null, pdd_us: null,
+    answer_sip_code: null, final_sip_code: 486,
+  };
+  await page.addInitScript(() => {
+    const create = URL.createObjectURL.bind(URL);
+    let count = 0;
+    Object.defineProperty(URL, "exportProbe", { get: () => count });
+    URL.createObjectURL = (blob) => { count++; return create(blob); };
+  });
+  await simulateAPI(page, {
+    callSearch: async (route) => {
+      const params = new URL(route.request().url()).searchParams;
+      const secondPage = params.get("after") === "cursor";
+      const valid = params.get("node") === "seguro";
+      const values = valid ? overview : { ...overview,
+        ended_us: secondPage ? started : unsafe, total_us: secondPage ? unsafe : 0,
+      };
+      return route.fulfill({ json: {
+        calls: [{ identity, overview: values, search_started_us: started }],
+        next: valid || secondPage ? "" : "cursor",
+      } });
+    },
+  });
+  await page.goto("/");
+  await signIn(page);
+  await page.getByRole("button", { name: "Call Intelligence" }).click();
+  await page.getByLabel("Início do período").fill("2026-12-14T19:00");
+  await page.getByLabel("Fim do período").fill("2026-12-14T20:00");
+  await page.getByRole("button", { name: "Pesquisar período" }).click();
+
+  const exportButton = page.getByRole("button", { name: "Exportar página CSV" });
+  const warning = page.getByText("Não foi possível exportar a página sem perder precisão numérica.");
+  const objectURLCount = () => page.evaluate(() => (URL as typeof URL & { exportProbe: number }).exportProbe);
+  await exportButton.click();
+  await expect(warning).toBeVisible();
+  expect(await objectURLCount()).toBe(0);
+  await page.getByRole("button", { name: "Próxima", exact: true }).click();
+  await expect(page.getByText("Página 2 · 1 chamada")).toBeVisible();
+  await expect(warning).toHaveCount(0);
+  await exportButton.click();
+  await expect(warning).toBeVisible();
+  expect(await objectURLCount()).toBe(0);
+
+  await page.getByLabel("Nó do período").fill("seguro");
+  await page.getByRole("button", { name: "Pesquisar período" }).click();
+  await expect(page.getByText("Página 1 · 1 chamada")).toBeVisible();
+  await expect(warning).toHaveCount(0);
+  const pending = page.waitForEvent("download");
+  await exportButton.click();
+  expect((await pending).suggestedFilename()).toBe("luminor-chamadas-pagina.csv");
+  expect(await objectURLCount()).toBe(1);
+  await expect(warning).toHaveCount(0);
 });
 
 test("Call Intelligence consulta recusas sob demanda com período e nó", async ({ page }) => {
