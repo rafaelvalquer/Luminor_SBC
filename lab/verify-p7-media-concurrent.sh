@@ -100,6 +100,13 @@ window_reinvite=${LUMINOR_MEDIA_TEST_RTCP_WINDOW_REINVITE:-0}
 [[ $window_reinvite == 0 || ( $window_reinvite == 1 && $window_journal != 0 ) ]]
 reinvite_probe=()
 if [[ $window_reinvite == 1 ]]; then reinvite_probe=(--rtcp-window-reinvite); fi
+rtcp_unix_socket=${LUMINOR_MEDIA_TEST_RTCP_UNIX_SOCKET:-}
+rtcp_unix_queue=${LUMINOR_MEDIA_TEST_RTCP_UNIX_QUEUE:-}
+if [[ -n $rtcp_unix_socket ]]; then
+    [[ -z $rtcp_capture_bin && $hep == 1 && $window_reinvite == 1 && $window_journal == 2 &&
+        $rtcp_unix_socket == /* && -S $rtcp_unix_socket &&
+        $rtcp_unix_queue == /* && -d $rtcp_unix_queue ]]
+fi
 
 if [[ $hep == 1 ]]; then
     for artifact in hep-listener.log hep.json; do
@@ -163,7 +170,9 @@ as_opensips=(setpriv --reuid=opensips --regid=opensips --clear-groups)
 "${as_opensips[@]}" "$sip_bin" -C -f "$root/sip.cfg"
 
 capture_filter='udp port 5060 or udp port 2223 or udp portrange 20000-20199'
-if [[ $hep == 1 ]]; then
+if [[ -n $rtcp_unix_socket ]]; then
+    quality_daemon+=(--homer-unix="$rtcp_unix_socket" --homer-id=271 --homer-enable-rtcp-monologues)
+elif [[ $hep == 1 ]]; then
     capture_ready='^ready$'
     if [[ -n $rtcp_capture_bin ]]; then
         "$rtcp_capture_bin" capture-rtcp --listen 127.0.0.1:19063 --source 127.0.0.1 \
@@ -390,8 +399,19 @@ if [[ $window_journal != 0 ]]; then
     window_proof="$proof/windows.$window_version"
     install -m 0600 "$root/windows" "$window_proof"
     if [[ $window_reinvite == 1 ]]; then
+        hep_proof=()
+        if [[ -n $rtcp_unix_socket ]]; then
+            for _ in {1..50}; do
+                queued=("$rtcp_unix_queue/"*.cdr)
+                if [[ ${#queued[@]} == 28 ]]; then break; fi
+                sleep .1
+            done
+            python3 -B "$repo/lab/export-p7-rtcp-queue.py" "$rtcp_unix_queue" >"$proof/windows.hex"
+            [[ $(wc -l <"$proof/windows.hex") == 28 ]]
+            hep_proof=(--hep-payloads "$proof/windows.hex")
+        fi
         python3 -B "$repo/lab/check-p7-rtcp-window-reinvite.py" "$proof/call.pcap" \
-            "$window_proof" "$proof/journal" "$proof/attempts.r1" --version "$window_version" >"$proof/windows.log"
+            "$window_proof" "$proof/journal" "$proof/attempts.r1" --version "$window_version" "${hep_proof[@]}" >"$proof/windows.log"
     else
         python3 -B "$repo/lab/check-p7-rtcp-window-journal.py" "$proof/call.pcap" \
             "$proof/correlation.json" "$window_proof" --version "$window_version" >"$proof/windows.log"

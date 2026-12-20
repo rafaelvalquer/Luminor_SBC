@@ -19,6 +19,7 @@ cd -- "$work"
 patch -F0 -p1 < "$repo/engines/rtpengine/patches/12.5.1.31-observe-rtcp-monologues.patch"
 patch -F0 -p1 < "$repo/engines/rtpengine/patches/12.5.1.31-rtcp-lifecycle-receipts.patch"
 patch -F0 -p1 < "$repo/engines/rtpengine/patches/12.5.1.31-rtcp-media-epochs.patch"
+patch -F0 -p1 < "$repo/engines/rtpengine/patches/12.5.1.31-homer-unix-datagrams.patch"
 makefiles=()
 transcoding=yes
 if [[ $# == 3 ]]; then
@@ -32,7 +33,7 @@ if [[ $# == 3 ]]; then
         link_mode=-no-pie
     fi
     cat > "$work/sanitize.mk" <<MAKE
-rtcp.o main.o call_interfaces.strhash.o: CFLAGS += -fsanitize=$sanitizers -fno-sanitize-recover=all -fno-omit-frame-pointer
+rtcp.o homer.o main.o call_interfaces.strhash.o: CFLAGS += -fsanitize=$sanitizers -fno-sanitize-recover=all -fno-omit-frame-pointer
 LDFLAGS += -fsanitize=$sanitizers $link_mode
 MAKE
     makefiles=(-f Makefile -f "$work/sanitize.mk")

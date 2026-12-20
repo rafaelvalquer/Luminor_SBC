@@ -136,10 +136,12 @@ def lane(pcap, cdr, routing, exchanges, wire, endpoints, reverse, journal_check,
     }
 
 
-def hep_windows(pcap, wire, hep, lanes):
+def hep_windows(pcap, wire, hep, lanes, payload_file=None):
     by_digest = {call["digest"]: call for call in lanes}
     reports = {digest: set() for digest in by_digest}
-    for (payload,) in wire["fields"](pcap, "udp.dstport == 19063", "udp.payload"):
+    payloads = (payload_file.read_text(encoding="ascii").splitlines() if payload_file is not None
+                else [payload for (payload,) in wire["fields"](pcap, "udp.dstport == 19063", "udp.payload")])
+    for payload in payloads:
         chunks = hep["chunks"](bytes.fromhex(payload))
         need(chunks[1] == b"\x02" and chunks[2] == b"\x11" and chunks[11] == b"\x05" and
              int.from_bytes(chunks[12], "big") == 271, "unexpected RTCP HEP envelope")
@@ -166,7 +168,7 @@ def hep_windows(pcap, wire, hep, lanes):
         need(expected <= reports[digest], "missing media proof in a confirmed epoch or direction")
 
 
-def verify(pcap, journal, cdr_path, routing_path, version="w1"):
+def verify(pcap, journal, cdr_path, routing_path, version="w1", payload_file=None):
     root = Path(__file__).parent
     wire = run_path(str(root / "check-p7-media-call-correlation.py"))
     journal_check = run_path(str(root / "check-p7-rtcp-window-journal.py"))
@@ -193,7 +195,7 @@ def verify(pcap, journal, cdr_path, routing_path, version="w1"):
     for call in lanes:
         need([line for line in lines if line in call["lines"]] == call["lines"],
              "journal records were reordered")
-    hep_windows(pcap, wire, hep, lanes)
+    hep_windows(pcap, wire, hep, lanes, payload_file)
     print("RTCP re-INVITE journal: both directions, 4 opens, 2 cuts, 2 closes, no refused attempts")
     return lanes
 
@@ -219,10 +221,11 @@ def main():
     for name in ("pcap", "journal", "cdr", "routing"):
         parser.add_argument(name, type=Path)
     parser.add_argument("--bindings", type=Path, help="export witnessed windows for the PostgreSQL replay")
+    parser.add_argument("--hep-payloads", type=Path, help="authenticated HEP payloads from the Unix capture queue, one hex packet per line")
     parser.add_argument("--version", choices=("w1", "w2"), default="w1")
     args = parser.parse_args()
     try:
-        lanes = verify(args.pcap, args.journal, args.cdr, args.routing, args.version)
+        lanes = verify(args.pcap, args.journal, args.cdr, args.routing, args.version, args.hep_payloads)
         if args.bindings:
             export_bindings(lanes, args.bindings)
     except (AssertionError, IndexError, KeyError, OSError, TypeError, ValueError) as exc:

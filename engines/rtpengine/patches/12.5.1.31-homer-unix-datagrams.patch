@@ -1,0 +1,178 @@
+--- a/include/homer.h
++++ b/include/homer.h
+@@ -6,6 +6,7 @@
+ #define PROTO_RTCP_JSON     0x05
+ 
+ void homer_sender_init(const endpoint_t *, int, int);
++int homer_sender_init_unix(const char *, int);
+ int homer_send(GString *, const str *, const endpoint_t *, const endpoint_t *,
+ 		const struct timeval *, int);
+ int has_homer(void);
+--- a/daemon/main.c
++++ b/daemon/main.c
+@@ -65,6 +65,7 @@
+ 
+ struct poller **rtpe_pollers;
+ struct poller *rtpe_control_poller;
++static char *homer_unix;
+ static unsigned int num_rtpe_pollers;
+ static unsigned int num_poller_threads;
+ unsigned int num_media_pollers;
+@@ -596,6 +597,7 @@
+ 		{ "max-cpu",	0, 0,	G_OPTION_ARG_DOUBLE,	&max_cpu,	"Reject new sessions if CPU usage (in percent) exceeds this value",	"FLOAT"	},
+ 		{ "max-bandwidth",0, 0,	G_OPTION_ARG_INT64,	&rtpe_config.bw_limit,	"Reject new sessions if bandwidth usage (in bytes per second) exceeds this value",	"INT"	},
+ 		{ "homer",	0,  0, G_OPTION_ARG_STRING,	&homerp,	"Address of Homer server for RTCP stats","IP46|HOSTNAME:PORT"},
++		{ "homer-unix",0,0,G_OPTION_ARG_STRING,	&homer_unix,	"Unix datagram path for local HEP RTCP export", "PATH"	},
+ 		{ "homer-protocol",0,0,G_OPTION_ARG_STRING,	&homerproto,	"Transport protocol for Homer (default udp)",	"udp|tcp"	},
+ 		{ "homer-id",	0,  0, G_OPTION_ARG_INT,	&rtpe_config.homer_id,	"'Capture ID' to use within the HEP protocol", "INT"	},
+ 		{ "homer-disable-rtcp-stats", 0, 0, G_OPTION_ARG_NONE,	&rtpe_config.homer_rtcp_off,	"Disable RTCP stats tracing to Homer (enabled by default if homer server enabled)", NULL	},
+@@ -813,6 +815,9 @@
+ 	if (graphite_prefix_s)
+ 		set_prefix(graphite_prefix_s);
+ 
++	if (homer_unix && (homerp || homerproto || rtpe_config.homer_ng_on ||
++			rtpe_config.homer_rtcp_off || rtpe_config.homer_id <= 0))
++		die("--homer-unix requires a positive --homer-id and RTCP-only export, without --homer or --homer-protocol");
+ 	if (homerp) {
+ 		if (endpoint_parse_any_getaddrinfo_full(&rtpe_config.homer_ep, homerp))
+ 			die("Invalid IP or port '%s' (--homer)", homerp);
+@@ -826,7 +831,7 @@
+ 			die("Invalid protocol '%s' (--homer-protocol)", homerproto);
+ 	}
+ 
+-	if (rtpe_config.homer_rtcp_monologues && (!homerp || rtpe_config.homer_rtcp_off))
++	if (rtpe_config.homer_rtcp_monologues && ((!homerp && !homer_unix) || rtpe_config.homer_rtcp_off))
+ 		die("--homer-enable-rtcp-monologues requires enabled Homer RTCP export");
+ 	if (rtpe_config.homer_rtcp_monologues && (listenps || listenudps || rtpe_config.http_ifs || rtpe_config.https_ifs))
+ 		die("--homer-enable-rtcp-monologues requires exclusive NG media control");
+@@ -1438,7 +1443,12 @@
+ 	if (websocket_init())
+ 		die("Failed to init websocket listener");
+ 
+-	homer_sender_init(&rtpe_config.homer_ep, rtpe_config.homer_protocol, rtpe_config.homer_id);
++	if (homer_unix) {
++		if (homer_sender_init_unix(homer_unix, rtpe_config.homer_id) < 0)
++			die("Could not initialize --homer-unix: %s", strerror(errno));
++		g_clear_pointer(&homer_unix, g_free);
++	} else
++		homer_sender_init(&rtpe_config.homer_ep, rtpe_config.homer_protocol, rtpe_config.homer_id);
+ 
+ 	rtcp_init(); // must come after Homer init
+ 	init_ng_tracing(); // must come after Homer init
+--- a/daemon/homer.c
++++ b/daemon/homer.c
+@@ -8,6 +8,8 @@
+ #include <string.h>
+ #include <glib.h>
+ #include <sys/time.h>
++#include <sys/un.h>
++#include <stddef.h>
+ 
+ #include "log.h"
+ #include "helpers.h"
+@@ -15,6 +17,8 @@
+ #include "types.h"
+ 
+ #define SEND_QUEUE_LIMIT 200
++#define UNIX_DRAIN_LIMIT 8
++#define UNIX_HEP_LIMIT (32 * 1024)
+ 
+ TYPED_GQUEUE(gstring, GString)
+ 
+@@ -26,6 +30,9 @@
+ 	int		capture_id;
+ 	socket_t	socket;
+ 	time_t		retry;
++	struct sockaddr_un unix_dest;
++	socklen_t unix_dest_len;
++	gint64 unix_retry;
+ 
+ 	gstring_q	send_queue;
+ 	GString		*partial;
+@@ -178,6 +185,59 @@
+ 	return __check_conn(hs, ret);
+ }
+ 
++/* Unconnected datagrams resolve the destination on each send. A collector
++ * can replace its socket inode without restarting the RTPengine daemon. */
++static int __send_unix(struct homer_sender *hs) {
++	if (hs->unix_retry > g_get_monotonic_time())
++		return 0;
++	for (unsigned int i = 0; i < UNIX_DRAIN_LIMIT; i++) {
++		GString *gs = t_queue_pop_head(&hs->send_queue);
++		if (!gs)
++			break;
++		ssize_t ret = sendto(hs->socket.fd, gs->str, gs->len, MSG_DONTWAIT,
++				(const struct sockaddr *) &hs->unix_dest, hs->unix_dest_len);
++		if (ret == (ssize_t) gs->len) {
++			g_string_free(gs, TRUE);
++			continue;
++		}
++		int send_errno = errno;
++		/* A datagram is atomic. Never attempt to send a remainder. */
++		if (ret >= 0 || send_errno == EMSGSIZE) {
++			g_string_free(gs, TRUE);
++			continue;
++		}
++		t_queue_push_head(&hs->send_queue, gs);
++		if (send_errno != EAGAIN && send_errno != EWOULDBLOCK && send_errno != EINTR && send_errno != ENOBUFS) {
++			hs->unix_retry = g_get_monotonic_time() + G_USEC_PER_SEC;
++		}
++		break;
++	}
++	return 0;
++}
++
++int homer_sender_init_unix(const char *path, int capture_id) {
++	struct sockaddr_un dest = { .sun_family = AF_UNIX };
++	size_t len = strlen(path);
++	if (path[0] != '/' || len < 2 || len >= sizeof(dest.sun_path) ||
++			path[len - 1] == '/' || capture_id <= 0 || main_homer_sender) {
++		errno = EINVAL;
++		return -1;
++	}
++	int fd = socket(AF_UNIX, SOCK_DGRAM | SOCK_NONBLOCK | SOCK_CLOEXEC, 0);
++	if (fd < 0)
++		return -1;
++	struct homer_sender *hs = g_malloc0(sizeof(*hs));
++	mutex_init(&hs->lock);
++	memcpy(dest.sun_path, path, len + 1);
++	hs->unix_dest = dest;
++	hs->unix_dest_len = offsetof(struct sockaddr_un, sun_path) + len + 1;
++	hs->capture_id = capture_id;
++	hs->socket.fd = fd;
++	hs->state = __send_unix;
++	main_homer_sender = hs;
++	return 0;
++}
++
+ void homer_sender_init(const endpoint_t *ep, int protocol, int capture_id) {
+ 	struct homer_sender *ret;
+ 
+@@ -212,9 +272,16 @@
+ 	if (!s->len) // empty write, shouldn't happen
+ 		goto out;
+ 
+-	ilog(LOG_DEBUG, "JSON to send to Homer: '"STR_FORMAT"'", G_STR_FMT(s));
++	if (main_homer_sender->unix_dest_len && (hep_capture_proto != PROTO_RTCP_JSON || s->len > UNIX_HEP_LIMIT))
++		goto out;
++
++	if (!main_homer_sender->unix_dest_len)
++		ilog(LOG_DEBUG, "JSON to send to Homer: '"STR_FORMAT"'", G_STR_FMT(s));
+ 
+ 	if (send_hepv3(s, id, main_homer_sender->capture_id, src, dst, tv, hep_capture_proto))
++		goto out;
++
++	if (main_homer_sender->unix_dest_len && s->len > UNIX_HEP_LIMIT)
+ 		goto out;
+ 
+ 	mutex_lock(&main_homer_sender->lock);
+@@ -222,7 +289,7 @@
+ 		t_queue_push_tail(&main_homer_sender->send_queue, s);
+ 		s = NULL;
+ 	}
+-	else
++	else if (!main_homer_sender->unix_dest_len)
+ 		ilog(LOG_ERR, "Send queue length limit (%i) reached, dropping Homer message", SEND_QUEUE_LIMIT);
+ 	main_homer_sender->state(main_homer_sender);
+ 	mutex_unlock(&main_homer_sender->lock);

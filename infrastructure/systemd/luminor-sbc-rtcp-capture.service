@@ -1,0 +1,33 @@
+[Unit]
+Description=Luminor SBC durable private RTCP HEP capture
+Wants=luminor-sbc-rtcp-admission.service
+After=luminor-sbc-rtcp-admission.service
+ConditionPathExists=/etc/luminor/sbc/rtcp-w2.env
+
+[Service]
+Type=exec
+User=luminor_cdr_writer
+Group=luminor-rtcp-hep
+SupplementaryGroups=luminor-rtcp-hep
+EnvironmentFile=/etc/luminor/sbc/rtcp-w2.env
+RuntimeDirectory=luminor-rtcp-ingress
+RuntimeDirectoryMode=0750
+StateDirectory=luminor-rtcp-capture
+StateDirectoryMode=0700
+ExecStart=/opt/luminor/sbc/bin/luminor-cdr-spool capture-rtcp --listen-unix /run/luminor-rtcp-ingress/hep.sock --publisher-uid ${LUMINOR_RTCP_PUBLISHER_UID} --publisher-gid ${LUMINOR_RTCP_PUBLISHER_GID} --socket /run/luminor-rtcp-admission/rtcp.sock --state-dir /var/lib/luminor-rtcp-capture --node ${LUMINOR_CDR_NODE} --capture-id ${LUMINOR_RTCP_CAPTURE_ID}
+ExecStartPost=/usr/bin/timeout 10s /bin/sh -c 'until [ -S /run/luminor-rtcp-ingress/hep.sock ]; do sleep 0.1; done'
+Restart=on-failure
+RestartSec=3s
+TimeoutStartSec=15s
+TimeoutStopSec=15s
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+RestrictAddressFamilies=AF_UNIX
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

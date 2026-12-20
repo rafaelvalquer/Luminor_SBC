@@ -243,3 +243,22 @@ func loadRTCPCaptureProofFacts(t *testing.T, ctx context.Context, pool, writer *
 		}
 	}
 }
+
+// TestPostgresRTCPUnixSystemdSeed loads the captured OpenSIPS facts into the
+// disposable Unix-only cluster used by the systemd lab. The units, rather
+// than this test binary, own the capture queue and admission socket.
+func TestPostgresRTCPUnixSystemdSeed(t *testing.T) {
+	dir := os.Getenv("LUMINOR_LAB_RTCP_SYSTEMD_FIXTURE")
+	if dir == "" {
+		t.Skip("requires the isolated systemd fixture")
+	}
+	ctx, pool := postgresProofPool(t, os.Getenv("LUMINOR_LAB_CDR_PG_SOCKET"))
+	var rows int
+	if err := pool.QueryRow(ctx, "SELECT count(*) FROM luminor.call_media_rtcp_window").Scan(&rows); err != nil || rows != 0 {
+		t.Fatalf("expected a fresh W2 proof schema, got %d: %v", rows, err)
+	}
+	loadRTCPCaptureProofFacts(t, ctx, pool, pool, "luminor", dir)
+	if err := pool.QueryRow(ctx, "SELECT count(*) FROM luminor.call_media_rtcp_window").Scan(&rows); err != nil || rows != 8 {
+		t.Fatalf("expected 8 engine receipts, got %d: %v", rows, err)
+	}
+}

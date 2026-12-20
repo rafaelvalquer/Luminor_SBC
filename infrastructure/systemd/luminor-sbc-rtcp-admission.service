@@ -1,0 +1,28 @@
+[Unit]
+Description=Luminor SBC private RTCP W2 admission
+After=postgresql.service
+ConditionPathExists=/etc/luminor/sbc/rtcp-w2.env
+ConditionPathExists=/etc/luminor/sbc/cdr-postgres-dsn
+
+[Service]
+Type=exec
+User=luminor_cdr_writer
+EnvironmentFile=/etc/luminor/sbc/rtcp-w2.env
+LoadCredential=cdr-postgres-dsn:/etc/luminor/sbc/cdr-postgres-dsn
+RuntimeDirectory=luminor-rtcp-admission
+RuntimeDirectoryMode=0700
+RuntimeDirectoryPreserve=yes
+ExecStart=/opt/luminor/sbc/bin/luminor-cdr-spool serve-rtcp --w2-journal --socket /run/luminor-rtcp-admission/rtcp.sock --node ${LUMINOR_CDR_NODE} --capture-id ${LUMINOR_RTCP_CAPTURE_ID}
+ExecStartPost=/usr/bin/timeout 10s /bin/sh -c 'until [ -S /run/luminor-rtcp-admission/rtcp.sock ]; do sleep 0.1; done'
+Restart=on-failure
+RestartSec=3s
+TimeoutStartSec=15s
+TimeoutStopSec=15s
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+RestrictAddressFamilies=AF_UNIX
+UMask=0077

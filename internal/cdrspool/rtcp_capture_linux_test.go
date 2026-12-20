@@ -12,6 +12,7 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"syscall"
 	"testing"
 	"time"
 
@@ -84,7 +85,7 @@ func TestRTCPCaptureIngressDeduplicatesAcrossRestart(t *testing.T) {
 	done := make(chan result, 1)
 	runSpool := spool
 	go func() {
-		stats, err := receiveRTCPCapture(ctx, config, udp, runSpool)
+		stats, err := receiveRTCPPackets(ctx, config, rtcpUDPRead(udp, config), runSpool)
 		done <- result{stats, err}
 	}()
 
@@ -352,5 +353,90 @@ func TestRTCPCaptureExpiryWhileAdmissionUnavailable(t *testing.T) {
 	usage, err := spool.Usage()
 	if err != nil || usage.PendingEvents != 1 {
 		t.Fatalf("queue after replay = %+v, error = %v, want one recent report", usage, err)
+	}
+}
+
+func TestRTCPUnixInputUsesKernelPublisherCredentials(t *testing.T) {
+	dir, err := os.MkdirTemp("", "rtcp-hep-uid-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	uid, gid := uint32(os.Geteuid()), uint32(os.Getegid())
+	expectedUID := uid + 1
+	if expectedUID == ^uint32(0) {
+		expectedUID = uid - 1
+	}
+	if gid == 0 {
+		if uid != 0 {
+			t.Skip("test requires a non-root group or root directory setup")
+		}
+		gid = 65534
+	}
+	config := RTCPCaptureConfig{UnixListen: filepath.Join(dir, "hep.sock"), PublisherUID: expectedUID, PublisherGID: gid}
+	if !validRTCPCaptureSource(config) {
+		t.Fatal("valid Unix configuration refused")
+	}
+	input, err := openRTCPCaptureInput(t.Context(), config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = input.close() })
+	client, err := net.DialUnix("unixgram", nil, &net.UnixAddr{Name: config.UnixListen, Net: "unixgram"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer client.Close()
+
+	packet := captureTestPacket(time.Now(), "same-payload")
+	if _, err := client.Write(packet); err != nil {
+		t.Fatal(err)
+	}
+	buffer := make([]byte, hepframe.MaxDatagram+1)
+	n, _, trusted, err := input.read(buffer)
+	if err != nil || trusted || !bytes.Equal(buffer[:n], packet) {
+		t.Fatalf("credential rejection did not occur: trusted=%t error=%v", trusted, err)
+	}
+	if err := input.close(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Lstat(config.UnixListen); !os.IsNotExist(err) {
+		t.Fatalf("socket remained after close: %v", err)
+	}
+
+	// Compare the actual credentials on another socket with the real UID,
+	// including the root-only test case (production rejects root publishers).
+	receiver, err := listenEVI(t.Context(), config.UnixListen, expectedUID, gid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer receiver.close()
+	if err := receiver.conn.SetReadDeadline(time.Now().Add(time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	client2, err := net.ListenUnixgram("unixgram", &net.UnixAddr{Name: filepath.Join(dir, "sender.sock"), Net: "unixgram"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer client2.Close()
+	read := rtcpUnixRead(receiver.conn, uid)
+	fd, err := os.Open(os.DevNull)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer fd.Close()
+	target := &net.UnixAddr{Name: config.UnixListen, Net: "unixgram"}
+	if _, _, err := client2.WriteMsgUnix(packet, syscall.UnixRights(int(fd.Fd())), target); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, trusted, err := read(buffer); err != nil || trusted {
+		t.Fatalf("datagram with ancillary descriptors accepted: %t %v", trusted, err)
+	}
+	if _, err := client2.WriteToUnix(packet, target); err != nil {
+		t.Fatal(err)
+	}
+	n, flags, trusted, err := read(buffer)
+	if err != nil || !trusted || flags&(syscall.MSG_TRUNC|syscall.MSG_CTRUNC) != 0 || !bytes.Equal(buffer[:n], packet) {
+		t.Fatalf("legitimate credentials or payload rejected: %t %v", trusted, err)
 	}
 }

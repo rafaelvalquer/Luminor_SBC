@@ -2009,3 +2009,26 @@ Para reproduzir o envio real em namespace isolado, use `lab/verify-p7-media-conc
 | Journal W2 | `136d6029c830df48268556f9d82c9a22ae6a79d4425aba74db4314f4e7f845d6` |
 
 QG1 e QG9 cobrem o uso da fila existente e a confirmação compatível. QG2, QG3, QG4, QG5, QG6 e QG8 cobrem o comportamento em serviço, RTP/HEP, limites, cancelamento, reinício, origem e reentrega. QG10 cobre a revisão independente e a execução com artefatos identificados. QG7 permanece pendente para custo em carga representativa. Antes da ativação contínua ainda são necessários provisionamento do domínio da captura e identidade compartilhada no systemd, política de retenção W2 e sinalização das perdas tardias no histórico.
+
+## Transporte Unix autenticado e unidades RTCP W2
+
+A candidata RTPengine 12.5.1.31 acrescenta `--homer-unix` para exportar HEP RTCP como datagrama Unix não bloqueante. O modo exige Capture ID positivo, caminho absoluto e exportação exclusivamente RTCP. `--homer` e seu comportamento UDP/TCP continuam disponíveis no perfil anterior. No Unix, `sendto` resolve novamente o nome do socket em cada envio, permitindo entregar ao novo inode quando houver outro relatório. A fila do emissor é limitada a 200 entradas e usa backoff em caso de indisponibilidade. A durabilidade começa na gravação pelo coletor. O modo Unix suprime logs por datagrama que poderiam carregar contexto de chamada.
+
+O coletor aceita `capture-rtcp --listen-unix` com UID e GID dedicados. O GID dá acesso ao diretório 0750 e ao socket 0660. A decisão de origem usa o UID entregue pelo kernel em `SCM_CREDENTIALS`, e datagramas com descritores anexados são recusados. O coletor e a admissão W2 usam o mesmo UID. A fila bruta fica em estado privado 0700, e o socket de admissão fica em outro diretório privado com modo 0600. As unidades restringem as famílias de endereços a Unix.
+
+O pacote Debian inclui `luminor-sbc-rtcp-capture.service`, `luminor-sbc-rtcp-admission.service` e o grupo `luminor-rtcp-hep`. Ambas as unidades usam a configuração opt-in `/etc/luminor/sbc/rtcp-w2.env` com `LUMINOR_CDR_NODE`, `LUMINOR_RTCP_CAPTURE_ID`, `LUMINOR_RTCP_PUBLISHER_UID` e `LUMINOR_RTCP_PUBLISHER_GID`. O perfil integrado precisa definir um usuário estável para o RTPengine, permitir acesso ao grupo dedicado e habilitar o transporte em `/run/luminor-rtcp-ingress/hep.sock`. O usuário `luminor_cdr_writer` e o DSN da admissão vêm da instalação integrada do CDR. O banco precisa estar com as migrações W2 até a 20. O provisionamento é explícito. O `postinst` cria o grupo e as unidades permanecem desligadas até a configuração e habilitação do perfil.
+
+O contêiner offline validou a inicialização do RTPengine com socket Unix ausente, a inicialização UDP antiga e a recusa de caminho relativo, caminho longo, opções de destino conflitantes ou exportação NG em Unix. SIPp e o oráculo SIP/NG/HEP verificaram dois sentidos de re-INVITE, o failover, 28 relatórios autenticados e a recusa de uma UID diferente. O replay das filas usou PostgreSQL 17.12. Passaram `go vet`, detector de corridas, restauração PostgreSQL e o fluxo SIPp com ASan/UBSan no RTPengine relay, inclusive `homer.c`, com detecção de vazamentos desabilitada. O pacote foi inspecionado como Debian amd64.
+
+A Lightsail executou `lab/verify-p7-rtcp-unix-systemd.sh` na fila exclusiva com as unidades adaptadas aos nomes e contas descartáveis do ensaio. O RTPengine usou o UID 104, o coletor e a admissão o UID 105 e o grupo compartilhado foi 107. A validação das unidades passou em `systemd-analyze verify`. A admissão ficou indisponível durante as chamadas, enquanto o coletor persistiu 28 relatórios e recusou um datagrama de outra UID. Depois do reinício, o spool gravou 20 relatórios, descartou oito da revisão pendente e esvaziou a fila. As tentativas 503 geraram zero relatórios no banco. A execução final confirmou interfaces, rotas, firewall, listeners e Alpha HTTP 200. A primeira execução encerrou cedo porque conferiu o resumo antes de ele aparecer no journald. O executor final aguarda o resumo com prazo limitado.
+
+| Evidência | SHA-256 |
+| --- | --- |
+| RTPengine Unix da prova | `8ef5c825e6bb874921dee784d5cbd56c7622b184fb8c8db669cb28140269567e` |
+| Bundle em `~/luminor-lab/packages/p7-rtcp-unix-9ae70b7247e9` | `9ae70b7247e90a7627c22123c8e127cef02b26b8e6947b88ffa7461cbd12eabc` |
+| Captura SIP/NG Lightsail | `42de858a0d44e53aee32b7f28dcb8bc29cce401473b8a6adab52166cd2d5ac3e` |
+| Journal W2 Lightsail | `06d8db0475adc836623e23f26c2aa7faf7b5c9d3295d732093e15bc04b276910` |
+| HEP recuperado da fila Lightsail | `cfbec6a0a927aed6d7c3d7ccf8e843ac294e1dd0eed4ba3fba6bceb234eaa69c` |
+| Fila bruta Lightsail | `c26e6504806c2784e426c8d4b89c889f2527aa817e90d4dd1aebc52ebd1cb45d` |
+
+QG1 a QG6 e QG8 a QG10 cobrem o transporte autenticado, a compatibilidade UDP, o perfil relay instrumentado, a inspeção Debian, a revisão independente e o reinício funcional. O custo de produção e a contagem agregada de descartes antes do fsync ficam no QG7. O próximo checkpoint é integrar a ativação e rotação do journal W2 ao perfil instalado e concluir retenção e sinalização de perda tardia. As unidades do host de laboratório foram removidas ao final do ensaio descartável.

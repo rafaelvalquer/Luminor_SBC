@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## HEP RTCP por socket Unix autenticado e systemd
+
+O RTPengine agora oferece `--homer-unix` para o coletor conferir o UID emissor. A Lightsail validou as unidades opt-in com UIDs distintos e namespaces privados: 28 relatórios gravados na fila durante a indisponibilidade, um datagrama de outra UID recusado e, após o reinício, 20 relatórios gravados no PostgreSQL, oito descartados e fila vazia. O pacote Debian inclui as duas unidades. Falta integrar a ativação e a rotação W2 no perfil instalado e concluir retenção e sinalização no histórico. [Contrato e evidências](docs/development/call-health-intelligence.md#transporte-unix-autenticado-e-unidades-rtcp-w2)
+
 ## Captura e reentrega durável de HEP RTCP
 
 O coletor opt-in gravou os 28 datagramas HEP emitidos pelo RTPengine enquanto o socket de admissão estava indisponível. Offline e na Lightsail, a fila conferiu byte a byte com o PCAP e, após reinício, a admissão W2 gravou 20 relatórios, recusou oito da revisão pendente e atribuiu zero aos 503. A fila também foi preservada quando o teste apontou o coletor para um socket legado ou de outro domínio. Restam o provisionamento persistente, a retenção e a sinalização de perdas tardias na leitura. [Contrato e evidências](docs/development/call-health-intelligence.md#captura-hep-rtcp-com-reentrega-durável)

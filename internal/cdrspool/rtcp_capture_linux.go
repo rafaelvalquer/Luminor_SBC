@@ -33,6 +33,8 @@ type RTCPCaptureConfig struct {
 	Node, StateDir, AdmissionSocket string
 	Listen                          netip.AddrPort
 	Source                          netip.Addr
+	UnixListen                      string
+	PublisherUID, PublisherGID      uint32
 	CaptureID                       uint32
 	Limits                          Limits
 	MaxAge                          time.Duration
@@ -48,12 +50,10 @@ type rtcpCaptureDelivery struct {
 
 // RunRTCPCapture admits HEP v3 from a local RTPengine capture domain and
 // retains it in a dedicated queue until W2 admission can decide its outcome.
+// Unix datagrams authenticate the publisher by kernel credential.
 // The loopback source check assumes an isolated, trusted producer domain.
 func RunRTCPCapture(ctx context.Context, config RTCPCaptureConfig) error {
-	addr := config.Listen.Addr()
-	if !mediatrace.ValidRTCPNode(config.Node) || config.CaptureID == 0 ||
-		!addr.IsLoopback() || addr.Is4In6() || addr.Zone() != "" || config.Listen.Port() == 0 ||
-		!config.Source.IsLoopback() || config.Source.Is4In6() || config.Source.Zone() != "" || addr.Is4() != config.Source.Is4() ||
+	if !mediatrace.ValidRTCPNode(config.Node) || config.CaptureID == 0 || !validRTCPCaptureSource(config) ||
 		!filepath.IsAbs(config.StateDir) || config.StateDir != filepath.Clean(config.StateDir) ||
 		config.MaxAge < time.Second || config.MaxAge > 24*time.Hour ||
 		config.Limits.Events < 1 || config.Limits.Events > 1024 ||
@@ -63,30 +63,25 @@ func RunRTCPCapture(ctx context.Context, config RTCPCaptureConfig) error {
 	if err := checkPrivateSocketDirectory(config.AdmissionSocket); err != nil {
 		return err
 	}
-	if err := validateDirectories(filepath.Dir(config.AdmissionSocket), config.StateDir); err != nil {
+	if err := validateDirectories(filepath.Dir(config.AdmissionSocket), config.StateDir, config.UnixListen); err != nil {
 		return err
 	}
 	spool, err := Open(config.StateDir, config.Limits)
 	if err != nil {
 		return err
 	}
-	network := "udp4"
-	if addr.Is6() {
-		network = "udp6"
-	}
-	conn, err := net.ListenUDP(network, net.UDPAddrFromAddrPort(config.Listen))
+	input, err := openRTCPCaptureInput(ctx, config)
 	if err != nil {
 		return errors.Join(err, spool.Close())
 	}
-	defer conn.Close()
 
 	run, cancel := context.WithCancel(ctx)
-	stop := context.AfterFunc(run, func() { _ = conn.Close() })
+	stop := context.AfterFunc(run, func() { _ = input.interrupt() })
 	defer stop()
 	deliveryDone := make(chan rtcpCaptureDelivery, 1)
 	go func() { deliveryDone <- replayRTCPCapture(run, config, spool) }()
-	slog.Info("RTCP capture ready", "listen", config.Listen, "capture_id", config.CaptureID)
-	ingress, runErr := receiveRTCPCapture(run, config, conn, spool)
+	slog.Info("RTCP capture ready", "listen", input.address, "capture_id", config.CaptureID)
+	ingress, runErr := receiveRTCPPackets(run, config, input.read, spool)
 	cancel()
 	delivery := <-deliveryDone
 	stats, usageErr := spool.Usage()
@@ -96,15 +91,15 @@ func RunRTCPCapture(ctx context.Context, config RTCPCaptureConfig) error {
 		"accepted", delivery.accepted, "ignored", delivery.ignored, "rejected", delivery.rejected,
 		"conflicts", delivery.conflicts, "expired_queue", delivery.expired, "retry", delivery.retry,
 		"transport_errors", delivery.transportErrors, "pending", stats.PendingEvents)
-	return errors.Join(runErr, usageErr, spool.Close())
+	return errors.Join(runErr, usageErr, spool.Close(), input.close())
 }
 
-func receiveRTCPCapture(ctx context.Context, config RTCPCaptureConfig, conn *net.UDPConn, spool *Spool) (rtcpCaptureIngress, error) {
+func receiveRTCPPackets(ctx context.Context, config RTCPCaptureConfig, read rtcpCaptureRead, spool *Spool) (rtcpCaptureIngress, error) {
 	var stats rtcpCaptureIngress
 	buffer := make([]byte, hepframe.MaxDatagram+1)
 	defer clear(buffer)
 	for ctx.Err() == nil {
-		n, _, flags, remote, err := conn.ReadMsgUDPAddrPort(buffer, nil)
+		n, flags, trusted, err := read(buffer)
 		if err != nil {
 			if ctx.Err() != nil {
 				return stats, nil
@@ -112,7 +107,7 @@ func receiveRTCPCapture(ctx context.Context, config RTCPCaptureConfig, conn *net
 			return stats, err
 		}
 		switch {
-		case remote.Addr() != config.Source:
+		case !trusted:
 			stats.wrongSource++
 		case n > hepframe.MaxDatagram || flags&(syscall.MSG_TRUNC|syscall.MSG_CTRUNC) != 0:
 			stats.invalid++

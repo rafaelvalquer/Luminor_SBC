@@ -20,6 +20,9 @@ func captureRTCP(args []string) error {
 	options := flag.NewFlagSet("capture-rtcp", flag.ContinueOnError)
 	listen := options.String("listen", "", "loopback UDP address and port for HEP v3")
 	source := options.String("source", "", "expected loopback IP of the HEP producer")
+	options.StringVar(&config.UnixListen, "listen-unix", "", "private AF_UNIX datagram address for HEP v3")
+	uid := options.Uint64("publisher-uid", 0, "UID of the Unix HEP publisher")
+	gid := options.Uint64("publisher-gid", 0, "group controlling access to the Unix HEP socket")
 	captureID := options.Uint64("capture-id", 0, "HEP Capture ID of the producer")
 	options.StringVar(&config.AdmissionSocket, "socket", "", "private Unix packet socket of serve-rtcp --w2-journal")
 	options.StringVar(&config.Node, "node", os.Getenv("LUMINOR_CDR_NODE"), "stable CDR node name")
@@ -37,15 +40,23 @@ func captureRTCP(args []string) error {
 		*captureID == 0 || *captureID > 1<<32-1 {
 		return errors.New("RTCP capture requires a private socket, node, state directory and Capture ID")
 	}
-	bind, err := netip.ParseAddrPort(*listen)
-	if err != nil || !bind.Addr().IsLoopback() || bind.Port() == 0 {
-		return errors.New("RTCP capture requires a loopback listen address and port")
+	if config.UnixListen != "" {
+		if *listen != "" || *source != "" || *uid == 0 || *gid == 0 || *uid >= 1<<32-1 || *gid >= 1<<32-1 {
+			return errors.New("Unix HEP capture requires dedicated publisher UID and GID")
+		}
+		config.PublisherUID, config.PublisherGID = uint32(*uid), uint32(*gid)
+	} else {
+		bind, err := netip.ParseAddrPort(*listen)
+		if err != nil || !bind.Addr().IsLoopback() || bind.Port() == 0 || *uid != 0 || *gid != 0 {
+			return errors.New("UDP HEP capture requires a loopback listen address and port")
+		}
+		producer, err := netip.ParseAddr(*source)
+		if err != nil || !producer.IsLoopback() {
+			return errors.New("UDP HEP capture requires an explicit loopback source IP")
+		}
+		config.Listen, config.Source = bind, producer
 	}
-	producer, err := netip.ParseAddr(*source)
-	if err != nil || !producer.IsLoopback() {
-		return errors.New("RTCP capture requires an explicit loopback source IP")
-	}
-	config.Listen, config.Source, config.CaptureID = bind, producer, uint32(*captureID)
+	config.CaptureID = uint32(*captureID)
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
 	defer stop()

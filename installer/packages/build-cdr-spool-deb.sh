@@ -25,6 +25,9 @@ EOF
 install -Dm0755 "$binary" "$stage/opt/luminor/sbc/bin/luminor-cdr-spool"
 install -Dm0644 "$repo/infrastructure/systemd/luminor-sbc-cdr-spool.service" \
     "$stage/usr/lib/systemd/system/luminor-sbc-cdr-spool.service"
+for unit in luminor-sbc-rtcp-admission.service luminor-sbc-rtcp-capture.service; do
+    install -Dm0644 "$repo/infrastructure/systemd/$unit" "$stage/usr/lib/systemd/system/$unit"
+done
 install -Dm0644 "$repo/infrastructure/sysusers/luminor-sbc-cdr.conf" \
     "$stage/usr/lib/sysusers.d/luminor-sbc-cdr.conf"
 install -Dm0644 "$repo/infrastructure/systemd/luminor-sbc-cdr-metrics.conf" \
