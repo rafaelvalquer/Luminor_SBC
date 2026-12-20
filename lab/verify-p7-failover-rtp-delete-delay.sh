@@ -12,9 +12,11 @@ out=$(realpath -m -- "$3")
 scenario=${4:-failover}
 fault=
 late_args=()
+ng_fault=
 case "$scenario" in
     failover) ;;
-    identity|retained-failover|remote-503|early-503|no-200|timeout-cancel|timeout-direct|non-b2b) [[ $mode == default ]] ;;
+    identity|retained-failover|remote-503|early-503|no-200|timeout-cancel|timeout-direct|non-b2b|delay-global|delay-leg|delay-both-positive|delay-both-zero) [[ $mode == default ]] ;;
+    drop-ack|ok-warning) [[ $mode == default ]]; ng_fault=$scenario ;;
     fault-nonce|fault-top-context|fault-context|fault-bind-shm|fault-request-register|fault-reply-shm|fault-reply-register|fault-reply-shm-late|fault-reply-register-late)
         [[ $mode == default ]]
         fault=${scenario#fault-}
@@ -27,12 +29,12 @@ repo=$(cd -- "$(dirname -- "$0")/.." && pwd -P)
 (cd "$bundle/packages" && sha256sum --check --strict --quiet SHA256SUMS)
 mkdir -m 0700 "$out"
 work=$(mktemp -d /var/tmp/luminor-failover-delay.XXXXXXXX)
-sip= media= capture=
+sip= media= capture= proxy=
 cleanup() {
     local status=$?
     trap - EXIT
     if [[ $capture ]]; then kill -INT "$capture" 2>/dev/null || true; wait "$capture" || true; fi
-    for pid in "$sip" "$media"; do
+    for pid in "$sip" "$proxy" "$media"; do
         if [[ $pid ]]; then kill -TERM "$pid" 2>/dev/null || true; wait "$pid" || true; fi
     done
     rm -rf -- "$work"
@@ -74,7 +76,7 @@ ip link set lo up
 for address in 192.168.56.{10,20,30,31}; do ip addr add "$address/32" dev lo; done
 profile_scenario=failover
 case "$scenario" in
-    fault-top-context|remote-503|early-503|no-200|timeout-cancel|timeout-direct) profile_scenario=bye-481 ;;
+    fault-top-context|remote-503|early-503|no-200|timeout-cancel|timeout-direct|delay-*) profile_scenario=bye-481 ;;
 esac
 python3 -B "$repo/lab/check-sip-ladder-native.py" profile "$repo" "$out/profile.json" "$profile_scenario"
 python3 - "$out/profile.json" <<'PYTHON'
@@ -97,6 +99,15 @@ identity=${LUMINOR_LAB_NG_CONTEXT_IDENTITY:-0}
 compile_args=()
 if [[ $identity == 1 ]]; then compile_args=(--ng-context-identity); fi
 python3 -B "$repo/engines/opensips/compile-trunks.py" "$out/profile.json" --out "$work/sip.cfg" "${compile_args[@]}"
+case "$scenario" in
+    delay-global) sed -i '/^    if (!rtp_relay_engage("rtpengine"))/i\    $rtp_relay_ctx(delete) = "delete-delay=7";' "$work/sip.cfg" ;;
+    delay-leg) sed -i '/^    if (!rtp_relay_engage("rtpengine"))/i\    $rtp_relay(delete) = "delete-delay=9";\n    $rtp_relay_peer(delete) = "delete-delay=9";' "$work/sip.cfg" ;;
+    delay-both-positive) sed -i '/^    if (!rtp_relay_engage("rtpengine"))/i\    $rtp_relay_ctx(delete) = "delete-delay=0";\n    $rtp_relay(delete) = "delete-delay=9";\n    $rtp_relay_peer(delete) = "delete-delay=9";' "$work/sip.cfg" ;;
+    delay-both-zero) sed -i '/^    if (!rtp_relay_engage("rtpengine"))/i\    $rtp_relay_ctx(delete) = "delete-delay=9";\n    $rtp_relay(delete) = "delete-delay=0";\n    $rtp_relay_peer(delete) = "delete-delay=0";' "$work/sip.cfg" ;;
+esac
+if [[ $ng_fault ]]; then
+    sed -i '/^loadmodule "rtpengine.so"/a modparam("rtpengine", "rtpengine_retr", 2)' "$work/sip.cfg"
+fi
 if [[ $scenario == timeout-direct ]]; then
     sed -i '/^loadmodule "tm.so"/a modparam("tm", "fr_timeout", 2)' "$work/sip.cfg"
 fi
@@ -114,10 +125,22 @@ as_sip=(setpriv --reuid opensips --regid opensips --clear-groups)
 "${as_sip[@]}" "$sip_bin" -C -f "$work/sip.cfg" >"$out/sip-check.log" 2>&1
 delay=()
 if [[ $mode == zero ]]; then delay=(--delete-delay=0); fi
+ng_port=2223
+if [[ $ng_fault ]]; then ng_port=2224; fi
 "$media_bin" --config-file=none --foreground --log-stderr --nftables-chain= --table=-1 \
-    --interface=192.168.56.20 --listen-ng=127.0.0.1:2223 --port-min=20000 --port-max=20199 \
+    --interface=192.168.56.20 --listen-ng=127.0.0.1:"$ng_port" --port-min=20000 --port-max=20199 \
     "${delay[@]}" >"$out/media.log" 2>&1 &
 media=$!
+if [[ $ng_fault ]]; then
+    python3 -B "$repo/lab/check-p7-ng-cleanup-proxy.py" "$ng_fault" >"$out/proxy.log" 2>&1 &
+    proxy=$!
+    for _ in {1..100}; do
+        if grep -Fxq ready "$out/proxy.log"; then break; fi
+        kill -0 "$proxy"
+        sleep .05
+    done
+    grep -Fxq ready "$out/proxy.log"
+fi
 python3 -B "$repo/lab/rtpengine_ng.py" --wait 8 ping >"$out/ng-ping.json"
 LUMINOR_LAB_NG_IDENTITY_FAULT="$fault" "${as_sip[@]}" "$sip_bin" -F -f "$work/sip.cfg" >"$out/sip.log" 2>&1 &
 sip=$!
@@ -128,7 +151,7 @@ for _ in {1..100}; do
 done
 ss -Hlun 'sport = :5060' | grep -q '192.168.56.20:5060'
 tcpdump --immediate-mode -ni lo -U -w "$out/call.pcap" \
-    'udp and (port 5060 or port 2223 or portrange 20000-22001)' >"$out/tcpdump.log" 2>&1 &
+    'udp and (port 5060 or port 2223 or port 2224 or portrange 20000-22001)' >"$out/tcpdump.log" 2>&1 &
 capture=$!
 for _ in {1..100}; do
     if grep -Fq 'listening on' "$out/tcpdump.log"; then break; fi
@@ -144,6 +167,10 @@ elif [[ $scenario == retained-failover ]]; then
         python3 -E -B "$repo/lab/check-cdr-evi-failure.py" failover >"$out/endpoints.log" 2>&1 || status=$?
 elif [[ $scenario == non-b2b ]]; then
     "${as_sip[@]}" python3 -B "$repo/lab/check-p2-ng-non-b2b.py" "$work" >"$out/endpoints.log" 2>&1 || status=$?
+elif [[ $scenario == delay-* || $ng_fault ]]; then
+    endpoint_scenario=remote-503
+    if [[ $ng_fault ]]; then endpoint_scenario=cleanup-inconclusive; fi
+    timeout 60 python3 -E -B "$repo/lab/check-cdr-evi-failure.py" "$endpoint_scenario" >"$out/endpoints.log" 2>&1 || status=$?
 elif [[ $scenario == remote-503 || $scenario == early-503 || $scenario == no-200 || $scenario == timeout-cancel || $scenario == timeout-direct ]]; then
     timeout 60 python3 -E -B "$repo/lab/check-cdr-evi-failure.py" "$scenario" >"$out/endpoints.log" 2>&1 || status=$?
 elif [[ $fault ]]; then

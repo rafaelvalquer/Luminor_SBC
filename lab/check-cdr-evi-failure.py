@@ -79,6 +79,12 @@ with ExitStack() as stack:
         if not timeout:
             primary.send_reply(first, "503 Service Unavailable")
             expect(primary.sip, "ACK", cseq=first.fields["cseq"].replace("INVITE", "ACK"))
+        if scenario == "cleanup-inconclusive":
+            response = expect(caller.sip, "SIP/2.0", cseq=f"{seq} INVITE", status=503)
+            caller.destination = response.fields["to"]
+            caller.send_request("ACK", cseq=seq, branch=branch)
+            print(json.dumps({"primary": 503, "final": 503}))
+            sys.exit(0)
         second = sip["forwarded_invite"](caller, alternate)
         if scenario == "timeout-exhausted":
             response = expect(caller.sip, "SIP/2.0", cseq=f"{seq} INVITE", status=408)

@@ -9,8 +9,32 @@ import sys
 
 scenario, capture = sys.argv[1:]
 controls = ("remote-503", "early-503", "no-200", "timeout-cancel", "timeout-direct")
-assert scenario in ("identity", "retained-failover", "non-b2b", *controls)
-ng_exchanges = runpy.run_path(str(Path(__file__).with_name("check-p7-media-call-correlation.py")))["ng_exchanges"]
+delays = {"delay-global": 7, "delay-leg": 9, "delay-both-positive": 9, "delay-both-zero": 0}
+faults = ("drop-ack", "ok-warning")
+assert scenario in ("identity", "retained-failover", "non-b2b", *controls, *delays, *faults)
+wire = runpy.run_path(str(Path(__file__).with_name("check-p7-media-call-correlation.py")))
+ng_exchanges = wire["ng_exchanges"]
+
+if scenario in faults:
+    packets = wire["fields"](Path(capture), "udp.port == 2223 || udp.port == 2224", "udp.srcport", "udp.dstport", "udp.payload")
+    messages = [(src, dst, bytes.fromhex(raw).split(b" ", 1)[0], wire["decode"](bytes.fromhex(raw).split(b" ", 1)[1]))
+                for src, dst, raw in packets]
+    sent = [message for _, dst, _, message in messages if dst == "2223" and message.get("command") == "offer"]
+    assert len(sent) == 1, "retry emitted an offer after uncertain deletion"
+    deletes = {(cookie, message["call-id"]) for _, dst, cookie, message in messages
+               if dst == "2223" and message.get("command") == "delete" and message.get("delete-delay") == 0}
+    cookie, call_id = next(iter(deletes))
+    assert len(deletes) == 1 and call_id == sent[0]["call-id"]
+    upstream = [message for src, _, key, message in messages if src == "2224" and key == cookie]
+    returned = [message for src, _, key, message in messages if src == "2223" and key == cookie]
+    assert len(upstream) == 1 and upstream[0].get("result") == "ok" and "warning" not in upstream[0]
+    if scenario == "drop-ack":
+        assert not returned, "the NG ACK was delivered"
+    else:
+        assert len(returned) == 1 and returned[0].get("result") == "ok" and "warning" in returned[0]
+    assert not wire["fields"](Path(capture), 'ip.dst == 192.168.56.31 && sip.Method == "INVITE"', "frame.number")
+    print(json.dumps({"scenario": scenario, "ng_offer_count": len(sent), "upstream_delete": "ok", "wire_contract": "PASS"}))
+    sys.exit(0)
 commands = [
     (frame, message, response) for frame, message, _, response in ng_exchanges(Path(capture))
     if message.get("command") in ("offer", "answer", "delete")
@@ -38,6 +62,8 @@ else:
     assert len(set(ids)) == 1, "setup identity changed before the final"
     if scenario in ("remote-503", "timeout-direct"):
         assert commands[-1][1].get("delete-delay") == 0, "exclusive failed setup kept the default delay"
+    elif scenario in delays:
+        assert commands[-1][1].get("delete-delay") == delays[scenario], "operator delay changed"
     else:
         assert "delete-delay" not in commands[-1][1], "retention overridden outside exclusive failed setup"
 
