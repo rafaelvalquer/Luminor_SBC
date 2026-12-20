@@ -498,3 +498,18 @@ Com uma vCPU no SBC e uma no gerador, as duas janelas PCMA de 20 chamadas mantiv
 ### Lightsail · Contact Center com cadência
 
 Duas execuções de 10 s ofereceram 20 rajadas de quatro tentativas a intervalos de 500 ms. Cada execução completou 80 tentativas e 40 estabelecimentos, equivalentes a 8,000 tentativas/s e 4,000 CPS estabelecidos. O PCAP confirmou 40 respostas finais 200, 20 respostas 486 e 20 respostas 487 nas pernas de entrada. As chamadas aceitas incluíram 20 diretas e 20 por failover, com verificação de mídia e zero sessões residuais. As maiores durações de rajada foram 460,059 e 484,238 ms e os maiores atrasos de início foram 1,967 e 3,373 ms. A medição usa rajadas periódicas de quatro, e renegociação foi verificada em uma sonda própria. [Provas](evidence/contact-center-paced-lightsail.json)
+
+### Ryzen · afinidades em carga fixa de 1.200 chamadas
+
+As seis rodadas verificaram SIP, SDP e 4.500.000 quadros por perna durante 60 s de Bridge local, com 128 MiB de SHM, quatro pares SIPp nas mesmas CPUs e zero descartes, zero OOM e zero sessões NG residuais. Os seis p99 internos excederam 5 ms.
+
+| Grupos SMT / threads do SBC | p99 interno | CPU do RTPengine em núcleos equivalentes | vCPU mais ocupada do gerador |
+| --- | ---: | ---: | ---: |
+| 4 / 4 | 16,311 ms | 2,164 | 49,78% |
+| 4 / 8 | 27,331 ms | 4,620 | 65,22% |
+| 8 / 8 | 15,697 ms | 4,502 | 59,39% |
+| 8 / 16 | 20,290 ms | 11,040 | 81,35% |
+| 12 / 12 | 18,201 ms | 7,419 | 75,49% |
+| 12 / 24 | 33,433 ms | 18,097 | 90,25% |
+
+O caso de 24 threads levou uma vCPU do gerador a 90,25% apesar da mídia válida. O controle direto anterior a 1.440/288 registrou até 46,79%. O ensaio descreve um bloco por afinidade na topologia WSL2 apresentada e evidencia mudança no custo e na latência com carga fixa. Faltam repetições comparáveis, controles de isolamento físico e rampas perto do limite de cada afinidade para medir eficiência e escala de capacidade. [Provas por perfil](evidence/ryzen-p5-scale-1200.json) · [CSV](evidence/ryzen-p5-scale-1200.csv)
