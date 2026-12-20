@@ -490,3 +490,11 @@ A mediana de memória anônima por intervalo de cinco minutos variou de 226,92 a
 A segunda janela Hostinger Optimized 40/4 de 30 min repetiu a prova de SIP, áudio e drenagem, com p99 interno de 1,892 ms. A terceira está em execução com o mesmo runtime e a mesma carga. [Prova Hostinger](evidence/rc2-local-pcma-40-4-1800-r2.json)
 
 O controle direto do gerador P5 do Ryzen passou a 1.440 chamadas por 60 s e 287,874 CAPS agregados, sem erros UDP. Os oito endpoints atingiram 367 descritores cada e a maior ocupação média das quatro CPUs do gerador foi de 46,79%. A série comparável de afinidades foi iniciada a 1.200/240, com as mesmas CPUs do gerador. [Controle do gerador](evidence/ryzen-p5-generator-1440.json)
+
+### Lightsail · Kernel e Userspace a 20/4 por 30 minutos
+
+Com uma vCPU no SBC e uma no gerador, as duas janelas PCMA de 20 chamadas mantiveram 1.815.000 quadros em cada perna, zero descartes e zero sessões finais. O p99 interno ficou em 10,415 ms no Kernel e 10,079 ms no Userspace. O p99 de entrada até a oferta NG ficou em 8,138 e 7,710 ms, respectivamente. A CPU executou em média 2,885% da vCPU do SBC no bloco Userspace. Ambas as janelas excederam a meta de p99. Um bloco por modo caracteriza apenas esses ensaios, e o histórico de créditos da Lightsail permanece indisponível. [Kernel](evidence/bridge-kernel-lightsail-20-1800.json) · [Userspace](evidence/bridge-userspace-lightsail-20-1800.json) · [Retenção Userspace](evidence/bridge-userspace-lightsail-20-1800-retention.json)
+
+### Lightsail · Contact Center com cadência
+
+Duas execuções de 10 s ofereceram 20 rajadas de quatro tentativas a intervalos de 500 ms. Cada execução completou 80 tentativas e 40 estabelecimentos, equivalentes a 8,000 tentativas/s e 4,000 CPS estabelecidos. O PCAP confirmou 40 respostas finais 200, 20 respostas 486 e 20 respostas 487 nas pernas de entrada. As chamadas aceitas incluíram 20 diretas e 20 por failover, com verificação de mídia e zero sessões residuais. As maiores durações de rajada foram 460,059 e 484,238 ms e os maiores atrasos de início foram 1,967 e 3,373 ms. A medição usa rajadas periódicas de quatro, e renegociação foi verificada em uma sonda própria. [Provas](evidence/contact-center-paced-lightsail.json)

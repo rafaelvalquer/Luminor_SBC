@@ -277,3 +277,5 @@ python3 -B lab/performance/pcmu_load.py --runtime "$INDICE" --inputs "$ENTRADAS_
 ```
 
 As chamadas têm quatro segundos de mídia, com a mesma quantidade de CAPS configurados na abertura da coorte. [Evidências](evidence/pcmu-load-hostinger.json)
+
+Para medir as rajadas de 500 ms na mesma unidade, acrescente `--setenv=LUMINOR_CONTACT_CENTER_PERIODO_MS=500` aos argumentos de `systemd-run`. A sonda agenda 20 blocos de quatro tentativas em 10 s e registra taxa oferecida e CPS de estabelecimento separadamente. A opção `750` agenda 14 blocos em 10,5 s. [Provas](evidence/contact-center-paced-lightsail.json)
