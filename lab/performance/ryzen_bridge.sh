@@ -22,6 +22,7 @@ export LUMINOR_PERF_SBC_SHM_MIB=$shm_mib
 sbc_cpus=${LUMINOR_PERF_RYZEN_SBC_CPUS:-16,18}
 case "$sbc_cpus" in
     16|16,18|16,18,24,26) ;;
+    16,18,28,30) [[ $partitions && $topology == bridge ]] ;;
     *) echo "Afinidade do SBC fora da matriz Ryzen" >&2; exit 2 ;;
 esac
 generator_cpus=${LUMINOR_PERF_RYZEN_GENERATOR_CPUS:-20,22}

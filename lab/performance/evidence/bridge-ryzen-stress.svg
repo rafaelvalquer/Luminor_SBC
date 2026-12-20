@@ -4,19 +4,25 @@
 <rect width="1132" height="535" fill="#f3f6fa"/>
 <g font-family="system-ui, sans-serif" fill="#172c41">
 <text x="32.0" y="45.0" font-size="29" text-anchor="start" font-weight="700" fill="#172c41">Bridge PCMA no Ryzen 9 5950X</text>
-<text x="32.0" y="73.0" font-size="15" text-anchor="start" font-weight="400" fill="#4d657a">Docker/WSL2 · encaminhamento em userspace · duas CPUs lógicas reservadas ao SBC</text>
+<text x="32.0" y="73.0" font-size="15" text-anchor="start" font-weight="400" fill="#4d657a">Docker/WSL2 · encaminhamento em userspace · afinidade do SBC indicada nos perfis</text>
 <rect x="30" y="102" width="524" height="301" rx="12" fill="#fff" stroke="#dbe5ef"/>
 <text x="53.0" y="136.0" font-size="16" text-anchor="start" font-weight="650" fill="#172c41">CPU do RTPengine em núcleos equivalentes</text>
 <line x1="91" x2="520" y1="351.0" y2="351.0" stroke="#e0e7ef"/>
 <text x="81.0" y="355.0" font-size="12" text-anchor="end" font-weight="400" fill="#4d657a">0</text>
-<line x1="91" x2="520" y1="303.0" y2="303.0" stroke="#e0e7ef"/>
-<text x="81.0" y="307.0" font-size="12" text-anchor="end" font-weight="400" fill="#4d657a">0,5</text>
-<line x1="91" x2="520" y1="255.0" y2="255.0" stroke="#e0e7ef"/>
-<text x="81.0" y="259.0" font-size="12" text-anchor="end" font-weight="400" fill="#4d657a">1</text>
-<line x1="91" x2="520" y1="207.0" y2="207.0" stroke="#e0e7ef"/>
-<text x="81.0" y="211.0" font-size="12" text-anchor="end" font-weight="400" fill="#4d657a">1,5</text>
+<line x1="91" x2="520" y1="323.6" y2="323.6" stroke="#e0e7ef"/>
+<text x="81.0" y="327.6" font-size="12" text-anchor="end" font-weight="400" fill="#4d657a">0,5</text>
+<line x1="91" x2="520" y1="296.1" y2="296.1" stroke="#e0e7ef"/>
+<text x="81.0" y="300.1" font-size="12" text-anchor="end" font-weight="400" fill="#4d657a">1</text>
+<line x1="91" x2="520" y1="268.7" y2="268.7" stroke="#e0e7ef"/>
+<text x="81.0" y="272.7" font-size="12" text-anchor="end" font-weight="400" fill="#4d657a">1,5</text>
+<line x1="91" x2="520" y1="241.3" y2="241.3" stroke="#e0e7ef"/>
+<text x="81.0" y="245.3" font-size="12" text-anchor="end" font-weight="400" fill="#4d657a">2</text>
+<line x1="91" x2="520" y1="213.9" y2="213.9" stroke="#e0e7ef"/>
+<text x="81.0" y="217.9" font-size="12" text-anchor="end" font-weight="400" fill="#4d657a">2,5</text>
+<line x1="91" x2="520" y1="186.4" y2="186.4" stroke="#e0e7ef"/>
+<text x="81.0" y="190.4" font-size="12" text-anchor="end" font-weight="400" fill="#4d657a">3</text>
 <line x1="91" x2="520" y1="159.0" y2="159.0" stroke="#e0e7ef"/>
-<text x="81.0" y="163.0" font-size="12" text-anchor="end" font-weight="400" fill="#4d657a">2</text>
+<text x="81.0" y="163.0" font-size="12" text-anchor="end" font-weight="400" fill="#4d657a">3,5</text>
 <text x="91.0" y="373.0" font-size="12" text-anchor="middle" font-weight="400" fill="#4d657a">0</text>
 <text x="144.6" y="373.0" font-size="12" text-anchor="middle" font-weight="400" fill="#4d657a">200</text>
 <text x="198.2" y="373.0" font-size="12" text-anchor="middle" font-weight="400" fill="#4d657a">400</text>
@@ -27,18 +33,20 @@
 <text x="466.4" y="373.0" font-size="12" text-anchor="middle" font-weight="400" fill="#4d657a">1.400</text>
 <text x="520.0" y="373.0" font-size="12" text-anchor="middle" font-weight="400" fill="#4d657a">1.600</text>
 <text x="305.5" y="394.0" font-size="13" text-anchor="middle" font-weight="400" fill="#172c41">Chamadas simultâneas</text>
-<circle cx="117.8" cy="325.7" r="5.5" fill="#215b8f" stroke="white" stroke-width="1.25"><title>100 chamadas · 32 MiB · 60 s · 0,264</title></circle>
-<circle cx="144.6" cy="282.5" r="5.5" fill="#215b8f" stroke="white" stroke-width="1.25"><title>200 chamadas · 32 MiB · 60 s · 0,713</title></circle>
-<circle cx="198.2" cy="250.6" r="5.5" fill="#215b8f" stroke="white" stroke-width="1.25"><title>400 chamadas · 32 MiB · 60 s · 1,046</title></circle>
-<circle cx="224.0" cy="219.5" r="5.5" fill="#215b8f" stroke="white" stroke-width="1.25"><title>496 chamadas · 32 MiB · 60 s · 1,370</title></circle>
-<polygon points="254.6,247.0 261.6,254.0 254.6,261.0 247.6,254.0" fill="#6346a2" stroke="white" stroke-width="1.25"><title>610 chamadas · 32 MiB · 300 s · 1,011</title></polygon>
-<rect x="300.5" y="226.6" width="10" height="10" fill="#b84e24" stroke="white" stroke-width="1.25"><title>800 chamadas · 64 MiB · 60 s · um par · 1,244</title></rect>
-<polygon points="348.4,202.4 354.4,214.4 342.4,214.4" fill="#167357" stroke="white" stroke-width="1.25"><title>960 chamadas · 64 MiB · dois pares · 1,475</title></polygon>
-<polygon points="412.8,184.7 418.8,196.7 406.8,196.7" fill="#167357" stroke="white" stroke-width="1.25"><title>1200 chamadas · 64 MiB · dois pares · 1,659</title></polygon>
-<polygon points="439.6,176.2 446.6,183.2 439.6,190.2 432.6,183.2" fill="#a64411" stroke="white" stroke-width="1.25"><title>1300 chamadas · 96 MiB · captura em RAM · 1,748</title></polygon>
-<polygon points="466.4,175.9 473.4,182.9 466.4,189.9 459.4,182.9" fill="#a64411" stroke="white" stroke-width="1.25"><title>1400 chamadas · 96 MiB · captura em RAM · 1,751</title></polygon>
-<path d="M488.2,158.0l10,10 M488.2,168.0l10,-10" fill="none" stroke="#a32226" stroke-width="3"><title>1500 chamadas · Falha de continuidade RTP · 1,958</title></path>
-<path d="M515.0,159.4l10,10 M515.0,169.4l10,-10" fill="none" stroke="#a32226" stroke-width="3"><title>1600 chamadas · Falha de continuidade RTP · 1,944</title></path>
+<circle cx="117.8" cy="336.5" r="5.5" fill="#215b8f" stroke="white" stroke-width="1.25"><title>100 chamadas · 32 MiB · 60 s · 0,264</title></circle>
+<circle cx="144.6" cy="311.9" r="5.5" fill="#215b8f" stroke="white" stroke-width="1.25"><title>200 chamadas · 32 MiB · 60 s · 0,713</title></circle>
+<circle cx="198.2" cy="293.6" r="5.5" fill="#215b8f" stroke="white" stroke-width="1.25"><title>400 chamadas · 32 MiB · 60 s · 1,046</title></circle>
+<circle cx="224.0" cy="275.9" r="5.5" fill="#215b8f" stroke="white" stroke-width="1.25"><title>496 chamadas · 32 MiB · 60 s · 1,370</title></circle>
+<polygon points="254.6,288.6 261.6,295.6 254.6,302.6 247.6,295.6" fill="#6346a2" stroke="white" stroke-width="1.25"><title>610 chamadas · 32 MiB · 300 s · 1,011</title></polygon>
+<rect x="300.5" y="277.8" width="10" height="10" fill="#b84e24" stroke="white" stroke-width="1.25"><title>800 chamadas · 64 MiB · 60 s · um par · 1,244</title></rect>
+<polygon points="348.4,263.1 354.4,275.1 342.4,275.1" fill="#167357" stroke="white" stroke-width="1.25"><title>960 chamadas · 64 MiB · dois pares · 1,475</title></polygon>
+<polygon points="412.8,253.0 418.8,265.0 406.8,265.0" fill="#167357" stroke="white" stroke-width="1.25"><title>1200 chamadas · 64 MiB · dois pares · 1,659</title></polygon>
+<polygon points="439.6,248.1 446.6,255.1 439.6,262.1 432.6,255.1" fill="#a64411" stroke="white" stroke-width="1.25"><title>1300 chamadas · 96 MiB · captura em RAM · 1,748</title></polygon>
+<polygon points="466.4,247.9 473.4,254.9 466.4,261.9 459.4,254.9" fill="#a64411" stroke="white" stroke-width="1.25"><title>1400 chamadas · 96 MiB · captura em RAM · 1,751</title></polygon>
+<path d="M488.2,238.6l10,10 M488.2,248.6l10,-10" fill="none" stroke="#a32226" stroke-width="3"><title>1500 chamadas · Falha de continuidade RTP · 1,958</title></path>
+<path d="M515.0,239.4l10,10 M515.0,249.4l10,-10" fill="none" stroke="#a32226" stroke-width="3"><title>1600 chamadas · Falha de continuidade RTP · 1,944</title></path>
+<circle cx="365.6" cy="275.6" r="5.5" fill="#6e318a" stroke="white" stroke-width="1.25"><title>1024 chamadas · 96 MiB · RAM · 300 s · 1,375</title></circle>
+<rect x="515.0" y="174.0" width="10" height="10" fill="#007087" stroke="white" stroke-width="1.25"><title>1600 chamadas · 96 MiB · RAM · 4 CPUs · 3,135</title></rect>
 <rect x="577" y="102" width="524" height="301" rx="12" fill="#fff" stroke="#dbe5ef"/>
 <text x="600.0" y="136.0" font-size="16" text-anchor="start" font-weight="650" fill="#172c41">p99 INVITE → 200 OK em milissegundos</text>
 <line x1="638" x2="1067" y1="351.0" y2="351.0" stroke="#e0e7ef"/>
@@ -79,6 +87,8 @@
 <polygon points="1013.4,298.8 1020.4,305.8 1013.4,312.8 1006.4,305.8" fill="#a64411" stroke="white" stroke-width="1.25"><title>1400 chamadas · 96 MiB · captura em RAM · 352,807</title></polygon>
 <path d="M1035.2,239.5l10,10 M1035.2,249.5l10,-10" fill="none" stroke="#a32226" stroke-width="3"><title>1500 chamadas · Falha de continuidade RTP · 831,652</title></path>
 <path d="M1062.0,184.8l10,10 M1062.0,194.8l10,-10" fill="none" stroke="#a32226" stroke-width="3"><title>1600 chamadas · Falha de continuidade RTP · 1259,351</title></path>
+<circle cx="912.6" cy="346.2" r="5.5" fill="#6e318a" stroke="white" stroke-width="1.25"><title>1024 chamadas · 96 MiB · RAM · 300 s · 37,380</title></circle>
+<rect x="1062.0" y="335.7" width="10" height="10" fill="#007087" stroke="white" stroke-width="1.25"><title>1600 chamadas · 96 MiB · RAM · 4 CPUs · 80,829</title></rect>
 <circle cx="41.0" cy="435.0" r="5.5" fill="#215b8f" stroke="white" stroke-width="1.25"><title>32 MiB · 60 s</title></circle>
 <text x="56.0" y="440.0" font-size="14" text-anchor="start" font-weight="400" fill="#172c41">32 MiB · 60 s</text>
 <polygon points="220.0,428.0 227.0,435.0 220.0,442.0 213.0,435.0" fill="#6346a2" stroke="white" stroke-width="1.25"><title>32 MiB · 300 s</title></polygon>
@@ -91,6 +101,10 @@
 <text x="885.0" y="440.0" font-size="14" text-anchor="start" font-weight="400" fill="#172c41">96 MiB · captura em RAM</text>
 <path d="M36.0,464.0l10,10 M36.0,474.0l10,-10" fill="none" stroke="#a32226" stroke-width="3"><title>Falha de continuidade RTP</title></path>
 <text x="56.0" y="474.0" font-size="14" text-anchor="start" font-weight="400" fill="#172c41">Falha de continuidade RTP</text>
+<circle cx="355.0" cy="469.0" r="5.5" fill="#6e318a" stroke="white" stroke-width="1.25"><title>96 MiB · RAM · 300 s</title></circle>
+<text x="370.0" y="474.0" font-size="14" text-anchor="start" font-weight="400" fill="#172c41">96 MiB · RAM · 300 s</text>
+<rect x="670.0" y="464.0" width="10" height="10" fill="#007087" stroke="white" stroke-width="1.25"><title>96 MiB · RAM · 4 CPUs</title></rect>
+<text x="690.0" y="474.0" font-size="14" text-anchor="start" font-weight="400" fill="#172c41">96 MiB · RAM · 4 CPUs</text>
 <text x="32.0" y="508.0" font-size="13" text-anchor="start" font-weight="400" fill="#4d657a">A configuração do gerador e da captura variou entre as séries. O p99 mostrado é fim a fim.</text>
 </g>
 </svg>

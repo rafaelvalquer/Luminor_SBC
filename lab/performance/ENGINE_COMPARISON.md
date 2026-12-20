@@ -84,3 +84,14 @@ Na primeira tentativa de 30 minutos, as duas unidades encerraram após a descone
 ### PCMA Optimized por 30 minutos
 
 A repetição 29c4d323d190 concluiu os dez diálogos e confirmou o patamar SIP de 1.800 s. A Lightsail emitiu 907.500 quadros G.729 e 907.495 chegaram à entrada capturada da Hostinger. O RTPengine processou 907.495 quadros na conversão G.729 → PCMA, com a mesma contagem PCMA na saída capturada nas duas pontas. As outras duas pernas tiveram 907.500 quadros em ambos os pontos. Os capturadores registraram zero descartes, os snapshots conferiram e a drenagem terminou com zero sessões NG. A rodada foi invalidada para sustentação por perda entre os pontos de captura. [Contagens, proveniência e hashes](evidence/rc2-routed-pcma-1800-network.json)
+
+## ABBA local de 60 segundos na Hostinger
+
+A série PCMA ↔ G.729 passou a 100 chamadas e 20 CAPS. Cada rodada sustentou 60 s de patamar com 75 s de mídia por chamada, totalizando 375.000 quadros por perna. As quatro pernas conferiram com o SDP. Os áudios de saída coincidiram entre variantes, os contadores NG conferiram e todas as sessões foram drenadas. As quatro unidades encerraram com os snapshots do host preservados e a trava livre. A configuração SIP da variante Optimized acrescentou somente a seleção do conjunto 44 para o perfil de voz.
+
+| Variante | CPU média do RTPengine em núcleos equivalentes | Faixa das duas rodadas |
+| --- | ---: | ---: |
+| Standard | 0,42905 | 0,42612 a 0,43197 |
+| Optimized | 0,43275 | 0,41678 a 0,44872 |
+
+A diferença observada foi de 0,86% a mais de CPU na Optimized, com sobreposição das faixas. O maior p99 INVITE → 200 OK foi 27,227 ms e o pior jitter foi 12,410 ms. A série mede custo em carga fixa no namespace local da Hostinger. [JSON e hashes](evidence/rc2-local-pcma-100-60.json) · [CSV das rodadas](evidence/rc2-local-pcma-100-60.csv)
