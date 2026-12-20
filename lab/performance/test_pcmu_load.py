@@ -18,7 +18,7 @@ class LoadTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             load.confirm_ng(reply, [{"chain": "PCMU/8000 -> PCMA/8000"}], 2)
 
-    def inspect(self, *, corrupt=False, missing=False, sampled_ns=1_500_000_000):
+    def inspect(self, *, corrupt=False, missing=False, sampled_ns=1_500_000_000, codec="PCMU"):
         ports = {(UAC, SBC): {(21000, 30000), (21002, 30004)},
                  (SBC, UAC): {(30000, 21000), (30004, 21002)},
                  (UAS, SBC): {(22000, 30002), (22002, 30006)},
@@ -45,11 +45,14 @@ class LoadTest(unittest.TestCase):
             for host, payload in payloads.items():
                 sources[host].write_bytes(payload * load.FRAMES)
             with (patch.object(load, "verify"), patch.object(load, "joint_window", return_value=sip),
-                  patch.object(load, "sdp_ports", return_value=ports),
+                  patch.object(load, "sdp_ports", return_value=ports) as negotiated,
                   patch.object(load, "rows", return_value=iter(())),
                   patch.object(load, "media_packets", return_value=iter(packets)),
                   patch.object(load, "routing_latency", return_value=latency)):
-                return load.inspect_capture(capture, 2, sources, sampled_ns)
+                proof = load.inspect_capture(capture, 2, sources, sampled_ns, codec)
+                pt = 9 if codec == "G722" else 0
+                negotiated.assert_called_once_with(capture, pt, 2, egress_pt=pt)
+                return proof
 
     def test_checks_every_negotiated_stream(self):
         proof = self.inspect()
@@ -58,6 +61,11 @@ class LoadTest(unittest.TestCase):
         for leg in proof["rtp"].values():
             self.assertEqual(len(leg), 2)
             self.assertEqual([flow["frames"] for flow in leg], [200, 200])
+
+    def test_g722_checks_the_negotiated_payload_type_and_all_streams(self):
+        proof = self.inspect(codec="G722")
+        self.assertEqual(len(proof["rtp"]), 4)
+        self.assertTrue(proof["meta_p99_atendida"])
 
     def test_rejects_a_single_missing_or_corrupt_stream(self):
         with self.assertRaisesRegex(ValueError, "divergem do SDP"):

@@ -187,3 +187,5 @@ A segunda janela Hostinger RC.2 Optimized a 44/4 por 30 min passou SIP, áudio e
 O Ryzen refinou o pass-through PCMU de 4 s. As coortes de 14 chamadas a 14 CAPS cumpriram p99 interno de 1,737 ms. O degrau 15/15 preservou mídia e chegou a 22,437 ms. Assim como nos controles RC.2, a chamada de ordem 15 ficou acima da meta na espera pela resposta NG. [Prova](evidence/pcmu-load-ryzen-p99-refinement.json)
 
 O Standard Lightsail a 25/5 por cinco minutos passou SIP, mídia e drenagem com p99 de 8,367 ms, acima da meta. O degrau de 22/4 foi iniciado depois da retenção verificada. [Prova](evidence/rc2-local-lightsail-pcma-25-5-300-reference.json)
+
+O Ryzen validou pass-through G.722 em quatro coortes com mídia bidirecional, zero transcoders e rtpmap G722/8000 nas duas pernas. A 14/14, p99 de 1,446 ms. A 15/15 e 25/25, o 15º INVITE excedeu a meta durante a espera NG. A revisão independente e 193 regressões passaram. [Prova](evidence/g722-load-ryzen-p99-refinement.json)

@@ -101,3 +101,5 @@ No RC.2 local do Ryzen, 14 chamadas cumpriram 5 ms em Standard e Optimized, com 
 O degrau Hostinger RC.2 Optimized de 44/4 cumpriu a meta nas duas primeiras janelas de 30 min. A referência local de três janelas segue em 40 chamadas até concluir a terceira janela. [R2](evidence/rc2-local-pcma-44-4-1800-r2.json)
 
 No pass-through PCMU Ryzen, a fronteira de p99 observada nas coortes de quatro segundos ficou entre 14/14 e 15/15. A 15/15 e 17/17, os ensaios preservaram áudio, mas a espera NG do 15º diálogo excedeu a meta. [Prova](evidence/pcmu-load-ryzen-p99-refinement.json)
+
+O G.722 pass-through local no Ryzen cumpriu a meta nas coortes curtas de 10 e 14 chamadas. A 15 e 25, a mídia foi preservada e a espera NG do 15º INVITE excedeu 5 ms. [Prova](evidence/g722-load-ryzen-p99-refinement.json)

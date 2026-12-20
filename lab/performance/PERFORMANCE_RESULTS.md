@@ -689,3 +689,5 @@ A Hostinger completou a segunda janela de 44 chamadas PCMA ↔ G.729 com RC.2 Op
 No pass-through PCMU local, os degraus 13/13 e 14/14 tiveram p99 de 1,160 e 1,737 ms. A 15/15 e 17/17, o p99 foi de 22,437 e 22,383 ms. A captura e o NG confirmaram mídia ancorada com zero transcoders. Nos dois degraus reprovados, só o INVITE de ordem 15 excedeu 5 ms, com espera NG como maior intervalo. [Prova](evidence/pcmu-load-ryzen-p99-refinement.json)
 
 A janela Standard a 25/5 por 300 s passou mídia e drenagem na Lightsail. O p99 interno de 8,367 ms ficou acima da meta de 5 ms, após a aprovação de 20/4 na mesma duração. [Prova](evidence/rc2-local-lightsail-pcma-25-5-300-reference.json)
+
+O G.722 pass-through local no Ryzen preservou áudio nos degraus de 10, 14, 15 e 25 chamadas a taxas de abertura iguais à concorrência. As coortes de quatro segundos tiveram p99 interno de 1,491, 1,446, 22,962 e 14,874 ms. Todas as ofertas e respostas capturadas declararam PT9 e G722/8000. A 15 e 25 chamadas, o único INVITE fora da meta foi o 15º, com predominância da espera NG. [Prova](evidence/g722-load-ryzen-p99-refinement.json)

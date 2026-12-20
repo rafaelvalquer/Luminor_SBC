@@ -1,4 +1,4 @@
-"""Meça uma coorte curta de pass-through PCMU no runtime pareado isolado."""
+"""Meça coortes de pass-through PCMU ou G.722 no runtime pareado isolado."""
 import argparse
 from datetime import datetime, timezone
 import os
@@ -8,7 +8,7 @@ import time
 
 from bridge_internal_latency import analyze as routing_latency
 from hold_sip import SBC, UAC, UAS, joint_window, verify
-from pcmu_passthrough import FRAMES, SECONDS, prepare, specifications
+from pcmu_passthrough import FRAMES, PROFILES, SECONDS, prepare, specifications, verify_g722_audio
 from rc2_direction_probe import lightsail_profile
 from rc2_report import rows, sdp_ports
 from rc2_routed_media import Stream, media_packets, verify_audio
@@ -16,13 +16,13 @@ from rc2_runner import (CHOICES, NATIVE_CPUS, RYZEN_CPUS, configure, digest, exc
                         render_rtp_uas, run_processes, ryzen_profile, save, setup, statistics)
 
 VARIANT = "reference"
-PT = 0
+CODECS = ("PCMU", "G722")
 MAX_CALLS = 150
 WINDOW_SECONDS = 2
 INGRESS = {(UAC, SBC): UAC, (SBC, UAS): UAC, (UAS, SBC): UAS, (SBC, UAC): UAS}
 
 
-def configure_pilot(out, runtime):
+def configure_pilot(out, runtime, codec):
     config = configure(out, runtime / "modules", VARIANT, "PCMU")
     original = config.read_text(encoding="utf8")
     anchor = " codec-mask-PCMU codec-transcode-G729"
@@ -31,7 +31,7 @@ def configure_pilot(out, runtime):
     config.write_text(original.replace(anchor, ""), encoding="utf8")
     # Retire a fixture provisória criada pelo configurador RC.2.
     (out / "uac.xml").unlink()
-    prepare(out, "PCMU")
+    prepare(out, codec)
     uas = out / "uas.xml"
     uas.write_text(render_rtp_uas(uas.read_text(encoding="utf8")), encoding="utf8")
     return config
@@ -45,10 +45,11 @@ def confirm_ng(reply, transcoders, count):
         raise ValueError(f"NG não confirmou {count} sessões distintas e zero transcoders")
 
 
-def inspect_capture(capture, calls, sources, sampled_ns):
+def inspect_capture(capture, calls, sources, sampled_ns, codec="PCMU"):
     sip = joint_window(verify(capture, calls, WINDOW_SECONDS),
                        verify(capture, calls, WINDOW_SECONDS, "uas"), WINDOW_SECONDS)
-    ports = sdp_ports(capture, PT, calls, egress_pt=PT)
+    pt = PROFILES[codec][0]
+    ports = sdp_ports(capture, pt, calls, egress_pt=pt)
     direct = f"udp && ip.addr == {UAC} && ip.addr == {UAS}"
     if next(rows(capture, direct, ("frame.number",)), None) is not None:
         raise ValueError("UDP direto entre endpoints fora do caminho ancorado")
@@ -58,10 +59,10 @@ def inspect_capture(capture, calls, sources, sampled_ns):
     if last_ns > sip["plateau_end_ns"]:
         raise ValueError("A janela de mídia extrapola o patamar SIP")
     sip.update(window_start_ns=first_ns, window_end_ns=last_ns)
-    specs = specifications("PCMU")
+    specs = specifications(codec)
     hashes = {host: digest(path) for host, path in sources.items()}
     if hashes[UAC] == hashes[UAS]:
-        raise ValueError("As duas fontes PCMU precisam ser distintas")
+        raise ValueError(f"As duas fontes {codec} precisam ser distintas")
     streams = {pair: {} for pair in ports}
     extents = {}
     with capture.open("rb", buffering=1024 * 1024) as stream:
@@ -82,7 +83,7 @@ def inspect_capture(capture, calls, sources, sampled_ns):
                 raise ValueError(f"Snapshot NG está fora do fluxo RTP {pair} {key}")
             proof = stream.finish((first_ns, last_ns))
             if proof["payload_sha256"] != hashes[INGRESS[pair]]:
-                raise ValueError(f"Payload PCMU diverge da fonte em {pair} {key}")
+                raise ValueError(f"Payload {codec} diverge da fonte em {pair} {key}")
             reports.append({**proof, "portas": key})
         result[specs[pair].name] = reports
     with capture.open("rb", buffering=1024 * 1024) as stream:
@@ -107,17 +108,21 @@ class LoadProbe:
                                       "captured_ns": self.sampled_ns})
         confirm_ng(reply, transcoders, self.calls)
 
-    def validate(self, capture, _codec, stats, uac_source, uas_source):
+    def validate(self, capture, codec, stats, uac_source, uas_source):
         confirm_ng({"result": "ok", "calls": []}, stats, 0)
-        return inspect_capture(capture, self.calls, {UAC: uac_source, UAS: uas_source}, self.sampled_ns)
+        return inspect_capture(capture, self.calls, {UAC: uac_source, UAS: uas_source}, self.sampled_ns, codec)
 
 
-def run(out, runtime, inputs, calls, cpus):
-    config = configure_pilot(out, runtime)
-    sources = {UAC: out / "uac.mulaw", UAS: out / "uas.mulaw"}
-    specs = specifications("PCMU")
+def run(out, runtime, inputs, calls, cpus, codec):
+    config = configure_pilot(out, runtime, codec)
+    _, _, suffix = PROFILES[codec]
+    sources = {UAC: out / f"uac.{suffix}", UAS: out / f"uas.{suffix}"}
+    specs = specifications(codec)
     for pair in ((UAC, SBC), (UAS, SBC)):
-        verify_audio(sources[pair[0]], specs[pair], SECONDS)
+        if codec == "G722":
+            verify_g722_audio(sources[pair[0]], specs[pair])
+        else:
+            verify_audio(sources[pair[0]], specs[pair], SECONDS)
     env = {key: value for key, value in os.environ.items() if not key.startswith("LD_")}
     env["LD_LIBRARY_PATH"] = f"{runtime}/lib:{runtime}/modules"
     engine = runtime / "bin/rtpengine"
@@ -129,7 +134,7 @@ def run(out, runtime, inputs, calls, cpus):
     os.chdir(out)
     try:
         return run_processes(engine, sip, inputs / VARIANT / "lib/libbcg729.so.0", config, env,
-                             "PCMU", VARIANT, sources[UAC], sources[UAS], calls, calls, cpus,
+                             codec, VARIANT, sources[UAC], sources[UAS], calls, calls, cpus,
                              direction_probe=LoadProbe(calls))
     finally:
         os.chdir(old)
@@ -141,6 +146,7 @@ def main():
     parser.add_argument("--inputs", type=Path, required=True)
     parser.add_argument("--evidencias", type=Path, required=True)
     parser.add_argument("--chamadas", type=int, required=True, metavar="2-150")
+    parser.add_argument("--codec", choices=CODECS, default="PCMU")
     platform = parser.add_mutually_exclusive_group()
     platform.add_argument("--lightsail-local", action="store_true")
     platform.add_argument("--docker-ryzen", action="store_true")
@@ -157,7 +163,7 @@ def main():
     runtime, hashes = setup(args.runtime, inputs, docker_ryzen=args.docker_ryzen)
     out = args.evidencias.resolve()
     out.mkdir(mode=0o700)
-    result = {**profile, "codec": "PCMU", "pt": PT, "modo": "bridge-userspace",
+    result = {**profile, "codec": args.codec, "pt": PROFILES[args.codec][0], "modo": "bridge-userspace",
               "runtime_sha256": hashes, "core": "9ce3c1744d85bc00feae68e2681fae94373be468",
               "chamadas": args.chamadas, "caps_configurados": args.chamadas, "midia_s": SECONDS,
               "status": "EM_ANDAMENTO", "inicio_utc": datetime.now(timezone.utc).isoformat(),
@@ -165,7 +171,7 @@ def main():
     target = out / "piloto.json"
     save(target, result)
     try:
-        result.update(run(out, runtime, inputs, args.chamadas, cpus), status="PASS_EXPLORATORIO")
+        result.update(run(out, runtime, inputs, args.chamadas, cpus, args.codec), status="PASS_EXPLORATORIO")
     except (OSError, RuntimeError, ValueError, KeyError, subprocess.SubprocessError) as error:
         result.update(status="INVALIDO", motivo=str(error))
         save(target, result)

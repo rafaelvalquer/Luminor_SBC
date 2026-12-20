@@ -7,15 +7,15 @@ set -euo pipefail
 umask 077
 export LC_ALL=C PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 
-[[ ( $# == 3 || ( $# == 4 && $4 == pcmu ) ) && $1 =~ ^(1|3)$ &&
+[[ ( $# == 3 || ( $# == 4 && ( $4 == pcmu || $4 == g722 ) ) ) && $1 =~ ^(1|3)$ &&
    $2 =~ ^[1-9][0-9]{0,2}$ && $3 =~ ^[1-9][0-9]{0,2}$ ]] || {
-    echo "uso: rc2_ryzen.sh <séries 1 ou 3> <chamadas> <CAPS> [pcmu]" >&2
+    echo "uso: rc2_ryzen.sh <séries 1 ou 3> <chamadas> <CAPS> [pcmu ou g722]" >&2
     exit 2
 }
 series=$1 calls=$2 caps=$3
 (( calls <= 496 && caps <= calls && calls <= 3*caps ))
 mode=${4:-rc2}
-if [[ $mode == pcmu ]]; then
+if [[ $mode == pcmu || $mode == g722 ]]; then
     (( series == 1 && calls >= 2 && calls <= 150 && calls == caps ))
 fi
 [[ -f /.dockerenv && $(cat /proc/self/cgroup) == 0::/ ]]
@@ -67,9 +67,9 @@ tar --no-same-owner -xzf /bundle/paired-runtime.tar.gz -C /tmp/luminor-rc2-ryzen
 tar --no-same-owner -xzf /bundle/inputs.tar.gz -C /tmp/luminor-rc2-ryzen/inputs
 (cd /tmp/luminor-rc2-ryzen/inputs; sha256sum -c --strict SHA256SUMS) > fixtures-verificadas.log
 
-if [[ $mode == pcmu ]]; then
+if [[ $mode == pcmu || $mode == g722 ]]; then
     python3 -B -u /suite/lab/performance/pcmu_load.py --docker-ryzen --runtime /bundle/runtime-index.json \
-        --inputs /tmp/luminor-rc2-ryzen/inputs --chamadas "$calls" --evidencias /evidence/rodadas
+        --inputs /tmp/luminor-rc2-ryzen/inputs --codec "${mode^^}" --chamadas "$calls" --evidencias /evidence/rodadas
     result=rodadas/piloto.json
 else
     python3 -B -u /suite/lab/performance/rc2_runner.py --docker-ryzen --runtime /bundle/runtime-index.json \
