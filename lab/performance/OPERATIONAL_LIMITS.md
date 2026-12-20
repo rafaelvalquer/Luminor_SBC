@@ -91,3 +91,5 @@ No Standard da Lightsail, a fronteira curta de p99 ficou entre 57 e 60 chamadas,
 O controle a 36/4 por 30 min confirmou a redução de 25% sobre as 48 chamadas sustentadas no Ryzen. O p99 interno foi de 1,755 ms e todas as pernas e a drenagem passaram. A margem se aplica ao perfil Bridge PCMA local em Docker/WSL2. A rota externa e a confirmação térmica continuam em aberto. [Prova da margem](evidence/bridge-ryzen-36-4-1800-margin-from-48.json)
 
 O degrau Hostinger RC.2 Optimized de 44/4 cumpriu a meta na primeira janela de 30 min. A referência local de três janelas segue em 40 chamadas até concluir as repetições. [R1](evidence/rc2-local-pcma-44-4-1800-r1.json)
+
+A janela Standard de 57/11 por cinco minutos na Lightsail reproduziu um limite de qualidade que a janela de 60 s não mostrou. SIP completou com p99 interno de 5,735 ms e as duas saídas RTP falharam em continuidade. A prova preservou os 900.600 quadros por perna, com pausas e reordenação registradas. [Prova](evidence/rc2-local-lightsail-pcma-57-11-300-reference.json)
