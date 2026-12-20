@@ -11,7 +11,7 @@ from hold_plan import hold_plan
 from hold_series import ROOT, atomic_json, controller_lock, digest, local_attempt, now, read_json
 from rc2_report import CODECS
 from rc2_runner import ORDER
-from rc2_routed_export import compare, row_from_report
+from rc2_routed_export import compare, measure_report, row_from_report
 from routed_calibration import command, run, runtime_index
 from routed_rc2 import read_profile
 
@@ -62,6 +62,7 @@ def run_local(job, evidence, calls, caps, window, runtime, profile):
         reason = next((line for line in reversed(details) if line.startswith(("FAIL_", "Falha"))),
                       "confira os relatórios provisórios e logs locais")
         raise RuntimeError(f"Rodada local RC.2 sem prova completa. {reason}")
+    measure_report(report, calls, caps, window, profile.codec, profile.variant, "hostinger", local=True)
     report["quality_valid"] = True
     report["status"] = "preliminar"
     atomic_json(evidence / f"{name}.json", report)

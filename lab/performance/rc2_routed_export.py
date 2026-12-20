@@ -18,13 +18,23 @@ OUTPUTS = ("g711_saida", "g729_saida")
 
 def row_from_report(round_dir, calls, caps, window, codec, variant, sbc, *, local=False):
     path = report_path(round_dir, calls, caps, window)
-    report = read_json(path)
+    values = measure_report(read_json(path), calls, caps, window, codec, variant, sbc, local=local)
+    return {"job": path.parent.name.removeprefix("routed-"), **values, "sha256_relatorio": digest(path)}
+
+
+def measure_report(report, calls, caps, window, codec, variant, sbc, *, local=False):
     other = sbc if local else ("lightsail" if sbc == "hostinger" else "hostinger")
     if (report["hosts"], report["forwarding"], report["rc2_variant"], report["rc2_codec"]) != (
         {"sbc": sbc, "generator": other}, "userspace", variant, codec
     ) or local != (report.get("topologia") == "local-bridge"):
         raise ValueError("Topologia, variante ou codec diverge da ordem da série")
     source = report["hold"]
+    if local:
+        sip = source["sip"]
+        if ((source["calls"], source["caps_configured"], source["window_s"]) != (calls, caps, window)
+                or source["uac_status"] or source["uas_status"] or sip["min_established"] != calls
+                or sip["completed"] != calls or sip["window_end_ns"] - sip["window_start_ns"] != window * 10**9):
+            raise ValueError("Patamar SIP local divergiu da carga reservada")
     target = source if local else report["sbc"]
     proof = report["rc2"] if local else target["rc2"]
     if (proof["variant"], proof["codec"], proof["elf_sha256"], proof["ng_port"], proof["sessions_after"]) != (
@@ -72,7 +82,6 @@ def row_from_report(round_dir, calls, caps, window, codec, variant, sbc, *, loca
         "sha256_pcap_sbc": target["rtp"]["pcap_sha256"], "sha256_pcap_gerador": source["rtp"]["pcap_sha256"],
     })
     return {
-        "job": path.parent.name.removeprefix("routed-"),
         "codec": codec, "engine": variant, "chamadas": calls, "caps_configurados": caps,
         "janela_s": window, "midia_s": source["media_s"], "caps_observados": offered,
         "cps_estabelecidos": source["sip"]["cps_established_observed"],
@@ -87,7 +96,7 @@ def row_from_report(round_dir, calls, caps, window, codec, variant, sbc, *, loca
         "sha256_indice_runtime_no_executor": report.get("rc2_runtime_index_sha256"),
         **captures,
         "sha256_audio_g711": dst_legs["g711_saida"]["audio_sha256"],
-        "sha256_audio_g729": dst_legs["g729_saida"]["audio_sha256"], "sha256_relatorio": digest(path),
+        "sha256_audio_g729": dst_legs["g729_saida"]["audio_sha256"],
         **{f"{name}_{key}": dst_legs[name][key] for name in OUTPUTS
            for key in ("janelas_de_tom_validas", "janelas_de_tom_total")},
     }
@@ -99,7 +108,8 @@ def compare(rounds, runtime, calls, caps, window, codec, sbc, *, local=False):
     rows = [row_from_report(path, calls, caps, window, codec, variant, sbc, local=local)
             for path, variant in zip(rounds, ORDER, strict=True)]
     bundle_hash = sha256(runtime_index(runtime)).hexdigest()
-    if any(r["sha256_indice_runtime_no_executor"] not in (None, bundle_hash) for r in rows):
+    allowed_indexes = (bundle_hash,) if local else (None, bundle_hash)
+    if any(r["sha256_indice_runtime_no_executor"] not in allowed_indexes for r in rows):
         raise ValueError("Índice no executor diverge do índice da série")
     if len({r["job"] for r in rows}) != len(rows):
         raise ValueError("O mesmo job aparece mais de uma vez")
