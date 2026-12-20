@@ -1,0 +1,78 @@
+{
+  "schema": 1,
+  "escopo": "bridge_local_userspace_ryzen",
+  "commit_analisador": "c09d96d",
+  "filtro_pcap": "udp port 2223 or udp portrange 5060-5067",
+  "meta_p99_interno_ms": 5,
+  "rodadas": [
+    {
+      "container": "luminor-perf-ryzen-pcma-pairs-bridge-1600-shm96-ram",
+      "cpus_sbc": [
+        16,
+        18
+      ],
+      "caps_configurados": 320,
+      "status_midia": "FAIL_SBC_MEDIA",
+      "sha256_pcap_original": "d18fe2614b19300f9eae4b0717e707a17be750fb3ab3323eee78b4538b949e82",
+      "sha256_pcap_filtrado": "e0e281347bfb77205273bfda6669e5c68b9bc10ef45acb0185f3dfb1bb1139ad",
+      "calls": 1600,
+      "latency_ms": {
+        "ingress_to_offer": {
+          "p50": 1.255,
+          "p95": 387.385,
+          "p99": 446.156
+        },
+        "offer_to_ng_response": {
+          "p50": 0.249,
+          "p95": 1.244,
+          "p99": 13.347
+        },
+        "ng_response_to_egress": {
+          "p50": 0.084,
+          "p95": 0.995,
+          "p99": 10.561
+        },
+        "ingress_to_egress": {
+          "p50": 2.089,
+          "p95": 388.8,
+          "p99": 450.565
+        }
+      }
+    },
+    {
+      "container": "luminor-perf-ryzen-pcma-pairs-bridge-1400-shm96-ram",
+      "cpus_sbc": [
+        16,
+        18
+      ],
+      "caps_configurados": 280,
+      "status_midia": "PASS_EXPLORATORIO",
+      "calls": 1400,
+      "latency_ms": {
+        "ingress_to_offer": {
+          "p50": 0.678,
+          "p95": 96.871,
+          "p99": 203.551
+        },
+        "offer_to_ng_response": {
+          "p50": 0.271,
+          "p95": 0.948,
+          "p99": 11.918
+        },
+        "ng_response_to_egress": {
+          "p50": 0.089,
+          "p95": 0.748,
+          "p99": 2.022
+        },
+        "ingress_to_egress": {
+          "p50": 1.277,
+          "p95": 97.917,
+          "p99": 204.175
+        }
+      },
+      "sha256_pcap_original": "64c6cfa80dba20e26fcba0dd9ee096e064d85b2a6aebd7be5ff4eb4a09f02950",
+      "sha256_pcap_filtrado": "af045d05f1058be86d391f28c505d41302a93637d9be199f06160b21f842f215",
+      "commit_analisador": "31a64d8d5d984fb2f7f047b491402d6abf8feea8"
+    }
+  ]
+}

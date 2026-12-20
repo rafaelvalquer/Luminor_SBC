@@ -15,6 +15,7 @@
 | HOLD-PCMA-KERNEL-10 | Topologia invertida, 30 s, contadores kernel por porta e PCAPs | Pendente | PASS como gerador na repetição. Primeira tentativa com lacunas no PCAP | PASS exploratório na repetição, 20 portas PCMA verificadas |
 | HOLD-PCMA-300 | Patamar externo Bridge Userspace a 10 chamadas e 2 CAPS por 5 min | Pendente | PASS exploratório sem lacunas RTP e com drenagem NG | PASS como gerador externo e com PCAP íntegro |
 | RC2-PCMU local 60 s | ABBA PCMU ↔ G.729 a 100/20 | Pendente | Quatro rodadas válidas, áudio e NG conferidos. [Dados](evidence/rc2-local-pcmu-100-60.json) | Pendente |
+| RC2-PCMA local 150/30 | ABBA PCMA ↔ G.729 por 60 s | Pendente | Quatro rodadas válidas. [Prova](evidence/rc2-local-pcma-150-60.json) | Pendente |
 | RC2-PCMA local 200/40 | ABBA PCMA ↔ G.729 por 60 s | Pendente | INVÁLIDO na terceira rodada por descontinuidade nas saídas. [Prova](evidence/rc2-local-pcma-200-60-continuity.json) | Pendente |
 | RC2-PCMA local 60 s | ABBA PCMA ↔ G.729 a 100/20 | Pendente | Quatro rodadas válidas, áudio e NG conferidos. [Dados](evidence/rc2-local-pcma-100-60.json) | Pendente |
 | RC2-PCMA-1800 | PCMA Optimized ↔ G.729, 10 chamadas e 2 CAPS por 30 min | Pendente | INVÁLIDO por perda entre o gerador e o SBC, com captura sem descartes. [Prova](evidence/rc2-routed-pcma-1800-network.json) | Gerador concluiu a janela SIP de 30 min |
