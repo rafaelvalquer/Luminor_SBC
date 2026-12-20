@@ -8,8 +8,14 @@ allocation_faults=${LUMINOR_OPENSIPS_TEST_ALLOCATION_FAULTS:-0}
 send_failure=${LUMINOR_OPENSIPS_TEST_LOCAL_SEND_FAILURE:-0}
 termination_failure=${LUMINOR_OPENSIPS_TEST_RECOVERY_TERMINATION_FAILURE:-0}
 ordered_shutdown=${LUMINOR_OPENSIPS_ORDERED_MEDIA_SHUTDOWN_CANDIDATE:-0}
+w2_deferred=${LUMINOR_OPENSIPS_W2_DEFERRED_CANDIDATE:-0}
 abandoned_ticket=${LUMINOR_OPENSIPS_TEST_ABANDONED_MEDIA_TICKET:-0}
 [[ $ordered_shutdown == 0 || $ordered_shutdown == 1 ]]
+[[ $w2_deferred == 0 || $w2_deferred == 1 ]]
+if [[ $w2_deferred == 1 && $recovery != 0 ]]; then
+    echo 'Deferred W2 candidate does not include recovery reoffers' >&2
+    exit 2
+fi
 [[ $abandoned_ticket == 0 || ( $abandoned_ticket == 1 && $allocation_faults == 0 && $send_failure == 0 ) ]]
 [[ $allocation_faults == 0 || ( $allocation_faults == 1 && $recovery == 1 ) ]]
 [[ $send_failure == 0 || ( $send_failure == 1 && $recovery == 1 && $allocation_faults == 0 ) ]]
@@ -102,6 +108,9 @@ if [[ $ordered_shutdown == 1 ]]; then
 fi
 patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-publish-rtcp-windows.patch"
 patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-sequence-rtcp-windows.patch"
+if [[ $w2_deferred == 1 ]]; then
+    patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-capture-deferred-rtcp-windows.patch"
+fi
 native="$repo/engines/opensips/native"
 install -m 0644 "$native"/media_observation.{c,h} "$native"/media_queue.{c,h} modules/rtp_relay/
 install -m 0644 "$native/media_sink.h" modules/rtp_relay/luminor_media_sink.h

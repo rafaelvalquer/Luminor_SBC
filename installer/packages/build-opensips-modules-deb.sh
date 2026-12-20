@@ -15,6 +15,10 @@ if [[ ${LUMINOR_OPENSIPS_TEST_ALLOCATION_FAULTS:-0} != 0 ||
     printf '%s\n' 'Fault-injection builds are for the isolated lab only.' >&2
     exit 2
 fi
+if [[ ${LUMINOR_OPENSIPS_W2_DEFERRED_CANDIDATE:-0} != 0 ]]; then
+    printf '%s\n' 'Deferred W2 builds are for the isolated lab only.' >&2
+    exit 2
+fi
 ordered_shutdown=${LUMINOR_OPENSIPS_ORDERED_MEDIA_SHUTDOWN_CANDIDATE:-0}
 if [[ $ordered_shutdown != 0 && $ordered_shutdown != 1 ]]; then
     printf '%s\n' 'LUMINOR_OPENSIPS_ORDERED_MEDIA_SHUTDOWN_CANDIDATE must be 0 or 1.' >&2

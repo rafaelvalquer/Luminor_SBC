@@ -169,6 +169,8 @@ class Call:
         self.samples = (0x55 ^ (ssrc_base & 0xff), 0xd5 ^ (ssrc_base & 0xff))
         self.sequence = 1000
         self.received = {}
+        self.codec = "PCMA"
+        self.payload_type = 8
 
     def setup(self, codec="PCMA"):
         self.establish(codec)
@@ -177,10 +179,11 @@ class Call:
 
     def establish(self, codec="PCMA"):
         caller, callee = self.legs
-        payload_type = {"PCMA": 8, "PCMU": 0}[codec]
+        self.codec = codec
+        self.payload_type = {"PCMA": 8, "PCMU": 0}[codec]
         cseq, _ = caller.send_request("INVITE", body=caller.sdp("sendrecv", codec=codec))
         invite = forwarded_invite(caller, callee)
-        callee.relay_port = validate_sdp(invite.body, "sendrecv", payload_type)
+        callee.relay_port = validate_sdp(invite.body, "sendrecv", self.payload_type)
         callee.call_id = invite.fields["call-id"]
         assert caller.call_id != callee.call_id
         callee.origin = f"{invite.fields['to']};tag={callee.local_tag}"
@@ -189,7 +192,7 @@ class Call:
         callee.route = invite.fields.get("record-route")
         callee.send_reply(invite, "200 OK", body=callee.sdp("sendrecv", codec=codec))
         response = expect(caller.sip, "SIP/2.0", cseq=f"{cseq} INVITE", status=200, call_id=caller.call_id)
-        caller.relay_port = validate_sdp(response.body, "sendrecv", payload_type)
+        caller.relay_port = validate_sdp(response.body, "sendrecv", self.payload_type)
         caller.destination = response.fields["to"]
         caller.uri = contact(response.fields)
         caller.route = response.fields.get("record-route")
@@ -204,7 +207,7 @@ class Call:
         first = self.sequence
         for seq in range(first, first + WIDTH):
             for index, leg in enumerate(self.legs):
-                packet = struct.pack("!BBHII", 0x80, 8, seq, seq * 160, self.source_id(index))
+                packet = struct.pack("!BBHII", 0x80, self.payload_type, seq, seq * 160, self.source_id(index))
                 packet += bytes([self.samples[index]]) * 160
                 leg.rtp.sendto(packet, (SBC[0], leg.relay_port))
             deadline = time.monotonic() + .02
@@ -220,7 +223,8 @@ class Call:
                     v, payload, received, timestamp, ssrc = struct.unpack("!BBHII", packet[:12])
                     if received < first:
                         continue
-                    assert (v, payload, timestamp, ssrc) == (0x80, 8, received * 160, self.source_id(1 - index)), (name, packet[:12].hex())
+                    expected = (0x80, self.payload_type, received * 160, self.source_id(1 - index))
+                    assert (v, payload, timestamp, ssrc) == expected, (name, packet[:12].hex())
                     assert packet[12:] == bytes([self.samples[1 - index]]) * 160
                     assert received not in hits[index] and first <= received <= seq, (name, index, received)
                     hits[index].add(received)
@@ -241,9 +245,9 @@ class Call:
     def renegotiate(self, side, kind, *, rejected=488, cancel=False):
         origin, peer = (self.legs[side], self.legs[1 - side])
         proposed = "sendrecv" if kind == "resume" else "sendonly"
-        cseq, branch = origin.send_request("INVITE", body=origin.sdp(proposed))
+        cseq, branch = origin.send_request("INVITE", body=origin.sdp(proposed, codec=self.codec))
         invite = forwarded_invite(origin, peer, call_id=peer.call_id)
-        assert validate_sdp(invite.body, proposed) == peer.relay_port, invite.body
+        assert validate_sdp(invite.body, proposed, self.payload_type) == peer.relay_port, invite.body
         assert f";tag={peer.local_tag}" in invite.fields["to"], invite.fields
         self.sample(f"{kind}-pending")
         response_code = rejected if kind == "reject" else 200
@@ -262,13 +266,13 @@ class Call:
             peer.send_reply(invite, status)
         else:
             direction = "recvonly" if kind == "hold" else "sendrecv"
-            peer.send_reply(invite, "200 OK", body=peer.sdp(direction))
+            peer.send_reply(invite, "200 OK", body=peer.sdp(direction, codec=self.codec))
         response = expect(origin.sip, "SIP/2.0", status=response_code, call_id=origin.call_id, cseq=f"{cseq} INVITE")
         assert response.fields["to"] == origin.destination, response.fields
         if kind == "reject":
             assert response.body == "", response.body
         else:
-            assert validate_sdp(response.body, direction) == origin.relay_port, response.body
+            assert validate_sdp(response.body, direction, self.payload_type) == origin.relay_port, response.body
         origin.send_request("ACK", cseq=cseq, branch=branch if kind == "reject" else None)
         ack = expect(peer.sip, "ACK", cseq=invite.fields["cseq"].replace("INVITE", "ACK"), call_id=peer.call_id)
         if kind == "reject":
@@ -294,10 +298,10 @@ def wait_empty_media():
         time.sleep(.05)
 
 
-def run(mode, side, status, cancel=False):
+def run(mode, side, status, cancel=False, *, codec="PCMA"):
     with ExitStack() as stack:
         call = Call(stack)
-        call.setup()
+        call.setup(codec)
         call.sample("original")
         call.renegotiate(side, "reject", rejected=status, cancel=cancel)
         call.renegotiate(side, "hold")
@@ -310,6 +314,7 @@ def run(mode, side, status, cancel=False):
         if cancel:
             expected["cancel-pending"] = bi
         print(json.dumps({"offerer": ("caller", "callee")[side], "peer_rejection": status, "real_cancel": cancel,
+                          "codec": codec,
                           "relay_ports": [leg.relay_port for leg in call.legs],
                           "rtp": call.received, "rtcp_bidirectional": True, "sessions_remaining": 0,
                           "expected_deferred_rtp": expected}), flush=True)
@@ -356,11 +361,14 @@ if __name__ == "__main__":
     parser.add_argument("mode", choices=("legacy", "deferred"))
     parser.add_argument("extra_cancel", type=int, choices=(0, 1))
     parser.add_argument("--prack-transaction", action="store_true")
+    parser.add_argument("--codec", choices=("PCMA", "PCMU"), default="PCMA")
     args = parser.parse_args()
     if args.prack_transaction:
+        if args.codec != "PCMA":
+            parser.error("--prack-transaction requires PCMA")
         check_prack_transaction()
     else:
-        run(args.mode, 0, 488)
-        run(args.mode, 1, 487)
+        run(args.mode, 0, 488, codec=args.codec)
+        run(args.mode, 1, 487, codec=args.codec)
         if args.extra_cancel:
-            run(args.mode, 0, 487, cancel=True)
+            run(args.mode, 0, 487, cancel=True, codec=args.codec)

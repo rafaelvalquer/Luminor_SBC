@@ -1,0 +1,277 @@
+--- a/modules/rtpengine/rtpengine_direction.h
++++ b/modules/rtpengine/rtpengine_direction.h
+@@ -4,6 +4,7 @@
+ #include "../../str.h"
+ 
+ struct rtp_relay_server;
++struct rtp_relay_media_exchange;
+ 
+ enum rtpe_direction_op {
+ 	RTPE_DIRECTION_PREPARE,
+@@ -46,5 +47,11 @@
+ 		long long generation, unsigned int replace_flags, enum rtpe_codec_transition,
+ 		const str *input, str *output, int last_attempt);
+ 
++/* Optional W2 receipt copied into caller-owned storage. */
++typedef int (*rtpe_direction_v4_f)(enum rtpe_direction_op,
++		struct rtp_relay_server *, const str *call_id, const str *from, const str *to,
++		long long generation, unsigned int replace_flags, enum rtpe_codec_transition,
++		const str *input, str *output, int last_attempt, struct rtp_relay_media_exchange *);
++
+ #endif
+ 
+--- a/modules/rtpengine/rtpengine.c
++++ b/modules/rtpengine/rtpengine.c
+@@ -486,7 +486,12 @@
+ 		const str *, const str *, const str *, long long, unsigned int, enum rtpe_codec_transition,
+ 		const str *, str *, int);
+ 
++static int rtpe_direction_v4(enum rtpe_direction_op, struct rtp_relay_server *,
++		const str *, const str *, const str *, long long, unsigned int, enum rtpe_codec_transition,
++		const str *, str *, int, struct rtp_relay_media_exchange *);
++
+ static const cmd_export_t cmds[] = {
++	{"rtpengine_direction_v4", (cmd_function)rtpe_direction_v4, {{0,0,0}}, 0},
+ 	{"rtpengine_direction_v3", (cmd_function)rtpe_direction_v3, {{0,0,0}}, 0},
+ 	{"rtpengine_direction_v2", (cmd_function)rtpe_direction_v2, {{0,0,0}}, 0},
+ 	{"rtpengine_direction_v1", (cmd_function)rtpe_direction_v1, {{0,0,0}}, 0},
+@@ -2967,7 +2972,7 @@
+ }
+ 
+ /* The actual request and selected node are still owned at this boundary. */
+-static void rtpe_window_receipt(enum rtpe_operation op, const struct ng_flags_parse *ng,
++static void rtpe_window_receipt(enum rtpe_operation op, bencode_item_t *request,
+ 		const str *node, bencode_item_t *reply, struct rtp_relay_media_exchange *media)
+ {
+ 	const struct rtp_relay_media_key *key = media->key;
+@@ -2979,7 +2984,7 @@
+ 
+ 	if (!media->window || !key->tag_len[RTP_RELAY_CALLER] ||
+ 			!node->s || node->len <= 0 ||
+-			!bencode_dictionary_get_str(ng->dict, "call-id", &callid) || callid.len <= 0)
++			!bencode_dictionary_get_str(request, "call-id", &callid) || callid.len <= 0)
+ 		return;
+ 	sha256((const unsigned char *)callid.s, callid.len, call_digest, 0);
+ 	sha256((const unsigned char *)node->s, node->len, node_digest, 0);
+@@ -2992,7 +2997,7 @@
+ 			return;
+ 		expected.s = branch_text;
+ 	}
+-	if (bencode_dictionary_get_str(ng->dict, "via-branch", &wire_branch) &&
++	if (bencode_dictionary_get_str(request, "via-branch", &wire_branch) &&
+ 			!str_match(&wire_branch, &expected))
+ 		return;
+ 	switch (op) {
+@@ -3000,8 +3005,8 @@
+ 		str ingress = { (char *)key->tags[RTP_RELAY_CALLER], key->tag_len[RTP_RELAY_CALLER] };
+ 		str egress = { (char *)key->tags[RTP_RELAY_CALLEE], key->tag_len[RTP_RELAY_CALLEE] };
+ 
+-		if (!bencode_dictionary_get_str(ng->dict, "from-tag", &from) ||
+-				!bencode_dictionary_get_str(ng->dict, "to-tag", &to))
++		if (!bencode_dictionary_get_str(request, "from-tag", &from) ||
++				!bencode_dictionary_get_str(request, "to-tag", &to))
+ 			return;
+ 		reverse = str_match(&from, &egress) && str_match(&to, &ingress);
+ 		if (!reverse && !(str_match(&from, &ingress) && str_match(&to, &egress)))
+@@ -3013,8 +3018,8 @@
+ 		kind = LUMINOR_RTCP_WINDOW_CUT;
+ 		break;
+ 	case OP_DELETE:
+-		if (bencode_dictionary_get_str(ng->dict, "from-tag", &from) ||
+-				bencode_dictionary_get_str(ng->dict, "via-branch", &wire_branch))
++		if (bencode_dictionary_get_str(request, "from-tag", &from) ||
++				bencode_dictionary_get_str(request, "via-branch", &wire_branch))
+ 			return;
+ 		kind = LUMINOR_RTCP_WINDOW_CLOSE;
+ 		break;
+@@ -3193,7 +3198,7 @@
+ 		if (!capture_window || op == OP_DELETE)
+ 			rtpe_media_request(op, &ng_flags, &node->rn_url, media);
+ 		if (capture_window)
+-			rtpe_window_receipt(op, &ng_flags, &node->rn_url, resp, media);
++			rtpe_window_receipt(op, ng_flags.dict, &node->rn_url, resp, media);
+ 	}
+ 	RTPE_STOP_READ();
+ 	rtpe_free_ignore_node(ignore_list);
+@@ -5246,6 +5251,25 @@
+ 		unsigned int replace_flags, enum rtpe_codec_transition transition,
+ 		const str *input, str *output, int last_attempt)
+ {
++	return rtpe_direction_v4(op, server, call_id, from, to, generation, replace_flags,
++			transition, input, output, last_attempt, NULL);
++}
++
++static int rtpe_direction_pair(const struct rtp_relay_media_key *key,
++		const str *from, const str *to)
++{
++	const str ingress = { (char *)key->tags[RTP_RELAY_CALLER], key->tag_len[RTP_RELAY_CALLER] };
++	const str egress = { (char *)key->tags[RTP_RELAY_CALLEE], key->tag_len[RTP_RELAY_CALLEE] };
++
++	return (str_match(from, &ingress) && str_match(to, &egress)) ||
++		(str_match(from, &egress) && str_match(to, &ingress));
++}
++
++static int rtpe_direction_v4(enum rtpe_direction_op op, struct rtp_relay_server *server,
++		const str *call_id, const str *from, const str *to, long long generation,
++		unsigned int replace_flags, enum rtpe_codec_transition transition,
++		const str *input, str *output, int last_attempt, struct rtp_relay_media_exchange *media)
++{
+ 	static const char *codec_pairs[RTPE_CODEC_TRANSITION_COUNT][2] = {
+ 		[RTPE_CODEC_PCMA_TO_G729] = {"PCMA", "G729"},
+ 		[RTPE_CODEC_PCMU_TO_G729] = {"PCMU", "G729"},
+@@ -5263,6 +5287,8 @@
+ 	str sdp;
+ 	int len, result = RTPE_DIRECTION_UNKNOWN;
+ 
++	if (media)
++		media->window_decoded = 0;
+ 	if ((unsigned int)op >= sizeof(commands) / sizeof(commands[0]) ||
+ 			(unsigned int)transition >= RTPE_CODEC_TRANSITION_COUNT ||
+ 			(transition != RTPE_CODEC_UNCHANGED && op != RTPE_DIRECTION_PREPARE) ||
+@@ -5336,6 +5362,11 @@
+ 			pkg_str_dup(output, &sdp) < 0) {
+ 		goto unlock;
+ 	}
++	/* The deferred contract represents an established pair without a wire branch. */
++	if (media && media->branch == RTP_RELAY_ALL_BRANCHES &&
++			(op != RTPE_DIRECTION_PREPARE || rtpe_direction_pair(media->key, from, to)))
++		rtpe_window_receipt(op == RTPE_DIRECTION_PREPARE ? OP_OFFER : OP_ANSWER,
++				dict, &node->rn_url, response, media);
+ 	result = RTPE_DIRECTION_CONFIRMED;
+ unlock:
+ 	RTPE_STOP_READ();
+--- a/modules/rtp_relay/rtp_relay_ctx.h
++++ b/modules/rtp_relay/rtp_relay_ctx.h
+@@ -146,6 +146,10 @@
+ 	int aborting;
+ 	int committing;
+ 	int committed;
++	/* Serialized with the active offer and its terminal replay. */
++	int64_t window_pending_epoch;
++	int64_t window_cut_us;
++	int window_settled;
+ };
+ 
+ struct rtp_relay_ctx {
+--- a/modules/rtp_relay/rtp_relay_ctx.c
++++ b/modules/rtp_relay/rtp_relay_ctx.c
+@@ -48,6 +48,7 @@
+ static rtpe_direction_v1_f rtp_relay_direction;
+ static rtpe_direction_v2_f rtp_relay_direction_with_codec;
+ static rtpe_direction_v3_f rtp_relay_direction_retry;
++static rtpe_direction_v4_f rtp_relay_direction_window;
+ static int rtp_relay_codec_request_idx = -1;
+ static int rtp_relay_codec_tm_idx = -1;
+ static unsigned int (*rtp_relay_reliable_reply)(const struct cell *, int);
+@@ -481,13 +482,50 @@
+ 	return offer->generation && offer->in_hash == t->hash_index && offer->in_label == t->label;
+ }
+ 
+-static int deferred_send(struct rtp_relay_ctx *ctx, const struct rtp_relay_deferred_offer *offer,
++static void media_attempt_receipt(struct rtp_relay_sess *sess,
++		enum luminor_rtcp_window_kind kind, const struct luminor_rtcp_window *receipt);
++
++/* Publish after the RTPengine table is unlocked, under the context lock. */
++static void deferred_window_receipt(struct rtp_relay_sess *sess, struct rtp_relay_deferred_offer *offer,
++		enum rtpe_direction_op op, int rc, const struct rtp_relay_media_exchange *capture)
++{
++	const struct luminor_rtcp_window *window = capture->window_decoded ? capture->window : NULL;
++
++	if (op == RTPE_DIRECTION_PREPARE) {
++		if (rc == RTPE_DIRECTION_REJECTED)
++			return;
++		if (!sess->media_attempt->window_open || !window ||
++				window->epoch != sess->media_attempt->window_epoch) {
++			/* An unknown reply can conceal a cut applied by the node. */
++			media_attempt_receipt(sess, LUMINOR_RTCP_WINDOW_CUT, NULL);
++			return;
++		}
++		media_attempt_receipt(sess, LUMINOR_RTCP_WINDOW_CUT, window);
++		if (sess->media_attempt->window_sequence != UINT32_MAX) {
++			offer->window_pending_epoch = window->next_epoch;
++			offer->window_cut_us = window->observed_us;
++		}
++		return;
++	}
++	if (rc != RTPE_DIRECTION_CONFIRMED)
++		return;
++	offer->window_settled = 1;
++	if (window && (window->epoch <= offer->window_pending_epoch ||
++				window->observed_us <= offer->window_cut_us))
++		window = NULL;
++	media_attempt_receipt(sess, LUMINOR_RTCP_WINDOW_OPEN, window);
++}
++
++static int deferred_send(struct rtp_relay_ctx *ctx, struct rtp_relay_deferred_offer *offer,
+ 		enum rtpe_direction_op op, const str *input, str *output)
+ {
+ 	struct rtp_relay_sess *sess = ctx->established;
+ 	const str *id = ctx->callid.len ? &ctx->callid : &ctx->dlg_callid;
+ 	const str *from = offer->leg == RTP_RELAY_CALLER ? &ctx->from_tag : &ctx->to_tag;
+ 	const str *to = offer->leg == RTP_RELAY_CALLER ? &ctx->to_tag : &ctx->from_tag;
++	struct rtp_relay_media_exchange capture = {0};
++	struct luminor_rtcp_window window;
++	enum rtpe_codec_transition transition;
+ 	unsigned int replace;
+ 	int rc, attempt;
+ 
+@@ -495,11 +533,22 @@
+ 		return RTPE_DIRECTION_REJECTED;
+ 	replace = op == RTPE_DIRECTION_ABORT ? 0 : offer->replace_flags[
+ 		op == RTPE_DIRECTION_COMMIT ? RTP_RELAY_PEER(offer->leg) : offer->leg];
++	transition = op == RTPE_DIRECTION_PREPARE ? offer->codec_transition : RTPE_CODEC_UNCHANGED;
++	if (rtp_relay_direction_window && rtp_relay_media_rtcp_windows == 2 && sess->media_attempt &&
++			sess->media_attempt->window_sequence != UINT32_MAX &&
++			(op == RTPE_DIRECTION_PREPARE ||
++				(offer->window_pending_epoch && !offer->window_settled))) {
++		capture.key = &sess->media_attempt->media;
++		capture.branch = sess->index;
++		capture.window = &window;
++	}
+ 	for (attempt = 0; attempt < 2; attempt++) {
+-		if (rtp_relay_direction_retry)
++		if (capture.window)
++			rc = rtp_relay_direction_window(op, &sess->server, id, from, to, offer->generation,
++					replace, transition, input, output, attempt != 0, &capture);
++		else if (rtp_relay_direction_retry)
+ 			rc = rtp_relay_direction_retry(op, &sess->server, id, from, to, offer->generation,
+-					replace, op == RTPE_DIRECTION_PREPARE ?
+-					offer->codec_transition : RTPE_CODEC_UNCHANGED, input, output, attempt != 0);
++					replace, transition, input, output, attempt != 0);
+ 		else if (op == RTPE_DIRECTION_PREPARE && offer->codec_transition != RTPE_CODEC_UNCHANGED)
+ 			rc = rtp_relay_direction_with_codec(op, &sess->server, id, from, to, offer->generation,
+ 					replace, offer->codec_transition, input, output);
+@@ -508,6 +557,9 @@
+ 		if (rc != RTPE_DIRECTION_UNKNOWN)
+ 			break;
+ 	}
++	if (capture.window)
++		deferred_window_receipt(sess, offer, op,
++				attempt && rc == RTPE_DIRECTION_REJECTED ? RTPE_DIRECTION_UNKNOWN : rc, &capture);
+ 	if (attempt && op == RTPE_DIRECTION_COMMIT && offer->pending_reliable_rseq &&
+ 			rc != RTPE_DIRECTION_CONFIRMED)
+ 		return RTPE_DIRECTION_UNKNOWN;
+@@ -1959,6 +2011,13 @@
+ 	if (rtp_relay_codec_deferred_reoffers) {
+ 		rtp_relay_direction = (rtpe_direction_v1_f)find_export("rtpengine_direction_v1", 0);
+ 		rtp_relay_direction_retry = (rtpe_direction_v3_f)find_export("rtpengine_direction_v3", 0);
++		if (rtp_relay_media_rtcp_windows == 2) {
++			rtp_relay_direction_window = (rtpe_direction_v4_f)find_export("rtpengine_direction_v4", 0);
++			if (!rtp_relay_direction_window) {
++				LM_ERR("deferred W2 requires the RTPengine receipt provider\n");
++				return -1;
++			}
++		}
+ 		rtp_relay_deferred_tm_idx = rtp_relay_tmb.t_ctx_register_int(NULL);
+ 		if (!rtp_relay_codec_transactions || !rtp_relay_direction || rtp_relay_deferred_tm_idx < 0) {
+ 			LM_ERR("deferred codec reoffers require codec_transactions and the RTPengine provider\n");
+@@ -2076,9 +2135,6 @@
+ 	flags->len = len + snprintf(flags->s + len, 80, " codec-transaction=%lld codec-final=%d", generation, final);
+ 	return 0;
+ }
+-
+-static void media_attempt_receipt(struct rtp_relay_sess *sess,
+-		enum luminor_rtcp_window_kind kind, const struct luminor_rtcp_window *receipt);
+ 
+ static int rtp_relay_offer_generation(struct rtp_relay_session *info,
+ 		struct rtp_relay_ctx *ctx, struct rtp_relay_sess *sess,

@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Journal RTCP W2 com codec-defer no candidato OpenSIPS
+
+O OpenSIPS passou a copiar os recibos NG em uma ABI de bancada que conserva as assinaturas anteriores. PCMA e PCMU repetiram rejeição 488, final 487, CANCEL real, hold e resume com RTP e RTCP e zero sessões residuais. Cada codec produziu três identidades comerciais confirmadas pelas duas pernas SIP e pelo CDR, nove CUT, 12 OPEN e três CLOSE. A troca de identidades no journal foi recusada. O controle legado e a revisão independente passaram. O launcher e o empacotamento conservam as guardas. Faltam a atribuição de relatórios HEP reais no spool PostgreSQL, os negativos de transporte e a homologação do perfil. [Procedimento e evidências](docs/development/call-health-intelligence.md#journal-w2-com-codec-defer-no-candidato-opensips)
+
 ## Recibos NG de codec-defer no candidato RTCP W2
 
 O candidato RTPengine em Debian amd64 offline gravou o corte no PREPARE e reabriu a janela no COMMIT e no ABORT aplicáveis. PCMA e PCMU passaram nos dois sentidos, incluindo reentrega com cookie novo, RTP durante a oferta pendente e zero sessões no fim. Um DELETE agendado avançou a época durante outra preparação. O ABORT subsequente liberou a proposta e preservou a época vigente sem emitir OPEN. Revisão independente, modo legado bilateral e UBSan fatal com transcoding passaram. O pacote e o launcher em uso conservam o bloqueio da combinação. Próximo passo é encaminhar os recibos no OpenSIPS e provar a atribuição com HEP, journal e PostgreSQL. [Contrato e evidências](docs/development/call-health-intelligence.md#recibos-ng-de-codec-defer-no-candidato-rtcp-w2)

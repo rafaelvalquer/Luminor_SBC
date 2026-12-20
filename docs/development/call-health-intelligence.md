@@ -2073,3 +2073,24 @@ Binário `42e3b08476c614ee4f721a97226576a5e8bc1c4e86a299802b8ff57313ea0be0` e lo
 A mesma matriz passou com UBSan fatal, transcoding habilitado e binário `f42b85c16fb0840d6a2931179858b95366fe7a53494e8023e93a54643bcd0749`. O log `.worktrees/p7-w2-deferred/ng-ubsan.log` tem SHA-256 `d64f29728771c07da94c2927d98c5989c78209746c98761c847754c0c308f56a`. A evidência cobre o produtor NG de laboratório.
 
 Na integração seguinte, uma entrada versionada no módulo RTPengine do OpenSIPS deve manter as assinaturas atuais e copiar o recibo antes de liberar o buffer bencode. O chamador deve publicar após liberar o lock da tabela NG, sob o lock do contexto da chamada. O journal registra somente a transição NG confirmada e deduplica por tentativa, geração e fase, inclusive durante PRACK ou quando um 2xx estiver retido. ABORT confirmado sem OPEN após um CUT observado ou com PREPARE ambíguo deixa a série W2 incompleta, preservando o retorno SIP. A prova deve correlacionar mídia e journal com aceite, rejeição, CANCEL, BYE, perda da primeira resposta NG e 183 confiável com PRACK.
+
+### Journal W2 com codec-defer no candidato OpenSIPS
+
+A ABI NG `v4` do módulo OpenSIPS recebe armazenamento opcional de recibo e conserva as entradas `v1` a `v3`. O módulo verifica a identidade NG e copia o recibo enquanto o nó e o buffer ainda são válidos. O RTP Relay publica após liberar o lock da tabela NG, sob o lock do contexto da chamada. Ele preserva o resultado SIP e invalida a continuidade do journal se PREPARE avançar uma janela sem abertura comprovada, se uma resposta permanecer ambígua ou se faltar o OPEN após um CUT confirmado. A atribuição diferida deste candidato requer dois monólogos sem ramo NG.
+
+Use as fontes fixadas e os candidatos em Debian descartável. Compile o RTPengine com `--rtcp-w2-deferred`. Para o OpenSIPS, o builder permite `LUMINOR_OPENSIPS_W2_DEFERRED_CANDIDATE=1` exclusivamente em laboratório. Use o core produzido pelo builder pareado e execute:
+
+```bash
+LUMINOR_OPENSIPS_W2_DEFERRED_CANDIDATE=1 LUMINOR_OPENSIPS_ORDERED_MEDIA_SHUTDOWN_CANDIDATE=1 \
+    LUMINOR_OPENSIPS_SOURCE_TARBALL="$fonte_opensips" \
+    bash lab/build-p2-opensips-candidate.sh "$candidato_opensips"
+sudo unshare -mn --propagation private -- env PATH="$candidato_opensips:$PATH" \
+    LUMINOR_LAB_W2_DEFERRED_JOURNAL=1 LUMINOR_LAB_W2_DEFERRED_CODEC=PCMA \
+    bash lab/run-p2-deferred-reinvite.sh "$candidato_opensips/modules" "$rtpengine" "$prova_pcma" deferred
+```
+
+Repita com `PCMU` e outro diretório de saída. Cada codec completou três chamadas, com renegociação iniciada pelas duas pernas, finais 488 e 487, CANCEL real, hold e resume. O PCAP e o CDR confirmaram por codec três identidades comerciais e 24 recibos iguais ao journal, inclusive nove CUT, 12 OPEN, três reaberturas após ABORT e três CLOSE. Os endpoints confirmaram RTP em cada etapa, RTCP bilateral e zero sessões no fim. O mesmo conjunto core e módulos passou o controle com W2 desligado. Cópias do journal com dois IDs comerciais permutados foram rejeitadas para ambos os codecs. O builder recusou recuperação experimental com W2 diferido, e a tentativa de empacotamento do candidato saiu com status 2 antes de criar o destino.
+
+SHA-256 dos módulos `rtpengine.so` e `rtp_relay.so`, respectivamente, `0fed65e0f4acfa4c4a1da887361dfb2ac8eac0098b61ba34aeea67ea76e48f48` e `2470972fdda7dca6c181754db448238ac66d10899a4371febb690ddb1ed49d99`. Os PCAPs de PCMA e PCMU têm SHA-256 `c505a5857de747ff1f8d965a014024bcd3e1e64a89889c5953e65ff0136a79d8` e `f393dff24ad70e2dab8924a0cb89412235e952ec6058e6585b8a249694c3beae`. Evidências locais em `.worktrees/p7-w2-deferred/`, nas pastas `opensips-deferred-w2-final-pcma`, `opensips-deferred-w2-final-pcmu` e `opensips-deferred-legacy-final`. O log `sip-candidate-negative.log` tem SHA-256 `7ab748b99c83b2751c68f5ed2de6c781268570e8b78e0aed4a4045fdc71859b7`.
+
+A revisão independente aprovou o candidato isolado. A guarda do launcher e a recusa de empacotamento permanecem em vigor. A prova de ativação ainda requer HEP admitido pelo spool no PostgreSQL, casos de perda e replay NG, respostas SIP confiáveis e falhas de transporte, sanitizers para a integração e homologação operacional.

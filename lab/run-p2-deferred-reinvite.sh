@@ -25,9 +25,15 @@ export UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1
 profile="$repo/engines/opensips/templates/p1-trunks.example.json"
 binding=()
 termination_failure=${LUMINOR_LAB_RECOVERY_TERMINATION_FAILURE:-0}
+w2_journal=${LUMINOR_LAB_W2_DEFERRED_JOURNAL:-0}
+w2_codec=${LUMINOR_LAB_W2_DEFERRED_CODEC:-PCMA}
 [[ $termination_failure == 0 || $termination_failure == 1 ]]
-if [[ $termination_failure == 1 ]]; then
-    grep -Fxq 'recovery-termination-failure' "$modules/../INSTRUMENTED"
+[[ $w2_journal == 0 || ( $w2_journal == 1 && $mode == deferred && $termination_failure == 0 ) ]]
+[[ $w2_codec == PCMA || ( $w2_codec == PCMU && $w2_journal == 1 ) ]]
+if [[ $termination_failure == 1 || $w2_journal == 1 ]]; then
+    if [[ $termination_failure == 1 ]]; then
+        grep -Fxq 'recovery-termination-failure' "$modules/../INSTRUMENTED"
+    fi
     python3 -B - "$profile" <<'PYTHON'
 import json
 from pathlib import Path
@@ -192,24 +198,44 @@ if [[ -n $snippet ]]; then
         opensips.cfg > opensips-test.cfg
     mv opensips-test.cfg opensips.cfg
 fi
+if [[ $w2_journal == 1 ]]; then
+    [[ -z $snippet && $codec_policy == 0 && $prack_transaction == 0 && $prack_rack == 0 &&
+        $prack_sequence == 0 && $reliable_media == 0 && $recovery == 0 ]]
+    endpoint_args+=(--codec "$w2_codec")
+    sed -i '/^modparam("rtp_relay", "media_observations", 1)$/a modparam("rtp_relay", "media_rtcp_windows", 2)' opensips.cfg
+    sed -i "/subscribe_event(\"E_LUMINOR_MEDIA_OBSERVATION\"/a\    subscribe_event(\"E_LUMINOR_RTCP_WINDOW\", \"flatstore:$out/windows.w2\");" opensips.cfg
+    grep -Fxq 'modparam("rtp_relay", "media_rtcp_windows", 2)' opensips.cfg
+    grep -Fq "flatstore:$out/windows.w2" opensips.cfg
+    media_options+=(--homer=127.0.0.1:19063 --homer-id=271 --homer-enable-rtcp-monologues)
+fi
 opensips -C -f opensips.cfg > opensips-parse.log 2>&1
 sha256sum "$engine" "$modules/rtpengine.so" "$modules/rtp_relay.so" > engine-sha256.txt
 if [[ $prack_rack == 1 || $prack_sequence == 1 || $reliable_media == 1 || $codec_bye == 1 ]]; then
     sha256sum "$modules/b2b_entities.so" "$modules/b2b_logic.so" "$modules/tm.so" >> engine-sha256.txt
 fi
 
-engine_pid= sip_pid= capture_pid=
+engine_pid= sip_pid= capture_pid= hep_pid=
 cleanup() {
-    for pid in "$sip_pid" "$engine_pid" "$capture_pid"; do
+    for pid in "$sip_pid" "$engine_pid" "$capture_pid" "$hep_pid"; do
         if [[ -n $pid ]]; then kill -TERM "$pid" 2>/dev/null || true; wait "$pid" || true; fi
     done
 }
 trap cleanup EXIT
+if [[ $w2_journal == 1 ]]; then
+    python3 -B "$here/check-p7-rtcp-hep.py" --discard > hep-listener.log 2>&1 &
+    hep_pid=$!
+    for _ in {1..60}; do
+        if grep -Fxq ready hep-listener.log; then break; fi
+        kill -0 "$hep_pid"
+        sleep .05
+    done
+    grep -Fxq ready hep-listener.log
+fi
 start_capture() {
     tcpdump --immediate-mode -B 4096 -i lo -U -w call.pcap 'udp' >tcpdump.log 2>&1 &
     capture_pid=$!
 }
-if [[ $termination_failure == 0 ]]; then start_capture; fi
+if [[ $termination_failure == 0 && $w2_journal == 0 ]]; then start_capture; fi
 media_timeout=15
 if [[ $codec_bye == 1 ]]; then media_timeout=120; fi
 "${engine_command[@]}" --config-file=none --foreground --log-stderr --table=-1 \
@@ -218,7 +244,7 @@ if [[ $codec_bye == 1 ]]; then media_timeout=120; fi
     "${media_options[@]}" >rtpengine.log 2>&1 &
 engine_pid=$!
 python3 "$repo/lab/rtpengine_ng.py" --wait 5 ping >/dev/null
-if [[ $termination_failure == 1 ]]; then
+if [[ $termination_failure == 1 || $w2_journal == 1 ]]; then
     # Exclude startup pings sent before the relay can receive datagrams.
     start_capture
     for _ in {1..50}; do
@@ -251,6 +277,14 @@ elif [[ $reliable_media == 1 ]]; then
     python3 "$endpoint_driver" --check-wire . > reliable-media-wire.json
 fi
 if (( result != 0 )); then exit "$result"; fi
+if [[ $w2_journal == 1 ]]; then
+    # Flush the writer before reading the final sequence.
+    kill -TERM "$sip_pid"
+    wait "$sip_pid"
+    sip_pid=
+    grep -Fxq '0 packets dropped by kernel' tcpdump.log
+    python3 -B "$here/check-p7-w2-deferred-sip-journal.py" call.pcap windows.w2 journal > w2-journal.json
+fi
 if [[ $termination_failure == 1 ]]; then
     sha256sum call.pcap journal routing > fallback-sha256.txt
     grep -Fxq '0 packets dropped by kernel' tcpdump.log
