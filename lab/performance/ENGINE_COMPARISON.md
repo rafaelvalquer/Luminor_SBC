@@ -191,3 +191,5 @@ A série diagnóstica repetiu a ordem Reference–Optimized–Optimized–Refere
 | PCMU ↔ G.729 | Optimized | 1.225 | 19 |
 
 As amostras confirmam o caminho vetorizado da ABI dinâmica na Optimized nos dois codecs. A unidade da tabela é amostra de tempo de CPU. O uso e a ocupação da API estática em lote exigem uma integração que exercite essa interface. [Amostras por rodada, hashes e pacotes](evidence/rc2-hostinger-ymm-runtime.json)
+
+No mesmo ABBA da Hostinger, os offsets de perf foram associados aos mnemônicos no ELF exato. A versão Optimized registrou sete amostras PCMA e seis PCMU na instrução AVX2 VPADDD de 256 bits, dentro das 21 e 19 observações YMM, respectivamente. O dado confirma execução do caminho vetorizado durante as chamadas do ensaio. [Amostras](evidence/rc2-hostinger-ymm-runtime.json) · [Referência AVX2](https://www.intel.com/content/dam/develop/external/us/en/documents/cpp_compiler_classic.pdf#page=1412)

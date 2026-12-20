@@ -16,7 +16,8 @@
           "samples_codec": 701,
           "samples_ymm": 0,
           "offsets_ymm_distintos": 0,
-          "sha256_perf_data": "4c873a4fd074cc6ac7005d4315e92accfd4dce3af981e94b2dcb166ff3e25ead"
+          "sha256_perf_data": "4c873a4fd074cc6ac7005d4315e92accfd4dce3af981e94b2dcb166ff3e25ead",
+          "mnemonicos_ymm": {}
         }
       },
       {
@@ -30,7 +31,14 @@
           "samples_codec": 590,
           "samples_ymm": 13,
           "offsets_ymm_distintos": 12,
-          "sha256_perf_data": "34a710c89f79f4b5dbf9ba494974527163573727605722beca77f303017223fb"
+          "sha256_perf_data": "34a710c89f79f4b5dbf9ba494974527163573727605722beca77f303017223fb",
+          "mnemonicos_ymm": {
+            "vpaddd": 5,
+            "vpsrad": 2,
+            "vpmaddwd": 4,
+            "vpmuldq": 1,
+            "vpbroadcastd": 1
+          }
         }
       },
       {
@@ -44,7 +52,16 @@
           "samples_codec": 599,
           "samples_ymm": 8,
           "offsets_ymm_distintos": 8,
-          "sha256_perf_data": "579250619c23fb71ea431ea29e469ff4cf4740c3c982a1a03f8c4a3216559286"
+          "sha256_perf_data": "579250619c23fb71ea431ea29e469ff4cf4740c3c982a1a03f8c4a3216559286",
+          "mnemonicos_ymm": {
+            "vpaddd": 2,
+            "vextracti128": 1,
+            "vmovdqa": 1,
+            "vinserti128": 1,
+            "vpmuldq": 1,
+            "vmovdqu": 1,
+            "vpmaddwd": 1
+          }
         }
       },
       {
@@ -58,7 +75,8 @@
           "samples_codec": 700,
           "samples_ymm": 0,
           "offsets_ymm_distintos": 0,
-          "sha256_perf_data": "8830b1cd722613f3b55bbb5e577a7d9f0b1f042fd064145230a4c7f30e086a88"
+          "sha256_perf_data": "8830b1cd722613f3b55bbb5e577a7d9f0b1f042fd064145230a4c7f30e086a88",
+          "mnemonicos_ymm": {}
         }
       }
     ],
@@ -74,7 +92,8 @@
           "samples_codec": 680,
           "samples_ymm": 0,
           "offsets_ymm_distintos": 0,
-          "sha256_perf_data": "4c8c17b57aa55afdeb41181415f40ce509afc367ff4e6d6cb69cd3cb3a014cce"
+          "sha256_perf_data": "4c8c17b57aa55afdeb41181415f40ce509afc367ff4e6d6cb69cd3cb3a014cce",
+          "mnemonicos_ymm": {}
         }
       },
       {
@@ -88,7 +107,15 @@
           "samples_codec": 591,
           "samples_ymm": 11,
           "offsets_ymm_distintos": 11,
-          "sha256_perf_data": "7a322ea7a2019e23e32ea940b16e31eb988c5a6b6444e5cdb7f7304afad798eb"
+          "sha256_perf_data": "7a322ea7a2019e23e32ea940b16e31eb988c5a6b6444e5cdb7f7304afad798eb",
+          "mnemonicos_ymm": {
+            "vinserti128": 1,
+            "vpaddd": 4,
+            "vextracti128": 1,
+            "vpbroadcastd": 1,
+            "vpsrad": 2,
+            "vpmaddwd": 2
+          }
         }
       },
       {
@@ -102,7 +129,15 @@
           "samples_codec": 634,
           "samples_ymm": 8,
           "offsets_ymm_distintos": 8,
-          "sha256_perf_data": "4c37ab8a627c669f0b288212109d393f6b08319af44864b2c4ad88c69d89958b"
+          "sha256_perf_data": "4c37ab8a627c669f0b288212109d393f6b08319af44864b2c4ad88c69d89958b",
+          "mnemonicos_ymm": {
+            "vpsrad": 1,
+            "vpbroadcastd": 1,
+            "vpmaddwd": 2,
+            "vpblendd": 1,
+            "vinserti128": 1,
+            "vpaddd": 2
+          }
         }
       },
       {
@@ -116,7 +151,8 @@
           "samples_codec": 825,
           "samples_ymm": 0,
           "offsets_ymm_distintos": 0,
-          "sha256_perf_data": "8aeea20c78166f80230c0d68e0a48f31fde2261c27505f13be10c50515b74ce2"
+          "sha256_perf_data": "8aeea20c78166f80230c0d68e0a48f31fde2261c27505f13be10c50515b74ce2",
+          "mnemonicos_ymm": {}
         }
       }
     ]
