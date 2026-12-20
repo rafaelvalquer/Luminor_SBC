@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Encerramento pelo final do BYE após falha de transporte
+
+O OpenSIPS passou a encerrar a tupla de um diálogo bilateral direto quando a origem já recebeu resposta ao BYE e o final remoto corresponde à entidade e ao CSeq registrados. A guarda inclui a origem no estado `CANCELING` e preserva tuplas com outras pernas. Em Debian offline, PCMA e PCMU completaram CANCEL e BYE após erro UDP real, com um DELETE, um CLOSE W2, CDR comercial encerrado e zero sessões residuais em até dois segundos por chamada. A repetição com UBSan fatal no módulo B2BL passou após corrigir a cópia de valores vazios, que falhava também no checkpoint anterior. No sentido inverso, o CANCEL ainda recebeu 403 nos dois codecs. A validação bilateral e das referências TM continua aberta. [Evidências de bancada](docs/development/call-health-intelligence.md#encerramento-pelo-final-correlacionado-do-bye)
+
 ## Falha UDP real durante o encerramento da reoferta
 
 Em Debian offline, o OpenSIPS recebeu `EACCES` do envio UDP do re-INVITE em PCMA. Uma rodada confirmou duas chamadas, nos dois sentidos, com DELETE NG, CLOSE W2 e CDR comercial correlacionados. Uma delas retornou 403 ao CANCEL. Em outra rodada, CANCEL e os dois BYEs receberam 200 e o CDR comercial fechou, mas o RTPengine manteve uma sessão por toda a janela de 10 segundos, sem DELETE NG nem CLOSE W2. Em uma rodada separada, o DELETE chegou 30,91 segundos após o 200 do BYE remoto com a limpeza periódica verificada a cada segundo. O gate permanece em falha. Faltam a correção do encerramento, a comprovação das referências TM, a repetição em PCMU e a homologação do perfil combinado. [Evidências de bancada](docs/development/call-health-intelligence.md#falha-udp-real-durante-o-encerramento-da-reoferta)

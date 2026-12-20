@@ -2220,3 +2220,36 @@ Um controle adicional verificou a limpeza B2BL a cada segundo. No primeiro senti
 | `transport-udp-eacces-pcma-cleanup-r1/call.pcap` | `e7313fbcca11e5909d445497098b6b78b3f2a5df2135c7f31671c0ff23160471` | 1 CLOSE após 30,91 s. Segundo diálogo interrompido |
 
 QG3 e QG4 permanecem em falha para esse cenário. As identidades do TM e a liberação das referências ainda carecem de evidência. A próxima revisão deve garantir que a transição terminal da sinalização continue responsável pela limpeza da mídia até a confirmação do DELETE, com idempotência e preservação dos CDRs.
+
+### Encerramento pelo final correlacionado do BYE
+
+Os logs passivos confirmaram que o caminho genérico recebia o 200 do BYE remoto e removia somente a entidade respondente. A origem permanecia em `CANCELING`. O patch registra a elegibilidade antes de marcar a tupla para remoção e só conclui um diálogo bilateral direto após o final do BYE de CSeq correspondente na perna remota. O código verifica todos os slots das entidades no envio e na resposta. O caminho especializado do re-INVITE e a limpeza periódica continuam disponíveis para seus respectivos estados.
+
+Na rodada corrigida, PCMA e PCMU repetiram o sentido originador já diagnosticado. Houve erro real do envio UDP, 200 do CANCEL, 487 do re-INVITE, 200 do BYE em cada perna, um DELETE NG e nenhum remanescente dentro da janela de dois segundos. Em cada chamada, o journal teve a sequência OPEN, CUT, OPEN e CLOSE, e o CDR comercial terminal compartilhou a mesma identidade W2. No inverso, o CANCEL recebeu 403 nos dois codecs e interrompeu a prova. A homologação bilateral e a inspeção de referências TM permanecem pendentes.
+
+| Captura local em `.worktrees/p7-w2-deferred/` | SHA-256 do PCAP |
+| --- | --- |
+| `transport-w2-terminal-v8-pcma/call.pcap` | `c3a706be21cf7348e56a90dbad066179fc8066e0123cf0e7f8238ce99df211ca` |
+| `transport-w2-terminal-v8-pcmu/call.pcap` | `61e5b3d846d391ad84f6a9fdbbc6394a73eeb8d2d7ab21b0386b78ea0184d70b` |
+| `transport-w2-terminal-reverse-v8-pcma/call.pcap` | `0f6a1c162b0a44c273dc2f72ea3e65f611d7bfe13822a1e3806d79dad8d1292a` |
+| `transport-w2-terminal-reverse-v9-pcmu/call.pcap` | `2a0c56c90776e558b4ee92ff9cf35e8ba0b957327cef5e9756bfcd1dc5676be0` |
+
+As capturas e os journals originais fundamentam a evidência do transporte. A adaptação temporária do verificador de ciclo W2 para esse recorte foi recusada pela revisão automática porque alterava as contagens esperadas. O oráculo integrado permanece pendente.
+
+O UBSan fatal de `b2b_logic` interrompeu o INVITE inicial em `fetch_ctx_value` no checkpoint anterior e na primeira build com o ajuste de BYE. O valor vazio acionava `memcpy` com destino nulo e comprimento zero. A correção preserva o resultado vazio e executa a cópia somente quando há bytes. A revisão independente aprovou os dois ajustes. PCMA e PCMU repetiram o fluxo com UBSan fatal, com CLOSE e zero sessões em ambos e sem diagnóstico do sanitizer.
+
+| Captura com UBSan em `.worktrees/p7-w2-deferred/` | SHA-256 do PCAP |
+| --- | --- |
+| `transport-w2-terminal-ubsan-v9-pcma/call.pcap` | `601879b19d9251d1bfabdba60d67d0d75b3b889fb76f9bf4d59e74c48ee1d0e3` |
+| `transport-w2-terminal-ubsan-v9-pcmu/call.pcap` | `1de09d85d1aebd9dcb7dae6e82cdaa374b3f20570a0dbd6c5771be8e28bd6fab` |
+
+As builds offline W2 e recovery aplicaram os dois ajustes sobre a fonte OpenSIPS 3.6.10 fixada. A suíte de BYE completou 20 chamadas por variante com os dois codecs, respostas finais concorrentes e silêncio do peer. As quatro rodadas W2 de renegociação direta e PRACK com 2xx retido completaram outras 10 chamadas. O oráculo existente conferiu os recibos NG, o journal e os CDRs dessas quatro rodadas. Nenhum capturador registrou descartes.
+
+| Regressão em `.worktrees/p7-w2-deferred/` | SHA-256 do PCAP |
+| --- | --- |
+| `terminal-v9-w2-codec-bye/call.pcap` | `98564440ae10502e2d7410f5c2a21d879e1dde2fe7459c6d5cb10696a5097da2` |
+| `terminal-v9-recovery-codec-bye/call.pcap` | `d9e87231759a631941ddcb1967fe572a30b356157954c175d11a4e8620f5c353` |
+| `terminal-v9-direct-pcma/call.pcap` | `d3002b1d866cf25e09826c8abfc21a95a1feee3be99512bf672800a15e645a81` |
+| `terminal-v9-direct-pcmu/call.pcap` | `b5f0de76ee3288abeab9c651e71c3413c3c687a9aad76de69e457e53d29f4825` |
+| `terminal-v9-prack-pcma/call.pcap` | `35d908e48440bca1ef58dfddc87cbf04717e6ad16e75fa69e560fd2271068e60` |
+| `terminal-v9-prack-pcmu/call.pcap` | `35a16da2c5057eac25a9bcfe652ef8da86a93062036069c076150afba6c7f827` |

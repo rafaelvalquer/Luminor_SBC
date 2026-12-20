@@ -97,15 +97,16 @@
  
 --- a/modules/b2b_logic/records.h
 +++ b/modules/b2b_logic/records.h
-@@ -37,6 +37,7 @@
+@@ -37,6 +37,8 @@
   * has already been terminated from b2b_entities; see B2B_NOTIFY_FL_TERM_BYE */
  #define ENTITY_FL_TERM_BYE       (1<<0)
  #define ENTITY_FL_REPLY_RECEIVED (1<<1)
 +#define ENTITY_FL_TERM_REINVITE (1<<5)
++#define ENTITY_FL_TERM_DIRECT_BYE (1<<6)
  #define ENTITY_FL_RECOVERY_BYE   (1<<2)
  #define ENTITY_FL_BYE_UNSENT_REINVITE (1<<3)
  #define ENTITY_FL_REINVITE_NOT_DISPATCHED (1<<4)
-@@ -60,6 +61,9 @@
+@@ -60,6 +62,9 @@
  	int init_maxfwd;
  	unsigned int flags;
  	unsigned int last_rcv_code;
@@ -117,7 +118,7 @@
  	unsigned short sdp_type;
 --- a/modules/b2b_logic/logic.c
 +++ b/modules/b2b_logic/logic.c
-@@ -855,6 +855,24 @@
+@@ -855,6 +855,55 @@
  	}							\
  }while(0)
  
@@ -139,23 +140,56 @@
 +	return result;
 +}
 +
++static int is_direct_term_pair(const b2bl_tuple_t *tuple, const b2bl_entity_id_t *entity)
++{
++	const b2bl_entity_id_t *peer = entity->peer;
++	int i;
++
++	if (!peer || peer->peer != entity || !(peer->flags & ENTITY_FL_TERM_BYE) ||
++			tuple->scenario_id != B2B_TOP_HIDING_ID_PTR || tuple->bridge_entities[2] ||
++			entity->state != B2BL_ENT_CONFIRMED ||
++			(peer->state != B2BL_ENT_CONFIRMED && peer->state != B2BL_ENT_CANCELING) ||
++			entity->prev || entity->next || peer->prev || peer->next)
++		return 0;
++
++	for (i = 0; i < MAX_B2BL_ENT; i++)
++		if ((tuple->clients[i] && tuple->clients[i] != entity && tuple->clients[i] != peer) ||
++				(tuple->servers[i] && tuple->servers[i] != entity && tuple->servers[i] != peer))
++			return 0;
++
++	return 1;
++}
++
++static void send_terminating_bye(b2bl_tuple_t *tuple, b2bl_entity_id_t *entity,
++		b2b_req_data_t *request)
++{
++	/* b2b_mark_todel() later replaces the tuple state. */
++	int direct_bye = !IS_BRIDGING_STATE(tuple->state) && is_direct_term_pair(tuple, entity);
++
++	if (send_request_with_cseq(request, &entity->terminating_bye_cseq) >= 0 &&
++			entity->terminating_bye_cseq && direct_bye)
++		entity->flags |= ENTITY_FL_TERM_DIRECT_BYE;
++}
++
  static int ack_and_term_entity(b2bl_tuple_t *tuple, b2bl_entity_id_t *entity,
  	unsigned int statuscode)
  {
-@@ -876,7 +894,7 @@
+@@ -876,7 +925,7 @@
  	memset(&req_data, 0, sizeof(b2b_req_data_t));
  	PREP_REQ_DATA(entity);
  	req_data.method = &str_init("BYE");
 -	b2b_api.send_request(&req_data);
-+	send_request_with_cseq(&req_data, &entity->terminating_bye_cseq);
++	send_terminating_bye(tuple, entity, &req_data);
  
  	entity->disconnected = 1;
  
-@@ -1458,6 +1476,25 @@
+@@ -1458,6 +1507,27 @@
  		}
  	}
  
-+	if (entity->peer && (entity->peer->flags & ENTITY_FL_TERM_REINVITE)) {
++	if (entity->peer && ((entity->peer->flags & ENTITY_FL_TERM_REINVITE) ||
++			((entity->flags & ENTITY_FL_TERM_DIRECT_BYE) &&
++			 is_direct_term_pair(tuple, entity)))) {
 +		unsigned int cseq;
 +		int code = msg->first_line.u.reply.statuscode;
 +
@@ -177,7 +211,7 @@
  	if (msg->first_line.u.reply.statuscode >= 200) {
  		entity->flags |= ENTITY_FL_REPLY_RECEIVED;
  		entity->last_rcv_code = msg->first_line.u.reply.statuscode;
-@@ -1675,7 +1712,12 @@
+@@ -1675,7 +1745,12 @@
  		/* Decrement Max-Forwards value */
  		if ((maxfwd = b2b_msg_get_maxfwd(msg)) > (int)0)
  			req_data.maxfwd = maxfwd;
@@ -191,7 +225,7 @@
  		if (sent < 0)
  		{
  			LM_ERR("Sending request failed [%.*s]\n", peer->key.len, peer->key.s);
-@@ -1806,6 +1848,10 @@
+@@ -1806,6 +1881,10 @@
  	 * Once the UAS cell expires, TM may classify that ACK as unknown. */
  	if (request_id == B2B_ACK && ((flags & B2B_NOTIFY_FL_ACK_RECOVERY) ||
  			(tuple->to_del && (entity->flags & ENTITY_FL_RECOVERY_BYE))))
@@ -202,7 +236,7 @@
  		goto done;
  	/* if the request is an ACK and the tuple is marked to_del -> then delete the record and return */
  	if(tuple->to_del)
-@@ -1858,6 +1904,28 @@
+@@ -1858,6 +1937,28 @@
  		if (flags & B2B_NOTIFY_FL_TERM_BYE) {
  			struct b2b_context *context = current_processing_ctx ? b2b_api.get_context() : NULL;
  
