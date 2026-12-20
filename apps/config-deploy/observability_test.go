@@ -314,3 +314,48 @@ func TestDeclaredCDRFrameRequiresMatchingArtifact(t *testing.T) {
 		t.Fatal("runtime without framed emitter passed a v2 readiness check")
 	}
 }
+
+func TestDeclaredRoutingR2RequiresMatchingArtifact(t *testing.T) {
+	const r1 = `{"observability":{"level":"standard","routing_journal_format":"r1"}}`
+	const r2 = `{"observability":{"level":"standard","routing_journal_format":"r2"}}`
+	legacy := testCdrSubscription + "\n" + testRoutingSubscription + "\n"
+	emitter := "    " + routingR2Emitter + `field", "value");` + "\n"
+	provenance := routingR2Requirement + "\n" + legacy + emitter
+	for _, fixture := range []struct {
+		name, profile, config string
+		ok                    bool
+	}{
+		{"default", `{"observability":{"level":"standard"}}`, legacy, true},
+		{"explicit r1", r1, legacy, true},
+		{"explicit r2", r2, provenance, true},
+		{"missing marker", r2, legacy + emitter, false},
+		{"missing emitter", r2, routingR2Requirement + "\n" + legacy, false},
+		{"duplicate marker", r2, routingR2Requirement + "\n" + provenance, false},
+		{"duplicate emitter", r2, provenance + emitter, false},
+		{"missing subscription", r2, strings.ReplaceAll(provenance, testRoutingSubscription, ""), false},
+		{"undeclared r2", `{}`, provenance, false},
+		{"r1 with r2 artifact", r1, provenance, false},
+		{"essential r2", `{"observability":{"level":"essential","routing_journal_format":"r2"}}`, provenance, false},
+		{"null", `{"observability":{"level":"standard","routing_journal_format":null}}`, legacy, false},
+		{"unknown", `{"observability":{"level":"standard","routing_journal_format":"r3"}}`, legacy, false},
+	} {
+		t.Run(fixture.name, func(t *testing.T) {
+			policy, err := observabilityRequirements([]byte(fixture.profile), fixture.config)
+			if (err == nil) != fixture.ok || (fixture.ok && policy.routingR2 != (fixture.profile == r2)) {
+				t.Fatalf("observabilityRequirements = %+v, %v", policy, err)
+			}
+		})
+	}
+	policy, err := observabilityRequirements([]byte(r2), provenance)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := policy.runtimeReady([]byte(provenance)); err != nil {
+		t.Fatal(err)
+	}
+	for _, config := range []string{legacy, strings.ReplaceAll(provenance, testRoutingSubscription, "")} {
+		if err := policy.runtimeReady([]byte(config)); err == nil {
+			t.Fatal("runtime without required routing r2 emission passed readiness")
+		}
+	}
+}

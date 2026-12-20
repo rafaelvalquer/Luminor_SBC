@@ -296,6 +296,15 @@ else
         --cdr-socket /run/luminor-sbc-evi/events.sock "${trunks[@]}"
 fi
 
+routing_r2=0
+if grep -Fqx '# luminor-requires: routing-provenance-v2' -- "$work/config/opensips.cfg"; then
+    routing_r2=1
+    [[ $observability_storage &&
+       $(dpkg-deb -f "${packages[luminor-sbc-cdr-spool]}" X-Luminor-Routing-Journal) == r2 &&
+       $(dpkg-deb -f "${packages[luminor-sbc-config]}" X-Luminor-Routing-Journal) == r2 ]] ||
+        die 'routing provenance r2 requires a dedicated journal and compatible spool and configuration packages'
+fi
+
 if [[ $w2_journal ]]; then
     if ((!deferred_pair)); then dpkg-deb -x "${packages[luminor-sbc-config]}" "$work/w2-config"; fi
     LUMINOR_OBSERVABILITY_RTCP_WINDOW_JOURNAL="$w2_journal" LUMINOR_RTCP_W2_DEFERRED="$w2_deferred" \
@@ -413,6 +422,11 @@ installed_ready() {
             /run/luminor-sbc-signaling/opensips.cfg &&
             /opt/luminor/sbc/bin/luminor-cdr-spool verify-active-journal-v2 "$observability_storage/cdr/events.log" || return 1
     fi
+    if ((routing_r2)); then
+        grep -Fqx "    subscribe_event(\"E_LUMINOR_ROUTING_ATTEMPT\", \"flatstore:$observability_storage/routing/events.log\");" \
+            /run/luminor-sbc-signaling/opensips.cfg &&
+            /opt/luminor/sbc/bin/luminor-cdr-spool verify-active-routing-r2 "$observability_storage/routing/events.log" || return 1
+    fi
     if [[ $w2_journal ]]; then
         [[ -S /run/luminor-rtcp-ingress/hep.sock && -S /run/luminor-rtcp-admission/rtcp.sock ]] &&
             grep -Fqx "    subscribe_event(\"E_LUMINOR_RTCP_WINDOW\", \"flatstore:$w2_journal\");" \
@@ -432,10 +446,10 @@ if ! installed_ready; then
     systemctl show -p Id -p ActiveState -p SubState "${units[@]}" >&2
     die 'installed services did not become ready'
 fi
-if [[ $w2_journal ]]; then
+if [[ $w2_journal ]] || ((routing_r2)); then
     curl -fsS --max-time 5 --unix-socket /run/luminor-sbc-agent/control.sock \
         --data-binary @"$work/profile.json" http://localhost/v1/config/compile >"$work/recompiled.cfg" &&
         cmp -s -- "$work/config/opensips.cfg" "$work/recompiled.cfg" ||
-        die 'Node Agent did not preserve RTCP W2 when recompiling the installed profile'
+        die 'Node Agent did not preserve required observability when recompiling the installed profile'
 fi
 printf 'Luminor SBC v0.1.0 installed (%s). Console: http://127.0.0.1:8080/\n' "$release"

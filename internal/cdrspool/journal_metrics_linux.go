@@ -15,20 +15,34 @@ import (
 const journalMetricsStaleAfter = 5 * time.Second
 
 type journalMetrics struct {
-	mu         sync.Mutex
-	checked    time.Time
-	checkpoint int64
-	pending    uint64
-	retained   uint64
-	up         bool
-	storage    journalStorage
-	blocked    uint64
+	mu           sync.Mutex
+	checked      time.Time
+	checkpoint   int64
+	pending      uint64
+	retained     uint64
+	up           bool
+	storage      journalStorage
+	blocked      uint64
+	routingProof routingJournalProof
 }
 
 func (metrics *journalMetrics) observe(path string, uid, gid uint32, cursor journalCursor, advanced bool, importErr error) {
+	metrics.observePass(path, uid, gid, cursor, advanced, importErr, routingJournalProof{})
+}
+
+func (metrics *journalMetrics) observePass(path string, uid, gid uint32, cursor journalCursor, advanced bool, importErr error, routingBefore routingJournalProof) {
 	now := time.Now()
 	pending, retained, measureErr := journalUsage(path, uid, gid, cursor)
 	storage := measureJournalStorage(path, uid, gid)
+	var proof routingJournalProof
+	if routingBefore.inode != 0 && importErr == nil && measureErr == nil {
+		if file, current, err := openRoutingProvenanceJournal(path, uid, gid); err == nil {
+			_ = file.Close()
+			if current == routingBefore {
+				proof = current
+			}
+		}
+	}
 	metrics.mu.Lock()
 	defer metrics.mu.Unlock()
 	metrics.checked = now
@@ -40,6 +54,7 @@ func (metrics *journalMetrics) observe(path string, uid, gid uint32, cursor jour
 		metrics.checkpoint = now.Unix()
 	}
 	metrics.pending, metrics.retained, metrics.up = pending, retained, importErr == nil && measureErr == nil
+	metrics.routingProof = proof
 }
 
 func journalUsage(path string, uid, gid uint32, cursor journalCursor) (pending, retained uint64, err error) {

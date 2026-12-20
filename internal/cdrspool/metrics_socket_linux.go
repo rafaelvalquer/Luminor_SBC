@@ -59,6 +59,9 @@ func (supervisor *admissionSupervisor) metricsEndpoint(path string, shared bool,
 	mux.HandleFunc("GET "+journalFrameCapabilityRoute, func(w http.ResponseWriter, _ *http.Request) {
 		supervisor.serveJournalFrameCapability(w, journal)
 	})
+	mux.HandleFunc("GET "+routingProvenanceCapabilityRoute, func(w http.ResponseWriter, _ *http.Request) {
+		supervisor.serveRoutingProvenanceCapability(w)
+	})
 	mux.HandleFunc("GET /metrics", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		sample, err := supervisor.prometheusMetrics()

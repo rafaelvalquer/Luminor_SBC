@@ -91,7 +91,13 @@ fi
 LUMINOR_CLEAN_VERIFY_ONLY=1 bash "$input/verify-integrated-clean-debian.sh" "$input" "$evidence"
 if [[ $storage ]]; then
     [[ $(wc -l <"$journal") == 5 ]]
-    grep -q '^r1|' "$routing"
+    routing_format=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["observability"].get("routing_journal_format", "r1"))' "$input/profile.json")
+    grep -q "^$routing_format|" "$routing"
+    if [[ $routing_format == r2 ]]; then
+        /opt/luminor/sbc/bin/luminor-cdr-spool verify-active-routing-r2 "$routing"
+        profile_sha=$(sha256sum "$input/profile.json" | cut -d ' ' -f1)
+        awk -F'|' -v hash="$profile_sha" '$1 == "r2" { if (NF != 18 || $18 != hash) exit 1; found=1 } END { if (!found) exit 1 }' "$routing"
+    fi
     for _ in {1..40}; do
         matched=$(runuser -u postgres -- psql -XAtq -v ON_ERROR_STOP=1 -d luminor_alpha -c \
           'SELECT count(*) FROM luminor.call_routing_attempt r JOIN luminor.commercial_session c USING (node,boot,logical_call) JOIN luminor.sip_trace t ON (t.node,t.boot,t.id)=(r.node,r.boot,r.logical_call) WHERE r.attempt=1')

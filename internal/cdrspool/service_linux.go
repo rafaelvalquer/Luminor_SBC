@@ -233,6 +233,10 @@ func startJournalWorkers(ctx context.Context, config ServiceConfig, state, path 
 	}
 	run, cancel := context.WithCancel(ctx)
 	journalDone, sinkDone := make(chan struct{}), make(chan struct{})
+	if metrics != nil {
+		metrics.path, metrics.uid, metrics.gid = path, config.EVI.PublisherUID, config.EVI.WriterGID
+		metrics.worker, metrics.workerDone = run, journalDone
+	}
 	go func() {
 		defer close(journalDone)
 		replayJournal(run, path, state, config.Node, config.EVI.PublisherUID, config.EVI.WriterGID,

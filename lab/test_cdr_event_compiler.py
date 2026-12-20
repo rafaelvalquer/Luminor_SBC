@@ -174,6 +174,50 @@ class CDRCompilerTests(unittest.TestCase):
                 self.assertEqual(preview.returncode, 1, preview.stderr)
                 self.assertIn("observability.cdr_journal_format", preview.stdout + preview.stderr)
 
+    def test_standard_routing_provenance_is_explicit_and_simulator_shares_artifact(self):
+        profile = json.loads(PROFILE.read_text(encoding="utf-8"))
+        profile["observability"] = {"level": "standard"}
+        result, legacy = self.compile([], profile, OBSERVABILITY_RUNTIME)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        profile["observability"]["routing_journal_format"] = "r1"
+        result, explicit = self.compile([], profile, OBSERVABILITY_RUNTIME)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(explicit, legacy)
+        for journal_format in ("v1", "v2"):
+            with self.subTest(cdr_journal_format=journal_format), TemporaryDirectory() as directory:
+                profile["observability"].update(routing_journal_format="r2", cdr_journal_format=journal_format)
+                result, artifact = self.compile([], profile, OBSERVABILITY_RUNTIME)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertTrue(artifact.startswith("# luminor-requires: routing-provenance-v2\n"))
+                self.assertEqual(artifact.count('"r2|fixture-node|'), 1)
+                self.assertNotIn('"r1|fixture-node|', artifact)
+                source_hash = sha256(json.dumps(profile).encode("utf-8")).hexdigest()
+                self.assertIn(f'$var(trace_egress)|{source_hash}");', artifact)
+                self.assertEqual(artifact.count('    subscribe_event("E_LUMINOR_ROUTING_ATTEMPT", "flatstore:/var/lib/luminor/routing.log");'), 1)
+                self.assertEqual('cdr-journal-frame-v2' in artifact, journal_format == "v2")
+                result = self.invoke(directory, ["--simulate", "pbx", "7000"], profile, OBSERVABILITY_RUNTIME)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(json.loads(result.stdout)["artifact_sha256"], sha256(artifact.encode("utf-8")).hexdigest())
+
+    def test_routing_provenance_rejects_invalid_or_essential_format(self):
+        profile = json.loads(PROFILE.read_text(encoding="utf-8"))
+        for level, value in (("standard", None), ("standard", []), ("standard", "R2"),
+                             ("standard", "r3"), ("standard", 2), ("essential", "r2")):
+            with self.subTest(level=level, routing_journal_format=value):
+                profile["observability"] = {"level": level, "routing_journal_format": value}
+                result, artifact = self.compile([], profile, OBSERVABILITY_RUNTIME)
+                self.assertEqual(result.returncode, 1)
+                self.assertIsNone(artifact)
+                self.assertIn("observability.routing_journal_format", result.stderr)
+
+        profile["observability"] = {"level": "standard", "routing_journal_format": "r2"}
+        result, artifact = self.compile(OPTIONS + ["--cdr-journal", "/run/luminor/cdr.log",
+                                                 "--routing-trace", "--routing-trace-provenance"],
+                                        profile, OBSERVABILITY_RUNTIME)
+        self.assertEqual(result.returncode, 1)
+        self.assertIsNone(artifact)
+        self.assertIn("cannot combine a declared profile with instrumentation options", result.stderr)
+
     def test_observability_rejects_invalid_policies_without_an_artifact(self):
         profile = json.loads(PROFILE.read_text(encoding="utf-8"))
         for policy in (None, [], {}, {"level": "diagnostic"}, {"level": []},

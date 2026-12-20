@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"flag"
+	"fmt"
 	"log/slog"
 	"os"
 	"os/signal"
@@ -20,6 +21,28 @@ import (
 )
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == "routing-journal-formats" {
+		if len(os.Args) != 2 {
+			slog.Error("routing journal formats does not accept arguments")
+			os.Exit(2)
+		}
+		fmt.Println("r1 r2")
+		return
+	}
+	if len(os.Args) > 1 && os.Args[1] == "verify-active-routing-r2" {
+		if len(os.Args) != 3 {
+			slog.Error("routing journal capability requires one absolute journal path")
+			os.Exit(2)
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+		err := cdrspool.VerifyActiveRoutingProvenance(ctx, "/run/luminor-cdr-metrics/metrics.sock", os.Args[2])
+		cancel()
+		if err != nil {
+			slog.Error("running CDR spool has not confirmed routing provenance r2 on this journal")
+			os.Exit(1)
+		}
+		return
+	}
 	if len(os.Args) > 1 && os.Args[1] == "capture-rtcp" {
 		if err := captureRTCP(os.Args[2:]); err != nil {
 			slog.Error("RTCP capture stopped", "error", err)

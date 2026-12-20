@@ -1,6 +1,7 @@
 package cdrspool
 
 import (
+	"context"
 	"fmt"
 	"strings"
 	"sync"
@@ -8,13 +9,17 @@ import (
 )
 
 type routingReplayMetrics struct {
-	journal journalMetrics
-	limits  Limits
-	mu      sync.Mutex
-	checked time.Time
-	usage   QueueUsage
-	up      bool
-	failed  uint64
+	journal    journalMetrics
+	path       string
+	uid, gid   uint32
+	worker     context.Context
+	workerDone <-chan struct{}
+	limits     Limits
+	mu         sync.Mutex
+	checked    time.Time
+	usage      QueueUsage
+	up         bool
+	failed     uint64
 }
 
 func (metrics *routingReplayMetrics) observeDelivery(spool *Spool, replayErr error) {

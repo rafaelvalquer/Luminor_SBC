@@ -148,12 +148,19 @@ const journalPendingSuffix = ".pending"
 const journalPublishBatch = 8
 
 func importDecodedJournal(ctx context.Context, path, state, node string, uid, gid uint32, cursor *journalCursor, put journalPublisher, decode journalDecoder, commercial bool) error {
+	_, err := importDecodedJournalPass(ctx, path, state, node, uid, gid, cursor, put, decode, commercial)
+	return err
+}
+
+// importDecodedJournalPass reports the active file actually read by this pass.
+// A predecessor pass may advance the cursor to its successor without reading it.
+func importDecodedJournalPass(ctx context.Context, path, state, node string, uid, gid uint32, cursor *journalCursor, put journalPublisher, decode journalDecoder, commercial bool) (journalCursor, error) {
 	if err := validateJournalDirectory(path, uid, gid); err != nil {
-		return err
+		return journalCursor{}, err
 	}
 	active, successor, err := openJournal(path, uid, gid)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
-		return err
+		return journalCursor{}, err
 	}
 	if active != nil {
 		defer active.Close()
@@ -161,13 +168,13 @@ func importDecodedJournal(ctx context.Context, path, state, node string, uid, gi
 	// The rotation marker must exist before the writer switches names. Check
 	// after opening the active file so a fresh spool cannot skip its predecessor.
 	if _, err := os.Lstat(path + journalPendingSuffix); err == nil {
-		return ErrInvalid
+		return journalCursor{}, ErrInvalid
 	} else if !errors.Is(err, os.ErrNotExist) && !(active != nil && errors.Is(err, syscall.ENAMETOOLONG)) {
-		return err
+		return journalCursor{}, err
 	}
 	if active != nil {
 		if cursor.matches(successor) {
-			return readJournal(ctx, active, state, node, cursor, successor, put, nil, decode, nil, commercial)
+			return successor, readJournal(ctx, active, state, node, cursor, successor, put, nil, decode, nil, commercial)
 		}
 	}
 
@@ -176,24 +183,24 @@ func importDecodedJournal(ctx context.Context, path, state, node string, uid, gi
 	absent := errors.Is(err, os.ErrNotExist) || (active != nil && errors.Is(err, syscall.ENAMETOOLONG))
 	if absent && cursor.Inode == 0 {
 		if active == nil {
-			return nil
+			return journalCursor{}, nil
 		}
-		return readJournal(ctx, active, state, node, cursor, successor, put, nil, decode, nil, commercial)
+		return successor, readJournal(ctx, active, state, node, cursor, successor, put, nil, decode, nil, commercial)
 	}
 	if errors.Is(err, os.ErrNotExist) {
-		return ErrInvalid
+		return journalCursor{}, ErrInvalid
 	}
 	if err != nil {
-		return err
+		return journalCursor{}, err
 	}
 	defer sealed.Close()
 	if active != nil && predecessor.matches(successor) {
 		// The active file was opened before the name switch and the sealed
 		// file after publication. Retry with a consistent pair.
-		return ErrInvalid
+		return journalCursor{}, ErrInvalid
 	}
 	if cursor.Inode != 0 && !cursor.matches(predecessor) {
-		return ErrInvalid
+		return journalCursor{}, ErrInvalid
 	}
 	finish := func() error {
 		if active == nil {
@@ -210,10 +217,10 @@ func importDecodedJournal(ctx context.Context, path, state, node string, uid, gi
 	if commercial {
 		recovery, err = readJournalRecovery(path, predecessor)
 		if err != nil {
-			return err
+			return journalCursor{}, err
 		}
 	}
-	return readJournal(ctx, sealed, state, node, cursor, predecessor, put, finish, decode, recovery, commercial)
+	return journalCursor{}, readJournal(ctx, sealed, state, node, cursor, predecessor, put, finish, decode, recovery, commercial)
 }
 
 func readJournal(ctx context.Context, file *os.File, state, node string, cursor *journalCursor, segment journalCursor, put journalPublisher, finishSealed func() error, decode journalDecoder, recovery *journalRecovery, commercial bool) error {
@@ -364,17 +371,34 @@ func readLegacyJournalRecord(reader *bufio.Reader, node string, position *journa
 	position.Offset += int64(len(line))
 	return event, nil
 }
+func replayJournalPass(ctx context.Context, path, state, node string, uid, gid uint32, cursor *journalCursor, spool *Spool, metrics *journalMetrics, decode journalDecoder, stream string) error {
+	before := *cursor
+	var routingBefore routingJournalProof
+	if stream == "routing" && metrics != nil {
+		// Hold the file open through the pass so rotation cannot reuse its inode.
+		active, proof, err := openRoutingProvenanceJournal(path, uid, gid)
+		if err == nil {
+			defer active.Close()
+			routingBefore = proof
+		}
+	}
+	activeRead, err := importDecodedJournalPass(ctx, path, state, node, uid, gid, cursor, spool.putBatch, decode, stream == "cdr")
+	if activeRead.Inode != routingBefore.inode || activeRead.Device != routingBefore.device {
+		routingBefore = routingJournalProof{}
+	}
+	if metrics != nil && ctx.Err() == nil {
+		metrics.observePass(path, uid, gid, *cursor, *cursor != before, err, routingBefore)
+	}
+	return err
+}
+
 func replayJournal(ctx context.Context, path, state, node string, uid, gid uint32, cursor journalCursor, spool *Spool, metrics *journalMetrics, decode journalDecoder, stream string) {
 	ticker := time.NewTicker(time.Second)
 	defer ticker.Stop()
 	lastProblem := ""
 	lastOffset := int64(-1)
 	for ctx.Err() == nil {
-		before := cursor
-		err := importDecodedJournal(ctx, path, state, node, uid, gid, &cursor, spool.putBatch, decode, stream == "cdr")
-		if metrics != nil && ctx.Err() == nil {
-			metrics.observe(path, uid, gid, cursor, cursor != before, err)
-		}
+		err := replayJournalPass(ctx, path, state, node, uid, gid, &cursor, spool, metrics, decode, stream)
 		if err != nil {
 			problem, offset := "io_or_admission", int64(-1)
 			var recordErr *journalRecordError

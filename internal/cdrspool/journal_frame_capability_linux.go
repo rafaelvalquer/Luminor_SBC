@@ -91,7 +91,21 @@ func VerifyActiveJournalFrame(ctx context.Context, socketPath, journalPath strin
 	if err := framedWriterBoundary(file, info.Size()); err != nil {
 		return err
 	}
+	if err := verifyJournalCapabilityResponse(ctx, socketPath, journalFrameCapabilityRoute, journalFrameCapability(stat.Dev, stat.Ino), false); err != nil {
+		return err
+	}
+	current, err := os.Lstat(journalPath)
+	if err != nil {
+		return err
+	}
+	if current.Mode() != 0640 || !os.SameFile(info, current) ||
+		current.Sys().(*syscall.Stat_t).Nlink != 1 {
+		return ErrInvalid
+	}
+	return nil
+}
 
+func verifyJournalCapabilityResponse(ctx context.Context, socketPath, route, expected string, requireNoStore bool) error {
 	transport := &http.Transport{
 		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
 			return (&net.Dialer{}).DialContext(ctx, "unix", socketPath)
@@ -104,7 +118,7 @@ func VerifyActiveJournalFrame(ctx context.Context, socketPath, journalPath strin
 			return http.ErrUseLastResponse
 		},
 	}
-	request, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://localhost"+journalFrameCapabilityRoute, nil)
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://localhost"+route, nil)
 	if err != nil {
 		return err
 	}
@@ -113,23 +127,15 @@ func VerifyActiveJournalFrame(ctx context.Context, socketPath, journalPath strin
 		return err
 	}
 	defer response.Body.Close()
-	if response.StatusCode != http.StatusOK || response.Header.Get("Content-Type") != journalFrameContentType {
+	if response.StatusCode != http.StatusOK || response.Header.Get("Content-Type") != journalFrameContentType ||
+		(requireNoStore && response.Header.Get("Cache-Control") != "no-store") {
 		return ErrInvalid
 	}
-	expected := journalFrameCapability(stat.Dev, stat.Ino)
 	body, err := io.ReadAll(io.LimitReader(response.Body, int64(len(expected)+1)))
 	if err != nil {
 		return err
 	}
 	if string(body) != expected {
-		return ErrInvalid
-	}
-	current, err := os.Lstat(journalPath)
-	if err != nil {
-		return err
-	}
-	if current.Mode() != 0640 || !os.SameFile(info, current) ||
-		current.Sys().(*syscall.Stat_t).Nlink != 1 {
 		return ErrInvalid
 	}
 	return nil

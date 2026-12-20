@@ -22,6 +22,9 @@ Maintainer: Luminor SBC
 Depends: systemd
 Description: Luminor SBC durable CDR collector and private metrics socket
 EOF
+if formats=$(timeout 3s "$binary" routing-journal-formats 2>/dev/null) && [[ $formats == 'r1 r2' ]]; then
+    sed -i '/^Description:/i X-Luminor-Routing-Journal: r2' "$stage/DEBIAN/control"
+fi
 install -Dm0755 "$binary" "$stage/opt/luminor/sbc/bin/luminor-cdr-spool"
 install -Dm0644 "$repo/infrastructure/systemd/luminor-sbc-cdr-spool.service" \
     "$stage/usr/lib/systemd/system/luminor-sbc-cdr-spool.service"

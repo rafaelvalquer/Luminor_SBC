@@ -3205,9 +3205,9 @@ class ObservabilityRuntimeUnavailable(RuntimeError):
 
 
 def read_observability(policy):
-    allowed = {"level", "sip_ladder_trunks", "cdr_journal_format"}
+    allowed = {"level", "sip_ladder_trunks", "cdr_journal_format", "routing_journal_format"}
     if not isinstance(policy, dict) or not {"level"} <= policy.keys() <= allowed:
-        raise ObservabilityPolicyError("observability", "expected level, optional sip_ladder_trunks and cdr_journal_format")
+        raise ObservabilityPolicyError("observability", "expected level and optional sip_ladder_trunks, cdr_journal_format and routing_journal_format")
     level = policy["level"]
     if level not in ("essential", "standard"):
         raise ObservabilityPolicyError("observability.level", "expected essential or standard")
@@ -3220,7 +3220,12 @@ def read_observability(policy):
     journal_format = policy.get("cdr_journal_format", "v1")
     if journal_format not in ("v1", "v2"):
         raise ObservabilityPolicyError("observability.cdr_journal_format", "expected v1 or v2")
-    return level, trunks, journal_format
+    routing_format = policy.get("routing_journal_format", "r1")
+    if routing_format not in ("r1", "r2"):
+        raise ObservabilityPolicyError("observability.routing_journal_format", "expected r1 or r2")
+    if routing_format == "r2" and level != "standard":
+        raise ObservabilityPolicyError("observability.routing_journal_format", "r2 requires standard")
+    return level, trunks, journal_format, routing_format
 
 
 def validate_routing_journal(path, socket, cdr_journal):
@@ -3242,8 +3247,8 @@ def observability_journal_paths(path):
     return {path, path + ".pending", path + ".sealed"}
 
 
-def apply_observability(config, profile, level, ladder_trunks, journal_format, *, media_attempt_binding=False,
-                        media_observations=False):
+def apply_observability(config, profile, level, ladder_trunks, journal_format, routing_format, *, profile_sha256=None,
+                        media_attempt_binding=False, media_observations=False):
     keys = ("CDR_SOCKET", "NODE", "GENERATION", "CDR_JOURNAL")
     if level == "standard":
         keys += ("ROUTING_JOURNAL",)
@@ -3269,7 +3274,10 @@ def apply_observability(config, profile, level, ladder_trunks, journal_format, *
         if journal_format == "v2":
             config = f"{CDR_JOURNAL_V2_REQUIREMENT}\n{config}"
         if trace_journal is not None:
-            config = enable_routing_attempts(config, node, journal, trace_journal)
+            if routing_format == "r2" and profile_sha256 is None:
+                raise ValueError("routing provenance requires a profile SHA-256")
+            config = enable_routing_attempts(config, node, journal, trace_journal,
+                                             profile_sha256=profile_sha256 if routing_format == "r2" else None)
         if media_observations:
             relay = 'loadmodule "rtp_relay.so"\n'
             routing = f'    subscribe_event("E_LUMINOR_ROUTING_ATTEMPT", "flatstore:{trace_journal}");\n'
@@ -3400,12 +3408,13 @@ def main():
                                  routing_admission=args.routing_trace_admission,
                                  routing_unmatched=args.routing_trace_unmatched,
                                  routing_availability=args.routing_trace_availability,
-                                 trace_provenance=args.routing_trace_provenance)
+                                 trace_provenance=args.routing_trace_provenance or (observability is not None and observability[3] == "r2"))
         if rc2_draft:
             config = RC2_DRAFT_REQUIREMENT + "\n" + config
             check_v2_artifact_size(profile, config)
         if observability is not None:
             config = apply_observability(config, profile, *observability,
+                                         profile_sha256=sha256(raw_profile).hexdigest() if observability[3] == "r2" else None,
                                          media_attempt_binding=args.media_attempt_binding or args.media_observations,
                                          media_observations=args.media_observations)
         if simulation:

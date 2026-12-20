@@ -253,6 +253,7 @@ Maintainer: Luminor Software <maintainer@luminor.invalid>
 Depends: systemd, luminor-sbc-opensips-modules (= $modules_version), luminor-sbc-rtpengine (= $rtpengine_version), python3, sed, iproute2, util-linux
 Suggests: nftables, opensips-http-modules (= 3.6.10-1), opensips-prometheus-module (= 3.6.10-1)
 X-Luminor-RTCP-W2-Runtime: w2
+X-Luminor-Routing-Journal: r2
 Description: Luminor SBC engine configuration and service units
  Optional standalone units, baseline configuration examples and preflight tooling.
 CONTROL

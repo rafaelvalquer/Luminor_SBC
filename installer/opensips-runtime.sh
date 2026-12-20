@@ -14,6 +14,61 @@ esac
 
 cdr_format=v1
 if grep -Fqx '# luminor-requires: cdr-journal-frame-v2' -- "$config"; then cdr_format=v2; fi
+
+# The optional r2 writer is compiled as a canonical, single-line emitter and
+# subscription. Validate that contract before rendering or starting the daemon.
+# Legacy artifacts keep their existing path, but an r2 emitter without its
+# marker is always refused.
+if ! routing_r2_path=$(LC_ALL=C awk '
+    BEGIN {
+        marker = "# luminor-requires: routing-provenance-v2"
+        row_prefix = "    pv_printf($avp(trace_attempt_row), \"r2|"
+        row_body = "|$shv(cdr_generation)|$var(cdr_call)|$var(cdr_attempt)|$var(cdr_sec)|$var(cdr_usec)|$b2b_logic.ctx(trace_ingress)|$b2b_logic.ctx(trace_route)|$b2b_logic.ctx(trace_group)|$b2b_logic.ctx(trace_strategy)|$var(trace_host)|$var(trace_port)|$var(trace_profile)|$var(trace_engine)|$var(trace_retry_code)|$var(trace_egress)|"
+        subscription = "    subscribe_event(\"E_LUMINOR_ROUTING_ATTEMPT\", \"flatstore:"
+        raise = "    raise_event(\"E_LUMINOR_ROUTING_ATTEMPT\", , $avp(trace_attempt_row));"
+    }
+    $0 == marker { markers++ }
+    index($0, "r2|") && (index($0, "trace_attempt_row") || index($0, "E_LUMINOR_ROUTING_ATTEMPT")) {
+        emitters++
+        split($0, fields, "|")
+        node = fields[2]
+        hash = substr(fields[18], 1, 64)
+        if (node ~ /^[A-Za-z0-9][A-Za-z0-9_.-]*$/ && length(node) <= 64 &&
+            length(hash) == 64 && hash ~ /^[a-f0-9]+$/ &&
+            $0 == row_prefix node row_body hash "\");") canonical_emitters++
+    }
+    index($0, "E_LUMINOR_ROUTING_ATTEMPT") {
+        if ($0 == raise) raises++
+        else if (index($0, subscription) == 1) {
+            candidate = substr($0, length(subscription) + 1)
+            path = substr(candidate, 1, length(candidate) - 3)
+            if ($0 == subscription path "\");" && path ~ /^\/([A-Za-z0-9_.-]+\/)*[A-Za-z0-9_.-]+$/ &&
+                path !~ /\/\.\.?($|\/)/ && length(path) + 8 < 4096) {
+                subscriptions++
+                parts = split(path, components, "/")
+                for (i = 1; i < parts; i++) if (length(components[i]) > 255) conflict=1
+                if (length(components[parts]) + 8 > 255) conflict=1
+            }
+            else conflict=1
+        } else conflict=1
+    }
+    /^[[:space:]]*#/ { next }
+    /(^|[^[:alnum:]_])(include_file|import_file)([^[:alnum:]_]|$)/ { imports=1 }
+    END {
+        if (markers == 0 && emitters == 0) exit 0
+        if (markers != 1 || emitters != 1 || canonical_emitters != 1 || raises != 1 || subscriptions != 1 || conflict || imports)
+            exit 69
+        print path
+    }
+' "$config"); then
+    echo 'Routing provenance r2 requires one canonical marked emitter and subscription' >&2
+    exit 69
+fi
+if [[ $routing_r2_path && $mode != --check && $mode != --check-w2-artifact && $mode != --activate ]]; then
+    echo 'Routing provenance r2 requires guarded signaling activation' >&2
+    exit 69
+fi
+
 writer_lock=
 if [[ $mode == --activate && ${LUMINOR_OBSERVABILITY_WRITER_LOCK:-} ]]; then
     writer_lock=$LUMINOR_OBSERVABILITY_WRITER_LOCK
@@ -216,7 +271,7 @@ write_artifact() {
 
     # Keep the guard and OpenSIPS in the same mount namespace. A missing
     # mount can expose identically named directories on the root device.
-    local storage=${LUMINOR_OBSERVABILITY_STORAGE:-} mount_device= drop_cdr=1 drop_routing=1 cdr_file w2_enabled=0
+    local storage=${LUMINOR_OBSERVABILITY_STORAGE:-} mount_device= drop_cdr=1 drop_routing=1 cdr_file routing_file w2_enabled=0 drop_routing_r2=0
     [[ $storage =~ ^(/[A-Za-z0-9_.-]+)+$ ]] || {
         echo 'Observability activation requires a configured local journal mount' >&2
         return 69
@@ -240,7 +295,15 @@ write_artifact() {
                 echo 'CDR v2 writer could not confirm reader capability, journal identity or an append boundary' >&2
             fi
         fi
-        if journal_is_usable "$storage/routing/events.log" "$mount_device"; then drop_routing=0; fi
+        routing_file=$storage/routing/events.log
+        if journal_is_usable "$routing_file" "$mount_device"; then
+            if [[ ! $routing_r2_path ]] ||
+                { [[ $(stat -c '%U:%G' -- "$routing_file") == opensips:luminor-sbc-evi &&
+                     $(stat -c '%U:%G:%a:%d' -- "$storage/routing") == "opensips:luminor-sbc-evi:750:$mount_device" ]] &&
+                  legacy_journal_boundary "$routing_file"; }; then
+                drop_routing=0
+            fi
+        fi
         if [[ $w2_journal ]] && journal_is_usable "$w2_journal" "$mount_device" &&
            [[ $(stat -c '%U:%G' -- "$w2_journal") == opensips:luminor-sbc-evi &&
               $(stat -c '%U:%G:%a' -- "$w2_storage/rtcp-window") == opensips:luminor-sbc-evi:750 ]] &&
@@ -251,20 +314,32 @@ write_artifact() {
     if [[ $w2_journal ]] && (( ! w2_enabled )); then
         echo 'RTCP W2 journal unavailable or incomplete; window publication disabled for this start' >&2
     fi
-    if (( ! drop_cdr && ! drop_routing )) && [[ ! $w2_journal ]] &&
+    if [[ $routing_r2_path ]]; then
+        if ((drop_routing)) || [[ ! $writer_lock || $routing_r2_path != "$storage/routing/events.log" ]] ||
+           ! wait_for_routing_r2_reader "$routing_r2_path"; then
+            drop_routing_r2=1
+            echo 'Routing provenance r2 journal or active reader unavailable; r2 publication disabled for this start' >&2
+        fi
+    fi
+    if (( ! drop_cdr && ! drop_routing && ! drop_routing_r2 )) && [[ ! $w2_journal ]] &&
        ! grep -Fq 'E_LUMINOR_MEDIA_OBSERVATION' -- "$config"; then
         cat -- "$config"
         return
     fi
-    render_w2 "$w2_enabled" | LC_ALL=C awk -v storage="$storage" -v drop_cdr="$drop_cdr" -v drop_routing="$drop_routing" -v cdr_format="$cdr_format" '
+    render_w2 "$w2_enabled" | LC_ALL=C awk -v storage="$storage" -v drop_cdr="$drop_cdr" -v drop_routing="$drop_routing" -v cdr_format="$cdr_format" \
+        -v drop_routing_r2="$drop_routing_r2" -v routing_r2_path="$routing_r2_path" '
         BEGIN {
             cdr = "    subscribe_event(\"E_LUMINOR_CDR_JOURNAL\", \"flatstore:" storage "/cdr/events.log\");"
             routing = "    subscribe_event(\"E_LUMINOR_ROUTING_ATTEMPT\", \"flatstore:" storage "/routing/events.log\");"
+            routing_r2 = "    subscribe_event(\"E_LUMINOR_ROUTING_ATTEMPT\", \"flatstore:" routing_r2_path "\");"
+            admission = "    subscribe_event(\"E_LUMINOR_ROUTING_ADMISSION\", \"flatstore:" storage "/routing/events.log\");"
             media = "    subscribe_event(\"E_LUMINOR_MEDIA_OBSERVATION\", \"flatstore:" storage "/routing/events.log\");"
         }
         (drop_cdr && ($0 == cdr || (cdr_format == "v2" &&
             $0 ~ /^[[:space:]]*subscribe_event\("E_LUMINOR_CDR_JOURNAL",/))) ||
             (drop_routing && $0 == routing) ||
+            (drop_routing && routing_r2_path != "" && $0 == admission) ||
+            (drop_routing_r2 && $0 == routing_r2) ||
             ($0 ~ /^[[:space:]]*subscribe_event[[:space:]]*\([[:space:]]*"E_LUMINOR_MEDIA_OBSERVATION"[[:space:]]*,/ &&
                 (drop_routing || $0 != media)) { suppressed=1; next }
         { print }
@@ -282,6 +357,17 @@ wait_for_framed_reader() {
     # socket. Bound elapsed wait even when connect fails immediately.
     while ((SECONDS < deadline)); do
         if /opt/luminor/sbc/bin/luminor-cdr-spool verify-active-journal-v2 "$1" 2>/dev/null; then
+            return 0
+        fi
+        if ((SECONDS < deadline)); then sleep .2; fi
+    done
+    return 1
+}
+
+wait_for_routing_r2_reader() {
+    local deadline=$((SECONDS + 4))
+    while ((SECONDS < deadline)); do
+        if timeout 1 /opt/luminor/sbc/bin/luminor-cdr-spool verify-active-routing-r2 "$1" 2>/dev/null; then
             return 0
         fi
         if ((SECONDS < deadline)); then sleep .2; fi
@@ -348,6 +434,12 @@ while IFS= read -r requirement; do
         '# luminor-requires: cdr-journal-frame-v2')
             if [[ $mode != --check && $mode != --activate ]]; then
                 echo 'Framed CDR journal requires guarded signaling activation' >&2
+                exit 69
+            fi
+            ;;
+        '# luminor-requires: routing-provenance-v2')
+            if [[ ! $routing_r2_path ]]; then
+                echo 'Unsupported routing provenance r2 artifact' >&2
                 exit 69
             fi
             ;;
