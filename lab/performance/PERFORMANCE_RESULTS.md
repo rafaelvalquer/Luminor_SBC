@@ -291,3 +291,9 @@ A repetição exclusiva com quatro CPUs para o SBC, seis para o gerador e 128 Mi
 ### Bridge local na Lightsail
 
 O gerador direto completou 180 chamadas por 60 s a 35,98 CAPS observados, com 675.000 quadros por direção e zero descartes. No mesmo host, o Bridge PCMA Userspace com CPU 0 para o SBC e CPU 1 para SIPp e captura passou a 50 chamadas por 60 s. Foram 187.500 quadros por perna, jitter máximo de 16,310 ms e zero descartes ou sessões residuais. O p99 INVITE → 200 OK foi de 69,255 ms e o p99 interno de 26,806 ms excedeu a meta de 5 ms. A captura e os snapshots foram conferidos. Este patamar mede o caminho local, enquanto o enlace externo conserva as perdas observadas anteriormente. [Provas e hashes](evidence/bridge-lightsail-loopback.json)
+
+Com as mesmas afinidades e o mesmo runtime, o degrau de **100 chamadas por 60 s** passou na Lightsail a 19,995 CAPS observados. Foram 375.000 quadros em cada uma das quatro pernas, jitter máximo de 14,936 ms e zero descartes ou sessões residuais. O p99 INVITE → 200 OK foi de 5,253 ms e o p99 interno de 3,549 ms ficou dentro da meta de 5 ms nessa medição. [Prova do degrau e comparação com 50](evidence/bridge-lightsail-loopback.json)
+
+O degrau de **150 chamadas a 28,987 CAPS** também passou em SIP e mídia por 60 s na Lightsail. Foram 570.000 quadros por perna, jitter máximo de 14,127 ms, zero descartes e zero sessões residuais. O p99 interno de 14,355 ms excedeu a meta de 5 ms, com p99 de 13,406 ms no segmento entre oferta NG e resposta. [Provas por degrau](evidence/bridge-lightsail-loopback.json)
+
+O refinamento a **125 chamadas e 24,999 CAPS** completou 60 s com 468.750 quadros por perna, jitter máximo de 14,209 ms, zero descartes e zero sessões residuais. O p99 SIP foi de 5,351 ms e o p99 interno de 4,490 ms cumpriu a meta. Os degraus de 125 e 150 são observações locais de 60 s sob taxas diferentes. [Provas e hashes](evidence/bridge-lightsail-loopback.json)
