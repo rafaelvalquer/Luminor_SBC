@@ -80,6 +80,13 @@ switch_probe=()
 if [[ $source_switch == 1 ]]; then switch_probe=(--rtcp-source-switch); fi
 hep=${LUMINOR_MEDIA_TEST_RTCP_HEP:-0}
 [[ $hep == 0 || ( $hep == 1 && $source_switch == 1 ) ]]
+rtcp_capture_bin=${LUMINOR_MEDIA_TEST_RTCP_CAPTURE_BINARY:-}
+rtcp_capture_state=${LUMINOR_MEDIA_TEST_RTCP_CAPTURE_STATE:-}
+rtcp_capture_socket=${LUMINOR_MEDIA_TEST_RTCP_CAPTURE_SOCKET:-}
+if [[ -n $rtcp_capture_bin ]]; then
+    [[ $hep == 1 && $rtcp_capture_bin == /* && -x $rtcp_capture_bin &&
+        $rtcp_capture_state == /* && -d $rtcp_capture_state && $rtcp_capture_socket == /* ]]
+fi
 hep_monologues=${LUMINOR_MEDIA_TEST_RTCP_HEP_MONOLOGUES:-0}
 [[ $hep_monologues == 0 || ( $hep_monologues == 1 && $hep == 1 ) ]]
 monologue_probe=()
@@ -157,14 +164,22 @@ as_opensips=(setpriv --reuid=opensips --regid=opensips --clear-groups)
 
 capture_filter='udp port 5060 or udp port 2223 or udp portrange 20000-20199'
 if [[ $hep == 1 ]]; then
-    python3 -B "$repo/lab/check-p7-rtcp-hep.py" --discard >"$proof/hep-listener.log" 2>&1 &
+    capture_ready='^ready$'
+    if [[ -n $rtcp_capture_bin ]]; then
+        "$rtcp_capture_bin" capture-rtcp --listen 127.0.0.1:19063 --source 127.0.0.1 \
+            --capture-id 271 --node fixture-node --state-dir "$rtcp_capture_state" --socket "$rtcp_capture_socket" \
+            >"$proof/hep-listener.log" 2>&1 &
+        capture_ready='RTCP capture ready'
+    else
+        python3 -B "$repo/lab/check-p7-rtcp-hep.py" --discard >"$proof/hep-listener.log" 2>&1 &
+    fi
     hep_sink=$!
-    for _ in {1..40}; do
-        if grep -Fxq ready "$proof/hep-listener.log"; then break; fi
+    for _ in {1..60}; do
+        if grep -Eq "$capture_ready" "$proof/hep-listener.log"; then break; fi
         kill -0 "$hep_sink"
         sleep .05
     done
-    grep -Fxq ready "$proof/hep-listener.log"
+    grep -Eq "$capture_ready" "$proof/hep-listener.log"
     quality_daemon+=(--homer=127.0.0.1:19063 --homer-id=271)
     if [[ $hep_monologues == 1 ]]; then quality_daemon+=(--homer-enable-rtcp-monologues); fi
     capture_filter+=' or udp port 19063'

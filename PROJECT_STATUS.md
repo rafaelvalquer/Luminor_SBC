@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Captura e reentrega durável de HEP RTCP
+
+O coletor opt-in gravou os 28 datagramas HEP emitidos pelo RTPengine enquanto o socket de admissão estava indisponível. Offline e na Lightsail, a fila conferiu byte a byte com o PCAP e, após reinício, a admissão W2 gravou 20 relatórios, recusou oito da revisão pendente e atribuiu zero aos 503. A fila também foi preservada quando o teste apontou o coletor para um socket legado ou de outro domínio. Restam o provisionamento persistente, a retenção e a sinalização de perdas tardias na leitura. [Contrato e evidências](docs/development/call-health-intelligence.md#captura-hep-rtcp-com-reentrega-durável)
+
 ## Admissão HEP com journal W2 persistido
 
 O socket do spool em modo W2 recebe apenas o pacote HEP nativo v3 e reconstrói as janelas no PostgreSQL. O replay offline e na Lightsail gravou 20 relatórios, recusou oito da revisão pendente e atribuiu zero aos 503. Série concorrente incompleta, perda tardia e os dois digests de uma variante conflitante bloquearam a reentrega. O próximo checkpoint é a recepção e reentrega durável de HEP, acompanhada de retenção e visibilidade do histórico afetado por evidência tardia. [Contrato e evidências](docs/development/call-health-intelligence.md#admissão-hep-com-recibos-w2-persistidos)

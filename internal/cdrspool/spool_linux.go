@@ -258,6 +258,12 @@ func (s *Spool) writeStaged(record []byte) error {
 // Replay visits a snapshot of pending files. An unacknowledged or invalid event
 // stays on disk. Replay stops on the first error so that the worker can report it.
 func (s *Spool) Replay(ctx context.Context, sink Sink) error {
+	return s.replayEvents(ctx, sink, nil)
+}
+
+// replayEvents can defer an individual delivery without removing its record.
+// The condition is scoped to the caller; CDR replay still stops on any error.
+func (s *Spool) replayEvents(ctx context.Context, sink Sink, deferred error) error {
 	s.replay.Lock()
 	defer s.replay.Unlock()
 	s.mu.Lock()
@@ -277,7 +283,7 @@ func (s *Spool) Replay(ctx context.Context, sink Sink) error {
 		if entry.Name() == journalCursorName || entry.Name() == journalCursorStage {
 			continue
 		}
-		if err := s.replayEvent(ctx, sink, entry.Name()); err != nil {
+		if err := s.replayEvent(ctx, sink, entry.Name()); err != nil && (deferred == nil || !errors.Is(err, deferred)) {
 			return err
 		}
 	}

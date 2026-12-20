@@ -11,6 +11,7 @@ import (
 	"net"
 	"net/netip"
 	"os"
+	"strconv"
 	"syscall"
 	"time"
 
@@ -25,13 +26,16 @@ const (
 	rtcpRetry               = "RTCP/1 RETRY\n"
 	rtcpConflict            = "RTCP/1 CONFLICT\n"
 	maxRTCPAdmissionWindows = 32
+	rtcpCaptureVersion      = 4
 )
 
 type rtcpAdmissionRequest struct {
-	Version   uint8                   `json:"version"`
-	Packet    []byte                  `json:"packet"`
-	Intervals *[]rtcpAdmissionWindow  `json:"intervals,omitempty"`
-	Bindings  *[]rtcpAdmissionBinding `json:"bindings,omitempty"`
+	Version     uint8                   `json:"version"`
+	Packet      []byte                  `json:"packet"`
+	Intervals   *[]rtcpAdmissionWindow  `json:"intervals,omitempty"`
+	Bindings    *[]rtcpAdmissionBinding `json:"bindings,omitempty"`
+	CaptureNode string                  `json:"capture_node,omitempty"`
+	CaptureID   uint32                  `json:"capture_id,omitempty"`
 }
 
 type rtcpAdmissionBinding struct {
@@ -131,14 +135,21 @@ func serveRTCPPacket(ctx context.Context, conn *net.UnixConn, uid uint32, node s
 	_, _ = conn.Write([]byte(reply))
 }
 
-func admitRTCPPacket(ctx context.Context, raw []byte, node string, captureID uint32, store rtcpObservationStore, requireW2 bool) string {
+func rtcpCaptureReplyPrefix(node string, captureID uint32) string {
+	return "RTCP/W2 " + node + " " + strconv.FormatUint(uint64(captureID), 10) + " "
+}
+
+func admitRTCPPacket(ctx context.Context, raw []byte, node string, captureID uint32, store rtcpObservationStore, requireW2 bool) (reply string) {
 	var request rtcpAdmissionRequest
 	err := json.Unmarshal(raw, &request)
 	defer clear(request.Packet)
 	if err != nil || len(request.Packet) > hepframe.MaxDatagram {
 		return rtcpRejected
 	}
-	if requireW2 != (request.Version == 3) {
+	confirmed := request.Version == rtcpCaptureVersion
+	if requireW2 != (request.Version == 3 || confirmed) ||
+		(!confirmed && (request.CaptureNode != "" || request.CaptureID != 0)) ||
+		(confirmed && (request.CaptureNode != node || request.CaptureID != captureID)) {
 		return rtcpRejected
 	}
 	switch request.Version {
@@ -150,7 +161,7 @@ func admitRTCPPacket(ctx context.Context, raw []byte, node string, captureID uin
 		if request.Intervals != nil || request.Bindings == nil || len(*request.Bindings) > maxRTCPAdmissionWindows/2 {
 			return rtcpRejected
 		}
-	case 3:
+	case 3, rtcpCaptureVersion:
 		if request.Intervals != nil || request.Bindings != nil {
 			return rtcpRejected
 		}
@@ -164,6 +175,9 @@ func admitRTCPPacket(ctx context.Context, raw []byte, node string, captureID uin
 	defer clear(canonical)
 	if !bytes.Equal(canonical, raw) {
 		return rtcpRejected
+	}
+	if confirmed {
+		defer func() { reply = rtcpCaptureReplyPrefix(node, captureID) + reply }()
 	}
 	observation, err := mediatrace.DecodeRTCPHEP(request.Packet, captureID)
 	if err != nil {
