@@ -115,6 +115,7 @@ static int format_window(const struct luminor_media_observation *event, char *ou
 {
 	char line[LUMINOR_MEDIA_LINE_SIZE];
 	const struct luminor_rtcp_window *window = &event->window;
+	char sequence[sizeof("|4294967295")] = "";
 	const char *kind;
 	int written;
 
@@ -150,12 +151,14 @@ static int format_window(const struct luminor_media_observation *event, char *ou
 		return -1;
 	}
 
-	written = snprintf(line, sizeof line, "w1|%s|%s|%s|%" PRIu32 "|%s|%s|%s|%s|%" PRId64
-			"|%" PRId64 "|%" PRId64 "|%" PRId64 "|%" PRIu32 "|%" PRIu32 "\n",
-			event->node, event->generation, event->logical_call, event->attempt,
+	if (event->window_sequence)
+		snprintf(sequence, sizeof sequence, "|%" PRIu32, event->window_sequence);
+	written = snprintf(line, sizeof line, "w%c|%s|%s|%s|%" PRIu32 "|%s|%s|%s|%s|%" PRId64
+			"|%" PRId64 "|%" PRId64 "|%" PRId64 "|%" PRIu32 "|%" PRIu32 "%s\n",
+			event->window_sequence ? '2' : '1', event->node, event->generation, event->logical_call, event->attempt,
 			event->ng_session_sha256, event->branch[0] ? event->branch : "-", kind, window->generation,
 			window->epoch, window->next_epoch, window->created_us, window->observed_us,
-			window->ingress, window->egress);
+			window->ingress, window->egress, sequence);
 	if (written < 0 || (size_t)written >= sizeof line || (size_t)written >= capacity)
 		return -1;
 	memcpy(out, line, (size_t)written + 1);

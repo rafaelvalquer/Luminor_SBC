@@ -14,7 +14,15 @@ def observed_us(reply, seconds, micros):
     return sec * 1_000_000 + usec
 
 
-def receipts(call, exchanges):
+def window_lines(version, identity, records):
+    """Render the independently witnessed lifecycle in the requested format."""
+    return [
+        "|".join(map(str, (version, *identity, *record, *((serial,) if version == "w2" else ()))))
+        for serial, record in enumerate(records, 1)
+    ]
+
+
+def receipts(call, exchanges, version):
     refused, answered = call["attempts"]
     if (refused["attempt"], refused["sip"], answered["attempt"], answered["sip"]) != (1, 503, 2, 200):
         raise ValueError("expected one refused primary followed by an answered attempt")
@@ -60,15 +68,15 @@ def receipts(call, exchanges):
         raise ValueError("NG receipts do not prove a single ordered media epoch")
 
     identity = call["call"]
-    prefix = ("w1", identity["node"], identity["generation"], identity["logical_call"],
+    prefix = (identity["node"], identity["generation"], identity["logical_call"],
               answered["attempt"], digest, branch)
-    return [
-        "|".join(map(str, prefix + ("open", generation, epoch, 0, created, start, ingress, egress))),
-        "|".join(map(str, prefix + ("close", generation, epoch, 0, created, end, 0, 0))),
-    ]
+    return window_lines(version, prefix, [
+        ("open", generation, epoch, 0, created, start, ingress, egress),
+        ("close", generation, epoch, 0, created, end, 0, 0),
+    ])
 
 
-def verify(pcap, correlated, journal):
+def verify(pcap, correlated, journal, version="w1"):
     report = json.loads(correlated.read_text(encoding="utf-8"))
     if report["capture_sha256"] != sha256(pcap.read_bytes()).hexdigest():
         raise ValueError("SIP correlation does not describe this PCAP")
@@ -77,7 +85,7 @@ def verify(pcap, correlated, journal):
         raise ValueError("expected two distinct failovers and an empty final NG call list")
     wire = run_path(str(Path(__file__).with_name("check-p7-media-call-correlation.py")))
     exchanges = wire["ng_exchanges"](pcap)
-    expected = [receipts(call, exchanges) for call in calls]
+    expected = [receipts(call, exchanges, version) for call in calls]
     raw = journal.read_bytes()
     if not raw.endswith(b"\n") or b"\r" in raw:
         raise ValueError("expected complete LF-terminated journal records")
@@ -93,9 +101,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("pcap", "correlation", "journal"):
         parser.add_argument(name, type=Path)
+    parser.add_argument("--version", choices=("w1", "w2"), default="w1")
     args = parser.parse_args()
     try:
-        verify(args.pcap, args.correlation, args.journal)
+        verify(args.pcap, args.correlation, args.journal, args.version)
     except (KeyError, OSError, TypeError, ValueError) as exc:
         parser.exit(1, f"RTCP window journal: {exc}\n")
 

@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Continuidade do journal RTCP W2
+
+A candidata OpenSIPS emite serial por tentativa antes da fila. O spool exige a sequência desde 1 e o fechamento explícito. A remoção do primeiro par no replay W2 impediu a atribuição do sufixo que passava no W1. Failover e re-INVITE nas duas pernas passaram offline e na fila exclusiva da Lightsail, com zero sessões residuais. O replay PostgreSQL gravou 20 relatórios, recusou oito da revisão pendente e atribuiu zero aos 503. O próximo checkpoint é o leitor autenticado W2 com estado e cursor duráveis. [Contrato e evidências](docs/development/call-health-intelligence.md#continuidade-dos-recibos-rtcp-w2)
+
 ## Resultado SIP terminal para a admissão RTCP v3
 
 O spool exige CDR terminal 2xx da mesma tentativa de egresso e mantém sem inserção relatórios com CDR ausente, 503 ou perda registrada. Na prova com a captura da Lightsail, o binário retornou `RETRY` antes do CDR, gravou 20 relatórios após a importação, recusou os oito de revisão pendente e atribuiu zero aos 503. Vet, Race Detector, restauração PostgreSQL e revisão independente passaram. O próximo checkpoint precisa detectar perdas de prefixo dos recibos e manter estado e cursor duráveis antes da ativação. [Contrato e evidências](docs/development/call-health-intelligence.md#prova-do-resultado-sip-para-admissão-rtcp-v3)

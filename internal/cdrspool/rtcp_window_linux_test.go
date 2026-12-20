@@ -92,3 +92,59 @@ func TestRTCPWindowReceipts(t *testing.T) {
 		}
 	}
 }
+
+func TestRTCPWindowSequenceRejectsMissingPrefixAndRecords(t *testing.T) {
+	prefix := "w2|node-a|" + strings.Repeat("a", 32) + "|" + strings.Repeat("b", 64) + "|2|" +
+		strings.Repeat("c", 64) + "|br2|"
+	generation := strings.Repeat("d", 32)
+	lines := []string{
+		"open|" + generation + "|7|0|1000000|1000001|0|1|1",
+		"cut|" + generation + "|7|9|0|1000002|0|0|2",
+		"open|" + generation + "|12|0|1000000|1000003|0|1|3",
+		"close|" + generation + "|12|0|1000000|1000004|0|0|4",
+	}
+	var rows []rtcpWindowReceipt
+	for _, line := range lines {
+		row, err := parseRTCPWindowLine([]byte(prefix+line), "node-a")
+		if err != nil {
+			t.Fatal(err)
+		}
+		rows = append(rows, row)
+	}
+	if bindings, err := coalesceRTCPWindowReceipts(rows); err != nil || len(bindings) != 2 {
+		t.Fatalf("expected two sequenced windows, got %d: %v", len(bindings), err)
+	}
+	for name, corrupted := range map[string][]rtcpWindowReceipt{
+		"entire initial pair missing": rows[2:],
+		"both middle records missing": {rows[0], rows[3]},
+		"missing close":               rows[:3],
+		"unexpected replay":           append(slices.Clone(rows[:2]), rows[1:]...),
+		"out of order":                {rows[0], rows[2], rows[1], rows[3]},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if got, err := coalesceRTCPWindowReceipts(corrupted); err == nil || got != nil {
+				t.Fatalf("returned a binding from an incomplete stream: %+v: %v", got, err)
+			}
+		})
+	}
+	legacy := slices.Clone(rows)
+	for i := range legacy {
+		legacy[i].sequence = 0
+	}
+	if got, err := coalesceRTCPWindowReceipts(legacy[2:]); err != nil || len(got) != 1 {
+		t.Fatalf("legacy control should accept the indistinguishable suffix: %+v: %v", got, err)
+	}
+	legacy[2] = rows[2]
+	if got, err := coalesceRTCPWindowReceipts(legacy); err == nil || got != nil {
+		t.Fatal("mixed W1 and W2 evidence in a single attempt")
+	}
+	raw := prefix + strings.TrimSuffix(lines[0], "1")
+	for _, invalid := range []string{"", "0", "01", "+1", "4294967296"} {
+		if _, err := parseRTCPWindowLine([]byte(raw+invalid), "node-a"); err == nil {
+			t.Fatalf("accepted invalid serial %q", invalid)
+		}
+	}
+	if row, err := parseRTCPWindowLine([]byte(raw+"4294967295"), "node-a"); err != nil || row.sequence != ^uint32(0) {
+		t.Fatalf("maximal serial parser: %+v %v", row, err)
+	}
+}

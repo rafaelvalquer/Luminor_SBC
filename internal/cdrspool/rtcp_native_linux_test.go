@@ -356,7 +356,11 @@ func TestPostgresRTCPWindowJournalReinvite(t *testing.T) {
 	if parents != 4 {
 		t.Fatalf("expected terminal media facts from both failed and answered attempts, got %d", parents)
 	}
-	raw, err := os.ReadFile(filepath.Join(dir, "windows.w1"))
+	raw, err := os.ReadFile(filepath.Join(dir, "windows.w2"))
+	sequenced := err == nil
+	if os.IsNotExist(err) {
+		raw, err = os.ReadFile(filepath.Join(dir, "windows.w1"))
+	}
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -379,6 +383,14 @@ func TestPostgresRTCPWindowJournalReinvite(t *testing.T) {
 	}
 	var rows []rtcpAdmissionBinding
 	for _, sequence := range sequences {
+		if sequenced {
+			if len(sequence) != 4 || sequence[0].sequence != 1 {
+				t.Fatal("expected two sequenced intervals per attempt")
+			}
+			if got, err := coalesceRTCPWindowReceipts(sequence[2:]); err == nil || got != nil {
+				t.Fatal("a remaining open/close pair did not prove the missing prefix")
+			}
+		}
 		bindings, err := coalesceRTCPWindowReceipts(sequence)
 		if err != nil {
 			t.Fatal(err)

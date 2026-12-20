@@ -1,0 +1,95 @@
+--- a/modules/rtp_relay/rtp_relay_ctx.h
++++ b/modules/rtp_relay/rtp_relay_ctx.h
+@@ -114,6 +114,7 @@
+ 	struct rtp_relay_media_key media;
+ 	char rtp_generation[33];
+ 	int64_t window_epoch;
++	uint32_t window_sequence;
+ 	int window_open;
+ };
+ 
+--- a/modules/rtp_relay/rtp_relay.c
++++ b/modules/rtp_relay/rtp_relay.c
+@@ -219,8 +219,8 @@
+ 		return -1;
+ 	}
+ 	if (rtp_relay_media_rtcp_windows != 0 &&
+-			(rtp_relay_media_rtcp_windows != 1 || !media_observations)) {
+-		LM_ERR("media_rtcp_windows requires media_observations and must be 0 or 1\n");
++			(rtp_relay_media_rtcp_windows < 1 || rtp_relay_media_rtcp_windows > 2 || !media_observations)) {
++		LM_ERR("media_rtcp_windows requires media_observations and must be 0, 1 or 2\n");
+ 		return -1;
+ 	}
+ 	if (rtp_relay_ctx_init() < 0) {
+--- a/modules/rtp_relay/rtp_relay_ctx.c
++++ b/modules/rtp_relay/rtp_relay_ctx.c
+@@ -2167,8 +2167,8 @@
+ 			RTP_RELAY_FLAGS(RTP_RELAY_PEER(leg), RTP_RELAY_FLAGS_PEER));
+ 	info->flags &= ~(RTP_RELAY_SESS_MEDIA_CAPTURE | RTP_RELAY_SESS_RTCP_WINDOW);
+ 	info->media = NULL;
+-	if (ret >= 0 && capture.window_decoded)
+-		media_attempt_receipt(sess, LUMINOR_RTCP_WINDOW_CUT, &window);
++	if (ret >= 0 && capture.window)
++		media_attempt_receipt(sess, LUMINOR_RTCP_WINDOW_CUT, capture.window_decoded ? &window : NULL);
+ 	if (generation)
+ 		pkg_free(transaction_flags.s);
+ 	if (ret < 0) {
+@@ -2285,8 +2285,8 @@
+ 			return -2;
+ 		}
+ 	}
+-	if (capture.window_decoded)
+-		media_attempt_receipt(sess, LUMINOR_RTCP_WINDOW_OPEN, &window);
++	if (capture.window)
++		media_attempt_receipt(sess, LUMINOR_RTCP_WINDOW_OPEN, capture.window_decoded ? &window : NULL);
+ 	if (!generation || final)
+ 		rtp_sess_reset_ongoing(sess);
+ 	return 1;
+@@ -2332,10 +2332,20 @@
+ 		enum luminor_rtcp_window_kind kind, const struct luminor_rtcp_window *receipt)
+ {
+ 	struct rtp_relay_media_attempt *id = sess->media_attempt;
+-	struct luminor_media_observation event = {.window_kind = kind, .window = *receipt};
+-
+-	if (id->window_epoch && memcmp(id->rtp_generation, receipt->generation, sizeof id->rtp_generation))
+-		return;
++	struct luminor_media_observation event = {.window_kind = kind};
++	int sequenced = rtp_relay_media_rtcp_windows == 2;
++
++	if (sequenced && id->window_sequence == UINT32_MAX)
++		return;
++	if (!receipt || (id->window_epoch && memcmp(id->rtp_generation, receipt->generation, sizeof id->rtp_generation))) {
++		/* Never attest a later suffix after losing an expected NG receipt
++		 * or observing a different RTPengine incarnation. */
++		if (sequenced) {
++			id->window_sequence = UINT32_MAX;
++			id->window_open = 0;
++		}
++		return;
++	}
+ 	if (kind == LUMINOR_RTCP_WINDOW_OPEN) {
+ 		/* Cached replies must not reopen a revision that was already cut. */
+ 		if (receipt->epoch <= id->window_epoch)
+@@ -2345,6 +2355,11 @@
+ 	} else if (!id->window_open || receipt->epoch != id->window_epoch) {
+ 		return;
+ 	}
++	event.window = *receipt;
++	/* The dialog context serializes this attempt. Reserve the number
++	 * before the bounded queue so a dropped record leaves a gap. */
++	if (sequenced)
++		event.window_sequence = ++id->window_sequence;
+ 	media_attempt_identify(sess, &event);
+ 	id->window_open = luminor_media_sink_offer(&event) && kind == LUMINOR_RTCP_WINDOW_OPEN;
+ }
+@@ -2408,8 +2423,8 @@
+ 			RTP_RELAY_FLAGS(leg, RTP_RELAY_FLAGS_DELETE));
+ 	info->flags &= ~(RTP_RELAY_SESS_MEDIA_CAPTURE | RTP_RELAY_SESS_RTCP_QUALITY | RTP_RELAY_SESS_RTCP_WINDOW);
+ 	info->media = NULL;
+-	if (ret >= 0 && capture.window_decoded)
+-		media_attempt_receipt(sess, LUMINOR_RTCP_WINDOW_CLOSE, &window);
++	if (ret >= 0 && capture.window)
++		media_attempt_receipt(sess, LUMINOR_RTCP_WINDOW_CLOSE, capture.window_decoded ? &window : NULL);
+ 	if (ret >= 0 && capture.decoded) {
+ 		media_attempt_observe(sess, &observation);
+ 		/* A retry of the same teardown must not publish a new timestamp. */

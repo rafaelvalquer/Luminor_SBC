@@ -26,17 +26,18 @@ type rtcpWindowReceipt struct {
 	identity                   rtcpWindowIdentity
 	kind                       string
 	epoch, next, created, time int64
-	ingress, egress            uint32
+	ingress, egress, sequence  uint32
 }
 
-// parseRTCPWindowLine accepts an LF-delimited W1 record after the caller removes
+// parseRTCPWindowLine accepts an LF-delimited W1 or W2 record after the caller removes
 // LF and authenticates its journal source. It rejects noncanonical numbers.
 func parseRTCPWindowLine(line []byte, node string) (rtcpWindowReceipt, error) {
 	if len(line) > rtcpWindowLineSize-2 {
 		return rtcpWindowReceipt{}, ErrInvalid
 	}
 	f := strings.Split(string(line), "|")
-	if len(f) != 15 || f[0] != "w1" || f[1] != node || !mediatrace.ValidRTCPNode(node) ||
+	sequenced := len(f) == 16 && f[0] == "w2"
+	if (!sequenced && (len(f) != 15 || f[0] != "w1")) || f[1] != node || !mediatrace.ValidRTCPNode(node) ||
 		!eviDigest(f[2], 16) || !eviDigest(f[3], 32) || !eviDigest(f[5], 32) ||
 		!eviDigest(f[8], 16) || f[8] == strings.Repeat("0", 32) || f[5] == strings.Repeat("0", 64) ||
 		(f[6] != "-" && !rtcpWindowBranch.MatchString(f[6])) {
@@ -63,6 +64,13 @@ func parseRTCPWindowLine(line []byte, node string) (rtcpWindowReceipt, error) {
 		kind:     f[7], epoch: int64(values[1]), next: int64(values[2]), created: int64(values[3]),
 		time: int64(values[4]), ingress: uint32(values[5]), egress: uint32(values[6]),
 	}
+	if sequenced {
+		sequence, err := strconv.ParseUint(f[15], 10, 32)
+		if err != nil || sequence == 0 || strconv.FormatUint(sequence, 10) != f[15] {
+			return rtcpWindowReceipt{}, ErrInvalid
+		}
+		row.sequence = uint32(sequence)
+	}
 	if row.identity.attempt == 0 || row.epoch == 0 || row.time < 1_000_000 || row.time > rtcpWindowMaxUS {
 		return rtcpWindowReceipt{}, ErrInvalid
 	}
@@ -85,13 +93,22 @@ func parseRTCPWindowLine(line []byte, node string) (rtcpWindowReceipt, error) {
 }
 
 // coalesceRTCPWindowReceipts requires one complete attempt in journal order
-// from a trusted journal. A W1 sequence alone cannot prove that earlier
-// pairs were not dropped, or that the SIP call ended successfully.
+// from a trusted journal. W2 attests continuity from the first receipt the
+// producer enumerated. W1 is useful for replay of independently audited captures.
 func coalesceRTCPWindowReceipts(rows []rtcpWindowReceipt) ([]rtcpAdmissionBinding, error) {
 	if len(rows) < 2 || len(rows)%2 != 0 || len(rows) > maxRTCPAdmissionWindows {
 		return nil, ErrInvalid
 	}
 	first := rows[0]
+	for i, row := range rows {
+		var expected uint32
+		if first.sequence != 0 {
+			expected = uint32(i + 1)
+		}
+		if row.sequence != expected {
+			return nil, ErrInvalid
+		}
+	}
 	bindings := make([]rtcpAdmissionBinding, 0, len(rows)/2)
 	var lastEnd, lastPending int64
 	for i := 0; i < len(rows); i += 2 {

@@ -101,6 +101,7 @@ if [[ $ordered_shutdown == 1 ]]; then
     patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-order-media-writer-shutdown.patch"
 fi
 patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-publish-rtcp-windows.patch"
+patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-sequence-rtcp-windows.patch"
 native="$repo/engines/opensips/native"
 install -m 0644 "$native"/media_observation.{c,h} "$native"/media_queue.{c,h} modules/rtp_relay/
 install -m 0644 "$native/media_sink.h" modules/rtp_relay/luminor_media_sink.h

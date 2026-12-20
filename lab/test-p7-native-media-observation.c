@@ -68,6 +68,27 @@ static void quality_limits(void)
 	assert(luminor_media_format(&observation, out, sizeof out) > 0 && strcmp(out, m1) == 0);
 }
 
+static void window_sequence_limits(void)
+{
+	struct luminor_media_observation observation = event;
+	char out[LUMINOR_MEDIA_LINE_SIZE] = "unchanged";
+	int len;
+
+	observation.window_kind = LUMINOR_RTCP_WINDOW_OPEN;
+	observation.window = (struct luminor_rtcp_window){
+		.generation = GENERATION, .epoch = 9, .created_us = 1797340000000000,
+		.observed_us = 1797340000123456, .ingress = 0, .egress = 7,
+	};
+	assert(luminor_media_format(&observation, out, sizeof out) > 0);
+	assert(strncmp(out, "w1|", 3) == 0 && strstr(out, "|0|7\n"));
+	observation.window_sequence = UINT32_MAX;
+	len = luminor_media_format(&observation, out, sizeof out);
+	assert(len > 0 && strncmp(out, "w2|", 3) == 0 && strstr(out, "|0|7|4294967295\n"));
+	strcpy(out, "unchanged");
+	assert(luminor_media_format(&observation, out, (size_t)len) == -1);
+	assert(strcmp(out, "unchanged") == 0);
+}
+
 int main(void)
 {
 	const char expected[] = "m1|fixture-node|" GENERATION "|" CALL
@@ -126,5 +147,6 @@ int main(void)
 	memset(&altered.stats, 0, sizeof altered.stats);
 	rejects(&altered);
 	quality_limits();
+	window_sequence_limits();
 	return 0;
 }

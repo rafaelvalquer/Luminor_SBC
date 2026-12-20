@@ -71,6 +71,7 @@ struct luminor_media_observation {
 	char ng_session_sha256[65];
 	char branch[65];
 	enum luminor_rtcp_window_kind window_kind;
+	uint32_t window_sequence; /* Zero retains the W1 envelope. */
 	union {
 		struct {
 			struct luminor_media_stats stats;

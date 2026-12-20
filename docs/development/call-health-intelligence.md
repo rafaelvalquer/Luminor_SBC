@@ -1939,3 +1939,25 @@ Na Lightsail, a fila exclusiva executou o mesmo binário e teste com a captura d
 | CDR `journal` | `f85e6ef8aa2c1d08854e4f139dba2ac9becfce3c63cf02733d76c16d68fd5c85` |
 
 QG1 e QG9 cobrem a reutilização da projeção e a separação do protocolo v3. QG2, QG5, QG6 e QG8 cobrem ordem de chegada, privilégio do papel, perda e duplicatas. QG3 reaproveita a evidência da captura SIP original e QG4 usa a suíte instrumentada do Go para esta alteração. QG7 permanece pendente para o consumidor persistente. QG10 cobre as revisões independentes, a identificação dos artefatos e a execução na fila exclusiva.
+
+## Continuidade dos recibos RTCP W2
+
+No perfil B2BUA, o OpenSIPS 3.6.10 fixa o serial no estado da tentativa sob o lock do contexto, antes da fila. A opção `media_rtcp_windows=2` acrescenta o serial ao formato W2. A opção 1 mantém W1 e a 0 mantém a emissão desligada. O serial pertence ao envelope do OpenSIPS. A estrutura compartilhada com o provedor NG mantém o mesmo layout. Um recibo NG esperado ausente em uma operação bem-sucedida ou uma geração divergente invalida a tentativa W2 para fins de telemetria. A garantia de lock foi revisada nos caminhos B2BUA utilizados pelo Luminor.
+
+O spool exige serial 1 no primeiro registro, continuidade até o fechamento e a mesma identidade em todos os registros. Perder o primeiro par ou um trecho intermediário impede a atribuição, mesmo quando as janelas restantes parecem válidas. Um fechamento ausente deixa a tentativa incompleta. Em W1, o mesmo sufixo de um par se parece com uma tentativa íntegra. A ausência de uma série inteira fica sem vínculo RTCP e só pode ser contabilizada com evidência externa ao W2.
+
+Em Debian offline, SIPp, NG e HEP comprovaram dois failovers 503 → 200 e dois re-INVITEs iniciados em pernas opostas, sem sessões NG residuais. Cada tentativa atendida iniciou no serial 1. Nos re-INVITEs, cada sequência avançou por abertura, corte, nova abertura e fechamento até o serial 4. O binário do spool usou o CDR e o journal W2 reais, gravou 20 relatórios, recusou oito da revisão pendente e atribuiu zero aos 503. O replay removeu o primeiro par de cada tentativa e recusou o par restante. Também passaram os negativos de buraco intermediário, duplicação, mistura de versões, reordenação e ausência de fechamento. O mesmo binário OpenSIPS repetiu W1 nos dois sentidos. Passaram ASan/UBSan no formatador, nos leitores nativos e na fila, além de vet, Race Detector e restauração PostgreSQL. Os logs do spool estão em `.worktrees/p7-rtcp-hep-20261219/opensips-window-w2-spool`.
+
+Na Lightsail, a fila exclusiva repetiu failover e re-INVITE em namespaces descartáveis. Interfaces, rotas, firewall e listeners conferiram, a lista NG terminou vazia e o console Alpha retornou HTTP 200. Para repetir, use `LUMINOR_MEDIA_TEST_RTCP_WINDOW_JOURNAL=2` com a candidata, adicione `LUMINOR_MEDIA_TEST_RTCP_WINDOW_REINVITE=1` no ensaio de renegociação e use `--version w2` nos oráculos. O replay PostgreSQL recebe `windows.w2` com os mesmos arquivos de CDR, HEP e oráculo da prova anterior.
+
+| Evidência | SHA-256 |
+| --- | --- |
+| Módulo `rtp_relay.so` da candidata | `7c64bd6ec05509cccebcdd26b9370203b02ff47d10f697b022108997e154cb66` |
+| Re-INVITE offline `windows.w2` | `b6256013a2f404c7447fffdd898926733e6d31be1498aab6b8146d7ed67460f2` |
+| Bundle Lightsail em `~/luminor-lab/packages/p7-opensips-w2-22544258504c` | `22544258504c890471e7c40168a6fd26dbc5f55d505201951c08602ca8dcfafc` |
+| Failover Lightsail `call.pcap` | `ef3a85b29958d9853a633c0305aebacd5dfa61a23846781939d3d4697b8c9216` |
+| Failover Lightsail `windows.w2` | `b6a53fc448aac9342e0360b720ec5766e141704491db3b0924b70364db68d64f` |
+| Re-INVITE Lightsail `call.pcap` | `18b479964b5ac2bd9bd6c74107e9f75368adb5018afc4a700d19159d6520f60e` |
+| Re-INVITE Lightsail `windows.w2` | `3face55cea397e96cd9821947e39af2859e20207ea7eb85e58598ee1c48145bb` |
+
+QG1 e QG9 cobrem o envelope separado e a compatibilidade W1. QG2 a QG6 e QG8 cobrem continuidade, SIP/NG/HEP por perna, sanitizadores, fila concorrente, limites do parser e regressão no PostgreSQL. QG10 cobre revisão independente e identificação dos artefatos. QG7 fica para o consumidor persistente. A próxima etapa exige leitor autenticado que aceite W2, estado e cursor que sobrevivam a reinícios e rotação, política de perda tardia e teste direto de recibo NG esperado ausente. A recepção persistente permanece inativa.

@@ -17,7 +17,8 @@ def data_rows(path):
     return [line.split("|") for line in path.read_text(encoding="utf-8").splitlines()]
 
 
-def lane(pcap, cdr, routing, exchanges, wire, endpoints, reverse, stamp):
+def lane(pcap, cdr, routing, exchanges, wire, endpoints, reverse, journal_check, version):
+    stamp = journal_check["observed_us"]
     caller, primary, peer = endpoints
     sbc = wire["SBC"]
 
@@ -119,7 +120,7 @@ def lane(pcap, cdr, routing, exchanges, wire, endpoints, reverse, stamp):
     need(created <= start < end_first < restart < end, "NG receipt timestamps overlap or are not ordered")
 
     digest = sha256(ng_id.encode()).hexdigest()
-    prefix = ("w1", *identity, 2, digest, branch)
+    prefix = (*identity, 2, digest, branch)
     records = [
         ("open", generation, initial_epoch, 0, created, start, *pair),
         ("cut", generation, initial_epoch, pending, 0, end_first, 0, 0),
@@ -127,7 +128,7 @@ def lane(pcap, cdr, routing, exchanges, wire, endpoints, reverse, stamp):
         ("close", generation, final_epoch, 0, created, end, 0, 0),
     ]
     return {
-        "digest": digest, "lines": ["|".join(map(str, prefix + record)) for record in records],
+        "digest": digest, "lines": journal_check["window_lines"](version, prefix, records),
         "generation": generation, "created": divmod(created, 1_000_000),
         "paths": {caller: pair, peer: pair[::-1]},
         "epochs": {initial_epoch: (start, end_first), pending: (end_first, restart), final_epoch: (restart, end)},
@@ -165,7 +166,7 @@ def hep_windows(pcap, wire, hep, lanes):
         need(expected <= reports[digest], "missing media proof in a confirmed epoch or direction")
 
 
-def verify(pcap, journal, cdr_path, routing_path):
+def verify(pcap, journal, cdr_path, routing_path, version="w1"):
     root = Path(__file__).parent
     wire = run_path(str(root / "check-p7-media-call-correlation.py"))
     journal_check = run_path(str(root / "check-p7-rtcp-window-journal.py"))
@@ -176,7 +177,7 @@ def verify(pcap, journal, cdr_path, routing_path):
     cdr, routing = data_rows(cdr_path), data_rows(routing_path)
     need(len(cdr) == 14 and len(routing) == 4, "unexpected CDR or routing row count")
     lanes = [
-        lane(pcap, cdr, routing, exchanges, wire, addresses, bool(index), journal_check["observed_us"])
+        lane(pcap, cdr, routing, exchanges, wire, addresses, bool(index), journal_check, version)
         for index, addresses in enumerate((
             (wire["CALLER"], wire["PRIMARY"], wire["ALTERNATE"]),
             ("192.168.56.11", "192.168.56.32", "192.168.56.33"),
@@ -218,9 +219,10 @@ def main():
     for name in ("pcap", "journal", "cdr", "routing"):
         parser.add_argument(name, type=Path)
     parser.add_argument("--bindings", type=Path, help="export witnessed windows for the PostgreSQL replay")
+    parser.add_argument("--version", choices=("w1", "w2"), default="w1")
     args = parser.parse_args()
     try:
-        lanes = verify(args.pcap, args.journal, args.cdr, args.routing)
+        lanes = verify(args.pcap, args.journal, args.cdr, args.routing, args.version)
         if args.bindings:
             export_bindings(lanes, args.bindings)
     except (AssertionError, IndexError, KeyError, OSError, TypeError, ValueError) as exc:
