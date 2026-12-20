@@ -1,0 +1,129 @@
+{
+  "status": "PASS_FUNCIONAL",
+  "modo": "bridge-userspace",
+  "codec": "PCMU",
+  "pt": 0,
+  "sip": {
+    "window_start_ns": 1797736616068442000,
+    "window_end_ns": 1797736618068442000,
+    "plateau_start_ns": 1797736614317589000,
+    "plateau_end_ns": 1797736619819295000,
+    "min_established": 1,
+    "max_established": 1,
+    "attempts": 1,
+    "completed": 1,
+    "failed": 0,
+    "retransmissions": 0,
+    "invite_200_ms": {
+      "p50": 5.818,
+      "p95": 5.818,
+      "p99": 5.818
+    },
+    "caps_observed": null,
+    "cps_established_observed": null,
+    "uas": {
+      "window_start_ns": 1797736616068720000,
+      "window_end_ns": 1797736618068720000,
+      "plateau_start_ns": 1797736614317589000,
+      "plateau_end_ns": 1797736619819851000,
+      "min_established": 1,
+      "max_established": 1,
+      "attempts": 1,
+      "completed": 1,
+      "failed": 0,
+      "retransmissions": 0,
+      "invite_200_ms": {
+        "p50": 0.281,
+        "p95": 0.281,
+        "p99": 0.281
+      },
+      "caps_observed": null,
+      "cps_established_observed": null
+    }
+  },
+  "rtp": {
+    "uas_sbc": {
+      "ssrc": 658393409,
+      "seq": 0,
+      "timestamp": 9568,
+      "payload_sha256": "665f30b6ab3e2a7820b218603d1bc9f50585f60232fee718847f59e2ec3ce1dd",
+      "frames": 200,
+      "prefix_sha256": "665f30b6ab3e2a7820b218603d1bc9f50585f60232fee718847f59e2ec3ce1dd",
+      "window_frames": 100,
+      "max_arrival_gap_ms": 20.903,
+      "max_jitter_ms": 0.41406648755671877,
+      "portas": [
+        22000,
+        20134
+      ]
+    },
+    "sbc_uac": {
+      "ssrc": 658393409,
+      "seq": 0,
+      "timestamp": 9568,
+      "payload_sha256": "665f30b6ab3e2a7820b218603d1bc9f50585f60232fee718847f59e2ec3ce1dd",
+      "frames": 200,
+      "prefix_sha256": "665f30b6ab3e2a7820b218603d1bc9f50585f60232fee718847f59e2ec3ce1dd",
+      "window_frames": 100,
+      "max_arrival_gap_ms": 20.903,
+      "max_jitter_ms": 0.4141980202349504,
+      "portas": [
+        20196,
+        21000
+      ],
+      "janelas_tom_validas": 20,
+      "janelas_tom_total": 20
+    },
+    "uac_sbc": {
+      "ssrc": 658393409,
+      "seq": 0,
+      "timestamp": 8832,
+      "payload_sha256": "dd80e7fa66c55df8a5c0fc72df317e570d7ade97ce68a7313feb939aed6d6dfb",
+      "frames": 200,
+      "prefix_sha256": "dd80e7fa66c55df8a5c0fc72df317e570d7ade97ce68a7313feb939aed6d6dfb",
+      "window_frames": 101,
+      "max_arrival_gap_ms": 22.242,
+      "max_jitter_ms": 0.4868876221276198,
+      "portas": [
+        21000,
+        20196
+      ]
+    },
+    "sbc_uas": {
+      "ssrc": 658393409,
+      "seq": 0,
+      "timestamp": 8832,
+      "payload_sha256": "dd80e7fa66c55df8a5c0fc72df317e570d7ade97ce68a7313feb939aed6d6dfb",
+      "frames": 200,
+      "prefix_sha256": "dd80e7fa66c55df8a5c0fc72df317e570d7ade97ce68a7313feb939aed6d6dfb",
+      "window_frames": 101,
+      "max_arrival_gap_ms": 22.244,
+      "max_jitter_ms": 0.47802888081204886,
+      "portas": [
+        20134,
+        22000
+      ],
+      "janelas_tom_validas": 20,
+      "janelas_tom_total": 20
+    }
+  },
+  "transcoders": 0,
+  "sessoes_residuais": 0,
+  "sha256": {
+    "call.pcap": "c5eaa6810767e9c18037110cd1f6b3a671ce0eeb274cda5ffbb45beea698e2fe",
+    "capture.log": "cd7a06a73d73326572eb05e202c20949074928b0465eaed260c3e46908e2298e",
+    "runtime.index": "fd6c39607f9c6b3a49c1c8d1b2bc7ecfb2b198bcaccebed0e33062ac709a0c4a",
+    "uac.xml": "ce9c54a1caaae51179eaca4c63786973d9e42011194204e73c973344daa9a73b",
+    "uas.xml": "e701e9a484c1f6e03e79d85417360dd8f53852321e4ae8e6ab060fa9f2c44ec8",
+    "uac.mulaw": "dd80e7fa66c55df8a5c0fc72df317e570d7ade97ce68a7313feb939aed6d6dfb",
+    "uas.mulaw": "665f30b6ab3e2a7820b218603d1bc9f50585f60232fee718847f59e2ec3ce1dd",
+    "ng-before.json": "dd49f4616cd77b94cb05cb11bb528c441489d2abf836709d419996642427b4b0",
+    "ng-after.json": "dd49f4616cd77b94cb05cb11bb528c441489d2abf836709d419996642427b4b0",
+    "afinidade.txt": "dc130c07ab8da966334f6beb3aaae6171f2a4ea2d5584c824022a6cd9882f61e"
+  },
+  "host": "lightsail",
+  "escopo": "uma chamada PCMU em loopback isolado com runtime pareado",
+  "sha256_relatorio_original": "222a734b73507b61a68afe7b1511c2fd774e0b7eee0049704081f7ffbee9f020",
+  "sha256_snapshots_iguais": "8983fdbca167d35b6acd0ba7f97d69884e8fcdfaf2fdf2f4ee2162de556f0149",
+  "captura_descartes_kernel": 0
+}

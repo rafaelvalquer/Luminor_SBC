@@ -339,3 +339,7 @@ A série ABBA a 2.000/400 executou quatro rodadas com quatro e oito CPUs para o 
 ### Lightsail · Bridge Kernel local
 
 Com uma vCPU para o SBC, as rodadas de 10, 25, 36, 64 e 80 chamadas passaram 60 s com SIP e mídia completos. Cada porta RTP de entrada negociada apareceu nos contadores da tabela de ensaio, com taxa mínima de 49,989 pacotes/s na série. A 36/8, o p99 interno cumpriu 5 ms e o de INVITE → 200 OK foi de 5,520 ms. Os snapshots antes e depois conferiram e as capturas foram arquivadas sem perdas. Aos 64 e 80, os p99 internos atingiram 14,272 e 14,249 ms. A primeira falha de SIP ou mídia permanece indeterminada. [Evidências](evidence/bridge-kernel-lightsail-local.json) · [CSV](evidence/bridge-kernel-lightsail-local.csv) · [Gráfico](evidence/bridge-kernel-lightsail-local.svg)
+
+### Lightsail · pass-through PCMU
+
+Uma chamada PCMU/PT0 em Bridge Userspace completou as duas pernas SIP. Cada perna RTP teve 200 quadros com payload idêntico à fonte do seu sentido. As duas saídas decodificadas passaram nas 20 janelas de tom, com 440 Hz e 880 Hz em sentidos opostos. A prova do RTPengine confirmou zero transcoders e zero sessões residuais. [Evidências](evidence/passthrough-pcmu-lightsail.json)

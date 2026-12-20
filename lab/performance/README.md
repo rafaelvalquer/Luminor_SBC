@@ -198,3 +198,9 @@ python3 lab/performance/stress_bridge.py --sbc lightsail --diagnostico-local \
   --sbc-vcpus 1 --forwarding kernel --chamadas 36 --caps 8 \
   --sbc-runtime "$INDICE_LIGHTSAIL" --evidencias "$EVIDENCIAS_PRIVADAS"
 ```
+
+A sonda de pass-through PCMU usa um runtime pareado e uma raiz privada existente com modo 0700 na Lightsail. O launcher valida o codec, o payload e o áudio das duas saídas, testa a drenagem e adquire a trava da VM.
+
+```bash
+bash lab/performance/pcmu_passthrough.sh "$EVIDENCIAS_PRIVADAS" "$INDICE_LIGHTSAIL"
+```
