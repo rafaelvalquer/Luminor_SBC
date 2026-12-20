@@ -92,6 +92,43 @@ A v2 terminou com status 1 após repetir com sucesso a instalação e a sonda de
 
 O serial da v2 tem SHA-256 `f4b2ff25beb8c838c6e270dc381732f2137dca6560e3ab2b27c873b5e4e53f45`, `prepare.log` `e27f4008fa97e470a94bb8d4208edf855d68764aa7dd9b154191b25e26070089`, `install.log` `17c19a1ed4506ea8226e5cef43b38244249d2f66722df21c50216af63931fbbf` e `proof/identities-before.txt` `0580e143e8b36e31172091fc224e2a064ba0ab378d6c37127063b25cc3115e50`. A entrada permaneceu com o SHA-256 anterior. Os discos ficaram preservados em `/proof/fixture-v2`. A v3 foi iniciada no container `luminor-p7-r2-reboot-401148f-v3`, com novos discos em `/proof/fixture-v3` e os mesmos bundles; seu resultado ainda está pendente.
 
+### Divergência RTP no failover da fixture v3
+
+A terceira fixture, sobre `21a5f89`, passou a instalação, a sonda de capacidade r2 e a conferência das identidades reais. Em `proof/identities-before.txt`, sinalização UID 101, spool UID 995, SIP Trace UID 994, API UID 996, agente UID 999 e mídia UID dinâmica 63114. A comparação dos arquivos presentes em `/proc/PID/root/run/credentials` confirmou `cdr-postgres-dsn`, `sip-trace-postgres-dsn`, `db_url` e `totp_key`, todos com modo 0440 e conteúdo igual à origem, sem guardar os valores ou digests das credenciais.
+
+A chamada 7000, PCMA (PT 8), teve INVITE, 503 da primária, ACK, INVITE da alternativa, 200 e ACK em ambas as pernas. O primeiro envio RTP da ponta de ingresso chegou ao relay, mas a captura revelou origem no socket da tentativa anterior:
+
+| Evidência por perna | Porta RTP de relay |
+| --- | --- |
+| SDP do INVITE à primária (503) | 20164 |
+| SDP do INVITE à alternativa (200) | 20038 |
+| SDP do 200 ao ingresso | 20112 |
+| RTP de egresso efetivo para alternativa 22000 | 20164 |
+| RTP de retorno recebido da alternativa em relay | 20038 |
+| RTP de retorno transmitido ao ingresso 21000 | 20112 |
+
+O oráculo `call.sample("failover-media")` recusou a origem `192.168.56.20:20164`, quando esperava `192.168.56.20:20038`. A captura em loopback registrou 14 pacotes, incluindo dez SIP e quatro RTP, sem descartes pelo kernel. A função falhou antes do BYE e do exame da fila ou reboot. A evidência comprova a divergência entre SDP e RTP, e a causa da seleção do socket exige investigação do par OpenSIPS W2 runtime e RTPengine W2. O oráculo de origem deve permanecer estrito. QG3 do failover no bundle e QG5 da continuidade persistente permanecem em aberto.
+
+Os discos e o PCAP sintético permanecem no volume Docker `luminor-p7-r2-reboot-401148f`, `/proof/fixture-v3/evidence.raw`, caminho interno `/proof/online-call/call.pcap`. SHA-256 do PCAP `926cddd1757f430ca9c55db3bd4655bb52574d4419d1c8a0c8e41b8eb1d9e73c`, do serial `1f5c0f136a484a7b27b18ad12380e0cb59b30809be76c69edf9022a925a` e da entrada `d2c2d178f67547df34ad632a3a5b846e196d9b3d8e51e6a7ec9f48e48414d8e9`. O host e o guest registraram status 1. O próximo passo é reproduzir o par em ambiente descartável com captura conjunta SIP/NG/RTP, localizar a transição da perna de saída e comparar com o pacote anterior que passou o failover. Conservar os discos; uma repetição deve partir de hipótese ou correção concreta.
+
+### Comparação do delete-delay no failover
+
+Duas revisões independentes compararam a fixture v3 com o template P0 (`engines/rtpengine/templates/p0.conf`) e as regressões anteriores de mídia. O template define `delete-delay = 0`; o perfil de mídia r2 construído para a VM omite a propriedade e o daemon 12.5.1.31 adota 30 segundos por padrão. A captura SIP/RTP isolada da VM não continha tráfego NG. Para separar essa diferença da seleção de rotas, foi criado `lab/verify-p7-failover-rtp-delete-delay.sh` em Debian 13 descartável, com somente loopback e os pacotes do mesmo bundle. O runner extrai o core OpenSIPS, os módulos W2, as dependências de autenticação e o RTPengine empacotado, gera o mesmo perfil r2 nas duas condições, inicia os binários sem kernel e captura SIP, NG e RTP. O comando é executado uma vez para cada modo em contêiner novo:
+
+```bash
+bash lab/verify-p7-failover-rtp-delete-delay.sh R2_BUNDLE default NEW_EVIDENCE_DEFAULT
+bash lab/verify-p7-failover-rtp-delete-delay.sh R2_BUNDLE zero NEW_EVIDENCE_ZERO
+```
+
+| Condição | Porta primária / alternativa (SDP) | RTP efetivo de egresso | Resultado |
+| --- | --- | --- | --- |
+| Padrão do daemon | 20132 / 20008 | 20132 | FAIL, status 1, reprodução da divergência da VM |
+| `--delete-delay=0` | 20076 / 20116 | 20116 | PASS, 503→200, BYE 200 e zero sessões NG |
+
+O perfil nos dois recortes tem SHA-256 `b842bc1f673265008d0d6883ec804df3ccadbafb0f5633f4dc8dd8a1a94c40b0` e os quatro pacotes verificados têm hashes idênticos nas duas condições. Na captura NG, o `delete` da tentativa com 503 não carrega `delete-delay` explícito, e o `offer`/`answer` subsequente usa `via-branch=br2` no mesmo identificador NG. Com atraso padrão, a chamada é interrompida pelo oráculo de origem e há uma sessão residual antes da finalização da fixture. Com zero, o oráculo confirma os oito pacotes por direção, fonte, payload e sequência PCMA; o BYE e o `list` NG final confirmam encerramento. As capturas registraram 26 e 70 pacotes, respectivamente, sem descarte pelo kernel.
+
+As evidências estão no volume Docker `luminor-p7-r2-reboot-401148f`, diretórios `/proof/failover-delay-default` e `/proof/failover-delay-zero`. SHA-256 do PCAP padrão `f782e243232dc779d51a9161e0876373d302e5c43a9fa4e5e38b2482caeffa35` e zero `343aca41c7b5ac3b5fdf5c11bb0bb40c5031aad1675e37807c5cbbb5b1fd8e67`. Os resultados confirmam a dependência do desvio com a remoção adiada da tentativa substituída nesse par de versões. A configuração explícita do template P0 habilita a regressão já conhecida, enquanto o comportamento com atraso padrão permanece FAIL. A correção durável deve avaliar a liberação imediata apenas no caminho de retry, preservando as regras de outras transições e o oráculo de origem RTP. A homologação persistente r2 permanece pendente.
+
 ### Pacotes candidatos W2 com re-INVITE adiado
 
 Em Debian 13 amd64, use a mesma versão Debian base para os dois empacotadores. Para compilar offline, forneça o tarball OpenSIPS 3.6.10 verificado em `LUMINOR_OPENSIPS_SOURCE_TARBALL` e o tarball fixado do RTPengine 12.5.1.31 como segundo argumento.

@@ -57,7 +57,7 @@ A inspeção encontrou 37 worktrees, com alterações preservadas em 15 auxiliar
 | --- | --- | --- |
 | P0 | Laboratório Debian, chamada B2BUA e áudio/transcoding verificados | Baseline integrado e comparável de desempenho em bancada dedicada |
 | P1 | Trunks e vários fluxos SIP já têm provas. BYE antes do ACK tem correção e regressão registradas | Completar a matriz de recuperação, provar ciclo de vida TM e falhas de transporte, consolidar a evidência de SIP Core |
-| P2 | Codecs, quotas, fast path e modos de mídia têm ensaios funcionais isolados | Completar transições, perfis, quotas e regressões AME/RC.2 previstas |
+| P2 | Codecs, quotas, fast path e modos de mídia têm ensaios funcionais isolados. A instalação W2 r2 em QEMU v3 revelou divergência da porta RTP de origem da operadora alternativa após 503→200 | Investigar e corrigir o failover da [fixture v3](docs/installation/config-deb.md#divergência-rtp-no-failover-da-fixture-v3) e completar transições, perfis, quotas e regressões AME/RC.2 previstas |
 | P3 | Pacotes, instalador e unidades systemd foram exercitados | Homologar o conjunto da release em VM limpa com os recursos do plano |
 | P4 | Identidade, diagnóstico, rascunhos, publicação e recuperação têm evidências | Verificar o cenário integrado de operação e configuração da versão candidata |
 | P5 | Roteamento, manipulação e simulador avançaram com provas SIP | Completar failover e encerramento de diálogo tardio, cobertura HMR e publicação integrada |
