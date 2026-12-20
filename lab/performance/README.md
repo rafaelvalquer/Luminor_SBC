@@ -277,7 +277,7 @@ Dentro do namespace local descartável, com o índice pareado e o pacote de entr
 python3 -B lab/performance/pcmu_load.py --runtime "$INDICE" --inputs "$ENTRADAS_RC2_EXTRAIDAS" --evidencias "$EVIDENCIAS_NOVAS" --chamadas 10
 ```
 
-As chamadas têm quatro segundos de mídia, com a mesma quantidade de CAPS configurados na abertura da coorte. [Evidências](evidence/pcmu-load-hostinger.json) Para G.722, acrescente `--codec G722`. No launcher Docker Ryzen, use `g722` no quarto argumento. O teste valida a fonte por áudio decodificado e associa o PT9 aos fluxos de cada diálogo. [Prova](evidence/g722-load-ryzen-p99-refinement.json)
+As chamadas têm quatro segundos de mídia, com a mesma quantidade de CAPS configurados na abertura da coorte. [Evidências](evidence/pcmu-load-hostinger.json) Para G.722 ou G.729, acrescente `--codec G722` ou `--codec G729`. No launcher Docker Ryzen, use `g722` ou `g729` no quarto argumento. O teste valida a fonte por áudio decodificado e associa o PT negociado aos fluxos de cada diálogo. [Prova](evidence/g722-load-ryzen-p99-refinement.json)
 
 Para medir as rajadas de 500 ms na mesma unidade, acrescente `--setenv=LUMINOR_CONTACT_CENTER_PERIODO_MS=500` aos argumentos de `systemd-run`. A sonda agenda 20 blocos de quatro tentativas em 10 s e registra taxa oferecida e CPS de estabelecimento separadamente. A opção `750` agenda 14 blocos em 10,5 s. [Provas](evidence/contact-center-paced-lightsail.json)
 

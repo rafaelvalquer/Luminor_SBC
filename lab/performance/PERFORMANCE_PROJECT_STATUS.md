@@ -189,3 +189,5 @@ O Ryzen refinou o pass-through PCMU de 4 s. As coortes de 14 chamadas a 14 CAPS 
 O Standard Lightsail a 25/5 por cinco minutos passou SIP, mídia e drenagem com p99 de 8,367 ms, acima da meta. O degrau de 22/4 foi iniciado depois da retenção verificada. [Prova](evidence/rc2-local-lightsail-pcma-25-5-300-reference.json)
 
 O Ryzen validou pass-through G.722 em quatro coortes com mídia bidirecional, zero transcoders e rtpmap G722/8000 nas duas pernas. A 14/14, p99 de 1,446 ms. A 15/15 e 25/25, o 15º INVITE excedeu a meta durante a espera NG. A revisão independente e 193 regressões passaram. [Prova](evidence/g722-load-ryzen-p99-refinement.json)
+
+O Ryzen validou pass-through G.729 em coortes de 10, 14, 15 e 25 chamadas. A 14/14, p99 de 1,165 ms. A 15 e 25, o atraso do 15º INVITE na espera NG voltou a exceder 5 ms. As fixtures foram geradas com ELF verificado e os SDP confirmaram G729/8000. A revisão independente e 193 regressões passaram. [Prova](evidence/g729-load-ryzen-p99-refinement.json)

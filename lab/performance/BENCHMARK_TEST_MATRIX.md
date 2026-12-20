@@ -203,3 +203,4 @@ A Hostinger estendeu as coortes de pass-through PCMU a 150 chamadas. SIP, RTP e 
 | Ryzen pass-through PCMU local, coortes de 4 s | 14/14 cumpriu p99 com 1,737 ms. A 15/15 e 17/17, mídia válida com p99 acima de 22 ms. [Prova](evidence/pcmu-load-ryzen-p99-refinement.json) |
 | Lightsail RC.2 Standard PCMA ↔ G.729 25/5 por 300 s | SIP e mídia completos, drenagem válida e p99 interno de 8,367 ms acima da meta. [Prova](evidence/rc2-local-lightsail-pcma-25-5-300-reference.json) |
 | Ryzen pass-through G.722 local, coortes de 4 s | 14/14 cumpriu p99 com 1,446 ms. A 15/15 e 25/25, áudio íntegro e p99 acima de 5 ms. RTP PT9 e SDP G722/8000 verificados. [Prova](evidence/g722-load-ryzen-p99-refinement.json) |
+| Ryzen pass-through G.729 local, coortes de 4 s | 14/14 cumpriu p99 com 1,165 ms. A 15 e 25, mídia íntegra e p99 acima de 5 ms. PT18 e SDP G729/8000 verificados. [Prova](evidence/g729-load-ryzen-p99-refinement.json) |

@@ -1,4 +1,4 @@
-"""Meça coortes de pass-through PCMU ou G.722 no runtime pareado isolado."""
+"""Meça coortes de pass-through PCMU, G.722 e G.729 no runtime pareado isolado."""
 import argparse
 from datetime import datetime, timezone
 import os
@@ -16,13 +16,13 @@ from rc2_runner import (CHOICES, NATIVE_CPUS, RYZEN_CPUS, configure, digest, exc
                         render_rtp_uas, run_processes, ryzen_profile, save, setup, statistics)
 
 VARIANT = "reference"
-CODECS = ("PCMU", "G722")
+CODECS = ("PCMU", "G722", "G729")
 MAX_CALLS = 150
 WINDOW_SECONDS = 2
 INGRESS = {(UAC, SBC): UAC, (SBC, UAS): UAC, (UAS, SBC): UAS, (SBC, UAC): UAS}
 
 
-def configure_pilot(out, runtime, codec):
+def configure_pilot(out, runtime, codec, g729_fixtures=None):
     config = configure(out, runtime / "modules", VARIANT, "PCMU")
     original = config.read_text(encoding="utf8")
     anchor = " codec-mask-PCMU codec-transcode-G729"
@@ -31,7 +31,7 @@ def configure_pilot(out, runtime, codec):
     config.write_text(original.replace(anchor, ""), encoding="utf8")
     # Retire a fixture provisória criada pelo configurador RC.2.
     (out / "uac.xml").unlink()
-    prepare(out, codec)
+    prepare(out, codec, g729_fixtures)
     uas = out / "uas.xml"
     uas.write_text(render_rtp_uas(uas.read_text(encoding="utf8")), encoding="utf8")
     return config
@@ -114,7 +114,14 @@ class LoadProbe:
 
 
 def run(out, runtime, inputs, calls, cpus, codec):
-    config = configure_pilot(out, runtime, codec)
+    library = inputs / VARIANT / "lib/libbcg729.so.0"
+    g729_fixtures = None
+    if codec == "G729":
+        from make_g729_tones import prepare as prepare_g729_tones
+
+        g729_fixtures = out / "fixtures-g729"
+        prepare_g729_tones(library, g729_fixtures)
+    config = configure_pilot(out, runtime, codec, g729_fixtures)
     _, _, suffix = PROFILES[codec]
     sources = {UAC: out / f"uac.{suffix}", UAS: out / f"uas.{suffix}"}
     specs = specifications(codec)
@@ -133,7 +140,7 @@ def run(out, runtime, inputs, calls, cpus, codec):
     old = Path.cwd()
     os.chdir(out)
     try:
-        return run_processes(engine, sip, inputs / VARIANT / "lib/libbcg729.so.0", config, env,
+        return run_processes(engine, sip, library, config, env,
                              codec, VARIANT, sources[UAC], sources[UAS], calls, calls, cpus,
                              direction_probe=LoadProbe(calls))
     finally:

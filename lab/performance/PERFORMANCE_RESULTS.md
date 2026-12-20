@@ -691,3 +691,5 @@ No pass-through PCMU local, os degraus 13/13 e 14/14 tiveram p99 de 1,160 e 1,73
 A janela Standard a 25/5 por 300 s passou mídia e drenagem na Lightsail. O p99 interno de 8,367 ms ficou acima da meta de 5 ms, após a aprovação de 20/4 na mesma duração. [Prova](evidence/rc2-local-lightsail-pcma-25-5-300-reference.json)
 
 O G.722 pass-through local no Ryzen preservou áudio nos degraus de 10, 14, 15 e 25 chamadas a taxas de abertura iguais à concorrência. As coortes de quatro segundos tiveram p99 interno de 1,491, 1,446, 22,962 e 14,874 ms. Todas as ofertas e respostas capturadas declararam PT9 e G722/8000. A 15 e 25 chamadas, o único INVITE fora da meta foi o 15º, com predominância da espera NG. [Prova](evidence/g722-load-ryzen-p99-refinement.json)
+
+O G.729 pass-through local no Ryzen preservou áudio, PT18, zero transcoders e drenagem nos degraus de 10, 14, 15 e 25 chamadas. Os p99 internos foram 1,167, 1,165, 14,639 e 30,583 ms. Nas duas janelas acima da meta, somente o INVITE de ordem 15 excedeu 5 ms e o maior intervalo foi a espera NG. [Prova](evidence/g729-load-ryzen-p99-refinement.json)
