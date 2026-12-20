@@ -48,13 +48,29 @@ export LUMINOR_OBSERVABILITY_CDR_JOURNAL="$work/storage/cdr/events.log"
 export LUMINOR_OBSERVABILITY_ROUTING_JOURNAL="$work/storage/routing/events.log"
 runtime="$repo/installer/opensips-runtime.sh"
 engine_dir="$work/package/usr/lib/luminor/sbc/opensips"
-if [[ -f $engine_dir/runtime-sha256.txt ]]; then
+ng_identity=$(dpkg-deb -f "$package" X-Luminor-B2B-NG-Identity)
+[[ ! $ng_identity || $ng_identity == v1 ]]
+ng_flags=()
+if [[ -f $engine_dir/runtime-sha256.txt || $ng_identity == v1 ]]; then
     [[ $# == 3 && ! -e /usr/lib/luminor/sbc/opensips ]]
-    dpkg-deb -x "$(realpath -e -- "$3")" "$work/config-package"
+    config_package=$(realpath -e -- "$3")
+    [[ $(dpkg-deb -f "$config_package" X-Luminor-B2B-NG-Identity) == "$ng_identity" ]]
+    dpkg-deb -x "$config_package" "$work/config-package"
     install -d -m0755 /usr/lib/luminor/sbc
     cp -a -- "$engine_dir" /usr/lib/luminor/sbc/opensips
+    if [[ $ng_identity == v1 ]]; then
+        runtime="$work/config-package/usr/lib/luminor/sbc/opensips-runtime.sh"
+    fi
     install -m0755 "$runtime" "$work/opensips-runtime.sh"
-    install -m0644 "$work/config-package/usr/lib/luminor/sbc/opensips-runtime-v1.sha256" "$work/opensips-runtime-v1.sha256"
+    if [[ -f $engine_dir/runtime-sha256.txt ]]; then
+        install -m0644 "$work/config-package/usr/lib/luminor/sbc/opensips-runtime-v1.sha256" "$work/opensips-runtime-v1.sha256"
+    fi
+    if [[ $ng_identity == v1 ]]; then
+        install -m0644 "$work/config-package/usr/lib/luminor/sbc/b2b-ng-context-identity-v1.sha256" "$work/b2b-ng-context-identity-v1.sha256"
+        install -m0644 "$work/config-package/usr/lib/luminor/sbc/retry-caller-id-v1.sha256" "$work/retry-caller-id-v1.sha256"
+        export LUMINOR_B2B_NG_CONTEXT_IDENTITY=1
+        ng_flags=(--ng-context-identity)
+    fi
     runtime="$work/opensips-runtime.sh"
     export LUMINOR_PATCHED_MODULE_DIR=/usr/lib/luminor/sbc/opensips/modules
     export LUMINOR_MODULES_MANIFEST="$LUMINOR_PATCHED_MODULE_DIR/module-sha256.txt"
@@ -68,7 +84,7 @@ profile = json.loads((repo / "engines/opensips/templates/p1-trunks.example.json"
 profile["observability"] = {"level": "standard", "routing_journal_format": "r2"}
 (work / "profile.json").write_text(json.dumps(profile), encoding="utf-8")
 PY
-python3 -B "$repo/engines/opensips/compile-trunks.py" "$work/profile.json" --out "$work/probe.cfg"
+python3 -B "$repo/engines/opensips/compile-trunks.py" "$work/profile.json" --out "$work/probe.cfg" "${ng_flags[@]}"
 bash "$runtime" --check "$work/probe.cfg" >"$work/check.log" 2>&1
 echo 'PASS r2 preflight without reader'
 
@@ -139,7 +155,7 @@ for condition in absent-reader absent-lock wrong-path dirty-tail dirty-tail-medi
         dirty-tail) printf 'partial' >"$LUMINOR_OBSERVABILITY_ROUTING_JOURNAL" ;;
         dirty-tail-media)
             source_cfg="$work/probe-media.cfg"
-            python3 -B "$repo/engines/opensips/compile-trunks.py" "$work/profile.json" --rc2-draft --media-observations --out "$source_cfg"
+            python3 -B "$repo/engines/opensips/compile-trunks.py" "$work/profile.json" --rc2-draft --media-observations --out "$source_cfg" "${ng_flags[@]}"
             grep -Fq 'subscribe_event("E_LUMINOR_MEDIA_OBSERVATION"' "$source_cfg"
             ;;
         missing-mount) umount "$work/storage" ;;

@@ -17,6 +17,10 @@ Os critérios de cada fase e da homologação continuam definidos no plano mestr
 
 As frentes de mídia, rede, roteamento e console podem avançar em paralelo quando trabalham sobre contratos estáveis. Consulte o [registro de integração da Alpha](docs/development/alpha-workstreams.md) para dependências, responsáveis e evidências. A homologação mantém os critérios do plano mestre.
 
+## Retomada de homologação persistente P7
+
+O bundle local `d09edc0` integra identidade NG por contexto e remoção imediata somente da tentativa inicial exclusiva com confirmação. O build8 passou os controles de fio, fault injection, W2 concorrente e DTMF. A configuração pareada exige preservar a seleção v1 na instalação e na recuperação. O próximo gate é a instalação com systemd nativo e prazo padrão na fixture QEMU, seguida de reboot, replay idempotente e transição coordenada do spool r2→r1→r2. Os resultados de laboratório não encerram a P7. A lacuna de mídia observada durante proposta sendonly recusada em ambos os modos permanece em P2; o controle sendrecv recusado passou. Após o gate local, permanecem a validação funcional externa autorizada, QG7, cenário integral da matriz e soak de 72 horas em bancada adequada. [Checkpoint](docs/architecture/rtp-ng-context-identity.md#bundle-integral-e-fixture-p7).
+
 ## Retomada sobre `5c6649d`
 
 A prioridade de retomada P0 é engenharia convencional da classe A. A recusa de um final estabelecido sem stream utilizável reutiliza o seletor do próprio plano da chamada e evita atingir a aplicação. A revisão de arquitetura confirmou a ordem de validação de geração e tags, e exigiu excluir fragmentos e finais do estabelecimento inicial. A preparação antecipada dos bytes de ofertas permanece no recorte já validado. [Checkpoint e gates](TEST_MATRIX.md#checkpoint-rtpengine-em-13122026)
