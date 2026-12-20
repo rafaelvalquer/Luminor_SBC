@@ -80,6 +80,10 @@ switch_probe=()
 if [[ $source_switch == 1 ]]; then switch_probe=(--rtcp-source-switch); fi
 hep=${LUMINOR_MEDIA_TEST_RTCP_HEP:-0}
 [[ $hep == 0 || ( $hep == 1 && $source_switch == 1 ) ]]
+hep_monologues=${LUMINOR_MEDIA_TEST_RTCP_HEP_MONOLOGUES:-0}
+[[ $hep_monologues == 0 || ( $hep_monologues == 1 && $hep == 1 ) ]]
+monologue_probe=()
+if [[ $hep_monologues == 1 ]]; then monologue_probe=(--rtcp-monologues); fi
 if [[ $hep == 1 ]]; then
     for artifact in hep-listener.log hep.json; do
         [[ ! -e "$proof/$artifact" && ! -L "$proof/$artifact" ]]
@@ -146,6 +150,7 @@ if [[ $hep == 1 ]]; then
     done
     grep -Fxq ready "$proof/hep-listener.log"
     quality_daemon+=(--homer=127.0.0.1:19063 --homer-id=271)
+    if [[ $hep_monologues == 1 ]]; then quality_daemon+=(--homer-enable-rtcp-monologues); fi
     capture_filter+=' or udp port 19063'
 fi
 
@@ -336,7 +341,7 @@ save_round() {
 save_round "$proof"
 if [[ $quality == 1 ]]; then
     python3 "$repo/lab/check-p7-media-call-correlation.py" "$proof/call.pcap" "$proof/journal" "$proof/attempts.r1" \
-        --concurrent "${quality_probe[@]}" >"$proof/correlation.json"
+        --concurrent "${quality_probe[@]}" "${monologue_probe[@]}" >"$proof/correlation.json"
 fi
 if [[ $hep == 1 ]]; then
     python3 -B "$repo/lab/check-p7-rtcp-hep.py" "$proof/call.pcap" \

@@ -5,7 +5,7 @@ umask 077
 export LC_ALL=C
 repo=$(cd -- "$(dirname -- "$0")/.." && pwd -P)
 proof=$(realpath -e -- "${LUMINOR_RTCP_PROOF_DIR:-/proof}")
-package=$(realpath -e -- "${LUMINOR_RTCP_PROOF_PACKAGE:-/package/rtpengine.deb}")
+monologues=0
 capture_packets=256
 scenario=()
 homer=()
@@ -23,10 +23,15 @@ if (( $# )); then
             homer=(--homer=127.0.0.1:19063 --homer-id=271)
             capture_filter='udp and (port 2223 or portrange 20000-20099 or port 19063)'
             ;;
-        --fanout-hep)
+        --fanout-hep|--fanout-hep-monologues)
             capture_packets=0
             scenario=(--fanout)
             homer=(--homer=127.0.0.1:19063 --homer-id=271)
+            if [[ $1 == --fanout-hep-monologues ]]; then
+                monologues=1
+                scenario+=(--monologues)
+                homer+=(--homer-enable-rtcp-monologues)
+            fi
             capture_filter='udp and (port 2223 or portrange 20000-20099 or port 19063)'
             ;;
         *) exit 2 ;;
@@ -45,10 +50,17 @@ cleanup() {
     rm -rf -- "$work"
 }
 trap cleanup EXIT
-dpkg-deb -x "$package" "$work"
-rtp=$work/usr/lib/luminor/sbc/rtpengine/rtpengine
+if [[ -n ${LUMINOR_RTCP_PROOF_BINARY:-} ]]; then
+    rtp=$(realpath -e -- "$LUMINOR_RTCP_PROOF_BINARY")
+    sha256sum "$rtp" > "$proof/binaries.sha256"
+else
+    [[ $monologues == 0 ]]
+    package=$(realpath -e -- "${LUMINOR_RTCP_PROOF_PACKAGE:-/package/rtpengine.deb}")
+    dpkg-deb -x "$package" "$work"
+    rtp=$work/usr/lib/luminor/sbc/rtpengine/rtpengine
+    sha256sum "$package" "$rtp" > "$proof/binaries.sha256"
+fi
 "$rtp" --version 2>&1 | tee "$proof/version.txt"
-sha256sum "$package" "$rtp" > "$proof/binaries.sha256"
 collector=
 if (( ${#homer[@]} )); then
     for artifact in hep-listener.log cq-hep.json lq-hep.json; do
@@ -58,7 +70,7 @@ if (( ${#homer[@]} )); then
     collector=$!
     pids=("$collector")
     for _ in {1..40}; do
-        if grep -Fxq ready "$proof/hep-listener.log"; then break; fi
+        if grep -sFxq ready "$proof/hep-listener.log"; then break; fi
         kill -0 "$collector"
         sleep .05
     done

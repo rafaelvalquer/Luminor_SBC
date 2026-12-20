@@ -47,7 +47,7 @@ def read_wire(pcap, relay):
 
 def verify(pcap, correlation=None):
     ingress, seen = {}, set()
-    counts, receivers = {}, {}
+    counts, receivers, paths = {}, {}, Counter()
     calls = {}
     if correlation:
         report = json.loads(correlation.read_text())
@@ -102,7 +102,19 @@ def verify(pcap, correlation=None):
             assert rejected["sip"] == 503 and answered["sip"] == 200
             assert rejected["ng_delete_reply_frame"] < call["ingress_answer_frame"] < number
             assert int(frame) < call["ng_query_reply_frame"] < answered["ng_delete_reply_frame"]
-            assert key[0] in {leg["endpoint"] for leg in answered["legs"].values()} and key[1] == relay
+            assert key[1] == relay
+            source, = [tag for tag, leg in answered["legs"].items() if leg["endpoint"] == key[0]]
+            if "rtcp_monologues" in answered:
+                expected = answered["rtcp_monologues"]
+                other, = set(expected["ids"]) - {source}
+                path = message["luminor_path"]
+                assert path == {"version": 1, "created_sec": expected["created"][0],
+                                "created_usec": expected["created"][1], "source_monologue": expected["ids"][source],
+                                "destination_monologue": expected["ids"][other]}
+                assert all(type(value) is int for value in path.values())
+                paths[call_id, source] += 1
+            else:
+                assert "luminor_path" not in message
         if kind == 201:
             _, _, _, _, subject, loss, seq, jitter, lsr, delay = struct.unpack("!BBH7I", packet)
             assert message["report_count"] == 1
@@ -135,8 +147,11 @@ def verify(pcap, correlation=None):
                 assert counts[identity] == {200: 2, 201: 2}
                 assert pairs == {(row["reporter_ssrc"], row["reported_source_ssrc"]): 1
                                  for row in answered["rtcp_quality"].values()}
+        expected_paths = {(identity, leg): counts[identity][200] for identity, call in calls.items()
+                          if "rtcp_monologues" in call["attempts"][1] for leg in call["attempts"][1]["legs"]}
+        assert paths == expected_paths, paths
         print(json.dumps({"answered_attempts": len(calls), "rr_by_call": sorted(row[201] for row in counts.values()),
-                          "rejected_attempts_with_rtcp": 0}))
+                          "rejected_attempts_with_rtcp": 0, "hep_paths_verified_against_ng": sum(paths.values())}))
     else:
         observed, = counts.values()
         pairs, = receivers.values()
@@ -154,7 +169,9 @@ def verify_fanout(pcap, fixture_path):
     rows = subprocess.check_output(command, text=True, timeout=15)
     peers, relay = ([tuple(endpoint) for endpoint in fixture[key]] for key in ("peers", "relay"))
     reporters = {101: 0, 102: 0, 103: 1, 104: 0}
-    sent, forwarded, exported = {}, {}, {}
+    identities = fixture.get("monologues")
+    destinations = {101: (1,), 102: (1, 2), 103: (0,), 104: (1,)}
+    sent, forwarded, exported, paths = {}, {}, {}, {}
     for row in rows.splitlines():
         src, dst, sport, dport, raw = row.split("\t")
         source, destination = (src, int(sport)), (dst, int(dport))
@@ -177,6 +194,16 @@ def verify_fanout(pcap, fixture_path):
                 "ntp_timestamp_sec": seconds, "ntp_timestamp_usec": fraction, "rtp_timestamp": timestamp,
                 "packets": packets, "octets": octets,
             }
+            if identities is None:
+                assert "luminor_path" not in message
+            else:
+                path = message["luminor_path"]
+                expected = {"version": 1, "created_sec": fixture["created"][0],
+                            "created_usec": fixture["created"][1], "source_monologue": identities[side],
+                            "destination_monologue": path["destination_monologue"]}
+                assert path == expected
+                assert all(type(value) is int for value in path.values())
+                paths.setdefault(marker, Counter())[path["destination_monologue"]] += 1
             exported.setdefault(marker, []).append(payload)
         elif len(payload) == 28 and payload[:4] == b"\x80\xc8\x00\x06":
             marker, = struct.unpack_from("!I", payload, 16)
@@ -195,9 +222,16 @@ def verify_fanout(pcap, fixture_path):
                          103: {(relay[0], peers[0]): 1}, 104: {(relay[1], peers[1]): 1}}, forwarded
     expected = {101: 1, 102: 2, 103: 1, 104: 1}
     assert {marker: len(packets) for marker, packets in exported.items()} == expected
-    assert len(set(exported[102])) == 1, "copies carry different HEP bytes"
+    identical = len(set(exported[102])) == 1
+    if identities is None:
+        assert identical, "copies carry different HEP bytes"
+    else:
+        assert not identical
+        assert paths == {marker: Counter(identities[leg] for leg in legs)
+                         for marker, legs in destinations.items()}, paths
     print(json.dumps({"ingress_sender_reports": len(sent), "hep_sender_reports": sum(expected.values()),
-                      "mirrored_hep_byte_identical": True, "remaining_ng_sessions": 0}))
+                      "mirrored_hep_byte_identical": identical, "paths_verified_against_ng": identities is not None,
+                      "remaining_ng_sessions": 0}))
 
 
 def assert_switch_pairs(pairs):

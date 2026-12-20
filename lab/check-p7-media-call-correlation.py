@@ -198,7 +198,7 @@ def verify_quality(pcap, first, last, stats, samples, source_switch=False):
     return result
 
 
-def verify_call(pcap, cdr, routing, exchanges, endpoints, samples, after_delete=None, quality=False, source_switch=False):
+def verify_call(pcap, cdr, routing, exchanges, endpoints, samples, after_delete=None, quality=False, source_switch=False, monologues=False):
     caller, primary_peer, alternate = endpoints
 
     def sip(predicate):
@@ -274,6 +274,17 @@ def verify_call(pcap, cdr, routing, exchanges, endpoints, samples, after_delete=
         "ng_query_reply_frame": query_reply, "bye_ok_frame": bye_ok,
         "bye_ok_before_final_delete": bye_ok < d2,
     }
+    if monologues:
+        assert (confirmed["from-tag"], confirmed["to-tag"]) == ("from_tag", "to_tag")
+        assert set(sample["tags"]) == set(legs)
+        assert {value["via-branch"] for value in sample["tags"].values() if "via-branch" in value} == {retry_branch}
+        ids = {tag: value["luminor_monologue_id"] for tag, value in sample["tags"].items()}
+        assert all(type(uid) is int and uid >= 0 for uid in ids.values()) and len(set(ids.values())) == 2
+        assert {tag: final_stats["tags"][tag]["luminor_monologue_id"] for tag in ids} == ids
+        created = sample["created"], sample["created_us"]
+        assert created == (final_stats["created"], final_stats["created_us"])
+        assert created[0] > 0 and 0 <= created[1] < 1_000_000
+        report["attempts"][1]["rtcp_monologues"] = {"created": created, "ids": ids}
     if quality:
         assert not old_stats["SSRC"], "the refused attempt contained quality from another session"
         assert sample["SSRC"] == final_stats["SSRC"]
@@ -282,7 +293,7 @@ def verify_call(pcap, cdr, routing, exchanges, endpoints, samples, after_delete=
     return report
 
 
-def verify(pcap, cdr_path, routing_path, concurrent=False, quality=False, source_switch=False):
+def verify(pcap, cdr_path, routing_path, concurrent=False, quality=False, source_switch=False, monologues=False):
     cdr = [row.split("|") for row in cdr_path.read_text().splitlines()]
     routing = [row.split("|") for row in routing_path.read_text().splitlines()]
     exchanges = ng_exchanges(pcap)
@@ -293,7 +304,7 @@ def verify(pcap, cdr_path, routing_path, concurrent=False, quality=False, source
     calls = []
     for samples, lane in enumerate(lanes, 1):
         first_delete = calls[0]["attempts"][1]["ng_delete_reply_frame"] if calls else None
-        calls.append(verify_call(pcap, cdr, routing, exchanges, lane, samples, after_delete=first_delete, quality=quality, source_switch=source_switch and bool(calls)))
+        calls.append(verify_call(pcap, cdr, routing, exchanges, lane, samples, after_delete=first_delete, quality=quality, source_switch=source_switch and bool(calls), monologues=monologues))
     assert len(cdr) == 7 * len(calls) and len(routing) == 2 * len(calls)
     assert len({row["call"]["logical_call"] for row in calls}) == len(calls)
     assert len({row["ng_id_sha256"] for row in calls}) == len(calls)
@@ -334,9 +345,12 @@ if __name__ == "__main__":
     parser.add_argument("--concurrent", action="store_true", help="verify the overlapping two-lane fixture")
     parser.add_argument("--rtcp-quality", action="store_true", help="verify SR/RR quality in the concurrent fixture")
     parser.add_argument("--rtcp-source-switch", action="store_true", help="verify the source change in the surviving call")
+    parser.add_argument("--rtcp-monologues", action="store_true", help="map candidate monologue IDs to confirmed NG tags")
     args = parser.parse_args()
+    if args.rtcp_monologues and not args.rtcp_quality:
+        parser.error("--rtcp-monologues requires --rtcp-quality")
     if args.rtcp_source_switch and not args.rtcp_quality:
         parser.error("--rtcp-source-switch requires --rtcp-quality")
     if args.rtcp_quality and not args.concurrent:
         parser.error("--rtcp-quality requires --concurrent")
-    verify(args.pcap, args.cdr, args.routing, args.concurrent, args.rtcp_quality, args.rtcp_source_switch)
+    verify(args.pcap, args.cdr, args.routing, args.concurrent, args.rtcp_quality, args.rtcp_source_switch, args.rtcp_monologues)

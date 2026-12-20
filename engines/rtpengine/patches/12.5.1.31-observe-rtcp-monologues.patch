@@ -1,0 +1,87 @@
+--- a/include/main.h
++++ b/include/main.h
+@@ -73,6 +73,7 @@
+ 	int			homer_id;
+ 	int			homer_ng_capt_proto;
+ 	gboolean		homer_rtcp_off;
++	gboolean		homer_rtcp_monologues;
+ 	gboolean		homer_ng_on;
+ 	gboolean		no_fallback;
+ 	gboolean		reject_invalid_sdp;
+--- a/daemon/main.c
++++ b/daemon/main.c
+@@ -599,6 +599,8 @@
+ 		{ "homer-protocol",0,0,G_OPTION_ARG_STRING,	&homerproto,	"Transport protocol for Homer (default udp)",	"udp|tcp"	},
+ 		{ "homer-id",	0,  0, G_OPTION_ARG_INT,	&rtpe_config.homer_id,	"'Capture ID' to use within the HEP protocol", "INT"	},
+ 		{ "homer-disable-rtcp-stats", 0, 0, G_OPTION_ARG_NONE,	&rtpe_config.homer_rtcp_off,	"Disable RTCP stats tracing to Homer (enabled by default if homer server enabled)", NULL	},
++		{ "homer-enable-rtcp-monologues", 0, 0, G_OPTION_ARG_NONE, &rtpe_config.homer_rtcp_monologues,
++			"Include the processed monologue pair with each RTCP HEP report and in NG stats", NULL },
+ 		{ "homer-enable-ng", 0, 0, G_OPTION_ARG_NONE,	&rtpe_config.homer_ng_on,	"Enable NG tracing to Homer", NULL	},
+ 		{ "homer-ng-capture-proto", 0, 0, G_OPTION_ARG_INT,	&rtpe_config.homer_ng_capt_proto,	"'Capture protocol type' to use within the HEP protocol (default is 0x3d). Further used by the Homer capture and UI.", "UINT8"	},
+ 		{ "recording-dir", 0, 0, G_OPTION_ARG_STRING,	&rtpe_config.spooldir,	"Directory for storing pcap and metadata files", "FILE"	},
+@@ -824,6 +826,9 @@
+ 			die("Invalid protocol '%s' (--homer-protocol)", homerproto);
+ 	}
+ 
++	if (rtpe_config.homer_rtcp_monologues && (!homerp || rtpe_config.homer_rtcp_off))
++		die("--homer-enable-rtcp-monologues requires enabled Homer RTCP export");
++
+ 	if (rtpe_config.homer_ng_capt_proto <0 || rtpe_config.homer_ng_capt_proto > 255)
+ 		die("Invalid homer-ng-capture-proto value");
+ 
+--- a/daemon/call_interfaces.c
++++ b/daemon/call_interfaces.c
+@@ -2569,6 +2569,8 @@
+ 	}
+ 
+ 	bencode_dictionary_add_str(sub, "tag", &ml->tag);
++	if (rtpe_config.homer_rtcp_monologues)
++		bencode_dictionary_add_integer(sub, "luminor_monologue_id", ml->unique_id);
+ 	if (ml->viabranch.s)
+ 		bencode_dictionary_add_str(sub, "via-branch", &ml->viabranch);
+ 	if (ml->label.s)
+--- a/daemon/rtcp.c
++++ b/daemon/rtcp.c
+@@ -245,6 +245,7 @@
+ 	// Homer stats
+ 	GString *json;
+ 	int json_init_len;
++	bool parsed_complete;
+ 
+ 	// verdict
+ 	unsigned int discard:1;
+@@ -718,6 +719,7 @@
+ 			abort();
+ 	}
+ 
++	log_ctx->parsed_complete = s.len == 0;
+ 	CAH(finish, c, &mp->fsin, &mp->sfd->socket.local, &mp->tv);
+ 	CAH(destroy);
+ 
+@@ -1130,6 +1132,26 @@
+ static void homer_finish(struct rtcp_process_ctx *ctx, call_t *c, const endpoint_t *src,
+ 		const endpoint_t *dst, const struct timeval *tv)
+ {
++	if (rtpe_config.homer_rtcp_monologues) {
++		/* The media worker holds the call read lock across RTCP processing.
++		 * media_out describes this parser invocation, not delivery to the peer. */
++		const struct call_media *in = ctx->mp->media;
++		const struct call_media *out = ctx->mp->media_out;
++		if (!ctx->parsed_complete || !in || !out || in->call != c || out->call != c ||
++				ctx->json->len == ctx->json_init_len ||
++				/* Leave room below 32 KiB for the path, Call-ID, and HEP headers. */
++				ctx->json->len > 30 * 1024 || c->callid.len <= 0 || c->callid.len > 512)
++		{
++			g_string_free(ctx->json, TRUE);
++			ctx->json = NULL;
++			return;
++		}
++		g_string_append_printf(ctx->json,
++				"\"luminor_path\":{\"version\":1,\"created_sec\":%" G_GINT64_FORMAT
++				",\"created_usec\":%ld,\"source_monologue\":%u,\"destination_monologue\":%u},",
++				(gint64) c->created.tv_sec, (long) c->created.tv_usec,
++				in->monologue->unique_id, out->monologue->unique_id);
++	}
+ 	str_sanitize(ctx->json);
+ 	g_string_append(ctx->json, " }");
+ 	if (ctx->json->len > ctx->json_init_len + 2)

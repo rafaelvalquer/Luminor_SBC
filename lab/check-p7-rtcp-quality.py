@@ -139,7 +139,7 @@ def collect(call_id, report, *, scoped=False, synthetic_sdes=False):
     return {"relay_ports": relay, "query": query, "delete": delete}
 
 
-def collect_fanout():
+def collect_fanout(*, monologues):
     call = {"call-id": "p7-rtcp-fanout"}
     peer_a, peer_b, monitor = "peer-a", "peer-b", "monitor"
     assert request("list")["calls"] == [], "dedicated relay required"
@@ -162,6 +162,21 @@ def collect_fanout():
                     payload, endpoint = peers[recipient][1].recvfrom(2048)
                     assert payload == packet and endpoint == (RELAY, source_port)
 
+            def observe_tags(expected_tags):
+                result = exchange({"command": "query", **call})
+                assert result["result"] == "ok"
+                tags = result["tags"]
+                assert tags.keys() == set(expected_tags), tags
+                if not monologues:
+                    assert all("luminor_monologue_id" not in tag for tag in tags.values())
+                    return None, {}
+                identifiers = {name: tag["luminor_monologue_id"] for name, tag in tags.items()}
+                assert all(type(uid) is int and uid >= 0 for uid in identifiers.values())
+                assert len(set(identifiers.values())) == len(identifiers)
+                assert result["created"] > 0 and 0 <= result["created_us"] < 1_000_000
+                return (result["created"], result["created_us"]), identifiers
+
+            created, first = observe_tags((peer_a, peer_b))
             send_report(0, 101, [(1, relay[1][1])])
             subscription = exchange({"command": "subscribe request", **call, "from-tag": peer_a,
                                      "to-tag": monitor, "flags": ["RTCP-mirror"]})
@@ -169,6 +184,10 @@ def collect_fanout():
             answer = exchange({"command": "subscribe answer", **call, "to-tag": monitor,
                                "flags": ["RTCP-mirror"], "sdp": descriptions[2]})
             assert answer["result"] == "ok", answer
+            mirror_created, mirrored = observe_tags((peer_a, peer_b, monitor))
+            assert mirror_created == created
+            if monologues:
+                assert all(mirrored[tag] == uid for tag, uid in first.items())
             send_report(0, 102, [(1, relay[1][1]), (2, monitor_ports[1])])
             send_report(1, 103, [(0, relay[0][1])])
             stop = exchange({"command": "unsubscribe", **call, "to-tag": monitor})
@@ -180,7 +199,9 @@ def collect_fanout():
         assert request("list")["calls"] == []
         return {"peers": [pair[1].getsockname() for pair in peers],
                 "relay": [(RELAY, ports[1]) for ports in (*relay, monitor_ports)],
-                "remaining_ng_sessions": 0}
+                "remaining_ng_sessions": 0,
+                "monologues": [mirrored[tag] for tag in (peer_a, peer_b, monitor)] if monologues else None,
+                "created": created}
 
 
 def main():
@@ -191,12 +212,15 @@ def main():
     parser.add_argument("--source-switch", action="store_true", help="run only the RTP source-switch case")
     parser.add_argument("--fanout", action="store_true", help="run the live HEP fanout fixture")
     parser.add_argument("--synthetic-sdes", action="store_true", help="send a lab-only SDES item in the source switch")
+    parser.add_argument("--monologues", action="store_true", help="verify opt-in NG monologue IDs in the fanout fixture")
     args = parser.parse_args()
+    if args.monologues and not args.fanout:
+        parser.error("--monologues requires --fanout")
     if args.fanout:
         if args.capture or args.source_switch or args.synthetic_sdes:
             parser.error("--fanout runs the standalone live scenario")
         with args.output.open("x", encoding="utf-8") as output:
-            print(json.dumps(collect_fanout()), file=output)
+            print(json.dumps(collect_fanout(monologues=args.monologues)), file=output)
         return
     if args.synthetic_sdes and not args.source_switch:
         parser.error("--synthetic-sdes requires --source-switch")
