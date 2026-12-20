@@ -1,0 +1,197 @@
+{
+  "schema": 1,
+  "escopo": "Bridge PCMA local hostinger, comparação de taxas de abertura",
+  "rodadas": {
+    "80": {
+      "job": "8b54d4614edb",
+      "janela_s": 300,
+      "totais": 400,
+      "roteamento": {
+        "calls": 400,
+        "latency_ms": {
+          "ingress_to_offer": {
+            "p50": 0.428,
+            "p95": 0.794,
+            "p99": 1.887
+          },
+          "offer_to_ng_response": {
+            "p50": 0.353,
+            "p95": 0.619,
+            "p99": 1.075
+          },
+          "ng_response_to_egress": {
+            "p50": 0.082,
+            "p95": 0.268,
+            "p99": 0.436
+          },
+          "ingress_to_egress": {
+            "p50": 0.892,
+            "p95": 1.637,
+            "p99": 10.86
+          }
+        },
+        "meta_p99_ms": 5,
+        "p99_dentro_da_meta": false
+      },
+      "acima_de_5_ms": [
+        {
+          "ordinal": 63,
+          "ingress_offset_ns": 772146000,
+          "durations_ns": {
+            "ingress_to_offer": 404000,
+            "offer_to_ng_response": 26130000,
+            "ng_response_to_egress": 220000,
+            "ingress_to_egress": 26754000
+          },
+          "maior_intervalo": "offer_to_ng_response"
+        },
+        {
+          "ordinal": 64,
+          "ingress_offset_ns": 788687000,
+          "durations_ns": {
+            "ingress_to_offer": 10476000,
+            "offer_to_ng_response": 345000,
+            "ng_response_to_egress": 39000,
+            "ingress_to_egress": 10860000
+          },
+          "maior_intervalo": "ingress_to_offer"
+        },
+        {
+          "ordinal": 127,
+          "ingress_offset_ns": 1572709000,
+          "durations_ns": {
+            "ingress_to_offer": 378000,
+            "offer_to_ng_response": 25583000,
+            "ng_response_to_egress": 306000,
+            "ingress_to_egress": 26267000
+          },
+          "maior_intervalo": "offer_to_ng_response"
+        },
+        {
+          "ordinal": 128,
+          "ingress_offset_ns": 1588071000,
+          "durations_ns": {
+            "ingress_to_offer": 11354000,
+            "offer_to_ng_response": 269000,
+            "ng_response_to_egress": 56000,
+            "ingress_to_egress": 11679000
+          },
+          "maior_intervalo": "ingress_to_offer"
+        },
+        {
+          "ordinal": 255,
+          "ingress_offset_ns": 3172516000,
+          "durations_ns": {
+            "ingress_to_offer": 439000,
+            "offer_to_ng_response": 17741000,
+            "ng_response_to_egress": 109000,
+            "ingress_to_egress": 18289000
+          },
+          "maior_intervalo": "offer_to_ng_response"
+        }
+      ],
+      "sha256_relatorio_privado": "78ae78f656b5e4fa146a1281e2b781eae8aa7d064772d9a2ee3cd57fa3cc88b9"
+    },
+    "40": {
+      "job": "6d934a8b8a57",
+      "janela_s": 300,
+      "totais": 400,
+      "roteamento": {
+        "calls": 400,
+        "latency_ms": {
+          "ingress_to_offer": {
+            "p50": 0.462,
+            "p95": 1.168,
+            "p99": 2.34
+          },
+          "offer_to_ng_response": {
+            "p50": 0.388,
+            "p95": 1.012,
+            "p99": 3.228
+          },
+          "ng_response_to_egress": {
+            "p50": 0.085,
+            "p95": 0.468,
+            "p99": 1.121
+          },
+          "ingress_to_egress": {
+            "p50": 0.967,
+            "p95": 2.832,
+            "p99": 5.897
+          }
+        },
+        "meta_p99_ms": 5,
+        "p99_dentro_da_meta": false
+      },
+      "acima_de_5_ms": [
+        {
+          "ordinal": 63,
+          "ingress_offset_ns": 1548071000,
+          "durations_ns": {
+            "ingress_to_offer": 415000,
+            "offer_to_ng_response": 25546000,
+            "ng_response_to_egress": 217000,
+            "ingress_to_egress": 26178000
+          },
+          "maior_intervalo": "offer_to_ng_response"
+        },
+        {
+          "ordinal": 127,
+          "ingress_offset_ns": 3147894000,
+          "durations_ns": {
+            "ingress_to_offer": 557000,
+            "offer_to_ng_response": 17646000,
+            "ng_response_to_egress": 178000,
+            "ingress_to_egress": 18381000
+          },
+          "maior_intervalo": "offer_to_ng_response"
+        },
+        {
+          "ordinal": 155,
+          "ingress_offset_ns": 3848783000,
+          "durations_ns": {
+            "ingress_to_offer": 595000,
+            "offer_to_ng_response": 2401000,
+            "ng_response_to_egress": 5827000,
+            "ingress_to_egress": 8823000
+          },
+          "maior_intervalo": "ng_response_to_egress"
+        },
+        {
+          "ordinal": 173,
+          "ingress_offset_ns": 4300126000,
+          "durations_ns": {
+            "ingress_to_offer": 547000,
+            "offer_to_ng_response": 3504000,
+            "ng_response_to_egress": 1606000,
+            "ingress_to_egress": 5657000
+          },
+          "maior_intervalo": "offer_to_ng_response"
+        },
+        {
+          "ordinal": 175,
+          "ingress_offset_ns": 4347449000,
+          "durations_ns": {
+            "ingress_to_offer": 2096000,
+            "offer_to_ng_response": 3228000,
+            "ng_response_to_egress": 573000,
+            "ingress_to_egress": 5897000
+          },
+          "maior_intervalo": "offer_to_ng_response"
+        },
+        {
+          "ordinal": 255,
+          "ingress_offset_ns": 6347530000,
+          "durations_ns": {
+            "ingress_to_offer": 462000,
+            "offer_to_ng_response": 26019000,
+            "ng_response_to_egress": 104000,
+            "ingress_to_egress": 26585000
+          },
+          "maior_intervalo": "offer_to_ng_response"
+        }
+      ],
+      "sha256_relatorio_privado": "291f1f91f3784cf159a01ccd1dcab857eee3a0e306107619a167a1004ab74a33"
+    }
+  }
+}

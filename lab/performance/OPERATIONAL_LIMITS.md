@@ -73,3 +73,5 @@ O Perfil F completo passou a 30 CAPS por cinco minutos na Hostinger, com p99 int
 As duas primeiras janelas Ryzen a 48/4 por 30 min mediram p99 de 1,445 e 1,278 ms com SIP e mídia válidos. A referência de três janelas continua em 40/4. A terceira janela a 48/4 está em execução. [R2](evidence/bridge-ryzen-48-4-1800-r2.json)
 
 O p99 da janela Hostinger Bridge PCMA a 400/80 por cinco minutos foi de 10,860 ms. As duas janelas de 60 s com duas vCPUs no SBC tiveram p99 abaixo de 5 ms. A janela mais longa preservou mídia e drenagem e ficou fora dos critérios operacionais. [Prova](evidence/bridge-hostinger-400-80-300.json)
+
+As duas aberturas investigadas, 80 e 40 CAPS, deixaram o Bridge PCMA local da Hostinger a 400 chamadas fora da meta de p99 após cinco minutos. SIP, mídia e drenagem passaram nas duas. O controle ainda não qualifica sustentação. [Prova](evidence/bridge-hostinger-400-40-300.json) · [Cauda SIP/NG](evidence/bridge-hostinger-opening-rate-tail.json)
