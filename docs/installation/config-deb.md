@@ -30,7 +30,9 @@ Em contêiner Debian offline, a regressão extraiu os dois `.deb`, conferiu os m
 
 Os logs e manifestos da bancada ficam em `.worktrees/p7-w2-deferred/w2-debian-parity-v1`. Os quatro `w2-journal.json` têm contagens idênticas e SHA-256 `92bcb093a10f805e76503837ee316409be70f73f01269b569b76793f5e4b63fc`. O primeiro build RTPengine rejeitou dois hunks ao ler um arquivo Git com CRLF. A repetição aplicou todos os patches à mesma fonte fixada após normalizar o fim de linha no filtro.
 
-A ativação operacional segue bloqueada. O instalador ainda precisa verificar os dois artefatos pareados antes de modificar o sistema, e o launcher precisa validar a combinação com os controles de journal existentes.
+O instalador unificado recusa durante o preflight qualquer engine com o marcador candidato. Em Debian offline, o bundle W2 anterior passou a verificação com e sem o identificador de captura. Os bundles com OpenSIPS candidato, RTPengine candidato ou os dois foram recusados em `--validate-input` e em modo de instalação, com e sem captura W2. Os 12 controles negativos e os dois inventários dpkg idênticos estão em `.worktrees/p7-w2-deferred/w2-debian-installer-preflight-v1`.
+
+A ativação operacional segue bloqueada. A aceitação depende da verificação de ambos os artefatos antes de modificar o sistema e da validação do par no launcher com os controles de journal existentes.
 
 ### Atualização apenas da configuração
 

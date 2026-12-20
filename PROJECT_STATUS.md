@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Bloqueio de instalação dos candidatos W2
+
+O instalador unificado recusa qualquer engine candidata com o marcador de re-INVITE W2 adiado durante a verificação do inventário, antes do APT. Em Debian offline, o bundle W2 anterior passou o preflight com a captura desligada e habilitada. O candidato OpenSIPS isolado, o RTPengine isolado e o par foram recusados em 12 controles entre validação e instalação, com e sem captura W2. O inventário do dpkg ficou idêntico. [Evidências e condições para ativação](docs/installation/config-deb.md#pacotes-candidatos-w2-com-re-invite-adiado)
+
 ## Pacotes candidatos W2 com re-INVITE adiado
 
 OpenSIPS e RTPengine geram a variante explícita `+w2deferred1`, com metadados de compatibilidade, SHA-256 e core OpenSIPS pareado. Em Debian offline, 12 chamadas com os binários extraídos dos pacotes passaram em PCMA e PCMU, com CANCEL pelas duas pernas, RTP e RTCP preservados, 12 fechamentos W2, 12 identidades comerciais e zero sessões residuais. O executável RTPengine passou também nos modos legado e W2 da regressão NG. A revisão independente detectou uma possível colisão de versões Debian, corrigida com a reserva do namespace nos dois builders. O build RTPengine passou após corrigir a leitura dos cabeçalhos CRLF no filtro de patches. Próximo passo: validar o par no preflight antes de mudanças de APT e integrar a validação ao launcher mantendo os controles do journal. A ativação, o rollback sob systemd e a homologação do perfil instalado seguem pendentes. [Comandos, versões, artefatos e hashes](docs/installation/config-deb.md#pacotes-candidatos-w2-com-re-invite-adiado)

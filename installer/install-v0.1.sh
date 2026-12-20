@@ -122,6 +122,11 @@ done
 required=(opensips opensips-auth-modules luminor-sbc-config luminor-sbc-opensips-modules luminor-sbc-rtpengine luminor-sbc-cdr-spool luminor-sbc-sip-trace)
 [[ ${#packages[@]} == ${#required[@]} ]] || die 'unexpected Debian package inventory'
 for package in "${required[@]}"; do [[ ${packages[$package]+seen} ]] || die "release lacks $package"; done
+for package in luminor-sbc-opensips-modules luminor-sbc-rtpengine; do
+    deferred_capability=$(dpkg-deb -f "${packages[$package]}" X-Luminor-RTCP-W2-Deferred)
+    [[ ! $deferred_capability ]] ||
+        die "candidate $package requires a launcher for the paired RTCP W2 deferred profile"
+done
 opensips_version=$(dpkg-deb -f "${packages[opensips]}" Version)
 [[ $opensips_version == "$(dpkg-deb -f "${packages[opensips-auth-modules]}" Version)" ]] || die 'OpenSIPS modules version mismatch'
 dpkg --compare-versions "$opensips_version" ge 3.6 && dpkg --compare-versions "$opensips_version" lt '3.7~' || die 'OpenSIPS 3.6 LTS is required'
