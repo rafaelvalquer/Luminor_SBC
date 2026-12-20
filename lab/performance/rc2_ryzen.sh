@@ -16,7 +16,7 @@ series=$1 calls=$2 caps=$3
 (( calls <= 496 && caps <= calls && calls <= 3*caps ))
 mode=${4:-rc2}
 if [[ $mode == pcmu || $mode == g722 || $mode == g729 || $mode == opus ]]; then
-    (( series == 1 && calls >= 2 && calls <= 150 && calls == caps ))
+    (( series == 1 && calls >= 2 && calls == caps ))
 fi
 [[ -f /.dockerenv && $(cat /proc/self/cgroup) == 0::/ ]]
 [[ $(readlink /proc/self/ns/net) == "$(readlink /proc/1/ns/net)" ]]
@@ -38,6 +38,10 @@ memory_bytes=$(python3 -B /suite/lab/performance/routed_resource.py effective-me
 pids=$(cat /sys/fs/cgroup/pids.max)
 [[ $memory_bytes =~ ^[1-9][0-9]{8,9}$ && $pids =~ ^[1-9][0-9]{1,2}$ ]]
 (( memory_bytes >= 350*1024*1024 && memory_bytes <= 2*1024*1024*1024 && pids >= 96 && pids <= 512 ))
+if [[ $mode == opus ]] && (( calls > 176 || 2*calls + 160 > pids )); then
+    echo "FAIL_RESOURCE_LIMIT orçamento de processos para reprodução PCAP Opus" >&2
+    exit 1
+fi
 ram_kib=$(awk '/^MemAvailable:/ {print $2}' /proc/meminfo)
 disk_kib=$(df -Pk . | awk 'NR==2 {print $4}')
 file_mib=$((calls/4+16))

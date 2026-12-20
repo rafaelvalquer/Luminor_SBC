@@ -1,13 +1,46 @@
 from pathlib import Path
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import call, patch
 
 from hold_sip import SBC, UAC, UAS
 import pcmu_load as load
 
 
 class LoadTest(unittest.TestCase):
+    def test_rejects_loads_above_codec_resource_budgets(self):
+        for codec, calls in (("PCMU", 497), ("G722", 497), ("G729", 497), ("OPUS", 177)):
+            with self.subTest(codec=codec), patch("sys.argv", ["pcmu_load.py", "--runtime", "unused",
+                       "--inputs", "unused", "--evidencias", "unused", "--codec", codec, "--chamadas", str(calls), "--docker-ryzen"]):
+                with self.assertRaises(SystemExit) as error:
+                    load.main()
+                self.assertEqual(error.exception.code, 2)
+
+    def test_native_keeps_previous_resource_limit(self):
+        for codec in load.CODECS:
+            with self.subTest(codec=codec), patch("sys.argv", ["pcmu_load.py", "--runtime", "unused",
+                       "--inputs", "unused", "--evidencias", "unused", "--codec", codec, "--chamadas", "151"]):
+                with self.assertRaises(SystemExit) as error:
+                    load.main()
+                self.assertEqual(error.exception.code, 2)
+
+    def test_effective_task_limit_respects_ancestor(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            child = root / "slice" / "unit"
+            child.mkdir(parents=True)
+            (root / "pids.max").write_text("max")
+            (child.parent / "pids.max").write_text("128")
+            (child / "pids.max").write_text("512")
+            self.assertEqual(load.effective_pids_limit("/slice/unit", root), 128)
+            (root / "pids.max").unlink()
+            self.assertEqual(load.effective_pids_limit("/slice/unit", root), 128)
+            (child.parent / "pids.max").write_text("max")
+            self.assertEqual(load.effective_pids_limit("/slice/unit", root), 512)
+            (child / "pids.max").write_text("max")
+            with self.assertRaises(ValueError):
+                load.effective_pids_limit("/slice/unit", root)
+
     def test_ng_count_and_transcoders(self):
         reply = {"result": "ok", "calls": ["first", "second"]}
         load.confirm_ng(reply, [], 2)
@@ -46,13 +79,16 @@ class LoadTest(unittest.TestCase):
             sources = {host: root / host for host in payloads}
             for host, payload in payloads.items():
                 sources[host].write_bytes(payload * load.FRAMES)
-            with (patch.object(load, "verify"), patch.object(load, "joint_window", return_value=sip),
+            with (patch.object(load, "verify") as sip_verify, patch.object(load, "joint_window", return_value=sip),
                   patch.object(load, "sdp_ports", return_value=ports) as negotiated,
                   patch.object(load, "rows", return_value=iter(())),
                   patch.object(load, "media_packets", return_value=iter(packets)),
                   patch.object(load, "routing_latency", return_value=latency),
                   patch.object(load, "verify_opus_sdp") as opus_sdp):
                 proof = load.inspect_capture(capture, 2, sources, sampled_ns, codec)
+                self.assertEqual(sip_verify.call_args_list, [
+                    call(capture, 2, load.WINDOW_SECONDS, capture_skew_ns=1000),
+                    call(capture, 2, load.WINDOW_SECONDS, "uas", capture_skew_ns=1000)])
                 pt = {"PCMU": 0, "G722": 9, "G729": 18, "OPUS": 96}[codec]
                 if codec == "OPUS":
                     opus_sdp.assert_called_once_with(capture)

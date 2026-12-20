@@ -7,6 +7,7 @@ import subprocess
 import time
 
 from bridge_internal_latency import analyze as routing_latency
+from hold_plan import SIPP_FD_HEADROOM, SIPP_SELECT_FDS
 from hold_sip import SBC, UAC, UAS, joint_window, verify
 from opus_passthrough import CLOCK as OPUS_CLOCK, verify_opus_audio
 from pcmu_passthrough import FRAMES, PROFILES, SECONDS, prepare, specifications, verify_g722_audio, verify_opus_sdp
@@ -18,7 +19,10 @@ from rc2_runner import (CHOICES, NATIVE_CPUS, RYZEN_CPUS, configure, digest, exc
 
 VARIANT = "reference"
 CODECS = ("PCMU", "G722", "G729", "OPUS")
-MAX_CALLS = 150
+MAX_CALLS = (SIPP_SELECT_FDS - SIPP_FD_HEADROOM) // 2
+OPUS_TASK_HEADROOM = 160  # RTPengine medido com 136 threads, mais processos auxiliares.
+MAX_OPUS_CALLS = (512 - OPUS_TASK_HEADROOM) // 2
+MAX_NATIVE_CALLS = 150
 WINDOW_SECONDS = 2
 INGRESS = {(UAC, SBC): UAC, (SBC, UAS): UAC, (UAS, SBC): UAS, (SBC, UAC): UAS}
 
@@ -54,8 +58,10 @@ def confirm_ng(reply, transcoders, count):
 
 
 def inspect_capture(capture, calls, sources, sampled_ns, codec="PCMU"):
-    sip = joint_window(verify(capture, calls, WINDOW_SECONDS),
-                       verify(capture, calls, WINDOW_SECONDS, "uas"), WINDOW_SECONDS)
+    # Use o mesmo tick de captura em loopback do comparador RC.2.
+    # O validador mantém a exigência de monotonicidade dentro de cada diálogo.
+    sip = joint_window(verify(capture, calls, WINDOW_SECONDS, capture_skew_ns=1000),
+                       verify(capture, calls, WINDOW_SECONDS, "uas", capture_skew_ns=1000), WINDOW_SECONDS)
     pt = PROFILES[codec][0]
     ports = sdp_ports(capture, pt, calls, egress_pt=pt)
     if codec == "OPUS":
@@ -160,19 +166,51 @@ def run(out, runtime, inputs, calls, cpus, codec):
         os.chdir(old)
 
 
+def effective_pids_limit(group, root):
+    current = root / group.lstrip("/")
+    limits = []
+    while current.is_relative_to(root):
+        try:
+            configured = (current / "pids.max").read_text(encoding="ascii").strip()
+        except FileNotFoundError:
+            if current == root:
+                break
+            raise
+        if configured != "max":
+            limits.append(int(configured))
+        if current == root:
+            break
+        current = current.parent
+    if not limits:
+        raise ValueError("Limite efetivo de tarefas do cgroup indisponível")
+    return min(limits)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--runtime", type=Path, required=True)
     parser.add_argument("--inputs", type=Path, required=True)
     parser.add_argument("--evidencias", type=Path, required=True)
-    parser.add_argument("--chamadas", type=int, required=True, metavar="2-150")
+    parser.add_argument("--chamadas", type=int, required=True, metavar="2-496")
     parser.add_argument("--codec", choices=CODECS, default="PCMU")
     platform = parser.add_mutually_exclusive_group()
     platform.add_argument("--lightsail-local", action="store_true")
     platform.add_argument("--docker-ryzen", action="store_true")
     args = parser.parse_args()
-    if not 2 <= args.chamadas <= MAX_CALLS:
-        parser.error(f"--chamadas exige de 2 a {MAX_CALLS}")
+    max_calls = MAX_NATIVE_CALLS
+    if args.docker_ryzen:
+        max_calls = MAX_OPUS_CALLS if args.codec == "OPUS" else MAX_CALLS
+    if not 2 <= args.chamadas <= max_calls:
+        parser.error(f"--chamadas exige de 2 a {max_calls} para {args.codec}")
+    if args.codec == "OPUS":
+        try:
+            groups = Path("/proc/self/cgroup").read_text(encoding="ascii").splitlines()
+            group, = [line[3:] for line in groups if line.startswith("0::/")]
+            limit = effective_pids_limit(group, Path("/sys/fs/cgroup"))
+            if limit < 2 * args.chamadas + OPUS_TASK_HEADROOM:
+                raise ValueError("Limite de tarefas insuficiente para a coorte Opus")
+        except (OSError, ValueError) as error:
+            parser.error(str(error))
     os.umask(0o077)
     profile, cpus = {}, NATIVE_CPUS
     if args.lightsail_local:
