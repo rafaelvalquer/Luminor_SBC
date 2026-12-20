@@ -323,3 +323,19 @@ O runtime pareado do OpenSIPS e o RTPengine com SHA-256 coincidente com o candid
 ### Comparação de afinidade Ryzen a 2.600 chamadas
 
 A primeira rodada com quatro CPUs repetiu a falha nas saídas RTP, com entradas válidas. Na rodada com oito CPUs, o p99 interno observado caiu de 411,639 para 87,403 ms. As entradas também excederam o limite de continuidade, com intervalos de até 625,436 ms, e a rodada ficou inválida para atribuição de capacidade do SBC. A terceira rodada, novamente com oito CPUs, foi interrompida pela validação do relógio SIP. A série ABBA ficou incompleta após três tentativas. As três confirmaram as máscaras dos processos e não perderam pacotes na captura. [Resultados e proveniência](evidence/bridge-ryzen-affinity-2600.json)
+
+### Ryzen · Bridge PCMA com uma CPU para o SBC
+
+| Chamadas | CAPS configurados | p99 interno | Intervalo máximo saída UAC/UAS | Continuidade RTP |
+| ---: | ---: | ---: | --- | --- |
+| 700 | 140 | 22,435 ms | 193,780 / 187,639 ms | PASS |
+| 752 | 152 | 27,563 ms | 346,820 / 290,824 ms | FALHA |
+| 800 | 160 | 28,930 ms | 515,310 / 492,165 ms | FALHA |
+
+Cada rodada estabeleceu todos os diálogos, com quatro pares SIPp em seis CPUs separadas, 128 MiB de memória compartilhada no OpenSIPS, zero descartes de captura e zero sessões NG remanescentes. As quatro pernas registraram as contagens integrais. As entradas tiveram continuidade válida nas três rodadas. [Evidências](evidence/bridge-ryzen-cpu1.json)
+
+A série ABBA a 2.000/400 executou quatro rodadas com quatro e oito CPUs para o SBC. Três tiveram RTP válido. Na segunda rodada com oito CPUs, uma perna de entrada apresentou 2.992 quadros na janela, abaixo do mínimo de 2.998. Os p99 internos em ordem de execução foram 22,191, 23,099, 24,650 e 26,201 ms. A falha de entrada impede calcular eficiência multicore para a série completa. [Evidências](evidence/bridge-ryzen-affinity-2000.json)
+
+### Lightsail · Bridge Kernel local
+
+Com uma vCPU para o SBC, as rodadas de 10, 25, 36, 64 e 80 chamadas passaram 60 s com SIP e mídia completos. Cada porta RTP de entrada negociada apareceu nos contadores da tabela de ensaio, com taxa mínima de 49,989 pacotes/s na série. A 36/8, o p99 interno cumpriu 5 ms e o de INVITE → 200 OK foi de 5,520 ms. Os snapshots antes e depois conferiram e as capturas foram arquivadas sem perdas. Aos 64 e 80, os p99 internos atingiram 14,272 e 14,249 ms. A primeira falha de SIP ou mídia permanece indeterminada. [Evidências](evidence/bridge-kernel-lightsail-local.json) · [CSV](evidence/bridge-kernel-lightsail-local.csv) · [Gráfico](evidence/bridge-kernel-lightsail-local.svg)

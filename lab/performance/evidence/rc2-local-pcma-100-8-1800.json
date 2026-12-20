@@ -1,0 +1,155 @@
+{
+  "schema": 1,
+  "status": "INVALIDO_CONTINUIDADE_SAIDA",
+  "job": "c2c0b705b56f",
+  "escopo": "Optimized PCMA ↔ G.729 local Hostinger",
+  "chamadas": 100,
+  "caps_configurados": 8,
+  "caps_observados": 8.000065293462193,
+  "janela_s": 1800,
+  "quadros_por_perna": {
+    "g711_entrada": 9115000,
+    "g729_entrada": 9115000,
+    "g711_saida": 9115000,
+    "g729_saida": 9115000
+  },
+  "pcap_bytes": 5834619109,
+  "captura_descartes_kernel": 0,
+  "p99_sip_ms": 4.714,
+  "roteamento": {
+    "calls": 100,
+    "latency_ms": {
+      "ingress_to_offer": {
+        "p50": 0.394,
+        "p95": 0.68,
+        "p99": 0.924
+      },
+      "offer_to_ng_response": {
+        "p50": 0.395,
+        "p95": 0.755,
+        "p99": 1.261
+      },
+      "ng_response_to_egress": {
+        "p50": 0.079,
+        "p95": 0.219,
+        "p99": 0.523
+      },
+      "ingress_to_egress": {
+        "p50": 0.896,
+        "p95": 1.495,
+        "p99": 2.284
+      }
+    },
+    "sha256_pcap_sip_ng": "42ae440213a1950141c688cd1a59eb4213628536e5112a9ef521073cadb0400f",
+    "sha256_pcap_original": "11d0404ae92f9ba59c0dac72cae489ad8742397b8a4650f9e021d4f79798fd99"
+  },
+  "ng_sessoes_finais": 0,
+  "cadeias_ng": [
+    {
+      "chain": "PCMA/8000 -> G729/8000",
+      "num": 0,
+      "packets": 9115000,
+      "bytes": 1458400000,
+      "samples": 1458400000
+    },
+    {
+      "chain": "G729/8000 -> PCMA/8000",
+      "num": 0,
+      "packets": 9115000,
+      "bytes": 182300000,
+      "samples": 1458400000
+    }
+  ],
+  "memoria_cgroup": {
+    "limite_bytes": 1073741824,
+    "bytes": {
+      "inicio": 167387136,
+      "fim": 1073532928,
+      "maximo_amostrado": 1073741824
+    },
+    "pico_historico_cgroup_bytes": {
+      "inicio": 167387136,
+      "fim": 1074147328,
+      "maximo_amostrado": 1074147328
+    },
+    "swap_bytes": {
+      "inicio": 0,
+      "fim": 0,
+      "maximo_amostrado": 0
+    },
+    "anon_bytes": {
+      "inicio": 88862720,
+      "fim": 117772288,
+      "maximo_amostrado": 117772288
+    },
+    "file_bytes": {
+      "inicio": 67301376,
+      "fim": 908591104,
+      "maximo_amostrado": 928710656
+    },
+    "delta_eventos": {
+      "low": 0,
+      "high": 0,
+      "max": 19317,
+      "oom": 0,
+      "oom_kill": 0,
+      "oom_group_kill": 0
+    }
+  },
+  "continuidade_por_direcao": {
+    "g711_entrada": {
+      "fluxos": 100,
+      "quadros": 9115000,
+      "duplicatas": 0,
+      "cabecalhos_invalidos": 0,
+      "lacunas_sequencia": 0,
+      "quadros_reordenados": 0,
+      "quadros_reordenados_32_ou_mais": 0,
+      "maior_reordenacao_quadros": 0,
+      "menor_contagem_na_janela": 90000,
+      "maior_intervalo_na_janela_ms": 68.547,
+      "pior_borda_na_janela_ms": 13.2465
+    },
+    "g729_entrada": {
+      "fluxos": 100,
+      "quadros": 9115000,
+      "duplicatas": 0,
+      "cabecalhos_invalidos": 0,
+      "lacunas_sequencia": 0,
+      "quadros_reordenados": 0,
+      "quadros_reordenados_32_ou_mais": 0,
+      "maior_reordenacao_quadros": 0,
+      "menor_contagem_na_janela": 90000,
+      "maior_intervalo_na_janela_ms": 56.661,
+      "pior_borda_na_janela_ms": 10.2405
+    },
+    "g711_saida": {
+      "fluxos": 100,
+      "quadros": 9115000,
+      "duplicatas": 0,
+      "cabecalhos_invalidos": 0,
+      "lacunas_sequencia": 0,
+      "quadros_reordenados": 31,
+      "quadros_reordenados_32_ou_mais": 0,
+      "maior_reordenacao_quadros": 3,
+      "menor_contagem_na_janela": 89998,
+      "maior_intervalo_na_janela_ms": 425.683,
+      "pior_borda_na_janela_ms": 17.4005
+    },
+    "g729_saida": {
+      "fluxos": 100,
+      "quadros": 9115000,
+      "duplicatas": 0,
+      "cabecalhos_invalidos": 0,
+      "lacunas_sequencia": 0,
+      "quadros_reordenados": 15,
+      "quadros_reordenados_32_ou_mais": 0,
+      "maior_reordenacao_quadros": 2,
+      "menor_contagem_na_janela": 89998,
+      "maior_intervalo_na_janela_ms": 433.135,
+      "pior_borda_na_janela_ms": 19.4315
+    }
+  },
+  "sha256_relatorio_provisorio": "be6458dae9b70c02f005faa2ec588e67579df1db4d07dca51221a532ace87b64",
+  "sha256_snapshots_antes_e_depois": "2aad7b550388d08c7031f3bf6effdc86581b510ef97588606215d70ad81485a7"
+}

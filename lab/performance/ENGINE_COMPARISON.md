@@ -141,3 +141,11 @@ Nas calibrações locais Optimized com 100 chamadas, a mídia passou por 60 s a 
 As quatro rodadas ABBA locais completaram 10 chamadas a 2 CAPS por 60 s. Cada perna comprovou 37.500 quadros, com tom nas duas saídas, zero descartes e zero sessões NG finais. A Optimized usou em média 7,91% menos CPU do RTPengine nessa série. O p99 interno foi de 18,900 e 4,762 ms nas duas Standard e de 7,153 e 21,343 ms nas duas Optimized. Três rodadas excederam 5 ms.
 
 A primeira tentativa teve OOM na análise posterior à captura. A prova NG passou a ser colhida antes do encerramento das engines, e a análise rodou em seguida sob o mesmo cgroup. As quatro medições válidas confirmaram zero eventos OOM até o fim, com snapshots de rede preservados. Uma tentativa entre as rodadas foi recusada pela fila antes da carga. [Provas, CPU e hashes](evidence/rc2-local-lightsail-pcma-10-60.json)
+
+### PCMU ↔ G.729 na Lightsail
+
+As quatro rodadas ABBA locais de 10 chamadas a 2 CAPS e 60 s completaram SIP, áudio e drenagem. A Optimized usou 4,14% menos CPU em média nesse ABBA. Os p99 internos em ordem de execução foram 7,368, 7,549, 5,029 e 24,252 ms. [Métricas, provas e hashes](evidence/rc2-local-lightsail-pcmu-10-60.json)
+
+### PCMA ↔ G.729 por 30 minutos a 100 chamadas na Hostinger
+
+A Optimized completou os 100 diálogos a 8 CAPS e registrou p99 interno de 2,284 ms. A captura sem descartes contabilizou 9.115.000 quadros nas quatro pernas. As duas saídas ultrapassaram o limite de 250 ms entre quadros, com máximos de 425,683 ms em PCMA e 433,135 ms em G.729. Os máximos nas entradas foram 68,547 e 56,661 ms. A rodada reprovou a continuidade de áudio. [Contagens e prova de latência](evidence/rc2-local-pcma-100-8-1800.json)

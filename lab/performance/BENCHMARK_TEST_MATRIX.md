@@ -20,7 +20,7 @@
 | RC2-PCMA local 150/30 | ABBA PCMA ↔ G.729 por 60 s | Pendente | Quatro rodadas válidas. [Prova](evidence/rc2-local-pcma-150-60.json) · [Trânsito por quadro em duas rodadas](evidence/rc2-local-frame-latency-150-60.json) | Pendente |
 | RC2-PCMA local 150/30 · 300 s | PCMA ↔ G.729 por 5 min | Pendente | Optimized passou em SIP e mídia. Standard ficou inválida por continuidade. Os dois p99 internos excederam 5 ms. [Prova](evidence/rc2-local-pcma-150-300.json) | Pendente |
 | RC2-PCMA local 150/30 · 1.800 s | PCMA Optimized ↔ G.729 por 30 min | Pendente | SIP completou os 30 min. Ensaio inválido por sequência RTP. Drenagem NG confirmada. [Prova](evidence/rc2-local-pcma-150-1800.json) | Pendente |
-| RC2-PCMA local 100/8 · 1.800 s | PCMA Optimized ↔ G.729 por 30 min | Pendente | Em execução após piloto de 60 s com p99 interno de 2,916 ms. [Calibração](evidence/rc2-local-pcma-100-caps-refinement.json) | Pendente |
+| RC2-PCMA local 100/8 · 1.800 s | PCMA Optimized ↔ G.729 por 30 min | Pendente | INVÁLIDO por continuidade nas duas saídas. SIP íntegro e p99 interno de 2,284 ms. [Prova](evidence/rc2-local-pcma-100-8-1800.json) | Pendente |
 | RC2-PCMA local 200/40 | ABBA PCMA ↔ G.729 por 60 s | Pendente | INVÁLIDO na terceira rodada por descontinuidade nas saídas. [Prova](evidence/rc2-local-pcma-200-60-continuity.json) | Pendente |
 | RC2-PCMA local 60 s | ABBA PCMA ↔ G.729 a 100/20 | Pendente | Quatro rodadas válidas, áudio e NG conferidos. [Dados](evidence/rc2-local-pcma-100-60.json) | Pendente |
 | RC2-PCMA-1800 | PCMA Optimized ↔ G.729, 10 chamadas e 2 CAPS por 30 min | Pendente | INVÁLIDO por perda entre o gerador e o SBC, com captura sem descartes. [Prova](evidence/rc2-routed-pcma-1800-network.json) | Gerador concluiu a janela SIP de 30 min |
@@ -51,3 +51,11 @@ As linhas de capacidade exigem a qualificação P2 e verificação da disponibil
 As calibrações Ryzen de 200 chamadas a 16 e 4 CAPS passaram em SIP e RTP por 60 s. Os p99 internos excederam 5 ms nos dois casos. [Dados](evidence/bridge-ryzen-200-ramp-refinement.json)
 
 A série Ryzen de quatro e oito CPUs a 2.600/520 ficou incompleta. O primeiro teste de quatro CPUs repetiu a falha nas saídas. Os testes de oito CPUs ficaram inválidos por continuidade de entrada e relógio da captura SIP. [Provas](evidence/bridge-ryzen-affinity-2600.json)
+
+A série Ryzen de quatro e oito CPUs a 2.000/400 teve três rodadas com RTP válido. A segunda com oito CPUs ficou inválida por continuidade na entrada. Os quatro p99 internos ficaram acima de 5 ms. [Provas](evidence/bridge-ryzen-affinity-2000.json)
+
+Com uma CPU no Ryzen e SHM de 128 MiB, o Bridge PCMA local passou a 700/140 por 60 s e falhou na continuidade das duas saídas a 752/152 e 800/160. [Provas](evidence/bridge-ryzen-cpu1.json)
+
+O Bridge local Kernel na Lightsail passou a 10/2, 25/5, 36/8, 64/12 e 80/16 por 60 s com a prova das portas do módulo. A 36/8, p99 interno de 4,642 ms. [Provas](evidence/bridge-kernel-lightsail-local.json)
+
+Os ABBA locais da Lightsail passaram em SIP, áudio e drenagem para PCMA e PCMU ↔ G.729 a 10/2 por 60 s. Sete dos oito p99 internos superaram 5 ms. [PCMA](evidence/rc2-local-lightsail-pcma-10-60.json) · [PCMU](evidence/rc2-local-lightsail-pcmu-10-60.json)

@@ -1,0 +1,278 @@
+{
+  "schema": 1,
+  "escopo": "comparacao_exploratoria_rc2_local",
+  "codec": "PCMU",
+  "sbc": "lightsail",
+  "ordem": [
+    "reference",
+    "optimized",
+    "optimized",
+    "reference"
+  ],
+  "status": "PASS_EXPLORATORIO",
+  "sha256_runtime": {
+    "bin/opensips": "c6466285f748a37686862b4545eb8fc1e22cba43e9b602914a359ec146caf0d5",
+    "bin/rtpengine": "bcd7265c3d20767532f5dcdd825e6ce827fcb1c63a1d9f3922de7c817e7d3a9e",
+    "opensips-example.cfg": "bd716200bf842d7e6f7a1fe7a5655de335b246cfdd623766c8f2f999ee768762"
+  },
+  "sha256_indice_runtime": "59cc796885a542ea5f49659ecf774de6a564b3d4b9e7f618007c58f940def420",
+  "sha256_indice_runtime_empacotado": "fd6c39607f9c6b3a49c1c8d1b2bc7ecfb2b198bcaccebed0e33062ac709a0c4a",
+  "runtime_vinculado_em_todos_relatorios": true,
+  "sha256_pacote_rc2": "913ebd60f34d67898d384ef97335b2df58b27ef58f09da22c5c38c7315b4f900",
+  "cpu_media_por_chamada": {
+    "reference": 0.007366327835950563,
+    "optimized": 0.007061009085865761
+  },
+  "economia_relativa_cpu_pct": 4.144789057510135,
+  "rodadas": [
+    {
+      "job": "7d7b00c087ac",
+      "codec": "PCMU",
+      "engine": "reference",
+      "chamadas": 10,
+      "caps_configurados": 2,
+      "janela_s": 60,
+      "midia_s": 75,
+      "caps_observados": 2.0002609229248347,
+      "cps_estabelecidos": 2.0036452986800652,
+      "p99_invite_200_ms": 8.862,
+      "jitter_rtp_max_ms": 7.399658138947199,
+      "quadros_por_perna": 37500,
+      "ng_sessoes_finais": 0,
+      "rtpengine_cpu_nucleos_equivalentes": 0.07559604196227891,
+      "rtpengine_cpu_por_chamada": 0.007559604196227891,
+      "rtpengine_rss_max_bytes": 73297920,
+      "rtpengine_cpus": [
+        0
+      ],
+      "sbc_frequencia_mediana_mhz": 2499.996,
+      "sha256_elf": "d710246a5350d00055d171c01b7446c2151b074d24f85cb87d0082fa3de08d8d",
+      "sha256_conf_sip": "0f3f3c02d474b198070cea9c8573c0c7aa7948a48f565139239c464b6027be49",
+      "sha256_indice_runtime_no_executor": "fd6c39607f9c6b3a49c1c8d1b2bc7ecfb2b198bcaccebed0e33062ac709a0c4a",
+      "sha256_pcap_local": "6d83fd39744131debe6aa3db56a382317793859ade7dd687e5c08764d00c0385",
+      "sha256_audio_g711": "151af5f6b5831b2371bc50a0f22ffeb9598a39988e2f82c07f4bf4aefa9bd1fb",
+      "sha256_audio_g729": "b9f4a46e170eacda52a3038771bc145cb101ccbd4219b3cdbc7bc7f3f401e172",
+      "g711_saida_janelas_de_tom_validas": 3570,
+      "g711_saida_janelas_de_tom_total": 3750,
+      "g729_saida_janelas_de_tom_validas": 3750,
+      "g729_saida_janelas_de_tom_total": 3750,
+      "sha256_relatorio": "36edc08b1690dbcf843306788ae8282bbbd02b31ea140c3eb146b5822bdebaa2",
+      "roteamento": {
+        "calls": 10,
+        "latency_ms": {
+          "ingress_to_offer": {
+            "p50": 0.382,
+            "p95": 4.146,
+            "p99": 4.146
+          },
+          "offer_to_ng_response": {
+            "p50": 0.363,
+            "p95": 3.056,
+            "p99": 3.056
+          },
+          "ng_response_to_egress": {
+            "p50": 0.073,
+            "p95": 0.166,
+            "p99": 0.166
+          },
+          "ingress_to_egress": {
+            "p50": 0.818,
+            "p95": 7.368,
+            "p99": 7.368
+          }
+        },
+        "meta_p99_ms": 5,
+        "p99_dentro_da_meta": false
+      },
+      "captura_descartes_kernel": 0,
+      "sha256_pcap_gzip": "ef8237047644d7d8c3c55916c9667d75beadea43187a7126d2f031da205f488f"
+    },
+    {
+      "job": "bd80bc191cf5",
+      "codec": "PCMU",
+      "engine": "optimized",
+      "chamadas": 10,
+      "caps_configurados": 2,
+      "janela_s": 60,
+      "midia_s": 75,
+      "caps_observados": 2.0005490395697487,
+      "cps_estabelecidos": 2.0037728816948,
+      "p99_invite_200_ms": 8.634,
+      "jitter_rtp_max_ms": 11.783307296164299,
+      "quadros_por_perna": 37500,
+      "ng_sessoes_finais": 0,
+      "rtpengine_cpu_nucleos_equivalentes": 0.07222464615240926,
+      "rtpengine_cpu_por_chamada": 0.0072224646152409255,
+      "rtpengine_rss_max_bytes": 73097216,
+      "rtpengine_cpus": [
+        0
+      ],
+      "sbc_frequencia_mediana_mhz": 2499.996,
+      "sha256_elf": "0e681d9805e787a8976a9b655225dad75c410800b07ee747fdb1ef0e9db4b33b",
+      "sha256_conf_sip": "74a4c413f725681d2ad9af456be1b5bf344332b3a827c0066989a39375f05880",
+      "sha256_indice_runtime_no_executor": "fd6c39607f9c6b3a49c1c8d1b2bc7ecfb2b198bcaccebed0e33062ac709a0c4a",
+      "sha256_pcap_local": "72e8b6b96d24debf8811d634e9cd92e04d5c0436476fe4e8bdb5951b71f16baa",
+      "sha256_audio_g711": "151af5f6b5831b2371bc50a0f22ffeb9598a39988e2f82c07f4bf4aefa9bd1fb",
+      "sha256_audio_g729": "b9f4a46e170eacda52a3038771bc145cb101ccbd4219b3cdbc7bc7f3f401e172",
+      "g711_saida_janelas_de_tom_validas": 3570,
+      "g711_saida_janelas_de_tom_total": 3750,
+      "g729_saida_janelas_de_tom_validas": 3750,
+      "g729_saida_janelas_de_tom_total": 3750,
+      "sha256_relatorio": "4e56db3cb0e48f7eb943b1dc8de0d2ed604c2cfa3f728937faeac18fedb0f394",
+      "roteamento": {
+        "calls": 10,
+        "latency_ms": {
+          "ingress_to_offer": {
+            "p50": 0.388,
+            "p95": 5.119,
+            "p99": 5.119
+          },
+          "offer_to_ng_response": {
+            "p50": 0.349,
+            "p95": 2.317,
+            "p99": 2.317
+          },
+          "ng_response_to_egress": {
+            "p50": 0.073,
+            "p95": 0.149,
+            "p99": 0.149
+          },
+          "ingress_to_egress": {
+            "p50": 0.818,
+            "p95": 7.549,
+            "p99": 7.549
+          }
+        },
+        "meta_p99_ms": 5,
+        "p99_dentro_da_meta": false
+      },
+      "captura_descartes_kernel": 0,
+      "sha256_pcap_gzip": "d6b0cae864f0a164564df012f8eaddcffc01d4a81cd91bfe73210742f450acf0"
+    },
+    {
+      "job": "13159b29a640",
+      "codec": "PCMU",
+      "engine": "optimized",
+      "chamadas": 10,
+      "caps_configurados": 2,
+      "janela_s": 60,
+      "midia_s": 75,
+      "caps_observados": 2.0001271191902417,
+      "cps_estabelecidos": 2.002219794345331,
+      "p99_invite_200_ms": 5.976,
+      "jitter_rtp_max_ms": 6.977701632834902,
+      "quadros_por_perna": 37500,
+      "ng_sessoes_finais": 0,
+      "rtpengine_cpu_nucleos_equivalentes": 0.06899553556490597,
+      "rtpengine_cpu_por_chamada": 0.006899553556490597,
+      "rtpengine_rss_max_bytes": 73097216,
+      "rtpengine_cpus": [
+        0
+      ],
+      "sbc_frequencia_mediana_mhz": 2499.996,
+      "sha256_elf": "0e681d9805e787a8976a9b655225dad75c410800b07ee747fdb1ef0e9db4b33b",
+      "sha256_conf_sip": "74a4c413f725681d2ad9af456be1b5bf344332b3a827c0066989a39375f05880",
+      "sha256_indice_runtime_no_executor": "fd6c39607f9c6b3a49c1c8d1b2bc7ecfb2b198bcaccebed0e33062ac709a0c4a",
+      "sha256_pcap_local": "b1311976123298ac9e9143c772d181131851d3861f4f1e33d55f52e91857587f",
+      "sha256_audio_g711": "151af5f6b5831b2371bc50a0f22ffeb9598a39988e2f82c07f4bf4aefa9bd1fb",
+      "sha256_audio_g729": "b9f4a46e170eacda52a3038771bc145cb101ccbd4219b3cdbc7bc7f3f401e172",
+      "g711_saida_janelas_de_tom_validas": 3570,
+      "g711_saida_janelas_de_tom_total": 3750,
+      "g729_saida_janelas_de_tom_validas": 3750,
+      "g729_saida_janelas_de_tom_total": 3750,
+      "sha256_relatorio": "0941ae1b2315e672a8a6b9b65f98f43cd5f00b903efe49fe7f26a4f38f38bc89",
+      "roteamento": {
+        "calls": 10,
+        "latency_ms": {
+          "ingress_to_offer": {
+            "p50": 0.383,
+            "p95": 4.381,
+            "p99": 4.381
+          },
+          "offer_to_ng_response": {
+            "p50": 0.344,
+            "p95": 0.552,
+            "p99": 0.552
+          },
+          "ng_response_to_egress": {
+            "p50": 0.074,
+            "p95": 0.097,
+            "p99": 0.097
+          },
+          "ingress_to_egress": {
+            "p50": 0.813,
+            "p95": 5.029,
+            "p99": 5.029
+          }
+        },
+        "meta_p99_ms": 5,
+        "p99_dentro_da_meta": false
+      },
+      "captura_descartes_kernel": 0,
+      "sha256_pcap_gzip": "1259a53f240d3704e97f8b2cac15b8a935cb4d9fceb2e5ca42f9d5eea0e91112"
+    },
+    {
+      "job": "8242cce49f16",
+      "codec": "PCMU",
+      "engine": "reference",
+      "chamadas": 10,
+      "caps_configurados": 2,
+      "janela_s": 60,
+      "midia_s": 75,
+      "caps_observados": 2.000506350385131,
+      "cps_estabelecidos": 2.012203342538046,
+      "p99_invite_200_ms": 27.347,
+      "jitter_rtp_max_ms": 12.537679013395376,
+      "quadros_por_perna": 37500,
+      "ng_sessoes_finais": 0,
+      "rtpengine_cpu_nucleos_equivalentes": 0.07173051475673235,
+      "rtpengine_cpu_por_chamada": 0.007173051475673235,
+      "rtpengine_rss_max_bytes": 73072640,
+      "rtpengine_cpus": [
+        0
+      ],
+      "sbc_frequencia_mediana_mhz": 2499.996,
+      "sha256_elf": "d710246a5350d00055d171c01b7446c2151b074d24f85cb87d0082fa3de08d8d",
+      "sha256_conf_sip": "0f3f3c02d474b198070cea9c8573c0c7aa7948a48f565139239c464b6027be49",
+      "sha256_indice_runtime_no_executor": "fd6c39607f9c6b3a49c1c8d1b2bc7ecfb2b198bcaccebed0e33062ac709a0c4a",
+      "sha256_pcap_local": "f02bebc1c9ac3254168e51f54fdf05674b2ebed9d5d126c27e82bf2b1453bf81",
+      "sha256_audio_g711": "151af5f6b5831b2371bc50a0f22ffeb9598a39988e2f82c07f4bf4aefa9bd1fb",
+      "sha256_audio_g729": "b9f4a46e170eacda52a3038771bc145cb101ccbd4219b3cdbc7bc7f3f401e172",
+      "g711_saida_janelas_de_tom_validas": 3570,
+      "g711_saida_janelas_de_tom_total": 3750,
+      "g729_saida_janelas_de_tom_validas": 3750,
+      "g729_saida_janelas_de_tom_total": 3750,
+      "sha256_relatorio": "3734a598b48dda6389170986926fc0d6cccb08d1b7543a1402e2432b9aa100a9",
+      "roteamento": {
+        "calls": 10,
+        "latency_ms": {
+          "ingress_to_offer": {
+            "p50": 0.37,
+            "p95": 9.778,
+            "p99": 9.778
+          },
+          "offer_to_ng_response": {
+            "p50": 0.348,
+            "p95": 14.347,
+            "p99": 14.347
+          },
+          "ng_response_to_egress": {
+            "p50": 0.071,
+            "p95": 0.127,
+            "p99": 0.127
+          },
+          "ingress_to_egress": {
+            "p50": 0.827,
+            "p95": 24.252,
+            "p99": 24.252
+          }
+        },
+        "meta_p99_ms": 5,
+        "p99_dentro_da_meta": false
+      },
+      "captura_descartes_kernel": 0,
+      "sha256_pcap_gzip": "63221029b121f9f1711541a0ac80a08475a84075b3f41ac6ea81a19489831249"
+    }
+  ],
+  "memoria": "limite efetivo da unidade com verificação de OOM ao final antes de TEARDOWN OK"
+}

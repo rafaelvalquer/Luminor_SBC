@@ -1,0 +1,721 @@
+{
+  "schema": 1,
+  "status": "ABBA_INVALIDO_CONTINUIDADE_ENTRADA",
+  "cpus_gerador": [
+    12,
+    14,
+    20,
+    22,
+    24,
+    26
+  ],
+  "cpuset_contêiner": [
+    0,
+    2,
+    4,
+    6,
+    12,
+    14,
+    16,
+    18,
+    20,
+    22,
+    24,
+    26,
+    28,
+    30
+  ],
+  "opensips_shm_mib": 128,
+  "ordem": [
+    4,
+    8,
+    8,
+    4
+  ],
+  "rodadas": [
+    {
+      "container": "luminor-perf-ryzen-scale-2000-abba-r1",
+      "cpus_sbc": [
+        16,
+        18,
+        28,
+        30
+      ],
+      "calls": 2000,
+      "caps": 400,
+      "window_s": 60,
+      "caps_observed": 399.7005850126699,
+      "sip_p99_ms": 35.782,
+      "routing": {
+        "calls": 2000,
+        "latency_ms": {
+          "ingress_to_offer": {
+            "p50": 0.673,
+            "p95": 4.74,
+            "p99": 16.825
+          },
+          "offer_to_ng_response": {
+            "p50": 0.269,
+            "p95": 0.562,
+            "p99": 1.277
+          },
+          "ng_response_to_egress": {
+            "p50": 0.084,
+            "p95": 0.324,
+            "p99": 0.889
+          },
+          "ingress_to_egress": {
+            "p50": 1.072,
+            "p95": 5.605,
+            "p99": 22.191
+          }
+        },
+        "meta_p99_ms": 5,
+        "p99_dentro_da_meta": false
+      },
+      "rtp_valid": true,
+      "pcap_sha256": "140e075f330715ac246126b6ac0f2503d42c6557a07fe5fecd96900ff097ec46",
+      "pcap_sip_ng_sha256": "398be75e43e36c222eb2982bbf8fd533b74b3915719191a4a977ad34c6767ed0",
+      "drops": 0,
+      "sessions_after": 0,
+      "rtpengine_cpu_cores": 3.133846438109124,
+      "rtpengine_rss_bytes": 193462272,
+      "rtpengine_workers": 136,
+      "memory": {
+        "limite_bytes": 17179869184,
+        "bytes": {
+          "inicio": 1759666176,
+          "fim": 7007899648,
+          "maximo_amostrado": 7007899648
+        },
+        "pico_historico_cgroup_bytes": {
+          "inicio": 1759666176,
+          "fim": 7007903744,
+          "maximo_amostrado": 7007903744
+        },
+        "swap_bytes": {
+          "inicio": 0,
+          "fim": 89780224,
+          "maximo_amostrado": 89780224
+        },
+        "anon_bytes": {
+          "inicio": 416137216,
+          "fim": 416665600,
+          "maximo_amostrado": 416665600
+        },
+        "file_bytes": {
+          "inicio": 1239351296,
+          "fim": 6485073920,
+          "maximo_amostrado": 6485073920
+        },
+        "delta_eventos": {
+          "low": 0,
+          "high": 0,
+          "max": 0,
+          "oom": 0,
+          "oom_kill": 0,
+          "oom_group_kill": 0
+        }
+      },
+      "rtp": {
+        "uac_sbc": {
+          "flows": 2000,
+          "frames": 7500000,
+          "min_frames_per_flow": 3750,
+          "max_frames_per_flow": 3750,
+          "reordered": 0,
+          "duplicates": 0,
+          "payload_errors": 0,
+          "cadence_errors": 0,
+          "offset_errors": 0,
+          "max_arrival_gap_ms": 53.654,
+          "max_jitter_ms": 15.934718705885153,
+          "sequence_gaps": 0,
+          "sequence_sha256": "02af05683c6d3b253e84b1549caea04961d821f3510e32d7bbf7013dfcdbc7cb",
+          "window_frames": 6000000,
+          "window_min_frames_per_flow": 3000,
+          "window_boundary_gap_ms": 16.091,
+          "window_continuous": true,
+          "sdp_ports_match": true
+        },
+        "uas_sbc": {
+          "flows": 2000,
+          "frames": 7500000,
+          "min_frames_per_flow": 3750,
+          "max_frames_per_flow": 3750,
+          "reordered": 0,
+          "duplicates": 0,
+          "payload_errors": 0,
+          "cadence_errors": 0,
+          "offset_errors": 0,
+          "max_arrival_gap_ms": 68.942,
+          "max_jitter_ms": 15.84617747657362,
+          "sequence_gaps": 0,
+          "sequence_sha256": "803d8f3493be3ecd574bc46ef9d01b2ed84c6b41d5f789df033cb63f63936eaa",
+          "window_frames": 6000093,
+          "window_min_frames_per_flow": 2999,
+          "window_boundary_gap_ms": 28.177,
+          "window_continuous": true,
+          "sdp_ports_match": true
+        },
+        "sbc_uac": {
+          "flows": 2000,
+          "frames": 7500000,
+          "min_frames_per_flow": 3750,
+          "max_frames_per_flow": 3750,
+          "reordered": 0,
+          "duplicates": 0,
+          "payload_errors": 0,
+          "cadence_errors": 0,
+          "offset_errors": 0,
+          "max_arrival_gap_ms": 93.256,
+          "max_jitter_ms": 19.26261186508127,
+          "sequence_gaps": 0,
+          "sequence_sha256": "40b3ff628a631735ce92c10252d2f7e6b9c383106eec908b1e48ae40c55f80b5",
+          "window_frames": 6000093,
+          "window_min_frames_per_flow": 2999,
+          "window_boundary_gap_ms": 35.21,
+          "window_continuous": true,
+          "sdp_ports_match": true
+        },
+        "sbc_uas": {
+          "flows": 2000,
+          "frames": 7500000,
+          "min_frames_per_flow": 3750,
+          "max_frames_per_flow": 3750,
+          "reordered": 0,
+          "duplicates": 0,
+          "payload_errors": 0,
+          "cadence_errors": 0,
+          "offset_errors": 0,
+          "max_arrival_gap_ms": 92.718,
+          "max_jitter_ms": 18.562419213371605,
+          "sequence_gaps": 0,
+          "sequence_sha256": "55d3e221f6df37119767b18c0a9c413777afdfc10b83e10d8aad642e194bc561",
+          "window_frames": 6000000,
+          "window_min_frames_per_flow": 3000,
+          "window_boundary_gap_ms": 16.06,
+          "window_continuous": true,
+          "sdp_ports_match": true
+        }
+      },
+      "sha256_bruto_relatorio": "60f4ac2e0b4ccf171d5988b1c0d9819334e31a404be1ee8741830b96cde5a24d",
+      "sha256_afinidade_observada": "6d5e120909b7a0ac53888f645b1271549a790c4cde7ad1ac869466d6a5bb95e0"
+    },
+    {
+      "container": "luminor-perf-ryzen-scale-2000-abba-r2",
+      "cpus_sbc": [
+        0,
+        2,
+        4,
+        6,
+        16,
+        18,
+        28,
+        30
+      ],
+      "calls": 2000,
+      "caps": 400,
+      "window_s": 60,
+      "caps_observed": 399.80770771572793,
+      "sip_p99_ms": 29.826,
+      "routing": {
+        "calls": 2000,
+        "latency_ms": {
+          "ingress_to_offer": {
+            "p50": 0.565,
+            "p95": 2.493,
+            "p99": 19.571
+          },
+          "offer_to_ng_response": {
+            "p50": 0.308,
+            "p95": 0.613,
+            "p99": 1.277
+          },
+          "ng_response_to_egress": {
+            "p50": 0.089,
+            "p95": 0.448,
+            "p99": 1.108
+          },
+          "ingress_to_egress": {
+            "p50": 1.028,
+            "p95": 3.36,
+            "p99": 23.099
+          }
+        },
+        "meta_p99_ms": 5,
+        "p99_dentro_da_meta": false
+      },
+      "rtp_valid": true,
+      "pcap_sha256": "e182a513b3c89bcb1291698c8f71ca489fef52ee1f4e4d3f6caeba7932a11682",
+      "pcap_sip_ng_sha256": "00a4ce6e0e9b02c0da2f57e7d83cf9151e505581d7daeb688ee881c074bfe5d4",
+      "drops": 0,
+      "sessions_after": 0,
+      "rtpengine_cpu_cores": 5.916973373013467,
+      "rtpengine_rss_bytes": 192937984,
+      "rtpengine_workers": 136,
+      "memory": {
+        "limite_bytes": 17179869184,
+        "bytes": {
+          "inicio": 1790197760,
+          "fim": 6897426432,
+          "maximo_amostrado": 6897426432
+        },
+        "pico_historico_cgroup_bytes": {
+          "inicio": 1790197760,
+          "fim": 6897426432,
+          "maximo_amostrado": 6897426432
+        },
+        "swap_bytes": {
+          "inicio": 0,
+          "fim": 205627392,
+          "maximo_amostrado": 205627392
+        },
+        "anon_bytes": {
+          "inicio": 416251904,
+          "fim": 416849920,
+          "maximo_amostrado": 416849920
+        },
+        "file_bytes": {
+          "inicio": 1269039104,
+          "fim": 6374137856,
+          "maximo_amostrado": 6374137856
+        },
+        "delta_eventos": {
+          "low": 0,
+          "high": 0,
+          "max": 0,
+          "oom": 0,
+          "oom_kill": 0,
+          "oom_group_kill": 0
+        }
+      },
+      "rtp": {
+        "uac_sbc": {
+          "flows": 2000,
+          "frames": 7500000,
+          "min_frames_per_flow": 3750,
+          "max_frames_per_flow": 3750,
+          "reordered": 0,
+          "duplicates": 0,
+          "payload_errors": 0,
+          "cadence_errors": 0,
+          "offset_errors": 0,
+          "max_arrival_gap_ms": 204.29,
+          "max_jitter_ms": 26.74331246731567,
+          "sequence_gaps": 0,
+          "sequence_sha256": "1521fda07e0f3326c9ab9acc296bc958921165f626c61322baa79779ddab8a61",
+          "window_frames": 5999729,
+          "window_min_frames_per_flow": 2998,
+          "window_boundary_gap_ms": 37.087,
+          "window_continuous": true,
+          "sdp_ports_match": true
+        },
+        "uas_sbc": {
+          "flows": 2000,
+          "frames": 7500000,
+          "min_frames_per_flow": 3750,
+          "max_frames_per_flow": 3750,
+          "reordered": 0,
+          "duplicates": 0,
+          "payload_errors": 0,
+          "cadence_errors": 0,
+          "offset_errors": 0,
+          "max_arrival_gap_ms": 213.857,
+          "max_jitter_ms": 23.2549247403837,
+          "sequence_gaps": 0,
+          "sequence_sha256": "6a35b093c23803f2debed427f1076811160fb28b9d901bb93320513af52d82a1",
+          "window_frames": 5999720,
+          "window_min_frames_per_flow": 2998,
+          "window_boundary_gap_ms": 33.517,
+          "window_continuous": true,
+          "sdp_ports_match": true
+        },
+        "sbc_uac": {
+          "flows": 2000,
+          "frames": 7500000,
+          "min_frames_per_flow": 3750,
+          "max_frames_per_flow": 3750,
+          "reordered": 0,
+          "duplicates": 0,
+          "payload_errors": 0,
+          "cadence_errors": 0,
+          "offset_errors": 0,
+          "max_arrival_gap_ms": 213.969,
+          "max_jitter_ms": 23.266239520988126,
+          "sequence_gaps": 0,
+          "sequence_sha256": "85be8795685d169a02f18ea364703e94cc8c620ba1c3e28696c03c321d97746e",
+          "window_frames": 5999717,
+          "window_min_frames_per_flow": 2998,
+          "window_boundary_gap_ms": 33.99,
+          "window_continuous": true,
+          "sdp_ports_match": true
+        },
+        "sbc_uas": {
+          "flows": 2000,
+          "frames": 7500000,
+          "min_frames_per_flow": 3750,
+          "max_frames_per_flow": 3750,
+          "reordered": 0,
+          "duplicates": 0,
+          "payload_errors": 0,
+          "cadence_errors": 0,
+          "offset_errors": 0,
+          "max_arrival_gap_ms": 203.767,
+          "max_jitter_ms": 26.974339578298434,
+          "sequence_gaps": 0,
+          "sequence_sha256": "d2b670d1f2ec38fde9c5e822672ec2fa7fae87df07cb56e86a53cc87c60fdede",
+          "window_frames": 5999729,
+          "window_min_frames_per_flow": 2998,
+          "window_boundary_gap_ms": 37.191,
+          "window_continuous": true,
+          "sdp_ports_match": true
+        }
+      },
+      "sha256_bruto_relatorio": "7984a44a60340308a6fe7a802ed266b29749886732a61127599ed99c5815f8a4",
+      "sha256_afinidade_observada": "d03567472a94439f3b6853346957ddb2c29617197248084d28b91823f2f355d8"
+    },
+    {
+      "container": "luminor-perf-ryzen-scale-2000-abba-r3",
+      "cpus_sbc": [
+        0,
+        2,
+        4,
+        6,
+        16,
+        18,
+        28,
+        30
+      ],
+      "calls": 2000,
+      "caps": 400,
+      "window_s": 60,
+      "caps_observed": 399.79961946928,
+      "sip_p99_ms": 69.561,
+      "routing": {
+        "calls": 2000,
+        "latency_ms": {
+          "ingress_to_offer": {
+            "p50": 0.711,
+            "p95": 4.743,
+            "p99": 20.913
+          },
+          "offer_to_ng_response": {
+            "p50": 0.346,
+            "p95": 0.851,
+            "p99": 1.818
+          },
+          "ng_response_to_egress": {
+            "p50": 0.103,
+            "p95": 0.639,
+            "p99": 1.294
+          },
+          "ingress_to_egress": {
+            "p50": 1.287,
+            "p95": 6.682,
+            "p99": 24.65
+          }
+        },
+        "meta_p99_ms": 5,
+        "p99_dentro_da_meta": false
+      },
+      "rtp_valid": false,
+      "pcap_sha256": "4ba09dee2d67a2d8e5d82f18e611c137e3a933d1361b4e391a65114c0ce09a89",
+      "pcap_sip_ng_sha256": "01461f2c3c920623ff8602d0b3014292645014cdf17798e05416e99c38efef9c",
+      "drops": 0,
+      "sessions_after": 0,
+      "rtpengine_cpu_cores": 6.959402777824359,
+      "rtpengine_rss_bytes": 192413696,
+      "rtpengine_workers": 136,
+      "memory": {
+        "limite_bytes": 17179869184,
+        "bytes": {
+          "inicio": 1809723392,
+          "fim": 6976155648,
+          "maximo_amostrado": 6976155648
+        },
+        "pico_historico_cgroup_bytes": {
+          "inicio": 1809723392,
+          "fim": 6976155648,
+          "maximo_amostrado": 6976155648
+        },
+        "swap_bytes": {
+          "inicio": 0,
+          "fim": 80781312,
+          "maximo_amostrado": 80781312
+        },
+        "anon_bytes": {
+          "inicio": 416104448,
+          "fim": 416583680,
+          "maximo_amostrado": 416583680
+        },
+        "file_bytes": {
+          "inicio": 1289101312,
+          "fim": 6453555200,
+          "maximo_amostrado": 6453555200
+        },
+        "delta_eventos": {
+          "low": 0,
+          "high": 0,
+          "max": 0,
+          "oom": 0,
+          "oom_kill": 0,
+          "oom_group_kill": 0
+        }
+      },
+      "rtp": {
+        "uac_sbc": {
+          "flows": 2000,
+          "frames": 7500000,
+          "min_frames_per_flow": 3750,
+          "max_frames_per_flow": 3750,
+          "reordered": 0,
+          "duplicates": 0,
+          "payload_errors": 0,
+          "cadence_errors": 0,
+          "offset_errors": 0,
+          "max_arrival_gap_ms": 138.874,
+          "max_jitter_ms": 19.640927785308577,
+          "sequence_gaps": 0,
+          "sequence_sha256": "58954d482b169fa9f8e9996620aaa495a8aef8adf2f91423499c81756e568299",
+          "window_frames": 6000220,
+          "window_min_frames_per_flow": 2992,
+          "window_boundary_gap_ms": 170.68,
+          "window_continuous": false,
+          "sdp_ports_match": true
+        },
+        "uas_sbc": {
+          "flows": 2000,
+          "frames": 7500000,
+          "min_frames_per_flow": 3750,
+          "max_frames_per_flow": 3750,
+          "reordered": 0,
+          "duplicates": 0,
+          "payload_errors": 0,
+          "cadence_errors": 0,
+          "offset_errors": 0,
+          "max_arrival_gap_ms": 150.946,
+          "max_jitter_ms": 20.220435694235952,
+          "sequence_gaps": 0,
+          "sequence_sha256": "c145792faf58091a82676389f6fa857871a76e77de2007ec00dc283611297dd9",
+          "window_frames": 6001372,
+          "window_min_frames_per_flow": 2996,
+          "window_boundary_gap_ms": 72.189,
+          "window_continuous": false,
+          "sdp_ports_match": true
+        },
+        "sbc_uac": {
+          "flows": 2000,
+          "frames": 7500000,
+          "min_frames_per_flow": 3750,
+          "max_frames_per_flow": 3750,
+          "reordered": 0,
+          "duplicates": 0,
+          "payload_errors": 0,
+          "cadence_errors": 0,
+          "offset_errors": 0,
+          "max_arrival_gap_ms": 151.273,
+          "max_jitter_ms": 20.35857680646999,
+          "sequence_gaps": 0,
+          "sequence_sha256": "74f0775aaf716076b9b5eb6c87d110eb1cc7aeeae73164ddedf1f28b0e32fe4b",
+          "window_frames": 6000995,
+          "window_min_frames_per_flow": 2996,
+          "window_boundary_gap_ms": 72.134,
+          "window_continuous": false,
+          "sdp_ports_match": true
+        },
+        "sbc_uas": {
+          "flows": 2000,
+          "frames": 7500000,
+          "min_frames_per_flow": 3750,
+          "max_frames_per_flow": 3750,
+          "reordered": 0,
+          "duplicates": 0,
+          "payload_errors": 0,
+          "cadence_errors": 0,
+          "offset_errors": 0,
+          "max_arrival_gap_ms": 139.053,
+          "max_jitter_ms": 19.695253340200157,
+          "sequence_gaps": 0,
+          "sequence_sha256": "a769034fbcb5566453b3f83ae423d0efaeb82f0790ccee15807e078c6ace891f",
+          "window_frames": 5999884,
+          "window_min_frames_per_flow": 2992,
+          "window_boundary_gap_ms": 170.595,
+          "window_continuous": false,
+          "sdp_ports_match": true
+        }
+      },
+      "sha256_bruto_relatorio": "88667d9060bcf96c10cb9debd902fc8f64f0f07c1689e2a38bce2f684c895a42",
+      "sha256_afinidade_observada": "d0ef3109d8ef03639e9c4e2001ebb6170ff9e88a25c48fdb0ff4631f87d95284"
+    },
+    {
+      "container": "luminor-perf-ryzen-scale-2000-abba-r4",
+      "cpus_sbc": [
+        16,
+        18,
+        28,
+        30
+      ],
+      "calls": 2000,
+      "caps": 400,
+      "window_s": 60,
+      "caps_observed": 399.8312535831571,
+      "sip_p99_ms": 37.744,
+      "routing": {
+        "calls": 2000,
+        "latency_ms": {
+          "ingress_to_offer": {
+            "p50": 0.603,
+            "p95": 4.636,
+            "p99": 19.466
+          },
+          "offer_to_ng_response": {
+            "p50": 0.262,
+            "p95": 0.502,
+            "p99": 1.438
+          },
+          "ng_response_to_egress": {
+            "p50": 0.085,
+            "p95": 0.352,
+            "p99": 1.083
+          },
+          "ingress_to_egress": {
+            "p50": 0.993,
+            "p95": 5.577,
+            "p99": 26.201
+          }
+        },
+        "meta_p99_ms": 5,
+        "p99_dentro_da_meta": false
+      },
+      "rtp_valid": true,
+      "pcap_sha256": "d5188321c587d5ff1e793d3094643861fa794e6398fee56ee4232e7daf78997f",
+      "pcap_sip_ng_sha256": "98cc78d5247300e5f53eda8338a750d63de2cf0f6fbc86911af52f463a223487",
+      "drops": 0,
+      "sessions_after": 0,
+      "rtpengine_cpu_cores": 3.2848975683099275,
+      "rtpengine_rss_bytes": 195035136,
+      "rtpengine_workers": 136,
+      "memory": {
+        "limite_bytes": 17179869184,
+        "bytes": {
+          "inicio": 1808596992,
+          "fim": 6862487552,
+          "maximo_amostrado": 6862487552
+        },
+        "pico_historico_cgroup_bytes": {
+          "inicio": 1808596992,
+          "fim": 6862487552,
+          "maximo_amostrado": 6862487552
+        },
+        "swap_bytes": {
+          "inicio": 0,
+          "fim": 134721536,
+          "maximo_amostrado": 134721536
+        },
+        "anon_bytes": {
+          "inicio": 417808384,
+          "fim": 418156544,
+          "maximo_amostrado": 418156544
+        },
+        "file_bytes": {
+          "inicio": 1286361088,
+          "fim": 6338760704,
+          "maximo_amostrado": 6338760704
+        },
+        "delta_eventos": {
+          "low": 0,
+          "high": 0,
+          "max": 0,
+          "oom": 0,
+          "oom_kill": 0,
+          "oom_group_kill": 0
+        }
+      },
+      "rtp": {
+        "uac_sbc": {
+          "flows": 2000,
+          "frames": 7500000,
+          "min_frames_per_flow": 3750,
+          "max_frames_per_flow": 3750,
+          "reordered": 0,
+          "duplicates": 0,
+          "payload_errors": 0,
+          "cadence_errors": 0,
+          "offset_errors": 0,
+          "max_arrival_gap_ms": 123.563,
+          "max_jitter_ms": 15.743706597999024,
+          "sequence_gaps": 0,
+          "sequence_sha256": "ae215c7ab71efe76cecf2523a4f75faf7c4f973e6525d9fc0ac7eb46376ca9a0",
+          "window_frames": 6000465,
+          "window_min_frames_per_flow": 3000,
+          "window_boundary_gap_ms": 37.482,
+          "window_continuous": true,
+          "sdp_ports_match": true
+        },
+        "uas_sbc": {
+          "flows": 2000,
+          "frames": 7500000,
+          "min_frames_per_flow": 3750,
+          "max_frames_per_flow": 3750,
+          "reordered": 0,
+          "duplicates": 0,
+          "payload_errors": 0,
+          "cadence_errors": 0,
+          "offset_errors": 0,
+          "max_arrival_gap_ms": 139.811,
+          "max_jitter_ms": 15.398461401355194,
+          "sequence_gaps": 0,
+          "sequence_sha256": "123419e0c70da51d89c145613a4a2bd2b8f87435fd3c7100c07f5394e4f659d7",
+          "window_frames": 6000741,
+          "window_min_frames_per_flow": 3000,
+          "window_boundary_gap_ms": 25.7,
+          "window_continuous": true,
+          "sdp_ports_match": true
+        },
+        "sbc_uac": {
+          "flows": 2000,
+          "frames": 7500000,
+          "min_frames_per_flow": 3750,
+          "max_frames_per_flow": 3750,
+          "reordered": 0,
+          "duplicates": 0,
+          "payload_errors": 0,
+          "cadence_errors": 0,
+          "offset_errors": 0,
+          "max_arrival_gap_ms": 189.597,
+          "max_jitter_ms": 23.43585971519947,
+          "sequence_gaps": 0,
+          "sequence_sha256": "556e36e6951318ea0829b8826c78721a0cde3635fdc69ac1f2a4c51ffe7fbd47",
+          "window_frames": 6000699,
+          "window_min_frames_per_flow": 3000,
+          "window_boundary_gap_ms": 25.646,
+          "window_continuous": true,
+          "sdp_ports_match": true
+        },
+        "sbc_uas": {
+          "flows": 2000,
+          "frames": 7500000,
+          "min_frames_per_flow": 3750,
+          "max_frames_per_flow": 3750,
+          "reordered": 0,
+          "duplicates": 0,
+          "payload_errors": 0,
+          "cadence_errors": 0,
+          "offset_errors": 0,
+          "max_arrival_gap_ms": 171.984,
+          "max_jitter_ms": 22.934895300039983,
+          "sequence_gaps": 0,
+          "sequence_sha256": "c8bb6785d175d36c1fefdf9942cc044e861e1274e4aa970e65bcdbddb34973fb",
+          "window_frames": 6000357,
+          "window_min_frames_per_flow": 3000,
+          "window_boundary_gap_ms": 37.206,
+          "window_continuous": true,
+          "sdp_ports_match": true
+        }
+      },
+      "sha256_bruto_relatorio": "3e1a1475ba2dd879ac13a555a93fbe035b3324f762781f1b56047e199935a9d8",
+      "sha256_afinidade_observada": "34ecd0060e237ad67139307875ae246c9ea96c702722f5ff2c151139e9d13d54"
+    }
+  ]
+}
