@@ -104,3 +104,5 @@ A redução de 80 para 40 CAPS de abertura preservou mídia a 400 chamadas Bridg
 O Perfil F completo na Hostinger teve 32 CAPS por 300 s como maior degrau local verificado até este checkpoint. O p99 interno de 4,503 ms ficou abaixo da meta nas duas classes. Faltam a fronteira nessa duração e a sustentação com gerador externo qualificado. [Prova](evidence/observability-full-profile-32-caps-300s-hostinger.json) · [Latências](evidence/mixed-route-latency-hostinger.json)
 
 No Perfil F completo da Hostinger, 32 CAPS foi o maior degrau local que cumpriu o p99 nas duas classes por 300 s. A 34 CAPS, SIP, mídia e projeções passaram e o p99 excedeu a meta no agregado e em Bridge. A faixa medida entre o último degrau aprovado e o primeiro reprovado tem largura de 2 CAPS, ou 6,25% de 32. [Prova](evidence/observability-full-profile-34-caps-300s-hostinger.json) · [Latências](evidence/mixed-route-latency-hostinger.json)
+
+A Lightsail preservou mídia no RC.2 local a 50 chamadas PCMA ↔ G.729 com as duas engines. A janela de 60 s passou a meta de p99 em Standard, com 4,985 ms, e excedeu em Optimized, com 17,399 ms. [Prova](evidence/rc2-local-lightsail-pcma-50-10-60.json)
