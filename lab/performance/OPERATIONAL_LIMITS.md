@@ -1,6 +1,6 @@
 # Limites operacionais
 
-As margens locais verificadas são 36 chamadas Bridge PCMA no Ryzen e 35 chamadas PCMA ↔ G.729 com RC.2 Optimized na Hostinger. A confirmação de capacidade para produção continua condicionada a provas de enlace, gerador e condições sustentadas de cada ambiente.
+As margens locais verificadas são 40 chamadas Bridge PCMA no Ryzen e 35 chamadas PCMA ↔ G.729 com RC.2 Optimized na Hostinger. A confirmação de capacidade para produção continua condicionada a provas de enlace, gerador e condições sustentadas de cada ambiente.
 
 A faixa verde exige três execuções válidas em janelas de 30 a 60 minutos, com margem inicial de 20% sobre o maior degrau sustentado. Calcule limites separados para concorrência, transcoding e CAPS. Verifique a CPU do núcleo mais ocupado, deadlines de frames, rede e memória sob a carga correspondente. Para VPSs use a série de baseline sustentado ao recomendar operação contínua.
 
@@ -157,3 +157,5 @@ Ryzen Bridge Userspace 50/4/1.800 s passou a segunda repetição independente, c
 Ryzen Bridge Userspace 50/4/1.800 s passou a terceira repetição independente, com p99 interno de 2,264 ms, 50 diálogos completos, continuidade das quatro pernas, zero OOM e sockets finais vazios. O SHA-256 da captura privada de 4.193.388.394 bytes foi conferido por fluxo no contêiner encerrado. As três janelas registraram p99 de 2,539, 1,866 e 2,264 ms, confirmando 50 chamadas sustentadas em diagnóstico local. O teste real de margem a 40 chamadas está em execução. [Prova](evidence/bridge-ryzen-50-4-1800-r3.json)
 
 Na Hostinger, a segunda repetição Bridge PCMA Userspace local a 200/4 por 1.800 s completou 200 chamadas nas duas pernas, p99 interno de 4,637 ms, RTP integral, zero sessões NG finais e sem OOM. A captura privada tinha 17.113.916.564 bytes e foi compactada no mesmo host com SHA-256 descompactado reconferido. A análise offline foi preservada no relatório. A terceira repetição equivalente está em execução. [Evidência](evidence/bridge-hostinger-200-4-1800-r2.json).
+
+A margem operacional experimental Ryzen Bridge 40/4/1.800 s foi validada com p99 interno de 2,174 ms, 40 chamadas completas, mídia íntegra, zero OOM, sockets finais vazios e SHA-256 reconferido da captura de 3.349.190.680 bytes. O patamar sustentado local de 50/4 passou as três janelas de 1.800 s, e a margem real de 40 corresponde a 20% de redução. [Prova](evidence/bridge-ryzen-40-4-1800-margin-from-50.json).
