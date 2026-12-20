@@ -1,0 +1,392 @@
+--- a/modules/rtp_relay/rtp_relay.c
++++ b/modules/rtp_relay/rtp_relay.c
+@@ -855,2 +855,3 @@
+ {
++	str peer_tag = STR_NULL;
+ 	struct rtp_relay_ctx *ctx;
+@@ -871,5 +872,9 @@
+ 	}
++	if (route_type == LOCAL_ROUTE)
++		rtp_relay_peer_tag(msg, &peer_tag);
+ 	RTP_RELAY_CTX_LOCK(ctx);
+-	ret = rtp_relay_ctx_engage(msg, ctx, relay, set);
++	ret = rtp_relay_ctx_engage(msg, ctx, relay, set, &peer_tag);
+ 	RTP_RELAY_CTX_UNLOCK(ctx);
++	if (peer_tag.s)
++		pkg_free(peer_tag.s);
+ 	if (ret < 0 && route_type == LOCAL_ROUTE)
+--- a/modules/rtp_relay/rtp_relay_ctx.c
++++ b/modules/rtp_relay/rtp_relay_ctx.c
+@@ -1113,28 +1113,18 @@
+ 
+-static struct rtp_relay_leg *rtp_relay_get_peer_leg_ctx(struct rtp_relay_ctx *ctx, struct sip_msg *msg)
+-{
+-	str *tag = NULL;
++/* Copy the peer's tag without the relay lock: the B2B API may take a
++ * tuple bucket. Only resolve that tag to a relay leg while holding ctx. */
++int rtp_relay_peer_tag(struct sip_msg *msg, str *tag)
++{
+ 	struct dlg_cell *dlg;
+-	struct rtp_relay_leg *leg;
+ 	struct b2b_entity_info_t info;
+-
+ 	if (rtp_relay_dlg_ctx_idx != -1 && (dlg = rtp_relay_dlg.get_dlg()) != NULL) {
+-		if (rtp_relay_dlg.get_direction() == DLG_DIR_UPSTREAM) {
+-			tag = &dlg->legs[DLG_CALLER_LEG].tag;
+-		} else {
+-			tag = &dlg->legs[callee_idx(dlg)].tag;
+-		}
+-		return rtp_relay_get_leg(ctx, tag, RTP_RELAY_ALL_BRANCHES);
+-	} else if (rtp_relay_b2b_ctx_idx != -1) {
+-		if (rtp_relay_b2b.get_entity_info(NULL, msg, -2, &info) < 0)
+-			return NULL;
+-		if (!info.fromtag.len) {
+-			rtp_relay_b2b.release_entity_info(&info);
+-			return NULL;
+-		}
+-		leg = rtp_relay_get_leg(ctx, &info.fromtag, RTP_RELAY_ALL_BRANCHES);
+-		rtp_relay_b2b.release_entity_info(&info);
+-		return leg;
+-	}
+-	return NULL;
++		int leg = rtp_relay_dlg.get_direction() == DLG_DIR_UPSTREAM ? DLG_CALLER_LEG : callee_idx(dlg);
++		return pkg_str_dup(tag, &dlg->legs[leg].tag);
++	}
++	if (rtp_relay_b2b_ctx_idx < 0 || rtp_relay_b2b.get_entity_info(NULL, msg, -2, &info) < 0)
++		return -1;
++	*tag = info.fromtag;
++	info.fromtag = (str)STR_NULL;
++	rtp_relay_b2b.release_entity_info(&info);
++	return tag->len ? 0 : -1;
+ }
+@@ -1426,3 +1416,3 @@
+  * must also be cleared if this initial INVITE lacks a CDR attempt. */
+-static void media_attempt_bind(struct cell *t, struct rtp_relay_ctx *ctx,
++static void media_attempt_bind_locked(struct cell *t, struct rtp_relay_ctx *ctx,
+ 		struct rtp_relay_sess *sess)
+@@ -1437,3 +1427,2 @@
+ 	rtp_relay_tmb.t_ctx_put_ptr(t, media_attempt_tm_idx, NULL);
+-	RTP_RELAY_CTX_LOCK(ctx);
+ 	old = sess->media_attempt;
+@@ -1449,3 +1438,2 @@
+ 	}
+-	RTP_RELAY_CTX_UNLOCK(ctx);
+ 	if (old)
+@@ -1467,2 +1455,3 @@
+ 	struct rtp_relay_b2b_reply *param;
++	str *tuple_key, peer_tag = STR_NULL;
+ 	str dummy_from_tag = str_init("from_tag");
+@@ -1500,16 +1489,18 @@
+ 	}
++	/* Snapshot upper-layer data before acquiring the relay lock. */
++	if (!anchored_invite || !get_to(p->req)->tag_value.len)
++		rtp_relay_peer_tag(p->req, &peer_tag);
++	tuple_key = rtp_relay_b2b.get_key();
++	RTP_RELAY_CTX_LOCK(ctx);
++	peer_leg = peer_tag.len ? rtp_relay_get_leg(ctx, &peer_tag, RTP_RELAY_ALL_BRANCHES) : NULL;
++	if (peer_tag.s)
++		pkg_free(peer_tag.s);
+ 	if (codec_mode) {
+-		RTP_RELAY_CTX_LOCK(ctx);
+ 		if (get_to(p->req)->tag_value.len || !ctx->codec_invite_registered ||
+-				ctx->codec_request_started || ctx->established) {
+-			RTP_RELAY_CTX_UNLOCK(ctx);
+-			goto failed;
+-		}
++				ctx->codec_request_started || ctx->established)
++			goto failed_locked;
+ 		ctx->codec_request_started = 1;
+-		RTP_RELAY_CTX_UNLOCK(ctx);
+-	}
+-
+-	/* no more pending branches */
++	}
+ 	last_branch = rtp_relay_get_last_branch(ctx, p->req);
+-	rtp_relay_b2b_branch_computed = 0; /* this was the last chance to compute the branch */
++	rtp_relay_b2b_branch_computed = 0;
+ 
+@@ -1529,3 +1520,3 @@
+ 			LM_ERR("no established RTP leg for local re-INVITE\n");
+-			goto failed;
++			goto failed_locked;
+ 		}
+@@ -1533,6 +1524,5 @@
+ 	}
+-	peer_leg = rtp_relay_get_peer_leg_ctx(ctx, p->req);
+ 	if (!peer_leg) {
+ 		LM_ERR("could not find a pending peer leg!\n");
+-		goto failed;
++		goto failed_locked;
+ 	}
+@@ -1544,3 +1534,3 @@
+ 			LM_DBG("no leg involved\n");
+-			goto failed;
++			goto failed_locked;
+ 		}
+@@ -1552,3 +1542,3 @@
+ 				LM_ERR("could not create a new leg\n");
+-				goto failed;
++				goto failed_locked;
+ 			}
+@@ -1568,3 +1558,3 @@
+ 		LM_ERR("no established RTP session for local re-INVITE\n");
+-		goto failed;
++		goto failed_locked;
+ 	}
+@@ -1578,3 +1568,3 @@
+ 				p->req->msg_flags |= FL_TM_LOCAL_BLOCKED;
+-			goto failed;
++			goto failed_locked;
+ 		}
+@@ -1595,3 +1585,3 @@
+ 		/* to-tag is always the B2B key */
+-		rtp_relay_fill_dlg(ctx, rtp_relay_b2b.get_key(), 0, 0, NULL, &dummy_from_tag, &dummy_to_tag);
++		rtp_relay_fill_dlg(ctx, tuple_key, 0, 0, NULL, &dummy_from_tag, &dummy_to_tag);
+ 	}
+@@ -1600,3 +1590,3 @@
+ 			!get_to(p->req)->tag_value.len)
+-		media_attempt_bind(t, ctx, sess);
++		media_attempt_bind_locked(t, ctx, sess);
+ 
+@@ -1608,5 +1598,4 @@
+ 			p->req->msg_flags |= FL_TM_LOCAL_BLOCKED;
+-		goto failed;
+-	}
+-	RTP_RELAY_CTX_REF(ctx);
++		goto failed_locked;
++	}
+ 	param->ctx = ctx;
+@@ -1618,17 +1607,8 @@
+ 	if (rtp_relay_b2b_ng_context_identity) {
+-		RTP_RELAY_CTX_LOCK(ctx);
+-		/* Outgoing requests run before TM starts response processing.
+-		 * Refuse a context that cannot represent a unique session ID. */
+-		struct rtp_relay_sess *live = live_reply_sess(ctx, sess, 0);
+-		if (live) {
+-			if (!live->live_id && ctx->last_session_id != ~0ULL)
+-				live->live_id = ++ctx->last_session_id;
+-			param->live_id = live->live_id;
+-			if (!ctx->established && live->setup_transactions < 2)
+-				live->setup_transactions++;
+-		}
+-		if (!param->live_id ||
+-				(ctx->setup_retirement_uncertain && p->req->REQ_METHOD == METHOD_INVITE)) {
+-			RTP_RELAY_CTX_UNLOCK(ctx);
+-			RTP_RELAY_CTX_UNREF(ctx);
++		if (!sess->live_id && ctx->last_session_id != ~0ULL)
++			sess->live_id = ++ctx->last_session_id;
++		param->live_id = sess->live_id;
++		if (!ctx->established && sess->setup_transactions < 2)
++			sess->setup_transactions++;
++		if (!param->live_id || (ctx->setup_retirement_uncertain && p->req->REQ_METHOD == METHOD_INVITE)) {
+ 			shm_free(param);
+@@ -1636,6 +1616,7 @@
+ 				p->req->msg_flags |= FL_TM_LOCAL_BLOCKED;
+-			goto failed;
+-		}
+-		RTP_RELAY_CTX_UNLOCK(ctx);
+-	}
++			goto failed_locked;
++		}
++	}
++	RTP_RELAY_CTX_REF_UNSAFE(ctx, 1);
++	RTP_RELAY_CTX_UNLOCK(ctx);
+ 	if (rtp_relay_tmb.register_tmcb(p->req, t, TMCB_LOCAL_RESPONSE_OUT|TMCB_LOCAL_COMPLETED,
+@@ -1653,4 +1634,11 @@
+ 	info.body = body;
++	RTP_RELAY_CTX_LOCK(ctx);
++	if (rtp_relay_b2b_ng_context_identity && (ctx->setup_retirement_uncertain ||
++			!live_reply_sess(ctx, sess, param->live_id))) {
++		p->req->msg_flags |= FL_TM_LOCAL_BLOCKED;
++		goto failed_locked;
++	}
+ 	if (!info.body || !info.body->len) {
+ 		rtp_sess_set_late(sess);
++		RTP_RELAY_CTX_UNLOCK(ctx);
+ 		return;
+@@ -1658,12 +1646,2 @@
+ 	info.branch = sess->index;
+-
+-	LM_RTP_DBG("sess=%p late=%d ongoing=%d index=%d\n",
+-			sess, rtp_sess_late(sess), rtp_sess_ongoing(sess), sess->index);
+-	RTP_RELAY_CTX_LOCK(ctx);
+-	if (rtp_relay_b2b_ng_context_identity &&
+-			(ctx->setup_retirement_uncertain || !live_reply_sess(ctx, sess, param->live_id))) {
+-		RTP_RELAY_CTX_UNLOCK(ctx);
+-		p->req->msg_flags |= FL_TM_LOCAL_BLOCKED;
+-		goto failed;
+-	}
+ 	if (codec_mode && (rtp_sess_late(sess) || rtp_sess_ongoing(sess))) {
+@@ -1702,3 +1680,6 @@
+ 		return;
+-
++	goto failed;
++
++failed_locked:
++	RTP_RELAY_CTX_UNLOCK(ctx);
+ failed:
+@@ -3271,3 +3252,3 @@
+ int rtp_relay_ctx_engage(struct sip_msg *msg,
+-		struct rtp_relay_ctx *ctx, struct rtp_relay *relay, int *set)
++		struct rtp_relay_ctx *ctx, struct rtp_relay *relay, int *set, str *peer_tag)
+ {
+@@ -3323,3 +3304,3 @@
+ 	} else {
+-		leg = rtp_relay_get_peer_leg_ctx(ctx, msg);
++		leg = peer_tag->len ? rtp_relay_get_leg(ctx, peer_tag, RTP_RELAY_ALL_BRANCHES) : NULL;
+ 		if (!leg) {
+--- a/modules/rtp_relay/rtp_relay_ctx.h
++++ b/modules/rtp_relay/rtp_relay_ctx.h
+@@ -202,4 +202,5 @@
+ 
++int rtp_relay_peer_tag(struct sip_msg *msg, str *tag);
+ int rtp_relay_ctx_engage(struct sip_msg *msg,
+-		struct rtp_relay_ctx *ctx, struct rtp_relay *relay, int *set);
++		struct rtp_relay_ctx *ctx, struct rtp_relay *relay, int *set, str *peer_tag);
+ int rtp_relay_get_last_branch(struct rtp_relay_ctx *ctx, struct sip_msg *msg);
+--- a/modules/rtpengine/rtpengine.c
++++ b/modules/rtpengine/rtpengine.c
+@@ -211,2 +211,3 @@
+ struct ng_flags_parse {
++	int has_delete_delay, delete_delay; /* exact value serialized by parse_flags */
+ 	int via, to, packetize, transport, directional, no_from_tag;
+@@ -2206,3 +2207,4 @@
+ 	str key, val;
+-	int delete_delay;
++	long delete_delay = 0;
++	int has_delete_delay = 0;
+ 	bencode_item_t *bitem;
+@@ -2381,14 +2383,13 @@
+ 					*op = OP_ANSWER;
+-				} else if (str_eq(&key, "delete-delay")) {
+-					err = "missing value";
+-					if (!val.s)
++				} else if (str_eq(&key, "delete-delay") || str_eq(&key, "delete_delay")) {
++					char *end;
++					err = "invalid delete-delay";
++					if (!val.s || !val.len)
+ 						goto error;
+-					err = "invalid value";
+-					delete_delay = (int) strtol(val.s, NULL, 10);
+-					if (delete_delay == 0 && errno == EINVAL) {
+-						delete_delay = -1;
++					errno = 0;
++					delete_delay = strtol(val.s, &end, 10);
++					if (end != val.s + val.len || errno == ERANGE ||
++							delete_delay < INT_MIN || delete_delay > INT_MAX)
+ 						goto error;
+-					} else {
+-						BCHECK(bencode_dictionary_add_integer(ng_flags->dict, "delete-delay", delete_delay));
+-					}
++					has_delete_delay = 1;
+ 				} else
+@@ -2553,2 +2554,14 @@
+ 
++	/* Context flags precede leg flags. Keep the last explicit delay, as
++	 * RTPengine's NG parser does, and serialize one canonical integer. */
++	if (has_delete_delay) {
++		err = "duplicate prebuilt delete-delay";
++		if (bencode_dictionary_get(ng_flags->dict, "delete-delay") ||
++				bencode_dictionary_get(ng_flags->dict, "delete_delay") ||
++				bencode_dictionary_get(ng_flags->dict, "delete delay"))
++			goto error;
++		BCHECK(bencode_dictionary_add_integer(ng_flags->dict, "delete-delay", delete_delay));
++		ng_flags->has_delete_delay = 1;
++		ng_flags->delete_delay = (int)delete_delay;
++	}
+ 	if (iniface.len != 0 && outiface.len != 0) {
+@@ -3057,8 +3070,16 @@
+ 		}
+-		if (!bencode_dictionary_get(ng_flags.dict, "delete-delay") &&
+-				!bencode_dictionary_add_integer(ng_flags.dict, "delete-delay", 0)) {
+-			err = "could not encode failed setup delete-delay";
+-			goto error;
+-		}
+-		*zero_delay = bencode_dictionary_get_integer(ng_flags.dict, "delete-delay", -1) == 0;
++		if (ng_flags.has_delete_delay) {
++			*zero_delay = ng_flags.delete_delay == 0;
++		} else {
++			/* Constructed integer items contain wire iovecs. The decoded
++			 * numeric member is not initialized by bencode_integer(). */
++			if (bencode_dictionary_get(ng_flags.dict, "delete-delay") ||
++					bencode_dictionary_get(ng_flags.dict, "delete_delay") ||
++					bencode_dictionary_get(ng_flags.dict, "delete delay") ||
++					!bencode_dictionary_add_integer(ng_flags.dict, "delete-delay", 0)) {
++				err = "cannot encode unambiguous failed setup delete-delay";
++				goto error;
++			}
++			*zero_delay = 1;
++		}
+ 	}
+@@ -3296,2 +3317,10 @@
+ 
++	/* The supported engine includes call statistics on a matched delete.
++	 * Unknown IDs/tags return result=ok plus warning. Preserve the NG
++	 * return and observation path, but never authorize reuse on that reply. */
++	if (failed_setup_id && (bencode_dictionary_get(ret, "warning") ||
++			bencode_dictionary_get(ret, "warnings") ||
++			bencode_dictionary_get_integer(ret, "created", -1) < 0 ||
++			!bencode_dictionary_get_expect(ret, "tags", BENCODE_DICTIONARY)))
++		*zero_delay = 0;
+ 	if (op == OP_DELETE && media && media->matched) {
+--- a/modules/tm/mi.c
++++ b/modules/tm/mi.c
+@@ -32,2 +32,3 @@
+ #include "mi.h"
++#include "b2b_setup_snapshot.h"
+ #include "h_table.h"
+@@ -607,2 +608,6 @@
+ 
++	LOCK_REPLIES(trans);
++	if (trans->nr_of_outgoings && trans->uas.status < 200)
++		tm_setup_mark_locked(trans, TM_SETUP_CANCEL);
++	UNLOCK_REPLIES(trans);
+ 	cancel_uacs( trans, ~0/*all branches*/);
+--- a/modules/tm/tm.c
++++ b/modules/tm/tm.c
+@@ -1490,31 +1490,16 @@
+ 
+-	if (flags&TM_CANCEL_BRANCH_ALL) {
+-		/* lock and get the branches to cancel */
+-		if (!onreply_avp_mode) {
+-			LOCK_REPLIES(t);
+-			which_cancel( t, &cancel_bitmap );
+-			UNLOCK_REPLIES(t);
+-		} else {
+-			which_cancel( t, &cancel_bitmap );
+-		}
+-		if (msg->first_line.u.reply.statuscode>=200)
+-			/* do not cancel the current branch as we got
+-			 * a final response here */
+-			cancel_bitmap &= ~(1<<_tm_branch_index);
+-	} else if (flags&TM_CANCEL_BRANCH_OTHERS) {
+-		/* lock and get the branches to cancel */
+-		if (!onreply_avp_mode) {
+-			LOCK_REPLIES(t);
+-			which_cancel( t, &cancel_bitmap );
+-			UNLOCK_REPLIES(t);
+-		} else {
+-			which_cancel( t, &cancel_bitmap );
+-		}
+-		/* ignore current branch */
+-		cancel_bitmap &= ~(1<<_tm_branch_index);
+-	} else {
+-		/* cancel only local branch (only if still ongoing) */
+-		if (msg->first_line.u.reply.statuscode<200)
+-			cancel_bitmap = 1<<_tm_branch_index;
+-	}
++	/* onreply_avp_mode already holds the reply lock around the script. */
++	if (!onreply_avp_mode)
++		LOCK_REPLIES(t);
++	if (flags & (TM_CANCEL_BRANCH_ALL | TM_CANCEL_BRANCH_OTHERS)) {
++		which_cancel(t, &cancel_bitmap);
++		if (!(flags & TM_CANCEL_BRANCH_ALL) || msg->first_line.u.reply.statuscode >= 200)
++			cancel_bitmap &= ~(1 << _tm_branch_index);
++	} else if (msg->first_line.u.reply.statuscode < 200) {
++		cancel_bitmap = 1 << _tm_branch_index;
++	}
++	if ((cancel_bitmap & 1) && t->uas.status < 200)
++		tm_setup_mark_locked(t, TM_SETUP_CANCEL);
++	if (!onreply_avp_mode)
++		UNLOCK_REPLIES(t);
+ 

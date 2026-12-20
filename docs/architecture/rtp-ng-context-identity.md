@@ -180,3 +180,29 @@ A fixture de laboratório passou a testar prazo global/por perna e confirmação
 | ok-warning | PASS de cenário, prova estrita pendente | `1fbcccab91eaf77f441b407a7c51d557d2e7ffb2e4b70d1a39764962b5c99872` |
 
 O teste adicional `go test ./...` executado sobre a árvore integrada em Go 1.26.12 offline aprovou todos os pacotes com testes. Log `/proof/config-6-go-all.log`, SHA-256 `c8a9877b87621a3aa3656b7a4e985c11204553bd17a8c88b49c28a439ad6f8c4`.
+
+## Sétimo build preliminar
+
+O delta `fd77837cad1c74b257b29ff282fbf5f988fcb0838586739d7c050b2cb3786f50` usa o escalar inicializado do parser e uma única chave de prazo, rejeita `ok` com warning ou sem created inteiro/tags dicionário e marca CANCEL direto no TM. Build offline `0.1.0+w2runtime+ngid7`, SHA-256 módulos `57508864150056ab6d5b4536ac88994a283aab0693d9dadaa510318cefb4ad8f`, config `43caab3e1ea13bd4be3788fcc30fdaf94955e3442cfc1640f137216d20d56fc3`, manifesto da fixture `8402afee24fc6627bb2e0b286a2669e85aba28935a6d47020015c96a7917f647`. Os mesmos argumentos W2 do ensaio 6 passaram: RTP 8/8 em todas as fases, 14 CDR, 8 linhas routing/mídia, 4 tentativas, 8 recibos W2, zero descarte e zero sessões. PCAP `w2-candidate-7/call.pcap` SHA-256 `a03cab167657cec07dc39cd0697aac6dd018930d84a1d27d7daf55752d562071`, `windows.w2` `3935661ed1a7247a38adf83181b6e1611835206cd0dffe9bb54c62fee89a8648`, `attempts.r1` `ec1acbbcb96ba57475a21704f26a6ab2bcacaf77705bda918605c8482d4d2d0d`.
+
+Os treze recortes abaixo passaram na fixture `verify-p7-failover-rtp-delete-delay.sh`. No cancelamento administrativo, `t_uac_cancel` disparado no MI privado recebeu 200 de CANCEL e final 503 do INVITE, SEM sobrescrita de prazo. Os testes de prazo indexado comprovam a precedência de uma única chave NG quando a política está na perna efetiva. Os ensaios `drop-ack` e `ok-warning` exigiram só uma oferta no fio, delete real na engine e ausência de INVITE alternativo, com 503 local. Artefatos no volume `luminor-p2-ng-identity-v010`:
+
+| Cenário | SHA-256 de `call.pcap` |
+| --- | --- |
+| retained-failover | `f57ec02d0e771eaf11ff3d71a111a7b49f0ad09414ef36048fe131e6ee0a3a5b` |
+| reinvite-503-same | `4e7f9445d5a62ef6bea1381148069d8f85bf6803b00388a7d36788848fc95cfa` |
+| admin-cancel | `9ae243dd919bb21273f5eb2da64219bd8025f00a6c007195064814c87c485296` |
+| early-503 | `736893624dd6102d3d6fd381ab1eff87c98c5e46ee6f4053bc96890ee41fd9c7` |
+| non-b2b | `883df2c841c738c79600a66c7528b2466e3b389f18b6e42cb03ecb6943002a66` |
+| timeout-cancel | `6436b56567e437fcb745ff45b06250af1dcb831812866a57ea91849d3c5c3e6e` |
+| timeout-direct | `7e65bfb6b5bd231126571c296a41f540271e33e363728eaae91456d68ac6de39` |
+| drop-ack | `3eed79fdf25e18b7d92c5b8c3fdfa7b164259d454654df20f14eefcd37a7d88f` |
+| ok-warning | `5a88bff0d4b43daa3a08cd894a8a8ba9fce1932037ff47b494e8e5b91b103b9b` |
+| delay-global (7) | `b5788816d99899ac34f01678d115dbab49b6d359d7fe3bdec5dc2087229dcc29` |
+| delay-indexed-leg (9) | `dd7f444753d9a127e661fc3ec3e3bc3415fcba49d091a0afcce74c3d59a529d4` |
+| delay-indexed-positive (ctx0/perna9) | `72cf24a4ded5c2858086667ed2c092f19eb08fdf53588331b9a97404ca89979a` |
+| delay-indexed-zero (ctx9/perna0) | `76366d4b82188e62ebff5d1ff24fad276792fc00b4a00b5d0c2bdd206f5fbd01` |
+
+A prova inicial de re-INVITE com 503 e proposta sendonly no build6 registrou RTP 8/8 antes, 0/8 durante a negociação e 8/8 após a recusa, tanto v1 (PCAP `1380999a66490fc6ecafd1ed882680d43ef7f0519eb6ddf48820814afb7e398e`) quanto legado (`adf2f868fb651c80f5337f5d89f1119d4b5ab17b4fb91316909ce6a50e07587b`). No cenário separado com direção sendrecv preservada, houve 8/8 em todas as fases, BYE com retenção e zero sessão final no build6 (`f77e188100f8afdbc93aad25e6336a24d4f227cd420de60f490e54d8f59cc183`) e build7. A falha comum aos dois modos no controle sendonly deve constar da continuidade P2; não substitui o cenário positivo de regressão do delete seletivo.
+
+A revisão independente validou o caminho do snapshot TM, o lock e a confirmação estrita, mas identificou dois caminhos de falha no helper alterado: liberar cópia parcial retornada por get_entity_info e bloquear o INVITE B2B sem SDP se a segunda consulta do peer falhar. A perna wildcard configurada antes de engage é substituída pela perna indexada, que perde a política delete. A herança documentada de flags precisa ser preservada sem apagar override específico. O build7 é preliminar enquanto esses gates estiverem abertos.

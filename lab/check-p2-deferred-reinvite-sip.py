@@ -244,9 +244,10 @@ class Call:
             assert source == (SBC[0], leg.relay_port + 1), (name, source)
             assert payload == struct.pack("!BBHI", 0x80, 201, 1, self.source_id(1 - index)), (name, payload.hex())
 
-    def renegotiate(self, side, kind, *, rejected=488, cancel=False):
+    def renegotiate(self, side, kind, *, rejected=488, cancel=False, proposed=None):
         origin, peer = (self.legs[side], self.legs[1 - side])
-        proposed = "sendrecv" if kind == "resume" else "sendonly"
+        if proposed is None:
+            proposed = "sendrecv" if kind == "resume" else "sendonly"
         cseq, branch = origin.send_request("INVITE", body=origin.sdp(proposed, codec=self.codec))
         invite = forwarded_invite(origin, peer, call_id=peer.call_id)
         assert validate_sdp(invite.body, proposed, self.payload_type) == peer.relay_port, invite.body
@@ -264,7 +265,7 @@ class Call:
             expect(origin.sip, "SIP/2.0", status=200, call_id=origin.call_id, cseq=f"{cseq} CANCEL")
             self.sample("cancel-pending")
         if kind == "reject":
-            status = {488: "488 Not Acceptable Here", 487: "487 Request Terminated"}[rejected]
+            status = {488: "488 Not Acceptable Here", 487: "487 Request Terminated", 503: "503 Service Unavailable"}[rejected]
             peer.send_reply(invite, status)
         else:
             direction = "recvonly" if kind == "hold" else "sendrecv"

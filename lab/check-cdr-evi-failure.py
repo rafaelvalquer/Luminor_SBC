@@ -41,7 +41,21 @@ with ExitStack() as stack:
     caller, primary = call.legs
     seq, branch = caller.send_request("INVITE", body=caller.sdp("sendrecv"))
     first = sip["forwarded_invite"](caller, primary)
-    if scenario == "timeout-cancel":
+    if scenario == "admin-cancel":
+        from opensips_statistics import request_mi
+
+        primary.send_reply(first, "180 Ringing")
+        expect(caller.sip, "SIP/2.0", cseq=f"{seq} INVITE", status=180)
+        request_mi(Path(sys.argv[2]), "t_uac_cancel", [first.fields["call-id"], first.fields["cseq"].split()[0]])
+        cancel = expect(primary.sip, "CANCEL", cseq=first.fields["cseq"].replace("INVITE", "CANCEL"))
+        primary.send_reply(cancel, "200 OK")
+        primary.send_reply(first, "503 Service Unavailable")
+        expect(primary.sip, "ACK", cseq=first.fields["cseq"].replace("INVITE", "ACK"))
+        response = expect(caller.sip, "SIP/2.0", cseq=f"{seq} INVITE", status=503)
+        caller.destination = response.fields["to"]
+        caller.send_request("ACK", cseq=seq, branch=branch)
+        print(json.dumps({"admin_cancel": 200, "final": 503}))
+    elif scenario == "timeout-cancel":
         primary.send_reply(first, "180 Ringing")
         provisional = expect(caller.sip, "SIP/2.0", cseq=f"{seq} INVITE", status=180)
         caller.destination = provisional.fields["to"]

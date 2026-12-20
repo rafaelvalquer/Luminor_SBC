@@ -8,10 +8,11 @@ import sys
 
 
 scenario, capture = sys.argv[1:]
-controls = ("remote-503", "early-503", "no-200", "timeout-cancel", "timeout-direct")
-delays = {"delay-global": 7, "delay-leg": 9, "delay-both-positive": 9, "delay-both-zero": 0}
+controls = ("remote-503", "early-503", "no-200", "timeout-cancel", "timeout-direct", "admin-cancel")
+delays = {"delay-global": 7, "delay-leg": 9, "delay-both-positive": 9, "delay-both-zero": 0,
+          "delay-indexed-leg": 9, "delay-indexed-positive": 9, "delay-indexed-zero": 0}
 faults = ("drop-ack", "ok-warning")
-assert scenario in ("identity", "retained-failover", "non-b2b", *controls, *delays, *faults)
+assert scenario in ("identity", "retained-failover", "non-b2b", "reinvite-503", "reinvite-503-same", *controls, *delays, *faults)
 wire = runpy.run_path(str(Path(__file__).with_name("check-p7-media-call-correlation.py")))
 ng_exchanges = wire["ng_exchanges"]
 
@@ -42,6 +43,12 @@ commands = [
 if scenario == "non-b2b":
     assert not commands, "non-B2B local transaction generated media commands"
     print(json.dumps({"scenario": scenario, "ng_media_commands": 0, "wire_contract": "PASS"}))
+    sys.exit(0)
+if scenario.startswith("reinvite-503"):
+    assert commands[0][1]["command"] == "offer" and commands[-1][1]["command"] == "delete"
+    assert len({message["call-id"] for _, message, _ in commands}) == 1
+    assert all("delete-delay" not in message for _, message, _ in commands if message["command"] == "delete")
+    print(json.dumps({"scenario": scenario, "wire_contract": "PASS"}))
     sys.exit(0)
 expected = {"identity": ["offer", "answer", "delete"] * 2,
             "retained-failover": ["offer", "delete", "offer", "answer", "delete"],

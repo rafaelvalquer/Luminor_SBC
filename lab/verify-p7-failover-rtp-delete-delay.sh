@@ -15,7 +15,7 @@ late_args=()
 ng_fault=
 case "$scenario" in
     failover) ;;
-    identity|retained-failover|remote-503|early-503|no-200|timeout-cancel|timeout-direct|non-b2b|delay-global|delay-leg|delay-both-positive|delay-both-zero) [[ $mode == default ]] ;;
+    identity|retained-failover|remote-503|early-503|no-200|timeout-cancel|timeout-direct|admin-cancel|non-b2b|reinvite-503|reinvite-503-same|delay-global|delay-leg|delay-both-positive|delay-both-zero|delay-indexed-leg|delay-indexed-positive|delay-indexed-zero) [[ $mode == default ]] ;;
     drop-ack|ok-warning) [[ $mode == default ]]; ng_fault=$scenario ;;
     fault-nonce|fault-top-context|fault-context|fault-bind-shm|fault-request-register|fault-reply-shm|fault-reply-register|fault-reply-shm-late|fault-reply-register-late)
         [[ $mode == default ]]
@@ -76,7 +76,7 @@ ip link set lo up
 for address in 192.168.56.{10,20,30,31}; do ip addr add "$address/32" dev lo; done
 profile_scenario=failover
 case "$scenario" in
-    fault-top-context|remote-503|early-503|no-200|timeout-cancel|timeout-direct|delay-*) profile_scenario=bye-481 ;;
+    fault-top-context|remote-503|early-503|no-200|timeout-cancel|timeout-direct|admin-cancel|reinvite-503*|delay-*) profile_scenario=bye-481 ;;
 esac
 python3 -B "$repo/lab/check-sip-ladder-native.py" profile "$repo" "$out/profile.json" "$profile_scenario"
 python3 - "$out/profile.json" <<'PYTHON'
@@ -104,6 +104,9 @@ case "$scenario" in
     delay-leg) sed -i '/^    if (!rtp_relay_engage("rtpengine"))/i\    $rtp_relay(delete) = "delete-delay=9";\n    $rtp_relay_peer(delete) = "delete-delay=9";' "$work/sip.cfg" ;;
     delay-both-positive) sed -i '/^    if (!rtp_relay_engage("rtpengine"))/i\    $rtp_relay_ctx(delete) = "delete-delay=0";\n    $rtp_relay(delete) = "delete-delay=9";\n    $rtp_relay_peer(delete) = "delete-delay=9";' "$work/sip.cfg" ;;
     delay-both-zero) sed -i '/^    if (!rtp_relay_engage("rtpengine"))/i\    $rtp_relay_ctx(delete) = "delete-delay=9";\n    $rtp_relay(delete) = "delete-delay=0";\n    $rtp_relay_peer(delete) = "delete-delay=0";' "$work/sip.cfg" ;;
+    delay-indexed-leg) sed -i '/^    if (!rtp_relay_engage("rtpengine"))/i\    $(rtp_relay(delete)[1]) = "delete-delay=9";' "$work/sip.cfg" ;;
+    delay-indexed-positive) sed -i '/^    if (!rtp_relay_engage("rtpengine"))/i\    $rtp_relay_ctx(delete) = "delete-delay=0";\n    $(rtp_relay(delete)[1]) = "delete-delay=9";' "$work/sip.cfg" ;;
+    delay-indexed-zero) sed -i '/^    if (!rtp_relay_engage("rtpengine"))/i\    $rtp_relay_ctx(delete) = "delete-delay=9";\n    $(rtp_relay(delete)[1]) = "delete-delay=0";' "$work/sip.cfg" ;;
 esac
 if [[ $ng_fault ]]; then
     sed -i '/^loadmodule "rtpengine.so"/a modparam("rtpengine", "rtpengine_retr", 2)' "$work/sip.cfg"
@@ -111,7 +114,7 @@ fi
 if [[ $scenario == timeout-direct ]]; then
     sed -i '/^loadmodule "tm.so"/a modparam("tm", "fr_timeout", 2)' "$work/sip.cfg"
 fi
-if [[ $fault || $scenario == non-b2b ]]; then
+if [[ $fault || $scenario == non-b2b || $scenario == admin-cancel ]]; then
     # Use the same private MI transport as other functional fixtures. The
     # shorter lab timeout makes a tuple without a lifetime observable quickly.
     sed -i "/^loadmodule \"tm.so\"$/a loadmodule \"mi_datagram.so\"\nmodparam(\"mi_datagram\", \"socket_name\", \"$work/server.sock\")\nmodparam(\"mi_datagram\", \"unix_socket_mode\", 0600)" "$work/sip.cfg"
@@ -162,11 +165,17 @@ grep -Fq 'listening on' "$out/tcpdump.log"
 status=0
 if [[ $scenario == identity ]]; then
     timeout 100 python3 -E -B "$repo/lab/check-p7-ng-call-identity.py" >"$out/endpoints.log" 2>&1 || status=$?
+elif [[ $scenario == reinvite-503* ]]; then
+    proposed=sendonly
+    if [[ $scenario == reinvite-503-same ]]; then proposed=sendrecv; fi
+    timeout 100 python3 -E -B "$repo/lab/check-p7-ng-reinvite-reject.py" "$proposed" >"$out/endpoints.log" 2>&1 || status=$?
 elif [[ $scenario == retained-failover ]]; then
     LUMINOR_FAILOVER_MEDIA=1 LUMINOR_FAILOVER_TERMINAL_RETENTION=1 timeout 100 \
         python3 -E -B "$repo/lab/check-cdr-evi-failure.py" failover >"$out/endpoints.log" 2>&1 || status=$?
 elif [[ $scenario == non-b2b ]]; then
     "${as_sip[@]}" python3 -B "$repo/lab/check-p2-ng-non-b2b.py" "$work" >"$out/endpoints.log" 2>&1 || status=$?
+elif [[ $scenario == admin-cancel ]]; then
+    "${as_sip[@]}" python3 -B "$repo/lab/check-cdr-evi-failure.py" admin-cancel "$work" >"$out/endpoints.log" 2>&1 || status=$?
 elif [[ $scenario == delay-* || $ng_fault ]]; then
     endpoint_scenario=remote-503
     if [[ $ng_fault ]]; then endpoint_scenario=cleanup-inconclusive; fi
