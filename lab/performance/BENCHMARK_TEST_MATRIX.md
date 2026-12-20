@@ -131,3 +131,7 @@ O ABBA de aquecimento Userspace da Lightsail completou quatro coortes de 12/4 po
 | Prova de captura integral | Resultado |
 | --- | --- |
 | Lightsail Kernel 100/20 por 60 s, duas observações por gravador | SIP, RTP, módulo e drenagem passaram nas quatro. O p99 interno excedeu 5 ms em uma gravação direta e nas duas FIFO. [Controles](evidence/bridge-kernel-lightsail-100-recorder-controls.json) |
+
+| Margem adicional | Resultado |
+| --- | --- |
+| Hostinger RC.2 Optimized PCMA ↔ G.729, 28/4 por 30 min, redução de 30% | PASS local. p99 interno 1,806 ms. 2.543.800 quadros por perna, zero descartes, swap, OOM e sessões NG residuais. [Prova](evidence/rc2-local-pcma-28-4-1800-margin.json) |

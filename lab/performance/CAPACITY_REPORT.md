@@ -53,7 +53,7 @@ O Bridge Userspace no Ryzen passou três janelas locais de 30 min a 40 chamadas 
 
 A série Ryzen a carga fixa de 1.200/240 confirmou mídia para seis afinidades do SBC, de 4 a 24 threads do guest WSL2. Os p99 internos ficaram entre 15,697 e 33,433 ms. A série preserva a caracterização do custo por perfil e ainda deixa pendente a fronteira de capacidade de cada afinidade. [Provas por perfil](evidence/ryzen-p5-scale-1200.json) · [CSV](evidence/ryzen-p5-scale-1200.csv)
 
-A Hostinger completou três janelas locais a 40 chamadas e 4 CAPS configurados de abertura em RC.2 Optimized PCMA ↔ G.729. O p99 interno ficou entre 1,419 e 2,248 ms. O patamar observado é de sustentação local e a recomendação depende da margem a 32 chamadas e da prova externa. [R1](evidence/rc2-local-pcma-40-4-1800-r1.json) · [R2](evidence/rc2-local-pcma-40-4-1800-r2.json) · [R3](evidence/rc2-local-pcma-40-4-1800-r3.json) · [Memória](evidence/rc2-local-pcma-40-4-memory-series.json)
+A Hostinger completou três janelas locais a 40 chamadas e 4 CAPS configurados de abertura em RC.2 Optimized PCMA ↔ G.729. O p99 interno ficou entre 1,419 e 2,248 ms. A margem local ficou comprovada a 28 chamadas após a reprovação a 32. A recomendação de produção depende de prova externa. [R1](evidence/rc2-local-pcma-40-4-1800-r1.json) · [R2](evidence/rc2-local-pcma-40-4-1800-r2.json) · [R3](evidence/rc2-local-pcma-40-4-1800-r3.json) · [Memória](evidence/rc2-local-pcma-40-4-memory-series.json)
 
 O Bridge PCMA Userspace no Ryzen comprovou margem local a 32 chamadas após três janelas válidas a 40. A janela de margem teve 30 min, com p99 interno de 1,966 ms. Na Lightsail, Bridge PCMU a 150 chamadas preservou mídia em coorte de 4 s e excedeu a meta de p99 interno com 20,777 ms. [Prova da margem](evidence/bridge-ryzen-32-4-1800-margin.json) · [Provas](evidence/pcmu-load-lightsail-stress.json)
 
@@ -63,7 +63,7 @@ O Bridge PCMA Userspace no Ryzen comprovou margem local a 32 chamadas após trê
 | --- | --- | --- |
 | Lightsail Bridge PCMA Kernel, 1 vCPU SBC | 125 simultâneas, 25 CAPS de abertura, platô de 60 s, p99 4,370 ms | 150 simultâneas a 30 CAPS tiveram RTP íntegro com captura FIFO e p99 13,664 ms. Os créditos de CPU seguem indisponíveis e as janelas de 30 min reprovam por p99. |
 | Hostinger mix local individual | 60 CAPS por 30 s, 1.800 chamadas e reconciliação CDR | A 80 CAPS por 30 s, duas projeções incompletas no prazo com journal integral. |
-| Hostinger RC.2 Optimized local | 40 simultâneas por 30 min em três janelas válidas | 50 ultrapassaram o p99 em uma de três janelas. A janela de margem de 20% a 32 também excedeu a meta com p99 de 6,286 ms. |
+| Hostinger RC.2 Optimized local | 40 simultâneas por 30 min em três janelas válidas. Margem local de 30% confirmada a 28, p99 1,806 ms. | 50 ultrapassaram o p99 em uma de três janelas. A janela de margem de 20% a 32 também excedeu a meta com p99 de 6,286 ms. [Margem 28](evidence/rc2-local-pcma-28-4-1800-margin.json) |
 
 Os degraus curtos e a capacidade sustentada usam janelas e critérios declarados. Os limites são experimentais para as configurações locais. [Kernel](evidence/bridge-kernel-lightsail-capacity-growth.json) · [Captura FIFO](evidence/bridge-kernel-lightsail-150-sink-retention.json) · [Mix](evidence/mixed-caps-stress-hostinger.json) · [Margem 32](evidence/rc2-local-pcma-32-4-1800-margin.json)
 
@@ -72,3 +72,5 @@ Na Lightsail, o controle direto de 192 chamadas e 40 CAPS foi barrado antes da c
 No Ryzen local, PCMU teve mídia íntegra a 150 chamadas e 149,641 CPS estabelecidos. Todas as coortes de 25 a 150 excederam 5 ms de p99 interno. O degrau de 10 passou com 1,318 ms em quatro segundos de mídia. [Provas Ryzen](evidence/pcmu-load-ryzen.json) · [Comparação](evidence/pcmu-load-compare.svg)
 
 As repetições FIFO a 100 e 125 na Lightsail passaram SIP e RTP e excederam a meta de p99 por 0,270 e 0,266 ms. A 131, o p99 chegou a 14,528 ms. A fronteira exploratória de 125–131 ocorreu em janelas curtas e inclui uma repetição acima da meta no próprio degrau de 125. [Rampa](evidence/bridge-kernel-lightsail-150-capture-sink.json)
+
+O mix local Hostinger atingiu 60,032 CAPS de oferta e 60,037 CPS de estabelecimento na janela de 30 s validada. As taxas têm denominadores de medição próprios, do primeiro ao último INVITE ou 200. [Prova CAPS e CPS](evidence/mixed-caps-cps-hostinger.json)

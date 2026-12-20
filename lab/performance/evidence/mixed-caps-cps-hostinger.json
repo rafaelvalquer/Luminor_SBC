@@ -1,0 +1,76 @@
+{
+  "schema": 1,
+  "escopo": "Hostinger local mix PCMA e PCMA ↔ G.729, EVI individual",
+  "metodo": "Primeiro INVITE e primeiro 200 por Call-ID/CSeq na perna de entrada. Taxa: (N−1)/(último−primeiro).",
+  "rodadas": [
+    {
+      "caso": "C20",
+      "janela_oferta_s": 60,
+      "pcap_sha256": "e6d4c26b2669c62127dfbdeaa3fc744c80c9fb23d8c6758724757e5d8e7c42e2",
+      "agregado": {
+        "caps": 20.017,
+        "cps": 20.017
+      },
+      "por_classe": {
+        "pcma": {
+          "ofertadas": 600,
+          "estabelecidas": 600,
+          "caps": 10.0,
+          "cps": 10.0
+        },
+        "pcma_g729": {
+          "ofertadas": 600,
+          "estabelecidas": 600,
+          "caps": 10.0,
+          "cps": 10.0
+        }
+      }
+    },
+    {
+      "caso": "C40",
+      "janela_oferta_s": 60,
+      "pcap_sha256": "eb86844eb84ad6c7c6fe8c42a7a4a5fe6b0725a1517d49ec8d67efbc9bf25863",
+      "agregado": {
+        "caps": 40.016,
+        "cps": 40.017
+      },
+      "por_classe": {
+        "pcma": {
+          "ofertadas": 1200,
+          "estabelecidas": 1200,
+          "caps": 20.0,
+          "cps": 20.0
+        },
+        "pcma_g729": {
+          "ofertadas": 1200,
+          "estabelecidas": 1200,
+          "caps": 20.0,
+          "cps": 20.0
+        }
+      }
+    },
+    {
+      "caso": "C60",
+      "janela_oferta_s": 30,
+      "pcap_sha256": "41ced19080e0a99bdafcef6db0a3349866c8c388c4ae6a2c6b86d7c1a844da02",
+      "agregado": {
+        "caps": 60.032,
+        "cps": 60.037
+      },
+      "por_classe": {
+        "pcma": {
+          "ofertadas": 900,
+          "estabelecidas": 900,
+          "caps": 30.0,
+          "cps": 30.002
+        },
+        "pcma_g729": {
+          "ofertadas": 900,
+          "estabelecidas": 900,
+          "caps": 30.0,
+          "cps": 30.002
+        }
+      }
+    }
+  ]
+}

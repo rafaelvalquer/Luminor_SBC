@@ -518,7 +518,7 @@ O caso de 24 threads levou uma vCPU do gerador a 90,25% apesar da mídia válida
 
 As três janelas locais de 30 min em PCMA ↔ G.729, a 4 CAPS configurados de abertura, cumpriram SIP, RTP, drenagem e p99 interno. Os valores de p99 foram 2,248, 1,892 e 1,419 ms. Cada janela registrou 3.640.000 quadros por perna, zero descartes da captura, zero OOM e zero swap. A mediana da memória anônima em blocos de cinco minutos ficou entre 82,48 e 86,27 MB. Seu aumento entre o primeiro e o último intervalo de cada janela foi inferior a 1 MB. Os contadores de limite do cgroup cresceram com a captura integral ativa e permaneceram sem eventos OOM.
 
-A sustentação observada vale para o perfil local com duas vCPUs do SBC. A margem de 20% será verificada a 32 chamadas. O enlace externo continua condicionado à qualificação de entrega RTP e as aberturas dessas coortes não medem CAPS contínuos. [R1](evidence/rc2-local-pcma-40-4-1800-r1.json) · [R2](evidence/rc2-local-pcma-40-4-1800-r2.json) · [R3](evidence/rc2-local-pcma-40-4-1800-r3.json) · [Memória](evidence/rc2-local-pcma-40-4-memory-series.json)
+A sustentação observada vale para o perfil local com duas vCPUs do SBC. A janela de margem de 20% a 32 excedeu o p99, e a redução de 30% a 28 passou. O enlace externo continua condicionado à qualificação de entrega RTP e as aberturas dessas coortes não medem CAPS contínuos. [R1](evidence/rc2-local-pcma-40-4-1800-r1.json) · [R2](evidence/rc2-local-pcma-40-4-1800-r2.json) · [R3](evidence/rc2-local-pcma-40-4-1800-r3.json) · [Memória](evidence/rc2-local-pcma-40-4-memory-series.json)
 
 ### Lightsail · primeira admissão e janela Userspace a 12 chamadas
 
@@ -540,7 +540,7 @@ O ABBA local Userspace a 12 chamadas e 4 CAPS manteve janelas de 60 s, os mesmos
 
 ### Hostinger · margem e limite do cenário misto
 
-A janela de margem de 20% em RC.2 Optimized a 32 chamadas simultâneas, 4 CAPS de abertura e 30 min terminou com 2.908.800 quadros por perna, zero descarte de captura, zero OOM e zero sessões residuais. O p99 interno de 6,286 ms excedeu a meta e o degrau reprovou. Foi iniciada a janela com margem de 30%, a 28 chamadas, no mesmo perfil. [Prova 32/4](evidence/rc2-local-pcma-32-4-1800-margin.json)
+A janela de margem de 20% em RC.2 Optimized a 32 chamadas simultâneas, 4 CAPS de abertura e 30 min terminou com 2.908.800 quadros por perna, zero descarte de captura, zero OOM e zero sessões residuais. O p99 interno de 6,286 ms excedeu a meta e o degrau reprovou. A janela posterior verificou margem de 30% a 28 chamadas no mesmo perfil. [Prova 32/4](evidence/rc2-local-pcma-32-4-1800-margin.json)
 
 O mix em partes iguais de Bridge PCMA e PCMA ↔ G.729 passou os degraus de 20, 40 e 60 CAPS, com 1.200, 2.400 e 1.800 chamadas completas, respectivamente. Os máximos amostrados de sessões NG foram 74, 146 e 218. Houve 0, 547 e 285 relatos de EAGAIN, com reconciliação final dos registros nos três degraus. A 80 CAPS, ambas as rodadas completaram 2.400 chamadas e gravaram 12.000 registros no journal. O PostgreSQL projetou 11.963 e 11.936 registros no prazo. A incapacidade de reconciliar 37 e 64 registros, respectivamente, invalida o degrau para o perfil completo. As capturas do gerador e NG registraram zero descartes. O prazo da projeção interrompeu a validação final do perfil. [Provas do mix](evidence/mixed-caps-stress-hostinger.json)
 
@@ -571,3 +571,9 @@ Cinco coortes em Docker/WSL2 de 10, 25, 50, 100 e 150 chamadas passaram SIP, RTP
 Na Lightsail Kernel, o degrau de 131/26 preservou RTP e registrou p99 de 14,528 ms. Com FIFO, as repetições a 125/25 e 100/20 mantiveram RTP íntegro com p99 de 5,266 e 5,270 ms. Ambos tinham passado em uma rodada anterior de gravação direta. As repetições registram variação perto da meta, e 125 segue como o maior degrau pontual válido no ensaio de 60 s. [Provas FIFO](evidence/bridge-kernel-lightsail-150-capture-sink.json) · [Retenção 131](evidence/bridge-kernel-lightsail-131-sink-retention.json) · [Retenção 125](evidence/bridge-kernel-lightsail-125-sink-retention.json) · [Retenção 100](evidence/bridge-kernel-lightsail-100-sink-retention.json)
 
 As quatro observações de 100/20 na Lightsail Kernel mantiveram mídia e drenagem. O FIFO registrou 16 e 5 eventos do limite de memória do cgroup, e a gravação direta registrou 1.064 e 1.067. A nova gravação direta registrou 6,641 ms de p99 interno, o maior das quatro observações. [Controles de captura](evidence/bridge-kernel-lightsail-100-recorder-controls.json)
+
+### Hostinger · margem local confirmada a 28 chamadas
+
+A janela de 30 min a 28 chamadas simultâneas, com 4 CAPS de abertura e RC.2 Optimized PCMA ↔ G.729, registrou p99 interno de 1,806 ms. As quatro pernas ficaram com 2.543.800 quadros cada. A prova confirmou SIP, áudio, captura integral, zero descartes, zero OOM, zero swap, drenagem NG e teardown. O degrau corresponde à redução de 30% sobre as 40 chamadas sustentadas em três janelas. A faixa local comprovada com margem é 28 chamadas. A qualificação de produção depende do enlace e do gerador externo e da execução com a observabilidade completa. [Prova da margem](evidence/rc2-local-pcma-28-4-1800-margin.json)
+
+Os pares INVITE/200 do PCAP dos três blocos válidos confirmaram 20,017/20,017, 40,016/40,017 e 60,032/60,037 em CAPS ofertados e CPS estabelecidos, respectivamente. O mesmo Call-ID e CSeq foram conferidos em ambos os sentidos da perna de entrada antes do cálculo. [Taxas e hashes dos PCAPs](evidence/mixed-caps-cps-hostinger.json)

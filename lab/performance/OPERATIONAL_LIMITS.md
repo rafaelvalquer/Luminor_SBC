@@ -1,6 +1,6 @@
 # Limites operacionais
 
-A margem local validada no Ryzen é de 32 chamadas Bridge PCMA. A confirmação de capacidade para produção continua condicionada a provas de enlace, gerador e condições sustentadas de cada ambiente.
+As margens locais verificadas são 32 chamadas Bridge PCMA no Ryzen e 28 chamadas PCMA ↔ G.729 com RC.2 Optimized na Hostinger. A confirmação de capacidade para produção continua condicionada a provas de enlace, gerador e condições sustentadas de cada ambiente.
 
 A faixa verde exige três execuções válidas em janelas de 30 a 60 minutos, com margem inicial de 20% sobre o maior degrau sustentado. Calcule limites separados para concorrência, transcoding e CAPS. Verifique a CPU do núcleo mais ocupado, deadlines de frames, rede e memória sob a carga correspondente. Para VPSs use a série de baseline sustentado ao recomendar operação contínua.
 
@@ -52,7 +52,7 @@ O Ryzen confirmou a margem de 20% em uma janela local de 30 min a 32 chamadas e 
 
 O controle local de aquecimento da Lightsail a 12/4 por 60 s preservou os critérios de p99 e isolou uma chamada prévia da coorte medida. Os p99 de 46,407 e 19,491 ms nos blocos aquecidos excederam a meta. [Provas por INVITE](evidence/lightsail-bridge-warm-control.json)
 
-A 32 chamadas simultâneas PCMA ↔ G.729 na Hostinger, a janela de margem de 20% teve p99 interno de 6,286 ms. A janela a 28 chamadas verifica uma margem de 30% sob o mesmo perfil. O mix contínuo a 60 CAPS por 30 s comprovou reconciliação CDR. A 80 CAPS, o prazo de reconciliação foi excedido nas duas rodadas. [Margem 32](evidence/rc2-local-pcma-32-4-1800-margin.json) · [Mix](evidence/mixed-caps-stress-hostinger.json)
+A 32 chamadas simultâneas PCMA ↔ G.729 na Hostinger, a janela de margem de 20% teve p99 interno de 6,286 ms. A janela a 28 chamadas confirmou margem de 30% sob o mesmo perfil e p99 interno de 1,806 ms. [Margem 28](evidence/rc2-local-pcma-28-4-1800-margin.json) O mix contínuo a 60 CAPS por 30 s comprovou reconciliação CDR. A 80 CAPS, o prazo de reconciliação foi excedido nas duas rodadas. [Margem 32](evidence/rc2-local-pcma-32-4-1800-margin.json) · [Mix](evidence/mixed-caps-stress-hostinger.json)
 
 O resultado Lightsail Kernel de 125 chamadas aplica-se à janela local de 60 s. A captura FIFO recuperou a observabilidade integral em 150 chamadas, onde o p99 continuou acima da meta. Limite sustentado de produção requer janela longa válida, créditos de CPU e gerador externo qualificado. [Rampa Kernel](evidence/bridge-kernel-lightsail-capacity-growth.json) · [Captura FIFO](evidence/bridge-kernel-lightsail-150-sink-retention.json)
 
