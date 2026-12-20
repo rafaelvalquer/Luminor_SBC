@@ -121,7 +121,7 @@ class ContactCenterTest(unittest.TestCase):
         batch.assert_called_once()
 
     def test_rejects_short_or_unbounded_paced_window_before_namespace_setup(self):
-        for rounds, period in ((19, 500), (13, 5000), (30, 400)):
+        for rounds, period in ((19, 500), (13, 5000), (30, 349)):
             with (patch.object(probe, "check_namespace") as namespace,
                   self.assertRaises(ValueError)):
                 probe.drive(rounds, period_ms=period)

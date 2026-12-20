@@ -8,6 +8,12 @@ self=$(realpath -e -- "$0")
 [[ $(realpath -e -- "$1") == "$1" && -d "$1" && $(stat -c '%a' "$1") == 700 ]]
 case "${LUMINOR_CONTACT_CENTER_PERIODO_MS:-}" in
     "") probe_options=(--rodadas 3) ;;
+    380) probe_options=(--rodadas 27 --periodo-ms 380) ;;
+    385) probe_options=(--rodadas 26 --periodo-ms 385) ;;
+    390) probe_options=(--rodadas 26 --periodo-ms 390) ;;
+    400) probe_options=(--rodadas 25 --periodo-ms 400) ;;
+    450) probe_options=(--rodadas 23 --periodo-ms 450) ;;
+    475) probe_options=(--rodadas 22 --periodo-ms 475) ;;
     500) probe_options=(--rodadas 20 --periodo-ms 500) ;;
     750) probe_options=(--rodadas 14 --periodo-ms 750) ;;
     *) echo "PerÃ­odo Contact Center fora da matriz" >&2; exit 2 ;;

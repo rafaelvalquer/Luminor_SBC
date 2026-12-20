@@ -185,8 +185,8 @@ def batch():
 
 
 def paced_parameters(rounds, period_ms):
-    if not 500 <= period_ms <= 5000:
-        raise ValueError("O período entre rajadas deve estar entre 500 e 5000 ms")
+    if not 350 <= period_ms <= 5000:
+        raise ValueError("O período entre rajadas deve estar entre 350 e 5000 ms")
     if not 10_000 <= rounds * period_ms <= 60_000:
         raise ValueError("A janela com cadência deve durar entre 10 e 60 s")
 
