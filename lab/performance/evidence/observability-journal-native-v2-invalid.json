@@ -1,0 +1,18 @@
+{
+  "schema": 1,
+  "status": "INVALIDO_REPLAY_NAO_DRENADO",
+  "escopo": "Hostinger, primeiro bloco v2 de uma tentativa ABBA Journal",
+  "motivo": "O spool do pacote testado registrou malformed_record no offset zero. O cursor não alcançou EOF.",
+  "registros_v2_validados_por_leitor_independente": 500,
+  "projecao_observada": [
+    500,
+    100,
+    100,
+    0
+  ],
+  "sha256_snapshot_host": "750505c3a61c5d8440af419d992a54c9626554249e99f7294099e49b4f90755d",
+  "sha256_journal": "f1533f406e959149d4cadad95c3c252314979631b2eaa64424937b9585b4f367",
+  "sha256_log_spool": "a214e924c10caad7f04376f8b6c89d31eb990163cdebfc3f828df718923e46bc",
+  "sha256_log_sbc": "b806bd00aac871138a2720f989ed9c1229516fbd3408012bc1ae769005307d12",
+  "sha256_sumario_gerador": "9cafca89933d83eaa993a4d1de46d74e23134c3760f868eae9a2ff6c4051fd42"
+}

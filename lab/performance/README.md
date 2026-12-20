@@ -7,6 +7,7 @@ Esta bancada mede o produto existente. O checkout de referência do Core é `9ce
 - [Resultados](PERFORMANCE_RESULTS.md), [capacidade](CAPACITY_REPORT.md) e [limites operacionais](OPERATIONAL_LIMITS.md)
 - [Comparação das engines](ENGINE_COMPARISON.md), [custo da observabilidade](OBSERVABILITY_OVERHEAD.md) e [painel de ensaios](evidence/campaign-controls.svg)
 - [p99 nas janelas de 30 minutos](evidence/long-window-p99.svg) e [afinidades Ryzen a carga fixa](evidence/ryzen-p5-scale-profile.svg)
+- [Exploração e sustentação locais](evidence/local-sustained-compare.svg)
 
 ## Planejar e analisar
 
