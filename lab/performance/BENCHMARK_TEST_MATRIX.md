@@ -42,7 +42,7 @@
 | Secure | TLS 1.3 e SDES Userspace, uma chamada por perfil | Pendente | Pendente | PASS funcional em RTP/SRTP, SRTP/RTP e SRTP/SRTP. [Provas](evidence/secure-media-lightsail.json) |
 | EXTRA | Forced, Intelligent Media, NAT, failover, renegociação | Pendente | Pendente | NAT, failover e re-INVITE legado funcionais. Forced recusado pelo compilador fixado. Intelligent Media e deferred pendentes. [Pré-teste](evidence/forced-transcoding-config-preflight.json) |
 | CPU | Afinidade, escalas de CPU, threads e workers | Pendente | Bridge local a 400/80 passou com 1 e 2 vCPUs do SBC. Escala dos demais modos e eficiência multicore pendentes. [Dados](evidence/bridge-affinity.json) | Pendente |
-| RATE | CAPS, CPS, concorrência estável e recuperação | Pendente | Pendente | Rampas locais a 36 e 64 chamadas, com oferta e CPS medidos. [Provas](evidence/caps-lightsail-bridge-userspace.json) |
+| RATE | CAPS, CPS, concorrência estável e recuperação | Pendente | Perfil misto a 10 CAPS agregados por 120 s, com SIP, RTP e projeções válidos e relatos EAGAIN no EVI. [Prova](evidence/mixed-caps-120-hostinger.json) | Rampas locais a 36 e 64 chamadas, com oferta e CPS medidos. [Provas](evidence/caps-lightsail-bridge-userspace.json) |
 | MIX | Perfis A–F | Pendente | A, B e C passaram em blocos de 100 chamadas. D passou em pilotos de 30 e 60 s com 20 chamadas. D em alta concorrência, E e F pendentes. [A–C](evidence/mixed-profiles-abc-hostinger.json) · [Perfil D](evidence/mixed-profile-d-hostinger.json) | Pendente |
 | OBS | Perfis isolados e combinados a carga fixa | Pendente | Pendente | Pendente |
 | LIMIT | Descoberta, refinamento, 3 repetições sustentadas e verificação da margem | Pendente | Pendente | Pendente |

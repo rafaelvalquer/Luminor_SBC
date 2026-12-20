@@ -44,3 +44,5 @@ Cada bloco de 10 s de oferta completou 40 chamadas em duas classes e confirmou o
 | Essential, Standard e Diagnostic, loopback e SIPp 3.8.0 | 48 CAPS | Seis blocos válidos, 5.760 chamadas, 19.200 mensagens SIP Ladder e zero sessões RTPengine residuais. O Diagnostic registrou os metadados adicionais em 9.600 mensagens. |
 
 As séries de 8 e 16 CAPS que compararam perfis Essential, Standard e Diagnostic com a topologia anterior reprovaram por mídia unidirecional em três blocos. As projeções foram verificadas, e esses blocos ficaram fora da comparação de custo. [Journal v1/v2](../../docs/development/call-health-intelligence.md#comparativo-local-dos-journals-cdr-v1-e-v2) · [Perfis de observabilidade](../../docs/development/call-health-intelligence.md#perfis-de-observabilidade-na-carga-mista-da-p7)
+
+Na carga mista local da Hostinger a 10 CAPS agregados por 120 s, o EVI individual registrou 15 relatos de EAGAIN. O PostgreSQL reconciliou os 6.000 marcos CDR esperados e o RTPengine drenou as sessões. Falta o comparativo em lote à mesma carga para medir a diferença de contrapressão e custo. [Prova](evidence/mixed-caps-120-hostinger.json)

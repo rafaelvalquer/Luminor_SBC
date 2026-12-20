@@ -1,0 +1,65 @@
+{
+  "schema": 1,
+  "status": "PASS_CARGA_MISTA_COM_CONTRAPRESSAO_EVI",
+  "escopo": "Hostinger local, duas classes com chamadas curtas",
+  "sha256_relatorio_privado": "6debecc1d5475900f2190775d36379568ecb308ea7e2fb0684c71cbc51d857e4",
+  "seconds_per_class": 120,
+  "cps_per_class": 5,
+  "blocks": [
+    {
+      "block": 1,
+      "evi": "individual",
+      "calls": 1200,
+      "cdr": 6000,
+      "pcap_sha256": "64a1e33da0db2987f2093841771a9a6710ab364a43f60362119ebd55f4d0b24e",
+      "media_session_sampler": "ng-statistics-sessionstotal",
+      "sip_establishment": {
+        "pcma": {
+          "p50_ms": 1.262,
+          "p95_ms": 2.51,
+          "p99_ms": 5.487,
+          "measured_cps": 5.0
+        },
+        "pcma_g729": {
+          "p50_ms": 1.615,
+          "p95_ms": 2.762,
+          "p99_ms": 5.847,
+          "measured_cps": 5.0
+        }
+      },
+      "cpu_usage_usec": 18405733,
+      "cpu_throttled_usec": 0,
+      "peak_memory_bytes": 104792064,
+      "peak_sessions": 38,
+      "cdr_events_while_media_active": 5966,
+      "evi_backpressure_reports": 15,
+      "calls_by_class": {
+        "bridge": 600,
+        "transcode": 600
+      },
+      "ng_by_class": {
+        "bridge": {
+          "offered": 600,
+          "answered": 600,
+          "deleted": 600,
+          "remaining": 0
+        },
+        "transcode": {
+          "offered": 600,
+          "answered": 600,
+          "deleted": 600,
+          "remaining": 0
+        }
+      },
+      "ng_pcap_sha256": "da8ee96bfe4f122e06964b0c3da1123e1b3accba89dd538020a080526d81e05b",
+      "cdr_milestones_by_class": {
+        "bridge": 3000,
+        "transcode": 3000
+      }
+    }
+  ],
+  "caps_by_class": {
+    "bridge": 5,
+    "transcode": 5
+  }
+}
