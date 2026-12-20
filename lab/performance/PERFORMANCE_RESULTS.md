@@ -582,7 +582,7 @@ A Hostinger também validou PCMU até 150 chamadas em coortes de quatro segundos
 
 ### Hostinger · fronteira do mix refinada entre 74 e 76 CAPS
 
-Os degraus de 70 e 74 CAPS passaram SIP, mídia, drenagem NG e reconciliação. A 74, foram 74,026 CAPS observados, 74,033 CPS estabelecidos, 2.220 chamadas, 270 sessões NG no pico amostrado, 1.182 relatos de EAGAIN e 11.100 marcos CDR reconciliados. A 76, SIPp concluiu 2.280 chamadas e o journal conservou os 11.400 marcos. O PostgreSQL projetou 11.366 no prazo, e as capturas do gerador e do NG registraram zero descartes. A fronteira do cenário misto com publicação individual fica entre 74 e 76 CAPS nas janelas de 30 s. O p99 interno de roteamento da carga mista permanece sem qualificação. [Prova das rodadas](evidence/mixed-caps-stress-hostinger.json) · [CAPS e CPS no PCAP](evidence/mixed-caps-cps-hostinger.json)
+Os degraus de 70 e 74 CAPS passaram SIP, mídia, drenagem NG e reconciliação. A 74, foram 74,026 CAPS observados, 74,033 CPS estabelecidos, 2.220 chamadas, 270 sessões NG no pico amostrado, 1.182 relatos de EAGAIN e 11.100 marcos CDR reconciliados. A 76, SIPp concluiu 2.280 chamadas e o journal conservou os 11.400 marcos. O PostgreSQL projetou 11.366 no prazo, e as capturas do gerador e do NG registraram zero descartes. A fronteira do cenário misto com publicação individual fica entre 74 e 76 CAPS nas janelas de 30 s. A reanálise posterior mediu p99 interno de 6,137 ms a 74 CAPS, acima da meta. [Correlação SIP e NG](evidence/mixed-route-latency-hostinger.json) [Prova das rodadas](evidence/mixed-caps-stress-hostinger.json) · [CAPS e CPS no PCAP](evidence/mixed-caps-cps-hostinger.json)
 
 ### Lightsail · Discovery com gzip
 
@@ -591,3 +591,16 @@ O Bridge PCMA Kernel a 100/20 por 60 s e 125/25 por 300 s validou todos os fluxo
 A reanálise local do mesmo PCAP real de 100 chamadas produziu métricas idênticas entre a forma original e gzip. O controle de teto de 32 MiB encerrou com falha do gravador, captura inválida e prova independente de drenagem NG e teardown. As três provas usaram a fila e o namespace descartável da Lightsail. [Provas e hashes](evidence/discovery-gzip-lightsail.json)
 
 A primeira janela Kernel de 30 min a 36 chamadas e 8 CAPS concluiu com p99 interno de 1,291 ms. Cada perna preservou 3.267.000 quadros e zero descartes. O PCAP de 3.005.982.675 bytes ocupou 277.551.982 bytes compactados. A primeira tentativa de repetir foi barrada no pré-teste por 12.880 KiB de disco abaixo do mínimo. A retenção conferida da captura truncada de teste liberou a reserva para a repetição com o mesmo teto de 640 MiB. [Prova e pré-teste](evidence/discovery-gzip-lightsail.json)
+
+### Hostinger · p99 interno do perfil misto e da operação completa
+
+A análise relacionou cada INVITE de entrada ao INVITE de saída pelos SDPs da troca NG. Foram conferidos os hashes das duas capturas, o destino por classe, a cronologia dos quatro eventos e a cobertura integral. O cálculo mede a travessia desde o INVITE recebido até o INVITE encaminhado, incluindo a oferta NG. O p99 INVITE → 200 OK continua registrado como métrica de estabelecimento.
+
+| Configuração | CAPS e janela | Chamadas e marcos CDR | p99 de roteamento |
+| --- | --- | ---: | ---: |
+| Perfil F completo | 10 por 30 s | 300 / 1.500 | 2,571 ms |
+| Perfil F completo | 34 por 20 s | 680 / 3.400 | 7,187 ms |
+| Perfil F completo | 60 por 20 s | 1.200 / 6.000 | 25,116 ms |
+| Mix com publicação individual | 74 por 30 s | 2.220 / 11.100 | 6,137 ms |
+
+No degrau de 60 CAPS, o pico medido pelo NG foi de 222 sessões e a captura operacional comparou 480.000 pacotes RTP com a captura de qualificação. O SIP Ladder armazenou 6.000 mensagens e o Health registrou duas observações em mídia ativa. O segundo ensaio de 60 CAPS usou o mesmo produto com o leitor da CLI corrigido. A primeira tentativa encerrou por tratar como erro o teto de 64 itens da listagem. A repetição preservou a indicação de teto e confirmou zero sessões após a drenagem mediante NG e CLI. [34 CAPS](evidence/observability-full-profile-34-caps-hostinger.json) · [60 CAPS](evidence/observability-full-profile-60-caps-hostinger.json) · [Latências](evidence/mixed-route-latency-hostinger.json)

@@ -108,15 +108,18 @@ class OperationalQueries:
         response = subprocess.check_output([str(self.binaries / "luminorctl"), "--json", "media", "sessions"],
                                            stderr=subprocess.DEVNULL, timeout=8)
         page = json.loads(response)
-        if page["limit_reached"] or not isinstance(page["calls"], list):
-            raise RuntimeError("private CLI did not return a complete list of media sessions")
-        return len(page["calls"])
+        calls, limit, reached = page["calls"], page["limit"], page["limit_reached"]
+        if (not isinstance(calls, list) or any(not isinstance(item, str) or not item for item in calls)
+                or len(set(calls)) != len(calls) or type(limit) is not int or limit <= 0
+                or len(calls) > limit or type(reached) is not bool or reached != (len(calls) == limit)):
+            raise RuntimeError("private CLI returned inconsistent media listing metadata")
+        return {"sessions_cli": len(calls), "sessions_cli_limit": limit, "sessions_cli_limit_reached": reached}
 
     def sample(self):
-        self.samples.append({"calls_api": self.read_calls(), "sessions_cli": self.read_sessions()})
+        self.samples.append({"calls_api": self.read_calls(), **self.read_sessions()})
 
     def finish(self, browser_result=None):
-        final = {"calls_api": self.read_calls(), "sessions_cli": self.read_sessions()}
+        final = {"calls_api": self.read_calls(), **self.read_sessions()}
         if (not self.samples or not any(item["calls_api"] > 0 for item in self.samples)
                 or not any(item["sessions_cli"] > 0 for item in self.samples)
                 or final["calls_api"] == 0 or final["sessions_cli"] != 0):

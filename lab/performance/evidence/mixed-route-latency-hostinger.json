@@ -1,0 +1,115 @@
+{
+  "schema": 1,
+  "sha256_verificador": "6efce758ffd765eb30758c6a0d43be838b1da9e643d36123779c6d04a8c83e0d",
+  "bancada": "Hostinger nativa",
+  "medicoes": {
+    "perfil_f_10": {
+      "route": {
+        "bridge": {
+          "samples": 150,
+          "p50_ms": 1.257,
+          "p95_ms": 1.931,
+          "p99_ms": 3.102,
+          "max_ms": 3.415
+        },
+        "transcode": {
+          "samples": 150,
+          "p50_ms": 1.283,
+          "p95_ms": 1.949,
+          "p99_ms": 2.571,
+          "max_ms": 3.079
+        },
+        "total": {
+          "samples": 300,
+          "p50_ms": 1.271,
+          "p95_ms": 1.931,
+          "p99_ms": 2.571,
+          "max_ms": 3.415
+        }
+      },
+      "sip_pcap_sha256": "97ce66c4e9666697b553e9e6b207d9db31c6f45d6a5a6473a1f36cc1cb814c33",
+      "ng_pcap_sha256": "eb8c84bc2b270c97b0f17c5e490f679424ee0a1f2d3036e100b1d005aa4ea7ae"
+    },
+    "mix_74": {
+      "route": {
+        "bridge": {
+          "samples": 1110,
+          "p50_ms": 1.131,
+          "p95_ms": 3.879,
+          "p99_ms": 6.169,
+          "max_ms": 30.904
+        },
+        "transcode": {
+          "samples": 1110,
+          "p50_ms": 1.152,
+          "p95_ms": 4.07,
+          "p99_ms": 5.984,
+          "max_ms": 30.157
+        },
+        "total": {
+          "samples": 2220,
+          "p50_ms": 1.145,
+          "p95_ms": 3.976,
+          "p99_ms": 6.137,
+          "max_ms": 30.904
+        }
+      },
+      "sip_pcap_sha256": "d8e2479645e003c0f7e038a2e79bb561d81bb1119f0f4f54409ca946c141b5a6",
+      "ng_pcap_sha256": "306700c5d1145bb3a599b7873d6b32d19ea747068bf3d66a706790de296a9473"
+    },
+    "perfil_f_60": {
+      "route": {
+        "bridge": {
+          "samples": 600,
+          "p50_ms": 1.46,
+          "p95_ms": 4.349,
+          "p99_ms": 25.116,
+          "max_ms": 79.498
+        },
+        "transcode": {
+          "samples": 600,
+          "p50_ms": 1.42,
+          "p95_ms": 4.358,
+          "p99_ms": 20.975,
+          "max_ms": 55.569
+        },
+        "total": {
+          "samples": 1200,
+          "p50_ms": 1.447,
+          "p95_ms": 4.358,
+          "p99_ms": 25.116,
+          "max_ms": 79.498
+        }
+      },
+      "sip_pcap_sha256": "eb38169acdb514a2180ca3b9d74e7849a0399f66f4de266c85f7164549d4f791",
+      "ng_pcap_sha256": "d0e2794e305fb525aae9d0b20702672081ddf8f4796ed6fdb44a4c85bdb5b118"
+    },
+    "perfil_f_34": {
+      "route": {
+        "bridge": {
+          "samples": 340,
+          "p50_ms": 1.405,
+          "p95_ms": 4.959,
+          "p99_ms": 6.573,
+          "max_ms": 17.245
+        },
+        "transcode": {
+          "samples": 340,
+          "p50_ms": 1.36,
+          "p95_ms": 4.709,
+          "p99_ms": 7.882,
+          "max_ms": 17.962
+        },
+        "total": {
+          "samples": 680,
+          "p50_ms": 1.397,
+          "p95_ms": 4.936,
+          "p99_ms": 7.187,
+          "max_ms": 17.962
+        }
+      },
+      "sip_pcap_sha256": "109424698cd2ca9cd3af97c2df5a55ce351ac42c843b4dcd00638380d2e1f7de",
+      "ng_pcap_sha256": "feadc4e4a0caa8f47d5f86d1b05a3272e31744eda8c892ee79af5f622b09f017"
+    }
+  }
+}

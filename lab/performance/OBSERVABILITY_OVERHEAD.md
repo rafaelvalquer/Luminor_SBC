@@ -136,3 +136,7 @@ Os quatro blocos nativos a 10 CAPS por 30 s alternaram Health desligado, ligado,
 | Checkpoints de Health | 0 B | 4.127 B |
 
 As médias de CPU e memória aumentaram 9,53% e 9,67% nessa série. O custo inclui o Node Agent e as consultas Health no mesmo slice, com inicialização e encerramento fora da medição de CPU. A série manteve 11 amostras de API e CLI nos quatro blocos e executou sem navegador. Os valores de WAL preservam a variação entre rodadas. [ABBA Health](evidence/observability-health-abba-hostinger.json)
+
+### Perfil F a 34 e 60 CAPS
+
+Os dois blocos exploratórios de 20 s confirmaram reconciliação CDR v2, SIP Ladder, Routing Trace, Prometheus, captura SIP com mídia, disponibilidade Health, API, CLI e Console. O p99 interno excedeu a meta em ambos. O degrau de 34 CAPS registrou 4 relatos de EAGAIN e o de 60 registrou 658. A captura de 60 CAPS ocupou 100,05 MB. O NG observou 222 sessões no pico, enquanto o comando de diagnóstico retornou uma listagem de até 64 com indicação de teto. Ambos confirmaram zero sessões finais. [34 CAPS](evidence/observability-full-profile-34-caps-hostinger.json) · [60 CAPS](evidence/observability-full-profile-60-caps-hostinger.json) · [Latências](evidence/mixed-route-latency-hostinger.json)
