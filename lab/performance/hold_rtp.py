@@ -178,7 +178,7 @@ def inspect(path, calls, seconds, window=None, direct=False, ethernet=False, *, 
         raise ValueError("prova de portas SDP precisa cobrir todas as pernas RTP")
     tones = {hz: tone_frames(hz) for hz in (440, 880)}
     expected = seconds * 50
-    with path.open("rb") as capture:
+    with path.open("rb", buffering=1024 * 1024) as capture:
         for clock, raw in packets(capture, ethernet=direct or ethernet):
             media = routed_pcma(raw, leg_config)
             if media is None:
