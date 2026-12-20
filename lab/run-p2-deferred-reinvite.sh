@@ -338,8 +338,7 @@ if [[ $w2_journal == 1 ]]; then
         journal_args+=(--ng-retries)
     fi
     if [[ $tm_destroy_observer == 1 ]]; then
-        test -s windows.w2
-        test -s journal
+        python3 -B "$here/check-p7-w2-transport-lifecycle.py" . > transport-lifecycle.json
     else
         python3 -B "$here/check-p7-w2-deferred-sip-journal.py" "${journal_args[@]}" > w2-journal.json
     fi

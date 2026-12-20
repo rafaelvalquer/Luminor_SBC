@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Correlação integrada de transporte SIP, TM, W2 e CDR
+
+PCMA e PCMU passaram nos dois sentidos em Debian offline. O mesmo auditor confirmou o erro UDP real da perna correspondente, o CANCEL e os BYEs, o codec no SDP, a direção NG, DELETE e CLOSE, as referências UAS e UAC zeradas e o CDR comercial de cada chamada. Sete controles negativos foram recusados. Os modos direto, confiável e de recuperação de recibos NG também passaram. A homologação na Lightsail e a ativação operacional continuam pendentes. [Procedimento e evidências](docs/development/call-health-intelligence.md#correlação-integrada-do-transporte-sip-com-w2-e-cdr)
+
 ## Liberação das transações TM após falha UDP
 
 O observador da bancada confirmou a destruição em runtime das células UAS e UAC do re-INVITE com zero referências, antes de o OpenSIPS ser encerrado. A prova repetiu PCMA e PCMU nos dois sentidos após falha UDP real, com CANCEL e BYE e zero sessões residuais. A fixture e o auditor são opt-in de laboratório. O oráculo completo de correlação SIP, transporte, W2 e CDR e a homologação na Lightsail continuam pendentes. [Procedimento e evidências](docs/development/call-health-intelligence.md#referências-tm-após-falha-udp)

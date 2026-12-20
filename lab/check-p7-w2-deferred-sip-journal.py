@@ -14,8 +14,12 @@ def require(condition, label):
 
 
 def expected_records(exchanges, reliable=False):
-    observed_us = run_path(str(Path(__file__).with_name("check-p7-rtcp-window-journal.py")))["observed_us"]
     phases = ("committed",) if reliable else ("aborted", "committed", "committed")
+    return records_for_phases(exchanges, phases)
+
+
+def records_for_phases(exchanges, phases):
+    observed_us = run_path(str(Path(__file__).with_name("check-p7-rtcp-window-journal.py")))["observed_us"]
     commands = ["offer", "answer"]
     for phase in phases:
         commands.extend(("offer", "codec abort" if phase == "aborted" else "answer"))
@@ -183,16 +187,9 @@ def retried_exchanges(pcap, wire):
     return exchanges, recovered, dropped
 
 
-def verify(pcap, journal, cdr, ng_retries=False, reliable=False):
-    lab = Path(__file__).parent
-    wire = run_path(str(lab / "check-p7-media-call-correlation.py"))
-    sip = wire["fields"](pcap, 'sip.CSeq.method == "INVITE"', "frame.number", "ip.src", "ip.dst",
-                         "sip.Method", "sip.Status-Code", "sip.Call-ID", "sip.CSeq.seq")
-    commercial = cdr_identities(cdr)
+def group_ng_calls(exchanges):
     current = defaultdict(list)
     calls = []
-    exchanges, recovered, dropped = (retried_exchanges(pcap, wire) if ng_retries else
-                                     (wire["ng_exchanges"](pcap), 0, 0))
     for exchange in exchanges:
         request = exchange[1]
         if request["command"] in ("offer", "answer", "codec abort", "delete"):
@@ -200,12 +197,11 @@ def verify(pcap, journal, cdr, ng_retries=False, reliable=False):
             current[digest].append(exchange)
             if request["command"] == "delete":
                 calls.append((digest, current.pop(digest)))
-    require(not current and len(calls) in ((2,) if reliable else (2, 3)),
-            "expected bilateral SIP scenarios and optional CANCEL")
-    if ng_retries:
-        require(recovered == len(calls) * 6 and dropped == recovered * 2,
-                "every PREPARE, COMMIT and ABORT must recover after two withheld replies")
+    require(not current, "NG call lacks DELETE")
+    return calls
 
+
+def journal_windows(journal):
     raw = journal.read_bytes()
     require(raw.endswith(b"\n") and b"\r" not in raw, "journal contains an incomplete record")
     actual = defaultdict(list)
@@ -223,6 +219,24 @@ def verify(pcap, journal, cdr, ng_retries=False, reliable=False):
         key = (digest, generation, epoch, created)
         require(kind == "open" and key not in by_window, "journal reopened a call identity or lacks initial OPEN")
         by_window[key] = (node, startup, call), records
+    return by_window
+
+
+def verify(pcap, journal, cdr, ng_retries=False, reliable=False):
+    lab = Path(__file__).parent
+    wire = run_path(str(lab / "check-p7-media-call-correlation.py"))
+    sip = wire["fields"](pcap, 'sip.CSeq.method == "INVITE"', "frame.number", "ip.src", "ip.dst",
+                         "sip.Method", "sip.Status-Code", "sip.Call-ID", "sip.CSeq.seq")
+    commercial = cdr_identities(cdr)
+    exchanges, recovered, dropped = (retried_exchanges(pcap, wire) if ng_retries else
+                                     (wire["ng_exchanges"](pcap), 0, 0))
+    calls = group_ng_calls(exchanges)
+    require(len(calls) in ((2,) if reliable else (2, 3)),
+            "expected bilateral SIP scenarios and optional CANCEL")
+    if ng_retries:
+        require(recovered == len(calls) * 6 and dropped == recovered * 2,
+                "every PREPARE, COMMIT and ABORT must recover after two withheld replies")
+    by_window = journal_windows(journal)
     require(len(by_window) == len(calls), "journal does not correlate one-to-one to captured NG calls")
     previous_close = 0
     totals = defaultdict(int)
@@ -238,7 +252,7 @@ def verify(pcap, journal, cdr, ng_retries=False, reliable=False):
             totals[record[0]] += 1
         previous_close = exchanges[-1][2]
     require(not commercial, "CDR contains a commercial call absent from the W2 proof")
-    print(json.dumps({"calls": len(calls), "windows": sum(map(len, actual.values())),
+    print(json.dumps({"calls": len(calls), "windows": sum(totals.values()),
                       "cuts": totals["cut"], "opens": totals["open"],
                       "opens_after_abort": 0 if reliable else len(calls), "closes": totals["close"],
                       "commercial_identities": len(calls), "fresh_ng_cookies": recovered,

@@ -119,6 +119,8 @@ def probe(side, codec):
                 raise AssertionError("TM destruction was not observed during service")
             time.sleep(.05)
         print(json.dumps({"side": side, "codec": codec, "transport_error": transport_error, "final": final,
+                          "origin_call_id": origin.call_id, "origin_invite_cseq": invite,
+                          "peer_call_id": peer.call_id, "peer_invite_cseq": remote_invite,
                           "sessions_remaining": 0}), flush=True)
 
 

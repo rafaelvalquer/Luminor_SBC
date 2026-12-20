@@ -2343,3 +2343,20 @@ A revisão independente conferiu a ordem de liberação e o limite de espera. Os
 | --- | --- | --- | --- |
 | PCMA | `p7-tm-final-PCMA-v3/` | `6072461e01fbcad725d4c78544f761f19336507126f98c32950f96d74b89d986` | `caa241a6d4ffe86eabc95d517e744e2c8f1cb95f1867fc5234388f07cf08808c` |
 | PCMU | `p7-tm-final-PCMU-v3/` | `51a3579448371535404dddaececb6289ca3677b61cb35c76636e2e6dc2797527` | `3f0da09d9879043198931fd062d7ddd2a736a8267c2c34a7a0575004352f08e6` |
+
+#### Correlação integrada do transporte SIP com W2 e CDR
+
+A mesma fixture instrumentada agora grava `transport-lifecycle.json`. A execução termina com sucesso somente após conferir a destruição TM com o OpenSIPS ativo e, após o flush do journal, correlacionar SIP, respostas NG, OPEN, CUT, OPEN, CLOSE e o CDR comercial. Para auditar novamente um diretório completo de evidências, execute no Debian offline:
+
+```bash
+python3 -B lab/check-p7-w2-transport-lifecycle.py "$evidence"
+```
+
+O auditor valida Call-ID e CSeq das duas pernas, ramo do CANCEL e dos ACKs, codec nos SDPs, orientação das tags NG, sequência de recibos e identidades comerciais. A segunda tentativa do re-INVITE remoto só pode aparecer depois do 200 do CANCEL neste ensaio. Cada codec passou duas chamadas, quatro OPEN, dois CUT, dois CLOSE e duas identidades comerciais, com duas UAS e duas UAC destruídas com referências zeradas. O capturador registrou zero descartes.
+
+Os controles recusaram CDR trocado, CLOSE ausente, erro atribuído à perna errada, referência TM diferente de zero, codec divergente, CSeq de outro re-INVITE e um re-INVITE remoto anterior ao 200 do CANCEL. O último controle operou em memória, sem reproduzir tráfego. Os oráculos de renegociação direta, 183 confiável e perda de respostas NG repetiram as capturas de referência.
+
+| Codec | Diretório em `.worktrees/p7-w2-deferred/` | SHA-256 do PCAP | SHA-256 de transport-lifecycle.json |
+| --- | --- | --- | --- |
+| PCMA | `p7-w2-transport-ledger-PCMA-v1/` | `33e97fbd6cfbcdfa6f3a767c16043b81dafeb3c1dca2a60cbf3fd60c8f8c226a` | `6ba361c6a1ab7ebae253cb70a5269382577c47c3386f47bc29346c77a643f201` |
+| PCMU | `p7-w2-transport-ledger-PCMU-v1/` | `9a633d5f82c8f4619f468160187025e7d0600b979c04f05869edf857f32eca53` | `4df76b24604a6b27ba4901eb8381ababca2963e4fb520674576459ad1ca77fc7` |
