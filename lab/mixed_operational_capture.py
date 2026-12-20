@@ -61,14 +61,19 @@ def packet_set(path, mode, reference=None):
                 except ValueError as error:
                     raise RuntimeError("selected packet has an invalid UDP payload") from error
                 key = sha256(packet).digest()
-                if reference is not None and sample.packets[key] == reference.packets[key]:
+                if reference is None:
+                    sample.packets[key] += 1
+                elif (remaining := reference.packets[key]) > 0:
+                    if remaining == 1:
+                        del reference.packets[key]
+                    else:
+                        reference.packets[key] = remaining - 1
+                else:
                     late_dialog = decoded.startswith(b"BYE ") or (
                         decoded.startswith(b"SIP/2.0 200 ") and BYE_RESPONSE.search(decoded))
                     if kind != "sip" or stamp <= reference.last_ns or not late_dialog:
                         raise RuntimeError("extra operational packet within the comparison scope")
                     sample.late_sip += 1
-                else:
-                    sample.packets[key] += 1
                 sample.kinds[kind] += 1
         except BaseException:
             child.kill()
@@ -81,7 +86,7 @@ def packet_set(path, mode, reference=None):
 def compare_captures(operational, qualification, mode):
     reference = packet_set(qualification, mode)
     sample = packet_set(operational, mode, reference)
-    if (sample.packets != reference.packets or sum(sample.kinds.values()) != sample.records
+    if (reference.packets or sum(sample.kinds.values()) != sample.records
             or not sample.kinds["sip"] or (mode == "sip-media") != bool(sample.kinds["media"])):
         raise RuntimeError("operational capture differs from qualification capture or requested scope")
     return {"sip_packets": sample.kinds["sip"], "media_packets": sample.kinds["media"],

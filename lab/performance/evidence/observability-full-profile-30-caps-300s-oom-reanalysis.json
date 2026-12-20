@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "escopo": "Perfil F completo no namespace nativo da Hostinger",
+  "status_primeira_janela": "INVALID_EVIDENCE",
+  "caps_configurados": 30,
+  "janela_s": 300,
+  "chamadas_planejadas": 9000,
+  "sipp_exit": {
+    "bridge_uas": 0,
+    "bridge_uac": 0,
+    "transcode_uas": 0,
+    "transcode_uac": 0
+  },
+  "captura_qualificacao_descartes": 0,
+  "captura_operacional_descartes": 0,
+  "falha": {
+    "etapa": "comparação pós-carga das duas capturas",
+    "processo": "tshark",
+    "resultado_systemd": "oom-kill",
+    "teto_cgroup_bytes": 2147483648
+  },
+  "reanalise_offline": {
+    "media_packets": 3600000,
+    "memory_events": {
+      "high": "0",
+      "low": "0",
+      "max": "0",
+      "oom": "0",
+      "oom_group_kill": "0",
+      "oom_kill": "0"
+    },
+    "memory_limit_bytes": 2147483648,
+    "memory_peak_bytes": 2085462016,
+    "operational": {
+      "bytes": 750604424,
+      "sha256": "f9946352b1b7e0ef31f1191b69dcc8d3d62648fd75d072d97b54301359dfdb0f"
+    },
+    "post_qualification_bye_packets": 0,
+    "qualification": {
+      "bytes": 750604424,
+      "sha256": "a2878670d208f28b20f314c46c40e9202a2478406363947f0eaddcd5c89408fc"
+    },
+    "qualification_packet_multiset_matches": true,
+    "sip_packets": 99000
+  },
+  "sha256_comparador_corrigido": "e97e35d793c602daedb107c01e8d5d0b21065a9ee72a78c999a9d892ca31cf61"
+}

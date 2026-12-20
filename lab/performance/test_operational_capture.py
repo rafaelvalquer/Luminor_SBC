@@ -59,6 +59,22 @@ class OperationalCaptureTest(unittest.TestCase):
                 with self.assertRaises(RuntimeError):
                     compare_captures(self.operational, self.generator, "sip")
 
+    def test_reference_multiplicity_is_consumed_independently_of_order(self):
+        invite = row(5060, 5060, b"INVITE sip:7000 SIP/2.0", 100)
+        media = row(31010, 20000, b"rtp", 110)
+        duplicate = row(31010, 20000, b"rtp", 120)
+        bye = row(5060, 5060, b"BYE sip:7000 SIP/2.0", 130)
+        later_bye = row(5060, 5060, b"BYE sip:7000 SIP/2.0", 140)
+        reference = (invite, media, duplicate, bye)
+        with patch("mixed_operational_capture.subprocess.Popen", side_effect=results(
+                reference, (media, invite, duplicate, bye, later_bye))):
+            proof = compare_captures(self.operational, self.generator, "sip-media")
+        self.assertEqual((proof["media_packets"], proof["post_qualification_bye_packets"]), (2, 1))
+        with patch("mixed_operational_capture.subprocess.Popen", side_effect=results(
+                reference, (media, invite, bye, later_bye))):
+            with self.assertRaisesRegex(RuntimeError, "differs from qualification"):
+                compare_captures(self.operational, self.generator, "sip-media")
+
     def test_selected_packets_require_udp_payload(self):
         empty = row(5060, 5060, b"", 100)
         with patch("mixed_operational_capture.subprocess.Popen", side_effect=results((empty,))):
