@@ -1,6 +1,8 @@
 """Regressões do validador RC.2 roteado e do pacote por papel."""
+from base64 import b64decode
 from hashlib import sha256
 import io
+import ipaddress
 import json
 import math
 from pathlib import Path
@@ -9,7 +11,8 @@ import tarfile
 import unittest
 from unittest.mock import Mock, patch
 
-from rc2_routed_media import PTIME_NS, Stream, fixture_digest, tone_is_present
+from hold_plan import ResourceLimit, SafetyBudget, hold_plan
+from rc2_routed_media import PTIME_NS, Stream, fixture_digest, legs, media_packets, tone_is_present
 from routed_calibration import command, rc2_link_deficits
 from routed_rc2 import LIBRARY, PROBE, RoutedRc2, proof
 
@@ -102,7 +105,6 @@ class RoutedRc2Test(unittest.TestCase):
         rc2 = RoutedRc2("PCMU", "reference", b"tone\r\nalaw", b"compressed\r\n", b"ELF\r\n")
         for role, host in (("sbc", "hostinger"), ("generator", "lightsail")):
             with self.subTest(role=role):
-                from base64 import b64decode
                 ssh, archive = command(role, "3"*12, b"runtime", (10, 30), host, caps=5, rc2=rc2)
                 self.assertIn("30", ssh[-1])
                 with tarfile.open(fileobj=io.BytesIO(b64decode(archive))) as package:
@@ -113,6 +115,56 @@ class RoutedRc2Test(unittest.TestCase):
                     self.assertEqual("p0-uas-g729.xml" in package.getnames(), role == "generator")
         with self.assertRaises(ValueError):
             command("sbc", "3"*12, b"runtime", (10, 30), "lightsail", "kernel", 5, rc2)
+
+    def test_local_rc2_bundle_combines_roles_and_reserves_ethernet_and_audio_scratch(self):
+        rc2 = RoutedRc2("PCMA", "reference", b"g711", b"g729", b"ELF")
+        plan = hold_plan(100, 20, 60, profile="rc2-local")
+        remote = hold_plan(100, 20, 60, profile="rc2-routed-sbc")
+        self.assertGreater(plan.file_mib, remote.file_mib)
+        self.assertEqual(plan.free_kib - plan.file_mib * 1024, remote.free_kib - remote.file_mib * 1024)
+        ssh, payload = command("generator", "4"*12, b"runtime", (100, 60), host="hostinger",
+                               caps=20, rc2=rc2, qualify=True, local_bridge=True)
+        self.assertIn(f"LimitFSIZE={plan.file_mib}M", ssh[-1])
+        self.assertIn(f"RuntimeMaxSec={plan.runtime_s}s", ssh[-1])
+        self.assertIn("MemoryMax=1024M", ssh[-1])
+        self.assertIn("hostinger local-bridge 2 100 20 60", ssh[-1])
+        with tarfile.open(fileobj=io.BytesIO(b64decode(payload))) as archive:
+            for name in ("routed_hold.sh", "routed_qualify.sh", "routed_sbc.sh",
+                         "p0-uas-g729.xml", "engines/opensips/compile-trunks.py"):
+                self.assertIn(name, archive.getnames())
+            self.assertEqual(archive.extractfile("rc2/libbcg729.so.0").read(), b"ELF")
+            self.assertEqual(archive.extractfile("runtime.index").read(), b"runtime")
+        with self.assertRaises(ResourceLimit):
+            command("generator", "4"*12, b"runtime", (100, 60), host="hostinger",
+                    caps=20, rc2=rc2, qualify=True, local_bridge=True,
+                    budget=SafetyBudget(capture_mib=remote.file_mib))
+
+    def test_local_rc2_rejects_unapproved_topologies(self):
+        rc2 = RoutedRc2("PCMA", "reference", b"g711", b"g729", b"ELF")
+        options = dict(host="hostinger", caps=5, rc2=rc2, qualify=True, local_bridge=True)
+        for changed in ({"host": "lightsail"}, {"qualify": False},
+                        {"local_bridge": False}, {"forwarding": "kernel"}):
+            with self.subTest(changed=changed), self.assertRaises(ValueError):
+                command("generator", "4"*12, b"runtime", (25, 60), **(options | changed))
+        with self.assertRaises(ValueError):
+            command("generator", "4"*12, None, (25, 60), **options)
+
+    def test_rc2_loopback_ethernet_reads_announced_port_pair(self):
+        specs = legs("PCMA")
+        pair = ("192.168.56.30", "192.168.56.20")
+        ports = {pair: {(22000, 20000)}}
+        media = b"g" * 20
+        rtp = struct.pack("!BBHII", 0x80, 18, 4, 160, 9) + media
+        ip = bytearray(20)
+        ip[0], ip[9] = 0x45, 17
+        ip[12:16], ip[16:20] = [ipaddress.IPv4Address(host).packed for host in pair]
+        frame = bytes(12) + b"\x08\x00" + ip + struct.pack("!HHHH", 22000, 20000, 8 + len(rtp), 0) + rtp
+        header = struct.pack("<IHHIIII", 0xa1b2c3d4, 2, 4, 0, 0, 65535, 1)
+        capture = header + struct.pack("<IIII", 1, 0, len(frame), len(frame)) + frame
+        packets = list(media_packets(io.BytesIO(capture), specs, ports, ethernet=True))
+        self.assertEqual(packets, [(1_000_000_000, pair, (22000, 20000), 4, 160, 9, media)])
+        with self.assertRaisesRegex(ValueError, "Linktype"):
+            list(media_packets(io.BytesIO(capture), specs, ports))
 
     def test_fixture_digest_uses_full_stream_including_partial_repeat(self):
         source = Mock(spec=Path)

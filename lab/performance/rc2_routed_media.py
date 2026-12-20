@@ -1,4 +1,4 @@
-"""Valide RTP G.711/G.729 de uma captura WireGuard sem reter o PCAP em memória."""
+"""Valide RTP G.711/G.729 de uma captura da bancada sem reter o PCAP em memória."""
 import argparse
 from dataclasses import dataclass, field
 from functools import lru_cache
@@ -131,9 +131,9 @@ class Stream:
                 "max_arrival_gap_ms": self.max_gap / 1_000_000, "max_jitter_ms": self.max_jitter / 1_000_000}
 
 
-def media_packets(stream, specifications, ports):
+def media_packets(stream, specifications, ports, *, ethernet=False):
     addresses = {ipaddress.IPv4Address(host).packed: host for host in (UAC, SBC, UAS)}
-    for arrival, data in packets(stream):
+    for arrival, data in packets(stream, ethernet=ethernet):
         if len(data) < 28 or data[0] >> 4 != 4 or data[9] != 17:
             continue
         header = (data[0] & 15) * 4
@@ -210,18 +210,18 @@ def fixture_digest(source, size):
     return digest.hexdigest()
 
 
-def count_legs(capture, sip_capture, codec, calls):
+def count_legs(capture, sip_capture, codec, calls, *, ethernet=False):
     """Conte pacotes no endpoint anunciado, inclusive em fluxos com lacunas."""
     specs = legs(codec)
     ports = sdp_ports(sip_capture, CODECS[codec], calls)
     counts = {leg.name: 0 for leg in specs.values()}
     with capture.open("rb") as pcap:
-        for _, pair, *_ in media_packets(pcap, specs, ports):
+        for _, pair, *_ in media_packets(pcap, specs, ports, ethernet=ethernet):
             counts[specs[pair].name] += 1
     return counts
 
 
-def inspect(capture, sip_capture, codec, calls, seconds, window_seconds, inputs, audio=False):
+def inspect(capture, sip_capture, codec, calls, seconds, window_seconds, inputs, audio=False, *, ethernet=False):
     media_ports(calls)
     if not 1 <= window_seconds <= seconds <= MAX_MEDIA_SECONDS:
         raise ValueError("Patamar de mídia fora do orçamento")
@@ -238,7 +238,7 @@ def inspect(capture, sip_capture, codec, calls, seconds, window_seconds, inputs,
     with tempfile.TemporaryDirectory(dir=capture.parent, prefix="audio-rc2-") as area:
         try:
             with capture.open("rb") as pcap:
-                for arrival, pair, key, seq, ts, ssrc, media in media_packets(pcap, specs, ports):
+                for arrival, pair, key, seq, ts, ssrc, media in media_packets(pcap, specs, ports, ethernet=ethernet):
                     spec = specs[pair]
                     current = streams[pair]
                     if key not in current:
@@ -299,14 +299,15 @@ if __name__ == "__main__":
     parser.add_argument("--window", type=int, required=True)
     parser.add_argument("--inputs", type=Path, required=True)
     parser.add_argument("--audio", action="store_true")
+    parser.add_argument("--ethernet", action="store_true")
     parser.add_argument("--counts-only", action="store_true")
     a = parser.parse_args()
     try:
         if a.counts_only:
-            result = count_legs(a.capture, a.sip_capture, a.codec, a.calls)
+            result = count_legs(a.capture, a.sip_capture, a.codec, a.calls, ethernet=a.ethernet)
         else:
             result = inspect(a.capture, a.sip_capture, a.codec, a.calls, a.seconds, a.window,
-                             a.inputs, audio=a.audio)
+                             a.inputs, audio=a.audio, ethernet=a.ethernet)
         print(json.dumps(result, indent=2))
     except (OSError, ValueError, subprocess.SubprocessError) as exc:
         parser.exit(1, f"Falha de validação RC.2: {exc}\n")

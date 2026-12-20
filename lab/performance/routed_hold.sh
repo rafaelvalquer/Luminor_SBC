@@ -11,7 +11,9 @@ shift 4
 target=192.168.56.20
 sip_leg=both
 rtp_args=()
+local_rc2=
 if [[ $device == local-bridge ]]; then
+    if [[ ${5:-} == rc2-local ]]; then local_rc2=yes; fi
     [[ $(ip -o link show | wc -l) -eq 1 ]]
     device=lo
     rtp_args=(--ethernet)
@@ -37,6 +39,8 @@ if [[ ${5:-} == ryzen-pcma-sipp373 ]]; then
 fi
 if [[ ${5:-} == rc2-routed-generator ]]; then
     [[ $device != lo && -f $root/rc2/profile.json ]]
+elif [[ ${5:-} == rc2-local ]]; then
+    [[ $local_rc2 && -f $root/rc2/profile.json ]]
 fi
 partitions=${LUMINOR_PERF_RYZEN_PARTITIONS:-}
 sip_filter='udp port 5060'
@@ -57,7 +61,7 @@ else
 fi
 rc2_codec=
 if [[ -f $root/rc2/profile.json ]]; then
-    [[ $device != lo ]]
+    [[ $device != lo || $local_rc2 ]]
     rc2_codec=$(python3 -B "$tools/routed_rc2.py" config "$root/rc2")
     python3 -B "$tools/routed_rc2.py" generator "$root/rc2" "$hold" "$media"
 else
@@ -201,6 +205,7 @@ if ((capture_status != 0)) || ! grep -Fxq '0 packets dropped by kernel' capture.
 elif [[ $rc2_codec ]]; then
     rc2_args=(hold.pcap hold-sip.pcap --codec "$rc2_codec"
         --calls "$calls" --seconds "$media" --window "$window" --inputs "$root/rc2")
+    if [[ $local_rc2 ]]; then rc2_args+=(--ethernet --audio); fi
     python3 -B "$tools/rc2_routed_media.py" "${rc2_args[@]}" > rtp.json || rtp_status=$?
     if ((rtp_status != 0 && sip_status == 0)); then
         python3 -B "$tools/rc2_routed_media.py" "${rc2_args[@]}" --counts-only > rc2-counts.json || true
@@ -231,3 +236,7 @@ print(json.dumps({"hold": {"rc2_counts": json.loads(counts.read_bytes()) if coun
                            "pcap_bytes": Path("hold.pcap").stat().st_size, "rtp_analysis_s": analysis_s,
                            "metrics": json.loads(Path("metrics.json").read_text()) if metrics == 0 else None}}))
 PY
+if [[ $local_rc2 ]]; then
+    ((uac_status == 0 && uas_status == 0 && capture_status == 0 && sip_status == 0 &&
+      rtp_status == 0 && metrics_status == 0))
+fi

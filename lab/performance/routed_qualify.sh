@@ -11,6 +11,12 @@ if [[ $host == hostinger ]]; then
     export PATH="/var/tmp/luminor-p7-sipp377.RvuCFBmY/path:$PATH"
 fi
 root=$PWD
+local_rc2=
+if [[ -f rc2/profile.json ]]; then
+    [[ $scope == local-bridge && $# == 4 ]]
+    local_rc2=yes
+    set -- "$@" rc2-local
+fi
 limits=$(python3 -B lab/performance/hold_plan.py node "$calls" "$caps" "$window" "$@")
 read -r lifetime idle_min disk_min media_s ram_min sbc_port_max watch <<< "$limits"
 disk=$(df -Pk . | awk 'NR==2 {print $4}')
@@ -56,8 +62,8 @@ unshare --net /bin/bash -c '
     ip link set lo up
     ip addr add 192.168.56.10/32 dev lo
     ip addr add 192.168.56.30/32 dev lo
-    root=$1 scope=$2 port_max=$3 sbc_vcpus=$4
-    shift 4
+    root=$1 scope=$2 port_max=$3 sbc_vcpus=$4 media_s=$5 local_rc2=$6
+    shift 6
     if [[ $scope == direct ]]; then
         exec /bin/bash "$root/routed_hold.sh" "$1" "$2" "$3" lo "${@:4}"
     fi
@@ -71,11 +77,18 @@ unshare --net /bin/bash -c '
         sleep .1
     done
     grep -Fxq "READY SBC" local-sbc.log
-    taskset -c 2,3 prlimit --nofile="$7:$7" -- /bin/bash "$root/routed_hold.sh" "$1" "$2" "$3" local-bridge "${@:4}"
-    python3 -B lab/rtpengine_ng.py list > local-ng.json
-    python3 -c "import json; assert json.load(open(\"local-ng.json\"))[\"calls\"] == []"
+    hold_rc=0
+    taskset -c 2,3 prlimit --nofile="$7:$7" -- /bin/bash "$root/routed_hold.sh" "$1" "$2" "$3" local-bridge "${@:4}" || hold_rc=$?
+    if [[ $local_rc2 ]]; then
+        python3 -B lab/performance/routed_rc2.py after rc2 "$1" "$media_s" > rc2-after.json
+        printf "RC2 PROOF %s\n" "$(cat rc2-after.json)"
+    elif ((hold_rc == 0)); then
+        python3 -B lab/rtpengine_ng.py list > local-ng.json
+        python3 -c "import json; assert json.load(open(\"local-ng.json\"))[\"calls\"] == []"
+    fi
+    ((hold_rc == 0)) || exit "$hold_rc"
     printf "%s\n" "NG DRAINED"
-' qualify "$root" "$scope" "$sbc_port_max" "$sbc_vcpus" "$calls" "$caps" "$window" "$@" || rc=$?
+' qualify "$root" "$scope" "$sbc_port_max" "$sbc_vcpus" "$media_s" "$local_rc2" "$calls" "$caps" "$window" "$@" || rc=$?
 snapshot > host.after
 cmp host.before host.after
 if ((rc == 0)); then printf 'TEARDOWN OK\n'; fi

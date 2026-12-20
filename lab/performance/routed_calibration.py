@@ -56,7 +56,11 @@ def command(role, job, runtime, hold=None, host=None, forwarding="userspace", ca
         forwarding != "userspace" and (role != "sbc" or hold is None or runtime is None)
     ) or (forwarding == "kernel" and host != "lightsail"):
         raise ValueError("AUTO e Kernel exigem rodada curta e runtime pareado do SBC. Kernel exige Lightsail.")
-    profile = f"rc2-routed-{role}" if rc2 else None
+    local_rc2 = bool(rc2 and local_bridge)
+    if local_rc2 and (role != "generator" or not qualify or host != "hostinger"
+                      or forwarding != "userspace" or runtime is None):
+        raise ValueError("RC.2 local exige Hostinger, runtime pareado e Userspace")
+    profile = "rc2-local" if local_rc2 else f"rc2-routed-{role}" if rc2 else None
     plan = hold_plan(hold[0], caps, hold[1], budget, profile=profile) if hold is not None else None
     if plan and plan.window > 60 and role == "sbc" and (runtime is None or forwarding != "userspace"):
         raise ValueError("Janelas longas exigem SBC Userspace e runtime pareado")
@@ -92,18 +96,18 @@ def command(role, job, runtime, hold=None, host=None, forwarding="userspace", ca
         for name in ("routed_rc2.py", "rc2_runner.py", "rc2_report.py", "rc2_routed_media.py"):
             files[f"lab/performance/{name}"] = HERE / name
         files["lab/verify-rc2-dual-rtpengine.py"] = ROOT / "lab/verify-rc2-dual-rtpengine.py"
-        if role == "sbc":
+        if role == "sbc" or local_rc2:
             compiler = ROOT / "engines/opensips"
             for source in (*compiler.glob("*.py"), compiler / "templates/p0.cfg",
                            compiler / "templates/p1-trunks.example.json", ROOT / "lab/sipp/p0-uac.xml"):
                 files[source.relative_to(ROOT).as_posix()] = source
-        else:
+        if role == "generator":
             files["p0-uas-g729.xml"] = ROOT / "lab/sipp/p0-uas-g729.xml"
     if local_bridge and (not qualify or host != "hostinger" or runtime is None or local_sbc_vcpus not in (1, 2)):
         raise ValueError("Bridge local exige runtime pareado, Hostinger e namespace isolado")
     if qualify:
-        if not plan or role != "generator" or rc2:
-            raise ValueError("Qualificação isolada exige um patamar PCMA no gerador")
+        if not plan or role != "generator" or (rc2 and not local_rc2):
+            raise ValueError("Qualificação isolada exige um patamar PCMA ou RC.2 local")
         files["routed_qualify.sh"] = HERE / "routed_qualify.sh"
         files["lab/performance/routed_watch.py"] = HERE / "routed_watch.py"
         files["lab/performance/routed_resource.py"] = HERE / "routed_resource.py"
@@ -111,7 +115,7 @@ def command(role, job, runtime, hold=None, host=None, forwarding="userspace", ca
         files["routed_sbc.sh"] = HERE / "routed_sbc.sh"
     contents = {name: file.read_bytes().replace(b"\r\n", b"\n") for name, file in files.items()}
     if rc2:
-        contents.update(rc2.files(role))
+        contents.update(rc2.files("sbc" if local_rc2 else role))
     archive = io.BytesIO()
     with tarfile.open(fileobj=archive, mode="w:gz") as bundle:
         for name, data in contents.items():

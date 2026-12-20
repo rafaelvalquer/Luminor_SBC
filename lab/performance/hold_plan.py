@@ -13,7 +13,8 @@ MIB = 1024 * 1024
 SIPP_SELECT_FDS = 1024
 SIPP_FD_HEADROOM = 32
 RYZEN_PCMA_PROFILE = "ryzen-pcma-sipp373"
-RC2_PROFILES = ("rc2-routed-generator", "rc2-routed-sbc")
+RC2_LOCAL_PROFILE = "rc2-local"
+RC2_PROFILES = ("rc2-routed-generator", "rc2-routed-sbc", RC2_LOCAL_PROFILE)
 RYZEN_SIPP_SHA256 = "172f9e32572897911d335bb5e2d926291bd7d91230f100245a6d26f64c215a0d"
 
 
@@ -102,13 +103,15 @@ def hold_plan(calls, caps, window, budget=DEFAULT_BUDGET, *, profile=None, parti
     # Quatro pernas de 50 pps; 16 bytes de registro PCAP por pacote.
     # RC.2 usa duas pernas de G.711 (216 bytes) e duas de G.729 (76 bytes).
     record_bytes = 146 if profile in RC2_PROFILES else 230 if ryzen else 216
+    if profile == RC2_LOCAL_PROFILE:
+        record_bytes += 14  # Linux loopback Ethernet.
     file_mib = ceil(4*50*calls*media*record_bytes*1.15 / MIB) + 32
     if file_mib > budget.capture_mib:
         raise ResourceLimit("Captura prevista excede o orçamento da bancada")
     scratch_mib = 0
     if profile in RC2_PROFILES:
         # Duas fixtures no gerador e duas saídas temporárias por chamada no SBC.
-        streams = calls if profile == "rc2-routed-sbc" else 1
+        streams = calls if profile in ("rc2-routed-sbc", RC2_LOCAL_PROFILE) else 1
         scratch_mib = ceil(streams * 180 * 50 * media / MIB)
     free_kib = (file_mib + scratch_mib + budget.reserve_disk_mib) * 1024
     # Reserva conservadora para engines/gerador e buffers por chamada. É uma guarda
