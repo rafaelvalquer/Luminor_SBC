@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Ingestão durável do journal RTCP W2
+
+O binário do spool lê W2 pela entrada normal opt-in e persiste cada recibo com cursor e fila próprios. Na Lightsail, uma unidade transitória com UID distinto do OpenSIPS recuperou oito recibos em duas séries completas após reinício e rotação do inode. A regressão local confirmou admissão de CDR durante falha no destino W2 e recusa de conteúdo divergente no mesmo serial. O próximo checkpoint deve consumir as séries persistidas pela admissão HEP com proteção contra conflito e perda tardia. [Contrato e evidências](docs/development/call-health-intelligence.md#ingestão-durável-do-journal-rtcp-w2)
+
 ## Continuidade do journal RTCP W2
 
 A candidata OpenSIPS emite serial por tentativa antes da fila. O spool exige a sequência desde 1 e o fechamento explícito. A remoção do primeiro par no replay W2 impediu a atribuição do sufixo que passava no W1. Failover e re-INVITE nas duas pernas passaram offline e na fila exclusiva da Lightsail, com zero sessões residuais. O replay PostgreSQL gravou 20 relatórios, recusou oito da revisão pendente e atribuiu zero aos 503. O próximo checkpoint é o leitor autenticado W2 com estado e cursor duráveis. [Contrato e evidências](docs/development/call-health-intelligence.md#continuidade-dos-recibos-rtcp-w2)

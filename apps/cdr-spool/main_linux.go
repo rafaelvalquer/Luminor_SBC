@@ -78,6 +78,8 @@ func run() bool {
 	flag.BoolVar(&config.EVI.Batch, "evi-batch", false, "batch queued EVI datagrams when the publisher writes to the configured journal")
 	flag.StringVar(&config.RoutingStateDir, "routing-state-dir", os.Getenv("LUMINOR_CDR_ROUTING_STATE_DIR"), "private queue directory for the optional routing journal")
 	flag.StringVar(&config.RoutingJournal, "routing-journal", os.Getenv("LUMINOR_CDR_ROUTING_JOURNAL"), "optional explicit Routing Trace journal path")
+	flag.StringVar(&config.RTCPWindowJournal, "rtcp-window-journal", os.Getenv("LUMINOR_CDR_RTCP_WINDOW_JOURNAL"), "optional OpenSIPS W2 journal path")
+	flag.StringVar(&config.RTCPWindowStateDir, "rtcp-window-state-dir", os.Getenv("LUMINOR_CDR_RTCP_WINDOW_STATE_DIR"), "private queue directory for the W2 journal")
 	eviUID := flag.String("evi-uid", os.Getenv("LUMINOR_CDR_EVI_UID"), "numeric UID of the OpenSIPS EVI publisher")
 	eviGID := flag.String("evi-gid", os.Getenv("LUMINOR_CDR_EVI_GID"), "numeric GID of the dedicated EVI writer group")
 	flag.IntVar(&config.Limits.Events, "max-events", 4096, "maximum queued event count")
@@ -105,12 +107,18 @@ func run() bool {
 		slog.Error("EVI batching requires an EVI socket and a recoverable journal")
 		return false
 	}
-	if config.EVI.Journal != "" || config.EVI.Socket != "" || config.RoutingJournal != "" || *eviUID != "" || *eviGID != "" {
+	rtcpWindows := config.RTCPWindowJournal != "" || config.RTCPWindowStateDir != ""
+	if rtcpWindows && (config.RTCPWindowJournal == "" || config.RTCPWindowStateDir == "") {
+		slog.Error("W2 requires both a journal and a private queue directory")
+		return false
+	}
+	if config.EVI.Journal != "" || config.EVI.Socket != "" || config.RoutingJournal != "" || rtcpWindows || *eviUID != "" || *eviGID != "" {
 		uid, uidErr := strconv.ParseUint(*eviUID, 10, 32)
 		gid, gidErr := strconv.ParseUint(*eviGID, 10, 32)
-		if config.EVI.Socket == "" || uidErr != nil || gidErr != nil || uid == 0 || gid == 0 ||
+		needsEVISocket := !rtcpWindows || config.EVI.Journal != "" || config.RoutingJournal != ""
+		if (needsEVISocket && config.EVI.Socket == "") || uidErr != nil || gidErr != nil || uid == 0 || gid == 0 ||
 			uid == uint64(^uint32(0)) || gid == uint64(^uint32(0)) {
-			slog.Error("EVI requires a socket and dedicated non-root UID and GID")
+			slog.Error("journal and EVI inputs require a dedicated non-root UID and GID; legacy EVI inputs also require a socket")
 			return false
 		}
 		config.EVI.PublisherUID, config.EVI.WriterGID = uint32(uid), uint32(gid)
@@ -125,6 +133,9 @@ func run() bool {
 	defer pool.Close()
 	if config.RoutingStateDir != "" {
 		config.RoutingSink = cdrspool.RoutingSink(pool, *schema)
+	}
+	if rtcpWindows {
+		config.RTCPWindowSink = cdrspool.RTCPWindowSink(pool, *schema)
 	}
 	if err := cdrspool.Run(ctx, config, cdrspool.PostgresSink(pool, *schema)); err != nil {
 		slog.Error("CDR spool stopped", "error", err)

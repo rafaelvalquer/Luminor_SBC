@@ -27,6 +27,8 @@ type ServiceConfig struct {
 	RoutingStateDir                                string
 	RoutingJournal                                 string
 	RoutingSink                                    Sink
+	RTCPWindowStateDir, RTCPWindowJournal          string
+	RTCPWindowSink                                 Sink
 	EVI                                            EVIConfig
 	Limits                                         Limits
 }
@@ -56,6 +58,10 @@ func Run(ctx context.Context, config ServiceConfig, sink Sink) (result error) {
 	if path := config.EVI.Journal; path != "" && (!filepath.IsAbs(path) || filepath.Clean(path) != path) {
 		return ErrInvalid
 	}
+	rtcpWindows := config.RTCPWindowJournal != "" || config.RTCPWindowStateDir != ""
+	if rtcpWindows && (config.RTCPWindowJournal == "" || config.RTCPWindowStateDir == "" || config.RTCPWindowSink == nil) {
+		return ErrInvalid
+	}
 	if config.EVI.Batch {
 		if config.EVI.Socket == "" || config.EVI.Journal == "" {
 			return ErrInvalid
@@ -76,7 +82,7 @@ func Run(ctx context.Context, config ServiceConfig, sink Sink) (result error) {
 	replayDone := make(chan struct{})
 	go func() {
 		defer close(replayDone)
-		replayPending(ctx, supervisor.spool, sink, nil)
+		replayPending(ctx, supervisor.spool, sink, "cdr", nil)
 	}()
 	defer func() {
 		cancel()
@@ -86,7 +92,7 @@ func Run(ctx context.Context, config ServiceConfig, sink Sink) (result error) {
 	}()
 
 	ended := make(chan error, 3)
-	if config.EVI != (EVIConfig{}) {
+	if config.EVI.Socket != "" || config.EVI.Journal != "" || (!rtcpWindows && config.EVI != (EVIConfig{})) {
 		receiver, err := listenEVI(ctx, config.EVI.Socket, config.EVI.PublisherUID, config.EVI.WriterGID)
 		if err != nil {
 			return err
@@ -131,6 +137,14 @@ func Run(ctx context.Context, config ServiceConfig, sink Sink) (result error) {
 		} else {
 			supervisor.routing = metrics
 			defer func() { result = errors.Join(result, stopRouting()) }()
+		}
+	}
+	if rtcpWindows {
+		stopWindows, err := startRTCPWindowReplay(ctx, config, private)
+		if err != nil {
+			slog.Warn("RTCP window replay unavailable; CDR remains active", "kind", fmt.Sprintf("%T", err))
+		} else {
+			defer func() { result = errors.Join(result, stopWindows()) }()
 		}
 	}
 	if config.MetricsSocket != "" {
@@ -192,26 +206,41 @@ func startRoutingReplay(ctx context.Context, config ServiceConfig, admissionDir 
 	if err := validateDirectories(admissionDir, config.StateDir, directories...); err != nil {
 		return nil, nil, err
 	}
-	limits := Limits{Events: min(config.Limits.Events, 1024), Bytes: min(config.Limits.Bytes, 4<<20)}
-	spool, err := Open(state, limits)
+	metrics := &routingReplayMetrics{}
+	stop, err := startJournalWorkers(ctx, config, state, path, config.RoutingSink, parseRoutingLine, "routing", metrics)
 	if err != nil {
 		return nil, nil, err
 	}
+	return stop, metrics, nil
+}
+
+func startJournalWorkers(ctx context.Context, config ServiceConfig, state, path string, sink Sink,
+	decode journalDecoder, stream string, metrics *routingReplayMetrics,
+) (func() error, error) {
+	limits := Limits{Events: min(config.Limits.Events, 1024), Bytes: min(config.Limits.Bytes, 4<<20)}
+	spool, err := Open(state, limits)
+	if err != nil {
+		return nil, err
+	}
 	cursor, err := loadJournalCursor(state)
 	if err != nil {
-		return nil, nil, errors.Join(err, spool.Close())
+		return nil, errors.Join(err, spool.Close())
 	}
-	metrics := &routingReplayMetrics{limits: limits}
+	var journalStats *journalMetrics
+	if metrics != nil {
+		metrics.limits = limits
+		journalStats = &metrics.journal
+	}
 	run, cancel := context.WithCancel(ctx)
 	journalDone, sinkDone := make(chan struct{}), make(chan struct{})
 	go func() {
 		defer close(journalDone)
 		replayJournal(run, path, state, config.Node, config.EVI.PublisherUID, config.EVI.WriterGID,
-			cursor, spool, &metrics.journal, parseRoutingLine, "routing")
+			cursor, spool, journalStats, decode, stream)
 	}()
 	go func() {
 		defer close(sinkDone)
-		replayPending(run, spool, config.RoutingSink, metrics)
+		replayPending(run, spool, sink, stream, metrics)
 	}()
 	return func() error {
 		cancel()
@@ -221,7 +250,7 @@ func startRoutingReplay(ctx context.Context, config ServiceConfig, admissionDir 
 			return err
 		}
 		return spool.Close()
-	}, metrics, nil
+	}, nil
 }
 
 func writeAdmissionDescriptor(path string, descriptor admissionDescriptor) error {
@@ -245,17 +274,23 @@ func validateDirectories(admission, state string, sockets ...string) error {
 		}
 	}
 	var previous []os.FileInfo
+	var resolved []string
 	for _, directory := range directories {
-		info, err := os.Stat(directory)
+		physical, err := filepath.EvalSymlinks(directory)
+		if err != nil {
+			return err
+		}
+		info, err := os.Stat(physical)
 		if err != nil {
 			return err
 		}
 		for prior, earlier := range previous {
-			if overlaps(directory, directories[prior]) || os.SameFile(info, earlier) {
+			if overlaps(directory, directories[prior]) || overlaps(physical, resolved[prior]) || os.SameFile(info, earlier) {
 				return errors.New("CDR state and socket directories must be separate")
 			}
 		}
 		previous = append(previous, info)
+		resolved = append(resolved, physical)
 	}
 	return nil
 }
@@ -268,14 +303,10 @@ func overlaps(first, second string) bool {
 	return inside(first, second) || inside(second, first)
 }
 
-func replayPending(ctx context.Context, spool *Spool, sink Sink, metrics *routingReplayMetrics) {
+func replayPending(ctx context.Context, spool *Spool, sink Sink, stream string, metrics *routingReplayMetrics) {
 	ticker := time.NewTicker(replayInterval)
 	defer ticker.Stop()
 	var previouslyFailed bool
-	stream := "cdr"
-	if metrics != nil {
-		stream = "routing"
-	}
 	for ctx.Err() == nil {
 		replayCtx, cancel := context.WithTimeout(ctx, replayDeadline)
 		err := spool.Replay(replayCtx, sink)
