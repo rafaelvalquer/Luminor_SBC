@@ -1,0 +1,454 @@
+{
+  "status": "DIAGNOSTICO_LOCAL",
+  "ambiente": "Docker/WSL2, duas CPUs SBC e duas CPUs gerador; candidato pareado",
+  "retencao": "Capturas privadas preservadas nos contêineres encerrados; SHA do executor e relatório conferidos. SDES usa PKI efêmera em tmpfs removida pela saída do launcher.",
+  "rodadas": [
+    {
+      "modo": "tcp-pcma",
+      "chamadas": 1,
+      "status": "PASS_EXPLORATORIO",
+      "container": "luminor-perf-ryzen-tcp-pcma-1-b1-dec20",
+      "sha256_relatorio": "836176d4ce1c90036e9c9e376c7df2835394a617428eb9a52e9cdf1bd4d1bf14",
+      "pcap_sha256": "5cd106f7124b516fb3bdb7d2993b3428455b3a6f9b775d0cc6b758993916b7f8",
+      "p99_interno_ms": 1.468,
+      "inicio_utc": "2026-12-20T14:51:28.584021+00:00",
+      "sip_concluidas": 1,
+      "ng_final": 0,
+      "descartes": 0,
+      "oom": false,
+      "sockets_finais_vazios": true,
+      "midia_s": 4,
+      "ng_ciclos": 1,
+      "fluxos": 4,
+      "quadros_por_fluxo": 200,
+      "latencia_interna_ms": {
+        "p50": 1.468,
+        "p95": 1.468,
+        "p99": 1.468
+      },
+      "jitter_max_ms": 2.538677785126435
+    },
+    {
+      "modo": "tcp-pcma",
+      "chamadas": 10,
+      "status": "PASS_EXPLORATORIO",
+      "container": "luminor-perf-ryzen-tcp-pcma-10-b1-dec20",
+      "sha256_relatorio": "49c466c99603a7fd4c8a233be2d56da00db7903d0eab0e60e6a9023fe6af8fce",
+      "pcap_sha256": "4a5a8b1798fb8cf10da10e25a52d0d9ad77e6f5e02004e1d435a672ec28899aa",
+      "p99_interno_ms": 1.408,
+      "inicio_utc": "2026-12-20T14:51:38.774473+00:00",
+      "sip_concluidas": 10,
+      "ng_final": 0,
+      "descartes": 0,
+      "oom": false,
+      "sockets_finais_vazios": true,
+      "midia_s": 4,
+      "ng_ciclos": 10,
+      "fluxos": 40,
+      "quadros_por_fluxo": 200,
+      "latencia_interna_ms": {
+        "p50": 0.823,
+        "p95": 1.408,
+        "p99": 1.408
+      },
+      "jitter_max_ms": 3.3097295879409327
+    },
+    {
+      "modo": "tcp-pcma",
+      "chamadas": 14,
+      "status": "PASS_EXPLORATORIO",
+      "container": "luminor-perf-ryzen-tcp-pcma-14-b1-dec20",
+      "sha256_relatorio": "d88ea556d0543cef8f9084df66ad1c82b1b98e9190881b33cd96dd1c1ad69b67",
+      "pcap_sha256": "56f82e526df52c26dc8910a784f666823e5ff5560d4180c00849a4097efc30fa",
+      "p99_interno_ms": 1.373,
+      "inicio_utc": "2026-12-20T14:51:49.094697+00:00",
+      "sip_concluidas": 14,
+      "ng_final": 0,
+      "descartes": 0,
+      "oom": false,
+      "sockets_finais_vazios": true,
+      "midia_s": 4,
+      "ng_ciclos": 14,
+      "fluxos": 56,
+      "quadros_por_fluxo": 200,
+      "latencia_interna_ms": {
+        "p50": 0.729,
+        "p95": 1.373,
+        "p99": 1.373
+      },
+      "jitter_max_ms": 2.581290021415204
+    },
+    {
+      "modo": "tcp-pcma",
+      "chamadas": 15,
+      "status": "FAIL_P99_INTERNO",
+      "container": "luminor-perf-ryzen-tcp-pcma-15-b1-dec20",
+      "sha256_relatorio": "c8cadc021fd15ffd793083b7ba9fc5b21856977fecbf471ff6f3010cbdeccda6",
+      "pcap_sha256": "b336f25c51b068ba8000789500e4f7af44bc6a0353644086e633b47f6cfbc9e3",
+      "p99_interno_ms": 42.954,
+      "inicio_utc": "2026-12-20T14:52:01.363301+00:00",
+      "sip_concluidas": 15,
+      "ng_final": 0,
+      "descartes": 0,
+      "oom": false,
+      "sockets_finais_vazios": true,
+      "midia_s": 4,
+      "ng_ciclos": 15,
+      "fluxos": 60,
+      "quadros_por_fluxo": 200,
+      "latencia_interna_ms": {
+        "p50": 0.784,
+        "p95": 42.954,
+        "p99": 42.954
+      },
+      "jitter_max_ms": 2.5826135541615547
+    },
+    {
+      "modo": "tcp-pcma",
+      "chamadas": 25,
+      "status": "FAIL_P99_INTERNO",
+      "container": "luminor-perf-ryzen-tcp-pcma-25-b1-dec20",
+      "sha256_relatorio": "652356cd1f002bbc44c75f5e0f0cf2d7b88fc9b4a94f064b3dc55a8b210c04c4",
+      "pcap_sha256": "0e91b8f0b6ab01aa56dc718a69feffa5510a1a407e383a26247a743c51af228b",
+      "p99_interno_ms": 31.068,
+      "inicio_utc": "2026-12-20T14:52:13.948887+00:00",
+      "sip_concluidas": 25,
+      "ng_final": 0,
+      "descartes": 0,
+      "oom": false,
+      "sockets_finais_vazios": true,
+      "midia_s": 4,
+      "ng_ciclos": 25,
+      "fluxos": 100,
+      "quadros_por_fluxo": 200,
+      "latencia_interna_ms": {
+        "p50": 0.705,
+        "p95": 1.372,
+        "p99": 31.068
+      },
+      "jitter_max_ms": 3.0740302488848084
+    },
+    {
+      "modo": "tcp-pcma",
+      "chamadas": 50,
+      "status": "FAIL_P99_INTERNO",
+      "container": "luminor-perf-ryzen-tcp-pcma-50-b1-dec20",
+      "sha256_relatorio": "90b17114a28f64a4ba85a24eb3ce4bbd14bc0723fba1cf903b102528a0bef1a3",
+      "pcap_sha256": "d3a3b39b0f11c0771c8b88b85c49d3bafcf5c7151984012d03ebb3dea445869b",
+      "p99_interno_ms": 46.188,
+      "inicio_utc": "2026-12-20T14:52:26.915923+00:00",
+      "sip_concluidas": 50,
+      "ng_final": 0,
+      "descartes": 0,
+      "oom": false,
+      "sockets_finais_vazios": true,
+      "midia_s": 4,
+      "ng_ciclos": 50,
+      "fluxos": 200,
+      "quadros_por_fluxo": 200,
+      "latencia_interna_ms": {
+        "p50": 0.589,
+        "p95": 22.767,
+        "p99": 46.188
+      },
+      "jitter_max_ms": 11.773040610110131
+    },
+    {
+      "modo": "sdes-ingress",
+      "chamadas": 1,
+      "status": "PASS_EXPLORATORIO",
+      "container": "luminor-perf-ryzen-sdes-ingress-1-b1-dec20",
+      "sha256_relatorio": "3b75c90aaec083c4991073ee49e4768f4d59539deda64dc5e82415a314e43614",
+      "pcap_sha256": "e276fc3732f7b4a6d03e414d11098261add0f458cd36c8fb49d1d08bacef0220",
+      "p99_interno_ms": null,
+      "inicio_utc": "2026-12-20T14:52:42.068312+00:00",
+      "sip_concluidas": 1,
+      "ng_final": 0,
+      "descartes": 0,
+      "oom": false,
+      "sockets_finais_vazios": true,
+      "midia_s": 4,
+      "ng_ciclos": 1,
+      "fluxos": 4,
+      "quadros_por_fluxo": 200,
+      "quadros_autenticados_libsrtp": {
+        "uac": 200,
+        "uas": 0
+      },
+      "tls": "TLS 1.3",
+      "conexoes_mtls": {
+        "ingresso": 1,
+        "egresso": 1
+      },
+      "sip_invite_200_ms_pontas_proxy": {
+        "p50": 15.158,
+        "p95": 15.158,
+        "p99": 15.158
+      }
+    },
+    {
+      "modo": "sdes-ingress",
+      "chamadas": 10,
+      "status": "PASS_EXPLORATORIO",
+      "container": "luminor-perf-ryzen-sdes-ingress-10-b1-dec20",
+      "sha256_relatorio": "055cdb393a454dff0a046279af5b6643e5cca075b85956efecb78b3f38bb5141",
+      "pcap_sha256": "2e471c79978acfb5f21bdaa30d4c2ef89e69004494263c33254fb47ba04f0719",
+      "p99_interno_ms": null,
+      "inicio_utc": "2026-12-20T14:52:51.526627+00:00",
+      "sip_concluidas": 10,
+      "ng_final": 0,
+      "descartes": 0,
+      "oom": false,
+      "sockets_finais_vazios": true,
+      "midia_s": 4,
+      "ng_ciclos": 10,
+      "fluxos": 40,
+      "quadros_por_fluxo": 200,
+      "quadros_autenticados_libsrtp": {
+        "uac": 2000,
+        "uas": 0
+      },
+      "tls": "TLS 1.3",
+      "conexoes_mtls": {
+        "ingresso": 1,
+        "egresso": 1
+      },
+      "sip_invite_200_ms_pontas_proxy": {
+        "p50": 1.494,
+        "p95": 17.597,
+        "p99": 17.597
+      }
+    },
+    {
+      "modo": "sdes-ingress",
+      "chamadas": 25,
+      "status": "PASS_EXPLORATORIO",
+      "container": "luminor-perf-ryzen-sdes-ingress-25-b1-dec20",
+      "sha256_relatorio": "d9ea115a9074617bb3f6fa03be030821a6da67b9a3ebeb309e39ea66fedba8a9",
+      "pcap_sha256": "1a101478e9e1238079d4affe3b84718fd4a2ae715bcc1728eaaf11ee4e715957",
+      "p99_interno_ms": null,
+      "inicio_utc": "2026-12-20T14:53:01.801796+00:00",
+      "sip_concluidas": 25,
+      "ng_final": 0,
+      "descartes": 0,
+      "oom": false,
+      "sockets_finais_vazios": true,
+      "midia_s": 4,
+      "ng_ciclos": 25,
+      "fluxos": 100,
+      "quadros_por_fluxo": 200,
+      "quadros_autenticados_libsrtp": {
+        "uac": 5000,
+        "uas": 0
+      },
+      "tls": "TLS 1.3",
+      "conexoes_mtls": {
+        "ingresso": 1,
+        "egresso": 1
+      },
+      "sip_invite_200_ms_pontas_proxy": {
+        "p50": 1.387,
+        "p95": 14.206,
+        "p99": 36.262
+      }
+    },
+    {
+      "modo": "sdes-egress",
+      "chamadas": 1,
+      "status": "PASS_EXPLORATORIO",
+      "container": "luminor-perf-ryzen-sdes-egress-1-b1-dec20",
+      "sha256_relatorio": "a74021f26220a0c404624dec4fed924a0847d55cd365bd17ac2b2942ef87d981",
+      "pcap_sha256": "9d79bc7f3f148e67dbf74803ae877e648c190d42a3e3d67edf391b5d0a58d2c9",
+      "p99_interno_ms": null,
+      "inicio_utc": "2026-12-20T14:53:14.425934+00:00",
+      "sip_concluidas": 1,
+      "ng_final": 0,
+      "descartes": 0,
+      "oom": false,
+      "sockets_finais_vazios": true,
+      "midia_s": 4,
+      "ng_ciclos": 1,
+      "fluxos": 4,
+      "quadros_por_fluxo": 200,
+      "quadros_autenticados_libsrtp": {
+        "uac": 0,
+        "uas": 200
+      },
+      "tls": "TLS 1.3",
+      "conexoes_mtls": {
+        "ingresso": 1,
+        "egresso": 1
+      },
+      "sip_invite_200_ms_pontas_proxy": {
+        "p50": 14.501,
+        "p95": 14.501,
+        "p99": 14.501
+      }
+    },
+    {
+      "modo": "sdes-egress",
+      "chamadas": 10,
+      "status": "PASS_EXPLORATORIO",
+      "container": "luminor-perf-ryzen-sdes-egress-10-b1-dec20",
+      "sha256_relatorio": "36f29dfb74b2f9accd7b845a0f4c7f70641b1f36f6748f29e3077258a612f9e0",
+      "pcap_sha256": "d236d9c4a81216f64947e3ec28530bed884c219a0f3f9660654700bc35618b38",
+      "p99_interno_ms": null,
+      "inicio_utc": "2026-12-20T14:53:24.036104+00:00",
+      "sip_concluidas": 10,
+      "ng_final": 0,
+      "descartes": 0,
+      "oom": false,
+      "sockets_finais_vazios": true,
+      "midia_s": 4,
+      "ng_ciclos": 10,
+      "fluxos": 40,
+      "quadros_por_fluxo": 200,
+      "quadros_autenticados_libsrtp": {
+        "uac": 0,
+        "uas": 2000
+      },
+      "tls": "TLS 1.3",
+      "conexoes_mtls": {
+        "ingresso": 1,
+        "egresso": 1
+      },
+      "sip_invite_200_ms_pontas_proxy": {
+        "p50": 1.441,
+        "p95": 15.375,
+        "p99": 15.375
+      }
+    },
+    {
+      "modo": "sdes-egress",
+      "chamadas": 25,
+      "status": "PASS_EXPLORATORIO",
+      "container": "luminor-perf-ryzen-sdes-egress-25-b1-dec20",
+      "sha256_relatorio": "214cb1ca220b2b9c15f538a658ed1554dd072342b0dab97442b3cce0f51212f1",
+      "pcap_sha256": "87e9d897ba92bcef5a88d82e4c68369e3deea722bf5ff5195ce101247e2d9689",
+      "p99_interno_ms": null,
+      "inicio_utc": "2026-12-20T14:53:33.965227+00:00",
+      "sip_concluidas": 25,
+      "ng_final": 0,
+      "descartes": 0,
+      "oom": false,
+      "sockets_finais_vazios": true,
+      "midia_s": 4,
+      "ng_ciclos": 25,
+      "fluxos": 100,
+      "quadros_por_fluxo": 200,
+      "quadros_autenticados_libsrtp": {
+        "uac": 0,
+        "uas": 5000
+      },
+      "tls": "TLS 1.3",
+      "conexoes_mtls": {
+        "ingresso": 1,
+        "egresso": 1
+      },
+      "sip_invite_200_ms_pontas_proxy": {
+        "p50": 1.261,
+        "p95": 14.741,
+        "p99": 26.561
+      }
+    },
+    {
+      "modo": "sdes-both",
+      "chamadas": 1,
+      "status": "PASS_EXPLORATORIO",
+      "container": "luminor-perf-ryzen-sdes-both-1-b1-dec20",
+      "sha256_relatorio": "ff63805a6f2bb62734569395bf419efe4dfb3a22317e9cde4e8defd2aa3851ce",
+      "pcap_sha256": "2d0f5835e8b14e363b4e32b5f2fc42dc9f1fbdde4560a7f033de5902d22ffc77",
+      "p99_interno_ms": null,
+      "inicio_utc": "2026-12-20T14:53:46.635934+00:00",
+      "sip_concluidas": 1,
+      "ng_final": 0,
+      "descartes": 0,
+      "oom": false,
+      "sockets_finais_vazios": true,
+      "midia_s": 4,
+      "ng_ciclos": 1,
+      "fluxos": 4,
+      "quadros_por_fluxo": 200,
+      "quadros_autenticados_libsrtp": {
+        "uac": 200,
+        "uas": 200
+      },
+      "tls": "TLS 1.3",
+      "conexoes_mtls": {
+        "ingresso": 1,
+        "egresso": 1
+      },
+      "sip_invite_200_ms_pontas_proxy": {
+        "p50": 15.632,
+        "p95": 15.632,
+        "p99": 15.632
+      }
+    },
+    {
+      "modo": "sdes-both",
+      "chamadas": 10,
+      "status": "PASS_EXPLORATORIO",
+      "container": "luminor-perf-ryzen-sdes-both-10-b1-dec20",
+      "sha256_relatorio": "f29cd167dae90fb6ff587393d5ab0b13b65a05d86842aa3dda8a1222e59b5481",
+      "pcap_sha256": "03d379ab3e0537a305a4fd5a26fb94221930ab54061e3ea34f6c29debde9bf49",
+      "p99_interno_ms": null,
+      "inicio_utc": "2026-12-20T14:53:56.198975+00:00",
+      "sip_concluidas": 10,
+      "ng_final": 0,
+      "descartes": 0,
+      "oom": false,
+      "sockets_finais_vazios": true,
+      "midia_s": 4,
+      "ng_ciclos": 10,
+      "fluxos": 40,
+      "quadros_por_fluxo": 200,
+      "quadros_autenticados_libsrtp": {
+        "uac": 2000,
+        "uas": 2000
+      },
+      "tls": "TLS 1.3",
+      "conexoes_mtls": {
+        "ingresso": 1,
+        "egresso": 1
+      },
+      "sip_invite_200_ms_pontas_proxy": {
+        "p50": 1.553,
+        "p95": 15.078,
+        "p99": 15.078
+      }
+    },
+    {
+      "modo": "sdes-both",
+      "chamadas": 25,
+      "status": "PASS_EXPLORATORIO",
+      "container": "luminor-perf-ryzen-sdes-both-25-b1-dec20",
+      "sha256_relatorio": "5205d9009777e03910b78914856edf4614ef7caaa60655e9b639b2c7b3334be7",
+      "pcap_sha256": "38c1de402f85bbc6498b726ca186b602485c03dfdac73f22ebffb57e3e52c300",
+      "p99_interno_ms": null,
+      "inicio_utc": "2026-12-20T14:54:06.338596+00:00",
+      "sip_concluidas": 25,
+      "ng_final": 0,
+      "descartes": 0,
+      "oom": false,
+      "sockets_finais_vazios": true,
+      "midia_s": 4,
+      "ng_ciclos": 25,
+      "fluxos": 100,
+      "quadros_por_fluxo": 200,
+      "quadros_autenticados_libsrtp": {
+        "uac": 5000,
+        "uas": 5000
+      },
+      "tls": "TLS 1.3",
+      "conexoes_mtls": {
+        "ingresso": 1,
+        "egresso": 1
+      },
+      "sip_invite_200_ms_pontas_proxy": {
+        "p50": 1.237,
+        "p95": 14.483,
+        "p99": 15.761
+      }
+    }
+  ]
+}
