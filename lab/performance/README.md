@@ -282,3 +282,5 @@ As chamadas têm quatro segundos de mídia, com a mesma quantidade de CAPS confi
 Para medir as rajadas de 500 ms na mesma unidade, acrescente `--setenv=LUMINOR_CONTACT_CENTER_PERIODO_MS=500` aos argumentos de `systemd-run`. A sonda agenda 20 blocos de quatro tentativas em 10 s e registra taxa oferecida e CPS de estabelecimento separadamente. A opção `750` agenda 14 blocos em 10,5 s. [Provas](evidence/contact-center-paced-lightsail.json)
 
 O executor misto nativo também aceita `LUMINOR_MIXED_CDR_FORMAT=v1` ou `v2` para uma execução completa. Para ativar o Ladder no perfil Standard, use `LUMINOR_MIXED_SIP_TRACE_COLLECTOR` com o caminho absoluto do binário verificado no diretório privado. Compare as variantes com a mesma carga e o mesmo modo EVI.
+
+No diagnóstico local PCMA Userspace da Lightsail, `stress_bridge.py --diagnostico-local --sbc lightsail --forwarding userspace --aquecimento` valida uma chamada anterior no mesmo SBC. A coorte principal começa após a drenagem dessa sessão e mantém o cálculo de p99. O relatório preserva a prova em `aquecimento`. [Provas por INVITE](evidence/lightsail-bridge-warm-control.json)
