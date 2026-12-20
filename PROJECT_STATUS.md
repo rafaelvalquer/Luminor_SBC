@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Associação do CANCEL à reoferta na perna cliente
+
+A captura e o log passivo do candidato `8692a16` confirmaram que o TM encontra o re-INVITE, mas o manipulador de CANCEL do perfil W2 procura somente na tabela servidor. Na perna cliente, o CANCEL válido retorna à rota de ingresso e recebe 403. A revisão também mostrou que encaminhá-lo pelo fluxo de CANCEL inicial alteraria o estado da chamada estabelecida. O gate segue em falha até o despacho distinguir o CANCEL da reoferta, preservar o diálogo e liberar as referências TM nos dois sentidos. [Diagnóstico e critérios de aceitação](docs/development/call-health-intelligence.md#cancel-da-reoferta-na-perna-cliente)
+
 ## Encerramento pelo final do BYE após falha de transporte
 
 O OpenSIPS passou a encerrar a tupla de um diálogo bilateral direto quando a origem já recebeu resposta ao BYE e o final remoto corresponde à entidade e ao CSeq registrados. A guarda inclui a origem no estado `CANCELING` e preserva tuplas com outras pernas. Em Debian offline, PCMA e PCMU completaram CANCEL e BYE após erro UDP real, com um DELETE, um CLOSE W2, CDR comercial encerrado e zero sessões residuais em até dois segundos por chamada. A repetição com UBSan fatal no módulo B2BL passou após corrigir a cópia de valores vazios, que falhava também no checkpoint anterior. No sentido inverso, o CANCEL ainda recebeu 403 nos dois codecs. A validação bilateral e das referências TM continua aberta. [Evidências de bancada](docs/development/call-health-intelligence.md#encerramento-pelo-final-correlacionado-do-bye)

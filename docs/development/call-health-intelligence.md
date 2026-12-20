@@ -2253,3 +2253,13 @@ As builds offline W2 e recovery aplicaram os dois ajustes sobre a fonte OpenSIPS
 | `terminal-v9-direct-pcmu/call.pcap` | `b5f0de76ee3288abeab9c651e71c3413c3c687a9aad76de69e457e53d29f4825` |
 | `terminal-v9-prack-pcma/call.pcap` | `35d908e48440bca1ef58dfddc87cbf04717e6ad16e75fa69e560fd2271068e60` |
 | `terminal-v9-prack-pcmu/call.pcap` | `35a16da2c5057eac25a9bcfe652ef8da86a93062036069c076150afba6c7f827` |
+
+### CANCEL da reoferta na perna cliente
+
+Os PCAPs do sentido inverso em PCMA e PCMU mostraram o mesmo Call-ID, tags From e To, número de CSeq, Via branch, origem de transporte e Request-URI no re-INVITE e no CANCEL correspondente. O OpenSIPS respondeu 100 ao re-INVITE e 403 ao CANCEL.
+
+A repetição PCMA manteve o candidato `8692a16` e habilitou os logs de debug existentes. O módulo atingiu `b2bl_search_iteratively` com transação TM encontrada e registrou `No dialog found for cancel`. A revisão independente confirmou no fonte fixado que esse ramo consulta somente `server_htable`. A perna cliente é reconhecida pelo Call-ID B2B no despacho normal de re-INVITE. A rota de ingresso aplicou sua política habitual ao receber o CANCEL devolvido pelo módulo. O ambiente permaneceu offline, com a topologia isolada.
+
+O PCAP `.worktrees/p7-w2-deferred/transport-w2-terminal-debug-reverse-v9-pcma/call.pcap` tem SHA-256 `1ef1c28f7a0de79f8e69bf73721b0a0d59b360facae0e167a2f0334c50012e86`. Foram capturados 69 pacotes, sem descarte pelo capturador. O `opensips.log` da mesma execução contém a busca e a falha de associação.
+
+O próximo candidato deve usar a identidade da transação original, do diálogo e do transporte para reconhecer o CANCEL estabelecido na perna cliente. O fluxo de CANCEL inicial altera o estado da entidade e da tupla e pode encerrar um diálogo estabelecido. A variante recovery já distingue o CANCEL de reoferta. A adaptação precisa preservar essa distinção, reapresentar a resposta às retransmissões sem acionar novamente a lógica da chamada e respeitar o ownership separado das referências do INVITE, do CANCEL e da entidade. A regressão deve cobrir CANCEL isolado com mídia preservada, CANCEL seguido de BYE com DELETE e CLOSE, os dois sentidos e casos sem associação válida. A política de ingresso permanece aplicável às mensagens sem correspondência.
