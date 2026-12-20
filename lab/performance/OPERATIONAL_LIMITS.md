@@ -21,3 +21,5 @@ A Hostinger tem uma janela completa de 30 min a 50/4 no RC.2 Optimized PCMA ↔ 
 Após transferir capturas verificadas para retenção privada, a Lightsail completou o refinamento Kernel 15/3 por cinco minutos com mídia íntegra e p99 de 11,633 ms. A execução terminou com 1.293.440 KiB livres após compactar o PCAP. Sustentação para a carga de 36 chamadas segue condicionada a espaço de captura. [Prova](evidence/bridge-kernel-lightsail-15-300.json)
 
 A segunda janela Hostinger a 50 chamadas e 4 CAPS em RC.2 Optimized também cumpriu SIP, mídia, drenagem e p99 interno, de 2,203 ms. A terceira repetição começou depois dos blocos mistos. [Prova](evidence/rc2-local-pcma-50-4-1800-r2.json)
+
+A repetição Ryzen de 30 min a 52 chamadas e 4 CAPS completou SIP, áudio, drenagem e limpeza de sockets. O p99 interno de 5,007 ms excedeu a meta. A janela ficou fora do patamar operacional. [Prova](evidence/bridge-ryzen-52-4-1800-r2.json)

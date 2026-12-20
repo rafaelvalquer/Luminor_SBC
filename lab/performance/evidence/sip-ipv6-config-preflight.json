@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "status": "IPV6_INDISPONIVEL_NO_COMPILADOR_TESTADO",
+  "escopo": "pré-validação de perfis sintéticos, sem tráfego",
+  "core": "9ce3c1744d85bc00feae68e2681fae94373be468",
+  "sha256_compilador": "9ff008baea96f87145cf31e951267a72e35a41bd09e126821144ae129f53fba6",
+  "casos": {
+    "ipv4_controle": {
+      "codigo_saida": 0,
+      "config_emitida": true,
+      "mensagem": null
+    },
+    "ipv6_listener": {
+      "codigo_saida": 1,
+      "config_emitida": false,
+      "mensagem": "FAIL: Expected 4 octets in 'fd00:56::20'"
+    },
+    "ipv6_tronco": {
+      "codigo_saida": 1,
+      "config_emitida": false,
+      "mensagem": "FAIL: Expected 4 octets in 'fd00:56::10'"
+    }
+  }
+}

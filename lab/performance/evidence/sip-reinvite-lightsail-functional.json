@@ -1,0 +1,131 @@
+{
+  "status": "PASS_FUNCIONAL",
+  "modo": "legacy",
+  "host": "lightsail",
+  "escopo": "re-INVITE, hold, resume, rejeição e CANCEL de reoferta",
+  "registro_privado": "luminor-perf-reinvite.MUa8QSCo",
+  "sha256_pcap": "f8e19db7aaf1085804cf7a3a8a3793c98ed3825913f67243e7cb2c3c7502ac18",
+  "sha256_host_igual": "7c4fcba07687a577efd131de8d0a2fd7ef9ffd539b656ede22778f362aedff7f",
+  "casos": [
+    {
+      "offerer": "caller",
+      "peer_rejection": 488,
+      "real_cancel": false,
+      "rtp": {
+        "original": [
+          8,
+          8
+        ],
+        "reject-pending": [
+          0,
+          8
+        ],
+        "reject-settled": [
+          8,
+          8
+        ],
+        "hold-pending": [
+          0,
+          8
+        ],
+        "hold-settled": [
+          0,
+          8
+        ],
+        "resume-pending": [
+          8,
+          8
+        ],
+        "resume-settled": [
+          8,
+          8
+        ]
+      },
+      "rtcp_bidirectional": true,
+      "sessions_remaining": 0
+    },
+    {
+      "offerer": "callee",
+      "peer_rejection": 487,
+      "real_cancel": false,
+      "rtp": {
+        "original": [
+          8,
+          8
+        ],
+        "reject-pending": [
+          8,
+          0
+        ],
+        "reject-settled": [
+          8,
+          8
+        ],
+        "hold-pending": [
+          8,
+          0
+        ],
+        "hold-settled": [
+          8,
+          0
+        ],
+        "resume-pending": [
+          8,
+          8
+        ],
+        "resume-settled": [
+          8,
+          8
+        ]
+      },
+      "rtcp_bidirectional": true,
+      "sessions_remaining": 0
+    },
+    {
+      "offerer": "caller",
+      "peer_rejection": 487,
+      "real_cancel": true,
+      "rtp": {
+        "original": [
+          8,
+          8
+        ],
+        "reject-pending": [
+          0,
+          8
+        ],
+        "cancel-pending": [
+          0,
+          8
+        ],
+        "reject-settled": [
+          8,
+          8
+        ],
+        "hold-pending": [
+          0,
+          8
+        ],
+        "hold-settled": [
+          0,
+          8
+        ],
+        "resume-pending": [
+          8,
+          8
+        ],
+        "resume-settled": [
+          8,
+          8
+        ]
+      },
+      "rtcp_bidirectional": true,
+      "sessions_remaining": 0
+    }
+  ],
+  "modo_deferred": {
+    "status": "INDISPONIVEL_NO_RUNTIME_PAREADO",
+    "registro_privado": "luminor-perf-reinvite.n3rqRffh",
+    "opcao": "--codec-direction-limits"
+  }
+}

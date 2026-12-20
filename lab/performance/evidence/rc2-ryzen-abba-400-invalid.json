@@ -823,5 +823,94 @@
   },
   "descartes_ultima_captura": 0,
   "sha256_log_ultima_captura": "faf36856f95ae9ae0cda5c4d03a7757bc6057b98b7e48074e5684eaf76e4d76e",
-  "atribuicao": "falha de encerramento SIP, atribuição ao SBC ou à fixture pendente"
+  "atribuicao": "falha de encerramento SIP, atribuição ao SBC ou à fixture pendente",
+  "analise_terminacao_sip": {
+    "dialogs": 400,
+    "passed": 390,
+    "failed": 10,
+    "failed_counts": [
+      {
+        "acks": 2,
+        "bye": 4,
+        "bye_200": 0,
+        "bye_481": 0
+      },
+      {
+        "acks": 2,
+        "bye": 4,
+        "bye_200": 0,
+        "bye_481": 0
+      },
+      {
+        "acks": 2,
+        "bye": 4,
+        "bye_200": 0,
+        "bye_481": 0
+      },
+      {
+        "acks": 2,
+        "bye": 4,
+        "bye_200": 0,
+        "bye_481": 0
+      },
+      {
+        "acks": 2,
+        "bye": 4,
+        "bye_200": 0,
+        "bye_481": 0
+      },
+      {
+        "acks": 2,
+        "bye": 4,
+        "bye_200": 0,
+        "bye_481": 0
+      },
+      {
+        "acks": 2,
+        "bye": 4,
+        "bye_200": 0,
+        "bye_481": 0
+      },
+      {
+        "acks": 2,
+        "bye": 4,
+        "bye_200": 0,
+        "bye_481": 0
+      },
+      {
+        "acks": 2,
+        "bye": 4,
+        "bye_200": 0,
+        "bye_481": 0
+      },
+      {
+        "acks": 2,
+        "bye": 4,
+        "bye_200": 0,
+        "bye_481": 0
+      }
+    ],
+    "passed_with_repeated_ack": 0
+  },
+  "sha256_analise_terminacao_sip": "d82b5761310ae56820a7be9ef2ae814498762a62b9b1e98183146bcbda3237fe",
+  "sha256_pcap_rodada_invalida": "6b70d32ca19169cf7c73f727b903c505c947e52e788e6c30a2a26ed46f16a29d",
+  "repeticao_ack_tolerante": {
+    "status": "INVALIDA_TIMEOUT_PROCESSO_UAS",
+    "pcma_rodadas_validas": 4,
+    "codec_interrompido": "PCMU",
+    "engine_interrompida": "reference",
+    "captura_descartes_kernel": 0,
+    "prova": {
+      "uac": {
+        "concluidas": 400,
+        "time_out_processo": false,
+        "sha256_log": "875288d59f4c48cf0673236fe5bed9f02d8ec04c92a957e596783fc75b91508d"
+      },
+      "uas": {
+        "concluidas": 400,
+        "time_out_processo": true,
+        "sha256_log": "01e2898bb480fcebf19ee3d1db86e4fb1b3c1c48818842ca61410639bcc4eec0"
+      }
+    }
+  }
 }

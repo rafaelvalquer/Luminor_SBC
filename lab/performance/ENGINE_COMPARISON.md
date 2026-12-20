@@ -170,3 +170,7 @@ Na Hostinger, a primeira prova a 50 chamadas e 4 CAPS por 30 min completou 4.557
 Os 16 blocos passaram em SIP, mídia e drenagem. Cada bloco usou quatro segundos de mídia por chamada, com as mesmas CPUs para cada variante. As proporções descrevem essa carga e a dispersão das repetições ainda precisa ser caracterizada para operação sustentada. [JSON](evidence/rc2-ryzen-abba-carga.json) · [CSV](evidence/rc2-ryzen-abba-carga.csv)
 
 A 400 chamadas e 200 CAPS no Ryzen, sete dos oito blocos passaram. O último bloco PCMU Standard teve 390 conclusões e 10 falhas após 400 respostas 200 ao INVITE. As falhas ocorreram no encerramento SIP. A captura registrou zero descartes. A causa ainda precisa de repetição e correlação dos diálogos. [Prova](evidence/rc2-ryzen-abba-400-invalid.json)
+
+A análise da primeira rodada inválida PCMU Standard Ryzen a 400/200 encontrou dois ACKs e quatro BYEs sem resposta em todos os dez diálogos que falharam. Os 390 diálogos que passaram receberam um ACK. A fixture da repetição passa a aceitar o ACK redundante durante a espera pelo BYE. [Prova de correlação](evidence/rc2-ryzen-abba-400-invalid.json)
+
+Na repetição a 400/200, os quatro blocos PCMA passaram. No primeiro PCMU Standard, os dois SIPp contabilizaram 400 diálogos concluídos, porém o processo UAS expirou e interrompeu a série antes da validação de mídia e NG. Esse resultado preserva a qualificação de 200/100 para os dois codecs e deixa o limite de 400/200 inconclusivo. [Provas](evidence/rc2-ryzen-abba-400-invalid.json)

@@ -41,7 +41,7 @@
 | Secure | TLS 1.3 e SDES Userspace, uma chamada por perfil | Pendente | Pendente | PASS funcional em RTP/SRTP, SRTP/RTP e SRTP/SRTP. [Provas](evidence/secure-media-lightsail.json) |
 | EXTRA | Forced, Intelligent Media, NAT, failover, renegociação | Pendente | Pendente | Pendente |
 | CPU | Afinidade, escalas de CPU, threads e workers | Pendente | Bridge local a 400/80 passou com 1 e 2 vCPUs do SBC. Escala dos demais modos e eficiência multicore pendentes. [Dados](evidence/bridge-affinity.json) | Pendente |
-| RATE | CAPS, CPS, concorrência estável e recuperação | Pendente | Pendente | Pendente |
+| RATE | CAPS, CPS, concorrência estável e recuperação | Pendente | Pendente | Rampas locais a 36 e 64 chamadas, com oferta e CPS medidos. [Provas](evidence/caps-lightsail-bridge-userspace.json) |
 | MIX | Perfis A–F | Pendente | A, B e C passaram em blocos de 100 chamadas. D, E e F pendentes. [Prova](evidence/mixed-profiles-abc-hostinger.json) | Pendente |
 | OBS | Perfis isolados e combinados a carga fixa | Pendente | Pendente | Pendente |
 | LIMIT | Descoberta, refinamento, 3 repetições sustentadas e verificação da margem | Pendente | Pendente | Pendente |
@@ -75,3 +75,5 @@ O Bridge Kernel Lightsail a 15/3 por 300 s passou SIP, continuidade nas quatro p
 A comparação Bridge Kernel e Userspace local 36/8 por 60 s passou as quatro rodadas em SIP, RTP e drenagem. Um p99 interno por modo passou em 5 ms. [Prova](evidence/bridge-kernel-userspace-lightsail-local-abba.json)
 
 Os ensaios funcionais NAT IPv4 e failover 503 → 200 passaram na Lightsail com mídia PCMA nos dois sentidos e drenagem. [NAT](evidence/nat-lightsail-functional.json) · [Failover](evidence/failover-lightsail-functional.json)
+
+O compilador do perfil fixado recusou listener e tronco IPv6 antes de emitir configuração. CANCEL e re-INVITE legado passaram funcionalmente no perfil IPv4 da Lightsail. [IPv6](evidence/sip-ipv6-config-preflight.json) · [CANCEL](evidence/sip-cancel-lightsail-functional.json) · [Re-INVITE](evidence/sip-reinvite-lightsail-functional.json)

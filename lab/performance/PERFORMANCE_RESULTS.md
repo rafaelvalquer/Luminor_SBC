@@ -400,3 +400,21 @@ Cada perfil ofereceu 100 chamadas em 10 s com os mesmos binários e CPUs. As con
 A carga é exploratória, com um bloco por perfil. A CPU inclui a captura NG no cgroup e a instrumentação desta série mede a latência SIP INVITE → 200 OK. [Provas](evidence/mixed-profiles-abc-hostinger.json) · [CSV](evidence/mixed-profiles-abc-hostinger.csv)
 
 O diagnóstico local Userspace passou a medir o p99 interno automaticamente. O primeiro piloto confirmou SIP e RTP e exigiu extração do fluxo de controle do PCAP porque o analisador estava ausente do pacote remoto. A repetição com o pacote corrigido confirmou p99 de 3,559 ms a 15/3 por 60 s. [Prova](evidence/bridge-userspace-lightsail-15-auto-p99.json)
+
+### Lightsail · oferta e CPS a concorrência fixa
+
+| Concorrência | CAPS configurados | CAPS observados | CPS estabelecidos | Janela | p99 interno |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 36 | 16 | 16,000 | 16,029 | 60 s | 3,553 ms |
+| 36 | 24 | 23,971 | 24,039 | 60 s | 3,663 ms |
+| 36 | 36 | 35,873 | 36,038 | 60 s | 3,929 ms |
+| 64 | 32 | 31,960 | 32,139 | 30 s | 14,168 ms |
+| 64 | 64 | 63,820 | 64,164 | 30 s | 14,795 ms |
+
+O Bridge PCMA Userspace passou em SIP, mídia e drenagem nas cinco rodadas, com uma vCPU para o SBC. As métricas de taxa descrevem a abertura da coorte de chamadas. [Provas](evidence/caps-lightsail-bridge-userspace.json)
+
+### CANCEL, renegociação e IPv6
+
+A Lightsail confirmou CANCEL no destino alternativo com resposta 200 para CANCEL e 487 para INVITE. Três casos de re-INVITE em modo legado recuperaram RTP bilateral após rejeição, hold e resume, com RTCP bilateral e zero sessões residuais. O modo deferred parou antes do tráfego porque o RTPengine pareado rejeitou a opção `--codec-direction-limits`. [CANCEL](evidence/sip-cancel-lightsail-functional.json) · [Re-INVITE](evidence/sip-reinvite-lightsail-functional.json)
+
+No compilador do Core fixado, o perfil IPv4 foi emitido e os perfis com listener ou tronco IPv6 foram recusados na validação de endereços. [Pré-teste](evidence/sip-ipv6-config-preflight.json)

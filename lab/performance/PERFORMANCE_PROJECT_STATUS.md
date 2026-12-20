@@ -35,3 +35,5 @@ Após realocar capturas com hashes conferidos, o Bridge Kernel da Lightsail comp
 O ABBA Bridge Kernel e Userspace da Lightsail terminou a 36/8 por 60 s, com menor CPU na vCPU do SBC em ambos os blocos Kernel. Um p99 por modo excedeu a meta. Os ensaios funcionais NAT IPv4 e failover 503 → 200 confirmaram áudio e zero sessões residuais. [ABBA](evidence/bridge-kernel-userspace-lightsail-local-abba.json) · [NAT](evidence/nat-lightsail-functional.json) · [Failover](evidence/failover-lightsail-functional.json)
 
 A Hostinger concluiu os perfis mistos A, B e C com validação por classe. A segunda janela RC.2 a 50/4 por 30 min também passou, com p99 interno de 2,203 ms. A terceira está em curso. [Misto](evidence/mixed-profiles-abc-hostinger.json) · [Janela RC.2](evidence/rc2-local-pcma-50-4-1800-r2.json)
+
+A Lightsail completou duas rampas locais de CAPS a 36 e 64 chamadas. A 36 CAPS e 36 chamadas cumpriu p99 de 3,929 ms por 60 s. As duas rodadas de 64 chamadas excederam a meta. A repetição Ryzen de 30 min a 52/4 excedeu o p99 por 0,007 ms. [CAPS](evidence/caps-lightsail-bridge-userspace.json) · [Ryzen](evidence/bridge-ryzen-52-4-1800-r2.json)
