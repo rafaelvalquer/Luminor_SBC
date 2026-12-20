@@ -456,3 +456,7 @@ O compilador fixado emitiu o perfil Optimized com encaminhamento ao conjunto NG 
 ### Ryzen · primeira janela Bridge Userspace a 40 chamadas
 
 A primeira janela de 30 min manteve 40 chamadas PCMA a 4 CAPS configurados, em Docker/WSL2. Foram quatro CPUs do SBC, seis no gerador e capturador, quatro pares SIPp e 128 MiB de SHM. O p99 interno foi de 1,940 ms. As quatro pernas tiveram 3.640.000 quadros cada, com zero descartes da captura e zero sessões NG. O executor saiu com código zero, nenhum socket residual e nenhum OOM. A memória do cgroup atingiu 3,435 GB com 3,181 GB de arquivos e 252 MB de swap observados. A primeira janela cumpre os gates SIP, RTP e p99. Duas repetições equivalentes completam a avaliação do patamar. [Prova](evidence/bridge-ryzen-40-4-1800-r1.json)
+
+### Lightsail · refinamento Bridge Kernel a 36 chamadas
+
+A janela de cinco minutos a 36 chamadas e 8 CAPS estabeleceu a coorte completa, com 7,999 CAPS observados e 8,003 CPS de estabelecimento. Os quatro trechos da captura tiveram 567.000 quadros cada e zero descartes. A menor taxa nas 72 portas Kernel foi de 49,998 pacotes/s, verificada em 298 amostras. O p99 interno mediu 2,125 ms e a CPU 0 do SBC registrou 2,919% de execução média ao longo da janela. A prova local usou uma vCPU para o SBC e outra para SIPp e captura. [Prova](evidence/bridge-kernel-lightsail-36-300.json)

@@ -1,0 +1,69 @@
+{
+  "schema": 1,
+  "escopo": "capturas privadas transferidas para retenção local após validar conteúdo integral",
+  "arquivos": [
+    {
+      "job": "4819f0b6f0a9",
+      "nome_retido": "4819f0b6f0a9-hold.pcap.gz",
+      "bytes_pcap": 474857344,
+      "bytes_gzip": 167358953,
+      "sha256_pcap": "af8a22a19298288dff45930fdc6e71e64ec6538ab91d6229030950f73312ce47",
+      "sha256_gzip": "bff681e522deb9e192397903b49509e7ad1473acd42663f2326bb30d0f3e0c4a",
+      "arquivo_origem": "/var/tmp/luminor-routed-4819f0b6f0a9/hold-10-2-1800/hold.pcap"
+    },
+    {
+      "job": "8d164ad77065",
+      "nome_retido": "8d164ad77065-hold.pcap.gz",
+      "bytes_pcap": 136128766,
+      "bytes_gzip": 12991020,
+      "sha256_pcap": "15a6738949b7c9ffbcd767fd598eacfd907069916d130d82ba678a6acf69b2be",
+      "sha256_gzip": "0bf9885abc030c37c8681541eac2c4bff61ef7f51683f6eba8e134e519c1906d",
+      "arquivo_origem": "/var/tmp/luminor-routed-8d164ad77065/hold-10-2-300/hold.pcap"
+    },
+    {
+      "job": "28a17ebd28ca",
+      "nome_retido": "28a17ebd28ca-sbc.pcap.gz",
+      "bytes_pcap": 162244676,
+      "bytes_gzip": 16747854,
+      "sha256_pcap": "6af05adbf797a24aa022e857ba7c7eb6fe21ec863f650f87e25e4e283a704296",
+      "sha256_gzip": "8dd6f2fbe1f090ff149e83a4bb8ac62ca7c829ba7aea8d831f15c2f2a2f7afb1",
+      "arquivo_origem": "/var/tmp/luminor-routed-28a17ebd28ca/sbc.pcap"
+    },
+    {
+      "job": "5acd35fd76d0",
+      "nome_retido": "5acd35fd76d0-sbc.pcap.gz",
+      "bytes_pcap": 162244740,
+      "bytes_gzip": 16705180,
+      "sha256_pcap": "02ae64aa0035f1a74a7c9f514f901c078f56b477cfa00bd603f0543dca3e098f",
+      "sha256_gzip": "248845a2652ad5da5ae5ef43ed6f81fd1f2a1e838d969ced65a2a79d2e41e336",
+      "arquivo_origem": "/var/tmp/luminor-routed-5acd35fd76d0/sbc.pcap"
+    },
+    {
+      "job": "bf3204b69422",
+      "nome_retido": "bf3204b69422-hold.pcap.gz",
+      "bytes_pcap": 162243437,
+      "bytes_gzip": 17551894,
+      "sha256_pcap": "9fa7109516cae07d9dc26ad00f87692e70976026bbdbb172fc71dbd7f6f29c2e",
+      "sha256_gzip": "fe83db6cc926633fb7c9bcf3bf86231afc2881aa20bf655cf3304c535c643c2f",
+      "arquivo_origem": "/var/tmp/luminor-routed-bf3204b69422/hold-50-10-60/hold.pcap"
+    },
+    {
+      "job": "3b2084e3fc6e",
+      "nome_retido": "3b2084e3fc6e-hold.pcap.gz",
+      "bytes_pcap": 162244178,
+      "bytes_gzip": 17296843,
+      "sha256_pcap": "3ad3491e525020d6753aef42bfe5e93a1c48b848c03f6ba3142adcb944a903dc",
+      "sha256_gzip": "d258478f4757dfd34499eb266ebd32a5bb5e9d3c0cf2216e034e40be10e7ffc9",
+      "arquivo_origem": "/var/tmp/luminor-routed-3b2084e3fc6e/hold-50-10-60/hold.pcap"
+    },
+    {
+      "job": "cf037cbfad1f",
+      "nome_retido": "cf037cbfad1f-hold.pcap.gz",
+      "bytes_pcap": 521982271,
+      "bytes_gzip": 49333599,
+      "sha256_pcap": "3fd6dd9893b18360dfa09bc5972f608c0269fb4441fe5f1c43dc063b9da96597",
+      "sha256_gzip": "43da90d42268f098b6d1d86bcd081c61cfe42203f5b157e8dc898b854ec5c022",
+      "arquivo_origem": "/var/tmp/luminor-routed-cf037cbfad1f/hold.pcap"
+    }
+  ]
+}

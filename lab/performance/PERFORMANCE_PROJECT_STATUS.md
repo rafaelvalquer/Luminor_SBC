@@ -53,3 +53,5 @@ Ryzen concluiu a primeira janela Bridge 40/4 por 30 min com p99 interno de 1,940
 Três PCAPs antigos da Lightsail foram preservados na retenção privada com SHA-256 verificado. O espaço liberado permitiu iniciar o refinamento Kernel de 36/8 por cinco minutos. [Manifesto](evidence/lightsail-nested-capture-retention.json)
 
 A automação Ryzen passou a validar seis perfis de afinidade do guest WSL2 e um controle direto independente nas mesmas quatro CPUs do gerador. Passaram 157 regressões offline. A validação com carga usará uma janela própria após liberar a reserva compartilhada da bancada.
+
+O refinamento Kernel da Lightsail a 36/8 completou 300 s com SIP, RTP e p99 dentro dos gates. A realocação verificada de mais sete capturas elevou a disponibilidade para 2.906.760 KiB e permitiu iniciar a primeira janela local Kernel de 30 min a 20/4. [Prova](evidence/bridge-kernel-lightsail-36-300.json) · [Manifesto](evidence/lightsail-long-capture-retention.json)

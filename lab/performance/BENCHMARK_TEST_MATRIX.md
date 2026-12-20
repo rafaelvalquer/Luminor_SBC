@@ -81,3 +81,5 @@ Os ensaios funcionais NAT IPv4 e failover 503 → 200 passaram na Lightsail com 
 O compilador do perfil fixado recusou listener e tronco IPv6 antes de emitir configuração. CANCEL e re-INVITE legado passaram funcionalmente no perfil IPv4 da Lightsail. [IPv6](evidence/sip-ipv6-config-preflight.json) · [CANCEL](evidence/sip-cancel-lightsail-functional.json) · [Re-INVITE](evidence/sip-reinvite-lightsail-functional.json)
 
 O Bridge Ryzen a 40/4 completou a primeira janela de 30 min com SIP e RTP íntegros, p99 interno de 1,940 ms e drenagem. A segunda janela está em execução. [Prova](evidence/bridge-ryzen-40-4-1800-r1.json)
+
+O refinamento Bridge Kernel Lightsail a 36/8 por cinco minutos passou SIP, RTP, p99 interno de 2,125 ms e prova das 72 portas. Uma janela a 20/4 por 30 min está em execução. [Prova](evidence/bridge-kernel-lightsail-36-300.json)
