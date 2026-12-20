@@ -635,3 +635,9 @@ A reanálise do mix individual mediu p99 agregados de 4,642 ms a 20 CAPS, 10,640
 A Hostinger passou 26 CAPS por cinco minutos com o Perfil F completo. Os 7.800 diálogos reconciliaram 39.000 marcos CDR e 39.000 mensagens do SIP Ladder. A captura SIP e mídia ocupou 650.516.236 bytes e o Health confirmou 30 observações sob mídia ativa. O p99 interno de 2,582 ms cumpriu a meta. [Rodada](evidence/observability-full-profile-26-caps-300s-hostinger.json)
 
 No Perfil F a 60 CAPS, a espera entre o INVITE de entrada e a oferta NG foi o maior dos três intervalos em 10 das 12 chamadas do 1% mais lento. No mix individual a 74 CAPS, a espera pela resposta NG foi o maior intervalo em 14 das 23 chamadas mais lentas. As etapas identificam onde o tempo se acumulou em cada perfil. A função responsável dentro de cada etapa requer rastreio próprio. [Decomposição e hashes](evidence/mixed-route-stages-hostinger.json)
+
+### Ryzen · primeira janela de 30 minutos a 48 chamadas
+
+A configuração local Docker/WSL2 de quatro CPUs para o SBC, quatro pares SIPp e SHM de 128 MiB sustentou 48 chamadas a 4 CAPS de abertura por 30 min. O p99 interno foi de 1,445 ms. Cada perna preservou 4.372.800 quadros e a drenagem terminou com zero sessões NG e sockets residuais. O cgroup mediu 153 MB de swap no fim e crescimento de 6,68 MB de memória anônima. O crescimento de memória de arquivos acompanhou o PCAP em tmpfs. Houve zero OOM.
+
+O Windows retornou CRC na releitura da cópia de PCAP feita no volume D:. A captura original de 4.023.444.924 bytes ficou retida no contêiner encerrado e foi conferida por SHA-256 em fluxo. Restam duas repetições válidas para revisar o patamar sustentado local. [Prova e hashes](evidence/bridge-ryzen-48-4-1800.json)

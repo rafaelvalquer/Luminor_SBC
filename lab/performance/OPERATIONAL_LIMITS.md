@@ -63,3 +63,5 @@ O limite de latência precede a fronteira de projeção CDR no mix individual da
 A 22 CAPS por 20 s com todas as funções de observabilidade na Hostinger, o p99 interno foi de 3,190 ms. A 28 CAPS foi de 13,960 ms. A rota alternativa Ryzen–Hostinger começou a perder quadros entre capturas na janela de 10/2. A referência de 22 CAPS é exploratória para a topologia local. [Gráfico](evidence/mixed-route-latency-hostinger.svg) · [Rota alternativa](evidence/ryzen-hostinger-routed-pcma.json)
 
 As duas janelas Kernel Lightsail de 30 min a 36/8 com validação completa mediram p99 de 1,291 e 9,575 ms. Esse patamar reprovou a meta em uma repetição. A próxima janela reduz concorrência e abertura para 28/4. A interpretação sobre baseline de CPU segue condicionada à telemetria de créditos. [Janelas](evidence/discovery-gzip-lightsail.json)
+
+O Ryzen passou a primeira janela de 30 min a 48/4, com p99 interno de 1,445 ms, SIP, RTP e drenagem. Houve swap de 153 MB no fim e zero OOM. A referência sustentada continua a 40/4 até concluir as repetições de 48. [Primeira janela](evidence/bridge-ryzen-48-4-1800.json)
