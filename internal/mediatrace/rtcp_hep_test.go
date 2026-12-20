@@ -203,7 +203,14 @@ func TestDecodeRTCPHEPMonologuePath(t *testing.T) {
 		*event.Path != (RTCPMonologuePath{CreatedUS: 9_000_321, Source: 0, Destination: 2}) {
 		t.Fatalf("native path was not preserved: event=%v err=%v", event, err)
 	}
+	generation := strings.Repeat("12", 16)
+	updated := strings.Replace(path, `"version":1`, `"version":2,"generation":"`+generation+`"`, 1)
+	event, err = DecodeRTCPHEP(makePacket(updated), 271)
+	if err != nil || event == nil || event.Path == nil || hex.EncodeToString(event.Path.Generation[:]) != generation {
+		t.Fatalf("generated path was not preserved: event=%v err=%v", event, err)
+	}
 	for _, bad := range []string{
+		strings.Replace(updated, generation, strings.Repeat("0", 32), 1),
 		"null", strings.Replace(path, `version":1`, `version":2`, 1),
 		strings.Replace(path, `created_usec":321`, `created_usec":1000000`, 1),
 		strings.Replace(path, `source_monologue":0`, `source_monologue":0,"source_monologue":1`, 1),

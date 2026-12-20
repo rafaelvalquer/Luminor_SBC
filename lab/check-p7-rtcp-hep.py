@@ -108,10 +108,15 @@ def verify(pcap, correlation=None):
                 expected = answered["rtcp_monologues"]
                 other, = set(expected["ids"]) - {source}
                 path = message["luminor_path"]
-                assert path == {"version": 1, "created_sec": expected["created"][0],
-                                "created_usec": expected["created"][1], "source_monologue": expected["ids"][source],
-                                "destination_monologue": expected["ids"][other]}
-                assert all(type(value) is int for value in path.values())
+                expected_path = {"version": 1, "created_sec": expected["created"][0],
+                                 "created_usec": expected["created"][1], "source_monologue": expected["ids"][source],
+                                 "destination_monologue": expected["ids"][other]}
+                if "generation" in expected:
+                    expected_path.update(version=2, generation=expected["generation"])
+                if "start_us" in expected:
+                    assert expected["start_us"] <= int(report_time * 1_000_000) < expected["end_us"]
+                assert path == expected_path
+                assert all(type(value) is int for key, value in path.items() if key != "generation")
                 paths[call_id, source] += 1
             else:
                 assert "luminor_path" not in message
@@ -201,8 +206,10 @@ def verify_fanout(pcap, fixture_path):
                 expected = {"version": 1, "created_sec": fixture["created"][0],
                             "created_usec": fixture["created"][1], "source_monologue": identities[side],
                             "destination_monologue": path["destination_monologue"]}
+                if fixture.get("generation"):
+                    expected.update(version=2, generation=fixture["generation"])
                 assert path == expected
-                assert all(type(value) is int for value in path.values())
+                assert all(type(value) is int for key, value in path.items() if key != "generation")
                 paths.setdefault(marker, Counter())[path["destination_monologue"]] += 1
             exported.setdefault(marker, []).append(payload)
         elif len(payload) == 28 and payload[:4] == b"\x80\xc8\x00\x06":

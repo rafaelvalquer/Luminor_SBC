@@ -198,7 +198,7 @@ def verify_quality(pcap, first, last, stats, samples, source_switch=False):
     return result
 
 
-def verify_call(pcap, cdr, routing, exchanges, endpoints, samples, after_delete=None, quality=False, source_switch=False, monologues=False):
+def verify_call(pcap, cdr, routing, exchanges, endpoints, samples, after_delete=None, quality=False, source_switch=False, monologues=False, receipts=False):
     caller, primary_peer, alternate = endpoints
 
     def sip(predicate):
@@ -285,6 +285,31 @@ def verify_call(pcap, cdr, routing, exchanges, endpoints, samples, after_delete=
         assert created == (final_stats["created"], final_stats["created_us"])
         assert created[0] > 0 and 0 <= created[1] < 1_000_000
         report["attempts"][1]["rtcp_monologues"] = {"created": created, "ids": ids}
+        generation = sample.get("luminor_rtcp_generation")
+        if generation is not None:
+            assert len(generation) == 32 and bytes.fromhex(generation).hex() == generation and int(generation, 16)
+            assert final_stats["luminor_rtcp_generation"] == generation
+            report["attempts"][1]["rtcp_monologues"]["generation"] = generation
+        if receipts:
+            assert generation is not None
+            assert all("luminor_rtcp_answer" not in reply for _, request, _, reply in session
+                       if request["command"] != "answer")
+            assert all("luminor_rtcp_closed_sec" not in reply and "luminor_rtcp_closed_usec" not in reply
+                       for _, request, _, reply in session if request["command"] != "delete")
+            receipt = mutations[3][3]["luminor_rtcp_answer"]
+            assert generation == final_stats["luminor_rtcp_generation"] == receipt["generation"]
+            assert created == (receipt["created_sec"], receipt["created_usec"])
+            assert (receipt["from_tag"], receipt["to_tag"], receipt["via_branch"]) == (
+                confirmed["from-tag"], confirmed["to-tag"], retry_branch)
+            assert (receipt["from_monologue"], receipt["to_monologue"]) == (ids["from_tag"], ids["to_tag"])
+            opened = receipt["observed_sec"] * 1_000_000 + receipt["observed_usec"]
+            closed = final_stats["luminor_rtcp_closed_sec"] * 1_000_000 + final_stats["luminor_rtcp_closed_usec"]
+            bounds = (a_req, a_ack, d2, z2)
+            timestamps = {int(number): int(Decimal(instant) * 1_000_000) for number, instant in fields(
+                pcap, " || ".join(f"frame.number == {number}" for number in bounds), "frame.number", "frame.time_epoch")}
+            assert created[0] * 1_000_000 + created[1] <= timestamps[a_req]
+            assert timestamps[a_req] <= opened <= timestamps[a_ack] < timestamps[d2] <= closed <= timestamps[z2]
+            report["attempts"][1]["rtcp_monologues"].update(generation=generation, start_us=opened, end_us=closed)
     if quality:
         assert not old_stats["SSRC"], "the refused attempt contained quality from another session"
         assert sample["SSRC"] == final_stats["SSRC"]
@@ -293,7 +318,7 @@ def verify_call(pcap, cdr, routing, exchanges, endpoints, samples, after_delete=
     return report
 
 
-def verify(pcap, cdr_path, routing_path, concurrent=False, quality=False, source_switch=False, monologues=False):
+def verify(pcap, cdr_path, routing_path, concurrent=False, quality=False, source_switch=False, monologues=False, receipts=False):
     cdr = [row.split("|") for row in cdr_path.read_text().splitlines()]
     routing = [row.split("|") for row in routing_path.read_text().splitlines()]
     exchanges = ng_exchanges(pcap)
@@ -304,7 +329,7 @@ def verify(pcap, cdr_path, routing_path, concurrent=False, quality=False, source
     calls = []
     for samples, lane in enumerate(lanes, 1):
         first_delete = calls[0]["attempts"][1]["ng_delete_reply_frame"] if calls else None
-        calls.append(verify_call(pcap, cdr, routing, exchanges, lane, samples, after_delete=first_delete, quality=quality, source_switch=source_switch and bool(calls), monologues=monologues))
+        calls.append(verify_call(pcap, cdr, routing, exchanges, lane, samples, after_delete=first_delete, quality=quality, source_switch=source_switch and bool(calls), monologues=monologues, receipts=receipts))
     assert len(cdr) == 7 * len(calls) and len(routing) == 2 * len(calls)
     assert len({row["call"]["logical_call"] for row in calls}) == len(calls)
     assert len({row["ng_id_sha256"] for row in calls}) == len(calls)
@@ -346,11 +371,14 @@ if __name__ == "__main__":
     parser.add_argument("--rtcp-quality", action="store_true", help="verify SR/RR quality in the concurrent fixture")
     parser.add_argument("--rtcp-source-switch", action="store_true", help="verify the source change in the surviving call")
     parser.add_argument("--rtcp-monologues", action="store_true", help="map candidate monologue IDs to confirmed NG tags")
+    parser.add_argument("--rtcp-receipts", action="store_true", help="require matching RTPengine answer and delete receipts")
     args = parser.parse_args()
+    if args.rtcp_receipts and not args.rtcp_monologues:
+        parser.error("--rtcp-receipts requires --rtcp-monologues")
     if args.rtcp_monologues and not args.rtcp_quality:
         parser.error("--rtcp-monologues requires --rtcp-quality")
     if args.rtcp_source_switch and not args.rtcp_quality:
         parser.error("--rtcp-source-switch requires --rtcp-quality")
     if args.rtcp_quality and not args.concurrent:
         parser.error("--rtcp-quality requires --concurrent")
-    verify(args.pcap, args.cdr, args.routing, args.concurrent, args.rtcp_quality, args.rtcp_source_switch, args.rtcp_monologues)
+    verify(args.pcap, args.cdr, args.routing, args.concurrent, args.rtcp_quality, args.rtcp_source_switch, args.rtcp_monologues, args.rtcp_receipts)

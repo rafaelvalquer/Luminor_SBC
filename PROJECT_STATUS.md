@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Geração RTPengine e recibos de ciclo de vida RTCP
+
+A candidata 12.5.1.31 emite uma geração por processo e registra, sob o lock da chamada, a resposta NG aplicada e o corte de um delete integral imediato. Em Debian offline, os 12 relatórios HEP dos dois failovers ficaram entre os recibos e usaram o mesmo ramo e geração. A Lightsail confirmou gerações distintas em duas partidas e o delete adiado ficou sem recibo de fechamento. O spool verificou a geração no replay. A P7 ainda depende do transporte autenticado dos recibos e da invalidação do vínculo em renegociação. [Provas e limites](docs/development/call-health-intelligence.md#recibos-ng-e-geração-de-processo-para-o-rtcp)
+
 ## Admissão V2 de RTCP por tentativa e par de monólogos
 
 O spool privado aceita o HEP nativo quando a fonte autorizada fornece o par comercial, a criação NG, o ramo e a janela encerrada. O PostgreSQL confirma o ramo no fato terminal antes de gravar. O replay offline pelo binário do spool e PostgreSQL 17 gravou os 12 relatórios dos dois failovers, confirmou a perna de cada linha e preservou as contagens na reentrega. O caso espelhado fica fora do histórico da tentativa e a V1 conserva as janelas por endpoint para replay. Falta emitir o vínculo e a geração da autoridade em serviço antes da ativação persistente. [Contrato e reprodução](docs/development/call-health-intelligence.md#admissão-v2-por-sessão-e-par-de-monólogos)

@@ -152,6 +152,7 @@ def collect_fanout(*, monologues):
         try:
             answer = exchange({"command": "answer", **call, "from-tag": peer_a,
                                "to-tag": peer_b, "sdp": descriptions[1]})
+            primary_answer = answer
             relay = (relay_ports(answer), relay_ports(offer))
             rtp_batch(peers[:2], relay, SOURCES, 0)
 
@@ -169,14 +170,17 @@ def collect_fanout(*, monologues):
                 assert tags.keys() == set(expected_tags), tags
                 if not monologues:
                     assert all("luminor_monologue_id" not in tag for tag in tags.values())
-                    return None, {}
+                    return None, {}, None
                 identifiers = {name: tag["luminor_monologue_id"] for name, tag in tags.items()}
                 assert all(type(uid) is int and uid >= 0 for uid in identifiers.values())
                 assert len(set(identifiers.values())) == len(identifiers)
                 assert result["created"] > 0 and 0 <= result["created_us"] < 1_000_000
-                return (result["created"], result["created_us"]), identifiers
+                generation = result.get("luminor_rtcp_generation")
+                if generation is not None:
+                    assert len(generation) == 32 and bytes.fromhex(generation).hex() == generation and int(generation, 16)
+                return (result["created"], result["created_us"]), identifiers, generation
 
-            created, first = observe_tags((peer_a, peer_b))
+            created, first, generation = observe_tags((peer_a, peer_b))
             send_report(0, 101, [(1, relay[1][1])])
             subscription = exchange({"command": "subscribe request", **call, "from-tag": peer_a,
                                      "to-tag": monitor, "flags": ["RTCP-mirror"]})
@@ -184,8 +188,8 @@ def collect_fanout(*, monologues):
             answer = exchange({"command": "subscribe answer", **call, "to-tag": monitor,
                                "flags": ["RTCP-mirror"], "sdp": descriptions[2]})
             assert answer["result"] == "ok", answer
-            mirror_created, mirrored = observe_tags((peer_a, peer_b, monitor))
-            assert mirror_created == created
+            mirror_created, mirrored, mirror_generation = observe_tags((peer_a, peer_b, monitor))
+            assert (mirror_created, mirror_generation) == (created, generation)
             if monologues:
                 assert all(mirrored[tag] == uid for tag, uid in first.items())
             send_report(0, 102, [(1, relay[1][1]), (2, monitor_ports[1])])
@@ -197,11 +201,35 @@ def collect_fanout(*, monologues):
             delete = exchange({"command": "delete", **call, "flags": ["fatal"], "delete delay": 0})
             assert delete["result"] == "ok", delete
         assert request("list")["calls"] == []
+        assert "luminor_rtcp_answer" not in offer
+        if generation is None:
+            assert "luminor_rtcp_answer" not in primary_answer and "luminor_rtcp_closed_sec" not in delete
+        else:
+            receipt = primary_answer["luminor_rtcp_answer"]
+            assert receipt["generation"] == delete["luminor_rtcp_generation"] == generation
+            assert (receipt["from_tag"], receipt["to_tag"]) == (peer_a, peer_b)
+            assert (receipt["from_monologue"], receipt["to_monologue"]) == (first[peer_a], first[peer_b])
+            opened = receipt["observed_sec"] * 1_000_000 + receipt["observed_usec"]
+            closed = delete["luminor_rtcp_closed_sec"] * 1_000_000 + delete["luminor_rtcp_closed_usec"]
+            assert created[0] * 1_000_000 + created[1] <= opened < closed
+
+            delayed = {"call-id": "p7-rtcp-delayed"}
+            offer = exchange({"command": "offer", **delayed, "from-tag": peer_a, "sdp": descriptions[0]})
+            assert offer["result"] == "ok"
+            try:
+                queued = exchange({"command": "delete", **delayed, "delete delay": 1})
+                assert queued["result"] == "ok" and delayed["call-id"] in request("list")["calls"]
+                assert "luminor_rtcp_closed_sec" not in queued and "luminor_rtcp_closed_usec" not in queued
+            finally:
+                immediate = exchange({"command": "delete", **delayed, "delete delay": 0})
+                assert immediate["result"] == "ok"
+            assert request("list")["calls"] == []
+
         return {"peers": [pair[1].getsockname() for pair in peers],
                 "relay": [(RELAY, ports[1]) for ports in (*relay, monitor_ports)],
                 "remaining_ng_sessions": 0,
                 "monologues": [mirrored[tag] for tag in (peer_a, peer_b, monitor)] if monologues else None,
-                "created": created}
+                "created": created, "generation": generation}
 
 
 def main():

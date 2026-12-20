@@ -1,0 +1,155 @@
+--- a/include/main.h
++++ b/include/main.h
+@@ -74,6 +74,7 @@
+ 	int			homer_ng_capt_proto;
+ 	gboolean		homer_rtcp_off;
+ 	gboolean		homer_rtcp_monologues;
++	char			luminor_rtcp_generation[33];
+ 	gboolean		homer_ng_on;
+ 	gboolean		no_fallback;
+ 	gboolean		reject_invalid_sdp;
+--- a/daemon/main.c
++++ b/daemon/main.c
+@@ -1301,6 +1301,18 @@
+ 	log_format(rtpe_config.log_format);
+ 	recording_fs_init(rtpe_config.spooldir, rtpe_config.rec_method, rtpe_config.rec_format);
+ 	rtpe_ssl_init();
++	if (rtpe_config.homer_rtcp_monologues) {
++		unsigned char generation[16];
++		const char hex[] = "0123456789abcdef";
++
++		if (RAND_bytes(generation, sizeof(generation)) != 1)
++			die("Could not initialize RTCP observation generation");
++		for (unsigned int i = 0; i < sizeof(generation); i++) {
++			rtpe_config.luminor_rtcp_generation[2 * i] = hex[generation[i] >> 4];
++			rtpe_config.luminor_rtcp_generation[2 * i + 1] = hex[generation[i] & 15];
++		}
++		rtpe_config.luminor_rtcp_generation[32] = '\0';
++	}
+ 
+ #ifdef HAVE_MQTT
+ 	if (mosquitto_lib_init() != MOSQ_ERR_SUCCESS)
+--- a/daemon/call_interfaces.c
++++ b/daemon/call_interfaces.c
+@@ -2178,6 +2178,45 @@
+ 	return 0;
+ }
+ 
++/* Called after a successful answer, with the call write-locked.
++ * The original request's from/to order has already been reversed in flags. */
++static void luminor_rtcp_answer(bencode_item_t *output, const call_t *call,
++		const sdp_ng_flags *flags, const struct call_monologue *answerer,
++		const struct call_monologue *offerer)
++{
++	struct timeval now;
++	bencode_item_t *receipt;
++
++	if (answerer == offerer || !flags->from_tag.len || !flags->to_tag.len ||
++			str_cmp_str(&answerer->tag, &flags->from_tag) ||
++			str_cmp_str(&offerer->tag, &flags->to_tag))
++		return;
++	if (flags->via_branch.len) {
++		bool answer_branch = !str_cmp_str0(&answerer->viabranch, &flags->via_branch);
++		bool offer_branch = !str_cmp_str0(&offerer->viabranch, &flags->via_branch);
++
++		if (answer_branch == offer_branch)
++			return;
++	} else if (answerer->viabranch.len || offerer->viabranch.len) {
++		return;
++	}
++	if (gettimeofday(&now, NULL))
++		return;
++
++	receipt = bencode_dictionary_add_dictionary(output, "luminor_rtcp_answer");
++	bencode_dictionary_add_string(receipt, "generation", rtpe_config.luminor_rtcp_generation);
++	bencode_dictionary_add_integer(receipt, "created_sec", call->created.tv_sec);
++	bencode_dictionary_add_integer(receipt, "created_usec", call->created.tv_usec);
++	bencode_dictionary_add_integer(receipt, "observed_sec", now.tv_sec);
++	bencode_dictionary_add_integer(receipt, "observed_usec", now.tv_usec);
++	bencode_dictionary_add_integer(receipt, "from_monologue", offerer->unique_id);
++	bencode_dictionary_add_integer(receipt, "to_monologue", answerer->unique_id);
++	bencode_dictionary_add_str_dup(receipt, "from_tag", &offerer->tag);
++	bencode_dictionary_add_str_dup(receipt, "to_tag", &answerer->tag);
++	if (flags->via_branch.len)
++		bencode_dictionary_add_str_dup(receipt, "via_branch", &flags->via_branch);
++}
++
+ static const char *call_offer_answer_ng(ng_buffer *ngbuf, bencode_item_t *input,
+ 		bencode_item_t *output, enum call_opmode opmode, const char* addr,
+ 		const endpoint_t *sin)
+@@ -2311,6 +2350,9 @@
+ 	}
+ 
+ 	dequeue_sdp_fragments(from_ml);
++
++	if (rtpe_config.homer_rtcp_monologues && opmode == OP_ANSWER && !ret && chopper->output->len)
++		luminor_rtcp_answer(output, call, &flags, from_ml, to_ml);
+ 
+ 	rwlock_unlock_w(&call->master_lock);
+ 
+@@ -2715,6 +2757,17 @@
+ 	g_list_free(ll);
+ }
+ 
++/* Caller holds the write lock before retiring the full call. This is a
++ * conservative cutoff, sampled while packet workers are excluded. */
++void ng_luminor_rtcp_close(bencode_item_t *output) {
++	struct timeval end;
++
++	if (gettimeofday(&end, NULL))
++		return;
++	bencode_dictionary_add_integer(output, "luminor_rtcp_closed_sec", end.tv_sec);
++	bencode_dictionary_add_integer(output, "luminor_rtcp_closed_usec", end.tv_usec);
++}
++
+ /* call must be locked */
+ void ng_call_stats(call_t *call, const str *fromtag, const str *totag, bencode_item_t *output,
+ 		struct call_stats *totals)
+@@ -2736,6 +2789,8 @@
+ 
+ 	bencode_dictionary_add_integer(output, "created", call->created.tv_sec);
+ 	bencode_dictionary_add_integer(output, "created_us", call->created.tv_usec);
++	if (rtpe_config.homer_rtcp_monologues)
++		bencode_dictionary_add_string(output, "luminor_rtcp_generation", rtpe_config.luminor_rtcp_generation);
+ 	bencode_dictionary_add_integer(output, "last signal", call->last_signal);
+ 	bencode_dictionary_add_integer(output, "last redis update", atomic64_get_na(&call->last_redis_update));
+ 
+--- a/daemon/call.c
++++ b/daemon/call.c
+@@ -4882,8 +4882,11 @@
+ 	goto success_unlock;
+ 
+ del_all:
+-	if (output)
++	if (output) {
+ 		ng_call_stats(c, fromtag, totag, output, NULL);
++		if (rtpe_config.homer_rtcp_monologues && !delete_delay && (!fromtag || !fromtag->len))
++			ng_luminor_rtcp_close(output);
++	}
+ 
+ 	for (__auto_type i = c->monologues.head; i; i = i->next) {
+ 		ml = i->data;
+--- a/daemon/rtcp.c
++++ b/daemon/rtcp.c
+@@ -1147,9 +1147,9 @@
+ 			return;
+ 		}
+ 		g_string_append_printf(ctx->json,
+-				"\"luminor_path\":{\"version\":1,\"created_sec\":%" G_GINT64_FORMAT
++				"\"luminor_path\":{\"version\":2,\"generation\":\"%s\",\"created_sec\":%" G_GINT64_FORMAT
+ 				",\"created_usec\":%ld,\"source_monologue\":%u,\"destination_monologue\":%u},",
+-				(gint64) c->created.tv_sec, (long) c->created.tv_usec,
++				rtpe_config.luminor_rtcp_generation, (gint64) c->created.tv_sec, (long) c->created.tv_usec,
+ 				in->monologue->unique_id, out->monologue->unique_id);
+ 	}
+ 	str_sanitize(ctx->json);
+--- a/include/call_interfaces.h
++++ b/include/call_interfaces.h
+@@ -276,6 +276,7 @@
+ const char *call_play_media_ng(bencode_item_t *, bencode_item_t *);
+ const char *call_stop_media_ng(bencode_item_t *, bencode_item_t *);
+ const char *call_play_dtmf_ng(bencode_item_t *, bencode_item_t *);
++void ng_luminor_rtcp_close(bencode_item_t *output);
+ void ng_call_stats(call_t *call, const str *fromtag, const str *totag, bencode_item_t *output,
+ 		struct call_stats *totals);
+ const char *call_publish_ng(ng_buffer *, bencode_item_t *, bencode_item_t *, const char *,

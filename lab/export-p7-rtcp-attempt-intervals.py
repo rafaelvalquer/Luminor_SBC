@@ -55,13 +55,24 @@ def export(pcap, correlated, *, monologues=False):
             for stats in (query[3], final):
                 assert path["created"] == [stats["created"], stats["created_us"]]
                 assert ids == {tag: leg["luminor_monologue_id"] for tag, leg in stats["tags"].items()}
-            intervals.append({
+            binding = {
                 "session": call["ng_id_sha256"], "boot": call["call"]["generation"],
                 "logical_call": call["call"]["logical_call"], "attempt": answered["attempt"],
                 "ng_branch": answered["ng_branch"], "created_us": path["created"][0] * 1_000_000 + path["created"][1],
                 "ingress": ids["from_tag"], "egress": ids["to_tag"],
                 "start_us": timestamps[start], "end_us": timestamps[end],
-            })
+            }
+            if "generation" in path:
+                binding["rtp_generation"] = path["generation"]
+            if "start_us" in path:
+                receipt = answer[3]["luminor_rtcp_answer"]
+                assert path["generation"] == receipt["generation"] == final["luminor_rtcp_generation"]
+                assert path["start_us"] == receipt["observed_sec"] * 1_000_000 + receipt["observed_usec"]
+                assert path["end_us"] == final["luminor_rtcp_closed_sec"] * 1_000_000 + final["luminor_rtcp_closed_usec"]
+                assert timestamps[answer[0]] <= path["start_us"] <= timestamps[answer[2]]
+                assert timestamps[end] <= path["end_us"] <= timestamps[delete_reply]
+                binding.update(rtp_generation=path["generation"], start_us=path["start_us"], end_us=path["end_us"])
+            intervals.append(binding)
             continue
         paths = rtcp_paths(query[3])
         assert paths == rtcp_paths(final)

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"encoding/binary"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
@@ -31,6 +32,7 @@ type RTCPObservation struct {
 // RTCPMonologuePath identifies one ordered parser pass within an NG incarnation.
 // The monologue IDs are zero-based and local to that incarnation.
 type RTCPMonologuePath struct {
+	Generation  [16]byte
 	CreatedUS   int64
 	Source      uint32
 	Destination uint32
@@ -180,10 +182,32 @@ func DecodeRTCPHEP(packet []byte, captureID uint32) (*RTCPObservation, error) {
 
 func decodeRTCPMonologuePath(raw json.RawMessage) (*RTCPMonologuePath, error) {
 	fields, err := rtcpObject(raw)
-	if err != nil || len(fields) != 5 {
+	if err != nil {
+		return nil, err
+	}
+	version, err := rtcpNumber(fields["version"], 8)
+	if err != nil {
+		return nil, err
+	}
+	var path RTCPMonologuePath
+	switch version {
+	case 1:
+		if len(fields) != 5 {
+			return nil, ErrRTCPDatagram
+		}
+	case 2:
+		var generation string
+		if len(fields) != 6 || json.Unmarshal(fields["generation"], &generation) != nil || len(generation) != 32 {
+			return nil, ErrRTCPDatagram
+		}
+		if _, err := hex.Decode(path.Generation[:], []byte(generation)); err != nil ||
+			path.Generation == ([16]byte{}) || hex.EncodeToString(path.Generation[:]) != generation {
+			return nil, ErrRTCPDatagram
+		}
+	default:
 		return nil, ErrRTCPDatagram
 	}
-	names := [...]string{"version", "created_sec", "created_usec", "source_monologue", "destination_monologue"}
+	names := [...]string{"created_sec", "created_usec", "source_monologue", "destination_monologue"}
 	var values [len(names)]uint32
 	for i, name := range names {
 		values[i], err = rtcpNumber(fields[name], 32)
@@ -191,12 +215,12 @@ func decodeRTCPMonologuePath(raw json.RawMessage) (*RTCPMonologuePath, error) {
 			return nil, err
 		}
 	}
-	if values[0] != 1 || values[1] == 0 || values[2] >= 1_000_000 {
+	if values[0] == 0 || values[1] >= 1_000_000 {
 		return nil, ErrRTCPDatagram
 	}
-	return &RTCPMonologuePath{
-		CreatedUS: int64(values[1])*1_000_000 + int64(values[2]), Source: values[3], Destination: values[4],
-	}, nil
+	path.CreatedUS = int64(values[0])*1_000_000 + int64(values[1])
+	path.Source, path.Destination = values[2], values[3]
+	return &path, nil
 }
 
 func rtcpEndpointKey(session [32]byte, endpoint netip.AddrPort) [32]byte {

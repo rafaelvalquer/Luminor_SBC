@@ -84,6 +84,9 @@ hep_monologues=${LUMINOR_MEDIA_TEST_RTCP_HEP_MONOLOGUES:-0}
 [[ $hep_monologues == 0 || ( $hep_monologues == 1 && $hep == 1 ) ]]
 monologue_probe=()
 if [[ $hep_monologues == 1 ]]; then monologue_probe=(--rtcp-monologues); fi
+hep_receipts=${LUMINOR_MEDIA_TEST_RTCP_HEP_RECEIPTS:-0}
+[[ $hep_receipts == 0 || ( $hep_receipts == 1 && $hep_monologues == 1 ) ]]
+if [[ $hep_receipts == 1 ]]; then monologue_probe+=(--rtcp-receipts); fi
 if [[ $hep == 1 ]]; then
     for artifact in hep-listener.log hep.json; do
         [[ ! -e "$proof/$artifact" && ! -L "$proof/$artifact" ]]

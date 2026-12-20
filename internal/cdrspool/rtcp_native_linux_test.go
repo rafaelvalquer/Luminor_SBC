@@ -107,6 +107,8 @@ func TestPostgresRTCPNativeAdmission(t *testing.T) {
 			}
 			wrongBranch := binding
 			wrongBranch.Attempt = 1
+			wrongGeneration := binding
+			wrongGeneration.Generation = strings.Repeat("f", 32)
 			wrongCreation := binding
 			wrongCreation.CreatedUS--
 			wrongPair := binding
@@ -120,6 +122,7 @@ func TestPostgresRTCPNativeAdmission(t *testing.T) {
 				frame      []byte
 			}{
 				{"wrong-branch", rtcpRetry, request(wrongBranch)},
+				{"wrong-generation", rtcpRejected, request(wrongGeneration)},
 				{"wrong-incarnation", rtcpRejected, request(wrongCreation)},
 				{"wrong-pair", rtcpRejected, request(wrongPair)},
 				{"overlapping-conflict", rtcpRejected, request(binding, wrongPair)},
@@ -176,6 +179,7 @@ func TestRTCPMonologueAdmissionExcludesMirror(t *testing.T) {
 	}
 	var fixture struct {
 		Monologues [3]uint32
+		Generation string
 		Created    [2]int64
 	}
 	readRTCPBindingFixture(t, dir, "fanout.json", &fixture)
@@ -197,7 +201,7 @@ func TestRTCPMonologueAdmissionExcludesMirror(t *testing.T) {
 		start := fixture.Created[0]*1_000_000 + fixture.Created[1]
 		bindings := []rtcpAdmissionBinding{{
 			Session: hex.EncodeToString(event.SessionKey[:]), Boot: strings.Repeat("1", 32),
-			LogicalCall: strings.Repeat("2", 64), Attempt: 1, CreatedUS: start,
+			LogicalCall: strings.Repeat("2", 64), Attempt: 1, CreatedUS: start, Generation: fixture.Generation,
 			Ingress: fixture.Monologues[0], Egress: fixture.Monologues[1], StartUS: start, EndUS: start + 60_000_000,
 		}}
 		request := rtcpAdmissionRequest{Version: 2, Packet: packet, Bindings: &bindings}

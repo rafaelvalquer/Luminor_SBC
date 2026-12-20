@@ -40,6 +40,7 @@ type rtcpAdmissionBinding struct {
 	LogicalCall string `json:"logical_call"`
 	Attempt     uint32 `json:"attempt"`
 	NGBranch    string `json:"ng_branch"`
+	Generation  string `json:"rtp_generation,omitempty"`
 	CreatedUS   int64  `json:"created_us"`
 	Ingress     uint32 `json:"ingress"`
 	Egress      uint32 `json:"egress"`
@@ -239,6 +240,15 @@ func rtcpMonologueIntervals(bindings []rtcpAdmissionBinding, event mediatrace.RT
 			return nil, ErrInvalid
 		}
 		path := mediatrace.RTCPMonologuePath{CreatedUS: binding.CreatedUS, Source: binding.Ingress, Destination: binding.Egress}
+		if binding.Generation != "" {
+			if !eviDigest(binding.Generation, len(path.Generation)) {
+				return nil, ErrInvalid
+			}
+			_, _ = hex.Decode(path.Generation[:], []byte(binding.Generation))
+			if path.Generation == ([16]byte{}) {
+				return nil, ErrInvalid
+			}
+		}
 		for _, leg := range [...]mediatrace.RTCPLeg{mediatrace.RTCPIngress, mediatrace.RTCPEgress} {
 			ref.Leg = leg
 			interval, err := mediatrace.NewRTCPMonologueInterval(ref, event.CaptureID, event.SessionKey,
@@ -258,7 +268,7 @@ func conflictingRTCPPair(binding rtcpAdmissionBinding, previous []rtcpAdmissionB
 	for _, other := range previous {
 		if binding.Boot == other.Boot && binding.LogicalCall == other.LogicalCall && binding.Attempt == other.Attempt &&
 			binding.StartUS < other.EndUS && other.StartUS < binding.EndUS &&
-			(binding.CreatedUS != other.CreatedUS || binding.NGBranch != other.NGBranch ||
+			(binding.CreatedUS != other.CreatedUS || binding.NGBranch != other.NGBranch || binding.Generation != other.Generation ||
 				binding.Ingress != other.Ingress || binding.Egress != other.Egress) {
 			return true
 		}

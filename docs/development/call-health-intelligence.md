@@ -1815,3 +1815,32 @@ No PostgreSQL 17.12 offline, o executável Linux `luminor-cdr-spool serve-rtcp` 
 | replay.log | `b57561c2359181351939082a15cef6c83c3b6d009bad501df83b49c821777075` |
 
 A revisão independente e os controles sustentam QG1, QG2, QG5, QG6, QG8, QG9 e QG10 no recorte da admissão administrativa. A prova de SIP/RTP do produtor está no checkpoint anterior. QG4 em engines e QG7 de carga preservam seus critérios na ativação persistente.
+
+### Recibos NG e geração de processo para o RTCP
+
+A candidata de laboratório RTPengine 12.5.1.31 gera uma identidade de 128 bits no início do processo, somente com a opção `--homer-enable-rtcp-monologues`. O identificador é imutável até a saída do processo. O HEP nativo usa `luminor_path` versão 2 e inclui a geração junto à criação e ao par de monólogos. O NG devolve `luminor_rtcp_generation` nas estatísticas. As capturas anteriores no formato HEP nativo versão 1 permanecem reproduzíveis.
+
+A resposta NG inclui `luminor_rtcp_answer` somente após a aplicação bem-sucedida da resposta SDP e antes da liberação do lock de escrita da chamada. O recibo inclui geração, criação, horário e par de monólogos na ordem das tags da requisição. Se o par estiver associado a um ramo, a requisição deve indicar esse ramo e a correspondência deve ser única. Para o encerramento integral e imediato, o NG inclui `luminor_rtcp_closed_sec` e `luminor_rtcp_closed_usec`. A engine amostra o corte antes de aposentar a mídia e de liberar o lock. Uma exclusão adiada pode continuar com mídia ativa e fica sem recibo de fechamento.
+
+A admissão V2 do spool aceita `rtp_generation` no vínculo. Para HEP nativo versão 2, as duas gerações devem coincidir. A versão anterior só pode ser associada a uma evidência histórica sem geração. O adaptador de laboratório extrai os limites de recibos conferidos no PCAP, cruzando a resposta NG, as tags, o ramo e os timestamps HEP. A prova cobre chamadas cuja captura comprova ausência de alteração intermediária do par. Uma oferta que altere o caminho antes do próximo answer pode invalidar a janela anterior. O projeto ainda precisa registrar essa transição e transportar os recibos por fonte autenticada em serviço.
+
+Em Debian offline, a candidata produziu dois recibos de resposta e dois cortes terminais nas chamadas com failover 503 → 200. O auditor situou 12 relatórios nas janelas atestadas e cruzou a geração, as tags e o ramo do NG com o HEP. O runner legado de monólogos passou com a nova geração presente. O spool e PostgreSQL 17.12 passaram no replay dos recibos e recusaram geração divergente. `go vet ./...` e `go test -race -count=1 ./...` passaram.
+
+Toda a lógica nova de geração, amostragem e formatação nos objetos `main.o`, `call_interfaces.strhash.o` e `rtcp.o` passou nos dois failovers sob ASan e UBSan no perfil de relay. A primeira tentativa de instrumentar também `call.o` parou na inserção da lista upstream no primeiro offer. O build final conserva o chamador em `call.o` e instrumenta a criação do recibo em `call_interfaces.strhash.o`. A detecção de vazamentos estava desabilitada. O caso da build transcoding com ASan segue na matriz anterior.
+
+A Lightsail repetiu CQ e LQ sob a fila exclusiva no lote `~/luminor-lab/packages/p7-rtcp-receipts-256b07b3a1cb`. Dois daemons iniciados em sequência emitiram gerações distintas. Cada rodada validou o recibo de fechamento imediato, a ausência de fechamento no delete adiado, cinco HEPs e zero sessões residuais. Rede, firewall, listeners e console HTTP 200 conferiram antes e depois.
+
+| Artefato | SHA-256 |
+| --- | --- |
+| Binário candidato | `ffb1614d94ceef9b2134ce1f207afb9ff5129cd6f75fbc39e347441b4032374f` |
+| Binário relay ASan/UBSan | `1ecd9f60cb4157315d1f06d6f65ae7b1690bd4b816bfb9c2c490b1dea4c60662` |
+| receipt-sip-published/call.pcap | `950694bf1c56fb65dbd2fbb3fe50adc7b29db00c1d4bf7a55c843881d09a9d39` |
+| receipt-sip-published/correlation.json | `b5c2a01d724c0eb66dac7d062dcf43f0090bbbcf4b4725e3d2986a8bc14bb1df` |
+| receipt-published-admission/bindings.json | `31fe755f1690d9f56b4a1be3103a08839d7f7e0fc25643658fc4b26dfaaee202` |
+| receipt-published-admission/switch.hex | `27addb23dd4caccc1dae8c652b2b0fb77e1bc506784f7be23429952a46765050` |
+| receipt-sip-published-asan/call.pcap | `a3012e015ac838c8fd6049bf58acd66e5daed24679a6c0860863815ed33171b8` |
+| Lightsail input.tar | `256b07b3a1cbe5ca20ec768a2edd6d346fac6fda88a251170192329f08741588` |
+| Lightsail proof/cq.pcap | `3a244787ff0bf147b8d1a108e3e6b04fa8f17062abd7fce93f0183660d3bf9fb` |
+| Lightsail proof/lq.pcap | `c0cead7c941a6900c64ff1e43c7cacaef945b009ada247137425e40675bab34e` |
+
+Reproduza o failover com `LUMINOR_MEDIA_TEST_RTCP_HEP_RECEIPTS=1` além das opções de observação de monólogos e troca de fonte da bancada anterior. Para repetir o spool com os limites da engine, exporte os vínculos com `lab/export-p7-rtcp-attempt-intervals.py --monologues` e use a fixture `receipt-published-admission`. A revisão independente conferiu o lock, a ordem das tags e a fronteira temporal. QG7 e a homologação persistente continuam pendentes.
