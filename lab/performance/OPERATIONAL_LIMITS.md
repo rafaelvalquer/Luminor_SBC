@@ -23,3 +23,7 @@ Após transferir capturas verificadas para retenção privada, a Lightsail compl
 A segunda janela Hostinger a 50 chamadas e 4 CAPS em RC.2 Optimized também cumpriu SIP, mídia, drenagem e p99 interno, de 2,203 ms. A terceira repetição começou depois dos blocos mistos. [Prova](evidence/rc2-local-pcma-50-4-1800-r2.json)
 
 A repetição Ryzen de 30 min a 52 chamadas e 4 CAPS completou SIP, áudio, drenagem e limpeza de sockets. O p99 interno de 5,007 ms excedeu a meta. A janela ficou fora do patamar operacional. [Prova](evidence/bridge-ryzen-52-4-1800-r2.json)
+
+A terceira janela local da Hostinger a 50/4 em RC.2 Optimized passou em SIP, áudio e drenagem e excedeu 5 ms de p99 interno. A série de 50 chamadas ficou fora da qualificação de sustentação. O próximo degrau investigado é 40 chamadas a 4 CAPS de abertura. O cálculo de margem depende de completar a série no patamar válido. [R1](evidence/rc2-local-pcma-50-4-1800.json) · [R2](evidence/rc2-local-pcma-50-4-1800-r2.json) · [R3](evidence/rc2-local-pcma-50-4-1800-r3.json)
+
+Na Lightsail, a auditoria também detectou que o prazo fixo de 1.800 s da engine terminava antes da coorte Bridge de 30 min. O executor local passou a propagar o prazo calculado, com regressão em Userspace e Kernel. O requisito de disco de 4.251.648 KiB livres para 36/8 continua bloqueante. A compressão histórica projeta 268–275 MiB e o espaço observado após a reserva foi de 54–265 MiB.

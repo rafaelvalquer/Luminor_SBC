@@ -13,6 +13,7 @@ Os degraus exploratórios de Bridge Userspace chegaram a 25 diálogos simultâne
 | Transcoding Standard | PCMA/PCMU ↔ G.729 a 200/100, ABBA local de 4 s. [Provas](evidence/rc2-ryzen-abba-carga.json) | PCMA/PCMU ↔ G.729, 400 a 200 CAPS, ABBA local de 4 s | PCMA/PCMU ↔ G.729, 10 a 2 CAPS por 60 s em ABBA local. [PCMA](evidence/rc2-local-lightsail-pcma-10-60.json) · [PCMU](evidence/rc2-local-lightsail-pcmu-10-60.json) |
 | Transcoding Luminor Optimized | PCMA/PCMU ↔ G.729 a 200/100, ABBA local de 4 s. [Provas](evidence/rc2-ryzen-abba-carga.json) | PCMA/PCMU ↔ G.729, 400 a 200 CAPS, ABBA local de 4 s. PCMA ↔ G.729, 150 a 30 CAPS por 300 s em uma janela local. [Prova](evidence/rc2-local-pcma-150-300.json) | PCMA/PCMU ↔ G.729, 10 a 2 CAPS por 60 s em ABBA local. [PCMA](evidence/rc2-local-lightsail-pcma-10-60.json) · [PCMU](evidence/rc2-local-lightsail-pcmu-10-60.json) |
 | Forced Transcoding | Configuração bloqueada no compilador fixado. [Pré-teste](evidence/forced-transcoding-config-preflight.json) | Mesmo compilador fixado | Mesmo compilador fixado |
+| Standard sem G.729 | Pendente | Pendente | PCMA ↔ PCMU e PCMA ↔ Opus em uma chamada por par. G.722 reproduziu divergência de contagem nas duas saídas. [Provas](evidence/standard-pairs-lightsail.json) |
 | Transcoding unidirecional | Pendente | Pendente | Uma chamada por combinação de codec, sentido e engine. [Standard](evidence/rc2-direction-lightsail-standard.json) · [Optimized](evidence/rc2-direction-lightsail.json) |
 | Secure Media | Pendente | Pendente | Uma chamada funcional em cada direção RTP/SRTP e em SRTP/SRTP com TLS 1.3. Capacidade pendente. [Provas](evidence/secure-media-lightsail.json) |
 | CAPS sustentáveis | Pendente | Pendente | Pendente |
@@ -44,6 +45,6 @@ No Ryzen de uma CPU, o intervalo de transição de continuidade no Bridge PCMA f
 
 Os pares nas tabelas indicam chamadas simultâneas e CAPS configurados. Compare variantes a partir da mesma topologia e classe de tráfego. As fronteiras de continuidade e de p99 podem ocorrer em patamares distintos.
 
-A Hostinger cumpriu a meta de p99 e os critérios de SIP, RTP e drenagem na primeira execução de 30 min a 50 chamadas e 4 CAPS em RC.2 Optimized. A afirmação de capacidade sustentável depende das outras repetições. [Evidência](evidence/rc2-local-pcma-50-4-1800.json)
+A Hostinger completou três janelas de 30 min a 50 chamadas e 4 CAPS de abertura em RC.2 Optimized. SIP, RTP e drenagem passaram nas três. Os p99 internos foram 1,879, 2,203 e 11,193 ms, com reprovação na terceira janela pelo critério de 5 ms. O degrau de 50 chamadas ficou fora da faixa sustentável verificada. [R1](evidence/rc2-local-pcma-50-4-1800.json) · [R2](evidence/rc2-local-pcma-50-4-1800-r2.json) · [R3](evidence/rc2-local-pcma-50-4-1800-r3.json)
 
 Os maiores degraus Bridge com 60 s de SIP e mídia válidos estão reunidos nos formatos [CSV](evidence/bridge-pcma-degraus-observados.csv) e [gráfico](evidence/bridge-pcma-degraus-observados.svg).

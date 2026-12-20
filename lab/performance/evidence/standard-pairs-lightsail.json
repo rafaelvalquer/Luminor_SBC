@@ -1,0 +1,776 @@
+{
+  "schema": 1,
+  "escopo": "pilotos Standard PCMA bidirecional na Lightsail",
+  "rodadas": [
+    {
+      "ambiente": "lightsail_local",
+      "namespace_rede": "net:[4026532314]",
+      "codec_uac": "PCMA",
+      "codec_uas": "PCMU",
+      "engine": "reference",
+      "core": "9ce3c1744d85bc00feae68e2681fae94373be468",
+      "runtime_sha256": {
+        "bin/opensips": "c6466285f748a37686862b4545eb8fc1e22cba43e9b602914a359ec146caf0d5",
+        "bin/rtpengine": "bcd7265c3d20767532f5dcdd825e6ce827fcb1c63a1d9f3922de7c817e7d3a9e",
+        "opensips-example.cfg": "bd716200bf842d7e6f7a1fe7a5655de335b246cfdd623766c8f2f999ee768762"
+      },
+      "elf_esperado_sha256": "d710246a5350d00055d171c01b7446c2151b074d24f85cb87d0082fa3de08d8d",
+      "chamadas": 1,
+      "midia_s": 4,
+      "status": "PASS_FUNCIONAL",
+      "inicio_utc": "2026-12-20T04:52:09.684705+00:00",
+      "cpus_sbc": [
+        0
+      ],
+      "cpus_gerador": [
+        1
+      ],
+      "sip": {
+        "establishment_extents": {
+          "invite_ns": [
+            1797742331627340000,
+            1797742331627340000
+          ],
+          "answer_ns": [
+            1797742331657315000,
+            1797742331657315000
+          ],
+          "invite_200_ns": [
+            29975000
+          ]
+        },
+        "window_start_ns": 1797742333408470000,
+        "window_end_ns": 1797742335408470000,
+        "plateau_start_ns": 1797742331657638000,
+        "plateau_end_ns": 1797742337159302000,
+        "min_established": 1,
+        "max_established": 1,
+        "attempts": 1,
+        "completed": 1,
+        "failed": 0,
+        "retransmissions": 0,
+        "invite_200_ms": {
+          "p50": 29.975,
+          "p95": 29.975,
+          "p99": 29.975
+        },
+        "caps_observed": null,
+        "cps_established_observed": null,
+        "uas": {
+          "establishment_extents": {
+            "invite_ns": [
+              1797742331654782000,
+              1797742331654782000
+            ],
+            "answer_ns": [
+              1797742331655483000,
+              1797742331655483000
+            ],
+            "invite_200_ns": [
+              701000
+            ]
+          },
+          "window_start_ns": 1797742333408592500,
+          "window_end_ns": 1797742335408592500,
+          "plateau_start_ns": 1797742331657638000,
+          "plateau_end_ns": 1797742337159547000,
+          "min_established": 1,
+          "max_established": 1,
+          "attempts": 1,
+          "completed": 1,
+          "failed": 0,
+          "retransmissions": 0,
+          "invite_200_ms": {
+            "p50": 0.701,
+            "p95": 0.701,
+            "p99": 0.701
+          },
+          "caps_observed": null,
+          "cps_established_observed": null
+        }
+      },
+      "sdp": {
+        "192.168.56.10>192.168.56.20": {
+          "codec": "PCMA",
+          "porta": 21000
+        },
+        "192.168.56.20>192.168.56.30": {
+          "codec": "PCMU",
+          "porta": 30038
+        },
+        "192.168.56.30>192.168.56.20": {
+          "codec": "PCMU",
+          "porta": 22000
+        },
+        "192.168.56.20>192.168.56.10": {
+          "codec": "PCMA",
+          "porta": 30076
+        }
+      },
+      "rtp": {
+        "192.168.56.10>192.168.56.20": {
+          "ssrc": 350094363,
+          "seq": 0,
+          "timestamp": 8864,
+          "payload_sha256": "a8f796c899bda15ca4d42472ca13f7b1609d9597644277a42c4e35fedce74376",
+          "frames": 200,
+          "prefix_sha256": "a8f796c899bda15ca4d42472ca13f7b1609d9597644277a42c4e35fedce74376",
+          "window_frames": 100,
+          "max_arrival_gap_ms": 23.963,
+          "max_jitter_ms": 0.7229451881292472,
+          "pt": 8,
+          "codec": "PCMA",
+          "bytes": 32000
+        },
+        "192.168.56.20>192.168.56.30": {
+          "ssrc": 350094363,
+          "seq": 0,
+          "timestamp": 8864,
+          "payload_sha256": "dd80e7fa66c55df8a5c0fc72df317e570d7ade97ce68a7313feb939aed6d6dfb",
+          "frames": 200,
+          "prefix_sha256": "dd80e7fa66c55df8a5c0fc72df317e570d7ade97ce68a7313feb939aed6d6dfb",
+          "window_frames": 100,
+          "max_arrival_gap_ms": 20.568,
+          "max_jitter_ms": 0.0758563611204623,
+          "pt": 0,
+          "codec": "PCMU",
+          "bytes": 32000,
+          "tom_hz": 440,
+          "janelas_tom": 20,
+          "janelas_total": 20
+        },
+        "192.168.56.30>192.168.56.20": {
+          "ssrc": 350094363,
+          "seq": 0,
+          "timestamp": 9472,
+          "payload_sha256": "665f30b6ab3e2a7820b218603d1bc9f50585f60232fee718847f59e2ec3ce1dd",
+          "frames": 200,
+          "prefix_sha256": "665f30b6ab3e2a7820b218603d1bc9f50585f60232fee718847f59e2ec3ce1dd",
+          "window_frames": 100,
+          "max_arrival_gap_ms": 20.059,
+          "max_jitter_ms": 0.010823064815911082,
+          "pt": 0,
+          "codec": "PCMU",
+          "bytes": 32000
+        },
+        "192.168.56.20>192.168.56.10": {
+          "ssrc": 350094363,
+          "seq": 0,
+          "timestamp": 9472,
+          "payload_sha256": "e8af8cd2a51f1586d23c428cb3704619cfacd60f167e1c15867c9f3a864ac302",
+          "frames": 200,
+          "prefix_sha256": "e8af8cd2a51f1586d23c428cb3704619cfacd60f167e1c15867c9f3a864ac302",
+          "window_frames": 100,
+          "max_arrival_gap_ms": 20.509,
+          "max_jitter_ms": 0.06654729456212911,
+          "pt": 8,
+          "codec": "PCMA",
+          "bytes": 32000,
+          "tom_hz": 880,
+          "janelas_tom": 20,
+          "janelas_total": 20
+        }
+      },
+      "fontes_sha256": {
+        "192.168.56.10": "a8f796c899bda15ca4d42472ca13f7b1609d9597644277a42c4e35fedce74376",
+        "192.168.56.30": "665f30b6ab3e2a7820b218603d1bc9f50585f60232fee718847f59e2ec3ce1dd"
+      },
+      "pcap_sha256": "aae17afc1fcba872091dee343903f79b38c831e024c141fb9aa6fbed37256c72",
+      "perfil_sip_sha256": "69881f38651c5b61a48062899a4cb7824088a62bea8dbac82df2106e9bb52c29",
+      "elf_sha256": "d710246a5350d00055d171c01b7446c2151b074d24f85cb87d0082fa3de08d8d",
+      "ng": [
+        {
+          "chain": "PCMU/8000 -> PCMA/8000",
+          "num": 0,
+          "packets": 200,
+          "bytes": 32000,
+          "samples": 32000
+        },
+        {
+          "chain": "PCMA/8000 -> PCMU/8000",
+          "num": 0,
+          "packets": 200,
+          "bytes": 32000,
+          "samples": 32000
+        }
+      ],
+      "ng_sessoes_finais": 0,
+      "rtpengine_rss_pico_bytes": 42864640,
+      "rtpengine_threads": 24,
+      "cpu": {
+        "processo_s": 0.05,
+        "janela_s": 6.69037240697071,
+        "resolucao_s": 0.01,
+        "cpu_s_por_chamada": 0.05,
+        "mhz_antes": [
+          2499.996,
+          2499.996
+        ],
+        "mhz_depois": [
+          2499.996,
+          2499.996
+        ]
+      },
+      "sha256_relatorio_privado": "8ce60a10cd9e7ca495f13528afefd87f74527a91358793c1f9c0ff9d43d87507",
+      "sha256_snapshot_antes_depois": "7c4fcba07687a577efd131de8d0a2fd7ef9ffd539b656ede22778f362aedff7f",
+      "descartes_kernel": 0,
+      "cadencia": {
+        "uac-sbc": {
+          "pacotes": 200,
+          "pt": 8,
+          "primeiro_timestamp": 8864,
+          "passos": [
+            {
+              "seq": 1,
+              "timestamp": 160,
+              "ocorrencias": 199
+            }
+          ]
+        },
+        "sbc-uac": {
+          "pacotes": 200,
+          "pt": 8,
+          "primeiro_timestamp": 9472,
+          "passos": [
+            {
+              "seq": 1,
+              "timestamp": 160,
+              "ocorrencias": 199
+            }
+          ]
+        },
+        "sbc-uas": {
+          "pacotes": 200,
+          "pt": 0,
+          "primeiro_timestamp": 8864,
+          "passos": [
+            {
+              "seq": 1,
+              "timestamp": 160,
+              "ocorrencias": 199
+            }
+          ]
+        },
+        "uas-sbc": {
+          "pacotes": 200,
+          "pt": 0,
+          "primeiro_timestamp": 9472,
+          "passos": [
+            {
+              "seq": 1,
+              "timestamp": 160,
+              "ocorrencias": 199
+            }
+          ]
+        }
+      }
+    },
+    {
+      "ambiente": "lightsail_local",
+      "namespace_rede": "net:[4026532314]",
+      "codec_uac": "PCMA",
+      "codec_uas": "G722",
+      "engine": "reference",
+      "core": "9ce3c1744d85bc00feae68e2681fae94373be468",
+      "runtime_sha256": {
+        "bin/opensips": "c6466285f748a37686862b4545eb8fc1e22cba43e9b602914a359ec146caf0d5",
+        "bin/rtpengine": "bcd7265c3d20767532f5dcdd825e6ce827fcb1c63a1d9f3922de7c817e7d3a9e",
+        "opensips-example.cfg": "bd716200bf842d7e6f7a1fe7a5655de335b246cfdd623766c8f2f999ee768762"
+      },
+      "elf_esperado_sha256": "d710246a5350d00055d171c01b7446c2151b074d24f85cb87d0082fa3de08d8d",
+      "chamadas": 1,
+      "midia_s": 4,
+      "status": "INVALIDO",
+      "inicio_utc": "2026-12-20T04:52:21.258447+00:00",
+      "cpus_sbc": [
+        0
+      ],
+      "cpus_gerador": [
+        1
+      ],
+      "motivo": "Contagem RTP divergente em ('192.168.56.20', '192.168.56.30'): 199",
+      "sha256_relatorio_privado": "d6b18e46876ac885f818e2df9cd9b1157cdeaa6389234f54a4bcb8b4f9b1ab6b",
+      "sha256_snapshot_antes_depois": "7c4fcba07687a577efd131de8d0a2fd7ef9ffd539b656ede22778f362aedff7f",
+      "pcap_sha256": "c92f7dc504782eb31be8ba54c955aaa13ca3a8d1aa74065e1294bb8057365fbe",
+      "descartes_kernel": 0,
+      "cadencia": {
+        "uac-sbc": {
+          "pacotes": 200,
+          "pt": 8,
+          "primeiro_timestamp": 8864,
+          "passos": [
+            {
+              "seq": 1,
+              "timestamp": 160,
+              "ocorrencias": 199
+            }
+          ]
+        },
+        "sbc-uac": {
+          "pacotes": 199,
+          "pt": 8,
+          "primeiro_timestamp": 9440,
+          "passos": [
+            {
+              "seq": 1,
+              "timestamp": 160,
+              "ocorrencias": 198
+            }
+          ]
+        },
+        "sbc-uas": {
+          "pacotes": 199,
+          "pt": 9,
+          "primeiro_timestamp": 8864,
+          "passos": [
+            {
+              "seq": 1,
+              "timestamp": 160,
+              "ocorrencias": 198
+            }
+          ]
+        },
+        "uas-sbc": {
+          "pacotes": 200,
+          "pt": 9,
+          "primeiro_timestamp": 9440,
+          "passos": [
+            {
+              "seq": 1,
+              "timestamp": 160,
+              "ocorrencias": 199
+            }
+          ]
+        }
+      }
+    },
+    {
+      "ambiente": "lightsail_local",
+      "namespace_rede": "net:[4026532314]",
+      "codec_uac": "PCMA",
+      "codec_uas": "OPUS",
+      "engine": "reference",
+      "core": "9ce3c1744d85bc00feae68e2681fae94373be468",
+      "runtime_sha256": {
+        "bin/opensips": "c6466285f748a37686862b4545eb8fc1e22cba43e9b602914a359ec146caf0d5",
+        "bin/rtpengine": "bcd7265c3d20767532f5dcdd825e6ce827fcb1c63a1d9f3922de7c817e7d3a9e",
+        "opensips-example.cfg": "bd716200bf842d7e6f7a1fe7a5655de335b246cfdd623766c8f2f999ee768762"
+      },
+      "elf_esperado_sha256": "d710246a5350d00055d171c01b7446c2151b074d24f85cb87d0082fa3de08d8d",
+      "chamadas": 1,
+      "midia_s": 4,
+      "status": "INVALIDO",
+      "inicio_utc": "2026-12-20T04:52:31.968389+00:00",
+      "cpus_sbc": [
+        0
+      ],
+      "cpus_gerador": [
+        1
+      ],
+      "motivo": "SSRC, sequência ou cadência RTP divergente",
+      "sha256_relatorio_privado": "890a6f3aa07587cbb941c64d7da5371e840011399bb63cda191001badbb5596d",
+      "sha256_snapshot_antes_depois": "7c4fcba07687a577efd131de8d0a2fd7ef9ffd539b656ede22778f362aedff7f",
+      "pcap_sha256": "f24b083606b980e2b61cc77e59337dafca1a7ffd907e1f27cb761a71cc82e7cc",
+      "descartes_kernel": 0,
+      "cadencia": {
+        "uac-sbc": {
+          "pacotes": 200,
+          "pt": 8,
+          "primeiro_timestamp": 8864,
+          "passos": [
+            {
+              "seq": 1,
+              "timestamp": 160,
+              "ocorrencias": 199
+            }
+          ]
+        },
+        "sbc-uac": {
+          "pacotes": 200,
+          "pt": 8,
+          "primeiro_timestamp": 0,
+          "passos": [
+            {
+              "seq": 1,
+              "timestamp": 160,
+              "ocorrencias": 198
+            },
+            {
+              "seq": 1,
+              "timestamp": 1120,
+              "ocorrencias": 1
+            }
+          ]
+        },
+        "sbc-uas": {
+          "pacotes": 200,
+          "pt": 96,
+          "primeiro_timestamp": 8864,
+          "passos": [
+            {
+              "seq": 1,
+              "timestamp": 960,
+              "ocorrencias": 199
+            }
+          ]
+        },
+        "uas-sbc": {
+          "pacotes": 200,
+          "pt": 96,
+          "primeiro_timestamp": 0,
+          "passos": [
+            {
+              "seq": 1,
+              "timestamp": 960,
+              "ocorrencias": 199
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "repeticao": [
+    {
+      "ambiente": "lightsail_local",
+      "namespace_rede": "net:[4026532314]",
+      "codec_uac": "PCMA",
+      "codec_uas": "G722",
+      "engine": "reference",
+      "core": "9ce3c1744d85bc00feae68e2681fae94373be468",
+      "runtime_sha256": {
+        "bin/opensips": "c6466285f748a37686862b4545eb8fc1e22cba43e9b602914a359ec146caf0d5",
+        "bin/rtpengine": "bcd7265c3d20767532f5dcdd825e6ce827fcb1c63a1d9f3922de7c817e7d3a9e",
+        "opensips-example.cfg": "bd716200bf842d7e6f7a1fe7a5655de335b246cfdd623766c8f2f999ee768762"
+      },
+      "elf_esperado_sha256": "d710246a5350d00055d171c01b7446c2151b074d24f85cb87d0082fa3de08d8d",
+      "chamadas": 1,
+      "midia_s": 4,
+      "status": "INVALIDO",
+      "inicio_utc": "2026-12-20T04:55:19.210114+00:00",
+      "cpus_sbc": [
+        0
+      ],
+      "cpus_gerador": [
+        1
+      ],
+      "motivo": "Contagem RTP divergente em ('192.168.56.20', '192.168.56.30'): 199",
+      "sha256_relatorio_privado": "0e22855b09ef8724290ca26d7b00e4b7aeac268aa743af06b40477a5063edc0b",
+      "sha256_snapshot_antes_depois": "7c4fcba07687a577efd131de8d0a2fd7ef9ffd539b656ede22778f362aedff7f",
+      "pcap_sha256": "00772944441049023f17e5e9b6f3e08ea30e0b8dabd8d7b629f53dd0e087b70a",
+      "descartes_kernel": 0,
+      "cadencia": {
+        "uac-sbc": {
+          "pacotes": 200,
+          "pt": 8,
+          "primeiro_timestamp": 8896,
+          "passos": [
+            {
+              "seq": 1,
+              "timestamp": 160,
+              "ocorrencias": 199
+            }
+          ]
+        },
+        "sbc-uac": {
+          "pacotes": 199,
+          "pt": 8,
+          "primeiro_timestamp": 9408,
+          "passos": [
+            {
+              "seq": 1,
+              "timestamp": 160,
+              "ocorrencias": 198
+            }
+          ]
+        },
+        "sbc-uas": {
+          "pacotes": 199,
+          "pt": 9,
+          "primeiro_timestamp": 8896,
+          "passos": [
+            {
+              "seq": 1,
+              "timestamp": 160,
+              "ocorrencias": 198
+            }
+          ]
+        },
+        "uas-sbc": {
+          "pacotes": 200,
+          "pt": 9,
+          "primeiro_timestamp": 9408,
+          "passos": [
+            {
+              "seq": 1,
+              "timestamp": 160,
+              "ocorrencias": 199
+            }
+          ]
+        }
+      }
+    },
+    {
+      "ambiente": "lightsail_local",
+      "namespace_rede": "net:[4026532314]",
+      "codec_uac": "PCMA",
+      "codec_uas": "OPUS",
+      "engine": "reference",
+      "core": "9ce3c1744d85bc00feae68e2681fae94373be468",
+      "runtime_sha256": {
+        "bin/opensips": "c6466285f748a37686862b4545eb8fc1e22cba43e9b602914a359ec146caf0d5",
+        "bin/rtpengine": "bcd7265c3d20767532f5dcdd825e6ce827fcb1c63a1d9f3922de7c817e7d3a9e",
+        "opensips-example.cfg": "bd716200bf842d7e6f7a1fe7a5655de335b246cfdd623766c8f2f999ee768762"
+      },
+      "elf_esperado_sha256": "d710246a5350d00055d171c01b7446c2151b074d24f85cb87d0082fa3de08d8d",
+      "chamadas": 1,
+      "midia_s": 4,
+      "status": "PASS_FUNCIONAL",
+      "inicio_utc": "2026-12-20T04:55:30.381304+00:00",
+      "cpus_sbc": [
+        0
+      ],
+      "cpus_gerador": [
+        1
+      ],
+      "sip": {
+        "establishment_extents": {
+          "invite_ns": [
+            1797742532383513000,
+            1797742532383513000
+          ],
+          "answer_ns": [
+            1797742532411204000,
+            1797742532411204000
+          ],
+          "invite_200_ns": [
+            27691000
+          ]
+        },
+        "window_start_ns": 1797742534165431000,
+        "window_end_ns": 1797742536165431000,
+        "plateau_start_ns": 1797742532411565000,
+        "plateau_end_ns": 1797742537919297000,
+        "min_established": 1,
+        "max_established": 1,
+        "attempts": 1,
+        "completed": 1,
+        "failed": 0,
+        "retransmissions": 0,
+        "invite_200_ms": {
+          "p50": 27.691,
+          "p95": 27.691,
+          "p99": 27.691
+        },
+        "caps_observed": null,
+        "cps_established_observed": null,
+        "uas": {
+          "establishment_extents": {
+            "invite_ns": [
+              1797742532408673000,
+              1797742532408673000
+            ],
+            "answer_ns": [
+              1797742532408859000,
+              1797742532408859000
+            ],
+            "invite_200_ns": [
+              186000
+            ]
+          },
+          "window_start_ns": 1797742534165562500,
+          "window_end_ns": 1797742536165562500,
+          "plateau_start_ns": 1797742532411565000,
+          "plateau_end_ns": 1797742537919560000,
+          "min_established": 1,
+          "max_established": 1,
+          "attempts": 1,
+          "completed": 1,
+          "failed": 0,
+          "retransmissions": 0,
+          "invite_200_ms": {
+            "p50": 0.186,
+            "p95": 0.186,
+            "p99": 0.186
+          },
+          "caps_observed": null,
+          "cps_established_observed": null
+        }
+      },
+      "sdp": {
+        "192.168.56.10>192.168.56.20": {
+          "codec": "PCMA",
+          "porta": 21000
+        },
+        "192.168.56.20>192.168.56.30": {
+          "codec": "OPUS",
+          "porta": 30074
+        },
+        "192.168.56.30>192.168.56.20": {
+          "codec": "OPUS",
+          "porta": 22000
+        },
+        "192.168.56.20>192.168.56.10": {
+          "codec": "PCMA",
+          "porta": 30018
+        }
+      },
+      "rtp": {
+        "192.168.56.10>192.168.56.20": {
+          "ssrc": 436759336,
+          "seq": 0,
+          "timestamp": 8864,
+          "payload_sha256": "a8f796c899bda15ca4d42472ca13f7b1609d9597644277a42c4e35fedce74376",
+          "frames": 200,
+          "prefix_sha256": "a8f796c899bda15ca4d42472ca13f7b1609d9597644277a42c4e35fedce74376",
+          "window_frames": 100,
+          "max_arrival_gap_ms": 23.833,
+          "max_jitter_ms": 2.227294656191159,
+          "pt": 8,
+          "codec": "PCMA",
+          "bytes": 32000
+        },
+        "192.168.56.20>192.168.56.30": {
+          "ssrc": 436759336,
+          "seq": 0,
+          "timestamp": 8864,
+          "payload_sha256": "16f85bc8eecc96436803c95562b3b30f7f42bfd0c72677be41c1931f64e9034f",
+          "frames": 200,
+          "prefix_sha256": "16f85bc8eecc96436803c95562b3b30f7f42bfd0c72677be41c1931f64e9034f",
+          "window_frames": 100,
+          "max_arrival_gap_ms": 20.121,
+          "max_jitter_ms": 0.0515355809906767,
+          "pt": 96,
+          "codec": "OPUS",
+          "bytes": 15165,
+          "tom_hz": 440,
+          "janelas_tom": 20,
+          "janelas_total": 20
+        },
+        "192.168.56.30>192.168.56.20": {
+          "ssrc": 2,
+          "seq": 0,
+          "timestamp": 48000,
+          "payload_sha256": "b3a8eeea9eb60af261680a56bd4d4f731dd73f240f17f836a9a37c14cf3cc5bc",
+          "frames": 200,
+          "prefix_sha256": "b3a8eeea9eb60af261680a56bd4d4f731dd73f240f17f836a9a37c14cf3cc5bc",
+          "window_frames": 100,
+          "max_arrival_gap_ms": 23.931,
+          "max_jitter_ms": 1.3838493510243703,
+          "pt": 96,
+          "codec": "OPUS",
+          "bytes": 16000
+        },
+        "192.168.56.20>192.168.56.10": {
+          "ssrc": 2,
+          "seq": 0,
+          "timestamp": 48000,
+          "payload_sha256": "3bf8fa29772d63ffcc4751c2dde01052505f43224ba160bb5e611b4a7a0b0a39",
+          "frames": 200,
+          "prefix_sha256": "3bf8fa29772d63ffcc4751c2dde01052505f43224ba160bb5e611b4a7a0b0a39",
+          "window_frames": 100,
+          "max_arrival_gap_ms": 20.426,
+          "max_jitter_ms": 0.05384372363255682,
+          "pt": 8,
+          "codec": "PCMA",
+          "bytes": 32000,
+          "tom_hz": 880,
+          "janelas_tom": 20,
+          "janelas_total": 20
+        }
+      },
+      "fontes_sha256": {
+        "192.168.56.10": "a8f796c899bda15ca4d42472ca13f7b1609d9597644277a42c4e35fedce74376",
+        "192.168.56.30": "b3a8eeea9eb60af261680a56bd4d4f731dd73f240f17f836a9a37c14cf3cc5bc"
+      },
+      "pcap_sha256": "089284bb169254e8f1d35e7fdd74247e5316ab19067d1e4f4e6437c5d108f4e5",
+      "perfil_sip_sha256": "8142c599e74b20e54645690fcd0f502b048b8b9a53cf543917a8b5454761edf5",
+      "elf_sha256": "d710246a5350d00055d171c01b7446c2151b074d24f85cb87d0082fa3de08d8d",
+      "ng": [
+        {
+          "chain": "opus/48000/2 -> PCMA/8000",
+          "num": 0,
+          "packets": 200,
+          "bytes": 16000,
+          "samples": 32000
+        },
+        {
+          "chain": "PCMA/8000 -> opus/48000/2",
+          "num": 0,
+          "packets": 200,
+          "bytes": 32000,
+          "samples": 32000
+        }
+      ],
+      "ng_sessoes_finais": 0,
+      "rtpengine_rss_pico_bytes": 43208704,
+      "rtpengine_threads": 24,
+      "cpu": {
+        "processo_s": 0.13,
+        "janela_s": 6.6906311239581555,
+        "resolucao_s": 0.01,
+        "cpu_s_por_chamada": 0.13,
+        "mhz_antes": [
+          2499.996,
+          2499.996
+        ],
+        "mhz_depois": [
+          2499.996,
+          2499.996
+        ]
+      },
+      "sha256_relatorio_privado": "f12b156b22a1a356f7fcadcb470ad3e2cfe1960b9630e88ad19396d200d08074",
+      "sha256_snapshot_antes_depois": "7c4fcba07687a577efd131de8d0a2fd7ef9ffd539b656ede22778f362aedff7f",
+      "descartes_kernel": 0,
+      "cadencia": {
+        "uac-sbc": {
+          "pacotes": 200,
+          "pt": 8,
+          "primeiro_timestamp": 8864,
+          "passos": [
+            {
+              "seq": 1,
+              "timestamp": 160,
+              "ocorrencias": 199
+            }
+          ]
+        },
+        "sbc-uac": {
+          "pacotes": 200,
+          "pt": 8,
+          "primeiro_timestamp": 48000,
+          "passos": [
+            {
+              "seq": 1,
+              "timestamp": 160,
+              "ocorrencias": 199
+            }
+          ]
+        },
+        "sbc-uas": {
+          "pacotes": 200,
+          "pt": 96,
+          "primeiro_timestamp": 8864,
+          "passos": [
+            {
+              "seq": 1,
+              "timestamp": 960,
+              "ocorrencias": 199
+            }
+          ]
+        },
+        "uas-sbc": {
+          "pacotes": 200,
+          "pt": 96,
+          "primeiro_timestamp": 48000,
+          "passos": [
+            {
+              "seq": 1,
+              "timestamp": 960,
+              "ocorrencias": 199
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

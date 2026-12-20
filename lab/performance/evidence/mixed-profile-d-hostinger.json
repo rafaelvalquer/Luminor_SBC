@@ -1,0 +1,267 @@
+{
+  "schema": 1,
+  "status": "PASS_EXPLORATORIO_FUNCIONAL",
+  "escopo": "Hostinger local; 20 chamadas em cada bloco",
+  "rodada_inicial_invalidada": {
+    "perfil": "D30",
+    "pacotes_persistidos": 120212,
+    "pacotes_recebidos_pelo_filtro": 120220,
+    "descartes_kernel": 0,
+    "bye_uac_por_classe": 9,
+    "bye_uac_esperado_por_classe": 10
+  },
+  "rodadas": [
+    {
+      "perfil": "D30",
+      "sha256_relatorio_privado": "b40be5a9873e0643de0be6452354cf1be483daed76079728722205d9b28a66db",
+      "seconds_per_class": 10,
+      "cps_per_class": 1,
+      "blocks": [
+        {
+          "block": 1,
+          "evi": "individual",
+          "calls": 20,
+          "cdr": 100,
+          "pcap_sha256": "11892d506e41bb50ddfc11cde8720713b4e41d42b2435429f8e2d56b6ff23bbc",
+          "media_session_sampler": "ng-statistics-sessionstotal",
+          "sip_establishment": {
+            "pcma": {
+              "p50_ms": 1.678,
+              "p95_ms": 10.755,
+              "p99_ms": 10.755,
+              "measured_cps": 1.0,
+              "min_sip_hold_seconds": 31.604467,
+              "max_sip_hold_seconds": 31.606864
+            },
+            "pcma_g729": {
+              "p50_ms": 1.742,
+              "p95_ms": 10.85,
+              "p99_ms": 10.85,
+              "measured_cps": 1.0,
+              "min_sip_hold_seconds": 31.60456,
+              "max_sip_hold_seconds": 31.607306
+            }
+          },
+          "cpu_usage_usec": 3258227,
+          "cpu_throttled_usec": 0,
+          "peak_memory_bytes": 81203200,
+          "peak_sessions": 20,
+          "cdr_events_while_media_active": 96,
+          "evi_backpressure_reports": 0,
+          "calls_by_class": {
+            "bridge": 10,
+            "transcode": 10
+          },
+          "ng_by_class": {
+            "bridge": {
+              "offered": 10,
+              "answered": 10,
+              "deleted": 10,
+              "remaining": 0
+            },
+            "transcode": {
+              "offered": 10,
+              "answered": 10,
+              "deleted": 10,
+              "remaining": 0
+            }
+          },
+          "ng_pcap_sha256": "bc607e7e798127b41036c06553600fcbc2c5c6b69d46979afc09a83e48c80043",
+          "cdr_milestones_by_class": {
+            "bridge": 50,
+            "transcode": 50
+          },
+          "rtp_by_class": {
+            "bridge": {
+              "uac": {
+                "tone_sampled": {
+                  "matched": 150,
+                  "windows": 150,
+                  "frequency_hz": 880
+                },
+                "rtp_sent_packets": 15000,
+                "rtp_sent_min_seconds": 29.978296,
+                "rtp_sent_max_gap_ms": 37.116,
+                "rtp_received_packets": 15000,
+                "rtp_received_min_seconds": 29.920978,
+                "rtp_received_max_gap_ms": 45.276
+              },
+              "uas": {
+                "tone_sampled": {
+                  "matched": 150,
+                  "windows": 150,
+                  "frequency_hz": 440
+                },
+                "rtp_sent_packets": 15000,
+                "rtp_sent_min_seconds": 29.920904,
+                "rtp_sent_max_gap_ms": 45.272,
+                "rtp_received_packets": 15000,
+                "rtp_received_min_seconds": 29.97843,
+                "rtp_received_max_gap_ms": 38.349
+              }
+            },
+            "transcode": {
+              "uac": {
+                "tone_sampled": {
+                  "matched": 136,
+                  "windows": 150,
+                  "frequency_hz": 880
+                },
+                "rtp_sent_packets": 15000,
+                "rtp_sent_min_seconds": 29.97649,
+                "rtp_sent_max_gap_ms": 36.989,
+                "rtp_received_packets": 15000,
+                "rtp_received_min_seconds": 29.970053,
+                "rtp_received_max_gap_ms": 29.847
+              },
+              "uas": {
+                "tone_sampled": {
+                  "matched": 150,
+                  "windows": 150,
+                  "frequency_hz": 440
+                },
+                "rtp_sent_packets": 15000,
+                "rtp_sent_min_seconds": 29.92228,
+                "rtp_sent_max_gap_ms": 36.99,
+                "rtp_received_packets": 15000,
+                "rtp_received_min_seconds": 29.98045,
+                "rtp_received_max_gap_ms": 29.843
+              }
+            }
+          }
+        }
+      ],
+      "media_seconds": 30,
+      "caps_by_class": {
+        "bridge": 1,
+        "transcode": 1
+      }
+    },
+    {
+      "perfil": "D60",
+      "sha256_relatorio_privado": "ed80a558d4689796f5fdc606931e2cd490ee663b9a74b35963ee791bab8313da",
+      "seconds_per_class": 10,
+      "cps_per_class": 1,
+      "blocks": [
+        {
+          "block": 1,
+          "evi": "individual",
+          "calls": 20,
+          "cdr": 100,
+          "pcap_sha256": "b0229e38be4e2217df37c71d8dd5c32b38fe732d81b87136c42de837e1a3448c",
+          "media_session_sampler": "ng-statistics-sessionstotal",
+          "sip_establishment": {
+            "pcma": {
+              "p50_ms": 1.552,
+              "p95_ms": 23.398,
+              "p99_ms": 23.398,
+              "measured_cps": 1.0,
+              "min_sip_hold_seconds": 61.60457,
+              "max_sip_hold_seconds": 61.610679
+            },
+            "pcma_g729": {
+              "p50_ms": 1.704,
+              "p95_ms": 23.341,
+              "p99_ms": 23.341,
+              "measured_cps": 1.0,
+              "min_sip_hold_seconds": 61.604652,
+              "max_sip_hold_seconds": 61.610665
+            }
+          },
+          "cpu_usage_usec": 5736354,
+          "cpu_throttled_usec": 0,
+          "peak_memory_bytes": 82169856,
+          "peak_sessions": 20,
+          "cdr_events_while_media_active": 96,
+          "evi_backpressure_reports": 0,
+          "calls_by_class": {
+            "bridge": 10,
+            "transcode": 10
+          },
+          "ng_by_class": {
+            "bridge": {
+              "offered": 10,
+              "answered": 10,
+              "deleted": 10,
+              "remaining": 0
+            },
+            "transcode": {
+              "offered": 10,
+              "answered": 10,
+              "deleted": 10,
+              "remaining": 0
+            }
+          },
+          "ng_pcap_sha256": "c371b5194c4c28b72aeeec40c41ecaa6aab787ff5069d32fb7300b16c63f1243",
+          "cdr_milestones_by_class": {
+            "bridge": 50,
+            "transcode": 50
+          },
+          "rtp_by_class": {
+            "bridge": {
+              "uac": {
+                "tone_sampled": {
+                  "matched": 300,
+                  "windows": 300,
+                  "frequency_hz": 880
+                },
+                "rtp_sent_packets": 30000,
+                "rtp_sent_min_seconds": 59.89887,
+                "rtp_sent_max_gap_ms": 42.289,
+                "rtp_received_packets": 30000,
+                "rtp_received_min_seconds": 59.967078,
+                "rtp_received_max_gap_ms": 41.204
+              },
+              "uas": {
+                "tone_sampled": {
+                  "matched": 300,
+                  "windows": 300,
+                  "frequency_hz": 440
+                },
+                "rtp_sent_packets": 30000,
+                "rtp_sent_min_seconds": 59.966965,
+                "rtp_sent_max_gap_ms": 41.227,
+                "rtp_received_packets": 30000,
+                "rtp_received_min_seconds": 59.89882,
+                "rtp_received_max_gap_ms": 44.96
+              }
+            },
+            "transcode": {
+              "uac": {
+                "tone_sampled": {
+                  "matched": 271,
+                  "windows": 300,
+                  "frequency_hz": 880
+                },
+                "rtp_sent_packets": 30000,
+                "rtp_sent_min_seconds": 59.901906,
+                "rtp_sent_max_gap_ms": 41.72,
+                "rtp_received_packets": 30000,
+                "rtp_received_min_seconds": 60.003124,
+                "rtp_received_max_gap_ms": 45.813
+              },
+              "uas": {
+                "tone_sampled": {
+                  "matched": 300,
+                  "windows": 300,
+                  "frequency_hz": 440
+                },
+                "rtp_sent_packets": 30000,
+                "rtp_sent_min_seconds": 59.967689,
+                "rtp_sent_max_gap_ms": 40.77,
+                "rtp_received_packets": 30000,
+                "rtp_received_min_seconds": 59.939739,
+                "rtp_received_max_gap_ms": 54.115
+              }
+            }
+          }
+        }
+      ],
+      "media_seconds": 60,
+      "caps_by_class": {
+        "bridge": 1,
+        "transcode": 1
+      }
+    }
+  ]
+}

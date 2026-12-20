@@ -426,3 +426,19 @@ As duas sondas SIP Only da Lightsail, sem linha de mídia no SDP e com porta de 
 O compilador do candidato fixado aceitou Standard e Optimized e recusou tanto o valor de engine quanto a opção adicional para Forced Transcoding, antes de emitir configuração. O bloqueio vale para a configuração ensaiada. [Pré-teste](evidence/forced-transcoding-config-preflight.json)
 
 Standard e Optimized completaram, cada uma, quatro chamadas de sentido único na Lightsail. PCMA e PCMU foram testados tanto no encoder quanto no decoder G.729. Cada chamada teve quatro segundos de mídia, 200 pacotes em cada trecho ativo, zero pacotes no sentido inativo, áudio verificado, a biblioteca pareada identificada em memória e zero sessões NG após o BYE. São sondas funcionais individuais. [Standard](evidence/rc2-direction-lightsail-standard.json) · [Optimized](evidence/rc2-direction-lightsail.json)
+
+### Hostinger · três janelas RC.2 Optimized a 50 chamadas
+
+PCMA ↔ G.729 completou SIP e áudio nas três janelas locais de 30 min, a 4 CAPS de abertura. Cada janela registrou 4.557.500 pacotes em cada uma das quatro pernas, zero descartes na captura e zero sessões NG no fim. Os p99 internos foram 1,879, 2,203 e 11,193 ms. A terceira janela excedeu a meta de 5 ms, com p99 de 7,663 ms na etapa de espera da resposta NG. O degrau fica fora da faixa sustentável verificada. [R1](evidence/rc2-local-pcma-50-4-1800.json) · [R2](evidence/rc2-local-pcma-50-4-1800-r2.json) · [R3](evidence/rc2-local-pcma-50-4-1800-r3.json)
+
+Nas três janelas, a memória total do cgroup atingiu 1 GiB com a captura integral e a memória anônima amostrada ficou abaixo de 90 MB. Houve eventos de pressão no limite de memória, com zero OOM e zero swap observados. Os dados registram o custo do ensaio e não identificam a causa específica da cauda da terceira rodada. [R1](evidence/rc2-local-pcma-50-4-1800.json) · [R2](evidence/rc2-local-pcma-50-4-1800-r2.json) · [R3](evidence/rc2-local-pcma-50-4-1800-r3.json)
+
+### Hostinger · mídia longa no perfil misto D
+
+Dois blocos locais ofereceram 1 CAPS de Bridge PCMA e 1 CAPS de transcoding PCMA ↔ G.729 por dez segundos. Os dois atingiram 20 sessões e reconciliaram 100 marcos CDR por bloco. A duração SIP ACK → BYE ficou entre 31,604 e 31,607 s na sonda de 30 s de mídia e entre 61,604 e 61,611 s na sonda de 60 s. Cada perna e classe registrou 15.000 e 30.000 pacotes, respectivamente. O p99 SIP INVITE → 200 OK de Bridge / transcoding mediu 10,755 / 10,850 ms no primeiro bloco e 23,398 / 23,341 ms no segundo. O pico de 20 sessões cobre o piloto de mídia longa. A alta concorrência ainda depende de ensaio próprio.
+
+Na primeira tentativa de 30 s, o PCAP omitiu os dois BYEs finais, suas transmissões nas pernas de saída e as respectivas respostas. O capturador registrou 120.220 pacotes recebidos pelo filtro, 120.212 persistidos e zero descartes do kernel. A captura imediata nas rodadas longas permitiu verificar todos os intervalos ACK → BYE. [Perfil D](evidence/mixed-profile-d-hostinger.json)
+
+### Lightsail · Standard sem G.729
+
+PCMA ↔ PCMU passou numa chamada Standard de quatro segundos. Foram 200 pacotes por perna, áudio nos dois sentidos, duas cadeias NG verificadas e zero sessões residuais. Na primeira chamada PCMA ↔ G.722, entraram 200 pacotes em cada perna e saíram 199 em cada direção, em sequência contínua. Na primeira chamada PCMA ↔ Opus, cada perna teve 200 pacotes. A saída PCMA registrou um primeiro passo de timestamp de 1.120 ticks, seguido dos 198 passos esperados de 160 ticks. Ambas as capturas registraram zero descartes. Na repetição, iniciar o RTP Opus da fonte em 48.000 ticks manteve o mesmo critério e confirmou 200 pacotes por perna, cadência íntegra, áudio bilateral e zero sessões NG. G.722 reproduziu 199 pacotes de saída nos dois sentidos. O gate de contagem permaneceu ativo e a causa da diferença ainda está em investigação. [Provas](evidence/standard-pairs-lightsail.json)

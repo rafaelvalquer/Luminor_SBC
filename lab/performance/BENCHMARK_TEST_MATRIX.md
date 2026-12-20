@@ -29,7 +29,7 @@
 | ABBA-PCMA-10 | Mesmo candidato, 2 CAPS e quatro rodadas de 30 s | Pendente | Gerador remoto | Primeira sequência invalidada na rodada Userspace inicial (25 lacunas no gerador). A segunda sequência passou nas quatro rodadas de 10 chamadas por 30 s. |
 | HOLD-PCMA-AUTO-10 | Patamar PCMA de 30 s com decisão de partida, prova do caminho e PCAPs | Pendente | PASS AUTO → Userspace, módulo ausente | PASS AUTO → Kernel, tabela 42 e 20 portas |
 | PASS | G.711, G.729, Opus, G.722 se confirmado | Pendente | Pendente | PCMU/PT0, G.729/PT18, G.722/PT9 e Opus/PT96 validados em uma chamada Userspace por codec. [PCMU](evidence/passthrough-pcmu-lightsail.json) · [G.729](evidence/passthrough-g729-lightsail.json) · [G.722](evidence/passthrough-g722-lightsail.json) · [Opus](evidence/passthrough-opus-lightsail.json) |
-| STD | PCMA/PCMU ↔ G.729, PCMA ↔ PCMU, G.711 ↔ Opus/G.722 | Pendente | Pendente | Pendente |
+| STD | PCMA/PCMU ↔ G.729, PCMA ↔ PCMU, G.711 ↔ Opus/G.722 | Comparação RC.2 bidirecional | Comparação RC.2 bidirecional | PCMA ↔ PCMU e PCMA ↔ Opus PASS funcional. G.722 com duas tentativas inválidas por um quadro a menos em cada saída. [Provas](evidence/standard-pairs-lightsail.json) |
 | Bridge diagnóstico local | PCMA Userspace, 60 s, 100/20, 200/40, 400/80 e 496/100 | PASS exploratório em Docker/WSL2 com runtime legado. [Dados](evidence/bridge-ryzen-local.json) | PASS exploratório em loopback com quatro pernas e drenagem. [Dados](evidence/bridge-local.json) | Pendente |
 | RC2 | ABBA, PCMA e PCMU ↔ G.729, uni/bidirecional, workers e fallback | Pendente | PASS exploratório local bidirecional, três séries de quatro rodadas por codec a 10 chamadas e uma série por codec a 100 chamadas e 50 CAPS e duas adicionais a 200/100 e 400/200. Carga externa, direção única, escalas de workers e fallback pendentes | Pendente |
 | Bridge diagnóstico Lightsail | PCMA Userspace local, 50/10, 100/20, 125/25, 137/28 e 150/29 por 60 s, uma vCPU por lado | Pendente | Pendente | SIP e RTP passaram nos cinco degraus. No refinamento, o p99 passou de 4,490 ms a 125/25 para 14,164 ms a 137/28. Gerador direto qualificado a 180/36. [Provas](evidence/bridge-lightsail-loopback.json) |
@@ -43,7 +43,7 @@
 | EXTRA | Forced, Intelligent Media, NAT, failover, renegociação | Pendente | Pendente | NAT, failover e re-INVITE legado funcionais. Forced recusado pelo compilador fixado. Intelligent Media e deferred pendentes. [Pré-teste](evidence/forced-transcoding-config-preflight.json) |
 | CPU | Afinidade, escalas de CPU, threads e workers | Pendente | Bridge local a 400/80 passou com 1 e 2 vCPUs do SBC. Escala dos demais modos e eficiência multicore pendentes. [Dados](evidence/bridge-affinity.json) | Pendente |
 | RATE | CAPS, CPS, concorrência estável e recuperação | Pendente | Pendente | Rampas locais a 36 e 64 chamadas, com oferta e CPS medidos. [Provas](evidence/caps-lightsail-bridge-userspace.json) |
-| MIX | Perfis A–F | Pendente | A, B e C passaram em blocos de 100 chamadas. D, E e F pendentes. [Prova](evidence/mixed-profiles-abc-hostinger.json) | Pendente |
+| MIX | Perfis A–F | Pendente | A, B e C passaram em blocos de 100 chamadas. D passou em pilotos de 30 e 60 s com 20 chamadas. D em alta concorrência, E e F pendentes. [A–C](evidence/mixed-profiles-abc-hostinger.json) · [Perfil D](evidence/mixed-profile-d-hostinger.json) | Pendente |
 | OBS | Perfis isolados e combinados a carga fixa | Pendente | Pendente | Pendente |
 | LIMIT | Descoberta, refinamento, 3 repetições sustentadas e verificação da margem | Pendente | Pendente | Pendente |
 
@@ -61,7 +61,7 @@ O Bridge local Kernel na Lightsail passou a 10/2, 25/5, 36/8, 64/12 e 80/16 por 
 
 Os ABBA locais da Lightsail passaram em SIP, áudio e drenagem para PCMA e PCMU ↔ G.729 a 10/2 por 60 s. Sete dos oito p99 internos superaram 5 ms. [PCMA](evidence/rc2-local-lightsail-pcma-10-60.json) · [PCMU](evidence/rc2-local-lightsail-pcmu-10-60.json)
 
-A janela Hostinger RC.2 Optimized 50/4 por 30 min passou em SIP, áudio, drenagem e p99 interno. Duas de três repetições exigidas foram concluídas. [R1](evidence/rc2-local-pcma-50-4-1800.json) · [R2](evidence/rc2-local-pcma-50-4-1800-r2.json)
+A Hostinger concluiu as três janelas RC.2 Optimized 50/4 por 30 min com SIP, áudio e drenagem válidos. Sustentação reprovada na terceira rodada com p99 interno de 11,193 ms. [R1](evidence/rc2-local-pcma-50-4-1800.json) · [R2](evidence/rc2-local-pcma-50-4-1800-r2.json) · [R3](evidence/rc2-local-pcma-50-4-1800-r3.json)
 
 A janela Ryzen Bridge 52/4 por 30 min passou SIP, RTP e p99 interno. O resumo offline recuperou as métricas disponíveis, e o executor original encerrou antes de gerar o arquivo final de sockets. [Prova](evidence/bridge-ryzen-52-4-1800.json)
 
