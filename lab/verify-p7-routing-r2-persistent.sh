@@ -153,7 +153,7 @@ call() (
     local directory=$1 cap
     mkdir -m 0700 "$directory"
     tcpdump --immediate-mode -B 4096 -i lo -U -w "$directory/call.pcap" \
-        'udp and (port 5060 or portrange 20000-22001)' >"$directory/tcpdump.log" 2>&1 &
+        'udp and (port 5060 or port 2223 or portrange 20000-22001)' >"$directory/tcpdump.log" 2>&1 &
     cap=$!
     trap 'kill -INT "$cap" 2>/dev/null || true; wait "$cap" 2>/dev/null || true' EXIT
     for _ in {1..100}; do

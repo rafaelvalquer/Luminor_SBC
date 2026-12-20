@@ -81,6 +81,7 @@ interface = 192.168.56.20
 listen-ng = 127.0.0.1:2223
 port-min = 20000
 port-max = 20199
+delete-delay = 0
 MEDIA
 else
     cp -a "$release/bundle" "$release/profile.json" "$release/rtpengine.conf" "$input/"
