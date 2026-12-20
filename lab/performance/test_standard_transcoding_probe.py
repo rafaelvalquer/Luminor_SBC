@@ -6,6 +6,7 @@ import unittest
 from unittest.mock import patch
 
 from hold_sip import SBC, UAC, UAS
+from opus_passthrough import prepare_source as prepare_opus_source
 from rc2_runner import run_processes
 import standard_transcoding_probe as probe
 
@@ -82,12 +83,24 @@ class StandardPairTest(unittest.TestCase):
                         probe.run(out, root, root, codec, probe.NATIVE_CPUS)
                         self.assertEqual(run.call_args.kwargs["uas_sipp_options"], options)
 
+    def test_opus_pcap_initial_timestamp_preserves_timestamp_steps(self):
+        with tempfile.TemporaryDirectory() as folder:
+            for options, stamps in (({}, [0, 960]), ({"initial_timestamp": 48_000}, [48_000, 48_960])):
+                with self.subTest(options=options):
+                    with (patch("opus_passthrough.source", return_value=iter((b"x", b"y"))),
+                          patch("opus_passthrough.subprocess.run") as text2pcap):
+                        prepare_opus_source(Path(folder), "uas", 880, 2, **options)
+                    lines = text2pcap.call_args.kwargs["input"].decode("ascii").splitlines()
+                    packets = (bytes.fromhex(line[7:]) for line in lines if line.startswith("000000 "))
+                    observed = [struct.unpack_from("!I", packet, 4)[0] for packet in packets]
+                    self.assertEqual(observed, stamps)
+
     def test_prepare_opus_replay_fixture(self):
         with tempfile.TemporaryDirectory() as folder:
             out = Path(folder)
 
-            def fake_opus(path, endpoint, tone, frames):
-                self.assertEqual((endpoint, tone, frames), ("uas", 880, 200))
+            def fake_opus(path, endpoint, tone, frames, *, initial_timestamp):
+                self.assertEqual((endpoint, tone, frames, initial_timestamp), ("uas", 880, 200, 48_000))
                 (path / "uas.opus").write_bytes(b"\x00" * 16000)
 
             with patch.object(probe, "prepare_opus_source", side_effect=fake_opus):

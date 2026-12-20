@@ -46,7 +46,7 @@ def prepare_sources(cwd, callee_codec):
         if codec == "PCMA":
             output.write_bytes(b"".join(tone_frames(tone)) * (SECONDS * 10))
         elif codec == "OPUS":
-            prepare_opus_source(cwd, endpoint, tone, FRAMES)
+            prepare_opus_source(cwd, endpoint, tone, FRAMES, initial_timestamp=codec_clock(codec))
         else:
             args = ["ffmpeg", "-nostdin", "-v", "error"]
             if codec == "PCMU":

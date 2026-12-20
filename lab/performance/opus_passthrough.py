@@ -55,15 +55,15 @@ def source(frequency, count):
         opus.opus_encoder_destroy(encoder)
 
 
-def prepare_source(directory, endpoint, frequency, count):
+def prepare_source(directory, endpoint, frequency, count, *, initial_timestamp=0):
     records = list(source(frequency, count))
     (directory / f"{endpoint}.opus").write_bytes(b"".join(records))
     port = 21000 if endpoint == "uac" else 22000
     ssrc = 1 if endpoint == "uac" else 2
     text = []
     for index, payload in enumerate(records):
-        header = struct.pack("!BBHII", 0x80, PT | (0x80 if index == 0 else 0), index,
-                             SAMPLES * index, ssrc)
+        timestamp = (initial_timestamp + SAMPLES * index) % (1 << 32)
+        header = struct.pack("!BBHII", 0x80, PT | (0x80 if index == 0 else 0), index, timestamp, ssrc)
         seconds, milliseconds = divmod(index * 20, 1000)
         text.append(f"{seconds}.{milliseconds:03d}000\n000000 {(header + payload).hex(' ')}\n")
     subprocess.run(["text2pcap", "-q", "-F", "pcap", "-t", "%s.%f", "-u", f"{port},20000",
