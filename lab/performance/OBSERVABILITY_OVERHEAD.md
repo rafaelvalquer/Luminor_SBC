@@ -152,3 +152,7 @@ A nova janela completa a 30 CAPS por 300 s confirmou 45.000 marcos CDR, 45.000 m
 A janela de 32 CAPS por cinco minutos confirmou 48.000 marcos CDR e mensagens Ladder, 30 amostras Health e captura operacional de 800.648.501 bytes. O p99 interno do perfil combinado foi de 4,503 ms. [Prova](evidence/observability-full-profile-32-caps-300s-hostinger.json) · [Latências](evidence/mixed-route-latency-hostinger.json)
 
 A janela conjunta de 34 CAPS por cinco minutos conciliou 51.000 marcos CDR e mensagens Ladder. A captura conferiu e as 30 amostras Health foram colhidas sob mídia ativa. O perfil reprovou o p99 interno no total e em Bridge. [Prova](evidence/observability-full-profile-34-caps-300s-hostinger.json) · [Latências](evidence/mixed-route-latency-hostinger.json)
+
+## Comparativo gráfico de Health e captura
+
+As médias por bloco mostram o aumento de 9,53% de CPU e 9,67% do pico de memória com Health. SIP e SIP + mídia aumentaram a memória de pico da captura operacional, com bytes coletados registrados. As diferenças de CPU entre blocos não identificam redução causal. [Gráfico](evidence/observability-overhead-measured.svg).

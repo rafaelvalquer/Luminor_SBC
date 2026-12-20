@@ -2,6 +2,9 @@
 
 Ryzen Bridge PCMA sustentou 48 chamadas e Hostinger RC.2 Optimized sustentou 44, cada um em três janelas locais de 30 min. A margem Ryzen de 36 chamadas sobre esse patamar de 48 foi verificada por 30 min com p99 de 1,755 ms. A Hostinger confirmou a margem de 35 chamadas sobre 44, com p99 de 2,085 ms por 30 min. Na Lightsail Kernel a 36/8, duas janelas válidas para SIP e mídia de 30 min registraram p99 de 1,291 e 9,575 ms. Uma tentativa intermediária ficou inválida por OOM pós-captura e teve p99 de 16,760 ms na reanálise. Os números de carga máxima curta nas tabelas abaixo descrevem os perfis medidos e distinguem continuidade de mídia, latência, sustentação e limites da bancada. [Janelas e margens](evidence/local-sustained-compare.svg) · [Limites operacionais](OPERATIONAL_LIMITS.md)
 
+A tabela [consolidada em CSV](evidence/capacity-consolidated.csv) reúne os modos por máquina, os máximos de mídia, o maior ponto de p99 confirmado, os limites sustentados, as margens verificadas e os motivos dos bloqueios. Os campos sem medição equivalente ficam vazios. Os dados de CPU e memória referem-se ao processo RTPengine ou ao cgroup conforme a coluna. As taxas de CAPS de coortes de quatro segundos não representam CAPS sustentáveis. A [comparação por modo](evidence/capacity-observed-by-mode.svg) mostra os maiores patamares locais com mídia válida. A faixa operacional verde comercial continua indeterminada nos três ambientes por restrições de bancada, rede ou telemetria de baseline.
+
+
 | Modo | Ryzen 5950X | Hostinger 4 vCPUs | Lightsail 2 vCPUs |
 | --- | --- | --- | --- |
 | SIP Only | Duas sondas UDP IPv4 receberam 503. [Prova](evidence/sip-only-ryzen-probes.json) | Pendente | Duas sondas com o runtime pareado receberam 503. [Prova](evidence/sip-only-lightsail-pareado.json) |
