@@ -88,7 +88,7 @@ for probe in sem-m porta-zero; do
         done
         grep -Fxq "READY SBC" sbc.log
         python3 -B "$repo/lab/rtpengine_ng.py" list > ng-before.json
-        taskset -c 1 tcpdump -ni lo -B 2048 -Z root -w call.pcap udp > capture.log 2>&1 &
+        taskset -c 1 tcpdump --immediate-mode -ni lo -U -B 2048 -Z root -w call.pcap udp > capture.log 2>&1 &
         capture=$!
         for ((n=0;n<40;n++)); do
             kill -0 "$capture"
