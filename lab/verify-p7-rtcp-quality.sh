@@ -23,6 +23,13 @@ if (( $# )); then
             homer=(--homer=127.0.0.1:19063 --homer-id=271)
             capture_filter='udp and (port 2223 or portrange 20000-20099 or port 19063)'
             ;;
+        --epoch-hep)
+            capture_packets=0
+            monologues=1
+            scenario=(--epochs)
+            homer=(--homer=127.0.0.1:19063 --homer-id=271 --homer-enable-rtcp-monologues)
+            capture_filter='udp and (port 2223 or portrange 20000-20099 or port 19063)'
+            ;;
         --fanout-hep|--fanout-hep-monologues)
             capture_packets=0
             scenario=(--fanout)
@@ -109,7 +116,9 @@ for mos in cq lq; do
     if (( capture_packets )); then grep -Fxq "$capture_packets packets captured" "$proof/$mos-capture.log"; fi
     grep -Fxq '0 packets dropped by kernel' "$proof/$mos-capture.log"
     if (( ! capture_packets )); then
-        python3 -B "$repo/lab/check-p7-rtcp-hep.py" "$proof/$mos.pcap" --fanout "$proof/$mos.json" |
+        audit_mode=--fanout
+        if [[ ${1:-} == --epoch-hep ]]; then audit_mode=--epochs; fi
+        python3 -B "$repo/lab/check-p7-rtcp-hep.py" "$proof/$mos.pcap" "$audit_mode" "$proof/$mos.json" |
             tee "$proof/$mos-hep.json"
         continue
     fi

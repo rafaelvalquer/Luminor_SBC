@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Revisão de mídia impede atribuição RTCP durante oferta pendente
+
+A candidata RTPengine identifica cada revisão do caminho no HEP e nos recibos NG. Em CQ e LQ, os mesmos endpoints, tags e IDs produziram uma revisão antes da oferta, outra enquanto aguardavam resposta e uma terceira após a confirmação. No replay pelo binário do spool, quatro RTCPs foram gravados e os dois da oferta pendente foram recusados, inclusive com a janela anterior estendida. A Lightsail repetiu a prova sob fila exclusiva com rede, firewall e Alpha preservados. O transporte persistente dos recibos pelo OpenSIPS e a homologação de desempenho continuam pendentes. [Contrato e capturas](docs/development/call-health-intelligence.md#invalidação-do-vínculo-rtcp-durante-renegociação)
+
 ## Geração RTPengine e recibos de ciclo de vida RTCP
 
 A candidata 12.5.1.31 emite uma geração por processo e registra, sob o lock da chamada, a resposta NG aplicada e o corte de um delete integral imediato. Em Debian offline, os 12 relatórios HEP dos dois failovers ficaram entre os recibos e usaram o mesmo ramo e geração. A Lightsail confirmou gerações distintas em duas partidas e o delete adiado ficou sem recibo de fechamento. O spool verificou a geração no replay. A P7 ainda depende do transporte autenticado dos recibos e da invalidação do vínculo em renegociação. [Provas e limites](docs/development/call-health-intelligence.md#recibos-ng-e-geração-de-processo-para-o-rtcp)

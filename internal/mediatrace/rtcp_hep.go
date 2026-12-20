@@ -33,6 +33,7 @@ type RTCPObservation struct {
 // The monologue IDs are zero-based and local to that incarnation.
 type RTCPMonologuePath struct {
 	Generation  [16]byte
+	Epoch       int64
 	CreatedUS   int64
 	Source      uint32
 	Destination uint32
@@ -195,9 +196,17 @@ func decodeRTCPMonologuePath(raw json.RawMessage) (*RTCPMonologuePath, error) {
 		if len(fields) != 5 {
 			return nil, ErrRTCPDatagram
 		}
-	case 2:
+	case 2, 3:
+		expectedFields := 6
+		if version == 3 {
+			expectedFields = 7
+			path.Epoch, err = strconv.ParseInt(string(fields["epoch"]), 10, 64)
+			if err != nil || path.Epoch <= 0 {
+				return nil, ErrRTCPDatagram
+			}
+		}
 		var generation string
-		if len(fields) != 6 || json.Unmarshal(fields["generation"], &generation) != nil || len(generation) != 32 {
+		if len(fields) != expectedFields || json.Unmarshal(fields["generation"], &generation) != nil || len(generation) != 32 {
 			return nil, ErrRTCPDatagram
 		}
 		if _, err := hex.Decode(path.Generation[:], []byte(generation)); err != nil ||

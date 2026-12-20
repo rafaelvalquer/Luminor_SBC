@@ -290,6 +290,10 @@ def verify_call(pcap, cdr, routing, exchanges, endpoints, samples, after_delete=
             assert len(generation) == 32 and bytes.fromhex(generation).hex() == generation and int(generation, 16)
             assert final_stats["luminor_rtcp_generation"] == generation
             report["attempts"][1]["rtcp_monologues"]["generation"] = generation
+        epoch = sample.get("luminor_rtcp_epoch")
+        if epoch is not None:
+            assert type(epoch) is int and epoch > 0 and final_stats["luminor_rtcp_epoch"] == epoch
+            report["attempts"][1]["rtcp_monologues"]["epoch"] = epoch
         if receipts:
             assert generation is not None
             assert all("luminor_rtcp_answer" not in reply for _, request, _, reply in session
@@ -298,6 +302,8 @@ def verify_call(pcap, cdr, routing, exchanges, endpoints, samples, after_delete=
                        for _, request, _, reply in session if request["command"] != "delete")
             receipt = mutations[3][3]["luminor_rtcp_answer"]
             assert generation == final_stats["luminor_rtcp_generation"] == receipt["generation"]
+            if epoch is not None:
+                assert receipt["epoch"] == epoch
             assert created == (receipt["created_sec"], receipt["created_usec"])
             assert (receipt["from_tag"], receipt["to_tag"], receipt["via_branch"]) == (
                 confirmed["from-tag"], confirmed["to-tag"], retry_branch)

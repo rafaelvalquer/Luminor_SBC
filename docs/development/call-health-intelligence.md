@@ -1844,3 +1844,30 @@ A Lightsail repetiu CQ e LQ sob a fila exclusiva no lote `~/luminor-lab/packages
 | Lightsail proof/lq.pcap | `c0cead7c941a6900c64ff1e43c7cacaef945b009ada247137425e40675bab34e` |
 
 Reproduza o failover com `LUMINOR_MEDIA_TEST_RTCP_HEP_RECEIPTS=1` além das opções de observação de monólogos e troca de fonte da bancada anterior. Para repetir o spool com os limites da engine, exporte os vínculos com `lab/export-p7-rtcp-attempt-intervals.py --monologues` e use a fixture `receipt-published-admission`. A revisão independente conferiu o lock, a ordem das tags e a fronteira temporal. QG7 e a homologação persistente continuam pendentes.
+
+### Invalidação do vínculo RTCP durante renegociação
+
+A candidata usa uma revisão de mídia positiva por chamada, atribuída por uma sequência atômica do processo sob o lock de escrita. A sequência é compartilhada entre as chamadas, é limitada a INT64_MAX e não reinicia enquanto a geração estiver viva. Ao esgotar o espaço, a engine deixa de emitir HEP nativo atestado para as mutações seguintes. HEP `luminor_path` versão 3 inclui `epoch` junto à geração, criação e par já existentes. O NG expõe `luminor_rtcp_epoch` na estatística e inclui a revisão no recibo de resposta. Os replays HEP anteriores continuam usando o formato e os vínculos de suas versões originais.
+
+O RTPengine avança a revisão antes de mudar o diálogo por oferta/resposta NG, antes das alterações de publicação/assinatura e durante exclusões. Uma oferta aplicada registra `luminor_rtcp_offer` com a revisão anterior, a nova revisão pendente e o corte amostrado antes da mutação. O recibo de resposta confirma outra revisão. O avanço ocorre mesmo quando uma operação que chegou à região mutável termina sem recibo. No delete integral imediato, as estatísticas capturam a revisão que existia no corte antes de retirar a chamada. Uma consulta NG periódica somente de leitura conserva a revisão. A opção da candidata requer controle exclusivo pelo NG e recusa listeners legados e HTTP/HTTPS, pois caminhos diretos de mídia em Janus não passam pelos recibos NG instrumentados.
+
+A admissão V2 aceita `rtp_epoch` junto a `rtp_generation`. Uma revisão pendente do RTPengine jamais coincide com o vínculo anterior, inclusive se a janela anterior ainda abranger o horário do relatório e se tags, par, criação e endpoints continuarem iguais. O adaptador persistente precisa receber os recibos, associar cada revisão à tentativa comercial e ordenar os eventos sem reabrir recibos antigos de retransmissões NG. Esta candidata fornece a evidência necessária para esse próximo passo.
+
+A prova em Debian offline manteve PCMA, o par de monólogos e os sockets nas três etapas. Enviou um SR por sentido antes da nova oferta, um por sentido enquanto aguardava resposta e um por sentido após confirmar o answer. As seis emissões HEP corresponderam às três revisões em CQ e LQ. O PostgreSQL 17.12 por socket Unix recebeu quatro linhas e recusou dois relatórios pendentes, inclusive após estender deliberadamente a janela anterior para cobrir os horários rejeitados. Passaram os replays históricos, o espelhamento, dois failovers SIP concorrentes, `go vet ./...` e a suíte Go com Race Detector. ASan e UBSan passaram na renegociação e no failover no perfil relay instrumentado, com a detecção de vazamentos desabilitada. A candidata final recusou as opções de listener legado UDP e HTTP quando a observação estava habilitada.
+
+A Lightsail repetiu a renegociação NG em CQ e LQ sob fila exclusiva no lote `~/luminor-lab/packages/p7-rtcp-epochs-252c0d349f97`. A prova conferiu três revisões e seis SRs por rodada, duas gerações distintas, ausência de sessões residuais e preservação das interfaces, rotas, firewall, listeners e console HTTP 200.
+
+| Artefato | SHA-256 |
+| --- | --- |
+| Binário candidato | `153b1d3a20c713534a1932a1135c96e3ececcd963a3e46b4212f469b28845a99` |
+| Binário relay ASan/UBSan | `438d92aab67b9848af142d3a1b625724566cb4d1beb65b82417afac3fe3916eb` |
+| epoch-final-reoffer/cq.pcap | `7ab492753d78b231f40b8cdb4c875f289b6a5652b1c92455a195747e7f6b53b7` |
+| epoch-final-reoffer-asan/cq.pcap | `80bf1243cf591006894d73d6f9952f56f6950724ffe9ec7066d7cdc319c38246` |
+| epoch-admission-final/epochs.json | `fc037f35578a09f914edbcecdd08d28acf9acb527a9666882efbe3fca02c7c22` |
+| epoch-admission-final/epochs.hex | `0ba14122a99ff1e1693c6107981942390c0d0e63180a66325c86321efa35a009` |
+| epoch-sip/call.pcap | `dbd7a67e68327ff6e9692ed8f57824659896e9c4133afc3196c645d31f91a8e6` |
+| Lightsail input.tar | `252c0d349f9752e6da37988ab36ca82bffb5dbd655ad2b9442677085ed5b46d8` |
+| Lightsail proof/cq.pcap | `3c8ab6f9512240c2048d8b9101be991deb0d79ecc35043b5c8e5ac1418a6816e` |
+| Lightsail proof/lq.pcap | `e482671e2f198c0d5bc1021c92203d782e14f30d83ad3b83165bc289df54599a` |
+
+Reproduza com `lab/verify-p7-rtcp-quality.sh --epoch-hep` e `LUMINOR_RTCP_PROOF_BINARY` apontando para a candidata. O replay `TestPostgresRTCPEpochTransitions` usa `epochs.json` e `epochs.hex` no diretório de evidências, derivados da configuração viva e dos seis datagramas HEP da prova. A revisão independente conferiu ordem dos locks, saturação e mutações concorrentes e identificou a restrição de controle NG. O gate QG7 de custo e a prova completa com re-INVITE e recibos persistentes do OpenSIPS seguem pendentes.

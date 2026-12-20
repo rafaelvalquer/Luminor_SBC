@@ -68,7 +68,8 @@ func NewRTCPMonologueInterval(ref RTCPAttemptRef, captureID uint32, session [32]
 ) (RTCPAttemptInterval, error) {
 	if !validRTCPInterval(ref, captureID, session, startUS, endUS) ||
 		(ref.NGBranch != "" && !branch.MatchString(ref.NGBranch)) ||
-		path.CreatedUS <= 0 || path.CreatedUS > startUS || path.Source == path.Destination {
+		path.CreatedUS <= 0 || path.CreatedUS > startUS || path.Source == path.Destination ||
+		path.Epoch < 0 || (path.Epoch != 0 && path.Generation == ([16]byte{})) {
 		return RTCPAttemptInterval{}, ErrRTCPInterval
 	}
 	return RTCPAttemptInterval{

@@ -113,6 +113,8 @@ def verify(pcap, correlation=None):
                                  "destination_monologue": expected["ids"][other]}
                 if "generation" in expected:
                     expected_path.update(version=2, generation=expected["generation"])
+                if "epoch" in expected:
+                    expected_path.update(version=3, epoch=expected["epoch"])
                 if "start_us" in expected:
                     assert expected["start_us"] <= int(report_time * 1_000_000) < expected["end_us"]
                 assert path == expected_path
@@ -208,6 +210,8 @@ def verify_fanout(pcap, fixture_path):
                             "destination_monologue": path["destination_monologue"]}
                 if fixture.get("generation"):
                     expected.update(version=2, generation=fixture["generation"])
+                if fixture.get("epochs"):
+                    expected.update(version=3, epoch=fixture["epochs"][str(marker)])
                 assert path == expected
                 assert all(type(value) is int for key, value in path.items() if key != "generation")
                 paths.setdefault(marker, Counter())[path["destination_monologue"]] += 1
@@ -241,6 +245,39 @@ def verify_fanout(pcap, fixture_path):
                       "remaining_ng_sessions": 0}))
 
 
+def verify_epochs(pcap, fixture_path):
+    fixture = json.loads(fixture_path.read_text(encoding="utf-8"))
+    opened, invalidated, resumed = (fixture[key] for key in ("opened", "invalidated", "resumed"))
+
+    def instant(receipt):
+        return receipt["observed_sec"] * 1_000_000 + receipt["observed_usec"]
+
+    phases = ((opened, instant(invalidated)), (invalidated, instant(resumed)), (resumed, fixture["closed_us"]))
+    command = ["tshark", "-nr", str(pcap), "-Y", "udp.dstport == 19063", "-T", "fields", "-e", "udp.payload"]
+    seen = set()
+    for raw in subprocess.check_output(command, text=True, timeout=15).splitlines():
+        hep = chunks(bytes.fromhex(raw))
+        assert hep[11] == b"\x05" and hep[17] == b"p7-rtcp-renegotiation"
+        message = json.loads(hep[15])
+        marker = message["sender_information"]["rtp_timestamp"]
+        assert marker in range(201, 207) and marker not in seen
+        seen.add(marker)
+        index = marker - 201
+        phase, closed_us = phases[index // 2]
+        ids = opened["from_monologue"], opened["to_monologue"]
+        source, destination = ids[index % 2], ids[1 - index % 2]
+        assert message["luminor_path"] == {
+            "version": 3, "generation": phase["generation"], "epoch": phase["epoch"],
+            "created_sec": opened["created_sec"], "created_usec": opened["created_usec"],
+            "source_monologue": source, "destination_monologue": destination,
+        }
+        observed = int.from_bytes(hep[9], "big") * 1_000_000 + int.from_bytes(hep[10], "big")
+        assert instant(phase) <= observed < closed_us
+    assert seen == set(range(201, 207))
+    print(json.dumps({"reports_before_offer": 2, "reports_pending_answer": 2, "reports_after_answer": 2,
+                      "stable_monologue_ids": True, "distinct_epochs": 3}))
+
+
 def assert_switch_pairs(pairs):
     subjects = {}
     for reporter, subject in pairs:
@@ -255,13 +292,16 @@ if __name__ == "__main__":
     group = parser.add_mutually_exclusive_group()
     group.add_argument("--correlation", type=Path)
     group.add_argument("--fanout", type=Path, help="verify the fanout capture against its live fixture")
+    group.add_argument("--epochs", type=Path, help="verify the renegotiation capture against its live fixture")
     parser.add_argument("--discard", action="store_true")
     args = parser.parse_args()
-    if args.discard and args.pcap is None and args.correlation is None and args.fanout is None:
+    if args.discard and args.pcap is None and args.correlation is None and args.fanout is None and args.epochs is None:
         discard_loopback()
     elif args.pcap and not args.discard:
         if args.fanout:
             verify_fanout(args.pcap, args.fanout)
+        elif args.epochs:
+            verify_epochs(args.pcap, args.epochs)
         else:
             verify(args.pcap, args.correlation)
     else:

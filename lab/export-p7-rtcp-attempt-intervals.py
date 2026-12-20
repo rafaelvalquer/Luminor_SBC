@@ -64,6 +64,9 @@ def export(pcap, correlated, *, monologues=False):
             }
             if "generation" in path:
                 binding["rtp_generation"] = path["generation"]
+            if "epoch" in path:
+                assert path["epoch"] == query[3]["luminor_rtcp_epoch"] == final["luminor_rtcp_epoch"]
+                binding["rtp_epoch"] = path["epoch"]
             if "start_us" in path:
                 receipt = answer[3]["luminor_rtcp_answer"]
                 assert path["generation"] == receipt["generation"] == final["luminor_rtcp_generation"]

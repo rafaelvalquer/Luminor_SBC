@@ -1,0 +1,229 @@
+--- a/daemon/main.c
++++ b/daemon/main.c
+@@ -828,6 +828,8 @@
+ 
+ 	if (rtpe_config.homer_rtcp_monologues && (!homerp || rtpe_config.homer_rtcp_off))
+ 		die("--homer-enable-rtcp-monologues requires enabled Homer RTCP export");
++	if (rtpe_config.homer_rtcp_monologues && (listenps || listenudps || rtpe_config.http_ifs || rtpe_config.https_ifs))
++		die("--homer-enable-rtcp-monologues requires exclusive NG media control");
+ 
+ 	if (rtpe_config.homer_ng_capt_proto <0 || rtpe_config.homer_ng_capt_proto > 255)
+ 		die("Invalid homer-ng-capture-proto value");
+--- a/daemon/call_interfaces.c
++++ b/daemon/call_interfaces.c
+@@ -2178,6 +2178,50 @@
+ 	return 0;
+ }
+ 
++/* Called under the call write lock. A process-wide serial prevents
++ * recreating an NG call from reusing a previously observed revision. */
++void ng_luminor_rtcp_advance(call_t *call) {
++	static atomic64 serial;
++	uint64_t previous;
++
++	if (!rtpe_config.homer_rtcp_monologues)
++		return;
++	do {
++		previous = atomic64_get_na(&serial);
++		if (previous >= INT64_MAX) {
++			call->luminor_rtcp_epoch = 0;
++			return;
++		}
++	} while (!atomic64_set_if(&serial, previous + 1, previous));
++	call->luminor_rtcp_epoch = previous + 1;
++}
++
++static uint64_t luminor_rtcp_begin(call_t *call, enum call_opmode opmode, struct timeval *cutoff) {
++	uint64_t previous = 0;
++
++	if (!rtpe_config.homer_rtcp_monologues || !call)
++		return 0;
++	if (opmode == OP_OFFER && call->luminor_rtcp_epoch && !gettimeofday(cutoff, NULL))
++		previous = call->luminor_rtcp_epoch;
++	ng_luminor_rtcp_advance(call);
++	return previous;
++}
++
++static void luminor_rtcp_offer(bencode_item_t *output, const call_t *call,
++		uint64_t previous, const struct timeval *cutoff)
++{
++	bencode_item_t *receipt;
++
++	if (!previous || !cutoff->tv_sec || !call->luminor_rtcp_epoch)
++		return;
++	receipt = bencode_dictionary_add_dictionary(output, "luminor_rtcp_offer");
++	bencode_dictionary_add_string(receipt, "generation", rtpe_config.luminor_rtcp_generation);
++	bencode_dictionary_add_integer(receipt, "previous_epoch", previous);
++	bencode_dictionary_add_integer(receipt, "epoch", call->luminor_rtcp_epoch);
++	bencode_dictionary_add_integer(receipt, "observed_sec", cutoff->tv_sec);
++	bencode_dictionary_add_integer(receipt, "observed_usec", cutoff->tv_usec);
++}
++
+ /* Called after a successful answer, with the call write-locked.
+  * The original request's from/to order has already been reversed in flags. */
+ static void luminor_rtcp_answer(bencode_item_t *output, const call_t *call,
+@@ -2187,7 +2231,7 @@
+ 	struct timeval now;
+ 	bencode_item_t *receipt;
+ 
+-	if (answerer == offerer || !flags->from_tag.len || !flags->to_tag.len ||
++	if (!call->luminor_rtcp_epoch || answerer == offerer || !flags->from_tag.len || !flags->to_tag.len ||
+ 			str_cmp_str(&answerer->tag, &flags->from_tag) ||
+ 			str_cmp_str(&offerer->tag, &flags->to_tag))
+ 		return;
+@@ -2209,6 +2253,7 @@
+ 	bencode_dictionary_add_integer(receipt, "created_usec", call->created.tv_usec);
+ 	bencode_dictionary_add_integer(receipt, "observed_sec", now.tv_sec);
+ 	bencode_dictionary_add_integer(receipt, "observed_usec", now.tv_usec);
++	bencode_dictionary_add_integer(receipt, "epoch", call->luminor_rtcp_epoch);
+ 	bencode_dictionary_add_integer(receipt, "from_monologue", offerer->unique_id);
+ 	bencode_dictionary_add_integer(receipt, "to_monologue", answerer->unique_id);
+ 	bencode_dictionary_add_str_dup(receipt, "from_tag", &offerer->tag);
+@@ -2230,6 +2275,8 @@
+ 	int ret;
+ 	g_auto(sdp_ng_flags) flags;
+ 	struct sdp_chopper *chopper;
++	struct timeval cutoff = {0};
++	uint64_t previous_epoch;
+ 
+ 	call_ng_process_flags(&flags, input, opmode);
+ 
+@@ -2259,6 +2306,7 @@
+ 
+ 	/* OP_ANSWER; OP_OFFER && !IS_FOREIGN_CALL */
+ 	call = call_get(&flags.call_id);
++	previous_epoch = luminor_rtcp_begin(call, opmode, &cutoff);
+ 
+ 	// SDP fragments for trickle ICE must always operate on an existing call
+ 	if (opmode == OP_OFFER && trickle_ice_update(ngbuf, call, &flags, &streams)) {
+@@ -2278,6 +2326,7 @@
+ 		}
+ 
+ 		call = call_get_or_create(&flags.call_id, false);
++		previous_epoch = luminor_rtcp_begin(call, opmode, &cutoff);
+ 	}
+ 
+ 	errstr = "Unknown call-id";
+@@ -2351,8 +2400,12 @@
+ 
+ 	dequeue_sdp_fragments(from_ml);
+ 
+-	if (rtpe_config.homer_rtcp_monologues && opmode == OP_ANSWER && !ret && chopper->output->len)
+-		luminor_rtcp_answer(output, call, &flags, from_ml, to_ml);
++	if (rtpe_config.homer_rtcp_monologues && !ret && chopper->output->len) {
++		if (opmode == OP_ANSWER)
++			luminor_rtcp_answer(output, call, &flags, from_ml, to_ml);
++		else
++			luminor_rtcp_offer(output, call, previous_epoch, &cutoff);
++	}
+ 
+ 	rwlock_unlock_w(&call->master_lock);
+ 
+@@ -2789,8 +2842,10 @@
+ 
+ 	bencode_dictionary_add_integer(output, "created", call->created.tv_sec);
+ 	bencode_dictionary_add_integer(output, "created_us", call->created.tv_usec);
+-	if (rtpe_config.homer_rtcp_monologues)
++	if (rtpe_config.homer_rtcp_monologues) {
+ 		bencode_dictionary_add_string(output, "luminor_rtcp_generation", rtpe_config.luminor_rtcp_generation);
++		bencode_dictionary_add_integer(output, "luminor_rtcp_epoch", call->luminor_rtcp_epoch);
++	}
+ 	bencode_dictionary_add_integer(output, "last signal", call->last_signal);
+ 	bencode_dictionary_add_integer(output, "last redis update", atomic64_get_na(&call->last_redis_update));
+ 
+@@ -3758,6 +3813,8 @@
+ 		return "Incomplete SDP specification";
+ 
+ 	call = call_get_or_create(&flags.call_id, false);
++	if (call)
++		ng_luminor_rtcp_advance(call);
+ 
+ 	if (trickle_ice_update(ngbuf, call, &flags, &streams))
+ 		return NULL;
+@@ -3821,6 +3878,7 @@
+ 		rand_hex_str(flags.to_tag.s, flags.to_tag.len / 2);
+ 	}
+ 
++	ng_luminor_rtcp_advance(call);
+ 	struct call_monologue *dest_ml = call_get_or_create_monologue(call, &flags.to_tag);
+ 
+ 	int ret = monologue_subscribe_request(&srms, dest_ml, &flags);
+@@ -3911,6 +3969,7 @@
+ 	if (!call)
+ 		return "Unknown call-ID";
+ 
++	ng_luminor_rtcp_advance(call);
+ 	if (trickle_ice_update(ngbuf, call, &flags, &streams))
+ 		return NULL;
+ 
+@@ -3955,6 +4014,7 @@
+ 		return "No to-tag in message";
+ 
+ 	// get destination monologue
++	ng_luminor_rtcp_advance(call);
+ 	struct call_monologue *dest_ml = call_get_or_create_monologue(call, &flags.to_tag);
+ 	if (!dest_ml)
+ 		return "To-tag not found";
+--- a/daemon/call.c
++++ b/daemon/call.c
+@@ -4857,6 +4857,7 @@
+ 	}
+ 
+ do_delete:
++	ng_luminor_rtcp_advance(c);
+ 	c->destroyed = rtpe_now;
+ 
+ 	/* stop media player and all medias of ml.
+@@ -4888,6 +4889,7 @@
+ 			ng_luminor_rtcp_close(output);
+ 	}
+ 
++	ng_luminor_rtcp_advance(c);
+ 	for (__auto_type i = c->monologues.head; i; i = i->next) {
+ 		ml = i->data;
+ 		monologue_stop(ml, false);
+--- a/daemon/rtcp.c
++++ b/daemon/rtcp.c
+@@ -1137,7 +1137,7 @@
+ 		 * media_out describes this parser invocation, not delivery to the peer. */
+ 		const struct call_media *in = ctx->mp->media;
+ 		const struct call_media *out = ctx->mp->media_out;
+-		if (!ctx->parsed_complete || !in || !out || in->call != c || out->call != c ||
++		if (!ctx->parsed_complete || !c->luminor_rtcp_epoch || !in || !out || in->call != c || out->call != c ||
+ 				ctx->json->len == ctx->json_init_len ||
+ 				/* Leave room below 32 KiB for the path, Call-ID, and HEP headers. */
+ 				ctx->json->len > 30 * 1024 || c->callid.len <= 0 || c->callid.len > 512)
+@@ -1147,9 +1147,11 @@
+ 			return;
+ 		}
+ 		g_string_append_printf(ctx->json,
+-				"\"luminor_path\":{\"version\":2,\"generation\":\"%s\",\"created_sec\":%" G_GINT64_FORMAT
++				"\"luminor_path\":{\"version\":3,\"generation\":\"%s\",\"epoch\":%" G_GUINT64_FORMAT
++				",\"created_sec\":%" G_GINT64_FORMAT
+ 				",\"created_usec\":%ld,\"source_monologue\":%u,\"destination_monologue\":%u},",
+-				rtpe_config.luminor_rtcp_generation, (gint64) c->created.tv_sec, (long) c->created.tv_usec,
++				rtpe_config.luminor_rtcp_generation, (guint64) c->luminor_rtcp_epoch,
++				(gint64) c->created.tv_sec, (long) c->created.tv_usec,
+ 				in->monologue->unique_id, out->monologue->unique_id);
+ 	}
+ 	str_sanitize(ctx->json);
+--- a/include/call.h
++++ b/include/call.h
+@@ -757,6 +757,7 @@
+ 
+ 	str			callid;
+ 	struct timeval		created;
++	uint64_t		luminor_rtcp_epoch;
+ 	struct timeval		destroyed;
+ 	time_t			last_signal;
+ 	time_t			deleted;
+--- a/include/call_interfaces.h
++++ b/include/call_interfaces.h
+@@ -276,6 +276,7 @@
+ const char *call_play_media_ng(bencode_item_t *, bencode_item_t *);
+ const char *call_stop_media_ng(bencode_item_t *, bencode_item_t *);
+ const char *call_play_dtmf_ng(bencode_item_t *, bencode_item_t *);
++void ng_luminor_rtcp_advance(call_t *call);
+ void ng_luminor_rtcp_close(bencode_item_t *output);
+ void ng_call_stats(call_t *call, const str *fromtag, const str *totag, bencode_item_t *output,
+ 		struct call_stats *totals);

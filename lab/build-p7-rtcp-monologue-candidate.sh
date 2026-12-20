@@ -18,6 +18,7 @@ tar -xzf "$archive" -C "$work" --no-same-owner --strip-components=1
 cd -- "$work"
 patch -F0 -p1 < "$repo/engines/rtpengine/patches/12.5.1.31-observe-rtcp-monologues.patch"
 patch -F0 -p1 < "$repo/engines/rtpengine/patches/12.5.1.31-rtcp-lifecycle-receipts.patch"
+patch -F0 -p1 < "$repo/engines/rtpengine/patches/12.5.1.31-rtcp-media-epochs.patch"
 makefiles=()
 transcoding=yes
 if [[ $# == 3 ]]; then

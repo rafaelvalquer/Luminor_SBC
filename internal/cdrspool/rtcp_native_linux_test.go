@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -109,6 +110,8 @@ func TestPostgresRTCPNativeAdmission(t *testing.T) {
 			wrongBranch.Attempt = 1
 			wrongGeneration := binding
 			wrongGeneration.Generation = strings.Repeat("f", 32)
+			wrongEpoch := binding
+			wrongEpoch.Epoch++
 			wrongCreation := binding
 			wrongCreation.CreatedUS--
 			wrongPair := binding
@@ -123,6 +126,7 @@ func TestPostgresRTCPNativeAdmission(t *testing.T) {
 			}{
 				{"wrong-branch", rtcpRetry, request(wrongBranch)},
 				{"wrong-generation", rtcpRejected, request(wrongGeneration)},
+				{"wrong-epoch", rtcpRejected, request(wrongEpoch)},
 				{"wrong-incarnation", rtcpRejected, request(wrongCreation)},
 				{"wrong-pair", rtcpRejected, request(wrongPair)},
 				{"overlapping-conflict", rtcpRejected, request(binding, wrongPair)},
@@ -180,6 +184,7 @@ func TestRTCPMonologueAdmissionExcludesMirror(t *testing.T) {
 	var fixture struct {
 		Monologues [3]uint32
 		Generation string
+		Epochs     map[string]int64
 		Created    [2]int64
 	}
 	readRTCPBindingFixture(t, dir, "fanout.json", &fixture)
@@ -201,7 +206,7 @@ func TestRTCPMonologueAdmissionExcludesMirror(t *testing.T) {
 		start := fixture.Created[0]*1_000_000 + fixture.Created[1]
 		bindings := []rtcpAdmissionBinding{{
 			Session: hex.EncodeToString(event.SessionKey[:]), Boot: strings.Repeat("1", 32),
-			LogicalCall: strings.Repeat("2", 64), Attempt: 1, CreatedUS: start, Generation: fixture.Generation,
+			LogicalCall: strings.Repeat("2", 64), Attempt: 1, CreatedUS: start, Generation: fixture.Generation, Epoch: fixture.Epochs[strconv.FormatUint(uint64(event.Sender.RTPTimestamp), 10)],
 			Ingress: fixture.Monologues[0], Egress: fixture.Monologues[1], StartUS: start, EndUS: start + 60_000_000,
 		}}
 		request := rtcpAdmissionRequest{Version: 2, Packet: packet, Bindings: &bindings}
@@ -216,5 +221,90 @@ func TestRTCPMonologueAdmissionExcludesMirror(t *testing.T) {
 	}
 	if mirrors != 1 {
 		t.Fatalf("expected one rejected mirror and four accepted reports, saw %d mirror copies", mirrors)
+	}
+}
+
+type rtcpEpochReceiptFixture struct {
+	Generation   string `json:"generation"`
+	Epoch        int64  `json:"epoch"`
+	CreatedSec   int64  `json:"created_sec"`
+	CreatedUSec  int64  `json:"created_usec"`
+	ObservedSec  int64  `json:"observed_sec"`
+	ObservedUSec int64  `json:"observed_usec"`
+	From         uint32 `json:"from_monologue"`
+	To           uint32 `json:"to_monologue"`
+}
+
+func (r rtcpEpochReceiptFixture) timestamp() int64 {
+	return r.ObservedSec*1_000_000 + r.ObservedUSec
+}
+
+func TestPostgresRTCPEpochTransitions(t *testing.T) {
+	dir := os.Getenv("LUMINOR_RTCP_NATIVE_PROOF_DIR")
+	if dir == "" {
+		t.Skip("requires verified RTCP renegotiation capture")
+	}
+	if _, err := os.Stat(filepath.Join(dir, "epochs.json")); os.IsNotExist(err) {
+		t.Skip("requires the epoch fixture")
+	}
+	var fixture struct {
+		Opened, Invalidated, Resumed rtcpEpochReceiptFixture
+		Closed                       int64 `json:"closed_us"`
+	}
+	readRTCPBindingFixture(t, dir, "epochs.json", &fixture)
+	packets := readRTCPNativePackets(t, dir, "epochs.hex")
+	if len(packets) != 6 {
+		t.Fatal("expected six captured RTCP reports")
+	}
+	ctx, pool, schema := rtcpPostgresProof(t)
+	deliver := RTCPObservationSink(rtcpWriterProof(t, ctx, pool, schema), schema)
+	var socket string
+	if binary := os.Getenv("LUMINOR_LAB_RTCP_ADMISSION_BINARY"); binary != "" {
+		socket = rtcpAdmissionCommandProof(t, binary, schema)
+	} else {
+		socket, _, _ = rtcpAdmissionProof(t, ctx, deliver)
+	}
+	ref := mediatrace.RTCPAttemptRef{Node: "fixture-node", Boot: [16]byte{1}, LogicalCall: [32]byte{2}, Attempt: 1}
+	for index, packet := range packets {
+		event, err := mediatrace.DecodeRTCPHEP(packet, 271)
+		if err != nil || event == nil || event.Path == nil || event.Sender == nil {
+			t.Fatalf("invalid fixture: %v", err)
+		}
+		if index == 0 {
+			insertRTCPParent(t, ctx, pool, schema, ref, event.SessionKey)
+		}
+		open := fixture.Opened
+		binding := rtcpAdmissionBinding{
+			Session: hex.EncodeToString(event.SessionKey[:]), Boot: hex.EncodeToString(ref.Boot[:]),
+			LogicalCall: hex.EncodeToString(ref.LogicalCall[:]), Attempt: ref.Attempt,
+			Generation: open.Generation, Epoch: open.Epoch, CreatedUS: open.CreatedSec*1_000_000 + open.CreatedUSec,
+			Ingress: open.From, Egress: open.To, StartUS: open.timestamp(), EndUS: fixture.Invalidated.timestamp(),
+		}
+		resumed := binding
+		resumed.Epoch, resumed.StartUS, resumed.EndUS = fixture.Resumed.Epoch, fixture.Resumed.timestamp(), fixture.Closed
+		rows := []rtcpAdmissionBinding{binding, resumed}
+		frame := encodeRTCPAdmission(t, rtcpAdmissionRequest{Version: 2, Packet: packet, Bindings: &rows})
+		want := rtcpAccepted
+		marker := event.Sender.RTPTimestamp
+		if marker == 203 || marker == 204 {
+			want = rtcpRejected
+			// A stale collector window can still cover the event in time.
+			// The producer's revision, not the timestamp alone, rejects it.
+			stale := binding
+			stale.EndUS = fixture.Closed
+			staleRows := []rtcpAdmissionBinding{stale}
+			staleFrame := encodeRTCPAdmission(t, rtcpAdmissionRequest{Version: 2, Packet: packet, Bindings: &staleRows})
+			if got := rtcpExchange(t, socket, staleFrame, nil, false); got != rtcpRejected {
+				t.Fatalf("pending report matched the stale revision: %q", got)
+			}
+		}
+		if got := rtcpExchange(t, socket, frame, nil, false); got != want {
+			t.Fatalf("marker %d: got %q, want %q", marker, got, want)
+		}
+	}
+	table := pgx.Identifier{schema, "call_media_rtcp_observation"}.Sanitize()
+	var total int
+	if err := pool.QueryRow(ctx, "SELECT count(*) FROM "+table).Scan(&total); err != nil || total != 4 {
+		t.Fatalf("expected four attributed reports: count=%d err=%v", total, err)
 	}
 }

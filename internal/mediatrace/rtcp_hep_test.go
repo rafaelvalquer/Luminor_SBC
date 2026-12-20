@@ -209,7 +209,14 @@ func TestDecodeRTCPHEPMonologuePath(t *testing.T) {
 	if err != nil || event == nil || event.Path == nil || hex.EncodeToString(event.Path.Generation[:]) != generation {
 		t.Fatalf("generated path was not preserved: event=%v err=%v", event, err)
 	}
+	withEpoch := strings.Replace(updated, `"version":2`, `"version":3,"epoch":9223372036854775807`, 1)
+	event, err = DecodeRTCPHEP(makePacket(withEpoch), 271)
+	if err != nil || event == nil || event.Path == nil || event.Path.Epoch != 9223372036854775807 {
+		t.Fatalf("epoch lost precision: event=%v err=%v", event, err)
+	}
 	for _, bad := range []string{
+		strings.Replace(withEpoch, "9223372036854775807", "9223372036854775808", 1),
+		strings.Replace(withEpoch, "9223372036854775807", "0", 1),
 		strings.Replace(updated, generation, strings.Repeat("0", 32), 1),
 		"null", strings.Replace(path, `version":1`, `version":2`, 1),
 		strings.Replace(path, `created_usec":321`, `created_usec":1000000`, 1),

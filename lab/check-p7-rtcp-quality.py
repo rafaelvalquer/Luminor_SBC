@@ -170,7 +170,7 @@ def collect_fanout(*, monologues):
                 assert tags.keys() == set(expected_tags), tags
                 if not monologues:
                     assert all("luminor_monologue_id" not in tag for tag in tags.values())
-                    return None, {}, None
+                    return None, {}, None, None
                 identifiers = {name: tag["luminor_monologue_id"] for name, tag in tags.items()}
                 assert all(type(uid) is int and uid >= 0 for uid in identifiers.values())
                 assert len(set(identifiers.values())) == len(identifiers)
@@ -178,9 +178,9 @@ def collect_fanout(*, monologues):
                 generation = result.get("luminor_rtcp_generation")
                 if generation is not None:
                     assert len(generation) == 32 and bytes.fromhex(generation).hex() == generation and int(generation, 16)
-                return (result["created"], result["created_us"]), identifiers, generation
+                return (result["created"], result["created_us"]), identifiers, generation, result.get("luminor_rtcp_epoch")
 
-            created, first, generation = observe_tags((peer_a, peer_b))
+            created, first, generation, first_epoch = observe_tags((peer_a, peer_b))
             send_report(0, 101, [(1, relay[1][1])])
             subscription = exchange({"command": "subscribe request", **call, "from-tag": peer_a,
                                      "to-tag": monitor, "flags": ["RTCP-mirror"]})
@@ -188,7 +188,7 @@ def collect_fanout(*, monologues):
             answer = exchange({"command": "subscribe answer", **call, "to-tag": monitor,
                                "flags": ["RTCP-mirror"], "sdp": descriptions[2]})
             assert answer["result"] == "ok", answer
-            mirror_created, mirrored, mirror_generation = observe_tags((peer_a, peer_b, monitor))
+            mirror_created, mirrored, mirror_generation, mirror_epoch = observe_tags((peer_a, peer_b, monitor))
             assert (mirror_created, mirror_generation) == (created, generation)
             if monologues:
                 assert all(mirrored[tag] == uid for tag, uid in first.items())
@@ -196,6 +196,11 @@ def collect_fanout(*, monologues):
             send_report(1, 103, [(0, relay[0][1])])
             stop = exchange({"command": "unsubscribe", **call, "to-tag": monitor})
             assert stop["result"] == "ok", stop
+            after = exchange({"command": "query", **call})
+            assert after["result"] == "ok"
+            last_epoch = after.get("luminor_rtcp_epoch")
+            if first_epoch is not None:
+                assert 0 < first_epoch < mirror_epoch < last_epoch
             send_report(0, 104, [(1, relay[1][1])])
         finally:
             delete = exchange({"command": "delete", **call, "flags": ["fatal"], "delete delay": 0})
@@ -229,7 +234,69 @@ def collect_fanout(*, monologues):
                 "relay": [(RELAY, ports[1]) for ports in (*relay, monitor_ports)],
                 "remaining_ng_sessions": 0,
                 "monologues": [mirrored[tag] for tag in (peer_a, peer_b, monitor)] if monologues else None,
-                "created": created, "generation": generation}
+                "created": created, "generation": generation,
+                "epochs": {101: first_epoch, 102: mirror_epoch, 103: mirror_epoch, 104: last_epoch} if first_epoch else None}
+
+
+def collect_epochs():
+    call = {"call-id": "p7-rtcp-renegotiation"}
+    assert request("list")["calls"] == [], "dedicated relay required"
+    with ExitStack() as stack:
+        peers = [[bound_udp(stack, host) for _ in range(2)] for host in HOSTS]
+        descriptions = [sdp(host, *(sock.getsockname()[1] for sock in pair))
+                        for host, pair in zip(HOSTS, peers, strict=True)]
+        source = {"from-tag": TAGS[0], **call}
+        answer_to = {"to-tag": TAGS[1], **source}
+        first_offer = exchange({"command": "offer", **source, "sdp": descriptions[0]})
+        assert first_offer["result"] == "ok" and "luminor_rtcp_offer" not in first_offer
+        try:
+            first_answer = exchange({"command": "answer", **answer_to, "sdp": descriptions[1]})
+            relay = (relay_ports(first_answer), relay_ports(first_offer))
+            rtp_batch(peers, relay, SOURCES, 0)
+
+            def emit_report(marker, side):
+                packet = struct.pack("!BBH6I", 0x80, 200, 6, SOURCES[side], *NTP, marker, 8, 1280)
+                forward(peers, relay, side, 1, packet)
+
+            def current():
+                stats = exchange({"command": "query", **call})
+                assert stats["result"] == "ok"
+                return stats
+
+            opened = first_answer["luminor_rtcp_answer"]
+            before = current()
+            assert opened["epoch"] == before["luminor_rtcp_epoch"]
+            emit_report(201, 0)
+            emit_report(202, 1)
+            # Change the SDP version while keeping both peer sockets and codecs.
+            changed_sdp = [sdp.replace("o=- 1 1 ", "o=- 1 2 ", 1) for sdp in descriptions]
+            offer = exchange({"command": "offer", **answer_to, "sdp": changed_sdp[0]})
+            assert relay_ports(offer) == relay[1]
+            invalidated = offer["luminor_rtcp_offer"]
+            pending = current()
+            assert pending["luminor_rtcp_epoch"] == invalidated["epoch"]
+            assert invalidated["previous_epoch"] == opened["epoch"] < invalidated["epoch"]
+            emit_report(203, 0)
+            emit_report(204, 1)
+            answer = exchange({"command": "answer", **answer_to, "sdp": changed_sdp[1]})
+            assert relay_ports(answer) == relay[0]
+            resumed = answer["luminor_rtcp_answer"]
+            after = current()
+            assert invalidated["epoch"] < resumed["epoch"] == after["luminor_rtcp_epoch"]
+            emit_report(205, 0)
+            emit_report(206, 1)
+            assert (opened["from_monologue"], opened["to_monologue"]) == (
+                resumed["from_monologue"], resumed["to_monologue"])
+            assert (opened["created_sec"], opened["created_usec"]) == (resumed["created_sec"], resumed["created_usec"])
+            assert opened["generation"] == invalidated["generation"] == resumed["generation"]
+        finally:
+            delete = exchange({"command": "delete", **call, "flags": ["fatal"], "delete delay": 0})
+            assert delete["result"] == "ok"
+        assert delete["luminor_rtcp_epoch"] == resumed["epoch"]
+        assert delete["luminor_rtcp_generation"] == resumed["generation"]
+        assert request("list")["calls"] == []
+        return {"opened": opened, "invalidated": invalidated, "resumed": resumed,
+                "closed_us": delete["luminor_rtcp_closed_sec"] * 1_000_000 + delete["luminor_rtcp_closed_usec"]}
 
 
 def main():
@@ -239,9 +306,16 @@ def main():
     parser.add_argument("--capture", type=Path, help="verify an existing result against its PCAP")
     parser.add_argument("--source-switch", action="store_true", help="run only the RTP source-switch case")
     parser.add_argument("--fanout", action="store_true", help="run the live HEP fanout fixture")
+    parser.add_argument("--epochs", action="store_true", help="run the live HEP renegotiation fixture")
     parser.add_argument("--synthetic-sdes", action="store_true", help="send a lab-only SDES item in the source switch")
     parser.add_argument("--monologues", action="store_true", help="verify opt-in NG monologue IDs in the fanout fixture")
     args = parser.parse_args()
+    if args.epochs:
+        if args.capture or args.fanout or args.source_switch or args.synthetic_sdes or args.monologues:
+            parser.error("--epochs runs the standalone live scenario")
+        with args.output.open("x", encoding="utf-8") as output:
+            print(json.dumps(collect_epochs()), file=output)
+        return
     if args.monologues and not args.fanout:
         parser.error("--monologues requires --fanout")
     if args.fanout:
