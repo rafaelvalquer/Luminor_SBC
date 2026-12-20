@@ -108,7 +108,61 @@ def cdr_identities(cdr):
     return identities
 
 
-def verify(pcap, journal, cdr):
+def retried_exchanges(pcap, wire):
+    """Use both sides of the isolated proxy to prove lost replies and retries."""
+    packets = wire["fields"](pcap, "(udp.port == 2223 || udp.port == 2233) && udp.payload",
+                             "frame.number", "udp.srcport", "udp.dstport", "udp.payload")
+    by_cookie = defaultdict(lambda: defaultdict(list))
+    for frame, src, dst, raw in packets:
+        cookie, separator, body = bytes.fromhex(raw).partition(b" ")
+        require(cookie and separator, "NG packet lacks its cookie")
+        if dst == "2223":
+            leg = "request"
+        elif src == "2223":
+            leg = "response"
+        elif dst == "2233":
+            leg = "backend_request"
+        else:
+            require(src == "2233", "unexpected port in the NG proxy trace")
+            leg = "backend_response"
+        by_cookie[cookie][leg].append((int(frame), body))
+
+    missing = {}
+    exchanges = []
+    recovered = dropped = 0
+    for legs in by_cookie.values():
+        requests, upstream = legs["request"], legs["backend_request"]
+        downstream, replies = legs["backend_response"], legs["response"]
+        require(requests and len(requests) == len(upstream) == len(downstream),
+                "incomplete NG traffic between the proxy and RTPengine")
+        frame, request_bytes = requests[0]
+        reply_bytes = downstream[0][1]
+        for (start, client), (q, backend), (a, response) in zip(requests, upstream, downstream, strict=True):
+            require(start < q < a and client == backend == request_bytes and response == reply_bytes,
+                    "same-cookie NG retransmission changed payload or reply")
+        request, reply = wire["decode"](request_bytes), wire["decode"](reply_bytes)
+        selected = reply.get("codec-phase") in ("prepared", "committed", "aborted")
+        if not replies:
+            require(selected and request_bytes not in missing and len(requests) == 2,
+                    "unexpected unrecovered NG cookie")
+            missing[request_bytes] = frame, downstream[-1][0], reply_bytes
+            dropped += len(downstream)
+            continue
+        require(len(replies) == 1 and len(requests) == 1 and downstream[0][0] < replies[0][0] and
+                replies[0][1] == reply_bytes, "NG proxy forwarded an inconsistent reply")
+        if selected:
+            require(request_bytes in missing, "a deferred NG phase bypassed the requested loss")
+            frame, lost_frame, lost_reply = missing.pop(request_bytes)
+            require(lost_frame < requests[0][0] and lost_reply == reply_bytes,
+                    "fresh-cookie NG retry changed the confirmed reply")
+            recovered += 1
+        exchanges.append((frame, request, replies[0][0], reply))
+    require(not missing and recovered > 0, "NG receipt was never recovered under a fresh cookie")
+    exchanges.sort(key=lambda exchange: exchange[0])
+    return exchanges, recovered, dropped
+
+
+def verify(pcap, journal, cdr, ng_retries=False):
     lab = Path(__file__).parent
     wire = run_path(str(lab / "check-p7-media-call-correlation.py"))
     sip = wire["fields"](pcap, 'sip.CSeq.method == "INVITE"', "frame.number", "ip.src", "ip.dst",
@@ -116,7 +170,9 @@ def verify(pcap, journal, cdr):
     commercial = cdr_identities(cdr)
     current = defaultdict(list)
     calls = []
-    for exchange in wire["ng_exchanges"](pcap):
+    exchanges, recovered, dropped = (retried_exchanges(pcap, wire) if ng_retries else
+                                     (wire["ng_exchanges"](pcap), 0, 0))
+    for exchange in exchanges:
         request = exchange[1]
         if request["command"] in ("offer", "answer", "codec abort", "delete"):
             digest = sha256(request["call-id"].encode()).hexdigest()
@@ -124,6 +180,9 @@ def verify(pcap, journal, cdr):
             if request["command"] == "delete":
                 calls.append((digest, current.pop(digest)))
     require(not current and len(calls) in (2, 3), "expected bilateral SIP scenarios and optional CANCEL")
+    if ng_retries:
+        require(recovered == len(calls) * 6 and dropped == recovered * 2,
+                "every PREPARE, COMMIT and ABORT must recover after two withheld replies")
 
     raw = journal.read_bytes()
     require(raw.endswith(b"\n") and b"\r" not in raw, "journal contains an incomplete record")
@@ -157,7 +216,8 @@ def verify(pcap, journal, cdr):
     print(json.dumps({"calls": len(calls), "windows": sum(map(len, actual.values())),
                       "cuts": len(calls) * 3, "opens": len(calls) * 4,
                       "opens_after_abort": len(calls), "closes": len(calls),
-                      "commercial_identities": len(calls)}))
+                      "commercial_identities": len(calls), "fresh_ng_cookies": recovered,
+                      "withheld_ng_replies": dropped}))
 
 
 if __name__ == "__main__":
@@ -165,8 +225,9 @@ if __name__ == "__main__":
     parser.add_argument("pcap", type=Path)
     parser.add_argument("journal", type=Path)
     parser.add_argument("cdr", type=Path)
+    parser.add_argument("--ng-retries", action="store_true")
     args = parser.parse_args()
     try:
-        verify(args.pcap, args.journal, args.cdr)
+        verify(args.pcap, args.journal, args.cdr, args.ng_retries)
     except (AssertionError, KeyError, OSError, ValueError) as error:
         parser.exit(1, f"Deferred SIP W2 journal: {error}\n")

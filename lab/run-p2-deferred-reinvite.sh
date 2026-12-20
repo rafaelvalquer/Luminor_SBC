@@ -29,10 +29,13 @@ w2_journal=${LUMINOR_LAB_W2_DEFERRED_JOURNAL:-0}
 w2_codec=${LUMINOR_LAB_W2_DEFERRED_CODEC:-PCMA}
 w2_unix_socket=${LUMINOR_LAB_W2_DEFERRED_UNIX_SOCKET:-}
 w2_hep=${LUMINOR_LAB_W2_DEFERRED_HEP:-0}
+w2_ng_loss=${LUMINOR_LAB_W2_DEFERRED_NG_LOSS:-0}
 [[ $termination_failure == 0 || $termination_failure == 1 ]]
 [[ $w2_journal == 0 || ( $w2_journal == 1 && $mode == deferred && $termination_failure == 0 ) ]]
 [[ $w2_codec == PCMA || ( $w2_codec == PCMU && $w2_journal == 1 ) ]]
 [[ $w2_hep == 0 || ( $w2_hep == 1 && $w2_journal == 1 ) ]]
+[[ $w2_ng_loss == 0 || ( $w2_ng_loss == 1 && $w2_journal == 1 && $w2_hep == 0 &&
+    ${LUMINOR_REINVITE_CANCEL:-1} == 1 ) ]]
 if [[ -n $w2_unix_socket ]]; then
     [[ $w2_hep == 1 && $w2_unix_socket == /* && -S $w2_unix_socket &&
         $(realpath -e -- "$w2_unix_socket") == "$w2_unix_socket" ]]
@@ -210,6 +213,10 @@ if [[ $w2_journal == 1 ]]; then
     [[ -z $snippet && $codec_policy == 0 && $prack_transaction == 0 && $prack_rack == 0 &&
         $prack_sequence == 0 && $reliable_media == 0 && $recovery == 0 ]]
     endpoint_args+=(--codec "$w2_codec")
+    if [[ $w2_ng_loss == 1 ]]; then
+        sed -i '/^loadmodule "rtpengine\.so"/a modparam("rtpengine", "rtpengine_retr", 2)' opensips.cfg
+        engine_command=(python3 -B "$here/check-p2-ng-retry-readmission.py" --w2-receipts -- "$engine")
+    fi
     if [[ $w2_hep == 1 ]]; then endpoint_args+=(--rtcp-report-blocks); fi
     sed -i '/^modparam("rtp_relay", "media_observations", 1)$/a modparam("rtp_relay", "media_rtcp_windows", 2)' opensips.cfg
     sed -i "/subscribe_event(\"E_LUMINOR_MEDIA_OBSERVATION\"/a\    subscribe_event(\"E_LUMINOR_RTCP_WINDOW\", \"flatstore:$out/windows.w2\");" opensips.cfg
@@ -297,7 +304,12 @@ if [[ $w2_journal == 1 ]]; then
     wait "$sip_pid"
     sip_pid=
     grep -Fxq '0 packets dropped by kernel' tcpdump.log
-    python3 -B "$here/check-p7-w2-deferred-sip-journal.py" call.pcap windows.w2 journal > w2-journal.json
+    journal_args=(call.pcap windows.w2 journal)
+    if [[ $w2_ng_loss == 1 ]]; then
+        python3 -B "$here/check-p2-ng-retry-readmission.py" --w2-receipts --audit ng-readmission.jsonl
+        journal_args+=(--ng-retries)
+    fi
+    python3 -B "$here/check-p7-w2-deferred-sip-journal.py" "${journal_args[@]}" > w2-journal.json
     if [[ $w2_hep == 1 && -z $w2_unix_socket ]]; then
         tshark -n -r call.pcap -Y 'udp.dstport == 19063 && udp.payload' -T fields -e udp.payload > windows.hex
         test -s windows.hex

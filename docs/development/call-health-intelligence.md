@@ -2137,3 +2137,27 @@ Evidências em `.worktrees/p7-w2-deferred/deferred-unix-pcma-final/` e `.worktre
 | PCMU | `ea571e4575d271afd426351b9cdaadb0c9a0d2114c0da6c29991b4db4e80af0c` | `d94b91a0194128fc34e6d8f276713a01283e255bdefefcc40c3b063d56315f22` |
 
 A revisão independente aprovou a prova local. Perda de resposta NG, 183 confiável, PRACK e falhas de transporte do perfil combinado seguem para os próximos ensaios. O candidato permanece protegido pelas guardas de empacotamento e ativação.
+
+### Recuperação de recibos NG do codec-defer
+
+No contêiner Debian offline com os binários pareados de bancada e em um namespace de rede que contém somente loopback, execute uma vez por codec, com diretórios de prova distintos. O modo requer o cenário de CANCEL e executa sem coleta HEP.
+
+```bash
+LUMINOR_LAB_W2_DEFERRED_JOURNAL=1 \
+LUMINOR_LAB_W2_DEFERRED_NG_LOSS=1 \
+LUMINOR_LAB_W2_DEFERRED_CODEC=PCMA \
+  bash lab/run-p2-deferred-reinvite.sh "$modules" "$rtpengine" "$evidence" deferred
+```
+
+O proxy deixa o RTPengine processar e responder às duas transmissões com o primeiro cookie do OpenSIPS. Suprime as duas respostas e entrega a primeira resposta ao cookie novo. O verificador compara os bytes nos dois lados do proxy, exige igualdade de requisição e recibo e correlaciona as fases com o journal W2, as duas pernas SIP e o CDR. A primeira execução revelou que o ANSWER inicial também usa `codec-final`. O proxy passou a reconhecer COMMIT somente após o PREPARE daquela encarnação da chamada, conforme a revisão independente.
+
+PCMA e PCMU completaram três chamadas cada, com rejeição 488, final 487, CANCEL real, hold e resume. Em cada codec, o PCAP confirmou 36 respostas suprimidas e 18 recibos recuperados, sem descartes da captura. O journal confirmou 24 registros, com nove CUT, 12 OPEN, incluindo três após ABORT, e três CLOSE. Cada chamada conservou RTP conforme a direção negociada, RTCP nos dois sentidos e terminou sem sessão residual. O controle PCMA sem proxy passou no verificador padrão. Os controles cruzados recusaram o PCAP sem proxy em modo de perda e o PCAP com perda em modo padrão.
+
+Evidências em `.worktrees/p7-w2-deferred/deferred-ng-loss-pcma-r3/` e `.worktrees/p7-w2-deferred/deferred-ng-loss-pcmu-r3/`.
+
+| Codec | SHA-256 do PCAP | SHA-256 de windows.w2 | SHA-256 de ng-readmission.jsonl |
+| --- | --- | --- | --- |
+| PCMA | `0ffa2b97c4ef4c18735e4bb5db4fa871ee3def825060321451773f7b2f42e596` | `d1487d33a52361e555677945646b6c98b336e9719b5257ba0e429e7385f6ed47` | `2cd249b5ef50315cb430e0c1c4005e3efba376ad2a212b3d3ca2ba9babe98271` |
+| PCMU | `86d3c69f8072afe244dcdbd475cb41c05a885ef4b9c692f401203cc64db92fe5` | `72756b61f241cfc5b0596dc89fabc7ed529bc7473d747082d646b7c5c374616e` | `2d34d49ad1ce008fa2543fec41314a304922c8f59f74ad714119dc01c0e8f94c` |
+
+QG1 e QG9 cobrem o reaproveitamento da bancada. QG2 a QG6 e QG8 cobrem os controles, a continuidade SIP/RTP, os limites das repetições, a correlação e o isolamento. QG10 cobre a revisão independente e as evidências. QG7 e os sanitizers de integração permanecem pendentes. O próximo ensaio cobre 183 confiável, PRACK e 2xx retido. Falhas de transporte e homologação operacional continuam em aberto.

@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Recuperação de recibos NG do codec-defer
+
+PCMA e PCMU passaram em seis chamadas no Debian offline, com RTP e RTCP nos dois sentidos. Para cada codec, o proxy de bancada suprimiu duas respostas de cada uma das 18 transições PREPARE, COMMIT e ABORT. O OpenSIPS recuperou os mesmos recibos com cookies novos. O journal e o CDR confirmaram 12 aberturas, nove cortes, três fechamentos, três identidades comerciais e zero sessões residuais por codec. O controle sem perda, os negativos do verificador e a revisão independente passaram. O próximo ensaio cobre 183 confiável, PRACK e 2xx retido. Falhas de transporte e homologação do perfil combinado seguem pendentes. [Procedimento e evidências](docs/development/call-health-intelligence.md#recuperação-de-recibos-ng-do-codec-defer)
+
 ## Coleta Unix autenticada ao vivo no codec-defer
 
 Em Debian 13 descartável com systemd e rede restrita ao loopback, PCMA e PCMU passaram pela captura HEP por socket Unix com UIDs distintos. Em cada codec, o coletor autenticou 88 datagramas, recusou o controle de outro UID e preservou os 88 arquivos byte a byte após reiniciar com a admissão indisponível. Com a admissão ativa, gravou 48 observações em três CDRs, recusou 40 da época pendente e drenou a fila. O verificador conferiu as chaves no PostgreSQL contra os datagramas arquivados. O perfil combinado segue restrito à bancada e a próxima etapa cobre perda de resposta NG, PRACK e falhas de transporte. [Procedimento e evidências](docs/development/call-health-intelligence.md#coleta-unix-autenticada-ao-vivo-no-codec-defer)
