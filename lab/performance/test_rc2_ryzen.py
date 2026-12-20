@@ -6,10 +6,22 @@ from types import SimpleNamespace
 from unittest import TestCase
 from unittest.mock import Mock, patch
 
-from rc2_runner import BINARIES, NATIVE_CPUS, RYZEN_CPUS, RYZEN_SIPP_SHA256, check_network, ryzen_profile, setup, sipp
+from rc2_runner import BINARIES, NATIVE_CPUS, RYZEN_CPUS, RYZEN_SIPP_SHA256, check_network, mapped_hash_overlay, ryzen_profile, setup, sipp
 
 
 class RyzenRunnerTest(TestCase):
+    def test_overlay_compares_backing_device_in_both_mapping_views(self):
+        with TemporaryDirectory() as directory:
+            library = Path(directory) / "libbcg729.so.0"
+            library.write_bytes(b"verified")
+            mapping = f"00400000-00401000 r--p 00000000 08:40 1467534 {library.resolve()}\n"
+            with patch("rc2_runner.mmap.mmap"), patch("rc2_runner.Path.read_text", side_effect=[mapping, mapping]):
+                self.assertEqual(len(mapped_hash_overlay(100, library)), 64)
+            changed = mapping.replace("08:40", "08:41")
+            with patch("rc2_runner.mmap.mmap"), patch("rc2_runner.Path.read_text", side_effect=[mapping, changed]):
+                with self.assertRaisesRegex(RuntimeError, "exclusivamente"):
+                    mapped_hash_overlay(100, library)
+
     def test_native_and_ryzen_sipp_affinities(self):
         native = sipp(Path("uac.xml"), "192.168.56.10", 21000, 10)
         ryzen = sipp(Path("uac.xml"), "192.168.56.10", 21000, 10, RYZEN_CPUS[1])

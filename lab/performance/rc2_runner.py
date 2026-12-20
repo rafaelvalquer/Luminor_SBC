@@ -4,6 +4,7 @@ from contextlib import ExitStack
 from datetime import datetime, timezone
 from hashlib import file_digest
 import json
+import mmap
 import os
 from pathlib import Path
 import re
@@ -47,6 +48,24 @@ CLOCK_TICKS = os.sysconf("SC_CLK_TCK") if os.name == "posix" else None
 def digest(path):
     with path.open("rb") as stream:
         return file_digest(stream, "sha256").hexdigest()
+
+
+def library_mappings(maps):
+    rows = (line.split(maxsplit=5) for line in maps.splitlines())
+    return {tuple(row[3:]) for row in rows if len(row) == 6 and "libbcg729.so" in row[5]}
+
+
+def mapped_hash_overlay(pid, library):
+    # Compare the same mapping view in both processes. OverlayFS can expose a
+    # different device through stat() than the underlying device in /proc/maps.
+    library = library.resolve(strict=True)
+    with library.open("rb") as source, mmap.mmap(source.fileno(), 0, access=mmap.ACCESS_READ):
+        expected = {row for row in library_mappings(Path("/proc/self/maps").read_text())
+                    if row[2] == str(library)}
+        observed = library_mappings(Path(f"/proc/{pid}/maps").read_text())
+        if len(expected) != 1 or observed != expected:
+            raise RuntimeError("O RTPengine não mapeou exclusivamente o ELF G.729 verificado")
+        return file_digest(source, "sha256").hexdigest()
 
 
 def save(path, value):
@@ -159,7 +178,8 @@ def run_processes(rtpengine, opensips, library, config, env, codec, variant, sou
         PROBE["ping"](ng, media)
         if statistics(ng):
             raise ValueError("O RTPengine começou com conversores ativos")
-        mapped = PROBE["mapped_hash"](media.pid, library)
+        mapped_hash = mapped_hash_overlay if cpus == RYZEN_CPUS else PROBE["mapped_hash"]
+        mapped = mapped_hash(media.pid, library)
         if mapped != LIBRARY[variant] or os.sched_getaffinity(media.pid) != set(sbc_cpus):
             raise ValueError("ELF ou afinidade do RTPengine divergente")
         sip = start(cleanup, ["taskset", "-c", cpu_list(sbc_cpus), str(opensips), "-F", "-P", str(Path.cwd() / "opensips.pid"),
@@ -195,7 +215,7 @@ def run_processes(rtpengine, opensips, library, config, env, codec, variant, sou
         media_status = dict(line.split(":", 1) for line in Path(f"/proc/{media.pid}/status").read_text().splitlines())
         peak_bytes = int(media_status["VmHWM"].split()[0]) * 1024
         threads = int(media_status["Threads"].strip())
-        if end_id != identity or after <= before or PROBE["mapped_hash"](media.pid, library) != mapped:
+        if end_id != identity or after <= before or mapped_hash(media.pid, library) != mapped:
             raise ValueError("Amostras de CPU ou identidade do ELF sem validade")
         ng_after = statistics(ng)
         sessions = exchange({"command": "list", "limit": 20}, port=ng)

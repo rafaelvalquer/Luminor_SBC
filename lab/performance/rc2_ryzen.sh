@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Entry point do contêiner criado com --network none --pid private --cgroupns private.
+# Entry point do contêiner criado com --network none, PID padrão e --cgroupns private.
 # Use --cpuset-cpus 16,18,20,22 --memory 1g --pids-limit 512 e limite de tempo externo.
 # Monte a revisão em /suite:ro, o bundle em /bundle:ro e a trava Linux em /reservation.
 # Preserve /evidence no contêiner encerrado ou em um volume Linux privado.
