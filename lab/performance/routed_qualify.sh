@@ -24,8 +24,6 @@ if [[ -f rc2/profile.json ]]; then
 fi
 limits=$(python3 -B lab/performance/hold_plan.py node "$calls" "$caps" "$window" "$@")
 read -r lifetime idle_min disk_min media_s ram_min sbc_port_max watch <<< "$limits"
-sbc_lifetime=1800
-if [[ $local_rc2 && $window == 1800 ]]; then sbc_lifetime=$lifetime; fi
 disk=$(df -Pk . | awk 'NR==2 {print $4}')
 ram=$(awk '/^MemAvailable:/ {print $2}' /proc/meminfo)
 if (( disk < disk_min || ram < ram_min )); then
@@ -68,6 +66,7 @@ sha256sum "$(command -v sipp)" > sipp.sha256
 sipp -v > sipp-version.log 2>&1 || true
 grep -iq 'SIPp' sipp-version.log
 rc=0
+# Use o prazo do plano para manter o SBC ativo durante toda a coorte e a drenagem NG.
 unshare --net /bin/bash -c '
     set -euo pipefail
     ip link set lo up
@@ -152,7 +151,7 @@ unshare --net /bin/bash -c '
     fi
     ((hold_rc == 0)) || exit "$hold_rc"
     printf "%s\n" "NG DRAINED"
-' qualify "$root" "$scope" "$sbc_port_max" "$sbc_vcpus" "$media_s" "$local_rc2" "$sbc_lifetime" "$host" "$calls" "$caps" "$window" "$@" || rc=$?
+' qualify "$root" "$scope" "$sbc_port_max" "$sbc_vcpus" "$media_s" "$local_rc2" "$lifetime" "$host" "$calls" "$caps" "$window" "$@" || rc=$?
 snapshot > host.after
 cmp host.before host.after
 if [[ $host == lightsail && ( $local_rc2 || $scope == local-kernel ) ]]; then

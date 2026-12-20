@@ -3,7 +3,7 @@ import io
 import tarfile
 import unittest
 
-from hold_plan import hold_plan
+from hold_plan import SafetyBudget, hold_plan
 from hold_sip import joint_window, NANOSECONDS
 from routed_calibration import auto_userspace_carries_rtp, command, kernel_issues
 
@@ -95,6 +95,21 @@ class HoldTopologyTest(unittest.TestCase):
             hold_plan(100, 2, 3600)
         with self.assertRaisesRegex(ValueError, "Userspace"):
             command("sbc", "0" * 12, b"index", (10, 1800), "lightsail", "kernel")
+
+    def test_long_local_bridge_and_kernel_keep_sbc_alive_through_drain(self):
+        budget = SafetyBudget(capture_mib=4096)
+        plan = hold_plan(36, 8, 1800, budget)
+        self.assertGreater(plan.hold_s, 1800)
+        self.assertGreater(plan.runtime_s, plan.sipp_timeout_s + plan.analysis_deadline_s)
+        for mode in ("userspace", "kernel"):
+            with self.subTest(mode=mode):
+                ssh, bundle = command("generator", "8"*12, b"index", (36, 1800), "lightsail", mode,
+                                      qualify=True, local_bridge=True, local_sbc_vcpus=1, caps=8, budget=budget)
+                self.assertIn(f"RuntimeMaxSec={plan.runtime_s}s", ssh[-1])
+                with tarfile.open(fileobj=io.BytesIO(b64decode(bundle))) as archive:
+                    script = archive.extractfile("routed_qualify.sh").read().decode()
+                self.assertIn('"$media_s" "$local_rc2" "$lifetime" "$host"', script)
+                self.assertIn('hold "$forwarding" "$host" "$sbc_lifetime"', script)
 
     def test_joint_window_uses_intersection(self):
         def span(start, end):
