@@ -1,0 +1,107 @@
+{
+  "schema": 1,
+  "job": "336e449f1e63",
+  "chamadas": 23,
+  "caps_configurados": 4,
+  "estado_original": "INVALIDO",
+  "motivo_original": "Rodada local RC.2 sem prova completa. Falha de validação RC.2: Áudio RTP insuficiente na janela SIP",
+  "retencao_pcap": {
+    "job": "336e449f1e63",
+    "arquivo": "336e449f1e63-hold.pcap.gz",
+    "bytes_gzip": 72627698,
+    "sha256_gzip": "0c60059a77a09ac8d4f079994ed023682a416969abeceafe6fdd970aa64d13f7",
+    "sha256_pcap": "39967d94b05dd80ae2710a5736b84705606f3017012cd91631108d53a2179444",
+    "livre_apos_kib": 1563168
+  },
+  "sha256": {
+    "hold.pcap": "39967d94b05dd80ae2710a5736b84705606f3017012cd91631108d53a2179444",
+    "host.after": "942feef5ae2bd7555a5c0d39a00bdf4a7aa9da1f697afe56434c83cfd25c8485"
+  },
+  "status": "INVALID_EVIDENCE",
+  "pcap_bytes": 232809393,
+  "janela_s": 300,
+  "sessoes_sip_completas": 23,
+  "roteamento": {
+    "calls": 23,
+    "latency_ms": {
+      "ingress_to_offer": {
+        "p50": 0.367,
+        "p95": 0.566,
+        "p99": 4.595
+      },
+      "offer_to_ng_response": {
+        "p50": 0.368,
+        "p95": 0.568,
+        "p99": 13.713
+      },
+      "ng_response_to_egress": {
+        "p50": 0.084,
+        "p95": 0.109,
+        "p99": 0.942
+      },
+      "ingress_to_egress": {
+        "p50": 0.823,
+        "p95": 1.081,
+        "p99": 19.25
+      }
+    },
+    "meta_p99_ms": 5,
+    "p99_dentro_da_meta": false
+  },
+  "teardown_rede_verificado": true,
+  "por_perna": {
+    "g711_entrada": {
+      "fluxos": 23,
+      "quadros": 363400,
+      "duplicatas": 0,
+      "cabecalhos_invalidos": 0,
+      "lacunas_sequencia": 0,
+      "quadros_reordenados": 0,
+      "quadros_reordenados_32_ou_mais": 0,
+      "maior_reordenacao_quadros": 0,
+      "menor_contagem_na_janela": 15000,
+      "maior_intervalo_na_janela_ms": 44.2,
+      "pior_borda_na_janela_ms": 14.0155
+    },
+    "g729_entrada": {
+      "fluxos": 23,
+      "quadros": 363400,
+      "duplicatas": 0,
+      "cabecalhos_invalidos": 0,
+      "lacunas_sequencia": 0,
+      "quadros_reordenados": 0,
+      "quadros_reordenados_32_ou_mais": 0,
+      "maior_reordenacao_quadros": 0,
+      "menor_contagem_na_janela": 15000,
+      "maior_intervalo_na_janela_ms": 49.815,
+      "pior_borda_na_janela_ms": 16.7665
+    },
+    "g711_saida": {
+      "fluxos": 23,
+      "quadros": 363400,
+      "duplicatas": 0,
+      "cabecalhos_invalidos": 0,
+      "lacunas_sequencia": 0,
+      "quadros_reordenados": 18,
+      "quadros_reordenados_32_ou_mais": 0,
+      "maior_reordenacao_quadros": 2,
+      "menor_contagem_na_janela": 14997,
+      "maior_intervalo_na_janela_ms": 103.473,
+      "pior_borda_na_janela_ms": 19.5355
+    },
+    "g729_saida": {
+      "fluxos": 23,
+      "quadros": 363400,
+      "duplicatas": 0,
+      "cabecalhos_invalidos": 0,
+      "lacunas_sequencia": 0,
+      "quadros_reordenados": 14,
+      "quadros_reordenados_32_ou_mais": 0,
+      "maior_reordenacao_quadros": 2,
+      "menor_contagem_na_janela": 14998,
+      "maior_intervalo_na_janela_ms": 109.942,
+      "pior_borda_na_janela_ms": 14.0985
+    }
+  },
+  "oom": 0
+}

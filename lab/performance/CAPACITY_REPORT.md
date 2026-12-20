@@ -112,3 +112,5 @@ No Standard Lightsail, a maior concorrência com mídia validada em cinco minuto
 A 20/4, o Standard Lightsail cumpriu os critérios de SIP, áudio e p99 por cinco minutos. O maior degrau com mídia integral nessa duração continua a 30, com p99 acima de 5 ms. [Prova](evidence/rc2-local-lightsail-pcma-20-4-300-reference.json)
 
 Neste checkpoint, 22/4 é o maior degrau Standard Lightsail que cumpriu SIP, áudio e p99 por cinco minutos. A 25/5, o p99 ultrapassou a meta com mídia íntegra. [Prova](evidence/rc2-local-lightsail-pcma-22-4-300-reference.json)
+
+O refinamento Standard Lightsail delimitou a faixa local de cinco minutos em 22–23 chamadas a 4 CAPS, com largura de 4,55%. A 22 o p99 foi de 4,686 ms e a mídia passou. A 23 o p99 chegou a 19,250 ms e as saídas registraram pausas máximas de 103,473/109,942 ms e 18/14 quadros reordenados, com entradas íntegras. A rodada de 23 segue INVALID_EVIDENCE. A janela de 30 min no degrau de 22 exige 2.869.248 KiB livres e havia 1.563.168 KiB após a retenção verificada. A telemetria de créditos AWS permanece indisponível. [23/4](evidence/rc2-local-lightsail-pcma-23-4-300-reference.json)
