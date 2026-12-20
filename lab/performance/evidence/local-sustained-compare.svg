@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="690" viewBox="0 0 1200 690" role="img" aria-labelledby="title desc">
 <title id="title">Luminor SBC · carga exploratória e sustentação local</title>
-<desc id="desc">Comparação de duração, concorrência, CAPS de abertura e critério de latência na bancada local. Ryzen comprova três janelas a 48 chamadas e Hostinger comprova três a 40. A Lightsail continua com sustentação pendente.</desc>
+<desc id="desc">Comparação de duração, concorrência, CAPS de abertura e critério de latência na bancada local. Ryzen comprova três janelas a 48 chamadas e Hostinger comprova três a 44. A Lightsail continua com sustentação pendente.</desc>
 <rect width="1200" height="690" fill="#f4f7fa"/>
 <g font-family="DejaVu Sans, Arial, sans-serif">
 <text x="22" y="45" font-size="32" fill="#11283a" font-weight="700">Carga exploratória e sustentação local</text>
@@ -35,10 +35,10 @@
 <text x="756" y="190" font-size="15" fill="#495e70">4 CAPS de abertura · 3 × 30 min</text>
 <rect x="756" y="199" width="224" height="5" rx="2" fill="#dce5ed"/><rect x="756" y="199" width="224.00" height="5" rx="2" fill="#205f91"/>
 <text x="756" y="224" font-size="14" fill="#205f91">p99 de 1,278 a 1,781 ms</text>
-<text x="756" y="313" font-size="23" fill="#11283a" font-weight="700">40 chamadas</text>
+<text x="756" y="313" font-size="23" fill="#11283a" font-weight="700">44 chamadas</text>
 <text x="756" y="338" font-size="15" fill="#495e70">4 CAPS de abertura · 3 × 30 min</text>
 <rect x="756" y="347" width="224" height="5" rx="2" fill="#dce5ed"/><rect x="756" y="347" width="224.00" height="5" rx="2" fill="#205f91"/>
-<text x="756" y="372" font-size="14" fill="#205f91">p99 de 1,419 a 2,248 ms</text>
+<text x="756" y="372" font-size="14" fill="#205f91">p99 de 1,843 a 2,166 ms</text>
 <text x="756" y="461" font-size="23" fill="#11283a" font-weight="700">36 chamadas</text>
 <text x="756" y="486" font-size="15" fill="#495e70">8 CAPS de abertura · 2 × 30 min</text>
 <rect x="756" y="495" width="224" height="5" rx="2" fill="#dce5ed"/><rect x="756" y="495" width="224.00" height="5" rx="2" fill="#a34a29"/>
@@ -50,9 +50,9 @@
 <a href="bridge-ryzen-48-4-1800.json"><text x="756" y="244" font-size="13" fill="#205f91" font-weight="700">R1 · JSON</text></a>
 <a href="bridge-ryzen-48-4-1800-r2.json"><text x="842" y="244" font-size="13" fill="#205f91" font-weight="700">R2 · JSON</text></a>
 <a href="bridge-ryzen-48-4-1800-r3.json"><text x="928" y="244" font-size="13" fill="#205f91" font-weight="700">R3 · JSON</text></a>
-<a href="rc2-local-pcma-40-4-1800-r1.json"><text x="756" y="392" font-size="13" fill="#205f91" font-weight="700">R1 · JSON</text></a>
-<a href="rc2-local-pcma-40-4-1800-r2.json"><text x="842" y="392" font-size="13" fill="#205f91" font-weight="700">R2 · JSON</text></a>
-<a href="rc2-local-pcma-40-4-1800-r3.json"><text x="928" y="392" font-size="13" fill="#205f91" font-weight="700">R3 · JSON</text></a>
+<a href="rc2-local-pcma-44-4-1800-r1.json"><text x="756" y="392" font-size="13" fill="#205f91" font-weight="700">R1 · JSON</text></a>
+<a href="rc2-local-pcma-44-4-1800-r2.json"><text x="842" y="392" font-size="13" fill="#205f91" font-weight="700">R2 · JSON</text></a>
+<a href="rc2-local-pcma-44-4-1800-r3.json"><text x="928" y="392" font-size="13" fill="#205f91" font-weight="700">R3 · JSON</text></a>
 <text x="22" y="591" font-size="15" fill="#495e70">A barra indica a duração de cada janela na escala de 0 a 30 min. CAPS descrevem a abertura da coorte.</text>
 <text x="22" y="618" font-size="15" fill="#495e70">Margem local · Ryzen 36 chamadas, p99 1,755 ms · Hostinger 32 chamadas, p99 6,286 ms · Hostinger 28 chamadas, p99 1,806 ms</text>
 <text x="22" y="647" font-size="13" fill="#495e70">Core de referência 9ce3c1744d85bc00feae68e2681fae94373be468</text>

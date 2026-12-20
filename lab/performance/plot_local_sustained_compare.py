@@ -91,9 +91,9 @@ def main():
         result = read(host_margin_28.stem)
         margin_caption += f" · Hostinger 28 chamadas, p99 {number(p99(result), 3)} ms"
     ryzen_windows = ("bridge-ryzen-48-4-1800", "bridge-ryzen-48-4-1800-r2", "bridge-ryzen-48-4-1800-r3")
-    host_windows = [f"rc2-local-pcma-40-4-1800-r{index}" for index in (1, 2, 3)]
+    host_windows = [f"rc2-local-pcma-44-4-1800-r{index}" for index in (1, 2, 3)]
     proof_ryzen, tail_ryzen, baseline_ryzen = repeated(ryzen_windows, 48)
-    proof_host, tail_host, baseline_host = repeated(host_windows, 40)
+    proof_host, tail_host, baseline_host = repeated(host_windows, 44)
     assert host["sha256_elf"] == baseline_host["rc2"]["elf_sha256"]
 
     size = 'width="1200" height="690" viewBox="0 0 1200 690"'
@@ -101,7 +101,7 @@ def main():
         f'<svg xmlns="http://www.w3.org/2000/svg" {size} role="img" aria-labelledby="title desc">',
         '<title id="title">Luminor SBC · carga exploratória e sustentação local</title>',
         '<desc id="desc">Comparação de duração, concorrência, CAPS de abertura e critério de latência na bancada local. '
-        'Ryzen comprova três janelas a 48 chamadas e Hostinger comprova três a 40. A Lightsail continua com sustentação pendente.</desc>',
+        'Ryzen comprova três janelas a 48 chamadas e Hostinger comprova três a 44. A Lightsail continua com sustentação pendente.</desc>',
         f'<rect width="1200" height="690" fill="{PALE}"/>',
         '<g font-family="DejaVu Sans, Arial, sans-serif">',
         label(22, 45, "Carga exploratória e sustentação local", 32, bold=True),
@@ -130,7 +130,7 @@ def main():
     output += cell(339, 461, light_short["calls"], light_short["caps_configurados"], light_short["janela_s"], 1,
                    f"SIP/RTP válidos · p99 {number(p99(light_short), 3)} ms", passed=False)
     output += cell(756, 165, 48, 4, 1800, len(proof_ryzen), tail_ryzen, passed=True)
-    output += cell(756, 313, 40, 4, 1800, len(proof_host), tail_host, passed=True)
+    output += cell(756, 313, 44, 4, 1800, len(proof_host), tail_host, passed=True)
     output += cell(756, 461, 36, 8, 1800, len(light_long), tail_light, passed=False)
     output.extend((
         link(339, 244, "Série exploratória · JSON", ryzen_name),
