@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Preflight do par de engines W2
+
+O instalador unificado valida o par candidato em `--validate-input` com captura W2 explícita. Confere SHA-256 dos dois pacotes, sete binários, versões exatas e o perfil W2 de base. Debian offline confirmou o par, dois controles anteriores e dez recusas. A revisão independente detectou a necessidade de conferir também o pin Debian do OpenSIPS oficial. O controle de versão incompatível foi recusado, o APT não foi chamado e o inventário dpkg permaneceu igual. A instalação segue bloqueada até os dois launchers validarem o manifesto instalado e a validação sob systemd passar. [Procedimento e evidência](docs/installation/config-deb.md#preflight-do-par-de-engines-w2)
+
 ## Manifesto Debian do par de engines W2
 
 O empacotador de configuração aceita os dois `.deb` candidatos com SHA-256 aprovado e fixa as versões em `Depends`. O manifesto inclui as duas versões, os hashes dos pacotes e os sete hashes do core, módulos e daemon extraídos. Em Debian offline, os três modos de empacotamento anteriores continuaram funcionando e dez controles negativos foram recusados, incluindo alterações de binário na mesma versão e diretórios de runtime vinculados fora da extração. O instalador ainda bloqueia a ativação. Próximo passo: consumir o manifesto no preflight anterior ao APT e nos dois launchers, com controles de troca de pacote e journal. [Comando, hash e evidências](docs/installation/config-deb.md#pacotes-candidatos-w2-com-re-invite-adiado)

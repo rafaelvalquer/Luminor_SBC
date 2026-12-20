@@ -42,9 +42,13 @@ bash installer/packages/build-config-deb.sh "$version" /tmp/luminor-config-w2 \
 
 O pacote de configuração fixa as duas dependências de engine e inclui `/usr/lib/luminor/sbc/rtcp-w2-deferred-pair-v1.manifest`. O manifesto identifica o contrato `sip-ng-receipts-v1`, as duas versões, os hashes dos dois pacotes e os hashes de sete binários extraídos, com caminhos relativos ao diretório das engines. O build de bancada gerou `luminor-sbc-config_0.1.0~test1+w2deferred1_all.deb` com SHA-256 `ece5567c19cdda259bcdb05cca20616bd0befb5ae4f14308f41d7067a8b166e4`. A extração confirmou os sete hashes. O ensaio também aprovou os três modos anteriores de build e recusou dez combinações de versão reservada, SHA-256 incorreto, engine anterior, alteração no binário e diretório de runtime vinculado fora da extração. Os resultados estão em `.worktrees/p7-w2-deferred/w2-debian-config-pair-v3`.
 
-O instalador unificado recusa durante o preflight qualquer engine com o marcador candidato. Em Debian offline, o bundle W2 anterior passou a verificação com e sem o identificador de captura. Os bundles com OpenSIPS candidato, RTPengine candidato ou os dois foram recusados em `--validate-input` e em modo de instalação, com e sem captura W2. Os 12 controles negativos e os dois inventários dpkg idênticos estão em `.worktrees/p7-w2-deferred/w2-debian-installer-preflight-v1`.
+### Preflight do par de engines W2
 
-A ativação operacional segue bloqueada. A aceitação depende da verificação de ambos os artefatos antes de modificar o sistema e da validação do par no launcher com os controles de journal existentes.
+Use o [instalador unificado](unified-debian13.md#habilitar-rtcp-w2-em-uma-instalação-limpa) com `--validate-input`, uma montagem dedicada real e `--rtcp-w2-capture-id`. Para o candidato, forneça os três pacotes com a mesma versão `+w2deferred1` e Python 3 disponível para verificar o perfil W2 de base. O instalador confere a versão dos pacotes Debian OpenSIPS e auth, as dependências exatas no pacote de configuração, o manifesto do par, os SHA-256 dos dois `.deb` e os sete binários extraídos.
+
+No ensaio Debian offline, passaram o par candidato e os dois controles anteriores com e sem captura W2. Os dez controles recusados incluem seleção W2 ausente, modo de instalação, pacote anterior misturado, marcador ausente, pacote refeito na mesma versão, manifesto duplicado, diretório ligado fora da extração, dependência sem pin exato, versão oficial de OpenSIPS incompatível e Python ausente. O inventário dpkg foi idêntico e o APT instrumentado registrou zero chamadas. Logs em `.worktrees/p7-w2-deferred/w2-debian-pair-preflight-v5`. A prova anterior do bloqueio de todos os candidatos está em `.worktrees/p7-w2-deferred/w2-debian-installer-preflight-v1`.
+
+A instalação e a ativação do candidato continuam bloqueadas. Os dois launchers ainda precisam conferir o par instalado, e os guards do journal precisam passar com o perfil combinado.
 
 ### Atualização apenas da configuração
 

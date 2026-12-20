@@ -88,6 +88,12 @@ contains_only() {
     diff -q <(printf '%s\n' "$@" | LC_ALL=C sort) <(cut -c67- "$manifest" | LC_ALL=C sort) >/dev/null ||
         die "unexpected manifest inventory: $(basename -- "$manifest")"
 }
+has_exact_dependency() {
+    local file=$1 package=$2 version=$3 dependencies
+    dependencies=$(dpkg-deb -f "$file" Depends | tr ',' '\n' |
+        sed 's/^[[:space:]]*//;s/[[:space:]]*$//') || return 1
+    [[ $(grep -Fxc -- "$package (= $version)" <<< "$dependencies") == 1 ]]
+}
 mkdir "$work/packages" "$work/alpha" "$work/config"
 copy_regular "$bundle/SHA256SUMS" "$work/SHA256SUMS"
 printf '%s  %s\n' "${digest,,}" "$work/SHA256SUMS" | sha256sum --check --status || die 'release manifest digest mismatch'
@@ -122,11 +128,27 @@ done
 required=(opensips opensips-auth-modules luminor-sbc-config luminor-sbc-opensips-modules luminor-sbc-rtpengine luminor-sbc-cdr-spool luminor-sbc-sip-trace)
 [[ ${#packages[@]} == ${#required[@]} ]] || die 'unexpected Debian package inventory'
 for package in "${required[@]}"; do [[ ${packages[$package]+seen} ]] || die "release lacks $package"; done
-for package in luminor-sbc-opensips-modules luminor-sbc-rtpengine; do
+deferred_pair=0
+deferred_packages=(luminor-sbc-opensips-modules luminor-sbc-rtpengine luminor-sbc-config)
+declare -A deferred_markers=() release_versions=()
+for package in "${deferred_packages[@]}"; do
     deferred_capability=$(dpkg-deb -f "${packages[$package]}" X-Luminor-RTCP-W2-Deferred)
-    [[ ! $deferred_capability ]] ||
-        die "candidate $package requires a launcher for the paired RTCP W2 deferred profile"
+    release_version=$(dpkg-deb -f "${packages[$package]}" Version)
+    deferred_markers[$package]=$deferred_capability
+    release_versions[$package]=$release_version
+    if [[ $deferred_capability || $release_version == *+w2deferred* ]]; then deferred_pair=1; fi
 done
+if ((deferred_pair)); then
+    [[ $w2_capture_id ]] || die 'candidate packages require explicit RTCP W2 capture'
+    pair_version=${release_versions[luminor-sbc-config]}
+    [[ $pair_version == *+w2deferred1 ]] || die 'invalid RTCP W2 deferred pair version'
+    for package in "${deferred_packages[@]}"; do
+        [[ ${deferred_markers[$package]} == sip-ng-receipts-v1 &&
+           ${release_versions[$package]} == "$pair_version" ]] ||
+            die "RTCP W2 deferred pair marker or version mismatch for $package"
+    done
+    ((validate_only)) || die 'the RTCP W2 deferred pair requires a paired launcher for installation'
+fi
 opensips_version=$(dpkg-deb -f "${packages[opensips]}" Version)
 [[ $opensips_version == "$(dpkg-deb -f "${packages[opensips-auth-modules]}" Version)" ]] || die 'OpenSIPS modules version mismatch'
 dpkg --compare-versions "$opensips_version" ge 3.6 && dpkg --compare-versions "$opensips_version" lt '3.7~' || die 'OpenSIPS 3.6 LTS is required'
@@ -146,6 +168,54 @@ if [[ $w2_capture_id ]]; then
         [[ -f $work/w2-spool/usr/lib/systemd/system/luminor-sbc-rtcp-$kind.service ]] ||
             die 'RTCP W2 requires both RTCP spool units'
     done
+fi
+if ((deferred_pair)); then
+    sip_deb=${packages[luminor-sbc-opensips-modules]}
+    rtp_deb=${packages[luminor-sbc-rtpengine]}
+    config_deb=${packages[luminor-sbc-config]}
+    [[ $(dpkg-deb -f "$sip_deb" Architecture) == amd64 &&
+       $(dpkg-deb -f "$rtp_deb" Architecture) == amd64 &&
+       $(dpkg-deb -f "$config_deb" Architecture) == all &&
+       $(dpkg-deb -f "$sip_deb" X-Luminor-OpenSIPS-Runtime) == ordered-media-shutdown-v1 ]] ||
+        die 'invalid RTCP W2 deferred package runtime or architecture'
+    has_exact_dependency "$sip_deb" opensips "$opensips_version" ||
+        die 'RTCP W2 deferred modules require their exact Debian OpenSIPS version'
+    for package in luminor-sbc-opensips-modules luminor-sbc-rtpengine; do
+        has_exact_dependency "$config_deb" "$package" "$pair_version" ||
+            die "RTCP W2 deferred configuration lacks the exact $package dependency"
+    done
+    dpkg-deb -x "$config_deb" "$work/w2-config"
+    config_runtime="$work/w2-config/usr/lib/luminor/sbc"
+    pair_manifest="$config_runtime/rtcp-w2-deferred-pair-v1.manifest"
+    for artifact in "$pair_manifest" "$config_runtime/opensips-runtime.sh"; do
+        [[ -f $artifact && $(realpath -e -- "$artifact") == "$artifact" ]] ||
+            die 'invalid RTCP W2 deferred configuration artifact path'
+    done
+    sip_sha=$(sha256sum < "$sip_deb")
+    rtp_sha=$(sha256sum < "$rtp_deb")
+    printf '%s\n' 'schema=sip-ng-receipts-v1' \
+        "opensips_version=$pair_version" "rtpengine_version=$pair_version" \
+        "opensips_deb_sha256=${sip_sha%% *}" "rtpengine_deb_sha256=${rtp_sha%% *}" > "$work/w2-pair.expected"
+    cmp -s "$work/w2-pair.expected" <(head -n 5 "$pair_manifest") ||
+        die 'RTCP W2 deferred manifest does not identify the supplied package pair'
+    dpkg-deb -x "$sip_deb" "$work/w2-sip"
+    dpkg-deb -x "$rtp_deb" "$work/w2-media"
+    sip_root="$work/w2-sip/usr/lib/luminor/sbc"
+    rtp_root="$work/w2-media/usr/lib/luminor/sbc"
+    sip_artifacts=(opensips/opensips opensips/modules/tm.so opensips/modules/b2b_entities.so
+        opensips/modules/b2b_logic.so opensips/modules/rtp_relay.so opensips/modules/rtpengine.so)
+    for artifact in "${sip_artifacts[@]}"; do
+        [[ -f $sip_root/$artifact && $(realpath -e -- "$sip_root/$artifact") == "$sip_root/$artifact" ]] ||
+            die 'invalid RTCP W2 deferred OpenSIPS artifact path'
+    done
+    artifact="$rtp_root/rtpengine/rtpengine"
+    [[ -x $sip_root/opensips/opensips && -x $artifact && -f $artifact &&
+       $(realpath -e -- "$artifact") == "$artifact" ]] ||
+        die 'invalid RTCP W2 deferred engine executable'
+    (cd -- "$sip_root" && sha256sum -- "${sip_artifacts[@]}") >> "$work/w2-pair.expected"
+    (cd -- "$rtp_root" && sha256sum -- rtpengine/rtpengine) >> "$work/w2-pair.expected"
+    cmp -s "$work/w2-pair.expected" "$pair_manifest" ||
+        die 'RTCP W2 deferred manifest does not match the packaged runtime'
 fi
 if ((validate_only)) && [[ ! $w2_journal ]]; then printf 'Release artifacts verified\n'; exit 0; fi
 if ((!validate_only)); then
@@ -219,7 +289,7 @@ else
 fi
 
 if [[ $w2_journal ]]; then
-    dpkg-deb -x "${packages[luminor-sbc-config]}" "$work/w2-config"
+    if ((!deferred_pair)); then dpkg-deb -x "${packages[luminor-sbc-config]}" "$work/w2-config"; fi
     LUMINOR_OBSERVABILITY_RTCP_WINDOW_JOURNAL="$w2_journal" \
         bash "$work/w2-config/usr/lib/luminor/sbc/opensips-runtime.sh" --check-w2-artifact "$work/config/opensips.cfg"
     python3 - "$work/config/rtpengine.conf" <<'PY'
@@ -236,7 +306,14 @@ if any(section.get(key, "").strip() for key in ("listen-udp", "listen-tcp", "lis
     sys.exit("RTCP W2 requires exclusive local NG media control")
 PY
 fi
-if ((validate_only)); then printf 'RTCP W2 release artifacts and input profile verified\n'; exit 0; fi
+if ((validate_only)); then
+    if ((deferred_pair)); then
+        printf '%s\n' 'RTCP W2 deferred package pair and base input verified; activation remains disabled'
+    else
+        printf '%s\n' 'RTCP W2 release artifacts and input profile verified'
+    fi
+    exit 0
+fi
 
 if [[ -e $policy || -L $policy ]]; then
     saved_policy=$(mktemp /usr/sbin/.luminor-policy.XXXXXXXX)
