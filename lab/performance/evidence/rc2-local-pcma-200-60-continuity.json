@@ -1,0 +1,109 @@
+{
+  "schema": 1,
+  "status": "INVALIDO_CONTINUIDADE_RTP",
+  "job": "8b50636a6c1f",
+  "host": "hostinger",
+  "codec": "PCMA",
+  "engine": "optimized",
+  "escopo": "diagnostico_rc2_local",
+  "chamadas": 200,
+  "chamadas_concluidas": 200,
+  "caps_configurados": 40,
+  "caps_observados": 40.00306355119859,
+  "janela_sip_s": 60,
+  "media_s": 75,
+  "p99_invite_200_ms": 6.688,
+  "captura_completa_sem_descartes": true,
+  "pcap_bytes": 482021222,
+  "pcap_sha256": "bbd3fd927a9591e192290408616cf81ef5abfd33b655afb6c3f9ae6064fe30cb",
+  "quadros_por_direcao": {
+    "g711_entrada": 750000,
+    "g729_entrada": 750000,
+    "g711_saida": 750000,
+    "g729_saida": 750000
+  },
+  "continuidade_medida_por_direcao": {
+    "g711_entrada": {
+      "fluxos": 200,
+      "min_quadros_janela": 3000,
+      "max_intervalo_ms": 79.578,
+      "fluxos_intervalo_acima_250_ms": 0,
+      "pior_borda_ms": 18.9225
+    },
+    "g729_entrada": {
+      "fluxos": 200,
+      "min_quadros_janela": 3000,
+      "max_intervalo_ms": 78.998,
+      "fluxos_intervalo_acima_250_ms": 0,
+      "pior_borda_ms": 15.5465
+    },
+    "g711_saida": {
+      "fluxos": 200,
+      "min_quadros_janela": 2997,
+      "max_intervalo_ms": 507.445,
+      "fluxos_intervalo_acima_250_ms": 188,
+      "pior_borda_ms": 19.7675
+    },
+    "g729_saida": {
+      "fluxos": 200,
+      "min_quadros_janela": 2998,
+      "max_intervalo_ms": 510.833,
+      "fluxos_intervalo_acima_250_ms": 147,
+      "pior_borda_ms": 20.0505
+    }
+  },
+  "prova_ng": {
+    "variant": "optimized",
+    "codec": "PCMA",
+    "ng_port": 22231,
+    "elf_sha256": "0e681d9805e787a8976a9b655225dad75c410800b07ee747fdb1ef0e9db4b33b",
+    "perfil_sip_sha256": "7a33cf3dae9efc92c59ed0bf989a62dde70cd328f83f5061ac68f60f9c1bc018",
+    "cpu_affinity": [
+      0,
+      1
+    ],
+    "chains": [
+      {
+        "chain": "PCMA/8000 -> G729/8000",
+        "num": 0,
+        "packets": 750000,
+        "bytes": 120000000,
+        "samples": 120000000
+      },
+      {
+        "chain": "G729/8000 -> PCMA/8000",
+        "num": 0,
+        "packets": 750000,
+        "bytes": 15000000,
+        "samples": 120000000
+      }
+    ],
+    "sessions_after": 0
+  },
+  "runtime_index_sha256": "7c3e71030a5c5f6c1ac37e3526590d0a92668f890690b68d5bfe142b576ec8ea",
+  "host_antes_e_depois_sha256": "2aad7b550388d08c7031f3bf6effdc86581b510ef97588606215d70ad81485a7",
+  "unidades_encerradas": true,
+  "trava_liberada": true,
+  "tentativas_anteriores": [
+    {
+      "job": "50096bec5853",
+      "engine": "reference",
+      "quadros_por_perna": 750000,
+      "sha256_pcap_local": "259895da05ae0960cf6179bd1d382264fd521f299d6012383388acb9d2d4f6b9",
+      "sha256_relatorio": "426b54abb3f13c49c4ad0ac76a8a10401339bfdc8b923cba139d09d12804266b"
+    },
+    {
+      "job": "d5625975dcd4",
+      "engine": "optimized",
+      "quadros_por_perna": 750000,
+      "sha256_pcap_local": "7ae6c2a109af6f6757825e1d07c0cf60fd67ac98f3e9b191f1f05a32532311f5",
+      "sha256_relatorio": "df467dc7d6c57749504a1caf60ca26fc5f5e1af4ca6e2d8d7457b21d5dcf0361"
+    }
+  ],
+  "sha256_arquivos": {
+    "provisorio": "97fae46f73586ceb275fd543483a8ce91f6c412925d6934f2020a9fb1e899046",
+    "diagnostico_direcoes": "51a7a7e23757ba7b8dd972a3dc9b8801f6cec7a48c08d80d7d0605f8875e3dd6",
+    "stdout": "42ddc0106620846bd8947d6e00d093e383ff2c2802ec6a3edaa756dc9c66aea6",
+    "stderr": "8544d23ac66852833ef7b49b8344cf4cb63aaa197544474d6c13a2c39ebd2a50"
+  }
+}

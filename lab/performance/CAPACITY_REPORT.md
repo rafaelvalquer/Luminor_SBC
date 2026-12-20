@@ -6,7 +6,7 @@ Os degraus exploratórios de Bridge Userspace chegaram a 25 diálogos simultâne
 | --- | --- | --- | --- |
 | SIP Only | Pendente | Pendente | Pendente |
 | Bridge Kernel | Pendente | Controle do módulo ausente na leitura | 10 simultâneas por 30 s, exploratório |
-| Bridge Userspace | 610 a 122 CAPS por 300 s com SHM de 32 MiB e 1.400 a 280 CAPS por 60 s com 96 MiB de SHM e captura em RAM, diagnóstico local Docker/WSL2. 1.024 a 206 CAPS por 300 s com SHM de 96 MiB. Primeira falha de continuidade a 1.500 com duas CPUs para o SBC. Com quatro CPUs, 1.600 a 320 CAPS passaram por 60 s. [Série SHM](evidence/bridge-ryzen-shm.json) · [Série particionada](evidence/bridge-ryzen-partitioned.json) | 25 simultâneas por 60 s com gerador externo. 496 a 100 CAPS por 60 s em diagnóstico local | 10 simultâneas por 30 s com gerador externo |
+| Bridge Userspace | 610 a 122 CAPS por 300 s com SHM de 32 MiB e 1.400 a 280 CAPS por 60 s com 96 MiB de SHM e captura em RAM, diagnóstico local Docker/WSL2. 1.024 a 206 CAPS por 300 s com SHM de 96 MiB. Primeira falha de continuidade a 1.500 com duas CPUs para o SBC. Com quatro CPUs e SHM de 96 MiB, 1.900 a 380 CAPS passaram por 60 s. A primeira falha SHM apareceu a 2.000. [Série SHM](evidence/bridge-ryzen-shm.json) · [Série particionada](evidence/bridge-ryzen-partitioned.json) | 25 simultâneas por 60 s com gerador externo. 496 a 100 CAPS por 60 s em diagnóstico local | 10 simultâneas por 30 s com gerador externo |
 | Pass-through G.711 | Pendente | Pendente | Pendente |
 | Pass-through G.729 | Pendente | Pendente | Pendente |
 | Transcoding Standard | Em reserva pelo soak | PCMA/PCMU ↔ G.729, 400 a 200 CAPS, ABBA local de 4 s | Pendente |

@@ -104,3 +104,5 @@ A série local PCMU ↔ G.729 também passou as quatro rodadas a 100 chamadas e 
 | Optimized | 0,42590 | 0,42582 a 0,42597 |
 
 A diferença média favoreceu a Optimized em 0,59%, com sobreposição das faixas. O maior p99 INVITE → 200 OK foi 4,375 ms. [JSON e hashes](evidence/rc2-local-pcmu-100-60.json) · [CSV](evidence/rc2-local-pcmu-100-60.csv)
+
+A série local PCMA a 200 chamadas e 40 CAPS teve duas rodadas válidas. Na terceira, Optimized, completaram-se 200 diálogos e contaram-se 750.000 quadros em cada perna, com captura sem descartes e contadores NG conferidos. As entradas tiveram intervalos máximos de 79,578 e 78,998 ms. Nas saídas, os máximos chegaram a 507,445 ms em PCMA e 510,833 ms em G.729, acima do teto de 250 ms. A terceira rodada invalidou o ABBA. As unidades encerraram com snapshots conferidos e zero sessões NG. [Diagnóstico por direção e hashes](evidence/rc2-local-pcma-200-60-continuity.json)
