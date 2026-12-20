@@ -7,10 +7,45 @@ mode=${1:-}
 config=${2:-}
 destination=${3:-}
 case "$mode" in
-    --check|--check-w2-artifact) (( $# == 2 )) || exit 2 ;;
+    --check|--check-w2-artifact|--check-ng-identity-artifact) (( $# == 2 )) || exit 2 ;;
     --prepare|--start|--activate) (( $# == 3 )) || exit 2 ;;
     *) echo 'Usage: opensips-runtime.sh --check CONFIG | --check-w2-artifact CONFIG | --prepare CONFIG OUTPUT | --start CONFIG OUTPUT | --activate CONFIG OUTPUT' >&2; exit 2 ;;
 esac
+
+ng_identity_manifest=$(dirname -- "$0")/b2b-ng-context-identity-v1.sha256
+ng_identity=${LUMINOR_B2B_NG_CONTEXT_IDENTITY-}
+case "$ng_identity" in ''|0|1) ;; *) echo 'LUMINOR_B2B_NG_CONTEXT_IDENTITY must be 0 or 1' >&2; exit 69 ;; esac
+if [[ -e $ng_identity_manifest || -L $ng_identity_manifest ]]; then
+    if [[ ! -f $ng_identity_manifest || -L $ng_identity_manifest ||
+          $(stat -c '%u:%g:%a:%h' -- "$ng_identity_manifest") != 0:0:644:1 || $ng_identity == 0 ]]; then
+        echo 'Invalid B2B NG identity package manifest or selection' >&2; exit 69
+    fi
+    if [[ -z $ng_identity && ( $mode == --start || $mode == --activate ) ]]; then
+        echo 'B2B NG identity runtime requires explicit service selection' >&2; exit 69
+    fi
+    ng_identity=1
+elif [[ $ng_identity == 1 || $mode == --check-ng-identity-artifact ]]; then
+    echo 'B2B NG identity requires the approved modules/configuration pair' >&2; exit 69
+fi
+if ! LC_ALL=C awk -v required="${ng_identity:-0}" '
+    $0 == "# luminor-requires: b2b-ng-context-identity-v1" { markers++ }
+    /^[[:space:]]*#/ { next }
+    /^[[:space:]]*modparam([^[:alnum:]_]|$)/ && !/\)[[:space:]]*(#.*)?$/ { multiline=1 }
+    /^[[:space:]]*modparam[[:space:]]*\([[:space:]]*"[^"]+"[[:space:]]*,[[:space:]]*"b2b_ng_context_identity"[[:space:]]*,/ {
+        params++
+        if ($0 == "modparam(\"rtp_relay\", \"b2b_ng_context_identity\", 1)") canonical++
+    }
+    /^[[:space:]]*(mpath|include_file|import_file)([^[:alnum:]_]|$)/ { imports=1 }
+    /^[[:space:]]*loadmodule([^[:alnum:]_]|$)/ &&
+        !/^[[:space:]]*loadmodule[[:space:]]+"[A-Za-z0-9_-]+\.so"[[:space:]]*(#.*)?$/ { modules=1 }
+    END {
+        if (required == 1) { if (markers != 1 || params != 1 || canonical != 1 || imports || modules || multiline) exit 69 }
+        else if (markers || params) exit 69
+    }
+' "$config"; then
+    echo 'B2B NG identity artifact does not match the installed capability' >&2; exit 69
+fi
+if [[ $mode == --check-ng-identity-artifact ]]; then exit 0; fi
 
 cdr_format=v1
 if grep -Fqx '# luminor-requires: cdr-journal-frame-v2' -- "$config"; then cdr_format=v2; fi
@@ -166,8 +201,8 @@ if ((deferred_pair_release)); then
     # The approved modules must resolve through the launcher-owned search paths.
     if ! LC_ALL=C awk '
         /^[[:space:]]*#/ { next }
-        /(^|[^[:alnum:]_])(mpath|include_file|import_file)([^[:alnum:]_]|$)/ { exit 1 }
-        /(^|[^[:alnum:]_])loadmodule([^[:alnum:]_]|$)/ &&
+        /^[[:space:]]*(mpath|include_file|import_file)([^[:alnum:]_]|$)/ { exit 1 }
+        /^[[:space:]]*loadmodule([^[:alnum:]_]|$)/ &&
             !/^[[:space:]]*loadmodule[[:space:]]+"[A-Za-z0-9_-]+\.so"[[:space:]]*(#.*)?$/ { exit 1 }
     ' "$config"; then
         echo 'RTCP W2 deferred runtime requires launcher-owned module paths and canonical loadmodule directives' >&2
@@ -188,6 +223,12 @@ fi
 engine_root=/usr/lib/luminor/sbc/opensips
 patched=${LUMINOR_PATCHED_MODULE_DIR:-$engine_root/modules}
 opensips=/usr/sbin/opensips
+if [[ $ng_identity == 1 ]] && { [[ $patched != "$engine_root/modules" ]] ||
+    ! (cd -- "$patched" && sha256sum -- tm.so b2b_entities.so b2b_logic.so rtp_relay.so rtpengine.so) |
+        cmp -s -- "$ng_identity_manifest" -; }; then
+    echo 'B2B NG identity requires the exact OpenSIPS modules matched to this configuration package' >&2
+    exit 69
+fi
 release_manifest=$(dirname -- "$0")/opensips-runtime-v1.sha256
 engine_manifest=$engine_root/runtime-sha256.txt
 paired_release=0
@@ -442,6 +483,9 @@ while IFS= read -r requirement; do
                 echo 'Unsupported routing provenance r2 artifact' >&2
                 exit 69
             fi
+            ;;
+        '# luminor-requires: b2b-ng-context-identity-v1')
+            [[ $ng_identity == 1 ]] || exit 69
             ;;
         '# luminor-requires:'*)
             echo 'Unsupported Luminor OpenSIPS capability' >&2

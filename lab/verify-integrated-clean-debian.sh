@@ -28,6 +28,39 @@ fi
 [[ -z $(dpkg --audit) && $(findmnt -n -o OPTIONS -T "$input") =~ (^|,)ro(,|$) ]]
 [[ -z $(dpkg-query -W -f='${db:Status-Abbrev}\n' xserver-xorg-core xwayland gdm3 2>/dev/null | grep '^ii' || true) ]]
 
+# Derive identity from the installed package pair before touching configuration or DB.
+ng_modules=$(dpkg-query -W -f='${db:Status-Status}:${X-Luminor-B2B-NG-Identity}' luminor-sbc-opensips-modules)
+ng_config=$(dpkg-query -W -f='${db:Status-Status}:${X-Luminor-B2B-NG-Identity}' luminor-sbc-config)
+ng_manifest=/usr/lib/luminor/sbc/b2b-ng-context-identity-v1.sha256
+ng_env=/etc/luminor/sbc/ng-context-identity.env
+ng_launcher=/usr/lib/luminor/sbc/opensips-runtime.sh
+ng_flags=()
+if [[ $ng_modules == installed:v1 && $ng_config == installed:v1 ]]; then
+    [[ -f $ng_manifest && ! -L $ng_manifest &&
+       $(stat -c '%u:%g:%a:%h' -- "$ng_manifest") == 0:0:644:1 &&
+       ${LUMINOR_B2B_NG_CONTEXT_IDENTITY:-1} == 1 ]] ||
+        { echo 'Invalid installed B2B NG identity capability' >&2; exit 69; }
+    if [[ -e $ng_env || -L $ng_env ]] || ((resume || verify_only)); then
+        [[ -f $ng_env && ! -L $ng_env && $(stat -c '%u:%g:%a:%h' -- "$ng_env") == 0:0:600:1 ]] &&
+            printf '%s\n' 'LUMINOR_B2B_NG_CONTEXT_IDENTITY=1' | cmp -s -- "$ng_env" - ||
+            { echo 'Invalid persistent B2B NG identity selection' >&2; exit 69; }
+    fi
+    export LUMINOR_B2B_NG_CONTEXT_IDENTITY=1
+    ng_flags+=(--ng-context-identity)
+elif [[ $ng_modules != installed: || $ng_config != installed: || -e $ng_manifest || -L $ng_manifest ||
+        -e $ng_env || -L $ng_env || ${LUMINOR_B2B_NG_CONTEXT_IDENTITY:-0} != 0 ]]; then
+    echo 'Incompatible B2B NG identity package selection' >&2
+    exit 69
+fi
+check_ng_fixture() {
+    if ((${#ng_flags[@]})); then
+        "$ng_launcher" --check-ng-identity-artifact "$1"
+    elif grep -Eq '^# luminor-requires: b2b-ng-context-identity|^[[:space:]]*modparam[[:space:]]*\([[:space:]]*[^,]+,[[:space:]]*"b2b_ng_context_identity"' "$1"; then
+        echo 'Recovery configuration requires B2B NG identity v1 packages' >&2
+        return 69
+    fi
+}
+if [[ $backup ]]; then check_ng_fixture "$backup/opensips.cfg"; fi
 mkdir -p "$evidence"
 dpkg-query -W opensips opensips-auth-modules rtpengine-daemon luminor-sbc-config \
     luminor-sbc-opensips-modules luminor-sbc-rtpengine luminor-sbc-cdr-spool luminor-sbc-sip-trace postgresql-17 >"$evidence/packages.txt"
@@ -152,7 +185,7 @@ if [[ $backup ]]; then
     install -m 0644 "$backup/opensips.cfg" "$backup/rtpengine.conf" "$work/profile/"
 else
 python3 -B "$bundle/opensips/compile-trunks.py" "$bundle/fixtures/p1-trunks.example.json" \
-    --out "$work/profile/opensips.cfg" --cdr-node clean-node --cdr-generation "$(openssl rand -hex 16)" \
+    --out "$work/profile/opensips.cfg" "${ng_flags[@]}" --cdr-node clean-node --cdr-generation "$(openssl rand -hex 16)" \
     --cdr-socket /run/luminor-clean-evi/events.sock --sip-ladder-trunk pbx
 cat >"$work/profile/rtpengine.conf" <<'CONF'
 [rtpengine]
@@ -164,6 +197,7 @@ table = -1
 delete-delay = 0
 CONF
 fi
+check_ng_fixture "$work/profile/opensips.cfg"
 install -m 0644 "$work/profile/"*.cfg "$work/profile/"*.conf "$config/"
 if [[ $backup ]]; then
     for file in opensips.cfg rtpengine.conf; do cmp -- "$backup/$file" "$config/$file"; done

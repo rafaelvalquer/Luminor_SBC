@@ -197,6 +197,35 @@ mapfile -t trace_env <"$config/sip-trace.env"
 [[ ${#trace_env[@]} == 2 && ${trace_env[0]} == LUMINOR_SIP_TRACE_NODE=unified-node ]]
 [[ ${trace_env[1]} == LUMINOR_SIP_TRACE_LISTENERS=192.168.56.20:5060,127.0.0.1:15060 ]]
 listeners=${trace_env[1]#*=}
+# Derive identity from the installed package pair before touching configuration or DB.
+ng_modules=$(dpkg-query -W -f='${X-Luminor-B2B-NG-Identity}' luminor-sbc-opensips-modules)
+ng_config=$(dpkg-query -W -f='${X-Luminor-B2B-NG-Identity}' luminor-sbc-config)
+ng_manifest=/usr/lib/luminor/sbc/b2b-ng-context-identity-v1.sha256
+ng_env=/etc/luminor/sbc/ng-context-identity.env
+ng_launcher=/usr/lib/luminor/sbc/opensips-runtime.sh
+ng_flags=()
+if [[ $ng_modules == v1 && $ng_config == v1 ]]; then
+    [[ -f $ng_manifest && ! -L $ng_manifest && -f $ng_env && ! -L $ng_env &&
+       $(stat -c '%u:%g:%a:%h' -- "$ng_manifest") == 0:0:644:1 &&
+       $(stat -c '%u:%g:%a:%h' -- "$ng_env") == 0:0:600:1 ]] &&
+        printf '%s\n' 'LUMINOR_B2B_NG_CONTEXT_IDENTITY=1' | cmp -s -- "$ng_env" - ||
+        { echo 'Invalid persistent B2B NG identity selection' >&2; exit 69; }
+    export LUMINOR_B2B_NG_CONTEXT_IDENTITY=1
+    ng_flags+=(--ng-context-identity)
+elif [[ $ng_modules || $ng_config || -e $ng_manifest || -L $ng_manifest ||
+        -e $ng_env || -L $ng_env || ${LUMINOR_B2B_NG_CONTEXT_IDENTITY:-0} != 0 ]]; then
+    echo 'Incompatible B2B NG identity package selection' >&2
+    exit 69
+fi
+check_ng_fixture() {
+    if ((${#ng_flags[@]})); then
+        "$ng_launcher" --check-ng-identity-artifact "$1"
+    elif grep -Eq '^# luminor-requires: b2b-ng-context-identity|^[[:space:]]*modparam[[:space:]]*\([[:space:]]*[^,]+,[[:space:]]*"b2b_ng_context_identity"' "$1"; then
+        echo 'Recovery configuration requires B2B NG identity v1 packages' >&2
+        return 69
+    fi
+}
+check_ng_fixture "$backup/opensips.cfg"
 expected_counts=$(cat "$backup/counts.txt")
 [[ $expected_counts =~ ^[0-9]+\|[0-9]+\|[0-9]+$ ]]
 work=$(mktemp -d)
@@ -207,6 +236,10 @@ prepare_postgres_restore "$backup/backup.dump" "$work/restore.sql"
 tar -xzf "$input/alpha.tar.gz" -C "$bundle"
 [[ $(cat "$bundle/COMMIT") == "$release" ]]
 (cd "$bundle" && sha256sum --strict --check --quiet SHA256SUMS)
+if ((${#ng_flags[@]})); then
+    python3 -B "$bundle/opensips/compile-trunks.py" "$backup/profile.json" "${ng_flags[@]}" --out "$work/identity-check.cfg"
+    check_ng_fixture "$work/identity-check.cfg"
+fi
 systemctl stop luminor-sbc-signaling.service luminor-sbc-cdr-spool.service luminor-sbc-sip-trace.service \
     luminor-sbc-alpha.target luminor-sbc-api.service luminor-sbc-agent.service postgresql@17-main.service
 systemctl start postgresql@17-main.service

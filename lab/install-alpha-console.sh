@@ -62,6 +62,29 @@ fi
 launcher=/usr/lib/luminor/sbc/opensips-runtime.sh
 engine_dir=/usr/lib/luminor/sbc/opensips
 launcher_manifest=/usr/lib/luminor/sbc/opensips-runtime-v1.sha256
+ng_identity_manifest=/usr/lib/luminor/sbc/b2b-ng-context-identity-v1.sha256
+ng_identity_env=/etc/luminor/sbc/ng-context-identity.env
+ng_identity_modules=$(dpkg-query -W -f='${X-Luminor-B2B-NG-Identity}' luminor-sbc-opensips-modules 2>/dev/null || true)
+ng_identity_config=$(dpkg-query -W -f='${X-Luminor-B2B-NG-Identity}' luminor-sbc-config 2>/dev/null || true)
+ng_identity_runtime=0
+if [[ $ng_identity_modules == v1 && $ng_identity_config == v1 && -f $ng_identity_manifest && ! -L $ng_identity_manifest ]]; then
+    ng_identity_runtime=1
+    if ! python3 -B "$source/opensips/compile-trunks.py" --help | grep -- '--ng-context-identity' >/dev/null; then
+        echo 'O Alpha selecionado não suporta a identidade NG instalada.' >&2
+        exit 69
+    fi
+    if [[ -e $ng_identity_env || -L $ng_identity_env ]]; then
+        [[ -f $ng_identity_env && ! -L $ng_identity_env && $(stat -c '%u:%g:%a:%h' -- "$ng_identity_env") == 0:0:600:1 ]] &&
+            printf '%s\n' 'LUMINOR_B2B_NG_CONTEXT_IDENTITY=1' | cmp -s -- "$ng_identity_env" - || exit 69
+    elif [[ ${LUMINOR_B2B_NG_CONTEXT_IDENTITY:-0} != 1 ]]; then
+        echo 'Conclua a transição coordenada de identidade NG antes de atualizar o Alpha.' >&2
+        exit 69
+    fi
+elif [[ $ng_identity_modules || $ng_identity_config || -e $ng_identity_manifest || -L $ng_identity_manifest ||
+        -e $ng_identity_env || -L $ng_identity_env ]]; then
+    echo 'Conclua a instalação conjunta dos pacotes de identidade NG.' >&2
+    exit 69
+fi
 package_query_status=0
 package_info=$(dpkg-query -W -f='${db:Status-Status}\t${X-Luminor-OpenSIPS-Runtime}\n' \
     luminor-sbc-opensips-modules 2>/dev/null) || package_query_status=$?
@@ -93,6 +116,19 @@ if [[ -n $runtime_kind || -e $launcher_manifest || -L $launcher_manifest ||
     if id luminor-agent >/dev/null 2>&1; then validator_user=luminor-agent; fi
     runuser -u "$validator_user" -- "$launcher" --check /usr/share/luminor/sbc/examples/opensips.cfg
     paired_runtime=1
+fi
+if ((ng_identity_runtime && !paired_runtime)); then
+    if [[ ! -f $launcher || -L $launcher || $(stat -c '%u:%g:%a' -- "$launcher") != 0:0:755 ]] ||
+       ! launcher_digest=$(dpkg-query --control-show luminor-sbc-config md5sums |
+           awk '$2 == "usr/lib/luminor/sbc/opensips-runtime.sh" {print $1}') ||
+       [[ ! $launcher_digest =~ ^[a-f0-9]{32}$ ]] ||
+       ! printf '%s  %s\n' "$launcher_digest" "$launcher" | md5sum --check --strict --status; then
+        echo 'O launcher OpenSIPS instalado diverge do pacote de configuração de identidade NG.' >&2
+        exit 69
+    fi
+    validator_user=nobody
+    if id luminor-agent >/dev/null 2>&1; then validator_user=luminor-agent; fi
+    runuser -u "$validator_user" -- "$launcher" --check /usr/share/luminor/sbc/examples/opensips.cfg
 fi
 
 if ! command -v pg_lsclusters >/dev/null || [[ ! -d /etc/postgresql/17/main ]]; then
@@ -143,11 +179,35 @@ if [[ -n $(psql -At -c "SELECT datname FROM pg_database
     exit 1
 fi
 
+ng_identity_smoke() (
+    artifact=$(mktemp) || exit 1
+    trap 'rm -f -- "$artifact"' EXIT
+    curl -fsS --max-time 5 --unix-socket /run/luminor-sbc-agent/control.sock \
+        --data-binary @"$source/fixtures/p1-trunks.example.json" http://localhost/v1/config/compile >"$artifact" || exit 1
+    "$launcher" --check-ng-identity-artifact "$artifact"
+)
 was_active=0
-if systemctl is-active --quiet "$api"; then was_active=1; fi
+previous_ng_verified=0
+if systemctl is-active --quiet "$api"; then
+    was_active=1
+    if ((ng_identity_runtime)) && [[ $previous =~ ^releases/[0-9a-f]{40}$ ]] && ng_identity_smoke; then
+        previous_ng_verified=1
+    fi
+fi
 restore_api() {
     local status=$?
-    if [[ $status != 0 && -n $previous ]]; then
+    if ((status != 0 && ng_identity_runtime)); then
+        systemctl stop "$target" "$api" "$agent" "$cluster" || :
+        if ((previous_ng_verified)) && select_release "$previous" &&
+            systemctl start "$target" && ng_identity_smoke; then
+            echo 'Alpha anterior recuperado com identidade NG verificada.' >&2
+        else
+            systemctl stop "$target" "$api" "$agent" "$cluster" || :
+            systemctl disable "$target" || :
+            echo 'Alpha/Agent interrompidos: n�o foi comprovada a compatibilidade da recupera��o com identidade NG.' >&2
+        fi
+        echo 'Verifique a compatibilidade do schema e o backup antes de recuperar os dados.' >&2
+    elif [[ $status != 0 && -n $previous ]]; then
         select_release "$previous"
         systemctl stop "$target" "$api" "$agent" "$cluster" || :
         if [[ $was_active == 1 ]]; then systemctl start "$target" || :; fi
@@ -377,9 +437,27 @@ ExecStart=/opt/luminor/sbc/alpha/current/bin/luminor-node-agent
 Environment=GOMAXPROCS=2 GOMEMLIMIT=48MiB
 BindReadOnlyPaths=/opt/luminor/sbc/alpha/current/opensips:/opt/luminor/sbc/lib/opensips
 UNIT
-if (( ! paired_runtime )); then
+if (( ! paired_runtime && ! ng_identity_runtime )); then
     printf 'BindReadOnlyPaths=-/opt/luminor/sbc/alpha/current/opensips/opensips-runtime.sh:%s\n' "$launcher" \
         >>"/etc/systemd/system/$agent.d/alpha.conf"
+fi
+
+if ((ng_identity_runtime)); then
+    if [[ ! -e $ng_identity_env ]]; then
+        (
+            temporary=$(mktemp -- /etc/luminor/sbc/.ng-identity.XXXXXXXX)
+            trap 'rm -f -- "$temporary"' EXIT
+            printf '%s\n' 'LUMINOR_B2B_NG_CONTEXT_IDENTITY=1' >"$temporary"
+            chown 0:0 -- "$temporary"
+            mv -T --no-copy --update=none-fail -- "$temporary" "$ng_identity_env"
+        )
+    fi
+    for unit in "$agent" "$deploy" "$recover" luminor-sbc-signaling.service; do
+        directory=/etc/systemd/system/$unit.d
+        install -d -m 0755 "$directory"
+        printf '[Service]\nEnvironmentFile=%s\n' "$ng_identity_env" >"$directory/ng-context-identity.conf"
+        chmod 0644 "$directory/ng-context-identity.conf"
+    done
 fi
 
 cat >/etc/systemd/system/"$api.d"/alpha.conf <<'UNIT'
@@ -415,6 +493,9 @@ done
 curl --fail --silent --output /dev/null --write-out 'HTTP localhost 8080: %{http_code}\n' \
     --max-time 3 http://127.0.0.1:8080/
 [[ $(ss -Hltn '( sport = :8080 )' | awk '{print $4}') == 127.0.0.1:8080 ]]
+if ((ng_identity_runtime)); then
+    ng_identity_smoke
+fi
 [[ -z $(ss -Hltn '( sport = :5432 )') ]]
 [[ $(ip route show default) == "$route_before" ]]
 [[ $(ip -o link show) == "$links_before" ]]

@@ -25,6 +25,40 @@ for stream in cdr routing; do install -d -m 0700 "$archive/$stream"; done
 (cd "$input/packages" && sha256sum --check --strict SHA256SUMS) >"$evidence/packages.log"
 dpkg -i "$input/packages/"*.deb >>"$evidence/packages.log" 2>&1
 [[ -z $(dpkg --audit) ]]
+# Select NG only from the installed pair, before installing configurations or Alpha.
+ng_modules=$(dpkg-query -W -f='${db:Status-Status}:${X-Luminor-B2B-NG-Identity}' luminor-sbc-opensips-modules)
+ng_config=$(dpkg-query -W -f='${db:Status-Status}:${X-Luminor-B2B-NG-Identity}' luminor-sbc-config)
+ng_manifest=/usr/lib/luminor/sbc/b2b-ng-context-identity-v1.sha256
+ng_env=$root/ng-context-identity.env
+ng_launcher=/usr/lib/luminor/sbc/opensips-runtime.sh
+ng_flags=()
+if [[ $ng_modules == installed:v1 && $ng_config == installed:v1 ]]; then
+    [[ -f $ng_manifest && ! -L $ng_manifest &&
+       $(stat -c '%u:%g:%a:%h' -- "$ng_manifest") == 0:0:644:1 &&
+       ${LUMINOR_B2B_NG_CONTEXT_IDENTITY:-1} == 1 ]] ||
+        { echo 'Invalid installed B2B NG identity capability' >&2; exit 69; }
+    if [[ -e $ng_env || -L $ng_env ]]; then
+        [[ -f $ng_env && ! -L $ng_env && $(stat -c '%u:%g:%a:%h' -- "$ng_env") == 0:0:600:1 ]] &&
+            printf '%s\n' 'LUMINOR_B2B_NG_CONTEXT_IDENTITY=1' | cmp -s -- "$ng_env" - ||
+            { echo 'Invalid persistent B2B NG identity selection' >&2; exit 69; }
+    fi
+    export LUMINOR_B2B_NG_CONTEXT_IDENTITY=1
+    ng_flags+=(--ng-context-identity)
+elif [[ $ng_modules != installed: || $ng_config != installed: ||
+        -e $ng_manifest || -L $ng_manifest || -e $ng_env || -L $ng_env ||
+        ${LUMINOR_B2B_NG_CONTEXT_IDENTITY:-0} != 0 ]]; then
+    echo 'Incompatible B2B NG identity package selection' >&2
+    exit 69
+fi
+check_ng_fixture() {
+    if ((${#ng_flags[@]})); then
+        "$ng_launcher" --check-ng-identity-artifact "$1"
+    elif grep -Eq '^# luminor-requires: b2b-ng-context-identity|^[[:space:]]*modparam[[:space:]]*\([[:space:]]*[^,]+,[[:space:]]*"b2b_ng_context_identity"' "$1"; then
+        echo 'Configuration requires B2B NG identity v1 packages' >&2
+        return 69
+    fi
+}
+check_ng_fixture /usr/share/luminor/sbc/examples/opensips.cfg
 install -d -m 0755 "$root"
 ip link set lo up
 for address in 10 20 30; do ip addr add "192.168.56.$address/32" dev lo; done
@@ -105,8 +139,9 @@ PY
         set -a
         source "$root/observability-compiler.env"
         set +a
-        python3 -B "$work/alpha/opensips/compile-trunks.py" "$work/profile.json" --out "$output"
+        python3 -B "$work/alpha/opensips/compile-trunks.py" "$work/profile.json" "${ng_flags[@]}" --out "$output"
     )
+    check_ng_fixture "$output"
     install -m 0644 "$output" "$root/opensips.cfg"
 }
 build_route 7000

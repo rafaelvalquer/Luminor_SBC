@@ -115,6 +115,62 @@ def db(command, *args, **options):
                            str(DB_RESTORE), command, *args], text=True, **options)
 
 
+NG_MANIFEST = Path("/usr/lib/luminor/sbc/b2b-ng-context-identity-v1.sha256")
+NG_SELECTION = Path("/etc/luminor/sbc/ng-context-identity.env")
+NG_LAUNCHER = "/usr/lib/luminor/sbc/opensips-runtime.sh"
+NG_VARIABLE = "LUMINOR_B2B_NG_CONTEXT_IDENTITY"
+
+
+def installed_ng_context_identity():
+    capabilities = [
+        subprocess.check_output(["dpkg-query", "-W",
+                                 "-f=${db:Status-Status}:${X-Luminor-B2B-NG-Identity}", package],
+                                text=True)
+        for package in ("luminor-sbc-opensips-modules", "luminor-sbc-config")
+    ]
+    if capabilities == ["installed:v1", "installed:v1"]:
+        for path, mode in ((NG_MANIFEST, 0o644), (NG_SELECTION, 0o600)):
+            info = path.lstat()
+            if (info.st_mode, info.st_uid, info.st_gid, info.st_nlink) != (stat.S_IFREG | mode, 0, 0, 1):
+                raise RuntimeError(f"invalid B2B NG identity contract: {path}")
+        if (NG_SELECTION.read_bytes() != b"LUMINOR_B2B_NG_CONTEXT_IDENTITY=1\n"
+                or os.environ.get(NG_VARIABLE, "1") != "1"):
+            raise RuntimeError("invalid persistent B2B NG identity selection")
+        return True
+    if (capabilities != ["installed:", "installed:"] or os.path.lexists(NG_MANIFEST)
+            or os.path.lexists(NG_SELECTION) or os.environ.get(NG_VARIABLE, "0") not in ("", "0")):
+        raise RuntimeError("incompatible B2B NG identity packages or selection")
+    return False
+
+
+def check_ng_artifact(artifact, required):
+    if required:
+        env = os.environ.copy()
+        env[NG_VARIABLE] = "1"
+        subprocess.run([NG_LAUNCHER, "--check-ng-identity-artifact", str(artifact)], check=True, env=env)
+    elif re.search(r'^# luminor-requires: b2b-ng-context-identity|'
+                   r'^[ \t]*modparam[ \t]*\([ \t]*[^,\n]+,[ \t]*"b2b_ng_context_identity"',
+                   artifact.read_text(), re.MULTILINE):
+        raise RuntimeError("restore configuration requires B2B NG identity v1")
+
+
+def check_ng_recovery(state, required, committed):
+    signaling = CAPTURE["ALPHA_CONFIG"] / "opensips.cfg"
+    for entry in state["files"]:
+        if Path(entry["final"]) != signaling:
+            continue
+        final, reserve = RECOVERY["paths"](entry)
+        expected = entry["new"] if committed else entry["original"]
+        for candidate in (final, reserve):
+            if RECOVERY["fingerprint"](candidate) == expected and expected is not None:
+                check_ng_artifact(candidate, required)
+                return
+        raise RuntimeError("restore signaling artifact cannot be identified")
+    # A journal-only restoration does not exchange signaling configuration.
+    if required or signaling.exists():
+        check_ng_artifact(signaling, required)
+
+
 def stage_file(source, temporary, owner, cut=None):
     flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW
     with os.fdopen(os.open(temporary, flags, 0o600), "wb") as out, source.open("rb") as data:
@@ -140,6 +196,13 @@ def pause_for_cut(checkpoint, requested):
 
 def apply_snapshot(root, counts, archive_root, config, queues, journal_owner, spool_uid, tools, stack,
                    cut=None, *, capture_id=None):
+    required = installed_ng_context_identity()
+    active_artifact = CAPTURE["ALPHA_CONFIG"] / "opensips.cfg"
+    if required or active_artifact.exists():
+        check_ng_artifact(active_artifact, required)
+    snapshot_artifact = root / "alpha" / "opensips.cfg"
+    if snapshot_artifact.exists():
+        check_ng_artifact(snapshot_artifact, required)
     rotation = tools["rotation"]
     stage = []
     token = str(uuid.uuid4())
@@ -231,10 +294,13 @@ def apply_snapshot(root, counts, archive_root, config, queues, journal_owner, sp
                     env = os.environ.copy()
                     key = CAPTURE["W2_JOURNAL_KEY"]
                     env[key] = config[key] if capture_id is not None else ""
-                    subprocess.run(["/usr/lib/luminor/sbc/opensips-runtime.sh", "--check", str(temporary)],
+                    env[NG_VARIABLE] = "1" if required else "0"
+                    subprocess.run([NG_LAUNCHER, "--check", str(temporary)],
                                    check=True, env=env)
                 staged.append((temporary, destination, original))
 
+            if installed_ng_context_identity() != required:
+                raise RuntimeError("B2B NG identity selection changed during restore preparation")
             RECOVERY["seal"](state, CAPTURE["fsync_dir"])
             for index, (temporary, destination, original) in enumerate(staged):
                 if original is not None:
@@ -294,11 +360,16 @@ def main():
                     print("No pending observability restore")
                     return
                 state = RECOVERY["load_state"]()
+                required = installed_ng_context_identity()
                 if state.get("phase") == "preparing":
+                    active_artifact = CAPTURE["ALPHA_CONFIG"] / "opensips.cfg"
+                    if required or active_artifact.exists():
+                        check_ng_artifact(active_artifact, required)
                     RECOVERY["discard_preparation"](state, CAPTURE["fsync_dir"])
                     print("Discarded interrupted restore preparation")
                 else:
                     did_commit = RECOVERY["committed"](state, db)
+                    check_ng_recovery(state, required, did_commit)
                     RECOVERY["settle"](state, did_commit, tools["rename"], CAPTURE["fsync_dir"])
                     print("Recovered committed restore" if did_commit else "Rolled back interrupted restore")
             return

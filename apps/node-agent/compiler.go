@@ -110,6 +110,14 @@ func compile(w http.ResponseWriter, r *http.Request, operation string) {
 		return
 	}
 	compileArgs := []string{"-I", compilerPath, input, "--rc2-draft", "--out", output}
+	ngIdentity, err := configuration.NGIdentityRequired()
+	if err != nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "B2B NG identity compiler contract unavailable"})
+		return
+	}
+	if ngIdentity {
+		compileArgs = append(compileArgs, "--ng-context-identity")
+	}
 	if os.Getenv("LUMINOR_OBSERVABILITY_RTCP_WINDOW_JOURNAL") != "" {
 		compileArgs = append(compileArgs, "--media-observations")
 	}
@@ -157,6 +165,9 @@ func compile(w http.ResponseWriter, r *http.Request, operation string) {
 			args = append(args, "--call-id="+callID)
 		}
 		args = append(args, "--rc2-draft")
+		if ngIdentity {
+			args = append(args, "--ng-context-identity")
+		}
 		command = exec.CommandContext(ctx, "/usr/bin/python3", args...)
 		command.Stdout = file
 	}
@@ -190,6 +201,12 @@ func compile(w http.ResponseWriter, r *http.Request, operation string) {
 	if err != nil || len(artifact) == 0 || len(artifact) > limit {
 		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "generated configuration unavailable"})
 		return
+	}
+	if !simulation {
+		if err := configuration.CheckNGIdentityArtifact(string(artifact), ngIdentity); err != nil {
+			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "generated B2B NG identity contract differs"})
+			return
+		}
 	}
 	if operation == "validate" {
 		sum := sha256.Sum256(artifact)

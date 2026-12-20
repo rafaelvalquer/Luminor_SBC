@@ -65,6 +65,7 @@ stage=$(mktemp -d)
 trap 'rm -rf -- "$stage"' EXIT
 stage=$(realpath -e -- "$stage")
 chmod 0755 "$stage"
+ng_context_identity=0
 
 if ((w2_deferred_pair)) || { (($# >= 4)) && [[ ${3:-} != --engine-versions ]]; }; then
     package_copy="$stage/approved-modules.deb"
@@ -78,6 +79,12 @@ if ((w2_deferred_pair)) || { (($# >= 4)) && [[ ${3:-} != --engine-versions ]]; }
         exit 1
     fi
     deferred_capability=$(dpkg-deb -f "$package_copy" X-Luminor-RTCP-W2-Deferred)
+    ng_identity_capability=$(dpkg-deb -f "$package_copy" X-Luminor-B2B-NG-Identity)
+    case "$ng_identity_capability" in
+        '') ;;
+        v1) ng_context_identity=1 ;;
+        *) echo 'Unsupported B2B NG identity module capability' >&2; exit 1 ;;
+    esac
     if ((w2_deferred_pair)); then
         if [[ $deferred_capability != sip-ng-receipts-v1 ||
               $(dpkg-deb -f "$package_copy" X-Luminor-RTCP-Windows) != w2 ||
@@ -138,6 +145,13 @@ if ((w2_deferred_pair)) || { (($# >= 4)) && [[ ${3:-} != --engine-versions ]]; }
         cd -- "$runtime/modules"
         sha256sum -- tm.so b2b_entities.so b2b_logic.so rtp_relay.so rtpengine.so
     ) > "$release/retry-caller-id-v1.sha256"
+    if ((ng_context_identity)); then
+        [[ $(realpath -e -- "$runtime/modules") == "$runtime/modules" ]] || exit 1
+        for artifact in tm.so b2b_entities.so b2b_logic.so rtp_relay.so rtpengine.so; do
+            [[ -f $runtime/modules/$artifact && ! -L $runtime/modules/$artifact ]] || exit 1
+        done
+        install -m 0644 "$release/retry-caller-id-v1.sha256" "$release/b2b-ng-context-identity-v1.sha256"
+    fi
     rm -rf -- "$extracted" "$package_copy"
 fi
 
@@ -236,6 +250,11 @@ for stream in routing cdr rtcp-window; do
 done
 examples="$stage/usr/share/luminor/sbc/examples"
 install -Dm0644 "$root/engines/opensips/templates/p0.cfg" "$examples/opensips.cfg"
+if ((ng_context_identity)); then
+    sed -i 's/\r$//' "$examples/opensips.cfg"
+    sed -i '1i# luminor-requires: b2b-ng-context-identity-v1' "$examples/opensips.cfg"
+    sed -i '/^modparam("b2b_logic", "db_mode", 0)$/a modparam("rtp_relay", "b2b_ng_context_identity", 1)' "$examples/opensips.cfg"
+fi
 install -Dm0644 "$root/engines/rtpengine/templates/p0.conf" "$examples/rtpengine.conf"
 for instance in reference optimized; do
     config=rtpengine-rc2-$instance.conf
@@ -257,6 +276,9 @@ X-Luminor-Routing-Journal: r2
 Description: Luminor SBC engine configuration and service units
  Optional standalone units, baseline configuration examples and preflight tooling.
 CONTROL
+if ((ng_context_identity)); then
+    sed -i '/^Description:/i X-Luminor-B2B-NG-Identity: v1' "$stage/DEBIAN/control"
+fi
 if ((w2_deferred_pair)); then
     sed -i '/^Description:/i X-Luminor-RTCP-W2-Deferred: sip-ng-receipts-v1' "$stage/DEBIAN/control"
     sed -i '/^Description:/i X-Luminor-RTCP-W2-Activation: paired-codec-defer-v1' "$stage/DEBIAN/control"

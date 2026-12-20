@@ -111,6 +111,16 @@ func apply(store configuration.Store, operation configuration.Deployment, legacy
 	if err != nil {
 		return "failed", err
 	}
+	ngIdentity, err := configuration.NGIdentityRequired()
+	if err != nil {
+		return "failed", err
+	}
+	if err := configuration.CheckNGIdentityArtifact(draft.OpenSIPS, ngIdentity); err != nil {
+		return "failed", err
+	}
+	if err := configuration.CheckNGIdentityArtifact(string(previous), ngIdentity); err != nil {
+		return "recovery_required", errors.New("active revision does not match the installed B2B NG identity capability; coordinated transition required")
+	}
 	if operation.PreviousRevisionID != nil {
 		base, err := store.Get(ctx, *operation.PreviousRevisionID)
 		if err != nil || !matchesRevision(previous, base.OpenSIPS, legacyPrefix) {
@@ -241,6 +251,13 @@ func recoverDeployment(ctx context.Context, store configuration.Store, id int64,
 }
 
 func restore(previous []byte, mode os.FileMode) error {
+	ngIdentity, err := configuration.NGIdentityRequired()
+	if err != nil {
+		return err
+	}
+	if err := configuration.CheckNGIdentityArtifact(string(previous), ngIdentity); err != nil {
+		return err
+	}
 	file, err := stagedConfig(previous, mode)
 	if err != nil {
 		return err

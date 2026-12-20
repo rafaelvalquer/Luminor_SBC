@@ -13,10 +13,46 @@ evi_socket=/run/luminor-sbc-evi/events.sock
 metrics_socket=/run/luminor-cdr-metrics/metrics.sock
 compiler_env=$config/observability-compiler.env
 w2_env=$config/rtcp-w2.env
+ng_identity_env=$config/ng-context-identity.env
+ng_context_identity=${LUMINOR_B2B_NG_CONTEXT_IDENTITY-}
 w2_capture_id=${6-}
 w2_deferred=0
 w2_journal=''
 die() { printf 'FAIL %s\n' "$*" >&2; exit 1; }
+case "$ng_context_identity" in ''|0|1) ;; *) die 'invalid B2B NG identity selection' ;; esac
+ng_identity_manifest=/usr/lib/luminor/sbc/b2b-ng-context-identity-v1.sha256
+ng_identity_caps=()
+for package in luminor-sbc-opensips-modules luminor-sbc-config; do
+    query_status=0
+    capability=$(dpkg-query -W -f='${db:Status-Status}:${X-Luminor-B2B-NG-Identity}' "$package" 2>/dev/null) || query_status=$?
+    ((query_status <= 1)) || die "cannot query installed B2B NG identity capability: $package"
+    case "$capability" in
+        installed:v1) ng_identity_caps+=(v1) ;;
+        ''|*:) ng_identity_caps+=('') ;;
+        *) die "invalid installed B2B NG identity capability: $package" ;;
+    esac
+done
+if [[ ${ng_identity_caps[0]} == v1 && ${ng_identity_caps[1]} == v1 ]]; then
+    [[ -f $ng_identity_manifest && ! -L $ng_identity_manifest &&
+       $(stat -c '%u:%g:%a:%h' -- "$ng_identity_manifest") == 0:0:644:1 ]] ||
+        die 'invalid B2B NG identity manifest'
+    [[ $ng_context_identity != 0 ]] || die 'B2B NG identity v1 cannot select legacy mode'
+    if [[ -z $ng_context_identity && ! -e $ng_identity_env ]]; then
+        die 'B2B NG identity v1 requires coordinated configuration before telemetry installation'
+    fi
+    ng_context_identity=1
+elif [[ ${ng_identity_caps[0]} || ${ng_identity_caps[1]} || $ng_context_identity == 1 ||
+        -e $ng_identity_manifest || -L $ng_identity_manifest ]]; then
+    die 'B2B NG identity requires matching installed v1 capabilities'
+else
+    ng_context_identity=0
+fi
+if [[ -e $ng_identity_env || -L $ng_identity_env ]]; then
+    [[ $ng_context_identity == 1 && -f $ng_identity_env && ! -L $ng_identity_env &&
+       $(stat -c '%u:%g:%a:%h' -- "$ng_identity_env") == 0:0:600:1 ]] &&
+       printf '%s\n' 'LUMINOR_B2B_NG_CONTEXT_IDENTITY=1' | cmp -s -- "$ng_identity_env" - ||
+        die 'existing B2B NG identity selection differs'
+fi
 if (($# == 7)); then
     [[ $7 == --rtcp-w2-deferred ]] || die 'invalid RTCP W2 deferred selection'
     w2_deferred=1
@@ -269,6 +305,23 @@ UNIT
 fi
 chmod 0644 /etc/systemd/system/luminor-sbc-{signaling,cdr-spool}.service.d/integrated.conf
 if ((ladder)); then chmod 0644 /etc/systemd/system/luminor-sbc-sip-trace.service.d/integrated.conf; fi
+if ((ng_context_identity)); then
+    if [[ ! -e $ng_identity_env ]]; then
+        (
+            temporary=$(mktemp -- "$config/.ng-identity.XXXXXXXX")
+            trap 'rm -f -- "$temporary"' EXIT
+            printf '%s\n' 'LUMINOR_B2B_NG_CONTEXT_IDENTITY=1' >"$temporary"
+            chown 0:0 -- "$temporary"
+            mv -T --no-copy --update=none-fail -- "$temporary" "$ng_identity_env"
+        )
+    fi
+    for unit in luminor-sbc-agent.service luminor-sbc-deploy.service luminor-sbc-deploy-recover@.service luminor-sbc-signaling.service; do
+        directory=/etc/systemd/system/$unit.d
+        install -d -m 0755 "$directory"
+        printf '[Service]\nEnvironmentFile=%s\n' "$ng_identity_env" >"$directory/ng-context-identity.conf"
+        chmod 0644 "$directory/ng-context-identity.conf"
+    done
+fi
 if ((durable)); then
     if [[ ! -e $compiler_env ]]; then
         (
@@ -334,3 +387,9 @@ for _ in {1..50}; do
     sleep .1
 done
 [[ -S /run/luminor-sbc-evi/events.sock ]]
+if ((ng_context_identity)); then
+    alpha_active=0
+    if systemctl is-active --quiet luminor-sbc-alpha.target; then alpha_active=1; fi
+    systemctl restart luminor-sbc-agent.service
+    if ((alpha_active)); then systemctl start luminor-sbc-alpha.target; fi
+fi

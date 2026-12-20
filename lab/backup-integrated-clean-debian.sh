@@ -16,6 +16,35 @@ fi
 app=/opt/luminor/sbc/alpha/current
 config=/etc/luminor/sbc
 [[ -f $app/COMMIT && -f $config/opensips.cfg && -f $config/rtpengine.conf ]]
+# Derive identity from the installed package pair before touching configuration or DB.
+ng_modules=$(dpkg-query -W -f='${X-Luminor-B2B-NG-Identity}' luminor-sbc-opensips-modules)
+ng_config=$(dpkg-query -W -f='${X-Luminor-B2B-NG-Identity}' luminor-sbc-config)
+ng_manifest=/usr/lib/luminor/sbc/b2b-ng-context-identity-v1.sha256
+ng_env=/etc/luminor/sbc/ng-context-identity.env
+ng_launcher=/usr/lib/luminor/sbc/opensips-runtime.sh
+ng_flags=()
+if [[ $ng_modules == v1 && $ng_config == v1 ]]; then
+    [[ -f $ng_manifest && ! -L $ng_manifest && -f $ng_env && ! -L $ng_env &&
+       $(stat -c '%u:%g:%a:%h' -- "$ng_manifest") == 0:0:644:1 &&
+       $(stat -c '%u:%g:%a:%h' -- "$ng_env") == 0:0:600:1 ]] &&
+        printf '%s\n' 'LUMINOR_B2B_NG_CONTEXT_IDENTITY=1' | cmp -s -- "$ng_env" - ||
+        { echo 'Invalid persistent B2B NG identity selection' >&2; exit 69; }
+    export LUMINOR_B2B_NG_CONTEXT_IDENTITY=1
+    ng_flags+=(--ng-context-identity)
+elif [[ $ng_modules || $ng_config || -e $ng_manifest || -L $ng_manifest ||
+        -e $ng_env || -L $ng_env || ${LUMINOR_B2B_NG_CONTEXT_IDENTITY:-0} != 0 ]]; then
+    echo 'Incompatible B2B NG identity package selection' >&2
+    exit 69
+fi
+check_ng_fixture() {
+    if ((${#ng_flags[@]})); then
+        "$ng_launcher" --check-ng-identity-artifact "$1"
+    elif grep -Eq '^# luminor-requires: b2b-ng-context-identity|^[[:space:]]*modparam[[:space:]]*\([[:space:]]*[^,]+,[[:space:]]*"b2b_ng_context_identity"' "$1"; then
+        echo 'Recovery configuration requires B2B NG identity v1 packages' >&2
+        return 69
+    fi
+}
+check_ng_fixture "$config/opensips.cfg"
 systemctl start postgresql@17-main.service
 pg() { runuser -u postgres -- psql -XAtq -v ON_ERROR_STOP=1 -d luminor_alpha "$@"; }
 [[ $(pg -c 'SELECT count(*) FROM luminor.commercial_session') == 1 ]]
@@ -42,8 +71,9 @@ else
     install -d -m 0750 -o luminor_cdr_writer -g luminor-clean-evi /run/luminor-clean-evi
 fi
 python3 -B "$app/opensips/compile-trunks.py" "$destination/profile.json" --out "$destination/opensips.cfg" \
-    --cdr-node "$node" --cdr-generation "$(openssl rand -hex 16)" \
+    "${ng_flags[@]}" --cdr-node "$node" --cdr-generation "$(openssl rand -hex 16)" \
     --cdr-socket "$socket" --sip-ladder-trunk pbx
+check_ng_fixture "$destination/opensips.cfg"
 install -m 0644 "$destination/opensips.cfg" "$config/opensips.cfg"
 ip link set lo up
 for ip in 192.168.56.{10,20,30}; do ip addr replace "$ip/32" dev lo; done

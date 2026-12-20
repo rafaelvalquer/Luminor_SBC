@@ -130,6 +130,40 @@ done
 required=(opensips opensips-auth-modules luminor-sbc-config luminor-sbc-opensips-modules luminor-sbc-rtpengine luminor-sbc-cdr-spool luminor-sbc-sip-trace)
 [[ ${#packages[@]} == ${#required[@]} ]] || die 'unexpected Debian package inventory'
 for package in "${required[@]}"; do [[ ${packages[$package]+seen} ]] || die "release lacks $package"; done
+ng_identity_modules=$(dpkg-deb -f "${packages[luminor-sbc-opensips-modules]}" X-Luminor-B2B-NG-Identity)
+ng_identity_config=$(dpkg-deb -f "${packages[luminor-sbc-config]}" X-Luminor-B2B-NG-Identity)
+ng_context_identity=0
+ng_identity_env=/etc/luminor/sbc/ng-context-identity.env
+ng_identity_manifest=b2b-ng-context-identity-v1.sha256
+if [[ $ng_identity_modules == v1 && $ng_identity_config == v1 ]]; then
+    ng_context_identity=1
+    has_exact_dependency "${packages[luminor-sbc-config]}" luminor-sbc-opensips-modules \
+        "$(dpkg-deb -f "${packages[luminor-sbc-opensips-modules]}" Version)" ||
+        die 'B2B NG identity requires the exact OpenSIPS modules dependency'
+    dpkg-deb -x "${packages[luminor-sbc-opensips-modules]}" "$work/ng-sip"
+    dpkg-deb -x "${packages[luminor-sbc-config]}" "$work/ng-config"
+    ng_runtime="$work/ng-config/usr/lib/luminor/sbc"
+    ng_modules_dir="$work/ng-sip/usr/lib/luminor/sbc/opensips/modules"
+    [[ $(realpath -e -- "$ng_runtime") == "$ng_runtime" &&
+       $(realpath -e -- "$ng_modules_dir") == "$ng_modules_dir" ]] || die 'invalid B2B NG identity package paths'
+    for module in tm.so b2b_entities.so b2b_logic.so rtp_relay.so rtpengine.so; do
+        [[ -f $ng_modules_dir/$module && ! -L $ng_modules_dir/$module ]] || die 'invalid B2B NG identity module artifact'
+    done
+    [[ -f $ng_runtime/$ng_identity_manifest && ! -L $ng_runtime/$ng_identity_manifest &&
+       -f $ng_runtime/opensips-runtime.sh && ! -L $ng_runtime/opensips-runtime.sh ]] &&
+       (cd "$ng_modules_dir" && sha256sum -- tm.so b2b_entities.so b2b_logic.so rtp_relay.so rtpengine.so) |
+           cmp -s -- "$ng_runtime/$ng_identity_manifest" - || die 'B2B NG identity package manifest differs from selected modules'
+elif [[ $ng_identity_modules || $ng_identity_config ]]; then
+    die 'B2B NG identity requires matching v1 module and configuration capabilities'
+elif dpkg-deb -c "${packages[luminor-sbc-config]}" | grep -F "/$ng_identity_manifest" >/dev/null; then
+    die 'B2B NG identity manifest requires package capability metadata'
+fi
+if [[ -e $ng_identity_env || -L $ng_identity_env ]]; then
+    [[ $ng_context_identity == 1 && -f $ng_identity_env && ! -L $ng_identity_env &&
+       $(stat -c '%u:%g:%a:%h' -- "$ng_identity_env") == 0:0:600:1 ]] &&
+       printf '%s\n' 'LUMINOR_B2B_NG_CONTEXT_IDENTITY=1' | cmp -s -- "$ng_identity_env" - ||
+       die 'existing B2B NG identity selection requires a coordinated package transition'
+fi
 deferred_pair=0
 deferred_packages=(luminor-sbc-opensips-modules luminor-sbc-rtpengine luminor-sbc-config)
 declare -A deferred_markers=() release_versions=()
@@ -275,6 +309,7 @@ PY
 )
 seed=$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')
 compile=(python3 -B "$work/alpha/opensips/compile-trunks.py" "$work/profile.json" --out "$work/config/opensips.cfg")
+if ((ng_context_identity)); then compile+=(--ng-context-identity); fi
 if [[ $w2_capture_id ]]; then
     ((declared)) || die 'RTCP W2 requires standard observability'
     compile+=(--rc2-draft --media-observations)
@@ -295,6 +330,12 @@ else
         --cdr-socket /run/luminor-sbc-evi/events.sock "${trunks[@]}"
 fi
 
+if ((ng_context_identity)); then
+    LUMINOR_B2B_NG_CONTEXT_IDENTITY=1 bash "$ng_runtime/opensips-runtime.sh" --check-ng-identity-artifact "$work/config/opensips.cfg" ||
+       die 'B2B NG identity compiler artifact rejected'
+elif grep -Eq '^# luminor-requires: b2b-ng-context-identity|^[[:space:]]*modparam[[:space:]]*\([[:space:]]*[^,]+,[[:space:]]*"b2b_ng_context_identity"' "$work/config/opensips.cfg"; then
+    die 'legacy packages cannot activate a B2B NG identity artifact'
+fi
 routing_r2=0
 if grep -Fqx '# luminor-requires: routing-provenance-v2' -- "$work/config/opensips.cfg"; then
     routing_r2=1
@@ -367,6 +408,7 @@ if ((w2_deferred || validate_only)); then
     listeners=$(validate_bindings)
 fi
 if ((validate_only)); then
+    if ((ng_context_identity)); then printf '%s\n' 'B2B NG identity capability and marked profile verified'; fi
     if ((w2_deferred)); then
         printf '%s\n' 'RTCP W2 deferred package pair and selected input verified'
     elif ((deferred_pair)); then
@@ -397,17 +439,18 @@ framed_cdr=0
 if grep -Fqx '# luminor-requires: cdr-journal-frame-v2' -- "$work/config/opensips.cfg"; then
     framed_cdr=1
 fi
+LUMINOR_B2B_NG_CONTEXT_IDENTITY="$ng_context_identity" \
 LUMINOR_OBSERVABILITY_RTCP_WINDOW_JOURNAL="$w2_journal" LUMINOR_RTCP_W2_DEFERRED="$w2_deferred" \
     /usr/lib/luminor/sbc/opensips-runtime.sh --check "$work/config/opensips.cfg"
 if [[ ! -d /etc/postgresql/17/main ]]; then pg_createcluster 17 main; fi
-bash "$work/lab/install-alpha-console.sh" "$release" "$work/alpha"
+LUMINOR_B2B_NG_CONTEXT_IDENTITY="$ng_context_identity" bash "$work/lab/install-alpha-console.sh" "$release" "$work/alpha"
 ladder=0
 if ((declared || ${#trunks[@]})); then ladder=1; fi
 telemetry=("$node" "$listeners" "$ladder")
 if ((declared)); then telemetry+=("$observability_storage" "$seed"); fi
 if [[ $w2_capture_id ]]; then telemetry+=("$w2_capture_id"); fi
 if ((w2_deferred)); then telemetry+=(--rtcp-w2-deferred); fi
-bash "$work/installer/install-telemetry.sh" "${telemetry[@]}"
+LUMINOR_B2B_NG_CONTEXT_IDENTITY="$ng_context_identity" bash "$work/installer/install-telemetry.sh" "${telemetry[@]}"
 install -m 0644 -- "$work/config/opensips.cfg" "$work/config/rtpengine.conf" /etc/luminor/sbc/
 config_package=${packages[luminor-sbc-config]}
 config_hash=$(sha256sum "$config_package" | cut -d ' ' -f1)
@@ -420,6 +463,10 @@ if [[ $w2_capture_id ]]; then units+=(luminor-sbc-rtcp-capture luminor-sbc-rtcp-
 installed_ready() {
     local unit
     for unit in "${units[@]}"; do systemctl is-active --quiet "$unit" || return 1; done
+    if ((ng_context_identity)); then
+        grep -Fqx '# luminor-requires: b2b-ng-context-identity-v1' /run/luminor-sbc-signaling/opensips.cfg &&
+        grep -Fqx 'modparam("rtp_relay", "b2b_ng_context_identity", 1)' /run/luminor-sbc-signaling/opensips.cfg || return 1
+    fi
     if ((framed_cdr)); then
         grep -Fqx "    subscribe_event(\"E_LUMINOR_CDR_JOURNAL\", \"flatstore:$observability_storage/cdr/events.log\");" \
             /run/luminor-sbc-signaling/opensips.cfg &&
@@ -449,7 +496,7 @@ if ! installed_ready; then
     systemctl show -p Id -p ActiveState -p SubState "${units[@]}" >&2
     die 'installed services did not become ready'
 fi
-if [[ $w2_journal ]] || ((routing_r2)); then
+if [[ $w2_journal ]] || ((routing_r2 || ng_context_identity)); then
     curl -fsS --max-time 5 --unix-socket /run/luminor-sbc-agent/control.sock \
         --data-binary @"$work/profile.json" http://localhost/v1/config/compile >"$work/recompiled.cfg" &&
         cmp -s -- "$work/config/opensips.cfg" "$work/recompiled.cfg" ||
