@@ -95,3 +95,12 @@ A série PCMA ↔ G.729 passou a 100 chamadas e 20 CAPS. Cada rodada sustentou 6
 | Optimized | 0,43275 | 0,41678 a 0,44872 |
 
 A diferença observada foi de 0,86% a mais de CPU na Optimized, com sobreposição das faixas. O maior p99 INVITE → 200 OK foi 27,227 ms e o pior jitter foi 12,410 ms. A série mede custo em carga fixa no namespace local da Hostinger. [JSON e hashes](evidence/rc2-local-pcma-100-60.json) · [CSV das rodadas](evidence/rc2-local-pcma-100-60.csv)
+
+A série local PCMU ↔ G.729 também passou as quatro rodadas a 100 chamadas e 20 CAPS por 60 s, com 375.000 quadros em cada perna, áudio verificado e zero sessões NG residuais. Os snapshots de rede conferiram e a trava foi liberada.
+
+| Variante | CPU média do RTPengine em núcleos equivalentes | Faixa das duas rodadas |
+| --- | ---: | ---: |
+| Standard | 0,42841 | 0,42282 a 0,43400 |
+| Optimized | 0,42590 | 0,42582 a 0,42597 |
+
+A diferença média favoreceu a Optimized em 0,59%, com sobreposição das faixas. O maior p99 INVITE → 200 OK foi 4,375 ms. [JSON e hashes](evidence/rc2-local-pcmu-100-60.json) · [CSV](evidence/rc2-local-pcmu-100-60.csv)

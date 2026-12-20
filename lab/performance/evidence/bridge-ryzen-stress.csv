@@ -28,3 +28,4 @@ luminor-perf-ryzen-pcma-pairs-bridge-1600-cpu4-ram,bridge,PASS_EXPLORATORIO,1600
 luminor-perf-ryzen-pcma-pairs-generator-1440,gerador,PASS_CONTROLE_GERADOR,1440,290,289.8930540575956,60,,,,,0,,False,bc932b1b4b72cc853bd6bcc9bfc2d4d6388166c49ac7251c34f7cae4851f834d
 luminor-perf-ryzen-pcma-pairs-generator-1920,gerador,FAIL_GENERATOR,1920,386,386.11321088968094,60,,,,,0,,False,432da91d144fdb3ed4a0bc6969594090b6ce63962c216439e25ab2c23e56881a
 luminor-perf-ryzen-pcma-pairs-generator-1920-r2,gerador,PASS_CONTROLE_GERADOR,1920,386,386.0342548039427,60,,,,,0,,False,ea5684eb662f9d0f6dce3ee2152c161b5c796a44a9748b8ef12e8ebfbed8e46b
+luminor-perf-ryzen-pcma-pairs-generator-2400-ram,gerador,PASS_CONTROLE_GERADOR,2400,484,484.17685388104326,60,,,,,0,,True,d616453e3395a226c909931953399e1848dda2f2f04ad9bd21da7bdcea025a6e
