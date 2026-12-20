@@ -225,7 +225,6 @@ if ((deferred_pair)); then
     cmp -s "$work/w2-pair.expected" "$pair_manifest" ||
         die 'RTCP W2 deferred manifest does not match the packaged runtime'
 fi
-if ((validate_only)) && [[ ! $w2_journal ]]; then printf 'Release artifacts verified\n'; exit 0; fi
 if ((!validate_only)); then
     [[ $(cat /proc/1/comm) == systemd ]] || die 'systemd must be PID 1'
     for path in /etc/luminor/sbc /opt/luminor/sbc/alpha /etc/postgresql/17/main; do
@@ -248,7 +247,7 @@ if ((offline)); then
     apt_options+=(-o Acquire::Retries=0)
 fi
 if ! command -v python3 >/dev/null; then
-    ((!validate_only && !w2_deferred)) || die 'RTCP W2 input verification requires python3 before APT'
+    ((!validate_only && !w2_deferred)) || die 'input verification requires python3 before APT'
     "${apt_runner[@]}" apt-get install "${apt_options[@]}" python3
 fi
 python3 - "$work/alpha.tar.gz" <<'PY'
@@ -364,7 +363,7 @@ if not any(item.rsplit(":", 1)[0] == address for item in bindings):
 print(",".join(dict.fromkeys(bindings)))
 PY
 }
-if ((w2_deferred)); then
+if ((w2_deferred || validate_only)); then
     listeners=$(validate_bindings)
 fi
 if ((validate_only)); then
@@ -372,8 +371,12 @@ if ((validate_only)); then
         printf '%s\n' 'RTCP W2 deferred package pair and selected input verified'
     elif ((deferred_pair)); then
         printf '%s\n' 'RTCP W2 deferred package pair and base input verified; activation remains disabled'
-    else
+    elif [[ $w2_journal ]]; then
         printf '%s\n' 'RTCP W2 release artifacts and input profile verified'
+    elif ((routing_r2)); then
+        printf '%s\n' 'Routing provenance r2 release artifacts and input profile verified'
+    else
+        printf '%s\n' 'Release artifacts and input profile verified'
     fi
     exit 0
 fi

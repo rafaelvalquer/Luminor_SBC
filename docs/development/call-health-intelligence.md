@@ -167,6 +167,27 @@ O ensaio `lab/run-routing-r2-pending-downgrade.sh` usa PostgreSQL 17 local, sock
 
 Evidências em `.worktrees/routing-r2-activation-proof` do worktree de integração e nos worktrees dos dois responsáveis pelas partes de compilador e leitor. QG1/QG2 e QG9 cobrem contrato, compatibilidade e seleção explícita. QG3 cobre a partida real do OpenSIPS e a continuidade da sinalização nas degradações. QG5 cobre cursor, estado pendente, concorrência do leitor e replay. QG6 cobre os controles de caminho, acesso e publicação. QG8 cobre regressões e QG10 a revisão independente e evidências. Não houve alteração de C ou DSP nesta etapa (QG4). O QG7 de capacidade e a homologação integral do bundle, reboot, rollback persistente e Lightsail estão pendentes. Nenhum resultado remoto foi atribuído a esta execução.
 
+### Preflight do bundle r2
+
+Na retomada de `bf9f255`, a inspeção do instalador mostrou que `--validate-input` sem W2 terminava antes da compilação do perfil. A verificação agora usa o compilador do Alpha para todos os perfis e valida os bindings SIP e NG antes do APT. Python 3 deve estar disponível para executar o preflight. A revisão independente aprovou o contrato e os caminhos de recusa.
+
+O bundle Alpha foi construído de `bf9f255` com React/Vite e os seis binários Linux amd64. SHA-256 do arquivo Alpha `a60c651346a9a52a4bdfc932a4ad8216a415cff3848184b33e8e657a6a8b7999`. Foram montados três bundles completos com sete pacotes cada, usando o par W2 já verificado e os pacotes r2 do ensaio anterior. Em Docker Debian 13 offline (`luminor-cli-v2-vm-tls:7807c4d`), com 1 GiB, 2 CPUs e mount tmpfs dedicado, execute:
+
+```bash
+bash lab/verify-p7-routing-r2-bundle-preflight.sh \
+  /out/current /out/legacy-spool /out/legacy-config /journal /out/evidence
+```
+
+| Manifesto do bundle | SHA-256 |
+| --- | --- |
+| Atual | `5d60609f4aab82823cfb612142c4bdad44bd5cb8c2a88a3823c31b3ec12f9d86` |
+| Spool histórico | `caa198770d61445c8196f74350b603758c0f77c26524073e0d55b70b7c0d6193` |
+| Configuração histórica | `0c1392861b2127ad53d13151b8f82260873ad0dc614aeedd04e51d31a89b365a` |
+
+Passaram 11 cenários: legado sem e com SIP Ladder, Standard padrão e r1 explícito, r2 com os pacotes atuais, cinco recusas (spool antigo, configuração antiga, montagem ausente, binding divergente e digest incorreto) e W2 base. O inventário `dpkg-query -W` permaneceu idêntico e o diretório temporário foi removido após cada execução. A regressão adicional executou o preflight W2 deferred com o bundle histórico `w2-deferred-activation-bundle-v6`, retornando código 0 e `RTCP W2 deferred package pair and selected input verified`.
+
+Os artefatos e logs locais estão em `.worktrees/routing-r2-bundle-preflight` do worktree de integração. SHA-256 de `result-final.log` é `34c8ef5e9bc74c626058675c59d565e2b82a3bfb449edfdc53c283bfb0a28def` e de `evidence/w2-deferred-regression.log` é `e62b8a9420f41361fc23235fa3f4df9ffcdf04b517766ab0193fa366eec06bb2`. QG1, QG2, QG6, QG8, QG9 e QG10 cobrem a verificação do contrato, recusas, regressões, documentação e revisão neste recorte. A etapa só verifica os artefatos e entradas do instalador. A instalação persistente, as identidades dos serviços, o reboot, o rollback e a homologação de chamadas na Lightsail permanecem pendentes, assim como os gates de desempenho e de integração das engines.
+
 ## Proveniência comercial de roteamento r2
 
 A variante experimental usa `--routing-trace-provenance` junto com `--routing-trace`, `--cdr-journal` e as opções CDR existentes. O formato `r2` contém 18 campos. Os 15 campos após a versão preservam o layout de `r1`, seguidos de `egress_trunk` (identificador explícito selecionado, ou `-` quando ausente) e `profile_sha256` (SHA-256 lowercase de 64 caracteres dos bytes originais do perfil compilado). A compilação sem a opção conserva o formato e os bytes r1 anteriores. As políticas Standard declaradas continuam emitindo r1. O candidato r2 inclui o marcador `# luminor-requires: routing-provenance-v2`, que o launcher publicado ainda recusa.

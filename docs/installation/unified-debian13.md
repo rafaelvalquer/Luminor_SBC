@@ -22,9 +22,13 @@ sudo bash installer/install-v0.1.sh \
   --node sbc-01
 ```
 
-Acrescente `--sip-ladder-trunk pbx` se o tronco `pbx` deve emitir HEP. Repita a opção para outros troncos autorizados. Para habilitar captura, mantenha a dupla OpenSIPS e coletor em um namespace de rede confiável. Use `--offline` quando o cache APT estiver preparado. Use `--validate-input` para conferir o inventário, as dependências fixadas e os hashes antes da instalação.
+Acrescente `--sip-ladder-trunk pbx` se o tronco `pbx` deve emitir HEP. Repita a opção para outros troncos autorizados. Para habilitar captura, mantenha a dupla OpenSIPS e coletor em um namespace de rede confiável. Use `--offline` quando o cache APT estiver preparado. Com Python 3 já disponível no host, use `--validate-input` para conferir o inventário, as dependências fixadas, os hashes, a compilação do perfil e a coerência dos endereços SIP e NG antes da instalação. Essa verificação dispensa o IP local já atribuído e termina antes do APT e da ativação de serviços.
 
 O instalador recusa uma instalação existente para preservar a configuração e as credenciais. Em uma instalação nova, o usuário administrativo é `admin`. Recupere a senha inicial no host, no arquivo protegido `/etc/luminor/sbc/alpha/initial-admin-password`, e abra `http://127.0.0.1:8080/` por um túnel SSH quando o acesso for remoto. O login e os arquivos de mídia e sinalização ficam no host. Para atualização ou recuperação, use o [fluxo de restauração](restored-clean-debian13.md).
+
+## Habilitar proveniência de roteamento r2
+
+Em uma instalação com observabilidade Standard, declare `observability.routing_journal_format: "r2"` e forneça a montagem dedicada com `--observability-storage`. Use o bundle com os pacotes de configuração e spool que declaram `X-Luminor-Routing-Journal: r2`. Execute primeiro com `--validate-input`. O instalador compila o perfil e verifica as capacidades declaradas antes de instalar os pacotes, inclusive quando RTCP W2 não foi selecionado. Consulte os [critérios de ativação e downgrade](../development/call-health-intelligence.md#ativação-explícita-da-proveniência-r2) para a validação operacional.
 
 ## Habilitar RTCP W2 em uma instalação limpa
 
