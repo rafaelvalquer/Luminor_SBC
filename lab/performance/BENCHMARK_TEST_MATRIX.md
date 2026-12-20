@@ -196,3 +196,4 @@ A Hostinger estendeu as coortes de pass-through PCMU a 150 chamadas. SIP, RTP e 
 | Hostinger RC.2 Optimized PCMA ↔ G.729 44/4 por 30 min, R1 | PASS exploratório. p99 interno de 2,166 ms, SIP, mídia e drenagem válidos. [R1](evidence/rc2-local-pcma-44-4-1800-r1.json) |
 | Lightsail RC.2 Standard PCMA ↔ G.729, 57/11 por 300 s | INVALID_EVIDENCE por continuidade temporal nas duas saídas. SIP completo, p99 de 5,735 ms, zero OOM e captura retida. [Prova](evidence/rc2-local-lightsail-pcma-57-11-300-reference.json) |
 | Lightsail RC.2 Standard PCMA ↔ G.729, 50/10 por 300 s | INVALID_EVIDENCE por pausas nas saídas. SIP e sequência RTP íntegros, p99 de 13,729 ms e zero OOM. [Prova](evidence/rc2-local-lightsail-pcma-50-10-300-reference.json) |
+| Lightsail RC.2 Standard PCMA ↔ G.729 30/6 por 300 s | SIP, áudio, captura e drenagem válidos. p99 interno de 12,315 ms acima da meta. [Prova](evidence/rc2-local-lightsail-pcma-30-6-300-reference.json) |
