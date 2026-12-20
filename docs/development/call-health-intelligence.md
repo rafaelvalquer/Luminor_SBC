@@ -2321,3 +2321,25 @@ A regressão legada completou três chamadas. Com perda de respostas NG e CANCEL
 | `combined-cancel-w2-retry-PCMU-v3/call.pcap` | `dcf6fa1f09d533af5603ab80f99948022992fac18a1fd167d9e53774770de1e1` |
 | `combined-prack-w2-PCMA-v3/call.pcap` | `5c8c81c6a14bb951e0f5772646838bde45028e7b6833f919cc27497aadfca1f0` |
 | `combined-prack-w2-PCMU-v3/call.pcap` | `623e6cdc8057f2f62cf7a8a4b17a7a92a5cb04660ca89b4dff99d618f5d19d4a` |
+
+#### Referências TM após falha UDP
+
+A opção de build `LUMINOR_OPENSIPS_TEST_TM_DESTROY_OBSERVER=1` acrescenta observação passiva no ramo de liberação do temporizador TM. O código copia papel, Call-ID, CSeq, hash, label e referências antes da liberação e registra o evento somente após `free_cell()` retornar. A observação cobre o caminho de liberação durante o serviço. O empacotador recusa o binário de bancada.
+
+Com a build combinada instrumentada e o RTPengine pareado, execute no namespace offline, uma vez por codec, sempre com um diretório novo:
+
+```bash
+LUMINOR_LAB_W2_DEFERRED_JOURNAL=1 \
+LUMINOR_LAB_W2_TM_DESTROY_OBSERVER=1 \
+LUMINOR_LAB_W2_DEFERRED_CODEC=PCMA \
+  bash lab/run-p2-deferred-reinvite.sh "$modules" "$rtpengine" "$evidence" deferred
+```
+
+A fixture impõe erro apenas ao envio UDP SIP da perna selecionada dentro do namespace e restaura as regras antes de completar o encerramento. Depois do CANCEL, 487, confirmação dos BYEs e drenagem NG, aguarda os eventos do temporizador com prazo limitado e com o OpenSIPS ativo. O auditor cruza papel, Call-ID e CSeq das duas pernas com o PCAP. Exige uma destruição por transação, células distintas e referências iguais a zero. O teste cobre as quatro chamadas de PCMA e PCMU nos dois sentidos e grava `tm-destroyed.json` por codec.
+
+A revisão independente conferiu a ordem de liberação e o limite de espera. Os controles recusaram evento ausente, evento duplicado, referências diferentes de zero e Python com asserções desligadas. O empacotador recusou a instrumentação sem criar diretório de saída. O fluxo W2 padrão repetiu três chamadas e 24 registros sem o observador.
+
+| Codec | Evidência em `.worktrees/p7-w2-deferred/` | SHA-256 do PCAP | SHA-256 de opensips.log |
+| --- | --- | --- | --- |
+| PCMA | `p7-tm-final-PCMA-v3/` | `6072461e01fbcad725d4c78544f761f19336507126f98c32950f96d74b89d986` | `caa241a6d4ffe86eabc95d517e744e2c8f1cb95f1867fc5234388f07cf08808c` |
+| PCMU | `p7-tm-final-PCMU-v3/` | `51a3579448371535404dddaececb6289ca3677b61cb35c76636e2e6dc2797527` | `3f0da09d9879043198931fd062d7ddd2a736a8267c2c34a7a0575004352f08e6` |

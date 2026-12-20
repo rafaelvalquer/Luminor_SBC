@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Liberação das transações TM após falha UDP
+
+O observador da bancada confirmou a destruição em runtime das células UAS e UAC do re-INVITE com zero referências, antes de o OpenSIPS ser encerrado. A prova repetiu PCMA e PCMU nos dois sentidos após falha UDP real, com CANCEL e BYE e zero sessões residuais. A fixture e o auditor são opt-in de laboratório. O oráculo completo de correlação SIP, transporte, W2 e CDR e a homologação na Lightsail continuam pendentes. [Procedimento e evidências](docs/development/call-health-intelligence.md#referências-tm-após-falha-udp)
+
 ## CANCEL bilateral no candidato W2 com módulos Recovery
 
 O builder offline combina os módulos Recovery e os recibos de re-INVITE W2. A recuperação ativa continua incompatível com W2 e o módulo rejeita essa configuração na inicialização. Com essa opção desligada, PCMA e PCMU passaram o CANCEL isolado nos dois sentidos, preservando RTP e RTCP. Quatro chamadas adicionais com erro UDP real concluíram CANCEL e BYE nas duas pernas, com DELETE, CLOSE e zero sessões restantes. As referências TM, o oráculo do ensaio de transporte e a homologação operacional permanecem pendentes. [Comandos e evidências](docs/development/call-health-intelligence.md#cancel-bilateral-com-módulos-recovery-e-w2)

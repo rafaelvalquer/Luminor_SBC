@@ -10,6 +10,7 @@ termination_failure=${LUMINOR_OPENSIPS_TEST_RECOVERY_TERMINATION_FAILURE:-0}
 ordered_shutdown=${LUMINOR_OPENSIPS_ORDERED_MEDIA_SHUTDOWN_CANDIDATE:-0}
 w2_deferred=${LUMINOR_OPENSIPS_W2_DEFERRED_CANDIDATE:-0}
 abandoned_ticket=${LUMINOR_OPENSIPS_TEST_ABANDONED_MEDIA_TICKET:-0}
+tm_destroy_observer=${LUMINOR_OPENSIPS_TEST_TM_DESTROY_OBSERVER:-0}
 [[ $ordered_shutdown == 0 || $ordered_shutdown == 1 ]]
 [[ $w2_deferred == 0 || $w2_deferred == 1 ]]
 [[ $abandoned_ticket == 0 || ( $abandoned_ticket == 1 && $allocation_faults == 0 && $send_failure == 0 ) ]]
@@ -17,6 +18,8 @@ abandoned_ticket=${LUMINOR_OPENSIPS_TEST_ABANDONED_MEDIA_TICKET:-0}
 [[ $send_failure == 0 || ( $send_failure == 1 && $recovery == 1 && $allocation_faults == 0 ) ]]
 [[ $termination_failure == 0 || ( $termination_failure == 1 && $recovery == 1 &&
     $allocation_faults == 0 && $send_failure == 0 && $abandoned_ticket == 0 ) ]]
+[[ $tm_destroy_observer == 0 || ( $tm_destroy_observer == 1 && $recovery == 1 && $w2_deferred == 1 &&
+    $allocation_faults == 0 && $send_failure == 0 && $termination_failure == 0 && $abandoned_ticket == 0 ) ]]
 version=$(dpkg-query -W -f='${Version}' opensips)
 [[ $version == 3.6.10-1 ]] || { echo "Expected OpenSIPS 3.6.10-1, got $version" >&2; exit 1; }
 revision=$(/usr/sbin/opensips -V | sed -n 's/^git revision: //p')
@@ -119,6 +122,10 @@ install -m 0644 "$native"/media_ng.{c,h} "$native/media_observation.h" modules/r
 if [[ $abandoned_ticket == 1 ]]; then
     python3 "$repo/lab/inject-p7-abandoned-media-ticket.py" "$PWD"
     printf '%s\n' 'p7-abandoned-media-ticket' > "$out/INSTRUMENTED"
+fi
+if [[ $tm_destroy_observer == 1 ]]; then
+    python3 -B "$repo/lab/inject-p7-tm-destroy-observer.py" "$PWD"
+    printf '%s\n' 'p7-tm-destroy-observer' > "$out/INSTRUMENTED"
 fi
 if [[ $ordered_shutdown == 1 ]]; then
     if ! make -j2 opensips >"$out/core-build.log" 2>&1; then

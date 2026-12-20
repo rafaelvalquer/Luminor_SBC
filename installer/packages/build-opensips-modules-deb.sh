@@ -11,8 +11,9 @@ fi
 if [[ ${LUMINOR_OPENSIPS_TEST_ALLOCATION_FAULTS:-0} != 0 ||
       ${LUMINOR_OPENSIPS_TEST_LOCAL_SEND_FAILURE:-0} != 0 ||
       ${LUMINOR_OPENSIPS_TEST_RECOVERY_TERMINATION_FAILURE:-0} != 0 ||
-      ${LUMINOR_OPENSIPS_TEST_ABANDONED_MEDIA_TICKET:-0} != 0 ]]; then
-    printf '%s\n' 'Fault-injection builds are for the isolated lab only.' >&2
+      ${LUMINOR_OPENSIPS_TEST_ABANDONED_MEDIA_TICKET:-0} != 0 ||
+      ${LUMINOR_OPENSIPS_TEST_TM_DESTROY_OBSERVER:-0} != 0 ]]; then
+    printf '%s\n' 'Instrumented builds are for the isolated lab only.' >&2
     exit 2
 fi
 if [[ ${LUMINOR_OPENSIPS_W2_DEFERRED_CANDIDATE:-0} != 0 ]]; then

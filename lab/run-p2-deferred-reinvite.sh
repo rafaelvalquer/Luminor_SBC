@@ -30,10 +30,12 @@ w2_codec=${LUMINOR_LAB_W2_DEFERRED_CODEC:-PCMA}
 w2_unix_socket=${LUMINOR_LAB_W2_DEFERRED_UNIX_SOCKET:-}
 w2_hep=${LUMINOR_LAB_W2_DEFERRED_HEP:-0}
 w2_ng_loss=${LUMINOR_LAB_W2_DEFERRED_NG_LOSS:-0}
+tm_destroy_observer=${LUMINOR_LAB_W2_TM_DESTROY_OBSERVER:-0}
 [[ $termination_failure == 0 || $termination_failure == 1 ]]
 [[ $w2_journal == 0 || ( $w2_journal == 1 && $mode == deferred && $termination_failure == 0 ) ]]
 [[ $w2_codec == PCMA || ( $w2_codec == PCMU && $w2_journal == 1 ) ]]
 [[ $w2_hep == 0 || ( $w2_hep == 1 && $w2_journal == 1 ) ]]
+[[ $tm_destroy_observer == 0 || ( $tm_destroy_observer == 1 && $w2_journal == 1 ) ]]
 [[ $w2_ng_loss == 0 || ( $w2_ng_loss == 1 && $w2_journal == 1 && $w2_hep == 0 &&
     ${LUMINOR_REINVITE_CANCEL:-1} == 1 ) ]]
 if [[ -n $w2_unix_socket ]]; then
@@ -84,6 +86,10 @@ recovery_bye=${LUMINOR_REINVITE_RECOVERY_BYE:-0}
 recovery_cancel=${LUMINOR_REINVITE_RECOVERY_CANCEL:-0}
 allocation_fault=${LUMINOR_LAB_RECOVERY_ALLOC:-}
 send_failure=${LUMINOR_LAB_LOCAL_SEND_FAILURE:-}
+[[ $tm_destroy_observer == 0 || ( $termination_failure == 0 && $recovery == 0 &&
+    -z $allocation_fault && -z $send_failure && $codec_policy == 0 && $prack_transaction == 0 &&
+    $prack_rack == 0 && $prack_sequence == 0 && $reliable_media == 0 &&
+    $w2_hep == 0 && $w2_ng_loss == 0 && $cancel_side == caller ) ]]
 [[ $recovery == 0 || $recovery == 1 ]]
 [[ $recovery_bye == 0 || ( $recovery_bye == 1 && $recovery == 1 ) ]]
 [[ $recovery_cancel == 0 || ( $recovery_cancel == 1 && $recovery == 1 && $recovery_bye == 0 ) ]]
@@ -104,6 +110,8 @@ elif [[ -n $send_failure ]]; then
     # INVITE and CANCEL can each occupy a worker while BYE must still run.
     sed -i 's/^udp_workers=2$/udp_workers=3/' opensips.cfg
     grep -Fxq 'udp_workers=3' opensips.cfg
+elif [[ $tm_destroy_observer == 1 ]]; then
+    grep -Fxq 'p7-tm-destroy-observer' "$modules/../INSTRUMENTED"
 else
     [[ ! -e $modules/../INSTRUMENTED ]]
 fi
@@ -220,7 +228,12 @@ if [[ $w2_journal == 1 ]]; then
     [[ -z $snippet && $codec_policy == 0 && $prack_transaction == 0 && $prack_rack == 0 &&
         $prack_sequence == 0 && $recovery == 0 ]]
     [[ $reliable_media == 0 || ( $reliable_media_enable == 1 && $w2_ng_loss == 0 && $w2_hep == 0 ) ]]
-    endpoint_args+=(--codec "$w2_codec")
+    if [[ $tm_destroy_observer == 1 ]]; then
+        endpoint_driver="$here/check-p7-w2-transport-tm.py"
+        endpoint_args=(--codec "$w2_codec")
+    else
+        endpoint_args+=(--codec "$w2_codec")
+    fi
     if [[ $w2_ng_loss == 1 ]]; then
         sed -i '/^loadmodule "rtpengine\.so"/a modparam("rtpengine", "rtpengine_retr", 2)' opensips.cfg
         engine_command=(python3 -B "$here/check-p2-ng-retry-readmission.py" --w2-receipts -- "$engine")
@@ -266,7 +279,7 @@ start_capture() {
 }
 if [[ $termination_failure == 0 && $w2_journal == 0 ]]; then start_capture; fi
 media_timeout=15
-if [[ $codec_bye == 1 ]]; then media_timeout=120; fi
+if [[ $codec_bye == 1 || $tm_destroy_observer == 1 ]]; then media_timeout=120; fi
 "${engine_command[@]}" --config-file=none --foreground --log-stderr --table=-1 \
     --interface=192.168.56.20 --listen-ng=127.0.0.1:2223 --port-min=34000 --port-max=34199 \
     --delete-delay=0 --offer-timeout="$media_timeout" --silent-timeout="$media_timeout" --timeout="$media_timeout" \
@@ -306,6 +319,10 @@ elif [[ $reliable_media == 1 ]]; then
     python3 "$endpoint_driver" --check-wire . > reliable-media-wire.json
 fi
 if (( result != 0 )); then exit "$result"; fi
+if [[ $tm_destroy_observer == 1 ]]; then
+    kill -0 "$sip_pid"
+    python3 -B "$here/check-p7-tm-destroy-observer.py" call.pcap opensips.log > tm-destroyed.json
+fi
 if [[ $w2_journal == 1 ]]; then
     # Flush the writer before reading the final sequence.
     kill -TERM "$sip_pid"
@@ -320,7 +337,12 @@ if [[ $w2_journal == 1 ]]; then
         python3 -B "$here/check-p2-ng-retry-readmission.py" --w2-receipts --audit ng-readmission.jsonl
         journal_args+=(--ng-retries)
     fi
-    python3 -B "$here/check-p7-w2-deferred-sip-journal.py" "${journal_args[@]}" > w2-journal.json
+    if [[ $tm_destroy_observer == 1 ]]; then
+        test -s windows.w2
+        test -s journal
+    else
+        python3 -B "$here/check-p7-w2-deferred-sip-journal.py" "${journal_args[@]}" > w2-journal.json
+    fi
     if [[ $w2_hep == 1 && -z $w2_unix_socket ]]; then
         tshark -n -r call.pcap -Y 'udp.dstport == 19063 && udp.payload' -T fields -e udp.payload > windows.hex
         test -s windows.hex
@@ -344,7 +366,7 @@ if [[ $codec_policy == 1 ]]; then
     grep -Fxq '0 packets dropped by kernel' tcpdump.log
 elif [[ $prack_rack == 1 ]]; then
     python3 "$endpoint_driver" --check-wire . > rack-wire.json
-elif [[ $prack_transaction != 1 && $prack_sequence != 1 && $reliable_media != 1 ]]; then
+elif [[ $prack_transaction != 1 && $prack_sequence != 1 && $reliable_media != 1 && $tm_destroy_observer != 1 ]]; then
     python3 "$here/check-p2-deferred-reinvite-wire.py" "$mode" signaling-wire.tsv \
         "${LUMINOR_REINVITE_CANCEL:-1}" "$cancel_side" > ng-summary.json
 fi
