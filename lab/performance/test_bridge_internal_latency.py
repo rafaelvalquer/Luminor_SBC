@@ -66,6 +66,27 @@ class BridgeInternalLatencyTest(unittest.TestCase):
         report = analyze(pcap(events() + alternate), 2)
         self.assertEqual(report["latency_ms"]["offer_to_ng_response"], {"p50": 2, "p95": 5, "p99": 5})
 
+    def test_ingress_order_uses_capture_time_and_keeps_percentiles(self):
+        first = [
+            (0, INGRESS, 5067, 5067, sip(b"private-first", 10, 21002)),
+            (4, LOCAL, 33100, 2223, ng(b"a", b"7:command", b"5:offer", 10, 21002)),
+            (9, LOCAL, 2223, 33100, ng(b"a", b"6:result", b"2:ok", 20, 20002)),
+            (11, EGRESS, 5067, 5067, sip(b"private-peer", 20, 20002)),
+        ]
+        rows = events() + first
+        baseline = analyze(pcap(rows), 2)
+        report = analyze(pcap(rows), 2, include_ingress_order=True)
+        order = report.pop("ingress_order")
+        self.assertEqual(report, baseline)
+        self.assertEqual(order, [
+            {"ordinal": 1, "ingress_offset_ns": 0, "durations_ns": {
+                "ingress_to_offer": 4_000_000, "offer_to_ng_response": 5_000_000,
+                "ng_response_to_egress": 2_000_000, "ingress_to_egress": 11_000_000}},
+            {"ordinal": 2, "ingress_offset_ns": 1_000_000, "durations_ns": {
+                "ingress_to_offer": 2_000_000, "offer_to_ng_response": 2_000_000,
+                "ng_response_to_egress": 3_000_000, "ingress_to_egress": 7_000_000}},
+        ])
+
     def test_local_rc2_uses_the_selected_ng_port(self):
         for port in (22230, 22231):
             actual = [(ms, pair, port if source == 2223 else source,
@@ -88,8 +109,9 @@ class BridgeInternalLatencyTest(unittest.TestCase):
             (events() + [(9, LOCAL, 2223, 33000, ng(b"a", b"6:result", b"2:ok", 20, 20004))], "ambígua"),
         )
         for rows, reason in cases:
-            with self.subTest(reason=reason), self.assertRaisesRegex(ValueError, reason):
-                analyze(pcap(rows), 1)
+            for include_order in (False, True):
+                with self.subTest(reason=reason, include_order=include_order), self.assertRaisesRegex(ValueError, reason):
+                    analyze(pcap(rows), 1, include_ingress_order=include_order)
 
 
 if __name__ == "__main__":

@@ -129,7 +129,7 @@ def percentiles(values):
             for p in (50, 95, 99)}
 
 
-def analyze(stream, calls, *, ng_port=NG_PORT):
+def analyze(stream, calls, *, ng_port=NG_PORT, include_ingress_order=False):
     if calls <= 0:
         raise ValueError("A quantidade de chamadas deve ser positiva")
     if ng_port not in LOCAL_NG_PORTS:
@@ -140,6 +140,7 @@ def analyze(stream, calls, *, ng_port=NG_PORT):
     incoming, outgoing = by_port(sip_in, calls), by_port(sip_out, calls)
     segments = {name: [] for name in
                 ("ingress_to_offer", "offer_to_ng_response", "ng_response_to_egress", "ingress_to_egress")}
+    ordered = [] if include_ingress_order else None
     for key, offer in requests.items():
         if offer.ambiguous:
             raise ValueError("Cookie e porta cliente NG cobrem requisições diferentes")
@@ -165,9 +166,20 @@ def analyze(stream, calls, *, ng_port=NG_PORT):
         durations = (offer_ns - start_ns, answer_ns - offer_ns, end_ns - answer_ns, end_ns - start_ns)
         for observations, duration in zip(segments.values(), durations, strict=True):
             observations.append(duration)
+        if ordered is not None:
+            ordered.append((start, durations))
     if incoming or outgoing or len(segments["ingress_to_egress"]) != calls:
         raise ValueError("Cobertura da sinalização SIP/NG não confirmou todas as chamadas")
-    return {"calls": calls, "latency_ms": {name: percentiles(values) for name, values in segments.items()}}
+    report = {"calls": calls, "latency_ms": {name: percentiles(values) for name, values in segments.items()}}
+    if ordered is not None:
+        ordered.sort(key=lambda entry: entry[0])
+        first_ns = ordered[0][0][0]
+        report["ingress_order"] = [
+            {"ordinal": ordinal, "ingress_offset_ns": stamp[0] - first_ns,
+             "durations_ns": dict(zip(segments, durations, strict=True))}
+            for ordinal, (stamp, durations) in enumerate(ordered, 1)
+        ]
+    return report
 
 
 def main():
@@ -175,10 +187,13 @@ def main():
     parser.add_argument("capture", type=Path)
     parser.add_argument("--calls", type=int, required=True)
     parser.add_argument("--ng-port", type=int, choices=LOCAL_NG_PORTS, default=NG_PORT)
+    parser.add_argument("--include-ingress-order", action="store_true",
+                        help="inclua durações por ordem de ingresso, sem identificadores SIP")
     args = parser.parse_args()
     try:
         with args.capture.open("rb") as stream:
-            report = analyze(stream, args.calls, ng_port=args.ng_port)
+            report = analyze(stream, args.calls, ng_port=args.ng_port,
+                             include_ingress_order=args.include_ingress_order)
     except (OSError, ValueError) as error:
         parser.exit(1, f"Falha ao correlacionar SIP/NG: {error}\n")
     print(json.dumps(report, indent=2))
