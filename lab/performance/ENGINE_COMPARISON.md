@@ -199,3 +199,18 @@ No par exploratório Lightsail de 50 chamadas PCMA ↔ G.729 por 60 s, as duas e
 O Standard na Lightsail cumpriu a meta de p99 a 57 chamadas por 60 s e excedeu a 60. Optimized completou 125 chamadas por 60 s com mídia íntegra e p99 de 135,140 ms. Standard a 75 e 100 e Optimized a 150 atingiram os tetos efetivos das unidades, que variaram com a RAM disponível na partida. [Provas](evidence/rc2-local-lightsail-pcma-capacity.json) · [Gráfico](evidence/rc2-local-lightsail-pcma-capacity.svg)
 
 Na topologia Ryzen Docker/WSL2 de duas CPUs reservadas ao SBC, Standard e Optimized passaram mídia a 300/150 em PCMA e PCMU ↔ G.729. A duração de mídia por chamada foi de quatro segundos. A fronteira de p99 ocorreu entre 14 e 15 chamadas nos controles com 7 e 8 CAPS, para os dois codecs e as duas variantes. [Provas por bloco](evidence/rc2-ryzen-capacity-local.json) · [Métricas CSV](evidence/rc2-ryzen-capacity-local.csv)
+
+## RC.2 unidirecional no Ryzen, ABBA de quatro segundos
+
+Em Ryzen, 32 rodadas ABBA unidirecionais cobriram PCMA e PCMU ↔ G.729, encoder e decoder, Standard e Optimized. Todas passaram SIP, mídia ativa, ausência de RTP no sentido silencioso e drenagem. A 10 chamadas, todos os p99 passaram, de 1,333 a 2,784 ms. A 25, todos excederam 5 ms, de 14,066 a 46,792 ms. Na Lightsail, 16 degraus válidos de 10 e 25 também preservaram mídia e isolamento; todos os p99 excederam 5 ms. Uma primeira rodada PCMA encoder Optimized a 25 ficou inválida na janela RTP e passou mídia na repetição, com p99 de 17,105 ms. As capturas de ambas máquinas foram preservadas. A comparação é exploratória em quatro segundos. [Coortes ABBA e provas](evidence/rc2-direction-cohort-ryzen-lightsail.json)
+
+| Codec | Sentido G.729 | Chamadas/CAPS | Standard p99 min–máx (ms) | Optimized p99 min–máx (ms) | CPU RTPengine Standard/Optimized média (s) |
+| --- | --- | --- | --- | --- | --- |
+| PCMA | encoder | 10/10 | 1,427–1,793 | 1,333–2,784 | 0,240 / 0,215 |
+| PCMA | encoder | 25/25 | 14,361–46,792 | 22,241–38,671 | 0,475 / 0,445 |
+| PCMA | decoder | 10/10 | 1,796–1,904 | 1,469–1,476 | 0,160 / 0,190 |
+| PCMA | decoder | 25/25 | 14,856–34,161 | 26,525–38,612 | 0,345 / 0,340 |
+| PCMU | encoder | 10/10 | 1,380–1,530 | 1,898–2,157 | 0,250 / 0,220 |
+| PCMU | encoder | 25/25 | 14,066–42,785 | 30,200–34,427 | 0,455 / 0,440 |
+| PCMU | decoder | 10/10 | 1,540–1,621 | 1,494–1,527 | 0,170 / 0,175 |
+| PCMU | decoder | 25/25 | 30,606–38,749 | 18,782–39,112 | 0,345 / 0,330 |
