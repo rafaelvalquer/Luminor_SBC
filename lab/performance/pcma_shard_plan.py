@@ -34,17 +34,17 @@ def make_plan(calls, caps, window, partitions, budget):
     if type(partitions) is not int or not 2 <= partitions <= 8:
         raise ValueError("Use de dois a oito pares SIPp para este perfil de bancada")
     plan = hold_plan(calls, caps, window, budget, profile=RYZEN_PCMA_PROFILE, partitions=partitions)
-    calls_per_pair = calls // partitions
-    if calls_per_pair < 2:
-        raise ValueError("Cada par exige pelo menos duas chamadas para medir a taxa de oferta")
+    calls_per_pair, extra_calls = divmod(calls, partitions)
     caps_per_pair = caps // partitions
     _, uac, uas = plan.media_ports
     pairs = []
+    first = 0
     for index in range(partitions):
-        first = index * 2 * calls_per_pair
-        end = first + 2 * calls_per_pair - 1
-        pairs.append(Partition(index + 1, calls_per_pair, caps_per_pair, FIRST_ENDPOINT_PORT + index,
+        pair_calls = calls_per_pair + (index < extra_calls)
+        end = first + 2 * pair_calls - 1
+        pairs.append(Partition(index + 1, pair_calls, caps_per_pair, FIRST_ENDPOINT_PORT + index,
                                (uac[0] + first, uac[0] + end), (uas[0] + first, uas[0] + end)))
+        first = end + 1
     return plan, pairs
 
 
@@ -113,9 +113,19 @@ def partition_signaling(capture, pairs, seconds, *, direct=False):
             # Cada par mede intervalos entre N eventos, com N - 1 intervalos.
             rates["caps_observed_between_pairs"] = (calls - len(pairs)) * NANOSECONDS / span if span else None
     configured_caps = sum(pair.caps for pair in pairs)
-    measured = rates["caps_observed_between_pairs"] or 0
+    # Pares menores terminam a oferta antes dos maiores mesmo quando cada SIPp
+    # cumpre seu CAPS. Projete as últimas ofertas para o fim teórico do maior par
+    # somente para a guarda de sincronização; as taxas observadas não mudam.
+    planned_spans = [(pair.calls - 1) * NANOSECONDS / pair.caps for pair in pairs]
+    largest_span = max(planned_spans)
+    start = min(extent["invite_ns"][0] for extent in extents)
+    projected_end = max((extent["invite_ns"][1] - start) + largest_span - planned
+                        for extent, planned in zip(extents, planned_spans, strict=True))
+    measured = (configured_caps * largest_span / projected_end
+                if projected_end and rates["caps_observed_between_pairs"] else 0)
+    rates["caps_guard_normalized"] = measured
     if measured < 0.99 * configured_caps:
-        raise ValueError(f"Taxa agregada de {measured:.3f} abaixo dos {configured_caps} CAPS configurados")
+        raise ValueError(f"Taxa agregada normalizada de {measured:.3f} abaixo dos {configured_caps} CAPS configurados")
     return {
         **combined, **rates, "min_established": calls, "max_established": calls,
         "attempts": calls, "completed": calls, "failed": 0, "invite_200_ms": percentiles,

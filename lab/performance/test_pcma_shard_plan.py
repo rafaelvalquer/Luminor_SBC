@@ -27,6 +27,52 @@ class PcmaShardPlanTest(unittest.TestCase):
         with self.assertRaisesRegex(ResourceLimit, "Captura prevista"):
             make_plan(1024, 200, 60, 2, SafetyBudget())
 
+    def test_uneven_calls_use_largest_pair_budget_and_contiguous_media_ranges(self):
+        budget = SafetyBudget(capture_mib=12288)
+        plan, pairs = make_plan(50, 4, 1800, 4, budget)
+        self.assertEqual([(pair.calls, pair.caps) for pair in pairs],
+                         [(13, 1), (13, 1), (12, 1), (12, 1)])
+        self.assertEqual(plan.hold_s, 1800 + 13 + 13)
+        self.assertEqual(plan.sipp_timeout_s, plan.hold_s + 13 + 25)
+        for attr, lower in (("uac_rtp", 21000), ("uas_rtp", 22000)):
+            ranges = [getattr(pair, attr) for pair in pairs]
+            self.assertEqual(ranges, [(lower, lower + 25), (lower + 26, lower + 51),
+                                      (lower + 52, lower + 75), (lower + 76, lower + 99)])
+        with self.assertRaisesRegex(ResourceLimit, "descritores"):
+            make_plan(50, 4, 1800, 4, SafetyBudget(capture_mib=12288, generator_fds=44))
+        self.assertEqual(make_plan(50, 4, 1800, 4,
+                                   SafetyBudget(capture_mib=12288, generator_fds=45))[0], plan)
+        with self.assertRaisesRegex(ValueError, "pelo menos duas"):
+            make_plan(7, 4, 60, 4, budget)
+
+    def test_uneven_rate_guard_accounts_for_earlier_end_but_rejects_delayed_launch(self):
+        _, pairs = make_plan(50, 4, 60, 4, SafetyBudget())
+
+        def cohort(_, calls, seconds, leg, *, ports, include_extents, capture_skew_ns,
+                   delay_shorter=False):
+            del seconds, include_extents, capture_skew_ns
+            shift = 500_000_000 if delay_shorter and 5062 in ports else 0
+            start = 15_000_000_000 + shift
+            end_invite = shift + (calls - 1) * 1_000_000_000
+            return {"plateau_start_ns": start, "plateau_end_ns": start + 65_000_000_000,
+                    "retransmissions": 0, "caps_observed": 1.0, "completed": calls,
+                    "establishment_extents": {
+                        "invite_ns": [shift, end_invite],
+                        "answer_ns": [shift + 1_000_000, end_invite + 1_000_000],
+                        "invite_200_ns": [1_000_000] * calls,
+                        "call_ids": [f"{leg}-{ports}-{index}" for index in range(calls)],
+                    }}
+
+        with patch("pcma_shard_plan.verify", side_effect=cohort):
+            result = partition_signaling(Path("sip.pcap"), pairs, 60)
+        self.assertEqual(result["completed"], 50)
+        self.assertAlmostEqual(result["caps_observed_between_pairs"], 46 / 12)
+        self.assertEqual(result["caps_guard_normalized"], 4)
+        with patch("pcma_shard_plan.verify",
+                   side_effect=lambda *args, **kwargs: cohort(*args, **kwargs, delay_shorter=True)):
+            with self.assertRaisesRegex(ValueError, "Taxa agregada"):
+                partition_signaling(Path("sip.pcap"), pairs, 60)
+
     def test_config_only_rewrites_reviewed_source_and_keeps_explicit_pairs(self):
         _, pairs = make_plan(20, 4, 60, 2, SafetyBudget())
         original = (

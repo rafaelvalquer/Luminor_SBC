@@ -90,12 +90,15 @@ def hold_plan(calls, caps, window, budget=DEFAULT_BUDGET, *, profile=None, parti
         raise ValueError("Perfil de carga desconhecido")
     ryzen = profile == RYZEN_PCMA_PROFILE
     if (type(partitions) is not int or partitions < 1 or
-            (partitions > 1 and (not ryzen or calls % partitions or caps % partitions))):
-        raise ValueError("Divisão uniforme exige perfil Ryzen PCMA e chamadas/CAPS divisíveis")
+            (partitions > 1 and (not ryzen or caps % partitions))):
+        raise ValueError("Divisão em pares exige perfil Ryzen PCMA e CAPS divisíveis")
+    if partitions > 1 and calls // partitions < 2:
+        raise ValueError("Cada par exige pelo menos duas chamadas para medir a taxa de oferta")
+    largest_pair = ceil(calls / partitions)
     descriptors_per_call = 1 if ryzen else 2
-    if descriptors_per_call*(calls // partitions) + SIPP_FD_HEADROOM > budget.generator_fds:
+    if descriptors_per_call*largest_pair + SIPP_FD_HEADROOM > budget.generator_fds:
         raise ResourceLimit("SIPp de um único UAC/UAS excederia os descritores seguros de select()")
-    ramp = ceil(calls / caps)
+    ramp = ceil(largest_pair / (caps // partitions))
     hold = window + ramp + 13
     media = hold - 3
     sipp_timeout = hold + ramp + 25
