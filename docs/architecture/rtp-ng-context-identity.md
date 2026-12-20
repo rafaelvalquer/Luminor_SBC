@@ -129,3 +129,12 @@ Executou-se `LUMINOR_LAB_NG_CONTEXT_IDENTITY=1 bash lab/verify-p7-failover-rtp-d
 | timeout-direct | FAIL, 408 local e delete sem override | `7da564ce5892d5d949565b2971e242b89ed47630922d0fbc3b8dd76fdf8ce6a2` |
 
 Artefatos preservados no volume `luminor-p2-ng-identity-v010`. A revisão independente identificou três bloqueadores por inspeção. Primeiro, o TM libera o lock de replies antes dos callbacks; um final pode anteceder a callback de uma provisória já aceita, e esta pode carregar um ponteiro de sessão obsoleto. Os campos de CANCEL e status exigem snapshot coerente no ponto serializado, sem inversão de locks. Segundo, a montagem do delete usa `ctx->flags` quando `ctx->delete` está definido, podendo perder o prazo explícito. Terceiro, a falha de delete pode deixar a retirada da oferta inconclusiva e permitir oferta seguinte com o mesmo ID. O contrato exige política de fail-closed para a tentativa seguinte quando não houver confirmação. Os três riscos são achados estáticos e ainda requerem regressões específicas. A remoção imediata de setup exclusivo sem alternativa foi confirmada no controle `remote-503` e integra a política seletiva. Pendente correção, reavaliação QG4/QG5, controles de concorrência, atraso explícito global/perna, confirmação NG perdida e correlação de observações/recibos W2 sob o novo comportamento. O build 5 não está apto à homologação.
+
+## Controle de INVITE local sem B2B
+
+Com o conjunto de teste 4 e `verify-p7-failover-rtp-delete-delay.sh`, cenário `non-b2b`, executou-se `t_uac_dlg` no socket Unix privado de fixture (modo 0600, proprietário opensips). O controle envia INVITEs sintéticos a um endpoint de loopback e espera 486/ACK, com e sem SDP. No modo legado (`LUMINOR_LAB_NG_CONTEXT_IDENTITY=0`), os dois INVITEs passaram, sem comandos NG de mídia, sem sessão NG e sem tupla B2B. No modo identidade (`=1`), o primeiro INVITE não saiu; `b2b_get_context` registrou ausência de contexto de processamento. O PCAP contém consultas NG, zero SIP e zero descartes. A correção deve distinguir origem não B2B comprovada de falha do contexto em B2B. Artefatos no volume `luminor-p2-ng-identity-v010`:
+
+| Cenário | Resultado | SHA-256 de `call.pcap` |
+| --- | --- | --- |
+| `non-b2b-candidate-4-legacy` | PASS | `58bd8d05be4c77f31eebcd49c4840c02ed9cca29e9a2382f0846e18ac0e1dd42` |
+| `non-b2b-candidate-4` | FAIL | `174e44b654dc0f422ed4b8cff7dc17f25a6d8420b62720f20e7983cc0c1661fa` |

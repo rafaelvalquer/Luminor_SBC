@@ -14,7 +14,7 @@ fault=
 late_args=()
 case "$scenario" in
     failover) ;;
-    identity|retained-failover|remote-503|early-503|no-200|timeout-cancel|timeout-direct) [[ $mode == default ]] ;;
+    identity|retained-failover|remote-503|early-503|no-200|timeout-cancel|timeout-direct|non-b2b) [[ $mode == default ]] ;;
     fault-nonce|fault-top-context|fault-context|fault-bind-shm|fault-request-register|fault-reply-shm|fault-reply-register|fault-reply-shm-late|fault-reply-register-late)
         [[ $mode == default ]]
         fault=${scenario#fault-}
@@ -100,10 +100,12 @@ python3 -B "$repo/engines/opensips/compile-trunks.py" "$out/profile.json" --out 
 if [[ $scenario == timeout-direct ]]; then
     sed -i '/^loadmodule "tm.so"/a modparam("tm", "fr_timeout", 2)' "$work/sip.cfg"
 fi
-if [[ $fault ]]; then
+if [[ $fault || $scenario == non-b2b ]]; then
     # Use the same private MI transport as other functional fixtures. The
     # shorter lab timeout makes a tuple without a lifetime observable quickly.
     sed -i "/^loadmodule \"tm.so\"$/a loadmodule \"mi_datagram.so\"\nmodparam(\"mi_datagram\", \"socket_name\", \"$work/server.sock\")\nmodparam(\"mi_datagram\", \"unix_socket_mode\", 0600)" "$work/sip.cfg"
+fi
+if [[ $fault ]]; then
     sed -i '/^modparam("b2b_logic", "db_mode", 0)$/a modparam("b2b_logic", "cleanup_period", 1)\nmodparam("b2b_logic", "b2bl_th_init_timeout", 2)' "$work/sip.cfg"
 fi
 sed -i "1i mpath=\"$work/modules/\"" "$work/sip.cfg"
@@ -140,6 +142,8 @@ if [[ $scenario == identity ]]; then
 elif [[ $scenario == retained-failover ]]; then
     LUMINOR_FAILOVER_MEDIA=1 LUMINOR_FAILOVER_TERMINAL_RETENTION=1 timeout 100 \
         python3 -E -B "$repo/lab/check-cdr-evi-failure.py" failover >"$out/endpoints.log" 2>&1 || status=$?
+elif [[ $scenario == non-b2b ]]; then
+    "${as_sip[@]}" python3 -B "$repo/lab/check-p2-ng-non-b2b.py" "$work" >"$out/endpoints.log" 2>&1 || status=$?
 elif [[ $scenario == remote-503 || $scenario == early-503 || $scenario == no-200 || $scenario == timeout-cancel || $scenario == timeout-direct ]]; then
     timeout 60 python3 -E -B "$repo/lab/check-cdr-evi-failure.py" "$scenario" >"$out/endpoints.log" 2>&1 || status=$?
 elif [[ $fault ]]; then

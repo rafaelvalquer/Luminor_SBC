@@ -1,4 +1,8 @@
 # Estado do projeto
+## Controle de INVITE local sem B2B
+
+O build `0.1.0+w2runtime+ngid4` passou dois INVITEs locais (com e sem SDP) por MI privado no modo legado. Ativando identidade NG, o primeiro INVITE não saiu e a engine registrou ausência de contexto de processamento. QG5 permanece FAIL até distinguir UAC não B2B de falhas de contexto obrigatório em B2B. [Prova A/B](docs/architecture/rtp-ng-context-identity.md#controle-de-invite-local-sem-b2b).
+
 ## Remoção seletiva da tentativa inicial: quinto build preliminar
 
 O build `0.1.0+w2runtime+ngid5` passou o failover 503→200 com RTP/RTCP bidirecional e retenção terminal padrão, além dos controles 503 sem alternativa, 183 com SDP→503, 486 e CANCEL→487. O timeout local respondeu 408, mas o delete NG manteve o atraso padrão (FAIL). QG4/QG5/QG6 continuam bloqueados pela revisão dos callbacks TM concorrentes, prioridade do atraso explícito e política quando a remoção NG não é confirmada. O próximo incremento corrige esses pontos e repete os controles com o patch revisado, incluindo perda da confirmação NG. O contrato de ativação está congelado para revisão independente no worktree `p2-ng-config-contract`. [Evidências e revisão](docs/architecture/rtp-ng-context-identity.md#quinto-build-preliminar-de-remoção-seletiva).

@@ -9,12 +9,16 @@ import sys
 
 scenario, capture = sys.argv[1:]
 controls = ("remote-503", "early-503", "no-200", "timeout-cancel", "timeout-direct")
-assert scenario in ("identity", "retained-failover", *controls)
+assert scenario in ("identity", "retained-failover", "non-b2b", *controls)
 ng_exchanges = runpy.run_path(str(Path(__file__).with_name("check-p7-media-call-correlation.py")))["ng_exchanges"]
 commands = [
     (frame, message, response) for frame, message, _, response in ng_exchanges(Path(capture))
     if message.get("command") in ("offer", "answer", "delete")
 ]
+if scenario == "non-b2b":
+    assert not commands, "non-B2B local transaction generated media commands"
+    print(json.dumps({"scenario": scenario, "ng_media_commands": 0, "wire_contract": "PASS"}))
+    sys.exit(0)
 expected = {"identity": ["offer", "answer", "delete"] * 2,
             "retained-failover": ["offer", "delete", "offer", "answer", "delete"],
             "early-503": ["offer", "answer", "delete"]}.get(scenario, ["offer", "delete"])
