@@ -191,3 +191,5 @@ O Standard Lightsail a 25/5 por cinco minutos passou SIP, mídia e drenagem com 
 O Ryzen validou pass-through G.722 em quatro coortes com mídia bidirecional, zero transcoders e rtpmap G722/8000 nas duas pernas. A 14/14, p99 de 1,446 ms. A 15/15 e 25/25, o 15º INVITE excedeu a meta durante a espera NG. A revisão independente e 193 regressões passaram. [Prova](evidence/g722-load-ryzen-p99-refinement.json)
 
 O Ryzen validou pass-through G.729 em coortes de 10, 14, 15 e 25 chamadas. A 14/14, p99 de 1,165 ms. A 15 e 25, o atraso do 15º INVITE na espera NG voltou a exceder 5 ms. As fixtures foram geradas com ELF verificado e os SDP confirmaram G729/8000. A revisão independente e 193 regressões passaram. [Prova](evidence/g729-load-ryzen-p99-refinement.json)
+
+O Standard Lightsail passou a janela de cinco minutos a 22/4 com SIP, mídia, drenagem e p99 de 4,686 ms. A faixa de refinamento fica entre 22 e 25 chamadas. A janela de 24/5 está em execução. [Prova](evidence/rc2-local-lightsail-pcma-22-4-300-reference.json)

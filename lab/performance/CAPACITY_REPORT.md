@@ -110,3 +110,5 @@ A Lightsail preservou mídia no RC.2 local a 50 chamadas PCMA ↔ G.729 com as d
 No Standard Lightsail, a maior concorrência com mídia validada em cinco minutos foi de 30 chamadas neste refinamento. O p99 de 12,315 ms excedeu 5 ms. As janelas de 50 e 57 chamadas tiveram pausas nas saídas e ficaram inválidas. [Prova](evidence/rc2-local-lightsail-pcma-30-6-300-reference.json)
 
 A 20/4, o Standard Lightsail cumpriu os critérios de SIP, áudio e p99 por cinco minutos. O maior degrau com mídia integral nessa duração continua a 30, com p99 acima de 5 ms. [Prova](evidence/rc2-local-lightsail-pcma-20-4-300-reference.json)
+
+Neste checkpoint, 22/4 é o maior degrau Standard Lightsail que cumpriu SIP, áudio e p99 por cinco minutos. A 25/5, o p99 ultrapassou a meta com mídia íntegra. [Prova](evidence/rc2-local-lightsail-pcma-22-4-300-reference.json)
