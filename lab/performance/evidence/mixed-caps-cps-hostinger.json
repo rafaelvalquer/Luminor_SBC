@@ -71,6 +71,52 @@
           "cps": 30.002
         }
       }
+    },
+    {
+      "caso": "C70",
+      "janela_oferta_s": 30,
+      "pcap_sha256": "f4966bf1b18f80028f0025f3fd1e6061b3ddd4a52075e2e9c11820065e3aa432",
+      "agregado": {
+        "caps": 70.033,
+        "cps": 70.041
+      },
+      "por_classe": {
+        "pcma": {
+          "ofertadas": 1050,
+          "estabelecidas": 1050,
+          "caps": 35.0,
+          "cps": 35.004
+        },
+        "pcma_g729": {
+          "ofertadas": 1050,
+          "estabelecidas": 1050,
+          "caps": 35.0,
+          "cps": 35.004
+        }
+      }
+    },
+    {
+      "caso": "C74",
+      "janela_oferta_s": 30,
+      "pcap_sha256": "d8e2479645e003c0f7e038a2e79bb561d81bb1119f0f4f54409ca946c141b5a6",
+      "agregado": {
+        "caps": 74.026,
+        "cps": 74.033
+      },
+      "por_classe": {
+        "pcma": {
+          "ofertadas": 1110,
+          "estabelecidas": 1110,
+          "caps": 36.996,
+          "cps": 37.0
+        },
+        "pcma_g729": {
+          "ofertadas": 1110,
+          "estabelecidas": 1110,
+          "caps": 36.997,
+          "cps": 37.001
+        }
+      }
     }
   ]
 }

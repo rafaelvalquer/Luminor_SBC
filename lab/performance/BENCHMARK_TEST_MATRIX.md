@@ -135,3 +135,10 @@ O ABBA de aquecimento Userspace da Lightsail completou quatro coortes de 12/4 po
 | Margem adicional | Resultado |
 | --- | --- |
 | Hostinger RC.2 Optimized PCMA ↔ G.729, 28/4 por 30 min, redução de 30% | PASS local. p99 interno 1,806 ms. 2.543.800 quadros por perna, zero descartes, swap, OOM e sessões NG residuais. [Prova](evidence/rc2-local-pcma-28-4-1800-margin.json) |
+
+A Hostinger estendeu as coortes de pass-through PCMU a 150 chamadas. SIP, RTP e drenagem passaram em todos os degraus. O p99 passou a 10/10 e excedeu a meta de 25 a 150. [Provas](evidence/pcmu-load-hostinger.json)
+
+| Fronteira do mix local Hostinger | Resultado |
+| --- | --- |
+| 70 e 74 CAPS durante 30 s | PASS exploratório em SIP, RTP, NG e CDR. O degrau de 74 atingiu 74,026 CAPS e 74,033 CPS observados. [Rodadas](evidence/mixed-caps-stress-hostinger.json) · [Taxas](evidence/mixed-caps-cps-hostinger.json) |
+| 76 CAPS durante 30 s | Reprovou no prazo de projeção, com 11.366 de 11.400 marcos. Journal íntegro e gerador com 2.280 chamadas concluídas. [Rodada](evidence/mixed-caps-stress-hostinger.json) |
