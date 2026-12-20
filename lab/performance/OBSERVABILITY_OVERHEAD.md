@@ -122,4 +122,17 @@ A rodada nativa de 30 s ofertou 5 CAPS PCMA Bridge e 5 CAPS PCMA ↔ G.729. Esta
 
 O Node Agent emitiu três observações novas de sinalização e mídia saudáveis enquanto havia sessões NG ativas. Os identificadores de invocação conferiram com as unidades systemd reais de OpenSIPS e RTPengine. Os checkpoints de saúde e operação foram verificados após o teste, assim como o encerramento das unidades e do slice temporário. [Perfil F completo](evidence/observability-full-profile-hostinger.json)
 
-A prova qualifica a composição funcional no patamar de 10 CAPS. O custo incremental do Health Intelligence ainda requer uma comparação com a mesma topologia de unidades e afinidades. O limite de capacidade para o perfil completo segue pendente.
+A prova qualifica a composição funcional no patamar de 10 CAPS. O limite de capacidade para o perfil completo segue pendente.
+
+### Custo incremental do Health Intelligence
+
+Os quatro blocos nativos a 10 CAPS por 30 s alternaram Health desligado, ligado, ligado e desligado. A topologia de unidades systemd, afinidades, CDR v2, SIP Ladder, Routing Trace, Prometheus, captura SIP com mídia e consultas API e CLI ficaram iguais. Cada bloco registrou 300 chamadas completas, 11 amostras de API e CLI, cerca de 25 MB de captura operacional sem descartes e zero relatos de contrapressão EVI.
+
+| Métrica por bloco | Health desligado, média | Health ligado, média |
+| --- | ---: | ---: |
+| Tempo de CPU do slice durante a janela medida | 4,962 s | 5,435 s |
+| Pico amostrado de memória do slice | 214,27 MB | 234,99 MB |
+| WAL do PostgreSQL | 5,26 MB | 5,59 MB |
+| Checkpoints de Health | 0 B | 4.127 B |
+
+As médias de CPU e memória aumentaram 9,53% e 9,67% nessa série. O custo inclui o Node Agent e as consultas Health no mesmo slice, com inicialização e encerramento fora da medição de CPU. A série manteve 11 amostras de API e CLI nos quatro blocos e executou sem navegador. Os valores de WAL preservam a variação entre rodadas. [ABBA Health](evidence/observability-health-abba-hostinger.json)

@@ -97,12 +97,21 @@ shift 6
 (( EUID == 0 ))
 (( $# > 0 )) || set -- individual batch batch individual
 for mode; do [[ $mode == individual || $mode == batch ]]; done
-if [[ $health_agent ]]; then [[ $# == 1 && $1 == individual ]]; fi
+health_plan=()
+if [[ -v LUMINOR_MIXED_HEALTH_ABBA ]]; then
+    [[ $LUMINOR_MIXED_HEALTH_ABBA == 1 && $health_agent && $# == 4 && $browser_seconds == 0 ]]
+    for mode; do [[ $mode == individual ]]; done
+    health_plan=(off on on off)
+elif [[ $health_agent ]]; then
+    [[ $# == 1 && $1 == individual ]]
+    health_plan=(on)
+fi
 packet_capture=()
 if [[ -v LUMINOR_MIXED_PACKET_CAPTURE ]]; then
     [[ -v LUMINOR_MIXED_BRIDGE_CPS && -v LUMINOR_MIXED_TRANSCODE_CPS ]]
     case "$LUMINOR_MIXED_PACKET_CAPTURE" in
         off|sip|sip-media) [[ $# == 1 ]] ;;
+        sip-media,sip-media,sip-media,sip-media) [[ ${#health_plan[@]} == 4 ]] ;;
         off,sip,sip-media,sip-media,sip,off) [[ $# == 6 ]] ;;
         *) printf 'modo ou série de captura operacional inválido\n' >&2; exit 2 ;;
     esac
@@ -278,8 +287,11 @@ run_case() {
     if ((${#packet_capture[@]})); then
         sbc_rates+=(--packet-capture "${packet_capture[index - 1]}")
     fi
-    if [[ $health_agent ]]; then
-        sbc_rates+=(--health-units "$health_prefix" --health-agent "$health_agent")
+    if [[ $health_slice ]]; then
+        sbc_rates+=(--health-units "$health_prefix")
+        if [[ ${health_plan[index - 1]} == on ]]; then
+            sbc_rates+=(--health-agent "$health_agent")
+        fi
     fi
     mkdir -m 0711 -- "$dir"
     [[ $mode == individual ]] || batch=(--evi-batch)

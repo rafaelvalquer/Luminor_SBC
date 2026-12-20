@@ -75,7 +75,7 @@ def verify_class_report(report, expected, index):
         raise RuntimeError(f"unexpected CDR milestone split in block {index}")
 
 
-def summarize(root, *, diagnostic=False):
+def summarize(root, *, diagnostic=False, health_abba=False):
     series_status = int((root / "exit-status").read_text().strip())
     if series_status and not diagnostic:
         raise RuntimeError("native benchmark did not exit successfully")
@@ -83,7 +83,11 @@ def summarize(root, *, diagnostic=False):
         raise RuntimeError("host network snapshot changed")
     results = []
     reference = None
-    for index, line in enumerate((root / "results.tsv").read_text().splitlines(), start=1):
+    lines = (root / "results.tsv").read_text().splitlines()
+    if health_abba and len(lines) != 4:
+        raise RuntimeError("Health ABBA requires exactly four blocks")
+    agent_reference = None
+    for index, line in enumerate(lines, start=1):
         mode, generator_status, sbc_status = line.split("\t")
         if mode not in ("individual", "batch"):
             raise RuntimeError(f"unknown EVI mode in block {index}")
@@ -94,6 +98,19 @@ def summarize(root, *, diagnostic=False):
         report = json.loads((case / "result.json").read_text())
         configuration = tuple(report[key] for key in ("seconds_per_class", "calls_per_second_per_class",
                                                         "affinity", "sha256", "postgres_cgroup"))
+        if health_abba:
+            agent_on = index in (2, 3)
+            binaries = dict(report["sha256"])
+            agents = {path: digest for path, digest in binaries.items() if Path(path).name == "node-agent"}
+            if len(agents) != int(agent_on) or ("health_intelligence" in report) != agent_on or mode != "individual":
+                raise RuntimeError(f"unexpected Health ABBA intervention in block {index}")
+            if agent_on:
+                if agent_reference is not None and agent_reference != agents:
+                    raise RuntimeError("Node Agent binary changed between the Health treatment blocks")
+                agent_reference = agents
+                for path in agents:
+                    del binaries[path]
+            configuration = (*configuration[:3], binaries, configuration[4])
         sampler = report.get("media_session_sampler", "ng-list-limit-64")
         rates = report.get("caps_by_class")
         media_seconds = report.get("media_seconds", 0)

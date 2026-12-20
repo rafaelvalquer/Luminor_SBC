@@ -343,10 +343,10 @@ def main():
         parser.error("--operational-web-root requires --operational-queries")
     if (args.native_sip_metrics or args.operational_queries) and (not explicit or args.link != "sbcv"):
         parser.error("native metrics and operational queries require explicit rates on the private SBC interface")
-    if bool(args.health_units) != bool(args.health_agent) or (
+    if (args.health_agent and not args.health_units) or (
         args.health_units and (not args.operational_queries or not args.native_sip_metrics)
     ):
-        parser.error("Health requires separate engines, the pinned Node Agent, native metrics and the management API")
+        parser.error("Health requires separate engines, native metrics and the management API")
     check_network(args.link)
     health_units = None
     if args.health_units:
@@ -445,7 +445,7 @@ def main():
             operational = stack.enter_context(OperationalCapture(directory, args.link, args.packet_capture))
             processes.append(operational.process)
         queries = browser_result = health_socket = health_baseline = None
-        if health_units:
+        if args.health_agent:
             agent, health_socket, health_baseline = stack.enter_context(health_units.agent(directory, args.health_agent))
             processes.append(agent)
         if args.operational_queries:
@@ -466,7 +466,9 @@ def main():
         usage = await_mix(args.generator_summary, processes, collector, cgroup, args.seconds + args.media_seconds + 65,
                           native_scrape=native_metrics["scrape"] if native_metrics else None,
                           native_samples=native_samples, operational_queries=queries,
-                          health=(health_units, health_baseline) if health_units else None)
+                          health=(health_units, health_baseline) if health_baseline is not None else None)
+        if health_units:
+            usage["engine_units"] = {"slice": health_units.slice, "units": health_units.identities}
         if operational is not None:
             usage["operational_capture"] = operational.stop_and_sample(process_cpu_ticks)
         elif args.packet_capture == "off":

@@ -1,0 +1,910 @@
+{
+  "schema": 1,
+  "status": "PASS_EXPLORATORIO",
+  "sequencia": [
+    "off",
+    "on",
+    "on",
+    "off"
+  ],
+  "seconds_per_class": 30,
+  "caps_by_class": {
+    "bridge": 5,
+    "transcode": 5
+  },
+  "sha256_config_normalizada": "0cac7ee5086eaf804705c718d70b954a8ed526e0326edac46d078e8299a081a7",
+  "medias": {
+    "off": {
+      "cpu_usage_usec": 4961945.5,
+      "peak_memory_bytes": 214272000,
+      "postgres_wal_bytes": 5261592,
+      "cdr_journal_bytes": 481800,
+      "routing_journal_bytes": 55800,
+      "health_checkpoint_bytes": 0,
+      "api_cli_samples": 11
+    },
+    "on": {
+      "cpu_usage_usec": 5434811.5,
+      "peak_memory_bytes": 234987520,
+      "postgres_wal_bytes": 5586864,
+      "cdr_journal_bytes": 481644,
+      "routing_journal_bytes": 55797,
+      "health_checkpoint_bytes": 4127,
+      "api_cli_samples": 11
+    }
+  },
+  "rodadas": [
+    {
+      "mode": "off",
+      "capture": {
+        "mode": "sip-media",
+        "filter": "udp and (port 5060 or portrange 20000-23999)",
+        "file_limit_bytes": 134217728,
+        "bytes": 25009090,
+        "peak_rss_bytes": 10125312,
+        "cpu_ticks_before_stop": 3,
+        "ticks_per_second": 100,
+        "packets_dropped_by_kernel": 0,
+        "pcap_sha256": "1b7882588c33f3a6c45dbd13e29b7da883b61150ac52e699770d8fe3f15b841c",
+        "sip_packets": 3300,
+        "media_packets": 120000,
+        "post_qualification_bye_packets": 0,
+        "qualification_packet_multiset_matches": true
+      },
+      "block": 1,
+      "evi": "individual",
+      "calls": 300,
+      "cdr": 1500,
+      "pcap_sha256": "c94912fd375525a21603752a68b3e8bedded182b27c6c0cc7c3f0eeccf2df932",
+      "media_session_sampler": "ng-statistics-sessionstotal",
+      "sip_establishment": {
+        "pcma": {
+          "p50_ms": 2.038,
+          "p95_ms": 3.108,
+          "p99_ms": 3.901,
+          "measured_cps": 5.0
+        },
+        "pcma_g729": {
+          "p50_ms": 1.947,
+          "p95_ms": 2.962,
+          "p99_ms": 3.537,
+          "measured_cps": 5.0
+        }
+      },
+      "cpu_usage_usec": 5048275,
+      "cpu_throttled_usec": 0,
+      "peak_memory_bytes": 214278144,
+      "peak_sessions": 38,
+      "cdr_events_while_media_active": 1444,
+      "evi_backpressure_reports": 0,
+      "calls_by_class": {
+        "bridge": 150,
+        "transcode": 150
+      },
+      "ng_by_class": {
+        "bridge": {
+          "offered": 150,
+          "answered": 150,
+          "deleted": 150,
+          "remaining": 0
+        },
+        "transcode": {
+          "offered": 150,
+          "answered": 150,
+          "deleted": 150,
+          "remaining": 0
+        }
+      },
+      "ng_pcap_sha256": "43b001af15f3da85248baabb840269e2a64bf23b1f1ac1cf0e39298380b4fab7",
+      "cdr_milestones_by_class": {
+        "bridge": 750,
+        "transcode": 750
+      },
+      "health": null,
+      "engine_units": {
+        "slice": "luminor_p8_egnIf2FI_1.slice",
+        "units": {
+          "media": {
+            "unit": "luminor_p8_egnIf2FI_1_media.service",
+            "pid": 243867,
+            "executable": "rtpengine",
+            "InvocationID": "9354dff79cac44c3bdd631e539d2853c"
+          },
+          "sip": {
+            "unit": "luminor_p8_egnIf2FI_1_sip.service",
+            "pid": 243913,
+            "executable": "opensips",
+            "InvocationID": "5f2be21a5d8c4d3c9081f1152543a213"
+          }
+        }
+      },
+      "health_checkpoint_bytes": 0,
+      "api_cli_samples": 11,
+      "postgres_wal_bytes": 5159528,
+      "cdr_journal_bytes": 481800,
+      "routing_journal_bytes": 55800
+    },
+    {
+      "mode": "on",
+      "capture": {
+        "mode": "sip-media",
+        "filter": "udp and (port 5060 or portrange 20000-23999)",
+        "file_limit_bytes": 134217728,
+        "bytes": 25009106,
+        "peak_rss_bytes": 10153984,
+        "cpu_ticks_before_stop": 3,
+        "ticks_per_second": 100,
+        "packets_dropped_by_kernel": 0,
+        "pcap_sha256": "5e69d714e67f128a4c800b06ff12b34eedab6e3c8ac25d0b7f85d3ea00248cd5",
+        "sip_packets": 3300,
+        "media_packets": 120000,
+        "post_qualification_bye_packets": 0,
+        "qualification_packet_multiset_matches": true
+      },
+      "block": 2,
+      "evi": "individual",
+      "calls": 300,
+      "cdr": 1500,
+      "pcap_sha256": "2e22db4abfd701cbd4d10e7ef1f49104a1616a6ce21207f6b7a93e0ce59088ed",
+      "media_session_sampler": "ng-statistics-sessionstotal",
+      "sip_establishment": {
+        "pcma": {
+          "p50_ms": 2.126,
+          "p95_ms": 3.636,
+          "p99_ms": 5.094,
+          "measured_cps": 5.0
+        },
+        "pcma_g729": {
+          "p50_ms": 2.111,
+          "p95_ms": 3.36,
+          "p99_ms": 4.529,
+          "measured_cps": 5.0
+        }
+      },
+      "cpu_usage_usec": 5407000,
+      "cpu_throttled_usec": 0,
+      "peak_memory_bytes": 233119744,
+      "peak_sessions": 38,
+      "cdr_events_while_media_active": 1470,
+      "evi_backpressure_reports": 0,
+      "calls_by_class": {
+        "bridge": 150,
+        "transcode": 150
+      },
+      "ng_by_class": {
+        "bridge": {
+          "offered": 150,
+          "answered": 150,
+          "deleted": 150,
+          "remaining": 0
+        },
+        "transcode": {
+          "offered": 150,
+          "answered": 150,
+          "deleted": 150,
+          "remaining": 0
+        }
+      },
+      "ng_pcap_sha256": "deff4ee6cc1806b498a73c2cd71308828b2953007fadb05380ac3a74d21b3c8e",
+      "cdr_milestones_by_class": {
+        "bridge": 750,
+        "transcode": 750
+      },
+      "health": {
+        "before": {
+          "observed_at": "2026-12-20T09:17:55.47805564Z",
+          "components": [
+            {
+              "unit": "luminor-sbc-signaling.service",
+              "process": "running",
+              "functional": "healthy",
+              "reason": "sip_metrics_ok",
+              "invocation_id": "ce26a586cbc449efb364e7ed5236a807",
+              "observed_at": "2026-12-20T09:17:55.467816769Z",
+              "observed_since": "2026-12-20T09:17:55.467816769Z",
+              "last_valid_at": "2026-12-20T09:17:55.467816769Z",
+              "check_duration_ms": 7,
+              "assessment": {
+                "state": "healthy",
+                "phase": "confirmed"
+              }
+            },
+            {
+              "unit": "luminor-sbc-media.service",
+              "process": "running",
+              "functional": "healthy",
+              "reason": "ng_pong",
+              "invocation_id": "7167e4f15a824ebbaa09a4ac7d999ae9",
+              "observed_at": "2026-12-20T09:17:55.475281234Z",
+              "observed_since": "2026-12-20T09:17:55.475281234Z",
+              "last_valid_at": "2026-12-20T09:17:55.475281234Z",
+              "check_duration_ms": 7,
+              "assessment": {
+                "state": "healthy",
+                "phase": "confirmed"
+              }
+            }
+          ],
+          "node": "fixture-node",
+          "availability": [
+            {
+              "unit": "luminor-sbc-signaling.service",
+              "from": "2026-12-20T09:17:55.467816769Z",
+              "through": "2026-12-20T09:17:55.467816769Z",
+              "available_ms": 0,
+              "unavailable_ms": 0,
+              "unknown_ms": 0
+            },
+            {
+              "unit": "luminor-sbc-media.service",
+              "from": "2026-12-20T09:17:55.475281234Z",
+              "through": "2026-12-20T09:17:55.475281234Z",
+              "available_ms": 0,
+              "unavailable_ms": 0,
+              "unknown_ms": 0
+            }
+          ],
+          "history_events": 2
+        },
+        "active_since": "2026-12-20T09:17:56.974975+00:00",
+        "active_samples": [
+          {
+            "observed_at": "2026-12-20T09:18:05.478101004Z",
+            "components": [
+              {
+                "unit": "luminor-sbc-signaling.service",
+                "process": "running",
+                "functional": "healthy",
+                "reason": "sip_metrics_ok",
+                "invocation_id": "ce26a586cbc449efb364e7ed5236a807",
+                "observed_at": "2026-12-20T09:18:05.469191229Z",
+                "observed_since": "2026-12-20T09:17:55.467816769Z",
+                "last_valid_at": "2026-12-20T09:18:05.469191229Z",
+                "check_duration_ms": 8,
+                "assessment": {
+                  "state": "healthy",
+                  "phase": "confirmed"
+                }
+              },
+              {
+                "unit": "luminor-sbc-media.service",
+                "process": "running",
+                "functional": "healthy",
+                "reason": "ng_pong",
+                "invocation_id": "7167e4f15a824ebbaa09a4ac7d999ae9",
+                "observed_at": "2026-12-20T09:18:05.475831209Z",
+                "observed_since": "2026-12-20T09:17:55.475281234Z",
+                "last_valid_at": "2026-12-20T09:18:05.475831209Z",
+                "check_duration_ms": 6,
+                "assessment": {
+                  "state": "healthy",
+                  "phase": "confirmed"
+                }
+              }
+            ],
+            "node": "fixture-node",
+            "availability": [
+              {
+                "unit": "luminor-sbc-signaling.service",
+                "from": "2026-12-20T09:17:55.467816769Z",
+                "through": "2026-12-20T09:18:05.469191229Z",
+                "available_ms": 10001,
+                "unavailable_ms": 0,
+                "unknown_ms": 0
+              },
+              {
+                "unit": "luminor-sbc-media.service",
+                "from": "2026-12-20T09:17:55.475281234Z",
+                "through": "2026-12-20T09:18:05.475831209Z",
+                "available_ms": 10000,
+                "unavailable_ms": 0,
+                "unknown_ms": 0
+              }
+            ],
+            "history_events": 2
+          },
+          {
+            "observed_at": "2026-12-20T09:18:15.478357729Z",
+            "components": [
+              {
+                "unit": "luminor-sbc-signaling.service",
+                "process": "running",
+                "functional": "healthy",
+                "reason": "sip_metrics_ok",
+                "invocation_id": "ce26a586cbc449efb364e7ed5236a807",
+                "observed_at": "2026-12-20T09:18:15.469064926Z",
+                "observed_since": "2026-12-20T09:17:55.467816769Z",
+                "last_valid_at": "2026-12-20T09:18:15.469064926Z",
+                "check_duration_ms": 8,
+                "assessment": {
+                  "state": "healthy",
+                  "phase": "confirmed"
+                }
+              },
+              {
+                "unit": "luminor-sbc-media.service",
+                "process": "running",
+                "functional": "healthy",
+                "reason": "ng_pong",
+                "invocation_id": "7167e4f15a824ebbaa09a4ac7d999ae9",
+                "observed_at": "2026-12-20T09:18:15.476199021Z",
+                "observed_since": "2026-12-20T09:17:55.475281234Z",
+                "last_valid_at": "2026-12-20T09:18:15.476199021Z",
+                "check_duration_ms": 7,
+                "assessment": {
+                  "state": "healthy",
+                  "phase": "confirmed"
+                }
+              }
+            ],
+            "node": "fixture-node",
+            "availability": [
+              {
+                "unit": "luminor-sbc-signaling.service",
+                "from": "2026-12-20T09:17:55.467816769Z",
+                "through": "2026-12-20T09:18:15.469064926Z",
+                "available_ms": 20000,
+                "unavailable_ms": 0,
+                "unknown_ms": 0
+              },
+              {
+                "unit": "luminor-sbc-media.service",
+                "from": "2026-12-20T09:17:55.475281234Z",
+                "through": "2026-12-20T09:18:15.476199021Z",
+                "available_ms": 20000,
+                "unavailable_ms": 0,
+                "unknown_ms": 0
+              }
+            ],
+            "history_events": 2
+          },
+          {
+            "observed_at": "2026-12-20T09:18:25.480494122Z",
+            "components": [
+              {
+                "unit": "luminor-sbc-signaling.service",
+                "process": "running",
+                "functional": "healthy",
+                "reason": "sip_metrics_ok",
+                "invocation_id": "ce26a586cbc449efb364e7ed5236a807",
+                "observed_at": "2026-12-20T09:18:25.470350354Z",
+                "observed_since": "2026-12-20T09:17:55.467816769Z",
+                "last_valid_at": "2026-12-20T09:18:25.470350354Z",
+                "check_duration_ms": 10,
+                "assessment": {
+                  "state": "healthy",
+                  "phase": "confirmed"
+                }
+              },
+              {
+                "unit": "luminor-sbc-media.service",
+                "process": "running",
+                "functional": "healthy",
+                "reason": "ng_pong",
+                "invocation_id": "7167e4f15a824ebbaa09a4ac7d999ae9",
+                "observed_at": "2026-12-20T09:18:25.478249024Z",
+                "observed_since": "2026-12-20T09:17:55.475281234Z",
+                "last_valid_at": "2026-12-20T09:18:25.478249024Z",
+                "check_duration_ms": 7,
+                "assessment": {
+                  "state": "healthy",
+                  "phase": "confirmed"
+                }
+              }
+            ],
+            "node": "fixture-node",
+            "availability": [
+              {
+                "unit": "luminor-sbc-signaling.service",
+                "from": "2026-12-20T09:17:55.467816769Z",
+                "through": "2026-12-20T09:18:25.470350354Z",
+                "available_ms": 30001,
+                "unavailable_ms": 0,
+                "unknown_ms": 0
+              },
+              {
+                "unit": "luminor-sbc-media.service",
+                "from": "2026-12-20T09:17:55.475281234Z",
+                "through": "2026-12-20T09:18:25.478249024Z",
+                "available_ms": 30002,
+                "unavailable_ms": 0,
+                "unknown_ms": 0
+              }
+            ],
+            "history_events": 2
+          }
+        ],
+        "units": {
+          "media": {
+            "unit": "luminor_p8_egnIf2FI_2_media.service",
+            "pid": 244450,
+            "executable": "rtpengine",
+            "InvocationID": "7167e4f15a824ebbaa09a4ac7d999ae9"
+          },
+          "sip": {
+            "unit": "luminor_p8_egnIf2FI_2_sip.service",
+            "pid": 244494,
+            "executable": "opensips",
+            "InvocationID": "ce26a586cbc449efb364e7ed5236a807"
+          },
+          "agent": {
+            "unit": "luminor_p8_egnIf2FI_2_agent.service",
+            "pid": 244521,
+            "executable": "node-agent",
+            "InvocationID": "bb0edb9134c049448c56f4e705bee77c"
+          }
+        },
+        "slice": "luminor_p8_egnIf2FI_2.slice",
+        "checkpoint_sha256": {
+          "health-checkpoint.json": "1c270800bc9bf4605a1eb2c139a7e6c542e66951f6ff27effcdea1569f1d3131",
+          "health-operations.json": "5790da6f26f41278198f5a822553561b25705b36519a27cb896cd58a9c62e7ec"
+        }
+      },
+      "engine_units": {
+        "slice": "luminor_p8_egnIf2FI_2.slice",
+        "units": {
+          "media": {
+            "unit": "luminor_p8_egnIf2FI_2_media.service",
+            "pid": 244450,
+            "executable": "rtpengine",
+            "InvocationID": "7167e4f15a824ebbaa09a4ac7d999ae9"
+          },
+          "sip": {
+            "unit": "luminor_p8_egnIf2FI_2_sip.service",
+            "pid": 244494,
+            "executable": "opensips",
+            "InvocationID": "ce26a586cbc449efb364e7ed5236a807"
+          },
+          "agent": {
+            "unit": "luminor_p8_egnIf2FI_2_agent.service",
+            "pid": 244521,
+            "executable": "node-agent",
+            "InvocationID": "bb0edb9134c049448c56f4e705bee77c"
+          }
+        }
+      },
+      "health_checkpoint_bytes": 4130,
+      "api_cli_samples": 11,
+      "postgres_wal_bytes": 5385488,
+      "cdr_journal_bytes": 481672,
+      "routing_journal_bytes": 55800
+    },
+    {
+      "mode": "on",
+      "capture": {
+        "mode": "sip-media",
+        "filter": "udp and (port 5060 or portrange 20000-23999)",
+        "file_limit_bytes": 134217728,
+        "bytes": 25009255,
+        "peak_rss_bytes": 10129408,
+        "cpu_ticks_before_stop": 3,
+        "ticks_per_second": 100,
+        "packets_dropped_by_kernel": 0,
+        "pcap_sha256": "dbcfc5434e565e19ae38f65559192028707aea38c579c2526847875246998c76",
+        "sip_packets": 3300,
+        "media_packets": 120000,
+        "post_qualification_bye_packets": 0,
+        "qualification_packet_multiset_matches": true
+      },
+      "block": 3,
+      "evi": "individual",
+      "calls": 300,
+      "cdr": 1500,
+      "pcap_sha256": "cbeb5cc7fd2d4e947089a77354643e75d71629d9072f0af8acba34ec7e0e027e",
+      "media_session_sampler": "ng-statistics-sessionstotal",
+      "sip_establishment": {
+        "pcma": {
+          "p50_ms": 2.128,
+          "p95_ms": 4.536,
+          "p99_ms": 6.7,
+          "measured_cps": 5.0
+        },
+        "pcma_g729": {
+          "p50_ms": 2.129,
+          "p95_ms": 4.203,
+          "p99_ms": 6.297,
+          "measured_cps": 5.0
+        }
+      },
+      "cpu_usage_usec": 5462623,
+      "cpu_throttled_usec": 0,
+      "peak_memory_bytes": 236855296,
+      "peak_sessions": 38,
+      "cdr_events_while_media_active": 1470,
+      "evi_backpressure_reports": 0,
+      "calls_by_class": {
+        "bridge": 150,
+        "transcode": 150
+      },
+      "ng_by_class": {
+        "bridge": {
+          "offered": 150,
+          "answered": 150,
+          "deleted": 150,
+          "remaining": 0
+        },
+        "transcode": {
+          "offered": 150,
+          "answered": 150,
+          "deleted": 150,
+          "remaining": 0
+        }
+      },
+      "ng_pcap_sha256": "679ada07582c6e8bca0b29c49b434090375d6393f78164ec2e49035fe78d6ece",
+      "cdr_milestones_by_class": {
+        "bridge": 750,
+        "transcode": 750
+      },
+      "health": {
+        "before": {
+          "observed_at": "2026-12-20T09:18:39.277709194Z",
+          "components": [
+            {
+              "unit": "luminor-sbc-signaling.service",
+              "process": "running",
+              "functional": "healthy",
+              "reason": "sip_metrics_ok",
+              "invocation_id": "6a86e03e4e9c4e11a243fd9e040a2abe",
+              "observed_at": "2026-12-20T09:18:39.27038405Z",
+              "observed_since": "2026-12-20T09:18:39.27038405Z",
+              "last_valid_at": "2026-12-20T09:18:39.27038405Z",
+              "check_duration_ms": 7,
+              "assessment": {
+                "state": "healthy",
+                "phase": "confirmed"
+              }
+            },
+            {
+              "unit": "luminor-sbc-media.service",
+              "process": "running",
+              "functional": "healthy",
+              "reason": "ng_pong",
+              "invocation_id": "a196c40e5dd34bba8b3f7f22ffe1afea",
+              "observed_at": "2026-12-20T09:18:39.275949819Z",
+              "observed_since": "2026-12-20T09:18:39.275949819Z",
+              "last_valid_at": "2026-12-20T09:18:39.275949819Z",
+              "check_duration_ms": 5,
+              "assessment": {
+                "state": "healthy",
+                "phase": "confirmed"
+              }
+            }
+          ],
+          "node": "fixture-node",
+          "availability": [
+            {
+              "unit": "luminor-sbc-signaling.service",
+              "from": "2026-12-20T09:18:39.27038405Z",
+              "through": "2026-12-20T09:18:39.27038405Z",
+              "available_ms": 0,
+              "unavailable_ms": 0,
+              "unknown_ms": 0
+            },
+            {
+              "unit": "luminor-sbc-media.service",
+              "from": "2026-12-20T09:18:39.275949819Z",
+              "through": "2026-12-20T09:18:39.275949819Z",
+              "available_ms": 0,
+              "unavailable_ms": 0,
+              "unknown_ms": 0
+            }
+          ],
+          "history_events": 2
+        },
+        "active_since": "2026-12-20T09:18:40.779692+00:00",
+        "active_samples": [
+          {
+            "observed_at": "2026-12-20T09:18:49.27953446Z",
+            "components": [
+              {
+                "unit": "luminor-sbc-signaling.service",
+                "process": "running",
+                "functional": "healthy",
+                "reason": "sip_metrics_ok",
+                "invocation_id": "6a86e03e4e9c4e11a243fd9e040a2abe",
+                "observed_at": "2026-12-20T09:18:49.271690173Z",
+                "observed_since": "2026-12-20T09:18:39.27038405Z",
+                "last_valid_at": "2026-12-20T09:18:49.271690173Z",
+                "check_duration_ms": 8,
+                "assessment": {
+                  "state": "healthy",
+                  "phase": "confirmed"
+                }
+              },
+              {
+                "unit": "luminor-sbc-media.service",
+                "process": "running",
+                "functional": "healthy",
+                "reason": "ng_pong",
+                "invocation_id": "a196c40e5dd34bba8b3f7f22ffe1afea",
+                "observed_at": "2026-12-20T09:18:49.277663046Z",
+                "observed_since": "2026-12-20T09:18:39.275949819Z",
+                "last_valid_at": "2026-12-20T09:18:49.277663046Z",
+                "check_duration_ms": 5,
+                "assessment": {
+                  "state": "healthy",
+                  "phase": "confirmed"
+                }
+              }
+            ],
+            "node": "fixture-node",
+            "availability": [
+              {
+                "unit": "luminor-sbc-signaling.service",
+                "from": "2026-12-20T09:18:39.27038405Z",
+                "through": "2026-12-20T09:18:49.271690173Z",
+                "available_ms": 10001,
+                "unavailable_ms": 0,
+                "unknown_ms": 0
+              },
+              {
+                "unit": "luminor-sbc-media.service",
+                "from": "2026-12-20T09:18:39.275949819Z",
+                "through": "2026-12-20T09:18:49.277663046Z",
+                "available_ms": 10001,
+                "unavailable_ms": 0,
+                "unknown_ms": 0
+              }
+            ],
+            "history_events": 2
+          },
+          {
+            "observed_at": "2026-12-20T09:18:59.28242031Z",
+            "components": [
+              {
+                "unit": "luminor-sbc-signaling.service",
+                "process": "running",
+                "functional": "healthy",
+                "reason": "sip_metrics_ok",
+                "invocation_id": "6a86e03e4e9c4e11a243fd9e040a2abe",
+                "observed_at": "2026-12-20T09:18:59.272786412Z",
+                "observed_since": "2026-12-20T09:18:39.27038405Z",
+                "last_valid_at": "2026-12-20T09:18:59.272786412Z",
+                "check_duration_ms": 9,
+                "assessment": {
+                  "state": "healthy",
+                  "phase": "confirmed"
+                }
+              },
+              {
+                "unit": "luminor-sbc-media.service",
+                "process": "running",
+                "functional": "healthy",
+                "reason": "ng_pong",
+                "invocation_id": "a196c40e5dd34bba8b3f7f22ffe1afea",
+                "observed_at": "2026-12-20T09:18:59.279997163Z",
+                "observed_since": "2026-12-20T09:18:39.275949819Z",
+                "last_valid_at": "2026-12-20T09:18:59.279997163Z",
+                "check_duration_ms": 7,
+                "assessment": {
+                  "state": "healthy",
+                  "phase": "confirmed"
+                }
+              }
+            ],
+            "node": "fixture-node",
+            "availability": [
+              {
+                "unit": "luminor-sbc-signaling.service",
+                "from": "2026-12-20T09:18:39.27038405Z",
+                "through": "2026-12-20T09:18:59.272786412Z",
+                "available_ms": 20002,
+                "unavailable_ms": 0,
+                "unknown_ms": 0
+              },
+              {
+                "unit": "luminor-sbc-media.service",
+                "from": "2026-12-20T09:18:39.275949819Z",
+                "through": "2026-12-20T09:18:59.279997163Z",
+                "available_ms": 20003,
+                "unavailable_ms": 0,
+                "unknown_ms": 0
+              }
+            ],
+            "history_events": 2
+          },
+          {
+            "observed_at": "2026-12-20T09:19:09.283556632Z",
+            "components": [
+              {
+                "unit": "luminor-sbc-signaling.service",
+                "process": "running",
+                "functional": "healthy",
+                "reason": "sip_metrics_ok",
+                "invocation_id": "6a86e03e4e9c4e11a243fd9e040a2abe",
+                "observed_at": "2026-12-20T09:19:09.273300005Z",
+                "observed_since": "2026-12-20T09:18:39.27038405Z",
+                "last_valid_at": "2026-12-20T09:19:09.273300005Z",
+                "check_duration_ms": 9,
+                "assessment": {
+                  "state": "healthy",
+                  "phase": "confirmed"
+                }
+              },
+              {
+                "unit": "luminor-sbc-media.service",
+                "process": "running",
+                "functional": "healthy",
+                "reason": "ng_pong",
+                "invocation_id": "a196c40e5dd34bba8b3f7f22ffe1afea",
+                "observed_at": "2026-12-20T09:19:09.280829486Z",
+                "observed_since": "2026-12-20T09:18:39.275949819Z",
+                "last_valid_at": "2026-12-20T09:19:09.280829486Z",
+                "check_duration_ms": 7,
+                "assessment": {
+                  "state": "healthy",
+                  "phase": "confirmed"
+                }
+              }
+            ],
+            "node": "fixture-node",
+            "availability": [
+              {
+                "unit": "luminor-sbc-signaling.service",
+                "from": "2026-12-20T09:18:39.27038405Z",
+                "through": "2026-12-20T09:19:09.273300005Z",
+                "available_ms": 30002,
+                "unavailable_ms": 0,
+                "unknown_ms": 0
+              },
+              {
+                "unit": "luminor-sbc-media.service",
+                "from": "2026-12-20T09:18:39.275949819Z",
+                "through": "2026-12-20T09:19:09.280829486Z",
+                "available_ms": 30003,
+                "unavailable_ms": 0,
+                "unknown_ms": 0
+              }
+            ],
+            "history_events": 2
+          }
+        ],
+        "units": {
+          "media": {
+            "unit": "luminor_p8_egnIf2FI_3_media.service",
+            "pid": 245067,
+            "executable": "rtpengine",
+            "InvocationID": "a196c40e5dd34bba8b3f7f22ffe1afea"
+          },
+          "sip": {
+            "unit": "luminor_p8_egnIf2FI_3_sip.service",
+            "pid": 245111,
+            "executable": "opensips",
+            "InvocationID": "6a86e03e4e9c4e11a243fd9e040a2abe"
+          },
+          "agent": {
+            "unit": "luminor_p8_egnIf2FI_3_agent.service",
+            "pid": 245137,
+            "executable": "node-agent",
+            "InvocationID": "d440ba363cde493a9a7c96f28eebfdba"
+          }
+        },
+        "slice": "luminor_p8_egnIf2FI_3.slice",
+        "checkpoint_sha256": {
+          "health-checkpoint.json": "b2522d5d626e8252756cc4082e637d1d02ab7f66141a938debff0e389c922e2a",
+          "health-operations.json": "2536d34ada0ac5df8388da6b21a49121b279c3cad688d26fa0808dbef8c57996"
+        }
+      },
+      "engine_units": {
+        "slice": "luminor_p8_egnIf2FI_3.slice",
+        "units": {
+          "media": {
+            "unit": "luminor_p8_egnIf2FI_3_media.service",
+            "pid": 245067,
+            "executable": "rtpengine",
+            "InvocationID": "a196c40e5dd34bba8b3f7f22ffe1afea"
+          },
+          "sip": {
+            "unit": "luminor_p8_egnIf2FI_3_sip.service",
+            "pid": 245111,
+            "executable": "opensips",
+            "InvocationID": "6a86e03e4e9c4e11a243fd9e040a2abe"
+          },
+          "agent": {
+            "unit": "luminor_p8_egnIf2FI_3_agent.service",
+            "pid": 245137,
+            "executable": "node-agent",
+            "InvocationID": "d440ba363cde493a9a7c96f28eebfdba"
+          }
+        }
+      },
+      "health_checkpoint_bytes": 4124,
+      "api_cli_samples": 11,
+      "postgres_wal_bytes": 5788240,
+      "cdr_journal_bytes": 481616,
+      "routing_journal_bytes": 55794
+    },
+    {
+      "mode": "off",
+      "capture": {
+        "mode": "sip-media",
+        "filter": "udp and (port 5060 or portrange 20000-23999)",
+        "file_limit_bytes": 134217728,
+        "bytes": 25009337,
+        "peak_rss_bytes": 10051584,
+        "cpu_ticks_before_stop": 3,
+        "ticks_per_second": 100,
+        "packets_dropped_by_kernel": 0,
+        "pcap_sha256": "0e46adc01c8b7ddc4e2d77f21cea2817ec02a6d9374960c624d73daee7bb2762",
+        "sip_packets": 3300,
+        "media_packets": 120000,
+        "post_qualification_bye_packets": 0,
+        "qualification_packet_multiset_matches": true
+      },
+      "block": 4,
+      "evi": "individual",
+      "calls": 300,
+      "cdr": 1500,
+      "pcap_sha256": "327bb2de1aa4fd30626790ea256a145082039dec5211f384524a8604644c57b1",
+      "media_session_sampler": "ng-statistics-sessionstotal",
+      "sip_establishment": {
+        "pcma": {
+          "p50_ms": 2.006,
+          "p95_ms": 3.071,
+          "p99_ms": 4.095,
+          "measured_cps": 5.0
+        },
+        "pcma_g729": {
+          "p50_ms": 1.99,
+          "p95_ms": 3.384,
+          "p99_ms": 4.096,
+          "measured_cps": 5.0
+        }
+      },
+      "cpu_usage_usec": 4875616,
+      "cpu_throttled_usec": 0,
+      "peak_memory_bytes": 214265856,
+      "peak_sessions": 36,
+      "cdr_events_while_media_active": 1454,
+      "evi_backpressure_reports": 0,
+      "calls_by_class": {
+        "bridge": 150,
+        "transcode": 150
+      },
+      "ng_by_class": {
+        "bridge": {
+          "offered": 150,
+          "answered": 150,
+          "deleted": 150,
+          "remaining": 0
+        },
+        "transcode": {
+          "offered": 150,
+          "answered": 150,
+          "deleted": 150,
+          "remaining": 0
+        }
+      },
+      "ng_pcap_sha256": "96eecf90444c464e75a8fde389c1c068e58ea8886b2d467d50ca4ee7f2a762f7",
+      "cdr_milestones_by_class": {
+        "bridge": 750,
+        "transcode": 750
+      },
+      "health": null,
+      "engine_units": {
+        "slice": "luminor_p8_egnIf2FI_4.slice",
+        "units": {
+          "media": {
+            "unit": "luminor_p8_egnIf2FI_4_media.service",
+            "pid": 245687,
+            "executable": "rtpengine",
+            "InvocationID": "cc34c80ff6fd4b9990baede84f9cd0a4"
+          },
+          "sip": {
+            "unit": "luminor_p8_egnIf2FI_4_sip.service",
+            "pid": 245732,
+            "executable": "opensips",
+            "InvocationID": "768f570eb07f46e18355aa6068ccc5c1"
+          }
+        }
+      },
+      "health_checkpoint_bytes": 0,
+      "api_cli_samples": 11,
+      "postgres_wal_bytes": 5363656,
+      "cdr_journal_bytes": 481800,
+      "routing_journal_bytes": 55800
+    }
+  ],
+  "sha256_suite": "382b42623ec35e75de6ebe390d8e6a6abd288a8b9ad2ccbbc30f516b48600cc6",
+  "sha256_verificador": "232d97a33ad25cff2c932d5e4d57b50577997920cc23721047c0cfec0af72973"
+}

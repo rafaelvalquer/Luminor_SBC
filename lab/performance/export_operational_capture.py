@@ -15,13 +15,13 @@ from mixed_operational_capture import FILE_LIMIT, PROFILES, compare_captures
 MODES = ("off", "sip", "sip-media", "sip-media", "sip", "off")
 
 
-def summarize(root, native_result):
+def summarize(root, native_result, *, modes=MODES):
     summaries = native_result["blocks"]
-    if len(summaries) != len(MODES) or any(row["evi"] != "individual" for row in summaries):
-        raise ValueError("o comparativo exige seis blocos com a mesma publicação individual")
+    if len(summaries) != len(modes) or any(row["evi"] != "individual" for row in summaries):
+        raise ValueError("o comparativo exige o mesmo número de blocos e modos com a mesma publicação individual")
     rows = []
     signatures = set()
-    for index, (mode, summary) in enumerate(zip(MODES, summaries, strict=True), 1):
+    for index, (mode, summary) in enumerate(zip(modes, summaries, strict=True), 1):
         case = root / f"{index}-individual"
         state = case / "state"
         result = json.loads((case / "result.json").read_bytes())
@@ -59,7 +59,7 @@ def summarize(root, native_result):
     if len(signatures) != 1:
         raise ValueError("a configuração do SBC ou o perfil de observabilidade variou entre blocos")
     means = {}
-    for mode in dict.fromkeys(MODES):
+    for mode in dict.fromkeys(modes):
         pair = [row for row in rows if row["mode"] == mode]
         means[mode] = {
             "cpu_sbc_s": mean(row["cpu_usage_usec"] for row in pair) / 10**6,
@@ -69,7 +69,7 @@ def summarize(root, native_result):
                 row["capture"].get("cpu_ticks_before_stop", 0) / row["capture"].get("ticks_per_second", 1)
                 for row in pair),
         }
-    return {"schema": 1, "status": "PASS_EXPLORATORIO", "sequencia": list(MODES),
+    return {"schema": 1, "status": "PASS_EXPLORATORIO", "sequencia": list(modes),
             "seconds_per_class": native_result["seconds_per_class"], "caps_by_class": native_result["caps_by_class"],
             "sha256_config_normalizada": next(iter(signatures))[0],
             "medias": means, "rodadas": rows}
