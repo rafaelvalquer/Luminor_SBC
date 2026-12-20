@@ -460,3 +460,11 @@ A primeira janela de 30 min manteve 40 chamadas PCMA a 4 CAPS configurados, em D
 ### Lightsail · refinamento Bridge Kernel a 36 chamadas
 
 A janela de cinco minutos a 36 chamadas e 8 CAPS estabeleceu a coorte completa, com 7,999 CAPS observados e 8,003 CPS de estabelecimento. Os quatro trechos da captura tiveram 567.000 quadros cada e zero descartes. A menor taxa nas 72 portas Kernel foi de 49,998 pacotes/s, verificada em 298 amostras. O p99 interno mediu 2,125 ms e a CPU 0 do SBC registrou 2,919% de execução média ao longo da janela. A prova local usou uma vCPU para o SBC e outra para SIPp e captura. [Prova](evidence/bridge-kernel-lightsail-36-300.json)
+
+### Hostinger · primeira janela RC.2 a 40 chamadas
+
+PCMA ↔ G.729 na Optimized completou a primeira janela local de 30 min, a 4 CAPS de abertura e com p99 interno de 2,248 ms. As quatro pernas RTP tiveram 3.640.000 pacotes cada. A prova confirmou áudio, drenagem NG, limpeza, zero descartes, zero OOM e zero swap. O cgroup registrou 5.358 eventos do limite de memória com a captura integral. Duas repetições no mesmo patamar permanecem pendentes. [Prova](evidence/rc2-local-pcma-40-4-1800-r1.json)
+
+### Hostinger · coortes pass-through PCMU
+
+Quatro coortes Bridge Userspace com quatro segundos de áudio passaram em SIP, integridade de payload e drenagem. Cada fluxo teve 200 pacotes PT0 com o mesmo hash da fonte de sua direção. Em cada coorte, a consulta NG com a mídia ativa conferiu a quantidade de sessões com zero transcoders. O p99 interno passou a 10 chamadas e 10 CAPS com 1,772 ms. A 18/18, mediu 20,196 ms. As duas rodadas de 25/25 registraram 16,115 e 20,070 ms. Esses valores são do estabelecimento inicial de coortes curtas e delimitam o que foi observado nesse arranjo. [Provas](evidence/pcmu-load-hostinger.json)

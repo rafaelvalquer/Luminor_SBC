@@ -266,3 +266,13 @@ No contêiner isolado do diagnóstico PCMA particionado, o perfil `generator-p5`
 | `12c-24t` | `0-24,26,28,30` |
 
 A prova fica em `affinity-topology.json`. A comparação descreve os grupos do guest WSL2. A medição física por CCD exige o mapa do host, e o caso de 32 threads no SBC exige um gerador externo qualificado.
+
+## Coortes exploratórias PCMU
+
+Dentro do namespace local descartável, com o índice pareado e o pacote de entradas RC.2 verificado já extraído, execute uma coorte por diretório privado novo. Na Lightsail, use `--lightsail-local` para reservar uma vCPU de cada lado. O ensaio confirma duas pernas SIP, SDP por diálogo, áudio PCMU íntegro nas quatro direções, ausência de transcoders com mídia ativa, drenagem e p99 interno.
+
+```bash
+python3 -B lab/performance/pcmu_load.py --runtime "$INDICE" --inputs "$ENTRADAS_RC2_EXTRAIDAS" --evidencias "$EVIDENCIAS_NOVAS" --chamadas 10
+```
+
+As chamadas têm quatro segundos de mídia, com a mesma quantidade de CAPS configurados na abertura da coorte. [Evidências](evidence/pcmu-load-hostinger.json)
