@@ -45,7 +45,7 @@ def main():
         '<svg xmlns="http://www.w3.org/2000/svg" width="970" height="459" viewBox="0 0 970 459" role="img" aria-labelledby="title desc">',
         '<title id="title">Hostinger · p99 interno sob carga mista</title>',
         '<desc id="desc">Latência do INVITE recebido ao encaminhado. Círculos mostram o Perfil F completo. '
-        'O quadrado indica mix individual. A linha tracejada indica 5 milissegundos.</desc>',
+        'Os quadrados mostram o mix individual. A linha de referência marca 5 milissegundos.</desc>',
         f'<rect width="970" height="459" fill="{PALE}"/>',
         '<g font-family="DejaVu Sans, Arial, sans-serif">',
         label(40, 47, "Hostinger · p99 interno sob carga mista", 28, bold=True),
@@ -63,6 +63,13 @@ def main():
     full = [row for row in rows if row["perfil"] == "Perfil F"]
     points = " ".join(f"{x(row['caps']):.2f},{y(row['p99_total_ms']):.2f}" for row in full)
     drawing.append(f'<polyline points="{points}" fill="none" stroke="{BLUE}" stroke-width="2"/>')
+    individual = [row for row in rows if row["perfil"] == "Mix individual"]
+    points = " ".join(f"{x(row['caps']):.2f},{y(row['p99_total_ms']):.2f}" for row in individual)
+    drawing.append(f'<polyline points="{points}" fill="none" stroke="{INK}" stroke-width="1.5" stroke-dasharray="3 5"/>')
+    accepted = [row["caps"] for row in full if row["p99_total_ms"] <= 5]
+    highest = max(accepted, default=0)
+    first_failure = next((row["caps"] for row in full if row["caps"] > highest), 0)
+    prominent = {full[0]["caps"], highest, first_failure, full[-1]["caps"]}
     for row in rows:
         at, level = x(row["caps"]), y(row["p99_total_ms"])
         value = number(row["p99_total_ms"], 3)
@@ -71,7 +78,9 @@ def main():
             drawing.append(f'<circle cx="{at:.2f}" cy="{level:.2f}" r="5.5" fill="{BLUE}"/>')
         else:
             drawing.append(f'<rect x="{at-5:.2f}" y="{level-5:.2f}" width="10" height="10" fill="{INK}"/>')
-        drawing.append(label(at - 20, level - 11, value, 13, bold=True))
+        if row["perfil"] == "Mix individual" or row["caps"] in prominent:
+            label_y = level - 11 if row["perfil"] == "Perfil F" or row["p99_total_ms"] > 8 else level + 17
+            drawing.append(label(at - 20, label_y, value, 13, bold=True))
         drawing.append("</g>")
     drawing.extend((label(704, 407, "CAPS configurados", 14, bold=True),
                     '<circle cx="48" cy="428" r="5.5" fill="' + BLUE + '"/>',

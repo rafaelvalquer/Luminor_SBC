@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="970" height="459" viewBox="0 0 970 459" role="img" aria-labelledby="title desc">
 <title id="title">Hostinger · p99 interno sob carga mista</title>
-<desc id="desc">Latência do INVITE recebido ao encaminhado. Círculos mostram o Perfil F completo. O quadrado indica mix individual. A linha tracejada indica 5 milissegundos.</desc>
+<desc id="desc">Latência do INVITE recebido ao encaminhado. Círculos mostram o Perfil F completo. Os quadrados mostram o mix individual. A linha de referência marca 5 milissegundos.</desc>
 <rect width="970" height="459" fill="#f4f7fa"/>
 <g font-family="DejaVu Sans, Arial, sans-serif">
 <text x="40" y="47" font-size="28" fill="#11283a" font-weight="700">Hostinger · p99 interno sob carga mista</text>
@@ -29,14 +29,22 @@
 <text x="684.0" y="382" font-size="13" fill="#495e70">60</text>
 <text x="785.5" y="382" font-size="13" fill="#495e70">70</text>
 <text x="887.0" y="382" font-size="13" fill="#495e70">80</text>
-<polyline points="183.50,340.95 305.30,344.01 366.20,252.11 427.10,304.94 691.00,165.10" fill="none" stroke="#205f91" stroke-width="2"/>
+<polyline points="183.50,340.95 305.30,344.01 325.60,341.14 366.20,252.11 427.10,304.94 691.00,165.10" fill="none" stroke="#205f91" stroke-width="2"/>
+<polyline points="285.00,324.79 488.00,278.01 691.00,332.99 792.50,323.33 833.10,313.13" fill="none" stroke="#11283a" stroke-width="1.5" stroke-dasharray="3 5"/>
 <g><title>Perfil F · 10 CAPS · 30 s · 2,571 ms</title>
 <circle cx="183.50" cy="340.95" r="5.5" fill="#205f91"/>
 <text x="163.5" y="329.9462" font-size="13" fill="#11283a" font-weight="700">2,571</text>
 </g>
+<g><title>Mix individual · 20 CAPS · 60 s · 4,642 ms</title>
+<rect x="280.00" y="319.79" width="10" height="10" fill="#11283a"/>
+<text x="265.0" y="341.7924" font-size="13" fill="#11283a" font-weight="700">4,642</text>
+</g>
 <g><title>Perfil F · 22 CAPS · 300 s · 2,178 ms</title>
 <circle cx="305.30" cy="344.01" r="5.5" fill="#205f91"/>
-<text x="285.3" y="333.0116" font-size="13" fill="#11283a" font-weight="700">2,178</text>
+</g>
+<g><title>Perfil F · 24 CAPS · 300 s · 2,546 ms</title>
+<circle cx="325.60" cy="341.14" r="5.5" fill="#205f91"/>
+<text x="305.6" y="330.1412" font-size="13" fill="#11283a" font-weight="700">2,546</text>
 </g>
 <g><title>Perfil F · 28 CAPS · 20 s · 13,960 ms</title>
 <circle cx="366.20" cy="252.11" r="5.5" fill="#205f91"/>
@@ -44,15 +52,26 @@
 </g>
 <g><title>Perfil F · 34 CAPS · 20 s · 7,187 ms</title>
 <circle cx="427.10" cy="304.94" r="5.5" fill="#205f91"/>
-<text x="407.1" y="293.9414" font-size="13" fill="#11283a" font-weight="700">7,187</text>
+</g>
+<g><title>Mix individual · 40 CAPS · 60 s · 10,640 ms</title>
+<rect x="483.00" y="273.01" width="10" height="10" fill="#11283a"/>
+<text x="468.0" y="267.008" font-size="13" fill="#11283a" font-weight="700">10,640</text>
 </g>
 <g><title>Perfil F · 60 CAPS · 20 s · 25,116 ms</title>
 <circle cx="691.00" cy="165.10" r="5.5" fill="#205f91"/>
 <text x="671.0" y="154.0952" font-size="13" fill="#11283a" font-weight="700">25,116</text>
 </g>
+<g><title>Mix individual · 60 CAPS · 30 s · 3,591 ms</title>
+<rect x="686.00" y="327.99" width="10" height="10" fill="#11283a"/>
+<text x="671.0" y="349.9902" font-size="13" fill="#11283a" font-weight="700">3,591</text>
+</g>
+<g><title>Mix individual · 70 CAPS · 30 s · 4,829 ms</title>
+<rect x="787.50" y="318.33" width="10" height="10" fill="#11283a"/>
+<text x="772.5" y="340.3338" font-size="13" fill="#11283a" font-weight="700">4,829</text>
+</g>
 <g><title>Mix individual · 74 CAPS · 30 s · 6,137 ms</title>
 <rect x="828.10" y="308.13" width="10" height="10" fill="#11283a"/>
-<text x="813.1" y="302.1314" font-size="13" fill="#11283a" font-weight="700">6,137</text>
+<text x="813.1" y="330.1314" font-size="13" fill="#11283a" font-weight="700">6,137</text>
 </g>
 <text x="704" y="407" font-size="14" fill="#11283a" font-weight="700">CAPS configurados</text>
 <circle cx="48" cy="428" r="5.5" fill="#205f91"/>

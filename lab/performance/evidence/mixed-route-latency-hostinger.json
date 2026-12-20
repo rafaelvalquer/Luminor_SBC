@@ -218,6 +218,141 @@
       },
       "sip_pcap_sha256": "1eabc9c97689954585931746871c07a282d5d37b8d109a437c80ffd0d769ba2f",
       "ng_pcap_sha256": "ea3e75253a081f17dfc86f658a562d027d8b2e0488271cba6abff7aca901e5a0"
+    },
+    "perfil_f_24_d300": {
+      "route": {
+        "bridge": {
+          "samples": 3600,
+          "p50_ms": 1.153,
+          "p95_ms": 1.91,
+          "p99_ms": 2.665,
+          "max_ms": 17.982
+        },
+        "transcode": {
+          "samples": 3600,
+          "p50_ms": 0.878,
+          "p95_ms": 1.524,
+          "p99_ms": 2.347,
+          "max_ms": 10.71
+        },
+        "total": {
+          "samples": 7200,
+          "p50_ms": 1.034,
+          "p95_ms": 1.774,
+          "p99_ms": 2.546,
+          "max_ms": 17.982
+        }
+      },
+      "sip_pcap_sha256": "12b2bcb0e26d49cc621dafc4825810ff7b0a3e8c00d78898f33b6917a81adcf2",
+      "ng_pcap_sha256": "090191f30c051afd5e53ab0b251fcc22939484c6df24ac8c8115b6b71792e055"
+    },
+    "mix_20": {
+      "route": {
+        "bridge": {
+          "samples": 600,
+          "p50_ms": 1.188,
+          "p95_ms": 2.376,
+          "p99_ms": 4.869,
+          "max_ms": 26.978
+        },
+        "transcode": {
+          "samples": 600,
+          "p50_ms": 1.198,
+          "p95_ms": 2.256,
+          "p99_ms": 4.381,
+          "max_ms": 26.773
+        },
+        "total": {
+          "samples": 1200,
+          "p50_ms": 1.195,
+          "p95_ms": 2.301,
+          "p99_ms": 4.642,
+          "max_ms": 26.978
+        }
+      },
+      "sip_pcap_sha256": "e6d4c26b2669c62127dfbdeaa3fc744c80c9fb23d8c6758724757e5d8e7c42e2",
+      "ng_pcap_sha256": "9aab5d40d481204cb5037ca1a6afc6c98afbbd75faffee6073f4e077d49112a1"
+    },
+    "mix_40": {
+      "route": {
+        "bridge": {
+          "samples": 1200,
+          "p50_ms": 1.176,
+          "p95_ms": 2.318,
+          "p99_ms": 9.846,
+          "max_ms": 106.108
+        },
+        "transcode": {
+          "samples": 1200,
+          "p50_ms": 1.21,
+          "p95_ms": 2.473,
+          "p99_ms": 10.732,
+          "max_ms": 106.911
+        },
+        "total": {
+          "samples": 2400,
+          "p50_ms": 1.195,
+          "p95_ms": 2.364,
+          "p99_ms": 10.64,
+          "max_ms": 106.911
+        }
+      },
+      "sip_pcap_sha256": "eb86844eb84ad6c7c6fe8c42a7a4a5fe6b0725a1517d49ec8d67efbc9bf25863",
+      "ng_pcap_sha256": "9b4f5b0e73ac11c2bfa9e8198357389716b0c1f86e6af9f299357aafd55b8f50"
+    },
+    "mix_60": {
+      "route": {
+        "bridge": {
+          "samples": 900,
+          "p50_ms": 1.064,
+          "p95_ms": 2.184,
+          "p99_ms": 3.492,
+          "max_ms": 29.951
+        },
+        "transcode": {
+          "samples": 900,
+          "p50_ms": 1.06,
+          "p95_ms": 2.411,
+          "p99_ms": 3.591,
+          "max_ms": 30.165
+        },
+        "total": {
+          "samples": 1800,
+          "p50_ms": 1.062,
+          "p95_ms": 2.295,
+          "p99_ms": 3.591,
+          "max_ms": 30.165
+        }
+      },
+      "sip_pcap_sha256": "41ced19080e0a99bdafcef6db0a3349866c8c388c4ae6a2c6b86d7c1a844da02",
+      "ng_pcap_sha256": "ffec2b525d6a55f6ac2ae9ab8bde64fdf248d8b0088cb58a72b082a5c802a90a"
+    },
+    "mix_70": {
+      "route": {
+        "bridge": {
+          "samples": 1050,
+          "p50_ms": 1.017,
+          "p95_ms": 2.921,
+          "p99_ms": 4.732,
+          "max_ms": 18.339
+        },
+        "transcode": {
+          "samples": 1050,
+          "p50_ms": 1.058,
+          "p95_ms": 2.999,
+          "p99_ms": 5.636,
+          "max_ms": 18.479
+        },
+        "total": {
+          "samples": 2100,
+          "p50_ms": 1.035,
+          "p95_ms": 2.942,
+          "p99_ms": 4.829,
+          "max_ms": 18.479
+        }
+      },
+      "sip_pcap_sha256": "f4966bf1b18f80028f0025f3fd1e6061b3ddd4a52075e2e9c11820065e3aa432",
+      "ng_pcap_sha256": "83f7627abee5b3a1dfbe9fc41c15fbb57edd136225393e2f29994c82c3e7e287"
     }
   }
 }
