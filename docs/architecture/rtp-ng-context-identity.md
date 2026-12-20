@@ -63,3 +63,22 @@ Os ensaios de identidade e retenção terminal e os dois cenários DTMF direto p
 A revisão QG4/QG5 identificou dois pontos adicionais: tratar NULL de obtenção de contexto como erro e recusar aquisição de INVITE em tupla `to_del` sob o bucket. A revisão das guardas no patch subsequente aprovou estaticamente os dois pontos. A inspeção dos caminhos de falha de entropia também identificou um chamador que pode executar a liberação do bucket mesmo após falha anterior à aquisição. A geração e propagação do erro precisam preservar ownership do lock em todos os chamadores antes de congelar o build 3. Os dois binários preliminares não são candidatos finais. Os testes da candidata revisada devem incluir falhas de entropia, alocação/contexto e registro de callback, além de INVITE não B2B, concorrência, W2 e teardown.
 
 O harness C unitário preservado em `.worktrees/ng-identity-esz65n81/evidence/test.c` (SHA-256 `e23ab31b5e0a3cff170f05bb659f5099cc711f085b368eaeaa4dde8e84080048`) simula aquisição do contexto e callbacks de retenção sob bucket. A revisão e o Lead repetiram `gcc -std=c11 -Wall -Wextra -Werror test.c -o test` e executaram o binário em ambiente isolado. Sete de sete casos passaram: NULL, contexto vazio não B2B, identidade ausente, lookup falho, teardown vencedor, alias incorreto e INVITE vencedor, com liberação do lock nos caminhos adquiridos. O harness demonstra o contrato local com stubs; não é uma execução da engine com injeção real de falhas ou de transações concorrentes.
+
+## Terceiro binário preliminar
+
+O patch `505e8603d685f2535b15241b023232052e2dac364dc4ea48e054ffcf9bbd193a` prepara chave e referências antes do encadeamento da tupla no bucket, conserva o lock de callers externos na replicação e corrige liberação condicional no top-hiding. Os testes de aplicação na fonte fixada passaram. O harness `test_insert.c` em `.worktrees/ng-identity-esz65n81/evidence` tem SHA-256 `79b73ee41451cbe75e01f71dc980b893fecd8974fbee2d2e669dc88a7de0b69e`. Compilação GCC com `-std=c11 -Wall -Wextra -Werror` e execução reproduzidas pelo Lead aprovaram falha de nonce, contato, seis alocações, inserção local e replicação simulada. A revisão estática também confirmou as guardas de aquisição para contexto NULL e `to_del`.
+
+O pacote preliminar `0.1.0+w2runtime+ngid3` teve SHA-256 `9d25e393c941c9f0003838cea659d0077fd3c462adb32de81bacc48995bf94c6` e manifesto do conjunto de regressão `83fdd15c1917882c70f6f9c127a52a89acca6c980bd1bb747d70c40faf7ba6c6`. A identidade e retenção terminal passaram no atraso padrão, juntamente com DTMF misto direto nas duas posições. Arquivos em `/proof` do volume Docker `luminor-p2-ng-identity-v010`:
+
+| Evidência | SHA-256 |
+| --- | --- |
+| `ng-identity-candidate-3/call.pcap` | `05f94599ceced40d55141eb1a0bcf1994659dd5cbc00c7c9ea1cfbe518b17cc3` |
+| `dtmf-candidate-3-caller/call.pcap` | `b2bb089d0db12585d174142e06276fb50b4463bca52f81d90e65f41e19f4aaa6` |
+| `dtmf-candidate-3-callee/call.pcap` | `e2991c2d729bb10a563dbd3e416752f1243546f601052b8645fc47b74496dceb` |
+| `w2-candidate-3/call.pcap` | `ed8fc4de2e25531bb7ac92c11d5316196e9a47714d3bc2dc922c59b315b118e1` |
+| `w2-candidate-3/windows.w2` (oito linhas) | `b05198b35c543eea73089ed662b9060848afaa0b309c36dba59e7e2f7e31775b` |
+| `w2-candidate-3/attempts.r1` (quatro linhas) | `6c4b3d0475488ae4f0c4b5a7372796093ca64ae616b325c35b83991eb15f48bf` |
+
+O ensaio `verify-p7-media-concurrent.sh` com identidade explícita, observações, qualidade nativa RTCP, troca de fonte, HEP, monólogos, recibos, journal W2 e re-INVITE terminou com status 0. Duas chamadas concorrentes apresentaram hashes NG diferentes, RTP 8/8 nas quatro fases amostradas, 14 CDR, oito linhas routing/mídia, quatro tentativas, oito registros W2, zero descartes de captura e zero sessões NG finais. A fixture de mídia usa `--delete-delay=0`, enquanto o teste de separação e retenção usa o padrão. A recusa de tentativa sob atraso padrão ainda exige o patch de delete seletivo.
+
+A nova revisão encontrou um caminho de falha pós-publicação no top-hiding: `b2b_api.get_context()` pode retornar NULL antes de atribuir o lifetime. A correção do construtor não cobre a retirada desse contexto já publicado. A falha precisa ser tratada antes de liberar o lock, ou a aquisição deve ocorrer antes de inserir. QG4/QG5 e QG6 permanecem pendentes de revisão final e provas da engine com fault injection/concorrência, apesar dos positivos de identidade, mídia, W2 e DTMF. O contrato de ativação automática no bundle está em desenvolvimento no worktree local `p2-ng-config-contract`.
