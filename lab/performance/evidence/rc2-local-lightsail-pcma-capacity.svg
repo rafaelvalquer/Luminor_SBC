@@ -1,0 +1,179 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="955" height="675" viewBox="0 0 955 675" role="img" aria-labelledby="title desc">
+<title id="title">Lightsail · PCMA ↔ G.729 em janelas de 60 s</title>
+<desc id="desc">Quatro gráficos por concorrência configurada. Inclui só janelas com mídia e drenagem válidas. A meta de p99 é 5 ms.</desc>
+<rect width="955" height="675" fill="#f4f7fa"/>
+<g font-family="DejaVu Sans, Arial, sans-serif">
+<text x="15" y="43" font-size="28" fill="#162739" text-anchor="start" font-weight="700">Lightsail · PCMA ↔ G.729</text>
+<text x="15" y="72" font-size="14" fill="#495e70" text-anchor="start">Janelas de 60 s · uma vCPU para o SBC · chamadas simultâneas no eixo horizontal</text>
+<rect x="14" y="91" width="455" height="246" fill="#fff" stroke="#dce5ed" rx="8"/>
+<text x="31" y="119" font-size="17" fill="#162739" text-anchor="start" font-weight="700">CPU do RTPengine</text>
+<text x="441" y="119" font-size="12" fill="#495e70" text-anchor="end">núcleos</text>
+<path d="M63 295.00H441" stroke="#dce5ed"/>
+<text x="56" y="299.0" font-size="11" fill="#495e70" text-anchor="end">0,00</text>
+<path d="M63 255.75H441" stroke="#dce5ed"/>
+<text x="56" y="259.75" font-size="11" fill="#495e70" text-anchor="end">0,19</text>
+<path d="M63 216.50H441" stroke="#dce5ed"/>
+<text x="56" y="220.5" font-size="11" fill="#495e70" text-anchor="end">0,38</text>
+<path d="M63 177.25H441" stroke="#dce5ed"/>
+<text x="56" y="181.25" font-size="11" fill="#495e70" text-anchor="end">0,56</text>
+<path d="M63 138.00H441" stroke="#dce5ed"/>
+<text x="56" y="142.0" font-size="11" fill="#495e70" text-anchor="end">0,75</text>
+<text x="63.0" y="313" font-size="11" fill="#495e70" text-anchor="middle">50</text>
+<text x="157.5" y="313" font-size="11" fill="#495e70" text-anchor="middle">75</text>
+<text x="252.0" y="313" font-size="11" fill="#495e70" text-anchor="middle">100</text>
+<text x="346.5" y="313" font-size="11" fill="#495e70" text-anchor="middle">125</text>
+<text x="441.0" y="313" font-size="11" fill="#495e70" text-anchor="middle">150</text>
+<polyline points="63.00,237.44 252.00,187.47 346.50,162.72" fill="none" stroke="#205f91" stroke-width="1.8"/>
+<g><title>Optimized · 50 chamadas · 0,275 núcleos</title>
+<circle cx="63.00" cy="237.44" r="5" fill="#205f91"/>
+</g>
+<g><title>Optimized · 100 chamadas · 0,514 núcleos</title>
+<circle cx="252.00" cy="187.47" r="5" fill="#205f91"/>
+</g>
+<g><title>Optimized · 125 chamadas · 0,632 núcleos</title>
+<circle cx="346.50" cy="162.72" r="5" fill="#205f91"/>
+</g>
+<polyline points="63.00,233.96 81.90,228.81 89.46,226.99 100.80,223.84" fill="none" stroke="#11283a" stroke-width="1.8"/>
+<g><title>Standard · 50 chamadas · 0,292 núcleos</title>
+<rect x="59.00" y="229.96" width="8" height="8" fill="#11283a"/>
+</g>
+<g><title>Standard · 55 chamadas · 0,316 núcleos</title>
+<rect x="77.90" y="224.81" width="8" height="8" fill="#11283a"/>
+</g>
+<g><title>Standard · 57 chamadas · 0,325 núcleos</title>
+<rect x="85.46" y="222.99" width="8" height="8" fill="#11283a"/>
+</g>
+<g><title>Standard · 60 chamadas · 0,340 núcleos</title>
+<rect x="96.80" y="219.84" width="8" height="8" fill="#11283a"/>
+</g>
+<rect x="485" y="91" width="455" height="246" fill="#fff" stroke="#dce5ed" rx="8"/>
+<text x="502" y="119" font-size="17" fill="#162739" text-anchor="start" font-weight="700">Pico de RSS do RTPengine</text>
+<text x="912" y="119" font-size="12" fill="#495e70" text-anchor="end">MiB</text>
+<path d="M534 295.00H912" stroke="#dce5ed"/>
+<text x="527" y="299.0" font-size="11" fill="#495e70" text-anchor="end">0</text>
+<path d="M534 255.75H912" stroke="#dce5ed"/>
+<text x="527" y="259.75" font-size="11" fill="#495e70" text-anchor="end">24</text>
+<path d="M534 216.50H912" stroke="#dce5ed"/>
+<text x="527" y="220.5" font-size="11" fill="#495e70" text-anchor="end">48</text>
+<path d="M534 177.25H912" stroke="#dce5ed"/>
+<text x="527" y="181.25" font-size="11" fill="#495e70" text-anchor="end">72</text>
+<path d="M534 138.00H912" stroke="#dce5ed"/>
+<text x="527" y="142.0" font-size="11" fill="#495e70" text-anchor="end">96</text>
+<text x="534.0" y="313" font-size="11" fill="#495e70" text-anchor="middle">50</text>
+<text x="628.5" y="313" font-size="11" fill="#495e70" text-anchor="middle">75</text>
+<text x="723.0" y="313" font-size="11" fill="#495e70" text-anchor="middle">100</text>
+<text x="817.5" y="313" font-size="11" fill="#495e70" text-anchor="middle">125</text>
+<text x="912.0" y="313" font-size="11" fill="#495e70" text-anchor="middle">150</text>
+<polyline points="534.00,187.33 723.00,150.96 817.50,149.79" fill="none" stroke="#205f91" stroke-width="1.8"/>
+<g><title>Optimized · 50 chamadas · 65,836 MiB</title>
+<circle cx="534.00" cy="187.33" r="5" fill="#205f91"/>
+</g>
+<g><title>Optimized · 100 chamadas · 88,078 MiB</title>
+<circle cx="723.00" cy="150.96" r="5" fill="#205f91"/>
+</g>
+<g><title>Optimized · 125 chamadas · 88,793 MiB</title>
+<circle cx="817.50" cy="149.79" r="5" fill="#205f91"/>
+</g>
+<polyline points="534.00,183.82 552.90,177.56 560.46,177.47 571.80,177.01" fill="none" stroke="#11283a" stroke-width="1.8"/>
+<g><title>Standard · 50 chamadas · 67,980 MiB</title>
+<rect x="530.00" y="179.82" width="8" height="8" fill="#11283a"/>
+</g>
+<g><title>Standard · 55 chamadas · 71,809 MiB</title>
+<rect x="548.90" y="173.56" width="8" height="8" fill="#11283a"/>
+</g>
+<g><title>Standard · 57 chamadas · 71,867 MiB</title>
+<rect x="556.46" y="173.47" width="8" height="8" fill="#11283a"/>
+</g>
+<g><title>Standard · 60 chamadas · 72,145 MiB</title>
+<rect x="567.80" y="173.01" width="8" height="8" fill="#11283a"/>
+</g>
+<rect x="14" y="351" width="455" height="246" fill="#fff" stroke="#dce5ed" rx="8"/>
+<text x="31" y="379" font-size="17" fill="#162739" text-anchor="start" font-weight="700">P99 interno de roteamento</text>
+<text x="441" y="379" font-size="12" fill="#495e70" text-anchor="end">ms</text>
+<path d="M63 555.00H441" stroke="#dce5ed"/>
+<text x="56" y="559.0" font-size="11" fill="#495e70" text-anchor="end">0</text>
+<path d="M63 515.75H441" stroke="#dce5ed"/>
+<text x="56" y="519.75" font-size="11" fill="#495e70" text-anchor="end">40</text>
+<path d="M63 476.50H441" stroke="#dce5ed"/>
+<text x="56" y="480.5" font-size="11" fill="#495e70" text-anchor="end">80</text>
+<path d="M63 437.25H441" stroke="#dce5ed"/>
+<text x="56" y="441.25" font-size="11" fill="#495e70" text-anchor="end">120</text>
+<path d="M63 398.00H441" stroke="#dce5ed"/>
+<text x="56" y="402.0" font-size="11" fill="#495e70" text-anchor="end">160</text>
+<text x="63.0" y="573" font-size="11" fill="#495e70" text-anchor="middle">50</text>
+<text x="157.5" y="573" font-size="11" fill="#495e70" text-anchor="middle">75</text>
+<text x="252.0" y="573" font-size="11" fill="#495e70" text-anchor="middle">100</text>
+<text x="346.5" y="573" font-size="11" fill="#495e70" text-anchor="middle">125</text>
+<text x="441.0" y="573" font-size="11" fill="#495e70" text-anchor="middle">150</text>
+<path d="M63 550.09H441" stroke="#a34a29" stroke-dasharray="4 4"/>
+<text x="441" y="545.09375" font-size="11" fill="#a34a29" text-anchor="end">Meta de 5 ms</text>
+<polyline points="63.00,537.93 252.00,456.98 346.50,422.39" fill="none" stroke="#205f91" stroke-width="1.8"/>
+<g><title>Optimized · 50 chamadas · 17,399 ms</title>
+<circle cx="63.00" cy="537.93" r="5" fill="#205f91"/>
+</g>
+<g><title>Optimized · 100 chamadas · 99,898 ms</title>
+<circle cx="252.00" cy="456.98" r="5" fill="#205f91"/>
+</g>
+<g><title>Optimized · 125 chamadas · 135,140 ms</title>
+<circle cx="346.50" cy="422.39" r="5" fill="#205f91"/>
+</g>
+<polyline points="63.00,550.11 81.90,550.16 89.46,550.30 100.80,549.27" fill="none" stroke="#11283a" stroke-width="1.8"/>
+<g><title>Standard · 50 chamadas · 4,985 ms</title>
+<rect x="59.00" y="546.11" width="8" height="8" fill="#11283a"/>
+</g>
+<g><title>Standard · 55 chamadas · 4,937 ms</title>
+<rect x="77.90" y="546.16" width="8" height="8" fill="#11283a"/>
+</g>
+<g><title>Standard · 57 chamadas · 4,785 ms</title>
+<rect x="85.46" y="546.30" width="8" height="8" fill="#11283a"/>
+</g>
+<g><title>Standard · 60 chamadas · 5,836 ms</title>
+<rect x="96.80" y="545.27" width="8" height="8" fill="#11283a"/>
+</g>
+<rect x="485" y="351" width="455" height="246" fill="#fff" stroke="#dce5ed" rx="8"/>
+<text x="502" y="379" font-size="17" fill="#162739" text-anchor="start" font-weight="700">Jitter RTP máximo</text>
+<text x="912" y="379" font-size="12" fill="#495e70" text-anchor="end">ms</text>
+<path d="M534 555.00H912" stroke="#dce5ed"/>
+<text x="527" y="559.0" font-size="11" fill="#495e70" text-anchor="end">0</text>
+<path d="M534 515.75H912" stroke="#dce5ed"/>
+<text x="527" y="519.75" font-size="11" fill="#495e70" text-anchor="end">8</text>
+<path d="M534 476.50H912" stroke="#dce5ed"/>
+<text x="527" y="480.5" font-size="11" fill="#495e70" text-anchor="end">15</text>
+<path d="M534 437.25H912" stroke="#dce5ed"/>
+<text x="527" y="441.25" font-size="11" fill="#495e70" text-anchor="end">22</text>
+<path d="M534 398.00H912" stroke="#dce5ed"/>
+<text x="527" y="402.0" font-size="11" fill="#495e70" text-anchor="end">30</text>
+<text x="534.0" y="573" font-size="11" fill="#495e70" text-anchor="middle">50</text>
+<text x="628.5" y="573" font-size="11" fill="#495e70" text-anchor="middle">75</text>
+<text x="723.0" y="573" font-size="11" fill="#495e70" text-anchor="middle">100</text>
+<text x="817.5" y="573" font-size="11" fill="#495e70" text-anchor="middle">125</text>
+<text x="912.0" y="573" font-size="11" fill="#495e70" text-anchor="middle">150</text>
+<polyline points="534.00,503.94 723.00,485.82 817.50,467.23" fill="none" stroke="#205f91" stroke-width="1.8"/>
+<g><title>Optimized · 50 chamadas · 9,757 ms</title>
+<circle cx="534.00" cy="503.94" r="5" fill="#205f91"/>
+</g>
+<g><title>Optimized · 100 chamadas · 13,219 ms</title>
+<circle cx="723.00" cy="485.82" r="5" fill="#205f91"/>
+</g>
+<g><title>Optimized · 125 chamadas · 16,772 ms</title>
+<circle cx="817.50" cy="467.23" r="5" fill="#205f91"/>
+</g>
+<polyline points="534.00,450.84 552.90,423.38 560.46,495.78 571.80,503.98" fill="none" stroke="#11283a" stroke-width="1.8"/>
+<g><title>Standard · 50 chamadas · 19,904 ms</title>
+<rect x="530.00" y="446.84" width="8" height="8" fill="#11283a"/>
+</g>
+<g><title>Standard · 55 chamadas · 25,150 ms</title>
+<rect x="548.90" y="419.38" width="8" height="8" fill="#11283a"/>
+</g>
+<g><title>Standard · 57 chamadas · 11,317 ms</title>
+<rect x="556.46" y="491.78" width="8" height="8" fill="#11283a"/>
+</g>
+<g><title>Standard · 60 chamadas · 9,748 ms</title>
+<rect x="567.80" y="499.98" width="8" height="8" fill="#11283a"/>
+</g>
+<circle cx="23" cy="621" r="5" fill="#205f91"/>
+<text x="36" y="625" font-size="14" fill="#495e70" text-anchor="start">Optimized</text>
+<rect x="136" y="617" width="8" height="8" fill="#11283a"/>
+<text x="153" y="625" font-size="14" fill="#495e70" text-anchor="start">Standard</text>
+<text x="15" y="654" font-size="14" fill="#a34a29" text-anchor="start">OOM da bancada · Standard a 75 e 100 chamadas · Optimized a 150 chamadas</text>
+</g></svg>
