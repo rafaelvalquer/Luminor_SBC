@@ -1,0 +1,71 @@
+{
+  "schema": 1,
+  "job": "f6431d7d424a",
+  "status": "FAIL_P99_INTERNO",
+  "escopo": "Standard PCMA ↔ G.729 local na Lightsail por cinco minutos",
+  "codec": "PCMA",
+  "engine": "reference",
+  "chamadas": 25,
+  "caps_configurados": 5,
+  "janela_s": 300,
+  "midia_s": 315,
+  "caps_observados": 5.000102085417577,
+  "cps_estabelecidos": 4.995041380795939,
+  "p99_invite_200_ms": 10.627,
+  "jitter_rtp_max_ms": 16.877594880641084,
+  "quadros_por_perna": 393750,
+  "ng_sessoes_finais": 0,
+  "rtpengine_cpu_nucleos_equivalentes": 0.16344028799781515,
+  "rtpengine_cpu_por_chamada": 0.0065376115199126065,
+  "rtpengine_rss_max_bytes": 74543104,
+  "rtpengine_cpus": [
+    0
+  ],
+  "sbc_frequencia_mediana_mhz": 2499.996,
+  "sha256_elf": "d710246a5350d00055d171c01b7446c2151b074d24f85cb87d0082fa3de08d8d",
+  "sha256_conf_sip": "1571d768ea455d4642dd026f31fbb9fbc15570f77ba92b36c0d39be0e3d0a824",
+  "sha256_indice_runtime_no_executor": "fd6c39607f9c6b3a49c1c8d1b2bc7ecfb2b198bcaccebed0e33062ac709a0c4a",
+  "sha256_pcap_local": "e1f6a9c9dd82476ce6500f7c0f3dd8849c3afe382b47772cc0da0b66e7049f2a",
+  "sha256_audio_g711": "368353128f954af8a27e0a7b43a92a8871c8d52521596d4de9900a1ec889df16",
+  "sha256_audio_g729": "d3a90a584bb70e15e611183bfccbdf42b563251d3d641f807e849492485206ef",
+  "g711_saida_janelas_de_tom_validas": 37425,
+  "g711_saida_janelas_de_tom_total": 39375,
+  "g729_saida_janelas_de_tom_validas": 39375,
+  "g729_saida_janelas_de_tom_total": 39375,
+  "roteamento": {
+    "calls": 25,
+    "latency_ms": {
+      "ingress_to_offer": {
+        "p50": 0.377,
+        "p95": 1.781,
+        "p99": 4.159
+      },
+      "offer_to_ng_response": {
+        "p50": 0.37,
+        "p95": 0.941,
+        "p99": 6.549
+      },
+      "ng_response_to_egress": {
+        "p50": 0.088,
+        "p95": 0.141,
+        "p99": 0.897
+      },
+      "ingress_to_egress": {
+        "p50": 0.851,
+        "p95": 4.849,
+        "p99": 8.367
+      }
+    },
+    "meta_p99_ms": 5,
+    "p99_dentro_da_meta": false
+  },
+  "retencao_pcap": {
+    "job": "f6431d7d424a",
+    "arquivo": "f6431d7d424a-hold.pcap.gz",
+    "bytes_gzip": 79148226,
+    "sha256_gzip": "4d7985aca1021e9b4993810be761114378119ee859e7d2518e2eee15319a3666",
+    "sha256_pcap": "e1f6a9c9dd82476ce6500f7c0f3dd8849c3afe382b47772cc0da0b66e7049f2a",
+    "livre_apos_kib": 1582160
+  },
+  "sha256_relatorio_privado": "9e28c533a2e6693aa93e8f0cbc4f3861ad377d9623a869cfa016880489c789db"
+}

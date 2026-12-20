@@ -687,3 +687,5 @@ A Lightsail confirmou o primeiro refinamento Standard PCMA ↔ G.729 com SIP, á
 A Hostinger completou a segunda janela de 44 chamadas PCMA ↔ G.729 com RC.2 Optimized por 30 min. O p99 interno foi de 2,090 ms, com mídia íntegra e zero sessões NG residuais. A classificação de sustentação depende da terceira repetição. [R2](evidence/rc2-local-pcma-44-4-1800-r2.json)
 
 No pass-through PCMU local, os degraus 13/13 e 14/14 tiveram p99 de 1,160 e 1,737 ms. A 15/15 e 17/17, o p99 foi de 22,437 e 22,383 ms. A captura e o NG confirmaram mídia ancorada com zero transcoders. Nos dois degraus reprovados, só o INVITE de ordem 15 excedeu 5 ms, com espera NG como maior intervalo. [Prova](evidence/pcmu-load-ryzen-p99-refinement.json)
+
+A janela Standard a 25/5 por 300 s passou mídia e drenagem na Lightsail. O p99 interno de 8,367 ms ficou acima da meta de 5 ms, após a aprovação de 20/4 na mesma duração. [Prova](evidence/rc2-local-lightsail-pcma-25-5-300-reference.json)
