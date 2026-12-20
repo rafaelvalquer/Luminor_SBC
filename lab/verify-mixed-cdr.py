@@ -261,6 +261,7 @@ def main():
     parser.add_argument("--cps-per-class", type=int, default=4)
     parser.add_argument("--bridge-cps", type=int)
     parser.add_argument("--transcode-cps", type=int)
+    parser.add_argument("--media-seconds", type=int, default=0)
     parser.add_argument("--evi-batch", action="store_true")
     parser.add_argument("--media-observations", action="store_true",
                         help="enable the native media journal writer in the Standard profile")
@@ -285,6 +286,11 @@ def main():
         parser.error("class-level CDR reconciliation needs routing attempts")
     expected = {key: args.seconds * rate for key, rate in rates.items()}
     total = sum(expected.values())
+    if args.media_seconds and (
+        not explicit or not 30 <= args.media_seconds <= 60 or max(rates.values()) > 4
+        or total * args.media_seconds * 200 > 600000
+    ):
+        parser.error("long media needs 30–60 s, explicit class rates up to 4 CPS each and at most 600000 RTP packets per block")
     calls_by_ingress = {ingress: expected[key] for key, (ingress, _) in zip(CLASSES, ROUTES, strict=True)}
     if args.generator_summary.exists() or args.report.exists():
         parser.error("the result paths must be fresh")
@@ -341,7 +347,7 @@ def main():
         processes = [media, spool]
         if trace_collector:
             trace_command = ladder.collector_command(trace_collector, directory, args.observability_profile,
-                                                     SBC, args.seconds)
+                                                     SBC, args.seconds + args.media_seconds)
             trace_env = {key: value for key, value in os.environ.items() if not key.startswith("LUMINOR_SIP_TRACE_")}
             trace_process = stack.enter_context(service(trace_command, ladder_log, env=trace_env))
             processes.append(trace_process)
@@ -375,8 +381,10 @@ def main():
         start_cpu = counters(cgroup / "cpu.stat")
         start_memory_events = counters(cgroup / "memory.events")
         args.report.with_suffix(".ready").touch(exist_ok=False)
-        usage = await_mix(args.generator_summary, processes, collector, cgroup, args.seconds + 65)
+        usage = await_mix(args.generator_summary, processes, collector, cgroup, args.seconds + args.media_seconds + 65)
         samples = json.loads(args.generator_summary.read_text())
+        if samples.get("media_seconds", 0) != args.media_seconds:
+            raise RuntimeError("generator media duration differs from the selected workload")
         if explicit and samples.get("calls_by_class") != expected:
             raise RuntimeError("generator class settings differ from the selected workload")
         if any(samples[scenario][leg]["completed"] != expected[scenario] or samples[scenario][leg]["failed"]
@@ -451,6 +459,8 @@ GROUP BY ingress
             expected_rows = [f"{ingress}|{count}|5|5" for ingress, count in calls_by_ingress.items()]
             collector.verify_rows(expected_rows, sql, "mixed CDR split")
             mix_metrics["cdr_milestones_by_class"] = {key: count * 5 for key, count in expected.items()}
+        if args.media_seconds:
+            mix_metrics["media_seconds"] = args.media_seconds
         if any(end_memory_events[key] != start_memory_events[key] for key in ("oom", "oom_kill")):
             raise RuntimeError("SBC cgroup recorded an OOM during the regression")
         usage["cpu_usage_usec"] = end_cpu["usage_usec"] - start_cpu["usage_usec"]

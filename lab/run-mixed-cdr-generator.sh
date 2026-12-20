@@ -32,6 +32,16 @@ for rate in "$bridge_cps" "$transcode_cps"; do
         exit 2
     }
 done
+media_seconds=0
+if [[ -v LUMINOR_MIXED_MEDIA_SECONDS ]]; then
+    media_seconds=$LUMINOR_MIXED_MEDIA_SECONDS
+    if [[ ! $media_seconds =~ ^([3-5][0-9]|60)$ || (! -v LUMINOR_MIXED_BRIDGE_CPS || ! -v LUMINOR_MIXED_TRANSCODE_CPS) ]] ||
+        (( bridge_cps > 4 || transcode_cps > 4 ||
+           duration * (bridge_cps + transcode_cps) * media_seconds * 200 > 600000 )); then
+        printf 'long media needs 30–60 s, explicit class rates up to 4 CPS each and at most 600000 RTP packets per block\n' >&2
+        exit 2
+    fi
+fi
 [[ $rtp_start_delay =~ ^(0|[1-9][0-9]{0,2})$ && $rtp_start_delay -le 250 ]]
 here=$(cd -- "$(dirname -- "$0")" && pwd)
 sip="$here/sipp"
@@ -60,10 +70,14 @@ mkdir -- "$output"
 cd -- "$output"
 mkdir bridge transcode
 hold=$((3600-rtp_start_delay))
+if ((media_seconds)); then hold=$((media_seconds * 1000 + 1600 - rtp_start_delay)); fi
 sed "s/5500/$hold/" "$sip/p0-uac.xml" > bridge/uac.xml
 sed -e "s/5500/$hold/" -e 's/7000/7001/g' "$sip/p0-uac.xml" > transcode/uac.xml
 cp -- "$sip/p0-uas.xml" bridge/uas.xml
 cp -- "$sip/p0-uas-g729.xml" transcode/uas.xml
+if ((media_seconds)); then
+    sed -i "s/timeout=\"12000\"/timeout=\"$(((media_seconds + 12) * 1000))\"/" bridge/uas.xml transcode/uas.xml
+fi
 if ((rtp_start_delay)); then
     for scenario in bridge/uac.xml bridge/uas.xml transcode/uac.xml transcode/uas.xml; do
         sed -i "/<nop>.*rtp_stream/i\  <pause milliseconds=\"$rtp_start_delay\"/>" "$scenario"
@@ -74,6 +88,9 @@ ffmpeg -nostdin -v error -f lavfi -i sine=frequency=440:sample_rate=8000:duratio
 ffmpeg -nostdin -v error -f lavfi -i sine=frequency=880:sample_rate=8000:duration=2 -f alaw bridge/uas.alaw
 cp -- bridge/uac.alaw transcode/uac.alaw
 cp -- "$tone" transcode/uas.g729
+if ((media_seconds)); then
+    python3 -B "$here/verify-mixed-cdr-rtp.py" --prepare-media "$media_seconds"
+fi
 
 pids=()
 legs=()
@@ -98,7 +115,7 @@ if [[ ${LUMINOR_MIXED_UDP_OBSERVE:-0} == 1 ]]; then
     udp_sample=$!
 fi
 
-options=(-timeout "$((duration+25))s" -timeout_error -trace_stat -fd 10)
+options=(-timeout "$((duration+media_seconds+25))s" -timeout_error -trace_stat -fd 10)
 trace_options=()
 trace_scenario=${LUMINOR_MIXED_TRACE_SCENARIO:-all}
 case "$trace_scenario" in
@@ -117,6 +134,12 @@ start_leg() {
     local scenario=$1 leg=$2 address=$3 port=$4
     local rate=$bridge_cps
     [[ $scenario == bridge ]] || rate=$transcode_cps
+    local calls=$((duration * rate))
+    local concurrent=$((5 * rate + 4))
+    if ((media_seconds)); then
+        concurrent=$(((media_seconds + 5) * rate + 4))
+        if ((concurrent > calls)); then concurrent=$calls; fi
+    fi
     local -a runner=(sipp)
     local -a offered=()
     if [[ $leg == uac ]]; then offered=(-r "$rate" -rp 1000); fi
@@ -127,7 +150,7 @@ start_leg() {
     local max_port=$((port + 2499))
     shift 4
     (cd "$scenario"; exec "${runner[@]}" "$@" -sf "$leg.xml" -i "$address" -p 5060 -mi "$address" \
-        -min_rtp_port "$port" -max_rtp_port "$max_port" -m "$((duration * rate))" -l "$((5 * rate + 4))" \
+        -min_rtp_port "$port" -max_rtp_port "$max_port" -m "$calls" -l "$concurrent" \
         "${offered[@]}" "${options[@]}" -stf "$leg.csv") \
         >"$scenario/$leg.log" 2>&1 &
     pids+=("$!")
@@ -166,8 +189,10 @@ kill -INT "$capture"
 wait "$capture"
 capture=
 grep -Fxq '0 packets dropped by kernel' capture.log
+media_options=()
+if ((media_seconds)); then media_options=(--media-seconds "$media_seconds"); fi
 if ((explicit_rates)); then
-    python3 -B "$here/verify-mixed-cdr-rtp.py" "$((duration * bridge_cps))" "$((duration * transcode_cps))"
+    python3 -B "$here/verify-mixed-cdr-rtp.py" "$((duration * bridge_cps))" "$((duration * transcode_cps))" "${media_options[@]}"
 else
     python3 -B "$here/verify-mixed-cdr-rtp.py" "$((duration * cps))"
 fi

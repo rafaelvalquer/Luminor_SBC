@@ -35,12 +35,29 @@ for rate in "$bridge_cps" "$transcode_cps"; do
         exit 2
     }
 done
+media_seconds=0
+if [[ -v LUMINOR_MIXED_MEDIA_SECONDS ]]; then
+    media_seconds=$LUMINOR_MIXED_MEDIA_SECONDS
+    if [[ ! $media_seconds =~ ^([3-5][0-9]|60)$ || (! -v LUMINOR_MIXED_BRIDGE_CPS || ! -v LUMINOR_MIXED_TRANSCODE_CPS) ]] ||
+        (( bridge_cps > 4 || transcode_cps > 4 ||
+           seconds * (bridge_cps + transcode_cps) * media_seconds * 200 > 600000 )); then
+        printf 'long media needs 30–60 s, explicit class rates up to 4 CPS each and at most 600000 RTP packets per block\n' >&2
+        exit 2
+    fi
+fi
 shift 6
 (( EUID == 0 ))
 (( $# > 0 )) || set -- individual batch batch individual
 for mode; do [[ $mode == individual || $mode == batch ]]; done
 python3 -c 'import os; assert {0, 1, 2, 3} <= os.sched_getaffinity(0), "reference topology requires CPUs 0–3"'
-pg_seconds=$((90 + $# * (seconds + 120)))
+pg_seconds=$((90 + $# * (seconds + media_seconds + 120)))
+if ((media_seconds)); then
+    available_kib=$(df --output=avail -k -- "$base" | tail -1)
+    (( available_kib >= 524288 + $# * 262144 )) || {
+        printf 'long media needs 512 MiB free plus 256 MiB per retained block\n' >&2
+        exit 2
+    }
+fi
 for item in "$engines/bin/opensips" "$engines/bin/rtpengine" "$engines/bin/luminor-cdr-spool" "$generator/path/sipp"; do
     [[ -x $item ]]
 done
@@ -162,10 +179,14 @@ run_case() {
         sbc_rates=("${mixed_options[@]}")
         sbc_toolchain=("PATH=$generator/path:$PATH")
     fi
+    if ((media_seconds)); then
+        generator_rates+=("LUMINOR_MIXED_MEDIA_SECONDS=$media_seconds")
+        sbc_rates+=(--media-seconds "$media_seconds")
+    fi
     mkdir -m 0711 -- "$dir"
     [[ $mode == individual ]] || batch=(--evi-batch)
     active_units=("$sbc_unit")
-    "${service[@]}" --unit="$sbc_unit" -p AllowedCPUs=0,1 -p "RuntimeMaxSec=$((seconds + 105))" \
+    "${service[@]}" --unit="$sbc_unit" -p AllowedCPUs=0,1 -p "RuntimeMaxSec=$((seconds + media_seconds + 105))" \
         nsenter -t "$sbc_ns" -n env "${sbc_toolchain[@]}" "LD_LIBRARY_PATH=$engines/lib" "LUMINOR_BENCH_PG_CGROUP=${pg_config[2]}" \
         python3 -B "$here/verify-mixed-cdr.py" "$engines/modules" "$dir/state" "$engines/bin/luminor-cdr-spool" "${pg_config[1]}" \
         "$dir/generator/summary.json" "$dir/result.json" --seconds "$seconds" "${sbc_rates[@]}" --link sbcv --pg-socket "${pg_config[0]}" \
@@ -175,7 +196,7 @@ run_case() {
     active_runners=("$sbc_runner")
     await_file "$dir/result.ready" "$sbc_runner" 25
     active_units+=("$gen_unit")
-    "${service[@]}" --unit="$gen_unit" -p AllowedCPUs=3 -p "RuntimeMaxSec=$((seconds + 60))" \
+    "${service[@]}" --unit="$gen_unit" -p AllowedCPUs=3 -p "RuntimeMaxSec=$((seconds + media_seconds + 60))" \
         nsenter -t "$gen_ns" -n env "PATH=$generator/path:$PATH" LUMINOR_MIXED_LINK=genv LUMINOR_MIXED_UDP_OBSERVE=1 "LUMINOR_MIXED_CPS=$cps" "${generator_rates[@]}" \
         bash -eu -c '
             cpu=$(sed -n "s/^Cpus_allowed_list:[[:space:]]*//p" /proc/self/status)

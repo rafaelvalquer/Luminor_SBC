@@ -1,3 +1,4 @@
+from hashlib import sha256
 import runpy
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -64,6 +65,70 @@ class MixedClassTests(unittest.TestCase):
             self.assertEqual(report["pcma_g729"]["measured_cps"], 1)
             with self.assertRaisesRegex(RuntimeError, "pcma_g729"):
                 INSPECT["establishment"](Path("test.pcap"), {"pcma": 3, "pcma_g729": 3})
+
+    def test_media_fixture_extension_uses_complete_repetitions_and_exact_partial_tail(self):
+        pcma = bytes(range(200)) * 80
+        g729 = bytes(range(200)) * 10
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            for directory in ("bridge", "transcode"):
+                (root / directory).mkdir()
+            for name in ("bridge/uac.alaw", "bridge/uas.alaw", "transcode/uac.alaw"):
+                (root / name).write_bytes(pcma)
+            (root / "transcode/uas.g729").write_bytes(g729)
+            cwd = Path.cwd()
+            try:
+                os.chdir(root)
+                with patch.dict(RTP["prepare_media"].__globals__, {"G729_FIXTURE_SHA256": sha256(g729).hexdigest()}):
+                    RTP["prepare_media"](31)
+                self.assertEqual((root / "bridge/uas.alaw").read_bytes(), pcma * 15 + pcma[:8000])
+                self.assertEqual((root / "transcode/uas.g729").read_bytes(), g729 * 15 + g729[:1000])
+            finally:
+                os.chdir(cwd)
+
+    def test_long_rtp_rejects_truncated_or_accelerated_media_and_long_gap(self):
+        metrics = RTP["duration_metrics"]
+        stream = (31000, b"ssrc")
+        packets = {stream: dict.fromkeys(range(1500))}
+        arrivals = {(side, 31000, stream): (0, 29.98, .021) for side in (True, False)}
+        report = metrics(31000, 1, 30, packets, packets, arrivals)
+        self.assertEqual(report["rtp_received_packets"], 1500)
+        self.assertEqual(report["rtp_sent_min_seconds"], 29.98)
+        for last, gap in ((20, .02), (29.98, .4)):
+            with self.assertRaisesRegex(ValueError, "invalid sent RTP duration"):
+                metrics(31000, 1, 30, packets, packets, {**arrivals, (True, 31000, stream): (0, last, gap)})
+        with self.assertRaisesRegex(ValueError, "received RTP packet count"):
+            metrics(31000, 1, 30, {stream: dict.fromkeys(range(1499))}, packets, arrivals)
+
+    def test_long_audio_rejects_silence_that_aggregate_tone_sampling_would_miss(self):
+        from types import SimpleNamespace
+        valid = b"\xe8\x03\x18\xfc" * 800
+        silence = bytes(2 * 1600)
+        raw = valid * 50 + silence * 10 + valid * 90
+        with patch("subprocess.run", return_value=SimpleNamespace(stdout=raw)):
+            fraction = lambda *_: 1
+            result = RTP["check_tone"](b"fixture", 8, 440, fraction)
+            self.assertEqual(result["matched"], 140)
+            with self.assertRaisesRegex(RuntimeError, "after 10.0 s"):
+                RTP["check_tone"](b"fixture", 8, 440, fraction, continuous=True)
+
+    def test_long_sip_counts_ack_to_bye_per_call(self):
+        rows = []
+        for ip in ("192.168.57.10", "192.168.57.11"):
+            for index in (0, 1):
+                call = f"call-{index}"
+                rows.extend([
+                    f"{index}\t{ip}\t192.168.57.20\t{call}\t1\tINVITE\t",
+                    f"{index + .010}\t192.168.57.20\t{ip}\t{call}\t1\t\t200",
+                    f"{index + .015}\t{ip}\t192.168.57.20\t{call}\t1\tACK\t",
+                    f"{index + 31.6}\t{ip}\t192.168.57.20\t{call}\t2\tBYE\t",
+                ])
+        with patch("subprocess.check_output", return_value="\n".join(rows)):
+            proof = INSPECT["establishment"](Path("fixture"), 2, 30)
+            self.assertEqual(proof["pcma"]["min_sip_hold_seconds"], 31.585)
+        with patch("subprocess.check_output", return_value="\n".join(rows[:-1])):
+            with self.assertRaisesRegex(RuntimeError, "missing ACK or BYE"):
+                INSPECT["establishment"](Path("fixture"), 2, 30)
 
     def test_generator_validates_both_rtp_legs_against_independent_totals(self):
         counts = {"bridge": 3, "transcode": 2}

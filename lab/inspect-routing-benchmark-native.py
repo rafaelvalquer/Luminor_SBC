@@ -12,18 +12,28 @@ INGRESS = {"192.168.57.10": "pcma", "192.168.57.11": "pcma_g729"}
 CLASS_CODEC = {"bridge": "pcma", "transcode": "pcma_g729"}
 
 
-def establishment(pcap, expected):
+def establishment(pcap, expected, media_seconds=0):
     fields = ("frame.time_relative", "ip.src", "ip.dst", "sip.Call-ID", "sip.CSeq.seq", "sip.Method", "sip.Status-Code")
-    command = ["tshark", "-n", "-r", str(pcap), "-Y", 'sip.CSeq.method == "INVITE"',
+    predicate = 'sip.CSeq.method == "INVITE"'
+    if media_seconds:
+        predicate += ' || sip.Method == "ACK" || sip.Method == "BYE"'
+    command = ["tshark", "-n", "-r", str(pcap), "-Y", predicate,
                "-T", "fields", "-E", "occurrence=f"]
     command.extend(arg for field in fields for arg in ("-e", field))
     rows = subprocess.check_output(command, text=True, timeout=60)
     starts = {codec: {} for codec in INGRESS.values()}
     answers = {codec: {} for codec in INGRESS.values()}
+    acknowledgments = {codec: {} for codec in INGRESS.values()}
+    byes = {codec: {} for codec in INGRESS.values()}
     for row in rows.splitlines():
         timestamp, source, target, call, cseq, method, status = row.split("\t")
         if call and cseq and source in INGRESS and target == SBC and method == "INVITE":
             starts[INGRESS[source]].setdefault((call, cseq), float(timestamp))
+        if media_seconds and call and source in INGRESS and target == SBC:
+            if method == "ACK":
+                acknowledgments[INGRESS[source]].setdefault((call, cseq), float(timestamp))
+            elif method == "BYE":
+                byes[INGRESS[source]].setdefault(call, float(timestamp))
         if call and cseq and source == SBC and target in INGRESS and status == "200":
             answers[INGRESS[target]].setdefault((call, cseq), float(timestamp))
     result = {}
@@ -41,6 +51,16 @@ def establishment(pcap, expected):
         result[codec] = {f"p{pct}_ms": round(latency[math.ceil(len(latency) * pct / 100) - 1], 3)
                          for pct in (50, 95, 99)}
         result[codec]["measured_cps"] = round((len(invites) - 1) / span, 3)
+        if media_seconds:
+            ack = acknowledgments[codec]
+            bye = byes[codec]
+            if ack.keys() != invites.keys() or bye.keys() != {call for call, _ in invites}:
+                raise RuntimeError(f"{codec}: missing ACK or BYE interval")
+            durations = [bye[call] - ack[call, cseq] for call, cseq in invites]
+            if min(durations) < media_seconds or max(durations) > media_seconds + 5:
+                raise RuntimeError(f"{codec}: SIP hold duration differs from the long media workload")
+            result[codec].update(min_sip_hold_seconds=round(min(durations), 6),
+                                 max_sip_hold_seconds=round(max(durations), 6))
     return result
 
 
@@ -76,7 +96,12 @@ def summarize(root, *, diagnostic=False):
                                                         "affinity", "sha256", "postgres_cgroup"))
         sampler = report.get("media_session_sampler", "ng-list-limit-64")
         rates = report.get("caps_by_class")
-        configuration += (sampler, rates)
+        media_seconds = report.get("media_seconds", 0)
+        if type(media_seconds) is not int or (media_seconds and not 30 <= media_seconds <= 60):
+            raise RuntimeError(f"invalid media duration in block {index}")
+        if media_seconds and rates is None:
+            raise RuntimeError(f"long media is missing class rates in block {index}")
+        configuration += (sampler, media_seconds, rates)
         if rates is not None:
             if not isinstance(rates, dict) or set(rates) != set(CLASS_CODEC) or any(
                 type(rate) is not int or not 1 <= rate <= 80 for rate in rates.values()
@@ -86,6 +111,25 @@ def summarize(root, *, diagnostic=False):
             if any(not 1 <= count <= 1200 for count in count_by_class.values()):
                 raise RuntimeError(f"invalid call budget in block {index}")
             verify_class_report(report, count_by_class, index)
+            if media_seconds:
+                generated = report["generator"]
+                if (max(rates.values()) > 4 or sum(count_by_class.values()) * media_seconds * 200 > 600000
+                        or generated.get("media_seconds") != media_seconds
+                        or generated.get("rtp_frames_per_call") != media_seconds * 50):
+                    raise RuntimeError(f"long media evidence does not match block {index}")
+                rtp_by_class = {key: {} for key in count_by_class}
+                for scenario, count in count_by_class.items():
+                    for leg in ("uac", "uas"):
+                        details = generated[scenario][leg]
+                        rtp_by_class[scenario][leg] = {"tone_sampled": details.get("tone")}
+                        for direction in ("sent", "received"):
+                            if (details.get(f"rtp_{direction}_packets") != count * media_seconds * 50
+                                    or details.get(f"rtp_{direction}_min_seconds", 0) < media_seconds - .300001
+                                    or details.get(f"rtp_{direction}_max_gap_ms", 251) > 250):
+                                raise RuntimeError(f"long media RTP differs in block {index} for {scenario}/{leg}")
+                            for metric in ("packets", "min_seconds", "max_gap_ms"):
+                                key = f"rtp_{direction}_{metric}"
+                                rtp_by_class[scenario][leg][key] = details[key]
             calls_per_class = {CLASS_CODEC[key]: count for key, count in count_by_class.items()}
             calls = sum(count_by_class.values())
         else:
@@ -120,14 +164,23 @@ def summarize(root, *, diagnostic=False):
                 raise RuntimeError(f"unexpected NG capture evidence in block {index}")
             result.update({key: report[key] for key in
                            ("calls_by_class", "ng_by_class", "ng_pcap_sha256", "cdr_milestones_by_class")})
+        if media_seconds:
+            result["rtp_by_class"] = rtp_by_class
         if diagnostic:
             result.update(generator_exit=exits[0], sbc_exit=exits[1], generator_failures=failures)
+        sip = establishment(pcap, calls_per_class, media_seconds)
+        if media_seconds:
+            for traffic_class, codec in CLASS_CODEC.items():
+                if abs(sip[codec]["measured_cps"] / rates[traffic_class] - 1) > .1:
+                    raise RuntimeError(f"offered CPS missed class target in block {index} for {traffic_class}")
         results.append({"block": index, "evi": mode, "calls": calls, "cdr": calls * 5,
                         "pcap_sha256": digest, "media_session_sampler": sampler,
-                        "sip_establishment": establishment(pcap, calls_per_class), **result})
+                        "sip_establishment": sip, **result})
     if not results:
         raise RuntimeError("no native benchmark results")
     summary = {"seconds_per_class": reference[0], "cps_per_class": reference[1], "blocks": results}
+    if reference[-2]:
+        summary["media_seconds"] = reference[-2]
     if reference[-1] is not None:
         summary["caps_by_class"] = reference[-1]
     if diagnostic:
