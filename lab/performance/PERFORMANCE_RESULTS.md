@@ -372,3 +372,31 @@ No Ryzen, uma linha do dispositivo 8:32 em `io.stat` apareceu sem contadores. O 
 ### Lightsail · SIP sobre TCP
 
 Uma chamada no runtime pareado passou em SIP sobre TCP e Bridge PCMA bidirecional. O PCAP confirmou INVITE, 200 OK, ACK e BYE nos dois diálogos. As pontas receberam quatro segundos de áudio e passaram nas 20 janelas de tom por direção, com zero descartes na captura e zero sessões NG após BYE. A primeira tentativa parou na reserva de disco. Dois PCAPs Kernel foram realocados para retenção privada após conferência dos hashes comprimidos e descomprimidos, liberando espaço para a repetição. [Prova TCP](evidence/sip-tcp-lightsail.json) · [Manifesto de retenção](evidence/bridge-kernel-lightsail-local.json)
+
+### Lightsail · Bridge Kernel por cinco minutos
+
+Depois da realocação com conferência dos PCAPs, 15 chamadas a 3 CAPS completaram a janela de 300 s. As quatro pernas registraram 236.250 quadros cada, com zero descartes e drenagem NG. Os contadores das 30 portas RTP negociadas avançaram à taxa mínima de 50 pacotes/s. O p99 interno foi de 11,633 ms em 15 diálogos e excedeu a meta. [Prova](evidence/bridge-kernel-lightsail-15-300.json)
+
+### Lightsail · comparação local Kernel e Userspace a 36 chamadas
+
+O ABBA Userspace → Kernel → Kernel → Userspace executou 36 chamadas a 8 CAPS por 60 s, com uma vCPU para o SBC e uma para SIPp e captura. As quatro rodadas confirmaram 135.000 quadros por perna, sem descartes e com zero sessões residuais. A vCPU do SBC usou, na ordem dos blocos, 6,80%, 3,19%, 3,44% e 6,77%. O p99 interno foi de 7,911, 7,375, 4,510 e 4,559 ms. Uma tentativa antes do terceiro bloco foi recusada pela guarda de disco e repetida após realocar capturas sem perdas. [Evidência](evidence/bridge-kernel-userspace-lightsail-local-abba.json)
+
+### Lightsail · NAT e failover
+
+O ensaio NAT IPv4 traduziu o RTP do cliente a partir da porta 21000 para a porta 41000 do roteador isolado. A captura verificou 200 pacotes em cada sentido na ponta, sem duplicatas, com 20 janelas de tom válidas em cada saída. O runtime registrou dois fluxos Userspace durante a chamada. [NAT](evidence/nat-lightsail-functional.json)
+
+No failover local, o destino primário respondeu 503. O SBC abriu o destino alternativo, que respondeu 200. A captura confirmou 200 pacotes em cada sentido, áudio decodificado e zero pacotes de mídia direta entre as pontas. As duas sondas terminaram com zero sessões NG e snapshots do host iguais. [Failover](evidence/failover-lightsail-functional.json)
+
+### Hostinger · perfis mistos A, B e C
+
+Cada perfil ofereceu 100 chamadas em 10 s com os mesmos binários e CPUs. As contagens SIP e os fluxos RTP recebidos conferiram, com um tom decodificado por perna. A captura NG conciliou offer, answer e delete por classe, e o PostgreSQL reconciliou cinco marcos CDR por chamada.
+
+| Perfil | Bridge / transcoding | CPU do cgroup do SBC | Pico de memória | p99 INVITE → 200 OK, Bridge / transcoding |
+| --- | --- | ---: | ---: | --- |
+| A | 80 / 20 | 1,922 s | 85,97 MB | 21,577 / 24,597 ms |
+| B | 20 / 80 | 2,533 s | 84,47 MB | 19,032 / 24,245 ms |
+| C | 50 / 50 | 2,040 s | 86,43 MB | 23,481 / 22,406 ms |
+
+A carga é exploratória, com um bloco por perfil. A CPU inclui a captura NG no cgroup e a instrumentação desta série mede a latência SIP INVITE → 200 OK. [Provas](evidence/mixed-profiles-abc-hostinger.json) · [CSV](evidence/mixed-profiles-abc-hostinger.csv)
+
+O diagnóstico local Userspace passou a medir o p99 interno automaticamente. O primeiro piloto confirmou SIP e RTP e exigiu extração do fluxo de controle do PCAP porque o analisador estava ausente do pacote remoto. A repetição com o pacote corrigido confirmou p99 de 3,559 ms a 15/3 por 60 s. [Prova](evidence/bridge-userspace-lightsail-15-auto-p99.json)

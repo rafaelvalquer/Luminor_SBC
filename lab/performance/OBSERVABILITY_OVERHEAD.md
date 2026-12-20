@@ -34,3 +34,13 @@ Para exportar um novo ABBA nativo de EVI individual e lote, execute o runner mis
 ### ABBA nativo Hostinger a 4 CAPS agregados
 
 Cada bloco de 10 s de oferta completou 40 chamadas em duas classes e confirmou os 200 marcos do CDR. As duas variantes usaram o mesmo perfil Standard com Journal v1 e o mesmo SIPp. O modo individual consumiu em média 1,142 CPU-s no cgroup do SBC e o modo em lote 0,910 CPU-s. Os picos médios amostrados de memória foram 75,28 MB e 76,90 MB. O WAL médio foi 337.132 bytes em individual e 332.964 bytes em lote. Ambos registraram zero relatos EAGAIN nessa carga. O comparativo cobre o modo EVI no perfil observado. [Métricas e hashes](evidence/observability-evi-native-hostinger.json)
+
+### Referências locais de Journal e Ladder
+
+| Série histórica | Oferta agregada | Resultado |
+| --- | ---: | --- |
+| Journal v1/v2, Standard em Docker | 8 CAPS | Quatro blocos válidos de 96 chamadas. A mediana de CPU passou de 2,927 para 2,983 CPU-s e o journal mediano passou de 110.952 para 152.649,5 bytes por bloco. |
+| Journal v1/v2, Standard e SIPp 3.7.7 | 16 CAPS | Quatro blocos válidos de 576 chamadas. A mediana de CPU passou de 14,345 para 15,001 CPU-s. |
+| Essential, Standard e Diagnostic, loopback e SIPp 3.8.0 | 48 CAPS | Seis blocos válidos, 5.760 chamadas, 19.200 mensagens SIP Ladder e zero sessões RTPengine residuais. O Diagnostic registrou os metadados adicionais em 9.600 mensagens. |
+
+As séries de 8 e 16 CAPS que compararam perfis Essential, Standard e Diagnostic com a topologia anterior reprovaram por mídia unidirecional em três blocos. As projeções foram verificadas, e esses blocos ficaram fora da comparação de custo. [Journal v1/v2](../../docs/development/call-health-intelligence.md#comparativo-local-dos-journals-cdr-v1-e-v2) · [Perfis de observabilidade](../../docs/development/call-health-intelligence.md#perfis-de-observabilidade-na-carga-mista-da-p7)

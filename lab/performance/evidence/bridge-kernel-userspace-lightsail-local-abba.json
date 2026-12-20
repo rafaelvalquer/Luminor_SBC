@@ -1,0 +1,616 @@
+{
+  "schema": 1,
+  "escopo": "ABBA Bridge local Lightsail uma vCPU por lado",
+  "calls": 36,
+  "caps": 8,
+  "window_s": 60,
+  "sha256_indice_runtime": "fd6c39607f9c6b3a49c1c8d1b2bc7ecfb2b198bcaccebed0e33062ac709a0c4a",
+  "ordem": [
+    "userspace",
+    "kernel",
+    "kernel",
+    "userspace"
+  ],
+  "rodadas": [
+    {
+      "mode": "userspace",
+      "job": "53ee895ad8b5",
+      "inicio_utc": "2026-12-20T04:03:24+00:00",
+      "diretorio": "1-userspace",
+      "status": "PASS",
+      "fim_utc": "2026-12-20T04:04:57+00:00",
+      "pcap_sha256": "735e3954e2c6d5e5f1281dff95263f87846575133799c536bc64978972d0eb34",
+      "pcap_gzip_sha256": "177f6027a2df91a0b0ab810772fc5712e6663e47baeccc8480ae942c05447c96",
+      "host_snapshot_sha256": "942feef5ae2bd7555a5c0d39a00bdf4a7aa9da1f697afe56434c83cfd25c8485",
+      "relatorio_sha256": "43af65c41fc022633950a6c59e472aed5a4b4dd7edfbfe88c38bf2e3caf797dc",
+      "sip_p99_ms": 8.853,
+      "roteamento": {
+        "calls": 36,
+        "latency_ms": {
+          "ingress_to_offer": {
+            "p50": 0.368,
+            "p95": 0.747,
+            "p99": 7.303
+          },
+          "offer_to_ng_response": {
+            "p50": 0.306,
+            "p95": 0.405,
+            "p99": 0.819
+          },
+          "ng_response_to_egress": {
+            "p50": 0.068,
+            "p95": 0.083,
+            "p99": 0.21
+          },
+          "ingress_to_egress": {
+            "p50": 0.752,
+            "p95": 1.258,
+            "p99": 7.911
+          }
+        },
+        "sha256_pcap_original": "735e3954e2c6d5e5f1281dff95263f87846575133799c536bc64978972d0eb34",
+        "sha256_pcap_filtrado": "1fd9b60cd9174926c633b99a8eb55422e4e93ca90f97d8f2c3cd194fffb538e4"
+      },
+      "captura_descartes_kernel": 0,
+      "kernel": null,
+      "rtpengine": {
+        "pid": 480706,
+        "start_ticks": 166141302,
+        "nome": "rtpengine",
+        "amostras": 60,
+        "observado_em_toda_a_janela": true,
+        "cpu_delta_ticks": {
+          "utime_ticks": 174,
+          "stime_ticks": 230
+        },
+        "cpu_s_observados": 4.04,
+        "equivalentes_de_nucleo_na_janela": 0.06819081858883845,
+        "rss_maximo_amostrado_paginas": 11581,
+        "maior_fd_amostrado": 149,
+        "rss_maximo_amostrado_bytes": 47435776,
+        "delta_trocas_contexto": {
+          "voluntary_ctxt_switches": 0,
+          "nonvoluntary_ctxt_switches": 0
+        }
+      },
+      "cpu_sbc": {
+        "execucao_pct": 6.801439095425732,
+        "steal_pct": 0.5310947404488607,
+        "iowait_pct": 0.4111701216378276,
+        "delta_ticks": {
+          "user": 143,
+          "nice": 0,
+          "system": 168,
+          "idle": 5385,
+          "iowait": 24,
+          "irq": 0,
+          "softirq": 86,
+          "steal": 31
+        }
+      },
+      "cpu_gerador_captura": {
+        "execucao_pct": 6.372975796621975,
+        "steal_pct": 0.6790875848859481,
+        "iowait_pct": 0.2960125370015671,
+        "delta_ticks": {
+          "user": 113,
+          "nice": 0,
+          "system": 187,
+          "idle": 5321,
+          "iowait": 17,
+          "irq": 0,
+          "softirq": 66,
+          "steal": 39
+        }
+      },
+      "quadros_por_perna": {
+        "uac_sbc": 135000,
+        "uas_sbc": 135000,
+        "sbc_uac": 135000,
+        "sbc_uas": 135000
+      },
+      "sessoes_ng_finais": 0,
+      "retencao_pcap": {
+        "ambiente": "arquivo privado no workspace local",
+        "raiz": "lightsail-capture-retention-dec20",
+        "arquivo_local": "53ee895ad8b5-hold.pcap.gz",
+        "bytes": 11889182,
+        "sha256_gzip": "177f6027a2df91a0b0ab810772fc5712e6663e47baeccc8480ae942c05447c96",
+        "sha256_pcap": "735e3954e2c6d5e5f1281dff95263f87846575133799c536bc64978972d0eb34"
+      }
+    },
+    {
+      "mode": "kernel",
+      "job": "0b8e7ba44222",
+      "inicio_utc": "2026-12-20T04:05:59+00:00",
+      "diretorio": "2-kernel",
+      "status": "PASS",
+      "fim_utc": "2026-12-20T04:07:34+00:00",
+      "pcap_sha256": "a538d962dbe238eff18c82877cde68b8b7b27175f97af8817f8577e96ad13ce2",
+      "pcap_gzip_sha256": "5f35b6c33a09aa8cc7ef5b37f07208ba902dd9869654f59248e1e0b968456752",
+      "host_snapshot_sha256": "8389de3cc5bd360600ca59fb0ea2bf911d0fe4cbe9ffc3f481064672a4876296",
+      "relatorio_sha256": "a630815d027280d2f94cf48954281c2778bab302505a6c2b1dd87277ab8d64e8",
+      "sip_p99_ms": 8.802,
+      "roteamento": {
+        "calls": 36,
+        "latency_ms": {
+          "ingress_to_offer": {
+            "p50": 0.369,
+            "p95": 0.718,
+            "p99": 6.182
+          },
+          "offer_to_ng_response": {
+            "p50": 0.326,
+            "p95": 0.664,
+            "p99": 1.062
+          },
+          "ng_response_to_egress": {
+            "p50": 0.073,
+            "p95": 0.101,
+            "p99": 0.131
+          },
+          "ingress_to_egress": {
+            "p50": 0.769,
+            "p95": 1.192,
+            "p99": 7.375
+          }
+        },
+        "meta_p99_ms": 5,
+        "p99_dentro_da_meta": false
+      },
+      "captura_descartes_kernel": 0,
+      "kernel": {
+        "valid": true,
+        "reason": null,
+        "ports": [
+          20004,
+          20006,
+          20008,
+          20010,
+          20012,
+          20016,
+          20018,
+          20024,
+          20026,
+          20030,
+          20046,
+          20048,
+          20054,
+          20058,
+          20078,
+          20088,
+          20090,
+          20092,
+          20094,
+          20102,
+          20104,
+          20114,
+          20116,
+          20122,
+          20126,
+          20128,
+          20130,
+          20132,
+          20134,
+          20146,
+          20150,
+          20154,
+          20166,
+          20168,
+          20170,
+          20176,
+          20178,
+          20196,
+          20204,
+          20206,
+          20214,
+          20216,
+          20218,
+          20222,
+          20224,
+          20242,
+          20250,
+          20254,
+          20256,
+          20258,
+          20262,
+          20268,
+          20270,
+          20286,
+          20292,
+          20300,
+          20302,
+          20318,
+          20320,
+          20324,
+          20332,
+          20334,
+          20346,
+          20348,
+          20352,
+          20360,
+          20364,
+          20372,
+          20374,
+          20380,
+          20382,
+          20384
+        ],
+        "window_start_ns": 1797739574499360000,
+        "window_end_ns": 1797739634499360000,
+        "first_sample_ns": 1797739575179422649,
+        "last_sample_ns": 1797739634485425385,
+        "sample_count": 60,
+        "delta_packets": 213542,
+        "min_port_delta_packets": 2965,
+        "max_port_delta_packets": 2967,
+        "min_port_packets_per_s": 49.99493918345271
+      },
+      "rtpengine": {
+        "pid": 481317,
+        "start_ticks": 166156908,
+        "nome": "rtpengine",
+        "amostras": 60,
+        "observado_em_toda_a_janela": true,
+        "cpu_delta_ticks": {
+          "utime_ticks": 0,
+          "stime_ticks": 0
+        },
+        "cpu_s_observados": 0.0,
+        "equivalentes_de_nucleo_na_janela": 0.0,
+        "rss_maximo_amostrado_paginas": 11495,
+        "maior_fd_amostrado": 150,
+        "rss_maximo_amostrado_bytes": 47083520,
+        "delta_trocas_contexto": {
+          "voluntary_ctxt_switches": 0,
+          "nonvoluntary_ctxt_switches": 0
+        }
+      },
+      "cpu_sbc": {
+        "execucao_pct": 3.1888390632785253,
+        "steal_pct": 0.19930244145490783,
+        "iowait_pct": 0.2159109782428168,
+        "delta_ticks": {
+          "user": 27,
+          "nice": 0,
+          "system": 56,
+          "idle": 5804,
+          "iowait": 13,
+          "irq": 0,
+          "softirq": 109,
+          "steal": 12
+        }
+      },
+      "cpu_gerador_captura": {
+        "execucao_pct": 5.9187887130075705,
+        "steal_pct": 0.5333792154163799,
+        "iowait_pct": 0.08602890571231935,
+        "delta_ticks": {
+          "user": 99,
+          "nice": 0,
+          "system": 164,
+          "idle": 5432,
+          "iowait": 5,
+          "irq": 0,
+          "softirq": 81,
+          "steal": 31
+        }
+      },
+      "quadros_por_perna": {
+        "uac_sbc": 135000,
+        "uas_sbc": 135000,
+        "sbc_uac": 135000,
+        "sbc_uas": 135000
+      },
+      "sessoes_ng_finais": 0,
+      "retencao_pcap": {
+        "ambiente": "arquivo privado no workspace local",
+        "raiz": "lightsail-capture-retention-dec20",
+        "arquivo_local": "0b8e7ba44222-hold.pcap.gz",
+        "bytes": 11630703,
+        "sha256_gzip": "5f35b6c33a09aa8cc7ef5b37f07208ba902dd9869654f59248e1e0b968456752",
+        "sha256_pcap": "a538d962dbe238eff18c82877cde68b8b7b27175f97af8817f8577e96ad13ce2"
+      }
+    },
+    {
+      "mode": "kernel",
+      "job": "f0ffc6c91350",
+      "inicio_utc": "2026-12-20T04:09:13+00:00",
+      "diretorio": "3-kernel-f0ffc6c91350",
+      "status": "PASS",
+      "fim_utc": "2026-12-20T04:10:48+00:00",
+      "pcap_sha256": "9998dac648366d60f11e6d99f1e096ba502fe94c1b7b709c55a11401461be0f8",
+      "pcap_gzip_sha256": "fcb42f7b90a444a7d84c1394722a1aa986680d981af2893845fc68ce45e926e9",
+      "host_snapshot_sha256": "8389de3cc5bd360600ca59fb0ea2bf911d0fe4cbe9ffc3f481064672a4876296",
+      "relatorio_sha256": "8a7f950d045ac9ab80d519c31eb6a0e40e26fdb6da8b7d66af59e4eb7f5e956f",
+      "sip_p99_ms": 5.336,
+      "roteamento": {
+        "calls": 36,
+        "latency_ms": {
+          "ingress_to_offer": {
+            "p50": 0.366,
+            "p95": 0.45,
+            "p99": 4.009
+          },
+          "offer_to_ng_response": {
+            "p50": 0.309,
+            "p95": 0.421,
+            "p99": 0.434
+          },
+          "ng_response_to_egress": {
+            "p50": 0.073,
+            "p95": 0.101,
+            "p99": 0.411
+          },
+          "ingress_to_egress": {
+            "p50": 0.756,
+            "p95": 1.041,
+            "p99": 4.51
+          }
+        },
+        "meta_p99_ms": 5,
+        "p99_dentro_da_meta": true
+      },
+      "captura_descartes_kernel": 0,
+      "kernel": {
+        "valid": true,
+        "reason": null,
+        "ports": [
+          20002,
+          20006,
+          20012,
+          20014,
+          20016,
+          20020,
+          20026,
+          20030,
+          20034,
+          20044,
+          20048,
+          20052,
+          20066,
+          20072,
+          20074,
+          20082,
+          20084,
+          20088,
+          20094,
+          20098,
+          20108,
+          20112,
+          20116,
+          20126,
+          20128,
+          20152,
+          20154,
+          20158,
+          20162,
+          20182,
+          20186,
+          20194,
+          20204,
+          20216,
+          20218,
+          20220,
+          20232,
+          20244,
+          20248,
+          20254,
+          20258,
+          20260,
+          20264,
+          20266,
+          20270,
+          20280,
+          20282,
+          20296,
+          20298,
+          20302,
+          20306,
+          20310,
+          20314,
+          20316,
+          20320,
+          20322,
+          20326,
+          20340,
+          20342,
+          20344,
+          20346,
+          20350,
+          20360,
+          20364,
+          20370,
+          20376,
+          20380,
+          20384,
+          20386,
+          20388,
+          20390,
+          20398
+        ],
+        "window_start_ns": 1797739767417639500,
+        "window_end_ns": 1797739827417639500,
+        "first_sample_ns": 1797739768061805124,
+        "last_sample_ns": 1797739827357074215,
+        "sample_count": 60,
+        "delta_packets": 213531,
+        "min_port_delta_packets": 2964,
+        "max_port_delta_packets": 2966,
+        "min_port_packets_per_s": 49.98712452845389
+      },
+      "rtpengine": {
+        "pid": 482854,
+        "start_ticks": 166176274,
+        "nome": "rtpengine",
+        "amostras": 60,
+        "observado_em_toda_a_janela": true,
+        "cpu_delta_ticks": {
+          "utime_ticks": 0,
+          "stime_ticks": 0
+        },
+        "cpu_s_observados": 0.0,
+        "equivalentes_de_nucleo_na_janela": 0.0,
+        "rss_maximo_amostrado_paginas": 11862,
+        "maior_fd_amostrado": 150,
+        "rss_maximo_amostrado_bytes": 48586752,
+        "delta_trocas_contexto": {
+          "voluntary_ctxt_switches": 0,
+          "nonvoluntary_ctxt_switches": 0
+        }
+      },
+      "cpu_sbc": {
+        "execucao_pct": 3.4414295168762408,
+        "steal_pct": 0.4301786896095301,
+        "iowait_pct": 0.1654533421575116,
+        "delta_ticks": {
+          "user": 24,
+          "nice": 0,
+          "system": 65,
+          "idle": 5800,
+          "iowait": 10,
+          "irq": 0,
+          "softirq": 119,
+          "steal": 26
+        }
+      },
+      "cpu_gerador_captura": {
+        "execucao_pct": 6.298134519938388,
+        "steal_pct": 1.2493582064008215,
+        "iowait_pct": 0.13691596782474755,
+        "delta_ticks": {
+          "user": 110,
+          "nice": 0,
+          "system": 167,
+          "idle": 5394,
+          "iowait": 8,
+          "irq": 0,
+          "softirq": 91,
+          "steal": 73
+        }
+      },
+      "quadros_por_perna": {
+        "uac_sbc": 135000,
+        "uas_sbc": 135000,
+        "sbc_uac": 135000,
+        "sbc_uas": 135000
+      },
+      "sessoes_ng_finais": 0
+    },
+    {
+      "mode": "userspace",
+      "job": "e2d3f8b0d995",
+      "inicio_utc": "2026-12-20T04:10:50+00:00",
+      "diretorio": "4-userspace",
+      "status": "PASS",
+      "fim_utc": "2026-12-20T04:12:25+00:00",
+      "pcap_sha256": "b8912e914ab53c2556ca790c3e7872ddca84b6c6b53678a8bb6a8792b0e4ca63",
+      "pcap_gzip_sha256": "9089aa81a269adb2c2c546237dd11e752ef88acd1860de9616bcf18d5d0903fa",
+      "host_snapshot_sha256": "942feef5ae2bd7555a5c0d39a00bdf4a7aa9da1f697afe56434c83cfd25c8485",
+      "relatorio_sha256": "7b9c3ba491c20f73f7e625ed2d81729d6bf4b004c29de10a78a6c17bf7f43055",
+      "sip_p99_ms": 5.474,
+      "roteamento": {
+        "calls": 36,
+        "latency_ms": {
+          "ingress_to_offer": {
+            "p50": 0.376,
+            "p95": 0.531,
+            "p99": 4.053
+          },
+          "offer_to_ng_response": {
+            "p50": 0.313,
+            "p95": 0.413,
+            "p99": 0.468
+          },
+          "ng_response_to_egress": {
+            "p50": 0.071,
+            "p95": 0.093,
+            "p99": 0.094
+          },
+          "ingress_to_egress": {
+            "p50": 0.761,
+            "p95": 0.957,
+            "p99": 4.559
+          }
+        },
+        "sha256_pcap_original": "b8912e914ab53c2556ca790c3e7872ddca84b6c6b53678a8bb6a8792b0e4ca63",
+        "sha256_pcap_filtrado": "65f899b8f71c5dde62770ac1d88ceba14d25d45c554ef734bec241df90fe036b"
+      },
+      "captura_descartes_kernel": 0,
+      "kernel": null,
+      "rtpengine": {
+        "pid": 483916,
+        "start_ticks": 166185958,
+        "nome": "rtpengine",
+        "amostras": 59,
+        "observado_em_toda_a_janela": true,
+        "cpu_delta_ticks": {
+          "utime_ticks": 197,
+          "stime_ticks": 228
+        },
+        "cpu_s_observados": 4.25,
+        "equivalentes_de_nucleo_na_janela": 0.07284914760907625,
+        "rss_maximo_amostrado_paginas": 11800,
+        "maior_fd_amostrado": 149,
+        "rss_maximo_amostrado_bytes": 48332800,
+        "delta_trocas_contexto": {
+          "voluntary_ctxt_switches": 0,
+          "nonvoluntary_ctxt_switches": 0
+        }
+      },
+      "cpu_sbc": {
+        "execucao_pct": 6.7651098901098905,
+        "steal_pct": 1.2362637362637363,
+        "iowait_pct": 0.1201923076923077,
+        "delta_ticks": {
+          "user": 157,
+          "nice": 0,
+          "system": 161,
+          "idle": 5351,
+          "iowait": 7,
+          "irq": 0,
+          "softirq": 76,
+          "steal": 72
+        }
+      },
+      "cpu_gerador_captura": {
+        "execucao_pct": 6.071677105080028,
+        "steal_pct": 1.4613778705636744,
+        "iowait_pct": 0.12178148921363953,
+        "delta_ticks": {
+          "user": 101,
+          "nice": 0,
+          "system": 182,
+          "idle": 5308,
+          "iowait": 7,
+          "irq": 0,
+          "softirq": 66,
+          "steal": 84
+        }
+      },
+      "quadros_por_perna": {
+        "uac_sbc": 135000,
+        "uas_sbc": 135000,
+        "sbc_uac": 135000,
+        "sbc_uas": 135000
+      },
+      "sessoes_ng_finais": 0
+    }
+  ],
+  "status": "PASS_EXPLORATORIO",
+  "tentativas_sem_carga": [
+    {
+      "mode": "kernel",
+      "job": "e7434145c3a6",
+      "inicio_utc": "2026-12-20T04:07:37+00:00",
+      "diretorio": "3-kernel",
+      "status": "FAIL_RESOURCE_LIMIT",
+      "fim_utc": "2026-12-20T04:07:38+00:00"
+    }
+  ],
+  "cpu_vcpu_sbc_media_pct": {
+    "userspace": 6.783274492767811,
+    "kernel": 3.315134290077383
+  },
+  "delta_kernel_relativo_cpu_userspace_pct": -51.12781749268864
+}

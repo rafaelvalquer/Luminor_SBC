@@ -29,3 +29,9 @@ A Lightsail comprovou pass-through Opus/PT96 em uma chamada. A consulta NG duran
 O Ryzen Docker/WSL2 executou dois ABBA da RC.2 com runtime pareado, um por codec a 10 chamadas. A Hostinger concluiu ABBA em EVI individual e lote no perfil misto de calibração, com quatro blocos válidos. [RC.2 Ryzen](evidence/rc2-ryzen-abba-10.json) · [EVI Hostinger](evidence/observability-evi-native-hostinger.json)
 
 A Lightsail concluiu uma chamada SIP/TCP com PCMA bidirecional e drenagem NG. O Ryzen completou ABBA RC.2 a 100/50 e 200/100 por codec. [TCP](evidence/sip-tcp-lightsail.json) · [Carga RC.2 Ryzen](evidence/rc2-ryzen-abba-carga.json)
+
+Após realocar capturas com hashes conferidos, o Bridge Kernel da Lightsail completou 15/3 por cinco minutos em SIP e RTP. O p99 interno foi de 11,633 ms. Iniciou-se uma comparação local Kernel e Userspace a 36/8. [Refinamento](evidence/bridge-kernel-lightsail-15-300.json)
+
+O ABBA Bridge Kernel e Userspace da Lightsail terminou a 36/8 por 60 s, com menor CPU na vCPU do SBC em ambos os blocos Kernel. Um p99 por modo excedeu a meta. Os ensaios funcionais NAT IPv4 e failover 503 → 200 confirmaram áudio e zero sessões residuais. [ABBA](evidence/bridge-kernel-userspace-lightsail-local-abba.json) · [NAT](evidence/nat-lightsail-functional.json) · [Failover](evidence/failover-lightsail-functional.json)
+
+A Hostinger concluiu os perfis mistos A, B e C com validação por classe. A segunda janela RC.2 a 50/4 por 30 min também passou, com p99 interno de 2,203 ms. A terceira está em curso. [Misto](evidence/mixed-profiles-abc-hostinger.json) · [Janela RC.2](evidence/rc2-local-pcma-50-4-1800-r2.json)

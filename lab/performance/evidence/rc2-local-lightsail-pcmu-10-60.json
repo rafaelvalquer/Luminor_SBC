@@ -85,7 +85,15 @@
         "p99_dentro_da_meta": false
       },
       "captura_descartes_kernel": 0,
-      "sha256_pcap_gzip": "ef8237047644d7d8c3c55916c9667d75beadea43187a7126d2f031da205f488f"
+      "sha256_pcap_gzip": "ef8237047644d7d8c3c55916c9667d75beadea43187a7126d2f031da205f488f",
+      "retencao_pcap": {
+        "ambiente": "arquivo privado no workspace local",
+        "raiz": "lightsail-capture-retention-dec20",
+        "arquivo_local": "7d7b00c087ac-hold.pcap.gz",
+        "bytes": 7428690,
+        "sha256_gzip": "ef8237047644d7d8c3c55916c9667d75beadea43187a7126d2f031da205f488f",
+        "sha256_pcap": "6d83fd39744131debe6aa3db56a382317793859ade7dd687e5c08764d00c0385"
+      }
     },
     {
       "job": "bd80bc191cf5",
@@ -147,7 +155,15 @@
         "p99_dentro_da_meta": false
       },
       "captura_descartes_kernel": 0,
-      "sha256_pcap_gzip": "d6b0cae864f0a164564df012f8eaddcffc01d4a81cd91bfe73210742f450acf0"
+      "sha256_pcap_gzip": "d6b0cae864f0a164564df012f8eaddcffc01d4a81cd91bfe73210742f450acf0",
+      "retencao_pcap": {
+        "ambiente": "arquivo privado no workspace local",
+        "raiz": "lightsail-capture-retention-dec20",
+        "arquivo_local": "bd80bc191cf5-hold.pcap.gz",
+        "bytes": 7351055,
+        "sha256_gzip": "d6b0cae864f0a164564df012f8eaddcffc01d4a81cd91bfe73210742f450acf0",
+        "sha256_pcap": "72e8b6b96d24debf8811d634e9cd92e04d5c0436476fe4e8bdb5951b71f16baa"
+      }
     },
     {
       "job": "13159b29a640",
@@ -209,7 +225,15 @@
         "p99_dentro_da_meta": false
       },
       "captura_descartes_kernel": 0,
-      "sha256_pcap_gzip": "1259a53f240d3704e97f8b2cac15b8a935cb4d9fceb2e5ca42f9d5eea0e91112"
+      "sha256_pcap_gzip": "1259a53f240d3704e97f8b2cac15b8a935cb4d9fceb2e5ca42f9d5eea0e91112",
+      "retencao_pcap": {
+        "ambiente": "arquivo privado no workspace local",
+        "raiz": "lightsail-capture-retention-dec20",
+        "arquivo_local": "13159b29a640-hold.pcap.gz",
+        "bytes": 7394669,
+        "sha256_gzip": "1259a53f240d3704e97f8b2cac15b8a935cb4d9fceb2e5ca42f9d5eea0e91112",
+        "sha256_pcap": "b1311976123298ac9e9143c772d181131851d3861f4f1e33d55f52e91857587f"
+      }
     },
     {
       "job": "8242cce49f16",
@@ -271,7 +295,15 @@
         "p99_dentro_da_meta": false
       },
       "captura_descartes_kernel": 0,
-      "sha256_pcap_gzip": "63221029b121f9f1711541a0ac80a08475a84075b3f41ac6ea81a19489831249"
+      "sha256_pcap_gzip": "63221029b121f9f1711541a0ac80a08475a84075b3f41ac6ea81a19489831249",
+      "retencao_pcap": {
+        "ambiente": "arquivo privado no workspace local",
+        "raiz": "lightsail-capture-retention-dec20",
+        "arquivo_local": "8242cce49f16-hold.pcap.gz",
+        "bytes": 7502579,
+        "sha256_gzip": "63221029b121f9f1711541a0ac80a08475a84075b3f41ac6ea81a19489831249",
+        "sha256_pcap": "f02bebc1c9ac3254168e51f54fdf05674b2ebed9d5d126c27e82bf2b1453bf81"
+      }
     }
   ],
   "memoria": "limite efetivo da unidade com verificação de OOM ao final antes de TEARDOWN OK"

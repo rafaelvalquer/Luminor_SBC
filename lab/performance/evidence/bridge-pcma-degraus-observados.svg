@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 395" role="img" aria-labelledby="title desc">
+<title id="title">Bridge PCMA local nas três máquinas</title>
+<desc id="desc">Maior degrau observado de 60 segundos com SIP e RTP válidos, número de chamadas e CAPS medidos por perfil.</desc>
+<rect width="860" height="395" rx="14" fill="#f7f9fc"/>
+<g font-family="DejaVu Sans, sans-serif" fill="#14213a">
+<text x="30" y="43" font-size="23" font-weight="bold">Bridge PCMA local nas três máquinas</text>
+<text x="30" y="70" font-size="14">Maior degrau observado de 60 s com SIP e RTP válidos em cada perfil</text>
+<text x="266" y="109" font-size="14" font-weight="bold">Chamadas simultâneas</text>
+<text x="545" y="109" font-size="14" font-weight="bold">CAPS medidos</text>
+<text x="726" y="109" font-size="14" font-weight="bold">p99 interno</text>
+<rect x="25" y="122" width="810" height="41" rx="5" fill="#eaf0f8"/>
+<text x="35" y="138" font-size="14" font-weight="bold">Ryzen · Userspace</text>
+<text x="35" y="154" font-size="11">4 vCPUs para o SBC</text>
+<rect x="268" y="130" width="195.0" height="11" rx="3" fill="#256b78"/>
+<text x="469.0" y="140" font-size="13">2.400</text>
+<rect x="547" y="130" width="110.8" height="11" rx="3" fill="#3d739e"/>
+<text x="663.8" y="140" font-size="13">480,2</text>
+<text x="727" y="140" font-size="13" fill="#9c461e">96,996 ms</text>
+<rect x="25" y="174" width="810" height="41" rx="5" fill="#eaf0f8"/>
+<text x="35" y="190" font-size="14" font-weight="bold">Hostinger · Userspace</text>
+<text x="35" y="206" font-size="11">2 vCPUs para o SBC</text>
+<rect x="268" y="182" width="40.3" height="11" rx="3" fill="#256b78"/>
+<text x="314.3" y="192" font-size="13">496</text>
+<rect x="547" y="182" width="23.1" height="11" rx="3" fill="#3d739e"/>
+<text x="576.1" y="192" font-size="13">100,0</text>
+<text x="727" y="192" font-size="13" fill="#526075">Pendente</text>
+<rect x="25" y="226" width="810" height="41" rx="5" fill="#eaf0f8"/>
+<text x="35" y="242" font-size="14" font-weight="bold">Lightsail · Userspace</text>
+<text x="35" y="258" font-size="11">1 vCPU para o SBC</text>
+<rect x="268" y="234" width="12.2" height="11" rx="3" fill="#256b78"/>
+<text x="286.2" y="244" font-size="13">150</text>
+<rect x="547" y="234" width="6.7" height="11" rx="3" fill="#3d739e"/>
+<text x="559.7" y="244" font-size="13">29,0</text>
+<text x="727" y="244" font-size="13" fill="#9c461e">14,355 ms</text>
+<rect x="25" y="278" width="810" height="41" rx="5" fill="#eaf0f8"/>
+<text x="35" y="294" font-size="14" font-weight="bold">Lightsail · Kernel</text>
+<text x="35" y="310" font-size="11">1 vCPU para o SBC</text>
+<rect x="268" y="286" width="6.5" height="11" rx="3" fill="#256b78"/>
+<text x="280.5" y="296" font-size="13">80</text>
+<rect x="547" y="286" width="3.7" height="11" rx="3" fill="#3d739e"/>
+<text x="556.7" y="296" font-size="13">16,0</text>
+<text x="727" y="296" font-size="13" fill="#9c461e">14,249 ms</text>
+<text x="31" y="355" font-size="12">Os perfis usam recursos e topologias registrados em cada evidência.</text>
+<text x="31" y="374" font-size="12">Todos os p99 internos medidos nestes degraus superaram a meta de 5 ms.</text>
+</g></svg>

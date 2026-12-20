@@ -42,7 +42,7 @@
 | EXTRA | Forced, Intelligent Media, NAT, failover, renegociação | Pendente | Pendente | Pendente |
 | CPU | Afinidade, escalas de CPU, threads e workers | Pendente | Bridge local a 400/80 passou com 1 e 2 vCPUs do SBC. Escala dos demais modos e eficiência multicore pendentes. [Dados](evidence/bridge-affinity.json) | Pendente |
 | RATE | CAPS, CPS, concorrência estável e recuperação | Pendente | Pendente | Pendente |
-| MIX | Perfis A–F | Pendente | Pendente | Pendente |
+| MIX | Perfis A–F | Pendente | A, B e C passaram em blocos de 100 chamadas. D, E e F pendentes. [Prova](evidence/mixed-profiles-abc-hostinger.json) | Pendente |
 | OBS | Perfis isolados e combinados a carga fixa | Pendente | Pendente | Pendente |
 | LIMIT | Descoberta, refinamento, 3 repetições sustentadas e verificação da margem | Pendente | Pendente | Pendente |
 
@@ -69,3 +69,9 @@ O Ryzen passou dois ABBA locais de RC.2 a 10/5 com PCMA e PCMU ↔ G.729, quatro
 O ABBA EVI da Hostinger completou quatro blocos de 40 chamadas no mix 50% Bridge PCMA e 50% PCMA ↔ G.729. [Provas](evidence/observability-evi-native-hostinger.json)
 
 O ABBA Ryzen RC.2 a 400/200 ficou inválido no último bloco PCMU Standard. Os dois SIPp completaram 390 de 400 diálogos no bloco, com falhas no encerramento e zero descartes na captura. [Provas](evidence/rc2-ryzen-abba-400-invalid.json)
+
+O Bridge Kernel Lightsail a 15/3 por 300 s passou SIP, continuidade nas quatro pernas e contadores nas 30 portas. O p99 interno de 11,633 ms excedeu a meta. [Prova](evidence/bridge-kernel-lightsail-15-300.json)
+
+A comparação Bridge Kernel e Userspace local 36/8 por 60 s passou as quatro rodadas em SIP, RTP e drenagem. Um p99 interno por modo passou em 5 ms. [Prova](evidence/bridge-kernel-userspace-lightsail-local-abba.json)
+
+Os ensaios funcionais NAT IPv4 e failover 503 → 200 passaram na Lightsail com mídia PCMA nos dois sentidos e drenagem. [NAT](evidence/nat-lightsail-functional.json) · [Failover](evidence/failover-lightsail-functional.json)

@@ -1,0 +1,25 @@
+{
+  "status": "PASS_FUNCIONAL",
+  "host": "lightsail",
+  "registro_privado": "luminor-perf-nat.RIvf44Ku",
+  "sha256_host_igual": "7c4fcba07687a577efd131de8d0a2fd7ef9ffd539b656ede22778f362aedff7f",
+  "sha256_pcap": {
+    "sbc.pcap": "9fa2eebb9733d81b05454f9ddb90bfa5f7549962c2ab6f1f44439e646d927a39",
+    "client.pcap": "05e0a6b661dbc1bffffb69dfd33f6274e8fbdb5616bb08ad9b80fb900e1721d5"
+  },
+  "captura_descartes_kernel": 0,
+  "escopo": "SNAT IPv4 em três namespaces isolados",
+  "audio": {
+    "segundos": 4,
+    "pacotes_por_sentido": 200,
+    "uac_hz": 880,
+    "uas_hz": 440,
+    "janelas_validas_por_sentido": 20
+  },
+  "sessoes_ng_ativas": 1,
+  "sessoes_ng_finais": 0,
+  "endereco_cliente": "10.61.0.2",
+  "porta_rtp_cliente": 21000,
+  "endereco_traduzido": "192.168.56.10",
+  "porta_rtp_traduzida": 41000
+}

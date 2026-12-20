@@ -44,3 +44,5 @@ No Ryzen de uma CPU, o intervalo de transição de continuidade no Bridge PCMA f
 Os pares nas tabelas indicam chamadas simultâneas e CAPS configurados. Compare variantes a partir da mesma topologia e classe de tráfego. As fronteiras de continuidade e de p99 podem ocorrer em patamares distintos.
 
 A Hostinger cumpriu a meta de p99 e os critérios de SIP, RTP e drenagem na primeira execução de 30 min a 50 chamadas e 4 CAPS em RC.2 Optimized. A afirmação de capacidade sustentável depende das outras repetições. [Evidência](evidence/rc2-local-pcma-50-4-1800.json)
+
+Os maiores degraus Bridge com 60 s de SIP e mídia válidos estão reunidos nos formatos [CSV](evidence/bridge-pcma-degraus-observados.csv) e [gráfico](evidence/bridge-pcma-degraus-observados.svg).

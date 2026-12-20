@@ -17,3 +17,7 @@ A Hostinger local a 100/8 em RC.2 Optimized cumpriu o p99 interno por 30 min e f
 A tentativa Kernel de cinco minutos a 15/3 (job `11adbc4f2fe1`) parou na guarda antes da carga. A guarda exige 1.310.720 KiB livres e 114.688 KiB de RAM disponível. A verificação depois da recusa mediu 1.103.508 KiB livres em disco e 210.496 KiB de RAM disponível. A janela de 30 min a 36/8 exigiria 4.251.648 KiB livres com orçamento ampliado de captura.
 
 A Hostinger tem uma janela completa de 30 min a 50/4 no RC.2 Optimized PCMA ↔ G.729, com p99 interno de 1,879 ms. Restam as repetições e a verificação da margem. No Ryzen, a janela de 30 min a 52/4 cumpriu a meta SIP/RTP e p99 interno. O resumo foi reprocessado depois de uma falha em I/O, e a prova final de sockets do executor original ficou ausente. [Hostinger](evidence/rc2-local-pcma-50-4-1800.json) · [Ryzen](evidence/bridge-ryzen-52-4-1800.json)
+
+Após transferir capturas verificadas para retenção privada, a Lightsail completou o refinamento Kernel 15/3 por cinco minutos com mídia íntegra e p99 de 11,633 ms. A execução terminou com 1.293.440 KiB livres após compactar o PCAP. Sustentação para a carga de 36 chamadas segue condicionada a espaço de captura. [Prova](evidence/bridge-kernel-lightsail-15-300.json)
+
+A segunda janela Hostinger a 50 chamadas e 4 CAPS em RC.2 Optimized também cumpriu SIP, mídia, drenagem e p99 interno, de 2,203 ms. A terceira repetição começou depois dos blocos mistos. [Prova](evidence/rc2-local-pcma-50-4-1800-r2.json)

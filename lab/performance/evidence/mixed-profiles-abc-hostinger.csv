@@ -1,0 +1,4 @@
+perfil,bridge_chamadas,transcoding_chamadas,bridge_caps_medidos,transcoding_caps_medidos,cpu_s_cgroup_sbc,memoria_pico_bytes,sip_p99_bridge_ms,sip_p99_transcoding_ms,marcos_cdr
+A,80,20,8.001,2.0,1.922129,85970944,21.577,24.597,500
+B,20,80,2.0,8.0,2.533435,84471808,19.032,24.245,500
+C,50,50,5.0,5.0,2.040245,86425600,23.481,22.406,500

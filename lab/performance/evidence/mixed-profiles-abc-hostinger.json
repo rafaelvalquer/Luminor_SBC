@@ -1,0 +1,185 @@
+{
+  "schema": 1,
+  "status": "PASS_EXPLORATORIO",
+  "maquina": "hostinger",
+  "escopo": "tráfego misto local, dois namespaces e EVI individual",
+  "segundos_de_oferta": 10,
+  "caps_agregados": 10,
+  "repeticoes_por_perfil": 1,
+  "rodadas": [
+    {
+      "perfil": "A",
+      "caps_por_classe": {
+        "bridge": 8,
+        "transcode": 2
+      },
+      "registro_privado": "luminor-p7-native.Ui3FS22Y",
+      "sha256_resumo_original": "7a76487a30a0a596e01be6686689b6b3679a4c19e12b0aa7de6eac0748a2332d",
+      "block": 1,
+      "evi": "individual",
+      "calls": 100,
+      "cdr": 500,
+      "pcap_sha256": "aa7d69b052b7ec1b0a70403873deba7cfaec45e33b404f68fca1777974377e32",
+      "media_session_sampler": "ng-statistics-sessionstotal",
+      "sip_establishment": {
+        "pcma": {
+          "p50_ms": 2.076,
+          "p95_ms": 6.868,
+          "p99_ms": 21.577,
+          "measured_cps": 8.001
+        },
+        "pcma_g729": {
+          "p50_ms": 2.226,
+          "p95_ms": 10.224,
+          "p99_ms": 24.597,
+          "measured_cps": 2.0
+        }
+      },
+      "cpu_usage_usec": 1922129,
+      "cpu_throttled_usec": 0,
+      "peak_memory_bytes": 85970944,
+      "peak_sessions": 37,
+      "cdr_events_while_media_active": 467,
+      "evi_backpressure_reports": 0,
+      "calls_by_class": {
+        "bridge": 80,
+        "transcode": 20
+      },
+      "ng_by_class": {
+        "bridge": {
+          "offered": 80,
+          "answered": 80,
+          "deleted": 80,
+          "remaining": 0
+        },
+        "transcode": {
+          "offered": 20,
+          "answered": 20,
+          "deleted": 20,
+          "remaining": 0
+        }
+      },
+      "ng_pcap_sha256": "8e7583946b7b4e9569f74fe6d180b4eabb08440e5f16fe9ad28082ff142e431b",
+      "cdr_milestones_by_class": {
+        "bridge": 400,
+        "transcode": 100
+      }
+    },
+    {
+      "perfil": "B",
+      "caps_por_classe": {
+        "bridge": 2,
+        "transcode": 8
+      },
+      "registro_privado": "luminor-p7-native.6CFP0RmP",
+      "sha256_resumo_original": "ff52aead5ff5fb417a420e8c840b4dad416eb6f00894b65f8f86ed36e4ce99b9",
+      "block": 1,
+      "evi": "individual",
+      "calls": 100,
+      "cdr": 500,
+      "pcap_sha256": "85dc22f9eefce49949aafc4274384118fe85a82d81f1203e08d4d0dfae7126a9",
+      "media_session_sampler": "ng-statistics-sessionstotal",
+      "sip_establishment": {
+        "pcma": {
+          "p50_ms": 3.124,
+          "p95_ms": 6.168,
+          "p99_ms": 19.032,
+          "measured_cps": 2.0
+        },
+        "pcma_g729": {
+          "p50_ms": 2.261,
+          "p95_ms": 5.58,
+          "p99_ms": 24.245,
+          "measured_cps": 8.0
+        }
+      },
+      "cpu_usage_usec": 2533435,
+      "cpu_throttled_usec": 0,
+      "peak_memory_bytes": 84471808,
+      "peak_sessions": 37,
+      "cdr_events_while_media_active": 467,
+      "evi_backpressure_reports": 0,
+      "calls_by_class": {
+        "bridge": 20,
+        "transcode": 80
+      },
+      "ng_by_class": {
+        "bridge": {
+          "offered": 20,
+          "answered": 20,
+          "deleted": 20,
+          "remaining": 0
+        },
+        "transcode": {
+          "offered": 80,
+          "answered": 80,
+          "deleted": 80,
+          "remaining": 0
+        }
+      },
+      "ng_pcap_sha256": "4cfb5c1ff8ce160083386c0c5289146f13a1e8a7add9e33a3d9e95a75f4f47ba",
+      "cdr_milestones_by_class": {
+        "bridge": 100,
+        "transcode": 400
+      }
+    },
+    {
+      "perfil": "C",
+      "caps_por_classe": {
+        "bridge": 5,
+        "transcode": 5
+      },
+      "registro_privado": "luminor-p7-native.O7wtPadT",
+      "sha256_resumo_original": "f48796ce02c4220552707dc5161def4b4489fcbc894d2f02bc06b3ca3eae4d74",
+      "block": 1,
+      "evi": "individual",
+      "calls": 100,
+      "cdr": 500,
+      "pcap_sha256": "ff28760e70d718a58308c1a5733549a5bbace6e0e0dae0138ef4c043d7c8b50a",
+      "media_session_sampler": "ng-statistics-sessionstotal",
+      "sip_establishment": {
+        "pcma": {
+          "p50_ms": 1.929,
+          "p95_ms": 5.654,
+          "p99_ms": 23.481,
+          "measured_cps": 5.0
+        },
+        "pcma_g729": {
+          "p50_ms": 2.178,
+          "p95_ms": 5.384,
+          "p99_ms": 22.406,
+          "measured_cps": 5.0
+        }
+      },
+      "cpu_usage_usec": 2040245,
+      "cpu_throttled_usec": 0,
+      "peak_memory_bytes": 86425600,
+      "peak_sessions": 36,
+      "cdr_events_while_media_active": 466,
+      "evi_backpressure_reports": 0,
+      "calls_by_class": {
+        "bridge": 50,
+        "transcode": 50
+      },
+      "ng_by_class": {
+        "bridge": {
+          "offered": 50,
+          "answered": 50,
+          "deleted": 50,
+          "remaining": 0
+        },
+        "transcode": {
+          "offered": 50,
+          "answered": 50,
+          "deleted": 50,
+          "remaining": 0
+        }
+      },
+      "ng_pcap_sha256": "4c135a8d1f5545840e1ba547290e32c3dd91e31eb51f82f096ae95e43f713b6d",
+      "cdr_milestones_by_class": {
+        "bridge": 250,
+        "transcode": 250
+      }
+    }
+  ]
+}
