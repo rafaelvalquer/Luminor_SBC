@@ -14,7 +14,7 @@ fault=
 late_args=()
 case "$scenario" in
     failover) ;;
-    identity|retained-failover) [[ $mode == default ]] ;;
+    identity|retained-failover|remote-503|early-503|no-200|timeout-cancel|timeout-direct) [[ $mode == default ]] ;;
     fault-nonce|fault-top-context|fault-context|fault-bind-shm|fault-request-register|fault-reply-shm|fault-reply-register|fault-reply-shm-late|fault-reply-register-late)
         [[ $mode == default ]]
         fault=${scenario#fault-}
@@ -73,7 +73,9 @@ fi
 ip link set lo up
 for address in 192.168.56.{10,20,30,31}; do ip addr add "$address/32" dev lo; done
 profile_scenario=failover
-if [[ $fault == top-context ]]; then profile_scenario=bye-481; fi
+case "$scenario" in
+    fault-top-context|remote-503|early-503|no-200|timeout-cancel|timeout-direct) profile_scenario=bye-481 ;;
+esac
 python3 -B "$repo/lab/check-sip-ladder-native.py" profile "$repo" "$out/profile.json" "$profile_scenario"
 python3 - "$out/profile.json" <<'PYTHON'
 import json
@@ -95,6 +97,9 @@ identity=${LUMINOR_LAB_NG_CONTEXT_IDENTITY:-0}
 compile_args=()
 if [[ $identity == 1 ]]; then compile_args=(--ng-context-identity); fi
 python3 -B "$repo/engines/opensips/compile-trunks.py" "$out/profile.json" --out "$work/sip.cfg" "${compile_args[@]}"
+if [[ $scenario == timeout-direct ]]; then
+    sed -i '/^loadmodule "tm.so"/a modparam("tm", "fr_timeout", 2)' "$work/sip.cfg"
+fi
 if [[ $fault ]]; then
     # Use the same private MI transport as other functional fixtures. The
     # shorter lab timeout makes a tuple without a lifetime observable quickly.
@@ -135,6 +140,8 @@ if [[ $scenario == identity ]]; then
 elif [[ $scenario == retained-failover ]]; then
     LUMINOR_FAILOVER_MEDIA=1 LUMINOR_FAILOVER_TERMINAL_RETENTION=1 timeout 100 \
         python3 -E -B "$repo/lab/check-cdr-evi-failure.py" failover >"$out/endpoints.log" 2>&1 || status=$?
+elif [[ $scenario == remote-503 || $scenario == early-503 || $scenario == no-200 || $scenario == timeout-cancel || $scenario == timeout-direct ]]; then
+    timeout 60 python3 -E -B "$repo/lab/check-cdr-evi-failure.py" "$scenario" >"$out/endpoints.log" 2>&1 || status=$?
 elif [[ $fault ]]; then
     python3 -B "$repo/lab/check-p2-ng-identity-fault.py" send --result "$out/result.json" \
         "${late_args[@]}" >"$out/endpoints.log" 2>&1 || status=$?

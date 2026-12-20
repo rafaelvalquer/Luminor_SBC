@@ -118,6 +118,7 @@ if [[ $recovery == 1 ]]; then
     patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-guard-active-recovery-with-w2.patch"
 fi
 patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-bind-b2b-ng-context-identity.patch"
+patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-immediate-b2b-setup-failure-delete.patch"
 if [[ $ng_identity_faults == 1 ]]; then
     python3 -B "$repo/lab/inject-p2-ng-context-identity-faults.py" "$PWD"
 fi

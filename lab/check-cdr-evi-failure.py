@@ -59,8 +59,13 @@ with ExitStack() as stack:
         caller.destination = response.fields["to"]
         caller.send_request("ACK", cseq=seq, branch=branch)
         print(json.dumps({"primary": "silent", "final": 408}))
-    elif scenario in ("no-200", "remote-408"):
-        reply = "486 Busy Here" if scenario == "no-200" else "408 Request Timeout"
+    elif scenario in ("no-200", "remote-408", "remote-503", "early-503"):
+        if scenario == "early-503":
+            primary.send_reply(first, "183 Session Progress", body=primary.sdp("sendrecv"))
+            progress = expect(caller.sip, "SIP/2.0", cseq=f"{seq} INVITE", status=183)
+            sip["validate_sdp"](progress.body, "sendrecv")
+        reply = {"no-200": "486 Busy Here", "remote-408": "408 Request Timeout",
+                 "remote-503": "503 Service Unavailable", "early-503": "503 Service Unavailable"}[scenario]
         status = int(reply[:3])
         primary.send_reply(first, reply)
         expect(primary.sip, "ACK", cseq=first.fields["cseq"].replace("INVITE", "ACK"))

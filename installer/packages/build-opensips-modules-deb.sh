@@ -85,6 +85,7 @@ install -m 0644 "$root/engines/opensips/patches/3.6.10-select-b2b-reinvite-leg.p
 install -m 0644 "$root/engines/opensips/patches/3.6.10-pin-b2b-ingress-tls-flow.patch" "$doc/"
 install -m 0644 "$root/engines/opensips/patches/3.6.10-send-b2b-rtp-dtmf-info.patch" "$doc/"
 install -m 0644 "$root/engines/opensips/patches/3.6.10-bind-b2b-ng-context-identity.patch" "$doc/"
+install -m 0644 "$root/engines/opensips/patches/3.6.10-immediate-b2b-setup-failure-delete.patch" "$doc/"
 install -m 0644 "$root/engines/opensips/patches/3.6.10-validate-rtpengine-notification-json.patch" "$doc/"
 install -m 0644 "$root/engines/opensips/patches/3.6.10-require-strict-rtp-payload-confirmation.patch" "$doc/"
 install -m 0644 "$root/engines/opensips/patches/3.6.10-reserve-b2b-session.patch" "$doc/"

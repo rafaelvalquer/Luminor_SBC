@@ -1,0 +1,163 @@
+--- a/modules/rtp_relay/rtp_relay.h
++++ b/modules/rtp_relay/rtp_relay.h
+@@ -40,2 +40,4 @@
+ #define RTP_RELAY_SESS_RTCP_WINDOW (1U << 5)
++/* Operation-local: the relay proved exclusive ownership of the failed initial offer. */
++#define RTP_RELAY_SESS_FAILED_SETUP_DELETE (1U << 6)
+ 
+--- a/modules/rtp_relay/rtp_relay_ctx.c
++++ b/modules/rtp_relay/rtp_relay_ctx.c
+@@ -128,3 +128,3 @@
+ static int handle_rtp_relay_ctx_leg_reply(struct rtp_relay_ctx *ctx,
+-		struct sip_msg *rpl, struct sip_msg *req, struct rtp_relay_sess *sess, int type);
++		struct sip_msg *rpl, struct sip_msg *req, struct rtp_relay_sess *sess, int type, int failed_setup);
+ static void rtp_relay_fill_dlg(struct rtp_relay_ctx *ctx, str *dlg_callid,
+@@ -1236,3 +1236,3 @@
+ 	struct rtp_relay_sess *sess;
+-	int type;
++	int type, offered_initial;
+ };
+@@ -1278,2 +1278,39 @@
+ 
++/* Called with the relay context locked. The TM final precedes B2BL's
++ * retry decision; the same policy therefore covers finals without an alternate.
++ * A wildcard delete is safe only for the sole session and no copies. */
++static int failed_setup_delete(struct cell *t, int type, struct tmcb_params *p,
++		struct rtp_relay_b2b_reply *reply)
++{
++	struct rtp_relay_ctx *ctx = reply->ctx;
++	struct rtp_relay_sess *sess = reply->sess;
++	int code = p->code;
++
++	if (!reply->offered_initial || type != TMCB_LOCAL_COMPLETED ||
++			!is_invite(t) || was_cancelled(t) || t->nr_of_outgoings != 1 ||
++			t->uac[0].local_cancel.buffer.s ||
++			(code != 408 && code != 500 && code != 502 && code != 503 && code != 504))
++		return 0;
++	if (p->rpl == FAKED_REPLY) {
++		/* Only TM's own timeout for this INVITE, not a CANCEL or a
++		 * synthetic status belonging to another local operation. */
++		if (code != 408 || t->uas.status != (unsigned int)code)
++			return 0;
++	} else if (!p->rpl || p->rpl->REPLY_STATUS != code)
++		return 0;
++	if (ctx->established || rtp_relay_ctx_established(ctx) || !rtp_relay_ctx_b2b(ctx) ||
++			ctx->sessions.next != &sess->list || ctx->sessions.prev != &sess->list ||
++			!list_empty(&ctx->copy_contexts) || sess->setup_transactions != 1 ||
++			!rtp_sess_pending(sess) || !rtp_sess_ongoing(sess) ||
++			rtp_sess_success(sess) || rtp_sess_late(sess) || !sess->server.node.len)
++		return 0;
++
++	/* In identity mode the B2B owner attached the immutable callid. Its
++	 * tuple prefix must independently match the key used for this dialog. */
++	return ctx->dlg_callid.len > 0 && ctx->callid.len ==
++		ctx->dlg_callid.len + 1 + B2BL_NG_NONCE_LEN &&
++		ctx->callid.s[ctx->dlg_callid.len] == '~' &&
++		!memcmp(ctx->callid.s, ctx->dlg_callid.s, ctx->dlg_callid.len);
++}
++
+ static void rtp_relay_b2b_tm_reply(struct cell* t, int type, struct tmcb_params *p)
+@@ -1297,3 +1334,7 @@
+ 	} else {
+-		handle_rtp_relay_ctx_leg_reply(ctx, p->rpl, p->req, rpl->sess, rpl->type);
++		int immediate = failed_setup_delete(t, type, p, rpl);
++		if (type == TMCB_LOCAL_COMPLETED || (rpl->offered_initial && p->rpl &&
++				p->rpl != FAKED_REPLY && get_body_part(p->rpl, TYPE_APPLICATION, SUBTYPE_SDP)))
++			rpl->offered_initial = 0;
++		handle_rtp_relay_ctx_leg_reply(ctx, p->rpl, p->req, rpl->sess, rpl->type, immediate);
+ 	}
+@@ -1555,2 +1596,3 @@
+ 	param->type = RTP_RELAY_PEER(ltype);
++	param->offered_initial = 0;
+ 	if (rtp_relay_tmb.register_tmcb(p->req, t, TMCB_LOCAL_RESPONSE_OUT|TMCB_LOCAL_COMPLETED,
+@@ -1568,2 +1610,8 @@
+ 	info.body = body;
++	if (rtp_relay_b2b_ng_context_identity) {
++		RTP_RELAY_CTX_LOCK(ctx);
++		if (!ctx->established && sess->setup_transactions < 2)
++			sess->setup_transactions++;
++		RTP_RELAY_CTX_UNLOCK(ctx);
++	}
+ 	if (!info.body || !info.body->len) {
+@@ -1595,2 +1643,6 @@
+ 		}
++		if (ret >= 0 && rtp_relay_b2b_ng_context_identity && anchored_invite &&
++				!get_to(p->req)->tag_value.len && !ctx->established &&
++				str_match(&sess->relay->name, &rtpengine_provider_name))
++			param->offered_initial = 1;
+ 		if (ret < 0) {
+@@ -2967,3 +3019,3 @@
+ static int handle_rtp_relay_ctx_leg_reply(struct rtp_relay_ctx *ctx,
+-		struct sip_msg *rpl, struct sip_msg *req, struct rtp_relay_sess *sess, int type)
++		struct sip_msg *rpl, struct sip_msg *req, struct rtp_relay_sess *sess, int type, int failed_setup)
+ {
+@@ -2981,2 +3033,4 @@
+ 				info.branch = sess->index;
++				if (failed_setup)
++					info.flags |= RTP_RELAY_SESS_FAILED_SETUP_DELETE;
+ 			}
+@@ -3120,3 +3174,3 @@
+ 					NULL, rtp_relay_ctx_branch());
+-			switch (handle_rtp_relay_ctx_leg_reply(ctx, p->rpl, p->req, sess, RTP_RELAY_CALLEE)) {
++			switch (handle_rtp_relay_ctx_leg_reply(ctx, p->rpl, p->req, sess, RTP_RELAY_CALLEE, 0)) {
+ 				case 0:
+--- a/modules/rtp_relay/rtp_relay_ctx.h
++++ b/modules/rtp_relay/rtp_relay_ctx.h
+@@ -127,2 +127,4 @@
+ 	struct rtp_relay_media_attempt *media_attempt;
++	/* Number of local setup transactions on this session, saturated at two. */
++	unsigned char setup_transactions;
+ 	int index;
+--- a/modules/rtpengine/rtpengine.c
++++ b/modules/rtpengine/rtpengine.c
+@@ -3030,3 +3030,3 @@
+ 	struct rtpe_set *set, str *snode, bencode_item_t *extra_dict, int pinned_delete,
+-	struct rtp_relay_media_exchange *media, int capture_window)
++	struct rtp_relay_media_exchange *media, int capture_window, const str *failed_setup_id)
+ {
+@@ -3047,2 +3047,15 @@
+ 		goto error;
++
++	if (failed_setup_id) {
++		str wire_id;
++		/* Inspect the prepared dictionary: script flags can override call-id.
++		 * Keep an explicit operator delay and never append a duplicate key. */
++		if (op == OP_DELETE && bencode_dictionary_get_str(ng_flags.dict, "call-id", &wire_id) &&
++				str_match(&wire_id, failed_setup_id) &&
++				!bencode_dictionary_get(ng_flags.dict, "delete-delay") &&
++				!bencode_dictionary_add_integer(ng_flags.dict, "delete-delay", 0)) {
++			err = "could not encode failed setup delete-delay";
++			goto error;
++		}
++	}
+ 
+@@ -3261,3 +3274,4 @@
+ 		str *flags_str, struct rtpe_set *set, str *node, pv_spec_t *spvar, int pinned_delete,
+-		struct rtp_relay_media_exchange *media, int capture_quality, int capture_window)
++		struct rtp_relay_media_exchange *media, int capture_quality, int capture_window,
++		const str *failed_setup_id)
+ {
+@@ -3270,3 +3284,3 @@
+ 
+-	ret = rtpe_function_call(&bencbuf, msg, op, flags_str, NULL, spvar, set, node, NULL, pinned_delete, media, capture_window);
++	ret = rtpe_function_call(&bencbuf, msg, op, flags_str, NULL, spvar, set, node, NULL, pinned_delete, media, capture_window, failed_setup_id);
+ 	if (!ret)
+@@ -3311,3 +3325,3 @@
+ {
+-	return rtpe_function_call_simple_target(msg, op, flags_str, set, node, spvar, 0, NULL, 0, 0);
++	return rtpe_function_call_simple_target(msg, op, flags_str, set, node, spvar, 0, NULL, 0, 0, NULL);
+ }
+@@ -3320,3 +3334,3 @@
+ 
+-	ret = rtpe_function_call(bencbuf, msg, op, flags_str, body, spvar, set, node, dict, 0, media, capture_window);
++	ret = rtpe_function_call(bencbuf, msg, op, flags_str, body, spvar, set, node, dict, 0, media, capture_window, NULL);
+ 	if (!ret)
+@@ -5530,5 +5544,6 @@
+ 	ret = rtpe_function_call_simple_target(msg, OP_DELETE, newflags, rset, &server->node, NULL,
+-			(sess->flags & RTP_RELAY_SESS_PENDING_CODEC_DELETE) && server->node.len,
++			(sess->flags & (RTP_RELAY_SESS_PENDING_CODEC_DELETE | RTP_RELAY_SESS_FAILED_SETUP_DELETE)) && server->node.len,
+ 			(sess->flags & RTP_RELAY_SESS_MEDIA_CAPTURE) ? sess->media : NULL,
+-			sess->flags & RTP_RELAY_SESS_RTCP_QUALITY, sess->flags & RTP_RELAY_SESS_RTCP_WINDOW);
++			sess->flags & RTP_RELAY_SESS_RTCP_QUALITY, sess->flags & RTP_RELAY_SESS_RTCP_WINDOW,
++			(sess->flags & RTP_RELAY_SESS_FAILED_SETUP_DELETE) ? sess->callid : NULL);
+ 	if (is_dummy_sip_msg(msg) == 0)

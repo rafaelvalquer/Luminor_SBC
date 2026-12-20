@@ -112,3 +112,20 @@ A variante instrumentada foi executada somente em contêiner sem rede externa, u
 | reply-register sem SDP | `42f4fa69b073cd53d4f9dd984a5c7bfc97260a5ccdf0a08c91cf1cc3fb77f33b` |
 
 QG4/QG5 dispõem agora dos controles de falhas reais injetadas e da limpeza de tuplas, além da revisão e do harness de aquisição. Continuam pendentes o INVITE não B2B, o cruzamento de nova transação com teardown, a prova de notificação DTMF tardia e a validação do contrato integral do pacote. A correção da origem RTP após 503 no prazo padrão permanece separada.
+
+## Quinto build preliminar de remoção seletiva
+
+O patch `c941caf92c41fbd9f9a778c4c37d25460c307235b7f6ab0a6d87577c594a1d3c` foi aplicado com `patch -F0` às variantes básica, W2 e recovery. O harness C local aprovou os cinco finais SIP elegíveis, timeout TM sintético e controles negativos, com SHA-256 `a91cea182d9ded84e6b5248269ad558a1cff5e97f0b1abcb22a2974ba05b39d7`. O pacote preliminar `0.1.0+w2runtime+ngid5` foi criado com `installer/packages/build-opensips-modules-deb.sh` em Docker sem rede e tem SHA-256 `c3b382e597b7b8e4e5a83ced70a504de529c46411a3b75d782c4697ebdb3d8a0`, manifesto do conjunto de bancada `b49982acd059a15cec161a18f4a944a4cf539d30dc55865e6c6583a5c0ad1cef`. O envelope ainda carrega configuração/Alpha da fixture anterior e a identidade foi ativada explicitamente.
+
+Executou-se `LUMINOR_LAB_NG_CONTEXT_IDENTITY=1 bash lab/verify-p7-failover-rtp-delete-delay.sh /proof/test-bundle-5 default /proof/<cenário>-candidate-5 <cenário>` em contêineres sem rede, com captura em loopback. A prova `retained-failover` confirmou a sequência offer/delete/offer/answer/delete com um ID, override zero apenas na primeira remoção, áudio PCMA/RTP e RTCP nos dois sentidos, BYE 200 e expiração terminal entre 25 e 40 segundos, zero sessões e zero descarte de captura. Os controles diretos ampliam o oráculo de fio.
+
+| Cenário | Resultado | SHA-256 de `call.pcap` |
+| --- | --- | --- |
+| retained-failover | PASS | `4c27ca723c5c944c02b4a37316a9c86232306ed396b13d4e75feaa54b196df57` |
+| remote-503 | PASS | `960a90fcfe34b6a2a5399bb44c1b7cdf5067e5e90e5ccf58c0e59456b84d03bd` |
+| early-503 | PASS | `3e07fee50504cbabc6e5046b530f6f6bc741dbc60fab5be9e55b9fea3946dfdb` |
+| no-200 (486) | PASS | `07076230c3b2c23d8f6423ea0914d85d8e75e7db4c5e330660df3c998e2a26d0` |
+| timeout-cancel | PASS | `53bf6c9a58b9bab33e14864aaa335c0fd0529817eb4a71a1f2c42837ec6b76ea` |
+| timeout-direct | FAIL, 408 local e delete sem override | `7da564ce5892d5d949565b2971e242b89ed47630922d0fbc3b8dd76fdf8ce6a2` |
+
+Artefatos preservados no volume `luminor-p2-ng-identity-v010`. A revisão independente identificou três bloqueadores por inspeção. Primeiro, o TM libera o lock de replies antes dos callbacks; um final pode anteceder a callback de uma provisória já aceita, e esta pode carregar um ponteiro de sessão obsoleto. Os campos de CANCEL e status exigem snapshot coerente no ponto serializado, sem inversão de locks. Segundo, a montagem do delete usa `ctx->flags` quando `ctx->delete` está definido, podendo perder o prazo explícito. Terceiro, a falha de delete pode deixar a retirada da oferta inconclusiva e permitir oferta seguinte com o mesmo ID. O contrato exige política de fail-closed para a tentativa seguinte quando não houver confirmação. Os três riscos são achados estáticos e ainda requerem regressões específicas. A remoção imediata de setup exclusivo sem alternativa foi confirmada no controle `remote-503` e integra a política seletiva. Pendente correção, reavaliação QG4/QG5, controles de concorrência, atraso explícito global/perna, confirmação NG perdida e correlação de observações/recibos W2 sob o novo comportamento. O build 5 não está apto à homologação.
