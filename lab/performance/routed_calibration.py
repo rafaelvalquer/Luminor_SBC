@@ -57,9 +57,9 @@ def command(role, job, runtime, hold=None, host=None, forwarding="userspace", ca
     ) or (forwarding == "kernel" and host != "lightsail"):
         raise ValueError("AUTO e Kernel exigem rodada curta e runtime pareado do SBC. Kernel exige Lightsail.")
     local_rc2 = bool(rc2 and local_bridge)
-    if local_rc2 and (role != "generator" or not qualify or host != "hostinger"
+    if local_rc2 and (role != "generator" or not qualify or host not in {"hostinger", "lightsail"}
                       or forwarding != "userspace" or runtime is None):
-        raise ValueError("RC.2 local exige Hostinger, runtime pareado e Userspace")
+        raise ValueError("RC.2 local exige host de bancada, runtime pareado e Userspace")
     profile = "rc2-local" if local_rc2 else f"rc2-routed-{role}" if rc2 else None
     plan = hold_plan(hold[0], caps, hold[1], budget, profile=profile) if hold is not None else None
     if plan and plan.window > 60 and role == "sbc" and (runtime is None or forwarding != "userspace"):
@@ -101,6 +101,9 @@ def command(role, job, runtime, hold=None, host=None, forwarding="userspace", ca
             for source in (*compiler.glob("*.py"), compiler / "templates/p0.cfg",
                            compiler / "templates/p1-trunks.example.json", ROOT / "lab/sipp/p0-uac.xml"):
                 files[source.relative_to(ROOT).as_posix()] = source
+        if local_rc2:
+            files["lab/performance/bridge_internal_latency.py"] = HERE / "bridge_internal_latency.py"
+            files["lab/check-p7-media-call-correlation.py"] = ROOT / "lab/check-p7-media-call-correlation.py"
         if role == "generator":
             files["p0-uas-g729.xml"] = ROOT / "lab/sipp/p0-uas-g729.xml"
     if local_bridge and (not qualify or runtime is None or
@@ -142,10 +145,12 @@ def command(role, job, runtime, hold=None, host=None, forwarding="userspace", ca
     entry = (f"{root}/routed_qualify.sh {job} {host} {scope} {local_sbc_vcpus}{hold_args}" if qualify else
              f"{root}/routed_node.sh {role} {job} {mode} {host} {forwarding}{hold_args}")
     memory_mib = 1024 if local_bridge and host == "hostinger" else 275
+    queue_wait = 30 if local_rc2 and host == "lightsail" else 0
+    lock_option = f"-w {queue_wait}" if queue_wait else "-n"
     launch = (f"{sudo}systemd-run --quiet --pipe --wait --collect --unit={unit} "
-              f"-p RuntimeMaxSec={seconds}s -p TimeoutStopSec=15s -p KillMode=control-group "
+              f"-p RuntimeMaxSec={seconds + queue_wait}s -p TimeoutStopSec=15s -p KillMode=control-group "
               f"-p TasksMax=96 -p MemoryMax={memory_mib}M -p LimitNOFILE={descriptor_limit} -p LimitFSIZE={fsize} -p UMask=0077 "
-              f"-p WorkingDirectory={root} /usr/bin/flock -n -E 75 {lock} "
+              f"-p WorkingDirectory={root} /usr/bin/flock {lock_option} -E 75 {lock} "
               f"/bin/bash {entry}")
     shell = (f'set -eu; umask 077; IFS= read -r -t 45 payload; mkdir -m 700 {root}; cd {root}; '
              'printf %s "$payload" | tr -d "\\r" | base64 -d > suite.tar.gz; unset payload; '

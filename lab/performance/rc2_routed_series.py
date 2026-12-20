@@ -20,11 +20,12 @@ def local_budget(window):
     return SafetyBudget(capture_mib=12288) if window == 1800 else DEFAULT_BUDGET
 
 
-def run_local(job, evidence, calls, caps, window, runtime, profile):
-    budget = local_budget(window)
+def run_local(job, evidence, calls, caps, window, runtime, profile, *, host="hostinger"):
+    budget = local_budget(window) if host == "hostinger" else DEFAULT_BUDGET
     plan = hold_plan(calls, caps, window, budget, profile="rc2-local")
-    ssh, payload = command("generator", job, runtime, (calls, window), host="hostinger",
-                           caps=caps, rc2=profile, budget=budget, qualify=True, local_bridge=True)
+    ssh, payload = command("generator", job, runtime, (calls, window), host=host,
+                           caps=caps, rc2=profile, budget=budget, qualify=True, local_bridge=True,
+                           local_sbc_vcpus=1 if host == "lightsail" else 2)
     output, errors = evidence / "local-stdout.log", evidence / "local-stderr.log"
     with output.open("xb") as stdout, errors.open("xb") as stderr:
         with subprocess.Popen(ssh, stdin=subprocess.PIPE, stdout=stdout, stderr=stderr) as process:
@@ -49,7 +50,7 @@ def run_local(job, evidence, calls, caps, window, runtime, profile):
     ordered = len(captures) == len(proofs) == len(drained) == len(closed) == 1 and (
         next(iter(captures)) < next(iter(proofs)) < drained[0] < closed[0])
     report = {
-        "topologia": "local-bridge", "hosts": {"sbc": "hostinger", "generator": "hostinger"},
+        "topologia": "local-bridge", "hosts": {"sbc": host, "generator": host},
         "forwarding": "userspace", "rc2_variant": profile.variant, "rc2_codec": profile.codec,
         "rc2_runtime_index_sha256": sha256(runtime).hexdigest(), "scope": plan.scope,
         "status": "provisorio", "quality_valid": False,
@@ -67,7 +68,7 @@ def run_local(job, evidence, calls, caps, window, runtime, profile):
         reason = next((line for line in reversed(details) if line.startswith(("FAIL_", "Falha"))),
                       "confira os relatórios provisórios e logs locais")
         raise RuntimeError(f"Rodada local RC.2 sem prova completa. {reason}")
-    measure_report(report, calls, caps, window, profile.codec, profile.variant, "hostinger", local=True)
+    measure_report(report, calls, caps, window, profile.codec, profile.variant, host, local=True)
     report["quality_valid"] = True
     report["status"] = "preliminar"
     atomic_json(evidence / f"{name}.json", report)
@@ -78,10 +79,8 @@ def series(args):
     if not base.is_dir() or base.is_relative_to(ROOT):
         raise ValueError("Use diretório privado fora do checkout")
     local = getattr(args, "local", False)
-    if local and args.sbc != "hostinger":
-        raise ValueError("O diagnóstico RC.2 local usa o runtime pareado da Hostinger")
     plan_profiles = ("rc2-local",) if local else ("rc2-routed-generator", "rc2-routed-sbc")
-    budget = local_budget(args.window) if local else DEFAULT_BUDGET
+    budget = local_budget(args.window) if local and args.sbc == "hostinger" else DEFAULT_BUDGET
     for profile in plan_profiles:
         hold_plan(args.calls, args.caps, args.window, budget, profile=profile)
     runtime = runtime_index(args.runtime)
@@ -146,7 +145,7 @@ def series(args):
                 try:
                     with (attempt / "executor.log").open("x", encoding="utf-8") as output, redirect_stdout(output):
                         if local:
-                            run_local(job, evidence, args.calls, args.caps, args.window, runtime, profiles[variant])
+                            run_local(job, evidence, args.calls, args.caps, args.window, runtime, profiles[variant], host=args.sbc)
                         else:
                             run(job, evidence, args.caps, runtime, (args.calls, args.window),
                                 sbc_host=args.sbc, rc2=profiles[variant])

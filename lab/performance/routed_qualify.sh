@@ -14,7 +14,7 @@ fi
 root=$PWD
 local_rc2=
 if [[ -f rc2/profile.json ]]; then
-    [[ $scope == local-bridge && $host == hostinger && $# == 4 ]]
+    [[ $scope == local-bridge && $# == 4 ]]
     local_rc2=yes
     set -- "$@" rc2-local
 fi
@@ -75,7 +75,17 @@ unshare --net /bin/bash -c '
     if [[ $host == lightsail ]]; then generator_cpus=1; fi
     taskset -c "0-$((sbc_vcpus-1))" /bin/bash "$root/routed_sbc.sh" routed hold userspace "$host" "$sbc_lifetime" "$port_max" > local-sbc.log 2>&1 &
     sbc=$!
-    trap "kill -TERM $sbc 2>/dev/null || true; wait $sbc || true" EXIT
+    hold_pid=
+    stop_children() {
+        local child
+        for child in "$hold_pid" "$sbc"; do
+            if [[ $child ]]; then kill -TERM "$child" 2>/dev/null || true; fi
+        done
+        for child in "$hold_pid" "$sbc"; do
+            if [[ $child ]]; then wait "$child" || true; fi
+        done
+    }
+    trap stop_children EXIT
     for ((attempt=0; attempt<60; attempt++)); do
         if grep -Fxq "READY SBC" local-sbc.log; then break; fi
         kill -0 "$sbc"
@@ -83,9 +93,39 @@ unshare --net /bin/bash -c '
     done
     grep -Fxq "READY SBC" local-sbc.log
     hold_rc=0
-    taskset -c "$generator_cpus" prlimit --nofile="$7:$7" -- /bin/bash "$root/routed_hold.sh" "$1" "$2" "$3" local-bridge "${@:4}" || hold_rc=$?
+    proof_rc=0
+    hold_command=(taskset -c "$generator_cpus" prlimit --nofile="$7:$7" -- /bin/bash
+                  "$root/routed_hold.sh" "$1" "$2" "$3" local-bridge "${@:4}")
+    if [[ $local_rc2 && $host == lightsail ]]; then
+        LUMINOR_PERF_RC2_DEFER_VALIDATION=1 "${hold_command[@]}" &
+        hold_pid=$!
+        while [[ ! -f rc2-capture.ready ]] && kill -0 "$hold_pid" 2>/dev/null; do sleep .1; done
+        proof_rc=1
+        if [[ -f rc2-capture.ready ]]; then
+            if kill -0 "$sbc" 2>/dev/null; then
+                proof_rc=0
+                python3 -B lab/performance/routed_rc2.py after rc2 "$1" "$media_s" > rc2-after.json || proof_rc=$?
+                kill -TERM "$sbc" 2>/dev/null || true
+            fi
+            wait "$sbc" || true
+            sbc=
+            if ss -H -lntu | awk "{print \$5}" | grep -Eq "^(192\.168\.56\.20:5060|127\.0\.0\.1:2223[01])$"; then
+                echo "FAIL_RESOURCE_LIMIT listeners das engines ainda ativos antes da análise RC.2" >&2
+                proof_rc=1
+            else
+                : > rc2-validation.ready
+            fi
+        fi
+        wait "$hold_pid" || hold_rc=$?
+        hold_pid=
+    else
+        "${hold_command[@]}" || hold_rc=$?
+        if [[ $local_rc2 ]]; then
+            python3 -B lab/performance/routed_rc2.py after rc2 "$1" "$media_s" > rc2-after.json || proof_rc=$?
+        fi
+    fi
     if [[ $local_rc2 ]]; then
-        python3 -B lab/performance/routed_rc2.py after rc2 "$1" "$media_s" > rc2-after.json
+        ((proof_rc == 0)) || exit "$proof_rc"
         printf "RC2 PROOF %s\n" "$(cat rc2-after.json)"
     elif ((hold_rc == 0)); then
         python3 -B lab/rtpengine_ng.py list > local-ng.json
@@ -96,5 +136,13 @@ unshare --net /bin/bash -c '
 ' qualify "$root" "$scope" "$sbc_port_max" "$sbc_vcpus" "$media_s" "$local_rc2" "$sbc_lifetime" "$host" "$calls" "$caps" "$window" "$@" || rc=$?
 snapshot > host.after
 cmp host.before host.after
+if [[ $local_rc2 && $host == lightsail ]]; then
+    cgroup=$(awk -F: '$1 == "0" {print $3}' /proc/self/cgroup)
+    if [[ ! $cgroup ]] || ! cat "/sys/fs/cgroup$cgroup/memory.events" > rc2-memory-final.txt ||
+        ! awk '$1 ~ /^(oom|oom_kill|oom_group_kill)$/ {n++; if ($2 != 0) bad=1} END {exit(bad || n != 3)}' rc2-memory-final.txt; then
+        echo "FAIL_RESOURCE_LIMIT análise RC.2 sem comprovação de memória íntegra" >&2
+        rc=1
+    fi
+fi
 if ((rc == 0)); then printf 'TEARDOWN OK\n'; fi
 exit "$rc"

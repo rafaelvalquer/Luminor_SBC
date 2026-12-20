@@ -135,3 +135,9 @@ Uma rodada válida de cada variante do mesmo ABBA foi reanalisada a 150 chamadas
 A Optimized teve menor p99 nos dois sentidos nessas amostras. Falta repetir a medição para caracterizar a variabilidade entre rodadas. [Dados e hashes](evidence/rc2-local-frame-latency-150-60.json)
 
 Nas calibrações locais Optimized com 100 chamadas, a mídia passou por 60 s a 16 e 8 CAPS. O p99 interno foi de 5,076 ms a 16 CAPS e 2,916 ms a 8 CAPS. A segunda rampa foi usada para a próxima janela de 30 min. [Dados](evidence/rc2-local-pcma-100-caps-refinement.json)
+
+### PCMA ↔ G.729 na Lightsail
+
+As quatro rodadas ABBA locais completaram 10 chamadas a 2 CAPS por 60 s. Cada perna comprovou 37.500 quadros, com tom nas duas saídas, zero descartes e zero sessões NG finais. A Optimized usou em média 7,91% menos CPU do RTPengine nessa série. O p99 interno foi de 18,900 e 4,762 ms nas duas Standard e de 7,153 e 21,343 ms nas duas Optimized. Três rodadas excederam 5 ms.
+
+A primeira tentativa teve OOM na análise posterior à captura. A prova NG passou a ser colhida antes do encerramento das engines, e a análise rodou em seguida sob o mesmo cgroup. As quatro medições válidas confirmaram zero eventos OOM até o fim, com snapshots de rede preservados. Uma tentativa entre as rodadas foi recusada pela fila antes da carga. [Provas, CPU e hashes](evidence/rc2-local-lightsail-pcma-10-60.json)

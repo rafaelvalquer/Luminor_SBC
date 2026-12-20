@@ -130,7 +130,8 @@ class RoutedRc2Test(unittest.TestCase):
         self.assertIn("hostinger local-bridge 2 100 20 60", ssh[-1])
         with tarfile.open(fileobj=io.BytesIO(b64decode(payload))) as archive:
             for name in ("routed_hold.sh", "routed_qualify.sh", "routed_sbc.sh",
-                         "p0-uas-g729.xml", "engines/opensips/compile-trunks.py"):
+                         "p0-uas-g729.xml", "engines/opensips/compile-trunks.py",
+                         "lab/performance/bridge_internal_latency.py", "lab/check-p7-media-call-correlation.py"):
                 self.assertIn(name, archive.getnames())
             self.assertEqual(archive.extractfile("rc2/libbcg729.so.0").read(), b"ELF")
             self.assertEqual(archive.extractfile("runtime.index").read(), b"runtime")
@@ -155,6 +156,20 @@ class RoutedRc2Test(unittest.TestCase):
         self.assertGreater(plan.free_kib, plan.file_mib * 1024)
         for window in (300, 3600):
             self.assertEqual(local_budget(window), SafetyBudget())
+
+    def test_lightsail_local_rc2_uses_its_own_runtime_affinity_and_memory_limit(self):
+        profile = RoutedRc2("PCMA", "optimized", b"g711", b"g729", b"ELF")
+        ssh, payload = command("generator", "6"*12, b"lightsail-index", (10, 60), host="lightsail",
+                               caps=2, rc2=profile, qualify=True, local_bridge=True, local_sbc_vcpus=1)
+        self.assertIn("aws-suite.lock", ssh[-1])
+        self.assertIn("lightsail local-bridge 1 10 2 60", ssh[-1])
+        self.assertIn("flock -w 30 -E 75", ssh[-1])
+        self.assertIn(f"RuntimeMaxSec={hold_plan(10, 2, 60, profile='rc2-local').runtime_s + 30}s", ssh[-1])
+        self.assertIn("MemoryMax=275M", ssh[-1])
+        with tarfile.open(fileobj=io.BytesIO(b64decode(payload))) as archive:
+            self.assertEqual(archive.extractfile("runtime.index").read(), b"lightsail-index")
+            self.assertEqual(archive.extractfile("rc2/libbcg729.so.0").read(), b"ELF")
+            self.assertIn("lab/performance/bridge_internal_latency.py", archive.getnames())
 
     def test_local_rc2_rejects_unapproved_topologies(self):
         rc2 = RoutedRc2("PCMA", "reference", b"g711", b"g729", b"ELF")

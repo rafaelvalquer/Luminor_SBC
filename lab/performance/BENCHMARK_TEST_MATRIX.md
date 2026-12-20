@@ -14,6 +14,7 @@
 | HOLD-PCMA-10-REV | Topologia invertida, 30 s, áudio e drenagem | Pendente | PASS como gerador | PASS exploratório do SBC |
 | HOLD-PCMA-KERNEL-10 | Topologia invertida, 30 s, contadores kernel por porta e PCAPs | Pendente | PASS como gerador na repetição. Primeira tentativa com lacunas no PCAP | PASS exploratório na repetição, 20 portas PCMA verificadas |
 | HOLD-PCMA-300 | Patamar externo Bridge Userspace a 10 chamadas e 2 CAPS por 5 min | Pendente | PASS exploratório sem lacunas RTP e com drenagem NG | PASS como gerador externo e com PCAP íntegro |
+| RC2-PCMA local Lightsail | ABBA PCMA ↔ G.729 a 10/2 por 60 s | Pendente | Pendente | Quatro rodadas com mídia e drenagem confirmadas. Três p99 internos acima de 5 ms. [Provas](evidence/rc2-local-lightsail-pcma-10-60.json) |
 | RC2-PCMU local 60 s | ABBA PCMU ↔ G.729 a 100/20 | Pendente | Quatro rodadas válidas, áudio e NG conferidos. [Dados](evidence/rc2-local-pcmu-100-60.json) | Pendente |
 | RC2-PCMA local 160/32 | ABBA PCMA ↔ G.729 por 60 s | Pendente | INVÁLIDO após correção SIP, por continuidade RTP na saída PCMA. [Dados](evidence/rc2-local-pcma-160-60-continuity.json) | Pendente |
 | RC2-PCMA local 150/30 | ABBA PCMA ↔ G.729 por 60 s | Pendente | Quatro rodadas válidas. [Prova](evidence/rc2-local-pcma-150-60.json) · [Trânsito por quadro em duas rodadas](evidence/rc2-local-frame-latency-150-60.json) | Pendente |

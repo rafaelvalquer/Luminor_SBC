@@ -137,6 +137,8 @@ def main():
         print("SESSIONS", len(query["calls"]))
     elif action == "config":
         print(codec)
+    elif action == "ng-port":
+        print(port)
     else:
         raise ValueError("Ação RC.2 desconhecida")
 

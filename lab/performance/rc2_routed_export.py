@@ -41,6 +41,8 @@ def measure_report(report, calls, caps, window, codec, variant, sbc, *, local=Fa
         variant, codec, LIBRARY[variant], CHOICES[variant][1], 0
     ):
         raise ValueError("Identidade do ELF ou drenagem diverge da variante")
+    if local and sbc == "lightsail" and proof["cpu_affinity"] != [0]:
+        raise ValueError("RTPengine local na Lightsail deve usar a vCPU 0")
     observed = (source,) if local else (source, target)
     if any(not (side["capture_complete"] and side["rtp"]["valid"]) for side in observed):
         raise ValueError("Captura ou validação RTP incompleta")

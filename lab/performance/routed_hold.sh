@@ -63,9 +63,14 @@ else
     load_table=("0 $calls $cps 5060 21000 $uac_rtp_max 22000 $uas_rtp_max")
 fi
 rc2_codec=
+rc2_ng_port=
 if [[ -f $root/rc2/profile.json ]]; then
     [[ $device != lo || $local_rc2 ]]
     rc2_codec=$(python3 -B "$tools/routed_rc2.py" config "$root/rc2")
+    if [[ $local_rc2 ]]; then
+        rc2_ng_port=$(python3 -B "$tools/routed_rc2.py" ng-port "$root/rc2")
+        sip_filter="($sip_filter) or udp port $rc2_ng_port"
+    fi
     python3 -B "$tools/routed_rc2.py" generator "$root/rc2" "$hold" "$media"
 else
     sed "s/5500/$((hold*1000))/" p0-uac.xml > hold-uac.xml
@@ -183,6 +188,16 @@ if [[ $capture_path != hold.pcap ]]; then
     rm -- "$capture_path"
     printf '%s\n' "$((SECONDS - copy_started))" > capture-ram-persist-s.txt
 fi
+if [[ ${LUMINOR_PERF_RC2_DEFER_VALIDATION:-0} == 1 ]]; then
+    [[ $local_rc2 && ! -e rc2-capture.ready && ! -e rc2-validation.ready ]]
+    : > rc2-capture.ready
+    deadline=$((SECONDS+30))
+    while [[ ! -f rc2-validation.ready && $SECONDS -lt $deadline ]]; do sleep .1; done
+    if [[ ! -f rc2-validation.ready ]]; then
+        echo "FAIL_RESOURCE_LIMIT análise RC.2 não foi liberada após a captura" >&2
+        exit 1
+    fi
+fi
 sip_status=0 rtp_status=0 metrics_status=1 routing_status=-1
 tcpdump -nr hold.pcap -w hold-sip.pcap "$sip_filter" > sip-capture.log 2>&1 || sip_status=$?
 if ((sip_status == 0)); then
@@ -196,6 +211,11 @@ if ((sip_status == 0)); then
     else
         python3 -B "$tools/hold_sip.py" hold-sip.pcap --calls "$calls" --window "$window" --leg "$sip_leg" \
             > sip.json || sip_status=$?
+        if [[ $rc2_ng_port ]]; then
+            routing_status=0
+            python3 -B "$tools/bridge_internal_latency.py" hold-sip.pcap --calls "$calls" \
+                --ng-port "$rc2_ng_port" > routing.json || routing_status=$?
+        fi
     fi
 fi
 sip_window=()
