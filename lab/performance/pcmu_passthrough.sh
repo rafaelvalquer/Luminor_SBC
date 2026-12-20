@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Prova funcional PCMU curta no runtime candidato já preparado na Lightsail.
+# Prova funcional PCMU ou G.729 no runtime candidato já preparado na Lightsail.
 set -euo pipefail
 umask 077
 export LC_ALL=C PATH=/usr/sbin:/usr/bin:/sbin:/bin
@@ -9,7 +9,17 @@ repo=$(cd -- "$(dirname -- "$self")/../.." && pwd -P)
 case "${1:-}" in
 --worker|--namespace) ;;
 *)
-    [[ $# == 2 ]] || { echo "uso: bash pcmu_passthrough.sh <raiz privada> <índice runtime JSON>" >&2; exit 2; }
+    if [[ $# != 2 && ( $# != 4 || ${3:-} != --g729-fixtures ) ]]; then
+        echo "uso: bash pcmu_passthrough.sh <raiz privada> <índice runtime JSON> [--g729-fixtures diretório]" >&2
+        exit 2
+    fi
+    codec=PCMU
+    fixtures=
+    if [[ $# == 4 ]]; then
+        codec=G729
+        fixtures=$(realpath -e -- "$4")
+        [[ -d $fixtures ]]
+    fi
     base=$(realpath -e -- "$1")
     index=$(realpath -e -- "$2")
     lock="$HOME/luminor-lab/aws-suite.lock"
@@ -17,25 +27,29 @@ case "${1:-}" in
     for tool in ffmpeg tshark tcpdump ip ss sipp systemd-run python3 unshare taskset; do
         command -v "$tool" >/dev/null
     done
-    out=$(mktemp -d "$base/pcmu.XXXXXXXX")
+    out=$(mktemp -d "$base/${codec,,}.XXXXXXXX")
     PYTHONPATH="$repo/lab/performance" python3 -B -c '
 from pathlib import Path
 import sys
 from routed_calibration import runtime_index
 sys.stdout.buffer.write(runtime_index(Path(sys.argv[1])))
 ' "$index" > "$out/runtime.index"
-    unit="luminor-perf-pcmu-${out##*.}"
+    unit="luminor-perf-${codec,,}-${out##*.}"
     printf "evidências=%s unidade=%s\n" "$out" "$unit"
     privilege=()
     if (( EUID != 0 )); then privilege=(sudo -n); fi
     exec "${privilege[@]}" systemd-run --unit="$unit" --wait --pipe --collect \
         -p RuntimeMaxSec=90s -p TimeoutStopSec=12s -p KillMode=control-group -p TasksMax=96 \
         -p MemoryMax=275M -p LimitFSIZE=32M -p UMask=0077 \
-        /usr/bin/flock -n -E 75 "$lock" /bin/bash "$self" --worker "$out"
+        /usr/bin/flock -n -E 75 "$lock" /bin/bash "$self" --worker "$out" "$codec" "$fixtures"
     ;;
 esac
 
-[[ $# == 2 && -n ${INVOCATION_ID:-} ]]
+[[ $# == 4 && -n ${INVOCATION_ID:-} ]]
+codec=$3
+fixtures=$4
+[[ ( $codec == PCMU && -z $fixtures ) || ( $codec == G729 && -d $fixtures ) ]]
+report="${codec,,}.json"
 cd -- "$2"
 if [[ $1 == --worker ]]; then
     [[ $(df --output=avail -k . | tail -1) -ge 1081344 ]]
@@ -53,7 +67,7 @@ if [[ $1 == --worker ]]; then
         trap - EXIT
         snapshot > host.after || status=1
         cmp -s host.before host.after || status=1
-        if (( status == 0 )); then mv -T -- pcmu.json.tmp pcmu.json || status=1; fi
+        if (( status == 0 )); then mv -T -- "$report.tmp" "$report" || status=1; fi
         printf "%s\n" "$status" > exit-status
         exit "$status"
     }
@@ -61,7 +75,7 @@ if [[ $1 == --worker ]]; then
     trap finish EXIT
     trap 'exit 124' TERM INT HUP
     ln -s -- "$repo/lab" lab
-    unshare --net /bin/bash "$self" --namespace "$PWD"
+    unshare --net /bin/bash "$self" --namespace "$PWD" "$codec" "$fixtures"
     exit
 fi
 
@@ -73,7 +87,9 @@ for last in 10 20 30; do ip address add "192.168.56.$last/32" dev lo; done
 printf "SBC=vCPU 0 (%s)\nSIPp e captura=vCPU 1 (%s)\n" \
     "$(cat /sys/devices/system/cpu/cpu0/topology/thread_siblings_list)" \
     "$(cat /sys/devices/system/cpu/cpu1/topology/thread_siblings_list)" > afinidade.txt
-taskset -c 1 python3 -B "$repo/lab/performance/pcmu_passthrough.py" prepare .
+prepare_args=(prepare . --codec "$codec")
+if [[ $fixtures ]]; then prepare_args+=(--g729-fixtures "$fixtures"); fi
+taskset -c 1 python3 -B "$repo/lab/performance/pcmu_passthrough.py" "${prepare_args[@]}"
 
 engine= capture= uas=
 cleanup() {
@@ -136,4 +152,4 @@ snapshot_ng > ng-after.json
 kill -TERM "$engine"
 wait "$engine"
 engine=
-taskset -c 1 python3 -B "$repo/lab/performance/pcmu_passthrough.py" verify . > pcmu.json.tmp
+taskset -c 1 python3 -B "$repo/lab/performance/pcmu_passthrough.py" verify . --codec "$codec" > "$report.tmp"
