@@ -180,7 +180,7 @@ def round_run(cwd, runtime, inputs, codec, variant, calls, caps, cpus=NATIVE_CPU
 
 
 def run_processes(rtpengine, opensips, library, config, env, codec, variant, source_g711, source_g729,
-                  calls, caps, cpus, *, direction_probe=None):
+                  calls, caps, cpus, *, direction_probe=None, uas_sipp_options=()):
     sbc_cpus, generator_cpus = cpus
     _, ng = CHOICES[variant]
     capture = Path("call.pcap")
@@ -208,7 +208,8 @@ def run_processes(rtpengine, opensips, library, config, env, codec, variant, sou
                                "-w", str(capture),
                                "udp"], trace, env)
         ready(cap, lambda: "listening on" in trace.read_text())
-        uas = start(cleanup, sipp(Path("uas.xml"), "192.168.56.30", 22000, calls, generator_cpus), Path("uas.log"), env)
+        uas_args = sipp(Path("uas.xml"), "192.168.56.30", 22000, calls, generator_cpus)
+        uas = start(cleanup, [*uas_args, *uas_sipp_options], Path("uas.log"), env)
         ready(uas, lambda: "192.168.56.30:5060" in subprocess.check_output(["ss", "-H", "-lun"], text=True))
         clock_before = frequencies()
         identity, before = cpu_ticks(media.pid)
