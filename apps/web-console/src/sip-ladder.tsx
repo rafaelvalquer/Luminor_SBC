@@ -1,5 +1,6 @@
-import { useState } from "react";
-import { Data, useResource, type Access } from "./resources";
+import { useLayoutEffect, useRef, useState } from "react";
+import { APIError, requestJSONFile } from "./api";
+import { Data, errorMessage, useResource, type Access } from "./resources";
 
 type Trace = { id: string; node: string; first_us: number; partial: boolean };
 type Message = {
@@ -36,6 +37,65 @@ function eventPath(message: Message) {
   return message.direction === "in" ? `${peer} → SBC` : `SBC → ${peer}`;
 }
 
+function TraceExport({ access, id }: { access: Access; id: string }) {
+  const pending = useRef<AbortController | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+
+  useLayoutEffect(() => {
+    setLoading(false);
+    setError("");
+    return () => {
+      pending.current?.abort();
+      pending.current = null;
+    };
+  }, [access.token, id]);
+
+  async function exportTrace() {
+    if (pending.current) return;
+    const controller = new AbortController();
+    pending.current = controller;
+    setLoading(true);
+    setError("");
+    try {
+      const file = await requestJSONFile(`/sip-traces/${encodeURIComponent(id)}/export`, {
+        token: access.token, signal: controller.signal,
+      });
+      if (controller.signal.aborted) return;
+      const url = URL.createObjectURL(file);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "luminor-sip-trace.json";
+      try {
+        document.body.append(link);
+        link.click();
+      } finally {
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 0);
+      }
+    } catch (cause) {
+      if (controller.signal.aborted) return;
+      if (cause instanceof APIError && cause.status === 401) access.expire();
+      else if (cause instanceof APIError && cause.status === 413) setError("A captura excede o limite de exportação (1.000 mensagens ou 256 marcos).");
+      else setError(errorMessage(cause));
+    } finally {
+      if (pending.current === controller) {
+        pending.current = null;
+        setLoading(false);
+      }
+    }
+  }
+
+  return <>
+    <div className="panel-actions">
+      <button type="button" disabled={loading} onClick={exportTrace}>Exportar captura JSON</button>
+      {loading && <span role="status">Preparando exportação…</span>}
+    </div>
+    <p className="muted">Exporta os metadados retidos da captura, que pode ser parcial. Limite de 1.000 mensagens e 256 marcos.</p>
+    {error && <p className="error" role="alert">{error}</p>}
+  </>;
+}
+
 export function SIPTraceDetail({ access, id, refresh }: { access: Access; id: string; refresh: number }) {
   const [pages, setPages] = useState([""]);
   const cursor = pages[pages.length - 1];
@@ -44,6 +104,7 @@ export function SIPTraceDetail({ access, id, refresh }: { access: Access; id: st
     <p className="muted">Capturada em {when(trace.first_us)} no nó {trace.node}.</p>
     <p className="muted">A captura por UDP pode ter lacunas. O 100 Trying automático pode preceder a captura.</p>
     {trace.partial && <p role="status">Captura parcial. A sequência pode ter lacunas.</p>}
+    <TraceExport key={`${id}:${refresh}`} access={access} id={id} />
     {milestones.length > 0 && <>
       <h3>Desfecho registrado no CDR</h3>
       <ul>{milestones.filter((event) => event.phase !== "cdr.started").map((event) => <li

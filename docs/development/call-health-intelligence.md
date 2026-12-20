@@ -74,6 +74,33 @@ Com a fixture em `TIMELINE FIXTURE READY`, use `LUMINOR_CALL_TIMELINE_BROWSER_CO
 
 Evidências locais em `.worktrees/call-export-live-e835ae2` no worktree dedicado. O contêiner de prova foi encerrado ao finalizar. As sessões de teste permaneceram dentro da fixture. O recorte de exportação da página passa QG10 de integração funcional local. A exportação integral de CDR/trace e a homologação comercial da P7 seguem abertas.
 
+## Exportação JSON da captura SIP
+
+Em SIP Ladder, abra uma captura e selecione **Exportar captura JSON**. A ação inicia uma consulta autenticada `GET /api/v1/sip-traces/{id}/export`, sem parâmetros, com o ID da captura selecionada e a permissão existente `siptrace:read`. O download `luminor-sip-trace.json` contém o mesmo esquema de metadados autorizado pelo detalhe (`trace`, `messages`, `milestones`, `next` vazio), inclusive `partial`, perna, sentido, tentativa, CSeq, códigos SIP e diagnóstico permitido. O esquema exclui conteúdo bruto SIP/SDP, chaves internas de transação e diálogo e credenciais. A cobertura da captura depende da retenção e das perdas HEP, e o indicador de parcialidade permanece disponível.
+
+O servidor usa a mesma transação PostgreSQL read-only Repeatable Read do detalhe, com timeout de dois segundos, limite de 1.000 mensagens e 256 marcos e leitura de um item adicional por conjunto para detectar excesso. O retorno é HTTP 413 sem arquivo se qualquer limite for ultrapassado. A paginação do detalhe conserva 100 mensagens e 64 marcos. ID inválido ou ausente retorna 404, captura expirada 410, consulta indisponível 503 e parâmetros não vazios 400. A autorização devolve 401/403. O console conserva os bytes da resposta sem parse/re-serialização, de modo que os inteiros `int64` são preservados; erros não geram download e a requisição pendente é cancelada na troca de captura, atualização ou desmontagem. O nome do arquivo é fixo e nenhuma consulta de exportação é disparada sem ação do operador.
+
+### Verificação de limites e concorrência
+
+O backend foi validado com `go vet ./apps/management-api`, `go test -race ./apps/management-api` e o binário de testes Linux amd64 com Race Detector em PostgreSQL 17 local isolado, com as 20 migrações. O conjunto `TestTraceCursor`, `TestSIPTraceExportUnavailable`, `TestSIPTracePostgresAuthorizationAndPagination` e `TestSIPTraceExportConsistentSnapshot` passou em três repetições. Os controles incluem autorização, retenção, entrada inválida, indisponibilidade, esquema permitido, equivalência de páginas, 1.000/1.001 mensagens, 256/257 marcos, ordenação e preservação da paginação. A prova concorrente observou pelo PostgreSQL que a consulta estava bloqueada depois de adquirir seu snapshot. Após o writer acrescentar uma mensagem e atualizar `last_us`, a exportação pendente devolveu a visão anterior (uma mensagem) e a próxima devolveu os dados confirmados (duas mensagens). A revisão independente aprovou o backend e o console. Binário de testes SHA-256 `76b84d5dd18133d6c6dd2f789fae1aa202113f2918218fca457d488c9e45e984` em `.worktrees/trace-export-postgres-7067ba6` do worktree `codex/p7-trace-export-api`.
+
+### Prova integrada
+
+Compile com Go 1.26.12 e verificação offline dos módulos os binários `luminor-management-api`, `luminor-cdr-spool` e `luminor-sip-trace-collector`. Prepare `/proof` com os binários, Goose, os dois pacotes lab18.1 de engines já verificados e `binaries.sha256`. Em um contêiner Debian 13 descartável, monte o repositório somente leitura em `/src`, `/proof` gravável, com `--network none --cap-add NET_ADMIN --cap-add NET_RAW --memory 1g --cpus 2`. Execute `bash /src/lab/verify-sip-trace-export-live.sh`. O runner restringe a rede a loopback, usa roles PostgreSQL peer distintos e mantém a credencial sintética de browser no guest. Aguarde `TRACE EXPORT FIXTURE READY` e defina `LUMINOR_SIP_LADDER_BROWSER_CONTAINER` para o contêiner `luminor-ladder-*` e `LUMINOR_SIP_LADDER_BROWSER_EXPORT=1`. Execute `npm test -- tests/console.spec.ts tests/sip-ladder-live.spec.ts --reporter=line` no console com Chrome local.
+
+A primeira execução passou 25/25 testes em 26,4 s, incluindo controles da UI com API simulada e o download usando o backend real da fixture. A repetição da fixture final exigiu a contagem `2|30|2|12` (traces, mensagens HEP, sessões comerciais e eventos CDR), dois vínculos comerciais exatos e 13/17 mensagens por captura. A chamada failover 503→200 e o re-INVITE rejeitado com 488 passaram, sem sessões NG residuais. O teste Playwright integrado repetiu em 10,1 s e comparou os bytes do download com o corpo real da API e os metadados da tela. A exportação do failover teve 13 mensagens, cinco marcos, 2.267 bytes e uma única consulta de exportação. Não houve alteração nas engines nem exposição de listeners externos. Os contêineres de teste foram encerrados, e os dados de sessão permaneceram no guest.
+
+| Artefato | SHA-256 |
+| --- | --- |
+| API candidata | `153484c0d6e56f2b33fc1f7cedbb8f2d94231e9fc666d2764a462181c32fa453` |
+| Coletor SIP | `815b7a32337b8264c6b8a92a0909a9e6196d48e9220971575f98744d6c3699dc` |
+| Console `index-B_4eIbuq.js` | `b31fab4a0601dff39e22490b42399bdd6b2aaf714e1f581a2aef2fbe3aacb4f5` |
+| Projeções finais | `2c8c5e247a851e86c2624592f10a905d08f5ba7d0ff26ba55a9ac8a2c11cc167` |
+| JSON exportado final | `e4c02099e2e66eb1e601e11a7ac4caf5066841c0eb291c37de5e56109aa88c6b` |
+| Playwright final | `59e58e11834450212f16e646af24fb783b56c62ddec715b2f3911d6d8cc3477c` |
+
+Evidências locais nos diretórios `.worktrees/sip-trace-export-live-7067ba6` e `.worktrees/sip-trace-export-live-7067ba6-final` do worktree de integração. QG1/QG2 cobrem o contrato e os controles; QG3 a chamada com failover/re-INVITE e zero sessões residuais; QG5 o snapshot concorrente; QG6 RBAC, limites e lista de campos; QG8 regressões; QG9 reuso e manutenção; QG10 revisão e integração local. QG4 não se aplica a código nativo nesta mudança e o impacto administrativo em carga sustentada (QG7) segue pendente. A prova é funcional local e a captura de SIP/SDP integral com política de redação, diffs e capacidade permanecem abertas.
+
 ## Fundação verificada
 
 ### Call Intelligence

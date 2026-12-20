@@ -104,13 +104,15 @@ export class APIError extends Error {
   }
 }
 
-export async function request<T>(path: string, options: {
+type RequestOptions = {
   token?: string;
   body?: object;
   method?: "POST";
   signal?: AbortSignal;
   validationDetails?: boolean;
-} = {}): Promise<T> {
+};
+
+async function requestResponse(path: string, options: RequestOptions): Promise<Response> {
   const headers = new Headers({ Accept: "application/json" });
   if (options.token) headers.set("Authorization", `Bearer ${options.token}`);
   if (options.body) headers.set("Content-Type", "application/json");
@@ -139,6 +141,19 @@ export async function request<T>(path: string, options: {
     }
     throw new APIError(response.status, details, diagnostics);
   }
+  return response;
+}
+
+export async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
+  const response = await requestResponse(path, options);
   if (response.status === 204) return undefined as T;
   return response.json() as Promise<T>;
+}
+
+export async function requestJSONFile(path: string, options: { token: string; signal?: AbortSignal }): Promise<Blob> {
+  const response = await requestResponse(path, options);
+  if (response.status !== 200 || response.headers.get("Content-Type")?.split(";")[0].trim().toLowerCase() !== "application/json") {
+    throw new Error("Unexpected export response");
+  }
+  return response.blob();
 }

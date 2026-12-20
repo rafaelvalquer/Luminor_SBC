@@ -140,6 +140,133 @@ test("SIP Ladder mostra a sequência por perna e sinaliza retenção expirada", 
   await expect(page.getByRole("alert")).toContainText("Esta captura expirou");
 });
 
+test("SIP Ladder exporta os bytes originais dos metadados retidos somente sob demanda", async ({ page }) => {
+  const trace = { id: "a".repeat(64), node: "lab", first_us: 1797253200000000, partial: true };
+  const file = `{"trace":{"id":"${trace.id}","node":"lab","first_us":1797253200000000,"last_us":1797253200000001,"partial":true},"messages":[{"id":"9223372036854775807","observed_us":9223372036854775807,"leg":"ingress","direction":"in","attempt":null,"method":"INVITE","cseq":1,"status":null}],"milestones":[],"next":""}\n`;
+  let exports = 0;
+  await simulateAPI(page, { sipTrace: async (route) => {
+    const url = new URL(route.request().url());
+    if (url.pathname === "/api/v1/sip-traces") return route.fulfill({ json: { traces: [trace], next: "" } });
+    if (url.pathname === `/api/v1/sip-traces/${trace.id}/export`) {
+      exports++;
+      expect(route.request().method()).toBe("GET");
+      expect(url.search).toBe("");
+      return route.fulfill({ contentType: "application/json", body: file });
+    }
+    expect(url.pathname).toBe(`/api/v1/sip-traces/${trace.id}`);
+    return route.fulfill({ json: { trace, next: "", milestones: [], messages: [] } });
+  } });
+  await page.goto("/");
+  await signIn(page);
+  await page.getByRole("button", { name: "SIP Ladder" }).click();
+  const button = page.getByRole("button", { name: "Exportar captura JSON" });
+  await expect(button).toHaveCount(0);
+  await page.getByRole("button", { name: /Abrir ladder/ }).click();
+  await expect(button).toBeVisible();
+  await expect(page.getByText("Captura parcial.", { exact: false })).toBeVisible();
+  await expect(page.getByText("Limite de 1.000 mensagens e 256 marcos.", { exact: false })).toBeVisible();
+  expect(exports).toBe(0);
+  const downloading = page.waitForEvent("download");
+  await button.press("Enter");
+  const download = await downloading;
+  expect(download.suggestedFilename()).toBe("luminor-sip-trace.json");
+  expect(await readFile((await download.path())!)).toEqual(Buffer.from(file));
+  expect(exports).toBe(1);
+});
+
+test("SIP Ladder trata limites, retenção e autorização da exportação sem salvar erros", async ({ page }) => {
+  const trace = { id: "a".repeat(64), node: "lab", first_us: 1797253200000000, partial: false };
+  let status = 413;
+  let downloads = 0;
+  page.on("download", () => { downloads++; });
+  await simulateAPI(page, { sipTrace: async (route) => {
+    const path = new URL(route.request().url()).pathname;
+    if (path === "/api/v1/sip-traces") return route.fulfill({ json: { traces: [trace], next: "" } });
+    if (path.endsWith("/export")) return route.fulfill({ status, json: { error: "fixture" } });
+    return route.fulfill({ json: { trace, next: "", milestones: [], messages: [] } });
+  } });
+  await page.goto("/");
+  await signIn(page);
+  await page.getByRole("button", { name: "SIP Ladder" }).click();
+  await page.getByRole("button", { name: /Abrir ladder/ }).click();
+  const button = page.getByRole("button", { name: "Exportar captura JSON" });
+  for (const [code, message] of [
+    [413, "A captura excede o limite de exportação"],
+    [410, "Esta captura expirou pela política de retenção"],
+    [403, "Seu papel não tem permissão para esta operação"],
+    [404, "O registro solicitado não foi encontrado"],
+    [503, "O serviço solicitado está indisponível"],
+  ] as const) {
+    status = code;
+    await button.click();
+    await expect(page.getByRole("alert")).toContainText(message);
+    await expect(button).toBeEnabled();
+  }
+  status = 401;
+  await button.click();
+  await expect(page.getByRole("button", { name: "Entrar" })).toBeVisible();
+  expect(downloads).toBe(0);
+});
+
+for (const action of ["trocar de captura", "atualizar"] as const) test(`SIP Ladder cancela exportação pendente ao ${action} e impede duplicidade`, async ({ page }) => {
+  const first = { id: "a".repeat(64), node: "lab", first_us: 1797253200000000, partial: false };
+  const second = { ...first, id: "b".repeat(64) };
+  let releaseFirst!: () => void;
+  const gate = new Promise<void>((resolve) => { releaseFirst = resolve; });
+  let finishFirst!: () => void;
+  const firstFinished = new Promise<void>((resolve) => { finishFirst = resolve; });
+  let exports = 0;
+  let downloads = 0;
+  page.on("download", () => { downloads++; });
+  await simulateAPI(page, { sipTrace: async (route) => {
+    const path = new URL(route.request().url()).pathname;
+    if (path === "/api/v1/sip-traces") return route.fulfill({ json: { traces: [first, second], next: "" } });
+    const trace = path.includes(first.id) ? first : second;
+    if (path.endsWith("/export")) {
+      exports++;
+      if (exports === 1) {
+        await gate;
+        try {
+          await route.fulfill({ json: { trace, messages: [], milestones: [], next: "" } });
+        } catch {
+          // The browser can already have cancelled this interception.
+        } finally {
+          finishFirst();
+        }
+        return;
+      }
+    }
+    return route.fulfill({ json: { trace, messages: [], milestones: [], next: "" } });
+  } });
+  await page.goto("/");
+  await signIn(page);
+  await page.getByRole("button", { name: "SIP Ladder" }).click();
+  await page.getByRole("button", { name: `Abrir ladder ${first.id.slice(0, 8)}` }).click();
+  const button = page.getByRole("button", { name: "Exportar captura JSON" });
+  const firstRequest = page.waitForRequest(`**/sip-traces/${first.id}/export`);
+  await button.click();
+  await firstRequest;
+  await expect(button).toBeDisabled();
+  await expect(page.getByRole("status").filter({ hasText: "Preparando exportação" })).toBeVisible();
+  await expect.poll(() => exports).toBe(1);
+  if (action === "trocar de captura") {
+    await page.getByRole("button", { name: "Voltar às capturas" }).click();
+    await page.getByRole("button", { name: `Abrir ladder ${second.id.slice(0, 8)}` }).click();
+  } else {
+    await page.getByRole("button", { name: "Atualizar" }).click();
+  }
+  await expect(button).toBeEnabled();
+  releaseFirst();
+  await firstFinished;
+  const pendingDownload = page.waitForEvent("download");
+  await button.press("Enter");
+  const download = await pendingDownload;
+  const exported = JSON.parse(await readFile((await download.path())!, "utf8"));
+  expect(exported.trace.id).toBe(action === "trocar de captura" ? second.id : first.id);
+  expect(exports).toBe(2);
+  expect(downloads).toBe(1);
+});
+
 test("Call Intelligence distingue zeros medidos de fluxos de mídia indisponíveis", async ({ page }) => {
   const identity = { node: " lab ", boot: "b".repeat(32), logical_call: "a".repeat(64) };
   const observed = 1797253200000000;

@@ -15,7 +15,12 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-const sipTracePageSize = 100
+const (
+	sipTracePageSize             = 100
+	sipTraceMilestoneLimit       = 64
+	sipTraceExportMessageLimit   = 1000
+	sipTraceExportMilestoneLimit = 256
+)
 
 var sipTraceID = regexp.MustCompile(`^[a-f0-9]{64}$`)
 
@@ -98,17 +103,42 @@ func registerSIPTraces(router chi.Router, pool *pgxpool.Pool) {
 		ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
 		defer cancel()
 		detail, err := getSIPTrace(ctx, pool, id, stamp, messageID)
-		switch {
-		case errors.Is(err, errTraceExpired):
-			jsonResponse(w, http.StatusGone, map[string]string{"error": "trace expired"})
-		case errors.Is(err, pgx.ErrNoRows):
-			jsonResponse(w, http.StatusNotFound, map[string]string{"error": "trace not found"})
-		case err != nil:
-			traceUnavailable(w)
-		default:
-			jsonResponse(w, http.StatusOK, detail)
-		}
+		respondSIPTrace(w, detail, err, false)
 	})
+	router.Get("/api/v1/sip-traces/{id}/export", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		id := chi.URLParam(r, "id")
+		if !sipTraceID.MatchString(id) {
+			jsonResponse(w, http.StatusNotFound, map[string]string{"error": "trace not found"})
+			return
+		}
+		if r.URL.RawQuery != "" {
+			jsonResponse(w, http.StatusBadRequest, map[string]string{"error": "export does not accept query parameters"})
+			return
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+		defer cancel()
+		detail, err := exportSIPTrace(ctx, pool, id)
+		respondSIPTrace(w, detail, err, true)
+	})
+}
+
+func respondSIPTrace(w http.ResponseWriter, detail sipTraceDetail, err error, export bool) {
+	switch {
+	case errors.Is(err, errTraceExpired):
+		jsonResponse(w, http.StatusGone, map[string]string{"error": "trace expired"})
+	case errors.Is(err, pgx.ErrNoRows):
+		jsonResponse(w, http.StatusNotFound, map[string]string{"error": "trace not found"})
+	case errors.Is(err, errTraceExportLimit):
+		jsonResponse(w, http.StatusRequestEntityTooLarge, map[string]string{"error": "trace exceeds export limits"})
+	case err != nil:
+		traceUnavailable(w)
+	default:
+		if export {
+			w.Header().Set("Content-Disposition", `attachment; filename="luminor-sip-trace.json"`)
+		}
+		jsonResponse(w, http.StatusOK, detail)
+	}
 }
 
 func traceUnavailable(w http.ResponseWriter) {
@@ -146,7 +176,10 @@ func listSIPTraces(ctx context.Context, pool *pgxpool.Pool, stamp int64, id stri
 	return result, next, nil
 }
 
-var errTraceExpired = errors.New("SIP trace expired")
+var (
+	errTraceExpired     = errors.New("SIP trace expired")
+	errTraceExportLimit = errors.New("SIP trace exceeds export limits")
+)
 
 type sipTraceDetail struct {
 	Trace      sipTraceSummary     `json:"trace"`
@@ -156,6 +189,14 @@ type sipTraceDetail struct {
 }
 
 func getSIPTrace(ctx context.Context, pool *pgxpool.Pool, id string, stamp, messageID int64) (sipTraceDetail, error) {
+	return readSIPTrace(ctx, pool, id, stamp, messageID, false)
+}
+
+func exportSIPTrace(ctx context.Context, pool *pgxpool.Pool, id string) (sipTraceDetail, error) {
+	return readSIPTrace(ctx, pool, id, 0, 0, true)
+}
+
+func readSIPTrace(ctx context.Context, pool *pgxpool.Pool, id string, stamp, messageID int64, export bool) (sipTraceDetail, error) {
 	var result sipTraceDetail
 	if pool == nil {
 		return result, errors.New("database unavailable")
@@ -185,9 +226,15 @@ func getSIPTrace(ctx context.Context, pool *pgxpool.Pool, id string, stamp, mess
 	if err != nil {
 		return result, err
 	}
+	messageLimit, milestoneLimit := sipTracePageSize, sipTraceMilestoneLimit
+	if export {
+		messageLimit = sipTraceExportMessageLimit
+		// Fetch one extra milestone so the export can reject an incomplete snapshot.
+		milestoneLimit = sipTraceExportMilestoneLimit + 1
+	}
 	rows, err := tx.Query(ctx, `SELECT id,observed_us,leg,direction,attempt,method,cseq,status,diagnostic_transport,diagnostic_sip_bytes
 		FROM luminor.sip_trace_message WHERE trace_id=$1 AND (observed_us,id) > ($2,$3)
-		ORDER BY observed_us,id LIMIT $4`, id, stamp, messageID, sipTracePageSize+1)
+		ORDER BY observed_us,id LIMIT $4`, id, stamp, messageID, messageLimit+1)
 	if err != nil {
 		return result, err
 	}
@@ -207,14 +254,17 @@ func getSIPTrace(ctx context.Context, pool *pgxpool.Pool, id string, stamp, mess
 	if result.Messages == nil {
 		result.Messages = []sipTraceMessage{}
 	}
-	if len(result.Messages) > sipTracePageSize {
-		result.Messages = result.Messages[:sipTracePageSize]
+	if len(result.Messages) > messageLimit {
+		if export {
+			return sipTraceDetail{}, errTraceExportLimit
+		}
+		result.Messages = result.Messages[:messageLimit]
 		last := result.Messages[len(result.Messages)-1]
 		result.Next = fmt.Sprintf("%d:%d", last.ObservedUS, last.ID)
 	}
 	rows, err = tx.Query(ctx, `SELECT attempt,phase,observed_us,sip_response FROM luminor.cdr_milestone
 		WHERE node=$1 AND boot=$2 AND logical_call=$3 AND (attempt=0 OR phase='cdr.ended')
-		ORDER BY observed_us,attempt,phase LIMIT 64`, t.Node, boot, id)
+		ORDER BY observed_us,attempt,phase,leg LIMIT $4`, t.Node, boot, id, milestoneLimit)
 	if err != nil {
 		return result, err
 	}
@@ -228,6 +278,9 @@ func getSIPTrace(ctx context.Context, pool *pgxpool.Pool, id string, stamp, mess
 	}
 	if result.Milestones == nil {
 		result.Milestones = []sipTraceMilestone{}
+	}
+	if export && len(result.Milestones) > sipTraceExportMilestoneLimit {
+		return sipTraceDetail{}, errTraceExportLimit
 	}
 	return result, tx.Commit(ctx)
 }
