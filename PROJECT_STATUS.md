@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## CANCEL bilateral no candidato W2 com módulos Recovery
+
+O builder offline combina os módulos Recovery e os recibos de re-INVITE W2. A recuperação ativa continua incompatível com W2 e o módulo rejeita essa configuração na inicialização. Com essa opção desligada, PCMA e PCMU passaram o CANCEL isolado nos dois sentidos, preservando RTP e RTCP. Quatro chamadas adicionais com erro UDP real concluíram CANCEL e BYE nas duas pernas, com DELETE, CLOSE e zero sessões restantes. As referências TM, o oráculo do ensaio de transporte e a homologação operacional permanecem pendentes. [Comandos e evidências](docs/development/call-health-intelligence.md#cancel-bilateral-com-módulos-recovery-e-w2)
+
 ## Regressão isolada do CANCEL pela perna cliente
 
 A bancada aceita selecionar a perna cliente para o CANCEL de um re-INVITE isolado. Sem erro de transporte nem BYE concorrente, o W2 atual respondeu 403 em PCMA e PCMU. O perfil recovery passou o mesmo teste em PCMA, preservou RTP e RTCP, completou hold e resume e encerrou depois com zero sessões. Os controles W2 pela perna de origem continuaram passando nos dois codecs. A falha permanece aberta no W2. [Comando, resultados e capturas](docs/development/call-health-intelligence.md#regressão-isolada-do-cancel-pela-perna-cliente)

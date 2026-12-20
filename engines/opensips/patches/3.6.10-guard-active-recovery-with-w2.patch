@@ -1,0 +1,13 @@
+--- a/modules/rtp_relay/rtp_relay_ctx.c
++++ b/modules/rtp_relay/rtp_relay_ctx.c
+@@ -2853,3 +2853,7 @@
+-	if (rtp_relay_codec_recovery_reoffers) {
+-		if (!rtp_relay_codec_reliable_reoffers) {
+-			LM_ERR("codec_recovery_reoffers requires codec_reliable_reoffers\n");
++	if (rtp_relay_codec_recovery_reoffers) {
++		if (rtp_relay_media_rtcp_windows == 2) {
++			LM_ERR("codec recovery with RTCP windows v2 requires journal receipts\n");
++			return -1;
++		}
++		if (!rtp_relay_codec_reliable_reoffers) {
++			LM_ERR("codec_recovery_reoffers requires codec_reliable_reoffers\n");

@@ -2286,3 +2286,38 @@ Os binários W2 v9 devolveram 403 no CANCEL dessa direção em PCMA e PCMU. Na v
 | `cancel-side-control-recovery-pcma/call.pcap` | `20aac127043535bc95d665c3963a13f892cf383f0dbd30d4fea8513415d5b956` |
 | `cancel-side-baseline-w2-pcma/call.pcap` | `7ee8a0c2e1355dd7f4d85130101354c01acdcd00b1660263640c9f42aa98d7b1` |
 | `cancel-side-baseline-w2-pcmu/call.pcap` | `78ef25cc63a45f71ec2bf97a40a45d66d1bd55ca02780819cddd2519dd410562` |
+
+### CANCEL bilateral com módulos Recovery e W2
+
+O código Recovery já distingue o CANCEL de renegociação do CANCEL de estabelecimento e corrige o despacho pela perna cliente. A compatibilidade de fonte do patch W2 preserva os pontos onde o recibo é copiado sob o lock NG e publicado no contexto da chamada. O build padrão gerou os mesmos bytes de fonte de mídia já testados. O build combinado pode ser gerado em Debian offline com o tarball OpenSIPS 3.6.10 fixado.
+
+```bash
+LUMINOR_OPENSIPS_SOURCE_TARBALL="$source" \
+LUMINOR_OPENSIPS_RECOVERY_CANDIDATE=1 \
+LUMINOR_OPENSIPS_W2_DEFERRED_CANDIDATE=1 \
+LUMINOR_OPENSIPS_ORDERED_MEDIA_SHUTDOWN_CANDIDATE=1 \
+  bash lab/build-p2-opensips-candidate.sh "$build"
+```
+
+Use o binário e os módulos dessa mesma build em um namespace de loopback com o executor da seção anterior. Varie `LUMINOR_REINVITE_CANCEL_SIDE` entre `caller` e `callee` e `LUMINOR_LAB_W2_DEFERRED_CODEC` entre PCMA e PCMU. A recuperação ativa deve permanecer desligada. O módulo recusa `codec_recovery_reoffers=1` junto de `media_rtcp_windows=2` durante a inicialização, pois o caminho de recuperação ainda precisa emitir recibos W2. O empacotador continua recusando builds W2 destinadas ao laboratório.
+
+Na matriz direta, cada combinação passou três chamadas e produziu 24 registros W2, com 12 OPEN, nove CUT, três CLOSE e três identidades comerciais verificadas. No diagnóstico de transporte, cada codec completou ida e volta após um erro UDP real, com 200 ao CANCEL, 487 ao re-INVITE, ambos os BYEs confirmados, dois DELETE, dois CLOSE W2, dois CDRs comerciais terminais e zero sessões. A observação dos registros originais serve como evidência diagnóstica do transporte. O oráculo integrado desse recorte e a contagem de referências TM continuam pendentes.
+
+| Captura local em `.worktrees/p7-w2-deferred/` | SHA-256 do PCAP |
+| --- | --- |
+| `combined-cancel-w2-callee-PCMA-v3/call.pcap` | `08b7b368b788f9ddf290dd28b83c69a049b401ffdea1cfea5b80c1eeeff024f4` |
+| `combined-cancel-w2-callee-PCMU-v3/call.pcap` | `7f2b581b9e27de28e203bc1decf8dfad1115e1b8060e01de56c98b224d11c0d0` |
+| `combined-cancel-w2-caller-PCMA-v3/call.pcap` | `b01f8a7bbb2cb6530d7cf6e7e249177b9a208baaee77727ea9445ae3468d3cdd` |
+| `combined-cancel-w2-caller-PCMU-v3/call.pcap` | `4c24ba82d3686db6aae3f10abe1a31dd0f056371110a31f813de87ba56b41218` |
+| `combined-transport-w2-v3-pcma/call.pcap` | `20a19743923eee8a05afe77883ae053695718b0d627af953df4e89eb1aa96767` |
+| `combined-transport-w2-v3-pcmu/call.pcap` | `2e4d16b9f4ba8236e2f1a626936f34f960c9d44c03dea5d550af0a19823f0911` |
+
+A regressão legada completou três chamadas. Com perda de respostas NG e CANCEL pela perna cliente, cada codec recuperou 18 recibos com cookies novos após 36 respostas suprimidas. Em cada execução o oráculo manteve 24 registros W2 e três identidades comerciais. PRACK com 2xx retido passou em quatro chamadas adicionais, duas por codec. A configuração de recuperação ativa com W2 foi recusada tanto no build combinado quanto no build Recovery separado. Ambos saíram com o diagnóstico de inicialização esperado e sem um listener SIP restante. O core do candidato combinado tem SHA-256 `ec4a917503b977b3d9f8cdfb567b9f40e0e090642bed3d7de04667a6a93c38cd` e o módulo `rtp_relay.so` tem SHA-256 `92a5631d94457b720590108f1048ae0ab1dc8912dc7addcb00ba95baa7fa1215`.
+
+| Captura de regressão local | SHA-256 do PCAP |
+| --- | --- |
+| `combined-cancel-legacy-v3/call.pcap` | `34cb47bb297f24f38fa6fff4985cb994f7ceebb83b9c6d2e544e42a71bf4a060` |
+| `combined-cancel-w2-retry-PCMA-v3/call.pcap` | `03513c9d8812de42a8afccd155281d0ddf76fb78aa3c868221b8bceb36c7e0f1` |
+| `combined-cancel-w2-retry-PCMU-v3/call.pcap` | `dcf6fa1f09d533af5603ab80f99948022992fac18a1fd167d9e53774770de1e1` |
+| `combined-prack-w2-PCMA-v3/call.pcap` | `5c8c81c6a14bb951e0f5772646838bde45028e7b6833f919cc27497aadfca1f0` |
+| `combined-prack-w2-PCMU-v3/call.pcap` | `623e6cdc8057f2f62cf7a8a4b17a7a92a5cb04660ca89b4dff99d618f5d19d4a` |

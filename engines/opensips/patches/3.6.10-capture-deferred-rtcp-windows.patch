@@ -128,10 +128,7 @@
  	if ((unsigned int)op >= sizeof(commands) / sizeof(commands[0]) ||
  			(unsigned int)transition >= RTPE_CODEC_TRANSITION_COUNT ||
  			(transition != RTPE_CODEC_UNCHANGED && op != RTPE_DIRECTION_PREPARE) ||
-@@ -5336,6 +5362,11 @@
- 			pkg_str_dup(output, &sdp) < 0) {
- 		goto unlock;
- 	}
+@@ -5339,3 +5365,8 @@
 +	/* The deferred contract represents an established pair without a wire branch. */
 +	if (media && media->branch == RTP_RELAY_ALL_BRANCHES &&
 +			(op != RTPE_DIRECTION_PREPARE || rtpe_direction_pair(media->key, from, to)))
@@ -142,8 +139,7 @@
  	RTPE_STOP_READ();
 --- a/modules/rtp_relay/rtp_relay_ctx.h
 +++ b/modules/rtp_relay/rtp_relay_ctx.h
-@@ -146,6 +146,10 @@
- 	int aborting;
+@@ -147,4 +147,8 @@
  	int committing;
  	int committed;
 +	/* Serialized with the active offer and its terminal replay. */
@@ -152,7 +148,6 @@
 +	int window_settled;
  };
  
- struct rtp_relay_ctx {
 --- a/modules/rtp_relay/rtp_relay_ctx.c
 +++ b/modules/rtp_relay/rtp_relay_ctx.c
 @@ -48,6 +48,7 @@
