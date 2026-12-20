@@ -41,6 +41,17 @@ class RyzenAffinityTest(unittest.TestCase):
                 self.assertEqual(proof["gerador_grupos_smt"], 4)
                 self.assertEqual(len(proof["sbc_cpus"]), cores * threads)
 
+    def test_generator_profile_uses_the_same_four_groups_and_no_sbc(self):
+        sbc, generator, proof = select("generator-p5", "24,26,28,30", self.root)
+        self.assertEqual(sbc, "")
+        self.assertEqual(generator, "24,26,28,30")
+        self.assertEqual(proof["sbc_cpus"], [])
+        self.assertEqual(proof["sbc_grupos_smt"], 0)
+        self.assertEqual(proof["gerador_grupos_smt"], 4)
+        for effective in ("24,26,28", "24-30", "0,24,26,28,30"):
+            with self.subTest(cpuset=effective), self.assertRaisesRegex(ValueError, "cpuset efetivo"):
+                select("generator-p5", effective, self.root)
+
     def test_unknown_profile_cannot_reserve_all_guest_cpus_for_sbc(self):
         with self.assertRaisesRegex(ValueError, "desconhecido"):
             select("16c-32t", "0-31", self.root)

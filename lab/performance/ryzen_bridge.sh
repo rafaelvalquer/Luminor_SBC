@@ -25,9 +25,11 @@ fi
 export LUMINOR_PERF_SBC_SHM_MIB=$shm_mib
 cpu_profile=${LUMINOR_PERF_RYZEN_CPU_PROFILE:-}
 if [[ $cpu_profile ]]; then
-    if [[ ! $partitions || $window != 60 || $topology != bridge ||
+    profile_topology=bridge
+    if [[ $cpu_profile == generator-p5 ]]; then profile_topology=generator; fi
+    if [[ ! $partitions || $window != 60 || $topology != "$profile_topology" ||
           ${LUMINOR_PERF_RYZEN_SBC_CPUS+x} || ${LUMINOR_PERF_RYZEN_GENERATOR_CPUS+x} ]]; then
-        echo "FAIL_RESOURCE_LIMIT perfil de CPU exige Bridge particionado de 60 s e afinidade definida pelo perfil" >&2
+        echo "FAIL_RESOURCE_LIMIT perfil de CPU exige topologia $profile_topology particionada de 60 s e afinidade definida pelo perfil" >&2
         exit 2
     fi
 else
@@ -90,9 +92,9 @@ if [[ $cpu_profile ]]; then
         exit 2
     fi
     selected=$(python3 -B lab/performance/ryzen_affinity.py "$cpu_profile")
-    read -r sbc_cpus generator_cpus <<< "$selected"
+    read -r generator_cpus sbc_cpus <<< "$selected"
     check_affinity "$generator_cpus"
-    check_affinity "$sbc_cpus"
+    if [[ $topology == bridge ]]; then check_affinity "$sbc_cpus"; fi
 fi
 cp /runtime/opensips-example.cfg /tmp/luminor-25375d0-runtime/
 cp -a /runtime/bin /runtime/modules /runtime/lib /tmp/luminor-25375d0-runtime/

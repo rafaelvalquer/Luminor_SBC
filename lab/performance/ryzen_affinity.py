@@ -1,4 +1,4 @@
-"""Valide a topologia SMT do guest WSL2 para os perfis Bridge P5."""
+"""Valide a topologia SMT do guest WSL2 para os ensaios P5."""
 import argparse
 import json
 from pathlib import Path
@@ -12,6 +12,7 @@ PROFILES = {
     "4c-8t": (4, 2),
     "8c-16t": (8, 2),
     "12c-24t": (12, 2),
+    "generator-p5": (0, 0),
 }
 GENERATOR_CPUS = (24, 26, 28, 30)
 CPU_ROOT = Path("/sys/devices/system/cpu")
@@ -51,14 +52,16 @@ def select(profile, effective, root=CPU_ROOT):
     sbc = tuple(range(0, 2 * cores, 2)) if threads_per_core == 1 else tuple(range(2 * cores))
     selected = set(sbc) | set(GENERATOR_CPUS)
     if cpu_list(effective) != selected:
-        raise ValueError("cpuset efetivo do contêiner divergiu da união entre SBC e gerador")
+        raise ValueError("cpuset efetivo do contêiner divergiu da afinidade do perfil")
     sbc_groups = {siblings[cpu] for cpu in sbc}
     generator_groups = {siblings[cpu] for cpu in GENERATOR_CPUS}
     if (len(sbc_groups) != cores or len(generator_groups) != len(GENERATOR_CPUS) or
             sbc_groups & generator_groups):
         raise ValueError("contagem ou exclusividade dos grupos SMT do guest divergiu")
 
-    sbc_taskset = ",".join(map(str, sbc)) if threads_per_core == 1 else f"0-{sbc[-1]}"
+    sbc_taskset = ",".join(map(str, sbc))
+    if threads_per_core == 2:
+        sbc_taskset = f"0-{sbc[-1]}"
     generator_taskset = ",".join(map(str, GENERATOR_CPUS))
     proof = {
         "perfil": profile,
@@ -90,7 +93,7 @@ def main():
         for cpu in proof["sbc_cpus"] + proof["gerador_cpus"]:
             pair = proof["pares_smt_guest"][cpu // 2]
             output.write(f"{pair[0]}-{pair[1]}\n")
-    print(sbc, generator)
+    print(generator, sbc)
 
 
 if __name__ == "__main__":
