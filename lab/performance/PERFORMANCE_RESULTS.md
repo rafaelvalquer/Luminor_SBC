@@ -472,3 +472,9 @@ Quatro coortes Bridge Userspace com quatro segundos de áudio passaram em SIP, i
 A segunda janela Ryzen de 40/4 por 30 min repetiu a prova SIP, RTP, drenagem e limpeza de sockets. O p99 interno foi de 2,046 ms, com os mesmos hashes de runtime e 72,27 MB de swap amostrados. A terceira janela está em execução. [Prova](evidence/bridge-ryzen-40-4-1800-r2.json)
 
 A Hostinger completou o ABBA de publicação EVI a 10 CAPS por 120 s por bloco. Os 4.800 diálogos reconciliaram 24.000 marcos CDR e deixaram zero sessões de mídia. Os quatro blocos registraram zero EAGAIN. [Provas](evidence/observability-evi-native-hostinger-c120.json)
+
+### Lightsail · primeira janela Kernel de 30 minutos
+
+Bridge PCMA Kernel manteve 20 chamadas por 30 min a 4 CAPS de abertura, com 1.815.000 quadros em cada perna, sem descartes na captura, 40 portas verificadas no módulo e zero sessões NG finais. O p99 interno foi de 10,415 ms e excedeu a meta de 5 ms. O p99 de entrada até a oferta NG foi de 8,138 ms. A medição cumpriu os critérios de SIP e mídia e reprovou em latência interna. [Prova Kernel](evidence/bridge-kernel-lightsail-20-1800.json)
+
+A captura de 1.669.990.357 bytes foi retida com tamanho e hash conferidos após descompressão. Uma captura histórica adicional de 92.032.270 bytes foi transferida da mesma forma. O espaço livre de 2.917.380 KiB permitiu iniciar a janela Userspace de 20/4, mantendo a guarda de 2.842.624 KiB. [Retenção](evidence/bridge-kernel-lightsail-20-1800-retention.json) · [Reserva para Userspace](evidence/bridge-userspace-lightsail-20-1800-prep-retention.json)

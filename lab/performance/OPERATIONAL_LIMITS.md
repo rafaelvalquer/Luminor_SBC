@@ -37,3 +37,5 @@ O Bridge Kernel a 36/8 na Lightsail completou cinco minutos com p99 interno de 2
 O novo degrau local RC.2 Optimized da Hostinger a 40/4 passou na primeira janela de 30 min com p99 interno de 2,248 ms. A avaliação de sustentação exige completar as repetições. [Prova](evidence/rc2-local-pcma-40-4-1800-r1.json)
 
 A segunda repetição Ryzen a 40/4 passou as metas de SIP, RTP e p99 interno. O patamar segue em avaliação até concluir a terceira janela. A Hostinger iniciou a segunda repetição a 40/4 em RC.2 Optimized após liberar a bancada do ABBA EVI. [Prova](evidence/bridge-ryzen-40-4-1800-r2.json) · [Provas](evidence/observability-evi-native-hostinger-c120.json)
+
+A janela Kernel Lightsail de 30 min a 20/4 terminou com áudio e drenagem válidos, e p99 interno de 10,415 ms acima da meta. O ensaio de 20/4 em Userspace foi iniciado sob a mesma reserva de captura. A leitura de crédito permanece pendente. [Prova Kernel](evidence/bridge-kernel-lightsail-20-1800.json) · [Retenção](evidence/bridge-kernel-lightsail-20-1800-retention.json) · [Reserva para Userspace](evidence/bridge-userspace-lightsail-20-1800-prep-retention.json)

@@ -85,3 +85,5 @@ O Bridge Ryzen a 40/4 completou a primeira janela de 30 min com SIP e RTP ínteg
 O refinamento Bridge Kernel Lightsail a 36/8 por cinco minutos passou SIP, RTP, p99 interno de 2,125 ms e prova das 72 portas. Uma janela a 20/4 por 30 min está em execução. [Prova](evidence/bridge-kernel-lightsail-36-300.json)
 
 A Hostinger completou quatro coortes pass-through PCMU, com prova de bitstream e zero transcoders ativos ou sessões residuais. Uma coorte cumpriu a meta de 5 ms de p99 interno. [Provas](evidence/pcmu-load-hostinger.json)
+
+O Bridge Kernel Lightsail de 30 min a 20/4 passou SIP, RTP, drenagem e verificação nas 40 portas. Reprovou no p99 interno de 10,415 ms. A comparação Userspace a 20/4 está em curso. [Prova Kernel](evidence/bridge-kernel-lightsail-20-1800.json)
