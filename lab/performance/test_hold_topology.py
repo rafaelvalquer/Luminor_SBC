@@ -30,7 +30,9 @@ class HoldTopologyTest(unittest.TestCase):
         self.assertIn(f"RuntimeMaxSec={limits.runtime_s}s", ssh[-1])
         self.assertIn(f"LimitFSIZE={limits.file_mib}M", ssh[-1])
         self.assertIn("lightsail local-bridge 1 50 10 60", ssh[-1])
-        self.assertTrue(archive)
+        with tarfile.open(fileobj=io.BytesIO(b64decode(archive))) as bundle:
+            self.assertIn("lab/performance/bridge_internal_latency.py", bundle.getnames())
+            self.assertIn("lab/check-p7-media-call-correlation.py", bundle.getnames())
         for runtime, vcpus, mode in ((None, 1, "userspace"), (b"index", 2, "userspace"),
                                       (b"index", 2, "kernel"), (b"index", 1, "auto")):
             with self.subTest(runtime=runtime, vcpus=vcpus, mode=mode), self.assertRaises(ValueError):

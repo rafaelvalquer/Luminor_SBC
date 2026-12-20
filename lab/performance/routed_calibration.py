@@ -102,9 +102,6 @@ def command(role, job, runtime, hold=None, host=None, forwarding="userspace", ca
             for source in (*compiler.glob("*.py"), compiler / "templates/p0.cfg",
                            compiler / "templates/p1-trunks.example.json", ROOT / "lab/sipp/p0-uac.xml"):
                 files[source.relative_to(ROOT).as_posix()] = source
-        if local_rc2:
-            files["lab/performance/bridge_internal_latency.py"] = HERE / "bridge_internal_latency.py"
-            files["lab/check-p7-media-call-correlation.py"] = ROOT / "lab/check-p7-media-call-correlation.py"
         if role == "generator":
             files["p0-uas-g729.xml"] = ROOT / "lab/sipp/p0-uas-g729.xml"
     if local_bridge and (not qualify or runtime is None or
@@ -118,7 +115,6 @@ def command(role, job, runtime, hold=None, host=None, forwarding="userspace", ca
         files["lab/performance/routed_resource.py"] = HERE / "routed_resource.py"
     if local_bridge:
         files["routed_sbc.sh"] = HERE / "routed_sbc.sh"
-    if local_kernel:
         for name in ("rc2_report.py", "bridge_internal_latency.py"):
             files[f"lab/performance/{name}"] = HERE / name
         files["lab/check-p7-media-call-correlation.py"] = ROOT / "lab/check-p7-media-call-correlation.py"

@@ -12,8 +12,13 @@ target=192.168.56.20
 sip_leg=both
 rtp_args=()
 local_rc2=
+local_pcma=
 if [[ $device == local-bridge ]]; then
-    if [[ ${5:-} == rc2-local ]]; then local_rc2=yes; fi
+    if [[ ${5:-} == rc2-local ]]; then
+        local_rc2=yes
+    else
+        local_pcma=yes
+    fi
     [[ $(ip -o link show | wc -l) -eq 1 ]]
     device=lo
     rtp_args=(--ethernet)
@@ -44,10 +49,12 @@ elif [[ ${5:-} == rc2-local ]]; then
 fi
 partitions=${LUMINOR_PERF_RYZEN_PARTITIONS:-}
 sip_filter='udp port 5060'
+if [[ $local_pcma ]]; then
+    sip_filter="($sip_filter) or udp port 2223"
+fi
 kernel_port_max=${LUMINOR_PERF_LOCAL_KERNEL_PORT_MAX:-}
 if [[ $kernel_port_max ]]; then
-    [[ ${rtp_args[*]} == --ethernet && ! $local_rc2 && ! $partitions && $kernel_port_max =~ ^[0-9]{5}$ ]]
-    sip_filter="($sip_filter) or udp port 2223"
+    [[ $local_pcma && ! $partitions && $kernel_port_max =~ ^[0-9]{5}$ ]]
 fi
 if [[ $partitions ]]; then
     [[ $partitions =~ ^[2-8]$ && ${5:-} == ryzen-pcma-sipp373 &&
@@ -217,7 +224,7 @@ if ((sip_status == 0)); then
     else
         python3 -B "$tools/hold_sip.py" hold-sip.pcap --calls "$calls" --window "$window" --leg "$sip_leg" \
             > sip.json || sip_status=$?
-        if [[ $rc2_ng_port || $kernel_port_max ]]; then
+        if [[ $rc2_ng_port || $local_pcma ]]; then
             routing_status=0
             python3 -B "$tools/bridge_internal_latency.py" hold-sip.pcap --calls "$calls" \
                 --ng-port "${rc2_ng_port:-2223}" > routing.json || routing_status=$?
