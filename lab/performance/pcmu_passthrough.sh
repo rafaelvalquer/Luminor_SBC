@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Prova funcional PCMU, G.729 ou G.722 no runtime candidato já preparado na Lightsail.
+# Prova funcional PCMU, G.729, G.722 ou Opus no runtime candidato já preparado na Lightsail.
 set -euo pipefail
 umask 077
 export LC_ALL=C PATH=/usr/sbin:/usr/bin:/sbin:/bin
@@ -14,12 +14,14 @@ case "${1:-}" in
         codec=PCMU
     elif [[ $# == 3 && $3 == --g722 ]]; then
         codec=G722
+    elif [[ $# == 3 && $3 == --opus ]]; then
+        codec=OPUS
     elif [[ $# == 4 && $3 == --g729-fixtures ]]; then
         codec=G729
         fixtures=$(realpath -e -- "$4")
         [[ -d $fixtures ]]
     else
-        echo "uso: bash pcmu_passthrough.sh <raiz privada> <índice runtime JSON> [--g722 | --g729-fixtures diretório]" >&2
+        echo "uso: bash pcmu_passthrough.sh <raiz privada> <índice runtime JSON> [--g722 | --opus | --g729-fixtures diretório]" >&2
         exit 2
     fi
     base=$(realpath -e -- "$1")
@@ -29,6 +31,11 @@ case "${1:-}" in
     for tool in ffmpeg tshark tcpdump ip ss sipp systemd-run python3 unshare taskset; do
         command -v "$tool" >/dev/null
     done
+    if [[ $codec == OPUS ]]; then
+        command -v text2pcap >/dev/null
+        sipp -v 2>&1 | grep -E 'SIPp .*PCAP' >/dev/null
+        python3 -B -c 'from ctypes import CDLL; CDLL("libopus.so.0")'
+    fi
     out=$(mktemp -d "$base/${codec,,}.XXXXXXXX")
     PYTHONPATH="$repo/lab/performance" python3 -B -c '
 from pathlib import Path
@@ -50,7 +57,7 @@ esac
 [[ $# == 4 && -n ${INVOCATION_ID:-} ]]
 codec=$3
 fixtures=$4
-[[ ( ( $codec == PCMU || $codec == G722 ) && -z $fixtures ) || ( $codec == G729 && -d $fixtures ) ]]
+[[ ( ( $codec == PCMU || $codec == G722 || $codec == OPUS ) && -z $fixtures ) || ( $codec == G729 && -d $fixtures ) ]]
 report="${codec,,}.json"
 cd -- "$2"
 if [[ $1 == --worker ]]; then
@@ -93,9 +100,9 @@ prepare_args=(prepare . --codec "$codec")
 if [[ $fixtures ]]; then prepare_args+=(--g729-fixtures "$fixtures"); fi
 taskset -c 1 python3 -B "$repo/lab/performance/pcmu_passthrough.py" "${prepare_args[@]}"
 
-engine= capture= uas=
+engine= capture= uas= uac=
 cleanup() {
-    for pid in "$uas" "$capture" "$engine"; do
+    for pid in "$uac" "$uas" "$capture" "$engine"; do
         if [[ $pid ]]; then kill -TERM "$pid" 2>/dev/null || true; wait "$pid" || true; fi
     done
 }
@@ -105,12 +112,17 @@ trap 'exit 124' TERM INT HUP
 snapshot_ng() {
     PYTHONPATH="$repo/lab" taskset -c 1 python3 -B -c '
 import json
+import sys
+import time
 from rtpengine_ng import exchange, request
 reply = exchange({"command": "statistics"})
 if reply.get("result") != "ok":
     raise ValueError("RTPengine não confirmou as estatísticas")
-print(json.dumps({"sessoes": request("list"), "transcoders": reply["statistics"]["transcoders"]}))
-'
+sample = {"sessoes": request("list"), "transcoders": reply["statistics"]["transcoders"]}
+if sys.argv[1] == "active":
+    sample["captured_ns"] = time.time_ns()
+print(json.dumps(sample))
+' "${1:-}"
 }
 
 taskset -c 0 /bin/bash "$repo/lab/performance/routed_sbc.sh" routed hold userspace lightsail 50 20199 \
@@ -133,8 +145,14 @@ done
 grep -q "listening on" capture.log
 
 sipp_common=(-m 1 -l 1 -timeout 18s -timeout_error)
+uas_playback=()
+uac_playback=()
+if [[ $codec == OPUS ]]; then
+    uas_playback=(-mp 22000)
+    uac_playback=(-mp 21000)
+fi
 taskset -c 1 sipp -sf uas.xml -i 192.168.56.30 -p 5060 -mi 192.168.56.30 \
-    -min_rtp_port 22000 -max_rtp_port 22019 "${sipp_common[@]}" > uas.log 2>&1 &
+    -min_rtp_port 22000 -max_rtp_port 22019 "${uas_playback[@]}" "${sipp_common[@]}" > uas.log 2>&1 &
 uas=$!
 for ((n=0; n<40; n++)); do
     kill -0 "$uas"
@@ -143,7 +161,15 @@ for ((n=0; n<40; n++)); do
 done
 ss -H -lun "sport = :5060" | grep -Fq "192.168.56.30:5060"
 taskset -c 1 sipp 192.168.56.20:5060 -sf uac.xml -i 192.168.56.10 -p 5060 -mi 192.168.56.10 \
-    -min_rtp_port 21000 -max_rtp_port 21019 -r 1 "${sipp_common[@]}" > uac.log 2>&1
+    -min_rtp_port 21000 -max_rtp_port 21019 -r 1 "${uac_playback[@]}" "${sipp_common[@]}" > uac.log 2>&1 &
+uac=$!
+if [[ $codec == OPUS ]]; then
+    sleep 1.5
+    kill -0 "$uac" "$uas"
+    snapshot_ng active > ng-active.json
+fi
+wait "$uac"
+uac=
 wait "$uas"
 uas=
 sleep .5

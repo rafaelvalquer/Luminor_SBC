@@ -21,7 +21,6 @@ from rc2_report import CODECS, OUTPUT, sdp_ports
 
 REORDER_PACKETS = 32
 PTIME_NS = 20_000_000
-SAMPLES_PER_PACKET = 160
 TONE_WINDOW = 1600
 MIN_TONE_FRACTION = .9
 PERIOD = 200
@@ -55,6 +54,7 @@ class Stream:
     ssrc: int
     expected: int
     sink: BinaryIO | None = None
+    clock_rate: int = 8000
     pending: dict[int, bytes] = field(default_factory=dict, init=False)
     origin: int | None = None
     next_offset: int | None = None
@@ -71,7 +71,7 @@ class Stream:
 
     def add(self, sequence, timestamp, ssrc, media, arrival, in_window):
         ticks = ((timestamp - self.timestamp + 2**31) % 2**32) - 2**31
-        index, fraction = divmod(ticks, SAMPLES_PER_PACKET)
+        index, fraction = divmod(ticks, self.clock_rate // 50)
         if ssrc != self.ssrc or fraction or sequence != (self.seq + index) % 65536:
             raise ValueError("SSRC, sequência ou cadência RTP divergente")
         if not -REORDER_PACKETS <= index < self.expected + REORDER_PACKETS:
@@ -92,7 +92,7 @@ class Stream:
             else:
                 gap = arrival - self.last
                 step = ((timestamp - self.last_timestamp + 2**31) % 2**32) - 2**31
-                difference = abs(gap - step * 125_000)
+                difference = abs(gap - step * (1_000_000_000 / self.clock_rate))
                 self.jitter += (difference - self.jitter) / 16
                 self.max_gap = max(self.max_gap, gap)
                 self.max_jitter = max(self.max_jitter, self.jitter)
@@ -125,7 +125,7 @@ class Stream:
         if self.sink is not None:
             self.sink.close()
         return {"ssrc": self.ssrc, "seq": (self.seq + self.origin) % 65536,
-                "timestamp": (self.timestamp + SAMPLES_PER_PACKET*self.origin) % 2**32,
+                "timestamp": (self.timestamp + (self.clock_rate // 50)*self.origin) % 2**32,
                 "payload_sha256": self.payload.hexdigest(), "frames": self.expected,
                 "prefix_sha256": self.prefix.hexdigest(), "window_frames": self.in_window,
                 "max_arrival_gap_ms": self.max_gap / 1_000_000, "max_jitter_ms": self.max_jitter / 1_000_000}
