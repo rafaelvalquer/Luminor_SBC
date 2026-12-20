@@ -1,0 +1,192 @@
+{
+  "schema": 1,
+  "escopo": "G.711 PCMU pass-through local Ryzen Docker/WSL2",
+  "ultimo_aprovado": 14,
+  "primeiro_reprovado": 15,
+  "rodadas": [
+    {
+      "chamadas": 13,
+      "caps_configurados": 13,
+      "status": "PASS_EXPLORATORIO",
+      "midia_s": 4,
+      "sha256_runtime": {
+        "bin/opensips": "c6466285f748a37686862b4545eb8fc1e22cba43e9b602914a359ec146caf0d5",
+        "bin/rtpengine": "bcd7265c3d20767532f5dcdd825e6ce827fcb1c63a1d9f3922de7c817e7d3a9e",
+        "opensips-example.cfg": "bd716200bf842d7e6f7a1fe7a5655de335b246cfdd623766c8f2f999ee768762"
+      },
+      "sha256_relatorio_privado": "4907ec7891a72f10ab73007a5e28670f59231989dea6dadfdf0935def66567bd",
+      "capturada_sem_oom": true,
+      "pcap_sha256": "d4617333ab2c131ebfe3734103bc8714f45f036e6a87c1c70f0de504dfeab21c",
+      "latencia_interna": {
+        "calls": 13,
+        "latency_ms": {
+          "ingress_to_offer": {
+            "p50": 0.327,
+            "p95": 0.701,
+            "p99": 0.701
+          },
+          "offer_to_ng_response": {
+            "p50": 0.3,
+            "p95": 0.523,
+            "p99": 0.523
+          },
+          "ng_response_to_egress": {
+            "p50": 0.081,
+            "p95": 0.112,
+            "p99": 0.112
+          },
+          "ingress_to_egress": {
+            "p50": 0.701,
+            "p95": 1.16,
+            "p99": 1.16
+          }
+        }
+      },
+      "acima_de_5_ms": []
+    },
+    {
+      "chamadas": 14,
+      "caps_configurados": 14,
+      "status": "PASS_EXPLORATORIO",
+      "midia_s": 4,
+      "sha256_runtime": {
+        "bin/opensips": "c6466285f748a37686862b4545eb8fc1e22cba43e9b602914a359ec146caf0d5",
+        "bin/rtpengine": "bcd7265c3d20767532f5dcdd825e6ce827fcb1c63a1d9f3922de7c817e7d3a9e",
+        "opensips-example.cfg": "bd716200bf842d7e6f7a1fe7a5655de335b246cfdd623766c8f2f999ee768762"
+      },
+      "sha256_relatorio_privado": "aae146d3a55f9acb952ab182ad173b696db7bdd9d7d78a63ec0cc90c2e0c09f4",
+      "capturada_sem_oom": true,
+      "pcap_sha256": "57ad7730b582a092de10ff245b3c3322f7512b0c437242514e681179bc775007",
+      "latencia_interna": {
+        "calls": 14,
+        "latency_ms": {
+          "ingress_to_offer": {
+            "p50": 0.335,
+            "p95": 1.056,
+            "p99": 1.056
+          },
+          "offer_to_ng_response": {
+            "p50": 0.344,
+            "p95": 0.602,
+            "p99": 0.602
+          },
+          "ng_response_to_egress": {
+            "p50": 0.082,
+            "p95": 0.149,
+            "p99": 0.149
+          },
+          "ingress_to_egress": {
+            "p50": 0.765,
+            "p95": 1.737,
+            "p99": 1.737
+          }
+        }
+      },
+      "acima_de_5_ms": []
+    },
+    {
+      "chamadas": 15,
+      "caps_configurados": 15,
+      "status": "FAIL_P99_INTERNO",
+      "midia_s": 4,
+      "sha256_runtime": {
+        "bin/opensips": "c6466285f748a37686862b4545eb8fc1e22cba43e9b602914a359ec146caf0d5",
+        "bin/rtpengine": "bcd7265c3d20767532f5dcdd825e6ce827fcb1c63a1d9f3922de7c817e7d3a9e",
+        "opensips-example.cfg": "bd716200bf842d7e6f7a1fe7a5655de335b246cfdd623766c8f2f999ee768762"
+      },
+      "sha256_relatorio_privado": "6236fce9443c8cd972977a1b6400bb24f59a137d1094bf41058238d854b3ce62",
+      "capturada_sem_oom": true,
+      "pcap_sha256": "7d062bfce8561dac42a0e1352d5b4f1be54f94a28037243d31b30a1c3d494111",
+      "latencia_interna": {
+        "calls": 15,
+        "latency_ms": {
+          "ingress_to_offer": {
+            "p50": 0.319,
+            "p95": 0.756,
+            "p99": 0.756
+          },
+          "offer_to_ng_response": {
+            "p50": 0.311,
+            "p95": 22.067,
+            "p99": 22.067
+          },
+          "ng_response_to_egress": {
+            "p50": 0.076,
+            "p95": 0.15,
+            "p99": 0.15
+          },
+          "ingress_to_egress": {
+            "p50": 0.756,
+            "p95": 22.437,
+            "p99": 22.437
+          }
+        }
+      },
+      "acima_de_5_ms": [
+        {
+          "ordinal": 15,
+          "ingress_offset_ns": 936196000,
+          "durations_ns": {
+            "ingress_to_offer": 273000,
+            "offer_to_ng_response": 22067000,
+            "ng_response_to_egress": 97000,
+            "ingress_to_egress": 22437000
+          },
+          "maior_intervalo": "offer_to_ng_response"
+        }
+      ]
+    },
+    {
+      "chamadas": 17,
+      "caps_configurados": 17,
+      "status": "FAIL_P99_INTERNO",
+      "midia_s": 4,
+      "sha256_runtime": {
+        "bin/opensips": "c6466285f748a37686862b4545eb8fc1e22cba43e9b602914a359ec146caf0d5",
+        "bin/rtpengine": "bcd7265c3d20767532f5dcdd825e6ce827fcb1c63a1d9f3922de7c817e7d3a9e",
+        "opensips-example.cfg": "bd716200bf842d7e6f7a1fe7a5655de335b246cfdd623766c8f2f999ee768762"
+      },
+      "sha256_relatorio_privado": "dbe4567aec5d733e263ae8748e6d7b594f3d929fa5ce1c3c621bb95c3496ee77",
+      "capturada_sem_oom": true,
+      "pcap_sha256": "5ac5628328c224de9d91365efcfed4a1e223a87c7eb00ffc432cee60705c73d0",
+      "latencia_interna": {
+        "calls": 17,
+        "latency_ms": {
+          "ingress_to_offer": {
+            "p50": 0.327,
+            "p95": 0.836,
+            "p99": 0.836
+          },
+          "offer_to_ng_response": {
+            "p50": 0.331,
+            "p95": 22.056,
+            "p99": 22.056
+          },
+          "ng_response_to_egress": {
+            "p50": 0.081,
+            "p95": 0.107,
+            "p99": 0.107
+          },
+          "ingress_to_egress": {
+            "p50": 0.759,
+            "p95": 22.383,
+            "p99": 22.383
+          }
+        }
+      },
+      "acima_de_5_ms": [
+        {
+          "ordinal": 15,
+          "ingress_offset_ns": 823997000,
+          "durations_ns": {
+            "ingress_to_offer": 258000,
+            "offer_to_ng_response": 22056000,
+            "ng_response_to_egress": 69000,
+            "ingress_to_egress": 22383000
+          },
+          "maior_intervalo": "offer_to_ng_response"
+        }
+      ]
+    }
+  ]
+}
