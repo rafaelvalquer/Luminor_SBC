@@ -33,7 +33,9 @@ with ExitStack() as stack:
     new_ids = observed - {first_id}
     assert len(new_ids) == 1, ("NG identity was reused while the first session was retained", len(observed))
     second_id, = new_ids
-    second.session_ids = [second_id]
+    # O sampler também confere a lista NG. Durante a sobreposição, A está
+    # intencionalmente retida além de B, embora só B transporte RTP.
+    second.session_ids = [first_id, second_id]
     second.sample("call-b-before-expiry")
     assert second.received["call-b-before-expiry"] == [width, width]
     # Preserve the daemon's 30-second terminal retention and verify that the
@@ -44,6 +46,7 @@ with ExitStack() as stack:
         time.sleep(.25)
     assert time.monotonic() - first_end >= 25, "the first session expired before its configured retention"
     assert active() == {second_id}, "the first dialog's expiry altered the second session"
+    second.session_ids = [second_id]
     second.sample("call-b-after-expiry")
     assert second.received["call-b-after-expiry"] == [width, width]
     second.hangup()

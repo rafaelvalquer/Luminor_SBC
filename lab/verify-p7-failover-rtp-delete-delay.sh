@@ -63,7 +63,11 @@ export LUMINOR_OBSERVABILITY_GENERATION=0123456789abcdef0123456789abcdef
 export LUMINOR_OBSERVABILITY_CDR_SOCKET="$work/evi.sock"
 export LUMINOR_OBSERVABILITY_CDR_JOURNAL="$work/cdr"
 export LUMINOR_OBSERVABILITY_ROUTING_JOURNAL="$work/routing"
-python3 -B "$repo/engines/opensips/compile-trunks.py" "$out/profile.json" --out "$work/sip.cfg"
+identity=${LUMINOR_LAB_NG_CONTEXT_IDENTITY:-0}
+[[ $identity == 0 || $identity == 1 ]]
+compile_args=()
+if [[ $identity == 1 ]]; then compile_args=(--ng-context-identity); fi
+python3 -B "$repo/engines/opensips/compile-trunks.py" "$out/profile.json" --out "$work/sip.cfg" "${compile_args[@]}"
 sed -i "1i mpath=\"$work/modules/\"" "$work/sip.cfg"
 chown opensips:opensips "$work" "$work/sip.cfg"
 as_sip=(setpriv --reuid opensips --regid opensips --clear-groups)

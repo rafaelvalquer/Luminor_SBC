@@ -324,8 +324,12 @@ if sys.argv[9] != '0':
         next(trunk for trunk in profile['trunks'] if trunk['id'] == 'pbx_secondary').pop('max_sessions')
 Path(sys.argv[2]).write_text(json.dumps(profile))
 PY
+    identity=${LUMINOR_LAB_NG_CONTEXT_IDENTITY:-0}
+    [[ $identity == 0 || $identity == 1 ]]
+    identity_args=()
+    if [[ $identity == 1 ]]; then identity_args=(--ng-context-identity); fi
     python3 engines/opensips/compile-trunks.py "$out/profile.json" \
-        --out "$out/config/opensips-p1.cfg"
+        --out "$out/config/opensips-p1.cfg" "${identity_args[@]}"
     mv "$out/config/opensips-p1.cfg" "$out/config/opensips.cfg"
     if [[ $p2_session_timeout == 1 ]]; then
         sed -i '/^modparam("b2b_entities", "db_mode"/i modparam("tm", "fr_timeout", 2)' "$out/config/opensips.cfg"
