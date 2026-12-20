@@ -32,6 +32,7 @@ CURSOR = ".evi-journal-cursor"
 RETENTION_POLICIES = {
     "routing": BASE / "routing-archive-retention.json",
     "cdr": BASE / "cdr-archive-retention.json",
+    "rtcp-window": BASE / "rtcp-window-archive-retention.json",
 }
 STATES = {
     "cdr": Path("/var/lib/luminor-cdr-spool"),
@@ -337,6 +338,8 @@ def expire_archive(stream, policy_path, owner):
         raise RuntimeError("invalid archive receipt retention age")
     archive_root = Path(policy["archive_root"])
     with locked_file(DEPLOY_LOCK, 0o600, create=True):
+        if stream == "rtcp-window" and rotation.has_entry(BASE / "observability-restore.pending"):
+            raise RuntimeError("RTCP W2 retention is suspended during an observability restore")
         config = settings(BASE / "observability-compiler.env")
         journal, journal_identity = provisioned_journal(stream, config, owner)
         archive_device = mount_device(archive_root)
@@ -367,7 +370,7 @@ def run(args):
     if os.geteuid() != 0:
         raise RuntimeError("journal maintenance requires root")
     owner = pwd.getpwnam("opensips").pw_uid, grp.getgrnam("luminor-sbc-evi").gr_gid
-    if args.action in ("expire-routing", "expire-cdr"):
+    if args.action == f"expire-{args.stream}":
         return expire_archive(args.stream, args.policy, owner)
     spool_uid = pwd.getpwnam("luminor_cdr_writer").pw_uid
     state = STATES[args.stream]

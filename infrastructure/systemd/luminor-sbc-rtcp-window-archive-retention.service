@@ -1,0 +1,15 @@
+[Unit]
+Description=Luminor SBC RTCP W2 archive retention
+ConditionPathExists=/etc/luminor/sbc/rtcp-window-archive-retention.json
+ConditionPathExists=!/etc/luminor/sbc/observability-restore.pending
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/luminor/sbc/journal-maintenance expire-rtcp-window
+NoNewPrivileges=yes
+PrivateDevices=yes
+PrivateNetwork=yes
+PrivateTmp=yes
+ProtectSystem=full
+ReadWritePaths=/etc/luminor/sbc
+UMask=0077

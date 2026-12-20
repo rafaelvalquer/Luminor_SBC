@@ -40,6 +40,25 @@ A regressão de manutenção confirmou que o lock exclusivo impede a renderizaç
 
 Na Lightsail, `--validate-input` passou sob a fila exclusiva e em namespaces privados. O arquivo transportado tem SHA-256 `22cbbbe8cefc582a4b8dac1152f6411d5aaa5e6b94f9dc19c57f2a6c2f08dde9` e está em `~/luminor-lab/packages/p7-w2-install-preflight-22cbbbe8cefc`. A primeira execução consultou o sysfs herdado e encerrou antes do preflight. A repetição consultou as interfaces do namespace de rede ativo. Interfaces, rotas, firewall e listeners do host permaneceram iguais e o console respondeu HTTP 200. Os logs locais estão em `.worktrees/p7-w2-integrated-installer/`.
 
+### Retenção dos arquivos RTCP W2
+
+Depois de arquivar um predecessor com `journal-maintenance archive rtcp-window`, configure `/etc/luminor/sbc/rtcp-window-archive-retention.json` com proprietário `root:root` e modo `0600`. Aponte `archive_root` para a montagem dedicada dos arquivos, separada do journal ativo, com o subdiretório `rtcp-window` criado pelo arquivador. Escolha os prazos em segundos conforme a política do nó.
+
+```json
+{
+  "archive_root": "/var/lib/luminor-journal-archive",
+  "max_age_seconds": 604800
+}
+```
+
+O campo opcional `receipt_max_age_seconds` define o prazo de guarda dos recibos a partir da conclusão da expiração. Sem esse campo, os recibos são preservados. Execute `sudo /usr/lib/luminor/sbc/journal-maintenance expire-rtcp-window` para uma varredura explícita. Para agendar, habilite `luminor-sbc-rtcp-window-archive-retention.timer` após configurar as montagens e a política. O timer vem desabilitado, é horário e tem atraso aleatório de até cinco minutos. Durante uma restauração pendente, o serviço é pulado e a CLI recusa a varredura. O procedimento de backup e restauração W2 segue em aberto.
+
+Em Debian offline, o pacote de teste `luminor-sbc-config_0.1.0+rotationlab_all.deb` com SHA-256 `7cc8e2aad50204960a68da5e04d2e099685a2790f848c2270e06133aa9cd3784` passou pela verificação das unidades e pelo ensaio `lab/verify-journal-maintenance-isolated.sh`. O ensaio cobriu política ausente, arquivo na mesma montagem, lock ocupado, restauração pendente e hash incorreto. Expirou o arquivo antigo, preservou o recente, repetiu a varredura sem efeitos e purgou o recibo quando o prazo venceu. Conferiu os hashes de CDR e Routing Trace e os hashes e inodes do journal ativo e do cursor W2. A primeira execução offline precisou extrair os módulos OpenSIPS oficiais para a fixture.
+
+Em outro contêiner Debian, com systemd como PID 1, o timer iniciou desabilitado no pacote e apresentou o próximo horário após a ativação de teste. O serviço foi iniciado manualmente. Ele pulou execuções sem política e durante restauração, e depois expirou um arquivo com política válida. O journal ativo e o cursor mantiveram os hashes. O teste verificou o agendamento e a execução manual da unidade. O disparo automático após reboot de VM permanece pendente.
+
+A Lightsail executou a mesma suíte isolada sob a fila exclusiva com o bundle em `~/luminor-lab/packages/p7-w2-retention-530d4f077b22`. SHA-256 do manifesto `530d4f077b22c1ea4233d797f2203542608261a81fb35cc207dcad2f90960879`. Interfaces, rotas, firewall e listeners foram preservados e o console respondeu HTTP 200. A revisão independente confirmou o escopo opt-in e as travas. Os logs estão em `.worktrees/p7-w2-retention/`.
+
 ## Validação em Debian 13 limpo
 
 Em 14/12/2026, o executor `lab/verify-unified-clean-debian.sh` chamou o instalador uma vez em um guest descartável Debian 13.8 amd64, com systemd como PID 1 e rede privada em systemd-nspawn na Hostinger. A raiz veio do debootstrap, com índices e cache APT pré-carregados para o modo offline. O executor preparou os endereços de teste com iproute2. Antes da execução não havia PostgreSQL, OpenSIPS, RTPengine nem componentes Luminor instalados.

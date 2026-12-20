@@ -190,6 +190,78 @@ cursor "$journal" "$state"
 [[ $(sha256sum <"$work/archive/$stream/$id.r1") == "$digest" && ! -e "$journal.sealed" ]]
 printf 'PASS RTCP W2 opt-in, exclusion, drained state, successor checkpoint and verified archive %s\n' "$digest"
 
+old_id=$id
+old_payload=$work/archive/$stream/$old_id.r1
+old_receipt=$work/archive/$stream/$old_id.json
+expired_receipt=$work/archive/$stream/$old_id.expired.json
+"$tool" rotate "$stream" >"$work/rotation"
+id=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["id"])' "$work/rotation")
+printf 'fixture W2 current generation\n' >"$journal"
+cursor "$journal" "$state"
+"$tool" archive "$stream" "$id" --archive-root "$work/archive" >"$work/fresh-receipt"
+fresh_payload=$work/archive/$stream/$id.r1
+fresh_receipt=$work/archive/$stream/$id.json
+checkpoint=/var/lib/$state/.evi-journal-cursor
+stat -c '%d:%i %n' "$journal" "$checkpoint" >"$work/live-identity"
+find "$work/archive/cdr" "$work/archive/routing" -type f -print0 | sort -z |
+    xargs -0 sha256sum >"$work/other-streams.sha256"
+sha256sum "$journal" "$checkpoint" "$fresh_payload" "$fresh_receipt" >>"$work/other-streams.sha256"
+
+policy=/etc/luminor/sbc/rtcp-window-archive-retention.json
+restore=/etc/luminor/sbc/observability-restore.pending
+if "$tool" expire-rtcp-window >"$work/refusal.log" 2>&1; then exit 1; fi
+grep -Fq 'No such file or directory' "$work/refusal.log"
+printf '{"archive_root":"%s","max_age_seconds":120,"receipt_max_age_seconds":120}\n' "$work/journals" >"$policy"
+if "$tool" expire-rtcp-window >"$work/refusal.log" 2>&1; then exit 1; fi
+grep -Fq 'different dedicated mount' "$work/refusal.log"
+printf '{"archive_root":"%s","max_age_seconds":120,"receipt_max_age_seconds":120}\n' "$work/archive" >"$policy"
+python3 - "$old_receipt" <<'PY'
+import json, pathlib, sys, time
+path = pathlib.Path(sys.argv[1])
+receipt = json.loads(path.read_bytes())
+receipt["archived_at_ns"] = time.time_ns() - 300_000_000_000
+path.write_text(json.dumps(receipt), encoding="ascii")
+PY
+touch "$restore"
+if "$tool" expire-rtcp-window >"$work/refusal.log" 2>&1; then exit 1; fi
+grep -Fq 'suspended during an observability restore' "$work/refusal.log"
+rm -- "$restore"
+(
+    flock --exclusive --nonblock 8
+    if "$tool" expire-rtcp-window >"$work/refusal.log" 2>&1; then exit 1; fi
+    grep -Fq 'Resource temporarily unavailable' "$work/refusal.log"
+) 8</etc/luminor/sbc/opensips.cfg.deployment-lock
+[[ -f $old_payload && -f $old_receipt && ! -e $expired_receipt ]]
+cp -p -- "$old_payload" "$work/payload-copy"
+printf '%s\n' 'damage in archived predecessor' >>"$old_payload"
+if "$tool" expire-rtcp-window >"$work/refusal.log" 2>&1; then exit 1; fi
+grep -Fq 'cannot verify archive copy and receipt' "$work/refusal.log"
+[[ -f $old_payload && -f $old_receipt && ! -e $expired_receipt ]]
+cp -p -- "$work/payload-copy" "$old_payload"
+"$tool" expire-rtcp-window >"$work/sweep.json"
+[[ ! -e $old_payload && ! -e $old_receipt && -f $expired_receipt ]]
+python3 - "$work/sweep.json" "$expired_receipt" "$old_id" <<'PY'
+import json, pathlib, sys, time
+sweep, path = (pathlib.Path(arg) for arg in sys.argv[1:3])
+assert json.loads(sweep.read_bytes()) == {"expired": [sys.argv[3]], "purged_receipts": []}
+receipt = json.loads(path.read_bytes())
+assert receipt["archived_at_ns"] <= receipt["expired_at_ns"] <= time.time_ns()
+PY
+"$tool" expire-rtcp-window | grep -Fx '{"expired": [], "purged_receipts": []}'
+[[ -f $expired_receipt ]]
+python3 - "$expired_receipt" <<'PY'
+import json, pathlib, sys
+path = pathlib.Path(sys.argv[1])
+receipt = json.loads(path.read_bytes())
+receipt["expired_at_ns"] = receipt["archived_at_ns"]
+path.write_text(json.dumps(receipt), encoding="ascii")
+PY
+"$tool" expire-rtcp-window | grep -Fx "{\"expired\": [], \"purged_receipts\": [\"$old_id\"]}"
+[[ ! -e $expired_receipt && ! -e $old_payload ]]
+stat -c '%d:%i %n' "$journal" "$checkpoint" | cmp - "$work/live-identity"
+sha256sum --quiet --check "$work/other-streams.sha256"
+echo 'PASS W2 retention preserves live journal, checkpoint, recent W2 archive and other streams'
+
 if [[ $recovery != 0 ]]; then
     mkdir -p "$work/spool-deployment/bin"
     chmod 0755 "$work/spool-deployment" "$work/spool-deployment/bin"

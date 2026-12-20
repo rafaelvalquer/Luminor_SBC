@@ -137,7 +137,7 @@ for component in media signaling; do
     install -Dm0644 "$root/infrastructure/systemd/$unit" "$stage/usr/lib/systemd/system/$unit"
 done
 install -Dm0644 "$root/infrastructure/systemd/luminor-sbc-media-rc2@.service" "$stage/usr/lib/systemd/system/luminor-sbc-media-rc2@.service"
-for stream in routing cdr; do
+for stream in routing cdr rtcp-window; do
     for kind in service timer; do
         unit=luminor-sbc-$stream-archive-retention.$kind
         install -Dm0644 "$root/infrastructure/systemd/$unit" "$stage/usr/lib/systemd/system/$unit"

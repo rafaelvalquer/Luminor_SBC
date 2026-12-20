@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Retenção opt-in dos arquivos RTCP W2
+
+A expiração W2 usa a política própria `rtcp-window-archive-retention.json` e um timer que sai desabilitado do pacote. A suíte offline e na fila exclusiva da Lightsail confirmou o descarte seletivo e a purga opcional de recibos, com journal ativo, cursor, arquivos recentes e demais streams preservados. Em Debian com systemd, o serviço recusou iniciar sem política e durante restauração. A próxima etapa é incluir journal, cursor, filas W2 e recibos no backup e na restauração. [Procedimento e evidências](docs/installation/unified-debian13.md#retenção-dos-arquivos-rtcp-w2)
+
 ## Instalação integrada opt-in de RTCP W2
 
 O instalador limpo provisiona o journal, a identidade do RTPengine, a fila do spool e as unidades W2 com `--rtcp-w2-capture-id`. Dois perfis foram instalados offline em Debian 13 com systemd e rede isolada. O padrão manteve as unidades W2 inativas. No perfil W2, os ensaios antes e depois do reinício do contêiner processaram failover e re-INVITE nos dois sentidos. Cada rodada recuperou 28 relatórios da fila e gravou 20 no PostgreSQL. A Lightsail validou os artefatos e as entradas sob a fila exclusiva. Permanecem abertas a restauração W2, a retenção do arquivo W2 e a combinação com codec-defer. [Procedimento e evidências](docs/installation/unified-debian13.md#habilitar-rtcp-w2-em-uma-instalação-limpa)
