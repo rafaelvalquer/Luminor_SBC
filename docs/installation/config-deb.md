@@ -8,6 +8,30 @@ bash installer/packages/build-config-deb.sh 0.1.0~dev1 /tmp/luminor-config-deb
 
 O diretório deve ser novo. O build gera `luminor-sbc-config_0.1.0~dev1_all.deb` e `SHA256SUMS`. O pacote contém o preflight, a sonda NG, exemplos de configuração e unidades systemd. A versão de desenvolvimento abrange as engines SIP e RTP. API, agente e interface administrativa ainda dependem dos seus pacotes.
 
+### Pacotes candidatos W2 com re-INVITE adiado
+
+Em Debian 13 amd64, use a mesma versão Debian base para os dois empacotadores. Para compilar offline, forneça o tarball OpenSIPS 3.6.10 verificado em `LUMINOR_OPENSIPS_SOURCE_TARBALL` e o tarball fixado do RTPengine 12.5.1.31 como segundo argumento.
+
+```bash
+bash installer/packages/build-opensips-modules-deb.sh 0.1.0~test1 /tmp/luminor-opensips-w2 --rtcp-w2-deferred
+bash installer/packages/build-rtpengine-deb.sh 0.1.0~test1 "$RTPENGINE_SOURCE_TARBALL" /tmp/luminor-rtpengine-w2 --rtcp-w2-deferred
+(cd /tmp/luminor-opensips-w2 && sha256sum -c SHA256SUMS)
+(cd /tmp/luminor-rtpengine-w2 && sha256sum -c SHA256SUMS)
+```
+
+Os dois pacotes acrescentam `+w2deferred1` à versão e declaram `X-Luminor-RTCP-W2-Deferred: sip-ng-receipts-v1`. O OpenSIPS também declara `X-Luminor-RTCP-Windows: w2` e `X-Luminor-OpenSIPS-Runtime: ordered-media-shutdown-v1`. O RTPengine preserva `X-Luminor-RTCP-W2: unix-monologues-v1`. Confira esses campos com `dpkg-deb -f`. O empacotador rejeita versões base no namespace reservado `+w2deferred` e, no OpenSIPS, builds instrumentadas ou sem o core pareado exigido pelo perfil.
+
+Em contêiner Debian offline, a regressão extraiu os dois `.deb`, conferiu os manifestos internos, usou o core OpenSIPS do pacote e sobrepôs os cinco módulos corrigidos aos módulos da distribuição fixada. `lab/verify-p7-rtcp-w2-package.sh` verificou os modos legado e W2 do binário RTPengine. `lab/run-p2-deferred-reinvite.sh` exercitou PCMA e PCMU, com CANCEL originado em cada perna e recuperação ativa desligada. Os ensaios usaram namespaces de loopback com `unshare -mn --propagation private`.
+
+| Pacote de bancada | SHA-256 |
+| --- | --- |
+| `luminor-sbc-opensips-modules_0.1.0~test1+w2deferred1_amd64.deb` | `b6410b813b1bfba5f1b91b738d96ebd2ec9b8b5e8335ca8761976ebdf0c1b461` |
+| `luminor-sbc-rtpengine_0.1.0~test1+w2deferred1_amd64.deb` | `a1b98269e744112091a76d9ac01020e7f638d100ebe3a07676d2c5390c126b18` |
+
+Os logs e manifestos da bancada ficam em `.worktrees/p7-w2-deferred/w2-debian-parity-v1`. Os quatro `w2-journal.json` têm contagens idênticas e SHA-256 `92bcb093a10f805e76503837ee316409be70f73f01269b569b76793f5e4b63fc`. O primeiro build RTPengine rejeitou dois hunks ao ler um arquivo Git com CRLF. A repetição aplicou todos os patches à mesma fonte fixada após normalizar o fim de linha no filtro.
+
+A ativação operacional segue bloqueada. O instalador ainda precisa verificar os dois artefatos pareados antes de modificar o sistema, e o launcher precisa validar a combinação com os controles de journal existentes.
+
 ### Atualização apenas da configuração
 
 O empacotador aceita versões independentes das engines e grava ambas como dependências exatas. Para produzir a atualização da Lightsail com as engines lab18.1 já qualificadas, use:

@@ -4,8 +4,9 @@ set -euo pipefail
 export LC_ALL=C
 umask 022
 
-if (($# != 2)) || [[ ! $1 =~ ^[0-9][A-Za-z0-9.+~-]*$ ]]; then
-    printf 'Usage: bash %s DEBIAN_VERSION NEW_OUTPUT_DIR\n' "$0" >&2
+if [[ $# != 2 && ( $# != 3 || $3 != --rtcp-w2-deferred ) ]] ||
+   [[ ! ${1:-} =~ ^[0-9][A-Za-z0-9.+~-]*$ ]]; then
+    printf 'Usage: bash %s DEBIAN_VERSION NEW_OUTPUT_DIR [--rtcp-w2-deferred]\n' "$0" >&2
     exit 2
 fi
 if [[ ${LUMINOR_OPENSIPS_TEST_ALLOCATION_FAULTS:-0} != 0 ||
@@ -20,20 +21,37 @@ if [[ ${LUMINOR_OPENSIPS_W2_DEFERRED_CANDIDATE:-0} != 0 ]]; then
     printf '%s\n' 'Deferred W2 builds are for the isolated lab only.' >&2
     exit 2
 fi
-ordered_shutdown=${LUMINOR_OPENSIPS_ORDERED_MEDIA_SHUTDOWN_CANDIDATE:-0}
+deferred_w2=0
+if [[ ${3:-} == --rtcp-w2-deferred ]]; then deferred_w2=1; fi
+ordered_shutdown=${LUMINOR_OPENSIPS_ORDERED_MEDIA_SHUTDOWN_CANDIDATE:-$deferred_w2}
 if [[ $ordered_shutdown != 0 && $ordered_shutdown != 1 ]]; then
     printf '%s\n' 'LUMINOR_OPENSIPS_ORDERED_MEDIA_SHUTDOWN_CANDIDATE must be 0 or 1.' >&2
     exit 2
 fi
+if [[ $deferred_w2 == 1 && $ordered_shutdown != 1 ]]; then
+    printf '%s\n' 'Deferred W2 requires the paired ordered-shutdown runtime.' >&2
+    exit 2
+fi
 [[ $(dpkg --print-architecture) == amd64 ]] || { echo 'Build on Debian amd64' >&2; exit 1; }
 version=$1
+if [[ $version == *+w2deferred* ]]; then
+    echo 'Pass a base Debian version outside the reserved +w2deferred namespace.' >&2
+    exit 2
+fi
+if [[ $deferred_w2 == 1 ]]; then version+=+w2deferred1; fi
 root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd -P)
 mkdir -- "$2"
 output=$(cd -- "$2" && pwd -P)
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
 
-bash "$root/lab/build-p2-opensips-candidate.sh" "$work/build"
+if [[ $deferred_w2 == 1 ]]; then
+    LUMINOR_OPENSIPS_W2_DEFERRED_CANDIDATE=1 LUMINOR_OPENSIPS_RECOVERY_CANDIDATE=1 \
+        LUMINOR_OPENSIPS_ORDERED_MEDIA_SHUTDOWN_CANDIDATE=1 \
+        bash "$root/lab/build-p2-opensips-candidate.sh" "$work/build"
+else
+    bash "$root/lab/build-p2-opensips-candidate.sh" "$work/build"
+fi
 if [[ -e $work/build/INSTRUMENTED ]]; then
     printf '%s\n' 'Instrumented OpenSIPS artifacts cannot be packaged.' >&2
     exit 1
@@ -102,6 +120,10 @@ if [[ $ordered_shutdown == 1 ]]; then
     install -m 0644 "$root/engines/opensips/patches/3.6.10-order-media-writer-shutdown.patch" "$doc/"
     sed -i '/^Description:/i X-Luminor-OpenSIPS-Runtime: ordered-media-shutdown-v1' "$stage/DEBIAN/control"
     printf '%s\n' ' Includes a private OpenSIPS core paired with these modules for ordered media shutdown.' >> "$stage/DEBIAN/control"
+fi
+if [[ $deferred_w2 == 1 ]]; then
+    install -m 0644 "$root/engines/opensips/patches/3.6.10-capture-deferred-rtcp-windows.patch" "$doc/"
+    sed -i '/^Description:/i X-Luminor-RTCP-W2-Deferred: sip-ng-receipts-v1' "$stage/DEBIAN/control"
 fi
 
 package="luminor-sbc-opensips-modules_${version}_amd64.deb"

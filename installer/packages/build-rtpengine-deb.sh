@@ -4,11 +4,17 @@ set -euo pipefail
 export LC_ALL=C
 umask 022
 
-if [[ $# != 3 && ( $# != 4 || $4 != --rtcp-w2 ) ]] || [[ ! $1 =~ ^[0-9][A-Za-z0-9.+~-]*$ ]]; then
-    printf 'Usage: bash %s DEBIAN_VERSION SOURCE_ARCHIVE NEW_OUTPUT_DIR [--rtcp-w2]\n' "$0" >&2
+if [[ $# != 3 && ( $# != 4 || ( $4 != --rtcp-w2 && $4 != --rtcp-w2-deferred ) ) ]] ||
+   [[ ! ${1:-} =~ ^[0-9][A-Za-z0-9.+~-]*$ ]]; then
+    printf 'Usage: bash %s DEBIAN_VERSION SOURCE_ARCHIVE NEW_OUTPUT_DIR [--rtcp-w2|--rtcp-w2-deferred]\n' "$0" >&2
     exit 2
 fi
 version=$1
+if [[ $version == *+w2deferred* ]]; then
+    echo 'Pass a base Debian version outside the reserved +w2deferred namespace.' >&2
+    exit 2
+fi
+if [[ ${4:-} == --rtcp-w2-deferred ]]; then version+=+w2deferred1; fi
 root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd -P)
 archive=$(realpath -e -- "$2")
 mkdir -- "$3"
@@ -43,8 +49,11 @@ Description: RTPengine daemon with negotiated payload filtering for Luminor SBC
  The daemon and patches are installed separately from the Debian RTPengine.
 CONTROL
 
-if [[ ${4:-} == --rtcp-w2 ]]; then
+if [[ ${4:-} == --rtcp-w2 || ${4:-} == --rtcp-w2-deferred ]]; then
     sed -i '/^Description:/i X-Luminor-RTCP-W2: unix-monologues-v1' "$stage/DEBIAN/control"
+fi
+if [[ ${4:-} == --rtcp-w2-deferred ]]; then
+    sed -i '/^Description:/i X-Luminor-RTCP-W2-Deferred: sip-ng-receipts-v1' "$stage/DEBIAN/control"
 fi
 
 package="luminor-sbc-rtpengine_${version}_amd64.deb"
