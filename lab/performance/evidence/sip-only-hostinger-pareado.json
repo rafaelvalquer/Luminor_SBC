@@ -1,0 +1,99 @@
+{
+  "schema": 1,
+  "escopo": "sondas SIP Only no runtime pareado Hostinger",
+  "transporte": "UDP IPv4",
+  "sondas": [
+    {
+      "sip_respostas_uac": [
+        100,
+        503
+      ],
+      "sip_final_uac": 503,
+      "invite_chegou_ao_uas": false,
+      "sip_respostas_uas": [],
+      "oferta_uas_linhas_m": null,
+      "sdp_pernas_sem_midia": false,
+      "ack_negativo_uac": true,
+      "ng_comandos": [
+        "offer",
+        "list"
+      ],
+      "ng_erros": [
+        "Error rewriting SDP"
+      ],
+      "pacotes": {
+        "rtp": 0,
+        "rtcp": 0,
+        "outro_udp": 0
+      },
+      "sonda": "sem-m",
+      "status": "REJEITADO_NO_RUNTIME_TESTADO",
+      "dialogos_completos": false,
+      "erro_dialogo": null,
+      "sessoes_ng": {
+        "antes": 0,
+        "apos": 1,
+        "apos_drenagem": 1
+      },
+      "captura_descartes": 0,
+      "sha256": {
+        "call.pcap": "1ee8164bcfabb260ca01cd43c278047ea70030ffa2d6a32f683520c7769318ea",
+        "capture.log": "3d2b7df000eef4dfde918acd243bbb34916b6af1aa01e561abba35483a53b4a7",
+        "ng-before.json": "6ca855a97cb88f5944aca10d214a1d73d64d42c1b783701f7481f1d5ce18f593",
+        "ng-after.json": "746547a1ef2916b45800c5e76d652d9f2d03e0c62e40acb3164cc7bc9322953f",
+        "ng-drain.json": "746547a1ef2916b45800c5e76d652d9f2d03e0c62e40acb3164cc7bc9322953f",
+        "runtime.index": "7c3e71030a5c5f6c1ac37e3526590d0a92668f890690b68d5bfe142b576ec8ea"
+      }
+    },
+    {
+      "sip_respostas_uac": [
+        100,
+        503
+      ],
+      "sip_final_uac": 503,
+      "invite_chegou_ao_uas": false,
+      "sip_respostas_uas": [],
+      "oferta_uas_linhas_m": null,
+      "sdp_pernas_sem_midia": false,
+      "ack_negativo_uac": true,
+      "ng_comandos": [
+        "offer",
+        "list"
+      ],
+      "ng_erros": [
+        "Error rewriting SDP"
+      ],
+      "pacotes": {
+        "rtp": 0,
+        "rtcp": 0,
+        "outro_udp": 0
+      },
+      "sonda": "porta-zero",
+      "status": "REJEITADO_NO_RUNTIME_TESTADO",
+      "dialogos_completos": false,
+      "erro_dialogo": null,
+      "sessoes_ng": {
+        "antes": 0,
+        "apos": 1,
+        "apos_drenagem": 0
+      },
+      "captura_descartes": 0,
+      "sha256": {
+        "call.pcap": "1d9e6addf0d4b3fa34067270d40e20a2fa47c5d404ac7fd35048b2adbea7fef1",
+        "capture.log": "3d2b7df000eef4dfde918acd243bbb34916b6af1aa01e561abba35483a53b4a7",
+        "ng-before.json": "6ca855a97cb88f5944aca10d214a1d73d64d42c1b783701f7481f1d5ce18f593",
+        "ng-after.json": "746547a1ef2916b45800c5e76d652d9f2d03e0c62e40acb3164cc7bc9322953f",
+        "ng-drain.json": "6ca855a97cb88f5944aca10d214a1d73d64d42c1b783701f7481f1d5ce18f593",
+        "runtime.index": "7c3e71030a5c5f6c1ac37e3526590d0a92668f890690b68d5bfe142b576ec8ea"
+      }
+    }
+  ],
+  "status": "BLOCKED_CANDIDATE_CONTRACT",
+  "snapshot_antes_depois_sha256": "14d8383c6e6341616ed516bbcb221913af3ae1f2d092337bd2ee609aec7a5bdd",
+  "capturas_remotas_sha256_conferidas": 2,
+  "sockets_finais_vazios": true,
+  "primeira_tentativa": {
+    "status": "INVALID_EVIDENCE",
+    "motivo": "Dependência lab/sip_cancel.py ausente na bancada; processo encerrou antes de enviar a oferta. Snapshot conferido."
+  }
+}

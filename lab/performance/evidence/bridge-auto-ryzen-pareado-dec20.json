@@ -1,0 +1,77 @@
+{
+  "ambiente": "Ryzen Docker/WSL2, candidato pareado, rede local privada",
+  "status": "PASS_EXPLORATORIO",
+  "transporte": "TCP",
+  "rodadas": [
+    {
+      "chamadas": 1,
+      "status": "PASS_EXPLORATORIO",
+      "auto_antes": {
+        "decisao": "RTPengine AUTO: userspace fallback: kernel module is unavailable in this environment",
+        "table": -1,
+        "binario_sha256": "bcd7265c3d20767532f5dcdd825e6ce827fcb1c63a1d9f3922de7c817e7d3a9e",
+        "pid": 56,
+        "controle_kernel_presente": false
+      },
+      "auto_depois": {
+        "decisao": "RTPengine AUTO: userspace fallback: kernel module is unavailable in this environment",
+        "table": -1,
+        "binario_sha256": "bcd7265c3d20767532f5dcdd825e6ce827fcb1c63a1d9f3922de7c817e7d3a9e",
+        "pid": 56,
+        "controle_kernel_presente": false
+      },
+      "tabela_solicitada": 42,
+      "politica_sha256_lf": "5164a733a37dc52df60b8fb2f47f7df3859416c789bdbcc3511da64eb78aa3d9",
+      "wrapper_sha256_lf": "8bf30be5bfa976affb4356d3d49f28e063da588ca362d4dd6ca93a289b8a00a5",
+      "sip_completos": 1,
+      "ng_ciclos": 1,
+      "ng_final": 0,
+      "fluxos": 4,
+      "quadros_por_fluxo": 200,
+      "latencia_interna_ms": {
+        "p50": 1.541,
+        "p95": 1.541,
+        "p99": 1.541
+      },
+      "pcap_sha256": "7fd4b8e808865ed237bcb499941a027e24acecac8a83f35b4a086dff7748677a",
+      "pcap_bytes": 204742,
+      "retencao": "Contêiner encerrado; SHA-256 conferido por fluxo",
+      "sockets_finais_vazios": true
+    },
+    {
+      "chamadas": 10,
+      "status": "PASS_EXPLORATORIO",
+      "auto_antes": {
+        "decisao": "RTPengine AUTO: userspace fallback: kernel module is unavailable in this environment",
+        "table": -1,
+        "binario_sha256": "bcd7265c3d20767532f5dcdd825e6ce827fcb1c63a1d9f3922de7c817e7d3a9e",
+        "pid": 56,
+        "controle_kernel_presente": false
+      },
+      "auto_depois": {
+        "decisao": "RTPengine AUTO: userspace fallback: kernel module is unavailable in this environment",
+        "table": -1,
+        "binario_sha256": "bcd7265c3d20767532f5dcdd825e6ce827fcb1c63a1d9f3922de7c817e7d3a9e",
+        "pid": 56,
+        "controle_kernel_presente": false
+      },
+      "tabela_solicitada": 42,
+      "politica_sha256_lf": "5164a733a37dc52df60b8fb2f47f7df3859416c789bdbcc3511da64eb78aa3d9",
+      "wrapper_sha256_lf": "8bf30be5bfa976affb4356d3d49f28e063da588ca362d4dd6ca93a289b8a00a5",
+      "sip_completos": 10,
+      "ng_ciclos": 10,
+      "ng_final": 0,
+      "fluxos": 40,
+      "quadros_por_fluxo": 200,
+      "latencia_interna_ms": {
+        "p50": 0.918,
+        "p95": 1.44,
+        "p99": 1.44
+      },
+      "pcap_sha256": "e64f61cc7f0bc96f398f1e7dbbcfd5f9fe98bf6248dea386c649af39bf3a2a92",
+      "pcap_bytes": 1985384,
+      "retencao": "Contêiner encerrado; SHA-256 conferido por fluxo",
+      "sockets_finais_vazios": true
+    }
+  ]
+}

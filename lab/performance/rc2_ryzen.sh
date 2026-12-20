@@ -7,7 +7,7 @@ set -euo pipefail
 umask 077
 export LC_ALL=C PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 
-[[ ( $# == 3 || ( $# == 4 && $4 =~ ^(pcmu|g722|g729|opus|tcp-pcma|sdes-(ingress|egress|both)|standard-(pcmu|g722|opus)|direction-(pcma|pcmu)-(encoder|decoder)-(reference|optimized))$ ) ) && $1 =~ ^(1|3)$ &&
+[[ ( $# == 3 || ( $# == 4 && $4 =~ ^(pcmu|g722|g729|opus|tcp-pcma|auto-pcma|sdes-(ingress|egress|both)|standard-(pcmu|g722|opus)|direction-(pcma|pcmu)-(encoder|decoder)-(reference|optimized))$ ) ) && $1 =~ ^(1|3)$ &&
    $2 =~ ^[1-9][0-9]{0,2}$ && $3 =~ ^[1-9][0-9]{0,2}$ ]] || {
     echo "uso: rc2_ryzen.sh <séries 1 ou 3> <chamadas> <CAPS> [codec, standard-<codec> ou direction-<codec>-<sentido>-<engine>]" >&2
     exit 2
@@ -20,6 +20,7 @@ case "$mode" in
     standard-*) (( series == 1 && calls >= 2 && calls <= 150 && calls == caps )) ;;
     direction-*) (( series == 1 && calls <= 25 && calls == caps )) ;;
     tcp-pcma) (( series == 1 && calls <= 50 && calls == caps )) ;;
+    auto-pcma) (( series == 1 && calls <= 10 && calls == caps )) ;;
     sdes-*) (( series == 1 && calls <= 25 && calls == caps )) ;;
     *) (( series == 1 && calls >= 2 && calls == caps )) ;;
 esac
@@ -126,6 +127,11 @@ elif [[ $mode == standard-* ]]; then
     result=rodadas/piloto.json
 elif [[ $mode == tcp-pcma ]]; then
     python3 -B -u /suite/lab/performance/transport_cohort.py --docker-ryzen \
+        --runtime /bundle/runtime-index.json --inputs /tmp/luminor-rc2-ryzen/inputs \
+        --chamadas "$calls" --evidencias /evidence/rodadas
+    result=rodadas/piloto.json
+elif [[ $mode == auto-pcma ]]; then
+    python3 -B -u /suite/lab/performance/ryzen_auto_probe.py \
         --runtime /bundle/runtime-index.json --inputs /tmp/luminor-rc2-ryzen/inputs \
         --chamadas "$calls" --evidencias /evidence/rodadas
     result=rodadas/piloto.json
