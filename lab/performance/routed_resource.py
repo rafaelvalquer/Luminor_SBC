@@ -15,7 +15,12 @@ def effective_memory_limit(group, root):
     current = root / group.lstrip("/")
     limits = []
     while current.is_relative_to(root):
-        configured = (current / "memory.max").read_text(encoding="ascii").strip()
+        try:
+            configured = (current / "memory.max").read_text(encoding="ascii").strip()
+        except FileNotFoundError:
+            if current == root:
+                break
+            raise
         if configured != "max":
             limits.append(int(configured))
         if current == root:

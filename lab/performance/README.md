@@ -311,3 +311,18 @@ Para medir o custo incremental do Health na mesma topologia, use `LUMINOR_MIXED_
 Para o refinamento do Perfil F por 300 s a 22 CAPS, use 11 CAPS por classe e `LUMINOR_MIXED_PACKET_CAPTURE_MIB=768` com `sip-media`. O orçamento da bancada reserva separadamente o PCAP de qualificação e o PCAP operacional. Acima de 2.400 chamadas por bloco, o executor exige 6 GiB de RAM disponível na partida, limita o verificador e o gerador a 2 GiB cada e acrescenta 120 s ao prazo de drenagem e análise. Acima de 9.000 chamadas, o verificador recebe 2,5 GiB e a reserva de partida passa a 7 GiB. O gerador mantém 2 GiB. A bancada admite 5.100 chamadas por classe, com portas de origem dimensionadas por IP. As engines e o Node Agent mantêm suas unidades separadas. A validação mantém as portas planejadas por endereço, o hash de cada captura e a prova de mídia e CDR. [Rodada medida](evidence/observability-full-profile-22-caps-300s-hostinger.json)
 
 O pass-through Opus usa reprodução da fixture PCAP e a palavra-chave `[auto_media_port]` para portas por chamada. O perfil validou RTP a 48 kHz, PT96 e payloads de 80 bytes. [Documentação SIPp sobre portas de mídia](https://sipp.readthedocs.io/en/v3.6.1/scenarios/keywords.html) · [Prova](evidence/opus-load-ryzen-p99-refinement.json)
+
+## Coortes nativas de curta duração
+
+O launcher `native_cohort.sh` executa pass-through, Standard PCMA ↔ PCMU/G.722/Opus e RC.2 unidirecional no runtime pareado. A revisão da suite precisa estar em uma raiz privada com permissão 0700, contendo `lab`, `engines` e um diretório `evidence` também privado. Use `/var/tmp/luminor-perf-cohort.XXXXXXXX` na Hostinger ou `~/luminor-lab/rc2-passload.XXXXXXXX` na Lightsail, criados por `mktemp -d`.
+
+```bash
+bash "$raiz/lab/performance/native_cohort.sh" hostinger \
+  "$indice_runtime" "$inputs" "$raiz/evidence/g722-14" g722 14
+```
+
+Perfis aceitos incluem `pcmu`, `g722`, `g729`, `opus`, `standard-pcmu`, `standard-g722`, `standard-opus` e `direction-(pcma|pcmu)-(encoder|decoder)-(reference|optimized)`. O teto nativo convencional do pass-through é 150 chamadas. Na Hostinger a unidade transitória pode expandir até 496 (PCMU, G.722 e G.729) ou 176 (Opus), quando comprovar RAM efetiva de 768–1.024 MiB, pids.max entre 256 e 512, limite de captura calculado e reservas de 1 GiB de RAM e 2 GiB de disco. O teto Standard é 50 na Lightsail e 150 no Ryzen e na Hostinger quando as guardas correspondentes forem verificadas; o direcional é 25. Esses valores são guardas da bancada. As coortes têm quatro segundos de mídia.
+
+Na Hostinger, o launcher utiliza as ferramentas privadas da bancada SIPp 3.7.7. Para os perfis Opus dessa máquina, prepare `tools/bin/text2pcap` (Wireshark 4.4.19, pacote Debian 4.4.19-0+deb13u1, SHA-256 `02e998bdafce3f031c9467344603cd9406f4148fb7337ede8593df17a840940b`) e `tools/lib/libopus.so.0` (libopus0 1.5.2-2, SHA-256 `621e97f23655dbf2727873b7717e3b65ae8c734f84a0848f88c21edb95202357`) na raiz privada. O executável `tools/path/text2pcap` chama a primeira ferramenta com as bibliotecas privadas já preparadas do TShark. Os arquivos de copyright Debian de ambos os pacotes foram retidos com a bancada, preservando os avisos GPL e BSD e as licenças de terceiros. Nenhum pacote de sistema foi instalado nesta etapa.
+
+A unidade transitória mantém as travas até a saída, limita recursos, cria o namespace de rede descartável e confere o snapshot após a carga. Preserve o PCAP e o relatório com seus SHA-256, `exit-status`, `memory.events`, `pids.events` e snapshots. A ausência da prova ou evento OOM/PID torna a rodada inválida. A meta de p99 é avaliada separadamente da integridade de mídia e a capacidade sustentada exige as janelas longas definidas na metodologia.

@@ -13,7 +13,7 @@ from bridge_internal_latency import analyze as routing_latency
 from cohort_ng import verify_ng_lifecycle
 from hold_rtp import packets
 from hold_sip import SBC, UAC, UAS, joint_window, verify
-from pcmu_load import OPUS_TASK_HEADROOM, effective_pids_limit
+from pcmu_load import OPUS_TASK_HEADROOM, effective_pids_limit, guard_native_expansion
 from rc2_direction_probe import lightsail_profile, query_streams
 from rc2_runner import CHOICES, LIBRARY, NATIVE_CPUS, RYZEN_CPUS, digest, exchange, ryzen_profile, save, setup
 from standard_transcoding_probe import (CALLEE_CODECS, FRAMES, PROTOCOLS, SECONDS, VARIANT,
@@ -140,11 +140,19 @@ def main():
     for name in ("runtime", "inputs", "evidencias"):
         parser.add_argument("--" + name, type=Path, required=True)
     parser.add_argument("--codec-destino", choices=CALLEE_CODECS, required=True)
-    parser.add_argument("--chamadas", type=int, choices=range(2, 51), metavar="2-50", required=True)
+    parser.add_argument("--chamadas", type=int, choices=range(2, 151), metavar="2-150", required=True)
     platform = parser.add_mutually_exclusive_group()
     platform.add_argument("--lightsail-local", action="store_true")
     platform.add_argument("--docker-ryzen", action="store_true")
     args = parser.parse_args()
+    if args.chamadas > 50:
+        if args.lightsail_local:
+            parser.error("A bancada Lightsail limita esta sonda a 50 chamadas")
+        if not args.docker_ryzen:
+            try:
+                guard_native_expansion(args.chamadas, args.evidencias.resolve())
+            except (OSError, ValueError) as error:
+                parser.error(str(error))
     os.umask(0o077)
     profile, cpus = {}, NATIVE_CPUS
     if args.lightsail_local:

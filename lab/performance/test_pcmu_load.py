@@ -16,13 +16,26 @@ class LoadTest(unittest.TestCase):
                     load.main()
                 self.assertEqual(error.exception.code, 2)
 
-    def test_native_keeps_previous_resource_limit(self):
+    def test_unqualified_native_keeps_previous_resource_limit(self):
         for codec in load.CODECS:
             with self.subTest(codec=codec), patch("sys.argv", ["pcmu_load.py", "--runtime", "unused",
-                       "--inputs", "unused", "--evidencias", "unused", "--codec", codec, "--chamadas", "151"]):
+                       "--inputs", "unused", "--evidencias", "unused", "--codec", codec, "--chamadas", "151"]), \
+                    patch.object(load, "guard_native_expansion", side_effect=ValueError("unqualified")):
                 with self.assertRaises(SystemExit) as error:
                     load.main()
                 self.assertEqual(error.exception.code, 2)
+
+    def test_native_expansion_verifies_all_resource_budgets(self):
+        mib = 1024 * 1024
+        valid = dict(calls=496, group="/system.slice/luminor-perf-generator-0123456789ab.service",
+                     memory=1024*mib, pids=512, file_limit=140*mib,
+                     ram_kib=1024*1024, disk_bytes=2048*mib)
+        load.verify_native_expansion(**valid)
+        for key, value in (("group", "/system.slice/other.service"), ("memory", 600*mib),
+                           ("pids", 255), ("file_limit", 139*mib),
+                           ("ram_kib", 1024*1024-1), ("disk_bytes", 2048*mib-1)):
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                load.verify_native_expansion(**dict(valid, **{key: value}))
 
     def test_effective_task_limit_respects_ancestor(self):
         with tempfile.TemporaryDirectory() as directory:

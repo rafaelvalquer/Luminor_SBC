@@ -77,6 +77,11 @@ class CaptureSinkTest(unittest.TestCase):
             (leaf.parent / "memory.max").write_text(str(2 * 1024**3), encoding="ascii")
             (leaf / "memory.max").write_text(str(3 * 1024**3), encoding="ascii")
             self.assertEqual(effective_memory_limit("/lab/benchmark", root), 2 * 1024**3)
+            (root / "memory.max").unlink()
+            self.assertEqual(effective_memory_limit("/lab/benchmark", root), 2 * 1024**3)
+            (leaf.parent / "memory.max").unlink()
+            with self.assertRaises(FileNotFoundError):
+                effective_memory_limit("/lab/benchmark", root)
 
     def test_wider_queue_records_identical_bytes(self):
         payload = b"test" * 18

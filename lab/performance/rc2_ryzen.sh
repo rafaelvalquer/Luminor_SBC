@@ -17,7 +17,7 @@ series=$1 calls=$2 caps=$3
 mode=${4:-rc2}
 case "$mode" in
     rc2) ;;
-    standard-*) (( series == 1 && calls >= 2 && calls <= 50 && calls == caps )) ;;
+    standard-*) (( series == 1 && calls >= 2 && calls <= 150 && calls == caps )) ;;
     direction-*) (( series == 1 && calls <= 25 && calls == caps )) ;;
     *) (( series == 1 && calls >= 2 && calls == caps )) ;;
 esac

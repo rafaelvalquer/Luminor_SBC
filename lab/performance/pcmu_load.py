@@ -3,6 +3,8 @@ import argparse
 from datetime import datetime, timezone
 import os
 from pathlib import Path
+import re
+import shutil
 import subprocess
 import time
 
@@ -14,6 +16,7 @@ from pcmu_passthrough import FRAMES, PROFILES, SECONDS, prepare, specifications,
 from rc2_direction_probe import lightsail_profile
 from rc2_report import rows, sdp_ports
 from rc2_routed_media import Stream, media_packets, verify_audio
+from routed_resource import available_kib, effective_memory_limit
 from rc2_runner import (CHOICES, NATIVE_CPUS, RYZEN_CPUS, configure, digest, exchange,
                         render_rtp_uas, run_processes, ryzen_profile, save, setup, statistics)
 
@@ -186,6 +189,29 @@ def effective_pids_limit(group, root):
     return min(limits)
 
 
+def verify_native_expansion(calls, group, memory, pids, file_limit, ram_kib, disk_bytes):
+    mib = 1024 * 1024
+    if not re.fullmatch(r".*/luminor-perf-generator-[a-f0-9]{12}[.]service", group):
+        raise ValueError("Expansão nativa exige a unidade transitória reservada")
+    if not 768 * mib <= memory <= 1024 * mib or not 256 <= pids <= 512:
+        raise ValueError("Orçamento de RAM ou tarefas inválido para expansão nativa")
+    expected = (calls // 4 + 16) * mib
+    if file_limit != expected or ram_kib < 1024 * 1024 or disk_bytes < 2048 * mib:
+        raise ValueError("Orçamento de captura ou reserva do host insuficiente para expansão nativa")
+
+
+def guard_native_expansion(calls, destination):
+    groups = Path("/proc/self/cgroup").read_text(encoding="ascii").splitlines()
+    group, = [line[3:] for line in groups if line.startswith("0::/")]
+    import resource
+
+    root = Path("/sys/fs/cgroup")
+    verify_native_expansion(calls, group, effective_memory_limit(group, root),
+                            effective_pids_limit(group, root),
+                            resource.getrlimit(resource.RLIMIT_FSIZE)[0], available_kib(),
+                            shutil.disk_usage(destination.parent).free)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--runtime", type=Path, required=True)
@@ -198,10 +224,16 @@ def main():
     platform.add_argument("--docker-ryzen", action="store_true")
     args = parser.parse_args()
     max_calls = MAX_NATIVE_CALLS
-    if args.docker_ryzen:
+    expanded_native = not args.docker_ryzen and not args.lightsail_local and args.chamadas > MAX_NATIVE_CALLS
+    if args.docker_ryzen or expanded_native:
         max_calls = MAX_OPUS_CALLS if args.codec == "OPUS" else MAX_CALLS
     if not 2 <= args.chamadas <= max_calls:
         parser.error(f"--chamadas exige de 2 a {max_calls} para {args.codec}")
+    if expanded_native:
+        try:
+            guard_native_expansion(args.chamadas, args.evidencias.resolve())
+        except (OSError, ValueError) as error:
+            parser.error(str(error))
     if args.codec == "OPUS":
         try:
             groups = Path("/proc/self/cgroup").read_text(encoding="ascii").splitlines()
