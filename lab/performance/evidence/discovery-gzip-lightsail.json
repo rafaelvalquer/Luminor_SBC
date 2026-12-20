@@ -514,5 +514,86 @@
     "ram_min_kib": 124928,
     "recuperacao": "retenção verificada da cópia truncada de 32 MiB",
     "disco_livre_apos_kib": 1756588
+  },
+  "tentativa_oom": {
+    "job": "333415ec45d1",
+    "status": "INVALID_EVIDENCE",
+    "causa": "OOM em hold_metrics.py após a captura",
+    "limite_memoria_bytes": 123158528,
+    "amostras_brutas_bytes": 82669801,
+    "sha256_arquivos": {
+      "hold.pcap.gz": "89d5d01bc43ccde69a0a8b11b6d787a626ea00413c9700d7bdf5ac921f520c61",
+      "samples.jsonl": "9564a99c4f25980ad71d1bc2d24bc51c1c381b76abf8b627cb630735d0755cc7",
+      "hold-sip.pcap": "aefed574c6c47905dd3cb972ceb15ab9ddb70ad0a19f5dc4d6c6b3f10eb2cdae",
+      "uac.alaw": "ea289e1a34f6fe424491beb048fa6328bfca2ded9a5a831ef3bfbef6e2debc8a",
+      "uas.alaw": "435d936d6b4bead6f59aa212c5854eede0076feefafdc2c70b82630bb4808dfe",
+      "capture-sink.json": "d4dafc53618ddc9b184cce46242ec4161570da9f643e8015ed305f78daf064f5",
+      "capture.log": "f75be9249de107e7806f4534e5beb31208f7a4f71012dd23cb54ec7e2078b0a2",
+      "host.before": "8389de3cc5bd360600ca59fb0ea2bf911d0fe4cbe9ffc3f481064672a4876296",
+      "local-ng.json": "6ca855a97cb88f5944aca10d214a1d73d64d42c1b783701f7481f1d5ce18f593",
+      "routing.json": "3d76e4aafa4218cb03f1a365a2667a46525b970d16735f77a294cfe66655f8e8",
+      "sip.json": "da5f1f1f76d6aa8c998bcd6d7b36f3120b8cbd04a36ee5a8bdcb20813ecf0dbb",
+      "memory-limit.bytes": "a9f21545c683cfac2f96889038dc2eebd117f7f4de35a797cbcd8d48b0a78943",
+      "suite.tar.gz": "8108063c8006a56de0e040bae58f37962d9c9ff797bbee1157e6bd4fc5f1f9bc",
+      "runtime.index": "fd6c39607f9c6b3a49c1c8d1b2bc7ecfb2b198bcaccebed0e33062ac709a0c4a",
+      "local-sbc.log": "ae56d696fb910b52e9425382af7a21663ecd9b0fcccb4bd491ed0f478b0a82c2",
+      "kernel-rules.netns.txt": "2641ca4bb7e93cbaec663fa5b977eec6a942e3cab1036c68a129f3402a70c542",
+      "validation.ready": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "uac.csv": "bfe993aea72a506538341c1405e1407bd528e92758747179dc0c1e810094b71b",
+      "uas.csv": "c77e408321638450e9c4a1165a278ecc191fcf1f8adb336fe53c9bb9badd6583",
+      "uac.log": "fa55a103a844647a9e1a2513f9213da1eded532ff06201486af75dd5fd079d0b",
+      "uas.log": "17e5f78e0d0309e854be1308f9c8c557798b23b0dd71e86d7ab2f71c7166f2ec"
+    },
+    "bytes_pcap": 3005982757,
+    "sha256_pcap": "985485285e2910d07d7106b94b33e8757c0280701c9a52c316f945fb4216b278",
+    "bytes_gzip": 276247539,
+    "disco_apos_retencao_kib": 1755724,
+    "janela_s": 1800,
+    "chamadas": 36,
+    "caps": 8,
+    "modo": "Kernel FIFO gzip",
+    "roteamento": {
+      "calls": 36,
+      "latency_ms": {
+        "ingress_to_offer": {
+          "p50": 0.419,
+          "p95": 6.609,
+          "p99": 11.355
+        },
+        "offer_to_ng_response": {
+          "p50": 0.331,
+          "p95": 3.805,
+          "p99": 10.024
+        },
+        "ng_response_to_egress": {
+          "p50": 0.082,
+          "p95": 1.812,
+          "p99": 3.882
+        },
+        "ingress_to_egress": {
+          "p50": 0.866,
+          "p95": 15.94,
+          "p99": 16.76
+        }
+      }
+    },
+    "reanalise_offline": {
+      "prova_rtp": true,
+      "prova_kernel": true,
+      "sessoes_ng_antes_da_analise": 0,
+      "limite_espaco_virtual_sumarizador_bytes": 123158528,
+      "amostras": 1791,
+      "quadros_por_perna": {
+        "uac_sbc": 3267000,
+        "uas_sbc": 3267000,
+        "sbc_uac": 3267000,
+        "sbc_uas": 3267000
+      },
+      "sha256_sumario": {
+        "metrics.json": "68120d8ee4cb47929011a6ebde7a8b8fbfc5571760240d92e801984e34b6f9a7",
+        "kernel.json": "9dc5aab587dacb22914d2358c1a1cc8448fdc59eddb6201933804f6c41f4cff2",
+        "rtp.json": "246ac7d46a14bf27d35d3a929631935f4237ff8822ce735d041c2526695ab694"
+      }
+    }
   }
 }

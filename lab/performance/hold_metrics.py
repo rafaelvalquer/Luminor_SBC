@@ -11,6 +11,12 @@ from statistics import median
 SECOND = 1_000_000_000
 MAX_EDGE_NS = 1_500_000_000
 MAX_GAP_NS = 3 * SECOND
+# The raw sampler also stores one full kernel table per tick. The independent
+# kernel validator reads those tables, while this summary only needs these fields.
+SUMMARY_FIELDS = {
+    "utc_ns", "monotonic_ns", "cgroup", "cpus", "frequency_mhz", "net_dev", "udp",
+    "socket_limits", "clock_ticks_per_second", "page_size_bytes", "processes", "workers",
+}
 NET_FIELDS = (
     "rx_bytes", "rx_packets", "rx_errors", "rx_dropped", "rx_fifo", "rx_frame",
     "rx_compressed", "rx_multicast", "tx_bytes", "tx_packets", "tx_errors",
@@ -29,7 +35,7 @@ def select_samples(samples, start, end):
             raise ValueError("relógio UTC ou monotônico deixou de avançar")
         previous_utc, previous_mono = utc, mono
         if start <= utc <= end:
-            selected.append(sample)
+            selected.append({key: value for key, value in sample.items() if key in SUMMARY_FIELDS})
     if len(selected) < 2:
         raise ValueError("menos de duas amostras dentro da janela SIP")
     left = selected[0]["utc_ns"] - start

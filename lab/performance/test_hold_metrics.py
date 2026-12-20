@@ -5,7 +5,7 @@ import unittest
 from unittest.mock import patch
 from io import StringIO
 
-from hold_metrics import main, SECOND, summarize, worker_summary
+from hold_metrics import main, SECOND, select_samples, summarize, worker_summary
 
 
 def sample(n):
@@ -111,6 +111,15 @@ class HoldMetricsTest(unittest.TestCase):
         self.assertEqual([(p["pid"], p["start_ticks"]) for p in processes], [(21, 5), (21, 7)])
         self.assertEqual([p["cpu_s_observados"] for p in processes], [.15, .15])
         self.assertTrue(all(not p["observado_em_toda_a_janela"] for p in processes))
+
+    def test_kernel_tables_are_kept_in_raw_samples_only(self):
+        baseline = summarize(self.rows, self.sip)
+        for row in self.rows:
+            row["kernel_table"] = "kernel capture evidence" * 100_000
+        selected, _ = select_samples(iter(self.rows), self.sip["window_start_ns"], self.sip["window_end_ns"])
+        self.assertTrue(all("kernel_table" not in row for row in selected))
+        self.assertTrue(all("kernel_table" in row for row in self.rows))
+        self.assertEqual(summarize(iter(self.rows), self.sip), baseline)
 
     def test_cli_jsonl_and_sip(self):
         with TemporaryDirectory() as temporary:
