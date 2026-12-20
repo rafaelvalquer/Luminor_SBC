@@ -251,3 +251,18 @@ sudo -n systemd-run --wait --pipe --collect \
 ```
 
 Confira `exit-status`, `proof.sha256` e `contact-center.json` na área privada. A sonda executa quatro fluxos intercalados por bloco. O relatório funcional usa três blocos e não mede o limite de taxa do perfil E. [Prova](evidence/contact-center-lightsail.json)
+
+## Escala Ryzen com gerador fixo
+
+No contêiner isolado do diagnóstico PCMA particionado, o perfil `generator-p5` reserva `24,26,28,30` ao gerador e aceita o ramo `generator` por 60 s com 64 MiB de SHM. Qualifique a oferta de gerador acima da carga do SBC, com as mesmas CPUs e o mesmo SIPp e captura. Nos perfis Bridge abaixo, mantenha o mesmo número de pares, carga e duração. O runner valida o cpuset efetivo e registra os grupos SMT do guest.
+
+| `LUMINOR_PERF_RYZEN_CPU_PROFILE` | `--cpuset-cpus` do contêiner |
+| --- | --- |
+| `4c-4t` | `0,2,4,6,24,26,28,30` |
+| `8c-8t` | `0,2,4,6,8,10,12,14,24,26,28,30` |
+| `12c-12t` | `0,2,4,6,8,10,12,14,16,18,20,22,24,26,28,30` |
+| `4c-8t` | `0-7,24,26,28,30` |
+| `8c-16t` | `0-15,24,26,28,30` |
+| `12c-24t` | `0-24,26,28,30` |
+
+A prova fica em `affinity-topology.json`. A comparação descreve os grupos do guest WSL2. A medição física por CCD exige o mapa do host, e o caso de 32 threads no SBC exige um gerador externo qualificado.

@@ -32,3 +32,5 @@ No Bridge local, bridge_internal_latency.py mede o tempo entre o INVITE recebido
 ### Trânsito RTP por quadro
 
 `rc2_frame_latency.py` recebe o PCAP integral e o relatório RC.2 local já validado. Confere o SHA-256 da captura, deriva do mesmo arquivo a sinalização SIP/NG e vincula as duas pernas pelo SDP da oferta NG. Pareia por posição de amostra a partir dos primeiros quadros validados em cada fluxo, com rastreamento de unicidade e causalidade. A seleção dos percentis utiliza o instante de entrada no intervalo SIP. A análise é offline e exige memória proporcional à quantidade de quadros na janela. Execute em bancada separada da carga. [Exemplo medido](evidence/rc2-local-frame-latency-150-60.json)
+
+O verificador de roteamento interno calcula percentis por posto na amostra de estabelecimentos capturados, arredondando a posição para cima. Com até 99 chamadas por coorte, o p99 é o valor máximo desses estabelecimentos. A janela longa mede continuidade após a abertura e a série de CAPS exige oferta sustentada medível separadamente.
