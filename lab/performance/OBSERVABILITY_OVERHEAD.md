@@ -79,3 +79,9 @@ O spool recompilado do Core fixado passou os quatro blocos ABBA, na ordem v1/v2/
 | Captura SIP de trace | 18.590 bytes | 18.590 bytes |
 
 As duas repetições por formato descrevem a carga ensaiada. O coletor SIP Ladder compilado com o mesmo Core completou a integração privada com 100 chamadas, 500 registros CDR, 50 traces do ingresso PCMA e 500 mensagens SIP no PostgreSQL. Os contadores de descarte e erro registrados ficaram em zero. O perfil F completo continua condicionado ao runtime de métricas, Health Intelligence no escopo do laboratório e execução simultânea de consultas API, CLI e Console. [ABBA Journal](evidence/observability-journal-native-hostinger.json) · [Ladder](evidence/observability-ladder-native-hostinger.json) · [Build fixado](evidence/observability-pinned-go-build.json)
+
+### Captura integral no Bridge Kernel Lightsail
+
+A 100 chamadas e 20 CAPS de abertura por 60 s, as quatro rodadas preservaram SIP, 375.000 pacotes por perna, 200 portas Kernel e drenagem. Todas tiveram zero descarte de captura. A gravação direta registrou 1.064 e 1.067 eventos no limite de memória do cgroup. O FIFO registrou 16 e 5 com a mesma carga, confinamento e afinidade. Os p99 internos foram 4,653 e 6,641 ms na gravação direta, e 5,270 e 5,271 ms no FIFO. O efeito isolado do gravador sobre p99 permanece inconclusivo. [Provas das quatro rodadas](evidence/bridge-kernel-lightsail-100-recorder-controls.json) · [Retenção do par adicional](evidence/bridge-kernel-lightsail-100-recorder-pair-retention.json)
+
+A 150 chamadas e 30 CAPS, ambas as gravações diretas perderam mais de 21 mil pacotes no capturador. O FIFO produziu dois PCAPs integrais verificados com 562.500 pacotes por perna e zero descartes. Em ambas as rodadas, o p99 interno excedeu 5 ms. [Gravação direta](evidence/bridge-kernel-lightsail-capacity-growth.json) · [FIFO](evidence/bridge-kernel-lightsail-150-capture-sink.json)

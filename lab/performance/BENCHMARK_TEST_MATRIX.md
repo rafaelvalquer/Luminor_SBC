@@ -127,3 +127,7 @@ O ABBA de aquecimento Userspace da Lightsail completou quatro coortes de 12/4 po
 | --- | --- |
 | Ryzen Bridge PCMU Userspace, coortes de 10 a 150 | PASS exploratório SIP, RTP e NG. p99 interno passou a 10 chamadas e foi excedido de 25 a 150. [Provas](evidence/pcmu-load-ryzen.json) |
 | Lightsail Bridge PCMA Kernel, FIFO 100/20, 125/25 e 131/26 por 60 s | SIP, RTP, Kernel e NG passaram. p99 interno de 5,270, 5,266 e 14,528 ms. [Provas](evidence/bridge-kernel-lightsail-150-capture-sink.json) |
+
+| Prova de captura integral | Resultado |
+| --- | --- |
+| Lightsail Kernel 100/20 por 60 s, duas observações por gravador | SIP, RTP, módulo e drenagem passaram nas quatro. O p99 interno excedeu 5 ms em uma gravação direta e nas duas FIFO. [Controles](evidence/bridge-kernel-lightsail-100-recorder-controls.json) |
