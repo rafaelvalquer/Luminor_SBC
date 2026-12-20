@@ -2,7 +2,7 @@
 
 ## Recibos W2 com 183 confiável e PRACK
 
-PCMA e PCMU passaram em oito chamadas no Debian offline. Cada codec cobriu os dois sentidos, com PRACK antes do final e com o 2xx recebido antes do PRACK. O COMMIT NG ocorreu entre os 183 das duas pernas e o journal registrou um único corte e uma reabertura por chamada. No caso retido, o OpenSIPS encaminhou o 2xx após encaminhar o PRACK, com RAck traduzido. As oito chamadas preservaram RTP conforme o SDP, RTCP bidirecional e terminaram sem sessões residuais. Falhas de transporte, sanitizers de integração e homologação do perfil combinado seguem pendentes. [Procedimento e evidências](docs/development/call-health-intelligence.md#recibos-w2-com-183-confiável-e-prack)
+PCMA e PCMU passaram em oito chamadas no Debian offline. Cada codec cobriu os dois sentidos, com PRACK antes do final e com o 2xx recebido antes do PRACK. O COMMIT NG ocorreu entre os 183 das duas pernas e o journal registrou um único corte e uma reabertura por chamada. No caso retido, o OpenSIPS encaminhou o 2xx após encaminhar o PRACK, com RAck traduzido. As oito chamadas preservaram RTP conforme o SDP, RTCP bidirecional e terminaram sem sessões residuais. Outras oito chamadas repetiram a matriz com UBSan fatal no RTPengine e passaram. Falhas de transporte, cobertura de sanitizers das demais engines e homologação do perfil combinado seguem pendentes. [Procedimento e evidências](docs/development/call-health-intelligence.md#recibos-w2-com-183-confiável-e-prack)
 
 ## Recuperação de recibos NG do codec-defer
 

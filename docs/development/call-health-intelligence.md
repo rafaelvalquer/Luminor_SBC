@@ -2189,3 +2189,16 @@ Evidências em `.worktrees/p7-w2-deferred/reliable-w2-<ordem>-<codec>-r2/`.
 | PCMU | early | `04f6f3d214eda6dae95d851433543270f1004bfd64bb6388a979c45420f83799` | `5caf183507b2462da09732252aa8995c5c9ea2a0b131342fe33307f87bba562e` |
 
 QG1 a QG6 e QG8 a QG10 cobrem a compatibilidade dos modos, as verificações SIP/SDP e NG, o isolamento e a revisão independente do ensaio. QG7 e os sanitizers de integração seguem pendentes. O próximo recorte integra as provas de falha de transporte com as janelas do perfil combinado.
+
+#### RTPengine com UBSan no ensaio de PRACK
+
+A matriz foi repetida com o binário RTPengine anterior de SHA-256 `f42b85c16fb0840d6a2931179858b95366fe7a53494e8023e93a54643bcd0749`, vinculado a `libubsan.so.1` e executado com `halt_on_error=1`. As oito chamadas passaram sem diagnóstico UBSan, com os mesmos totais por execução. Os artefatos estão em `.worktrees/p7-w2-deferred/reliable-w2-ubsan-<ordem>-<codec>-r1/`. A prova cobre a engine de mídia.
+
+| Codec | Ordem | SHA-256 do PCAP |
+| --- | --- | --- |
+| PCMA | ordered | `877cfa35c45e3d98d3ce85e6b5b210f4f33bb8f6d5388439be750d16e51d9c2a` |
+| PCMA | early | `27cd3922509e92d508640c9c5d5324fdb823825a96b551080ab1894ab583e309` |
+| PCMU | ordered | `79d6aace5d278e4f93e73c26eb48b1dafec709bba7bc6f4542e4aa2a8d992053` |
+| PCMU | early | `9fd857e203aa9d29c7c265b82afd95a19fc6b06ed226f41d94bb940e3a7f95a4` |
+
+No próximo recorte, os testes P2 de falha local com CANCEL e BYE servem de referência para confirmar o teardown e zerar as referências TM. O candidato W2 e a bancada P2 de recuperação têm contratos distintos. A prova de transporte deve capturar SIP, NG, journal e CDR da mesma chamada e verificar as referências TM com instrumentação de laboratório. A evidência anterior de falha local cobre o caminho anterior à tentativa de envio. A sobreposição de CANCEL e BYE com falha após a tentativa permanece pendente.
