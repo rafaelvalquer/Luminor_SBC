@@ -1,0 +1,3828 @@
+{
+  "schema": 1,
+  "midia_s": 4,
+  "retencoes": [
+    {
+      "etapa": "hostinger-native-expanded-dec20",
+      "remote": "/var/tmp/luminor-perf-cohort.A27ee1u7",
+      "arquivo": "capturas-verificadas.tar.gz",
+      "bytes_gzip": 89069439,
+      "sha256_gzip": "b924b96957724169ada38b825ef198f8066c5b3616cd6dedfbbd7bcf371ec534",
+      "capturas": {
+        "direction-pcma-decoder-optimized-14/rodada/call.pcap": "2ecbb1b67586cab3dfc4b41a760052f5987d085de7a7ac32a7d22376576d45d5",
+        "direction-pcma-decoder-optimized-15/rodada/call.pcap": "88463ffd44e55e5821373a0029f6dee904df8d9ef307067a618c56400fa2a128",
+        "direction-pcma-decoder-reference-14/rodada/call.pcap": "f21b394c20734c218abd9407c93065616770e3d04920554670ab6a50d2b294cd",
+        "direction-pcma-decoder-reference-15/rodada/call.pcap": "9f7be2945be5752e83446dbe918e888eb609ea8e5f6fbb5e3a2d1545fab1c1d0",
+        "direction-pcma-encoder-optimized-14/rodada/call.pcap": "f7f3666808fd0fbab7fd104964779f11a01f6cee98a3c3fb362fee48332b1e22",
+        "direction-pcma-encoder-optimized-15/rodada/call.pcap": "55fea6b4626652b990c6f2e7c8dfee8522fa9fb0d87e2a994a3a8e6923171829",
+        "direction-pcma-encoder-reference-14/rodada/call.pcap": "42dcaf2e660c623d9641b9c24eba4a7882a98f1ab0ce4abbb1214b8fc70cc19c",
+        "direction-pcma-encoder-reference-15/rodada/call.pcap": "37b48f0a4827a7ae9a73be0a4a4387cdeff8f867d85aaa3a13c48ef389ef53c8",
+        "direction-pcmu-decoder-optimized-14/rodada/call.pcap": "99e19207950b0098687dbaf004bf3c800cc22f6f97303735678b41b8b0eee86e",
+        "direction-pcmu-decoder-optimized-15/rodada/call.pcap": "b2e1d8a04b50e87da95606b5d865aa3f435cb99a138dde1e99a27ff92daa4281",
+        "direction-pcmu-decoder-reference-14/rodada/call.pcap": "1b131712901ac69d1ce3eb4d875af875c46b24b3c3e19a58ecaf88d6ffa0ec26",
+        "direction-pcmu-decoder-reference-15/rodada/call.pcap": "de37a289870d00b226efda51a6ba0a690a2cc3ed7b97be0c4ca7e29102d9afe4",
+        "direction-pcmu-encoder-optimized-14/rodada/call.pcap": "8eb9eb58f5addc6a79878377a0d75abc8cb693b51cda9be2738191b06d8e1899",
+        "direction-pcmu-encoder-optimized-15/rodada/call.pcap": "db2c8c0b6086954a2bff58088e8297ec7de01ced868bc520b5b7eb3c6cf4cad3",
+        "direction-pcmu-encoder-reference-14/rodada/call.pcap": "41fd96d09077efd10857252f4ca6a095fa70bf3d2eae5ca2160327dfdd0a0ad4",
+        "direction-pcmu-encoder-reference-15/rodada/call.pcap": "e3fc9379f8593eacd1821661d68486e50b604fa2aba76136234a681bd2516680",
+        "g722-200/rodada/call.pcap": "8fc0b0f2af866953b3d374d7c35d127811b0286b8e1a9be23923f66b0f93c75f",
+        "g722-300/rodada/call.pcap": "61a102373a77cbcc57b479a1377e24bec96834e9f671f43db815a45f1ca11162",
+        "g722-400/rodada/call.pcap": "3ae3228481f4e11ea46a8f8a72182e1088c66c9062bf4cd03e7239c65997859f",
+        "g722-496/rodada/call.pcap": "111d7760b2d0c4d6e7bd31bb8112dce3c9b7f2b923706d69658114a8bea39b0f",
+        "g729-200/rodada/call.pcap": "d2e826e1f24cb0dc0dc582de118e21c80e32390cc9ed9905b86c224ad75d8085",
+        "g729-300/rodada/call.pcap": "ff926fad5fcff428f79f02fe8a5927d8cc3dde520dce34306eb586588a085b49",
+        "g729-400/rodada/call.pcap": "9e79b7a096bab133ea1f84c8268c0cffeb639e32755cb16b75ae90fd7258a414",
+        "g729-496/rodada/call.pcap": "53fea68be522b366a48cc07d6973d6e29e7235f7f74e45cf93576053f9364d30",
+        "opus-176/rodada/call.pcap": "26170e23c9cd338eee267f9d40d4b274f892aff7561ab804bdd1bce53959feda",
+        "pcmu-14/rodada/call.pcap": "7b5823c269103920d1d5b06110594b696e0ceda9e2365968af9fde4328bc78f3",
+        "pcmu-15/rodada/call.pcap": "7b94d5103ccf1d0f8095123714c781618bab492906898e041ccb8c7646a0b8de",
+        "pcmu-200/rodada/call.pcap": "6cb81cbc89cfdab420258832a80f12e4c799288c8ddf64488efe7c7ea629ff39",
+        "pcmu-300/rodada/call.pcap": "d431b0d9a41cdba41cc98152a039735f26e57d5d4a526b6b479569482dda3a47",
+        "pcmu-400/rodada/call.pcap": "1026ab4b1b25f78d42f80dd7eb7a68e5e9f5073ee6150c3bb2dc8e7c28cc884f",
+        "pcmu-496/rodada/call.pcap": "d08ac319e4ac576ad5cd4332ee4a8daea6308100bb221a1ee241d3a555dbe540",
+        "standard-opus-100/rodada/call.pcap": "1a69b7c82c398eebad6be95701bf14b91ff76d67ea40e2cb079655af38aa9d7f",
+        "standard-opus-150/rodada/call.pcap": "a1fa4aa10917bd0f0920eabba02dda15989bea918e8aaf927ea9e4fd1a87cbd3",
+        "standard-pcmu-100/rodada/call.pcap": "ff1e77bab78700a9cc5236f0d188231033e7981801dcc3ca5d5fbee9e2231386",
+        "standard-pcmu-150/rodada/call.pcap": "614eac04133e36e4c476b95b51109aa947723c8c72986f66f8688dbf1469f0e8"
+      },
+      "originais_remotos_preservados": true
+    }
+  ],
+  "rodadas": [
+    {
+      "modo": "direction-pcma-decoder-optimized",
+      "chamadas": 14,
+      "exit_code": 0,
+      "exit_status": "0",
+      "memory_events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0\n",
+      "pids_events": "max 0\n",
+      "estado": "PASS_EXPLORATORIO",
+      "motivo": null,
+      "p99": 1.229,
+      "status": "PASS_EXPLORATORIO",
+      "machine": "Hostinger",
+      "etapa": "hostinger-native-expanded-dec20",
+      "pcap_sha256": "2ecbb1b67586cab3dfc4b41a760052f5987d085de7a7ac32a7d22376576d45d5",
+      "teardown_rede_verificado": true,
+      "memory_limit_bytes": 629145600,
+      "rtpengine_rss_pico_bytes": 68755456,
+      "rtpengine_threads": 24,
+      "latencia_interna": {
+        "calls": 14,
+        "latency_ms": {
+          "ingress_to_offer": {
+            "p50": 0.38,
+            "p95": 0.6,
+            "p99": 0.6
+          },
+          "offer_to_ng_response": {
+            "p50": 0.398,
+            "p95": 0.519,
+            "p99": 0.519
+          },
+          "ng_response_to_egress": {
+            "p50": 0.087,
+            "p95": 0.145,
+            "p99": 0.145
+          },
+          "ingress_to_egress": {
+            "p50": 0.933,
+            "p95": 1.229,
+            "p99": 1.229
+          }
+        }
+      },
+      "cpu": {
+        "processo_s": 0.32,
+        "janela_s": 6.6212692791596055,
+        "resolucao_s": 0.01,
+        "cpu_s_por_chamada": 0.022857142857142857,
+        "mhz_antes": [
+          3544.672,
+          3544.672,
+          3544.672,
+          3544.672
+        ],
+        "mhz_depois": [
+          3544.672,
+          3544.672,
+          3544.672,
+          3544.672
+        ]
+      },
+      "ng_sessoes_finais": 0,
+      "ng": [
+        {
+          "chain": "PCMA/8000 -> G729/8000",
+          "num": 0,
+          "packets": 0,
+          "bytes": 0,
+          "samples": 0
+        },
+        {
+          "chain": "G729/8000 -> PCMA/8000",
+          "num": 0,
+          "packetrate": 17,
+          "byterate": 340,
+          "samplerate": 2720,
+          "packets": 2800,
+          "bytes": 56000,
+          "samples": 448000
+        }
+      ],
+      "elf_sha256": "0e681d9805e787a8976a9b655225dad75c410800b07ee747fdb1ef0e9db4b33b",
+      "perfil_sip_sha256": "7a33cf3dae9efc92c59ed0bf989a62dde70cd328f83f5061ac68f60f9c1bc018",
+      "sha256_relatorio": "b1129ce8d6edb5479714c8cce41e542eb1a4fc35a8154714d4ad1e4ecfb39a78",
+      "caps_observados": 13.951252178541687,
+      "cps_observados": 13.954771512085369,
+      "p99_interno_ms": 1.229,
+      "ng_ciclos_confirmados": 14,
+      "rtp_por_perna": {
+        "g711_entrada": {
+          "fluxos": 0,
+          "quadros": 0,
+          "max_jitter_ms": 0
+        },
+        "g729_entrada": {
+          "fluxos": 14,
+          "quadros": 2800,
+          "max_jitter_ms": 8.184086659926285
+        },
+        "g711_saida": {
+          "fluxos": 14,
+          "quadros": 2800,
+          "max_jitter_ms": 2.1472055880056873
+        },
+        "g729_saida": {
+          "fluxos": 0,
+          "quadros": 0,
+          "max_jitter_ms": 0
+        }
+      }
+    },
+    {
+      "modo": "direction-pcma-decoder-optimized",
+      "chamadas": 15,
+      "exit_code": 0,
+      "exit_status": "0",
+      "memory_events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0\n",
+      "pids_events": "max 0\n",
+      "estado": "FAIL_P99_INTERNO",
+      "motivo": null,
+      "p99": 16.247,
+      "status": "FAIL_P99_INTERNO",
+      "machine": "Hostinger",
+      "etapa": "hostinger-native-expanded-dec20",
+      "pcap_sha256": "88463ffd44e55e5821373a0029f6dee904df8d9ef307067a618c56400fa2a128",
+      "teardown_rede_verificado": true,
+      "memory_limit_bytes": 629145600,
+      "rtpengine_rss_pico_bytes": 68976640,
+      "rtpengine_threads": 24,
+      "latencia_interna": {
+        "calls": 15,
+        "latency_ms": {
+          "ingress_to_offer": {
+            "p50": 0.429,
+            "p95": 1.346,
+            "p99": 1.346
+          },
+          "offer_to_ng_response": {
+            "p50": 0.431,
+            "p95": 15.686,
+            "p99": 15.686
+          },
+          "ng_response_to_egress": {
+            "p50": 0.097,
+            "p95": 0.195,
+            "p99": 0.195
+          },
+          "ingress_to_egress": {
+            "p50": 0.979,
+            "p95": 16.247,
+            "p99": 16.247
+          }
+        }
+      },
+      "cpu": {
+        "processo_s": 0.21,
+        "janela_s": 6.639409299939871,
+        "resolucao_s": 0.01,
+        "cpu_s_por_chamada": 0.014,
+        "mhz_antes": [
+          3544.672,
+          3544.672,
+          3544.672,
+          3544.672
+        ],
+        "mhz_depois": [
+          3544.672,
+          3544.672,
+          3544.672,
+          3544.672
+        ]
+      },
+      "ng_sessoes_finais": 0,
+      "ng": [
+        {
+          "chain": "PCMA/8000 -> G729/8000",
+          "num": 0,
+          "packets": 0,
+          "bytes": 0,
+          "samples": 0
+        },
+        {
+          "chain": "G729/8000 -> PCMA/8000",
+          "num": 0,
+          "packets": 3000,
+          "bytes": 60000,
+          "samples": 480000
+        }
+      ],
+      "elf_sha256": "0e681d9805e787a8976a9b655225dad75c410800b07ee747fdb1ef0e9db4b33b",
+      "perfil_sip_sha256": "7a33cf3dae9efc92c59ed0bf989a62dde70cd328f83f5061ac68f60f9c1bc018",
+      "sha256_relatorio": "db502c5ffbd06339d04a98f261e317bf87f2a2dfe20ddd018a5c4253cf99ace8",
+      "caps_observados": 14.959710294524639,
+      "cps_observados": 14.741311050086763,
+      "p99_interno_ms": 16.247,
+      "ng_ciclos_confirmados": 15,
+      "rtp_por_perna": {
+        "g711_entrada": {
+          "fluxos": 0,
+          "quadros": 0,
+          "max_jitter_ms": 0
+        },
+        "g729_entrada": {
+          "fluxos": 15,
+          "quadros": 3000,
+          "max_jitter_ms": 5.103981536718177
+        },
+        "g711_saida": {
+          "fluxos": 15,
+          "quadros": 3000,
+          "max_jitter_ms": 0.8378255940192069
+        },
+        "g729_saida": {
+          "fluxos": 0,
+          "quadros": 0,
+          "max_jitter_ms": 0
+        }
+      },
+      "cauda_sip_ng": {
+        "pcap_sha256": "88463ffd44e55e5821373a0029f6dee904df8d9ef307067a618c56400fa2a128",
+        "atrasos": [
+          {
+            "ordinal": 15,
+            "maior_intervalo": "offer_to_ng_response",
+            "durations_ns": {
+              "ingress_to_offer": 408000,
+              "offer_to_ng_response": 15686000,
+              "ng_response_to_egress": 153000,
+              "ingress_to_egress": 16247000
+            }
+          }
+        ]
+      }
+    },
+    {
+      "modo": "direction-pcma-decoder-reference",
+      "chamadas": 14,
+      "exit_code": 0,
+      "exit_status": "0",
+      "memory_events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0\n",
+      "pids_events": "max 0\n",
+      "estado": "PASS_EXPLORATORIO",
+      "motivo": null,
+      "p99": 1.294,
+      "status": "PASS_EXPLORATORIO",
+      "machine": "Hostinger",
+      "etapa": "hostinger-native-expanded-dec20",
+      "pcap_sha256": "f21b394c20734c218abd9407c93065616770e3d04920554670ab6a50d2b294cd",
+      "teardown_rede_verificado": true,
+      "memory_limit_bytes": 629145600,
+      "rtpengine_rss_pico_bytes": 69632000,
+      "rtpengine_threads": 24,
+      "latencia_interna": {
+        "calls": 14,
+        "latency_ms": {
+          "ingress_to_offer": {
+            "p50": 0.387,
+            "p95": 0.739,
+            "p99": 0.739
+          },
+          "offer_to_ng_response": {
+            "p50": 0.419,
+            "p95": 0.72,
+            "p99": 0.72
+          },
+          "ng_response_to_egress": {
+            "p50": 0.08,
+            "p95": 0.138,
+            "p99": 0.138
+          },
+          "ingress_to_egress": {
+            "p50": 0.919,
+            "p95": 1.294,
+            "p99": 1.294
+          }
+        }
+      },
+      "cpu": {
+        "processo_s": 0.16,
+        "janela_s": 6.635699864011258,
+        "resolucao_s": 0.01,
+        "cpu_s_por_chamada": 0.011428571428571429,
+        "mhz_antes": [
+          3544.672,
+          3544.672,
+          3544.672,
+          3544.672
+        ],
+        "mhz_depois": [
+          3544.672,
+          3544.672,
+          3544.672,
+          3544.672
+        ]
+      },
+      "ng_sessoes_finais": 0,
+      "ng": [
+        {
+          "chain": "PCMA/8000 -> G729/8000",
+          "num": 0,
+          "packets": 0,
+          "bytes": 0,
+          "samples": 0
+        },
+        {
+          "chain": "G729/8000 -> PCMA/8000",
+          "num": 0,
+          "packets": 2800,
+          "bytes": 56000,
+          "samples": 448000
+        }
+      ],
+      "elf_sha256": "d710246a5350d00055d171c01b7446c2151b074d24f85cb87d0082fa3de08d8d",
+      "perfil_sip_sha256": "e0cb89aeaa91e856bf42f82b9b8ce990f0ab0af804ea87a6901f7c27e0716168",
+      "sha256_relatorio": "4293e2e7e0ddb7ab6cfca0f7f7e88676e4ab1a21dbf9e9a75f5f28990d81369f",
+      "caps_observados": 13.954307157915528,
+      "cps_observados": 13.9631651702808,
+      "p99_interno_ms": 1.294,
+      "ng_ciclos_confirmados": 14,
+      "rtp_por_perna": {
+        "g711_entrada": {
+          "fluxos": 0,
+          "quadros": 0,
+          "max_jitter_ms": 0
+        },
+        "g729_entrada": {
+          "fluxos": 14,
+          "quadros": 2800,
+          "max_jitter_ms": 3.592528604246249
+        },
+        "g711_saida": {
+          "fluxos": 14,
+          "quadros": 2800,
+          "max_jitter_ms": 0.6739441696831534
+        },
+        "g729_saida": {
+          "fluxos": 0,
+          "quadros": 0,
+          "max_jitter_ms": 0
+        }
+      }
+    },
+    {
+      "modo": "direction-pcma-decoder-reference",
+      "chamadas": 15,
+      "exit_code": 0,
+      "exit_status": "0",
+      "memory_events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0\n",
+      "pids_events": "max 0\n",
+      "estado": "FAIL_P99_INTERNO",
+      "motivo": null,
+      "p99": 16.082,
+      "status": "FAIL_P99_INTERNO",
+      "machine": "Hostinger",
+      "etapa": "hostinger-native-expanded-dec20",
+      "pcap_sha256": "9f7be2945be5752e83446dbe918e888eb609ea8e5f6fbb5e3a2d1545fab1c1d0",
+      "teardown_rede_verificado": true,
+      "memory_limit_bytes": 629145600,
+      "rtpengine_rss_pico_bytes": 69218304,
+      "rtpengine_threads": 24,
+      "latencia_interna": {
+        "calls": 15,
+        "latency_ms": {
+          "ingress_to_offer": {
+            "p50": 0.395,
+            "p95": 0.963,
+            "p99": 0.963
+          },
+          "offer_to_ng_response": {
+            "p50": 0.43,
+            "p95": 15.513,
+            "p99": 15.513
+          },
+          "ng_response_to_egress": {
+            "p50": 0.085,
+            "p95": 0.137,
+            "p99": 0.137
+          },
+          "ingress_to_egress": {
+            "p50": 0.899,
+            "p95": 16.082,
+            "p99": 16.082
+          }
+        }
+      },
+      "cpu": {
+        "processo_s": 0.17,
+        "janela_s": 6.58378387009725,
+        "resolucao_s": 0.01,
+        "cpu_s_por_chamada": 0.011333333333333334,
+        "mhz_antes": [
+          3544.672,
+          3544.672,
+          3544.672,
+          3544.672
+        ],
+        "mhz_depois": [
+          3544.672,
+          3544.672,
+          3544.672,
+          3544.672
+        ]
+      },
+      "ng_sessoes_finais": 0,
+      "ng": [
+        {
+          "chain": "PCMA/8000 -> G729/8000",
+          "num": 0,
+          "packets": 0,
+          "bytes": 0,
+          "samples": 0
+        },
+        {
+          "chain": "G729/8000 -> PCMA/8000",
+          "num": 0,
+          "packets": 3000,
+          "bytes": 60000,
+          "samples": 480000
+        }
+      ],
+      "elf_sha256": "d710246a5350d00055d171c01b7446c2151b074d24f85cb87d0082fa3de08d8d",
+      "perfil_sip_sha256": "e0cb89aeaa91e856bf42f82b9b8ce990f0ab0af804ea87a6901f7c27e0716168",
+      "sha256_relatorio": "f425560c7e2019193688437ad61cefdc43939d9e683e4f9617d65049ccf7ccfd",
+      "caps_observados": 14.964219482344893,
+      "cps_observados": 14.747196189324505,
+      "p99_interno_ms": 16.082,
+      "ng_ciclos_confirmados": 15,
+      "rtp_por_perna": {
+        "g711_entrada": {
+          "fluxos": 0,
+          "quadros": 0,
+          "max_jitter_ms": 0
+        },
+        "g729_entrada": {
+          "fluxos": 15,
+          "quadros": 3000,
+          "max_jitter_ms": 3.519708740234375
+        },
+        "g711_saida": {
+          "fluxos": 15,
+          "quadros": 3000,
+          "max_jitter_ms": 0.6787386104817528
+        },
+        "g729_saida": {
+          "fluxos": 0,
+          "quadros": 0,
+          "max_jitter_ms": 0
+        }
+      },
+      "cauda_sip_ng": {
+        "pcap_sha256": "9f7be2945be5752e83446dbe918e888eb609ea8e5f6fbb5e3a2d1545fab1c1d0",
+        "atrasos": [
+          {
+            "ordinal": 15,
+            "maior_intervalo": "offer_to_ng_response",
+            "durations_ns": {
+              "ingress_to_offer": 432000,
+              "offer_to_ng_response": 15513000,
+              "ng_response_to_egress": 137000,
+              "ingress_to_egress": 16082000
+            }
+          }
+        ]
+      }
+    },
+    {
+      "modo": "direction-pcma-encoder-optimized",
+      "chamadas": 14,
+      "exit_code": 0,
+      "exit_status": "0",
+      "memory_events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0\n",
+      "pids_events": "max 0\n",
+      "estado": "PASS_EXPLORATORIO",
+      "motivo": null,
+      "p99": 2.179,
+      "status": "PASS_EXPLORATORIO",
+      "machine": "Hostinger",
+      "etapa": "hostinger-native-expanded-dec20",
+      "pcap_sha256": "f7f3666808fd0fbab7fd104964779f11a01f6cee98a3c3fb362fee48332b1e22",
+      "teardown_rede_verificado": true,
+      "memory_limit_bytes": 629145600,
+      "rtpengine_rss_pico_bytes": 68681728,
+      "rtpengine_threads": 24,
+      "latencia_interna": {
+        "calls": 14,
+        "latency_ms": {
+          "ingress_to_offer": {
+            "p50": 0.423,
+            "p95": 1.029,
+            "p99": 1.029
+          },
+          "offer_to_ng_response": {
+            "p50": 0.497,
+            "p95": 0.68,
+            "p99": 0.68
+          },
+          "ng_response_to_egress": {
+            "p50": 0.095,
+            "p95": 1.035,
+            "p99": 1.035
+          },
+          "ingress_to_egress": {
+            "p50": 1.01,
+            "p95": 2.179,
+            "p99": 2.179
+          }
+        }
+      },
+      "cpu": {
+        "processo_s": 0.28,
+        "janela_s": 6.616670436924323,
+        "resolucao_s": 0.01,
+        "cpu_s_por_chamada": 0.02,
+        "mhz_antes": [
+          3544.672,
+          3544.672,
+          3544.672,
+          3544.672
+        ],
+        "mhz_depois": [
+          3544.672,
+          3544.672,
+          3544.672,
+          3544.672
+        ]
+      },
+      "ng_sessoes_finais": 0,
+      "ng": [
+        {
+          "chain": "PCMA/8000 -> G729/8000",
+          "num": 0,
+          "packets": 2800,
+          "bytes": 448000,
+          "samples": 448000
+        },
+        {
+          "chain": "G729/8000 -> PCMA/8000",
+          "num": 0,
+          "packets": 0,
+          "bytes": 0,
+          "samples": 0
+        }
+      ],
+      "elf_sha256": "0e681d9805e787a8976a9b655225dad75c410800b07ee747fdb1ef0e9db4b33b",
+      "perfil_sip_sha256": "7a33cf3dae9efc92c59ed0bf989a62dde70cd328f83f5061ac68f60f9c1bc018",
+      "sha256_relatorio": "b19e6fb1405acc515484f145009204f671e3f019044fb2b8c203354334df2fb0",
+      "caps_observados": 13.952779501005674,
+      "cps_observados": 13.96942200979149,
+      "p99_interno_ms": 2.179,
+      "ng_ciclos_confirmados": 14,
+      "rtp_por_perna": {
+        "g711_entrada": {
+          "fluxos": 14,
+          "quadros": 2800,
+          "max_jitter_ms": 3.5197712402343755
+        },
+        "g729_entrada": {
+          "fluxos": 0,
+          "quadros": 0,
+          "max_jitter_ms": 0
+        },
+        "g711_saida": {
+          "fluxos": 0,
+          "quadros": 0,
+          "max_jitter_ms": 0
+        },
+        "g729_saida": {
+          "fluxos": 14,
+          "quadros": 2800,
+          "max_jitter_ms": 0.7571026857493436
+        }
+      }
+    },
+    {
+      "modo": "direction-pcma-encoder-optimized",
+      "chamadas": 15,
+      "exit_code": 0,
+      "exit_status": "0",
+      "memory_events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0\n",
+      "pids_events": "max 0\n",
+      "estado": "FAIL_P99_INTERNO",
+      "motivo": null,
+      "p99": 36.103,
+      "status": "FAIL_P99_INTERNO",
+      "machine": "Hostinger",
+      "etapa": "hostinger-native-expanded-dec20",
+      "pcap_sha256": "55fea6b4626652b990c6f2e7c8dfee8522fa9fb0d87e2a994a3a8e6923171829",
+      "teardown_rede_verificado": true,
+      "memory_limit_bytes": 629145600,
+      "rtpengine_rss_pico_bytes": 70778880,
+      "rtpengine_threads": 24,
+      "latencia_interna": {
+        "calls": 15,
+        "latency_ms": {
+          "ingress_to_offer": {
+            "p50": 0.394,
+            "p95": 0.605,
+            "p99": 0.605
+          },
+          "offer_to_ng_response": {
+            "p50": 0.398,
+            "p95": 35.592,
+            "p99": 35.592
+          },
+          "ng_response_to_egress": {
+            "p50": 0.091,
+            "p95": 0.122,
+            "p99": 0.122
+          },
+          "ingress_to_egress": {
+            "p50": 0.904,
+            "p95": 36.103,
+            "p99": 36.103
+          }
+        }
+      },
+      "cpu": {
+        "processo_s": 0.26,
+        "janela_s": 6.634077513124794,
+        "resolucao_s": 0.01,
+        "cpu_s_por_chamada": 0.017333333333333333,
+        "mhz_antes": [
+          3544.672,
+          3544.672,
+          3544.672,
+          3544.672
+        ],
+        "mhz_depois": [
+          3544.672,
+          3544.672,
+          3544.672,
+          3544.672
+        ]
+      },
+      "ng_sessoes_finais": 0,
+      "ng": [
+        {
+          "chain": "PCMA/8000 -> G729/8000",
+          "num": 0,
+          "packetrate": 17,
+          "byterate": 2720,
+          "samplerate": 2720,
+          "packets": 3000,
+          "bytes": 480000,
+          "samples": 480000
+        },
+        {
+          "chain": "G729/8000 -> PCMA/8000",
+          "num": 0,
+          "packets": 0,
+          "bytes": 0,
+          "samples": 0
+        }
+      ],
+      "elf_sha256": "0e681d9805e787a8976a9b655225dad75c410800b07ee747fdb1ef0e9db4b33b",
+      "perfil_sip_sha256": "7a33cf3dae9efc92c59ed0bf989a62dde70cd328f83f5061ac68f60f9c1bc018",
+      "sha256_relatorio": "f147c504603425ebae491ba369f6b7513c626149f64cde475ddf5a408256661b",
+      "caps_observados": 14.960717430518153,
+      "cps_observados": 14.429925191144973,
+      "p99_interno_ms": 36.103,
+      "ng_ciclos_confirmados": 15,
+      "rtp_por_perna": {
+        "g711_entrada": {
+          "fluxos": 15,
+          "quadros": 3000,
+          "max_jitter_ms": 4.713600774232126
+        },
+        "g729_entrada": {
+          "fluxos": 0,
+          "quadros": 0,
+          "max_jitter_ms": 0
+        },
+        "g711_saida": {
+          "fluxos": 0,
+          "quadros": 0,
+          "max_jitter_ms": 0
+        },
+        "g729_saida": {
+          "fluxos": 15,
+          "quadros": 3000,
+          "max_jitter_ms": 0.7366159423718781
+        }
+      },
+      "cauda_sip_ng": {
+        "pcap_sha256": "55fea6b4626652b990c6f2e7c8dfee8522fa9fb0d87e2a994a3a8e6923171829",
+        "atrasos": [
+          {
+            "ordinal": 15,
+            "maior_intervalo": "offer_to_ng_response",
+            "durations_ns": {
+              "ingress_to_offer": 394000,
+              "offer_to_ng_response": 35592000,
+              "ng_response_to_egress": 117000,
+              "ingress_to_egress": 36103000
+            }
+          }
+        ]
+      }
+    },
+    {
+      "modo": "direction-pcma-encoder-reference",
+      "chamadas": 14,
+      "exit_code": 0,
+      "exit_status": "0",
+      "memory_events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0\n",
+      "pids_events": "max 0\n",
+      "estado": "PASS_EXPLORATORIO",
+      "motivo": null,
+      "p99": 1.49,
+      "status": "PASS_EXPLORATORIO",
+      "machine": "Hostinger",
+      "etapa": "hostinger-native-expanded-dec20",
+      "pcap_sha256": "42dcaf2e660c623d9641b9c24eba4a7882a98f1ab0ce4abbb1214b8fc70cc19c",
+      "teardown_rede_verificado": true,
+      "memory_limit_bytes": 629145600,
+      "rtpengine_rss_pico_bytes": 67989504,
+      "rtpengine_threads": 24,
+      "latencia_interna": {
+        "calls": 14,
+        "latency_ms": {
+          "ingress_to_offer": {
+            "p50": 0.366,
+            "p95": 0.799,
+            "p99": 0.799
+          },
+          "offer_to_ng_response": {
+            "p50": 0.38,
+            "p95": 0.643,
+            "p99": 0.643
+          },
+          "ng_response_to_egress": {
+            "p50": 0.065,
+            "p95": 0.118,
+            "p99": 0.118
+          },
+          "ingress_to_egress": {
+            "p50": 0.812,
+            "p95": 1.49,
+            "p99": 1.49
+          }
+        }
+      },
+      "cpu": {
+        "processo_s": 0.26,
+        "janela_s": 6.646299973130226,
+        "resolucao_s": 0.01,
+        "cpu_s_por_chamada": 0.018571428571428572,
+        "mhz_antes": [
+          3544.672,
+          3544.672,
+          3544.672,
+          3544.672
+        ],
+        "mhz_depois": [
+          3544.672,
+          3544.672,
+          3544.672,
+          3544.672
+        ]
+      },
+      "ng_sessoes_finais": 0,
+      "ng": [
+        {
+          "chain": "PCMA/8000 -> G729/8000",
+          "num": 0,
+          "packetrate": 26,
+          "byterate": 4160,
+          "samplerate": 4160,
+          "packets": 2800,
+          "bytes": 448000,
+          "samples": 448000
+        },
+        {
+          "chain": "G729/8000 -> PCMA/8000",
+          "num": 0,
+          "packets": 0,
+          "bytes": 0,
+          "samples": 0
+        }
+      ],
+      "elf_sha256": "d710246a5350d00055d171c01b7446c2151b074d24f85cb87d0082fa3de08d8d",
+      "perfil_sip_sha256": "e0cb89aeaa91e856bf42f82b9b8ce990f0ab0af804ea87a6901f7c27e0716168",
+      "sha256_relatorio": "84a61c4012ce55e0f40fa50883a8a3a223e0f6f20f5aaad806df259a0304bb8a",
+      "caps_observados": 13.95227035636245,
+      "cps_observados": 13.966090332672271,
+      "p99_interno_ms": 1.49,
+      "ng_ciclos_confirmados": 14,
+      "rtp_por_perna": {
+        "g711_entrada": {
+          "fluxos": 14,
+          "quadros": 2800,
+          "max_jitter_ms": 4.565067256852947
+        },
+        "g729_entrada": {
+          "fluxos": 0,
+          "quadros": 0,
+          "max_jitter_ms": 0
+        },
+        "g711_saida": {
+          "fluxos": 0,
+          "quadros": 0,
+          "max_jitter_ms": 0
+        },
+        "g729_saida": {
+          "fluxos": 14,
+          "quadros": 2800,
+          "max_jitter_ms": 1.0366245691896023
+        }
+      }
+    },
+    {
+      "modo": "direction-pcma-encoder-reference",
+      "chamadas": 15,
+      "exit_code": 0,
+      "exit_status": "0",
+      "memory_events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0\n",
+      "pids_events": "max 0\n",
+      "estado": "FAIL_P99_INTERNO",
+      "motivo": null,
+      "p99": 20.36,
+      "status": "FAIL_P99_INTERNO",
+      "machine": "Hostinger",
+      "etapa": "hostinger-native-expanded-dec20",
+      "pcap_sha256": "37b48f0a4827a7ae9a73be0a4a4387cdeff8f867d85aaa3a13c48ef389ef53c8",
+      "teardown_rede_verificado": true,
+      "memory_limit_bytes": 629145600,
+      "rtpengine_rss_pico_bytes": 69214208,
+      "rtpengine_threads": 24,
+      "latencia_interna": {
+        "calls": 15,
+        "latency_ms": {
+          "ingress_to_offer": {
+            "p50": 0.419,
+            "p95": 2.266,
+            "p99": 2.266
+          },
+          "offer_to_ng_response": {
+            "p50": 0.473,
+            "p95": 19.769,
+            "p99": 19.769
+          },
+          "ng_response_to_egress": {
+            "p50": 0.088,
+            "p95": 0.621,
+            "p99": 0.621
+          },
+          "ingress_to_egress": {
+            "p50": 1.014,
+            "p95": 20.36,
+            "p99": 20.36
+          }
+        }
+      },
+      "cpu": {
+        "processo_s": 0.42,
+        "janela_s": 6.651430347003043,
+        "resolucao_s": 0.01,
+        "cpu_s_por_chamada": 0.028,
+        "mhz_antes": [
+          3544.672,
+          3544.672,
+          3544.672,
+          3544.672
+        ],
+        "mhz_depois": [
+          3544.672,
+          3544.672,
+          3544.672,
+          3544.672
+        ]
+      },
+      "ng_sessoes_finais": 0,
+      "ng": [
+        {
+          "chain": "PCMA/8000 -> G729/8000",
+          "num": 0,
+          "packets": 3000,
+          "bytes": 480000,
+          "samples": 480000
+        },
+        {
+          "chain": "G729/8000 -> PCMA/8000",
+          "num": 0,
+          "packets": 0,
+          "bytes": 0,
+          "samples": 0
+        }
+      ],
+      "elf_sha256": "d710246a5350d00055d171c01b7446c2151b074d24f85cb87d0082fa3de08d8d",
+      "perfil_sip_sha256": "e0cb89aeaa91e856bf42f82b9b8ce990f0ab0af804ea87a6901f7c27e0716168",
+      "sha256_relatorio": "9dab49c113db97f8a5d898a5d90029b7a8fbc430ab0bbb4a6d73c16321be7d73",
+      "caps_observados": 14.960493610800622,
+      "cps_observados": 14.664584295696677,
+      "p99_interno_ms": 20.36,
+      "ng_ciclos_confirmados": 15,
+      "rtp_por_perna": {
+        "g711_entrada": {
+          "fluxos": 15,
+          "quadros": 3000,
+          "max_jitter_ms": 6.391505416777381
+        },
+        "g729_entrada": {
+          "fluxos": 0,
+          "quadros": 0,
+          "max_jitter_ms": 0
+        },
+        "g711_saida": {
+          "fluxos": 0,
+          "quadros": 0,
+          "max_jitter_ms": 0
+        },
+        "g729_saida": {
+          "fluxos": 15,
+          "quadros": 3000,
+          "max_jitter_ms": 1.8039575972574424
+        }
+      },
+      "cauda_sip_ng": {
+        "pcap_sha256": "37b48f0a4827a7ae9a73be0a4a4387cdeff8f867d85aaa3a13c48ef389ef53c8",
+        "atrasos": [
+          {
+            "ordinal": 15,
+            "maior_intervalo": "offer_to_ng_response",
+            "durations_ns": {
+              "ingress_to_offer": 418000,
+              "offer_to_ng_response": 19769000,
+              "ng_response_to_egress": 173000,
+              "ingress_to_egress": 20360000
+            }
+          }
+        ]
+      }
+    },
+    {
+      "modo": "direction-pcmu-decoder-optimized",
+      "chamadas": 14,
+      "exit_code": 0,
+      "exit_status": "0",
+      "memory_events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0\n",
+      "pids_events": "max 0\n",
+      "estado": "PASS_EXPLORATORIO",
+      "motivo": null,
+      "p99": 1.754,
+      "status": "PASS_EXPLORATORIO",
+      "machine": "Hostinger",
+      "etapa": "hostinger-native-expanded-dec20",
+      "pcap_sha256": "99e19207950b0098687dbaf004bf3c800cc22f6f97303735678b41b8b0eee86e",
+      "teardown_rede_verificado": true,
+      "memory_limit_bytes": 629145600,
+      "rtpengine_rss_pico_bytes": 66727936,
+      "rtpengine_threads": 24,
+      "latencia_interna": {
+        "calls": 14,
+        "latency_ms": {
+          "ingress_to_offer": {
+            "p50": 0.378,
+            "p95": 0.91,
+            "p99": 0.91
+          },
+          "offer_to_ng_response": {
+            "p50": 0.424,
+            "p95": 0.712,
+            "p99": 0.712
+          },
+          "ng_response_to_egress": {
+            "p50": 0.081,
+            "p95": 0.275,
+            "p99": 0.275
+          },
+          "ingress_to_egress": {
+            "p50": 0.864,
+            "p95": 1.754,
+            "p99": 1.754
+          }
+        }
+      },
+      "cpu": {
+        "processo_s": 0.19,
+        "janela_s": 6.634765875060111,
+        "resolucao_s": 0.01,
+        "cpu_s_por_chamada": 0.013571428571428571,
+        "mhz_antes": [
+          3544.672,
+          3544.672,
+          3544.672,
+          3544.672
+        ],
+        "mhz_depois": [
+          3544.672,
+          3544.672,
+          3544.672,
+          3544.672
+        ]
+      },
+      "ng_sessoes_finais": 0,
+      "ng": [
+        {
+          "chain": "PCMU/8000 -> G729/8000",
+          "num": 0,
+          "packets": 0,
+          "bytes": 0,
+          "samples": 0
+        },
+        {
+          "chain": "G729/8000 -> PCMU/8000",
+          "num": 0,
+          "packets": 2800,
+          "bytes": 56000,
+          "samples": 448000
+        }
+      ],
+      "elf_sha256": "0e681d9805e787a8976a9b655225dad75c410800b07ee747fdb1ef0e9db4b33b",
+      "perfil_sip_sha256": "1009b0e29a4ced58094493c56beedddda0f6b7c9646f5e264e101d9fdbc98c17",
+      "sha256_relatorio": "bb49dac4b1d58f98b5175040dc7bb8509fbf4918ba709e5f8049d5eb99bda46e",
+      "caps_observados": 13.951042572142988,
+      "cps_observados": 13.955610423767478,
+      "p99_interno_ms": 1.754,
+      "ng_ciclos_confirmados": 14,
+      "rtp_por_perna": {
+        "g711_entrada": {
+          "fluxos": 0,
+          "quadros": 0,
+          "max_jitter_ms": 0
+        },
+        "g729_entrada": {
+          "fluxos": 14,
+          "quadros": 2800,
+          "max_jitter_ms": 3.5852661493706233
+        },
+        "g711_saida": {
+          "fluxos": 14,
+          "quadros": 2800,
+          "max_jitter_ms": 0.6631931032123346
+        },
+        "g729_saida": {
+          "fluxos": 0,
+          "quadros": 0,
+          "max_jitter_ms": 0
+        }
+      }
+    },
+    {
+      "modo": "direction-pcmu-decoder-optimized",
+      "chamadas": 15,
+      "exit_code": 0,
+      "exit_status": "0",
+      "memory_events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0\n",
+      "pids_events": "max 0\n",
+      "estado": "FAIL_P99_INTERNO",
+      "motivo": null,
+      "p99": 16.071,
+      "status": "FAIL_P99_INTERNO",
+      "machine": "Hostinger",
+      "etapa": "hostinger-native-expanded-dec20",
+      "pcap_sha256": "b2e1d8a04b50e87da95606b5d865aa3f435cb99a138dde1e99a27ff92daa4281",
+      "teardown_rede_verificado": true,
+      "memory_limit_bytes": 629145600,
+      "rtpengine_rss_pico_bytes": 68296704,
+      "rtpengine_threads": 24,
+      "latencia_interna": {
+        "calls": 15,
+        "latency_ms": {
+          "ingress_to_offer": {
+            "p50": 0.394,
+            "p95": 0.716,
+            "p99": 0.716
+          },
+          "offer_to_ng_response": {
+            "p50": 0.411,
+            "p95": 15.592,
+            "p99": 15.592
+          },
+          "ng_response_to_egress": {
+            "p50": 0.098,
+            "p95": 0.977,
+            "p99": 0.977
+          },
+          "ingress_to_egress": {
+            "p50": 0.946,
+            "p95": 16.071,
+            "p99": 16.071
+          }
+        }
+      },
+      "cpu": {
+        "processo_s": 0.2,
+        "janela_s": 6.634763624984771,
+        "resolucao_s": 0.01,
+        "cpu_s_por_chamada": 0.013333333333333334,
+        "mhz_antes": [
+          3544.672,
+          3544.672,
+          3544.672,
+          3544.672
+        ],
+        "mhz_depois": [
+          3544.672,
+          3544.672,
+          3544.672,
+          3544.672
+        ]
+      },
+      "ng_sessoes_finais": 0,
+      "ng": [
+        {
+          "chain": "PCMU/8000 -> G729/8000",
+          "num": 0,
+          "packets": 0,
+          "bytes": 0,
+          "samples": 0
+        },
+        {
+          "chain": "G729/8000 -> PCMU/8000",
+          "num": 0,
+          "packets": 3000,
+          "bytes": 60000,
+          "samples": 480000
+        }
+      ],
+      "elf_sha256": "0e681d9805e787a8976a9b655225dad75c410800b07ee747fdb1ef0e9db4b33b",
+      "perfil_sip_sha256": "1009b0e29a4ced58094493c56beedddda0f6b7c9646f5e264e101d9fdbc98c17",
+      "sha256_relatorio": "4c5161b2608f6d05910d6e7fa69f88c04943785d17962337ade0f18028be8897",
+      "caps_observados": 14.961388929854596,
+      "cps_observados": 14.73518245839679,
+      "p99_interno_ms": 16.071,
+      "ng_ciclos_confirmados": 15,
+      "rtp_por_perna": {
+        "g711_entrada": {
+          "fluxos": 0,
+          "quadros": 0,
+          "max_jitter_ms": 0
+        },
+        "g729_entrada": {
+          "fluxos": 15,
+          "quadros": 3000,
+          "max_jitter_ms": 4.010142673845159
+        },
+        "g711_saida": {
+          "fluxos": 15,
+          "quadros": 3000,
+          "max_jitter_ms": 0.7345232487167472
+        },
+        "g729_saida": {
+          "fluxos": 0,
+          "quadros": 0,
+          "max_jitter_ms": 0
+        }
+      },
+      "cauda_sip_ng": {
+        "pcap_sha256": "b2e1d8a04b50e87da95606b5d865aa3f435cb99a138dde1e99a27ff92daa4281",
+        "atrasos": [
+          {
+            "ordinal": 15,
+            "maior_intervalo": "offer_to_ng_response",
+            "durations_ns": {
+              "ingress_to_offer": 369000,
+              "offer_to_ng_response": 15592000,
+              "ng_response_to_egress": 110000,
+              "ingress_to_egress": 16071000
+            }
+          }
+        ]
+      }
+    },
+    {
+      "modo": "direction-pcmu-decoder-reference",
+      "chamadas": 14,
+      "exit_code": 0,
+      "exit_status": "0",
+      "memory_events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0\n",
+      "pids_events": "max 0\n",
+      "estado": "PASS_EXPLORATORIO",
+      "motivo": null,
+      "p99": 3.158,
+      "status": "PASS_EXPLORATORIO",
+      "machine": "Hostinger",
+      "etapa": "hostinger-native-expanded-dec20",
+      "pcap_sha256": "1b131712901ac69d1ce3eb4d875af875c46b24b3c3e19a58ecaf88d6ffa0ec26",
+      "teardown_rede_verificado": true,
+      "memory_limit_bytes": 629145600,
+      "rtpengine_rss_pico_bytes": 69398528,
+      "rtpengine_threads": 24,
+      "latencia_interna": {
+        "calls": 14,
+        "latency_ms": {
+          "ingress_to_offer": {
+            "p50": 0.447,
+            "p95": 2.615,
+            "p99": 2.615
+          },
+          "offer_to_ng_response": {
+            "p50": 0.424,
+            "p95": 0.953,
+            "p99": 0.953
+          },
+          "ng_response_to_egress": {
+            "p50": 0.101,
+            "p95": 0.272,
+            "p99": 0.272
+          },
+          "ingress_to_egress": {
+            "p50": 1.066,
+            "p95": 3.158,
+            "p99": 3.158
+          }
+        }
+      },
+      "cpu": {
+        "processo_s": 0.23,
+        "janela_s": 6.636094112880528,
+        "resolucao_s": 0.01,
+        "cpu_s_por_chamada": 0.016428571428571428,
+        "mhz_antes": [
+          3544.672,
+          3544.672,
+          3544.672,
+          3544.672
+        ],
+        "mhz_depois": [
+          3544.672,
+          3544.672,
+          3544.672,
+          3544.672
+        ]
+      },
+      "ng_sessoes_finais": 0,
+      "ng": [
+        {
+          "chain": "PCMU/8000 -> G729/8000",
+          "num": 0,
+          "packets": 0,
+          "bytes": 0,
+          "samples": 0
+        },
+        {
+          "chain": "G729/8000 -> PCMU/8000",
+          "num": 0,
+          "packets": 2800,
+          "bytes": 56000,
+          "samples": 448000
+        }
+      ],
+      "elf_sha256": "d710246a5350d00055d171c01b7446c2151b074d24f85cb87d0082fa3de08d8d",
+      "perfil_sip_sha256": "f57a927f751de4f399919506f44195771a080b13a0e48f0f4705901742158a6d",
+      "sha256_relatorio": "62fcb8f381a7f6d07745d363ce379770ce07eac63bbe44bc0dc579ce991d116d",
+      "caps_observados": 13.951147374555038,
+      "cps_observados": 13.965475196778916,
+      "p99_interno_ms": 3.158,
+      "ng_ciclos_confirmados": 14,
+      "rtp_por_perna": {
+        "g711_entrada": {
+          "fluxos": 0,
+          "quadros": 0,
+          "max_jitter_ms": 0
+        },
+        "g729_entrada": {
+          "fluxos": 14,
+          "quadros": 2800,
+          "max_jitter_ms": 4.047933920537063
+        },
+        "g711_saida": {
+          "fluxos": 14,
+          "quadros": 2800,
+          "max_jitter_ms": 0.8353351447805321
+        },
+        "g729_saida": {
+          "fluxos": 0,
+          "quadros": 0,
+          "max_jitter_ms": 0
+        }
+      }
+    },
+    {
+      "modo": "direction-pcmu-decoder-reference",
+      "chamadas": 15,
+      "exit_code": 0,
+      "exit_status": "0",
+      "memory_events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0\n",
+      "pids_events": "max 0\n",
+      "estado": "FAIL_P99_INTERNO",
+      "motivo": null,
+      "p99": 20.754,
+      "status": "FAIL_P99_INTERNO",
+      "machine": "Hostinger",
+      "etapa": "hostinger-native-expanded-dec20",
+      "pcap_sha256": "de37a289870d00b226efda51a6ba0a690a2cc3ed7b97be0c4ca7e29102d9afe4",
+      "teardown_rede_verificado": true,
+      "memory_limit_bytes": 629145600,
+      "rtpengine_rss_pico_bytes": 69320704,
+      "rtpengine_threads": 24,
+      "latencia_interna": {
+        "calls": 15,
+        "latency_ms": {
+          "ingress_to_offer": {
+            "p50": 0.397,
+            "p95": 1.309,
+            "p99": 1.309
+          },
+          "offer_to_ng_response": {
+            "p50": 0.419,
+            "p95": 19.702,
+            "p99": 19.702
+          },
+          "ng_response_to_egress": {
+            "p50": 0.111,
+            "p95": 0.659,
+            "p99": 0.659
+          },
+          "ingress_to_egress": {
+            "p50": 0.932,
+            "p95": 20.754,
+            "p99": 20.754
+          }
+        }
+      },
+      "cpu": {
+        "processo_s": 0.19,
+        "janela_s": 6.585734777152538,
+        "resolucao_s": 0.01,
+        "cpu_s_por_chamada": 0.012666666666666666,
+        "mhz_antes": [
+          3544.672,
+          3544.672,
+          3544.672,
+          3544.672
+        ],
+        "mhz_depois": [
+          3544.672,
+          3544.672,
+          3544.672,
+          3544.672
+        ]
+      },
+      "ng_sessoes_finais": 0,
+      "ng": [
+        {
+          "chain": "PCMU/8000 -> G729/8000",
+          "num": 0,
+          "packets": 0,
+          "bytes": 0,
+          "samples": 0
+        },
+        {
+          "chain": "G729/8000 -> PCMU/8000",
+          "num": 0,
+          "packetrate": 11,
+          "byterate": 220,
+          "samplerate": 1760,
+          "packets": 3000,
+          "bytes": 60000,
+          "samples": 480000
+        }
+      ],
+      "elf_sha256": "d710246a5350d00055d171c01b7446c2151b074d24f85cb87d0082fa3de08d8d",
+      "perfil_sip_sha256": "f57a927f751de4f399919506f44195771a080b13a0e48f0f4705901742158a6d",
+      "sha256_relatorio": "e16e522624674f0e50dc61b442a965fdd23194f12c231653301281766346c5e4",
+      "caps_observados": 14.961468874267021,
+      "cps_observados": 14.661666340270047,
+      "p99_interno_ms": 20.754,
+      "ng_ciclos_confirmados": 15,
+      "rtp_por_perna": {
+        "g711_entrada": {
+          "fluxos": 0,
+          "quadros": 0,
+          "max_jitter_ms": 0
+        },
+        "g729_entrada": {
+          "fluxos": 15,
+          "quadros": 3000,
+          "max_jitter_ms": 3.9546656439398027
+        },
+        "g711_saida": {
+          "fluxos": 15,
+          "quadros": 3000,
+          "max_jitter_ms": 0.5028764637860649
+        },
+        "g729_saida": {
+          "fluxos": 0,
+          "quadros": 0,
+          "max_jitter_ms": 0
+        }
+      },
+      "cauda_sip_ng": {
+        "pcap_sha256": "de37a289870d00b226efda51a6ba0a690a2cc3ed7b97be0c4ca7e29102d9afe4",
+        "atrasos": [
+          {
+            "ordinal": 15,
+            "maior_intervalo": "offer_to_ng_response",
+            "durations_ns": {
+              "ingress_to_offer": 393000,
+              "offer_to_ng_response": 19702000,
+              "ng_response_to_egress": 659000,
+              "ingress_to_egress": 20754000
+            }
+          }
+        ]
+      }
+    },
+    {
+      "modo": "direction-pcmu-encoder-optimized",
+      "chamadas": 14,
+      "exit_code": 0,
+      "exit_status": "0",
+      "memory_events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0\n",
+      "pids_events": "max 0\n",
+      "estado": "PASS_EXPLORATORIO",
+      "motivo": null,
+      "p99": 1.302,
+      "status": "PASS_EXPLORATORIO",
+      "machine": "Hostinger",
+      "etapa": "hostinger-native-expanded-dec20",
+      "pcap_sha256": "8eb9eb58f5addc6a79878377a0d75abc8cb693b51cda9be2738191b06d8e1899",
+      "teardown_rede_verificado": true,
+      "memory_limit_bytes": 629145600,
+      "rtpengine_rss_pico_bytes": 70791168,
+      "rtpengine_threads": 24,
+      "latencia_interna": {
+        "calls": 14,
+        "latency_ms": {
+          "ingress_to_offer": {
+            "p50": 0.357,
+            "p95": 0.825,
+            "p99": 0.825
+          },
+          "offer_to_ng_response": {
+            "p50": 0.384,
+            "p95": 0.504,
+            "p99": 0.504
+          },
+          "ng_response_to_egress": {
+            "p50": 0.076,
+            "p95": 0.108,
+            "p99": 0.108
+          },
+          "ingress_to_egress": {
+            "p50": 0.836,
+            "p95": 1.302,
+            "p99": 1.302
+          }
+        }
+      },
+      "cpu": {
+        "processo_s": 0.24,
+        "janela_s": 6.617141110822558,
+        "resolucao_s": 0.01,
+        "cpu_s_por_chamada": 0.017142857142857144,
+        "mhz_antes": [
+          3544.672,
+          3544.672,
+          3544.672,
+          3544.672
+        ],
+        "mhz_depois": [
+          3544.672,
+          3544.672,
+          3544.672,
+          3544.672
+        ]
+      },
+      "ng_sessoes_finais": 0,
+      "ng": [
+        {
+          "chain": "PCMU/8000 -> G729/8000",
+          "num": 0,
+          "packets": 2800,
+          "bytes": 448000,
+          "samples": 448000
+        },
+        {
+          "chain": "G729/8000 -> PCMU/8000",
+          "num": 0,
+          "packets": 0,
+          "bytes": 0,
+          "samples": 0
+        }
+      ],
+      "elf_sha256": "0e681d9805e787a8976a9b655225dad75c410800b07ee747fdb1ef0e9db4b33b",
+      "perfil_sip_sha256": "1009b0e29a4ced58094493c56beedddda0f6b7c9646f5e264e101d9fdbc98c17",
+      "sha256_relatorio": "d800438765bb000c07c52a33bc654e945e02fdfe839604102f3cde4d1c37e0b6",
+      "caps_observados": 13.954247243499468,
+      "cps_observados": 13.958502445959121,
+      "p99_interno_ms": 1.302,
+      "ng_ciclos_confirmados": 14,
+      "rtp_por_perna": {
+        "g711_entrada": {
+          "fluxos": 14,
+          "quadros": 2800,
+          "max_jitter_ms": 4.734050738497536
+        },
+        "g729_entrada": {
+          "fluxos": 0,
+          "quadros": 0,
+          "max_jitter_ms": 0
+        },
+        "g711_saida": {
+          "fluxos": 0,
+          "quadros": 0,
+          "max_jitter_ms": 0
+        },
+        "g729_saida": {
+          "fluxos": 14,
+          "quadros": 2800,
+          "max_jitter_ms": 0.6890258731703544
+        }
+      }
+    },
+    {
+      "modo": "direction-pcmu-encoder-optimized",
+      "chamadas": 15,
+      "exit_code": 0,
+      "exit_status": "0",
+      "memory_events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0\n",
+      "pids_events": "max 0\n",
+      "estado": "FAIL_P99_INTERNO",
+      "motivo": null,
+      "p99": 28.251,
+      "status": "FAIL_P99_INTERNO",
+      "machine": "Hostinger",
+      "etapa": "hostinger-native-expanded-dec20",
+      "pcap_sha256": "db2c8c0b6086954a2bff58088e8297ec7de01ced868bc520b5b7eb3c6cf4cad3",
+      "teardown_rede_verificado": true,
+      "memory_limit_bytes": 629145600,
+      "rtpengine_rss_pico_bytes": 69881856,
+      "rtpengine_threads": 24,
+      "latencia_interna": {
+        "calls": 15,
+        "latency_ms": {
+          "ingress_to_offer": {
+            "p50": 0.398,
+            "p95": 1.071,
+            "p99": 1.071
+          },
+          "offer_to_ng_response": {
+            "p50": 0.372,
+            "p95": 27.71,
+            "p99": 27.71
+          },
+          "ng_response_to_egress": {
+            "p50": 0.076,
+            "p95": 0.18,
+            "p99": 0.18
+          },
+          "ingress_to_egress": {
+            "p50": 0.881,
+            "p95": 28.251,
+            "p99": 28.251
+          }
+        }
+      },
+      "cpu": {
+        "processo_s": 0.28,
+        "janela_s": 6.60004807705991,
+        "resolucao_s": 0.01,
+        "cpu_s_por_chamada": 0.018666666666666668,
+        "mhz_antes": [
+          3544.672,
+          3544.672,
+          3544.672,
+          3544.672
+        ],
+        "mhz_depois": [
+          3544.672,
+          3544.672,
+          3544.672,
+          3544.672
+        ]
+      },
+      "ng_sessoes_finais": 0,
+      "ng": [
+        {
+          "chain": "PCMU/8000 -> G729/8000",
+          "num": 0,
+          "packetrate": 17,
+          "byterate": 2720,
+          "samplerate": 2720,
+          "packets": 3000,
+          "bytes": 480000,
+          "samples": 480000
+        },
+        {
+          "chain": "G729/8000 -> PCMU/8000",
+          "num": 0,
+          "packets": 0,
+          "bytes": 0,
+          "samples": 0
+        }
+      ],
+      "elf_sha256": "0e681d9805e787a8976a9b655225dad75c410800b07ee747fdb1ef0e9db4b33b",
+      "perfil_sip_sha256": "1009b0e29a4ced58094493c56beedddda0f6b7c9646f5e264e101d9fdbc98c17",
+      "sha256_relatorio": "10b9497966fa37a2677d1f31b7200b2c1f5feb2d921e37ac7349e7bdf0aa2e06",
+      "caps_observados": 14.961372941074632,
+      "cps_observados": 14.559991846404566,
+      "p99_interno_ms": 28.251,
+      "ng_ciclos_confirmados": 15,
+      "rtp_por_perna": {
+        "g711_entrada": {
+          "fluxos": 15,
+          "quadros": 3000,
+          "max_jitter_ms": 5.579779941458602
+        },
+        "g729_entrada": {
+          "fluxos": 0,
+          "quadros": 0,
+          "max_jitter_ms": 0
+        },
+        "g711_saida": {
+          "fluxos": 0,
+          "quadros": 0,
+          "max_jitter_ms": 0
+        },
+        "g729_saida": {
+          "fluxos": 15,
+          "quadros": 3000,
+          "max_jitter_ms": 0.9889405414468854
+        }
+      },
+      "cauda_sip_ng": {
+        "pcap_sha256": "db2c8c0b6086954a2bff58088e8297ec7de01ced868bc520b5b7eb3c6cf4cad3",
+        "atrasos": [
+          {
+            "ordinal": 15,
+            "maior_intervalo": "offer_to_ng_response",
+            "durations_ns": {
+              "ingress_to_offer": 361000,
+              "offer_to_ng_response": 27710000,
+              "ng_response_to_egress": 180000,
+              "ingress_to_egress": 28251000
+            }
+          }
+        ]
+      }
+    },
+    {
+      "modo": "direction-pcmu-encoder-reference",
+      "chamadas": 14,
+      "exit_code": 0,
+      "exit_status": "0",
+      "memory_events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0\n",
+      "pids_events": "max 0\n",
+      "estado": "PASS_EXPLORATORIO",
+      "motivo": null,
+      "p99": 1.395,
+      "status": "PASS_EXPLORATORIO",
+      "machine": "Hostinger",
+      "etapa": "hostinger-native-expanded-dec20",
+      "pcap_sha256": "41fd96d09077efd10857252f4ca6a095fa70bf3d2eae5ca2160327dfdd0a0ad4",
+      "teardown_rede_verificado": true,
+      "memory_limit_bytes": 629145600,
+      "rtpengine_rss_pico_bytes": 67444736,
+      "rtpengine_threads": 24,
+      "latencia_interna": {
+        "calls": 14,
+        "latency_ms": {
+          "ingress_to_offer": {
+            "p50": 0.428,
+            "p95": 0.707,
+            "p99": 0.707
+          },
+          "offer_to_ng_response": {
+            "p50": 0.46,
+            "p95": 0.803,
+            "p99": 0.803
+          },
+          "ng_response_to_egress": {
+            "p50": 0.094,
+            "p95": 0.229,
+            "p99": 0.229
+          },
+          "ingress_to_egress": {
+            "p50": 0.956,
+            "p95": 1.395,
+            "p99": 1.395
+          }
+        }
+      },
+      "cpu": {
+        "processo_s": 0.27,
+        "janela_s": 6.649464854039252,
+        "resolucao_s": 0.01,
+        "cpu_s_por_chamada": 0.019285714285714288,
+        "mhz_antes": [
+          3544.672,
+          3544.672,
+          3544.672,
+          3544.672
+        ],
+        "mhz_depois": [
+          3544.672,
+          3544.672,
+          3544.672,
+          3544.672
+        ]
+      },
+      "ng_sessoes_finais": 0,
+      "ng": [
+        {
+          "chain": "PCMU/8000 -> G729/8000",
+          "num": 0,
+          "packets": 2800,
+          "bytes": 448000,
+          "samples": 448000
+        },
+        {
+          "chain": "G729/8000 -> PCMU/8000",
+          "num": 0,
+          "packets": 0,
+          "bytes": 0,
+          "samples": 0
+        }
+      ],
+      "elf_sha256": "d710246a5350d00055d171c01b7446c2151b074d24f85cb87d0082fa3de08d8d",
+      "perfil_sip_sha256": "f57a927f751de4f399919506f44195771a080b13a0e48f0f4705901742158a6d",
+      "sha256_relatorio": "1c0376304a6913ead359bc815811f994ecfc48f2e79a0871a81cd23aca679973",
+      "caps_observados": 13.951147374555038,
+      "cps_observados": 13.954606737713506,
+      "p99_interno_ms": 1.395,
+      "ng_ciclos_confirmados": 14,
+      "rtp_por_perna": {
+        "g711_entrada": {
+          "fluxos": 14,
+          "quadros": 2800,
+          "max_jitter_ms": 3.5197712402343755
+        },
+        "g729_entrada": {
+          "fluxos": 0,
+          "quadros": 0,
+          "max_jitter_ms": 0
+        },
+        "g711_saida": {
+          "fluxos": 0,
+          "quadros": 0,
+          "max_jitter_ms": 0
+        },
+        "g729_saida": {
+          "fluxos": 14,
+          "quadros": 2800,
+          "max_jitter_ms": 0.6720341316435805
+        }
+      }
+    },
+    {
+      "modo": "direction-pcmu-encoder-reference",
+      "chamadas": 15,
+      "exit_code": 0,
+      "exit_status": "0",
+      "memory_events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0\n",
+      "pids_events": "max 0\n",
+      "estado": "FAIL_P99_INTERNO",
+      "motivo": null,
+      "p99": 21.056,
+      "status": "FAIL_P99_INTERNO",
+      "machine": "Hostinger",
+      "etapa": "hostinger-native-expanded-dec20",
+      "pcap_sha256": "e3fc9379f8593eacd1821661d68486e50b604fa2aba76136234a681bd2516680",
+      "teardown_rede_verificado": true,
+      "memory_limit_bytes": 629145600,
+      "rtpengine_rss_pico_bytes": 68644864,
+      "rtpengine_threads": 24,
+      "latencia_interna": {
+        "calls": 15,
+        "latency_ms": {
+          "ingress_to_offer": {
+            "p50": 0.405,
+            "p95": 0.674,
+            "p99": 0.674
+          },
+          "offer_to_ng_response": {
+            "p50": 0.399,
+            "p95": 19.574,
+            "p99": 19.574
+          },
+          "ng_response_to_egress": {
+            "p50": 0.088,
+            "p95": 1.062,
+            "p99": 1.062
+          },
+          "ingress_to_egress": {
+            "p50": 0.917,
+            "p95": 21.056,
+            "p99": 21.056
+          }
+        }
+      },
+      "cpu": {
+        "processo_s": 0.26,
+        "janela_s": 6.590284910053015,
+        "resolucao_s": 0.01,
+        "cpu_s_por_chamada": 0.017333333333333333,
+        "mhz_antes": [
+          3544.672,
+          3544.672,
+          3544.672,
+          3544.672
+        ],
+        "mhz_depois": [
+          3544.672,
+          3544.672,
+          3544.672,
+          3544.672
+        ]
+      },
+      "ng_sessoes_finais": 0,
+      "ng": [
+        {
+          "chain": "PCMU/8000 -> G729/8000",
+          "num": 0,
+          "packetrate": 3,
+          "byterate": 480,
+          "samplerate": 480,
+          "packets": 3000,
+          "bytes": 480000,
+          "samples": 480000
+        },
+        {
+          "chain": "G729/8000 -> PCMU/8000",
+          "num": 0,
+          "packets": 0,
+          "bytes": 0,
+          "samples": 0
+        }
+      ],
+      "elf_sha256": "d710246a5350d00055d171c01b7446c2151b074d24f85cb87d0082fa3de08d8d",
+      "perfil_sip_sha256": "f57a927f751de4f399919506f44195771a080b13a0e48f0f4705901742158a6d",
+      "sha256_relatorio": "08097b6602dfdbce6052d82175e9b7ac46cd3f3274fd4a155c552adc2ecd7bef",
+      "caps_observados": 14.960237825037881,
+      "cps_observados": 14.650128764167459,
+      "p99_interno_ms": 21.056,
+      "ng_ciclos_confirmados": 15,
+      "rtp_por_perna": {
+        "g711_entrada": {
+          "fluxos": 15,
+          "quadros": 3000,
+          "max_jitter_ms": 5.289270843505859
+        },
+        "g729_entrada": {
+          "fluxos": 0,
+          "quadros": 0,
+          "max_jitter_ms": 0
+        },
+        "g711_saida": {
+          "fluxos": 0,
+          "quadros": 0,
+          "max_jitter_ms": 0
+        },
+        "g729_saida": {
+          "fluxos": 15,
+          "quadros": 3000,
+          "max_jitter_ms": 0.8401151052872285
+        }
+      },
+      "cauda_sip_ng": {
+        "pcap_sha256": "e3fc9379f8593eacd1821661d68486e50b604fa2aba76136234a681bd2516680",
+        "atrasos": [
+          {
+            "ordinal": 15,
+            "maior_intervalo": "offer_to_ng_response",
+            "durations_ns": {
+              "ingress_to_offer": 420000,
+              "offer_to_ng_response": 19574000,
+              "ng_response_to_egress": 1062000,
+              "ingress_to_egress": 21056000
+            }
+          }
+        ]
+      }
+    },
+    {
+      "modo": "g722",
+      "chamadas": 200,
+      "exit_code": 0,
+      "exit_status": "0",
+      "memory_events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0\n",
+      "pids_events": "max 0\n",
+      "estado": "PASS_EXPLORATORIO",
+      "motivo": null,
+      "p99": 24.349,
+      "status": "FAIL_P99_INTERNO",
+      "machine": "Hostinger",
+      "etapa": "hostinger-native-expanded-dec20",
+      "pcap_sha256": "8fc0b0f2af866953b3d374d7c35d127811b0286b8e1a9be23923f66b0f93c75f",
+      "teardown_rede_verificado": true,
+      "memory_limit_bytes": 1073741824,
+      "rtpengine_rss_pico_bytes": 65110016,
+      "rtpengine_threads": 24,
+      "latencia_interna": {
+        "calls": 200,
+        "latency_ms": {
+          "ingress_to_offer": {
+            "p50": 0.21,
+            "p95": 6.835,
+            "p99": 18.672
+          },
+          "offer_to_ng_response": {
+            "p50": 0.228,
+            "p95": 1.1,
+            "p99": 21.061
+          },
+          "ng_response_to_egress": {
+            "p50": 0.052,
+            "p95": 0.45,
+            "p99": 0.92
+          },
+          "ingress_to_egress": {
+            "p50": 0.537,
+            "p95": 12.583,
+            "p99": 24.349
+          }
+        }
+      },
+      "cpu": {
+        "processo_s": 1.04,
+        "janela_s": 6.586349942022935,
+        "resolucao_s": 0.01,
+        "cpu_s_por_chamada": 0.0052,
+        "mhz_antes": [
+          3544.672,
+          3544.672,
+          3544.672,
+          3544.672
+        ],
+        "mhz_depois": [
+          3544.672,
+          3544.672,
+          3544.672,
+          3544.672
+        ]
+      },
+      "ng_sessoes_finais": 0,
+      "ng": [],
+      "elf_sha256": "d710246a5350d00055d171c01b7446c2151b074d24f85cb87d0082fa3de08d8d",
+      "perfil_sip_sha256": "fee0d82ec278b21cd60b9bc603a928b022aa8ebfdb16a65ec107fbffa8aa20a0",
+      "sha256_relatorio": "544649f01f215b94cb431885ebc8f5f81005dc7c60de5f13509de57927173481",
+      "caps_observados": 199.82969288485793,
+      "cps_observados": 200.03317132991904,
+      "p99_interno_ms": 24.349,
+      "rtp_por_perna": {
+        "uac_sbc": {
+          "fluxos": 200,
+          "quadros": 40000,
+          "max_gap_ms": 25.237,
+          "max_jitter_ms": 1.5381634042313863
+        },
+        "sbc_uas": {
+          "fluxos": 200,
+          "quadros": 40000,
+          "max_gap_ms": 25.273,
+          "max_jitter_ms": 1.5964029316223576
+        },
+        "uas_sbc": {
+          "fluxos": 200,
+          "quadros": 40000,
+          "max_gap_ms": 40.011,
+          "max_jitter_ms": 5.509876780181265
+        },
+        "sbc_uac": {
+          "fluxos": 200,
+          "quadros": 40000,
+          "max_gap_ms": 39.677,
+          "max_jitter_ms": 5.533738103101832
+        }
+      }
+    },
+    {
+      "modo": "g722",
+      "chamadas": 300,
+      "exit_code": 0,
+      "exit_status": "0",
+      "memory_events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0\n",
+      "pids_events": "max 0\n",
+      "estado": "PASS_EXPLORATORIO",
+      "motivo": null,
+      "p99": 20.936,
+      "status": "FAIL_P99_INTERNO",
+      "machine": "Hostinger",
+      "etapa": "hostinger-native-expanded-dec20",
+      "pcap_sha256": "61a102373a77cbcc57b479a1377e24bec96834e9f671f43db815a45f1ca11162",
+      "teardown_rede_verificado": true,
+      "memory_limit_bytes": 1073741824,
+      "rtpengine_rss_pico_bytes": 66445312,
+      "rtpengine_threads": 24,
+      "latencia_interna": {
+        "calls": 300,
+        "latency_ms": {
+          "ingress_to_offer": {
+            "p50": 0.212,
+            "p95": 11.362,
+            "p99": 17.525
+          },
+          "offer_to_ng_response": {
+            "p50": 0.2,
+            "p95": 0.446,
+            "p99": 19.911
+          },
+          "ng_response_to_egress": {
+            "p50": 0.044,
+            "p95": 0.146,
+            "p99": 0.342
+          },
+          "ingress_to_egress": {
+            "p50": 0.521,
+            "p95": 13.369,
+            "p99": 20.936
+          }
+        }
+      },
+      "cpu": {
+        "processo_s": 1.44,
+        "janela_s": 6.631233205785975,
+        "resolucao_s": 0.01,
+        "cpu_s_por_chamada": 0.0048,
+        "mhz_antes": [
+          3544.672,
+          3544.672,
+          3544.672,
+          3544.672
+        ],
+        "mhz_depois": [
+          3544.672,
+          3544.672,
+          3544.672,
+          3544.672
+        ]
+      },
+      "ng_sessoes_finais": 0,
+      "ng": [],
+      "elf_sha256": "d710246a5350d00055d171c01b7446c2151b074d24f85cb87d0082fa3de08d8d",
+      "perfil_sip_sha256": "fee0d82ec278b21cd60b9bc603a928b022aa8ebfdb16a65ec107fbffa8aa20a0",
+      "sha256_relatorio": "6309264888be06d354eef775257d8dde9926bbdc09c64e12f2f9c8bbc3442f09",
+      "caps_observados": 300.22310894584535,
+      "cps_observados": 300.2885381170603,
+      "p99_interno_ms": 20.936,
+      "rtp_por_perna": {
+        "uac_sbc": {
+          "fluxos": 300,
+          "quadros": 60000,
+          "max_gap_ms": 41.336,
+          "max_jitter_ms": 7.647232577811134
+        },
+        "sbc_uas": {
+          "fluxos": 300,
+          "quadros": 60000,
+          "max_gap_ms": 41.455,
+          "max_jitter_ms": 7.650029534893161
+        },
+        "uas_sbc": {
+          "fluxos": 300,
+          "quadros": 60000,
+          "max_gap_ms": 38.128,
+          "max_jitter_ms": 5.773551196395328
+        },
+        "sbc_uac": {
+          "fluxos": 300,
+          "quadros": 60000,
+          "max_gap_ms": 38.132,
+          "max_jitter_ms": 5.77268007464079
+        }
+      }
+    },
+    {
+      "modo": "g722",
+      "chamadas": 400,
+      "exit_code": 0,
+      "exit_status": "0",
+      "memory_events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0\n",
+      "pids_events": "max 0\n",
+      "estado": "PASS_EXPLORATORIO",
+      "motivo": null,
+      "p99": 25.711,
+      "status": "FAIL_P99_INTERNO",
+      "machine": "Hostinger",
+      "etapa": "hostinger-native-expanded-dec20",
+      "pcap_sha256": "3ae3228481f4e11ea46a8f8a72182e1088c66c9062bf4cd03e7239c65997859f",
+      "teardown_rede_verificado": true,
+      "memory_limit_bytes": 1073741824,
+      "rtpengine_rss_pico_bytes": 70111232,
+      "rtpengine_threads": 24,
+      "latencia_interna": {
+        "calls": 400,
+        "latency_ms": {
+          "ingress_to_offer": {
+            "p50": 0.512,
+            "p95": 18.056,
+            "p99": 25.295
+          },
+          "offer_to_ng_response": {
+            "p50": 0.182,
+            "p95": 1.23,
+            "p99": 13.811
+          },
+          "ng_response_to_egress": {
+            "p50": 0.042,
+            "p95": 0.273,
+            "p99": 1.697
+          },
+          "ingress_to_egress": {
+            "p50": 0.768,
+            "p95": 19.307,
+            "p99": 25.711
+          }
+        }
+      },
+      "cpu": {
+        "processo_s": 1.86,
+        "janela_s": 6.635229474166408,
+        "resolucao_s": 0.01,
+        "cpu_s_por_chamada": 0.0046500000000000005,
+        "mhz_antes": [
+          3544.672,
+          3544.672,
+          3544.672,
+          3544.672
+        ],
+        "mhz_depois": [
+          3544.672,
+          3544.672,
+          3544.672,
+          3544.672
+        ]
+      },
+      "ng_sessoes_finais": 0,
+      "ng": [],
+      "elf_sha256": "d710246a5350d00055d171c01b7446c2151b074d24f85cb87d0082fa3de08d8d",
+      "perfil_sip_sha256": "fee0d82ec278b21cd60b9bc603a928b022aa8ebfdb16a65ec107fbffa8aa20a0",
+      "sha256_relatorio": "007085f692fc1ac33ec70b2f5b92b81bd728289c0e183d8777c1699a04781657",
+      "caps_observados": 400.645853164801,
+      "cps_observados": 394.57016080464626,
+      "p99_interno_ms": 25.711,
+      "rtp_por_perna": {
+        "uac_sbc": {
+          "fluxos": 400,
+          "quadros": 80000,
+          "max_gap_ms": 39.925,
+          "max_jitter_ms": 7.2967558760858005
+        },
+        "sbc_uas": {
+          "fluxos": 400,
+          "quadros": 80000,
+          "max_gap_ms": 39.729,
+          "max_jitter_ms": 7.29045357804881
+        },
+        "uas_sbc": {
+          "fluxos": 400,
+          "quadros": 80000,
+          "max_gap_ms": 40.574,
+          "max_jitter_ms": 6.734352346027025
+        },
+        "sbc_uac": {
+          "fluxos": 400,
+          "quadros": 80000,
+          "max_gap_ms": 40.505,
+          "max_jitter_ms": 6.737873859782807
+        }
+      }
+    },
+    {
+      "modo": "g722",
+      "chamadas": 496,
+      "exit_code": 0,
+      "exit_status": "0",
+      "memory_events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0\n",
+      "pids_events": "max 0\n",
+      "estado": "PASS_EXPLORATORIO",
+      "motivo": null,
+      "p99": 38.194,
+      "status": "FAIL_P99_INTERNO",
+      "machine": "Hostinger",
+      "etapa": "hostinger-native-expanded-dec20",
+      "pcap_sha256": "111d7760b2d0c4d6e7bd31bb8112dce3c9b7f2b923706d69658114a8bea39b0f",
+      "teardown_rede_verificado": true,
+      "memory_limit_bytes": 1073741824,
+      "rtpengine_rss_pico_bytes": 76525568,
+      "rtpengine_threads": 24,
+      "latencia_interna": {
+        "calls": 496,
+        "latency_ms": {
+          "ingress_to_offer": {
+            "p50": 0.601,
+            "p95": 29.121,
+            "p99": 37.879
+          },
+          "offer_to_ng_response": {
+            "p50": 0.174,
+            "p95": 0.704,
+            "p99": 24.087
+          },
+          "ng_response_to_egress": {
+            "p50": 0.037,
+            "p95": 0.122,
+            "p99": 0.727
+          },
+          "ingress_to_egress": {
+            "p50": 0.906,
+            "p95": 31.083,
+            "p99": 38.194
+          }
+        }
+      },
+      "cpu": {
+        "processo_s": 2.2,
+        "janela_s": 6.649053200846538,
+        "resolucao_s": 0.01,
+        "cpu_s_por_chamada": 0.004435483870967742,
+        "mhz_antes": [
+          3544.672,
+          3544.672,
+          3544.672,
+          3544.672
+        ],
+        "mhz_depois": [
+          3544.672,
+          3544.672,
+          3544.672,
+          3544.672
+        ]
+      },
+      "ng_sessoes_finais": 0,
+      "ng": [],
+      "elf_sha256": "d710246a5350d00055d171c01b7446c2151b074d24f85cb87d0082fa3de08d8d",
+      "perfil_sip_sha256": "fee0d82ec278b21cd60b9bc603a928b022aa8ebfdb16a65ec107fbffa8aa20a0",
+      "sha256_relatorio": "ad4edde53e50636c71b57425121699da43f8fae056c80d32add11ca9205d29dd",
+      "caps_observados": 496.92608550742676,
+      "cps_observados": 493.21358041174864,
+      "p99_interno_ms": 38.194,
+      "rtp_por_perna": {
+        "uac_sbc": {
+          "fluxos": 496,
+          "quadros": 99200,
+          "max_gap_ms": 40.136,
+          "max_jitter_ms": 9.405307655189837
+        },
+        "sbc_uas": {
+          "fluxos": 496,
+          "quadros": 99200,
+          "max_gap_ms": 42.592,
+          "max_jitter_ms": 9.606832094957378
+        },
+        "uas_sbc": {
+          "fluxos": 496,
+          "quadros": 99200,
+          "max_gap_ms": 39.288,
+          "max_jitter_ms": 8.763759193476059
+        },
+        "sbc_uac": {
+          "fluxos": 496,
+          "quadros": 99200,
+          "max_gap_ms": 40.106,
+          "max_jitter_ms": 9.24772960309988
+        }
+      }
+    },
+    {
+      "modo": "g729",
+      "chamadas": 200,
+      "exit_code": 0,
+      "exit_status": "0",
+      "memory_events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0\n",
+      "pids_events": "max 0\n",
+      "estado": "PASS_EXPLORATORIO",
+      "motivo": null,
+      "p99": 20.64,
+      "status": "FAIL_P99_INTERNO",
+      "machine": "Hostinger",
+      "etapa": "hostinger-native-expanded-dec20",
+      "pcap_sha256": "d2e826e1f24cb0dc0dc582de118e21c80e32390cc9ed9905b86c224ad75d8085",
+      "teardown_rede_verificado": true,
+      "memory_limit_bytes": 1073741824,
+      "rtpengine_rss_pico_bytes": 64110592,
+      "rtpengine_threads": 24,
+      "latencia_interna": {
+        "calls": 200,
+        "latency_ms": {
+          "ingress_to_offer": {
+            "p50": 0.169,
+            "p95": 8.526,
+            "p99": 16.531
+          },
+          "offer_to_ng_response": {
+            "p50": 0.195,
+            "p95": 0.342,
+            "p99": 20.084
+          },
+          "ng_response_to_egress": {
+            "p50": 0.044,
+            "p95": 0.101,
+            "p99": 0.245
+          },
+          "ingress_to_egress": {
+            "p50": 0.425,
+            "p95": 12.411,
+            "p99": 20.64
+          }
+        }
+      },
+      "cpu": {
+        "processo_s": 0.96,
+        "janela_s": 6.6455679351929575,
+        "resolucao_s": 0.01,
+        "cpu_s_por_chamada": 0.0048,
+        "mhz_antes": [
+          3544.672,
+          3544.672,
+          3544.672,
+          3544.672
+        ],
+        "mhz_depois": [
+          3544.672,
+          3544.672,
+          3544.672,
+          3544.672
+        ]
+      },
+      "ng_sessoes_finais": 0,
+      "ng": [],
+      "elf_sha256": "d710246a5350d00055d171c01b7446c2151b074d24f85cb87d0082fa3de08d8d",
+      "perfil_sip_sha256": "fee0d82ec278b21cd60b9bc603a928b022aa8ebfdb16a65ec107fbffa8aa20a0",
+      "sha256_relatorio": "663d4809ce3ba1b0436946e2585d6a61748c09b1fc0c274cdee67c1dc02027f4",
+      "caps_observados": 199.8286895756703,
+      "cps_observados": 200.07620993323084,
+      "p99_interno_ms": 20.64,
+      "rtp_por_perna": {
+        "uac_sbc": {
+          "fluxos": 200,
+          "quadros": 40000,
+          "max_gap_ms": 26.304,
+          "max_jitter_ms": 1.5953433668893873
+        },
+        "sbc_uas": {
+          "fluxos": 200,
+          "quadros": 40000,
+          "max_gap_ms": 26.251,
+          "max_jitter_ms": 1.589225855435347
+        },
+        "uas_sbc": {
+          "fluxos": 200,
+          "quadros": 40000,
+          "max_gap_ms": 36.683,
+          "max_jitter_ms": 4.760851677309084
+        },
+        "sbc_uac": {
+          "fluxos": 200,
+          "quadros": 40000,
+          "max_gap_ms": 36.637,
+          "max_jitter_ms": 4.783011115851705
+        }
+      }
+    },
+    {
+      "modo": "g729",
+      "chamadas": 300,
+      "exit_code": 0,
+      "exit_status": "0",
+      "memory_events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0\n",
+      "pids_events": "max 0\n",
+      "estado": "PASS_EXPLORATORIO",
+      "motivo": null,
+      "p99": 29.247,
+      "status": "FAIL_P99_INTERNO",
+      "machine": "Hostinger",
+      "etapa": "hostinger-native-expanded-dec20",
+      "pcap_sha256": "ff926fad5fcff428f79f02fe8a5927d8cc3dde520dce34306eb586588a085b49",
+      "teardown_rede_verificado": true,
+      "memory_limit_bytes": 1073741824,
+      "rtpengine_rss_pico_bytes": 67559424,
+      "rtpengine_threads": 24,
+      "latencia_interna": {
+        "calls": 300,
+        "latency_ms": {
+          "ingress_to_offer": {
+            "p50": 0.209,
+            "p95": 14.657,
+            "p99": 28.8
+          },
+          "offer_to_ng_response": {
+            "p50": 0.216,
+            "p95": 0.646,
+            "p99": 19.894
+          },
+          "ng_response_to_egress": {
+            "p50": 0.047,
+            "p95": 0.14,
+            "p99": 0.555
+          },
+          "ingress_to_egress": {
+            "p50": 0.56,
+            "p95": 17.942,
+            "p99": 29.247
+          }
+        }
+      },
+      "cpu": {
+        "processo_s": 1.26,
+        "janela_s": 6.631864898838103,
+        "resolucao_s": 0.01,
+        "cpu_s_por_chamada": 0.0042,
+        "mhz_antes": [
+          3544.672,
+          3544.672,
+          3544.672,
+          3544.672
+        ],
+        "mhz_depois": [
+          3544.672,
+          3544.672,
+          3544.672,
+          3544.672
+        ]
+      },
+      "ng_sessoes_finais": 0,
+      "ng": [],
+      "elf_sha256": "d710246a5350d00055d171c01b7446c2151b074d24f85cb87d0082fa3de08d8d",
+      "perfil_sip_sha256": "fee0d82ec278b21cd60b9bc603a928b022aa8ebfdb16a65ec107fbffa8aa20a0",
+      "sha256_relatorio": "f6ce188a110c6138dc6a80c1c52d7a01d6e37bb1c8b418bd1b1cb1b335a96528",
+      "caps_observados": 300.2194915747767,
+      "cps_observados": 300.15198331195126,
+      "p99_interno_ms": 29.247,
+      "rtp_por_perna": {
+        "uac_sbc": {
+          "fluxos": 300,
+          "quadros": 60000,
+          "max_gap_ms": 38.791,
+          "max_jitter_ms": 5.529726329289939
+        },
+        "sbc_uas": {
+          "fluxos": 300,
+          "quadros": 60000,
+          "max_gap_ms": 40.475,
+          "max_jitter_ms": 5.5765564287916645
+        },
+        "uas_sbc": {
+          "fluxos": 300,
+          "quadros": 60000,
+          "max_gap_ms": 38.589,
+          "max_jitter_ms": 6.438008106740779
+        },
+        "sbc_uac": {
+          "fluxos": 300,
+          "quadros": 60000,
+          "max_gap_ms": 38.591,
+          "max_jitter_ms": 6.45873401690449
+        }
+      }
+    },
+    {
+      "modo": "g729",
+      "chamadas": 400,
+      "exit_code": 0,
+      "exit_status": "0",
+      "memory_events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0\n",
+      "pids_events": "max 0\n",
+      "estado": "PASS_EXPLORATORIO",
+      "motivo": null,
+      "p99": 28.836,
+      "status": "FAIL_P99_INTERNO",
+      "machine": "Hostinger",
+      "etapa": "hostinger-native-expanded-dec20",
+      "pcap_sha256": "9e79b7a096bab133ea1f84c8268c0cffeb639e32755cb16b75ae90fd7258a414",
+      "teardown_rede_verificado": true,
+      "memory_limit_bytes": 1073741824,
+      "rtpengine_rss_pico_bytes": 66740224,
+      "rtpengine_threads": 24,
+      "latencia_interna": {
+        "calls": 400,
+        "latency_ms": {
+          "ingress_to_offer": {
+            "p50": 0.42,
+            "p95": 16.745,
+            "p99": 26.155
+          },
+          "offer_to_ng_response": {
+            "p50": 0.18,
+            "p95": 0.522,
+            "p99": 14.899
+          },
+          "ng_response_to_egress": {
+            "p50": 0.036,
+            "p95": 0.154,
+            "p99": 0.535
+          },
+          "ingress_to_egress": {
+            "p50": 0.691,
+            "p95": 17.973,
+            "p99": 28.836
+          }
+        }
+      },
+      "cpu": {
+        "processo_s": 1.72,
+        "janela_s": 6.64446452492848,
+        "resolucao_s": 0.01,
+        "cpu_s_por_chamada": 0.0043,
+        "mhz_antes": [
+          3544.672,
+          3544.672,
+          3544.672,
+          3544.672
+        ],
+        "mhz_depois": [
+          3544.672,
+          3544.672,
+          3544.672,
+          3544.672
+        ]
+      },
+      "ng_sessoes_finais": 0,
+      "ng": [],
+      "elf_sha256": "d710246a5350d00055d171c01b7446c2151b074d24f85cb87d0082fa3de08d8d",
+      "perfil_sip_sha256": "fee0d82ec278b21cd60b9bc603a928b022aa8ebfdb16a65ec107fbffa8aa20a0",
+      "sha256_relatorio": "122e0ba01bb57c2f960b4b3ee360abc56b0d47b6e2fb05d6f5e5a96f9c36d8b2",
+      "caps_observados": 400.66355508069506,
+      "cps_observados": 401.03122314523057,
+      "p99_interno_ms": 28.836,
+      "rtp_por_perna": {
+        "uac_sbc": {
+          "fluxos": 400,
+          "quadros": 80000,
+          "max_gap_ms": 40.506,
+          "max_jitter_ms": 6.758432490188606
+        },
+        "sbc_uas": {
+          "fluxos": 400,
+          "quadros": 80000,
+          "max_gap_ms": 40.84,
+          "max_jitter_ms": 6.897527151266546
+        },
+        "uas_sbc": {
+          "fluxos": 400,
+          "quadros": 80000,
+          "max_gap_ms": 38.505,
+          "max_jitter_ms": 6.588299073675777
+        },
+        "sbc_uac": {
+          "fluxos": 400,
+          "quadros": 80000,
+          "max_gap_ms": 41.524,
+          "max_jitter_ms": 7.135026587871607
+        }
+      }
+    },
+    {
+      "modo": "g729",
+      "chamadas": 496,
+      "exit_code": 0,
+      "exit_status": "0",
+      "memory_events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0\n",
+      "pids_events": "max 0\n",
+      "estado": "PASS_EXPLORATORIO",
+      "motivo": null,
+      "p99": 53.636,
+      "status": "FAIL_P99_INTERNO",
+      "machine": "Hostinger",
+      "etapa": "hostinger-native-expanded-dec20",
+      "pcap_sha256": "53fea68be522b366a48cc07d6973d6e29e7235f7f74e45cf93576053f9364d30",
+      "teardown_rede_verificado": true,
+      "memory_limit_bytes": 1073741824,
+      "rtpengine_rss_pico_bytes": 75816960,
+      "rtpengine_threads": 24,
+      "latencia_interna": {
+        "calls": 496,
+        "latency_ms": {
+          "ingress_to_offer": {
+            "p50": 0.789,
+            "p95": 34.165,
+            "p99": 52.831
+          },
+          "offer_to_ng_response": {
+            "p50": 0.191,
+            "p95": 1.052,
+            "p99": 13.984
+          },
+          "ng_response_to_egress": {
+            "p50": 0.04,
+            "p95": 0.261,
+            "p99": 0.39
+          },
+          "ingress_to_egress": {
+            "p50": 1.253,
+            "p95": 35.027,
+            "p99": 53.636
+          }
+        }
+      },
+      "cpu": {
+        "processo_s": 2.18,
+        "janela_s": 6.63121383311227,
+        "resolucao_s": 0.01,
+        "cpu_s_por_chamada": 0.004395161290322581,
+        "mhz_antes": [
+          3544.672,
+          3544.672,
+          3544.672,
+          3544.672
+        ],
+        "mhz_depois": [
+          3544.672,
+          3544.672,
+          3544.672,
+          3544.672
+        ]
+      },
+      "ng_sessoes_finais": 0,
+      "ng": [],
+      "elf_sha256": "d710246a5350d00055d171c01b7446c2151b074d24f85cb87d0082fa3de08d8d",
+      "perfil_sip_sha256": "fee0d82ec278b21cd60b9bc603a928b022aa8ebfdb16a65ec107fbffa8aa20a0",
+      "sha256_relatorio": "7f0c9d2cb5c1d4c9d850e8189571d36149a840c766692bc5fe0fa9bb134eddbe",
+      "caps_observados": 495.10001020206084,
+      "cps_observados": 494.85500748280754,
+      "p99_interno_ms": 53.636,
+      "rtp_por_perna": {
+        "uac_sbc": {
+          "fluxos": 496,
+          "quadros": 99200,
+          "max_gap_ms": 53.488,
+          "max_jitter_ms": 10.343507682216991
+        },
+        "sbc_uas": {
+          "fluxos": 496,
+          "quadros": 99200,
+          "max_gap_ms": 53.507,
+          "max_jitter_ms": 10.38260859327418
+        },
+        "uas_sbc": {
+          "fluxos": 496,
+          "quadros": 99200,
+          "max_gap_ms": 42.247,
+          "max_jitter_ms": 11.367311849615056
+        },
+        "sbc_uac": {
+          "fluxos": 496,
+          "quadros": 99200,
+          "max_gap_ms": 42.247,
+          "max_jitter_ms": 11.390313494130302
+        }
+      }
+    },
+    {
+      "modo": "opus",
+      "chamadas": 176,
+      "exit_code": 0,
+      "exit_status": "0",
+      "memory_events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0\n",
+      "pids_events": "max 0\n",
+      "estado": "PASS_EXPLORATORIO",
+      "motivo": null,
+      "p99": 21.118,
+      "status": "FAIL_P99_INTERNO",
+      "machine": "Hostinger",
+      "etapa": "hostinger-native-expanded-dec20",
+      "pcap_sha256": "26170e23c9cd338eee267f9d40d4b274f892aff7561ab804bdd1bce53959feda",
+      "teardown_rede_verificado": true,
+      "memory_limit_bytes": 1073741824,
+      "rtpengine_rss_pico_bytes": 63434752,
+      "rtpengine_threads": 24,
+      "latencia_interna": {
+        "calls": 176,
+        "latency_ms": {
+          "ingress_to_offer": {
+            "p50": 0.235,
+            "p95": 4.988,
+            "p99": 17.299
+          },
+          "offer_to_ng_response": {
+            "p50": 0.209,
+            "p95": 0.618,
+            "p99": 15.929
+          },
+          "ng_response_to_egress": {
+            "p50": 0.052,
+            "p95": 0.182,
+            "p99": 0.519
+          },
+          "ingress_to_egress": {
+            "p50": 0.558,
+            "p95": 12.655,
+            "p99": 21.118
+          }
+        }
+      },
+      "cpu": {
+        "processo_s": 1.39,
+        "janela_s": 6.530117695918307,
+        "resolucao_s": 0.01,
+        "cpu_s_por_chamada": 0.007897727272727272,
+        "mhz_antes": [
+          3544.672,
+          3544.672,
+          3544.672,
+          3544.672
+        ],
+        "mhz_depois": [
+          3544.672,
+          3544.672,
+          3544.672,
+          3544.672
+        ]
+      },
+      "ng_sessoes_finais": 0,
+      "ng": [],
+      "elf_sha256": "d710246a5350d00055d171c01b7446c2151b074d24f85cb87d0082fa3de08d8d",
+      "perfil_sip_sha256": "fee0d82ec278b21cd60b9bc603a928b022aa8ebfdb16a65ec107fbffa8aa20a0",
+      "sha256_relatorio": "9c39ea31f33c6a9388152d5e4c581c2ff85c61cf759acb177defe325aa42a962",
+      "caps_observados": 175.71586643987607,
+      "cps_observados": 175.89071055826707,
+      "p99_interno_ms": 21.118,
+      "rtp_por_perna": {
+        "uac_sbc": {
+          "fluxos": 176,
+          "quadros": 35200,
+          "max_gap_ms": 23.222,
+          "max_jitter_ms": 0.8110161853704828
+        },
+        "sbc_uas": {
+          "fluxos": 176,
+          "quadros": 35200,
+          "max_gap_ms": 23.287,
+          "max_jitter_ms": 0.816376288473946
+        },
+        "uas_sbc": {
+          "fluxos": 176,
+          "quadros": 35200,
+          "max_gap_ms": 23.043,
+          "max_jitter_ms": 0.49591848437562264
+        },
+        "sbc_uac": {
+          "fluxos": 176,
+          "quadros": 35200,
+          "max_gap_ms": 23.07,
+          "max_jitter_ms": 0.5318928998959903
+        }
+      }
+    },
+    {
+      "modo": "pcmu",
+      "chamadas": 14,
+      "exit_code": 0,
+      "exit_status": "0",
+      "memory_events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0\n",
+      "pids_events": "max 0\n",
+      "estado": "PASS_EXPLORATORIO",
+      "motivo": null,
+      "p99": 1.74,
+      "status": "PASS_EXPLORATORIO",
+      "machine": "Hostinger",
+      "etapa": "hostinger-native-expanded-dec20",
+      "pcap_sha256": "7b5823c269103920d1d5b06110594b696e0ceda9e2365968af9fde4328bc78f3",
+      "teardown_rede_verificado": true,
+      "memory_limit_bytes": 629145600,
+      "rtpengine_rss_pico_bytes": 52338688,
+      "rtpengine_threads": 24,
+      "latencia_interna": {
+        "calls": 14,
+        "latency_ms": {
+          "ingress_to_offer": {
+            "p50": 0.365,
+            "p95": 0.69,
+            "p99": 0.69
+          },
+          "offer_to_ng_response": {
+            "p50": 0.354,
+            "p95": 0.942,
+            "p99": 0.942
+          },
+          "ng_response_to_egress": {
+            "p50": 0.072,
+            "p95": 0.224,
+            "p99": 0.224
+          },
+          "ingress_to_egress": {
+            "p50": 0.78,
+            "p95": 1.74,
+            "p99": 1.74
+          }
+        }
+      },
+      "cpu": {
+        "processo_s": 0.13,
+        "janela_s": 6.583253388991579,
+        "resolucao_s": 0.01,
+        "cpu_s_por_chamada": 0.009285714285714286,
+        "mhz_antes": [
+          3544.672,
+          3544.672,
+          3544.672,
+          3544.672
+        ],
+        "mhz_depois": [
+          3544.672,
+          3544.672,
+          3544.672,
+          3544.672
+        ]
+      },
+      "ng_sessoes_finais": 0,
+      "ng": [],
+      "elf_sha256": "d710246a5350d00055d171c01b7446c2151b074d24f85cb87d0082fa3de08d8d",
+      "perfil_sip_sha256": "fee0d82ec278b21cd60b9bc603a928b022aa8ebfdb16a65ec107fbffa8aa20a0",
+      "sha256_relatorio": "e64eee8fbb10ce42ad2f8ba48b4a38ee532d4fd2d091bf1590c96db92d29c289",
+      "caps_observados": 13.954876370529878,
+      "cps_observados": 13.961935467934268,
+      "p99_interno_ms": 1.74,
+      "rtp_por_perna": {
+        "uac_sbc": {
+          "fluxos": 14,
+          "quadros": 2800,
+          "max_gap_ms": 36.332,
+          "max_jitter_ms": 5.0542627115879215
+        },
+        "sbc_uas": {
+          "fluxos": 14,
+          "quadros": 2800,
+          "max_gap_ms": 36.372,
+          "max_jitter_ms": 5.110951689969262
+        },
+        "uas_sbc": {
+          "fluxos": 14,
+          "quadros": 2800,
+          "max_gap_ms": 36.448,
+          "max_jitter_ms": 3.946572668832892
+        },
+        "sbc_uac": {
+          "fluxos": 14,
+          "quadros": 2800,
+          "max_gap_ms": 36.498,
+          "max_jitter_ms": 3.952472719728577
+        }
+      }
+    },
+    {
+      "modo": "pcmu",
+      "chamadas": 15,
+      "exit_code": 0,
+      "exit_status": "0",
+      "memory_events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0\n",
+      "pids_events": "max 0\n",
+      "estado": "PASS_EXPLORATORIO",
+      "motivo": null,
+      "p99": 16.136,
+      "status": "FAIL_P99_INTERNO",
+      "machine": "Hostinger",
+      "etapa": "hostinger-native-expanded-dec20",
+      "pcap_sha256": "7b94d5103ccf1d0f8095123714c781618bab492906898e041ccb8c7646a0b8de",
+      "teardown_rede_verificado": true,
+      "memory_limit_bytes": 629145600,
+      "rtpengine_rss_pico_bytes": 55623680,
+      "rtpengine_threads": 24,
+      "latencia_interna": {
+        "calls": 15,
+        "latency_ms": {
+          "ingress_to_offer": {
+            "p50": 0.419,
+            "p95": 1.472,
+            "p99": 1.472
+          },
+          "offer_to_ng_response": {
+            "p50": 0.383,
+            "p95": 15.636,
+            "p99": 15.636
+          },
+          "ng_response_to_egress": {
+            "p50": 0.097,
+            "p95": 0.143,
+            "p99": 0.143
+          },
+          "ingress_to_egress": {
+            "p50": 0.95,
+            "p95": 16.136,
+            "p99": 16.136
+          }
+        }
+      },
+      "cpu": {
+        "processo_s": 0.14,
+        "janela_s": 6.631440997123718,
+        "resolucao_s": 0.01,
+        "cpu_s_por_chamada": 0.009333333333333334,
+        "mhz_antes": [
+          3544.672,
+          3544.672,
+          3544.672,
+          3544.672
+        ],
+        "mhz_depois": [
+          3544.672,
+          3544.672,
+          3544.672,
+          3544.672
+        ]
+      },
+      "ng_sessoes_finais": 0,
+      "ng": [],
+      "elf_sha256": "d710246a5350d00055d171c01b7446c2151b074d24f85cb87d0082fa3de08d8d",
+      "perfil_sip_sha256": "fee0d82ec278b21cd60b9bc603a928b022aa8ebfdb16a65ec107fbffa8aa20a0",
+      "sha256_relatorio": "bfa6d70e1aaf1b446d31ba23a6fbdf0dd938f5b66d3f486cd2184ed8cc81fc85",
+      "caps_observados": 14.963467762277526,
+      "cps_observados": 14.727308111064943,
+      "p99_interno_ms": 16.136,
+      "rtp_por_perna": {
+        "uac_sbc": {
+          "fluxos": 15,
+          "quadros": 3000,
+          "max_gap_ms": 36.458,
+          "max_jitter_ms": 4.7427670720528905
+        },
+        "sbc_uas": {
+          "fluxos": 15,
+          "quadros": 3000,
+          "max_gap_ms": 36.564,
+          "max_jitter_ms": 4.748850742063762
+        },
+        "uas_sbc": {
+          "fluxos": 15,
+          "quadros": 3000,
+          "max_gap_ms": 37.77,
+          "max_jitter_ms": 3.5857121666181464
+        },
+        "sbc_uac": {
+          "fluxos": 15,
+          "quadros": 3000,
+          "max_gap_ms": 37.793,
+          "max_jitter_ms": 3.6470449782259844
+        }
+      },
+      "cauda_sip_ng": {
+        "pcap_sha256": "7b94d5103ccf1d0f8095123714c781618bab492906898e041ccb8c7646a0b8de",
+        "atrasos": [
+          {
+            "ordinal": 15,
+            "maior_intervalo": "offer_to_ng_response",
+            "durations_ns": {
+              "ingress_to_offer": 357000,
+              "offer_to_ng_response": 15636000,
+              "ng_response_to_egress": 143000,
+              "ingress_to_egress": 16136000
+            }
+          }
+        ]
+      }
+    },
+    {
+      "modo": "pcmu",
+      "chamadas": 200,
+      "exit_code": 0,
+      "exit_status": "0",
+      "memory_events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0\n",
+      "pids_events": "max 0\n",
+      "estado": "PASS_EXPLORATORIO",
+      "motivo": null,
+      "p99": 20.287,
+      "status": "FAIL_P99_INTERNO",
+      "machine": "Hostinger",
+      "etapa": "hostinger-native-expanded-dec20",
+      "pcap_sha256": "6cb81cbc89cfdab420258832a80f12e4c799288c8ddf64488efe7c7ea629ff39",
+      "teardown_rede_verificado": true,
+      "memory_limit_bytes": 1073741824,
+      "rtpengine_rss_pico_bytes": 62726144,
+      "rtpengine_threads": 24,
+      "latencia_interna": {
+        "calls": 200,
+        "latency_ms": {
+          "ingress_to_offer": {
+            "p50": 0.19,
+            "p95": 4.55,
+            "p99": 14.158
+          },
+          "offer_to_ng_response": {
+            "p50": 0.22,
+            "p95": 0.82,
+            "p99": 15.918
+          },
+          "ng_response_to_egress": {
+            "p50": 0.059,
+            "p95": 0.143,
+            "p99": 0.393
+          },
+          "ingress_to_egress": {
+            "p50": 0.479,
+            "p95": 8.838,
+            "p99": 20.287
+          }
+        }
+      },
+      "cpu": {
+        "processo_s": 1.05,
+        "janela_s": 6.582368517993018,
+        "resolucao_s": 0.01,
+        "cpu_s_por_chamada": 0.00525,
+        "mhz_antes": [
+          3544.672,
+          3544.672,
+          3544.672,
+          3544.672
+        ],
+        "mhz_depois": [
+          3544.672,
+          3544.672,
+          3544.672,
+          3544.672
+        ]
+      },
+      "ng_sessoes_finais": 0,
+      "ng": [],
+      "elf_sha256": "d710246a5350d00055d171c01b7446c2151b074d24f85cb87d0082fa3de08d8d",
+      "perfil_sip_sha256": "fee0d82ec278b21cd60b9bc603a928b022aa8ebfdb16a65ec107fbffa8aa20a0",
+      "sha256_relatorio": "6fb8ac86e63f761844af1d397a66c6fce0a9b009a3d9adf3d497f5fcfd0964ce",
+      "caps_observados": 199.87143947611585,
+      "cps_observados": 200.01145794281683,
+      "p99_interno_ms": 20.287,
+      "rtp_por_perna": {
+        "uac_sbc": {
+          "fluxos": 200,
+          "quadros": 40000,
+          "max_gap_ms": 25.81,
+          "max_jitter_ms": 1.6017166661114692
+        },
+        "sbc_uas": {
+          "fluxos": 200,
+          "quadros": 40000,
+          "max_gap_ms": 26.678,
+          "max_jitter_ms": 1.8184109911046815
+        },
+        "uas_sbc": {
+          "fluxos": 200,
+          "quadros": 40000,
+          "max_gap_ms": 37.012,
+          "max_jitter_ms": 5.1351190118032335
+        },
+        "sbc_uac": {
+          "fluxos": 200,
+          "quadros": 40000,
+          "max_gap_ms": 37.753,
+          "max_jitter_ms": 5.177884944462293
+        }
+      }
+    },
+    {
+      "modo": "pcmu",
+      "chamadas": 300,
+      "exit_code": 0,
+      "exit_status": "0",
+      "memory_events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0\n",
+      "pids_events": "max 0\n",
+      "estado": "PASS_EXPLORATORIO",
+      "motivo": null,
+      "p99": 24.753,
+      "status": "FAIL_P99_INTERNO",
+      "machine": "Hostinger",
+      "etapa": "hostinger-native-expanded-dec20",
+      "pcap_sha256": "d431b0d9a41cdba41cc98152a039735f26e57d5d4a526b6b479569482dda3a47",
+      "teardown_rede_verificado": true,
+      "memory_limit_bytes": 1073741824,
+      "rtpengine_rss_pico_bytes": 68063232,
+      "rtpengine_threads": 24,
+      "latencia_interna": {
+        "calls": 300,
+        "latency_ms": {
+          "ingress_to_offer": {
+            "p50": 0.222,
+            "p95": 15.977,
+            "p99": 21.065
+          },
+          "offer_to_ng_response": {
+            "p50": 0.214,
+            "p95": 1.12,
+            "p99": 19.92
+          },
+          "ng_response_to_egress": {
+            "p50": 0.05,
+            "p95": 0.257,
+            "p99": 1.389
+          },
+          "ingress_to_egress": {
+            "p50": 0.645,
+            "p95": 18.225,
+            "p99": 24.753
+          }
+        }
+      },
+      "cpu": {
+        "processo_s": 1.67,
+        "janela_s": 6.646084706066176,
+        "resolucao_s": 0.01,
+        "cpu_s_por_chamada": 0.005566666666666667,
+        "mhz_antes": [
+          3544.672,
+          3544.672,
+          3544.672,
+          3544.672
+        ],
+        "mhz_depois": [
+          3544.672,
+          3544.672,
+          3544.672,
+          3544.672
+        ]
+      },
+      "ng_sessoes_finais": 0,
+      "ng": [],
+      "elf_sha256": "d710246a5350d00055d171c01b7446c2151b074d24f85cb87d0082fa3de08d8d",
+      "perfil_sip_sha256": "fee0d82ec278b21cd60b9bc603a928b022aa8ebfdb16a65ec107fbffa8aa20a0",
+      "sha256_relatorio": "4c95c7d108bf58a777ce792a5b51bd2000bee327d93183d447546c87ac57366b",
+      "caps_observados": 299.0334917510761,
+      "cps_observados": 297.1103779959458,
+      "p99_interno_ms": 24.753,
+      "rtp_por_perna": {
+        "uac_sbc": {
+          "fluxos": 300,
+          "quadros": 60000,
+          "max_gap_ms": 40.293,
+          "max_jitter_ms": 8.188601644037819
+        },
+        "sbc_uas": {
+          "fluxos": 300,
+          "quadros": 60000,
+          "max_gap_ms": 40.39,
+          "max_jitter_ms": 8.17437254069797
+        },
+        "uas_sbc": {
+          "fluxos": 300,
+          "quadros": 60000,
+          "max_gap_ms": 39.596,
+          "max_jitter_ms": 7.9249195206707945
+        },
+        "sbc_uac": {
+          "fluxos": 300,
+          "quadros": 60000,
+          "max_gap_ms": 40.041,
+          "max_jitter_ms": 7.981009547398248
+        }
+      }
+    },
+    {
+      "modo": "pcmu",
+      "chamadas": 400,
+      "exit_code": 0,
+      "exit_status": "0",
+      "memory_events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0\n",
+      "pids_events": "max 0\n",
+      "estado": "PASS_EXPLORATORIO",
+      "motivo": null,
+      "p99": 20.48,
+      "status": "FAIL_P99_INTERNO",
+      "machine": "Hostinger",
+      "etapa": "hostinger-native-expanded-dec20",
+      "pcap_sha256": "1026ab4b1b25f78d42f80dd7eb7a68e5e9f5073ee6150c3bb2dc8e7c28cc884f",
+      "teardown_rede_verificado": true,
+      "memory_limit_bytes": 1073741824,
+      "rtpengine_rss_pico_bytes": 66064384,
+      "rtpengine_threads": 24,
+      "latencia_interna": {
+        "calls": 400,
+        "latency_ms": {
+          "ingress_to_offer": {
+            "p50": 0.306,
+            "p95": 12.797,
+            "p99": 17.709
+          },
+          "offer_to_ng_response": {
+            "p50": 0.181,
+            "p95": 0.671,
+            "p99": 13.441
+          },
+          "ng_response_to_egress": {
+            "p50": 0.036,
+            "p95": 0.117,
+            "p99": 0.362
+          },
+          "ingress_to_egress": {
+            "p50": 0.664,
+            "p95": 14.603,
+            "p99": 20.48
+          }
+        }
+      },
+      "cpu": {
+        "processo_s": 1.83,
+        "janela_s": 6.641199668869376,
+        "resolucao_s": 0.01,
+        "cpu_s_por_chamada": 0.004575,
+        "mhz_antes": [
+          3544.672,
+          3544.672,
+          3544.672,
+          3544.672
+        ],
+        "mhz_depois": [
+          3544.672,
+          3544.672,
+          3544.672,
+          3544.672
+        ]
+      },
+      "ng_sessoes_finais": 0,
+      "ng": [],
+      "elf_sha256": "d710246a5350d00055d171c01b7446c2151b074d24f85cb87d0082fa3de08d8d",
+      "perfil_sip_sha256": "fee0d82ec278b21cd60b9bc603a928b022aa8ebfdb16a65ec107fbffa8aa20a0",
+      "sha256_relatorio": "bf103db56f3b689ceb573f20d640a9d560973bfcf73799992a14ae9d4b1db7d4",
+      "caps_observados": 400.64665776340763,
+      "cps_observados": 400.00280703724235,
+      "p99_interno_ms": 20.48,
+      "rtp_por_perna": {
+        "uac_sbc": {
+          "fluxos": 400,
+          "quadros": 80000,
+          "max_gap_ms": 40.353,
+          "max_jitter_ms": 6.27427303723204
+        },
+        "sbc_uas": {
+          "fluxos": 400,
+          "quadros": 80000,
+          "max_gap_ms": 40.503,
+          "max_jitter_ms": 6.569664804231448
+        },
+        "uas_sbc": {
+          "fluxos": 400,
+          "quadros": 80000,
+          "max_gap_ms": 42.943,
+          "max_jitter_ms": 6.864720384699924
+        },
+        "sbc_uac": {
+          "fluxos": 400,
+          "quadros": 80000,
+          "max_gap_ms": 42.931,
+          "max_jitter_ms": 6.878122278273912
+        }
+      }
+    },
+    {
+      "modo": "pcmu",
+      "chamadas": 496,
+      "exit_code": 0,
+      "exit_status": "0",
+      "memory_events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0\n",
+      "pids_events": "max 0\n",
+      "estado": "PASS_EXPLORATORIO",
+      "motivo": null,
+      "p99": 24.962,
+      "status": "FAIL_P99_INTERNO",
+      "machine": "Hostinger",
+      "etapa": "hostinger-native-expanded-dec20",
+      "pcap_sha256": "d08ac319e4ac576ad5cd4332ee4a8daea6308100bb221a1ee241d3a555dbe540",
+      "teardown_rede_verificado": true,
+      "memory_limit_bytes": 1073741824,
+      "rtpengine_rss_pico_bytes": 75468800,
+      "rtpengine_threads": 24,
+      "latencia_interna": {
+        "calls": 496,
+        "latency_ms": {
+          "ingress_to_offer": {
+            "p50": 0.462,
+            "p95": 14.663,
+            "p99": 23.275
+          },
+          "offer_to_ng_response": {
+            "p50": 0.173,
+            "p95": 0.623,
+            "p99": 11.482
+          },
+          "ng_response_to_egress": {
+            "p50": 0.038,
+            "p95": 0.161,
+            "p99": 0.594
+          },
+          "ingress_to_egress": {
+            "p50": 0.703,
+            "p95": 16.352,
+            "p99": 24.962
+          }
+        }
+      },
+      "cpu": {
+        "processo_s": 2.21,
+        "janela_s": 6.642283505061641,
+        "resolucao_s": 0.01,
+        "cpu_s_por_chamada": 0.0044556451612903225,
+        "mhz_antes": [
+          3544.672,
+          3544.672,
+          3544.672,
+          3544.672
+        ],
+        "mhz_depois": [
+          3544.672,
+          3544.672,
+          3544.672,
+          3544.672
+        ]
+      },
+      "ng_sessoes_finais": 0,
+      "ng": [],
+      "elf_sha256": "d710246a5350d00055d171c01b7446c2151b074d24f85cb87d0082fa3de08d8d",
+      "perfil_sip_sha256": "fee0d82ec278b21cd60b9bc603a928b022aa8ebfdb16a65ec107fbffa8aa20a0",
+      "sha256_relatorio": "d2b4ec829842bd501f284f013b43e8b56bdc6ad2e4fe9fd63ee6a066bc84dd9c",
+      "caps_observados": 496.81037701383843,
+      "cps_observados": 496.43917717462926,
+      "p99_interno_ms": 24.962,
+      "rtp_por_perna": {
+        "uac_sbc": {
+          "fluxos": 496,
+          "quadros": 99200,
+          "max_gap_ms": 40.57,
+          "max_jitter_ms": 7.883628713825127
+        },
+        "sbc_uas": {
+          "fluxos": 496,
+          "quadros": 99200,
+          "max_gap_ms": 40.791,
+          "max_jitter_ms": 7.8897195493807235
+        },
+        "uas_sbc": {
+          "fluxos": 496,
+          "quadros": 99200,
+          "max_gap_ms": 40.315,
+          "max_jitter_ms": 7.268549695074951
+        },
+        "sbc_uac": {
+          "fluxos": 496,
+          "quadros": 99200,
+          "max_gap_ms": 40.299,
+          "max_jitter_ms": 7.2717698156215835
+        }
+      }
+    },
+    {
+      "modo": "standard-opus",
+      "chamadas": 100,
+      "exit_code": 0,
+      "exit_status": "0",
+      "memory_events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0\n",
+      "pids_events": "max 0\n",
+      "estado": "FAIL_P99_INTERNO",
+      "motivo": null,
+      "p99": 25.472,
+      "status": "FAIL_P99_INTERNO",
+      "machine": "Hostinger",
+      "etapa": "hostinger-native-expanded-dec20",
+      "pcap_sha256": "1a69b7c82c398eebad6be95701bf14b91ff76d67ea40e2cb079655af38aa9d7f",
+      "teardown_rede_verificado": true,
+      "memory_limit_bytes": 1073741824,
+      "rtpengine_rss_pico_bytes": 103186432,
+      "rtpengine_threads": 24,
+      "latencia_interna": {
+        "calls": 100,
+        "latency_ms": {
+          "ingress_to_offer": {
+            "p50": 0.355,
+            "p95": 5.768,
+            "p99": 17.679
+          },
+          "offer_to_ng_response": {
+            "p50": 0.473,
+            "p95": 2.811,
+            "p99": 23.839
+          },
+          "ng_response_to_egress": {
+            "p50": 0.074,
+            "p95": 0.474,
+            "p99": 0.854
+          },
+          "ingress_to_egress": {
+            "p50": 1.02,
+            "p95": 13.62,
+            "p99": 25.472
+          }
+        }
+      },
+      "cpu": {
+        "processo_s": 3.23,
+        "janela_s": 6.596712016034871,
+        "resolucao_s": 0.01,
+        "cpu_s_por_chamada": 0.0323,
+        "mhz_antes": [
+          3544.672,
+          3544.672,
+          3544.672,
+          3544.672
+        ],
+        "mhz_depois": [
+          3544.672,
+          3544.672,
+          3544.672,
+          3544.672
+        ]
+      },
+      "ng_sessoes_finais": 0,
+      "ng": [
+        {
+          "chain": "opus/48000/2 -> PCMA/8000",
+          "num": 0,
+          "packetrate": 314,
+          "byterate": 25120,
+          "samplerate": 50240,
+          "packets": 20000,
+          "bytes": 1600000,
+          "samples": 3200000
+        },
+        {
+          "chain": "PCMA/8000 -> opus/48000/2",
+          "num": 0,
+          "packetrate": 413,
+          "byterate": 66080,
+          "samplerate": 66080,
+          "packets": 20000,
+          "bytes": 3200000,
+          "samples": 3200000
+        }
+      ],
+      "elf_sha256": "d710246a5350d00055d171c01b7446c2151b074d24f85cb87d0082fa3de08d8d",
+      "perfil_sip_sha256": "ff801b444bfc987963f884fd8a5030f84fac2f4992b29b66eca83b2f6d0beb37",
+      "sha256_relatorio": "2f79780f36907b343f2189e9ec119a70573e432b341189c781a46ade71acfebe",
+      "caps_observados": 99.82686593050235,
+      "cps_observados": 99.94830956111586,
+      "p99_interno_ms": 25.472,
+      "ng_ciclos_confirmados": 100,
+      "rtp_por_perna": {
+        "192.168.56.30>192.168.56.20": {
+          "fluxos": 100,
+          "quadros": 20000,
+          "max_gap_ms": 24.574,
+          "max_jitter_ms": 0.5608656419879454
+        },
+        "192.168.56.20>192.168.56.10": {
+          "fluxos": 100,
+          "quadros": 20000,
+          "max_gap_ms": 25.474,
+          "max_jitter_ms": 1.2353308887690528
+        },
+        "192.168.56.10>192.168.56.20": {
+          "fluxos": 100,
+          "quadros": 20000,
+          "max_gap_ms": 40.088,
+          "max_jitter_ms": 6.414385289874967
+        },
+        "192.168.56.20>192.168.56.30": {
+          "fluxos": 100,
+          "quadros": 20000,
+          "max_gap_ms": 28.483,
+          "max_jitter_ms": 2.5566949185686756
+        }
+      }
+    },
+    {
+      "modo": "standard-opus",
+      "chamadas": 150,
+      "exit_code": 0,
+      "exit_status": "0",
+      "memory_events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0\n",
+      "pids_events": "max 0\n",
+      "estado": "FAIL_P99_INTERNO",
+      "motivo": null,
+      "p99": 48.005,
+      "status": "FAIL_P99_INTERNO",
+      "machine": "Hostinger",
+      "etapa": "hostinger-native-expanded-dec20",
+      "pcap_sha256": "a1fa4aa10917bd0f0920eabba02dda15989bea918e8aaf927ea9e4fd1a87cbd3",
+      "teardown_rede_verificado": true,
+      "memory_limit_bytes": 1073741824,
+      "rtpengine_rss_pico_bytes": 128540672,
+      "rtpengine_threads": 24,
+      "latencia_interna": {
+        "calls": 150,
+        "latency_ms": {
+          "ingress_to_offer": {
+            "p50": 0.314,
+            "p95": 17.212,
+            "p99": 43.223
+          },
+          "offer_to_ng_response": {
+            "p50": 0.461,
+            "p95": 8.585,
+            "p99": 19.788
+          },
+          "ng_response_to_egress": {
+            "p50": 0.07,
+            "p95": 0.484,
+            "p99": 1.579
+          },
+          "ingress_to_egress": {
+            "p50": 0.994,
+            "p95": 23.186,
+            "p99": 48.005
+          }
+        }
+      },
+      "cpu": {
+        "processo_s": 4.7,
+        "janela_s": 6.692988876020536,
+        "resolucao_s": 0.01,
+        "cpu_s_por_chamada": 0.03133333333333333,
+        "mhz_antes": [
+          3544.672,
+          3544.672,
+          3544.672,
+          3544.672
+        ],
+        "mhz_depois": [
+          3544.672,
+          3544.672,
+          3544.672,
+          3544.672
+        ]
+      },
+      "ng_sessoes_finais": 0,
+      "ng": [
+        {
+          "chain": "opus/48000/2 -> PCMA/8000",
+          "num": 0,
+          "packets": 30000,
+          "bytes": 2400000,
+          "samples": 4800000
+        },
+        {
+          "chain": "PCMA/8000 -> opus/48000/2",
+          "num": 0,
+          "packets": 30000,
+          "bytes": 4800000,
+          "samples": 4800000
+        }
+      ],
+      "elf_sha256": "d710246a5350d00055d171c01b7446c2151b074d24f85cb87d0082fa3de08d8d",
+      "perfil_sip_sha256": "ff801b444bfc987963f884fd8a5030f84fac2f4992b29b66eca83b2f6d0beb37",
+      "sha256_relatorio": "47dedf36abacc354ad657054e3086d981336199e52a398a3f8438f334b1f6ed9",
+      "caps_observados": 149.61987514271627,
+      "cps_observados": 140.29325999165772,
+      "p99_interno_ms": 48.005,
+      "ng_ciclos_confirmados": 150,
+      "rtp_por_perna": {
+        "192.168.56.30>192.168.56.20": {
+          "fluxos": 150,
+          "quadros": 30000,
+          "max_gap_ms": 23.2,
+          "max_jitter_ms": 0.4299292026484406
+        },
+        "192.168.56.20>192.168.56.10": {
+          "fluxos": 150,
+          "quadros": 30000,
+          "max_gap_ms": 28.868,
+          "max_jitter_ms": 2.634562152686176
+        },
+        "192.168.56.10>192.168.56.20": {
+          "fluxos": 150,
+          "quadros": 30000,
+          "max_gap_ms": 40.077,
+          "max_jitter_ms": 5.740391731158791
+        },
+        "192.168.56.20>192.168.56.30": {
+          "fluxos": 150,
+          "quadros": 30000,
+          "max_gap_ms": 31.949,
+          "max_jitter_ms": 3.140403078118793
+        }
+      }
+    },
+    {
+      "modo": "standard-pcmu",
+      "chamadas": 100,
+      "exit_code": 0,
+      "exit_status": "0",
+      "memory_events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0\n",
+      "pids_events": "max 0\n",
+      "estado": "FAIL_P99_INTERNO",
+      "motivo": null,
+      "p99": 24.276,
+      "status": "FAIL_P99_INTERNO",
+      "machine": "Hostinger",
+      "etapa": "hostinger-native-expanded-dec20",
+      "pcap_sha256": "ff1e77bab78700a9cc5236f0d188231033e7981801dcc3ca5d5fbee9e2231386",
+      "teardown_rede_verificado": true,
+      "memory_limit_bytes": 1073741824,
+      "rtpengine_rss_pico_bytes": 92147712,
+      "rtpengine_threads": 24,
+      "latencia_interna": {
+        "calls": 100,
+        "latency_ms": {
+          "ingress_to_offer": {
+            "p50": 0.347,
+            "p95": 3.028,
+            "p99": 12.888
+          },
+          "offer_to_ng_response": {
+            "p50": 0.316,
+            "p95": 1.577,
+            "p99": 23.961
+          },
+          "ng_response_to_egress": {
+            "p50": 0.072,
+            "p95": 0.638,
+            "p99": 1.026
+          },
+          "ingress_to_egress": {
+            "p50": 0.822,
+            "p95": 12.671,
+            "p99": 24.276
+          }
+        }
+      },
+      "cpu": {
+        "processo_s": 1.18,
+        "janela_s": 6.615518528968096,
+        "resolucao_s": 0.01,
+        "cpu_s_por_chamada": 0.0118,
+        "mhz_antes": [
+          3544.672,
+          3544.672,
+          3544.672,
+          3544.672
+        ],
+        "mhz_depois": [
+          3544.672,
+          3544.672,
+          3544.672,
+          3544.672
+        ]
+      },
+      "ng_sessoes_finais": 0,
+      "ng": [
+        {
+          "chain": "PCMU/8000 -> PCMA/8000",
+          "num": 0,
+          "packets": 20000,
+          "bytes": 3200000,
+          "samples": 3200000
+        },
+        {
+          "chain": "PCMA/8000 -> PCMU/8000",
+          "num": 0,
+          "packets": 20000,
+          "bytes": 3200000,
+          "samples": 3200000
+        }
+      ],
+      "elf_sha256": "d710246a5350d00055d171c01b7446c2151b074d24f85cb87d0082fa3de08d8d",
+      "perfil_sip_sha256": "330003843bd63dcf3a069541495aa2d76b622f8bf82cd9fe2c167a6d7ff52ff1",
+      "sha256_relatorio": "d641541499104c5013b53aa41bd41977af0671e282c3d0bd9b93adc6d0bf2e8e",
+      "caps_observados": 99.81327859398378,
+      "cps_observados": 99.93559705967266,
+      "p99_interno_ms": 24.276,
+      "ng_ciclos_confirmados": 100,
+      "rtp_por_perna": {
+        "192.168.56.30>192.168.56.20": {
+          "fluxos": 100,
+          "quadros": 20000,
+          "max_gap_ms": 40.074,
+          "max_jitter_ms": 5.659630995045325
+        },
+        "192.168.56.20>192.168.56.10": {
+          "fluxos": 100,
+          "quadros": 20000,
+          "max_gap_ms": 25.161,
+          "max_jitter_ms": 1.3009230416261754
+        },
+        "192.168.56.10>192.168.56.20": {
+          "fluxos": 100,
+          "quadros": 20000,
+          "max_gap_ms": 38.238,
+          "max_jitter_ms": 4.3454944275756775
+        },
+        "192.168.56.20>192.168.56.30": {
+          "fluxos": 100,
+          "quadros": 20000,
+          "max_gap_ms": 25.62,
+          "max_jitter_ms": 0.8996803022493497
+        }
+      }
+    },
+    {
+      "modo": "standard-pcmu",
+      "chamadas": 150,
+      "exit_code": 0,
+      "exit_status": "0",
+      "memory_events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0\n",
+      "pids_events": "max 0\n",
+      "estado": "FAIL_P99_INTERNO",
+      "motivo": null,
+      "p99": 24.214,
+      "status": "FAIL_P99_INTERNO",
+      "machine": "Hostinger",
+      "etapa": "hostinger-native-expanded-dec20",
+      "pcap_sha256": "614eac04133e36e4c476b95b51109aa947723c8c72986f66f8688dbf1469f0e8",
+      "teardown_rede_verificado": true,
+      "memory_limit_bytes": 1073741824,
+      "rtpengine_rss_pico_bytes": 99483648,
+      "rtpengine_threads": 24,
+      "latencia_interna": {
+        "calls": 150,
+        "latency_ms": {
+          "ingress_to_offer": {
+            "p50": 0.185,
+            "p95": 6.024,
+            "p99": 19.44
+          },
+          "offer_to_ng_response": {
+            "p50": 0.245,
+            "p95": 0.532,
+            "p99": 23.867
+          },
+          "ng_response_to_egress": {
+            "p50": 0.056,
+            "p95": 0.179,
+            "p99": 1.006
+          },
+          "ingress_to_egress": {
+            "p50": 0.529,
+            "p95": 13.076,
+            "p99": 24.214
+          }
+        }
+      },
+      "cpu": {
+        "processo_s": 1.34,
+        "janela_s": 6.615789888193831,
+        "resolucao_s": 0.01,
+        "cpu_s_por_chamada": 0.008933333333333333,
+        "mhz_antes": [
+          3544.672,
+          3544.672,
+          3544.672,
+          3544.672
+        ],
+        "mhz_depois": [
+          3544.672,
+          3544.672,
+          3544.672,
+          3544.672
+        ]
+      },
+      "ng_sessoes_finais": 0,
+      "ng": [
+        {
+          "chain": "PCMU/8000 -> PCMA/8000",
+          "num": 0,
+          "packets": 30000,
+          "bytes": 4800000,
+          "samples": 4800000
+        },
+        {
+          "chain": "PCMA/8000 -> PCMU/8000",
+          "num": 0,
+          "packets": 30000,
+          "bytes": 4800000,
+          "samples": 4800000
+        }
+      ],
+      "elf_sha256": "d710246a5350d00055d171c01b7446c2151b074d24f85cb87d0082fa3de08d8d",
+      "perfil_sip_sha256": "330003843bd63dcf3a069541495aa2d76b622f8bf82cd9fe2c167a6d7ff52ff1",
+      "sha256_relatorio": "862339b27370617ec26a58f278f851ca5df1c249b719bfabe8faa0e233ea2a50",
+      "caps_observados": 149.61687035647978,
+      "cps_observados": 149.71895039981993,
+      "p99_interno_ms": 24.214,
+      "ng_ciclos_confirmados": 150,
+      "rtp_por_perna": {
+        "192.168.56.30>192.168.56.20": {
+          "fluxos": 150,
+          "quadros": 30000,
+          "max_gap_ms": 36.926,
+          "max_jitter_ms": 4.2890520268643195
+        },
+        "192.168.56.20>192.168.56.10": {
+          "fluxos": 150,
+          "quadros": 30000,
+          "max_gap_ms": 25.212,
+          "max_jitter_ms": 0.4040710556885242
+        },
+        "192.168.56.10>192.168.56.20": {
+          "fluxos": 150,
+          "quadros": 30000,
+          "max_gap_ms": 37.083,
+          "max_jitter_ms": 3.9571071070649975
+        },
+        "192.168.56.20>192.168.56.30": {
+          "fluxos": 150,
+          "quadros": 30000,
+          "max_gap_ms": 25.679,
+          "max_jitter_ms": 0.7222829049938474
+        }
+      }
+    }
+  ]
+}
