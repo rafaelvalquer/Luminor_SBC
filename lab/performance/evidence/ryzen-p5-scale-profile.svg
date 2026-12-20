@@ -1,0 +1,100 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1226" height="553" viewBox="0 0 1226 553" role="img" aria-labelledby="title desc">
+<title id="title">Ryzen P5 · Bridge PCMA com carga fixa de 1.200 chamadas</title>
+<desc id="desc">Seis perfis de afinidade do guest WSL2 comparados por três medidas: CPU média do processo RTPengine, latência de roteamento p99 e ocupação média da vCPU mais ocupada do gerador.</desc>
+<rect width="1226" height="553" fill="#f4f7fa"/>
+<g font-family="DejaVu Sans,Arial,sans-serif">
+<text x="24" y="42" fill="#122638" font-size="32" text-anchor="start" font-weight="700">Ryzen P5 · Bridge PCMA com carga fixa</text>
+<text x="24" y="70" fill="#4b6074" font-size="16" text-anchor="start">1.200 chamadas · 240 CAPS configurados · 60 s · SHM de 128 MiB · uma rodada por perfil</text>
+<rect x="22" y="96" width="1182" height="341" fill="#fff" stroke="#dbe4ed" rx="10"/>
+<text x="42" y="128" fill="#122638" font-size="18" text-anchor="start" font-weight="700">Afinidade do SBC</text>
+<text x="42" y="151" fill="#4b6074" font-size="13" text-anchor="start">Grupos SMT / threads do guest</text>
+<path d="M 42 262 H 1184" stroke="#dbe4ed"/>
+<path d="M 42 342 H 1184" stroke="#dbe4ed"/>
+<text x="42" y="207" fill="#122638" font-size="16" text-anchor="start" font-weight="700">4c-4t</text>
+<text x="42" y="247" fill="#122638" font-size="16" text-anchor="start" font-weight="700">4c-8t</text>
+<text x="42" y="287" fill="#122638" font-size="16" text-anchor="start" font-weight="700">8c-8t</text>
+<text x="42" y="327" fill="#122638" font-size="16" text-anchor="start" font-weight="700">8c-16t</text>
+<text x="42" y="367" fill="#122638" font-size="16" text-anchor="start" font-weight="700">12c-12t</text>
+<text x="42" y="407" fill="#122638" font-size="16" text-anchor="start" font-weight="700">12c-24t</text>
+<text x="273" y="128" fill="#122638" font-size="18" text-anchor="start" font-weight="700">CPU do RTPengine</text>
+<text x="273" y="151" fill="#4b6074" font-size="13" text-anchor="start">vCPUs equivalentes em média · processo</text>
+<path d="M 273.00 180 V 423" stroke="#dbe4ed"/>
+<text x="273.0" y="174" fill="#4b6074" font-size="12" text-anchor="middle">0</text>
+<path d="M 329.50 180 V 423" stroke="#dbe4ed"/>
+<text x="329.5" y="174" fill="#4b6074" font-size="12" text-anchor="middle">5</text>
+<path d="M 386.00 180 V 423" stroke="#dbe4ed"/>
+<text x="386.0" y="174" fill="#4b6074" font-size="12" text-anchor="middle">10</text>
+<path d="M 442.50 180 V 423" stroke="#dbe4ed"/>
+<text x="442.5" y="174" fill="#4b6074" font-size="12" text-anchor="middle">15</text>
+<path d="M 499.00 180 V 423" stroke="#dbe4ed"/>
+<text x="499.0" y="174" fill="#4b6074" font-size="12" text-anchor="middle">20</text>
+<rect x="273" y="194" width="24.46" height="16" fill="#22608c" rx="2"><title>4c-4t: 2,16</title></rect>
+<text x="509" y="207" fill="#22608c" font-size="14" text-anchor="start" font-weight="700">2,16</text>
+<rect x="273" y="234" width="52.20" height="16" fill="#22608c" rx="2"><title>4c-8t: 4,62</title></rect>
+<text x="509" y="247" fill="#22608c" font-size="14" text-anchor="start" font-weight="700">4,62</text>
+<rect x="273" y="274" width="50.87" height="16" fill="#22608c" rx="2"><title>8c-8t: 4,50</title></rect>
+<text x="509" y="287" fill="#22608c" font-size="14" text-anchor="start" font-weight="700">4,50</text>
+<rect x="273" y="314" width="124.75" height="16" fill="#22608c" rx="2"><title>8c-16t: 11,04</title></rect>
+<text x="509" y="327" fill="#22608c" font-size="14" text-anchor="start" font-weight="700">11,04</text>
+<rect x="273" y="354" width="83.83" height="16" fill="#22608c" rx="2"><title>12c-12t: 7,42</title></rect>
+<text x="509" y="367" fill="#22608c" font-size="14" text-anchor="start" font-weight="700">7,42</text>
+<rect x="273" y="394" width="204.50" height="16" fill="#22608c" rx="2"><title>12c-24t: 18,10</title></rect>
+<text x="509" y="407" fill="#22608c" font-size="14" text-anchor="start" font-weight="700">18,10</text>
+<text x="571" y="128" fill="#122638" font-size="18" text-anchor="start" font-weight="700">Roteamento interno</text>
+<text x="571" y="151" fill="#4b6074" font-size="13" text-anchor="start">p99 em ms · meta de 5 ms</text>
+<path d="M 571.00 180 V 423" stroke="#dbe4ed"/>
+<text x="571.0" y="174" fill="#4b6074" font-size="12" text-anchor="middle">0</text>
+<path d="M 627.50 180 V 423" stroke="#dbe4ed"/>
+<text x="627.5" y="174" fill="#4b6074" font-size="12" text-anchor="middle">10</text>
+<path d="M 684.00 180 V 423" stroke="#dbe4ed"/>
+<text x="684.0" y="174" fill="#4b6074" font-size="12" text-anchor="middle">20</text>
+<path d="M 740.50 180 V 423" stroke="#dbe4ed"/>
+<text x="740.5" y="174" fill="#4b6074" font-size="12" text-anchor="middle">30</text>
+<path d="M 797.00 180 V 423" stroke="#dbe4ed"/>
+<text x="797.0" y="174" fill="#4b6074" font-size="12" text-anchor="middle">40</text>
+<path d="M 599.25 180 V 423" stroke="#a14422" stroke-dasharray="5 4"/>
+<text x="599.25" y="174" fill="#a14422" font-size="12" text-anchor="middle" font-weight="700">5</text>
+<rect x="571" y="194" width="92.16" height="16" fill="#a14422" rx="2"><title>4c-4t: 16,311</title></rect>
+<text x="807" y="207" fill="#a14422" font-size="14" text-anchor="start" font-weight="700">16,311</text>
+<rect x="571" y="234" width="154.42" height="16" fill="#a14422" rx="2"><title>4c-8t: 27,331</title></rect>
+<text x="807" y="247" fill="#a14422" font-size="14" text-anchor="start" font-weight="700">27,331</text>
+<rect x="571" y="274" width="88.69" height="16" fill="#a14422" rx="2"><title>8c-8t: 15,697</title></rect>
+<text x="807" y="287" fill="#a14422" font-size="14" text-anchor="start" font-weight="700">15,697</text>
+<rect x="571" y="314" width="114.64" height="16" fill="#a14422" rx="2"><title>8c-16t: 20,290</title></rect>
+<text x="807" y="327" fill="#a14422" font-size="14" text-anchor="start" font-weight="700">20,290</text>
+<rect x="571" y="354" width="102.84" height="16" fill="#a14422" rx="2"><title>12c-12t: 18,201</title></rect>
+<text x="807" y="367" fill="#a14422" font-size="14" text-anchor="start" font-weight="700">18,201</text>
+<rect x="571" y="394" width="188.90" height="16" fill="#a14422" rx="2"><title>12c-24t: 33,433</title></rect>
+<text x="807" y="407" fill="#a14422" font-size="14" text-anchor="start" font-weight="700">33,433</text>
+<text x="873" y="128" fill="#122638" font-size="18" text-anchor="start" font-weight="700">CPU do gerador</text>
+<text x="873" y="151" fill="#4b6074" font-size="13" text-anchor="start">% médio na vCPU mais ocupada · 90% indicativo</text>
+<path d="M 873.00 180 V 423" stroke="#dbe4ed"/>
+<text x="873.0" y="174" fill="#4b6074" font-size="12" text-anchor="middle">0</text>
+<path d="M 929.50 180 V 423" stroke="#dbe4ed"/>
+<text x="929.5" y="174" fill="#4b6074" font-size="12" text-anchor="middle">25</text>
+<path d="M 986.00 180 V 423" stroke="#dbe4ed"/>
+<text x="986.0" y="174" fill="#4b6074" font-size="12" text-anchor="middle">50</text>
+<path d="M 1042.50 180 V 423" stroke="#dbe4ed"/>
+<text x="1042.5" y="174" fill="#4b6074" font-size="12" text-anchor="middle">75</text>
+<path d="M 1099.00 180 V 423" stroke="#dbe4ed"/>
+<text x="1099.0" y="174" fill="#4b6074" font-size="12" text-anchor="middle">100</text>
+<path d="M 1076.40 180 V 423" stroke="#a14422" stroke-dasharray="5 4"/>
+<text x="1076.4" y="174" fill="#a14422" font-size="12" text-anchor="middle" font-weight="700">90</text>
+<rect x="873" y="194" width="112.50" height="16" fill="#217461" rx="2"><title>4c-4t: 49,78</title></rect>
+<text x="1109" y="207" fill="#217461" font-size="14" text-anchor="start" font-weight="700">49,78</text>
+<rect x="873" y="234" width="147.41" height="16" fill="#217461" rx="2"><title>4c-8t: 65,22</title></rect>
+<text x="1109" y="247" fill="#217461" font-size="14" text-anchor="start" font-weight="700">65,22</text>
+<rect x="873" y="274" width="134.23" height="16" fill="#217461" rx="2"><title>8c-8t: 59,39</title></rect>
+<text x="1109" y="287" fill="#217461" font-size="14" text-anchor="start" font-weight="700">59,39</text>
+<rect x="873" y="314" width="183.85" height="16" fill="#217461" rx="2"><title>8c-16t: 81,35</title></rect>
+<text x="1109" y="327" fill="#217461" font-size="14" text-anchor="start" font-weight="700">81,35</text>
+<rect x="873" y="354" width="170.61" height="16" fill="#217461" rx="2"><title>12c-12t: 75,49</title></rect>
+<text x="1109" y="367" fill="#217461" font-size="14" text-anchor="start" font-weight="700">75,49</text>
+<rect x="873" y="394" width="203.98" height="16" fill="#a14422" rx="2"><title>12c-24t: 90,25</title></rect>
+<text x="1109" y="407" fill="#a14422" font-size="14" text-anchor="start" font-weight="700">90,25</text>
+<text x="24" y="462" fill="#4b6074" font-size="15" text-anchor="start">Docker/WSL2 · Gerador e captura fixos em 24, 26, 28 e 30 · Os grupos SMT são os expostos pelo guest.</text>
+<text x="24" y="486" fill="#4b6074" font-size="13" text-anchor="start">Checkpoint 1197342 · SHA-256 do manifesto do runtime legado 1da06592b93089944ae25b901ce297482bf94c3ce49520422e89637820737599</text>
+<a href="ryzen-p5-scale-1200.json"><text x="24" y="523" fill="#22608c" font-size="13" text-anchor="start" font-weight="700">Evidência da série (JSON)</text></a>
+<a href="ryzen-p5-scale-1200.csv"><text x="234" y="523" fill="#22608c" font-size="13" text-anchor="start" font-weight="700">Métricas da série (CSV)</text></a>
+<a href="ryzen-p5-generator-1440.json"><text x="429" y="523" fill="#22608c" font-size="13" text-anchor="start" font-weight="700">Qualificação direta do gerador a 1.440 chamadas (JSON)</text></a>
+</g></svg>
