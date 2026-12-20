@@ -1,6 +1,7 @@
 """Read authenticated Call Intelligence data for the loopback-only browser fixture."""
 
 import argparse
+from datetime import datetime, timedelta, timezone
 import hashlib
 from http.client import HTTPConnection
 import json
@@ -17,6 +18,7 @@ ROUTES = {
     source: f"/api/v1/call-intelligence/calls/{source}"
     for source in ("detail", "routing", "media")
 }
+ROUTES["search"] = "/api/v1/call-intelligence/calls"
 
 
 def request(source, identity, token=None):
@@ -65,6 +67,26 @@ def initialize(identity):
     print("PASS: detail and routing returned 401, 403, 404 and 200 for the expected controls")
 
 
+def search(identity, operator):
+    detail = request("detail", identity, operator)
+    assert detail["status"] == 200 and detail["body"]["identity"] == identity
+    started_us = detail["body"]["overview"]["started_us"]
+    assert isinstance(started_us, int)
+    start = datetime.fromtimestamp(started_us // 60_000_000 * 60, timezone.utc)
+    end = start + timedelta(minutes=1)
+    scope = {"from": start.isoformat(timespec="milliseconds").replace("+00:00", "Z"),
+             "to": end.isoformat(timespec="milliseconds").replace("+00:00", "Z"), "node": identity["node"]}
+    viewer = (ROOT / "viewer.token").read_text(encoding="ascii")
+    controls = {"anonymous": request("search", scope)["status"],
+                "viewer": request("search", scope, viewer)["status"]}
+    assert controls == {"anonymous": 401, "viewer": 403}
+    result = request("search", scope, operator)
+    assert result["status"] == 200
+    result.update(scope=scope, controls=controls)
+    Path("/proof/api-search.json").write_text(json.dumps(result, indent=2) + "\n")
+    return result
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("source", choices=["init", *ROUTES])
@@ -80,7 +102,8 @@ def main():
         initialize(identity)
     else:
         token = (ROOT / "operator.token").read_text(encoding="ascii")
-        print(json.dumps(request(args.source, identity, token)))
+        result = search(identity, token) if args.source == "search" else request(args.source, identity, token)
+        print(json.dumps(result))
 
 
 if __name__ == "__main__":
