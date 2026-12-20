@@ -14,6 +14,7 @@ async function simulateAPI(page: Page, settings: {
   callIncidents?: (route: Route) => Promise<void>;
   callRouting?: (route: Route) => Promise<void>;
   callMedia?: (route: Route) => Promise<void>;
+  callRTCP?: (route: Route) => Promise<void>;
   callSearch?: (route: Route) => Promise<void>;
   routingAdmissions?: (route: Route) => Promise<void>;
   health?: (route: Route) => Promise<void>;
@@ -39,6 +40,7 @@ async function simulateAPI(page: Page, settings: {
     if (path === "/api/v1/call-intelligence/calls/incidents" && settings.callIncidents) return settings.callIncidents(route);
     if (path === "/api/v1/call-intelligence/calls/routing" && settings.callRouting) return settings.callRouting(route);
     if (path === "/api/v1/call-intelligence/calls/media" && settings.callMedia) return settings.callMedia(route);
+    if (path === "/api/v1/call-intelligence/calls/media/rtcp" && settings.callRTCP) return settings.callRTCP(route);
     if (path === "/api/v1/call-intelligence/calls" && settings.callSearch) return settings.callSearch(route);
     if (path === "/api/v1/call-intelligence/routing-admissions" && settings.routingAdmissions) return settings.routingAdmissions(route);
     if (path === "/api/v1/system/health/history" && settings.health) return settings.health(route);
@@ -232,6 +234,96 @@ test("Call Intelligence distingue zeros medidos de fluxos de mídia indisponíve
   await expect(events).toHaveCount(0);
   await expect(timeline.getByText(/Use “Consultar mídia por tentativa”/)).toBeVisible();
   expect(mediaRequests).toBe(2);
+});
+
+test("Call Intelligence pagina o histórico RTCP por tentativa sob demanda", async ({ page }) => {
+  const identity = { node: " lab ", boot: "b".repeat(32), logical_call: "a".repeat(64) };
+  const observed = 1797253200123456;
+  const cursor = "opaque/next+page?";
+  const queries: Array<{ attempt: string | null; after: string | null }> = [];
+  let denyHistory = false;
+  let failNext = false;
+  await simulateAPI(page, {
+    callIntelligence: async (route) => route.fulfill({ json: {
+      identity,
+      overview: { state: "ended", started_us: observed, answered_us: observed, ended_us: observed,
+        setup_us: 0, total_us: 0, billable_us: 0, pdd_us: null, answer_sip_code: 200, final_sip_code: 200 },
+      milestones: [], attempts: [], legs: [], sip_trace: null, next: "",
+    } }),
+    callMedia: async (route) => route.fulfill({ json: {
+      truncated: false, attempts: [2, 4].map((attempt) => ({ attempt, observed_us: observed, ingress: {}, egress: {} })),
+    } }),
+    callRTCP: async (route) => {
+      const params = new URL(route.request().url()).searchParams;
+      const attempt = params.get("attempt");
+      const after = params.get("after");
+      queries.push({ attempt, after });
+      for (const [key, value] of Object.entries(identity)) expect(params.get(key)).toBe(value);
+      if (denyHistory) return route.fulfill({ status: 403 });
+      if (attempt === "4") return route.fulfill({ json: { attempt: 4, items: [], next: "" } });
+      expect(attempt).toBe("2");
+      if (after !== null) {
+        expect(after).toBe(cursor);
+        if (failNext) return route.fulfill({ status: 503 });
+        return route.fulfill({ json: {
+          attempt: 2, next: "",
+          items: [{ observed_us: observed + 1, leg: "egress", reporter_ssrc: 9, packet_type: 200,
+            sender: { packets: 12, octets: 1600 }, reports: [] }],
+        } });
+      }
+      return route.fulfill({ json: {
+        attempt: 2, next: cursor,
+        items: [{ observed_us: observed, leg: "ingress", reporter_ssrc: 0, packet_type: 201,
+          reports: [{ source_ssrc: 4294967295, highest_sequence: 44, jitter_ticks: 0, fraction_lost: 32, cumulative_loss: -1 }] }],
+      } });
+    },
+  });
+  await page.goto("/");
+  await signIn(page);
+  await page.getByRole("button", { name: "Call Intelligence" }).click();
+  await page.getByLabel("Nó", { exact: true }).fill(identity.node);
+  await page.getByLabel("Geração do OpenSIPS").fill(identity.boot);
+  await page.getByLabel("Luminor Call ID").fill(identity.logical_call);
+  await page.getByRole("button", { name: "Consultar chamada" }).click();
+  await page.getByRole("button", { name: "Consultar mídia por tentativa" }).click();
+
+  const media = page.getByRole("region", { name: "Mídia por tentativa" });
+  const first = media.getByRole("button", { name: "Consultar histórico RTCP da tentativa 2" });
+  const other = media.getByRole("button", { name: "Consultar histórico RTCP da tentativa 4" });
+  await expect(first).toHaveAttribute("aria-expanded", "false");
+  expect(queries).toEqual([]);
+  await first.click();
+  const history = media.getByRole("table", { name: "Histórico RTCP da tentativa 2" });
+  await expect(history).toContainText(".123456Z");
+  await expect(history).toContainText("Entrada");
+  await expect(history).toContainText("SSRC reportado 4294967295");
+  await expect(history).toContainText("Jitter 0 ticks RTP");
+  await expect(history).toContainText("Perda no intervalo 12,5%");
+  await expect(history).toContainText("Perda acumulada -1");
+  await media.getByRole("button", { name: "Próxima página do RTCP" }).click();
+  await expect(history).toContainText("Saída");
+  await expect(history).toContainText("Pacotes enviados 12");
+  await expect(history).toContainText("Bytes enviados 1600");
+  await expect(media.getByRole("button", { name: "Próxima página do RTCP" })).toBeDisabled();
+  await media.getByRole("button", { name: "Página anterior do RTCP" }).click();
+  await expect(history).toContainText("Perda acumulada -1");
+  failNext = true;
+  await media.getByRole("button", { name: "Próxima página do RTCP" }).click();
+  await expect(media.getByRole("alert")).toBeVisible();
+  await media.getByRole("button", { name: "Página anterior do RTCP" }).click();
+  await expect(history).toContainText("Perda acumulada -1");
+  await other.click();
+  await expect(history).toHaveCount(0);
+  await expect(media.getByText("Sem observações RTCP registradas nesta página.")).toBeVisible();
+  denyHistory = true;
+  await first.click();
+  await expect(media.getByRole("alert")).toContainText("Seu papel não tem permissão");
+  await expect(media.getByRole("table", { name: "Contadores de mídia da tentativa 2" })).toBeVisible();
+  expect(queries).toEqual([
+    { attempt: "2", after: null }, { attempt: "2", after: cursor }, { attempt: "2", after: null },
+    { attempt: "2", after: cursor }, { attempt: "2", after: null },
+    { attempt: "4", after: null }, { attempt: "2", after: null },
+  ]);
 });
 
 test("Call Intelligence consulta os marcos sem depender de uma captura SIP", async ({ page }) => {

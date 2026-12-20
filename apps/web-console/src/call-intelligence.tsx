@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { Data, useResource, type Access } from "./resources";
 import { SIPTraceDetail } from "./sip-ladder";
+import { RTCPHistory } from "./rtcp-history";
 import { healthComponentLabel, healthEvidenceLabel } from "./health-intelligence";
 
 type CallIdentity = { node: string; boot: string; logical_call: string };
@@ -283,7 +284,10 @@ function MediaQualityTable({ attempt, ingress, egress }: { attempt: number; ingr
   </table></div>;
 }
 
-function CallMediaTrace({ resource }: { resource: ReturnType<typeof useResource<MediaTrace>> }) {
+function CallMediaTrace({ access, query, refresh, resource }: {
+  access: Access; query: string; refresh: number; resource: ReturnType<typeof useResource<MediaTrace>>;
+}) {
+  const [historyAttempt, setHistoryAttempt] = useState<number | null>(null);
   return <Data resource={resource}>{({ attempts, truncated }) => <>
     {truncated && <p role="status">Exibindo apenas as primeiras tentativas com medições registradas.</p>}
     {attempts.length === 0 && <p role="status">Sem medições de mídia registradas para esta chamada.</p>}
@@ -305,6 +309,11 @@ function CallMediaTrace({ resource }: { resource: ReturnType<typeof useResource<
         </tbody>
       </table></div>
       <MediaQualityTable attempt={attempt} ingress={ingress} egress={egress} />
+      <button type="button" aria-expanded={historyAttempt === attempt}
+        onClick={() => setHistoryAttempt(historyAttempt === attempt ? null : attempt)}>
+        {historyAttempt === attempt ? "Ocultar" : "Consultar"} histórico RTCP da tentativa {attempt}
+      </button>
+      {historyAttempt === attempt && <RTCPHistory key={refresh} access={access} query={query} attempt={attempt} />}
     </section>)}
   </>}</Data>;
 }
@@ -366,7 +375,7 @@ function CallDetail({ access, query, refresh }: { access: Access; query: string;
       <button type="button" aria-expanded={showMedia} onClick={() => setShowMedia(!showMedia)}>
         {showMedia ? "Ocultar mídia por tentativa" : "Consultar mídia por tentativa"}
       </button>
-      {showMedia && <CallMediaTrace resource={media} />}
+      {showMedia && <CallMediaTrace resource={media} access={access} query={query} refresh={refresh} />}
     </section>
     <section className="panel" aria-label="Eventos observados">
       <h2>Eventos observados</h2>

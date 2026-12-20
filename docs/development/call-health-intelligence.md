@@ -1701,9 +1701,23 @@ GET /api/v1/call-intelligence/calls/media/rtcp aceita node, boot, logical_call e
 
 A migração 00018 acrescenta o índice cronológico e a permissão SELECT para o papel da API. A consulta exige sessão comercial e tentativa de mídia no mesmo snapshot. A página limita os resultados a 64 e usa uma chave estável que inclui o tipo de pacote e o identificador de captura para desempate. O cursor está vinculado à chave comercial e à tentativa. Identificadores de captura não aparecem nos itens. O valor está no cursor de paginação, que não tem finalidade de segredo. Eventos tardios anteriores ao cursor aparecem ao consultar desde a primeira página. Uma tentativa existente sem observações devolve uma lista vazia. Um fato incompleto ou inesperado devolve 503 para evitar que campos ausentes sejam exibidos como zero.
 
-Em PostgreSQL 17 offline, Goose aplicou as migrações até 00018. O teste com leitura sob SET ROLE luminor_alpha_api gravou pelo sink e consultou os 12 registros HEP das duas chamadas SIP previamente capturadas. A prova HTTP do middleware confirmou 401 sem credencial e 403 para viewer. Com operator, o empate no corte entre SR e RR, a troca de Capture ID no mesmo instante e o isolamento por geração passaram. A consulta também recusou cursor de outra tentativa e dados inválidos. A revisão independente conferiu o limite, os grants e a validação de campos obrigatórios. O histórico continua sem uma fonte de janelas em serviço e sem a visualização no console.
+Em PostgreSQL 17 offline, Goose aplicou as migrações até 00018. O teste com leitura sob SET ROLE luminor_alpha_api gravou pelo sink e consultou os 12 registros HEP das duas chamadas SIP previamente capturadas. A prova HTTP do middleware confirmou 401 sem credencial e 403 para viewer. Com operator, o empate no corte entre SR e RR, a troca de Capture ID no mesmo instante e o isolamento por geração passaram. A consulta também recusou cursor de outra tentativa e dados inválidos. A revisão independente conferiu o limite, os grants e a validação de campos obrigatórios. A prova do console está na seção seguinte. O histórico continua sem uma fonte de janelas em serviço.
 
 | Evidência em .worktrees/p7-rtcp-hep-20261219/api-history/ | SHA-256 |
 | --- | --- |
 | replay.log | e60198338dc600c27598fa6959802982fbdf1e3c0c6ce4bc19f812a27426f447 |
 | migrations.log | 39c9dcc68d13b37cef88887a6262f31e6540eab4ec5ad5aa066b70dde3f0ae32 |
+
+### Histórico RTCP no console
+
+O operador abre Mídia por tentativa e solicita o histórico RTCP da tentativa desejada. A tela apresenta o horário UTC com microssegundos, a perna, o emissor e os campos de SR e RR que têm medição. Jitter permanece em ticks RTP e a perda no intervalo usa a fração RTCP sobre 256. O histórico é paginado separadamente dos contadores finais. A troca de tentativa cancela a consulta anterior. Quando uma página falha, os controles permitem voltar ou tentar novamente.
+
+A prova de navegador iniciou a Management API autenticada e o PostgreSQL 17 num contêiner Debian sem rede externa e sem portas publicadas. O replay gravou os datagramas do PCAP pelo sink, e a fixture usou os contadores m1 do journal para abrir a tentativa com troca de fonte. O Chrome confirmou quatro Sender Reports e quatro Receiver Reports em uma única tentativa. O cenário sintético adicional conferiu o cursor, o descarte da página anterior ao trocar de tentativa, o histórico vazio e o retorno após erro. Passaram 35 testes Playwright. As duas outras fixtures reais, de linha do tempo e SIP Ladder, ficaram desativadas nesta execução. A revisão independente encontrou a falha de recuperação da página seguinte e a regressão passou após a correção.
+
+Para reproduzir, monte o repositório em /src, os arquivos attempts.json, correlation.json, switch.hex e media.mixed em /captures, e os binários api.test, goose e luminor-management-api em /proof. Execute lab/verify-call-rtcp-browser.sh no contêiner isolado com nome luminor-rtcp-browser seguido de hífen e 14 algarismos. Defina LUMINOR_RTCP_BROWSER_CONTAINER com esse nome ao executar os testes Playwright locais. A prova usa replay e não ativa coleta RTCP em serviço.
+
+| Evidência em .worktrees/p7-rtcp-console-20261219/ | SHA-256 |
+| --- | --- |
+| console-live.log | ed44de0a2daf217399a1a0a27032e74e8b485f2150ea94866cb4c1ca67af93bf |
+| live/database-replay.log | b2baf698837da29518dfa7fcb2f0d27f6fc2d7b817bd60c5a934423765d9a19b |
+| live/migrations.log | 34a76bb8b0e710d83624d86612f3a98c79d6904eb04f99e9cd337dd95557e034 |

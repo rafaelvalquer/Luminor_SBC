@@ -1,8 +1,12 @@
 # Estado do projeto
 
+## Histórico RTCP por tentativa no console
+
+O Call Intelligence carrega o histórico RTCP sob demanda e pagina dentro da tentativa escolhida. No Chrome, a tentativa com troca de SSRC exibiu quatro SRs e quatro RRs vindos do replay real em PostgreSQL e da Management API autenticada. A regressão também conferiu retorno após erro de página, troca de tentativa e histórico vazio. A ingestão em serviço permanece pendente. [Reprodução e evidências](docs/development/call-health-intelligence.md#histórico-rtcp-no-console)
+
 ## Histórico RTCP por tentativa na API do Call Intelligence
 
-A API já consulta o histórico RTCP por tentativa com a permissão de leitura do Call Intelligence. O PostgreSQL devolveu as 12 observações do replay das duas chamadas. A prova também confirmou o isolamento por chamada e geração, a paginação com timestamps iguais e a rejeição de campos incompletos. A visualização no console e a ingestão em serviço continuam pendentes. [Contrato e evidências](docs/development/call-health-intelligence.md#consulta-do-histórico-rtcp-por-tentativa)
+A API já consulta o histórico RTCP por tentativa com a permissão de leitura do Call Intelligence. O PostgreSQL devolveu as 12 observações do replay das duas chamadas. A prova também confirmou o isolamento por chamada e geração, a paginação com timestamps iguais e a rejeição de campos incompletos. A visualização foi validada no checkpoint acima. A ingestão em serviço continua pendente. [Contrato e evidências](docs/development/call-health-intelligence.md#consulta-do-histórico-rtcp-por-tentativa)
 
 ## Persistência de RTCP após atribuição verificada
 
