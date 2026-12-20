@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from capture_sink import MIB, capture_sink
+from capture_sink import LIGHTSAIL_BATCH_MIB, MIB, capture_sink, valid_lightsail_capture
 from routed_resource import effective_memory_limit
 
 
@@ -35,6 +35,19 @@ class CaptureSinkTest(unittest.TestCase):
                     capture_sink(stream, partial)
             self.assertEqual(source.read_bytes(), b"original")
             self.assertFalse((Path(directory) / "capture.pcap").exists())
+
+    def test_lightsail_small_batch_proof_rejects_size_or_queue_drift(self):
+        payload = b"pcap" * 1024
+        with tempfile.TemporaryDirectory() as directory, patch("capture_sink.sync_range", return_value=123):
+            target = Path(directory) / "capture.pcap"
+            result = capture_sink(io.BytesIO(payload), target, run_bytes=LIGHTSAIL_BATCH_MIB * MIB)
+            self.assertEqual(target.read_bytes(), payload)
+            self.assertTrue(valid_lightsail_capture(result, target.stat().st_size))
+            for wrong in (dict(result, bytes_recebidos=len(payload) - 1),
+                          dict(result, bytes_por_lote=64 * MIB), dict(result, limite_lotes_pendentes=16),
+                          dict(result, pico_fila_lotes=9), None):
+                self.assertFalse(valid_lightsail_capture(wrong, len(payload)))
+            self.assertFalse(valid_lightsail_capture(result, len(payload) + 1))
 
     def test_effective_queue_budget_respects_tightest_cgroup(self):
         with tempfile.TemporaryDirectory() as directory:

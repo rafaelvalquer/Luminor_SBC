@@ -9,6 +9,7 @@ import subprocess
 import sys
 
 from campaign import REFINEMENT_TOLERANCE
+from capture_sink import valid_lightsail_capture
 from hold_plan import DEFAULT_BUDGET, WINDOWS, ResourceLimit, SafetyBudget, hold_plan
 from hold_series import ROOT, atomic_json, controller_lock, digest, executor_alive, now
 from routed_calibration import HOSTS, WARMUP_RESERVE_SECONDS, command, kernel_issues, runtime_index
@@ -105,11 +106,11 @@ def classify_local(report, drained):
 
 
 def qualify(path, host, calls, caps, window, budget, local_runtime=None, job=None, local_sbc_vcpus=2,
-            forwarding="userspace", warmup=False):
+            forwarding="userspace", warmup=False, capture_sink=False):
     job = job or secrets.token_hex(6)
     ssh, payload = command("generator", job, local_runtime, (calls, window), host, forwarding, caps=caps,
                            budget=budget, qualify=True, local_bridge=local_runtime is not None,
-                           local_sbc_vcpus=local_sbc_vcpus, warmup=warmup)
+                           local_sbc_vcpus=local_sbc_vcpus, warmup=warmup, capture_sink=capture_sink)
     plan = hold_plan(calls, caps, window, budget)
     timeout = plan.runtime_s + 45 + (WARMUP_RESERVE_SECONDS if warmup else 0)
     stdout, stderr = path/"qualify-stdout.log", path/"qualify-stderr.log"
@@ -133,7 +134,7 @@ def qualify(path, host, calls, caps, window, budget, local_runtime=None, job=Non
     report = next((json.loads(line)["hold"] for line in lines if line.startswith('{"hold":')), None)
     if result or "TEARDOWN OK" not in lines or not report or not report.get("metrics"):
         return INVALID, job
-    if not report["capture_complete"]:
+    if not capture_sink and not report["capture_complete"]:
         return CAPTURE, job
     if oom(report["metrics"]):
         return RESOURCE, job
@@ -148,9 +149,16 @@ def qualify(path, host, calls, caps, window, budget, local_runtime=None, job=Non
                     or warmup_proof.get("sessoes_ng_finais") != 0 or not warmup_proof.get("sha256")):
                 return INVALID, job
         drained = "NG DRAINED" in lines
-        status = classify_local(report, drained)
-        if forwarding == "kernel" and kernel_issues(report):
-            status = INVALID
+        sink_proof = report.get("capture_sink")
+        if capture_sink and (not report["capture_complete"] or not isinstance(sink_proof, dict)
+                             or sink_proof.get("method") != "fifo_writeback" or sink_proof.get("writer_status") != 0
+                             or sink_proof.get("bytes_verified") is not True
+                             or not valid_lightsail_capture(sink_proof.get("stats"), report.get("pcap_bytes"))):
+            status = CAPTURE
+        else:
+            status = classify_local(report, drained)
+            if forwarding == "kernel" and kernel_issues(report):
+                status = INVALID
         atomic_json(path/"diagnostico.json", {
             "escopo": f"bridge_{forwarding}_local", "host": host, "job": job, "status": status,
             "sessoes_ng_finais": 0 if drained else None, "sha256_runtime_index": sha256(local_runtime).hexdigest(),
@@ -308,6 +316,8 @@ def main():
     parser.add_argument("--diagnostico-local", action="store_true", help="Bridge local sem WireGuard")
     parser.add_argument("--aquecimento", action="store_true",
                         help="uma chamada PCMA validada antes da coorte local Userspace na Lightsail")
+    parser.add_argument("--captura-sink", action="store_true",
+                        help="gravador FIFO integral no diagnóstico local Kernel da Lightsail")
     parser.add_argument("--janela-local", type=int, choices=WINDOWS, help="janela do patamar local, em segundos")
     parser.add_argument("--sbc-vcpus", type=int, choices=(1, 2), help="CPUs do SBC no diagnóstico local")
     parser.add_argument("--caps", type=int, default=10)
@@ -320,6 +330,8 @@ def main():
     args = parser.parse_args()
     if args.aquecimento and (not args.diagnostico_local or (args.sbc, args.forwarding) != ("lightsail", "userspace")):
         parser.error("--aquecimento exige --diagnostico-local --sbc lightsail --forwarding userspace")
+    if args.captura_sink and (not args.diagnostico_local or (args.sbc, args.forwarding) != ("lightsail", "kernel")):
+        parser.error("--captura-sink exige --diagnostico-local --sbc lightsail --forwarding kernel")
     if args.diagnostico_local:
         if args.teto is not None or (args.forwarding != "userspace" and
                                     (args.sbc, args.forwarding) != ("lightsail", "kernel")):
@@ -340,12 +352,15 @@ def main():
                       "chamadas": args.chamadas, "caps": args.caps, "janela_s": window, "inicio_utc": now()}
             if args.aquecimento:
                 result["aquecimento_solicitado"] = True
+            if args.captura_sink:
+                result["captura_solicitada"] = "fifo_writeback"
             checkpoint = path/"checkpoint.json"
             atomic_json(checkpoint, result)
             try:
                 status, _ = qualify(path, args.sbc, args.chamadas, args.caps, window, budget,
                                     local_runtime=runtime_index(args.sbc_runtime), job=job,
-                                    local_sbc_vcpus=sbc_vcpus, forwarding=args.forwarding, warmup=args.aquecimento)
+                                    local_sbc_vcpus=sbc_vcpus, forwarding=args.forwarding, warmup=args.aquecimento,
+                                    capture_sink=args.captura_sink)
             except ResourceLimit as error:
                 status = RESOURCE
                 result["motivo"] = str(error)

@@ -52,7 +52,8 @@ WARMUP_RESERVE_SECONDS = 35
 
 
 def command(role, job, runtime, hold=None, host=None, forwarding="userspace", caps=2, rc2=None,
-            budget=DEFAULT_BUDGET, qualify=False, local_bridge=False, local_sbc_vcpus=2, warmup=False):
+            budget=DEFAULT_BUDGET, qualify=False, local_bridge=False, local_sbc_vcpus=2, warmup=False,
+            capture_sink=False):
     host = host or ("hostinger" if role == "sbc" else "lightsail")
     if host == "lightsail" and role == "sbc" and runtime is None:
         raise ValueError("a Lightsail requer seu próprio runtime validado")
@@ -64,6 +65,9 @@ def command(role, job, runtime, hold=None, host=None, forwarding="userspace", ca
     if warmup and (role != "generator" or not hold or not qualify or not local_bridge or not runtime
                    or (host, forwarding, local_sbc_vcpus) != ("lightsail", "userspace", 1) or rc2):
         raise ValueError("Aquecimento exige diagnóstico local PCMA Userspace na Lightsail")
+    if capture_sink and (role != "generator" or not local_kernel or not hold or not runtime
+                         or local_sbc_vcpus != 1 or rc2 or warmup):
+        raise ValueError("Capture sink exige diagnóstico local PCMA Kernel na Lightsail")
     local_rc2 = bool(rc2 and local_bridge)
     if local_rc2 and (role != "generator" or not qualify or host not in {"hostinger", "lightsail"}
                       or forwarding != "userspace" or runtime is None):
@@ -120,6 +124,8 @@ def command(role, job, runtime, hold=None, host=None, forwarding="userspace", ca
         files["routed_qualify.sh"] = HERE / "routed_qualify.sh"
         files["lab/performance/routed_watch.py"] = HERE / "routed_watch.py"
         files["lab/performance/routed_resource.py"] = HERE / "routed_resource.py"
+    if capture_sink:
+        files["lab/performance/capture_sink.py"] = HERE / "capture_sink.py"
     if local_bridge:
         files["routed_sbc.sh"] = HERE / "routed_sbc.sh"
         for name in ("rc2_report.py", "bridge_internal_latency.py"):
@@ -155,6 +161,8 @@ def command(role, job, runtime, hold=None, host=None, forwarding="userspace", ca
     if warmup:
         entry += " --aquecimento"
         seconds += WARMUP_RESERVE_SECONDS
+    if capture_sink:
+        entry += " --captura-sink"
     memory_mib = 1024 if local_bridge and host == "hostinger" else 275
     queue_wait = 30 if local_rc2 and host == "lightsail" else 0
     lock_option = f"-w {queue_wait}" if queue_wait else "-n"

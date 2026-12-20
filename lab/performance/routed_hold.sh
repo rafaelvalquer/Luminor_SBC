@@ -111,13 +111,23 @@ cleanup() {
 trap cleanup EXIT
 trap 'exit 124' TERM INT HUP
 capture_path=hold.pcap
+native_capture_sink=${LUMINOR_PERF_LIGHTSAIL_KERNEL_CAPTURE_SINK:-0}
+[[ $native_capture_sink == 0 || $native_capture_sink == 1 ]]
 if [[ ${LUMINOR_PERF_RYZEN_CAPTURE_RAM:-0} == 1 ]]; then
-    [[ $partitions && ${LUMINOR_PERF_CAPTURE_SINK:-0} == 0 && -f capture-ram-budget.kib &&
+    [[ $partitions && ${LUMINOR_PERF_CAPTURE_SINK:-0} == 0 && $native_capture_sink == 0 && -f capture-ram-budget.kib &&
        $(findmnt -n -o FSTYPE --mountpoint /capture-ram) == tmpfs ]]
     capture_path=/capture-ram/hold.pcap
     [[ ! -e $capture_path ]]
 fi
-if [[ ${LUMINOR_PERF_CAPTURE_SINK:-} == 1 ]]; then
+capture_sink_args=()
+if [[ $native_capture_sink == 1 ]]; then
+    [[ $local_pcma && $kernel_port_max && $device == lo && ! $partitions &&
+       ! -f /.dockerenv && ${LUMINOR_PERF_CONTAINER:-0} == 0 &&
+       ${LUMINOR_PERF_CAPTURE_SINK:-0} == 0 && ${LUMINOR_PERF_RYZEN_CAPTURE_QUEUE_BATCHES:-8} == 8 &&
+       $(readlink /proc/self/ns/net) != "$(readlink /proc/1/ns/net)" ]]
+    # A fila nativa usa lotes menores sob o limite de 275 MiB da unidade.
+    capture_sink_args=(--queue-batches 8 --batch-mib 8)
+elif [[ ${LUMINOR_PERF_CAPTURE_SINK:-} == 1 ]]; then
     [[ ${LUMINOR_PERF_CONTAINER:-} == 1 && -f /.dockerenv && $device == lo ]]
     queue_batches=${LUMINOR_PERF_RYZEN_CAPTURE_QUEUE_BATCHES:-8}
     if [[ $queue_batches == 16 ]]; then
@@ -128,8 +138,11 @@ if [[ ${LUMINOR_PERF_CAPTURE_SINK:-} == 1 ]]; then
     else
         [[ $queue_batches == 8 ]]
     fi
+    capture_sink_args=(--queue-batches "$queue_batches")
+fi
+if ((${#capture_sink_args[@]})); then
     mkfifo -m 600 capture.pipe
-    python3 -B "$tools/capture_sink.py" hold.pcap --queue-batches "$queue_batches" < capture.pipe > capture-sink.json &
+    python3 -B "$tools/capture_sink.py" hold.pcap "${capture_sink_args[@]}" < capture.pipe > capture-sink.json &
     capture_writer=$!
     tcpdump -B "$buffer_kib" -ni "$device" -w - udp > capture.pipe 2> capture.log &
 else
@@ -184,8 +197,10 @@ callees=()
 sleep 1
 kill -TERM "$capture" && wait "$capture" || capture_status=$?
 capture=
+writer_status=0
 if [[ $capture_writer ]]; then
-    wait "$capture_writer" || capture_status=$?
+    wait "$capture_writer" || writer_status=$?
+    if ((writer_status != 0)); then capture_status=$writer_status; fi
     capture_writer=
     rm -- capture.pipe
 fi
@@ -273,13 +288,28 @@ else
     python3 -B "$tools/hold_rtp.py" inspect hold.pcap --calls "$calls" --seconds "$media" "${sip_window[@]}" "${rtp_args[@]}" \
         > rtp.json || rtp_status=$?
 fi
-python3 - "$calls" "$cps" "$window" "$media" "$uac_status" "$uas_status" "$capture_status" "$sip_status" "$rtp_status" "$metrics_status" "$routing_status" "$kernel_status" "$((SECONDS - analysis_started))" <<'PY'
+python3 - "$calls" "$cps" "$window" "$media" "$uac_status" "$uas_status" "$capture_status" "$sip_status" "$rtp_status" "$metrics_status" "$routing_status" "$kernel_status" "$((SECONDS - analysis_started))" "$native_capture_sink" "$writer_status" "$tools" <<'PY'
 import json
 from hashlib import file_digest
 from pathlib import Path
 import sys
 
-calls, caps, window, media, uac, uas, capture, sip, rtp, metrics, routing_status, kernel_status, analysis_s = map(int, sys.argv[1:])
+calls, caps, window, media, uac, uas, capture, sip, rtp, metrics, routing_status, kernel_status, analysis_s, native, writer = map(int, sys.argv[1:-1])
+pcap = Path("hold.pcap")
+pcap_bytes = pcap.stat().st_size if pcap.is_file() else None
+capture_sink = {}
+if native:
+    sys.path.insert(0, sys.argv[-1])
+    from capture_sink import valid_lightsail_capture
+    try:
+        stats = json.loads(Path("capture-sink.json").read_bytes()) if writer == 0 else None
+    except (OSError, ValueError):
+        stats = None
+    verified = writer == 0 and valid_lightsail_capture(stats, pcap_bytes)
+    capture_sink["capture_sink"] = {"method": "fifo_writeback", "writer_status": writer,
+                                    "bytes_verified": verified, "stats": stats}
+    if not verified:
+        capture = capture or 1
 with Path("capture.log").open() as log:
     complete = any(line.strip() == "0 packets dropped by kernel" for line in log)
 sip_data = json.loads(Path("sip.json").read_text()) if sip == 0 else None
@@ -295,13 +325,13 @@ if routing_data:
 kernel_path = Path("kernel.json")
 kernel = {"kernel_status": kernel_status,
           "kernel": json.loads(kernel_path.read_bytes()) if kernel_path.is_file() and kernel_path.stat().st_size else None}
-print(json.dumps({"hold": {**(kernel if kernel_status >= 0 else {}),
+print(json.dumps({"hold": {**(kernel if kernel_status >= 0 else {}), **capture_sink,
                            "routing": routing_data, "routing_status": routing_status if routing_status >= 0 else None,
                            "rc2_counts": json.loads(counts.read_bytes()) if counts.is_file() and counts.stat().st_size else None,
                            "calls": calls, "caps_configured": caps, "window_s": window, "media_s": media,
                            "uac_status": uac, "uas_status": uas, "capture_complete": complete and capture == 0,
                            "sip": sip_data, "rtp": rtp_data, "samples_sha256": sampler_hash,
-                           "pcap_bytes": Path("hold.pcap").stat().st_size, "rtp_analysis_s": analysis_s,
+                           "pcap_bytes": pcap_bytes, "rtp_analysis_s": analysis_s,
                            "metrics": json.loads(Path("metrics.json").read_text()) if metrics == 0 else None}}))
 PY
 if [[ $local_rc2 ]]; then

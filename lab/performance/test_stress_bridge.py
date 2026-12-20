@@ -69,6 +69,41 @@ class StressBridgeTest(unittest.TestCase):
                 else:
                     self.assertFalse((folder / "diagnostico.json").exists())
 
+    def test_native_capture_requires_successful_writer_and_disk_byte_evidence(self):
+        measured = {"metrics": report()["hold"]["metrics"], "capture_complete": True, "pcap_bytes": 200,
+                    "sip": {"caps_observed": 30}, "caps_configured": 30, "uac_status": 0, "uas_status": 0,
+                    "rtp": {"valid": True, "legs": {name: {"destination_ports": [port]} for name, port in
+                            (("uac_sbc", 20000), ("uas_sbc", 20002))}},
+                    "kernel_status": 0, "kernel": {"valid": True, "ports": [20000, 20002]}}
+        stats = {"bytes": 200, "bytes_recebidos": 200, "bytes_por_lote": 8 * 1024**2,
+                 "limite_lotes_pendentes": 8, "pico_fila_lotes": 2}
+        valid = {"method": "fifo_writeback", "writer_status": 0, "bytes_verified": True, "stats": stats}
+        attempts = ((valid, True, PASS), (None, True, CAPTURE), (valid, False, CAPTURE),
+                    (dict(valid, writer_status=1), True, CAPTURE),
+                    (dict(valid, stats=dict(stats, bytes=199)), True, CAPTURE))
+        for evidence, complete, expected in attempts:
+            with self.subTest(evidence=evidence, complete=complete), tempfile.TemporaryDirectory() as private:
+                folder = Path(private)
+                payload = dict(measured, capture_sink=evidence, capture_complete=complete)
+
+                def fake_process(*args, **options):
+                    lines = [json.dumps({"hold": payload}), "NG DRAINED", "TEARDOWN OK"]
+                    options["stdout"].write(("\n".join(lines) + "\n").encode("ascii"))
+                    launcher = MagicMock()
+                    process = launcher.__enter__.return_value
+                    process.wait.return_value = process.poll.return_value = 0
+                    return launcher
+
+                with (patch("stress_bridge.command", return_value=(["ssh"], "payload")),
+                      patch("stress_bridge.subprocess.Popen", side_effect=fake_process)):
+                    actual, _ = qualify(folder, "lightsail", 150, 30, 60, SafetyBudget(),
+                                        local_runtime=b"index", local_sbc_vcpus=1, forwarding="kernel",
+                                        capture_sink=True)
+                self.assertEqual(actual, expected)
+                diagnostic = json.loads((folder / "diagnostico.json").read_bytes())
+                self.assertEqual(diagnostic["relatorio"]["capture_sink"], evidence)
+                self.assertEqual(diagnostic["status"], expected)
+
     def test_only_proven_sbc_failure_brackets_refinement(self):
         self.assertEqual(next_load([], 50, 400, 2), (50, 60))
         passed = [{"carga": 50, "status": PASS}, {"carga": 100, "status": PASS}]

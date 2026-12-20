@@ -82,6 +82,30 @@ class HoldTopologyTest(unittest.TestCase):
         report["kernel"]["valid"] = False
         self.assertTrue(kernel_issues(report))
 
+    def test_capture_sink_is_opt_in_for_local_lightsail_kernel_and_keeps_caps(self):
+        controls = {"qualify": True, "local_bridge": True, "local_sbc_vcpus": 1, "caps": 30}
+        args = ("generator", "7"*12, b"index", (150, 60), "lightsail", "kernel")
+        base, default_bundle = command(*args, **controls)
+        sink, enabled_bundle = command(*args, capture_sink=True, **controls)
+        self.assertNotIn("--captura-sink", base[-1])
+        self.assertIn("--captura-sink", sink[-1])
+        plan = hold_plan(150, 30, 60)
+        for argv in (base, sink):
+            self.assertIn("MemoryMax=275M", argv[-1])
+            self.assertIn(f"LimitFSIZE={plan.file_mib}M", argv[-1])
+            self.assertIn(f"RuntimeMaxSec={plan.runtime_s}s", argv[-1])
+            self.assertIn("aws-suite.lock", argv[-1])
+        with tarfile.open(fileobj=io.BytesIO(b64decode(default_bundle))) as archive:
+            self.assertNotIn("lab/performance/capture_sink.py", archive.getnames())
+        with tarfile.open(fileobj=io.BytesIO(b64decode(enabled_bundle))) as archive:
+            self.assertIn("lab/performance/capture_sink.py", archive.getnames())
+        for host, mode in (("hostinger", "kernel"), ("lightsail", "userspace"), ("lightsail", "auto")):
+            with self.subTest(host=host, mode=mode), self.assertRaises(ValueError):
+                command(*args[:4], host, mode, capture_sink=True, **controls)
+        for extra in ({"qualify": False}, {"local_bridge": False}, {"local_sbc_vcpus": 2}, {"rc2": object()}):
+            with self.subTest(extra=extra), self.assertRaises(ValueError):
+                command(*args, capture_sink=True, **{**controls, **extra})
+
     def test_lightsail_refuses_sbc_without_runtime(self):
         with self.assertRaises(ValueError):
             command("sbc", "0" * 12, None, (10, 30), "lightsail")

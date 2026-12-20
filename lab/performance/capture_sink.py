@@ -10,6 +10,7 @@ from time import monotonic_ns
 
 
 MIB = 1024**2
+LIGHTSAIL_BATCH_MIB = 8
 
 
 def sync_range(fd, start_byte, end_byte):
@@ -22,10 +23,11 @@ def sync_range(fd, start_byte, end_byte):
 def capture_sink(source, path, *, run_bytes=64*MIB, queue_batches=8):
     if queue_batches not in (8, 16):
         raise ValueError("A fila de gravação admite oito ou dezesseis lotes")
-    written = submitted = flushes = longest = peak_queue = wait_ns = 0
+    incoming = written = submitted = flushes = longest = peak_queue = wait_ns = 0
     pending = deque()
     with path.open("xb", buffering=MIB) as output, ThreadPoolExecutor(max_workers=1) as sync:
         while block := source.read(MIB):
+            incoming += len(block)
             written += output.write(block)
             if written - submitted >= run_bytes:
                 output.flush()
@@ -45,17 +47,31 @@ def capture_sink(source, path, *, run_bytes=64*MIB, queue_batches=8):
         peak_queue = max(peak_queue, len(pending))
         for result in pending:
             longest = max(longest, result.result())
-    return {"bytes": written, "sincronizacoes": flushes, "maior_sincronizacao_ms": longest / 1_000_000,
+    if incoming != written:
+        raise OSError("Contagem gravada divergiu dos bytes recebidos")
+    return {"bytes": written, "bytes_recebidos": incoming, "bytes_por_lote": run_bytes,
+            "sincronizacoes": flushes, "maior_sincronizacao_ms": longest / 1_000_000,
             "limite_lotes_pendentes": queue_batches, "pico_fila_lotes": peak_queue,
             "maior_espera_fila_ms": wait_ns / 1_000_000}
+
+
+def valid_lightsail_capture(stats, pcap_bytes):
+    """Confirme a gravação integral e o orçamento da fila nativa."""
+    return (isinstance(stats, dict) and type(pcap_bytes) is int and pcap_bytes >= 24
+            and stats.get("bytes_recebidos") == stats.get("bytes") == pcap_bytes
+            and stats.get("bytes_por_lote") == LIGHTSAIL_BATCH_MIB * MIB
+            and stats.get("limite_lotes_pendentes") == 8
+            and type(stats.get("pico_fila_lotes")) is int and 1 <= stats["pico_fila_lotes"] <= 8)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("capture", type=Path)
     parser.add_argument("--queue-batches", type=int, choices=(8, 16), default=8)
+    parser.add_argument("--batch-mib", type=int, choices=(LIGHTSAIL_BATCH_MIB, 64), default=64)
     args = parser.parse_args()
-    result = capture_sink(sys.stdin.buffer, args.capture, queue_batches=args.queue_batches)
+    result = capture_sink(sys.stdin.buffer, args.capture, queue_batches=args.queue_batches,
+                          run_bytes=args.batch_mib * MIB)
     if result["bytes"] < 24:
         parser.exit(1, "PCAP sem cabeçalho completo\n")
     print(json.dumps(result))

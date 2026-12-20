@@ -28,6 +28,14 @@ if [[ $# == 5 && $5 == --aquecimento ]]; then
     warmup=yes
     set -- "${@:1:4}"
 fi
+capture_sink=
+unset LUMINOR_PERF_LIGHTSAIL_KERNEL_CAPTURE_SINK
+if [[ $# == 5 && $5 == --captura-sink ]]; then
+    [[ $host,$scope,$sbc_vcpus == lightsail,local-kernel,1 && ! $local_rc2 && ! $warmup &&
+       -f lab/performance/capture_sink.py ]]
+    capture_sink=yes
+    set -- "${@:1:4}"
+fi
 limits=$(python3 -B lab/performance/hold_plan.py node "$calls" "$caps" "$window" "$@")
 read -r lifetime idle_min disk_min media_s ram_min sbc_port_max watch <<< "$limits"
 if [[ $warmup ]]; then
@@ -82,8 +90,8 @@ unshare --net /bin/bash -c '
     ip link set lo up
     ip addr add 192.168.56.10/32 dev lo
     ip addr add 192.168.56.30/32 dev lo
-    root=$1 scope=$2 port_max=$3 sbc_vcpus=$4 media_s=$5 local_rc2=$6 sbc_lifetime=$7 host=$8 warmup=$9
-    shift 9
+    root=$1 scope=$2 port_max=$3 sbc_vcpus=$4 media_s=$5 local_rc2=$6 sbc_lifetime=$7 host=$8 warmup=$9 capture_sink=${10}
+    shift 10
     if [[ $scope == direct ]]; then
         exec /bin/bash "$root/routed_hold.sh" "$1" "$2" "$3" lo "${@:4}"
     fi
@@ -92,6 +100,12 @@ unshare --net /bin/bash -c '
     if [[ $host == lightsail ]]; then generator_cpus=1; fi
     forwarding=userspace
     if [[ $scope == local-kernel ]]; then forwarding=kernel; fi
+    if [[ $capture_sink ]]; then
+        [[ $host,$scope,$sbc_vcpus == lightsail,local-kernel,1 &&
+           $(readlink /proc/self/ns/net) != "$(readlink /proc/1/ns/net)" &&
+           $(ip -o link show | wc -l) -eq 1 &&
+           -z $(ip route show default) && -z $(ip -6 route show default) ]]
+    fi
     taskset -c "0-$((sbc_vcpus-1))" /bin/bash "$root/routed_sbc.sh" routed hold "$forwarding" "$host" "$sbc_lifetime" "$port_max" > local-sbc.log 2>&1 &
     sbc=$!
     hold_pid=
@@ -153,6 +167,7 @@ print(json.dumps(dict(chamadas=1, sessoes_ng_finais=0, sha256=digests, routing=r
     fi
     if [[ ( $local_rc2 && $host == lightsail ) || $forwarding == kernel ]]; then
         if [[ $forwarding == kernel ]]; then export LUMINOR_PERF_LOCAL_KERNEL_PORT_MAX=$port_max; fi
+        if [[ $capture_sink ]]; then export LUMINOR_PERF_LIGHTSAIL_KERNEL_CAPTURE_SINK=1; fi
         LUMINOR_PERF_DEFER_LOCAL_VALIDATION=1 "${hold_command[@]}" &
         hold_pid=$!
         while [[ ! -f capture.ready ]] && kill -0 "$hold_pid" 2>/dev/null; do sleep .1; done
@@ -193,7 +208,7 @@ print(json.dumps(dict(chamadas=1, sessoes_ng_finais=0, sha256=digests, routing=r
     fi
     ((hold_rc == 0)) || exit "$hold_rc"
     printf "%s\n" "NG DRAINED"
-' qualify "$root" "$scope" "$sbc_port_max" "$sbc_vcpus" "$media_s" "$local_rc2" "$lifetime" "$host" "$warmup" "$calls" "$caps" "$window" "$@" || rc=$?
+' qualify "$root" "$scope" "$sbc_port_max" "$sbc_vcpus" "$media_s" "$local_rc2" "$lifetime" "$host" "$warmup" "$capture_sink" "$calls" "$caps" "$window" "$@" || rc=$?
 snapshot > host.after
 cmp host.before host.after
 if [[ $host == lightsail && ( $local_rc2 || $scope == local-kernel ) ]]; then
