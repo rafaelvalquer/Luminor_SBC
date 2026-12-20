@@ -1,0 +1,15 @@
+{
+  "schema": 1,
+  "escopo": "capturas privadas transferidas para retenção local após validar conteúdo integral",
+  "arquivos": [
+    {
+      "job": "c1e08d5e1ddd",
+      "nome_retido": "c1e08d5e1ddd-hold.pcap.gz",
+      "bytes_pcap": 1000890594,
+      "bytes_gzip": 86216832,
+      "sha256_pcap": "04587ccb5b30f8986214fcfe9ae128b790284f617b0f55d650aa784279e42944",
+      "sha256_gzip": "ea552e47682959b3280a3e35fe7264bf5e7115998b2355c43ca101f70c091221",
+      "arquivo_origem": "/var/tmp/luminor-routed-c1e08d5e1ddd/hold.pcap"
+    }
+  ]
+}
