@@ -182,8 +182,13 @@ def quiescent_observability(tools):
         enter(tools["locked_file"](tools["DEPLOY_LOCK"], 0o600, create=True))
         enter(tools["locked_file"](tools["WRITER_LOCK"], 0o640, create=False,
                                   group=grp.getgrnam("opensips").gr_gid))
+        config = tools["settings"](tools["BASE"] / "observability-compiler.env")
+        if ("LUMINOR_OBSERVABILITY_RTCP_WINDOW_JOURNAL" in config
+                or os.path.lexists(tools["BASE"] / "rtcp-w2.env")):
+            raise RuntimeError("snapshot format 1 does not cover the RTCP W2 journal and capture queue")
         queues = {}
-        for stream, directory in tools["STATES"].items():
+        for stream in STREAMS:
+            directory = tools["STATES"][stream]
             identity = rotation.identity(tools["canonical_directory"](directory))
             enter(tools["locked_state"](directory, spool.pw_uid, require_drained=False))
             queues[stream] = enter(rotation.pinned_directory(directory, identity))
@@ -194,7 +199,6 @@ def quiescent_observability(tools):
                     or status.get("MainPID") != "0" or status.get("ControlPID") != "0"):
                 raise RuntimeError(f"stop {unit} before taking a snapshot")
 
-        config = tools["settings"](tools["BASE"] / "observability-compiler.env")
         yield config, queues, journal_owner, spool.pw_uid
 
 

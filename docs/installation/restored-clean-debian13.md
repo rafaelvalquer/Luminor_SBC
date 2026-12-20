@@ -119,3 +119,9 @@ Em QEMU Debian offline com o backup composto, o runner encerrou o guest com SIGK
 Evidências em `.worktrees/p8-restore-preparation-cut/`. O corte na preparação está em `20261215-165519-preparation` e tem logs seriais com SHA-256 `8333e5c859cc1c4d0e278f58daf9004e15ee8b1075011b1323886e967d9baab` e `77b47909a0e178a6eeaffdf987fbe7e1b6a00ac8bf6f6218cc520ae416e38ccc`. O corte repetido após o commit está em `20261215-165733-commit`, com logs `1e8638fd64f7d14632eef700ab10a142826f08c565d19cc5688e8148fa8c3386` e `9e2650f60b2d4c3bea0e14744ad05730b8223b3c5c289c4dd4f4ba7bb665ae6f`.
 
 A comprovação cobre ext4 em guests descartáveis. O armazenamento de metadados exige suporte a `O_TMPFILE`.
+
+### Compatibilidade do snapshot de formato 1 com RTCP W2
+
+O formato 1 preserva CDR e Routing Trace. A preparação compartilhada pelo backup e pela restauração adquire somente os locks dos estados desses dois streams. Quando encontra o journal W2 no contrato ativo ou o arquivo `rtcp-w2.env`, a preparação recusa o formato 1 antes de abrir filas ou publicar arquivos.
+
+Em Debian descartável com systemd e instalação legada, a preparação adquiriu os dois locks com o diretório de estado W2 ausente. Depois, uma configuração de captura W2 de teste levou à recusa antes da serialização. A primeira execução do preflight ocorreu antes da criação do arquivo de lock em `/run`; a repetição aplicou a configuração existente de `systemd-tmpfiles`. A revisão independente e 107 testes Python também passaram. Os logs `backup-python.log` e `backup-systemd-final.log` estão em `.worktrees/p7-w2-retention/`. A prova cobre a compatibilidade da preparação, e a captura e restauração integral de W2 continuam pendentes.

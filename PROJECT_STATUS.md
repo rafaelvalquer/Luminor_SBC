@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Compatibilidade do backup legado com a introdução de W2
+
+O snapshot de formato 1 voltou a adquirir apenas os locks de CDR e Routing Trace. Em um Debian descartável com o perfil legado instalado, a verificação confirmou que o diretório de estado W2 pode estar ausente. Quando identifica W2, a verificação recusa o formato 1 antes de serializar dados, pois esse formato não inclui o journal nem a fila W2. Os 107 testes Python passaram. A próxima etapa é validar um formato de snapshot que preserve todo o estado W2.
+
 ## Retenção opt-in dos arquivos RTCP W2
 
 A expiração W2 usa a política própria `rtcp-window-archive-retention.json` e um timer que sai desabilitado do pacote. A suíte offline e na fila exclusiva da Lightsail confirmou o descarte seletivo e a purga opcional de recibos, com journal ativo, cursor, arquivos recentes e demais streams preservados. Em Debian com systemd, o serviço recusou iniciar sem política e durante restauração. A próxima etapa é incluir journal, cursor, filas W2 e recibos no backup e na restauração. [Procedimento e evidências](docs/installation/unified-debian13.md#retenção-dos-arquivos-rtcp-w2)
