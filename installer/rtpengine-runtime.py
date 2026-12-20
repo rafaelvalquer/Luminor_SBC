@@ -14,6 +14,7 @@ RTPENGINE = "/usr/bin/rtpengine"
 LUMINOR_RTPENGINE = Path("/usr/lib/luminor/sbc/rtpengine/rtpengine")
 LUMINOR_RTPENGINE_MANIFEST = LUMINOR_RTPENGINE.with_name("SHA256SUMS")
 KERNEL_CONTROL = Path("/proc/rtpengine/control")
+RTCP_INGRESS = "/run/luminor-rtcp-ingress/hep.sock"
 
 
 def media_binary():
@@ -75,6 +76,18 @@ def command(config, mode, instance=None):
         raise ValueError("select KERNEL with LUMINOR_MEDIA_MODE instead of setting no-fallback")
     binary = media_binary()
     launch = [binary, f"--config-file={daemon_config}", "--foreground", "--log-stderr", "--nftables-chain=", *options]
+    capture_id = os.environ.get("LUMINOR_RTCP_CAPTURE_ID")
+    if capture_id is not None:
+        if instance is not None:
+            raise ValueError("RTCP W2 capture requires a dedicated ingress for each RC.2 instance")
+        if binary != str(LUMINOR_RTPENGINE):
+            raise ValueError("RTCP W2 capture requires the packaged Luminor RTPengine")
+        if not re.fullmatch(r"[1-9][0-9]{0,9}", capture_id) or int(capture_id) > 2147483647:
+            raise ValueError("LUMINOR_RTCP_CAPTURE_ID must be a positive signed 32-bit integer")
+        if any(key == "homer" or key.startswith("homer-") for key in section):
+            raise ValueError("RTCP W2 capture owns all Homer options in the media service")
+        launch.extend((f"--homer-unix={RTCP_INGRESS}", f"--homer-id={capture_id}",
+                       "--homer-enable-rtcp-monologues"))
     codec_quota = section.get("max-codec-transcoding-sessions")
     if codec_quota is not None:
         if not re.fullmatch(r"-1|[0-9]{1,10}", codec_quota) or int(codec_quota) > 2147483647:

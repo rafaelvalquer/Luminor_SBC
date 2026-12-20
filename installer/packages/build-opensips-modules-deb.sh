@@ -68,6 +68,7 @@ install -m 0644 "$root/engines/opensips/patches/3.6.10-select-deferred-codec-tra
 install -m 0644 "$root/engines/opensips/patches/3.6.10-defer-ng-node-health-until-retry.patch" "$doc/"
 install -m 0644 "$root/engines/opensips/patches/3.6.10-finish-pending-reinvite-on-bye.patch" "$doc/"
 install -m 0644 "$root/engines/opensips/patches/3.6.10-finish-pending-reinvite-on-bye-recovery.patch" "$doc/"
+install -m 0644 "$root/engines/opensips/patches/3.6.10-"{bind-media-attempt,publish-media-observation,capture-media-observation,capture-rtcp-quality,publish-rtcp-windows,sequence-rtcp-windows}.patch "$doc/"
 
 cat > "$stage/DEBIAN/control" <<CONTROL
 Package: luminor-sbc-opensips-modules
@@ -77,6 +78,7 @@ Section: net
 Priority: optional
 Maintainer: Luminor Software <maintainer@luminor.invalid>
 Depends: opensips (= 3.6.10-1), libc6 (>= 2.41)
+X-Luminor-RTCP-Windows: w2
 Description: Luminor SBC OpenSIPS modules for mandatory media anchoring
  Patched TM, RTP Relay, RTPengine, B2B Logic and B2B Entities modules for OpenSIPS 3.6.10-1 on Debian 13.
 CONTROL

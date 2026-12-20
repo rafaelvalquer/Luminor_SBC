@@ -59,6 +59,38 @@ class MediaForwardingTest(unittest.TestCase):
                 self.assertIn("--no-fallback", command)
                 self.assertIn("--nftables-chain=", command)
 
+    def test_w2_uses_only_private_unix_ingress(self):
+        with TemporaryDirectory() as directory:
+            config = Path(directory) / "rtpengine.conf"
+            config.write_text("[rtpengine]\n", encoding="utf-8")
+            with patch.object(runtime, "media_binary", return_value=str(runtime.LUMINOR_RTPENGINE)), \
+                    patch.dict(runtime.os.environ, {}, clear=True):
+                command, _ = runtime.command(config, "USERSPACE")
+                self.assertFalse(any(arg.startswith("--homer") for arg in command))
+
+                runtime.os.environ["LUMINOR_RTCP_CAPTURE_ID"] = "2147483647"
+                command, _ = runtime.command(config, "USERSPACE")
+                self.assertEqual([arg for arg in command if arg.startswith("--homer")], [
+                    "--homer-unix=/run/luminor-rtcp-ingress/hep.sock",
+                    "--homer-id=2147483647", "--homer-enable-rtcp-monologues",
+                ])
+                self.assertIn("--table=-1", command)
+
+                for invalid in ("", "0", "01", "-1", "2147483648", "３"):
+                    with self.subTest(capture_id=invalid):
+                        runtime.os.environ["LUMINOR_RTCP_CAPTURE_ID"] = invalid
+                        with self.assertRaisesRegex(ValueError, "positive signed"):
+                            runtime.command(config, "USERSPACE")
+
+                runtime.os.environ["LUMINOR_RTCP_CAPTURE_ID"] = "1"
+                config.write_text("[rtpengine]\nhomer = 127.0.0.1:9060\n", encoding="utf-8")
+                with self.assertRaisesRegex(ValueError, "owns all Homer options"):
+                    runtime.command(config, "USERSPACE")
+
+                with patch.object(runtime, "media_binary", return_value=runtime.RTPENGINE):
+                    with self.assertRaisesRegex(ValueError, "packaged Luminor"):
+                        runtime.command(config, "USERSPACE")
+
     def test_kernel_flag_requires_packet_evidence(self):
         stream = {"flags": ["RTP", "kernelized"], "stats": {"packets": 100}}
         response = {"tags": {"example": {"medias": [{"streams": [stream]}]}}}

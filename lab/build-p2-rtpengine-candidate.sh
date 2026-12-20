@@ -4,8 +4,8 @@ set -euo pipefail
 repo=$(cd -- "$(dirname -- "$0")/.." && pwd)
 archive=$(realpath -e -- "${1:?provide the RTPengine 12.5.1.31 source archive}")
 out=$(realpath -m -- "${2:?provide a new output directory}")
-if [[ $# -gt 3 || ( $# == 3 && $3 != --test-codec-store ) ]]; then
-    echo "Usage: $0 ARCHIVE NEW_OUTPUT [--test-codec-store]" >&2
+if [[ $# -gt 3 || ( $# == 3 && $3 != --test-codec-store && $3 != --rtcp-w2 ) ]]; then
+    echo "Usage: $0 ARCHIVE NEW_OUTPUT [--test-codec-store|--rtcp-w2]" >&2
     exit 2
 fi
 version=$(dpkg-query -W -f='${Version}' rtpengine-daemon)
@@ -56,6 +56,16 @@ patch -F0 -p1 < "$repo/engines/rtpengine/patches/12.5.1.31-prepare-transcoder-wi
 patch -F0 -p1 < "$repo/engines/rtpengine/patches/12.5.1.31-confirm-bridge-g729-upgrade.patch"
 patch -F0 -p1 < "$repo/engines/rtpengine/patches/12.5.1.31-confirm-g729-bridge-return.patch"
 patch -F0 -p1 < "$repo/engines/rtpengine/patches/12.5.1.31-defer-pcmu-bridge.patch"
+if [[ ${3:-} == --rtcp-w2 ]]; then
+    patches=$repo/engines/rtpengine/patches
+    for feature in observe-rtcp-monologues rtcp-lifecycle-receipts rtcp-media-epochs homer-unix-datagrams; do
+        # P2 moved the SDP publication points in the NG handler. Apply the
+        # rebased NG hunks below and preserve the original P7 changes elsewhere.
+        awk '/^--- a\// { skip = ($0 == "--- a/daemon/call_interfaces.c") } !skip' \
+            "$patches/12.5.1.31-$feature.patch" | patch -F0 -p1
+    done
+    patch -F0 -p1 < "$patches/12.5.1.31-rtcp-w2-ng-after-codec-admission.patch"
+fi
 if ! make -C daemon -j2 RTPENGINE_VERSION=12.5.1.31 with_transcoding=yes rtpengine > "$out/build.log" 2>&1; then
     tail -n 40 "$out/build.log" >&2
     exit 1

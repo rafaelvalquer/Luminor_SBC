@@ -4,8 +4,8 @@ set -euo pipefail
 export LC_ALL=C
 umask 022
 
-if (($# != 3)) || [[ ! $1 =~ ^[0-9][A-Za-z0-9.+~-]*$ ]]; then
-    printf 'Usage: bash %s DEBIAN_VERSION SOURCE_ARCHIVE NEW_OUTPUT_DIR\n' "$0" >&2
+if [[ $# != 3 && ( $# != 4 || $4 != --rtcp-w2 ) ]] || [[ ! $1 =~ ^[0-9][A-Za-z0-9.+~-]*$ ]]; then
+    printf 'Usage: bash %s DEBIAN_VERSION SOURCE_ARCHIVE NEW_OUTPUT_DIR [--rtcp-w2]\n' "$0" >&2
     exit 2
 fi
 version=$1
@@ -16,7 +16,7 @@ output=$(cd -- "$3" && pwd -P)
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
 
-bash "$root/lab/build-p2-rtpengine-candidate.sh" "$archive" "$work/build"
+bash "$root/lab/build-p2-rtpengine-candidate.sh" "$archive" "$work/build" "${@:4}"
 stage=$work/package
 binary=$stage/usr/lib/luminor/sbc/rtpengine/rtpengine
 doc=$stage/usr/share/doc/luminor-sbc-rtpengine
@@ -42,6 +42,10 @@ Depends: rtpengine-daemon (= 12.5.1.31-1), $libraries
 Description: RTPengine daemon with negotiated payload filtering for Luminor SBC
  The daemon and patches are installed separately from the Debian RTPengine.
 CONTROL
+
+if [[ ${4:-} == --rtcp-w2 ]]; then
+    sed -i '/^Description:/i X-Luminor-RTCP-W2: unix-monologues-v1' "$stage/DEBIAN/control"
+fi
 
 package="luminor-sbc-rtpengine_${version}_amd64.deb"
 dpkg-deb --root-owner-group --build "$stage" "$output/$package"

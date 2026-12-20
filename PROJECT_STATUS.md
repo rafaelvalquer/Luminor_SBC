@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Pacotes e inicialização opt-in de RTCP W2
+
+O RTPengine Debian pode ser compilado com P2 e o transporte Unix W2 no mesmo binário. O OpenSIPS usa o journal somente com o mount, o lock de escrita e a identidade provisionados. As regressões offline e na Lightsail confirmaram as negociações comuns nos dois sentidos, a continuidade do legado com W2 desligado e a recusa de `codec-defer` e `codec abort` sem alterar a chamada com W2 ligado. O instalador ainda deve provisionar o perfil e as unidades, e a modalidade diferida precisa encaminhar recibos W2 antes de suportar a combinação. [Evidências](docs/development/call-health-intelligence.md#pacotes-e-inicialização-opt-in-de-rtcp-w2)
+
 ## Rotação e arquivo do journal RTCP W2
 
 A manutenção reconhece o journal W2 quando provisionado e mantém a ordem dos locks do deploy, OpenSIPS e spool. Em Debian offline e na fila exclusiva da Lightsail, a suíte recusou a rotação com fila W2 pendente e o arquivo antes de o cursor alcançar o sucessor. O arquivo do predecessor manteve o SHA-256 e a repetição devolveu o mesmo recibo. CDR e Routing Trace também passaram. A próxima etapa é ativar o perfil W2 no instalador e validar o ciclo de serviços e retenção. [Evidências](docs/development/call-health-intelligence.md#rotação-e-arquivo-do-journal-rtcp-w2)

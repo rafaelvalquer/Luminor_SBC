@@ -102,15 +102,67 @@ fi
     exit 69
 }
 
+w2_journal=${LUMINOR_OBSERVABILITY_RTCP_WINDOW_JOURNAL:-}
+w2_storage=
+if [[ $w2_journal ]]; then
+    if [[ ! $w2_journal =~ ^(/[A-Za-z0-9_.-]+)+/rtcp-window/events\.log$ ||
+          $w2_journal =~ /\.\.?/ || ( $mode != --check && $mode != --activate ) ]]; then
+        echo 'RTCP W2 requires a canonical journal path and guarded signaling activation' >&2
+        exit 69
+    fi
+    w2_storage=${w2_journal%/rtcp-window/events.log}
+    if [[ $mode == --activate && ( ! $writer_lock || $w2_storage != "${LUMINOR_OBSERVABILITY_STORAGE:-}" ) ]]; then
+        echo 'RTCP W2 requires the signaling writer lock and the provisioned mount' >&2
+        exit 69
+    fi
+fi
+
+render_w2() {
+    local enabled=$1
+    if [[ ! $w2_journal ]]; then
+        cat -- "$config"
+        return
+    fi
+    LC_ALL=C awk -v enabled="$enabled" -v journal="$w2_journal" -v storage="$w2_storage" '
+        BEGIN {
+            observations = "modparam(\"rtp_relay\", \"media_observations\", 1)"
+            media = "    subscribe_event(\"E_LUMINOR_MEDIA_OBSERVATION\", \"flatstore:" storage "/routing/events.log\");"
+        }
+        /^[[:space:]]*(include_file|import_file)([^[:alnum:]_]|$)/ { conflict=1 }
+        /"codec_deferred_reoffers"/ &&
+            $0 != "modparam(\"rtp_relay\", \"codec_deferred_reoffers\", 0)" { deferred=1 }
+        /"media_rtcp_windows"|"E_LUMINOR_RTCP_WINDOW"/ { conflict=1 }
+        { print }
+        $0 == observations {
+            parameters++
+            if (enabled) print "modparam(\"rtp_relay\", \"media_rtcp_windows\", 2)"
+        }
+        $0 == media {
+            subscriptions++
+            if (enabled) print "    subscribe_event(\"E_LUMINOR_RTCP_WINDOW\", \"flatstore:" journal "\");"
+        }
+        END {
+            if (deferred) {
+                print "RTCP W2 requires codec_deferred_reoffers to be disabled" > "/dev/stderr"
+                exit 69
+            }
+            if (conflict || parameters != 1 || subscriptions != 1) {
+                print "RTCP W2 requires an unambiguous media observation configuration" > "/dev/stderr"
+                exit 69
+            }
+        }
+    ' "$config"
+}
+
 write_artifact() {
     if [[ $mode != --activate ]]; then
-        cat -- "$config"
+        render_w2 1
         return
     fi
 
     # Keep the guard and OpenSIPS in the same mount namespace. A missing
     # mount can expose identically named directories on the root device.
-    local storage=${LUMINOR_OBSERVABILITY_STORAGE:-} mount_device= drop_cdr=1 drop_routing=1 cdr_file
+    local storage=${LUMINOR_OBSERVABILITY_STORAGE:-} mount_device= drop_cdr=1 drop_routing=1 cdr_file w2_enabled=0
     [[ $storage =~ ^(/[A-Za-z0-9_.-]+)+$ ]] || {
         echo 'Observability activation requires a configured local journal mount' >&2
         return 69
@@ -135,13 +187,22 @@ write_artifact() {
             fi
         fi
         if journal_is_usable "$storage/routing/events.log" "$mount_device"; then drop_routing=0; fi
+        if [[ $w2_journal ]] && journal_is_usable "$w2_journal" "$mount_device" &&
+           [[ $(stat -c '%U:%G' -- "$w2_journal") == opensips:luminor-sbc-evi &&
+              $(stat -c '%U:%G:%a' -- "$w2_storage/rtcp-window") == opensips:luminor-sbc-evi:750 ]] &&
+           legacy_journal_boundary "$w2_journal"; then
+            w2_enabled=1
+        fi
     fi
-    if (( ! drop_cdr && ! drop_routing )) &&
+    if [[ $w2_journal ]] && (( ! w2_enabled )); then
+        echo 'RTCP W2 journal unavailable or incomplete; window publication disabled for this start' >&2
+    fi
+    if (( ! drop_cdr && ! drop_routing )) && [[ ! $w2_journal ]] &&
        ! grep -Fq 'E_LUMINOR_MEDIA_OBSERVATION' -- "$config"; then
         cat -- "$config"
         return
     fi
-    LC_ALL=C awk -v storage="$storage" -v drop_cdr="$drop_cdr" -v drop_routing="$drop_routing" -v cdr_format="$cdr_format" '
+    render_w2 "$w2_enabled" | LC_ALL=C awk -v storage="$storage" -v drop_cdr="$drop_cdr" -v drop_routing="$drop_routing" -v cdr_format="$cdr_format" '
         BEGIN {
             cdr = "    subscribe_event(\"E_LUMINOR_CDR_JOURNAL\", \"flatstore:" storage "/cdr/events.log\");"
             routing = "    subscribe_event(\"E_LUMINOR_ROUTING_ATTEMPT\", \"flatstore:" storage "/routing/events.log\");"
@@ -154,7 +215,7 @@ write_artifact() {
                 (drop_routing || $0 != media)) { suppressed=1; next }
         { print }
         END { if (suppressed) print "Affected journal subscriptions disabled for this start" > "/dev/stderr" }
-    ' "$config"
+    '
 }
 
 legacy_journal_boundary() {
