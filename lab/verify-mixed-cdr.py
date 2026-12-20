@@ -352,6 +352,9 @@ def main():
         parser.error("operational capture requires explicit class rates on the private SBC interface")
     if args.operational_browser and args.operational_web_root is None:
         parser.error("--operational-browser requires the pinned web root")
+    if (args.seconds > 300 and args.health_agent and args.operational_web_root
+            and args.packet_capture == "sip-media" and not args.operational_browser):
+        parser.error("long full observability benchmark requires the browser proof")
     if args.operational_web_root is not None and not args.operational_queries:
         parser.error("--operational-web-root requires --operational-queries")
     if (args.native_sip_metrics or args.operational_queries) and (not explicit or args.link != "sbcv"):
@@ -524,7 +527,8 @@ def main():
             usage["native_sip_metrics"] = {"listener": "127.0.0.1:18888", "before": native_before,
                                            "active_samples": native_samples, "after": native_after}
         if queries is not None:
-            proof = browser_evidence(browser_result) if browser_result is not None else None
+            proof = (browser_evidence(browser_result, workload_seconds=args.seconds)
+                     if browser_result is not None else None)
             usage["operational_queries"] = queries.finish(browser_result=proof)
         if operational is not None:
             usage["operational_capture"].update(operational.verify(args.generator_summary.parent / "mixed.pcap"))

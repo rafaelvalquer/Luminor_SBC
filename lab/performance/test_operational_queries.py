@@ -1,13 +1,14 @@
 import json
 from datetime import datetime, timedelta
 from pathlib import Path
+from tempfile import TemporaryDirectory
 import sys
 import unittest
 from unittest.mock import call, patch
 from urllib.parse import parse_qs, urlsplit
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from mixed_operational_queries import LOGOUT, OperationalQueries
+from mixed_operational_queries import LOGOUT, OperationalQueries, browser_evidence
 
 
 def sessions(count, *, limit=64):
@@ -23,6 +24,47 @@ class OperationalQueriesTest(unittest.TestCase):
                 start = datetime.fromisoformat(intervals["from"][0])
                 end = datetime.fromisoformat(intervals["to"][0])
                 self.assertEqual(end - start, expected)
+
+    def test_browser_legacy_proof_is_preserved_and_long_proof_is_required(self):
+        legacy = {"calls_rendered": 32, "http_status": 200, "logout_status": 204, "samples": 5}
+        with TemporaryDirectory() as directory:
+            proof = Path(directory, "browser-result.json")
+            proof.write_text(json.dumps(legacy))
+            self.assertEqual(browser_evidence(proof), legacy)
+            self.assertEqual(browser_evidence(proof, workload_seconds=300), legacy)
+            with self.assertRaisesRegex(RuntimeError, "incomplete browser operational proof"):
+                browser_evidence(proof, workload_seconds=1800)
+
+    def test_long_browser_proof_requires_all_periodic_samples_in_order(self):
+        elapsed = [250, 2050, 3850, 5650, 7450] + list(range(60_200, 1740_201, 60_000))
+        valid = {"calls_rendered": 32, "http_status": 200, "logout_status": 204, "samples": 34,
+                 "workload_seconds": 1800, "search_window_seconds": 2400, "sample_elapsed_ms": elapsed}
+        with TemporaryDirectory() as directory:
+            proof = Path(directory, "browser-result.json")
+            proof.write_text(json.dumps(valid))
+            self.assertEqual(browser_evidence(proof, workload_seconds=1800), valid)
+            for modified in (
+                {"samples": 33, "sample_elapsed_ms": elapsed[:-1]},
+                {"sample_elapsed_ms": elapsed[:10] + [elapsed[9]] + elapsed[11:]},
+                {"sample_elapsed_ms": elapsed[:-1] + [1720_000]},
+                {"sample_elapsed_ms": elapsed[:-1] + [1756_000]},
+                {"sample_elapsed_ms": [16_000, 17_000, 18_000, 19_000, 20_000] + elapsed[5:]},
+                {"workload_seconds": 300},
+                {"search_window_seconds": 1500},
+            ):
+                with self.subTest(modified=modified):
+                    proof.write_text(json.dumps({**valid, **modified}))
+                    with self.assertRaisesRegex(RuntimeError, "incomplete browser temporal coverage"):
+                        browser_evidence(proof, workload_seconds=1800)
+
+    def test_long_browser_proof_rounds_datetime_fields_to_whole_minutes(self):
+        elapsed = [250, 2050, 3850, 5650, 7450] + list(range(60_200, 900_201, 60_000)) + [941_200]
+        result = {"calls_rendered": 32, "http_status": 200, "logout_status": 204, "samples": len(elapsed),
+                  "workload_seconds": 1001, "search_window_seconds": 1620, "sample_elapsed_ms": elapsed}
+        with TemporaryDirectory() as directory:
+            proof = Path(directory, "browser-result.json")
+            proof.write_text(json.dumps(result))
+            self.assertEqual(browser_evidence(proof, workload_seconds=1001), result)
 
     def test_read_proven_only_after_actual_activity_and_logout(self):
         operations = OperationalQueries(Path("/binaries"), Path("/state"))

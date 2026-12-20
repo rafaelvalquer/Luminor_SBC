@@ -182,7 +182,7 @@ def browser_access(private, password):
             relay.unlink(missing_ok=True)
 
 
-def browser_evidence(path):
+def browser_evidence(path, *, workload_seconds=0):
     deadline = time.monotonic() + 10
     while not path.is_file():
         if time.monotonic() >= deadline:
@@ -191,11 +191,31 @@ def browser_evidence(path):
     if path.stat().st_size > 8192:
         raise RuntimeError("oversized browser proof")
     result = json.loads(path.read_bytes())
-    if (list(sorted(result)) != ["calls_rendered", "http_status", "logout_status", "samples"]
+    keys = {"calls_rendered", "http_status", "logout_status", "samples"}
+    long_window = workload_seconds > 300
+    if long_window:
+        keys.update(("workload_seconds", "search_window_seconds", "sample_elapsed_ms"))
+    if (not isinstance(result, dict) or set(result) != keys
             or type(result["calls_rendered"]) is not int or not 1 <= result["calls_rendered"] <= 64
             or result["http_status"] != 200 or result["logout_status"] != 204
             or type(result["samples"]) is not int or result["samples"] < 2):
         raise RuntimeError("incomplete browser operational proof")
+    if long_window:
+        final_ms = (workload_seconds - 60) * 1000
+        targets = [*range(60_000, final_ms, 60_000), final_ms]
+        elapsed = result["sample_elapsed_ms"]
+        forward_seconds = ((max(20 * 60, workload_seconds + 5 * 60) + 59) // 60) * 60
+        if (type(result["workload_seconds"]) is not int or result["workload_seconds"] != workload_seconds
+                or type(result["search_window_seconds"]) is not int
+                or result["search_window_seconds"] != forward_seconds + 5 * 60
+                or not isinstance(elapsed, list) or len(elapsed) != result["samples"]
+                or len(elapsed) != 5 + len(targets)
+                or any(type(sample) is not int or sample < 0 for sample in elapsed)
+                or any(start >= end for start, end in zip(elapsed, elapsed[1:]))
+                or elapsed[0] > 15_000 or elapsed[4] > 45_000
+                or any(not target <= at <= target + 15_000
+                       for target, at in zip(targets, elapsed[5:], strict=True))):
+            raise RuntimeError("incomplete browser temporal coverage")
     return result
 
 
