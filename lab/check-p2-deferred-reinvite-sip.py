@@ -364,8 +364,11 @@ if __name__ == "__main__":
     parser.add_argument("extra_cancel", type=int, choices=(0, 1))
     parser.add_argument("--prack-transaction", action="store_true")
     parser.add_argument("--codec", choices=("PCMA", "PCMU"), default="PCMA")
+    parser.add_argument("--cancel-side", choices=("caller", "callee"), default="caller")
     parser.add_argument("--rtcp-report-blocks", action="store_true")
     args = parser.parse_args()
+    if args.cancel_side == "callee" and (args.mode != "deferred" or not args.extra_cancel or args.prack_transaction):
+        parser.error("--cancel-side callee requires the deferred CANCEL scenario")
     if args.prack_transaction:
         if args.codec != "PCMA" or args.rtcp_report_blocks:
             parser.error("--prack-transaction requires the standard PCMA fixture")
@@ -388,4 +391,5 @@ if __name__ == "__main__":
         run(args.mode, 0, 488, codec=args.codec, call_factory=call_factory)
         run(args.mode, 1, 487, codec=args.codec, call_factory=call_factory)
         if args.extra_cancel:
-            run(args.mode, 0, 487, cancel=True, codec=args.codec, call_factory=call_factory)
+            side = int(args.cancel_side == "callee")
+            run(args.mode, side, 487, cancel=True, codec=args.codec, call_factory=call_factory)

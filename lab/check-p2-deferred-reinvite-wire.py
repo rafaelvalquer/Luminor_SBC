@@ -44,7 +44,8 @@ def decode(content):
     return result
 
 
-def verify(mode, path, extra_cancel):
+def verify(mode, path, extra_cancel, cancel_side="caller"):
+    assert cancel_side == "caller" or (cancel_side == "callee" and mode == "deferred" and extra_cancel == 1)
     requests, calls = {}, defaultdict(list)
     instances = defaultdict(int)
     sip = []
@@ -106,8 +107,9 @@ def verify(mode, path, extra_cancel):
                     assert phase["defer"] == 1 and (phase_index == 0 or
                                                     phase["generation"] > phases[phase_index - 2]["generation"])
             assert (phases[0]["from"], phases[0]["to"]) == (phases[1]["from"], phases[1]["to"])
-            upstream = "192.168.56.30" if index == 1 else "192.168.56.10"
-            downstream = "192.168.56.10" if index == 1 else "192.168.56.30"
+            from_callee = index == 1 or (index == 2 and cancel_side == "callee")
+            upstream = "192.168.56.30" if from_callee else "192.168.56.10"
+            downstream = "192.168.56.10" if from_callee else "192.168.56.30"
             sbc = "192.168.56.20"
             for gate, status in ((1, 488 if index == 0 else 487), (3, 200), (5, 200)):
                 prepared, settled = phases[gate - 1], phases[gate]
@@ -141,4 +143,4 @@ def verify(mode, path, extra_cancel):
 
 
 if __name__ == "__main__":
-    verify(sys.argv[1], sys.argv[2], int(sys.argv[3]))
+    verify(sys.argv[1], sys.argv[2], int(sys.argv[3]), *sys.argv[4:])

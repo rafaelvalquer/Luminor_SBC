@@ -2263,3 +2263,26 @@ A repetição PCMA manteve o candidato `8692a16` e habilitou os logs de debug ex
 O PCAP `.worktrees/p7-w2-deferred/transport-w2-terminal-debug-reverse-v9-pcma/call.pcap` tem SHA-256 `1ef1c28f7a0de79f8e69bf73721b0a0d59b360facae0e167a2f0334c50012e86`. Foram capturados 69 pacotes, sem descarte pelo capturador. O `opensips.log` da mesma execução contém a busca e a falha de associação.
 
 O próximo candidato deve usar a identidade da transação original, do diálogo e do transporte para reconhecer o CANCEL estabelecido na perna cliente. O fluxo de CANCEL inicial altera o estado da entidade e da tupla e pode encerrar um diálogo estabelecido. A variante recovery já distingue o CANCEL de reoferta. A adaptação precisa preservar essa distinção, reapresentar a resposta às retransmissões sem acionar novamente a lógica da chamada e respeitar o ownership separado das referências do INVITE, do CANCEL e da entidade. A regressão deve cobrir CANCEL isolado com mídia preservada, CANCEL seguido de BYE com DELETE e CLOSE, os dois sentidos e casos sem associação válida. A política de ingresso permanece aplicável às mensagens sem correspondência.
+
+#### Regressão isolada do CANCEL pela perna cliente
+
+Para selecionar a perna cliente em um namespace offline de bancada, use os mesmos binários pareados e um diretório novo por execução.
+
+```bash
+LUMINOR_REINVITE_CANCEL_SIDE=callee \
+LUMINOR_LAB_W2_DEFERRED_JOURNAL=1 \
+LUMINOR_LAB_W2_DEFERRED_CODEC=PCMA \
+  bash lab/run-p2-deferred-reinvite.sh "$modules" "$rtpengine" "$evidence" deferred
+```
+
+O seletor altera somente a origem do terceiro diálogo da matriz. Esse diálogo exige CANCEL encaminhado, 200, 487 e ACK, preserva RTP e RTCP e executa hold e resume antes do BYE normal. O oráculo de fio aplica as mesmas expectativas aos endereços da direção escolhida. A execução usa transporte funcional do início ao fim.
+
+Os binários W2 v9 devolveram 403 no CANCEL dessa direção em PCMA e PCMU. Na variante recovery v9, com W2 desabilitado, passaram os três diálogos PCMA, incluindo a preservação de mídia, as mudanças de direção e zero sessões após BYE. Os controles padrão W2 v9 passaram em PCMA e PCMU. Todas as capturas registraram zero descartes.
+
+| PCAP em `.worktrees/p7-w2-deferred/` | SHA-256 |
+| --- | --- |
+| `cancel-side-control-w2-pcma/call.pcap` | `bd8e7ae072d7907defa2b68a9bb60d9f1b38cbf339c7b5c083cdcecbeee72330` |
+| `cancel-side-control-w2-pcmu/call.pcap` | `7edbe8e18204b0faead51e7c48a9eb85df2b241834a017d87702f475bd74b021` |
+| `cancel-side-control-recovery-pcma/call.pcap` | `20aac127043535bc95d665c3963a13f892cf383f0dbd30d4fea8513415d5b956` |
+| `cancel-side-baseline-w2-pcma/call.pcap` | `7ee8a0c2e1355dd7f4d85130101354c01acdcd00b1660263640c9f42aa98d7b1` |
+| `cancel-side-baseline-w2-pcmu/call.pcap` | `78ef25cc63a45f71ec2bf97a40a45d66d1bd55ca02780819cddd2519dd410562` |

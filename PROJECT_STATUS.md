@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Regressão isolada do CANCEL pela perna cliente
+
+A bancada aceita selecionar a perna cliente para o CANCEL de um re-INVITE isolado. Sem erro de transporte nem BYE concorrente, o W2 atual respondeu 403 em PCMA e PCMU. O perfil recovery passou o mesmo teste em PCMA, preservou RTP e RTCP, completou hold e resume e encerrou depois com zero sessões. Os controles W2 pela perna de origem continuaram passando nos dois codecs. A falha permanece aberta no W2. [Comando, resultados e capturas](docs/development/call-health-intelligence.md#regressão-isolada-do-cancel-pela-perna-cliente)
+
 ## Associação do CANCEL à reoferta na perna cliente
 
 A captura e o log passivo do candidato `8692a16` confirmaram que o TM encontra o re-INVITE, mas o manipulador de CANCEL do perfil W2 procura somente na tabela servidor. Na perna cliente, o CANCEL válido retorna à rota de ingresso e recebe 403. A revisão também mostrou que encaminhá-lo pelo fluxo de CANCEL inicial alteraria o estado da chamada estabelecida. O gate segue em falha até o despacho distinguir o CANCEL da reoferta, preservar o diálogo e liberar as referências TM nos dois sentidos. [Diagnóstico e critérios de aceitação](docs/development/call-health-intelligence.md#cancel-da-reoferta-na-perna-cliente)

@@ -67,6 +67,8 @@ sed -i "1i mpath=\"$modules/\"" opensips.cfg
 media_options=()
 endpoint_driver="$here/check-p2-deferred-reinvite-sip.py"
 endpoint_args=("$mode" "${LUMINOR_REINVITE_CANCEL:-1}")
+cancel_side=${LUMINOR_REINVITE_CANCEL_SIDE:-caller}
+[[ $cancel_side == caller || $cancel_side == callee ]]
 prack_transaction=${LUMINOR_REINVITE_PRACK_TRANSACTION:-0}
 prack_rack=${LUMINOR_REINVITE_PRACK_RACK:-0}
 prack_sequence=${LUMINOR_REINVITE_PRACK_SEQUENCE:-0}
@@ -209,6 +211,11 @@ if [[ -n $snippet ]]; then
         opensips.cfg > opensips-test.cfg
     mv opensips-test.cfg opensips.cfg
 fi
+if [[ $cancel_side == callee ]]; then
+    [[ $mode == deferred && ${LUMINOR_REINVITE_CANCEL:-1} == 1 &&
+        $endpoint_driver == "$here/check-p2-deferred-reinvite-sip.py" && $prack_transaction == 0 ]]
+    endpoint_args+=(--cancel-side "$cancel_side")
+fi
 if [[ $w2_journal == 1 ]]; then
     [[ -z $snippet && $codec_policy == 0 && $prack_transaction == 0 && $prack_rack == 0 &&
         $prack_sequence == 0 && $recovery == 0 ]]
@@ -338,6 +345,7 @@ if [[ $codec_policy == 1 ]]; then
 elif [[ $prack_rack == 1 ]]; then
     python3 "$endpoint_driver" --check-wire . > rack-wire.json
 elif [[ $prack_transaction != 1 && $prack_sequence != 1 && $reliable_media != 1 ]]; then
-    python3 "$here/check-p2-deferred-reinvite-wire.py" "$mode" signaling-wire.tsv "${LUMINOR_REINVITE_CANCEL:-1}" > ng-summary.json
+    python3 "$here/check-p2-deferred-reinvite-wire.py" "$mode" signaling-wire.tsv \
+        "${LUMINOR_REINVITE_CANCEL:-1}" "$cancel_side" > ng-summary.json
 fi
 if grep -E 'runtime error:|UndefinedBehaviorSanitizer' rtpengine.log; then exit 1; fi
