@@ -14,6 +14,7 @@ from rc2_report import negotiated_ports, sdp_ports
 SOURCE_SHA256 = "6cadd6ed64ed7403bd17be4c3d869a188c2df0ca19332fa9e021ba4a8e909870"
 SBC_PORT = 5060
 FIRST_ENDPOINT_PORT = 5060
+LOOPBACK_CAPTURE_SKEW_NS = 10_000
 UAC_IP = "192.168.56.10"
 UAS_IP = "192.168.56.30"
 SBC_IP = "192.168.56.20"
@@ -88,12 +89,14 @@ def partition_signaling(capture, pairs, seconds, *, direct=False):
     for pair in pairs:
         leg = "direct" if direct else "uac"
         target_port = pair.sip_port if direct else SBC_PORT
-        uac = verify(capture, pair.calls, seconds, leg,
+        # A entrega em loopback pode intercalar registros de diálogos independentes.
+        # A validação conserva os horários e a ordem obrigatória dentro de cada diálogo.
+        uac = verify(capture, pair.calls, seconds, leg, capture_skew_ns=LOOPBACK_CAPTURE_SKEW_NS,
                      ports=(pair.sip_port, target_port), include_extents=True)
         extents.append(retain(uac, "uac"))
         entry = {"sip_port": pair.sip_port, "caps_configured": pair.caps, "uac": uac}
         if not direct:
-            uas = verify(capture, pair.calls, seconds, "uas",
+            uas = verify(capture, pair.calls, seconds, "uas", capture_skew_ns=LOOPBACK_CAPTURE_SKEW_NS,
                          ports=(SBC_PORT, pair.sip_port), include_extents=True)
             retain(uas, "uas")
             entry["uas"] = uas

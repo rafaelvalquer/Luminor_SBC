@@ -47,7 +47,8 @@ class PcmaShardPlanTest(unittest.TestCase):
 
     def test_global_rate_rejects_a_delayed_pair_with_common_plateau(self):
         _, pairs = make_plan(20, 4, 60, 2, SafetyBudget())
-        def cohort(_, calls, seconds, leg, *, ports, include_extents):
+        def cohort(_, calls, seconds, leg, *, ports, include_extents, capture_skew_ns):
+            self.assertEqual(capture_skew_ns, 10_000)
             del seconds, include_extents
             shift = 500_000_000 if 5061 in ports else 0
             start = 9_000_000_000 + shift

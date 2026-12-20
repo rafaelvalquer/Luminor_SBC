@@ -62,7 +62,12 @@ if [[ -f $root/rc2/profile.json ]]; then
     python3 -B "$tools/routed_rc2.py" generator "$root/rc2" "$hold" "$media"
 else
     sed "s/5500/$((hold*1000))/" p0-uac.xml > hold-uac.xml
-    sed "s/12000/$(((hold+20)*1000))/" p0-uas.xml > hold-uas.xml
+    uas_edits=(-e "s/12000/$(((hold+20)*1000))/")
+    if [[ $partitions ]]; then
+        # Um ACK repetido fica no mesmo diálogo, sem reiniciar a mídia nem substituir o 200 BYE.
+        uas_edits+=(-e '/<recv request="BYE"/i\  <recv request="ACK" optional="true" advance_state="false"/>')
+    fi
+    sed "${uas_edits[@]}" p0-uas.xml > hold-uas.xml
     python3 -B "$tools/hold_rtp.py" generate "$media"
 fi
 
@@ -82,6 +87,13 @@ cleanup() {
 }
 trap cleanup EXIT
 trap 'exit 124' TERM INT HUP
+capture_path=hold.pcap
+if [[ ${LUMINOR_PERF_RYZEN_CAPTURE_RAM:-0} == 1 ]]; then
+    [[ $partitions && ${LUMINOR_PERF_CAPTURE_SINK:-0} == 0 && -f capture-ram-budget.kib &&
+       $(findmnt -n -o FSTYPE --mountpoint /capture-ram) == tmpfs ]]
+    capture_path=/capture-ram/hold.pcap
+    [[ ! -e $capture_path ]]
+fi
 if [[ ${LUMINOR_PERF_CAPTURE_SINK:-} == 1 ]]; then
     [[ ${LUMINOR_PERF_CONTAINER:-} == 1 && -f /.dockerenv && $device == lo ]]
     queue_batches=${LUMINOR_PERF_RYZEN_CAPTURE_QUEUE_BATCHES:-8}
@@ -99,7 +111,7 @@ if [[ ${LUMINOR_PERF_CAPTURE_SINK:-} == 1 ]]; then
     tcpdump -B "$buffer_kib" -ni "$device" -w - udp > capture.pipe 2> capture.log &
 else
     [[ ${LUMINOR_PERF_RYZEN_CAPTURE_QUEUE_BATCHES:-8} == 8 ]]
-    tcpdump -B "$buffer_kib" -ni "$device" -w hold.pcap udp > capture.log 2>&1 &
+    tcpdump -B "$buffer_kib" -ni "$device" -w "$capture_path" udp > capture.log 2>&1 &
 fi
 capture=$!
 for ((attempt=0; attempt<30; attempt++)); do
@@ -156,6 +168,15 @@ fi
 kill -TERM "$sampler"
 wait "$sampler"
 sampler=
+if [[ $capture_path != hold.pcap ]]; then
+    copy_started=$SECONDS
+    python3 -B "$tools/capture_sink.py" hold.pcap.tmp < "$capture_path" > capture-persist.json
+    cmp -s -- "$capture_path" hold.pcap.tmp
+    mv -- hold.pcap.tmp hold.pcap
+    python3 -B -c 'import os; fd = os.open(".", os.O_RDONLY | os.O_DIRECTORY); os.fsync(fd); os.close(fd)'
+    rm -- "$capture_path"
+    printf '%s\n' "$((SECONDS - copy_started))" > capture-ram-persist-s.txt
+fi
 sip_status=0 rtp_status=0 metrics_status=1
 tcpdump -nr hold.pcap -w hold-sip.pcap "$sip_filter" > sip-capture.log 2>&1 || sip_status=$?
 if ((sip_status == 0)); then

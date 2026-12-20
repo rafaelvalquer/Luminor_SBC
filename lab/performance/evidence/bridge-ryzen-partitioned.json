@@ -1123,6 +1123,358 @@
         "uas-1.csv": "f48120d47c0681315fc680a6a26b8360788002fb9d7931bffeaab936c623269d",
         "uas-2.csv": "fe46ba7afd2651c68f4ecf084f530b0791add5e18de0910b2df8bfa93db718b6"
       }
+    },
+    {
+      "container": "luminor-perf-ryzen-pcma-pairs-bridge-1400",
+      "status": "FAIL_SBC",
+      "captura_valida": false,
+      "profile": "bridge_userspace_pcma_ryzen_local_pares",
+      "chamadas_ofertadas": 1400,
+      "caps_configurados": 280,
+      "janela_alvo_s": 60,
+      "opensips_shm_mib": 64,
+      "cpus_sbc": [
+        16,
+        18
+      ],
+      "cpus_gerador_captura": [
+        20,
+        22,
+        24,
+        26
+      ],
+      "captura_descartes_kernel": 12585795,
+      "pcap_bytes": 3010977484,
+      "resultado_por_sipp": {
+        "uac-1": {
+          "concluidas": 0,
+          "falhas": 700
+        },
+        "uac-2": {
+          "concluidas": 0,
+          "falhas": 700
+        },
+        "uas-1": {
+          "concluidas": 0,
+          "falhas": 689
+        },
+        "uas-2": {
+          "concluidas": 0,
+          "falhas": 690
+        }
+      },
+      "sessoes_ng_finais": 0,
+      "gravador": {
+        "bytes": 3010977484,
+        "sincronizacoes": 45,
+        "maior_sincronizacao_ms": 16306.399717
+      },
+      "opensips_erros_shm": 76,
+      "opensips_erros_contexto_rtp": 42,
+      "cgroup_eventos_memoria": {
+        "low": 0,
+        "high": 0,
+        "max": 0,
+        "oom": 0,
+        "oom_kill": 0,
+        "oom_group_kill": 0
+      },
+      "sha256_arquivos": {
+        "bridge.json": "0be995a363b949ff468ec56d7abb15590ae5e592965f11c6566f0590bfda309b",
+        "capture.log": "2d17f87d4366fb06ed30b14a67e08921902bf03a0e3280dd1a180224287b3c48",
+        "sip.log": "498f76b1fe74f213287c75b301e85da3ba9ea24c3ee3ba0ba7c1f9d34595a0ab",
+        "hold-sip.pcap": "6e0f2024fab79a079aa148322a7c9c41f2e48670ec0026cfc4d18f1e7c6687c9",
+        "samples.jsonl": "300f4beb43b3fb8c01b08aeee8b159e5b3f45cad67bac69cb21ff7ff7c560cf2",
+        "partitions.json": "6959e011fc876f7a183cb4dab8fff3f516909c11699e664766cd66d982c38738",
+        "opensips-benchmark.cfg": "a9f43a1f484c43b5fdbdf49f377852ab152cacbe5d7e309d91e2877a0c4f0aa7",
+        "ng-after.json": "6ca855a97cb88f5944aca10d214a1d73d64d42c1b783701f7481f1d5ce18f593",
+        "uac-1.csv": "d98898c31fcd4d360d00f90ed3269f2c733c0ca3b3ea09af33439e14a2b48246",
+        "uac-2.csv": "0b21b3c4164c60f650d94f82424f3f844036fed370d4a03bf796d3aafe55e449",
+        "uas-1.csv": "58c44c38c590bdc255c938a8970adc5060ddb6982cfb70e36f441a2c74875463",
+        "uas-2.csv": "cec2771872570cee5978b6ed138731ad4810dcea26f52c9e560b2c4d56c2ceba"
+      }
+    },
+    {
+      "container": "luminor-perf-ryzen-pcma-pairs-bridge-1300",
+      "status": "INVALIDO_CAPTURA",
+      "captura_valida": false,
+      "profile": "bridge_userspace_pcma_ryzen_local_pares",
+      "chamadas_ofertadas": 1300,
+      "caps_configurados": 260,
+      "janela_alvo_s": 60,
+      "opensips_shm_mib": 64,
+      "cpus_sbc": [
+        16,
+        18
+      ],
+      "cpus_gerador_captura": [
+        20,
+        22,
+        24,
+        26
+      ],
+      "captura_descartes_kernel": 2302826,
+      "pcap_bytes": 4200500643,
+      "resultado_por_sipp": {
+        "uac-1": {
+          "concluidas": 642,
+          "falhas": 8
+        },
+        "uac-2": {
+          "concluidas": 639,
+          "falhas": 11
+        },
+        "uas-1": {
+          "concluidas": 642,
+          "falhas": 8
+        },
+        "uas-2": {
+          "concluidas": 639,
+          "falhas": 11
+        }
+      },
+      "sessoes_ng_finais": 0,
+      "gravador": {
+        "bytes": 4200500643,
+        "sincronizacoes": 63,
+        "maior_sincronizacao_ms": 7947.934345
+      },
+      "opensips_erros_shm": 0,
+      "opensips_erros_contexto_rtp": 0,
+      "cgroup_eventos_memoria": {
+        "low": 0,
+        "high": 0,
+        "max": 0,
+        "oom": 0,
+        "oom_kill": 0,
+        "oom_group_kill": 0
+      },
+      "sha256_arquivos": {
+        "bridge.json": "d49a9767d76a7f9cbed4b2a1c3f961ee4c89fdcfce3e8f057fb1356f80da76c3",
+        "capture.log": "1304aed33d28f6c8532a8ede5bade607efb4837252a129f8e69a6449df3312e2",
+        "sip.log": "387d635c1858748a0df02956bdd26d5665190ce3725af52bad5bc44df97a16d3",
+        "hold-sip.pcap": "a367e28f095ef0145cc010c4784c797db0051642fe50a7409fa4f41384dc1cfd",
+        "samples.jsonl": "c3782314f166db54b2e8121aa97be82c7fee768cae95c6b78ad4ddb66e97fa6b",
+        "partitions.json": "ebaaa45d80c2e2350e7d7a50c85caf58483d7a3a302e8ec7afd279187e6c03d6",
+        "opensips-benchmark.cfg": "a9f43a1f484c43b5fdbdf49f377852ab152cacbe5d7e309d91e2877a0c4f0aa7",
+        "ng-after.json": "6ca855a97cb88f5944aca10d214a1d73d64d42c1b783701f7481f1d5ce18f593",
+        "uac-1.csv": "a64b81d1e37464e993828fdacb186caff5f84d9b0984a33c053d910367d11556",
+        "uac-2.csv": "2b429d4cc1437cf3a8468d9bfef285ac96e42406abeb047eba3e37854df1451e",
+        "uas-1.csv": "4be203339e7abc2df5015b4c635cbc677ca018d311eb9a54c7fedc8449ee1274",
+        "uas-2.csv": "4f21732c20ad8f18735e6b5c5765b1591283ced616edafa09b40849ed2b4286f"
+      }
+    },
+    {
+      "container": "luminor-perf-ryzen-pcma-pairs-bridge-1600-shm96",
+      "status": "INVALIDO_SCENARIO_SIPP",
+      "profile": "bridge_userspace_pcma_ryzen_local_pares",
+      "chamadas_ofertadas": 1600,
+      "caps_configurados": 320,
+      "janela_alvo_s": 60,
+      "opensips_shm_mib": 96,
+      "memoria_limite_bytes": 3221225472,
+      "captura_descartes_kernel": 0,
+      "captura_completa": true,
+      "pcap_bytes": 5412631392,
+      "gravador": {
+        "bytes": 5412631392,
+        "sincronizacoes": 81,
+        "maior_sincronizacao_ms": 4821.368879,
+        "limite_lotes_pendentes": 16,
+        "pico_fila_lotes": 16,
+        "maior_espera_fila_ms": 0.016962
+      },
+      "sessoes_ng_finais": 0,
+      "opensips_erros_shm": 0,
+      "resultado_por_sipp": {
+        "uac-1": {
+          "concluidas": 764,
+          "falhas": 36,
+          "inesperadas": 0,
+          "timeout": 36
+        },
+        "uac-2": {
+          "concluidas": 764,
+          "falhas": 36,
+          "inesperadas": 0,
+          "timeout": 36
+        },
+        "uas-1": {
+          "concluidas": 764,
+          "falhas": 36,
+          "inesperadas": 36,
+          "timeout": 0
+        },
+        "uas-2": {
+          "concluidas": 764,
+          "falhas": 36,
+          "inesperadas": 36,
+          "timeout": 0
+        }
+      },
+      "sip_por_perna_e_porta": {
+        "uac/5061": {
+          "INVITE": 800,
+          "INVITE_100": 800,
+          "INVITE_200": 800,
+          "ACK": 800,
+          "BYE": 800,
+          "BYE_200": 764,
+          "BYE_sem_200": 36,
+          "INVITE_200_sem_ACK": 0,
+          "ACK_sem_BYE_200": 36
+        },
+        "uac/5060": {
+          "INVITE": 800,
+          "INVITE_100": 800,
+          "INVITE_200": 800,
+          "ACK": 800,
+          "BYE": 800,
+          "BYE_200": 764,
+          "BYE_sem_200": 36,
+          "INVITE_200_sem_ACK": 0,
+          "ACK_sem_BYE_200": 36
+        },
+        "uas/5061": {
+          "INVITE": 800,
+          "INVITE_200": 800,
+          "ACK": 800,
+          "BYE": 800,
+          "BYE_200": 764,
+          "BYE_sem_200": 36,
+          "INVITE_200_sem_ACK": 0,
+          "ACK_sem_BYE_200": 36
+        },
+        "uas/5060": {
+          "INVITE": 800,
+          "INVITE_200": 800,
+          "ACK": 800,
+          "BYE": 800,
+          "BYE_200": 764,
+          "BYE_sem_200": 36,
+          "INVITE_200_sem_ACK": 0,
+          "ACK_sem_BYE_200": 36
+        }
+      },
+      "uas_dialogos_ack_unico_e_bye_200": 1528,
+      "uas_dialogos_ack_repetido_e_bye_sem_200": 72,
+      "sha256_arquivos": {
+        "bridge.json": "34ab4ec15c4d6f827b861d33dc3d5d2717160e8d1e41a3f2da60f6b84ca7852f",
+        "capture.log": "b61ec40a4fa5cc61a20f3be1cf767dd09957f07747d7371d85afb3f9d12cebf4",
+        "capture-sink.json": "8c26dc4bfbf627af74eeb8bcf70361ea4f36902df16771a7d2f8a8137691e62d",
+        "capture-memory-max.bytes": "e299e7e064963e64b8955bf05efe3e8151603ac8410068ae44c09285dd88707b",
+        "sip.log": "075fb9884e999544df94b15776aec9b5f54b53d24d5d10024e123f6e7a5cb800",
+        "samples.jsonl": "3866df27a5e68831f52744bcfe1f01122f5d04752b16a56a323e0a33ae49cca3",
+        "partitions.json": "da57449006c79126d683e09a364884466e98080e12fa188d15d1e7c14b9f39f0",
+        "ng-after.json": "6ca855a97cb88f5944aca10d214a1d73d64d42c1b783701f7481f1d5ce18f593",
+        "uac-1.csv": "d21e0ee37a435b1e69cb82ea96d9b2f37174af7c0afc8da251c6fe61a06154a9",
+        "uac-2.csv": "db47b20bdea05e763cb7c12d931101abd433a5fcc605a551765cd85c21c71646",
+        "uas-1.csv": "cc1d1b3b71a439bd11099f6c72839a96f84ec7bb6bc37881df054b6efac98b6b",
+        "uas-2.csv": "dde660cfde04034e6cf8f6ed9fe6647eea69a51feb0232eb298b0465b2c6657b",
+        "hold-sip.pcap": "6cd03855bab5e165b0a1f1e9728dabd55b195e7ef3970251fad4040da3350163",
+        "sip-transactions-counts.json": "ee7c9171842ec8681a7349f136a214a5c2db327d0d16918ee0ab970c24146ea3"
+      }
+    },
+    {
+      "container": "luminor-perf-ryzen-pcma-pairs-bridge-1300-q16",
+      "status": "INVALIDO_CAPTURA",
+      "profile": "bridge_userspace_pcma_ryzen_local_pares",
+      "chamadas_ofertadas": 1300,
+      "caps_configurados": 260,
+      "janela_alvo_s": 60,
+      "opensips_shm_mib": 64,
+      "memoria_limite_bytes": 3221225472,
+      "captura_descartes_kernel": 4758554,
+      "captura_completa": false,
+      "pcap_bytes": 3950480965,
+      "gravador": {
+        "bytes": 3950480965,
+        "sincronizacoes": 59,
+        "maior_sincronizacao_ms": 13156.81831,
+        "limite_lotes_pendentes": 16,
+        "pico_fila_lotes": 16,
+        "maior_espera_fila_ms": 0.01602
+      },
+      "sessoes_ng_finais": 0,
+      "opensips_erros_shm": 0,
+      "resultado_por_sipp": {
+        "uac-1": {
+          "concluidas": 650,
+          "falhas": 0,
+          "inesperadas": 0,
+          "timeout": 0
+        },
+        "uac-2": {
+          "concluidas": 650,
+          "falhas": 0,
+          "inesperadas": 0,
+          "timeout": 0
+        },
+        "uas-1": {
+          "concluidas": 650,
+          "falhas": 0,
+          "inesperadas": 0,
+          "timeout": 0
+        },
+        "uas-2": {
+          "concluidas": 650,
+          "falhas": 0,
+          "inesperadas": 0,
+          "timeout": 0
+        }
+      },
+      "sip_concluidas_comprovadas": 1300,
+      "telemetria_janela_completa": false,
+      "sha256_arquivos": {
+        "bridge.json": "95c650bcb726bd222d74bb17a12a5d178d58026a03872df69d971ebb161ca095",
+        "capture.log": "f6d4c51926df2dc1d3f316562dd169eaf61fa48806307cb46029bca531d0b2d0",
+        "capture-sink.json": "20248f8a6426457070c65be2dadde09c373eb82a63043f139d9a0cb0136508b1",
+        "capture-memory-max.bytes": "e299e7e064963e64b8955bf05efe3e8151603ac8410068ae44c09285dd88707b",
+        "sip.log": "e7bfcf284dc5dd281610d8acf3e91c4861ed4211c69941b9d47125e630571825",
+        "samples.jsonl": "d790f69f1f2038cb2aeb76218889fbdbb6d24f4af90266edd9d2de86b70bebad",
+        "partitions.json": "ebaaa45d80c2e2350e7d7a50c85caf58483d7a3a302e8ec7afd279187e6c03d6",
+        "ng-after.json": "6ca855a97cb88f5944aca10d214a1d73d64d42c1b783701f7481f1d5ce18f593",
+        "uac-1.csv": "1ca63eb97a9d4a3583cb555c01fd0a38b41b72d25d5da027e539eff5dff9f9ba",
+        "uac-2.csv": "b68df6266a15e13d409ba1fb6e2b80fece82c809a17362b2af7f056adadac862",
+        "uas-1.csv": "1f6b95d931d154ec9d47c94fdc35d358ee09da464dbce59cf3dba570ebf03a8d",
+        "uas-2.csv": "2eca35b043afd113a439b2746af07ef83c379ac1dca0224da72f336376492265"
+      }
+    },
+    {
+      "container": "luminor-perf-ryzen-pcma-pairs-bridge-1600-shm96-ack",
+      "status": "INVALIDO_CAPTURA",
+      "profile": "bridge_userspace_pcma_ryzen_local_pares",
+      "chamadas_ofertadas": 1600,
+      "caps_configurados": 320,
+      "opensips_shm_mib": 96,
+      "memoria_limite_bytes": 3221225472,
+      "janela_alvo_s": 60,
+      "sip_concluidas_comprovadas": 1600,
+      "inversoes_entre_dialogos": 1,
+      "inversao_pcap_max_ns": 1000,
+      "caps_entre_pares_observados": 319.8183719843909,
+      "pcap_bytes": 4703420224,
+      "captura_descartes_kernel": 7242299,
+      "gravador": {
+        "bytes": 4703420224,
+        "sincronizacoes": 71,
+        "maior_sincronizacao_ms": 21540.305655,
+        "limite_lotes_pendentes": 16,
+        "pico_fila_lotes": 16,
+        "maior_espera_fila_ms": 7188.410452
+      },
+      "sessoes_ng_finais": 0,
+      "sha256_arquivos": {
+        "bridge.json": "7c1e1b5b1ef010a09db81659518a17d0096ac26de332179811c380c884fcc940",
+        "capture.log": "c9d0c4d05dde2a49f302a5c200ef9343e1efe8d2a0095c15b2f614bdf0826f15",
+        "capture-sink.json": "e7b6abaf892bc8cff7c9421baecebcdff698983d9c8dc3065dc19042818922f5",
+        "hold-sip.pcap": "b6e3927f48d61ddaa68d5e982266908081b689cfad864b4d5c3ab681ebb26b34",
+        "hold-uas.xml": "5b1233154e80913a9d1c67175b762e50448fca87e0e33e8d2bfc4e807b0cca3c",
+        "sip-revalidated.json": "48b32d8bb8cc0bcd6c8e7b5c0ef8d9b5cb77250758203dc70f9e67fcb0c69482",
+        "samples.jsonl": "0f31937cb09045d95dcd0cb71ee21c5155fd7b31aef09af1721fcaf2b8917433",
+        "partitions.json": "da57449006c79126d683e09a364884466e98080e12fa188d15d1e7c14b9f39f0",
+        "ng-after.json": "6ca855a97cb88f5944aca10d214a1d73d64d42c1b783701f7481f1d5ce18f593"
+      }
     }
   ],
   "controles_gerador": [

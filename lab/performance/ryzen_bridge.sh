@@ -71,6 +71,21 @@ read -r lifetime _ disk_min _ ram_min sbc_port_max _ < hold-plan.txt
 disk=$(df -Pk . | awk 'NR==2 {print $4}')
 available_ram=$(awk '/^MemAvailable:/ {print $2}' /proc/meminfo)
 (( disk >= disk_min && available_ram >= ram_min ))
+if [[ ${LUMINOR_PERF_RYZEN_CAPTURE_RAM:-0} == 1 ]]; then
+    [[ $partitions && ${LUMINOR_PERF_CAPTURE_SINK:-0} == 0 &&
+       ${LUMINOR_PERF_RYZEN_CAPTURE_QUEUE_BATCHES:-8} == 8 &&
+       $(findmnt -n -o FSTYPE --mountpoint /capture-ram) == tmpfs ]]
+    capture_kib=$((disk_min - budget[1] * 1024))
+    tmpfs_kib=$(df -Pk /capture-ram | awk 'NR==2 {print $4}')
+    cgroup_bytes=$(python3 -B lab/performance/routed_resource.py effective-memory-limit)
+    if ((tmpfs_kib < capture_kib || available_ram < capture_kib + 2*1024**2 ||
+        cgroup_bytes < 1024*(capture_kib + 2*1024**2))); then
+        echo "FAIL_RESOURCE_LIMIT RAM insuficiente para captura integral em tmpfs" >&2
+        exit 2
+    fi
+    printf '%s\n' "$cgroup_bytes" > capture-memory-max.bytes
+    printf '%s\n' "$capture_kib" > capture-ram-budget.kib
+fi
 ulimit -f "$((disk_min - budget[1]*1024))"
 sha256sum /usr/bin/sipp /tmp/luminor-25375d0-runtime/bin/{opensips,rtpengine} /tmp/luminor-25375d0-runtime/opensips-example.cfg > inputs.sha256
 uname -r > kernel.txt
