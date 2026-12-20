@@ -127,3 +127,5 @@ A Hostinger qualificou o gerador isolado a 480/96 nas CPUs 2–3 e completou o A
 O inventário nativo do Ryzen encontrou 16 pares SMT e dois domínios L3 de 32 MiB. O guest Docker/WSL2 expôs um domínio único de L3. A correspondência entre afinidade do guest e topologia física segue pendente. [Inventário](evidence/ryzen-windows-topology.json)
 
 O refinamento do Perfil F na Hostinger passou cinco minutos a 22 CAPS, com 6.600 chamadas, 33.000 marcos CDR v2, p99 interno de 2,178 ms e 30 amostras Health em mídia ativa. A captura operacional de 550.427.847 bytes conferiu com a qualificação. O orçamento de portas, arquivo e análise foi ampliado no executor da bancada. [Rodada](evidence/observability-full-profile-22-caps-300s-hostinger.json) · [Latência](evidence/mixed-route-latency-hostinger.json)
+
+A repetição Lightsail Kernel a 36/8 por 30 min executou o sumarizador corrigido e passou SIP, RTP integral, tabela Kernel e drenagem, com zero OOM. O p99 interno de 9,575 ms excedeu a meta. O degrau de 36 ficou fora da faixa sustentada verificada. [Rodadas Lightsail](evidence/discovery-gzip-lightsail.json)
