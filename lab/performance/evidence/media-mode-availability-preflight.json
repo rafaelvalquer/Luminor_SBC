@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "escopo": "Pré-teste de contrato do compilador fixado, sem tráfego nem alterações Core",
+  "sha256_compilador_lf": "9ff008baea96f87145cf31e951267a72e35a41bd09e126821144ae129f53fba6",
+  "casos": {
+    "baseline": {
+      "codigo_saida": 0,
+      "config_emitida": true,
+      "mensagem": null,
+      "invocacao_relay": true,
+      "sha256_config": "6cadd6ed64ed7403bd17be4c3d869a188c2df0ca19332fa9e021ba4a8e909870"
+    },
+    "bypass_transport": {
+      "codigo_saida": 1,
+      "config_emitida": false,
+      "mensagem": "FAIL: test: media transport must be rtp or sdes"
+    },
+    "sip_only_transport": {
+      "codigo_saida": 1,
+      "config_emitida": false,
+      "mensagem": "FAIL: test: media transport must be rtp or sdes"
+    },
+    "intelligent_transport": {
+      "codigo_saida": 1,
+      "config_emitida": false,
+      "mensagem": "FAIL: test: media transport must be rtp or sdes"
+    }
+  },
+  "runtime_sip_only": "503 sem INVITE de saída nos pilotos pareados Ryzen e Lightsail",
+  "observacao": "As modalidades de arquitetura que exigem seleção de bypass/SIP-only/intelligent não foram habilitadas por este contrato de mídia."
+}

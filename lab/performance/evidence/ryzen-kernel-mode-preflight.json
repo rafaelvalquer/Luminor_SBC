@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "ambiente": "docker_wsl2_ryzen",
+  "kernel": "6.6.87.2-microsoft-standard-WSL2",
+  "controle_rtpengine": false,
+  "arvore_modulos_do_kernel": false,
+  "modulo_carregado": false,
+  "imagem_sha256": "691f8c48405afe1ea21f376076c4c16dac46af77627b1b91dc7af54ae1e5fedf",
+  "status": "BLOCKED_ENVIRONMENT"
+}
