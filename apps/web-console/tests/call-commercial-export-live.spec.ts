@@ -7,6 +7,7 @@ import { expect, test } from "@playwright/test";
 const run = promisify(execFile);
 const container = process.env.LUMINOR_CALL_TIMELINE_BROWSER_CONTAINER;
 const withQuality = process.env.LUMINOR_CALL_TIMELINE_BROWSER_QUALITY === "1";
+const withProvenance = process.env.LUMINOR_CALL_TIMELINE_BROWSER_PROVENANCE === "1";
 
 type Identity = { node: string; boot: string; logical_call: string };
 type Overview = {
@@ -22,6 +23,7 @@ type RoutingAttempt = {
   attempt: number; ingress: string; route: string; group?: string; strategy: string;
   next_hop_host: string; next_hop_port?: number; media_profile?: string;
   requested_media_engine?: string; retry_sip_code?: number;
+  egress_trunk?: string; profile_sha256?: string;
 };
 type Quality = { mos_tenths: number; reported_loss_percent: number; jitter_ms: number };
 type MediaAttempt = { attempt: number; ingress: { rtcp_quality?: Quality }; egress: { rtcp_quality?: Quality } };
@@ -70,6 +72,8 @@ test("exportação comercial do período usa CDR, roteamento e mídia da API rea
   const from = new Date(Math.floor(started / 60_000_000) * 60_000).toISOString();
   const to = new Date(Date.parse(from) + 60_000).toISOString();
   const scope = { from, to, node: identity.node };
+  const profileSHA = withProvenance ? (await run("docker", ["exec", container, "cat", "/proof/profile.sha256"], { timeout: 5000 })).stdout.trim() : undefined;
+  if (withProvenance) expect(profileSHA).toMatch(/^[a-f0-9]{64}$/);
   const requests: string[] = [];
   let exportReply: ExportReply | undefined;
 
@@ -163,6 +167,16 @@ test("exportação comercial do período usa CDR, roteamento e mídia da API rea
     expectCell(csv.media_profile, route.media_profile);
     expectCell(csv.requested_media_engine, route.requested_media_engine);
     expectCell(csv.routing_retry_sip_code, 503);
+    expectCell(csv.selected_egress_trunk, route.egress_trunk);
+    expectCell(csv.configuration_profile_sha256, route.profile_sha256);
+    if (withProvenance) {
+      expect(route.egress_trunk).toBe("operator_b");
+      expect(evidence.routing.attempts.map((entry) => entry.egress_trunk)).toEqual(["operator_a", "operator_b"]);
+      expect(evidence.routing.attempts.map((entry) => entry.profile_sha256)).toEqual([profileSHA, profileSHA]);
+    } else {
+      expect(route.egress_trunk).toBeUndefined();
+      expect(route.profile_sha256).toBeUndefined();
+    }
     const media = evidence.media.attempts.find((entry) => entry.attempt === successful[0].attempt);
     expect(Boolean(media)).toBe(withQuality);
     expectCell(csv.media_attempt, media?.attempt);

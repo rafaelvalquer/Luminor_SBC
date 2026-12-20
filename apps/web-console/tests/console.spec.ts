@@ -492,6 +492,7 @@ test("Call Intelligence consulta os marcos sem depender de uma captura SIP", asy
     return route.fulfill({ json: { truncated: true, attempts: [{
       attempt: 2, observed_us: started + 250000, ingress: "pbx", route: "legacy-1", group: "operators",
       strategy: "least_cost", next_hop_host: "192.0.2.30", next_hop_port: 5060, retry_sip_code: 503,
+      egress_trunk: "operator_b", profile_sha256: "b".repeat(64),
     }] } });
   }, callIncidents: async (route) => {
     expect(Object.fromEntries(new URL(route.request().url()).searchParams)).toEqual(identity);
@@ -558,6 +559,8 @@ test("Call Intelligence consulta os marcos sem depender de uma captura SIP", asy
   await page.getByRole("button", { name: "Consultar Routing Trace" }).click();
   await expect(page.getByRole("table", { name: "Decisões de roteamento por tentativa" }))
     .toContainText("192.0.2.30:5060");
+  await expect(page.getByRole("table", { name: "Decisões de roteamento por tentativa" })).toContainText("operator_b");
+  await expect(page.getByRole("table", { name: "Decisões de roteamento por tentativa" })).toContainText("b".repeat(64));
   expect(routingRequests).toBe(2);
   expect(incidentRequests).toBe(0);
   await timeline.getByLabel("Categoria").selectOption("Sistema");

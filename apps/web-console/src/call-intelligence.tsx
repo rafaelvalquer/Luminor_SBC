@@ -13,6 +13,7 @@ type RoutingTrace = {
   attempts: {
     attempt: number; observed_us: number; ingress: string; route: string; group?: string; strategy: string;
     next_hop_host: string; next_hop_port?: number; media_profile?: string; requested_media_engine?: string; retry_sip_code?: number;
+    egress_trunk?: string; profile_sha256?: string;
   }[];
 };
 type MediaCounters = { packets: number; bytes: number; errors: number };
@@ -119,16 +120,18 @@ function CallRoutingTrace({ attempts, truncated }: RoutingTrace) {
     {truncated && <p role="status">Exibindo apenas as primeiras tentativas registradas.</p>}
     {!attempts.length ? <p>Sem decisões de roteamento registradas para esta chamada.</p> :
       <div className="table-scroll"><table aria-label="Decisões de roteamento por tentativa">
-        <thead><tr><th>Tentativa</th><th>Observada em</th><th>Entrada</th><th>Rota e política</th><th>Próximo salto</th><th>Mídia solicitada</th><th>SIP anterior</th></tr></thead>
+        <thead><tr><th>Tentativa</th><th>Observada em</th><th>Entrada</th><th>Rota e política</th><th>Tronco selecionado</th><th>Próximo salto</th><th>Mídia solicitada</th><th>SIP anterior</th><th>Hash do perfil de origem</th></tr></thead>
         <tbody>{attempts.map((entry) => {
           const host = entry.next_hop_host;
           const target = entry.next_hop_port ? `${host.includes(":") ? `[${host}]` : host}:${entry.next_hop_port}` : host;
           return <tr key={entry.attempt}>
             <th scope="row">{entry.attempt}</th><td>{instant(entry.observed_us)}</td><td>{entry.ingress}</td>
             <td>{[entry.route, entry.group, routingStrategies[entry.strategy]].filter(Boolean).join(" · ")}</td>
+            <td>{entry.egress_trunk ?? unavailable}</td>
             <td>{target}</td>
             <td>{[entry.media_profile, entry.requested_media_engine && requestedEngines[entry.requested_media_engine]].filter(Boolean).join(" · ") || unavailable}</td>
             <td>{entry.retry_sip_code ?? unavailable}</td>
+            <td>{entry.profile_sha256 ? <code>{entry.profile_sha256}</code> : unavailable}</td>
           </tr>;
         })}</tbody>
       </table></div>}

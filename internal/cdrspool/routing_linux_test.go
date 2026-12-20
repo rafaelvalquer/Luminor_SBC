@@ -73,6 +73,111 @@ func TestRoutingJournalUsesBoundedIndependentIdentity(t *testing.T) {
 	}
 }
 
+func TestRoutingJournalR2PreservesIdentityAndHistoricalBytes(t *testing.T) {
+	r1 := "r1|fixture-node|" + strings.Repeat("b", 32) + "|" + strings.Repeat("a", 64) +
+		"|2|1800000000|42|pbx|legacy-1|operators|least_cost|2001:db8::25|5061|voice|luminor_optimized|503"
+	digest := strings.Repeat("ab", 32)
+	r2 := "r2" + r1[2:] + "|operator-2|" + digest
+	old, err := parseRoutingLine([]byte(r1), "fixture-node")
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantHistorical := `{"attempt":2,"observed_us":1800000000000042,"ingress":"pbx","route":"legacy-1","group":"operators","strategy":"least_cost","next_hop_host":"2001:db8::25","next_hop_port":5061,"media_profile":"voice","requested_media_engine":"luminor_optimized","retry_sip_code":503}`
+	if string(old.CDR) != wantHistorical {
+		t.Fatalf("r1 facts changed: %s", old.CDR)
+	}
+	current, err := parseRoutingLine([]byte(r2), "fixture-node")
+	if err != nil || old.Identity != current.Identity || old.Attempt != current.Attempt || old.Kind != current.Kind || old.Leg != current.Leg {
+		t.Fatalf("r2 changed routing identity (%v)", err)
+	}
+	var facts routingtrace.Attempt
+	if err := json.Unmarshal(current.CDR, &facts); err != nil || facts.EgressTrunk != "operator-2" || facts.ProfileSHA256 != digest {
+		t.Fatalf("r2 provenance was not retained (%v)", err)
+	}
+	facts.EgressTrunk, facts.ProfileSHA256 = "", ""
+	if data, err := json.Marshal(facts); err != nil || string(data) != wantHistorical {
+		t.Fatalf("r2 changed existing facts: %s (%v)", data, err)
+	}
+	unknown, err := parseRoutingLine([]byte(strings.Replace(r2, "|operator-2|", "|-|", 1)), "fixture-node")
+	if err != nil || json.Unmarshal(unknown.CDR, &facts) != nil || facts.EgressTrunk != "" || facts.ProfileSHA256 != digest || strings.Contains(string(unknown.CDR), `"egress_trunk"`) {
+		t.Fatalf("r2 missing trunk was not represented by absence (%v)", err)
+	}
+	for _, invalid := range []string{
+		"r2" + r1[2:], r1 + "|operator-2|" + digest,
+		strings.Replace(r2, "|operator-2|", "||", 1),
+		strings.Replace(r2, "|operator-2|", "|user@example.net|", 1),
+		strings.Replace(r2, "|operator-2|", "|"+strings.Repeat("a", 65)+"|", 1),
+		strings.Replace(r2, digest, "-", 1), strings.Replace(r2, digest, "", 1),
+		strings.Replace(r2, digest, strings.ToUpper(digest), 1), strings.Replace(r2, digest, digest[:63], 1),
+		r2 + "|extra",
+	} {
+		if _, err := parseRoutingLine([]byte(invalid), "fixture-node"); !errors.Is(err, ErrInvalid) {
+			t.Fatalf("invalid r2 accepted (%v)", err)
+		}
+	}
+	// A malformed retained DTO must also be rejected by the sink before SQL.
+	current.CDR = []byte(wantHistorical[:len(wantHistorical)-1] + `,"egress_trunk":"operator-2"}`)
+	if err := RoutingSink(nil, "luminor")(t.Context(), current); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("invalid retained r2 error = %v", err)
+	}
+}
+
+func TestPostgresRoutingR2ReplayAndLegacyConflict(t *testing.T) {
+	ctx, pool, schema := postgresExample(t)
+	table := pgx.Identifier{schema, "call_routing_attempt"}.Sanitize()
+	if _, err := pool.Exec(ctx, "CREATE TABLE "+table+" (node text, boot text, logical_call text, attempt bigint, "+
+		"observed_us bigint NOT NULL, facts jsonb NOT NULL, PRIMARY KEY (node,boot,logical_call,attempt))"); err != nil {
+		t.Fatal(err)
+	}
+	r1 := "r1|fixture-node|" + strings.Repeat("b", 32) + "|" + strings.Repeat("a", 64) +
+		"|1|1800000000|42|pbx|legacy-1|-|direct|192.0.2.25|5061|-|-|0"
+	digest := strings.Repeat("ab", 32)
+	r2 := "r2" + r1[2:] + "|operator-2|" + digest
+	sink := RoutingSink(pool, schema)
+	deliver := func(row string) error {
+		t.Helper()
+		event, err := parseRoutingLine([]byte(row), "fixture-node")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return sink(ctx, event)
+	}
+	if err := deliver(r1); err != nil {
+		t.Fatal(err)
+	}
+	if err := deliver(r2); !errors.Is(err, ErrConflict) {
+		t.Fatalf("r2 reclassified a retained r1 observation: %v", err)
+	}
+	var changed bool
+	if err := pool.QueryRow(ctx, "SELECT facts ? 'profile_sha256' OR facts ? 'egress_trunk' FROM "+table).Scan(&changed); err != nil || changed {
+		t.Fatalf("legacy observation changed: %v (%v)", changed, err)
+	}
+	// Deliver r2 first under a separate identity and verify immutable replay.
+	firstR2 := strings.Replace(r2, strings.Repeat("a", 64), strings.Repeat("c", 64), 1)
+	legacyR2ID := strings.Replace(r1, strings.Repeat("a", 64), strings.Repeat("c", 64), 1)
+	for range 2 {
+		if err := deliver(firstR2); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, conflicting := range []string{
+		legacyR2ID, strings.Replace(firstR2, digest, strings.Repeat("cd", 32), 1),
+		strings.Replace(firstR2, "|operator-2|", "|operator-3|", 1),
+	} {
+		if err := deliver(conflicting); !errors.Is(err, ErrConflict) {
+			t.Fatalf("divergent r2 replay error = %v", err)
+		}
+	}
+	var count int
+	var trunk, hash string
+	if err := pool.QueryRow(ctx, "SELECT count(*) FROM "+table).Scan(&count); err != nil || count != 2 {
+		t.Fatalf("routing rows = %d (%v)", count, err)
+	}
+	if err := pool.QueryRow(ctx, "SELECT facts->>'egress_trunk',facts->>'profile_sha256' FROM "+table+" WHERE logical_call=$1", strings.Repeat("c", 64)).Scan(&trunk, &hash); err != nil || trunk != "operator-2" || hash != digest {
+		t.Fatalf("r2 retained facts changed: %q/%q (%v)", trunk, hash, err)
+	}
+}
+
 func TestRoutingAdmissionKeepsTMIdentitySeparateFromEgress(t *testing.T) {
 	line := "a1|fixture-node|" + strings.Repeat("b", 32) + "|" + strings.Repeat("a", 64) +
 		"|1800000000|42|pbx|legacy-1|operators|session|route_group|quota_exhausted|503"

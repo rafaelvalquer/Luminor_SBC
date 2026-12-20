@@ -17,7 +17,9 @@ import (
 
 func parseRoutingAttemptLine(line []byte, node string) (Event, error) {
 	fields := strings.Split(string(line), "|")
-	if len(fields) != 16 || fields[0] != "r1" || fields[1] != node || !eviDigest(fields[2], 16) || !eviDigest(fields[3], 32) {
+	r1 := len(fields) == 16 && fields[0] == "r1"
+	r2 := len(fields) == 18 && fields[0] == "r2"
+	if (!r1 && !r2) || fields[1] != node || !eviDigest(fields[2], 16) || !eviDigest(fields[3], 32) {
 		return Event{}, ErrInvalid
 	}
 	attempt, aErr := strconv.ParseUint(fields[4], 10, 32)
@@ -39,6 +41,13 @@ func parseRoutingAttemptLine(line []byte, node string) (Event, error) {
 		Number: uint32(attempt), ObservedUS: seconds*1_000_000 + int64(microseconds),
 		Ingress: fields[7], Route: fields[8], Group: optional(fields[9]), Strategy: fields[10],
 		Host: fields[11], Port: uint16(port), Profile: optional(fields[13]), MediaEngine: optional(fields[14]), RetryCode: uint16(retry),
+	}
+	if r2 {
+		if fields[16] == "" || !eviDigest(fields[17], 32) {
+			return Event{}, ErrInvalid
+		}
+		route.EgressTrunk = optional(fields[16])
+		route.ProfileSHA256 = fields[17]
 	}
 	if !route.Valid() {
 		return Event{}, ErrInvalid

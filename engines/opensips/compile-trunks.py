@@ -1037,7 +1037,8 @@ def read_routes(rows, trunks, profiles, number_profiles, groups, direction_limit
     return sorted(routes, key=Route.precedence)
 
 
-def render_tariff_selection(group, called_number="$rU", *, international=False, member_var=None, availability_trace=None):
+def render_tariff_selection(group, called_number="$rU", *, international=False, member_var=None, availability_trace=None,
+                            trace_provenance=False):
     # Compare compact ranks in OpenSIPS while preserving exact integer prices.
     ranks = {key: rank for rank, key in enumerate(sorted({
         (cost, member.priority, member.trunk)
@@ -1061,6 +1062,8 @@ def render_tariff_selection(group, called_number="$rU", *, international=False, 
                           f'    $var(tariff_target) = "{member.target}";'])
         if member_var is not None:
             candidate.append(f'    $var({member_var}) = "{member.trunk}";')
+        if trace_provenance:
+            candidate.append(f'    $var(trace_selected_trunk) = "{member.trunk}";')
         candidate.append("}")
         if probed:
             lines.append(f"if ($shv(probe_state_{member.trunk}) == 1) {{")
@@ -1080,7 +1083,7 @@ def reject_no_healthy_trunk(condition, availability_trace):
     return lines + ["    exit;", "}"]
 
 
-def render_weighted_selection(group, *, member_var=None, availability_trace=None):
+def render_weighted_selection(group, *, member_var=None, availability_trace=None, trace_provenance=False):
     if group.availability == "probe":
         lines = ["$var(weight_total) = 0;"]
         # Keep the same eligible weights when computing the slot and boundaries.
@@ -1103,6 +1106,8 @@ def render_weighted_selection(group, *, member_var=None, availability_trace=None
             ])
             if member_var is not None:
                 lines.append(f'    $var({member_var}) = "{member.trunk}";')
+            if trace_provenance:
+                lines.append(f'    $var(trace_selected_trunk) = "{member.trunk}";')
             lines.append("}")
         return lines
 
@@ -1116,15 +1121,20 @@ def render_weighted_selection(group, *, member_var=None, availability_trace=None
         selection = f'$var(weighted_target) = "{member.target}";'
         if member_var is not None:
             selection += f' $var({member_var}) = "{member.trunk}";'
+        if trace_provenance:
+            selection += f' $var(trace_selected_trunk) = "{member.trunk}";'
         lines.append(f'{qualifier} ($var(weight_slot) < {boundary}) {{ {selection} }}')
     return lines
 
 
-def render_probe_selection(route, number_uri, domain_proxy, *, member_var=None, availability_trace=None):
+def render_probe_selection(route, number_uri, domain_proxy, *, member_var=None, availability_trace=None,
+                           trace_provenance=False):
     lines = ['$var(healthy_target) = "";']
     if member_var is None:
         lines.append('$var(healthy_queue) = "";')
     retries = route.group.failover_retries
+    if trace_provenance and retries and member_var is None:
+        lines.append('$var(healthy_trace_queue) = "";')
     if retries or member_var is None:
         lines.append('$var(healthy_retries) = 0;')
     for index, member in enumerate(route.group.members):
@@ -1141,6 +1151,8 @@ def render_probe_selection(route, number_uri, domain_proxy, *, member_var=None, 
         ])
         if member_var is not None:
             lines.append(f'        $var({member_var}) = "{member.trunk}";')
+        if trace_provenance:
+            lines.append(f'        $var(trace_selected_trunk) = "{member.trunk}";')
         if route.request_domain:
             lines.append(f'        $du = "{route.scheme}:{member.target[1:]}";')
         lines.append("    }")
@@ -1154,6 +1166,8 @@ def render_probe_selection(route, number_uri, domain_proxy, *, member_var=None, 
             lines.extend([
                 f"    else if ($var(healthy_retries) < {retries}) {{",
                 f"        {assignment}",
+                *([f'        $var(healthy_trace_queue) = $var(healthy_trace_queue) + "{member.trunk}|";']
+                  if trace_provenance and member_var is None else []),
                 "        $var(healthy_retries) = $var(healthy_retries) + 1;",
                 "    }",
             ])
@@ -1161,7 +1175,9 @@ def render_probe_selection(route, number_uri, domain_proxy, *, member_var=None, 
     lines.extend(reject_no_healthy_trunk('$var(healthy_target) == ""', availability_trace))
     if retries and member_var is None:
         lines.extend(['if ($var(healthy_retries) > 0) {',
-                      '    $b2b_logic.ctx(failover_uris) = $var(healthy_queue);', '}'])
+                      '    $b2b_logic.ctx(failover_uris) = $var(healthy_queue);',
+                      *(['    $b2b_logic.ctx(trace_retry_trunks) = $var(healthy_trace_queue);']
+                        if trace_provenance else []), '}'])
     return lines
 
 
@@ -1372,10 +1388,12 @@ def render_retry_suffix(route, member, domain_proxy):
     return f"{target}{route.uri_parameters}{proxy}|"
 
 
-def render_v2_retry_queue(route, domain_proxy, caller_id, listener):
+def render_v2_retry_queue(route, domain_proxy, caller_id, listener, *, trace_provenance=False):
     # Only the contiguous valid prefix can be tried. Exhausting it leaves the last
     # SIP final reply to the existing B2BUA handler.
     lines = ['$var(routing_v2_retry_queue) = "";', '$var(routing_v2_retry_open) = 1;']
+    if trace_provenance:
+        lines.append('$var(routing_v2_trace_queue) = "";')
     probed = route.group.availability == "probe"
     if probed:
         alternatives = route.group.members[1:]
@@ -1417,19 +1435,23 @@ def render_v2_retry_queue(route, domain_proxy, caller_id, listener):
             '        $var(routing_v2_retry_open) = 0;',
             '    } else {',
             *append_entry,
+            *([f'        $var(routing_v2_trace_queue) = $var(routing_v2_trace_queue) + "{member.trunk}|";']
+              if trace_provenance else []),
             '    }',
             '}',
         ])
     lines.extend([
         'if ($var(routing_v2_retry_queue) != "") {',
         '    $b2b_logic.ctx(failover_uris) = $var(routing_v2_retry_queue);',
+        *(['    $b2b_logic.ctx(trace_retry_trunks) = $var(routing_v2_trace_queue);'] if trace_provenance else []),
         '}',
     ])
     return lines
 
 
 def render_routes(routes, listener, digest, caller_id, b2b_profiles, domain_proxy, session_policies, direction_caps,
-                  number_normalization, capture_hmr, *, routing_trace=False, routing_unmatched=False, routing_availability=False):
+                  number_normalization, capture_hmr, *, routing_trace=False, routing_unmatched=False, routing_availability=False,
+                  trace_provenance=False):
     lines = [f'if ($rd != "{listener}") {{',
              '    send_reply(404, "Unknown Trunk Destination");', "    exit;", "}",
              "t_check_trans();",
@@ -1484,6 +1506,11 @@ def render_routes(routes, listener, digest, caller_id, b2b_profiles, domain_prox
             number_uri = f'"{route.scheme}:" + $var(e164_prefix) + $rU'
             uri = f'{number_uri} + {target}'
         lines.append(f'{qualifier} ($var(ingress_trunk) == "{route.inbound}" && {condition}) {{')
+        probed = route.group is not None and route.group.availability == "probe"
+        if trace_provenance:
+            initial = 'NULL' if weighted or tariffed or probed else f'"{route.outbound}"'
+            lines.extend([f'    $var(trace_selected_trunk) = {initial};',
+                          '    $b2b_logic.ctx(trace_retry_trunks) = NULL;'])
         route_id = route.v2.id if route.v2 else f"legacy-{index + 1}"
         availability_trace = None
         if routing_availability and route.group and route.group.availability == "probe":
@@ -1493,14 +1520,14 @@ def render_routes(routes, listener, digest, caller_id, b2b_profiles, domain_prox
             if member_selected_early:
                 if weighted:
                     selection = render_weighted_selection(route.group, member_var=member_var,
-                                                          availability_trace=availability_trace)
+                                                          availability_trace=availability_trace, trace_provenance=trace_provenance)
                 elif tariffed:
                     selection = render_tariff_selection(route.group, "$var(routing_v2_b_normalized)",
                                                         international=True, member_var=member_var,
-                                                        availability_trace=availability_trace)
+                                                        availability_trace=availability_trace, trace_provenance=trace_provenance)
                 else:
                     selection = render_probe_selection(route, number_uri, domain_proxy, member_var=member_var,
-                                                       availability_trace=availability_trace)
+                                                       availability_trace=availability_trace, trace_provenance=trace_provenance)
                 lines.extend(f"    {line}" for line in selection)
             lines.extend(f"    {line}" for line in render_v2_egress(route, caller_id[route.inbound], listener))
         elif route.selector != "number" and regex_rule:
@@ -1530,18 +1557,18 @@ def render_routes(routes, listener, digest, caller_id, b2b_profiles, domain_prox
             lines.append(f'    $var(admission_direction) = "{route.call_direction}";')
         if index in session_policies:
             lines.append(f'    $var(session_policy) = {session_policies[index]};')
-        probed = route.group is not None and route.group.availability == "probe"
         if probed and not (weighted or tariffed or member_selected_early):
             lines.extend(f"    {line}" for line in render_probe_selection(
-                route, number_uri, domain_proxy, member_var=member_var, availability_trace=availability_trace))
+                route, number_uri, domain_proxy, member_var=member_var, availability_trace=availability_trace,
+                trace_provenance=trace_provenance))
         elif weighted and not member_selected_early:
             lines.extend(f'    {line}' for line in render_weighted_selection(
-                route.group, member_var=member_var, availability_trace=availability_trace))
+                route.group, member_var=member_var, availability_trace=availability_trace, trace_provenance=trace_provenance))
         elif tariffed and not member_selected_early:
             called_number = "$var(routing_v2_b_normalized)" if route.v2 else "$rU"
             lines.extend(f'    {line}' for line in render_tariff_selection(
                 route.group, called_number, international=route.v2 is not None, member_var=member_var,
-                availability_trace=availability_trace))
+                availability_trace=availability_trace, trace_provenance=trace_provenance))
         failover = route.group and route.group.failover_retries
         # Member profiles keep the route's transport and DTMF requirements.
         if failover or route.media in b2b_profiles:
@@ -1550,11 +1577,14 @@ def render_routes(routes, listener, digest, caller_id, b2b_profiles, domain_prox
             alternatives = route.group.members[1:1 + route.group.failover_retries]
             if route.v2 and (route.group_egress_policies or route.dynamic_egress_policies):
                 lines.extend(f"    {line}" for line in render_v2_retry_queue(
-                    route, domain_proxy, caller_id[route.inbound], listener))
+                    route, domain_proxy, caller_id[route.inbound], listener, trace_provenance=trace_provenance))
             elif not probed:
                 queue = ' + '.join(f'{number_uri} + "{render_retry_suffix(route, member, domain_proxy)}"'
                                    for member in alternatives)
                 lines.append(f'    $b2b_logic.ctx(failover_uris) = {queue};')
+                if trace_provenance:
+                    trunk_queue = "".join(f"{member.trunk}|" for member in alternatives)
+                    lines.append(f'    $b2b_logic.ctx(trace_retry_trunks) = "{trunk_queue}";')
             for code in route.group.failover_responses:
                 lines.append(f'    $b2b_logic.ctx(failover_{code}) = "1";')
         if route.uri_parameters:
@@ -1584,6 +1614,8 @@ def render_routes(routes, listener, digest, caller_id, b2b_profiles, domain_prox
                 f'    $b2b_logic.ctx(trace_strategy) = "{strategy}";',
                 '    $b2b_logic.ctx(trace_media_profile) = $var(media_profile);',
             ])
+            if trace_provenance:
+                lines.append('    $b2b_logic.ctx(trace_egress_trunk) = $var(trace_selected_trunk);')
         lines.append("}")
     unmatched = ['send_reply(404, "Unknown Trunk Destination");']
     if routing_unmatched:
@@ -2592,13 +2624,46 @@ modparam("tracer", "trace_id", "[luminor_ladder]uri=hep:luminor_ladder")
     return config + routes.replace("@SOCKET@", socket).replace("@NODE@", node).replace("@SEED@", generation)
 
 
-def enable_routing_attempts(config, node, journal, trace_journal, *, admission=False, unmatched=False, availability=False):
+def enable_routing_attempts(config, node, journal, trace_journal, *, admission=False, unmatched=False, availability=False,
+                            profile_sha256=None):
     retry = '            $b2b_logic.ctx(failover_anchor) = "1";\n'
     before, callback, after = config.partition("\nroute[luminor_failover_reply] {\n")
     if callback:
         if after.count(retry) != 1:
             raise ValueError("routing trace requires one native retry dispatch")
-        config = before + callback + after.replace(retry, '            $b2b_logic.ctx(trace_retry) = $rs;\n' + retry, 1)
+        retry_trace = '            $b2b_logic.ctx(trace_retry) = $rs;\n'
+        if profile_sha256 is not None:
+            # Consume provenance beside the existing URI queue. Missing or
+            # inconsistent metadata must never prevent an otherwise valid retry.
+            retry_trace += '''            $var(trace_retry_trunk) = NULL;
+            if ($b2b_logic.ctx(trace_retry_trunks) != NULL) {
+                $var(trace_retry_trunk) = $(b2b_logic.ctx(trace_retry_trunks){s.select,0,|});
+                if ($var(trace_retry_trunk) != NULL && $var(trace_retry_trunk) =~ "^[a-z][a-z0-9_-]{0,31}$") {
+                    $var(trace_retry_offset) = $(var(trace_retry_trunk){s.len}) + 1;
+                    if ($var(trace_retry_offset) < $(b2b_logic.ctx(trace_retry_trunks){s.len})) {
+                        $b2b_logic.ctx(trace_retry_trunks) = $(b2b_logic.ctx(trace_retry_trunks){s.substr,$var(trace_retry_offset),0});
+                    } else {
+                        $b2b_logic.ctx(trace_retry_trunks) = NULL;
+                    }
+                } else {
+                    $var(trace_retry_trunk) = NULL;
+                    $b2b_logic.ctx(trace_retry_trunks) = NULL;
+                }
+            }
+            $b2b_logic.ctx(trace_egress_trunk) = NULL;
+            if ($var(trace_retry_trunk) != NULL &&
+                (($b2b_logic.ctx(failover_uris) == NULL && $b2b_logic.ctx(trace_retry_trunks) == NULL) ||
+                 ($b2b_logic.ctx(failover_uris) != NULL && $b2b_logic.ctx(trace_retry_trunks) != NULL))) {
+                $b2b_logic.ctx(trace_egress_trunk) = $var(trace_retry_trunk);
+            } else {
+                $b2b_logic.ctx(trace_retry_trunks) = NULL;
+            }
+'''
+            clear = '        if ($rs > 100) {\n            $b2b_logic.ctx(failover_uris) = NULL;\n'
+            if after.count(clear) != 1:
+                raise ValueError("routing provenance requires one native retry queue cleanup")
+            after = after.replace(clear, clear + '            $b2b_logic.ctx(trace_retry_trunks) = NULL;\n', 1)
+        config = before + callback + after.replace(retry, retry_trace + retry, 1)
     startup = f'    subscribe_event("E_LUMINOR_CDR_JOURNAL", "flatstore:{journal}");\n'
     attempt = '        route(luminor_cdr_event);\n    }\n\n    $var(cdr_direct) = 0;'
     if config.count(startup) != 1 or config.count(attempt) != 1:
@@ -2623,11 +2688,25 @@ def enable_routing_attempts(config, node, journal, trace_journal, *, admission=F
     config = config.replace(attempt, attempt.replace('        route(luminor_cdr_event);',
                             '        route(luminor_cdr_event);\n        route(luminor_routing_attempt);'), 1)
     template = TEMPLATE.with_name("routing-attempt.cfg").read_text(encoding="utf-8")
+    if profile_sha256 is not None:
+        if not re.fullmatch(r"[a-f0-9]{64}", profile_sha256):
+            raise ValueError("routing provenance requires a profile SHA-256")
+        row = '    pv_printf($avp(trace_attempt_row), "r1|'
+        tail = '$var(trace_retry_code)");'
+        if template.count(row) != 1 or template.count(tail) != 1:
+            raise ValueError("missing routing attempt provenance hook")
+        template = template.replace(row, '''    $var(trace_egress) = $b2b_logic.ctx(trace_egress_trunk);
+    if ($var(trace_egress) == NULL || !($var(trace_egress) =~ "^[a-z][a-z0-9_-]{0,31}$")) {
+        $var(trace_egress) = "-";
+    }
+    pv_printf($avp(trace_attempt_row), "r2|''', 1)
+        template = template.replace(tail, f'$var(trace_retry_code)|$var(trace_egress)|{profile_sha256}");', 1)
+        config = '# luminor-requires: routing-provenance-v2\n' + config
     return config + template.replace("@NODE@", node)
 
 
 def compile_profile(profile, config, *, rc2_affinity=False, engine_session_limits=None, routing_trace=False,
-                    routing_admission=False, routing_unmatched=False, routing_availability=False):
+                    routing_admission=False, routing_unmatched=False, routing_availability=False, trace_provenance=False):
     if engine_session_limits is None:
         engine_session_limits = {}
     if engine_session_limits and not rc2_affinity:
@@ -2652,7 +2731,8 @@ def compile_profile(profile, config, *, rc2_affinity=False, engine_session_limit
     mappings = read_response_code_map(profile.get("response_code_map", {}))
     destinations = render_routes(routes, listener, digest, caller_id, b2b_profiles, domain_proxy, route_policies, direction_caps,
                                  number_normalization, bool(header_rules or mappings), routing_trace=routing_trace,
-                                 routing_unmatched=routing_unmatched, routing_availability=routing_availability)
+                                 routing_unmatched=routing_unmatched, routing_availability=routing_availability,
+                                 trace_provenance=trace_provenance)
     retry_caller_id = any(route.v2 and route.uses_retry_caller_id for route in routes)
     if b2b_profiles or any(route.group and route.group.failover_retries for route in routes):
         destinations.insert(0, '$var(b2b_policy) = 0;')
@@ -3216,6 +3296,8 @@ def main():
     parser.add_argument("--cdr-socket", help="emit CDR milestones to this private Unix datagram socket")
     parser.add_argument("--cdr-journal", help="append replayable CDR records to this private local file")
     parser.add_argument("--routing-trace", action="store_true", help="append bounded outgoing attempt facts to the adjacent routing journal")
+    parser.add_argument("--routing-trace-provenance", action="store_true",
+                        help="emit r2 outgoing attempt facts with explicit trunk and source profile SHA-256 in lab output")
     parser.add_argument("--routing-trace-journal", help="optional separate absolute journal path for --routing-trace")
     parser.add_argument("--routing-trace-admission", action="store_true",
                         help="also record local admission refusals in an explicitly configured routing journal")
@@ -3249,6 +3331,8 @@ def main():
     if args.cdr_journal is not None and not all(cdr):
         parser.error("--cdr-journal requires the CDR socket, node and generation")
     trace_journal = args.routing_trace_journal
+    if args.routing_trace_provenance and not (args.routing_trace and args.cdr_journal and args.out is not None):
+        parser.error("--routing-trace-provenance requires --routing-trace, --cdr-journal and --out")
     if args.routing_trace_unmatched and not args.routing_trace_admission:
         parser.error("--routing-trace-unmatched requires --routing-trace-admission")
     if args.routing_trace_availability and not args.routing_trace_admission:
@@ -3315,7 +3399,8 @@ def main():
                                  routing_trace=args.routing_trace or (observability is not None and observability[0] == "standard"),
                                  routing_admission=args.routing_trace_admission,
                                  routing_unmatched=args.routing_trace_unmatched,
-                                 routing_availability=args.routing_trace_availability)
+                                 routing_availability=args.routing_trace_availability,
+                                 trace_provenance=args.routing_trace_provenance)
         if rc2_draft:
             config = RC2_DRAFT_REQUIREMENT + "\n" + config
             check_v2_artifact_size(profile, config)
@@ -3379,7 +3464,8 @@ def main():
                 config = enable_routing_attempts(config, args.cdr_node, args.cdr_journal, trace_journal,
                                                  admission=args.routing_trace_admission,
                                                  unmatched=args.routing_trace_unmatched,
-                                                 availability=args.routing_trace_availability)
+                                                 availability=args.routing_trace_availability,
+                                                 profile_sha256=sha256(raw_profile).hexdigest() if args.routing_trace_provenance else None)
             check_v2_artifact_size(profile, config)
         with args.out.open("x", encoding="utf-8", newline="\n") as output:
             output.write(config)

@@ -127,11 +127,21 @@ func TestCallExportPostgres(t *testing.T) {
 	addRoute(node, "boot-a", "call-001", route(1, start, "failed-host"))
 	success := route(2, start+1, "successful-host")
 	success.RetryCode = 503
+	success.EgressTrunk = "selected-operator"
+	success.ProfileSHA256 = strings.Repeat("ab", 32)
 	addRoute(node, "boot-a", "call-001", success)
-	addRoute(node, "boot-a", "call-001", route(3, start+2, "later-host"))
-	addRoute(node, "boot-a", "call-002", route(1, start, "ambiguous-host"))
+	later := route(3, start+2, "later-host")
+	later.EgressTrunk = "not-selected"
+	later.ProfileSHA256 = strings.Repeat("cd", 32)
+	addRoute(node, "boot-a", "call-001", later)
+	ambiguous := route(1, start, "ambiguous-host")
+	ambiguous.EgressTrunk = "ambiguous-operator"
+	ambiguous.ProfileSHA256 = strings.Repeat("ef", 32)
+	addRoute(node, "boot-a", "call-002", ambiguous)
 	addRoute(node, "boot-a", "call-003", route(2, start, "prior-host"))
-	addRoute(node, "boot-a", "call-003", route(1, start+1, "latest-host"))
+	latest := route(1, start+1, "latest-host")
+	latest.ProfileSHA256 = strings.Repeat("12", 32)
+	addRoute(node, "boot-a", "call-003", latest)
 	addRoute(node, "boot-b", "call-001", route(1, start, "different-boot"))
 	addRoute(other, "boot-a", "call-001", route(4, start, "different-node"))
 	addMedia := func(call string, attempt uint32, mos uint32) {
@@ -233,10 +243,11 @@ func TestCallExportPostgres(t *testing.T) {
 		"routing_basis": "successful_egress", "routing_attempt": "2", "next_hop_host": "successful-host", "routing_retry_sip_code": "503",
 		"ingress_trunk": "entry", "route_rule": "rule", "route_group": "group", "routing_strategy": "priority", "next_hop_port": "5060",
 		"media_profile": "default", "requested_media_engine": "standard", "media_attempt": "2", "ingress_mos_tenths": "43",
-		"ingress_loss_percent": "0", "ingress_jitter_ms": "0", "egress_mos_tenths": "", "egress_loss_percent": ""})
-	assert(lookup("boot-a", "call-002"), map[string]string{"successful_egress_attempt_count": "2", "successful_egress_attempt": "", "routing_basis": "", "next_hop_host": "", "media_attempt": ""})
-	assert(lookup("boot-a", "call-003"), map[string]string{"successful_egress_attempt_count": "0", "routing_basis": "latest_observed", "routing_attempt": "1", "next_hop_host": "latest-host", "media_attempt": ""})
-	assert(lookup("boot-b", "call-001"), map[string]string{"successful_egress_attempt_count": "1", "next_hop_host": "different-boot", "media_attempt": ""})
+		"ingress_loss_percent": "0", "ingress_jitter_ms": "0", "egress_mos_tenths": "", "egress_loss_percent": "",
+		"selected_egress_trunk": "selected-operator", "configuration_profile_sha256": strings.Repeat("ab", 32)})
+	assert(lookup("boot-a", "call-002"), map[string]string{"successful_egress_attempt_count": "2", "successful_egress_attempt": "", "routing_basis": "", "next_hop_host": "", "media_attempt": "", "selected_egress_trunk": "", "configuration_profile_sha256": ""})
+	assert(lookup("boot-a", "call-003"), map[string]string{"successful_egress_attempt_count": "0", "routing_basis": "latest_observed", "routing_attempt": "1", "next_hop_host": "latest-host", "media_attempt": "", "selected_egress_trunk": "", "configuration_profile_sha256": strings.Repeat("12", 32)})
+	assert(lookup("boot-b", "call-001"), map[string]string{"successful_egress_attempt_count": "1", "next_hop_host": "different-boot", "media_attempt": "", "selected_egress_trunk": "", "configuration_profile_sha256": ""})
 	assert(lookup("boot-a", "'=literal\ncomma,quote\""), map[string]string{"state": "unknown", "observation_lost_utc": "2050-12-01T00:00:00.123456Z", "observed_egress_attempts": "0", "successful_egress_attempt_count": "0"})
 	var page callSearchPage
 	if err := json.Unmarshal(request("", params.Encode(), operator, 200).Body.Bytes(), &page); err != nil || len(page.Calls) != callIntelligencePageSize {

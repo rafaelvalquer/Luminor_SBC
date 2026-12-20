@@ -10,6 +10,8 @@ ip -o link show
 work=/run/luminor-timeline
 install -d -m 0755 "$work"
 quality=${LUMINOR_CALL_TIMELINE_REPLAY_QUALITY:-0}
+provenance=${LUMINOR_CALL_TIMELINE_ROUTING_PROVENANCE:-0}
+if [[ $provenance == 1 ]]; then [[ $quality == 0 ]]; fi
 expected='7|2|0'
 if [[ $quality == 1 ]]; then
     (cd /proof/capture; sha256sum --check --strict input.sha256)
@@ -21,9 +23,16 @@ else
     cp /usr/lib/luminor/sbc/opensips/modules/*.so /usr/lib/x86_64-linux-gnu/opensips/modules/
     dpkg-deb -x /proof/luminor-sbc-rtpengine_0.1.0-lab18.1_amd64.deb /
     ln -s /usr/lib/luminor/sbc/rtpengine/rtpengine /usr/local/bin/rtpengine
-    LUMINOR_LADDER_JOURNAL_COPY_DIR="$work" LUMINOR_LADDER_DECLARED_PROFILE=1 \
-        LUMINOR_LADDER_SCENARIO=failover bash /src/lab/verify-sip-ladder-native.sh 2>&1 | tee /proof/wire.log
-    grep -Fxq 'observability=standard routing_attempts=2' /proof/wire.log
+    if [[ $provenance == 1 ]]; then
+        LUMINOR_LADDER_JOURNAL_COPY_DIR="$work" LUMINOR_LADDER_ROUTING_PROVENANCE=1 \
+            LUMINOR_LADDER_SCENARIO=failover bash /src/lab/verify-sip-ladder-native.sh 2>&1 | tee /proof/wire.log
+        grep -Eq '^routing_provenance=r2 attempts=2 profile_sha256=[0-9a-f]{64}$' /proof/wire.log
+        cp "$work/profile.sha256" /proof/
+    else
+        LUMINOR_LADDER_JOURNAL_COPY_DIR="$work" LUMINOR_LADDER_DECLARED_PROFILE=1 \
+            LUMINOR_LADDER_SCENARIO=failover bash /src/lab/verify-sip-ladder-native.sh 2>&1 | tee /proof/wire.log
+        grep -Fxq 'observability=standard routing_attempts=2' /proof/wire.log
+    fi
 fi
 chown opensips:opensips "$work/journal" "$work/routing"
 chmod 0640 "$work/journal" "$work/routing"

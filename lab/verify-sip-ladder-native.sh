@@ -48,10 +48,14 @@ if [[ ${LUMINOR_LADDER_EXTERNAL_CDR:-0} == 1 ]]; then
     [[ -S $evi_socket ]]
 fi
 declared=${LUMINOR_LADDER_DECLARED_PROFILE:-0}
+provenance=${LUMINOR_LADDER_ROUTING_PROVENANCE:-0}
+if [[ $provenance == 1 ]]; then
+    [[ $declared == 0 && ( $scenario == failover || $scenario == reinvite ) ]]
+fi
 journal_copy=${LUMINOR_LADDER_JOURNAL_COPY_DIR:-}
 if [[ -n $journal_copy ]]; then
     journal_copy=$(realpath -e -- "$journal_copy")
-    [[ $declared == 1 && $scenario == failover && -d $journal_copy && $journal_copy == /run/* ]]
+    [[ ( ( $declared == 1 && $scenario == failover ) || $provenance == 1 ) && -d $journal_copy && $journal_copy == /run/* ]]
 fi
 if [[ $declared == 1 ]]; then
     case $scenario in disabled|failover) ;; *) exit 2 ;; esac
@@ -78,12 +82,26 @@ else
     fi
     ladder=()
     if [[ $scenario != disabled ]]; then ladder=(--sip-ladder-trunk pbx); fi
+    routing=()
+    if [[ $provenance == 1 ]]; then
+        routing=(--routing-trace --routing-trace-journal "$root/routing" --routing-trace-provenance)
+    fi
     python3 "$repo/engines/opensips/compile-trunks.py" "$root/profile.json" --out "$root/sip.cfg" \
         --cdr-node fixture-node --cdr-generation "$(openssl rand -hex 16)" "${ladder[@]}" \
-        --cdr-socket "$evi_socket" --cdr-journal "$root/journal" "${binding[@]}"
+        --cdr-socket "$evi_socket" --cdr-journal "$root/journal" "${binding[@]}" "${routing[@]}"
     if (( ${#binding[@]} )); then
         sed -i -e '1i log_level=3' \
             -e '/^loadmodule "rtp_relay.so"$/a modparam("rtp_relay", "test_media_attempt_log", 1)' "$root/sip.cfg"
+    fi
+fi
+if [[ $provenance == 1 ]]; then
+    guard_status=0
+    bash "$repo/installer/opensips-runtime.sh" --check "$root/sip.cfg" >"$root/legacy-guard.log" 2>&1 || guard_status=$?
+    [[ $guard_status == 69 ]]
+    grep -Fq 'Unsupported Luminor OpenSIPS capability' "$root/legacy-guard.log"
+    printf 'routing_provenance_legacy_launcher=REFUSED status=69\n'
+    if [[ -n $journal_copy ]]; then
+        install -m 0600 "$root/legacy-guard.log" "$journal_copy/"
     fi
 fi
 sed -i "1i mpath=\"$moddir/\"" "$root/sip.cfg"
@@ -125,4 +143,20 @@ if [[ $declared == 1 ]]; then
         fi
         printf 'observability=standard routing_attempts=2\n'
     fi
+fi
+if [[ $provenance == 1 ]]; then
+    profile_sha=$(sha256sum "$root/profile.json" | cut -d' ' -f1)
+    attempts=1
+    if [[ $scenario == failover ]]; then attempts=2; fi
+    awk -F\| -v expected="$attempts" -v profile="$profile_sha" '
+        NF != 18 || $1 != "r2" || $18 != profile || ($5 == 1 && ($16 != 0 || $17 != "operator_a")) ||
+            ($5 == 2 && ($16 != 503 || $17 != "operator_b")) || $5 < 1 || $5 > expected { exit 1 }
+        { seen[$5]++ }
+        END { if (NR != expected || seen[1] != 1 || (expected == 2 && seen[2] != 1)) exit 1 }
+    ' "$root/routing"
+    if [[ -n $journal_copy ]]; then
+        install -m 0600 "$root/journal" "$root/routing" "$journal_copy/"
+        printf '%s\n' "$profile_sha" >"$journal_copy/profile.sha256"
+    fi
+    printf 'routing_provenance=r2 attempts=%s profile_sha256=%s\n' "$attempts" "$profile_sha"
 fi
