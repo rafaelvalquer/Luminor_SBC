@@ -2,7 +2,8 @@
 # Exercise the installed P2 + W2 executable in a disposable network namespace.
 set -euo pipefail
 export LC_ALL=C
-[[ $# == 1 && $(readlink /proc/self/ns/net) != "$(readlink /proc/1/ns/net)" ]]
+[[ ( $# == 1 || ( $# == 2 && $2 == --deferred-receipts ) ) &&
+    $(readlink /proc/self/ns/net) != "$(readlink /proc/1/ns/net)" ]]
 [[ $(ip -o link show | wc -l) == 1 && -z $(ip route show default) && -z $(ip -6 route show default) ]]
 binary=$(realpath -e -- "$1")
 repo=$(cd -- "$(dirname -- "$0")/.." && pwd -P)
@@ -29,6 +30,8 @@ for mode in legacy windows; do
     python3 -B "$repo/lab/rtpengine_ng.py" --wait 5 ping || { cat "$stage/$mode.log"; exit 1; }
     if [[ $mode == legacy ]]; then
         python3 -B "$repo/lab/check-p2-deferred-direction.py"
+    elif [[ ${2:-} == --deferred-receipts ]]; then
+        python3 -B "$repo/lab/check-p2-deferred-direction.py" --rtcp-w2
     else
         PYTHONPATH="$repo/lab" python3 -B "$repo/lab/check-p7-rtcp-w2-package.py"
     fi

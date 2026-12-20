@@ -1,0 +1,329 @@
+--- a/include/call.h
++++ b/include/call.h
+@@ -841,7 +841,14 @@
+ call_t *call_get_or_create_tracked(const str *callid, bool *created);
+ call_t *call_get_or_create_codec_transcoding(const str *callid, bool *limited, bool *created);
+ struct deferred_codec_offer;
++struct codec_direction_rtcp_open {
++	uint64_t epoch;
++	struct timeval observed;
++	unsigned int from_monologue;
++	unsigned int to_monologue;
++};
+ struct codec_direction_receipt {
++	struct codec_direction_rtcp_open rtcp;
+ 	uint64_t generation;
+ 	char *fingerprint;
+ 	GString *sdp; /* empty for a discarded proposal */
+--- a/daemon/call_interfaces.c
++++ b/daemon/call_interfaces.c
+@@ -2190,22 +2190,22 @@
+ 	return 0;
+ }
+ 
+-/* Called under the call write lock. A process-wide serial prevents
+- * recreating an NG call from reusing a previously observed revision. */
+-void ng_luminor_rtcp_advance(call_t *call) {
++/* A process-wide serial prevents recreated calls from reusing a revision. */
++static uint64_t luminor_rtcp_next_epoch(void) {
+ 	static atomic64 serial;
+ 	uint64_t previous;
+ 
+-	if (!rtpe_config.homer_rtcp_monologues)
+-		return;
+ 	do {
+ 		previous = atomic64_get_na(&serial);
+-		if (previous >= INT64_MAX) {
+-			call->luminor_rtcp_epoch = 0;
+-			return;
+-		}
++		if (previous >= INT64_MAX)
++			return 0;
+ 	} while (!atomic64_set_if(&serial, previous + 1, previous));
+-	call->luminor_rtcp_epoch = previous + 1;
++	return previous + 1;
++}
++
++void ng_luminor_rtcp_advance(call_t *call) {
++	if (rtpe_config.homer_rtcp_monologues)
++		call->luminor_rtcp_epoch = luminor_rtcp_next_epoch();
+ }
+ 
+ static uint64_t luminor_rtcp_begin(call_t *call, enum call_opmode opmode, struct timeval *cutoff) {
+@@ -2219,19 +2219,40 @@
+ 	return previous;
+ }
+ 
+-static void luminor_rtcp_offer(bencode_item_t *output, const call_t *call,
++static void luminor_rtcp_offer(bencode_item_t *output, uint64_t epoch,
+ 		uint64_t previous, const struct timeval *cutoff)
+ {
+ 	bencode_item_t *receipt;
+ 
+-	if (!previous || !cutoff->tv_sec || !call->luminor_rtcp_epoch)
++	if (!previous || !cutoff->tv_sec || !epoch)
+ 		return;
+ 	receipt = bencode_dictionary_add_dictionary(output, "luminor_rtcp_offer");
+ 	bencode_dictionary_add_string(receipt, "generation", rtpe_config.luminor_rtcp_generation);
+ 	bencode_dictionary_add_integer(receipt, "previous_epoch", previous);
+-	bencode_dictionary_add_integer(receipt, "epoch", call->luminor_rtcp_epoch);
++	bencode_dictionary_add_integer(receipt, "epoch", epoch);
+ 	bencode_dictionary_add_integer(receipt, "observed_sec", cutoff->tv_sec);
+ 	bencode_dictionary_add_integer(receipt, "observed_usec", cutoff->tv_usec);
++}
++
++static void luminor_rtcp_emit_open(bencode_item_t *output, const call_t *call,
++		const struct codec_direction_rtcp_open *open, const str *from, const str *to,
++		const str *branch)
++{
++	if (!open->epoch)
++		return;
++	bencode_item_t *receipt = bencode_dictionary_add_dictionary(output, "luminor_rtcp_answer");
++	bencode_dictionary_add_string(receipt, "generation", rtpe_config.luminor_rtcp_generation);
++	bencode_dictionary_add_integer(receipt, "created_sec", call->created.tv_sec);
++	bencode_dictionary_add_integer(receipt, "created_usec", call->created.tv_usec);
++	bencode_dictionary_add_integer(receipt, "observed_sec", open->observed.tv_sec);
++	bencode_dictionary_add_integer(receipt, "observed_usec", open->observed.tv_usec);
++	bencode_dictionary_add_integer(receipt, "epoch", open->epoch);
++	bencode_dictionary_add_integer(receipt, "from_monologue", open->from_monologue);
++	bencode_dictionary_add_integer(receipt, "to_monologue", open->to_monologue);
++	bencode_dictionary_add_str_dup(receipt, "from_tag", from);
++	bencode_dictionary_add_str_dup(receipt, "to_tag", to);
++	if (branch && branch->len)
++		bencode_dictionary_add_str_dup(receipt, "via_branch", branch);
+ }
+ 
+ /* Called after a successful answer, with the call write-locked.
+@@ -2240,10 +2261,12 @@
+ 		const sdp_ng_flags *flags, const struct call_monologue *answerer,
+ 		const struct call_monologue *offerer)
+ {
+-	struct timeval now;
+-	bencode_item_t *receipt;
+-
+-	if (!call->luminor_rtcp_epoch || answerer == offerer || !flags->from_tag.len || !flags->to_tag.len ||
++	struct codec_direction_rtcp_open open = {
++		.epoch = call->luminor_rtcp_epoch,
++		.from_monologue = offerer->unique_id, .to_monologue = answerer->unique_id,
++	};
++
++	if (!open.epoch || answerer == offerer || !flags->from_tag.len || !flags->to_tag.len ||
+ 			str_cmp_str(&answerer->tag, &flags->from_tag) ||
+ 			str_cmp_str(&offerer->tag, &flags->to_tag))
+ 		return;
+@@ -2256,22 +2279,8 @@
+ 	} else if (answerer->viabranch.len || offerer->viabranch.len) {
+ 		return;
+ 	}
+-	if (gettimeofday(&now, NULL))
+-		return;
+-
+-	receipt = bencode_dictionary_add_dictionary(output, "luminor_rtcp_answer");
+-	bencode_dictionary_add_string(receipt, "generation", rtpe_config.luminor_rtcp_generation);
+-	bencode_dictionary_add_integer(receipt, "created_sec", call->created.tv_sec);
+-	bencode_dictionary_add_integer(receipt, "created_usec", call->created.tv_usec);
+-	bencode_dictionary_add_integer(receipt, "observed_sec", now.tv_sec);
+-	bencode_dictionary_add_integer(receipt, "observed_usec", now.tv_usec);
+-	bencode_dictionary_add_integer(receipt, "epoch", call->luminor_rtcp_epoch);
+-	bencode_dictionary_add_integer(receipt, "from_monologue", offerer->unique_id);
+-	bencode_dictionary_add_integer(receipt, "to_monologue", answerer->unique_id);
+-	bencode_dictionary_add_str_dup(receipt, "from_tag", &offerer->tag);
+-	bencode_dictionary_add_str_dup(receipt, "to_tag", &answerer->tag);
+-	if (flags->via_branch.len)
+-		bencode_dictionary_add_str_dup(receipt, "via_branch", &flags->via_branch);
++	if (!gettimeofday(&open.observed, NULL))
++		luminor_rtcp_emit_open(output, call, &open, &offerer->tag, &answerer->tag, &flags->via_branch);
+ }
+ 
+ static const char *codec_transcoding_load_limit(const sdp_ng_flags *flags) {
+@@ -2445,6 +2454,9 @@
+ 
+ /* The offer owns the unmodified input parse and the rendered response until settlement. */
+ struct deferred_codec_offer {
++	struct timeval rtcp_cut;
++	uint64_t rtcp_previous_epoch;
++	uint64_t rtcp_pending_epoch;
+ 	str sdp;
+ 	sdp_sessions_q parsed;
+ 	sdp_streams_q streams;
+@@ -2961,20 +2973,55 @@
+ 		bencode_dictionary_add_str_dup(out, "sdp", &STR_INIT_GS(sdp));
+ }
+ 
+-static const char *direction_replay(bencode_item_t *output, const struct codec_direction_receipt *receipt,
+-		const char *fingerprint)
++static void direction_terminal_reply(bencode_item_t *output, const call_t *call,
++		const struct codec_direction_receipt *receipt, const str *from, const str *to)
++{
++	direction_reply(output, receipt->generation, receipt->sdp ? "committed" : "aborted", receipt->sdp);
++	luminor_rtcp_emit_open(output, call, &receipt->rtcp, from, to, NULL);
++}
++
++static const char *direction_replay(bencode_item_t *output, const call_t *call,
++		const struct codec_direction_receipt *receipt, const char *fingerprint,
++		const str *from, const str *to)
+ {
+ 	if (strcmp(fingerprint, receipt->fingerprint))
+ 		return "Codec direction request differs from its receipt";
+-	direction_reply(output, receipt->generation, receipt->sdp ? "committed" : "aborted", receipt->sdp);
++	direction_terminal_reply(output, call, receipt, from, to);
+ 	return NULL;
+ }
+ 
++/* Stage an epoch before a possible failure without changing the live call.
++ * The call write lock excludes packet readers through the publication point. */
++static bool direction_rtcp_boundary(struct timeval *observed, uint64_t *epoch) {
++	if (gettimeofday(observed, NULL) || !observed->tv_sec)
++		return false;
++	*epoch = luminor_rtcp_next_epoch();
++	return *epoch != 0;
++}
++
++static bool direction_rtcp_open(const call_t *call, const struct call_codec_direction *state,
++		struct codec_direction_rtcp_open *open)
++{
++	if (!rtpe_config.homer_rtcp_monologues || !state->deferred)
++		return true;
++	if (call->luminor_rtcp_epoch != state->deferred->rtcp_pending_epoch
++			|| !direction_rtcp_boundary(&open->observed, &open->epoch)
++			|| !timercmp(&open->observed, &state->deferred->rtcp_cut, >))
++		return false;
++	open->from_monologue = state->sender->unique_id;
++	open->to_monologue = state->recipient->unique_id;
++	return true;
++}
++
+ /* The caller holds master_lock for write. A receipt survives exactly one settlement. */
+-static void direction_settle(struct call_codec_direction *state, char *fingerprint, GString *result) {
++static void direction_settle(call_t *call, struct call_codec_direction *state, char *fingerprint,
++		GString *result, const struct codec_direction_rtcp_open *open)
++{
++	if (open->epoch)
++		call->luminor_rtcp_epoch = open->epoch;
+ 	call_codec_direction_clear_receipt(state);
+ 	state->receipt = (struct codec_direction_receipt) {
+-		.generation = state->transaction, .fingerprint = fingerprint, .sdp = result,
++		.generation = state->transaction, .fingerprint = fingerprint, .sdp = result, .rtcp = *open,
+ 	};
+ 	call_codec_direction_clear_transaction(state);
+ }
+@@ -2990,7 +3037,8 @@
+ 	if (!fingerprint)
+ 		return "Codec defer requires an NG request payload";
+ 	if (state->receipt.generation == generation)
+-		return direction_replay(output, &state->receipt, fingerprint);
++		return direction_replay(output, call, &state->receipt, fingerprint,
++				&flags->to_tag, &flags->from_tag);
+ 
+ 	struct call_dialogue_plan dialogue;
+ 	if (!flags->to_tag.s || !call_plan_mono_dialogue(&dialogue, call, &flags->from_tag, &flags->to_tag, NULL)
+@@ -3009,6 +3057,7 @@
+ 		if (!defer || strcmp(fingerprint, offer->fingerprint))
+ 			return "Codec direction request differs from its pending offer";
+ 		direction_reply(output, generation, "prepared", offer->rendered);
++		luminor_rtcp_offer(output, offer->rtcp_pending_epoch, offer->rtcp_previous_epoch, &offer->rtcp_cut);
+ 		return NULL;
+ 	}
+ 
+@@ -3070,11 +3119,22 @@
+ 		return "Error rewriting SDP";
+ 
+ 	if (!offer) {
++		struct timeval rtcp_cut = {0};
++		uint64_t rtcp_previous_epoch = 0, rtcp_pending_epoch = 0;
++		if (rtpe_config.homer_rtcp_monologues) {
++			if (!call->luminor_rtcp_epoch || flags->via_branch.len
++					|| dialogue.sender->viabranch.len || dialogue.recipient->viabranch.len
++					|| !direction_rtcp_boundary(&rtcp_cut, &rtcp_pending_epoch))
++				return "Codec defer requires an observable RTCP window";
++			rtcp_previous_epoch = call->luminor_rtcp_epoch;
++		}
+ 		state->transaction = generation;
+ 		state->sender = dialogue.sender;
+ 		state->recipient = dialogue.recipient;
+ 		state->deferred = g_new(struct deferred_codec_offer, 1);
+ 		*state->deferred = (struct deferred_codec_offer) {
++			.rtcp_cut = rtcp_cut, .rtcp_previous_epoch = rtcp_previous_epoch,
++			.rtcp_pending_epoch = rtcp_pending_epoch,
+ 			.sdp = *sdp, .parsed = *parsed, .streams = *streams, .rewrite = rewrite,
+ 			.rendered = g_steal_pointer(&rendered), .fingerprint = g_steal_pointer(&fingerprint),
+ 			.bridge_swap = bridge_swap, .bridge_transition = transition,
+@@ -3084,9 +3144,16 @@
+ 		t_queue_init(parsed);
+ 		t_queue_init(streams);
+ 		rewrite = (sdp_rewrite) {0};
++		if (rtcp_pending_epoch)
++			call->luminor_rtcp_epoch = rtcp_pending_epoch;
+ 		direction_reply(output, generation, "prepared", state->deferred->rendered);
++		luminor_rtcp_offer(output, rtcp_pending_epoch, rtcp_previous_epoch, &rtcp_cut);
+ 		return NULL;
+ 	}
++
++	struct codec_direction_rtcp_open open = {0};
++	if (!direction_rtcp_open(call, state, &open))
++		return "Codec commit requires the pending RTCP window";
+ 
+ 	g_auto(direction_changes) changes = {0};
+ #ifdef WITH_TRANSCODING
+@@ -3144,14 +3211,12 @@
+ 	sdp_commit_replace(dialogue.recipient, &rewrite);
+ 	save_last_sdp(dialogue.sender, sdp, parsed, streams);
+ 	call->last_signal = rtpe_now.tv_sec;
+-	direction_settle(state, g_steal_pointer(&fingerprint), g_steal_pointer(&rendered));
+-	direction_reply(output, generation, "committed", state->receipt.sdp);
++	direction_settle(call, state, g_steal_pointer(&fingerprint), g_steal_pointer(&rendered), &open);
++	direction_terminal_reply(output, call, &state->receipt, &flags->to_tag, &flags->from_tag);
+ 	return NULL;
+ }
+ 
+ const char *call_codec_abort_ng(ng_buffer *ngbuf, bencode_item_t *input, bencode_item_t *output) {
+-	if (rtpe_config.homer_rtcp_monologues)
+-		return "Codec defer is unavailable with RTCP window observation";
+ 	if (!rtpe_config.codec_direction_admission)
+ 		return "Codec direction admission is disabled";
+ 	str call_id, from, to;
+@@ -3169,7 +3234,7 @@
+ 	if (!fingerprint)
+ 		return "Codec abort requires an NG request payload";
+ 	if (state->receipt.generation == (uint64_t) generation)
+-		return direction_replay(output, &state->receipt, fingerprint);
++		return direction_replay(output, call, &state->receipt, fingerprint, &from, &to);
+ 	if (state->transaction) {
+ 		if (!state->deferred || state->transaction != (uint64_t) generation
+ 				|| str_cmp_str(&state->sender->tag, &from) || str_cmp_str(&state->recipient->tag, &to))
+@@ -3188,8 +3253,13 @@
+ 		state->transaction = generation;
+ 	}
+ 
+-	direction_settle(state, g_steal_pointer(&fingerprint), NULL);
+-	direction_reply(output, generation, "aborted", NULL);
++	struct codec_direction_rtcp_open open = {0};
++	/* Discard a prepared proposal even when its observation window cannot
++	 * be reopened. The terminal reply then carries no RTCP receipt. */
++	if (!direction_rtcp_open(call, state, &open))
++		open = (struct codec_direction_rtcp_open) {0};
++	direction_settle(call, state, g_steal_pointer(&fingerprint), NULL, &open);
++	direction_terminal_reply(output, call, &state->receipt, &from, &to);
+ 	return NULL;
+ }
+ 
+@@ -3220,10 +3290,6 @@
+ 
+ 	call_ng_process_flags(&flags, input, opmode);
+ 	bencode_item_t *defer = bencode_dictionary_get(input, "codec-defer");
+-	/* The deferred SIP path cannot publish W2 cuts, reopens or replay receipts.
+-	 * Refuse before acquiring the call or changing its observation epoch. */
+-	if (defer && rtpe_config.homer_rtcp_monologues)
+-		return "Codec defer is unavailable with RTCP window observation";
+ 	if (defer && (!admission || opmode != OP_OFFER || defer->type != BENCODE_INTEGER || defer->value != 1))
+ 		return "Codec defer requires an enabled offer with value 1";
+ 	if (!admission && (bencode_dictionary_get(input, "codec-transaction") ||
+@@ -3517,7 +3583,7 @@
+ 		if (opmode == OP_ANSWER)
+ 			luminor_rtcp_answer(output, call, &flags, from_ml, to_ml);
+ 		else
+-			luminor_rtcp_offer(output, call, previous_epoch, &cutoff);
++			luminor_rtcp_offer(output, call->luminor_rtcp_epoch, previous_epoch, &cutoff);
+ 	}
+ 
+ 	rwlock_unlock_w(&call->master_lock);

@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Recibos NG de codec-defer no candidato RTCP W2
+
+O candidato RTPengine em Debian amd64 offline gravou o corte no PREPARE e reabriu a janela no COMMIT e no ABORT aplicáveis. PCMA e PCMU passaram nos dois sentidos, incluindo reentrega com cookie novo, RTP durante a oferta pendente e zero sessões no fim. Um DELETE agendado avançou a época durante outra preparação. O ABORT subsequente liberou a proposta e preservou a época vigente sem emitir OPEN. Revisão independente e modo legado bilateral passaram. O pacote e o launcher em uso conservam o bloqueio da combinação. Próximo passo é encaminhar os recibos no OpenSIPS e provar a atribuição com HEP, journal e PostgreSQL. [Contrato e evidências](docs/development/call-health-intelligence.md#recibos-ng-de-codec-defer-no-candidato-rtcp-w2)
+
 ## Retenção RTCP W2 agendada após reboot
 
 No Debian QEMU offline, o timer opt-in voltou ativo após reboot e chamou a unidade de retenção no horário. O pacote de configuração W2 expirou o arquivo de 2.111 bytes e publicou o recibo. Os três journals ativos e as 36 entradas nas filas W2 conservaram os hashes. O teste preservou a configuração de produção e usou RTC e precisão de calendário próprios da fixture. [Procedimento e evidências](docs/installation/unified-debian13.md#disparo-agendado-após-reboot)
