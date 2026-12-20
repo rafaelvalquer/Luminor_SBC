@@ -1,0 +1,5 @@
+chamadas,caps,codec,standard_cpu_s_por_chamada,optimized_cpu_s_por_chamada,reducao_percentual
+100,50,PCMA,0.0216,0.02245,-3.935
+100,50,PCMU,0.0223,0.0211,5.381
+200,100,PCMA,0.01885,0.017925,4.907
+200,100,PCMU,0.018725,0.018125000000000002,3.204

@@ -27,3 +27,5 @@ A Lightsail comprovou pass-through G.722/PT9 numa chamada, com payload preservad
 A Lightsail comprovou pass-through Opus/PT96 em uma chamada. A consulta NG durante os quatro fluxos RTP confirmou uma sessão efetiva e zero transcoders, com zero sessões após BYE. [Prova](evidence/passthrough-opus-lightsail.json)
 
 O Ryzen Docker/WSL2 executou dois ABBA da RC.2 com runtime pareado, um por codec a 10 chamadas. A Hostinger concluiu ABBA em EVI individual e lote no perfil misto de calibração, com quatro blocos válidos. [RC.2 Ryzen](evidence/rc2-ryzen-abba-10.json) · [EVI Hostinger](evidence/observability-evi-native-hostinger.json)
+
+A Lightsail concluiu uma chamada SIP/TCP com PCMA bidirecional e drenagem NG. O Ryzen completou ABBA RC.2 a 100/50 e 200/100 por codec. [TCP](evidence/sip-tcp-lightsail.json) · [Carga RC.2 Ryzen](evidence/rc2-ryzen-abba-carga.json)

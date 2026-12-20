@@ -1,0 +1,44 @@
+{
+  "status": "PASS_FUNCIONAL",
+  "transporte_sip": "TCP",
+  "codec": "PCMA",
+  "host": "lightsail",
+  "diretorio_privado": "luminor-perf-tcp.nfwki5fr",
+  "sessoes_ng_antes": 0,
+  "sessoes_ng_ativas": 1,
+  "sessoes_ng_depois": 0,
+  "captura_descartes_kernel": 0,
+  "media": {
+    "tom_uac_hz": 880,
+    "tom_uas_hz": 440,
+    "segundos": 4,
+    "janelas_validas_por_sentido": 20
+  },
+  "sip_tcp": [
+    "10/20/INVITE/INVITE",
+    "20/10/100/INVITE",
+    "20/30/INVITE/INVITE",
+    "30/20/200/INVITE",
+    "20/10/200/INVITE",
+    "10/20/ACK/ACK",
+    "20/30/ACK/ACK",
+    "10/20/BYE/BYE",
+    "20/30/BYE/BYE",
+    "30/20/200/BYE",
+    "20/10/200/BYE"
+  ],
+  "sha256": {
+    "call.pcap": "cc46d912242a23f4164693318a8b5990c3528ae7afe61161457b1e21fbd9fd42",
+    "extract-uac.txt": "a20210971f082baad82fc90a39ae93e6be28d661f658849742ddfeb79529b200",
+    "extract-uas.txt": "1d600acbe79c422de3406d1d6f3bb4cbd9430154b1bcbf0685855e64b10fa879",
+    "tones.txt": "9d85663783413a9a35b54af15055adff80446f5470d2371e0488a7627608f7fe",
+    "profile.json": "61144b855a46a3cc1623392ab0aa87aff6ce40fd1004f30332fdb7b4d000a65c",
+    "../host.before": "7c4fcba07687a577efd131de8d0a2fd7ef9ffd539b656ede22778f362aedff7f",
+    "../host.after": "7c4fcba07687a577efd131de8d0a2fd7ef9ffd539b656ede22778f362aedff7f"
+  },
+  "sha256_runtime_pareado": {
+    "bin/opensips": "c6466285f748a37686862b4545eb8fc1e22cba43e9b602914a359ec146caf0d5",
+    "bin/rtpengine": "bcd7265c3d20767532f5dcdd825e6ce827fcb1c63a1d9f3922de7c817e7d3a9e",
+    "opensips-example.cfg": "bd716200bf842d7e6f7a1fe7a5655de335b246cfdd623766c8f2f999ee768762"
+  }
+}

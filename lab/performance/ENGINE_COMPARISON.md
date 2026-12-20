@@ -157,3 +157,16 @@ Dois ABBA locais executaram dez chamadas a 5 CAPS por bloco, com quatro segundos
 A comparação inicial parou antes da carga porque o OverlayFS apresentou o dispositivo virtual do arquivo em `stat` e o dispositivo subjacente em `/proc/maps`. A repetição verificou o mapeamento nos dois processos, exigiu igualdade de caminho, dispositivo e inode e conferiu o hash da biblioteca carregada.
 
 Na Hostinger, a primeira prova a 50 chamadas e 4 CAPS por 30 min completou 4.557.500 quadros por perna. O p99 interno foi de 1,879 ms, e os intervalos máximos nas saídas PCMA e G.729 foram 37,115 ms e 46,975 ms. [Evidência](evidence/rc2-local-pcma-50-4-1800.json)
+
+### Ryzen · ABBA de 100 e 200 chamadas
+
+| Chamadas | CAPS | Codec | CPU Standard por chamada | CPU Optimized por chamada | Redução observada |
+| ---: | ---: | --- | ---: | ---: | ---: |
+| 100 | 50 | PCMA ↔ G.729 | 21,60 ms | 22,45 ms | −3,94% |
+| 100 | 50 | PCMU ↔ G.729 | 22,30 ms | 21,10 ms | 5,38% |
+| 200 | 100 | PCMA ↔ G.729 | 18,85 ms | 17,93 ms | 4,91% |
+| 200 | 100 | PCMU ↔ G.729 | 18,73 ms | 18,13 ms | 3,20% |
+
+Os 16 blocos passaram em SIP, mídia e drenagem. Cada bloco usou quatro segundos de mídia por chamada, com as mesmas CPUs para cada variante. As proporções descrevem essa carga e a dispersão das repetições ainda precisa ser caracterizada para operação sustentada. [JSON](evidence/rc2-ryzen-abba-carga.json) · [CSV](evidence/rc2-ryzen-abba-carga.csv)
+
+A 400 chamadas e 200 CAPS no Ryzen, sete dos oito blocos passaram. O último bloco PCMU Standard teve 390 conclusões e 10 falhas após 400 respostas 200 ao INVITE. As falhas ocorreram no encerramento SIP. A captura registrou zero descartes. A causa ainda precisa de repetição e correlação dos diálogos. [Prova](evidence/rc2-ryzen-abba-400-invalid.json)

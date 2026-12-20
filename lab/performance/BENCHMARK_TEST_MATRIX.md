@@ -7,7 +7,7 @@
 | CAL-ROTA | WireGuard, captura nos dois hosts, RTP PCMA e tons nos quatro sentidos | Pendente | PASS legado a 2, 4 e 8 CAPS e pareado a 4 CAPS | PASS como gerador |
 | CAL-ROTA-PAR-8 | Candidato pareado a 8 CAPS, com dois PCAPs | Pendente | INVALID por déficit na entrada capturada | INVALID no ensaio com o par |
 | CAL-MIX | Bridge e PCMA ↔ G.729, CDR e tons | Pendente | PASS local, 40 chamadas | Pendente |
-| SIP | SIP Only, bypass, UDP, TCP e TLS | SIP Only por UDP IPv4 recebeu 503 nos dois pilotos locais. [Prova](evidence/sip-only-ryzen-probes.json). Demais perfis pendentes | Pendente | Pendente |
+| SIP | SIP Only, bypass, UDP, TCP e TLS | SIP Only por UDP IPv4 recebeu 503 nos dois pilotos locais. [Prova](evidence/sip-only-ryzen-probes.json). Demais perfis pendentes | Pendente | SIP/TCP e TLS verificados em chamadas funcionais com mídia. [TCP](evidence/sip-tcp-lightsail.json) · [TLS](evidence/secure-media-lightsail.json) |
 | BRIDGE | Kernel, Userspace e AUTO com prova de caminho efetivo | Pendente | PASS exploratório Userspace e AUTO em fallback sem módulo | PASS exploratório Kernel, Userspace e AUTO com encaminhamento kernel |
 | HOLD-PCMA-25 | Patamar PCMA, SIP nas duas pernas, janela 60 s | Pendente | PASS exploratório do SBC | PASS como gerador |
 | HOLD-PCMA-50 | Patamar PCMA, SIP nas duas pernas, janela 60 s | Pendente | INVALID para capacidade por perda RTP anterior à entrada capturada | INVALID na sessão como gerador devido à divergência entre capturas |
@@ -67,3 +67,5 @@ A janela Ryzen Bridge 52/4 por 30 min passou SIP, RTP e p99 interno. O resumo of
 O Ryzen passou dois ABBA locais de RC.2 a 10/5 com PCMA e PCMU ↔ G.729, quatro segundos de mídia por chamada. [Provas](evidence/rc2-ryzen-abba-10.json)
 
 O ABBA EVI da Hostinger completou quatro blocos de 40 chamadas no mix 50% Bridge PCMA e 50% PCMA ↔ G.729. [Provas](evidence/observability-evi-native-hostinger.json)
+
+O ABBA Ryzen RC.2 a 400/200 ficou inválido no último bloco PCMU Standard. Os dois SIPp completaram 390 de 400 diálogos no bloco, com falhas no encerramento e zero descartes na captura. [Provas](evidence/rc2-ryzen-abba-400-invalid.json)

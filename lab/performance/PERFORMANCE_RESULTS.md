@@ -368,3 +368,7 @@ O Bridge Userspace negociou Opus/PT96 com clock RTP de 48 kHz nas duas pernas SI
 | Ryzen Docker/WSL2, Bridge PCMA, quatro CPUs no SBC | 52 | 3,574 ms | 4.739.800 | SIP, RTP e drenagem NG válidos. Telemetria reprocessada, com I/O indisponível e sem o arquivo final de sockets do executor original. [Evidência](evidence/bridge-ryzen-52-4-1800.json) |
 
 No Ryzen, uma linha do dispositivo 8:32 em `io.stat` apareceu sem contadores. O resumo abortou depois de validar SIP, RTP e p99 interno. O reprocessamento usou o mesmo conjunto de amostras e gerou CPU, memória e rede. O cgroup e o contêiner terminaram sem OOM. [Interface de I/O do cgroup v2](https://docs.kernel.org/admin-guide/cgroup-v2.html#io-interface-files)
+
+### Lightsail · SIP sobre TCP
+
+Uma chamada no runtime pareado passou em SIP sobre TCP e Bridge PCMA bidirecional. O PCAP confirmou INVITE, 200 OK, ACK e BYE nos dois diálogos. As pontas receberam quatro segundos de áudio e passaram nas 20 janelas de tom por direção, com zero descartes na captura e zero sessões NG após BYE. A primeira tentativa parou na reserva de disco. Dois PCAPs Kernel foram realocados para retenção privada após conferência dos hashes comprimidos e descomprimidos, liberando espaço para a repetição. [Prova TCP](evidence/sip-tcp-lightsail.json) · [Manifesto de retenção](evidence/bridge-kernel-lightsail-local.json)

@@ -290,7 +290,16 @@
       },
       "rtpengine_cpu_nucleos": 0.00016879641188636776,
       "rtpengine_rss_max_bytes": 47951872,
-      "memoria_max_amostrada_bytes": 93700096
+      "memoria_max_amostrada_bytes": 93700096,
+      "retencao_pcap": {
+        "ambiente": "arquivo privado no workspace local",
+        "raiz": "lightsail-capture-retention-dec20",
+        "arquivo_local": "e8483bcb40ad-hold.pcap.gz",
+        "bytes": 2952642,
+        "sha256_gzip": "2d82b0a5842faacc864a8c28df2d031428bb3ec1317b3c170688f8b6111f42b4",
+        "sha256_pcap": "baa375fc8a697f00b0f5653dc0f005524f2bcacf01c486d0f86ca1497c4be29b",
+        "sha256_descompactado": "baa375fc8a697f00b0f5653dc0f005524f2bcacf01c486d0f86ca1497c4be29b"
+      }
     },
     {
       "escopo": "bridge_kernel_local",
@@ -670,7 +679,16 @@
       },
       "rtpengine_cpu_nucleos": 0.00016874107207123535,
       "rtpengine_rss_max_bytes": 47730688,
-      "memoria_max_amostrada_bytes": 115712000
+      "memoria_max_amostrada_bytes": 115712000,
+      "retencao_pcap": {
+        "ambiente": "arquivo privado no workspace local",
+        "raiz": "lightsail-capture-retention-dec20",
+        "arquivo_local": "4831bfc12468-hold.pcap.gz",
+        "bytes": 7402683,
+        "sha256_gzip": "63db94a835377bc972124e38d60d48bbf485a1564771d4bd96763f008541059a",
+        "sha256_pcap": "6f7a8ad9a45913ade8094f89dd3b76b0f4ec8747f386ec16dbf072a8ad9377d2",
+        "sha256_descompactado": "6f7a8ad9a45913ade8094f89dd3b76b0f4ec8747f386ec16dbf072a8ad9377d2"
+      }
     },
     {
       "escopo": "bridge_kernel_local",
@@ -1116,7 +1134,16 @@
       },
       "rtpengine_cpu_nucleos": 0.0003374477727117474,
       "rtpengine_rss_max_bytes": 48287744,
-      "memoria_max_amostrada_bytes": 118476800
+      "memoria_max_amostrada_bytes": 118476800,
+      "retencao_pcap": {
+        "ambiente": "arquivo privado no workspace local",
+        "raiz": "lightsail-capture-retention-dec20",
+        "arquivo_local": "ed977939e410-hold.pcap.gz",
+        "bytes": 11694827,
+        "sha256_gzip": "13e349e0d28eba210c97c20fb24ab418214612a67ec6a628baa2eec312429c44",
+        "sha256_pcap": "7935aa57b21678eab0eb6fc8eaa615bd6329a8e30e7f9e6164037bc4cc26df52",
+        "sha256_descompactado": "7935aa57b21678eab0eb6fc8eaa615bd6329a8e30e7f9e6164037bc4cc26df52"
+      }
     },
     {
       "escopo": "bridge_kernel_local",
@@ -1730,7 +1757,16 @@
       },
       "rtpengine_cpu_nucleos": 0.0001695759108404267,
       "rtpengine_rss_max_bytes": 34148352,
-      "memoria_max_amostrada_bytes": 105279488
+      "memoria_max_amostrada_bytes": 105279488,
+      "retencao_pcap": {
+        "ambiente": "arquivo privado no workspace local",
+        "raiz": "lightsail-capture-retention-dec20",
+        "arquivo_local": "c1e8a715a60c-hold.pcap.gz",
+        "bytes": 21724385,
+        "sha256_gzip": "22fa05a8232dac1e404620c158a7b32a5ccb6664c1351e808cb060fa70bca49c",
+        "sha256_pcap": "31fd175cd3423676d8c83e319e0f8bbbd91ab4d7ab4248029d9f68251a9ac967",
+        "sha256_descompactado": "31fd175cd3423676d8c83e319e0f8bbbd91ab4d7ab4248029d9f68251a9ac967"
+      }
     },
     {
       "escopo": "bridge_kernel_local",
@@ -2440,7 +2476,16 @@
       },
       "rtpengine_cpu_nucleos": 0.00016814363915716748,
       "rtpengine_rss_max_bytes": 35315712,
-      "memoria_max_amostrada_bytes": 115560448
+      "memoria_max_amostrada_bytes": 115560448,
+      "retencao_pcap": {
+        "ambiente": "arquivo privado no workspace local",
+        "raiz": "lightsail-capture-retention-dec20",
+        "arquivo_local": "5e1da6d82ba5-hold.pcap.gz",
+        "bytes": 26767566,
+        "sha256_gzip": "291227642a3e2e0414495bb629c3db611a1b10b902492490c11dc07a0eb0a282",
+        "sha256_pcap": "e540ff14a5fbb9f43963d4c04e0d613ff7782fde0ab3925c7e1d845827e72deb",
+        "sha256_descompactado": "e540ff14a5fbb9f43963d4c04e0d613ff7782fde0ab3925c7e1d845827e72deb"
+      }
     }
   ],
   "arquivos_controles_gerador": {
