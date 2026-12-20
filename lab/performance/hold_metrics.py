@@ -133,6 +133,9 @@ def io_summary(groups):
         snapshot = {}
         for line in raw.splitlines():
             device, *fields = line.split()
+            if not fields:
+                # Uma linha sem contadores permite identificar o dispositivo, mas não medir I/O.
+                return None
             snapshot[device] = {key: int(value) for key, value in (item.split("=") for item in fields)}
         snapshots.append(snapshot)
     total = defaultdict(int)

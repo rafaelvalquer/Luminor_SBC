@@ -70,6 +70,13 @@ class HoldMetricsTest(unittest.TestCase):
         self.assertEqual(proc["delta_trocas_contexto"]["voluntary_ctxt_switches"], 6)
         self.assertAlmostEqual(proc["equivalentes_de_nucleo_na_janela"], .15)
 
+    def test_device_without_io_counters_preserves_other_metrics(self):
+        self.rows[0]["cgroup"]["io.stat"] += "8:32\n"
+        self.rows[1]["cgroup"]["io.stat"] += "8:32 rbytes=0 wbytes=9 rios=0 wios=1\n"
+        summary = summarize(self.rows, self.sip)
+        self.assertIsNone(summary["cgroup"]["io_delta"])
+        self.assertEqual(summary["cgroup"]["cpu"]["equivalentes_de_nucleo"], 0.5)
+
     def test_missing_edges_gaps_and_clock_reverse_are_invalid(self):
         with self.assertRaisesRegex(ValueError, "bordas"):
             summarize(self.rows[2:], self.sip)
