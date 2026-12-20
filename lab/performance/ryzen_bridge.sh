@@ -17,7 +17,11 @@ if [[ $partitions ]]; then
 else
     [[ $shm_mib == 32 || $shm_mib == 64 ]]
 fi
-[[ $window == 60 || $window == 300 ]]
+if [[ $window == 1800 ]]; then
+    [[ $partitions && $topology == bridge && ${LUMINOR_PERF_RYZEN_CAPTURE_RAM:-0} == 1 ]]
+else
+    [[ $window == 60 || $window == 300 ]]
+fi
 export LUMINOR_PERF_SBC_SHM_MIB=$shm_mib
 sbc_cpus=${LUMINOR_PERF_RYZEN_SBC_CPUS:-16,18}
 case "$sbc_cpus" in
