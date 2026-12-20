@@ -355,3 +355,7 @@ Uma chamada em Userspace negociou G.722/PT9 com clock RTP de 8 kHz e payload de 
 ### Ryzen · calibração de 52 chamadas para sustentação
 
 O piloto de Bridge Userspace com quatro CPUs reservadas registrou p99 interno de 2,057 ms a 52 chamadas e 4 CAPS. SIP e as quatro pernas RTP passaram a janela de 60 s. A carga foi selecionada para a primeira execução de 30 min nesse perfil. [Evidência](evidence/bridge-ryzen-52-4-pilot.json)
+
+### Lightsail · pass-through Opus
+
+O Bridge Userspace negociou Opus/PT96 com clock RTP de 48 kHz nas duas pernas SIP. As duas fontes geraram pacotes de 80 bytes por 20 ms. As quatro pernas confirmaram 200 pacotes com payload idêntico às fontes por sentido e as saídas passaram nas 20 janelas de áudio. A prova NG registrou uma sessão ativa e zero transcoders dentro da janela das quatro pernas, seguida de zero sessões após BYE. A primeira tentativa parou antes da carga porque o SIPp 3.7.3 devolve código 99 ao imprimir sua versão com suporte a PCAP. A repetição manteve as guardas e confirmou a mídia. [Evidência](evidence/passthrough-opus-lightsail.json)

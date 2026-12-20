@@ -216,3 +216,5 @@ bash lab/performance/pcmu_passthrough.sh "$EVIDENCIAS_PRIVADAS" "$INDICE_LIGHTSA
 Para G.722, o launcher gera as duas fontes localmente com o FFmpeg. Use `bash lab/performance/pcmu_passthrough.sh "$EVIDENCIAS_PRIVADAS" "$INDICE_LIGHTSAIL" --g722`.
 
 O diagnóstico Bridge local aceita `--janela-local` para selecionar uma das janelas previstas em `hold_plan.py`. O padrão é 60 s. Cada janela usa o mesmo dimensionamento de captura, RAM, disco, descritores e tempo de execução.
+
+A sonda Opus usa o SIPp compilado com suporte ao replay PCAP, o text2pcap e a biblioteca libopus disponíveis no host. Execute `bash lab/performance/pcmu_passthrough.sh "$EVIDENCIAS_PRIVADAS" "$INDICE_LIGHTSAIL" --opus`. O relatório inclui o estado NG durante a janela comum de mídia e depois do BYE.
