@@ -18,7 +18,6 @@ import uuid
 
 LAB = Path(__file__).resolve().parent
 CAPTURE = runpy.run_path(str(LAB / "capture-unified-observability.py"))
-STREAMS = CAPTURE["STREAMS"]
 ALPHA_FILES = CAPTURE["ALPHA_FILES"]
 DB_RESTORE = LAB / "restore-unified-clean-debian.sh"
 RECOVERY = runpy.run_path(str(LAB / "observability-restore-recovery.py"))
@@ -32,10 +31,14 @@ def unique_fields(fields):
     return result
 
 
-def snapshot_manifest(root, trusted_hash, node):
-    directories = {"queues", "archive", *(f"{branch}/{stream}"
-                   for branch in ("queues", "archive") for stream in STREAMS)}
-    mandatory = {"backup.dump", *(f"{stream}.journal" for stream in STREAMS)}
+def snapshot_manifest(root, trusted_hash, node, capture_id=None):
+    streams = CAPTURE["snapshot_streams"](capture_id)
+    queue_names = set(streams)
+    if capture_id is not None:
+        queue_names.add("rtcp-capture")
+    directories = {"queues", "archive", *(f"queues/{name}" for name in queue_names),
+                   *(f"archive/{stream}" for stream in streams)}
+    mandatory = {"backup.dump", *(f"{stream}.journal" for stream in streams)}
     device = root.stat().st_dev
     files = {}
     found_dirs = set()
@@ -62,20 +65,31 @@ def snapshot_manifest(root, trusted_hash, node):
             raise RuntimeError("snapshot manifest hash mismatch")
         manifest_file.seek(0)
         manifest = json.load(manifest_file, object_pairs_hook=unique_fields)
-    if (not isinstance(manifest, dict) or set(manifest) != {"format", "node", "counts", "files"}
-            or type(manifest["format"]) is not int or manifest["format"] != CAPTURE["FORMAT_VERSION"]
+    fields = {"format", "node", "counts", "files"}
+    version = CAPTURE["FORMAT_VERSION"]
+    if capture_id is not None:
+        fields.add("capture_id")
+        version = CAPTURE["W2_FORMAT_VERSION"]
+    if (not isinstance(manifest, dict) or manifest.keys() != fields
+            or type(manifest["format"]) is not int or manifest["format"] != version
             or manifest["node"] != node):
         raise RuntimeError("snapshot format or node mismatch")
+    if capture_id is not None and (type(manifest["capture_id"]) is not int or manifest["capture_id"] != capture_id):
+        raise RuntimeError("snapshot RTCP capture ID differs from the installed profile")
     counts = manifest["counts"]
-    if not isinstance(counts, list) or len(counts) != 4 or any(type(n) is not int or n < 0 for n in counts):
+    if (not isinstance(counts, list) or len(counts) != len(CAPTURE["count_tables"](capture_id))
+            or any(type(n) is not int or n < 0 for n in counts)):
         raise RuntimeError("invalid snapshot counts")
     if not isinstance(manifest["files"], dict) or files.keys() != manifest["files"].keys():
         raise RuntimeError("snapshot inventory differs from manifest")
+    allowed_streams = "|".join(streams)
+    allowed_queues = "|".join(sorted(queue_names))
     for name, path in files.items():
-        valid = (name in mandatory or re.fullmatch(r"(cdr|routing)\.source-cursor\.json", name)
-                 or re.fullmatch(r"queues/(cdr|routing)/[0-9a-f]{64}\.cdr", name)
+        valid = (name in mandatory or re.fullmatch(rf"({allowed_streams})\.source-cursor\.json", name)
+                 or re.fullmatch(rf"queues/({allowed_queues})/[0-9a-f]{{64}}\.cdr", name)
                  or re.fullmatch(r"archive/cdr/[0-9a-f]{32}\.(cdr|json|expired\.json|recovery\.json)", name)
-                 or re.fullmatch(r"archive/routing/[0-9a-f]{32}\.(r1|json|expired\.json)", name))
+                 or any(re.fullmatch(rf"archive/{stream}/[0-9a-f]{{32}}\.(r1|json|expired\.json)", name)
+                        for stream, suffix in streams.items() if suffix == ".r1"))
         if not valid:
             raise RuntimeError(f"unexpected snapshot file: {name}")
         with path.open("rb") as data:
@@ -124,7 +138,8 @@ def pause_for_cut(checkpoint, requested):
             signal.pause()
 
 
-def apply_snapshot(root, counts, archive_root, config, queues, journal_owner, spool_uid, tools, stack, cut=None):
+def apply_snapshot(root, counts, archive_root, config, queues, journal_owner, spool_uid, tools, stack,
+                   cut=None, *, capture_id=None):
     rotation = tools["rotation"]
     stage = []
     token = str(uuid.uuid4())
@@ -139,26 +154,29 @@ def apply_snapshot(root, counts, archive_root, config, queues, journal_owner, sp
     with os.fdopen(os.open(RECOVERY["STATE"].parent, sql_flags, 0o600), "w+b") as sql:
         with (root / "backup.dump").open("rb") as dump:
             db("prepare_postgres_restore", "/dev/stdin", "/dev/stdout", stdin=dump, stdout=sql, check=True)
-        empty = db("pg", "-c", "SELECT (SELECT count(*) FROM luminor.commercial_session),"
-                   "(SELECT count(*) FROM luminor.cdr_milestone),"
-                   "(SELECT count(*) FROM luminor.sip_trace_message),"
-                   "(SELECT count(*) FROM luminor.call_routing_attempt),"
+        tables = CAPTURE["count_tables"](capture_id)
+        row_counts = ", ".join(f"(SELECT count(*) FROM luminor.{table})" for table in tables)
+        empty = db("pg", "-c", f"SELECT {row_counts},"
                    "(SELECT count(*) FROM pg_stat_activity WHERE datname=current_database()"
                    " AND pid<>pg_backend_pid()), current_setting('listen_addresses')",
                    check=True, stdout=subprocess.PIPE).stdout.strip()
-        if empty != "0|0|0|0|0|":
+        if empty != "0|" * (len(tables) + 1):
             raise RuntimeError("expected an empty destination PostgreSQL database on a local socket")
         try:
-            for stream in STREAMS:
+            for stream in CAPTURE["snapshot_streams"](capture_id):
                 journal, identity = tools["provisioned_journal"](stream, config, journal_owner)
                 if identity[0] in (input_device, archive_device):
                     raise RuntimeError("snapshot, journal and archive must use separate mounts")
                 parent = stack.enter_context(rotation.pinned_directory(journal.parent, identity))
                 destination = parent / journal.name
-                if (sorted(p.name for p in parent.iterdir()) != [journal.name]
+                entries = {p.name for p in parent.iterdir()}
+                lock_name = journal.name + ".rotation.lock"
+                if (journal.name not in entries or entries - {journal.name, lock_name}
                         or destination.stat().st_size != 0
                         or os.path.lexists(tools["recovery_path"](journal))):
                     raise RuntimeError(f"{stream} journal destination must be empty")
+                if lock_name in entries:
+                    stack.enter_context(rotation.rotation_lock(destination))
                 original = rotation.identity(destination.lstat())
                 stage.append((root / f"{stream}.journal", destination, (*journal_owner, 0o640), original))
 
@@ -179,6 +197,13 @@ def apply_snapshot(root, counts, archive_root, config, queues, journal_owner, sp
                     owner = (0, 0, 0o644) if source.name.endswith(".recovery.json") else (0, info.st_gid, 0o600)
                     stage.append((source, cold / source.name, owner, None))
 
+            if capture_id is not None:
+                queue = queues["rtcp-capture"]
+                if any(queue.iterdir()):
+                    raise RuntimeError("RTCP capture queue destination must be empty")
+                for source in sorted((root / "queues" / "rtcp-capture").iterdir()):
+                    stage.append((source, queue / source.name, (spool_uid, queue.stat().st_gid, 0o600), None))
+
             alpha_targets = set()
             if (root / "alpha").is_dir():
                 saved = tools["settings"](root / "alpha/observability-compiler.env")
@@ -196,15 +221,18 @@ def apply_snapshot(root, counts, archive_root, config, queues, journal_owner, sp
                     stage.append((root / "alpha" / name, destination, (0, 0, mode), original))
                     alpha_targets.add(destination)
 
-            state = RECOVERY["prepare"](stage, token, db, CAPTURE["fsync_dir"])
+            state = RECOVERY["prepare"](stage, token, db, CAPTURE["fsync_dir"], w2=capture_id is not None)
             staged = []
             for index, ((source, destination, owner, original), entry) in enumerate(
                     zip(stage, state["files"], strict=True)):
                 temporary = destination.parent / Path(entry["reserve"]).name
                 stage_file(source, temporary, owner, cut if index == 0 else None)
                 if destination == CAPTURE["ALPHA_CONFIG"] / "opensips.cfg":
+                    env = os.environ.copy()
+                    key = CAPTURE["W2_JOURNAL_KEY"]
+                    env[key] = config[key] if capture_id is not None else ""
                     subprocess.run(["/usr/lib/luminor/sbc/opensips-runtime.sh", "--check", str(temporary)],
-                                   check=True)
+                                   check=True, env=env)
                 staged.append((temporary, destination, original))
 
             RECOVERY["seal"](state, CAPTURE["fsync_dir"])
@@ -288,12 +316,14 @@ def main():
         with ExitStack() as stack:
             root = stack.enter_context(rotation.pinned_directory(args.snapshot, rotation.identity(info)))
             config = tools["settings"](tools["BASE"] / "observability-compiler.env")
-            counts = snapshot_manifest(root, args.manifest_sha256, config[CAPTURE["NODE_KEY"]])
+            capture_id = CAPTURE["w2_capture_id"](config, tools)
+            counts = snapshot_manifest(root, args.manifest_sha256, config[CAPTURE["NODE_KEY"]], capture_id)
             locked = stack.enter_context(CAPTURE["quiescent_observability"](tools))
-            active_config, queues, journal_owner, spool_uid = locked
-            if active_config != config:
+            active_config, queues, journal_owner, spool_uid, active_capture_id = locked
+            if active_config != config or active_capture_id != capture_id:
                 raise RuntimeError("observability configuration changed during restore preflight")
-            apply_snapshot(root, counts, args.archive_root, config, queues, journal_owner, spool_uid, tools, stack, args.pause_after)
+            apply_snapshot(root, counts, args.archive_root, config, queues, journal_owner, spool_uid,
+                           tools, stack, args.pause_after, capture_id=capture_id)
     except (OSError, RuntimeError, ValueError, KeyError, subprocess.SubprocessError) as error:
         parser.exit(1, f"snapshot restore failed: {error}\n")
 

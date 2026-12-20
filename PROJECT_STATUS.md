@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Backup e restauração transacional RTCP W2
+
+O formato 2 preserva o journal, os recibos de arquivo, a fila de recibos W2 e a captura HEP, com verificação do mesmo nó e capture ID no destino. A prova em Debian 13 descartável recuperou uma interrupção antes do commit e outra depois do commit PostgreSQL. Durante a primeira retomada, uma observação de uma encarnação posterior foi recusada antes de chegarem os seus recibos. Com a correção de admissão, o mesmo snapshot recuperou 20 relatórios, esvaziou ambas as filas e chegou a 60 observações após chamadas novas. O formato 1 continua disponível em instalações legadas. [Procedimento e evidências](docs/installation/restored-clean-debian13.md#backup-e-restauração-do-rtcp-w2)
+
 ## Compatibilidade do backup legado com a introdução de W2
 
 O snapshot de formato 1 voltou a adquirir apenas os locks de CDR e Routing Trace. Em um Debian descartável com o perfil legado instalado, a verificação confirmou que o diretório de estado W2 pode estar ausente. Quando identifica W2, a verificação recusa o formato 1 antes de serializar dados, pois esse formato não inclui o journal nem a fila W2. Os 107 testes Python passaram. A próxima etapa é validar um formato de snapshot que preserve todo o estado W2.

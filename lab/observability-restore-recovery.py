@@ -19,6 +19,10 @@ UNITS = (
     "luminor-sbc-cdr-archive-retention.service", "luminor-sbc-routing-archive-retention.service",
     "luminor-sbc-cdr-archive-retention.timer", "luminor-sbc-routing-archive-retention.timer",
 )
+W2_UNITS = (
+    "luminor-sbc-media.service", "luminor-sbc-rtcp-capture.service", "luminor-sbc-rtcp-admission.service",
+    "luminor-sbc-rtcp-window-archive-retention.service", "luminor-sbc-rtcp-window-archive-retention.timer",
+)
 WITNESS = "luminor_lab_recovery.observability_commit"
 
 
@@ -49,9 +53,9 @@ def write_state(state, sync_dir, successor=None):
     atomic_write(STATE, body, sync_dir, successor)
 
 
-def guard_services(sync_dir):
+def guard_services(sync_dir, *, w2=False):
     body = f"[Unit]\nConditionPathExists=!{STATE}\n".encode("ascii")
-    for unit in UNITS:
+    for unit in (*UNITS, *W2_UNITS) if w2 else UNITS:
         folder = Path("/etc/systemd/system") / (unit + ".d")
         folder.mkdir(mode=0o755, exist_ok=True)
         dropin = folder / GUARD
@@ -100,10 +104,10 @@ def cluster_identity(db):
     return result[:2]
 
 
-def prepare(stage, token, db, sync_dir):
+def prepare(stage, token, db, sync_dir, *, w2=False):
     if os.path.lexists(STATE):
         raise RuntimeError("recover the previous restore before continuing")
-    guard_services(sync_dir)
+    guard_services(sync_dir, w2=w2)
     files = []
     for index, (_, destination, owner, original) in enumerate(stage):
         parent = destination.parent.resolve(strict=True)

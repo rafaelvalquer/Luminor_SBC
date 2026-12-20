@@ -39,15 +39,116 @@ prepare_postgres_restore() {
     pg_restore --clean --if-exists --no-owner --no-privileges --file=- <"$1" >"$2"
 }
 
+# Restore only the destination's local schema grants. The snapshot never
+# supplies ACLs, and PostgreSQL recreates its objects during the restore.
+capture_restore_acl=$(cat <<'SQL'
+SET LOCAL search_path = pg_catalog, pg_temp;
+
+CREATE TEMP VIEW luminor_restore_grant_commands AS
+WITH acl_commands AS (
+    SELECT e.grantor, e.grantee, e.is_grantable, e.privilege_type AS privilege,
+           format('SCHEMA %I', n.nspname) AS object
+    FROM pg_namespace n
+    CROSS JOIN LATERAL aclexplode(coalesce(n.nspacl, acldefault('n', n.nspowner))) e
+    WHERE n.nspname = 'luminor'
+    UNION ALL
+    SELECT e.grantor, e.grantee, e.is_grantable, e.privilege_type,
+           format('%s %I.%I', CASE WHEN c.relkind = 'S' THEN 'SEQUENCE' ELSE 'TABLE' END, n.nspname, c.relname)
+    FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+    CROSS JOIN LATERAL aclexplode(coalesce(c.relacl,
+        acldefault(CASE WHEN c.relkind = 'S' THEN 's' ELSE 'r' END::"char", c.relowner))) e
+    WHERE n.nspname = 'luminor' AND c.relkind IN ('r','p','v','m','f','S')
+    UNION ALL
+    SELECT e.grantor, e.grantee, e.is_grantable, format('%s (%I)', e.privilege_type, a.attname),
+           format('TABLE %I.%I', n.nspname, c.relname)
+    FROM pg_attribute a JOIN pg_class c ON c.oid = a.attrelid
+                        JOIN pg_namespace n ON n.oid = c.relnamespace
+    CROSS JOIN LATERAL aclexplode(a.attacl) e
+    WHERE n.nspname = 'luminor' AND a.attnum > 0 AND NOT a.attisdropped
+    UNION ALL
+    SELECT e.grantor, e.grantee, e.is_grantable, e.privilege_type,
+           format('%s %I.%I(%s)', CASE WHEN p.prokind = 'p' THEN 'PROCEDURE' ELSE 'FUNCTION' END,
+                  n.nspname, p.proname, pg_get_function_identity_arguments(p.oid))
+    FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+    CROSS JOIN LATERAL aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) e
+    WHERE n.nspname = 'luminor'
+    UNION ALL
+    SELECT e.grantor, e.grantee, e.is_grantable, e.privilege_type, format('TYPE %I.%I', n.nspname, t.typname)
+    FROM pg_type t JOIN pg_namespace n ON n.oid = t.typnamespace
+    CROSS JOIN LATERAL aclexplode(coalesce(t.typacl, acldefault('T', t.typowner))) e
+    WHERE n.nspname = 'luminor' AND t.typisdefined
+      AND (t.typrelid = 0 OR EXISTS (SELECT FROM pg_class c WHERE c.oid = t.typrelid AND c.relkind = 'c'))
+      AND NOT EXISTS (SELECT FROM pg_type base WHERE base.typarray = t.oid)
+), normalized AS (
+    SELECT *, CASE WHEN grantee = 0 THEN 'PUBLIC' ELSE quote_ident(pg_get_userbyid(grantee)) END AS role
+    FROM acl_commands
+)
+SELECT grantor,
+       format('GRANT %s ON %s TO %s%s', privilege, object, role,
+              CASE WHEN is_grantable THEN ' WITH GRANT OPTION' ELSE '' END) AS command,
+       format('REVOKE %s ON %s FROM %s', privilege, object, role) AS revoke
+FROM normalized;
+
+CREATE TEMP TABLE luminor_restore_local_grants AS
+    SELECT grantor, command FROM pg_temp.luminor_restore_grant_commands;
+
+DO $$
+BEGIN
+    IF EXISTS (
+        SELECT FROM pg_temp.luminor_restore_local_grants
+        WHERE grantor <> (SELECT oid FROM pg_roles WHERE rolname = current_user)
+    ) THEN
+        RAISE EXCEPTION 'destination ACL has an unsupported grantor';
+    END IF;
+END $$;
+SQL
+)
+apply_restore_acl=$(cat <<'SQL'
+DO $$
+DECLARE
+    grant_statement text;
+BEGIN
+    FOR grant_statement IN
+        SELECT DISTINCT current_acl.revoke FROM pg_temp.luminor_restore_grant_commands current_acl
+        WHERE NOT EXISTS (
+            SELECT FROM pg_temp.luminor_restore_local_grants saved
+            WHERE saved.grantor = current_acl.grantor AND saved.command = current_acl.command
+        )
+    LOOP
+        EXECUTE grant_statement;
+    END LOOP;
+    FOR grant_statement IN SELECT command FROM pg_temp.luminor_restore_local_grants LOOP
+        EXECUTE grant_statement;
+    END LOOP;
+    IF EXISTS (
+        (SELECT grantor, command FROM pg_temp.luminor_restore_grant_commands
+         EXCEPT SELECT * FROM pg_temp.luminor_restore_local_grants)
+        UNION ALL
+        (SELECT * FROM pg_temp.luminor_restore_local_grants
+         EXCEPT SELECT grantor, command FROM pg_temp.luminor_restore_grant_commands)
+    ) THEN
+        RAISE EXCEPTION 'restored PostgreSQL ACL differs from the destination';
+    END IF;
+END $$;
+SQL
+)
+
 restore_postgres() {
     local expected=$2 check counters="$counts_sql" fields="sessions, milestones, messages"
-    local -a witness=() receipt=()
-    if [[ $expected =~ ^[0-9]+\|[0-9]+\|[0-9]+\|[0-9]+$ ]]; then
+    local -a witness=() receipt=() capture_acl=() apply_acl=()
+    if [[ ! $expected =~ ^[0-9]+(\|[0-9]+){2}$ ]]; then
+        [[ $expected =~ ^[0-9]+(\|[0-9]+){3}$ || $expected =~ ^[0-9]+(\|[0-9]+){6}$ ]] || return 1
         counters+=',(SELECT count(*) FROM luminor.call_routing_attempt)'
         fields+=', attempts'
         witness=(--command="SELECT 'LUMINOR_RESTORE_XID=' || pg_current_xact_id()")
-    elif [[ ! $expected =~ ^[0-9]+\|[0-9]+\|[0-9]+$ ]]; then
-        return 1
+        if [[ $expected =~ ^[0-9]+(\|[0-9]+){6}$ ]]; then
+            counters+=',(SELECT count(*) FROM luminor.call_media_rtcp_window)'
+            counters+=',(SELECT count(*) FROM luminor.call_media_rtcp_window_conflict)'
+            counters+=',(SELECT count(*) FROM luminor.call_media_rtcp_observation)'
+            fields+=', windows, conflicts, observations'
+            capture_acl=(--command="$capture_restore_acl")
+            apply_acl=(--command="$apply_restore_acl")
+        fi
     fi
     check=$(cat <<SQL
 DO \$\$
@@ -66,7 +167,7 @@ SQL
             CREATE TABLE IF NOT EXISTS luminor_lab_recovery.observability_commit (token uuid PRIMARY KEY);
             INSERT INTO luminor_lab_recovery.observability_commit VALUES ('$3');")
     fi
-    pg --single-transaction "${witness[@]}" --file=- --command="$check" "${receipt[@]}" <"$1"
+    pg --single-transaction "${witness[@]}" "${capture_acl[@]}" --file=- --command="$check" "${apply_acl[@]}" "${receipt[@]}" <"$1"
 }
 
 if [[ ${BASH_SOURCE[0]} != "$0" ]]; then

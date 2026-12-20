@@ -95,5 +95,77 @@ restore_postgres "$root/restore.sql" '1|1|1'
 [[ $(pg -c "$row_sql") == b ]]
 [[ $(pg -c "$route_sql") == restored ]]
 [[ $(pg -c "$version_sql") == "$version" ]]
+# A Standard v1 snapshot still verifies the fourth, routing-attempt count.
+restore_postgres "$root/restore.sql" '1|1|1|1'
+[[ $(pg -c "$route_sql") == restored ]]
+
+pg <<'SQL'
+INSERT INTO luminor.call_media_attempt VALUES ('fixture',repeat('a',32),repeat('b',64),1,1,'{}');
+INSERT INTO luminor.call_media_rtcp_window VALUES ('fixture',repeat('a',32),repeat('b',64),1,1,'w2|fixture');
+INSERT INTO luminor.call_media_rtcp_window_conflict
+    VALUES ('fixture',repeat('a',32),repeat('b',64),1,1,'w2|conflict');
+INSERT INTO luminor.call_media_rtcp_observation
+    VALUES ('fixture',repeat('a',32),repeat('b',64),1,'ingress',1,1,1,200,'{}');
+CREATE TYPE luminor.restore_acl_probe AS ENUM ('fixture');
+CREATE PROCEDURE luminor.restore_acl_probe_proc(value luminor.restore_acl_probe)
+    LANGUAGE SQL AS 'SELECT value';
+SQL
+runuser -u postgres -- pg_dump --host="$socket" --no-owner --no-acl --format=custom luminor_alpha >"$root/w2.dump"
+prepare_postgres_restore "$root/w2.dump" "$root/w2.sql"
+for role in luminor_cdr_writer luminor_alpha_api luminor_sip_trace_writer; do
+    getent passwd "$role" >/dev/null || useradd --system --no-create-home --shell /usr/sbin/nologin "$role"
+done
+pg <<'SQL'
+CREATE ROLE luminor_cdr_writer LOGIN;
+CREATE ROLE luminor_alpha_api LOGIN;
+CREATE ROLE luminor_sip_trace_writer LOGIN;
+GRANT CONNECT ON DATABASE luminor_alpha TO luminor_cdr_writer, luminor_alpha_api, luminor_sip_trace_writer;
+GRANT USAGE ON SCHEMA luminor TO luminor_cdr_writer, luminor_alpha_api, luminor_sip_trace_writer;
+GRANT SELECT, INSERT ON luminor.call_media_rtcp_window, luminor.call_media_rtcp_window_conflict,
+    luminor.call_media_rtcp_observation TO luminor_cdr_writer;
+GRANT SELECT (diagnostic_sip_bytes) ON luminor.sip_trace_message TO luminor_alpha_api;
+GRANT USAGE ON SEQUENCE luminor.sip_trace_message_id_seq TO luminor_sip_trace_writer;
+REVOKE EXECUTE ON FUNCTION luminor.preserve_cdr_search_start() FROM PUBLIC;
+REVOKE EXECUTE ON PROCEDURE luminor.restore_acl_probe_proc(luminor.restore_acl_probe) FROM PUBLIC;
+REVOKE USAGE ON TYPE luminor.restore_acl_probe FROM PUBLIC;
+GRANT EXECUTE ON PROCEDURE luminor.restore_acl_probe_proc(luminor.restore_acl_probe) TO luminor_cdr_writer;
+GRANT USAGE ON TYPE luminor.restore_acl_probe TO luminor_cdr_writer;
+TRUNCATE luminor.call_media_rtcp_window, luminor.call_media_rtcp_window_conflict, luminor.call_media_rtcp_observation;
+SQL
+token=12345678-1234-1234-1234-123456789abc
+for wrong in '1|1|1|1|2|1|1' '1|1|1|1|1|2|1' '1|1|1|1|1|1|2'; do
+    if restore_postgres "$root/w2.sql" "$wrong" "$token" >"$root/w2-counts.log" 2>&1; then
+        echo 'committed a W2 restore with mismatched counts' >&2
+        exit 1
+    fi
+    grep -Fq 'restored PostgreSQL counts differ from the backup' "$root/w2-counts.log"
+    [[ $(pg -c "SELECT (SELECT count(*) FROM luminor.call_media_rtcp_window),
+        (SELECT count(*) FROM luminor.call_media_rtcp_window_conflict),
+        (SELECT count(*) FROM luminor.call_media_rtcp_observation),
+        to_regclass('luminor_lab_recovery.observability_commit') IS NULL") == '0|0|0|t' ]]
+done
+restore_postgres "$root/w2.sql" '1|1|1|1|1|1|1' "$token" >"$root/w2-restore.log"
+grep -Eq '^LUMINOR_RESTORE_XID=[0-9]+$' "$root/w2-restore.log"
+[[ $(pg -c 'SELECT token FROM luminor_lab_recovery.observability_commit') == "$token" ]]
+as_role() {
+    local role=$1
+    shift
+    runuser -u "$role" -- psql -XAtq --no-password -v ON_ERROR_STOP=1 -h "$socket" -U "$role" -d luminor_alpha "$@"
+}
+[[ $(as_role luminor_cdr_writer -c 'SELECT count(*) FROM luminor.call_media_rtcp_window') == 1 ]]
+[[ $(as_role luminor_alpha_api -c 'SELECT count(diagnostic_sip_bytes) FROM luminor.sip_trace_message') == 0 ]]
+if as_role luminor_alpha_api -c 'SELECT transaction_key FROM luminor.sip_trace_message' >"$root/column.log" 2>&1; then
+    echo 'restore widened restricted SIP trace grants' >&2
+    exit 1
+fi
+grep -Fq 'permission denied' "$root/column.log"
+[[ $(as_role luminor_sip_trace_writer -c "SELECT nextval('luminor.sip_trace_message_id_seq')") =~ ^[0-9]+$ ]]
+[[ $(as_role luminor_alpha_api -c "SELECT has_function_privilege('luminor.preserve_cdr_search_start()', 'EXECUTE'),
+    has_function_privilege('luminor.restore_acl_probe_proc(luminor.restore_acl_probe)', 'EXECUTE'),
+    has_type_privilege('luminor.restore_acl_probe', 'USAGE')") == 'f|f|f' ]]
+as_role luminor_cdr_writer -c "CALL luminor.restore_acl_probe_proc('fixture'::luminor.restore_acl_probe)"
+[[ $(as_role luminor_cdr_writer -c "SELECT has_type_privilege('luminor.restore_acl_probe', 'USAGE')") == t ]]
+printf 'P8 POSTGRESQL W2 COUNTS, WITNESS, ROLLBACK AND DESTINATION GRANTS PASS\n'
+
 postgres --version
 printf 'P8 POSTGRESQL RESTORE TRANSACTION PASS\n'

@@ -19,10 +19,17 @@ import tempfile
 
 MAINTENANCE = "/usr/lib/luminor/sbc/journal-maintenance"
 STREAMS = {"cdr": ".cdr", "routing": ".r1"}
+W2_STREAMS = {**STREAMS, "rtcp-window": ".r1"}
+W2_CAPTURE_QUEUE = Path("/var/lib/luminor-rtcp-capture")
+W2_JOURNAL_KEY = "LUMINOR_OBSERVABILITY_RTCP_WINDOW_JOURNAL"
 WRITERS = ("luminor-sbc-sip-trace.service", "luminor-sbc-api.service",
            "luminor-sbc-agent.service")
 NODE_KEY = "LUMINOR_OBSERVABILITY_NODE"
 FORMAT_VERSION = 1
+W2_FORMAT_VERSION = 2
+COUNT_TABLES = ("commercial_session", "cdr_milestone", "sip_trace_message", "call_routing_attempt")
+W2_COUNT_TABLES = (*COUNT_TABLES, "call_media_rtcp_window", "call_media_rtcp_window_conflict",
+                   "call_media_rtcp_observation")
 PG = ["/usr/sbin/runuser", "-u", "postgres", "--"]
 
 ALPHA_RELEASES = Path("/opt/luminor/sbc/alpha/releases")
@@ -128,7 +135,11 @@ def capture_archive(source, target, device, suffix, tools):
         raise RuntimeError("unexpected archive entry or orphaned payload")
 
 
-def postgres_snapshot(stage):
+def count_tables(capture_id):
+    return W2_COUNT_TABLES if capture_id is not None else COUNT_TABLES
+
+
+def postgres_snapshot(stage, capture_id=None):
     client = ["--host=/var/run/postgresql", "--port=5432", "--username=postgres",
               "--no-password", "--dbname=luminor_alpha"]
     env = {"PATH": "/usr/bin:/bin", "LC_ALL": "C", "PGCONNECT_TIMEOUT": "5"}
@@ -140,6 +151,7 @@ def postgres_snapshot(stage):
     if subprocess.check_output([*psql, "-c", check], env=env, text=True).strip() != "|on|0":
         raise RuntimeError("expected a quiet PostgreSQL database on a local socket")
 
+    counts = ", ".join(f"(SELECT count(*) FROM luminor.{table})" for table in count_tables(capture_id))
     # Keep pg_dump and its recorded counts on exactly the same MVCC snapshot.
     with subprocess.Popen(psql, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True) as anchor:
         try:
@@ -147,16 +159,13 @@ def postgres_snapshot(stage):
                 "BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY;\n"
                 "SET LOCAL statement_timeout = '30s';\n"
                 "SELECT pg_export_snapshot();\n"
-                "SELECT (SELECT count(*) FROM luminor.commercial_session),"
-                "(SELECT count(*) FROM luminor.cdr_milestone),"
-                "(SELECT count(*) FROM luminor.sip_trace_message),"
-                "(SELECT count(*) FROM luminor.call_routing_attempt);\n")
+                f"SELECT {counts};\n")
             anchor.stdin.flush()
             snapshot = anchor.stdout.readline().strip()
             result = anchor.stdout.readline().strip()
             if not re.fullmatch(r"[A-Fa-f0-9]+-[A-Fa-f0-9]+-[0-9]+", snapshot):
                 raise RuntimeError("could not export PostgreSQL backup snapshot")
-            if not re.fullmatch(r"[0-9]+(?:\|[0-9]+){3}", result):
+            if not re.fullmatch(r"[0-9]+(?:\|[0-9]+){" + str(len(count_tables(capture_id)) - 1) + "}", result):
                 raise RuntimeError("could not read PostgreSQL backup counts")
             with (stage / "backup.dump").open("xb") as dump:
                 subprocess.run([*PG, "pg_dump", *client, "--format=custom", "--no-owner", "--no-acl",
@@ -172,6 +181,38 @@ def postgres_snapshot(stage):
     return [int(value) for value in result.split("|")]
 
 
+def w2_capture_id(config, tools):
+    env = tools["BASE"] / "rtcp-w2.env"
+    has_journal = W2_JOURNAL_KEY in config
+    if not has_journal and not os.path.lexists(env):
+        return None
+    if not has_journal or not os.path.lexists(env) or "rtcp-window" not in tools["STATES"]:
+        raise RuntimeError("RTCP W2 snapshot requires the provisioned journal and capture configuration")
+    values = {}
+    for line in tools["read_private"](env, 0, 4096).decode("ascii").splitlines():
+        key, separator, value = line.partition("=")
+        if not separator or key in values:
+            raise RuntimeError("invalid RTCP W2 capture configuration")
+        values[key] = value
+    expected = {"LUMINOR_CDR_NODE", "LUMINOR_RTCP_CAPTURE_ID", "LUMINOR_RTCP_PUBLISHER_UID",
+                "LUMINOR_RTCP_PUBLISHER_GID"}
+    if values.keys() != expected or values["LUMINOR_CDR_NODE"] != config[NODE_KEY]:
+        raise RuntimeError("RTCP W2 capture configuration does not match the observability node")
+    capture_id = values["LUMINOR_RTCP_CAPTURE_ID"]
+    if not re.fullmatch(r"[1-9][0-9]{0,9}", capture_id) or int(capture_id) > 2147483647:
+        raise RuntimeError("invalid RTCP W2 capture ID")
+    media_uid = pwd.getpwnam("luminor-rtpengine-hep").pw_uid
+    capture_gid = grp.getgrnam("luminor-rtcp-hep").gr_gid
+    if (media_uid == 0 or capture_gid == 0 or values["LUMINOR_RTCP_PUBLISHER_UID"] != str(media_uid)
+            or values["LUMINOR_RTCP_PUBLISHER_GID"] != str(capture_gid)):
+        raise RuntimeError("RTCP W2 capture configuration does not match the installed publisher identity")
+    return int(capture_id)
+
+
+def snapshot_streams(capture_id):
+    return W2_STREAMS if capture_id is not None else STREAMS
+
+
 @contextmanager
 def quiescent_observability(tools):
     rotation = tools["rotation"]
@@ -183,28 +224,34 @@ def quiescent_observability(tools):
         enter(tools["locked_file"](tools["WRITER_LOCK"], 0o640, create=False,
                                   group=grp.getgrnam("opensips").gr_gid))
         config = tools["settings"](tools["BASE"] / "observability-compiler.env")
-        if ("LUMINOR_OBSERVABILITY_RTCP_WINDOW_JOURNAL" in config
-                or os.path.lexists(tools["BASE"] / "rtcp-w2.env")):
-            raise RuntimeError("snapshot format 1 does not cover the RTCP W2 journal and capture queue")
+        capture_id = w2_capture_id(config, tools)
+        states = {stream: tools["STATES"][stream] for stream in snapshot_streams(capture_id)}
+        writers = WRITERS
+        if capture_id is not None:
+            states["rtcp-capture"] = W2_CAPTURE_QUEUE
+            writers += ("luminor-sbc-media.service", "luminor-sbc-rtcp-capture.service",
+                        "luminor-sbc-rtcp-admission.service")
         queues = {}
-        for stream in STREAMS:
-            directory = tools["STATES"][stream]
-            identity = rotation.identity(tools["canonical_directory"](directory))
+        for stream, directory in states.items():
+            info = tools["canonical_directory"](directory)
+            if stream == "rtcp-capture" and info.st_gid != grp.getgrnam("luminor-rtcp-hep").gr_gid:
+                raise RuntimeError("invalid RTCP W2 capture queue group")
             enter(tools["locked_state"](directory, spool.pw_uid, require_drained=False))
-            queues[stream] = enter(rotation.pinned_directory(directory, identity))
+            queues[stream] = enter(rotation.pinned_directory(directory, rotation.identity(info)))
         tools["require_stopped"]()
-        for unit in WRITERS:
+        for unit in writers:
             status = tools["unit_status"](unit)
             if (status.get("LoadState") != "loaded" or status.get("ActiveState") != "inactive"
                     or status.get("MainPID") != "0" or status.get("ControlPID") != "0"):
                 raise RuntimeError(f"stop {unit} before taking a snapshot")
 
-        yield config, queues, journal_owner, spool.pw_uid
+        yield config, queues, journal_owner, spool.pw_uid, capture_id
 
 
 def capture(output, archive_root, tools, include_alpha=False):
     rotation = tools["rotation"]
-    with quiescent_observability(tools) as (config, queues, journal_owner, spool_uid), ExitStack() as stack:
+    with quiescent_observability(tools) as locked, ExitStack() as stack:
+        config, queues, journal_owner, spool_uid, capture_id = locked
         enter = stack.enter_context
         node = config[NODE_KEY]
         if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,63}", node):
@@ -215,7 +262,7 @@ def capture(output, archive_root, tools, include_alpha=False):
             raise RuntimeError("backup must use a separate mount and a new directory")
 
         stage = Path(enter(tempfile.TemporaryDirectory(prefix=".capture-", dir=output.parent)))
-        for stream, suffix in STREAMS.items():
+        for stream, suffix in snapshot_streams(capture_id).items():
             journal, identity = tools["provisioned_journal"](stream, config, journal_owner)
             if identity[0] in (archive_device, output_device):
                 raise RuntimeError("journal, archive and backup must use separate mounts")
@@ -245,15 +292,27 @@ def capture(output, archive_root, tools, include_alpha=False):
             parent = enter(rotation.pinned_directory(archive_path, archive_identity))
             capture_archive(parent, cold, archive_device, suffix, tools)
 
+        if capture_id is not None:
+            source = queues["rtcp-capture"]
+            target = stage / "queues" / "rtcp-capture"
+            target.mkdir()
+            info = source.stat()
+            for record in sorted(source.iterdir()):
+                if not re.fullmatch(r"[0-9a-f]{64}\.cdr", record.name):
+                    raise RuntimeError("unexpected RTCP capture queue entry")
+                copy_checked(record, target / record.name, info.st_dev, (spool_uid, info.st_gid, 0o600))
+
         if include_alpha:
             capture_alpha(stage)
-        counts = postgres_snapshot(stage)
+        counts = postgres_snapshot(stage, capture_id)
         files = {}
         for path in sorted(stage.rglob("*")):
             if path.is_file():
                 with path.open("rb") as data:
                     files[path.relative_to(stage).as_posix()] = hashlib.file_digest(data, "sha256").hexdigest()
         manifest = {"format": FORMAT_VERSION, "node": node, "counts": counts, "files": files}
+        if capture_id is not None:
+            manifest.update(format=W2_FORMAT_VERSION, capture_id=capture_id)
         with (stage / "manifest.json").open("x", encoding="ascii") as output_manifest:
             json.dump(manifest, output_manifest, sort_keys=True)
             output_manifest.write("\n")
