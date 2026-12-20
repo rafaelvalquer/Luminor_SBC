@@ -1,0 +1,130 @@
+{
+  "status": "PASS_FUNCIONAL",
+  "modo": "bridge-userspace",
+  "codec": "G729",
+  "pt": 18,
+  "sip": {
+    "window_start_ns": 1797736879898372000,
+    "window_end_ns": 1797736881898372000,
+    "plateau_start_ns": 1797736878145454000,
+    "plateau_end_ns": 1797736883651290000,
+    "min_established": 1,
+    "max_established": 1,
+    "attempts": 1,
+    "completed": 1,
+    "failed": 0,
+    "retransmissions": 0,
+    "invite_200_ms": {
+      "p50": 5.699,
+      "p95": 5.699,
+      "p99": 5.699
+    },
+    "caps_observed": null,
+    "cps_established_observed": null,
+    "uas": {
+      "window_start_ns": 1797736879898501000,
+      "window_end_ns": 1797736881898501000,
+      "plateau_start_ns": 1797736878145454000,
+      "plateau_end_ns": 1797736883651548000,
+      "min_established": 1,
+      "max_established": 1,
+      "attempts": 1,
+      "completed": 1,
+      "failed": 0,
+      "retransmissions": 0,
+      "invite_200_ms": {
+        "p50": 0.313,
+        "p95": 0.313,
+        "p99": 0.313
+      },
+      "caps_observed": null,
+      "cps_established_observed": null
+    }
+  },
+  "rtp": {
+    "uac_sbc": {
+      "ssrc": 913136380,
+      "seq": 0,
+      "timestamp": 8864,
+      "payload_sha256": "2f445717880752a2b29d6f52662c170127de5533aa1e3dbce8664ff99174a983",
+      "frames": 200,
+      "prefix_sha256": "2f445717880752a2b29d6f52662c170127de5533aa1e3dbce8664ff99174a983",
+      "window_frames": 99,
+      "max_arrival_gap_ms": 24.106,
+      "max_jitter_ms": 0.6106057004323324,
+      "portas": [
+        21000,
+        20066
+      ]
+    },
+    "sbc_uas": {
+      "ssrc": 913136380,
+      "seq": 0,
+      "timestamp": 8864,
+      "payload_sha256": "2f445717880752a2b29d6f52662c170127de5533aa1e3dbce8664ff99174a983",
+      "frames": 200,
+      "prefix_sha256": "2f445717880752a2b29d6f52662c170127de5533aa1e3dbce8664ff99174a983",
+      "window_frames": 99,
+      "max_arrival_gap_ms": 24.106,
+      "max_jitter_ms": 0.6075399954806943,
+      "portas": [
+        20034,
+        22000
+      ],
+      "janelas_tom_validas": 20,
+      "janelas_tom_total": 20
+    },
+    "uas_sbc": {
+      "ssrc": 913136380,
+      "seq": 0,
+      "timestamp": 9504,
+      "payload_sha256": "82822be4f33d42c73132dd72a36bfc07be269412923a9f9ffa49c364f6d216cd",
+      "frames": 200,
+      "prefix_sha256": "82822be4f33d42c73132dd72a36bfc07be269412923a9f9ffa49c364f6d216cd",
+      "window_frames": 100,
+      "max_arrival_gap_ms": 24.142,
+      "max_jitter_ms": 0.5306139578142047,
+      "portas": [
+        22000,
+        20034
+      ]
+    },
+    "sbc_uac": {
+      "ssrc": 913136380,
+      "seq": 0,
+      "timestamp": 9504,
+      "payload_sha256": "82822be4f33d42c73132dd72a36bfc07be269412923a9f9ffa49c364f6d216cd",
+      "frames": 200,
+      "prefix_sha256": "82822be4f33d42c73132dd72a36bfc07be269412923a9f9ffa49c364f6d216cd",
+      "window_frames": 100,
+      "max_arrival_gap_ms": 24.11,
+      "max_jitter_ms": 0.5284274370486013,
+      "portas": [
+        20066,
+        21000
+      ],
+      "janelas_tom_validas": 20,
+      "janelas_tom_total": 20
+    }
+  },
+  "transcoders": 0,
+  "sessoes_residuais": 0,
+  "sha256": {
+    "call.pcap": "957e0bff161ac6cc636ad016f22ac03af4fc143ea49b7cd662f0cf6851d74874",
+    "capture.log": "cd7a06a73d73326572eb05e202c20949074928b0465eaed260c3e46908e2298e",
+    "runtime.index": "fd6c39607f9c6b3a49c1c8d1b2bc7ecfb2b198bcaccebed0e33062ac709a0c4a",
+    "uac.xml": "5c0a08c4eeebbbd40ca8799534ff25b5bcfc8e33f5000ba1702331826b9e5c16",
+    "uas.xml": "ee22d6fce98dfdf480707c0d3ac52e9033f28863df15ea21d8203d65ff1cc15e",
+    "uac.g729": "2f445717880752a2b29d6f52662c170127de5533aa1e3dbce8664ff99174a983",
+    "uas.g729": "82822be4f33d42c73132dd72a36bfc07be269412923a9f9ffa49c364f6d216cd",
+    "ng-before.json": "dd49f4616cd77b94cb05cb11bb528c441489d2abf836709d419996642427b4b0",
+    "ng-after.json": "dd49f4616cd77b94cb05cb11bb528c441489d2abf836709d419996642427b4b0",
+    "afinidade.txt": "dc130c07ab8da966334f6beb3aaae6171f2a4ea2d5584c824022a6cd9882f61e",
+    "fixtures-g729.json": "4d9d73b8ccaaf25e67fab2bfedcfac3e8098e91d534ade9d12ad2fc1af61f926"
+  },
+  "host": "lightsail",
+  "escopo": "uma chamada G.729 em loopback isolado com runtime pareado",
+  "sha256_relatorio_original": "e23695d6d522756dbd9c743d1c3cc6e8449b8187beb8726ddb7b5fdf715ca79e",
+  "sha256_snapshots_iguais": "8983fdbca167d35b6acd0ba7f97d69884e8fcdfaf2fdf2f4ee2162de556f0149",
+  "captura_descartes_kernel": 0
+}

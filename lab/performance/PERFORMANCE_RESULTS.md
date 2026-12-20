@@ -343,3 +343,7 @@ Com uma vCPU para o SBC, as rodadas de 10, 25, 36, 64 e 80 chamadas passaram 60 
 ### Lightsail · pass-through PCMU
 
 Uma chamada PCMU/PT0 em Bridge Userspace completou as duas pernas SIP. Cada perna RTP teve 200 quadros com payload idêntico à fonte do seu sentido. As duas saídas decodificadas passaram nas 20 janelas de tom, com 440 Hz e 880 Hz em sentidos opostos. A prova do RTPengine confirmou zero transcoders e zero sessões residuais. [Evidências](evidence/passthrough-pcmu-lightsail.json)
+
+### Lightsail · pass-through G.729
+
+Uma chamada em Bridge Userspace negociou PT18 e 20 ms por pacote nos dois diálogos. Cada perna RTP confirmou 200 pacotes com 20 bytes de payload e as duas saídas preservaram os hashes de suas fontes. Cada saída passou nas 20 janelas de tom. O RTPengine encerrou com zero transcoders e zero sessões. A geração do tom de 880 Hz reproduziu o SHA-256 da fixture Standard existente. [Evidências](evidence/passthrough-g729-lightsail.json)

@@ -204,3 +204,11 @@ A sonda de pass-through PCMU usa um runtime pareado e uma raiz privada existente
 ```bash
 bash lab/performance/pcmu_passthrough.sh "$EVIDENCIAS_PRIVADAS" "$INDICE_LIGHTSAIL"
 ```
+
+Para a sonda G.729, gere as duas fixtures em uma área privada com uma das bibliotecas RC.2 já verificadas. O comando a seguir prepara os tons de quatro segundos e seu manifesto. O launcher confere o manifesto, os hashes dos tons e a identidade da biblioteca usada na geração.
+
+```bash
+python3 lab/performance/make_g729_tones.py "$LIB_G729_VERIFICADA" "$FIXTURES_NOVAS"
+bash lab/performance/pcmu_passthrough.sh "$EVIDENCIAS_PRIVADAS" "$INDICE_LIGHTSAIL" \
+  --g729-fixtures "$FIXTURES_NOVAS"
+```
