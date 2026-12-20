@@ -223,3 +223,4 @@ A Hostinger estendeu as coortes de pass-through PCMU a 150 chamadas. SIP, RTP e 
 | Hostinger coortes nativas expandidas | PASS mídia PCMU/G.722/G.729 496, Opus 176, Standard PCMU/Opus 150. Direção p99 passa 14, falha 15 com cauda NG ordinal 15. [Expansão nativa verificada](evidence/hostinger-native-expanded-capacity.json) |
 | Ryzen Bridge 50/4/60, 4 pares desiguais | PASS exploratório, p99 3,195 ms. Planejador 13/13/12/12. Sustentação 50/4 em execução. [Canário e planejamento](evidence/bridge-ryzen-50-4-60-uneven.json) |
 | Contact Center Lightsail, rajadas de quatro classes | PASS a 390 ms, 10,256 tentativas/s, 5,128 estabelecimentos/s. 385 ms falhou por prazo do gerador. [Cadência e prazo do gerador](evidence/contact-center-lightsail-generator-boundary.json) |
+| Hostinger Bridge PCMA Userspace 200/4/300 | PASS exploratório, p99 2,288 ms; mídia e drenagem válidas. [Bridge 200/4/300](evidence/bridge-hostinger-200-4-300.json) |
