@@ -195,3 +195,5 @@ O Ryzen validou pass-through G.729 em coortes de 10, 14, 15 e 25 chamadas. A 14/
 O Standard Lightsail passou a janela de cinco minutos a 22/4 com SIP, mídia, drenagem e p99 de 4,686 ms. A faixa de refinamento fica entre 22 e 25 chamadas. A janela de 24/5 está em execução. [Prova](evidence/rc2-local-lightsail-pcma-22-4-300-reference.json)
 
 O Ryzen validou pass-through Opus em 10, 14, 15 e 25 chamadas com SDP PT96 e relógio de 48 kHz conferidos. A 14/14, p99 de 1,335 ms. A 15 e 25, o 15º INVITE voltou a exceder 5 ms na espera NG. As regressões e a revisão independente passaram. Foi fixado o ELF de libopus 1.5.2-2 usado na geração. [Prova](evidence/opus-load-ryzen-p99-refinement.json)
+
+O Standard Lightsail a 24/5 por cinco minutos cumpriu a meta de p99, com 4,609 ms, e reprovou continuidade temporal nas duas saídas RTP. Os SIPp completaram os 24 diálogos e o cgroup teve zero OOM. O controle a 23/4 mantém a taxa de abertura de 22/4. [Prova](evidence/rc2-local-lightsail-pcma-24-5-300-reference.json)
