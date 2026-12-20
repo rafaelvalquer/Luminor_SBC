@@ -2,7 +2,7 @@
 
 ## Cópias do RTCP HEP com mídia espelhada
 
-A prova P7 confirmou que o RTPengine 12.5.1.31 emite duas cópias HEP byte a byte idênticas quando um Sender Report chega a uma sessão com dois destinos RTCP. Em CQ e LQ, cada rodada capturou quatro SRs no ingresso, cinco no egresso, cinco no HEP e zero sessões NG residuais. A janela deduzida do endpoint HEP serve para identificar a origem em condições verificadas. A próxima etapa deve vincular o evento a um par de monólogos confirmado pelas engines antes de habilitar a atribuição em serviço. [Reprodução e evidências](docs/development/call-health-intelligence.md#cópias-rtcp-hep-com-dois-destinos)
+A prova P7 confirmou que o RTPengine 12.5.1.31 emite duas cópias HEP byte a byte idênticas quando um Sender Report chega a uma sessão com dois destinos RTCP. Em CQ e LQ, cada rodada capturou quatro SRs no ingresso, cinco no egresso, cinco no HEP e zero sessões NG residuais. A Lightsail confirmou o resultado sob fila exclusiva e namespace descartável. O console respondeu HTTP 200 e as comparações de rede, firewall e listeners permaneceram iguais. A janela deduzida do endpoint HEP serve para identificar a origem em condições verificadas. A próxima etapa deve vincular o evento a um par de monólogos confirmado pelas engines antes de habilitar a atribuição em serviço. [Reprodução e evidências](docs/development/call-health-intelligence.md#cópias-rtcp-hep-com-dois-destinos)
 
 ## Admissão RTCP pelo socket privado do spool
 

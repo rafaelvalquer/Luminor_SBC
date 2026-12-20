@@ -1755,6 +1755,14 @@ Reproduza com `bash /src/lab/verify-p7-rtcp-quality.sh --fanout-hep` na imagem l
 | cq.pcap | `50e72520468b46ea83bf623e83b1c3f7174e11dca3bf896bf3b0daf612f543cf` |
 | lq.pcap | `2a95cfa72caa58f419f31771a5397038ecde1c6939d725e0538b6efe5401ee00` |
 
+A Lightsail Debian 13 amd64 repetiu CQ e LQ no diretório `~/luminor-lab/packages/p7-rtcp-fanout-3b0590e-1b1c4ec9c9b0`. O executor `run.sh` verificou o manifesto, abriu um namespace com `unshare --net` e executou a fixture com apenas loopback. Configure `LUMINOR_RTCP_PROOF_DIR` e `LUMINOR_RTCP_PROOF_PACKAGE` para apontar para um diretório de evidências dedicado e o pacote verificado. O runner recusa a rede do host. A prova comparou antes e depois interfaces, endereços, rotas, listeners, namespaces nomeados, firewall e HTTP do console. SSH, console HTTP 200 e fila liberada foram confirmados ao final.
+
+| Artefato na Lightsail | SHA-256 |
+| --- | --- |
+| input.tar com executor e manifesto | `1b1c4ec9c9b01a0d5e8cc4d25d426d363abf87285d2f6393f1f009e5e6504fd2` |
+| proof/cq.pcap | `37b3e0f72f929b557353806e00f99944cb68923d81af33799474cee98b669d69` |
+| proof/lq.pcap | `a1c4bd26cbe52ecd57ecb676c17da882b64655efba3565b4f9b5626e780d3c58` |
+
 O caminho no RTPengine fixado chama o processamento RTCP dentro do laço de destinos. O HEP atual registra a origem e o socket de recepção. Esses campos são iguais para as duas cópias e são insuficientes para identificar para qual destino o relay processou o relatório. A próxima prova deve obter no ponto de processamento o par orientado de monólogos e cruzá-lo com as tags das pernas confirmadas no OpenSIPS. A via-branch ocorre de um lado do diálogo no RTPengine e exige associação explícita. UIDs de monólogo têm escopo de sessão. Uma prova pontual não estabelece os limites de uma janela nem comprova entrega ao destino.
 
 QG1 e QG2 cobrem os limites da evidência e a revisão independente. QG3 cobre a mídia bidirecional e a inspeção dos relatórios na bancada, QG6 as regressões existentes, QG8 a execução em loopback sem rotas externas e QG10 o procedimento e os hashes. Nenhum binário ou serviço mudou neste checkpoint. A instrumentação em C, sua revisão e sanitizers, a validação em serviço e os ensaios de capacidade mantêm seus gates pendentes.

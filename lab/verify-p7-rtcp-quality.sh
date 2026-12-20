@@ -1,7 +1,11 @@
 #!/bin/bash
-# Run inside the disposable Debian image with /src and /package read-only and /proof writable.
+# Run in a disposable Debian container or private network namespace.
 set -Eeuo pipefail
 umask 077
+export LC_ALL=C
+repo=$(cd -- "$(dirname -- "$0")/.." && pwd -P)
+proof=$(realpath -e -- "${LUMINOR_RTCP_PROOF_DIR:-/proof}")
+package=$(realpath -e -- "${LUMINOR_RTCP_PROOF_PACKAGE:-/package/rtpengine.deb}")
 capture_packets=256
 scenario=()
 homer=()
@@ -28,56 +32,59 @@ if (( $# )); then
         *) exit 2 ;;
     esac
 fi
-[[ -e /.dockerenv && $(ip -o link show | wc -l) == 1 ]]
+[[ -e /.dockerenv || $(readlink /proc/self/ns/net) != "$(readlink /proc/1/ns/net)" ]]
+[[ $(ip -o link show | wc -l) == 1 ]]
 [[ -z $(ip -4 route show default) && -z $(ip -6 route show default) ]]
-dpkg-deb -x /package/rtpengine.deb /tmp/rtp
-rtp=/tmp/rtp/usr/lib/luminor/sbc/rtpengine/rtpengine
-"$rtp" --version 2>&1 | tee /proof/version.txt
-sha256sum /package/rtpengine.deb "$rtp" > /proof/binaries.sha256
+work=$(mktemp -d)
 pids=()
 cleanup() {
     if (( ${#pids[@]} )); then
         kill -TERM "${pids[@]}" 2>/dev/null || true
         wait "${pids[@]}" 2>/dev/null || true
     fi
+    rm -rf -- "$work"
 }
 trap cleanup EXIT
+dpkg-deb -x "$package" "$work"
+rtp=$work/usr/lib/luminor/sbc/rtpengine/rtpengine
+"$rtp" --version 2>&1 | tee "$proof/version.txt"
+sha256sum "$package" "$rtp" > "$proof/binaries.sha256"
 collector=
 if (( ${#homer[@]} )); then
     for artifact in hep-listener.log cq-hep.json lq-hep.json; do
-        [[ ! -e "/proof/$artifact" && ! -L "/proof/$artifact" ]]
+        [[ ! -e "$proof/$artifact" && ! -L "$proof/$artifact" ]]
     done
-    python3 -B /src/lab/check-p7-rtcp-hep.py --discard >/proof/hep-listener.log 2>&1 &
+    python3 -B "$repo/lab/check-p7-rtcp-hep.py" --discard >"$proof/hep-listener.log" 2>&1 &
     collector=$!
     pids=("$collector")
     for _ in {1..40}; do
-        if grep -Fxq ready /proof/hep-listener.log; then break; fi
+        if grep -Fxq ready "$proof/hep-listener.log"; then break; fi
         kill -0 "$collector"
         sleep .05
     done
-    grep -Fxq ready /proof/hep-listener.log
+    grep -Fxq ready "$proof/hep-listener.log"
 fi
 for mos in cq lq; do
     "$rtp" --config-file=none --foreground --log-stderr --table=-1 --interface=127.0.0.1 \
         --listen-ng=127.0.0.1:2223 --port-min=20000 --port-max=20099 --delete-delay=0 --mos="$mos" --log-level=7 "${homer[@]}" \
-        >"/proof/$mos-rtpengine.log" 2>&1 &
+        >"$proof/$mos-rtpengine.log" 2>&1 &
     daemon=$!
     pids=("$daemon")
     if [[ -n $collector ]]; then pids+=("$collector"); fi
-    python3 -B /src/lab/rtpengine_ng.py --wait 5 ping
+    python3 -B "$repo/lab/rtpengine_ng.py" --wait 5 ping
     capture_options=(-c "$capture_packets")
     if (( ! capture_packets )); then capture_options=(--immediate-mode); fi
-    timeout 20s tcpdump -i lo -n -U -s 0 "${capture_options[@]}" -w "/proof/$mos.pcap" \
-        "$capture_filter" >"/proof/$mos-capture.log" 2>&1 &
+    timeout 20s tcpdump -i lo -n -U -s 0 "${capture_options[@]}" -w "$proof/$mos.pcap" \
+        "$capture_filter" >"$proof/$mos-capture.log" 2>&1 &
     capture=$!
     pids+=("$capture")
     for _ in {1..40}; do
-        grep -qs 'listening on' "/proof/$mos-capture.log" && break
+        grep -qs 'listening on' "$proof/$mos-capture.log" && break
         kill -0 "$capture"
         sleep .05
     done
-    grep -qs 'listening on' "/proof/$mos-capture.log"
-    python3 -B /src/lab/check-p7-rtcp-quality.py --output "/proof/$mos.json" --mos "$mos" "${scenario[@]}" | tee "/proof/$mos-replies.log"
+    grep -qs 'listening on' "$proof/$mos-capture.log"
+    python3 -B "$repo/lab/check-p7-rtcp-quality.py" --output "$proof/$mos.json" --mos "$mos" "${scenario[@]}" | tee "$proof/$mos-replies.log"
     if (( ! capture_packets )); then
         # Stop the live capture after the fixture received the final report and deleted the call.
         kill -INT "$capture"
@@ -87,16 +94,16 @@ for mos in cq lq; do
     wait "$daemon" || true
     pids=()
     if [[ -n $collector ]]; then pids+=("$collector"); fi
-    if (( capture_packets )); then grep -Fxq "$capture_packets packets captured" "/proof/$mos-capture.log"; fi
-    grep -Fxq '0 packets dropped by kernel' "/proof/$mos-capture.log"
+    if (( capture_packets )); then grep -Fxq "$capture_packets packets captured" "$proof/$mos-capture.log"; fi
+    grep -Fxq '0 packets dropped by kernel' "$proof/$mos-capture.log"
     if (( ! capture_packets )); then
-        python3 -B /src/lab/check-p7-rtcp-hep.py "/proof/$mos.pcap" --fanout "/proof/$mos.json" |
-            tee "/proof/$mos-hep.json"
+        python3 -B "$repo/lab/check-p7-rtcp-hep.py" "$proof/$mos.pcap" --fanout "$proof/$mos.json" |
+            tee "$proof/$mos-hep.json"
         continue
     fi
-    python3 -B /src/lab/check-p7-rtcp-quality.py --output "/proof/$mos.json" --mos "$mos" "${scenario[@]}" \
-        --capture "/proof/$mos.pcap" | tee "/proof/$mos-wire.log"
+    python3 -B "$repo/lab/check-p7-rtcp-quality.py" --output "$proof/$mos.json" --mos "$mos" "${scenario[@]}" \
+        --capture "$proof/$mos.pcap" | tee "$proof/$mos-wire.log"
     if [[ -n $collector ]]; then
-        python3 -B /src/lab/check-p7-rtcp-hep.py "/proof/$mos.pcap" | tee "/proof/$mos-hep.json"
+        python3 -B "$repo/lab/check-p7-rtcp-hep.py" "$proof/$mos.pcap" | tee "$proof/$mos-hep.json"
     fi
 done
