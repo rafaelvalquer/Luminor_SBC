@@ -163,6 +163,26 @@ trap 'exit 124' TERM INT HUP
 [[ $(awk '/^MemAvailable:/{print $2}' /proc/meminfo) -ge $minimum_ram ]]
 python3 -B "$repo/lab/performance/routed_resource.py" "$unit" "$reserve" > memory-limit
 media_env=()
+if [[ $machine == hostinger && $profile == sdes-* ]]; then
+    [[ -d $repo/sdes-wheels ]]
+    # Hostinger Debian 13 does not ship the Python SRTP binding. Unpack only pinned
+    # public wheels into the private run directory, without changing the system Python.
+    [[ $(/usr/bin/python3 -c 'import sys; print(f"{sys.version_info.major}.{sys.version_info.minor}")') == 3.13 ]]
+    wheels=$repo/sdes-wheels
+    cffi=cffi-1.17.1-cp313-cp313-manylinux_2_17_x86_64.manylinux2014_x86_64.whl
+    parser=pycparser-2.22-py3-none-any.whl
+    srtp=pylibsrtp-0.12.0-cp39-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl
+    printf '%s  %s\n' \
+        dd398dbc6773384a17fe0d3e7eeb8d1a21c2200473ee6806bb5e6a8e62bb73dd "$wheels/$cffi" \
+        c3702b6d3dd8c7abc1afa565d7e63d53a1d0bd86cdc24edd75470f4de499cfcc "$wheels/$parser" \
+        33e3e223102989b71f07e1deeb804170ed53fb4e1b283762eb031bd45bb425d4 "$wheels/$srtp" \
+        | sha256sum -c --strict - > sdes-wheels.sha256
+    mkdir -m 700 -- "$out/sdes-python"
+    for wheel in "$cffi" "$parser" "$srtp"; do
+        /usr/bin/python3 -B -m zipfile -e "$wheels/$wheel" "$out/sdes-python"
+    done
+    media_env=(/usr/bin/env "PYTHONPATH=$out/sdes-python")
+fi
 if [[ $machine == hostinger && ( $profile == opus || $profile == standard-opus ) ]]; then
     [[ -x $repo/tools/path/text2pcap ]]
     printf '%s  %s\n' 02e998bdafce3f031c9467344603cd9406f4148fb7337ede8593df17a840940b "$repo/tools/bin/text2pcap" \

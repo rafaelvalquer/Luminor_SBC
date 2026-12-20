@@ -1,0 +1,405 @@
+{
+  "schema": 1,
+  "status": "PASS_EXPLORATORIO",
+  "ambiente": "Hostinger isolada, duas vCPUs SBC e duas gerador",
+  "modulos_tls": {
+    "autorizacao": "Transferência privada explicitamente autorizada; três módulos adicionados a uma nova cópia do runtime. Binários e base original preservados.",
+    "sha256": {
+      "tls_openssl.so": "25cab3dfdb5269cc9edeae27917b9bdc1ecbeb8db9b13c99762e6acebe2b1db8",
+      "tls_mgm.so": "3af275a0f817f9e4d5bbe7d060d7bd474a1ee25ee5b9c08169ab28a7e04be7fc",
+      "proto_tls.so": "bd942ca8716a2b35279e01d1b1c47cb22e6820bf59a6ac20c10a843de0819bd3"
+    },
+    "runtime_sha256": {
+      "bin/opensips": "c6466285f748a37686862b4545eb8fc1e22cba43e9b602914a359ec146caf0d5",
+      "bin/rtpengine": "bcd7265c3d20767532f5dcdd825e6ce827fcb1c63a1d9f3922de7c817e7d3a9e",
+      "opensips-example.cfg": "cd91320f4d19c38ea3a70b9a49b3ba3f0eefd8762675cac143490a111f218b3e"
+    }
+  },
+  "dependencias_publicas_python_3_13": {
+    "cffi": {
+      "version": "1.17.1",
+      "filename": "cffi-1.17.1-cp313-cp313-manylinux_2_17_x86_64.manylinux2014_x86_64.whl",
+      "sha256": "dd398dbc6773384a17fe0d3e7eeb8d1a21c2200473ee6806bb5e6a8e62bb73dd",
+      "license": "MIT"
+    },
+    "pycparser": {
+      "version": "2.22",
+      "filename": "pycparser-2.22-py3-none-any.whl",
+      "sha256": "c3702b6d3dd8c7abc1afa565d7e63d53a1d0bd86cdc24edd75470f4de499cfcc",
+      "license": "BSD-3-Clause"
+    },
+    "pylibsrtp": {
+      "version": "0.12.0",
+      "filename": "pylibsrtp-0.12.0-cp39-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl",
+      "sha256": "33e3e223102989b71f07e1deeb804170ed53fb4e1b283762eb031bd45bb425d4",
+      "license": "BSD-3-Clause"
+    }
+  },
+  "retencao": {
+    "capturas_remotas_sha256_conferidas": 12,
+    "diretorios_pki_removidos": 12,
+    "sem_chaves_nos_arquivos_coletados": true
+  },
+  "rodadas": [
+    {
+      "modo": "tls-pcma",
+      "chamadas": 1,
+      "status": "PASS_EXPLORATORIO",
+      "inicio_utc": "2026-12-20T15:56:30.960552+00:00",
+      "sip_por_perna": 1,
+      "ng_final": 0,
+      "p99_interno_ms": null,
+      "tls": "TLS 1.3",
+      "conexoes_mtls": {
+        "ingresso": 1,
+        "egresso": 1
+      },
+      "descartes": 0,
+      "oom": 0,
+      "pcap_sha256": "ece6fb5ece45df3305b9140a36ff6a116133aac3d2edde0c6b4d5b456fc4adc0",
+      "host_preservado": true,
+      "pkidir_removido": true,
+      "ng_ciclos": 1,
+      "fluxos": 4,
+      "quadros_por_fluxo": 200,
+      "latencia_entre_proxies": {
+        "p50": 17.752,
+        "p95": 17.752,
+        "p99": 17.752
+      }
+    },
+    {
+      "modo": "tls-pcma",
+      "chamadas": 10,
+      "status": "PASS_EXPLORATORIO",
+      "inicio_utc": "2026-12-20T15:56:40.168494+00:00",
+      "sip_por_perna": 10,
+      "ng_final": 0,
+      "p99_interno_ms": null,
+      "tls": "TLS 1.3",
+      "conexoes_mtls": {
+        "ingresso": 1,
+        "egresso": 1
+      },
+      "descartes": 0,
+      "oom": 0,
+      "pcap_sha256": "fd15a5d3d9acf5d1e78d4fe44d3073d81c196f9990094c3235f77b10a5b84b04",
+      "host_preservado": true,
+      "pkidir_removido": true,
+      "ng_ciclos": 10,
+      "fluxos": 40,
+      "quadros_por_fluxo": 200,
+      "latencia_entre_proxies": {
+        "p50": 1.418,
+        "p95": 8.322,
+        "p99": 8.322
+      }
+    },
+    {
+      "modo": "tls-pcma",
+      "chamadas": 25,
+      "status": "PASS_EXPLORATORIO",
+      "inicio_utc": "2026-12-20T15:56:49.398056+00:00",
+      "sip_por_perna": 25,
+      "ng_final": 0,
+      "p99_interno_ms": null,
+      "tls": "TLS 1.3",
+      "conexoes_mtls": {
+        "ingresso": 1,
+        "egresso": 1
+      },
+      "descartes": 0,
+      "oom": 0,
+      "pcap_sha256": "15af59ddd24c7b449d739de1412701fa554cbd81777788a2199210382ce3df8e",
+      "host_preservado": true,
+      "pkidir_removido": true,
+      "ng_ciclos": 25,
+      "fluxos": 100,
+      "quadros_por_fluxo": 200,
+      "latencia_entre_proxies": {
+        "p50": 1.203,
+        "p95": 7.219,
+        "p99": 24.501
+      }
+    },
+    {
+      "modo": "sdes-both",
+      "chamadas": 1,
+      "status": "PASS_EXPLORATORIO",
+      "inicio_utc": "2026-12-20T15:59:24.940465+00:00",
+      "sip_por_perna": 1,
+      "ng_final": 0,
+      "p99_interno_ms": null,
+      "tls": "TLS 1.3",
+      "conexoes_mtls": {
+        "ingresso": 1,
+        "egresso": 1
+      },
+      "descartes": 0,
+      "oom": 0,
+      "pcap_sha256": "24c30ad0af3f28152f42bd688b13c3cd913f5389f7c2cd4d6161b6f0040371d0",
+      "host_preservado": true,
+      "pkidir_removido": true,
+      "ng_ciclos": 1,
+      "fluxos": 4,
+      "quadros_por_fluxo": 200,
+      "quadros_autenticados_libsrtp": {
+        "uac": 200,
+        "uas": 200
+      },
+      "sip_invite_200_pontas_proxy_ms": {
+        "p50": 10.514,
+        "p95": 10.514,
+        "p99": 10.514
+      }
+    },
+    {
+      "modo": "sdes-both",
+      "chamadas": 10,
+      "status": "PASS_EXPLORATORIO",
+      "inicio_utc": "2026-12-20T15:59:31.453656+00:00",
+      "sip_por_perna": 10,
+      "ng_final": 0,
+      "p99_interno_ms": null,
+      "tls": "TLS 1.3",
+      "conexoes_mtls": {
+        "ingresso": 1,
+        "egresso": 1
+      },
+      "descartes": 0,
+      "oom": 0,
+      "pcap_sha256": "8e03aedce8e4a6cf30e2e5fd9b51e104c7a52fa16a1ee0f9f80d1d0143387066",
+      "host_preservado": true,
+      "pkidir_removido": true,
+      "ng_ciclos": 10,
+      "fluxos": 40,
+      "quadros_por_fluxo": 200,
+      "quadros_autenticados_libsrtp": {
+        "uac": 2000,
+        "uas": 2000
+      },
+      "sip_invite_200_pontas_proxy_ms": {
+        "p50": 2.055,
+        "p95": 12.92,
+        "p99": 12.92
+      }
+    },
+    {
+      "modo": "sdes-both",
+      "chamadas": 25,
+      "status": "PASS_EXPLORATORIO",
+      "inicio_utc": "2026-12-20T15:59:38.255608+00:00",
+      "sip_por_perna": 25,
+      "ng_final": 0,
+      "p99_interno_ms": null,
+      "tls": "TLS 1.3",
+      "conexoes_mtls": {
+        "ingresso": 1,
+        "egresso": 1
+      },
+      "descartes": 0,
+      "oom": 0,
+      "pcap_sha256": "292cd513781c951dda3abb3e84f8458ec234a333eebd1784512040ef8250d8b9",
+      "host_preservado": true,
+      "pkidir_removido": true,
+      "ng_ciclos": 25,
+      "fluxos": 100,
+      "quadros_por_fluxo": 200,
+      "quadros_autenticados_libsrtp": {
+        "uac": 5000,
+        "uas": 5000
+      },
+      "sip_invite_200_pontas_proxy_ms": {
+        "p50": 1.189,
+        "p95": 9.722,
+        "p99": 27.151
+      }
+    },
+    {
+      "modo": "sdes-egress",
+      "chamadas": 1,
+      "status": "PASS_EXPLORATORIO",
+      "inicio_utc": "2026-12-20T15:59:02.088244+00:00",
+      "sip_por_perna": 1,
+      "ng_final": 0,
+      "p99_interno_ms": null,
+      "tls": "TLS 1.3",
+      "conexoes_mtls": {
+        "ingresso": 1,
+        "egresso": 1
+      },
+      "descartes": 0,
+      "oom": 0,
+      "pcap_sha256": "94f6cdb700b3117ccc89393253ee68593a2f1ba82d21ffb09b2616ec3820ac0f",
+      "host_preservado": true,
+      "pkidir_removido": true,
+      "ng_ciclos": 1,
+      "fluxos": 4,
+      "quadros_por_fluxo": 200,
+      "quadros_autenticados_libsrtp": {
+        "uac": 0,
+        "uas": 200
+      },
+      "sip_invite_200_pontas_proxy_ms": {
+        "p50": 13.134,
+        "p95": 13.134,
+        "p99": 13.134
+      }
+    },
+    {
+      "modo": "sdes-egress",
+      "chamadas": 10,
+      "status": "PASS_EXPLORATORIO",
+      "inicio_utc": "2026-12-20T15:59:08.589910+00:00",
+      "sip_por_perna": 10,
+      "ng_final": 0,
+      "p99_interno_ms": null,
+      "tls": "TLS 1.3",
+      "conexoes_mtls": {
+        "ingresso": 1,
+        "egresso": 1
+      },
+      "descartes": 0,
+      "oom": 0,
+      "pcap_sha256": "ce24b1516fe374c84546acb00b48211f33bc42fb15bc6bd2325e044242c3e3bd",
+      "host_preservado": true,
+      "pkidir_removido": true,
+      "ng_ciclos": 10,
+      "fluxos": 40,
+      "quadros_por_fluxo": 200,
+      "quadros_autenticados_libsrtp": {
+        "uac": 0,
+        "uas": 2000
+      },
+      "sip_invite_200_pontas_proxy_ms": {
+        "p50": 1.221,
+        "p95": 12.935,
+        "p99": 12.935
+      }
+    },
+    {
+      "modo": "sdes-egress",
+      "chamadas": 25,
+      "status": "PASS_EXPLORATORIO",
+      "inicio_utc": "2026-12-20T15:59:15.515196+00:00",
+      "sip_por_perna": 25,
+      "ng_final": 0,
+      "p99_interno_ms": null,
+      "tls": "TLS 1.3",
+      "conexoes_mtls": {
+        "ingresso": 1,
+        "egresso": 1
+      },
+      "descartes": 0,
+      "oom": 0,
+      "pcap_sha256": "ab0f146b665a0b21e7cecc6d691d85db53d58ed636e7f2b9c8aba7de8e510d3f",
+      "host_preservado": true,
+      "pkidir_removido": true,
+      "ng_ciclos": 25,
+      "fluxos": 100,
+      "quadros_por_fluxo": 200,
+      "quadros_autenticados_libsrtp": {
+        "uac": 0,
+        "uas": 5000
+      },
+      "sip_invite_200_pontas_proxy_ms": {
+        "p50": 1.431,
+        "p95": 11.377,
+        "p99": 14.516
+      }
+    },
+    {
+      "modo": "sdes-ingress",
+      "chamadas": 1,
+      "status": "PASS_EXPLORATORIO",
+      "inicio_utc": "2026-12-20T15:58:38.781105+00:00",
+      "sip_por_perna": 1,
+      "ng_final": 0,
+      "p99_interno_ms": null,
+      "tls": "TLS 1.3",
+      "conexoes_mtls": {
+        "ingresso": 1,
+        "egresso": 1
+      },
+      "descartes": 0,
+      "oom": 0,
+      "pcap_sha256": "5d5581100639e555504350c8cfbb6992a1fa58fd0206cb9b6bd8fc88755c39f0",
+      "host_preservado": true,
+      "pkidir_removido": true,
+      "ng_ciclos": 1,
+      "fluxos": 4,
+      "quadros_por_fluxo": 200,
+      "quadros_autenticados_libsrtp": {
+        "uac": 200,
+        "uas": 0
+      },
+      "sip_invite_200_pontas_proxy_ms": {
+        "p50": 18.276,
+        "p95": 18.276,
+        "p99": 18.276
+      }
+    },
+    {
+      "modo": "sdes-ingress",
+      "chamadas": 10,
+      "status": "PASS_EXPLORATORIO",
+      "inicio_utc": "2026-12-20T15:58:45.437566+00:00",
+      "sip_por_perna": 10,
+      "ng_final": 0,
+      "p99_interno_ms": null,
+      "tls": "TLS 1.3",
+      "conexoes_mtls": {
+        "ingresso": 1,
+        "egresso": 1
+      },
+      "descartes": 0,
+      "oom": 0,
+      "pcap_sha256": "699edf59118bb682420e972df72a86d0a4b05846f7efc11316519e62d134801e",
+      "host_preservado": true,
+      "pkidir_removido": true,
+      "ng_ciclos": 10,
+      "fluxos": 40,
+      "quadros_por_fluxo": 200,
+      "quadros_autenticados_libsrtp": {
+        "uac": 2000,
+        "uas": 0
+      },
+      "sip_invite_200_pontas_proxy_ms": {
+        "p50": 1.141,
+        "p95": 10.712,
+        "p99": 10.712
+      }
+    },
+    {
+      "modo": "sdes-ingress",
+      "chamadas": 25,
+      "status": "PASS_EXPLORATORIO",
+      "inicio_utc": "2026-12-20T15:58:52.345158+00:00",
+      "sip_por_perna": 25,
+      "ng_final": 0,
+      "p99_interno_ms": null,
+      "tls": "TLS 1.3",
+      "conexoes_mtls": {
+        "ingresso": 1,
+        "egresso": 1
+      },
+      "descartes": 0,
+      "oom": 0,
+      "pcap_sha256": "0ab95387b6d43b73a276f24af500cf7aac0553dc89113c39496b41c187fa8bf7",
+      "host_preservado": true,
+      "pkidir_removido": true,
+      "ng_ciclos": 25,
+      "fluxos": 100,
+      "quadros_por_fluxo": 200,
+      "quadros_autenticados_libsrtp": {
+        "uac": 5000,
+        "uas": 0
+      },
+      "sip_invite_200_pontas_proxy_ms": {
+        "p50": 1.239,
+        "p95": 15.609,
+        "p99": 16.31
+      }
+    }
+  ]
+}
