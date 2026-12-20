@@ -1,0 +1,223 @@
+{
+  "schema": 1,
+  "status": "PASS_CONTROLE_GERADOR",
+  "escopo": "Ryzen Docker/WSL2, PCMA direto, 4 pares em 4 CPUs fixas do gerador",
+  "chamadas": 1440,
+  "caps_configurados": 288,
+  "janela_s": 60,
+  "topologia_guest": {
+    "perfil": "generator-p5",
+    "topologia": "grupos de threads expostos pelo guest WSL2",
+    "cpus_online": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15,
+      16,
+      17,
+      18,
+      19,
+      20,
+      21,
+      22,
+      23,
+      24,
+      25,
+      26,
+      27,
+      28,
+      29,
+      30,
+      31
+    ],
+    "cpuset_efetivo": [
+      24,
+      26,
+      28,
+      30
+    ],
+    "sbc_cpus": [],
+    "sbc_grupos_smt": 0,
+    "sbc_threads_por_grupo": 0,
+    "gerador_cpus": [
+      24,
+      26,
+      28,
+      30
+    ],
+    "gerador_grupos_smt": 4,
+    "pares_smt_guest": [
+      [
+        0,
+        1
+      ],
+      [
+        2,
+        3
+      ],
+      [
+        4,
+        5
+      ],
+      [
+        6,
+        7
+      ],
+      [
+        8,
+        9
+      ],
+      [
+        10,
+        11
+      ],
+      [
+        12,
+        13
+      ],
+      [
+        14,
+        15
+      ],
+      [
+        16,
+        17
+      ],
+      [
+        18,
+        19
+      ],
+      [
+        20,
+        21
+      ],
+      [
+        22,
+        23
+      ],
+      [
+        24,
+        25
+      ],
+      [
+        26,
+        27
+      ],
+      [
+        28,
+        29
+      ],
+      [
+        30,
+        31
+      ]
+    ]
+  },
+  "caps_por_par": [
+    71.96846378001626,
+    71.97647191383835,
+    71.97943032391144,
+    71.97710686916226
+  ],
+  "caps_coorte_distribuida": 287.87385512006506,
+  "cpu_por_vcpu": {
+    "cpu24": {
+      "execucao_pct": 46.33620689655172,
+      "steal_pct": 0.0,
+      "iowait_pct": 0.0,
+      "delta_ticks": {
+        "user": 328,
+        "nice": 0,
+        "system": 1777,
+        "idle": 2739,
+        "iowait": 0,
+        "irq": 0,
+        "softirq": 260,
+        "steal": 0
+      }
+    },
+    "cpu26": {
+      "execucao_pct": 46.31372549019608,
+      "steal_pct": 0.0,
+      "iowait_pct": 0.0,
+      "delta_ticks": {
+        "user": 330,
+        "nice": 0,
+        "system": 1771,
+        "idle": 2738,
+        "iowait": 0,
+        "irq": 0,
+        "softirq": 261,
+        "steal": 0
+      }
+    },
+    "cpu28": {
+      "execucao_pct": 46.48574775478329,
+      "steal_pct": 0.0,
+      "iowait_pct": 0.0,
+      "delta_ticks": {
+        "user": 331,
+        "nice": 0,
+        "system": 1787,
+        "idle": 2741,
+        "iowait": 0,
+        "irq": 0,
+        "softirq": 263,
+        "steal": 0
+      }
+    },
+    "cpu30": {
+      "execucao_pct": 46.79311693390692,
+      "steal_pct": 0.0,
+      "iowait_pct": 0.0,
+      "delta_ticks": {
+        "user": 313,
+        "nice": 0,
+        "system": 1792,
+        "idle": 2721,
+        "iowait": 0,
+        "irq": 0,
+        "softirq": 288,
+        "steal": 0
+      }
+    }
+  },
+  "udp_delta": {
+    "InDatagrams": 8556422,
+    "NoPorts": 0,
+    "InErrors": 0,
+    "OutDatagrams": 8556371,
+    "RcvbufErrors": 0,
+    "SndbufErrors": 0,
+    "InCsumErrors": 0,
+    "IgnoredMulti": 0,
+    "MemErrors": 0
+  },
+  "fd_pico_por_endpoint": [
+    367,
+    367,
+    367,
+    367,
+    367,
+    367,
+    367,
+    367
+  ],
+  "rtp_validado": true,
+  "pcap_sha256": "fa603d18f9c845d3e8648cbacde5589ad91ddb053363527a5e68b36ed3c80639",
+  "sha256_relatorio_privado": "cf15f580f01720544254e5bd7131c12dae746dbd8586f0c68e4484be4ff6ab47",
+  "sha256_amostras": "cffbe0fd70a962683ac4033be65637dbca2069c2575fa089e1afa849fe0b7f18",
+  "sha256_manifesto_runtime": "1da06592b93089944ae25b901ce297482bf94c3ce49520422e89637820737599"
+}

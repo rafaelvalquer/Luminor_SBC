@@ -89,3 +89,5 @@ A Hostinger completou quatro coortes pass-through PCMU, com prova de bitstream e
 O Bridge Kernel Lightsail de 30 min a 20/4 passou SIP, RTP, drenagem e verificação nas 40 portas. Reprovou no p99 interno de 10,415 ms. A comparação Userspace a 20/4 está em curso. [Prova Kernel](evidence/bridge-kernel-lightsail-20-1800.json)
 
 A terceira janela Ryzen Bridge 40/4 confirmou p99 interno de 1,995 ms e os mesmos gates das anteriores. As três janelas equivalentes passaram no runtime local, com memória anônima estável e swap crescente durante cada captura. A validação da margem local de 20% progredirá após os controles de afinidade. [R1](evidence/bridge-ryzen-40-4-1800-r1.json) · [R2](evidence/bridge-ryzen-40-4-1800-r2.json) · [R3](evidence/bridge-ryzen-40-4-1800-r3.json) · [Memória](evidence/bridge-ryzen-40-4-memory-series.json)
+
+A segunda janela RC.2 Hostinger a 40/4 passou com p99 interno de 1,892 ms. Na P5, o gerador Ryzen fixo em quatro CPUs foi qualificado a 1.440/288 e a série de seis perfis do SBC está em curso. [Prova Hostinger](evidence/rc2-local-pcma-40-4-1800-r2.json) · [Controle do gerador](evidence/ryzen-p5-generator-1440.json)
