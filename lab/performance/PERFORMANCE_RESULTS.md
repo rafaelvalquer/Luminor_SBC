@@ -347,3 +347,11 @@ Uma chamada PCMU/PT0 em Bridge Userspace completou as duas pernas SIP. Cada pern
 ### Lightsail · pass-through G.729
 
 Uma chamada em Bridge Userspace negociou PT18 e 20 ms por pacote nos dois diálogos. Cada perna RTP confirmou 200 pacotes com 20 bytes de payload e as duas saídas preservaram os hashes de suas fontes. Cada saída passou nas 20 janelas de tom. O RTPengine encerrou com zero transcoders e zero sessões. A geração do tom de 880 Hz reproduziu o SHA-256 da fixture Standard existente. [Evidências](evidence/passthrough-g729-lightsail.json)
+
+### Lightsail · pass-through G.722
+
+Uma chamada em Userspace negociou G.722/PT9 com clock RTP de 8 kHz e payload de 160 bytes por pacote. Cada perna confirmou 200 pacotes. Os hashes de payload conferiram com as duas fontes codificadas a 16 kHz. Ambas as saídas decodificadas passaram nas 20 janelas de tom. A drenagem confirmou zero sessões e zero transcoders. [Evidências](evidence/passthrough-g722-lightsail.json)
+
+### Ryzen · calibração de 52 chamadas para sustentação
+
+O piloto de Bridge Userspace com quatro CPUs reservadas registrou p99 interno de 2,057 ms a 52 chamadas e 4 CAPS. SIP e as quatro pernas RTP passaram a janela de 60 s. A carga foi selecionada para a primeira execução de 30 min nesse perfil. [Evidência](evidence/bridge-ryzen-52-4-pilot.json)

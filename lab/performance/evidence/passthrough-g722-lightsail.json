@@ -1,0 +1,129 @@
+{
+  "status": "PASS_FUNCIONAL",
+  "modo": "bridge-userspace",
+  "codec": "G722",
+  "pt": 9,
+  "sip": {
+    "window_start_ns": 1797737080396457000,
+    "window_end_ns": 1797737082396457000,
+    "plateau_start_ns": 1797737078645622000,
+    "plateau_end_ns": 1797737084147292000,
+    "min_established": 1,
+    "max_established": 1,
+    "attempts": 1,
+    "completed": 1,
+    "failed": 0,
+    "retransmissions": 0,
+    "invite_200_ms": {
+      "p50": 5.864,
+      "p95": 5.864,
+      "p99": 5.864
+    },
+    "caps_observed": null,
+    "cps_established_observed": null,
+    "uas": {
+      "window_start_ns": 1797737080396582000,
+      "window_end_ns": 1797737082396582000,
+      "plateau_start_ns": 1797737078645622000,
+      "plateau_end_ns": 1797737084147542000,
+      "min_established": 1,
+      "max_established": 1,
+      "attempts": 1,
+      "completed": 1,
+      "failed": 0,
+      "retransmissions": 0,
+      "invite_200_ms": {
+        "p50": 0.29,
+        "p95": 0.29,
+        "p99": 0.29
+      },
+      "caps_observed": null,
+      "cps_established_observed": null
+    }
+  },
+  "rtp": {
+    "uas_sbc": {
+      "ssrc": 209240303,
+      "seq": 0,
+      "timestamp": 9568,
+      "payload_sha256": "18c5cc447582691426e6657d86ec241e52eb356f024bd5d3be2215bddca54522",
+      "frames": 200,
+      "prefix_sha256": "18c5cc447582691426e6657d86ec241e52eb356f024bd5d3be2215bddca54522",
+      "window_frames": 100,
+      "max_arrival_gap_ms": 20.863,
+      "max_jitter_ms": 0.33489058254487986,
+      "portas": [
+        22000,
+        20128
+      ]
+    },
+    "sbc_uac": {
+      "ssrc": 209240303,
+      "seq": 0,
+      "timestamp": 9568,
+      "payload_sha256": "18c5cc447582691426e6657d86ec241e52eb356f024bd5d3be2215bddca54522",
+      "frames": 200,
+      "prefix_sha256": "18c5cc447582691426e6657d86ec241e52eb356f024bd5d3be2215bddca54522",
+      "window_frames": 100,
+      "max_arrival_gap_ms": 20.875,
+      "max_jitter_ms": 0.33380583870635816,
+      "portas": [
+        20174,
+        21000
+      ],
+      "janelas_tom_validas": 20,
+      "janelas_tom_total": 20
+    },
+    "uac_sbc": {
+      "ssrc": 209240303,
+      "seq": 0,
+      "timestamp": 8864,
+      "payload_sha256": "a7832c33a0523dcfcef5963fda8d52181be0abcb650459af28607d177d15e501",
+      "frames": 200,
+      "prefix_sha256": "a7832c33a0523dcfcef5963fda8d52181be0abcb650459af28607d177d15e501",
+      "window_frames": 100,
+      "max_arrival_gap_ms": 20.907,
+      "max_jitter_ms": 0.3454973975486975,
+      "portas": [
+        21000,
+        20174
+      ]
+    },
+    "sbc_uas": {
+      "ssrc": 209240303,
+      "seq": 0,
+      "timestamp": 8864,
+      "payload_sha256": "a7832c33a0523dcfcef5963fda8d52181be0abcb650459af28607d177d15e501",
+      "frames": 200,
+      "prefix_sha256": "a7832c33a0523dcfcef5963fda8d52181be0abcb650459af28607d177d15e501",
+      "window_frames": 100,
+      "max_arrival_gap_ms": 20.914,
+      "max_jitter_ms": 0.35417680216587616,
+      "portas": [
+        20128,
+        22000
+      ],
+      "janelas_tom_validas": 20,
+      "janelas_tom_total": 20
+    }
+  },
+  "transcoders": 0,
+  "sessoes_residuais": 0,
+  "sha256": {
+    "call.pcap": "1edfd6ac121e3e47ed16898b35e72601c118ac2ada631fd98da6699d69e4d6ec",
+    "capture.log": "cd7a06a73d73326572eb05e202c20949074928b0465eaed260c3e46908e2298e",
+    "runtime.index": "fd6c39607f9c6b3a49c1c8d1b2bc7ecfb2b198bcaccebed0e33062ac709a0c4a",
+    "uac.xml": "fea700dbeb91152468fe669bd4597c600e17aaf325da513b3b1b1b27bcdc94d1",
+    "uas.xml": "af5bc78b4dd46609e375f70096ed7d774bb5b0ae67ff208b4398c0d1f113b240",
+    "uac.g722": "a7832c33a0523dcfcef5963fda8d52181be0abcb650459af28607d177d15e501",
+    "uas.g722": "18c5cc447582691426e6657d86ec241e52eb356f024bd5d3be2215bddca54522",
+    "ng-before.json": "dd49f4616cd77b94cb05cb11bb528c441489d2abf836709d419996642427b4b0",
+    "ng-after.json": "dd49f4616cd77b94cb05cb11bb528c441489d2abf836709d419996642427b4b0",
+    "afinidade.txt": "dc130c07ab8da966334f6beb3aaae6171f2a4ea2d5584c824022a6cd9882f61e"
+  },
+  "host": "lightsail",
+  "escopo": "uma chamada G.722 em loopback isolado com runtime pareado",
+  "sha256_relatorio_original": "70501b1ed4d7eb47626e770c26de0fc4665708e3e8c39d3ed523b084a3409e9b",
+  "sha256_snapshots_iguais": "8983fdbca167d35b6acd0ba7f97d69884e8fcdfaf2fdf2f4ee2162de556f0149",
+  "captura_descartes_kernel": 0
+}

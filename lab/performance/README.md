@@ -212,3 +212,7 @@ python3 lab/performance/make_g729_tones.py "$LIB_G729_VERIFICADA" "$FIXTURES_NOV
 bash lab/performance/pcmu_passthrough.sh "$EVIDENCIAS_PRIVADAS" "$INDICE_LIGHTSAIL" \
   --g729-fixtures "$FIXTURES_NOVAS"
 ```
+
+Para G.722, o launcher gera as duas fontes localmente com o FFmpeg. Use `bash lab/performance/pcmu_passthrough.sh "$EVIDENCIAS_PRIVADAS" "$INDICE_LIGHTSAIL" --g722`.
+
+O diagnóstico Bridge local aceita `--janela-local` para selecionar uma das janelas previstas em `hold_plan.py`. O padrão é 60 s. Cada janela usa o mesmo dimensionamento de captura, RAM, disco, descritores e tempo de execução.
