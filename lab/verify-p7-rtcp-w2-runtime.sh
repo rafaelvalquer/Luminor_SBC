@@ -60,6 +60,19 @@ cp "$work/probe.cfg" "$work/deferred.cfg"
 sed -i '/^loadmodule "rtp_relay.so"$/a modparam("rtp_relay",\n    "codec_deferred_reoffers", 1)' "$work/deferred.cfg"
 if bash "$runtime" --check "$work/deferred.cfg" >"$work/deferred.log" 2>&1; then exit 1; fi
 grep -F 'RTCP W2 requires codec_deferred_reoffers to be disabled' "$work/deferred.log"
+{
+    printf '%s\n' '# luminor-requires: rc2-media-draft-v1'
+    cat "$work/probe.cfg"
+} >"$work/rc2.cfg"
+if bash "$runtime" --check-w2-artifact "$work/rc2.cfg" >"$work/rc2.log" 2>&1; then exit 1; fi
+grep -F 'RTCP W2 does not support RC.2 media drafts' "$work/rc2.log"
+(
+    flock --exclusive --nonblock 8
+    code=0
+    bash "$runtime" --activate "$work/probe.cfg" "$work/locked.cfg" || code=$?
+    [[ $code == 69 && ! -e $work/locked.cfg ]]
+) 8<"$LUMINOR_OBSERVABILITY_WRITER_LOCK"
+printf '%s\n' 'PASS writer lock excludes runtime rendering during maintenance'
 for condition in clean foreign partial missing; do
     case $condition in
         foreign) chown root "$LUMINOR_OBSERVABILITY_RTCP_WINDOW_JOURNAL" ;;

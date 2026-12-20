@@ -2,7 +2,7 @@
 # Provision the local CDR writer and optional SIP Ladder for the unified installer.
 set -euo pipefail
 umask 077
-[[ $EUID == 0 && ( $# == 3 || $# == 5 ) ]]
+[[ $EUID == 0 && ( $# == 3 || $# == 5 || $# == 6 ) ]]
 node=$1
 listeners=$2
 ladder=$3
@@ -12,15 +12,26 @@ durable=0
 evi_socket=/run/luminor-sbc-evi/events.sock
 metrics_socket=/run/luminor-cdr-metrics/metrics.sock
 compiler_env=$config/observability-compiler.env
+w2_env=$config/rtcp-w2.env
+w2_capture_id=${6-}
+w2_journal=''
 die() { printf 'FAIL %s\n' "$*" >&2; exit 1; }
 
 emit_compiler_env() {
     printf 'LUMINOR_OBSERVABILITY_NODE=%s\nLUMINOR_OBSERVABILITY_GENERATION=%s\n' "$node" "$seed"
     printf 'LUMINOR_OBSERVABILITY_CDR_SOCKET=%s\nLUMINOR_OBSERVABILITY_CDR_JOURNAL=%s\n' "$evi_socket" "$cdr_journal"
     printf 'LUMINOR_OBSERVABILITY_ROUTING_JOURNAL=%s\n' "$routing_journal"
+    if [[ $w2_journal ]]; then printf 'LUMINOR_OBSERVABILITY_RTCP_WINDOW_JOURNAL=%s\n' "$w2_journal"; fi
 }
 
-if (($# == 5)); then
+if (($# == 6)); then
+    [[ $w2_capture_id =~ ^[1-9][0-9]{0,9}$ ]] && (( w2_capture_id <= 2147483647 )) ||
+        die 'RTCP W2 requires a positive signed 32-bit capture ID'
+elif [[ -e $w2_env || -L $w2_env ]]; then
+    die 'existing RTCP W2 requires its capture ID'
+fi
+
+if (($# >= 5)); then
     durable=1
     storage=$4
     seed=$5
@@ -37,6 +48,7 @@ if (($# == 5)); then
     storage_unit=$(systemd-escape --path --suffix=mount -- "$storage")
     cdr_journal=$storage/cdr/events.log
     routing_journal=$storage/routing/events.log
+    if [[ $w2_capture_id ]]; then w2_journal=$storage/rtcp-window/events.log; fi
     if [[ -e $compiler_env || -L $compiler_env ]]; then
         [[ -f $compiler_env && ! -L $compiler_env && $(stat -c '%u:%g:%a:%h' -- "$compiler_env") == 0:0:600:1 ]] &&
             emit_compiler_env | cmp -s -- "$compiler_env" - || die 'existing observability compiler contract differs'
@@ -70,6 +82,28 @@ prepare_journal() (
 )
 
 pg() { runuser -u postgres -- psql -Xq -v ON_ERROR_STOP=1 -d luminor_alpha "$@"; }
+if [[ $w2_journal ]]; then
+    [[ $(pg -Atc "SELECT to_regclass('luminor.call_media_rtcp_window') IS NOT NULL AND to_regclass('luminor.call_media_rtcp_window_conflict') IS NOT NULL") == t ]] ||
+        die 'RTCP W2 database migrations are missing'
+    w2_group=luminor-rtcp-hep
+    media_user=luminor-rtpengine-hep
+    w2_gid=$(getent group "$w2_group" | cut -d: -f3)
+    [[ $w2_gid =~ ^[1-9][0-9]*$ ]] || die 'RTCP W2 group from the spool package is missing'
+    if ! id "$media_user" >/dev/null 2>&1; then
+        useradd --system --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin --gid "$w2_group" "$media_user"
+    fi
+    media_uid=$(id -u "$media_user")
+    [[ $media_uid =~ ^[1-9][0-9]*$ && $(id -g "$media_user") == "$w2_gid" && $media_uid != "$(id -u opensips)" ]] ||
+        die 'RTCP W2 requires a dedicated RTPengine identity'
+    emit_w2_env() {
+        printf 'LUMINOR_CDR_NODE=%s\nLUMINOR_RTCP_CAPTURE_ID=%s\n' "$node" "$w2_capture_id"
+        printf 'LUMINOR_RTCP_PUBLISHER_UID=%s\nLUMINOR_RTCP_PUBLISHER_GID=%s\n' "$media_uid" "$w2_gid"
+    }
+    if [[ -e $w2_env || -L $w2_env ]]; then
+        [[ -f $w2_env && ! -L $w2_env && $(stat -c '%u:%g:%a:%h' -- "$w2_env") == 0:0:600:1 ]] &&
+            emit_w2_env | cmp -s -- "$w2_env" - || die 'existing RTCP W2 identity contract differs'
+    fi
+fi
 for role in luminor_cdr_writer luminor_sip_trace_writer; do
     if ! id "$role" >/dev/null 2>&1; then
         useradd --system --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin "$role"
@@ -81,6 +115,10 @@ evi_gid=$(getent group luminor-sbc-evi | cut -d: -f3)
 if ((durable)); then
     prepare_journal "$cdr_journal"
     prepare_journal "$routing_journal"
+    if [[ $w2_journal ]]; then
+        [[ $media_uid != "$(id -u luminor_cdr_writer)" ]] || die 'RTCP W2 requires distinct sender and collector UIDs'
+        prepare_journal "$w2_journal"
+    fi
 fi
 install -d -m 0755 /etc/tmpfiles.d
 printf '%s\n' 'd /run/luminor-sbc-evi 0750 luminor_cdr_writer luminor-sbc-evi -' >/etc/tmpfiles.d/luminor-sbc-evi.conf
@@ -144,6 +182,9 @@ if ((durable)); then
     {
         printf 'Environment=LUMINOR_OBSERVABILITY_STORAGE=%s\n' "$storage"
         printf 'ReadWritePaths=-%s/cdr -%s/routing\n' "$storage" "$storage"
+        if [[ $w2_journal ]]; then
+            printf 'Environment=LUMINOR_OBSERVABILITY_RTCP_WINDOW_JOURNAL=%s\nReadWritePaths=-%s/rtcp-window\n' "$w2_journal" "$storage"
+        fi
         cat <<'UNIT'
 ExecStartPre=
 ExecStart=
@@ -180,6 +221,31 @@ if ((durable)); then
     spool_start+=(--evi-journal "$cdr_journal" --routing-journal "$routing_journal"
                   --routing-state-dir /var/lib/luminor-cdr-routing --metrics-socket "$metrics_socket")
 fi
+if [[ $w2_journal ]]; then
+    printf 'StateDirectory=luminor-cdr-rtcp-window\n' >>/etc/systemd/system/luminor-sbc-cdr-spool.service.d/integrated.conf
+    spool_start+=(--rtcp-window-journal "$w2_journal" --rtcp-window-state-dir /var/lib/luminor-cdr-rtcp-window)
+    install -d -m 0755 /etc/systemd/system/luminor-sbc-media.service.d
+    cat >/etc/systemd/system/luminor-sbc-media.service.d/rtcp-w2.conf <<UNIT
+[Unit]
+Wants=luminor-sbc-rtcp-capture.service
+After=luminor-sbc-rtcp-capture.service
+[Service]
+DynamicUser=no
+User=$media_user
+Group=$w2_group
+EnvironmentFile=$w2_env
+UNIT
+    chmod 0644 /etc/systemd/system/luminor-sbc-media.service.d/rtcp-w2.conf
+    if [[ ! -e $w2_env ]]; then
+        (
+            temporary=$(mktemp -- "$config/.rtcp-w2.XXXXXXXX")
+            trap 'rm -f -- "$temporary"' EXIT
+            emit_w2_env >"$temporary"
+            chown 0:0 -- "$temporary"
+            mv -T --no-copy --update=none-fail -- "$temporary" "$w2_env"
+        )
+    fi
+fi
 printf 'ExecStart=%s\n' "${spool_start[*]}" >>/etc/systemd/system/luminor-sbc-cdr-spool.service.d/integrated.conf
 if ((ladder)); then
     printf 'LUMINOR_SIP_TRACE_NODE=%s\nLUMINOR_SIP_TRACE_LISTENERS=%s\n' "$node" "$listeners" >"$config/sip-trace.env"
@@ -208,6 +274,12 @@ if ((durable)); then
     install -d -m 0755 /etc/systemd/system/luminor-sbc-agent.service.d
     printf '[Service]\nEnvironmentFile=%s\n' "$compiler_env" >/etc/systemd/system/luminor-sbc-agent.service.d/observability.conf
     chmod 0644 /etc/systemd/system/luminor-sbc-agent.service.d/observability.conf
+    if [[ $w2_journal ]]; then
+        install -d -m 0755 /etc/systemd/system/luminor-sbc-deploy.service.d
+        printf '[Service]\nEnvironment=LUMINOR_OBSERVABILITY_RTCP_WINDOW_JOURNAL=%s\n' "$w2_journal" \
+            >/etc/systemd/system/luminor-sbc-deploy.service.d/rtcp-w2.conf
+        chmod 0644 /etc/systemd/system/luminor-sbc-deploy.service.d/rtcp-w2.conf
+    fi
 fi
 systemctl daemon-reload
 if ((durable)); then

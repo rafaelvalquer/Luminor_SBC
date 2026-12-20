@@ -7,9 +7,9 @@ mode=${1:-}
 config=${2:-}
 destination=${3:-}
 case "$mode" in
-    --check) (( $# == 2 )) || exit 2 ;;
+    --check|--check-w2-artifact) (( $# == 2 )) || exit 2 ;;
     --prepare|--start|--activate) (( $# == 3 )) || exit 2 ;;
-    *) echo 'Usage: opensips-runtime.sh --check CONFIG | --prepare CONFIG OUTPUT | --start CONFIG OUTPUT | --activate CONFIG OUTPUT' >&2; exit 2 ;;
+    *) echo 'Usage: opensips-runtime.sh --check CONFIG | --check-w2-artifact CONFIG | --prepare CONFIG OUTPUT | --start CONFIG OUTPUT | --activate CONFIG OUTPUT' >&2; exit 2 ;;
 esac
 
 cdr_format=v1
@@ -22,6 +22,72 @@ if [[ $mode == --activate && ${LUMINOR_OBSERVABILITY_WRITER_LOCK:-} ]]; then
         echo 'Invalid observability writer lock' >&2
         exit 69
     fi
+    # Keep maintenance out of the mount and journal inspection, as well as the writer.
+    exec {writer_guard}<"$writer_lock"
+    /usr/bin/flock --shared --nonblock --conflict-exit-code 69 "$writer_guard"
+fi
+
+w2_journal=${LUMINOR_OBSERVABILITY_RTCP_WINDOW_JOURNAL:-}
+w2_storage=
+if [[ $w2_journal ]]; then
+    if [[ ! $w2_journal =~ ^(/[A-Za-z0-9_.-]+)+/rtcp-window/events\.log$ ||
+          $w2_journal =~ /\.\.?/ || ( $mode != --check && $mode != --check-w2-artifact && $mode != --activate ) ]]; then
+        echo 'RTCP W2 requires a canonical journal path and guarded signaling activation' >&2
+        exit 69
+    fi
+    w2_storage=${w2_journal%/rtcp-window/events.log}
+    if [[ $mode == --activate && ( ! $writer_lock || $w2_storage != "${LUMINOR_OBSERVABILITY_STORAGE:-}" ) ]]; then
+        echo 'RTCP W2 requires the signaling writer lock and the provisioned mount' >&2
+        exit 69
+    fi
+fi
+
+render_w2() {
+    local enabled=$1
+    if [[ ! $w2_journal ]]; then
+        cat -- "$config"
+        return
+    fi
+    LC_ALL=C awk -v enabled="$enabled" -v journal="$w2_journal" -v storage="$w2_storage" '
+        BEGIN {
+            observations = "modparam(\"rtp_relay\", \"media_observations\", 1)"
+            media = "    subscribe_event(\"E_LUMINOR_MEDIA_OBSERVATION\", \"flatstore:" storage "/routing/events.log\");"
+        }
+        /^[[:space:]]*(include_file|import_file)([^[:alnum:]_]|$)/ { conflict=1 }
+        /"codec_deferred_reoffers"/ &&
+            $0 != "modparam(\"rtp_relay\", \"codec_deferred_reoffers\", 0)" { deferred=1 }
+        /"media_rtcp_windows"|"E_LUMINOR_RTCP_WINDOW"/ { conflict=1 }
+        $0 == "# luminor-requires: rc2-media-draft-v1" { rc2=1 }
+        { print }
+        $0 == observations {
+            parameters++
+            if (enabled) print "modparam(\"rtp_relay\", \"media_rtcp_windows\", 2)"
+        }
+        $0 == media {
+            subscriptions++
+            if (enabled) print "    subscribe_event(\"E_LUMINOR_RTCP_WINDOW\", \"flatstore:" journal "\");"
+        }
+        END {
+            if (rc2) {
+                print "RTCP W2 does not support RC.2 media drafts" > "/dev/stderr"
+                exit 69
+            }
+            if (deferred) {
+                print "RTCP W2 requires codec_deferred_reoffers to be disabled" > "/dev/stderr"
+                exit 69
+            }
+            if (conflict || parameters != 1 || subscriptions != 1) {
+                print "RTCP W2 requires an unambiguous media observation configuration" > "/dev/stderr"
+                exit 69
+            }
+        }
+    ' "$config"
+}
+
+if [[ $mode == --check-w2-artifact ]]; then
+    [[ $w2_journal ]] || { echo 'RTCP W2 preflight requires the journal path' >&2; exit 69; }
+    render_w2 1 >/dev/null
+    exit
 fi
 
 engine_root=/usr/lib/luminor/sbc/opensips
@@ -100,58 +166,6 @@ fi
 (cd -- "$patched" && sha256sum --check --strict --status -- "$manifest") || {
     echo 'The Luminor OpenSIPS module checksum did not match' >&2
     exit 69
-}
-
-w2_journal=${LUMINOR_OBSERVABILITY_RTCP_WINDOW_JOURNAL:-}
-w2_storage=
-if [[ $w2_journal ]]; then
-    if [[ ! $w2_journal =~ ^(/[A-Za-z0-9_.-]+)+/rtcp-window/events\.log$ ||
-          $w2_journal =~ /\.\.?/ || ( $mode != --check && $mode != --activate ) ]]; then
-        echo 'RTCP W2 requires a canonical journal path and guarded signaling activation' >&2
-        exit 69
-    fi
-    w2_storage=${w2_journal%/rtcp-window/events.log}
-    if [[ $mode == --activate && ( ! $writer_lock || $w2_storage != "${LUMINOR_OBSERVABILITY_STORAGE:-}" ) ]]; then
-        echo 'RTCP W2 requires the signaling writer lock and the provisioned mount' >&2
-        exit 69
-    fi
-fi
-
-render_w2() {
-    local enabled=$1
-    if [[ ! $w2_journal ]]; then
-        cat -- "$config"
-        return
-    fi
-    LC_ALL=C awk -v enabled="$enabled" -v journal="$w2_journal" -v storage="$w2_storage" '
-        BEGIN {
-            observations = "modparam(\"rtp_relay\", \"media_observations\", 1)"
-            media = "    subscribe_event(\"E_LUMINOR_MEDIA_OBSERVATION\", \"flatstore:" storage "/routing/events.log\");"
-        }
-        /^[[:space:]]*(include_file|import_file)([^[:alnum:]_]|$)/ { conflict=1 }
-        /"codec_deferred_reoffers"/ &&
-            $0 != "modparam(\"rtp_relay\", \"codec_deferred_reoffers\", 0)" { deferred=1 }
-        /"media_rtcp_windows"|"E_LUMINOR_RTCP_WINDOW"/ { conflict=1 }
-        { print }
-        $0 == observations {
-            parameters++
-            if (enabled) print "modparam(\"rtp_relay\", \"media_rtcp_windows\", 2)"
-        }
-        $0 == media {
-            subscriptions++
-            if (enabled) print "    subscribe_event(\"E_LUMINOR_RTCP_WINDOW\", \"flatstore:" journal "\");"
-        }
-        END {
-            if (deferred) {
-                print "RTCP W2 requires codec_deferred_reoffers to be disabled" > "/dev/stderr"
-                exit 69
-            }
-            if (conflict || parameters != 1 || subscriptions != 1) {
-                print "RTCP W2 requires an unambiguous media observation configuration" > "/dev/stderr"
-                exit 69
-            }
-        }
-    ' "$config"
 }
 
 write_artifact() {

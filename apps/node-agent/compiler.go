@@ -109,7 +109,11 @@ func compile(w http.ResponseWriter, r *http.Request, operation string) {
 		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "compiler unavailable"})
 		return
 	}
-	command := exec.CommandContext(ctx, "/usr/bin/python3", "-I", compilerPath, input, "--rc2-draft", "--out", output)
+	compileArgs := []string{"-I", compilerPath, input, "--rc2-draft", "--out", output}
+	if os.Getenv("LUMINOR_OBSERVABILITY_RTCP_WINDOW_JOURNAL") != "" {
+		compileArgs = append(compileArgs, "--media-observations")
+	}
+	command := exec.CommandContext(ctx, "/usr/bin/python3", compileArgs...)
 	var diagnostics compilerDiagnosticsBuffer
 	if operation == "compile" {
 		command.Env = append(command.Environ(), "LUMINOR_COMPILER_DIAGNOSTICS=1")

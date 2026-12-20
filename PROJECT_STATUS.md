@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Instalação integrada opt-in de RTCP W2
+
+O instalador limpo provisiona o journal, a identidade do RTPengine, a fila do spool e as unidades W2 com `--rtcp-w2-capture-id`. Dois perfis foram instalados offline em Debian 13 com systemd e rede isolada. O padrão manteve as unidades W2 inativas. No perfil W2, os ensaios antes e depois do reinício do contêiner processaram failover e re-INVITE nos dois sentidos. Cada rodada recuperou 28 relatórios da fila e gravou 20 no PostgreSQL. A Lightsail validou os artefatos e as entradas sob a fila exclusiva. Permanecem abertas a restauração W2, a retenção do arquivo W2 e a combinação com codec-defer. [Procedimento e evidências](docs/installation/unified-debian13.md#habilitar-rtcp-w2-em-uma-instalação-limpa)
+
 ## Pacotes e inicialização opt-in de RTCP W2
 
 O RTPengine Debian pode ser compilado com P2 e o transporte Unix W2 no mesmo binário. O OpenSIPS usa o journal somente com o mount, o lock de escrita e a identidade provisionados. As regressões offline e na Lightsail confirmaram as negociações comuns nos dois sentidos, a continuidade do legado com W2 desligado e a recusa de `codec-defer` e `codec abort` sem alterar a chamada com W2 ligado. O instalador ainda deve provisionar o perfil e as unidades, e a modalidade diferida precisa encaminhar recibos W2 antes de suportar a combinação. [Evidências](docs/development/call-health-intelligence.md#pacotes-e-inicialização-opt-in-de-rtcp-w2)

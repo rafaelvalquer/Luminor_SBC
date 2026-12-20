@@ -38,11 +38,13 @@ const (
 type observabilityPolicy struct {
 	cdrSubscription     string
 	routingSubscription string
+	rtcpWindowJournal   string
 	ladder              bool
 	framedCDR           bool
 }
 
 func observabilityRequirements(profile []byte, artifact string) (observabilityPolicy, error) {
+	w2Journal := os.Getenv("LUMINOR_OBSERVABILITY_RTCP_WINDOW_JOURNAL")
 	var fields struct {
 		Observability json.RawMessage `json:"observability"`
 	}
@@ -50,6 +52,9 @@ func observabilityRequirements(profile []byte, artifact string) (observabilityPo
 		return observabilityPolicy{}, errors.New("invalid stored revision profile")
 	}
 	if len(fields.Observability) == 0 {
+		if w2Journal != "" {
+			return observabilityPolicy{}, errors.New("RTCP W2 requires standard observability")
+		}
 		if !cdrFrameArtifactMatches(artifact, false) {
 			return observabilityPolicy{}, errors.New("framed CDR requires a declared observability profile")
 		}
@@ -84,6 +89,13 @@ func observabilityRequirements(profile []byte, artifact string) (observabilityPo
 	}
 	if declared.Level == "standard" {
 		policy.routingSubscription = journalSubscription(artifact, "E_LUMINOR_ROUTING_ATTEMPT")
+	}
+	if w2Journal != "" {
+		routingPath := subscriptionPath(policy.routingSubscription, "E_LUMINOR_ROUTING_ATTEMPT")
+		if routingPath == "" || w2Journal != filepath.Join(filepath.Dir(filepath.Dir(routingPath)), "rtcp-window", "events.log") {
+			return observabilityPolicy{}, errors.New("RTCP W2 journal does not match the observability profile")
+		}
+		policy.rtcpWindowJournal = w2Journal
 	}
 	if policy.cdrSubscription == "" || (declared.Level == "standard" && policy.routingSubscription == "") {
 		return observabilityPolicy{}, errors.New("compiled observability subscriptions are missing or invalid")
@@ -157,6 +169,9 @@ func (policy observabilityPolicy) consumersReady(ctx context.Context) error {
 		(!journalFileReady(subscriptionPath(policy.routingSubscription, "E_LUMINOR_ROUTING_ATTEMPT")) ||
 			readReplayMetrics(ctx, client, "/routing/metrics", routingReplayGauge, routingDeliveryGauge) != nil) {
 		return errors.New("Routing Trace replay is unavailable")
+	}
+	if policy.rtcpWindowJournal != "" && !journalFileReady(policy.rtcpWindowJournal) {
+		return errors.New("RTCP W2 journal is unavailable")
 	}
 	if policy.ladder && !ladderListening(ctx) {
 		return errors.New("SIP Ladder listener is unavailable")
@@ -269,6 +284,14 @@ func (policy observabilityPolicy) runtimeReady(config []byte) error {
 	}
 	if !cdrFrameArtifactMatches(string(config), policy.framedCDR) {
 		return errors.New("active OpenSIPS runtime has an unexpected CDR journal format")
+	}
+	if policy.rtcpWindowJournal != "" {
+		const enableW2 = `modparam("rtp_relay", "media_rtcp_windows", 2)`
+		subscription := journalSubscription(string(config), "E_LUMINOR_RTCP_WINDOW")
+		if subscriptionPath(subscription, "E_LUMINOR_RTCP_WINDOW") != policy.rtcpWindowJournal ||
+			!strings.Contains("\n"+string(config)+"\n", "\n"+enableW2+"\n") {
+			return errors.New("active OpenSIPS runtime lacks required RTCP W2 emission")
+		}
 	}
 	if policy.ladder && !ladderEmitting(string(config)) {
 		return errors.New("active OpenSIPS runtime lacks SIP Ladder emission")

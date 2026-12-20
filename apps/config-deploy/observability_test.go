@@ -92,6 +92,35 @@ func TestObservabilityRuntimeReady(t *testing.T) {
 	}
 }
 
+func TestRTCPWindowDeploymentReadiness(t *testing.T) {
+	const env = "LUMINOR_OBSERVABILITY_RTCP_WINDOW_JOURNAL"
+	const profile = `{"observability":{"level":"standard"}}`
+	const journal = "/var/lib/luminor-observability/rtcp-window/events.log"
+	const enable = `modparam("rtp_relay", "media_rtcp_windows", 2)`
+	const subscribe = `    subscribe_event("E_LUMINOR_RTCP_WINDOW", "flatstore:` + journal + `");`
+	artifact := testCdrSubscription + "\n" + testRoutingSubscription
+	t.Setenv(env, journal)
+	policy, err := observabilityRequirements([]byte(profile), artifact)
+	if err != nil || policy.rtcpWindowJournal != journal {
+		t.Fatalf("unexpected W2 policy %+v, error %v", policy, err)
+	}
+	if err := policy.runtimeReady([]byte(artifact + "\n" + enable + "\n" + subscribe)); err != nil {
+		t.Fatal(err)
+	}
+	for _, degraded := range []string{artifact, artifact + "\n" + subscribe, artifact + "\n" + enable} {
+		if err := policy.runtimeReady([]byte(degraded)); err == nil {
+			t.Fatal("RTCP W2 runtime was accepted without both required directives")
+		}
+	}
+	if _, err := observabilityRequirements([]byte("{}"), artifact); err == nil {
+		t.Fatal("legacy profile was accepted while W2 is provisioned")
+	}
+	t.Setenv(env, "/another-mount/rtcp-window/events.log")
+	if _, err := observabilityRequirements([]byte(profile), artifact); err == nil {
+		t.Fatal("W2 journal on another mount was accepted")
+	}
+}
+
 func TestJournalFileReady(t *testing.T) {
 	dir := t.TempDir()
 	active := filepath.Join(dir, "events.log")

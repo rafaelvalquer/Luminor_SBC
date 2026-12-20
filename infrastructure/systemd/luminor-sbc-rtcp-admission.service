@@ -1,6 +1,7 @@
 [Unit]
 Description=Luminor SBC private RTCP W2 admission
-After=postgresql.service
+Wants=postgresql@17-main.service
+After=postgresql@17-main.service
 ConditionPathExists=/etc/luminor/sbc/rtcp-w2.env
 ConditionPathExists=/etc/luminor/sbc/cdr-postgres-dsn
 

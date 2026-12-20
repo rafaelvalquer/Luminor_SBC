@@ -8,24 +8,29 @@ die() { printf 'FAIL %s\n' "$*" >&2; exit 1; }
 usage() {
     printf '%s\n' 'Usage: install-v0.1.sh --release-dir DIR --manifest-sha256 HEX' \
         '       --profile FILE --media FILE --private-ip IPv4 --node NAME' \
-        '       [--sip-ladder-trunk NAME] [--observability-storage MOUNT] [--offline] [--validate-input]'
+        '       [--sip-ladder-trunk NAME] [--observability-storage MOUNT] [--rtcp-w2-capture-id ID] [--offline] [--validate-input]'
 }
 
 bundle='' digest='' profile='' media='' private_ip='' node='' observability_storage=''
-offline=0 validate_only=0
+offline=0 validate_only=0 w2_capture_id='' w2_journal=''
 trunks=()
 while (($#)); do
     case $1 in
         --help|-h) usage; exit 0 ;;
         --offline) offline=1; shift ;;
         --validate-input) validate_only=1; shift ;;
-        --release-dir|--manifest-sha256|--profile|--media|--private-ip|--node|--sip-ladder-trunk|--observability-storage)
+        --release-dir|--manifest-sha256|--profile|--media|--private-ip|--node|--sip-ladder-trunk|--observability-storage|--rtcp-w2-capture-id)
             (($# >= 2)) || die "missing value for $1"
             case $1 in
                 --release-dir) bundle=$2 ;; --manifest-sha256) digest=$2 ;;
                 --profile) profile=$2 ;; --media) media=$2 ;; --private-ip) private_ip=$2 ;;
                 --node) node=$2 ;; --sip-ladder-trunk) trunks+=(--sip-ladder-trunk "$2") ;;
                 --observability-storage) observability_storage=$2 ;;
+                --rtcp-w2-capture-id)
+                    [[ $2 =~ ^[1-9][0-9]{0,9}$ ]] && (( $2 <= 2147483647 )) ||
+                        die 'RTCP W2 requires a positive signed 32-bit capture ID'
+                    w2_capture_id=$2
+                    ;;
             esac
             shift 2 ;;
         *) usage >&2; die "unknown argument: $1" ;;
@@ -48,6 +53,10 @@ if [[ $observability_storage ]]; then
     [[ $(stat -c %u -- "$observability_storage") == 0 ]] && (( (8#$mode & 0022) == 0 )) ||
         die 'observability mount must be owned and writable only by root'
     ((${#trunks[@]} == 0)) || die 'declare SIP Ladder trunks inside the observability profile'
+fi
+if [[ $w2_capture_id ]]; then
+    [[ $observability_storage ]] || die 'RTCP W2 requires --observability-storage'
+    w2_journal=$observability_storage/rtcp-window/events.log
 fi
 bundle=$(realpath -e -- "$bundle")
 installer=$(cd -- "$(dirname -- "$0")" && pwd -P)
@@ -122,15 +131,28 @@ rtpengine_pin_pattern='(^|,)[[:space:]]*rtpengine-daemon[[:space:]]*\(=[[:space:
 rtpengine_version=${BASH_REMATCH[2]}
 dpkg --validate-version "$rtpengine_version" || die 'invalid RTPengine daemon version'
 
-if ((validate_only)); then printf 'Release artifacts verified\n'; exit 0; fi
-[[ $(cat /proc/1/comm) == systemd ]] || die 'systemd must be PID 1'
-for path in /etc/luminor/sbc /opt/luminor/sbc/alpha /etc/postgresql/17/main; do
-    [[ ! -e $path && ! -L $path ]] || die "existing installation at $path; use the upgrade or restore workflow"
-done
-for package in "${required[@]}" rtpengine-daemon postgresql-17; do
-    state=$(dpkg-query -W -f='${db:Status-Abbrev}' "$package" 2>/dev/null || true)
-    [[ $state != 'ii ' ]] || die "existing package $package; this installer requires a fresh system"
-done
+if [[ $w2_capture_id ]]; then
+    [[ $(dpkg-deb -f "${packages[luminor-sbc-opensips-modules]}" X-Luminor-RTCP-Windows) == w2 &&
+       $(dpkg-deb -f "${packages[luminor-sbc-rtpengine]}" X-Luminor-RTCP-W2) == unix-monologues-v1 &&
+       $(dpkg-deb -f "${packages[luminor-sbc-config]}" X-Luminor-RTCP-W2-Runtime) == w2 ]] ||
+        die 'RTCP W2 requires a verified bundle with all three W2 package capabilities'
+    dpkg-deb -x "${packages[luminor-sbc-cdr-spool]}" "$work/w2-spool"
+    for kind in admission capture; do
+        [[ -f $work/w2-spool/usr/lib/systemd/system/luminor-sbc-rtcp-$kind.service ]] ||
+            die 'RTCP W2 requires both RTCP spool units'
+    done
+fi
+if ((validate_only)) && [[ ! $w2_journal ]]; then printf 'Release artifacts verified\n'; exit 0; fi
+if ((!validate_only)); then
+    [[ $(cat /proc/1/comm) == systemd ]] || die 'systemd must be PID 1'
+    for path in /etc/luminor/sbc /opt/luminor/sbc/alpha /etc/postgresql/17/main; do
+        [[ ! -e $path && ! -L $path ]] || die "existing installation at $path; use the upgrade or restore workflow"
+    done
+    for package in "${required[@]}" rtpengine-daemon postgresql-17; do
+        state=$(dpkg-query -W -f='${db:Status-Abbrev}' "$package" 2>/dev/null || true)
+        [[ $state != 'ii ' ]] || die "existing package $package; this installer requires a fresh system"
+    done
+fi
 install -m 0600 -- "$profile" "$work/profile.json"
 install -m 0600 -- "$media" "$work/config/rtpengine.conf"
 
@@ -143,6 +165,7 @@ if ((offline)); then
     apt_options+=(-o Acquire::Retries=0)
 fi
 if ! command -v python3 >/dev/null; then
+    ((!validate_only)) || die 'RTCP W2 input verification requires python3'
     "${apt_runner[@]}" apt-get install "${apt_options[@]}" python3
 fi
 python3 - "$work/alpha.tar.gz" <<'PY'
@@ -170,6 +193,14 @@ PY
 )
 seed=$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')
 compile=(python3 -B "$work/alpha/opensips/compile-trunks.py" "$work/profile.json" --out "$work/config/opensips.cfg")
+if [[ $w2_capture_id ]]; then
+    ((declared)) || die 'RTCP W2 requires standard observability'
+    compile+=(--rc2-draft --media-observations)
+    for migration in 00019 00020; do
+        compgen -G "$work/alpha/migrations/${migration}_*.sql" >/dev/null ||
+            die 'RTCP W2 requires the Alpha database migrations through 00020'
+    done
+fi
 if ((declared)); then
     [[ $observability_storage ]] || die 'declared observability requires --observability-storage'
     LUMINOR_OBSERVABILITY_NODE="$node" LUMINOR_OBSERVABILITY_GENERATION="$seed" \
@@ -181,6 +212,26 @@ else
     "${compile[@]}" --cdr-node "$node" --cdr-generation "$seed" \
         --cdr-socket /run/luminor-sbc-evi/events.sock "${trunks[@]}"
 fi
+
+if [[ $w2_journal ]]; then
+    dpkg-deb -x "${packages[luminor-sbc-config]}" "$work/w2-config"
+    LUMINOR_OBSERVABILITY_RTCP_WINDOW_JOURNAL="$w2_journal" \
+        bash "$work/w2-config/usr/lib/luminor/sbc/opensips-runtime.sh" --check-w2-artifact "$work/config/opensips.cfg"
+    python3 - "$work/config/rtpengine.conf" <<'PY'
+from configparser import ConfigParser
+import sys
+
+settings = ConfigParser(interpolation=None)
+with open(sys.argv[1], encoding="utf-8") as source:
+    settings.read_file(source)
+section = settings["rtpengine"]
+if any(key == "homer" or key.startswith("homer-") for key in section):
+    sys.exit("RTCP W2 capture owns all Homer options in the media service")
+if any(section.get(key, "").strip() for key in ("listen-udp", "listen-tcp", "listen-http", "listen-https")):
+    sys.exit("RTCP W2 requires exclusive local NG media control")
+PY
+fi
+if ((validate_only)); then printf 'RTCP W2 release artifacts and input profile verified\n'; exit 0; fi
 
 if [[ -e $policy || -L $policy ]]; then
     saved_policy=$(mktemp /usr/sbin/.luminor-policy.XXXXXXXX)
@@ -228,13 +279,15 @@ framed_cdr=0
 if grep -Fqx '# luminor-requires: cdr-journal-frame-v2' -- "$work/config/opensips.cfg"; then
     framed_cdr=1
 fi
-/usr/lib/luminor/sbc/opensips-runtime.sh --check "$work/config/opensips.cfg"
+LUMINOR_OBSERVABILITY_RTCP_WINDOW_JOURNAL="$w2_journal" \
+    /usr/lib/luminor/sbc/opensips-runtime.sh --check "$work/config/opensips.cfg"
 if [[ ! -d /etc/postgresql/17/main ]]; then pg_createcluster 17 main; fi
 bash "$work/lab/install-alpha-console.sh" "$release" "$work/alpha"
 ladder=0
 if ((declared || ${#trunks[@]})); then ladder=1; fi
 telemetry=("$node" "$listeners" "$ladder")
 if ((declared)); then telemetry+=("$observability_storage" "$seed"); fi
+if [[ $w2_capture_id ]]; then telemetry+=("$w2_capture_id"); fi
 bash "$work/installer/install-telemetry.sh" "${telemetry[@]}"
 install -m 0644 -- "$work/config/opensips.cfg" "$work/config/rtpengine.conf" /etc/luminor/sbc/
 config_package=${packages[luminor-sbc-config]}
@@ -244,6 +297,7 @@ bash "$work/installer/install.sh" --package "$config_package" --sha256 "$config_
 systemctl enable luminor-sbc-signaling.service
 units=(luminor-sbc-signaling luminor-sbc-media luminor-sbc-api luminor-sbc-agent luminor-sbc-cdr-spool postgresql@17-main)
 if ((ladder)); then units+=(luminor-sbc-sip-trace); fi
+if [[ $w2_capture_id ]]; then units+=(luminor-sbc-rtcp-capture luminor-sbc-rtcp-admission); fi
 installed_ready() {
     local unit
     for unit in "${units[@]}"; do systemctl is-active --quiet "$unit" || return 1; done
@@ -251,6 +305,11 @@ installed_ready() {
         grep -Fqx "    subscribe_event(\"E_LUMINOR_CDR_JOURNAL\", \"flatstore:$observability_storage/cdr/events.log\");" \
             /run/luminor-sbc-signaling/opensips.cfg &&
             /opt/luminor/sbc/bin/luminor-cdr-spool verify-active-journal-v2 "$observability_storage/cdr/events.log" || return 1
+    fi
+    if [[ $w2_journal ]]; then
+        [[ -S /run/luminor-rtcp-ingress/hep.sock && -S /run/luminor-rtcp-admission/rtcp.sock ]] &&
+            grep -Fqx "    subscribe_event(\"E_LUMINOR_RTCP_WINDOW\", \"flatstore:$w2_journal\");" \
+                /run/luminor-sbc-signaling/opensips.cfg || return 1
     fi
     curl --max-time 1 -fs -o /dev/null http://127.0.0.1:8080/
 }
@@ -261,5 +320,11 @@ done
 if ! installed_ready; then
     systemctl show -p Id -p ActiveState -p SubState "${units[@]}" >&2
     die 'installed services did not become ready'
+fi
+if [[ $w2_journal ]]; then
+    curl -fsS --max-time 5 --unix-socket /run/luminor-sbc-agent/control.sock \
+        --data-binary @"$work/profile.json" http://localhost/v1/config/compile >"$work/recompiled.cfg" &&
+        cmp -s -- "$work/config/opensips.cfg" "$work/recompiled.cfg" ||
+        die 'Node Agent did not preserve RTCP W2 when recompiling the installed profile'
 fi
 printf 'Luminor SBC v0.1.0 installed (%s). Console: http://127.0.0.1:8080/\n' "$release"
