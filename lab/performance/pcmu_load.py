@@ -1,0 +1,172 @@
+"""Meça uma coorte curta de pass-through PCMU no runtime pareado isolado."""
+import argparse
+from datetime import datetime, timezone
+import os
+from pathlib import Path
+import subprocess
+import time
+
+from bridge_internal_latency import analyze as routing_latency
+from hold_sip import SBC, UAC, UAS, joint_window, verify
+from pcmu_passthrough import FRAMES, SECONDS, prepare, specifications
+from rc2_direction_probe import lightsail_profile
+from rc2_report import rows, sdp_ports
+from rc2_routed_media import Stream, media_packets, verify_audio
+from rc2_runner import (CHOICES, NATIVE_CPUS, configure, digest, exchange, render_rtp_uas,
+                        run_processes, save, setup, statistics)
+
+VARIANT = "reference"
+PT = 0
+MAX_CALLS = 150
+WINDOW_SECONDS = 2
+INGRESS = {(UAC, SBC): UAC, (SBC, UAS): UAC, (UAS, SBC): UAS, (SBC, UAC): UAS}
+
+
+def configure_pilot(out, runtime):
+    config = configure(out, runtime / "modules", VARIANT, "PCMU")
+    original = config.read_text(encoding="utf8")
+    anchor = " codec-mask-PCMU codec-transcode-G729"
+    if anchor not in original:
+        raise ValueError("Regra de seleção de codecs inesperada no perfil pareado")
+    config.write_text(original.replace(anchor, ""), encoding="utf8")
+    # Retire a fixture provisória criada pelo configurador RC.2.
+    (out / "uac.xml").unlink()
+    prepare(out, "PCMU")
+    uas = out / "uas.xml"
+    uas.write_text(render_rtp_uas(uas.read_text(encoding="utf8")), encoding="utf8")
+    return config
+
+
+def confirm_ng(reply, transcoders, count):
+    calls = reply.get("calls")
+    if (reply.get("result") != "ok" or not isinstance(calls, list)
+            or any(not isinstance(dialog, str) or not dialog for dialog in calls)
+            or len(set(calls)) != count or len(calls) != count or transcoders not in ([], {})):
+        raise ValueError(f"NG não confirmou {count} sessões distintas e zero transcoders")
+
+
+def inspect_capture(capture, calls, sources, sampled_ns):
+    sip = joint_window(verify(capture, calls, WINDOW_SECONDS),
+                       verify(capture, calls, WINDOW_SECONDS, "uas"), WINDOW_SECONDS)
+    ports = sdp_ports(capture, PT, calls, egress_pt=PT)
+    direct = f"udp && ip.addr == {UAC} && ip.addr == {UAS}"
+    if next(rows(capture, direct, ("frame.number",)), None) is not None:
+        raise ValueError("UDP direto entre endpoints fora do caminho ancorado")
+    # O playback de quatro segundos termina antes do BYE da fixture SIPp.
+    first_ns = max(sip["plateau_start_ns"], sampled_ns)
+    last_ns = first_ns + WINDOW_SECONDS * 1_000_000_000
+    if last_ns > sip["plateau_end_ns"]:
+        raise ValueError("A janela de mídia extrapola o patamar SIP")
+    sip.update(window_start_ns=first_ns, window_end_ns=last_ns)
+    specs = specifications("PCMU")
+    hashes = {host: digest(path) for host, path in sources.items()}
+    if hashes[UAC] == hashes[UAS]:
+        raise ValueError("As duas fontes PCMU precisam ser distintas")
+    streams = {pair: {} for pair in ports}
+    extents = {}
+    with capture.open("rb", buffering=1024 * 1024) as stream:
+        for arrival, pair, key, seq, ts, ssrc, media in media_packets(stream, specs, ports, ethernet=True):
+            if key not in streams[pair]:
+                streams[pair][key] = Stream(seq, ts, ssrc, FRAMES)
+                extents[pair, key] = [arrival, arrival]
+            extents[pair, key][1] = arrival
+            streams[pair][key].add(seq, ts, ssrc, media, arrival, first_ns <= arrival < last_ns)
+    result = {}
+    for pair, declared in ports.items():
+        if set(streams[pair]) != declared:
+            raise ValueError(f"Portas RTP capturadas divergem do SDP em {pair}")
+        reports = []
+        for key, stream in sorted(streams[pair].items()):
+            start, end = extents[pair, key]
+            if not start < sampled_ns < end:
+                raise ValueError(f"Snapshot NG está fora do fluxo RTP {pair} {key}")
+            proof = stream.finish((first_ns, last_ns))
+            if proof["payload_sha256"] != hashes[INGRESS[pair]]:
+                raise ValueError(f"Payload PCMU diverge da fonte em {pair} {key}")
+            reports.append({**proof, "portas": key})
+        result[specs[pair].name] = reports
+    with capture.open("rb", buffering=1024 * 1024) as stream:
+        latency = routing_latency(stream, calls, ng_port=CHOICES[VARIANT][1])
+    return {"sip": sip, "rtp": result, "fontes_sha256": hashes, "latencia_interna": latency,
+            "meta_p99_atendida": latency["latency_ms"]["ingress_to_egress"]["p99"] <= 5,
+            "pcap_sha256": digest(capture)}
+
+
+class LoadProbe:
+    def __init__(self, calls):
+        self.calls = calls
+        self.sampled_ns = None
+
+    def sample_call(self, port):
+        # Aguarde a rampa de um segundo antes de consultar as sessões durante a mídia.
+        time.sleep(1.4)
+        reply = exchange({"command": "list", "limit": self.calls + 1}, port=port)
+        transcoders = statistics(port)
+        self.sampled_ns = time.time_ns()
+        save(Path("ng-active.json"), {"sessoes": reply, "transcoders": transcoders,
+                                      "captured_ns": self.sampled_ns})
+        confirm_ng(reply, transcoders, self.calls)
+
+    def validate(self, capture, _codec, stats, uac_source, uas_source):
+        confirm_ng({"result": "ok", "calls": []}, stats, 0)
+        return inspect_capture(capture, self.calls, {UAC: uac_source, UAS: uas_source}, self.sampled_ns)
+
+
+def run(out, runtime, inputs, calls, cpus):
+    config = configure_pilot(out, runtime)
+    sources = {UAC: out / "uac.mulaw", UAS: out / "uas.mulaw"}
+    specs = specifications("PCMU")
+    for pair in ((UAC, SBC), (UAS, SBC)):
+        verify_audio(sources[pair[0]], specs[pair], SECONDS)
+    env = {key: value for key, value in os.environ.items() if not key.startswith("LD_")}
+    env["LD_LIBRARY_PATH"] = f"{runtime}/lib:{runtime}/modules"
+    engine = runtime / "bin/rtpengine"
+    sip = runtime / "bin/opensips"
+    with (out / "parser.log").open("xb") as log:
+        subprocess.run([str(sip), "-C", "-f", str(config)], env=env, stdout=log,
+                       stderr=subprocess.STDOUT, check=True)
+    old = Path.cwd()
+    os.chdir(out)
+    try:
+        return run_processes(engine, sip, inputs / VARIANT / "lib/libbcg729.so.0", config, env,
+                             "PCMU", VARIANT, sources[UAC], sources[UAS], calls, calls, cpus,
+                             direction_probe=LoadProbe(calls))
+    finally:
+        os.chdir(old)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--runtime", type=Path, required=True)
+    parser.add_argument("--inputs", type=Path, required=True)
+    parser.add_argument("--evidencias", type=Path, required=True)
+    parser.add_argument("--chamadas", type=int, required=True, metavar="2-150")
+    parser.add_argument("--lightsail-local", action="store_true")
+    args = parser.parse_args()
+    if not 2 <= args.chamadas <= MAX_CALLS:
+        parser.error(f"--chamadas exige de 2 a {MAX_CALLS}")
+    os.umask(0o077)
+    profile = lightsail_profile() if args.lightsail_local else {}
+    cpus = ((0,), (1,)) if args.lightsail_local else NATIVE_CPUS
+    inputs = args.inputs.resolve(strict=True)
+    runtime, hashes = setup(args.runtime, inputs)
+    out = args.evidencias.resolve()
+    out.mkdir(mode=0o700)
+    result = {**profile, "codec": "PCMU", "pt": PT, "modo": "bridge-userspace",
+              "runtime_sha256": hashes, "core": "9ce3c1744d85bc00feae68e2681fae94373be468",
+              "chamadas": args.chamadas, "caps_configurados": args.chamadas, "midia_s": SECONDS,
+              "status": "EM_ANDAMENTO", "inicio_utc": datetime.now(timezone.utc).isoformat(),
+              "cpus_sbc": cpus[0], "cpus_gerador": cpus[1]}
+    target = out / "piloto.json"
+    save(target, result)
+    try:
+        result.update(run(out, runtime, inputs, args.chamadas, cpus), status="PASS_EXPLORATORIO")
+    except (OSError, RuntimeError, ValueError, KeyError, subprocess.SubprocessError) as error:
+        result.update(status="INVALIDO", motivo=str(error))
+        save(target, result)
+        raise
+    save(target, result)
+
+
+if __name__ == "__main__":
+    main()
