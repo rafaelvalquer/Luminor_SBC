@@ -919,6 +919,137 @@
       },
       "sip_pcap_sha256": "d8e2479645e003c0f7e038a2e79bb561d81bb1119f0f4f54409ca946c141b5a6",
       "ng_pcap_sha256": "306700c5d1145bb3a599b7873d6b32d19ea747068bf3d66a706790de296a9473"
+    },
+    "perfil_f_28_d300": {
+      "route": {
+        "bridge": {
+          "samples": 4200,
+          "p50_ms": 1.108,
+          "p95_ms": 2.03,
+          "p99_ms": 3.475,
+          "max_ms": 44.123
+        },
+        "transcode": {
+          "samples": 4200,
+          "p50_ms": 0.89,
+          "p95_ms": 1.749,
+          "p99_ms": 2.946,
+          "max_ms": 40.091
+        },
+        "total": {
+          "samples": 8400,
+          "p50_ms": 1.007,
+          "p95_ms": 1.924,
+          "p99_ms": 3.279,
+          "max_ms": 44.123
+        }
+      },
+      "stages": {
+        "bridge": {
+          "percentiles": {
+            "ingress_to_offer": {
+              "samples": 4200,
+              "p50_ms": 0.67,
+              "p95_ms": 1.279,
+              "p99_ms": 2.035,
+              "max_ms": 40.651
+            },
+            "offer_to_ng_response": {
+              "samples": 4200,
+              "p50_ms": 0.314,
+              "p95_ms": 0.704,
+              "p99_ms": 1.448,
+              "max_ms": 21.881
+            },
+            "ng_response_to_egress": {
+              "samples": 4200,
+              "p50_ms": 0.067,
+              "p95_ms": 0.354,
+              "p99_ms": 0.78,
+              "max_ms": 4.76
+            }
+          },
+          "tail_1pct": {
+            "samples": 42,
+            "largest_interval": {
+              "ingress_to_offer": 22,
+              "offer_to_ng_response": 16,
+              "ng_response_to_egress": 4,
+              "tie": 0
+            }
+          }
+        },
+        "transcode": {
+          "percentiles": {
+            "ingress_to_offer": {
+              "samples": 4200,
+              "p50_ms": 0.521,
+              "p95_ms": 1.008,
+              "p99_ms": 1.679,
+              "max_ms": 21.241
+            },
+            "offer_to_ng_response": {
+              "samples": 4200,
+              "p50_ms": 0.285,
+              "p95_ms": 0.591,
+              "p99_ms": 1.436,
+              "max_ms": 11.159
+            },
+            "ng_response_to_egress": {
+              "samples": 4200,
+              "p50_ms": 0.052,
+              "p95_ms": 0.246,
+              "p99_ms": 0.736,
+              "max_ms": 9.016
+            }
+          },
+          "tail_1pct": {
+            "samples": 42,
+            "largest_interval": {
+              "ingress_to_offer": 27,
+              "offer_to_ng_response": 13,
+              "ng_response_to_egress": 2,
+              "tie": 0
+            }
+          }
+        },
+        "total": {
+          "percentiles": {
+            "ingress_to_offer": {
+              "samples": 8400,
+              "p50_ms": 0.599,
+              "p95_ms": 1.173,
+              "p99_ms": 1.912,
+              "max_ms": 40.651
+            },
+            "offer_to_ng_response": {
+              "samples": 8400,
+              "p50_ms": 0.299,
+              "p95_ms": 0.659,
+              "p99_ms": 1.438,
+              "max_ms": 21.881
+            },
+            "ng_response_to_egress": {
+              "samples": 8400,
+              "p50_ms": 0.058,
+              "p95_ms": 0.313,
+              "p99_ms": 0.772,
+              "max_ms": 9.016
+            }
+          },
+          "tail_1pct": {
+            "samples": 84,
+            "largest_interval": {
+              "ingress_to_offer": 46,
+              "offer_to_ng_response": 31,
+              "ng_response_to_egress": 7,
+              "tie": 0
+            }
+          }
+        }
+      },
+      "sip_pcap_sha256": "ff2c0c043d36f5a0028bfa24bed2629a254098cabd2667c60a41e43a40affd9f",
+      "ng_pcap_sha256": "5df74e28c29f91aba5883f6713e59455b24260a32e428e4e0bf6b51185a2e54c"
     }
   }
 }

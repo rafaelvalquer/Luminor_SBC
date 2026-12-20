@@ -29,7 +29,7 @@
 <text x="684.0" y="382" font-size="13" fill="#495e70">60</text>
 <text x="785.5" y="382" font-size="13" fill="#495e70">70</text>
 <text x="887.0" y="382" font-size="13" fill="#495e70">80</text>
-<polyline points="183.50,340.95 305.30,344.01 325.60,341.14 345.90,340.86 366.20,252.11 427.10,304.94 691.00,165.10" fill="none" stroke="#205f91" stroke-width="2"/>
+<polyline points="183.50,340.95 305.30,344.01 325.60,341.14 345.90,340.86 366.20,335.42 427.10,304.94 691.00,165.10" fill="none" stroke="#205f91" stroke-width="2"/>
 <polyline points="285.00,324.79 488.00,278.01 691.00,332.99 792.50,323.33 833.10,313.13" fill="none" stroke="#11283a" stroke-width="1.5" stroke-dasharray="3 5"/>
 <g><title>Perfil F · 10 CAPS · 30 s · 2,571 ms</title>
 <circle cx="183.50" cy="340.95" r="5.5" fill="#205f91"/>
@@ -47,14 +47,14 @@
 </g>
 <g><title>Perfil F · 26 CAPS · 300 s · 2,582 ms</title>
 <circle cx="345.90" cy="340.86" r="5.5" fill="#205f91"/>
-<text x="325.9" y="329.8604" font-size="13" fill="#11283a" font-weight="700">2,582</text>
 </g>
-<g><title>Perfil F · 28 CAPS · 20 s · 13,960 ms</title>
-<circle cx="366.20" cy="252.11" r="5.5" fill="#205f91"/>
-<text x="346.2" y="241.112" font-size="13" fill="#11283a" font-weight="700">13,960</text>
+<g><title>Perfil F · 28 CAPS · 300 s · 3,279 ms</title>
+<circle cx="366.20" cy="335.42" r="5.5" fill="#205f91"/>
+<text x="346.2" y="324.4238" font-size="13" fill="#11283a" font-weight="700">3,279</text>
 </g>
 <g><title>Perfil F · 34 CAPS · 20 s · 7,187 ms</title>
 <circle cx="427.10" cy="304.94" r="5.5" fill="#205f91"/>
+<text x="407.1" y="293.9414" font-size="13" fill="#11283a" font-weight="700">7,187</text>
 </g>
 <g><title>Mix individual · 40 CAPS · 60 s · 10,640 ms</title>
 <rect x="483.00" y="273.01" width="10" height="10" fill="#11283a"/>
