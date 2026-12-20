@@ -17,6 +17,7 @@ async function simulateAPI(page: Page, settings: {
   callMedia?: (route: Route) => Promise<void>;
   callRTCP?: (route: Route) => Promise<void>;
   callSearch?: (route: Route) => Promise<void>;
+  callExport?: (route: Route) => Promise<void>;
   routingAdmissions?: (route: Route) => Promise<void>;
   health?: (route: Route) => Promise<void>;
 } = {}) {
@@ -43,6 +44,7 @@ async function simulateAPI(page: Page, settings: {
     if (path === "/api/v1/call-intelligence/calls/media" && settings.callMedia) return settings.callMedia(route);
     if (path === "/api/v1/call-intelligence/calls/media/rtcp" && settings.callRTCP) return settings.callRTCP(route);
     if (path === "/api/v1/call-intelligence/calls" && settings.callSearch) return settings.callSearch(route);
+    if (path === "/api/v1/call-intelligence/calls/export" && settings.callExport) return settings.callExport(route);
     if (path === "/api/v1/call-intelligence/routing-admissions" && settings.routingAdmissions) return settings.routingAdmissions(route);
     if (path === "/api/v1/system/health/history" && settings.health) return settings.health(route);
     if (path === "/api/v1/system/status") return route.fulfill({ json: {
@@ -770,6 +772,180 @@ test("Call Intelligence exporta apenas a página autorizada da busca como CSV", 
   await page.getByRole("button", { name: "Pesquisar período" }).click();
   await expect(page.getByText("Seu papel não tem permissão para esta operação.")).toBeVisible();
   await expect(exportButton).toHaveCount(0);
+});
+
+test("Call Intelligence exporta o período submetido sem cursor e preserva os bytes do CSV", async ({ page }) => {
+  const identity = { node: "lab", boot: "boot", logical_call: "chamada" };
+  const started = 1797253200000123;
+  const overview = { state: "ended", final_sip_code: 486 };
+  const header = "node,logical_call,total_us\n";
+  const csv = header + "lab,chamada,9223372036854775807\n";
+  let submitted = "";
+  let exports = 0;
+  let searches = 0;
+  let releaseSecond!: () => void;
+  const secondPage = new Promise<void>((resolve) => { releaseSecond = resolve; });
+  await simulateAPI(page, {
+    callSearch: async (route) => {
+      searches++;
+      const params = new URL(route.request().url()).searchParams;
+      const second = params.has("after");
+      if (!second) submitted = params.toString();
+      expect(["lab & nó", "vazio"]).toContain(params.get("node"));
+      expect(params.get("final_sip_code")).toBe("486");
+      expect(Date.parse(params.get("to")!) - Date.parse(params.get("from")!)).toBe(3600000);
+      if (second) await secondPage;
+      return route.fulfill({ json: {
+        calls: params.get("node") === "vazio" ? [] : [{ identity, overview, search_started_us: started }],
+        next: second || params.get("node") === "vazio" ? "" : "cursor=segunda",
+      } });
+    },
+    callExport: async (route) => {
+      exports++;
+      const url = new URL(route.request().url());
+      expect(route.request().method()).toBe("GET");
+      expect(route.request().headers().accept).toBe("text/csv");
+      expect(url.searchParams.has("after")).toBe(false);
+      expect(url.searchParams.toString()).toBe(submitted);
+      return route.fulfill({ contentType: "text/csv; charset=utf-8", body: url.searchParams.get("node") === "vazio" ? header : csv });
+    },
+  });
+  await page.goto("/");
+  await signIn(page);
+  await page.getByRole("button", { name: "Call Intelligence" }).click();
+  const button = page.getByRole("button", { name: "Exportar período CSV" });
+  await expect(button).toHaveCount(0);
+  await page.getByLabel("Início do período").fill("2026-12-14T19:00");
+  await page.getByLabel("Fim do período").fill("2026-12-14T20:00");
+  await page.getByLabel("Nó do período").fill("lab & nó");
+  await page.getByLabel("Código SIP final").fill("486");
+  await page.getByRole("button", { name: "Pesquisar período" }).click();
+  await expect(page.getByText("Página 1 · 1 chamada")).toBeVisible();
+  await expect(button).toBeVisible();
+  expect(exports).toBe(0);
+  await page.getByRole("button", { name: "Próxima", exact: true }).click();
+  await expect(button).toHaveCount(0);
+  releaseSecond();
+  await expect(page.getByText("Página 2 · 1 chamada")).toBeVisible();
+  // Edits to the form must not change the filters of the displayed result.
+  await page.getByLabel("Nó do período").fill("vazio");
+  async function exportPeriod(expected: string) {
+    const pendingDownload = page.waitForEvent("download");
+    await button.press("Enter");
+    const download = await pendingDownload;
+    expect(download.suggestedFilename()).toBe("luminor-cdr-periodo.csv");
+    expect(await readFile((await download.path())!)).toEqual(Buffer.from(expected));
+  }
+  await expect(page.getByRole("button", { name: "Exportar página CSV" })).toBeVisible();
+  await exportPeriod(csv);
+  expect(exports).toBe(1);
+  expect(searches).toBe(2);
+  await page.getByRole("button", { name: "Pesquisar período" }).click();
+  await expect(page.getByText("Sem chamadas com início observado no período.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Exportar página CSV" })).toHaveCount(0);
+  await exportPeriod(header);
+  expect(exports).toBe(2);
+  expect(searches).toBe(3);
+});
+
+test("Call Intelligence informa erros da exportação de período sem gerar arquivos", async ({ page }) => {
+  let status = 413;
+  let downloads = 0;
+  page.on("download", () => { downloads++; });
+  await simulateAPI(page, {
+    callSearch: async (route) => {
+      if (new URL(route.request().url()).searchParams.get("node") === "negado") return route.fulfill({ status: 403 });
+      return route.fulfill({ json: { calls: [], next: "" } });
+    },
+    callExport: async (route) => route.fulfill({ status, json: { error: "fixture" } }),
+  });
+  await page.goto("/");
+  await signIn(page);
+  await page.getByRole("button", { name: "Call Intelligence" }).click();
+  await page.getByLabel("Início do período").fill("2026-12-14T19:00");
+  await page.getByLabel("Fim do período").fill("2026-12-14T20:00");
+  await page.getByLabel("Nó do período").fill("negado");
+  await page.getByRole("button", { name: "Pesquisar período" }).click();
+  const button = page.getByRole("button", { name: "Exportar período CSV" });
+  await expect(page.getByRole("alert")).toContainText("Seu papel não tem permissão para esta operação");
+  await expect(button).toHaveCount(0);
+  await page.getByLabel("Nó do período").fill("lab");
+  await page.getByRole("button", { name: "Pesquisar período" }).click();
+  await expect(button).toBeVisible();
+  for (const [code, message] of [
+    [413, "Reduza o período e pesquise novamente"],
+    [400, "Confira os dados informados"],
+    [403, "Seu papel não tem permissão para esta operação"],
+    [503, "O serviço solicitado está indisponível"],
+    [200, "Não foi possível acessar a Management API"],
+  ] as const) {
+    status = code;
+    await button.click();
+    await expect(page.getByRole("alert")).toContainText(message);
+    await expect(button).toBeEnabled();
+  }
+  status = 401;
+  await button.click();
+  await expect(page.getByRole("button", { name: "Entrar" })).toBeVisible();
+  expect(downloads).toBe(0);
+});
+
+for (const action of ["alterar os filtros", "atualizar"] as const) test(`Call Intelligence cancela a exportação pendente ao ${action}`, async ({ page }) => {
+  let releaseFirst!: () => void;
+  const gate = new Promise<void>((resolve) => { releaseFirst = resolve; });
+  let finishFirst!: () => void;
+  const finished = new Promise<void>((resolve) => { finishFirst = resolve; });
+  let exports = 0;
+  let downloads = 0;
+  page.on("download", () => { downloads++; });
+  await simulateAPI(page, {
+    callSearch: async (route) => route.fulfill({ json: { calls: [], next: "" } }),
+    callExport: async (route) => {
+      exports++;
+      const node = new URL(route.request().url()).searchParams.get("node");
+      if (exports === 1) {
+        await gate;
+        try {
+          await route.fulfill({ contentType: "text/csv", body: "node\nantigo\n" });
+        } catch {
+          // The browser can already have cancelled the interception.
+        } finally {
+          finishFirst();
+        }
+        return;
+      }
+      return route.fulfill({ contentType: "text/csv", body: `node\n${node}\n` });
+    },
+  });
+  await page.goto("/");
+  await signIn(page);
+  await page.getByRole("button", { name: "Call Intelligence" }).click();
+  await page.getByLabel("Início do período").fill("2026-12-14T19:00");
+  await page.getByLabel("Fim do período").fill("2026-12-14T20:00");
+  await page.getByLabel("Nó do período").fill("lab");
+  await page.getByRole("button", { name: "Pesquisar período" }).click();
+  const button = page.getByRole("button", { name: "Exportar período CSV" });
+  const firstRequest = page.waitForRequest(/\/call-intelligence\/calls\/export\?/);
+  await button.click();
+  await firstRequest;
+  await expect(button).toBeDisabled();
+  await expect(page.getByRole("status").filter({ hasText: "Preparando exportação" })).toBeVisible();
+  await expect.poll(() => exports).toBe(1);
+  if (action === "alterar os filtros") {
+    await page.getByLabel("Nó do período").fill("outro");
+    await page.getByRole("button", { name: "Pesquisar período" }).click();
+  } else {
+    await page.getByRole("button", { name: "Atualizar" }).click();
+  }
+  await expect(button).toBeEnabled();
+  releaseFirst();
+  await finished;
+  const pendingDownload = page.waitForEvent("download");
+  await button.click();
+  const download = await pendingDownload;
+  expect(await readFile((await download.path())!, "utf8")).toBe(`node\n${action === "alterar os filtros" ? "outro" : "lab"}\n`);
+  expect(exports).toBe(2);
+  expect(downloads).toBe(1);
 });
 
 test("Call Intelligence recusa exportação quando a precisão numérica está indisponível", async ({ page }) => {

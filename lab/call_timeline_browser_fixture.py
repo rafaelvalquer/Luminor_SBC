@@ -1,6 +1,7 @@
 """Read authenticated Call Intelligence data for the loopback-only browser fixture."""
 
 import argparse
+import base64
 from datetime import datetime, timedelta, timezone
 import hashlib
 from http.client import HTTPConnection
@@ -67,15 +68,19 @@ def initialize(identity):
     print("PASS: detail and routing returned 401, 403, 404 and 200 for the expected controls")
 
 
-def search(identity, operator):
+def search_scope(identity, operator):
     detail = request("detail", identity, operator)
     assert detail["status"] == 200 and detail["body"]["identity"] == identity
     started_us = detail["body"]["overview"]["started_us"]
     assert isinstance(started_us, int)
     start = datetime.fromtimestamp(started_us // 60_000_000 * 60, timezone.utc)
     end = start + timedelta(minutes=1)
-    scope = {"from": start.isoformat(timespec="milliseconds").replace("+00:00", "Z"),
-             "to": end.isoformat(timespec="milliseconds").replace("+00:00", "Z"), "node": identity["node"]}
+    return {"from": start.isoformat(timespec="milliseconds").replace("+00:00", "Z"),
+            "to": end.isoformat(timespec="milliseconds").replace("+00:00", "Z"), "node": identity["node"]}
+
+
+def search(identity, operator):
+    scope = search_scope(identity, operator)
     viewer = (ROOT / "viewer.token").read_text(encoding="ascii")
     controls = {"anonymous": request("search", scope)["status"],
                 "viewer": request("search", scope, viewer)["status"]}
@@ -87,9 +92,43 @@ def search(identity, operator):
     return result
 
 
+def request_commercial_export(scope, token=None):
+    connection = HTTPConnection("127.0.0.1", 8080, timeout=5)
+    try:
+        headers = {"Authorization": f"Bearer {token}"} if token else {}
+        connection.request("GET", "/api/v1/call-intelligence/calls/export?" + urlencode(scope), headers=headers)
+        response = connection.getresponse()
+        return (response.status, response.getheader("Content-Type"), response.getheader("Content-Disposition"), response.read())
+    finally:
+        connection.close()
+
+
+def commercial_export(identity, operator):
+    scope = search_scope(identity, operator)
+    viewer = (ROOT / "viewer.token").read_text(encoding="ascii")
+    controls = {"anonymous": request_commercial_export(scope)[0], "viewer": request_commercial_export(scope, viewer)[0]}
+    assert controls == {"anonymous": 401, "viewer": 403}
+    status, content_type, disposition, body = request_commercial_export(scope, operator)
+    assert status == 200 and content_type == "text/csv; charset=utf-8"
+    assert disposition == 'attachment; filename="luminor-cdr-periodo.csv"'
+    search_result = request("search", scope, operator)
+    assert search_result["status"] == 200 and search_result["body"]["next"] == ""
+    observations = []
+    for call in search_result["body"]["calls"]:
+        key = call["identity"]
+        evidence = {source: request(source, key, operator) for source in ("detail", "routing", "media")}
+        assert all(reply["status"] == 200 for reply in evidence.values())
+        observations.append({"search": call, **{source: reply["body"] for source, reply in evidence.items()}})
+    Path("/proof/api-commercial-cdr.csv").write_bytes(body)
+    result = {"status": status, "content_type": content_type, "disposition": disposition, "scope": scope,
+              "controls": controls, "observations": observations, "csv_base64": base64.b64encode(body).decode("ascii")}
+    Path("/proof/api-commercial-cdr.json").write_text(json.dumps(result, indent=2) + "\n")
+    return result
+
+
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("source", choices=["init", *ROUTES])
+    parser.add_argument("source", choices=["init", *ROUTES, "commercial"])
     args = parser.parse_args()
     # Only this disposable, unnetworked fixture may mint test sessions.
     interfaces = {entry.name for entry in Path("/sys/class/net").iterdir()}
@@ -102,7 +141,10 @@ def main():
         initialize(identity)
     else:
         token = (ROOT / "operator.token").read_text(encoding="ascii")
-        result = search(identity, token) if args.source == "search" else request(args.source, identity, token)
+        if args.source == "commercial":
+            result = commercial_export(identity, token)
+        else:
+            result = search(identity, token) if args.source == "search" else request(args.source, identity, token)
         print(json.dumps(result))
 
 

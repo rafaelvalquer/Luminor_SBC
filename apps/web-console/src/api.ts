@@ -112,8 +112,8 @@ type RequestOptions = {
   validationDetails?: boolean;
 };
 
-async function requestResponse(path: string, options: RequestOptions): Promise<Response> {
-  const headers = new Headers({ Accept: "application/json" });
+async function requestResponse(path: string, options: RequestOptions, accept = "application/json"): Promise<Response> {
+  const headers = new Headers({ Accept: accept });
   if (options.token) headers.set("Authorization", `Bearer ${options.token}`);
   if (options.body) headers.set("Content-Type", "application/json");
   const response = await fetch(`/api/v1${path}`, {
@@ -150,10 +150,20 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
   return response.json() as Promise<T>;
 }
 
-export async function requestJSONFile(path: string, options: { token: string; signal?: AbortSignal }): Promise<Blob> {
-  const response = await requestResponse(path, options);
-  if (response.status !== 200 || response.headers.get("Content-Type")?.split(";")[0].trim().toLowerCase() !== "application/json") {
+type FileRequestOptions = { token: string; signal?: AbortSignal };
+
+async function requestFile(path: string, options: FileRequestOptions, mimeType: string): Promise<Blob> {
+  const response = await requestResponse(path, options, mimeType);
+  if (response.status !== 200 || response.headers.get("Content-Type")?.split(";")[0].trim().toLowerCase() !== mimeType) {
     throw new Error("Unexpected export response");
   }
   return response.blob();
+}
+
+export function requestJSONFile(path: string, options: FileRequestOptions): Promise<Blob> {
+  return requestFile(path, options, "application/json");
+}
+
+export function requestCSVFile(path: string, options: FileRequestOptions): Promise<Blob> {
+  return requestFile(path, options, "text/csv");
 }

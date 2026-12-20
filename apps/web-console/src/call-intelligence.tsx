@@ -1,5 +1,6 @@
-import { useState, type FormEvent } from "react";
-import { Data, useResource, type Access } from "./resources";
+import { useLayoutEffect, useRef, useState, type FormEvent } from "react";
+import { APIError, requestCSVFile } from "./api";
+import { Data, errorMessage, useResource, type Access } from "./resources";
 import { SIPTraceDetail } from "./sip-ladder";
 import { RTCPHistory } from "./rtcp-history";
 import { healthComponentLabel, healthEvidenceLabel } from "./health-intelligence";
@@ -488,6 +489,65 @@ function CallPageExport({ calls, page }: { calls: SearchPage["calls"]; page: num
   </>;
 }
 
+function CallPeriodExport({ access, query }: { access: Access; query: string }) {
+  const pending = useRef<AbortController | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+
+  useLayoutEffect(() => {
+    setLoading(false);
+    setError("");
+    return () => {
+      pending.current?.abort();
+      pending.current = null;
+    };
+  }, [access.token, query]);
+
+  async function exportPeriod() {
+    if (pending.current) return;
+    const controller = new AbortController();
+    pending.current = controller;
+    setLoading(true);
+    setError("");
+    try {
+      const csv = await requestCSVFile(`/call-intelligence/calls/export?${query}`, {
+        token: access.token, signal: controller.signal,
+      });
+      if (controller.signal.aborted) return;
+      const url = URL.createObjectURL(csv);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "luminor-cdr-periodo.csv";
+      try {
+        document.body.append(link);
+        link.click();
+      } finally {
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 0);
+      }
+    } catch (cause) {
+      if (controller.signal.aborted) return;
+      if (cause instanceof APIError && cause.status === 401) access.expire();
+      else if (cause instanceof APIError && cause.status === 413) setError("O período excede o limite de 1.000 sessões. Reduza o período e pesquise novamente.");
+      else setError(errorMessage(cause));
+    } finally {
+      if (pending.current === controller) {
+        pending.current = null;
+        setLoading(false);
+      }
+    }
+  }
+
+  return <>
+    <div className="panel-actions">
+      <button type="button" disabled={loading} onClick={exportPeriod}>Exportar período CSV</button>
+      {loading && <span role="status">Preparando exportação…</span>}
+    </div>
+    <p className="muted">Exporta o resumo comercial observado das chamadas do período pesquisado, com os filtros aplicados e limite de 1.000 sessões. Inclui tentativas, roteamento e mídia quando registrados; campos indisponíveis ficam vazios.</p>
+    {error && <p className="error" role="alert">{error}</p>}
+  </>;
+}
+
 type RoutingAdmissions = {
   decisions: {
     node: string; boot: string; transaction_digest: string; observed_us: number; ingress: string; route?: string;
@@ -553,6 +613,7 @@ function SearchResults({ access, query, refresh, open }: {
   const resource = useResource<SearchPage>(access,
     `/call-intelligence/calls?${query}${cursor ? `&after=${encodeURIComponent(cursor)}` : ""}`, refresh);
   return <Data resource={resource}>{({ calls, next }) => <>
+    <CallPeriodExport access={access} query={query} />
     {!calls.length ? <p role="status">Sem chamadas com início observado no período.</p> : <>
       <CallPageExport calls={calls} page={pages.length} />
       <div className="table-scroll"><table aria-label="Chamadas no período">

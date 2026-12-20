@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -47,6 +48,10 @@ type callSearchPage struct {
 }
 
 func parseCallSearchQuery(raw string) (callSearchScope, *callSearchPosition, bool) {
+	return parseCallSearchQueryWithCursor(raw, true)
+}
+
+func parseCallSearchQueryWithCursor(raw string, allowCursor bool) (callSearchScope, *callSearchPosition, bool) {
 	if len(raw) > 8192 {
 		return callSearchScope{}, nil, false
 	}
@@ -55,7 +60,7 @@ func parseCallSearchQuery(raw string) (callSearchScope, *callSearchPosition, boo
 		return callSearchScope{}, nil, false
 	}
 	for key, values := range params {
-		if len(values) != 1 || (key != "from" && key != "to" && key != "node" && key != "final_sip_code" && key != "after") {
+		if len(values) != 1 || (key != "from" && key != "to" && key != "node" && key != "final_sip_code" && (!allowCursor || key != "after")) {
 			return callSearchScope{}, nil, false
 		}
 	}
@@ -97,6 +102,7 @@ func parseCallSearchQuery(raw string) (callSearchScope, *callSearchPosition, boo
 }
 
 func registerCallIntelligenceSearch(router chi.Router, pool *pgxpool.Pool) {
+	router.Get("/api/v1/call-intelligence/calls/export", callIntelligenceExport(pool))
 	router.Get("/api/v1/call-intelligence/calls", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		scope, position, valid := parseCallSearchQuery(r.URL.RawQuery)
@@ -118,8 +124,8 @@ func registerCallIntelligenceSearch(router chi.Router, pool *pgxpool.Pool) {
 // Page on the first observed session start, even if its milestone is corrected.
 // Sessions without a start remain
 // accessible by exact identity.
-func callSearchSQL(scope callSearchScope, position *callSearchPosition) (string, []any) {
-	args := []any{scope.FromUS, scope.ToUS, callIntelligencePageSize + 1}
+func callSearchPageSQL(scope callSearchScope, position *callSearchPosition, limit int) (string, []any) {
+	args := []any{scope.FromUS, scope.ToUS, limit}
 	probe := ""
 	if scope.Node != "" {
 		args = append(args, scope.Node)
@@ -149,7 +155,12 @@ func callSearchSQL(scope callSearchScope, position *callSearchPosition) (string,
 		  AND ` + callSearchAnchorSQL + ` >= $1 AND ` + callSearchAnchorSQL + ` < $2` + probe + `
 		ORDER BY anchor_us DESC,start.node DESC,start.boot DESC,start.logical_call DESC
 		LIMIT $3
-	)
+	)`, args
+}
+
+func callSearchSQL(scope callSearchScope, position *callSearchPosition, limit int) (string, []any) {
+	page, args := callSearchPageSQL(scope, position, limit)
+	return page + `
 	SELECT page.node,page.boot,page.logical_call,page.anchor_us, m.phase,m.observed_us,m.sip_response
 	FROM page JOIN luminor.cdr_milestone AS m
 	  ON m.node=page.node AND m.boot=page.boot AND m.logical_call=page.logical_call
@@ -163,8 +174,32 @@ func searchCallIntelligence(ctx context.Context, pool *pgxpool.Pool, scope callS
 		return result, errors.New("database unavailable")
 	}
 
-	query, args := callSearchSQL(scope, position)
-	rows, err := pool.Query(ctx, query, args...)
+	var err error
+	result.Calls, err = readCallSearchSummaries(ctx, pool, scope, position, callIntelligencePageSize+1)
+	if err != nil {
+		return result, err
+	}
+	if len(result.Calls) > callIntelligencePageSize {
+		result.Calls = result.Calls[:callIntelligencePageSize]
+		last := result.Calls[len(result.Calls)-1]
+		next := callSearchCursor{Scope: scope, Position: callSearchPosition{last.SearchStartedUS, last.Identity}}
+		rawCursor, err := json.Marshal(next)
+		if err != nil {
+			return result, err
+		}
+		result.Next = base64.RawURLEncoding.EncodeToString(rawCursor)
+	}
+	return result, nil
+}
+
+type callSearchQuerier interface {
+	Query(context.Context, string, ...any) (pgx.Rows, error)
+}
+
+func readCallSearchSummaries(ctx context.Context, querier callSearchQuerier, scope callSearchScope, position *callSearchPosition, limit int) ([]callSearchSummary, error) {
+	result := make([]callSearchSummary, 0, limit)
+	query, args := callSearchSQL(scope, position, limit)
+	rows, err := querier.Query(ctx, query, args...)
 	if err != nil {
 		return result, err
 	}
@@ -173,7 +208,7 @@ func searchCallIntelligence(ctx context.Context, pool *pgxpool.Pool, scope callS
 	var current callSearchPosition
 	var milestones []callIntelligenceMilestone
 	flush := func() {
-		result.Calls = append(result.Calls, callSearchSummary{SearchStartedUS: current.StartedUS, Identity: current.Identity, Overview: summarizeCallIntelligence(milestones)})
+		result = append(result, callSearchSummary{SearchStartedUS: current.StartedUS, Identity: current.Identity, Overview: summarizeCallIntelligence(milestones)})
 		milestones = milestones[:0]
 	}
 	for rows.Next() {
@@ -193,16 +228,6 @@ func searchCallIntelligence(ctx context.Context, pool *pgxpool.Pool, scope callS
 	}
 	if len(milestones) != 0 {
 		flush()
-	}
-	if len(result.Calls) > callIntelligencePageSize {
-		result.Calls = result.Calls[:callIntelligencePageSize]
-		last := result.Calls[len(result.Calls)-1]
-		next := callSearchCursor{Scope: scope, Position: callSearchPosition{last.SearchStartedUS, last.Identity}}
-		rawCursor, err := json.Marshal(next)
-		if err != nil {
-			return result, err
-		}
-		result.Next = base64.RawURLEncoding.EncodeToString(rawCursor)
 	}
 	return result, nil
 }
