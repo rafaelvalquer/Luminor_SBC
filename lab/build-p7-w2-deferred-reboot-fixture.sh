@@ -15,6 +15,10 @@ input=$out/input-tree
 mkdir "$tree" "$input"
 tar -xpf "$root_tar" --numeric-owner --acls --xattrs -C "$tree"
 [[ ! -e $tree/etc/luminor/sbc && ! -e $tree/opt/luminor/sbc/alpha/current ]]
+# A raiz Debian vem de um contêiner de build. O marcador faria o systemd
+# tratar o guest QEMU como Docker e ignorar funcionalidades de VM.
+[[ ! -L $tree/run && ! -L $tree/run/systemd ]]
+rm -f -- "$tree/.dockerenv" "$tree/run/.containerenv" "$tree/run/systemd/container"
 # The bootable root must contain the device manager and system bus.
 [[ -f $tree/usr/lib/systemd/system/systemd-udevd.service && -f $tree/usr/lib/systemd/system/dbus.service ]]
 mkdir -p "$tree"/{proc,sys,dev,run,tmp,mnt}

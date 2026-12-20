@@ -4,7 +4,7 @@ set -Eeuo pipefail
 umask 077
 export LC_ALL=C DEBIAN_FRONTEND=noninteractive
 [[ $EUID == 0 && $(cat /proc/1/comm) == systemd ]]
-[[ $(systemd-detect-virt --vm) == qemu && $(cat /sys/class/dmi/id/sys_vendor) == QEMU ]]
+[[ $(systemd-detect-virt) == qemu && $(cat /sys/class/dmi/id/sys_vendor) == QEMU ]]
 [[ $(ip -o link show | cut -d: -f2 | xargs) == lo ]]
 [[ -z $(ip -4 route show default) && -z $(ip -6 route show default) ]]
 input=/mnt/luminor-proof-input

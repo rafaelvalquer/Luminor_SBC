@@ -41,6 +41,33 @@ O verificador espera 12 chamadas e 96 recibos W2 antes do reboot, mais três cha
 
 As evidências e os discos desligados estão no volume Docker `luminor-w2-deferred-reboot-c8ada06`, diretórios `/proof/fixture-v3` a `/proof/fixture-v6`. O SHA-256 do root tar com kernel completo é `5a59d4d591bdbdf571d49a64470a9aba4c5c8c66780d5ca208dfbe1045a3b285` e o da entrada imutável de `fixture-v6` é `10197f7b1aeb467ba110129d52c13a34b2624b9835211d8a859bbde93569a718`. As tentativas preservaram os discos anteriores e o host. A falha nativa também foi registrada na [prova Alpha pareada](lightsail-alpha.md). O próximo ambiente deve comprovar a entrega nativa antes da instalação. A prova funcional Lightsail anterior permanece válida em seu recorte e a instalação persistente e o reboot continuam `BLOCKED` até evidência suficiente.
 
+### Preflight nativo de credenciais em QEMU
+
+Na retomada de `55daf2c`, a leitura do serial preservado de `fixture-v6` confirmou `Detected virtualization docker`. O inode de `/.dockerenv` também foi verificado no disco anterior, em leitura. O filtro `systemd-detect-virt --vm` usado pela fixture aceitava QEMU mesmo quando o systemd classificava o ambiente como contêiner. O builder agora remove os marcadores de contêiner da raiz extraída, recusa ancestrais simbólicos e os executores W2 exigem a detecção completa `qemu`.
+
+O ensaio independente usa a mesma origem Debian 13 fornecida pelo volume `luminor-w2-deferred-reboot-c8ada06`, com kernel `6.12.122+deb13-amd64`, systemd `257.13-1~deb13u1`, QEMU TCG 10.0.13, duas CPUs, 1 GiB e nenhuma NIC. A origem foi montada somente leitura. Em host Linux com QEMU, kernel e initrd fixados, execute:
+
+```bash
+bash lab/verify-systemd-native-credentials.sh
+bash lab/run-systemd-native-credentials-qemu.sh CLEAN_ROOT_TAR NEW_EVIDENCE_DIR
+```
+
+O primeiro comando exige root e systemd PID 1 e cria somente uma credencial fictícia temporária. O segundo prepara uma raiz nova da origem Debian e executa a sonda dentro do guest. A unidade de teste espera o D-Bus. São verificados o UID root, UID 65534 e UID 65534 com `NoNewPrivileges`, `ProtectSystem`, `ProtectHome`, `PrivateTmp`, `PrivateDevices` e `RestrictAddressFamilies` equivalentes à API. O usuário distinto lê o valor entregue e não tem leitura do arquivo de origem. A sonda exige sucesso dos três casos, desligamento normal e SHA-256 da origem inalterado.
+
+As evidências locais estão em `.worktrees/routing-r2-native-credentials*` do worktree `p7-call-export-page`. Os ensaios intermediários são preservados:
+
+| Ensaio | Resultado e SHA-256 do serial |
+| --- | --- |
+| `routing-r2-native-credentials` | Cópia do disco anterior ainda classificada Docker e espera por discos da fixture. Interrompido. `a7a4e5b108f61c9fa95ec7c1736ad85e61c8ec5f6246055a072a11ef667d7776` |
+| `-v2` | Raiz nova sem diretórios do initramfs, kernel panic. `fa7e445b1048ff990d94033c386907870ce84a34fb53a3a0075688c5a829a6a2` |
+| `-v3` | Detecção QEMU confirmada. Sonda interrompida ao consultar versão com comando fora do PATH. `42b372659e3ea987280580ba918e83c03b0086b323c5792e03416372970c0110` |
+| `-v4` | Detecção QEMU confirmada. Três chamadas systemd-run falharam na unidade de boot sem dependência explícita do barramento. `b8d41d28c45bc0ce45ecdbf834bf4430645f0baef91334b2fba387233e6fc0db` |
+| `-v5` | **PASS**. Os três casos terminaram com status 0, incluindo credencial UID 65534 com isolamento. Desligamento confirmado e origem intacta. `a9ee9df30d0ea0e38bdc31629c6cec82a9c458ae9debc8166c0078c7439b13c5` |
+
+O tar original manteve SHA-256 `5a59d4d591bdbdf571d49a64470a9aba4c5c8c66780d5ca208dfbe1045a3b285`. O manifesto `source.sha256` da prova final tem SHA-256 `b5cef9ef5567d099851b9ad20f19e249ad74c90bcbfc05ce648540582958f0db`. Passaram a verificação `bash -n` dos cinco scripts e o controle negativo da sonda no Docker sem systemd PID 1. A revisão independente verificou o oráculo, a detecção e a limpeza limitada à raiz descartável. QG2, QG6, QG8, QG9 e QG10 têm evidência neste recorte.
+
+O próximo gate P7-Routing r2 utiliza o bundle `current` verificado em `.worktrees/routing-r2-bundle-preflight`, perfil Standard com `routing_journal_format: r2` e montagem ext4 exclusiva. A partir da raiz Debian corrigida, o ensaio deve passar pelo instalador integral, conferir UIDs e `LoadCredential` dos serviços efetivos, realizar chamada de failover com áudio e correlação r2, preservar fila e cursor durante a indisponibilidade do PostgreSQL, reiniciar em outro boot ID, reconciliar projeções únicas e executar o downgrade coordenado r1 seguido de retorno r2. O caso W2 histórico de reboot permanece bloqueado até nova execução integral. A capacidade de produção e a homologação funcional na Lightsail seguem pendentes.
+
 ### Pacotes candidatos W2 com re-INVITE adiado
 
 Em Debian 13 amd64, use a mesma versão Debian base para os dois empacotadores. Para compilar offline, forneça o tarball OpenSIPS 3.6.10 verificado em `LUMINOR_OPENSIPS_SOURCE_TARBALL` e o tarball fixado do RTPengine 12.5.1.31 como segundo argumento.

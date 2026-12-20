@@ -196,6 +196,8 @@ O PostgreSQL 17 local usou autenticação peer e as migrações do projeto. Apó
 
 Evidência local em `.worktrees/routing-r2-service-identities-reviewed` do worktree de integração. SHA-256 de `result.log` é `0de84113a585542ff7c5f8abd404ef2d79c1552568c345c868228e852e9afe91`, de `facts.txt` é `104d923933310b7d105b952b491a5e6b071a80557e3c6f06bcaa937a4a5dd5aa` e de `pending.sha256` é `afb205c14f1f931723091f7bee7d8dd76bd2ab0ea66275d73b0910da406d0f6e`. QG2, QG5, QG6, QG8 e QG10 documentam as pós-condições, a recuperação, as identidades, a regressão e a revisão neste recorte. O teste usa registros sintéticos e reinícios de processo. A instalação pelo systemd com suas credenciais nativas, o reboot, a validação de chamadas e a capacidade comercial permanecem pendentes.
 
+O preflight posterior em QEMU restaurou a detecção do guest como VM e confirmou três casos de entrega nativa de credenciais, inclusive UID distinto com isolamento da API. A prova integral r2 continua pendente. [Procedimento e evidências](../installation/config-deb.md#preflight-nativo-de-credenciais-em-qemu).
+
 ## Proveniência comercial de roteamento r2
 
 A variante experimental usa `--routing-trace-provenance` junto com `--routing-trace`, `--cdr-journal` e as opções CDR existentes. O formato `r2` contém 18 campos. Os 15 campos após a versão preservam o layout de `r1`, seguidos de `egress_trunk` (identificador explícito selecionado, ou `-` quando ausente) e `profile_sha256` (SHA-256 lowercase de 64 caracteres dos bytes originais do perfil compilado). A compilação sem a opção conserva o formato e os bytes r1 anteriores. As políticas Standard declaradas continuam emitindo r1. O candidato r2 inclui o marcador `# luminor-requires: routing-provenance-v2`, que o launcher publicado ainda recusa.
