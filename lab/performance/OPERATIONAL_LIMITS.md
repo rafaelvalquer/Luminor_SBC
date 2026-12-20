@@ -95,3 +95,5 @@ O degrau Hostinger RC.2 Optimized de 44/4 cumpriu a meta na primeira janela de 3
 A janela Standard de 57/11 por cinco minutos na Lightsail reproduziu um limite de qualidade que a janela de 60 s não mostrou. SIP completou com p99 interno de 5,735 ms e as duas saídas RTP falharam em continuidade. A prova preservou os 900.600 quadros por perna, com pausas e reordenação registradas. [Prova](evidence/rc2-local-lightsail-pcma-57-11-300-reference.json)
 
 O Standard Lightsail a 50/10 cumpriu p99 no bloco de 60 s e, por 300 s, apresentou p99 de 13,729 ms e pausas nas duas saídas. O degrau curto aprovado continua válido apenas na duração medida. [Prova](evidence/rc2-local-lightsail-pcma-50-10-300-reference.json)
+
+No RC.2 local do Ryzen, 14 chamadas cumpriram 5 ms em Standard e Optimized, com PCMA e PCMU e aberturas de 7 e 8 CAPS. Em 15 chamadas, as duas taxas excederam a meta em todos os oito blocos de cada ensaio. A prova usa coortes de quatro segundos de mídia por chamada. [Provas por bloco](evidence/rc2-ryzen-capacity-local.json) · [Métricas CSV](evidence/rc2-ryzen-capacity-local.csv)
