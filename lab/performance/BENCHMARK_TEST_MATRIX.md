@@ -7,7 +7,7 @@
 | CAL-ROTA | WireGuard, captura nos dois hosts, RTP PCMA e tons nos quatro sentidos | Pendente | PASS legado a 2, 4 e 8 CAPS e pareado a 4 CAPS | PASS como gerador |
 | CAL-ROTA-PAR-8 | Candidato pareado a 8 CAPS, com dois PCAPs | Pendente | INVALID por déficit na entrada capturada | INVALID no ensaio com o par |
 | CAL-MIX | Bridge e PCMA ↔ G.729, CDR e tons | Pendente | PASS local, 40 chamadas | Pendente |
-| SIP | SIP Only, bypass, UDP, TCP e TLS | Pendente | Pendente | Pendente |
+| SIP | SIP Only, bypass, UDP, TCP e TLS | SIP Only por UDP IPv4 recebeu 503 nos dois pilotos locais. [Prova](evidence/sip-only-ryzen-probes.json). Demais perfis pendentes | Pendente | Pendente |
 | BRIDGE | Kernel, Userspace e AUTO com prova de caminho efetivo | Pendente | PASS exploratório Userspace e AUTO em fallback sem módulo | PASS exploratório Kernel, Userspace e AUTO com encaminhamento kernel |
 | HOLD-PCMA-25 | Patamar PCMA, SIP nas duas pernas, janela 60 s | Pendente | PASS exploratório do SBC | PASS como gerador |
 | HOLD-PCMA-50 | Patamar PCMA, SIP nas duas pernas, janela 60 s | Pendente | INVALID para capacidade por perda RTP anterior à entrada capturada | INVALID na sessão como gerador devido à divergência entre capturas |
@@ -30,10 +30,10 @@
 | STD | PCMA/PCMU ↔ G.729, PCMA ↔ PCMU, G.711 ↔ Opus/G.722 | Pendente | Pendente | Pendente |
 | Bridge diagnóstico local | PCMA Userspace, 60 s, 100/20, 200/40, 400/80 e 496/100 | PASS exploratório em Docker/WSL2 com runtime legado. [Dados](evidence/bridge-ryzen-local.json) | PASS exploratório em loopback com quatro pernas e drenagem. [Dados](evidence/bridge-local.json) | Pendente |
 | RC2 | ABBA, PCMA e PCMU ↔ G.729, uni/bidirecional, workers e fallback | Pendente | PASS exploratório local bidirecional, três séries de quatro rodadas por codec a 10 chamadas e uma série por codec a 100 chamadas e 50 CAPS e duas adicionais a 200/100 e 400/200. Carga externa, direção única, escalas de workers e fallback pendentes | Pendente |
-| Bridge diagnóstico Lightsail | PCMA Userspace local, 50/10, 100/20, 125/25 e 150/29 por 60 s, uma vCPU por lado | Pendente | Pendente | SIP e RTP passaram nos quatro degraus. A 125/25, o p99 interno de 4,490 ms cumpriu a meta. A 150/29, ficou em 14,355 ms. Gerador direto qualificado a 180/36. [Provas](evidence/bridge-lightsail-loopback.json) |
+| Bridge diagnóstico Lightsail | PCMA Userspace local, 50/10, 100/20, 125/25, 137/28 e 150/29 por 60 s, uma vCPU por lado | Pendente | Pendente | SIP e RTP passaram nos cinco degraus. No refinamento, o p99 passou de 4,490 ms a 125/25 para 14,164 ms a 137/28. Gerador direto qualificado a 180/36. [Provas](evidence/bridge-lightsail-loopback.json) |
 | Bridge Ryzen em dois pares | PCMA/UDP local por 60 s | Gerador direto 1.920/386 e Bridge Userspace 1.400/280 validados por 60 s. O refinamento de 1.024/206 passou por 300 s. A 1.500/300 e 1.600/320 com duas CPUs no SBC houve descontinuidade nas saídas. Com quatro CPUs, 1.600/320 passou. [Prova do Bridge](evidence/bridge-ryzen-partitioned.json) | Pendente | Pendente |
 | Bridge Ryzen em quatro pares | PCMA Userspace a 2.200/440 por 60 s com 128 MiB de SHM | PASS para SIP e mídia na repetição exclusiva. p99 interno de 55,838 ms acima de 5 ms. [Prova](evidence/bridge-ryzen-partitioned.json) | Pendente | Pendente |
-| Bridge Ryzen PCMA 30 min | PCMA Userspace a 200/40 com captura integral | Primeira rodada em execução | Pendente | Pendente |
+| Bridge Ryzen PCMA 30 min | PCMA Userspace a 200/40 com captura integral | SIP e RTP válidos em uma rodada de 30 min. O p99 interno de 18,904 ms excedeu a meta. [Prova](evidence/bridge-ryzen-200-1800.json) | Pendente | Pendente |
 | Bridge Ryzen SHM | PCMA/UDP local, controle de 32 e 64 MiB | 610/122 passou por 300 s com 32 MiB. 640/128 falhou por SHM com 32 MiB. 800/160 e 1.200/240 passaram por 60 s com 64 MiB. A 1.400 e 1.600 houve erros SHM e descartes da captura. [Dados](evidence/bridge-ryzen-shm.json) | Pendente | Pendente |
 | RC2-ROUTED | ABBA externo, 10/2 por 60 s, identidade ELF, áudio, NG e drenagem | Pendente | PCMA passou quatro rodadas a 10/2 e uma janela Optimized de cinco minutos. PCMA e PCMU registraram perdas de rede a 25/5, e PCMU também a 10/2 | Gerador externo nas duas séries |
 | EXTRA | Forced, Secure, RTP/SRTP, SRTP/SRTP, Intelligent Media, NAT, failover, renegociação | Pendente | Pendente | Pendente |

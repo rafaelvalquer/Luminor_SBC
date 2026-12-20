@@ -6440,6 +6440,88 @@
         "sockets.after": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
       },
       "contexto_concorrente": "A extração offline compartilhou a CPU 12 com o gerador. O controle concluiu com mídia validada."
+    },
+    {
+      "status": "PASS_CONTROLE_GERADOR",
+      "container": "luminor-perf-ryzen-pcma-pairs-generator-2880-ram-cpu6",
+      "chamadas": 2880,
+      "caps_configurados": 580,
+      "caps_entre_pares_observados": 578.8561713494776,
+      "janela_s": 60,
+      "cpus_gerador_captura": [
+        12,
+        14,
+        20,
+        22,
+        24,
+        26
+      ],
+      "captura_tmpfs": true,
+      "captura_descartes_kernel": 0,
+      "pcap_bytes": 4973913096,
+      "pcap_sha256": "d9404ca00ade39a6bc5d09a34aa6bf9cf4b8841da6fd062ed24cda1471940a7e",
+      "rtp": {
+        "uac_uas": {
+          "flows": 2880,
+          "frames": 10800000,
+          "min_frames_per_flow": 3750,
+          "max_frames_per_flow": 3750,
+          "reordered": 0,
+          "duplicates": 0,
+          "payload_errors": 0,
+          "cadence_errors": 0,
+          "offset_errors": 0,
+          "max_arrival_gap_ms": 142.239,
+          "max_jitter_ms": 18.474640743350243,
+          "sequence_gaps": 0,
+          "sequence_sha256": "fc8a0822c883b46e7815bcbb7f80bff7693ca019ce4726e8372ff16335aab54c",
+          "window_frames": 8639151,
+          "window_min_frames_per_flow": 2999,
+          "window_boundary_gap_ms": 31.6415,
+          "window_continuous": true,
+          "sdp_ports_match": true
+        },
+        "uas_uac": {
+          "flows": 2880,
+          "frames": 10800000,
+          "min_frames_per_flow": 3750,
+          "max_frames_per_flow": 3750,
+          "reordered": 0,
+          "duplicates": 0,
+          "payload_errors": 0,
+          "cadence_errors": 0,
+          "offset_errors": 0,
+          "max_arrival_gap_ms": 157.478,
+          "max_jitter_ms": 17.01177485679851,
+          "sequence_gaps": 0,
+          "sequence_sha256": "7ec120816f99b5ef5e91d544443e086e6262c9fc36ef17ce6f2ac40b0394d55b",
+          "window_frames": 8639162,
+          "window_min_frames_per_flow": 2998,
+          "window_boundary_gap_ms": 39.3695,
+          "window_continuous": true,
+          "sdp_ports_match": true
+        }
+      },
+      "persistencia_pcap": {
+        "bytes": 4973913096,
+        "sincronizacoes": 75,
+        "maior_sincronizacao_ms": 77.833248,
+        "limite_lotes_pendentes": 8,
+        "pico_fila_lotes": 8,
+        "maior_espera_fila_ms": 0.015021
+      },
+      "sha256_arquivos": {
+        "affinity.txt": "99c6e75058fb2126b58a6452dc9b99c1f52915df23ab66e3971ce39122b1a128",
+        "bridge.json": "be463403c5139e279c2e5e3353363ecc10395ed0270c53407fdf3e93cb5467bb",
+        "capture-persist.json": "ec97460ffb4a84c06c22658d8091617c430a4f78c6cbe4da910d6fbe8d64c079",
+        "capture.log": "171e4fe21bd1fd8dcaf17b7cfed3591cd9446393143b3430688b5341934e9b06",
+        "inputs.sha256": "1da06592b93089944ae25b901ce297482bf94c3ce49520422e89637820737599",
+        "metrics.json": "c13ca224df293b130109dbd6bce3bb91b7653b5f0cfa92be90b148616e925c93",
+        "rtp.json": "c59e621665939486c861a1a9aeb13873b18f76183fef4d3321c127898dfde679",
+        "samples.jsonl": "c2043865509ac32c85cca0f1a2b1573823454d729cf8f11e0d826d23827c7e97",
+        "sip.json": "db637e20785765d39dbb0ae1a63f48106cc8d72bc68e062ec31487d3d55e149d",
+        "sockets.after": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
     }
   ],
   "faixa_observada_rtp": {

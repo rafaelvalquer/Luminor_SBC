@@ -297,3 +297,15 @@ Com as mesmas afinidades e o mesmo runtime, o degrau de **100 chamadas por 60 s*
 O degrau de **150 chamadas a 28,987 CAPS** também passou em SIP e mídia por 60 s na Lightsail. Foram 570.000 quadros por perna, jitter máximo de 14,127 ms, zero descartes e zero sessões residuais. O p99 interno de 14,355 ms excedeu a meta de 5 ms, com p99 de 13,406 ms no segmento entre oferta NG e resposta. [Provas por degrau](evidence/bridge-lightsail-loopback.json)
 
 O refinamento a **125 chamadas e 24,999 CAPS** completou 60 s com 468.750 quadros por perna, jitter máximo de 14,209 ms, zero descartes e zero sessões residuais. O p99 SIP foi de 5,351 ms e o p99 interno de 4,490 ms cumpriu a meta. Os degraus de 125 e 150 são observações locais de 60 s sob taxas diferentes. [Provas e hashes](evidence/bridge-lightsail-loopback.json)
+
+### Primeira janela Ryzen de 30 minutos
+
+O Bridge PCMA Userspace completou **200 chamadas por 30 min**, a 40,033 CAPS observados, com 18.150.000 quadros por perna e zero sessões residuais. A captura integral de 16.699.957.248 bytes registrou 72.603.400 pacotes e zero descartes. O p99 INVITE → 200 OK foi de 31,333 ms. O p99 interno de 18,904 ms excedeu a meta de 5 ms, com p99 de 17,913 ms no segmento entre oferta e resposta NG. A janela comprova sinalização e qualidade de mídia nessa carga. [Prova integral e hashes](evidence/bridge-ryzen-200-1800.json)
+
+Na Lightsail, **137 chamadas a 27,989 CAPS** completaram 60 s com 513.750 quadros por perna, jitter máximo de 12,272 ms, zero descartes e zero sessões residuais. O p99 interno de 14,164 ms excedeu a meta. No refinamento de 125/25 a 137/28, a diferença foi de 9,6% em concorrência. A amostra anterior de 50 chamadas também excedeu 5 ms e mostra que o resultado de uma janela curta depende da cauda de latência. [Provas e hashes](evidence/bridge-lightsail-loopback.json)
+
+O controle direto Ryzen completou 2.880 chamadas por 60 s a 578,856 CAPS, com 10.800.000 quadros por direção e zero descartes. A medição confirmou a oferta mínima para o ensaio de 2.400 chamadas a 480 CAPS. [Controle e hashes](evidence/bridge-ryzen-partitioned.json)
+
+### Pilotos SIP Only no Ryzen
+
+O runtime usado no Bridge foi testado com um INVITE oferecendo SDP sem linhas de mídia e com um INVITE oferecendo áudio na porta zero. Nos dois casos, o OpenSIPS devolveu 503 ao UAC após o RTPengine responder `Error rewriting SDP` à oferta NG. O UAS ficou sem INVITE e não houve pacotes RTP. A consulta antes do encerramento encontrou uma sessão NG na primeira sonda e zero na segunda. O resultado caracteriza o comportamento desse runtime pelo caminho padrão. [PCAPs e fixtures por hash](evidence/sip-only-ryzen-probes.json)

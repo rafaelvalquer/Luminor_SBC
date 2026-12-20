@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "status": "REJEITADO_NO_RUNTIME_TESTADO",
+  "escopo": "Pilotos SIP Only em loopback Docker/WSL2, sem mudança de configuração SIP",
+  "runtime_candidato": "25375d0",
+  "transporte": "UDP IPv4",
+  "sondas": [
+    {
+      "container": "luminor-perf-ryzen-sip-only-zero-media-r1",
+      "oferta": "SDP sem linhas m",
+      "sip_respostas_uac": [
+        100,
+        503
+      ],
+      "invite_chegou_ao_uas": false,
+      "ng_erro": "Error rewriting SDP",
+      "sessoes_ng_antes": 0,
+      "sessoes_ng_apos_falha": 1,
+      "pacotes_rtp": 0,
+      "descartes_captura": 0,
+      "sha256_pcap": "56446ba470fbb44c98f0a055171cabd6ed41d5f6f63cb68cbf1fbddf302c8a4c",
+      "sha256_fixture_uac": "42174cbb43dfe5651f7d0fb7103f931b8dcd5d619d8f3871f3078d6be64459c8",
+      "sha256_fixture_uas": "0781f84c0aea8436f0d7e14251b44e643a46a652a456396fb4e870819154facc"
+    },
+    {
+      "container": "luminor-perf-ryzen-sip-only-disabled-audio-r2",
+      "oferta": "m=audio 0 RTP/AVP 8",
+      "sip_respostas_uac": [
+        100,
+        503
+      ],
+      "invite_chegou_ao_uas": false,
+      "ng_erro": "Error rewriting SDP",
+      "sessoes_ng_antes": 0,
+      "sessoes_ng_apos_falha": 0,
+      "pacotes_rtp": 0,
+      "descartes_captura": 0,
+      "sha256_pcap": "c4608af91c4eb5d1e854813d7eb61953ee97bb296d2ab21a1ebd8e73a4599004",
+      "sha256_fixture_uac": "16e369af50f05496a641333a695a5a9c028ac2e80b0bf589e80a0857b00aec58",
+      "sha256_fixture_uas": "faaf5749994155bf09cb49682f3cfe25ba194cf9beb3d424d9702704ed0c81bf"
+    }
+  ]
+}
