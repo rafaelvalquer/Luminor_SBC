@@ -2360,3 +2360,9 @@ Os controles recusaram CDR trocado, CLOSE ausente, erro atribuído à perna erra
 | --- | --- | --- | --- |
 | PCMA | `p7-w2-transport-ledger-PCMA-v1/` | `33e97fbd6cfbcdfa6f3a767c16043b81dafeb3c1dca2a60cbf3fd60c8f8c226a` | `6ba361c6a1ab7ebae253cb70a5269382577c47c3386f47bc29346c77a643f201` |
 | PCMU | `p7-w2-transport-ledger-PCMU-v1/` | `9a633d5f82c8f4619f468160187025e7d0600b979c04f05869edf857f32eca53` | `4df76b24604a6b27ba4901eb8381ababca2963e4fb520674576459ad1ca77fc7` |
+
+#### Preparo da homologação na Lightsail
+
+O SSH e o sudo não interativo responderam na Lightsail Debian 13 amd64 com 2 vCPUs e 939 MiB de RAM visível. As ferramentas de namespace, captura e verificação já estavam instaladas. O pacote extraído da build de bancada e dos scripts versionados em `56286c3` ficou em `~/luminor-lab/p7-w2-ledger-56286c3-20261220121035/bundle.tgz`. O SHA-256 verificado localmente e no host foi `6907aa4b16ec7d172362e002c7e0d880c611564a3d8e0b565d2a2001af77b70d`.
+
+As tentativas de obter `aws-suite.lock` com espera de 45 e 55 segundos terminaram com código 73. A observação posterior confirmou outro processo `flock` e a ausência de execução da suíte. O arquivo permaneceu íntegro no diretório de staging. A repetição deve adquirir a trava antes da extração, executar os codecs em série e comparar rede, firewall, listeners, namespaces e resposta do console antes e depois.

@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Homologação do transporte W2 aguardando a fila da Lightsail
+
+A conexão SSH confirmou Debian 13 amd64, sudo não interativo e as ferramentas da suíte. O pacote de 16 MiB da revisão `56286c3` foi transferido e conferido por SHA-256. A fila permaneceu ocupada nas tentativas exclusivas, e a suíte ficou sem iniciar. O pacote já está em `~/luminor-lab/p7-w2-ledger-56286c3-20261220121035/bundle.tgz`. [Evidência do preparo](docs/development/call-health-intelligence.md#preparo-da-homologação-na-lightsail)
+
 ## Correlação integrada de transporte SIP, TM, W2 e CDR
 
 PCMA e PCMU passaram nos dois sentidos em Debian offline. O mesmo auditor confirmou o erro UDP real da perna correspondente, o CANCEL e os BYEs, o codec no SDP, a direção NG, DELETE e CLOSE, as referências UAS e UAC zeradas e o CDR comercial de cada chamada. Sete controles negativos foram recusados. Os modos direto, confiável e de recuperação de recibos NG também passaram. A homologação na Lightsail e a ativação operacional continuam pendentes. [Procedimento e evidências](docs/development/call-health-intelligence.md#correlação-integrada-do-transporte-sip-com-w2-e-cdr)
