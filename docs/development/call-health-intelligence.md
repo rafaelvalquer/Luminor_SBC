@@ -1721,3 +1721,22 @@ Para reproduzir, monte o repositório em /src, os arquivos attempts.json, correl
 | console-live.log | ed44de0a2daf217399a1a0a27032e74e8b485f2150ea94866cb4c1ca67af93bf |
 | live/database-replay.log | b2baf698837da29518dfa7fcb2f0d27f6fc2d7b817bd60c5a934423765d9a19b |
 | live/migrations.log | 34a76bb8b0e710d83624d86612f3a98c79d6904eb04f99e9cd337dd95557e034 |
+
+### Admissão RTCP em socket Unix
+
+O subcomando luminor-cdr-spool serve-rtcp abre um socket SOCK_SEQPACKET com modo 0600 em um diretório 0700 do próprio usuário. O lançador deve proteger os diretórios ancestrais e reservar a conta para processos confiáveis. O serviço verifica o UID da conexão pelo mesmo autenticador da admissão CDR. A conexão autoriza o adaptador local a entregar a observação e atestar o conjunto completo de janelas que a cobre. Capture ID e sessão NG são conferidos, mas não autenticam o RTPengine. A ativação depende de uma fonte autorizada das janelas.
+
+O processo recebe --socket, --node, --capture-id, --db-schema e --db-url-file. Sem arquivo indicado, reaproveita a credencial cdr-postgres-dsn do systemd quando disponível. A conexão PostgreSQL continua restrita a socket Unix. O subcomando permanece fora da unidade padrão.
+
+Cada conexão leva um JSON canônico com version igual a 1, packet com o HEP em base64 e intervals com as janelas completas da mesma sessão. Cada janela usa session, boot, logical_call, attempt, leg, source, relay, start_us e end_us, nessa ordem. O limite externo é de 64 KiB, com até 32 janelas e 32 KiB de HEP. O limite externo também se aplica ao tamanho da representação em base64 e das janelas. A unidade acima do limite é recusada por inteiro. O serviço rejeita dados auxiliares e limpa os buffers. O pacote bruto não segue para o PostgreSQL.
+
+ACCEPTED confirma o commit, inclusive uma reentrega idêntica. IGNORED indica SDES descartado. REJECTED e CONFLICT identificam recusas definitivas para aquele pedido. RETRY indica que a gravação pode ser repetida, por exemplo enquanto o fato pai não foi verificado. A ausência de confirmação também permite reenviar os bytes originais, já que a gravação pode ter sido concluída. Cada conexão tem prazo de cinco segundos e sua gravação é cancelada ao desligar o serviço.
+
+No laboratório, os 12 datagramas RTCP dos dois failovers passaram pelo binário real e foram gravados com o papel PostgreSQL do spool. Antes do reenvio, uma consulta separada confirmou que o primeiro datagrama já havia sido gravado mesmo sem o produtor ler a confirmação. O replay terminou com seis SRs e seis RRs. O teste recusou descritores junto de um frame real, janela de sessão divergente e configuração inválida antes de abrir o socket. Passaram o descarte de SDES, a sinalização de retry, o cancelamento após entrada no sink e o controle de UID distinto do autenticador compartilhado. A revisão independente conferiu esses limites.
+
+Execute os testes com LUMINOR_LAB_CDR_PG_SOCKET no cluster temporário, LUMINOR_RTCP_HEP_ATTEMPT_DIR para os artefatos verificados e LUMINOR_LAB_RTCP_ADMISSION_BINARY para o binário Linux do spool. O cenário usa um adaptador de replay. Ainda não há emissão de janelas pelas engines nem instalação persistente dessa admissão.
+
+| Evidência em .worktrees/p7-rtcp-hep-20261219/unix-admission/ | SHA-256 |
+| --- | --- |
+| replay.log | a20b5cae261e8b923f3429fea773efccd571c8a540d7c2323c46d43e3ba67191 |
+| luminor-cdr-spool | 67485516694c6643c884f4a0dffc8c5cb08c93319fa5d4039775d8272f7f893e |

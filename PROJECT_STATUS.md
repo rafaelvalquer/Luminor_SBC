@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Admissão RTCP pelo socket privado do spool
+
+O subcomando serve-rtcp recebeu as 12 observações da captura de failover pelo socket Unix privado e confirmou a gravação em PostgreSQL. A prova verificou recusa de descritores auxiliares e de uma janela de outra sessão, descarte de SDES e reentrega após o commit sem confirmação recebida. O caminho é opt-in. Ainda falta a fonte de janelas emitidas pelas engines para habilitá-lo em serviço. [Contrato e evidências](docs/development/call-health-intelligence.md#admissão-rtcp-em-socket-unix)
+
 ## Histórico RTCP por tentativa no console
 
 O Call Intelligence carrega o histórico RTCP sob demanda e pagina dentro da tentativa escolhida. No Chrome, a tentativa com troca de SSRC exibiu quatro SRs e quatro RRs vindos do replay real em PostgreSQL e da Management API autenticada. A regressão também conferiu retorno após erro de página, troca de tentativa e histórico vazio. A ingestão em serviço permanece pendente. [Reprodução e evidências](docs/development/call-health-intelligence.md#histórico-rtcp-no-console)

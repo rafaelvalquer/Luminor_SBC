@@ -19,6 +19,11 @@ const (
 	RTCPEgress
 )
 
+// ValidRTCPNode matches the node identifier used by native media facts.
+func ValidRTCPNode(node string) bool {
+	return branch.MatchString(node) && node[0] != '_'
+}
+
 type RTCPAttemptRef struct {
 	Node        string
 	Boot        [16]byte
@@ -43,7 +48,7 @@ func NewRTCPAttemptInterval(ref RTCPAttemptRef, captureID uint32, session [32]by
 	source, relay netip.AddrPort, startUS, endUS int64,
 ) (RTCPAttemptInterval, error) {
 	source, relay = canonicalRTCPEndpoint(source), canonicalRTCPEndpoint(relay)
-	if !branch.MatchString(ref.Node) || ref.Node[0] == '_' ||
+	if !ValidRTCPNode(ref.Node) ||
 		ref.Attempt == 0 || (ref.Leg != RTCPIngress && ref.Leg != RTCPEgress) ||
 		captureID == 0 || session == ([32]byte{}) || source == relay ||
 		!validRTCPEndpoint(source) || !validRTCPEndpoint(relay) ||

@@ -4,6 +4,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"log/slog"
 	"os"
@@ -19,6 +20,13 @@ import (
 )
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == "serve-rtcp" {
+		if err := serveRTCP(os.Args[2:]); err != nil {
+			slog.Error("RTCP admission stopped", "error", err)
+			os.Exit(1)
+		}
+		return
+	}
 	if len(os.Args) > 1 && os.Args[1] == "verify-active-journal-v2" {
 		if len(os.Args) != 3 {
 			slog.Error("CDR journal capability requires one absolute journal path")
@@ -107,40 +115,11 @@ func run() bool {
 		}
 		config.EVI.PublisherUID, config.EVI.WriterGID = uint32(uid), uint32(gid)
 	}
-	if *dsnPath == "" {
-		if dir := os.Getenv("CREDENTIALS_DIRECTORY"); dir != "" {
-			*dsnPath = filepath.Join(dir, "cdr-postgres-dsn")
-		}
-	}
-	raw, err := os.ReadFile(*dsnPath)
-	if err != nil {
-		slog.Error("could not read CDR PostgreSQL credential")
-		return false
-	}
-	defer clear(raw)
-	dsn := strings.TrimSpace(string(raw))
-	if dsn == "" {
-		slog.Error("CDR PostgreSQL credential is empty")
-		return false
-	}
-	pg, err := pgxpool.ParseConfig(dsn)
-	if err != nil || !filepath.IsAbs(pg.ConnConfig.Host) {
-		slog.Error("CDR PostgreSQL credential must select a Unix socket")
-		return false
-	}
-	for _, fallback := range pg.ConnConfig.Fallbacks {
-		if !filepath.IsAbs(fallback.Host) {
-			slog.Error("CDR PostgreSQL credential must select only Unix sockets")
-			return false
-		}
-	}
-	pg.MaxConns = 2
-	pg.MinConns, pg.MinIdleConns = 0, 0
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
 	defer stop()
-	pool, err := pgxpool.NewWithConfig(ctx, pg)
+	pool, err := openCDRPool(ctx, *dsnPath)
 	if err != nil {
-		slog.Error("could not initialize CDR PostgreSQL pool")
+		slog.Error(err.Error())
 		return false
 	}
 	defer pool.Close()
@@ -152,4 +131,60 @@ func run() bool {
 		return false
 	}
 	return true
+}
+
+func serveRTCP(args []string) error {
+	options := flag.NewFlagSet("serve-rtcp", flag.ContinueOnError)
+	path := options.String("socket", "", "socket path in a private runtime directory")
+	node := options.String("node", os.Getenv("LUMINOR_CDR_NODE"), "stable CDR node name")
+	capture := options.Uint64("capture-id", 0, "Capture ID configured for the trusted producer")
+	schema := options.String("db-schema", "luminor", "PostgreSQL schema containing the RTCP migration")
+	dsn := options.String("db-url-file", "", "PostgreSQL DSN file or systemd cdr-postgres-dsn credential")
+	if err := options.Parse(args); err != nil {
+		return errors.New("invalid RTCP admission options")
+	}
+	if options.NArg() != 0 || *path == "" || *node == "" || *schema == "" || *capture == 0 || *capture > 1<<32-1 {
+		return errors.New("RTCP admission requires a private socket, node and Capture ID")
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
+	defer stop()
+	pool, err := openCDRPool(ctx, *dsn)
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+	return cdrspool.ServeRTCPAdmission(ctx, *path, *node, uint32(*capture), cdrspool.RTCPObservationSink(pool, *schema))
+}
+
+func openCDRPool(ctx context.Context, path string) (*pgxpool.Pool, error) {
+	if path == "" {
+		if dir := os.Getenv("CREDENTIALS_DIRECTORY"); dir != "" {
+			path = filepath.Join(dir, "cdr-postgres-dsn")
+		}
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return nil, errors.New("could not read CDR PostgreSQL credential")
+	}
+	defer clear(raw)
+	dsn := strings.TrimSpace(string(raw))
+	if dsn == "" {
+		return nil, errors.New("CDR PostgreSQL credential is empty")
+	}
+	pg, err := pgxpool.ParseConfig(dsn)
+	if err != nil || !filepath.IsAbs(pg.ConnConfig.Host) {
+		return nil, errors.New("CDR PostgreSQL credential must select a Unix socket")
+	}
+	for _, fallback := range pg.ConnConfig.Fallbacks {
+		if !filepath.IsAbs(fallback.Host) {
+			return nil, errors.New("CDR PostgreSQL credential must select only Unix sockets")
+		}
+	}
+	pg.MaxConns = 2
+	pg.MinConns, pg.MinIdleConns = 0, 0
+	pool, err := pgxpool.NewWithConfig(ctx, pg)
+	if err != nil {
+		return nil, errors.New("could not initialize CDR PostgreSQL pool")
+	}
+	return pool, nil
 }

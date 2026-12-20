@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -211,6 +212,7 @@ func TestPostgresRTCPObservationFromCapture(t *testing.T) {
 		t.Fatalf("invalid manifest: %v", err)
 	}
 	intervals := make([]mediatrace.RTCPAttemptInterval, 0, len(rows))
+	windows := make(map[[32]byte][]rtcpAdmissionWindow)
 	decode := func(out []byte, value string) {
 		t.Helper()
 		if len(value) != 2*len(out) {
@@ -240,6 +242,10 @@ func TestPostgresRTCPObservationFromCapture(t *testing.T) {
 			t.Fatal(err)
 		}
 		intervals = append(intervals, entry)
+		windows[session] = append(windows[session], rtcpAdmissionWindow{
+			Session: row.Session, Boot: row.Generation, LogicalCall: row.LogicalCall,
+			Attempt: row.Attempt, Leg: row.Leg, Source: row.Source, Relay: row.Relay, StartUS: row.StartUS, EndUS: row.EndUS,
+		})
 		insertRTCPParent(t, ctx, pool, schema, ref, session)
 	}
 	capture, err := os.ReadFile(filepath.Join(directory, "switch.hex"))
@@ -247,8 +253,43 @@ func TestPostgresRTCPObservationFromCapture(t *testing.T) {
 		t.Fatal(err)
 	}
 	deliver := RTCPObservationSink(rtcpWriterProof(t, ctx, pool, schema), schema)
-	for range 2 {
-		for _, raw := range strings.Fields(string(capture)) {
+	var path string
+	if binary := os.Getenv("LUMINOR_LAB_RTCP_ADMISSION_BINARY"); binary != "" {
+		path = rtcpAdmissionCommandProof(t, binary, schema)
+	} else {
+		path, _, _ = rtcpAdmissionProof(t, ctx, deliver)
+	}
+	direct, err := os.ReadFile(filepath.Join(directory, "cq.hex"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ignored := 0
+	for _, raw := range strings.Fields(string(direct)) {
+		packet, err := hex.DecodeString(raw)
+		if err != nil {
+			t.Fatal(err)
+		}
+		observation, err := mediatrace.DecodeRTCPHEP(packet, 271)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if observation != nil {
+			continue
+		}
+		frame, err := json.Marshal(rtcpAdmissionRequest{Version: 1, Packet: packet, Intervals: []rtcpAdmissionWindow{}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if reply := rtcpExchange(t, path, frame, nil, false); reply != rtcpIgnored {
+			t.Fatalf("SDES result: %q", reply)
+		}
+		ignored++
+	}
+	if ignored != 1 {
+		t.Fatal("expected precisely one synthetic SDES datagram")
+	}
+	for pass := range 2 {
+		for index, raw := range strings.Fields(string(capture)) {
 			packet, err := hex.DecodeString(raw)
 			if err != nil {
 				t.Fatal(err)
@@ -257,7 +298,62 @@ func TestPostgresRTCPObservationFromCapture(t *testing.T) {
 			if err != nil || event == nil {
 				t.Fatalf("unexpected capture decode: %v", err)
 			}
-			if err := deliver(ctx, *event, intervals); err != nil {
+			if pass == 0 {
+				request := rtcpAdmissionRequest{Version: 1, Packet: packet, Intervals: windows[event.SessionKey]}
+				frame, err := json.Marshal(request)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if index == 0 {
+					verifyRTCPAdmissionCancellation(t, frame)
+					retrySocket, _, _ := rtcpAdmissionProof(t, ctx,
+						func(context.Context, mediatrace.RTCPObservation, []mediatrace.RTCPAttemptInterval) error {
+							return ErrRTCPParentUnverified
+						})
+					if reply := rtcpExchange(t, retrySocket, frame, nil, false); reply != rtcpRetry {
+						t.Fatalf("unverified parent result: %q", reply)
+					}
+					wrong := request
+					wrong.Intervals = append([]rtcpAdmissionWindow(nil), request.Intervals...)
+					wrong.Intervals[0].Session = strings.Repeat("0", 64)
+					wrongFrame, err := json.Marshal(wrong)
+					if err != nil {
+						t.Fatal(err)
+					}
+					if reply := rtcpExchange(t, path, wrongFrame, nil, false); reply != rtcpRejected {
+						t.Fatalf("foreign interval session result: %q", reply)
+					}
+					file, err := os.Open("/dev/null")
+					if err != nil {
+						t.Fatal(err)
+					}
+					defer file.Close()
+					if reply := rtcpExchange(t, path, frame, syscall.UnixRights(int(file.Fd())), false); reply != rtcpRejected {
+						t.Fatalf("valid frame with ancillary data was not rejected: %q", reply)
+					}
+					table := pgx.Identifier{schema, "call_media_rtcp_observation"}.Sanitize()
+					var count int
+					if err := pool.QueryRow(ctx, "SELECT count(*) FROM "+table).Scan(&count); err != nil || count != 0 {
+						t.Fatal("rejected ancillary frame reached the database")
+					}
+					rtcpExchange(t, path, frame, nil, true)
+					deadline := time.Now().Add(2 * time.Second)
+					for count == 0 && time.Now().Before(deadline) {
+						if err := pool.QueryRow(ctx, "SELECT count(*) FROM "+table).Scan(&count); err != nil {
+							t.Fatal(err)
+						}
+						if count == 0 {
+							time.Sleep(10 * time.Millisecond)
+						}
+					}
+					if count != 1 {
+						t.Fatal("the first frame was not committed before retransmission")
+					}
+				}
+				if reply := rtcpExchange(t, path, frame, nil, false); reply != rtcpAccepted {
+					t.Fatalf("RTCP admission failed: %q", reply)
+				}
+			} else if err := deliver(ctx, *event, intervals); err != nil {
 				t.Fatal(err)
 			}
 		}
