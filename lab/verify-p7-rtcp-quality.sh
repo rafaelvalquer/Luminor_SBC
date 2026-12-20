@@ -19,6 +19,12 @@ if (( $# )); then
             homer=(--homer=127.0.0.1:19063 --homer-id=271)
             capture_filter='udp and (port 2223 or portrange 20000-20099 or port 19063)'
             ;;
+        --fanout-hep)
+            capture_packets=0
+            scenario=(--fanout)
+            homer=(--homer=127.0.0.1:19063 --homer-id=271)
+            capture_filter='udp and (port 2223 or portrange 20000-20099 or port 19063)'
+            ;;
         *) exit 2 ;;
     esac
 fi
@@ -59,8 +65,9 @@ for mos in cq lq; do
     pids=("$daemon")
     if [[ -n $collector ]]; then pids+=("$collector"); fi
     python3 -B /src/lab/rtpengine_ng.py --wait 5 ping
-    # Capture the known NG, RTP and RTCP datagram count for this scenario.
-    timeout 20s tcpdump -i lo -n -U -s 0 -c "$capture_packets" -w "/proof/$mos.pcap" \
+    capture_options=(-c "$capture_packets")
+    if (( ! capture_packets )); then capture_options=(--immediate-mode); fi
+    timeout 20s tcpdump -i lo -n -U -s 0 "${capture_options[@]}" -w "/proof/$mos.pcap" \
         "$capture_filter" >"/proof/$mos-capture.log" 2>&1 &
     capture=$!
     pids+=("$capture")
@@ -71,14 +78,22 @@ for mos in cq lq; do
     done
     grep -qs 'listening on' "/proof/$mos-capture.log"
     python3 -B /src/lab/check-p7-rtcp-quality.py --output "/proof/$mos.json" --mos "$mos" "${scenario[@]}" | tee "/proof/$mos-replies.log"
-    # Drain the final packets from the capture ring before stopping the daemon.
+    if (( ! capture_packets )); then
+        # Stop the live capture after the fixture received the final report and deleted the call.
+        kill -INT "$capture"
+    fi
     wait "$capture"
     kill -TERM "$daemon"
     wait "$daemon" || true
     pids=()
     if [[ -n $collector ]]; then pids+=("$collector"); fi
-    grep -Fxq "$capture_packets packets captured" "/proof/$mos-capture.log"
+    if (( capture_packets )); then grep -Fxq "$capture_packets packets captured" "/proof/$mos-capture.log"; fi
     grep -Fxq '0 packets dropped by kernel' "/proof/$mos-capture.log"
+    if (( ! capture_packets )); then
+        python3 -B /src/lab/check-p7-rtcp-hep.py "/proof/$mos.pcap" --fanout "/proof/$mos.json" |
+            tee "/proof/$mos-hep.json"
+        continue
+    fi
     python3 -B /src/lab/check-p7-rtcp-quality.py --output "/proof/$mos.json" --mos "$mos" "${scenario[@]}" \
         --capture "/proof/$mos.pcap" | tee "/proof/$mos-wire.log"
     if [[ -n $collector ]]; then

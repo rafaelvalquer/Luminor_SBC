@@ -139,14 +139,65 @@ def collect(call_id, report, *, scoped=False, synthetic_sdes=False):
     return {"relay_ports": relay, "query": query, "delete": delete}
 
 
+def collect_fanout():
+    call = {"call-id": "p7-rtcp-fanout"}
+    peer_a, peer_b, monitor = "peer-a", "peer-b", "monitor"
+    assert request("list")["calls"] == [], "dedicated relay required"
+    with ExitStack() as stack:
+        peers = [[bound_udp(stack, host) for _ in range(2)]
+                 for host in (*HOSTS, "127.0.0.4")]
+        descriptions = [sdp(pair[0].getsockname()[0], *(sock.getsockname()[1] for sock in pair))
+                        for pair in peers]
+        offer = exchange({"command": "offer", **call, "from-tag": peer_a, "sdp": descriptions[0]})
+        try:
+            answer = exchange({"command": "answer", **call, "from-tag": peer_a,
+                               "to-tag": peer_b, "sdp": descriptions[1]})
+            relay = (relay_ports(answer), relay_ports(offer))
+            rtp_batch(peers[:2], relay, SOURCES, 0)
+
+            def send_report(side, marker, expected):
+                packet = struct.pack("!BBH6I", 0x80, 200, 6, SOURCES[side], *NTP, marker, 8, 1280)
+                peers[side][1].sendto(packet, (RELAY, relay[side][1]))
+                for recipient, source_port in expected:
+                    payload, endpoint = peers[recipient][1].recvfrom(2048)
+                    assert payload == packet and endpoint == (RELAY, source_port)
+
+            send_report(0, 101, [(1, relay[1][1])])
+            subscription = exchange({"command": "subscribe request", **call, "from-tag": peer_a,
+                                     "to-tag": monitor, "flags": ["RTCP-mirror"]})
+            monitor_ports = relay_ports(subscription)
+            answer = exchange({"command": "subscribe answer", **call, "to-tag": monitor,
+                               "flags": ["RTCP-mirror"], "sdp": descriptions[2]})
+            assert answer["result"] == "ok", answer
+            send_report(0, 102, [(1, relay[1][1]), (2, monitor_ports[1])])
+            send_report(1, 103, [(0, relay[0][1])])
+            stop = exchange({"command": "unsubscribe", **call, "to-tag": monitor})
+            assert stop["result"] == "ok", stop
+            send_report(0, 104, [(1, relay[1][1])])
+        finally:
+            delete = exchange({"command": "delete", **call, "flags": ["fatal"], "delete delay": 0})
+            assert delete["result"] == "ok", delete
+        assert request("list")["calls"] == []
+        return {"peers": [pair[1].getsockname() for pair in peers],
+                "relay": [(RELAY, ports[1]) for ports in (*relay, monitor_ports)],
+                "remaining_ng_sessions": 0}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--mos", choices=("cq", "lq"), required=True)
     parser.add_argument("--capture", type=Path, help="verify an existing result against its PCAP")
     parser.add_argument("--source-switch", action="store_true", help="run only the RTP source-switch case")
+    parser.add_argument("--fanout", action="store_true", help="run the live HEP fanout fixture")
     parser.add_argument("--synthetic-sdes", action="store_true", help="send a lab-only SDES item in the source switch")
     args = parser.parse_args()
+    if args.fanout:
+        if args.capture or args.source_switch or args.synthetic_sdes:
+            parser.error("--fanout runs the standalone live scenario")
+        with args.output.open("x", encoding="utf-8") as output:
+            print(json.dumps(collect_fanout()), file=output)
+        return
     if args.synthetic_sdes and not args.source_switch:
         parser.error("--synthetic-sdes requires --source-switch")
     if args.source_switch:

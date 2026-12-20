@@ -146,6 +146,60 @@ def verify(pcap, correlation=None):
                           "distinct_reporter_source_pairs": len(pairs), "synthetic_sdes_exported": True}))
 
 
+def verify_fanout(pcap, fixture_path):
+    fixture = json.loads(fixture_path.read_text(encoding="utf-8"))
+    assert fixture["remaining_ng_sessions"] == 0
+    command = ["tshark", "-nr", str(pcap), "-Y", "udp.payload", "-T", "fields",
+               "-e", "ip.src", "-e", "ip.dst", "-e", "udp.srcport", "-e", "udp.dstport", "-e", "udp.payload"]
+    rows = subprocess.check_output(command, text=True, timeout=15)
+    peers, relay = ([tuple(endpoint) for endpoint in fixture[key]] for key in ("peers", "relay"))
+    reporters = {101: 0, 102: 0, 103: 1, 104: 0}
+    sent, forwarded, exported = {}, {}, {}
+    for row in rows.splitlines():
+        src, dst, sport, dport, raw = row.split("\t")
+        source, destination = (src, int(sport)), (dst, int(dport))
+        payload = bytes.fromhex(raw)
+        if destination == ("127.0.0.1", 19063):
+            hep = chunks(payload)
+            assert source[0] == "127.0.0.1"
+            assert hep[17] == b"p7-rtcp-fanout" and hep[11] == b"\x05"
+            assert hep[1] == b"\x02" and hep[2] == b"\x11"
+            assert int.from_bytes(hep[12], "big") == 271
+            message = json.loads(hep[15])
+            marker = message["sender_information"]["rtp_timestamp"]
+            assert message["type"] == 200 and marker in sent
+            side = reporters[marker]
+            assert (str(ipaddress.IPv4Address(hep[3])), int.from_bytes(hep[7], "big")) == peers[side]
+            assert (str(ipaddress.IPv4Address(hep[4])), int.from_bytes(hep[8], "big")) == relay[side]
+            ssrc, seconds, fraction, timestamp, packets, octets = struct.unpack_from("!6I", sent[marker], 4)
+            assert message["ssrc"] == ssrc and message["report_count"] == 0 and message["report_blocks"] == []
+            assert message["sender_information"] == {
+                "ntp_timestamp_sec": seconds, "ntp_timestamp_usec": fraction, "rtp_timestamp": timestamp,
+                "packets": packets, "octets": octets,
+            }
+            exported.setdefault(marker, []).append(payload)
+        elif len(payload) == 28 and payload[:4] == b"\x80\xc8\x00\x06":
+            marker, = struct.unpack_from("!I", payload, 16)
+            assert marker in reporters
+            side = reporters[marker]
+            if (source, destination) == (peers[side], relay[side]):
+                assert marker not in sent
+                sent[marker] = payload
+            else:
+                assert payload == sent[marker]
+                forwarded.setdefault(marker, Counter())[source, destination] += 1
+
+    assert sent.keys() == reporters.keys(), sent
+    assert forwarded == {101: {(relay[1], peers[1]): 1},
+                         102: {(relay[1], peers[1]): 1, (relay[2], peers[2]): 1},
+                         103: {(relay[0], peers[0]): 1}, 104: {(relay[1], peers[1]): 1}}, forwarded
+    expected = {101: 1, 102: 2, 103: 1, 104: 1}
+    assert {marker: len(packets) for marker, packets in exported.items()} == expected
+    assert len(set(exported[102])) == 1, "copies carry different HEP bytes"
+    print(json.dumps({"ingress_sender_reports": len(sent), "hep_sender_reports": sum(expected.values()),
+                      "mirrored_hep_byte_identical": True, "remaining_ng_sessions": 0}))
+
+
 def assert_switch_pairs(pairs):
     subjects = {}
     for reporter, subject in pairs:
@@ -157,12 +211,17 @@ def assert_switch_pairs(pairs):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("pcap", type=Path, nargs="?")
-    parser.add_argument("--correlation", type=Path)
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument("--correlation", type=Path)
+    group.add_argument("--fanout", type=Path, help="verify the fanout capture against its live fixture")
     parser.add_argument("--discard", action="store_true")
     args = parser.parse_args()
-    if args.discard and args.pcap is None and args.correlation is None:
+    if args.discard and args.pcap is None and args.correlation is None and args.fanout is None:
         discard_loopback()
     elif args.pcap and not args.discard:
-        verify(args.pcap, args.correlation)
+        if args.fanout:
+            verify_fanout(args.pcap, args.fanout)
+        else:
+            verify(args.pcap, args.correlation)
     else:
         parser.error("provide a capture or use --discard")

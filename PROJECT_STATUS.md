@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Cópias do RTCP HEP com mídia espelhada
+
+A prova P7 confirmou que o RTPengine 12.5.1.31 emite duas cópias HEP byte a byte idênticas quando um Sender Report chega a uma sessão com dois destinos RTCP. Em CQ e LQ, cada rodada capturou quatro SRs no ingresso, cinco no egresso, cinco no HEP e zero sessões NG residuais. A janela deduzida do endpoint HEP serve para identificar a origem em condições verificadas. A próxima etapa deve vincular o evento a um par de monólogos confirmado pelas engines antes de habilitar a atribuição em serviço. [Reprodução e evidências](docs/development/call-health-intelligence.md#cópias-rtcp-hep-com-dois-destinos)
+
 ## Admissão RTCP pelo socket privado do spool
 
 O subcomando serve-rtcp recebeu as 12 observações da captura de failover pelo socket Unix privado e confirmou a gravação em PostgreSQL. A prova verificou recusa de descritores auxiliares e de uma janela de outra sessão, descarte de SDES e reentrega após o commit sem confirmação recebida. O caminho é opt-in. Ainda falta a fonte de janelas emitidas pelas engines para habilitá-lo em serviço. [Contrato e evidências](docs/development/call-health-intelligence.md#admissão-rtcp-em-socket-unix)

@@ -1740,3 +1740,21 @@ Execute os testes com LUMINOR_LAB_CDR_PG_SOCKET no cluster temporário, LUMINOR_
 | --- | --- |
 | replay.log | a20b5cae261e8b923f3429fea773efccd571c8a540d7c2323c46d43e3ba67191 |
 | luminor-cdr-spool | 67485516694c6643c884f4a0dffc8c5cb08c93319fa5d4039775d8272f7f893e |
+
+### Cópias RTCP HEP com dois destinos
+
+O ensaio estabelece PCMA em duas pernas pelo NG. Envia um Sender Report antes do espelhamento, adiciona um terceiro destino com RTCP-mirror, envia um relatório em cada sentido e repete após remover o espelho. O cenário confirma cada payload nos sockets receptores. O auditor independente do PCAP confirma os relatórios integrais, endpoints de origem e destino, campos numéricos HEP e a quantidade de cópias. A remoção de uma mensagem HEP em uma cópia do PCAP fez a auditoria reprovar.
+
+Em CQ e LQ, quatro datagramas SR no ingresso produziram cinco no egresso e cinco mensagens HEP. O SR espelhado gerou duas mensagens HEP byte a byte iguais, inclusive o timestamp. O sentido inverso e os dois controles sem espelho geraram uma mensagem cada. Cada captura terminou sem perda do capturador e com lista NG vazia. A regressão de troca de fonte com HEP também passou em CQ e LQ.
+
+Reproduza com `bash /src/lab/verify-p7-rtcp-quality.sh --fanout-hep` na imagem local `luminor-cli-v2-vm-tls:7807c4d`, com rede desabilitada e mounts do projeto, do pacote e do diretório de evidências. A fixture e o PCAP ficam em `.worktrees/p7-rtcp-hep-20261219/fanout-final`. Hashes SHA-256 da prova:
+
+| Artefato | SHA-256 |
+| --- | --- |
+| RTPengine 12.5.1.31 | `bcd7265c3d20767532f5dcdd825e6ce827fcb1c63a1d9f3922de7c817e7d3a9e` |
+| cq.pcap | `50e72520468b46ea83bf623e83b1c3f7174e11dca3bf896bf3b0daf612f543cf` |
+| lq.pcap | `2a95cfa72caa58f419f31771a5397038ecde1c6939d725e0538b6efe5401ee00` |
+
+O caminho no RTPengine fixado chama o processamento RTCP dentro do laço de destinos. O HEP atual registra a origem e o socket de recepção. Esses campos são iguais para as duas cópias e são insuficientes para identificar para qual destino o relay processou o relatório. A próxima prova deve obter no ponto de processamento o par orientado de monólogos e cruzá-lo com as tags das pernas confirmadas no OpenSIPS. A via-branch ocorre de um lado do diálogo no RTPengine e exige associação explícita. UIDs de monólogo têm escopo de sessão. Uma prova pontual não estabelece os limites de uma janela nem comprova entrega ao destino.
+
+QG1 e QG2 cobrem os limites da evidência e a revisão independente. QG3 cobre a mídia bidirecional e a inspeção dos relatórios na bancada, QG6 as regressões existentes, QG8 a execução em loopback sem rotas externas e QG10 o procedimento e os hashes. Nenhum binário ou serviço mudou neste checkpoint. A instrumentação em C, sua revisão e sanitizers, a validação em serviço e os ensaios de capacidade mantêm seus gates pendentes.
