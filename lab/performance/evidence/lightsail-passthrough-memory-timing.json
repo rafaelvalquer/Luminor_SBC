@@ -1,0 +1,2725 @@
+{
+  "schema": 1,
+  "escopo": "diagnóstico com monitor de cgroup durante coortes locais de duas chamadas",
+  "rodadas": [
+    {
+      "codec": "G729",
+      "chamadas": 2,
+      "p99_interno_ms": 13.395,
+      "pcap_sha256": "470de9e7ea948ad892e627c11b37b9425eed43300996732a6861ff83ac52a986",
+      "sha256_amostras": "6bd08073a0f6e548810fae3b6180533e987b0b68c1cacad7b1239b4f719f4dc3",
+      "memory_limit_bytes": 136314880,
+      "antes_patamar": {
+        "offset_s": -0.051561,
+        "memory_bytes": 104095744,
+        "eventos_max": 0,
+        "oom": 0,
+        "memory_pressure_some_us": 8310,
+        "cpu_pressure_some_us": 979485,
+        "cpu_usage_us": 1935557,
+        "pids": 41
+      },
+      "depois_patamar": {
+        "offset_s": 5.085815,
+        "memory_bytes": 104226816,
+        "eventos_max": 0,
+        "oom": 0,
+        "memory_pressure_some_us": 8310,
+        "cpu_pressure_some_us": 6037587,
+        "cpu_usage_us": 7157553,
+        "pids": 41
+      },
+      "amostra_final": {
+        "offset_s": 10.114872,
+        "memory_bytes": 79847424,
+        "eventos_max": 2413,
+        "oom": 0,
+        "memory_pressure_some_us": 292702,
+        "cpu_pressure_some_us": 6471419,
+        "cpu_usage_us": 8926041,
+        "pids": 4
+      },
+      "duracao_patamar_s": 5.023768,
+      "teardown": true,
+      "sessoes_ng_finais": 0,
+      "intervalo_amostragem_ms": 100,
+      "samples": [
+        {
+          "offset_s": -2.571879,
+          "memory_bytes": 11083776,
+          "eventos_max": 0,
+          "oom": 0,
+          "memory_pressure_some_us": 0,
+          "cpu_pressure_some_us": 4246,
+          "cpu_usage_us": 138742,
+          "pids": 4
+        },
+        {
+          "offset_s": -2.471233,
+          "memory_bytes": 20152320,
+          "eventos_max": 0,
+          "oom": 0,
+          "memory_pressure_some_us": 0,
+          "cpu_pressure_some_us": 4347,
+          "cpu_usage_us": 225163,
+          "pids": 4
+        },
+        {
+          "offset_s": -2.370659,
+          "memory_bytes": 40058880,
+          "eventos_max": 0,
+          "oom": 0,
+          "memory_pressure_some_us": 0,
+          "cpu_pressure_some_us": 4566,
+          "cpu_usage_us": 302512,
+          "pids": 4
+        },
+        {
+          "offset_s": -2.270046,
+          "memory_bytes": 55193600,
+          "eventos_max": 0,
+          "oom": 0,
+          "memory_pressure_some_us": 0,
+          "cpu_pressure_some_us": 4672,
+          "cpu_usage_us": 388039,
+          "pids": 5
+        },
+        {
+          "offset_s": -2.169326,
+          "memory_bytes": 63094784,
+          "eventos_max": 0,
+          "oom": 0,
+          "memory_pressure_some_us": 0,
+          "cpu_pressure_some_us": 4672,
+          "cpu_usage_us": 488683,
+          "pids": 5
+        },
+        {
+          "offset_s": -2.06867,
+          "memory_bytes": 50315264,
+          "eventos_max": 0,
+          "oom": 0,
+          "memory_pressure_some_us": 0,
+          "cpu_pressure_some_us": 5012,
+          "cpu_usage_us": 509897,
+          "pids": 5
+        },
+        {
+          "offset_s": -1.968067,
+          "memory_bytes": 59461632,
+          "eventos_max": 0,
+          "oom": 0,
+          "memory_pressure_some_us": 0,
+          "cpu_pressure_some_us": 5381,
+          "cpu_usage_us": 519622,
+          "pids": 5
+        },
+        {
+          "offset_s": -1.867544,
+          "memory_bytes": 66867200,
+          "eventos_max": 0,
+          "oom": 0,
+          "memory_pressure_some_us": 0,
+          "cpu_pressure_some_us": 5729,
+          "cpu_usage_us": 530206,
+          "pids": 5
+        },
+        {
+          "offset_s": -1.767054,
+          "memory_bytes": 79454208,
+          "eventos_max": 0,
+          "oom": 0,
+          "memory_pressure_some_us": 0,
+          "cpu_pressure_some_us": 5853,
+          "cpu_usage_us": 577629,
+          "pids": 5
+        },
+        {
+          "offset_s": -1.666548,
+          "memory_bytes": 105164800,
+          "eventos_max": 0,
+          "oom": 0,
+          "memory_pressure_some_us": 0,
+          "cpu_pressure_some_us": 6086,
+          "cpu_usage_us": 614471,
+          "pids": 5
+        },
+        {
+          "offset_s": -1.565997,
+          "memory_bytes": 117022720,
+          "eventos_max": 0,
+          "oom": 0,
+          "memory_pressure_some_us": 0,
+          "cpu_pressure_some_us": 14492,
+          "cpu_usage_us": 648453,
+          "pids": 12
+        },
+        {
+          "offset_s": -1.465294,
+          "memory_bytes": 114884608,
+          "eventos_max": 0,
+          "oom": 0,
+          "memory_pressure_some_us": 0,
+          "cpu_pressure_some_us": 16887,
+          "cpu_usage_us": 701143,
+          "pids": 5
+        },
+        {
+          "offset_s": -1.364684,
+          "memory_bytes": 114270208,
+          "eventos_max": 0,
+          "oom": 0,
+          "memory_pressure_some_us": 0,
+          "cpu_pressure_some_us": 25484,
+          "cpu_usage_us": 788500,
+          "pids": 5
+        },
+        {
+          "offset_s": -1.264246,
+          "memory_bytes": 128253952,
+          "eventos_max": 0,
+          "oom": 0,
+          "memory_pressure_some_us": 0,
+          "cpu_pressure_some_us": 27329,
+          "cpu_usage_us": 855709,
+          "pids": 29
+        },
+        {
+          "offset_s": -1.163085,
+          "memory_bytes": 93847552,
+          "eventos_max": 0,
+          "oom": 0,
+          "memory_pressure_some_us": 6054,
+          "cpu_pressure_some_us": 29409,
+          "cpu_usage_us": 892862,
+          "pids": 37
+        },
+        {
+          "offset_s": -1.058528,
+          "memory_bytes": 102486016,
+          "eventos_max": 0,
+          "oom": 0,
+          "memory_pressure_some_us": 8310,
+          "cpu_pressure_some_us": 29779,
+          "cpu_usage_us": 909750,
+          "pids": 38
+        },
+        {
+          "offset_s": -0.958035,
+          "memory_bytes": 104325120,
+          "eventos_max": 0,
+          "oom": 0,
+          "memory_pressure_some_us": 8310,
+          "cpu_pressure_some_us": 88414,
+          "cpu_usage_us": 1013118,
+          "pids": 39
+        },
+        {
+          "offset_s": -0.857252,
+          "memory_bytes": 104497152,
+          "eventos_max": 0,
+          "oom": 0,
+          "memory_pressure_some_us": 8310,
+          "cpu_pressure_some_us": 189022,
+          "cpu_usage_us": 1114084,
+          "pids": 39
+        },
+        {
+          "offset_s": -0.756527,
+          "memory_bytes": 104497152,
+          "eventos_max": 0,
+          "oom": 0,
+          "memory_pressure_some_us": 8310,
+          "cpu_pressure_some_us": 289655,
+          "cpu_usage_us": 1219238,
+          "pids": 39
+        },
+        {
+          "offset_s": -0.655722,
+          "memory_bytes": 104497152,
+          "eventos_max": 0,
+          "oom": 0,
+          "memory_pressure_some_us": 8310,
+          "cpu_pressure_some_us": 390287,
+          "cpu_usage_us": 1319905,
+          "pids": 39
+        },
+        {
+          "offset_s": -0.555048,
+          "memory_bytes": 104497152,
+          "eventos_max": 0,
+          "oom": 0,
+          "memory_pressure_some_us": 8310,
+          "cpu_pressure_some_us": 490867,
+          "cpu_usage_us": 1420718,
+          "pids": 39
+        },
+        {
+          "offset_s": -0.454351,
+          "memory_bytes": 106037248,
+          "eventos_max": 0,
+          "oom": 0,
+          "memory_pressure_some_us": 8310,
+          "cpu_pressure_some_us": 580817,
+          "cpu_usage_us": 1525722,
+          "pids": 41
+        },
+        {
+          "offset_s": -0.353653,
+          "memory_bytes": 106049536,
+          "eventos_max": 0,
+          "oom": 0,
+          "memory_pressure_some_us": 8310,
+          "cpu_pressure_some_us": 681409,
+          "cpu_usage_us": 1627057,
+          "pids": 41
+        },
+        {
+          "offset_s": -0.252956,
+          "memory_bytes": 106070016,
+          "eventos_max": 0,
+          "oom": 0,
+          "memory_pressure_some_us": 8310,
+          "cpu_pressure_some_us": 781988,
+          "cpu_usage_us": 1728483,
+          "pids": 41
+        },
+        {
+          "offset_s": -0.15226,
+          "memory_bytes": 106135552,
+          "eventos_max": 0,
+          "oom": 0,
+          "memory_pressure_some_us": 8310,
+          "cpu_pressure_some_us": 882559,
+          "cpu_usage_us": 1833760,
+          "pids": 41
+        },
+        {
+          "offset_s": -0.051561,
+          "memory_bytes": 104095744,
+          "eventos_max": 0,
+          "oom": 0,
+          "memory_pressure_some_us": 8310,
+          "cpu_pressure_some_us": 979485,
+          "cpu_usage_us": 1935557,
+          "pids": 41
+        },
+        {
+          "offset_s": 0.049168,
+          "memory_bytes": 104370176,
+          "eventos_max": 0,
+          "oom": 0,
+          "memory_pressure_some_us": 8310,
+          "cpu_pressure_some_us": 1080074,
+          "cpu_usage_us": 2038691,
+          "pids": 41
+        },
+        {
+          "offset_s": 0.149873,
+          "memory_bytes": 106725376,
+          "eventos_max": 0,
+          "oom": 0,
+          "memory_pressure_some_us": 8310,
+          "cpu_pressure_some_us": 1180655,
+          "cpu_usage_us": 2140961,
+          "pids": 41
+        },
+        {
+          "offset_s": 0.250579,
+          "memory_bytes": 106725376,
+          "eventos_max": 0,
+          "oom": 0,
+          "memory_pressure_some_us": 8310,
+          "cpu_pressure_some_us": 1281234,
+          "cpu_usage_us": 2242572,
+          "pids": 41
+        },
+        {
+          "offset_s": 0.351266,
+          "memory_bytes": 106786816,
+          "eventos_max": 0,
+          "oom": 0,
+          "memory_pressure_some_us": 8310,
+          "cpu_pressure_some_us": 1381811,
+          "cpu_usage_us": 2344026,
+          "pids": 41
+        },
+        {
+          "offset_s": 0.452097,
+          "memory_bytes": 107528192,
+          "eventos_max": 0,
+          "oom": 0,
+          "memory_pressure_some_us": 8310,
+          "cpu_pressure_some_us": 1474630,
+          "cpu_usage_us": 2453034,
+          "pids": 41
+        },
+        {
+          "offset_s": 0.552785,
+          "memory_bytes": 107528192,
+          "eventos_max": 0,
+          "oom": 0,
+          "memory_pressure_some_us": 8310,
+          "cpu_pressure_some_us": 1574917,
+          "cpu_usage_us": 2554594,
+          "pids": 41
+        },
+        {
+          "offset_s": 0.653475,
+          "memory_bytes": 107614208,
+          "eventos_max": 0,
+          "oom": 0,
+          "memory_pressure_some_us": 8310,
+          "cpu_pressure_some_us": 1675491,
+          "cpu_usage_us": 2656058,
+          "pids": 41
+        },
+        {
+          "offset_s": 0.754175,
+          "memory_bytes": 107708416,
+          "eventos_max": 0,
+          "oom": 0,
+          "memory_pressure_some_us": 8310,
+          "cpu_pressure_some_us": 1776078,
+          "cpu_usage_us": 2757955,
+          "pids": 41
+        },
+        {
+          "offset_s": 0.854868,
+          "memory_bytes": 107708416,
+          "eventos_max": 0,
+          "oom": 0,
+          "memory_pressure_some_us": 8310,
+          "cpu_pressure_some_us": 1876638,
+          "cpu_usage_us": 2859672,
+          "pids": 41
+        },
+        {
+          "offset_s": 0.955564,
+          "memory_bytes": 107769856,
+          "eventos_max": 0,
+          "oom": 0,
+          "memory_pressure_some_us": 8310,
+          "cpu_pressure_some_us": 1977224,
+          "cpu_usage_us": 2965335,
+          "pids": 41
+        },
+        {
+          "offset_s": 1.056271,
+          "memory_bytes": 107843584,
+          "eventos_max": 0,
+          "oom": 0,
+          "memory_pressure_some_us": 8310,
+          "cpu_pressure_some_us": 2077796,
+          "cpu_usage_us": 3066856,
+          "pids": 41
+        },
+        {
+          "offset_s": 1.156959,
+          "memory_bytes": 107933696,
+          "eventos_max": 0,
+          "oom": 0,
+          "memory_pressure_some_us": 8310,
+          "cpu_pressure_some_us": 2178344,
+          "cpu_usage_us": 3168466,
+          "pids": 41
+        },
+        {
+          "offset_s": 1.257621,
+          "memory_bytes": 107945984,
+          "eventos_max": 0,
+          "oom": 0,
+          "memory_pressure_some_us": 8310,
+          "cpu_pressure_some_us": 2278918,
+          "cpu_usage_us": 3270077,
+          "pids": 41
+        },
+        {
+          "offset_s": 1.358307,
+          "memory_bytes": 108015616,
+          "eventos_max": 0,
+          "oom": 0,
+          "memory_pressure_some_us": 8310,
+          "cpu_pressure_some_us": 2379486,
+          "cpu_usage_us": 3371668,
+          "pids": 41
+        },
+        {
+          "offset_s": 1.459003,
+          "memory_bytes": 108105728,
+          "eventos_max": 0,
+          "oom": 0,
+          "memory_pressure_some_us": 8310,
+          "cpu_pressure_some_us": 2480032,
+          "cpu_usage_us": 3473349,
+          "pids": 41
+        },
+        {
+          "offset_s": 1.559649,
+          "memory_bytes": 108109824,
+          "eventos_max": 0,
+          "oom": 0,
+          "memory_pressure_some_us": 8310,
+          "cpu_pressure_some_us": 2580601,
+          "cpu_usage_us": 3579025,
+          "pids": 41
+        },
+        {
+          "offset_s": 1.660367,
+          "memory_bytes": 108179456,
+          "eventos_max": 0,
+          "oom": 0,
+          "memory_pressure_some_us": 8310,
+          "cpu_pressure_some_us": 2681195,
+          "cpu_usage_us": 3680559,
+          "pids": 41
+        },
+        {
+          "offset_s": 1.761052,
+          "memory_bytes": 108257280,
+          "eventos_max": 0,
+          "oom": 0,
+          "memory_pressure_some_us": 8310,
+          "cpu_pressure_some_us": 2781746,
+          "cpu_usage_us": 3782453,
+          "pids": 41
+        },
+        {
+          "offset_s": 1.861732,
+          "memory_bytes": 108269568,
+          "eventos_max": 0,
+          "oom": 0,
+          "memory_pressure_some_us": 8310,
+          "cpu_pressure_some_us": 2882374,
+          "cpu_usage_us": 3884394,
+          "pids": 41
+        },
+        {
+          "offset_s": 1.962503,
+          "memory_bytes": 108384256,
+          "eventos_max": 0,
+          "oom": 0,
+          "memory_pressure_some_us": 8310,
+          "cpu_pressure_some_us": 2983051,
+          "cpu_usage_us": 3985939,
+          "pids": 41
+        },
+        {
+          "offset_s": 2.063268,
+          "memory_bytes": 108498944,
+          "eventos_max": 0,
+          "oom": 0,
+          "memory_pressure_some_us": 8310,
+          "cpu_pressure_some_us": 3079883,
+          "cpu_usage_us": 4087866,
+          "pids": 41
+        },
+        {
+          "offset_s": 2.164666,
+          "memory_bytes": 108584960,
+          "eventos_max": 0,
+          "oom": 0,
+          "memory_pressure_some_us": 8310,
+          "cpu_pressure_some_us": 3181139,
+          "cpu_usage_us": 4193780,
+          "pids": 41
+        },
+        {
+          "offset_s": 2.265358,
+          "memory_bytes": 108670976,
+          "eventos_max": 0,
+          "oom": 0,
+          "memory_pressure_some_us": 8310,
+          "cpu_pressure_some_us": 3278265,
+          "cpu_usage_us": 4296014,
+          "pids": 41
+        },
+        {
+          "offset_s": 2.366293,
+          "memory_bytes": 108748800,
+          "eventos_max": 0,
+          "oom": 0,
+          "memory_pressure_some_us": 8310,
+          "cpu_pressure_some_us": 3372060,
+          "cpu_usage_us": 4397565,
+          "pids": 41
+        },
+        {
+          "offset_s": 2.467032,
+          "memory_bytes": 108834816,
+          "eventos_max": 0,
+          "oom": 0,
+          "memory_pressure_some_us": 8310,
+          "cpu_pressure_some_us": 3472677,
+          "cpu_usage_us": 4499427,
+          "pids": 41
+        },
+        {
+          "offset_s": 2.567906,
+          "memory_bytes": 108920832,
+          "eventos_max": 0,
+          "oom": 0,
+          "memory_pressure_some_us": 8310,
+          "cpu_pressure_some_us": 3573396,
+          "cpu_usage_us": 4605281,
+          "pids": 41
+        },
+        {
+          "offset_s": 2.668572,
+          "memory_bytes": 109191168,
+          "eventos_max": 0,
+          "oom": 0,
+          "memory_pressure_some_us": 8310,
+          "cpu_pressure_some_us": 3670249,
+          "cpu_usage_us": 4707233,
+          "pids": 41
+        },
+        {
+          "offset_s": 2.769279,
+          "memory_bytes": 109268992,
+          "eventos_max": 0,
+          "oom": 0,
+          "memory_pressure_some_us": 8310,
+          "cpu_pressure_some_us": 3770838,
+          "cpu_usage_us": 4809172,
+          "pids": 41
+        },
+        {
+          "offset_s": 2.869989,
+          "memory_bytes": 109350912,
+          "eventos_max": 0,
+          "oom": 0,
+          "memory_pressure_some_us": 8310,
+          "cpu_pressure_some_us": 3867723,
+          "cpu_usage_us": 4911347,
+          "pids": 41
+        },
+        {
+          "offset_s": 2.970711,
+          "memory_bytes": 109436928,
+          "eventos_max": 0,
+          "oom": 0,
+          "memory_pressure_some_us": 8310,
+          "cpu_pressure_some_us": 3964654,
+          "cpu_usage_us": 5013384,
+          "pids": 41
+        },
+        {
+          "offset_s": 3.071409,
+          "memory_bytes": 109502464,
+          "eventos_max": 0,
+          "oom": 0,
+          "memory_pressure_some_us": 8310,
+          "cpu_pressure_some_us": 4065372,
+          "cpu_usage_us": 5119478,
+          "pids": 41
+        },
+        {
+          "offset_s": 3.172267,
+          "memory_bytes": 109367296,
+          "eventos_max": 0,
+          "oom": 0,
+          "memory_pressure_some_us": 8310,
+          "cpu_pressure_some_us": 4162262,
+          "cpu_usage_us": 5220132,
+          "pids": 41
+        },
+        {
+          "offset_s": 3.272963,
+          "memory_bytes": 109690880,
+          "eventos_max": 0,
+          "oom": 0,
+          "memory_pressure_some_us": 8310,
+          "cpu_pressure_some_us": 4262853,
+          "cpu_usage_us": 5321742,
+          "pids": 41
+        },
+        {
+          "offset_s": 3.373658,
+          "memory_bytes": 109785088,
+          "eventos_max": 0,
+          "oom": 0,
+          "memory_pressure_some_us": 8310,
+          "cpu_pressure_some_us": 4359718,
+          "cpu_usage_us": 5423581,
+          "pids": 41
+        },
+        {
+          "offset_s": 3.474344,
+          "memory_bytes": 109834240,
+          "eventos_max": 0,
+          "oom": 0,
+          "memory_pressure_some_us": 8310,
+          "cpu_pressure_some_us": 4453497,
+          "cpu_usage_us": 5525347,
+          "pids": 41
+        },
+        {
+          "offset_s": 3.575055,
+          "memory_bytes": 109621248,
+          "eventos_max": 0,
+          "oom": 0,
+          "memory_pressure_some_us": 8310,
+          "cpu_pressure_some_us": 4550372,
+          "cpu_usage_us": 5627097,
+          "pids": 41
+        },
+        {
+          "offset_s": 3.676047,
+          "memory_bytes": 109678592,
+          "eventos_max": 0,
+          "oom": 0,
+          "memory_pressure_some_us": 8310,
+          "cpu_pressure_some_us": 4647487,
+          "cpu_usage_us": 5731899,
+          "pids": 41
+        },
+        {
+          "offset_s": 3.776725,
+          "memory_bytes": 109981696,
+          "eventos_max": 0,
+          "oom": 0,
+          "memory_pressure_some_us": 8310,
+          "cpu_pressure_some_us": 4744395,
+          "cpu_usage_us": 5833782,
+          "pids": 41
+        },
+        {
+          "offset_s": 3.877447,
+          "memory_bytes": 110010368,
+          "eventos_max": 0,
+          "oom": 0,
+          "memory_pressure_some_us": 8310,
+          "cpu_pressure_some_us": 4838076,
+          "cpu_usage_us": 5935771,
+          "pids": 41
+        },
+        {
+          "offset_s": 3.978172,
+          "memory_bytes": 110051328,
+          "eventos_max": 0,
+          "oom": 0,
+          "memory_pressure_some_us": 8310,
+          "cpu_pressure_some_us": 4938668,
+          "cpu_usage_us": 6037000,
+          "pids": 41
+        },
+        {
+          "offset_s": 4.078892,
+          "memory_bytes": 106881024,
+          "eventos_max": 0,
+          "oom": 0,
+          "memory_pressure_some_us": 8310,
+          "cpu_pressure_some_us": 5035595,
+          "cpu_usage_us": 6138244,
+          "pids": 41
+        },
+        {
+          "offset_s": 4.179621,
+          "memory_bytes": 103743488,
+          "eventos_max": 0,
+          "oom": 0,
+          "memory_pressure_some_us": 8310,
+          "cpu_pressure_some_us": 5132482,
+          "cpu_usage_us": 6243404,
+          "pids": 41
+        },
+        {
+          "offset_s": 4.280333,
+          "memory_bytes": 103743488,
+          "eventos_max": 0,
+          "oom": 0,
+          "memory_pressure_some_us": 8310,
+          "cpu_pressure_some_us": 5233063,
+          "cpu_usage_us": 6344250,
+          "pids": 41
+        },
+        {
+          "offset_s": 4.381025,
+          "memory_bytes": 103743488,
+          "eventos_max": 0,
+          "oom": 0,
+          "memory_pressure_some_us": 8310,
+          "cpu_pressure_some_us": 5333626,
+          "cpu_usage_us": 6445208,
+          "pids": 41
+        },
+        {
+          "offset_s": 4.481733,
+          "memory_bytes": 103743488,
+          "eventos_max": 0,
+          "oom": 0,
+          "memory_pressure_some_us": 8310,
+          "cpu_pressure_some_us": 5434214,
+          "cpu_usage_us": 6546114,
+          "pids": 41
+        },
+        {
+          "offset_s": 4.58243,
+          "memory_bytes": 103743488,
+          "eventos_max": 0,
+          "oom": 0,
+          "memory_pressure_some_us": 8310,
+          "cpu_pressure_some_us": 5534775,
+          "cpu_usage_us": 6647025,
+          "pids": 41
+        },
+        {
+          "offset_s": 4.683099,
+          "memory_bytes": 103743488,
+          "eventos_max": 0,
+          "oom": 0,
+          "memory_pressure_some_us": 8310,
+          "cpu_pressure_some_us": 5635346,
+          "cpu_usage_us": 6747932,
+          "pids": 41
+        },
+        {
+          "offset_s": 4.783742,
+          "memory_bytes": 103743488,
+          "eventos_max": 0,
+          "oom": 0,
+          "memory_pressure_some_us": 8310,
+          "cpu_pressure_some_us": 5735866,
+          "cpu_usage_us": 6853060,
+          "pids": 41
+        },
+        {
+          "offset_s": 4.884427,
+          "memory_bytes": 103747584,
+          "eventos_max": 0,
+          "oom": 0,
+          "memory_pressure_some_us": 8310,
+          "cpu_pressure_some_us": 5836450,
+          "cpu_usage_us": 6953993,
+          "pids": 41
+        },
+        {
+          "offset_s": 4.985133,
+          "memory_bytes": 103747584,
+          "eventos_max": 0,
+          "oom": 0,
+          "memory_pressure_some_us": 8310,
+          "cpu_pressure_some_us": 5937023,
+          "cpu_usage_us": 7054948,
+          "pids": 41
+        },
+        {
+          "offset_s": 5.085815,
+          "memory_bytes": 104226816,
+          "eventos_max": 0,
+          "oom": 0,
+          "memory_pressure_some_us": 8310,
+          "cpu_pressure_some_us": 6037587,
+          "cpu_usage_us": 7157553,
+          "pids": 41
+        },
+        {
+          "offset_s": 5.186516,
+          "memory_bytes": 103960576,
+          "eventos_max": 0,
+          "oom": 0,
+          "memory_pressure_some_us": 8310,
+          "cpu_pressure_some_us": 6138163,
+          "cpu_usage_us": 7258410,
+          "pids": 41
+        },
+        {
+          "offset_s": 5.287181,
+          "memory_bytes": 103960576,
+          "eventos_max": 0,
+          "oom": 0,
+          "memory_pressure_some_us": 8310,
+          "cpu_pressure_some_us": 6238743,
+          "cpu_usage_us": 7359317,
+          "pids": 41
+        },
+        {
+          "offset_s": 5.387898,
+          "memory_bytes": 103960576,
+          "eventos_max": 0,
+          "oom": 0,
+          "memory_pressure_some_us": 8310,
+          "cpu_pressure_some_us": 6339313,
+          "cpu_usage_us": 7464246,
+          "pids": 41
+        },
+        {
+          "offset_s": 5.488562,
+          "memory_bytes": 103960576,
+          "eventos_max": 0,
+          "oom": 0,
+          "memory_pressure_some_us": 8310,
+          "cpu_pressure_some_us": 6439841,
+          "cpu_usage_us": 7565137,
+          "pids": 41
+        },
+        {
+          "offset_s": 5.589227,
+          "memory_bytes": 102146048,
+          "eventos_max": 0,
+          "oom": 0,
+          "memory_pressure_some_us": 8310,
+          "cpu_pressure_some_us": 6454513,
+          "cpu_usage_us": 7593404,
+          "pids": 37
+        },
+        {
+          "offset_s": 5.689802,
+          "memory_bytes": 102170624,
+          "eventos_max": 0,
+          "oom": 0,
+          "memory_pressure_some_us": 8310,
+          "cpu_pressure_some_us": 6454513,
+          "cpu_usage_us": 7594230,
+          "pids": 37
+        },
+        {
+          "offset_s": 5.790351,
+          "memory_bytes": 102170624,
+          "eventos_max": 0,
+          "oom": 0,
+          "memory_pressure_some_us": 8310,
+          "cpu_pressure_some_us": 6454513,
+          "cpu_usage_us": 7595193,
+          "pids": 37
+        },
+        {
+          "offset_s": 5.890852,
+          "memory_bytes": 101064704,
+          "eventos_max": 0,
+          "oom": 0,
+          "memory_pressure_some_us": 8310,
+          "cpu_pressure_some_us": 6454623,
+          "cpu_usage_us": 7601021,
+          "pids": 37
+        },
+        {
+          "offset_s": 5.991371,
+          "memory_bytes": 90841088,
+          "eventos_max": 0,
+          "oom": 0,
+          "memory_pressure_some_us": 14170,
+          "cpu_pressure_some_us": 6458946,
+          "cpu_usage_us": 7610192,
+          "pids": 5
+        },
+        {
+          "offset_s": 6.091918,
+          "memory_bytes": 87638016,
+          "eventos_max": 0,
+          "oom": 0,
+          "memory_pressure_some_us": 26211,
+          "cpu_pressure_some_us": 6459280,
+          "cpu_usage_us": 7619075,
+          "pids": 5
+        },
+        {
+          "offset_s": 6.192505,
+          "memory_bytes": 120180736,
+          "eventos_max": 0,
+          "oom": 0,
+          "memory_pressure_some_us": 28161,
+          "cpu_pressure_some_us": 6459623,
+          "cpu_usage_us": 7644913,
+          "pids": 5
+        },
+        {
+          "offset_s": 6.293114,
+          "memory_bytes": 136290304,
+          "eventos_max": 123,
+          "oom": 0,
+          "memory_pressure_some_us": 32650,
+          "cpu_pressure_some_us": 6460111,
+          "cpu_usage_us": 7676880,
+          "pids": 5
+        },
+        {
+          "offset_s": 6.393619,
+          "memory_bytes": 136208384,
+          "eventos_max": 289,
+          "oom": 0,
+          "memory_pressure_some_us": 52199,
+          "cpu_pressure_some_us": 6460685,
+          "cpu_usage_us": 7709166,
+          "pids": 5
+        },
+        {
+          "offset_s": 6.494122,
+          "memory_bytes": 136183808,
+          "eventos_max": 327,
+          "oom": 0,
+          "memory_pressure_some_us": 69924,
+          "cpu_pressure_some_us": 6461049,
+          "cpu_usage_us": 7724178,
+          "pids": 5
+        },
+        {
+          "offset_s": 6.594753,
+          "memory_bytes": 136237056,
+          "eventos_max": 372,
+          "oom": 0,
+          "memory_pressure_some_us": 72061,
+          "cpu_pressure_some_us": 6461338,
+          "cpu_usage_us": 7735061,
+          "pids": 6
+        },
+        {
+          "offset_s": 6.69524,
+          "memory_bytes": 136265728,
+          "eventos_max": 453,
+          "oom": 0,
+          "memory_pressure_some_us": 75311,
+          "cpu_pressure_some_us": 6461703,
+          "cpu_usage_us": 7757833,
+          "pids": 6
+        },
+        {
+          "offset_s": 6.795802,
+          "memory_bytes": 136286208,
+          "eventos_max": 553,
+          "oom": 0,
+          "memory_pressure_some_us": 79743,
+          "cpu_pressure_some_us": 6462030,
+          "cpu_usage_us": 7804628,
+          "pids": 6
+        },
+        {
+          "offset_s": 6.896431,
+          "memory_bytes": 136245248,
+          "eventos_max": 603,
+          "oom": 0,
+          "memory_pressure_some_us": 85429,
+          "cpu_pressure_some_us": 6462274,
+          "cpu_usage_us": 7842373,
+          "pids": 6
+        },
+        {
+          "offset_s": 6.996901,
+          "memory_bytes": 136036352,
+          "eventos_max": 650,
+          "oom": 0,
+          "memory_pressure_some_us": 88030,
+          "cpu_pressure_some_us": 6462497,
+          "cpu_usage_us": 7894757,
+          "pids": 5
+        },
+        {
+          "offset_s": 7.097566,
+          "memory_bytes": 78737408,
+          "eventos_max": 664,
+          "oom": 0,
+          "memory_pressure_some_us": 89564,
+          "cpu_pressure_some_us": 6462770,
+          "cpu_usage_us": 7943843,
+          "pids": 5
+        },
+        {
+          "offset_s": 7.198076,
+          "memory_bytes": 107429888,
+          "eventos_max": 664,
+          "oom": 0,
+          "memory_pressure_some_us": 89564,
+          "cpu_pressure_some_us": 6463156,
+          "cpu_usage_us": 7968082,
+          "pids": 5
+        },
+        {
+          "offset_s": 7.29861,
+          "memory_bytes": 136196096,
+          "eventos_max": 738,
+          "oom": 0,
+          "memory_pressure_some_us": 102685,
+          "cpu_pressure_some_us": 6463564,
+          "cpu_usage_us": 7998421,
+          "pids": 5
+        },
+        {
+          "offset_s": 7.399218,
+          "memory_bytes": 136069120,
+          "eventos_max": 912,
+          "oom": 0,
+          "memory_pressure_some_us": 112596,
+          "cpu_pressure_some_us": 6463993,
+          "cpu_usage_us": 8031576,
+          "pids": 5
+        },
+        {
+          "offset_s": 7.499893,
+          "memory_bytes": 136073216,
+          "eventos_max": 953,
+          "oom": 0,
+          "memory_pressure_some_us": 142973,
+          "cpu_pressure_some_us": 6464449,
+          "cpu_usage_us": 8048294,
+          "pids": 5
+        },
+        {
+          "offset_s": 7.60039,
+          "memory_bytes": 136101888,
+          "eventos_max": 996,
+          "oom": 0,
+          "memory_pressure_some_us": 148132,
+          "cpu_pressure_some_us": 6464676,
+          "cpu_usage_us": 8058788,
+          "pids": 6
+        },
+        {
+          "offset_s": 7.700905,
+          "memory_bytes": 136273920,
+          "eventos_max": 1046,
+          "oom": 0,
+          "memory_pressure_some_us": 171049,
+          "cpu_pressure_some_us": 6464932,
+          "cpu_usage_us": 8082353,
+          "pids": 6
+        },
+        {
+          "offset_s": 7.801777,
+          "memory_bytes": 136196096,
+          "eventos_max": 1151,
+          "oom": 0,
+          "memory_pressure_some_us": 173063,
+          "cpu_pressure_some_us": 6465172,
+          "cpu_usage_us": 8127933,
+          "pids": 6
+        },
+        {
+          "offset_s": 7.902336,
+          "memory_bytes": 136093696,
+          "eventos_max": 1206,
+          "oom": 0,
+          "memory_pressure_some_us": 177053,
+          "cpu_pressure_some_us": 6465408,
+          "cpu_usage_us": 8168445,
+          "pids": 6
+        },
+        {
+          "offset_s": 8.002967,
+          "memory_bytes": 136245248,
+          "eventos_max": 1241,
+          "oom": 0,
+          "memory_pressure_some_us": 179389,
+          "cpu_pressure_some_us": 6465556,
+          "cpu_usage_us": 8220507,
+          "pids": 5
+        },
+        {
+          "offset_s": 8.103498,
+          "memory_bytes": 80179200,
+          "eventos_max": 1249,
+          "oom": 0,
+          "memory_pressure_some_us": 180168,
+          "cpu_pressure_some_us": 6465710,
+          "cpu_usage_us": 8265774,
+          "pids": 5
+        },
+        {
+          "offset_s": 8.204125,
+          "memory_bytes": 112287744,
+          "eventos_max": 1249,
+          "oom": 0,
+          "memory_pressure_some_us": 180168,
+          "cpu_pressure_some_us": 6466054,
+          "cpu_usage_us": 8291512,
+          "pids": 5
+        },
+        {
+          "offset_s": 8.304625,
+          "memory_bytes": 136245248,
+          "eventos_max": 1345,
+          "oom": 0,
+          "memory_pressure_some_us": 182760,
+          "cpu_pressure_some_us": 6466379,
+          "cpu_usage_us": 8322890,
+          "pids": 5
+        },
+        {
+          "offset_s": 8.405117,
+          "memory_bytes": 136249344,
+          "eventos_max": 1506,
+          "oom": 0,
+          "memory_pressure_some_us": 189105,
+          "cpu_pressure_some_us": 6466614,
+          "cpu_usage_us": 8355468,
+          "pids": 5
+        },
+        {
+          "offset_s": 8.505629,
+          "memory_bytes": 136114176,
+          "eventos_max": 1546,
+          "oom": 0,
+          "memory_pressure_some_us": 208463,
+          "cpu_pressure_some_us": 6467028,
+          "cpu_usage_us": 8368447,
+          "pids": 5
+        },
+        {
+          "offset_s": 8.606156,
+          "memory_bytes": 136241152,
+          "eventos_max": 1588,
+          "oom": 0,
+          "memory_pressure_some_us": 213449,
+          "cpu_pressure_some_us": 6467365,
+          "cpu_usage_us": 8378596,
+          "pids": 6
+        },
+        {
+          "offset_s": 8.706685,
+          "memory_bytes": 136192000,
+          "eventos_max": 1641,
+          "oom": 0,
+          "memory_pressure_some_us": 220380,
+          "cpu_pressure_some_us": 6467671,
+          "cpu_usage_us": 8402705,
+          "pids": 6
+        },
+        {
+          "offset_s": 8.807189,
+          "memory_bytes": 136282112,
+          "eventos_max": 1731,
+          "oom": 0,
+          "memory_pressure_some_us": 226194,
+          "cpu_pressure_some_us": 6467924,
+          "cpu_usage_us": 8447173,
+          "pids": 6
+        },
+        {
+          "offset_s": 8.907828,
+          "memory_bytes": 136273920,
+          "eventos_max": 1795,
+          "oom": 0,
+          "memory_pressure_some_us": 230452,
+          "cpu_pressure_some_us": 6468244,
+          "cpu_usage_us": 8489508,
+          "pids": 6
+        },
+        {
+          "offset_s": 9.008331,
+          "memory_bytes": 136126464,
+          "eventos_max": 1833,
+          "oom": 0,
+          "memory_pressure_some_us": 237924,
+          "cpu_pressure_some_us": 6468447,
+          "cpu_usage_us": 8538399,
+          "pids": 5
+        },
+        {
+          "offset_s": 9.10898,
+          "memory_bytes": 81199104,
+          "eventos_max": 1835,
+          "oom": 0,
+          "memory_pressure_some_us": 238077,
+          "cpu_pressure_some_us": 6468671,
+          "cpu_usage_us": 8581965,
+          "pids": 5
+        },
+        {
+          "offset_s": 9.209653,
+          "memory_bytes": 122810368,
+          "eventos_max": 1835,
+          "oom": 0,
+          "memory_pressure_some_us": 238077,
+          "cpu_pressure_some_us": 6469042,
+          "cpu_usage_us": 8610357,
+          "pids": 5
+        },
+        {
+          "offset_s": 9.310232,
+          "memory_bytes": 136237056,
+          "eventos_max": 1967,
+          "oom": 0,
+          "memory_pressure_some_us": 243158,
+          "cpu_pressure_some_us": 6469493,
+          "cpu_usage_us": 8643339,
+          "pids": 5
+        },
+        {
+          "offset_s": 9.410858,
+          "memory_bytes": 136241152,
+          "eventos_max": 2095,
+          "oom": 0,
+          "memory_pressure_some_us": 268544,
+          "cpu_pressure_some_us": 6469902,
+          "cpu_usage_us": 8671230,
+          "pids": 5
+        },
+        {
+          "offset_s": 9.511377,
+          "memory_bytes": 136245248,
+          "eventos_max": 2136,
+          "oom": 0,
+          "memory_pressure_some_us": 276489,
+          "cpu_pressure_some_us": 6470204,
+          "cpu_usage_us": 8684260,
+          "pids": 6
+        },
+        {
+          "offset_s": 9.611936,
+          "memory_bytes": 136208384,
+          "eventos_max": 2177,
+          "oom": 0,
+          "memory_pressure_some_us": 278318,
+          "cpu_pressure_some_us": 6470477,
+          "cpu_usage_us": 8696068,
+          "pids": 6
+        },
+        {
+          "offset_s": 9.712529,
+          "memory_bytes": 136187904,
+          "eventos_max": 2241,
+          "oom": 0,
+          "memory_pressure_some_us": 281193,
+          "cpu_pressure_some_us": 6470665,
+          "cpu_usage_us": 8728056,
+          "pids": 6
+        },
+        {
+          "offset_s": 9.813128,
+          "memory_bytes": 136212480,
+          "eventos_max": 2330,
+          "oom": 0,
+          "memory_pressure_some_us": 283112,
+          "cpu_pressure_some_us": 6470840,
+          "cpu_usage_us": 8772327,
+          "pids": 6
+        },
+        {
+          "offset_s": 9.913667,
+          "memory_bytes": 136302592,
+          "eventos_max": 2381,
+          "oom": 0,
+          "memory_pressure_some_us": 290547,
+          "cpu_pressure_some_us": 6471066,
+          "cpu_usage_us": 8809338,
+          "pids": 5
+        },
+        {
+          "offset_s": 10.014163,
+          "memory_bytes": 136208384,
+          "eventos_max": 2413,
+          "oom": 0,
+          "memory_pressure_some_us": 292702,
+          "cpu_pressure_some_us": 6471265,
+          "cpu_usage_us": 8871802,
+          "pids": 5
+        },
+        {
+          "offset_s": 10.114872,
+          "memory_bytes": 79847424,
+          "eventos_max": 2413,
+          "oom": 0,
+          "memory_pressure_some_us": 292702,
+          "cpu_pressure_some_us": 6471419,
+          "cpu_usage_us": 8926041,
+          "pids": 4
+        }
+      ]
+    },
+    {
+      "codec": "OPUS",
+      "chamadas": 2,
+      "p99_interno_ms": 10.88,
+      "pcap_sha256": "da6a97101da89b0c0d62d35f1e42ab6b6a0cd8beafd17aa103abd31837551d61",
+      "sha256_amostras": "d17c4730dae8150049c8ac67600312a955c34a05613ad50511a9ed55da86ad6d",
+      "memory_limit_bytes": 136314880,
+      "antes_patamar": {
+        "offset_s": -0.048704,
+        "memory_bytes": 136314880,
+        "eventos_max": 308,
+        "oom": 0,
+        "memory_pressure_some_us": 129515,
+        "cpu_pressure_some_us": 972186,
+        "cpu_usage_us": 1906395,
+        "pids": 41
+      },
+      "depois_patamar": {
+        "offset_s": 5.087196,
+        "memory_bytes": 136118272,
+        "eventos_max": 323,
+        "oom": 0,
+        "memory_pressure_some_us": 134510,
+        "cpu_pressure_some_us": 6083060,
+        "cpu_usage_us": 7129393,
+        "pids": 39
+      },
+      "amostra_final": {
+        "offset_s": 10.820035,
+        "memory_bytes": 77197312,
+        "eventos_max": 3256,
+        "oom": 0,
+        "memory_pressure_some_us": 529141,
+        "cpu_pressure_some_us": 6522105,
+        "cpu_usage_us": 9150213,
+        "pids": 4
+      },
+      "duracao_patamar_s": 5.00777,
+      "teardown": true,
+      "sessoes_ng_finais": 0,
+      "intervalo_amostragem_ms": 100,
+      "samples": [
+        {
+          "offset_s": -2.665922,
+          "memory_bytes": 15679488,
+          "eventos_max": 0,
+          "oom": 0,
+          "memory_pressure_some_us": 0,
+          "cpu_pressure_some_us": 4891,
+          "cpu_usage_us": 144406,
+          "pids": 4
+        },
+        {
+          "offset_s": -2.56543,
+          "memory_bytes": 24842240,
+          "eventos_max": 0,
+          "oom": 0,
+          "memory_pressure_some_us": 0,
+          "cpu_pressure_some_us": 5060,
+          "cpu_usage_us": 209454,
+          "pids": 4
+        },
+        {
+          "offset_s": -2.464806,
+          "memory_bytes": 39727104,
+          "eventos_max": 0,
+          "oom": 0,
+          "memory_pressure_some_us": 0,
+          "cpu_pressure_some_us": 5268,
+          "cpu_usage_us": 289495,
+          "pids": 4
+        },
+        {
+          "offset_s": -2.364221,
+          "memory_bytes": 63643648,
+          "eventos_max": 0,
+          "oom": 0,
+          "memory_pressure_some_us": 0,
+          "cpu_pressure_some_us": 5487,
+          "cpu_usage_us": 370659,
+          "pids": 5
+        },
+        {
+          "offset_s": -2.263584,
+          "memory_bytes": 49717248,
+          "eventos_max": 0,
+          "oom": 0,
+          "memory_pressure_some_us": 0,
+          "cpu_pressure_some_us": 5495,
+          "cpu_usage_us": 465763,
+          "pids": 4
+        },
+        {
+          "offset_s": -2.162986,
+          "memory_bytes": 65773568,
+          "eventos_max": 0,
+          "oom": 0,
+          "memory_pressure_some_us": 0,
+          "cpu_pressure_some_us": 5687,
+          "cpu_usage_us": 514288,
+          "pids": 5
+        },
+        {
+          "offset_s": -2.062482,
+          "memory_bytes": 114061312,
+          "eventos_max": 0,
+          "oom": 0,
+          "memory_pressure_some_us": 0,
+          "cpu_pressure_some_us": 6134,
+          "cpu_usage_us": 541818,
+          "pids": 5
+        },
+        {
+          "offset_s": -1.961774,
+          "memory_bytes": 136142848,
+          "eventos_max": 104,
+          "oom": 0,
+          "memory_pressure_some_us": 3709,
+          "cpu_pressure_some_us": 6607,
+          "cpu_usage_us": 573257,
+          "pids": 5
+        },
+        {
+          "offset_s": -1.861048,
+          "memory_bytes": 98312192,
+          "eventos_max": 144,
+          "oom": 0,
+          "memory_pressure_some_us": 9850,
+          "cpu_pressure_some_us": 6799,
+          "cpu_usage_us": 592366,
+          "pids": 4
+        },
+        {
+          "offset_s": -1.760464,
+          "memory_bytes": 124575744,
+          "eventos_max": 144,
+          "oom": 0,
+          "memory_pressure_some_us": 34733,
+          "cpu_pressure_some_us": 6935,
+          "cpu_usage_us": 653695,
+          "pids": 5
+        },
+        {
+          "offset_s": -1.659912,
+          "memory_bytes": 100347904,
+          "eventos_max": 201,
+          "oom": 0,
+          "memory_pressure_some_us": 37079,
+          "cpu_pressure_some_us": 7058,
+          "cpu_usage_us": 719075,
+          "pids": 5
+        },
+        {
+          "offset_s": -1.559379,
+          "memory_bytes": 108527616,
+          "eventos_max": 201,
+          "oom": 0,
+          "memory_pressure_some_us": 42537,
+          "cpu_pressure_some_us": 7443,
+          "cpu_usage_us": 733092,
+          "pids": 5
+        },
+        {
+          "offset_s": -1.458801,
+          "memory_bytes": 116781056,
+          "eventos_max": 201,
+          "oom": 0,
+          "memory_pressure_some_us": 78409,
+          "cpu_pressure_some_us": 8059,
+          "cpu_usage_us": 744682,
+          "pids": 5
+        },
+        {
+          "offset_s": -1.358326,
+          "memory_bytes": 127905792,
+          "eventos_max": 201,
+          "oom": 0,
+          "memory_pressure_some_us": 99533,
+          "cpu_pressure_some_us": 8441,
+          "cpu_usage_us": 779060,
+          "pids": 5
+        },
+        {
+          "offset_s": -1.257673,
+          "memory_bytes": 136130560,
+          "eventos_max": 237,
+          "oom": 0,
+          "memory_pressure_some_us": 119692,
+          "cpu_pressure_some_us": 10381,
+          "cpu_usage_us": 810107,
+          "pids": 28
+        },
+        {
+          "offset_s": -1.157139,
+          "memory_bytes": 136278016,
+          "eventos_max": 267,
+          "oom": 0,
+          "memory_pressure_some_us": 120438,
+          "cpu_pressure_some_us": 12711,
+          "cpu_usage_us": 832197,
+          "pids": 36
+        },
+        {
+          "offset_s": -1.056633,
+          "memory_bytes": 136105984,
+          "eventos_max": 297,
+          "oom": 0,
+          "memory_pressure_some_us": 128904,
+          "cpu_pressure_some_us": 13576,
+          "cpu_usage_us": 875460,
+          "pids": 38
+        },
+        {
+          "offset_s": -0.955206,
+          "memory_bytes": 136310784,
+          "eventos_max": 301,
+          "oom": 0,
+          "memory_pressure_some_us": 129045,
+          "cpu_pressure_some_us": 78452,
+          "cpu_usage_us": 982655,
+          "pids": 39
+        },
+        {
+          "offset_s": -0.85446,
+          "memory_bytes": 136306688,
+          "eventos_max": 301,
+          "oom": 0,
+          "memory_pressure_some_us": 129045,
+          "cpu_pressure_some_us": 179053,
+          "cpu_usage_us": 1083600,
+          "pids": 39
+        },
+        {
+          "offset_s": -0.753747,
+          "memory_bytes": 136306688,
+          "eventos_max": 301,
+          "oom": 0,
+          "memory_pressure_some_us": 129045,
+          "cpu_pressure_some_us": 279668,
+          "cpu_usage_us": 1184457,
+          "pids": 39
+        },
+        {
+          "offset_s": -0.653006,
+          "memory_bytes": 136306688,
+          "eventos_max": 301,
+          "oom": 0,
+          "memory_pressure_some_us": 129045,
+          "cpu_pressure_some_us": 380262,
+          "cpu_usage_us": 1285366,
+          "pids": 39
+        },
+        {
+          "offset_s": -0.552302,
+          "memory_bytes": 136306688,
+          "eventos_max": 301,
+          "oom": 0,
+          "memory_pressure_some_us": 129045,
+          "cpu_pressure_some_us": 480875,
+          "cpu_usage_us": 1390273,
+          "pids": 39
+        },
+        {
+          "offset_s": -0.451568,
+          "memory_bytes": 136171520,
+          "eventos_max": 308,
+          "oom": 0,
+          "memory_pressure_some_us": 129515,
+          "cpu_pressure_some_us": 570942,
+          "cpu_usage_us": 1496320,
+          "pids": 41
+        },
+        {
+          "offset_s": -0.350854,
+          "memory_bytes": 136179712,
+          "eventos_max": 308,
+          "oom": 0,
+          "memory_pressure_some_us": 129515,
+          "cpu_pressure_some_us": 671525,
+          "cpu_usage_us": 1597696,
+          "pids": 41
+        },
+        {
+          "offset_s": -0.250152,
+          "memory_bytes": 136245248,
+          "eventos_max": 308,
+          "oom": 0,
+          "memory_pressure_some_us": 129515,
+          "cpu_pressure_some_us": 772118,
+          "cpu_usage_us": 1699137,
+          "pids": 41
+        },
+        {
+          "offset_s": -0.149419,
+          "memory_bytes": 136310784,
+          "eventos_max": 308,
+          "oom": 0,
+          "memory_pressure_some_us": 129515,
+          "cpu_pressure_some_us": 872727,
+          "cpu_usage_us": 1800774,
+          "pids": 41
+        },
+        {
+          "offset_s": -0.048704,
+          "memory_bytes": 136314880,
+          "eventos_max": 308,
+          "oom": 0,
+          "memory_pressure_some_us": 129515,
+          "cpu_pressure_some_us": 972186,
+          "cpu_usage_us": 1906395,
+          "pids": 41
+        },
+        {
+          "offset_s": 0.052034,
+          "memory_bytes": 136105984,
+          "eventos_max": 310,
+          "oom": 0,
+          "memory_pressure_some_us": 129528,
+          "cpu_pressure_some_us": 1068359,
+          "cpu_usage_us": 2009528,
+          "pids": 43
+        },
+        {
+          "offset_s": 0.152735,
+          "memory_bytes": 136192000,
+          "eventos_max": 310,
+          "oom": 0,
+          "memory_pressure_some_us": 129528,
+          "cpu_pressure_some_us": 1168934,
+          "cpu_usage_us": 2111341,
+          "pids": 43
+        },
+        {
+          "offset_s": 0.253426,
+          "memory_bytes": 136282112,
+          "eventos_max": 310,
+          "oom": 0,
+          "memory_pressure_some_us": 129528,
+          "cpu_pressure_some_us": 1269508,
+          "cpu_usage_us": 2213134,
+          "pids": 43
+        },
+        {
+          "offset_s": 0.354125,
+          "memory_bytes": 136105984,
+          "eventos_max": 311,
+          "oom": 0,
+          "memory_pressure_some_us": 129528,
+          "cpu_pressure_some_us": 1370104,
+          "cpu_usage_us": 2314866,
+          "pids": 43
+        },
+        {
+          "offset_s": 0.454835,
+          "memory_bytes": 136294400,
+          "eventos_max": 311,
+          "oom": 0,
+          "memory_pressure_some_us": 129528,
+          "cpu_pressure_some_us": 1466916,
+          "cpu_usage_us": 2419176,
+          "pids": 43
+        },
+        {
+          "offset_s": 0.555542,
+          "memory_bytes": 136118272,
+          "eventos_max": 312,
+          "oom": 0,
+          "memory_pressure_some_us": 129528,
+          "cpu_pressure_some_us": 1567495,
+          "cpu_usage_us": 2525413,
+          "pids": 43
+        },
+        {
+          "offset_s": 0.65624,
+          "memory_bytes": 136216576,
+          "eventos_max": 312,
+          "oom": 0,
+          "memory_pressure_some_us": 129528,
+          "cpu_pressure_some_us": 1668074,
+          "cpu_usage_us": 2627149,
+          "pids": 43
+        },
+        {
+          "offset_s": 0.75693,
+          "memory_bytes": 136306688,
+          "eventos_max": 312,
+          "oom": 0,
+          "memory_pressure_some_us": 129528,
+          "cpu_pressure_some_us": 1768653,
+          "cpu_usage_us": 2729151,
+          "pids": 43
+        },
+        {
+          "offset_s": 0.857631,
+          "memory_bytes": 136196096,
+          "eventos_max": 313,
+          "oom": 0,
+          "memory_pressure_some_us": 129528,
+          "cpu_pressure_some_us": 1869215,
+          "cpu_usage_us": 2831430,
+          "pids": 43
+        },
+        {
+          "offset_s": 0.95831,
+          "memory_bytes": 136282112,
+          "eventos_max": 313,
+          "oom": 0,
+          "memory_pressure_some_us": 129528,
+          "cpu_pressure_some_us": 1962882,
+          "cpu_usage_us": 2933472,
+          "pids": 43
+        },
+        {
+          "offset_s": 1.059042,
+          "memory_bytes": 136179712,
+          "eventos_max": 314,
+          "oom": 0,
+          "memory_pressure_some_us": 129528,
+          "cpu_pressure_some_us": 2063485,
+          "cpu_usage_us": 3035758,
+          "pids": 43
+        },
+        {
+          "offset_s": 1.159797,
+          "memory_bytes": 136269824,
+          "eventos_max": 314,
+          "oom": 0,
+          "memory_pressure_some_us": 129528,
+          "cpu_pressure_some_us": 2160344,
+          "cpu_usage_us": 3141993,
+          "pids": 43
+        },
+        {
+          "offset_s": 1.260498,
+          "memory_bytes": 136101888,
+          "eventos_max": 315,
+          "oom": 0,
+          "memory_pressure_some_us": 129528,
+          "cpu_pressure_some_us": 2260941,
+          "cpu_usage_us": 3244053,
+          "pids": 43
+        },
+        {
+          "offset_s": 1.36121,
+          "memory_bytes": 136187904,
+          "eventos_max": 315,
+          "oom": 0,
+          "memory_pressure_some_us": 129528,
+          "cpu_pressure_some_us": 2361526,
+          "cpu_usage_us": 3345965,
+          "pids": 43
+        },
+        {
+          "offset_s": 1.461925,
+          "memory_bytes": 136282112,
+          "eventos_max": 315,
+          "oom": 0,
+          "memory_pressure_some_us": 129528,
+          "cpu_pressure_some_us": 2462106,
+          "cpu_usage_us": 3447868,
+          "pids": 43
+        },
+        {
+          "offset_s": 1.562631,
+          "memory_bytes": 136105984,
+          "eventos_max": 316,
+          "oom": 0,
+          "memory_pressure_some_us": 129528,
+          "cpu_pressure_some_us": 2562701,
+          "cpu_usage_us": 3549893,
+          "pids": 43
+        },
+        {
+          "offset_s": 1.663339,
+          "memory_bytes": 136196096,
+          "eventos_max": 316,
+          "oom": 0,
+          "memory_pressure_some_us": 129528,
+          "cpu_pressure_some_us": 2663280,
+          "cpu_usage_us": 3656175,
+          "pids": 43
+        },
+        {
+          "offset_s": 1.76405,
+          "memory_bytes": 136282112,
+          "eventos_max": 316,
+          "oom": 0,
+          "memory_pressure_some_us": 129528,
+          "cpu_pressure_some_us": 2763842,
+          "cpu_usage_us": 3757817,
+          "pids": 43
+        },
+        {
+          "offset_s": 1.86474,
+          "memory_bytes": 136105984,
+          "eventos_max": 317,
+          "oom": 0,
+          "memory_pressure_some_us": 129528,
+          "cpu_pressure_some_us": 2864417,
+          "cpu_usage_us": 3859916,
+          "pids": 43
+        },
+        {
+          "offset_s": 1.965428,
+          "memory_bytes": 136196096,
+          "eventos_max": 317,
+          "oom": 0,
+          "memory_pressure_some_us": 129528,
+          "cpu_pressure_some_us": 2964999,
+          "cpu_usage_us": 3961777,
+          "pids": 43
+        },
+        {
+          "offset_s": 2.066131,
+          "memory_bytes": 136282112,
+          "eventos_max": 317,
+          "oom": 0,
+          "memory_pressure_some_us": 129528,
+          "cpu_pressure_some_us": 3065576,
+          "cpu_usage_us": 4063673,
+          "pids": 43
+        },
+        {
+          "offset_s": 2.166831,
+          "memory_bytes": 136105984,
+          "eventos_max": 318,
+          "oom": 0,
+          "memory_pressure_some_us": 129528,
+          "cpu_pressure_some_us": 3166169,
+          "cpu_usage_us": 4165618,
+          "pids": 43
+        },
+        {
+          "offset_s": 2.26756,
+          "memory_bytes": 136159232,
+          "eventos_max": 318,
+          "oom": 0,
+          "memory_pressure_some_us": 129528,
+          "cpu_pressure_some_us": 3266792,
+          "cpu_usage_us": 4271668,
+          "pids": 43
+        },
+        {
+          "offset_s": 2.368272,
+          "memory_bytes": 136208384,
+          "eventos_max": 318,
+          "oom": 0,
+          "memory_pressure_some_us": 129528,
+          "cpu_pressure_some_us": 3367361,
+          "cpu_usage_us": 4373357,
+          "pids": 43
+        },
+        {
+          "offset_s": 2.468962,
+          "memory_bytes": 136245248,
+          "eventos_max": 318,
+          "oom": 0,
+          "memory_pressure_some_us": 129528,
+          "cpu_pressure_some_us": 3467947,
+          "cpu_usage_us": 4475121,
+          "pids": 43
+        },
+        {
+          "offset_s": 2.569693,
+          "memory_bytes": 136302592,
+          "eventos_max": 318,
+          "oom": 0,
+          "memory_pressure_some_us": 129528,
+          "cpu_pressure_some_us": 3568548,
+          "cpu_usage_us": 4576986,
+          "pids": 43
+        },
+        {
+          "offset_s": 2.670401,
+          "memory_bytes": 136089600,
+          "eventos_max": 319,
+          "oom": 0,
+          "memory_pressure_some_us": 129614,
+          "cpu_pressure_some_us": 3669127,
+          "cpu_usage_us": 4678750,
+          "pids": 43
+        },
+        {
+          "offset_s": 2.771093,
+          "memory_bytes": 136130560,
+          "eventos_max": 319,
+          "oom": 0,
+          "memory_pressure_some_us": 129614,
+          "cpu_pressure_some_us": 3769699,
+          "cpu_usage_us": 4780562,
+          "pids": 43
+        },
+        {
+          "offset_s": 2.871752,
+          "memory_bytes": 136175616,
+          "eventos_max": 319,
+          "oom": 0,
+          "memory_pressure_some_us": 129614,
+          "cpu_pressure_some_us": 3870237,
+          "cpu_usage_us": 4886471,
+          "pids": 43
+        },
+        {
+          "offset_s": 2.972434,
+          "memory_bytes": 136265728,
+          "eventos_max": 319,
+          "oom": 0,
+          "memory_pressure_some_us": 129614,
+          "cpu_pressure_some_us": 3970807,
+          "cpu_usage_us": 4988348,
+          "pids": 43
+        },
+        {
+          "offset_s": 3.073138,
+          "memory_bytes": 136101888,
+          "eventos_max": 320,
+          "oom": 0,
+          "memory_pressure_some_us": 129614,
+          "cpu_pressure_some_us": 4071395,
+          "cpu_usage_us": 5090284,
+          "pids": 43
+        },
+        {
+          "offset_s": 3.17383,
+          "memory_bytes": 136192000,
+          "eventos_max": 320,
+          "oom": 0,
+          "memory_pressure_some_us": 129614,
+          "cpu_pressure_some_us": 4171982,
+          "cpu_usage_us": 5192070,
+          "pids": 43
+        },
+        {
+          "offset_s": 3.274553,
+          "memory_bytes": 136278016,
+          "eventos_max": 320,
+          "oom": 0,
+          "memory_pressure_some_us": 129614,
+          "cpu_pressure_some_us": 4272576,
+          "cpu_usage_us": 5293906,
+          "pids": 43
+        },
+        {
+          "offset_s": 3.375245,
+          "memory_bytes": 136110080,
+          "eventos_max": 321,
+          "oom": 0,
+          "memory_pressure_some_us": 129614,
+          "cpu_pressure_some_us": 4373153,
+          "cpu_usage_us": 5395865,
+          "pids": 43
+        },
+        {
+          "offset_s": 3.475999,
+          "memory_bytes": 136105984,
+          "eventos_max": 322,
+          "oom": 0,
+          "memory_pressure_some_us": 134077,
+          "cpu_pressure_some_us": 4473726,
+          "cpu_usage_us": 5501846,
+          "pids": 43
+        },
+        {
+          "offset_s": 3.576664,
+          "memory_bytes": 136151040,
+          "eventos_max": 322,
+          "oom": 0,
+          "memory_pressure_some_us": 134510,
+          "cpu_pressure_some_us": 4574301,
+          "cpu_usage_us": 5603111,
+          "pids": 41
+        },
+        {
+          "offset_s": 3.677353,
+          "memory_bytes": 136163328,
+          "eventos_max": 322,
+          "oom": 0,
+          "memory_pressure_some_us": 134510,
+          "cpu_pressure_some_us": 4674880,
+          "cpu_usage_us": 5704584,
+          "pids": 41
+        },
+        {
+          "offset_s": 3.778053,
+          "memory_bytes": 136167424,
+          "eventos_max": 322,
+          "oom": 0,
+          "memory_pressure_some_us": 134510,
+          "cpu_pressure_some_us": 4775468,
+          "cpu_usage_us": 5806098,
+          "pids": 41
+        },
+        {
+          "offset_s": 3.878768,
+          "memory_bytes": 136175616,
+          "eventos_max": 322,
+          "oom": 0,
+          "memory_pressure_some_us": 134510,
+          "cpu_pressure_some_us": 4876053,
+          "cpu_usage_us": 5907879,
+          "pids": 41
+        },
+        {
+          "offset_s": 3.979455,
+          "memory_bytes": 136175616,
+          "eventos_max": 322,
+          "oom": 0,
+          "memory_pressure_some_us": 134510,
+          "cpu_pressure_some_us": 4976644,
+          "cpu_usage_us": 6013547,
+          "pids": 39
+        },
+        {
+          "offset_s": 4.080166,
+          "memory_bytes": 136175616,
+          "eventos_max": 322,
+          "oom": 0,
+          "memory_pressure_some_us": 134510,
+          "cpu_pressure_some_us": 5077220,
+          "cpu_usage_us": 6114051,
+          "pids": 39
+        },
+        {
+          "offset_s": 4.180869,
+          "memory_bytes": 136175616,
+          "eventos_max": 322,
+          "oom": 0,
+          "memory_pressure_some_us": 134510,
+          "cpu_pressure_some_us": 5177786,
+          "cpu_usage_us": 6215003,
+          "pids": 39
+        },
+        {
+          "offset_s": 4.281549,
+          "memory_bytes": 136175616,
+          "eventos_max": 322,
+          "oom": 0,
+          "memory_pressure_some_us": 134510,
+          "cpu_pressure_some_us": 5278334,
+          "cpu_usage_us": 6315915,
+          "pids": 39
+        },
+        {
+          "offset_s": 4.382218,
+          "memory_bytes": 136175616,
+          "eventos_max": 322,
+          "oom": 0,
+          "memory_pressure_some_us": 134510,
+          "cpu_pressure_some_us": 5378929,
+          "cpu_usage_us": 6416833,
+          "pids": 39
+        },
+        {
+          "offset_s": 4.482934,
+          "memory_bytes": 136175616,
+          "eventos_max": 322,
+          "oom": 0,
+          "memory_pressure_some_us": 134510,
+          "cpu_pressure_some_us": 5479534,
+          "cpu_usage_us": 6517823,
+          "pids": 39
+        },
+        {
+          "offset_s": 4.58367,
+          "memory_bytes": 136175616,
+          "eventos_max": 322,
+          "oom": 0,
+          "memory_pressure_some_us": 134510,
+          "cpu_pressure_some_us": 5580142,
+          "cpu_usage_us": 6622905,
+          "pids": 39
+        },
+        {
+          "offset_s": 4.684395,
+          "memory_bytes": 136179712,
+          "eventos_max": 322,
+          "oom": 0,
+          "memory_pressure_some_us": 134510,
+          "cpu_pressure_some_us": 5680747,
+          "cpu_usage_us": 6723825,
+          "pids": 39
+        },
+        {
+          "offset_s": 4.785109,
+          "memory_bytes": 136179712,
+          "eventos_max": 322,
+          "oom": 0,
+          "memory_pressure_some_us": 134510,
+          "cpu_pressure_some_us": 5781328,
+          "cpu_usage_us": 6824818,
+          "pids": 39
+        },
+        {
+          "offset_s": 4.885805,
+          "memory_bytes": 136179712,
+          "eventos_max": 322,
+          "oom": 0,
+          "memory_pressure_some_us": 134510,
+          "cpu_pressure_some_us": 5881893,
+          "cpu_usage_us": 6925915,
+          "pids": 39
+        },
+        {
+          "offset_s": 4.986495,
+          "memory_bytes": 136179712,
+          "eventos_max": 322,
+          "oom": 0,
+          "memory_pressure_some_us": 134510,
+          "cpu_pressure_some_us": 5982481,
+          "cpu_usage_us": 7026844,
+          "pids": 39
+        },
+        {
+          "offset_s": 5.087196,
+          "memory_bytes": 136118272,
+          "eventos_max": 323,
+          "oom": 0,
+          "memory_pressure_some_us": 134510,
+          "cpu_pressure_some_us": 6083060,
+          "cpu_usage_us": 7129393,
+          "pids": 39
+        },
+        {
+          "offset_s": 5.187896,
+          "memory_bytes": 136118272,
+          "eventos_max": 323,
+          "oom": 0,
+          "memory_pressure_some_us": 134510,
+          "cpu_pressure_some_us": 6183659,
+          "cpu_usage_us": 7234352,
+          "pids": 39
+        },
+        {
+          "offset_s": 5.288598,
+          "memory_bytes": 136118272,
+          "eventos_max": 323,
+          "oom": 0,
+          "memory_pressure_some_us": 134510,
+          "cpu_pressure_some_us": 6284245,
+          "cpu_usage_us": 7335303,
+          "pids": 39
+        },
+        {
+          "offset_s": 5.389313,
+          "memory_bytes": 136118272,
+          "eventos_max": 323,
+          "oom": 0,
+          "memory_pressure_some_us": 134510,
+          "cpu_pressure_some_us": 6384849,
+          "cpu_usage_us": 7436384,
+          "pids": 39
+        },
+        {
+          "offset_s": 5.490132,
+          "memory_bytes": 136118272,
+          "eventos_max": 323,
+          "oom": 0,
+          "memory_pressure_some_us": 134510,
+          "cpu_pressure_some_us": 6485535,
+          "cpu_usage_us": 7537297,
+          "pids": 39
+        },
+        {
+          "offset_s": 5.590857,
+          "memory_bytes": 133398528,
+          "eventos_max": 325,
+          "oom": 0,
+          "memory_pressure_some_us": 134647,
+          "cpu_pressure_some_us": 6504862,
+          "cpu_usage_us": 7569202,
+          "pids": 37
+        },
+        {
+          "offset_s": 5.691358,
+          "memory_bytes": 133492736,
+          "eventos_max": 325,
+          "oom": 0,
+          "memory_pressure_some_us": 134647,
+          "cpu_pressure_some_us": 6504862,
+          "cpu_usage_us": 7569958,
+          "pids": 37
+        },
+        {
+          "offset_s": 5.791876,
+          "memory_bytes": 133492736,
+          "eventos_max": 325,
+          "oom": 0,
+          "memory_pressure_some_us": 134647,
+          "cpu_pressure_some_us": 6504862,
+          "cpu_usage_us": 7570909,
+          "pids": 37
+        },
+        {
+          "offset_s": 5.892372,
+          "memory_bytes": 121782272,
+          "eventos_max": 325,
+          "oom": 0,
+          "memory_pressure_some_us": 135189,
+          "cpu_pressure_some_us": 6507212,
+          "cpu_usage_us": 7582059,
+          "pids": 5
+        },
+        {
+          "offset_s": 5.992851,
+          "memory_bytes": 125575168,
+          "eventos_max": 325,
+          "oom": 0,
+          "memory_pressure_some_us": 140853,
+          "cpu_pressure_some_us": 6507556,
+          "cpu_usage_us": 7586374,
+          "pids": 5
+        },
+        {
+          "offset_s": 6.093377,
+          "memory_bytes": 125726720,
+          "eventos_max": 325,
+          "oom": 0,
+          "memory_pressure_some_us": 160757,
+          "cpu_pressure_some_us": 6507973,
+          "cpu_usage_us": 7604304,
+          "pids": 5
+        },
+        {
+          "offset_s": 6.194028,
+          "memory_bytes": 136306688,
+          "eventos_max": 406,
+          "oom": 0,
+          "memory_pressure_some_us": 207334,
+          "cpu_pressure_some_us": 6508409,
+          "cpu_usage_us": 7629663,
+          "pids": 5
+        },
+        {
+          "offset_s": 6.29458,
+          "memory_bytes": 136118272,
+          "eventos_max": 589,
+          "oom": 0,
+          "memory_pressure_some_us": 216744,
+          "cpu_pressure_some_us": 6508874,
+          "cpu_usage_us": 7663931,
+          "pids": 5
+        },
+        {
+          "offset_s": 6.395169,
+          "memory_bytes": 136069120,
+          "eventos_max": 673,
+          "oom": 0,
+          "memory_pressure_some_us": 240943,
+          "cpu_pressure_some_us": 6509253,
+          "cpu_usage_us": 7685007,
+          "pids": 5
+        },
+        {
+          "offset_s": 6.495825,
+          "memory_bytes": 136224768,
+          "eventos_max": 714,
+          "oom": 0,
+          "memory_pressure_some_us": 242017,
+          "cpu_pressure_some_us": 6509437,
+          "cpu_usage_us": 7697058,
+          "pids": 6
+        },
+        {
+          "offset_s": 6.596367,
+          "memory_bytes": 136196096,
+          "eventos_max": 759,
+          "oom": 0,
+          "memory_pressure_some_us": 244255,
+          "cpu_pressure_some_us": 6509692,
+          "cpu_usage_us": 7715358,
+          "pids": 6
+        },
+        {
+          "offset_s": 6.696995,
+          "memory_bytes": 136278016,
+          "eventos_max": 820,
+          "oom": 0,
+          "memory_pressure_some_us": 247410,
+          "cpu_pressure_some_us": 6509985,
+          "cpu_usage_us": 7751749,
+          "pids": 6
+        },
+        {
+          "offset_s": 6.797478,
+          "memory_bytes": 136192000,
+          "eventos_max": 886,
+          "oom": 0,
+          "memory_pressure_some_us": 251009,
+          "cpu_pressure_some_us": 6510271,
+          "cpu_usage_us": 7795913,
+          "pids": 6
+        },
+        {
+          "offset_s": 6.898008,
+          "memory_bytes": 136114176,
+          "eventos_max": 938,
+          "oom": 0,
+          "memory_pressure_some_us": 254824,
+          "cpu_pressure_some_us": 6510632,
+          "cpu_usage_us": 7854605,
+          "pids": 5
+        },
+        {
+          "offset_s": 6.998647,
+          "memory_bytes": 79122432,
+          "eventos_max": 951,
+          "oom": 0,
+          "memory_pressure_some_us": 263028,
+          "cpu_pressure_some_us": 6510875,
+          "cpu_usage_us": 7904530,
+          "pids": 5
+        },
+        {
+          "offset_s": 7.099156,
+          "memory_bytes": 111689728,
+          "eventos_max": 951,
+          "oom": 0,
+          "memory_pressure_some_us": 264414,
+          "cpu_pressure_some_us": 6511279,
+          "cpu_usage_us": 7930969,
+          "pids": 5
+        },
+        {
+          "offset_s": 7.199755,
+          "memory_bytes": 136212480,
+          "eventos_max": 1040,
+          "oom": 0,
+          "memory_pressure_some_us": 267730,
+          "cpu_pressure_some_us": 6511693,
+          "cpu_usage_us": 7961992,
+          "pids": 5
+        },
+        {
+          "offset_s": 7.300227,
+          "memory_bytes": 136093696,
+          "eventos_max": 1201,
+          "oom": 0,
+          "memory_pressure_some_us": 286487,
+          "cpu_pressure_some_us": 6512224,
+          "cpu_usage_us": 7994279,
+          "pids": 5
+        },
+        {
+          "offset_s": 7.400786,
+          "memory_bytes": 136167424,
+          "eventos_max": 1242,
+          "oom": 0,
+          "memory_pressure_some_us": 298850,
+          "cpu_pressure_some_us": 6512566,
+          "cpu_usage_us": 8008708,
+          "pids": 5
+        },
+        {
+          "offset_s": 7.501336,
+          "memory_bytes": 136138752,
+          "eventos_max": 1285,
+          "oom": 0,
+          "memory_pressure_some_us": 300357,
+          "cpu_pressure_some_us": 6512775,
+          "cpu_usage_us": 8019766,
+          "pids": 6
+        },
+        {
+          "offset_s": 7.601953,
+          "memory_bytes": 136130560,
+          "eventos_max": 1349,
+          "oom": 0,
+          "memory_pressure_some_us": 303023,
+          "cpu_pressure_some_us": 6513053,
+          "cpu_usage_us": 8045479,
+          "pids": 6
+        },
+        {
+          "offset_s": 7.702671,
+          "memory_bytes": 136187904,
+          "eventos_max": 1455,
+          "oom": 0,
+          "memory_pressure_some_us": 305648,
+          "cpu_pressure_some_us": 6513295,
+          "cpu_usage_us": 8090697,
+          "pids": 6
+        },
+        {
+          "offset_s": 7.803293,
+          "memory_bytes": 136286208,
+          "eventos_max": 1498,
+          "oom": 0,
+          "memory_pressure_some_us": 318986,
+          "cpu_pressure_some_us": 6513574,
+          "cpu_usage_us": 8131896,
+          "pids": 5
+        },
+        {
+          "offset_s": 7.903764,
+          "memory_bytes": 136265728,
+          "eventos_max": 1540,
+          "oom": 0,
+          "memory_pressure_some_us": 321964,
+          "cpu_pressure_some_us": 6513712,
+          "cpu_usage_us": 8180055,
+          "pids": 5
+        },
+        {
+          "offset_s": 8.00424,
+          "memory_bytes": 81121280,
+          "eventos_max": 1542,
+          "oom": 0,
+          "memory_pressure_some_us": 321989,
+          "cpu_pressure_some_us": 6513983,
+          "cpu_usage_us": 8227831,
+          "pids": 5
+        },
+        {
+          "offset_s": 8.104848,
+          "memory_bytes": 125714432,
+          "eventos_max": 1542,
+          "oom": 0,
+          "memory_pressure_some_us": 321989,
+          "cpu_pressure_some_us": 6514365,
+          "cpu_usage_us": 8255456,
+          "pids": 5
+        },
+        {
+          "offset_s": 8.205346,
+          "memory_bytes": 136253440,
+          "eventos_max": 1688,
+          "oom": 0,
+          "memory_pressure_some_us": 327888,
+          "cpu_pressure_some_us": 6514942,
+          "cpu_usage_us": 8288762,
+          "pids": 5
+        },
+        {
+          "offset_s": 8.306499,
+          "memory_bytes": 136265728,
+          "eventos_max": 1804,
+          "oom": 0,
+          "memory_pressure_some_us": 360713,
+          "cpu_pressure_some_us": 6515338,
+          "cpu_usage_us": 8313655,
+          "pids": 5
+        },
+        {
+          "offset_s": 8.406959,
+          "memory_bytes": 136294400,
+          "eventos_max": 1845,
+          "oom": 0,
+          "memory_pressure_some_us": 377802,
+          "cpu_pressure_some_us": 6515629,
+          "cpu_usage_us": 8326667,
+          "pids": 6
+        },
+        {
+          "offset_s": 8.507444,
+          "memory_bytes": 136196096,
+          "eventos_max": 1891,
+          "oom": 0,
+          "memory_pressure_some_us": 384697,
+          "cpu_pressure_some_us": 6515952,
+          "cpu_usage_us": 8341983,
+          "pids": 6
+        },
+        {
+          "offset_s": 8.608114,
+          "memory_bytes": 136290304,
+          "eventos_max": 1968,
+          "oom": 0,
+          "memory_pressure_some_us": 394013,
+          "cpu_pressure_some_us": 6516180,
+          "cpu_usage_us": 8375696,
+          "pids": 6
+        },
+        {
+          "offset_s": 8.708622,
+          "memory_bytes": 136282112,
+          "eventos_max": 2054,
+          "oom": 0,
+          "memory_pressure_some_us": 396397,
+          "cpu_pressure_some_us": 6516380,
+          "cpu_usage_us": 8419587,
+          "pids": 6
+        },
+        {
+          "offset_s": 8.809101,
+          "memory_bytes": 136171520,
+          "eventos_max": 2095,
+          "oom": 0,
+          "memory_pressure_some_us": 403925,
+          "cpu_pressure_some_us": 6516585,
+          "cpu_usage_us": 8459772,
+          "pids": 6
+        },
+        {
+          "offset_s": 8.909573,
+          "memory_bytes": 123203584,
+          "eventos_max": 2123,
+          "oom": 0,
+          "memory_pressure_some_us": 406065,
+          "cpu_pressure_some_us": 6516741,
+          "cpu_usage_us": 8522542,
+          "pids": 5
+        },
+        {
+          "offset_s": 9.010081,
+          "memory_bytes": 98312192,
+          "eventos_max": 2123,
+          "oom": 0,
+          "memory_pressure_some_us": 406065,
+          "cpu_pressure_some_us": 6516934,
+          "cpu_usage_us": 8550244,
+          "pids": 5
+        },
+        {
+          "offset_s": 9.110584,
+          "memory_bytes": 136212480,
+          "eventos_max": 2163,
+          "oom": 0,
+          "memory_pressure_some_us": 411220,
+          "cpu_pressure_some_us": 6517266,
+          "cpu_usage_us": 8578632,
+          "pids": 5
+        },
+        {
+          "offset_s": 9.211058,
+          "memory_bytes": 136314880,
+          "eventos_max": 2351,
+          "oom": 0,
+          "memory_pressure_some_us": 419401,
+          "cpu_pressure_some_us": 6517758,
+          "cpu_usage_us": 8612686,
+          "pids": 5
+        },
+        {
+          "offset_s": 9.311716,
+          "memory_bytes": 136310784,
+          "eventos_max": 2397,
+          "oom": 0,
+          "memory_pressure_some_us": 434292,
+          "cpu_pressure_some_us": 6517934,
+          "cpu_usage_us": 8629794,
+          "pids": 5
+        },
+        {
+          "offset_s": 9.412218,
+          "memory_bytes": 136253440,
+          "eventos_max": 2440,
+          "oom": 0,
+          "memory_pressure_some_us": 437464,
+          "cpu_pressure_some_us": 6518121,
+          "cpu_usage_us": 8640124,
+          "pids": 6
+        },
+        {
+          "offset_s": 9.512751,
+          "memory_bytes": 136155136,
+          "eventos_max": 2491,
+          "oom": 0,
+          "memory_pressure_some_us": 441158,
+          "cpu_pressure_some_us": 6518427,
+          "cpu_usage_us": 8662191,
+          "pids": 6
+        },
+        {
+          "offset_s": 9.613245,
+          "memory_bytes": 136265728,
+          "eventos_max": 2586,
+          "oom": 0,
+          "memory_pressure_some_us": 445085,
+          "cpu_pressure_some_us": 6518732,
+          "cpu_usage_us": 8706303,
+          "pids": 6
+        },
+        {
+          "offset_s": 9.713863,
+          "memory_bytes": 136282112,
+          "eventos_max": 2659,
+          "oom": 0,
+          "memory_pressure_some_us": 454446,
+          "cpu_pressure_some_us": 6519082,
+          "cpu_usage_us": 8745956,
+          "pids": 6
+        },
+        {
+          "offset_s": 9.81443,
+          "memory_bytes": 136290304,
+          "eventos_max": 2699,
+          "oom": 0,
+          "memory_pressure_some_us": 459776,
+          "cpu_pressure_some_us": 6519209,
+          "cpu_usage_us": 8798289,
+          "pids": 5
+        },
+        {
+          "offset_s": 9.914927,
+          "memory_bytes": 80785408,
+          "eventos_max": 2704,
+          "oom": 0,
+          "memory_pressure_some_us": 459943,
+          "cpu_pressure_some_us": 6519412,
+          "cpu_usage_us": 8844672,
+          "pids": 5
+        },
+        {
+          "offset_s": 10.0155,
+          "memory_bytes": 126242816,
+          "eventos_max": 2704,
+          "oom": 0,
+          "memory_pressure_some_us": 459943,
+          "cpu_pressure_some_us": 6519811,
+          "cpu_usage_us": 8871478,
+          "pids": 5
+        },
+        {
+          "offset_s": 10.116119,
+          "memory_bytes": 136273920,
+          "eventos_max": 2849,
+          "oom": 0,
+          "memory_pressure_some_us": 465955,
+          "cpu_pressure_some_us": 6520284,
+          "cpu_usage_us": 8905154,
+          "pids": 5
+        },
+        {
+          "offset_s": 10.21662,
+          "memory_bytes": 136118272,
+          "eventos_max": 2962,
+          "oom": 0,
+          "memory_pressure_some_us": 476714,
+          "cpu_pressure_some_us": 6520443,
+          "cpu_usage_us": 8929353,
+          "pids": 5
+        },
+        {
+          "offset_s": 10.317111,
+          "memory_bytes": 136171520,
+          "eventos_max": 3003,
+          "oom": 0,
+          "memory_pressure_some_us": 482872,
+          "cpu_pressure_some_us": 6520681,
+          "cpu_usage_us": 8942172,
+          "pids": 6
+        },
+        {
+          "offset_s": 10.417635,
+          "memory_bytes": 136269824,
+          "eventos_max": 3047,
+          "oom": 0,
+          "memory_pressure_some_us": 485138,
+          "cpu_pressure_some_us": 6521018,
+          "cpu_usage_us": 8957112,
+          "pids": 6
+        },
+        {
+          "offset_s": 10.518151,
+          "memory_bytes": 136073216,
+          "eventos_max": 3109,
+          "oom": 0,
+          "memory_pressure_some_us": 489890,
+          "cpu_pressure_some_us": 6521275,
+          "cpu_usage_us": 8989947,
+          "pids": 6
+        },
+        {
+          "offset_s": 10.618759,
+          "memory_bytes": 136298496,
+          "eventos_max": 3181,
+          "oom": 0,
+          "memory_pressure_some_us": 516424,
+          "cpu_pressure_some_us": 6521530,
+          "cpu_usage_us": 9034376,
+          "pids": 6
+        },
+        {
+          "offset_s": 10.719372,
+          "memory_bytes": 136282112,
+          "eventos_max": 3236,
+          "oom": 0,
+          "memory_pressure_some_us": 523689,
+          "cpu_pressure_some_us": 6521908,
+          "cpu_usage_us": 9092131,
+          "pids": 6
+        },
+        {
+          "offset_s": 10.820035,
+          "memory_bytes": 77197312,
+          "eventos_max": 3256,
+          "oom": 0,
+          "memory_pressure_some_us": 529141,
+          "cpu_pressure_some_us": 6522105,
+          "cpu_usage_us": 9150213,
+          "pids": 4
+        }
+      ]
+    }
+  ],
+  "retencao": {
+    "remote": "/home/admin/luminor-lab/rc2-passload.oXRA0lYo",
+    "arquivo": "capturas-verificadas.tar.gz",
+    "bytes_gzip": 73427,
+    "sha256_gzip": "f1e8d87e832c8ec35e2cbab92cca26c967057b5dbd61322f316b8399c8d97eb3",
+    "capturas": {
+      "G729-2/rodada/call.pcap": "470de9e7ea948ad892e627c11b37b9425eed43300996732a6861ff83ac52a986",
+      "OPUS-2/rodada/call.pcap": "da6a97101da89b0c0d62d35f1e42ab6b6a0cd8beafd17aa103abd31837551d61"
+    },
+    "disco_apos": "/dev/nvme0n1p1    41042116 37806752   1464016      97% /"
+  }
+}
