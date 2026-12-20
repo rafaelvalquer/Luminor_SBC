@@ -13,7 +13,8 @@ if [[ ${LUMINOR_OPENSIPS_TEST_ALLOCATION_FAULTS:-0} != 0 ||
       ${LUMINOR_OPENSIPS_TEST_LOCAL_SEND_FAILURE:-0} != 0 ||
       ${LUMINOR_OPENSIPS_TEST_RECOVERY_TERMINATION_FAILURE:-0} != 0 ||
       ${LUMINOR_OPENSIPS_TEST_ABANDONED_MEDIA_TICKET:-0} != 0 ||
-      ${LUMINOR_OPENSIPS_TEST_TM_DESTROY_OBSERVER:-0} != 0 ]]; then
+      ${LUMINOR_OPENSIPS_TEST_TM_DESTROY_OBSERVER:-0} != 0 ||
+      ${LUMINOR_OPENSIPS_TEST_NG_IDENTITY_FAULTS:-0} != 0 ]]; then
     printf '%s\n' 'Instrumented builds are for the isolated lab only.' >&2
     exit 2
 fi
@@ -83,6 +84,7 @@ install -m 0644 "$root/engines/opensips/patches/3.6.10-enforce-b2b-reinvite-tran
 install -m 0644 "$root/engines/opensips/patches/3.6.10-select-b2b-reinvite-leg.patch" "$doc/"
 install -m 0644 "$root/engines/opensips/patches/3.6.10-pin-b2b-ingress-tls-flow.patch" "$doc/"
 install -m 0644 "$root/engines/opensips/patches/3.6.10-send-b2b-rtp-dtmf-info.patch" "$doc/"
+install -m 0644 "$root/engines/opensips/patches/3.6.10-bind-b2b-ng-context-identity.patch" "$doc/"
 install -m 0644 "$root/engines/opensips/patches/3.6.10-validate-rtpengine-notification-json.patch" "$doc/"
 install -m 0644 "$root/engines/opensips/patches/3.6.10-require-strict-rtp-payload-confirmation.patch" "$doc/"
 install -m 0644 "$root/engines/opensips/patches/3.6.10-reserve-b2b-session.patch" "$doc/"
@@ -104,6 +106,7 @@ Priority: optional
 Maintainer: Luminor Software <maintainer@luminor.invalid>
 Depends: opensips (= 3.6.10-1), libc6 (>= 2.41)
 X-Luminor-RTCP-Windows: w2
+X-Luminor-B2B-NG-Identity: v1
 Description: Luminor SBC OpenSIPS modules for mandatory media anchoring
  Patched TM, RTP Relay, RTPengine, B2B Logic and B2B Entities modules for OpenSIPS 3.6.10-1 on Debian 13.
 CONTROL

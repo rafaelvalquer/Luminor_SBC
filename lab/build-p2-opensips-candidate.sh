@@ -11,6 +11,9 @@ ordered_shutdown=${LUMINOR_OPENSIPS_ORDERED_MEDIA_SHUTDOWN_CANDIDATE:-0}
 w2_deferred=${LUMINOR_OPENSIPS_W2_DEFERRED_CANDIDATE:-0}
 abandoned_ticket=${LUMINOR_OPENSIPS_TEST_ABANDONED_MEDIA_TICKET:-0}
 tm_destroy_observer=${LUMINOR_OPENSIPS_TEST_TM_DESTROY_OBSERVER:-0}
+ng_identity_faults=${LUMINOR_OPENSIPS_TEST_NG_IDENTITY_FAULTS:-0}
+[[ $ng_identity_faults == 0 || ( $ng_identity_faults == 1 && $allocation_faults == 0 &&
+    $send_failure == 0 && $termination_failure == 0 && $abandoned_ticket == 0 && $tm_destroy_observer == 0 ) ]]
 [[ $ordered_shutdown == 0 || $ordered_shutdown == 1 ]]
 [[ $w2_deferred == 0 || $w2_deferred == 1 ]]
 [[ $abandoned_ticket == 0 || ( $abandoned_ticket == 1 && $allocation_faults == 0 && $send_failure == 0 ) ]]
@@ -113,6 +116,10 @@ if [[ $w2_deferred == 1 ]]; then
 fi
 if [[ $recovery == 1 ]]; then
     patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-guard-active-recovery-with-w2.patch"
+fi
+patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-bind-b2b-ng-context-identity.patch"
+if [[ $ng_identity_faults == 1 ]]; then
+    python3 -B "$repo/lab/inject-p2-ng-context-identity-faults.py" "$PWD"
 fi
 native="$repo/engines/opensips/native"
 install -m 0644 "$native"/media_observation.{c,h} "$native"/media_queue.{c,h} modules/rtp_relay/

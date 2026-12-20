@@ -82,3 +82,33 @@ O pacote preliminar `0.1.0+w2runtime+ngid3` teve SHA-256 `9d25e393c941c9f0003838
 O ensaio `verify-p7-media-concurrent.sh` com identidade explícita, observações, qualidade nativa RTCP, troca de fonte, HEP, monólogos, recibos, journal W2 e re-INVITE terminou com status 0. Duas chamadas concorrentes apresentaram hashes NG diferentes, RTP 8/8 nas quatro fases amostradas, 14 CDR, oito linhas routing/mídia, quatro tentativas, oito registros W2, zero descartes de captura e zero sessões NG finais. A fixture de mídia usa `--delete-delay=0`, enquanto o teste de separação e retenção usa o padrão. A recusa de tentativa sob atraso padrão ainda exige o patch de delete seletivo.
 
 A nova revisão encontrou um caminho de falha pós-publicação no top-hiding: `b2b_api.get_context()` pode retornar NULL antes de atribuir o lifetime. A correção do construtor não cobre a retirada desse contexto já publicado. A falha precisa ser tratada antes de liberar o lock, ou a aquisição deve ocorrer antes de inserir. QG4/QG5 e QG6 permanecem pendentes de revisão final e provas da engine com fault injection/concorrência, apesar dos positivos de identidade, mídia, W2 e DTMF. O contrato de ativação automática no bundle está em desenvolvimento no worktree local `p2-ng-config-contract`.
+
+## Quarto build de identidade e falhas injetadas
+
+O patch `643e731e4fef537731e3498d8e296c5209f3dd68eb8400c9c59352c97f2651a0` antecipa o contexto obrigatório de topology hiding à publicação e usa `snprintf` com limite para a chave, abortando truncamento antes de alocação. A revisão estática independente resolveu os achados desses caminhos. O pacote normal `0.1.0+w2runtime+ngid4` declara `X-Luminor-B2B-NG-Identity: v1`, SHA-256 `106d88be5e45f9eadca880483fa4af02bf540e6d293eca9b937748b39a651653`, conjunto de bancada `830a75f06a7a890938fa44f8309ee4d229a649029690d6adba33753f66aaf653`. Não é ainda o bundle integral, pois a capacidade automática e a retirada imediata seletiva estão em desenvolvimento. Build normal e variante instrumentada foram separados; o empacotador recusou produzir um `.deb` com a flag de injeção. O manifesto da variante instrumentada tem SHA-256 `0e9defafa2e4adda27448d7209844d8827de71200653b93445855821b7152d88`.
+
+As duas chamadas com retenção padrão verificaram dois IDs distintos e RTP bidirecional antes e depois da expiração anterior, preservando o prazo terminal medido e zerando NG. Os dois cenários diretos de DTMF e o ensaio W2 concorrente também passaram. W2 produziu 14 CDR, oito linhas routing/mídia, quatro vínculos de tentativa e oito recibos, sem descarte de captura e com zero sessões NG. PCAPs preservados no volume `luminor-p2-ng-identity-v010`:
+
+| Artefato | SHA-256 |
+| --- | --- |
+| `ng-identity-candidate-4/call.pcap` | `844d6bd781e274b525d05ffc0a706edeacc8c0baeb974cb2e6fa70d64416230c` |
+| `dtmf-candidate-4-caller/call.pcap` | `15155414f598faf82bdbdae425846238ce038a08e8a6ab5086ea6ccd20d9da75` |
+| `dtmf-candidate-4-callee/call.pcap` | `1975d30a55cc815f9b135cd5cd9e7c0cd5a5ce2dbb278273920fb15720a205b6` |
+| `w2-candidate-4/call.pcap` | `b6601c9398035fe0e45f9db31ada8fdb738e6d91f4a1a93562d7381caebc7c40` |
+| `w2-candidate-4/windows.w2` | `12b05f13b642650a091cc7c4ce96bc1f6285ba2f936244bd5729122fbb979069` |
+
+A variante instrumentada foi executada somente em contêiner sem rede externa, um processo por caso. O temporizador B2B de laboratório foi reduzido para verificar a limpeza via MI privado `b2b_list`. O oráculo comprovou em cada caso INVITE de entrada, 503 e ACK local, zero INVITEs de egresso, zero ofertas NG, lista NG vazia antes/depois, sentinela exata e zero tuplas após a janela de limpeza. Os nove PCAPs em `/proof/fault-cleanup-candidate-4-*` têm os hashes:
+
+| Caso | SHA-256 |
+| --- | --- |
+| nonce | `71d2092c538da0960bf4a74a52a9937f98d312b40696a36b736ef2ffc9aac842` |
+| top-context | `53e7a8358dd78fe9402478547b2ab3406b48d78ce2102b6952564c04bef3cab2` |
+| context | `655a05834bd21af587aabd8aaf1e0556e0aabeab6f26226bc11b8408895520f0` |
+| bind-shm | `d615e888bb8d494ee8b613ccc408bea0f4dfe0868bac23faf01a2cda52257769` |
+| request-register | `513d62a8dfab403712509231ffe34844f1481b46d18f12d673ccc9bc207a01e8` |
+| reply-shm | `47cdbbcda604f8a5065a461f7530f7fba59fa940168736ddb18990e860361b3c` |
+| reply-register | `e7d1f5f6208732a88e50ad0cc913bd51b2fda4938490b9f282306a298d3603e9` |
+| reply-shm sem SDP | `8f49c65cd4d629058303efad98ec71553f7da4a2ca3be2a33aac4e0b93257152` |
+| reply-register sem SDP | `42f4fa69b073cd53d4f9dd984a5c7bfc97260a5ccdf0a08c91cf1cc3fb77f33b` |
+
+QG4/QG5 dispõem agora dos controles de falhas reais injetadas e da limpeza de tuplas, além da revisão e do harness de aquisição. Continuam pendentes o INVITE não B2B, o cruzamento de nova transação com teardown, a prova de notificação DTMF tardia e a validação do contrato integral do pacote. A correção da origem RTP após 503 no prazo padrão permanece separada.

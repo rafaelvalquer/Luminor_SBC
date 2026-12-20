@@ -10,7 +10,18 @@ mode=$2
 out=$(realpath -m -- "$3")
 [[ $mode == default || $mode == zero ]]
 scenario=${4:-failover}
-[[ $scenario == failover || ( ( $scenario == identity || $scenario == retained-failover ) && $mode == default ) ]]
+fault=
+late_args=()
+case "$scenario" in
+    failover) ;;
+    identity|retained-failover) [[ $mode == default ]] ;;
+    fault-nonce|fault-top-context|fault-context|fault-bind-shm|fault-request-register|fault-reply-shm|fault-reply-register|fault-reply-shm-late|fault-reply-register-late)
+        [[ $mode == default ]]
+        fault=${scenario#fault-}
+        if [[ $fault == *-late ]]; then fault=${fault%-late}; late_args=(--without-sdp); fi
+        ;;
+    *) exit 2 ;;
+esac
 repo=$(cd -- "$(dirname -- "$0")/.." && pwd -P)
 (cd "$bundle" && sha256sum --check --strict --quiet SHA256SUMS)
 (cd "$bundle/packages" && sha256sum --check --strict --quiet SHA256SUMS)
@@ -46,9 +57,24 @@ done
 for module in "$work/packages/usr/lib/luminor/sbc/opensips/modules/"*.so; do
     ln -sfn "$module" "$work/modules/$(basename "$module")"
 done
+if [[ $fault ]]; then
+    instrumented=$(realpath -e -- "${LUMINOR_LAB_NG_IDENTITY_INSTRUMENTED:?use a lab-only build}")
+    [[ $(cat "$instrumented/INSTRUMENTED") == ng-context-identity-faults ]]
+    (cd "$instrumented/modules" && sha256sum --check --strict --quiet ../module-sha256.txt)
+    for name in tm rtp_relay b2b_logic b2b_entities rtpengine; do
+        [[ -f $instrumented/modules/$name.so && ! -L $instrumented/modules/$name.so ]]
+        # A origem do build é privada (0700); copie para a fixture para que
+        # o usuário de sinalização acesse os módulos sem mudar suas permissões.
+        rm -- "$work/modules/$name.so"
+        install -m 0644 "$instrumented/modules/$name.so" "$work/modules/$name.so"
+    done
+    cp "$instrumented/module-sha256.txt" "$out/instrumented-module-sha256.txt"
+fi
 ip link set lo up
 for address in 192.168.56.{10,20,30,31}; do ip addr add "$address/32" dev lo; done
-python3 -B "$repo/lab/check-sip-ladder-native.py" profile "$repo" "$out/profile.json" failover
+profile_scenario=failover
+if [[ $fault == top-context ]]; then profile_scenario=bye-481; fi
+python3 -B "$repo/lab/check-sip-ladder-native.py" profile "$repo" "$out/profile.json" "$profile_scenario"
 python3 - "$out/profile.json" <<'PYTHON'
 import json
 from pathlib import Path
@@ -65,9 +91,16 @@ export LUMINOR_OBSERVABILITY_CDR_JOURNAL="$work/cdr"
 export LUMINOR_OBSERVABILITY_ROUTING_JOURNAL="$work/routing"
 identity=${LUMINOR_LAB_NG_CONTEXT_IDENTITY:-0}
 [[ $identity == 0 || $identity == 1 ]]
+[[ ! $fault || $identity == 1 ]]
 compile_args=()
 if [[ $identity == 1 ]]; then compile_args=(--ng-context-identity); fi
 python3 -B "$repo/engines/opensips/compile-trunks.py" "$out/profile.json" --out "$work/sip.cfg" "${compile_args[@]}"
+if [[ $fault ]]; then
+    # Use the same private MI transport as other functional fixtures. The
+    # shorter lab timeout makes a tuple without a lifetime observable quickly.
+    sed -i "/^loadmodule \"tm.so\"$/a loadmodule \"mi_datagram.so\"\nmodparam(\"mi_datagram\", \"socket_name\", \"$work/server.sock\")\nmodparam(\"mi_datagram\", \"unix_socket_mode\", 0600)" "$work/sip.cfg"
+    sed -i '/^modparam("b2b_logic", "db_mode", 0)$/a modparam("b2b_logic", "cleanup_period", 1)\nmodparam("b2b_logic", "b2bl_th_init_timeout", 2)' "$work/sip.cfg"
+fi
 sed -i "1i mpath=\"$work/modules/\"" "$work/sip.cfg"
 chown opensips:opensips "$work" "$work/sip.cfg"
 as_sip=(setpriv --reuid opensips --regid opensips --clear-groups)
@@ -79,7 +112,7 @@ if [[ $mode == zero ]]; then delay=(--delete-delay=0); fi
     "${delay[@]}" >"$out/media.log" 2>&1 &
 media=$!
 python3 -B "$repo/lab/rtpengine_ng.py" --wait 8 ping >"$out/ng-ping.json"
-"${as_sip[@]}" "$sip_bin" -F -f "$work/sip.cfg" >"$out/sip.log" 2>&1 &
+LUMINOR_LAB_NG_IDENTITY_FAULT="$fault" "${as_sip[@]}" "$sip_bin" -F -f "$work/sip.cfg" >"$out/sip.log" 2>&1 &
 sip=$!
 for _ in {1..100}; do
     if ss -Hlun 'sport = :5060' | grep -q '192.168.56.20:5060'; then break; fi
@@ -102,6 +135,9 @@ if [[ $scenario == identity ]]; then
 elif [[ $scenario == retained-failover ]]; then
     LUMINOR_FAILOVER_MEDIA=1 LUMINOR_FAILOVER_TERMINAL_RETENTION=1 timeout 100 \
         python3 -E -B "$repo/lab/check-cdr-evi-failure.py" failover >"$out/endpoints.log" 2>&1 || status=$?
+elif [[ $fault ]]; then
+    python3 -B "$repo/lab/check-p2-ng-identity-fault.py" send --result "$out/result.json" \
+        "${late_args[@]}" >"$out/endpoints.log" 2>&1 || status=$?
 else
     LUMINOR_FAILOVER_MEDIA=1 timeout 60 python3 -E -B "$repo/lab/check-cdr-evi-failure.py" failover >"$out/endpoints.log" 2>&1 || status=$?
 fi
@@ -111,7 +147,29 @@ wait "$capture"
 capture=
 grep -Fxq '0 packets dropped by kernel' "$out/tcpdump.log"
 sha256sum "$out/call.pcap" >"$out/call.sha256"
-if [[ $status == 0 && $scenario != failover ]]; then
+if [[ $status == 0 && $fault ]]; then
+    python3 -B "$repo/lab/check-p2-ng-identity-fault.py" verify --result "$out/result.json" \
+        --pcap "$out/call.pcap" --capture-log "$out/tcpdump.log" --opensips-log "$out/sip.log" \
+        --point "$fault" >"$out/wire.json"
+    "${as_sip[@]}" python3 -B - "$repo/lab" "$work" <<'PYTHON' >"$out/tuples.json"
+import json
+from pathlib import Path
+import sys
+import time
+sys.path.insert(0, sys.argv[1])
+from opensips_statistics import request_mi
+
+deadline = time.monotonic() + 10
+while True:
+    result = request_mi(Path(sys.argv[2]), 'b2b_list')
+    assert isinstance(result['Tuples'], list)
+    if not result['Tuples']:
+        break
+    assert time.monotonic() < deadline, 'tuple survived the laboratory cleanup period'
+    time.sleep(.1)
+print(json.dumps({'remaining_b2b_tuples': 0}))
+PYTHON
+elif [[ $status == 0 && $scenario != failover ]]; then
     python3 -B "$repo/lab/check-p7-ng-identity-wire.py" "$scenario" "$out/call.pcap" >"$out/wire.json"
 fi
 printf 'mode=%s scenario=%s call_status=%s\n' "$mode" "$scenario" "$status"

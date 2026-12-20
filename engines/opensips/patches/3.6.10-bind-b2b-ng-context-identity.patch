@@ -1,0 +1,574 @@
+--- a/modules/b2b_logic/b2b_logic.c
++++ b/modules/b2b_logic/b2b_logic.c
+@@ -439,5 +439,10 @@
+ 
+-#define RTP_DTMF_LABEL_LEN 32
+-
+-static int b2bl_new_rtp_dtmf_label(struct sip_msg *msg, pv_spec_t *out)
++#define RTP_DTMF_LABEL_LEN B2BL_NG_NONCE_LEN
++
++int b2bl_ng_identity;
++static int b2bl_attach_ng_v1(str *key, int slot, void *ctx, b2bl_ng_hold_f bind);
++static int b2bl_acquire_ng_v1(int slot, void **out, b2bl_ng_hold_f hold);
++static int pv_get_b2bl_ng_id(struct sip_msg *msg, pv_param_t *param, pv_value_t *res);
++
++int b2bl_generate_ng_nonce(char *label)
+ {
+@@ -445,4 +450,2 @@
+ 	unsigned char entropy[RTP_DTMF_LABEL_LEN / 2];
+-	char label[RTP_DTMF_LABEL_LEN];
+-	pv_value_t value = {.flags = PV_VAL_STR, .rs = {label, sizeof(label)}};
+ 	size_t i;
+@@ -450,3 +453,3 @@
+ 	if (getentropy(entropy, sizeof(entropy)) < 0) {
+-		LM_ERR("could not generate an RTP DTMF correlation label\n");
++		LM_ERR("could not generate media correlation token\n");
+ 		return -1;
+@@ -457,2 +460,12 @@
+ 	}
++	return 0;
++}
++
++static int b2bl_new_rtp_dtmf_label(struct sip_msg *msg, pv_spec_t *out)
++{
++	char label[RTP_DTMF_LABEL_LEN];
++	pv_value_t value = {.flags = PV_VAL_STR, .rs = {label, sizeof(label)}};
++
++	if (b2bl_generate_ng_nonce(label) < 0)
++		return -1;
+ 	return pv_set_value(msg, out, 0, &value) == 0 ? 1 : -1;
+@@ -469,2 +482,4 @@
+ 		REQUEST_ROUTE},
++	{"b2bl_attach_ng_v1", (cmd_function)b2bl_attach_ng_v1, {{0,0,0}}, 0},
++	{"b2bl_acquire_ng_v1", (cmd_function)b2bl_acquire_ng_v1, {{0,0,0}}, 0},
+ 	{"b2b_send_rtp_dtmf", (cmd_function)b2bl_send_rtp_dtmf, {
+@@ -595,2 +610,3 @@
+ static const pv_export_t mod_items[] = {
++	{str_const_init("b2b_logic.media_id"), 1000, pv_get_b2bl_ng_id, 0, 0, 0, 0, 0},
+ 	{str_const_init("b2b_logic.key"), 1000, pv_get_b2bl_key,
+@@ -675,2 +691,17 @@
+ 	LM_DBG("start\n");
++
++	/* The configured relay advertises the capability, so a historical
++	 * configuration continues to use legacy IDs. This version supports the
++	 * local, non-restoring B2B profile shipped by Luminor. */
++	int *mode = find_param_export("rtp_relay", "b2b_ng_context_identity", INT_PARAM);
++	if (mode && *mode) {
++		int *cluster = find_param_export("b2b_entities", "cluster_id", INT_PARAM);
++		int *entities_db = find_param_export("b2b_entities", "db_mode", INT_PARAM);
++		if (*mode != 1 || b2bl_db_mode != NO_DB || !entities_db || *entities_db != NO_DB ||
++				!cluster || *cluster != 0) {
++			LM_ERR("B2B media identity requires local B2B entities and logic, db_mode=0\n");
++			return -1;
++		}
++		b2bl_ng_identity = 1;
++	}
+ 
+@@ -1946,2 +1977,87 @@
+ 
++static int tuple_ng_id(const b2bl_tuple_t *tuple, char *out, unsigned int size)
++{
++	int n = tuple->key->len;
++
++	if (n < 1 || n >= MAX_B2BL_KEY || !tuple->ng_nonce[0] ||
++			(unsigned int)n + 1 + B2BL_NG_NONCE_LEN > size)
++		return -1;
++	memcpy(out, tuple->key->s, n);
++	out[n++] = '~';
++	memcpy(out + n, tuple->ng_nonce, B2BL_NG_NONCE_LEN);
++	return n + B2BL_NG_NONCE_LEN;
++}
++
++/* Called by NEW_TUPLE while b2bl_insert_new() still owns this bucket.
++ * Attach only once and retain the tuple's reference before publication. */
++static int b2bl_attach_ng_v1(str *key, int slot, void *ctx, b2bl_ng_hold_f bind)
++{
++	char id[B2BL_NG_ID_SIZE];
++	int rc = -1, len;
++	b2bl_tuple_t *tuple = b2bl_get_tuple(key);
++
++	if (!tuple)
++		return -1;
++	len = tuple_ng_id(tuple, id, sizeof(id));
++	if (len > 0 && !context_get_ptr(CONTEXT_B2B_LOGIC, context_of(tuple), slot) &&
++			bind(ctx, id, len) == 0) {
++		context_put_ptr(CONTEXT_B2B_LOGIC, context_of(tuple), slot, ctx);
++		rc = 0;
++	}
++	B2BL_LOCK_RELEASE_AUX(tuple->hash_index);
++	return rc;
++}
++
++/* Do not dereference local_ctx_tuple without the bucket. Locate by the
++ * current B2BE processing context and, where available, require the exact
++ * B2BL tuple that initiated the local transaction. */
++static int b2bl_acquire_ng_v1(int slot, void **out, b2bl_ng_hold_f hold)
++{
++	struct b2b_context *route = b2b_api.get_context();
++	b2bl_tuple_t *tuple;
++	char id[B2BL_NG_ID_SIZE];
++	void *ctx;
++	int locked = 0, rc = -1, len;
++
++	if (!route)
++		return -1; /* No processing context or allocation failure: ownership is unknown. */
++	if (!route->init && !route->b2bl_key.s)
++		return local_ctx_tuple ? -1 : 0;
++	tuple = get_entities_ctx_tuple(route, &locked);
++	if (!tuple)
++		return -1;
++	ctx = context_get_ptr(CONTEXT_B2B_LOGIC, context_of(tuple), slot);
++	len = tuple_ng_id(tuple, id, sizeof(id));
++	if (!tuple->to_del && ctx && len > 0 && (!local_ctx_tuple || local_ctx_tuple == tuple) &&
++			hold(ctx, id, len) == 0) {
++		*out = ctx;
++		rc = 1;
++	}
++	if (locked)
++		B2BL_LOCK_RELEASE_AUX(tuple->hash_index);
++	return rc;
++}
++
++static int copy_b2bl_ng_id(char *out, unsigned int size)
++{
++	int locked = 0, len;
++	b2bl_tuple_t *tuple = get_ctx_tuple(&locked);
++
++	if (!tuple)
++		return 0;
++	len = tuple_ng_id(tuple, out, size);
++	if (locked)
++		B2BL_LOCK_RELEASE_AUX(tuple->hash_index);
++	return len;
++}
++
++static int pv_get_b2bl_ng_id(struct sip_msg *msg, pv_param_t *param, pv_value_t *res)
++{
++	static char buf[B2BL_NG_ID_SIZE];
++	str id = {buf, copy_b2bl_ng_id(buf, sizeof(buf))};
++	if (id.len <= 0)
++		return pv_get_null(msg, param, res);
++	return pv_get_strval(msg, param, res, &id);
++}
++
+ int pv_get_b2bl_key(struct sip_msg *msg, pv_param_t *param, pv_value_t *res)
+@@ -2248,3 +2364,3 @@
+ 	static str headers = str_init("Content-Type: application/dtmf-relay\r\n");
+-	char key_buf[MAX_B2BL_KEY], body_buf[64];
++	char key_buf[MAX_B2BL_KEY], expected_id[B2BL_NG_ID_SIZE], body_buf[64];
+ 	str safe_key = {key_buf, key->len};
+@@ -2256,4 +2372,11 @@
+ 	int rc = -1;
+-
+-	if (key->len <= 0 || key->len >= sizeof(key_buf) || label->len != RTP_DTMF_LABEL_LEN ||
++	if (b2bl_ng_identity) {
++		if (key->len <= 1 + B2BL_NG_NONCE_LEN || key->len >= B2BL_NG_ID_SIZE)
++			return -1;
++		safe_key.len -= 1 + B2BL_NG_NONCE_LEN;
++		if (key->s[safe_key.len] != '~')
++			return -1;
++	}
++
++	if (safe_key.len <= 0 || safe_key.len >= sizeof(key_buf) || label->len != RTP_DTMF_LABEL_LEN ||
+ 			*event < 0 || *event >= sizeof(digits) - 1 || *duration <= 0)
+@@ -2267,4 +2390,4 @@
+ 
+-	memcpy(key_buf, key->s, key->len);
+-	key_buf[key->len] = '\0';
++	memcpy(key_buf, key->s, safe_key.len);
++	key_buf[safe_key.len] = '\0';
+ 	if (b2bl_parse_key(&safe_key, &hash_index, &local_index) < 0 ||
+@@ -2276,4 +2399,7 @@
+ 	if (!tuple || tuple->to_del || tuple->state != B2B_BRIDGED_STATE ||
+-			tuple->key->len != key->len ||
+-			memcmp(tuple->key->s, key->s, key->len) != 0)
++			tuple->key->len != safe_key.len ||
++			memcmp(tuple->key->s, key_buf, safe_key.len) != 0)
++		goto done;
++	if (b2bl_ng_identity && (tuple_ng_id(tuple, expected_id, sizeof(expected_id)) != key->len ||
++			memcmp(expected_id, key->s, key->len) != 0))
+ 		goto done;
+--- a/modules/b2b_logic/logic.c
++++ b/modules/b2b_logic/logic.c
+@@ -2805,2 +2805,10 @@
+ 
++	/* The request owns this context. Obtain it before creating the tuple;
++	 * insertion publishes the key and may attach an RTP context. */
++	ctx = b2b_api.get_context();
++	if (!ctx) {
++		LM_ERR("Failed to get b2b context\n");
++		return NULL;
++	}
++
+ 	if(b2b_msg_get_from(msg, &from_uri, &from_dname)< 0 ||  b2b_msg_get_to(msg, &to_uri, params->flags)< 0)
+@@ -2842,7 +2850,2 @@
+ 	/* save tuple in context for access in the request route */
+-	ctx = b2b_api.get_context();
+-	if (!ctx) {
+-		LM_ERR("Failed to get b2b context\n");
+-		goto error;
+-	}
+ 	ctx->init = 1;
+@@ -3023,6 +3026,8 @@
+ error:
+-	/* Top hiding retains the partial tuple for normal cleanup. */
+-	if (tuple)
++	/* A successful insertion returned with the bucket held. With NULL
++	 * there is no tuple and no lock to transfer to this caller. */
++	if (tuple) {
+ 		b2bl_cac_release_tuple(tuple);
+-	B2BL_LOCK_RELEASE(hash_index);
++		B2BL_LOCK_RELEASE(hash_index);
++	}
+ 	if(server_id)
+--- /dev/null
++++ b/modules/b2b_logic/ng_media_id.h
+@@ -0,0 +1,13 @@
++/* Luminor B2B control identity, shared by the paired 3.6.10 modules. */
++#ifndef LUMINOR_B2B_NG_MEDIA_ID_H
++#define LUMINOR_B2B_NG_MEDIA_ID_H
++
++#define B2BL_NG_NONCE_LEN 32
++#define B2BL_NG_ID_SIZE 64
++/* Both callbacks execute under the bucket. They retain one relay reference
++ * on success. Parent modules must never enter these APIs holding its lock. */
++typedef int (*b2bl_ng_hold_f)(void *ctx, const char *id, int len);
++typedef int (*b2bl_ng_attach_v1_f)(str *key, int slot, void *ctx, b2bl_ng_hold_f bind);
++typedef int (*b2bl_ng_acquire_v1_f)(int slot, void **out, b2bl_ng_hold_f hold);
++
++#endif
+--- a/modules/b2b_logic/records.c
++++ b/modules/b2b_logic/records.c
+@@ -151,3 +151,4 @@
+ 	str* b2bl_key;
+-	int size;
++	int size, own_bucket = 0;
++	char ng_nonce[B2BL_NG_NONCE_LEN];
+ 	str extra_headers={0, 0};
+@@ -156,2 +157,8 @@
+ 	str *ct_user = NULL;
++
++	/* Generate before acquiring the bucket or publishing the tuple. Restored
++	 * records must never receive a replacement for a live media identity. */
++	if (b2bl_ng_identity && (local_index >= 0 || repl_flag == TUPLE_REPL_RECV ||
++			b2bl_generate_ng_nonce(ng_nonce) < 0))
++		return NULL;
+ 
+@@ -194,2 +201,4 @@
+ 	memset(tuple, 0, size);
++	if (b2bl_ng_identity)
++		memcpy(tuple->ng_nonce, ng_nonce, sizeof(ng_nonce));
+ 
+@@ -232,2 +241,3 @@
+ 			pkg_free(extra_headers.s);
++			extra_headers.s = NULL;
+ 		}
+@@ -250,64 +260,17 @@
+ 		B2BL_LOCK_GET(hash_index);
+-	}
+-
+-	if(local_index>= 0) /* a local index specified */
+-	{
++		own_bucket = 1;
++	}
++
++	/* Find the insertion point under the bucket. Publish only after the key
++	 * and both route references are owned; callbacks must see a complete tuple. */
++	prev_it = NULL;
++	it = b2bl_htable[hash_index].first;
++	while (it && (local_index < 0 || it->id < (unsigned int)local_index)) {
++		prev_it = it;
++		it = it->next;
++	}
++	if (local_index >= 0)
+ 		tuple->id = local_index;
+-		if(b2bl_htable[hash_index].first == NULL)
+-		{
+-			b2bl_htable[hash_index].first = tuple;
+-			tuple->prev = tuple->next = NULL;
+-		}
+-		else
+-		{
+-			prev_it = 0;
+-			/*insert it in the proper place  */
+-			for(it = b2bl_htable[hash_index].first; it && it->id<local_index; it=it->next)
+-			{
+-				prev_it = it;
+-			}
+-			if(!prev_it)
+-			{
+-				b2bl_htable[hash_index].first = tuple;
+-				tuple->prev = 0;
+-				tuple->next = it;
+-				it->prev = tuple;
+-			}
+-			else
+-			{
+-				tuple->prev = prev_it;
+-				prev_it->next = tuple;
+-				tuple->next = it;
+-				if(it)
+-					it->prev = tuple;
+-			}
+-		}
+-	}
+ 	else
+-	{
+-
+-		it = b2bl_htable[hash_index].first;
+-		if(it == NULL)
+-		{
+-			b2bl_htable[hash_index].first = tuple;
+-			tuple->prev = tuple->next = NULL;
+-			tuple->id = 0;
+-		}
+-		else
+-		{
+-			while(it)
+-			{
+-				prev_it = it;
+-				it = it->next;
+-			}
+-			prev_it->next = tuple;
+-			tuple->prev = prev_it;
+-			tuple->id = prev_it->id +1;
+-		}
+-	}
+-	LM_DBG("hash index [%d]:\n", hash_index);
+-	for(it = b2bl_htable[hash_index].first; it; it=it->next)
+-	{
+-		LM_DBG("id [%d]\n", it->id);
+-	}
++		tuple->id = prev_it ? prev_it->id + 1 : 0;
+ 
+@@ -321,3 +284,2 @@
+ 
+-	*b2bl_key_s = b2bl_key;
+ 
+@@ -345,2 +307,18 @@
+ 
++	tuple->prev = prev_it;
++	tuple->next = it;
++	if (prev_it)
++		prev_it->next = tuple;
++	else
++		b2bl_htable[hash_index].first = tuple;
++	if (it)
++		it->prev = tuple;
++	*b2bl_key_s = b2bl_key;
++
++	LM_DBG("hash index [%d]:\n", hash_index);
++	for(it = b2bl_htable[hash_index].first; it; it=it->next)
++	{
++		LM_DBG("id [%d]\n", it->id);
++	}
++
+ 	if (set_tracer_func && msg && msg->msg_flags&tracer_msg_flag_filter)
+@@ -356,3 +334,12 @@
+ error:
++	if (extra_headers.s)
++		pkg_free(extra_headers.s);
+ 	if (tuple) {
++		if (tuple->scenario_id && tuple->scenario_id != B2B_TOP_HIDING_ID_PTR &&
++				tuple->scenario_id != B2B_INTERNAL_ID_PTR)
++			shm_free(tuple->scenario_id);
++		if (tuple->key)
++			shm_free(tuple->key);
++		if (tuple->extra_headers)
++			shm_free(tuple->extra_headers);
+ 		if(tuple->req_route)
+@@ -364,3 +351,3 @@
+ 
+-	if (repl_flag != TUPLE_REPL_RECV) {
++	if (own_bucket) {
+ 		B2BL_LOCK_RELEASE(hash_index);
+@@ -773,3 +760,5 @@
+ 
+-	len = sprintf(buf, "%d.%d", hash_index, local_index);
++	len = snprintf(buf, sizeof(buf), "%u.%u", hash_index, local_index);
++	if (len < 0 || (unsigned int)len >= sizeof(buf))
++		return NULL;
+ 
+--- a/modules/b2b_logic/records.h
++++ b/modules/b2b_logic/records.h
+@@ -93,2 +93,6 @@
+ #define MAX_BRIDGE_ENT		3
++#include "ng_media_id.h"
++extern int b2bl_ng_identity;
++int b2bl_generate_ng_nonce(char *output);
++
+ #define MAX_B2BL_KEY		16
+@@ -118,2 +122,3 @@
+ 	str* key;
++	char ng_nonce[B2BL_NG_NONCE_LEN]; /* immutable for the lifetime of the tuple */
+ 	str *scenario_id;
+--- a/modules/rtp_relay/rtp_relay.c
++++ b/modules/rtp_relay/rtp_relay.c
+@@ -130,2 +130,3 @@
+ int rtp_relay_codec_transactions;
++int rtp_relay_b2b_ng_context_identity;
+ int rtp_relay_codec_transition_reoffers;
+@@ -145,2 +146,3 @@
+ 	{"media_rtcp_windows", INT_PARAM, &rtp_relay_media_rtcp_windows},
++	{"b2b_ng_context_identity", INT_PARAM, &rtp_relay_b2b_ng_context_identity},
+ 	{"codec_transactions", INT_PARAM, &rtp_relay_codec_transactions},
+@@ -774,2 +776,6 @@
+ 		case RTP_RELAY_CTX_CALLID:
++			if (rtp_relay_b2b_ng_context_identity && rtp_relay_ctx_b2b(ctx)) {
++				RTP_RELAY_CTX_UNLOCK(ctx);
++				return -1;
++			}
+ 			sync = &ctx->callid;
+--- a/modules/rtp_relay/rtp_relay_ctx.c
++++ b/modules/rtp_relay/rtp_relay_ctx.c
+@@ -54,2 +54,7 @@
+ static str rtpengine_provider_name = str_init("rtpengine");
++#include "../b2b_logic/ng_media_id.h"
++extern int rtp_relay_b2b_ng_context_identity;
++static b2bl_ng_attach_v1_f b2bl_attach_ng;
++static b2bl_ng_acquire_v1_f b2bl_acquire_ng;
++
+ static int rtp_relay_dlg_ctx_idx = -1;
+@@ -1542,2 +1547,4 @@
+ 		LM_ERR("no more shm memory!\n");
++		if (rtp_relay_b2b_ng_context_identity && p->req->REQ_METHOD == METHOD_INVITE)
++			p->req->msg_flags |= FL_TM_LOCAL_BLOCKED;
+ 		goto failed;
+@@ -1553,2 +1560,4 @@
+ 		LM_ERR("cannot register new callback!\n");
++		if (rtp_relay_b2b_ng_context_identity && p->req->REQ_METHOD == METHOD_INVITE)
++			p->req->msg_flags |= FL_TM_LOCAL_BLOCKED;
+ 		goto failed;
+@@ -1605,5 +1614,41 @@
+ 
++/* The B2B owner calls these helpers with its bucket held. They never
++ * acquire another B2B lock. bind_ng_ctx transfers a reference to the tuple,
++ * hold_ng_ctx transfers a separate reference to the transaction. */
++static int bind_ng_ctx(void *ptr, const char *identity, int len)
++{
++	struct rtp_relay_ctx *ctx = ptr;
++	str id = {(char *)identity, len};
++	int rc = -1;
++
++	RTP_RELAY_CTX_LOCK(ctx);
++	if (!rtp_relay_ctx_b2b(ctx) && !ctx->callid.len && shm_str_sync(&ctx->callid, &id) >= 0) {
++		rtp_relay_ctx_set_b2b(ctx);
++		RTP_RELAY_CTX_REF_UNSAFE(ctx, 1);
++		rc = 0;
++	}
++	RTP_RELAY_CTX_UNLOCK(ctx);
++	return rc;
++}
++
++static int hold_ng_ctx(void *ptr, const char *identity, int len)
++{
++	struct rtp_relay_ctx *ctx = ptr;
++	str id = {(char *)identity, len};
++	int rc = -1;
++
++	RTP_RELAY_CTX_LOCK(ctx);
++	if (rtp_relay_ctx_b2b(ctx) && str_match(&ctx->callid, &id)) {
++		RTP_RELAY_CTX_REF_UNSAFE(ctx, 1);
++		rc = 0;
++	}
++	RTP_RELAY_CTX_UNLOCK(ctx);
++	return rc;
++}
++
+ static void rtp_relay_b2b_new_local(struct cell* t, int type, struct tmcb_params *ps)
+ {
+-	struct rtp_relay_ctx *ctx = rtp_relay_try_get_ctx();
++	struct rtp_relay_ctx *ctx;
++	void *owned = NULL;
++	int rc;
+ 
+@@ -1618,6 +1663,9 @@
+ 		deferred_register_out(ctx, t, ps->req);
+-		return;
+-	}
+-
+-	RTP_RELAY_CTX_REF(ctx);
++		if (owned)
++			rtp_relay_ctx_release(owned);
++		return;
++	}
++
++	if (!owned)
++		RTP_RELAY_CTX_REF(ctx);
+ 	/* we have an existing RTP context - engage REQUEST OUT */
+@@ -1626,5 +1674,10 @@
+ 		LM_ERR("failed to install TMCB_LOCAL_REQUEST_OUT callback\n");
+-		if (rtp_relay_codec_transactions)
++		if (rtp_relay_codec_transactions ||
++				(rtp_relay_b2b_ng_context_identity && ps->code == METHOD_INVITE))
+ 			t->flags |= T_BLOCK_LOCAL_REQUEST_FLAG;
+-		RTP_RELAY_CTX_UNREF(ctx);
++		if (owned)
++			rtp_relay_ctx_release(owned);
++		else {
++			RTP_RELAY_CTX_UNREF(ctx);
++		}
+ 	}
+@@ -1878,2 +1931,14 @@
+ 	}
++	if (rtp_relay_b2b_ng_context_identity) {
++		struct cell *t;
++		/* rtp_relay_engage() placed the initial reference in this request's
++		 * processing or TM context. Never adopt a borrowed dialog/tuple. */
++		ctx = RTP_RELAY_GET_MSG_CTX();
++		if (!ctx) {
++			t = rtp_relay_tmb.t_gett();
++			if (t && t != T_UNDEFINED)
++				ctx = RTP_RELAY_GET_TM_CTX(t);
++		}
++		return ctx ? b2bl_attach_ng(p->key, rtp_relay_b2b_ctx_idx, ctx, bind_ng_ctx) : -1;
++	}
+ 	/* search for an existing rtp relay context */
+@@ -1893,2 +1958,8 @@
+ {
++	if (rtp_relay_b2b_ng_context_identity) {
++		b2bl_attach_ng = (b2bl_ng_attach_v1_f)find_export("b2bl_attach_ng_v1", 0);
++		b2bl_acquire_ng = (b2bl_ng_acquire_v1_f)find_export("b2bl_acquire_ng_v1", 0);
++		if (rtp_relay_b2b_ng_context_identity != 1 || !b2bl_attach_ng || !b2bl_acquire_ng)
++			return -1;
++	}
+ 	/* load the TM API */
+@@ -1907,2 +1978,4 @@
+ 	}
++	if (rtp_relay_b2b_ng_context_identity && rtp_relay_b2b_ctx_idx < 0)
++		return -1;
+ 	if (rtp_relay_dlg_ctx_idx < 0 && rtp_relay_b2b_ctx_idx < 0) {
+@@ -2009,4 +2082,7 @@
+ 		if (rtp_relay_b2b.register_cb(NULL, rtp_relay_b2b_new_tuple,
+-				NULL, B2B_NEW_TUPLE_CB) < 0)
++				NULL, B2B_NEW_TUPLE_CB) < 0) {
++			if (rtp_relay_b2b_ng_context_identity)
++				return -1;
+ 			LM_WARN("cannot register callback for new B2B tuples\n");
++		}
+ 	}
+@@ -3562,3 +3638,3 @@
+ 	/* offer callee's SDP to get SDP for caller */
+-	info.callid = &tmp->ctx->dlg_callid;
++	info.callid = tmp->ctx->callid.len ? &tmp->ctx->callid : &tmp->ctx->dlg_callid;
+ 	info.from_tag = &tmp->ctx->to_tag;
+--- a/modules/rtp_relay/rtp_relay_ctx.c
++++ b/modules/rtp_relay/rtp_relay_ctx.c
+@@ -1654,4 +1654,15 @@
+ 
+-	if (!ctx || !rtp_relay_ctx_b2b(ctx))
+-		return; /* nothing engaged yet */
++	if (rtp_relay_b2b_ng_context_identity && ps->code == METHOD_INVITE) {
++		rc = b2bl_acquire_ng(rtp_relay_b2b_ctx_idx, &owned, hold_ng_ctx);
++		if (rc <= 0) {
++			if (rc < 0)
++				t->flags |= T_BLOCK_LOCAL_REQUEST_FLAG;
++			return;
++		}
++		ctx = owned;
++	} else {
++		ctx = rtp_relay_try_get_ctx();
++		if (!ctx || !rtp_relay_ctx_b2b(ctx))
++			return;
++	}
+ 

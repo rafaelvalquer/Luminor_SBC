@@ -44,6 +44,7 @@ RETRYABLE_SIP_RESPONSES = (408, 500, 502, 503, 504)
 # Match the management-plane artifact bound for persisted V2 revisions.
 MAX_V2_ARTIFACT_BYTES = 512 << 10
 RETRY_CALLER_ID_REQUIREMENT = "# luminor-requires: retry-caller-id-v1"
+NG_CONTEXT_IDENTITY_REQUIREMENT = "# luminor-requires: b2b-ng-context-identity-v1"
 RC2_DRAFT_REQUIREMENT = "# luminor-requires: rc2-media-draft-v1"
 CDR_JOURNAL_V2_REQUIREMENT = "# luminor-requires: cdr-journal-frame-v2"
 
@@ -2705,7 +2706,7 @@ def enable_routing_attempts(config, node, journal, trace_journal, *, admission=F
     return config + template.replace("@NODE@", node)
 
 
-def compile_profile(profile, config, *, rc2_affinity=False, engine_session_limits=None, routing_trace=False,
+def compile_profile(profile, config, *, ng_context_identity=False, rc2_affinity=False, engine_session_limits=None, routing_trace=False,
                     routing_admission=False, routing_unmatched=False, routing_availability=False, trace_provenance=False):
     if engine_session_limits is None:
         engine_session_limits = {}
@@ -2908,6 +2909,13 @@ event_route[E_RTPENGINE_NOTIFICATION] {
                             "".join(line + "\n" for line in admission) + engage, 1)
     if rc2_affinity:
         config = render_rc2_affinity(config, profiles)
+    if ng_context_identity:
+        relay = 'loadmodule "rtp_relay.so"\n'
+        if config.count(relay) != 1:
+            raise ValueError("B2B NG identity requires exactly one RTP relay module")
+        config = config.replace(relay, relay + 'modparam("rtp_relay", "b2b_ng_context_identity", 1)\n')
+        config = config.replace('"call-id=" + $b2b_logic.key', '"call-id=" + $b2b_logic.media_id')
+        config = f"{NG_CONTEXT_IDENTITY_REQUIREMENT}\n{config}"
     if retry_caller_id:
         config = f"{RETRY_CALLER_ID_REQUIREMENT}\n{config}"
     check_v2_artifact_size(profile, config)
@@ -3313,6 +3321,8 @@ def main():
                         help="also record unmatched destinations from authorized trunks in the routing journal")
     parser.add_argument("--routing-trace-availability", action="store_true",
                         help="also record refusals when a probed route group has no eligible members")
+    parser.add_argument("--ng-context-identity", action="store_true",
+                        help="use per-call NG identity with paired local B2B modules (no database or replication)")
     parser.add_argument("--media-attempt-binding", action="store_true",
                         help="bind initial CDR attempts to the native media relay in lab output")
     parser.add_argument("--media-observations", action="store_true",
@@ -3403,6 +3413,7 @@ def main():
         )
         rc2_affinity = args.rc2_affinity or rc2_draft
         config = compile_profile(profile, TEMPLATE.read_text(encoding="utf-8"), rc2_affinity=rc2_affinity,
+                                 ng_context_identity=args.ng_context_identity,
                                  engine_session_limits=engine_session_limits,
                                  routing_trace=args.routing_trace or (observability is not None and observability[0] == "standard"),
                                  routing_admission=args.routing_trace_admission,
