@@ -1,10 +1,10 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1170 715" role="img" aria-labelledby="title desc">
-<title id="title">Pass-through Ryzen · expansão de coortes</title>
+<title id="title">Pass-through Ryzen Docker/WSL2 · expansão de coortes</title>
 <desc id="desc">Latência, CPU, memória e jitter nas coortes de quatro segundos com SIP, RTP e drenagem válidos.</desc>
 <rect width="1170" height="715" fill="#f4f7fa"/>
 <g font-family="DejaVu Sans, Arial, sans-serif">
-<text x="22" y="45" font-size="29" fill="#14273a" text-anchor="start" font-weight="700">Pass-through Ryzen · expansão de coortes</text>
-<text x="22" y="72" font-size="15" fill="#4b5d70" text-anchor="start">Docker/WSL2 · eixo horizontal em CAPS observados · carga de mídia de 4 s</text>
+<text x="22" y="45" font-size="29" fill="#14273a" text-anchor="start" font-weight="700">Pass-through Ryzen Docker/WSL2 · expansão de coortes</text>
+<text x="22" y="72" font-size="15" fill="#4b5d70" text-anchor="start">Eixo horizontal em CAPS observados · carga de mídia de 4 s</text>
 <text x="22" y="103" font-size="15" fill="#185a8a" text-anchor="start" font-weight="700">PCMU</text>
 <text x="168" y="103" font-size="15" fill="#a24b20" text-anchor="start" font-weight="700">G722</text>
 <text x="308" y="103" font-size="15" fill="#367453" text-anchor="start" font-weight="700">G729</text>
