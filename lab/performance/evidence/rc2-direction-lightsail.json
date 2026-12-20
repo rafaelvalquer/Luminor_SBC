@@ -1,0 +1,729 @@
+{
+  "schema": 1,
+  "escopo": "pilotos RC.2 Optimized de sentido único na Lightsail",
+  "rodadas": [
+    {
+      "ambiente": "lightsail_local",
+      "namespace_rede": "net:[4026532314]",
+      "codec": "PCMA",
+      "sentido_g729": "encoder",
+      "engine": "optimized",
+      "core": "9ce3c1744d85bc00feae68e2681fae94373be468",
+      "runtime_sha256": {
+        "bin/opensips": "c6466285f748a37686862b4545eb8fc1e22cba43e9b602914a359ec146caf0d5",
+        "bin/rtpengine": "bcd7265c3d20767532f5dcdd825e6ce827fcb1c63a1d9f3922de7c817e7d3a9e",
+        "opensips-example.cfg": "bd716200bf842d7e6f7a1fe7a5655de335b246cfdd623766c8f2f999ee768762"
+      },
+      "chamadas": 1,
+      "midia_s": 4,
+      "status": "PASS_FUNCIONAL",
+      "inicio_utc": "2026-12-20T04:41:42.064297+00:00",
+      "cpus_sbc": [
+        0
+      ],
+      "cpus_gerador": [
+        1
+      ],
+      "sip": {
+        "establishment_extents": {
+          "invite_ns": [
+            1797741703867516000,
+            1797741703867516000
+          ],
+          "answer_ns": [
+            1797741703897687000,
+            1797741703897687000
+          ],
+          "invite_200_ns": [
+            30171000
+          ],
+          "call_ids": [
+            "1-487635@192.168.56.10"
+          ]
+        },
+        "window_start_ns": 1797741705653160500,
+        "window_end_ns": 1797741707653160500,
+        "plateau_start_ns": 1797741703899620000,
+        "plateau_end_ns": 1797741709406701000,
+        "min_established": 1,
+        "max_established": 1,
+        "attempts": 1,
+        "completed": 1,
+        "failed": 0,
+        "retransmissions": 0,
+        "invite_200_ms": {
+          "p50": 30.171,
+          "p95": 30.171,
+          "p99": 30.171
+        },
+        "caps_observed": null,
+        "cps_established_observed": null,
+        "uas": {
+          "establishment_extents": {
+            "invite_ns": [
+              1797741703895148000,
+              1797741703895148000
+            ],
+            "answer_ns": [
+              1797741703895449000,
+              1797741703895449000
+            ],
+            "invite_200_ns": [
+              301000
+            ],
+            "call_ids": [
+              "B2B.473.3538335.1797741703.1796544860"
+            ]
+          },
+          "window_start_ns": 1797741705653287500,
+          "window_end_ns": 1797741707653287500,
+          "plateau_start_ns": 1797741703899620000,
+          "plateau_end_ns": 1797741709406955000,
+          "min_established": 1,
+          "max_established": 1,
+          "attempts": 1,
+          "completed": 1,
+          "failed": 0,
+          "retransmissions": 0,
+          "invite_200_ms": {
+            "p50": 0.301,
+            "p95": 0.301,
+            "p99": 0.301
+          },
+          "caps_observed": null,
+          "cps_established_observed": null
+        }
+      },
+      "sdp": {
+        "192.168.56.10>192.168.56.20": {
+          "call_id": "1-487635@192.168.56.10",
+          "codec": "PCMA",
+          "direcao": "sendonly",
+          "porta": 21000
+        },
+        "192.168.56.20>192.168.56.30": {
+          "call_id": "B2B.473.3538335.1797741703.1796544860",
+          "codec": "G729",
+          "direcao": "sendonly",
+          "porta": 30080
+        },
+        "192.168.56.30>192.168.56.20": {
+          "call_id": "B2B.473.3538335.1797741703.1796544860",
+          "codec": "G729",
+          "direcao": "recvonly",
+          "porta": 22000
+        },
+        "192.168.56.20>192.168.56.10": {
+          "call_id": "1-487635@192.168.56.10",
+          "codec": "PCMA",
+          "direcao": "recvonly",
+          "porta": 30020
+        }
+      },
+      "rtp": {
+        "g711_entrada": {
+          "pacotes": 200,
+          "pt": 8,
+          "audio_sha256": "f93d38cfa11e64d11866d4b5be8feaff77aa52e0fe63f279fe2c475b7a623f91",
+          "jitter_max_ms": 1.912094603084213
+        },
+        "g729_entrada": {
+          "pacotes": 0
+        },
+        "g711_saida": {
+          "pacotes": 0
+        },
+        "g729_saida": {
+          "pacotes": 200,
+          "pt": 18,
+          "audio_sha256": "8748eb395d41f7abb420fcd0e9124046a552ddd91267bfa95734ef9401d14ebb",
+          "jitter_max_ms": 0.5256840997902124,
+          "tom_hz": 440,
+          "janelas_tom": 20,
+          "janelas_total": 20
+        }
+      },
+      "pcap_sha256": "0adff7796d2e26caf78afd99676820366aac215f68054766fd434b981363d507",
+      "perfil_sip_sha256": "74358bdbb2892ee1c991457852748c8b4332129a17e8a7514ad6e09418544c87",
+      "elf_sha256": "0e681d9805e787a8976a9b655225dad75c410800b07ee747fdb1ef0e9db4b33b",
+      "ng": [
+        {
+          "chain": "PCMA/8000 -> G729/8000",
+          "num": 0,
+          "packets": 200,
+          "bytes": 32000,
+          "samples": 32000
+        },
+        {
+          "chain": "G729/8000 -> PCMA/8000",
+          "num": 0,
+          "packets": 0,
+          "bytes": 0,
+          "samples": 0
+        }
+      ],
+      "ng_sessoes_finais": 0,
+      "rtpengine_rss_pico_bytes": 40873984,
+      "rtpengine_threads": 24,
+      "cpu": {
+        "processo_s": 0.05,
+        "janela_s": 6.714487978024408,
+        "resolucao_s": 0.01,
+        "cpu_s_por_chamada": 0.05,
+        "mhz_antes": [
+          2499.996,
+          2499.996
+        ],
+        "mhz_depois": [
+          2499.996,
+          2499.996
+        ]
+      },
+      "sha256_relatorio_privado": "fd09dd1e7f0beee42494833b72b3cb85d9bcfe5a43f8441afbfa8d9a4cded1ae",
+      "sha256_snapshot_antes_depois": "7c4fcba07687a577efd131de8d0a2fd7ef9ffd539b656ede22778f362aedff7f"
+    },
+    {
+      "ambiente": "lightsail_local",
+      "namespace_rede": "net:[4026532314]",
+      "codec": "PCMA",
+      "sentido_g729": "decoder",
+      "engine": "optimized",
+      "core": "9ce3c1744d85bc00feae68e2681fae94373be468",
+      "runtime_sha256": {
+        "bin/opensips": "c6466285f748a37686862b4545eb8fc1e22cba43e9b602914a359ec146caf0d5",
+        "bin/rtpengine": "bcd7265c3d20767532f5dcdd825e6ce827fcb1c63a1d9f3922de7c817e7d3a9e",
+        "opensips-example.cfg": "bd716200bf842d7e6f7a1fe7a5655de335b246cfdd623766c8f2f999ee768762"
+      },
+      "chamadas": 1,
+      "midia_s": 4,
+      "status": "PASS_FUNCIONAL",
+      "inicio_utc": "2026-12-20T04:41:53.354178+00:00",
+      "cpus_sbc": [
+        0
+      ],
+      "cpus_gerador": [
+        1
+      ],
+      "sip": {
+        "establishment_extents": {
+          "invite_ns": [
+            1797741715007308000,
+            1797741715007308000
+          ],
+          "answer_ns": [
+            1797741715046795000,
+            1797741715046795000
+          ],
+          "invite_200_ns": [
+            39487000
+          ],
+          "call_ids": [
+            "1-487757@192.168.56.10"
+          ]
+        },
+        "window_start_ns": 1797741716803442000,
+        "window_end_ns": 1797741718803442000,
+        "plateau_start_ns": 1797741715051584000,
+        "plateau_end_ns": 1797741720555300000,
+        "min_established": 1,
+        "max_established": 1,
+        "attempts": 1,
+        "completed": 1,
+        "failed": 0,
+        "retransmissions": 0,
+        "invite_200_ms": {
+          "p50": 39.487,
+          "p95": 39.487,
+          "p99": 39.487
+        },
+        "caps_observed": null,
+        "cps_established_observed": null,
+        "uas": {
+          "establishment_extents": {
+            "invite_ns": [
+              1797741715038566000,
+              1797741715038566000
+            ],
+            "answer_ns": [
+              1797741715043569000,
+              1797741715043569000
+            ],
+            "invite_200_ns": [
+              5003000
+            ],
+            "call_ids": [
+              "B2B.473.6785900.1797741714.1412514431"
+            ]
+          },
+          "window_start_ns": 1797741716803557000,
+          "window_end_ns": 1797741718803557000,
+          "plateau_start_ns": 1797741715051584000,
+          "plateau_end_ns": 1797741720555530000,
+          "min_established": 1,
+          "max_established": 1,
+          "attempts": 1,
+          "completed": 1,
+          "failed": 0,
+          "retransmissions": 0,
+          "invite_200_ms": {
+            "p50": 5.003,
+            "p95": 5.003,
+            "p99": 5.003
+          },
+          "caps_observed": null,
+          "cps_established_observed": null
+        }
+      },
+      "sdp": {
+        "192.168.56.10>192.168.56.20": {
+          "call_id": "1-487757@192.168.56.10",
+          "codec": "PCMA",
+          "direcao": "recvonly",
+          "porta": 21000
+        },
+        "192.168.56.20>192.168.56.30": {
+          "call_id": "B2B.473.6785900.1797741714.1412514431",
+          "codec": "G729",
+          "direcao": "recvonly",
+          "porta": 30022
+        },
+        "192.168.56.30>192.168.56.20": {
+          "call_id": "B2B.473.6785900.1797741714.1412514431",
+          "codec": "G729",
+          "direcao": "sendonly",
+          "porta": 22000
+        },
+        "192.168.56.20>192.168.56.10": {
+          "call_id": "1-487757@192.168.56.10",
+          "codec": "PCMA",
+          "direcao": "sendonly",
+          "porta": 30018
+        }
+      },
+      "rtp": {
+        "g711_entrada": {
+          "pacotes": 0
+        },
+        "g729_entrada": {
+          "pacotes": 200,
+          "pt": 18,
+          "audio_sha256": "82822be4f33d42c73132dd72a36bfc07be269412923a9f9ffa49c364f6d216cd",
+          "jitter_max_ms": 2.6085184585475987
+        },
+        "g711_saida": {
+          "pacotes": 200,
+          "pt": 8,
+          "audio_sha256": "0a0150b115936a557527db96ac701e7c567fb6357626cbbc7d3d14d70d3659f5",
+          "jitter_max_ms": 0.2365625,
+          "tom_hz": 880,
+          "janelas_tom": 20,
+          "janelas_total": 20
+        },
+        "g729_saida": {
+          "pacotes": 0
+        }
+      },
+      "pcap_sha256": "7fd96728ac7c5e36c80f6642c67601308a177c89ae0f4563abfeb1027602f86f",
+      "perfil_sip_sha256": "74358bdbb2892ee1c991457852748c8b4332129a17e8a7514ad6e09418544c87",
+      "elf_sha256": "0e681d9805e787a8976a9b655225dad75c410800b07ee747fdb1ef0e9db4b33b",
+      "ng": [
+        {
+          "chain": "PCMA/8000 -> G729/8000",
+          "num": 0,
+          "packets": 0,
+          "bytes": 0,
+          "samples": 0
+        },
+        {
+          "chain": "G729/8000 -> PCMA/8000",
+          "num": 0,
+          "packetrate": 8,
+          "byterate": 160,
+          "samplerate": 1280,
+          "packets": 200,
+          "bytes": 4000,
+          "samples": 32000
+        }
+      ],
+      "ng_sessoes_finais": 0,
+      "rtpengine_rss_pico_bytes": 42307584,
+      "rtpengine_threads": 24,
+      "cpu": {
+        "processo_s": 0.03,
+        "janela_s": 6.694795935880393,
+        "resolucao_s": 0.01,
+        "cpu_s_por_chamada": 0.03,
+        "mhz_antes": [
+          2499.996,
+          2499.996
+        ],
+        "mhz_depois": [
+          2499.996,
+          2499.996
+        ]
+      },
+      "sha256_relatorio_privado": "dbc9a5b3a754eb4fbbcd77c6b75135dd033b1a9759c8bf95b2cd2ea732ce41d8",
+      "sha256_snapshot_antes_depois": "7c4fcba07687a577efd131de8d0a2fd7ef9ffd539b656ede22778f362aedff7f"
+    },
+    {
+      "ambiente": "lightsail_local",
+      "namespace_rede": "net:[4026532314]",
+      "codec": "PCMU",
+      "sentido_g729": "encoder",
+      "engine": "optimized",
+      "core": "9ce3c1744d85bc00feae68e2681fae94373be468",
+      "runtime_sha256": {
+        "bin/opensips": "c6466285f748a37686862b4545eb8fc1e22cba43e9b602914a359ec146caf0d5",
+        "bin/rtpengine": "bcd7265c3d20767532f5dcdd825e6ce827fcb1c63a1d9f3922de7c817e7d3a9e",
+        "opensips-example.cfg": "bd716200bf842d7e6f7a1fe7a5655de335b246cfdd623766c8f2f999ee768762"
+      },
+      "chamadas": 1,
+      "midia_s": 4,
+      "status": "PASS_FUNCIONAL",
+      "inicio_utc": "2026-12-20T04:42:05.065788+00:00",
+      "cpus_sbc": [
+        0
+      ],
+      "cpus_gerador": [
+        1
+      ],
+      "sip": {
+        "establishment_extents": {
+          "invite_ns": [
+            1797741726703529000,
+            1797741726703529000
+          ],
+          "answer_ns": [
+            1797741726739023000,
+            1797741726739023000
+          ],
+          "invite_200_ns": [
+            35494000
+          ],
+          "call_ids": [
+            "1-487879@192.168.56.10"
+          ]
+        },
+        "window_start_ns": 1797741728496997000,
+        "window_end_ns": 1797741730496997000,
+        "plateau_start_ns": 1797741726743618000,
+        "plateau_end_ns": 1797741732250376000,
+        "min_established": 1,
+        "max_established": 1,
+        "attempts": 1,
+        "completed": 1,
+        "failed": 0,
+        "retransmissions": 0,
+        "invite_200_ms": {
+          "p50": 35.494,
+          "p95": 35.494,
+          "p99": 35.494
+        },
+        "caps_observed": null,
+        "cps_established_observed": null,
+        "uas": {
+          "establishment_extents": {
+            "invite_ns": [
+              1797741726730008000,
+              1797741726730008000
+            ],
+            "answer_ns": [
+              1797741726735534000,
+              1797741726735534000
+            ],
+            "invite_200_ns": [
+              5526000
+            ],
+            "call_ids": [
+              "B2B.473.2549659.1797741726.189960046"
+            ]
+          },
+          "window_start_ns": 1797741728497116500,
+          "window_end_ns": 1797741730497116500,
+          "plateau_start_ns": 1797741726743618000,
+          "plateau_end_ns": 1797741732250615000,
+          "min_established": 1,
+          "max_established": 1,
+          "attempts": 1,
+          "completed": 1,
+          "failed": 0,
+          "retransmissions": 0,
+          "invite_200_ms": {
+            "p50": 5.526,
+            "p95": 5.526,
+            "p99": 5.526
+          },
+          "caps_observed": null,
+          "cps_established_observed": null
+        }
+      },
+      "sdp": {
+        "192.168.56.10>192.168.56.20": {
+          "call_id": "1-487879@192.168.56.10",
+          "codec": "PCMU",
+          "direcao": "sendonly",
+          "porta": 21000
+        },
+        "192.168.56.20>192.168.56.30": {
+          "call_id": "B2B.473.2549659.1797741726.189960046",
+          "codec": "G729",
+          "direcao": "sendonly",
+          "porta": 30016
+        },
+        "192.168.56.30>192.168.56.20": {
+          "call_id": "B2B.473.2549659.1797741726.189960046",
+          "codec": "G729",
+          "direcao": "recvonly",
+          "porta": 22000
+        },
+        "192.168.56.20>192.168.56.10": {
+          "call_id": "1-487879@192.168.56.10",
+          "codec": "PCMU",
+          "direcao": "recvonly",
+          "porta": 30060
+        }
+      },
+      "rtp": {
+        "g711_entrada": {
+          "pacotes": 200,
+          "pt": 0,
+          "audio_sha256": "04414831955b95e62d595a0bcf15180f9375a15d58dbf9954c156635081a4eec",
+          "jitter_max_ms": 1.5651365267779473
+        },
+        "g729_entrada": {
+          "pacotes": 0
+        },
+        "g711_saida": {
+          "pacotes": 0
+        },
+        "g729_saida": {
+          "pacotes": 200,
+          "pt": 18,
+          "audio_sha256": "29c19c3f4ceef1cf6b93520e6178dbdcc5b5bcbbde65a3a083d13b2d1f447463",
+          "jitter_max_ms": 0.08612109374999999,
+          "tom_hz": 440,
+          "janelas_tom": 20,
+          "janelas_total": 20
+        }
+      },
+      "pcap_sha256": "871cef723ca2ad0d0207136bb3a69b66e60819b89af5ce989335065c3ebf01ba",
+      "perfil_sip_sha256": "74a4c413f725681d2ad9af456be1b5bf344332b3a827c0066989a39375f05880",
+      "elf_sha256": "0e681d9805e787a8976a9b655225dad75c410800b07ee747fdb1ef0e9db4b33b",
+      "ng": [
+        {
+          "chain": "PCMU/8000 -> G729/8000",
+          "num": 0,
+          "packets": 200,
+          "bytes": 32000,
+          "samples": 32000
+        },
+        {
+          "chain": "G729/8000 -> PCMU/8000",
+          "num": 0,
+          "packets": 0,
+          "bytes": 0,
+          "samples": 0
+        }
+      ],
+      "ng_sessoes_finais": 0,
+      "rtpengine_rss_pico_bytes": 37662720,
+      "rtpengine_threads": 24,
+      "cpu": {
+        "processo_s": 0.05,
+        "janela_s": 6.710001945029944,
+        "resolucao_s": 0.01,
+        "cpu_s_por_chamada": 0.05,
+        "mhz_antes": [
+          2499.996,
+          2499.996
+        ],
+        "mhz_depois": [
+          2499.996,
+          2499.996
+        ]
+      },
+      "sha256_relatorio_privado": "91de0f5bb5963fc315631d205df1b51c913bfb896a64fc3d582efb90d146bb1b",
+      "sha256_snapshot_antes_depois": "7c4fcba07687a577efd131de8d0a2fd7ef9ffd539b656ede22778f362aedff7f"
+    },
+    {
+      "ambiente": "lightsail_local",
+      "namespace_rede": "net:[4026532314]",
+      "codec": "PCMU",
+      "sentido_g729": "decoder",
+      "engine": "optimized",
+      "core": "9ce3c1744d85bc00feae68e2681fae94373be468",
+      "runtime_sha256": {
+        "bin/opensips": "c6466285f748a37686862b4545eb8fc1e22cba43e9b602914a359ec146caf0d5",
+        "bin/rtpengine": "bcd7265c3d20767532f5dcdd825e6ce827fcb1c63a1d9f3922de7c817e7d3a9e",
+        "opensips-example.cfg": "bd716200bf842d7e6f7a1fe7a5655de335b246cfdd623766c8f2f999ee768762"
+      },
+      "chamadas": 1,
+      "midia_s": 4,
+      "status": "PASS_FUNCIONAL",
+      "inicio_utc": "2026-12-20T04:42:16.243160+00:00",
+      "cpus_sbc": [
+        0
+      ],
+      "cpus_gerador": [
+        1
+      ],
+      "sip": {
+        "establishment_extents": {
+          "invite_ns": [
+            1797741737835517000,
+            1797741737835517000
+          ],
+          "answer_ns": [
+            1797741737852574000,
+            1797741737852574000
+          ],
+          "invite_200_ns": [
+            17057000
+          ],
+          "call_ids": [
+            "1-488001@192.168.56.10"
+          ]
+        },
+        "window_start_ns": 1797741739609481000,
+        "window_end_ns": 1797741741609481000,
+        "plateau_start_ns": 1797741737855664000,
+        "plateau_end_ns": 1797741743363298000,
+        "min_established": 1,
+        "max_established": 1,
+        "attempts": 1,
+        "completed": 1,
+        "failed": 0,
+        "retransmissions": 0,
+        "invite_200_ms": {
+          "p50": 17.057,
+          "p95": 17.057,
+          "p99": 17.057
+        },
+        "caps_observed": null,
+        "cps_established_observed": null,
+        "uas": {
+          "establishment_extents": {
+            "invite_ns": [
+              1797741737847777000,
+              1797741737847777000
+            ],
+            "answer_ns": [
+              1797741737851571000,
+              1797741737851571000
+            ],
+            "invite_200_ns": [
+              3794000
+            ],
+            "call_ids": [
+              "B2B.473.6027120.1797741737.1351527617"
+            ]
+          },
+          "window_start_ns": 1797741739609604500,
+          "window_end_ns": 1797741741609604500,
+          "plateau_start_ns": 1797741737855664000,
+          "plateau_end_ns": 1797741743363545000,
+          "min_established": 1,
+          "max_established": 1,
+          "attempts": 1,
+          "completed": 1,
+          "failed": 0,
+          "retransmissions": 0,
+          "invite_200_ms": {
+            "p50": 3.794,
+            "p95": 3.794,
+            "p99": 3.794
+          },
+          "caps_observed": null,
+          "cps_established_observed": null
+        }
+      },
+      "sdp": {
+        "192.168.56.10>192.168.56.20": {
+          "call_id": "1-488001@192.168.56.10",
+          "codec": "PCMU",
+          "direcao": "recvonly",
+          "porta": 21000
+        },
+        "192.168.56.20>192.168.56.30": {
+          "call_id": "B2B.473.6027120.1797741737.1351527617",
+          "codec": "G729",
+          "direcao": "recvonly",
+          "porta": 30026
+        },
+        "192.168.56.30>192.168.56.20": {
+          "call_id": "B2B.473.6027120.1797741737.1351527617",
+          "codec": "G729",
+          "direcao": "sendonly",
+          "porta": 22000
+        },
+        "192.168.56.20>192.168.56.10": {
+          "call_id": "1-488001@192.168.56.10",
+          "codec": "PCMU",
+          "direcao": "sendonly",
+          "porta": 30084
+        }
+      },
+      "rtp": {
+        "g711_entrada": {
+          "pacotes": 0
+        },
+        "g729_entrada": {
+          "pacotes": 200,
+          "pt": 18,
+          "audio_sha256": "82822be4f33d42c73132dd72a36bfc07be269412923a9f9ffa49c364f6d216cd",
+          "jitter_max_ms": 1.1452402026056934
+        },
+        "g711_saida": {
+          "pacotes": 200,
+          "pt": 0,
+          "audio_sha256": "3080e0ae9c097aaaa255f1ceb95db055aa9d02aa7f1763c96caa10e1213abe5f",
+          "jitter_max_ms": 0.33522641190103414,
+          "tom_hz": 880,
+          "janelas_tom": 20,
+          "janelas_total": 20
+        },
+        "g729_saida": {
+          "pacotes": 0
+        }
+      },
+      "pcap_sha256": "55f7a03fa93afa009b39b41b2c9d37f23480df1236a0b09890e342a2c72e13f1",
+      "perfil_sip_sha256": "74a4c413f725681d2ad9af456be1b5bf344332b3a827c0066989a39375f05880",
+      "elf_sha256": "0e681d9805e787a8976a9b655225dad75c410800b07ee747fdb1ef0e9db4b33b",
+      "ng": [
+        {
+          "chain": "PCMU/8000 -> G729/8000",
+          "num": 0,
+          "packets": 0,
+          "bytes": 0,
+          "samples": 0
+        },
+        {
+          "chain": "G729/8000 -> PCMU/8000",
+          "num": 0,
+          "packets": 200,
+          "bytes": 4000,
+          "samples": 32000
+        }
+      ],
+      "ng_sessoes_finais": 0,
+      "rtpengine_rss_pico_bytes": 41095168,
+      "rtpengine_threads": 24,
+      "cpu": {
+        "processo_s": 0.03,
+        "janela_s": 6.68843589304015,
+        "resolucao_s": 0.01,
+        "cpu_s_por_chamada": 0.03,
+        "mhz_antes": [
+          2499.996,
+          2499.996
+        ],
+        "mhz_depois": [
+          2499.996,
+          2499.996
+        ]
+      },
+      "sha256_relatorio_privado": "70bc2bdbdc8a2e51e1320d6660aced40dd87de959d8494d8a8728b3cf23539df",
+      "sha256_snapshot_antes_depois": "7c4fcba07687a577efd131de8d0a2fd7ef9ffd539b656ede22778f362aedff7f"
+    }
+  ]
+}

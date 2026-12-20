@@ -1,0 +1,94 @@
+{
+  "schema": 1,
+  "escopo": "sondas SIP Only no runtime pareado Lightsail",
+  "transporte": "UDP IPv4",
+  "sondas": [
+    {
+      "sip_respostas_uac": [
+        100,
+        503
+      ],
+      "sip_final_uac": 503,
+      "invite_chegou_ao_uas": false,
+      "sip_respostas_uas": [],
+      "oferta_uas_linhas_m": null,
+      "sdp_pernas_sem_midia": false,
+      "ack_negativo_uac": true,
+      "ng_comandos": [
+        "offer",
+        "list"
+      ],
+      "ng_erros": [
+        "Error rewriting SDP"
+      ],
+      "pacotes": {
+        "rtp": 0,
+        "rtcp": 0,
+        "outro_udp": 0
+      },
+      "sonda": "sem-m",
+      "status": "REJEITADO_NO_RUNTIME_TESTADO",
+      "dialogos_completos": false,
+      "erro_dialogo": null,
+      "sessoes_ng": {
+        "antes": 0,
+        "apos": 1,
+        "apos_drenagem": 1
+      },
+      "captura_descartes": 0,
+      "sha256": {
+        "call.pcap": "f547c8d963094b3113cd496d711ca00d6744e36ff36f7f5c9ad4c7b0af118de4",
+        "capture.log": "3d2b7df000eef4dfde918acd243bbb34916b6af1aa01e561abba35483a53b4a7",
+        "ng-before.json": "6ca855a97cb88f5944aca10d214a1d73d64d42c1b783701f7481f1d5ce18f593",
+        "ng-after.json": "746547a1ef2916b45800c5e76d652d9f2d03e0c62e40acb3164cc7bc9322953f",
+        "ng-drain.json": "746547a1ef2916b45800c5e76d652d9f2d03e0c62e40acb3164cc7bc9322953f",
+        "runtime.index": "fd6c39607f9c6b3a49c1c8d1b2bc7ecfb2b198bcaccebed0e33062ac709a0c4a"
+      }
+    },
+    {
+      "sip_respostas_uac": [
+        100,
+        503
+      ],
+      "sip_final_uac": 503,
+      "invite_chegou_ao_uas": false,
+      "sip_respostas_uas": [],
+      "oferta_uas_linhas_m": null,
+      "sdp_pernas_sem_midia": false,
+      "ack_negativo_uac": true,
+      "ng_comandos": [
+        "offer",
+        "list"
+      ],
+      "ng_erros": [
+        "Error rewriting SDP"
+      ],
+      "pacotes": {
+        "rtp": 0,
+        "rtcp": 0,
+        "outro_udp": 0
+      },
+      "sonda": "porta-zero",
+      "status": "REJEITADO_NO_RUNTIME_TESTADO",
+      "dialogos_completos": false,
+      "erro_dialogo": null,
+      "sessoes_ng": {
+        "antes": 0,
+        "apos": 1,
+        "apos_drenagem": 0
+      },
+      "captura_descartes": 0,
+      "sha256": {
+        "call.pcap": "38971dab2293566a1bf12e5eceae9374b8fa1461a48e95e0c8c4e4e7e10c745b",
+        "capture.log": "3d2b7df000eef4dfde918acd243bbb34916b6af1aa01e561abba35483a53b4a7",
+        "ng-before.json": "6ca855a97cb88f5944aca10d214a1d73d64d42c1b783701f7481f1d5ce18f593",
+        "ng-after.json": "746547a1ef2916b45800c5e76d652d9f2d03e0c62e40acb3164cc7bc9322953f",
+        "ng-drain.json": "6ca855a97cb88f5944aca10d214a1d73d64d42c1b783701f7481f1d5ce18f593",
+        "runtime.index": "fd6c39607f9c6b3a49c1c8d1b2bc7ecfb2b198bcaccebed0e33062ac709a0c4a"
+      }
+    }
+  ],
+  "sha256_snapshot_antes_depois": "8983fdbca167d35b6acd0ba7f97d69884e8fcdfaf2fdf2f4ee2162de556f0149",
+  "sha256_relatorio_privado": "cf3039a815ca5b434f58b80d8760de856a081b426a1a171b55340b4a9b5cb0ca",
+  "aprovacao_do_modo": false
+}

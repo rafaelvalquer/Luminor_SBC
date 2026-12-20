@@ -411,10 +411,18 @@ O diagnóstico local Userspace passou a medir o p99 interno automaticamente. O p
 | 64 | 32 | 31,960 | 32,139 | 30 s | 14,168 ms |
 | 64 | 64 | 63,820 | 64,164 | 30 s | 14,795 ms |
 
-O Bridge PCMA Userspace passou em SIP, mídia e drenagem nas cinco rodadas, com uma vCPU para o SBC. As métricas de taxa descrevem a abertura da coorte de chamadas. [Provas](evidence/caps-lightsail-bridge-userspace.json)
+O Bridge PCMA Userspace passou em SIP, mídia e drenagem nas cinco rodadas, com uma vCPU para o SBC. As métricas de taxa descrevem a abertura da coorte de chamadas. Nas duas rodadas com 64 chamadas, o p99 de oferta NG até resposta foi de 13,677 ms a 32 CAPS e 14,278 ms a 64 CAPS. A vCPU do SBC registrou cerca de 12% de uso médio e menos de 0,04% de steal observado. A parcela NG indica onde a cauda aumentou nas capturas e os dados ainda não identificam sua causa física. [Provas](evidence/caps-lightsail-bridge-userspace.json)
 
 ### CANCEL, renegociação e IPv6
 
 A Lightsail confirmou CANCEL no destino alternativo com resposta 200 para CANCEL e 487 para INVITE. Três casos de re-INVITE em modo legado recuperaram RTP bilateral após rejeição, hold e resume, com RTCP bilateral e zero sessões residuais. O modo deferred parou antes do tráfego porque o RTPengine pareado rejeitou a opção `--codec-direction-limits`. [CANCEL](evidence/sip-cancel-lightsail-functional.json) · [Re-INVITE](evidence/sip-reinvite-lightsail-functional.json)
 
 No compilador do Core fixado, o perfil IPv4 foi emitido e os perfis com listener ou tronco IPv6 foram recusados na validação de endereços. [Pré-teste](evidence/sip-ipv6-config-preflight.json)
+
+### SIP Only, Forced Transcoding e sentido único
+
+As duas sondas SIP Only da Lightsail, sem linha de mídia no SDP e com porta de áudio zero, receberam 503 com ACK. Nenhuma chegou ao UAS ou produziu RTP/RTCP. O RTPengine retornou erro de reescrita SDP e registrou uma sessão após cada tentativa. A sonda de porta zero drenou em até 20 s. A sonda sem linha de mídia ainda tinha uma sessão no fim desse intervalo e a engine isolada foi encerrada. A primeira captura curta não chegou a persistir os pacotes. A repetição com gravação imediata confirmou os resultados e preservou os snapshots do host. [Ryzen](evidence/sip-only-ryzen-probes.json) · [Lightsail](evidence/sip-only-lightsail-pareado.json)
+
+O compilador do candidato fixado aceitou Standard e Optimized e recusou tanto o valor de engine quanto a opção adicional para Forced Transcoding, antes de emitir configuração. O bloqueio vale para a configuração ensaiada. [Pré-teste](evidence/forced-transcoding-config-preflight.json)
+
+Standard e Optimized completaram, cada uma, quatro chamadas de sentido único na Lightsail. PCMA e PCMU foram testados tanto no encoder quanto no decoder G.729. Cada chamada teve quatro segundos de mídia, 200 pacotes em cada trecho ativo, zero pacotes no sentido inativo, áudio verificado, a biblioteca pareada identificada em memória e zero sessões NG após o BYE. São sondas funcionais individuais. [Standard](evidence/rc2-direction-lightsail-standard.json) · [Optimized](evidence/rc2-direction-lightsail.json)

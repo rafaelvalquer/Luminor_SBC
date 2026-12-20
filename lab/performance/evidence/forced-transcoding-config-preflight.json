@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "status": "SEM_MODO_FORCED_NO_COMPILADOR_TESTADO",
+  "core": "9ce3c1744d85bc00feae68e2681fae94373be468",
+  "sha256_compilador": "9ff008baea96f87145cf31e951267a72e35a41bd09e126821144ae129f53fba6",
+  "escopo": "compilacao de perfis sinteticos, sem trafego",
+  "casos": {
+    "standard": {
+      "codigo_saida": 0,
+      "config_emitida": true,
+      "mensagem": null
+    },
+    "optimized": {
+      "codigo_saida": 0,
+      "config_emitida": true,
+      "mensagem": null
+    },
+    "forced_engine": {
+      "codigo_saida": 1,
+      "config_emitida": false,
+      "mensagem": "FAIL: voice: transcoding_engine must be standard or luminor_optimized"
+    },
+    "forced_flag": {
+      "codigo_saida": 1,
+      "config_emitida": false,
+      "mensagem": "FAIL: expected exactly these fields: caller, callee"
+    }
+  }
+}
