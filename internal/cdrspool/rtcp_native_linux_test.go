@@ -4,11 +4,13 @@ package cdrspool
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/hex"
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -340,8 +342,43 @@ func TestPostgresRTCPWindowJournalReinvite(t *testing.T) {
 	if parents != 4 {
 		t.Fatalf("expected terminal media facts from both failed and answered attempts, got %d", parents)
 	}
+	raw, err := os.ReadFile(filepath.Join(dir, "windows.w1"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines, complete := bytes.CutSuffix(raw, []byte{'\n'})
+	if !complete {
+		t.Fatal("journal ends with a partial record")
+	}
+	type attemptIdentity struct {
+		boot, call string
+		attempt    uint32
+	}
+	sequences := make(map[attemptIdentity][]rtcpWindowReceipt)
+	for _, line := range bytes.Split(lines, []byte{'\n'}) {
+		row, err := parseRTCPWindowLine(line, "fixture-node")
+		if err != nil {
+			t.Fatal(err)
+		}
+		key := attemptIdentity{row.identity.boot, row.identity.call, row.identity.attempt}
+		sequences[key] = append(sequences[key], row)
+	}
 	var rows []rtcpAdmissionBinding
-	readRTCPBindingFixture(t, dir, "bindings.json", &rows)
+	for _, sequence := range sequences {
+		bindings, err := coalesceRTCPWindowReceipts(sequence)
+		if err != nil {
+			t.Fatal(err)
+		}
+		rows = append(rows, bindings...)
+	}
+	// The packet-capture oracle and production-format parser must agree.
+	var expected []rtcpAdmissionBinding
+	readRTCPBindingFixture(t, dir, "bindings.json", &expected)
+	slices.SortFunc(rows, compareRTCPFixtureBinding)
+	slices.SortFunc(expected, compareRTCPFixtureBinding)
+	if !slices.Equal(rows, expected) {
+		t.Fatal("coalesced journal disagrees with the independent packet-capture oracle")
+	}
 	bySession := make(map[string][]rtcpAdmissionBinding)
 	for _, row := range rows {
 		if row.Attempt != 2 || row.NGBranch != "br2" || row.Epoch <= 0 || row.Generation == "" {
@@ -392,4 +429,11 @@ func TestPostgresRTCPWindowJournalReinvite(t *testing.T) {
 		t.Fatalf("expected 20 accepted and 8 pending reports, got accepted=%d pending=%d persisted=%d refused=%d: %v",
 			accepted, pending, persisted, refused, err)
 	}
+}
+
+func compareRTCPFixtureBinding(a, b rtcpAdmissionBinding) int {
+	if order := strings.Compare(a.Session, b.Session); order != 0 {
+		return order
+	}
+	return cmp.Compare(a.Epoch, b.Epoch)
 }

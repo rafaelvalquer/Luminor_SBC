@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Composição dos recibos RTCP no spool
+
+O parser Go lê o journal bruto da candidata `d903294` e reconstrói quatro intervalos confirmados em duas chamadas com re-INVITE, comparados ao oráculo independente da captura. O binário gravou 20 relatórios e recusou os oito da revisão pendente, com zero linhas para 503. Vet, Race Detector, restauração PostgreSQL e revisão independente passaram no escopo local. O próximo checkpoint do P7 deve provar continuidade dos recibos e desfecho SIP por tentativa antes de ativar um consumidor persistente. [Contrato e evidências](docs/development/call-health-intelligence.md#leitura-e-composição-dos-recibos-w1)
+
 ## Journal OpenSIPS dos recibos RTCP em re-INVITE
 
 A candidata 3.6.10 publica recibos de abertura, corte e fechamento em um journal dedicado. Dois failovers PCMA corresponderam às tentativas atendidas e, nos re-INVITEs iniciados nas duas pernas, o journal registrou quatro aberturas, dois cortes e dois fechamentos. O replay do spool com fatos terminais reais gravou 20 relatórios HEP e recusou oito da revisão pendente. A Lightsail repetiu o failover e os dois sentidos de re-INVITE com rede, firewall e Alpha preservados. O leitor persistente do journal e a prova com rollback e codec diferido continuam pendentes. [Contrato e evidências](docs/development/call-health-intelligence.md#journal-de-recibos-rtcp-do-opensips)
