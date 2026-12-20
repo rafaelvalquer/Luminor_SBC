@@ -2,7 +2,7 @@
 """Maintain provisioned Luminor journals and archives."""
 
 import argparse
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 import ctypes
 import fcntl
 import grp
@@ -36,7 +36,9 @@ RETENTION_POLICIES = {
 STATES = {
     "cdr": Path("/var/lib/luminor-cdr-spool"),
     "routing": Path("/var/lib/luminor-cdr-routing"),
+    "rtcp-window": Path("/var/lib/luminor-cdr-rtcp-window"),
 }
+RTCP_WINDOW_JOURNAL = "LUMINOR_OBSERVABILITY_RTCP_WINDOW_JOURNAL"
 
 
 def rename(source, destination, flags):
@@ -84,8 +86,11 @@ def mount_device(path):
 
 
 def provisioned_journal(stream, config, owner):
-    suffix = "CDR" if stream == "cdr" else "ROUTING"
-    configured = Path(config.get(f"LUMINOR_OBSERVABILITY_{suffix}_JOURNAL", ""))
+    suffix = stream.upper().replace("-", "_")
+    key = f"LUMINOR_OBSERVABILITY_{suffix}_JOURNAL"
+    if key not in config:
+        raise RuntimeError(f"journal stream is not provisioned: {stream}")
+    configured = Path(config[key])
     root = configured.parent.parent
     device = mount_device(root)
     directory = root / stream
@@ -369,11 +374,18 @@ def run(args):
     writer_group = grp.getgrnam("opensips").gr_gid
     with (locked_file(DEPLOY_LOCK, 0o600, create=True),
           locked_file(WRITER_LOCK, 0o640, create=False, group=writer_group)):
-        with (locked_state(STATES["cdr"], spool_uid, require_drained=args.stream == "cdr",
-                           allow_empty=args.action == "recover-cdr"),
-              locked_state(STATES["routing"], spool_uid, require_drained=args.stream == "routing")):
+        config = settings(BASE / "observability-compiler.env")
+        provisioned_states = ("cdr", "routing")
+        if RTCP_WINDOW_JOURNAL in config:
+            provisioned_states += ("rtcp-window",)
+        if args.stream not in provisioned_states:
+            raise RuntimeError(f"journal stream is not provisioned: {args.stream}")
+        with ExitStack() as locks:
+            for stream in provisioned_states:
+                locks.enter_context(locked_state(
+                    STATES[stream], spool_uid, require_drained=args.stream == stream,
+                    allow_empty=args.action == "recover-cdr" and stream == "cdr"))
             require_stopped()
-            config = settings(BASE / "observability-compiler.env")
             journal, journal_identity = provisioned_journal(args.stream, config, owner)
             cursor_path = state / CURSOR
             cursor = None

@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Rotação e arquivo do journal RTCP W2
+
+A manutenção reconhece o journal W2 quando provisionado e mantém a ordem dos locks do deploy, OpenSIPS e spool. Em Debian offline e na fila exclusiva da Lightsail, a suíte recusou a rotação com fila W2 pendente e o arquivo antes de o cursor alcançar o sucessor. O arquivo do predecessor manteve o SHA-256 e a repetição devolveu o mesmo recibo. CDR e Routing Trace também passaram. A próxima etapa é ativar o perfil W2 no instalador e validar o ciclo de serviços e retenção. [Evidências](docs/development/call-health-intelligence.md#rotação-e-arquivo-do-journal-rtcp-w2)
+
 ## HEP RTCP por socket Unix autenticado e systemd
 
 O RTPengine agora oferece `--homer-unix` para o coletor conferir o UID emissor. A Lightsail validou as unidades opt-in com UIDs distintos e namespaces privados: 28 relatórios gravados na fila durante a indisponibilidade, um datagrama de outra UID recusado e, após o reinício, 20 relatórios gravados no PostgreSQL, oito descartados e fila vazia. O pacote Debian inclui as duas unidades. Falta integrar a ativação e a rotação W2 no perfil instalado e concluir retenção e sinalização no histórico. [Contrato e evidências](docs/development/call-health-intelligence.md#transporte-unix-autenticado-e-unidades-rtcp-w2)

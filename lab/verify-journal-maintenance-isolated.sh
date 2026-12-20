@@ -157,6 +157,39 @@ for stream in cdr routing; do
 done
 echo 'PASS interrupted rotation, successor checkpoint, verified archive and idempotence'
 
+if "$tool" rotate rtcp-window >"$work/refusal.log" 2>&1; then exit 1; fi
+grep -Fq 'journal stream is not provisioned: rtcp-window' "$work/refusal.log"
+stream=rtcp-window
+state=luminor-cdr-rtcp-window
+journal=$work/journals/$stream/events.log
+install -d -m 0750 -o opensips -g luminor-sbc-evi "$(dirname "$journal")"
+install -m 0640 -o opensips -g luminor-sbc-evi /dev/null "$journal"
+printf 'fixture W2 predecessor\n' >"$journal"
+install -d -m 0700 -o luminor_cdr_writer "/var/lib/$state"
+cursor "$journal" "$state"
+printf 'LUMINOR_OBSERVABILITY_RTCP_WINDOW_JOURNAL=%s\n' "$journal" >>/etc/luminor/sbc/observability-compiler.env
+(
+    flock --exclusive --nonblock 8
+    if "$tool" rotate routing >"$work/refusal.log" 2>&1; then exit 1; fi
+    grep -Fq 'Resource temporarily unavailable' "$work/refusal.log"
+) 8<"/var/lib/$state"
+touch "/var/lib/$state/queued"
+if "$tool" rotate "$stream" >"$work/refusal.log" 2>&1; then exit 1; fi
+grep -Fq 'spool must be drained' "$work/refusal.log"
+rm -- "/var/lib/$state/queued"
+digest=$(sha256sum <"$journal")
+"$tool" rotate "$stream" >"$work/rotation"
+id=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["id"])' "$work/rotation")
+if "$tool" archive "$stream" "$id" --archive-root "$work/archive" >"$work/refusal.log" 2>&1; then exit 1; fi
+grep -Fq 'checkpoint has not reached the successor' "$work/refusal.log"
+[[ $(sha256sum <"$journal.sealed") == "$digest" ]]
+printf 'fixture W2 successor\n' >"$journal"
+cursor "$journal" "$state"
+"$tool" archive "$stream" "$id" --archive-root "$work/archive" >"$work/receipt"
+"$tool" archive "$stream" "$id" --archive-root "$work/archive" | cmp - "$work/receipt"
+[[ $(sha256sum <"$work/archive/$stream/$id.r1") == "$digest" && ! -e "$journal.sealed" ]]
+printf 'PASS RTCP W2 opt-in, exclusion, drained state, successor checkpoint and verified archive %s\n' "$digest"
+
 if [[ $recovery != 0 ]]; then
     mkdir -p "$work/spool-deployment/bin"
     chmod 0755 "$work/spool-deployment" "$work/spool-deployment/bin"
