@@ -12,8 +12,11 @@ leg = sip["Leg"]
 expect = sip["expect"]
 scenario = sys.argv[1]
 sample_media = os.getenv("LUMINOR_FAILOVER_MEDIA") == "1"
+terminal_retention = os.getenv("LUMINOR_FAILOVER_TERMINAL_RETENTION") == "1"
 if sample_media and scenario != "failover":
     raise ValueError("media sampling requires the failover fixture")
+if terminal_retention and not sample_media:
+    raise ValueError("terminal retention sampling requires the media fixture")
 
 if scenario == "bye-481":
     for index in (0, 1):
@@ -110,5 +113,17 @@ with ExitStack() as stack:
         alternate.send_reply(bye, "200 OK")
         expect(caller.sip, "SIP/2.0", cseq=f"{bye_seq} BYE", status=200)
         if sample_media:
-            sip["wait_empty_media"]()
+            if terminal_retention:
+                started = time.monotonic()
+                expected = set(call.session_ids)
+                assert set(sip["request"]("list")["calls"]) == expected
+                while True:
+                    active = set(sip["request"]("list")["calls"])
+                    if not active:
+                        break
+                    assert active == expected and time.monotonic() - started < 40
+                    time.sleep(.25)
+                assert time.monotonic() - started >= 25, "terminal delete did not preserve retention"
+            else:
+                sip["wait_empty_media"]()
         print(json.dumps({"primary": "silent" if timeout else 503, "alternate": 200, "bye": 200}))

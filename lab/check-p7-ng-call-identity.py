@@ -42,14 +42,17 @@ with ExitStack() as stack:
     while first_id in active():
         assert time.monotonic() < deadline, "the retained first session failed to expire"
         time.sleep(.25)
+    assert time.monotonic() - first_end >= 25, "the first session expired before its configured retention"
     assert active() == {second_id}, "the first dialog's expiry altered the second session"
     second.sample("call-b-after-expiry")
     assert second.received["call-b-after-expiry"] == [width, width]
     second.hangup()
+    second_end = time.monotonic()
 assert active() == {second_id}, "the terminal retention policy changed"
-deadline = time.monotonic() + 40
+deadline = second_end + 40
 while active():
     assert time.monotonic() < deadline, "the second session failed to expire"
     time.sleep(.25)
+assert time.monotonic() - second_end >= 25, "the second session expired before its configured retention"
 print(json.dumps({"distinct_ng_identities": 2, "media_bidirectional": True,
                   "terminal_retention": "verified", "remaining_sessions": 0}))

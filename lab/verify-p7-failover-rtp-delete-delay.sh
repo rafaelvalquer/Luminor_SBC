@@ -10,7 +10,7 @@ mode=$2
 out=$(realpath -m -- "$3")
 [[ $mode == default || $mode == zero ]]
 scenario=${4:-failover}
-[[ $scenario == failover || ( $scenario == identity && $mode == default ) ]]
+[[ $scenario == failover || ( ( $scenario == identity || $scenario == retained-failover ) && $mode == default ) ]]
 repo=$(cd -- "$(dirname -- "$0")/.." && pwd -P)
 (cd "$bundle" && sha256sum --check --strict --quiet SHA256SUMS)
 (cd "$bundle/packages" && sha256sum --check --strict --quiet SHA256SUMS)
@@ -95,6 +95,9 @@ grep -Fq 'listening on' "$out/tcpdump.log"
 status=0
 if [[ $scenario == identity ]]; then
     timeout 100 python3 -E -B "$repo/lab/check-p7-ng-call-identity.py" >"$out/endpoints.log" 2>&1 || status=$?
+elif [[ $scenario == retained-failover ]]; then
+    LUMINOR_FAILOVER_MEDIA=1 LUMINOR_FAILOVER_TERMINAL_RETENTION=1 timeout 100 \
+        python3 -E -B "$repo/lab/check-cdr-evi-failure.py" failover >"$out/endpoints.log" 2>&1 || status=$?
 else
     LUMINOR_FAILOVER_MEDIA=1 timeout 60 python3 -E -B "$repo/lab/check-cdr-evi-failure.py" failover >"$out/endpoints.log" 2>&1 || status=$?
 fi
@@ -104,5 +107,8 @@ wait "$capture"
 capture=
 grep -Fxq '0 packets dropped by kernel' "$out/tcpdump.log"
 sha256sum "$out/call.pcap" >"$out/call.sha256"
+if [[ $status == 0 && $scenario != failover ]]; then
+    python3 -B "$repo/lab/check-p7-ng-identity-wire.py" "$scenario" "$out/call.pcap" >"$out/wire.json"
+fi
 printf 'mode=%s scenario=%s call_status=%s\n' "$mode" "$scenario" "$status"
 exit "$status"
