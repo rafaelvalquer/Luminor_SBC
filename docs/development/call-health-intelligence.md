@@ -2366,3 +2366,28 @@ Os controles recusaram CDR trocado, CLOSE ausente, erro atribuído à perna erra
 O SSH e o sudo não interativo responderam na Lightsail Debian 13 amd64 com 2 vCPUs e 939 MiB de RAM visível. As ferramentas de namespace, captura e verificação já estavam instaladas. O pacote extraído da build de bancada e dos scripts versionados em `56286c3` ficou em `~/luminor-lab/p7-w2-ledger-56286c3-20261220121035/bundle.tgz`. O SHA-256 verificado localmente e no host foi `6907aa4b16ec7d172362e002c7e0d880c611564a3d8e0b565d2a2001af77b70d`.
 
 As tentativas de obter `aws-suite.lock` com espera de 45 e 55 segundos terminaram com código 73. A observação posterior confirmou outro processo `flock` e a ausência de execução da suíte. O arquivo permaneceu íntegro no diretório de staging. A repetição deve adquirir a trava antes da extração, executar os codecs em série e comparar rede, firewall, listeners, namespaces e resposta do console antes e depois.
+
+#### Prova do transporte W2 na Lightsail
+
+Após transferir o bundle e o executor em modo binário para um diretório novo, confira seus hashes. Dentro do diretório, execute sob a trava da fila:
+
+```bash
+flock -w 55 -E 73 "$HOME/luminor-lab/aws-suite.lock" \
+  sudo -n bash ./run.sh "$PWD" "$bundle_sha256"
+```
+
+A repetição final usou o diretório `~/luminor-lab/p7-w2-ledger-56286c3-20261220121035-r2`, o bundle documentado acima e o executor `lab/verify-p7-w2-transport-lightsail.sh`, transferido como `run.sh` com verificação de SHA-256. O executor rodou sob `flock` no arquivo `~/luminor-lab/aws-suite.lock`. Cada codec usou uma unidade transitória com namespace isolado, limite de 160 MiB de memória, 96 tarefas e uma vCPU. O prazo foi de 75 segundos por codec.
+
+Os dois codecs passaram nos dois sentidos. Cada rodada confirmou dois erros UDP de envio, quatro OPEN, dois CUT, dois CLOSE, dois CDRs comerciais, duas UAS e duas UAC encerradas com zero referências. Os capturadores registraram zero descartes. O status final foi zero, `invariants.diff` ficou vazio e o Alpha respondeu HTTP 200 antes e depois. A VM executou o ensaio sem swap. A primeira rodada também passou nos auditores dos dois codecs e teve diff vazio, mas o envio do script pelo PowerShell acrescentou CR ao final e fez o shell sair com código 127. A transferência binária e a repetição em outro diretório resolveram esse erro.
+
+| Artefato em `evidence/` | SHA-256 |
+| --- | --- |
+| `PCMA/call.pcap` | `4c844937b2d1f655630070ba1a291107c23c87dfa9f1ddc9af0f5b80d1895391` |
+| `PCMA/transport-lifecycle.json` | `6ba361c6a1ab7ebae253cb70a5269382577c47c3386f47bc29346c77a643f201` |
+| `PCMU/call.pcap` | `dd144db670c2129f5204c8f9aefa021f08801076af6ec2f170081a590c378205` |
+| `PCMU/transport-lifecycle.json` | `4df76b24604a6b27ba4901eb8381ababca2963e4fb520674576459ad1ca77fc7` |
+| `before.txt` e `after.txt` | `9efa361e81a9c2cadefcc1e86dceab207e7fa02e6cc5e4f3e211fa14514cc1de` |
+
+A homologação cobre o transporte W2 no binário instrumentado de bancada. A próxima etapa verifica a ativação operacional com binários de release, recuperação ativa desabilitada e os gates de empacotamento e configuração preservados.
+
+O executor transferido tinha SHA-256 `b7e6bad63e45dfc9302a45c90674916a696b9032ac8f3888cf4e1600c9b6842d`. As capturas sintéticas e os journals também foram preservados em `.worktrees/p7-w2-deferred/lightsail-p7-w2-ledger-56286c3-20261220121035-r2/`. A repetição offline produziu os mesmos dois relatórios JSON byte a byte e confirmou os hashes dos dois PCAPs.

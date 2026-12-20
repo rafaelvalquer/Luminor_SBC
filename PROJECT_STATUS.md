@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Transporte W2 validado na Lightsail
+
+O candidato de bancada da revisão `56286c3` passou quatro chamadas na Lightsail sob a fila exclusiva, em PCMA e PCMU e nos dois sentidos. Cada chamada relacionou erro UDP, CANCEL, BYE, DELETE, CLOSE W2 e CDR comercial, sem referências TM ou sessões restantes. O executor confirmou snapshots idênticos de rede, firewall, listeners, namespaces e serviços. O console respondeu HTTP 200 antes e depois. A ativação operacional do perfil combinado permanece pendente. [Procedimento, falha inicial e hashes](docs/development/call-health-intelligence.md#prova-do-transporte-w2-na-lightsail)
+
 ## Homologação do transporte W2 aguardando a fila da Lightsail
 
 A conexão SSH confirmou Debian 13 amd64, sudo não interativo e as ferramentas da suíte. O pacote de 16 MiB da revisão `56286c3` foi transferido e conferido por SHA-256. A fila permaneceu ocupada nas tentativas exclusivas, e a suíte ficou sem iniciar. O pacote já está em `~/luminor-lab/p7-w2-ledger-56286c3-20261220121035/bundle.tgz`. [Evidência do preparo](docs/development/call-health-intelligence.md#preparo-da-homologação-na-lightsail)
