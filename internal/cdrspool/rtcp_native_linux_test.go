@@ -603,14 +603,20 @@ func checkRTCPW2CandidateBounds(t *testing.T, ctx context.Context, pool, writer 
 	t.Helper()
 	write := RTCPWindowSink(writer, schema)
 	var candidates []string
+	created, err := strconv.ParseInt(first[11], 10, 64)
+	if err != nil {
+		t.Fatal(err)
+	}
 	for i := 1; i <= 15; i++ {
 		line := slices.Clone(first)
 		line[3] = fmt.Sprintf("%064x", i)
 		candidates = append(candidates, line[3])
-		line[7], line[9], line[10], line[11], line[12] = "open", "1", "0", "1000000", "1000001"
+		// Keep the native creation identity so these attempts are actually
+		// candidates, while their short historical windows do not match the report.
+		line[7], line[9], line[10], line[12] = "open", "1", "0", strconv.FormatInt(created+1, 10)
 		line[13], line[14], line[15] = "0", "1", "1"
 		open := strings.Join(line, "|")
-		line[7], line[12], line[14], line[15] = "close", "1000002", "0", "2"
+		line[7], line[12], line[14], line[15] = "close", strconv.FormatInt(created+2, 10), "0", "2"
 		for _, record := range []string{open, strings.Join(line, "|")} {
 			event, err := parseRTCPWindowEvent([]byte(record), "fixture-node")
 			if err != nil {

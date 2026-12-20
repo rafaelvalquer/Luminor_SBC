@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Admissão W2 com reciclagem da identidade NG
+
+Na bancada Debian descartável com systemd, as 12 chamadas nos dois codecs e sentidos produziram 96 recibos W2 e 12 CDRs comerciais. Todas reutilizaram o mesmo digest NG. A consulta anterior excedeu o limite de 32 recibos históricos e reteve 260 eventos em uma rodada e 352 na outra. A admissão passou a selecionar a geração e o instante de criação da sessão, mantendo a expansão completa da tentativa, os limites e o veto a conflitos. Após atualizar apenas o spool nos dois contêineres, as 24 identidades comerciais tiveram relatórios RTCP no PostgreSQL, somando 380 observações, e as duas filas ficaram vazias, sem expiração. A ativação do perfil combinado ainda requer validar a publicação e o rollback pelo executor administrativo. [Diagnóstico, recuperação e evidências](docs/development/call-health-intelligence.md#admissão-w2-com-reciclagem-do-digest-ng)
+
 ## Verificação do par W2 pelos launchers instalados
 
 O pacote de configuração candidato habilita a verificação do manifesto e dos sete binários nos dois launchers, antes de cada partida. Em Debian offline descartável, o OpenSIPS escutou no endereço de loopback da bancada e o RTPengine respondeu ao ping NG com os executáveis confirmados em `/proc`. Ambos recusaram oito alterações de manifesto, caminho, binário ou estado do dpkg e aceitaram a versão íntegra restaurada. O OpenSIPS recusou três diretivas que permitiriam substituir o caminho dos módulos. A revisão independente também confirmou o controle de reinstalação pendente. A instalação unificada e a ativação do re-INVITE adiado continuam bloqueadas até o gate integrado sob systemd. [Prova dos launchers instalados](docs/installation/config-deb.md#verificação-do-par-w2-instalado)

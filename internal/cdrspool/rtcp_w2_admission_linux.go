@@ -35,14 +35,23 @@ func rtcpW2Sink(pool *pgxpool.Pool, schema, node string) rtcpObservationStore {
 	project := rtcpObservationProjector(schema, true)
 	checkConflict := "SELECT " + rtcpWindowConflictPredicate(schema, "$1", "$2")
 	windows := pgx.Identifier{schema, "call_media_rtcp_window"}.Sanitize()
-	// Seed on the indexed digest and expand complete attempts, including
-	// receipts whose metadata differs. Do not filter by epoch or time here.
-	find := "WITH candidates AS MATERIALIZED (SELECT DISTINCT boot,logical_call,attempt FROM " + windows +
-		" WHERE node=$1 AND split_part(record,'|',6)=$2 ORDER BY boot,logical_call,attempt LIMIT " +
+	// A recycled digest may identify many completed calls. Seed on the native
+	// incarnation, expanding the entire attempt even when its other receipts
+	// disagree. A cut without an opening or closing witness of its creation
+	// remains a potential competitor of the same generation.
+	candidatePrefix := "WITH candidates AS MATERIALIZED (SELECT DISTINCT r.boot,r.logical_call,r.attempt FROM " + windows +
+		" r WHERE r.node=$1 AND split_part(r.record,'|',6)=$2"
+	candidateSuffix := " ORDER BY r.boot,r.logical_call,r.attempt LIMIT " +
 		strconv.Itoa(maxRTCPAdmissionWindows/2+1) + ") " +
 		"SELECT c.boot,c.logical_call,c.attempt,w.serial,w.record FROM candidates c CROSS JOIN LATERAL " +
 		"(SELECT serial,record FROM " + windows + " WHERE (node,boot,logical_call,attempt)=($1,c.boot,c.logical_call,c.attempt)" +
 		" ORDER BY serial LIMIT $3) w ORDER BY c.boot,c.logical_call,c.attempt,w.serial LIMIT $3"
+	findIncarnation := candidatePrefix + " AND split_part(r.record,'|',9)=$4 AND " +
+		"(split_part(r.record,'|',12)=$5 OR (split_part(r.record,'|',8)='cut' AND NOT EXISTS " +
+		"(SELECT FROM " + windows + " witness WHERE (witness.node,witness.boot,witness.logical_call,witness.attempt)=" +
+		"(r.node,r.boot,r.logical_call,r.attempt) AND split_part(witness.record,'|',6)=$2" +
+		" AND split_part(witness.record,'|',9)=$4 AND split_part(witness.record,'|',8) IN ('open','close'))))" + candidateSuffix
+	findHistory := candidatePrefix + candidateSuffix
 	return func(ctx context.Context, observation mediatrace.RTCPObservation, intervals []mediatrace.RTCPAttemptInterval) error {
 		if len(intervals) != 0 || observation.Path == nil || observation.Path.Epoch <= 0 {
 			return ErrInvalid
@@ -63,9 +72,24 @@ func rtcpW2Sink(pool *pgxpool.Pool, schema, node string) rtcpObservationStore {
 		if conflict {
 			return ErrConflict
 		}
-		witnessed, err := readRTCPW2Bindings(ctx, tx, find, node, session)
+		path := observation.Path
+		witnessed, err := readRTCPW2Bindings(ctx, tx, findIncarnation, node, session,
+			hex.EncodeToString(path.Generation[:]), strconv.FormatInt(path.CreatedUS, 10))
 		if err != nil {
 			return err
+		}
+		if len(witnessed) == 0 {
+			// Without an incarnation witness, keep the bounded historical
+			// checks for absent, stale, and still-unwitnessed observations.
+			// A later journal replay can satisfy the exact lookup regardless
+			// of how many unrelated historical attempts have accumulated.
+			witnessed, err = readRTCPW2Bindings(ctx, tx, findHistory, node, session)
+			if err != nil {
+				return err
+			}
+			if len(witnessed) == 0 {
+				return ErrRTCPParentUnverified
+			}
 		}
 		resolved, err := rtcpMonologueIntervals(witnessed, observation, node)
 		if err != nil {
@@ -112,8 +136,9 @@ func awaitingRTCPW2Incarnation(observation mediatrace.RTCPObservation, witnessed
 	return sameDaemon
 }
 
-func readRTCPW2Bindings(ctx context.Context, tx pgx.Tx, query, node, session string) ([]rtcpAdmissionBinding, error) {
-	rows, err := tx.Query(ctx, query, node, session, maxRTCPAdmissionWindows+1)
+func readRTCPW2Bindings(ctx context.Context, tx pgx.Tx, query, node, session string, incarnation ...any) ([]rtcpAdmissionBinding, error) {
+	args := append([]any{node, session, maxRTCPAdmissionWindows + 1}, incarnation...)
+	rows, err := tx.Query(ctx, query, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -126,7 +151,7 @@ func readRTCPW2Bindings(ctx context.Context, tx pgx.Tx, query, node, session str
 	if err != nil {
 		return nil, err
 	}
-	if len(records) == 0 || len(records) > maxRTCPAdmissionWindows {
+	if len(records) > maxRTCPAdmissionWindows {
 		return nil, ErrRTCPParentUnverified
 	}
 	// The SQL supplies key order explicitly; no sorting can hide a gap.

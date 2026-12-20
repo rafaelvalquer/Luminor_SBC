@@ -92,3 +92,104 @@ func TestPostgresRTCPW2RetriesOnlyLaterUnwitnessedIncarnation(t *testing.T) {
 		}
 	}
 }
+
+func TestPostgresRTCPW2RecycledDigestExceedsHistoricalBound(t *testing.T) {
+	ctx, pool, schema := rtcpPostgresProof(t)
+	installRTCPWindowMigration(t, ctx, pool, schema)
+	writer := rtcpWriterProof(t, ctx, pool, schema)
+	const node = "fixture-node"
+	session := sha256.Sum256([]byte("recycled-ng-session"))
+	generation := [16]byte{5}
+	write := RTCPWindowSink(writer, schema)
+	deliver := rtcpW2Sink(writer, schema, node)
+	newPath := func(index int) mediatrace.RTCPMonologuePath {
+		return mediatrace.RTCPMonologuePath{Generation: generation, Epoch: int64(index + 1),
+			CreatedUS: 1_000_000 + int64(index)*10_000, Source: 0, Destination: 1}
+	}
+	ref := func(index int) mediatrace.RTCPAttemptRef {
+		return mediatrace.RTCPAttemptRef{Node: node, Boot: [16]byte{1}, LogicalCall: [32]byte{byte(index)},
+			Attempt: 1, Leg: mediatrace.RTCPIngress}
+	}
+	save := func(index int, path mediatrace.RTCPMonologuePath) {
+		t.Helper()
+		id := ref(index)
+		insertRTCPParent(t, ctx, pool, schema, id, session)
+		persistRTCPFixtureOutcome(t, ctx, PostgresSink(pool, schema), id)
+		prefix := fmt.Sprintf("w2|%s|%x|%x|%d|%x|-", node, id.Boot, id.LogicalCall, id.Attempt, session)
+		for _, line := range []string{
+			fmt.Sprintf("%s|open|%x|%d|0|%d|%d|0|1|1", prefix, path.Generation, path.Epoch, path.CreatedUS, path.CreatedUS+100),
+			fmt.Sprintf("%s|close|%x|%d|0|%d|%d|0|0|2", prefix, path.Generation, path.Epoch, path.CreatedUS, path.CreatedUS+200),
+		} {
+			event, err := parseRTCPWindowEvent([]byte(line), node)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := write(ctx, event); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	expect := func(path mediatrace.RTCPMonologuePath, want error) {
+		t.Helper()
+		event := mediatrace.RTCPObservation{Path: &path, ObservedUS: path.CreatedUS + 150,
+			SessionKey: session, CaptureID: 271, ReporterSSRC: 7}
+		if err := deliver(ctx, event, nil); !errors.Is(err, want) {
+			t.Fatalf("creation %d: got %v, want %v", path.CreatedUS, err, want)
+		}
+	}
+	const completedCalls = 40
+	for index := 1; index <= completedCalls; index++ {
+		save(index, newPath(index))
+	}
+	for index := 1; index <= completedCalls; index++ {
+		expect(newPath(index), nil)
+	}
+	future := newPath(completedCalls + 1)
+	expect(future, ErrRTCPParentUnverified)
+	save(completedCalls+1, future)
+	expect(future, nil)
+	expect(newPath(1), nil)
+
+	// A cut-only series cannot prove that it belongs to another incarnation.
+	cutRef := ref(101)
+	cut := fmt.Sprintf("w2|%s|%x|%x|%d|%x|-|cut|%x|%d|%d|0|%d|0|0|2",
+		node, cutRef.Boot, cutRef.LogicalCall, cutRef.Attempt, session, generation, future.Epoch, future.Epoch+1, future.CreatedUS+175)
+	event, err := parseRTCPWindowEvent([]byte(cut), node)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := write(ctx, event); err != nil {
+		t.Fatal(err)
+	}
+	expect(future, ErrRTCPParentUnverified)
+	windows := pgx.Identifier{schema, "call_media_rtcp_window"}.Sanitize()
+	if _, err := pool.Exec(ctx, "DELETE FROM "+windows+" WHERE logical_call=$1", hex.EncodeToString(cutRef.LogicalCall[:])); err != nil {
+		t.Fatal(err)
+	}
+	expect(future, nil)
+	save(102, future)
+	expect(future, mediatrace.ErrRTCPAmbiguous)
+
+	duplicate := ref(102)
+	if _, err := pool.Exec(ctx, "DELETE FROM "+windows+" WHERE logical_call=$1", hex.EncodeToString(duplicate.LogicalCall[:])); err != nil {
+		t.Fatal(err)
+	}
+	// The bound remains on actual incarnation competitors, not the digest's
+	// lifetime history.
+	for i := 1; i <= maxRTCPAdmissionWindows/2; i++ {
+		competitor := future
+		competitor.Epoch = int64(100 + i)
+		save(102+i, competitor)
+		if i == maxRTCPAdmissionWindows/2-1 {
+			expect(future, nil)
+		}
+	}
+	expect(future, ErrRTCPParentUnverified)
+
+	history := pgx.Identifier{schema, "call_media_rtcp_observation"}.Sanitize()
+	var total, identities int
+	if err := pool.QueryRow(ctx, "SELECT count(*),count(DISTINCT logical_call) FROM "+history).Scan(&total, &identities); err != nil ||
+		total != completedCalls+1 || identities != total {
+		t.Fatalf("unexpected history after replay and competition: %d rows, %d identities, %v", total, identities, err)
+	}
+}

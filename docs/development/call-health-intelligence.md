@@ -2391,3 +2391,23 @@ Os dois codecs passaram nos dois sentidos. Cada rodada confirmou dois erros UDP 
 A homologação cobre o transporte W2 no binário instrumentado de bancada. A próxima etapa verifica a ativação operacional com binários de release, recuperação ativa desabilitada e os gates de empacotamento e configuração preservados.
 
 O executor transferido tinha SHA-256 `b7e6bad63e45dfc9302a45c90674916a696b9032ac8f3888cf4e1600c9b6842d`. As capturas sintéticas e os journals também foram preservados em `.worktrees/p7-w2-deferred/lightsail-p7-w2-ledger-56286c3-20261220121035-r2/`. A repetição offline produziu os mesmos dois relatórios JSON byte a byte e confirmou os hashes dos dois PCAPs.
+
+#### Admissão W2 com reciclagem do digest NG
+
+Dois Debian 13 descartáveis com systemd executaram a matriz PCMA/PCMU e CANCEL nas duas pernas com os pacotes candidatos instalados. A segunda rodada usou limite de 1 GiB e duas CPUs. Cada rodada gerou 12 chamadas, 96 recibos W2, 12 CDRs comerciais e zero sessões residuais verificadas pelos endpoints. Apesar da sequência íntegra de cada chamada, todas reutilizaram o mesmo digest NG. A consulta de admissão anterior acumulara 96 recibos desse digest, acima do limite de 32. Na primeira rodada, 48 observações tinham sido gravadas e 260 eventos ficaram retidos. Na segunda, nenhuma observação tinha sido gravada e 352 eventos ficaram retidos.
+
+A consulta passou a selecionar a geração e o instante de criação nativos do relatório, expandindo todos os recibos da tentativa candidata. A expansão continua limitada a 32 recibos, e cortes sem prova de abertura ou fechamento continuam impedindo a admissão quando concorrentes. O veto existente a conflitos no digest continua global. A consulta histórica limitada ainda trata a espera de uma encarnação que não tenha chegado ao journal.
+
+Em PostgreSQL offline por socket Unix, a regressão `TestPostgresRTCPW2RecycledDigestExceedsHistoricalBound` comprovou 40 chamadas com 80 recibos históricos, replay idempotente, espera por recibos futuros, corte incompleto e identidade ambígua. O controle com 16 tentativas concorrentes preservou o limite de 32, e 17 tentativas permaneceram em retry. A revisão independente, suíte CDR, restauração PostgreSQL, Go vet e Race Detector passaram.
+
+| Recuperação dos eventos já persistidos | Rodada 1 | Rodada 2 |
+| --- | ---: | ---: |
+| Eventos retidos antes da atualização | 260 | 352 |
+| Observações aceitas após a atualização | 140 | 192 |
+| Eventos rejeitados pelos critérios de admissão | 120 | 160 |
+| Expirados na fila após a atualização | 0 | 0 |
+| Observações totais no PostgreSQL | 188 | 192 |
+| Identidades comerciais com observações e 8 recibos W2 | 12 | 12 |
+| Pendências após a atualização | 0 | 0 |
+
+Somente o pacote `luminor-sbc-cdr-spool_0.1.0+w2install+receipts1_amd64.deb` foi atualizado no replay, com SHA-256 `e827ac3cb8830b6d466752496db17684ed9ef8601c23c3163c74136d4c293a1d`. As duas filas preservaram os eventos antes do upgrade. Os diretórios `.worktrees/p7-w2-deferred/w2-deferred-activation-bundle-v3` e `v4` guardam a matriz de chamadas, `postgres-recovered.txt` e `spool-recovery.log`. A análise do custo de filtragem sobre históricos maiores e a política de conflitos entre encarnações continuam abertas para homologação de desempenho. A ativação do perfil combinado e o fluxo administrativo de publicação e rollback têm gates próprios.
