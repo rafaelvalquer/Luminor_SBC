@@ -11,21 +11,32 @@ tone=$(realpath -e "${4:?verified G.729 tone}")
 base=$(realpath -e "${5:?directory for benchmark data}")
 seconds=${6:?seconds per mode}
 cps=${LUMINOR_MIXED_CPS:-4}
+mixed_options=()
+if [[ -v LUMINOR_MIXED_BRIDGE_CPS || -v LUMINOR_MIXED_TRANSCODE_CPS ]]; then
+    if [[ ! -v LUMINOR_MIXED_BRIDGE_CPS || ! -v LUMINOR_MIXED_TRANSCODE_CPS ]]; then
+        printf 'set both LUMINOR_MIXED_BRIDGE_CPS and LUMINOR_MIXED_TRANSCODE_CPS\n' >&2
+        exit 2
+    fi
+    bridge_cps=$LUMINOR_MIXED_BRIDGE_CPS
+    transcode_cps=$LUMINOR_MIXED_TRANSCODE_CPS
+    mixed_options=(--bridge-cps "$bridge_cps" --transcode-cps "$transcode_cps")
+else
+    bridge_cps=$cps
+    transcode_cps=$cps
+fi
+[[ $seconds =~ ^[1-9][0-9]{1,2}$ && $seconds -le 300 ]] || {
+    printf 'invalid duration\n' >&2
+    exit 2
+}
+# Each SIPp worker has its own descriptor and port budget.
+for rate in "$bridge_cps" "$transcode_cps"; do
+    [[ $rate =~ ^[1-9][0-9]{0,2}$ ]] && (( rate <= 80 && seconds * rate <= 1200 )) || {
+        printf 'invalid class rate: use 1–80 CPS and at most 1200 calls per class\n' >&2
+        exit 2
+    }
+done
 shift 6
 (( EUID == 0 ))
-[[ $seconds =~ ^[1-9][0-9]{1,2}$ && $seconds -le 300 && $cps =~ ^[1-9][0-9]{0,2}$ ]] || {
-    printf 'invalid duration or CPS per class\n' >&2
-    exit 2
-}
-# The pinned SIPp RTP worker uses select() with a fixed-size descriptor set.
-(( cps <= 80 )) || {
-    printf 'maximum of 80 CPS per class for the SIPp RTP descriptor budget\n' >&2
-    exit 2
-}
-(( seconds * cps <= 1200 )) || {
-    printf 'maximum of 1200 calls per class in the private RTP port range\n' >&2
-    exit 2
-}
 (( $# > 0 )) || set -- individual batch batch individual
 for mode; do [[ $mode == individual || $mode == batch ]]; done
 python3 -c 'import os; assert {0, 1, 2, 3} <= os.sched_getaffinity(0), "reference topology requires CPUs 0–3"'
@@ -140,14 +151,18 @@ run_case() {
     local mode=$1 index=$2
     local dir="$out/$index-$mode" sbc_runner gen_runner sbc_rc=0 gen_rc=0
     local sbc_unit="luminor-p7-sbc-$job-$index" gen_unit="luminor-p7-gen-$job-$index"
-    local -a batch=()
+    local -a batch=() generator_rates=() sbc_rates=(--cps-per-class "$cps")
+    if (("${#mixed_options[@]}")); then
+        generator_rates=("LUMINOR_MIXED_BRIDGE_CPS=$bridge_cps" "LUMINOR_MIXED_TRANSCODE_CPS=$transcode_cps")
+        sbc_rates=("${mixed_options[@]}")
+    fi
     mkdir -m 0711 -- "$dir"
     [[ $mode == individual ]] || batch=(--evi-batch)
     active_units=("$sbc_unit")
     "${service[@]}" --unit="$sbc_unit" -p AllowedCPUs=0,1 -p "RuntimeMaxSec=$((seconds + 105))" \
         nsenter -t "$sbc_ns" -n env "LD_LIBRARY_PATH=$engines/lib" "LUMINOR_BENCH_PG_CGROUP=${pg_config[2]}" \
         python3 -B "$here/verify-mixed-cdr.py" "$engines/modules" "$dir/state" "$engines/bin/luminor-cdr-spool" "${pg_config[1]}" \
-        "$dir/generator/summary.json" "$dir/result.json" --seconds "$seconds" --cps-per-class "$cps" --link sbcv --pg-socket "${pg_config[0]}" \
+        "$dir/generator/summary.json" "$dir/result.json" --seconds "$seconds" "${sbc_rates[@]}" --link sbcv --pg-socket "${pg_config[0]}" \
         --publisher-user daemon --opensips "$engines/bin/opensips" --rtpengine "$engines/bin/rtpengine" "${batch[@]}" \
         >"$dir/sbc.log" 2>&1 9>&- &
     sbc_runner=$!
@@ -155,7 +170,7 @@ run_case() {
     await_file "$dir/result.ready" "$sbc_runner" 25
     active_units+=("$gen_unit")
     "${service[@]}" --unit="$gen_unit" -p AllowedCPUs=3 -p "RuntimeMaxSec=$((seconds + 60))" \
-        nsenter -t "$gen_ns" -n env "PATH=$generator/path:$PATH" LUMINOR_MIXED_LINK=genv LUMINOR_MIXED_UDP_OBSERVE=1 "LUMINOR_MIXED_CPS=$cps" \
+        nsenter -t "$gen_ns" -n env "PATH=$generator/path:$PATH" LUMINOR_MIXED_LINK=genv LUMINOR_MIXED_UDP_OBSERVE=1 "LUMINOR_MIXED_CPS=$cps" "${generator_rates[@]}" \
         bash -eu -c '
             cpu=$(sed -n "s/^Cpus_allowed_list:[[:space:]]*//p" /proc/self/status)
             [[ $cpu == 3 ]]

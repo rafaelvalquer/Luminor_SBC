@@ -9,6 +9,7 @@ import subprocess
 
 SBC = "192.168.57.20"
 INGRESS = {"192.168.57.10": "pcma", "192.168.57.11": "pcma_g729"}
+CLASS_CODEC = {"bridge": "pcma", "transcode": "pcma_g729"}
 
 
 def establishment(pcap, expected):
@@ -28,8 +29,9 @@ def establishment(pcap, expected):
     result = {}
     for codec, invites in starts.items():
         replies = answers[codec]
-        if len(invites) != expected or invites.keys() != replies.keys():
-            raise RuntimeError(f"{codec}: INVITE/200 pairs do not match {expected} calls")
+        expected_calls = expected[codec] if isinstance(expected, dict) else expected
+        if len(invites) != expected_calls or invites.keys() != replies.keys():
+            raise RuntimeError(f"{codec}: INVITE/200 pairs do not match {expected_calls} calls")
         latency = sorted((replies[call] - start) * 1000 for call, start in invites.items())
         if latency[0] < 0:
             raise RuntimeError(f"{codec}: a final response predates its INVITE")
@@ -40,6 +42,17 @@ def establishment(pcap, expected):
                          for pct in (50, 95, 99)}
         result[codec]["measured_cps"] = round((len(invites) - 1) / span, 3)
     return result
+
+
+def verify_class_report(report, expected, index):
+    if report.get("calls_by_class") != expected or report["generator"].get("calls_by_class") != expected:
+        raise RuntimeError(f"misaligned generator or SBC class totals in block {index}")
+    flow = {key: {"offered": count, "answered": count, "deleted": count, "remaining": 0}
+            for key, count in expected.items()}
+    if report.get("ng_by_class") != flow:
+        raise RuntimeError(f"unexpected NG life cycle by class in block {index}")
+    if report.get("cdr_milestones_by_class") != {key: count * 5 for key, count in expected.items()}:
+        raise RuntimeError(f"unexpected CDR milestone split in block {index}")
 
 
 def summarize(root, *, diagnostic=False):
@@ -62,13 +75,26 @@ def summarize(root, *, diagnostic=False):
         configuration = tuple(report[key] for key in ("seconds_per_class", "calls_per_second_per_class",
                                                         "affinity", "sha256", "postgres_cgroup"))
         sampler = report.get("media_session_sampler", "ng-list-limit-64")
-        configuration += (sampler,)
+        rates = report.get("caps_by_class")
+        configuration += (sampler, rates)
+        if rates is not None:
+            if not isinstance(rates, dict) or set(rates) != set(CLASS_CODEC) or any(
+                type(rate) is not int or not 1 <= rate <= 80 for rate in rates.values()
+            ):
+                raise RuntimeError(f"invalid class rates in block {index}")
+            count_by_class = {key: report["seconds_per_class"] * rate for key, rate in rates.items()}
+            if any(not 1 <= count <= 1200 for count in count_by_class.values()):
+                raise RuntimeError(f"invalid call budget in block {index}")
+            verify_class_report(report, count_by_class, index)
+            calls_per_class = {CLASS_CODEC[key]: count for key, count in count_by_class.items()}
+            calls = sum(count_by_class.values())
+        else:
+            calls_per_class = report["seconds_per_class"] * report["calls_per_second_per_class"]
+            calls = 2 * calls_per_class
         if reference is None:
             reference = configuration
         if configuration != reference or report["evi_batch"] != (mode == "batch"):
             raise RuntimeError("benchmark conditions differ across modes")
-        calls_per_class = report["seconds_per_class"] * report["calls_per_second_per_class"]
-        calls = 2 * calls_per_class
         if not report["postgres_cgroup"] or report["postgres_cgroup"] == report["cgroup"]:
             raise RuntimeError(f"missing PostgreSQL cgroup isolation in block {index}")
         failures = report["generator"]["failures"]
@@ -86,6 +112,14 @@ def summarize(root, *, diagnostic=False):
         result = {key: report[key] for key in ("cpu_usage_usec", "cpu_throttled_usec", "peak_memory_bytes",
                                                 "peak_sessions", "cdr_events_while_media_active",
                                                 "evi_backpressure_reports")}
+        if rates is not None:
+            with (case / "state/ng.pcap").open("rb") as evidence:
+                ng_digest = hashlib.file_digest(evidence, "sha256").hexdigest()
+            if (ng_digest != report["ng_pcap_sha256"]
+                    or "0 packets dropped by kernel" not in (case / "state/ng-capture.log").read_text().splitlines()):
+                raise RuntimeError(f"unexpected NG capture evidence in block {index}")
+            result.update({key: report[key] for key in
+                           ("calls_by_class", "ng_by_class", "ng_pcap_sha256", "cdr_milestones_by_class")})
         if diagnostic:
             result.update(generator_exit=exits[0], sbc_exit=exits[1], generator_failures=failures)
         results.append({"block": index, "evi": mode, "calls": calls, "cdr": calls * 5,
@@ -94,6 +128,8 @@ def summarize(root, *, diagnostic=False):
     if not results:
         raise RuntimeError("no native benchmark results")
     summary = {"seconds_per_class": reference[0], "cps_per_class": reference[1], "blocks": results}
+    if reference[-1] is not None:
+        summary["caps_by_class"] = reference[-1]
     if diagnostic:
         summary["series_exit"] = series_status
     return summary

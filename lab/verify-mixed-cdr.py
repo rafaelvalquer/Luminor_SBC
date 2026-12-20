@@ -1,11 +1,13 @@
 """Run the SBC side of a private mixed-media SIPp and CDR regression."""
 
 import argparse
+from collections import Counter
 from contextlib import ExitStack
 import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import runpy
 import subprocess
 import sys
@@ -20,6 +22,11 @@ LAB = Path(__file__).resolve().parent
 ENGINE = LAB.parent / "engines/opensips"
 SBC = "192.168.57.20"
 ROUTES = (("pbx", "192.168.57.30"), ("pbx_transcode", "192.168.57.31"))
+CLASSES = ("bridge", "transcode")
+NG_ENDPOINTS = {
+    "offer": dict(zip(("192.168.57.10", "192.168.57.11"), CLASSES, strict=True)),
+    "answer": dict(zip((host for _, host in ROUTES), CLASSES, strict=True)),
+}
 CGROUP = Path("/sys/fs/cgroup")
 
 
@@ -101,6 +108,7 @@ def media_writer_sample(prefix, directory, kind):
     probe = """
 import json, sys
 from pathlib import Path
+import re
 from opensips_statistics import request_mi, sample_statistics
 
 directory = Path(sys.argv[1])
@@ -155,6 +163,67 @@ def current_media_sessions():
     return sessions
 
 
+def per_class_rates(default, bridge, transcode, seconds):
+    explicit = bridge is not None or transcode is not None
+    if explicit and (bridge is None or transcode is None):
+        raise ValueError("--bridge-cps and --transcode-cps must be used together")
+    rates = dict(zip(CLASSES, (bridge, transcode) if explicit else (default, default), strict=True))
+    if any(not 1 <= rate <= 80 for rate in rates.values()):
+        raise ValueError("each class must be between 1 and 80 CPS")
+    if any(seconds * rate > 1200 for rate in rates.values()):
+        raise ValueError("rate and duration must produce between 1 and 1200 calls per class")
+    return rates, explicit
+
+
+def verify_ng_by_class(exchanges, expected):
+    sessions = {}
+    established = set()
+    deleted = set()
+    for _, request, _, response in sorted(exchanges, key=lambda exchange: exchange[2]):
+        command = request["command"]
+        if command not in {"offer", "answer", "delete"}:
+            continue
+        call = request.get("call-id")
+        if not call or response.get("result") != "ok":
+            raise ValueError(f"unsuccessful NG {command}")
+        if command != "delete":
+            addresses = set(re.findall(r"(?m)^c=IN IP4 ([0-9.]+)\r?$", request.get("sdp", "")))
+            if len(addresses) != 1:
+                raise ValueError(f"ambiguous endpoint in NG {command}")
+            traffic_class = NG_ENDPOINTS[command].get(addresses.pop())
+            if traffic_class is None:
+                raise ValueError(f"unrecognized endpoint in NG {command}")
+        if command == "offer":
+            if call in sessions:
+                raise ValueError("duplicate NG offer")
+            sessions[call] = traffic_class
+        elif command == "answer":
+            if sessions.get(call) != traffic_class or call in established or call in deleted:
+                raise ValueError("NG answer does not match its traffic class or call")
+            established.add(call)
+        else:
+            if call not in established or call in deleted:
+                raise ValueError("NG delete does not match an established call")
+            deleted.add(call)
+    if sessions.keys() != established or established != deleted or Counter(sessions.values()) != expected:
+        raise ValueError("NG class totals differ from the workload or a session did not drain")
+    return {traffic_class: {"offered": count, "answered": count, "deleted": count, "remaining": 0}
+            for traffic_class, count in expected.items()}
+
+
+def begin_ng_capture(stack, directory, service):
+    path = directory / "ng.pcap"
+    log = directory / "ng-capture.log"
+    process = stack.enter_context(service(["tcpdump", "-B", "4096", "-n", "-i", "lo", "-w", str(path),
+                                           "udp port 2223"], log))
+    deadline = time.monotonic() + 5
+    while "listening on" not in log.read_text():
+        if process.poll() is not None or time.monotonic() >= deadline:
+            raise RuntimeError("NG capture did not start")
+        time.sleep(.05)
+    return path, log
+
+
 def await_mix(summary, processes, collector, cgroup, timeout):
     deadline = time.monotonic() + timeout
     poll_projection_at = time.monotonic()
@@ -190,6 +259,8 @@ def main():
     parser.add_argument("report", type=Path)
     parser.add_argument("--seconds", type=int, default=60)
     parser.add_argument("--cps-per-class", type=int, default=4)
+    parser.add_argument("--bridge-cps", type=int)
+    parser.add_argument("--transcode-cps", type=int)
     parser.add_argument("--evi-batch", action="store_true")
     parser.add_argument("--media-observations", action="store_true",
                         help="enable the native media journal writer in the Standard profile")
@@ -206,11 +277,15 @@ def main():
     args = parser.parse_args()
     if not 10 <= args.seconds <= 300:
         parser.error("--seconds must be between 10 and 300 per class")
-    expected = args.seconds * args.cps_per_class
-    if not 1 <= args.cps_per_class <= 80:
-        parser.error("--cps-per-class must be between 1 and 80")
-    if expected > 1200:
-        parser.error("rate and duration must produce between 1 and 1200 calls per class")
+    try:
+        rates, explicit = per_class_rates(args.cps_per_class, args.bridge_cps, args.transcode_cps, args.seconds)
+    except ValueError as error:
+        parser.error(str(error))
+    if explicit and args.observability_profile == "essential":
+        parser.error("class-level CDR reconciliation needs routing attempts")
+    expected = {key: args.seconds * rate for key, rate in rates.items()}
+    total = sum(expected.values())
+    calls_by_ingress = {ingress: expected[key] for key, (ingress, _) in zip(CLASSES, ROUTES, strict=True)}
     if args.generator_summary.exists() or args.report.exists():
         parser.error("the result paths must be fresh")
     if bool(args.observability_profile) != bool(args.sip_trace_collector):
@@ -248,7 +323,7 @@ def main():
                     args.observability_profile, media_observations=args.media_observations,
                     media_writer_socket=mi / "server.sock" if mi is not None else None)
     trace_collector = args.sip_trace_collector.resolve(strict=True) if args.sip_trace_collector else None
-    ladder_calls = expected if trace_collector and mode == "attempts" else 0
+    ladder_calls = calls_by_ingress[ladder.TRACED_INGRESS] if trace_collector and mode == "attempts" else 0
     ladder_log = directory / "sip-trace.log"
     prefix = collector.signaling_prefix
     with (directory / "parser.log").open("wb") as parse:
@@ -292,6 +367,9 @@ def main():
         writer_pid = None
         if mi is not None:
             writer_pid = media_writer_pid(prefix, mi, sip.pid, args.media_observations)
+        if explicit:
+            ng_stack = stack.enter_context(ExitStack())
+            ng_capture, ng_log = begin_ng_capture(ng_stack, directory, service)
         start_wal = collector.wal_bytes()
         writer_start_ticks = process_cpu_ticks(writer_pid) if writer_pid is not None else 0
         start_cpu = counters(cgroup / "cpu.stat")
@@ -299,12 +377,14 @@ def main():
         args.report.with_suffix(".ready").touch(exist_ok=False)
         usage = await_mix(args.generator_summary, processes, collector, cgroup, args.seconds + 65)
         samples = json.loads(args.generator_summary.read_text())
-        if any(samples[scenario][leg]["completed"] != expected or samples[scenario][leg]["failed"]
+        if explicit and samples.get("calls_by_class") != expected:
+            raise RuntimeError("generator class settings differ from the selected workload")
+        if any(samples[scenario][leg]["completed"] != expected[scenario] or samples[scenario][leg]["failed"]
                for scenario in ("bridge", "transcode") for leg in ("uac", "uas")):
             raise RuntimeError("generator counts differ from selected workload")
-        expected_media = expected * 2 if args.media_observations else (0 if args.measure_media_writer else None)
+        expected_media = total if args.media_observations else (0 if args.measure_media_writer else None)
         try:
-            counts = collector.wait_projection(spool, (0, 0, 0, 0), mode, expected * 2, journals,
+            counts = collector.wait_projection(spool, (0, 0, 0, 0), mode, total, journals,
                                                expected_media=expected_media)
         except TimeoutError as exc:
             if mi is not None and args.media_observations:
@@ -327,18 +407,18 @@ def main():
             usage["media_writer_cpu_ticks"] = writer_end_ticks - writer_start_ticks
             usage["media_writer_clock_ticks_per_second"] = os.sysconf("SC_CLK_TCK")
             usage["media_writer_counters"] = (
-                media_writer_counters(prefix, mi, expected * 2) if args.media_observations else None
+                media_writer_counters(prefix, mi, total) if args.media_observations else None
             )
         collector.verify_projection(cdr, trace, mode, cdr_format=args.cdr_format)
         if trace is not None:
-            collector.verify_rows([f"{ingress}|{host}|{expected}" for ingress, host in ROUTES], """
+            collector.verify_rows([f"{ingress}|{host}|{calls_by_ingress[ingress]}" for ingress, host in ROUTES], """
 SELECT facts->>'ingress', facts->>'next_hop_host', count(*)
 FROM luminor.call_routing_attempt GROUP BY 1, 2
 """, "mixed routing split")
         if args.media_observations or args.measure_media_writer:
             usage.update(collector.verify_media_projection(
                 cdr, trace, enabled=args.media_observations,
-                calls_by_ingress={ingress: expected for ingress, _ in ROUTES}, cdr_format=args.cdr_format
+                calls_by_ingress=calls_by_ingress, cdr_format=args.cdr_format
             ))
         if trace_collector:
             ladder_result = ladder.verify_projection(collector, args.observability_profile, ladder_calls)
@@ -346,8 +426,31 @@ FROM luminor.call_routing_attempt GROUP BY 1, 2
 SELECT count(*) FROM luminor.cdr_milestone
 WHERE phase = 'cdr.ended' AND producer_sequence = 3 AND sip_response = 200
 """)
-        if int(answered) != expected * 2 or current_media_sessions():
+        if int(answered) != total or current_media_sessions():
             raise RuntimeError("mixed workload did not complete or left media sessions")
+        mix_metrics = {}
+        if explicit:
+            ng_stack.close()
+            if "0 packets dropped by kernel" not in ng_log.read_text().splitlines():
+                raise RuntimeError("NG capture lost packets")
+            read_ng = runpy.run_path(str(LAB / "check-p7-media-call-correlation.py"))["ng_exchanges"]
+            with ng_capture.open("rb") as source:
+                ng_sha256 = hashlib.file_digest(source, "sha256").hexdigest()
+            mix_metrics.update(caps_by_class=rates, calls_by_class=expected,
+                               ng_by_class=verify_ng_by_class(read_ng(ng_capture), expected), ng_pcap_sha256=ng_sha256)
+            sql = """
+SELECT ingress, count(*), min(milestones), max(milestones)
+FROM (
+    SELECT a.facts->>'ingress' AS ingress, count(*) AS milestones
+    FROM luminor.call_routing_attempt a
+    JOIN luminor.cdr_milestone m USING (node, boot, logical_call)
+    GROUP BY a.node, a.boot, a.logical_call, a.attempt, 1
+) per_call
+GROUP BY ingress
+"""
+            expected_rows = [f"{ingress}|{count}|5|5" for ingress, count in calls_by_ingress.items()]
+            collector.verify_rows(expected_rows, sql, "mixed CDR split")
+            mix_metrics["cdr_milestones_by_class"] = {key: count * 5 for key, count in expected.items()}
         if any(end_memory_events[key] != start_memory_events[key] for key in ("oom", "oom_kill")):
             raise RuntimeError("SBC cgroup recorded an OOM during the regression")
         usage["cpu_usage_usec"] = end_cpu["usage_usec"] - start_cpu["usage_usec"]
@@ -368,7 +471,7 @@ WHERE phase = 'cdr.ended' AND producer_sequence = 3 AND sip_response = 200
         for path in binaries:
             with path.open("rb") as stream:
                 artifacts[str(path)] = hashlib.file_digest(stream, "sha256").hexdigest()
-        report = {"seconds_per_class": args.seconds, "calls_per_second_per_class": args.cps_per_class, "evi_batch": args.evi_batch,
+        report = {"seconds_per_class": args.seconds, "calls_per_second_per_class": rates["bridge"] if rates["bridge"] == rates["transcode"] else None, "evi_batch": args.evi_batch,
                   "cdr_format": args.cdr_format, "postgres_delta": counts, "media_sessions_remaining": 0,
                   "media_observations": args.media_observations, "measure_media_writer": args.measure_media_writer,
                   "generator": samples,
@@ -377,7 +480,7 @@ WHERE phase = 'cdr.ended' AND producer_sequence = 3 AND sip_response = 200
                   "postgres_cgroup": pg_cgroup, "sha256": artifacts,
                   "opensips_config_sha256": hashlib.sha256(config.read_bytes()).hexdigest(),
                   "profile_sha256": hashlib.sha256((directory / "trunks.json").read_bytes()).hexdigest(),
-                  **usage}
+                  **usage, **mix_metrics}
     if trace_collector:
         ladder_result["counters"] = ladder.verify_counters(ladder_log, ladder_result["messages"])
         report.update(observability_profile=args.observability_profile, sip_ladder=ladder_result)

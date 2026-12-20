@@ -1,5 +1,6 @@
 """Validate the generator output of the mixed PCMA/G.729 regression."""
 
+import argparse
 import csv
 import hashlib
 import json
@@ -98,7 +99,11 @@ def check_tone(encoded, codec, frequency, tone_fraction):
     return {"matched": matches, "windows": len(windows), "frequency_hz": frequency}
 
 
-def main(expected):
+def main(bridge, transcode=None):
+    explicit = transcode is not None
+    expected = {"bridge": bridge, "transcode": transcode if explicit else bridge}
+    if any(not 1 <= count <= 1200 for count in expected.values()):
+        raise ValueError("expected call count outside the supported class budget")
     tone_fraction = runpy.run_path(str(Path(__file__).with_name("sipp") / "check-pcma-tones.py"))["tone_fraction"]
     flows, sent, duplicates, samples = capture_streams()
     summary = {}
@@ -116,9 +121,12 @@ def main(expected):
                   "retransmissions": int(row["Retransmissions(C)"]), "rtp": sum(stream_sizes), "payload_type": codec,
                   "rtp_flows": len(stream_sizes), "min_rtp_per_flow": min(stream_sizes, default=0),
                   "rtp_sent_flows": len(sent[port]), "rtp_duplicates": duplicates[port]}
-        if (result["completed"] != expected or result["failed"] or len(stream_sizes) != expected
-                or len(sent[port]) != expected or result["min_rtp_per_flow"] < 95):
+        count = expected[scenario]
+        if (result["completed"] != count or result["failed"] or len(stream_sizes) != count
+                or len(sent[port]) != count or result["min_rtp_per_flow"] < 95):
             failures.append(f"mixed SIP/RTP failed for {scenario}/{leg}")
+        if explicit and (duplicates[port] or any(size != 100 for size in stream_sizes)):
+            failures.append(f"incomplete or duplicate media packets for {scenario}/{leg}")
         if port in samples:
             try:
                 result["tone"] = check_tone(samples[port], codec, frequency, tone_fraction)
@@ -130,6 +138,8 @@ def main(expected):
     delay = Path("rtp-start-delay-ms.txt")
     if delay.is_file():
         summary["rtp_start_delay_ms"] = int(delay.read_text())
+    if explicit:
+        summary["calls_by_class"] = expected
     summary["failures"] = failures
     Path("summary.tmp").write_text(json.dumps(summary, indent=2) + "\n")
     Path("summary.tmp").replace("summary.json")
@@ -138,4 +148,8 @@ def main(expected):
 
 
 if __name__ == "__main__":
-    sys.exit(main(int(sys.argv[1])))
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("bridge", type=int)
+    parser.add_argument("transcode", type=int, nargs="?")
+    args = parser.parse_args()
+    sys.exit(main(args.bridge, args.transcode))
