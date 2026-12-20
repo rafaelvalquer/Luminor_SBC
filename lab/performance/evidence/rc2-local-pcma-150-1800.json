@@ -1,0 +1,133 @@
+{
+  "schema": 1,
+  "status": "INVALIDO_SEQUENCIA_RTP",
+  "job": "ac78bb96209d",
+  "escopo": "RC.2 Optimized PCMA ↔ G.729 local Hostinger",
+  "chamadas": 150,
+  "janela_s": 1800,
+  "caps_configurados": 30,
+  "caps_observados": 29.994858599405177,
+  "p99_sip_ms": 54.167,
+  "quadros_por_perna": {
+    "g711_entrada": 13612500,
+    "g729_entrada": 13612500,
+    "g711_saida": 13612500,
+    "g729_saida": 13612500
+  },
+  "analise_rtp_s": 281,
+  "pcap_bytes": 8713527245,
+  "descartes_captura_kernel": 0,
+  "drenagem_ng_consulta": 0,
+  "cadeias_ng": [
+    {
+      "chain": "PCMA/8000 -> G729/8000",
+      "num": 0,
+      "packets": 13612500,
+      "bytes": 2178000000,
+      "samples": 2178000000
+    },
+    {
+      "chain": "G729/8000 -> PCMA/8000",
+      "num": 0,
+      "packets": 13612500,
+      "bytes": 272250000,
+      "samples": 2178000000
+    }
+  ],
+  "motivo_validador": "Lacuna RTP ultrapassou a margem de reordenação",
+  "sha256_elf": "0e681d9805e787a8976a9b655225dad75c410800b07ee747fdb1ef0e9db4b33b",
+  "sha256_relatorio_provisorio": "54f1a521cc71100900a69ebea6f78ff06672a2badc84f379315bdfff9813cb4b",
+  "memoria_cgroup": {
+    "limite_bytes": 1073741824,
+    "bytes": {
+      "inicio": 197214208,
+      "fim": 1073496064,
+      "maximo_amostrado": 1073741824
+    },
+    "pico_historico_cgroup_bytes": {
+      "inicio": 197214208,
+      "fim": 1074524160,
+      "maximo_amostrado": 1074524160
+    },
+    "swap_bytes": {
+      "inicio": 0,
+      "fim": 0,
+      "maximo_amostrado": 0
+    },
+    "anon_bytes": {
+      "inicio": 110469120,
+      "fim": 242089984,
+      "maximo_amostrado": 242089984
+    },
+    "file_bytes": {
+      "inicio": 73535488,
+      "fim": 778416128,
+      "maximo_amostrado": 923844608
+    },
+    "delta_eventos": {
+      "low": 0,
+      "high": 0,
+      "max": 35331,
+      "oom": 0,
+      "oom_kill": 0,
+      "oom_group_kill": 0
+    }
+  },
+  "continuidade_por_direcao": {
+    "g711_entrada": {
+      "fluxos": 150,
+      "quadros": 13612500,
+      "duplicatas": 0,
+      "cabecalhos_invalidos": 0,
+      "lacunas_sequencia": 0,
+      "quadros_reordenados": 0,
+      "quadros_reordenados_32_ou_mais": 0,
+      "maior_reordenacao_quadros": 0,
+      "menor_contagem_na_janela": 90000,
+      "maior_intervalo_na_janela_ms": 262.15,
+      "pior_borda_na_janela_ms": 9.8425
+    },
+    "g729_entrada": {
+      "fluxos": 150,
+      "quadros": 13612500,
+      "duplicatas": 0,
+      "cabecalhos_invalidos": 0,
+      "lacunas_sequencia": 0,
+      "quadros_reordenados": 0,
+      "quadros_reordenados_32_ou_mais": 0,
+      "maior_reordenacao_quadros": 0,
+      "menor_contagem_na_janela": 89999,
+      "maior_intervalo_na_janela_ms": 122.573,
+      "pior_borda_na_janela_ms": 18.8195
+    },
+    "g711_saida": {
+      "fluxos": 150,
+      "quadros": 13612500,
+      "duplicatas": 0,
+      "cabecalhos_invalidos": 0,
+      "lacunas_sequencia": 0,
+      "quadros_reordenados": 228,
+      "quadros_reordenados_32_ou_mais": 0,
+      "maior_reordenacao_quadros": 27,
+      "menor_contagem_na_janela": 89998,
+      "maior_intervalo_na_janela_ms": 1402.592,
+      "pior_borda_na_janela_ms": 19.9025
+    },
+    "g729_saida": {
+      "fluxos": 150,
+      "quadros": 13612500,
+      "duplicatas": 0,
+      "cabecalhos_invalidos": 0,
+      "lacunas_sequencia": 0,
+      "quadros_reordenados": 511,
+      "quadros_reordenados_32_ou_mais": 316,
+      "maior_reordenacao_quadros": 57,
+      "menor_contagem_na_janela": 89998,
+      "maior_intervalo_na_janela_ms": 1382.415,
+      "pior_borda_na_janela_ms": 19.7915
+    }
+  },
+  "sha256_diagnostico": "3b47e91cc7fcd7baa9b2b258ec08ab535b3b1d63774940d2d41830a7fb98f324",
+  "sha256_pcap_local": "2bd946818d2aeffce343a301ff5807b9820defdf1f32394a34e96d4f63748a91",
+  "sha256_snapshots_host_antes_e_depois": "2aad7b550388d08c7031f3bf6effdc86581b510ef97588606215d70ad81485a7"
+}

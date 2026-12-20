@@ -1,0 +1,68 @@
+{
+  "schema": 1,
+  "escopo": "trânsito RTP por quadro observado no namespace local da Hostinger",
+  "codec": "PCMA ↔ G.729",
+  "chamadas": 150,
+  "caps_configurados": 30,
+  "janela_s": 60,
+  "origem_amostragem": "tempo de captura da entrada dentro da janela SIP e tempo de captura da saída correspondente",
+  "sha256_medidor": "dc6d35e821d7f4085072fbe465c90b74663bd85680842c0c6c783996c13dd48c",
+  "medicoes": [
+    {
+      "job": "a2e7557d30bf",
+      "engine": "reference",
+      "sha256_relatorio_rtp": "b25c4b3cb510073474a5c94b4627c17a5ac13925d6976c4db7441578cdb48698",
+      "codec": "PCMA",
+      "calls": 150,
+      "latency_ms": {
+        "g711_para_g729": {
+          "p50": 40.541,
+          "p95": 49.306,
+          "p99": 59.327,
+          "max": 71.017,
+          "quadros_na_janela": 450000,
+          "quadros_pareados": 562500
+        },
+        "g729_para_g711": {
+          "p50": 43.07,
+          "p95": 48.152,
+          "p99": 60.812,
+          "max": 71.126,
+          "quadros_na_janela": 449970,
+          "quadros_pareados": 562500
+        }
+      },
+      "pcap_sha256": "5081ad9be4c66913f3243b68196870ef41fb34f3c6f1b840e5edb48e8b5c2020",
+      "pcap_sip_ng_sha256": "1c8f76d210d1d014f7dfe7c524d0876d1fe4c2c331ff02d9b051e29c80302d3b",
+      "alinhamento": "posição do quadro em cada fluxo com início e duração validados no relatório de áudio"
+    },
+    {
+      "job": "226c356b9ce5",
+      "engine": "optimized",
+      "sha256_relatorio_rtp": "27f5c24f078fa05ec269184726e355aaf3d5832e6481fead293b9892aa61737f",
+      "codec": "PCMA",
+      "calls": 150,
+      "latency_ms": {
+        "g711_para_g729": {
+          "p50": 7.289,
+          "p95": 45.599,
+          "p99": 48.955,
+          "max": 66.555,
+          "quadros_na_janela": 450000,
+          "quadros_pareados": 562500
+        },
+        "g729_para_g711": {
+          "p50": 5.124,
+          "p95": 40.514,
+          "p99": 43.702,
+          "max": 66.909,
+          "quadros_na_janela": 450000,
+          "quadros_pareados": 562500
+        }
+      },
+      "pcap_sha256": "271a31ca99e78414edacfd6266aef0f95b35a77825e93bea78befdc6da28b354",
+      "pcap_sip_ng_sha256": "b319a883221a0207972c42dc398bdbc946c4834a5d69175d18cd3fff8a4a59e8",
+      "alinhamento": "posição do quadro em cada fluxo com início e duração validados no relatório de áudio"
+    }
+  ]
+}

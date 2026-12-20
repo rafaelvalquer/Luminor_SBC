@@ -116,3 +116,20 @@ O primeiro ABBA de 160 chamadas foi interrompido na variante Optimized. O PCAP c
 A repetição a 160/32 com o cenário SIP ajustado comprovou os 160 diálogos completos e zero sessões NG finais. A primeira rodada Standard passou. Na primeira Optimized, a captura teve 600.000 quadros em cada perna e zero descartes. A saída PCMA teve mínimo de 2.997 quadros por fluxo dentro dos 60 s, um abaixo do critério. O intervalo entre a série ABBA válida de 150 e a primeira descontinuidade comprovada a 160 foi de 6,67% nesse perfil local. [Contagens, proveniência e snapshots](evidence/rc2-local-pcma-160-60-continuity.json)
 
 Em uma janela local de cinco minutos, a Optimized completou 150 chamadas a 29,99 CAPS. A rodada verificou 2.362.500 quadros por perna, p99 INVITE → 200 OK de 15,035 ms, jitter máximo de 13,989 ms, 0,5343 núcleo equivalente no RTPengine e zero sessões NG. A unidade encerrou com os snapshots de rede iguais e a trava liberada. O p99 interno de 14,462 ms excedeu a meta de 5 ms. Na Standard, 150 diálogos completaram e as quatro pernas acumularam 2.362.500 quadros cada, com zero descartes e zero sessões NG. O validador encontrou áudio RTP insuficiente na janela SIP, o que inviabilizou a comparação pareada de qualidade. O p99 interno da Standard foi de 21,603 ms. [Dados e hashes das duas rodadas](evidence/rc2-local-pcma-150-300.json)
+
+A Optimized completou SIP a **150 chamadas por 30 min** na Hostinger local. Cada perna registrou 13.612.500 quadros e a captura ficou sem descartes. O NG confirmou 2.178.000.000 amostras em cada cadeia e zero sessões finais. A janela foi invalidada pelo validador RTP devido a uma lacuna acima da margem de reordenação. [Prova provisória e contagens](evidence/rc2-local-pcma-150-1800.json)
+
+A leitura completa da janela Optimized de 30 min encontrou os quadros após reordenação, sem perdas de sequência ou duplicatas. A saída G.729 teve 316 quadros reordenados em 32 posições ou mais, com deslocamento máximo de 57. Os maiores intervalos foram de 262,150 ms na entrada PCMA, 1.402,592 ms na saída PCMA e 1.382,415 ms na saída G.729. A Standard de cinco minutos teve fluxo G.729 de saída com 14.997 quadros dentro da janela, um abaixo do critério, apesar de contagem integral da captura. [Janela longa](evidence/rc2-local-pcma-150-1800.json) · [Janela Standard de cinco minutos](evidence/rc2-local-pcma-150-300.json)
+
+### Trânsito de quadros no RC.2 local
+
+Uma rodada válida de cada variante do mesmo ABBA foi reanalisada a 150 chamadas e 30 CAPS. O tempo de trânsito vai da chegada do quadro à saída correspondente no PCAP local. Inclui filas e agendamento da engine. As capturas integrais confirmaram 562.500 pares por sentido e variante. Os percentis usam apenas quadros que chegaram dentro da janela SIP de 60 s.
+
+| Engine | Sentido | Quadros na janela | p50 | p95 | p99 |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Standard | PCMA → G.729 | 450.000 | 40,541 ms | 49,306 ms | 59,327 ms |
+| Standard | G.729 → PCMA | 449.970 | 43,070 ms | 48,152 ms | 60,812 ms |
+| Optimized | PCMA → G.729 | 450.000 | 7,289 ms | 45,599 ms | 48,955 ms |
+| Optimized | G.729 → PCMA | 450.000 | 5,124 ms | 40,514 ms | 43,702 ms |
+
+A Optimized teve menor p99 nos dois sentidos nessas amostras. Falta repetir a medição para caracterizar a variabilidade entre rodadas. [Dados e hashes](evidence/rc2-local-frame-latency-150-60.json)

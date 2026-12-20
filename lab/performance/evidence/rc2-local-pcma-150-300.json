@@ -114,7 +114,63 @@
         "sha256_pcap_sip_ng": "7f025572943fc17d29f88c4eff33e647b60d6520a992308ea454d073ad292ab8",
         "meta_p99_ms": 5,
         "p99_dentro_da_meta": false
-      }
+      },
+      "continuidade_por_direcao": {
+        "g711_entrada": {
+          "fluxos": 150,
+          "quadros": 2362500,
+          "duplicatas": 0,
+          "cabecalhos_invalidos": 0,
+          "lacunas_sequencia": 0,
+          "quadros_reordenados": 0,
+          "quadros_reordenados_32_ou_mais": 0,
+          "maior_reordenacao_quadros": 0,
+          "menor_contagem_na_janela": 15000,
+          "maior_intervalo_na_janela_ms": 47.675,
+          "pior_borda_na_janela_ms": 14.5135
+        },
+        "g729_entrada": {
+          "fluxos": 150,
+          "quadros": 2362500,
+          "duplicatas": 0,
+          "cabecalhos_invalidos": 0,
+          "lacunas_sequencia": 0,
+          "quadros_reordenados": 0,
+          "quadros_reordenados_32_ou_mais": 0,
+          "maior_reordenacao_quadros": 0,
+          "menor_contagem_na_janela": 15000,
+          "maior_intervalo_na_janela_ms": 46.509,
+          "pior_borda_na_janela_ms": 23.6365
+        },
+        "g711_saida": {
+          "fluxos": 150,
+          "quadros": 2362500,
+          "duplicatas": 0,
+          "cabecalhos_invalidos": 0,
+          "lacunas_sequencia": 0,
+          "quadros_reordenados": 1,
+          "quadros_reordenados_32_ou_mais": 0,
+          "maior_reordenacao_quadros": 1,
+          "menor_contagem_na_janela": 14999,
+          "maior_intervalo_na_janela_ms": 77.703,
+          "pior_borda_na_janela_ms": 16.7195
+        },
+        "g729_saida": {
+          "fluxos": 150,
+          "quadros": 2362500,
+          "duplicatas": 0,
+          "cabecalhos_invalidos": 0,
+          "lacunas_sequencia": 0,
+          "quadros_reordenados": 0,
+          "quadros_reordenados_32_ou_mais": 0,
+          "maior_reordenacao_quadros": 0,
+          "menor_contagem_na_janela": 14997,
+          "maior_intervalo_na_janela_ms": 108.991,
+          "pior_borda_na_janela_ms": 19.7525
+        }
+      },
+      "sha256_diagnostico": "3b47e91cc7fcd7baa9b2b258ec08ab535b3b1d63774940d2d41830a7fb98f324",
+      "sha256_snapshots_host_antes_e_depois": "2aad7b550388d08c7031f3bf6effdc86581b510ef97588606215d70ad81485a7"
     }
   ],
   "captura_descartes_kernel": 0,
