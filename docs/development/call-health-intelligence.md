@@ -2202,3 +2202,21 @@ A matriz foi repetida com o binário RTPengine anterior de SHA-256 `f42b85c16fb0
 | PCMU | early | `9fd857e203aa9d29c7c265b82afd95a19fc6b06ed226f41d94bb940e3a7f95a4` |
 
 No próximo recorte, os testes P2 de falha local com CANCEL e BYE servem de referência para confirmar o teardown e zerar as referências TM. O candidato W2 e a bancada P2 de recuperação têm contratos distintos. A prova de transporte deve capturar SIP, NG, journal e CDR da mesma chamada e verificar as referências TM com instrumentação de laboratório. A evidência anterior de falha local cobre o caminho anterior à tentativa de envio. A sobreposição de CANCEL e BYE com falha após a tentativa permanece pendente.
+
+### Falha UDP real durante o encerramento da reoferta
+
+Em Debian offline, o próprio OpenSIPS registrou `Permission denied(13)` em `sendto` para a perna SIP de destino em PCMA. O erro veio da política de encaminhamento do namespace de bancada. As interfaces e rotas do host e a Lightsail ficaram fora do ensaio. Os binários eram os mesmos candidatos de bancada da prova de PRACK.
+
+Na rodada de dois sentidos, a retransmissão SIP chegou ao destino após o retorno do transporte. Os dois diálogos receberam resposta ao BYE nas duas pernas, e o auditor comparou oito registros W2 com os recibos NG e os dois CDRs comerciais. Foram quatro OPEN, dois CUT e dois CLOSE. O CANCEL recebeu 200 no primeiro sentido e 403 no outro. Esse resultado é evidência do fechamento de mídia nas duas ocorrências, com divergência SIP no sentido inverso.
+
+Na rodada com janela de observação de 10 segundos, o PCAP confirmou 200 no CANCEL e nos dois BYEs. O re-INVITE recebeu 487 na origem e o journal comercial registrou o fim da chamada atendida. O RTPengine permaneceu com uma sessão, e a captura e o log NG ficaram sem DELETE. Os registros W2 terminaram no OPEN confirmado por ABORT, sem CLOSE. A expiração de mídia foi configurada para 120 segundos na bancada. Não houve descartes do capturador em nenhuma das duas rodadas.
+
+Um controle adicional verificou a limpeza B2BL a cada segundo. No primeiro sentido, o RTPengine recebeu DELETE 30,91 segundos após o 200 do BYE remoto, intervalo compatível com a expiração da tupla marcada. O journal então registrou CLOSE, e a sessão saiu da lista NG. No segundo sentido, a rodada terminou ao receber 403 no CANCEL. A revisão estática confirmou que o destrutor da tupla inicia a limpeza e identificou um caminho que sinaliza o encerramento do peer sem confirmar o resultado de envio do BYE e seu CSeq. A relação com este resultado de bancada segue em investigação.
+
+| Captura local em `.worktrees/p7-w2-deferred/` | SHA-256 do PCAP | Registros W2 |
+| --- | --- | --- |
+| `transport-udp-eacces-pcma-r2/call.pcap` | `a69835a11d4d5b5501f0d86f2da6b0933b80f6296b1f26779aaa32985736344d` | 4 OPEN, 2 CUT, 2 CLOSE |
+| `transport-udp-eacces-pcma-r4/call.pcap` | `352f83ccd4e451356d69d8d5f290e6bb30a3808dc55ec77ddbed1ab7f8bd87a0` | 2 OPEN, 1 CUT, 0 CLOSE |
+| `transport-udp-eacces-pcma-cleanup-r1/call.pcap` | `e7313fbcca11e5909d445497098b6b78b3f2a5df2135c7f31671c0ff23160471` | 1 CLOSE após 30,91 s. Segundo diálogo interrompido |
+
+QG3 e QG4 permanecem em falha para esse cenário. As identidades do TM e a liberação das referências ainda carecem de evidência. A próxima revisão deve garantir que a transição terminal da sinalização continue responsável pela limpeza da mídia até a confirmação do DELETE, com idempotência e preservação dos CDRs.
