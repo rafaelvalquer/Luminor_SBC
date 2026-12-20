@@ -446,3 +446,13 @@ PCMA ↔ PCMU passou numa chamada Standard de quatro segundos. Foram 200 pacotes
 ### Hostinger · oferta contínua do perfil misto C
 
 Bridge PCMA e transcoding PCMA ↔ G.729 ofereceram 5,000 CAPS observados por classe durante 120 s. As 1.200 chamadas completaram SIP e RTP, com pico de 38 sessões observadas, 6.000 marcos CDR conciliados e zero sessões NG ao final. O p99 de INVITE → 200 OK foi de 5,487 ms em Bridge e 5,847 ms em transcoding. O EVI individual registrou 15 ocorrências de EAGAIN. A latência medida inclui o estabelecimento SIP da bancada. O ensaio comprova dois minutos de oferta a taxa fixa e ainda deixa pendente a fronteira de CAPS em sustentação. [Prova](evidence/mixed-caps-120-hostinger.json)
+
+### Lightsail · Contact Center intercalado
+
+Dois ensaios independentes de três blocos confirmaram, por ensaio, 12 tentativas e seis chamadas estabelecidas. Cada bloco manteve uma chamada direta e outra pelo destino alternativo, após 503 do primário. Com as duas chamadas ativas, o terceiro fluxo recebeu 486 e o quarto completou CANCEL com respostas 200 e 487. As chamadas aceitas passaram RTP bidirecional, RTCP e término por BYE. O teste acompanhou os conjuntos de sessões NG durante os encerramentos e confirmou zero sessões ao final. A repetição com o executor revisado preservou os três hashes do candidato, o PCAP com zero descartes, a consulta NG final e os snapshots do host. A taxa de estabelecimento do perfil E permanece pendente. [Prova](evidence/contact-center-lightsail.json)
+
+O compilador fixado emitiu o perfil Optimized com encaminhamento ao conjunto NG 44. O mesmo perfil com `allow_standard_fallback` explícito, tanto falso como verdadeiro, foi recusado antes de emitir configuração. O resultado cobre a compilação do candidato e deixa a política de fallback operacional pendente. [Pré-teste](evidence/rc2-fallback-config-preflight.json)
+
+### Ryzen · primeira janela Bridge Userspace a 40 chamadas
+
+A primeira janela de 30 min manteve 40 chamadas PCMA a 4 CAPS configurados, em Docker/WSL2. Foram quatro CPUs do SBC, seis no gerador e capturador, quatro pares SIPp e 128 MiB de SHM. O p99 interno foi de 1,940 ms. As quatro pernas tiveram 3.640.000 quadros cada, com zero descartes da captura e zero sessões NG. O executor saiu com código zero, nenhum socket residual e nenhum OOM. A memória do cgroup atingiu 3,435 GB com 3,181 GB de arquivos e 252 MB de swap observados. A primeira janela cumpre os gates SIP, RTP e p99. Duas repetições equivalentes completam a avaliação do patamar. [Prova](evidence/bridge-ryzen-40-4-1800-r1.json)

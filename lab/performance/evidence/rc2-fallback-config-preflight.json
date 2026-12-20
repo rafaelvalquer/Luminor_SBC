@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "status": "OPCAO_FALLBACK_RECUSADA_NO_COMPILADOR_TESTADO",
+  "core": "9ce3c1744d85bc00feae68e2681fae94373be468",
+  "escopo": "compilacao em bancada com perfis sinteticos, sem trafego",
+  "sha256_compilador": "9ff008baea96f87145cf31e951267a72e35a41bd09e126821144ae129f53fba6",
+  "casos": {
+    "baseline": {
+      "codigo_saida": 0,
+      "config_emitida": true,
+      "mensagem": null,
+      "sets_ng": [
+        43,
+        44
+      ],
+      "set_perfil_voz": 44,
+      "sha256_config": "dd1d012d8661d343342d40bb9f4a8ae7d1b1d0b44ecc02f982bddea60967d06a"
+    },
+    "fallback_false": {
+      "codigo_saida": 1,
+      "config_emitida": false,
+      "mensagem": "FAIL: expected exactly these fields: caller, callee, transcoding_engine"
+    },
+    "fallback_true": {
+      "codigo_saida": 1,
+      "config_emitida": false,
+      "mensagem": "FAIL: expected exactly these fields: caller, callee, transcoding_engine"
+    }
+  }
+}

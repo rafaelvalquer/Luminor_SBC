@@ -1,0 +1,308 @@
+{
+  "rodadas": [
+    {
+      "normal": {
+        "invite_sip": 200,
+        "bye_sip": 200,
+        "rtp": {
+          "simultaneo": [
+            8,
+            8
+          ]
+        },
+        "ingresso_sha256": "1f2799773a0141a4d120dda07dfd601b814c3895e8704da3046f3a6164b58223",
+        "egresso_sha256": "a7e93506ee0cbbbb8c6df690d0c1dcdac0ebc2e154e5abb0218f98c6885f7005",
+        "ng_sha256": "36dc77297215670073f6977d05904736f334acee6738ab8c6f36320dc2a3cfed"
+      },
+      "failover": {
+        "primario_sip": 503,
+        "alternativo_sip": 200,
+        "bye_sip": 200,
+        "rtp": {
+          "simultaneo": [
+            8,
+            8
+          ]
+        },
+        "ingresso_sha256": "f6c18abdd8651b359ab9f81c9dc862df8cfda32609b0fd5f455d82f78e87516e",
+        "ng_sha256": "7747487d0c66f80d1501ea061e96dfde018551d1a0c95cd52b5ce8b3d1b130b3",
+        "primario_sha256": "f6d6fd2f1c72ead6c9c6595f1ef73b22346230129f7ac45a3f3d91906978c129",
+        "alternativo_sha256": "d088a3b166a9a6ea6f18d6a15f2cfd24318c202e02ae3ffdd0f6f9388a90945e"
+      },
+      "rejeicao": {
+        "invite_sip": 486,
+        "ingresso_sha256": "6637b761307f881c5b5f3036a48df5c0f10a09c28a1c4510dfe04689d01a4503",
+        "egresso_sha256": "750df02d47347a29c0a04da84da0935398dac6ec5226ed1ea8977f8431767575",
+        "ng_sha256": "4c64f90f5f30e395844e18eb8c7edafb286aff24560bb1ce9de9411f3814ad75"
+      },
+      "cancel": {
+        "invite_sip": 487,
+        "ingresso_sha256": "09e6dd553e98a6dddb7ef005800349eb79a79af7a69fe2775d5380b0fae03af2",
+        "egresso_sha256": "5de3b60be65664df3753cf686a1887dbba334a1b0e12ae03e62cd2b947cf453f",
+        "ng_sha256": "61368dfd201081fdcd363f7e66c2b7bfb42c3b289bc09cadb40c0e7820160b9c",
+        "cancel_sip": 200
+      }
+    },
+    {
+      "normal": {
+        "invite_sip": 200,
+        "bye_sip": 200,
+        "rtp": {
+          "simultaneo": [
+            8,
+            8
+          ]
+        },
+        "ingresso_sha256": "b5713de82ee2674dc7616f19573aac8c3405ac4469ed2f0e0dec2d9c01f479ea",
+        "egresso_sha256": "3b2d5d2529fa20844b0539141d1d29db8298367dc3035d1016ebb1e757174c91",
+        "ng_sha256": "36dc77297215670073f6977d05904736f334acee6738ab8c6f36320dc2a3cfed"
+      },
+      "failover": {
+        "primario_sip": 503,
+        "alternativo_sip": 200,
+        "bye_sip": 200,
+        "rtp": {
+          "simultaneo": [
+            8,
+            8
+          ]
+        },
+        "ingresso_sha256": "a48e2f3db31f438f5a09334e133fefece5caac39a104fadd70327e780e6e6730",
+        "ng_sha256": "7747487d0c66f80d1501ea061e96dfde018551d1a0c95cd52b5ce8b3d1b130b3",
+        "primario_sha256": "2312e465c7e61251074b8bbfab090dca94771c67af94b4ba15b499453d01b6d0",
+        "alternativo_sha256": "acdfbc539bb4c50ee4f7e45854589a215f5ae0b1450fb019468db1add8402fe4"
+      },
+      "rejeicao": {
+        "invite_sip": 486,
+        "ingresso_sha256": "e5f26130d57cc14aa4fc90804cd6cc9775d738a39d36b0abfbc74512b2ab2e5b",
+        "egresso_sha256": "f6d06ece9a2c5a3e13aec5de87a7cc4a1534529f51bd9924d7edefc03a3e8fc0",
+        "ng_sha256": "4c64f90f5f30e395844e18eb8c7edafb286aff24560bb1ce9de9411f3814ad75"
+      },
+      "cancel": {
+        "invite_sip": 487,
+        "ingresso_sha256": "b13cfe19e4b682b64bb45e4509e3ea1fac3c096bccc5f400744e815da2e2c4a6",
+        "egresso_sha256": "b7ea9d6603ff243f53f977be77faa25ee5de2683a771f35e885192f2155a5a50",
+        "ng_sha256": "61368dfd201081fdcd363f7e66c2b7bfb42c3b289bc09cadb40c0e7820160b9c",
+        "cancel_sip": 200
+      }
+    },
+    {
+      "normal": {
+        "invite_sip": 200,
+        "bye_sip": 200,
+        "rtp": {
+          "simultaneo": [
+            8,
+            8
+          ]
+        },
+        "ingresso_sha256": "63553c95f00cc137c854999d323bf03b42c6b9758b84cdc5175dd3bfbeb1d56c",
+        "egresso_sha256": "196bbe65e86e40c841343bc7c0081d58aca600487c3bc9899821b5894dc2dea4",
+        "ng_sha256": "36dc77297215670073f6977d05904736f334acee6738ab8c6f36320dc2a3cfed"
+      },
+      "failover": {
+        "primario_sip": 503,
+        "alternativo_sip": 200,
+        "bye_sip": 200,
+        "rtp": {
+          "simultaneo": [
+            8,
+            8
+          ]
+        },
+        "ingresso_sha256": "963bdc59ab0d31f1aa49ea3b0b32641da4eb1bdef09346ea9c2d4a95d514d729",
+        "ng_sha256": "7747487d0c66f80d1501ea061e96dfde018551d1a0c95cd52b5ce8b3d1b130b3",
+        "primario_sha256": "31f4a59ad2702a0a8926cc3e8ede2fd8ae6147c55a552bdf61fd8f9f16bbbd4a",
+        "alternativo_sha256": "c3f295b0c8ab1cb4492f3e0adb67fa84ee8488eb0385bdff20b536cd2521a39f"
+      },
+      "rejeicao": {
+        "invite_sip": 486,
+        "ingresso_sha256": "5350d9b792662fa1745173f3ce62c8f5a34c43e04dad87d82932e20e8f506cff",
+        "egresso_sha256": "9ba089fba3e6f2588b01232b7830134f5ec8be9d6543245ba8226d0d190a85bc",
+        "ng_sha256": "4c64f90f5f30e395844e18eb8c7edafb286aff24560bb1ce9de9411f3814ad75"
+      },
+      "cancel": {
+        "invite_sip": 487,
+        "ingresso_sha256": "2d5a244f22ac2ea6e0ca05befd0bed7a8fe7be1f6fe787443e203136c17736c8",
+        "egresso_sha256": "eec40ca0549ed156845c0a0edc6a97fe71b4017940688b0d057a8be8f7d17310",
+        "ng_sha256": "61368dfd201081fdcd363f7e66c2b7bfb42c3b289bc09cadb40c0e7820160b9c",
+        "cancel_sip": 200
+      }
+    }
+  ],
+  "tentativas": 12,
+  "estabelecidas": 6,
+  "rejeitadas": 3,
+  "canceladas": 3,
+  "duracao_s": 1.1683708589989692,
+  "sessoes_ng_finais": 0,
+  "core": "9ce3c1744d85bc00feae68e2681fae94373be468",
+  "runtime_sha256": {
+    "bin/opensips": "c6466285f748a37686862b4545eb8fc1e22cba43e9b602914a359ec146caf0d5",
+    "bin/rtpengine": "bcd7265c3d20767532f5dcdd825e6ce827fcb1c63a1d9f3922de7c817e7d3a9e"
+  },
+  "escopo": "Lightsail, Contact Center intercalado no mesmo runtime",
+  "status": "PASS_FUNCIONAL",
+  "sha256_provas": {
+    "call.pcap": "f68bf2bd91f873c6a8f3805312a058f5e8769213f22847bdfb1635677acf228b",
+    "contact-center.json": "6e5ae53141aef1938e5a1af4592572b0fa5f182f27e51e1232e5f1cac7908ce3",
+    "profile.json": "a52ec2aecfedf0053834f4d8a50a8b0d546fd3b0e658a71721fc4b414b1fa448",
+    "sip.cfg": "e46e124a1aae2dedd772585227fe1e64d1651f48c711468066c283e0a1e571ea"
+  },
+  "sha256_snapshot_antes_depois": "7c4fcba07687a577efd131de8d0a2fd7ef9ffd539b656ede22778f362aedff7f",
+  "descartes_kernel": 0,
+  "repeticao_executor_revisado": {
+    "rodadas": [
+      {
+        "normal": {
+          "invite_sip": 200,
+          "bye_sip": 200,
+          "rtp": {
+            "simultaneo": [
+              8,
+              8
+            ]
+          },
+          "ingresso_sha256": "7edce9d238eb9c8464af4f0f9a607b11e804a5d0067d97f3fc9500f776ed28a1",
+          "egresso_sha256": "98a2d069fc77fea4c4628db463483ca092fa6420ba83fd3a17cf3fc6b1b3e9ec",
+          "ng_sha256": "36dc77297215670073f6977d05904736f334acee6738ab8c6f36320dc2a3cfed"
+        },
+        "failover": {
+          "primario_sip": 503,
+          "alternativo_sip": 200,
+          "bye_sip": 200,
+          "rtp": {
+            "simultaneo": [
+              8,
+              8
+            ]
+          },
+          "ingresso_sha256": "4ada26d5b097c1be8d3a996e5ce049e164bb475ce88a73406da8d1abdba5d762",
+          "ng_sha256": "7747487d0c66f80d1501ea061e96dfde018551d1a0c95cd52b5ce8b3d1b130b3",
+          "primario_sha256": "1a97f98fb8385e8d2b669450260d562dc6696c768d65157260d973d8919f6377",
+          "alternativo_sha256": "6cae69dfe741daae2fbc150d457de63d35a97fe0ab0381bb7527daae825cd486"
+        },
+        "rejeicao": {
+          "invite_sip": 486,
+          "ingresso_sha256": "a5aa4edc357c9e3119da8f88813ef1525dfa59b1125e9776197609096dacd545",
+          "egresso_sha256": "b768dc37c52e712fa60ef743d87f73ed6793e723b54d9103cbb3bdeca57a9329",
+          "ng_sha256": "4c64f90f5f30e395844e18eb8c7edafb286aff24560bb1ce9de9411f3814ad75"
+        },
+        "cancel": {
+          "invite_sip": 487,
+          "ingresso_sha256": "090d946c1bffc90117d63883343561caa1b2fcb7060f475a80d44fb721d99d1b",
+          "egresso_sha256": "98b43f60f18b0a9a1959718750ab3f3b4fa2f9c4160c76062c9742c3a4e021e4",
+          "ng_sha256": "61368dfd201081fdcd363f7e66c2b7bfb42c3b289bc09cadb40c0e7820160b9c",
+          "cancel_sip": 200
+        }
+      },
+      {
+        "normal": {
+          "invite_sip": 200,
+          "bye_sip": 200,
+          "rtp": {
+            "simultaneo": [
+              8,
+              8
+            ]
+          },
+          "ingresso_sha256": "74034b776e12065b7e418032be758753f5aebb72cdb2690eadad572365a7408e",
+          "egresso_sha256": "6f2c433fa9e857e212c2d685edd5aeb4392775d07e32a9877d5241d4a9097dba",
+          "ng_sha256": "36dc77297215670073f6977d05904736f334acee6738ab8c6f36320dc2a3cfed"
+        },
+        "failover": {
+          "primario_sip": 503,
+          "alternativo_sip": 200,
+          "bye_sip": 200,
+          "rtp": {
+            "simultaneo": [
+              8,
+              8
+            ]
+          },
+          "ingresso_sha256": "807f2f7e18b75ae98ca4dd7f6a1d28a26ed8c6f53d7b4407f4b9b975a3d6485a",
+          "ng_sha256": "7747487d0c66f80d1501ea061e96dfde018551d1a0c95cd52b5ce8b3d1b130b3",
+          "primario_sha256": "b662a487d66611f479add381674f2fa789a2a107b5461870030d9aae18e808ea",
+          "alternativo_sha256": "bb95cd50df006be7622ebcd77e4a96d389a8957daf8b1980d45ae21d397778a6"
+        },
+        "rejeicao": {
+          "invite_sip": 486,
+          "ingresso_sha256": "2db8a9a563e17bb794da736108f8098c7420bb0ff5907931080bbc790c73df76",
+          "egresso_sha256": "2bacc68f6cb1b5a5bdceb9d78aa52882e15ece120c0a6a82a0b882e439b81efd",
+          "ng_sha256": "4c64f90f5f30e395844e18eb8c7edafb286aff24560bb1ce9de9411f3814ad75"
+        },
+        "cancel": {
+          "invite_sip": 487,
+          "ingresso_sha256": "c23682b2db4d35feb9e0f1bd0cd3e5603cd7020d81d60ce79c35840e89259a36",
+          "egresso_sha256": "4e3697ae78c9e2ac66ccd0defc055812ea5e0a62558fff9b2a37a1066cde068b",
+          "ng_sha256": "61368dfd201081fdcd363f7e66c2b7bfb42c3b289bc09cadb40c0e7820160b9c",
+          "cancel_sip": 200
+        }
+      },
+      {
+        "normal": {
+          "invite_sip": 200,
+          "bye_sip": 200,
+          "rtp": {
+            "simultaneo": [
+              8,
+              8
+            ]
+          },
+          "ingresso_sha256": "0463e413fd24185e1e1ee761876ecd71471fe85bc171c5e8986c9c74ea9d1b42",
+          "egresso_sha256": "3bc3cc030bbad91159478614f9ec98787c989e0de6dee38b1f246d0a75ded9d1",
+          "ng_sha256": "36dc77297215670073f6977d05904736f334acee6738ab8c6f36320dc2a3cfed"
+        },
+        "failover": {
+          "primario_sip": 503,
+          "alternativo_sip": 200,
+          "bye_sip": 200,
+          "rtp": {
+            "simultaneo": [
+              8,
+              8
+            ]
+          },
+          "ingresso_sha256": "1a1c3d941fb3e07984abc82ab49afb4ae552336ce5f4eae8646c1ba6180a5108",
+          "ng_sha256": "7747487d0c66f80d1501ea061e96dfde018551d1a0c95cd52b5ce8b3d1b130b3",
+          "primario_sha256": "3d16f5efc9fe477a49b04f2d1f5d279dbe49e6fe88e101f81054724210c8d042",
+          "alternativo_sha256": "50eda2b57c726c4249eb87fdca7d485a80ea79a0d2d326f4c537fdfb963d099e"
+        },
+        "rejeicao": {
+          "invite_sip": 486,
+          "ingresso_sha256": "e00078c41322ddfa48283e3bba48ce568173393b108c2788cd1219ac28018478",
+          "egresso_sha256": "ba2916972e6764248c13f3beb5ebd9aec0fb49ef6317cc7dce884da635e8a97c",
+          "ng_sha256": "4c64f90f5f30e395844e18eb8c7edafb286aff24560bb1ce9de9411f3814ad75"
+        },
+        "cancel": {
+          "invite_sip": 487,
+          "ingresso_sha256": "b52917bd9653ad7af138b502bd7fe552f3d117257c753c009523b14b191daaf1",
+          "egresso_sha256": "7625baa1ba219be96548fb42fe67061e37b411409260bfe544213d6ed42d355c",
+          "ng_sha256": "61368dfd201081fdcd363f7e66c2b7bfb42c3b289bc09cadb40c0e7820160b9c",
+          "cancel_sip": 200
+        }
+      }
+    ],
+    "tentativas": 12,
+    "estabelecidas": 6,
+    "rejeitadas": 3,
+    "canceladas": 3,
+    "duracao_s": 1.1838006011676043,
+    "sessoes_ng_finais": 0,
+    "sha256_provas": {
+      "call.pcap": "d6d6d161ad711b9597b71c5b74ef4ab71dbc02c22e0e664d6aee115f0dba056e",
+      "capture.log": "ea85a65ff7eee274e2475a2e87803c65ce689705eace567de95567925f931460",
+      "contact-center.json": "d2ccfb8ceef43cda36d7bedcad660cfdccb980a6ad4988f81388179306153b88",
+      "ng-after.json": "6ca855a97cb88f5944aca10d214a1d73d64d42c1b783701f7481f1d5ce18f593",
+      "profile.json": "a52ec2aecfedf0053834f4d8a50a8b0d546fd3b0e658a71721fc4b414b1fa448",
+      "sip.cfg": "e46e124a1aae2dedd772585227fe1e64d1651f48c711468066c283e0a1e571ea"
+    },
+    "sha256_snapshot_antes_depois": "7c4fcba07687a577efd131de8d0a2fd7ef9ffd539b656ede22778f362aedff7f",
+    "sha256_executor": "e5cfb3f81ae96f1a20bc12ea6c92a4a98d5100a3af6e3602acde7353779cf474",
+    "runtime_sha256": {
+      "bin/opensips": "c6466285f748a37686862b4545eb8fc1e22cba43e9b602914a359ec146caf0d5",
+      "bin/rtpengine": "bcd7265c3d20767532f5dcdd825e6ce827fcb1c63a1d9f3922de7c817e7d3a9e",
+      "opensips-example.cfg": "bd716200bf842d7e6f7a1fe7a5655de335b246cfdd623766c8f2f999ee768762"
+    }
+  }
+}

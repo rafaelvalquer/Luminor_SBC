@@ -5,7 +5,7 @@ Esta bancada mede o produto existente. O checkout de referência do Core é `9ce
 - [Plano](PERFORMANCE_LAB_PLAN.md), [estado](PERFORMANCE_PROJECT_STATUS.md) e [matriz](BENCHMARK_TEST_MATRIX.md)
 - [Inventário](HARDWARE_INVENTORY.md) e [metodologia](BENCHMARK_METHODOLOGY.md)
 - [Resultados](PERFORMANCE_RESULTS.md), [capacidade](CAPACITY_REPORT.md) e [limites operacionais](OPERATIONAL_LIMITS.md)
-- [Comparação das engines](ENGINE_COMPARISON.md) e [custo da observabilidade](OBSERVABILITY_OVERHEAD.md)
+- [Comparação das engines](ENGINE_COMPARISON.md), [custo da observabilidade](OBSERVABILITY_OVERHEAD.md) e [painel de ensaios](evidence/campaign-controls.svg)
 
 ## Planejar e analisar
 
@@ -228,3 +228,22 @@ O executor misto nativo aceita as variáveis `LUMINOR_MIXED_BRIDGE_CPS` e `LUMIN
 O perfil misto de mídia longa usa `LUMINOR_MIXED_MEDIA_SECONDS=30` ou `60` junto às taxas por classe. Um piloto usa 1 CAPS de Bridge e 1 CAPS de transcoding por 10 s de oferta no modo `individual`. O executor dimensiona os prazos pela duração de mídia e confere a sequência RTP por fluxo.
 
 Para repetir o ABBA de Bridge local, execute quatro diagnósticos Lightsail de mesma duração e carga, com `--forwarding userspace`, `kernel`, `kernel`, `userspace`, usando um diretório privado por rodada. Compare o uso amostrado da vCPU do SBC, o processo RTPengine, a latência interna e a continuidade de áudio. Preserve cada captura com seu SHA-256 e mantenha a ordem se houver tentativa recusada antes da carga. [Série a 36/8](evidence/bridge-kernel-userspace-lightsail-local-abba.json)
+
+## Contact Center intercalado na Lightsail
+
+No checkout revisado e privado da Lightsail, use o índice validado do candidato fixado. O namespace da prova permite somente loopback. A unidade transitória mantém a fila exclusiva, e a saída conserva PCAP, hash do perfil, drenagem NG e snapshots do host.
+
+```bash
+umask 077
+PROVA=$(mktemp -d "$HOME/luminor-lab/contact-center.XXXXXXXX")
+git archive HEAD engines/opensips lab | tar -x -C "$PROVA"
+PYTHONPATH=lab/performance python3 -B -c '
+from pathlib import Path
+import sys
+from routed_calibration import runtime_index
+sys.stdout.buffer.write(runtime_index(Path(sys.argv[1])))
+' "$INDICE_LIGHTSAIL" > "$PROVA/runtime.index"
+sudo -n systemd-run --wait --pipe --collect   -p RuntimeMaxSec=90s -p TimeoutStopSec=10s -p KillMode=control-group   -p TasksMax=96 -p MemoryMax=275M -p LimitFSIZE=32M -p UMask=0077   flock -w 15 -E75 "$HOME/luminor-lab/aws-suite.lock" /bin/bash   "$PROVA/lab/performance/contact_center_lightsail.sh" "$PROVA"
+```
+
+Confira `exit-status`, `proof.sha256` e `contact-center.json` na área privada. A sonda executa quatro fluxos intercalados por bloco. O relatório funcional usa três blocos e não mede o limite de taxa do perfil E. [Prova](evidence/contact-center-lightsail.json)

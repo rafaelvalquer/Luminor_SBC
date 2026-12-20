@@ -38,12 +38,13 @@
 | Bridge Ryzen PCMA 30 min | PCMA Userspace a 200/40 com captura integral | SIP e RTP válidos em uma rodada de 30 min. O p99 interno de 18,904 ms excedeu a meta. [Prova](evidence/bridge-ryzen-200-1800.json) | Pendente | Pendente |
 | Bridge Ryzen SHM | PCMA/UDP local, controle de 32 e 64 MiB | 610/122 passou por 300 s com 32 MiB. 640/128 falhou por SHM com 32 MiB. 800/160 e 1.200/240 passaram por 60 s com 64 MiB. A 1.400 e 1.600 houve erros SHM e descartes da captura. [Dados](evidence/bridge-ryzen-shm.json) | Pendente | Pendente |
 | RC2-ROUTED | ABBA externo, 10/2 por 60 s, identidade ELF, áudio, NG e drenagem | Pendente | PCMA passou quatro rodadas a 10/2 e uma janela Optimized de cinco minutos. PCMA e PCMU registraram perdas de rede a 25/5, e PCMU também a 10/2 | Gerador externo nas duas séries |
+| RC2-FB | Fallback Optimized → Standard | Opção recusada no compilador do Core fixado. [Pré-teste](evidence/rc2-fallback-config-preflight.json) | Capacidade e comportamento operacional pendentes | Capacidade e comportamento operacional pendentes |
 | RC2-DIR | PCMA/PCMU ↔ G.729 em sentido único | Pendente | Pendente | PASS funcional em oito chamadas, encoder e decoder nos dois codecs e engines. [Standard](evidence/rc2-direction-lightsail-standard.json) · [Optimized](evidence/rc2-direction-lightsail.json) |
 | Secure | TLS 1.3 e SDES Userspace, uma chamada por perfil | Pendente | Pendente | PASS funcional em RTP/SRTP, SRTP/RTP e SRTP/SRTP. [Provas](evidence/secure-media-lightsail.json) |
 | EXTRA | Forced, Intelligent Media, NAT, failover, renegociação | Pendente | Pendente | NAT, failover e re-INVITE legado funcionais. Forced recusado pelo compilador fixado. Intelligent Media e deferred pendentes. [Pré-teste](evidence/forced-transcoding-config-preflight.json) |
 | CPU | Afinidade, escalas de CPU, threads e workers | Pendente | Bridge local a 400/80 passou com 1 e 2 vCPUs do SBC. Escala dos demais modos e eficiência multicore pendentes. [Dados](evidence/bridge-affinity.json) | Pendente |
 | RATE | CAPS, CPS, concorrência estável e recuperação | Pendente | Perfil misto a 10 CAPS agregados por 120 s, com SIP, RTP e projeções válidos e relatos EAGAIN no EVI. [Prova](evidence/mixed-caps-120-hostinger.json) | Rampas locais a 36 e 64 chamadas, com oferta e CPS medidos. [Provas](evidence/caps-lightsail-bridge-userspace.json) |
-| MIX | Perfis A–F | Pendente | A, B e C passaram em blocos de 100 chamadas. D passou em pilotos de 30 e 60 s com 20 chamadas. D em alta concorrência, E e F pendentes. [A–C](evidence/mixed-profiles-abc-hostinger.json) · [Perfil D](evidence/mixed-profile-d-hostinger.json) | Pendente |
+| MIX | Perfis A–F | Pendente | A, B e C passaram em blocos de 100 chamadas. D passou em pilotos de 30 e 60 s com 20 chamadas. D em alta concorrência e F pendentes. [A–C](evidence/mixed-profiles-abc-hostinger.json) · [Perfil D](evidence/mixed-profile-d-hostinger.json) | E funcional intercalado, com carga e renegociação do perfil E pendentes. [Prova](evidence/contact-center-lightsail.json) |
 | OBS | Perfis isolados e combinados a carga fixa | Pendente | Pendente | Pendente |
 | LIMIT | Descoberta, refinamento, 3 repetições sustentadas e verificação da margem | Pendente | Pendente | Pendente |
 
@@ -78,3 +79,5 @@ A comparação Bridge Kernel e Userspace local 36/8 por 60 s passou as quatro ro
 Os ensaios funcionais NAT IPv4 e failover 503 → 200 passaram na Lightsail com mídia PCMA nos dois sentidos e drenagem. [NAT](evidence/nat-lightsail-functional.json) · [Failover](evidence/failover-lightsail-functional.json)
 
 O compilador do perfil fixado recusou listener e tronco IPv6 antes de emitir configuração. CANCEL e re-INVITE legado passaram funcionalmente no perfil IPv4 da Lightsail. [IPv6](evidence/sip-ipv6-config-preflight.json) · [CANCEL](evidence/sip-cancel-lightsail-functional.json) · [Re-INVITE](evidence/sip-reinvite-lightsail-functional.json)
+
+O Bridge Ryzen a 40/4 completou a primeira janela de 30 min com SIP e RTP íntegros, p99 interno de 1,940 ms e drenagem. A segunda janela está em execução. [Prova](evidence/bridge-ryzen-40-4-1800-r1.json)
