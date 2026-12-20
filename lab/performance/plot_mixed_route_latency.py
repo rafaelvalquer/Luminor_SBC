@@ -10,10 +10,9 @@ from plot_local_sustained_compare import BLUE, EVIDENCE, GRID, INK, MUTED, PALE,
 def records():
     latencies = read("mixed-route-latency-hostinger")["medicoes"]
     for name, measurement in latencies.items():
-        suffix = name.rsplit("_", 1)[1]
-        caps = int(suffix)
-        route = measurement["route"]
         full = name.startswith("perfil_f_")
+        caps = int(name.split("_")[2 if full else 1])
+        route = measurement["route"]
         samples = route["total"]["samples"]
         if samples % caps:
             raise ValueError("contagem por janela divergente da carga configurada")
@@ -24,12 +23,15 @@ def records():
 
 
 def main():
-    rows = sorted(records(), key=lambda row: row["caps"])
+    observations = sorted(records(), key=lambda row: (row["caps"], row["janela_s"]))
+    # Show the longest measured window per profile and load. The CSV keeps all windows.
+    plotted = {(row["perfil"], row["caps"]): row for row in observations}
+    rows = list(plotted.values())
     out = EVIDENCE / "mixed-route-latency-hostinger"
     with out.with_suffix(".csv").open("w", encoding="utf8", newline="") as stream:
         writer = DictWriter(stream, fieldnames=list(rows[0]))
         writer.writeheader()
-        writer.writerows(rows)
+        writer.writerows(observations)
     maximum = max(10, ceil(max(row["p99_total_ms"] for row in rows) / 5) * 5)
     max_caps = ceil(max(row["caps"] for row in rows) / 10) * 10
 
