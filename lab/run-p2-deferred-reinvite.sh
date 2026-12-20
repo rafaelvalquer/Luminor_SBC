@@ -31,11 +31,13 @@ w2_unix_socket=${LUMINOR_LAB_W2_DEFERRED_UNIX_SOCKET:-}
 w2_hep=${LUMINOR_LAB_W2_DEFERRED_HEP:-0}
 w2_ng_loss=${LUMINOR_LAB_W2_DEFERRED_NG_LOSS:-0}
 tm_destroy_observer=${LUMINOR_LAB_W2_TM_DESTROY_OBSERVER:-0}
+w2_capture_only=${LUMINOR_LAB_W2_CAPTURE_ONLY:-0}
 [[ $termination_failure == 0 || $termination_failure == 1 ]]
 [[ $w2_journal == 0 || ( $w2_journal == 1 && $mode == deferred && $termination_failure == 0 ) ]]
 [[ $w2_codec == PCMA || ( $w2_codec == PCMU && $w2_journal == 1 ) ]]
 [[ $w2_hep == 0 || ( $w2_hep == 1 && $w2_journal == 1 ) ]]
 [[ $tm_destroy_observer == 0 || ( $tm_destroy_observer == 1 && $w2_journal == 1 ) ]]
+[[ $w2_capture_only == 0 || ( $w2_capture_only == 1 && $w2_journal == 1 ) ]]
 [[ $w2_ng_loss == 0 || ( $w2_ng_loss == 1 && $w2_journal == 1 && $w2_hep == 0 &&
     ${LUMINOR_REINVITE_CANCEL:-1} == 1 ) ]]
 if [[ -n $w2_unix_socket ]]; then
@@ -86,6 +88,11 @@ recovery_bye=${LUMINOR_REINVITE_RECOVERY_BYE:-0}
 recovery_cancel=${LUMINOR_REINVITE_RECOVERY_CANCEL:-0}
 allocation_fault=${LUMINOR_LAB_RECOVERY_ALLOC:-}
 send_failure=${LUMINOR_LAB_LOCAL_SEND_FAILURE:-}
+[[ $w2_capture_only == 0 || ( $tm_destroy_observer == 0 && $recovery == 0 &&
+    -z $allocation_fault && -z $send_failure && $codec_policy == 0 && $prack_transaction == 0 &&
+    $prack_rack == 0 && $prack_sequence == 0 && $reliable_media == 0 && $codec_bye == 0 &&
+    $commit_quota == 0 && $ng_readmission == 0 && $w2_hep == 0 && $w2_ng_loss == 0 &&
+    ${LUMINOR_REINVITE_CANCEL:-1} == 1 ) ]]
 [[ $tm_destroy_observer == 0 || ( $termination_failure == 0 && $recovery == 0 &&
     -z $allocation_fault && -z $send_failure && $codec_policy == 0 && $prack_transaction == 0 &&
     $prack_rack == 0 && $prack_sequence == 0 && $reliable_media == 0 &&
@@ -311,6 +318,18 @@ sleep .1
 kill -INT "$capture_pid"
 wait "$capture_pid"
 capture_pid=
+if [[ $w2_capture_only == 1 ]]; then
+    # Preserve the complete wire and flatstore evidence; only the offline
+    # auditor may report the final result of this scenario.
+    if ((result != 0)); then exit "$result"; fi
+    kill -TERM "$sip_pid"
+    wait "$sip_pid"
+    sip_pid=
+    grep -Fxq '0 packets dropped by kernel' tcpdump.log
+    if grep -E 'runtime error:|UndefinedBehaviorSanitizer' rtpengine.log; then exit 1; fi
+    printf '%s\n' 'W2_CAPTURE_READY_FOR_OFFLINE_AUDIT'
+    exit 0
+fi
 tshark -n -r call.pcap -Y '(udp.port == 2223 || udp.port == 5060) && udp.payload' \
     -T fields -e frame.number -e ip.src -e ip.dst -e udp.srcport -e udp.dstport -e udp.payload > signaling-wire.tsv
 if [[ $prack_sequence == 1 ]]; then

@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Regressão funcional dos pacotes W2 na Lightsail
+
+Na fila exclusiva da Lightsail, o par de engines extraído dos `.deb` aprovados passou 12 chamadas PCMA e PCMU, com CANCEL nas duas pernas, RTP/RTCP preservados, 96 recibos W2, 12 identidades comerciais, zero sessões residuais e zero descartes. A primeira tentativa excedeu o prazo na análise de PCAP e a segunda parou pela reserva de RAM. A terceira separou captura de auditoria, manteve o limite de 128 MiB, aguardou a recuperação da reserva de 180 MiB entre cenários e concluiu com status 0, snapshots idênticos e Alpha HTTP 200. Os dois auditores originais passaram localmente sobre os quatro PCAPs e journals conferidos por hash. A implantação persistente de serviços e o reboot do perfil em VM, além da capacidade comercial, permanecem pendentes. [Evidências e procedimento](docs/installation/config-deb.md#regressão-funcional-do-par-w2-na-lightsail)
+
 ## Preflight do bundle W2 deferido na Lightsail
 
 O bundle final de laboratório da revisão `1ac52da` foi conferido por SHA-256 e passou duas vezes em `--validate-input --rtcp-w2-deferred`, pela fila exclusiva da Lightsail. O executor usou namespaces de rede e montagem próprios, limite de 128 MiB, 48 tarefas e 50% de CPU. O snapshot do host permaneceu idêntico, incluindo rede, rotas, listeners, configuração, inventário dpkg e serviços. O Alpha permaneceu HTTP 200. A prova não instalou novos serviços na VM. Com 1,3 GiB livres no disco e cerca de 185 MiB disponíveis de RAM, o ensaio funcional do par deve respeitar a reserva de recursos. [Evidências e procedimento](docs/installation/config-deb.md#preflight-do-bundle-final-na-lightsail)

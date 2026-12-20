@@ -107,6 +107,37 @@ As duas execuções retornaram código zero com a confirmação `RTCP W2 deferre
 
 Os diretórios de prova na VM são `~/luminor-lab/packages/p7-w2-deferred-preflight-1ac52da-20261220` e sua repetição `-r2`. As evidências da rodada revisada estão em `.worktrees/p7-w2-deferred/w2-lightsail-preflight-1ac52da/r2/evidence`. A validação funcional instalada e a campanha de capacidade continuam em aberto na VM.
 
+#### Regressão funcional do par W2 na Lightsail
+
+O executor `lab/verify-p7-w2-deferred-package-lightsail.sh` recebe o mesmo bundle e uma fixture com os arquivos necessários para as chamadas convencionais. A preparação extrai os dois `.deb`, confere seus manifestos internos e sobrepõe os módulos do candidato aos módulos da versão OpenSIPS instalada em um diretório temporário. As engines são executadas em namespace privado apenas com loopback. A preparação e cada cenário têm MemoryMax de 128 MiB e aguarda-se, por até 30 segundos, a reserva de 180 MiB de memória disponível. Os processos e diretórios temporários são encerrados ao final.
+
+Em novo staging, copie o executor como `run.sh`, o bundle como `bundle.tgz` e os arquivos da fixture em `fixture.tgz`. A suíte usa quatro cenários fixos:
+
+```bash
+flock -w 55 -E 73 "$HOME/luminor-lab/aws-suite.lock" \
+  sudo -n bash ./run.sh "$PWD" "$BUNDLE_SHA256" "$FIXTURE_SHA256"
+```
+
+A primeira rodada completou três chamadas em PCMA sem descartes, mas o `tshark` do auditor excedeu 20 segundos na VM. A mesma captura passou nos dois auditores locais. A segunda rodada, com a seleção de captura isolada, completou três chamadas e foi encerrada com código 75 pela reserva de RAM antes do segundo cenário. O snapshot final permaneceu íntegro. A memória voltou a 191 MiB após a limpeza. A terceira rodada manteve a reserva e o limite de memória e aguardou 5, 5 e 10 segundos nos três cenários seguintes. Concluiu as quatro capturas e gravou o inventário SHA-256 dos arquivos de evidência.
+
+Após transferir o diretório `evidence`, execute os auditores convencionais em Debian local, com `tshark` e Python:
+
+```bash
+bash lab/verify-p7-w2-deferred-package-evidence.sh /caminho/evidence /caminho/novo-relatorio
+```
+
+A rotina exige status remoto zero, snapshots idênticos, quatro marcadores de captura pronta e correspondência integral dos hashes antes de rodar os dois auditores originais. A execução local passou com `PYTHONOPTIMIZE=1` ignorado pelos auditores. As quatro rodadas produziram três chamadas, 24 recibos W2 e três identidades comerciais cada, totalizando 12 chamadas, 96 recibos, 36 CUT, 48 OPEN, 12 CLOSE e 12 identidades. Houve zero descartes e zero sessões restantes. O Alpha respondeu HTTP 200, e o diff dos snapshots permaneceu vazio. O controle de um cenário PCMU em Debian local com auditoria padrão e a recusa de captura sem W2 também passaram.
+
+| Artefato da terceira rodada | SHA-256 |
+| --- | --- |
+| `bundle.tgz` | `64c02f562a27de56ae2d339cc86999c5045ed3cd05ed502f5d57fdc34109cb5d` |
+| `fixture.tgz` | `f17ebe5e6dcfbe8b6af7b26195d8da3b1ab2c88a35a9997635d934d2c192d9ac` |
+| Executor | `681fc2e73daf999d34e82d61218535cc6995d6d1ad5716713237b361633748ec` |
+| Manifesto da captura | `442db4e8f4e9f5bd4be8fe6217aba5d11d4d6e0d021e648783e54d8b678b9ac3` |
+| `before.txt` e `after.txt` | `e2b9b35080bc03abd8a0500e866106089e766abac8d19b96968e9c0c54541e19` |
+
+A execução final está em `~/luminor-lab/packages/p7-w2-deferred-package-1ac52da-20261220-r3`. As evidências ficam em `.worktrees/p7-w2-deferred/w2-lightsail-package-1ac52da/r3/evidence` e os resultados dos auditores em `r3/offline-audit`. A prova funcional na VM usa os binários extraídos dos pacotes, com CDR e journal da fixture. A integração com PostgreSQL e o executor administrativo foi comprovada no Debian descartável da rodada anterior. A instalação persistente em VM e o reboot com journal em disco ainda exigem homologação própria.
+
 ### Atualização apenas da configuração
 
 O empacotador aceita versões independentes das engines e grava ambas como dependências exatas. Para produzir a atualização da Lightsail com as engines lab18.1 já qualificadas, use:
