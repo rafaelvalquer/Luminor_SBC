@@ -46,3 +46,14 @@ Cada bloco de 10 s de oferta completou 40 chamadas em duas classes e confirmou o
 As séries de 8 e 16 CAPS que compararam perfis Essential, Standard e Diagnostic com a topologia anterior reprovaram por mídia unidirecional em três blocos. As projeções foram verificadas, e esses blocos ficaram fora da comparação de custo. [Journal v1/v2](../../docs/development/call-health-intelligence.md#comparativo-local-dos-journals-cdr-v1-e-v2) · [Perfis de observabilidade](../../docs/development/call-health-intelligence.md#perfis-de-observabilidade-na-carga-mista-da-p7)
 
 Na carga mista local da Hostinger a 10 CAPS agregados por 120 s, o EVI individual registrou 15 relatos de EAGAIN. O PostgreSQL reconciliou os 6.000 marcos CDR esperados e o RTPengine drenou as sessões. Falta o comparativo em lote à mesma carga para medir a diferença de contrapressão e custo. [Prova](evidence/mixed-caps-120-hostinger.json)
+
+### ABBA Hostinger a 10 CAPS agregados por 120 s
+
+Cada bloco ofereceu 600 chamadas Bridge PCMA e 600 de PCMA ↔ G.729 com o mesmo perfil e runtime. Foram 4.800 chamadas e 24.000 marcos CDR reconciliados no conjunto, com SIP válido, mídia validada, captura sem descartes e drenagem NG.
+
+| Modo EVI | CPU média por bloco | Pico médio de memória | WAL médio por bloco | Relatos de EAGAIN nos dois blocos |
+| --- | ---: | ---: | ---: | ---: |
+| Individual | 16,435 CPU-s | 106,66 MB | 10,68 MB | 0 |
+| Lote | 16,838 CPU-s | 104,52 MB | 11,27 MB | 0 |
+
+Os 15 relatos de EAGAIN da primeira execução individual não reapareceram nos quatro blocos. A série não demonstra diferença de contrapressão nessa carga. As médias descrevem duas repetições por modo, com caminhos de publicação distintos e os demais hashes de configuração equivalentes. [Provas](evidence/observability-evi-native-hostinger-c120.json)

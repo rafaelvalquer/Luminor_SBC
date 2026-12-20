@@ -468,3 +468,7 @@ PCMA ↔ G.729 na Optimized completou a primeira janela local de 30 min, a 4 CAP
 ### Hostinger · coortes pass-through PCMU
 
 Quatro coortes Bridge Userspace com quatro segundos de áudio passaram em SIP, integridade de payload e drenagem. Cada fluxo teve 200 pacotes PT0 com o mesmo hash da fonte de sua direção. Em cada coorte, a consulta NG com a mídia ativa conferiu a quantidade de sessões com zero transcoders. O p99 interno passou a 10 chamadas e 10 CAPS com 1,772 ms. A 18/18, mediu 20,196 ms. As duas rodadas de 25/25 registraram 16,115 e 20,070 ms. Esses valores são do estabelecimento inicial de coortes curtas e delimitam o que foi observado nesse arranjo. [Provas](evidence/pcmu-load-hostinger.json)
+
+A segunda janela Ryzen de 40/4 por 30 min repetiu a prova SIP, RTP, drenagem e limpeza de sockets. O p99 interno foi de 2,046 ms, com os mesmos hashes de runtime e 72,27 MB de swap amostrados. A terceira janela está em execução. [Prova](evidence/bridge-ryzen-40-4-1800-r2.json)
+
+A Hostinger completou o ABBA de publicação EVI a 10 CAPS por 120 s por bloco. Os 4.800 diálogos reconciliaram 24.000 marcos CDR e deixaram zero sessões de mídia. Os quatro blocos registraram zero EAGAIN. [Provas](evidence/observability-evi-native-hostinger-c120.json)

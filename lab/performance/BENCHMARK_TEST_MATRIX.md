@@ -45,8 +45,8 @@
 | CPU | Afinidade, escalas de CPU, threads e workers | Um, dois e quatro grupos do guest medidos em Bridge. Comparação de quatro e oito incompleta por continuidade. Perfis fixos de 4 a 24 threads aguardam qualificação. | Bridge local a 400/80 passou com 1 e 2 vCPUs do SBC. Escala dos demais modos e eficiência multicore pendentes. [Dados](evidence/bridge-affinity.json) | Pendente |
 | RATE | CAPS, CPS, concorrência estável e recuperação | Pendente | Perfil misto a 10 CAPS agregados por 120 s, com SIP, RTP e projeções válidos e relatos EAGAIN no EVI. [Prova](evidence/mixed-caps-120-hostinger.json) | Rampas locais a 36 e 64 chamadas, com oferta e CPS medidos. [Provas](evidence/caps-lightsail-bridge-userspace.json) |
 | MIX | Perfis A–F | Pendente | A, B e C passaram em blocos de 100 chamadas. D passou em pilotos de 30 e 60 s com 20 chamadas. D em alta concorrência e F pendentes. [A–C](evidence/mixed-profiles-abc-hostinger.json) · [Perfil D](evidence/mixed-profile-d-hostinger.json) | E funcional intercalado, com carga e renegociação do perfil E pendentes. [Prova](evidence/contact-center-lightsail.json) |
-| OBS | Perfis isolados e combinados a carga fixa | Pendente | EVI individual e lote comparados a carga fixa. Sobrecarga do Console, CLI, API e PCAP operacional pendente. [Prova](evidence/observability-evi-native-hostinger.json) | Pendente |
-| LIMIT | Descoberta, refinamento, 3 repetições sustentadas e verificação da margem | Bridge 40/4 passou uma execução de 30 min. Segunda em curso. | RC.2 50/4 passou duas de três janelas de 30 min. A primeira janela a 40/4 passou com p99 de 2,248 ms. | Limites exploratórios locais com uma vCPU do SBC. Crédito de CPU e sustentação ainda pendentes. |
+| OBS | Perfis isolados e combinados a carga fixa | Pendente | EVI individual e lote comparados a carga fixa. Sobrecarga do Console, CLI, API e PCAP operacional pendente. [ABBA 4 CAPS](evidence/observability-evi-native-hostinger.json) · [ABBA 10 CAPS](evidence/observability-evi-native-hostinger-c120.json) | Pendente |
+| LIMIT | Descoberta, refinamento, 3 repetições sustentadas e verificação da margem | Bridge 40/4 passou duas janelas de 30 min. Terceira em curso. | RC.2 50/4 passou duas de três janelas de 30 min. A primeira janela a 40/4 passou com p99 de 2,248 ms. | Limites exploratórios locais com uma vCPU do SBC. Crédito de CPU e sustentação ainda pendentes. |
 
 As linhas de capacidade exigem a qualificação P2 e verificação da disponibilidade de cada modo no candidato. Um modo incompleto recebe `NÃO SUPORTADO` somente após inspeção do candidato. Em função da ocupação do Ryzen, a ordem de ensaio por máquina pode variar dentro da fase.
 
@@ -80,7 +80,7 @@ Os ensaios funcionais NAT IPv4 e failover 503 → 200 passaram na Lightsail com 
 
 O compilador do perfil fixado recusou listener e tronco IPv6 antes de emitir configuração. CANCEL e re-INVITE legado passaram funcionalmente no perfil IPv4 da Lightsail. [IPv6](evidence/sip-ipv6-config-preflight.json) · [CANCEL](evidence/sip-cancel-lightsail-functional.json) · [Re-INVITE](evidence/sip-reinvite-lightsail-functional.json)
 
-O Bridge Ryzen a 40/4 completou a primeira janela de 30 min com SIP e RTP íntegros, p99 interno de 1,940 ms e drenagem. A segunda janela está em execução. [Prova](evidence/bridge-ryzen-40-4-1800-r1.json)
+O Bridge Ryzen a 40/4 completou a primeira janela de 30 min com SIP e RTP íntegros, p99 interno de 1,940 ms e drenagem. A segunda janela passou com p99 interno de 2,046 ms e a terceira iniciou. [R1](evidence/bridge-ryzen-40-4-1800-r1.json) · [R2](evidence/bridge-ryzen-40-4-1800-r2.json)
 
 O refinamento Bridge Kernel Lightsail a 36/8 por cinco minutos passou SIP, RTP, p99 interno de 2,125 ms e prova das 72 portas. Uma janela a 20/4 por 30 min está em execução. [Prova](evidence/bridge-kernel-lightsail-36-300.json)
 

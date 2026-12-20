@@ -35,3 +35,5 @@ O espaço para o refinamento Kernel de 36/8 por 300 s foi restabelecido ao trans
 O Bridge Kernel a 36/8 na Lightsail completou cinco minutos com p99 interno de 2,125 ms e mídia íntegra. O requisito de espaço a 36/8 por 30 min continua em 4.251.648 KiB livres. A transferência adicional de sete capturas verificadas deixou 2.906.760 KiB livres e permitiu iniciar 20/4 por 30 min com reserva de 1 GiB. Créditos de burst da Lightsail seguem sem leitura. [Prova](evidence/bridge-kernel-lightsail-36-300.json) · [Manifesto](evidence/lightsail-long-capture-retention.json)
 
 O novo degrau local RC.2 Optimized da Hostinger a 40/4 passou na primeira janela de 30 min com p99 interno de 2,248 ms. A avaliação de sustentação exige completar as repetições. [Prova](evidence/rc2-local-pcma-40-4-1800-r1.json)
+
+A segunda repetição Ryzen a 40/4 passou as metas de SIP, RTP e p99 interno. O patamar segue em avaliação até concluir a terceira janela. A Hostinger iniciou a segunda repetição a 40/4 em RC.2 Optimized após liberar a bancada do ABBA EVI. [Prova](evidence/bridge-ryzen-40-4-1800-r2.json) · [Provas](evidence/observability-evi-native-hostinger-c120.json)
