@@ -1,4 +1,4 @@
-"""Prepare e verifique uma chamada PCMU ou G.729 bidirecional em Bridge Userspace.
+"""Prepare e verifique uma chamada PCMU, G.729 ou G.722 bidirecional em Bridge Userspace.
 
 Para G.729, use uac.g729 (440 Hz) e uas.g729 (880 Hz) com 4.000 bytes cada:
 400 quadros de voz de 10 ms e 10 bytes, sem Annex B (DTX/SID).
@@ -9,6 +9,7 @@ import argparse
 from contextlib import ExitStack
 from hashlib import file_digest, sha256
 import json
+from math import ceil
 from pathlib import Path
 import re
 import subprocess
@@ -17,14 +18,14 @@ import tempfile
 from hold_rtp import tone_frames
 from hold_sip import SBC, UAC, UAS, joint_window, verify as verify_sip
 from rc2_report import sdp_ports
-from rc2_routed_media import Leg, Stream, media_packets, verify_audio
+from rc2_routed_media import MIN_TONE_FRACTION, TONE_WINDOW, Leg, Stream, media_packets, tone_is_present, verify_audio
 from rc2_runner import LIBRARY
 
 ROOT = Path(__file__).resolve().parents[2]
 SECONDS = 4
 FRAMES = SECONDS * 50
 WINDOW = 2
-PROFILES = {"PCMU": (0, 160, "mulaw"), "G729": (18, 20, "g729")}
+PROFILES = {"PCMU": (0, 160, "mulaw"), "G729": (18, 20, "g729"), "G722": (9, 160, "g722")}
 ENDPOINTS = {"uac": 440, "uas": 880}
 G729_MANIFEST = "fixtures-g729.json"
 
@@ -48,7 +49,9 @@ def render_fixture(template, endpoint, codec="PCMU"):
     pt, _, suffix = PROFILES[codec]
     rtpmap = f"a=rtpmap:{pt} {codec}/8000"
     if codec == "G729":
-        rtpmap += "\na=fmtp:18 annexb=no\na=ptime:20"
+        rtpmap += "\na=fmtp:18 annexb=no"
+    if codec in {"G729", "G722"}:
+        rtpmap += "\na=ptime:20"
     replacements = {
         "RTP/AVP 8": f"RTP/AVP {pt}",
         "a=rtpmap:8 PCMA/8000": rtpmap,
@@ -102,6 +105,28 @@ def prepare(directory, codec="PCMU", g729_fixtures=None):
                 subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-f", "alaw", "-ar", "8000",
                                 "-ac", "1", "-i", "pipe:0", "-c:a", "pcm_mulaw", "-f", "mulaw", "pipe:1"],
                                input=samples, stdout=output, check=True, timeout=10)
+        elif codec == "G722":
+            with (directory / f"{endpoint}.g722").open("xb") as output:
+                subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-f", "lavfi", "-i",
+                                f"sine=frequency={frequency}:sample_rate=16000:duration={SECONDS}",
+                                "-ac", "1", "-c:a", "adpcm_g722", "-f", "g722", "pipe:1"],
+                               stdout=output, check=True, timeout=10)
+
+
+def verify_g722_audio(path, leg):
+    # O demuxer G.722 lê áudio a 16 kHz. O relógio RTP de 8 kHz não configura o decoder.
+    decoded = subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-f", "g722", "-i", str(path),
+                              "-ac", "1", "-ar", "8000", "-f", "s16le", "pipe:1"],
+                             capture_output=True, check=True, timeout=10).stdout
+    window_bytes = 2 * TONE_WINDOW
+    total = SECONDS * 5
+    if len(decoded) != total * window_bytes:
+        raise ValueError(f"Duração do áudio G.722 decodificado diverge em {leg.name}")
+    good = sum(tone_is_present(decoded[offset:offset + window_bytes], leg.tone)
+               for offset in range(0, len(decoded), window_bytes))
+    if good < ceil(total * MIN_TONE_FRACTION):
+        raise ValueError(f"Tom de {leg.tone} Hz insuficiente em {leg.name}: {good}/{total} janelas")
+    return good, total
 
 
 def verify_media(capture, ports, window, fixtures, directory, *, codec="PCMU"):
@@ -128,7 +153,10 @@ def verify_media(capture, ports, window, fixtures, directory, *, codec="PCMU"):
                 raise ValueError(f"Payload {codec} diverge da fonte em {spec.name}")
             proof["portas"] = key
             if output:
-                good, total = verify_audio(output, spec, SECONDS)
+                if codec == "G722":
+                    good, total = verify_g722_audio(output, spec)
+                else:
+                    good, total = verify_audio(output, spec, SECONDS)
                 proof["janelas_tom_validas"], proof["janelas_tom_total"] = good, total
             result[spec.name] = proof
     return result

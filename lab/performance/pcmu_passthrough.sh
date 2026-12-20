@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Prova funcional PCMU ou G.729 no runtime candidato já preparado na Lightsail.
+# Prova funcional PCMU, G.729 ou G.722 no runtime candidato já preparado na Lightsail.
 set -euo pipefail
 umask 077
 export LC_ALL=C PATH=/usr/sbin:/usr/bin:/sbin:/bin
@@ -9,16 +9,18 @@ repo=$(cd -- "$(dirname -- "$self")/../.." && pwd -P)
 case "${1:-}" in
 --worker|--namespace) ;;
 *)
-    if [[ $# != 2 && ( $# != 4 || ${3:-} != --g729-fixtures ) ]]; then
-        echo "uso: bash pcmu_passthrough.sh <raiz privada> <índice runtime JSON> [--g729-fixtures diretório]" >&2
-        exit 2
-    fi
-    codec=PCMU
     fixtures=
-    if [[ $# == 4 ]]; then
+    if [[ $# == 2 ]]; then
+        codec=PCMU
+    elif [[ $# == 3 && $3 == --g722 ]]; then
+        codec=G722
+    elif [[ $# == 4 && $3 == --g729-fixtures ]]; then
         codec=G729
         fixtures=$(realpath -e -- "$4")
         [[ -d $fixtures ]]
+    else
+        echo "uso: bash pcmu_passthrough.sh <raiz privada> <índice runtime JSON> [--g722 | --g729-fixtures diretório]" >&2
+        exit 2
     fi
     base=$(realpath -e -- "$1")
     index=$(realpath -e -- "$2")
@@ -48,7 +50,7 @@ esac
 [[ $# == 4 && -n ${INVOCATION_ID:-} ]]
 codec=$3
 fixtures=$4
-[[ ( $codec == PCMU && -z $fixtures ) || ( $codec == G729 && -d $fixtures ) ]]
+[[ ( ( $codec == PCMU || $codec == G722 ) && -z $fixtures ) || ( $codec == G729 && -d $fixtures ) ]]
 report="${codec,,}.json"
 cd -- "$2"
 if [[ $1 == --worker ]]; then

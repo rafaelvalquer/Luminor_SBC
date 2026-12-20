@@ -1,16 +1,18 @@
 import hashlib
 import json
+import math
 from ipaddress import ip_address
 from pathlib import Path
 import struct
 from tempfile import TemporaryDirectory
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 from xml.etree import ElementTree
 
 from hold_sip import SBC, UAC, UAS
 from pcmu_passthrough import (FRAMES, G729_MANIFEST, ROOT, load_g729, prepare, render_fixture,
-                              verify_media, verify_ng_snapshot)
+                              specifications, verify_g722_audio, verify_media, verify_ng_snapshot)
 from rc2_runner import LIBRARY
 from test_bridge_internal_latency import pcap
 
@@ -139,6 +141,59 @@ class PcmuPassthroughTest(unittest.TestCase):
         self.assertEqual(audio.call_count, 2)
         self.assertEqual(evidence["sbc_uas"]["payload_sha256"], fixtures[440])
         self.assertEqual(evidence["sbc_uac"]["payload_sha256"], fixtures[880])
+
+    def test_g722_fixtures_and_rtp_clock(self):
+        def encode(command, *, stdout, check, timeout):
+            self.assertIn("adpcm_g722", command)
+            self.assertIn("duration=4", command[command.index("-i") + 1])
+            self.assertEqual(command[-3:], ["-f", "g722", "pipe:1"])
+            frequency = 440 if Path(stdout.name).stem == "uac" else 880
+            self.assertIn(f"frequency={frequency}:sample_rate=16000", command[command.index("-i") + 1])
+            stdout.write((EARLY if frequency == 440 else LATE) * FRAMES)
+
+        with TemporaryDirectory() as folder, patch("pcmu_passthrough.subprocess.run", side_effect=encode):
+            destination = Path(folder)
+            prepare(destination, "G722")
+            for endpoint in ("uac", "uas"):
+                scenario = (destination / f"{endpoint}.xml").read_text(encoding="utf-8")
+                self.assertIn("RTP/AVP 9", scenario)
+                self.assertIn("a=rtpmap:9 G722/8000", scenario)
+                self.assertIn("a=ptime:20", scenario)
+                self.assertIn(f'rtp_stream="{endpoint}.g722,1,9,G722/8000"', scenario)
+                self.assertEqual((destination / f"{endpoint}.g722").stat().st_size, 32000)
+
+    @staticmethod
+    def pcm_tone(frequency):
+        return b"".join(struct.pack("<h", round(4000 * math.sin(n * 2 * math.pi * frequency / 8000)))
+                        for n in range(800)) * 40
+
+    def test_g722_verifies_passthrough_and_both_decoded_tones(self):
+        def decode(command, *, capture_output, check, timeout):
+            self.assertEqual(command[command.index("-i") - 2:command.index("-i")], ["-f", "g722"])
+            self.assertEqual(command[-7:], ["-ac", "1", "-ar", "8000", "-f", "s16le", "pipe:1"])
+            stream = Path(command[command.index("-i") + 1])
+            frequency = 880 if stream.stem == "sbc_uac" else 440
+            self.assertEqual(stream.read_bytes(), (LATE if frequency == 880 else EARLY) * FRAMES)
+            return SimpleNamespace(stdout=self.pcm_tone(frequency))
+
+        with TemporaryDirectory() as folder, patch("pcmu_passthrough.subprocess.run", side_effect=decode) as ffmpeg:
+            evidence = verify_media(packets(pt=9), PORTS, (1_000_000_000, 3_000_000_000),
+                                    DIGESTS, Path(folder), codec="G722")
+        self.assertEqual(ffmpeg.call_count, 2)
+        for name in ("sbc_uas", "sbc_uac"):
+            self.assertEqual(evidence[name]["janelas_tom_validas"], 20)
+            self.assertEqual(evidence[name]["frames"], 200)
+        self.assertEqual(evidence["sbc_uas"]["payload_sha256"], DIGESTS[440])
+        self.assertEqual(evidence["sbc_uac"]["payload_sha256"], DIGESTS[880])
+
+    def test_g722_decoder_rejects_wrong_tone_and_truncated_audio(self):
+        spec = specifications("G722")[SBC, UAC]
+        for audio, reason in ((self.pcm_tone(440), "Tom de 880 Hz insuficiente"),
+                              (self.pcm_tone(880)[:-2], "Duração do áudio")):
+            with self.subTest(reason=reason), patch("pcmu_passthrough.subprocess.run",
+                                                  return_value=SimpleNamespace(stdout=audio)):
+                with self.assertRaisesRegex(ValueError, reason):
+                    verify_g722_audio(Path("fixture.g722"), spec)
 
     def test_invalid_payload_missing_leg_or_wrong_pt_reject_proof(self):
         for case, reason in (
