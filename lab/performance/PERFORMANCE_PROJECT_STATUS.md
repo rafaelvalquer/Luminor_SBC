@@ -173,3 +173,5 @@ O Ryzen confirmou a margem local de 25%, com 36 chamadas Bridge PCMA a 4 CAPS de
 A primeira janela Hostinger RC.2 Optimized a 44/4 por 30 min passou SIP, áudio e drenagem com p99 interno de 2,166 ms. Os hashes do runtime e do ELF coincidiram com a série de 40. A segunda janela está em execução. [R1](evidence/rc2-local-pcma-44-4-1800-r1.json)
 
 A Lightsail completou a sinalização a 57/11 por cinco minutos em Standard, após recuperar a folga de disco. A captura revelou pausas de até 428,542 ms na saída G.711 e 480,273 ms na saída G.729, com entradas reconstruídas sem lacunas e p99 interno de 5,735 ms. A rodada é inválida por continuidade. O controle de cinco minutos a 50/10 está em execução. [Prova](evidence/rc2-local-lightsail-pcma-57-11-300-reference.json)
+
+A janela Standard da Lightsail a 50/10 por cinco minutos também ficou inválida por continuidade nas saídas RTP. Os 50 diálogos SIP completaram, com p99 interno de 13,729 ms. A captura foi retida com SHA-256 conferido. O degrau de 30/6 está em execução com a mesma duração. [Prova](evidence/rc2-local-lightsail-pcma-50-10-300-reference.json)

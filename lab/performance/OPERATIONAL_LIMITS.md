@@ -93,3 +93,5 @@ O controle a 36/4 por 30 min confirmou a redução de 25% sobre as 48 chamadas s
 O degrau Hostinger RC.2 Optimized de 44/4 cumpriu a meta na primeira janela de 30 min. A referência local de três janelas segue em 40 chamadas até concluir as repetições. [R1](evidence/rc2-local-pcma-44-4-1800-r1.json)
 
 A janela Standard de 57/11 por cinco minutos na Lightsail reproduziu um limite de qualidade que a janela de 60 s não mostrou. SIP completou com p99 interno de 5,735 ms e as duas saídas RTP falharam em continuidade. A prova preservou os 900.600 quadros por perna, com pausas e reordenação registradas. [Prova](evidence/rc2-local-lightsail-pcma-57-11-300-reference.json)
+
+O Standard Lightsail a 50/10 cumpriu p99 no bloco de 60 s e, por 300 s, apresentou p99 de 13,729 ms e pausas nas duas saídas. O degrau curto aprovado continua válido apenas na duração medida. [Prova](evidence/rc2-local-lightsail-pcma-50-10-300-reference.json)
