@@ -54,12 +54,11 @@ def cell(x, y, calls, caps, seconds, count, tail, *, passed):
     ]
 
 
-def repeated(stem):
-    names = [f"{stem}-40-4-1800-r{idx}" for idx in (1, 2, 3)]
+def repeated(names, calls):
     windows = [read(name) for name in names]
     for row in windows:
         assert row["status"].startswith("PASS") and row["janela_s"] == 1800 and p99(row) <= 5
-        assert row.get("calls", row.get("chamadas")) == 40 and row["caps_configurados"] == 4
+        assert row.get("calls", row.get("chamadas")) == calls and row["caps_configurados"] == 4
         assert row["sessoes_ng_finais"] == row.get("descartes_captura_kernel", row.get("captura_descartes_kernel")) == 0
     values = [p99(row) for row in windows]
     return names, f"p99 de {number(min(values), 3)} a {number(max(values), 3)} ms", windows[0]
@@ -91,8 +90,10 @@ def main():
     if host_margin_28.is_file():
         result = read(host_margin_28.stem)
         margin_caption += f" · Hostinger 28 chamadas, p99 {number(p99(result), 3)} ms"
-    proof_ryzen, tail_ryzen, baseline_ryzen = repeated("bridge-ryzen")
-    proof_host, tail_host, baseline_host = repeated("rc2-local-pcma")
+    ryzen_windows = ("bridge-ryzen-48-4-1800", "bridge-ryzen-48-4-1800-r2", "bridge-ryzen-48-4-1800-r3")
+    host_windows = [f"rc2-local-pcma-40-4-1800-r{index}" for index in (1, 2, 3)]
+    proof_ryzen, tail_ryzen, baseline_ryzen = repeated(ryzen_windows, 48)
+    proof_host, tail_host, baseline_host = repeated(host_windows, 40)
     assert host["sha256_elf"] == baseline_host["rc2"]["elf_sha256"]
 
     size = 'width="1200" height="690" viewBox="0 0 1200 690"'
@@ -100,7 +101,7 @@ def main():
         f'<svg xmlns="http://www.w3.org/2000/svg" {size} role="img" aria-labelledby="title desc">',
         '<title id="title">Luminor SBC · carga exploratória e sustentação local</title>',
         '<desc id="desc">Comparação de duração, concorrência, CAPS de abertura e critério de latência na bancada local. '
-        'Ryzen e Hostinger comprovam três janelas a 40 chamadas. A Lightsail continua com sustentação pendente.</desc>',
+        'Ryzen comprova três janelas a 48 chamadas e Hostinger comprova três a 40. A Lightsail continua com sustentação pendente.</desc>',
         f'<rect width="1200" height="690" fill="{PALE}"/>',
         '<g font-family="DejaVu Sans, Arial, sans-serif">',
         label(22, 45, "Carga exploratória e sustentação local", 32, bold=True),
@@ -128,7 +129,7 @@ def main():
                    f"SIP/RTP válidos · p99 {number(p99(host), 3)} ms", passed=False)
     output += cell(339, 461, light_short["calls"], light_short["caps_configurados"], light_short["janela_s"], 1,
                    f"SIP/RTP válidos · p99 {number(p99(light_short), 3)} ms", passed=False)
-    output += cell(756, 165, 40, 4, 1800, len(proof_ryzen), tail_ryzen, passed=True)
+    output += cell(756, 165, 48, 4, 1800, len(proof_ryzen), tail_ryzen, passed=True)
     output += cell(756, 313, 40, 4, 1800, len(proof_host), tail_host, passed=True)
     output += cell(756, 461, 36, 8, 1800, len(light_long), tail_light, passed=False)
     output.extend((

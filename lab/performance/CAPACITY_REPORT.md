@@ -1,6 +1,6 @@
 # Capacidade por máquina
 
-Ryzen Bridge PCMA e Hostinger RC.2 Optimized sustentaram 40 chamadas em três janelas locais de 30 min. As margens validadas foram 32 e 28 chamadas, respectivamente. Na Lightsail Kernel a 36/8, duas janelas válidas para SIP e mídia de 30 min registraram p99 de 1,291 e 9,575 ms. Uma tentativa intermediária ficou inválida por OOM pós-captura e teve p99 de 16,760 ms na reanálise. Os números de carga máxima curta nas tabelas abaixo descrevem os perfis medidos e distinguem continuidade de mídia, latência, sustentação e limites da bancada. [Janelas e margens](evidence/local-sustained-compare.svg) · [Limites operacionais](OPERATIONAL_LIMITS.md)
+Ryzen Bridge PCMA sustentou 48 chamadas e Hostinger RC.2 Optimized sustentou 40, cada um em três janelas locais de 30 min. A margem já medida no Ryzen foi de 32 chamadas sobre a referência anterior de 40. A de 36 sobre o novo patamar está em verificação. A Hostinger confirmou a margem a 28 chamadas. Na Lightsail Kernel a 36/8, duas janelas válidas para SIP e mídia de 30 min registraram p99 de 1,291 e 9,575 ms. Uma tentativa intermediária ficou inválida por OOM pós-captura e teve p99 de 16,760 ms na reanálise. Os números de carga máxima curta nas tabelas abaixo descrevem os perfis medidos e distinguem continuidade de mídia, latência, sustentação e limites da bancada. [Janelas e margens](evidence/local-sustained-compare.svg) · [Limites operacionais](OPERATIONAL_LIMITS.md)
 
 | Modo | Ryzen 5950X | Hostinger 4 vCPUs | Lightsail 2 vCPUs |
 | --- | --- | --- | --- |
