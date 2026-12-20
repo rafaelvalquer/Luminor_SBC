@@ -143,6 +143,34 @@ A chamada A completou mídia PCMA bidirecional e encerrou com BYE. Antes da expi
 
 Evidências no volume Docker `luminor-p7-r2-reboot-401148f`, diretório `/proof/ng-identity-default`, PCAP SHA-256 `d6a5e89beb02107e97dcd53de5920080a28d81b7bbcc65f547b332ff3cd9481c`. O candidato deverá preservar duas identidades exclusivas durante a sobreposição, manter o identificador de B durante seu próprio retry, conferir mídia de B antes e depois da expiração de A, além de respeitar o prazo de remoção do BYE de B. O contrato envolve o contexto B2B, o identificador NG, o callback DTMF e os consumidores que hoje usam a chave B2B. A revisão de arquitetura deve verificar ownership e ciclo de vida antes da mudança da engine; o `FAIL` de identidade e o `FAIL` do failover sob atraso padrão continuam abertos.
 
+### Persistência e downgrade r2 na fixture v4
+
+A v4 concluiu a prova local com o bundle instalado e `delete-delay=0` do template P0. O `prepare` reconciliou uma chamada online (sete eventos e duas tentativas), interrompeu o PostgreSQL, executou outra chamada PCMA e parou o writer e o spool. O host verificou os nove arquivos de fila e os hashes dos dois journals no disco desligado, sem dar oportunidade para o coletor drená-los. A entrada imutável permaneceu com SHA-256 `f1e9455d73a7fa8e81194eff13efe55f3b5bb870aa4ba867323b96f4332944a9`.
+
+Boot IDs `deab0fa5-cc81-4d26-ba06-cbb7bf5930ae` e `34ee2211-5d94-4f64-aabf-32833740c25c` comprovaram a mudança de execução. No novo boot, os nove eventos foram recuperados: 2 sessões, 14 eventos e marcos CDR, 4 tentativas. Os cursores de antes da segunda chamada foram restaurados enquanto sinalização e spool estavam parados. A reentrega determinística manteve as mesmas chaves e payloads, filas vazias, EOF dos inodes e bytes dos journals. A terceira chamada funcionou e elevou os totais a 3 sessões, 21 CDR e 6 tentativas.
+
+Para downgrade, o spool foi limitado a um evento, o PostgreSQL foi interrompido e uma nova chamada gerou uma entrada r2 em fila e outra ainda no journal. O par original de journal/estado foi preservado no mesmo filesystem após parada e locks. O pacote `0.1.0~r1lab1` foi instalado, a base devolvida, e a versão anterior operou com seu par r1 independente. O retorno ao pacote `0.1.0~r2lab1` restabeleceu o binário original pelo SHA-256 e reativou o par r2 com os fatos pendentes. Houve uma recusa transitória de capacidade r2 na sondagem do coletor enquanto iniciava; as condições de prontidão passaram antes da chamada de retorno. A troca verificou o estado do dpkg, o hash dos arquivos, a integridade do par r1 arquivado e a reconciliação dos fatos.
+
+As seis chamadas obtiveram `503` da primária, `200` da alternativa e `200` no BYE. Os oráculos de origem RTP, payload e sequência PCMA bidirecional e limpeza NG passaram. A reconciliação final confirmou seis sessões, 42 eventos CDR, 42 marcos e 12 tentativas (10 r2 e duas r1), sem perda, duplicação ou pendências. O console voltou a responder HTTP 200. Os dois boots e o downgrade registraram status 0 e o host confirmou desligamento limpo.
+
+Evidências no volume Docker `luminor-p7-r2-reboot-401148f`, `/proof/fixture-v4`. Os hashes SHA-256, conferidos com a VM desativada sempre que o arquivo estava dentro de ext4, são:
+
+| Artefato | SHA-256 |
+| --- | --- |
+| `prepare.serial.log` | `8a60b2dc98596895ad3ce9db2b39601cb86fa8fd4bb6b3d1e74784d351b4456f` |
+| `check.serial.log` | `4ab17819420b095aa8e2befc657699fd474c961f79d4a91a4df4a6065000d091` |
+| `queue-before.sha256` | `b71ffddacb398856d5e2873bb4c085a2f9fab3f52c9eafa4d1ff81cc0a96e0f8` |
+| `journals-before.sha256` | `fc3c6d02f6866bc7c99bcef894f77a4aed87dbcd615939dea3703ae4cd9352f0` |
+| `/prepare.log` | `842d1f09eefece28deb566d7f338d6fdd6522c59bf676bce2069c39dc5dac17b` |
+| `/check.log` | `2a6d0a5306aefb8def1e1f18450a307aa75fa6633bdcd3c252624f60bc56ddc6` |
+| `r2-held-before.txt` e `r2-held-after-legacy.txt` | `2a8b29506be51a66805a8918548928ef371e29027fac11a103f65ecbbb8f2395` |
+| `final/cdr` | `a059c1054fa483321fa965678f50eec6bace0b31364bdbf5df3b2ab709127158` |
+| `final/milestones` | `6d31e36e2204c36a72c8d2f3195f83b99a3de76bb90432d7fdc1adb250fc383f` |
+| `final/attempts` | `e4575968790d95b00e693969f5ebf4a98c5d96ad4844949164b808686310df12` |
+| `final/sessions` | `a1aaf433b720c848160629d8dd076bbc5e1f798080bff49086c5619e351ee74b` |
+
+QG2, QG3, QG5, QG6, QG8 e QG10 têm evidências no recorte QEMU com `delete-delay=0`. Os FAILs de origem RTP e de identidade NG no atraso padrão continuam registrados. O [contrato de identidade NG](../architecture/rtp-ng-context-identity.md) está em revisão. A prova deve ser repetida com o bundle que incorporar a correção, seguida da homologação funcional autorizada e de capacidade QG7; o recorte v4 não representa a homologação final da P7.
+
 ### Pacotes candidatos W2 com re-INVITE adiado
 
 Em Debian 13 amd64, use a mesma versão Debian base para os dois empacotadores. Para compilar offline, forneça o tarball OpenSIPS 3.6.10 verificado em `LUMINOR_OPENSIPS_SOURCE_TARBALL` e o tarball fixado do RTPengine 12.5.1.31 como segundo argumento.

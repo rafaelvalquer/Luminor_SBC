@@ -196,7 +196,7 @@ O PostgreSQL 17 local usou autenticação peer e as migrações do projeto. Apó
 
 Evidência local em `.worktrees/routing-r2-service-identities-reviewed` do worktree de integração. SHA-256 de `result.log` é `0de84113a585542ff7c5f8abd404ef2d79c1552568c345c868228e852e9afe91`, de `facts.txt` é `104d923933310b7d105b952b491a5e6b071a80557e3c6f06bcaa937a4a5dd5aa` e de `pending.sha256` é `afb205c14f1f931723091f7bee7d8dd76bd2ab0ea66275d73b0910da406d0f6e`. QG2, QG5, QG6, QG8 e QG10 documentam as pós-condições, a recuperação, as identidades, a regressão e a revisão neste recorte. O teste usa registros sintéticos e reinícios de processo. A instalação pelo systemd com suas credenciais nativas, o reboot, a validação de chamadas e a capacidade comercial permanecem pendentes.
 
-O preflight posterior em QEMU restaurou a detecção do guest como VM e confirmou três casos de entrega nativa de credenciais, inclusive UID distinto com isolamento da API. A prova integral r2 continua pendente. [Procedimento e evidências](../installation/config-deb.md#preflight-nativo-de-credenciais-em-qemu).
+O preflight posterior em QEMU restaurou a detecção do guest como VM e confirmou três casos de entrega nativa de credenciais, inclusive UID distinto com isolamento da API. A fixture v4, com `delete-delay=0` do P0, passou instalação, duas fases de boot, reentrega e downgrade coordenado, reconciliando seis sessões e doze tentativas. O par deve ser revalidado na candidata após corrigir os FAILs de origem RTP e identidade NG com atraso padrão. [Procedimento e evidências da persistência](../installation/config-deb.md#persistência-e-downgrade-r2-na-fixture-v4).
 
 ## Proveniência comercial de roteamento r2
 
