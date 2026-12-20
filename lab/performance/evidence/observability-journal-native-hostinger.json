@@ -1,0 +1,273 @@
+{
+  "schema": 1,
+  "status": "PASS_EXPLORATORIO",
+  "escopo": "ABBA Journal v1/v2, EVI individual, profile Standard, Hostinger local",
+  "rodadas": [
+    {
+      "block": 1,
+      "evi": "individual",
+      "calls": 100,
+      "cdr": 500,
+      "pcap_sha256": "7969571f91d2006f37ad7e828567c7654936ea8f914b8504030c6b526609f67c",
+      "media_session_sampler": "ng-statistics-sessionstotal",
+      "sip_establishment": {
+        "pcma": {
+          "p50_ms": 2.105,
+          "p95_ms": 12.857,
+          "p99_ms": 19.901,
+          "measured_cps": 5.001
+        },
+        "pcma_g729": {
+          "p50_ms": 2.112,
+          "p95_ms": 13.124,
+          "p99_ms": 19.565,
+          "measured_cps": 5.001
+        }
+      },
+      "cpu_usage_usec": 1862489,
+      "cpu_throttled_usec": 0,
+      "peak_memory_bytes": 90456064,
+      "peak_sessions": 36,
+      "cdr_events_while_media_active": 466,
+      "evi_backpressure_reports": 0,
+      "calls_by_class": {
+        "bridge": 50,
+        "transcode": 50
+      },
+      "ng_by_class": {
+        "bridge": {
+          "offered": 50,
+          "answered": 50,
+          "deleted": 50,
+          "remaining": 0
+        },
+        "transcode": {
+          "offered": 50,
+          "answered": 50,
+          "deleted": 50,
+          "remaining": 0
+        }
+      },
+      "ng_pcap_sha256": "b98820a29195fcd83478d91aa408e7d086fde968bfd9667b3cbd586b37ba14f2",
+      "cdr_milestones_by_class": {
+        "bridge": 250,
+        "transcode": 250
+      },
+      "postgres_wal_bytes": 854608,
+      "cdr_journal_bytes": 117000,
+      "routing_journal_bytes": 18580,
+      "rodada": 1,
+      "formato": "v1",
+      "sha256_journal": "f8152a33fa1398cd32f806f429d93b592f847c5a08bee6d20026cddfa57d8aa3",
+      "sha256_relatorio_original": "a988479b38ef1abcbc3f8509edc5293b4fb9f569b531adb4f7a79710b5d6ab98",
+      "descartes_captura_kernel": 0
+    },
+    {
+      "block": 1,
+      "evi": "individual",
+      "calls": 100,
+      "cdr": 500,
+      "pcap_sha256": "70e288f0fd30ebf7dc6f58c5f840e6ca0b94b0643c09951eae35de038e0f7c99",
+      "media_session_sampler": "ng-statistics-sessionstotal",
+      "sip_establishment": {
+        "pcma": {
+          "p50_ms": 1.453,
+          "p95_ms": 7.158,
+          "p99_ms": 11.745,
+          "measured_cps": 5.0
+        },
+        "pcma_g729": {
+          "p50_ms": 1.663,
+          "p95_ms": 3.628,
+          "p99_ms": 14.883,
+          "measured_cps": 5.0
+        }
+      },
+      "cpu_usage_usec": 1584163,
+      "cpu_throttled_usec": 0,
+      "peak_memory_bytes": 84631552,
+      "peak_sessions": 36,
+      "cdr_events_while_media_active": 466,
+      "evi_backpressure_reports": 0,
+      "calls_by_class": {
+        "bridge": 50,
+        "transcode": 50
+      },
+      "ng_by_class": {
+        "bridge": {
+          "offered": 50,
+          "answered": 50,
+          "deleted": 50,
+          "remaining": 0
+        },
+        "transcode": {
+          "offered": 50,
+          "answered": 50,
+          "deleted": 50,
+          "remaining": 0
+        }
+      },
+      "ng_pcap_sha256": "bc085d37fdc93f1fdef040c82ae246536a8214cfbc2ba7e99d1c21c4dd923462",
+      "cdr_milestones_by_class": {
+        "bridge": 250,
+        "transcode": 250
+      },
+      "postgres_wal_bytes": 844024,
+      "cdr_journal_bytes": 160600,
+      "routing_journal_bytes": 18600,
+      "rodada": 2,
+      "formato": "v2",
+      "sha256_journal": "29082e672415c4862cdef4768f60e4692b4c93a582e9f7ed0b678f2c07f9b22d",
+      "sha256_relatorio_original": "614ad75f3b1bd1253893569ed9ba78ed4a3c5b74c737a18bb6bb8e5360bec064",
+      "descartes_captura_kernel": 0
+    },
+    {
+      "block": 1,
+      "evi": "individual",
+      "calls": 100,
+      "cdr": 500,
+      "pcap_sha256": "b7145c89ba41e3d669ce34b44ea1fd25ee20d148965ecc6fd66635a0b0a90010",
+      "media_session_sampler": "ng-statistics-sessionstotal",
+      "sip_establishment": {
+        "pcma": {
+          "p50_ms": 1.889,
+          "p95_ms": 7.49,
+          "p99_ms": 23.252,
+          "measured_cps": 5.0
+        },
+        "pcma_g729": {
+          "p50_ms": 1.872,
+          "p95_ms": 5.731,
+          "p99_ms": 23.382,
+          "measured_cps": 5.0
+        }
+      },
+      "cpu_usage_usec": 1547264,
+      "cpu_throttled_usec": 0,
+      "peak_memory_bytes": 86298624,
+      "peak_sessions": 36,
+      "cdr_events_while_media_active": 468,
+      "evi_backpressure_reports": 0,
+      "calls_by_class": {
+        "bridge": 50,
+        "transcode": 50
+      },
+      "ng_by_class": {
+        "bridge": {
+          "offered": 50,
+          "answered": 50,
+          "deleted": 50,
+          "remaining": 0
+        },
+        "transcode": {
+          "offered": 50,
+          "answered": 50,
+          "deleted": 50,
+          "remaining": 0
+        }
+      },
+      "ng_pcap_sha256": "a2cf9a7e69bd557950ee482857b8ae8d1692c825876dbc6183ec4a96621a6ff2",
+      "cdr_milestones_by_class": {
+        "bridge": 250,
+        "transcode": 250
+      },
+      "postgres_wal_bytes": 849320,
+      "cdr_journal_bytes": 160500,
+      "routing_journal_bytes": 18580,
+      "rodada": 3,
+      "formato": "v2",
+      "sha256_journal": "a324b265b3f91ec3273171ef31437f3fe500cf50ae28f793a6d89112bb64585e",
+      "sha256_relatorio_original": "2c4c106f092310dc7b72097ab30fb712e463c33db774d17321bdd17e1aac42d7",
+      "descartes_captura_kernel": 0
+    },
+    {
+      "block": 1,
+      "evi": "individual",
+      "calls": 100,
+      "cdr": 500,
+      "pcap_sha256": "e2fc670bce0d21eb10b580efc6edc1c16556ceba65c0b684c3f0c6f93caa2894",
+      "media_session_sampler": "ng-statistics-sessionstotal",
+      "sip_establishment": {
+        "pcma": {
+          "p50_ms": 1.395,
+          "p95_ms": 3.497,
+          "p99_ms": 12.11,
+          "measured_cps": 5.001
+        },
+        "pcma_g729": {
+          "p50_ms": 1.711,
+          "p95_ms": 4.046,
+          "p99_ms": 19.441,
+          "measured_cps": 5.0
+        }
+      },
+      "cpu_usage_usec": 1647554,
+      "cpu_throttled_usec": 0,
+      "peak_memory_bytes": 86777856,
+      "peak_sessions": 36,
+      "cdr_events_while_media_active": 468,
+      "evi_backpressure_reports": 0,
+      "calls_by_class": {
+        "bridge": 50,
+        "transcode": 50
+      },
+      "ng_by_class": {
+        "bridge": {
+          "offered": 50,
+          "answered": 50,
+          "deleted": 50,
+          "remaining": 0
+        },
+        "transcode": {
+          "offered": 50,
+          "answered": 50,
+          "deleted": 50,
+          "remaining": 0
+        }
+      },
+      "ng_pcap_sha256": "fa5d87122570320eff4e6c266a0c19d770c7f3a19362c3427a15ada237ee4e5c",
+      "cdr_milestones_by_class": {
+        "bridge": 250,
+        "transcode": 250
+      },
+      "postgres_wal_bytes": 847664,
+      "cdr_journal_bytes": 117100,
+      "routing_journal_bytes": 18600,
+      "rodada": 4,
+      "formato": "v1",
+      "sha256_journal": "d37db88588e46083ed2b3b40ca7a5ccfcb6a4574b9ea345a80b029f064124687",
+      "sha256_relatorio_original": "01a89b85bc4e7a5481f7d6b47a2716e44cac17f25e0dd904c75e426d6741647b",
+      "descartes_captura_kernel": 0
+    }
+  ],
+  "sha256_perfil_normalizado": "7e9e53300a2bba961681b8f40fa1d9748f3a2b419b2c0df4dd33e6310f107a83",
+  "sha256_config_normalizada": "516847fba2d7e4c4b5e67364d4d9a46aaaf6ee4763f3c298f8ece4153557c439",
+  "runtime_sha256": {
+    "b2b_entities.so": "80f0fdc5d7abb8eb4f32d1465c4836a9a6e282642ded8d23ffdae1e82250169c",
+    "b2b_logic.so": "1952221174b9e82a9de9155a2a4f46a97e7e0b56cbae5c845055dd6c76b7f327",
+    "luminor-cdr-spool": "4c10f6754aa27045a0c2cdc3bd02f6b52d8b0cb0580d8f8830f945a977437031",
+    "opensips": "29f2d909bf0d4443dd74f71d53913f2881d7866cae97d4376575114327534087",
+    "rtp_relay.so": "3c90695a502efbeeaea56e6ad105c0c94f7dbf26d90b4a74703f1004fd1b2625",
+    "rtpengine": "79c51373dcb442aa3b0b20d90797a09ab08359c71d626f975faf73a0292455e5",
+    "rtpengine.so": "7e151fcc67f28521573d59aadc4d127edfab94a26a6db86c0ae5117e3f14c9b0",
+    "tm.so": "8dad1f61ee70d920d0f5b537b7e21c70eccd7cda146e8e14e158db6153d04630"
+  },
+  "medias": {
+    "v1": {
+      "cpu_usage_usec": 1755021.5,
+      "peak_memory_bytes": 88616960,
+      "postgres_wal_bytes": 851136,
+      "cdr_journal_bytes": 117050,
+      "routing_journal_bytes": 18590,
+      "evi_backpressure_reports": 0
+    },
+    "v2": {
+      "cpu_usage_usec": 1565713.5,
+      "peak_memory_bytes": 85465088,
+      "postgres_wal_bytes": 846672,
+      "cdr_journal_bytes": 160550,
+      "routing_journal_bytes": 18590,
+      "evi_backpressure_reports": 0
+    }
+  }
+}

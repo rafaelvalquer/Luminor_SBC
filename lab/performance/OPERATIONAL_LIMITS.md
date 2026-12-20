@@ -51,3 +51,7 @@ Lightsail Userspace a 12/4 por 30 min manteve mídia íntegra e registrou p99 in
 O Ryzen confirmou a margem de 20% em uma janela local de 30 min a 32 chamadas e 4 CAPS de abertura, com p99 interno de 1,966 ms. O patamar de referência de 40 foi validado nas três janelas locais. O número de 32 aplica-se ao perfil de laboratório medido. [Prova da margem](evidence/bridge-ryzen-32-4-1800-margin.json)
 
 O controle local de aquecimento da Lightsail a 12/4 por 60 s preservou os critérios de p99 e isolou uma chamada prévia da coorte medida. Os p99 de 46,407 e 19,491 ms nos blocos aquecidos excederam a meta. [Provas por INVITE](evidence/lightsail-bridge-warm-control.json)
+
+A 32 chamadas simultâneas PCMA ↔ G.729 na Hostinger, a janela de margem de 20% teve p99 interno de 6,286 ms. A janela a 28 chamadas verifica uma margem de 30% sob o mesmo perfil. O mix contínuo a 60 CAPS por 30 s comprovou reconciliação CDR. A 80 CAPS, o prazo de reconciliação foi excedido nas duas rodadas. [Margem 32](evidence/rc2-local-pcma-32-4-1800-margin.json) · [Mix](evidence/mixed-caps-stress-hostinger.json)
+
+O resultado Lightsail Kernel de 125 chamadas aplica-se à janela local de 60 s. A captura FIFO recuperou a observabilidade integral em 150 chamadas, onde o p99 continuou acima da meta. Limite sustentado de produção requer janela longa válida, créditos de CPU e gerador externo qualificado. [Rampa Kernel](evidence/bridge-kernel-lightsail-capacity-growth.json) · [Captura FIFO](evidence/bridge-kernel-lightsail-150-sink-retention.json)

@@ -65,3 +65,17 @@ Na composição privada usada no benchmark nativo da Hostinger, foram encontrado
 O primeiro bloco v1 passou. No primeiro bloco v2, o gerador terminou e o PostgreSQL mostrou 500 marcos CDR, 100 chamadas e 100 tentativas projetadas. A validação de replay reprovou porque o cursor não chegou ao fim. O spool usado registrou `malformed_record` no offset zero. A leitura independente validou a estrutura e o checksum dos 500 frames v2 gravados. A série ABBA parou após essa tentativa. O próximo controle usa um CDR Spool compilado do Core fixado e preserva as demais condições. [Prova da tentativa](evidence/observability-journal-native-v2-invalid.json)
 
 O CDR Spool e o coletor Ladder foram compilados do fonte fixado usando imagem local Go 1.26.12 e cache de módulos, sem acesso à rede. Foram verificados os hashes do arquivo de entrada e dos dois executáveis Linux amd64. O replay v2 e a coleta Ladder ainda aguardam ensaio com esses binários na Hostinger. [Proveniência do build](evidence/observability-pinned-go-build.json)
+
+### Journal e SIP Ladder com binários fixados
+
+O spool recompilado do Core fixado passou os quatro blocos ABBA, na ordem v1/v2/v2/v1, com 100 chamadas e 500 registros por bloco. Engenhos, oferta, EVI individual e configuração normalizada permaneceram equivalentes, com a alteração isolada no formato. SIP, RTP e drenagem passaram e houve zero EAGAIN nos quatro blocos.
+
+| Medida média por bloco | Journal v1 | Journal v2 |
+| --- | ---: | ---: |
+| CPU SBC | 1,755 CPU-s | 1,566 CPU-s |
+| Pico de memória SBC | 88,62 MB | 85,47 MB |
+| WAL PostgreSQL | 851.136 bytes | 846.672 bytes |
+| Journal CDR | 117.050 bytes | 160.550 bytes |
+| Captura SIP de trace | 18.590 bytes | 18.590 bytes |
+
+As duas repetições por formato descrevem a carga ensaiada. O coletor SIP Ladder compilado com o mesmo Core completou a integração privada com 100 chamadas, 500 registros CDR, 50 traces do ingresso PCMA e 500 mensagens SIP no PostgreSQL. Os contadores de descarte e erro registrados ficaram em zero. O perfil F completo continua condicionado ao runtime de métricas, Health Intelligence no escopo do laboratório e execução simultânea de consultas API, CLI e Console. [ABBA Journal](evidence/observability-journal-native-hostinger.json) · [Ladder](evidence/observability-ladder-native-hostinger.json) · [Build fixado](evidence/observability-pinned-go-build.json)

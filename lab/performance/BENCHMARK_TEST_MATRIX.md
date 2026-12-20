@@ -105,3 +105,13 @@ A janela Userspace Lightsail 12/4 por 30 min completou SIP e RTP e reprovou por 
 A margem local Ryzen de 32/4 passou 30 min com SIP, RTP e p99 interno de 1,966 ms. PCMU Userspace na Lightsail passou em mídia até o maior degrau executado de 150, com todos os degraus de 50 a 150 acima da meta de p99. [Prova da margem](evidence/bridge-ryzen-32-4-1800-margin.json) · [Provas](evidence/pcmu-load-lightsail-stress.json)
 
 O ABBA de aquecimento Userspace da Lightsail completou quatro coortes de 12/4 por 60 s. SIP, RTP e drenagem passaram nos quatro blocos. O p99 passou em um bloco frio e excedeu a meta nos dois aquecidos e no outro frio. [Provas por INVITE](evidence/lightsail-bridge-warm-control.json)
+
+| Prova complementar | Resultado e evidência |
+| --- | --- |
+| Bridge PCMA Kernel Lightsail, 100/20 e 125/25 por 60 s | PASS exploratório, inclusive RTP, Kernel e p99 interno. [Degraus](evidence/bridge-kernel-lightsail-capacity-growth.json) |
+| Bridge PCMA Kernel Lightsail, 150/30 por 60 s, FIFO | SIP, RTP e NG validados, zero descartes com a captura integral. Reprovou no p99 de 13,664 ms. [Retenção](evidence/bridge-kernel-lightsail-150-sink-retention.json) |
+| Hostinger RC.2 Optimized, margem de 20%, 32/4 por 30 min | SIP, RTP e drenagem aprovados. Reprovou no p99 de 6,286 ms. [Margem](evidence/rc2-local-pcma-32-4-1800-margin.json) |
+| Hostinger mix, 20/40 por 60 s e 60 CAPS por 30 s | PASS exploratório em SIP, RTP, NG e projeção CDR. [Mix](evidence/mixed-caps-stress-hostinger.json) |
+| Hostinger mix, duas rodadas a 80 CAPS por 30 s | Projeção parcial. Journal integral em ambas. [Mix](evidence/mixed-caps-stress-hostinger.json) |
+| Hostinger Journal ABBA, v1/v2 com spool fixado | Quatro blocos aprovados com 500 registros cada. [Journal](evidence/observability-journal-native-hostinger.json) |
+| Hostinger Ladder com CDR e Journal v2 | 100 chamadas e 50 traces com 500 mensagens reconciliadas. [Ladder](evidence/observability-ladder-native-hostinger.json) |

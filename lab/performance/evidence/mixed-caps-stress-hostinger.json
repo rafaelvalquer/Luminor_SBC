@@ -1,0 +1,219 @@
+{
+  "schema": 1,
+  "escopo": "Hostinger local, carga mista Bridge PCMA e PCMA ↔ G.729, EVI individual",
+  "blocos_validos": [
+    {
+      "caso": "C20",
+      "sha256_relatorio_privado": "30730f1de5f6f5c13d72e7d41c9f4594982530e3ba3ff8c2f6b6d3cc10ec7495",
+      "seconds_per_class": 60,
+      "cps_per_class": 10,
+      "blocks": [
+        {
+          "block": 1,
+          "evi": "individual",
+          "calls": 1200,
+          "cdr": 6000,
+          "pcap_sha256": "e6d4c26b2669c62127dfbdeaa3fc744c80c9fb23d8c6758724757e5d8e7c42e2",
+          "media_session_sampler": "ng-statistics-sessionstotal",
+          "sip_establishment": {
+            "pcma": {
+              "p50_ms": 1.818,
+              "p95_ms": 3.456,
+              "p99_ms": 6.396,
+              "measured_cps": 10.0
+            },
+            "pcma_g729": {
+              "p50_ms": 1.824,
+              "p95_ms": 3.427,
+              "p99_ms": 5.834,
+              "measured_cps": 10.0
+            }
+          },
+          "cpu_usage_usec": 16162447,
+          "cpu_throttled_usec": 0,
+          "peak_memory_bytes": 109907968,
+          "peak_sessions": 74,
+          "cdr_events_while_media_active": 5936,
+          "evi_backpressure_reports": 0,
+          "calls_by_class": {
+            "bridge": 600,
+            "transcode": 600
+          },
+          "ng_by_class": {
+            "bridge": {
+              "offered": 600,
+              "answered": 600,
+              "deleted": 600,
+              "remaining": 0
+            },
+            "transcode": {
+              "offered": 600,
+              "answered": 600,
+              "deleted": 600,
+              "remaining": 0
+            }
+          },
+          "ng_pcap_sha256": "9aab5d40d481204cb5037ca1a6afc6c98afbbd75faffee6073f4e077d49112a1",
+          "cdr_milestones_by_class": {
+            "bridge": 3000,
+            "transcode": 3000
+          }
+        }
+      ],
+      "caps_by_class": {
+        "bridge": 10,
+        "transcode": 10
+      }
+    },
+    {
+      "caso": "C40",
+      "sha256_relatorio_privado": "700840e250c321d6aad3fd68263bcb5d78f6f44195e1d5688fc4242dc1562c99",
+      "seconds_per_class": 60,
+      "cps_per_class": 20,
+      "blocks": [
+        {
+          "block": 1,
+          "evi": "individual",
+          "calls": 2400,
+          "cdr": 12000,
+          "pcap_sha256": "eb86844eb84ad6c7c6fe8c42a7a4a5fe6b0725a1517d49ec8d67efbc9bf25863",
+          "media_session_sampler": "ng-statistics-sessionstotal",
+          "sip_establishment": {
+            "pcma": {
+              "p50_ms": 1.821,
+              "p95_ms": 3.498,
+              "p99_ms": 16.634,
+              "measured_cps": 20.0
+            },
+            "pcma_g729": {
+              "p50_ms": 1.84,
+              "p95_ms": 3.535,
+              "p99_ms": 15.566,
+              "measured_cps": 20.0
+            }
+          },
+          "cpu_usage_usec": 35924479,
+          "cpu_throttled_usec": 0,
+          "peak_memory_bytes": 150679552,
+          "peak_sessions": 146,
+          "cdr_events_while_media_active": 11285,
+          "evi_backpressure_reports": 547,
+          "calls_by_class": {
+            "bridge": 1200,
+            "transcode": 1200
+          },
+          "ng_by_class": {
+            "bridge": {
+              "offered": 1200,
+              "answered": 1200,
+              "deleted": 1200,
+              "remaining": 0
+            },
+            "transcode": {
+              "offered": 1200,
+              "answered": 1200,
+              "deleted": 1200,
+              "remaining": 0
+            }
+          },
+          "ng_pcap_sha256": "9b4f5b0e73ac11c2bfa9e8198357389716b0c1f86e6af9f299357aafd55b8f50",
+          "cdr_milestones_by_class": {
+            "bridge": 6000,
+            "transcode": 6000
+          }
+        }
+      ],
+      "caps_by_class": {
+        "bridge": 20,
+        "transcode": 20
+      }
+    },
+    {
+      "caso": "C60",
+      "sha256_relatorio_privado": "a0f1652604d455304169d52d24904e3fd3c800d50d282d701c79036de6254be9",
+      "seconds_per_class": 30,
+      "cps_per_class": 30,
+      "blocks": [
+        {
+          "block": 1,
+          "evi": "individual",
+          "calls": 1800,
+          "cdr": 9000,
+          "pcap_sha256": "41ced19080e0a99bdafcef6db0a3349866c8c388c4ae6a2c6b86d7c1a844da02",
+          "media_session_sampler": "ng-statistics-sessionstotal",
+          "sip_establishment": {
+            "pcma": {
+              "p50_ms": 1.656,
+              "p95_ms": 3.238,
+              "p99_ms": 4.383,
+              "measured_cps": 30.0
+            },
+            "pcma_g729": {
+              "p50_ms": 1.647,
+              "p95_ms": 3.318,
+              "p99_ms": 4.555,
+              "measured_cps": 30.0
+            }
+          },
+          "cpu_usage_usec": 23350913,
+          "cpu_throttled_usec": 0,
+          "peak_memory_bytes": 166174720,
+          "peak_sessions": 218,
+          "cdr_events_while_media_active": 8445,
+          "evi_backpressure_reports": 285,
+          "calls_by_class": {
+            "bridge": 900,
+            "transcode": 900
+          },
+          "ng_by_class": {
+            "bridge": {
+              "offered": 900,
+              "answered": 900,
+              "deleted": 900,
+              "remaining": 0
+            },
+            "transcode": {
+              "offered": 900,
+              "answered": 900,
+              "deleted": 900,
+              "remaining": 0
+            }
+          },
+          "ng_pcap_sha256": "ffec2b525d6a55f6ac2ae9ab8bde64fdf248d8b0088cb58a72b082a5c802a90a",
+          "cdr_milestones_by_class": {
+            "bridge": 4500,
+            "transcode": 4500
+          }
+        }
+      ],
+      "caps_by_class": {
+        "bridge": 30,
+        "transcode": 30
+      }
+    }
+  ],
+  "blocos_reprovados_projecao_cdr": [
+    {
+      "caso": "C80-R1",
+      "duracao_oferta_s": 30,
+      "calls_sip_concluidas": 2400,
+      "cdr_redigidos_journal": 12000,
+      "cdr_projetados": 11963,
+      "cdr_esperados": 12000,
+      "timeout_replay": "pgconn.errTimeout",
+      "descartes_captura_gerador": 0,
+      "descartes_captura_ng": 0
+    },
+    {
+      "caso": "C80-R2",
+      "duracao_oferta_s": 30,
+      "calls_sip_concluidas": 2400,
+      "cdr_redigidos_journal": 12000,
+      "cdr_projetados": 11936,
+      "cdr_esperados": 12000,
+      "timeout_replay": "context.deadlineExceededError",
+      "descartes_captura_gerador": 0,
+      "descartes_captura_ng": 0
+    }
+  ]
+}

@@ -1,0 +1,109 @@
+{
+  "schema": 1,
+  "status": "PASS_EXPLORATORIO",
+  "escopo": "Hostinger nativa, perfil Standard Journal v2, CDR, Routing Trace e SIP Ladder",
+  "sip_ladder": {
+    "traces": 50,
+    "messages": 500,
+    "diagnostic_messages": 0,
+    "counters": {
+      "stored": 500,
+      "invalid": 0,
+      "queue_full": 0,
+      "trace_limit": 0,
+      "identity_rejected": 0,
+      "persist_errors": 0,
+      "prune_errors": 0,
+      "pruned": 0,
+      "profile_skipped": 0
+    }
+  },
+  "observabilidade": {
+    "journal": "v2",
+    "postgres_delta": [
+      500,
+      100,
+      100,
+      0
+    ],
+    "bytes_journal": 160600,
+    "bytes_routing_trace": 18600,
+    "postgres_wal_bytes": 1699232,
+    "sessoes_ng_finais": 0
+  },
+  "sha256_relatorio_privado": "1bdfa0432d14390cd8f15d131f4abaa0e1714700c049f47fa44b31a23098151c",
+  "sha256_runtime": {
+    "opensips": "29f2d909bf0d4443dd74f71d53913f2881d7866cae97d4376575114327534087",
+    "rtpengine": "79c51373dcb442aa3b0b20d90797a09ab08359c71d626f975faf73a0292455e5",
+    "luminor-cdr-spool": "4c10f6754aa27045a0c2cdc3bd02f6b52d8b0cb0580d8f8830f945a977437031",
+    "tm.so": "8dad1f61ee70d920d0f5b537b7e21c70eccd7cda146e8e14e158db6153d04630",
+    "b2b_logic.so": "1952221174b9e82a9de9155a2a4f46a97e7e0b56cbae5c845055dd6c76b7f327",
+    "b2b_entities.so": "80f0fdc5d7abb8eb4f32d1465c4836a9a6e282642ded8d23ffdae1e82250169c",
+    "rtp_relay.so": "3c90695a502efbeeaea56e6ad105c0c94f7dbf26d90b4a74703f1004fd1b2625",
+    "rtpengine.so": "7e151fcc67f28521573d59aadc4d127edfab94a26a6db86c0ae5117e3f14c9b0",
+    "luminor-sip-trace-collector": "18a5d5b69c89d8d309c940891f05615f457344752201a9f78b2bc3ea5fa7d46c",
+    "tracer.so": "66a6bff5debb7ccd133734df7cd7903115a4e9db13519cf8f9a01081db9984a6",
+    "proto_hep.so": "252f813d495ebcb3983c0bce525e8f3620b136f2ada105a6eefa0e16ea8083ed"
+  },
+  "resultado_misto": {
+    "seconds_per_class": 10,
+    "cps_per_class": 5,
+    "blocks": [
+      {
+        "block": 1,
+        "evi": "individual",
+        "calls": 100,
+        "cdr": 500,
+        "pcap_sha256": "05f7f198f116c171c7e79056d16af3e3344c2cbd2ba4db11442af060933853c0",
+        "media_session_sampler": "ng-statistics-sessionstotal",
+        "sip_establishment": {
+          "pcma": {
+            "p50_ms": 3.978,
+            "p95_ms": 14.417,
+            "p99_ms": 34.269,
+            "measured_cps": 5.0
+          },
+          "pcma_g729": {
+            "p50_ms": 4.085,
+            "p95_ms": 13.813,
+            "p99_ms": 31.535,
+            "measured_cps": 5.0
+          }
+        },
+        "cpu_usage_usec": 3097261,
+        "cpu_throttled_usec": 0,
+        "peak_memory_bytes": 99528704,
+        "peak_sessions": 36,
+        "cdr_events_while_media_active": 466,
+        "evi_backpressure_reports": 0,
+        "calls_by_class": {
+          "bridge": 50,
+          "transcode": 50
+        },
+        "ng_by_class": {
+          "bridge": {
+            "offered": 50,
+            "answered": 50,
+            "deleted": 50,
+            "remaining": 0
+          },
+          "transcode": {
+            "offered": 50,
+            "answered": 50,
+            "deleted": 50,
+            "remaining": 0
+          }
+        },
+        "ng_pcap_sha256": "8ea6b182a568f337d750a22bfd7af174b9747d2bd04c3ce426218533bee4e498",
+        "cdr_milestones_by_class": {
+          "bridge": 250,
+          "transcode": 250
+        }
+      }
+    ],
+    "caps_by_class": {
+      "bridge": 5,
+      "transcode": 5
+    }
+  }
+}

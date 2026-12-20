@@ -56,3 +56,13 @@ A série Ryzen a carga fixa de 1.200/240 confirmou mídia para seis afinidades d
 A Hostinger completou três janelas locais a 40 chamadas e 4 CAPS configurados de abertura em RC.2 Optimized PCMA ↔ G.729. O p99 interno ficou entre 1,419 e 2,248 ms. O patamar observado é de sustentação local e a recomendação depende da margem a 32 chamadas e da prova externa. [R1](evidence/rc2-local-pcma-40-4-1800-r1.json) · [R2](evidence/rc2-local-pcma-40-4-1800-r2.json) · [R3](evidence/rc2-local-pcma-40-4-1800-r3.json) · [Memória](evidence/rc2-local-pcma-40-4-memory-series.json)
 
 O Bridge PCMA Userspace no Ryzen comprovou margem local a 32 chamadas após três janelas válidas a 40. A janela de margem teve 30 min, com p99 interno de 1,966 ms. Na Lightsail, Bridge PCMU a 150 chamadas preservou mídia em coorte de 4 s e excedeu a meta de p99 interno com 20,777 ms. [Prova da margem](evidence/bridge-ryzen-32-4-1800-margin.json) · [Provas](evidence/pcmu-load-lightsail-stress.json)
+
+### Fronteiras confirmadas nesta etapa
+
+| Ambiente e perfil | Maior degrau válido neste ensaio | Primeiro limite observado neste ensaio |
+| --- | --- | --- |
+| Lightsail Bridge PCMA Kernel, 1 vCPU SBC | 125 simultâneas, 25 CAPS de abertura, platô de 60 s, p99 4,370 ms | 150 simultâneas a 30 CAPS tiveram RTP íntegro com captura FIFO e p99 13,664 ms. Os créditos de CPU seguem indisponíveis e as janelas de 30 min reprovam por p99. |
+| Hostinger mix local individual | 60 CAPS por 30 s, 1.800 chamadas e reconciliação CDR | A 80 CAPS por 30 s, duas projeções incompletas no prazo com journal integral. |
+| Hostinger RC.2 Optimized local | 40 simultâneas por 30 min em três janelas válidas | 50 ultrapassaram o p99 em uma de três janelas. A janela de margem de 20% a 32 também excedeu a meta com p99 de 6,286 ms. |
+
+Os degraus curtos e a capacidade sustentada usam janelas e critérios declarados. Os limites são experimentais para as configurações locais. [Kernel](evidence/bridge-kernel-lightsail-capacity-growth.json) · [Captura FIFO](evidence/bridge-kernel-lightsail-150-sink-retention.json) · [Mix](evidence/mixed-caps-stress-hostinger.json) · [Margem 32](evidence/rc2-local-pcma-32-4-1800-margin.json)
