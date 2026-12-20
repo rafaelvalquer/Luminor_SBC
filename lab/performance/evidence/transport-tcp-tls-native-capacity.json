@@ -1,0 +1,1417 @@
+{
+  "schema": 1,
+  "midia_s": 4,
+  "retencoes_lightsail": [
+    {
+      "etapa": "lightsail-tcp-cohorts-r2-dec20",
+      "remote": "/home/admin/luminor-lab/rc2-passload.3JCHtKLJ",
+      "arquivo": "capturas-verificadas.tar.gz",
+      "bytes_gzip": 18270,
+      "sha256_gzip": "3680d3a6c4dca50786893c5b6888fea33b5af24db4364ab7e0c2037172902a5f",
+      "capturas": {
+        "tcp-pcma-1/rodada/call.pcap": "aa2c20a27e95ffedef4b3fa9e458ef92f8e0cc0ff0ba9bb58e77fad2e4bc80d4"
+      },
+      "disco_apos": "/dev/nvme0n1p1    41042116 37963324   1307444      97% /"
+    },
+    {
+      "etapa": "lightsail-tcp-cohorts-r3-dec20",
+      "remote": "/home/admin/luminor-lab/rc2-passload.bDpYfgSl",
+      "arquivo": "capturas-verificadas.tar.gz",
+      "bytes_gzip": 1394728,
+      "sha256_gzip": "665fed80379a60521e190c4d356c7b2768ed8deb5ad5db4860c6749a686cb5b4",
+      "capturas": {
+        "tcp-pcma-1/rodada/call.pcap": "35fb39adbd70205c26bec49629325dc09743b0158fb8daabd661bb0decfe55ad",
+        "tcp-pcma-10/rodada/call.pcap": "889f85eb1d2e7890f0b666b1c3b875cfe944a1b10a2b76a2d148d78719f97623",
+        "tcp-pcma-25/rodada/call.pcap": "f1e71bb89ae5a876745f28305f7fc39bc3c54095907090a04fbdc88a24098712",
+        "tcp-pcma-50/rodada/call.pcap": "101063f4a0e8441a27cb4358f6fdd70b85e33616e2b0fa02aeced291e6096071"
+      },
+      "disco_apos": "/dev/nvme0n1p1    41042116 37946696   1324072      97% /"
+    },
+    {
+      "etapa": "lightsail-tcp-cohorts-buffered-dec20",
+      "remote": "/home/admin/luminor-lab/rc2-passload.dD9hvlfe",
+      "arquivo": "capturas-verificadas.tar.gz",
+      "bytes_gzip": 840457,
+      "sha256_gzip": "8445c98aa4e8eca8bc95fd0a81fc84c8fa961cea263118a13b1035c10e200c06",
+      "capturas": {
+        "tcp-pcma-50/rodada/call.pcap": "e8bc39fa6a46f262d2527b2bbd7b5dcf9c055278c3177e7f20e93e4cbf0115d4"
+      },
+      "disco_apos": "/dev/nvme0n1p1    41042116 37937036   1333732      97% /"
+    },
+    {
+      "etapa": "lightsail-tls-cohorts-dec20",
+      "remote": "/home/admin/luminor-lab/rc2-passload.jTwyq5iX",
+      "arquivo": "capturas-verificadas.tar.gz",
+      "bytes_gzip": 803856,
+      "sha256_gzip": "6c8633f2b8a6fa537f90564e0fb7c6795336bb5ae50637cb5c55d606d4f66cb9",
+      "capturas": {
+        "tls-pcma-1/rodada/call.pcap": "f1993514fd21651926b2ecb6a768bbd4b994ecf95969d7e2b58c69edb332361c",
+        "tls-pcma-10/rodada/call.pcap": "a095f681d422b9249820aaa78cb93645f0d58a8be2f2969767decbb3af6a8761",
+        "tls-pcma-25/rodada/call.pcap": "a6cbf2da780777c075f05897691fb6910710aa81680e9c4b9baf271a69b110a2"
+      },
+      "disco_apos": "/dev/nvme0n1p1    41042116 37929788   1340980      97% /"
+    }
+  ],
+  "limpeza_pki_lightsail": {
+    "units": [
+      "luminor-perf-generator-6f13e4ae936a.service",
+      "luminor-perf-generator-a7a12fa392d2.service",
+      "luminor-perf-generator-08ae9fab3f45.service"
+    ],
+    "runtime_directories_absent": true,
+    "private_keys_not_in_archives": true
+  },
+  "rodadas": [
+    {
+      "modo": "tcp-pcma",
+      "chamadas": 1,
+      "exit_code": 1,
+      "exit_status": "1",
+      "memory_events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0\n",
+      "pids_events": "max 0\n",
+      "estado": "INVALIDO",
+      "motivo": "[Errno 2] No such file or directory: '/var/tmp/luminor-candidate-9ce3c17.5epvIFsL/runtime.0UyHajdB/modules/proto_tcp.so'",
+      "status": "INVALID_EVIDENCE",
+      "machine": "Lightsail",
+      "etapa": "lightsail-tcp-cohorts-dec20",
+      "transporte": "tcp",
+      "teardown_rede_verificado": true
+    },
+    {
+      "modo": "tcp-pcma",
+      "chamadas": 1,
+      "exit_code": 1,
+      "exit_status": "1",
+      "memory_events": "low 0\nhigh 0\nmax 884\noom 0\noom_kill 0\noom_group_kill 0\n",
+      "pids_events": "max 0\n",
+      "estado": "INVALIDO",
+      "motivo": "Áudio RTP insuficiente na janela SIP",
+      "status": "INVALID_EVIDENCE",
+      "machine": "Lightsail",
+      "etapa": "lightsail-tcp-cohorts-r2-dec20",
+      "transporte": "tcp",
+      "teardown_rede_verificado": true,
+      "pcap_sha256": "aa2c20a27e95ffedef4b3fa9e458ef92f8e0cc0ff0ba9bb58e77fad2e4bc80d4",
+      "auditoria": {
+        "janela_patamar_offset_ms": 356.475279,
+        "pernas": {
+          "192.168.56.10>192.168.56.20": {
+            "total": 200,
+            "primeiro_offset_ms": 91.57,
+            "ultimo_offset_ms": 4067.66,
+            "quadros_janela_original": 96,
+            "quadros_janela_patamar": 100
+          },
+          "192.168.56.20>192.168.56.30": {
+            "total": 200,
+            "primeiro_offset_ms": 91.713,
+            "ultimo_offset_ms": 4067.691,
+            "quadros_janela_original": 96,
+            "quadros_janela_patamar": 100
+          },
+          "192.168.56.30>192.168.56.20": {
+            "total": 200,
+            "primeiro_offset_ms": 123.631,
+            "ultimo_offset_ms": 4087.574,
+            "quadros_janela_original": 95,
+            "quadros_janela_patamar": 100
+          },
+          "192.168.56.20>192.168.56.10": {
+            "total": 200,
+            "primeiro_offset_ms": 123.689,
+            "ultimo_offset_ms": 4087.623,
+            "quadros_janela_original": 95,
+            "quadros_janela_patamar": 100
+          }
+        },
+        "pcap_sha256": "aa2c20a27e95ffedef4b3fa9e458ef92f8e0cc0ff0ba9bb58e77fad2e4bc80d4"
+      }
+    },
+    {
+      "modo": "tcp-pcma",
+      "chamadas": 1,
+      "exit_code": 0,
+      "exit_status": "0",
+      "memory_events": "low 0\nhigh 0\nmax 882\noom 0\noom_kill 0\noom_group_kill 0\n",
+      "pids_events": "max 0\n",
+      "estado": "FAIL_P99_INTERNO",
+      "motivo": null,
+      "p99": 9.455,
+      "status": "FAIL_P99_INTERNO",
+      "machine": "Lightsail",
+      "etapa": "lightsail-tcp-cohorts-r3-dec20",
+      "transporte": "tcp",
+      "teardown_rede_verificado": true,
+      "pcap_sha256": "35fb39adbd70205c26bec49629325dc09743b0158fb8daabd661bb0decfe55ad",
+      "runtime_sha256": {
+        "bin/opensips": "c6466285f748a37686862b4545eb8fc1e22cba43e9b602914a359ec146caf0d5",
+        "bin/rtpengine": "bcd7265c3d20767532f5dcdd825e6ce827fcb1c63a1d9f3922de7c817e7d3a9e",
+        "opensips-example.cfg": "bd716200bf842d7e6f7a1fe7a5655de335b246cfdd623766c8f2f999ee768762"
+      },
+      "exemplo_tcp_funcional_sha256": "bd716200bf842d7e6f7a1fe7a5655de335b246cfdd623766c8f2f999ee768762",
+      "exemplo_bancada_sha256": "bd716200bf842d7e6f7a1fe7a5655de335b246cfdd623766c8f2f999ee768762",
+      "compilador_templates_sha256_lf": "38cf78125187ba592380e1e2c444d3e38b47dec2f5fb9442f1e9137276798c67",
+      "modulos_sha256": {
+        "signaling.so": "9dd2e2e60919567e98140bbcdfa87f0c21bafebc2a445e34856401797daaef66",
+        "sl.so": "b26a18ce0519fbf68f4ec9120ee464998940de28907abb685cdc05cb4b902cb6",
+        "tm.so": "db0b3de8d7f27f572b0a394ce185d4b9a9711af8c61f29f0974d0fa5f57fb9b1",
+        "sipmsgops.so": "73116855ff9ef414c7233c01921e1a328bc062663ad849955d6424fdb1a0c37b",
+        "maxfwd.so": "35f9e7e2e2321dd1e211cd6d5226160d7cd3af332e67014845c1acd5708faa84",
+        "b2b_entities.so": "db7d8eaac213b9af78a916c92ed3769d715aab8a04864bae7fdc8644279e8600",
+        "b2b_logic.so": "b69d7bee99b13a15ef39eaffcd30b042a6b3fb92d1fe557e15d1ee11a6d912a0",
+        "rtp_relay.so": "b68546de05738514c6dddd900dbd679ec9a56c0fd7007f183a87cc933ee081e1",
+        "rtpengine.so": "85b0277f74ae62e929414390494b415cfa5a815237852695c8e0a19540e9842b"
+      },
+      "modulos_embutidos": {
+        "proto_tcp.so": {
+          "elf": "bin/opensips",
+          "elf_sha256": "c6466285f748a37686862b4545eb8fc1e22cba43e9b602914a359ec146caf0d5",
+          "simbolo": "proto_tcp_exports"
+        },
+        "proto_udp.so": {
+          "elf": "bin/opensips",
+          "elf_sha256": "c6466285f748a37686862b4545eb8fc1e22cba43e9b602914a359ec146caf0d5",
+          "simbolo": "proto_udp_exports"
+        }
+      },
+      "perfil_sip_sha256": "b39c6f5ee791d0816113aaafb0a509bee7cb6fba2b74f48af81615703bca281f",
+      "ng_sessoes_finais": 0,
+      "fontes_sha256": {
+        "192.168.56.10": "a8f796c899bda15ca4d42472ca13f7b1609d9597644277a42c4e35fedce74376",
+        "192.168.56.30": "828339f93876834cfdf59f528c6ec113ce642e6ee7f5ef9aace86f4d64730d9a"
+      },
+      "ng_ciclos_confirmados": 1,
+      "rtp_por_perna": {
+        "192.168.56.10>192.168.56.20": {
+          "fluxos": 1,
+          "quadros": 200,
+          "max_gap_ms": 25.103,
+          "max_jitter_ms": 1.1727892202539374
+        },
+        "192.168.56.20>192.168.56.10": {
+          "fluxos": 1,
+          "quadros": 200,
+          "max_gap_ms": 27.831,
+          "max_jitter_ms": 1.7353238527271733
+        },
+        "192.168.56.20>192.168.56.30": {
+          "fluxos": 1,
+          "quadros": 200,
+          "max_gap_ms": 25.482,
+          "max_jitter_ms": 1.2276573888015874
+        },
+        "192.168.56.30>192.168.56.20": {
+          "fluxos": 1,
+          "quadros": 200,
+          "max_gap_ms": 27.532,
+          "max_jitter_ms": 1.7209611105249885
+        }
+      },
+      "latencia_interna": {
+        "definicao": "último segmento que completa o INVITE de ingresso até o que completa o de egresso",
+        "amostras": 1,
+        "ms": {
+          "p50": 9.455,
+          "p95": 9.455,
+          "p99": 9.455
+        }
+      },
+      "sha256_relatorio": "10359b288451167dfebf566438ff49d7d0ffd4c9c0bc8ad0c322d76497915add"
+    },
+    {
+      "modo": "tcp-pcma",
+      "chamadas": 10,
+      "exit_code": 0,
+      "exit_status": "0",
+      "memory_events": "low 0\nhigh 0\nmax 1008\noom 0\noom_kill 0\noom_group_kill 0\n",
+      "pids_events": "max 0\n",
+      "estado": "FAIL_P99_INTERNO",
+      "motivo": null,
+      "p99": 7.878,
+      "status": "FAIL_P99_INTERNO",
+      "machine": "Lightsail",
+      "etapa": "lightsail-tcp-cohorts-r3-dec20",
+      "transporte": "tcp",
+      "teardown_rede_verificado": true,
+      "pcap_sha256": "889f85eb1d2e7890f0b666b1c3b875cfe944a1b10a2b76a2d148d78719f97623",
+      "runtime_sha256": {
+        "bin/opensips": "c6466285f748a37686862b4545eb8fc1e22cba43e9b602914a359ec146caf0d5",
+        "bin/rtpengine": "bcd7265c3d20767532f5dcdd825e6ce827fcb1c63a1d9f3922de7c817e7d3a9e",
+        "opensips-example.cfg": "bd716200bf842d7e6f7a1fe7a5655de335b246cfdd623766c8f2f999ee768762"
+      },
+      "exemplo_tcp_funcional_sha256": "bd716200bf842d7e6f7a1fe7a5655de335b246cfdd623766c8f2f999ee768762",
+      "exemplo_bancada_sha256": "bd716200bf842d7e6f7a1fe7a5655de335b246cfdd623766c8f2f999ee768762",
+      "compilador_templates_sha256_lf": "38cf78125187ba592380e1e2c444d3e38b47dec2f5fb9442f1e9137276798c67",
+      "modulos_sha256": {
+        "signaling.so": "9dd2e2e60919567e98140bbcdfa87f0c21bafebc2a445e34856401797daaef66",
+        "sl.so": "b26a18ce0519fbf68f4ec9120ee464998940de28907abb685cdc05cb4b902cb6",
+        "tm.so": "db0b3de8d7f27f572b0a394ce185d4b9a9711af8c61f29f0974d0fa5f57fb9b1",
+        "sipmsgops.so": "73116855ff9ef414c7233c01921e1a328bc062663ad849955d6424fdb1a0c37b",
+        "maxfwd.so": "35f9e7e2e2321dd1e211cd6d5226160d7cd3af332e67014845c1acd5708faa84",
+        "b2b_entities.so": "db7d8eaac213b9af78a916c92ed3769d715aab8a04864bae7fdc8644279e8600",
+        "b2b_logic.so": "b69d7bee99b13a15ef39eaffcd30b042a6b3fb92d1fe557e15d1ee11a6d912a0",
+        "rtp_relay.so": "b68546de05738514c6dddd900dbd679ec9a56c0fd7007f183a87cc933ee081e1",
+        "rtpengine.so": "85b0277f74ae62e929414390494b415cfa5a815237852695c8e0a19540e9842b"
+      },
+      "modulos_embutidos": {
+        "proto_tcp.so": {
+          "elf": "bin/opensips",
+          "elf_sha256": "c6466285f748a37686862b4545eb8fc1e22cba43e9b602914a359ec146caf0d5",
+          "simbolo": "proto_tcp_exports"
+        },
+        "proto_udp.so": {
+          "elf": "bin/opensips",
+          "elf_sha256": "c6466285f748a37686862b4545eb8fc1e22cba43e9b602914a359ec146caf0d5",
+          "simbolo": "proto_udp_exports"
+        }
+      },
+      "perfil_sip_sha256": "b39c6f5ee791d0816113aaafb0a509bee7cb6fba2b74f48af81615703bca281f",
+      "ng_sessoes_finais": 0,
+      "fontes_sha256": {
+        "192.168.56.10": "a8f796c899bda15ca4d42472ca13f7b1609d9597644277a42c4e35fedce74376",
+        "192.168.56.30": "828339f93876834cfdf59f528c6ec113ce642e6ee7f5ef9aace86f4d64730d9a"
+      },
+      "ng_ciclos_confirmados": 10,
+      "rtp_por_perna": {
+        "192.168.56.10>192.168.56.20": {
+          "fluxos": 10,
+          "quadros": 2000,
+          "max_gap_ms": 40.002,
+          "max_jitter_ms": 4.235599905622069
+        },
+        "192.168.56.20>192.168.56.10": {
+          "fluxos": 10,
+          "quadros": 2000,
+          "max_gap_ms": 23.707,
+          "max_jitter_ms": 0.28623391413218846
+        },
+        "192.168.56.20>192.168.56.30": {
+          "fluxos": 10,
+          "quadros": 2000,
+          "max_gap_ms": 40.109,
+          "max_jitter_ms": 4.291327714283209
+        },
+        "192.168.56.30>192.168.56.20": {
+          "fluxos": 10,
+          "quadros": 2000,
+          "max_gap_ms": 23.802,
+          "max_jitter_ms": 0.2919112961286835
+        }
+      },
+      "latencia_interna": {
+        "definicao": "último segmento que completa o INVITE de ingresso até o que completa o de egresso",
+        "amostras": 10,
+        "ms": {
+          "p50": 1.081,
+          "p95": 7.878,
+          "p99": 7.878
+        }
+      },
+      "sha256_relatorio": "0abb71792d724a6ea2031401b88bb8bcd9a583e1437fee0188ab32ef620a5a0b"
+    },
+    {
+      "modo": "tcp-pcma",
+      "chamadas": 25,
+      "exit_code": 0,
+      "exit_status": "0",
+      "memory_events": "low 0\nhigh 0\nmax 916\noom 0\noom_kill 0\noom_group_kill 0\n",
+      "pids_events": "max 0\n",
+      "estado": "FAIL_P99_INTERNO",
+      "motivo": null,
+      "p99": 16.785,
+      "status": "FAIL_P99_INTERNO",
+      "machine": "Lightsail",
+      "etapa": "lightsail-tcp-cohorts-r3-dec20",
+      "transporte": "tcp",
+      "teardown_rede_verificado": true,
+      "pcap_sha256": "f1e71bb89ae5a876745f28305f7fc39bc3c54095907090a04fbdc88a24098712",
+      "runtime_sha256": {
+        "bin/opensips": "c6466285f748a37686862b4545eb8fc1e22cba43e9b602914a359ec146caf0d5",
+        "bin/rtpengine": "bcd7265c3d20767532f5dcdd825e6ce827fcb1c63a1d9f3922de7c817e7d3a9e",
+        "opensips-example.cfg": "bd716200bf842d7e6f7a1fe7a5655de335b246cfdd623766c8f2f999ee768762"
+      },
+      "exemplo_tcp_funcional_sha256": "bd716200bf842d7e6f7a1fe7a5655de335b246cfdd623766c8f2f999ee768762",
+      "exemplo_bancada_sha256": "bd716200bf842d7e6f7a1fe7a5655de335b246cfdd623766c8f2f999ee768762",
+      "compilador_templates_sha256_lf": "38cf78125187ba592380e1e2c444d3e38b47dec2f5fb9442f1e9137276798c67",
+      "modulos_sha256": {
+        "signaling.so": "9dd2e2e60919567e98140bbcdfa87f0c21bafebc2a445e34856401797daaef66",
+        "sl.so": "b26a18ce0519fbf68f4ec9120ee464998940de28907abb685cdc05cb4b902cb6",
+        "tm.so": "db0b3de8d7f27f572b0a394ce185d4b9a9711af8c61f29f0974d0fa5f57fb9b1",
+        "sipmsgops.so": "73116855ff9ef414c7233c01921e1a328bc062663ad849955d6424fdb1a0c37b",
+        "maxfwd.so": "35f9e7e2e2321dd1e211cd6d5226160d7cd3af332e67014845c1acd5708faa84",
+        "b2b_entities.so": "db7d8eaac213b9af78a916c92ed3769d715aab8a04864bae7fdc8644279e8600",
+        "b2b_logic.so": "b69d7bee99b13a15ef39eaffcd30b042a6b3fb92d1fe557e15d1ee11a6d912a0",
+        "rtp_relay.so": "b68546de05738514c6dddd900dbd679ec9a56c0fd7007f183a87cc933ee081e1",
+        "rtpengine.so": "85b0277f74ae62e929414390494b415cfa5a815237852695c8e0a19540e9842b"
+      },
+      "modulos_embutidos": {
+        "proto_tcp.so": {
+          "elf": "bin/opensips",
+          "elf_sha256": "c6466285f748a37686862b4545eb8fc1e22cba43e9b602914a359ec146caf0d5",
+          "simbolo": "proto_tcp_exports"
+        },
+        "proto_udp.so": {
+          "elf": "bin/opensips",
+          "elf_sha256": "c6466285f748a37686862b4545eb8fc1e22cba43e9b602914a359ec146caf0d5",
+          "simbolo": "proto_udp_exports"
+        }
+      },
+      "perfil_sip_sha256": "b39c6f5ee791d0816113aaafb0a509bee7cb6fba2b74f48af81615703bca281f",
+      "ng_sessoes_finais": 0,
+      "fontes_sha256": {
+        "192.168.56.10": "a8f796c899bda15ca4d42472ca13f7b1609d9597644277a42c4e35fedce74376",
+        "192.168.56.30": "828339f93876834cfdf59f528c6ec113ce642e6ee7f5ef9aace86f4d64730d9a"
+      },
+      "ng_ciclos_confirmados": 25,
+      "rtp_por_perna": {
+        "192.168.56.10>192.168.56.20": {
+          "fluxos": 25,
+          "quadros": 5000,
+          "max_gap_ms": 40.49,
+          "max_jitter_ms": 8.82791392713016
+        },
+        "192.168.56.20>192.168.56.10": {
+          "fluxos": 25,
+          "quadros": 5000,
+          "max_gap_ms": 43.691,
+          "max_jitter_ms": 10.29779852204502
+        },
+        "192.168.56.20>192.168.56.30": {
+          "fluxos": 25,
+          "quadros": 5000,
+          "max_gap_ms": 40.512,
+          "max_jitter_ms": 8.843588545255788
+        },
+        "192.168.56.30>192.168.56.20": {
+          "fluxos": 25,
+          "quadros": 5000,
+          "max_gap_ms": 43.856,
+          "max_jitter_ms": 10.319587101282723
+        }
+      },
+      "latencia_interna": {
+        "definicao": "último segmento que completa o INVITE de ingresso até o que completa o de egresso",
+        "amostras": 25,
+        "ms": {
+          "p50": 1.094,
+          "p95": 1.952,
+          "p99": 16.785
+        }
+      },
+      "sha256_relatorio": "44a0afb6b59285f83db6d57be16bacbb9da1cce44a5b1d37994011f1f2a50441"
+    },
+    {
+      "modo": "tcp-pcma",
+      "chamadas": 50,
+      "exit_code": 1,
+      "exit_status": "1",
+      "memory_events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0\n",
+      "pids_events": "max 0\n",
+      "estado": "INVALIDO",
+      "motivo": "Captura incompleta",
+      "status": "INVALID_EVIDENCE",
+      "machine": "Lightsail",
+      "etapa": "lightsail-tcp-cohorts-r3-dec20",
+      "transporte": "tcp",
+      "teardown_rede_verificado": true,
+      "pcap_sha256": "101063f4a0e8441a27cb4358f6fdd70b85e33616e2b0fa02aeced291e6096071",
+      "descartes_kernel": 62
+    },
+    {
+      "modo": "tcp-pcma",
+      "chamadas": 50,
+      "exit_code": 0,
+      "exit_status": "0",
+      "memory_events": "low 0\nhigh 0\nmax 841\noom 0\noom_kill 0\noom_group_kill 0\n",
+      "pids_events": "max 0\n",
+      "estado": "FAIL_P99_INTERNO",
+      "motivo": null,
+      "p99": 20.209,
+      "status": "FAIL_P99_INTERNO",
+      "machine": "Lightsail",
+      "etapa": "lightsail-tcp-cohorts-buffered-dec20",
+      "transporte": "tcp",
+      "teardown_rede_verificado": true,
+      "pcap_sha256": "e8bc39fa6a46f262d2527b2bbd7b5dcf9c055278c3177e7f20e93e4cbf0115d4",
+      "runtime_sha256": {
+        "bin/opensips": "c6466285f748a37686862b4545eb8fc1e22cba43e9b602914a359ec146caf0d5",
+        "bin/rtpengine": "bcd7265c3d20767532f5dcdd825e6ce827fcb1c63a1d9f3922de7c817e7d3a9e",
+        "opensips-example.cfg": "bd716200bf842d7e6f7a1fe7a5655de335b246cfdd623766c8f2f999ee768762"
+      },
+      "exemplo_tcp_funcional_sha256": "bd716200bf842d7e6f7a1fe7a5655de335b246cfdd623766c8f2f999ee768762",
+      "exemplo_bancada_sha256": "bd716200bf842d7e6f7a1fe7a5655de335b246cfdd623766c8f2f999ee768762",
+      "compilador_templates_sha256_lf": "38cf78125187ba592380e1e2c444d3e38b47dec2f5fb9442f1e9137276798c67",
+      "modulos_sha256": {
+        "signaling.so": "9dd2e2e60919567e98140bbcdfa87f0c21bafebc2a445e34856401797daaef66",
+        "sl.so": "b26a18ce0519fbf68f4ec9120ee464998940de28907abb685cdc05cb4b902cb6",
+        "tm.so": "db0b3de8d7f27f572b0a394ce185d4b9a9711af8c61f29f0974d0fa5f57fb9b1",
+        "sipmsgops.so": "73116855ff9ef414c7233c01921e1a328bc062663ad849955d6424fdb1a0c37b",
+        "maxfwd.so": "35f9e7e2e2321dd1e211cd6d5226160d7cd3af332e67014845c1acd5708faa84",
+        "b2b_entities.so": "db7d8eaac213b9af78a916c92ed3769d715aab8a04864bae7fdc8644279e8600",
+        "b2b_logic.so": "b69d7bee99b13a15ef39eaffcd30b042a6b3fb92d1fe557e15d1ee11a6d912a0",
+        "rtp_relay.so": "b68546de05738514c6dddd900dbd679ec9a56c0fd7007f183a87cc933ee081e1",
+        "rtpengine.so": "85b0277f74ae62e929414390494b415cfa5a815237852695c8e0a19540e9842b"
+      },
+      "modulos_embutidos": {
+        "proto_tcp.so": {
+          "elf": "bin/opensips",
+          "elf_sha256": "c6466285f748a37686862b4545eb8fc1e22cba43e9b602914a359ec146caf0d5",
+          "simbolo": "proto_tcp_exports",
+          "metodo": "readelf_-Ws"
+        },
+        "proto_udp.so": {
+          "elf": "bin/opensips",
+          "elf_sha256": "c6466285f748a37686862b4545eb8fc1e22cba43e9b602914a359ec146caf0d5",
+          "simbolo": "proto_udp_exports",
+          "metodo": "readelf_-Ws"
+        }
+      },
+      "perfil_sip_sha256": "b39c6f5ee791d0816113aaafb0a509bee7cb6fba2b74f48af81615703bca281f",
+      "ng_sessoes_finais": 0,
+      "fontes_sha256": {
+        "192.168.56.10": "a8f796c899bda15ca4d42472ca13f7b1609d9597644277a42c4e35fedce74376",
+        "192.168.56.30": "828339f93876834cfdf59f528c6ec113ce642e6ee7f5ef9aace86f4d64730d9a"
+      },
+      "ng_ciclos_confirmados": 50,
+      "rtp_por_perna": {
+        "192.168.56.10>192.168.56.20": {
+          "fluxos": 50,
+          "quadros": 10000,
+          "max_gap_ms": 43.482,
+          "max_jitter_ms": 8.850316205656531
+        },
+        "192.168.56.20>192.168.56.10": {
+          "fluxos": 50,
+          "quadros": 10000,
+          "max_gap_ms": 39.738,
+          "max_jitter_ms": 7.390916868253224
+        },
+        "192.168.56.20>192.168.56.30": {
+          "fluxos": 50,
+          "quadros": 10000,
+          "max_gap_ms": 43.343,
+          "max_jitter_ms": 8.879476000172016
+        },
+        "192.168.56.30>192.168.56.20": {
+          "fluxos": 50,
+          "quadros": 10000,
+          "max_gap_ms": 39.815,
+          "max_jitter_ms": 7.36465641762632
+        }
+      },
+      "latencia_interna": {
+        "definicao": "último segmento que completa o INVITE de ingresso até o que completa o de egresso",
+        "amostras": 50,
+        "ms": {
+          "p50": 1.049,
+          "p95": 11.981,
+          "p99": 20.209
+        }
+      },
+      "sha256_relatorio": "41a78c7b39f5f8ed8e247d54b3380cd7d66bdd90273455f160e8e9bb274c3a3d"
+    },
+    {
+      "modo": "tls-pcma",
+      "chamadas": 1,
+      "exit_code": 0,
+      "exit_status": "0",
+      "memory_events": "low 0\nhigh 0\nmax 1153\noom 0\noom_kill 0\noom_group_kill 0\n",
+      "pids_events": "max 0\n",
+      "estado": "PASS_EXPLORATORIO",
+      "motivo": null,
+      "p99_entre_proxies": 17.146,
+      "p99_interno_ms": null,
+      "status": "PASS_EXPLORATORIO",
+      "machine": "Lightsail",
+      "etapa": "lightsail-tls-cohorts-dec20",
+      "transporte": "tls",
+      "teardown_rede_verificado": true,
+      "pcap_sha256": "f1993514fd21651926b2ecb6a768bbd4b994ecf95969d7e2b58c69edb332361c",
+      "runtime_sha256": {
+        "bin/opensips": "c6466285f748a37686862b4545eb8fc1e22cba43e9b602914a359ec146caf0d5",
+        "bin/rtpengine": "bcd7265c3d20767532f5dcdd825e6ce827fcb1c63a1d9f3922de7c817e7d3a9e",
+        "opensips-example.cfg": "bd716200bf842d7e6f7a1fe7a5655de335b246cfdd623766c8f2f999ee768762"
+      },
+      "exemplo_tcp_funcional_sha256": "bd716200bf842d7e6f7a1fe7a5655de335b246cfdd623766c8f2f999ee768762",
+      "exemplo_bancada_sha256": "bd716200bf842d7e6f7a1fe7a5655de335b246cfdd623766c8f2f999ee768762",
+      "compilador_templates_sha256_lf": "38cf78125187ba592380e1e2c444d3e38b47dec2f5fb9442f1e9137276798c67",
+      "modulos_sha256": {
+        "tls_openssl.so": "25cab3dfdb5269cc9edeae27917b9bdc1ecbeb8db9b13c99762e6acebe2b1db8",
+        "tls_mgm.so": "3af275a0f817f9e4d5bbe7d060d7bd474a1ee25ee5b9c08169ab28a7e04be7fc",
+        "proto_tls.so": "bd942ca8716a2b35279e01d1b1c47cb22e6820bf59a6ac20c10a843de0819bd3",
+        "signaling.so": "9dd2e2e60919567e98140bbcdfa87f0c21bafebc2a445e34856401797daaef66",
+        "sl.so": "b26a18ce0519fbf68f4ec9120ee464998940de28907abb685cdc05cb4b902cb6",
+        "tm.so": "db0b3de8d7f27f572b0a394ce185d4b9a9711af8c61f29f0974d0fa5f57fb9b1",
+        "sipmsgops.so": "73116855ff9ef414c7233c01921e1a328bc062663ad849955d6424fdb1a0c37b",
+        "maxfwd.so": "35f9e7e2e2321dd1e211cd6d5226160d7cd3af332e67014845c1acd5708faa84",
+        "b2b_entities.so": "db7d8eaac213b9af78a916c92ed3769d715aab8a04864bae7fdc8644279e8600",
+        "b2b_logic.so": "b69d7bee99b13a15ef39eaffcd30b042a6b3fb92d1fe557e15d1ee11a6d912a0",
+        "rtp_relay.so": "b68546de05738514c6dddd900dbd679ec9a56c0fd7007f183a87cc933ee081e1",
+        "rtpengine.so": "85b0277f74ae62e929414390494b415cfa5a815237852695c8e0a19540e9842b"
+      },
+      "modulos_embutidos": {
+        "proto_udp.so": {
+          "elf": "bin/opensips",
+          "elf_sha256": "c6466285f748a37686862b4545eb8fc1e22cba43e9b602914a359ec146caf0d5",
+          "simbolo": "proto_udp_exports",
+          "metodo": "readelf_-Ws"
+        }
+      },
+      "perfil_sip_sha256": "ecf0045b83b3561ca98dadcd04586637a81b9ab8ec46ce68e1ceee8533a6a1ee",
+      "ng_sessoes_finais": 0,
+      "fontes_sha256": {
+        "192.168.56.10": "a8f796c899bda15ca4d42472ca13f7b1609d9597644277a42c4e35fedce74376",
+        "192.168.56.30": "828339f93876834cfdf59f528c6ec113ce642e6ee7f5ef9aace86f4d64730d9a"
+      },
+      "ng_ciclos_confirmados": 1,
+      "rtp_por_perna": {
+        "192.168.56.10>192.168.56.20": {
+          "fluxos": 1,
+          "quadros": 200,
+          "max_gap_ms": 23.915,
+          "max_jitter_ms": 0.8941306651888603
+        },
+        "192.168.56.20>192.168.56.10": {
+          "fluxos": 1,
+          "quadros": 200,
+          "max_gap_ms": 23.979,
+          "max_jitter_ms": 3.6361080441044735
+        },
+        "192.168.56.20>192.168.56.30": {
+          "fluxos": 1,
+          "quadros": 200,
+          "max_gap_ms": 23.917,
+          "max_jitter_ms": 0.9003403020837165
+        },
+        "192.168.56.30>192.168.56.20": {
+          "fluxos": 1,
+          "quadros": 200,
+          "max_gap_ms": 23.938,
+          "max_jitter_ms": 3.6276709476714877
+        }
+      },
+      "mtls": {
+        "versao_negociada": "TLS 1.3",
+        "streams_confirmados_por_perna": {
+          "ingresso": 1,
+          "egresso": 1
+        },
+        "verificacao_de_certificado": "CA efêmera dedicada, certificado exigido em cada servidor"
+      },
+      "certificados_publicos_pem_sha256": {
+        "sbc": "874f3e77f15bbf8cb89367e982f3c2559f67a02253896c2beaed4c82c096b786",
+        "uac": "39ebfbefa4f87c74f4a60456c4eb607aabf5d5f2bfdcc45608091683e0888811",
+        "uas": "cc9c5ea9ca507a011538098de57272fb249d0434a9618526f6a77c0812136b0b",
+        "ca": "5eefba60f08525c117b2596924616e9af85c157d493b0da7e624fab8f4341a9b"
+      },
+      "latencia_entre_proxies": {
+        "definicao": "INVITE completo no TCP claro em 5070 até o INVITE completo no TCP claro em 5071",
+        "amostras": 1,
+        "ms": {
+          "p50": 17.146,
+          "p95": 17.146,
+          "p99": 17.146
+        }
+      },
+      "sha256_relatorio": "4cdbae76698ccfad9c1b5834c8ee209c3c62dcfa0b98bf2087df45e984420d74"
+    },
+    {
+      "modo": "tls-pcma",
+      "chamadas": 10,
+      "exit_code": 0,
+      "exit_status": "0",
+      "memory_events": "low 0\nhigh 0\nmax 1266\noom 0\noom_kill 0\noom_group_kill 0\n",
+      "pids_events": "max 0\n",
+      "estado": "PASS_EXPLORATORIO",
+      "motivo": null,
+      "p99_entre_proxies": 29.23,
+      "p99_interno_ms": null,
+      "status": "PASS_EXPLORATORIO",
+      "machine": "Lightsail",
+      "etapa": "lightsail-tls-cohorts-dec20",
+      "transporte": "tls",
+      "teardown_rede_verificado": true,
+      "pcap_sha256": "a095f681d422b9249820aaa78cb93645f0d58a8be2f2969767decbb3af6a8761",
+      "runtime_sha256": {
+        "bin/opensips": "c6466285f748a37686862b4545eb8fc1e22cba43e9b602914a359ec146caf0d5",
+        "bin/rtpengine": "bcd7265c3d20767532f5dcdd825e6ce827fcb1c63a1d9f3922de7c817e7d3a9e",
+        "opensips-example.cfg": "bd716200bf842d7e6f7a1fe7a5655de335b246cfdd623766c8f2f999ee768762"
+      },
+      "exemplo_tcp_funcional_sha256": "bd716200bf842d7e6f7a1fe7a5655de335b246cfdd623766c8f2f999ee768762",
+      "exemplo_bancada_sha256": "bd716200bf842d7e6f7a1fe7a5655de335b246cfdd623766c8f2f999ee768762",
+      "compilador_templates_sha256_lf": "38cf78125187ba592380e1e2c444d3e38b47dec2f5fb9442f1e9137276798c67",
+      "modulos_sha256": {
+        "tls_openssl.so": "25cab3dfdb5269cc9edeae27917b9bdc1ecbeb8db9b13c99762e6acebe2b1db8",
+        "tls_mgm.so": "3af275a0f817f9e4d5bbe7d060d7bd474a1ee25ee5b9c08169ab28a7e04be7fc",
+        "proto_tls.so": "bd942ca8716a2b35279e01d1b1c47cb22e6820bf59a6ac20c10a843de0819bd3",
+        "signaling.so": "9dd2e2e60919567e98140bbcdfa87f0c21bafebc2a445e34856401797daaef66",
+        "sl.so": "b26a18ce0519fbf68f4ec9120ee464998940de28907abb685cdc05cb4b902cb6",
+        "tm.so": "db0b3de8d7f27f572b0a394ce185d4b9a9711af8c61f29f0974d0fa5f57fb9b1",
+        "sipmsgops.so": "73116855ff9ef414c7233c01921e1a328bc062663ad849955d6424fdb1a0c37b",
+        "maxfwd.so": "35f9e7e2e2321dd1e211cd6d5226160d7cd3af332e67014845c1acd5708faa84",
+        "b2b_entities.so": "db7d8eaac213b9af78a916c92ed3769d715aab8a04864bae7fdc8644279e8600",
+        "b2b_logic.so": "b69d7bee99b13a15ef39eaffcd30b042a6b3fb92d1fe557e15d1ee11a6d912a0",
+        "rtp_relay.so": "b68546de05738514c6dddd900dbd679ec9a56c0fd7007f183a87cc933ee081e1",
+        "rtpengine.so": "85b0277f74ae62e929414390494b415cfa5a815237852695c8e0a19540e9842b"
+      },
+      "modulos_embutidos": {
+        "proto_udp.so": {
+          "elf": "bin/opensips",
+          "elf_sha256": "c6466285f748a37686862b4545eb8fc1e22cba43e9b602914a359ec146caf0d5",
+          "simbolo": "proto_udp_exports",
+          "metodo": "readelf_-Ws"
+        }
+      },
+      "perfil_sip_sha256": "99f0dd12d6737314e7810deb908626bc2fbfbb969d1e8da8323b8d399b7becf2",
+      "ng_sessoes_finais": 0,
+      "fontes_sha256": {
+        "192.168.56.10": "a8f796c899bda15ca4d42472ca13f7b1609d9597644277a42c4e35fedce74376",
+        "192.168.56.30": "828339f93876834cfdf59f528c6ec113ce642e6ee7f5ef9aace86f4d64730d9a"
+      },
+      "ng_ciclos_confirmados": 10,
+      "rtp_por_perna": {
+        "192.168.56.10>192.168.56.20": {
+          "fluxos": 10,
+          "quadros": 2000,
+          "max_gap_ms": 40.019,
+          "max_jitter_ms": 6.681014525196483
+        },
+        "192.168.56.20>192.168.56.10": {
+          "fluxos": 10,
+          "quadros": 2000,
+          "max_gap_ms": 40.317,
+          "max_jitter_ms": 17.443268830011665
+        },
+        "192.168.56.20>192.168.56.30": {
+          "fluxos": 10,
+          "quadros": 2000,
+          "max_gap_ms": 40.135,
+          "max_jitter_ms": 6.732615394128277
+        },
+        "192.168.56.30>192.168.56.20": {
+          "fluxos": 10,
+          "quadros": 2000,
+          "max_gap_ms": 40.171,
+          "max_jitter_ms": 17.42731699524681
+        }
+      },
+      "mtls": {
+        "versao_negociada": "TLS 1.3",
+        "streams_confirmados_por_perna": {
+          "ingresso": 1,
+          "egresso": 1
+        },
+        "verificacao_de_certificado": "CA efêmera dedicada, certificado exigido em cada servidor"
+      },
+      "certificados_publicos_pem_sha256": {
+        "sbc": "14195753781798db300c27d28c4692af386faaacfcd4a170fd75b71c0b15565a",
+        "uac": "49d3e54a852f9c3bf354c0b8d023bbd1c6786c81a5c265b84905eec2b74eba09",
+        "uas": "538a424fd80bce47ebe4391db0beb477055e123f065abd302d4b0fa4971c9dc8",
+        "ca": "c4f11b6ec32dd4c392f81a7cce526fae495127314b157b0d879aacee92196e73"
+      },
+      "latencia_entre_proxies": {
+        "definicao": "INVITE completo no TCP claro em 5070 até o INVITE completo no TCP claro em 5071",
+        "amostras": 10,
+        "ms": {
+          "p50": 1.468,
+          "p95": 29.23,
+          "p99": 29.23
+        }
+      },
+      "sha256_relatorio": "3d3c5defabaf21a6e4f069d62fd669d66c255c88f19759f834fff9227d6124a7"
+    },
+    {
+      "modo": "tls-pcma",
+      "chamadas": 25,
+      "exit_code": 0,
+      "exit_status": "0",
+      "memory_events": "low 0\nhigh 0\nmax 1195\noom 0\noom_kill 0\noom_group_kill 0\n",
+      "pids_events": "max 0\n",
+      "estado": "PASS_EXPLORATORIO",
+      "motivo": null,
+      "p99_entre_proxies": 16.458,
+      "p99_interno_ms": null,
+      "status": "PASS_EXPLORATORIO",
+      "machine": "Lightsail",
+      "etapa": "lightsail-tls-cohorts-dec20",
+      "transporte": "tls",
+      "teardown_rede_verificado": true,
+      "pcap_sha256": "a6cbf2da780777c075f05897691fb6910710aa81680e9c4b9baf271a69b110a2",
+      "runtime_sha256": {
+        "bin/opensips": "c6466285f748a37686862b4545eb8fc1e22cba43e9b602914a359ec146caf0d5",
+        "bin/rtpengine": "bcd7265c3d20767532f5dcdd825e6ce827fcb1c63a1d9f3922de7c817e7d3a9e",
+        "opensips-example.cfg": "bd716200bf842d7e6f7a1fe7a5655de335b246cfdd623766c8f2f999ee768762"
+      },
+      "exemplo_tcp_funcional_sha256": "bd716200bf842d7e6f7a1fe7a5655de335b246cfdd623766c8f2f999ee768762",
+      "exemplo_bancada_sha256": "bd716200bf842d7e6f7a1fe7a5655de335b246cfdd623766c8f2f999ee768762",
+      "compilador_templates_sha256_lf": "38cf78125187ba592380e1e2c444d3e38b47dec2f5fb9442f1e9137276798c67",
+      "modulos_sha256": {
+        "tls_openssl.so": "25cab3dfdb5269cc9edeae27917b9bdc1ecbeb8db9b13c99762e6acebe2b1db8",
+        "tls_mgm.so": "3af275a0f817f9e4d5bbe7d060d7bd474a1ee25ee5b9c08169ab28a7e04be7fc",
+        "proto_tls.so": "bd942ca8716a2b35279e01d1b1c47cb22e6820bf59a6ac20c10a843de0819bd3",
+        "signaling.so": "9dd2e2e60919567e98140bbcdfa87f0c21bafebc2a445e34856401797daaef66",
+        "sl.so": "b26a18ce0519fbf68f4ec9120ee464998940de28907abb685cdc05cb4b902cb6",
+        "tm.so": "db0b3de8d7f27f572b0a394ce185d4b9a9711af8c61f29f0974d0fa5f57fb9b1",
+        "sipmsgops.so": "73116855ff9ef414c7233c01921e1a328bc062663ad849955d6424fdb1a0c37b",
+        "maxfwd.so": "35f9e7e2e2321dd1e211cd6d5226160d7cd3af332e67014845c1acd5708faa84",
+        "b2b_entities.so": "db7d8eaac213b9af78a916c92ed3769d715aab8a04864bae7fdc8644279e8600",
+        "b2b_logic.so": "b69d7bee99b13a15ef39eaffcd30b042a6b3fb92d1fe557e15d1ee11a6d912a0",
+        "rtp_relay.so": "b68546de05738514c6dddd900dbd679ec9a56c0fd7007f183a87cc933ee081e1",
+        "rtpengine.so": "85b0277f74ae62e929414390494b415cfa5a815237852695c8e0a19540e9842b"
+      },
+      "modulos_embutidos": {
+        "proto_udp.so": {
+          "elf": "bin/opensips",
+          "elf_sha256": "c6466285f748a37686862b4545eb8fc1e22cba43e9b602914a359ec146caf0d5",
+          "simbolo": "proto_udp_exports",
+          "metodo": "readelf_-Ws"
+        }
+      },
+      "perfil_sip_sha256": "df96179c8b0ced0dfcdf13e20027229442f9683c196f1173d7ed81c6ca5d797e",
+      "ng_sessoes_finais": 0,
+      "fontes_sha256": {
+        "192.168.56.10": "a8f796c899bda15ca4d42472ca13f7b1609d9597644277a42c4e35fedce74376",
+        "192.168.56.30": "828339f93876834cfdf59f528c6ec113ce642e6ee7f5ef9aace86f4d64730d9a"
+      },
+      "ng_ciclos_confirmados": 25,
+      "rtp_por_perna": {
+        "192.168.56.10>192.168.56.20": {
+          "fluxos": 25,
+          "quadros": 5000,
+          "max_gap_ms": 40.023,
+          "max_jitter_ms": 9.748866644220826
+        },
+        "192.168.56.20>192.168.56.10": {
+          "fluxos": 25,
+          "quadros": 5000,
+          "max_gap_ms": 39.878,
+          "max_jitter_ms": 7.6187830536692545
+        },
+        "192.168.56.20>192.168.56.30": {
+          "fluxos": 25,
+          "quadros": 5000,
+          "max_gap_ms": 40.096,
+          "max_jitter_ms": 9.78892475856907
+        },
+        "192.168.56.30>192.168.56.20": {
+          "fluxos": 25,
+          "quadros": 5000,
+          "max_gap_ms": 39.987,
+          "max_jitter_ms": 7.60088974299447
+        }
+      },
+      "mtls": {
+        "versao_negociada": "TLS 1.3",
+        "streams_confirmados_por_perna": {
+          "ingresso": 1,
+          "egresso": 1
+        },
+        "verificacao_de_certificado": "CA efêmera dedicada, certificado exigido em cada servidor"
+      },
+      "certificados_publicos_pem_sha256": {
+        "sbc": "33a23f193232a3fd40a6f5b9b8331f85f020d402bb4e9c0d6b8159869edd6abc",
+        "uac": "3eba60215681647023198cc3c357df2a0762b0be83b37405b1b631349d6a17b8",
+        "uas": "ae9a56b1ab22d8b64d57e989489bea962cb2fe87dfc53540f07e433184fdd9e1",
+        "ca": "db9891b850e044b9139f050dfd5e8c2319b54d8d9639ea1562371b899f0ce000"
+      },
+      "latencia_entre_proxies": {
+        "definicao": "INVITE completo no TCP claro em 5070 até o INVITE completo no TCP claro em 5071",
+        "amostras": 25,
+        "ms": {
+          "p50": 1.73,
+          "p95": 13.168,
+          "p99": 16.458
+        }
+      },
+      "sha256_relatorio": "2ff62a9d9f9d75bf29b23e921b92c4a229c9d0e805e045070ed1208b79b96c35"
+    },
+    {
+      "modo": "tcp-pcma",
+      "chamadas": 1,
+      "exit_code": 1,
+      "exit_status": "1",
+      "memory_events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0\n",
+      "pids_events": "max 0\n",
+      "estado": "INVALIDO",
+      "motivo": "[Errno 2] No such file or directory: 'readelf'",
+      "status": "INVALID_EVIDENCE",
+      "machine": "Hostinger",
+      "etapa": "hostinger-tcp-cohorts-dec20",
+      "transporte": "tcp",
+      "teardown_rede_verificado": true
+    },
+    {
+      "modo": "tcp-pcma",
+      "chamadas": 1,
+      "exit_code": 0,
+      "exit_status": "0",
+      "memory_events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0\n",
+      "pids_events": "max 0\n",
+      "estado": "PASS_EXPLORATORIO",
+      "motivo": null,
+      "p99": 1.618,
+      "status": "PASS_EXPLORATORIO",
+      "machine": "Hostinger",
+      "etapa": "hostinger-tcp-cohorts-r2-dec20",
+      "transporte": "tcp",
+      "teardown_rede_verificado": true,
+      "pcap_sha256": "3c8680939ea22ab85c35502061be63543aed8a8e82313e837f29f1210a5df3e4",
+      "runtime_sha256": {
+        "bin/opensips": "c6466285f748a37686862b4545eb8fc1e22cba43e9b602914a359ec146caf0d5",
+        "bin/rtpengine": "bcd7265c3d20767532f5dcdd825e6ce827fcb1c63a1d9f3922de7c817e7d3a9e",
+        "opensips-example.cfg": "cd91320f4d19c38ea3a70b9a49b3ba3f0eefd8762675cac143490a111f218b3e"
+      },
+      "exemplo_tcp_funcional_sha256": "bd716200bf842d7e6f7a1fe7a5655de335b246cfdd623766c8f2f999ee768762",
+      "exemplo_bancada_sha256": "cd91320f4d19c38ea3a70b9a49b3ba3f0eefd8762675cac143490a111f218b3e",
+      "compilador_templates_sha256_lf": "38cf78125187ba592380e1e2c444d3e38b47dec2f5fb9442f1e9137276798c67",
+      "modulos_sha256": {
+        "signaling.so": "9dd2e2e60919567e98140bbcdfa87f0c21bafebc2a445e34856401797daaef66",
+        "sl.so": "b26a18ce0519fbf68f4ec9120ee464998940de28907abb685cdc05cb4b902cb6",
+        "tm.so": "db0b3de8d7f27f572b0a394ce185d4b9a9711af8c61f29f0974d0fa5f57fb9b1",
+        "sipmsgops.so": "73116855ff9ef414c7233c01921e1a328bc062663ad849955d6424fdb1a0c37b",
+        "maxfwd.so": "35f9e7e2e2321dd1e211cd6d5226160d7cd3af332e67014845c1acd5708faa84",
+        "b2b_entities.so": "db7d8eaac213b9af78a916c92ed3769d715aab8a04864bae7fdc8644279e8600",
+        "b2b_logic.so": "b69d7bee99b13a15ef39eaffcd30b042a6b3fb92d1fe557e15d1ee11a6d912a0",
+        "rtp_relay.so": "b68546de05738514c6dddd900dbd679ec9a56c0fd7007f183a87cc933ee081e1",
+        "rtpengine.so": "85b0277f74ae62e929414390494b415cfa5a815237852695c8e0a19540e9842b"
+      },
+      "modulos_embutidos": {
+        "proto_tcp.so": {
+          "elf": "bin/opensips",
+          "elf_sha256": "c6466285f748a37686862b4545eb8fc1e22cba43e9b602914a359ec146caf0d5",
+          "simbolo": "proto_tcp_exports",
+          "metodo": "python_elf64_le_x86_64"
+        },
+        "proto_udp.so": {
+          "elf": "bin/opensips",
+          "elf_sha256": "c6466285f748a37686862b4545eb8fc1e22cba43e9b602914a359ec146caf0d5",
+          "simbolo": "proto_udp_exports",
+          "metodo": "python_elf64_le_x86_64"
+        }
+      },
+      "perfil_sip_sha256": "68f0da6d31ff700aee03b9d5a54b2a5ebc9aa58d54ee3996a0b45bbf3abc2470",
+      "ng_sessoes_finais": 0,
+      "fontes_sha256": {
+        "192.168.56.10": "a8f796c899bda15ca4d42472ca13f7b1609d9597644277a42c4e35fedce74376",
+        "192.168.56.30": "828339f93876834cfdf59f528c6ec113ce642e6ee7f5ef9aace86f4d64730d9a"
+      },
+      "ng_ciclos_confirmados": 1,
+      "rtp_por_perna": {
+        "192.168.56.10>192.168.56.20": {
+          "fluxos": 1,
+          "quadros": 200,
+          "max_gap_ms": 22.277,
+          "max_jitter_ms": 0.4207414674705025
+        },
+        "192.168.56.20>192.168.56.10": {
+          "fluxos": 1,
+          "quadros": 200,
+          "max_gap_ms": 23.695,
+          "max_jitter_ms": 0.7784911980182858
+        },
+        "192.168.56.20>192.168.56.30": {
+          "fluxos": 1,
+          "quadros": 200,
+          "max_gap_ms": 22.262,
+          "max_jitter_ms": 0.41960515137061855
+        },
+        "192.168.56.30>192.168.56.20": {
+          "fluxos": 1,
+          "quadros": 200,
+          "max_gap_ms": 23.728,
+          "max_jitter_ms": 0.7670448678392442
+        }
+      },
+      "latencia_interna": {
+        "definicao": "último segmento que completa o INVITE de ingresso até o que completa o de egresso",
+        "amostras": 1,
+        "ms": {
+          "p50": 1.618,
+          "p95": 1.618,
+          "p99": 1.618
+        }
+      },
+      "sha256_relatorio": "91408a76937a8b9734f20c86146aee5e3c27db5ce604c2a0efac7566f5e44ad7"
+    },
+    {
+      "modo": "tcp-pcma",
+      "chamadas": 10,
+      "exit_code": 0,
+      "exit_status": "0",
+      "memory_events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0\n",
+      "pids_events": "max 0\n",
+      "estado": "PASS_EXPLORATORIO",
+      "motivo": null,
+      "p99": 1.328,
+      "status": "PASS_EXPLORATORIO",
+      "machine": "Hostinger",
+      "etapa": "hostinger-tcp-cohorts-r2-dec20",
+      "transporte": "tcp",
+      "teardown_rede_verificado": true,
+      "pcap_sha256": "069347e0f30c68c2d57d039db7fcdb5ca6078ac6c24646cb35089bcd9078ac03",
+      "runtime_sha256": {
+        "bin/opensips": "c6466285f748a37686862b4545eb8fc1e22cba43e9b602914a359ec146caf0d5",
+        "bin/rtpengine": "bcd7265c3d20767532f5dcdd825e6ce827fcb1c63a1d9f3922de7c817e7d3a9e",
+        "opensips-example.cfg": "cd91320f4d19c38ea3a70b9a49b3ba3f0eefd8762675cac143490a111f218b3e"
+      },
+      "exemplo_tcp_funcional_sha256": "bd716200bf842d7e6f7a1fe7a5655de335b246cfdd623766c8f2f999ee768762",
+      "exemplo_bancada_sha256": "cd91320f4d19c38ea3a70b9a49b3ba3f0eefd8762675cac143490a111f218b3e",
+      "compilador_templates_sha256_lf": "38cf78125187ba592380e1e2c444d3e38b47dec2f5fb9442f1e9137276798c67",
+      "modulos_sha256": {
+        "signaling.so": "9dd2e2e60919567e98140bbcdfa87f0c21bafebc2a445e34856401797daaef66",
+        "sl.so": "b26a18ce0519fbf68f4ec9120ee464998940de28907abb685cdc05cb4b902cb6",
+        "tm.so": "db0b3de8d7f27f572b0a394ce185d4b9a9711af8c61f29f0974d0fa5f57fb9b1",
+        "sipmsgops.so": "73116855ff9ef414c7233c01921e1a328bc062663ad849955d6424fdb1a0c37b",
+        "maxfwd.so": "35f9e7e2e2321dd1e211cd6d5226160d7cd3af332e67014845c1acd5708faa84",
+        "b2b_entities.so": "db7d8eaac213b9af78a916c92ed3769d715aab8a04864bae7fdc8644279e8600",
+        "b2b_logic.so": "b69d7bee99b13a15ef39eaffcd30b042a6b3fb92d1fe557e15d1ee11a6d912a0",
+        "rtp_relay.so": "b68546de05738514c6dddd900dbd679ec9a56c0fd7007f183a87cc933ee081e1",
+        "rtpengine.so": "85b0277f74ae62e929414390494b415cfa5a815237852695c8e0a19540e9842b"
+      },
+      "modulos_embutidos": {
+        "proto_tcp.so": {
+          "elf": "bin/opensips",
+          "elf_sha256": "c6466285f748a37686862b4545eb8fc1e22cba43e9b602914a359ec146caf0d5",
+          "simbolo": "proto_tcp_exports",
+          "metodo": "python_elf64_le_x86_64"
+        },
+        "proto_udp.so": {
+          "elf": "bin/opensips",
+          "elf_sha256": "c6466285f748a37686862b4545eb8fc1e22cba43e9b602914a359ec146caf0d5",
+          "simbolo": "proto_udp_exports",
+          "metodo": "python_elf64_le_x86_64"
+        }
+      },
+      "perfil_sip_sha256": "68f0da6d31ff700aee03b9d5a54b2a5ebc9aa58d54ee3996a0b45bbf3abc2470",
+      "ng_sessoes_finais": 0,
+      "fontes_sha256": {
+        "192.168.56.10": "a8f796c899bda15ca4d42472ca13f7b1609d9597644277a42c4e35fedce74376",
+        "192.168.56.30": "828339f93876834cfdf59f528c6ec113ce642e6ee7f5ef9aace86f4d64730d9a"
+      },
+      "ng_ciclos_confirmados": 10,
+      "rtp_por_perna": {
+        "192.168.56.10>192.168.56.20": {
+          "fluxos": 10,
+          "quadros": 2000,
+          "max_gap_ms": 39.907,
+          "max_jitter_ms": 9.599210699786068
+        },
+        "192.168.56.20>192.168.56.10": {
+          "fluxos": 10,
+          "quadros": 2000,
+          "max_gap_ms": 36.41,
+          "max_jitter_ms": 4.740976890767298
+        },
+        "192.168.56.20>192.168.56.30": {
+          "fluxos": 10,
+          "quadros": 2000,
+          "max_gap_ms": 39.874,
+          "max_jitter_ms": 9.607498648089308
+        },
+        "192.168.56.30>192.168.56.20": {
+          "fluxos": 10,
+          "quadros": 2000,
+          "max_gap_ms": 36.372,
+          "max_jitter_ms": 4.718881862035255
+        }
+      },
+      "latencia_interna": {
+        "definicao": "último segmento que completa o INVITE de ingresso até o que completa o de egresso",
+        "amostras": 10,
+        "ms": {
+          "p50": 0.887,
+          "p95": 1.328,
+          "p99": 1.328
+        }
+      },
+      "sha256_relatorio": "f30d9c1c516328ef468b7dc311df73aa0589b86e268deaf5624978cef51f4c0b"
+    },
+    {
+      "modo": "tcp-pcma",
+      "chamadas": 25,
+      "exit_code": 0,
+      "exit_status": "0",
+      "memory_events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0\n",
+      "pids_events": "max 0\n",
+      "estado": "FAIL_P99_INTERNO",
+      "motivo": null,
+      "p99": 20.157,
+      "status": "FAIL_P99_INTERNO",
+      "machine": "Hostinger",
+      "etapa": "hostinger-tcp-cohorts-r2-dec20",
+      "transporte": "tcp",
+      "teardown_rede_verificado": true,
+      "pcap_sha256": "f207841fbcaa6bb11f7d84a362d33ed19ab75b41ffaf7014f7c342303c821276",
+      "runtime_sha256": {
+        "bin/opensips": "c6466285f748a37686862b4545eb8fc1e22cba43e9b602914a359ec146caf0d5",
+        "bin/rtpengine": "bcd7265c3d20767532f5dcdd825e6ce827fcb1c63a1d9f3922de7c817e7d3a9e",
+        "opensips-example.cfg": "cd91320f4d19c38ea3a70b9a49b3ba3f0eefd8762675cac143490a111f218b3e"
+      },
+      "exemplo_tcp_funcional_sha256": "bd716200bf842d7e6f7a1fe7a5655de335b246cfdd623766c8f2f999ee768762",
+      "exemplo_bancada_sha256": "cd91320f4d19c38ea3a70b9a49b3ba3f0eefd8762675cac143490a111f218b3e",
+      "compilador_templates_sha256_lf": "38cf78125187ba592380e1e2c444d3e38b47dec2f5fb9442f1e9137276798c67",
+      "modulos_sha256": {
+        "signaling.so": "9dd2e2e60919567e98140bbcdfa87f0c21bafebc2a445e34856401797daaef66",
+        "sl.so": "b26a18ce0519fbf68f4ec9120ee464998940de28907abb685cdc05cb4b902cb6",
+        "tm.so": "db0b3de8d7f27f572b0a394ce185d4b9a9711af8c61f29f0974d0fa5f57fb9b1",
+        "sipmsgops.so": "73116855ff9ef414c7233c01921e1a328bc062663ad849955d6424fdb1a0c37b",
+        "maxfwd.so": "35f9e7e2e2321dd1e211cd6d5226160d7cd3af332e67014845c1acd5708faa84",
+        "b2b_entities.so": "db7d8eaac213b9af78a916c92ed3769d715aab8a04864bae7fdc8644279e8600",
+        "b2b_logic.so": "b69d7bee99b13a15ef39eaffcd30b042a6b3fb92d1fe557e15d1ee11a6d912a0",
+        "rtp_relay.so": "b68546de05738514c6dddd900dbd679ec9a56c0fd7007f183a87cc933ee081e1",
+        "rtpengine.so": "85b0277f74ae62e929414390494b415cfa5a815237852695c8e0a19540e9842b"
+      },
+      "modulos_embutidos": {
+        "proto_tcp.so": {
+          "elf": "bin/opensips",
+          "elf_sha256": "c6466285f748a37686862b4545eb8fc1e22cba43e9b602914a359ec146caf0d5",
+          "simbolo": "proto_tcp_exports",
+          "metodo": "python_elf64_le_x86_64"
+        },
+        "proto_udp.so": {
+          "elf": "bin/opensips",
+          "elf_sha256": "c6466285f748a37686862b4545eb8fc1e22cba43e9b602914a359ec146caf0d5",
+          "simbolo": "proto_udp_exports",
+          "metodo": "python_elf64_le_x86_64"
+        }
+      },
+      "perfil_sip_sha256": "68f0da6d31ff700aee03b9d5a54b2a5ebc9aa58d54ee3996a0b45bbf3abc2470",
+      "ng_sessoes_finais": 0,
+      "fontes_sha256": {
+        "192.168.56.10": "a8f796c899bda15ca4d42472ca13f7b1609d9597644277a42c4e35fedce74376",
+        "192.168.56.30": "828339f93876834cfdf59f528c6ec113ce642e6ee7f5ef9aace86f4d64730d9a"
+      },
+      "ng_ciclos_confirmados": 25,
+      "rtp_por_perna": {
+        "192.168.56.10>192.168.56.20": {
+          "fluxos": 25,
+          "quadros": 5000,
+          "max_gap_ms": 39.758,
+          "max_jitter_ms": 2.7759942408775324
+        },
+        "192.168.56.20>192.168.56.10": {
+          "fluxos": 25,
+          "quadros": 5000,
+          "max_gap_ms": 36.369,
+          "max_jitter_ms": 4.234282171507527
+        },
+        "192.168.56.20>192.168.56.30": {
+          "fluxos": 25,
+          "quadros": 5000,
+          "max_gap_ms": 39.796,
+          "max_jitter_ms": 2.774624032286291
+        },
+        "192.168.56.30>192.168.56.20": {
+          "fluxos": 25,
+          "quadros": 5000,
+          "max_gap_ms": 36.394,
+          "max_jitter_ms": 4.234179436595919
+        }
+      },
+      "latencia_interna": {
+        "definicao": "último segmento que completa o INVITE de ingresso até o que completa o de egresso",
+        "amostras": 25,
+        "ms": {
+          "p50": 0.882,
+          "p95": 1.532,
+          "p99": 20.157
+        }
+      },
+      "sha256_relatorio": "07d467f8a0a37fcace0402f87e4506ea9259a5b1b902bc0a4c812deea6722783"
+    },
+    {
+      "modo": "tcp-pcma",
+      "chamadas": 50,
+      "exit_code": 0,
+      "exit_status": "0",
+      "memory_events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0\n",
+      "pids_events": "max 0\n",
+      "estado": "FAIL_P99_INTERNO",
+      "motivo": null,
+      "p99": 16.169,
+      "status": "FAIL_P99_INTERNO",
+      "machine": "Hostinger",
+      "etapa": "hostinger-tcp-cohorts-r2-dec20",
+      "transporte": "tcp",
+      "teardown_rede_verificado": true,
+      "pcap_sha256": "66fb459ba4e90cb87eb3922ee5f93b612ef652c3e3dd67adcfc235e47e03bf63",
+      "runtime_sha256": {
+        "bin/opensips": "c6466285f748a37686862b4545eb8fc1e22cba43e9b602914a359ec146caf0d5",
+        "bin/rtpengine": "bcd7265c3d20767532f5dcdd825e6ce827fcb1c63a1d9f3922de7c817e7d3a9e",
+        "opensips-example.cfg": "cd91320f4d19c38ea3a70b9a49b3ba3f0eefd8762675cac143490a111f218b3e"
+      },
+      "exemplo_tcp_funcional_sha256": "bd716200bf842d7e6f7a1fe7a5655de335b246cfdd623766c8f2f999ee768762",
+      "exemplo_bancada_sha256": "cd91320f4d19c38ea3a70b9a49b3ba3f0eefd8762675cac143490a111f218b3e",
+      "compilador_templates_sha256_lf": "38cf78125187ba592380e1e2c444d3e38b47dec2f5fb9442f1e9137276798c67",
+      "modulos_sha256": {
+        "signaling.so": "9dd2e2e60919567e98140bbcdfa87f0c21bafebc2a445e34856401797daaef66",
+        "sl.so": "b26a18ce0519fbf68f4ec9120ee464998940de28907abb685cdc05cb4b902cb6",
+        "tm.so": "db0b3de8d7f27f572b0a394ce185d4b9a9711af8c61f29f0974d0fa5f57fb9b1",
+        "sipmsgops.so": "73116855ff9ef414c7233c01921e1a328bc062663ad849955d6424fdb1a0c37b",
+        "maxfwd.so": "35f9e7e2e2321dd1e211cd6d5226160d7cd3af332e67014845c1acd5708faa84",
+        "b2b_entities.so": "db7d8eaac213b9af78a916c92ed3769d715aab8a04864bae7fdc8644279e8600",
+        "b2b_logic.so": "b69d7bee99b13a15ef39eaffcd30b042a6b3fb92d1fe557e15d1ee11a6d912a0",
+        "rtp_relay.so": "b68546de05738514c6dddd900dbd679ec9a56c0fd7007f183a87cc933ee081e1",
+        "rtpengine.so": "85b0277f74ae62e929414390494b415cfa5a815237852695c8e0a19540e9842b"
+      },
+      "modulos_embutidos": {
+        "proto_tcp.so": {
+          "elf": "bin/opensips",
+          "elf_sha256": "c6466285f748a37686862b4545eb8fc1e22cba43e9b602914a359ec146caf0d5",
+          "simbolo": "proto_tcp_exports",
+          "metodo": "python_elf64_le_x86_64"
+        },
+        "proto_udp.so": {
+          "elf": "bin/opensips",
+          "elf_sha256": "c6466285f748a37686862b4545eb8fc1e22cba43e9b602914a359ec146caf0d5",
+          "simbolo": "proto_udp_exports",
+          "metodo": "python_elf64_le_x86_64"
+        }
+      },
+      "perfil_sip_sha256": "68f0da6d31ff700aee03b9d5a54b2a5ebc9aa58d54ee3996a0b45bbf3abc2470",
+      "ng_sessoes_finais": 0,
+      "fontes_sha256": {
+        "192.168.56.10": "a8f796c899bda15ca4d42472ca13f7b1609d9597644277a42c4e35fedce74376",
+        "192.168.56.30": "828339f93876834cfdf59f528c6ec113ce642e6ee7f5ef9aace86f4d64730d9a"
+      },
+      "ng_ciclos_confirmados": 50,
+      "rtp_por_perna": {
+        "192.168.56.10>192.168.56.20": {
+          "fluxos": 50,
+          "quadros": 10000,
+          "max_gap_ms": 40.608,
+          "max_jitter_ms": 4.978195434586779
+        },
+        "192.168.56.20>192.168.56.10": {
+          "fluxos": 50,
+          "quadros": 10000,
+          "max_gap_ms": 41.634,
+          "max_jitter_ms": 5.969464563162589
+        },
+        "192.168.56.20>192.168.56.30": {
+          "fluxos": 50,
+          "quadros": 10000,
+          "max_gap_ms": 40.615,
+          "max_jitter_ms": 4.9845347089969
+        },
+        "192.168.56.30>192.168.56.20": {
+          "fluxos": 50,
+          "quadros": 10000,
+          "max_gap_ms": 41.557,
+          "max_jitter_ms": 5.950168932113695
+        }
+      },
+      "latencia_interna": {
+        "definicao": "último segmento que completa o INVITE de ingresso até o que completa o de egresso",
+        "amostras": 50,
+        "ms": {
+          "p50": 0.702,
+          "p95": 2.893,
+          "p99": 16.169
+        }
+      },
+      "sha256_relatorio": "e580ac55b31ddaa6437cb896303529514ba1e96a31185c45ff7580eefb4918b8"
+    },
+    {
+      "modo": "tcp-pcma",
+      "chamadas": 14,
+      "exit_code": 0,
+      "exit_status": "0",
+      "memory_events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0\n",
+      "pids_events": "max 0\n",
+      "estado": "PASS_EXPLORATORIO",
+      "motivo": null,
+      "p99": 1.744,
+      "status": "PASS_EXPLORATORIO",
+      "machine": "Hostinger",
+      "etapa": "hostinger-tcp-refine-dec20",
+      "transporte": "tcp",
+      "teardown_rede_verificado": true,
+      "pcap_sha256": "b912418c147d13d3fe63f0018198d4a782824db08fc4f6593d51c104e48636b4",
+      "runtime_sha256": {
+        "bin/opensips": "c6466285f748a37686862b4545eb8fc1e22cba43e9b602914a359ec146caf0d5",
+        "bin/rtpengine": "bcd7265c3d20767532f5dcdd825e6ce827fcb1c63a1d9f3922de7c817e7d3a9e",
+        "opensips-example.cfg": "cd91320f4d19c38ea3a70b9a49b3ba3f0eefd8762675cac143490a111f218b3e"
+      },
+      "exemplo_tcp_funcional_sha256": "bd716200bf842d7e6f7a1fe7a5655de335b246cfdd623766c8f2f999ee768762",
+      "exemplo_bancada_sha256": "cd91320f4d19c38ea3a70b9a49b3ba3f0eefd8762675cac143490a111f218b3e",
+      "compilador_templates_sha256_lf": "38cf78125187ba592380e1e2c444d3e38b47dec2f5fb9442f1e9137276798c67",
+      "modulos_sha256": {
+        "signaling.so": "9dd2e2e60919567e98140bbcdfa87f0c21bafebc2a445e34856401797daaef66",
+        "sl.so": "b26a18ce0519fbf68f4ec9120ee464998940de28907abb685cdc05cb4b902cb6",
+        "tm.so": "db0b3de8d7f27f572b0a394ce185d4b9a9711af8c61f29f0974d0fa5f57fb9b1",
+        "sipmsgops.so": "73116855ff9ef414c7233c01921e1a328bc062663ad849955d6424fdb1a0c37b",
+        "maxfwd.so": "35f9e7e2e2321dd1e211cd6d5226160d7cd3af332e67014845c1acd5708faa84",
+        "b2b_entities.so": "db7d8eaac213b9af78a916c92ed3769d715aab8a04864bae7fdc8644279e8600",
+        "b2b_logic.so": "b69d7bee99b13a15ef39eaffcd30b042a6b3fb92d1fe557e15d1ee11a6d912a0",
+        "rtp_relay.so": "b68546de05738514c6dddd900dbd679ec9a56c0fd7007f183a87cc933ee081e1",
+        "rtpengine.so": "85b0277f74ae62e929414390494b415cfa5a815237852695c8e0a19540e9842b"
+      },
+      "modulos_embutidos": {
+        "proto_tcp.so": {
+          "elf": "bin/opensips",
+          "elf_sha256": "c6466285f748a37686862b4545eb8fc1e22cba43e9b602914a359ec146caf0d5",
+          "simbolo": "proto_tcp_exports",
+          "metodo": "python_elf64_le_x86_64"
+        },
+        "proto_udp.so": {
+          "elf": "bin/opensips",
+          "elf_sha256": "c6466285f748a37686862b4545eb8fc1e22cba43e9b602914a359ec146caf0d5",
+          "simbolo": "proto_udp_exports",
+          "metodo": "python_elf64_le_x86_64"
+        }
+      },
+      "perfil_sip_sha256": "68f0da6d31ff700aee03b9d5a54b2a5ebc9aa58d54ee3996a0b45bbf3abc2470",
+      "ng_sessoes_finais": 0,
+      "fontes_sha256": {
+        "192.168.56.10": "a8f796c899bda15ca4d42472ca13f7b1609d9597644277a42c4e35fedce74376",
+        "192.168.56.30": "828339f93876834cfdf59f528c6ec113ce642e6ee7f5ef9aace86f4d64730d9a"
+      },
+      "ng_ciclos_confirmados": 14,
+      "rtp_por_perna": {
+        "192.168.56.10>192.168.56.20": {
+          "fluxos": 14,
+          "quadros": 2800,
+          "max_gap_ms": 36.278,
+          "max_jitter_ms": 2.9656944744857787
+        },
+        "192.168.56.20>192.168.56.10": {
+          "fluxos": 14,
+          "quadros": 2800,
+          "max_gap_ms": 36.57,
+          "max_jitter_ms": 3.0432363111586174
+        },
+        "192.168.56.20>192.168.56.30": {
+          "fluxos": 14,
+          "quadros": 2800,
+          "max_gap_ms": 36.318,
+          "max_jitter_ms": 3.0070934055959873
+        },
+        "192.168.56.30>192.168.56.20": {
+          "fluxos": 14,
+          "quadros": 2800,
+          "max_gap_ms": 36.353,
+          "max_jitter_ms": 3.029686968108619
+        }
+      },
+      "latencia_interna": {
+        "definicao": "último segmento que completa o INVITE de ingresso até o que completa o de egresso",
+        "amostras": 14,
+        "ms": {
+          "p50": 0.936,
+          "p95": 1.744,
+          "p99": 1.744
+        }
+      },
+      "sha256_relatorio": "b7f632f769be60c2130bf85ddc4d22bba8668f3ca4af28f776b882518203aad1"
+    },
+    {
+      "modo": "tcp-pcma",
+      "chamadas": 15,
+      "exit_code": 0,
+      "exit_status": "0",
+      "memory_events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0\n",
+      "pids_events": "max 0\n",
+      "estado": "FAIL_P99_INTERNO",
+      "motivo": null,
+      "p99": 28.12,
+      "status": "FAIL_P99_INTERNO",
+      "machine": "Hostinger",
+      "etapa": "hostinger-tcp-refine-dec20",
+      "transporte": "tcp",
+      "teardown_rede_verificado": true,
+      "pcap_sha256": "c6b1407b8d8e0e9660ae45cd5389c330e74d292548bbaf81d38ae642ce25ec75",
+      "runtime_sha256": {
+        "bin/opensips": "c6466285f748a37686862b4545eb8fc1e22cba43e9b602914a359ec146caf0d5",
+        "bin/rtpengine": "bcd7265c3d20767532f5dcdd825e6ce827fcb1c63a1d9f3922de7c817e7d3a9e",
+        "opensips-example.cfg": "cd91320f4d19c38ea3a70b9a49b3ba3f0eefd8762675cac143490a111f218b3e"
+      },
+      "exemplo_tcp_funcional_sha256": "bd716200bf842d7e6f7a1fe7a5655de335b246cfdd623766c8f2f999ee768762",
+      "exemplo_bancada_sha256": "cd91320f4d19c38ea3a70b9a49b3ba3f0eefd8762675cac143490a111f218b3e",
+      "compilador_templates_sha256_lf": "38cf78125187ba592380e1e2c444d3e38b47dec2f5fb9442f1e9137276798c67",
+      "modulos_sha256": {
+        "signaling.so": "9dd2e2e60919567e98140bbcdfa87f0c21bafebc2a445e34856401797daaef66",
+        "sl.so": "b26a18ce0519fbf68f4ec9120ee464998940de28907abb685cdc05cb4b902cb6",
+        "tm.so": "db0b3de8d7f27f572b0a394ce185d4b9a9711af8c61f29f0974d0fa5f57fb9b1",
+        "sipmsgops.so": "73116855ff9ef414c7233c01921e1a328bc062663ad849955d6424fdb1a0c37b",
+        "maxfwd.so": "35f9e7e2e2321dd1e211cd6d5226160d7cd3af332e67014845c1acd5708faa84",
+        "b2b_entities.so": "db7d8eaac213b9af78a916c92ed3769d715aab8a04864bae7fdc8644279e8600",
+        "b2b_logic.so": "b69d7bee99b13a15ef39eaffcd30b042a6b3fb92d1fe557e15d1ee11a6d912a0",
+        "rtp_relay.so": "b68546de05738514c6dddd900dbd679ec9a56c0fd7007f183a87cc933ee081e1",
+        "rtpengine.so": "85b0277f74ae62e929414390494b415cfa5a815237852695c8e0a19540e9842b"
+      },
+      "modulos_embutidos": {
+        "proto_tcp.so": {
+          "elf": "bin/opensips",
+          "elf_sha256": "c6466285f748a37686862b4545eb8fc1e22cba43e9b602914a359ec146caf0d5",
+          "simbolo": "proto_tcp_exports",
+          "metodo": "python_elf64_le_x86_64"
+        },
+        "proto_udp.so": {
+          "elf": "bin/opensips",
+          "elf_sha256": "c6466285f748a37686862b4545eb8fc1e22cba43e9b602914a359ec146caf0d5",
+          "simbolo": "proto_udp_exports",
+          "metodo": "python_elf64_le_x86_64"
+        }
+      },
+      "perfil_sip_sha256": "68f0da6d31ff700aee03b9d5a54b2a5ebc9aa58d54ee3996a0b45bbf3abc2470",
+      "ng_sessoes_finais": 0,
+      "fontes_sha256": {
+        "192.168.56.10": "a8f796c899bda15ca4d42472ca13f7b1609d9597644277a42c4e35fedce74376",
+        "192.168.56.30": "828339f93876834cfdf59f528c6ec113ce642e6ee7f5ef9aace86f4d64730d9a"
+      },
+      "ng_ciclos_confirmados": 15,
+      "rtp_por_perna": {
+        "192.168.56.10>192.168.56.20": {
+          "fluxos": 15,
+          "quadros": 3000,
+          "max_gap_ms": 37.137,
+          "max_jitter_ms": 4.855680765209313
+        },
+        "192.168.56.20>192.168.56.10": {
+          "fluxos": 15,
+          "quadros": 3000,
+          "max_gap_ms": 37.353,
+          "max_jitter_ms": 4.194523105540138
+        },
+        "192.168.56.20>192.168.56.30": {
+          "fluxos": 15,
+          "quadros": 3000,
+          "max_gap_ms": 37.172,
+          "max_jitter_ms": 4.977793026834665
+        },
+        "192.168.56.30>192.168.56.20": {
+          "fluxos": 15,
+          "quadros": 3000,
+          "max_gap_ms": 37.293,
+          "max_jitter_ms": 4.153879767609742
+        }
+      },
+      "latencia_interna": {
+        "definicao": "último segmento que completa o INVITE de ingresso até o que completa o de egresso",
+        "amostras": 15,
+        "ms": {
+          "p50": 0.944,
+          "p95": 28.12,
+          "p99": 28.12
+        }
+      },
+      "sha256_relatorio": "2b449e299257e9b1e56401197c94518bd7b43dbc03bc2317d3ac9bccd625b562"
+    },
+    {
+      "modo": "tls-pcma",
+      "chamadas": 1,
+      "exit_code": 1,
+      "exit_status": "1",
+      "memory_events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0\n",
+      "pids_events": "max 0\n",
+      "estado": "INVALIDO",
+      "motivo": "[Errno 2] No such file or directory: '/var/tmp/luminor-candidate-9ce3c17.BgI8qmDs/runtime.9YNEthel/modules/tls_openssl.so'",
+      "status": "INVALID_EVIDENCE",
+      "machine": "Hostinger",
+      "etapa": "hostinger-tls-cohorts-dec20",
+      "transporte": "tls",
+      "teardown_rede_verificado": true
+    }
+  ]
+}

@@ -57,6 +57,16 @@ case "$profile" in
         codec=${profile#standard-}
         args=(--codec-destino "${codec^^}")
         ;;
+    tcp-pcma)
+        (( calls <= 50 ))
+        entry=transport_cohort.py
+        args=()
+        ;;
+    tls-pcma)
+        (( calls <= 25 ))
+        entry=transport_tls.py
+        args=()
+        ;;
     direction-*)
         [[ $profile =~ ^direction-(pcma|pcmu)-(encoder|decoder)-(reference|optimized)$ ]]
         (( calls <= 25 ))
@@ -86,8 +96,12 @@ if [[ $mode == launch ]]; then
         [[ -f $lock ]]
         worker_locks=(/usr/bin/flock -n -E 75 "$lock" "${worker_locks[@]}")
     fi
+    unit_options=()
+    if [[ $profile == tls-pcma ]]; then
+        unit_options=(-p "RuntimeDirectory=${unit%.service}" -p RuntimeDirectoryMode=0700)
+    fi
     exec "${privilege[@]}" systemd-run --unit="$unit" --wait --pipe --collect \
-        -p RuntimeMaxSec=100s -p TimeoutStopSec=12s -p KillMode=control-group \
+        "${unit_options[@]}" -p RuntimeMaxSec=100s -p TimeoutStopSec=12s -p KillMode=control-group \
         -p TasksMax=512 -p MemoryMax="$memory" -p LimitFSIZE="${file_mib}M" -p UMask=0077 \
         "${worker_locks[@]}" /bin/bash "$self" --worker \
         "$machine" "$runtime" "$inputs" "$out" "$profile" "$calls" "$unit"

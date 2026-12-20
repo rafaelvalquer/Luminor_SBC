@@ -1,0 +1,19 @@
+machine,transporte,chamadas,status,p99,p99_entre_proxies,p99_interno_ms,pcap_sha256,motivo
+Lightsail,tcp,1,INVALID_EVIDENCE,,,,,[Errno 2] No such file or directory: '/var/tmp/luminor-candidate-9ce3c17.5epvIFsL/runtime.0UyHajdB/modules/proto_tcp.so'
+Lightsail,tcp,1,INVALID_EVIDENCE,,,,aa2c20a27e95ffedef4b3fa9e458ef92f8e0cc0ff0ba9bb58e77fad2e4bc80d4,Áudio RTP insuficiente na janela SIP
+Lightsail,tcp,1,FAIL_P99_INTERNO,9.455,,,35fb39adbd70205c26bec49629325dc09743b0158fb8daabd661bb0decfe55ad,
+Lightsail,tcp,10,FAIL_P99_INTERNO,7.878,,,889f85eb1d2e7890f0b666b1c3b875cfe944a1b10a2b76a2d148d78719f97623,
+Lightsail,tcp,25,FAIL_P99_INTERNO,16.785,,,f1e71bb89ae5a876745f28305f7fc39bc3c54095907090a04fbdc88a24098712,
+Lightsail,tcp,50,INVALID_EVIDENCE,,,,101063f4a0e8441a27cb4358f6fdd70b85e33616e2b0fa02aeced291e6096071,Captura incompleta
+Lightsail,tcp,50,FAIL_P99_INTERNO,20.209,,,e8bc39fa6a46f262d2527b2bbd7b5dcf9c055278c3177e7f20e93e4cbf0115d4,
+Lightsail,tls,1,PASS_EXPLORATORIO,,17.146,,f1993514fd21651926b2ecb6a768bbd4b994ecf95969d7e2b58c69edb332361c,
+Lightsail,tls,10,PASS_EXPLORATORIO,,29.23,,a095f681d422b9249820aaa78cb93645f0d58a8be2f2969767decbb3af6a8761,
+Lightsail,tls,25,PASS_EXPLORATORIO,,16.458,,a6cbf2da780777c075f05897691fb6910710aa81680e9c4b9baf271a69b110a2,
+Hostinger,tcp,1,INVALID_EVIDENCE,,,,,[Errno 2] No such file or directory: 'readelf'
+Hostinger,tcp,1,PASS_EXPLORATORIO,1.618,,,3c8680939ea22ab85c35502061be63543aed8a8e82313e837f29f1210a5df3e4,
+Hostinger,tcp,10,PASS_EXPLORATORIO,1.328,,,069347e0f30c68c2d57d039db7fcdb5ca6078ac6c24646cb35089bcd9078ac03,
+Hostinger,tcp,25,FAIL_P99_INTERNO,20.157,,,f207841fbcaa6bb11f7d84a362d33ed19ab75b41ffaf7014f7c342303c821276,
+Hostinger,tcp,50,FAIL_P99_INTERNO,16.169,,,66fb459ba4e90cb87eb3922ee5f93b612ef652c3e3dd67adcfc235e47e03bf63,
+Hostinger,tcp,14,PASS_EXPLORATORIO,1.744,,,b912418c147d13d3fe63f0018198d4a782824db08fc4f6593d51c104e48636b4,
+Hostinger,tcp,15,FAIL_P99_INTERNO,28.12,,,c6b1407b8d8e0e9660ae45cd5389c330e74d292548bbaf81d38ae642ce25ec75,
+Hostinger,tls,1,INVALID_EVIDENCE,,,,,[Errno 2] No such file or directory: '/var/tmp/luminor-candidate-9ce3c17.BgI8qmDs/runtime.9YNEthel/modules/tls_openssl.so'

@@ -7,7 +7,7 @@ set -euo pipefail
 umask 077
 export LC_ALL=C PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 
-[[ ( $# == 3 || ( $# == 4 && $4 =~ ^(pcmu|g722|g729|opus|standard-(pcmu|g722|opus)|direction-(pcma|pcmu)-(encoder|decoder)-(reference|optimized))$ ) ) && $1 =~ ^(1|3)$ &&
+[[ ( $# == 3 || ( $# == 4 && $4 =~ ^(pcmu|g722|g729|opus|tcp-pcma|standard-(pcmu|g722|opus)|direction-(pcma|pcmu)-(encoder|decoder)-(reference|optimized))$ ) ) && $1 =~ ^(1|3)$ &&
    $2 =~ ^[1-9][0-9]{0,2}$ && $3 =~ ^[1-9][0-9]{0,2}$ ]] || {
     echo "uso: rc2_ryzen.sh <séries 1 ou 3> <chamadas> <CAPS> [codec, standard-<codec> ou direction-<codec>-<sentido>-<engine>]" >&2
     exit 2
@@ -19,6 +19,7 @@ case "$mode" in
     rc2) ;;
     standard-*) (( series == 1 && calls >= 2 && calls <= 150 && calls == caps )) ;;
     direction-*) (( series == 1 && calls <= 25 && calls == caps )) ;;
+    tcp-pcma) (( series == 1 && calls <= 50 && calls == caps )) ;;
     *) (( series == 1 && calls >= 2 && calls == caps )) ;;
 esac
 [[ -f /.dockerenv && $(cat /proc/self/cgroup) == 0::/ ]]
@@ -78,7 +79,8 @@ record_teardown() {
     local status=$?
     trap - EXIT
     ss -H -lun > sockets.after || status=1
-    if grep -Eq "192\.168\.56\.(10|20|30):|127\.0\.0\.1:2223[01]" sockets.after; then
+    ss -H -ltn >> sockets.after || status=1
+    if grep -Eq "192\.168\.56\.(10|20|30):|127\.0\.0\.1:2223([01])?([[:space:]]|$)" sockets.after; then
         echo "Socket SIP ou NG residual no namespace RC.2 Ryzen" >&2
         status=1
     fi
@@ -95,6 +97,11 @@ elif [[ $mode == standard-* ]]; then
     python3 -B -u /suite/lab/performance/standard_transcoding_load.py --docker-ryzen \
         --runtime /bundle/runtime-index.json --inputs /tmp/luminor-rc2-ryzen/inputs \
         --codec-destino "${codec^^}" --chamadas "$calls" --evidencias /evidence/rodadas
+    result=rodadas/piloto.json
+elif [[ $mode == tcp-pcma ]]; then
+    python3 -B -u /suite/lab/performance/transport_cohort.py --docker-ryzen \
+        --runtime /bundle/runtime-index.json --inputs /tmp/luminor-rc2-ryzen/inputs \
+        --chamadas "$calls" --evidencias /evidence/rodadas
     result=rodadas/piloto.json
 elif [[ $mode == direction-* ]]; then
     IFS=- read -r _ codec sense engine <<< "$mode"
