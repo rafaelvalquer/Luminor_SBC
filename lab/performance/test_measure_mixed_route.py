@@ -17,10 +17,12 @@ class RouteLatencyTest(unittest.TestCase):
         self.expected = {"bridge": 1, "transcode": 1}
 
     def test_uses_ng_mapping_and_full_call_counts(self):
-        result = correlate(self.ingress, self.egress, self.offers, self.expected)
+        result, stages = correlate(self.ingress, self.egress, self.offers, self.expected)
         self.assertEqual(result["total"]["p99_ms"], 3)
         self.assertEqual(result["bridge"]["p99_ms"], 1)
         self.assertEqual(result["total"]["samples"], 2)
+        self.assertEqual(stages["total"]["percentiles"]["offer_to_ng_response"]["p99_ms"], .9998)
+        self.assertEqual(stages["total"]["tail_1pct"]["largest_interval"]["ng_response_to_egress"], 1)
 
     def test_rejects_ambiguous_mapping_and_invalid_order(self):
         self.offers[self.transcode] = (self.bridge_out, 200, 900000)
@@ -33,7 +35,7 @@ class RouteLatencyTest(unittest.TestCase):
     def test_reused_relay_endpoint_needs_a_unique_order(self):
         self.egress[self.bridge_out].extend(self.egress.pop(self.transcode_out))
         self.offers[self.transcode] = (self.bridge_out, 2000000, 2100000)
-        self.assertEqual(correlate(self.ingress, self.egress, self.offers, self.expected)["total"]["samples"], 2)
+        self.assertEqual(correlate(self.ingress, self.egress, self.offers, self.expected)[0]["total"]["samples"], 2)
         self.offers[self.transcode] = (self.bridge_out, 500000, 2100000)
         with self.assertRaisesRegex(ValueError, "overlapping"):
             correlate(self.ingress, self.egress, self.offers, self.expected)

@@ -100,6 +100,17 @@ def ng_offers(path):
     return offers
 
 
+STAGES = ("ingress_to_offer", "offer_to_ng_response", "ng_response_to_egress")
+
+
+def percentiles(samples):
+    samples = sorted(samples)
+    return {"samples": len(samples),
+            **{f"p{p}_ms": round(samples[ceil(len(samples) * p / 100) - 1] / 10**6, 6)
+               for p in (50, 95, 99)},
+            "max_ms": samples[-1] / 10**6}
+
+
 def correlate(ingress, egress, offers, expected):
     if ingress.keys() != offers.keys() or len(ingress) != sum(map(len, egress.values())):
         raise ValueError("SIP/NG coverage differs")
@@ -123,15 +134,25 @@ def correlate(ingress, egress, offers, expected):
                 raise ValueError("SIP/NG chronology or egress route differs")
             if index + 1 < len(ordered) and egress_at >= ordered[index + 1][0]:
                 raise ValueError("reused relay endpoint has overlapping candidate offers")
-            results[group].append(egress_at - ingress_at)
+            results[group].append((ng_start - ingress_at, ng_end - ng_start, egress_at - ng_end))
     if {group: len(samples) for group, samples in results.items()} != expected or min(expected.values()) <= 0:
         raise ValueError("routing coverage does not match the workload")
-    output = {}
-    for group, samples in {**results, "total": [value for group in results.values() for value in group]}.items():
-        samples.sort()
-        output[group] = {"samples": len(samples), **{f"p{p}_ms": round(samples[ceil(len(samples) * p / 100) - 1] / 10**6, 6)
-                                                     for p in (50, 95, 99)}, "max_ms": samples[-1] / 10**6}
-    return output
+    results["total"] = [row for group in results.values() for row in group]
+    routes = {}
+    stages = {}
+    for group, samples in results.items():
+        routes[group] = percentiles(map(sum, samples))
+        tail = sorted(samples, key=sum)[-ceil(len(samples) / 100):]
+        slowest = dict.fromkeys((*STAGES, "tie"), 0)
+        for row in tail:
+            largest = max(row)
+            winner = STAGES[row.index(largest)] if row.count(largest) == 1 else "tie"
+            slowest[winner] += 1
+        stages[group] = {
+            "percentiles": {stage: percentiles(values) for stage, values in zip(STAGES, zip(*samples), strict=True)},
+            "tail_1pct": {"samples": len(tail), "largest_interval": slowest},
+        }
+    return routes, stages
 
 
 def summarize(case):
@@ -143,7 +164,8 @@ def summarize(case):
             if file_digest(stream, "sha256").hexdigest() != digest:
                 raise ValueError("PCAP differs from the validated benchmark report")
     ingress, egress = sip_invites(sip)
-    return {"route": correlate(ingress, egress, ng_offers(ng), report["calls_by_class"]),
+    route, stages = correlate(ingress, egress, ng_offers(ng), report["calls_by_class"])
+    return {"route": route, "stages": stages,
             "sip_pcap_sha256": report["generator"]["pcap_sha256"], "ng_pcap_sha256": report["ng_pcap_sha256"]}
 
 
