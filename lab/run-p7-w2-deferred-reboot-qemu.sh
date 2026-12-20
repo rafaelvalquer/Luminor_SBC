@@ -3,10 +3,22 @@
 set -Eeuo pipefail
 umask 077
 export LC_ALL=C
-[[ $# == 2 ]]
+[[ $# == 2 || $# == 3 ]]
 fixture=$(realpath -e -- "$1")
 phase=$2
 [[ $phase == prepare || $phase == check ]]
+mode=${3:---w2-deferred}
+[[ $mode == --w2-deferred || $mode == --routing-r2 ]]
+if [[ -f $fixture/fixture-mode && ! -L $fixture/fixture-mode ]]; then
+    [[ $(cat "$fixture/fixture-mode") == "$mode" ]]
+else
+    [[ $mode == --w2-deferred && ! -e $fixture/fixture-mode && ! -L $fixture/fixture-mode ]]
+fi
+if [[ $mode == --routing-r2 ]]; then
+    fixture_name=R2
+else
+    fixture_name=W2
+fi
 for disk in root journal input evidence; do
     [[ -f $fixture/$disk.raw && ! -L $fixture/$disk.raw ]]
 done
@@ -36,20 +48,34 @@ timeout --kill-after=15s 1000s qemu-system-x86_64 \
     -drive "if=virtio,file=$fixture/input.raw,format=raw,cache=none,readonly=on" \
     -drive "if=virtio,file=$fixture/evidence.raw,format=raw,cache=none"
 (cd "$fixture" && sha256sum --check --strict input-disk.sha256)
-grep -Fq "LUMINOR_W2_REBOOT_${phase^^}_STATUS=0" "$fixture/$phase.serial.log"
+grep -Fq "LUMINOR_${fixture_name}_REBOOT_${phase^^}_STATUS=0" "$fixture/$phase.serial.log"
 grep -Eq 'reboot: Power down|Powering off' "$fixture/$phase.serial.log"
 [[ $(debugfs -R "cat /$phase.status" "$fixture/evidence.raw" 2>/dev/null) == 0 ]]
 if [[ $phase == prepare ]]; then
     # The guest is fully stopped. Read the queue from its disk, without
     # mounting it or allowing the admission service to drain it first.
     mkdir -m 0700 "$fixture/offline-queue"
-    debugfs -R "rdump /var/lib/luminor-rtcp-capture $fixture/offline-queue" "$fixture/root.raw" >"$fixture/queue-extraction.log" 2>&1
+    if [[ $mode == --routing-r2 ]]; then
+        queue=$fixture/offline-queue
+        queue_depth=()
+        mkdir -p "$queue/var/lib" "$fixture/offline-journal"
+        debugfs -R "rdump /var/lib/luminor-cdr-spool $queue/var/lib" "$fixture/root.raw" >"$fixture/queue-extraction.log" 2>&1
+        debugfs -R "rdump /var/lib/luminor-cdr-routing $queue/var/lib" "$fixture/root.raw" >>"$fixture/queue-extraction.log" 2>&1
+        debugfs -R "rdump /cdr $fixture/offline-journal" "$fixture/journal.raw" >>"$fixture/queue-extraction.log" 2>&1
+        debugfs -R "rdump /routing $fixture/offline-journal" "$fixture/journal.raw" >>"$fixture/queue-extraction.log" 2>&1
+        debugfs -R "dump /proof/journals-before.sha256 $fixture/journals-before.sha256" "$fixture/evidence.raw" >>"$fixture/queue-extraction.log" 2>&1
+        [[ -s $fixture/journals-before.sha256 ]]
+        (cd "$fixture/offline-journal" && sha256sum --check --strict --quiet "$fixture/journals-before.sha256")
+    else
+        debugfs -R "rdump /var/lib/luminor-rtcp-capture $fixture/offline-queue" "$fixture/root.raw" >"$fixture/queue-extraction.log" 2>&1
+        queue=$fixture/offline-queue/luminor-rtcp-capture
+        queue_depth=(-maxdepth 1)
+    fi
     debugfs -R "dump /proof/queue-before.sha256 $fixture/queue-before.sha256" "$fixture/evidence.raw" >>"$fixture/queue-extraction.log" 2>&1
-    queue=$fixture/offline-queue/luminor-rtcp-capture
     manifest=$fixture/queue-before.sha256
     [[ -s $manifest && -d $queue ]]
     (cd "$queue" && sha256sum --check --strict --quiet "$manifest")
-    [[ $(find "$queue" -maxdepth 1 -type f -name '*.cdr' -printf . | wc -c) == "$(wc -l <"$manifest")" ]]
+    [[ $(find "$queue" "${queue_depth[@]}" -type f -name '*.cdr' -printf . | wc -c) == "$(wc -l <"$manifest")" ]]
     printf 'verified_queue_files=%s\n' "$(wc -l <"$manifest")" >"$fixture/queue-offline.log"
     printf '0\n' >"$fixture/queue-offline.status"
 else
@@ -57,4 +83,4 @@ else
     after=$(debugfs -R 'cat /proof/boot-after.txt' "$fixture/evidence.raw" 2>/dev/null)
     [[ $before && $after && $before != "$after" ]]
 fi
-printf 'W2_QEMU_%s=PASS\n' "${phase^^}"
+printf '%s_QEMU_%s=PASS\n' "$fixture_name" "${phase^^}"

@@ -1,15 +1,49 @@
 #!/usr/bin/env bash
-# Build new ext4 disks from a clean Debian root archive and the validated W2 bundle.
+# Build new ext4 disks for a persistent observability fixture.
 set -Eeuo pipefail
 umask 077
 export LC_ALL=C
-[[ $# == 3 && $EUID == 0 ]]
+[[ ( $# == 3 || $# == 4 || $# == 5 ) && $EUID == 0 ]]
+mode=${4:---w2-deferred}
+[[ $mode == --w2-deferred || $mode == --routing-r2 ]]
 root_tar=$(realpath -e -- "$1")
 release=$(realpath -e -- "$2")
 out=$(realpath -m -- "$3")
 repo=$(cd -- "$(dirname -- "$0")/.." && pwd -P)
-[[ -f $root_tar && -d $release/bundle && -f $release/profile.json && -f $release/rtpengine.conf ]]
+[[ -f $root_tar ]]
+if [[ $mode == --routing-r2 ]]; then
+    [[ $# == 5 ]]
+    legacy=$(realpath -e -- "$5")
+    [[ -f $release/SHA256SUMS && -f $release/packages/SHA256SUMS ]]
+    (cd "$release" && sha256sum --check --strict --quiet SHA256SUMS)
+    (cd "$release/packages" && sha256sum --check --strict --quiet SHA256SUMS)
+    (cd "$legacy" && sha256sum --check --strict --quiet SHA256SUMS)
+    (cd "$legacy/packages" && sha256sum --check --strict --quiet SHA256SUMS)
+    legacy_debs=("$legacy/packages/"luminor-sbc-cdr-spool_*.deb)
+    [[ ${#legacy_debs[@]} == 1 && -f ${legacy_debs[0]} ]]
+    fixture_name=r2
+    guest=run-p7-routing-r2-reboot-guest.sh
+    scripts=("$guest" verify-p7-routing-r2-persistent.sh verify-systemd-native-credentials.sh
+        verify-p7-routing-r2-persistent-downgrade.sh check-cdr-evi-failure.py
+        check-p2-deferred-reinvite-sip.py rtpengine_ng.py sip_cancel.py)
+    shell_scripts=("$guest" verify-p7-routing-r2-persistent.sh verify-systemd-native-credentials.sh
+        verify-p7-routing-r2-persistent-downgrade.sh)
+else
+    [[ $# == 3 || $# == 4 ]]
+    [[ -d $release/bundle && -f $release/profile.json && -f $release/rtpengine.conf ]]
+    fixture_name=w2
+    guest=run-p7-w2-deferred-reboot-guest.sh
+    scripts=("$guest" verify-p7-w2-deferred-reboot.sh verify-installed-rtcp-w2-deferred.sh
+        check-p2-deferred-reinvite-sip.py check-p7-media-concurrent-fixture.py
+        check-p7-w2-deferred-sip-journal.py check-p7-rtcp-window-journal.py
+        check-p7-media-call-correlation.py check-p7-rtcp-hep.py rtpengine_ng.py sip_cancel.py)
+    shell_scripts=("$guest" verify-p7-w2-deferred-reboot.sh verify-installed-rtcp-w2-deferred.sh)
+fi
 mkdir -m 0700 -- "$out"
+printf '%s\n' "$mode" >"$out/fixture-mode"
+if [[ $mode == --routing-r2 ]]; then
+    sha256sum "$root_tar" >"$out/source-root.sha256"
+fi
 tree=$out/root-tree
 input=$out/input-tree
 mkdir "$tree" "$input"
@@ -24,32 +58,51 @@ rm -f -- "$tree/.dockerenv" "$tree/run/.containerenv" "$tree/run/systemd/contain
 mkdir -p "$tree"/{proc,sys,dev,run,tmp,mnt}
 chmod 1777 "$tree/tmp"
 mkdir -p "$tree/var/lib/luminor-observability" "$tree/mnt/luminor-proof-input" "$tree/mnt/luminor-proof-evidence"
-printf '%s\n' luminor-w2-reboot >"$tree/etc/hostname"
+printf 'luminor-%s-reboot\n' "$fixture_name" >"$tree/etc/hostname"
 : >"$tree/etc/machine-id"
 
-cp -a "$release/bundle" "$release/profile.json" "$release/rtpengine.conf" "$input/"
+if [[ $mode == --routing-r2 ]]; then
+    cp -a "$release" "$input/bundle"
+    install -m 0644 "${legacy_debs[0]}" "$input/legacy-spool.deb"
+    python3 "$repo/lab/check-sip-ladder-native.py" profile "$repo" "$input/profile.json" failover
+    python3 - "$input/profile.json" <<'PY'
+import json
+import sys
+from pathlib import Path
+
+path = Path(sys.argv[1])
+profile = json.loads(path.read_text())
+profile["observability"] = {"level": "standard", "routing_journal_format": "r2", "sip_ladder_trunks": ["pbx"]}
+path.write_text(json.dumps(profile))
+PY
+    cat >"$input/rtpengine.conf" <<'MEDIA'
+[rtpengine]
+interface = 192.168.56.20
+listen-ng = 127.0.0.1:2223
+port-min = 20000
+port-max = 20199
+MEDIA
+else
+    cp -a "$release/bundle" "$release/profile.json" "$release/rtpengine.conf" "$input/"
+fi
 # The wrapper is part of the fixture source; the package manifest remains unchanged.
 install -m 0644 "$repo/installer/install-v0.1.sh" "$input/bundle/installer/install-v0.1.sh"
 mkdir "$input/lab"
-for script in run-p7-w2-deferred-reboot-guest.sh verify-p7-w2-deferred-reboot.sh \
-    verify-installed-rtcp-w2-deferred.sh check-p2-deferred-reinvite-sip.py \
-    check-p7-media-concurrent-fixture.py check-p7-w2-deferred-sip-journal.py \
-    check-p7-rtcp-window-journal.py check-p7-media-call-correlation.py check-p7-rtcp-hep.py \
-    rtpengine_ng.py sip_cancel.py; do
+for script in "${scripts[@]}"; do
     install -m 0644 "$repo/lab/$script" "$input/lab/$script"
 done
 (cd "$input" && find . -type f -print0 | sort -z | xargs -0 sha256sum) >"$out/input.sha256"
 cp "$out/input.sha256" "$input/SHA256SUMS"
-for script in run-p7-w2-deferred-reboot-guest.sh verify-p7-w2-deferred-reboot.sh verify-installed-rtcp-w2-deferred.sh; do
+for script in "${shell_scripts[@]}"; do
     bash -n "$input/lab/$script"
 done
 
 truncate -s 128M "$out/journal.raw"
 truncate -s 256M "$out/input.raw"
 truncate -s 256M "$out/evidence.raw"
-mke2fs -q -F -t ext4 -L w2journal "$out/journal.raw"
-mke2fs -q -F -t ext4 -L w2input -d "$input" "$out/input.raw"
-mke2fs -q -F -t ext4 -L w2evidence "$out/evidence.raw"
+mke2fs -q -F -t ext4 -L "${fixture_name}journal" "$out/journal.raw"
+mke2fs -q -F -t ext4 -L "${fixture_name}input" -d "$input" "$out/input.raw"
+mke2fs -q -F -t ext4 -L "${fixture_name}evidence" "$out/evidence.raw"
 journal_uuid=$(blkid -s UUID -o value "$out/journal.raw")
 input_uuid=$(blkid -s UUID -o value "$out/input.raw")
 evidence_uuid=$(blkid -s UUID -o value "$out/evidence.raw")
@@ -78,16 +131,16 @@ RemainAfterExit=yes
 [Install]
 WantedBy=multi-user.target
 UNIT
-cat >"$units/luminor-w2-reboot-proof.service" <<'UNIT'
+cat >"$units/luminor-${fixture_name}-reboot-proof.service" <<UNIT
 [Unit]
-Description=Luminor W2 persistent reboot proof
-Requires=luminor-proof-loopback.service
-After=luminor-proof-loopback.service
+Description=Luminor ${fixture_name} persistent reboot proof
+Requires=luminor-proof-loopback.service dbus.service
+After=luminor-proof-loopback.service dbus.service
 RequiresMountsFor=/mnt/luminor-proof-input /mnt/luminor-proof-evidence /var/lib/luminor-observability
 
 [Service]
 Type=oneshot
-ExecStart=/bin/bash /mnt/luminor-proof-input/lab/run-p7-w2-deferred-reboot-guest.sh
+ExecStart=/bin/bash /mnt/luminor-proof-input/lab/$guest
 TimeoutStartSec=900
 StandardOutput=journal+console
 StandardError=journal+console
@@ -96,9 +149,12 @@ StandardError=journal+console
 WantedBy=multi-user.target
 UNIT
 ln -s ../luminor-proof-loopback.service "$units/multi-user.target.wants/"
-ln -s ../luminor-w2-reboot-proof.service "$units/multi-user.target.wants/"
+ln -s "../luminor-${fixture_name}-reboot-proof.service" "$units/multi-user.target.wants/"
 truncate -s 4G "$out/root.raw"
-mke2fs -q -F -t ext4 -L w2root -d "$tree" "$out/root.raw"
+mke2fs -q -F -t ext4 -L "${fixture_name}root" -d "$tree" "$out/root.raw"
 blkid "$out/"*.raw >"$out/filesystems.txt"
 (cd "$out" && sha256sum input.raw >input-disk.sha256)
-printf 'W2_REBOOT_DISKS=READY\n'
+if [[ $mode == --routing-r2 ]]; then
+    sha256sum --check --strict "$out/source-root.sha256"
+fi
+printf '%s_REBOOT_DISKS=READY\n' "${fixture_name^^}"
