@@ -7,12 +7,17 @@ set -euo pipefail
 umask 077
 export LC_ALL=C PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 
-[[ $# == 3 && $1 =~ ^(1|3)$ && $2 =~ ^[1-9][0-9]{0,2}$ && $3 =~ ^[1-9][0-9]{0,2}$ ]] || {
-    echo "uso: rc2_ryzen.sh <séries 1 ou 3> <chamadas> <CAPS>" >&2
+[[ ( $# == 3 || ( $# == 4 && $4 == pcmu ) ) && $1 =~ ^(1|3)$ &&
+   $2 =~ ^[1-9][0-9]{0,2}$ && $3 =~ ^[1-9][0-9]{0,2}$ ]] || {
+    echo "uso: rc2_ryzen.sh <séries 1 ou 3> <chamadas> <CAPS> [pcmu]" >&2
     exit 2
 }
 series=$1 calls=$2 caps=$3
 (( calls <= 496 && caps <= calls && calls <= 3*caps ))
+mode=${4:-rc2}
+if [[ $mode == pcmu ]]; then
+    (( series == 1 && calls >= 2 && calls <= 150 && calls == caps ))
+fi
 [[ -f /.dockerenv && $(cat /proc/self/cgroup) == 0::/ ]]
 [[ $(readlink /proc/self/ns/net) == "$(readlink /proc/1/ns/net)" ]]
 [[ $(ip -o link show | wc -l) -eq 1 ]]
@@ -62,11 +67,18 @@ tar --no-same-owner -xzf /bundle/paired-runtime.tar.gz -C /tmp/luminor-rc2-ryzen
 tar --no-same-owner -xzf /bundle/inputs.tar.gz -C /tmp/luminor-rc2-ryzen/inputs
 (cd /tmp/luminor-rc2-ryzen/inputs; sha256sum -c --strict SHA256SUMS) > fixtures-verificadas.log
 
-python3 -B -u /suite/lab/performance/rc2_runner.py --docker-ryzen --runtime /bundle/runtime-index.json \
-    --inputs /tmp/luminor-rc2-ryzen/inputs --series "$series" --calls "$calls" --caps "$caps" --evidencias /evidence/rodadas
+if [[ $mode == pcmu ]]; then
+    python3 -B -u /suite/lab/performance/pcmu_load.py --docker-ryzen --runtime /bundle/runtime-index.json \
+        --inputs /tmp/luminor-rc2-ryzen/inputs --chamadas "$calls" --evidencias /evidence/rodadas
+    result=rodadas/piloto.json
+else
+    python3 -B -u /suite/lab/performance/rc2_runner.py --docker-ryzen --runtime /bundle/runtime-index.json \
+        --inputs /tmp/luminor-rc2-ryzen/inputs --series "$series" --calls "$calls" --caps "$caps" --evidencias /evidence/rodadas
+    result=rodadas/comparacao.json
+fi
 ss -H -lun > sockets.after
 if grep -Eq "192\\.168\\.56\\.(10|20|30):|127\\.0\\.0\\.1:2223[01]" sockets.after; then
     echo "Socket SIP ou NG residual no namespace RC.2 Ryzen" >&2
     exit 1
 fi
-sha256sum rodadas/comparacao.json > resultado.sha256
+sha256sum "$result" > resultado.sha256

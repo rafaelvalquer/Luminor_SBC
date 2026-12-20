@@ -1,6 +1,6 @@
 # Limites operacionais
 
-Nenhum limite operacional foi estabelecido para Ryzen, Hostinger ou Lightsail.
+A margem local validada no Ryzen é de 32 chamadas Bridge PCMA. A confirmação de capacidade para produção continua condicionada a provas de enlace, gerador e condições sustentadas de cada ambiente.
 
 A faixa verde exige três execuções válidas em janelas de 30 a 60 minutos, com margem inicial de 20% sobre o maior degrau sustentado. Calcule limites separados para concorrência, transcoding e CAPS. Verifique a CPU do núcleo mais ocupado, deadlines de frames, rede e memória sob a carga correspondente. Para VPSs use a série de baseline sustentado ao recomendar operação contínua.
 

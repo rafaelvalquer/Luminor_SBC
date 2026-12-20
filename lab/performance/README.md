@@ -7,7 +7,7 @@ Esta bancada mede o produto existente. O checkout de referência do Core é `9ce
 - [Resultados](PERFORMANCE_RESULTS.md), [capacidade](CAPACITY_REPORT.md) e [limites operacionais](OPERATIONAL_LIMITS.md)
 - [Comparação das engines](ENGINE_COMPARISON.md), [custo da observabilidade](OBSERVABILITY_OVERHEAD.md) e [painel de ensaios](evidence/campaign-controls.svg)
 - [p99 nas janelas de 30 minutos](evidence/long-window-p99.svg) e [afinidades Ryzen a carga fixa](evidence/ryzen-p5-scale-profile.svg)
-- [Exploração e sustentação locais](evidence/local-sustained-compare.svg) e [latência por INVITE na Lightsail](evidence/lightsail-ng-ordinal.svg)
+- [Exploração e sustentação locais](evidence/local-sustained-compare.svg), [latência por INVITE na Lightsail](evidence/lightsail-ng-ordinal.svg) e [coortes PCMU](evidence/pcmu-load-compare.svg)
 
 ## Planejar e analisar
 
@@ -284,3 +284,5 @@ Para medir as rajadas de 500 ms na mesma unidade, acrescente `--setenv=LUMINOR_C
 O executor misto nativo também aceita `LUMINOR_MIXED_CDR_FORMAT=v1` ou `v2` para uma execução completa. Para ativar o Ladder no perfil Standard, use `LUMINOR_MIXED_SIP_TRACE_COLLECTOR` com o caminho absoluto do binário verificado no diretório privado. Compare as variantes com a mesma carga e o mesmo modo EVI.
 
 No diagnóstico local PCMA Userspace da Lightsail, `stress_bridge.py --diagnostico-local --sbc lightsail --forwarding userspace --aquecimento` valida uma chamada anterior no mesmo SBC. A coorte principal começa após a drenagem dessa sessão e mantém o cálculo de p99. O relatório preserva a prova em `aquecimento`. [Provas por INVITE](evidence/lightsail-bridge-warm-control.json)
+
+O launcher Ryzen aceita o modo opcional `pcmu` com uma série e CAPS iguais ao total de chamadas, de 2 a 150. Reutilize as reservas do RC.2 e os mounts privados. O comando `bash /suite/lab/performance/rc2_ryzen.sh 1 150 150 pcmu` produz uma coorte PCMU de quatro segundos por fluxo. A prova confere os dois SDP, a fonte de mídia nas quatro pernas, zero transcoders na janela e drenagem ao final. [Resultados](evidence/pcmu-load-ryzen.json)

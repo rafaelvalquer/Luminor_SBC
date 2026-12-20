@@ -12,8 +12,8 @@ from pcmu_passthrough import FRAMES, SECONDS, prepare, specifications
 from rc2_direction_probe import lightsail_profile
 from rc2_report import rows, sdp_ports
 from rc2_routed_media import Stream, media_packets, verify_audio
-from rc2_runner import (CHOICES, NATIVE_CPUS, configure, digest, exchange, render_rtp_uas,
-                        run_processes, save, setup, statistics)
+from rc2_runner import (CHOICES, NATIVE_CPUS, RYZEN_CPUS, configure, digest, exchange,
+                        render_rtp_uas, run_processes, ryzen_profile, save, setup, statistics)
 
 VARIANT = "reference"
 PT = 0
@@ -141,15 +141,20 @@ def main():
     parser.add_argument("--inputs", type=Path, required=True)
     parser.add_argument("--evidencias", type=Path, required=True)
     parser.add_argument("--chamadas", type=int, required=True, metavar="2-150")
-    parser.add_argument("--lightsail-local", action="store_true")
+    platform = parser.add_mutually_exclusive_group()
+    platform.add_argument("--lightsail-local", action="store_true")
+    platform.add_argument("--docker-ryzen", action="store_true")
     args = parser.parse_args()
     if not 2 <= args.chamadas <= MAX_CALLS:
         parser.error(f"--chamadas exige de 2 a {MAX_CALLS}")
     os.umask(0o077)
-    profile = lightsail_profile() if args.lightsail_local else {}
-    cpus = ((0,), (1,)) if args.lightsail_local else NATIVE_CPUS
+    profile, cpus = {}, NATIVE_CPUS
+    if args.lightsail_local:
+        profile, cpus = lightsail_profile(), ((0,), (1,))
+    elif args.docker_ryzen:
+        profile, cpus = ryzen_profile(), RYZEN_CPUS
     inputs = args.inputs.resolve(strict=True)
-    runtime, hashes = setup(args.runtime, inputs)
+    runtime, hashes = setup(args.runtime, inputs, docker_ryzen=args.docker_ryzen)
     out = args.evidencias.resolve()
     out.mkdir(mode=0o700)
     result = {**profile, "codec": "PCMU", "pt": PT, "modo": "bridge-userspace",
