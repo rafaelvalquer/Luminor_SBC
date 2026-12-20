@@ -45,6 +45,22 @@ if [[ -v LUMINOR_MIXED_MEDIA_SECONDS ]]; then
         exit 2
     fi
 fi
+observability_options=()
+if [[ -v LUMINOR_MIXED_CDR_FORMAT ]]; then
+    case "$LUMINOR_MIXED_CDR_FORMAT" in
+        v1|v2) observability_options+=(--cdr-format "$LUMINOR_MIXED_CDR_FORMAT") ;;
+        *) printf 'invalid CDR format: use v1 or v2\n' >&2; exit 2 ;;
+    esac
+fi
+if [[ -v LUMINOR_MIXED_SIP_TRACE_COLLECTOR ]]; then
+    trace_collector=$LUMINOR_MIXED_SIP_TRACE_COLLECTOR
+    if [[ $trace_collector != /* ]] || ! trace_collector=$(realpath -e -- "$trace_collector") ||
+        [[ ! -f $trace_collector || ! -x $trace_collector ]]; then
+        printf 'SIP trace collector requires an absolute executable file path\n' >&2
+        exit 2
+    fi
+    observability_options+=(--observability-profile standard --sip-trace-collector "$trace_collector")
+fi
 shift 6
 (( EUID == 0 ))
 (( $# > 0 )) || set -- individual batch batch individual
@@ -191,6 +207,7 @@ run_case() {
         python3 -B "$here/verify-mixed-cdr.py" "$engines/modules" "$dir/state" "$engines/bin/luminor-cdr-spool" "${pg_config[1]}" \
         "$dir/generator/summary.json" "$dir/result.json" --seconds "$seconds" "${sbc_rates[@]}" --link sbcv --pg-socket "${pg_config[0]}" \
         --publisher-user daemon --opensips "$engines/bin/opensips" --rtpengine "$engines/bin/rtpengine" "${batch[@]}" \
+        "${observability_options[@]}" \
         >"$dir/sbc.log" 2>&1 9>&- &
     sbc_runner=$!
     active_runners=("$sbc_runner")
