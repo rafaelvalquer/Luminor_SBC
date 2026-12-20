@@ -71,11 +71,15 @@ def main():
     host, = (row for row in read(host_name)["rodadas"] if row.get("engine") == "optimized")
     assert ryzen["status"] == "PASS_EXPLORATORIO" and not ryzen["p99_interno_dentro_da_meta"]
     assert host["status"] == "PASS_REFINAMENTO" and not host["roteamento"]["p99_dentro_da_meta"]
-    light_names = ("bridge-kernel-lightsail-150-capture-sink", "bridge-kernel-lightsail-20-1800")
+    light_names = ("bridge-kernel-lightsail-150-capture-sink", "discovery-gzip-lightsail")
     light_short = read(light_names[0])["rodadas"][0]
-    light_long = read(light_names[1])
-    assert light_short["calls"] == 150 and light_short["status"] == light_long["status"] == "FAIL_P99_INTERNO"
-    assert light_long["core"] == CORE
+    light_long = [row for row in read(light_names[1])["rodadas"]
+                  if (row["chamadas"], row["caps_configurados"], row["janela_s"]) == (36, 8, 1800)
+                  and row["rtp_integral"] and row["teardown"]]
+    assert light_short["calls"] == 150 and light_short["status"] == "FAIL_P99_INTERNO"
+    assert len(light_long) == 2 and p99(light_long[0]) <= 5 < p99(light_long[1])
+    assert all(row["sessoes_ng_finais"] == row["descartes_captura_kernel"] == 0 for row in light_long)
+    tail_light = "p99 de " + " a ".join(number(p99(row), 3) for row in light_long) + " ms · pendente"
     ryzen_margin = read("bridge-ryzen-32-4-1800-margin")
     host_margin_32 = read("rc2-local-pcma-32-4-1800-margin")
     assert p99(ryzen_margin) <= 5 < p99(host_margin_32)
@@ -126,13 +130,12 @@ def main():
                    f"SIP/RTP válidos · p99 {number(p99(light_short), 3)} ms", passed=False)
     output += cell(756, 165, 40, 4, 1800, len(proof_ryzen), tail_ryzen, passed=True)
     output += cell(756, 313, 40, 4, 1800, len(proof_host), tail_host, passed=True)
-    output += cell(756, 461, light_long["calls"], light_long["caps_configurados"], light_long["janela_s"], 1,
-                   f"p99 {number(p99(light_long), 3)} ms · sustentação pendente", passed=False)
+    output += cell(756, 461, 36, 8, 1800, len(light_long), tail_light, passed=False)
     output.extend((
         link(339, 244, "Série exploratória · JSON", ryzen_name),
         link(339, 392, "Refinamento · JSON", host_name),
         link(339, 540, "Captura integral · JSON", light_names[0]),
-        link(756, 540, "Janela · JSON", light_names[1]),
+        link(756, 540, "Janelas · JSON", light_names[1]),
     ))
     for y, names in ((244, proof_ryzen), (392, proof_host)):
         for index, name in enumerate(names):
