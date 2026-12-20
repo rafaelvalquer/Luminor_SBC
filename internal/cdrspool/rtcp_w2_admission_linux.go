@@ -5,6 +5,7 @@ package cdrspool
 import (
 	"context"
 	"encoding/hex"
+	"errors"
 	"strconv"
 
 	"github.com/jackc/pgx/v5"
@@ -74,10 +75,41 @@ func rtcpW2Sink(pool *pgxpool.Pool, schema, node string) rtcpObservationStore {
 			return writeImmutableFact(ctx, tx, insert, compare, args...)
 		}
 		if err := project(ctx, observation, resolved, write); err != nil {
+			if errors.Is(err, mediatrace.ErrRTCPUnmatched) && awaitingRTCPW2Incarnation(observation, witnessed) {
+				return ErrRTCPParentUnverified
+			}
 			return err
 		}
 		return tx.Commit(ctx)
 	}
+}
+
+// An absent later incarnation can be waiting for journal replay even when
+// older attempts with its digest are already complete. Retry only with both
+// time and same-daemon epoch progression. A gap within a known incarnation
+// is not evidence of a new call. Capture's queue age bounds the retry.
+func awaitingRTCPW2Incarnation(observation mediatrace.RTCPObservation, witnessed []rtcpAdmissionBinding) bool {
+	path := observation.Path
+	if path == nil || path.CreatedUS < 1_000_000 || path.CreatedUS > observation.ObservedUS ||
+		observation.ObservedUS > rtcpWindowMaxUS || path.Source == path.Destination ||
+		path.Generation == ([16]byte{}) {
+		return false
+	}
+	generation := hex.EncodeToString(path.Generation[:])
+	sameDaemon := false
+	for _, window := range witnessed {
+		if path.CreatedUS <= window.EndUS {
+			return false
+		}
+		if window.Generation != generation {
+			continue
+		}
+		if path.CreatedUS == window.CreatedUS || path.Epoch <= window.Epoch {
+			return false
+		}
+		sameDaemon = true
+	}
+	return sameDaemon
 }
 
 func readRTCPW2Bindings(ctx context.Context, tx pgx.Tx, query, node, session string) ([]rtcpAdmissionBinding, error) {
