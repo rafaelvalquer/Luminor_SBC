@@ -4,7 +4,9 @@ import argparse
 from contextlib import ExitStack
 from dataclasses import dataclass
 import json
+from pathlib import Path
 import re
+from runpy import run_path
 import secrets
 import select
 import socket
@@ -298,9 +300,9 @@ def wait_empty_media():
         time.sleep(.05)
 
 
-def run(mode, side, status, cancel=False, *, codec="PCMA"):
+def run(mode, side, status, cancel=False, *, codec="PCMA", call_factory=Call):
     with ExitStack() as stack:
-        call = Call(stack)
+        call = call_factory(stack)
         call.setup(codec)
         call.sample("original")
         call.renegotiate(side, "reject", rejected=status, cancel=cancel)
@@ -362,13 +364,28 @@ if __name__ == "__main__":
     parser.add_argument("extra_cancel", type=int, choices=(0, 1))
     parser.add_argument("--prack-transaction", action="store_true")
     parser.add_argument("--codec", choices=("PCMA", "PCMU"), default="PCMA")
+    parser.add_argument("--rtcp-report-blocks", action="store_true")
     args = parser.parse_args()
     if args.prack_transaction:
-        if args.codec != "PCMA":
-            parser.error("--prack-transaction requires PCMA")
+        if args.codec != "PCMA" or args.rtcp_report_blocks:
+            parser.error("--prack-transaction requires the standard PCMA fixture")
         check_prack_transaction()
     else:
-        run(args.mode, 0, 488, codec=args.codec)
-        run(args.mode, 1, 487, codec=args.codec)
+        call_factory = Call
+        if args.rtcp_report_blocks:
+            quality_call = run_path(str(Path(__file__).with_name("check-p7-media-concurrent-fixture.py")))["QualityCall"]
+
+            class PacedQualityCall(quality_call):
+                def sample(self, name):
+                    settled = name.endswith("-settled")
+                    if settled:
+                        time.sleep(1.05)
+                    super().sample(name)
+                    if settled or name == "original":
+                        time.sleep(1.05)
+
+            call_factory = PacedQualityCall
+        run(args.mode, 0, 488, codec=args.codec, call_factory=call_factory)
+        run(args.mode, 1, 487, codec=args.codec, call_factory=call_factory)
         if args.extra_cancel:
-            run(args.mode, 0, 487, cancel=True, codec=args.codec)
+            run(args.mode, 0, 487, cancel=True, codec=args.codec, call_factory=call_factory)

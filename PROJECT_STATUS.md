@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Admissão HEP do codec-defer em PostgreSQL
+
+O binário do spool recebeu HEP pelo socket Unix no Debian offline com PostgreSQL 17.12 e os journals reais do candidato OpenSIPS. Para cada codec, PCMA e PCMU, o spool recebeu 88 datagramas, gravou 48 observações vinculadas às duas pernas de três CDRs e recusou 40 na época pendente. O replay integral preservou as mesmas chaves. A admissão antes da importação dos fatos retornou RETRY. Permanecem abertas a coleta autenticada ao vivo neste cenário, as falhas de transporte e a homologação da ativação. [Procedimento e evidências](docs/development/call-health-intelligence.md#admissão-hep-do-codec-defer-no-postgresql)
+
 ## Journal RTCP W2 com codec-defer no candidato OpenSIPS
 
 O OpenSIPS passou a copiar os recibos NG em uma ABI de bancada que conserva as assinaturas anteriores. PCMA e PCMU repetiram rejeição 488, final 487, CANCEL real, hold e resume com RTP e RTCP e zero sessões residuais. Cada codec produziu três identidades comerciais confirmadas pelas duas pernas SIP e pelo CDR, nove CUT, 12 OPEN e três CLOSE. A troca de identidades no journal foi recusada. O controle legado e a revisão independente passaram. O launcher e o empacotamento conservam as guardas. Faltam a atribuição de relatórios HEP reais no spool PostgreSQL, os negativos de transporte e a homologação do perfil. [Procedimento e evidências](docs/development/call-health-intelligence.md#journal-w2-com-codec-defer-no-candidato-opensips)

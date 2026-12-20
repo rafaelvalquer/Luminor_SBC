@@ -27,9 +27,11 @@ binding=()
 termination_failure=${LUMINOR_LAB_RECOVERY_TERMINATION_FAILURE:-0}
 w2_journal=${LUMINOR_LAB_W2_DEFERRED_JOURNAL:-0}
 w2_codec=${LUMINOR_LAB_W2_DEFERRED_CODEC:-PCMA}
+w2_hep=${LUMINOR_LAB_W2_DEFERRED_HEP:-0}
 [[ $termination_failure == 0 || $termination_failure == 1 ]]
 [[ $w2_journal == 0 || ( $w2_journal == 1 && $mode == deferred && $termination_failure == 0 ) ]]
 [[ $w2_codec == PCMA || ( $w2_codec == PCMU && $w2_journal == 1 ) ]]
+[[ $w2_hep == 0 || ( $w2_hep == 1 && $w2_journal == 1 ) ]]
 if [[ $termination_failure == 1 || $w2_journal == 1 ]]; then
     if [[ $termination_failure == 1 ]]; then
         grep -Fxq 'recovery-termination-failure' "$modules/../INSTRUMENTED"
@@ -202,6 +204,7 @@ if [[ $w2_journal == 1 ]]; then
     [[ -z $snippet && $codec_policy == 0 && $prack_transaction == 0 && $prack_rack == 0 &&
         $prack_sequence == 0 && $reliable_media == 0 && $recovery == 0 ]]
     endpoint_args+=(--codec "$w2_codec")
+    if [[ $w2_hep == 1 ]]; then endpoint_args+=(--rtcp-report-blocks); fi
     sed -i '/^modparam("rtp_relay", "media_observations", 1)$/a modparam("rtp_relay", "media_rtcp_windows", 2)' opensips.cfg
     sed -i "/subscribe_event(\"E_LUMINOR_MEDIA_OBSERVATION\"/a\    subscribe_event(\"E_LUMINOR_RTCP_WINDOW\", \"flatstore:$out/windows.w2\");" opensips.cfg
     grep -Fxq 'modparam("rtp_relay", "media_rtcp_windows", 2)' opensips.cfg
@@ -225,7 +228,7 @@ if [[ $w2_journal == 1 ]]; then
     python3 -B "$here/check-p7-rtcp-hep.py" --discard > hep-listener.log 2>&1 &
     hep_pid=$!
     for _ in {1..60}; do
-        if grep -Fxq ready hep-listener.log; then break; fi
+        if grep -Fxsq ready hep-listener.log; then break; fi
         kill -0 "$hep_pid"
         sleep .05
     done
@@ -284,6 +287,10 @@ if [[ $w2_journal == 1 ]]; then
     sip_pid=
     grep -Fxq '0 packets dropped by kernel' tcpdump.log
     python3 -B "$here/check-p7-w2-deferred-sip-journal.py" call.pcap windows.w2 journal > w2-journal.json
+    if [[ $w2_hep == 1 ]]; then
+        tshark -n -r call.pcap -Y 'udp.dstport == 19063 && udp.payload' -T fields -e udp.payload > windows.hex
+        test -s windows.hex
+    fi
 fi
 if [[ $termination_failure == 1 ]]; then
     sha256sum call.pcap journal routing > fallback-sha256.txt

@@ -2093,4 +2093,23 @@ Repita com `PCMU` e outro diretório de saída. Cada codec completou três chama
 
 SHA-256 dos módulos `rtpengine.so` e `rtp_relay.so`, respectivamente, `0fed65e0f4acfa4c4a1da887361dfb2ac8eac0098b61ba34aeea67ea76e48f48` e `2470972fdda7dca6c181754db448238ac66d10899a4371febb690ddb1ed49d99`. Os PCAPs de PCMA e PCMU têm SHA-256 `c505a5857de747ff1f8d965a014024bcd3e1e64a89889c5953e65ff0136a79d8` e `f393dff24ad70e2dab8924a0cb89412235e952ec6058e6585b8a249694c3beae`. Evidências locais em `.worktrees/p7-w2-deferred/`, nas pastas `opensips-deferred-w2-final-pcma`, `opensips-deferred-w2-final-pcmu` e `opensips-deferred-legacy-final`. O log `sip-candidate-negative.log` tem SHA-256 `7ab748b99c83b2751c68f5ed2de6c781268570e8b78e0aed4a4045fdc71859b7`.
 
-A revisão independente aprovou o candidato isolado. A guarda do launcher e a recusa de empacotamento permanecem em vigor. A prova de ativação ainda requer HEP admitido pelo spool no PostgreSQL, casos de perda e replay NG, respostas SIP confiáveis e falhas de transporte, sanitizers para a integração e homologação operacional.
+A revisão independente aprovou o candidato isolado. A guarda do launcher e a recusa de empacotamento permanecem em vigor. A prova de ativação ainda requer coleta HEP autenticada ao vivo, casos de perda e replay NG, respostas SIP confiáveis e falhas de transporte, sanitizers para a integração e homologação operacional.
+
+### Admissão HEP do codec-defer no PostgreSQL
+
+`LUMINOR_LAB_W2_DEFERRED_HEP=1` faz o mesmo cenário SIP emitir SR e RR completos e exportar os datagramas HEP do PCAP em `windows.hex`. A cadência da sonda respeita o intervalo de amostragem por SSRC do RTPengine. O primeiro ensaio PCMA teve retransmissão normal do INVITE durante a espera artificial antes do CANCEL. A repetição moveu a espera para fases já assentadas e completou os três cenários nos dois codecs.
+
+Em cluster descartável PostgreSQL 17.12, com `cluster_name=luminor-cdr-proof`, `fsync=on` e listener apenas por socket Unix, crie `luminor_cdr_writer NOLOGIN` antes das migrações. A variável `LUMINOR_LAB_RTCP_ADMISSION_BINARY` aponta para o binário Linux compilado de `./apps/cdr-spool`. Execute a prova em ambiente offline, uma vez por codec:
+
+```bash
+LUMINOR_LAB_CDR_PG_SOCKET="$diretorio_socket" \
+    LUMINOR_LAB_RTCP_ADMISSION_BINARY="$spool" \
+    LUMINOR_RTCP_DEFERRED_SIP_PROOF_DIR="$captura" \
+    go test -count=1 -v -run '^TestPostgresRTCPDeferredSIPJournal$' ./internal/cdrspool
+```
+
+O teste importou os journals W2, CDR e fatos terminais de mídia pelos parsers e projeções existentes. A CLI real de admissão recebeu os datagramas capturados por socket Unix. Antes da importação, o primeiro datagrama de janela confirmada retornou RETRY. Depois, cada codec gravou 48 observações em épocas confirmadas e recusou 40 em época pendente. O teste comparou todas as chaves PostgreSQL esperadas, por CDR comercial, tentativa, perna, instante, SSRC e tipo de pacote, com cobertura das duas pernas por época. O replay dos 88 datagramas de cada codec manteve as 48 linhas do respectivo schema.
+
+O binário do spool tem SHA-256 `55162c12c6422e03b16d80955ec23cf0831173c9b5c0fe1bb6327f8d3852c50d`. Em `.worktrees/p7-w2-deferred/`, os PCAPs de `opensips-deferred-w2-hep-r2` e `opensips-deferred-w2-hep-pcmu-r2` têm SHA-256 `d51e229dd66fa024cb4555f2e2dff95672c8a940897f1c85c54ed288d465b84b` e `3eb3eb1ab64a60b532c6501082a73fd321b911a5e34c0f7622a60d500a62bc99`. O log `deferred-sip-hep-postgres.log` tem SHA-256 `581d561d3b647d1863a0929cba1c92c10d98dec450cb28996fa782639f527e6d`.
+
+Este ensaio cobre replay de PCAP na admissão W2. A coleta autenticada ao vivo pelo par systemd, a perda/reentrega durante uma chamada e a ativação do perfil combinado continuam como provas operacionais distintas.
