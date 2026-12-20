@@ -89,3 +89,5 @@ A fronteira de p99 observada no Perfil F local da Hostinger por 300 s fica entre
 No Standard da Lightsail, a fronteira curta de p99 ficou entre 57 e 60 chamadas, com largura de 5,26% sobre 57. Optimized passou mídia a 125 chamadas com p99 acima da meta. A janela alvo de 150 foi interrompida pelo limite de memória do cgroup. O patamar sustentado continua aberto. [Provas](evidence/rc2-local-lightsail-pcma-capacity.json) · [Gráfico](evidence/rc2-local-lightsail-pcma-capacity.svg)
 
 O controle a 36/4 por 30 min confirmou a redução de 25% sobre as 48 chamadas sustentadas no Ryzen. O p99 interno foi de 1,755 ms e todas as pernas e a drenagem passaram. A margem se aplica ao perfil Bridge PCMA local em Docker/WSL2. A rota externa e a confirmação térmica continuam em aberto. [Prova da margem](evidence/bridge-ryzen-36-4-1800-margin-from-48.json)
+
+O degrau Hostinger RC.2 Optimized de 44/4 cumpriu a meta na primeira janela de 30 min. A referência local de três janelas segue em 40 chamadas até concluir as repetições. [R1](evidence/rc2-local-pcma-44-4-1800-r1.json)

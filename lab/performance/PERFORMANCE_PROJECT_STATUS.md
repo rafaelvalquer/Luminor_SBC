@@ -169,3 +169,5 @@ A Lightsail passou SIP, mídia e drenagem em Standard e Optimized a 50 chamadas 
 O RC.2 Standard na Lightsail passou 57/11 por 60 s com p99 de 4,785 ms. A 60/12, o p99 de 5,836 ms excedeu a meta com mídia íntegra. O Optimized passou mídia a 125/25 e excedeu 5 ms. A 150/30, o RTPengine atingiu o teto efetivo do cgroup. Os controles Standard a 75 e 100 também atingiram esse teto. Retenções verificadas permitiram iniciar 57/11 por cinco minutos. [Provas](evidence/rc2-local-lightsail-pcma-capacity.json) · [Gráfico](evidence/rc2-local-lightsail-pcma-capacity.svg)
 
 O Ryzen confirmou a margem local de 25%, com 36 chamadas Bridge PCMA a 4 CAPS de abertura por 30 min. O p99 interno foi de 1,755 ms, com 3.274.200 quadros por perna, zero descartes e zero sessões residuais. A captura original foi conferida em fluxo no contêiner encerrado. [Prova da margem](evidence/bridge-ryzen-36-4-1800-margin-from-48.json)
+
+A primeira janela Hostinger RC.2 Optimized a 44/4 por 30 min passou SIP, áudio e drenagem com p99 interno de 2,166 ms. Os hashes do runtime e do ELF coincidiram com a série de 40. A segunda janela está em execução. [R1](evidence/rc2-local-pcma-44-4-1800-r1.json)
