@@ -5,7 +5,7 @@ import unittest
 
 from hold_plan import SafetyBudget, hold_plan
 from hold_sip import joint_window, NANOSECONDS
-from routed_calibration import auto_userspace_carries_rtp, command, kernel_issues
+from routed_calibration import WARMUP_RESERVE_SECONDS, auto_userspace_carries_rtp, command, kernel_issues
 
 
 class HoldTopologyTest(unittest.TestCase):
@@ -38,6 +38,30 @@ class HoldTopologyTest(unittest.TestCase):
             with self.subTest(runtime=runtime, vcpus=vcpus, mode=mode), self.assertRaises(ValueError):
                 command("generator", "2"*12, runtime, (50, 60), "lightsail", mode,
                         local_sbc_vcpus=vcpus, **kwargs)
+
+    def test_warmup_only_extends_local_lightsail_userspace_and_retains_safety_controls(self):
+        plan = hold_plan(12, 4, 30)
+        controls = {"qualify": True, "local_bridge": True, "caps": 4, "local_sbc_vcpus": 1}
+        cold, _ = command("generator", "2"*12, b"index", (12, 30), "lightsail", **controls)
+        warm, archive = command("generator", "2"*12, b"index", (12, 30), "lightsail", warmup=True, **controls)
+        self.assertNotIn("--aquecimento", cold[-1])
+        self.assertIn("--aquecimento", warm[-1])
+        self.assertIn(f"RuntimeMaxSec={plan.runtime_s + WARMUP_RESERVE_SECONDS}s", warm[-1])
+        self.assertIn(f"LimitFSIZE={plan.file_mib}M", warm[-1])
+        self.assertIn("MemoryMax=275M", warm[-1])
+        self.assertIn("aws-suite.lock", warm[-1])
+        with tarfile.open(fileobj=io.BytesIO(b64decode(archive))) as bundle:
+            script = bundle.extractfile("routed_qualify.sh").read().decode()
+            self.assertIn("disk_min + 8192", script)
+            self.assertIn(f"lifetime + {WARMUP_RESERVE_SECONDS}", script)
+            self.assertLess(script.index("ng_drained warmup/ng-after.json"),
+                            script.index('LUMINOR_PERF_DEFER_LOCAL_VALIDATION=1 "${hold_command[@]}"'))
+        for host, mode in (("hostinger", "userspace"), ("lightsail", "kernel"), ("lightsail", "auto")):
+            with self.subTest(host=host, mode=mode), self.assertRaises(ValueError):
+                command("generator", "2"*12, b"index", (12, 30), host, mode, warmup=True, **controls)
+        with self.assertRaises(ValueError):
+            command("generator", "2"*12, b"index", (12, 30), "lightsail", warmup=True,
+                    **{**controls, "local_bridge": False})
 
     def test_local_kernel_keeps_scope_and_requires_matching_ports(self):
         kwargs = {"qualify": True, "local_bridge": True, "local_sbc_vcpus": 1, "caps": 2}

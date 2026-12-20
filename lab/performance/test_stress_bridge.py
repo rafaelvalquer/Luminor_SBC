@@ -3,10 +3,10 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 from hold_plan import RYZEN_PCMA_PROFILE, ResourceLimit, SafetyBudget, hold_plan
-from stress_bridge import CAPTURE, GEN, INVALID, NETWORK, PASS, RESOURCE, SBC, classify, classify_local, next_load
+from stress_bridge import CAPTURE, GEN, INVALID, NETWORK, PASS, RESOURCE, SBC, classify, classify_local, next_load, qualify
 
 
 def leg():
@@ -37,6 +37,37 @@ class StressBridgeTest(unittest.TestCase):
                 self.assertEqual(main(), 0)
                 self.assertEqual(qualify.call_args.args[4], 300)
             self.assertEqual(json.loads(metadata.read_bytes())["janela_s"], 300)
+
+    def test_warmup_requires_a_separate_proof_and_preserves_measured_cohort(self):
+        measured = {"metrics": report()["hold"]["metrics"], "capture_complete": True,
+                    "sip": {"caps_observed": 4}, "caps_configured": 4,
+                    "rtp": {"valid": True}, "uac_status": 0, "uas_status": 0}
+        proof = {"chamadas": 1, "sessoes_ng_finais": 0, "sha256": {"pilot.pcap": "a"*64}}
+        for marker, status in ((None, INVALID), (proof, PASS)):
+            with tempfile.TemporaryDirectory() as private:
+                folder = Path(private)
+
+                def fake_process(*args, **options):
+                    lines = [] if marker is None else ["WARMUP PROOF " + json.dumps(marker)]
+                    lines += [json.dumps({"hold": measured}), "NG DRAINED", "TEARDOWN OK"]
+                    options["stdout"].write(("\n".join(lines) + "\n").encode("ascii"))
+                    launcher = MagicMock()
+                    process = launcher.__enter__.return_value
+                    process.wait.return_value = 0
+                    process.poll.return_value = 0
+                    return launcher
+
+                with (patch("stress_bridge.command", return_value=(["ssh"], "payload")),
+                      patch("stress_bridge.subprocess.Popen", side_effect=fake_process)):
+                    actual, _ = qualify(folder, "lightsail", 12, 4, 30, SafetyBudget(),
+                                        local_runtime=b"index", local_sbc_vcpus=1, warmup=True)
+                self.assertEqual(actual, status)
+                if status == PASS:
+                    diagnostic = json.loads((folder / "diagnostico.json").read_bytes())
+                    self.assertEqual(diagnostic["relatorio"], measured)
+                    self.assertEqual(diagnostic["aquecimento"], proof)
+                else:
+                    self.assertFalse((folder / "diagnostico.json").exists())
 
     def test_only_proven_sbc_failure_brackets_refinement(self):
         self.assertEqual(next_load([], 50, 400, 2), (50, 60))

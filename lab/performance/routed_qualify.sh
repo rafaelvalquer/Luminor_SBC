@@ -22,8 +22,18 @@ if [[ -f rc2/profile.json ]]; then
     local_rc2=yes
     set -- "$@" rc2-local
 fi
+warmup=
+if [[ $# == 5 && $5 == --aquecimento ]]; then
+    [[ ( $host,$scope,$sbc_vcpus == lightsail,local-bridge,1 ) && ! $local_rc2 ]]
+    warmup=yes
+    set -- "${@:1:4}"
+fi
 limits=$(python3 -B lab/performance/hold_plan.py node "$calls" "$caps" "$window" "$@")
 read -r lifetime idle_min disk_min media_s ram_min sbc_port_max watch <<< "$limits"
+if [[ $warmup ]]; then
+    disk_min=$((disk_min + 8192))
+    lifetime=$((lifetime + 35))
+fi
 disk=$(df -Pk . | awk 'NR==2 {print $4}')
 ram=$(awk '/^MemAvailable:/ {print $2}' /proc/meminfo)
 if (( disk < disk_min || ram < ram_min )); then
@@ -72,8 +82,8 @@ unshare --net /bin/bash -c '
     ip link set lo up
     ip addr add 192.168.56.10/32 dev lo
     ip addr add 192.168.56.30/32 dev lo
-    root=$1 scope=$2 port_max=$3 sbc_vcpus=$4 media_s=$5 local_rc2=$6 sbc_lifetime=$7 host=$8
-    shift 8
+    root=$1 scope=$2 port_max=$3 sbc_vcpus=$4 media_s=$5 local_rc2=$6 sbc_lifetime=$7 host=$8 warmup=$9
+    shift 9
     if [[ $scope == direct ]]; then
         exec /bin/bash "$root/routed_hold.sh" "$1" "$2" "$3" lo "${@:4}"
     fi
@@ -106,9 +116,41 @@ unshare --net /bin/bash -c '
     hold_command=(taskset -c "$generator_cpus" prlimit --nofile="$7:$7" -- /bin/bash
                   "$root/routed_hold.sh" "$1" "$2" "$3" local-bridge "${@:4}")
     ng_drained() {
-        python3 -B lab/rtpengine_ng.py list > local-ng.json &&
-            python3 -c "import json; r=json.load(open(\"local-ng.json\")); assert r[\"result\"]==\"ok\" and r[\"calls\"]==[] and not r.get(\"limit_reached\")"
+        local output=${1:-local-ng.json}
+        python3 -B lab/rtpengine_ng.py list > "$output" &&
+            python3 -c "import json,sys; r=json.load(open(sys.argv[1])); assert r[\"result\"]==\"ok\" and r[\"calls\"]==[] and not r.get(\"limit_reached\")" "$output"
     }
+    if [[ $warmup ]]; then
+        mkdir -m700 -- warmup
+        ng_drained warmup/ng-before.json
+        cp -- p0-uac.xml p0-uas.xml warmup/
+        (
+            cd -- warmup
+            exec timeout --kill-after=2s 18s taskset -c "$generator_cpus" prlimit --nofile="$7:$7" -- \
+                /bin/bash "$root/routed_generator.sh" 1 1 lo
+        ) > warmup/generator.json 2> warmup/generator.log
+        timeout --kill-after=1s 4s python3 -B lab/performance/hold_sip.py warmup/pilot.pcap \
+            --calls 1 --window 1 --leg both > warmup/sip.json
+        direct=$(timeout --kill-after=1s 2s tshark -n -r warmup/pilot.pcap \
+            -Y "udp && ip.addr == 192.168.56.10 && ip.addr == 192.168.56.30" -T fields -e frame.number)
+        if [[ $direct ]]; then
+            echo "Aquecimento inválido: tráfego direto entre as pontas" >&2
+            exit 1
+        fi
+        timeout --kill-after=1s 3s python3 -B lab/performance/bridge_internal_latency.py \
+            warmup/pilot.pcap --calls 1 > warmup/routing.json
+        ng_drained warmup/ng-after.json
+        python3 -B -c "
+import hashlib,json
+from pathlib import Path
+root = Path(\"warmup\")
+names = (\"pilot.pcap\", \"capture.log\", \"generator.json\", \"rtp.json\", \"sip.json\", \"ng-before.json\", \"ng-after.json\", \"routing.json\")
+digests = {name: hashlib.sha256((root / name).read_bytes()).hexdigest() for name in names}
+routing = json.loads((root / \"routing.json\").read_bytes())
+print(json.dumps(dict(chamadas=1, sessoes_ng_finais=0, sha256=digests, routing=routing)))
+" > warmup/proof.json
+        printf "WARMUP PROOF %s\\n" "$(cat warmup/proof.json)"
+    fi
     if [[ ( $local_rc2 && $host == lightsail ) || $forwarding == kernel ]]; then
         if [[ $forwarding == kernel ]]; then export LUMINOR_PERF_LOCAL_KERNEL_PORT_MAX=$port_max; fi
         LUMINOR_PERF_DEFER_LOCAL_VALIDATION=1 "${hold_command[@]}" &
@@ -151,7 +193,7 @@ unshare --net /bin/bash -c '
     fi
     ((hold_rc == 0)) || exit "$hold_rc"
     printf "%s\n" "NG DRAINED"
-' qualify "$root" "$scope" "$sbc_port_max" "$sbc_vcpus" "$media_s" "$local_rc2" "$lifetime" "$host" "$calls" "$caps" "$window" "$@" || rc=$?
+' qualify "$root" "$scope" "$sbc_port_max" "$sbc_vcpus" "$media_s" "$local_rc2" "$lifetime" "$host" "$warmup" "$calls" "$caps" "$window" "$@" || rc=$?
 snapshot > host.after
 cmp host.before host.after
 if [[ $host == lightsail && ( $local_rc2 || $scope == local-kernel ) ]]; then

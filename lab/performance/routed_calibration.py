@@ -48,7 +48,11 @@ def runtime_index(path):
     return (root + "\n" + "".join(f"{hashes[name]}  {name}\n" for name in RUNTIME_FILES)).encode("ascii")
 
 
-def command(role, job, runtime, hold=None, host=None, forwarding="userspace", caps=2, rc2=None, budget=DEFAULT_BUDGET, qualify=False, local_bridge=False, local_sbc_vcpus=2):
+WARMUP_RESERVE_SECONDS = 35
+
+
+def command(role, job, runtime, hold=None, host=None, forwarding="userspace", caps=2, rc2=None,
+            budget=DEFAULT_BUDGET, qualify=False, local_bridge=False, local_sbc_vcpus=2, warmup=False):
     host = host or ("hostinger" if role == "sbc" else "lightsail")
     if host == "lightsail" and role == "sbc" and runtime is None:
         raise ValueError("a Lightsail requer seu próprio runtime validado")
@@ -57,6 +61,9 @@ def command(role, job, runtime, hold=None, host=None, forwarding="userspace", ca
         forwarding != "userspace" and (hold is None or runtime is None or (role != "sbc" and not local_kernel))
     ) or (forwarding == "kernel" and host != "lightsail"):
         raise ValueError("AUTO e Kernel exigem rodada curta e runtime pareado do SBC. Kernel exige Lightsail.")
+    if warmup and (role != "generator" or not hold or not qualify or not local_bridge or not runtime
+                   or (host, forwarding, local_sbc_vcpus) != ("lightsail", "userspace", 1) or rc2):
+        raise ValueError("Aquecimento exige diagnóstico local PCMA Userspace na Lightsail")
     local_rc2 = bool(rc2 and local_bridge)
     if local_rc2 and (role != "generator" or not qualify or host not in {"hostinger", "lightsail"}
                       or forwarding != "userspace" or runtime is None):
@@ -145,6 +152,9 @@ def command(role, job, runtime, hold=None, host=None, forwarding="userspace", ca
     scope = "local-kernel" if local_kernel else ("local-bridge" if local_bridge else "direct")
     entry = (f"{root}/routed_qualify.sh {job} {host} {scope} {local_sbc_vcpus}{hold_args}" if qualify else
              f"{root}/routed_node.sh {role} {job} {mode} {host} {forwarding}{hold_args}")
+    if warmup:
+        entry += " --aquecimento"
+        seconds += WARMUP_RESERVE_SECONDS
     memory_mib = 1024 if local_bridge and host == "hostinger" else 275
     queue_wait = 30 if local_rc2 and host == "lightsail" else 0
     lock_option = f"-w {queue_wait}" if queue_wait else "-n"
