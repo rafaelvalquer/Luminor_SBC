@@ -33,7 +33,11 @@ case "${1:-}" in
     done
     if [[ $codec == OPUS ]]; then
         command -v text2pcap >/dev/null
-        sipp -v 2>&1 | grep -E 'SIPp .*PCAP' >/dev/null
+        version_status=0
+        version=$(sipp -v 2>&1) || version_status=$?
+        # SIPp 3.7.3 usa 99 para a saída de versão.
+        [[ $version_status == 0 || $version_status == 99 ]]
+        grep -Eq 'SIPp .*PCAP' <<< "$version"
         python3 -B -c 'from ctypes import CDLL; CDLL("libopus.so.0")'
     fi
     out=$(mktemp -d "$base/${codec,,}.XXXXXXXX")
