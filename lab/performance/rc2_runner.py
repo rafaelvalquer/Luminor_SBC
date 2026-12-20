@@ -8,13 +8,14 @@ import os
 from pathlib import Path
 import re
 import runpy
+import shutil
 import signal
 from statistics import mean
 import subprocess
 import sys
 import time
 
-from hold_plan import hold_plan
+from hold_plan import RYZEN_SIPP_SHA256, hold_plan
 from rc2_report import CODECS, capture_report, verify_ng
 
 
@@ -37,6 +38,9 @@ SOURCE = {
 BINARIES = ("bin/opensips", "bin/rtpengine", "opensips-example.cfg")
 CALLS = 10
 CAPS = 5
+NATIVE_CPUS = ((0, 1), (2, 3))
+RYZEN_CPUS = ((16, 18), (20, 22))
+RYZEN_RUNTIME = Path("/tmp/luminor-rc2-ryzen/runtime")
 CLOCK_TICKS = os.sysconf("SC_CLK_TCK") if os.name == "posix" else None
 
 
@@ -112,13 +116,17 @@ def render_uac(original, codec):
             .replace("uac.alaw,1,8", f"uac.g711,1,{pt},{codec}/8000"))
 
 
-def sipp(scenario, addr, port, calls):
-    return ["taskset", "-c", "2,3", "prlimit", "--nofile=1024:1024", "--", "sipp", "-sf", str(scenario), "-i", addr, "-p", "5060", "-mi", addr,
+def cpu_list(cpus):
+    return ",".join(map(str, cpus))
+
+
+def sipp(scenario, addr, port, calls, cpus=NATIVE_CPUS[1]):
+    return ["taskset", "-c", cpu_list(cpus), "prlimit", "--nofile=1024:1024", "--", "sipp", "-sf", str(scenario), "-i", addr, "-p", "5060", "-mi", addr,
             "-min_rtp_port", str(port), "-max_rtp_port", str(port + max(200, 2*calls) - 1),
             "-m", str(calls), "-l", str(calls), "-timeout", "25s", "-timeout_error"]
 
 
-def round_run(cwd, runtime, inputs, codec, variant, calls, caps):
+def round_run(cwd, runtime, inputs, codec, variant, calls, caps, cpus=NATIVE_CPUS):
     env = {key: value for key, value in os.environ.items() if not key.startswith("LD_")}
     env["LD_LIBRARY_PATH"] = f"{runtime}/lib:{runtime}/modules"
     config = configure(cwd, runtime / "modules", variant, codec)
@@ -133,16 +141,17 @@ def round_run(cwd, runtime, inputs, codec, variant, calls, caps):
     old = Path.cwd()
     os.chdir(cwd)
     try:
-        return run_processes(rtpengine, opensips, library, config, env, codec, variant, source_g711, source_g729, calls, caps)
+        return run_processes(rtpengine, opensips, library, config, env, codec, variant, source_g711, source_g729, calls, caps, cpus)
     finally:
         os.chdir(old)
 
 
-def run_processes(rtpengine, opensips, library, config, env, codec, variant, source_g711, source_g729, calls, caps):
+def run_processes(rtpengine, opensips, library, config, env, codec, variant, source_g711, source_g729, calls, caps, cpus):
+    sbc_cpus, generator_cpus = cpus
     _, ng = CHOICES[variant]
     capture = Path("call.pcap")
     with ExitStack() as cleanup:
-        media = start(cleanup, ["taskset", "-c", "0,1", str(rtpengine), "--config-file=none",
+        media = start(cleanup, ["taskset", "-c", cpu_list(sbc_cpus), str(rtpengine), "--config-file=none",
                                 "--foreground", "--log-stderr", "--interface=192.168.56.20",
                                 f"--listen-ng=127.0.0.1:{ng}", "--table=-1", "--delete-delay=0",
                                 "--port-min=30000", f"--port-max={30000+max(100,4*calls+16)-1}"], Path("rtpengine.log"),
@@ -151,26 +160,33 @@ def run_processes(rtpengine, opensips, library, config, env, codec, variant, sou
         if statistics(ng):
             raise ValueError("O RTPengine começou com conversores ativos")
         mapped = PROBE["mapped_hash"](media.pid, library)
-        if mapped != LIBRARY[variant] or os.sched_getaffinity(media.pid) != {0, 1}:
+        if mapped != LIBRARY[variant] or os.sched_getaffinity(media.pid) != set(sbc_cpus):
             raise ValueError("ELF ou afinidade do RTPengine divergente")
-        sip = start(cleanup, ["taskset", "-c", "0,1", str(opensips), "-F", "-P", str(Path.cwd() / "opensips.pid"),
+        sip = start(cleanup, ["taskset", "-c", cpu_list(sbc_cpus), str(opensips), "-F", "-P", str(Path.cwd() / "opensips.pid"),
                                "-f", str(config)], Path("opensips.log"), env)
         listener = lambda: "192.168.56.20:5060" in subprocess.check_output(["ss", "-H", "-lun"], text=True)
         ready(sip, listener)
         trace = Path("tcpdump.log")
         capture_opts = ["--immediate-mode", "-U"] if calls <= CALLS else []
         capture_buffer_kib = 65536 if calls >= 400 else 16384
-        cap = start(cleanup, ["taskset", "-c", "2,3", "tcpdump", "-B", str(capture_buffer_kib), *capture_opts, "-i", "lo",
+        cap = start(cleanup, ["taskset", "-c", cpu_list(generator_cpus), "tcpdump", "-B", str(capture_buffer_kib), *capture_opts, "-i", "lo",
                                "-w", str(capture),
                                "udp"], trace, env)
         ready(cap, lambda: "listening on" in trace.read_text())
-        uas = start(cleanup, sipp(ROOT / "lab/sipp/p0-uas-g729.xml", "192.168.56.30", 22000, calls), Path("uas.log"), env)
+        uas = start(cleanup, sipp(ROOT / "lab/sipp/p0-uas-g729.xml", "192.168.56.30", 22000, calls, generator_cpus), Path("uas.log"), env)
         ready(uas, lambda: "192.168.56.30:5060" in subprocess.check_output(["ss", "-H", "-lun"], text=True))
         clock_before = frequencies()
         identity, before = cpu_ticks(media.pid)
         started = time.monotonic()
-        uac = start(cleanup, sipp(Path("uac.xml"), "192.168.56.10", 21000, calls) +
+        uac = start(cleanup, sipp(Path("uac.xml"), "192.168.56.10", 21000, calls, generator_cpus) +
                     ["192.168.56.20:5060", "-r", str(caps), "-rp", "1000"], Path("uac.log"), env)
+        if cpus == RYZEN_CPUS:
+            # Popen já executou taskset, mas a troca da máscara ainda pode estar pendente.
+            ready(uac, lambda: os.sched_getaffinity(uac.pid) == set(generator_cpus))
+            if os.sched_getaffinity(sip.pid) != set(sbc_cpus) or any(
+                os.sched_getaffinity(p.pid) != set(generator_cpus) for p in (cap, uas)
+            ):
+                raise ValueError("Afinidade observada das engines, captura ou SIPp divergente")
         if uac.wait(timeout=27) or uas.wait(timeout=27):
             raise RuntimeError("SIPp encerrou com falha")
         elapsed = time.monotonic() - started
@@ -200,16 +216,57 @@ def run_processes(rtpengine, opensips, library, config, env, codec, variant, sou
                     "cpu_s_por_chamada": seconds / calls, "mhz_antes": clock_before, "mhz_depois": clock_after}}
 
 
-def setup(runtime_index, inputs):
-    if os.readlink("/proc/self/ns/net") == os.readlink("/proc/1/ns/net"):
+def check_network(docker_ryzen):
+    current_ns = os.readlink("/proc/self/ns/net")
+    shares_pid_one = current_ns == os.readlink("/proc/1/ns/net")
+    if docker_ryzen:
+        if not Path("/.dockerenv").is_file() or not shares_pid_one:
+            raise ValueError("Ryzen exige o namespace descartável do próprio contêiner Docker")
+        for family in ("-4", "-6"):
+            if subprocess.check_output(["ip", family, "route", "show", "table", "all", "default"]).strip():
+                raise ValueError("Namespace Docker tem rota padrão")
+    elif shares_pid_one:
         raise ValueError("Use um namespace descartável de rede")
     links = json.loads(subprocess.check_output(["ip", "-j", "link"]))
     if [link["ifname"] for link in links] != ["lo"]:
         raise ValueError("Namespace deve conter apenas loopback")
+    return current_ns
+
+
+def ryzen_profile():
+    import fcntl
+
+    try:
+        lock = Path("/reservation/bridge.lock").stat()
+        fd = os.fstat(9)
+        if (fd.st_dev, fd.st_ino) != (lock.st_dev, lock.st_ino):
+            raise ValueError("O descritor do launcher não corresponde à trava Ryzen")
+        fcntl.flock(9, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError as error:
+        raise ValueError("Execute RC.2 Ryzen pelo launcher com a trava do volume") from error
+    cpus = (*RYZEN_CPUS[0], *RYZEN_CPUS[1])
+    if os.sched_getaffinity(0) != set(cpus):
+        raise ValueError("Configure o cpuset Docker com as quatro CPUs reservadas do Ryzen")
+    siblings = {str(cpu): Path(f"/sys/devices/system/cpu/cpu{cpu}/topology/thread_siblings_list")
+                .read_text(encoding="ascii").strip() for cpu in cpus}
+    if len(set(siblings.values())) != len(cpus):
+        raise ValueError("As CPUs do Ryzen compartilham irmãos SMT")
+    binary = shutil.which("sipp")
+    if binary is None or digest(Path(binary)) != RYZEN_SIPP_SHA256:
+        raise ValueError("SIPp Ryzen diverge do binário pinado para a bancada")
+    return {"ambiente": "docker_wsl2_ryzen", "irmaos_smt": siblings, "sipp_sha256": RYZEN_SIPP_SHA256}
+
+
+def setup(runtime_index, inputs, *, docker_ryzen=False):
+    check_network(docker_ryzen)
     index = json.loads(runtime_index.read_bytes())
-    runtime = Path(index["diretorio"]).resolve(strict=True)
-    if not re.fullmatch(r"/var/tmp/luminor-candidate-9ce3c17\.[A-Za-z0-9]+/runtime\.[A-Za-z0-9]+", str(runtime)):
+    archived = index["diretorio"]
+    runtime = RYZEN_RUNTIME.resolve(strict=True) if docker_ryzen else Path(archived).resolve(strict=True)
+    origin = archived if docker_ryzen else str(runtime)
+    if not re.fullmatch(r"/var/tmp/luminor-candidate-9ce3c17\.[A-Za-z0-9]+/runtime\.[A-Za-z0-9]+", str(origin)):
         raise ValueError("Runtime pareado fora da área reservada")
+    if docker_ryzen and runtime != RYZEN_RUNTIME:
+        raise ValueError("Runtime do Ryzen deve estar extraído no diretório local reservado")
     checked = {file: digest(runtime / file) for file in BINARIES}
     if checked != index["sha256"]:
         raise ValueError("Hashes do runtime pareado divergentes")
@@ -227,6 +284,7 @@ def main():
     parser.add_argument("--runtime", type=Path, required=True)
     parser.add_argument("--inputs", type=Path, required=True)
     parser.add_argument("--evidencias", type=Path, required=True)
+    parser.add_argument("--docker-ryzen", action="store_true")
     parser.add_argument("--series", type=int, choices=(1, 3), default=3)
     parser.add_argument("--calls", type=int, default=CALLS)
     parser.add_argument("--caps", type=int, default=CAPS)
@@ -236,13 +294,17 @@ def main():
         parser.error("A fixture de quatro segundos exige rampa de até três segundos")
     os.umask(0o077)
     inputs = args.inputs.resolve(strict=True)
-    runtime, binaries = setup(args.runtime, inputs)
+    cpus = RYZEN_CPUS if args.docker_ryzen else NATIVE_CPUS
+    platform = ryzen_profile() if args.docker_ryzen else {}
+    runtime, binaries = setup(args.runtime, inputs, docker_ryzen=args.docker_ryzen)
     out = args.evidencias.resolve()
     out.mkdir(mode=0o700)
     report = {"escopo": "comparacao_exploratoria_local", "core": "9ce3c1744d85bc00feae68e2681fae94373be468",
               "iniciado_em_utc": datetime.now(timezone.utc).isoformat(), "runtime_sha256": binaries,
-              "cpus_sbc": [0, 1], "cpus_gerador": [2, 3], "chamadas": args.calls, "caps": args.caps, "midia_s": 4,
+              "cpus_sbc": list(cpus[0]), "cpus_gerador": list(cpus[1]), "chamadas": args.calls, "caps": args.caps, "midia_s": 4,
               "ordem": list(ORDER), "series": args.series, "rodadas": [], "status": "EM_ANDAMENTO"}
+    if args.docker_ryzen:
+        report.update(platform, namespace_rede=os.readlink("/proc/self/ns/net"))
     checkpoint = out / "comparacao.json"
     save(checkpoint, report)
     for iteration in range(1, args.series + 1):
@@ -256,7 +318,8 @@ def main():
                 save(checkpoint, report)
                 print(path.name, flush=True)
                 try:
-                    row.update(round_run(path, runtime, inputs, codec, variant, args.calls, args.caps), status="PASS_EXPLORATORIO")
+                    row.update(round_run(path, runtime, inputs, codec, variant, args.calls, args.caps, cpus),
+                               status="PASS_EXPLORATORIO")
                 except (OSError, RuntimeError, ValueError, KeyError, subprocess.SubprocessError) as error:
                     row.update(status="INVALIDO", motivo=str(error))
                     report["status"] = "INVALIDO"
