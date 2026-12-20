@@ -68,6 +68,81 @@ static int check(const char *name, const char *wire, const str *in, const str *o
 	return 1;
 }
 
+
+static int check_window(const char *wire, enum luminor_rtcp_window_kind kind, int reverse,
+		int64_t epoch, int64_t next, uint32_t ingress, uint32_t egress)
+{
+	const str from = {"A", 1}, to = {"B", 1}, branch = {"br2", 3};
+	struct luminor_rtcp_window got;
+	unsigned char before[sizeof got];
+	bencode_buffer_t buffer;
+	bencode_item_t *root;
+	int rc;
+
+	memset(&got, 0xa5, sizeof got);
+	memcpy(before, &got, sizeof got);
+	if (bencode_buffer_init(&buffer))
+		return 1;
+	root = bencode_decode_expect(&buffer, wire, (int)strlen(wire), BENCODE_DICTIONARY);
+	rc = luminor_rtcp_window_from_ng(root, kind, &from, &to, &branch, reverse, &got);
+	bencode_buffer_free(&buffer);
+	if (epoch == 0)
+		return !(rc < 0 && !memcmp(before, &got, sizeof got));
+	return !(rc == 0 && got.epoch == epoch && got.next_epoch == next &&
+			got.ingress == ingress && got.egress == egress && got.generation[0] == '1');
+}
+
+static int window_unit(void)
+{
+	static const char opened[] =
+		"d19:luminor_rtcp_answerd11:created_seci1700000000e12:created_useci15e5:epochi22e14:fro"
+		"m_monologuei0e8:from_tag1:A10:generation32:1111111111111111111111111111111112:observed"
+		"_seci1700000001e13:observed_useci20e12:to_monologuei7e6:to_tag1:B10:via_branch3:br2e6:"
+		"result2:oke";
+	static const char cut[] =
+		"d18:luminor_rtcp_offerd5:epochi23e10:generation32:1111111111111111111111111111111112:o"
+		"bserved_seci1700000002e13:observed_useci30e14:previous_epochi22ee6:result2:oke";
+	static const char closed[] =
+		"d7:createdi1700000000e10:created_usi15e23:luminor_rtcp_closed_seci1700000002e24:lumino"
+		"r_rtcp_closed_useci30e18:luminor_rtcp_epochi22e23:luminor_rtcp_generation32:1111111111"
+		"11111111111111111111116:result2:oke";
+	static const char bad_epoch[] =
+		"d18:luminor_rtcp_offerd5:epochi22e10:generation32:1111111111111111111111111111111112:o"
+		"bserved_seci1700000002e13:observed_useci30e14:previous_epochi22ee6:result2:oke";
+	static const char bad_time[] =
+		"d19:luminor_rtcp_answerd11:created_seci1700000000e12:created_useci15e5:epochi22e14:fro"
+		"m_monologuei0e8:from_tag1:A10:generation32:1111111111111111111111111111111112:observed"
+		"_seci1700000001e13:observed_useci1000000e12:to_monologuei7e6:to_tag1:B10:via_branch3:b"
+		"r2e6:result2:oke";
+	static const char bad_tag[] =
+		"d19:luminor_rtcp_answerd11:created_seci1700000000e12:created_useci15e5:epochi22e14:fro"
+		"m_monologuei0e8:from_tag1:A10:generation32:1111111111111111111111111111111112:observed"
+		"_seci1700000001e13:observed_useci20e12:to_monologuei7e6:to_tag5:wrong10:via_branch3:br"
+		"2e6:result2:oke";
+	static const char bad_id[] =
+		"d19:luminor_rtcp_answerd11:created_seci1700000000e12:created_useci15e5:epochi22e14:fro"
+		"m_monologuei0e8:from_tag1:A10:generation32:1111111111111111111111111111111112:observed"
+		"_seci1700000001e13:observed_useci20e12:to_monologuei4294967296e6:to_tag1:B10:via_branc"
+		"h3:br2e6:result2:oke";
+	static const char warning[] =
+		"d7:createdi1700000000e10:created_usi15e23:luminor_rtcp_closed_seci1700000002e24:lumino"
+		"r_rtcp_closed_useci30e18:luminor_rtcp_epochi22e23:luminor_rtcp_generation32:1111111111"
+		"11111111111111111111116:result2:ok7:warning12:not measurede";
+
+	if (check_window(opened, LUMINOR_RTCP_WINDOW_OPEN, 0, 22, 0, 0, 7) ||
+			check_window(opened, LUMINOR_RTCP_WINDOW_OPEN, 1, 22, 0, 7, 0) ||
+			check_window(cut, LUMINOR_RTCP_WINDOW_CUT, 0, 22, 23, 0, 0) ||
+			check_window(closed, LUMINOR_RTCP_WINDOW_CLOSE, 0, 22, 0, 0, 0) ||
+			check_window(bad_epoch, LUMINOR_RTCP_WINDOW_CUT, 0, 0, 0, 0, 0) ||
+			check_window(bad_time, LUMINOR_RTCP_WINDOW_OPEN, 0, 0, 0, 0, 0) ||
+			check_window(bad_tag, LUMINOR_RTCP_WINDOW_OPEN, 0, 0, 0, 0, 0) ||
+			check_window(bad_id, LUMINOR_RTCP_WINDOW_OPEN, 0, 0, 0, 0, 0) ||
+			check_window(warning, LUMINOR_RTCP_WINDOW_CLOSE, 0, 0, 0, 0, 0))
+		return 1;
+	puts("RTCP windows: positive, reverse orientation and invalid receipt controls passed");
+	return 0;
+}
+
 static int unit(void)
 {
 	const str a = {"A", 1}, b = {"B", 1};
@@ -142,7 +217,7 @@ int main(int argc, char **argv)
 	str in, out;
 
 	if (argc == 1)
-		return unit();
+		return unit() || window_unit();
 	if (argc != 2 && argc != 4) {
 		fprintf(stderr, "usage: %s [reply.bencode [ingress-tag egress-tag]]\n", argv[0]);
 		return 2;

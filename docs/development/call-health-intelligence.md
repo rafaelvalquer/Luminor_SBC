@@ -1871,3 +1871,42 @@ A Lightsail repetiu a renegociação NG em CQ e LQ sob fila exclusiva no lote `~
 | Lightsail proof/lq.pcap | `e482671e2f198c0d5bc1021c92203d782e14f30d83ad3b83165bc289df54599a` |
 
 Reproduza com `lab/verify-p7-rtcp-quality.sh --epoch-hep` e `LUMINOR_RTCP_PROOF_BINARY` apontando para a candidata. O replay `TestPostgresRTCPEpochTransitions` usa `epochs.json` e `epochs.hex` no diretório de evidências, derivados da configuração viva e dos seis datagramas HEP da prova. A revisão independente conferiu ordem dos locks, saturação e mutações concorrentes e identificou a restrição de controle NG. O gate QG7 de custo e a prova completa com re-INVITE e recibos persistentes do OpenSIPS seguem pendentes.
+
+### Journal de recibos RTCP do OpenSIPS
+
+A candidata OpenSIPS 3.6.10 oferece `media_rtcp_windows=1` no RTP Relay, em conjunto com `media_observations=1`. O módulo usa a identidade comercial e o par de tags congelados no primeiro offer. Respostas de negociações posteriores comparam o Call-ID NG, o nó efetivamente usado, as tags e o ramo antes de copiar o recibo. Na direção reversa, os IDs são recolocados na ordem comercial de ingresso e egresso. A reoferta consulta a chave congelada sem sobrescrevê-la.
+
+A fila assíncrona copia apenas valores. O worker emite `E_LUMINOR_RTCP_WINDOW` para uma assinatura flatstore própria, separada do arquivo de Routing Trace e das observações finais. O bit de capacidade do RTP Relay protege o layout ampliado da estrutura compartilhada pelos dois módulos. Uma configuração anterior mantém os registros m1 e m2 e segue sem linhas w1. A candidata desta etapa não ativa a assinatura em serviços persistentes.
+
+`w1` contém nó, geração do OpenSIPS, chamada lógica, tentativa, digest da sessão NG, ramo, operação, geração do RTPengine, revisão da mídia, próxima revisão, criação NG, horário do recibo e os IDs em ordem comercial. Abertura e fechamento levam a criação. O corte conserva a revisão anterior e indica a revisão pendente. Identificadores de tag, endereços e SDP ficam fora do arquivo. O fechamento depende de abertura anterior para a mesma geração e revisão; uma resposta em cache com revisão igual ou anterior não reabre a janela.
+
+A abertura registra a aplicação NG durante a preparação da resposta SIP 2xx. O callback B2B fornece o status mesmo quando não há uma mensagem SIP parseada. O journal, sozinho, não atesta que o 2xx foi transmitido ou que o ACK chegou. O coletor persistente ainda precisa confirmar o desfecho comercial e tratar recibos ausentes ou atrasados. Rollback por resposta negativa, SDP tardio em ACK, codec diferido e ativação persistente continuam em etapas próprias.
+
+A prova offline em Debian executou dois failovers PCMA 503 → 200 e comparou o journal com os recibos NG no PCAP. Houve duas aberturas e dois fechamentos. Na rodada com re-INVITE, uma chamada iniciou a renegociação no ingresso e a outra no egresso. O auditor conferiu quatro aberturas, dois cortes e dois fechamentos, as mesmas pernas orientadas, a revisão por relatório e a ausência de recibos nas tentativas recusadas. Em ambas as rodadas, a lista NG terminou vazia.
+
+A reprodução em PostgreSQL 17.12 usou as quatro observações de mídia terminais do journal nativo e as janelas exportadas somente após a conferência SIP/NG/HEP. O executável Linux do spool gravou 20 dos 28 relatórios capturados. Os oito da revisão pendente e qualquer atribuição a 503 ficaram fora do histórico. Os controles de legado passaram com a opção desligada e com o RTP Relay anterior pareado ao RTPengine novo no OpenSIPS. `go vet ./...`, a suíte Go com Race Detector e ASan/UBSan no parser e fila passaram.
+
+Para reproduzir a emissão em laboratório, use `LUMINOR_MEDIA_TEST_RTCP_WINDOW_JOURNAL=1` com a candidata OpenSIPS, RTPengine com recibos habilitados e `lab/verify-p7-media-concurrent.sh`. Adicione `LUMINOR_MEDIA_TEST_RTCP_WINDOW_REINVITE=1` para o caso com re-INVITE. O verificador `lab/check-p7-rtcp-window-reinvite.py` pode exportar `bindings.json` após validar `call.pcap`, `windows.w1`, `journal` e `attempts.r1`. Junte `windows.hex` extraído da porta HEP e `routing` do mesmo ensaio e use `LUMINOR_RTCP_WINDOW_JOURNAL_PROOF_DIR` no teste `TestPostgresRTCPWindowJournalReinvite`.
+
+| Artefato offline | SHA-256 |
+| --- | --- |
+| rtp_relay.so | `28cf7828c13dc9470f06a325458b409000e6fba3538e34004d47d0fca790c2d6` |
+| rtpengine.so do OpenSIPS | `79904b676149b66c556353962c560fdbe608c5ab0ef48f840249f693c989a5c4` |
+| Failover call.pcap | `eb8e0588861ed27738b09ffd4eea907b8842164195f1f1c062cd98c853cb35da` |
+| Failover windows.w1 | `f4c6141ed5558282eeb0576c0ea4ddbd5fb9a8ddd99cabfe1f742f175c74e14c` |
+| Re-INVITE call.pcap | `710c5f91686a2d6703de654310bf5c6b87d7816e907e212623f58ea07ae5036b` |
+| Re-INVITE windows.w1 | `52cf76bbd70d8ec533307c808341e4cbf1eea07999048b5e7ca3bde63ca18911` |
+| bindings.json | `05318a1f93fd7a3b3cb037947ea9bd55e3272a4e2da0282c184eb3856c8acf00` |
+| windows.hex | `6c4b0cde557b8ed95af907e768b172d00e9b8c17c56bed34e8b9d74ac362581e` |
+
+A Lightsail repetiu o failover e os dois sentidos do re-INVITE sob `~/luminor-lab/aws-suite.lock`, no pacote `~/luminor-lab/packages/p7-opensips-rtcp-windows-59e738f9d328`. A primeira tentativa esbarrou no acesso do UID da fixture aos módulos em um diretório privado. O staging em `/tmp` também não comportou os binários. O executor final usou uma área descartável no SSD, verificou hashes e preservou as interfaces, rotas, firewall, listeners e console HTTP 200. Cada ensaio terminou com a lista de sessões NG vazia e com o mesmo conjunto de recibos verificado offline.
+
+| Artefato Lightsail | SHA-256 |
+| --- | --- |
+| Bundle | `59e738f9d32877b048395159d9cdeba7a629822769b2a79ccb2a672c194fc7a8` |
+| proof/failover/call.pcap | `26b909179e2f114ee6f582754260e36bf5f72c6cb3da047165f5a60dcf7d261a` |
+| proof/failover/windows.w1 | `306b0f8589f60f0d1e4e2a67966799da1294b3c1c02e04aef58b5a80aad227b0` |
+| proof/reinvite/call.pcap | `07ee4837a4df4c4300686ff8667173547f29bb8f4a0407945b1795b857385678` |
+| proof/reinvite/windows.w1 | `9f960e8f6e3cf851c70fcefb2a3d4e67149fda598d5e91843c4cce5034e23fd6` |
+
+As revisões independentes conferiram o lock do contexto, o ownership da fila, o código 2xx disponível no callback e a guarda de layout do módulo. QG4 cobre o parser, o formatador e a fila nativa instrumentados. O custo QG7, autenticação do coletor em serviço, semântica para rollback e codec diferido e manutenção persistente do journal continuam pendentes.

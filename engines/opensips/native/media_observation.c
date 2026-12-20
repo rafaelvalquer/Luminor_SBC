@@ -110,6 +110,58 @@ static int format_media(const struct luminor_media_observation *event,
 	return (int)used;
 }
 
+
+static int format_window(const struct luminor_media_observation *event, char *out, size_t capacity)
+{
+	char line[LUMINOR_MEDIA_LINE_SIZE];
+	const struct luminor_rtcp_window *window = &event->window;
+	const char *kind;
+	int written;
+
+	if (!out || !event->attempt || event->node[0] == '_' ||
+			!token(event->node, sizeof event->node) ||
+			!digest(event->generation, sizeof event->generation) ||
+			!digest(event->logical_call, sizeof event->logical_call) ||
+			!digest(event->ng_session_sha256, sizeof event->ng_session_sha256) ||
+			(event->branch[0] && !token(event->branch, sizeof event->branch)) ||
+			!digest(window->generation, sizeof window->generation) ||
+			window->epoch < 1 || window->observed_us < 1000000 ||
+			window->observed_us > INT64_C(253402300799999999))
+		return -1;
+	switch (event->window_kind) {
+	case LUMINOR_RTCP_WINDOW_OPEN:
+		if (window->next_epoch || window->created_us < 1000000 ||
+				window->created_us > window->observed_us || window->ingress == window->egress)
+			return -1;
+		kind = "open";
+		break;
+	case LUMINOR_RTCP_WINDOW_CUT:
+		if (window->next_epoch <= window->epoch || window->created_us || window->ingress || window->egress)
+			return -1;
+		kind = "cut";
+		break;
+	case LUMINOR_RTCP_WINDOW_CLOSE:
+		if (window->next_epoch || window->created_us < 1000000 ||
+				window->created_us > window->observed_us || window->ingress || window->egress)
+			return -1;
+		kind = "close";
+		break;
+	default:
+		return -1;
+	}
+
+	written = snprintf(line, sizeof line, "w1|%s|%s|%s|%" PRIu32 "|%s|%s|%s|%s|%" PRId64
+			"|%" PRId64 "|%" PRId64 "|%" PRId64 "|%" PRIu32 "|%" PRIu32 "\n",
+			event->node, event->generation, event->logical_call, event->attempt,
+			event->ng_session_sha256, event->branch[0] ? event->branch : "-", kind, window->generation,
+			window->epoch, window->next_epoch, window->created_us, window->observed_us,
+			window->ingress, window->egress);
+	if (written < 0 || (size_t)written >= sizeof line || (size_t)written >= capacity)
+		return -1;
+	memcpy(out, line, (size_t)written + 1);
+	return written;
+}
+
 int luminor_media_format_m1(const struct luminor_media_observation *event,
 		char *out, size_t capacity)
 {
@@ -121,6 +173,8 @@ int luminor_media_format(const struct luminor_media_observation *event,
 {
 	int quality = 0;
 
+	if (event && event->window_kind != LUMINOR_RTCP_WINDOW_NONE)
+		return format_window(event, out, capacity);
 	if (event) {
 		const struct luminor_rtcp_quality *a = &event->quality[0], *b = &event->quality[1];
 		quality = (a->samples || b->samples) &&

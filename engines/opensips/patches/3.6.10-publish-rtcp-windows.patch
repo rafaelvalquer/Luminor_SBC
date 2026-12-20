@@ -1,0 +1,459 @@
+--- a/modules/rtp_relay/rtp_relay.h
++++ b/modules/rtp_relay/rtp_relay.h
+@@ -35,6 +35,9 @@
+ #define RTP_RELAY_SESS_MEDIA_CAPTURE (1U << 2)
+ /* Only a caller advertising this bit provides the quality field below. */
+ #define RTP_RELAY_SESS_RTCP_QUALITY (1U << 3)
++#define RTP_RELAY_SESS_FINAL_ANSWER (1U << 4)
++/* Only a caller advertising this bit provides the window fields below. */
++#define RTP_RELAY_SESS_RTCP_WINDOW (1U << 5)
+ 
+ /* The session owns these bytes. A zero tag length means no verified offer. */
+ struct rtp_relay_media_key {
+@@ -49,6 +52,8 @@
+ 	struct luminor_media_stats *stats;
+ 	int offer_leg, branch, matched, decoded;
+ 	struct luminor_rtcp_quality *quality; /* Two caller-owned sides, delete only. */
++	struct luminor_rtcp_window *window;
++	int window_decoded;
+ };
+ 
+ struct rtp_relay_session {
+--- a/modules/rtp_relay/rtp_relay_ctx.h
++++ b/modules/rtp_relay/rtp_relay_ctx.h
+@@ -112,10 +112,14 @@
+ 	char call[65];
+ 	int attempt;
+ 	struct rtp_relay_media_key media;
++	char rtp_generation[33];
++	int64_t window_epoch;
++	int window_open;
+ };
+ 
+ extern int rtp_relay_test_media_attempt_log;
+ extern int rtp_relay_media_rtcp_quality;
++extern int rtp_relay_media_rtcp_windows;
+ int rtp_relay_media_attempt(struct sip_msg *, str *, str *, str *, int *);
+ 
+ struct rtp_relay_sess {
+--- a/modules/rtp_relay/rtp_relay.c
++++ b/modules/rtp_relay/rtp_relay.c
+@@ -142,6 +142,7 @@
+ static const param_export_t mod_params[] = {
+ 	{"media_observations", INT_PARAM, &media_observations},
+ 	{"media_rtcp_quality", INT_PARAM, &rtp_relay_media_rtcp_quality},
++	{"media_rtcp_windows", INT_PARAM, &rtp_relay_media_rtcp_windows},
+ 	{"codec_transactions", INT_PARAM, &rtp_relay_codec_transactions},
+ 	{"codec_transition_reoffers", INT_PARAM, &rtp_relay_codec_transition_reoffers},
+ 	{"codec_deferred_reoffers", INT_PARAM, &rtp_relay_codec_deferred_reoffers},
+@@ -217,12 +218,17 @@
+ 		LM_ERR("media_rtcp_quality must be 0 or 1 and requires media_observations when enabled\n");
+ 		return -1;
+ 	}
++	if (rtp_relay_media_rtcp_windows != 0 &&
++			(rtp_relay_media_rtcp_windows != 1 || !media_observations)) {
++		LM_ERR("media_rtcp_windows requires media_observations and must be 0 or 1\n");
++		return -1;
++	}
+ 	if (rtp_relay_ctx_init() < 0) {
+ 		LM_ERR("could not initialize rtp_relay ctx\n");
+ 		return -1;
+ 	}
+ 	if (media_observations) {
+-		if (luminor_media_sink_init() < 0) {
++		if (luminor_media_sink_init(rtp_relay_media_rtcp_windows) < 0) {
+ 			LM_ERR("could not initialize media observations\n");
+ 			return -1;
+ 		}
+--- a/modules/rtp_relay/rtp_relay_ctx.c
++++ b/modules/rtp_relay/rtp_relay_ctx.c
+@@ -43,6 +43,7 @@
+ static int media_attempt_tm_idx = -1;
+ int rtp_relay_test_media_attempt_log;
+ int rtp_relay_media_rtcp_quality;
++int rtp_relay_media_rtcp_windows;
+ static int rtp_relay_deferred_tm_idx = -1;
+ static rtpe_direction_v1_f rtp_relay_direction;
+ static rtpe_direction_v2_f rtp_relay_direction_with_codec;
+@@ -967,6 +968,10 @@
+ 	memset(&info, 0, sizeof info);
+ 	info.body = body;
+ 	info.msg = ps->rpl;
++	/* A generated B2B reply may have no parsed SIP message. The callback
++	 * reports the status of the reply being built. */
++	if (ps->code >= 200 && ps->code < 300)
++		info.flags |= RTP_RELAY_SESS_FINAL_ANSWER;
+ 	LM_RTP_DBG("sess=%p late=%d ongoing=%d index=%d\n",
+ 			sess, rtp_sess_late(sess), rtp_sess_ongoing(sess), leg->index);
+ 
+@@ -2072,12 +2077,16 @@
+ 	return 0;
+ }
+ 
++static void media_attempt_receipt(struct rtp_relay_sess *sess,
++		enum luminor_rtcp_window_kind kind, const struct luminor_rtcp_window *receipt);
++
+ static int rtp_relay_offer_generation(struct rtp_relay_session *info,
+ 		struct rtp_relay_ctx *ctx, struct rtp_relay_sess *sess,
+ 		int leg, str *body, long long generation)
+ {
+ 	str ret_body, transaction_flags;
+-	struct rtp_relay_media_exchange capture;
++	struct rtp_relay_media_exchange capture = {0};
++	struct luminor_rtcp_window window;
+ 	str *global_flags = ctx && ctx->flags.s ? &ctx->flags : NULL;
+ 	int ret;
+ 
+@@ -2140,6 +2149,13 @@
+ 		capture.key->attempted = 1;
+ 		info->flags |= RTP_RELAY_SESS_MEDIA_CAPTURE;
+ 		info->media = &capture;
++	} else if (rtp_relay_media_rtcp_windows && sess->media_attempt && sess->media_attempt->window_open &&
++			str_match(&sess->relay->name, &rtpengine_provider_name)) {
++		capture = (struct rtp_relay_media_exchange){
++			.key = &sess->media_attempt->media, .branch = sess->index, .window = &window,
++		};
++		info->flags |= RTP_RELAY_SESS_RTCP_WINDOW;
++		info->media = &capture;
+ 	}
+ 	ret = sess->relay->funcs.offer(info, &sess->server, body,
+ 			RTP_RELAY_FLAGS(RTP_RELAY_PEER(leg), RTP_RELAY_FLAGS_IP),
+@@ -2149,8 +2165,10 @@
+ 			global_flags,
+ 			RTP_RELAY_FLAGS(leg, RTP_RELAY_FLAGS_SELF),
+ 			RTP_RELAY_FLAGS(RTP_RELAY_PEER(leg), RTP_RELAY_FLAGS_PEER));
+-	info->flags &= ~RTP_RELAY_SESS_MEDIA_CAPTURE;
++	info->flags &= ~(RTP_RELAY_SESS_MEDIA_CAPTURE | RTP_RELAY_SESS_RTCP_WINDOW);
+ 	info->media = NULL;
++	if (ret >= 0 && capture.window_decoded)
++		media_attempt_receipt(sess, LUMINOR_RTCP_WINDOW_CUT, &window);
+ 	if (generation)
+ 		pkg_free(transaction_flags.s);
+ 	if (ret < 0) {
+@@ -2179,6 +2197,8 @@
+ 		int leg, str *body, long long generation, int final)
+ {
+ 	str ret_body, transaction_flags;
++	struct rtp_relay_media_exchange capture = {0};
++	struct luminor_rtcp_window window;
+ 	str *global_flags = ctx && ctx->flags.s ? &ctx->flags : NULL;
+ 	int ret;
+ 
+@@ -2230,6 +2250,19 @@
+ 			return -1;
+ 		global_flags = &transaction_flags;
+ 	}
++	if (rtp_relay_media_rtcp_windows && sess->media_attempt &&
++			sess->media_attempt->media.tag_len[RTP_RELAY_CALLER] &&
++			((info->flags & RTP_RELAY_SESS_FINAL_ANSWER) ||
++			 (info->msg && info->msg != FAKED_REPLY && info->msg->first_line.type == SIP_REPLY &&
++			  info->msg->first_line.u.reply.statuscode >= 200 &&
++			  info->msg->first_line.u.reply.statuscode < 300)) &&
++			str_match(&sess->relay->name, &rtpengine_provider_name)) {
++		capture = (struct rtp_relay_media_exchange){
++			.key = &sess->media_attempt->media, .branch = sess->index, .window = &window,
++		};
++		info->flags |= RTP_RELAY_SESS_RTCP_WINDOW;
++		info->media = &capture;
++	}
+ 	ret = sess->relay->funcs.answer(info, &sess->server, body,
+ 			RTP_RELAY_FLAGS(RTP_RELAY_PEER(leg), RTP_RELAY_FLAGS_IP),
+ 			RTP_RELAY_FLAGS(RTP_RELAY_PEER(leg), RTP_RELAY_FLAGS_TYPE),
+@@ -2238,6 +2271,8 @@
+ 			global_flags,
+ 			RTP_RELAY_FLAGS(leg, RTP_RELAY_FLAGS_SELF),
+ 			RTP_RELAY_FLAGS(RTP_RELAY_PEER(leg), RTP_RELAY_FLAGS_PEER));
++	info->flags &= ~RTP_RELAY_SESS_RTCP_WINDOW;
++	info->media = NULL;
+ 	if (generation)
+ 		pkg_free(transaction_flags.s);
+ 	if (ret < 0) {
+@@ -2250,6 +2285,8 @@
+ 			return -2;
+ 		}
+ 	}
++	if (capture.window_decoded)
++		media_attempt_receipt(sess, LUMINOR_RTCP_WINDOW_OPEN, &window);
+ 	if (!generation || final)
+ 		rtp_sess_reset_ongoing(sess);
+ 	return 1;
+@@ -2261,17 +2298,12 @@
+ 	return rtp_relay_answer_generation(info, ctx, sess, leg, body, 0, 0);
+ }
+ 
+-/* Called only after the terminal NG reply has supplied owned counters. */
+-static void media_attempt_observe(const struct rtp_relay_sess *sess,
++static void media_attempt_identify(const struct rtp_relay_sess *sess,
+ 		struct luminor_media_observation *obs)
+ {
+ 	const struct rtp_relay_media_attempt *id = sess->media_attempt;
+-	struct timeval tv;
+ 	int n;
+ 
+-	if (gettimeofday(&tv, NULL) < 0)
+-		return;
+-	obs->observed_us = (int64_t)tv.tv_sec * 1000000 + tv.tv_usec;
+ 	memcpy(obs->node, id->node, sizeof id->node);
+ 	memcpy(obs->generation, id->generation, sizeof id->generation);
+ 	memcpy(obs->logical_call, id->call, sizeof id->call);
+@@ -2281,13 +2313,47 @@
+ 	obs->ng_session_sha256[n] = '\0';
+ 	if (sess->index != RTP_RELAY_ALL_BRANCHES)
+ 		snprintf(obs->branch, sizeof obs->branch, "br%d", sess->index);
++}
++
++/* Called only after the terminal NG reply has supplied owned counters. */
++static void media_attempt_observe(const struct rtp_relay_sess *sess,
++		struct luminor_media_observation *obs)
++{
++	struct timeval tv;
++
++	if (gettimeofday(&tv, NULL) < 0)
++		return;
++	obs->observed_us = (int64_t)tv.tv_sec * 1000000 + tv.tv_usec;
++	media_attempt_identify(sess, obs);
+ 	luminor_media_sink_offer(obs);
++}
++
++static void media_attempt_receipt(struct rtp_relay_sess *sess,
++		enum luminor_rtcp_window_kind kind, const struct luminor_rtcp_window *receipt)
++{
++	struct rtp_relay_media_attempt *id = sess->media_attempt;
++	struct luminor_media_observation event = {.window_kind = kind, .window = *receipt};
++
++	if (id->window_epoch && memcmp(id->rtp_generation, receipt->generation, sizeof id->rtp_generation))
++		return;
++	if (kind == LUMINOR_RTCP_WINDOW_OPEN) {
++		/* Cached replies must not reopen a revision that was already cut. */
++		if (receipt->epoch <= id->window_epoch)
++			return;
++		memcpy(id->rtp_generation, receipt->generation, sizeof id->rtp_generation);
++		id->window_epoch = receipt->epoch;
++	} else if (!id->window_open || receipt->epoch != id->window_epoch) {
++		return;
++	}
++	media_attempt_identify(sess, &event);
++	id->window_open = luminor_media_sink_offer(&event) && kind == LUMINOR_RTCP_WINDOW_OPEN;
+ }
+ 
+ static int rtp_relay_delete(struct rtp_relay_session *info,
+ 		struct rtp_relay_ctx *ctx, struct rtp_relay_sess *sess, int leg, int final)
+ {
+ 	struct luminor_media_observation observation;
++	struct luminor_rtcp_window window;
+ 	struct rtp_relay_media_exchange capture = {0};
+ 	int ret;
+ 	if (!sess->relay) {
+@@ -2331,13 +2397,19 @@
+ 			capture.quality = observation.quality;
+ 			info->flags |= RTP_RELAY_SESS_RTCP_QUALITY;
+ 		}
++		if (rtp_relay_media_rtcp_windows && sess->media_attempt->window_open) {
++			capture.window = &window;
++			info->flags |= RTP_RELAY_SESS_RTCP_WINDOW;
++		}
+ 		info->media = &capture;
+ 	}
+ 	ret = sess->relay->funcs.delete(info, &sess->server,
+ 			(ctx && ctx->delete.s?&ctx->flags:NULL),
+ 			RTP_RELAY_FLAGS(leg, RTP_RELAY_FLAGS_DELETE));
+-	info->flags &= ~(RTP_RELAY_SESS_MEDIA_CAPTURE | RTP_RELAY_SESS_RTCP_QUALITY);
++	info->flags &= ~(RTP_RELAY_SESS_MEDIA_CAPTURE | RTP_RELAY_SESS_RTCP_QUALITY | RTP_RELAY_SESS_RTCP_WINDOW);
+ 	info->media = NULL;
++	if (ret >= 0 && capture.window_decoded)
++		media_attempt_receipt(sess, LUMINOR_RTCP_WINDOW_CLOSE, &window);
+ 	if (ret >= 0 && capture.decoded) {
+ 		media_attempt_observe(sess, &observation);
+ 		/* A retry of the same teardown must not publish a new timestamp. */
+--- a/modules/rtpengine/rtpengine.c
++++ b/modules/rtpengine/rtpengine.c
+@@ -2966,10 +2966,69 @@
+ 	memcpy(key->node_digest, node_digest, sizeof node_digest);
+ }
+ 
++/* The actual request and selected node are still owned at this boundary. */
++static void rtpe_window_receipt(enum rtpe_operation op, const struct ng_flags_parse *ng,
++		const str *node, bencode_item_t *reply, struct rtp_relay_media_exchange *media)
++{
++	const struct rtp_relay_media_key *key = media->key;
++	unsigned char call_digest[32], node_digest[32];
++	char branch_text[24];
++	str callid, from = STR_NULL, to = STR_NULL, expected = STR_NULL, wire_branch;
++	enum luminor_rtcp_window_kind kind;
++	int reverse = 0;
++
++	if (!media->window || !key->tag_len[RTP_RELAY_CALLER] ||
++			!node->s || node->len <= 0 ||
++			!bencode_dictionary_get_str(ng->dict, "call-id", &callid) || callid.len <= 0)
++		return;
++	sha256((const unsigned char *)callid.s, callid.len, call_digest, 0);
++	sha256((const unsigned char *)node->s, node->len, node_digest, 0);
++	if (memcmp(key->call_digest, call_digest, sizeof call_digest) ||
++			memcmp(key->node_digest, node_digest, sizeof node_digest))
++		return;
++	if (media->branch != RTP_RELAY_ALL_BRANCHES) {
++		expected.len = snprintf(branch_text, sizeof branch_text, "br%d", media->branch);
++		if (expected.len <= 0 || (size_t)expected.len >= sizeof branch_text)
++			return;
++		expected.s = branch_text;
++	}
++	if (bencode_dictionary_get_str(ng->dict, "via-branch", &wire_branch) &&
++			!str_match(&wire_branch, &expected))
++		return;
++	switch (op) {
++	case OP_ANSWER: {
++		str ingress = { (char *)key->tags[RTP_RELAY_CALLER], key->tag_len[RTP_RELAY_CALLER] };
++		str egress = { (char *)key->tags[RTP_RELAY_CALLEE], key->tag_len[RTP_RELAY_CALLEE] };
++
++		if (!bencode_dictionary_get_str(ng->dict, "from-tag", &from) ||
++				!bencode_dictionary_get_str(ng->dict, "to-tag", &to))
++			return;
++		reverse = str_match(&from, &egress) && str_match(&to, &ingress);
++		if (!reverse && !(str_match(&from, &ingress) && str_match(&to, &egress)))
++			return;
++		kind = LUMINOR_RTCP_WINDOW_OPEN;
++		break;
++	}
++	case OP_OFFER:
++		kind = LUMINOR_RTCP_WINDOW_CUT;
++		break;
++	case OP_DELETE:
++		if (bencode_dictionary_get_str(ng->dict, "from-tag", &from) ||
++				bencode_dictionary_get_str(ng->dict, "via-branch", &wire_branch))
++			return;
++		kind = LUMINOR_RTCP_WINDOW_CLOSE;
++		break;
++	default:
++		return;
++	}
++	media->window_decoded = luminor_rtcp_window_from_ng(reply, kind, &from, &to, &expected,
++			reverse, media->window) == 0;
++}
++
+ static bencode_item_t *rtpe_function_call(bencode_buffer_t *bencbuf, struct sip_msg *msg,
+ 	enum rtpe_operation op, str *flags_str, str *body_in, pv_spec_t *spvar,
+ 	struct rtpe_set *set, str *snode, bencode_item_t *extra_dict, int pinned_delete,
+-	struct rtp_relay_media_exchange *media)
++	struct rtp_relay_media_exchange *media, int capture_window)
+ {
+ 	struct ng_flags_parse ng_flags;
+ 	bencode_item_t *resp;
+@@ -3130,8 +3189,12 @@
+ 			}
+ 		}
+ 	} while (cp == NULL);
+-	if (media && !bencode_dictionary_get_strcmp(resp, "result", "ok"))
+-		rtpe_media_request(op, &ng_flags, &node->rn_url, media);
++	if (media && !bencode_dictionary_get_strcmp(resp, "result", "ok")) {
++		if (!capture_window || op == OP_DELETE)
++			rtpe_media_request(op, &ng_flags, &node->rn_url, media);
++		if (capture_window)
++			rtpe_window_receipt(op, &ng_flags, &node->rn_url, resp, media);
++	}
+ 	RTPE_STOP_READ();
+ 	rtpe_free_ignore_node(ignore_list);
+ 	LM_DBG("proxy reply: %.*s\n", ret, cp);
+@@ -3196,7 +3259,7 @@
+ 
+ static int rtpe_function_call_simple_target(struct sip_msg *msg, enum rtpe_operation op,
+ 		str *flags_str, struct rtpe_set *set, str *node, pv_spec_t *spvar, int pinned_delete,
+-		struct rtp_relay_media_exchange *media, int capture_quality)
++		struct rtp_relay_media_exchange *media, int capture_quality, int capture_window)
+ {
+ 	bencode_buffer_t bencbuf;
+ 	struct rtpe_ctx *ctx;
+@@ -3205,7 +3268,7 @@
+ 	if (set_rtpengine_set_from_avp(msg) == -1)
+ 		return -1;
+ 
+-	ret = rtpe_function_call(&bencbuf, msg, op, flags_str, NULL, spvar, set, node, NULL, pinned_delete, media);
++	ret = rtpe_function_call(&bencbuf, msg, op, flags_str, NULL, spvar, set, node, NULL, pinned_delete, media, capture_window);
+ 	if (!ret)
+ 		return -1;
+ 	if (pinned_delete && bencode_dictionary_get_strcmp(ret, "result", "ok")) {
+@@ -3246,16 +3309,16 @@
+ static int rtpe_function_call_simple(struct sip_msg *msg, enum rtpe_operation op,
+ 		str *flags_str, struct rtpe_set *set, str *node, pv_spec_t *spvar)
+ {
+-	return rtpe_function_call_simple_target(msg, op, flags_str, set, node, spvar, 0, NULL, 0);
++	return rtpe_function_call_simple_target(msg, op, flags_str, set, node, spvar, 0, NULL, 0, 0);
+ }
+ 
+ static bencode_item_t *rtpe_function_call_ok_target(bencode_buffer_t *bencbuf, struct sip_msg *msg,
+ 		enum rtpe_operation op, str *flags_str, str *body, pv_spec_t *spvar,
+-		struct rtpe_set *set, str *node, bencode_item_t *dict, struct rtp_relay_media_exchange *media)
++		struct rtpe_set *set, str *node, bencode_item_t *dict, struct rtp_relay_media_exchange *media, int capture_window)
+ {
+ 	bencode_item_t *ret;
+ 
+-	ret = rtpe_function_call(bencbuf, msg, op, flags_str, body, spvar, set, node, dict, 0, media);
++	ret = rtpe_function_call(bencbuf, msg, op, flags_str, body, spvar, set, node, dict, 0, media, capture_window);
+ 	if (!ret)
+ 		return NULL;
+ 
+@@ -3272,7 +3335,7 @@
+ 		enum rtpe_operation op, str *flags_str, str *body, pv_spec_t *spvar,
+ 		struct rtpe_set *set, str *node, bencode_item_t *dict)
+ {
+-	return rtpe_function_call_ok_target(bencbuf, msg, op, flags_str, body, spvar, set, node, dict, NULL);
++	return rtpe_function_call_ok_target(bencbuf, msg, op, flags_str, body, spvar, set, node, dict, NULL, 0);
+ }
+ 
+ 
+@@ -4214,7 +4277,7 @@
+ static int
+ rtpengine_offer_answer_body(struct sip_msg *msg, str *flags, str *node,
+ 		pv_spec_t *spvar, str *body, str *outbody, struct rtpe_set *set, int op,
+-		struct rtp_relay_media_exchange *media)
++		struct rtp_relay_media_exchange *media, int capture_window)
+ {
+ 	bencode_buffer_t bencbuf;
+ 	bencode_item_t *dict;
+@@ -4230,7 +4293,7 @@
+ 		oldbody = *body;
+ 	}
+ 
+-	dict = rtpe_function_call_ok_target(&bencbuf, msg, op, flags, &oldbody, spvar, set, node, NULL, media);
++	dict = rtpe_function_call_ok_target(&bencbuf, msg, op, flags, &oldbody, spvar, set, node, NULL, media, capture_window);
+ 	if (!dict)
+ 		return -1;
+ 
+@@ -4274,7 +4337,7 @@
+ 	str newbody;
+ 	pv_value_t val;
+ 	int ret = rtpengine_offer_answer_body(msg, flags, node,
+-			spvar, body, (bpvar?&newbody:NULL), NULL, op, NULL);
++			spvar, body, (bpvar?&newbody:NULL), NULL, op, NULL, 0);
+ 	if (ret < 0)
+ 		return -1;
+ 	/* if we have a variable to store into, use it */
+@@ -5407,7 +5470,8 @@
+ 		return -1;
+ 	ret = rtpengine_offer_answer_body(sess->msg, newflags, node,
+ 			&media_pvar, sess->body, body, rset, OP_OFFER,
+-			(sess->flags & RTP_RELAY_SESS_MEDIA_CAPTURE) ? sess->media : NULL);
++			(sess->flags & (RTP_RELAY_SESS_MEDIA_CAPTURE | RTP_RELAY_SESS_RTCP_WINDOW)) ? sess->media : NULL,
++			sess->flags & RTP_RELAY_SESS_RTCP_WINDOW);
+ 	pkg_free(newflags->s);
+ 	if (ret >= 0) {
+ 		if (pv_get_spec_value(sess->msg, &media_pvar, &val) >= 0)
+@@ -5437,7 +5501,9 @@
+ 	if (!newflags)
+ 		return -1;
+ 	ret = rtpengine_offer_answer_body(sess->msg, newflags, &server->node,
+-			NULL, sess->body, body, rset, OP_ANSWER, NULL);
++			NULL, sess->body, body, rset, OP_ANSWER,
++			(sess->flags & RTP_RELAY_SESS_RTCP_WINDOW) ? sess->media : NULL,
++			sess->flags & RTP_RELAY_SESS_RTCP_WINDOW);
+ 	pkg_free(newflags->s);
+ 	return ret;
+ }
+@@ -5464,7 +5530,7 @@
+ 	ret = rtpe_function_call_simple_target(msg, OP_DELETE, newflags, rset, &server->node, NULL,
+ 			(sess->flags & RTP_RELAY_SESS_PENDING_CODEC_DELETE) && server->node.len,
+ 			(sess->flags & RTP_RELAY_SESS_MEDIA_CAPTURE) ? sess->media : NULL,
+-			sess->flags & RTP_RELAY_SESS_RTCP_QUALITY);
++			sess->flags & RTP_RELAY_SESS_RTCP_QUALITY, sess->flags & RTP_RELAY_SESS_RTCP_WINDOW);
+ 	if (is_dummy_sip_msg(msg) == 0)
+ 		release_dummy_sip_msg(msg);
+ 	pkg_free(newflags->s);

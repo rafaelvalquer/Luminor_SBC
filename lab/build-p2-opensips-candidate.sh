@@ -80,7 +80,7 @@ else
 fi
 if [[ $allocation_faults == 1 ]]; then
     python3 "$repo/lab/inject-p2-recovery-allocation-faults.py" "$PWD"
-    printf '%s\n' 'Somente laboratório. OpenSIPS com falhas de alocação instrumentadas.' > "$out/INSTRUMENTED"
+    printf '%s\n' 'Somente laboratÃ³rio. OpenSIPS com falhas de alocaÃ§Ã£o instrumentadas.' > "$out/INSTRUMENTED"
 fi
 if [[ $send_failure == 1 ]]; then
     python3 "$repo/lab/inject-p2-recovery-send-failure.py" "$PWD"
@@ -100,6 +100,7 @@ patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-capture-rtcp-quality.patc
 if [[ $ordered_shutdown == 1 ]]; then
     patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-order-media-writer-shutdown.patch"
 fi
+patch -F0 -p1 < "$repo/engines/opensips/patches/3.6.10-publish-rtcp-windows.patch"
 native="$repo/engines/opensips/native"
 install -m 0644 "$native"/media_observation.{c,h} "$native"/media_queue.{c,h} modules/rtp_relay/
 install -m 0644 "$native/media_sink.h" modules/rtp_relay/luminor_media_sink.h

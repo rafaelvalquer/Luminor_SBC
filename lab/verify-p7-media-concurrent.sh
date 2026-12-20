@@ -87,6 +87,13 @@ if [[ $hep_monologues == 1 ]]; then monologue_probe=(--rtcp-monologues); fi
 hep_receipts=${LUMINOR_MEDIA_TEST_RTCP_HEP_RECEIPTS:-0}
 [[ $hep_receipts == 0 || ( $hep_receipts == 1 && $hep_monologues == 1 ) ]]
 if [[ $hep_receipts == 1 ]]; then monologue_probe+=(--rtcp-receipts); fi
+window_journal=${LUMINOR_MEDIA_TEST_RTCP_WINDOW_JOURNAL:-0}
+[[ $window_journal == 0 || ( $window_journal == 1 && $hep_receipts == 1 ) ]]
+window_reinvite=${LUMINOR_MEDIA_TEST_RTCP_WINDOW_REINVITE:-0}
+[[ $window_reinvite == 0 || ( $window_reinvite == 1 && $window_journal == 1 ) ]]
+reinvite_probe=()
+if [[ $window_reinvite == 1 ]]; then reinvite_probe=(--rtcp-window-reinvite); fi
+
 if [[ $hep == 1 ]]; then
     for artifact in hep-listener.log hep.json; do
         [[ ! -e "$proof/$artifact" && ! -L "$proof/$artifact" ]]
@@ -96,7 +103,7 @@ quality_probe=()
 quality_daemon=()
 if [[ $quality == 1 ]]; then
     [[ $shutdown == 0 && $abandoned == 0 && ${LUMINOR_MEDIA_TEST_ROTATION:-0} == 0 ]]
-    quality_probe=(--rtcp-quality "${switch_probe[@]}")
+    quality_probe=(--rtcp-quality "${switch_probe[@]}" "${reinvite_probe[@]}")
     quality_daemon=(--mos=lq)
 fi
 if [[ $abandoned_timeout == 1 ]]; then [[ $abandoned == 1 ]]; fi
@@ -125,6 +132,11 @@ fi
 if [[ $native_quality == 1 ]]; then
     sed -i '/^modparam("rtp_relay", "media_observations", 1)$/a modparam("rtp_relay", "media_rtcp_quality", 1)' "$root/sip.cfg"
     grep -Fxq 'modparam("rtp_relay", "media_rtcp_quality", 1)' "$root/sip.cfg"
+fi
+if [[ $window_journal == 1 ]]; then
+    sed -i '/^modparam("rtp_relay", "media_observations", 1)$/a modparam("rtp_relay", "media_rtcp_windows", 1)' "$root/sip.cfg"
+    sed -i "/subscribe_event(\"E_LUMINOR_MEDIA_OBSERVATION\"/a\    subscribe_event(\"E_LUMINOR_RTCP_WINDOW\", \"flatstore:$root/windows\");" "$root/sip.cfg"
+    grep -Fq "flatstore:$root/windows" "$root/sip.cfg"
 fi
 if [[ $prometheus == 1 ]]; then
     LUMINOR_SBC_SIP_METRICS=1 LUMINOR_PATCHED_MODULE_DIR="$candidate" \
@@ -329,7 +341,9 @@ save_round() {
         done
         grep -E '^m[12][|]' "$root/routing" >"$output/$out_media"
         [[ $(wc -l <"$output/$out_media") == 4 ]]
-        [[ $(grep -c '^m2|' "$output/$out_media" || true) == "$expected_quality" ]]
+        if [[ $window_reinvite == 0 ]]; then
+            [[ $(grep -c '^m2|' "$output/$out_media" || true) == "$expected_quality" ]]
+        fi
         expected_rows=8
     fi
     tail -n 14 "$root/journal" >"$output/journal"
@@ -342,13 +356,28 @@ save_round() {
 
 [[ $(wc -l <"$root/journal") == 14 ]]
 save_round "$proof"
-if [[ $quality == 1 ]]; then
+if [[ $quality == 1 && $window_reinvite == 0 ]]; then
     python3 "$repo/lab/check-p7-media-call-correlation.py" "$proof/call.pcap" "$proof/journal" "$proof/attempts.r1" \
         --concurrent "${quality_probe[@]}" "${monologue_probe[@]}" >"$proof/correlation.json"
 fi
-if [[ $hep == 1 ]]; then
+if [[ $hep == 1 && $window_reinvite == 0 ]]; then
     python3 -B "$repo/lab/check-p7-rtcp-hep.py" "$proof/call.pcap" \
         --correlation "$proof/correlation.json" >"$proof/hep.json"
+fi
+if [[ $window_journal == 1 ]]; then
+    expected_windows=$((4 + 4 * window_reinvite))
+    for _ in {1..30}; do
+        if [[ -f "$root/windows" ]] && [[ $(wc -l <"$root/windows") == "$expected_windows" ]]; then break; fi
+        sleep .1
+    done
+    install -m 0600 "$root/windows" "$proof/windows.w1"
+    if [[ $window_reinvite == 1 ]]; then
+        python3 -B "$repo/lab/check-p7-rtcp-window-reinvite.py" "$proof/call.pcap" \
+            "$proof/windows.w1" "$proof/journal" "$proof/attempts.r1" >"$proof/windows.log"
+    else
+        python3 -B "$repo/lab/check-p7-rtcp-window-journal.py" "$proof/call.pcap" \
+            "$proof/correlation.json" "$proof/windows.w1" >"$proof/windows.log"
+    fi
 fi
 if [[ $rotation == 1 ]]; then
     rotation_probe=()

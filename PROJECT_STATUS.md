@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Journal OpenSIPS dos recibos RTCP em re-INVITE
+
+A candidata 3.6.10 publica recibos de abertura, corte e fechamento em um journal dedicado. Dois failovers PCMA corresponderam às tentativas atendidas e, nos re-INVITEs iniciados nas duas pernas, o journal registrou quatro aberturas, dois cortes e dois fechamentos. O replay do spool com fatos terminais reais gravou 20 relatórios HEP e recusou oito da revisão pendente. A Lightsail repetiu o failover e os dois sentidos de re-INVITE com rede, firewall e Alpha preservados. O leitor persistente do journal e a prova com rollback e codec diferido continuam pendentes. [Contrato e evidências](docs/development/call-health-intelligence.md#journal-de-recibos-rtcp-do-opensips)
+
 ## Revisão de mídia impede atribuição RTCP durante oferta pendente
 
 A candidata RTPengine identifica cada revisão do caminho no HEP e nos recibos NG. Em CQ e LQ, os mesmos endpoints, tags e IDs produziram uma revisão antes da oferta, outra enquanto aguardavam resposta e uma terceira após a confirmação. No replay pelo binário do spool, quatro RTCPs foram gravados e os dois da oferta pendente foram recusados, inclusive com a janela anterior estendida. A Lightsail repetiu a prova sob fila exclusiva com rede, firewall e Alpha preservados. O transporte persistente dos recibos pelo OpenSIPS e a homologação de desempenho continuam pendentes. [Contrato e capturas](docs/development/call-health-intelligence.md#invalidação-do-vínculo-rtcp-durante-renegociação)

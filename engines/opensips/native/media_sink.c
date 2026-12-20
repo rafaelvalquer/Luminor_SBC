@@ -35,7 +35,7 @@ struct media_sink {
 _Static_assert(ATOMIC_LONG_LOCK_FREE == 2, "media counters require lock-free atomics");
 
 static struct media_sink *sink;
-static event_id_t media_event = EVI_ERROR;
+static event_id_t media_event = EVI_ERROR, window_event = EVI_ERROR;
 
 static void increment(enum media_counter counter)
 {
@@ -69,7 +69,7 @@ static int media_register_stats(void)
 }
 #endif
 
-int luminor_media_sink_init(void)
+int luminor_media_sink_init(int windows)
 {
 	sink = shm_malloc(sizeof(*sink));
 	if (!sink)
@@ -81,6 +81,11 @@ int luminor_media_sink_init(void)
 	media_event = evi_publish_event(str_init("E_LUMINOR_MEDIA_OBSERVATION"));
 	if (media_event == EVI_ERROR)
 		return -1;
+	if (windows) {
+		window_event = evi_publish_event(str_init("E_LUMINOR_RTCP_WINDOW"));
+		if (window_event == EVI_ERROR)
+			return -1;
+	}
 #ifdef STATISTICS
 	if (media_register_stats() < 0)
 		return -1;
@@ -101,7 +106,7 @@ int luminor_media_sink_enabled(void)
 	return sink != NULL;
 }
 
-void luminor_media_sink_offer(const struct luminor_media_observation *observation)
+int luminor_media_sink_offer(const struct luminor_media_observation *observation)
 {
 	static const enum media_counter counters[] = {
 		[LUMINOR_MEDIA_QUEUE_OK] = MEDIA_ENQUEUED,
@@ -110,7 +115,10 @@ void luminor_media_sink_offer(const struct luminor_media_observation *observatio
 		[LUMINOR_MEDIA_QUEUE_CLOSED] = MEDIA_QUEUE_CLOSED,
 	};
 
-	increment(counters[luminor_media_queue_offer(&sink->queue, observation)]);
+	enum luminor_media_queue_result result = luminor_media_queue_offer(&sink->queue, observation);
+
+	increment(counters[result]);
+	return result == LUMINOR_MEDIA_QUEUE_OK;
 }
 
 static void media_publish(const struct luminor_media_observation *observation)
@@ -120,7 +128,9 @@ static void media_publish(const struct luminor_media_observation *observation)
 	evi_params_t params = { .first = &param, .last = &param };
 	int length;
 
-	if (evi_probe_event(media_event) <= 0) {
+	event_id_t event = observation->window_kind == LUMINOR_RTCP_WINDOW_NONE ? media_event : window_event;
+
+	if (event == EVI_ERROR || evi_probe_event(event) <= 0) {
 		increment(MEDIA_EVI_UNAVAILABLE);
 		return;
 	}
@@ -132,7 +142,7 @@ static void media_publish(const struct luminor_media_observation *observation)
 
 	/* Flatstore appends its own LF and may mutate the string while writing. */
 	param.val.s = (str){line, length - 1};
-	increment(evi_raise_event(media_event, &params) < 0 ? MEDIA_EVI_ERROR : MEDIA_EVI_OK);
+	increment(evi_raise_event(event, &params) < 0 ? MEDIA_EVI_ERROR : MEDIA_EVI_OK);
 }
 
 #ifdef OPENSIPS_ORDERED_MEDIA_SHUTDOWN

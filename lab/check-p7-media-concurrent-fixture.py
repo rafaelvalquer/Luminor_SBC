@@ -152,7 +152,7 @@ class Lane:
         }
 
 
-def drive(quality=False, source_switch=False):
+def drive(quality=False, source_switch=False, window_reinvite=False):
     with ExitStack() as stack:
         first = Lane(stack, LANES[0], 0x12340000, quality)
         second = Lane(stack, LANES[1], 0x12340001 + 0x100, quality)
@@ -166,7 +166,11 @@ def drive(quality=False, source_switch=False):
         second.answer()
         assert set(request("list")["calls"]) == active
         first.sample("both-active", active=active, quiet=second.call.legs + [second.primary])
+        if window_reinvite:
+            first.call.renegotiate(0, "resume")
         second.sample("both-active", active=active, quiet=first.call.legs + [first.primary])
+        if window_reinvite:
+            second.call.renegotiate(1, "resume")
         request("query", first.ng_id)
         first.finish(surviving={second.ng_id})
         if quality:
@@ -185,10 +189,13 @@ if __name__ == "__main__":
     parser.add_argument("--profile", type=Path)
     parser.add_argument("--rtcp-quality", action="store_true")
     parser.add_argument("--rtcp-source-switch", action="store_true")
+    parser.add_argument("--rtcp-window-reinvite", action="store_true")
     args = parser.parse_args()
+    if args.rtcp_window_reinvite and (not args.rtcp_quality or args.profile is not None):
+        parser.error("--rtcp-window-reinvite requires the RTCP call fixture")
     if args.rtcp_source_switch and (not args.rtcp_quality or args.profile is not None):
         parser.error("--rtcp-source-switch requires the RTCP call fixture")
     if args.profile is None:
-        drive(args.rtcp_quality, args.rtcp_source_switch)
+        drive(args.rtcp_quality, args.rtcp_source_switch, args.rtcp_window_reinvite)
     else:
         profile(args.profile)

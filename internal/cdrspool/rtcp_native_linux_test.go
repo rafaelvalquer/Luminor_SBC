@@ -3,6 +3,7 @@
 package cdrspool
 
 import (
+	"bytes"
 	"context"
 	"encoding/hex"
 	"encoding/json"
@@ -306,5 +307,89 @@ func TestPostgresRTCPEpochTransitions(t *testing.T) {
 	var total int
 	if err := pool.QueryRow(ctx, "SELECT count(*) FROM "+table).Scan(&total); err != nil || total != 4 {
 		t.Fatalf("expected four attributed reports: count=%d err=%v", total, err)
+	}
+}
+
+// TestPostgresRTCPWindowJournalReinvite consumes bindings witnessed by the
+// OpenSIPS journal and cross-checked with the SIP/NG capture.
+func TestPostgresRTCPWindowJournalReinvite(t *testing.T) {
+	dir := os.Getenv("LUMINOR_RTCP_WINDOW_JOURNAL_PROOF_DIR")
+	if dir == "" {
+		t.Skip("requires the verified OpenSIPS journal and re-INVITE capture")
+	}
+	ctx, pool, schema := rtcpPostgresProof(t)
+	facts, err := os.ReadFile(filepath.Join(dir, "routing"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	mediaTable := pgx.Identifier{schema, "call_media_attempt"}.Sanitize()
+	parents := 0
+	for _, line := range bytes.Split(facts, []byte{'\n'}) {
+		if !bytes.HasPrefix(line, []byte("m1|")) && !bytes.HasPrefix(line, []byte("m2|")) {
+			continue
+		}
+		event, err := parseMediaAttemptLine(line, "fixture-node")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := persistMediaAttempt(ctx, pool, mediaTable, event); err != nil {
+			t.Fatal(err)
+		}
+		parents++
+	}
+	if parents != 4 {
+		t.Fatalf("expected terminal media facts from both failed and answered attempts, got %d", parents)
+	}
+	var rows []rtcpAdmissionBinding
+	readRTCPBindingFixture(t, dir, "bindings.json", &rows)
+	bySession := make(map[string][]rtcpAdmissionBinding)
+	for _, row := range rows {
+		if row.Attempt != 2 || row.NGBranch != "br2" || row.Epoch <= 0 || row.Generation == "" {
+			t.Fatalf("unexpected answer binding: %+v", row)
+		}
+		bySession[row.Session] = append(bySession[row.Session], row)
+	}
+	if len(rows) != 4 || len(bySession) != 2 {
+		t.Fatal("expected four verified epochs across two sessions")
+	}
+	deliver := RTCPObservationSink(rtcpWriterProof(t, ctx, pool, schema), schema)
+	var socket string
+	if binary := os.Getenv("LUMINOR_LAB_RTCP_ADMISSION_BINARY"); binary != "" {
+		socket = rtcpAdmissionCommandProof(t, binary, schema)
+	} else {
+		socket, _, _ = rtcpAdmissionProof(t, ctx, deliver)
+	}
+	accepted, pending := 0, 0
+	for _, packet := range readRTCPNativePackets(t, dir, "windows.hex") {
+		observation, err := mediatrace.DecodeRTCPHEP(packet, 271)
+		if err != nil || observation == nil || observation.Path == nil {
+			t.Fatalf("invalid captured observation: %v", err)
+		}
+		bindings := bySession[hex.EncodeToString(observation.SessionKey[:])]
+		if len(bindings) != 2 {
+			t.Fatal("report escaped the two expected windows of its session")
+		}
+		want := rtcpRejected
+		for _, binding := range bindings {
+			if binding.Epoch == observation.Path.Epoch {
+				want = rtcpAccepted
+			}
+		}
+		frame := encodeRTCPAdmission(t, rtcpAdmissionRequest{Version: 2, Packet: packet, Bindings: &bindings})
+		if got := rtcpExchange(t, socket, frame, nil, false); got != want {
+			t.Fatalf("epoch %d: got %q, want %q", observation.Path.Epoch, got, want)
+		}
+		if want == rtcpAccepted {
+			accepted++
+		} else {
+			pending++
+		}
+	}
+	table := pgx.Identifier{schema, "call_media_rtcp_observation"}.Sanitize()
+	var persisted, refused int
+	err = pool.QueryRow(ctx, "SELECT count(*),count(*) FILTER(WHERE attempt<>2) FROM "+table).Scan(&persisted, &refused)
+	if err != nil || accepted != 20 || pending != 8 || persisted != accepted || refused != 0 {
+		t.Fatalf("expected 20 accepted and 8 pending reports, got accepted=%d pending=%d persisted=%d refused=%d: %v",
+			accepted, pending, persisted, refused, err)
 	}
 }
