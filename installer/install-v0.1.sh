@@ -66,7 +66,7 @@ helper=$installer/../lab/install-alpha-console.sh
 [[ -f $helper && -f $installer/install.sh && -f $installer/install-telemetry.sh ]] || die 'installer helpers are missing'
 exec 9>/run/lock/luminor-sbc-unified.lock
 flock -n 9 || die 'another unified installation is in progress'
-work=$(mktemp -d /run/luminor-unified.XXXXXXXX)
+work=$(mktemp -d /var/tmp/luminor-unified.XXXXXXXX)
 policy=/usr/sbin/policy-rc.d
 saved_policy=''
 policy_active=0

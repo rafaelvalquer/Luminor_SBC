@@ -1,0 +1,60 @@
+#!/usr/bin/env bash
+# Start one phase of the dedicated, no-NIC QEMU reboot fixture.
+set -Eeuo pipefail
+umask 077
+export LC_ALL=C
+[[ $# == 2 ]]
+fixture=$(realpath -e -- "$1")
+phase=$2
+[[ $phase == prepare || $phase == check ]]
+for disk in root journal input evidence; do
+    [[ -f $fixture/$disk.raw && ! -L $fixture/$disk.raw ]]
+done
+[[ ! -e $fixture/$phase.serial.log && ! -e $fixture/$phase.host-status ]]
+if [[ $phase == check ]]; then
+    [[ $(cat "$fixture/prepare.host-status") == 0 && $(cat "$fixture/queue-offline.status") == 0 ]]
+fi
+(cd "$fixture" && sha256sum --check --strict input-disk.sha256)
+kernel=/boot/vmlinuz-6.12.122+deb13-amd64
+initrd=/boot/initrd.img-6.12.122+deb13-amd64
+[[ -f $kernel && -f $initrd ]]
+finish() {
+    local status=$?
+    trap - EXIT
+    printf '%s\n' "$status" >"$fixture/$phase.host-status"
+    exit "$status"
+}
+trap finish EXIT
+timeout --kill-after=15s 1000s qemu-system-x86_64 \
+    -L /usr/share/qemu -bios /usr/share/seabios/bios.bin \
+    -machine q35,accel=tcg -cpu max -smp 2 -m 1024 -nodefaults -nic none \
+    -display none -monitor none -no-reboot -serial "file:$fixture/$phase.serial.log" \
+    -kernel "$kernel" -initrd "$initrd" \
+    -append 'root=/dev/vda rw noresume console=ttyS0,115200n8' \
+    -drive "if=virtio,file=$fixture/root.raw,format=raw,cache=none" \
+    -drive "if=virtio,file=$fixture/journal.raw,format=raw,cache=none" \
+    -drive "if=virtio,file=$fixture/input.raw,format=raw,cache=none,readonly=on" \
+    -drive "if=virtio,file=$fixture/evidence.raw,format=raw,cache=none"
+(cd "$fixture" && sha256sum --check --strict input-disk.sha256)
+grep -Fq "LUMINOR_W2_REBOOT_${phase^^}_STATUS=0" "$fixture/$phase.serial.log"
+grep -Eq 'reboot: Power down|Powering off' "$fixture/$phase.serial.log"
+[[ $(debugfs -R "cat /$phase.status" "$fixture/evidence.raw" 2>/dev/null) == 0 ]]
+if [[ $phase == prepare ]]; then
+    # The guest is fully stopped. Read the queue from its disk, without
+    # mounting it or allowing the admission service to drain it first.
+    mkdir -m 0700 "$fixture/offline-queue"
+    debugfs -R "rdump /var/lib/luminor-rtcp-capture $fixture/offline-queue" "$fixture/root.raw" >"$fixture/queue-extraction.log" 2>&1
+    debugfs -R "dump /proof/queue-before.sha256 $fixture/queue-before.sha256" "$fixture/evidence.raw" >>"$fixture/queue-extraction.log" 2>&1
+    queue=$fixture/offline-queue/luminor-rtcp-capture
+    manifest=$fixture/queue-before.sha256
+    [[ -s $manifest && -d $queue ]]
+    (cd "$queue" && sha256sum --check --strict --quiet "$manifest")
+    [[ $(find "$queue" -maxdepth 1 -type f -name '*.cdr' -printf . | wc -c) == "$(wc -l <"$manifest")" ]]
+    printf 'verified_queue_files=%s\n' "$(wc -l <"$manifest")" >"$fixture/queue-offline.log"
+    printf '0\n' >"$fixture/queue-offline.status"
+else
+    before=$(debugfs -R 'cat /proof/boot-before.txt' "$fixture/evidence.raw" 2>/dev/null)
+    after=$(debugfs -R 'cat /proof/boot-after.txt' "$fixture/evidence.raw" 2>/dev/null)
+    [[ $before && $after && $before != "$after" ]]
+fi
+printf 'W2_QEMU_%s=PASS\n' "${phase^^}"

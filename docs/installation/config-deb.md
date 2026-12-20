@@ -8,6 +8,39 @@ bash installer/packages/build-config-deb.sh 0.1.0~dev1 /tmp/luminor-config-deb
 
 O diretório deve ser novo. O build gera `luminor-sbc-config_0.1.0~dev1_all.deb` e `SHA256SUMS`. O pacote contém o preflight, a sonda NG, exemplos de configuração e unidades systemd. A versão de desenvolvimento abrange as engines SIP e RTP. API, agente e interface administrativa ainda dependem dos seus pacotes.
 
+## Preflight W2 em VM com pouca memória
+
+O instalador unificado usa `mktemp -d /var/tmp/luminor-unified.XXXXXXXX` para preparar os artefatos no filesystem em disco. O lock continua em `/run/lock/luminor-sbc-unified.lock`. Reserve espaço suficiente em `/var/tmp` para os pacotes comprimidos, as extrações das engines e o Alpha. O diretório é privado, criado com `umask 077`, e removido pelo trap existente ao concluir ou recusar uma entrada. Após queda abrupta ou SIGKILL, pode restar um diretório privado em disco com material da instalação. A manutenção deve identificar o diretório específico, verificar que nenhuma instalação está ativa e remover os resíduos conforme a política de temporários do host e a proteção dos dados.
+
+O ensaio de 20/12/2026 usou o bundle W2 final de `1ac52da` com o spool corrigido de `a36b8f6`. A comparação foi realizada no mesmo Debian 13 descartável com systemd, 1 GiB, 2 CPUs, namespace de rede só com loopback e `/run` de 100.663.296 bytes. Com a montagem de journal privada e o perfil validado, execute ambos os wrappers com os mesmos argumentos `--release-dir`, `--manifest-sha256`, `--profile`, `--media`, `--private-ip`, `--node`, `--offline`, `--observability-storage`, `--rtcp-w2-capture-id`, `--rtcp-w2-deferred` e `--validate-input`. A versão do bundle anterior retornou código 2 e `No space left on device`. A versão do repositório retornou código 0, inclusive após a tentativa de instalação. O hash incorreto foi recusado e os diretórios temporários de ambas as versões foram removidos. A instalação candidata chegou à migração 20 e falhou posteriormente na inicialização da API por entrega de credencial. A matriz instalada e a homologação integral continuam pendentes nesse ambiente.
+
+Evidências locais em `.worktrees/p7-w2-deferred/w2-scratch-preflight-c8ada06`. Os hashes SHA-256 de `preflight-old.log`, `preflight-current-after.log` e `preflight-negative.log` são, respectivamente, `6595760c91818fb94f24b5235f051197f3673de5c3a53c73b42b5c3e3828654b`, `e62b8a9420f41361fc23235fa3f4df9ffcdf04b517766ab0193fa366eec06bb2` e `e7a1b5f481b073a7418577fc00db1cd23c7b98b9473f6d48b452ccb1d8aff945`. O wrapper anterior tem SHA-256 `56c2a9b7301d1039d0dcdf6056e6f6ce92edabcc2b40d5a4c5d0a5d504640949` e o candidato tem `a22b5bd4478fe45c77db61ed4d376a4e486cb42d662b0842d51591deb7ae023a`.
+
+A revisão independente confirmou a ausência de contrato externo com a área temporária anterior e a preservação de `flock`, dos controles de integridade e da limpeza existente. QG1, QG2, QG8 e QG9 têm evidência para o recorte de preflight. QG5 e QG6 mantêm os controles de lock e permissões, com a limitação de resíduos após interrupção abrupta. QG10 do preflight tem revisão e artefato identificado. A integração completa e o QG6 da entrega nativa de credenciais continuam pendentes no guest. Não houve mudança de processamento SIP/RTP, memória de engines ou caminho crítico de chamadas.
+
+## Reboot persistente W2 em QEMU
+
+A fixture de laboratório usa quatro discos ext4 novos e UUIDs distintos para raiz, journal, entrada somente leitura e evidências. O kernel local é `6.12.122+deb13-amd64` e o QEMU TCG é 10.0.13. O guest tem 1 GiB, duas CPUs e nenhuma NIC. A raiz de origem precisa conter `udev`, D-Bus, os módulos do kernel correspondente e cache APT offline. O pacote completo do kernel usado no último ensaio foi `linux-image-6.12.122+deb13-amd64=6.12.122-1`, com `udev=257.13-1~deb13u1` e `dbus=1.16.6-0+deb13u1`. O bundle de entrada traz o manifesto de artefatos e recebe o wrapper do checkout, identificado no manifesto da fixture.
+
+Execute no host Linux de bancada com as ferramentas QEMU e ext4 disponíveis, usando diretórios novos e o bundle W2 aprovado. Faça a fase `check` somente quando a fase `prepare` e a verificação offline da fila terminarem com status 0.
+
+```bash
+sudo bash lab/build-p7-w2-deferred-reboot-fixture.sh CLEAN_ROOT_TAR W2_RELEASE NEW_FIXTURE
+sudo bash lab/run-p7-w2-deferred-reboot-qemu.sh NEW_FIXTURE prepare
+sudo bash lab/run-p7-w2-deferred-reboot-qemu.sh NEW_FIXTURE check
+```
+
+O verificador espera 12 chamadas e 96 recibos W2 antes do reboot, mais três chamadas com admissão suspensa. O host deve verificar a fila em disco após desligamento limpo. Em outro boot ID, o verificador exige montagens e journals preservados, fila vazia, identidade comercial e chaves de cada observação associados aos recibos W2, ausência de expiração ou conflitos e repetição das 12 chamadas. Esses critérios ainda não foram executados até o fim. A fixture testa a entrega nativa de um valor fictício em uma unidade com UID distinto e as mesmas diretivas de isolamento da API antes da instalação.
+
+| Tentativa | Resultado preservado |
+| --- | --- |
+| `fixture-v3` | Tempo limite dos três dispositivos por UUID na raiz sem `udev`. Serial SHA-256 `1dacc96aedbb0961cd9e2be097b2503e172efc8e257ed59ec3b2b1b3059ef2bb` |
+| `fixture-v4` | Montagens passaram. Preflight status 2 por falta de espaço em `/run`. Serial `437c293d0c656bdc5bcd2494462db0a08911c28186e0ed04a6cc4ee48aa82211` |
+| `fixture-v5` | Preflight positivo/negativo aprovados após mover scratch para disco. Migrações v20, HTTP 000, status 7. Serial `82fd1a828b6301ed6d8dcec41b02fdaf8bade68e680043fb264f28b046707401` |
+| `fixture-v6` | Kernel completo, probe com UID 65534 e diretório `/run/credentials` da unit ausente. Status 1 antes de instalar. Probe SHA-256 `d31f4d2e6c249d684f9c8a1df7a45eb98c91e6a7c9c3f20aed30dc1df99f169c` e serial `1a56a4014d332e1522b37607b85b08d631764f7976f89d5fbe9c4bd1f2dae8fb` |
+
+As evidências e os discos desligados estão no volume Docker `luminor-w2-deferred-reboot-c8ada06`, diretórios `/proof/fixture-v3` a `/proof/fixture-v6`. O SHA-256 do root tar com kernel completo é `5a59d4d591bdbdf571d49a64470a9aba4c5c8c66780d5ca208dfbe1045a3b285` e o da entrada imutável de `fixture-v6` é `10197f7b1aeb467ba110129d52c13a34b2624b9835211d8a859bbde93569a718`. As tentativas preservaram os discos anteriores e o host. A falha nativa também foi registrada na [prova Alpha pareada](lightsail-alpha.md). O próximo ambiente deve comprovar a entrega nativa antes da instalação. A prova funcional Lightsail anterior permanece válida em seu recorte e a instalação persistente e o reboot continuam `BLOCKED` até evidência suficiente.
+
 ### Pacotes candidatos W2 com re-INVITE adiado
 
 Em Debian 13 amd64, use a mesma versão Debian base para os dois empacotadores. Para compilar offline, forneça o tarball OpenSIPS 3.6.10 verificado em `LUMINOR_OPENSIPS_SOURCE_TARBALL` e o tarball fixado do RTPengine 12.5.1.31 como segundo argumento.
