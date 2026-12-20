@@ -437,6 +437,34 @@
       "sip_pcap_sha256": "9055951c12755bc38ea01c059ce3b9f7d129feef86ed9bccf72fe574423644da",
       "ng_pcap_sha256": "eee4cc08622964120600ba67613a275a37392990086edc2d54157c0f62a5c7b1",
       "sha256_verificador": "8d2d429796bc88101812851417f7d1e88ec0bdf4f014332e04df700142ac455f"
+    },
+    "perfil_f_32_d300": {
+      "route": {
+        "bridge": {
+          "samples": 4800,
+          "p50_ms": 1.228,
+          "p95_ms": 2.553,
+          "p99_ms": 4.639,
+          "max_ms": 37.172
+        },
+        "transcode": {
+          "samples": 4800,
+          "p50_ms": 1.174,
+          "p95_ms": 2.436,
+          "p99_ms": 4.486,
+          "max_ms": 25.017
+        },
+        "total": {
+          "samples": 9600,
+          "p50_ms": 1.199,
+          "p95_ms": 2.505,
+          "p99_ms": 4.503,
+          "max_ms": 37.172
+        }
+      },
+      "sip_pcap_sha256": "ddfcc137d62e2bffbd3fcf7c1e938f42f00ab1bf90e8f355b70c2e105b62e38b",
+      "ng_pcap_sha256": "236cebd0365b318903e8205991133dace20470af4e3ae2317e183deb502542ae",
+      "sha256_verificador": "8d2d429796bc88101812851417f7d1e88ec0bdf4f014332e04df700142ac455f"
     }
   }
 }

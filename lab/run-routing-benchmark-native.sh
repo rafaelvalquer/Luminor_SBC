@@ -28,7 +28,7 @@ fi
     printf 'invalid duration\n' >&2
     exit 2
 }
-read -r class_calls class_caps extended_calls extended_analysis_s < <(python3 -B "$here/mixed_workload_budget.py")
+read -r class_calls class_caps extended_calls extended_analysis_s large_capture_calls < <(python3 -B "$here/mixed_workload_budget.py")
 # Each SIPp worker has its own descriptor and port budget.
 for rate in "$bridge_cps" "$transcode_cps"; do
     [[ $rate =~ ^[1-9][0-9]{0,2}$ ]] && (( rate <= class_caps && seconds * rate <= class_calls )) || {
@@ -129,15 +129,23 @@ fi
 python3 -c 'import os; assert {0, 1, 2, 3} <= os.sched_getaffinity(0), "reference topology requires CPUs 0–3"'
 calls_total=$((seconds * (bridge_cps + transcode_cps)))
 analysis_extra=0
-extended_memory=()
+generator_memory=()
+verifier_memory=()
 if ((calls_total > extended_calls)); then
     analysis_extra=$extended_analysis_s
+    ready_ram_gib=6
+    generator_memory=(-p MemoryMax=2G)
+    verifier_memory=(-p MemoryMax=2G)
+    if ((calls_total > large_capture_calls)); then
+        # Reserve extra headroom for the post-run tshark reconciliation of two captures.
+        ready_ram_gib=7
+        verifier_memory=(-p MemoryMax=2560M)
+    fi
     available_ram=$(awk '/^MemAvailable:/{print $2}' /proc/meminfo)
-    [[ $available_ram =~ ^[0-9]+$ ]] && ((available_ram >= 6291456)) || {
-        printf 'extended workload requires 6 GiB available RAM before launch\n' >&2
+    [[ $available_ram =~ ^[0-9]+$ ]] && ((available_ram >= ready_ram_gib * 1024 * 1024)) || {
+        printf 'extended workload requires %s GiB available RAM before launch\n' "$ready_ram_gib" >&2
         exit 2
     }
-    extended_memory=(-p MemoryMax=2G)
 fi
 pg_seconds=$((90 + $# * (seconds + media_seconds + browser_seconds + 120 + analysis_extra)))
 if ((media_seconds || ${#packet_capture[@]} || analysis_extra)); then
@@ -320,7 +328,7 @@ run_case() {
         owned_health_slice=$health_slice
         active_units+=("$health_slice")
     fi
-    "${service[@]}" --unit="$sbc_unit" "${health_options[@]}" "${extended_memory[@]}" -p AllowedCPUs=0,1 -p "RuntimeMaxSec=$((seconds + media_seconds + browser_seconds + 105 + analysis_extra))" \
+    "${service[@]}" --unit="$sbc_unit" "${health_options[@]}" "${verifier_memory[@]}" -p AllowedCPUs=0,1 -p "RuntimeMaxSec=$((seconds + media_seconds + browser_seconds + 105 + analysis_extra))" \
         nsenter -t "$sbc_ns" -n env "${sbc_toolchain[@]}" "LD_LIBRARY_PATH=$engines/lib" "LUMINOR_BENCH_PG_CGROUP=${pg_config[2]}" \
         python3 -B "$here/verify-mixed-cdr.py" "$engines/modules" "$dir/state" "$engines/bin/luminor-cdr-spool" "${pg_config[1]}" \
         "$dir/generator/summary.json" "$dir/result.json" --seconds "$seconds" "${sbc_rates[@]}" --link sbcv --pg-socket "${pg_config[0]}" \
@@ -331,7 +339,7 @@ run_case() {
     active_runners=("$sbc_runner")
     await_file "$dir/result.ready" "$sbc_runner" "$readiness_seconds"
     active_units+=("$gen_unit")
-    "${service[@]}" --unit="$gen_unit" "${extended_memory[@]}" -p AllowedCPUs=3 -p "RuntimeMaxSec=$((seconds + media_seconds + 60 + analysis_extra))" \
+    "${service[@]}" --unit="$gen_unit" "${generator_memory[@]}" -p AllowedCPUs=3 -p "RuntimeMaxSec=$((seconds + media_seconds + 60 + analysis_extra))" \
         nsenter -t "$gen_ns" -n env "PATH=$generator/path:$PATH" LUMINOR_MIXED_LINK=genv LUMINOR_MIXED_UDP_OBSERVE=1 "LUMINOR_MIXED_CPS=$cps" "${generator_rates[@]}" \
         bash -eu -c '
             cpu=$(sed -n "s/^Cpus_allowed_list:[[:space:]]*//p" /proc/self/status)

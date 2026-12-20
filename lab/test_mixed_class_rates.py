@@ -32,7 +32,12 @@ class MixedClassTests(unittest.TestCase):
         self.assertGreaterEqual(endpoint_span(3300), 6600)
         self.assertEqual(endpoint_span(1200), 2499)
         self.assertEqual(qualification_capture_mib(6600), 889)
-        for bridge, transcode, duration in ((8, None, 10), (0, 8, 10), (1, 81, 10), (16, 2, 282)):
+        self.assertEqual(rates(4, 17, 17, 300), ({"bridge": 17, "transcode": 17}, True))
+        self.assertEqual(endpoint_span(5100), 10299)
+        self.assertEqual(qualification_capture_mib(10200), 1339)
+        with self.assertRaisesRegex(ValueError, "qualification budget"):
+            qualification_capture_mib(10201)
+        for bridge, transcode, duration in ((8, None, 10), (0, 8, 10), (1, 81, 10), (18, 2, 285)):
             with self.assertRaises(ValueError):
                 rates(4, bridge, transcode, duration)
 
