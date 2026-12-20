@@ -48,7 +48,13 @@ Use o [instalador unificado](unified-debian13.md#habilitar-rtcp-w2-em-uma-instal
 
 No ensaio Debian offline, passaram o par candidato e os dois controles anteriores com e sem captura W2. Os dez controles recusados incluem seleção W2 ausente, modo de instalação, pacote anterior misturado, marcador ausente, pacote refeito na mesma versão, manifesto duplicado, diretório ligado fora da extração, dependência sem pin exato, versão oficial de OpenSIPS incompatível e Python ausente. O inventário dpkg foi idêntico e o APT instrumentado registrou zero chamadas. Logs em `.worktrees/p7-w2-deferred/w2-debian-pair-preflight-v5`. A prova anterior do bloqueio de todos os candidatos está em `.worktrees/p7-w2-deferred/w2-debian-installer-preflight-v1`.
 
-A instalação e a ativação do candidato continuam bloqueadas. Os dois launchers ainda precisam conferir o par instalado, e os guards do journal precisam passar com o perfil combinado.
+### Verificação do par W2 instalado
+
+Os launchers do pacote de configuração candidato conferem o estado e a versão no dpkg, os caminhos canônicos e os sete hashes antes de executar qualquer engine. O OpenSIPS exige `loadmodule` com nomes relativos canônicos e controla a lista de diretórios de busca. Os launchers dos pacotes anteriores preservam a seleção normal.
+
+No contêiner Debian descartável, os processos iniciados vieram dos pacotes Luminor. O OpenSIPS escutou em `192.168.56.20:5060` no loopback privado e o RTPengine respondeu `pong` ao ping NG. Ambos recusaram oito controles que cobrem manifesto ausente, em link ou com linha adicional, alteração de cada executável, link no diretório de módulos, versão divergente e estado `reinstreq` no dpkg. Também passaram os controles de hold, restauração do par e quatro testes unitários de encaminhamento. O OpenSIPS recusou `loadmodule` absoluto, `mpath` e `include_file`.
+
+O pacote de configuração usado nesse ensaio tem SHA-256 `948740e96e476f8afda0922e3024d5f09ff2b192b41fe446d7f91d2cd9594564`. Os resultados ficam em `.worktrees/p7-w2-deferred/w2-debian-installed-pair-v5`. Este ensaio verifica os launchers com os binários instalados em contêiner, e o instalador unificado continua bloqueando a instalação do candidato. A ativação explícita, os guards do journal no perfil combinado e o rollback sob systemd estão pendentes.
 
 ### Atualização apenas da configuração
 

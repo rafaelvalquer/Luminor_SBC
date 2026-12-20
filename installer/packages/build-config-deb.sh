@@ -210,6 +210,17 @@ install -Dm0644 "$root/engines/opensips/templates/routing-admission.cfg" "$compi
 install -Dm0644 "$root/engines/opensips/templates/routing-stateless.cfg" "$compiler/templates/routing-stateless.cfg"
 install -Dm0644 "$root/lab/rtpengine_ng.py" "$stage/usr/lib/luminor/sbc/rtpengine_ng.py"
 install -Dm0644 "$root/installer/rtpengine-runtime.py" "$stage/usr/lib/luminor/sbc/rtpengine-runtime.py"
+if ((w2_deferred_pair)); then
+    media_launcher="$release/rtpengine-runtime.py"
+    if [[ $(grep -Fxc 'deferred_pair_release=0' "$launcher") != 1 ||
+          $(grep -Fxc 'DEFERRED_PAIR_RELEASE = False' "$media_launcher") != 1 ]]; then
+        echo 'The engine launchers lack the W2 deferred release selectors' >&2
+        exit 1
+    fi
+    sed -i 's/^deferred_pair_release=0$/deferred_pair_release=1/' "$launcher"
+    sed -i 's/^DEFERRED_PAIR_RELEASE = False$/DEFERRED_PAIR_RELEASE = True/' "$media_launcher"
+    install -Dm0755 "$root/installer/verify-w2-deferred-runtime.sh" "$release/verify-w2-deferred-runtime.sh"
+fi
 install -Dm0644 "$root/installer/rtpengine_rc2.py" "$stage/usr/lib/luminor/sbc/rtpengine_rc2.py"
 install -Dm0644 "$root/infrastructure/nftables/render-firewall.py" "$stage/usr/lib/luminor/sbc/render-firewall.py"
 for component in media signaling; do

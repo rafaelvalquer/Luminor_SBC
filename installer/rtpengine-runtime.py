@@ -15,6 +15,7 @@ LUMINOR_RTPENGINE = Path("/usr/lib/luminor/sbc/rtpengine/rtpengine")
 LUMINOR_RTPENGINE_MANIFEST = LUMINOR_RTPENGINE.with_name("SHA256SUMS")
 KERNEL_CONTROL = Path("/proc/rtpengine/control")
 RTCP_INGRESS = "/run/luminor-rtcp-ingress/hep.sock"
+DEFERRED_PAIR_RELEASE = False
 
 
 def media_binary():
@@ -57,6 +58,10 @@ def unavailable(binary, table, chain, config):
 
 
 def command(config, mode, instance=None):
+    if DEFERRED_PAIR_RELEASE:
+        helper = Path(__file__).with_name("verify-w2-deferred-runtime.sh")
+        if subprocess.run(["/bin/bash", helper]).returncode:
+            raise ValueError("the installed RTCP W2 deferred engine pair did not verify")
     settings = ConfigParser(interpolation=None, strict=instance is not None)
     with config.open(encoding="utf-8") as stream:
         settings.read_file(stream)

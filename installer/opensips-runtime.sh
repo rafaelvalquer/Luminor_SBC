@@ -29,6 +29,7 @@ fi
 
 w2_journal=${LUMINOR_OBSERVABILITY_RTCP_WINDOW_JOURNAL:-}
 w2_storage=
+deferred_pair_release=0
 if [[ $w2_journal ]]; then
     if [[ ! $w2_journal =~ ^(/[A-Za-z0-9_.-]+)+/rtcp-window/events\.log$ ||
           $w2_journal =~ /\.\.?/ || ( $mode != --check && $mode != --check-w2-artifact && $mode != --activate ) ]]; then
@@ -84,10 +85,27 @@ render_w2() {
     ' "$config"
 }
 
+if ((deferred_pair_release)); then
+    # The approved modules must resolve through the launcher-owned search paths.
+    if ! LC_ALL=C awk '
+        /^[[:space:]]*#/ { next }
+        /(^|[^[:alnum:]_])(mpath|include_file|import_file)([^[:alnum:]_]|$)/ { exit 1 }
+        /(^|[^[:alnum:]_])loadmodule([^[:alnum:]_]|$)/ &&
+            !/^[[:space:]]*loadmodule[[:space:]]+"[A-Za-z0-9_-]+\.so"[[:space:]]*(#.*)?$/ { exit 1 }
+    ' "$config"; then
+        echo 'RTCP W2 deferred runtime requires launcher-owned module paths and canonical loadmodule directives' >&2
+        exit 69
+    fi
+fi
+
 if [[ $mode == --check-w2-artifact ]]; then
     [[ $w2_journal ]] || { echo 'RTCP W2 preflight requires the journal path' >&2; exit 69; }
     render_w2 1 >/dev/null
     exit
+fi
+
+if ((deferred_pair_release)); then
+    bash "$(dirname -- "$0")/verify-w2-deferred-runtime.sh"
 fi
 
 engine_root=/usr/lib/luminor/sbc/opensips

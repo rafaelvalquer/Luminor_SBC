@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Verificação do par W2 pelos launchers instalados
+
+O pacote de configuração candidato habilita a verificação do manifesto e dos sete binários nos dois launchers, antes de cada partida. Em Debian offline descartável, o OpenSIPS escutou no endereço de loopback da bancada e o RTPengine respondeu ao ping NG com os executáveis confirmados em `/proc`. Ambos recusaram oito alterações de manifesto, caminho, binário ou estado do dpkg e aceitaram a versão íntegra restaurada. O OpenSIPS recusou três diretivas que permitiriam substituir o caminho dos módulos. A revisão independente também confirmou o controle de reinstalação pendente. A instalação unificada e a ativação do re-INVITE adiado continuam bloqueadas até o gate integrado sob systemd. [Prova dos launchers instalados](docs/installation/config-deb.md#verificação-do-par-w2-instalado)
+
 ## Preflight do par de engines W2
 
 O instalador unificado valida o par candidato em `--validate-input` com captura W2 explícita. Confere SHA-256 dos dois pacotes, sete binários, versões exatas e o perfil W2 de base. Debian offline confirmou o par, dois controles anteriores e dez recusas. A revisão independente detectou a necessidade de conferir também o pin Debian do OpenSIPS oficial. O controle de versão incompatível foi recusado, o APT não foi chamado e o inventário dpkg permaneceu igual. A instalação segue bloqueada até os dois launchers validarem o manifesto instalado e a validação sob systemd passar. [Procedimento e evidência](docs/installation/config-deb.md#preflight-do-par-de-engines-w2)
