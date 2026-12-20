@@ -65,3 +65,5 @@ A 22 CAPS por 20 s com todas as funções de observabilidade na Hostinger, o p99
 As duas janelas Kernel Lightsail de 30 min a 36/8 com validação completa mediram p99 de 1,291 e 9,575 ms. Esse patamar reprovou a meta em uma repetição. A próxima janela reduz concorrência e abertura para 28/4. A interpretação sobre baseline de CPU segue condicionada à telemetria de créditos. [Janelas](evidence/discovery-gzip-lightsail.json)
 
 O Ryzen passou a primeira janela de 30 min a 48/4, com p99 interno de 1,445 ms, SIP, RTP e drenagem. Houve swap de 153 MB no fim e zero OOM. A referência sustentada continua a 40/4 até concluir as repetições de 48. [Primeira janela](evidence/bridge-ryzen-48-4-1800.json)
+
+A janela Lightsail Kernel a 28/4 por 30 min preservou mídia e drenagem, com p99 interno de 12,983 ms. A prova de 36/8 que atingiu 1,291 ms permanece uma observação isolada. A faixa recomendada para a Lightsail segue em aberto. [Prova](evidence/discovery-gzip-lightsail.json)
