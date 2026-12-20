@@ -181,3 +181,5 @@ O Standard Lightsail recuperou mídia integral a 30/6 por cinco minutos, com dre
 A rampa RC.2 Ryzen confirmou mídia e sinalização nos oito blocos a 300/150, com todos os p99 internos acima de 5 ms. A 350/175, dois blocos passaram em mídia e o terceiro ficou invalidado por inversão SIP de 13 µs entre diálogos. O controle curto refinou a fronteira de p99 entre 14 e 15 chamadas para 7 e 8 CAPS. Nos 16 blocos a 15, só a chamada de ordem 15 excedeu 5 ms, com predominância do intervalo de espera NG. [Provas por bloco](evidence/rc2-ryzen-capacity-local.json) · [Métricas CSV](evidence/rc2-ryzen-capacity-local.csv)
 
 O Standard Lightsail passou 20/4 por 300 s com áudio e drenagem válidos e p99 interno de 4,810 ms. A faixa atual de p99 em cinco minutos está entre 20 e 30 chamadas. A janela intermediária de 25/5 foi iniciada. [Prova](evidence/rc2-local-lightsail-pcma-20-4-300-reference.json)
+
+A segunda janela Hostinger RC.2 Optimized a 44/4 por 30 min passou SIP, áudio e drenagem com p99 interno de 2,090 ms. Os hashes do runtime e do ELF coincidiram com a série de 40. A terceira janela está em execução. [R2](evidence/rc2-local-pcma-44-4-1800-r2.json)
