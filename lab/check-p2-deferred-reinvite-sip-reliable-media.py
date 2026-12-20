@@ -74,23 +74,24 @@ def crossed_invite_final(origin, peer, cseq, invite, early, peer_rseq):
     return prack, final
 
 
-def probe(side, early_final=False):
+def probe(side, early_final=False, codec="PCMA"):
     with ExitStack() as stack:
         call = sip.Call(stack)
-        call.setup()
+        call.setup(codec)
         call.sample("established")
         origin, peer = call.legs[side], call.legs[1 - side]
-        cseq, branch = origin.send_request("INVITE", body=origin.sdp("sendonly"), headers=("Supported: 100rel",))
+        cseq, branch = origin.send_request("INVITE", body=origin.sdp("sendonly", codec=codec),
+                                          headers=("Supported: 100rel",))
         invite = sip.forwarded_invite(origin, peer, call_id=peer.call_id)
-        assert sip.validate_sdp(invite.body, "sendonly") == peer.relay_port, invite.body
+        assert sip.validate_sdp(invite.body, "sendonly", call.payload_type) == peer.relay_port, invite.body
         call.sample("before-183")
 
         peer_rseq = 1801 + side
-        peer.send_reply(invite, "183 Session Progress", body=peer.sdp("recvonly"),
+        peer.send_reply(invite, "183 Session Progress", body=peer.sdp("recvonly", codec=codec),
                         headers=("Require: 100rel", f"RSeq: {peer_rseq}"))
         early = sip.expect(origin.sip, "SIP/2.0", cseq=f"{cseq} INVITE", status=183, call_id=origin.call_id)
         assert "100rel" in early.fields["require"], early.fields
-        anchored = bool(early.body) and sip.validate_sdp(early.body, "recvonly") == origin.relay_port
+        anchored = bool(early.body) and sip.validate_sdp(early.body, "recvonly", call.payload_type) == origin.relay_port
         call.sample("after-183")
         if early_final:
             prack, final = crossed_invite_final(origin, peer, cseq, invite, early, peer_rseq)
@@ -111,7 +112,7 @@ def probe(side, early_final=False):
         else:
             automatic_byes = finish_rejected(call)
 
-        return {"offerer": ("caller", "callee")[side], "sides": [origin.address, peer.address],
+        return {"offerer": ("caller", "callee")[side], "codec": codec, "sides": [origin.address, peer.address],
                 "sip_call_ids": [origin.call_id, peer.call_id], "invite_cseqs": [cseq, int(invite.fields["cseq"].split()[0])],
                 "anchored_183": anchored, "early_final": early_final, "relay_ports": [origin.relay_port, peer.relay_port],
                 "prack": prack, "invite_status": final.status, "final_has_sdp": bool(final.body),
@@ -167,7 +168,8 @@ def audit_capture(directory):
         assert "a=recvonly" in bodies[early_in["frame"]].splitlines()
         origin_body = bodies[early_out["frame"]]
         if report["anchored_183"]:
-            assert sip.validate_sdp(origin_body, "recvonly") == report["relay_ports"][0]
+            payload_type = {"PCMA": 8, "PCMU": 0}[report.get("codec", "PCMA")]
+            assert sip.validate_sdp(origin_body, "recvonly", payload_type) == report["relay_ports"][0]
         else:
             assert not origin_body, origin_body
 
@@ -202,6 +204,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--check-wire", type=Path)
     parser.add_argument("--early-final", action="store_true")
+    parser.add_argument("--codec", choices=("PCMA", "PCMU"), default="PCMA")
     args = parser.parse_args()
     if args.check_wire:
         audit_capture(args.check_wire)
@@ -210,7 +213,7 @@ if __name__ == "__main__":
             raise SystemExit("Run the SIP probe in an isolated network namespace")
         reports = []
         for side in (0, 1):
-            report = probe(side, args.early_final)
+            report = probe(side, args.early_final, args.codec)
             print(json.dumps(report), flush=True)
             reports.append(report)
         assert_reliable_media(reports)

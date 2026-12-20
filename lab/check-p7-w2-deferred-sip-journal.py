@@ -13,9 +13,13 @@ def require(condition, label):
         raise ValueError(label)
 
 
-def expected_records(exchanges):
+def expected_records(exchanges, reliable=False):
     observed_us = run_path(str(Path(__file__).with_name("check-p7-rtcp-window-journal.py")))["observed_us"]
-    commands = ["offer", "answer", "offer", "codec abort", "offer", "answer", "offer", "answer", "delete"]
+    phases = ("committed",) if reliable else ("aborted", "committed", "committed")
+    commands = ["offer", "answer"]
+    for phase in phases:
+        commands.extend(("offer", "codec abort" if phase == "aborted" else "answer"))
+    commands.append("delete")
     require([request["command"] for _, request, _, _ in exchanges] == commands, "unexpected NG lifecycle")
     requests = [request for _, request, _, _ in exchanges]
     replies = [reply for _, _, _, reply in exchanges]
@@ -33,7 +37,7 @@ def expected_records(exchanges):
     require(created <= stamp and epoch > 0, "invalid initial OPEN")
     records = [("open", generation, epoch, 0, created, stamp, *pair)]
 
-    for index, phase in ((2, "aborted"), (4, "committed"), (6, "committed")):
+    for index, phase in zip(range(2, len(commands) - 1, 2), phases, strict=True):
         prepare, settle = requests[index:index + 2]
         prepared, settled = replies[index:index + 2]
         require(prepare.get("codec-defer") == 1 and prepared.get("codec-phase") == "prepared"
@@ -66,7 +70,7 @@ def expected_records(exchanges):
     return [tuple(map(str, (*record, serial))) for serial, record in enumerate(records, 1)]
 
 
-def sip_call_digest(frames, lower, exchanges):
+def sip_call_digest(frames, lower, exchanges, reliable=False):
     offer_request, _, offer_reply, _ = exchanges[0]
     answer_request, _, answer_reply, _ = exchanges[1]
     prepare_request = exchanges[2][0]
@@ -84,6 +88,23 @@ def sip_call_digest(frames, lower, exchanges):
     require(inbound[0] != outbound[0], "initial SIP legs share Call-ID")
     select(offer_reply, answer_request, peer, sbc, "", "200", dialog=outbound)
     select(answer_reply, prepare_request, sbc, caller, "", "200", dialog=inbound)
+
+    if reliable:
+        _, _, prepared_reply, _ = exchanges[2]
+        commit_request, _, commit_reply, _ = exchanges[3]
+        delete_request = exchanges[-1][0]
+        early_in = [(int(frame), src, call_id, cseq) for frame, src, dst, verb, code, call_id, cseq in frames
+                    if prepared_reply < int(frame) < commit_request and (dst, verb, code) == (sbc, "", "183")]
+        require(len(early_in) == 1 and early_in[0][1] in (caller, peer),
+                "W2 COMMIT did not follow a reliable 183 from the re-INVITE peer")
+        frame, source, call_id, cseq = early_in[0]
+        destination = peer if source == caller else caller
+        dialogs = {caller: inbound[0], peer: outbound[0]}
+        reinvite_in = select(answer_reply, prepare_request, destination, sbc, "INVITE", "")
+        reinvite_out = select(prepared_reply, frame, sbc, source, "INVITE", "")
+        require(reinvite_in[0] == dialogs[destination] and reinvite_out == (dialogs[source], cseq)
+                and call_id == reinvite_out[0], "183 did not answer the captured re-INVITE")
+        select(commit_reply, delete_request, sbc, destination, "", "183", dialog=reinvite_in)
     return sha256(inbound[0].encode()).hexdigest()
 
 
@@ -162,7 +183,7 @@ def retried_exchanges(pcap, wire):
     return exchanges, recovered, dropped
 
 
-def verify(pcap, journal, cdr, ng_retries=False):
+def verify(pcap, journal, cdr, ng_retries=False, reliable=False):
     lab = Path(__file__).parent
     wire = run_path(str(lab / "check-p7-media-call-correlation.py"))
     sip = wire["fields"](pcap, 'sip.CSeq.method == "INVITE"', "frame.number", "ip.src", "ip.dst",
@@ -179,7 +200,8 @@ def verify(pcap, journal, cdr, ng_retries=False):
             current[digest].append(exchange)
             if request["command"] == "delete":
                 calls.append((digest, current.pop(digest)))
-    require(not current and len(calls) in (2, 3), "expected bilateral SIP scenarios and optional CANCEL")
+    require(not current and len(calls) in ((2,) if reliable else (2, 3)),
+            "expected bilateral SIP scenarios and optional CANCEL")
     if ng_retries:
         require(recovered == len(calls) * 6 and dropped == recovered * 2,
                 "every PREPARE, COMMIT and ABORT must recover after two withheld replies")
@@ -203,19 +225,22 @@ def verify(pcap, journal, cdr, ng_retries=False):
         by_window[key] = (node, startup, call), records
     require(len(by_window) == len(calls), "journal does not correlate one-to-one to captured NG calls")
     previous_close = 0
+    totals = defaultdict(int)
     for digest, exchanges in calls:
-        expected = expected_records(exchanges)
+        expected = expected_records(exchanges, reliable)
         _, generation, epoch, _, created, *_ = expected[0]
         identity, records = by_window.pop((digest, generation, epoch, created), (None, None))
         require(records == expected,
                 f"journal differs from captured NG receipts for {digest}")
-        sip_digest = sip_call_digest(sip, previous_close, exchanges)
+        sip_digest = sip_call_digest(sip, previous_close, exchanges, reliable)
         require(commercial.pop(sip_digest, None) == identity, "W2 commercial identity differs from captured SIP and CDR")
+        for record in expected:
+            totals[record[0]] += 1
         previous_close = exchanges[-1][2]
     require(not commercial, "CDR contains a commercial call absent from the W2 proof")
     print(json.dumps({"calls": len(calls), "windows": sum(map(len, actual.values())),
-                      "cuts": len(calls) * 3, "opens": len(calls) * 4,
-                      "opens_after_abort": len(calls), "closes": len(calls),
+                      "cuts": totals["cut"], "opens": totals["open"],
+                      "opens_after_abort": 0 if reliable else len(calls), "closes": totals["close"],
                       "commercial_identities": len(calls), "fresh_ng_cookies": recovered,
                       "withheld_ng_replies": dropped}))
 
@@ -225,9 +250,11 @@ if __name__ == "__main__":
     parser.add_argument("pcap", type=Path)
     parser.add_argument("journal", type=Path)
     parser.add_argument("cdr", type=Path)
-    parser.add_argument("--ng-retries", action="store_true")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--ng-retries", action="store_true")
+    mode.add_argument("--reliable", action="store_true")
     args = parser.parse_args()
     try:
-        verify(args.pcap, args.journal, args.cdr, args.ng_retries)
+        verify(args.pcap, args.journal, args.cdr, args.ng_retries, args.reliable)
     except (AssertionError, KeyError, OSError, ValueError) as error:
         parser.exit(1, f"Deferred SIP W2 journal: {error}\n")

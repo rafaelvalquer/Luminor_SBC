@@ -211,7 +211,8 @@ if [[ -n $snippet ]]; then
 fi
 if [[ $w2_journal == 1 ]]; then
     [[ -z $snippet && $codec_policy == 0 && $prack_transaction == 0 && $prack_rack == 0 &&
-        $prack_sequence == 0 && $reliable_media == 0 && $recovery == 0 ]]
+        $prack_sequence == 0 && $recovery == 0 ]]
+    [[ $reliable_media == 0 || ( $reliable_media_enable == 1 && $w2_ng_loss == 0 && $w2_hep == 0 ) ]]
     endpoint_args+=(--codec "$w2_codec")
     if [[ $w2_ng_loss == 1 ]]; then
         sed -i '/^loadmodule "rtpengine\.so"/a modparam("rtpengine", "rtpengine_retr", 2)' opensips.cfg
@@ -305,6 +306,9 @@ if [[ $w2_journal == 1 ]]; then
     sip_pid=
     grep -Fxq '0 packets dropped by kernel' tcpdump.log
     journal_args=(call.pcap windows.w2 journal)
+    if [[ $reliable_media == 1 ]]; then
+        journal_args+=(--reliable)
+    fi
     if [[ $w2_ng_loss == 1 ]]; then
         python3 -B "$here/check-p2-ng-retry-readmission.py" --w2-receipts --audit ng-readmission.jsonl
         journal_args+=(--ng-retries)

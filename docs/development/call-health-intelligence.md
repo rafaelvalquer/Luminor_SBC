@@ -2161,3 +2161,31 @@ Evidências em `.worktrees/p7-w2-deferred/deferred-ng-loss-pcma-r3/` e `.worktre
 | PCMU | `86d3c69f8072afe244dcdbd475cb41c05a885ef4b9c692f401203cc64db92fe5` | `72756b61f241cfc5b0596dc89fabc7ed529bc7473d747082d646b7c5c374616e` | `2d34d49ad1ce008fa2543fec41314a304922c8f59f74ad714119dc01c0e8f94c` |
 
 QG1 e QG9 cobrem o reaproveitamento da bancada. QG2 a QG6 e QG8 cobrem os controles, a continuidade SIP/RTP, os limites das repetições, a correlação e o isolamento. QG10 cobre a revisão independente e as evidências. QG7 e os sanitizers de integração permanecem pendentes. O próximo ensaio cobre 183 confiável, PRACK e 2xx retido. Falhas de transporte e homologação operacional continuam em aberto.
+
+### Recibos W2 com 183 confiável e PRACK
+
+No mesmo contêiner offline e com os binários pareados, execute com cada codec e com `LUMINOR_REINVITE_RELIABLE_EARLY_FINAL` em 0 e 1, sempre em um namespace e diretório de prova distintos.
+
+```bash
+LUMINOR_LAB_W2_DEFERRED_JOURNAL=1 \
+LUMINOR_LAB_W2_DEFERRED_CODEC=PCMA \
+LUMINOR_REINVITE_RELIABLE_MEDIA=1 \
+LUMINOR_REINVITE_RELIABLE_MEDIA_ENABLE=1 \
+LUMINOR_REINVITE_RELIABLE_EARLY_FINAL=1 \
+  bash lab/run-p2-deferred-reinvite.sh "$modules" "$rtpengine" "$evidence" deferred
+```
+
+O verificador SIP conferiu o SDP ancorado do 183, o RAck por perna e o 2xx do re-INVITE sem corpo. Com final antecipado, o OpenSIPS confirmou o 2xx na perna de destino e só o encaminhou à origem após encaminhar o PRACK. O verificador do journal exigiu um PREPARE, um COMMIT colocado entre os dois 183 do re-INVITE identificado por Call-ID e CSeq e o CLOSE do DELETE. A revisão independente identificou a necessidade de cruzar CSeq nas duas pernas. O oráculo final foi repetido sobre as quatro capturas e sobre os controles de ciclo direto e perda NG.
+
+Cada execução fez duas chamadas, uma em cada sentido. Cada captura resultou em dois CUT, quatro OPEN, dois CLOSE e dois CDRs correlacionados. As oito chamadas tiveram mídia conforme o SDP, RTCP bidirecional e zero sessões residuais. Os modos direto e confiável recusaram as respectivas capturas trocadas. A revisão confirmou a rejeição de um CSeq incorreto no 183 recebido antes do COMMIT e no 183 encaminhado depois.
+
+Evidências em `.worktrees/p7-w2-deferred/reliable-w2-<ordem>-<codec>-r2/`.
+
+| Codec | Ordem | SHA-256 do PCAP | SHA-256 de windows.w2 |
+| --- | --- | --- | --- |
+| PCMA | ordered | `9e8555f78b6e48cf7b976ba67f0ec09ffe3f6cd688ad90eb38e21378019582bf` | `391e49c9597c87be937ee321cb2581c1dedb45b54b5b050f8e9d41f93e9c9e1b` |
+| PCMA | early | `3ae4dcf66d52ed6373284b3ceab05334ac3a1e52f532b0075f7b5f12e7fc3328` | `327a4c3178d27ab1ec0d09905feae4200197cee7d788c560bdf3db08fe53e82f` |
+| PCMU | ordered | `fc275f0bebf9b6374a4eaca7bb70bc22a2e1e5453ab73540b8015529a20378bb` | `f35b7dc7bb14e1f69d86df91ca58d1a6cc19f2515ee35d493ca15248aae688a4` |
+| PCMU | early | `04f6f3d214eda6dae95d851433543270f1004bfd64bb6388a979c45420f83799` | `5caf183507b2462da09732252aa8995c5c9ea2a0b131342fe33307f87bba562e` |
+
+QG1 a QG6 e QG8 a QG10 cobrem a compatibilidade dos modos, as verificações SIP/SDP e NG, o isolamento e a revisão independente do ensaio. QG7 e os sanitizers de integração seguem pendentes. O próximo recorte integra as provas de falha de transporte com as janelas do perfil combinado.
