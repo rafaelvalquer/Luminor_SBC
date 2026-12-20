@@ -1,0 +1,186 @@
+{
+  "schema": 1,
+  "escopo": "Ryzen Docker/WSL2, Bridge PCMA a 40 chamadas e 4 CAPS, três janelas de 30 min em intervalos de cinco minutos",
+  "rodadas": [
+    {
+      "rodada": 1,
+      "sha256_amostras": "4fdd54c55e68defb1c8a13606cf651636299884ce9efdb6a4ae14fdc9679992f",
+      "intervalos": [
+        {
+          "inicio_s": 0,
+          "amostras": 297,
+          "anon_mediana_bytes": 227086336,
+          "anon_maximo_bytes": 227500032,
+          "file_mediana_bytes": 511643648,
+          "swap_maximo_bytes": 0,
+          "memoria_mediana_bytes": 759775232
+        },
+        {
+          "inicio_s": 300,
+          "amostras": 297,
+          "anon_mediana_bytes": 227500032,
+          "anon_maximo_bytes": 227500032,
+          "file_mediana_bytes": 1060036608,
+          "swap_maximo_bytes": 0,
+          "memoria_mediana_bytes": 1309675520
+        },
+        {
+          "inicio_s": 600,
+          "amostras": 297,
+          "anon_mediana_bytes": 227631104,
+          "anon_maximo_bytes": 227737600,
+          "file_mediana_bytes": 1508982784,
+          "swap_maximo_bytes": 63205376,
+          "memoria_mediana_bytes": 1759588352
+        },
+        {
+          "inicio_s": 900,
+          "amostras": 297,
+          "anon_mediana_bytes": 227737600,
+          "anon_maximo_bytes": 227737600,
+          "file_mediana_bytes": 1920335872,
+          "swap_maximo_bytes": 167522304,
+          "memoria_mediana_bytes": 2171625472
+        },
+        {
+          "inicio_s": 1200,
+          "amostras": 297,
+          "anon_mediana_bytes": 227741696,
+          "anon_maximo_bytes": 227741696,
+          "file_mediana_bytes": 2413019136,
+          "swap_maximo_bytes": 223506432,
+          "memoria_mediana_bytes": 2665603072
+        },
+        {
+          "inicio_s": 1500,
+          "amostras": 297,
+          "anon_mediana_bytes": 227741696,
+          "anon_maximo_bytes": 227753984,
+          "file_mediana_bytes": 2924838912,
+          "swap_maximo_bytes": 252006400,
+          "memoria_mediana_bytes": 3178496000
+        }
+      ]
+    },
+    {
+      "rodada": 2,
+      "sha256_amostras": "baf57457dfc063be84da05e87eb11a427a3622e8e494293193a7fce80b4b0202",
+      "intervalos": [
+        {
+          "inicio_s": 0,
+          "amostras": 297,
+          "anon_mediana_bytes": 226930688,
+          "anon_maximo_bytes": 226930688,
+          "file_mediana_bytes": 593735680,
+          "swap_maximo_bytes": 0,
+          "memoria_mediana_bytes": 842080256
+        },
+        {
+          "inicio_s": 300,
+          "amostras": 297,
+          "anon_mediana_bytes": 227033088,
+          "anon_maximo_bytes": 227033088,
+          "file_mediana_bytes": 1153073152,
+          "swap_maximo_bytes": 0,
+          "memoria_mediana_bytes": 1402982400
+        },
+        {
+          "inicio_s": 600,
+          "amostras": 297,
+          "anon_mediana_bytes": 227033088,
+          "anon_maximo_bytes": 227115008,
+          "file_mediana_bytes": 1712291840,
+          "swap_maximo_bytes": 0,
+          "memoria_mediana_bytes": 1963458560
+        },
+        {
+          "inicio_s": 900,
+          "amostras": 297,
+          "anon_mediana_bytes": 227115008,
+          "anon_maximo_bytes": 227139584,
+          "file_mediana_bytes": 2257502208,
+          "swap_maximo_bytes": 0,
+          "memoria_mediana_bytes": 2510102528
+        },
+        {
+          "inicio_s": 1200,
+          "amostras": 297,
+          "anon_mediana_bytes": 227139584,
+          "anon_maximo_bytes": 227553280,
+          "file_mediana_bytes": 2794749952,
+          "swap_maximo_bytes": 17084416,
+          "memoria_mediana_bytes": 3048820736
+        },
+        {
+          "inicio_s": 1500,
+          "amostras": 297,
+          "anon_mediana_bytes": 227553280,
+          "anon_maximo_bytes": 227553280,
+          "file_mediana_bytes": 3272773632,
+          "swap_maximo_bytes": 72265728,
+          "memoria_mediana_bytes": 3529646080
+        }
+      ]
+    },
+    {
+      "rodada": 3,
+      "sha256_amostras": "682dd4b1198cec615098cccd82bf5b114d091cc47123c62002f0df7ba8cb57ea",
+      "intervalos": [
+        {
+          "inicio_s": 0,
+          "amostras": 297,
+          "anon_mediana_bytes": 226922496,
+          "anon_maximo_bytes": 226922496,
+          "file_mediana_bytes": 582074368,
+          "swap_maximo_bytes": 0,
+          "memoria_mediana_bytes": 830328832
+        },
+        {
+          "inicio_s": 300,
+          "amostras": 297,
+          "anon_mediana_bytes": 226971648,
+          "anon_maximo_bytes": 226971648,
+          "file_mediana_bytes": 1141313536,
+          "swap_maximo_bytes": 0,
+          "memoria_mediana_bytes": 1390686208
+        },
+        {
+          "inicio_s": 600,
+          "amostras": 297,
+          "anon_mediana_bytes": 226971648,
+          "anon_maximo_bytes": 227028992,
+          "file_mediana_bytes": 1698582528,
+          "swap_maximo_bytes": 0,
+          "memoria_mediana_bytes": 1950138368
+        },
+        {
+          "inicio_s": 900,
+          "amostras": 297,
+          "anon_mediana_bytes": 227184640,
+          "anon_maximo_bytes": 227184640,
+          "file_mediana_bytes": 2246299648,
+          "swap_maximo_bytes": 708608,
+          "memoria_mediana_bytes": 2498764800
+        },
+        {
+          "inicio_s": 1200,
+          "amostras": 297,
+          "anon_mediana_bytes": 227184640,
+          "anon_maximo_bytes": 227598336,
+          "file_mediana_bytes": 2788253696,
+          "swap_maximo_bytes": 10481664,
+          "memoria_mediana_bytes": 3042287616
+        },
+        {
+          "inicio_s": 1500,
+          "amostras": 298,
+          "anon_mediana_bytes": 227598336,
+          "anon_maximo_bytes": 227598336,
+          "file_mediana_bytes": 3308632064,
+          "swap_maximo_bytes": 66129920,
+          "memoria_mediana_bytes": 3565541376
+        }
+      ]
+    }
+  ]
+}

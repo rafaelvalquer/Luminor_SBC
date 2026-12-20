@@ -480,3 +480,9 @@ Bridge PCMA Kernel manteve 20 chamadas por 30 min a 4 CAPS de abertura, com 1.81
 A captura de 1.669.990.357 bytes foi retida com tamanho e hash conferidos após descompressão. Uma captura histórica adicional de 92.032.270 bytes foi transferida da mesma forma. O espaço livre de 2.917.380 KiB permitiu iniciar a janela Userspace de 20/4, mantendo a guarda de 2.842.624 KiB. [Retenção](evidence/bridge-kernel-lightsail-20-1800-retention.json) · [Reserva para Userspace](evidence/bridge-userspace-lightsail-20-1800-prep-retention.json)
 
 O painel de janelas de 30 minutos reúne nove resultados de p99 interno até o checkpoint `5f5634e`. Cada ponto remete ao JSON original e a rodada Ryzen com telemetria incompleta recebe marca própria. [Painel](evidence/long-window-p99.svg)
+
+### Ryzen · três janelas Bridge Userspace a 40 chamadas
+
+As três janelas de 30 min atenderam os gates de mídia, SIP e latência interna no mesmo runtime Docker/WSL2, com quatro CPUs lógicas do SBC. Os p99 foram 1,940, 2,046 e 1,995 ms. Cada janela confirmou 3.640.000 quadros por perna, zero descartes, zero OOM, zero sessões NG e nenhum socket residual.
+
+A mediana de memória anônima por intervalo de cinco minutos variou de 226,92 a 227,74 MB entre as três janelas. O aumento do primeiro para o último intervalo ficou abaixo de 0,7 MB em cada janela. Houve swap de até 252,01, 72,27 e 66,13 MB, respectivamente. Essa é a sustentação observada no perfil local. A margem de 20% depende da execução a 32 chamadas, e a temperatura física, o gerador externo e a carga contínua de CAPS seguem sem comprovação nesse patamar. [R1](evidence/bridge-ryzen-40-4-1800-r1.json) · [R2](evidence/bridge-ryzen-40-4-1800-r2.json) · [R3](evidence/bridge-ryzen-40-4-1800-r3.json) · [Memória](evidence/bridge-ryzen-40-4-memory-series.json)
