@@ -1,6 +1,6 @@
 # Limites operacionais
 
-As margens locais verificadas são 32 chamadas Bridge PCMA no Ryzen e 28 chamadas PCMA ↔ G.729 com RC.2 Optimized na Hostinger. A confirmação de capacidade para produção continua condicionada a provas de enlace, gerador e condições sustentadas de cada ambiente.
+As margens locais verificadas são 36 chamadas Bridge PCMA no Ryzen e 28 chamadas PCMA ↔ G.729 com RC.2 Optimized na Hostinger. A confirmação de capacidade para produção continua condicionada a provas de enlace, gerador e condições sustentadas de cada ambiente.
 
 A faixa verde exige três execuções válidas em janelas de 30 a 60 minutos, com margem inicial de 20% sobre o maior degrau sustentado. Calcule limites separados para concorrência, transcoding e CAPS. Verifique a CPU do núcleo mais ocupado, deadlines de frames, rede e memória sob a carga correspondente. Para VPSs use a série de baseline sustentado ao recomendar operação contínua.
 
@@ -87,3 +87,5 @@ O Bridge PCMA Ryzen sustentou 48 chamadas a 4 CAPS de abertura nas três janelas
 A fronteira de p99 observada no Perfil F local da Hostinger por 300 s fica entre 32 CAPS, com p99 total de 4,503 ms, e 34 CAPS, com 5,025 ms no agregado e 5,257 ms em Bridge. A fronteira medida antecede qualquer falha de mídia ou reconciliação nesse perfil. [Prova](evidence/observability-full-profile-34-caps-300s-hostinger.json) · [Latências](evidence/mixed-route-latency-hostinger.json)
 
 No Standard da Lightsail, a fronteira curta de p99 ficou entre 57 e 60 chamadas, com largura de 5,26% sobre 57. Optimized passou mídia a 125 chamadas com p99 acima da meta. A janela alvo de 150 foi interrompida pelo limite de memória do cgroup. O patamar sustentado continua aberto. [Provas](evidence/rc2-local-lightsail-pcma-capacity.json) · [Gráfico](evidence/rc2-local-lightsail-pcma-capacity.svg)
+
+O controle a 36/4 por 30 min confirmou a redução de 25% sobre as 48 chamadas sustentadas no Ryzen. O p99 interno foi de 1,755 ms e todas as pernas e a drenagem passaram. A margem se aplica ao perfil Bridge PCMA local em Docker/WSL2. A rota externa e a confirmação térmica continuam em aberto. [Prova da margem](evidence/bridge-ryzen-36-4-1800-margin-from-48.json)

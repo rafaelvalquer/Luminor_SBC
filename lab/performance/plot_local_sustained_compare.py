@@ -79,11 +79,11 @@ def main():
     assert len(light_long) == 2 and p99(light_long[0]) <= 5 < p99(light_long[1])
     assert all(row["sessoes_ng_finais"] == row["descartes_captura_kernel"] == 0 for row in light_long)
     tail_light = "p99 de " + " a ".join(number(p99(row), 3) for row in light_long) + " ms · pendente"
-    ryzen_margin = read("bridge-ryzen-32-4-1800-margin")
+    ryzen_margin = read("bridge-ryzen-36-4-1800-margin-from-48")
     host_margin_32 = read("rc2-local-pcma-32-4-1800-margin")
     assert p99(ryzen_margin) <= 5 < p99(host_margin_32)
     margin_caption = (
-        f"Margem local · Ryzen 32 chamadas, p99 {number(p99(ryzen_margin), 3)} ms · "
+        f"Margem local · Ryzen 36 chamadas, p99 {number(p99(ryzen_margin), 3)} ms · "
         f"Hostinger 32 chamadas, p99 {number(p99(host_margin_32), 3)} ms"
     )
     host_margin_28 = EVIDENCE / "rc2-local-pcma-28-4-1800-margin.json"
