@@ -28,9 +28,23 @@ const (
 )
 
 type rtcpAdmissionRequest struct {
-	Version   uint8                 `json:"version"`
-	Packet    []byte                `json:"packet"`
-	Intervals []rtcpAdmissionWindow `json:"intervals"`
+	Version   uint8                   `json:"version"`
+	Packet    []byte                  `json:"packet"`
+	Intervals *[]rtcpAdmissionWindow  `json:"intervals,omitempty"`
+	Bindings  *[]rtcpAdmissionBinding `json:"bindings,omitempty"`
+}
+
+type rtcpAdmissionBinding struct {
+	Session     string `json:"session"`
+	Boot        string `json:"boot"`
+	LogicalCall string `json:"logical_call"`
+	Attempt     uint32 `json:"attempt"`
+	NGBranch    string `json:"ng_branch"`
+	CreatedUS   int64  `json:"created_us"`
+	Ingress     uint32 `json:"ingress"`
+	Egress      uint32 `json:"egress"`
+	StartUS     int64  `json:"start_us"`
+	EndUS       int64  `json:"end_us"`
 }
 
 type rtcpAdmissionWindow struct {
@@ -48,8 +62,8 @@ type rtcpAdmissionWindow struct {
 type rtcpObservationStore func(context.Context, mediatrace.RTCPObservation, []mediatrace.RTCPAttemptInterval) error
 
 // ServeRTCPAdmission serves a private local adapter running as the same UID.
-// The adapter must supply the complete set of verified closed media windows
-// for the packet's capture domain and NG session.
+// The adapter supplies complete, verified bindings within the capture domain.
+// Legacy HEP uses endpoint intervals. Native HEP requires monologue bindings.
 func ServeRTCPAdmission(ctx context.Context, path, node string, captureID uint32, store rtcpObservationStore) error {
 	if !mediatrace.ValidRTCPNode(node) || captureID == 0 || store == nil {
 		return ErrInvalid
@@ -115,8 +129,19 @@ func admitRTCPPacket(ctx context.Context, raw []byte, node string, captureID uin
 	var request rtcpAdmissionRequest
 	err := json.Unmarshal(raw, &request)
 	defer clear(request.Packet)
-	if err != nil || request.Version != 1 || request.Intervals == nil || len(request.Intervals) > maxRTCPAdmissionWindows ||
-		len(request.Packet) > hepframe.MaxDatagram {
+	if err != nil || len(request.Packet) > hepframe.MaxDatagram {
+		return rtcpRejected
+	}
+	switch request.Version {
+	case 1:
+		if request.Intervals == nil || request.Bindings != nil || len(*request.Intervals) > maxRTCPAdmissionWindows {
+			return rtcpRejected
+		}
+	case 2:
+		if request.Intervals != nil || request.Bindings == nil || len(*request.Bindings) > maxRTCPAdmissionWindows/2 {
+			return rtcpRejected
+		}
+	default:
 		return rtcpRejected
 	}
 	canonical, err := json.Marshal(request)
@@ -134,37 +159,17 @@ func admitRTCPPacket(ctx context.Context, raw []byte, node string, captureID uin
 	if observation == nil {
 		return rtcpIgnored
 	}
-	intervals := make([]mediatrace.RTCPAttemptInterval, 0, len(request.Intervals))
-	session := hex.EncodeToString(observation.SessionKey[:])
-	for _, window := range request.Intervals {
-		if window.Session != session {
-			return rtcpRejected
-		}
-		ref := mediatrace.RTCPAttemptRef{Node: node, Attempt: window.Attempt}
-		switch window.Leg {
-		case "ingress":
-			ref.Leg = mediatrace.RTCPIngress
-		case "egress":
-			ref.Leg = mediatrace.RTCPEgress
-		default:
-			return rtcpRejected
-		}
-		if !eviDigest(window.Boot, len(ref.Boot)) || !eviDigest(window.LogicalCall, len(ref.LogicalCall)) {
-			return rtcpRejected
-		}
-		_, _ = hex.Decode(ref.Boot[:], []byte(window.Boot))
-		_, _ = hex.Decode(ref.LogicalCall[:], []byte(window.LogicalCall))
-		source, sourceErr := netip.ParseAddrPort(window.Source)
-		relay, relayErr := netip.ParseAddrPort(window.Relay)
-		if sourceErr != nil || relayErr != nil {
-			return rtcpRejected
-		}
-		interval, err := mediatrace.NewRTCPAttemptInterval(ref, captureID, observation.SessionKey, source, relay,
-			window.StartUS, window.EndUS)
-		if err != nil {
-			return rtcpRejected
-		}
-		intervals = append(intervals, interval)
+	if (request.Version == 2) != (observation.Path != nil) {
+		return rtcpRejected
+	}
+	var intervals []mediatrace.RTCPAttemptInterval
+	if request.Intervals != nil {
+		intervals, err = rtcpEndpointIntervals(*request.Intervals, *observation, node)
+	} else {
+		intervals, err = rtcpMonologueIntervals(*request.Bindings, *observation, node)
+	}
+	if err != nil {
+		return rtcpRejected
 	}
 	err = store(ctx, *observation, intervals)
 	switch {
@@ -177,4 +182,86 @@ func admitRTCPPacket(ctx context.Context, raw []byte, node string, captureID uin
 	default:
 		return rtcpRetry
 	}
+}
+
+func rtcpEndpointIntervals(windows []rtcpAdmissionWindow, event mediatrace.RTCPObservation, node string) ([]mediatrace.RTCPAttemptInterval, error) {
+	intervals := make([]mediatrace.RTCPAttemptInterval, 0, len(windows))
+	session := hex.EncodeToString(event.SessionKey[:])
+	for _, window := range windows {
+		if window.Session != session {
+			return nil, ErrInvalid
+		}
+		ref := mediatrace.RTCPAttemptRef{Node: node, Attempt: window.Attempt}
+		switch window.Leg {
+		case "ingress":
+			ref.Leg = mediatrace.RTCPIngress
+		case "egress":
+			ref.Leg = mediatrace.RTCPEgress
+		default:
+			return nil, ErrInvalid
+		}
+		if !decodeRTCPCallRef(&ref, window.Boot, window.LogicalCall) {
+			return nil, ErrInvalid
+		}
+		source, sourceErr := netip.ParseAddrPort(window.Source)
+		relay, relayErr := netip.ParseAddrPort(window.Relay)
+		if sourceErr != nil || relayErr != nil {
+			return nil, ErrInvalid
+		}
+		interval, err := mediatrace.NewRTCPAttemptInterval(ref, event.CaptureID, event.SessionKey, source, relay,
+			window.StartUS, window.EndUS)
+		if err != nil {
+			return nil, ErrInvalid
+		}
+		intervals = append(intervals, interval)
+	}
+	return intervals, nil
+}
+
+func decodeRTCPCallRef(ref *mediatrace.RTCPAttemptRef, boot, logicalCall string) bool {
+	if !eviDigest(boot, len(ref.Boot)) || !eviDigest(logicalCall, len(ref.LogicalCall)) {
+		return false
+	}
+	_, _ = hex.Decode(ref.Boot[:], []byte(boot))
+	_, _ = hex.Decode(ref.LogicalCall[:], []byte(logicalCall))
+	return true
+}
+
+func rtcpMonologueIntervals(bindings []rtcpAdmissionBinding, event mediatrace.RTCPObservation, node string) ([]mediatrace.RTCPAttemptInterval, error) {
+	intervals := make([]mediatrace.RTCPAttemptInterval, 0, len(bindings)*2)
+	session := hex.EncodeToString(event.SessionKey[:])
+	for index, binding := range bindings {
+		if binding.Session != session || conflictingRTCPPair(binding, bindings[:index]) {
+			return nil, ErrInvalid
+		}
+		ref := mediatrace.RTCPAttemptRef{Node: node, Attempt: binding.Attempt, NGBranch: binding.NGBranch}
+		if !decodeRTCPCallRef(&ref, binding.Boot, binding.LogicalCall) {
+			return nil, ErrInvalid
+		}
+		path := mediatrace.RTCPMonologuePath{CreatedUS: binding.CreatedUS, Source: binding.Ingress, Destination: binding.Egress}
+		for _, leg := range [...]mediatrace.RTCPLeg{mediatrace.RTCPIngress, mediatrace.RTCPEgress} {
+			ref.Leg = leg
+			interval, err := mediatrace.NewRTCPMonologueInterval(ref, event.CaptureID, event.SessionKey,
+				path, binding.StartUS, binding.EndUS)
+			if err != nil {
+				return nil, err
+			}
+			intervals = append(intervals, interval)
+			path.Source, path.Destination = path.Destination, path.Source
+		}
+	}
+	return intervals, nil
+}
+
+// An attempt has at most one attested commercial pair at any instant.
+func conflictingRTCPPair(binding rtcpAdmissionBinding, previous []rtcpAdmissionBinding) bool {
+	for _, other := range previous {
+		if binding.Boot == other.Boot && binding.LogicalCall == other.LogicalCall && binding.Attempt == other.Attempt &&
+			binding.StartUS < other.EndUS && other.StartUS < binding.EndUS &&
+			(binding.CreatedUS != other.CreatedUS || binding.NGBranch != other.NGBranch ||
+				binding.Ingress != other.Ingress || binding.Egress != other.Egress) {
+			return true
+		}
+	}
+	return false
 }

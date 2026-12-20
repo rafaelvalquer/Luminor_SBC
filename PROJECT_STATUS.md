@@ -1,5 +1,9 @@
 # Estado do projeto
 
+## Admissão V2 de RTCP por tentativa e par de monólogos
+
+O spool privado aceita o HEP nativo quando a fonte autorizada fornece o par comercial, a criação NG, o ramo e a janela encerrada. O PostgreSQL confirma o ramo no fato terminal antes de gravar. O replay offline pelo binário do spool e PostgreSQL 17 gravou os 12 relatórios dos dois failovers, confirmou a perna de cada linha e preservou as contagens na reentrega. O caso espelhado fica fora do histórico da tentativa e a V1 conserva as janelas por endpoint para replay. Falta emitir o vínculo e a geração da autoridade em serviço antes da ativação persistente. [Contrato e reprodução](docs/development/call-health-intelligence.md#admissão-v2-por-sessão-e-par-de-monólogos)
+
 ## Par de monólogos RTCP observado na candidata
 
 A opção de laboratório do RTPengine 12.5.1.31 acrescenta o par de monólogos ao evento HEP e disponibiliza os IDs por tag no NG. A prova em Debian offline confirmou 12 relatórios dos dois failovers, incluindo a troca unilateral de SSRC. A Lightsail confirmou em CQ e LQ a distinção do destino no espelhamento e preservou rede, firewall e console. O perfil padrão conserva o formato anterior. A aceitação em serviço exige vincular essas identidades à tentativa comercial e tratar as janelas e perdas no coletor. [Procedimento e evidências](docs/development/call-health-intelligence.md#par-de-monólogos-no-ponto-de-processamento-rtcp)

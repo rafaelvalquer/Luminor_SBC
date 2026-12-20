@@ -87,9 +87,9 @@ func insertRTCPParent(t *testing.T, ctx context.Context, pool *pgxpool.Pool, sch
 	t.Helper()
 	table := pgx.Identifier{schema, "call_media_attempt"}.Sanitize()
 	_, err := pool.Exec(ctx, "INSERT INTO "+table+
-		" (node,boot,logical_call,attempt,observed_us,facts) VALUES ($1,$2,$3,$4,253402300799999999,jsonb_build_object('ng_session_sha256',$5::text)) ON CONFLICT DO NOTHING",
+		" (node,boot,logical_call,attempt,observed_us,facts) VALUES ($1,$2,$3,$4,253402300799999999,jsonb_strip_nulls(jsonb_build_object('ng_session_sha256',$5::text,'ng_branch',nullif($6::text,'')))) ON CONFLICT DO NOTHING",
 		ref.Node, hex.EncodeToString(ref.Boot[:]), hex.EncodeToString(ref.LogicalCall[:]),
-		int64(ref.Attempt), hex.EncodeToString(session[:]))
+		int64(ref.Attempt), hex.EncodeToString(session[:]), ref.NGBranch)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -276,7 +276,7 @@ func TestPostgresRTCPObservationFromCapture(t *testing.T) {
 		if observation != nil {
 			continue
 		}
-		frame, err := json.Marshal(rtcpAdmissionRequest{Version: 1, Packet: packet, Intervals: []rtcpAdmissionWindow{}})
+		frame, err := json.Marshal(rtcpAdmissionRequest{Version: 1, Packet: packet, Intervals: &[]rtcpAdmissionWindow{}})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -299,7 +299,8 @@ func TestPostgresRTCPObservationFromCapture(t *testing.T) {
 				t.Fatalf("unexpected capture decode: %v", err)
 			}
 			if pass == 0 {
-				request := rtcpAdmissionRequest{Version: 1, Packet: packet, Intervals: windows[event.SessionKey]}
+				candidateWindows := windows[event.SessionKey]
+				request := rtcpAdmissionRequest{Version: 1, Packet: packet, Intervals: &candidateWindows}
 				frame, err := json.Marshal(request)
 				if err != nil {
 					t.Fatal(err)
@@ -314,8 +315,9 @@ func TestPostgresRTCPObservationFromCapture(t *testing.T) {
 						t.Fatalf("unverified parent result: %q", reply)
 					}
 					wrong := request
-					wrong.Intervals = append([]rtcpAdmissionWindow(nil), request.Intervals...)
-					wrong.Intervals[0].Session = strings.Repeat("0", 64)
+					wrongWindows := append([]rtcpAdmissionWindow(nil), (*request.Intervals)...)
+					wrong.Intervals = &wrongWindows
+					wrongWindows[0].Session = strings.Repeat("0", 64)
 					wrongFrame, err := json.Marshal(wrong)
 					if err != nil {
 						t.Fatal(err)

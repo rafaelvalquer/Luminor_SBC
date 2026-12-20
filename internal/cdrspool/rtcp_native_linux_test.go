@@ -1,0 +1,216 @@
+//go:build linux
+
+package cdrspool
+
+import (
+	"context"
+	"encoding/hex"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/rafaelvalquer/Luminor_SBC/internal/mediatrace"
+)
+
+func readRTCPBindingFixture(t *testing.T, dir, name string, output any) {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join(dir, name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(raw, output); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func readRTCPNativePackets(t *testing.T, dir, name string) [][]byte {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join(dir, name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var packets [][]byte
+	for _, line := range strings.Fields(string(raw)) {
+		packet, err := hex.DecodeString(line)
+		if err != nil {
+			t.Fatal(err)
+		}
+		packets = append(packets, packet)
+	}
+	return packets
+}
+
+func encodeRTCPAdmission(t *testing.T, request rtcpAdmissionRequest) []byte {
+	t.Helper()
+	raw, err := json.Marshal(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return raw
+}
+
+func TestPostgresRTCPNativeAdmission(t *testing.T) {
+	dir := os.Getenv("LUMINOR_RTCP_NATIVE_PROOF_DIR")
+	if dir == "" {
+		t.Skip("requires verified RTCP monologue capture")
+	}
+	ctx, pool, schema := rtcpPostgresProof(t)
+	var bindings []rtcpAdmissionBinding
+	readRTCPBindingFixture(t, dir, "bindings.json", &bindings)
+	if len(bindings) != 2 {
+		t.Fatal("expected exactly two witnessed failovers")
+	}
+	bySession := make(map[string]rtcpAdmissionBinding)
+	for _, binding := range bindings {
+		var session [32]byte
+		ref := mediatrace.RTCPAttemptRef{Node: "fixture-node", Attempt: binding.Attempt, NGBranch: binding.NGBranch}
+		if _, err := hex.Decode(session[:], []byte(binding.Session)); err != nil ||
+			!decodeRTCPCallRef(&ref, binding.Boot, binding.LogicalCall) || ref.Attempt != 2 || ref.NGBranch != "br2" {
+			t.Fatalf("invalid native binding: %+v", binding)
+		}
+		bySession[binding.Session] = binding
+		insertRTCPParent(t, ctx, pool, schema, ref, session)
+		ref.Attempt, ref.NGBranch = 1, ""
+		insertRTCPParent(t, ctx, pool, schema, ref, session)
+	}
+	deliver := RTCPObservationSink(rtcpWriterProof(t, ctx, pool, schema), schema)
+	var socket string
+	if binary := os.Getenv("LUMINOR_LAB_RTCP_ADMISSION_BINARY"); binary != "" {
+		socket = rtcpAdmissionCommandProof(t, binary, schema)
+	} else {
+		socket, _, _ = rtcpAdmissionProof(t, ctx, deliver)
+	}
+	table := pgx.Identifier{schema, "call_media_rtcp_observation"}.Sanitize()
+	packets := readRTCPNativePackets(t, dir, "switch.hex")
+	if len(packets) != 12 {
+		t.Fatalf("unexpected capture size: %d", len(packets))
+	}
+	for index, packet := range packets {
+		event, err := mediatrace.DecodeRTCPHEP(packet, 271)
+		if err != nil || event == nil || event.Path == nil {
+			t.Fatalf("missing native path: %v", err)
+		}
+		binding, exists := bySession[hex.EncodeToString(event.SessionKey[:])]
+		if !exists {
+			t.Fatal("unexpected session")
+		}
+		request := func(rows ...rtcpAdmissionBinding) []byte {
+			return encodeRTCPAdmission(t, rtcpAdmissionRequest{Version: 2, Packet: packet, Bindings: &rows})
+		}
+		if index == 0 {
+			legacy := encodeRTCPAdmission(t, rtcpAdmissionRequest{Version: 1, Packet: packet, Intervals: &[]rtcpAdmissionWindow{}})
+			if got := rtcpExchange(t, socket, legacy, nil, false); got != rtcpRejected {
+				t.Fatalf("V1 admitted a native path: %q", got)
+			}
+			wrongBranch := binding
+			wrongBranch.Attempt = 1
+			wrongCreation := binding
+			wrongCreation.CreatedUS--
+			wrongPair := binding
+			wrongPair.Egress++
+			outside := binding
+			outside.EndUS = event.ObservedUS
+			otherCall := binding
+			otherCall.LogicalCall = strings.Repeat("1", 64)
+			for _, test := range []struct {
+				name, want string
+				frame      []byte
+			}{
+				{"wrong-branch", rtcpRetry, request(wrongBranch)},
+				{"wrong-incarnation", rtcpRejected, request(wrongCreation)},
+				{"wrong-pair", rtcpRejected, request(wrongPair)},
+				{"overlapping-conflict", rtcpRejected, request(binding, wrongPair)},
+				{"ambiguous-call", rtcpRejected, request(binding, otherCall)},
+				{"exclusive-end", rtcpRejected, request(outside)},
+			} {
+				t.Run(test.name, func(t *testing.T) {
+					if got := rtcpExchange(t, socket, test.frame, nil, false); got != test.want {
+						t.Fatalf("got %q, want %q", got, test.want)
+					}
+				})
+			}
+		}
+		for range 2 {
+			if got := rtcpExchange(t, socket, request(binding), nil, false); got != rtcpAccepted {
+				t.Fatalf("native replay rejected: %q", got)
+			}
+		}
+		wantLeg := "egress"
+		if event.Path.Source == binding.Ingress {
+			wantLeg = "ingress"
+		}
+		packetType := int16(201)
+		if event.Sender != nil {
+			packetType = 200
+		}
+		var gotLeg string
+		err = pool.QueryRow(ctx, "SELECT leg FROM "+table+
+			" WHERE logical_call=$1 AND observed_us=$2 AND reporter_ssrc=$3 AND packet_type=$4",
+			binding.LogicalCall, event.ObservedUS, int64(event.ReporterSSRC), packetType).Scan(&gotLeg)
+		if err != nil || gotLeg != wantLeg {
+			t.Fatalf("bad persisted direction: got %q, want %q (%v)", gotLeg, wantLeg, err)
+		}
+	}
+	rows, err := pool.Query(ctx, "SELECT attempt, count(*), count(*) FILTER (WHERE leg='ingress') FROM "+table+
+		" GROUP BY logical_call, attempt ORDER BY count(*)")
+	if err != nil {
+		t.Fatal(err)
+	}
+	counts, err := pgx.CollectRows(rows, pgx.RowToStructByPos[struct {
+		Attempt        int64
+		Total, Ingress int64
+	}])
+	if err != nil || len(counts) != 2 || counts[0].Attempt != 2 || counts[1].Attempt != 2 ||
+		counts[0].Total != 4 || counts[0].Ingress != 2 || counts[1].Total != 8 || counts[1].Ingress != 4 {
+		t.Fatalf("incorrect attribution: %+v (%v)", counts, err)
+	}
+}
+
+func TestRTCPMonologueAdmissionExcludesMirror(t *testing.T) {
+	dir := os.Getenv("LUMINOR_RTCP_NATIVE_PROOF_DIR")
+	if dir == "" {
+		t.Skip("requires verified RTCP monologue capture")
+	}
+	var fixture struct {
+		Monologues [3]uint32
+		Created    [2]int64
+	}
+	readRTCPBindingFixture(t, dir, "fanout.json", &fixture)
+	packets := readRTCPNativePackets(t, dir, "fanout.hex")
+	if len(packets) != 5 || fixture.Created[0] <= 0 {
+		t.Fatal("missing verified mirror fixture")
+	}
+	store := func(_ context.Context, event mediatrace.RTCPObservation, intervals []mediatrace.RTCPAttemptInterval) error {
+		_, err := mediatrace.ResolveRTCPAttempt(event, intervals)
+		return err
+	}
+	socket, _, _ := rtcpAdmissionProof(t, context.Background(), store)
+	mirrors := 0
+	for _, packet := range packets {
+		event, err := mediatrace.DecodeRTCPHEP(packet, 271)
+		if err != nil || event == nil || event.Path == nil {
+			t.Fatalf("unexpected capture: %v", err)
+		}
+		start := fixture.Created[0]*1_000_000 + fixture.Created[1]
+		bindings := []rtcpAdmissionBinding{{
+			Session: hex.EncodeToString(event.SessionKey[:]), Boot: strings.Repeat("1", 32),
+			LogicalCall: strings.Repeat("2", 64), Attempt: 1, CreatedUS: start,
+			Ingress: fixture.Monologues[0], Egress: fixture.Monologues[1], StartUS: start, EndUS: start + 60_000_000,
+		}}
+		request := rtcpAdmissionRequest{Version: 2, Packet: packet, Bindings: &bindings}
+		want := rtcpAccepted
+		if event.Path.Destination == fixture.Monologues[2] {
+			mirrors++
+			want = rtcpRejected
+		}
+		if got := rtcpExchange(t, socket, encodeRTCPAdmission(t, request), nil, false); got != want {
+			t.Fatalf("unexpected mirror admission: %q, want %q", got, want)
+		}
+	}
+	if mirrors != 1 {
+		t.Fatalf("expected one rejected mirror and four accepted reports, saw %d mirror copies", mirrors)
+	}
+}

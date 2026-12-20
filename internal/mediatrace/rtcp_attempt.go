@@ -30,14 +30,16 @@ type RTCPAttemptRef struct {
 	LogicalCall [32]byte
 	Attempt     uint32
 	Leg         RTCPLeg
+	NGBranch    string
 }
 
-// RTCPAttemptInterval is evidence of one ordered endpoint path during a
-// verified media epoch. It stores digests instead of the raw endpoints.
+// RTCPAttemptInterval is evidence of an ordered media path during a verified
+// epoch. Legacy paths use endpoint digests. Native paths use monologue IDs.
 type RTCPAttemptInterval struct {
 	ref                    RTCPAttemptRef
 	captureID              uint32
 	session, source, relay [32]byte
+	path                   RTCPMonologuePath
 	startUS, endUS         int64
 }
 
@@ -48,11 +50,8 @@ func NewRTCPAttemptInterval(ref RTCPAttemptRef, captureID uint32, session [32]by
 	source, relay netip.AddrPort, startUS, endUS int64,
 ) (RTCPAttemptInterval, error) {
 	source, relay = canonicalRTCPEndpoint(source), canonicalRTCPEndpoint(relay)
-	if !ValidRTCPNode(ref.Node) ||
-		ref.Attempt == 0 || (ref.Leg != RTCPIngress && ref.Leg != RTCPEgress) ||
-		captureID == 0 || session == ([32]byte{}) || source == relay ||
-		!validRTCPEndpoint(source) || !validRTCPEndpoint(relay) ||
-		startUS <= 0 || endUS <= startUS || endUS > 253402300799999999 {
+	if !validRTCPInterval(ref, captureID, session, startUS, endUS) || ref.NGBranch != "" ||
+		source == relay || !validRTCPEndpoint(source) || !validRTCPEndpoint(relay) {
 		return RTCPAttemptInterval{}, ErrRTCPInterval
 	}
 	return RTCPAttemptInterval{
@@ -62,6 +61,26 @@ func NewRTCPAttemptInterval(ref RTCPAttemptRef, captureID uint32, session [32]by
 	}, nil
 }
 
+// NewRTCPMonologueInterval associates one directed parser path with an
+// interval attested by the collector. A terminal snapshot alone is insufficient.
+func NewRTCPMonologueInterval(ref RTCPAttemptRef, captureID uint32, session [32]byte,
+	path RTCPMonologuePath, startUS, endUS int64,
+) (RTCPAttemptInterval, error) {
+	if !validRTCPInterval(ref, captureID, session, startUS, endUS) ||
+		(ref.NGBranch != "" && !branch.MatchString(ref.NGBranch)) ||
+		path.CreatedUS <= 0 || path.CreatedUS > startUS || path.Source == path.Destination {
+		return RTCPAttemptInterval{}, ErrRTCPInterval
+	}
+	return RTCPAttemptInterval{
+		ref: ref, captureID: captureID, session: session, path: path, startUS: startUS, endUS: endUS,
+	}, nil
+}
+
+func validRTCPInterval(ref RTCPAttemptRef, captureID uint32, session [32]byte, startUS, endUS int64) bool {
+	return ValidRTCPNode(ref.Node) && ref.Attempt != 0 && (ref.Leg == RTCPIngress || ref.Leg == RTCPEgress) &&
+		captureID != 0 && session != ([32]byte{}) && startUS > 0 && endUS > startUS && endUS <= 253402300799999999
+}
+
 // ResolveRTCPAttempt attributes the observation within a bounded candidate
 // set supplied by the collector. An end timestamp belongs to the next epoch
 // if one starts there. Duplicate evidence for the same binding is idempotent.
@@ -69,8 +88,15 @@ func ResolveRTCPAttempt(event RTCPObservation, candidates []RTCPAttemptInterval)
 	var match RTCPAttemptRef
 	for _, interval := range candidates {
 		if interval.captureID != event.CaptureID || interval.session != event.SessionKey ||
-			interval.source != event.SourceKey || interval.relay != event.DestinationKey ||
 			event.ObservedUS < interval.startUS || event.ObservedUS >= interval.endUS {
+			continue
+		}
+		switch {
+		case event.Path != nil:
+			if interval.path.CreatedUS == 0 || interval.path != *event.Path {
+				continue
+			}
+		case interval.path.CreatedUS != 0 || interval.source != event.SourceKey || interval.relay != event.DestinationKey:
 			continue
 		}
 		if match.Attempt != 0 && match != interval.ref {

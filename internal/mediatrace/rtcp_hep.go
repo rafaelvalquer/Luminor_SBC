@@ -23,8 +23,17 @@ type RTCPObservation struct {
 	SessionKey, SourceKey [32]byte
 	DestinationKey        [32]byte
 	ReporterSSRC          uint32
+	Path                  *RTCPMonologuePath
 	Sender                *RTCPSender
 	Reports               []RTCPReport
+}
+
+// RTCPMonologuePath identifies one ordered parser pass within an NG incarnation.
+// The monologue IDs are zero-based and local to that incarnation.
+type RTCPMonologuePath struct {
+	CreatedUS   int64
+	Source      uint32
+	Destination uint32
 }
 
 // RTCPObservationFacts is the numeric payload shared by the spool and API.
@@ -92,6 +101,13 @@ func DecodeRTCPHEP(packet []byte, captureID uint32) (*RTCPObservation, error) {
 	if err != nil {
 		return nil, err
 	}
+	var path *RTCPMonologuePath
+	if raw := fields["luminor_path"]; raw != nil {
+		path, err = decodeRTCPMonologuePath(raw)
+		if err != nil {
+			return nil, err
+		}
+	}
 	kind, err := rtcpNumber(fields["type"], 8)
 	if err != nil {
 		if fields["type"] == nil && fields["ssrc"] == nil && fields["report_count"] == nil &&
@@ -119,7 +135,7 @@ func DecodeRTCPHEP(packet []byte, captureID uint32) (*RTCPObservation, error) {
 
 	session := sha256.Sum256(chunks[17])
 	observation := &RTCPObservation{
-		ObservedUS: int64(seconds)*1_000_000 + int64(micros), CaptureID: captureID,
+		ObservedUS: int64(seconds)*1_000_000 + int64(micros), CaptureID: captureID, Path: path,
 		SessionKey: session, ReporterSSRC: reporter,
 		SourceKey:      rtcpEndpointKey(session, src),
 		DestinationKey: rtcpEndpointKey(session, dst),
@@ -160,6 +176,27 @@ func DecodeRTCPHEP(packet []byte, captureID uint32) (*RTCPObservation, error) {
 		return nil, ErrRTCPDatagram
 	}
 	return observation, nil
+}
+
+func decodeRTCPMonologuePath(raw json.RawMessage) (*RTCPMonologuePath, error) {
+	fields, err := rtcpObject(raw)
+	if err != nil || len(fields) != 5 {
+		return nil, ErrRTCPDatagram
+	}
+	names := [...]string{"version", "created_sec", "created_usec", "source_monologue", "destination_monologue"}
+	var values [len(names)]uint32
+	for i, name := range names {
+		values[i], err = rtcpNumber(fields[name], 32)
+		if err != nil {
+			return nil, err
+		}
+	}
+	if values[0] != 1 || values[1] == 0 || values[2] >= 1_000_000 {
+		return nil, ErrRTCPDatagram
+	}
+	return &RTCPMonologuePath{
+		CreatedUS: int64(values[1])*1_000_000 + int64(values[2]), Source: values[3], Destination: values[4],
+	}, nil
 }
 
 func rtcpEndpointKey(session [32]byte, endpoint netip.AddrPort) [32]byte {

@@ -24,7 +24,8 @@ func RTCPObservationSink(pool *pgxpool.Pool, schema string) func(context.Context
 	history := pgx.Identifier{schema, "call_media_rtcp_observation"}.Sanitize()
 	const key = "(node,boot,logical_call,attempt)"
 	const parentMatch = " p WHERE (p.node,p.boot,p.logical_call,p.attempt)=($1,$2,$3,$4)" +
-		" AND p.observed_us >= $7 AND p.facts->>'ng_session_sha256' = $11"
+		" AND p.observed_us >= $7 AND p.facts->>'ng_session_sha256' = $11" +
+		" AND ($12::text IS NULL OR COALESCE(p.facts->>'ng_branch','') = $12)"
 	insert := "INSERT INTO " + history + " (node,boot,logical_call,attempt,leg,capture_id,observed_us,reporter_ssrc,packet_type,facts)" +
 		" SELECT $1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb FROM " + attempt + parentMatch +
 		" ON CONFLICT DO NOTHING"
@@ -63,10 +64,14 @@ func RTCPObservationSink(pool *pgxpool.Pool, schema string) func(context.Context
 		if err != nil {
 			return err
 		}
+		var nativeBranch any
+		if observation.Path != nil {
+			nativeBranch = ref.NGBranch
+		}
 		err = persistRoutingFact(ctx, pool, insert, compare,
 			ref.Node, hex.EncodeToString(ref.Boot[:]), hex.EncodeToString(ref.LogicalCall[:]),
 			int64(ref.Attempt), leg, int64(observation.CaptureID), observation.ObservedUS,
-			int64(observation.ReporterSSRC), packetType, facts, hex.EncodeToString(observation.SessionKey[:]))
+			int64(observation.ReporterSSRC), packetType, facts, hex.EncodeToString(observation.SessionKey[:]), nativeBranch)
 		var violation *pgconn.PgError
 		if errors.Is(err, pgx.ErrNoRows) || (errors.As(err, &violation) && violation.Code == "23503" &&
 			violation.ConstraintName == "call_media_rtcp_observation_attempt_fk") {

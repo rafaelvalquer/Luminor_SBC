@@ -1791,3 +1791,27 @@ Na Lightsail, o lote `~/luminor-lab/packages/p7-rtcp-monologues-f86264e800f8` re
 | Lightsail proof/lq.pcap | `f8e5025d7af399c636d6cd782e43d451090b8adaddc5e1bd1842d26e30258810` |
 
 A revisão independente conferiu escopo do ID, lock, vida útil, ownership e o caminho de erro e motivou o limite do envelope. Os resultados funcionais sustentam QG1–QG3, QG6, QG8 e QG10 neste recorte. QG4 tem evidência de ASan e UBSan nos objetos C alterados no perfil relay e UBSan com transcoding compilado. Ambos passaram CQ/LQ e dois failovers. Os binários instrumentados têm SHA-256 8b45dbf59843ef904e221a02a2d2b2bfe40222e59160f35c452218b7e5aa52d9 e 134bb1199719760d536b8d70f8e7e5c83a37a1a267b4ed1cbb2029aa1c14f9c9, respectivamente. A detecção de vazamentos ficou desabilitada. ASan com transcoding falhou no loader antes do daemon e segue pendente. Implantação, tolerância a falhas da ingestão e custo no caminho de mídia têm gates próprios.
+
+### Admissão V2 por sessão e par de monólogos
+
+O mesmo socket Unix privado do spool admite as versões 1 e 2 em mensagens JSON canônicas. A credencial continua sendo o UID do adaptador local, com nó e Capture ID definidos no servidor. Na V2, a mensagem traz `version`, `packet` em base64 e `bindings` com até 16 vínculos. Cada entrada usa, em ordem, `session`, `boot`, `logical_call`, `attempt`, `ng_branch`, `created_us`, `ingress`, `egress`, `start_us` e `end_us`. `ng_branch` vazio representa a ausência explícita de ramo. Os IDs zero-base são válidos. Há dois sentidos derivados de cada par e a janela tem início inclusivo e fim exclusivo. Continuam os limites de 64 KiB da mensagem e 32 KiB do HEP.
+
+O decodificador exige os cinco campos inteiros da extensão `luminor_path` versão 1. O spool recusa mistura de contratos. Na V2, sessão, criação e par ordenado precisam coincidir com a janela atestada. Um vínculo concorrente que contradiga o par da mesma tentativa ou uma resolução ambígua impede a gravação. Assim, a cópia destinada ao espelho fica fora do histórico comercial mesmo quando o SR recebido e o endpoint de origem são iguais aos da cópia válida.
+
+O sink reaproveita a chave e as tabelas da V1. Para a V2, o fato terminal confere também o ramo NG, tanto para inserir quanto para reconhecer reentregas. Um fato ainda indisponível ou divergente devolve RETRY. O PostgreSQL mantém o conteúdo numérico dos relatórios. A procedência interna, SDES e o datagrama bruto ficam fora do histórico.
+
+O adaptador autorizado precisa verificar o ramo, a geração da instância RTPengine e a janela antes de enviar o vínculo. O teste deriva essa evidência do PCAP completo de bancada, incluindo resposta SIP, confirmação NG, consulta, delete e as duas pernas. Em serviço, uma consulta terminal isolada é insuficiente. Os IDs de monólogo e a criação NG também não empregam uma geração que sobreviva a reaproveitamento ou restore. A captura autenticada, a emissão de janelas e o comportamento diante de perda ou ambiguidade em serviço continuam pendentes.
+
+Os arquivos locais de replay ficam em `.worktrees/p7-rtcp-hep-20261219/native-admission`. Para produzir `bindings.json`, execute `lab/export-p7-rtcp-attempt-intervals.py PCAP CORRELATION --monologues`. Extraia os payloads UDP da porta 19063 para `switch.hex` e `fanout.hex`, usando a captura SIP e o CQ de espelhamento, respectivamente. Use a fixture CQ como `fanout.json`. Execute `go test -race ./internal/cdrspool -run 'TestPostgresRTCPNativeAdmission|TestRTCPMonologueAdmissionExcludesMirror'` com `LUMINOR_RTCP_NATIVE_PROOF_DIR`, `LUMINOR_LAB_CDR_PG_SOCKET` e `LUMINOR_LAB_RTCP_ADMISSION_BINARY` apontando para os artefatos, o socket isolado e o binário Linux do spool.
+
+No PostgreSQL 17.12 offline, o executável Linux `luminor-cdr-spool serve-rtcp` recebeu 24 entregas V2 e conservou 12 linhas de duas tentativas atendidas. A revisão da prova conferiu a perna de cada relatório gravado com os IDs já verificados no PCAP. Pedidos com ramo divergente, criação diferente, outro destino, janela vencida ou evidência ambígua ficaram sem gravação. Os controles verificaram tentativa recusada com a mesma sessão NG e recusa de HEP nativo pela V1. Em um socket do mesmo servidor de admissão com sink de verificação, passaram quatro relatórios comerciais e a cópia para monitor foi recusada. O replay V1 de um PCAP anterior continuou gravando 12 observações. Passaram `go vet ./...` e `go test -race -count=1 ./...`, incluindo o PostgreSQL descartável com `pg_dump` e `pg_restore` 17.12. O ensaio não instalou serviços.
+
+| Artefato | SHA-256 |
+| --- | --- |
+| Binário do spool | `efbec948abf0a4e81d6a979603162d0bb753e92080118e35ccae8b42c94e87a9` |
+| bindings.json | `8346c1a3c7a13846125671c2ae29970a2122c61a50204d593bdc30c6edf9dc03` |
+| switch.hex | `89d84fe11a08dd253eb4b88b5abef92a2d7b1b5d358750843ba06c9f196d78ba` |
+| fanout.hex | `ad4d98d1733893a1a79b1cbb5466587310205ec51810049ab1974457613b62bc` |
+| replay.log | `b57561c2359181351939082a15cef6c83c3b6d009bad501df83b49c821777075` |
+
+A revisão independente e os controles sustentam QG1, QG2, QG5, QG6, QG8, QG9 e QG10 no recorte da admissão administrativa. A prova de SIP/RTP do produtor está no checkpoint anterior. QG4 em engines e QG7 de carga preservam seus critérios na ativação persistente.

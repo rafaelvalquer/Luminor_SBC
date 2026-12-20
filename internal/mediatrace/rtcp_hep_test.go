@@ -192,3 +192,26 @@ func TestDecodeRTCPHEPCaptures(t *testing.T) {
 		})
 	}
 }
+
+func TestDecodeRTCPHEPMonologuePath(t *testing.T) {
+	const path = `{"version":1,"created_sec":9,"created_usec":321,"source_monologue":0,"destination_monologue":2}`
+	makePacket := func(value string) []byte {
+		return rtcpHEP(strings.TrimSuffix(receiverJSON, "}")+`,"luminor_path":`+value+"}", 5)
+	}
+	event, err := DecodeRTCPHEP(makePacket(path), 271)
+	if err != nil || event == nil || event.Path == nil ||
+		*event.Path != (RTCPMonologuePath{CreatedUS: 9_000_321, Source: 0, Destination: 2}) {
+		t.Fatalf("native path was not preserved: event=%v err=%v", event, err)
+	}
+	for _, bad := range []string{
+		"null", strings.Replace(path, `version":1`, `version":2`, 1),
+		strings.Replace(path, `created_usec":321`, `created_usec":1000000`, 1),
+		strings.Replace(path, `source_monologue":0`, `source_monologue":0,"source_monologue":1`, 1),
+		strings.Replace(path, `source_monologue":0`, `unknown":0`, 1),
+		strings.Replace(path, `destination_monologue":2`, `destination_monologue":4294967296`, 1),
+	} {
+		if event, err := DecodeRTCPHEP(makePacket(bad), 271); event != nil || !errors.Is(err, ErrRTCPDatagram) {
+			t.Errorf("invalid native path accepted: %s", bad)
+		}
+	}
+}

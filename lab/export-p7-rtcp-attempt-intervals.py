@@ -1,11 +1,11 @@
 """Build verified lab RTCP intervals from the fixed-endpoint failover PCAP."""
 
+import argparse
 from decimal import Decimal
 from hashlib import sha256
 import json
 from pathlib import Path
 from runpy import run_path
-import sys
 
 wire = run_path(str(Path(__file__).with_name("check-p7-media-call-correlation.py")))
 
@@ -22,7 +22,7 @@ def rtcp_paths(stats):
     return paths
 
 
-def export(pcap, correlated):
+def export(pcap, correlated, *, monologues=False):
     report = json.loads(correlated.read_text(encoding="utf-8"))
     assert sha256(pcap.read_bytes()).hexdigest() == report["capture_sha256"]
     assert report["remaining_ng_sessions"] == 0 and len(report["calls"]) == 2
@@ -49,6 +49,20 @@ def export(pcap, correlated):
         assert answer[1]["via-branch"] == answered["ng_branch"]
         assert "via-branch" not in delete_request and delete_request["to-tag"] == answer[1]["to-tag"]
         assert final["result"] == query[3]["result"] == "ok" and "warning" not in final
+        if monologues:
+            path = answered["rtcp_monologues"]
+            ids = path["ids"]
+            for stats in (query[3], final):
+                assert path["created"] == [stats["created"], stats["created_us"]]
+                assert ids == {tag: leg["luminor_monologue_id"] for tag, leg in stats["tags"].items()}
+            intervals.append({
+                "session": call["ng_id_sha256"], "boot": call["call"]["generation"],
+                "logical_call": call["call"]["logical_call"], "attempt": answered["attempt"],
+                "ng_branch": answered["ng_branch"], "created_us": path["created"][0] * 1_000_000 + path["created"][1],
+                "ingress": ids["from_tag"], "egress": ids["to_tag"],
+                "start_us": timestamps[start], "end_us": timestamps[end],
+            })
+            continue
         paths = rtcp_paths(query[3])
         assert paths == rtcp_paths(final)
         for tag, (remote, relay) in paths.items():
@@ -58,9 +72,14 @@ def export(pcap, correlated):
                 "capture_id": 271, "session": call["ng_id_sha256"], "source": remote, "relay": relay,
                 "start_us": timestamps[start], "end_us": timestamps[end],
             })
-    assert len(intervals) == 4
+    assert len(intervals) == (2 if monologues else 4)
     print(json.dumps(intervals, sort_keys=True, indent=2))
 
 
 if __name__ == "__main__":
-    export(Path(sys.argv[1]), Path(sys.argv[2]))
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("pcap", type=Path)
+    parser.add_argument("correlation", type=Path)
+    parser.add_argument("--monologues", action="store_true", help="export witnessed monologue bindings for the v2 replay")
+    args = parser.parse_args()
+    export(args.pcap, args.correlation, monologues=args.monologues)
