@@ -103,8 +103,9 @@ def command(role, job, runtime, hold=None, host=None, forwarding="userspace", ca
                 files[source.relative_to(ROOT).as_posix()] = source
         if role == "generator":
             files["p0-uas-g729.xml"] = ROOT / "lab/sipp/p0-uas-g729.xml"
-    if local_bridge and (not qualify or host != "hostinger" or runtime is None or local_sbc_vcpus not in (1, 2)):
-        raise ValueError("Bridge local exige runtime pareado, Hostinger e namespace isolado")
+    if local_bridge and (not qualify or runtime is None or
+                         (host, local_sbc_vcpus) not in {("hostinger", 1), ("hostinger", 2), ("lightsail", 1)}):
+        raise ValueError("Bridge local exige runtime pareado e afinidade suportada em namespace isolado")
     if qualify:
         if not plan or role != "generator" or (rc2 and not local_rc2):
             raise ValueError("Qualificação isolada exige um patamar PCMA ou RC.2 local")
@@ -140,7 +141,7 @@ def command(role, job, runtime, hold=None, host=None, forwarding="userspace", ca
     scope = "local-bridge" if local_bridge else "direct"
     entry = (f"{root}/routed_qualify.sh {job} {host} {scope} {local_sbc_vcpus}{hold_args}" if qualify else
              f"{root}/routed_node.sh {role} {job} {mode} {host} {forwarding}{hold_args}")
-    memory_mib = 1024 if local_bridge else 275
+    memory_mib = 1024 if local_bridge and host == "hostinger" else 275
     launch = (f"{sudo}systemd-run --quiet --pipe --wait --collect --unit={unit} "
               f"-p RuntimeMaxSec={seconds}s -p TimeoutStopSec=15s -p KillMode=control-group "
               f"-p TasksMax=96 -p MemoryMax={memory_mib}M -p LimitNOFILE={descriptor_limit} -p LimitFSIZE={fsize} -p UMask=0077 "

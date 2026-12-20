@@ -141,7 +141,7 @@ def qualify(path, host, calls, caps, window, budget, local_runtime=None, job=Non
         atomic_json(path/"diagnostico.json", {
             "escopo": "bridge_userspace_local", "host": host, "job": job, "status": status,
             "sessoes_ng_finais": 0 if drained else None, "sha256_runtime_index": sha256(local_runtime).hexdigest(),
-            "cpus_sbc": list(range(local_sbc_vcpus)), "cpus_gerador_captura": [2, 3],
+            "cpus_sbc": list(range(local_sbc_vcpus)), "cpus_gerador_captura": [1] if host == "lightsail" else [2, 3],
             "relatorio": report,
         })
         return status, job
@@ -291,7 +291,7 @@ def main():
     parser.add_argument("--eixo", choices=("concorrencia", "caps"), default="concorrencia")
     parser.add_argument("--inicio", type=int, default=50)
     parser.add_argument("--teto", type=int)
-    parser.add_argument("--diagnostico-local", action="store_true", help="Bridge Userspace na Hostinger sem WireGuard")
+    parser.add_argument("--diagnostico-local", action="store_true", help="Bridge Userspace local sem WireGuard")
     parser.add_argument("--sbc-vcpus", type=int, choices=(1, 2), help="CPUs do SBC no diagnóstico local")
     parser.add_argument("--caps", type=int, default=10)
     parser.add_argument("--chamadas", type=int, default=50)
@@ -302,8 +302,11 @@ def main():
     parser.add_argument("--generator-fds", type=int, default=DEFAULT_BUDGET.generator_fds)
     args = parser.parse_args()
     if args.diagnostico_local:
-        if (args.sbc, args.forwarding) != ("hostinger", "userspace") or args.teto is not None:
-            parser.error("Use Hostinger, Userspace e um único patamar local (--chamadas e --caps)")
+        if args.forwarding != "userspace" or args.teto is not None:
+            parser.error("Use Userspace e um único patamar local (--chamadas e --caps)")
+        if args.sbc == "lightsail" and args.sbc_vcpus not in (None, 1):
+            parser.error("O diagnóstico local na Lightsail reserva uma vCPU para cada lado")
+        sbc_vcpus = args.sbc_vcpus or (1 if args.sbc == "lightsail" else 2)
         path = args.evidencias.resolve(strict=True)
         if not path.is_dir() or path.is_relative_to(ROOT):
             parser.error("Use um diretório privado vazio fora do checkout")
@@ -319,7 +322,7 @@ def main():
             try:
                 status, _ = qualify(path, args.sbc, args.chamadas, args.caps, 60, budget,
                                     local_runtime=runtime_index(args.sbc_runtime), job=job,
-                                    local_sbc_vcpus=args.sbc_vcpus or 2)
+                                    local_sbc_vcpus=sbc_vcpus)
             except ResourceLimit as error:
                 status = RESOURCE
                 result["motivo"] = str(error)

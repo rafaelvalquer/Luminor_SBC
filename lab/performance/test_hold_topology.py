@@ -16,6 +16,24 @@ class HoldTopologyTest(unittest.TestCase):
         self.assertIn("/run/luminor-p7-native.lock", generator[-1])
         self.assertNotIn("sudo -n", generator[-1])
 
+    def test_local_lightsail_keeps_exclusive_lock_and_one_sbc_cpu(self):
+        limits = hold_plan(50, 10, 60)
+        kwargs = {"qualify": True, "local_bridge": True, "caps": 10}
+        ssh, archive = command("generator", "2"*12, b"index", (50, 60), "lightsail",
+                               local_sbc_vcpus=1, **kwargs)
+        self.assertIn("sudo -n systemd-run", ssh[-1])
+        self.assertIn("aws-suite.lock", ssh[-1])
+        self.assertIn("MemoryMax=275M", ssh[-1])
+        self.assertIn(f"RuntimeMaxSec={limits.runtime_s}s", ssh[-1])
+        self.assertIn(f"LimitFSIZE={limits.file_mib}M", ssh[-1])
+        self.assertIn("lightsail local-bridge 1 50 10 60", ssh[-1])
+        self.assertTrue(archive)
+        for runtime, vcpus, mode in ((None, 1, "userspace"), (b"index", 2, "userspace"),
+                                      (b"index", 1, "kernel"), (b"index", 1, "auto")):
+            with self.subTest(runtime=runtime, vcpus=vcpus, mode=mode), self.assertRaises(ValueError):
+                command("generator", "2"*12, runtime, (50, 60), "lightsail", mode,
+                        local_sbc_vcpus=vcpus, **kwargs)
+
     def test_lightsail_refuses_sbc_without_runtime(self):
         with self.assertRaises(ValueError):
             command("sbc", "0" * 12, None, (10, 30), "lightsail")
