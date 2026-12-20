@@ -131,6 +131,18 @@ As evidências estão no volume Docker `luminor-p7-r2-reboot-401148f`, diretóri
 
 A fixture v4 adota `delete-delay=0` do template P0 e captura também UDP 2223 para diagnóstico de NG. A execução no container `luminor-p7-r2-reboot-401148f-v4`, diretório `/proof/fixture-v4`, testa os demais gates persistentes com o par atual enquanto a falha de mídia sob atraso padrão é tratada. SHA-256 do disco de entrada `f1e9455d73a7fa8e81194eff13efe55f3b5bb870aa4ba867323b96f4332944a9`. Os resultados desse recorte permanecem pendentes e o critério de mídia do bundle final continua aberto. A revisão de arquitetura identificou que a chave B2B usada como Call-ID NG pode ser reciclada, enquanto o RTPengine mantém o grafo pelo prazo configurado. Essa lacuna de ownership precisa ser verificada antes de aplicar remoção imediata com seleção de todas as branches. A alteração nativa permanece em análise.
 
+### Identidade NG entre chamadas distintas
+
+A revisão do failover encontrou que a chave B2B `hash_index.local_index` pode ser reciclada quando o bucket fica vazio e é usada como Call-ID NG do contexto. O RTPengine pode conservar o grafo anterior durante seu prazo de retenção. A regressão `lab/check-p7-ng-call-identity.py` foi incluída no runner comparativo para verificar essa invariante em contêiner descartável e sem rede externa, com o mesmo par W2 e o prazo padrão:
+
+```bash
+bash lab/verify-p7-failover-rtp-delete-delay.sh R2_BUNDLE default NEW_EVIDENCE_DIR identity
+```
+
+A chamada A completou mídia PCMA bidirecional e encerrou com BYE. Antes da expiração do grafo no NG, B estabeleceu um novo diálogo com as mesmas URIs e Call-ID SIP distinto. Os dois requests `offer` e os respectivos `answer` carregaram o mesmo Call-ID NG `791.0`. O primeiro ainda estava retido, mas a lista após a segunda oferta exibiu somente uma sessão. A asserção de duas identidades falhou e o runner terminou com status 1 antes de exercitar mídia de B. A captura não demonstra mistura efetiva de áudio entre chamadas; demonstra que não existe separação do identificador NG nesse cenário. Foram registrados 76 pacotes SIP/NG/RTP, sem descartes de captura.
+
+Evidências no volume Docker `luminor-p7-r2-reboot-401148f`, diretório `/proof/ng-identity-default`, PCAP SHA-256 `d6a5e89beb02107e97dcd53de5920080a28d81b7bbcc65f547b332ff3cd9481c`. O candidato deverá preservar duas identidades exclusivas durante a sobreposição, manter o identificador de B durante seu próprio retry, conferir mídia de B antes e depois da expiração de A, além de respeitar o prazo de remoção do BYE de B. O contrato envolve o contexto B2B, o identificador NG, o callback DTMF e os consumidores que hoje usam a chave B2B. A revisão de arquitetura deve verificar ownership e ciclo de vida antes da mudança da engine; o `FAIL` de identidade e o `FAIL` do failover sob atraso padrão continuam abertos.
+
 ### Pacotes candidatos W2 com re-INVITE adiado
 
 Em Debian 13 amd64, use a mesma versão Debian base para os dois empacotadores. Para compilar offline, forneça o tarball OpenSIPS 3.6.10 verificado em `LUMINOR_OPENSIPS_SOURCE_TARBALL` e o tarball fixado do RTPengine 12.5.1.31 como segundo argumento.

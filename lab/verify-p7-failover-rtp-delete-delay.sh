@@ -3,12 +3,14 @@
 set -Eeuo pipefail
 umask 077
 export LC_ALL=C PYTHONDONTWRITEBYTECODE=1
-[[ $# == 3 && $EUID == 0 && -f /.dockerenv && $(ip -o link show | cut -d: -f2 | xargs) == lo ]]
+[[ ( $# == 3 || $# == 4 ) && $EUID == 0 && -f /.dockerenv && $(ip -o link show | cut -d: -f2 | xargs) == lo ]]
 [[ -z $(ip -4 route show default) && -z $(ip -6 route show default) ]]
 bundle=$(realpath -e -- "$1")
 mode=$2
 out=$(realpath -m -- "$3")
 [[ $mode == default || $mode == zero ]]
+scenario=${4:-failover}
+[[ $scenario == failover || ( $scenario == identity && $mode == default ) ]]
 repo=$(cd -- "$(dirname -- "$0")/.." && pwd -P)
 (cd "$bundle" && sha256sum --check --strict --quiet SHA256SUMS)
 (cd "$bundle/packages" && sha256sum --check --strict --quiet SHA256SUMS)
@@ -91,12 +93,16 @@ for _ in {1..100}; do
 done
 grep -Fq 'listening on' "$out/tcpdump.log"
 status=0
-LUMINOR_FAILOVER_MEDIA=1 timeout 60 python3 -E -B "$repo/lab/check-cdr-evi-failure.py" failover >"$out/endpoints.log" 2>&1 || status=$?
+if [[ $scenario == identity ]]; then
+    timeout 100 python3 -E -B "$repo/lab/check-p7-ng-call-identity.py" >"$out/endpoints.log" 2>&1 || status=$?
+else
+    LUMINOR_FAILOVER_MEDIA=1 timeout 60 python3 -E -B "$repo/lab/check-cdr-evi-failure.py" failover >"$out/endpoints.log" 2>&1 || status=$?
+fi
 python3 -B "$repo/lab/rtpengine_ng.py" list >"$out/ng-after.json"
 kill -INT "$capture"
 wait "$capture"
 capture=
 grep -Fxq '0 packets dropped by kernel' "$out/tcpdump.log"
 sha256sum "$out/call.pcap" >"$out/call.sha256"
-printf 'mode=%s call_status=%s\n' "$mode" "$status"
+printf 'mode=%s scenario=%s call_status=%s\n' "$mode" "$scenario" "$status"
 exit "$status"
