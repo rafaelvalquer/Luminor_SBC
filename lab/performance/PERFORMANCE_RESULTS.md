@@ -513,3 +513,9 @@ As seis rodadas verificaram SIP, SDP e 4.500.000 quadros por perna durante 60 s 
 | 12 / 24 | 33,433 ms | 18,097 | 90,25% |
 
 O caso de 24 threads levou uma vCPU do gerador a 90,25% apesar da mídia válida. O controle direto anterior a 1.440/288 registrou até 46,79%. O ensaio descreve um bloco por afinidade na topologia WSL2 apresentada e evidencia mudança no custo e na latência com carga fixa. Faltam repetições comparáveis, controles de isolamento físico e rampas perto do limite de cada afinidade para medir eficiência e escala de capacidade. [Provas por perfil](evidence/ryzen-p5-scale-1200.json) · [CSV](evidence/ryzen-p5-scale-1200.csv)
+
+### Hostinger · três janelas RC.2 Optimized a 40 chamadas
+
+As três janelas locais de 30 min em PCMA ↔ G.729, a 4 CAPS configurados de abertura, cumpriram SIP, RTP, drenagem e p99 interno. Os valores de p99 foram 2,248, 1,892 e 1,419 ms. Cada janela registrou 3.640.000 quadros por perna, zero descartes da captura, zero OOM e zero swap. A mediana da memória anônima em blocos de cinco minutos ficou entre 82,48 e 86,27 MB. Seu aumento entre o primeiro e o último intervalo de cada janela foi inferior a 1 MB. Os contadores de limite do cgroup cresceram com a captura integral ativa e permaneceram sem eventos OOM.
+
+A sustentação observada vale para o perfil local com duas vCPUs do SBC. A margem de 20% será verificada a 32 chamadas. O enlace externo continua condicionado à qualificação de entrega RTP e as aberturas dessas coortes não medem CAPS contínuos. [R1](evidence/rc2-local-pcma-40-4-1800-r1.json) · [R2](evidence/rc2-local-pcma-40-4-1800-r2.json) · [R3](evidence/rc2-local-pcma-40-4-1800-r3.json) · [Memória](evidence/rc2-local-pcma-40-4-memory-series.json)

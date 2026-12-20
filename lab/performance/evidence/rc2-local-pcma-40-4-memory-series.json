@@ -1,0 +1,168 @@
+{
+  "schema": 1,
+  "escopo": "Hostinger local, RC.2 Optimized, 40/4 por 30 min, três janelas",
+  "rodadas": [
+    {
+      "job": "e8bda7a38ebf",
+      "sha256_amostras": "35ba6fba6e5412ae77bf2ab9bf59a9fa7398fdd4d4318173e459bab7950210b3",
+      "intervalos": [
+        {
+          "inicio_s": 0,
+          "amostras": 299,
+          "anon_mediana_bytes": 85450752,
+          "anon_maximo_bytes": 85458944,
+          "file_mediana_bytes": 228794368,
+          "swap_maximo_bytes": 0
+        },
+        {
+          "inicio_s": 300,
+          "amostras": 299,
+          "anon_mediana_bytes": 85839872,
+          "anon_maximo_bytes": 85839872,
+          "file_mediana_bytes": 614752256,
+          "swap_maximo_bytes": 0
+        },
+        {
+          "inicio_s": 600,
+          "amostras": 299,
+          "anon_mediana_bytes": 85839872,
+          "anon_maximo_bytes": 85843968,
+          "file_mediana_bytes": 952545280,
+          "swap_maximo_bytes": 0
+        },
+        {
+          "inicio_s": 900,
+          "amostras": 300,
+          "anon_mediana_bytes": 86257664,
+          "anon_maximo_bytes": 86257664,
+          "file_mediana_bytes": 951570432,
+          "swap_maximo_bytes": 0
+        },
+        {
+          "inicio_s": 1200,
+          "amostras": 299,
+          "anon_mediana_bytes": 86257664,
+          "anon_maximo_bytes": 86265856,
+          "file_mediana_bytes": 950726656,
+          "swap_maximo_bytes": 0
+        },
+        {
+          "inicio_s": 1500,
+          "amostras": 299,
+          "anon_mediana_bytes": 86265856,
+          "anon_maximo_bytes": 86265856,
+          "file_mediana_bytes": 949833728,
+          "swap_maximo_bytes": 0
+        }
+      ]
+    },
+    {
+      "job": "6d578b80f4ab",
+      "sha256_amostras": "eceea04a850007ef120ce0d1e44d3cb7f39c381288be1d91090f6657b689eff7",
+      "intervalos": [
+        {
+          "inicio_s": 0,
+          "amostras": 299,
+          "anon_mediana_bytes": 82477056,
+          "anon_maximo_bytes": 82485248,
+          "file_mediana_bytes": 228794368,
+          "swap_maximo_bytes": 0
+        },
+        {
+          "inicio_s": 300,
+          "amostras": 299,
+          "anon_mediana_bytes": 82866176,
+          "anon_maximo_bytes": 82866176,
+          "file_mediana_bytes": 614580224,
+          "swap_maximo_bytes": 0
+        },
+        {
+          "inicio_s": 600,
+          "amostras": 300,
+          "anon_mediana_bytes": 82866176,
+          "anon_maximo_bytes": 82870272,
+          "file_mediana_bytes": 955490304,
+          "swap_maximo_bytes": 0
+        },
+        {
+          "inicio_s": 900,
+          "amostras": 299,
+          "anon_mediana_bytes": 83288064,
+          "anon_maximo_bytes": 83288064,
+          "file_mediana_bytes": 954531840,
+          "swap_maximo_bytes": 0
+        },
+        {
+          "inicio_s": 1200,
+          "amostras": 299,
+          "anon_mediana_bytes": 83288064,
+          "anon_maximo_bytes": 83288064,
+          "file_mediana_bytes": 953663488,
+          "swap_maximo_bytes": 0
+        },
+        {
+          "inicio_s": 1500,
+          "amostras": 299,
+          "anon_mediana_bytes": 83288064,
+          "anon_maximo_bytes": 83288064,
+          "file_mediana_bytes": 952856576,
+          "swap_maximo_bytes": 0
+        }
+      ]
+    },
+    {
+      "job": "63989efd024c",
+      "sha256_amostras": "fd219f16eebfd7b7d459a346912edc4fe694792973a2d812ed875c37adaed03f",
+      "intervalos": [
+        {
+          "inicio_s": 0,
+          "amostras": 299,
+          "anon_mediana_bytes": 82726912,
+          "anon_maximo_bytes": 82739200,
+          "file_mediana_bytes": 228876288,
+          "swap_maximo_bytes": 0
+        },
+        {
+          "inicio_s": 300,
+          "amostras": 299,
+          "anon_mediana_bytes": 83116032,
+          "anon_maximo_bytes": 83533824,
+          "file_mediana_bytes": 614703104,
+          "swap_maximo_bytes": 0
+        },
+        {
+          "inicio_s": 600,
+          "amostras": 300,
+          "anon_mediana_bytes": 83533824,
+          "anon_maximo_bytes": 83533824,
+          "file_mediana_bytes": 954810368,
+          "swap_maximo_bytes": 0
+        },
+        {
+          "inicio_s": 900,
+          "amostras": 299,
+          "anon_mediana_bytes": 83533824,
+          "anon_maximo_bytes": 83533824,
+          "file_mediana_bytes": 954290176,
+          "swap_maximo_bytes": 0
+        },
+        {
+          "inicio_s": 1200,
+          "amostras": 299,
+          "anon_mediana_bytes": 83533824,
+          "anon_maximo_bytes": 83533824,
+          "file_mediana_bytes": 953475072,
+          "swap_maximo_bytes": 0
+        },
+        {
+          "inicio_s": 1500,
+          "amostras": 299,
+          "anon_mediana_bytes": 83533824,
+          "anon_maximo_bytes": 83533824,
+          "file_mediana_bytes": 952578048,
+          "swap_maximo_bytes": 0
+        }
+      ]
+    }
+  ]
+}
